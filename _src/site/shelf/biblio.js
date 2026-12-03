@@ -32,9 +32,10 @@ export function societyName(s) {
 }
 // a journal's name read with what is no part of it: a rule (❙선거연구❙), a year (… 2026년), the 『』 of HWP's fonts as other
 // readers give them (뺷입법과 정책뺸, \u0002…\u0003), another control character or a font's private mark
-export const junkName = (s) => /[|\u2759\u2223\u2502\u2503\u0000-\u001F\u007F\uE000-\uF8FF\uBEB7\uBEB8]/.test(String(s || '')) || /(?:^|\D)(?:19|20)\d{2}(?!\d)/.test(String(s || ''));
+// (and a label or a page number read with it: Source: Harvard Law Review, Author : Carl Q. Christol, 2494_ 인문사회21, ❚ 입법과 혁신)
+export const junkName = (s) => /^\s*(?:Source|Author\(?s?\)?|Journal)\s*:|^\s*\d{2,5}\s*_/i.test(String(s || '')) || /[|\u2759\u275A\u2223\u2502\u2503\u0000-\u001F\u007F\uE000-\uF8FF\uBEB7\uBEB8]/.test(String(s || '')) || /(?:^|\D)(?:19|20)\d{2}(?!\d)/.test(String(s || ''));
 // such a name as it was printed: what stands around it taken off (❙선거연구❙ 2026년 → 선거연구, ∣160∣ 입법학연구 → 입법학연구)
-const unjunk = (s) => { const n = journalName(cleanName(normalize(s, naming.hangulize)).name); return n.length >= 2 && !junkName(n) ? n : ''; };
+const unjunk = (s) => { const n = journalName(cleanName(normalize(naming.fixJournal(s), naming.hangulize)).name); return n.length >= 2 && !junkName(n) ? n : ''; };
 const ymOf = (digits) => { const d = String(digits || '').replace(/\D/g, ''); return d.length >= 6 && +d.slice(4, 6) >= 1 && +d.slice(4, 6) <= 12 ? `${d.slice(0, 4)}-${d.slice(4, 6)}` : d.length >= 4 ? d.slice(0, 4) : ''; };
 const sameName = (a, b) => { const x = naming.personName(a) || norm(a), y = naming.personName(b) || norm(b); return !!x && x === y; };
 
@@ -86,7 +87,8 @@ export function merge(cur0, { nanet = [], nl = [], cr = null, title = '' } = {})
   }
   // the volume and issue, from Crossref (title and year agreeing)
   if (out.journal && !out.issue && cr && (cr.volume || cr.issue) && (!out.date || !cr.date || cr.date.startsWith(out.date.slice(0, 4)))) {
-    out.issue = [cr.volume && `제${cr.volume}권`, cr.issue && `제${cr.issue}호`].filter(Boolean).join(' ');
+    // (a journal not in Korean writes it its own way: Vol. 67, No. 11)
+    out.issue = naming.issueStyle(out.journal, [cr.volume && `제${cr.volume}권`, cr.issue && `제${cr.issue}호`].filter(Boolean).join(' '));
     why.push(`권호 → ${out.issue}`);
   }
   if (out.journal !== cur.journal && !why.some((w) => w.startsWith('학술지'))) why.push(`학술지 → ${out.journal}`);

@@ -1263,10 +1263,14 @@ function bundleTexts() {
 }
 
 /* ---------- 헌재 결정: a card in 찾기, and the decision in a sheet ---------- */
-async function caseCard(box, no, live) {
+async function caseCard(box, no, live, typed = '') {
   const head = '<h2 class="sec-h">헌재 결정</h2>';
+  // (a citation typed or pasted with its day — 헌재 2006. 3. 30. 2005헌마19 — whose day is not the court's: said, under the card)
+  const tm = /(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?/.exec(String(typed || '').split(/\d{2,4}\s*헌/)[0] || '');
+  const said = tm ? `${tm[1]}. ${Number(tm[2])}. ${Number(tm[3])}.` : '';
+  const dayNote = (d) => (said && d && d.date && d.date !== said ? `<p class="none cs-day">입력한 날짜(${esc(said)})와 다릅니다 · 선고일 ${esc(d.date)}</p>` : '');
   // (cited in full — 헌재 2014. 12. 19. 2013헌다1, 판례집 26-2하, 1 — once its 판례집 book is read; marked until then: citeHtml)
-  const card = (d) => `${head}<button type="button" class="case-card" data-case-open="${esc(no)}"><b>${esc(d.name || no)}</b><span>${cases.citeHtml(d)}${d.result ? ' · ' + esc(d.result) : ''}</span>${d.order || d.points ? `<em>${esc(String(d.order || d.points).split('\n')[0])}</em>` : ''}</button>`;
+  const card = (d) => `${head}<button type="button" class="case-card" data-case-open="${esc(no)}"><b>${esc(d.name || no)}</b><span>${cases.citeHtml(d)}${d.result ? ' · ' + esc(d.result) : ''}</span>${d.order || d.points ? `<em>${esc(String(d.order || d.points).split('\n')[0])}</em>` : ''}</button>${dayNote(d)}`;
   box.innerHTML = head + '<p class="none">헌법재판소 판례정보에서 찾는 중…</p>';
   try {
     const d = await cases.decision(no, (pre) => { if (live()) box.innerHTML = card(pre); });
@@ -2543,7 +2547,7 @@ async function casesView(box, q, live, commit = () => {}) {
   const cno = cases.caseQuery(q) || (cited && cited.cno), court = laws.courtQuery(q) || (cited && cited.court);
   // (one case: its card in place once found, or after 600 ms with its line '찾는 중', then the shelf's papers citing it below)
   const soon = (p) => Promise.race([p, new Promise((ok) => setTimeout(ok, 600))]).then(commit, commit);
-  if (cno) { box.innerHTML = '<div class="case-sec"></div>'; soon(caseCard($('.case-sec', box), cno, live)); mineSec(box, [cno.toLowerCase()], q, live); return; }
+  if (cno) { box.innerHTML = '<div class="case-sec"></div>'; soon(caseCard($('.case-sec', box), cno, live, q)); mineSec(box, [cno.toLowerCase()], q, live); return; }
   if (court) { box.innerHTML = '<div class="court-sec"></div>'; let mineP = null; soon(courtCard($('.court-sec', box), court, live, () => mineP, q)); mineP = mineSec(box, [court.no.toLowerCase()], q, live); return; }
   // (shaped like a case number but none — 2099헌마99999, a year to come or five digits: said so, not searched as words, which
   // would show judgments that merely share its digits)
@@ -2579,7 +2583,7 @@ async function casesView(box, q, live, commit = () => {}) {
     // (대법원 first) by their 사건명·판시사항·판결요지, and 헌법재판소: its cases by name, its digest of holdings, its leading decisions
     const key = laws.lawKey(q), named = key ? { name: laws.LAWS[key].full } : await laws.lawOf(q).catch(() => null);
     if (!live()) return;
-    const name = named ? named.name : q, lawLike = !!named || /(?:법|법률|령|규칙|규정)$/.test(q.replace(/\s+/g, ''));
+    const name = named ? named.name : q, lawLike = !!named || (/(?:법|법률|령|규칙|규정)$/.test(q.replace(/\s+/g, '')) && !/헌법$/.test(q.replace(/\s+/g, '')));   // (관습헌법 · 헌법: no law 헌재 judged by that name)
     // 헌법재판소 first (its leading decisions, the 전원재판부's by name, its digest of holdings), then the courts; the 지정재판부's
     // dismissals by name last
     // (several words: 헌재's services hold a phrase only as written — each word is asked on its own and the decisions holding
@@ -3000,7 +3004,7 @@ async function fillSec(box, kind, ask, live, keep, page = 1) {
   try {
     const r = await ask(page);
     if (!live()) return 0;
-    const late = slot && page === 1 && box._slots && box._slots.shown && slotBelow(sec);   // (answered after the screen was drawn)
+    const late = slot && page === 1 && box._slots && box._slots.shown && slotBelow(sec) && box.querySelector('section.law-sec') !== sec;   // (answered after the screen was drawn; the first section — what was asked about — is never folded)
     if (page === 1) list.innerHTML = '';
     const more = list.querySelector('.more'); if (more) more.remove();
     if (!r.total && page === 1 && kind === 'court' && r.common) {
@@ -3014,7 +3018,7 @@ async function fillSec(box, kind, ask, live, keep, page = 1) {
     if (near >= 0 && !list.querySelector('.pq-near')) rows.splice(near, 0, `<p class="none pq-near">${r.exact ? '여기부터 비슷한 판결 · 찾는 낱말이 많이 든 순서' : '모든 낱말이 든 판결은 없어 비슷한 판결을 보입니다'}</p>`);
     // (found word by word: said once, quietly, above the rows — and a word too common to sift by, said too)
     if (page === 1 && r.via === 'split' && r.total) {
-      const ws = (r.words || []).join(' · '), lw = (r.loose || []).join(' ');
+      const ws = (r.words || []).join(' · '), lw = (r.loose || []).join(' · ');   // (several words too common: named one by one, not read as one phrase)
       rows.unshift(`<p class="none cs-split">낱말을 나눠 찾았습니다 · ${esc(ws)}${finalC(ws) ? '이' : '가'} 모두 든 결정${lw ? ` · ‘${esc(lw)}’${finalC(lw) ? '은' : '는'} 너무 많은 결정에 나와 그 말로는 거르지 않았습니다` : ''}</p>`);
     }
     if (page === 1 && r.timeline) rows.unshift(r.timeline);   // (the flow by year, drawn with the first rows: no shift)
@@ -3063,7 +3067,8 @@ const aheadNote = (law) => `<p class="lc-ahead">${esc(laws.dateText(law.rev))}�
 function pendingNote(law, x) {
   if (!law.next) return '';
   const pend = laws.pendingArt(law, x);
-  const later = law.later && law.later.length ? ` 그 뒤 ${law.later.map((r) => laws.dateText(r)).join(', ')}에도 시행 예정 개정이 있습니다.` : '';
+  // (each article on its own day — law.next.when: the law's other days are other articles', not this one's)
+  const later = law.later && law.later.length && !law.next.when ? ` 그 뒤 ${law.later.map((r) => laws.dateText(r)).join(', ')}에도 시행 예정 개정이 있습니다.` : '';
   if (!pend) return `<p class="lc-same">${esc(laws.dateText(law.next.rev))} 시행 예정 개정이 있으나 이 조문은 그대로입니다.${esc(later)}</p>`;
   if (!pend.art) return `<p class="lc-ahead">${esc(pend.date)}부터 이 조문은 없어집니다.</p>`;
   return `<details class="lc-next" open><summary>${esc(pend.date)}부터 이렇게 바뀝니다</summary><div class="lc-t">${diffParas(x, pend.art)}</div></details>${later ? `<p class="lc-same">${esc(later.trim())}</p>` : ''}`;
@@ -3104,10 +3109,10 @@ async function articleCard(box, a, live, old = null) {
   let band = '';
   try { band = uc && uc.idx && typeof laws.ucArticleBand === 'function' ? laws.ucArticleBand(uc.idx, law.full, x.art, x.sub) : ''; } catch (e) { band = ''; }
   box.innerHTML = `<div class="law-card"${uc && uc.idx ? ' data-vb=""' : ''}>
-    <div class="lc-h"><b>${esc(name)} ${laws.artLabel(x)}${x.title ? `<span class="lc-tt">(${esc(x.title)})</span>` : ''}</b><span>${esc([x.chapter, law.src ? law.title : ''].filter(Boolean).join(' · '))}</span></div>
+    <div class="lc-h"><b>${esc(name)} ${laws.artLabel(x)}${x.title ? `<span class="lc-tt">(${esc(x.title)})</span>` : ''}</b><span>${esc([String(x.chapter || '').replace(/\s*(?:<[^<>]*>\s*)+$/, ''), law.src ? law.title : ''].filter(Boolean).join(' · '))}</span></div>
     ${old ? `<p class="lc-ahead lc-old">${esc(cases.oldBand(old.old, old.by))}<button type="button" class="law-eg lc-oldh" hidden>연혁에서 그때 조문 보기</button></p>` : renamedNote(laws.oldLaw(a.law), true)}
     ${a.via === 'abbr' && typeof laws.foundAs === 'function' ? `<p class="law-note faint lc-via">‘${esc(a.law)}’ · ${esc(laws.foundAs(law.full))}</p>` : ''}
-    ${law.ahead ? aheadNote(law) : coming ? `<p class="lc-ahead">${esc(laws.dateText(law.next.rev))}부터 시행되는 개정으로 새로 생기는 조문입니다.</p>` : ''}
+    ${law.ahead ? aheadNote(law) : coming ? `<p class="lc-ahead">${esc(typeof laws.comingDay === 'function' ? laws.comingDay(law, x) : laws.dateText(law.next.rev))}부터 시행되는 개정으로 새로 생기는 조문입니다.</p>` : ''}
     ${band}<div class="lc-t">${ps.map((t, k) => `<p class="${pick === k + 1 ? 'on' : ''}">${cases.linkCases(t)}</p>`).join('')}</div>
     ${coming || law.ahead ? '' : pendingNote(law, x)}
     <div class="lc-hist-at"></div>
@@ -3316,7 +3321,11 @@ async function lawWhole(box, key, live, quiet) {
     : `${g.ch ? `<h3 class="lw-ch">${chTitle(g.ch)}</h3>` : ''}${g.arts.map(line).join('')}`)).join('');
   const pend = laws.pendingArts(law);
   const later = law.later && law.later.length ? `<span>그 뒤 ${law.later.map((r) => esc(laws.dateText(r))).join(', ')}에도 시행 예정 개정이 있습니다</span>` : '';
-  const next = law.next ? `<div class="lc-next lw-next"><b>${esc(laws.dateText(law.next.rev))} 시행 예정 개정</b><span>${pend.length ? `바뀌는 조문 ${pend.length}개` : '조문은 그대로입니다'}</span>${later}${pend.length ? `<div class="lw-next-arts">${pend.slice(0, 40).map((a) => `<button type="button" data-lq="${esc(name + ' ' + laws.artLabel(a))}">${laws.artLabel(a)}${a.how !== '개정' ? `<small>${a.how}</small>` : ''}</button>`).join('')}${pend.length > 40 ? `<span>외 ${pend.length - 40}개</span>` : ''}</div>` : ''}</div>` : '';
+  // (each article on its own day, as its 부칙 says — 건축법: 2027. 2. 12., 2027. 8. 12., 2027. 9. 9., 2028. 8. 12.: laws.pendingByDay)
+  const days = typeof laws.pendingByDay === 'function' ? laws.pendingByDay(law) : [{ date: laws.dateText(law.next ? law.next.rev : ''), arts: pend }];
+  const chips = (arts) => `<div class="lw-next-arts">${arts.slice(0, 40).map((a) => `<button type="button" data-lq="${esc(name + ' ' + laws.artLabel(a))}">${laws.artLabel(a)}${a.how !== '개정' ? `<small>${a.how}</small>` : ''}</button>`).join('')}${arts.length > 40 ? `<span>외 ${arts.length - 40}개</span>` : ''}</div>`;
+  const next = !law.next ? '' : !pend.length ? `<div class="lc-next lw-next"><b>${esc(laws.dateText(law.next.rev))} 시행 예정 개정</b><span>조문은 그대로입니다</span>${later}</div>`
+    : days.map((d, i) => `<div class="lc-next lw-next"><b>${esc(d.date)} 시행 예정 개정</b><span>바뀌는 조문 ${d.arts.length}개</span>${i === days.length - 1 && !law.next.when ? later : ''}${chips(d.arts)}</div>`).join('');   // (no 부칙 days: the later amendments still named, as before)
   const more = /(?:시행령|시행규칙)$/.test(law.full) ? `<button type="button" class="lw-rel" data-lq="${esc(law.full.replace(/\s*(?:시행령|시행규칙)$/, ''))}">법률</button>` : '';
   const rel = more + (law.files || []).filter((f) => (f === '시행령' || f === '시행규칙') && !law.full.endsWith(f)).map((f) => `<button type="button" class="lw-rel" data-lq="${esc(law.full.replace(/\s*(?:시행령|시행규칙)$/, '') + ' ' + f)}">${f}</button>`).join('');
   const out = `<a class="lc-out" href="${laws.lawGoKr.law(law.full)}" target="_blank" rel="noopener">국가법령정보센터</a>`;
@@ -3569,9 +3578,11 @@ function courtSheet(no, trail = []) {
     appendShelfCites(box, bare, '내 서재에서 이 판결을 인용한 곳', '이 판결을');
     aboutSec(box, bare);
   }, (e) => { if (box.isConnected) missing(lawErr(e)); });
-  sheetLinks(box, (to) => courtSheet(to, [...trail, no]), no, () => courtSheet(trail[trail.length - 1], trail.slice(0, -1)));
+  sheetLinks(box, (to) => courtSheet(to, [...trail, no]), no, chainBack(() => courtSheet(trail[trail.length - 1], trail.slice(0, -1))));
 }
 // links inside a decision or judgment: another decision or judgment opens in the sheet; an article, in 법령
+// the ‹ in the head of a sheet reached from another (a place of its own in the history): the history's own back
+const chainBack = (fn) => () => { const st = history.state; if (!S.readerId && st && st.sheet && st.chain) history.back(); else fn(); };
 function sheetLinks(box, again, self, back) {
   box.addEventListener('click', (e) => {
     const cn = e.target.closest('[data-copy-no]'); if (cn) { copyText(cn.dataset.copyNo, cases.COPY_NO || '검색 창에 사건번호를 붙여 넣으세요'); return; }   // (and the link opens)
@@ -3606,7 +3617,7 @@ function holdingSheet(seq, title, q, trail = []) {
     const ln = e.target.closest('[data-case]'); if (ln) { caseSheet(ln.dataset.case, [], hintOf(ln)); return; }
     const lc = e.target.closest('[data-court]'); if (lc) { courtSheet(lc.dataset.court); return; }
     const la = e.target.closest('[data-art]'); if (la) { leaveSheet(); lawGo(la.dataset.art, 'law', oldOf(la)); return; }
-    if (e.target.closest('.cs-back')) { const [s, t, qq] = trail[trail.length - 1]; holdingSheet(s, t, qq, trail.slice(0, -1)); }
+    if (e.target.closest('.cs-back')) chainBack(() => { const [s, t, qq] = trail[trail.length - 1]; holdingSheet(s, t, qq, trail.slice(0, -1)); })();
   });
 }
 // a 헌재 decision. hint: what the line it was opened from knows of it (caseRow) — a second way to it, and what is shown when
@@ -3645,7 +3656,7 @@ function caseSheet(no, trail = [], hint = {}) {
     if (ln) { if (ln.dataset.case !== no) caseSheet(ln.dataset.case, [...trail, no], hintOf(ln)); return; }
     const lc = e.target.closest('[data-court]'); if (lc) { courtSheet(lc.dataset.court); return; }
     const la = e.target.closest('[data-art]'); if (la) { leaveSheet(); lawGo(la.dataset.art, 'law', oldOf(la)); return; }
-    if (e.target.closest('.cs-back')) caseSheet(trail[trail.length - 1], trail.slice(0, -1));
+    if (e.target.closest('.cs-back')) chainBack(() => caseSheet(trail[trail.length - 1], trail.slice(0, -1)))();
   });
 }
 /* ---------- 별표 ----------
@@ -4055,7 +4066,7 @@ async function uploadOne(u) {
     try { doc = await pdfkit.openBytes(buf); }
     catch (e) { set('error', { msg: e && e.name === 'PasswordException' ? '암호가 걸린 PDF는 올릴 수 없습니다' : '열 수 없는 PDF입니다' }); return; }
     const pages = doc.numPages;
-    if (!u.orig) u.orig = u.name;
+    if (!u.orig) u.orig = u.name = naming.tidyFileName(u.name);   // (….pdf.pdf, a stray ` at the end: the file's own name, tidied)
     let first = null;   // what the first page says: "저자_제목" (used only when both are clear), and where it was published
     try {
       const p1 = (await pdfkit.pageItems(doc, 0)).page;
@@ -4555,6 +4566,13 @@ async function morePages(doc, items = async (i) => { const r = await pdfkit.page
     out.push(pg);
     if (pg.items.some((x) => x.s && x.s.trim())) n++;
   }
+  // ProQuest's document says where it was published at its end (Publication title: …): its last two pages too
+  try {
+    if (doc.numPages > 6) {
+      const p0 = await items(0);
+      if (p0 && p0.items.some((x) => /ProQuest document link/i.test(x.s || ''))) for (const i of [doc.numPages - 2, doc.numPages - 1]) { const pg = await items(i); if (pg) out.push(pg); }
+    }
+  } catch (e) { /* the first pages alone */ }
   return out;
 }
 // An author line the text layer does not carry (drawn, not written: 임 지 봉 under the title, yet no text there): that strip of
@@ -4710,7 +4728,13 @@ function notePaper(id, t, quiet) {
   }, Math.max(0, Math.min(1500, infoFirst + 4000 - now)));
 }
 // (a journal's name as misread or misprinted — 민주범학, 항공우주정책･법학회지 — set right wherever a line is made or shown)
-const fixedLine = (r) => (r && r.journal && naming.fixJournal(r.journal) !== r.journal ? { ...r, journal: naming.fixJournal(r.journal), society: r.society || naming.journalSociety(naming.fixJournal(r.journal)) || '' } : r);
+// (and a journal not in Korean: its volume and issue as it writes them, Vol. 12, No. 1 — not 제12권 제1호; a label or a name
+// read as the journal — Source: …, Author : … — taken off)
+const fixedLine = (r) => {
+  if (!r || !r.journal) return r;
+  const j = naming.fixJournal(r.journal), iss = naming.issueStyle(j, r.issue || '');
+  return j !== r.journal || iss !== (r.issue || '') ? { ...r, journal: j, issue: iss, society: r.society || naming.journalSociety(j) || '' } : r;
+};
 const paperOf = (r0) => { const r = fixedLine(r0); return r && (r.journal || r.date) ? { journal: r.journal || '', society: r.society || '', issue: r.issue || '', date: r.date || '' } : null; };
 const infoOf = (f) => fixedLine((f && (f.paper || S.info[f.id])) || null);   // the index's (shared, newest) first, else what this device read
 // a paper's line written into the library's index as well (a few at a time, once each), never clearing what is there
@@ -4854,7 +4878,8 @@ async function rereadLines() {
    has it. A paper the library does not know is asked about again after a month. */
 let libAsked = null, kciAsked = null, libRunning = false;
 const libNorm = biblio.norm;
-const hasAuthor = (name) => /^[^_]{2,20}_\S/.test(name);
+// (a database's word before the title — KBB_SCHOLAR_과실책임과 … — is no author: naming.downloadName)
+const hasAuthor = (name) => /^[^_]{2,20}_\S/.test(name) && naming.downloadName(stem(name)) === null;
 const mainTitle = (t) => { const m = /^(.{8,}?)\s+[-―—–]\s*\S.*$/.exec(t) || /^(.{8,}?)\s*:\s*\S.*$/.exec(t); return (m ? m[1] : t).trim(); };   // the subtitle off
 function libAuthor(x) {   // 林智奉 → 임지봉; "홍길동 ; 김철수" → 홍길동 외
   const names = String((x && x.authorInfo) || '').replace(/<[^>]+>/g, '').split(/\s*[;,·]\s*|\s{2,}/)
@@ -4938,7 +4963,10 @@ async function libraryInfo() {
     if (!navigator.onLine || document.hidden) break;
     const unnamed = !hasAuthor(f.name) && (!f.orig || f.name === f.orig) && S.prefs.autoName !== false && !f.pending;   // still its uploaded name
     const known = f.id in S.info || !!f.paper;   // its first page was read (a scan still to be read is not, yet it can be named from its title)
-    const name = stem(f.name), cut = hasAuthor(f.name) ? name.indexOf('_') : -1;
+    // (a name a download gave — KCI_FI001311855, hmw041 — holds no title to ask the libraries with; KBB_SCHOLAR_제목 holds one)
+    const dl = naming.downloadName(stem(f.name));
+    if (dl === '') continue;
+    const name = dl || stem(f.name), cut = hasAuthor(f.name) ? name.indexOf('_') : -1;
     // (a file's own numbering in front of its title — '12. 사이버안보 …', '03_…', '(2) …' — is no part of the title)
     const author = cut > 0 ? name.slice(0, cut).replace(/\s*외$/, '') : '', title = (cut > 0 ? name.slice(cut + 1) : name).trim().replace(/^(?:\d{1,3}\s*[.)_\-]\s*|[(\[]\d{1,3}[)\]]\s*)(?=\S)/, '');
     // the owner's own paper (research.json: the homepage's list) is named and described from that list, at once and without
@@ -5427,12 +5455,18 @@ function hideToast() { const t = $('.toast'); if (t) { t.classList.remove('in');
 // that replaces another gives the focus back to what opened the first.
 // Over the library a sheet has its own place in the history, so the back button (or a swipe back) closes the sheet alone and
 // the screen under it — its search, its answers, how far it was scrolled — stays; a sheet that replaces another shares it.
-let sheetFrom = null, sheetBack = false, sheetQuiet = false, lastDepth = 0;
+let sheetFrom = null, sheetBack = false, sheetQuiet = false, lastDepth = 0, sheetChain = false;
 /* A decision's, a judgment's or a holding's sheet keeps what it is in its place in the history (and '&open=' in the address):
    going on from it to an article (or a paper that cites it) leaves it there, so Back opens it again where it was scrolled;
    so does Forward after it was closed. A link to it (#cases=2007헌마1001&open=2007헌마1001) opens it too. */
+/* Going on from a decision's sheet to one it cites (its trail grows) takes a place of its own in the history: Back (the phone's
+   swipe, the ‹ in its head) returns to the decision it came from, where it was scrolled; ✕ closes the whole chain at once. */
 function sheetRec(rec, html) {
-  const box = sheet(html);
+  const st0 = history.state;
+  sheetChain = !S.readerId && !!(st0 && st0.nav && st0.sheet && st0.rec && document.querySelector('.sheet-wrap'))
+    && (rec.trail || []).length > (st0.rec.trail || []).length;
+  let box;
+  try { box = sheet(html); } finally { sheetChain = false; }
   const st = history.state;
   if (!S.readerId && st && st.sheet && st.nav) {
     const h = navHash(st.nav), open = rec.no && /^#(?:cases|law)/.test(h) ? '&open=' + encodeURIComponent(rec.no) : '';
@@ -5461,10 +5495,11 @@ function reopenSheet(rec) {
 }
 function sheet(html) {
   const from = document.querySelector('.sheet-wrap') ? sheetFrom : document.activeElement;
+  if (sheetChain) { const b0 = document.querySelector('.sheet-wrap .sheet'), s0 = history.state; if (b0 && s0 && s0.rec) history.replaceState({ ...s0, rec: { ...s0.rec, scroll: b0.scrollTop } }, ''); }
   closeSheet(true);
   sheetFrom = from;
   const st = history.state;
-  if (!S.readerId && st && st.nav && !st.sheet) { noteScroll(); history.pushState({ ...history.state, sheet: true, rec: null, typed: false, depth: (st.depth || 0) + 1, key: Math.random().toString(36).slice(2) }, '', location.href); lastDepth = history.state.depth; paintBack(); }
+  if (!S.readerId && st && st.nav && (!st.sheet || sheetChain)) { if (!st.sheet) noteScroll(); history.pushState({ ...history.state, sheet: true, rec: null, typed: false, depth: (st.depth || 0) + 1, chain: st.sheet ? (st.chain || 0) + 1 : 0, key: Math.random().toString(36).slice(2) }, '', location.href); lastDepth = history.state.depth; paintBack(); }
   const w = el('div', 'sheet-wrap', `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><button class="ib sheet-x" aria-label="닫기">${I.close}</button>${html}</div>`);
   document.body.appendChild(w);
   const box = $('.sheet', w), h = $('h2, h3', box);
@@ -5481,7 +5516,7 @@ function closeSheet(keepFocus) {
   // its place in the history goes too — unless the same moment opens another sheet, or goes on to another screen (nav: that
   // screen takes the place)
   if (sheetQuiet) return;   // (closed by the history itself: it is already where it should be)
-  setTimeout(() => { if (!document.querySelector('.sheet-wrap') && !S.readerId && history.state && history.state.sheet) { sheetBack = true; history.back(); } }, 0);
+  setTimeout(() => { if (!document.querySelector('.sheet-wrap') && !S.readerId && history.state && history.state.sheet) { sheetBack = true; history.go(-1 - (history.state.chain || 0)); } }, 0);
   const f = sheetFrom; sheetFrom = null;
   if (f && f.isConnected && f.focus) f.focus({ preventScroll: true });
 }

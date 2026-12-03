@@ -1,8 +1,8 @@
 // 조문과 판결: 헌법 and 헌법재판소법 in full (from 헌법재판소 법령정보, 공공데이터포털); every other law, decree and rule, and
 // the judgments of 대법원 and the other courts (법제처's texts, from the public mirrors legalize-kr and precedent-kr), each kept
 // on this device; how a search or a paper names an article or a court's case; and the 국가법령정보센터 pages beside them.
-import * as api from './api.js?v=8af7a0a5d7';
-import * as store from './store.js?v=8af7a0a5d7';
+import * as api from './api.js?v=135bda8b57';
+import * as store from './store.js?v=135bda8b57';
 
 const SVC = '9750000/LawInfoService/';
 // the two laws whose text the court publishes; 헌법 does not change, 헌법재판소법 is asked again after a month
@@ -126,11 +126,17 @@ export function parse(key, rec) {
 export const artLabel = (a) => (a.art === '전문' ? '전문' : `제${a.art}조${a.sub ? '의' + a.sub : ''}`);
 export function findArt(law, art, sub = 0) { return law.arts.find((a) => a.art === art && a.sub === sub) || null; }
 // the paragraph lines of an article (①, ②, …), so one can be picked out
+// (a 항 past ⑳ — and in the mirror's newer texts any past ⑮, written "**<16>** <16> …" — by its own circled number: ㉑ …)
+const PARA_LEAD = /^[①-⑳㉑-㉟㊱-㊿]/;
 export function paras(a) {
   const out = [];
-  for (const l of String(a.text).split('\n')) { if (/^[①-⑳]/.test(l) || !out.length) out.push(l); else out[out.length - 1] += '\n' + l; }
+  for (const l of String(a.text).split('\n')) { if (PARA_LEAD.test(l) || !out.length) out.push(l); else out[out.length - 1] += '\n' + l; }
   return out;
 }
+// "<16> <16> 제2항에 따른 …" (법제처's text for a 항 its font has no circled number for, as the mirror and the record keep it
+// in their newer versions) → "⑯ 제2항에 따른 …", as the older versions of the same article read
+const circled = (n) => String.fromCharCode(n <= 20 ? 0x245f + n : n <= 35 ? 0x3250 + n - 20 : 0x32b0 + n - 35);
+export const highParas = (t) => String(t || '').replace(/(^|\n)(?:\*\*)?<([1-9]\d?)>(?:\*\*)?[ \t]*(?:<\2>[ \t]*)?/g, (m, b, n) => (Number(n) <= 50 ? `${b}${circled(Number(n))} ` : m));
 
 /* ---------------- every other law: 법제처's text, kept in a public mirror ----------------
    국가법령정보 (law.go.kr) answers only servers it knows by a fixed address, which ours cannot have. The same texts — every
@@ -269,6 +275,14 @@ export async function lawNames(typed, limit = 8, prefer = []) {
     const at = d.indexOf(t);
     if (at >= 0) found.set(d, { name: e[0] || d, dir: d, kind: kindOf(e), pre: at === 0 });
   }
+  // (a 시행령 or 시행규칙 a law does not have — 공직선거법 시행규칙: its rules are the 중앙선거관리위원회's 공직선거관리규칙 —
+  // the rules named after it instead: a 법률 itself aside, those whose names begin as the law's does, without its 법)
+  const lower = !found.size && /^(.{2,}?)법(?:률)?(시행령|시행규칙)$/.exec(t);
+  // (those named by the whole law first — 지방자치법 시행령 제120조에 따른 …규칙 — and only when there are none, by its stem)
+  if (lower) for (const stem of [t.slice(0, t.length - lower[2].length), lower[1]]) {
+    for (const [d, e] of Object.entries(idx)) { const k = kindOf(e); if (k && d.startsWith(stem) && d !== lower[1] + '법') found.set(d, { name: e[0] || d, dir: d, kind: k, pre: true }); }
+    if (found.size) break;
+  }
   const key = (x) => [mine.has(x.dir) ? 0 : 1, x.abbr ? 0 : 1, !x.kind ? 0 : x.kind === '대통령령' ? 1 : 2, x.pre ? 0 : 1, x.name.length];
   const cmp = (a, b) => { const ka = key(a), kb = key(b); for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return ka[i] - kb[i]; return a.name.localeCompare(b.name, 'ko'); };
   return [...found.values()].sort(cmp).slice(0, limit).map(({ name, dir, also, kind }) => ({ name, dir, also, kind }));
@@ -362,7 +376,7 @@ const front = (md) => {   // the YAML head of a mirror file: its plain fields
   if (m) for (const l of m[1].split('\n')) { const k = /^([^\s:][^:]*):\s*'?(.*?)'?\s*$/.exec(l); if (k && k[2]) out[k[1]] = k[2]; }
   return { head: out, body: m ? md.slice(m[0].length) : md };
 };
-const mdLine = (l) => l.replace(/\*\*([①-⑳])\*\*\s*/g, '$1 ').replace(/\\([.\-*_#()[\]])/g, '$1').replace(/\*\*(.+?)\*\*/g, '$1').trim();
+const mdLine = (l) => highParas(l).replace(/\*\*([①-⑳])\*\*\s*/g, '$1 ').replace(/\\([.\-*_#()[\]])/g, '$1').replace(/\*\*(.+?)\*\*/g, '$1').trim();
 export function mirrorArts(md) {
   const { head, body } = front(md);
   const arts = [];
@@ -390,7 +404,15 @@ const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
 // from GitHub itself (60 asks an hour from one address — a school's shared address can run out). When neither answers,
 // the record worked out beforehand (lawhist/, the owner's 76 laws) gives each article as it stands today (builtInForce):
 // the text in force is shown, the coming one beside it, as when the list is had — never the coming text as today's.
+// The record is read first when it has the law: the mirror keeps one text a promulgation, each holding every amendment
+// promulgated by then whether in force or not, and its 시행일자 that promulgation's own — 지방자치법 on 2026. 12. 2.: the
+// version promulgated 2026. 6. 2. (시행 6. 2.) already holds 제17조의2 of the one promulgated 2026. 4. 14., in force only
+// since 2026. 10. 15.; walked back from the newest it was taken as today's text 'in force since 2026. 6. 2.', while with the
+// record it read '2026. 10. 15.' — one law, two answers by whether GitHub's list could be had. The record gives each article
+// as it stands today, so the same answer every time.
 async function inForce(dir, file, now, head) {
+  const first = await builtInForce(dir, file, head, now).catch(() => null);
+  if (first) return { cur: first, coming: [head], built: true };
   let list = null;
   try { list = await versionList(dir, file, { want: ymdDash(head.promulgated) }); } catch (e) { list = null; }
   if (list && list.length) {
@@ -409,8 +431,7 @@ async function inForce(dir, file, now, head) {
       if (!coming.some((x) => x.rev === got.rev)) coming.push(got);
     }
   }
-  const built = await builtInForce(dir, file, head, now).catch(() => null);
-  return built ? { cur: built, coming: [head], built: true } : null;
+  return null;
 }
 // each article as it stands today, from the record worked out beforehand: of its versions (newest first), the newest in
 // force today (시행일 on or before today); an article only the coming text has is not in it. null: not one of those laws
@@ -446,7 +467,7 @@ const lawView = (key, k) => ({ key, title: `${k.full}${k.rev ? ` (${ymd(k.rev)} 
   file: k.file || '', promulgated: k.promulgated || '', num: k.num || '', type: k.type || '', bytes: k.bytes || 0, ...(k.built ? { built: true } : {}), ...(k.byls ? { byls: k.byls } : {}) });   // (the version shown: its file in the mirror, 공포일자, 공포번호, size)
 async function loadAny(key, asked) {
   const kept = await store.get('kv', 'law:' + key).catch(() => null);
-  const ok = kept && kept.v === 5 && kept.arts;
+  const ok = kept && kept.v === 6 && kept.arts;
   const now = today();
   const fresh = ok && Date.now() - kept.at < (kept.ahead || kept.built ? 3600e3 : 3 * 864e5) && !(kept.next && kept.next.rev <= now) && !(kept.ahead && kept.rev <= now);
   if (ok && (fresh || !navigator.onLine)) return lawView(key, kept);
@@ -468,7 +489,7 @@ async function loadAny(key, asked) {
     }
     if (stub(got, md)) throw Object.assign(fail('repealed'), { date: got.rev || got.promulgated });   // (the day the repeal took effect)
     if (!got.arts.length) throw fail('unavailable');
-    let rec = { v: 5, at: Date.now(), full: got.name || hit.name || asked, rev: got.rev, mst: got.mst, arts: got.arts, preamble: got.preamble, page: got.page, dir: hit.dir, file: hit.file, files: hit.files || null, src: 'legalize-kr',
+    let rec = { v: 6, at: Date.now(), full: got.name || hit.name || asked, rev: got.rev, mst: got.mst, arts: got.arts, preamble: got.preamble, page: got.page, dir: hit.dir, file: hit.file, files: hit.files || null, src: 'legalize-kr',
       promulgated: got.promulgated, num: got.num, type: got.type, bytes: u8(md), byls: attachments(md) };   // (bytes: what one version of it costs to read; byls: its 별표)
     if (got.rev && got.rev > now) {   // the newest text is not in force yet: today's text first, the nearest coming one beside it
       // (a text in force found before is kept while the newest stays the same — not one only the record gave: asked again)
@@ -481,6 +502,10 @@ async function loadAny(key, asked) {
         } else rec.ahead = true;   // shown as it will read, and marked so (L1 folds it under '현행 판 다시 찾기': law.ahead)
       }
     }
+    if (!rec.ahead) {
+      rec = byBylaws(rec, md, now, got.promulgated);   // (each coming article by its own day; the 시행일 법제처 gives)
+      rec = await heldBack(rec, md, now, hit.dir, hit.file, got.arts, got.promulgated).catch(() => rec);   // (and one a 다만 holds back)
+    }
     await store.put('kv', 'law:' + key, rec).catch(() => {});
     return lawView(key, rec);
   } catch (e) {
@@ -488,13 +513,187 @@ async function loadAny(key, asked) {
     throw e && e.code ? e : fail('unavailable');
   }
 }
+/* ---------------- 부칙의 시행일: each amendment's own day, and its 다만 ----------------
+   The mirror gives a version one 시행일자, the main one of its promulgation, but an amendment often takes effect in parts:
+   건축법 promulgated 2026. 8. 11. — "공포 후 6개월이 경과한 날부터 시행한다. 다만, 제52조제5항 및 제6항의 개정규정은 공포 후
+   2년이 …, 제52조의5의 개정규정은 공포 후 1년이 …, 제61조제1항의 개정규정은 공포 후 3개월이 경과한 날부터 시행한다." So
+   제61조 ① has been in force since 2026. 11. 12., while the shelf showed it as coming on 2027. 9. 9. (the newest version's
+   day), and 제52조 ⑤⑥ come on 2028. 8. 12., not then. Every 부칙 the law has had is in its newest text: each one's main day and
+   its 다만 by article, worked out as the 부칙 says ("공포 후 3개월이 경과한 날": the day after three months from the day after
+   공포, as 법제처 counts — 2026. 8. 11. → 2026. 11. 12.). */
+const BY_HEAD = /^#*\s*부\s*칙\s*(?:\([^()]*\))?\s*<\s*제\s*(\d+)\s*호\s*,\s*(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?\s*>/;
+const d8 = (y, m, d) => `${y}${String(m).padStart(2, '0')}${String(d).padStart(2, '0')}`;
+function afterProm(prom, n, unit) {   // the day "공포 후 n unit이 경과한 날" is
+  const y = Number(prom.slice(0, 4)), m = Number(prom.slice(4, 6)) - 1, d = Number(prom.slice(6, 8));
+  let t;
+  if (unit === '일') t = new Date(Date.UTC(y, m, d + n + 1));
+  else {
+    const months = unit === '년' ? 12 * n : n, ty = y + Math.floor((m + months) / 12), tm = (m + months) % 12;
+    const last = new Date(Date.UTC(ty, tm + 1, 0)).getUTCDate();
+    t = new Date(Date.UTC(ty, tm, Math.min(d, last) + 1));
+  }
+  return t.toISOString().slice(0, 10).replace(/-/g, '');
+}
+function whenSaid(text, prom) {
+  const t = String(text || '');
+  const ex = /(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(t);
+  // (an old 부칙 in 단기: "단기4295년 1월 1일" is 1962. 1. 1.)
+  if (ex) return d8(Number(ex[1]) > 3000 ? Number(ex[1]) - 2333 : ex[1], ex[2], ex[3]);
+  const af = /공포\s*(?:후|한\s*날부터)\s*(\d{1,3})\s*(년|개월|월|일)/.exec(t);
+  if (af) return afterProm(prom, Number(af[1]), af[2] === '월' ? '개월' : af[2]);
+  if (/공포한\s*날/.test(t)) return prom;
+  return '';
+}
+// [{ prom, no, main, except: [{ arts: [{ art, sub }], date }] }], one for each 부칙 the text keeps
+export function bylawDates(md) {
+  const out = [], lines = String(md || '').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const h = BY_HEAD.exec(lines[i].trim());
+    if (!h) continue;
+    const prom = d8(h[2], h[3], h[4]);
+    let s = '';
+    for (let j = i + 1; j < Math.min(lines.length, i + 16); j++) { const l = lines[j].trim(); if (BY_HEAD.test(l)) break; if (/시행한다/.test(l)) { s = l.replace(/\*\*/g, ''); break; } }
+    if (!s) continue;
+    const cut = s.search(/다만\s*,?/), main = whenSaid(cut >= 0 ? s.slice(0, cut) : s, prom), except = [];
+    if (cut >= 0) {
+      for (const c of s.slice(cut).split(/시행(?:하고|하며|하되|한다)\s*[,.]?|(?<=부터)\s*,/)) {   // (… 2026년 7월 1일부터, 제57조의8 … 공포 후 6개월이 경과한 날부터 시행한다: two)
+        const m = /^(.*?)(?:의\s*)?개정\s*규정(?:과[^은는]*)?\s*[은는]\s*(.*?)부터\s*$/.exec(c.replace(/^\s*다만\s*,?\s*/, '').trim());
+        if (!m || /부칙|법률\s*제\s*\d+\s*호/.test(m[1])) continue;
+        const arts = [...m[1].matchAll(/제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3}))?/g)].map((x) => ({ art: Number(x[1]), sub: x[2] ? Number(x[2]) : 0 }));
+        const date = whenSaid(m[2], prom);
+        if (arts.length && date) except.push({ arts, date });
+      }
+    }
+    out.push({ prom, no: h[1], main, except });
+  }
+  return out;
+}
+// the promulgations whose notes an article's text carries (<개정 2019.4.23, 2026.8.11>, <신설 …>, [본조신설 …], 삭제 <…>)
+const tagDays = (t) => { const out = new Set(); for (const b of String(t || '').matchAll(/[<\[]([^<>\[\]]{0,200})[>\]]/g)) for (const x of b[1].matchAll(/(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/g)) out.add(d8(x[1], x[2], x[3])); return out; };
+// what the 부칙 tell of a law's text: the coming articles already in force by their own day taken into today's text, each
+// one still coming given its own day (next.when, by '52', '52-5'), next.rev the nearest of those days, later the rest; and
+// the text's 시행일 as 법제처 gives it — the latest day on or before today that a 부칙 of its promulgations names
+function byBylaws(rec, md, now, headProm) {
+  let bl;
+  try { bl = bylawDates(md); } catch (e) { return rec; }
+  if (!bl.length) return rec;
+  const byProm = new Map();
+  for (const b of bl) if (!byProm.has(b.prom)) byProm.set(b.prom, b);   // (two 부칙 of one day: the first, the law's own)
+  const hp = String(headProm || '').replace(/-/g, '');
+  let label = String(rec.rev || '');
+  const lift = (d) => { if (d && d <= now && d > label) label = d; };
+  for (const b of bl) if (!hp || b.prom <= hp) { lift(b.main); for (const e of b.except) lift(e.date); }
+  if (rec.next && Array.isArray(rec.next.arts)) {
+    const when = (prom, a) => { const b = byProm.get(prom); if (!b) return ''; const x = b.except.find((e) => e.arts.some((k) => k.art === a.art && k.sub === a.sub)); return (x && x.date) || b.main || ''; };
+    const arts = rec.arts.slice(), at = new Map(arts.map((a, i) => [a.art * 1000 + a.sub, i]));
+    const own = {}, keep = rec.next.rev;
+    let moved = false, left = 0;
+    for (const n of rec.next.arts) {
+      const i = at.get(n.art * 1000 + n.sub), o = i == null ? null : arts[i];
+      if (o && flat(o.text) === flat(n.text) && o.title === n.title) continue;
+      const had = o ? tagDays(o.text) : new Set();
+      const proms = [...tagDays(n.text)].filter((d) => !had.has(d) && byProm.has(d) && (!rec.promulgated || d > String(rec.promulgated).replace(/-/g, '') || !o));
+      let ds = proms.map((p) => when(p, n));
+      // (an article the mirror gives no note of its own — 지방자치법 제164조의2, put in 2026. 10. 13. without [본조신설]: the
+      // day a 다만 of a promulgation not yet in force names it by, "제164조의2 … 공포 후 1년" → 2027. 10. 14.)
+      const cp = String(rec.promulgated || '').replace(/-/g, '');
+      if (!proms.length && cp) {
+        const named = bl.filter((b) => b.prom > cp && (!hp || b.prom <= hp)).map((b) => { const x = b.except.find((e) => e.arts.some((k) => k.art === n.art && k.sub === n.sub)); return x ? x.date : ''; }).filter(Boolean).sort();
+        if (named.length) ds = [named[0]];
+      }
+      if (!ds.length || ds.some((d) => !d)) { left++; continue; }   // (its promulgation's 부칙 not read: as before)
+      if (ds.every((d) => d <= now)) {   // in force already: today's text
+        const x = { art: n.art, sub: n.sub, title: n.title, chapter: n.chapter || (o && o.chapter) || '', text: n.text };
+        if (o) arts[i] = x; else arts.push(x);
+        moved = true;
+        continue;
+      }
+      own[n.sub ? `${n.art}-${n.sub}` : String(n.art)] = ds.filter((d) => d > now).sort()[0];
+      left++;
+    }
+    if (moved) arts.sort((x, y) => x.art - y.art || x.sub - y.sub);
+    const days = [...new Set(Object.values(own))].sort();
+    const near = left > Object.keys(own).length ? [keep, ...days].sort()[0] : days[0];
+    rec = { ...rec, arts };
+    if (!left) rec = { ...rec, next: null, later: [] };
+    else rec = { ...rec, next: { ...rec.next, rev: near || keep, when: own }, later: [...new Set([...days, keep, ...(rec.later || [])])].filter((d) => d && d > (near || keep)).sort() };
+  }
+  if (label && label > String(rec.rev || '')) rec = { ...rec, rev: label };
+  return rec;
+}
+/* And the other way: an article today's text shows that a 부칙's 다만 holds back — 근로기준법 제54조 (promulgated 2026. 6. 9.,
+   "제54조의 개정규정은 … 2026. 12. 10.부터"), 상법 제364조 (2027. 1. 1.), 정보통신망법 제45조의5 (2027. 4. 1.): the text kept
+   for that version is already the amended one. Each such article reads as it did before that promulgation (the record's
+   version before it; else the mirror's version before it, read once), and the amended text becomes its coming one, on its
+   own day. Sixty at most (근로기준법 has 13); more, or none to be had, and the text stays as it was. */
+async function heldBack(rec, md, now, dir, file, headArts, headProm) {
+  let bl;
+  try { bl = bylawDates(md); } catch (e) { return rec; }
+  const byProm = new Map();
+  for (const b of bl) if (!byProm.has(b.prom)) byProm.set(b.prom, b);
+  const when = (prom, a) => { const b = byProm.get(prom); if (!b) return ''; const x = b.except.find((e) => e.arts.some((k) => k.art === a.art && k.sub === a.sub)); return (x && x.date) || b.main || ''; };
+  const todo = [];
+  rec.arts.forEach((a, i) => {
+    const late = [...tagDays(a.text)].filter((p) => byProm.has(p)).map((p) => [p, when(p, a)]).filter(([, d]) => d && d > now);
+    if (late.length) todo.push({ i, a, prom: late.map((x) => x[0]).sort()[0], date: late.map((x) => x[1]).sort()[0] });
+  });
+  // (and an article a 다만 names whose text carries no note of it — 근로기준법 제44조의4, "2027년 1월 1일부터")
+  const hp = String(headProm || '').replace(/-/g, ''), at = new Map(rec.arts.map((a, i) => [a.art * 1000 + a.sub, i]));
+  for (const b of bl) if (!hp || b.prom <= hp) for (const e of b.except) if (e.date > now) for (const k of e.arts) {
+    const i = at.get(k.art * 1000 + k.sub);
+    if (i != null && !todo.some((t) => t.i === i)) todo.push({ i, a: rec.arts[i], prom: b.prom, date: e.date });
+  }
+  // (not one a later amendment, already in force, has changed since: the version before the held-back promulgation would
+  // take that out too — 항공안전법 제43조, held back to 2028. 5. 28. "관제적성검사에 관한 사항만", was shown as it read in
+  // 2022, without what 2026. 5. 12. took out in force since 11. 13.; 지방세법 제93조, its ⑰ held to 2027, without 2023 and
+  // 2025. Such an article stays as the text has it.)
+  const inForceSince = (t) => { for (const b of String(t.a.text || '').matchAll(/[<\[]([^<>\[\]]*)[>\]]/g)) for (const x of b[1].matchAll(/(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})/g)) { const d = d8(x[1], x[2], x[3]); if (d > t.prom && d <= now && (!byProm.has(d) || (when(d, t.a) || d) <= now)) return true; } return false; };
+  for (let k = todo.length - 1; k >= 0; k--) if (inForceSince(todo[k])) todo.splice(k, 1);
+  if (!todo.length || todo.length > 60) return rec;
+  const arts = rec.arts.slice(), own = { ...((rec.next && rec.next.when) || {}) }, drop = new Set();
+  let versions = null;
+  const readBefore = new Map();   // prom → the mirror's arts of the version before it
+  for (const t of todo) {
+    let prev;   // undefined: not found; null: the article was not there before
+    const h = await builtHistory(dir, file, t.a).catch(() => null);
+    if (h && h.list && h.list.length) {
+      const v = h.list.find((x) => String(x.d || '').replace(/-/g, '') < t.prom);
+      const born = h.list.find((x) => String(x.d || '').replace(/-/g, '') === t.prom && x.how === 'new');
+      prev = v ? (v.gone ? null : { title: v.title || t.a.title, text: histText(v.text || '') }) : born ? null : undefined;
+    }
+    if (prev === undefined) {
+      if (!readBefore.has(t.prom)) {
+        let got = null;
+        try {
+          versions = versions || await versionList(dir, file, {});
+          const p = `${t.prom.slice(0, 4)}-${t.prom.slice(4, 6)}-${t.prom.slice(6, 8)}`, v = (versions || []).find((x) => x.d && x.d < p);
+          const m = v ? await mirrorFile(dir, file, v.sha) : null;
+          got = m ? mirrorArts(m).arts : null;
+        } catch (e) { got = null; }
+        readBefore.set(t.prom, got);
+      }
+      const got = readBefore.get(t.prom);
+      if (got) { const x = got.find((y) => y.art === t.a.art && y.sub === t.a.sub); prev = x ? { title: x.title, text: x.text } : null; }
+    }
+    if (prev === undefined) continue;   // (nothing to show in its place: as it was)
+    if (prev === null) drop.add(t.i); else arts[t.i] = { ...t.a, title: prev.title, text: prev.text };
+    own[t.a.sub ? `${t.a.art}-${t.a.sub}` : String(t.a.art)] = t.date;
+  }
+  if (!Object.keys(own).length) return rec;
+  const kept = arts.filter((x, i) => !drop.has(i));
+  const days = [...new Set(Object.values(own))].sort();
+  const base = rec.next ? rec.next : { rev: days[0], promulgated: headProm || '', arts: headArts };
+  const near = [base.rev, ...days].filter(Boolean).sort()[0];
+  return { ...rec, arts: kept, next: { ...base, rev: near, when: own }, later: [...new Set([...days, base.rev, ...(rec.later || [])])].filter((d) => d && d > near).sort() };
+}
 // what a coming amendment does to one article: null when nothing is coming or the article stays as it is
 const flat = (t) => String(t || '').replace(/\s+/g, '');
 export function pendingArt(law, a) {
   if (!law || !law.next || !a) return null;
   const n = law.next.arts.find((x) => x.art === a.art && x.sub === a.sub) || null;
   if (n && flat(n.text) === flat(a.text) && n.title === a.title) return null;
-  return { date: ymd(law.next.rev), art: n };
+  const own = law.next.when && law.next.when[a.sub ? `${a.art}-${a.sub}` : String(a.art)];   // (its own day, by the 부칙)
+  return { date: ymd(own || law.next.rev), art: n };
 }
 // every article the coming amendment changes, adds or takes out, in the law's order
 export function pendingArts(law) {
@@ -505,6 +704,22 @@ export function pendingArts(law) {
   return out;
 }
 export const dateText = (s) => ymd(s);
+// the day an article of the coming text takes effect, by its own 부칙 (next.when), else the coming text's: '2027. 10. 14.'
+export function comingDay(law, a) {
+  if (!law || !law.next || !a) return '';
+  const own = law.next.when && law.next.when[a.sub ? `${a.art}-${a.sub}` : String(a.art)];
+  return ymd(own || law.next.rev);
+}
+// pendingArts by the day each takes effect, the nearest first: [{ date: '2026. 12. 8.', rev: '20261208', arts }]
+export function pendingByDay(law) {
+  const by = new Map();
+  for (const a of pendingArts(law)) {
+    const own = (law.next.when && law.next.when[a.sub ? `${a.art}-${a.sub}` : String(a.art)]) || law.next.rev;
+    if (!by.has(own)) by.set(own, []);
+    by.get(own).push(a);
+  }
+  return [...by.entries()].sort((x, y) => String(x[0]).localeCompare(String(y[0]))).map(([rev, arts]) => ({ rev, date: ymd(rev), arts }));
+}
 // what a paragraph's coming text adds ('+') and drops ('-') against today's ('='), for 신구 대비 in place — and for each
 // version of an article's 연혁 against the one before. Compared word by word: a word (letters and digits together: 180일,
 // 제93조제1항), a run of spaces or one mark is one piece, so a change reads whole — '선거일전 180일' struck and '선거일 전
@@ -652,14 +867,45 @@ function lineDiff(A, B) {
 }
 // each paragraph of an article as the coming amendment has it, with what changes in it: today's paragraph of the same
 // number (①, ② …) is its counterpart; null when the paragraph stays as it is
+// A paragraph put in moves the ones after it down a number (지방자치법 제21조, 2027. 4. 14.: a new ⑭, the old ⑭ now ⑮):
+// each coming paragraph is matched first with today's of the same words (its number and its <개정 …> note aside), then with
+// the likest left (the same number counts a little), so a renumbered paragraph shows only what changed in it and the new one
+// shows whole as put in — not ⑭ struck through into another ⑭. A paragraph of today's that none matches is shown struck
+// out where it stood.
+const paraBody = (t) => flat(String(t || '').replace(/^\s*[①-⑳㉑-㉟㊱-㊿]/, '').replace(/<(?:개정|신설|전문개정|본조신설|제목개정|종전[^<>]*이동)[^<>]*>/g, ''));
+function likeness(a, b) {   // letter pairs shared (Dice): 0 … 1
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const pairs = (s) => { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const k = s.slice(i, i + 2); m.set(k, (m.get(k) || 0) + 1); } return m; };
+  const A = pairs(a), B = pairs(b);
+  let both = 0;
+  for (const [k, n] of A) both += Math.min(n, B.get(k) || 0);
+  return (2 * both) / Math.max(1, a.length - 1 + b.length - 1);
+}
 export function pendingParas(today, coming) {
-  const lead = (t) => (/^\s*([①-⑳])/.exec(t) || [])[1] || '';
+  const lead = (t) => (/^\s*([①-⑳㉑-㉟㊱-㊿])/.exec(t) || [])[1] || '';
   const was = paras(today), now = paras(coming);
-  return now.map((t, k) => {
-    const o = (lead(t) && was.find((x) => lead(x) === lead(t))) || (!lead(t) ? was[k] : null);
-    if (o && flat(o) === flat(t)) return { text: t, diff: null };
-    return { text: t, diff: o ? wordDiff(o, t) : [['+', t]] };
+  const used = new Set(), pair = now.map(() => -1), wb = was.map(paraBody), nb = now.map(paraBody);
+  // (an article of one unnumbered paragraph each side: the two are one paragraph, however much it changed)
+  if (was.length === 1 && now.length === 1 && !lead(was[0]) && !lead(now[0])) { pair[0] = 0; used.add(0); }
+  now.forEach((t, k) => { if (pair[k] >= 0) return; const i = wb.findIndex((x, j) => !used.has(j) && x === nb[k]); if (i >= 0) { pair[k] = i; used.add(i); } });
+  // (the rest: the likest pairs first, whichever paragraph they are, so a new ⑭ does not take the old ⑭ the new ⑮ is)
+  const cands = [];
+  now.forEach((t, k) => { if (pair[k] < 0) wb.forEach((x, j) => { if (!used.has(j)) { const v = likeness(x, nb[k]) + (lead(was[j]) === lead(t) ? 0.2 : 0); if (v >= 0.5) cands.push([v, k, j]); } }); });
+  cands.sort((x, y) => y[0] - x[0]);
+  for (const [, k, j] of cands) if (pair[k] < 0 && !used.has(j)) { pair[k] = j; used.add(j); }
+  const out = [];
+  const gone = (upTo) => { for (let j = 0; j < upTo && j < was.length; j++) if (!used.has(j)) { used.add(j); out.push({ text: '', diff: [['-', was[j]]] }); } };
+  now.forEach((t, k) => {
+    // (today's paragraphs none took, struck out where they stood: before the next one that was taken)
+    const at = pair[k] >= 0 ? pair[k] : (pair.slice(k + 1).find((j) => j >= 0) ?? was.length);
+    gone(at);
+    const o = pair[k] >= 0 ? was[pair[k]] : null;
+    if (o && flat(o) === flat(t)) { out.push({ text: t, diff: null }); return; }
+    out.push({ text: t, diff: o ? wordDiff(o, t) : [['+', t]] });
   });
+  gone(was.length);
+  return out;
 }
 
 /* ---------------- 조문 연혁: when an article changed, and how ----------------
@@ -717,18 +963,23 @@ function histIndex(again = false) {
 const artKey = (a) => (a.sub ? `${a.art}-${a.sub}` : String(a.art));
 // one file of the record (the articles of a ten: 9.json holds 제90조 … 제99조), kept here for the record it came with.
 // strict: null when it cannot be had (for builtInForce, which must have every file); else an empty one
+// (its texts' 항 past ⑮ as the older versions write them: highParas — else a version would differ from the one before by that alone)
+const histHigh = (d) => {
+  for (const k of Object.keys((d && d.arts) || {})) if (Array.isArray(d.arts[k])) d.arts[k] = d.arts[k].map((v) => (v && v.text && /<\d{1,2}>/.test(v.text) ? { ...v, text: highParas(v.text) } : v));
+  return d;
+};
 async function histFile(dir, file, t, idx, strict = true) {
   const key = `lawhist:${dir}/${file}/${t}`;
   const kept = await store.get('kv', key).catch(() => null);
-  if (kept && kept.built === idx.built && kept.d) return kept.d;
+  if (kept && kept.built === idx.built && kept.d) return histHigh(kept.d);
   try {
     const r = await fetch(new URL(`./lawhist/${encodeURIComponent(dir)}/${encodeURIComponent(file)}/${t}.json`, import.meta.url), { cache: 'no-cache' });
     if (r.status === 404) return { arts: {} };   // (none: none of these ten articles was in the law when the record was made)
     if (!r.ok) throw new Error(String(r.status));
     const d = await r.json();
     store.put('kv', key, { built: idx.built, d }).catch(() => {});
-    return d;
-  } catch (err) { if (kept && kept.d) return kept.d; if (strict) return null; return { arts: {} }; }
+    return histHigh(d);
+  } catch (err) { if (kept && kept.d) return histHigh(kept.d); if (strict) return null; return { arts: {} }; }
 }
 async function builtHistory(dir, file, a, again = false) {
   const idx = await histIndex(again);
@@ -1380,8 +1631,9 @@ const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
 const circ = (c) => (c ? CIRCLED.indexOf(c) + 1 : 0);
 // a circled number is a 항 only on the same line and not followed by digits: "제37조②", "제77조의2 ①과 동일" — not the
 // 판결요지집's "제53조②777면", nor "제54조⏎③ 원고는…" (the judgment's own list) or a quoted article's "⏎① 근로자가…"
-const ART_TAIL = /제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,2})(?![\d,]))?(?:\s*제\s*(\d{1,3})\s*항|[ \t]*([①-⑳])(?![ \t]*\d))?/g;
-const ART_MORE = /\s*(?:,|·|ㆍ|및|와|과)\s*제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,2})(?![\d,]))?(?:\s*제\s*(\d{1,3})\s*항|[ \t]*([①-⑳])(?![ \t]*\d))?/y;
+const ART_TAIL = /제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,2})(?!\d|,\s*\d))?(?:\s*제\s*(\d{1,3})\s*항|[ \t]*([①-⑳])(?![ \t]*\d))?/g;
+const ART_MORE = /\s*(?:,|·|ㆍ|및|와|과)\s*제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,2})(?!\d|,\s*\d))?(?:\s*제\s*(\d{1,3})\s*항|[ \t]*([①-⑳])(?![ \t]*\d))?/y;
+const HO_SKIP = /(?:\s*(?:,|·|ㆍ|및|와|과))?\s*제\s*\d{1,3}\s*호(?:\s*의\s*\d{1,2})?(?:\s*[가-하]\s*목)?/y;
 const PARA_MORE = /\s*(?:,|·|ㆍ|및|와|과)\s*(?:제\s*(\d{1,3})\s*항|([①-⑳])(?![ \t]*\d))/y;
 // 헌법 전문(前文), not 전문(專門): only before a standalone particle, a list or closing punctuation — "헌법 전문은", "헌법 전문과 제1조", "(헌법 전문)" —
 // never "헌법전문가", "헌법 전문성", "헌법소송을 전담할 헌법전문재판소"
@@ -1550,6 +1802,7 @@ function scan(textIn, scope, wantScope, all = false) {
     if (keep(art, sub)) out.push({ law, art, sub, para: m[3] ? Number(m[3]) : circ(m[4]), i: i0, len: tailEnd - i0, ...mark });
     let at = tailEnd;   // the same law's list: a new article, or another 항 of this article (of the same version)
     for (;;) {
+      HO_SKIP.lastIndex = at; if (HO_SKIP.exec(textIn)) { at = HO_SKIP.lastIndex; continue; }   // (제2호, 제3호 가목: within the article, no link of its own)
       PARA_MORE.lastIndex = at; const p = PARA_MORE.exec(textIn);
       ART_MORE.lastIndex = at; const a = ART_MORE.exec(textIn);
       if (p && (!a || p.index <= a.index)) { const k = p[0].search(/[제①-⑳]/); if (keep(art, sub)) out.push({ law, art, sub, para: p[1] ? Number(p[1]) : circ(p[2]), i: p.index + k, len: p[0].length - k, ...mark }); at = PARA_MORE.lastIndex; }
@@ -1610,7 +1863,7 @@ export function scanCourtCases(textIn) {
   those not yet amended, with a quiet mark on each article line that has one. A row is matched by its law's name, spaces and
   dots out — the exact law, so 공직선거법 is never 공직선거법 시행령 — and an old name (OLD_LAWS) by today's: a renamed law's
   articles are today's, a repealed law's are no one's. Each band's line opens the decision's sheet (data-case-open). */
-const UC_V = 1, UC_KEY = 'unconst', UC_DAY = 864e5;
+const UC_V = 2, UC_KEY = 'unconst', UC_DAY = 864e5;
 const ucEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // what is kept of a row: no more than a band needs. The server keeps a row's first article as art and the rest in part
 // ('제269조 제1항' + ', 제270조 제1항 중 ‘의사’에 관한 부분'): the articles that follow it at once are kept too (not one
@@ -1618,8 +1871,13 @@ const ucEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '
 const UC_LEAD = /^(?:\s*(?:,|및|ㆍ|·|본문|단서|전단|후단|전문|후문|제\s*\d+\s*조(?:\s*의\s*\d+)?|제\s*\d+\s*항|제\s*\d+\s*호(?:\s*의\s*\d+)?|[가-하]목))+/;
 export const ucSlim = (x) => {
   const o = { law: String(x.law || ''), kind: String(x.kind || ''), date: String(x.date || ''), no: String(x.eventNo || '') };
-  if (x.art) { const more = UC_LEAD.exec(String(x.part || '')); o.art = String(x.art) + (more && /제\s*\d+\s*조/.test(more[0]) ? more[0].replace(/\s+$/, '') : ''); }
-  if (x.old) o.old = 1;
+  // (a recent decision the server joined by its name — art '구 공직선거법 제93조 제1항 본문 등 위헌제청' — its articles of
+  // this law alone, as the statistics write them: '제93조 제1항')
+  let art = String(x.art || '');
+  if (art && !/^\s*제\s*\d/.test(art)) art = scanArticles(ucMend(art)).filter((a) => typeof a.art === 'number' && !a.foreign && lawId(a.law) === lawId(String(o.law).replace(/^\s*구\s+/, ''))).map((a) => `제${a.art}조${a.sub ? '의' + a.sub : ''}${a.para ? ` 제${a.para}항` : ''}`).filter((a, i, all) => all.indexOf(a) === i).join(', ');
+  if (art) { const more = UC_LEAD.exec(String(x.part || '')); o.art = art + (more && /제\s*\d+\s*조/.test(more[0]) ? more[0].replace(/\s+$/, '') : ''); }
+  // (a version since amended: '구 …', or '… 개정되기 전의 것' — the decision was on the text as it read then)
+  if (x.old || /^\s*구\s/.test(o.law) || (/개정\s*되기\s*전/.test(String(x.ver || '')) && !/(?:전부|전문)\s*개정\s*되기\s*전/.test(String(x.ver || '')))) o.old = 1;
   if (/(?:전부|전문)\s*개정\s*되기\s*전/.test(String(x.ver || ''))) o.pre = 1;
   if (x.unam && typeof x.unam === 'object') { o.un = { kind: String(x.unam.kind || '') }; if (x.unam.progress) o.un.progress = String(x.unam.progress); if (x.unam.deadline) o.un.deadline = String(x.unam.deadline); }
   return o;
@@ -1701,7 +1959,7 @@ export function ucLine(r, here = null, today = ucToday()) {
   else if (r.art) bits.push((r.add ? '부칙 ' : '') + String(r.art).replace(/\s+/g, ' '));
   if (r.was) bits.push(`옛 이름 ${r.was}${r.whole && r.art ? ' 때의 조문' : ''}`);
   if (r.pre) bits.push('전부개정 전 조문');
-  else if (r.old) bits.push('개정 전 조문');
+  else if (r.old && !r.un) bits.push('개정 전 조문');   // (one the court lists as not yet amended stands in today's text too)
   if (r.recent) bits.push('최근 선고');   // (not in the court's monthly statistics yet: its list of recent decisions)
   return `<button type="button" class="vb-l${r.un ? ' vb-un' : ''}" data-case-open="${ucEsc(r.no)}" data-cdate="${ucEsc(d)}"><b>${ucEsc(head)}</b> <span class="vb-no">${ucEsc(tail)}</span>${bits.length ? `<small>${ucEsc(bits.join(' · '))}</small>` : ''}</button>`;
 }

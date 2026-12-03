@@ -3,7 +3,7 @@
 // only — its lawService.do (the text itself) does not exist there — so each row links to its own public page at
 // 국가법령정보센터 (www.law.go.kr/LSW/…InfoP.do by the row's serial number, as the site itself links them), never to the DRF
 // links in the answer, which carry another party's OC. Answers are kept for this session.
-import * as api from './api.js?v=8af7a0a5d7';
+import * as api from './api.js?v=135bda8b57';
 
 const fail = (code) => Object.assign(new Error(code), { code });
 const LSW = 'https://www.law.go.kr/LSW/';
@@ -84,6 +84,12 @@ async function ordered(target, q, pg, size, rowOf, isPast) {
   const rank = (x) => (tightName(x.name) === want ? 0 : isPast(x) ? 2 : 1);
   const sorted = rows.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || String(b[0].d).localeCompare(String(a[0].d)) || a[1] - b[1]).map(([x]) => ({ ...x, ...(isPast(x) ? { past: true } : {}) }));
   const at = from - (w - 1) * WIN, page = sorted.slice(at, at + size);
+  // (a law's name finds every 자치법규 that cites it — 지방자치법: 12,954, 가평군 and 강릉시 first by 가나다 — and the service
+  // gives no other order: when there are more than a hundred and none of them is named by what was asked, the hundred read
+  // say nothing of it, so none is shown (total 0: the screen's section stays away, as when there are none; broad: how many))
+  // (a law's own ordinances are named by it without its 법: 주민투표법 → 가평군 주민투표 조례, 건축법 → 건축 조례 — those count)
+  const stem = want.replace(/(?:에관한)?(?:법률|법)$/, ''), named = (x) => { const n = tightName(x.name); return n.includes(want) || (stem !== want && stem.length >= 2 && n.includes(stem)); };
+  if (r.total > WIN && want && !rows.some(named)) return { total: 0, rows: [], past: 0, pastFrom: -1, got: r.rows.length, broad: r.total };
   const pastAll = sorted.filter((x) => x.past).length, first = page.findIndex((x) => x.past);
   // got: the rows the service gave for the whole hundred (a short hundred: no more after it)
   return { total: r.total, rows: page, past: pastAll, pastFrom: first, got: r.rows.length };
@@ -133,10 +139,18 @@ const bare = (s) => String(s || '').replace(/\([^()]*\)\s*$/, '').replace(/[\s·
 export async function terms(q, max = 3) {
   const want = bare(q);
   if (want.length < 2) return [];
-  const r = await list('lstrm', q, 1, 20);
   // (a term the dictionary keeps in two of its books has two ids, '15368,5503254': 국가법령정보센터 takes them as they are)
   const ids = (s) => { const t = String(s || '').replace(/\s+/g, ''); return /^\d{1,20}(,\d{1,20})*$/.test(t) ? t : ''; };
-  return r.rows.map((g) => ({ id: ids(g('법령용어ID')), name: g('법령용어명') })).filter((x) => x.id && x.name && bare(x.name) === want).slice(0, max);
+  const hits = (r) => r.rows.map((g) => ({ id: ids(g('법령용어ID')), name: g('법령용어명') })).filter((x) => x.id && x.name && bare(x.name) === want);
+  // (the list is in 가나다 order of every term holding the words — '선거' is the 28th of 91, '처분' the 124th of 176: a hundred
+  // at a time, up to three hundred, until the word itself is found)
+  let out = [];
+  for (let pg = 1; pg <= 3; pg++) {
+    const r = await list('lstrm', q, pg, 100);
+    out = out.concat(hits(r));
+    if (out.length || r.rows.length < 100 || pg * 100 >= r.total) break;
+  }
+  return out.slice(0, max);
 }
 /* the interpretations of one article: those whose 안건명 cites it. A title cites articles of several laws ("「공직선거법」
    제60조제2항 및 「지방자치법」 제22조 등 관련"): each 제N조 belongs to the law named last before it, so 공직선거법 제22조 is
