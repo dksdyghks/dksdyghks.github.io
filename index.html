@@ -336,8 +336,11 @@ button { font: inherit; }
 #view-ko .br-t { display: inline; }
 /* English on every width: the quote starts on its own line, the closing sentence stands alone in balanced lines (as in Korean) */
 #view-en .br-d, #view-en .br-w { display: inline; }
-#view-en .stmt strong { display: block; text-wrap: balance; }
-#view-en .stmt p { text-wrap: balance; }
+/* English: lines run to the measure (the owner: no early breaks on iPad) — no balancing of the statement, and the word groups
+   held together for Korean (.nw, .nwd, .nwm) let go; a badge still stays whole, as a word does */
+#view-en .stmt strong { display: block; text-wrap: wrap; }
+#view-en .stmt p { text-wrap: wrap; }
+#view-en .nw:not(.pg), #view-en .nwd, #view-en .nwm { white-space: normal; }   /* (a page range, pp. 272–293, stays whole) */
 @media (min-width: 700px) {
   .br-d, .br-t { display: inline; }
   #view-ko .stmt { max-width: none; }

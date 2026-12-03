@@ -665,6 +665,15 @@ def shelf_research():
 
 
 shelf_research()
+
+
+def stamp_imports(js, ver):
+    """연구실 책장's modules import one another as './name.js': each such import gets ?v=<ver>, as app.js does in index.html,
+    so a page of one version only ever runs modules of that version (no older copy from a cache mixed in)"""
+    return re.sub(r"""(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])\./([A-Za-z0-9_-]+\.js)\2""",
+                  lambda m: f"{m.group(1)}{m.group(2)}./{m.group(3)}?v={ver}{m.group(2)}", js)
+
+
 for app in ('psat', 'shelf'):
     src = Path('/home/user/yohan-ahn') / app
     if not src.exists():
@@ -680,6 +689,8 @@ for app in ('psat', 'shelf'):
     for p in files:
         if p.suffix == '.html':
             (dst / p.name).write_text(p.read_text().replace('__V__', ver))
+        elif p.suffix == '.js' and app == 'shelf':
+            (dst / p.name).write_text(stamp_imports(p.read_text(), ver))
         else:
             shutil.copy2(p, dst / p.name)
     for sub in (p for p in src.iterdir() if p.is_dir() and not p.name.startswith(('_', '.'))):  # fixed-version third-party code, if any
