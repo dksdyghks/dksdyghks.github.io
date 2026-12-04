@@ -579,6 +579,25 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   ok(x.body.principles && x.body.principles.size > 0, 'info says principles are set');
   x = await j(await call('/write/principles', { method: 'PUT', body: JSON.stringify({ text: '' }) }, T));
   ok(x.status === 200 && x.body.text === '' && !(await bucket.head('write/principles.json')), 'an empty text takes them away');
+  // 본보기 글: the paragraphs, verbatim, kept once and put into every request; the old style summary then left out
+  await bucket.put('write/style.json', JSON.stringify({ text: '문체 요약', at: 1 }));
+  x = await j(await call('/write/exemplar', {}, T));
+  ok(x.status === 200 && x.body.at === 0, 'no 본보기 yet');
+  const para = (t) => ({ text: t + ' 이 문단은 본보기 시험을 위하여 충분히 길게 쓴 문장들로 이루어져 있으며, 서버가 그대로 보관하는지 확인한다. 같은 문장을 한 번 더 붙여 길이를 넉넉히 채운다.', part: '본론', paper: 1 });
+  x = await j(await call('/write/exemplar', { method: 'PUT', body: JSON.stringify({ own: [para('선거운동의 자유는'), { text: '짧다', part: '서론', paper: 1 }], model: [para('행정법의 일반원칙은')], sources: [{ title: '내 논문', kind: 'own', n: 1 }, { title: '본보기 논문', kind: 'model', n: 1 }] }) }, T));
+  ok(x.status === 200 && x.body.ownN === 1 && x.body.modelN === 1 && x.body.at > 0 && x.body.sources.length === 2, '본보기 kept (a paragraph too short left out)');
+  x = await j(await call('/write/exemplar', { method: 'PUT', body: JSON.stringify({ own: [{ text: '가'.repeat(3990), part: '본론', paper: 1 }].concat(Array.from({ length: 40 }, () => ({ text: '나'.repeat(3990), part: '본론', paper: 2 }))) }) }, T));
+  ok(x.status === 413 && x.body.error === 'too_long', 'more than 150,000 letters: 413');
+  x = await j(await call('/write/exemplar', { method: 'PUT', body: JSON.stringify({ own: [para('선거운동의 자유는')], model: [para('행정법의 일반원칙은')] }) }, T));
+  asked.length = 0; plan.push(ok200('claude-fable-5-2', '고친 원고\n<<고친 이유>>\n1. [원칙: 결론 먼저] "…" → …'));
+  w = await write({ action: 'revise', text: SAMPLE });
+  const sys2 = asked[0] && asked[0].body.system;
+  ok(w.status === 200 && sys2 && sys2.some((b) => /<글쓴이의 글 본보기>[\s\S]*선거운동의 자유는/.test(b.text)) && sys2.some((b) => /<형식 본보기>[\s\S]*행정법의 일반원칙은/.test(b.text)), 'revise: the owner\'s paragraphs and the model papers\' go into the system prompt');
+  ok(!sys2.some((b) => b.text.startsWith('<글쓴이의 문체>')) && sys2[sys2.length - 1].cache_control && sys2[sys2.length - 1].cache_control.ttl === '1h', 'the style summary left out when there is a 본보기; the prefix cached for an hour');
+  ok(/고친 이유/.test(asked[0].body.messages[0].content) && /지키지 못한 원칙/.test(asked[0].body.messages[0].content) && /보완 필요/.test(asked[0].body.messages[0].content), 'revise asks for the manuscript, the reasons, the principles not kept and [보완 필요]');
+  x = await j(await call('/write/exemplar', { method: 'PUT', body: JSON.stringify({}) }, T));
+  ok(x.status === 200 && x.body.at === 0 && !(await bucket.head('write/exemplar.json')), 'an empty 본보기 takes it away');
+  await bucket.delete('write/style.json');
   ok((await write({ action: 'translate', text: SAMPLE })).status === 400 && (await write({ action: 'polish', text: '   ' })).status === 400, 'an unknown request or an empty text: 400');
   const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   await bucket.put('write/use.json', JSON.stringify({ day, n: 150 }));

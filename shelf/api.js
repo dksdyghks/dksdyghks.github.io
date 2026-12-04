@@ -1,5 +1,5 @@
 // Talking to the 연구실 책장 server. Every call carries this device's token; a 401 means the device was signed out.
-import * as store from './store.js?v=135bda8b57';
+import * as store from './store.js?v=0aca39f740';
 
 const CONFIG_API = (globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.api) || '';
 export function base() {
@@ -138,6 +138,9 @@ export const writeInfo = () => call('/write');
 export const writeStyle = () => call('/write/style');
 export const writePrinciples = () => call('/write/principles');
 export const putWritePrinciples = (text) => call('/write/principles', { method: 'PUT', body: { text } });
+// 본보기 글: the paragraphs, verbatim, sent with every 다듬기 — what is kept ({ at, ownN, modelN, … }) and keeping new ones
+export const writeExemplar = () => call('/write/exemplar');
+export const putWriteExemplar = (body) => call('/write/exemplar', { method: 'PUT', body });
 export const writeAsk = (body, signal) => call('/write', { method: 'POST', body, raw: 'stream', signal });
 // the latest answer as the server kept it (for an app that lost the connection), and 멈추기 told to the server
 export const writeLast = (id) => call('/write/last?id=' + encodeURIComponent(id));

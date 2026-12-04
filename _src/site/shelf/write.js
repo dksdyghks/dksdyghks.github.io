@@ -2,14 +2,14 @@
 // checked against the app's own data.
 // The text goes to the shelf's server, which holds the owner's Anthropic key and asks Claude (Fable first; Opus when Fable
 // declines or cannot be had); the answer comes back as it is written (server-sent events). What can be asked, in this
-// order: 내 문체로 다듬기 · 간결하게 · 맞춤법·문법 (the three rewrites: what changed is marked word by word, as tracked
-// changes are) · 논리 점검 (opinions only, the text untouched) · 인용 점검 (no Claude: each 헌재 decision, court judgment,
-// article and paper the text cites is looked up in the app's own data — cases.js, laws.js, the KCI index — and what
-// differs can be put right in place) · and, apart, 옮기기: 영어 초록으로.
+// One thing is asked (the owner's choice, 2026-12): 내 문체로 다듬기 — the manuscript rewritten by the owner's principles,
+// in the voice of the owner's own paragraphs and the form of the model papers (본보기 글), then why each change was made
+// and which principles the text still misses (after REVISE_MARK). What changed is marked word by word, as tracked changes
+// are. (인용 점검's code stays below, unused: the owner had 간결하게, 맞춤법, 논리 점검, 인용 점검 and 영어 초록 taken away.)
 // A rewrite's [근거 필요: …] notes are kept out of the manuscript when it is taken (근거 메모, under the box), unless asked.
-// 내 문체 익히기 picks paragraphs from the owner's own papers on the shelf (those filed '<owner>_…', or the ones the owner
-// picks: introductions, arguments, conclusions — never a note, a table or a reference) and has Claude describe the style
-// once; the server keeps the description, shows it here to be read, and sets it before every request.
+// 본보기 글 picks paragraphs from the owner's own papers on the shelf (those filed '<owner>_…', or the ones the owner picks:
+// introductions, arguments, conclusions — never a note, a table or a reference) and from the model papers (김대인·조원용),
+// and keeps them verbatim with the server, which sends them with every request (no Claude call to make it).
 // Kept on this device: the draft, as typed, and where it came from; the last 20 answers (다듬은 기록), also kept with the
 // server and so on every device while '기기 사이에 맞추기' is on.
 import * as api from './api.js';
@@ -22,13 +22,21 @@ import * as kciq from './kciq.js';
 import * as papers from './papers.js';
 
 const ACTS = {
-  polish: { label: '내 문체로 다듬기', rewrite: true },
-  concise: { label: '간결하게', rewrite: true },
-  proof: { label: '맞춤법·문법', rewrite: true },
-  logic: { label: '논리·일관성 점검', sub: '의견만', rewrite: false },
-  cite: { label: '인용 점검', local: true, rewrite: false },        // (the app's own data: nothing goes to Claude)
-  english: { label: '영어 초록으로', rewrite: false, move: true },  // (옮기기: a translation, last and apart)
+  revise: { label: '내 문체로 다듬기', rewrite: true },   // the manuscript rewritten, then why (REVISE_MARK)
 };
+// what was asked before (kept in 다듬은 기록: such an answer can still be opened, read, compared and taken)
+const OLD_ACTS = {
+  polish: { label: '내 문체로 다듬기', rewrite: true }, concise: { label: '간결하게', rewrite: true }, proof: { label: '맞춤법·문법', rewrite: true },
+  logic: { label: '논리·일관성 점검', rewrite: false }, english: { label: '영어 초록으로', rewrite: false },
+};
+const actOf = (k) => ACTS[k] || OLD_ACTS[k] || null;
+// what the server writes between the manuscript and the reasons for each change
+export const REVISE_MARK = '<<고친 이유>>';
+export function splitRevise(out) {
+  const s = String(out || ''), i = s.indexOf(REVISE_MARK);
+  if (i < 0) return { text: s, why: '' };
+  return { text: s.slice(0, i).replace(/\s+$/, ''), why: s.slice(i + REVISE_MARK.length).trim() };
+}
 const KEEP = 20;          // answers kept (다듬은 기록)
 const MAX = 600000;       // letters a text may have: a whole paper at once (the server says so too: info.max)
 const GO_ON = 8;          // an answer longer than one reply is carried on this many times at most
@@ -57,6 +65,7 @@ const W = {
   style: null,               // the style as learned: { text, at, papers, paragraphs, chars, model }
   styleOpen: false, learn: null, diffOn: true,
   notes: null,               // 근거 메모: [{ id, note, sentence }] (null until read)
+  ex: null,                  // the 본보기 글 as the server keeps it: { at, ownN, modelN, ownPapers, modelPapers, chars, sources }
   mine: null,                // the papers picked as the owner's own (ids), or [] when none were picked
   sync: true, syncOk: null,  // 다듬은 기록 kept with the server too (the owner's choice; syncOk false: the server has no room for it)
 };
@@ -71,8 +80,8 @@ const infoSeen = () => { try { const v = JSON.parse(localStorage.getItem(INFO_LS
 // ctx (from app.js): files() — the shelf's live papers; textOf(f) — a paper's page texts; toast(msg, ms, action);
 // openFrom(from) — back to where a draft came from (optional)
 const NOTICE = '글은 Anthropic(Claude)으로 보내 처리합니다 · 학습에 쓰지 않고 30일 뒤 지웁니다';
-const NOTICE_FULL = 'API로 보낸 글은 학습에 쓰이지 않지만(기본 설정), Fable 모델의 조건에 따라 Anthropic이 30일 동안 보관한 뒤 지웁니다. 인용 점검은 Claude에 보내지 않고 이 앱의 판례·법령·논문 자료로만 대조합니다.';
-const actHtml = (k, a) => `${a.move ? '<span class="wr-move">옮기기</span>' : ''}<button type="button" class="btn wr-a${k === 'polish' ? ' primary' : ''}" data-act="${k}"${a.move ? ` aria-label="옮기기: ${esc(a.label)}"` : ''}${a.local ? ' title="판례·법령·논문 자료와 대조합니다 · Claude를 쓰지 않습니다"' : ''}>${esc(a.label)}${a.sub ? `<small>${esc(a.sub)}</small>` : ''}</button>`;
+const NOTICE_FULL = 'API로 보낸 글은 학습에 쓰이지 않지만(기본 설정), Fable 모델의 조건에 따라 Anthropic이 30일 동안 보관한 뒤 지웁니다.';
+const actHtml = (k, a) => `${a.move ? '<span class="wr-move">옮기기</span>' : ''}<button type="button" class="btn wr-a${k === 'revise' ? ' primary' : ''}" data-act="${k}"${a.move ? ` aria-label="옮기기: ${esc(a.label)}"` : ''}${a.local ? ' title="판례·법령·논문 자료와 대조합니다 · Claude를 쓰지 않습니다"' : ''}>${esc(a.label)}${a.sub ? `<small>${esc(a.sub)}</small>` : ''}</button>`;
 export function show(c, ctx) {
   W.ctx = ctx;
   if (W.root && W.root.isConnected && c.contains(W.root)) {   // drawn already: a redraw of the app leaves it as it is
@@ -84,7 +93,7 @@ export function show(c, ctx) {
   try { W.sync = localStorage.getItem(SYNC_LS) !== '0'; } catch (e) { /* kept on */ }
   if (!W.info) W.info = infoSeen();
   c.innerHTML = `<div class="wr">
-    <header class="wr-head"><p class="wr-sub">내 글을 내 문체로 고치고, 논리와 인용을 점검합니다</p></header>
+    <header class="wr-head"><p class="wr-sub">내 논문의 문체와 내 글쓰기 원칙에 맞춰 원고를 고쳐 쓰고, 고친 이유를 함께 보여 줍니다</p></header>
     <p class="wr-from" hidden></p>
     <div class="wr-edit"><textarea class="wr-in" placeholder="다듬을 글을 붙여 넣거나 여기에 쓰세요" aria-label="다듬을 글" spellcheck="false"></textarea>
       <div class="wr-foot"><span class="wr-n" aria-live="polite"></span><span class="sp"></span><button type="button" class="wr-clear">지우기</button></div></div>
@@ -104,7 +113,7 @@ export function show(c, ctx) {
   if (W.draft != null) ta.value = W.draft;
   paintFrom();   // (read at once, before the first paint: the line never comes in later and pushes the box down)
   paintCount(); paintActs(); paintNotes(); paintRes(); paintSty(); paintHist(); paintRules();
-  load(); loadRules();
+  load(); loadRules(); loadExemplar();
 }
 const $ = (s) => (W.root ? W.root.querySelector(s) : null);
 const live = () => !!(W.root && W.root.isConnected);
@@ -194,7 +203,7 @@ function wire() {
   W.root.addEventListener('click', (e) => {
     const t = e.target;
     if (t.closest('.wr-stop')) { stopRun(); return; }
-    if (t.closest('.wr-copy')) { copy(W.cur && W.cur.out); return; }
+    if (t.closest('.wr-copy')) { copy(W.cur && splitRevise(W.cur.out).text); return; }
     if (t.closest('.wr-use')) { useIt(false); return; }
     if (t.closest('.wr-use-n')) { useIt(true); return; }
     if (t.closest('.wr-tog input')) { W.diffOn = t.checked; paintRes(); return; }
@@ -264,7 +273,7 @@ function paintActs() {
   const st = $('.wr-status');
   st.classList.remove('warn');
   if (W.info && !W.info.key) { st.classList.add('warn'); st.textContent = '다듬기를 쓰려면 서버에 본인의 Claude(Anthropic) API 키를 넣어 두어야 합니다.'; return; }
-  if (!W.info) { st.textContent = W.infoErr === 'offline' ? '인터넷에 연결되면 쓸 수 있습니다. 인용 점검은 이 기기에 받아 둔 자료로 합니다.' : W.infoErr ? '책장 서버에 연결하지 못했습니다. 잠시 뒤에 다시 열어 주세요.' : ''; return; }
+  if (!W.info) { st.textContent = W.infoErr === 'offline' ? '인터넷에 연결되면 쓸 수 있습니다.' : W.infoErr ? '책장 서버에 연결하지 못했습니다. 잠시 뒤에 다시 열어 주세요.' : ''; return; }
   if (full) { st.classList.add('warn'); st.textContent = W.info.cap && W.info.used >= W.info.cap ? capText(W.info) : budgetText(W.info); return; }
   // no day's limit on the server (the owner's limit is the Anthropic account's own): just what today has used
   const spend = W.info.budget ? ` · 약 ${usd(W.info.spent)} / ${usd(W.info.budget)}` : Number(W.info.spent) > 0 ? ` · 약 ${usd(W.info.spent)}` : '';
@@ -501,40 +510,43 @@ function paintTime(c) {
 
 /* ---------------- the answer ---------------- */
 // [근거 필요: …], the mark the rewrites leave where a claim wants support, stands out wherever it is
-const NEED_RE = /\[근거\s*필요[^\]\n]*\]/g;   // (takeNotes' own: its place is its loop's)
-const needs = (html) => html.replace(/\[근거\s*필요[^\]<\n]*\]/g, (m) => `<mark class="wr-need">${m}</mark>`);
-const hasNeeds = (s) => /\[근거\s*필요[^\]\n]*\]/.test(String(s || ''));
+const NEED_RE = /\[(?:근거|보완)\s*필요[^\]\n]*\]/g;   // (takeNotes' own: its place is its loop's)
+const needs = (html) => html.replace(/\[(?:근거|보완)\s*필요[^\]<\n]*\]/g, (m) => `<mark class="wr-need">${m}</mark>`);
+const hasNeeds = (s) => /\[(?:근거|보완)\s*필요[^\]\n]*\]/.test(String(s || ''));
 function paintRes(textOnly) {
   if (!live()) return;
   const box = $('.wr-res'), c = W.cur;
   box.hidden = !c;
   if (!c) { box._h = null; return; }
   if (c.act === 'cite') { paintCheck(box, c); return; }
-  const a = ACTS[c.act] || { label: '' };
+  const a = actOf(c.act) || { label: '' };
   const running = W.run && W.run.cur === c;
   const out = box.querySelector('.wr-out');
-  if (textOnly === true && out && c.state === 'writing' && out.dataset.mode === 'text') {   // the text growing: only it is redrawn
-    out.textContent = c.out;
+  const sp = splitRevise(c.out);
+  if (textOnly === true && out && c.state === 'writing' && out.dataset.mode === 'text' && !!sp.why === !!box.querySelector('.wr-reas')) {   // the text growing: only it is redrawn
+    out.textContent = sp.text;
+    const r = box.querySelector('.wr-reasb'); if (r) r.textContent = sp.why;
     box._h = null;
     paintTime(c);
     return;
   }
-  const diff = a.rewrite && c.state === 'done' && W.diffOn && c.out && !c.cut;   // (a part only: the rest would read as struck out)
+  const diff = a.rewrite && c.state === 'done' && W.diffOn && sp.text && !c.cut;   // (a part only: the rest would read as struck out)
   let body;
   if (c.state === 'wait') body = `<div class="wr-think" role="status"><i></i><i></i><i></i><span>${c.note ? '' : 'Claude가 글을 읽고 생각하는 중입니다'}</span></div>`;
-  else if (diff) { c.ops = c.ops || wordDiff(c.input, c.out); body = needs(renderDiff(c.ops)); }
-  else body = needs(esc(c.out));
+  else if (diff) { c.ops = c.ops || wordDiff(c.input, sp.text); body = needs(renderDiff(c.ops)); }
+  else body = needs(esc(sp.text));
   const changes = diff ? c.ops.filter((o, k) => o[0] !== 0 && o[1].trim() && !(k && c.ops[k - 1][0] !== 0 && c.ops[k - 1][1].trim())).length : 0;   // (a deletion and its insertion: one change)
   const msg = c.state === 'error' ? `<p class="wr-msg err">${esc(errText(c))}${c.out ? ' 여기까지 받은 글입니다.' : ''}</p>` : c.note ? `<p class="wr-msg">${esc(c.note)}</p>` : '';
   const showOut = c.state !== 'wait' && (c.out || c.state === 'done');
   const usable = c.state === 'done' && c.out && a.rewrite && !c.cut;
-  const nNeed = usable ? (c.out.match(/\[근거\s*필요[^\]\n]*\]/g) || []).length : 0;
+  const nNeed = usable ? (sp.text.match(/\[(?:근거|보완)\s*필요[^\]\n]*\]/g) || []).length : 0;
   // (the rewrite's notes asking for support are set aside under the box when it is taken — or kept in it, when asked)
   const useBtns = usable ? `${nNeed ? '<button type="button" class="btn small ghost wr-use-n">메모 넣어 바꾸기</button>' : ''}<button type="button" class="btn small primary wr-use">이대로 바꾸기</button>` : '';
   setHtml(box, `<div class="wr-card">
     <div class="wr-rh"><b>${esc(a.label)}</b>${c.model ? `<span class="wr-tag">${esc(c.model.name || c.model.id || '')}</span>` : ''}<span class="wr-st">${esc(stateText(c))}</span><span class="sp"></span>${running ? '<button type="button" class="btn small wr-stop">멈추기</button>' : ''}</div>
     ${msg}
     ${showOut ? `<div class="wr-out" data-mode="${diff ? 'diff' : 'text'}" lang="${c.act === 'english' ? 'en' : 'ko'}">${body}</div>` : c.state === 'wait' ? body : ''}
+    ${showOut && sp.why ? `<section class="wr-reas" aria-label="고친 이유"><h3>고친 이유</h3><div class="wr-reasb">${c.state === 'writing' ? esc(sp.why) : needs(esc(sp.why))}</div></section>` : ''}
     ${c.state === 'done' && c.out ? `<div class="wr-rf">${a.rewrite && !c.cut ? `<label class="wr-tog"><input type="checkbox"${W.diffOn ? ' checked' : ''}><span>바뀐 곳 표시</span></label>${diff ? `<span class="wr-cnt">${changes ? `${nf(changes)}곳` : '바뀐 곳 없음'}</span>` : ''}` : ''}<span class="sp"></span><button type="button" class="btn small wr-copy">${c.cut ? '받은 데까지 복사' : '복사'}</button>${useBtns}</div>${nNeed ? `<p class="wr-why wr-nwhy">근거 메모 ${nf(nNeed)}개는 원고에 넣지 않고 글상자 아래에 따로 둡니다.</p>` : ''}${usable ? '<p class="wr-why" hidden>위 글상자의 글이 이 결과를 받을 때의 글과 달라, 바꾸지 않습니다. 필요하면 복사해서 붙여 주세요.</p>' : ''}` : ''}
   </div>`);
   paintUse();
@@ -556,10 +568,11 @@ async function copy(t) {
 // the answer in the box. Its notes asking for support ([근거 필요: …]) stay out of the manuscript, listed under the box
 // with the sentence each belongs to (근거 메모) — unless withNotes; 되돌리기 brings back the text and the notes as they were
 function useIt(withNotes) {
-  const c = W.cur; if (!c || !c.out || c.cut || !ACTS[c.act] || !ACTS[c.act].rewrite) return;
+  const c = W.cur; if (!c || !c.out || c.cut || !actOf(c.act) || !actOf(c.act).rewrite) return;
   if (!sameInput(c)) { paintUse(); W.ctx.toast('글상자의 글이 달라져 바꾸지 않았습니다. 복사해서 붙여 주세요.'); return; }
   const ta = $('.wr-in'), prev = ta.value, prevNotes = W.notes || [];
-  const split = withNotes ? { text: c.out, notes: [] } : takeNotes(c.out);
+  const ms = splitRevise(c.out).text;
+  const split = withNotes ? { text: ms, notes: [] } : takeNotes(ms);
   putDraft(split.text);
   if (split.notes.length) {
     const keep = prevNotes.filter((n) => split.text.includes(n.sentence) && !split.notes.some((x) => x.note === n.note && x.sentence === n.sentence));
@@ -582,14 +595,14 @@ export function takeNotes(text) {
     while ((x = re.exec(body))) from = x.index + x[0].length;
     // (the sentence as it stands in the text taken: an earlier note of the same sentence out the same way, so it is found there)
     const sentence = dropNeeds(head.slice(from)).trim();
-    notes.push({ id: newId() + notes.length, note: m[0].replace(/^\[\s*근거\s*필요\s*[:：]?\s*|\s*\]$/g, ''), sentence });
+    notes.push({ id: newId() + notes.length, note: m[0].replace(/^\[\s*(?:근거|보완)\s*필요\s*[:：]?\s*|\s*\]$/g, ''), sentence });
   }
   return { text: dropNeeds(s), notes };
 }
 // the notes out of a text: the spaces around one become one between two words — none at a line's start or end, nor before a
 // mark that closes what comes before it (‘…무겁다 [근거 필요: 판례].’ → ‘…무겁다.’)
 function dropNeeds(s) {
-  return String(s || '').replace(/([ \t]*)\[근거\s*필요[^\]\n]*\]([ \t]*)/g, (all, a, b, off, str) => {
+  return String(s || '').replace(/([ \t]*)\[(?:근거|보완)\s*필요[^\]\n]*\]([ \t]*)/g, (all, a, b, off, str) => {
     const prev = str[off - 1], next = str[off + all.length];
     if (prev === undefined || prev === '\n' || next === undefined || next === '\n') return '';
     if (/[.,?!;:)\]」』”’。、·]/.test(next) || /[(\[「『“‘]/.test(prev)) return '';
@@ -694,7 +707,7 @@ const slim = (h) => ({ id: h.id, at: h.at, act: h.act, input: String(h.input || 
 function mergeHist(a, b) {
   const m = new Map();
   for (const h of [...(a || []), ...(b || [])]) if (h && h.id && h.act && !m.has(h.id)) m.set(h.id, h);
-  return [...m.values()].filter((h) => ACTS[h.act] && !ACTS[h.act].local).sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, KEEP);
+  return [...m.values()].filter((h) => actOf(h.act) && !actOf(h.act).local).sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, KEEP);
 }
 function remember(c) {
   if (c.cut) return;   // (a part of an answer is not an answer to come back to)
@@ -745,7 +758,7 @@ function paintHist() {
   const when = (t) => new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   const where = W.sync && W.syncOk !== false ? '최근 20개 · 기기 사이에 맞춤' : `최근 ${nf(KEEP)}개까지 이 기기에`;
   const tog = W.syncOk === false ? '' : `<label class="wr-sync"><input type="checkbox"${W.sync ? ' checked' : ''}><span>기기 사이에 맞추기</span></label>`;
-  setHtml(box, `<div class="list-h wr-hh"><h2 class="sec-h">다듬은 기록<span class="sec-n">${esc(where)}</span></h2>${tog}</div><div class="wr-hl">${list.map((h) => `<button type="button" data-h="${esc(h.id)}"><b>${esc((ACTS[h.act] || {}).label || '')}<span>${esc(when(h.at))}${h.model ? ' · ' + esc(h.model.name || '') : ''}</span></b><em>${esc(String(h.input || '').replace(/\s+/g, ' ').slice(0, 90))}</em></button>`).join('')}</div>`);
+  setHtml(box, `<div class="list-h wr-hh"><h2 class="sec-h">다듬은 기록<span class="sec-n">${esc(where)}</span></h2>${tog}</div><div class="wr-hl">${list.map((h) => `<button type="button" data-h="${esc(h.id)}"><b>${esc((actOf(h.act) || {}).label || '')}<span>${esc(when(h.at))}${h.model ? ' · ' + esc(h.model.name || '') : ''}</span></b><em>${esc(String(h.input || '').replace(/\s+/g, ' ').slice(0, 90))}</em></button>`).join('')}</div>`);
 }
 function openHist(id) {
   if (W.run) return;
@@ -755,7 +768,7 @@ function openHist(id) {
   const box = $('.wr-res'); if (box && box.scrollIntoView) box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 }
 
-/* ---------------- 내 문체 익히기 ---------------- */
+/* ---------------- 본보기 글 ---------------- */
 // the owner's own papers on the shelf: the ones the owner picked (내 논문 고르기), else those filed as '<owner>_…' (by the
 // owner alone; written with others only when there are too few of those), whose page texts the server has
 const titleOf = (f) => { const s = stem(f.name), i = s.indexOf('_'); return i > 0 ? s.slice(i + 1) : s; };
@@ -772,49 +785,64 @@ function ownPapers() {
   const withOthers = files.filter((f) => by(f) !== ME && by(f).split(/[·,ㆍ]/).map((s) => s.trim()).includes(ME));
   return (alone.length >= 3 ? alone : [...alone, ...withOthers]).map((f) => ({ f, title: titleOf(f) }));
 }
+// the papers whose form 다듬기 follows (형식 본보기): those on the shelf by 김대인 or 조원용, with their page texts
+const MODEL_BY = ['김대인', '조원용'];
+function modelPapers() {
+  const all = (W.ctx && W.ctx.files && W.ctx.files()) || [];
+  const by = (f) => stem(f.name).split('_')[0].split(/[·,ㆍ]/).map((x) => x.trim());
+  return all.filter((f) => f && f.text && by(f).some((n) => MODEL_BY.includes(n)) && !by(f).includes(ME)).map((f) => ({ f, title: titleOf(f) }));
+}
+// how much of each goes with every request: the owner's paragraphs (the voice) and the model papers' (the form)
+const EX_OWN = { target: 300, most: 100000, deep: true }, EX_MODEL = { target: 150, most: 40000, deep: true };
+async function readAll(list, L) {
+  const out = [];
+  for (const p of list) {
+    try { const t = await W.ctx.textOf(p.f); if (t && Array.isArray(t.pages)) out.push({ title: p.title, t }); } catch (e) { /* that one is left out */ }
+    L.done++; paintSty();
+  }
+  return out;
+}
+async function loadExemplar() {
+  try { const d = await api.writeExemplar(); W.ex = d && d.at ? d : null; } catch (e) { /* shown next time */ }
+  paintSty();
+}
 async function styleAct(k) {
   if (k === 'open') { W.styleOpen = !W.styleOpen; paintSty(); return; }
   if (k === 'cancel') { W.learn = null; paintSty(); return; }
-  if (k === 'stop') { stopRun(); return; }
   if (k === 'pick') { W.learn = { phase: 'pick', sel: new Set(ownPapers().map((p) => p.f.id)), q: '' }; paintSty(); const q = $('.wr-pq'); if (q && matchMedia('(hover: hover) and (pointer: fine)').matches) q.focus({ preventScroll: true }); return; }
-  if (k === 'picked') {   // the papers picked kept (on this device), and 익히기 reads exactly those
+  if (k === 'picked') {   // the papers picked kept (on this device), and the 본보기 is made from exactly those
     const sel = [...((W.learn && W.learn.sel) || [])];
     W.mine = sel;
     (sel.length ? store.put('kv', 'write:mine', sel) : store.del('kv', 'write:mine')).catch(() => {});
     W.learn = null; paintSty();
     return;
   }
-  if ((k === 'learn' || k === 'go' || k === 'again') && W.run) { W.ctx.toast('지금 쓰고 있는 답이 끝난 뒤에 할 수 있습니다'); return; }   // one request at a time
-  if (k === 'again' && W.learn && W.learn.pick) { W.learn = { phase: 'picked', pick: W.learn.pick }; k = 'go'; }   // the same paragraphs once more
-  if (k === 'learn') {   // read the papers and pick the paragraphs; nothing goes out yet
+  if (k === 'learn') {   // read the papers and pick the paragraphs, verbatim; nothing goes out yet
     if (W.learn && W.learn.phase === 'reading') return;
-    const own = ownPapers();
+    const own = ownPapers(), model = modelPapers();
     if (!own.length) { W.learn = { phase: 'none' }; paintSty(); return; }
-    W.learn = { phase: 'reading', done: 0, total: own.length };
+    const L = W.learn = { phase: 'reading', done: 0, total: own.length + model.length };
     paintSty();
-    const papers = [];
-    for (const p of own) {
-      try { const t = await W.ctx.textOf(p.f); if (t && Array.isArray(t.pages)) papers.push({ title: p.title, t }); } catch (e) { /* that one is left out */ }
-      W.learn.done++; paintSty();
-    }
-    const pick = pickParagraphs(papers);
-    W.learn = pick.list.length >= 5 ? { phase: 'picked', pick } : { phase: 'few', n: pick.list.length, papers: papers.length };
+    const ownT = await readAll(own, L), modelT = await readAll(model, L);
+    if (W.learn !== L) return;   // (closed meanwhile)
+    const a = pickParagraphs(ownT, EX_OWN), b = pickParagraphs(modelT, EX_MODEL);
+    W.learn = a.list.length >= 5 ? { phase: 'picked', own: a, model: b, modelFound: model.length } : { phase: 'few', n: a.list.length, papers: ownT.length };
     paintSty();
     return;
   }
-  if (k === 'go' && W.learn && W.learn.phase === 'picked' && ready()) {   // the paragraphs go; the style comes back and is kept
-    const pick = W.learn.pick;
-    const cur = { kind: 'style', id: newId(), at: Date.now(), out: '', state: 'wait', t0: Date.now() };
-    W.learn = { phase: 'writing', pick, cur };
-    await go({ action: 'profile', id: cur.id, paragraphs: pick.list.map(({ text, part, paper }) => ({ text, part, paper })), sources: pick.sources }, cur, paintSty);
-    if (cur.state === 'done' && cur.style) {
-      W.style = { text: cur.out, ...cur.style };
-      store.put('kv', 'write:style', W.style).catch(() => {});
-      if (W.info) W.info.style = cur.style;
-      W.learn = null; W.styleOpen = true;
-      W.ctx.toast('내 문체를 익혔습니다. 이제부터 모든 요청에 쓰입니다.', 4000);
-    } else if (cur.state === 'done') W.learn = { phase: 'writing', pick, cur: { ...cur, state: 'error', err: cur.stop === 'max_tokens' ? 'cut' : 'server' } };
-    paintSty(); paintActs();
+  if (k === 'go' && W.learn && W.learn.phase === 'picked') {   // kept with the server as they are: no Claude call
+    const L = W.learn;
+    W.learn = { ...L, phase: 'saving' }; paintSty();
+    const strip = (list) => list.map(({ text, part, paper }) => ({ text, part, paper }));
+    const sources = [...L.own.sources.map((x) => ({ ...x, kind: 'own' })), ...L.model.sources.map((x) => ({ ...x, kind: 'model' }))];
+    try {
+      W.ex = await api.putWriteExemplar({ own: strip(L.own.list), model: strip(L.model.list), sources });
+      W.learn = null;
+      W.ctx.toast('본보기 글을 저장했습니다. 이제 다듬을 때마다 함께 보냅니다.', 4000);
+    } catch (e) {
+      W.learn = { ...L, phase: 'picked', err: api.isOffline && api.isOffline(e) ? '인터넷에 연결되지 않아 저장하지 못했습니다.' : '서버에 저장하지 못했습니다. 잠시 뒤에 다시 해 주세요.' };
+    }
+    paintSty();
   }
 }
 // 내 논문 고르기: every paper on the shelf, ticked or not (those whose page texts the server has: the others cannot be read)
@@ -823,7 +851,7 @@ function pickHtml(L) {
   const mineFirst = (f) => (L.sel.has(f.id) ? 0 : stem(f.name).split('_')[0].split(/[·,ㆍ]/).map((s) => s.trim()).includes(ME) ? 1 : 2);
   const list = all.slice().sort((a, b) => mineFirst(a) - mineFirst(b) || stem(a.name).localeCompare(stem(b.name), 'ko'));
   const n = [...L.sel].filter((id) => all.some((f) => f.id === id && f.text)).length;
-  return `<div class="wr-pick"><p class="wr-p">문체를 익힐 내 논문을 고르세요. 고른 논문의 서론·본론·결론에서만 문단을 고릅니다.</p>
+  return `<div class="wr-pick"><p class="wr-p">본보기로 쓸 내 논문을 고르세요. 고른 논문의 서론·본론·결론에서만 문단을 고릅니다.</p>
     <input type="search" class="wr-pq" placeholder="파일 이름으로 거르기" aria-label="파일 이름으로 거르기" autocomplete="off">
     <div class="wr-pl" role="group" aria-label="서재의 논문">${list.map((f) => `<label class="wr-pi" data-k="${esc(stem(f.name).toLowerCase())}"><input type="checkbox" value="${esc(f.id)}"${L.sel.has(f.id) ? ' checked' : ''}${f.text ? '' : ' disabled'}><span>${esc(stem(f.name))}</span>${f.text ? '' : '<small>본문 글자 없음</small>'}</label>`).join('') || '<p class="wr-p">서재에 논문이 없습니다.</p>'}</div>
     <div class="wr-sa"><span class="wr-sm wr-pn">${nf(n)}편 골랐습니다</span><span class="sp"></span><button type="button" class="btn small ghost" data-s="cancel">취소</button><button type="button" class="btn small primary" data-s="picked"${n ? '' : ' disabled'}>이 ${nf(n)}편으로</button></div></div>`;
@@ -841,45 +869,39 @@ function pickTick(id, on) {
   if (c) c.textContent = `${nf(n)}편 골랐습니다`;
   if (b) { b.disabled = !n; b.textContent = `이 ${nf(n)}편으로`; }
 }
-function paintSty(textOnly) {
+function paintSty() {
   if (!live()) return;
-  const box = $('.wr-sty'), L = W.learn, s = W.style;
-  if (textOnly === true && L && L.cur && L.cur.state === 'writing') { const o = box.querySelector('.wr-prof'); if (o) { o.textContent = L.cur.out; box._h = null; paintTime(L.cur); return; } }
+  const box = $('.wr-sty'), L = W.learn, x = W.ex;
   if (L && L.phase === 'pick' && box.querySelector('.wr-pick')) return;   // (open: ticked and filtered in place)
   const date = (t) => new Date(t).toLocaleDateString('ko-KR');
-  const meta = s ? `<span class="wr-sm">${esc(date(s.at))} · 논문 ${nf(s.papers)}편 · 문단 ${nf(s.paragraphs)}개</span>` : '';
-  const can = !!(W.info && W.info.key && !dayFull(W.info));
+  const meta = x ? `<span class="wr-sm">${esc(date(x.at))} · ${nf(x.chars)}자</span>` : '';
   const own = W.ctx ? ownPapers() : [], picked = own.some((p) => p.picked);
+  const models = W.ctx ? modelPapers() : [];
+  const what = `다듬을 때마다 내 논문의 문단을 원문 그대로 함께 보내 말투와 어휘를 따르게 하고, ${MODEL_BY.join('·')} 교수 논문의 문단을 형식 본보기로 보내 논리 전개와 구성을 참고하게 합니다.`;
   let card;
   if (L && L.phase === 'pick') card = pickHtml(L);
-  else if (L && L.phase === 'reading') card = `<p class="wr-p">내 논문을 읽는 중입니다 · ${nf(L.done)} / ${nf(L.total)}편</p>`;
-  else if (L && L.phase === 'none') card = `<p class="wr-p">서재에서 ‘${esc(ME)}_’로 시작하는 내 논문을 찾지 못했습니다(0편). 내 논문을 직접 고르면 그 글에서 문체를 익힙니다.</p><div class="wr-sa"><button type="button" class="btn small ghost" data-s="cancel">닫기</button><button type="button" class="btn small primary" data-s="pick">내 논문 고르기</button></div>`;
+  else if (L && L.phase === 'reading') card = `<p class="wr-p">논문을 읽는 중입니다 · ${nf(L.done)} / ${nf(L.total)}편</p>`;
+  else if (L && L.phase === 'none') card = `<p class="wr-p">서재에서 ‘${esc(ME)}_’로 시작하는 내 논문을 찾지 못했습니다(0편). 내 논문을 직접 고르면 그 글에서 본보기를 만듭니다.</p><div class="wr-sa"><button type="button" class="btn small ghost" data-s="cancel">닫기</button><button type="button" class="btn small primary" data-s="pick">내 논문 고르기</button></div>`;
   else if (L && L.phase === 'few') card = `<p class="wr-p">내 논문 ${nf(L.papers)}편에서 쓸 만한 문단을 ${nf(L.n)}개밖에 찾지 못했습니다(5개 이상 필요). 본문 글자를 읽을 수 있는 내 논문이 더 있어야 합니다.</p><div class="wr-sa"><button type="button" class="btn small ghost" data-s="cancel">닫기</button><button type="button" class="btn small" data-s="pick">내 논문 고르기</button></div>`;
-  else if (L && L.phase === 'picked') {
-    const p = L.pick, parts = { 서론: 0, 본론: 0, 결론: 0 };
-    p.list.forEach((x) => { parts[x.part]++; });
-    card = `<p class="wr-p">내 논문 ${nf(p.papers)}편에서 문단 ${nf(p.list.length)}개(${nf(p.chars)}자)를 골랐습니다 · 서론 ${parts.서론} · 본론 ${parts.본론} · 결론 ${parts.결론}. 각주, 표, 참고문헌은 뺐습니다. 이 문단들을 Claude에게 보내 문체를 정리하게 합니다(1~2분).</p>
-      <p class="wr-sm wr-srcs">${p.sources.map((x) => `${esc(x.title)} ${nf(x.n)}`).join(' · ')}</p>
-      <details class="wr-picked"><summary>고른 문단 보기</summary>${p.list.map((x) => `<p><span>${esc(x.title)} · ${esc(x.part)}</span>${esc(x.text)}</p>`).join('')}</details>
-      <div class="wr-sa"><button type="button" class="btn small ghost" data-s="cancel">취소</button><button type="button" class="btn small primary" data-s="go"${can && !W.run ? '' : ' disabled'}>이대로 익히기</button></div>`;
-  } else if (L && L.phase === 'writing') {
-    const c = L.cur, running = W.run && W.run.cur === c;
-    const msg = c.state === 'error' ? `<p class="wr-msg err">${esc(errText(c))}</p>` : c.state === 'stopped' ? '<p class="wr-msg">멈췄습니다. 익힌 문체는 저장하지 않았습니다.</p>' : c.note ? `<p class="wr-msg">${esc(c.note)}</p>` : '';
-    card = `<div class="wr-rh"><b>문체를 정리하는 중</b>${c.model ? `<span class="wr-tag">${esc(c.model.name || '')}</span>` : ''}<span class="wr-st">${esc(stateText(c))}</span><span class="sp"></span>${running ? '<button type="button" class="btn small" data-s="stop">멈추기</button>' : ''}</div>${msg}
-      ${c.out ? `<div class="wr-prof">${esc(c.out)}</div>` : c.state === 'wait' ? '<div class="wr-think" role="status"><i></i><i></i><i></i><span>고른 문단을 읽는 중입니다</span></div>' : ''}
-      ${running ? '' : `<div class="wr-sa"><button type="button" class="btn small ghost" data-s="cancel">닫기</button><button type="button" class="btn small" data-s="again"${can ? '' : ' disabled'}>다시</button></div>`}`;
-  } else if (s) {
-    card = `<div class="wr-prof${W.styleOpen ? '' : ' clip'}">${esc(s.text || '')}</div>
-      <div class="wr-sa"><button type="button" class="btn small ghost" data-s="open">${W.styleOpen ? '접기' : '펼쳐 읽기'}</button><span class="sp"></span><button type="button" class="btn small ghost" data-s="pick">논문 고르기</button><button type="button" class="btn small" data-s="learn"${can && !W.run && own.length ? '' : ' disabled'}>다시 익히기</button></div>`;
+  else if (L && (L.phase === 'picked' || L.phase === 'saving')) {
+    const a = L.own, b = L.model;
+    card = `<p class="wr-p">내 논문 ${nf(a.papers)}편에서 문단 ${nf(a.list.length)}개(${nf(a.chars)}자), ${b.list.length ? `형식 본보기 ${nf(b.papers)}편에서 문단 ${nf(b.list.length)}개(${nf(b.chars)}자)` : `형식 본보기는 없음(서재에서 ${esc(MODEL_BY.join('·'))} 교수 논문을 ${L.modelFound ? '읽지 못했습니다' : '찾지 못했습니다'})`}를 골랐습니다. 각주, 표, 참고문헌은 뺐습니다. 요약하지 않고 원문 그대로 서버에 저장합니다(Claude를 부르지 않습니다).</p>
+      <p class="wr-sm wr-srcs">${a.sources.map((s) => `${esc(s.title)} ${nf(s.n)}`).join(' · ')}${b.sources.length ? `<br>형식 본보기: ${b.sources.map((s) => `${esc(s.title)} ${nf(s.n)}`).join(' · ')}` : ''}</p>
+      ${L.err ? `<p class="wr-msg err">${esc(L.err)}</p>` : ''}
+      <div class="wr-sa"><button type="button" class="btn small ghost" data-s="cancel"${L.phase === 'saving' ? ' disabled' : ''}>취소</button><button type="button" class="btn small primary" data-s="go"${L.phase === 'saving' ? ' disabled' : ''}>${L.phase === 'saving' ? '저장하는 중' : '이대로 저장'}</button></div>`;
+  } else if (x) {
+    const src = (x.sources || []), mine = src.filter((s) => s.kind !== 'model'), mod = src.filter((s) => s.kind === 'model');
+    card = `<p class="wr-p">내 논문 ${nf(x.ownPapers)}편 문단 ${nf(x.ownN)}개 · 형식 본보기 ${nf(x.modelPapers)}편 문단 ${nf(x.modelN)}개를 다듬을 때마다 함께 보냅니다.</p>
+      ${W.styleOpen ? `<p class="wr-sm wr-srcs">${mine.map((s) => `${esc(s.title)} ${nf(s.n)}`).join(' · ')}${mod.length ? `<br>형식 본보기: ${mod.map((s) => `${esc(s.title)} ${nf(s.n)}`).join(' · ')}` : ''}</p>` : ''}
+      <div class="wr-sa"><button type="button" class="btn small ghost" data-s="open">${W.styleOpen ? '접기' : '어느 논문인지 보기'}</button><span class="sp"></span><button type="button" class="btn small ghost" data-s="pick">내 논문 고르기</button><button type="button" class="btn small" data-s="learn"${own.length ? '' : ' disabled'}>다시 만들기</button></div>`;
   } else if (!own.length) {
-    // (counted first: a card never offers what cannot be done — no paper filed '<owner>_…': the owner picks them)
-    card = `<p class="wr-p">아직 내 문체를 익히지 않았습니다. 서재에서 ‘${esc(ME)}_’로 시작하는 내 논문을 찾지 못했습니다(0편). 내 논문을 직접 고르면 그 글의 서론·본론·결론에서 문단을 골라, Claude가 문장 길이, 종결 표현, 접속어, 주장의 수위, 판례·조문 인용 방식, 즐겨 쓰는 용어를 정리합니다.</p>
+    card = `<p class="wr-p">${what} 서재에서 ‘${esc(ME)}_’로 시작하는 내 논문을 찾지 못했습니다(0편). 내 논문을 직접 고르세요.</p>
       <div class="wr-sa"><button type="button" class="btn small primary" data-s="pick">내 논문 고르기</button></div>`;
   } else {
-    card = `<p class="wr-p">아직 내 문체를 익히지 않았습니다. ${picked ? '직접 고른' : `서재에 있는 내 논문(‘${esc(ME)}_’로 시작하는 파일)`} ${nf(own.length)}편의 서론·본론·결론에서 문단을 골라, Claude가 문장 길이, 종결 표현, 접속어, 주장의 수위, 판례·조문 인용 방식, 즐겨 쓰는 용어를 정리합니다. 한 번 익혀 두면 모든 요청에 쓰입니다.</p>
-      <div class="wr-sa"><button type="button" class="btn small ghost" data-s="pick">${picked ? '다시 고르기' : '직접 고르기'}</button><button type="button" class="btn small primary" data-s="learn"${can && !W.run ? '' : ' disabled'}>내 논문 ${nf(own.length)}편으로 익히기</button></div>`;
+    card = `<p class="wr-p">${what} 아직 만들지 않았습니다. ${picked ? '직접 고른' : `서재의 내 논문(‘${esc(ME)}_’로 시작하는 파일)`} ${nf(own.length)}편${models.length ? `과 형식 본보기 ${nf(models.length)}편` : ''}에서 서론·본론·결론의 문단을 고릅니다.</p>
+      <div class="wr-sa"><button type="button" class="btn small ghost" data-s="pick">${picked ? '다시 고르기' : '직접 고르기'}</button><button type="button" class="btn small primary" data-s="learn">본보기 만들기</button></div>`;
   }
-  setHtml(box, `<div class="list-h"><h2 class="sec-h">내 문체 익히기</h2>${meta}</div><div class="wr-card wr-sc">${card}</div>`);
+  setHtml(box, `<div class="list-h"><h2 class="sec-h">본보기 글</h2>${meta}</div><div class="wr-card wr-sc">${card}</div>`);
 }
 
 /* ---------------- 인용 점검: the citations of the text against the app's own data (nothing goes to Claude) ----------------
@@ -1266,6 +1288,9 @@ function ensureStyle() {
   const st = document.createElement('style');
   st.id = 'wr-css8';
   st.textContent = `
+.wr-reas { margin-top: 14px; border-top: 1px solid var(--rule); padding-top: 10px; }
+.wr-reas h3 { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+.wr-reasb { white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; font-size: 14px; line-height: 1.7; color: var(--ink); }
 .wr-notes { margin-top: 10px; background: var(--card); border-radius: 14px; box-shadow: var(--shadow); padding: 10px 16px 6px; }
 .wr-notes[hidden], .wr-ckstale[hidden] { display: none; }
 .wr-nh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 32px; }
@@ -1398,7 +1423,7 @@ function scorePara(s) {
   return v;
 }
 // papers: [{ title, t }] → { list: [{ text, part, paper, title }], papers, chars, sources: [{ title, n }] }
-export function pickParagraphs(papers, { target = 26, most = 24000 } = {}) {
+export function pickParagraphs(papers, { target = 26, most = 24000, deep = false } = {}) {
   const per = (papers || []).map((p, pi) => {
     const all = paragraphsOf(p.t || {}).map((x, i) => ({ ...x, text: cleanText(x.text), at: i })).filter((x) => goodPara(x.text));
     all.forEach((x) => { x.score = scorePara(x.text); x.paper = pi + 1; x.title = p.title; });
@@ -1407,7 +1432,8 @@ export function pickParagraphs(papers, { target = 26, most = 24000 } = {}) {
   });
   // rounds: each paper gives its best introduction, then its best argument, then its best conclusion, then a second
   // argument (one that cites, if the first did not), … — until there are enough
-  const order = ['서론', '본론', '결론', '본론', '본론', '서론', '결론', '본론'];
+  const order = ['서론', '본론', '결론', '본론', '본론', '서론', '결론', '본론']
+  if (deep) for (let r = 0; r < 12; r++) order.push('본론', '본론', '서론', '결론');   // (a 본보기: as much of each paper as fits)
   const taken = [];
   let chars = 0;
   for (const part of order) {
@@ -1546,7 +1572,7 @@ function paintRules() {
   }
   const n = t ? [...t].length : 0;
   box.innerHTML = `<h2 class="sec-h">내 글쓰기 원칙</h2><div class="wr-rc">
-    <p class="wr-rules-st">${t == null ? '불러오는 중…' : t ? `다듬기·간결하게·논리·일관성 점검·영어 초록에 늘 반영합니다 · ${nf(n)}자` : '아직 없습니다. 적어 두면 모든 다듬기에 반영합니다.'}</p>
+    <p class="wr-rules-st">${t == null ? '불러오는 중…' : t ? `다듬을 때마다 기준으로 삼습니다 · ${nf(n)}자` : '아직 없습니다. 적어 두면 모든 다듬기에 반영합니다.'}</p>
     ${t ? `<details class="wr-rules-view"><summary>펼쳐 보기</summary><div class="wr-rules-text">${esc(t)}</div></details>` : ''}
     <div class="wr-rules-acts"><button type="button" class="btn small" data-rules="edit"${t == null ? ' disabled' : ''}>${t ? '고치기' : '적기'}</button></div></div>`;
 }

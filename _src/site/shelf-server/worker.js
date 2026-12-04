@@ -221,6 +221,8 @@ async function route(req, env, ctx) {
         if (m === 'POST' && p.length === 2) return await writeAsk(req, env, ctx);
         if (m === 'GET' && p[2] === 'style' && p.length === 3) return await writeStyle(env);
         if (m === 'GET' && p[2] === 'principles' && p.length === 3) return await writePrinciplesGet(env);
+        if (m === 'GET' && p[2] === 'exemplar' && p.length === 3) return await writeExemplarGet(env);
+        if (m === 'PUT' && p[2] === 'exemplar' && p.length === 3) return await writeExemplarPut(req, env);
         if (m === 'PUT' && p[2] === 'principles' && p.length === 3) return await writePrinciplesPut(req, env);
         if (m === 'GET' && p[2] === 'last' && p.length === 3) return await writeLast(env, url);
         if (m === 'POST' && p[2] === 'stop' && p.length === 3) return await writeStop(req, env);
@@ -2382,7 +2384,20 @@ const WRITE_RULES = `당신은 한국의 헌법·공법 연구자가 쓰는 학�
 // at every level) and what it is asked. The text comes first and the request after it (a long text above the question is
 // read best). Requests of one kind share their effort, so their cached prefix too.
 const NEEDS = '근거가 더 필요해 보이는 주장은 근거를 만들어 넣지 말고, 그 문장 끝에 [근거 필요: 어떤 근거가 필요한지 짧게]라고 표시합니다.';
+// 다듬기 (2026-12): one request. Not a cautious proofread but the revision an exacting senior colleague would make, by the
+// owner's own principles, in the owner's own voice (their own paragraphs given verbatim, not a description of them), with
+// the form of the model papers they named; the manuscript first, then after the marker the reasons, so the app can show both.
+const REVISE_MARK = '<<고친 이유>>';
 const WRITE_ACTIONS = {
+  revise: { effort: 'high', ask: `위 <글>을 고쳐 써 주세요. 소심한 교정이 아니라, 이 분야의 엄격한 선배 학자가 원고를 받아 실제로 고쳐 주는 수준으로 고칩니다.
+- 기준은 <글쓴이의 글쓰기 원칙>입니다. 원칙에 어긋나는 곳은 모두 고칩니다: 보고서·요약 투, 개조식 나열, 하나 마나 한 말, 같은 내용·표현·문형의 되풀이, 지나치게 긴 문장, 'A가 아니라 B' 구문과 대구법의 남용, '질문'·'가설' 같은 말, 서론에서 미리 밝힌 견해, 논리의 비약과 끊긴 흐름, 흔들리는 용어.
+- 말투와 어휘는 <글쓴이의 글 본보기>를 따릅니다. 본보기에서 글쓴이가 실제로 쓰는 어휘, 종결 표현, 문장 길이, 문단을 여닫는 방식으로 씁니다. 원고에 원래 있던 글쓴이의 표현은 살리고, 글쓴이가 쓰지 않는 표현(예: '이 글은')을 새로 넣지 않습니다.
+- 논리 전개와 형식은 <형식 본보기>(김대인·조원용 교수 논문)의 방식을 참고합니다. 그 내용은 가져오지 않습니다.
+- 문단의 순서를 바꾸거나 합치거나 나누어 흐름이 나아진다면 그렇게 합니다. 군더더기 문단은 지웁니다. 다만 글쓴이의 주장과 결론, 논증의 방향은 바꾸지 않습니다.
+- 반론과 재반론이 있어야 할 자리, 근거가 모자란 주장에는 내용을 지어내지 말고 그 자리에 [보완 필요: 무엇이 필요한지 짧게]라고 표시합니다. 출처·판례·법령·수치를 새로 만들어 넣지 않습니다.
+- 먼저 고친 원고 전체를 내놓습니다. 원고 앞에는 아무 말도 붙이지 않습니다.
+- 원고가 끝나면 줄을 바꾸어 ${REVISE_MARK} 한 줄을 쓰고, 그 아래에 고친 이유를 번호를 붙여 씁니다. 항목마다 [원칙: 해당 원칙의 짧은 이름] 원래 구절을 큰따옴표로 짧게 옮기고 → 어떻게 고쳤는지와 왜 그런지 한 문장. 중요한 것부터, 사소한 맞춤법은 묶어서 한 항목으로.
+- 마지막 항목으로 '지키지 못한 원칙'을 두고, 고쳐 쓰는 것만으로는 해결되지 않아 글쓴이가 직접 손대야 할 곳(자료 확인, 반론 보강, 목차 조정 등)을 원칙별로 밝힙니다. 없으면 '없음'이라고 씁니다.` },
   polish: { effort: 'high', ask: `위 <글>을 글쓴이의 문체로 다듬어 주세요.
 - <글쓴이의 문체>에 적힌 문장 길이, 종결어미, 접속어, 주장을 펴는 수위, 판례·조문을 인용하는 방식, 즐겨 쓰는 용어를 따릅니다.
 - 어색한 문장, 겹치는 말, 주어와 서술어가 맞지 않는 곳, 지나치게 길어 읽기 어려운 문장을 고칩니다. 이미 좋은 문장은 그대로 둡니다.
@@ -2484,6 +2499,31 @@ async function writeInfo(env) {
 // 글쓰기 원칙: the owner's own rules for writing (reader, structure, argument, citation, sentences), kept for every device and put
 // into every request after the style. { text, at }; an empty text takes them away
 const WRITE_PRINCIPLES_MAX = 20000;
+// 본보기 글: paragraphs the app picked, verbatim — the owner's own (own) and the model papers' (model) — formatted once here
+// and put into every 다듬기 request (cached with the rules). { own, model, at, ownN, modelN, chars }; no Claude call.
+const EXEMPLAR_MAX = 150000;   // letters in all (about 100k tokens: the prompt cache makes a request after the first cheap)
+async function writeExemplarGet(env) {
+  const o = await env.BUCKET.get('write/exemplar.json');
+  if (!o) return json({ at: 0 });
+  const v = await o.json().catch(() => ({}));
+  return json({ at: v.at || 0, ownN: v.ownN || 0, modelN: v.modelN || 0, ownPapers: v.ownPapers || 0, modelPapers: v.modelPapers || 0, chars: v.chars || 0, sources: v.sources || [] });
+}
+async function writeExemplarPut(req, env) {
+  const b = await readJSON(req, 2 * 1024 * 1024);
+  const parts = new Set(['서론', '본론', '결론']);
+  const take = (list, max) => (Array.isArray(list) ? list : []).slice(0, max)
+    .map((p) => ({ text: writeClean(p && p.text, 4000), part: parts.has(p && p.part) ? p.part : '본론', paper: Math.min(999, Math.max(1, Math.floor(Number(p && p.paper) || 1))) }))
+    .filter((p) => p.text.length >= 80);
+  const own = take(b && b.own, 300), model = take(b && b.model, 150);
+  const chars = [...own, ...model].reduce((n, p) => n + letterCount(p.text), 0);
+  if (chars > EXEMPLAR_MAX) return err('too_long', 413, { max: EXEMPLAR_MAX, got: chars });
+  if (!own.length && !model.length) { await env.BUCKET.delete('write/exemplar.json'); return json({ at: 0 }); }
+  const fmt = (list) => list.map((p) => `<문단 논문="${p.paper}" 부분="${p.part}">\n${p.text}\n</문단>`).join('\n\n');
+  const sources = (Array.isArray(b.sources) ? b.sources : []).slice(0, 120).map((x) => ({ title: cleanName(x && x.title, 160), kind: x && x.kind === 'model' ? 'model' : 'own', n: Math.max(0, Math.floor(Number(x && x.n) || 0)) })).filter((x) => x.title);
+  const v = { at: Date.now(), own: fmt(own), model: fmt(model), ownN: own.length, modelN: model.length, ownPapers: new Set(own.map((p) => p.paper)).size, modelPapers: new Set(model.map((p) => p.paper)).size, chars, sources };
+  await env.BUCKET.put('write/exemplar.json', JSON.stringify(v), { httpMetadata: { contentType: 'application/json' } });
+  return json({ at: v.at, ownN: v.ownN, modelN: v.modelN, ownPapers: v.ownPapers, modelPapers: v.modelPapers, chars, sources });
+}
 async function writePrinciplesGet(env) {
   const o = await env.BUCKET.get('write/principles.json');
   return json(o ? await o.json().catch(() => ({ text: '', at: 0 })) : { text: '', at: 0 });
@@ -2558,7 +2598,11 @@ async function writeAsk(req, env, ctx) {
     if (style && style.text) system.push({ type: 'text', text: `<글쓴이의 문체>\n${style.text}\n</글쓴이의 문체>` });
     const rules = await env.BUCKET.get('write/principles.json').then((o) => (o ? o.json() : null)).catch(() => null);
     if (rules && rules.text) system.push({ type: 'text', text: `<글쓴이의 글쓰기 원칙>\n${rules.text}\n</글쓴이의 글쓰기 원칙>` });
-    system[system.length - 1].cache_control = { type: 'ephemeral' };   // the rules and the style: the same prefix every time
+    const ex = await env.BUCKET.get('write/exemplar.json').then((o) => (o ? o.json() : null)).catch(() => null);
+    if (ex && ex.own) system.push({ type: 'text', text: `<글쓴이의 글 본보기>\n글쓴이가 이미 발표한 논문들의 문단을 그대로 옮긴 것입니다. 말투와 어휘의 본보기로만 쓰고, 내용을 가져오지 않습니다.\n\n${ex.own}\n</글쓴이의 글 본보기>` });
+    if (ex && ex.model) system.push({ type: 'text', text: `<형식 본보기>\n글쓴이가 형식의 본보기로 삼는 김대인 교수와 조원용 교수의 학술지 논문 문단입니다. 내용이 아니라 논리 전개 방식과 표현만 참고합니다.\n\n${ex.model}\n</형식 본보기>` });
+    if (ex && ex.own) { const k = system.findIndex((x) => x.text.startsWith('<글쓴이의 문체>')); if (k > 0) system.splice(k, 1); }   // (the paragraphs themselves, not a description of them)
+    system[system.length - 1].cache_control = { type: 'ephemeral', ttl: '1h' };   // the rules and the style: the same prefix every time
     const ask = act.ask + (b.action === 'polish' && !(style && style.text) ? '\n' + NO_STYLE : '');
     const messages = [{ role: 'user', content: `<글>\n${text}\n</글>\n\n${ask}` }];
     // an answer too long for one reply goes on: what was written so far, and the request to carry on from where it stopped
