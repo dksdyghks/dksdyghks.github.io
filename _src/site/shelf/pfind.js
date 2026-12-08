@@ -1,4 +1,4 @@
-// 연구실 책장 — 논문 찾기 over every source the server reaches, as one list of papers.
+// 책장 — 논문 찾기 over every source the server reaches, as one list of papers.
 //   국회도서관 (papers.js)   journal papers, theses and books of every year
 //   KCI (its own Open API)   every paper KCI holds, of every year, with its abstract and how often it is cited
 //   ScienceON (KISTI)        Korean papers from 1940, with abstracts

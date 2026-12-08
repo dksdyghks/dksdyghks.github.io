@@ -1,4 +1,4 @@
-// 연구실 책장 — 논문 찾기: 국회도서관 국가학술정보 클라우드 (학술논문·학위논문·단행본), asked through the shelf's server, which
+// 책장 — 논문 찾기: 국회도서관 국가학술정보 클라우드 (학술논문·학위논문·단행본), asked through the shelf's server, which
 // holds the key. A search gives each paper's title, authors, journal, publisher and year; a paper's details add its abstract,
 // contents, identifiers and the 국회전자도서관 page where its full text is read.
 import * as api from './api.js';

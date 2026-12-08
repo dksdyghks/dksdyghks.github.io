@@ -1,4 +1,4 @@
-// Talking to the 연구실 책장 server. Every call carries this device's token; a 401 means the device was signed out.
+// Talking to the 책장 server. Every call carries this device's token; a 401 means the device was signed out.
 import * as store from './store.js';
 
 const CONFIG_API = (globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.api) || '';
@@ -159,6 +159,7 @@ export const sync = (q) => call('/sync?' + new URLSearchParams(q));
 export const putState = (files) => call('/state', { method: 'PUT', body: { files } });
 export const getPrefs = () => call('/prefs');
 export const putPrefs = (hidden) => call('/prefs', { method: 'PUT', body: { hidden } });
+export const putFavs = (fav) => call('/prefs', { method: 'PUT', body: { fav } });   // (the papers bookmarked: the answer has every one)
 
 export function fileUrl(id) { return base() + '/api/files/' + id; }
 
@@ -176,6 +177,9 @@ export async function download(path, onProgress, signal) {
   }
   return new Blob(chunks, { type: r.headers.get('content-type') || 'application/octet-stream' });
 }
+// a file's answer as it comes, its body to be read once (모두 저장): never kept among this device's copies, as download's
+// callers do — a whole shelf saved to a computer would fill them. A refusal keeps the server's word for it (no_file …)
+export const fileStream = (id, signal) => call('/files/' + id, { raw: 'stream', signal });
 
 // Upload with progress (fetch cannot report upload progress, XMLHttpRequest can)
 function xhrPut(url, blob, onProgress, contentType) {

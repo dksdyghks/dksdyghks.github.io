@@ -1,4 +1,4 @@
-// 서재: writes the reader's marks (highlights and underlines) into a copy of the PDF as standard annotations,
+// 책장: writes the reader's marks (highlights and underlines) into a copy of the PDF as standard annotations,
 // so they show in Acrobat, Preview, Edge/Chrome and pdf.js, and come out when the page is printed.
 //
 //   buildAnnotatedPdf(originalBytes, marks, opts) -> Promise<Uint8Array>   (the whole saved PDF)
@@ -7,10 +7,10 @@
 // A mark: { id, p (0-based page index), kind: 'hl' | 'ul', color: '#RRGGBB', rects: [[x, y, w, h], ...], text }
 // rects are normalized 0..1 to the page as pdf.js displays it (page.getViewport({ scale: 1 }): /Rotate and the
 // CropBox applied, origin top-left); here they are mapped back to PDF user space with the same transform pdf.js uses.
-// Each mark becomes one /Highlight or /Underline annotation with /QuadPoints, a colour, /F 4 (print), /T 서재,
+// Each mark becomes one /Highlight or /Underline annotation with /QuadPoints, a colour, /F 4 (print), /T 책장,
 // /NM seojae:<id>, the mark's text in /Contents and an explicit appearance stream. Highlights are painted with the
 // Multiply blend mode, so text under them stays black on screen and on paper. Annotations made by other apps are
-// left as they are; any earlier 서재 annotation in the input (/NM seojae:…) is removed first.
+// left as they are; any earlier 책장 annotation in the input (/NM seojae:…) is removed first.
 // Errors carry .code: 'encrypted' (password-protected file; pdf-lib cannot rewrite it) or 'invalid' (cannot parse,
 // or the written file did not read back). Nothing corrupt is ever returned: the output is re-read before it is returned.
 import * as PDFLib from './vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js';
@@ -25,7 +25,7 @@ export const MARK_COLORS = Object.freeze({
 const HL_OPACITY = 0.45;          // fill opacity of a highlight (with Multiply)
 const UL_RATIO = 0.07;            // underline thickness, as a share of the line's height
 const UL_MIN = 0.6;               // ... but never thinner than this (pt)
-const AUTHOR = '서재';
+const AUTHOR = '책장';
 const N = (name) => PDFName.of(name);
 
 function fail(code, message, cause) {
@@ -150,7 +150,7 @@ function annotsOf(page) {                          // the page's own /Annots arr
 function textOf(obj) {
   try { return obj instanceof PDFString || obj instanceof PDFHexString ? obj.decodeText() : ''; } catch (e) { return ''; }
 }
-function removeOurs(page) {                        // defensive: drop 서재 annotations already in the input
+function removeOurs(page) {                        // defensive: drop 책장 annotations already in the input
   const leaf = page.node, ctx = leaf.context;
   const arr = leaf.lookup(N('Annots'));
   if (!(arr instanceof PDFArray)) return 0;

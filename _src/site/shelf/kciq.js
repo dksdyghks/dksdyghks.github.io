@@ -1,4 +1,4 @@
-// 연구실 책장 — KCI 법학 논문을 낱말로 찾기. The index kciq/ (made from the law papers gathered into shelf/kci/law/ by
+// 책장 — KCI 법학 논문을 낱말로 찾기. The index kciq/ (made from the law papers gathered into shelf/kci/law/ by
 // _tools/kci_index.py) holds, for every two letters next to each other in a paper's title, authors and journal, and in the
 // start of its abstract, the papers that have them (two lists: in the title, else only in the abstract). A search keeps the
 // papers holding every piece of every word asked — first those whose title holds them all, then those whose abstract does —

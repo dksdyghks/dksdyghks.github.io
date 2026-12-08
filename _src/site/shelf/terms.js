@@ -1,4 +1,4 @@
-// 연구실 책장 — 공법의 같은 뜻 다른 말, and the common words of the law. A search that holds one of these finds what says
+// 책장 — 공법의 같은 뜻 다른 말, and the common words of the law. A search that holds one of these finds what says
 // it another way too ('처분성' and '항고소송의 대상'), and a common word of the law ('남용', '처분') is never taken for a
 // person's name. Pure: no DOM, no network, so it loads anywhere (offline too, and in node for the tests).
 //   expand(w)        → [w, ...the other ways of saying it]  (w itself first, as typed; [] for an empty w)

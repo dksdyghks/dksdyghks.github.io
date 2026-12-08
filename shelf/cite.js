@@ -1,4 +1,4 @@
-// 연구실 책장 — where a paper says it was published, read from the text of its own first pages: journal, 권/집, 호, 통권,
+// 책장 — where a paper says it was published, read from the text of its own first pages: journal, 권/집, 호, 통권,
 // year · month (· day), first–last page, and the paper's DOI.
 // Korean law journals print this on the paper itself, in a header or footer of page 1 and the running heads after it:
 //   국회입법조사처 『입법과 정책』 제13권 제1호 2021. 4. 30. pp.063~088        法과 政策硏究 / 第25輯 第4號 / 2025. 12.

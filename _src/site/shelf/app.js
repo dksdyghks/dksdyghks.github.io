@@ -1,4 +1,4 @@
-// 연구실 책장 — a private PDF library and reader for one owner, on every device.
+// 책장 — a private PDF library and reader for one owner, on every device.
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import * as api from './api.js';
@@ -21,6 +21,7 @@ import * as pfind from './pfind.js';
 import * as ccnews from './ccnews.js';
 import * as verify from './verify.js';
 import * as write from './write.js';
+import * as bulk from './bulksave.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
@@ -73,6 +74,8 @@ const I = {
   device: '<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.3 1.6A3.8 3.8 0 0 1 17 18z"/><path d="M9.5 13.5l2 2 3.5-4"/></svg>',
   pdf: '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/></svg>',
   eyeOff: '<svg viewBox="0 0 24 24"><path d="M3.5 12s3.1-5.5 8.5-5.5c1.6 0 3 .5 4.2 1.2M20.5 12s-3.1 5.5-8.5 5.5c-1.6 0-3-.5-4.2-1.2"/><path d="M9.9 14.1a3 3 0 0 1 4.2-4.2"/><path d="M4.5 19.5l15-15"/></svg>',
+  // 즐겨찾기: a bookmark (★ is the shelf's own marks), filled when kept
+  bookmark: '<svg viewBox="0 0 24 24"><path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4.3-6 4.3v-16a1 1 0 0 1 1-1z"/></svg>',
   eye: '<svg viewBox="0 0 24 24"><path d="M3 12s3.3-6 9-6 9 6 9 6-3.3 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.8"/></svg>',
   bell: '<svg viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
   // 다듬기: a fountain pen's nib (its slit and breather hole) drawing a proofreader's wavy mark under a line — the owner's
@@ -82,7 +85,13 @@ const I = {
 
 // the five menus, in this order everywhere (the rail, the iPad's top bar, the phone's bar at the foot): four kinds of sources,
 // then the one that works on the owner's own text. (다듬기's view is still 'write' inside: saved state and #write links live on)
-const VIEWS = [['home', 'home', '서재'], ['papers', 'papers', '논문'], ['cases', 'gavel', '판례'], ['law', 'code', '법령'], ['write', 'polish', '다듬기']];
+// the app's name: the 연구실 and its number (config.js), e.g. '연구실 1502호'
+const ROOM = String((globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.room) || '').replace(/[^0-9A-Za-z-]/g, '').slice(0, 8);
+const APP_NAME = ROOM ? `연구실 ${ROOM}호` : '연구실';
+// 다듬기 is put away (the owner's word, 2026. 12. 8.): its tab, its #write link and the reader's '다듬기' button are gone; its code
+// and the history kept on the server stay, so WRITE_ON brings it all back
+const WRITE_ON = false;
+const VIEWS = [['home', 'home', '책장'], ['papers', 'papers', '논문'], ['cases', 'gavel', '판례'], ['law', 'code', '법령'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
 
 /* ================= start ================= */
 // the first screen is up (sign-in, the shelf, or a notice): index.html's watchdog stands down (it offers a fresh load after 12 s)
@@ -110,7 +119,7 @@ function deviceName() {
 
 function showSetup() {
   booted();
-  document.body.innerHTML = `<div class="gate"><div class="gate-card"><h1 class="brand-big">연구실 책장</h1><p class="gate-s">책장 서버를 준비하고 있습니다.<br>준비가 끝나면 이 화면에서 바로 쓸 수 있습니다.</p></div></div>`;
+  document.body.innerHTML = `<div class="gate"><div class="gate-card"><h1 class="brand-big">${esc(APP_NAME)}</h1><p class="gate-s">책장 서버를 준비하고 있습니다.<br>준비가 끝나면 이 화면에서 바로 쓸 수 있습니다.</p></div></div>`;
 }
 
 /* ================= sign-in ================= */
@@ -119,8 +128,8 @@ function showLogin(message) {
   if (S.reader) { S.reader.destroy(); S.reader = null; }
   booted();
   let pin = '', busy = false;
-  document.body.innerHTML = `<div class="gate"><div class="gate-card" role="dialog" aria-label="연구실 책장 로그인">
-    <h1 class="brand-big">연구실 책장</h1>
+  document.body.innerHTML = `<div class="gate"><div class="gate-card" role="dialog" aria-label="${esc(APP_NAME)} 로그인">
+    <h1 class="brand-big">${esc(APP_NAME)}</h1>
     <p class="gate-s">${esc(message || '비밀번호 6자리를 넣어 주세요')}</p>
     <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>
@@ -166,8 +175,10 @@ async function startLibrary() {
   S.info = (await store.get('kv', 'paperInfo').catch(() => null)) || {};
   texted = new Set((await store.keys('texts').catch(() => [])).map(String));
   infoAsked = (await store.get('kv', 'paperInfoAsked').catch(() => null)) || {};
+  citedY = (await store.get('kv', 'citedYear').catch(() => null)) || {};
   await loadTabs();
   await uiLoad();
+  await favLoad();   // (논문's first screen lists the bookmarks from its first drawing)
   renderShell();
   laws.lawIndex();   // the names of every filed law, so a citation in a paper links to its law from the first page read
   render();
@@ -219,7 +230,7 @@ async function startLibrary() {
     }
     else if (f && folderById(f[1])) { S.view = { kind: 'home', folder: f[1] }; render(); }
     else if (location.hash === '#trash') { S.view = { kind: 'trash', folder: null }; render(); }
-    else if (location.hash === '#write' || location.hash === '#polish') { S.view = { kind: 'write', folder: null }; render(); }   // (#polish: 다듬기 by its name)
+    else if (WRITE_ON && (location.hash === '#write' || location.hash === '#polish')) { S.view = { kind: 'write', folder: null }; render(); }   // (#polish: 다듬기 by its name)
     history.replaceState({ nav: navNow(), depth: 0 }, '', location.pathname + location.search + (navHash(navNow()) === '#' ? '' : navHash(navNow())));
     lastDepth = 0;
     if (openNo) { if (cases.caseQuery(openNo)) caseSheet(cases.caseQuery(openNo)); else if (laws.courtQuery(openNo)) courtSheet(openNo); }
@@ -419,17 +430,18 @@ async function uiPush() {
 }
 async function uiPull() {
   if (!navigator.onLine || !api.hasToken()) return;
-  try { const r = await api.getPrefs(); if (r && r.ui) uiMerge(r.ui); if (r && r.hidden) kciMerge(r.hidden); } catch (e) { /* this device's word stands */ }
+  try { const r = await api.getPrefs(); if (r && r.ui) uiMerge(r.ui); if (r && r.hidden) kciMerge(r.hidden); if (r && r.fav) favMerge(r.fav); } catch (e) { /* this device's word stands */ }
   if (Object.keys(UI.q).length) uiPush();
+  if (Object.keys(FV.q).length) favPush();
 }
 
 /* ---------- the marks' names (★ 인용 후보 · ★★ 중요 · ★★★ 핵심 · △ 보류 · ✕ 안 씀), the owner's own words, set in 설정 ---------- */
-const MARKS = [[1, '★'], [2, '★★'], [3, '★★★'], [-2, '△'], [-1, '✕']];
-const MARK_DEF = { 1: '인용 후보', 2: '중요', 3: '핵심', '-2': '보류', '-1': '안 씀' };
+const MARKS = [[1, '★'], [2, '★★'], [3, '★★★'], [-3, '✓'], [-2, '△'], [-1, '✕']];
+const MARK_DEF = { 1: '인용 후보', 2: '중요', 3: '핵심', '-3': '끝남', '-2': '보류', '-1': '안 씀' };   // ✓: done with (a talk given), set by hand
 const markName = (g) => { const v = (uiGet('markNames', {}) || {})[g]; return (typeof v === 'string' && v.trim()) ? v.trim().slice(0, 12) : MARK_DEF[g]; };
-// 서재 by mark: 전체 · ★ (any star) · △ · ✕ — the shelf's papers with that mark, from this folder down, as one list (kept per device)
+// 책장 by mark: 전체 · ★ (any star) · △ · ✕ — the shelf's papers with that mark, from this folder down, as one list (kept per device)
 const MF = 'shelf.markFilter';
-const MFS = { star: { glyph: '★', test: (f) => f.stars > 0, name: () => `${markName(1)} 이상` }, tri: { glyph: '△', test: (f) => f.stars === -2, name: () => markName(-2) }, x: { glyph: '✕', test: (f) => f.stars === -1, name: () => markName(-1) } };
+const MFS = { star: { glyph: '★', test: (f) => f.stars > 0, name: () => `${markName(1)} 이상` }, ok: { glyph: '✓', test: (f) => f.stars === -3, name: () => markName(-3) }, tri: { glyph: '△', test: (f) => f.stars === -2, name: () => markName(-2) }, x: { glyph: '✕', test: (f) => f.stars === -1, name: () => markName(-1) } };
 let markFilter = (() => { try { const v = localStorage.getItem(MF) || ''; return MFS[v] ? v : ''; } catch (e) { return ''; } })();
 const anyMarked = () => liveFiles().some((f) => f.stars);
 const mfOn = () => (markFilter && S.view.kind === 'home' && !S.q && anyMarked() ? MFS[markFilter] : null);
@@ -529,7 +541,7 @@ function watchRowHtml() {
 }
 function paintWatch() { for (const at of document.querySelectorAll('.lw-watch')) paint(at, watchRowHtml()); }
 
-/* ---------- 내 서재가 많이 인용한 결정 (A21) ----------
+/* ---------- 내 책장이 많이 인용한 결정 (A21) ----------
    Once a day, in idle moments, the page texts kept on this device are read for 헌재 case numbers (cases.scanCases, as the
    reader links them) and each counted once a paper: the eight cited by the most papers, kept (kv 'citedTop'), are a row on
    판례's first screen. Nothing is drawn while it reads; a list that is new when 판례's first screen is up waits for its next
@@ -563,14 +575,14 @@ async function citedScan() {
 function citedRowHtml() {
   const l = citedTop && citedTop.list;
   if (!l || !l.length) return '';
-  return lhRow('내 서재가 많이 인용한 결정', l.map((x) => `<button type="button" data-case-open="${esc(x.no)}"><span>${esc(x.no)}</span><small>${x.n}편</small></button>`).join(''));
+  return lhRow('내 책장이 많이 인용한 결정', l.map((x) => `<button type="button" data-case-open="${esc(x.no)}"><span>${esc(x.no)}</span><small>${x.n}편</small></button>`).join(''));
 }
 
 function renderShell() {
   document.body.innerHTML = `
   <div class="app">
     <aside class="rail">
-      <div class="brand"><span class="brand-mark"></span><b>연구실 책장</b></div>
+      <div class="brand"><span class="brand-mark"></span><b>${esc(APP_NAME)}</b></div>
       <button class="btn primary up-btn">${I.up}<span>PDF 올리기</span></button>
       <nav class="views" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `
         <button data-view="${k}">${I[ico]}<span>${t}</span></button>`).join('')}
@@ -596,6 +608,7 @@ function renderShell() {
     </main>
     <nav class="tabbar" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `<button type="button" data-view="${k}">${I[ico]}<span>${t}</span></button>`).join('')}</nav>
     <div class="uploads" hidden></div>
+    <div class="bulk" hidden></div>
     <div class="toast" hidden></div>
     <input type="file" class="file-in" accept="application/pdf,.pdf" multiple hidden>
     <input type="file" class="dir-in" webkitdirectory multiple hidden>
@@ -604,7 +617,7 @@ function renderShell() {
   $('.up-btn').onclick = () => uploadBox();
   $('.file-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); closeRail(); };
   $('.dir-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); else toast('그 폴더에 PDF가 없습니다'); closeRail(); };
-  // a menu (서재 · 논문 · 판례 · 법령 · 다듬기, or 휴지통): each comes back scrolled where it was left
+  // a menu (책장 · 논문 · 판례 · 법령 · 다듬기, or 휴지통): each comes back scrolled where it was left
   const goView = (kind) => { noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
   $('.views').onclick = $('.topnav').onclick = $('.tabbar').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) goView(b.dataset.view); };
   $('.tree').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (!b) return; noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
@@ -633,6 +646,7 @@ function renderShell() {
   });
   $('.crumbs').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (b) { noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder || null }; S.select = null; render(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); } };
   $('.tools').onclick = onTools;
+  bulk.init({ S, liveFiles, childFolders, folderById, inSubtree, narrow, noNet, unreached, offline, fgWait, toast, confirmBox, saveFile, size, paint, setText, esc, I });   // (모두 저장)
   // drop PDFs anywhere on the library to upload them into the folder being shown
   const main = $('.main');
   main.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); main.classList.add('drop'); } });
@@ -744,7 +758,7 @@ function render() {
     if (b.classList.contains('on') !== on) b.classList.toggle('on', on);
     setAttr(b, 'aria-current', on ? 'page' : null);   // (said to a screen reader too)
   }
-  // the bar at a phone's foot: 서재 is on in its folders and its search too (they are the shelf's)
+  // the bar at a phone's foot: 책장 is on in its folders and its search too (they are the shelf's)
   for (const b of document.querySelectorAll('.tabbar [data-view]')) {
     const on = b.dataset.view === S.view.kind;
     if (b.classList.contains('on') !== on) b.classList.toggle('on', on);
@@ -896,7 +910,7 @@ function renderCrumbs() {
   const one = S.q ? '찾기' : lawView() ? (S.view.kind === 'cases' ? '판례' : '법령') : S.view.kind === 'papers' ? '논문' : S.view.kind === 'write' ? '다듬기' : S.view.kind === 'trash' ? '휴지통' : '';
   if (one) { paint(c, `<b>${one}</b>`); return; }
   const path = folderPath(S.view.folder);
-  const html = path.length ? [`<button data-folder="">서재</button>`, ...path.map((f, i) => i === path.length - 1 ? `<b>${esc(f.name)}</b>` : `<button data-folder="${f.id}">${esc(f.name)}</button>`)].join('<span class="sl">›</span>') : '<b>서재</b>';
+  const html = path.length ? [`<button data-folder="">책장</button>`, ...path.map((f, i) => i === path.length - 1 ? `<b>${esc(f.name)}</b>` : `<button data-folder="${f.id}">${esc(f.name)}</button>`)].join('<span class="sl">›</span>') : '<b>책장</b>';
   if (paint(c, html) && path.length) c.scrollLeft = c.scrollWidth;   // (too long for the bar: the open folder is the part kept in sight)
 }
 
@@ -907,7 +921,7 @@ function renderTools() {
   if (S.select) {
     const n = S.select.files.size + S.select.folders.size;
     // (the same buttons, type and height as the bar has when nothing is picked: only what they do changes)
-    paint(t, `<span class="sel-n" aria-live="polite"><b>${n}</b>개 선택</span><button class="btn" data-t="move" ${n ? '' : 'disabled'}>${MI.move}<span>옮기기</span></button><button class="btn" data-t="trash" ${n ? '' : 'disabled'}>${I.trash}<span>휴지통으로</span></button><span class="sp"></span><button class="btn ghost" data-t="endsel">${I.close}<span>선택 끝</span></button>`);
+    paint(t, `<span class="sel-n" aria-live="polite"><b>${n}</b><span>개 선택</span></span><button class="btn" data-t="move" ${n ? '' : 'disabled'}>${MI.move}<span>옮기기</span></button><button class="btn" data-t="save" ${n ? '' : 'disabled'}>${MI.save}<span>저장</span></button><button class="btn" data-t="trash" ${n ? '' : 'disabled'}>${I.trash}<span>휴지통으로</span></button><span class="sp"></span><button class="btn ghost" data-t="endsel">${I.close}<span>선택 끝</span></button>`);
     return;
   }
   if (S.view.kind === 'trash' && !S.q) {
@@ -923,7 +937,9 @@ function renderTools() {
     return;
   }
   if (S.q) { paint(t, ''); return; }
-  paint(t, `<button class="btn" data-t="newfolder">${I.newfolder}<span>새 폴더</span></button><button class="btn" data-t="upload">${I.up}<span>올리기</span></button><span class="sp"></span><button class="btn ghost" data-t="sort">${I.sort}<span>${sortLabel()}</span></button>`);
+  // 모두 저장: this folder's papers and its folders' (at the top, the whole shelf — its size asked about first)
+  const all = S.view.kind === 'home' ? (S.view.folder ? '모두 저장' : '책장 전체 저장') : '';
+  paint(t, `<button class="btn" data-t="newfolder">${I.newfolder}<span>새 폴더</span></button><button class="btn" data-t="upload">${I.up}<span>올리기</span></button>${all ? `<button class="btn" data-t="saveall" aria-label="${all}" title="${S.view.folder ? '이 폴더와 하위 폴더의 파일을 모두 저장' : '책장의 파일을 모두 저장'}">${MI.save}<span>${all}</span></button>` : ''}<span class="sp"></span><button class="btn ghost" data-t="sort">${I.sort}<span>${sortLabel()}</span></button>`);
 }
 
 function sorted(files) {
@@ -963,11 +979,11 @@ function renderFolder(c, folder) {
     const binned = !folder && (S.index.files.some((f) => f.trashed) || S.index.folders.some((f) => f.trashed));   // (all of it put in the trash: said where it is)
     // (a shelf the server has not told of — no answer on a new device — is not called empty)
     const unknown = !folder && S.indexSrc !== 'server' && S.indexSrc !== 'store';
-    const html = `<div class="empty-big">${I.pdf}<p>${folder ? '이 폴더는 비어 있습니다' : binned ? '서재가 비어 있습니다' : unknown ? '책장을 아직 불러오지 못했습니다' : '아직 올린 PDF가 없습니다'}</p>${unknown ? `<p class="sub">${navigator.onLine ? '책장 서버에 닿으면 바로 보여 드립니다.' : '인터넷에 연결되면 바로 보여 드립니다.'}</p>` : `${binned ? '<p class="sub">버린 파일은 <button class="link" data-go-trash>휴지통</button>에서 7일 동안 되살릴 수 있습니다.</p>' : ''}<p class="sub">PDF를 여기로 끌어다 놓거나 <button class="link" data-t="upload">올리기</button>를 누르세요.</p>`}</div>`;
+    const html = `<div class="empty-big">${I.pdf}<p>${folder ? '이 폴더는 비어 있습니다' : binned ? '책장이 비어 있습니다' : unknown ? '책장을 아직 불러오지 못했습니다' : '아직 올린 PDF가 없습니다'}</p>${unknown ? `<p class="sub">${navigator.onLine ? '책장 서버에 닿으면 바로 보여 드립니다.' : '인터넷에 연결되면 바로 보여 드립니다.'}</p>` : `${binned ? '<p class="sub">버린 파일은 <button class="link" data-go-trash>휴지통</button>에서 7일 동안 되살릴 수 있습니다.</p>' : ''}<p class="sub">PDF를 여기로 끌어다 놓거나 <button class="link" data-t="upload">올리기</button>를 누르세요.</p>`}</div>`;
     paint(c, html); return;
   }
   const fr = libFrame(c);
-  // 서재 by mark (★ · △ · ✕): the papers with it from this folder down, one list, each with its folder's name
+  // 책장 by mark (★ · △ · ✕): the papers with it from this folder down, one list, each with its folder's name
   const mf = mfOn();
   if (mf) {
     const hits = sorted(liveFiles().filter((f) => mf.test(f) && inSubtree(f.folder, folder)));
@@ -986,7 +1002,7 @@ function renderFolder(c, folder) {
 
 const boxes = () => !S.q && S.view.kind !== 'trash';   // rows carry a checkbox here
 const allPicked = () => { const all = shownItems(); return !!S.select && all.files.length + all.folders.length > 0 && all.files.every((id) => S.select.files.has(id)) && all.folders.every((id) => S.select.folders.has(id)); };
-function listHeadInner(label) {   // the list's heading, with 전체 선택 at its right (it picks what this list shows); 서재's marks to sort by beside it
+function listHeadInner(label) {   // the list's heading, with 전체 선택 at its right (it picks what this list shows); 책장's marks to sort by beside it
   const mf = S.view.kind === 'home' && !S.q && S.indexKnown && !narrow() && anyMarked() ? mfHtml() : '';
   return `<h2 class="sec-h">${esc(label)}</h2>${mf}${boxes() ? `<button type="button" class="sec-act" data-selall>${allPicked() ? '선택 해제' : '전체 선택'}</button>` : ''}`;
 }
@@ -1021,8 +1037,8 @@ function readBar(f, s) {
   const p = Math.min(100, Math.max(4, Math.round(100 * (s.page + 1) / f.pages)));
   return `<i class="th-read" style="--p:${p}%" title="${s.page + 1} / ${f.pages}쪽까지 읽음"></i>`;
 }
-function gradeRank(v) { return v > 0 ? v : v === -2 ? 0.5 : v === -1 ? -1 : 0; }   // ★★★ ★★ ★ △ (none) ✕
-function coverMark(v) { return v ? `<i class="cover-mark" aria-label="${v > 0 ? '별 ' + v + '개' : v === -2 ? '세모' : '엑스'}">${gradeSVG(v)}</i>` : ''; }
+function gradeRank(v) { return v > 0 ? v : v === -3 ? 0.75 : v === -2 ? 0.5 : v === -1 ? -1 : 0; }   // ★★★ ★★ ★ ✓ △ (none) ✕
+function coverMark(v) { return v ? `<i class="cover-mark" aria-label="${v > 0 ? '별 ' + v + '개' : v === -3 ? '체크' : v === -2 ? '세모' : '엑스'}">${gradeSVG(v)}</i>` : ''; }
 
 function shownItems() {   // what the list in view shows (전체 선택 picks these)
   const mf = mfOn();
@@ -1351,7 +1367,8 @@ async function renderPapers(cIn) {
     if (!live()) return;
     // (what the box searches, said once under it: every year, not only the recent KCI papers listed below)
     c.innerHTML = `<div class="pp-home"><p class="pp-cap">모든 연도의 학술논문 · 학위논문 · 단행본에서 찾습니다</p><h2 class="sec-h">내 논문</h2><div class="law-ex"><button type="button" data-pq="${esc(research.ME)}"><span>${esc(research.ME)}</span><small>내가 쓴 글 · 연구자 정보</small></button></div>
-      <section class="kci-new" hidden></section></div>`;
+      <section class="pp-favs" hidden></section><section class="kci-new" hidden></section></div>`;
+    favSec($('.pp-favs', c));   // (drawn now from this device's bookmarks: the KCI list under it comes later and never pushes it)
     store.del('kv', 'paperRecent').catch(() => {});
     kciNewSec($('.kci-new', c), live);
     return;
@@ -1455,9 +1472,11 @@ function ppRow(r, shelf, jOf, kind) {
   // (KCI 등재 · 등재후보 only where an answer said so of the journal: a bare 'KCI' would read as that standing, and it only
   // meant that KCI's record had come back)
   const grade = art ? pfind.gradeOf(r) : '', mag = art && pfind.venue(r) === 1;
-  const badges = `${grade ? ` <em class="pp-kcib">${esc(grade)}</em>` : ''}${mag ? ' <em class="pp-mag">잡지</em>' : ''}${mine ? ' <em class="pp-mine">내 서재</em>' : ''}${r.open ? ' <em class="pp-open">원문 공개</em>' : ''}${r.c ? ` <em class="pp-cited">피인용 ${r.c}</em>` : ''}`;
+  const badges = `${grade ? ` <em class="pp-kcib">${esc(grade)}</em>` : ''}${mag ? ' <em class="pp-mag">잡지</em>' : ''}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${r.open ? ' <em class="pp-open">원문 공개</em>' : ''}${r.c ? ` <em class="pp-cited">피인용 ${r.c}</em>` : ''}`;
   const ab = r.ab ? `<span class="pp-ab">${esc(r.ab.length > 118 ? r.ab.slice(0, 117) + '…' : r.ab)}</span>` : '';
-  return `<div class="kci-item no-x" data-row="${r.n}"><button type="button" class="lrow pp-row" data-pr="${r.n}"><b>${esc(r.t)}${badges}</b>${r.reading ? `<span class="pp-read">${esc(r.reading)}</span>` : ''}<span>${meta}</span>${ab}</button></div>`;
+  // (즐겨찾기 beside the row, worked out here: a row drawn again — repaint — keeps it as it stands)
+  const fx = favX(r), fk = favOf(fx), key = fk || favKey(fx);
+  return `<div class="kci-item${key ? '' : ' no-x'}" data-row="${r.n}"><button type="button" class="lrow pp-row" data-pr="${r.n}"><b>${esc(r.t)}${badges}</b>${r.reading ? `<span class="pp-read">${esc(r.reading)}</span>` : ''}<span>${meta}</span>${ab}</button>${key ? favBtn(key, !!fk) : ''}</div>`;
 }
 // the sources whose papers are on screen, as one line, with how far back they reach: '국회도서관 · KCI · ScienceON · 모든 연도',
 // and this device's index of the recent KCI law papers (when KCI itself is not asked) as 'KCI 최근 법학 논문'.
@@ -1516,11 +1535,11 @@ function ppJournalCard(q, jl, v) {
 const ppKci = (r) => ({ id: r.kci || '', o: r.o || '', t: r.t, a: r.a || [], journal: r.journal || '', publisher: r.publisher || '', y: r.y || '', m: r.m || '', v: r.v || '', i: r.i || '', fp: r.fp || '', lp: r.lp || '',
   open: !!(r.open && r.kci), c: r.c || 0, doi: r.doi || '', ab: r.ab || '', affs: r.affs || [], affOf: r.affOf || null, kw: r.kw || [],
   nanet: (r.parts.nanet && r.parts.nanet.raw && r.parts.nanet.raw.page) || '',
-  links: r.so ? [r.so.full && ['ScienceON 원문', r.so.full], r.so.page && ['ScienceON', r.so.page]].filter(Boolean) : [] });
+  links: r.so ? [r.so.full && ['ScienceON 원문', r.so.full], r.so.page && ['ScienceON', r.so.page]].filter(Boolean) : [], fx: favX(r) });
 // back: where the sheet was opened from (a researcher's page) — its ‹ goes there again
 function openPaper(r, back) {
   const na = r.parts.nanet && r.parts.nanet.raw;
-  if (!r.kci && na) { ppRows.set(na.id + ':' + na.kind, na); paperSheet(na, back); return; }
+  if (!r.kci && na) { ppRows.set(na.id + ':' + na.kind, na); paperSheet(na, back, favX(r)); return; }
   kciSheet(ppKci(r), back);
 }
 function ppPaint(cIn, c, q, f, v, jl, live) {
@@ -1723,6 +1742,8 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   res.onclick = async (e) => {
     const t = e.target;
     if (ppPick(t, cIn)) return;
+    const fb = t.closest('[data-fav]');
+    if (fb) { const it = fb.closest('[data-row]'), r = it && f.pool.recs[Number(it.dataset.row)]; if (r) favPress(fb, favX(r)); return; }   // (its row stays as it is)
     if (t.closest('.pp-lateb')) { late = null; v.reset(); ppPaint(cIn, c, q, f, v, jl, live); return; }   // (the late papers in their places: drawn anew)
     const us = t.closest('[data-unsplit]');
     if (us && typeof v.unsplit === 'function') {   // a word read as a person's name, taken back: the words alone, widened, drawn anew once answered
@@ -1859,9 +1880,10 @@ function kciHiddenReady() {   // (asked of the server again when the list is dra
       for (const [k, v] of Object.entries(KH.q)) if (!KH.map[k] || v.at >= KH.map[k].at) KH.map[k] = v;   // (a word not sent yet)
     }
     if (navigator.onLine) {
-      try { const r = await Promise.race([api.getPrefs(), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 2500))]); kciMerge(r && r.hidden); if (r && r.ui) uiMerge(r.ui); } catch (e) { /* this device's word stands until the server answers */ }
+      try { const r = await Promise.race([api.getPrefs(), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 2500))]); kciMerge(r && r.hidden); if (r && r.ui) uiMerge(r.ui); if (r && r.fav) favMerge(r.fav); } catch (e) { /* this device's word stands until the server answers */ }
     }
     if (Object.keys(KH.q).length) kciPush();
+    if (Object.keys(FV.q).length) favPush();
   })());
 }
 function kciMerge(h) {
@@ -1888,6 +1910,219 @@ async function kciPush() {
   } catch (e) { /* kept: sent with the next change, or the next time the list is drawn */ }
 }
 window.addEventListener('online', () => { if (Object.keys(KH.q).length) kciPush(); });
+/* ---------- 논문 즐겨찾기: papers bookmarked from 논문 찾기 and the papers' sheets, on every device ----------
+   { key: { at, on, x } }, kept here at once (kv 'paperFav'; the words not sent yet, 'paperFavQ') and with the server's prefs as
+   fav — as 관심 없음 is (KH): per paper the newest word wins, and a removal stays (on:false, no x) so it reaches the other
+   devices. x is enough of the paper to list it on 논문's first screen and open its sheet again with no search.
+   A paper's key is the first of its ids there is — KCI's (k:ART…), 국회도서관's (n:id:kind), its DOI (d:…), its title and year
+   (t:…|2024|first author, or t:…|2024 with none) — and a paper counts as bookmarked when any of its ids is one a bookmark has: the same paper may come back from
+   another source the next time. (A bookmark, not ★: ★ is the shelf's own marks.) */
+const FV = { map: {}, q: {}, t: 0, alias: new Map(), all: false };
+const FAV_SHOW = 5, FAV_GONE = 180 * 86400e3;
+const cutS = (v, n) => (v == null ? '' : String(v)).slice(0, n);
+const cutL = (l, k) => (Array.isArray(l) ? l : []).filter(Boolean).slice(0, k).map((s) => cutS(s, 60));
+function favKeys(x) {
+  const out = [];
+  if (/^ART\d{6,12}$/.test(x.kci || '')) out.push('k:' + x.kci);
+  if (x.na && x.na.id && x.na.kind) out.push(('n:' + `${x.na.id}:${x.na.kind}`.replace(/\s+/g, '')).slice(0, 202));
+  const doi = String(x.doi || '').trim().toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '').replace(/\s+/g, '');
+  if (doi) out.push('d:' + doi.slice(0, 200));
+  const t = papers.norm(papers.mainTitle(x.t || '')).slice(0, 120), au = papers.norm((x.a && x.a[0]) || '').slice(0, 40);
+  // (with its first author first: two papers of one title and year — '권두언', 2024 — are kept apart, and one's button is
+  // never the other's; the bare title and year after it still finds a bookmark kept under it, or a row with no author)
+  if (t.length >= 2) { if (au) out.push(`t:${t}|${cutS(x.y, 4)}|${au}`); out.push(`t:${t}|${cutS(x.y, 4)}`); }
+  return out;
+}
+const favKey = (x) => favKeys(x)[0] || '';
+// what is kept of a paper with its bookmark (the server keeps no more): from a row of 논문 찾기 (pfind's record) …
+function favX(r) {
+  const na = r.parts && r.parts.nanet && r.parts.nanet.raw;
+  return { t: cutS(r.t, 300), a: cutL(r.a, 6), kind: r.kind || '', kindName: r.kindName || '', journal: cutS(r.journal, 200), publisher: cutS(r.publisher, 200),
+    y: cutS(r.y, 8), m: cutS(r.m, 4), v: cutS(r.v, 20), i: cutS(r.i, 20), fp: cutS(r.fp, 12), lp: cutS(r.lp, 12), kci: r.kci || '', o: cutS(r.o, 60), doi: cutS(r.doi, 200), open: !!(r.open && r.kci),
+    na: na && na.id ? { id: na.id, kind: na.kind || '', page: na.page || '' } : null, so: r.so && (r.so.full || r.so.page) ? { full: r.so.full || '', page: r.so.page || '' } : null,
+    kw: cutL(r.kw, 12), ab: cutS(r.ab, 300) };
+}
+// … from a KCI sheet's paper (kciRow's: the index's short names j and p) …
+const favXk = (x) => x.fx || { t: cutS(x.t, 300), a: cutL(x.a, 6), kind: 'ARTICLE', journal: cutS(kciJn(x), 200), publisher: cutS(kciPub(x), 200), y: cutS(x.y, 8), m: cutS(x.m, 4), v: cutS(x.v, 20), i: cutS(x.i, 20),
+  fp: cutS(x.fp, 12), lp: cutS(x.lp, 12), kci: /^ART\d+$/.test(x.id || '') ? x.id : '', o: cutS(x.o, 60), doi: cutS(x.doi, 200), open: !!x.open, na: x.nanet ? { id: '', kind: '', page: x.nanet } : null, kw: cutL(x.kw, 12), ab: cutS(x.ab, 300) };
+// … from 국회도서관's record (papers.js's row)
+const favXn = (p) => ({ t: cutS(p.title, 300), a: cutL(p.authors, 6), kind: p.kind || '', kindName: p.kindName || '', journal: p.kind === 'ARTICLE' ? cutS(p.journal, 200) : '', publisher: cutS(p.publisher, 200),
+  y: cutS(p.year, 8), na: { id: p.id, kind: p.kind, page: p.page || '' }, kw: cutL(p.keywords, 12) });
+function favIndex() {   // every id of every paper kept → its bookmark's key
+  FV.alias.clear();
+  for (const [k, e] of Object.entries(FV.map)) if (e.on && e.x) { FV.alias.set(k, k); for (const a of favKeys(e.x)) if (!FV.alias.has(a)) FV.alias.set(a, k); }
+}
+// the bookmarks this paper has (one, as a rule; two when two devices kept it under two of its ids before they met)
+function favMains(x) {
+  const out = new Set(), au = (y) => papers.norm((y && y.a && y.a[0]) || '');
+  for (const k of favKeys(x)) {
+    const m = FV.alias.get(k); if (!m) continue;
+    if (k[0] === 't' && au(x) && au(FV.map[m].x) && au(x) !== au(FV.map[m].x)) continue;   // (a title alone may be two papers': the first authors must agree)
+    out.add(m);
+  }
+  return [...out];
+}
+const favOf = (x) => favMains(x)[0] || '';
+async function favLoad() {
+  FV.map = (await store.get('kv', 'paperFav').catch(() => null)) || {};
+  FV.q = (await store.get('kv', 'paperFavQ').catch(() => null)) || {};
+  for (const [k, v] of Object.entries(FV.q)) if (!FV.map[k] || v.at >= FV.map[k].at) FV.map[k] = v;   // (a word not sent yet)
+  for (const [k, v] of Object.entries(FV.map)) if (!v.on && v.at < Date.now() - FAV_GONE && !FV.q[k]) delete FV.map[k];   // (as the server forgets them)
+  favIndex();
+}
+function favMerge(h) {
+  if (!h || typeof h !== 'object') return;
+  let changed = false;
+  for (const [k, v] of Object.entries(h)) {
+    if (!v || !Number.isFinite(v.at) || (FV.map[k] && v.at <= FV.map[k].at) || (v.on && !(v.x && v.x.t))) continue;
+    FV.map[k] = v.on ? { at: v.at, on: true, x: v.x } : { at: v.at, on: false };
+    changed = true;
+  }
+  if (!changed) return;
+  store.put('kv', 'paperFav', FV.map).catch(() => {});
+  favIndex(); favShow(true);
+}
+function favSet(k, on, x) {
+  const at = Date.now(), e = on ? { at, on: true, x: { ...x, since: x.since || at } } : { at, on: false };   // (since: its place in the list, kept through 되돌리기)
+  FV.map[k] = e; FV.q[k] = e;
+  store.put('kv', 'paperFav', FV.map).catch(() => {});
+  store.put('kv', 'paperFavQ', FV.q).catch(() => {});
+  favIndex();
+  clearTimeout(FV.t); FV.t = setTimeout(favPush, 800);
+}
+async function favPush() {
+  const ks = Object.keys(FV.q).slice(0, 100);   // (a long queue — a device long offline — goes in parts under the server's limit)
+  if (!ks.length || !navigator.onLine || !api.hasToken()) return;
+  const q = {}; for (const k of ks) q[k] = FV.q[k];
+  try {
+    const r = await api.putFavs(q);
+    if (!r || !r.fav) return;   // (a server that does not keep them yet: they stay here, sent again later — never in a loop)
+    for (const k of ks) if (FV.q[k] && FV.q[k].at === q[k].at) delete FV.q[k];
+    store.put('kv', 'paperFavQ', FV.q).catch(() => {});
+    favMerge(r.fav);
+    if (ks.length === 100 && Object.keys(FV.q).length) favPush();
+  } catch (e) { /* kept: sent with the next change, or the next time 논문 is drawn */ }
+}
+window.addEventListener('online', () => { if (Object.keys(FV.q).length) favPush(); });
+// bookmark a paper, or take its bookmark away (all of them, when it has two)
+function favToggle(x) {
+  const ms = favMains(x);
+  if (ms.length) {
+    const e = FV.map[ms[0]], was = { ...e.x, since: e.x.since || e.at };   // (되돌리기 puts it back in its place)
+    for (const k of ms) favSet(k, false);
+    return { on: false, key: ms[0], x: was };
+  }
+  const k = favKey(x); if (!k) return null;
+  favSet(k, true, x);
+  if (x.kci && kciHidden(x.kci)) kciSetHidden([x.kci], false);   // (a paper set aside as 관심 없음, bookmarked: no longer set aside)
+  return { on: true, key: k, x };
+}
+// its button, wherever a paper is (a row of 논문 찾기, the list on 논문's first screen, a paper's sheet): one name, pressed or not
+const favTitle = (on) => (on ? '즐겨찾기에서 빼기' : '즐겨찾기에 넣기');
+const favBtn = (k, on, cls = '', label = '') => `<button type="button" class="pp-fav${cls}" data-fav="${esc(k)}" aria-pressed="${on ? 'true' : 'false'}" aria-label="즐겨찾기" title="${favTitle(on)}">${I.bookmark}${label}</button>`;
+function favShow(quiet) {   // every such button on screen as its bookmark stands now (none drawn again), and the first screen's list
+  for (const b of document.querySelectorAll('[data-fav]')) {
+    // (a bare title and year — t:…|2024, a row with no author or a bookmark kept so before — is pressed only as its own
+    // bookmark: through the alias it may be another author's paper of that title, which favMains would not take)
+    const k = b.dataset.fav, m = FV.alias.get(k), on = !!m && (k[0] !== 't' || m === k || k.split('|').length > 2);
+    if (b.getAttribute('aria-pressed') !== String(on)) { b.setAttribute('aria-pressed', String(on)); b.title = favTitle(on); }
+  }
+  favHomePaint(quiet);
+}
+function favPress(btn, x) {
+  const r = favToggle(x); if (!r) return;
+  btn.dataset.fav = r.key;
+  favShow();
+  if (r.on) toast('즐겨찾기에 넣었습니다');
+  else toast('즐겨찾기에서 뺐습니다', 5000, { label: '되돌리기', fn: () => { favSet(r.key, true, r.x); favShow(); } });
+}
+// 논문's first screen: the papers bookmarked, the last one first — five, then 모두 보기 in place. Drawn with the screen from what
+// this device holds (what is under it never moves down when the server answers); drawn again only when that changes, and a
+// change from the server (quiet) only where it moves nothing in sight
+const favList = () => Object.entries(FV.map).filter(([, e]) => e.on && e.x).map(([k, e]) => ({ k, x: e.x, at: e.x.since || e.at })).sort((a, b) => b.at - a.at || (a.k < b.k ? 1 : -1));   // (the same order on every device)
+function favRow({ k, x }, shelf) {
+  const mine = shelf.get(papers.norm(papers.mainTitle(x.t)));
+  const art = !x.kind || x.kind === 'ARTICLE';
+  const where = art ? [x.journal || '', kciIssue(x)].filter(Boolean).join(' ') : [x.kindName || '', x.publisher || ''].filter(Boolean).join(' · ');
+  const meta = [kciWho(x), where, kciWhen(x)].filter(Boolean).map(esc).join(' · ');
+  return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${esc(x.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}</b><span>${meta}</span></button>${favBtn(k, true)}</div>`;
+}
+function favsHtml(list = favList()) {
+  if (!list.length) return '';
+  const shelf = shelfTitles(), show = FV.all ? list : list.slice(0, FAV_SHOW);
+  return `<div class="list-h"><h2 class="sec-h">즐겨찾기 <span class="sec-n">${list.length.toLocaleString()}편</span></h2></div><div class="list law-list kci-list pp-favl">${show.map((e) => favRow(e, shelf)).join('')}${list.length > show.length ? `<button type="button" class="more pp-favall">모두 보기 · ${list.length.toLocaleString()}편</button>` : ''}</div>`;
+}
+function favHomePaint(quiet) {
+  const sec = document.querySelector('.pp-home > .pp-favs');
+  if (!sec || sec._busy) return;
+  const h = favsHtml();
+  if (sec._h === h) return;
+  // (bookmarks from another device, or an answer come after the KCI list is up: drawn at once while nothing is under the list
+  // yet, or when it is scrolled past — the list kept in its place; in sight, they wait for the next visit — or a tap on it)
+  const under = sec.nextElementSibling, c = sec.closest('.content');
+  let y = null;
+  if (quiet && under && !under.hidden && c) {
+    y = under.getBoundingClientRect().top;
+    if (y > c.getBoundingClientRect().top) return;
+  }
+  sec._h = h; sec.innerHTML = h; sec.hidden = !h;
+  // (measured after: a browser that keeps the place itself (scroll anchoring) has already moved it, and nothing is added)
+  if (y !== null) { const d = under.getBoundingClientRect().top - y; if (d) c.scrollTop += d; }
+}
+function favSec(sec) {
+  sec._h = sec.innerHTML = favsHtml();
+  sec.hidden = !sec._h;
+  sec.onclick = async (e) => {
+    const t = e.target;
+    const all = t.closest('.pp-favall');
+    if (all) {   // the rest under the five, in place (the five stay as they are)
+      const list = favList(), shelf = shelfTitles(), stale = sec._h !== favsHtml(list);
+      FV.all = true;
+      if (stale) { favHomePaint(); return; }   // (bookmarks from the server left for later: all of them drawn now, at the tap)
+      all.insertAdjacentHTML('beforebegin', list.slice(FAV_SHOW).map((x) => favRow(x, shelf)).join(''));
+      const first = all.previousElementSibling && sec.querySelectorAll('.pp-favl > .kci-item')[FAV_SHOW];
+      all.remove(); sec._h = favsHtml(list);
+      if (first) $('.lrow', first).focus({ preventScroll: true });
+      return;
+    }
+    const fb = t.closest('[data-fav]');
+    if (fb) {   // taken away: the row folds, and 되돌리기 puts it back in its place
+      const e0 = FV.map[fb.dataset.fav]; if (!e0 || !e0.on) { favHomePaint(); return; }   // (taken away on another device: the list as it stands)
+      const r = favToggle(e0.x); if (!r) return;
+      const item = fb.closest('.kci-item'), fold = item && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const at = [...sec.querySelectorAll('.pp-favl > .kci-item')].indexOf(item), had = document.activeElement === fb;
+      if (fold) sec._busy = (sec._busy || 0) + 1;   // (two taken away at once: the list waits for both folds)
+      favShow();   // (any other button of the paper; this list waits for the fold)
+      toast('즐겨찾기에서 뺐습니다', 5000, { label: '되돌리기', fn: () => { favSet(r.key, true, r.x); favShow(); } });
+      if (fold) {
+        item.style.height = item.offsetHeight + 'px'; void item.offsetHeight;
+        item.classList.add('gone'); item.style.height = '0px';
+        await new Promise((ok) => setTimeout(ok, 230));
+        sec._busy--;
+      }
+      favHomePaint();
+      if (had) { const its = sec.querySelectorAll('.pp-favl > .kci-item .pp-fav'), n = its[Math.min(at, its.length - 1)]; if (n) n.focus({ preventScroll: true }); }   // (the keyboard stays in the list)
+      return;
+    }
+    const o = t.closest('[data-fav-open]');
+    if (o && Date.now() - pressedAt >= 800) { const e0 = FV.map[o.dataset.favOpen]; if (e0 && e0.on) favOpen(o.dataset.favOpen); else favHomePaint(); }
+  };
+}
+// a bookmarked paper opens the sheet it opened from 논문 찾기: KCI's when its KCI id is known, else 국회도서관's, else one made
+// of what was kept (its DOI's page, ScienceON's) — each filling in from its source when online, and as kept when not
+function favOpen(k) {
+  const e = FV.map[k], x = e && e.x && { ...e.x, since: e.x.since || e.at }; if (!x) return;   // (taken away and put back in the sheet: its place kept)
+  if (!x.kci && x.na && x.na.id) {
+    const row = { id: x.na.id, kind: x.na.kind, kindName: x.kindName || '', title: x.t, reading: '', authors: x.a || [], ids: {}, keywords: x.kw || [], journal: x.journal || '', publisher: x.publisher || '', year: x.y || '', page: x.na.page || '' };
+    ppRows.set(row.id + ':' + row.kind, row);
+    paperSheet(row, null, x);
+    return;
+  }
+  const so = x.so || null;
+  kciSheet({ id: x.kci || '', o: x.o || '', t: x.t, a: x.a || [], journal: x.journal || '', publisher: x.publisher || '', y: x.y || '', m: x.m || '', v: x.v || '', i: x.i || '', fp: x.fp || '', lp: x.lp || '',
+    open: !!x.open, c: 0, doi: x.doi || '', ab: x.ab || '', affs: [], affOf: null, kw: x.kw || [], nanet: (x.na && x.na.page) || '',
+    links: so ? [so.full && ['ScienceON 원문', so.full], so.page && ['ScienceON', so.page]].filter(Boolean) : [], fx: x });
+}
 const kciRows = new Map();
 // (권, 집 or 호 as the journal numbers itself — 『공법연구』 제50집 제3호: papers.issueText — the same on the row, the sheet and the copy)
 const kciIssue = (x) => (typeof papers.issueText === 'function' ? papers.issueText({ journal: x.journal || x.j || '', v: x.v, i: x.i }) : x.v && x.i ? `제${x.v}권 제${x.i}호` : x.i ? `제${x.i}호` : x.v ? `제${x.v}권` : '');
@@ -1901,7 +2136,7 @@ function kciRow(x, shelf, opts = {}) {
   const j = kciJn(x), iss = kciIssue(x), when = kciWhen(x), who = kciWho(x), cites = x.c || 0;
   const jn = opts.jtap && j ? `<i class="pp-jn" role="link" tabindex="0" data-jn="${esc(j)}" data-jp="${esc(kciPub(x))}">${esc(j)}</i>` : esc(j);
   const meta = [who ? esc(who) : '', j ? `${jn}${iss ? ' ' + esc(iss) : ''}` : esc(iss), when ? esc(when) : ''].filter(Boolean).join(' · ');
-  const badges = `${mine ? ' <em class="pp-mine">내 서재</em>' : ''}${x.open ? ' <em class="pp-open">원문 공개</em>' : ''}${cites ? ` <em class="pp-cited">피인용 ${cites}</em>` : ''}`;
+  const badges = `${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${x.open ? ' <em class="pp-open">원문 공개</em>' : ''}${cites ? ` <em class="pp-cited">피인용 ${cites}</em>` : ''}`;
   const ab = opts.snip && x.ab ? `<span class="pp-ab">${esc(x.ab.length > 118 ? x.ab.slice(0, 117) + '…' : x.ab)}</span>` : '';
   // (관심 없음: an eye shut — set aside, not deleted; ✕ means 닫기 everywhere else)
   const xBtn = opts.x ? `<button type="button" class="kci-x" data-kci-x="${esc(x.id)}" aria-label="관심 없음 · 숨기기" title="관심 없음 · 숨기기">${I.eyeOff}</button>` : '';
@@ -2006,7 +2241,7 @@ function kwHtml(list) {
   return `<div class="cs-sec"><h4>주제어</h4>${ko.length ? `<div class="law-ex pp-kw">${chips(ko.slice(0, 18))}</div>` : ''}${other.length ? `<div class="law-ex pp-kw pp-kw-x" lang="${/[äöüßÄÖÜ]/.test(other.join('')) ? 'de' : 'en'}">${chips(other.slice(0, 12))}</div>` : ''}</div>`;
 }
 function kciSheet(x, back) {
-  const j = kciJn(x), pub = kciPub(x);
+  const j = kciJn(x), pub = kciPub(x), fx = favXk(x), fk = favKey(fx);
   // (each author with where they are, as KCI gave it; only when KCI gave none so tied does the list of affiliations stand apart)
   const affOf = x.affOf || {}, tied = (x.a || []).some((a) => affOf[a]);
   const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${esc(x.t)}</h2></div><div class="cs-body">
@@ -2015,26 +2250,27 @@ function kciSheet(x, back) {
     ${x.ab ? `<div class="cs-sec cs-abs"><h4>초록</h4><p class="cs-ab">${esc(x.ab)}</p></div>` : '<div class="cs-sec cs-abs" hidden><h4>초록</h4><p class="cs-ab"></p></div>'}
     <div class="cs-aff"${!tied && x.affs && x.affs.length ? '' : ' hidden'}>${esc((x.affs || []).join(' · '))}</div>
     ${kwHtml(x.kw)}
-    <div class="cs-sec cs-src"><h4>원문</h4><div class="cs-get-at"><p class="cs-probe">서재에 바로 넣을 수 있는 공개 PDF를 찾는 중…</p></div><div class="cs-links">${paperSources(x).map((s) => `<a class="cs-link" href="${safeHref(s.url)}" target="_blank" rel="noopener">${esc(s.label)}${s.note ? ` <em>${esc(s.note)}</em>` : ''}</a>`).join('')}</div><p class="cs-search">찾아보기 ${paperSearches(x).map(([t, u]) => `<a href="${safeHref(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(' · ')}</p></div>
-  </div><div class="row-btns"><button type="button" class="btn ghost cs-copy">인용 복사</button></div>`);
+    <div class="cs-sec cs-src"><h4>원문</h4><div class="cs-get-at"><p class="cs-probe">책장에 바로 넣을 수 있는 공개 PDF를 찾는 중…</p></div><div class="cs-links">${paperSources(x).map((s) => `<a class="cs-link" href="${safeHref(s.url)}" target="_blank" rel="noopener">${esc(s.label)}${s.note ? ` <em>${esc(s.note)}</em>` : ''}</a>`).join('')}</div><p class="cs-search">찾아보기 ${paperSearches(x).map(([t, u]) => `<a href="${safeHref(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(' · ')}</p></div>
+  </div><div class="row-btns"><button type="button" class="btn ghost cs-copy">인용 복사</button>${fk ? favBtn(favOf(fx) || fk, !!favOf(fx), ' btn ghost pp-favb', '<span>즐겨찾기</span>') : ''}</div>`);
   box.classList.add('case-sheet', 'paper-sheet');
   $('.cs-copy', box).onclick = () => copyText(kciCite(x));
+  const fb = $('.pp-favb', box); if (fb) fb.onclick = () => favPress(fb, fx);
   // the button that puts the original on the shelf comes only once the server has found it open and checked that it is a PDF
   // (most law journals are not: then it says so, and the pages above are the way)
   const getAt = $('.cs-get-at', box), want = { doi: x.doi || '', title: papers.mainTitle(x.t), authors: x.a || [], art: x.id, journal: kciJn(x), year: x.y || '' };
   const put = (blob) => {
     const nm = (x.a && x.a[0] ? x.a[0] + '_' : '') + papers.mainTitle(x.t);
     upload([new File([blob], nm.slice(0, 120) + '.pdf', { type: 'application/pdf' })]);
-    closeSheet(); toast('공개된 원문을 서재에 넣고 있습니다');
+    closeSheet(); toast('공개된 원문을 책장에 넣고 있습니다');
   };
   if (x.open && /^ART\d+$/.test(x.id || '')) {
     const kciPage = `https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId=${encodeURIComponent(x.id)}`;
-    getAt.innerHTML = `<div class="cs-open"><a class="btn cs-get" href="${kciPage}" target="_blank" rel="noopener">KCI에서 무료 원문 받기</a><label class="btn ghost cs-put">받은 PDF 서재에 넣기<input type="file" accept="application/pdf,.pdf" hidden></label></div><p class="cs-probe">KCI가 원문을 공개한 논문입니다 · 내려받은 뒤 ‘받은 PDF 서재에 넣기’로 이 논문 이름으로 넣습니다</p>`;
+    getAt.innerHTML = `<div class="cs-open"><a class="btn cs-get" href="${kciPage}" target="_blank" rel="noopener">KCI에서 무료 원문 받기</a><label class="btn ghost cs-put">받은 PDF 책장에 넣기<input type="file" accept="application/pdf,.pdf" hidden></label></div><p class="cs-probe">KCI가 원문을 공개한 논문입니다 · 내려받은 뒤 ‘받은 PDF 책장에 넣기’로 이 논문 이름으로 넣습니다</p>`;
     $('.cs-put input', getAt).onchange = (e) => { const f = e.target.files && e.target.files[0]; if (f) put(f); };
   } else api.paperPdf({ ...want, probe: true }).then((r) => {
     if (!box.isConnected) return;
-    if (!r) { getAt.innerHTML = '<p class="cs-probe">서재에 바로 넣을 수 있는 공개 PDF는 없습니다 · 대개 DBpia 등 구독 서비스에 있습니다</p>'; return; }
-    getAt.innerHTML = `<button type="button" class="btn cs-get">원문 PDF를 서재에 넣기${r.host ? ` <small>${esc(r.host.replace(/^www\./, ''))}</small>` : ''}</button>`;
+    if (!r) { getAt.innerHTML = '<p class="cs-probe">책장에 바로 넣을 수 있는 공개 PDF는 없습니다 · 대개 DBpia 등 구독 서비스에 있습니다</p>'; return; }
+    getAt.innerHTML = `<button type="button" class="btn cs-get">원문 PDF를 책장에 넣기${r.host ? ` <small>${esc(r.host.replace(/^www\./, ''))}</small>` : ''}</button>`;
     const b = $('.cs-get', getAt);
     b.onclick = async () => {
       if (r.blob) { put(r.blob); return; }
@@ -2085,10 +2321,12 @@ function paperRow(x, shelf) {
   const mine = shelf.get(papers.norm(papers.mainTitle(x.title)));
   const who = x.authors.length > 3 ? x.authors.slice(0, 3).join('·') + ' 외' : x.authors.join('·');
   const meta = [who, x.kind === 'ARTICLE' ? x.journal : '', x.publisher, x.year, (S.pk ?? 'ARTICLE') === '' ? x.kindName : ''].filter(Boolean);
-  return `<button type="button" class="lrow pp-row" data-paper="${esc(x.id + ':' + x.kind)}"><b>${esc(x.title)}${mine ? ' <em class="pp-mine">내 서재</em>' : ''}</b>${x.reading ? `<span class="pp-read">${esc(x.reading)}</span>` : ''}<span>${meta.map(esc).join(' · ')}</span></button>`;
+  return `<button type="button" class="lrow pp-row" data-paper="${esc(x.id + ':' + x.kind)}"><b>${esc(x.title)}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}</b>${x.reading ? `<span class="pp-read">${esc(x.reading)}</span>` : ''}<span>${meta.map(esc).join(' · ')}</span></button>`;
 }
-function paperSheet(row, back) {
-  const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2></h2></div><div class="cs-body"></div>`);
+function paperSheet(row, back, fx = favXn(row)) {
+  // (즐겨찾기 by the title: the body is drawn again as the details come, the head is not)
+  const fk = favOf(fx) || favKey(fx);
+  const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2></h2>${fk ? favBtn(fk, !!favOf(fx), ' cs-fav') : ''}</div><div class="cs-body"></div>`);
   box.classList.add('case-sheet', 'paper-sheet');
   const h = $('h2', box), body = $('.cs-body', box);
   let shown = row, so = null;
@@ -2111,7 +2349,7 @@ function paperSheet(row, back) {
       ${p.authors.length ? `<div class="pp-by">${p.authors.map((a, i) => `<button type="button" class="pp-au" data-author="${esc(a)}" data-aid="${esc((p.ids || {})[a] || '')}" data-aff="${esc(((p.affOf || {})[a]) || (p.authors.length === 1 && p.affs && p.affs[0]) || '')}" title="${esc(a)} 연구자 정보">${esc(a)}</button>`).join('')}</div>` : ''}
       <p class="pp-meta">${esc([where, p.when || p.year, pagesT].filter(Boolean).join(' · '))}</p>
       ${p.advisor ? `<p class="pp-meta">지도교수 ${esc(p.advisor)}</p>` : ''}
-      ${mine ? `<p class="pp-here">내 서재에 있습니다 <button type="button" class="btn ghost small" data-open-file="${mine.id}">열기</button></p>` : ''}
+      ${mine ? `<p class="pp-here">내 책장에 있습니다 <button type="button" class="btn ghost small" data-open-file="${mine.id}">열기</button></p>` : ''}
       ${abs ? `<div class="cs-sec"><h4>초록</h4><p>${esc(abs)}</p></div>` : ''}
       ${p.toc ? `<details class="cs-fold"><summary>목차</summary><p>${esc(p.toc)}</p></details>` : ''}
       ${kwHtml(p.keywords)}
@@ -2126,9 +2364,10 @@ function paperSheet(row, back) {
     if (d.kind !== 'ARTICLE') return;
     papers.extra(d).then((x) => { so = x; draw(d, false); }, () => draw(d, false));   // 권호·쪽·DOI (ScienceON, Crossref), 초록·원문 (ScienceON)
   });
-  const again = () => paperSheet(row, back);
+  const again = () => paperSheet(row, back, fx);
   box.addEventListener('click', (e) => {
     if (e.target.closest('.cs-back')) { back(); return; }
+    const fb = e.target.closest('.cs-fav'); if (fb) { favPress(fb, fx); return; }
     // (the author's namesakes ordered by this paper: where its author is, and its journal — papers.researcher's ctx)
     const a = e.target.closest('[data-author]'); if (a) { researcherSheet(a.dataset.author, a.dataset.aid, again, { aff: a.dataset.aff || '', journals: shown.journal ? [shown.journal] : [] }); return; }
     const k = e.target.closest('[data-kw]'); if (k) { closeSheet(); paperGo(k.dataset.kw); return; }
@@ -2154,7 +2393,7 @@ function researcherSheet(name, id, back, ctx = {}) {
   const recRow = (r) => {
     const iss = kciIssue({ journal: r.journal, v: r.v, i: r.i }), when = kciWhen({ v: r.v, i: r.i, y: r.y, m: r.m });
     const meta = [r.journal ? r.journal + (iss ? ' ' + iss : '') : r.publisher || '', when].filter(Boolean).join(' · ');
-    return `<button type="button" class="lrow pp-row" data-rw="${esc(r._k)}"><b>${esc(r.t)}${r.shelfId || (r.srcs && r.srcs.has && r.srcs.has('shelf')) ? ' <em class="pp-mine">내 서재</em>' : ''}</b><span>${esc(meta)}</span></button>`;
+    return `<button type="button" class="lrow pp-row" data-rw="${esc(r._k)}"><b>${esc(r.t)}${r.shelfId || (r.srcs && r.srcs.has && r.srcs.has('shelf')) ? ' <em class="pp-mine">내 책장</em>' : ''}</b><span>${esc(meta)}</span></button>`;
   };
   const worksGrouped = async () => {
     const list = $('.pp-works', body); if (!list) return;
@@ -2820,7 +3059,7 @@ function casesLink(at, q, art, live, law) {
 function mineSec(box, keys, q, live, after, says = '편이 인용', art = null, quiet = false) {
   // (a place of its own from the start — its head says how far the reading has come — and its rows added under it; none found:
   // one line says so. quiet: shown only when there are some, as on 논문 찾기)
-  const sec = el('section', 'mine-sec' + (quiet ? '' : ' slot is-wait'), `<h2 class="sec-h${quiet ? '' : ' slot-h'}">내 서재에서 <span class="sec-n"></span>${quiet ? '' : '<span class="slot-st">찾는 중</span>'}</h2><div class="list mine-list"></div>`);
+  const sec = el('section', 'mine-sec' + (quiet ? '' : ' slot is-wait'), `<h2 class="sec-h${quiet ? '' : ' slot-h'}">내 책장에서 <span class="sec-n"></span>${quiet ? '' : '<span class="slot-st">찾는 중</span>'}</h2><div class="list mine-list"></div>`);
   if (quiet) sec.hidden = true;
   if (after) after.after(sec); else box.appendChild(sec);
   const list = $('.mine-list', sec), n = $('.sec-n', sec), st = $('.slot-st', sec);
@@ -3463,7 +3702,7 @@ function courtDayLine(box, q, results) {
   const fromQ = courtDayIn([String(q || '').replace(/\s*\d{2,4}\s*[가-힣]{1,3}\s*\d+[\s\S]*$/, '')]);   // ('대법원 2011. 6. 30. 선고 2010두23859 판결' pasted)
   const fromP = results && results.length ? courtDayIn(results.flatMap((r) => r.snips.map((x) => x.a))) : null;
   const hit = fromQ || fromP;
-  if (hit) setText(line, fromQ ? hit[0] : `${hit[0]} · 내 서재 논문 ${results.length}편이 인용한 대로`);
+  if (hit) setText(line, fromQ ? hit[0] : `${hit[0]} · 내 책장 논문 ${results.length}편이 인용한 대로`);
 }
 async function courtCard(box, q, live, mineP = null, asked = '') {
   const ref = q.court && q.court !== '대법원' ? `${q.court} ${q.no}` : q.no;
@@ -3506,7 +3745,7 @@ function appendShelfCites(box, term, label, what = '이 결정을', onDone = nul
   pageHits([q], () => box.isConnected, (results, done, all) => {
     setText(n, done < all ? `찾는 중 ${done}/${all}` : results.length ? `${results.length}편` : '없음');
     patchList(list, results.slice(0, 20), (r) => r.f.id, (r) => `<div class="cs-cite"><b>${esc(stem(r.f.name))}</b>${snipsHtml(r, term)}</div>`);
-    const nt = done === all && !results.length ? (all ? `내 서재 ${all}편에는 ${what} 인용한 곳이 없습니다` : '본문을 읽은 논문이 아직 없습니다') : '';
+    const nt = done === all && !results.length ? (all ? `내 책장 ${all}편에는 ${what} 인용한 곳이 없습니다` : '본문을 읽은 논문이 아직 없습니다') : '';
     setText(none, nt); if (none.hidden !== !nt) none.hidden = !nt;
     if (done === all && onDone) { const f = onDone; onDone = null; f(results); }
   });
@@ -3541,7 +3780,7 @@ function aboutSec(box, no) {
         const who = (r.a || []).length > 3 ? r.a.slice(0, 3).join('·') + ' 외' : (r.a || []).join('·');
         const iss = kciIssue({ journal: r.journal, v: r.v, i: r.i }), when = kciWhen({ y: r.y, m: r.m });
         const meta = [who, [r.journal, iss].filter(Boolean).join(' '), when].filter(Boolean).map(esc).join(' · ');
-        return `<button type="button" class="lrow pp-row" data-about="${i}"${f ? ` data-about-file="${f.id}"` : ''}><b>${esc(r.t)}${f ? ' <em class="pp-mine">내 서재</em>' : ''}${r.open ? ' <em class="pp-open">원문 공개</em>' : ''}</b><span>${meta}</span></button>`;
+        return `<button type="button" class="lrow pp-row" data-about="${i}"${f ? ` data-about-file="${f.id}"` : ''}><b>${esc(r.t)}${f ? ' <em class="pp-mine">내 책장</em>' : ''}${r.open ? ' <em class="pp-open">원문 공개</em>' : ''}</b><span>${meta}</span></button>`;
       }).join('');
       if (rows.length > shown.length) setText($('.cs-about-more', sec), `논문 찾기에서 ‘${no}’ 더 보기 · ${rows.length}편 ›`);
       const nt = rows.length ? '' : '이 사건번호를 제목이나 초록에 쓴 논문을 찾지 못했습니다';
@@ -3566,7 +3805,7 @@ function courtSheet(no, trail = []) {
   const missing = (why) => {
     body.innerHTML = courtMissHtml(no, bare, why, '');
     courtDayLine(body, no, null);
-    appendShelfCites(box, bare, '내 서재에서 이 판결을 인용한 곳', '이 판결을', (rs) => { if (box.isConnected) courtDayLine(body, no, rs); });
+    appendShelfCites(box, bare, '내 책장에서 이 판결을 인용한 곳', '이 판결을', (rs) => { if (box.isConnected) courtDayLine(body, no, rs); });
     aboutSec(box, bare);
   };
   laws.courtCase(no).then((d) => {
@@ -3575,7 +3814,7 @@ function courtSheet(no, trail = []) {
     h.textContent = laws.courtCite(d); body.innerHTML = cases.judgmentView(d); cases.wireCase(body, d);
     linkByl(body, '', d.date || '');
     cp.hidden = false; cp.onclick = () => copyText(laws.courtCite(d));
-    appendShelfCites(box, bare, '내 서재에서 이 판결을 인용한 곳', '이 판결을');
+    appendShelfCites(box, bare, '내 책장에서 이 판결을 인용한 곳', '이 판결을');
     aboutSec(box, bare);
   }, (e) => { if (box.isConnected) missing(lawErr(e)); });
   sheetLinks(box, (to) => courtSheet(to, [...trail, no]), no, chainBack(() => courtSheet(trail[trail.length - 1], trail.slice(0, -1))));
@@ -3630,7 +3869,7 @@ function caseSheet(no, trail = [], hint = {}) {
     if (!box.isConnected) return;
     h.textContent = cases.cite(d); body.innerHTML = cases.caseView(d); linkByl(body, '');
     cases.wireCase(body, d, { hint, copy: copyText, onBook: () => { cp.hidden = false; cp.onclick = () => { const c = typeof cases.citeCopy === 'function' ? cases.citeCopy(d) : { text: cases.citeFull(d), note: cases.citeNote(d) }; copyText(c.text, c.incomplete ? c.note || '판례집 권·쪽 없이 복사했습니다' : c.note); }; } });
-    if (!d.pending) { appendShelfCites(box, no, '내 서재에서 이 결정을 인용한 곳'); aboutSec(box, no); }   // (after the preview: its body is replaced)
+    if (!d.pending) { appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no); }   // (after the preview: its body is replaced)
   };
   cases.decision(no, show, hint).then((d) => {
     if (!box.isConnected) return;
@@ -3639,7 +3878,7 @@ function caseSheet(no, trail = [], hint = {}) {
     const mc = cases.missingCites(no, hint);
     h.textContent = mc.short; body.innerHTML = cases.missingView(no, hint, undefined, { holdings: true });
     cp.hidden = !mc.dated; cp.onclick = () => copyText(mc.full);
-    appendShelfCites(box, no, '내 서재에서 이 결정을 인용한 곳'); aboutSec(box, no);   // (the shelf's papers name it all the same)
+    appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no);   // (the shelf's papers name it all the same)
   }, (e) => {
     // the court's service did not answer: what the line opened knows (name, day, field) and the ways to read it elsewhere stay
     if (!box.isConnected) return;
@@ -3647,7 +3886,7 @@ function caseSheet(no, trail = [], hint = {}) {
     h.textContent = mc.short;
     body.innerHTML = cases.missingView(no, hint, was, { failed: offline(e) ? unreached('결정 내용을 볼 수 있습니다', '열어 보세요') : '지금은 헌법재판소 판례정보에서 결정을 불러오지 못했습니다. 잠시 뒤 다시 열어 보세요.' });
     cp.hidden = !mc.dated; cp.onclick = () => copyText(mc.full);
-    appendShelfCites(box, no, '내 서재에서 이 결정을 인용한 곳'); aboutSec(box, no);   // (this device's papers answer without the court)
+    appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no);   // (this device's papers answer without the court)
   });
   box.addEventListener('click', (e) => {
     const cn = e.target.closest('[data-copy-no]'); if (cn) { copyText(cn.dataset.copyNo, cases.COPY_NO); return; }   // (and the link opens)
@@ -3843,7 +4082,7 @@ async function toolDo(t, b) {
     const name = await promptBox('새 폴더', '폴더 이름', '', '만들기');
     if (name) doOps([{ op: 'addFolder', folder: { id: 'f_' + rid(10), name, parent: S.view.folder || null } }]);
   } else if (t === 'add') {   // (a phone's ＋: what the wide bar shows as buttons)
-    const k = await menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', 'PDF 올리기'], ['-'], ['select', '여러 개 고르기']], null);
+    const k = await menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', 'PDF 올리기'], ...(S.view.folder ? [['saveall', '이 폴더 모두 저장']] : []), ['-'], ['select', '여러 개 고르기']], null);
     if (k) toolDo(k, b);
   } else if (t === 'sort') {
     // (a phone: the marks to see by are here too — its list has no heading line to hold them)
@@ -3851,6 +4090,10 @@ async function toolDo(t, b) {
     const k = await menu(b.getBoundingClientRect(), [...SORTS, ...mfs], [S.sort, 'mf:' + markFilter]);
     if (k && k.startsWith('mf:')) setMarkFilter(k.slice(3));
     else if (k) { S.sort = k; render(); }
+  } else if (t === 'saveall') bulk.save(S.view.folder ? { folder: S.view.folder } : {});
+  else if (t === 'save' && S.select) {
+    const sel = { files: [...S.select.files], folders: [...S.select.folders] };
+    bulk.save(sel, () => { S.select = null; render(); });   // (picking ends once the saving starts; 취소 keeps it)
   } else if (t === 'select') startSelect();
   else if (t === 'endsel') { S.select = null; render(); }
   else if (t === 'selall') pickAll();
@@ -3964,9 +4207,10 @@ async function clearAllMarks(f) {
 }
 async function folderMenu(id, x, y) {
   const f = folderById(id); if (!f) return;
-  const k = await menu({ left: x, right: x, top: y, bottom: y }, [['rename', '이름 바꾸기'], ['move', '옮기기'], ['-'], ['trash', '휴지통으로', 'danger']], null, { title: f.name, sub: '폴더' });
+  const k = await menu({ left: x, right: x, top: y, bottom: y }, [['rename', '이름 바꾸기'], ['move', '옮기기'], ['save', bulk.onPC() ? 'PC에 모두 저장' : '모두 저장'], ['-'], ['trash', '휴지통으로', 'danger']], null, { title: f.name, sub: '폴더' });
   if (k === 'rename') { const n = await promptBox('폴더 이름 바꾸기', '폴더 이름', f.name, '바꾸기'); if (n) doOps([{ op: 'renameFolder', id, name: n }]); }
   else if (k === 'move') { const to = await pickFolder('옮길 곳', new Set([id])); if (to !== undefined && to !== id) doOps([{ op: 'moveFolder', id, parent: to }], '옮겼습니다'); }
+  else if (k === 'save') bulk.save({ folder: id });
   else if (k === 'trash') toTrash([], [id]);
 }
 
@@ -4021,7 +4265,7 @@ function filesFromDrop(dt) {
 }
 function uploadBox() {
   if (!matchMedia('(hover: hover) and (pointer: fine)').matches) { $('.file-in').click(); return; }   // iPad, phone: the system picker
-  const where = S.view.kind === 'home' && S.view.folder ? folderPath(S.view.folder).map((f) => f.name).join(' › ') : '서재';
+  const where = S.view.kind === 'home' && S.view.folder ? folderPath(S.view.folder).map((f) => f.name).join(' › ') : '책장';
   const box = sheet(`<h2>PDF 올리기</h2><div class="drop-zone" tabindex="0">${I.up}<p>PDF를 여기로 끌어다 놓으세요</p><div class="pick-row"><button class="btn primary pick-file">파일 고르기</button><button class="btn pick-dir">폴더째 고르기</button></div></div><p class="drop-where">올릴 곳 · ${esc(where)}</p>`);
   const z = $('.drop-zone', box);
   const has = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
@@ -4225,7 +4469,7 @@ async function openFile(id, at = {}) {
       courtCase: (no) => laws.courtCase(no),
       reviewed: (law, art, para) => cases.byLaw(law, art, para),
       // 다듬기로 보내기: the passage chosen goes to 다듬기's box, with where it was read (going back returns to that page)
-      onPolish: (text, at) => polishFrom(text, at || {}, id),
+      onPolish: WRITE_ON ? (text, at) => polishFrom(text, at || {}, id) : null,
       toast,
     });
     rd.docRef = doc; rd._host = host; host._reader = rd;
@@ -4346,7 +4590,7 @@ function onPop(e) {
 function applyNav(st) {
   const n = st.nav;
   const c0 = $('.content'); if (c0 && !S.q) secScroll.set(secKey(), c0.scrollTop);   // (the menu left by going back: where it was, for its next visit)
-  S.view = { kind: n.kind || 'home', folder: n.folder || null }; S.q = ''; S.select = null;
+  S.view = { kind: (n.kind === 'write' && !WRITE_ON ? '' : n.kind) || 'home', folder: n.folder || null }; S.q = ''; S.select = null;
   S.lq = n.lq || ''; S.cq = n.cq || ''; S.pq = n.pq || ''; if (n.pk !== undefined) S.pk = n.pk; if (n.ps !== undefined) S.ps = n.ps; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || '';
   S.lold = n.lo || null;
   const fi = $('.find input'); if (fi) fi.value = '';
@@ -4375,7 +4619,7 @@ function scrollBackTo(y) {
   if (reset && !(y > 0)) return;
   setTimeout(tick, reset ? 60 : 30);
 }
-// how far each menu's screen was scrolled when it was left (서재 and each folder on its own), for coming back to it
+// how far each menu's screen was scrolled when it was left (책장 and each folder on its own), for coming back to it
 const secScroll = new Map();
 const secKey = () => S.view.kind + ':' + (S.view.kind === 'home' ? S.view.folder || '' : '');
 // the screen one is on, as history keeps it
@@ -4711,8 +4955,9 @@ async function ocrData(f) {   // a read paper's words for the reader: kept here,
 // and at least every 4 s while they keep coming — and then only the rows whose line changed are written: patchList)
 let infoT = null, infoFirst = 0, infoDraw = false;
 function notePaper(id, t, quiet) {
+  noteCited(id, t);
   if (!t || t.paper === undefined) return;
-  const v = t.paper || null;
+  const v = refuted(id, t.paper) ? null : t.paper || null;
   queuePaper(id, v);
   if (JSON.stringify(S.info[id] ?? null) === JSON.stringify(v) && id in S.info) return;
   S.info[id] = v;
@@ -4736,12 +4981,22 @@ const fixedLine = (r) => {
   return j !== r.journal || iss !== (r.issue || '') ? { ...r, journal: j, issue: iss, society: r.society || naming.journalSociety(j) || '' } : r;
 };
 const paperOf = (r0) => { const r = fixedLine(r0); return r && (r.journal || r.date) ? { journal: r.journal || '', society: r.society || '', issue: r.issue || '', date: r.date || '' } : null; };
-const infoOf = (f) => fixedLine((f && (f.paper || S.info[f.id])) || null);   // the index's (shared, newest) first, else what this device read
+// a line the paper refutes: dated before the newest work it cites (2015 for a paper that cites a 2023 article — a footnote's
+// journal read as its own), by more than a year (a forthcoming work's). citedY: id -> that newest year, from the paper's texts
+let citedY = {};
+const refuted = (id, v) => { const y = +String((v && v.date) || '').slice(0, 4), c = citedY[id] || 0; return !!y && !!c && c > y + 1; };
+function noteCited(id, t) {
+  if (!t || !Array.isArray(t.pages)) return;
+  const c = naming.citedYear(t.pages);
+  if ((citedY[id] || 0) === c) return;
+  citedY[id] = c; clearTimeout(noteCited.t); noteCited.t = setTimeout(() => store.put('kv', 'citedYear', citedY).catch(() => {}), 1500);
+}
+const infoOf = (f) => { const v = (f && (f.paper || S.info[f.id])) || null; return refuted(f && f.id, v) ? null : fixedLine(v); };   // the index's (shared, newest) first, else what this device read — never one the paper refutes
 // a paper's line written into the library's index as well (a few at a time, once each), never clearing what is there
 const paperQ = new Map();
 function queuePaper(id, v) {
   const f = fileById(id), want = paperOf(v);
-  if (!f || !want || JSON.stringify(f.paper || null) === JSON.stringify(want)) return;
+  if (!f || !want || refuted(id, want) || JSON.stringify(f.paper || null) === JSON.stringify(want)) return;
   paperQ.set(id, want);
   clearTimeout(queuePaper.t); queuePaper.t = setTimeout(flushPapers, 2500);
 }
@@ -4832,8 +5087,38 @@ async function fillPaperInfo() {
       } catch (e) { /* next time */ } finally { if (doc) doc.destroy(); }
     }
   } finally { filling = false; }
+  await clearRefuted().catch(() => {});
   await rereadLines().catch(() => {});
   libraryInfo();
+}
+// the lines a paper's own texts refute (refuted): taken off the index for every device, and out of its texts as kept, so that
+// no device writes them back — each paper's texts looked at once on this device for the newest year it cites
+let clearing = false;
+async function clearRefuted() {
+  if (clearing || !syncOn || !navigator.onLine) return;
+  clearing = true;
+  try {
+    for (const f of liveFiles().filter((x) => texted.has(x.id) && !(x.id in citedY) && infoOf(x))) {
+      if (document.hidden) break;
+      noteCited(f.id, await store.get('texts', f.id).catch(() => null));
+      if (!(f.id in citedY)) citedY[f.id] = 0;
+    }
+    store.put('kv', 'citedYear', citedY).catch(() => {});
+    const bad = liveFiles().filter((f) => refuted(f.id, f.paper || S.info[f.id]));
+    if (!bad.length) return;
+    for (const f of bad) {
+      if (S.info[f.id] && refuted(f.id, S.info[f.id])) S.info[f.id] = null;
+      const t = await store.get('texts', f.id).catch(() => null);
+      if (t && t.paper && refuted(f.id, t.paper)) {
+        t.paper = null; await store.put('texts', f.id, t);
+        await api.putMeta(f.id, 'text', await pdfkit.gzipJSON(t), 'application/gzip').catch(() => {});
+      }
+    }
+    store.put('kv', 'paperInfo', S.info);
+    const ops = bad.filter((f) => f.paper).map((f) => ({ op: 'updateFile', id: f.id, set: { paper: null } }));
+    if (ops.length) { const r = await api.ops(ops); S.index = r.index; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); syncTags.lib = ''; }
+    if (!S.reader) renderBg();
+  } finally { clearing = false; }
 }
 // once, with the reading of where a paper was published that came in November 2026 (cite.js: the running heads and feet,
 // the pages after a cover): a paper on this device whose line lacks its 권호 or its month, or carries a garbled journal, is read
@@ -5182,13 +5467,13 @@ async function exportAllMarks() {
   const offs = await printedOffsets(files.map((f) => f.id));
   const full = {};
   for (const [id, r] of await store.entries('marks').catch(() => [])) if (r && r.marks && r.marks.length) full[id] = r.marks;
-  const data = JSON.stringify({ app: '연구실 책장', at: Date.now(), index: S.index, state: S.state, marks: full }).replace(/</g, '\\u003c');
-  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>연구실 책장 표시 ${day}</title>
+  const data = JSON.stringify({ app: APP_NAME, at: Date.now(), index: S.index, state: S.state, marks: full }).replace(/</g, '\\u003c');
+  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(APP_NAME)} 표시 ${day}</title>
 <style>body{margin:0 auto;max-width:760px;padding:28px 18px 60px;font:16px/1.7 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#1b2433;background:#fff}h1{font-size:22px;margin:0}p.s{color:#5a6578;margin:4px 0 26px}h2{font-size:17px;margin:30px 0 8px;padding-top:14px;border-top:1px solid #e3e7ee}p.j{margin:-6px 0 8px;color:#5a6578;font-size:14px}ol{list-style:none;margin:0;padding:0}li{display:flex;gap:12px;padding:7px 0}.pg{flex:none;width:52px;color:#7b8597;font-size:13px;padding-top:3px}.t{background:linear-gradient(transparent 55%,color-mix(in srgb,var(--c) 55%,transparent) 55%)}.t[data-k=ul]{background:none;text-decoration:underline;text-decoration-color:var(--c);text-decoration-thickness:2px;text-underline-offset:4px}@media print{h2{break-after:avoid}li{break-inside:avoid}}</style></head><body>
-<h1>연구실 책장 표시</h1><p class="s">${day} · 논문 ${files.length}편 · 표시 ${n}개</p>
+<h1>${esc(APP_NAME)} 표시</h1><p class="s">${day} · 논문 ${files.length}편 · 표시 ${n}개</p>
 ${files.map((f) => `<h2>${esc(stem(f.name))}</h2>${paperLine(f) ? `<p class="j">${paperLine(f)}</p>` : ''}<ol>${all.get(f.id).map((m) => `<li><span class="pg">${pageLabel(f.id, m.p, offs.get(f.id))}</span><span class="t" data-k="${m.kind}" style="--c:${esc(m.color)}">${esc(m.text)}</span></li>`).join('')}</ol>`).join('\n')}
 <script type="application/json" id="shelf-backup">${data}</script></body></html>`;
-  const file = new File([html], `연구실 책장 표시 ${day}.html`, { type: 'text/html' });
+  const file = new File([html], `${APP_NAME} 표시 ${day}.html`, { type: 'text/html' });
   hideToast();
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: file.name }); } catch (e) { /* closed */ }
@@ -5264,7 +5549,7 @@ function keepMode() {
 // row. 설정 shows the last 14 days; a screen whose source failed two days in a row says so in one quiet line under its box.
 const SRC_NAMES = { data: '헌재 판례정보', ccourt: '헌재 소식', acrc: '행정심판 재결례', law: '국가법령정보센터', moleg: '법제처 해석례·규칙',
   assembly: '국회 의안정보', nars: '국회입법조사처', kci: 'KCI 논문 수집', kcisearch: 'KCI 논문 검색', nanet: '국회도서관', nl: '국립중앙도서관',
-  scienceontoken: 'ScienceON 접속', scienceon: 'ScienceON', anthropic: '다듬기 (Claude)' };
+  scienceontoken: 'ScienceON 접속', scienceon: 'ScienceON', ...(WRITE_ON ? { anthropic: '다듬기 (Claude)' } : {}) };
 const SCREEN_SRCS = { cases: ['data', 'ccourt', 'acrc', 'law', 'moleg'], law: ['law', 'moleg', 'assembly', 'nars'], papers: ['kci', 'kcisearch', 'nanet', 'scienceontoken', 'scienceon', 'nars'] };
 const kstDay = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const dayDot = (day, year) => { const [y, m, d] = day.split('-'); return `${year ? y + '. ' : ''}${+m}. ${+d}.`; };
@@ -5333,7 +5618,7 @@ function diagHtml(d, keptAt) {
   const byDay = new Map((d.days || []).map((x) => [x.day, x]));
   const seen = new Set();
   for (const x of d.days || []) for (const k of Object.keys(x.ok || {})) seen.add(k);
-  const srcs = [...Object.keys(SRC_NAMES).filter((k) => seen.has(k)), ...[...seen].filter((k) => !SRC_NAMES[k]).sort()];
+  const srcs = [...Object.keys(SRC_NAMES).filter((k) => seen.has(k)), ...[...seen].filter((k) => !SRC_NAMES[k] && (WRITE_ON || k !== 'anthropic')).sort()];
   const name = (k) => SRC_NAMES[k] || k;
   const t = new Date((d.at || 0) + 9 * 3600e3);
   const when = d.at ? `${t.getUTCMonth() + 1}. ${t.getUTCDate()}. ${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}` : '';
@@ -5391,13 +5676,13 @@ async function settings() {
         <p class="keep-n">${S.cached.size} / ${liveFiles().length}편 받아 둠</p></div>
       <button class="btn ghost clear-local">이 기기에 받아 둔 파일 비우기</button></section>
     <section><h3>올리기</h3><label class="opt"><input type="checkbox" class="an" ${S.prefs.autoName === false ? '' : 'checked'}><span>이름을 ‘저자_제목’으로 정리 <small>(부제 생략, 확실할 때만)</small></span></label></section>
-    <section class="mk-names"><h3>표지 이름 <small>모든 기기에서 같습니다</small></h3><p class="sheet-p small">논문 메뉴의 ★ △ ✕ 아래에 보이는 이름입니다. 서재에서 표지별로 걸러 볼 때도 씁니다.</p>
+    <section class="mk-names"><h3>표지 이름 <small>모든 기기에서 같습니다</small></h3><p class="sheet-p small">논문 메뉴의 ★ △ ✕ 아래에 보이는 이름입니다. 책장에서 표지별로 걸러 볼 때도 씁니다.</p>
       ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(markName(g))}" placeholder="${esc(MARK_DEF[g])}" maxlength="12" enterkeyhint="done"></label>`).join('')}</section>
     <section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><p class="sheet-p small">Safari나 파일 앱의 공유 버튼에서 바로 책장에 넣습니다. 키를 한 번 만들어 단축어에 넣어 두면 됩니다.</p><button class="btn share-key">공유 키 만들기</button></section>
     <section><h3>백업</h3><p class="sheet-p small">표시와 폴더 정리는 날마다, 처음 바뀌기 전 상태가 서버에 60일 동안 남습니다. 표시를 잘못 지웠다면 그 논문의 ⋯ 메뉴에서 <b>예전 표시 되살리기</b>를 고르세요.</p><button class="btn export-marks">모든 표시를 파일로 받기</button></section>
     <section class="dg"><h3>점검 결과 <small>바깥 자료에 닿는지 · 최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div></section>
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
-    <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">연구실 책장 ${esc(VERSION)}</p></section>`);
+    <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
   $('.share-key', box).onclick = () => shareKeySheet();
   diagSection($('.dg-body', box));
   $('.export-marks', box).onclick = () => { closeSheet(); exportAllMarks(); };
@@ -5589,7 +5874,7 @@ function pickFolder(title, avoid = new Set()) {
   return new Promise((resolve) => {
     const banned = new Set(); for (const id of avoid) { banned.add(id); for (const f of S.index.folders) { let p = f, g = 0; while (p && g++ < 50) { if (p.id === id) banned.add(f.id); p = folderById(p.parent); } } }
     const walk = (parent, depth) => childFolders(parent).filter((f) => !banned.has(f.id)).map((f) => `<button data-to="${f.id}" style="--d:${depth}">${I.folder}<span>${esc(f.name)}</span></button>` + walk(f.id, depth + 1)).join('');
-    const box = sheet(`<h2>${esc(title)}</h2><div class="pick"><button data-to="" style="--d:0">${I.home}<span>서재 (맨 위)</span></button>${walk(null, 1)}</div><div class="row-btns"><button class="btn ghost newf">${I.newfolder}<span>새 폴더</span></button><span class="sp"></span><button class="btn ghost cancel">취소</button></div>`);
+    const box = sheet(`<h2>${esc(title)}</h2><div class="pick"><button data-to="" style="--d:0">${I.home}<span>책장 (맨 위)</span></button>${walk(null, 1)}</div><div class="row-btns"><button class="btn ghost newf">${I.newfolder}<span>새 폴더</span></button><span class="sp"></span><button class="btn ghost cancel">취소</button></div>`);
     $('.pick', box).onclick = (e) => { const b = e.target.closest('[data-to]'); if (!b) return; closeSheet(); resolve(b.dataset.to || null); };
     $('.cancel', box).onclick = () => { closeSheet(); resolve(undefined); };
     $('.newf', box).onclick = async () => {
@@ -5606,7 +5891,7 @@ function pickFolder(title, avoid = new Set()) {
 function marksRow(v) {
   // (each glyph with the owner's name for it under it — ★ 인용 후보, △ 보류 … — not a rating of 1 to 3 stars)
   const b = (g, on, label) => `<button data-k="g:${g}" class="${on ? 'on' : ''}" aria-label="${label} · ${esc(markName(g))}" title="${esc(markName(g))}">${gradeSVG(g > 0 ? 1 : g)}<span class="mark-lbl">${esc(markName(g))}</span></button>`;
-  return `<div class="menu-marks" role="group" aria-label="표지">${b(1, v >= 1, '별 1개')}${b(2, v >= 2, '별 2개')}${b(3, v >= 3, '별 3개')}<span class="sep"></span>${b(-2, v === -2, '세모')}${b(-1, v === -1, '엑스')}${v ? '<button data-k="g:0" class="grade-none">표지 떼기</button>' : ''}</div><hr>`;   // 표지 떼기 takes the mark off
+  return `<div class="menu-marks" role="group" aria-label="표지">${b(1, v >= 1, '별 1개')}${b(2, v >= 2, '별 2개')}${b(3, v >= 3, '별 3개')}<span class="sep"></span>${b(-3, v === -3, '체크')}${b(-2, v === -2, '세모')}${b(-1, v === -1, '엑스')}${v ? '<button data-k="g:0" class="grade-none">표지 떼기</button>' : ''}</div><hr>`;   // 표지 떼기 takes the mark off
 }
 const MI = {
   rename: '<svg viewBox="0 0 24 24"><path d="M4 20h4.5L19 9.5 14.5 5 4 15.5z"/><path d="M12.5 7l4.5 4.5"/></svg>',
@@ -5621,6 +5906,7 @@ const MI = {
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
   newfolder: I.newfolder, upload: I.up, select: I.select,   // (a phone's ＋)
 };
+MI.save = MI.saveall = MI.orig;   // 모두 저장 (a folder's ⋯, the tool bar, a phone's ＋, the choice's line)
 function menu(rect, items, current, head) {
   return new Promise((resolve) => {
     document.querySelectorAll('.menu-wrap').forEach((m) => m.remove());
@@ -5674,4 +5960,4 @@ function ago(t) { if (!t) return ''; const s = (Date.now() - t) / 1000; if (s < 
 function stem(n) { return unbidi(n || '').replace(/\.pdf$/i, ''); }
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-boot().catch((e) => { console.error(e); booted(); document.body.innerHTML = '<div class="gate"><div class="gate-card"><h1 class="brand-big">연구실 책장</h1><p class="gate-s">문제가 생겼습니다. 다시 열어 주세요.</p></div></div>'; });
+boot().catch((e) => { console.error(e); booted(); document.body.innerHTML = `<div class="gate"><div class="gate-card"><h1 class="brand-big">${esc(APP_NAME)}</h1><p class="gate-s">문제가 생겼습니다. 다시 열어 주세요.</p></div></div>`; });

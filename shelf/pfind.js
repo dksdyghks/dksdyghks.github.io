@@ -1,4 +1,4 @@
-// 연구실 책장 — 논문 찾기 over every source the server reaches, as one list of papers.
+// 책장 — 논문 찾기 over every source the server reaches, as one list of papers.
 //   국회도서관 (papers.js)   journal papers, theses and books of every year
 //   KCI (its own Open API)   every paper KCI holds, of every year, with its abstract and how often it is cited
 //   ScienceON (KISTI)        Korean papers from 1940, with abstracts
@@ -8,11 +8,11 @@
 // score of our own, in groups that never mix: a journal's papers (a person's own first, when a person is asked), then
 // magazine pieces (잡지·기사), then an issue's front matter (발간사·권두언 …). A source that cannot be asked (its key not set
 // yet, or refused) is simply left out (api.js remembers it).
-import * as api from './api.js?v=0aca39f740';
-import * as papers from './papers.js?v=0aca39f740';
-import * as kciq from './kciq.js?v=0aca39f740';
-import * as naming from './naming.js?v=0aca39f740';
-import * as terms from './terms.js?v=0aca39f740';
+import * as api from './api.js?v=79de4ead23';
+import * as papers from './papers.js?v=79de4ead23';
+import * as kciq from './kciq.js?v=79de4ead23';
+import * as naming from './naming.js?v=79de4ead23';
+import * as terms from './terms.js?v=79de4ead23';
 
 export const PAGE = 20;                                   // papers shown at a time
 const SIZE = { idx: 20, nanet: 20, kci: 50, so: 20 };     // asked of each source at a time (KCI has no order by relevance of its
@@ -865,8 +865,8 @@ export function journalCounts(f, hidden) {
    asked, so the papers never wait for it (and a device whose offline copy lacks the file still finds papers) ----------
    narsSection(sec, q, ui): sec an empty <section> (it stays hidden when nothing is found); ui { upload(files), toast(msg),
    mine?(title), live?() }. narsForLaw(name, { aliases }): the reports whose title names that law, for 법령. */
-export const narsSection = (sec, q, ui) => import('./nars.js?v=0aca39f740').then((m) => m.mount(sec, q, ui), () => 0);
-export const narsForLaw = (name, opts) => import('./nars.js?v=0aca39f740').then((m) => m.forLaw(name, opts));
+export const narsSection = (sec, q, ui) => import('./nars.js?v=79de4ead23').then((m) => m.mount(sec, q, ui), () => 0);
+export const narsForLaw = (name, opts) => import('./nars.js?v=79de4ead23').then((m) => m.forLaw(name, opts));
 
 /* ---------- 8차: papers about a case (평석) ----------
    aboutCase(no, { shelf }) → Promise<rows[]>: the papers that name the case number (2003두1684, 2007헌마1001) — 국회도서관

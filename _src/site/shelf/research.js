@@ -1,4 +1,4 @@
-// 연구실 책장's first screens, made for its owner's research (안요환, 공군사관학교 항공우주정책학과: 입법정책·정치관계법·
+// 책장's first screens, made for its owner's research (안요환, 공군사관학교 항공우주정책학과: 입법정책·정치관계법·
 // 행정법·헌법). The provisions examined in the research and the cases a work names come from the homepage itself
 // (build.py writes research.json from its own lists), so a new paper there is here too; the laws of each field below, and
 // the topics 논문 찾기 starts from, are this app's own.

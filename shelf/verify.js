@@ -1,4 +1,4 @@
-// 연구실 책장 — a paper's line (학술지 · 권호 · 학회 · 발간 연월) set against what the paper itself prints.
+// 책장 — a paper's line (학술지 · 권호 · 학회 · 발간 연월) set against what the paper itself prints.
 // The first pages of a Korean law paper say where it came out: its journal's header or footer (경제규제와 법 … 제12권 제1호
 // (통권 제23호). 2019. 5.; 이화여자대학교 법학논집 제26권 제1호 통권 75호 (2021. 9); 80 헌법학연구 제16권 제3호 (2010. 9.)).
 // What is printed there with the journal's own name — its issue and the month after it — fills what the line lacks, and
@@ -6,8 +6,8 @@
 // what is printed: it picks between two printed issues (two journals' headers laid one over the other), and no volume,
 // issue or month is ever taken from its digits (선거연구's …/nec.2026.1.24.003 is 제24호 of 2026: no 제1권, no January).
 // A society that is the journal's printer (박영사, 법문사 …) gives way to the society KCI names for the journal.
-import * as naming from './naming.js?v=0aca39f740';
-import { glyphs, stripLinks, notPubDates, doisIn as doisOfText, doiParts } from './cite.js?v=0aca39f740';
+import * as naming from './naming.js?v=79de4ead23';
+import { glyphs, stripLinks, notPubDates, doisIn as doisOfText, doiParts } from './cite.js?v=79de4ead23';
 
 const squash = (s) => naming.hangulize(String(s || '')).replace(/\s+/g, '');
 const PRINTERS = /^(?:박영사|법문사|관악사|피앤씨미디어|한국학술정보|경인문화사|세창출판사|진원사|삼영사|신영사|오래|도서출판\s*\S+|\(주\)\s*\S+)$/;

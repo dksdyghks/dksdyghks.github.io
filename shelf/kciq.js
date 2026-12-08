@@ -1,4 +1,4 @@
-// 연구실 책장 — KCI 법학 논문을 낱말로 찾기. The index kciq/ (made from the law papers gathered into shelf/kci/law/ by
+// 책장 — KCI 법학 논문을 낱말로 찾기. The index kciq/ (made from the law papers gathered into shelf/kci/law/ by
 // _tools/kci_index.py) holds, for every two letters next to each other in a paper's title, authors and journal, and in the
 // start of its abstract, the papers that have them (two lists: in the title, else only in the abstract). A search keeps the
 // papers holding every piece of every word asked — first those whose title holds them all, then those whose abstract does —
@@ -6,7 +6,7 @@
 // is narrowed (by journal, by year) and ordered (최신·피인용) without reading a row. Rows for the page shown come from m/.
 // The parts are fetched as needed and kept on this device until the index is made again, so a search asked again, or
 // offline, is answered at once.
-import * as store from './store.js?v=0aca39f740';
+import * as store from './store.js?v=79de4ead23';
 
 const BASE = new URL('./kciq/', import.meta.url);
 const LETTERS = /[^0-9A-Za-zㄱ-ㆎ가-힣㐀-䶿一-鿿豈-﫿]+/g;

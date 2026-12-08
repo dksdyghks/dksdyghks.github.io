@@ -15,7 +15,8 @@
 //   backup/marks/<id>/<ms>.json    a paper's marks as they were before the first change of a day (and before a restore), 60 days
 //   backup/lib/<YYYY-MM-DD>.json   the library as it was before the first change of that day, 60 days
 //   state.json                     where each file was last being read (newest wins)
-//   prefs.json                     a few choices kept across devices: the KCI papers set aside (관심 없음), newest wins
+//   prefs.json                     a few choices kept across devices: the KCI papers set aside (관심 없음), the app's small
+//                                  choices (ui), the papers bookmarked (fav) — per key, newest wins
 //   auth/devices/<sha256(token)>   one small record per signed-in device
 //   auth/try/<addr>/<ms>-<r>       one sign-in try from one address (a hash of it), kept an hour unless the PIN was right
 //   auth/tryall/<ms>-<r>           the same try, among everyone's
@@ -1679,7 +1680,7 @@ function apply(idx, ops, dev, now) {
         if ('ocr' in s) f.ocr = Math.max(0, Number(s.ocr) || 0);   // when its scanned pages were read (0: not yet)
         for (const k of ['thumb', 'text']) if (k in s) f[k] = !!s[k];
         if ('pending' in s && !s.pending) delete f.pending;
-        // after reading: 1–3 stars, -2 = △ (unclear; skim once more), -1 = ✕ (no need to come back); 0 clears. op.at is when it was
+        // after reading: 1–3 stars, -2 = △ (unclear; skim once more), -1 = ✕ (no need to come back), -3 = ✓ (done with: a talk given); 0 clears. op.at is when it was
         // given (a mark kept on a device while offline arrives late): the newer one stays, so an older ★ sent late never
         // replaces a ✕ given since on another device. An op without op.at (an older app) counts as given now.
         // op.sent (newer apps) is when the device sent it, by the same device clock as op.at: the mark is then as old as
@@ -1690,7 +1691,7 @@ function apply(idx, ops, dev, now) {
           const given = Number.isFinite(op.at) && op.at > 0, sent = given && Number.isFinite(op.sent) && op.sent > 0;
           const at = !given ? now : sent ? now - Math.max(0, op.sent - op.at) : Math.min(op.at, now);
           if ((f.starsAt || f.rated || 0) > at) stale = r.stale = true;
-          else { const v = Math.round(Number(s.stars)); f.stars = (v >= 1 && v <= 3) || v === -1 || v === -2 ? v : 0; f.rated = f.stars ? at : null; f.starsAt = at; }
+          else { const v = Math.round(Number(s.stars)); f.stars = (v >= 1 && v <= 3) || v === -1 || v === -2 || v === -3 ? v : 0; f.rated = f.stars ? at : null; f.starsAt = at; }
         }
         if ('paper' in s) {   // where it was published (학술지 · 학회 · 권호 · 발간일), kept here so every device shows it at once
           const p = s.paper && typeof s.paper === 'object' ? s.paper : null;
@@ -2787,14 +2788,38 @@ async function claudeRelay(res, put, ping, keep, halt = {}) {
 
 /* ---------------- a few choices kept across devices ---------------- */
 // hidden: the KCI papers set aside, { ART…: { at, on } } — set aside again or brought back, the newest word wins
+// ui: the app's small choices (the marks' names, the articles watched), { key: { at, v } } — the newest word for each key wins
+// fav: the papers bookmarked in 논문 찾기, { key: { at, on, x } } — per paper the newest word wins; a removal stays a while
+//   (on:false, no x) so a device that was away learns of it, and an older word replayed from it cannot bring the paper back
+const FAV_KEY = /^[kndt]:\S{1,200}$/, FAV_LIVE = 3000, FAV_GONE_DAYS = 180, UI_KEY = /^[A-Za-z][\w.-]{0,39}$/;
+// what of a paper is kept: enough to list it and open its sheet again, each field cut to size (nothing else is taken)
+function favX(x) {
+  if (!x || typeof x !== 'object') return null;
+  const s = (v, n) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n) : '');
+  const list = (v, k, n) => (Array.isArray(v) ? v.filter((a) => typeof a === 'string' && a.trim()).slice(0, k).map((a) => a.slice(0, n)) : []);
+  const web = (v) => (typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) ? v.slice(0, 400) : '');
+  const out = { t: s(x.t, 300) };
+  if (!out.t) return null;
+  out.a = list(x.a, 6, 60);
+  for (const [k, n] of [['kind', 12], ['kindName', 40], ['journal', 200], ['publisher', 200], ['y', 8], ['m', 4], ['v', 20], ['i', 20], ['fp', 12], ['lp', 12], ['o', 60], ['doi', 200], ['ab', 300]]) { const v = s(x[k], n); if (v) out[k] = v; }
+  if (typeof x.kci === 'string' && /^ART\d{6,12}$/.test(x.kci)) out.kci = x.kci;
+  if (x.open === true) out.open = true;
+  if (Number.isFinite(x.since) && x.since > 0) out.since = x.since;
+  const kw = list(x.kw, 12, 60); if (kw.length) out.kw = kw;
+  if (x.na && typeof x.na === 'object') { const na = { id: s(x.na.id, 60), kind: s(x.na.kind, 12), page: web(x.na.page) }; if (na.id || na.page) out.na = na; }
+  if (x.so && typeof x.so === 'object') { const so = { full: web(x.so.full), page: web(x.so.page) }; if (so.full || so.page) out.so = so; }
+  return out;
+}
 async function getPrefs(env) {
   const o = await env.BUCKET.get('prefs.json');
   const d = o ? await o.json() : {};
-  return json({ hidden: d.hidden || {} });
+  return json({ hidden: d.hidden || {}, ui: d.ui || {}, fav: d.fav || {} });
 }
 async function putPrefs(req, env) {
-  const body = await readJSON(req, 256 * 1024);
-  const inc = body && typeof body.hidden === 'object' && body.hidden ? body.hidden : {};
+  const body = await readJSON(req, 512 * 1024);
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const inc = obj(body && body.hidden), incUi = obj(body && body.ui), incFav = obj(body && body.fav);
+  const hasFav = !!(body && body.fav && typeof body.fav === 'object');
   for (let attempt = 0; attempt < 8; attempt++) {
     const o = await env.BUCKET.get('prefs.json');
     const cur = o ? await o.json() : {};
@@ -2806,9 +2831,30 @@ async function putPrefs(req, env) {
     }
     const ks = Object.keys(cur.hidden);
     if (ks.length > 20000) { ks.sort((a, b) => cur.hidden[a].at - cur.hidden[b].at); for (const k of ks.slice(0, ks.length - 20000)) delete cur.hidden[k]; }
+    // ui: a few small values (one too large is left out, as a key not of this shape)
+    cur.ui = cur.ui || {};
+    for (const [k, v] of Object.entries(incUi)) {
+      if (!UI_KEY.test(k) || !v || !Number.isFinite(v.at) || v.v === undefined || JSON.stringify(v.v).length > 32 * 1024) continue;
+      if (!cur.ui[k] || v.at >= cur.ui[k].at) cur.ui[k] = { at: v.at, v: v.v };
+    }
+    const uk = Object.keys(cur.ui);
+    if (uk.length > 64) { uk.sort((a, b) => cur.ui[a].at - cur.ui[b].at); for (const k of uk.slice(0, uk.length - 64)) delete cur.ui[k]; }
+    cur.fav = cur.fav || {};
+    for (const [k, v] of Object.entries(incFav)) {
+      if (!FAV_KEY.test(k) || !v || !Number.isFinite(v.at)) continue;
+      const x = v.on ? favX(v.x) : null;
+      if (v.on && !x) continue;   // (a paper with nothing to show it by is not kept)
+      if (!cur.fav[k] || v.at >= cur.fav[k].at) cur.fav[k] = v.on ? { at: v.at, on: true, x } : { at: v.at, on: false };
+    }
+    // removals are kept 180 days; past 3,000 papers kept, the oldest go — as a removal newer than the bookmark (a device
+    // that holds it takes only a newer word, and would keep showing it)
+    const now = Date.now(), old = now - FAV_GONE_DAYS * 86400e3, live = [];
+    for (const [k, v] of Object.entries(cur.fav)) { if (!v.on && v.at < old) delete cur.fav[k]; else if (v.on) live.push(k); }
+    if (live.length > FAV_LIVE) { live.sort((a, b) => cur.fav[a].at - cur.fav[b].at); for (const k of live.slice(0, live.length - FAV_LIVE)) cur.fav[k] = { at: Math.max(now, cur.fav[k].at + 1), on: false }; }
     const put = await env.BUCKET.put('prefs.json', JSON.stringify(cur), { httpMetadata: { contentType: 'application/json' }, onlyIf: o ? { etagMatches: o.etag } : undefined });
     if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
-    return json({ hidden: cur.hidden });
+    // (the bookmarks go back only to a body that sent some: they are the large part, and only that device merges them now)
+    return json({ hidden: cur.hidden, ui: cur.ui, ...(hasFav ? { fav: cur.fav } : {}) });
   }
   return err('busy', 409);
 }

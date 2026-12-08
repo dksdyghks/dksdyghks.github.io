@@ -1,4 +1,4 @@
-// 연구실 책장 — 법원 판결을 낱말로 찾기. The index precq/ (made from the public mirror of 법제처's judgments by
+// 책장 — 법원 판결을 낱말로 찾기. The index precq/ (made from the public mirror of 법제처's judgments by
 // _tools/prec_search.py, once a month) holds, for every two letters next to each other in a judgment's 사건명, 판시사항 and
 // 판결요지 once the spaces and punctuation are taken out, the judgments that have them (in three lists: in the name, else in
 // the 판시사항, else only in the 판결요지). A search asks first for the words as one phrase (every piece of them written
@@ -10,9 +10,9 @@
 // as they are needed and kept on this device (until the index is made again), so a search asked again, or offline, is
 // answered at once. (An index made before fmt 2 took its pieces within each word and left the commonest out: it is still
 // read, the old way, until it is made again.)
-import * as store from './store.js?v=0aca39f740';
-import { oldArticlesOf, oldLaw, successor } from './laws.js?v=0aca39f740';
-import * as terms from './terms.js?v=0aca39f740';
+import * as store from './store.js?v=79de4ead23';
+import { oldArticlesOf, oldLaw, successor } from './laws.js?v=79de4ead23';
+import * as terms from './terms.js?v=79de4ead23';
 
 const BASE = new URL('./precq/', import.meta.url);
 const LETTERS = /[^0-9A-Za-zㄱ-ㆎ가-힣㐀-䶿一-鿿\uF900-\uFAFF]+/g;

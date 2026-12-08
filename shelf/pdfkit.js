@@ -1,4 +1,4 @@
-// The PDF engine (pdf.js, vendored) and what 연구실 책장 asks of it: open, picture of page 1, page texts for search.
+// The PDF engine (pdf.js, vendored) and what 책장 asks of it: open, picture of page 1, page texts for search.
 const V = './vendor/pdfjs-4.10.38/';
 let libp = null;
 

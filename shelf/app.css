@@ -1,4 +1,4 @@
-/* 연구실 책장 — the homepage's palette: navy, with gold only on navy; cool greys and white for reading. */
+/* 책장 — the homepage's palette: navy, with gold only on navy; cool greys and white for reading. */
 :root {
   --navy: #0A1426; --navy-2: #10213D; --gold: #F2D7A6; --gilt: #C9A15A;
   --bg: #F2F4F7; --card: #FFFFFF; --ink: #0F1A2B; --ink-2: #303C4F; --muted: #586374; --faint: #636E7D;
@@ -179,6 +179,19 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 .uploads .upbar { grid-column: 1 / -1; height: 3px; border-radius: 3px; background: var(--chip); overflow: hidden; display: block; }
 .uploads .upbar b { display: block; height: 100%; background: var(--accent); transition: width .2s; }
 .uploads li.done .upbar b { background: #2E9E5B; }
+/* 모두 저장 (bulksave.js): the uploads panel's look, one job's head, the file going now, a bar, and at the end what was saved.
+   It stands above the uploads panel when both are up (--up-room: that panel's height), and the list ends above both */
+.bulk { position: fixed; right: 18px; bottom: calc(var(--safe-b) + 18px + var(--up-room, 0px)); width: min(380px, calc(100vw - 36px)); z-index: 15; padding-bottom: 14px;
+  background: var(--card); border-radius: 16px; box-shadow: 0 20px 50px -18px #0F1A2B80, 0 0 0 1px var(--rule); }
+.bulk .up-h { gap: 8px; }
+.bulk .bk-t { min-width: 0; font-variant-numeric: tabular-nums; }
+.bulk .bk-n { margin: 0 16px 8px; font-size: 12.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bulk .upbar { display: block; height: 3px; margin: 0 16px; border-radius: 3px; background: var(--chip); overflow: hidden; }
+.bulk .upbar b { display: block; width: 0; height: 100%; background: var(--accent); transition: width .2s; }
+.bulk.done .upbar b { background: #2E9E5B; }
+.bulk .bk-r { margin: 10px 16px 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.bulk .bk-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 16px 0; }
+.bulk .bk-n:empty, .bulk .bk-r:empty, .bulk .bk-acts:empty { display: none; }
 
 /* toast, sheets, menus */
 .toast { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 24px); transform: translate(-50%, 8px); opacity: 0; transition: opacity .18s, transform .2s cubic-bezier(.2, .8, .2, 1); z-index: 80;
@@ -708,7 +721,7 @@ a.lrow { color: inherit; text-decoration: none; }
 .hs-src { margin: 8px 0 0; font-size: 12px; }
 .hs-src a { color: var(--accent); font-weight: 600; }
 
-@media print { .rail, .bar, .toolrow, .uploads, .toast { display: none !important; } }
+@media print { .rail, .bar, .toolrow, .uploads, .bulk, .toast { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 
 /* ---------- 다듬기: the text box, five requests, the answer with its changes marked (as tracked changes are), the style ---------- */
@@ -779,12 +792,26 @@ a.lrow { color: inherit; text-decoration: none; }
 .wr-hist { margin-top: 8px; }
 .wr-hist .sec-h { margin-top: 24px; }
 .wr-hl { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
-.wr-hl button { display: grid; gap: 3px; width: 100%; text-align: left; padding: 11px 18px; border-top: 1px solid var(--rule); }
-.wr-hl button:first-child { border-top: 0; }
+/* a row: the answer (the whole row but its ×) and its × (on a phone always there, faint; with a mouse, on the row the mouse
+   is over or the key's focus), as KCI's 관심 없음 */
+.wr-hr { display: flex; align-items: stretch; border-top: 1px solid var(--rule); }
+.wr-hr:first-child { border-top: 0; }
+.wr-hl [data-h] { flex: 1; min-width: 0; display: grid; gap: 3px; text-align: left; padding: 11px 4px 11px 18px; }
 .wr-hl b { font-size: 14px; font-weight: 650; }
 .wr-hl b span { font-size: 12px; font-weight: 500; color: var(--faint); margin-left: 8px; }
 .wr-hl em { font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (hover: hover) { .wr-hl button:hover { background: color-mix(in srgb, var(--chip) 60%, transparent); } }
+.wr-hx { flex: none; width: 44px; display: grid; place-items: center; font-size: 19px; line-height: 1; color: color-mix(in srgb, var(--ink) 26%, transparent); }
+.wr-hb { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 2px 12px; }
+/* (on a narrow screen the heading has its own line and the switch and 모두 지우기 share the next, at its two ends) */
+@media (max-width: 560px) { .wr-hh { flex-wrap: wrap; row-gap: 0; } .wr-hh .sec-h { flex: 1 1 100%; } .wr-hb { flex: 1 1 100%; justify-content: space-between; flex-wrap: nowrap; margin-left: -2px; } }
+.wr-hxa { font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 5px 9px; border-radius: 8px; }
+@media (hover: hover) {
+  .wr-hl [data-h]:hover { background: color-mix(in srgb, var(--chip) 60%, transparent); }
+  .wr-hx { opacity: 0; transition: opacity .15s ease, color .15s ease; }
+  .wr-hr:hover .wr-hx, .wr-hx:focus-visible { opacity: 1; }
+  .wr-hx:hover { color: var(--ink-2); }
+  .wr-hxa:hover { background: var(--chip); }
+}
 @media (max-width: 600px) {
   .wr-in { height: clamp(200px, 34vh, 360px); padding: 14px 14px 6px; }
   .wr-foot { padding-left: 14px; }
@@ -1184,6 +1211,25 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .pp-jvh .sec-cnt { margin-left: auto; font-size: 13px; color: var(--faint); font-weight: 600; }
 .pp-mine-h { margin-top: 20px; }
 .kci-item.no-x .lrow { padding-right: 18px; }
+/* 즐겨찾기: a bookmark beside a paper's row, as 관심 없음 is (on a phone always there, faint; with a mouse, on the row pointed
+   at) — one kept is always there, filled in the accent; in a paper's sheet by its title (국회도서관's) or by 인용 복사 (KCI's) */
+.pp-fav { flex: none; width: 46px; display: grid; place-items: center; color: color-mix(in srgb, var(--ink) 30%, transparent); }
+.pp-fav svg { width: 17px; height: 17px; }
+.pp-fav[aria-pressed="true"] { color: var(--accent); }
+.pp-fav[aria-pressed="true"] svg { fill: currentColor; }
+@media (hover: hover) {
+  .kci-item .pp-fav[aria-pressed="false"] { opacity: 0; transition: opacity .15s ease, color .15s ease; }
+  .kci-item:hover .pp-fav, .kci-item .pp-fav:focus-visible { opacity: 1; }
+  .pp-fav[aria-pressed="false"]:hover { color: var(--ink-2); }
+}
+.pp-favs { margin-top: 4px; }
+.sheet .cs-head .cs-fav { width: 40px; height: 40px; border-radius: 10px; align-self: flex-start; margin-top: -4px; }
+@media (hover: hover) { .sheet .cs-head .cs-fav:hover { background: var(--chip); } }
+.case-sheet > .row-btns .pp-favb { display: inline-flex; width: auto; align-items: center; gap: 7px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); font-weight: 600; }
+.case-sheet > .row-btns .pp-favb svg { width: 15px; height: 15px; }
+.case-sheet > .row-btns .pp-favb[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, var(--rule)); }
+@media (hover: hover) { .case-sheet > .row-btns .pp-favb:hover { background: var(--chip); } }
+@media (pointer: coarse) { .pp-fav { width: 48px; } .sheet .cs-head .cs-fav { width: 44px; height: 44px; } }
 /* 논문 창: 초록·소속·원문 */
 .paper-sheet .cs-jn { padding: 0; margin-right: 4px; }
 .paper-sheet .cs-ab { white-space: pre-wrap; line-height: 1.6; max-height: 38vh; overflow: auto; margin: 4px 0 0; }
@@ -1214,7 +1260,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .paper-sheet .cs-links h4, .paper-sheet .cs-src > h4 { margin-bottom: 8px; }
 
 /* ---------- 7차 c (디자이너) ---------- */
-/* an iPad held upright (700–899 px): 서재 · 논문 · 판례 · 법령 · 다듬기 stay in the bar (≡ keeps the folders, 올리기, 설정, 휴지통) */
+/* an iPad held upright (700–899 px): 책장 · 논문 · 판례 · 법령 · 다듬기 stay in the bar (≡ keeps the folders, 올리기, 설정, 휴지통) */
 .topnav { display: none; }
 @media (min-width: 700px) and (max-width: 899px) {
   .bar { flex-wrap: nowrap; }
@@ -1441,7 +1487,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
    ===================================================================================================================== */
 :root {
   --bar-h: 64px;      /* the top bar, on every menu */
-  --tool-h: 52px;     /* 서재's tool line under it (search · 새 폴더 · 올리기 · 정렬): over the list, never in its flow */
+  --tool-h: 52px;     /* 책장's tool line under it (search · 새 폴더 · 올리기 · 정렬): over the list, never in its flow */
   --tab-h: 0px;       /* the phone's tab bar, when there is one */
   --pri: var(--navy); --pri-ink: #F7F9FC;          /* the one primary: navy, white letters */
   --star: #B98A2E;    /* ★ on a cover: gold, so it is not read as a red rating */
@@ -1455,13 +1501,13 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .main { position: relative; }
 .bar { box-sizing: border-box; height: calc(var(--safe-t) + var(--bar-h)); padding-top: var(--safe-t); padding-bottom: 0; flex-wrap: nowrap; }
 @media (max-width: 899px) { .bar { padding: var(--safe-t) 16px 0; flex-wrap: nowrap; } }
-/* 서재's tools lie over the top of the list (as a sticky line would), and the list keeps the room for them under its edge:
-   .content starts right under the bar on all five menus, and 판례·법령·논문's own search box sits where 서재's does */
+/* 책장's tools lie over the top of the list (as a sticky line would), and the list keeps the room for them under its edge:
+   .content starts right under the bar on all five menus, and 판례·법령·논문's own search box sits where 책장's does */
 .main:not(.law-mode) > .toolrow { position: absolute; z-index: 4; left: 0; right: 0; top: calc(var(--safe-t) + var(--bar-h)); box-sizing: border-box; height: var(--tool-h); min-height: 0;
   padding-top: 0; padding-bottom: 4px; flex-wrap: nowrap; background: var(--bg); }   /* (the line centred 2 px higher: its search box's top where 판례·법령·논문's is, 4 px under the bar — no 2 px step between menus) */
 .main:not(.law-mode) > .content { padding-top: var(--tool-h); scroll-padding-top: var(--tool-h); }
 /* (while the uploads panel stays — a file that failed keeps it for 다시 — the list ends above it: the last rows' ⋯ can be reached) */
-.content { padding-bottom: calc(var(--safe-b) + var(--tab-h) + 80px + var(--up-room, 0px)); }
+.content { padding-bottom: calc(var(--safe-b) + var(--tab-h) + 80px + var(--up-room, 0px) + var(--bulk-room, 0px)); }
 /* the line holds one line at every width (it no longer grows): before anything could wrap out of it onto the list, the
    order's words give way (…); at 900 px, beside the rail, 새 폴더 · 올리기 · 최근 올린 순 and the search box just fit */
 .main:not(.law-mode) > .toolrow > .tools { flex-wrap: nowrap; }
@@ -1483,8 +1529,11 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 @media (max-width: 699px) { :root { --off-h: 54px; } .offline { font-size: 12.5px; } }
 .app:has(.offline:not([hidden])) .toast { bottom: calc(var(--safe-b) + var(--tab-h) + 26px + var(--off-h)); }
 .app:has(.offline:not([hidden])) .uploads { bottom: calc(var(--safe-b) + var(--tab-h) + 26px + var(--off-h)); max-height: calc(50vh - var(--off-h)); }
+.app:has(.offline:not([hidden])) .bulk { bottom: calc(var(--safe-b) + var(--tab-h) + 26px + var(--off-h) + var(--up-room, 0px)); }
+/* 모두 저장 in the wide bar: an icon with its name (aria-label) where the line is short, its words where there is room */
+@media (max-width: 1179px) { .main:not(.law-mode) > .toolrow > .tools > [data-t="saveall"] { padding: 0 11px; } .main:not(.law-mode) > .toolrow > .tools > [data-t="saveall"] > span { display: none; } }
 
-/* the phone: one 52 px bar (≡ · where · open papers), 서재's tools one line under it, the five menus in a bar at the foot */
+/* the phone: one 52 px bar (≡ · where · open papers), 책장's tools one line under it, the five menus in a bar at the foot */
 @media (max-width: 699px) {
   .crumbs { font-size: 17px; }
   .bar .tabs-btn { margin-left: auto; }
@@ -1519,6 +1568,11 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .toolrow:has(.sel-n) .tools .btn > span { display: inline; position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .toolrow:has(.sel-n) .tools .btn:has(> span) { padding: 0; width: 44px; }
 }
+/* (the narrowest phones: the choice's count without its words — 저장 · 옮기기 · 휴지통으로 and 전체 선택 then fit one line;
+   the words stay for a screen reader) */
+@media (max-width: 389px) {
+  .sel-n > span { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+}
 
 /* a row keeps its height when its ⋯ goes away while choosing (a 44 px ⋯ on a touch screen made a folder's row 1 px taller) */
 @media (pointer: coarse) { .row { min-height: 65px; } }
@@ -1528,7 +1582,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 @media (max-width: 699px) {
   :root:has(.tabbar:not([hidden])) { --tab-h: 56px; }
   :root:has(body.reading), :root:has(.reader-host) { --tab-h: 0px; }
-  .tabbar { position: fixed; z-index: 18; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); box-sizing: border-box;
+  .tabbar { position: fixed; z-index: 18; left: 0; right: 0; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); box-sizing: border-box;
     height: calc(56px + var(--safe-b)); padding: 0 max(4px, env(safe-area-inset-right, 0px)) var(--safe-b) max(4px, env(safe-area-inset-left, 0px));
     background: var(--card);   /* solid: text scrolling under a see-through, blurred bar looked like a mosaic */
     box-shadow: 0 -1px 0 var(--rule); }
@@ -1544,6 +1598,9 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   /* ≡ keeps the folders, 올리기, 휴지통 and 설정: the five menus are at the foot */
   .app:has(.tabbar:not([hidden])) .rail .views { display: none; }
   .uploads { bottom: calc(var(--safe-b) + var(--tab-h) + 12px); }
+  .bulk { bottom: calc(var(--safe-b) + var(--tab-h) + 12px + var(--up-room, 0px)); }
+  .bulk .ib { width: 44px; height: 44px; }
+  .bulk .bk-acts .btn { height: 44px; padding: 0 16px; }
   .toast { bottom: calc(var(--safe-b) + var(--tab-h) + 16px); }
   .menu-wrap.as-sheet .menu { bottom: calc(var(--safe-b) + 8px); }
 }
@@ -1582,7 +1639,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .slot-art:has(.law-card) { min-height: 0; background: none; box-shadow: none; overflow: visible; border-radius: 0; }
 @keyframes sk-sweep { to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .slot-art::after, .sk-list::after, .slot.is-wait .slot-st::before { animation: none !important; display: none; } }
-/* 서재 before the shelf's list is known: rows of the real rows' size (an empty .sk-row draws its own cover and lines) */
+/* 책장 before the shelf's list is known: rows of the real rows' size (an empty .sk-row draws its own cover and lines) */
 .sk-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; min-height: 64px; border-bottom: 1px solid var(--rule); pointer-events: none; }
 .sk-row:last-child { border-bottom: 0; }
 .sk-row:empty::before { content: ""; flex: none; width: 52px; height: 72px; border-radius: 6px; background: var(--sk); }
@@ -1654,6 +1711,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .wr-clear { min-height: 44px; padding: 0 12px; }
   .wr-sa .btn, .wr-rf .btn, .wr-rh .btn { height: 40px; }
   .wr-tog { min-height: 44px; }
+  .wr-hx { width: 48px; }
+  .wr-hxa { min-height: 44px; padding: 0 12px; }
   .wr-from-go { min-height: 44px; }
   .pp-au, .cs-link, .lw-rel, .lw-next-arts button, .bill-arts button, .x-to { position: relative; }
   .pp-au::after, .cs-link::after, .lw-rel::after, .lw-next-arts button::after, .bill-arts button::after, .x-to::after { content: ""; position: absolute; inset: -7px -2px; }

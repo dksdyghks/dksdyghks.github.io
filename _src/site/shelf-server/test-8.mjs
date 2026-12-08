@@ -245,6 +245,85 @@ async function run(label, opts = {}) {
   await Promise.all([jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list: [ent(300)] }) }), jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list: [ent(301)] }) })]);
   r = await jcall('/write/history');
   ok(r.body.list.some((e) => e.id === 'h300') && r.body.list.some((e) => e.id === 'h301') && r.body.list.length === 20, 'two devices at once: both kept');
+  // deletes as write.js sends them (× on a row, 모두 지우기)
+  const put = (list) => jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list }) });
+  r = await put([ent(400), { id: 'h300', del: true }]);
+  ok(r.status === 200 && r.body.list[0].id === 'h400' && !r.body.list.some((e) => e.id === 'h300') && r.body.gone.includes('h300'), 'one body with a new answer and a delete: both applied');
+  await Promise.all([put([{ id: 'h301', del: true }]), put([ent(401)])]);
+  r = await jcall('/write/history');
+  ok(r.body.list.some((e) => e.id === 'h401') && !r.body.list.some((e) => e.id === 'h301') && r.body.gone.includes('h301'), 'a delete and an answer from two devices at once: both kept');
+  r = await put([{ id: 'never1', del: true }]);
+  ok(r.status === 200 && r.body.gone.includes('never1'), 'an id the server never had: kept as gone all the same (a device offline meanwhile)');
+  r = await put([{ ...ent(402), id: 'never1' }]);
+  ok(!r.body.list.some((e) => e.id === 'never1'), 'and that answer sent later is not taken');
+  const g = await api.writeHistory.get();
+  ok(Array.isArray(g) && Array.isArray(g.gone) && g.gone.includes('h030') && !Object.keys(g).includes('gone'), 'api.writeHistory.get(): list.gone, not enumerated');
+  const viaDel = await api.writeHistory.put([{ id: 'h401', del: true }]);
+  ok(Array.isArray(viaDel) && !viaDel.some((e) => e.id === 'h401') && viaDel.gone.includes('h401'), 'api.writeHistory.put with deletes alone → the list kept now');
+  // 모두 지우기: every id deleted in one body
+  const all = (await jcall('/write/history')).body.list.map((e) => e.id);
+  r = await put(all.map((id) => ({ id, del: true })));
+  ok(all.length >= 15 && r.status === 200 && r.body.list.length === 0 && all.every((id) => r.body.gone.includes(id)), `all ${all.length} deleted at once: none left, all gone`);
+  r = await jcall('/write/history');
+  ok(r.body.list.length === 0, 'and read again: empty');
+  // the server remembers its last 200 deletes
+  const gs = Array.from({ length: 210 }, (_, i) => ({ id: 'g' + String(i).padStart(3, '0'), del: true }));
+  for (let i = 0; i < gs.length; i += 100) await put(gs.slice(i, i + 100));
+  r = await jcall('/write/history');
+  ok(r.body.gone.length === 200 && r.body.gone.includes('g209') && r.body.gone.includes('g010') && !r.body.gone.includes('g009') && !r.body.gone.includes('h030'), `gone capped at 200, the newest kept (${r.body.gone.length})`);
+}
+
+// ---------------- prefs: 논문 즐겨찾기 (fav) beside 관심 없음 (hidden) and the app's small choices (ui) ----------------
+{
+  const put = (body) => jcall('/prefs', { method: 'PUT', body: JSON.stringify(body) });
+  const now = Date.now(), px = (t, more = {}) => ({ t, a: ['홍길동'], kind: 'ARTICLE', journal: '공법연구', y: '2024', ...more });
+  let r = await put({ hidden: { ART000000001: { at: now, on: true } } });
+  ok(r.status === 200 && r.body.hidden.ART000000001.on === true && !('fav' in r.body), `hidden as before; no fav in the answer to a body without it (${r.status})`);
+  // two devices add a paper each, at once: both kept
+  const [a, b] = await Promise.all([put({ fav: { 'k:ART000000011': { at: now + 1, on: true, x: px('가 논문', { kci: 'ART000000011' }) } } }), put({ fav: { 'n:KINX001:ARTICLE': { at: now + 2, on: true, x: px('나 논문', { na: { id: 'KINX001', kind: 'ARTICLE', page: 'https://dl.nanet.go.kr/x' } }) } } })]);
+  ok(a.status === 200 && b.status === 200, `two devices at once: ${a.status}, ${b.status}`);
+  r = await jcall('/prefs');
+  ok(r.body.fav['k:ART000000011'] && r.body.fav['k:ART000000011'].on && r.body.fav['n:KINX001:ARTICLE'] && r.body.fav['n:KINX001:ARTICLE'].on, 'an add on each device: both kept');
+  ok(r.body.fav['n:KINX001:ARTICLE'].x.na.page === 'https://dl.nanet.go.kr/x' && r.body.fav['k:ART000000011'].x.kci === 'ART000000011', 'what is kept to reopen it comes back');
+  ok(r.body.hidden.ART000000001 && r.body.hidden.ART000000001.on === true, 'hidden untouched by the bookmarks');
+  // a newer removal wins; the device that was away replays its older add: it does not come back
+  r = await put({ fav: { 'k:ART000000011': { at: now + 10, on: false } } });
+  ok(r.status === 200 && r.body.fav['k:ART000000011'].on === false && !r.body.fav['k:ART000000011'].x, 'a newer removal wins (kept as a removal, without the paper)');
+  r = await put({ fav: { 'k:ART000000011': { at: now + 1, on: true, x: px('가 논문', { kci: 'ART000000011' }) } } });
+  ok(r.body.fav['k:ART000000011'].on === false && r.body.fav['k:ART000000011'].at === now + 10, 'an older add replayed does not bring it back');
+  r = await put({ fav: { 'k:ART000000011': { at: now + 20, on: true, x: px('가 논문', { kci: 'ART000000011', since: now + 1 }) } } });
+  ok(r.body.fav['k:ART000000011'].on === true && r.body.fav['k:ART000000011'].x.since === now + 1, 'added again later: kept, with its first place (since)');
+  // ui: kept now, the newest word per key
+  r = await put({ hidden: {}, ui: { markNames: { at: now, v: { 1: '인용' } }, watch: { at: now, v: [{ k: 'a|1|0|0', law: '헌법', art: 1 }] } } });
+  ok(r.status === 200 && r.body.ui.markNames && r.body.ui.markNames.v[1] === '인용' && Array.isArray(r.body.ui.watch.v), 'ui kept and answered (the client already sends it)');
+  r = await put({ ui: { markNames: { at: now - 5, v: { 1: '옛 이름' } } } });
+  ok(r.body.ui.markNames.v[1] === '인용', 'an older ui word does not win');
+  r = await jcall('/prefs');
+  ok(r.body.ui.watch && r.body.fav['n:KINX001:ARTICLE'].on && r.body.hidden.ART000000001.on, 'GET: hidden, ui and fav together');
+  // what is not taken: a bad key, an add with nothing to show it by, fields not of a paper, fields too long
+  r = await put({ fav: { 'bad key': { at: now, on: true, x: px('x') }, 'z:1': { at: now, on: true, x: px('x') }, 'd:10.1/abc': { at: now, on: true, x: { a: ['누구'] } },
+    't:긴제목|2024': { at: now, on: true, x: { ...px('긴 '.repeat(400)), ab: '초록'.repeat(500), evil: '<script>', a: Array(20).fill('저자'), na: { id: 'N1', kind: 'ARTICLE', page: 'javascript:alert(1)' } } } } });
+  ok(r.status === 200 && !r.body.fav['bad key'] && !r.body.fav['z:1'] && !r.body.fav['d:10.1/abc'], 'bad keys and a paper without a title: left out');
+  const lx = r.body.fav['t:긴제목|2024'] && r.body.fav['t:긴제목|2024'].x;
+  ok(lx && lx.t.length === 300 && lx.ab.length === 300 && !('evil' in lx) && lx.a.length === 6 && lx.na && lx.na.page === '', `fields cut and whitelisted (t ${lx && lx.t.length}, ab ${lx && lx.ab.length}, a ${lx && lx.a.length})`);
+  r = await put({ fav: { 'k:ART000000099': { at: now, on: true, x: px('x'.repeat(10), { ab: 'y'.repeat(600 * 1024) }) } } });
+  ok(r.status === 413, `a body over the limit: 413 (${r.status})`);
+  // old removals are forgotten; past 3,000 papers the oldest are taken away
+  const many = {};
+  for (let i = 0; i < 3005; i++) many['k:ART' + String(100000000 + i)] = { at: now + 100 + i, on: true, x: px('논문 ' + i) };
+  many['k:ART000000500'] = { at: now - 200 * 86400e3, on: false };
+  for (let i = 0, ks = Object.keys(many); i < ks.length; i += 400) { r = await put({ fav: Object.fromEntries(ks.slice(i, i + 400).map((k) => [k, many[k]])) }); if (r.status !== 200) break; }
+  const live = Object.values(r.body.fav).filter((v) => v.on).length;
+  ok(r.status === 200 && live === 3000, `capped at 3,000 kept (${live})`);
+  ok(!r.body.fav['k:ART000000500'], 'a removal older than 180 days: forgotten');
+  const capped = Object.keys(many).filter((k) => many[k].on && r.body.fav[k] && !r.body.fav[k].on);
+  ok(capped.length && capped.every((k) => r.body.fav[k].at > many[k].at), `a paper taken away past 3,000: a removal newer than its bookmark, so a device holding it takes it (${capped.length})`);
+  ok(r.body.fav['k:ART100003004'].on && r.body.hidden.ART000000001.on && r.body.ui.watch, 'the newest kept; hidden and ui still there');
+  // api.js: putFavs, getPrefs
+  const viaApi = await api.putFavs({ 'd:10.1234/abc': { at: now + 9e6, on: true, x: px('DOI 논문', { doi: '10.1234/abc' }) } });
+  ok(viaApi && viaApi.fav && viaApi.fav['d:10.1234/abc'].on, 'api.putFavs → the bookmarks kept now');
+  const g = await api.getPrefs();
+  ok(g && g.fav && g.fav['d:10.1234/abc'] && g.hidden && g.ui, 'api.getPrefs → hidden, ui, fav');
 }
 
 server.close();

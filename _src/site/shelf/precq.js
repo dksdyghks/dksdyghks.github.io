@@ -1,4 +1,4 @@
-// 연구실 책장 — 법원 판결을 낱말로 찾기. The index precq/ (made from the public mirror of 법제처's judgments by
+// 책장 — 법원 판결을 낱말로 찾기. The index precq/ (made from the public mirror of 법제처's judgments by
 // _tools/prec_search.py, once a month) holds, for every two letters next to each other in a judgment's 사건명, 판시사항 and
 // 판결요지 once the spaces and punctuation are taken out, the judgments that have them (in three lists: in the name, else in
 // the 판시사항, else only in the 판결요지). A search asks first for the words as one phrase (every piece of them written

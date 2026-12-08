@@ -1,4 +1,4 @@
-/* 연구실 책장 service worker: once opened online, the app itself also starts with no connection.
+/* 책장 service worker: once opened online, the app itself also starts with no connection.
    - The page goes to the network first (so a new version arrives as soon as the device is online) and falls back to the copy
      saved at install. Each version's files are saved together at install, so an offline start never mixes two versions.
    - The app's own files carry their version (?v=, stamped by the build on index.html and on every import): such a file is
@@ -13,7 +13,7 @@ const VENDOR = 'shelf-vendor';
 const FONTS = 'shelf-fonts';
 const WAIT = 4000;
 const ROOT = new URL('./', self.location.href).href;
-const MODULES = ['api.js', 'store.js', 'pdfkit.js', 'analyze.js', 'reader.js', 'annot.js', 'naming.js', 'cite.js', 'hanja.js', 'ocr.js', 'cases.js', 'laws.js', 'papers.js', 'research.js', 'biblio.js', 'bills.js', 'kci.js', 'moleg.js', 'precq.js', 'verify.js', 'kciq.js', 'pfind.js', 'write.js', 'ccnews.js', 'nars.js', 'adjud.js', 'terms.js'];
+const MODULES = ['api.js', 'store.js', 'pdfkit.js', 'analyze.js', 'reader.js', 'annot.js', 'naming.js', 'cite.js', 'hanja.js', 'ocr.js', 'cases.js', 'laws.js', 'papers.js', 'research.js', 'biblio.js', 'bills.js', 'kci.js', 'moleg.js', 'precq.js', 'verify.js', 'kciq.js', 'pfind.js', 'write.js', 'ccnews.js', 'nars.js', 'adjud.js', 'terms.js', 'zipkit.js', 'bulksave.js'];
 const EXTRA = ['research.json', 'lawidx.json', 'kci-journals.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-32.png'];
 const VENDOR_CORE = ['vendor/pdfjs-4.10.38/pdf.min.js', 'vendor/pdfjs-4.10.38/pdf.worker.min.js', 'vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js'];
 

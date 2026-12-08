@@ -1,4 +1,4 @@
-// 연구실 책장 — what a paper's first page says: a name for the file, "저자_제목" (the subtitle left out), and where it was
+// 책장 — what a paper's first page says: a name for the file, "저자_제목" (the subtitle left out), and where it was
 // published (journal, its society, volume and issue, date).
 // Built on how Korean law journals lay out a first page: a header with the journal and the date, the title (often over two
 // lines, with a footnote mark), a subtitle between dashes, an English title, the author (with a footnote number in front,
@@ -7,8 +7,8 @@
 // Input: page objects as made by pdfkit.pageItems(): { W, H, items: [{ s, x, y, w, h }] } (y grows downward).
 // Where it was published is read by cite.js from every line of the first pages (running heads too), the reading here by
 // position standing in when cite.js finds nothing.
-import { PAIRS } from './hanja.js?v=0aca39f740';
-import { printedCitation, issueText as citeIssue, dateText, glyphs, cleanName, plausibleName, notPubDates, stripLinks, nameKey } from './cite.js?v=0aca39f740';
+import { PAIRS } from './hanja.js?v=79de4ead23';
+import { printedCitation, issueText as citeIssue, dateText, glyphs, cleanName, plausibleName, notPubDates, stripLinks, nameKey } from './cite.js?v=79de4ead23';
 
 // ---------------------------------------------------------------- hanja → hangul
 let HANJA = null;
@@ -520,15 +520,39 @@ function societyIn(s) {
   const m = /(?:사단법인|\(사\)|（사）)?\s*([가-힣][가-힣·\s]{1,24}?(?:학회|협회|연구회|연구소|연구원|센터|법원|재판소))(?=\s|$|\d|[,.])/.exec(s);
   return m && !/(대학원|법학전문)/.test(m[1]) ? m[1].replace(/\s+/g, ' ').trim() : '';
 }
-function infoFrom(ls, H, titleY, more = []) {   // the header (above the title) and the foot of page 1, then the running heads of page 2
+// a line that cites a titled work — 음선필, “선거관리위원회의 헌법상 지위와 역할”, 『홍익법학』 … — not this paper's own (a 'how
+// to cite' line naming this paper's own title is its own)
+const QUOTED = /[“"]([^”"]{2,})[”"]\s*[,，.]|[”"]\s*[,，]\s*[『《]/;
+function citesOther(s, own = '') {
+  const m = QUOTED.exec(String(s || ''));
+  if (!m) return false;
+  if (own && m[1]) { const a = nameKey(m[1]), b = nameKey(own); if (a.length >= 6 && (b.includes(a) || a.includes(b))) return false; }
+  return true;
+}
+// the latest year a cited work bears (a footnote's or a reference's: …, 『가천법학』 제16권 제3호 (2023. 9.)), else 0 — a paper
+// cannot have been published before the works it cites (a year after, as forthcoming, is allowed for by the caller)
+export function citedYear(texts) {
+  let max = 0;
+  for (const t of texts || []) for (const s of String(t || '').split('\n')) {
+    if (!QUOTED.test(s) && !/[『《][^』》]{2,40}[』》]/.test(s)) continue;
+    const re = /(?:^|[^\d])((?:19|20)\d{2})(?=\s*(?:[.)년,]|$))/g; let m;
+    while ((m = re.exec(s))) { const y = +m[1]; if (y <= new Date().getFullYear() + 1 && y > max) max = y; }
+  }
+  return max;
+}
+function infoFrom(ls, H, titleY, more = [], own = '') {   // the header (above the title) and the foot of page 1, then the running heads of page 2
   // (a numbered footnote at the page's foot, its wrapped lines too, cites another work: 1) 이성환 외, …연구, 한국 / 입법학회,
-  // 2009. 8, 1면 — that society and date are the cited report's, not this paper's)
+  // 2009. 8, 1면 — that society and date are the cited report's, not this paper's. A footnote in its own small letters goes on
+  // for as many lines as it runs — 박진우, “…”, 『가천법학』 …; 음선필, “…”, 『홍익법학』 제16권 제1호 (2015. 2.) on its eighth line
+  // is still the footnote's — and any line that cites a titled work (“…”, 『…』) is another work's, not this paper's own)
   const fn = new Set();
-  let run = 0;
+  let run = 0, fh = 0;
   ls.forEach((L, i) => {
     const starts = /^\s*\d{1,3}\)\s*\S/.test(L.s), prev = i ? ls[i - 1].s : '';
-    run = starts ? 3 : run > 0 && prev && !/[.!?」』]\s*$/.test(prev) && L.y > ls[i - 1].y ? run - 1 : 0;
-    if (starts || run > 0) fn.add(L);
+    if (starts) { run = 3; fh = L.h || 0; }
+    else if (run > 0 && prev && !/[.!?」』]\s*$/.test(prev) && L.y >= ls[i - 1].y - 1) run = fh && L.h && L.h <= fh * 1.12 ? 3 : run - 1;
+    else run = 0;
+    if (starts || run > 0 || citesOther(L.s, own)) fn.add(L);
   });
   const head = ls.filter((L) => L.y < (titleY != null ? titleY : H * 0.25) || (L.y > H * 0.9 && !fn.has(L))).concat(more);
   const info = { journal: '', society: '', issue: '', date: '' };
@@ -559,7 +583,10 @@ function infoFrom(ls, H, titleY, more = []) {   // the header (above the title) 
 const runningHeads = (pg) => {   // the lines at the top and foot of a page; a running head set a little lower counts too when it carries its page number
   if (!pg) return [];
   const H = pg.H || 842;
-  return lines(pg).filter((L) => L.y < H * 0.08 || L.y > H * 0.92 || (L.y < H * 0.14 && L.s.length <= 60 && /^\s*\d{1,4}\s|\s\d{1,4}\s*$/.test(L.s)));
+  // (a footnote set low on the page — 3) 헌법재판소 2025. 2. 27. 선고 2023헌라5 결정 — is no running foot: that court and date are
+  // the decision's, not the journal's)
+  return lines(pg).filter((L) => (L.y < H * 0.08 || L.y > H * 0.92 || (L.y < H * 0.14 && L.s.length <= 60 && /^\s*\d{1,4}\s|\s\d{1,4}\s*$/.test(L.s)))
+    && !/^\s*\d{1,3}\)\s*\S/.test(L.s) && !/(?:선고|자)\s*\d{2,4}\s*[가-힣]{1,3}\s*\d+|\d{4}\s*[가-힣]{1,3}\d+\s*(?:결정|판결)|(?:결정|판결)\s*[.등]*\s*$/.test(L.s));
 };
 function fromArticle(pg, next) {
   const ls = lines(pg);
@@ -568,7 +595,7 @@ function fromArticle(pg, next) {
   const H = pg.H || 842;
   // a thesis's cover says so in a line of its own (박사학위논문, 지도교수 …, A Dissertation); a paper's note that it grew out of
   // one (본 연구는 … 학위논문의 일부를 …) is no cover
-  if (ls.some((L) => L.y < H * 0.8 && thesisLine(L.s))) return { thesis: true, info: infoFrom(ls, H, null, runningHeads(next)) };
+  if (ls.some((L) => L.y < H * 0.8 && thesisLine(L.s))) return { thesis: true, info: infoFrom(ls, H, null, runningHeads(next).filter((L) => !citesOther(L.s))) };
   const big = ls.filter((L) => L.y < H * 0.62 && letters(L.s) >= 4).reduce((a, b) => (!a || b.h > a.h + 0.4 ? b : a), null);
   const korean = hangulShare(all) >= 0.3 || !!big && hangulShare(big.s) >= 0.5;   // a Korean title over an English title and abstract
   // the size of the text; a title page alone (법제: its title, subtitle and author, nothing else) has none, so the usual one
@@ -577,7 +604,7 @@ function fromArticle(pg, next) {
   let authors = t ? findAuthors(ls, t.end, body, H, korean) : null;
   if (!authors) { const a = titleAboveAuthors(ls, body, H, korean); if (a) { t = a.t; authors = a.authors; } }
   if (!authors && !korean) { const a = capsTitle(ls, H); if (a) { t = a.t; authors = a.authors; } }
-  const info = infoFrom(ls, H, t ? t.y : null, runningHeads(next));
+  const info = infoFrom(ls, H, t ? t.y : null, runningHeads(next).filter((L) => !citesOther(L.s, t && t.title)), t && t.title);
   if (!t) return { info };
   return { title: t.title, misread: t.misread, authors, info };
 }
@@ -909,6 +936,10 @@ export function readFirstPages(p1, p2, more = [], known = null) {
   }
   const out = { journal: fixJournal(info.journal || ''), society: info.society || '', issue: info.issue || '', date: info.date || '', title: hanjaTitle(r.title || ''), misread: r.misread || '', authors: r.authors || null, name: null, page };
   if (!out.society && out.journal) out.society = journalSociety(out.journal);   // (a journal known for certain: its society, though the page did not print it)
+  // a line the paper itself refutes: a paper said to be of 2015 whose own pages cite works of 2023 (a citation in a footnote
+  // read as its own): no line at all, rather than a wrong one
+  const py = +String(out.date || '').slice(0, 4);
+  if (py && citedYear(all.map((pg) => lines(pg).map((L) => L.s).join('\n'))) > py + 1) { out.journal = out.society = out.issue = out.date = ''; out.refuted = true; }
   if (issuePartial(out)) out.partial = true;   // (the journal read but not its 권호: '권호 확인 필요' on the shelf's row)
   if (!r.thesis && out.title && out.authors && out.authors.length) {
     const name = (authorText(out.authors) + '_' + out.title).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();

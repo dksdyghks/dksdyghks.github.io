@@ -68,6 +68,7 @@ const W = {
   ex: null,                  // the 본보기 글 as the server keeps it: { at, ownN, modelN, ownPapers, modelPapers, chars, sources }
   mine: null,                // the papers picked as the owner's own (ids), or [] when none were picked
   sync: true, syncOk: null,  // 다듬은 기록 kept with the server too (the owner's choice; syncOk false: the server has no room for it)
+  gone: new Map(), goneRead: false,   // 다듬은 기록 deleted, here or on another device: id → { t, ok (the server has it) }
 };
 const maxLetters = () => (W.info && W.info.max) || MAX;
 const ready = () => !!(W.info && W.info.key && !W.info.cached) && !W.run;
@@ -130,7 +131,8 @@ async function load() {
   if (W.from === undefined) { const f = await store.get('kv', 'write:from').catch(() => null); if (W.from === undefined) { W.from = f || null; paintFrom(); } }
   if (W.notes == null) { W.notes = (await store.get('kv', 'write:notes').catch(() => null)) || []; paintNotes(); fillNotes(); }
   if (W.mine == null) { W.mine = (await store.get('kv', 'write:mine').catch(() => null)) || []; paintSty(); }
-  if (W.hist == null) { W.hist = (await store.get('kv', 'write:history').catch(() => null)) || []; paintHist(); }
+  if (!W.goneRead) await readGone();   // (before the list: a deleted answer is never drawn, not even for a moment)
+  if (W.hist == null) { W.hist = ((await store.get('kv', 'write:history').catch(() => null)) || []).filter((h) => h && !W.gone.has(h.id)); paintHist(); }
   if (!W.style) { W.style = (await store.get('kv', 'write:style').catch(() => null)) || null; paintSty(); }
   // an answer asked for before the page went away (reloaded, closed, the phone locked): the server kept it
   const p = await store.get('kv', 'write:pending').catch(() => null);
@@ -178,9 +180,11 @@ let hooked = false;
 function hook() {
   if (hooked) return;
   hooked = true;
-  addEventListener('pagehide', flushDraft);
+  // (a delete still in its undo window is sent too: the page may not come back; it is kept to send again if it fails)
+  const away = () => { flushDraft(); if (holds.length) sendGone(); };
+  addEventListener('pagehide', away);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { flushDraft(); return; }
+    if (document.visibilityState === 'hidden') { away(); return; }
     if (!live() || W.run) return;
     refreshInfo();
     pullHist();
@@ -210,6 +214,7 @@ function wire() {
     if (t.closest('.wr-sync input')) { setSync(t.checked); return; }
     const n = t.closest('[data-n]'); if (n) { noteAct(n.dataset.n, n.closest('[data-ni]')); return; }
     const k = t.closest('[data-ck]'); if (k) { checkAct(k.dataset.ck, k); return; }
+    const x = t.closest('[data-hx]'); if (x) { hxAct(x); return; }   // (before [data-h]: the × sits on the row)
     const h = t.closest('[data-h]'); if (h) { openHist(h.dataset.h); return; }
     const s = t.closest('[data-s]'); if (s) { styleAct(s.dataset.s); return; }
   });
@@ -703,43 +708,123 @@ async function fillOf(n) {
 /* ---------------- 다듬은 기록: the last answers, on this device and (기기 사이에 맞추기) with the server ---------------- */
 const SYNC_LS = 'shelf:write:sync';
 const slim = (h) => ({ id: h.id, at: h.at, act: h.act, input: String(h.input || '').slice(0, 4000), out: h.out, model: h.model || null });
-// the two lists as one: each answer once (this device's own copy first: its text is whole), newest first, the last 20
+// the two lists as one: each answer once (this device's own copy first: its text is whole), newest first, the last 20; a
+// deleted one left out before the cut (so the list still fills up to 20 from the rest)
 function mergeHist(a, b) {
   const m = new Map();
-  for (const h of [...(a || []), ...(b || [])]) if (h && h.id && h.act && !m.has(h.id)) m.set(h.id, h);
+  for (const h of [...(a || []), ...(b || [])]) if (h && h.id && h.act && !m.has(h.id) && !W.gone.has(h.id)) m.set(h.id, h);
   return [...m.values()].filter((h) => actOf(h.act) && !actOf(h.act).local).sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, KEEP);
 }
 function remember(c) {
   if (c.cut) return;   // (a part of an answer is not an answer to come back to)
+  if (W.gone.has(c.id)) return;   // (deleted meanwhile — here before a reload, or on another device — while it was fetched)
   const keep = { id: c.id, at: c.at, act: c.act, input: c.input, out: c.out, model: c.model, stop: c.stop, usage: c.usage, note: c.note || '' };
   W.hist = mergeHist([keep], W.hist);
   store.put('kv', 'write:history', W.hist).catch(() => {});
   paintHist();
   pushHist();
 }
+// Deleted answers are kept as ids (kv 'write:history:gone', even with 기기 사이에 맞추기 off: turned on later, the server's
+// copy would bring them back otherwise), so no merge brings them back: not the server's list, not another device's older
+// copy, not an answer still being fetched. ok: the server lists it as gone too, so it is not sent again. The server never
+// takes a deleted id back, so a delete is sent only once its undo window is over (holds).
+const GONE_KV = 'write:history:gone', GONE_KEEP = 300;   // (the server keeps its last 200; those not sent yet are kept first)
+async function readGone() {
+  const g = await store.get('kv', GONE_KV).catch(() => null);
+  W.goneRead = true;
+  for (const x of Array.isArray(g) ? g : []) if (x && x.id && !W.gone.has(x.id)) W.gone.set(x.id, { t: x.t || 0, ok: !!x.ok });
+}
+function putGone() {
+  if (W.gone.size > GONE_KEEP) W.gone = new Map([...W.gone].sort((a, b) => (a[1].ok - b[1].ok) || (b[1].t - a[1].t)).slice(0, GONE_KEEP));
+  store.put('kv', GONE_KV, [...W.gone].map(([id, g]) => ({ id, t: g.t, ok: g.ok }))).catch(() => {});
+}
+// the server's word on what was deleted (on any device): taken in, so this device drops those too
+function adoptGone(list) {
+  let ch = false;
+  for (const id of (list && list.gone) || []) {
+    const g = W.gone.get(id);
+    if (!g) { W.gone.set(id, { t: Date.now(), ok: true }); ch = true; } else if (!g.ok) { g.ok = true; ch = true; }
+  }
+  if (ch) putGone();
+}
+let holds = [];   // deletes still in their undo window (the toast's 되돌리기): [{ ids, timer }]
+const owed = () => { const held = new Set(holds.flatMap((x) => x.ids)); return [...W.gone].filter(([id, g]) => !g.ok && !held.has(id)).sort((a, b) => b[1].t - a[1].t).map(([id]) => id); };
+// one delete's window over (or all of them, when the page goes away): sent
+function sendGone(hd) {
+  for (const x of hd ? [hd] : holds) clearTimeout(x.timer);
+  holds = hd ? holds.filter((x) => x !== hd) : [];
+  pushHist(true);
+}
+function delHist(ids) {
+  if (!W.hist) return;
+  const set = new Set(ids), gone = W.hist.filter((h) => set.has(h.id));
+  if (!gone.length) return;
+  // the card showing a deleted answer from the list goes too (a fresh answer stays: it is being read, and needs no list)
+  const cur = W.cur && W.cur.hist && set.has(W.cur.id) ? W.cur : null;
+  const t = Date.now();
+  W.hist = W.hist.filter((h) => !set.has(h.id));
+  for (const h of gone) W.gone.set(h.id, { t, ok: false });
+  store.put('kv', 'write:history', W.hist).catch(() => {}); putGone();
+  if (cur) { W.cur = null; paintRes(); }
+  paintHist();
+  const hd = { ids: gone.map((h) => h.id), timer: 0 };
+  hd.timer = setTimeout(() => sendGone(hd), 6500);   // (just after the toast is gone: 되돌리기 can no longer come)
+  holds.push(hd);
+  W.ctx.toast(gone.length > 1 ? '다듬은 기록을 모두 지웠습니다' : '기록을 지웠습니다', 6000, { label: '되돌리기', fn: () => undoDel(hd, gone, cur) });
+}
+function undoDel(hd, gone, cur) {
+  const held = holds.includes(hd);
+  if (held) { clearTimeout(hd.timer); holds = holds.filter((x) => x !== hd); }
+  // not sent yet: the same answers back; sent already (the page went away meanwhile) or deleted on another device too: the
+  // server never takes those ids again, so they come back under new ones (the same text and time)
+  const back = gone.map((h) => {
+    const g = W.gone.get(h.id), same = held && !(g && g.ok);
+    if (same) W.gone.delete(h.id);
+    return same ? h : { ...h, id: newId() };
+  });
+  putGone();
+  W.hist = mergeHist(back, W.hist);
+  store.put('kv', 'write:history', W.hist).catch(() => {});
+  if (cur && !W.cur) { W.cur = { ...cur, id: back[gone.findIndex((h) => h.id === cur.id)].id }; paintRes(); }   // (unless another card came meanwhile)
+  paintHist();
+  if (back.some((h, i) => h !== gone[i])) pushHist();
+}
+// × on a row, or 모두 지우기; the focus (when a key pressed ×) goes on to the next row's ×, not to the page's top
+function hxAct(b) {
+  const id = b.dataset.hx, xs = [...W.root.querySelectorAll('.wr-hx')], i = xs.indexOf(b), had = document.activeElement === b;
+  delHist(id === '*' ? (W.hist || []).map((h) => h.id) : [id]);
+  if (!had || id === '*') return;
+  const now = W.root.querySelectorAll('.wr-hx'), n = now[Math.min(i, now.length - 1)];
+  if (n) n.focus({ preventScroll: true });
+}
 let pulling = null;
 const hasHistApi = () => !!(api.writeHistory && api.writeHistory.get && api.writeHistory.put);   // (an older api.js: this device's alone)
 function pullHist() {
   if (!hasHistApi()) { W.syncOk = false; return null; }
-  if (!W.sync || W.syncOk === false || pulling) return pulling;
+  if (!W.sync || W.syncOk === false || pulling || !W.goneRead) return pulling;
   pulling = api.writeHistory.get().then((list) => {
     if (list === null) { W.syncOk = false; paintHist(); return; }   // (the server keeps no answers: this device's alone, said so)
     W.syncOk = true;
+    adoptGone(list);
     const was = JSON.stringify((W.hist || []).map((h) => h.id));
     W.hist = mergeHist(W.hist, list);
     if (JSON.stringify(W.hist.map((h) => h.id)) !== was) store.put('kv', 'write:history', W.hist).catch(() => {});
     paintHist();
-    // (answers made here while the server was out of reach, or before it kept them: sent now)
+    // (answers made, or deleted, here while the server was out of reach, or before it kept them: sent now)
     if (W.hist.some((h) => !list.some((x) => x && x.id === h.id))) pushHist();
+    else if (owed().length) pushHist(true);
   }, () => { /* offline or out of reach: asked again when the page is back */ }).finally(() => { pulling = null; });
   return pulling;
 }
-function pushHist() {
-  if (!W.sync || W.syncOk === false || !W.hist || !W.hist.length || !hasHistApi()) return;
-  api.writeHistory.put(W.hist.slice(0, KEEP).map(slim)).then((list) => {
+// this device's answers and its deletes not sent yet (goneOnly: the deletes alone — a delete needs no answers sent along)
+function pushHist(goneOnly) {
+  if (!W.sync || W.syncOk === false || !W.hist || !hasHistApi()) return;
+  const dels = owed().map((id) => ({ id, del: true })), mine = goneOnly ? [] : W.hist.slice(0, KEEP).map(slim);
+  if (!mine.length && !dels.length) return;   // (all deleted: the deletes still go)
+  api.writeHistory.put([...mine, ...dels]).then((list) => {
     if (list === null) { W.syncOk = false; paintHist(); return; }
     W.syncOk = true;
-    if (Array.isArray(list)) { W.hist = mergeHist(W.hist, list); store.put('kv', 'write:history', W.hist).catch(() => {}); paintHist(); }
+    if (Array.isArray(list)) { adoptGone(list); W.hist = mergeHist(W.hist, list); store.put('kv', 'write:history', W.hist).catch(() => {}); paintHist(); }
   }, () => { /* sent again with the next answer, or when the page is back */ });
 }
 function setSync(on) {
@@ -750,15 +835,16 @@ function setSync(on) {
   if (had) { const x = $('.wr-sync input'); if (x) x.focus({ preventScroll: true }); }   // (the line drawn again: the switch keeps the focus)
   if (on) { W.syncOk = W.syncOk === false ? null : W.syncOk; pullHist(); }
 }
+// each row: the answer (opens it) and its × beside it (a button cannot hold another)
 function paintHist() {
   if (!live()) return;
   const box = $('.wr-hist'), list = W.hist || [];
   box.hidden = !list.length;
   if (!list.length) { setHtml(box, ''); return; }
   const when = (t) => new Date(t).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const where = W.sync && W.syncOk !== false ? '최근 20개 · 기기 사이에 맞춤' : `최근 ${nf(KEEP)}개까지 이 기기에`;
+  const where = W.sync && W.syncOk !== false ? `최근 ${nf(KEEP)}개` : `최근 ${nf(KEEP)}개까지 이 기기에`;   // (the switch beside it says whether they are kept alike on every device)
   const tog = W.syncOk === false ? '' : `<label class="wr-sync"><input type="checkbox"${W.sync ? ' checked' : ''}><span>기기 사이에 맞추기</span></label>`;
-  setHtml(box, `<div class="list-h wr-hh"><h2 class="sec-h">다듬은 기록<span class="sec-n">${esc(where)}</span></h2>${tog}</div><div class="wr-hl">${list.map((h) => `<button type="button" data-h="${esc(h.id)}"><b>${esc((actOf(h.act) || {}).label || '')}<span>${esc(when(h.at))}${h.model ? ' · ' + esc(h.model.name || '') : ''}</span></b><em>${esc(String(h.input || '').replace(/\s+/g, ' ').slice(0, 90))}</em></button>`).join('')}</div>`);
+  setHtml(box, `<div class="list-h wr-hh"><h2 class="sec-h">다듬은 기록<span class="sec-n">${esc(where)}</span></h2><div class="wr-hb">${tog}<button type="button" class="wr-hxa" data-hx="*" aria-label="다듬은 기록 모두 지우기">모두 지우기</button></div></div><div class="wr-hl">${list.map((h) => `<div class="wr-hr"><button type="button" data-h="${esc(h.id)}"><b>${esc((actOf(h.act) || {}).label || '')}<span>${esc(when(h.at))}${h.model ? ' · ' + esc(h.model.name || '') : ''}</span></b><em>${esc(String(h.input || '').replace(/\s+/g, ' ').slice(0, 90))}</em></button><button type="button" class="wr-hx" data-hx="${esc(h.id)}" aria-label="이 기록 지우기" title="이 기록 지우기">×</button></div>`).join('')}</div>`);
 }
 function openHist(id) {
   if (W.run) return;
@@ -853,7 +939,7 @@ function pickHtml(L) {
   const n = [...L.sel].filter((id) => all.some((f) => f.id === id && f.text)).length;
   return `<div class="wr-pick"><p class="wr-p">본보기로 쓸 내 논문을 고르세요. 고른 논문의 서론·본론·결론에서만 문단을 고릅니다.</p>
     <input type="search" class="wr-pq" placeholder="파일 이름으로 거르기" aria-label="파일 이름으로 거르기" autocomplete="off">
-    <div class="wr-pl" role="group" aria-label="서재의 논문">${list.map((f) => `<label class="wr-pi" data-k="${esc(stem(f.name).toLowerCase())}"><input type="checkbox" value="${esc(f.id)}"${L.sel.has(f.id) ? ' checked' : ''}${f.text ? '' : ' disabled'}><span>${esc(stem(f.name))}</span>${f.text ? '' : '<small>본문 글자 없음</small>'}</label>`).join('') || '<p class="wr-p">서재에 논문이 없습니다.</p>'}</div>
+    <div class="wr-pl" role="group" aria-label="책장의 논문">${list.map((f) => `<label class="wr-pi" data-k="${esc(stem(f.name).toLowerCase())}"><input type="checkbox" value="${esc(f.id)}"${L.sel.has(f.id) ? ' checked' : ''}${f.text ? '' : ' disabled'}><span>${esc(stem(f.name))}</span>${f.text ? '' : '<small>본문 글자 없음</small>'}</label>`).join('') || '<p class="wr-p">책장에 논문이 없습니다.</p>'}</div>
     <div class="wr-sa"><span class="wr-sm wr-pn">${nf(n)}편 골랐습니다</span><span class="sp"></span><button type="button" class="btn small ghost" data-s="cancel">취소</button><button type="button" class="btn small primary" data-s="picked"${n ? '' : ' disabled'}>이 ${nf(n)}편으로</button></div></div>`;
 }
 function pickFilter(q) {
@@ -881,11 +967,11 @@ function paintSty() {
   let card;
   if (L && L.phase === 'pick') card = pickHtml(L);
   else if (L && L.phase === 'reading') card = `<p class="wr-p">논문을 읽는 중입니다 · ${nf(L.done)} / ${nf(L.total)}편</p>`;
-  else if (L && L.phase === 'none') card = `<p class="wr-p">서재에서 ‘${esc(ME)}_’로 시작하는 내 논문을 찾지 못했습니다(0편). 내 논문을 직접 고르면 그 글에서 본보기를 만듭니다.</p><div class="wr-sa"><button type="button" class="btn small ghost" data-s="cancel">닫기</button><button type="button" class="btn small primary" data-s="pick">내 논문 고르기</button></div>`;
+  else if (L && L.phase === 'none') card = `<p class="wr-p">책장에서 ‘${esc(ME)}_’로 시작하는 내 논문을 찾지 못했습니다(0편). 내 논문을 직접 고르면 그 글에서 본보기를 만듭니다.</p><div class="wr-sa"><button type="button" class="btn small ghost" data-s="cancel">닫기</button><button type="button" class="btn small primary" data-s="pick">내 논문 고르기</button></div>`;
   else if (L && L.phase === 'few') card = `<p class="wr-p">내 논문 ${nf(L.papers)}편에서 쓸 만한 문단을 ${nf(L.n)}개밖에 찾지 못했습니다(5개 이상 필요). 본문 글자를 읽을 수 있는 내 논문이 더 있어야 합니다.</p><div class="wr-sa"><button type="button" class="btn small ghost" data-s="cancel">닫기</button><button type="button" class="btn small" data-s="pick">내 논문 고르기</button></div>`;
   else if (L && (L.phase === 'picked' || L.phase === 'saving')) {
     const a = L.own, b = L.model;
-    card = `<p class="wr-p">내 논문 ${nf(a.papers)}편에서 문단 ${nf(a.list.length)}개(${nf(a.chars)}자), ${b.list.length ? `형식 본보기 ${nf(b.papers)}편에서 문단 ${nf(b.list.length)}개(${nf(b.chars)}자)` : `형식 본보기는 없음(서재에서 ${esc(MODEL_BY.join('·'))} 교수 논문을 ${L.modelFound ? '읽지 못했습니다' : '찾지 못했습니다'})`}를 골랐습니다. 각주, 표, 참고문헌은 뺐습니다. 요약하지 않고 원문 그대로 서버에 저장합니다(Claude를 부르지 않습니다).</p>
+    card = `<p class="wr-p">내 논문 ${nf(a.papers)}편에서 문단 ${nf(a.list.length)}개(${nf(a.chars)}자), ${b.list.length ? `형식 본보기 ${nf(b.papers)}편에서 문단 ${nf(b.list.length)}개(${nf(b.chars)}자)` : `형식 본보기는 없음(책장에서 ${esc(MODEL_BY.join('·'))} 교수 논문을 ${L.modelFound ? '읽지 못했습니다' : '찾지 못했습니다'})`}를 골랐습니다. 각주, 표, 참고문헌은 뺐습니다. 요약하지 않고 원문 그대로 서버에 저장합니다(Claude를 부르지 않습니다).</p>
       <p class="wr-sm wr-srcs">${a.sources.map((s) => `${esc(s.title)} ${nf(s.n)}`).join(' · ')}${b.sources.length ? `<br>형식 본보기: ${b.sources.map((s) => `${esc(s.title)} ${nf(s.n)}`).join(' · ')}` : ''}</p>
       ${L.err ? `<p class="wr-msg err">${esc(L.err)}</p>` : ''}
       <div class="wr-sa"><button type="button" class="btn small ghost" data-s="cancel"${L.phase === 'saving' ? ' disabled' : ''}>취소</button><button type="button" class="btn small primary" data-s="go"${L.phase === 'saving' ? ' disabled' : ''}>${L.phase === 'saving' ? '저장하는 중' : '이대로 저장'}</button></div>`;
@@ -895,10 +981,10 @@ function paintSty() {
       ${W.styleOpen ? `<p class="wr-sm wr-srcs">${mine.map((s) => `${esc(s.title)} ${nf(s.n)}`).join(' · ')}${mod.length ? `<br>형식 본보기: ${mod.map((s) => `${esc(s.title)} ${nf(s.n)}`).join(' · ')}` : ''}</p>` : ''}
       <div class="wr-sa"><button type="button" class="btn small ghost" data-s="open">${W.styleOpen ? '접기' : '어느 논문인지 보기'}</button><span class="sp"></span><button type="button" class="btn small ghost" data-s="pick">내 논문 고르기</button><button type="button" class="btn small" data-s="learn"${own.length ? '' : ' disabled'}>다시 만들기</button></div>`;
   } else if (!own.length) {
-    card = `<p class="wr-p">${what} 서재에서 ‘${esc(ME)}_’로 시작하는 내 논문을 찾지 못했습니다(0편). 내 논문을 직접 고르세요.</p>
+    card = `<p class="wr-p">${what} 책장에서 ‘${esc(ME)}_’로 시작하는 내 논문을 찾지 못했습니다(0편). 내 논문을 직접 고르세요.</p>
       <div class="wr-sa"><button type="button" class="btn small primary" data-s="pick">내 논문 고르기</button></div>`;
   } else {
-    card = `<p class="wr-p">${what} 아직 만들지 않았습니다. ${picked ? '직접 고른' : `서재의 내 논문(‘${esc(ME)}_’로 시작하는 파일)`} ${nf(own.length)}편${models.length ? `과 형식 본보기 ${nf(models.length)}편` : ''}에서 서론·본론·결론의 문단을 고릅니다.</p>
+    card = `<p class="wr-p">${what} 아직 만들지 않았습니다. ${picked ? '직접 고른' : `책장의 내 논문(‘${esc(ME)}_’로 시작하는 파일)`} ${nf(own.length)}편${models.length ? `과 형식 본보기 ${nf(models.length)}편` : ''}에서 서론·본론·결론의 문단을 고릅니다.</p>
       <div class="wr-sa"><button type="button" class="btn small ghost" data-s="pick">${picked ? '다시 고르기' : '직접 고르기'}</button><button type="button" class="btn small primary" data-s="learn">본보기 만들기</button></div>`;
   }
   setHtml(box, `<div class="list-h"><h2 class="sec-h">본보기 글</h2>${meta}</div><div class="wr-card wr-sc">${card}</div>`);

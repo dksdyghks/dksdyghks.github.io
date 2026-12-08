@@ -106,6 +106,10 @@ x = await ops([{ op: 'updateFile', id, set: { stars: -1 } }]);
 ok(x.body.index.files[0].stars === -1, '✕ (no need to come back) kept as -1');
 x = await ops([{ op: 'updateFile', id, set: { stars: -2 } }]);
 ok(x.body.index.files[0].stars === -2, '△ (skim once more) kept as -2');
+x = await ops([{ op: 'updateFile', id, set: { stars: -3 } }]);
+ok(x.body.index.files[0].stars === -3 && x.body.index.files[0].rated > 0, '✓ (done with) kept as -3');
+x = await ops([{ op: 'updateFile', id, set: { stars: -4 } }]);
+ok(x.body.index.files[0].stars === 0, 'an unknown mark clears it');
 // a mark kept offline arrives late with the time it was given: the newer mark stays
 x = await ops([{ op: 'updateFile', id, set: { stars: -1 }, at: Date.now() }]);
 x = await ops([{ op: 'updateFile', id, set: { stars: 3 }, at: Date.now() - 60e3 }]);

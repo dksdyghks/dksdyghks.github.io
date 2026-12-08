@@ -1,4 +1,4 @@
-// Everything 연구실 책장 keeps on this device, in IndexedDB:
+// Everything 책장 keeps on this device, in IndexedDB:
 //   kv      small values: sign-in token, settings, the last library and reading positions seen (for a fast, offline start)
 //   files   PDF bytes of files opened or fetched ahead (so they open at once, and without a connection)
 //   thumbs  first-page pictures

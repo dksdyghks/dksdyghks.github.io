@@ -4,12 +4,12 @@
 //   The mouse drags over the text to choose it. Either way, two handles then set its ends exactly, and a small bar offers
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
-import { lib, pageItems } from './pdfkit.js?v=0aca39f740';
-import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=0aca39f740';
-import * as casesMod from './cases.js?v=0aca39f740';
-import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=0aca39f740';
-import * as lawsMod from './laws.js?v=0aca39f740';
-import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=0aca39f740';
+import { lib, pageItems } from './pdfkit.js?v=79de4ead23';
+import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=79de4ead23';
+import * as casesMod from './cases.js?v=79de4ead23';
+import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=79de4ead23';
+import * as lawsMod from './laws.js?v=79de4ead23';
+import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=79de4ead23';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
@@ -22,6 +22,7 @@ export function gradeSVG(v) {
   if (v > 0) return '<svg viewBox="0 0 24 24" class="pen"><path d="M12.1 2.9L17.4 19.4L3.3 9.3L20.7 9.1L6.6 19.5L12.6 3.6"/></svg>'.repeat(v);
   if (v === -2) return '<svg viewBox="0 0 24 24" class="pen"><path d="M12.3 3.8L20.6 19.2L3.6 19.4L12.8 4.6"/></svg>';
   if (v === -1) return '<svg viewBox="0 0 24 24" class="pen"><path d="M5 5.2L19.2 19M18.8 4.8L5.3 19.3"/></svg>';
+  if (v === -3) return '<svg viewBox="0 0 24 24" class="pen"><path d="M4.6 12.9L9.7 17.8L19.6 6.2"/></svg>';
   return '';
 }
 const UL_NAMES = ['빨강', '파랑', '초록', '먹색'];
@@ -30,13 +31,14 @@ const GAP = 14;
 // it; a mark chosen there is drawn onto that small cover by the red pen, as on a printed copy and as the shelf shows it
 const END_TOP = 46, END_GAP = 24, END_ROW = 48, END_FOOT = 132;   // (the room at the foot is the floating tools')
 // the marks as the pen draws them: stroke after stroke, each over its own length (pathLength 1)
-const STROKES = { star: ['M12.1 2.9L17.4 19.4L3.3 9.3L20.7 9.1L6.6 19.5L12.6 3.6'], tri: ['M12.3 3.8L20.6 19.2L3.6 19.4L12.8 4.6'], x: ['M5 5.2L19.2 19', 'M18.8 4.8L5.3 19.3'] };
+const STROKES = { star: ['M12.1 2.9L17.4 19.4L3.3 9.3L20.7 9.1L6.6 19.5L12.6 3.6'], tri: ['M12.3 3.8L20.6 19.2L3.6 19.4L12.8 4.6'], x: ['M5 5.2L19.2 19', 'M18.8 4.8L5.3 19.3'], chk: ['M4.6 12.9L9.7 17.8L19.6 6.2'] };
 function penDraw(v) {
   let t = 0;
   const svg = (paths, dur) => `<svg viewBox="0 0 24 24" class="pen">${paths.map((d) => { const h = `<path class="ink" pathLength="1" d="${d}" style="--d:${t.toFixed(2)}s;--t:${dur}s"/>`; t += dur + 0.05; return h; }).join('')}</svg>`;
   if (v > 0) { let h = ''; for (let i = 0; i < v; i++) h += svg(STROKES.star, 0.44); return h; }
   if (v === -2) return svg(STROKES.tri, 0.48);
   if (v === -1) return svg(STROKES.x, 0.2);
+  if (v === -3) return svg(STROKES.chk, 0.32);
   return '';
 }
 // a line's end inside the letters of a range, until it is known whether the two lines meet across a space (rangeText)
@@ -113,7 +115,7 @@ export class Reader {
     const r = this.root = el('div', 'rd');
     r.innerHTML = `
       <header class="rd-top">
-        <button class="ib rd-back" aria-label="서재로">${ICON.back}<span>서재</span></button>
+        <button class="ib rd-back" aria-label="책장으로">${ICON.back}<span>책장</span></button>
         <div class="rd-title"><b></b></div>
         <div class="rd-acts">
           <button class="ib" data-a="search" aria-label="찾기">${ICON.search}</button>
@@ -220,12 +222,12 @@ export class Reader {
       } catch (e) { /* none */ }
     }
     this.endEl = el('div', 'rd-end');
-    // (each mark with the name the owner gave it — 인용 후보, 중요, 핵심, 보류, 안 씀 — as in the file menu: a closing card says
+    // (each mark with the name the owner gave it — 인용 후보, 중요, 핵심, 끝남, 보류, 안 씀 — as in the file menu: a closing card says
     // what a mark means, not a bare 3-star rating)
     const nm = (n) => { try { const v = this.o.markName && this.o.markName(n); return v ? String(v) : ''; } catch (e) { return ''; } };
     const gb = (n, label, g) => { const t = nm(n); return `<button type="button" data-star="${n}" aria-label="${label}${t ? ' · ' + esc(t) : ''}" aria-pressed="false">${gradeSVG(g)}${t ? `<span class="mark-lbl">${esc(t)}</span>` : ''}</button>`; };
     this.endEl.innerHTML = `<div class="end-cover" aria-hidden="true"><i class="es s3"></i><i class="es s2"></i><span class="ec-pg"><img alt="" decoding="async" hidden></span><span class="end-mark"></span></div>
-      <div class="rd-grade" role="group" aria-label="평가">${gb(1, '별 1개', 1)}${gb(2, '별 2개', 1)}${gb(3, '별 3개', 1)}<span class="sep"></span>${gb(-2, '세모', -2)}${gb(-1, '엑스', -1)}</div>`;
+      <div class="rd-grade" role="group" aria-label="평가">${gb(1, '별 1개', 1)}${gb(2, '별 2개', 1)}${gb(3, '별 3개', 1)}<span class="sep"></span>${gb(-3, '체크', -3)}${gb(-2, '세모', -2)}${gb(-1, '엑스', -1)}</div>`;
     this.endEl.onclick = (e) => { const b = e.target.closest('[data-star]'); if (!b) return; const n = Number(b.dataset.star); const v = n === this.stars ? 0 : n; this.setStars(v, true); this.o.onRate && this.o.onRate(v); };   // the same choice again clears it
     // a mouse over a mark shows, faintly, what a click would draw (the stars before it too)
     const row = this.endEl.querySelector('.rd-grade');
@@ -682,7 +684,7 @@ export class Reader {
     if (!box) return;
     this.tabsNarrow = this.root.clientWidth < 600;
     // a phone: the paper's name and the count of open papers, which opens their list — where each is closed (the small ×
-    // beside the name is gone: '‹ 서재' is the way out, and a finger meant for the title no longer closes the paper)
+    // beside the name is gone: '‹ 책장' is the way out, and a finger meant for the title no longer closes the paper)
     if (this.tabsNarrow && this.o.onTabList) {
       box.innerHTML = `<b>${esc(this.o.title || '')}</b><button type="button" class="rd-tabcount" aria-label="열린 문서 ${Math.max(1, tabs.length)}개 · 목록에서 닫기">${Math.max(1, tabs.length)}</button>`;
       box.classList.remove('one'); box.classList.add('has-tabs'); return;

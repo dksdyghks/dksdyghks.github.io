@@ -1,6 +1,6 @@
 // 국회입법조사처 발간물 (이슈와 논점 · NARS 현안분석 · 입법·정책보고서 · NARS 브리프 …) by the words of their titles, from the
 // 책장 server's /api/nars/reports (공공데이터포털 9735000/PublicationService; the server holds the key and keeps the answers
-// 6 hours). Each report: its title, kind and date, '원문 보기' (the institute's own viewer, in a new tab) and '서재에 넣기'
+// 6 hours). Each report: its title, kind and date, '원문 보기' (the institute's own viewer, in a new tab) and '책장에 넣기'
 // (its PDF through /api/paper/pdf { nars } — the server fetches it from www.nars.go.kr alone — put on the shelf as any
 // open original is).
 //
@@ -9,8 +9,8 @@
 //   mount(sec, q, ui)                → 논문 찾기's section: sec an empty <section>; resolves to how many were found
 //   lawSection(sec, name, ui)        → the same rows for one law (법령's screen), quiet when there are none
 //   ui: { upload(files), toast(msg), mine?(title) → bool, live?() → bool }
-import * as api from './api.js?v=0aca39f740';
-import * as papers from './papers.js?v=0aca39f740';
+import * as api from './api.js?v=79de4ead23';
+import * as papers from './papers.js?v=79de4ead23';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SHOW = 5;   // rows shown at first; 더 보기 shows ten more at a time (and asks the next page when those run out)
@@ -91,9 +91,9 @@ export async function forLaw(name, { aliases = [], limit = 30 } = {}) {
 const rowHtml = (x, ui, hidden) => {
   const mine = ui && typeof ui.mine === 'function' && ui.mine(x.title);
   const meta = [x.kind, dot(x.date)].filter(Boolean).map(esc).join(' · ');
-  return `<div class="nr-item" data-nr="${esc(x.id)}"${hidden ? ' hidden' : ''}><p class="nr-t">${esc(x.title)}${mine ? ' <em class="pp-mine">내 서재</em>' : ''}</p><p class="nr-m">${meta}</p>`
+  return `<div class="nr-item" data-nr="${esc(x.id)}"${hidden ? ' hidden' : ''}><p class="nr-t">${esc(x.title)}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}</p><p class="nr-m">${meta}</p>`
     + `<div class="nr-acts">${x.viewer ? `<a class="btn ghost small nr-view" href="${esc(x.viewer)}" target="_blank" rel="noopener">원문 보기</a>` : ''}`
-    + `${x.pdf ? `<button type="button" class="btn small nr-put" data-nr-put="${esc(x.id)}">서재에 넣기</button>` : ''}</div></div>`;
+    + `${x.pdf ? `<button type="button" class="btn small nr-put" data-nr-put="${esc(x.id)}">책장에 넣기</button>` : ''}</div></div>`;
 };
 const whyNot = (e) => (e && e.code === 'offline' ? '인터넷에 연결되면 찾을 수 있습니다' : '지금은 국회입법조사처 자료에 닿지 않습니다');
 const quiet = (e) => !e || ['auth', 'no_key', 'no_server', 'bad_kind'].includes(e.code);   // (no key on the server: the section is simply not there)
@@ -110,7 +110,7 @@ async function put(btn, x, ui) {
     const nm = ('국회입법조사처_' + papers.mainTitle(x.title)).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
     ui.upload([new File([got.blob], nm + '.pdf', { type: 'application/pdf' })]);
     btn.textContent = '넣었습니다';
-    if (ui.toast) ui.toast('보고서를 서재에 넣고 있습니다');
+    if (ui.toast) ui.toast('보고서를 책장에 넣고 있습니다');
   } catch (e) {
     again(e && e.code === 'offline' ? '인터넷에 연결되면 받을 수 있습니다' : '지금은 원문 PDF를 받지 못했습니다');
   }

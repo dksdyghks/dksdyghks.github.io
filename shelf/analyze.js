@@ -1,4 +1,4 @@
-// 서재 — reading the text of a PDF page (pdf.js text content): footnotes and the markers that point to them,
+// 책장 — reading the text of a PDF page (pdf.js text content): footnotes and the markers that point to them,
 // printed page numbers, headings, plain page text for search, and clean text for copying.
 // Pure functions, no imports. Every detector is conservative: when unsure it returns nothing, because a wrong
 // footnote or a wrong page number is worse than none.
