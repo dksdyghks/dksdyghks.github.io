@@ -1896,12 +1896,19 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
   .hs-v > summary { min-height: 44px; }
 }
 
-/* ---------- the top edge on iPad/iPhone Safari 26: its glass toolbar blurs whatever lies under it (the header's title and
-   buttons came through as a smear, "모자이크") unless a fixed element touches the top edge — then it paints itself that
-   element's one colour instead. This strip is that element: the colour of what is under it, and nothing else ---------- */
-html.touch body::before { content: ""; position: fixed; z-index: 59; top: 0; left: 0; right: 0; height: max(1px, var(--safe-t)); background-color: var(--bg); pointer-events: none; }
-html.touch body:has(> .gate:not(.boot))::before, html.touch.boot-first body:has(> .gate.boot)::before { background-color: var(--navy); }
-html.touch body:has(> .reader-host)::before { background-color: var(--card); }
+/* ---------- the top edge on iPad/iPhone Safari 26 and the home-screen app: the status bar / glass toolbar blurs the page
+   under it ("모자이크") unless a fixed element at the top edge gives it one colour. WebKit takes it from a position:fixed box
+   hit 4 px below the middle of the top edge, at least 90 % of the width and more than 10 px tall (its background-color read
+   from CSS, not its pixels). This strip is that box: 12 px, above everything, painting nothing (background-clip: text with
+   no text), in the colour of what lies under it. (Before: max(1px, safe-area) — 1 px without black-translucent: never taken.) */
+body::before { content: ""; position: fixed; z-index: 2147483647; top: 0; left: 0; right: 0; height: 12px; pointer-events: none;
+  background-color: var(--bg); -webkit-background-clip: text; background-clip: text; color: transparent; }
+body:has(> .reader-host)::before { background-color: var(--card); }
+:root { --top-dim: rgb(147, 150, 155); --top-dim-card: rgb(155, 159, 160); }   /* (#05091266, a sheet's dimming, over --bg / --card: plain rgb, as WebKit reads it) */
+@media (prefers-color-scheme: dark) { :root { --top-dim: rgb(7, 10, 17); --top-dim-card: rgb(11, 16, 26); } }
+body:has(> .sheet-wrap)::before { background-color: var(--top-dim); }
+body:has(> .reader-host):has(> .sheet-wrap)::before { background-color: var(--top-dim-card); }
+:root body:has(> .gate:not(.boot))::before, :root.boot-first body:has(> .gate.boot)::before, :root body:has(> .lock-wrap)::before { background-color: var(--navy); }
 
 /* ---------- ✓ 끝남, plain to see: a larger check on the cover, its name at the head of the row's line, and the pen drawing
    it the moment it is given (list and the end of a paper alike) ---------- */
@@ -1929,7 +1936,6 @@ html.touch body:has(> .reader-host)::before { background-color: var(--card); }
 /* ---------- 열 때마다 비밀번호: the lock over whatever is open ---------- */
 .lock-wrap { position: fixed; inset: 0; z-index: 200; overflow: auto; overscroll-behavior: contain; }
 .lock-wrap > .gate { min-height: 100%; box-sizing: border-box; padding-top: calc(var(--safe-t) + 24px); padding-bottom: calc(var(--safe-b) + 24px); }
-html.touch body:has(> .lock-wrap)::before { background-color: var(--navy); z-index: 201; }
 .sheet .lk-pad { max-width: 300px; margin: 4px auto 6px; }
 .sheet .lk-dots { margin: 0 auto 14px; }
 .sheet .lk-msg { text-align: center; margin: 10px 0 8px; }
