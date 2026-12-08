@@ -1720,8 +1720,13 @@ function apply(idx, ops, dev, now, inner = false) {
           orig: f.orig ? cleanName(f.orig, 200) || null : null,   // the file's own name, when it was tidied to 저자_제목
           ...(f.pending ? { pending: true } : {}),                   // came from the share menu: a device still has to prepare it
           ...(Number(f.scan) > 0 ? { scan: Math.min(100000, Math.floor(Number(f.scan))) } : {}),   // pages that are only a picture (a scan)
+          ...(Number(op.v) >= 2 ? { v2: true } : {}),   // added by an app that writes a name or a line only when two witnesses bear it out
         };
-        if (existing) Object.assign(existing, rec); else idx.files.push(rec);
+        if (existing) {   // the same PDF again, out of the trash: its old hand name's lock goes unless the name is that one, and an old suggestion with it
+          if (existing.nameLock && rec.name !== existing.name) delete existing.nameLock;
+          delete existing.suggest;
+          Object.assign(existing, rec);
+        } else idx.files.push(rec);
         r.file = rec;
         break;
       }
@@ -1729,7 +1734,18 @@ function apply(idx, ops, dev, now, inner = false) {
         const f = file(op.id);
         if (!f) { r = { ok: false, error: 'no_file' }; break; }
         const s = op.set || {};
-        if ('name' in s) { const n = cleanName(s.name, 200); if (n) f.name = n; }
+        // nameLock: a name the owner gave by hand (or a suggestion the owner took) — kept as it is: a name any device's reading
+        // sends later (an older app too) is not taken; only a set that carries nameLock (the owner again) changes it, and
+        // nameLock: false gives the name back to the automatic reading
+        if ('nameLock' in s) { if (s.nameLock) f.nameLock = true; else delete f.nameLock; }
+        // v2: a file this app (op.v 2) has added or read: an automatic name or line from an older app (which guesses, and sends no
+        // version) is not taken for it — only the owner's lock, or this app's confirmed reading (r.old: refused as an older app's)
+        const v2 = Number(op.v) >= 2;
+        if (v2 && ('name' in s || 'paper' in s || 'suggest' in s)) f.v2 = true;
+        const older = !!f.v2 && !v2;
+        if ('name' in s && older && !s.nameLock) r.old = true;
+        else if ('name' in s && f.nameLock && !s.nameLock) r.nameLocked = true;
+        else if ('name' in s) { const n = cleanName(s.name, 200); if (n) f.name = n; }
         if ('folder' in s) { if (!validFolder(s.folder ?? null)) { r = { ok: false, error: 'no_folder' }; break; } f.folder = s.folder ?? null; }
         for (const k of ['pages', 'scan']) if (k in s) f[k] = Math.max(0, Math.floor(Number(s[k])) || 0);
         if ('ocr' in s) f.ocr = Math.max(0, Number(s.ocr) || 0);   // when its scanned pages were read (0: not yet)
@@ -1752,15 +1768,33 @@ function apply(idx, ops, dev, now, inner = false) {
         // reading or a library's record sends later (an older app too) is not taken; only a set that carries paperLock (the owner
         // setting it again) changes it, and paperLock: false gives it back to the automatic reading
         if ('paperLock' in s) { if (s.paperLock) f.paperLock = true; else delete f.paperLock; }
-        if ('paper' in s && f.paperLock && !s.paperLock) r.locked = true;
+        const str = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+        const lineOf = (p) => { const date = String((p && p.date) || ''); return { journal: str(p.journal, 120), society: str(p.society, 120), issue: str(p.issue, 60), date: /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(date) ? date : '' }; };
+        if ('paper' in s && older && !s.paperLock) r.old = true;
+        else if ('paper' in s && f.paperLock && !s.paperLock) r.locked = true;
         else if ('paper' in s) {   // where it was published (학술지 · 학회 · 권호 · 발간일), kept here so every device shows it at once
           const p = s.paper && typeof s.paper === 'object' ? s.paper : null;
-          const str = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
-          const date = String((p && p.date) || '');
-          const v = p ? { journal: str(p.journal, 120), society: str(p.society, 120), issue: str(p.issue, 60), date: /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(date) ? date : '' } : null;
+          const v = p ? lineOf(p) : null;
           if (v && (v.journal || v.date)) f.paper = v; else delete f.paper;
         }
-        if (Object.keys(s).some((k) => k !== 'paper' && k !== 'paperLock' && !(k === 'stars' && stale))) f.modified = now;   // a line filled in is not a change of the paper
+        // suggest: what one witness alone gave for this paper (a name, a line, or that its line be taken off: drop), never shown as
+        // its own — the owner takes it with one tap ('확인 필요'), with why: a few short words on what bore it out. Strings only,
+        // bounded; null (or nothing left) clears it
+        if ('suggest' in s) {
+          const g = s.suggest && typeof s.suggest === 'object' && !Array.isArray(s.suggest) ? s.suggest : null;
+          const v = {};
+          if (g && typeof g.name === 'string') { const n = cleanName(g.name, 200); if (n) v.name = n; }
+          if (g && g.paper && typeof g.paper === 'object' && !Array.isArray(g.paper)) { const p = lineOf(g.paper); if (p.journal || p.society || p.issue || p.date) v.paper = p; }
+          if (g && g.drop === true) v.drop = true;
+          if (v.name || v.paper || v.drop) {
+            v.why = (Array.isArray(g.why) ? g.why : []).filter((x) => typeof x === 'string').slice(0, 12).map((x) => str(x, 120)).filter(Boolean);
+            const at = Number(g.at);
+            v.at = Number.isFinite(at) && at > 0 ? Math.min(at, now) : now;
+            f.suggest = v;
+          } else delete f.suggest;
+        }
+        // (a line or a name filled in, a suggestion, a lock: no change of the paper; a name refused, none either)
+        if (Object.keys(s).some((k) => !['paper', 'paperLock', 'suggest', 'nameLock'].includes(k) && !(k === 'stars' && stale) && !(k === 'name' && (r.nameLocked || r.old)))) f.modified = now;
         r.file = f;
         break;
       }
@@ -2100,7 +2134,7 @@ async function inbox(req, env, ctx, dev, url) {
   let name = cleanName(url.searchParams.get('name') || '', 200).replace(/[\\/]+/g, ' ').trim();
   if (name && !/\.pdf$/i.test(name)) name += '.pdf';
   if (!(await env.BUCKET.head('files/' + id + '.pdf'))) await env.BUCKET.put('files/' + id + '.pdf', buf, { httpMetadata: { contentType: 'application/pdf' } });
-  const r = await commit(env, ctx, [{ op: 'addFile', file: { id, name: name || '공유로 넣은 PDF.pdf', orig: name || null, folder: null, size: buf.byteLength, pages: 0, thumb: false, text: false, pending: true } }], dev);
+  const r = await commit(env, ctx, [{ op: 'addFile', v: 2, file: { id, name: name || '공유로 넣은 PDF.pdf', orig: name || null, folder: null, size: buf.byteLength, pages: 0, thumb: false, text: false, pending: true } }], dev);
   if (!r) return err('busy', 409);
   const res = r.results[0];
   if (!res.ok && res.error === 'exists') return json({ ok: true, dup: true, id, name: res.file && res.file.name });

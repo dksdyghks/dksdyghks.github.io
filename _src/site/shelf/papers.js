@@ -138,19 +138,10 @@ export async function scienceon(p) {
 // a journal's volume, as the journal itself numbers it: 집 (공법연구 제50집 제3호), 권 (헌법학연구 제30권 제1호), or an issue
 // alone (행정법연구 제68호) — from the journals known here, and from what the shelf's own papers print (learnVolWord, given by
 // the app the issue lines it read from first pages); 권 when nothing says otherwise
-const VOL_WORD = new Map([
-  ['공법연구', '집'], ['토지공법연구', '집'], ['헌법논총', '집'], ['중앙법학', '집'],
-  ['헌법학연구', '권'], ['공법학연구', '권'], ['미국헌법연구', '권'], ['세계헌법연구', '권'], ['법조', '권'], ['서울대학교법학', '권'],
-  ['법과정책연구', '권'], ['입법학연구', '권'], ['지방자치법연구', '권'], ['환경법연구', '권'], ['한국정당학회보', '권'], ['가천법학', '권'],
-  ['성균관법학', '권'], ['강원법학', '권'], ['경희법학', '권'], ['홍익법학', '권'], ['언론과법', '권'], ['경제규제와법', '권'], ['비교사법', '권'],
-  ['행정법연구', '호'], ['유럽헌법연구', '호'], ['행정법학', '호'], ['사법', '호'], ['저스티스', '호'], ['인권과정의', '호'], ['동아법학', '호'], ['선거연구', '호'],
-].map(([j, w]) => [norm(j), w]));
-export const volWord = (journal) => VOL_WORD.get(norm(journal)) || '권';
-export function learnVolWord(journal, issue) {
-  const k = norm(journal), m = /제\s*\d+\s*([권집])/.exec(String(issue || ''));
-  if (k && m && !VOL_WORD.has(k)) VOL_WORD.set(k, m[1]);
-  else if (k && !m && /^제\s*\d+\s*호$/.test(String(issue || '').trim()) && !VOL_WORD.has(k)) VOL_WORD.set(k, '호');
-}
+// (the units known for certain, and those learnt from the shelf's papers, are naming.js's: one table for the shelf and the
+// citations)
+export const volWord = (journal) => naming.issueUnit(journal) || '권';
+export const learnVolWord = (journal, issue) => naming.learnIssueUnit(journal, issue);
 // 제50집 제3호 · 제30권 제1호 · 제68호 — x: { journal, v, i } (a journal numbered by issue alone: its one number)
 export function issueText(x) {
   const v = String((x && x.v) || '').trim(), i = String((x && x.i) || '').trim(), w = volWord(x && x.journal);
@@ -260,7 +251,10 @@ export async function crossrefDoi(doi) {
   if (!r.ok) throw Object.assign(new Error('crossref'), { code: r.status === 429 ? 'busy' : 'unavailable' });
   const m = (await r.json()).message || {};
   const dp = ((m['published-print'] || m['published'] || m.issued || {})['date-parts'] || [[]])[0] || [];
-  const out = { journal: clean((m['container-title'] || [])[0]), volume: clean(m.volume), issue: clean(m.issue), year: dp[0] ? String(dp[0]) : '', month: dp[1] ? String(dp[1]).padStart(2, '0') : '', title: clean((m.title || [])[0]) };
+  // (its title in both forms, its publisher and its authors too: a record counts as this paper's only when its title and an
+  // author are the page's — biblio.confirm)
+  const out = { journal: clean((m['container-title'] || [])[0]), volume: clean(m.volume), issue: clean(m.issue), year: dp[0] ? String(dp[0]) : '', month: dp[1] ? String(dp[1]).padStart(2, '0') : '', title: clean((m.title || [])[0]),
+    originalTitle: clean((m['original-title'] || [])[0]), publisher: clean(m.publisher), authors: (m.author || []).slice(0, 20).map((a) => ({ given: clean(a.given), family: clean(a.family), name: clean(a.name) })) };
   doiSeen.set(d, out);
   return out;
 }

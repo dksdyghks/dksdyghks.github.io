@@ -51,13 +51,15 @@ function tokens(line) {
     out.push({ kind: 'no', n: String(+m[2]), je: !!m[1], at: m.index, end: m.index + m[0].length });
   }
   for (const m of line.matchAll(/\bVol(?:ume)?\.?\s*(\d{1,4})(?!\d)/gi)) {
-    const lone = !/^\s*[.,]?\s*(?:No|Issue)\.?\s*\d/i.test(line.slice(m.index + m[0].length));   // Vol. 513 alone: the one running number
-    out.push({ kind: lone ? 'no' : 'vol', n: String(+m[1]), unit: '권', en: true, at: m.index, end: m.index + m[0].length });
+    // Vol. 513 alone: one number, kept as the issue's (to be told against the DOI) and marked lone — whether it is a 권, a 집 or
+    // a running 호 is the journal's way (issueText's unit), never assumed; Vol. 19 with its No.: a volume of no printed unit
+    const lone = !/^\s*[.,]?\s*(?:No|Issue)\.?\s*\d/i.test(line.slice(m.index + m[0].length));
+    out.push({ kind: lone ? 'no' : 'vol', n: String(+m[1]), unit: '', lone, en: true, at: m.index, end: m.index + m[0].length });
   }
   for (const m of line.matchAll(/\b(Serial\s+|Whole\s+)?(?:No|Issue)\.?\s*(\d{1,4})(?!\d)/gi)) if (!/^(?:19|20)\d{2}$/.test(m[2])) out.push({ kind: m[1] ? 'ser' : 'no', n: String(+m[2]), en: true, at: m.index, end: m.index + m[0].length });   // (Serial No. 10: 통권)
   for (const m of line.matchAll(/[』」]\s*\.?\s*(\d{1,4})\s*\(\s*(\d{1,3})\s*\)(?:\s*\.?\s*(\d{1,5})\s*[-–~∼]\s*(\d{1,5}))?/g)) {   // 『신앙과 학문』. 26(2). 163-191.
     const a = m.index + m[0].indexOf(m[1]);
-    out.push({ kind: 'vol', n: String(+m[1]), unit: '권', colon: true, at: a, end: a + m[1].length });
+    out.push({ kind: 'vol', n: String(+m[1]), unit: '', colon: true, at: a, end: a + m[1].length });
     out.push({ kind: 'no', n: String(+m[2]), colon: true, at: a + m[1].length, end: m.index + m[0].length, fp: m[3] ? String(+m[3]) : '', lp: m[4] ? String(+m[4]) : '' });
   }
   for (const m of line.matchAll(/,\s*(\d{1,4}):(\d{1,3}),\s*(\d{1,5})\s*[-–~∼]\s*(\d{1,5})/g)) {   // , 19:2, 159-184
@@ -75,7 +77,7 @@ function groups(line) {
     const joins = g && /^[\s,.:()（）·]*$/.test(gap) && !(t.kind === 'vol' && (g.vol || g.no)) && !(t.kind === 'no' && g.no) && !(t.kind === 'ser' && g.ser);
     if (!joins) { g = { at: t.at, end: t.end, vol: '', unit: '', no: '', ser: '', en: !!t.en, colon: !!t.colon }; out.push(g); }
     if (t.kind === 'vol') { g.vol = t.n; g.unit = t.unit; }
-    if (t.kind === 'no') { g.no = t.n; if (t.fp) { g.fp = t.fp; g.lp = t.lp; } }
+    if (t.kind === 'no') { g.no = t.n; g.lone = !!t.lone; if (t.fp) { g.fp = t.fp; g.lp = t.lp; } }
     if (t.kind === 'ser') g.ser = t.n;
     g.end = t.end;
     g.je = g.je || !!t.je;
@@ -233,7 +235,7 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
         const nextG = groups(line).find((x) => x.at > g.at && ((x.vol && g.vol && x.vol !== g.vol) || (x.no && g.no && x.no !== g.no)));   // another issue laid over this one
         const pages = g.fp ? { fp: g.fp, lp: g.lp } : pagesIn(nextG ? line.slice(g.end, nextG.at) : after);
         const score = zone + (kn ? 3 : 0) + (bracket ? 1 : 0) + (date ? 1 : 0) + (pages ? 1 : 0) + (/[가-힣]/.test(name) ? 1 : 0) - (fn ? 12 : 0);
-        cands.push({ name, from, bracket, known: kn, page: pi + 1, line: li, zone, footnote: fn, vol: g.vol, unit: g.unit, no: g.no, ser: g.ser, date, pages, score, text: line });
+        cands.push({ name, from, bracket, known: kn, page: pi + 1, line: li, zone, footnote: fn, vol: g.vol, unit: g.unit, no: g.no, lone: !!g.lone, ser: g.ser, date, pages, score, text: line });
       }
     });
   });
@@ -262,15 +264,17 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
   const same = cands.filter((c) => nameKey(c.name) === nameKey(best.name) && !c.footnote);
   const asPrinted = same.find((c) => c.from !== 'colon' && c.zone) || same.find((c) => c.from !== 'colon') || best;
   const pick = (k) => best[k] || (same.find((c) => c[k] && (k !== 'vol' || !best.no || c.no === best.no)) || {})[k] || '';
-  const out = { found: true, journal: asPrinted.name, vol: best.vol || (best.no ? pick('vol') : ''), unit: best.unit || pick('unit'), no: best.no || pick('no'), ser: pick('ser'),
+  const out = { found: true, journal: asPrinted.name, vol: best.vol || (best.no ? pick('vol') : ''), unit: best.unit || pick('unit'), no: best.no || pick('no'), lone: !best.vol && !!best.lone, ser: pick('ser'),
     date: best.date || (same.find((c) => c.date && c.date.m) || same.find((c) => c.date) || {}).date || null, pages: best.pages || (same.find((c) => c.pages) || {}).pages || null, doi, evidence: [] };
   // the DOI agreeing with the printed issue; and then filling the year/month when nothing printed one
   if (dpBest) {
     const d = dpBest;
     const agree = d.no === out.no && (!out.vol || d.vol === out.vol || (d.vol === '1' && !out.vol));
     out.evidence.push(agree ? 'DOI agrees' : `DOI says ${d.vol || ''}/${d.no} (not used)`);
-    if (agree && !out.date && d.y) out.date = { y: d.y, m: d.m || '', d: '' };
-    if (agree && out.date && !out.date.m && d.m && out.date.y === d.y) out.date = { ...out.date, m: d.m };
+    // (its year and month are no date of their own — a DOI's digits are a code, read wrong as often as right — only what
+    // backs up a printed date: doiDate)
+    out.doiAgrees = agree;
+    if (agree && d.y) out.doiDate = { y: d.y, m: d.m || '' };
     if (agree && !out.pages && d.tail && !/^0/.test(d.tail) && +d.tail > 0) out.pages = { fp: String(+d.tail), lp: '' };
   }
   // page 1's own printed page number (- 19 -, －39－) when no range was printed, and over a range that disagrees with it
@@ -279,6 +283,10 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
   else if (out.pages && pn && out.pages.fp !== pn && Math.abs(+out.pages.fp - +pn) > 1) { out.evidence.push(`printed range ${out.pages.fp}-${out.pages.lp} disagrees with the page numbers (${pn})`); out.pages = { fp: pn, lp: '' }; }
   out.cite = citeText(out);
   out.from = `p${best.page}: ${best.text}`;
+  // every other place the paper prints this journal (not a footnote's): a running head or foot that names it again, with the
+  // issue and date it gives there — another witness only where its line is another (a running head repeated on each page is one)
+  out.mentions = same.filter((c) => c !== best).map((c) => ({ page: c.page, zone: c.zone, vol: c.vol, no: c.no, ser: c.ser, date: c.date, text: c.text }));
+  out.at = { page: best.page, zone: best.zone, text: best.text };
   out.cands = cands.slice(0, 6).map((c) => `${c.score}: p${c.page} "${c.name}" ${c.vol}${c.unit} ${c.no}호${c.ser ? ' 통권' + c.ser : ''} date=${c.date ? c.date.y + '-' + c.date.m : '-'}${c.footnote ? ' (footnote)' : ''}`);
   return out;
 }
@@ -315,9 +323,15 @@ function fromSignature(P, signatures, doi) {
   }
   return { found: false, why: 'no journal printed with a volume or issue', doi };
 }
-// the issue as the shelf writes it: 제13권 제1호 · 제19집 제2호 · 제24호 · 제73권 제2호 (통권 제764호)
-export function issueText(c) {
-  const v = c.vol ? `제${c.vol}${c.unit || '권'}` : '', n = c.no ? `제${c.no}호` : '';
+// the issue as the shelf writes it: 제13권 제1호 · 제19집 제2호 · 제24호 · 제73권 제2호 (통권 제764호). A volume printed with no
+// unit (Vol. 19, No. 2; 19:2; 26(2)) takes the unit the journal numbers by (unitOf: naming.issueUnit), and is written as
+// printed when that is not known; a lone Vol. N is a 제N호 only in a journal numbered by its issues alone
+export function issueText(c, unitOf = null) {
+  const u = c.unit || (unitOf ? unitOf(c.journal) : '') || '';
+  if (c.lone && !c.vol && c.no) { const one = u === '호' ? `제${c.no}호` : u ? `제${c.no}${u}` : `Vol. ${c.no}`; return c.ser ? `${one} (통권 제${c.ser}호)` : one; }
+  if (c.vol && !u) return [`Vol. ${c.vol}`, c.no && `No. ${c.no}`].filter(Boolean).join(', ') + (c.ser ? ` (통권 제${c.ser}호)` : '');
+  if (c.vol && u === '호' && !c.unit) { const one = `제${c.no || c.vol}호`; return c.ser ? `${one} (통권 제${c.ser}호)` : one; }   // (Vol. 1, No. 64 of 사법: 제64호)
+  const v = c.vol ? `제${c.vol}${u}` : '', n = c.no ? `제${c.no}호` : '';
   const main = [v, n].filter(Boolean).join(' ');
   return c.ser ? (main ? `${main} (통권 제${c.ser}호)` : `통권 제${c.ser}호`) : main;
 }

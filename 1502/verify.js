@@ -6,26 +6,47 @@
 // what is printed: it picks between two printed issues (two journals' headers laid one over the other), and no volume,
 // issue or month is ever taken from its digits (선거연구's …/nec.2026.1.24.003 is 제24호 of 2026: no 제1권, no January).
 // A society that is the journal's printer (박영사, 법문사 …) gives way to the society KCI names for the journal.
-import * as naming from './naming.js?v=1e8e7ec710';
-import { glyphs, stripLinks, notPubDates, doisIn as doisOfText, doiParts } from './cite.js?v=1e8e7ec710';
+// What one witness alone says — a printed issue or month with no DOI to bear it out (it may be a running head's citation of
+// another issue), KCI's society for the journal — is not written: it is returned as a suggestion (suggest), for the owner to
+// take with one tap.
+import * as naming from './naming.js?v=bcef5b47ca';
+import { glyphs, stripLinks, notPubDates, doisIn as doisOfText, doiParts } from './cite.js?v=bcef5b47ca';
 
 const squash = (s) => naming.hangulize(String(s || '')).replace(/\s+/g, '');
 const PRINTERS = /^(?:박영사|법문사|관악사|피앤씨미디어|한국학술정보|경인문화사|세창출판사|진원사|삼영사|신영사|오래|도서출판\s*\S+|\(주\)\s*\S+)$/;
 const SOCIETY = /(?:학회|연구회|협회|학술원|연구소|연구원|센터|재단|위원회|재판소|법원|법조협회)$/;
 
-// the DOIs printed on page 1, anywhere on it (pdf.js can give the head's DOI last), less a numbered footnote's, which cites
-// another paper (analyze.pageText sets the notes after a blank line, each starting with its number); and the issue each names
+// the DOIs page 1 prints as its own (pdf.js can give the head's DOI last), and the issue each names. Never a note's, whatever
+// its mark (1), *, †) and its wrapped lines (…, 1-30면(\nhttps://doi.org/…)을 수정·보완한 것이다): a DOI in brackets, on a line
+// citing a work, or with the sentence going on after it cites another paper. Below the text (analyze.pageText sets the notes
+// and the foot after a blank line) only a DOI standing alone or with the foot's own words (DOI: …, Received, 투고일, ISSN, ©)
 function doisIn(p1) {
-  const t = glyphs(p1), at = t.indexOf('\n\n');
-  const notes = at < 0 ? '' : t.slice(at).split('\n').filter((l) => !/^\s*\d{1,3}\)?(?:\s|[^\d.\s])/.test(l)).join('\n');
-  return doisOfText((at < 0 ? t : t.slice(0, at)) + '\n' + notes).map((doi) => { const x = doiParts(doi) || {}; return { doi, y: x.y || '', vol: x.vol || '', no: x.no || '' }; });
+  const t = glyphs(p1), at = t.indexOf('\n\n'), out = [];
+  t.split('\n').forEach((line, i, all) => {
+    const below = at >= 0 && all.slice(0, i).join('\n').length >= at;
+    if (/^\s*(?:\d{1,3}\s*\)|\(\d{1,3}\)|[*†‡※⁎∗])/.test(line)) return;
+    for (const doi of doisOfText(line)) {
+      const k = line.indexOf(doi), before = k < 0 ? line : line.slice(0, k), after = k < 0 ? '' : line.slice(k + doi.length);
+      if (/\(\s*(?:(?:https?:\/\/)?(?:dx\.)?doi\.org\/|doi\s*:?\s*)?$/i.test(before)) continue;
+      // (a work cited: its title in quotes, or in brackets beside the journal's, or its author first — 홍길동, … — not the
+      // head's own ｢저스티스｣ 통권 제198호(2023. 10), 81~132면 https://doi.org/…)
+      if (/[“”"]|[「『][^」』]*[」』][^「『]*[「『]|^\s*[가-힣]{2,4}\s*(?:외\s*)?,/.test(before)) continue;
+      if (/^\s*\)|^\s*[을를에의]|^\s*(?:참조|등)/.test(after)) continue;
+      // (a DOI that begins its line, after a line not ended: that note's wrapped line)
+      const prev = all.slice(0, i).reverse().find((l) => l.trim()) || '';
+      if (below && /^\s*(?:(?:https?:\/\/)?(?:dx\.)?doi\.org\/)?$/i.test(before) && !/[.。]\s*$/.test(prev)) continue;
+      if (below && !/^\s*[.,]?\s*(?:$|Received|Accepted|Available|Published|투고일|접수일|논문접수|심사|게재|ISSN|\d{4}-\d{3}[\dX]|©|Copyright)/i.test(after)) continue;
+      if (!out.includes(doi)) out.push(doi);
+    }
+  });
+  return out.map((doi) => { const x = doiParts(doi) || {}; return { doi, y: x.y || '', vol: x.vol || '', no: x.no || '' }; });
 }
 // "제26권 제1호", "제52집 제3호", "제 호2" (digits set apart), "第11卷 第3號" (hangulized first) → { vol, unit, no }
 function issueAt(s) {
   const t = s.replace(/제\s*호\s*(\d+)/g, '제$1호');
   let m = /제\s*(\d+)\s*([권집])\s*(?:제\s*)?(\d+)\s*호/.exec(t);
   if (m) return { vol: String(+m[1]), unit: m[2], no: String(+m[3]), len: m.index + m[0].length, at: m.index };
-  m = /(?:^|[^통권\d])제\s*(\d+)\s*호/.exec(t);
+  m = /(?<!통권\s*(?:제\s*)?)(?<!\d)제\s*(\d+)\s*호/.exec(t);   // (통권 제198호 is a serial number, no 제198호)
   if (m) return { vol: '', unit: '', no: String(+m[1]), len: m.index + m[0].length, at: m.index };
   return null;
 }
@@ -55,13 +76,16 @@ function printedIn(text, journal) {
   return out;
 }
 const volNo = (issue) => { const v = /(\d+)\s*[권집]/.exec(issue || ''), n = /(?:^|[^통권\d])(?:제\s*)?(\d+)\s*호/.exec(String(issue || '').replace(/통권\s*(?:제\s*)?\d+\s*호/, '')); return { vol: v ? String(+v[1]) : '', no: n ? String(+n[1]) : '' }; };
-const issueText = (vol, no, ser, unit) => (vol ? `제${vol}${unit || '권'}` : '') + (no ? `${vol ? ' ' : ''}제${no}호` : '') + (ser ? ` (통권 제${ser}호)` : '');   // (권 or 집, as printed)
+// (권 or 집 as printed, else as the journal numbers; none known: nothing written)
+const issueText = (vol, no, ser, unit) => (vol && !unit ? '' : (vol ? `제${vol}${unit}` : '') + (no ? `${vol ? ' ' : ''}제${no}호` : '') + (ser ? ` (통권 제${ser}호)` : ''));
 
 // line: { journal, society, issue, date }; p1, p2: the text of pages 1 and 2; kciJournal: the journal as KCI knows it
-// ({ k, p }) or null. → { line, why: [...] } (line unchanged and why empty when the paper bears the line out)
-export function check(line0, p1, p2, kciJournal) {
+// ({ k, p }) or null. → { line, why: [...], suggest } (line unchanged and why empty when the paper bears the line out;
+// suggest: { issue?, date?, society? } — what is printed or listed but borne out by nothing else: never written).
+// keep: { issue, date } — parts two witnesses confirmed (biblio.confirm): never changed here, another reading only offered
+export function check(line0, p1, p2, kciJournal, keep = {}) {
   const line = { journal: '', society: '', issue: '', date: '', ...(line0 || {}) };
-  const why = [];
+  const why = [], suggest = {};
   const year = (/^(\d{4})/.exec(line.date || '') || [])[1] || '';
   // the DOIs on page 1, when they all name one issue: this paper's (only to tell which printed issue is this paper's)
   const ds = doisIn(p1).filter((d) => d.no);
@@ -75,18 +99,25 @@ export function check(line0, p1, p2, kciJournal) {
     const ser = (/통권\s*(?:제\s*)?(\d+)\s*호/.exec(line.issue || '') || [])[1] || '';
     // the printed issue is the line's (a single number printed, 제720호, where the line has volume and issue, is no disagreement)
     let ours = !((pr.vol && have.vol !== pr.vol) || (pr.no && have.no !== pr.no)) || (!pr.vol && !!have.vol);
-    // another issue printed: it fills a line that names none, and replaces the line's only when the DOI bears it out (a
-    // footnote can cite another issue of the same journal with its month)
-    if (!ours && ((!have.vol && !have.no) || agrees(pr))) { line.issue = issueText(pr.vol, pr.no, ser, pr.unit); why.push(`권호: 논문에 ${issueText(pr.vol, pr.no, '', pr.unit)}`); ours = true; }
-    if (ours && line.date.slice(0, 7) !== pr.ym) { line.date = pr.ym; why.push(`발간: 논문에 ${pr.ym}`); }
+    // another issue printed: it fills or replaces the line's only when the paper's own DOI bears it out (a footnote or a
+    // running head can cite another issue of the same journal with its month); else it is a suggestion
+    const unit = pr.unit || naming.issueUnit(line.journal);
+    // (the line's 통권 goes with its own issue: another issue printed is given without it)
+    const printed = issueText(pr.vol, pr.no, ours || !line.issue ? ser : '', unit);
+    if (!ours && agrees(pr) && printed && !keep.issue) { line.issue = printed; why.push(`권호: 논문에 ${issueText(pr.vol, pr.no, '', unit)}`); ours = true; }
+    else if (!ours && printed) suggest.issue = printed;
+    // the month printed with the line's own issue: written when the DOI bears that issue out, else suggested
+    if (ours && line.date.slice(0, 7) !== pr.ym) {
+      if (agrees(pr) && (!year || pr.ym.startsWith(year)) && !keep.date) { line.date = pr.ym; why.push(`발간: 논문에 ${pr.ym}`); } else suggest.date = pr.ym;
+    }
   }
   // 2. a printer named as the society, or none: the journal's society, as KCI names it (not a name any university's
   // institute has, like 법학연구소 alone)
   const generic = (p) => /^(?:법학연구소|법학연구원|법학연구센터|사회과학연구소|사회과학연구원|연구소|연구원)$/.test(String(p).replace(/\s+/g, ''));
   if (kciJournal && kciJournal.p && SOCIETY.test(kciJournal.p) && !generic(kciJournal.p) && (!line.society || PRINTERS.test(line.society.trim()))) {
-    if (line.society !== kciJournal.p) { why.push(`학회: ${line.society || '(없음)'} → ${kciJournal.p}`); line.society = kciJournal.p; }
+    if (line.society !== kciJournal.p) suggest.society = kciJournal.p;   // (KCI's list alone: a suggestion)
   }
-  return { line, why };
+  return { line, why, suggest };
 }
 // the DOIs printed on page 1 (for a line with no journal yet: Crossref names it)
 export const doisOf = (p1) => doisIn(p1).map((d) => d.doi);

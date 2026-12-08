@@ -130,6 +130,34 @@ x = await ops([{ op: 'updateFile', id, set: { paper: { journal: '홍익법학', 
 ok(!x.body.index.files[0].paper, 'and kept with none');
 x = await ops([{ op: 'updateFile', id, set: { paperLock: false } }]);
 ok(!x.body.index.files[0].paperLock, 'unlocked: back to the automatic reading');
+// nameLock: a name given by hand is not replaced by an automatic one (only a set carrying nameLock changes it)
+x = await ops([{ op: 'updateFile', id, set: { name: '홍길동_기본권 제한.pdf' } }]);
+ok(x.body.index.files[0].name === '홍길동_기본권 제한.pdf' && !x.body.index.files[0].nameLock, 'an automatic name taken while unlocked');
+x = await ops([{ op: 'updateFile', id, set: { name: '기본권 제한 (손으로).pdf', nameLock: true } }]);
+ok(x.body.index.files[0].name === '기본권 제한 (손으로).pdf' && x.body.index.files[0].nameLock === true, 'a hand rename sets nameLock');
+let mod0 = x.body.index.files[0].modified;
+x = await ops([{ op: 'updateFile', id, set: { name: '김철수_다른 제목.pdf' } }]);
+ok(x.body.index.files[0].name === '기본권 제한 (손으로).pdf' && x.body.results[0].nameLocked === true && x.body.index.files[0].modified === mod0, 'a locked name is not replaced by an automatic one');
+x = await ops([{ op: 'updateFile', id, set: { name: '기본권 제한.pdf', nameLock: true } }]);
+ok(x.body.index.files[0].name === '기본권 제한.pdf', 'the owner renames a locked file again');
+x = await ops([{ op: 'updateFile', id, set: { nameLock: false } }]);
+ok(!x.body.index.files[0].nameLock, 'nameLock: false unlocks the name');
+// suggest: strings only, bounded; null clears it; no change of the paper
+mod0 = x.body.index.files[0].modified;
+x = await ops([{ op: 'updateFile', id, set: { suggest: { name: '홍길동_기본권 제한\u202e', paper: { journal: '공법연구', issue: 7, date: '2023-02', extra: 'x' }, why: ['이름: 첫 쪽 · 국회도서관 일치 안 함', 42, 'x'.repeat(500)], at: Date.now() + 9e9, evil: '<script>' } } }]);
+let g = x.body.index.files[0].suggest;
+ok(g && g.name === '홍길동_기본권 제한' && g.paper.journal === '공법연구' && g.paper.issue === '7' && g.paper.date === '2023-02' && !('extra' in g.paper) && !('evil' in g), 'a suggestion kept, sanitised');
+ok(g && g.why.length === 2 && g.why[1].length === 120 && g.at <= Date.now(), 'its reasons: strings only, each bounded; its time never ahead');
+ok(x.body.index.files[0].modified === mod0, 'a suggestion is no change of the paper');
+x = await ops([{ op: 'updateFile', id, set: { suggest: { why: ['x'] } } }]);
+ok(!x.body.index.files[0].suggest, 'a suggestion with nothing in it clears it');
+x = await ops([{ op: 'updateFile', id, set: { suggest: { drop: true, why: Array(40).fill('발간 연도') } } }]);
+ok(x.body.index.files[0].suggest && x.body.index.files[0].suggest.drop === true && x.body.index.files[0].suggest.why.length === 12, 'a suggestion to take the line off; at most 12 reasons');
+x = await ops([{ op: 'updateFile', id, set: { suggest: ['a'] } }]);
+ok(!x.body.index.files[0].suggest, 'a malformed suggestion clears it');
+x = await ops([{ op: 'updateFile', id, set: { suggest: { name: 'a', paper: { journal: 'b' } } } }]);
+x = await ops([{ op: 'updateFile', id, set: { suggest: null } }]);
+ok(!x.body.index.files[0].suggest, 'suggest: null clears it');
 x = await ops([{ op: 'updateFile', id, set: { stars: -3 } }]);
 ok(x.body.index.files[0].stars === -3 && x.body.index.files[0].rated > 0, '✓ (done with) kept as -3');
 x = await ops([{ op: 'updateFile', id, set: { stars: -4 } }]);
@@ -1229,6 +1257,41 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   ok((await call('/lib', {}, TL)).status === 423, '…then locked');
   ok((await call('/logout', { method: 'POST' }, TL)).status === 200 && (await call('/me', {}, TL)).status === 401, 'a locked device can still sign itself out');
   Date.now = realNow;
+}
+
+// a file the app of two witnesses (op.v 2) has added: an older app's automatic name or line (no version) is refused; the
+// owner's locks, and this app's own sets, are taken
+{
+  const vid = hex(Buffer.from('v2-guard-' + Date.now()));
+  const f0 = (y) => y.body.index.files.find((q) => q.id === vid);
+  let y = await ops([{ op: 'addFile', v: 2, file: { id: vid, name: 'KCI_FI003.pdf', orig: 'KCI_FI003.pdf', folder: null, size: 10 } }]);
+  ok(f0(y) && f0(y).v2 === true, 'v2: a file this app adds is marked');
+  const m0 = f0(y).modified;
+  y = await ops([{ op: 'updateFile', id: vid, set: { name: '김대_추측한 제목.pdf' } }]);
+  ok(f0(y).name === 'KCI_FI003.pdf' && y.body.results[0].old === true && f0(y).modified === m0, 'v2: an older app\'s unmarked name is refused');
+  y = await ops([{ op: 'updateFile', id: vid, set: { paper: { journal: '공법연구', issue: '제1집 제1호', date: '2020-01' } } }]);
+  ok(!f0(y).paper && y.body.results[0].old === true, 'v2: an older app\'s unmarked line is refused');
+  y = await ops([{ op: 'updateFile', id: vid, v: 2, set: { paper: { journal: '공법연구', issue: '제48집 제2호', date: '2019-12' } } }]);
+  ok(f0(y).paper && f0(y).paper.issue === '제48집 제2호', 'v2: this app\'s confirmed line is taken');
+  y = await ops([{ op: 'updateFile', id: vid, set: { paper: null } }]);
+  ok(f0(y).paper && f0(y).paper.issue === '제48집 제2호' && y.body.results[0].old === true, 'v2: nor cleared by an older app (its clearRefuted)');
+  y = await ops([{ op: 'updateFile', id: vid, v: 2, set: { name: '김대인_산업단지 관련법제.pdf' } }]);
+  ok(f0(y).name === '김대인_산업단지 관련법제.pdf', 'v2: this app\'s confirmed name is taken');
+  y = await ops([{ op: 'updateFile', id: vid, set: { name: '손으로 고친 이름.pdf', nameLock: true } }]);
+  ok(f0(y).name === '손으로 고친 이름.pdf' && f0(y).nameLock === true, 'v2: a hand rename (nameLock) is still taken');
+  const uid = hex(Buffer.from('v1-file-' + Date.now()));
+  y = await ops([{ op: 'addFile', file: { id: uid, name: 'old.pdf', folder: null, size: 10 } }]);
+  y = await ops([{ op: 'updateFile', id: uid, set: { name: '홍길동_옛 앱.pdf' } }]);
+  ok(y.body.index.files.find((q) => q.id === uid).name === '홍길동_옛 앱.pdf', 'a file no v2 app has touched: an older app\'s name still taken');
+  // the same PDF again out of the trash: no old lock on a new name, no old suggestion
+  y = await ops([{ op: 'updateFile', id: vid, v: 2, set: { suggest: { name: '김대인_다른 제목', why: ['name:첫 쪽만'] } } }]);
+  ok(f0(y).suggest && f0(y).suggest.name, 'a suggestion before the trash');
+  y = await ops([{ op: 'trashFile', id: vid }]);
+  y = await ops([{ op: 'addFile', v: 2, file: { id: vid, name: 'KCI_FI003.pdf', orig: 'KCI_FI003.pdf', folder: null, size: 10 } }]);
+  ok(y.body.results[0].ok && !f0(y).trashed && f0(y).name === 'KCI_FI003.pdf' && !f0(y).nameLock && !f0(y).suggest, 're-added from the trash: no old nameLock, no old suggestion');
+  y = await ops([{ op: 'updateFile', id: vid, set: { name: '같은 이름.pdf', nameLock: true } }, { op: 'trashFile', id: vid }]);
+  y = await ops([{ op: 'addFile', v: 2, file: { id: vid, name: '같은 이름.pdf', folder: null, size: 10 } }]);
+  ok(f0(y).nameLock === true, 're-added under the very name locked: the lock stays');
 }
 
 // devices: sign another device out, then sign out

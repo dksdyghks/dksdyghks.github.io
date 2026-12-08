@@ -7,8 +7,8 @@
 // Input: page objects as made by pdfkit.pageItems(): { W, H, items: [{ s, x, y, w, h }] } (y grows downward).
 // Where it was published is read by cite.js from every line of the first pages (running heads too), the reading here by
 // position standing in when cite.js finds nothing.
-import { PAIRS } from './hanja.js?v=1e8e7ec710';
-import { printedCitation, issueText as citeIssue, dateText, glyphs, cleanName, plausibleName, notPubDates, stripLinks, nameKey } from './cite.js?v=1e8e7ec710';
+import { PAIRS } from './hanja.js?v=bcef5b47ca';
+import { printedCitation, issueText as citeIssue, dateText, glyphs, cleanName, plausibleName, notPubDates, stripLinks, nameKey } from './cite.js?v=bcef5b47ca';
 
 // ---------------------------------------------------------------- hanja → hangul
 let HANJA = null;
@@ -22,7 +22,7 @@ function initialRule(syl) {   // 두음법칙 for the first syllable of a word: 
   const L2 = L === 5 ? (iotized ? 11 : 2) : (L === 2 && iotized ? 11 : L);   // ㄹ→ㅇ/ㄴ, ㄴ→ㅇ
   return String.fromCharCode(0xAC00 + L2 * 588 + V * 28 + T);
 }
-const WORD_START = /[論](?=[叢集文壇考])/;   // 論叢 論集 論文 論壇 論考 begin a word of their own (法學論叢 → 법학논총)
+const WORD_START = /[論](?=[叢集文壇考攷])/;   // 論叢 論集 論文 論壇 論考 論攷 begin a word of their own (法學論叢 → 법학논총, 法學論攷 → 법학논고)
 // In running text a few hanja are read otherwise than the standard's first reading (a person's name keeps it: 金 is 김 in a
 // name, 금 in 賃金·金融·罰金), and some words are read as a whole.
 const TEXT_READ = { 率: '률', 宅: '택', 金: '금' };
@@ -115,7 +115,9 @@ const TITLE_PHRASE = /(?:에\s*관한|에\s*대한|고찰|검토|방안|쟁점|�
 // words that begin with a surname's syllable and stand where a name can (before an institution: 최근 대법원 …, 국립 부경대학교 …;
 // a field before a degree: 정치학 박사), but are no one's name
 const NOT_NAME = new Set(('한국 우리 최근 국가 국립 국제 국회 국군 국방 공군 육군 해군 공립 사립 공공 민간 서울 부산 지방 전국 연방 영국 독일 유럽 '
-  + '대한 평시 현행 기존 주요 독립 독립적 정치학 경제학 경영학 사회학 국제학 경찰학').split(' '));
+  + '대한 평시 현행 기존 주요 독립 독립적 정치학 경제학 경영학 사회학 국제학 경찰학 '
+  // (what a conference or a file names instead of its author: 발표문_…, 토론문_…, 자료_…, 기조연설, 사회자)
+  + '자료 기조 기조연설 기조발제 기조강연 사회 사회자 주제 주제발표 좌장 판례 서평 논평 지정토론 종합토론 발표 발표자 발제 발제자 토론 토론자 축사 인사말').split(' '));
 function koreanName(n) {
   if (!/^[가-힣]{2,5}$/.test(n) || isHeading(n) || NOT_NAME.has(n)) return false;
   if (SURNAMES2.has(n.slice(0, 2))) return n.length >= 3;
@@ -283,7 +285,14 @@ function pickTitle(ls, body, H, korean) {
   if (letters(title) < 4 || title.length > 160 || isHeading(title)) return null;
   // y: where the title block starts (the header is what stands above it; a running head repeating the title is not it)
   if (misread(title)) return { title: '', misread: title, end: z, y: ls[a].y };   // the letters were read wrong: no title from it, but the author line below is still found
-  return { title, end: z, y: ls[a].y };
+  // a second title-sized block just under this one (a session's theme or a 특집's name set large above the paper's own title):
+  // which of the two is the paper's, the page alone does not tell
+  // (not the title's own subtitle, its lines read together: 인공지능 로봇에 의해 … 책임귀속을 / 고려하여, its dash a font's mark)
+  const blockOf = (L) => { const out = [L.s]; for (let k = ls.indexOf(L) + 1, last = L; k < ls.length; k++) { const M = ls[k]; if (MARK_ONLY.test(M.s)) continue;
+    if (Math.abs(M.h - L.h) <= L.h * 0.12 && M.y - last.y <= L.h * 2.6 && !(korean && hangulShare(M.s) < 0.3)) { out.push(M.s); last = M; } else break; } return out.join(' ').trim(); };
+  const subtitle = (L) => { const b = blockOf(L); return isSubtitle(b) || PHRASE_END.test(b.replace(/[\s*†)）\-–—―]+$/, '')); };
+  const rival = cand.find((L) => ls.indexOf(L) > z && L.h >= top.h * 0.75 && L.y - ls[z].y <= top.h * 8 && !authorsOf(L.s) && !/^\s*(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+|[IVX]{1,4}|\d{1,2})\s*[.)]\s*\S/.test(L.s) && !subtitle(L));
+  return { title, end: z, y: ls[a].y, rival: rival ? cleanTitle(rival.s) : '' };
 }
 // letters a scan reader got wrong (한-8ㅁ 87^의 …): a loose consonant or vowel, or signs no title uses
 const misread = (t) => /[가-힣]/.test(t) && /[\u3131-\u3160\u3162\u3163^|\\{}@#$%=+<>]/.test(t);
@@ -417,6 +426,23 @@ function findAuthors(ls, from, body, H, korean) {
   }
   return null;
 }
+// a byline that says more than the names read from it (page 1's text, the names kept): a translator's or an editor's mark
+// (로베르트 알렉시 지음 / 김 대 인 옮김: the one named is no author), or another person named with a role beside them
+// (이 영 희 · 박 철 수 (공동연구원), 사회: 이 영 희) — '' when it says no more
+export function bylineDoubt(text, names) {
+  const ls = String(text || '').split('\n').map((l) => l.trim());
+  const i = ls.findIndex((l) => l.length <= 90 && (names || []).some((n) => nameIn(n, l)));
+  if (i < 0) return '';
+  const block = ls.slice(Math.max(0, i - 1), i + 3).filter((l) => l && l.length <= 90);
+  if (block.some((l) => /(?:옮김|번역|편역|엮음|감수|譯|編)\s*[*†‡\d)]*$|[가-힣]\s+(?:역|편)\s*[*†‡\d)]*$|(?:옮긴이|역자|번역자|편자|엮은이)\s*[:：)]/.test(l))) return '옮긴이·엮은이 표시';
+  const kept = new Set(names || []);
+  for (const l of block) {
+    if (!/공동연구원|연구책임자|책임연구원|공동저자|교신저자|공저자|연구보조원|연구진|(?:사회|좌장|토론|발표|발제)(?:자)?\s*[:：]/.test(l)) continue;
+    const flat = l.replace(/[(（[][^)）\]]*[)）\]]/g, ' ').replace(/(^|[^가-힣])([가-힣])\s([가-힣])(?:\s([가-힣]))?(?=$|[^가-힣])/g, '$1$2$3$4');
+    if (flat.split(/[^가-힣]+/).some((w) => w && !kept.has(w) && koreanName(w))) return '다른 사람도 이름이 있음';
+  }
+  return '';
+}
 export const authorText = (names) => (names.length === 1 && !names.etal ? names[0] : names.length === 2 && !names.etal ? names.join('·') : names[0] + ' 외');   // (etal: 홍길동 외 3인)
 
 // ---------------------------------------------------------------- where it was published
@@ -452,6 +478,29 @@ function knownJournal(name) { const k = squash(name); return JOURNALS.find(([j])
 // 8차: the society of a journal known here for certain ('가천법학' → '가천대학교 법학연구소'), or '' — for a shelf line read
 // before the journal was known (the app may fill the society it lacks from it)
 export function journalSociety(name) { const k = knownJournal(String(name || '').replace(/[「」『』]/g, '').trim()); return (k && k[1]) || ''; }
+// how a journal numbers its volumes: 집 (공법연구 제50집 제3호), 권 (헌법학연구 제30권 제1호), or by its issues alone (행정법연구
+// 제68호) — as the journals print it (checked on their own pages); '' when it is not known (a name many journals share, 법학논총,
+// is none of these). The app adds what the shelf's own papers print (learnIssueUnit).
+const unitKey = (s) => hangulize(String(s || '')).replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase();
+const UNITS = new Map([
+  ['공법연구', '집'], ['토지공법연구', '집'], ['헌법논총', '집'], ['중앙법학', '집'], ['입법학연구', '집'], ['법과 정책연구', '집'], ['법과 정책', '집'],
+  ['국제거래법연구', '집'], ['민사법연구', '집'], ['국제법무', '집'],
+  ['헌법학연구', '권'], ['공법학연구', '권'], ['미국헌법연구', '권'], ['세계헌법연구', '권'], ['법조', '권'], ['서울대학교 법학', '권'], ['지방자치법연구', '권'],
+  ['환경법연구', '권'], ['한국정당학회보', '권'], ['가천법학', '권'], ['성균관법학', '권'], ['강원법학', '권'], ['경희법학', '권'], ['홍익법학', '권'], ['언론과 법', '권'],
+  ['경제규제와 법', '권'], ['비교사법', '권'], ['동북아법연구', '권'], ['입법과 정책', '권'], ['아주법학', '권'], ['이화여자대학교 법학논집', '권'], ['재산법연구', '권'],
+  ['영남법학', '권'], ['서울법학', '권'], ['원광법학', '권'], ['인문사회21', '권'], ['서강법률논총', '권'], ['신앙과 학문', '권'], ['명지법학', '권'],
+  ['항공우주정책·법학회지', '권'], ['행정판례연구', '권'],
+  ['행정법연구', '호'], ['유럽헌법연구', '호'], ['행정법학', '호'], ['사법', '호'], ['저스티스', '호'], ['인권과 정의', '호'], ['동아법학', '호'], ['선거연구', '호'],
+  ['민주법학', '호'], ['법제연구', '호'], ['통일과 법률', '호'], ['민사법학', '호'], ['입법과 혁신', '호'], ['인도법논총', '호'], ['일감법학', '호'],
+].map(([j, w]) => [unitKey(j), w]));
+export const issueUnit = (journal) => UNITS.get(unitKey(journal)) || '';
+// a unit learnt from an issue a paper prints with its journal's name (제19집 제2호 → 집; 제68호 alone → 호); one known stays
+export function learnIssueUnit(journal, issue) {
+  const k = unitKey(journal), m = /제\s*\d+\s*([권집])/.exec(String(issue || ''));
+  if (!k || UNITS.has(k)) return;
+  if (m) UNITS.set(k, m[1]);
+  else if (/^제\s*\d+\s*호$/.test(String(issue || '').trim())) UNITS.set(k, '호');
+}
 // 8차: a paper's line that names its journal but no volume or issue (권호 확인 필요): the app marks it from this
 export const issuePartial = (info) => !!(info && info.journal && !String(info.issue || '').trim());
 function knownJournalAt(line) {   // a line that starts with a known journal's name (a header like 「경제규제와 법(Journal of …)」 or a footer)
@@ -469,27 +518,23 @@ function dateIn(s0) {
   return null;
   function ok(y, mo, d) { return y >= 1950 && y <= 2100 && mo >= 1 && mo <= 12 ? `${y}-${String(mo).padStart(2, '0')}${d >= 1 && d <= 31 ? '-' + String(d).padStart(2, '0') : ''}` : null; }
 }
-function dateInDoi(s) {   // …/plj.20.3.201908.012 → 2019-08
-  const m = /(?:doi\.org\/|doi:?\s*)[^\s]*?[./](\d{4})(\d{2})[./]\d/i.exec(s);
-  if (!m) return null;
-  const y = +m[1], mo = +m[2];
-  return y >= 1950 && y <= 2100 && mo >= 1 && mo <= 12 ? `${y}-${String(mo).padStart(2, '0')}` : null;
-}
-function yearInDoi(s) {   // …/HYLR.2018.35.1.029 → 2018 (only the year)
-  const m = /(?:doi\.org\/|doi:?\s*)[^\s]*?[./]((?:19|20)\d{2})[./]\d/i.exec(s);
-  return m ? m[1] : null;
-}
-function issueIn(s) {
+// the issue printed on a line, in the unit the journal numbers by: 제26권 제1호 · 제52집 제3호 · 제513호 · 통권 제198호 (a
+// serial number printed alone is that, never 제198호). 'Vol. N' alone is a volume: written as the journal writes it (제513호
+// in a journal numbered by its issues alone, 제N권 or 제N집 where that is known), else as printed (Vol. N) — no unit is guessed
+function issueIn(s, journal = '') {
   let m = /제\s*(\d+)\s*([권집])\s*(?:제?\s*(\d+)\s*호)?/.exec(s);
   if (m) return `제${m[1]}${m[2]}${m[3] ? ` 제${m[3]}호` : ''}`;
   m = /제\s*([권집])\s*(?:제\s*)?호\s*(\d+)\s+(\d+)(?!\d)/.exec(s);   // digits set apart from their words (제 권 호9 2: 제9권 제2호)
   if (m) return `제${m[2]}${m[1]} 제${m[3]}호`;
-  m = /(?:^|[^통권\d])제\s*(\d+)\s*호/.exec(s);
+  m = /(?<!통권\s*)(?<!\d)제\s*(\d+)\s*호/.exec(s);
   if (m) return `제${m[1]}호`;
+  m = /통권\s*(?:제\s*)?(\d+)\s*호/.exec(s);
+  if (m) return `통권 제${m[1]}호`;
+  const u = issueUnit(journal);
   m = /[』」]\s*\.?\s*(\d+)\s*\(\s*(\d+)\s*\)/.exec(s) || /Vol\.?\s*(\d+)\s*[.,]?\s*No\.?\s*(\d+)/i.exec(s);   // Vol.19. No.2 too
-  if (m) return `제${m[1]}권 제${m[2]}호`;
-  m = /Vol\.?\s*(\d+)(?!\d)(?!\s*[.,]?\s*No)/i.exec(s);   // Vol. 513 alone: the one running number (its digits not cut short: Vol.19. No.2 is no 제1호)
-  if (m) return `제${m[1]}호`;
+  if (m) return u === '권' || u === '집' ? `제${m[1]}${u} 제${m[2]}호` : `Vol. ${m[1]}, No. ${m[2]}`;
+  m = /Vol\.?\s*(\d+)(?!\d)(?!\s*[.,]?\s*No)/i.exec(s);   // Vol. 513 alone (its digits not cut short: Vol.19. No.2 is no 제1호)
+  if (m) return u === '호' ? `제${m[1]}호` : u ? `제${m[1]}${u}` : `Vol. ${m[1]}`;
   return '';
 }
 function journalIn(s) {
@@ -592,14 +637,13 @@ function infoFrom(ls, H, titleY, more = [], own = '') {   // the header (above t
     if (!info.journal) {
       const kj = knownJournalAt(s);
       const j = kj ? kj[0] : journalIn(s);
-      if (j && letters(j) >= 2 && !isHeading(j)) { info.journal = j; info.issue = issueIn(s) || info.issue; }
+      if (j && letters(j) >= 2 && !isHeading(j)) { info.journal = j; info.issue = issueIn(s, j) || info.issue; }
     }
-    if (!info.issue) info.issue = issueIn(s);
+    if (!info.issue) info.issue = issueIn(s, info.journal);
     if (!info.society) info.society = societyIn(s);
     if (!info.date) info.date = dateIn(notPubDates(s)) || '';   // (when it was sent, reviewed or accepted is cut out of the line)
   }
-  if (!info.date) for (const L of ls.slice(0, 40)) { const d = dateInDoi(L.s); if (d) { info.date = d; break; } }
-  if (!info.date) for (const L of ls.slice(0, 40)) { const y = yearInDoi(L.s); if (y) { info.date = y; break; } }   // at least the year
+  info.printedSociety = info.society;   // (as printed: the table's below is no witness of the page)
   if (info.journal) {
     const k = knownJournal(info.journal);
     if (k) { info.journal = k[0]; if (k[1]) info.society = k[1]; }
@@ -638,7 +682,7 @@ function fromArticle(pg, next) {
   if (!authors && !korean) { const a = capsTitle(ls, H); if (a) { t = a.t; authors = a.authors; } }
   const info = infoFrom(ls, H, t ? t.y : null, runningHeads(next).filter((L) => !citesOther(L.s, t && t.title)), t && t.title);
   if (!t) return { info };
-  return { title: t.title, misread: t.misread, authors, info };
+  return { title: t.title, misread: t.misread, rival: t.rival || '', authors, info };
 }
 // (a cover's line: 법학박사 학위논문, 지도교수 김 은 수, A Dissertation submitted to …; not a note's sentence that mentions one:
 // * 이 글은 필자의 박사학위논문 …)
@@ -683,7 +727,7 @@ function fromCover(pg) {
   const journal = val(/^\s*[[【]?\s*(학술지명?|간행물명?|저널명?|Journal)\s*[\]】]?\s*[:：]?\s*/);
   const society = val(/^\s*[[【]?\s*(발행기관|발행처|학회명?|Publisher)\s*[\]】]?\s*[:：]?\s*/);
   const vol = val(/^\s*[[【]?\s*(권호사항|권호|Vol)\s*[\]】]?\s*[:：]?\s*/);
-  const info = journal ? { journal: hangulize(journal).replace(/[「」『』]/g, '').trim(), society: society.replace(/^\(?사\)?\s*/, '').trim(), issue: issueIn(hangulize(vol)) || (/(\d+)\D+(\d+)/.test(vol) ? vol.replace(/^.*?(\d+)\D+(\d+).*$/, '제$1권 제$2호') : ''), date: dateIn(vol) || dateIn(ls.map((L) => L.s).join(' ')) || '' } : null;
+  const info = journal ? { journal: hangulize(journal).replace(/[「」『』]/g, '').trim(), society: society.replace(/^\(?사\)?\s*/, '').trim(), issue: issueIn(hangulize(vol), journal) || (/(\d+)\D+(\d+)/.test(vol) && /^[권집]$/.test(issueUnit(journal)) ? vol.replace(/^.*?(\d+)\D+(\d+).*$/, `제$1${issueUnit(journal)} 제$2호`) : ''), date: dateIn(vol) || dateIn(ls.map((L) => L.s).join(' ')) || '' } : null;
   if (info) { const k = knownJournal(info.journal); if (k) { info.journal = k[0]; if (k[1]) info.society = k[1]; } }
   return { title: title ? cleanTitle(title) : '', authors, info };
 }
@@ -724,7 +768,7 @@ function withPrinted(info, c) {
   const k = knownJournal(c.journal), was = knownJournal(info.journal);
   out.journal = k ? k[0] : c.journal;
   const same = !!info.journal && nameKey(was ? was[0] : info.journal) === nameKey(out.journal);
-  out.issue = citeIssue(c) || (same ? info.issue : '');
+  out.issue = citeIssue(c, issueUnit) || (same ? info.issue : '');
   const d = dateText(c.date), had = String(info.date || '');
   out.date = !d ? had : d.length === 4 && had.startsWith(d + '-') ? had : d;
   if (!same && was && was[1] && out.society === was[1]) out.society = '';   // (the society of the journal it took for this one)
@@ -891,6 +935,80 @@ export function downloadName(name) {
   return null;
 }
 
+// ---------------------------------------------------------------- names a file or a page gives, as witnesses
+// what stands where an author's name would and is none: a conference's or a database's label for the text (발표문_, 토론문_,
+// Recent Case_, Book Review), and a title of address with no name (Lord Justice Sales, Rt Hon …, 대법관): no witness of a name
+export const GENRE = /^(?:발표문|토론문|발제문|발표|토론|발제|기조연설|기조발제|기조강연|축사|인사말|자료|논평|서평|판례평석|지정토론|종합토론|Recent\s+Cases?|Notes?|Comments?|Case\s+(?:Notes?|Comments?)|Book\s+Reviews?|Reviews?|Editorial|Foreword|Introduction|Symposium|Abstract)$/i;
+const TITLE_FORM = /\b(?:Lord|Lady|Justice|Judge|Baron|Baroness|Sir|Dame|Rt|Right|Hon|Honourable|Honorable|Chief|President|Professor|Prof|Dr|Mr|Mrs|Ms|Rev|Reverend)\b\.?|(?:대법관|대법원장|재판관|판사|검사|교수|박사|변호사|장관|위원장|의원)(?=$|[\s*,.·)])/i;   // (박사랑, 한검사: names)
+export const titleForm = (name) => TITLE_FORM.test(String(name || ''));
+// one name as a file names its author: 김대인, 金大仁, Yule Kim, 'Kim, Yule.' (the surname first: Yule Kim); null when it is none
+function fileName1(p0) {
+  let p = String(p0 || '').trim().replace(/[.,]+$/, '');
+  if (!p || GENRE.test(p) || TITLE_FORM.test(p)) return null;   // (Lord Justice Sales, 김대인 교수: a title of address, no witness)
+  const k = p.replace(/\s+/g, '');
+  if (/^[가-힣]{2,5}$/.test(k)) return koreanName(k) ? k : null;
+  if (/^[㐀-鿿豈-﫿가-힣]{2,5}$/.test(k)) { const n = personName(k); return n && koreanName(n) ? n : null; }
+  const m = /^([A-Z][\p{L}'’-]+)\s*,\s*([A-Z][\p{L}.'’ -]*)$/u.exec(p);   // Kim, Yule → Yule Kim
+  if (m) p = `${m[2].trim()} ${m[1]}`;
+  const e = oneName(p);
+  return e && !/[가-힣]/.test(e) && !GENRE.test(e) ? e : null;
+}
+// a file's name read as 저자_제목 → { authors: [...] | null, title }: the author only when the part before '_' is people's names
+// (A·B, A 외: authors; 발표문_, Recent Case_, a database's word: no author, the rest the title); a year or a number set before the
+// title (2009_Statutory Interpretation, 14.위험책임법리의 …) is no part of it. '' title for a name that says nothing (KCI_FI…)
+export function nameParts(fileName) {
+  let s = String(fileName || '').normalize('NFC').replace(/(?:\.pdf)+$/i, '').trim();
+  const dl = downloadName(s);
+  if (dl === '') return { authors: null, title: '' };
+  if (dl !== null) s = dl;
+  let authors = null, title = s;
+  const at = s.indexOf('_');
+  if (at > 0) {
+    const who = s.slice(0, at).trim(), rest = s.slice(at + 1).trim();
+    const etal = /\s+(?:외|外)(?:\s*\d+\s*(?:인|명))?$/.test(who);
+    const parts = who.replace(/\s+(?:외|外)(?:\s*\d+\s*(?:인|명))?$/, '').split(/\s*[·ㆍ・‧;&]\s*|\s+and\s+/).filter(Boolean);
+    const names = parts.length && parts.length <= 6 ? parts.map(fileName1) : [];
+    if (names.length && names.every(Boolean)) { authors = names; if (etal) authors.etal = true; title = rest; }
+    else if (/^(?:19|20)\d{2}$/.test(who) && rest.indexOf('_') > 0) return nameParts(rest);   // (2009_김대인_입법론)
+    else if (GENRE.test(who) || TITLE_FORM.test(who) || /^(?:\d{1,4}|[A-Z]{2,}\d*)$/.test(who) || /^[^_]{1,30}$/.test(who) && fileName1(who.split(/\s*,\s*/).reverse().join(' ')) ) title = rest;
+  }
+  title = title.replace(/^(?:19|20)\d{2}\s*[_.\-]\s*(?=\S)/, '').replace(/^\d{1,3}\s*[.)_\-]\s*(?=\S)/, '').trim();
+  return { authors, title };
+}
+// a Korean name as it stands in a line of text, its syllables perhaps spaced (김 대 인), and no part of a longer word
+export function nameIn(name, text) {
+  const n = String(name || '').replace(/\s+/g, '');
+  if (!/^[가-힣]{2,5}$/.test(n)) {   // a name in Latin letters: as a whole, in any case
+    if (!/[A-Za-z]/.test(n)) return false;
+    const pat = String(name).trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
+    return new RegExp(`(?:^|[^\\p{L}])${pat}(?![\\p{L}])`, 'iu').test(String(text || ''));
+  }
+  // (spaced, it is the whole name: 이 성 is not in 이 성 환 — one more syllable set apart goes on with it)
+  const t = String(text || '');
+  for (const m of t.matchAll(new RegExp(`(?:^|[^가-힣])(${[...n].join('\\s?')})(?![가-힣])`, 'g'))) {
+    if (!/\s/.test(m[1]) || !/^\s[가-힣](?![가-힣])/.test(t.slice(m.index + m[0].length))) return true;
+  }
+  return false;
+}
+// how a Korean name is written in Latin letters (Kim Dae-in, Dae-In Kim, KIM Daein, Lee/Yi/Rhee, Park, Choi …): a pattern for
+// the whole name, surname and given name both — an English abstract's or byline's name that is this author's
+const RR_L = [['g', 'k'], ['kk', 'gg', 'k'], ['n'], ['d', 't'], ['tt', 'dd', 't'], ['r', 'l', 'n'], ['m'], ['b', 'p'], ['pp', 'bb', 'p'], ['s', 'sh'], ['ss', 's'], [''], ['j', 'ch', 'c'], ['jj', 'tch', 'ch'], ['ch', 'c'], ['k', 'kh'], ['t', 'th'], ['p', 'ph'], ['h']];
+const RR_V = [['a', 'ah'], ['ae', 'ai', 'e'], ['ya'], ['yae'], ['eo', 'o', 'u', 'eu'], ['e'], ['yeo', 'yo', 'you', 'yu'], ['ye'], ['o', 'oh'], ['wa', 'oa'], ['wae'], ['oe', 'oi', 'we'], ['yo'], ['u', 'oo', 'ou', 'woo'], ['wo', 'weo', 'uo'], ['we'], ['wi', 'wee', 'ui'], ['yu', 'you', 'yoo'], ['eu', 'u', 'ue', 'e'], ['ui', 'eui', 'ee', 'i'], ['i', 'ee', 'y', 'ie']];
+const RR_T = [[''], ['k', 'g'], ['k'], ['k'], ['n'], ['n'], ['n'], ['t', 'd'], ['l', 'r'], ['k', 'l'], ['m', 'l'], ['l'], ['l'], ['l'], ['p', 'l'], ['l'], ['m'], ['p', 'b'], ['p'], ['t', 's'], ['t', 's'], ['ng'], ['t', 'j'], ['t', 'ch'], ['k'], ['t'], ['p'], ['t', 'h']];
+const SURNAME_RR = { 이: 'lee|yi|rhee|rhie|ri|li|i|yee|lie', 박: 'park|pak|bak|bahk', 최: 'choi|choe|chey|choy', 노: 'roh|noh|no|rho', 임: 'lim|im|yim|rim|leem', 류: 'ryu|yoo|yu|ryoo|you|lyu|rew', 유: 'yoo|yu|you|ryu', 정: 'jung|chung|jeong|cheong|joung|chong', 오: 'oh|o', 안: 'ahn|an', 서: 'suh|seo|sur|seoh|so', 신: 'shin|sin|shinn', 우: 'woo|u|wu', 주: 'joo|ju|choo|chu', 구: 'koo|ku|gu|goo', 문: 'moon|mun', 한: 'han|hahn', 함: 'ham|hahm', 허: 'huh|hur|heo|her', 성: 'sung|seong|song', 손: 'son|sohn', 전: 'jeon|jun|chun|chon|jeun|cheon', 조: 'cho|jo|joe|choh', 천: 'chun|cheon|chon', 홍: 'hong', 김: 'kim|gim|ghim', 강: 'kang|gang', 윤: 'yoon|yun|youn', 장: 'jang|chang', 황: 'hwang', 송: 'song', 양: 'yang|ryang', 배: 'bae|pae|bai', 백: 'baek|paik|paek|baik|back', 심: 'shim|sim', 하: 'ha|hah', 곽: 'kwak|gwak', 차: 'cha', 민: 'min', 나: 'na|ra|nah', 진: 'jin|chin', 지: 'ji|chi|jee', 엄: 'eom|um|uhm', 채: 'chae|chai', 원: 'won|weon', 방: 'bang|pang', 공: 'kong|gong', 현: 'hyun|hyeon', 변: 'byun|byeon|pyun', 염: 'yeom|yum|youm', 여: 'yeo|yuh|yoh', 추: 'choo|chu', 도: 'do|doh|toh', 석: 'seok|suk|sok', 선: 'sun|seon', 설: 'seol|sul', 길: 'gil|kil', 연: 'yeon|yun|youn', 위: 'wi|wee', 표: 'pyo', 명: 'myung|myeong', 기: 'ki|gi|kee', 반: 'ban|pan', 왕: 'wang', 금: 'keum|geum|kum', 옥: 'ok|ock', 육: 'yuk|yook', 인: 'in', 제: 'je|jeh', 탁: 'tak|tahk', 국: 'kook|guk|kuk', 은: 'eun|un', 편: 'pyun|pyeon', 용: 'yong', 경: 'kyung|gyeong|kyoung', 봉: 'bong', 남궁: 'namgoong|namgung|namkung', 제갈: 'jegal|chegal', 선우: 'sunwoo|seonu|sunwu', 황보: 'hwangbo' };
+const sylRR = (ch) => { const c = ch.charCodeAt(0) - 0xAC00; if (c < 0 || c > 11171) return null; const L = Math.floor(c / 588), V = Math.floor((c % 588) / 28), T = c % 28; return `(?:${RR_L[L].join('|')})(?:${RR_V[V].join('|')})(?:${RR_T[T].join('|')})h?`; };
+export function romanName(korean) {
+  const n = String(korean || '').replace(/\s+/g, '');
+  if (!/^[가-힣]{2,5}$/.test(n)) return null;
+  const sl = SURNAMES2.has(n.slice(0, 2)) && n.length >= 3 ? 2 : 1, sur = n.slice(0, sl), given = [...n.slice(sl)];
+  const S = SURNAME_RR[sur] || [...sur].map(sylRR).join(''), G = given.map(sylRR);
+  if (G.some((x) => !x) || !given.length) return null;
+  const g = G.join('[-\\s\\u2010]?');
+  // (the whole given name: Dae is not Dae-in, nor in of Dae-in Kim, nor Dae of KIM, Dae In — a short word after the surname
+  // and given name, on its line, is a syllable more of it, unless it is a word of the sentence)
+  const more = '(?![ \\t\\u00a0]+(?!(?:and|et|al|the|of|for|on|at|to|is|was|has|or)(?![A-Za-z]))[A-Za-z]{1,4}(?![A-Za-z]))';
+  return new RegExp(`(?:^|[^A-Za-z\\-\\u2010])(?:(?:${S})\\s*,?\\s+${g}${more}|${g}\\s+(?:${S}))(?![A-Za-z]|[-\\u2010][A-Za-z])`, 'i');
+}
 // ---------------------------------------------------------------- what the first page says
 // p1, p2: pages 1 and 2; more: the pages after them (two to four: a cover, a notice or a blank page can come first);
 // known: KCI's journal names (cite.knownNames), or null
@@ -913,14 +1031,29 @@ const hanjaTitle = (t) => {
 let AVOID = '';   // (while a paper is read: the journal its head names, which is no title even when set large)
 // The result's page: where the paper itself begins (0-based; past a database's cover or notice, the page its name was read
 // from), for its picture in the library
+// The result also says where each part was read (ev, for biblio.confirm — which writes a value only where two witnesses bear
+// it out): ev.via (the reading's own source: 'page', 'cover' — a database's labelled cover — 'jstor', 'tandf', 'proquest',
+// 'earticle'); ev.cover { title, authors, info } (what a labelled cover says) and ev.page { title, authors } (what the
+// paper's own first page says under its title), each read apart; ev.printed (the journal's own head or foot as cite.js read
+// it: the issue, date, DOI and whether the DOI bears it out, and the other places it is printed); ev.foreign (a paper in
+// another language: its running heads, how many tell the same journal and volume); ev.from ('printed', 'cover', 'foreign',
+// 'position': what the line was read from); ev.society (a society printed on the page, before any table's); ev.texts
+// (each page's lines, for what is looked for in the text: a name in a running head, a romanized byline, a title)
 export function readFirstPages(p1, p2, more = [], known = null) {
   let r = null, page = 0, head = null;
   const all = [p1, p2, ...(more || [])].filter(Boolean);
+  const ev = { via: 'page', cover: null, page: null, printed: null, foreign: null, from: '', society: '', texts: [] };
   try {
     // a publisher's cover (JSTOR, Taylor & Francis) or ProQuest's document: read by its own labels; else a paper in another
     // language: its journal as its own head prints it (a journal's name set large on page 1 is no title)
-    const sp = fromJstor(p1) || fromTandf(p1) || fromProquest(all);
-    if (sp) { r = sp; page = sp.jstor || !fromProquest(all) ? Math.min(1, all.length - 1) : 0; }
+    const jst = fromJstor(p1), tf = !jst && fromTandf(p1), pq = !jst && !tf && fromProquest(all);
+    const sp = jst || tf || pq;
+    if (sp) {
+      r = sp; page = sp.jstor || !pq ? Math.min(1, all.length - 1) : 0;
+      ev.via = jst ? 'jstor' : tf ? 'tandf' : 'proquest';
+      ev.cover = { title: sp.title || '', authors: sp.authors || null, info: sp.info || null };
+      if (page > 0) { const a = fromArticle(all[page], all[page + 1] || null); if (a) ev.page = { title: a.title || '', authors: a.authors || null, rival: a.rival || '' }; }
+    }
     head = foreignHead(all[page], all.slice(page + 1));
     AVOID = head ? nameKey(head.journal) : '';
   } catch (e) { r = null; page = 0; }
@@ -930,7 +1063,10 @@ export function readFirstPages(p1, p2, more = [], known = null) {
     const e = notice ? fromEarticle(p1) : null;
     const pages = [p1, p2, ...(more || [])].filter(Boolean);
     const i = notice ? pages.findIndex((pg, k) => k > 0 && !notPaper(pg)) : -1;
-    if (e && e.title && e.authors) { r = e; page = Math.max(0, i); }
+    if (e && e.title && e.authors) {
+      r = e; page = Math.max(0, i); ev.via = 'earticle'; ev.cover = { title: e.title, authors: e.authors, info: null };
+      if (i > 0) { const a = fromArticle(pages[i], pages[i + 1] || null); if (a) ev.page = { title: a.title || '', authors: a.authors || null, rival: a.rival || '' }; }
+    }
     else if (notice) {   // the first of the pages up to the paper's own first page that gives both its title and its author
       const upTo = pages.slice(0, i < 0 ? pages.length : i + 1);
       let found = null;
@@ -940,12 +1076,15 @@ export function readFirstPages(p1, p2, more = [], known = null) {
       // passed over as a notice when the citation is read, is its own picture)
       if (!found) page = Math.max(0, pages.findIndex((pg) => { const L = lines(pg); return L.length > 0 && !noticeWords(L); }));
       r = found || (i > 0 ? (i in got ? got[i] : fromArticle(pages[i], pages[i + 1] || null)) : fromArticle(p1, p2));
+      if (r) ev.page = { title: r.title || '', authors: r.authors || null, rival: r.rival || '' };
     } else if (isCover(p1)) {
       const c = fromCover(p1);
       const a = p2 ? fromArticle(p2, null) : null;
       if (p2) page = 1;
       r = { title: c.title || (a && a.title) || '', authors: c.authors || (a && a.authors) || null, info: c.info || (a && a.info) || null, thesis: a && a.thesis };
-    } else r = fromArticle(p1, p2);
+      ev.via = 'cover'; ev.cover = { title: c.title || '', authors: c.authors || null, info: c.info || null };
+      if (a) ev.page = { title: a.title || '', authors: a.authors || null, rival: a.rival || '' };
+    } else { r = fromArticle(p1, p2); if (r) ev.page = { title: r.title || '', authors: r.authors || null, rival: r.rival || '' }; }
     }
   } catch (e) { r = null; page = 0; } finally { AVOID = ''; }
   const foreign = latinOnly(r && r.title) || (!!head && !(r && /[가-힣]/.test(r.title || '')));
@@ -956,9 +1095,15 @@ export function readFirstPages(p1, p2, more = [], known = null) {
   // a Korean journal's paper in another language: its author's name in Hangul, as its Korean abstract writes it
   if (r.authors && r.authors.length && r.authors.every((n) => !/[가-힣]/.test(n))) {
     const kb = koreanByline(all.map((pg) => lines(pg).map((L) => L.s).join('\n')));
-    if (kb && r.authors.length === 1) r = { ...r, authors: [kb.author], title: kb.title || r.title };
+    if (kb && r.authors.length === 1) { ev.abstract = kb; r = { ...r, authors: [kb.author], title: kb.title || r.title }; }
   }
   const base = r.info && r.info.journal ? r.info : head ? { ...(r.info || {}), ...head, date: head.date || (r.info && r.info.date) || '' } : r.info;
+  ev.from = c ? 'printed' : base && base === r.info && ev.cover && ev.cover.info === r.info ? 'cover' : base && head && !(r.info && r.info.journal) ? 'foreign' : base ? 'position' : '';
+  ev.society = (base && base.printedSociety) || (ev.from === 'cover' && base && base.society) || '';
+  if (head) ev.foreign = head;
+  if (c) ev.printed = { journal: c.journal, vol: c.vol, unit: c.unit, no: c.no, lone: !!c.lone, ser: c.ser, date: c.date, society: c.society || '', doi: c.doi || '', doiAgrees: !!c.doiAgrees, doiDate: c.doiDate || null, mentions: c.mentions || [], at: c.at || null, signature: !c.at };
+  ev.texts = all.map((pg) => lines(pg).map((L) => L.s).join('\n'));
+  ev.page0 = page;
   const info = withPrinted({ journal: '', society: '', issue: '', date: '', ...(base || {}) }, c);
   info.issue = issueStyle(info.journal, info.issue);
   // a society read from an author's note (** 전북대학교 동북아법연구소 전임연구원: where the author works, not who publishes the
@@ -966,7 +1111,8 @@ export function readFirstPages(p1, p2, more = [], known = null) {
   if (info.society && (/^(?:법학)?연구(?:소|원)$/.test(info.society.replace(/\s+/g, '')) || all.some((pg) => lines(pg).some((L) => L.s.includes(info.society) && /^[*†‡\d)\s]*[*†‡]/.test(L.s) && ROLE.test(L.s.slice(L.s.indexOf(info.society) + info.society.length)))))) {
     const k = knownJournal(info.journal); info.society = (k && k[1]) || '';
   }
-  const out = { journal: fixJournal(info.journal || ''), society: info.society || '', issue: info.issue || '', date: info.date || '', title: hanjaTitle(r.title || ''), misread: r.misread || '', authors: r.authors || null, name: null, page };
+  const out = { journal: fixJournal(info.journal || ''), society: info.society || '', issue: info.issue || '', date: info.date || '', title: hanjaTitle(r.title || ''), misread: r.misread || '', authors: r.authors || null, name: null, page, ev };
+  if (ev.page && ev.page.title) ev.page.title = hanjaTitle(ev.page.title);
   if (!out.society && out.journal) out.society = journalSociety(out.journal);   // (a journal known for certain: its society, though the page did not print it)
   // a line the paper itself refutes: a paper said to be of 2015 whose own pages cite works of 2023 (a citation in a footnote
   // read as its own): no line at all, rather than a wrong one
@@ -988,7 +1134,7 @@ export function withFileName(r, fileName) {
     let i = 0; for (const ch of r.misread) if (i < want.length && ch === want[i]) i++;
     if (want.length >= 4 && i / want.length >= 0.7 && !misread(ft)) {
       const name = (authorText(r.authors) + '_' + ft).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
-      return { ...r, title: ft, name };
+      return { ...r, title: ft, name, titleFromFile: true };   // (the file's title: one witness, the page's misread letters none)
     }
     return r;
   }

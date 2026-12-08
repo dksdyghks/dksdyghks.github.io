@@ -1,5 +1,5 @@
 // Talking to the 책장 server. Every call carries this device's token; a 401 means the device was signed out.
-import * as store from './store.js?v=1e8e7ec710';
+import * as store from './store.js?v=bcef5b47ca';
 
 const CONFIG_API = (globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.api) || '';
 export function base() {
@@ -156,7 +156,9 @@ export const writeLast = (id) => call('/write/last?id=' + encodeURIComponent(id)
 export const writeStop = (id) => call('/write/stop', { method: 'POST', body: { id } });
 export const bills = (law) => call('/bills?' + new URLSearchParams({ law }));   // 국회 계류 법안 of a law (the server reads more on each call)
 export const bill = (no, id) => call('/bills/one?' + new URLSearchParams({ no, id }));   // one bill: 제안이유 및 주요내용, 회의록
-export const ops = (list) => call('/lib/ops', { method: 'POST', body: { ops: list } });
+// (v: 2 on each paper's add and update: this app writes a name or a line only where two witnesses bear it out, and the server
+// keeps a file it has added or read from an older app's guesses — worker.js apply, f.v2)
+export const ops = (list) => call('/lib/ops', { method: 'POST', body: { ops: list.map((o) => (o && (o.op === 'addFile' || o.op === 'updateFile') ? { ...o, v: 2 } : o)) } });
 // 보관고: papers deleted for good, kept 60 days on the server ({ items: [{ id, name, size, purgedAt, expires }], next }), and one
 // brought back onto the shelf (409 exists while a paper of the same id is on the shelf or in the trash)
 export const attic = (cursor) => call('/attic' + (cursor ? '?' + new URLSearchParams({ cursor }) : ''));

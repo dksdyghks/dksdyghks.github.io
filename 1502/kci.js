@@ -1,11 +1,13 @@
 // KCI (한국학술지인용색인, 한국연구재단) through 공공데이터포털: a journal's volume and issue table gives each issue's year and month.
-// It fills a paper line that has its issue but not the month (공법학연구 제18권 제1호, 2017 → 2017. 2.), and the issue too
-// when the journal put out one issue that year, or when the paper is among the journal's earliest articles the service lists
-// (it gives a journal's first two hundred or so). Nothing is guessed: two journals of one name with no society to tell them
-// apart, or an issue that is not in the table, leave the line as it was.
-import * as api from './api.js?v=1e8e7ec710';
-import * as store from './store.js?v=1e8e7ec710';
-import { knownNames } from './cite.js?v=1e8e7ec710';
+// It gives the month of the issue a paper's line names (공법학연구 제18권 제1호, 2017 → 2017. 2.) — the table's record of that
+// issue, one witness: the app offers it, or writes it where another bears it out (biblio.confirm). The issue itself is never
+// told from the table (not "the only issue of that year", not "the issue of that month": a gap in the table makes either
+// wrong). Nothing is guessed: two journals of one name with no society to tell them apart, or an issue that is not in the
+// table, leave the line as it was.
+import * as api from './api.js?v=bcef5b47ca';
+import * as store from './store.js?v=bcef5b47ca';
+import { knownNames } from './cite.js?v=bcef5b47ca';
+import { issueUnit } from './naming.js?v=bcef5b47ca';
 
 const SVC = 'B552540/KCIOpenApi/doiInfo/';
 const DAY = 864e5;
@@ -61,7 +63,7 @@ async function ask(op, params) {
   if (!/<items>|<totalCount>0</.test(xml)) throw Object.assign(new Error('kci'), { code: 'unavailable' });
   return xml;
 }
-// kept on this device for a while: a journal's issues (a week), its earliest articles (a month)
+// kept on this device for a while: a journal's issues (a week), a paper's record (a month)
 async function kept(k, ttl, make) {
   const c = await store.get('kv', k).catch(() => null);
   if (c && c.v === 1 && Date.now() - c.at < ttl) return c.d;
@@ -72,19 +74,6 @@ async function kept(k, ttl, make) {
 // a journal's issues: [{ id, vol, no, ser, ym }] (ym: 200510)
 export const issues = (sere) => kept('kci-iss:' + sere, 7 * DAY, async () => items(await ask('openApiD213List', { sereId: sere, pageNo: '1', recordCnt: '500' }), ['VOLISSEID', 'VOL', 'ISSE', 'SERNO', 'PUBIYRMON'])
   .map((x) => ({ id: x.VOLISSEID, vol: x.VOL, no: x.ISSE, ser: x.SERNO, ym: x.PUBIYRMON })).filter((x) => /^\d{6}$/.test(x.ym)));
-// its earliest articles the service still gives (two pages of a hundred): [{ id, vi, t, sp, ep }]
-const early = (sere) => kept('kci-art:' + sere, 30 * DAY, async () => {
-  const out = [];
-  for (const page of ['1', '2']) {
-    let xml = '';
-    try { xml = await ask('openApiD214List', { sereId: sere, pageNo: page, recordCnt: '100' }); } catch (e) { if (page === '1') throw e; break; }
-    const rows = items(xml, ['ARTIID', 'VOLISSEID', 'KORTITLE', 'SPAGE', 'EPAGE']);
-    out.push(...rows.map((x) => ({ id: x.ARTIID, vi: x.VOLISSEID, t: x.KORTITLE, sp: x.SPAGE, ep: x.EPAGE })));
-    if (rows.length < 100) break;
-  }
-  return out;
-});
-
 // "제18권 제1호", "제18권 1호", "18권 1호", "Vol.18 No.1", "제511호", "통권 제22호" → { vol, no, ser }
 export function volIss(s) {
   const t = String(s || '');
@@ -107,43 +96,30 @@ const oneRun = (all) => all.every((x) => !x.no) && all.some((x, i) => all.findIn
 const fixedVol = (all) => all.length >= 3 && all.every((x) => x.vol === all[0].vol) && all.some((x) => x.no) && new Set(all.map((x) => x.ym.slice(0, 4))).size >= 2;
 // how the issue is written: 제V권 제N호, 제N호; a number kept only as 권 is written as 호 when the journal numbers its issues in one
 // run, and not at all otherwise (it may be an annual 권, 집 or 호)
-export function issueText(x, all = []) {
+// (the unit, 권 or 집, is the journal's own — naming.issueUnit; a journal whose unit is not known gets none written)
+export function issueText(x, all = [], journal = '') {
   const digits = (v) => !v || /^\d+$/.test(String(v).trim());
   if (!digits(x.vol) || !digits(x.no)) return '';   // 제1·2호, 특별호: not written (the line keeps what it had)
-  if (x.no && (!x.vol || fixedVol(all))) return `제${Number(x.no)}호`;
-  if (x.vol && x.no) return `제${Number(x.vol)}권 제${Number(x.no)}호`;
-  return x.vol && oneRun(all) ? `제${Number(x.vol)}호` : '';
+  const u = issueUnit(journal);
+  if (x.no && (!x.vol || fixedVol(all) || u === '호')) return `제${Number(x.no)}호`;
+  if (x.vol && x.no) return u === '권' || u === '집' ? `제${Number(x.vol)}${u} 제${Number(x.no)}호` : '';
+  return x.vol && (oneRun(all) || u === '호') ? `제${Number(x.vol)}호` : '';
 }
-const titleKey = (t) => key(String(t || '').split(/\s[-–—―:]\s|:\s|\s―|―/)[0]).slice(0, 24);
 
-// what KCI adds to a paper's line { journal, society, issue, date }: the issue and the month (date YYYY-MM), or null
+// what KCI's table says of the issue a paper's line names { journal, society, issue, date }: { journal, society, issue, date
+// (YYYY-MM), sure: false } — one witness (the app writes none of it on this alone), or null
 export async function fill(info, title) {
   if (!info || !info.journal) return null;
+  const want = volIss(info.issue);
+  if (!want) return null;   // (no issue named: none is guessed from the table)
   const j = await journalOf(info.journal, info.society);
   if (!j) return null;
   const all = await issues(j.s);
   if (!all.length) return null;
   const year = (/^(\d{4})/.exec(info.date || '') || [])[1] || '', month = (/^\d{4}-(\d{2})/.exec(info.date || '') || [])[1] || '';
-  const want = volIss(info.issue);
-  let hit = null;
-  if (want) {
-    const c = all.filter((x) => fits(x, want) && (!year || x.ym.startsWith(year)));
-    if (c.length === 1) hit = c[0];
-  } else if (year && month) {   // the month is known: the issue of that month
-    const c = all.filter((x) => x.ym === year + month);
-    if (c.length === 1) hit = c[0];
-  } else if (year) {
-    const c = all.filter((x) => x.ym.startsWith(year));
-    if (c.length === 1) hit = c[0];
-    else if (c.length > 1) {
-      // among the journal's earliest articles? (only when that year is among theirs)
-      const arts = await early(j.s).catch(() => []);
-      const tk = titleKey(title);
-      const m = tk.length >= 6 ? arts.filter((a) => { const ak = titleKey(a.t); return ak.length >= 6 && (ak === tk || (Math.min(ak.length, tk.length) >= 14 && ak.slice(0, 14) === tk.slice(0, 14))); }) : [];
-      if (m.length === 1) hit = c.find((x) => x.id === m[0].vi) || null;
-    }
-  }
+  const c = all.filter((x) => fits(x, want) && (!year || x.ym.startsWith(year)));
+  const hit = c.length === 1 ? c[0] : null;
   if (!hit) return null;
-  // an issue the line already names stays as it is written there (법학논고 제28집): only what is missing is added
-  return { journal: j.k, society: j.p || '', issue: info.issue || issueText(hit, all), date: month ? info.date : `${hit.ym.slice(0, 4)}-${hit.ym.slice(4, 6)}` };
+  // an issue the line already names stays as it is written there (법학논고 제28집): only the month is added
+  return { journal: j.k, society: j.p || '', issue: info.issue, date: month ? info.date : `${hit.ym.slice(0, 4)}-${hit.ym.slice(4, 6)}`, sure: false };
 }
