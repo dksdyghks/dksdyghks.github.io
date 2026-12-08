@@ -1,5 +1,5 @@
 # 연구실 책장: KCI's law papers of the last three years, gathered going back from the first day the weekly refresh read
-# (shelf/kci/law/, by the month each paper came out), a little at a time — about twenty minutes of KCI's OAI-PMH, one page
+# (1502/kci/law/, by the month each paper came out), a little at a time — about twenty minutes of KCI's OAI-PMH, one page
 # at a time with a pause — until three years are covered; after that each run only finds it is done.
 # GitHub's hourly schedule is best effort (it may not come for hours), so a run that went further back and is not done asks
 # for the next one itself; a run that got nowhere (KCI not answering) does not, and the schedule or a hand takes it up.
@@ -28,24 +28,24 @@ jobs:
           python-version: '3.12'
       - name: Where the gathering stands
         id: before
-        run: echo "back=$(python3 -c "import json;print(json.load(open('shelf/kci/state.json')).get('back',''))" 2>/dev/null)" >> "$GITHUB_OUTPUT"
+        run: echo "back=$(python3 -c "import json;print(json.load(open('1502/kci/state.json')).get('back',''))" 2>/dev/null)" >> "$GITHUB_OUTPUT"
       - name: The days before (KCI OAI-PMH)
         timeout-minutes: 30
         continue-on-error: true
-        run: python3 _src/site/shelf/_tools/kci_oai.py shelf/kci --back
+        run: python3 _src/site/shelf/_tools/kci_oai.py 1502/kci --back
       - name: Build the KCI law-paper word index
         continue-on-error: true
         run: |
-          python3 _src/site/shelf/_tools/kci_backfill_pub.py shelf/kci
-          python3 _src/site/shelf/_tools/kci_index.py shelf/kci shelf/kciq
+          python3 _src/site/shelf/_tools/kci_backfill_pub.py 1502/kci
+          python3 _src/site/shelf/_tools/kci_index.py 1502/kci 1502/kciq
       - name: Publish when changed
         run: |
-          if git diff --quiet -- shelf/kci shelf/kciq && [ -z "$(git ls-files --others --exclude-standard shelf/kci shelf/kciq)" ]; then
+          if git diff --quiet -- 1502/kci 1502/kciq && [ -z "$(git ls-files --others --exclude-standard 1502/kci 1502/kciq)" ]; then
             echo "no change"; exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A shelf/kci shelf/kciq
+          git add -A 1502/kci 1502/kciq
           git commit -q -m '연구실 책장: KCI 지난 법학 논문 모으기'
           for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 10; done
           curl -s -o /dev/null -w 'pages build: %{http_code}\n' -X POST -H "Authorization: Bearer ${{ github.token }}" \
@@ -54,7 +54,7 @@ jobs:
         if: always()
         run: |
           before='${{ steps.before.outputs.back }}'
-          now=$(python3 -c "import json;print(json.load(open('shelf/kci/state.json')).get('back',''))" 2>/dev/null)
+          now=$(python3 -c "import json;print(json.load(open('1502/kci/state.json')).get('back',''))" 2>/dev/null)
           goal="$(( $(date -u +%Y) - 3 ))-01-01"   # (as kci_oai.py: 1 January three years before)
           echo "back: $before -> $now (goal $goal)"
           if [ -z "$now" ] || [ "$now" = "$before" ]; then echo "no step back this time: the schedule takes it up"; exit 0; fi

@@ -7,7 +7,7 @@
   'use strict';
   var DOORS = {
     songgong: { len: 6, salt: 'sg-0128-7f3a9c', n: 4000, h: 'b883ddfa1079c250e8a6485c3fe1295b20a943727b649f01faffca22f75a87e6', path: 'psat/', title: '송공' },
-    shelf: { path: 'shelf/', title: '연구실 책장', direct: true }   // no PIN here: the 책장 server checks it (locking after 8 misses)
+    shelf: { path: '1502/', title: '연구실 책장', direct: true }   // no PIN here: the 책장 server checks it (locking after 8 misses)
   };
   var ORIGIN = 'https://0128.kr/';
   var onSite = /(^|\.)0128\.kr$|github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);

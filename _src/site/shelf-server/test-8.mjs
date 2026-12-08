@@ -163,7 +163,7 @@ async function run(label, opts = {}) {
   const path = 'kr/공직선거법/법률.md';
   let r = await jcall('/lawgit/commits?' + new URLSearchParams({ path }));
   ok(r.status === 200 && Array.isArray(r.body) && r.body.length === 107 && r.body[0].sha === commit(0).sha && r.body[106].sha === commit(106).sha, `both pages joined into one list (${r.status}, ${r.body && r.body.length})`);
-  ok(asked.length === 2 && asked.every((a) => a.ua === '0128-bookshelf/1.0 (+https://0128.kr/shelf/)'), `GitHub asked twice (two pages), with the shelf's own User-Agent`);
+  ok(asked.length === 2 && asked.every((a) => a.ua === '0128-bookshelf/1.0 (+https://0128.kr/1502/)'), `GitHub asked twice (two pages), with the shelf's own User-Agent`);
   ok(r.headers.get('x-cache') === 'miss', 'first: miss');
   const n1 = asked.length;
   r = await jcall('/lawgit/commits?' + new URLSearchParams({ path }));

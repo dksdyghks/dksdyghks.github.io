@@ -1915,3 +1915,13 @@ html.touch body:has(> .reader-host)::before { background-color: var(--card); }
 .end-mark[data-g="-3"] svg.pen { width: 34px; height: 34px; stroke-width: 2.6; }
 .pg-cover[data-g="-3"] svg.pen { width: 52%; stroke-width: 2.2; }
 @media (prefers-reduced-motion: reduce) { .cover-mark .ink { animation: none; } }
+
+/* ---------- 앱으로 설치 ---------- */
+.install-btn { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: 10px; color: var(--gold); font-weight: 600; }
+.install-btn[hidden] { display: none; }
+.install-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+@media (hover: hover) { .install-btn:hover { background: #FFFFFF12; } }
+@media (pointer: coarse) { .install-btn { min-height: 44px; } }
+.steps svg.inl { width: 17px; height: 17px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.steps small { color: var(--muted); }
+.inst .btn { margin-top: 4px; }

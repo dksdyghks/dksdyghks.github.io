@@ -1,27 +1,27 @@
 // 책장 — a private PDF library and reader for one owner, on every device.
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
-import * as api from './api.js?v=8697e51b6c';
-import * as store from './store.js?v=8697e51b6c';
-import * as pdfkit from './pdfkit.js?v=8697e51b6c';
-import * as A from './analyze.js?v=8697e51b6c';
-import { Reader, gradeSVG, penDraw } from './reader.js?v=8697e51b6c';
-import * as naming from './naming.js?v=8697e51b6c';
-import * as cases from './cases.js?v=8697e51b6c';
-import * as laws from './laws.js?v=8697e51b6c';
-import * as papers from './papers.js?v=8697e51b6c';
-import * as research from './research.js?v=8697e51b6c';
-import * as biblio from './biblio.js?v=8697e51b6c';
-import * as bills from './bills.js?v=8697e51b6c';
-import * as kci from './kci.js?v=8697e51b6c';
-import * as moleg from './moleg.js?v=8697e51b6c';
-import * as precq from './precq.js?v=8697e51b6c';
-import * as kciq from './kciq.js?v=8697e51b6c';
-import * as pfind from './pfind.js?v=8697e51b6c';
-import * as ccnews from './ccnews.js?v=8697e51b6c';
-import * as verify from './verify.js?v=8697e51b6c';
-import * as write from './write.js?v=8697e51b6c';
-import * as bulk from './bulksave.js?v=8697e51b6c';
+import * as api from './api.js?v=a58ce56df5';
+import * as store from './store.js?v=a58ce56df5';
+import * as pdfkit from './pdfkit.js?v=a58ce56df5';
+import * as A from './analyze.js?v=a58ce56df5';
+import { Reader, gradeSVG, penDraw } from './reader.js?v=a58ce56df5';
+import * as naming from './naming.js?v=a58ce56df5';
+import * as cases from './cases.js?v=a58ce56df5';
+import * as laws from './laws.js?v=a58ce56df5';
+import * as papers from './papers.js?v=a58ce56df5';
+import * as research from './research.js?v=a58ce56df5';
+import * as biblio from './biblio.js?v=a58ce56df5';
+import * as bills from './bills.js?v=a58ce56df5';
+import * as kci from './kci.js?v=a58ce56df5';
+import * as moleg from './moleg.js?v=a58ce56df5';
+import * as precq from './precq.js?v=a58ce56df5';
+import * as kciq from './kciq.js?v=a58ce56df5';
+import * as pfind from './pfind.js?v=a58ce56df5';
+import * as ccnews from './ccnews.js?v=a58ce56df5';
+import * as verify from './verify.js?v=a58ce56df5';
+import * as write from './write.js?v=a58ce56df5';
+import * as bulk from './bulksave.js?v=a58ce56df5';
 
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
@@ -600,6 +600,7 @@ function renderShell() {
       <div class="tree"></div>
       <div class="rail-foot">
         <div class="usage"><div class="usage-t"></div><div class="usage-bar"><i></i></div><div class="usage-d"></div></div>
+        <button type="button" class="install-btn" ${isApp() ? 'hidden' : ''}>${INSTALL_ICO}<span>앱으로 설치</span></button>
         <div class="foot-row"><button class="settings-btn">${I.gear}<span>설정</span></button><button class="trash-btn" aria-label="휴지통">${I.trash}<span>휴지통</span></button></div>
       </div>
     </aside>
@@ -631,6 +632,7 @@ function renderShell() {
   $('.views').onclick = $('.topnav').onclick = $('.tabbar').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) goView(b.dataset.view === 'find' ? srcLast : b.dataset.view); };
   $('.tree').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (!b) return; noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
   $('.settings-btn').onclick = () => { closeRail(); settings(); };
+  $('.install-btn').onclick = () => { closeRail(); installApp(); };
   $('.tabs-btn').onclick = (e) => tabsPanel(e.currentTarget);
   $('.trash-btn').onclick = () => goView('trash');
   $('.menu-btn').onclick = () => app.classList.toggle('rail-open');
@@ -2892,7 +2894,7 @@ async function casesView(box, q, live, commit = () => {}) {
     courtSec.insertAdjacentHTML('afterend', lawSec('acrc', '행정심판 재결례 <small>국민권익위 온라인행정심판</small>').replace('<div class="list law-list"></div>', '<div class="aj-wrap" hidden><section data-sec="acrc-in"></section></div>'));
     st.left++;
     const slot = $('[data-sec="acrc"]', box), wrap = $('.aj-wrap', slot), inner = $('[data-sec="acrc-in"]', slot);
-    import('./adjud.js?v=8697e51b6c').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
+    import('./adjud.js?v=a58ce56df5').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
       n = Number(n) || 0;
       if (!live() || !slot.isConnected) { done(0); return; }
       const said = !inner.hidden && !!inner.textContent.trim();   // (rows, or the line on what it could not reach)
@@ -2974,7 +2976,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       casesLink($('.x-cases', box), key ? q : law.full, null, live, law);
       shown();
       // 국회입법조사처's reports that name this law in their titles (the law itself, not its 시행령 or 규칙)
-      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=8697e51b6c').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
+      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=a58ce56df5').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
       if (key !== '헌법') ruleSecs(box, law.full.replace(/\s*(?:시행령|시행규칙)$/, ''), live);
     });
     return;
@@ -4727,7 +4729,7 @@ async function makePdf(f, withMarks) {
   if (withMarks) {
     const list = (await loadMarks(f.id)).filter((m) => !m.del);
     if (list.length) {
-      try { const { buildAnnotatedPdf } = await import('./annot.js?v=8697e51b6c'); out = await buildAnnotatedPdf(out, list); }
+      try { const { buildAnnotatedPdf } = await import('./annot.js?v=a58ce56df5'); out = await buildAnnotatedPdf(out, list); }
       catch (e) {
         // a locked file cannot take annotations: draw its pages with the marks into a new PDF instead
         try { out = await pdfkit.flattenWithMarks(out, list); note = '잠긴 PDF라 쪽을 그림으로 바꿔 표시와 함께 만들었습니다'; }
@@ -4875,7 +4877,7 @@ async function nameFromBand(doc, p1, p2, first, fileName) {
   const band = naming.authorBand(p1); if (!band) return first;
   let mod = null, pg = null;
   try {
-    mod = await import('./ocr.js?v=8697e51b6c');
+    mod = await import('./ocr.js?v=a58ce56df5');
     pg = await doc.getPage(1);
     const vp = pg.getViewport({ scale: 1 });
     const r = await mod.readPage(pg, 'kor');
@@ -4903,7 +4905,7 @@ function ocrQueue(only) {
       for (;;) {
         const f = only ? fileById(only) : liveFiles().find((x) => needsOcr(x) && x.scan <= OCR_AUTO_MAX && !ocrSkip.has(x.id));
         if (!needsOcr(f) || !syncOn || !navigator.onLine) break;
-        mod = mod || await import('./ocr.js?v=8697e51b6c');
+        mod = mod || await import('./ocr.js?v=a58ce56df5');
         let r;
         try { r = await ocrFile(f, mod, !only); }
         catch (e) { if (only) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다'); break; }
@@ -5730,6 +5732,43 @@ async function diagSection(body) {
   }
 }
 
+/* ---------- 앱으로 설치: where the browser offers it (Chrome, Edge, Android), its own install box; elsewhere (Safari on an
+   iPad, iPhone or Mac, Firefox) the few taps that do it, for that very device ---------- */
+let installEvt = null;
+const isApp = () => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true; } catch (e) { return false; } };
+const INSTALL_ICO = '<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7.5v7M9 11.8l3 3 3-3M10.5 18.5h3"/></svg>';
+const paintInstall = () => document.querySelectorAll('.install-btn').forEach((b) => { b.hidden = isApp(); });
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; paintInstall(); });
+addEventListener('appinstalled', () => { installEvt = null; paintInstall(); if (document.querySelector('.app')) toast('설치했습니다 · 이제 홈 화면이나 앱 목록에서 여세요', 6000); });
+async function installApp() {
+  if (isApp()) { toast('이미 앱으로 열려 있습니다'); return; }
+  if (installEvt) {
+    const e = installEvt;
+    try { await e.prompt(); const r = await e.userChoice; if (r && r.outcome === 'accepted') { installEvt = null; return; } } catch (err) { /* the box could not open: the steps below */ }
+    if (!installEvt) return;
+  }
+  const ua = navigator.userAgent;
+  const ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const pad = ios && !/iPhone|iPod/.test(ua);
+  const android = /Android/.test(ua);
+  const safari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|EdgiOS|Edg\/|OPR|SamsungBrowser/.test(ua);
+  const firefox = /Firefox|FxiOS/.test(ua);
+  const SHARE = '<svg class="inl" viewBox="0 0 24 24" aria-label="공유"><path d="M12 15V4M8 7.5L12 4l4 3.5"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>';
+  let steps;
+  if (ios) steps = [`Safari에서 ${pad ? '주소창 오른쪽' : '아래쪽 주소창 옆'}의 <b>공유</b> ${SHARE} 버튼을 누릅니다. <small>(안 보이면 주소창의 <b>⋯</b>를 먼저 누릅니다)</small>`,
+    '목록을 올려 <b>홈 화면에 추가</b>를 누릅니다.', '<b>웹 앱으로 열기</b>가 켜져 있는지 보고 <b>추가</b>를 누릅니다.', `홈 화면의 ${esc(APP_NAME)} 아이콘으로 엽니다. 처음 한 번 비밀번호를 넣습니다.`];
+  else if (android) steps = ['오른쪽 위 <b>⋮</b> 메뉴를 누릅니다.', '<b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누릅니다.', `홈 화면의 ${esc(APP_NAME)} 아이콘으로 엽니다.`];
+  else if (safari) steps = ['위쪽 메뉴 막대의 <b>파일</b> 메뉴(또는 공유 버튼)에서 <b>Dock에 추가…</b>를 누릅니다.', '<b>추가</b>를 누르면 Dock과 응용 프로그램 폴더에 생깁니다.'];
+  else if (firefox) steps = ['Firefox는 컴퓨터에서 앱 설치를 지원하지 않습니다.', '<b>Chrome</b>이나 <b>Edge</b>, Mac이라면 <b>Safari</b>로 이 주소를 열고 다시 <b>앱으로 설치</b>를 누르세요.'];
+  else steps = ['주소창 오른쪽 끝의 <b>설치</b> 아이콘을 누릅니다. <small>(없으면 <b>⋮</b> 메뉴 → <b>전송, 저장, 공유</b> → <b>페이지를 앱으로 설치</b>)</small>', '<b>설치</b>를 누르면 바탕화면·작업 표시줄에서 앱처럼 열 수 있습니다.'];
+  const box = sheet(`<h2>앱으로 설치</h2><p class="sheet-p">${ios ? (pad ? '아이패드' : '아이폰') : android ? '이 휴대폰' : '이 컴퓨터'}에 ${esc(APP_NAME)}를 앱처럼 둡니다. 따로 내려받는 파일은 없고, 새 버전은 저절로 들어옵니다.</p>
+    <ol class="steps">${steps.map((t) => `<li>${t}</li>`).join('')}</ol>
+    ${ios && !safari ? '<p class="sheet-p small">지금 브라우저에 <b>홈 화면에 추가</b>가 없으면 Safari로 이 주소를 열어 주세요.</p>' : ''}
+    <div class="row-btns"><button class="btn ghost inst-copy">주소 복사</button><button class="btn primary inst-ok">확인</button></div>`);
+  $('.inst-ok', box).onclick = () => closeSheet();
+  $('.inst-copy', box).onclick = async () => { try { await navigator.clipboard.writeText(new URL('./', location.href).href); toast('주소를 복사했습니다'); } catch (e) { toast(new URL('./', location.href).href, 6000); } };
+}
+
 async function settings() {
   const used = S.index.files.reduce((s, f) => s + (f.size || 0), 0);
   const local = await store.filesSize().catch(() => 0);
@@ -5741,6 +5780,7 @@ async function settings() {
         ${[['all', '모든 논문'], ['recent', '최근 30일'], ['opened', '열어 본 것만']].map(([k, t]) => `<label class="opt"><input type="radio" name="keep" value="${k}" ${keepMode() === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}
         <p class="keep-n">${S.cached.size} / ${liveFiles().length}편 받아 둠</p></div>
       <button class="btn ghost clear-local">이 기기에 받아 둔 파일 비우기</button></section>
+    ${isApp() ? '' : `<section class="inst"><h3>앱으로 설치</h3><p class="sheet-p small">홈 화면(컴퓨터는 Dock·작업 표시줄)에 ${esc(APP_NAME)} 아이콘이 생기고, 주소창 없이 앱처럼 열립니다. 인터넷 없이도 받아 둔 논문을 읽을 수 있습니다.</p><button class="btn primary install-go">앱으로 설치</button></section>`}
     <section><h3>올리기</h3><label class="opt"><input type="checkbox" class="an" ${S.prefs.autoName === false ? '' : 'checked'}><span>이름을 ‘저자_제목’으로 정리 <small>(부제 생략, 확실할 때만)</small></span></label></section>
     <section class="mk-names"><h3>표지 이름 <small>모든 기기에서 같습니다</small></h3><p class="sheet-p small">논문 메뉴의 ★ △ ✕ 아래에 보이는 이름입니다. 책장에서 표지별로 걸러 볼 때도 씁니다.</p>
       ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(markName(g))}" placeholder="${esc(MARK_DEF[g])}" maxlength="12" enterkeyhint="done"></label>`).join('')}</section>
@@ -5750,6 +5790,7 @@ async function settings() {
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
     <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
   $('.share-key', box).onclick = () => shareKeySheet();
+  const ig = $('.install-go', box); if (ig) ig.onclick = () => installApp();
   diagSection($('.dg-body', box));
   $('.export-marks', box).onclick = () => { closeSheet(); exportAllMarks(); };
   $('.an', box).onchange = (e) => { S.prefs.autoName = e.target.checked; store.put('kv', 'prefs', S.prefs); };

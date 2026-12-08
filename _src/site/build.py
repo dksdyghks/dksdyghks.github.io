@@ -674,11 +674,12 @@ def stamp_imports(js, ver):
                   lambda m: f"{m.group(1)}{m.group(2)}./{m.group(3)}?v={ver}{m.group(2)}", js)
 
 
-for app in ('psat', 'shelf'):
+# (연구실 1502호 is published at 0128.kr/1502/ — its sources stay in shelf/; the old address shelf/ only sends one on, below)
+for app, out in (('psat', 'psat'), ('shelf', '1502')):
     src = Path('/home/user/yohan-ahn') / app
     if not src.exists():
         continue
-    dst = Path('/home/user/dksdyghks.github.io') / app
+    dst = Path('/home/user/dksdyghks.github.io') / out
     if dst.exists():
         shutil.rmtree(dst)
     dst.mkdir(parents=True)
@@ -696,6 +697,34 @@ for app in ('psat', 'shelf'):
     for sub in (p for p in src.iterdir() if p.is_dir() and not p.name.startswith(('_', '.'))):  # fixed-version third-party code, if any
         shutil.copytree(sub, dst / sub.name)
     print('copied', app, len(files), 'files, version', ver)
+# 연구실 1502호 moved from 0128.kr/shelf/ to 0128.kr/1502/ (2026-12). The old address keeps a page that goes on to the new one
+# (with whatever followed it: ?…#…) and a service worker that, on a device where the app was opened before, unregisters the
+# old one and takes its open windows to the new address. Its saved copies are left: the new worker (same names) tidies them.
+odst = Path('/home/user/dksdyghks.github.io/shelf')
+if odst.exists():
+    shutil.rmtree(odst)
+odst.mkdir(parents=True)
+(odst / 'index.html').write_text("""<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>연구실 1502호</title><meta name="robots" content="noindex"><link rel="canonical" href="https://0128.kr/1502/">
+<script>location.replace('/1502/' + location.search + location.hash);</script>
+<noscript><meta http-equiv="refresh" content="0; url=/1502/"></noscript>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0A1426;color:#C7D0DD;font:15px/1.6 system-ui,sans-serif}a{color:#F2D7A6}</style>
+</head><body><p>연구실 1502호는 <a href="/1502/">0128.kr/1502</a>로 옮겼습니다.</p></body></html>
+""")
+(odst / 'sw.js').write_text("""/* 연구실 1502호 moved to /1502/. This worker unregisters the old one and takes its windows to the new address. */
+'use strict';
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    await self.registration.unregister();
+    for (const c of await self.clients.matchAll({ type: 'window' })) {
+      const u = new URL(c.url);
+      c.navigate('/1502/' + (u.pathname.startsWith('/shelf/') ? u.pathname.slice(7) : '').replace(/^index[.]html$/, '') + u.search + u.hash).catch(() => {});
+    }
+  })());
+});
+""")
 # YO아이 was closed (2026-11). Its old address keeps only a service worker that, on the next visit of a phone or computer
 # where YO아이 was installed, deletes YO아이's saved copies and unregisters itself, so the closed app no longer opens from cache.
 # (Records a visitor kept in their own browser storage are left as they are; nothing is read or sent.)

@@ -1,67 +1,7 @@
 <!doctype html>
-<html lang="ko" data-v="8697e51b6c">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>연구실 1502호</title>
-<meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#F2F4F7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#080B11" media="(prefers-color-scheme: dark)">
-<meta name="color-scheme" content="light dark">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="연구실 1502호">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-<link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
-<link rel="stylesheet" href="app.css?v=8697e51b6c">
-<script src="config.js?v=8697e51b6c"></script>
-<script>
-/* (a device that has not shown its shelf here yet — a first visit, or its storage cleared — goes to the sign-in next: its
-   first screen is the sign-in's own navy one, never a shelf's frame that then turns into the PIN pad) */
-try { if (!localStorage.getItem('shelf.lastN')) document.documentElement.classList.add('boot-first'); } catch (e) { document.documentElement.classList.add('boot-first'); }
-</script>
-<script>
-/* Outside the app's modules, so a module that fails to load stops neither: the service worker is registered here (it brings
-   the next version), and when the app has not started within 12 s (or a module failed) the first screen offers to load it
-   afresh, without this device's saved copies of the app. Papers, marks and the sign-in are kept. */
-(function () {
-  var v = document.documentElement.getAttribute('data-v') || 'dev', up = false, shown = false;
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=' + encodeURIComponent(v)).catch(function () {});
-  window.__shelfUp = function () { up = true; };
-  function fresh() {
-    // the page is fetched afresh first (past the service worker's copy: sw.js lets this one through), and only once it has
-    // come are the saved copies of the app and its worker dropped: with no connection they stay, so the app still opens offline
-    var root = new URL('./', location.href).href, done = function () { location.reload(); };
-    fetch(location.href.split('#')[0], { cache: 'reload' }).then(function (r) {
-      if (!r.ok) return;
-      var steps = [];
-      if (window.caches) steps.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('shelf-app-') === 0; }).map(function (k) { return caches.delete(k); })); }));
-      if (navigator.serviceWorker) steps.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.filter(function (r) { return r.scope.indexOf(root) === 0; }).map(function (r) { return r.unregister(); })); }));
-      return Promise.all(steps.map(function (p) { return p.catch(function () {}); }));
-    }).then(done, done);
-    setTimeout(done, 10000);
-  }
-  function stuck() {
-    if (up || shown) return;
-    var card = document.querySelector('.gate-card'), p = document.querySelector('.gate-s');
-    if (!card || !p) return;
-    shown = true;
-    p.textContent = '책장을 여는 데 시간이 오래 걸립니다. 새 버전을 다시 받아 열어 보세요.';
-    var b = document.createElement('button');
-    b.type = 'button'; b.className = 'btn primary gate-retry'; b.textContent = '다시 불러오기';
-    b.onclick = function () { b.disabled = true; p.textContent = '다시 불러오는 중…'; fresh(); };
-    card.appendChild(b); b.focus();
-  }
-  setTimeout(stuck, 12000);
-  window.addEventListener('error', function (e) {   // a module that did not load or link: no need to wait the full 12 s
-    if (!up && (e instanceof ErrorEvent || (e.target && e.target.tagName === 'SCRIPT'))) setTimeout(stuck, 1500);
-  }, true);
-})();
-</script>
-<script type="module" src="app.js?v=8697e51b6c"></script>
-</head>
-<body><div class="gate boot"><div class="boot-shell" aria-hidden="true"><div class="boot-rail"><div class="brand"><span class="brand-mark"></span><b>연구실 1502호</b></div></div><div class="boot-main"><div class="boot-bar"><span class="boot-menu"></span><b>연구실 1502호</b></div><div class="boot-tools"><span class="boot-find"></span></div><div class="boot-list sk-list"><div class="sk-row"></div><div class="sk-row"></div><div class="sk-row"></div></div></div></div><div class="gate-card"><h1 class="brand-big">연구실 1502호</h1><p class="gate-s" role="status">여는 중…</p></div></div></body>
-</html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>연구실 1502호</title><meta name="robots" content="noindex"><link rel="canonical" href="https://0128.kr/1502/">
+<script>location.replace('/1502/' + location.search + location.hash);</script>
+<noscript><meta http-equiv="refresh" content="0; url=/1502/"></noscript>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0A1426;color:#C7D0DD;font:15px/1.6 system-ui,sans-serif}a{color:#F2D7A6}</style>
+</head><body><p>연구실 1502호는 <a href="/1502/">0128.kr/1502</a>로 옮겼습니다.</p></body></html>

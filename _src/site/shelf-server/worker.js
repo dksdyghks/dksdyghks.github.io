@@ -259,7 +259,7 @@ const LAW_PARAMS = new Set(['query', 'display', 'page', 'sort', 'search', 'secti
 // 국가법령정보 OPEN API checks who is asking against what the owner registered there (open.law.go.kr → OPEN API 신청):
 // requests say plainly which site they are made for — the registered domain — and what is making them
 // every outside request says plainly what is making it
-const UA = '0128-bookshelf/1.0 (+https://0128.kr/shelf/)';
+const UA = '0128-bookshelf/1.0 (+https://0128.kr/1502/)';
 const lawHeaders = (env) => ({ referer: env.LAW_DOMAIN || 'https://0128.kr/', 'user-agent': UA });
 // 국가법령정보 answers a refused or failed ask with 200 and {"result": "…실패…"}: such an answer is passed on, never kept
 const realLaw = (t) => /^\s*[{[]/.test(t) && !/^\s*\{\s*"result"\s*:/.test(t);   // JSON, and not its refusal ({"result": …})
