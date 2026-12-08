@@ -175,7 +175,7 @@ async function startLibrary() {
   S.info = (await store.get('kv', 'paperInfo').catch(() => null)) || {};
   texted = new Set((await store.keys('texts').catch(() => [])).map(String));
   infoAsked = (await store.get('kv', 'paperInfoAsked').catch(() => null)) || {};
-  citedY = (await store.get('kv', 'citedYear').catch(() => null)) || {};
+  citedY = (await store.get('kv', 'citedYears').catch(() => null)) || {};
   await loadTabs();
   await uiLoad();
   await favLoad();   // (논문's first screen lists the bookmarks from its first drawing)
@@ -4954,11 +4954,11 @@ async function ocrData(f) {   // a read paper's words for the reader: kept here,
 // (a new device reads a paper's texts every half second or so: their lines are drawn together — 1.5 s after the last one,
 // and at least every 4 s while they keep coming — and then only the rows whose line changed are written: patchList)
 let infoT = null, infoFirst = 0, infoDraw = false;
-function notePaper(id, t, quiet) {
+function notePaper(id, t, quiet, replace = false) {   // (replace: a correction the libraries or the paper's own head gave — writePaper)
   noteCited(id, t);
   if (!t || t.paper === undefined) return;
   const v = refuted(id, t.paper) ? null : t.paper || null;
-  queuePaper(id, v);
+  queuePaper(id, v, replace);
   if (JSON.stringify(S.info[id] ?? null) === JSON.stringify(v) && id in S.info) return;
   S.info[id] = v;
   if (!quiet) infoDraw = true;
@@ -4981,29 +4981,39 @@ const fixedLine = (r) => {
   return j !== r.journal || iss !== (r.issue || '') ? { ...r, journal: j, issue: iss, society: r.society || naming.journalSociety(j) || '' } : r;
 };
 const paperOf = (r0) => { const r = fixedLine(r0); return r && (r.journal || r.date) ? { journal: r.journal || '', society: r.society || '', issue: r.issue || '', date: r.date || '' } : null; };
-// a line the paper refutes: dated before the newest work it cites (2015 for a paper that cites a 2023 article — a footnote's
-// journal read as its own), by more than a year (a forthcoming work's). citedY: id -> that newest year, from the paper's texts
+// a line the paper refutes: dated before the works it cites (2015 for a paper whose footnotes cite 2023 — a footnote's journal
+// read as its own): naming.refutedBy. citedY: id -> the two newest years its citations bear, from the paper's texts
 let citedY = {};
-const refuted = (id, v) => { const y = +String((v && v.date) || '').slice(0, 4), c = citedY[id] || 0; return !!y && !!c && c > y + 1; };
+const refuted = (id, v) => naming.refutedBy(citedY[id], +String((v && v.date) || '').slice(0, 4));
 function noteCited(id, t) {
   if (!t || !Array.isArray(t.pages)) return;
-  const c = naming.citedYear(t.pages);
-  if ((citedY[id] || 0) === c) return;
-  citedY[id] = c; clearTimeout(noteCited.t); noteCited.t = setTimeout(() => store.put('kv', 'citedYear', citedY).catch(() => {}), 1500);
+  const c = naming.citedYears(t.pages).slice(0, 2);
+  if (JSON.stringify(citedY[id] || null) === JSON.stringify(c)) return;
+  citedY[id] = c; clearTimeout(noteCited.t); noteCited.t = setTimeout(() => store.put('kv', 'citedYears', citedY).catch(() => {}), 1500);
 }
 const infoOf = (f) => { const v = (f && (f.paper || S.info[f.id])) || null; return refuted(f && f.id, v) ? null : fixedLine(v); };   // the index's (shared, newest) first, else what this device read — never one the paper refutes
-// a paper's line written into the library's index as well (a few at a time, once each), never clearing what is there
+// a paper's line written into the library's index as well (a few at a time, once each), never clearing what is there — and
+// never taking anything from it: what this device read only fills what the index's line lacks (a month to a year, a 권호, a
+// society), so a new device reading a paper's pages does not write 2008 over the 2008. 6. a library gave
 const paperQ = new Map();
-function queuePaper(id, v) {
-  const f = fileById(id), want = paperOf(v);
+function queuePaper(id, v, replace = false) {
+  const f = fileById(id);
+  const cur = f && f.paper ? fixedLine(f.paper) : null, got = fixedLine(v);
+  // (another journal read than the index's: nothing of it is laid over that line — no 권호 or date of one journal on another's)
+  const other = !!cur && !!got && !!cur.journal && !!got.journal && !biblio.junkName(cur.journal) && biblio.norm(cur.journal) !== biblio.norm(got.journal);
+  const want = paperOf(cur && !replace ? (other ? cur : biblio.fillLine(cur, got)) : v);
   if (!f || !want || refuted(id, want) || JSON.stringify(f.paper || null) === JSON.stringify(want)) return;
   paperQ.set(id, want);
   clearTimeout(queuePaper.t); queuePaper.t = setTimeout(flushPapers, 2500);
 }
 async function flushPapers() {
   if (!paperQ.size || !syncOn || !navigator.onLine) return;
+  // (a paper whose texts were not yet looked at for the works it cites is looked at now: a line it refutes is never sent)
+  for (const id of [...paperQ.keys()]) if (!(id in citedY) && texted.has(id)) { noteCited(id, await store.get('texts', id).catch(() => null)); if (!(id in citedY)) citedY[id] = []; }
+  for (const [id, v] of [...paperQ]) if (refuted(id, v)) paperQ.delete(id);
   const ops = [...paperQ].map(([id, paper]) => ({ op: 'updateFile', id, set: { paper } }));
   paperQ.clear();
+  if (!ops.length) return;
   try {
     for (let i = 0; i < ops.length; i += 40) {
       const r = await api.ops(ops.slice(i, i + 40));
@@ -5101,17 +5111,20 @@ async function clearRefuted() {
     for (const f of liveFiles().filter((x) => texted.has(x.id) && !(x.id in citedY) && infoOf(x))) {
       if (document.hidden) break;
       noteCited(f.id, await store.get('texts', f.id).catch(() => null));
-      if (!(f.id in citedY)) citedY[f.id] = 0;
+      if (!(f.id in citedY)) citedY[f.id] = [];
     }
-    store.put('kv', 'citedYear', citedY).catch(() => {});
+    store.put('kv', 'citedYears', citedY).catch(() => {});
     const bad = liveFiles().filter((f) => refuted(f.id, f.paper || S.info[f.id]));
     if (!bad.length) return;
     for (const f of bad) {
       if (S.info[f.id] && refuted(f.id, S.info[f.id])) S.info[f.id] = null;
-      const t = await store.get('texts', f.id).catch(() => null);
-      if (t && t.paper && refuted(f.id, t.paper)) {
-        t.paper = null; await store.put('texts', f.id, t);
-        await api.putMeta(f.id, 'text', await pdfkit.gzipJSON(t), 'application/gzip').catch(() => {});
+      // (the server's copy of its texts is the one changed — another device may have read its scanned pages since this device
+      // kept its own — and not while this device is reading it: the reading writes its texts when done)
+      if (OCR.id === f.id) continue;
+      const t = await pdfkit.gunzipJSON(await api.getMeta(f.id, 'text')).catch(() => null);
+      if (t && Array.isArray(t.pages)) {
+        if (t.paper && refuted(f.id, t.paper)) { t.paper = null; await api.putMeta(f.id, 'text', await pdfkit.gzipJSON(t), 'application/gzip').catch(() => {}); }
+        await store.put('texts', f.id, t).catch(() => {});
       }
     }
     store.put('kv', 'paperInfo', S.info);
@@ -5230,7 +5243,7 @@ async function writePaper(f, cur, merged) {
     t.paper = paperOf(merged);
     await store.put('texts', f.id, t);
     await api.putMeta(f.id, 'text', await pdfkit.gzipJSON(t), 'application/gzip');
-    notePaper(f.id, t, true);
+    notePaper(f.id, t, true, true);
     return true;
   } catch (e) { return false; }   // next time
 }

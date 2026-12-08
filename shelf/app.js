@@ -1,27 +1,27 @@
 // 책장 — a private PDF library and reader for one owner, on every device.
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
-import * as api from './api.js?v=79de4ead23';
-import * as store from './store.js?v=79de4ead23';
-import * as pdfkit from './pdfkit.js?v=79de4ead23';
-import * as A from './analyze.js?v=79de4ead23';
-import { Reader, gradeSVG } from './reader.js?v=79de4ead23';
-import * as naming from './naming.js?v=79de4ead23';
-import * as cases from './cases.js?v=79de4ead23';
-import * as laws from './laws.js?v=79de4ead23';
-import * as papers from './papers.js?v=79de4ead23';
-import * as research from './research.js?v=79de4ead23';
-import * as biblio from './biblio.js?v=79de4ead23';
-import * as bills from './bills.js?v=79de4ead23';
-import * as kci from './kci.js?v=79de4ead23';
-import * as moleg from './moleg.js?v=79de4ead23';
-import * as precq from './precq.js?v=79de4ead23';
-import * as kciq from './kciq.js?v=79de4ead23';
-import * as pfind from './pfind.js?v=79de4ead23';
-import * as ccnews from './ccnews.js?v=79de4ead23';
-import * as verify from './verify.js?v=79de4ead23';
-import * as write from './write.js?v=79de4ead23';
-import * as bulk from './bulksave.js?v=79de4ead23';
+import * as api from './api.js?v=ac37ded305';
+import * as store from './store.js?v=ac37ded305';
+import * as pdfkit from './pdfkit.js?v=ac37ded305';
+import * as A from './analyze.js?v=ac37ded305';
+import { Reader, gradeSVG } from './reader.js?v=ac37ded305';
+import * as naming from './naming.js?v=ac37ded305';
+import * as cases from './cases.js?v=ac37ded305';
+import * as laws from './laws.js?v=ac37ded305';
+import * as papers from './papers.js?v=ac37ded305';
+import * as research from './research.js?v=ac37ded305';
+import * as biblio from './biblio.js?v=ac37ded305';
+import * as bills from './bills.js?v=ac37ded305';
+import * as kci from './kci.js?v=ac37ded305';
+import * as moleg from './moleg.js?v=ac37ded305';
+import * as precq from './precq.js?v=ac37ded305';
+import * as kciq from './kciq.js?v=ac37ded305';
+import * as pfind from './pfind.js?v=ac37ded305';
+import * as ccnews from './ccnews.js?v=ac37ded305';
+import * as verify from './verify.js?v=ac37ded305';
+import * as write from './write.js?v=ac37ded305';
+import * as bulk from './bulksave.js?v=ac37ded305';
 
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
@@ -175,7 +175,7 @@ async function startLibrary() {
   S.info = (await store.get('kv', 'paperInfo').catch(() => null)) || {};
   texted = new Set((await store.keys('texts').catch(() => [])).map(String));
   infoAsked = (await store.get('kv', 'paperInfoAsked').catch(() => null)) || {};
-  citedY = (await store.get('kv', 'citedYear').catch(() => null)) || {};
+  citedY = (await store.get('kv', 'citedYears').catch(() => null)) || {};
   await loadTabs();
   await uiLoad();
   await favLoad();   // (논문's first screen lists the bookmarks from its first drawing)
@@ -2869,7 +2869,7 @@ async function casesView(box, q, live, commit = () => {}) {
     courtSec.insertAdjacentHTML('afterend', lawSec('acrc', '행정심판 재결례 <small>국민권익위 온라인행정심판</small>').replace('<div class="list law-list"></div>', '<div class="aj-wrap" hidden><section data-sec="acrc-in"></section></div>'));
     st.left++;
     const slot = $('[data-sec="acrc"]', box), wrap = $('.aj-wrap', slot), inner = $('[data-sec="acrc-in"]', slot);
-    import('./adjud.js?v=79de4ead23').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
+    import('./adjud.js?v=ac37ded305').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
       n = Number(n) || 0;
       if (!live() || !slot.isConnected) { done(0); return; }
       const said = !inner.hidden && !!inner.textContent.trim();   // (rows, or the line on what it could not reach)
@@ -2951,7 +2951,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       casesLink($('.x-cases', box), key ? q : law.full, null, live, law);
       shown();
       // 국회입법조사처's reports that name this law in their titles (the law itself, not its 시행령 or 규칙)
-      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=79de4ead23').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
+      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=ac37ded305').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
       if (key !== '헌법') ruleSecs(box, law.full.replace(/\s*(?:시행령|시행규칙)$/, ''), live);
     });
     return;
@@ -4678,7 +4678,7 @@ async function makePdf(f, withMarks) {
   if (withMarks) {
     const list = (await loadMarks(f.id)).filter((m) => !m.del);
     if (list.length) {
-      try { const { buildAnnotatedPdf } = await import('./annot.js?v=79de4ead23'); out = await buildAnnotatedPdf(out, list); }
+      try { const { buildAnnotatedPdf } = await import('./annot.js?v=ac37ded305'); out = await buildAnnotatedPdf(out, list); }
       catch (e) {
         // a locked file cannot take annotations: draw its pages with the marks into a new PDF instead
         try { out = await pdfkit.flattenWithMarks(out, list); note = '잠긴 PDF라 쪽을 그림으로 바꿔 표시와 함께 만들었습니다'; }
@@ -4826,7 +4826,7 @@ async function nameFromBand(doc, p1, p2, first, fileName) {
   const band = naming.authorBand(p1); if (!band) return first;
   let mod = null, pg = null;
   try {
-    mod = await import('./ocr.js?v=79de4ead23');
+    mod = await import('./ocr.js?v=ac37ded305');
     pg = await doc.getPage(1);
     const vp = pg.getViewport({ scale: 1 });
     const r = await mod.readPage(pg, 'kor');
@@ -4854,7 +4854,7 @@ function ocrQueue(only) {
       for (;;) {
         const f = only ? fileById(only) : liveFiles().find((x) => needsOcr(x) && x.scan <= OCR_AUTO_MAX && !ocrSkip.has(x.id));
         if (!needsOcr(f) || !syncOn || !navigator.onLine) break;
-        mod = mod || await import('./ocr.js?v=79de4ead23');
+        mod = mod || await import('./ocr.js?v=ac37ded305');
         let r;
         try { r = await ocrFile(f, mod, !only); }
         catch (e) { if (only) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다'); break; }
@@ -4954,11 +4954,11 @@ async function ocrData(f) {   // a read paper's words for the reader: kept here,
 // (a new device reads a paper's texts every half second or so: their lines are drawn together — 1.5 s after the last one,
 // and at least every 4 s while they keep coming — and then only the rows whose line changed are written: patchList)
 let infoT = null, infoFirst = 0, infoDraw = false;
-function notePaper(id, t, quiet) {
+function notePaper(id, t, quiet, replace = false) {   // (replace: a correction the libraries or the paper's own head gave — writePaper)
   noteCited(id, t);
   if (!t || t.paper === undefined) return;
   const v = refuted(id, t.paper) ? null : t.paper || null;
-  queuePaper(id, v);
+  queuePaper(id, v, replace);
   if (JSON.stringify(S.info[id] ?? null) === JSON.stringify(v) && id in S.info) return;
   S.info[id] = v;
   if (!quiet) infoDraw = true;
@@ -4981,29 +4981,39 @@ const fixedLine = (r) => {
   return j !== r.journal || iss !== (r.issue || '') ? { ...r, journal: j, issue: iss, society: r.society || naming.journalSociety(j) || '' } : r;
 };
 const paperOf = (r0) => { const r = fixedLine(r0); return r && (r.journal || r.date) ? { journal: r.journal || '', society: r.society || '', issue: r.issue || '', date: r.date || '' } : null; };
-// a line the paper refutes: dated before the newest work it cites (2015 for a paper that cites a 2023 article — a footnote's
-// journal read as its own), by more than a year (a forthcoming work's). citedY: id -> that newest year, from the paper's texts
+// a line the paper refutes: dated before the works it cites (2015 for a paper whose footnotes cite 2023 — a footnote's journal
+// read as its own): naming.refutedBy. citedY: id -> the two newest years its citations bear, from the paper's texts
 let citedY = {};
-const refuted = (id, v) => { const y = +String((v && v.date) || '').slice(0, 4), c = citedY[id] || 0; return !!y && !!c && c > y + 1; };
+const refuted = (id, v) => naming.refutedBy(citedY[id], +String((v && v.date) || '').slice(0, 4));
 function noteCited(id, t) {
   if (!t || !Array.isArray(t.pages)) return;
-  const c = naming.citedYear(t.pages);
-  if ((citedY[id] || 0) === c) return;
-  citedY[id] = c; clearTimeout(noteCited.t); noteCited.t = setTimeout(() => store.put('kv', 'citedYear', citedY).catch(() => {}), 1500);
+  const c = naming.citedYears(t.pages).slice(0, 2);
+  if (JSON.stringify(citedY[id] || null) === JSON.stringify(c)) return;
+  citedY[id] = c; clearTimeout(noteCited.t); noteCited.t = setTimeout(() => store.put('kv', 'citedYears', citedY).catch(() => {}), 1500);
 }
 const infoOf = (f) => { const v = (f && (f.paper || S.info[f.id])) || null; return refuted(f && f.id, v) ? null : fixedLine(v); };   // the index's (shared, newest) first, else what this device read — never one the paper refutes
-// a paper's line written into the library's index as well (a few at a time, once each), never clearing what is there
+// a paper's line written into the library's index as well (a few at a time, once each), never clearing what is there — and
+// never taking anything from it: what this device read only fills what the index's line lacks (a month to a year, a 권호, a
+// society), so a new device reading a paper's pages does not write 2008 over the 2008. 6. a library gave
 const paperQ = new Map();
-function queuePaper(id, v) {
-  const f = fileById(id), want = paperOf(v);
+function queuePaper(id, v, replace = false) {
+  const f = fileById(id);
+  const cur = f && f.paper ? fixedLine(f.paper) : null, got = fixedLine(v);
+  // (another journal read than the index's: nothing of it is laid over that line — no 권호 or date of one journal on another's)
+  const other = !!cur && !!got && !!cur.journal && !!got.journal && !biblio.junkName(cur.journal) && biblio.norm(cur.journal) !== biblio.norm(got.journal);
+  const want = paperOf(cur && !replace ? (other ? cur : biblio.fillLine(cur, got)) : v);
   if (!f || !want || refuted(id, want) || JSON.stringify(f.paper || null) === JSON.stringify(want)) return;
   paperQ.set(id, want);
   clearTimeout(queuePaper.t); queuePaper.t = setTimeout(flushPapers, 2500);
 }
 async function flushPapers() {
   if (!paperQ.size || !syncOn || !navigator.onLine) return;
+  // (a paper whose texts were not yet looked at for the works it cites is looked at now: a line it refutes is never sent)
+  for (const id of [...paperQ.keys()]) if (!(id in citedY) && texted.has(id)) { noteCited(id, await store.get('texts', id).catch(() => null)); if (!(id in citedY)) citedY[id] = []; }
+  for (const [id, v] of [...paperQ]) if (refuted(id, v)) paperQ.delete(id);
   const ops = [...paperQ].map(([id, paper]) => ({ op: 'updateFile', id, set: { paper } }));
   paperQ.clear();
+  if (!ops.length) return;
   try {
     for (let i = 0; i < ops.length; i += 40) {
       const r = await api.ops(ops.slice(i, i + 40));
@@ -5101,17 +5111,20 @@ async function clearRefuted() {
     for (const f of liveFiles().filter((x) => texted.has(x.id) && !(x.id in citedY) && infoOf(x))) {
       if (document.hidden) break;
       noteCited(f.id, await store.get('texts', f.id).catch(() => null));
-      if (!(f.id in citedY)) citedY[f.id] = 0;
+      if (!(f.id in citedY)) citedY[f.id] = [];
     }
-    store.put('kv', 'citedYear', citedY).catch(() => {});
+    store.put('kv', 'citedYears', citedY).catch(() => {});
     const bad = liveFiles().filter((f) => refuted(f.id, f.paper || S.info[f.id]));
     if (!bad.length) return;
     for (const f of bad) {
       if (S.info[f.id] && refuted(f.id, S.info[f.id])) S.info[f.id] = null;
-      const t = await store.get('texts', f.id).catch(() => null);
-      if (t && t.paper && refuted(f.id, t.paper)) {
-        t.paper = null; await store.put('texts', f.id, t);
-        await api.putMeta(f.id, 'text', await pdfkit.gzipJSON(t), 'application/gzip').catch(() => {});
+      // (the server's copy of its texts is the one changed — another device may have read its scanned pages since this device
+      // kept its own — and not while this device is reading it: the reading writes its texts when done)
+      if (OCR.id === f.id) continue;
+      const t = await pdfkit.gunzipJSON(await api.getMeta(f.id, 'text')).catch(() => null);
+      if (t && Array.isArray(t.pages)) {
+        if (t.paper && refuted(f.id, t.paper)) { t.paper = null; await api.putMeta(f.id, 'text', await pdfkit.gzipJSON(t), 'application/gzip').catch(() => {}); }
+        await store.put('texts', f.id, t).catch(() => {});
       }
     }
     store.put('kv', 'paperInfo', S.info);
@@ -5230,7 +5243,7 @@ async function writePaper(f, cur, merged) {
     t.paper = paperOf(merged);
     await store.put('texts', f.id, t);
     await api.putMeta(f.id, 'text', await pdfkit.gzipJSON(t), 'application/gzip');
-    notePaper(f.id, t, true);
+    notePaper(f.id, t, true, true);
     return true;
   } catch (e) { return false; }   // next time
 }

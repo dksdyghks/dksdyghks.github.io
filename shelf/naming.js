@@ -7,8 +7,8 @@
 // Input: page objects as made by pdfkit.pageItems(): { W, H, items: [{ s, x, y, w, h }] } (y grows downward).
 // Where it was published is read by cite.js from every line of the first pages (running heads too), the reading here by
 // position standing in when cite.js finds nothing.
-import { PAIRS } from './hanja.js?v=79de4ead23';
-import { printedCitation, issueText as citeIssue, dateText, glyphs, cleanName, plausibleName, notPubDates, stripLinks, nameKey } from './cite.js?v=79de4ead23';
+import { PAIRS } from './hanja.js?v=ac37ded305';
+import { printedCitation, issueText as citeIssue, dateText, glyphs, cleanName, plausibleName, notPubDates, stripLinks, nameKey } from './cite.js?v=ac37ded305';
 
 // ---------------------------------------------------------------- hanja → hangul
 let HANJA = null;
@@ -529,17 +529,41 @@ function citesOther(s, own = '') {
   if (own && m[1]) { const a = nameKey(m[1]), b = nameKey(own); if (a.length >= 6 && (b.includes(a) || a.includes(b))) return false; }
   return true;
 }
-// the latest year a cited work bears (a footnote's or a reference's: …, 『가천법학』 제16권 제3호 (2023. 9.)), else 0 — a paper
-// cannot have been published before the works it cites (a year after, as forthcoming, is allowed for by the caller)
-export function citedYear(texts) {
-  let max = 0;
-  for (const t of texts || []) for (const s of String(t || '').split('\n')) {
-    if (!QUOTED.test(s) && !/[『《][^』》]{2,40}[』》]/.test(s)) continue;
-    const re = /(?:^|[^\d])((?:19|20)\d{2})(?=\s*(?:[.)년,]|$))/g; let m;
-    while ((m = re.exec(s))) { const y = +m[1]; if (y <= new Date().getFullYear() + 1 && y > max) max = y; }
+// the years the works a paper cites bear, one for each citation, newest first: a year is taken only where a citation sets it —
+// after its title (”, 』), as ', 2023' or '(2023. 9.)' closing that citation — and, where a citation gives one in parentheses
+// (Rev. 2019, 2025 (2012)), only that one. Never a plan's or a target's years ((2018~2022), 2027년까지), a page range
+// (pp. 2010-2021), a case's serial (95다2025), a pin cite (Rev. 2057), a year still to come, or a forthcoming work's.
+const YEAR_AT = /(^|[\s(,，』”"])((?:19|20)\d{2})(?=\s*(?:\.\s*\d{1,2}\s*\.?\s*(?:\d{1,2}\s*\.?)?)?\s*(?:[),.，;]|면|쪽|$))/g;
+function segYear(seg, now) {
+  const k = Math.max(seg.lastIndexOf('”'), seg.lastIndexOf('』'), seg.lastIndexOf('"'));
+  if (k < 0) return 0;
+  const tail = seg.slice(k + 1);
+  if (/forthcoming|in press|게재\s*예정|출간\s*예정|근간|시행/i.test(tail)) return 0;
+  const ys = [];
+  let m;
+  YEAR_AT.lastIndex = 0;
+  while ((m = YEAR_AT.exec(tail))) {
+    const at = m.index + m[1].length, y = +m[2], before = tail.slice(0, at), after = tail.slice(at + 4);
+    if (y > now + 1) continue;
+    if (/(?:pp?\.|at|[A-Za-z]\.)\s*$/.test(before) || /\d\s*[-–~]\s*$/.test(before)) continue;   // a page, a pin cite, a range's end
+    if (/^\s*[-–~]\s*\d/.test(after) || /^\s*년\s*(?:까지|부터|도|에)/.test(after)) continue;   // a range's start, a target year
+    const paren = /\(\s*(?:[^()]*?[,，]\s*)?$/.test(before) && /^[^()]*\)/.test(after);
+    ys.push({ y, paren });
   }
-  return max;
+  if (!ys.length) return 0;
+  const p = ys.filter((x) => x.paren);
+  return (p.length ? p[p.length - 1] : ys[ys.length - 1]).y;
 }
+export function citedYears(texts) {
+  const now = new Date().getFullYear(), out = [];
+  for (const t of texts || []) for (const line of String(t || '').split('\n')) {
+    if (!/[”"』]/.test(line)) continue;
+    for (const seg of line.split(/;|；|(?:^|\s)\d{1,3}\)\s/)) { const y = segYear(seg, now); if (y) out.push(y); }
+  }
+  return out.sort((a, b) => b - a);
+}
+// a line dated py that the citations refute: two citations newer than the year after it, or one at least four years newer
+export const refutedBy = (ys, py) => !!py && !!ys && ((ys[0] || 0) > py + 3 || (ys[1] || 0) > py + 1);
 function infoFrom(ls, H, titleY, more = [], own = '') {   // the header (above the title) and the foot of page 1, then the running heads of page 2
   // (a numbered footnote at the page's foot, its wrapped lines too, cites another work: 1) 이성환 외, …연구, 한국 / 입법학회,
   // 2009. 8, 1면 — that society and date are the cited report's, not this paper's. A footnote in its own small letters goes on
@@ -547,11 +571,16 @@ function infoFrom(ls, H, titleY, more = [], own = '') {   // the header (above t
   // is still the footnote's — and any line that cites a titled work (“…”, 『…』) is another work's, not this paper's own)
   const fn = new Set();
   let run = 0, fh = 0;
+  // (the run ends at a gap wider than its lines' own spacing, at an author's note (** …교수, (e-mail: …)), and at a line that is
+  // on its own a journal's foot citing nothing — 홍익법학 제16권 제1호(2015. 2.) 225-260 — which stays the paper's)
+  let step = 0;
   ls.forEach((L, i) => {
-    const starts = /^\s*\d{1,3}\)\s*\S/.test(L.s), prev = i ? ls[i - 1].s : '';
-    if (starts) { run = 3; fh = L.h || 0; }
-    else if (run > 0 && prev && !/[.!?」』]\s*$/.test(prev) && L.y >= ls[i - 1].y - 1) run = fh && L.h && L.h <= fh * 1.12 ? 3 : run - 1;
-    else run = 0;
+    const starts = /^\s*\d{1,3}\)\s*\S/.test(L.s), prev = i ? ls[i - 1].s : '', gap = i ? L.y - ls[i - 1].y : 0;
+    const foot = !citesOther(L.s, own) && !/[『「“"]/.test(L.s) && (!!knownJournalAt(L.s) || (!!journalIn(L.s) && !!issueIn(L.s)));
+    if (starts) { run = 3; fh = L.h || 0; step = 0; }
+    else if (run > 0 && prev && !/[.!?」』]\s*$/.test(prev) && gap >= -1 && gap <= (step ? step * 1.5 : 2.2 * (fh || L.h || 8)) && !/^\s*(?:\*|\(?\s*e-?mail)/i.test(L.s) && !foot) {
+      run = fh && L.h && L.h <= fh * 1.12 ? 3 : run - 1; if (gap > 1) step = gap;
+    } else run = 0;
     if (starts || run > 0 || citesOther(L.s, own)) fn.add(L);
   });
   const head = ls.filter((L) => L.y < (titleY != null ? titleY : H * 0.25) || (L.y > H * 0.9 && !fn.has(L))).concat(more);
@@ -939,7 +968,7 @@ export function readFirstPages(p1, p2, more = [], known = null) {
   // a line the paper itself refutes: a paper said to be of 2015 whose own pages cite works of 2023 (a citation in a footnote
   // read as its own): no line at all, rather than a wrong one
   const py = +String(out.date || '').slice(0, 4);
-  if (py && citedYear(all.map((pg) => lines(pg).map((L) => L.s).join('\n'))) > py + 1) { out.journal = out.society = out.issue = out.date = ''; out.refuted = true; }
+  if (refutedBy(citedYears(all.map((pg) => lines(pg).map((L) => L.s).join('\n'))), py)) { out.journal = out.society = out.issue = out.date = ''; out.refuted = true; }
   if (issuePartial(out)) out.partial = true;   // (the journal read but not its 권호: '권호 확인 필요' on the shelf's row)
   if (!r.thesis && out.title && out.authors && out.authors.length) {
     const name = (authorText(out.authors) + '_' + out.title).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
