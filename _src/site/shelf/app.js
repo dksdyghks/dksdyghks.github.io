@@ -92,6 +92,15 @@ const APP_NAME = ROOM ? `연구실 ${ROOM}호` : '연구실';
 // and the history kept on the server stay, so WRITE_ON brings it all back
 const WRITE_ON = false;
 const VIEWS = [['home', 'home', '책장'], ['papers', 'papers', '논문'], ['cases', 'gavel', '판례'], ['law', 'code', '법령'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
+// 자료 검색: 논문 · 판례 · 법령 under one menu at a phone's foot (책장 · 자료 검색), each screen as it was with a switch over
+// its search box (논문 | 판례 | 법령) that takes what is typed along; a wider screen keeps the three menus side by side.
+// The menu opens the one last used (kept in this browser), 논문 the first time.
+const SRC = [['papers', '논문'], ['cases', '판례'], ['law', '법령']];
+const isSrc = (k) => k === 'papers' || k === 'cases' || k === 'law';
+const TABS = [['home', 'home', '책장'], ['find', 'search', '자료 검색'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
+let srcLast = (() => { try { const k = localStorage.getItem('shelf.src'); return isSrc(k) ? k : 'papers'; } catch (e) { return 'papers'; } })();
+const noteSrc = (k) => { if (!isSrc(k) || k === srcLast) return; srcLast = k; try { localStorage.setItem('shelf.src', k); } catch (e) { /* this visit only */ } };
+const srcSwitch = (mode) => `<div class="src-sw" role="group" aria-label="자료 종류">${SRC.map(([k, t]) => `<button type="button" data-src="${k}"${k === mode ? ' class="on" aria-current="true"' : ''}>${t}</button>`).join('')}</div>`;
 
 /* ================= start ================= */
 // the first screen is up (sign-in, the shelf, or a notice): index.html's watchdog stands down (it offers a fresh load after 12 s)
@@ -606,7 +615,7 @@ function renderShell() {
       <div class="offline" hidden>인터넷에 연결되어 있지 않습니다 · 이 기기에 받아 둔 파일만 열 수 있습니다</div>
       <section class="content"></section>
     </main>
-    <nav class="tabbar" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `<button type="button" data-view="${k}">${I[ico]}<span>${t}</span></button>`).join('')}</nav>
+    <nav class="tabbar" aria-label="메뉴">${TABS.map(([k, ico, t]) => `<button type="button" data-view="${k}">${I[ico]}<span>${t}</span></button>`).join('')}</nav>
     <div class="uploads" hidden></div>
     <div class="bulk" hidden></div>
     <div class="toast" hidden></div>
@@ -619,7 +628,7 @@ function renderShell() {
   $('.dir-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); else toast('그 폴더에 PDF가 없습니다'); closeRail(); };
   // a menu (책장 · 논문 · 판례 · 법령 · 다듬기, or 휴지통): each comes back scrolled where it was left
   const goView = (kind) => { noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
-  $('.views').onclick = $('.topnav').onclick = $('.tabbar').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) goView(b.dataset.view); };
+  $('.views').onclick = $('.topnav').onclick = $('.tabbar').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) goView(b.dataset.view === 'find' ? srcLast : b.dataset.view); };
   $('.tree').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (!b) return; noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
   $('.settings-btn').onclick = () => { closeRail(); settings(); };
   $('.tabs-btn').onclick = (e) => tabsPanel(e.currentTarget);
@@ -759,8 +768,9 @@ function render() {
     setAttr(b, 'aria-current', on ? 'page' : null);   // (said to a screen reader too)
   }
   // the bar at a phone's foot: 책장 is on in its folders and its search too (they are the shelf's)
+  noteSrc(S.view.kind);
   for (const b of document.querySelectorAll('.tabbar [data-view]')) {
-    const on = b.dataset.view === S.view.kind;
+    const on = b.dataset.view === S.view.kind || (b.dataset.view === 'find' && isSrc(S.view.kind));
     if (b.classList.contains('on') !== on) b.classList.toggle('on', on);
     setAttr(b, 'aria-current', on ? 'page' : null);
   }
@@ -1336,11 +1346,16 @@ const ppRows = new Map();   // the papers on screen, for their sheets
 const paperKey = () => [(S.pq || '').trim(), S.pjv || '', S.pj || '', S.ks || 'rel', S.pk ?? 'ARTICLE', S.ps || ''].join('|');
 function paperFrame(c) {
   if (c.querySelector(':scope > .pp-top')) return;
-  c.innerHTML = `<div class="law-top pp-top"><label class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><span class="lf-ico">${I.search}</span><input type="search" placeholder="제목 · 주제어 · 저자 · 학술지" enterkeyhint="search" autocomplete="off" aria-label="논문 찾기"></label></div><div class="law-body pp-body"></div>`;
+  c.innerHTML = `<div class="law-top pp-top">${srcSwitch('papers')}<label class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><span class="lf-ico">${I.search}</span><input type="search" placeholder="제목 · 주제어 · 저자 · 학술지" enterkeyhint="search" autocomplete="off" aria-label="논문 찾기"></label></div><div class="law-body pp-body"></div>`;
   const inp = $('.law-find input', c);
   inp.value = S.pq || '';
   const ask = (how = 'push') => {
     clearTimeout(S.pqT);
+    if (!inp.isConnected) return;   // (this box was put away: 판례 or 법령 opened over it)
+    if (S.view.kind !== 'papers') {   // (the box still shown, dimmed, while the screen asked for comes: what is asked in it goes there)
+      if (how !== 'typing' && isSrc(S.view.kind) && inp.closest('.is-stale')) srcGo(S.view.kind, inp.value);
+      return;
+    }
     // (typing that leaves the question as it is on screen — a space after it, a letter typed and taken back — asks nothing
     // and leaves the list as it is: it is not drawn again in another order)
     if (how === 'typing' && inp.value.trim() === (S.pq || '').trim() && !S.pjv) return;
@@ -1350,6 +1365,8 @@ function paperFrame(c) {
   inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { inp.value = ''; ask('typing'); } if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(); inp.blur(); } });
   if (matchMedia('(hover: hover) and (pointer: fine)').matches && !S.pq) setTimeout(() => inp.focus(), 0);
   $('.nav-back', c).onclick = () => history.back();
+  // (against the screen asked for, not this frame's own: on the dimmed frame left while another comes, its own kind takes it back)
+  $('.src-sw', c).onclick = (e) => { const b = e.target.closest('[data-src]'); if (b && b.dataset.src !== S.view.kind) { clearTimeout(S.pqT); inp.blur(); srcGo(b.dataset.src, inp.value, b); } };
   paintBack();
 }
 let ppSeq = 0;   // each drawing of 논문 찾기 (an older one still waiting for its answer gives way to the newer)
@@ -2504,7 +2521,7 @@ function lawFrame(c) {
   const have = (c._staged || []).find((t) => t.classList && t.classList.contains('law-top') && mine(t)) || tops.find((t) => mine(t) && !t.hidden);
   if (have) return { top: have, body: have.nextElementSibling, fresh: false };   // its own frame (논문 찾기's looks alike, and so does the other screen's: replaced)
   const hold = document.createElement('div');
-  hold.innerHTML = `<div class="law-top" data-mode="${mode}"><label class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><span class="lf-ico">${I.search}</span><input type="search" placeholder="${cs ? '사건번호 · 낱말 · 조문으로 판례 찾기' : '법령 이름 · 조문 (공직선거법 제93조)'}" enterkeyhint="search" autocomplete="off" aria-label="${cs ? '판례 찾기' : '법령 찾기'}" aria-autocomplete="list" aria-controls="law-sugg" aria-expanded="false"></label><div class="law-sugg" id="law-sugg" role="listbox" aria-label="법령 이름" hidden></div></div><div class="law-body"></div>`;
+  hold.innerHTML = `<div class="law-top" data-mode="${mode}">${srcSwitch(mode)}<label class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><span class="lf-ico">${I.search}</span><input type="search" placeholder="${cs ? '사건번호 · 낱말 · 조문으로 판례 찾기' : '법령 이름 · 조문 (공직선거법 제93조)'}" enterkeyhint="search" autocomplete="off" aria-label="${cs ? '판례 찾기' : '법령 찾기'}" aria-autocomplete="list" aria-controls="law-sugg" aria-expanded="false"></label><div class="law-sugg" id="law-sugg" role="listbox" aria-label="법령 이름" hidden></div></div><div class="law-body"></div>`;
   const frame = { top: hold.firstElementChild, body: hold.lastElementChild, fresh: true };
   const inp = $('.law-find input', frame.top), sug = $('.law-sugg', frame.top);
   inp.value = lawQ();
@@ -2546,6 +2563,8 @@ function lawFrame(c) {
     const pat = new RegExp(t.replace(/\s+/g, '').split('').map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'));
     const mark1 = (name) => { const m = pat.exec(name); return m ? esc(name.slice(0, m.index)) + '<b>' + esc(m[0]) + '</b>' + esc(name.slice(m.index + m[0].length)) : esc(name); };
     sug.innerHTML = names.map((x, i) => `<button type="button" role="option" id="law-sugg-${i}" aria-selected="false" tabindex="-1" data-i="${i}"><span>${mark1(x.name)}</span>${x.also ? `<small>${esc(x.also)}</small>` : x.kind ? `<small>${esc(x.kind)}</small>` : ''}</button>`).join('');
+    // (under the box wherever it sits: 논문 | 판례 | 법령 above it moves it down)
+    const box = inp.closest('.law-find'); if (box) sug.style.top = Math.round(box.offsetTop + box.offsetHeight + 6) + 'px';
     sug.hidden = false; inp.setAttribute('aria-expanded', 'true');
   }
   const pick = (i) => { const x = shown[i]; if (!x) return; inp.value = x.name; ask(); inp.blur(); };
@@ -2563,6 +2582,7 @@ function lawFrame(c) {
   // a keyboard at hand: ready to type (once the frame is on screen)
   if (matchMedia('(hover: hover) and (pointer: fine)').matches && !lawQ()) frame.top._onShow = [() => setTimeout(() => { if (inp.isConnected && !inp.closest('[hidden]')) inp.focus({ preventScroll: true }); }, 0)];
   $('.nav-back', frame.top).onclick = () => history.back();
+  $('.src-sw', frame.top).onclick = (e) => { const b = e.target.closest('[data-src]'); if (b && b.dataset.src !== S.view.kind) { clearTimeout(S.sugT); clearTimeout(S.qT); hide(); inp.blur(); srcGo(b.dataset.src, inp.value, b); } };
   return frame;
 }
 // the first screens. 법령: the provisions of the owner's research, each field's laws, the recent asks.
@@ -3833,6 +3853,27 @@ function sheetLinks(box, again, self, back) {
 }
 // old: { old, by } for an article opened from a citation of its old text (cases.linkCases' data-old): kept with this
 // question (S.lold, and in the history with it), so its card says the text shown is today's — any other question drops it
+// 논문 | 판례 | 법령 over a search box: the other screen, asked what the box holds now (typed and not yet asked too); an
+// empty box opens its first page. A new place in the history, so ‹ comes back here
+function srcGo(kind, v, btn = null) {
+  const q = String(v || '').replace(/\s+/g, ' ').trim();
+  // the button tapped is the one marked at once (the screen asked for can take a few seconds to come, the last one dimmed
+  // under it meanwhile); a switch worked from the keyboard keeps the focus, on the new screen's switch once it is shown
+  const sw = btn && btn.closest('.src-sw'), kept = !!sw && sw.contains(document.activeElement);
+  if (sw) for (const x of sw.querySelectorAll('[data-src]')) { const on = x === btn; x.classList.toggle('on', on); if (on) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); }
+  if (kept) setTimeout(() => swFocus(kind, Date.now()), 0);   // (after the screen is asked for: the last one's switch is dimmed by then)
+  clearTimeout(S.pqT);
+  // (a question asked by a pause in the typing is a passing place, which the next one takes over: made a place of its own
+  // here, so ‹ comes back to the answer that was on screen, not to the screen before it)
+  const st = history.state; if (st && st.nav && st.typed && !st.sheet) history.replaceState({ ...st, typed: false }, '');
+  if (kind === 'papers') { noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; S.select = null; S.pq = q; S.pjv = ''; S.pj = ''; $('.find input').value = ''; render(); $('.content').scrollTop = 0; nav(); return; }
+  lawGo(q, kind);
+}
+function swFocus(kind, t0) {
+  const b = [...document.querySelectorAll(`.law-top .src-sw [data-src="${kind}"]`)].find((x) => x.isConnected && !x.closest('.is-stale, [hidden]') && x.offsetParent);
+  if (b) { if (document.activeElement === document.body || !document.activeElement || document.activeElement.closest('.src-sw')) b.focus({ preventScroll: true }); return; }
+  if (Date.now() - t0 < 6000 && S.view.kind === kind) setTimeout(() => swFocus(kind, t0), 120);
+}
 function lawGo(q, kind = 'law', old = null) {   // to 법령 (or 판례), asking q
   noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT);
   S.view = { kind, folder: null }; S.q = ''; S.select = null; if (kind === 'cases') S.cq = q; else S.lq = q; $('.find input').value = '';
@@ -4666,7 +4707,8 @@ function noteScroll() {
 // stays — it says what the box is
 function paintBack() {
   const st = history.state;
-  const can = !!(st && st.depth > 0 && st.nav && st.from && st.from === st.nav.kind);
+  // (논문 · 판례 · 법령 are one menu, 자료 검색: ‹ goes back across the switch between them too)
+  const can = !!(st && st.depth > 0 && st.nav && st.from && (st.from === st.nav.kind || (isSrc(st.from) && isSrc(st.nav.kind))));
   document.querySelectorAll('.law-top .nav-back').forEach((b) => { if (b.hidden !== !can) b.hidden = !can; const ico = b.parentElement && b.parentElement.querySelector('.lf-ico'); if (ico && ico.hidden) ico.hidden = false; });
 }
 

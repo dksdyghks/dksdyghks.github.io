@@ -1045,6 +1045,16 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .law-find:has(> .nav-back:not([hidden])) .lf-ico { order: 3; }
 @media (hover: hover) { .law-find .nav-back:hover { background: var(--chip); color: var(--ink); } }
 .law-top > .pp-opts, .law-top > .law-sugg { flex-basis: 100%; }
+/* 자료 검색: 논문 | 판례 | 법령 over the search box (app.js srcSwitch) — one row, the screen shown marked */
+.src-sw { flex: none; display: flex; gap: 4px; max-width: 100%; padding: 3px; border-radius: 12px; background: var(--chip); }
+.law-top > .src-sw + .law-find { flex-basis: 100%; }   /* (the box on a line of its own, under the switch) */
+.src-sw button { height: 34px; padding: 0 18px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+.src-sw button.on { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: var(--shadow); }
+@media (hover: hover) { .src-sw button:not(.on):hover { color: var(--ink); } }
+.src-sw button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-color-scheme: dark) { .src-sw button.on { color: var(--accent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); } }
+@media (max-width: 699px) { .src-sw { flex: 1 1 100%; } .src-sw button { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 8px; } }
+@media (pointer: coarse) { .src-sw button { height: 44px; } .src-sw { border-radius: 13px; } }   /* (a finger's target, as the stylesheet's other buttons on a touch screen) */
 /* 논문 찾기: the same words elsewhere (a quiet row under the answers) */
 .pp-else { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 28px; font-size: 13px; }
 .pp-else span { color: var(--faint); font-weight: 600; margin-right: 4px; }
