@@ -609,13 +609,16 @@ function infoFrom(ls, H, titleY, more = [], own = '') {   // the header (above t
 }
 
 // ---------------------------------------------------------------- one page, a cover
+// a footnote's list of works at a page's foot (…, 「…」, 법학논집 제3권 1호, 1986; …): a year set against a semicolon, or a 「 『
+// opened and not closed on the line — no running head is written so (a scan's foot read as the journal 비포또바에 제3권 제1호)
+const citeList = (s) => /(?:19|20)\d{2}\s*[;；]|[;；]\s*\S[^;；]*(?:19|20)\d{2}\s*[;；,.]/.test(s) || /[「『][^」』]*$/.test(s);
 const runningHeads = (pg) => {   // the lines at the top and foot of a page; a running head set a little lower counts too when it carries its page number
   if (!pg) return [];
   const H = pg.H || 842;
   // (a footnote set low on the page — 3) 헌법재판소 2025. 2. 27. 선고 2023헌라5 결정 — is no running foot: that court and date are
   // the decision's, not the journal's)
   return lines(pg).filter((L) => (L.y < H * 0.08 || L.y > H * 0.92 || (L.y < H * 0.14 && L.s.length <= 60 && /^\s*\d{1,4}\s|\s\d{1,4}\s*$/.test(L.s)))
-    && !/^\s*\d{1,3}\)\s*\S/.test(L.s) && !/(?:선고|자)\s*\d{2,4}\s*[가-힣]{1,3}\s*\d+|\d{4}\s*[가-힣]{1,3}\d+\s*(?:결정|판결)|(?:결정|판결)\s*[.등]*\s*$/.test(L.s));
+    && !/^\s*\d{1,3}\)\s*\S/.test(L.s) && !citeList(L.s) && !/(?:선고|자)\s*\d{2,4}\s*[가-힣]{1,3}\s*\d+|\d{4}\s*[가-힣]{1,3}\d+\s*(?:결정|판결)|(?:결정|판결)\s*[.등]*\s*$/.test(L.s));
 };
 function fromArticle(pg, next) {
   const ls = lines(pg);

@@ -1,27 +1,27 @@
 // 책장 — a private PDF library and reader for one owner, on every device.
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
-import * as api from './api.js?v=ac37ded305';
-import * as store from './store.js?v=ac37ded305';
-import * as pdfkit from './pdfkit.js?v=ac37ded305';
-import * as A from './analyze.js?v=ac37ded305';
-import { Reader, gradeSVG } from './reader.js?v=ac37ded305';
-import * as naming from './naming.js?v=ac37ded305';
-import * as cases from './cases.js?v=ac37ded305';
-import * as laws from './laws.js?v=ac37ded305';
-import * as papers from './papers.js?v=ac37ded305';
-import * as research from './research.js?v=ac37ded305';
-import * as biblio from './biblio.js?v=ac37ded305';
-import * as bills from './bills.js?v=ac37ded305';
-import * as kci from './kci.js?v=ac37ded305';
-import * as moleg from './moleg.js?v=ac37ded305';
-import * as precq from './precq.js?v=ac37ded305';
-import * as kciq from './kciq.js?v=ac37ded305';
-import * as pfind from './pfind.js?v=ac37ded305';
-import * as ccnews from './ccnews.js?v=ac37ded305';
-import * as verify from './verify.js?v=ac37ded305';
-import * as write from './write.js?v=ac37ded305';
-import * as bulk from './bulksave.js?v=ac37ded305';
+import * as api from './api.js?v=d6d754b938';
+import * as store from './store.js?v=d6d754b938';
+import * as pdfkit from './pdfkit.js?v=d6d754b938';
+import * as A from './analyze.js?v=d6d754b938';
+import { Reader, gradeSVG } from './reader.js?v=d6d754b938';
+import * as naming from './naming.js?v=d6d754b938';
+import * as cases from './cases.js?v=d6d754b938';
+import * as laws from './laws.js?v=d6d754b938';
+import * as papers from './papers.js?v=d6d754b938';
+import * as research from './research.js?v=d6d754b938';
+import * as biblio from './biblio.js?v=d6d754b938';
+import * as bills from './bills.js?v=d6d754b938';
+import * as kci from './kci.js?v=d6d754b938';
+import * as moleg from './moleg.js?v=d6d754b938';
+import * as precq from './precq.js?v=d6d754b938';
+import * as kciq from './kciq.js?v=d6d754b938';
+import * as pfind from './pfind.js?v=d6d754b938';
+import * as ccnews from './ccnews.js?v=d6d754b938';
+import * as verify from './verify.js?v=d6d754b938';
+import * as write from './write.js?v=d6d754b938';
+import * as bulk from './bulksave.js?v=d6d754b938';
 
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
@@ -2869,7 +2869,7 @@ async function casesView(box, q, live, commit = () => {}) {
     courtSec.insertAdjacentHTML('afterend', lawSec('acrc', '행정심판 재결례 <small>국민권익위 온라인행정심판</small>').replace('<div class="list law-list"></div>', '<div class="aj-wrap" hidden><section data-sec="acrc-in"></section></div>'));
     st.left++;
     const slot = $('[data-sec="acrc"]', box), wrap = $('.aj-wrap', slot), inner = $('[data-sec="acrc-in"]', slot);
-    import('./adjud.js?v=ac37ded305').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
+    import('./adjud.js?v=d6d754b938').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
       n = Number(n) || 0;
       if (!live() || !slot.isConnected) { done(0); return; }
       const said = !inner.hidden && !!inner.textContent.trim();   // (rows, or the line on what it could not reach)
@@ -2951,7 +2951,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       casesLink($('.x-cases', box), key ? q : law.full, null, live, law);
       shown();
       // 국회입법조사처's reports that name this law in their titles (the law itself, not its 시행령 or 규칙)
-      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=ac37ded305').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
+      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=d6d754b938').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
       if (key !== '헌법') ruleSecs(box, law.full.replace(/\s*(?:시행령|시행규칙)$/, ''), live);
     });
     return;
@@ -4113,11 +4113,12 @@ async function toolDo(t, b) {
 
 async function fileMenu(id, x, y) {
   const f = fileById(id); if (!f) return;
-  const k = await menu({ left: x, right: x, top: y, bottom: y }, [['marks', f.stars || 0], ['rename', '이름 바꾸기'], ['move', '옮기기'], ['share', '공유하기'], ['-'], ...(needsOcr(f) && isScan(f) ? [['ocr', OCR.id === f.id ? '글자 읽는 중…' : '글자 읽기 (스캔본)']] : []), ['back', '예전 표시 되살리기'], ['clear', '표시 모두 지우기', 'danger'], ['trash', '휴지통으로', 'danger']], null, { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') });
+  const k = await menu({ left: x, right: x, top: y, bottom: y }, [['marks', f.stars || 0], ['rename', '이름 바꾸기'], ['move', '옮기기'], ['share', '공유하기'], ['paper', '게재 정보 고치기'], ['-'], ...(needsOcr(f) && isScan(f) ? [['ocr', OCR.id === f.id ? '글자 읽는 중…' : '글자 읽기 (스캔본)']] : []), ['back', '예전 표시 되살리기'], ['clear', '표시 모두 지우기', 'danger'], ['trash', '휴지통으로', 'danger']], null, { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') });
   if (k && k.startsWith('g:')) { const g = Number(k.slice(2)); rate(id, g === (f.stars || 0) ? 0 : g); return; }
   if (k === 'rename') { const n = await promptBox('이름 바꾸기', '파일 이름', stem(f.name), '바꾸기', f.orig && f.orig !== f.name ? stem(f.orig) : null); if (n) doOps([{ op: 'updateFile', id, set: { name: n.endsWith('.pdf') ? n : n + '.pdf' } }]); }
   else if (k === 'move') { const to = await pickFolder('옮길 곳'); if (to !== undefined) doOps([{ op: 'updateFile', id, set: { folder: to } }], '옮겼습니다'); }
   else if (k === 'share') shareSheet(f);
+  else if (k === 'paper') pubEditSheet(f);
   else if (k === 'clear') clearAllMarks(f);
   else if (k === 'back') marksBack(f);
   else if (k === 'ocr') { if (OCR.id === f.id) return; if (ocrRun) { toast('다른 스캔본을 읽는 중입니다. 끝나면 이어서 읽습니다'); return; } toast('글자를 읽기 시작했습니다. 쪽마다 몇 초씩 걸립니다', 4000); ocrQueue(f.id); }
@@ -4678,7 +4679,7 @@ async function makePdf(f, withMarks) {
   if (withMarks) {
     const list = (await loadMarks(f.id)).filter((m) => !m.del);
     if (list.length) {
-      try { const { buildAnnotatedPdf } = await import('./annot.js?v=ac37ded305'); out = await buildAnnotatedPdf(out, list); }
+      try { const { buildAnnotatedPdf } = await import('./annot.js?v=d6d754b938'); out = await buildAnnotatedPdf(out, list); }
       catch (e) {
         // a locked file cannot take annotations: draw its pages with the marks into a new PDF instead
         try { out = await pdfkit.flattenWithMarks(out, list); note = '잠긴 PDF라 쪽을 그림으로 바꿔 표시와 함께 만들었습니다'; }
@@ -4826,7 +4827,7 @@ async function nameFromBand(doc, p1, p2, first, fileName) {
   const band = naming.authorBand(p1); if (!band) return first;
   let mod = null, pg = null;
   try {
-    mod = await import('./ocr.js?v=ac37ded305');
+    mod = await import('./ocr.js?v=d6d754b938');
     pg = await doc.getPage(1);
     const vp = pg.getViewport({ scale: 1 });
     const r = await mod.readPage(pg, 'kor');
@@ -4854,7 +4855,7 @@ function ocrQueue(only) {
       for (;;) {
         const f = only ? fileById(only) : liveFiles().find((x) => needsOcr(x) && x.scan <= OCR_AUTO_MAX && !ocrSkip.has(x.id));
         if (!needsOcr(f) || !syncOn || !navigator.onLine) break;
-        mod = mod || await import('./ocr.js?v=ac37ded305');
+        mod = mod || await import('./ocr.js?v=d6d754b938');
         let r;
         try { r = await ocrFile(f, mod, !only); }
         catch (e) { if (only) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다'); break; }
@@ -4991,13 +4992,17 @@ function noteCited(id, t) {
   if (JSON.stringify(citedY[id] || null) === JSON.stringify(c)) return;
   citedY[id] = c; clearTimeout(noteCited.t); noteCited.t = setTimeout(() => store.put('kv', 'citedYears', citedY).catch(() => {}), 1500);
 }
-const infoOf = (f) => { const v = (f && (f.paper || S.info[f.id])) || null; return refuted(f && f.id, v) ? null : fixedLine(v); };   // the index's (shared, newest) first, else what this device read — never one the paper refutes
+// a line the owner set by hand (or one checked against the paper itself): f.paperLock — shown as it is, none if it is none, and
+// nothing read or asked later (on this device or another, by an older app too: the server keeps it) is laid over it
+const locked = (f) => !!(f && f.paperLock);
+const infoOf = (f) => { if (locked(f)) return fixedLine(f.paper || null); const v = (f && (f.paper || S.info[f.id])) || null; return refuted(f && f.id, v) ? null : fixedLine(v); };   // the index's (shared, newest) first, else what this device read — never one the paper refutes
 // a paper's line written into the library's index as well (a few at a time, once each), never clearing what is there — and
 // never taking anything from it: what this device read only fills what the index's line lacks (a month to a year, a 권호, a
 // society), so a new device reading a paper's pages does not write 2008 over the 2008. 6. a library gave
 const paperQ = new Map();
 function queuePaper(id, v, replace = false) {
   const f = fileById(id);
+  if (locked(f)) return;
   const cur = f && f.paper ? fixedLine(f.paper) : null, got = fixedLine(v);
   // (another journal read than the index's: nothing of it is laid over that line — no 권호 or date of one journal on another's)
   const other = !!cur && !!got && !!cur.journal && !!got.journal && !biblio.junkName(cur.journal) && biblio.norm(cur.journal) !== biblio.norm(got.journal);
@@ -5010,7 +5015,7 @@ async function flushPapers() {
   if (!paperQ.size || !syncOn || !navigator.onLine) return;
   // (a paper whose texts were not yet looked at for the works it cites is looked at now: a line it refutes is never sent)
   for (const id of [...paperQ.keys()]) if (!(id in citedY) && texted.has(id)) { noteCited(id, await store.get('texts', id).catch(() => null)); if (!(id in citedY)) citedY[id] = []; }
-  for (const [id, v] of [...paperQ]) if (refuted(id, v)) paperQ.delete(id);
+  for (const [id, v] of [...paperQ]) if (refuted(id, v) || locked(fileById(id))) paperQ.delete(id);
   const ops = [...paperQ].map(([id, paper]) => ({ op: 'updateFile', id, set: { paper } }));
   paperQ.clear();
   if (!ops.length) return;
@@ -5056,7 +5061,7 @@ async function fillPaperInfo() {
   if (filling || !syncOn) return;
   filling = true;
   try {
-    for (const f of liveFiles().filter((x) => x.text && !x.paper && !askedInfo.has(x.id) && (!(x.id in S.info) || askAgain(x.id)))) {   // (a line the index keeps needs no texts fetched)
+    for (const f of liveFiles().filter((x) => x.text && !x.paper && !locked(x) && !askedInfo.has(x.id) && (!(x.id in S.info) || askAgain(x.id)))) {   // (a line the index keeps needs no texts fetched)
       if (!navigator.onLine || document.hidden) break;
       if (needsOcr(f) || OCR.id === f.id) continue;   // a scan still to be read: its reading fills this in (and writes its texts)
       let t = await store.get('texts', f.id).catch(() => null);
@@ -5114,7 +5119,7 @@ async function clearRefuted() {
       if (!(f.id in citedY)) citedY[f.id] = [];
     }
     store.put('kv', 'citedYears', citedY).catch(() => {});
-    const bad = liveFiles().filter((f) => refuted(f.id, f.paper || S.info[f.id]));
+    const bad = liveFiles().filter((f) => !locked(f) && refuted(f.id, f.paper || S.info[f.id]));
     if (!bad.length) return;
     for (const f of bad) {
       if (S.info[f.id] && refuted(f.id, S.info[f.id])) S.info[f.id] = null;
@@ -5144,7 +5149,7 @@ async function rereadLines() {
     const done = (await store.get('kv', 'cite2Done').catch(() => null)) || {};
     const lacks = (i) => !i || !i.issue || !/^\d{4}-\d{2}/.test(i.date || '') || !i.journal || biblio.junkName(i.journal);
     let n = 0;
-    for (const f of liveFiles().filter((x) => S.cached.has(x.id) && !done[x.id] && lacks(infoOf(x)))) {
+    for (const f of liveFiles().filter((x) => S.cached.has(x.id) && !locked(x) && !done[x.id] && lacks(infoOf(x)))) {
       if (!navigator.onLine || document.hidden || S.reader || n >= 12) break;   // (a dozen at a time; the rest on a later round)
       if (needsOcr(f) || OCR.id === f.id) continue;
       await fgWait();
@@ -5237,7 +5242,7 @@ async function ownWorkFix(f, title, unnamed) {
 }
 async function writePaper(f, cur, merged) {
   if (!paperOf(merged) || JSON.stringify(paperOf(merged)) === JSON.stringify(paperOf(cur))) return false;
-  if (OCR.id === f.id) return false;
+  if (OCR.id === f.id || locked(fileById(f.id) || f)) return false;
   try {
     const t = await pdfkit.gunzipJSON(await api.getMeta(f.id, 'text'));
     t.paper = paperOf(merged);
@@ -5854,6 +5859,47 @@ function promptBox(title, label, value, ok, orig) {
     inp.onkeydown = (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') { e.preventDefault(); $('.ok', box).click(); } if (e.key === 'Escape') { e.preventDefault(); done(null); } };
     box.closest('.sheet-wrap').addEventListener('click', (e) => { if (e.target.classList.contains('sheet-wrap') || e.target.closest('.sheet-x')) resolve(null); });
   });
+}
+// 게재 정보 고치기: the paper's journal, 권호, date and society as the owner sets them — kept (paperLock) so that no reading or
+// library record changes them later; all left empty: no line at all (a draft, a talk). 자동으로 다시 읽기 gives the line back
+// to the automatic reading. A date as written anywhere — 2023. 2., 2023-02, 2023.02.15, 2023년 2월 — is kept as 2023-02.
+const dateIn = (v) => {
+  const m = /^\s*((?:19|20)\d{2})(?:\s*[.\-/년]\s*(\d{1,2})(?:\s*[.\-/월]\s*(\d{1,2}))?)?\s*[.월일]?\s*$/.exec(String(v || ''));
+  if (!m) return null;
+  const mo = m[2] ? +m[2] : 0, d = m[3] ? +m[3] : 0;
+  if (m[2] && !(mo >= 1 && mo <= 12)) return null;
+  if (m[3] && !(d >= 1 && d <= 31)) return null;
+  return m[1] + (mo ? '-' + String(mo).padStart(2, '0') + (d ? '-' + String(d).padStart(2, '0') : '') : '');
+};
+function pubEditSheet(f) {
+  const i = infoOf(f) || {};
+  const fld = (k, label, v, ph) => `<label class="field"><span>${esc(label)}</span><input type="text" name="${k}" value="${esc(v || '')}" maxlength="120" placeholder="${esc(ph)}"></label>`;
+  const box = sheet(`<h2>게재 정보 고치기</h2><p class="sheet-p small">${esc(stem(f.name))}</p>`
+    + fld('journal', '학술지', i.journal, '예: 공법연구') + fld('issue', '권호', i.issue, '예: 제51집 제3호')
+    + fld('date', '발간일', i.date ? pubText(i.date) : '', '예: 2023. 2.') + fld('society', '학회·발행처', i.society, '예: 한국공법학회')
+    + `<p class="sheet-p small">저장한 정보는 자동으로 바뀌지 않습니다. 모두 비우고 저장하면 게재 정보를 표시하지 않습니다(발표문·초고).</p>`
+    + `<div class="row-btns">${locked(f) ? '<button class="btn ghost auto">자동으로 다시 읽기</button>' : ''}<button class="btn ghost cancel">취소</button><button class="btn primary ok">저장</button></div>`);
+  const inp = (k) => $(`input[name="${k}"]`, box);
+  setTimeout(() => inp('journal').focus(), 60);
+  $('.cancel', box).onclick = () => closeSheet();
+  if (locked(f)) $('.auto', box).onclick = async () => {
+    closeSheet();
+    askedInfo.delete(f.id); delete S.info[f.id];   // (the paper's own reading, kept in its texts, is taken again)
+    if (await doOps([{ op: 'updateFile', id: f.id, set: { paper: null, paperLock: false } }], '자동으로 읽은 정보로 돌아갑니다')) setTimeout(() => fillPaperInfo().catch(() => {}), 1500);
+  };
+  $('.ok', box).onclick = async () => {
+    const v = (k) => inp(k).value.replace(/\s+/g, ' ').trim();
+    const date = v('date') ? dateIn(v('date')) : '';
+    if (date === null) { toast('발간일은 2023. 2. 처럼 적어 주세요'); inp('date').focus(); return; }
+    const p = { journal: v('journal'), society: v('society'), issue: v('issue'), date };
+    if (!p.journal && (p.issue || p.society)) { toast('학술지 이름을 적어 주세요'); inp('journal').focus(); return; }
+    const paper = p.journal || p.date ? p : null;
+    closeSheet();
+    S.info[f.id] = paper;
+    await doOps([{ op: 'updateFile', id: f.id, set: { paper, paperLock: true } }], '게재 정보를 고쳤습니다');
+    if (!S.reader) renderBg();
+  };
+  box.addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $('.ok', box).click(); } });
 }
 function confirmBox(title, text, ok, danger) {
   return new Promise((resolve) => {

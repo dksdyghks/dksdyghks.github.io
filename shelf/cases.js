@@ -1,9 +1,9 @@
 // 헌재 결정 바로 보기: case numbers as papers cite them (헌재 2004. 10. 21. 2004헌마554등), and the decision itself from
 // 헌법재판소 판례정보 (공공데이터포털), asked through the 책장 server once and kept on this device (a decision does not change).
-import * as api from './api.js?v=ac37ded305';
-import * as store from './store.js?v=ac37ded305';
-import { scanArticles, articleScope, scanCourtCases, artLabel, lawGoKr, corners, oldLaw, oldArticlesOf, successor } from './laws.js?v=ac37ded305';
-import * as terms from './terms.js?v=ac37ded305';
+import * as api from './api.js?v=d6d754b938';
+import * as store from './store.js?v=d6d754b938';
+import { scanArticles, articleScope, scanCourtCases, artLabel, lawGoKr, corners, oldLaw, oldArticlesOf, successor } from './laws.js?v=d6d754b938';
+import * as terms from './terms.js?v=d6d754b938';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

@@ -3,9 +3,9 @@
 // when the journal put out one issue that year, or when the paper is among the journal's earliest articles the service lists
 // (it gives a journal's first two hundred or so). Nothing is guessed: two journals of one name with no society to tell them
 // apart, or an issue that is not in the table, leave the line as it was.
-import * as api from './api.js?v=ac37ded305';
-import * as store from './store.js?v=ac37ded305';
-import { knownNames } from './cite.js?v=ac37ded305';
+import * as api from './api.js?v=d6d754b938';
+import * as store from './store.js?v=d6d754b938';
+import { knownNames } from './cite.js?v=d6d754b938';
 
 const SVC = 'B552540/KCIOpenApi/doiInfo/';
 const DAY = 864e5;

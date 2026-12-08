@@ -1693,14 +1693,19 @@ function apply(idx, ops, dev, now) {
           if ((f.starsAt || f.rated || 0) > at) stale = r.stale = true;
           else { const v = Math.round(Number(s.stars)); f.stars = (v >= 1 && v <= 3) || v === -1 || v === -2 || v === -3 ? v : 0; f.rated = f.stars ? at : null; f.starsAt = at; }
         }
-        if ('paper' in s) {   // where it was published (학술지 · 학회 · 권호 · 발간일), kept here so every device shows it at once
+        // paperLock: the line the owner set by hand, or one checked against the paper itself — kept as it is: a line any device's
+        // reading or a library's record sends later (an older app too) is not taken; only a set that carries paperLock (the owner
+        // setting it again) changes it, and paperLock: false gives it back to the automatic reading
+        if ('paperLock' in s) { if (s.paperLock) f.paperLock = true; else delete f.paperLock; }
+        if ('paper' in s && f.paperLock && !s.paperLock) r.locked = true;
+        else if ('paper' in s) {   // where it was published (학술지 · 학회 · 권호 · 발간일), kept here so every device shows it at once
           const p = s.paper && typeof s.paper === 'object' ? s.paper : null;
           const str = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
           const date = String((p && p.date) || '');
           const v = p ? { journal: str(p.journal, 120), society: str(p.society, 120), issue: str(p.issue, 60), date: /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(date) ? date : '' } : null;
           if (v && (v.journal || v.date)) f.paper = v; else delete f.paper;
         }
-        if (Object.keys(s).some((k) => k !== 'paper' && !(k === 'stars' && stale))) f.modified = now;   // a line filled in is not a change of the paper
+        if (Object.keys(s).some((k) => k !== 'paper' && k !== 'paperLock' && !(k === 'stars' && stale))) f.modified = now;   // a line filled in is not a change of the paper
         r.file = f;
         break;
       }
