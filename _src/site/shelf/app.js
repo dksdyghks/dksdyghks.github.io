@@ -5,7 +5,7 @@ import * as api from './api.js';
 import * as store from './store.js';
 import * as pdfkit from './pdfkit.js';
 import * as A from './analyze.js';
-import { Reader, gradeSVG } from './reader.js';
+import { Reader, gradeSVG, penDraw } from './reader.js';
 import * as naming from './naming.js';
 import * as cases from './cases.js';
 import * as laws from './laws.js';
@@ -1035,8 +1035,8 @@ function fileRow(f, extra = '') {
   const sel = S.select && S.select.files.has(f.id);
   const where = (S.q || mfOn()) && f.folder ? esc((folderById(f.folder) || {}).name || '') : '';
   return `<div class="row file ${sel ? 'sel' : ''} ${f.stars === -1 ? 'dim' : ''}" data-file="${f.id}">
-    <span class="thumb" data-thumb="${f.thumb ? f.id : ''}">${coverMark(f.stars)}${readBar(f, s)}${boxes() ? ckBox(sel) : ''}</span>
-    <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(stem(f.name))}</b><span class="sub">${[paperLine(f) || (f.pages ? f.pages + '쪽' : ''), where, f.pending ? '정리하는 중' : ''].filter(Boolean).join(' · ')}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
+    <span class="thumb" data-thumb="${f.thumb ? f.id : ''}">${coverMark(f.stars, drawNow(f))}${readBar(f, s)}${boxes() ? ckBox(sel) : ''}</span>
+    <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(stem(f.name))}</b><span class="sub">${f.stars === -3 ? `<span class="mk-done">${gradeSVG(-3)}${esc(markName(-3))}</span>` : ''}${[paperLine(f) || (f.pages ? f.pages + '쪽' : ''), where, f.pending ? '정리하는 중' : ''].filter(Boolean).join(' · ')}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
     <span class="here ${S.cached.has(f.id) ? 'on' : ''}" title="${S.cached.has(f.id) ? '이 기기에 받아 둠' : ''}">${S.cached.has(f.id) ? I.device : ''}</span>
     ${S.select ? '' : `<button class="ib more" data-menu="${f.id}" aria-label="파일 메뉴">${I.more}</button>`}</div>`;
 }
@@ -1048,7 +1048,10 @@ function readBar(f, s) {
   return `<i class="th-read" style="--p:${p}%" title="${s.page + 1} / ${f.pages}쪽까지 읽음"></i>`;
 }
 function gradeRank(v) { return v > 0 ? v : v === -3 ? 0.75 : v === -2 ? 0.5 : v === -1 ? -1 : 0; }   // ★★★ ★★ ★ ✓ △ (none) ✕
-function coverMark(v) { return v ? `<i class="cover-mark" aria-label="${v > 0 ? '별 ' + v + '개' : v === -3 ? '체크' : v === -2 ? '세모' : '엑스'}">${gradeSVG(v)}</i>` : ''; }
+function coverMark(v, draw = false) { return v ? `<i class="cover-mark" data-g="${v}" aria-label="${v > 0 ? '별 ' + v + '개' : v === -3 ? '체크' : v === -2 ? '세모' : '엑스'}">${draw ? penDraw(v) : gradeSVG(v)}</i>` : ''; }
+// the mark just given is drawn by the pen on its cover in the list, once (the next drawing of the list puts it in place)
+let justRated = null;
+const drawNow = (f) => { if (!justRated || justRated.id !== f.id) return false; const fresh = Date.now() - justRated.at < 1500; justRated = null; return fresh; };
 
 function shownItems() {   // what the list in view shows (전체 선택 picks these)
   const mf = mfOn();
@@ -4189,9 +4192,12 @@ async function rate(id, n) {
   const f = fileById(id); if (!f) return;
   const at = Date.now();   // when it was given: the server keeps the newer of this and another device's (a ✕ given later elsewhere wins)
   const op = { op: 'updateFile', id, set: { stars: n }, at };
+  const was = f.stars || 0;
   f.stars = n; f.rated = n ? at : null; f.starsAt = at;   // shown at once
+  justRated = n ? { id, at } : null;
   if (S.reader && S.readerId === id) S.reader.setStars(n);
   render();
+  if (n === -3 && was !== -3) toast(`‘${markName(-3)}’으로 표시했습니다`, 5000, { label: '되돌리기', fn: () => rate(id, was) });
   const q = ((await store.get('kv', 'pendingOps')) || []).filter((x) => !(x.op === 'updateFile' && x.id === id && 'stars' in x.set));
   q.push(op); await store.put('kv', 'pendingOps', q); await store.put('kv', 'index', S.index);
   flushOps();

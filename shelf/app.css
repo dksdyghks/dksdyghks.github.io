@@ -1895,3 +1895,23 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
   .ck::after { inset: -14px; }
   .hs-v > summary { min-height: 44px; }
 }
+
+/* ---------- the top edge on iPad/iPhone Safari 26: its glass toolbar blurs whatever lies under it (the header's title and
+   buttons came through as a smear, "모자이크") unless a fixed element touches the top edge — then it paints itself that
+   element's one colour instead. This strip is that element: the colour of what is under it, and nothing else ---------- */
+html.touch body::before { content: ""; position: fixed; z-index: 59; top: 0; left: 0; right: 0; height: max(1px, var(--safe-t)); background-color: var(--bg); pointer-events: none; }
+html.touch body:has(> .gate:not(.boot))::before, html.touch.boot-first body:has(> .gate.boot)::before { background-color: var(--navy); }
+html.touch body:has(> .reader-host)::before { background-color: var(--card); }
+
+/* ---------- ✓ 끝남, plain to see: a larger check on the cover, its name at the head of the row's line, and the pen drawing
+   it the moment it is given (list and the end of a paper alike) ---------- */
+.cover-mark[data-g="-3"] { top: -6px; right: -7px; }
+.cover-mark[data-g="-3"] svg.pen { width: 22px; height: 22px; stroke-width: 2.6; }
+.cover-mark .ink { stroke-dasharray: 1 2; stroke-dashoffset: 0; animation: pen-draw var(--t, .44s) cubic-bezier(.55, .08, .3, 1) var(--d, 0s) backwards; }
+.mk-done { display: inline-flex; align-items: center; gap: 2px; margin-right: 6px; padding: 0 7px 0 4px; height: 19px; border-radius: 10px; vertical-align: 1px;
+  background: color-mix(in srgb, var(--pen) 11%, var(--card)); color: var(--pen); font-size: 12px; font-weight: 700; line-height: 19px; letter-spacing: 0; }
+.mk-done svg.pen { width: 13px; height: 13px; stroke-width: 2.8; }
+@media (prefers-color-scheme: dark) { .mk-done { background: color-mix(in srgb, var(--pen) 22%, var(--card)); color: #FF8A84; } }
+.end-mark[data-g="-3"] svg.pen { width: 34px; height: 34px; stroke-width: 2.6; }
+.pg-cover[data-g="-3"] svg.pen { width: 52%; stroke-width: 2.2; }
+@media (prefers-reduced-motion: reduce) { .cover-mark .ink { animation: none; } }

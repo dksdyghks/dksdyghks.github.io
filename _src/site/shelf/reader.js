@@ -32,7 +32,7 @@ const GAP = 14;
 const END_TOP = 46, END_GAP = 24, END_ROW = 48, END_FOOT = 132;   // (the room at the foot is the floating tools')
 // the marks as the pen draws them: stroke after stroke, each over its own length (pathLength 1)
 const STROKES = { star: ['M12.1 2.9L17.4 19.4L3.3 9.3L20.7 9.1L6.6 19.5L12.6 3.6'], tri: ['M12.3 3.8L20.6 19.2L3.6 19.4L12.8 4.6'], x: ['M5 5.2L19.2 19', 'M18.8 4.8L5.3 19.3'], chk: ['M4.6 12.9L9.7 17.8L19.6 6.2'] };
-function penDraw(v) {
+export function penDraw(v) {
   let t = 0;
   const svg = (paths, dur) => `<svg viewBox="0 0 24 24" class="pen">${paths.map((d) => { const h = `<path class="ink" pathLength="1" d="${d}" style="--d:${t.toFixed(2)}s;--t:${dur}s"/>`; t += dur + 0.05; return h; }).join('')}</svg>`;
   if (v > 0) { let h = ''; for (let i = 0; i < v; i++) h += svg(STROKES.star, 0.44); return h; }
@@ -727,6 +727,7 @@ export class Reader {
     const was = this.endV || 0;
     if (!m || was === v) return;
     this.endV = v;
+    m.dataset.g = v;
     const tok = (this.endTok = (this.endTok || 0) + 1);
     const gone = (x) => { x.classList.add('out'); setTimeout(() => x.remove(), 200); };
     const put = (n) => m.insertAdjacentHTML('beforeend', draw ? penDraw(n) : gradeSVG(n));
