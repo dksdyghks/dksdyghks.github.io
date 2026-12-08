@@ -1,27 +1,27 @@
 // 책장 — a private PDF library and reader for one owner, on every device.
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
-import * as api from './api.js?v=a58ce56df5';
-import * as store from './store.js?v=a58ce56df5';
-import * as pdfkit from './pdfkit.js?v=a58ce56df5';
-import * as A from './analyze.js?v=a58ce56df5';
-import { Reader, gradeSVG, penDraw } from './reader.js?v=a58ce56df5';
-import * as naming from './naming.js?v=a58ce56df5';
-import * as cases from './cases.js?v=a58ce56df5';
-import * as laws from './laws.js?v=a58ce56df5';
-import * as papers from './papers.js?v=a58ce56df5';
-import * as research from './research.js?v=a58ce56df5';
-import * as biblio from './biblio.js?v=a58ce56df5';
-import * as bills from './bills.js?v=a58ce56df5';
-import * as kci from './kci.js?v=a58ce56df5';
-import * as moleg from './moleg.js?v=a58ce56df5';
-import * as precq from './precq.js?v=a58ce56df5';
-import * as kciq from './kciq.js?v=a58ce56df5';
-import * as pfind from './pfind.js?v=a58ce56df5';
-import * as ccnews from './ccnews.js?v=a58ce56df5';
-import * as verify from './verify.js?v=a58ce56df5';
-import * as write from './write.js?v=a58ce56df5';
-import * as bulk from './bulksave.js?v=a58ce56df5';
+import * as api from './api.js?v=12d2c3b3a0';
+import * as store from './store.js?v=12d2c3b3a0';
+import * as pdfkit from './pdfkit.js?v=12d2c3b3a0';
+import * as A from './analyze.js?v=12d2c3b3a0';
+import { Reader, gradeSVG, penDraw } from './reader.js?v=12d2c3b3a0';
+import * as naming from './naming.js?v=12d2c3b3a0';
+import * as cases from './cases.js?v=12d2c3b3a0';
+import * as laws from './laws.js?v=12d2c3b3a0';
+import * as papers from './papers.js?v=12d2c3b3a0';
+import * as research from './research.js?v=12d2c3b3a0';
+import * as biblio from './biblio.js?v=12d2c3b3a0';
+import * as bills from './bills.js?v=12d2c3b3a0';
+import * as kci from './kci.js?v=12d2c3b3a0';
+import * as moleg from './moleg.js?v=12d2c3b3a0';
+import * as precq from './precq.js?v=12d2c3b3a0';
+import * as kciq from './kciq.js?v=12d2c3b3a0';
+import * as pfind from './pfind.js?v=12d2c3b3a0';
+import * as ccnews from './ccnews.js?v=12d2c3b3a0';
+import * as verify from './verify.js?v=12d2c3b3a0';
+import * as write from './write.js?v=12d2c3b3a0';
+import * as bulk from './bulksave.js?v=12d2c3b3a0';
 
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
@@ -105,6 +105,7 @@ const srcSwitch = (mode) => `<div class="src-sw" role="group" aria-label="자료
 /* ================= start ================= */
 // the first screen is up (sign-in, the shelf, or a notice): index.html's watchdog stands down (it offers a fresh load after 12 s)
 const booted = () => { try { if (window.__shelfUp) window.__shelfUp(); } catch (e) { /* no watchdog */ } };
+function bootFail(e) { console.error(e); booted(); if (lockClose) lockClose(); document.body.innerHTML = `<div class="gate"><div class="gate-card"><h1 class="brand-big">${esc(APP_NAME)}</h1><p class="gate-s">문제가 생겼습니다. 다시 열어 주세요.</p></div></div>`; }
 async function boot() {
   document.documentElement.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
   api.setSignedOutHandler(() => showLogin('다른 곳에서 이 기기를 로그아웃했습니다. 비밀번호를 다시 넣어 주세요.'));
@@ -113,6 +114,8 @@ async function boot() {
   await api.loadToken();
   if (!api.base()) { showSetup(); return; }
   if (!api.hasToken()) { showLogin(); return; }
+  wireLock();
+  if (lockAfter() !== 'off') { showLock({ onOpen: () => { libStarting = true; startLibrary().catch(bootFail).finally(() => { libStarting = false; }); } }); return; }
   await startLibrary();
 }
 
@@ -134,6 +137,7 @@ function showSetup() {
 /* ================= sign-in ================= */
 function showLogin(message) {
   syncOn = false; clearTimeout(pullT); pullT = null;   // nothing goes to the server until the PIN is in
+  if (lockClose) lockClose(); lockSync = false; heldPin = null; if (message) dropVerifier();   // (signed out from elsewhere: nothing of the PIN stays)
   if (S.reader) { S.reader.destroy(); S.reader = null; }
   booted();
   let pin = '', busy = false;
@@ -142,7 +146,7 @@ function showLogin(message) {
     <p class="gate-s">${esc(message || '비밀번호 6자리를 넣어 주세요')}</p>
     <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>
-    <p class="gate-note">이 기기에서는 처음 한 번만 넣으면 됩니다.</p></div></div>`;
+    <p class="gate-note">앱을 열 때마다 비밀번호를 묻습니다 · 설정에서 바꿀 수 있습니다</p></div></div>`;
   const msg = $('.gate-s'), card = $('.gate-card');
   const draw = () => document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
   const press = async (k) => {
@@ -153,7 +157,9 @@ function showLogin(message) {
     if (pin.length < 6) return;
     busy = true; msg.classList.remove('err'); msg.textContent = '확인하는 중…';
     try {
-      await api.login(pin, deviceName());
+      await api.login(pin, deviceName(), lockAfter() !== 'off');
+      keepVerifier(pin).catch(() => {});
+      wireLock();
       await startLibrary();
     } catch (e) {
       pin = ''; draw(); busy = false;
@@ -169,6 +175,170 @@ function showLogin(message) {
   };
   $('.pad').onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) press(b.dataset.d); };
   document.onkeydown = (e) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); };
+}
+
+/* ================= 열 때마다 비밀번호 (this device) =================
+   The PIN is asked when the app is opened, and when it comes back after a while away (설정: 바로 · 1분 · 5분 · 30분 · 묻지 않음).
+   The server checks it (/api/unlock, under the sign-in limits) and keeps the device out without it past 12 hours. With no
+   connection the PIN is checked against a salted PBKDF2 digest kept on this device at the last check made online (only
+   what is kept here can be read then), and sent to the server, from memory only, once the connection is back.
+   (The digest is kept only while the lock is on; it goes when the lock is turned off or the device is signed out, and
+   after LOCAL_TRIES wrong PINs offline — then the device opens only online again. A six-digit PIN cannot be made safe
+   against someone who copies the device's storage and tries every PIN on it: that is the price of opening offline.) */
+const LOCK_OPTS = [['0', '바로'], ['1', '1분'], ['5', '5분'], ['30', '30분'], ['off', '묻지 않음']];
+const lockAfter = () => { const v = S.prefs && S.prefs.lockAfter; return LOCK_OPTS.some(([k]) => k === v) ? v : '1'; };
+let lockShown = false, hiddenAt = 0, heldPin = null, lockWired = false, lockSync = false, lockClose = null, libStarting = false, heldSend = null, heldRetry = 0;
+const PBKDF2_IT = 310000, LOCAL_TRIES = 5;
+const dropVerifier = () => store.del('kv', 'lockv').catch(() => {});
+async function pinDigest(pin, salt, it = PBKDF2_IT) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const b = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: it }, k, 256);
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+async function keepVerifier(pin) {
+  if (lockAfter() === 'off') { await dropVerifier(); await store.put('kv', 'lockvGone', Date.now()).catch(() => {}); return; }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  await store.put('kv', 'lockv', { salt: [...salt], it: PBKDF2_IT, h: await pinDigest(pin, salt), miss: 0 });
+  await store.del('kv', 'lockvGone').catch(() => {});
+}
+async function checkLocal(pin) {   // true / false, or null when nothing is kept here yet
+  const v = await store.get('kv', 'lockv').catch(() => null);
+  if (!v || !Array.isArray(v.salt) || typeof v.h !== 'string') return null;
+  const ok = (await pinDigest(pin, new Uint8Array(v.salt), v.it || PBKDF2_IT)) === v.h;
+  if (ok) { if (v.miss) await store.put('kv', 'lockv', { ...v, miss: 0 }).catch(() => {}); return true; }
+  const miss = (v.miss || 0) + 1;
+  if (miss >= LOCAL_TRIES) { await dropVerifier(); await store.put('kv', 'lockvGone', Date.now()).catch(() => {}); return 'gone'; }
+  await store.put('kv', 'lockv', { ...v, miss }).catch(() => {});
+  return false;
+}
+// a PIN taken offline goes to the server as soon as it answers again (then it is forgotten)
+function sendHeldPin() {
+  if (!heldPin || !navigator.onLine || Date.now() < heldRetry) return Promise.resolve();
+  if (!heldSend) heldSend = sendHeld().finally(() => { heldSend = null; });   // (one at a time: several 423s at once send it once)
+  return heldSend;
+}
+async function sendHeld() {
+  const pin = heldPin;
+  try { await api.unlock(pin, lockAfter() !== 'off'); if (heldPin === pin) heldPin = null; keepVerifier(pin).catch(() => {}); }
+  catch (e) {
+    if (isOfflineErr(e) || e.code === 'auth') return;   // (no answer yet: again when the connection is back; signed out: the sign-in is up)
+    if (e.code === 'locked') { heldRetry = Math.max(Date.now() + 60e3, e.until || 0); return; }   // (tries refused for a while — someone else's wrong ones from this address: kept, sent after)
+    if (heldPin === pin) heldPin = null;
+    showLock({ message: e.code === 'pin' ? '비밀번호를 다시 넣어 주세요' : '비밀번호를 한 번 더 넣어 주세요' });
+  }
+}
+const isOfflineErr = (e) => !e || e.name === 'AbortError' || api.isOffline(e) || (e.status >= 500 && e.status < 600) || e.status === 404;   // (404: a server not yet updated)
+function wireLock() {
+  if (lockWired) return;
+  lockWired = true;
+  api.setLockedHandler(() => { if (heldPin) sendHeldPin(); else showLock({ message: '오래 열어 두어 다시 잠갔습니다' }); });
+  window.addEventListener('online', () => sendHeldPin());
+  const away = () => { if (!hiddenAt) hiddenAt = Date.now(); if (lockAfter() === '0' && api.hasToken() && !libStarting && !document.querySelector('.gate:not(.boot):not(.lock-gate)')) showLock(); };
+  const back = () => {
+    const was = hiddenAt; hiddenAt = 0;
+    const a = lockAfter();
+    if (!was || a === 'off' || a === '0' || !api.hasToken() || libStarting || document.querySelector('.gate:not(.boot):not(.lock-gate)')) return;
+    if (Date.now() - was >= Number(a) * 60e3) showLock();
+  };
+  // (registered before the shelf's own: a return that locks is seen first, so nothing is asked of the server meanwhile)
+  document.addEventListener('visibilitychange', () => { if (document.hidden) away(); else back(); });
+  window.addEventListener('pagehide', away);
+  window.addEventListener('pageshow', (e) => { if (e.persisted) back(); });
+}
+// the lock: over whatever is open (a paper stays where it was); opts.onOpen runs once it is opened (at the start: the shelf)
+function showLock(opts = {}) {
+  if (lockShown && !document.querySelector('.lock-wrap') && lockClose) lockClose();   // (gone with a redraw of the whole page: shown again)
+  if (lockShown) { const m = document.querySelector('.lock-gate .gate-s'); if (m && opts.message && !m.classList.contains('err')) m.textContent = opts.message; return; }
+  lockShown = true; booted();
+  if (syncOn) { lockSync = true; syncOn = false; clearTimeout(pullT); pullT = null; }
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  let pin = '', busy = false;
+  const w = el('div', 'lock-wrap', `<div class="gate lock-gate"><div class="gate-card" role="dialog" aria-modal="true" aria-label="${esc(APP_NAME)} 잠금">
+    <h1 class="brand-big">${esc(APP_NAME)}</h1>
+    <p class="gate-s">${esc(opts.message || '비밀번호 6자리를 넣어 주세요')}</p>
+    <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
+    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>
+    </div></div>`);
+  // (what is under it can be neither reached nor selected: Tab, ⌘A ⌘C, a screen reader)
+  const under = [...document.body.children].filter((x) => !x.inert);
+  under.forEach((x) => { x.inert = true; });
+  document.body.appendChild(w);
+  const msg = $('.gate-s', w), card = $('.gate-card', w);
+  const draw = () => w.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
+  const fail = (text) => {
+    pin = ''; draw(); busy = false;
+    card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+    msg.classList.add('err'); msg.setAttribute('role', 'alert'); msg.textContent = text;
+  };
+  lockClose = () => { lockShown = false; lockClose = null; window.removeEventListener('keydown', keys, true); w.remove(); under.forEach((x) => { x.inert = false; }); };
+  const open = () => {
+    hiddenAt = 0;
+    lockClose();
+    if (lockSync) { lockSync = false; syncOn = true; lastTouch = Date.now(); pullLoop(); flushOps(); pull(); }
+    if (opts.onOpen) opts.onOpen();
+  };
+  const press = async (k) => {
+    if (busy) return;
+    if (k === 'del') pin = pin.slice(0, -1); else if (pin.length < 6) pin += k;
+    if (msg.classList.contains('err') && pin.length === 1) { msg.classList.remove('err'); msg.removeAttribute('role'); }
+    draw();
+    if (pin.length < 6) return;
+    busy = true; msg.classList.remove('err'); msg.textContent = '확인하는 중…';
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 6000);
+    try {
+      await api.unlock(pin, lockAfter() !== 'off', ctl.signal);
+      heldPin = null; keepVerifier(pin).catch(() => {});
+      open(); return;
+    } catch (e) {
+      if (e.code === 'auth') { if (lockClose) lockClose(); return; }   // (signed out meanwhile: the sign-in screen is up)
+      const wait = () => { const m = Math.max(1, Math.ceil(((e.until || Date.now()) - Date.now()) / 60000)); return m >= 60 ? '1시간' : m + '분'; };
+      if (e.code === 'pin') { fail(`비밀번호가 다릅니다${e.left != null ? ` · ${e.left}번 남음` : ''}`); return; }
+      // (tries refused for a while at this address: the digest kept here, if any — its own five tries — else wait)
+      if (e.code === 'locked') {
+        if ((await checkLocal(pin).catch(() => null)) === true) { heldPin = pin; heldRetry = Math.max(Date.now() + 60e3, e.until || 0); open(); return; }
+        fail(e.slow ? '시도가 많습니다 · 1분 뒤 다시 넣어 주세요' : `여러 번 틀렸습니다 · ${wait()} 뒤 다시 넣어 주세요`); return;
+      }
+      // no answer (offline, the server down, too slow): the digest kept here
+      if (!isOfflineErr(e)) { fail('지금은 확인할 수 없습니다 · 잠시 뒤 다시 넣어 주세요'); return; }
+      const had = await store.get('kv', 'lockv').catch(() => null);
+      const l = await checkLocal(pin).catch(() => null);
+      if (l === true) { heldPin = pin; open(); return; }
+      if (l === false) { fail('비밀번호가 다릅니다'); return; }
+      if (l === 'gone') { fail('여러 번 틀렸습니다 · 이제 인터넷에 연결되어야 열 수 있습니다'); return; }
+      // nothing kept here: a device signed in before the lock came (2026-12) has no digest yet — it opens as it did before
+      // the lock, and the PIN goes to the server once it answers (a wrong one locks it again then); after a digest was
+      // dropped for wrong PINs (had: a mark of it is kept), only online
+      if (!had && !(await store.get('kv', 'lockvGone').catch(() => null))) { heldPin = pin; open(); return; }
+      fail(navigator.onLine ? '책장 서버에 연결할 수 없습니다 · 잠시 뒤 다시 넣어 주세요' : '인터넷에 연결되어 있지 않습니다 · 인터넷에 연결되어야 열 수 있습니다');
+    } finally { clearTimeout(timer); }
+  };
+  $('.pad', w).onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) press(b.dataset.d); };
+  const keys = (e) => { e.stopPropagation(); if (e.metaKey || e.ctrlKey || e.altKey) { if (/^[acfpsx]$/i.test(e.key)) e.preventDefault(); return; } e.preventDefault(); if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); };
+  window.addEventListener('keydown', keys, true);
+}
+// 설정: 잠금 끄기 asks the PIN (the server turns the mode off only with it); anything else is this device's own setting
+function lockOffSheet(done) {
+  let pin = '', busy = false;
+  const box = sheet(`<h2>잠금 끄기</h2><p class="sheet-p">이 기기에서 더는 비밀번호를 묻지 않습니다. 확인을 위해 비밀번호를 넣어 주세요.</p>
+    <p class="gate-s lk-msg"></p><div class="dots lk-dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
+    <div class="pad lk-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>`);
+  const msg = $('.lk-msg', box);
+  const draw = () => box.querySelectorAll('.lk-dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
+  let ok = false;
+  const press = async (k) => {
+    if (busy) return;
+    if (k === 'del') pin = pin.slice(0, -1); else if (pin.length < 6) pin += k;
+    draw(); if (pin.length < 6) return;
+    busy = true; msg.classList.remove('err'); msg.textContent = '확인하는 중…';
+    try { await api.unlock(pin, false); ok = true; heldPin = null; await dropVerifier(); store.put('kv', 'lockvGone', Date.now()).catch(() => {}); closeSheet(); }
+    catch (e) {
+      pin = ''; draw(); busy = false; msg.classList.add('err');
+      msg.textContent = e.code === 'pin' ? `비밀번호가 다릅니다${e.left != null ? ` · ${e.left}번 남음` : ''}` : e.code === 'locked' ? '여러 번 틀렸습니다 · 잠시 뒤 다시 해 주세요' : '인터넷에 연결되어 있어야 끌 수 있습니다';
+    }
+  };
+  $('.lk-pad', box).onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) press(b.dataset.d); };
+  const wrap = box.closest('.sheet-wrap');
+  new MutationObserver((_, o) => { if (!wrap.isConnected) { o.disconnect(); done(ok); } }).observe(document.body, { childList: true });
 }
 
 /* ================= library ================= */
@@ -208,8 +378,8 @@ async function startLibrary() {
     });
     window.addEventListener('popstate', onPop);
   }
-  syncOn = true; lastTouch = Date.now();
-  pullLoop();
+  if (lockShown) lockSync = true;   // (a lock came up while the shelf was opening: its sync starts when the lock is opened)
+  else { syncOn = true; lastTouch = Date.now(); pullLoop(); }
   setTimeout(uiPull, 2500);   // (the marks' names and the articles watched, as the other devices left them)
   watchSoon(12000);            // (the articles watched: counted again once a day, idle, no paper open)
   citedLoad(); setTimeout(() => { const go = () => citedScan().catch(() => {}); if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 8000 }); else go(); }, 15000);
@@ -2894,7 +3064,7 @@ async function casesView(box, q, live, commit = () => {}) {
     courtSec.insertAdjacentHTML('afterend', lawSec('acrc', '행정심판 재결례 <small>국민권익위 온라인행정심판</small>').replace('<div class="list law-list"></div>', '<div class="aj-wrap" hidden><section data-sec="acrc-in"></section></div>'));
     st.left++;
     const slot = $('[data-sec="acrc"]', box), wrap = $('.aj-wrap', slot), inner = $('[data-sec="acrc-in"]', slot);
-    import('./adjud.js?v=a58ce56df5').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
+    import('./adjud.js?v=12d2c3b3a0').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
       n = Number(n) || 0;
       if (!live() || !slot.isConnected) { done(0); return; }
       const said = !inner.hidden && !!inner.textContent.trim();   // (rows, or the line on what it could not reach)
@@ -2976,7 +3146,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       casesLink($('.x-cases', box), key ? q : law.full, null, live, law);
       shown();
       // 국회입법조사처's reports that name this law in their titles (the law itself, not its 시행령 or 규칙)
-      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=a58ce56df5').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
+      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=12d2c3b3a0').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
       if (key !== '헌법') ruleSecs(box, law.full.replace(/\s*(?:시행령|시행규칙)$/, ''), live);
     });
     return;
@@ -4729,7 +4899,7 @@ async function makePdf(f, withMarks) {
   if (withMarks) {
     const list = (await loadMarks(f.id)).filter((m) => !m.del);
     if (list.length) {
-      try { const { buildAnnotatedPdf } = await import('./annot.js?v=a58ce56df5'); out = await buildAnnotatedPdf(out, list); }
+      try { const { buildAnnotatedPdf } = await import('./annot.js?v=12d2c3b3a0'); out = await buildAnnotatedPdf(out, list); }
       catch (e) {
         // a locked file cannot take annotations: draw its pages with the marks into a new PDF instead
         try { out = await pdfkit.flattenWithMarks(out, list); note = '잠긴 PDF라 쪽을 그림으로 바꿔 표시와 함께 만들었습니다'; }
@@ -4877,7 +5047,7 @@ async function nameFromBand(doc, p1, p2, first, fileName) {
   const band = naming.authorBand(p1); if (!band) return first;
   let mod = null, pg = null;
   try {
-    mod = await import('./ocr.js?v=a58ce56df5');
+    mod = await import('./ocr.js?v=12d2c3b3a0');
     pg = await doc.getPage(1);
     const vp = pg.getViewport({ scale: 1 });
     const r = await mod.readPage(pg, 'kor');
@@ -4905,7 +5075,7 @@ function ocrQueue(only) {
       for (;;) {
         const f = only ? fileById(only) : liveFiles().find((x) => needsOcr(x) && x.scan <= OCR_AUTO_MAX && !ocrSkip.has(x.id));
         if (!needsOcr(f) || !syncOn || !navigator.onLine) break;
-        mod = mod || await import('./ocr.js?v=a58ce56df5');
+        mod = mod || await import('./ocr.js?v=12d2c3b3a0');
         let r;
         try { r = await ocrFile(f, mod, !only); }
         catch (e) { if (only) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다'); break; }
@@ -5781,6 +5951,8 @@ async function settings() {
         <p class="keep-n">${S.cached.size} / ${liveFiles().length}편 받아 둠</p></div>
       <button class="btn ghost clear-local">이 기기에 받아 둔 파일 비우기</button></section>
     ${isApp() ? '' : `<section class="inst"><h3>앱으로 설치</h3><p class="sheet-p small">홈 화면(컴퓨터는 Dock·작업 표시줄)에 ${esc(APP_NAME)} 아이콘이 생기고, 주소창 없이 앱처럼 열립니다. 인터넷 없이도 받아 둔 논문을 읽을 수 있습니다.</p><button class="btn primary install-go">앱으로 설치</button></section>`}
+    <section class="lk"><h3>비밀번호 잠금 <small>이 기기</small></h3><p class="sheet-p small">앱을 열 때, 그리고 다른 앱이나 화면에 갔다가 이만큼 지나 돌아올 때 비밀번호를 묻습니다.</p>
+      <div class="keep" role="radiogroup" aria-label="돌아올 때 비밀번호 묻기">${LOCK_OPTS.map(([k, t]) => `<label class="opt"><input type="radio" name="lockafter" value="${k}" ${lockAfter() === k ? 'checked' : ''}><span>${k === '0' ? '바로 (다른 앱에 다녀올 때마다)' : k === 'off' ? '묻지 않음' : t + ' 넘게 떠나 있었을 때'}</span></label>`).join('')}</div></section>
     <section><h3>올리기</h3><label class="opt"><input type="checkbox" class="an" ${S.prefs.autoName === false ? '' : 'checked'}><span>이름을 ‘저자_제목’으로 정리 <small>(부제 생략, 확실할 때만)</small></span></label></section>
     <section class="mk-names"><h3>표지 이름 <small>모든 기기에서 같습니다</small></h3><p class="sheet-p small">논문 메뉴의 ★ △ ✕ 아래에 보이는 이름입니다. 책장에서 표지별로 걸러 볼 때도 씁니다.</p>
       ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(markName(g))}" placeholder="${esc(MARK_DEF[g])}" maxlength="12" enterkeyhint="done"></label>`).join('')}</section>
@@ -5790,6 +5962,18 @@ async function settings() {
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
     <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
   $('.share-key', box).onclick = () => shareKeySheet();
+  $('.lk', box).onchange = (e) => {
+    if (e.target.name !== 'lockafter') return;
+    const v = e.target.value, was = lockAfter();
+    const keep = () => { S.prefs.lockAfter = v; store.put('kv', 'prefs', S.prefs); };
+    if (v === 'off' && was !== 'off') {
+      const back = box.querySelector(`[name="lockafter"][value="${was}"]`); if (back) back.checked = true;
+      lockOffSheet((ok) => { if (ok) { keep(); toast('이 기기에서 잠금을 껐습니다'); } });
+      return;
+    }
+    keep();
+    if (was === 'off') api.lockOn().catch(() => {});
+  };
   const ig = $('.install-go', box); if (ig) ig.onclick = () => installApp();
   diagSection($('.dg-body', box));
   $('.export-marks', box).onclick = () => { closeSheet(); exportAllMarks(); };
@@ -5914,6 +6098,7 @@ function closeSheet(keepFocus) {
 }
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 window.addEventListener('keydown', (e) => {
+  if (lockShown) return;   // (the lock takes every key)
   const ws = document.querySelectorAll('.sheet-wrap'); const w = ws[ws.length - 1];
   if (!w || document.querySelector('.menu-wrap')) return;   // (a menu over the sheet handles its own keys)
   const box = $('.sheet', w);
@@ -5930,6 +6115,7 @@ window.addEventListener('keydown', (e) => {
 
 // Esc also ends picking (as 선택 끝 does) when nothing is open over the list
 window.addEventListener('keydown', (e) => {
+  if (lockShown) return;
   if (e.key !== 'Escape' || e.isComposing || !S.select || S.readerId || e.defaultPrevented || document.querySelector('.sheet-wrap, .menu-wrap')) return;
   if (e.target && e.target.closest && e.target.closest('input, textarea, [contenteditable="true"]')) return;
   S.select = null; render();
@@ -6108,4 +6294,4 @@ function ago(t) { if (!t) return ''; const s = (Date.now() - t) / 1000; if (s < 
 function stem(n) { return unbidi(n || '').replace(/\.pdf$/i, ''); }
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-boot().catch((e) => { console.error(e); booted(); document.body.innerHTML = `<div class="gate"><div class="gate-card"><h1 class="brand-big">${esc(APP_NAME)}</h1><p class="gate-s">문제가 생겼습니다. 다시 열어 주세요.</p></div></div>`; });
+boot().catch(bootFail);

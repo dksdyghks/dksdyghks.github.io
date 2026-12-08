@@ -970,6 +970,37 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   globalThis.fetch = realFetch;
 }
 
+// 열 때마다 비밀번호: lock mode, unlock, the server's own bound
+{
+  let L = await j(await call('/login', { method: 'POST', body: JSON.stringify({ pin: PIN, device: '잠금 아이패드', lock: true }) }));
+  const TL = L.body.token;
+  ok(L.status === 200 && (await call('/lib', {}, TL)).status === 200, 'a device signed in with lock mode is in at once');
+  const realNow = Date.now, t0 = realNow();
+  Date.now = () => t0 + 13 * 3600e3;
+  ok((await call('/lib', {}, TL)).status === 423, 'thirteen hours on, without the PIN again: 423 (locked), not signed out');
+  ok((await call('/lib', {}, T)).status === 200, 'a device not in lock mode is not touched');
+  let u = await j(await call('/unlock', { method: 'POST', body: JSON.stringify({ pin: '000001' }) }, TL));
+  ok(u.status === 401 && u.body.error === 'pin' && u.body.left >= 1, 'a wrong PIN to unlock -> 401 pin, tries counted');
+  ok((await call('/me', {}, TL)).status === 423, 'still locked (and not signed out by a wrong PIN)');
+  u = await j(await call('/unlock', { method: 'POST', body: JSON.stringify({ pin: PIN }) }, TL));
+  ok(u.status === 200 && u.body.lock === true, 'the right PIN unlocks');
+  ok((await call('/lib', {}, TL)).status === 200, 'and the device is in again');
+  Date.now = () => t0 + 14.5 * 3600e3;   // (the hourly "seen" write must keep the lock and its time)
+  ok((await call('/lib', {}, TL)).status === 200, 'an hour later still in (seen noted without dropping the lock)');
+  Date.now = () => t0 + 27 * 3600e3;
+  ok((await call('/lib', {}, TL)).status === 423, 'twelve hours after the unlock it locks again');
+  u = await j(await call('/unlock', { method: 'POST', body: JSON.stringify({ pin: PIN, lock: false }) }, TL));
+  ok(u.status === 200 && u.body.lock === false, 'the PIN with lock:false turns the mode off');
+  Date.now = () => t0 + 60 * 3600e3;
+  ok((await call('/lib', {}, TL)).status === 200, 'mode off: no lock however long');
+  ok((await j(await call('/lock', { method: 'POST' }, TL))).body.lock === true, '/api/lock turns it on without a PIN');
+  ok((await call('/lib', {}, TL)).status === 200, 'turned on: in until twelve hours from now');
+  Date.now = () => t0 + 73 * 3600e3;
+  ok((await call('/lib', {}, TL)).status === 423, '…then locked');
+  ok((await call('/logout', { method: 'POST' }, TL)).status === 200 && (await call('/me', {}, TL)).status === 401, 'a locked device can still sign itself out');
+  Date.now = realNow;
+}
+
 // devices: sign another device out, then sign out
 const devs = (await j(await call('/devices', {}, T))).body.devices;
 const other = devs.find((d) => !d.current);

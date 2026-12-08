@@ -1925,3 +1925,11 @@ html.touch body:has(> .reader-host)::before { background-color: var(--card); }
 .steps svg.inl { width: 17px; height: 17px; vertical-align: -3px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .steps small { color: var(--muted); }
 .inst .btn { margin-top: 4px; }
+
+/* ---------- 열 때마다 비밀번호: the lock over whatever is open ---------- */
+.lock-wrap { position: fixed; inset: 0; z-index: 200; overflow: auto; overscroll-behavior: contain; }
+.lock-wrap > .gate { min-height: 100%; box-sizing: border-box; padding-top: calc(var(--safe-t) + 24px); padding-bottom: calc(var(--safe-b) + 24px); }
+html.touch body:has(> .lock-wrap)::before { background-color: var(--navy); z-index: 201; }
+.sheet .lk-pad { max-width: 300px; margin: 4px auto 6px; }
+.sheet .lk-dots { margin: 0 auto 14px; }
+.sheet .lk-msg { text-align: center; margin: 10px 0 8px; }

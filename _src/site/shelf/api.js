@@ -11,6 +11,10 @@ export function base() {
 let token = null;
 let onSignedOut = () => {};
 export function setSignedOutHandler(fn) { onSignedOut = fn; }
+// 423: the device is in lock mode and the PIN was not put in for a while (the server's bound): the app asks it again
+let onLocked = () => {};
+export function setLockedHandler(fn) { onLocked = fn; }
+function lockedNow() { try { onLocked(); } catch (e) { /* the app's own */ } }
 export async function loadToken() { token = (await store.get('kv', 'token')) || null; return token; }
 export function hasToken() { return !!token; }
 export function authHeader() { return token ? { authorization: 'Bearer ' + token } : {}; }
@@ -59,7 +63,10 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
     throw new ApiError('offline', 0);
   }
   reached(true);
+  // (a wrong PIN to unlock is a 401 too, said as 'pin': not a signing out)
+  if (r.status === 401 && path === '/unlock') { const d = await r.json().catch(() => null); if (d && d.error === 'pin') throw new ApiError('pin', 401, d); }
   if (r.status === 401 && path !== '/login') { await signedOut(sent); throw new ApiError('auth', 401); }
+  if (r.status === 423) { lockedNow(); throw new ApiError('app_locked', 423); }
   // raw: the answer itself; raw 'text': its text, and a refusal keeps the server's word for it (no_key, kci_refused …);
   // raw 'stream': the answer itself, to be read as it comes, a refusal kept in the server's words too (다듬기)
   if (raw) {
@@ -72,8 +79,8 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
   return data;
 }
 
-export async function login(pin, device) {
-  const d = await call('/login', { method: 'POST', body: { pin, device } });
+export async function login(pin, device, lock = false) {
+  const d = await call('/login', { method: 'POST', body: { pin, device, ...(lock ? { lock: true } : {}) } });
   token = d.token;
   await store.put('kv', 'token', token);
   await store.put('kv', 'device', d.device);
@@ -84,6 +91,8 @@ export async function logout() {
   token = null; await store.del('kv', 'token');
 }
 export const me = () => call('/me');
+export const unlock = (pin, lock = true, signal) => call('/unlock', { method: 'POST', body: { pin, lock }, signal });
+export const lockOn = () => call('/lock', { method: 'POST' });
 export const devices = () => call('/devices').then((d) => d.devices);
 export const dropDevice = (id) => call('/devices/' + id, { method: 'DELETE' });
 export const makeShareKey = (name) => call('/devices/sharekey', { method: 'POST', body: { name } });
@@ -194,6 +203,7 @@ function xhrPut(url, blob, onProgress, contentType) {
     x.onload = () => {
       let d = null; try { d = JSON.parse(x.responseText); } catch (e) { /* ignore */ }
       if (x.status === 401) { signedOut(sent); reject(new ApiError('auth', 401)); return; }
+      if (x.status === 423) { lockedNow(); reject(new ApiError('app_locked', 423)); return; }
       if (x.status >= 200 && x.status < 300) resolve(d || {}); else reject(new ApiError((d && d.error) || 'http_' + x.status, x.status));
     };
     x.onerror = () => reject(new ApiError('offline', 0));

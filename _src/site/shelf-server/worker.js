@@ -126,6 +126,8 @@ async function route(req, env, ctx) {
     if (p[1] === 'ping') return json({ ok: true, at: Date.now() });
     const dev = await authenticate(req, env, ctx);
     if (!dev) return err('auth', 401);
+    if (p[1] === 'unlock' && m === 'POST' && dev.kind !== 'inbox') return await unlock(req, env, ctx, dev);
+    if (isLocked(dev) && !(p[1] === 'logout' && m === 'POST')) return err('app_locked', 423);
     // the outside sources' check, once from Korea after one ran elsewhere: KISTI ScienceON and some public sites answer Korean
     // addresses only, so a check made abroad says little; it runs beside the owner's own request and never delays it
     if (dev.kind !== 'inbox' && req.cf && req.cf.country === 'KR') ctx.waitUntil(diagFromKorea(req, env).catch(() => {}));
@@ -136,6 +138,7 @@ async function route(req, env, ctx) {
     switch (p[1]) {
       case 'inbox': if (m === 'POST' && p.length === 2) return await inbox(req, env, ctx, dev, url); break;
       case 'me': return json({ device: publicDevice(dev, dev.key) });
+      case 'lock': if (m === 'POST') return await setLock(env, dev); break;
       case 'logout': if (m === 'POST') { await env.BUCKET.delete(dev.key); return json({ ok: true }); } break;
       case 'devices':
         if (m === 'GET' && p.length === 2) return await listDevices(env, dev);
@@ -1507,9 +1510,8 @@ async function triesOf(env, prefix) {
   return out.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
-async function login(req, env, ctx) {
-  if (!env.PIN_HASH || !env.PEPPER) return err('not_configured', 503);
-  const body = await readJSON(req, 4096);
+// one PIN, checked under the limits above: { ok: true, done } where done() clears this address's tries, or { res } (a refusal)
+async function checkPin(req, env, ctx, pinIn) {
   const now = Date.now();
   const addr = (await sha256hex(env.PEPPER + ':addr:' + (req.headers.get('cf-connecting-ip') || 'local'))).slice(0, 20);
   const mine = 'auth/try/' + addr + '/', every = 'auth/tryall/';
@@ -1525,7 +1527,7 @@ async function login(req, env, ctx) {
   if (recent.length > TRY_IP) {
     await env.BUCKET.delete(mine + name);
     const others = recent.filter((t) => t.key !== mine + name);
-    return err('locked', 429, { left: 0, until: lockedUntil(others) });
+    return { res: err('locked', 429, { left: 0, until: lockedUntil(others) }) };
   }
   // everyone
   await env.BUCKET.put(every + name, '1');
@@ -1537,22 +1539,59 @@ async function login(req, env, ctx) {
     const slot = Math.floor(now / TRY_SLOT);
     if (recentAll.filter((t) => Math.floor(t.at / TRY_SLOT) === slot).length > 1) {
       await deleteMany(env, [mine + name, every + name]);
-      return err('locked', 429, { until: (slot + 1) * TRY_SLOT, slow: true });
+      return { res: err('locked', 429, { until: (slot + 1) * TRY_SLOT, slow: true }) };
     }
   }
-  const pin = String(body.pin || '');
+  const pin = String(pinIn || '');
   const ok = /^\d{6}$/.test(pin) && sameHex(await sha256hex(env.PEPPER + ':' + pin), env.PIN_HASH);
   if (!ok) {
     const left = TRY_IP - recent.length;
-    return left > 0 ? err('pin', 401, { left }) : err('locked', 429, { left: 0, until: lockedUntil(recent) });
+    return { res: left > 0 ? err('pin', 401, { left }) : err('locked', 429, { left: 0, until: lockedUntil(recent) }) };
   }
-  await deleteMany(env, [...here.map((t) => t.key), every + name, 'auth/fails.json']);   // (auth/fails.json: the counter of before)
-  await env.BUCKET.put('auth/known/' + addr, String(now));
+  return { ok: true, done: async () => {
+    await deleteMany(env, [...here.map((t) => t.key), every + name, 'auth/fails.json']);   // (auth/fails.json: the counter of before)
+    await env.BUCKET.put('auth/known/' + addr, String(now));
+  } };
+}
+
+async function login(req, env, ctx) {
+  if (!env.PIN_HASH || !env.PEPPER) return err('not_configured', 503);
+  const body = await readJSON(req, 4096);
+  const c = await checkPin(req, env, ctx, body.pin);
+  if (!c.ok) return c.res;
+  await c.done();
+  const now = Date.now();
   const t = token();
   const key = 'auth/devices/' + (await sha256hex(t));
-  const rec = { name: cleanName(body.device) || '기기', created: now, seen: now };
+  const rec = { name: cleanName(body.device) || '기기', created: now, seen: now, ...(body.lock === true ? { lock: true, unlocked: now } : {}) };
   await env.BUCKET.put(key, JSON.stringify(rec));
   return json({ token: t, device: publicDevice(rec, key) });
+}
+
+// 열 때마다 비밀번호: a device in lock mode (rec.lock) is let in only within UNLOCK_TTL of the PIN last put in on it (the app
+// asks it on every opening, and after a while away; this is the server's own bound: a device taken, its key read out, is
+// still kept out without the PIN). /api/unlock takes the PIN under the sign-in limits; { lock: false } turns the mode off
+// (the PIN asked for that too), /api/lock turns it on (nothing asked: it only makes the device stricter).
+const UNLOCK_TTL = 12 * 3600e3;
+const isLocked = (dev, now = Date.now()) => !!(dev && dev.lock && dev.kind !== 'inbox' && now - (dev.unlocked || 0) > UNLOCK_TTL);
+function deviceSave(rec) { const { key, ...rest } = rec; return rest; }
+async function unlock(req, env, ctx, dev) {
+  if (!env.PIN_HASH || !env.PEPPER) return err('not_configured', 503);
+  const body = await readJSON(req, 4096);
+  const c = await checkPin(req, env, ctx, body.pin);
+  if (!c.ok) return c.res;
+  await c.done();
+  if (!(await env.BUCKET.head(dev.key))) return err('auth', 401);   // (signed out meanwhile: not brought back)
+  const now = Date.now();
+  const rec = { ...deviceSave(dev), seen: now, unlocked: now, lock: body.lock !== false };
+  await env.BUCKET.put(dev.key, JSON.stringify(rec));
+  return json({ ok: true, lock: rec.lock, ttl: UNLOCK_TTL });
+}
+async function setLock(env, dev) {
+  if (!(await env.BUCKET.head(dev.key))) return err('auth', 401);
+  const now = Date.now();
+  await env.BUCKET.put(dev.key, JSON.stringify({ ...deviceSave(dev), seen: now, lock: true, unlocked: dev.lock ? (dev.unlocked || 0) : now }));
+  return json({ ok: true, lock: true });
 }
 
 // Every request reads its device record afresh (no cache): a device signed out, or removed from the list, is out at once
@@ -1568,8 +1607,8 @@ async function authenticate(req, env, ctx) {
   if (!o) return null;
   const rec = { ...(await o.json()), key };
   if (now - (rec.seen || 0) > 3600e3) {   // remember when the device was last used, at most once an hour
-    const save = { name: rec.name, created: rec.created, seen: now, ...(rec.kind ? { kind: rec.kind } : {}) };
     rec.seen = now;
+    const save = deviceSave(rec);   // (all of it: its lock and when it was unlocked too)
     const w = env.BUCKET.put(key, JSON.stringify(save));
     if (ctx && ctx.waitUntil) ctx.waitUntil(w); else await w;
   }
