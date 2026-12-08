@@ -45,7 +45,7 @@ EDUCATION = {  # newest first: (school, department, degree)
            ('The University of Queensland', None, 'Master of International Relations'), ('Yonsei University', None, 'B.A. in Political Science')],
 }
 AFFILIATION = [  # (start, end or None while current, ko org, ko dept, en org, en dept)
-    ((2023, 1), None, '공군사관학교', '항공우주정책학과', 'Republic of Korea Air Force Academy', 'Department of Aerospace Policy'),
+    ((2023, 2), (2026, 12), '공군사관학교', '항공우주정책학과', 'Republic of Korea Air Force Academy', 'Department of Aerospace Policy'),
     ((2021, 4), (2022, 7), '중앙선거관리위원회', '제도연구부', 'National Election Commission', 'Electoral Systems Research Division'),
     ((2020, 1), (2021, 2), '국회입법조사처', '기획법무담당관실', 'National Assembly Research Service', 'Planning and Legal Affairs Division'),
 ]
