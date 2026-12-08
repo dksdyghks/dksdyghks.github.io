@@ -9,6 +9,7 @@
 //
 // Exports
 //   docStats(pages)              -> { bodySize, bodyFont, lineGap, marginTop, marginBottom }   (samples ≤14 pages)
+//   textColumn(pages, stats?)    -> { W, H, odd: { l, r }, even: { l, r } } | null   the text column's edges (pages of size W×H)
 //   footnotes(page, stats, ctx?) -> { notes: [{ no, text, y0, y1 } | { no: null, cont: true, text, y0, y1 }],
 //                                     refs:  [{ no, x, y /* top of the marker box */, w, h }] }
 //                                   ctx = { prevLastNo } (the previous page's last note number) helps accept a note
@@ -181,6 +182,54 @@ export function docStats(pages) {
     }
   }
   return { bodySize, bodyFont, lineGap: median(gaps) || bodySize * 1.6, marginTop: median(tops), marginBottom: median(bots) };
+}
+
+// ---------------------------------------------------------------- textColumn
+// The text column's left and right edges, for fitting the column (not the paper) to a narrow screen. Each sampled page of
+// the paper's usual size gives the union of its lines (running head and foot left out); the column is the median page's
+// edges, widened to take in the pages that nearly agree; odd and even pages apart only when a mirrored layout sets them
+// apart. null when unsure — too few pages of text, the text over most of the page anyway, or more than a few letters
+// outside the edges found: the reader then fits the whole page, as it does without this.
+export function textColumn(pages, stats) {
+  const ps = (pages || []).filter((p) => p && p.items && p.W > 0 && p.H > 0);
+  if (ps.length < 2) return null;
+  const key = (p) => Math.round(p.W) + 'x' + Math.round(p.H), sizes = new Map();
+  for (const p of ps) sizes.set(key(p), (sizes.get(key(p)) || 0) + 1);
+  let usual = '', un = 0;
+  for (const [k, n] of sizes) if (n > un) { un = n; usual = k; }
+  const same = ps.filter((p) => key(p) === usual), W = same[0].W, H = same[0].H;
+  const st = stats && stats.bodySize ? stats : docStats(same);
+  const body = st.bodySize || 10, chars = (L) => L.text.replace(/\s/g, '').length;
+  const per = [];
+  for (const p of same) {
+    const lines = layout(p, st).all.filter((L) => !L.head && !L.foot && chars(L) >= 2 && L.h <= body * 2.2 && L.x1 > L.x0);
+    if (lines.length < 8) continue;   // (a cover, a blank or scanned page)
+    per.push({ n: p.n, lines, l: Math.min(...lines.map((L) => L.x0)), r: Math.max(...lines.map((L) => L.x1)) });
+  }
+  if (per.length < 2) return null;
+  const near = W * 0.03;
+  const edges = (list) => {
+    const ml = median(list.map((x) => x.l)), mr = median(list.map((x) => x.r));
+    return { l: Math.min(...list.map((x) => x.l).filter((v) => v >= ml - near)), r: Math.max(...list.map((x) => x.r).filter((v) => v <= mr + near)) };
+  };
+  let odd = edges(per), even = odd;   // (odd: the first, third … page — index 0, 2 …)
+  const po = per.filter((x) => x.n % 2 === 0), pe = per.filter((x) => x.n % 2 === 1);
+  if (po.length >= 2 && pe.length >= 2) {
+    const a = edges(po), b = edges(pe);
+    if (Math.abs(a.l - b.l) > W * 0.02 || Math.abs(a.r - b.r) > W * 0.02) { odd = a; even = b; }
+  }
+  // every line read must lie inside its page's edges (a hair over allowed): letters cut off are worse than a small page
+  const tol = Math.max(2, body * 0.5);
+  let all = 0, out = 0;
+  for (const x of per) {
+    const e = x.n % 2 === 0 ? odd : even;
+    for (const L of x.lines) { const c = chars(L); all += c; if (L.x0 < e.l - tol || L.x1 > e.r + tol) out += c; }
+  }
+  if (!all || out > all * 0.02) return null;
+  const w = Math.max(odd.r - odd.l, even.r - even.l);
+  if (w > W * 0.86 || w < W * 0.3 || odd.l < 0 || even.l < 0 || odd.r > W || even.r > W) return null;
+  const r1 = (v) => Math.round(v * 10) / 10;
+  return { W: r1(W), H: r1(H), odd: { l: r1(odd.l), r: r1(odd.r) }, even: { l: r1(even.l), r: r1(even.r) } };
 }
 
 // ---------------------------------------------------------------- footnotes

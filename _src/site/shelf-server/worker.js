@@ -12,6 +12,10 @@
 //   meta/<id>/text.json.gz         the text of every page, for search (made by the device that uploaded it)
 //   meta/<id>/ocr.json.gz          a scanned paper's words and where they sit on each page (read by a device, see app ocr.js)
 //   marks/<id>.json                highlights and underlines
+//   attic/index.json               보관고: papers deleted for good (the trash emptied), each with its library entry, kept 60 days
+//   attic/<id>/<purgedAt>/…        such a paper's objects as they were: file.pdf, thumb.jpg, text.json.gz, ocr.json.gz,
+//                                  marks.json, and entry.json (its library entry: name, folder, size, dates). One folder per
+//                                  purge, so letting go of one purge's copies can never take a later purge's of the same PDF
 //   backup/marks/<id>/<ms>.json    a paper's marks as they were before the first change of a day (and before a restore), 60 days
 //   backup/lib/<YYYY-MM-DD>.json   the library as it was before the first change of that day, 60 days
 //   state.json                     where each file was last being read (newest wins)
@@ -59,7 +63,7 @@
 //   /api/write/history      다듬은 기록, the same last 20 answers on every device
 //                           (these three: 공공데이터포털 with env.DATA_GO_KR_KEY, answers trimmed to what the app shows)
 // The cron (scheduled, hourly): the daily self-check (/api/diag/last: 14 days, sources failing two days in a row), the
-// 위헌 법령 list, and 행정심판 재결례 a few asks a run.
+// 위헌 법령 list, 행정심판 재결례 a few asks a run, and the attic's sweep (papers deleted 60 days ago let go: atticSweep).
 // Their answers are kept at Cloudflare's edge for a while (kept()), but only real answers: an error, a daily-limit answer or a
 // maintenance page is never kept, so the next ask goes out again.
 
@@ -144,6 +148,10 @@ async function route(req, env, ctx) {
         if (m === 'GET' && p.length === 2) return await listDevices(env, dev);
         if (m === 'POST' && p[2] === 'sharekey') return await makeShareKey(req, env);
         if (m === 'DELETE' && p[2]) return await dropDevice(env, p[2], dev);
+        break;
+      case 'attic':   // 보관고: papers deleted for good, kept 60 days
+        if (m === 'GET' && p.length === 2) return await atticList(env, url);
+        if (m === 'POST' && ID.test(p[2] || '') && p[3] === 'restore' && p.length === 4) return await atticRestore(env, ctx, p[2], dev);
         break;
       case 'lib':
         if (m === 'GET' && p.length === 2) return await getIndex(env);
@@ -1384,6 +1392,10 @@ async function cronRun(env, ctx, now) {
       st.unconst = day; did.push('unconst');
     }
   } catch (e) { errs.push(String((e && e.message) || e).slice(0, 120)); }
+  try {   // 보관고: papers deleted 60 days ago let go, a move that stopped halfway finished
+    const r = await atticSweep(env, now);
+    if (r && (r.moved || r.expired || r.back)) did.push(`attic ${r.moved}/${r.expired}/${r.back}`);
+  } catch (e) { errs.push('attic ' + String((e && e.message) || e).slice(0, 120)); }
   try {
     const r = await acrcCollect(env, now, { left: Number(env.CRON_ACRC_CALLS) || CRON_ACRC_CALLS });
     if (r.done.length) did.push('acrc ' + r.done.join(','));
@@ -1680,9 +1692,13 @@ function descendants(idx, id) {   // all folder ids under (and including) id
   return out;
 }
 
-// Apply a list of operations to the index. Returns the ids whose stored objects must be deleted (purged files).
-function apply(idx, ops, dev, now) {
-  const purge = [];
+// Apply a list of operations to the index. Returns the ids whose stored objects must be deleted (purged files), and each
+// purged file's entry as it was (gone: id -> entry, with its folder's name) for the attic. inner: ops only this server sends
+// (atticBack), never taken from a device.
+function apply(idx, ops, dev, now, inner = false) {
+  const purge = [], goneFiles = new Map();
+  const folderNames = new Map(idx.folders.map((f) => [f.id, f.name]));   // (before any folder is purged with its files)
+  const drop = (f) => { purge.push(f.id); goneFiles.set(f.id, { ...f, folderName: (f.folder && folderNames.get(f.folder)) || null }); };
   const results = [];
   const file = (id) => idx.files.find((f) => f.id === id);
   const folder = (id) => idx.folders.find((f) => f.id === id);
@@ -1756,7 +1772,7 @@ function apply(idx, ops, dev, now) {
       }
       case 'purgeFile': {
         const i = idx.files.findIndex((f) => f.id === op.id);
-        if (i >= 0) { purge.push(idx.files[i].id); idx.files.splice(i, 1); }
+        if (i >= 0) { drop(idx.files[i]); idx.files.splice(i, 1); }
         break;
       }
       case 'addFolder': {
@@ -1786,7 +1802,7 @@ function apply(idx, ops, dev, now) {
       }
       case 'purgeFolder': {
         const all = descendants(idx, op.id);
-        for (const f of idx.files.filter((x) => all.has(x.folder))) purge.push(f.id);
+        for (const f of idx.files.filter((x) => all.has(x.folder))) drop(f);
         idx.files = idx.files.filter((x) => !all.has(x.folder));
         idx.folders = idx.folders.filter((x) => !all.has(x.id));
         break;
@@ -1794,9 +1810,18 @@ function apply(idx, ops, dev, now) {
       case 'emptyTrash': {
         const trashedFolders = idx.folders.filter((f) => f.trashed).map((f) => f.id);
         const gone = new Set(); for (const id of trashedFolders) for (const d of descendants(idx, id)) gone.add(d);
-        for (const f of idx.files) if (f.trashed || gone.has(f.folder)) purge.push(f.id);
+        for (const f of idx.files) if (f.trashed || gone.has(f.folder)) drop(f);
         idx.files = idx.files.filter((f) => !(f.trashed || gone.has(f.folder)));
         idx.folders = idx.folders.filter((f) => !gone.has(f.id));
+        break;
+      }
+      case 'atticBack': {   // a paper brought back from the attic (atticRestore): its entry as it was, out of the trash
+        const f = inner && op.file;
+        if (!f || !ID.test(f.id || '')) { r = { ok: false, error: 'bad_op' }; break; }
+        if (file(f.id)) { r = { ok: false, error: 'exists' }; break; }
+        const rec = { ...f, folder: validFolder(f.folder ?? null) ? f.folder ?? null : null, trashed: null };   // its folder gone: the top
+        idx.files.push(rec);
+        r.file = rec;
         break;
       }
       default: r = { ok: false, error: 'bad_op' };
@@ -1807,10 +1832,10 @@ function apply(idx, ops, dev, now) {
   const old = now - TRASH_DAYS * 86400e3;
   const oldFolders = idx.folders.filter((f) => f.trashed && f.trashed < old).map((f) => f.id);
   const gone = new Set(); for (const id of oldFolders) for (const d of descendants(idx, id)) gone.add(d);
-  for (const f of idx.files) if ((f.trashed && f.trashed < old) || gone.has(f.folder)) purge.push(f.id);
+  for (const f of idx.files) if ((f.trashed && f.trashed < old) || gone.has(f.folder)) drop(f);
   idx.files = idx.files.filter((f) => !((f.trashed && f.trashed < old) || gone.has(f.folder)));
   idx.folders = idx.folders.filter((f) => !gone.has(f.id));
-  return { purge: [...new Set(purge)], results };
+  return { purge: [...new Set(purge)], results, gone: goneFiles };
 }
 
 async function applyOps(req, env, ctx, dev) {
@@ -1821,13 +1846,13 @@ async function applyOps(req, env, ctx, dev) {
   return r ? json(r) : err('busy', 409);
 }
 
-async function commit(env, ctx, ops, dev) {
+async function commit(env, ctx, ops, dev, inner = false) {
   for (let attempt = 0; attempt < 8; attempt++) {
     const { idx, etag, text } = await loadIndex(env);
     const now = Date.now();
     const today = kstDay(now);
     if (text && idx.snap !== today && idx.files.length) await snapshotLibrary(env, text);   // the day's first change: keep how it was
-    const { purge, results } = apply(idx, ops, dev, now);
+    const { purge, results, gone } = apply(idx, ops, dev, now, inner);
     idx.rev = (idx.rev || 0) + 1; idx.updated = now; idx.snap = today;
     const put = await env.BUCKET.put('lib/index.json', JSON.stringify(idx), {
       httpMetadata: { contentType: 'application/json' },
@@ -1835,22 +1860,229 @@ async function commit(env, ctx, ops, dev) {
     });
     if (put === null) { await new Promise((r) => setTimeout(r, 40 + Math.random() * 120)); continue; }   // someone wrote first: redo on the new copy
     if (purge.length) {
-      // a purged id might still be in use by another entry only if the same PDF was re-added meanwhile; keep those
+      // a purged id might still be in use by another entry only if the same PDF was re-added meanwhile; keep those.
+      // The others go to the attic: listed there before the answer goes out, their objects moved just after (atticMove)
       const live = new Set(idx.files.map((f) => f.id));
-      const keys = [];
-      for (const id of purge) if (!live.has(id)) keys.push('files/' + id + '.pdf', 'meta/' + id + '/thumb.jpg', 'meta/' + id + '/text.json.gz', 'meta/' + id + '/ocr.json.gz', 'marks/' + id + '.json');
-      if (keys.length) {
-        const gone = purge.filter((id) => !live.has(id));
-        const w = (async () => {
-          await deleteMany(env, keys);
-          for (const id of gone) { const l = await env.BUCKET.list({ prefix: 'backup/marks/' + id + '/', limit: 1000 }); if (l.objects.length) await deleteMany(env, l.objects.map((o) => o.key)); }
-        })();
+      const items = purge.filter((id) => !live.has(id) && gone.has(id)).map((id) => atticItem(gone.get(id), now));
+      // (if the list cannot be written, nothing is moved or deleted: the objects stay where they were)
+      // (an earlier purge of the same PDF still listed: no longer shown, its own attic folder let go by the next sweep)
+      const listed = items.length && await atticEdit(env, (list) => { const ids = new Set(items.map((x) => x.id)); for (const x of list.items) if (ids.has(x.id)) x.state = 'gone'; list.items = list.items.concat(items); return true; }).then(() => true, () => false);
+      if (listed) {
+        const w = atticMove(env, items.slice(0, ATTIC_STEP)).catch(() => {});   // (what is left, or stopped halfway: the cron's sweep)
         if (ctx && ctx.waitUntil) ctx.waitUntil(w); else await w;
       }
+    }
+    // a paper added while a move of the same PDF was deleting its objects: its PUT found the PDF still there (so stored
+    // nothing), and the move's own second look at the library came before this write. Put its objects back from the attic.
+    const added = new Set(results.filter((r) => r.ok && r.file && ops.some((o) => o && o.op === 'addFile' && o.file && o.file.id === r.file.id)).map((r) => r.file.id));
+    if (added.size) {
+      const w = atticReAdded(env, added).catch(() => {});
+      if (ctx && ctx.waitUntil) ctx.waitUntil(w); else await w;
     }
     return { index: idx, results };
   }
   return null;
+}
+async function atticReAdded(env, ids) {
+  const { list } = await atticLoad(env);
+  for (const x of list.items) if ((x.state === 'moving' || x.state === 'kept') && ids.has(x.id) && !(await env.BUCKET.head('files/' + x.id + '.pdf'))) await atticPutBack(env, x.id, x.purgedAt, true);
+}
+
+/* ---------------- 보관고 (the attic): papers deleted for good, kept 60 days ----------------
+   Emptying the trash (by hand, or by itself after TRASH_DAYS) no longer deletes a paper's objects: they are moved (copied, then
+   deleted) to attic/<id>/, with its library entry, and listed in attic/index.json. The owner can bring one back (POST
+   /api/attic/<id>/restore) for 60 days; the hourly cron (atticSweep) lets go of what is older, finishes a move that stopped
+   halfway, and tidies after a restore. A paper's kept marks versions (backup/marks/<id>/) stay where they are and go with it.
+   Each item is in one of three states, changed only by a conditional write of the list (so a move and a restore at the same
+   moment cannot lose a paper between them):
+     moving   listed; its objects still (or partly) where they were — they are the true copy until the move is done
+     kept     moved; attic/<id>/ is the true copy
+     back     brought back (at: when); its attic copies are let go by the sweep an hour later, once no move can be running
+     gone     being let go by the sweep (its 60 days up): no longer listed, and no restore can take it; dropped once deleted */
+const ATTIC = 'attic/index.json';
+const ATTIC_DAYS = 60;
+const ATTIC_STEP = 25;            // papers moved (or let go) in one request or one cron run: about 12 storage calls each
+const ATTIC_BACK_WAIT = 3600e3;   // a restore's attic copies are kept this long, in case a move of the same paper was running
+const ATTIC_ROOM = 768 * 1024 ** 2;   // the attic may hold this much past the shelf's cap (9GB): still inside the free 10GB.
+                                      // Past it, the sweep lets go of the oldest papers in it first, before their 60 days
+// (g: the purge's purgedAt — each purge of a paper has its own attic folder)
+const atticDir = (id, g) => 'attic/' + id + '/' + g + '/';
+const atticKeys = (id, g) => [
+  ['files/' + id + '.pdf', atticDir(id, g) + 'file.pdf'], ['meta/' + id + '/thumb.jpg', atticDir(id, g) + 'thumb.jpg'],
+  ['meta/' + id + '/text.json.gz', atticDir(id, g) + 'text.json.gz'], ['meta/' + id + '/ocr.json.gz', atticDir(id, g) + 'ocr.json.gz'],
+  ['marks/' + id + '.json', atticDir(id, g) + 'marks.json'],
+];
+const atticAll = (id, g) => atticKeys(id, g).map((k) => k[1]).concat(atticDir(id, g) + 'entry.json');
+function atticItem(f, now) {
+  const { folderName, ...entry } = f;
+  return { id: f.id, name: f.name, size: f.size || 0, folder: f.folder ?? null, folderName: folderName || null, purgedAt: now, state: 'moving', at: now, entry };
+}
+async function atticLoad(env) {
+  const o = await env.BUCKET.get(ATTIC);
+  if (!o) return { list: { v: 1, items: [] }, etag: null };
+  return { list: await o.json(), etag: o.etag };
+}
+// change the list: fn(list) changes it in place and says whether anything changed; redone on a newer copy if one came between
+async function atticEdit(env, fn) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { list, etag } = await atticLoad(env);
+    if (!fn(list)) return list;
+    const put = await env.BUCKET.put(ATTIC, JSON.stringify(list), { httpMetadata: { contentType: 'application/json' }, onlyIf: etag ? { etagMatches: etag } : undefined });
+    if (put !== null) return list;
+    await new Promise((r) => setTimeout(r, 30 + Math.random() * 90));
+  }
+  throw Object.assign(new Error('busy'), { status: 409 });
+}
+// one object copied (a PDF streamed through as it is: never held whole here)
+async function copyObject(env, from, to) {
+  const o = await env.BUCKET.get(from);
+  if (!o) return false;
+  let body = o.body;
+  if (typeof FixedLengthStream === 'function') { const f = new FixedLengthStream(o.size); o.body.pipeTo(f.writable).catch(() => {}); body = f.readable; }
+  await env.BUCKET.put(to, body, { httpMetadata: o.httpMetadata, customMetadata: o.customMetadata });
+  return true;
+}
+// move listed papers' objects into the attic. Only papers still 'moving' (and the same purge: purgedAt) are marked kept, and
+// only then are the objects where they were deleted: a paper brought back meanwhile keeps them.
+async function atticMove(env, items) {
+  if (!items.length) return 0;
+  for (const it of items) {
+    for (const [from, to] of atticKeys(it.id, it.purgedAt)) await copyObject(env, from, to);
+    await env.BUCKET.put(atticDir(it.id, it.purgedAt) + 'entry.json', JSON.stringify({ entry: it.entry, folderName: it.folderName, purgedAt: it.purgedAt }), { httpMetadata: { contentType: 'application/json' } });
+  }
+  // a paper of the same id added back meanwhile (another device, the share menu) keeps its objects: not moved, its copies let go
+  const live = await liveIds(env), want = new Map(items.map((x) => [x.id, x.purgedAt])), done = [], back = [];
+  await atticEdit(env, (list) => {
+    done.length = 0; back.length = 0;
+    list.items = list.items.filter((x) => {
+      if (x.state !== 'moving' || want.get(x.id) !== x.purgedAt) return true;
+      if (live.has(x.id)) { back.push(x); return false; }
+      x.state = 'kept'; done.push(x); return true;
+    });
+    return done.length + back.length > 0;
+  });
+  if (back.length) await deleteMany(env, back.flatMap((x) => atticAll(x.id, x.purgedAt)));
+  if (done.length) {
+    await deleteMany(env, done.flatMap((x) => atticKeys(x.id, x.purgedAt).map((k) => k[0])));
+    const now = await liveIds(env);   // (added back in the moment between: its objects put back at once)
+    for (const x of done) if (now.has(x.id)) await atticPutBack(env, x.id, x.purgedAt, true);
+  }
+  return done.length;
+}
+const liveIds = async (env) => new Set((await loadIndex(env)).idx.files.map((f) => f.id));
+// a paper's objects copied back from the attic wherever nothing is; its marks only when asked (marks: a paper added back long
+// after the move started afresh, and its old marks are not brought onto it)
+async function atticPutBack(env, id, g, marks) {
+  for (const [orig, kept] of atticKeys(id, g)) {
+    if (orig.startsWith('marks/')) { if (marks) await atticMarksBack(env, id, kept); }
+    else if (!(await env.BUCKET.head(orig))) await copyObject(env, kept, orig);
+  }
+}
+// a paper's kept marks back where its marks go. When marks are there already (a device that had been offline pushed its own
+// pending ones meanwhile) the two are merged as putMarks merges, mark by mark, the newer winning — neither copy is lost.
+async function atticMarksBack(env, id, kept) {
+  const k = await env.BUCKET.get(kept);
+  if (!k) return;
+  const text = await k.text();
+  let old = null; try { old = JSON.parse(text); } catch {}
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const o = await env.BUCKET.get('marks/' + id + '.json');
+    if (!o) { await env.BUCKET.put('marks/' + id + '.json', text, { httpMetadata: { contentType: 'application/json' } }); return; }
+    const cur = await o.json().catch(() => ({ rev: 0, marks: [] }));
+    const byId = new Map((cur.marks || []).map((x) => [x.id, x]));
+    let n = 0;
+    for (const x of (old && old.marks) || []) { const y = byId.get(x.id); if (!y || x.t > y.t) { byId.set(x.id, x); n++; } }
+    if (!n) return;
+    const now = Date.now();
+    const marks = [...byId.values()].sort((a, b) => (a.p - b.p) || ((a.rects?.[0]?.[1] ?? 0) - (b.rects?.[0]?.[1] ?? 0)));
+    const put = await env.BUCKET.put('marks/' + id + '.json', JSON.stringify({ ...cur, rev: (cur.rev || 0) + 1, updated: now, marks }), {
+      httpMetadata: { contentType: 'application/json' }, onlyIf: { etagMatches: o.etag },
+    });
+    if (put !== null) return;
+    await new Promise((r) => setTimeout(r, 30 + Math.random() * 90));
+  }
+}
+// the kept papers the sweep lets go before their 60 days (the oldest first) while the shelf and the attic hold more than their room
+function atticEarly(env, idx, list) {
+  const held = (x) => (x.state === 'back' || x.state === 'gone' ? 0 : x.size || 0);
+  let over = idx.files.reduce((t, f) => t + (f.size || 0), 0) + list.items.reduce((t, x) => t + held(x), 0) - (capBytes(env) + ATTIC_ROOM);
+  const early = new Set();
+  for (const x of list.items.filter((y) => y.state === 'kept').sort((a, b) => a.purgedAt - b.purgedAt)) { if (over <= 0) break; early.add(x.id); over -= held(x); }
+  return early;
+}
+const atticShows = (x) => x.state === 'moving' || x.state === 'kept';
+const atticShown = (x, soon) => ({ id: x.id, name: x.name, size: x.size, folder: x.folder, folderName: x.folderName, purgedAt: x.purgedAt, expires: soon ? Math.min(Date.now(), x.purgedAt + ATTIC_DAYS * 86400e3) : x.purgedAt + ATTIC_DAYS * 86400e3 });
+// GET /api/attic?cursor=&limit=: the papers in the attic, the latest deleted first (one read of the list, given in pages)
+async function atticList(env, url) {
+  const { list } = await atticLoad(env);
+  const all = list.items.filter(atticShows).sort((a, b) => b.purgedAt - a.purgedAt || (a.id < b.id ? -1 : 1));
+  const from = Math.max(0, Math.floor(Number(url.searchParams.get('cursor')) || 0));
+  const limit = Math.min(200, Math.max(1, Math.floor(Number(url.searchParams.get('limit')) || 100)));
+  const page = all.slice(from, from + limit);
+  const early = page.some((x) => x.state === 'kept') ? atticEarly(env, (await loadIndex(env)).idx, list) : new Set();   // (past the room: going at the next sweep)
+  return json({ items: page.map((x) => atticShown(x, early.has(x.id))), next: from + limit < all.length ? String(from + limit) : null, days: ATTIC_DAYS });
+}
+// POST /api/attic/<id>/restore: the paper back on the shelf as it was (its old folder if that is still there, else the top),
+// with its marks, thumbnail and texts. Refused (409 exists) while a paper of the same id is on the shelf or in the trash.
+async function atticRestore(env, ctx, id, dev) {
+  const { list } = await atticLoad(env);
+  const it = list.items.find((x) => x.id === id && atticShows(x));
+  if (!it) return err('not_found', 404);
+  const { idx } = await loadIndex(env);
+  if (idx.files.some((f) => f.id === id)) return err('exists', 409);
+  // claim it: a move still running will not delete its objects now
+  let was = null;
+  await atticEdit(env, (l) => { const x = l.items.find((y) => y.id === id && y.purgedAt === it.purgedAt && atticShows(y)); was = x ? x.state : null; if (!x) return false; x.state = 'back'; x.at = Date.now(); return true; });
+  if (!was) return err('not_found', 404);
+  // (a failed restore, whatever the cause, leaves the item as it was: listed, its objects untouched in the attic)
+  const unclaim = () => atticEdit(env, (l) => { const x = l.items.find((y) => y.id === id && y.purgedAt === it.purgedAt && y.state === 'back'); if (!x) return false; x.state = was; return true; }).catch(() => {});
+  let r;
+  try {
+    // put back wherever nothing is (kept: the attic holds the true copy; moving: those that left already went there)
+    await atticPutBack(env, id, it.purgedAt, true);
+    if (!(await env.BUCKET.head('files/' + id + '.pdf'))) { await unclaim(); return err('not_found', 404); }   // no PDF anywhere: never an empty entry
+    r = await commit(env, ctx, [{ op: 'atticBack', file: it.entry }], dev, true);
+  } catch (e) { await unclaim(); return err('busy', 409); }
+  const res = r && r.results[0];
+  if (!res || !res.ok) {   // (a paper of that id came in meanwhile, or the library was too busy): it stays in the attic
+    await unclaim();
+    return res ? err(res.error || 'failed', 409) : err('busy', 409);
+  }
+  return json({ ok: true, file: res.file, index: r.index });
+}
+// the cron's part (hourly): a bounded amount each run, from the one list (no listing of the attic)
+async function atticSweep(env, now) {
+  const { list } = await atticLoad(env);
+  if (!list.items.length) return null;
+  const { idx } = await loadIndex(env);
+  const live = new Set(idx.files.map((f) => f.id));
+  const cut = now - ATTIC_DAYS * 86400e3;
+  const early = atticEarly(env, idx, list);   // (past the room it may take: the oldest kept papers let go as if their 60 days were up)
+  const work = list.items.filter((x) => (x.state === 'back' && now - (x.at || 0) > ATTIC_BACK_WAIT) || (x.state === 'kept' && (x.purgedAt < cut || early.has(x.id)))
+    || x.state === 'gone' || (x.state === 'moving' && now - (x.at || 0) > 10 * 60e3)).slice(0, ATTIC_STEP);
+  // papers to let go are claimed first (gone: off the list, no restore takes them now); only those whose claim held are deleted
+  const want = new Map(work.filter((x) => x.state === 'kept').map((x) => [x.id, x.purgedAt])), gone = new Set();
+  if (want.size) await atticEdit(env, (l) => { gone.clear(); for (const y of l.items) if (y.state === 'kept' && want.get(y.id) === y.purgedAt) { y.state = 'gone'; gone.add(y.id); } return gone.size > 0; });
+  const drop = [], undone = [], moves = [], out = { moved: 0, expired: 0, back: 0 };
+  for (const x of work) {
+    if (x.state === 'back') {   // a restore an hour ago: its objects surely in place now
+      if (live.has(x.id)) { await atticPutBack(env, x.id, x.purgedAt, true); await deleteMany(env, atticAll(x.id, x.purgedAt)); drop.push(x); out.back++; }
+      else undone.push(x);   // a restore that never reached the shelf: listed again, its attic copies kept (the move finished next run)
+    } else if (x.state === 'gone' || (x.state === 'kept' && gone.has(x.id))) {   // 60 days: let go, with its kept marks versions
+      if (live.has(x.id)) await atticPutBack(env, x.id, x.purgedAt, false);   // (the same PDF on the shelf again: whatever of it is only here first)
+      await deleteMany(env, atticAll(x.id, x.purgedAt));
+      // (its kept marks versions stay while a later purge of the same PDF is listed: they are that one's versions too)
+      if (!live.has(x.id) && !list.items.some((y) => y.id === x.id && y.purgedAt !== x.purgedAt)) { const l = await env.BUCKET.list({ prefix: 'backup/marks/' + x.id + '/', limit: 1000 }); if (l.objects.length) await deleteMany(env, l.objects.map((o) => o.key)); }
+      drop.push({ ...x, state: 'gone' }); out.expired++;
+    } else if (x.state === 'moving') {   // a move that stopped halfway
+      if (live.has(x.id)) { await deleteMany(env, atticAll(x.id, x.purgedAt)); drop.push(x); }   // the same PDF is on the shelf again: its objects are that paper's
+      else moves.push(x);
+    }
+  }
+  if (moves.length) out.moved += await atticMove(env, moves);   // (all at once: one edit of the list, two reads of the library)
+  if (undone.length) await atticEdit(env, (l) => { let n = 0; for (const y of l.items) if (y.state === 'back' && undone.some((d) => d.id === y.id && d.purgedAt === y.purgedAt && d.at === y.at)) { y.state = 'moving'; n++; } return n > 0; });
+  if (drop.length) await atticEdit(env, (l) => { const before = l.items.length; l.items = l.items.filter((y) => !drop.some((d) => d.id === y.id && d.purgedAt === y.purgedAt && d.state === y.state)); return l.items.length !== before; });
+  return out;
 }
 
 /* ---------------- a PDF sent from the share menu ----------------

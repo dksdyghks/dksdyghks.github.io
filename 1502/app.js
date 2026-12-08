@@ -1,27 +1,27 @@
 // 책장 — a private PDF library and reader for one owner, on every device.
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
-import * as api from './api.js?v=6d7c05dab6';
-import * as store from './store.js?v=6d7c05dab6';
-import * as pdfkit from './pdfkit.js?v=6d7c05dab6';
-import * as A from './analyze.js?v=6d7c05dab6';
-import { Reader, gradeSVG, penDraw } from './reader.js?v=6d7c05dab6';
-import * as naming from './naming.js?v=6d7c05dab6';
-import * as cases from './cases.js?v=6d7c05dab6';
-import * as laws from './laws.js?v=6d7c05dab6';
-import * as papers from './papers.js?v=6d7c05dab6';
-import * as research from './research.js?v=6d7c05dab6';
-import * as biblio from './biblio.js?v=6d7c05dab6';
-import * as bills from './bills.js?v=6d7c05dab6';
-import * as kci from './kci.js?v=6d7c05dab6';
-import * as moleg from './moleg.js?v=6d7c05dab6';
-import * as precq from './precq.js?v=6d7c05dab6';
-import * as kciq from './kciq.js?v=6d7c05dab6';
-import * as pfind from './pfind.js?v=6d7c05dab6';
-import * as ccnews from './ccnews.js?v=6d7c05dab6';
-import * as verify from './verify.js?v=6d7c05dab6';
-import * as write from './write.js?v=6d7c05dab6';
-import * as bulk from './bulksave.js?v=6d7c05dab6';
+import * as api from './api.js?v=1e8e7ec710';
+import * as store from './store.js?v=1e8e7ec710';
+import * as pdfkit from './pdfkit.js?v=1e8e7ec710';
+import * as A from './analyze.js?v=1e8e7ec710';
+import { Reader, gradeSVG, penDraw } from './reader.js?v=1e8e7ec710';
+import * as naming from './naming.js?v=1e8e7ec710';
+import * as cases from './cases.js?v=1e8e7ec710';
+import * as laws from './laws.js?v=1e8e7ec710';
+import * as papers from './papers.js?v=1e8e7ec710';
+import * as research from './research.js?v=1e8e7ec710';
+import * as biblio from './biblio.js?v=1e8e7ec710';
+import * as bills from './bills.js?v=1e8e7ec710';
+import * as kci from './kci.js?v=1e8e7ec710';
+import * as moleg from './moleg.js?v=1e8e7ec710';
+import * as precq from './precq.js?v=1e8e7ec710';
+import * as kciq from './kciq.js?v=1e8e7ec710';
+import * as pfind from './pfind.js?v=1e8e7ec710';
+import * as ccnews from './ccnews.js?v=1e8e7ec710';
+import * as verify from './verify.js?v=1e8e7ec710';
+import * as write from './write.js?v=1e8e7ec710';
+import * as bulk from './bulksave.js?v=1e8e7ec710';
 
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
@@ -964,7 +964,7 @@ function render() {
   if (lawView()) { const b = c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale):not([hidden])') || c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale)'); if (!b || b.dataset.law !== lawQ().trim() || b.dataset.mode !== S.view.kind || !b.querySelector('.law-home, .law-res')) renderLaw(c); return; }   // asked of servers: drawn again only for a new question
   if (S.view.kind === 'papers') { const b = c.querySelector(':scope > .pp-body'); if (!b || b.dataset.ppkey !== paperKey() || !b.querySelector('.pp-home, .pp-res, .pp-kci, .pp-jv')) renderPapers(c); return; }
   if (S.view.kind === 'write') { write.show(c, { files: liveFiles, textOf, toast, openFrom }); return; }   // (drawn once: kept as typed while the app redraws)
-  if (S.view.kind === 'trash') renderTrash(c);
+  if (S.view.kind === 'trash') { renderTrash(c); atticPaint(c); atticLoad(); }
   else renderFolder(c, S.view.folder);
   lazyThumbs();
 }
@@ -1030,7 +1030,7 @@ function tabsPanel(anchor) {
   const sheetLike = !anchor || (innerWidth < 600 && matchMedia('(pointer: coarse)').matches);
   const w = el('div', 'menu-wrap tabs-wrap' + (sheetLike ? ' as-sheet' : ''), `<div class="menu tabs-pop" role="dialog" aria-label="열린 문서" tabindex="-1">
     <div class="tp-h"><b>열린 문서</b><span class="tp-n">${list.length}</span><button type="button" class="tp-all">모두 닫기</button></div>
-    <ul class="tp-list">${list.map((t) => { const f = fileById(t.id); return `<li class="${t.id === S.readerId ? 'on' : ''}"><button type="button" class="tp-go" data-go="${t.id}"><span class="thumb" data-thumb="${f && f.thumb ? f.id : ''}">${coverMark(f && f.stars)}</span><span class="tp-m"><b>${esc(f ? stem(f.name) : '')}</b><small>${esc(where(t))}</small></span></button><button type="button" class="ib tp-x" data-x="${t.id}" aria-label="닫기" title="닫기">${I.close}</button></li>`; }).join('')}</ul></div>`);
+    <ul class="tp-list">${list.map((t) => { const f = fileById(t.id); return `<li class="${t.id === S.readerId ? 'on' : ''}"><button type="button" class="tp-go" data-go="${t.id}"><span class="thumb" data-thumb="${f && f.thumb ? f.id : ''}">${coverMark(f && f.stars)}</span><span class="tp-m"><b>${f ? nameHtml(f) : ''}</b><small>${esc(where(t))}</small></span></button><button type="button" class="ib tp-x" data-x="${t.id}" aria-label="닫기" title="닫기">${I.close}</button></li>`; }).join('')}</ul></div>`);
   document.body.appendChild(w);
   const m = $('.menu', w);
   if (!sheetLike) {
@@ -1208,9 +1208,23 @@ function fileRow(f, extra = '') {
   const where = (S.q || mfOn()) && f.folder ? esc((folderById(f.folder) || {}).name || '') : '';
   return `<div class="row file ${sel ? 'sel' : ''} ${f.stars === -1 ? 'dim' : ''}" data-file="${f.id}">
     <span class="thumb" data-thumb="${f.thumb ? f.id : ''}">${coverMark(f.stars, drawNow(f))}${readBar(f, s)}${boxes() ? ckBox(sel) : ''}</span>
-    <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(stem(f.name))}</b><span class="sub">${f.stars === -3 ? `<span class="mk-done">${gradeSVG(-3)}${esc(markName(-3))}</span>` : ''}${[paperLine(f) || (f.pages ? f.pages + '쪽' : ''), where, f.pending ? '정리하는 중' : ''].filter(Boolean).join(' · ')}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
+    <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${nameHtml(f)}</b><span class="sub">${f.stars === -3 ? `<span class="mk-done">${gradeSVG(-3)}${esc(markName(-3))}</span>` : ''}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
     <span class="here ${S.cached.has(f.id) ? 'on' : ''}" title="${S.cached.has(f.id) ? '이 기기에 받아 둠' : ''}">${S.cached.has(f.id) ? I.device : ''}</span>
     ${S.select ? '' : `<button class="ib more" data-menu="${f.id}" aria-label="파일 메뉴">${I.more}</button>`}</div>`;
+}
+
+// the line under a paper's name, in pieces: the journal (and a folder's name) give way with … on a narrow screen, the date never
+// does (.row .sub is a flex row; each piece carries its own ' · ' before it)
+function subBits(f, where) {
+  const b = paperBits(f), out = [];
+  const put = (c, h) => out.push(`<span class="${c}">${out.length ? ' · ' : ''}${h}</span>`);
+  if (b && b.j) put('sub-cut', b.j);
+  if (b && b.d) put('sub-keep', b.d + b.p);
+  else if (b && b.p) out.push(`<span class="sub-keep">${b.p}</span>`);   // (' · 권호 확인 필요' carries its own dot)
+  if (!(b && (b.j || b.d)) && f.pages) put('sub-keep', f.pages + '쪽');
+  if (where) put('sub-cut', where);
+  if (f.pending) put('sub-keep', '정리하는 중');
+  return out.join('');
 }
 
 // how far a paper has been read: a thin line along the foot of its cover (none before the first page is left, or once read through)
@@ -1236,8 +1250,54 @@ function renderTrash(c) {
   const topFiles = files.filter((f) => f.trashed && !folderTrashed(f.folder));
   if (!fs.length && !topFiles.length) { paint(c, `<div class="empty-big">${I.trash}<p>휴지통이 비어 있습니다</p></div>`); return; }
   paint(c, '<div class="list">' +
-    fs.map((f) => `<div class="row folder"><span class="ficon">${I.folder}</span><span class="meta"><b>${esc(f.name)}</b><span class="sub">${date(f.trashed)}에 버림 · ${keepLeft(f.trashed)}</span></span><button class="btn small" data-restore-folder="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge-folder="${f.id}">영구 삭제</button></div>`).join('') +
-    topFiles.map((f) => `<div class="row file"><span class="thumb" data-thumb="${f.thumb ? f.id : ''}"></span><span class="meta"><b>${esc(stem(f.name))}</b><span class="sub">${size(f.size)} · ${date(f.trashed)}에 버림 · ${keepLeft(f.trashed)}</span></span><button class="btn small" data-restore="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge="${f.id}">영구 삭제</button></div>`).join('') + '</div>');
+    fs.map((f) => `<div class="row folder"><span class="ficon">${I.folder}</span><span class="meta"><b>${esc(f.name)}</b><span class="sub"><span class="sub-cut">${date(f.trashed)}에 버림</span><span class="sub-keep"> · ${keepLeft(f.trashed)}</span></span></span><button class="btn small" data-restore-folder="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge-folder="${f.id}">영구 삭제</button></div>`).join('') +
+    topFiles.map((f) => `<div class="row file"><span class="thumb" data-thumb="${f.thumb ? f.id : ''}"></span><span class="meta"><b>${nameHtml(f)}</b><span class="sub"><span class="sub-cut">${size(f.size)} · ${date(f.trashed)}에 버림</span><span class="sub-keep"> · ${keepLeft(f.trashed)}</span></span></span><button class="btn small" data-restore="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge="${f.id}">영구 삭제</button></div>`).join('') + '</div>');
+}
+
+/* ---------- 보관고: papers deleted for good wait 60 days on the server (under the trash, quietly; none: nothing at all) ----------
+   The list is kept here and drawn with the trash at once; it is asked again when the trash is opened (at most once a minute)
+   and after a deletion, and its section (at the foot, so nothing above it moves) is drawn again only when it changed. */
+let attic = null, atticAt = 0, atticP = null;
+function atticLoad(force) {
+  if (atticP) return atticP;
+  if (!syncOn || noNet() || (!force && Date.now() - atticAt < 60e3)) return Promise.resolve(attic);
+  atticP = (async () => {
+    const items = []; let cursor = null, n = 0;
+    try { do { const d = await api.attic(cursor); items.push(...((d && d.items) || [])); cursor = d && d.next; } while (cursor && ++n < 20); }
+    catch (e) { return attic; }
+    atticAt = Date.now();
+    const was = JSON.stringify(attic); attic = items;
+    if (JSON.stringify(items) !== was && S.view.kind === 'trash' && !S.q) atticPaint($('.content'));
+    return attic;
+  })().finally(() => { atticP = null; });
+  return atticP;
+}
+function atticLeft(exp) { const d = Math.ceil((exp - Date.now()) / 86400e3); return d > 1 ? `${d}일 남음` : '곧 지워짐'; }
+const atticRow = (x) => `<div class="row file attic-row"><span class="meta"><b>${nameHtml(x)}</b><span class="sub"><span class="sub-cut">${size(x.size)} · ${date(x.purgedAt)}에 지움</span><span class="sub-keep"> · ${atticLeft(x.expires)}</span></span></span><button class="btn small" data-attic-back="${x.id}">되살리기</button></div>`;
+function atticPaint(c) {
+  if (!c || S.view.kind !== 'trash' || S.q) return;
+  let sec = c.querySelector(':scope > .attic');
+  if (!attic || !attic.length) { if (sec) sec.remove(); return; }
+  if (!sec) { sec = el('section', 'attic'); c.appendChild(sec); }
+  paint(sec, `<h2 class="sec-h">보관고 · 60일 <small>휴지통에서 지운 파일</small></h2><div class="list">${attic.map(atticRow).join('')}</div>`);
+}
+// one back onto the shelf (its old folder if it is still there): the shelf then comes as any change does (pull)
+const atticBusy = new Set();
+async function atticBack(id) {
+  if (noNet()) { toast(unreached('할 수 있습니다')); return; }
+  if (atticBusy.has(id)) return;
+  atticBusy.add(id);
+  try {
+    await api.atticRestore(id);
+    attic = (attic || []).filter((x) => x.id !== id); atticPaint($('.content'));
+    for (let i = 0; i < 30 && pulling; i++) await new Promise((r) => setTimeout(r, 100));
+    await pull();
+    toast('책장에 되살렸습니다');
+  } catch (e) {
+    if (e && e.code === 'exists') toast('같은 파일이 책장이나 휴지통에 있어 되살리지 않았습니다', 5000);
+    else if (e && e.code === 'not_found') { toast('이미 되살렸거나 보관 기간이 지났습니다', 4000); atticLoad(true); }
+    else toast(offline(e) ? unreached('할 수 있습니다') : '되살리지 못했습니다. 다시 해 주세요.', 4200);
+  } finally { atticBusy.delete(id); }
 }
 
 /* ---------- search: names at once, then the text of every page ---------- */
@@ -3064,7 +3124,7 @@ async function casesView(box, q, live, commit = () => {}) {
     courtSec.insertAdjacentHTML('afterend', lawSec('acrc', '행정심판 재결례 <small>국민권익위 온라인행정심판</small>').replace('<div class="list law-list"></div>', '<div class="aj-wrap" hidden><section data-sec="acrc-in"></section></div>'));
     st.left++;
     const slot = $('[data-sec="acrc"]', box), wrap = $('.aj-wrap', slot), inner = $('[data-sec="acrc-in"]', slot);
-    import('./adjud.js?v=6d7c05dab6').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
+    import('./adjud.js?v=1e8e7ec710').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
       n = Number(n) || 0;
       if (!live() || !slot.isConnected) { done(0); return; }
       const said = !inner.hidden && !!inner.textContent.trim();   // (rows, or the line on what it could not reach)
@@ -3146,7 +3206,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       casesLink($('.x-cases', box), key ? q : law.full, null, live, law);
       shown();
       // 국회입법조사처's reports that name this law in their titles (the law itself, not its 시행령 or 규칙)
-      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=6d7c05dab6').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
+      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=1e8e7ec710').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
       if (key !== '헌법') ruleSecs(box, law.full.replace(/\s*(?:시행령|시행규칙)$/, ''), live);
     });
     return;
@@ -3939,7 +3999,7 @@ function appendShelfCites(box, term, label, what = '이 결정을', onDone = nul
   const q = term.replace(/\s+/g, '');
   pageHits([q], () => box.isConnected, (results, done, all) => {
     setText(n, done < all ? `찾는 중 ${done}/${all}` : results.length ? `${results.length}편` : '없음');
-    patchList(list, results.slice(0, 20), (r) => r.f.id, (r) => `<div class="cs-cite"><b>${esc(stem(r.f.name))}</b>${snipsHtml(r, term)}</div>`);
+    patchList(list, results.slice(0, 20), (r) => r.f.id, (r) => `<div class="cs-cite"><b>${nameHtml(r.f)}</b>${snipsHtml(r, term)}</div>`);
     const nt = done === all && !results.length ? (all ? `내 책장 ${all}편에는 ${what} 인용한 곳이 없습니다` : '본문을 읽은 논문이 아직 없습니다') : '';
     setText(none, nt); if (none.hidden !== !nt) none.hidden = !nt;
     if (done === all && onDone) { const f = onDone; onDone = null; f(results); }
@@ -4263,10 +4323,11 @@ function onContentClick(e) {
   const ck = t.closest('[data-ck]');
   if (ck) { const row = ck.closest('.row'); if (row) { pick(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); } return; }
   const up = t.closest('[data-t="upload"]'); if (up) { uploadBox(); return; }
+  const ab = t.closest('[data-attic-back]'); if (ab) { atticBack(ab.dataset.atticBack); return; }
   const r = t.closest('[data-restore]'); if (r) { doOps([{ op: 'restoreFile', id: r.dataset.restore }], '되살렸습니다'); return; }
   const rf = t.closest('[data-restore-folder]'); if (rf) { doOps([{ op: 'restoreFolder', id: rf.dataset.restoreFolder }], '되살렸습니다'); return; }
-  const p = t.closest('[data-purge]'); if (p) { confirmBox('영구 삭제', '이 파일과 표시를 완전히 지웁니다. 되돌릴 수 없습니다.', '영구 삭제', true).then((ok) => ok && doOps([{ op: 'purgeFile', id: p.dataset.purge }], '지웠습니다')); return; }
-  const pf = t.closest('[data-purge-folder]'); if (pf) { confirmBox('영구 삭제', '이 폴더와 안의 파일을 완전히 지웁니다. 되돌릴 수 없습니다.', '영구 삭제', true).then((ok) => ok && doOps([{ op: 'purgeFolder', id: pf.dataset.purgeFolder }], '지웠습니다')); return; }
+  const p = t.closest('[data-purge]'); if (p) { confirmBox('영구 삭제', '이 파일과 표시를 휴지통에서 지웁니다. 60일 동안은 보관고에서 되살릴 수 있습니다.', '영구 삭제', true).then((ok) => ok && doOps([{ op: 'purgeFile', id: p.dataset.purge }], '지웠습니다')); return; }
+  const pf = t.closest('[data-purge-folder]'); if (pf) { confirmBox('영구 삭제', '이 폴더와 안의 파일을 휴지통에서 지웁니다. 파일은 60일 동안 보관고에서 되살릴 수 있습니다.', '영구 삭제', true).then((ok) => ok && doOps([{ op: 'purgeFolder', id: pf.dataset.purgeFolder }], '지웠습니다')); return; }
   const mm = t.closest('[data-menu]'); if (mm) { const b = mm.getBoundingClientRect(); fileMenu(mm.dataset.menu, b.right, b.bottom); return; }
   const fm = t.closest('[data-fmenu]'); if (fm) { const b = fm.getBoundingClientRect(); folderMenu(fm.dataset.fmenu, b.right, b.bottom); return; }
   const sn = t.closest('[data-open]'); if (sn) { openFile(sn.dataset.open, sn.dataset.mark ? { page: Number(sn.dataset.page), mark: sn.dataset.mark } : sn.dataset.page != null ? { page: Number(sn.dataset.page), query: sn.dataset.q } : {}); return; }
@@ -4323,7 +4384,7 @@ async function toolDo(t, b) {
     const ops = [...S.select.files].map((id) => ({ op: 'updateFile', id, set: { folder: to } })).concat([...S.select.folders].filter((id) => id !== to).map((id) => ({ op: 'moveFolder', id, parent: to })));
     S.select = null; doOps(ops, '옮겼습니다');
   } else if (t === 'empty') {
-    if (await confirmBox('휴지통 비우기', '휴지통의 모든 파일과 폴더를 완전히 지웁니다. 되돌릴 수 없습니다.', '모두 지우기', true)) doOps([{ op: 'emptyTrash' }], '휴지통을 비웠습니다');
+    if (await confirmBox('휴지통 비우기', '휴지통의 모든 파일과 폴더를 지웁니다. 파일은 60일 동안 보관고에서 되살릴 수 있습니다.', '모두 지우기', true)) doOps([{ op: 'emptyTrash' }], '휴지통을 비웠습니다');
   }
 }
 
@@ -4450,6 +4511,7 @@ async function doOps(ops, done) {
     try { r = await api.ops(ops); } finally { settle(); }
     if (slowShown && !done) hideToast();
     S.index = r.index; await store.put('kv', 'index', r.index); noteGone(true);
+    if (ops.some((o) => /^purge|^emptyTrash$/.test(o.op))) atticAt = 0;   // (the attic has them now: asked again as the trash is drawn)
     const bad = (r.results || []).find((x) => !x.ok);
     if (S.reader) readerSync();
     render();
@@ -4899,7 +4961,7 @@ async function makePdf(f, withMarks) {
   if (withMarks) {
     const list = (await loadMarks(f.id)).filter((m) => !m.del);
     if (list.length) {
-      try { const { buildAnnotatedPdf } = await import('./annot.js?v=6d7c05dab6'); out = await buildAnnotatedPdf(out, list); }
+      try { const { buildAnnotatedPdf } = await import('./annot.js?v=1e8e7ec710'); out = await buildAnnotatedPdf(out, list); }
       catch (e) {
         // a locked file cannot take annotations: draw its pages with the marks into a new PDF instead
         try { out = await pdfkit.flattenWithMarks(out, list); note = '잠긴 PDF라 쪽을 그림으로 바꿔 표시와 함께 만들었습니다'; }
@@ -5047,7 +5109,7 @@ async function nameFromBand(doc, p1, p2, first, fileName) {
   const band = naming.authorBand(p1); if (!band) return first;
   let mod = null, pg = null;
   try {
-    mod = await import('./ocr.js?v=6d7c05dab6');
+    mod = await import('./ocr.js?v=1e8e7ec710');
     pg = await doc.getPage(1);
     const vp = pg.getViewport({ scale: 1 });
     const r = await mod.readPage(pg, 'kor');
@@ -5075,7 +5137,7 @@ function ocrQueue(only) {
       for (;;) {
         const f = only ? fileById(only) : liveFiles().find((x) => needsOcr(x) && x.scan <= OCR_AUTO_MAX && !ocrSkip.has(x.id));
         if (!needsOcr(f) || !syncOn || !navigator.onLine) break;
-        mod = mod || await import('./ocr.js?v=6d7c05dab6');
+        mod = mod || await import('./ocr.js?v=1e8e7ec710');
         let r;
         try { r = await ocrFile(f, mod, !only); }
         catch (e) { if (only) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다'); break; }
@@ -5251,18 +5313,20 @@ function seedPapers() {   // what this device read before the index kept lines: 
 }
 const pubText = (d) => (d ? d.replace(/^(\d{4})-(\d{2})(?:-\d{2})?$/, (m, y, mo) => `${y}. ${+mo}.`).replace(/^(\d{4})$/, '$1.') : '');   // 2018-03 → 2018. 3.; a year alone → 2018.
 function paperLine(f) {   // 학술지 · 학회 · 발간일, as a citation lists them (a narrow screen leaves the society out, so the date stays in view)
+  const b = paperBits(f);
+  return b ? b.j + (b.d ? (b.j ? ' · ' : '') + b.d : '') + b.p : '';
+}
+function paperBits(f) {   // paperLine's pieces: j 학술지 권호 (· 학회), d 발간일, p ' · 권호 확인 필요' (html each, '' when none); null for none
   const i = infoOf(f);
-  if (!i || !(i.journal || i.date)) return '';
+  if (!i || !(i.journal || i.date)) return null;
   const jn = String(i.journal || '').replace(/[\s┃│|ㅣ]+$/, '');   // a stray rule character read with it
   // (a journal known for certain gives its society though the page did not print it; a journal read without its 권호 says so —
   // the line is not to be copied into a footnote as it is)
   const soc = i.society || (jn && typeof naming.journalSociety === 'function' ? naming.journalSociety(jn) : '');
   const part = jn && typeof naming.issuePartial === 'function' && naming.issuePartial(i);
-  let s = jn ? esc(jn) + (i.issue ? ' ' + esc(i.issue) : '') : '';
-  if (soc) s += s ? `<span class="soc"> · ${esc(soc)}</span>` : esc(soc);
-  if (i.date) s += (s ? ' · ' : '') + esc(pubText(i.date));
-  if (part) s += '<span class="pl-part"> · 권호 확인 필요</span>';
-  return s;
+  let j = jn ? esc(jn) + (i.issue ? ' ' + esc(i.issue) : '') : '';
+  if (soc) j += j ? `<span class="soc"> · ${esc(soc)}</span>` : esc(soc);
+  return { j, d: i.date ? esc(pubText(i.date)) : '', p: part ? '<span class="pl-part"> · 권호 확인 필요</span>' : '' };
 }
 function paperLineText(f) {   // the same, as plain words (a menu's head)
   const i = infoOf(f);
@@ -5723,6 +5787,117 @@ ${files.map((f) => `<h2>${esc(stem(f.name))}</h2>${paperLine(f) ? `<p class="j">
   toast('내려받았습니다');
 }
 
+/* ---------- 백업 파일에서 되살리기: the marks of a file made by 모든 표시를 파일로 받기, added back ----------
+   Only the file's <script id="shelf-backup" type="application/json"> is read, as JSON, from a document DOMParser makes (which
+   runs nothing), and only what has the shape the app writes is taken: each mark as the server would take it. A paper on the
+   shelf is found by its id (else by the exact name and size the file gives it); its marks are added to what it has now —
+   nothing there is taken away: a mark of the same id is replaced only by a newer one, and a mark deleted since comes back
+   (as a new change, newer than the deletion). Saved as any marking is; 되돌리기 (on its toast or sheet) takes back what it
+   changed, again as newer changes: a mark another device changed since is left as it is. */
+const BACKUP_ID = /^[0-9a-f]{24}$/;
+function backupMark(x) {   // (cleanMark in the server: a deletion or anything else is left out)
+  if (!x || typeof x !== 'object' || x.del || typeof x.id !== 'string' || !x.id || x.id.length > 48 || !Number.isFinite(x.t)) return null;
+  if (!Number.isInteger(x.p) || x.p < 0 || x.p > 100000 || (x.kind !== 'hl' && x.kind !== 'ul') || !/^#[0-9A-Fa-f]{6}$/.test(x.color || '')) return null;
+  if (!Array.isArray(x.rects) || !x.rects.length || x.rects.length > 400) return null;
+  if (!x.rects.every((r) => Array.isArray(r) && r.length === 4 && r.every((v) => Number.isFinite(v) && v > -0.05 && v < 1.05))) return null;
+  if (x.text != null && typeof x.text !== 'string') return null;
+  return { id: x.id, p: x.p, kind: x.kind, color: x.color.toUpperCase(), rects: x.rects.map((r) => r.slice()), text: String(x.text || '').slice(0, 6000), t: x.t };
+}
+function readBackup(html) {
+  if (typeof html !== 'string' || !html.includes('shelf-backup')) return null;
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const tags = doc.querySelectorAll('script#shelf-backup');
+  if (tags.length !== 1 || tags[0].type !== 'application/json') return null;
+  let d;
+  try { d = JSON.parse(tags[0].textContent); } catch (e) { return null; }
+  if (!d || typeof d !== 'object' || Array.isArray(d) || typeof d.app !== 'string' || !Number.isFinite(d.at)) return null;
+  if (!d.marks || typeof d.marks !== 'object' || Array.isArray(d.marks)) return null;
+  const marks = new Map();
+  for (const [id, list] of Object.entries(d.marks)) {
+    if (!BACKUP_ID.test(id) || !Array.isArray(list) || list.length > 20000) return null;
+    const ok = list.map(backupMark).filter(Boolean);
+    if (ok.length) marks.set(id, ok);
+  }
+  const files = new Map();   // id -> { name, size } as the file's shelf had them (to find a paper whose id is not on this shelf)
+  if (d.index != null) {
+    if (typeof d.index !== 'object' || !Array.isArray(d.index.files)) return null;
+    for (const f of d.index.files) if (f && typeof f === 'object' && BACKUP_ID.test(f.id) && typeof f.name === 'string' && Number.isFinite(f.size) && f.size > 0) files.set(f.id, { name: f.name, size: f.size });
+  }
+  return { at: d.at, marks, files };
+}
+async function importMarks(file) {
+  if (!file) return;
+  let b = null;
+  if (file.size < 200 * 1024 * 1024) { try { b = readBackup(await file.text()); } catch (e) { b = null; } }
+  if (!b) { toast('표시 백업 파일이 아닙니다 · ‘모든 표시를 파일로 받기’로 받은 파일을 고르세요', 5000); return; }
+  if (!b.marks.size) { toast('이 백업 파일에는 표시가 없습니다', 4000); return; }
+  toast('되살리는 중…', 30000);
+  const byId = new Map(S.index.files.map((f) => [f.id, f]));
+  const byNameSize = new Map();   // (a name and size two papers share finds neither)
+  for (const f of S.index.files) { const k = f.name + '\u0000' + f.size; byNameSize.set(k, byNameSize.has(k) ? null : f); }
+  const target = (id) => { if (byId.has(id)) return byId.get(id); const was = b.files.get(id); return was ? byNameSize.get(was.name + '\u0000' + was.size) || null : null; };
+  const missing = [], undo = [];   // (per paper: each mark it put, as put, and what was there before: null for none)
+  let papers = 0, added = 0, found = 0;
+  for (const [id, list] of b.marks) {
+    const f = target(id);
+    if (!f) { missing.push(id); continue; }
+    found++;
+    const cur = await loadMarks(f.id);
+    const have = new Map(cur.map((m) => [m.id, m])), now = Date.now(), back = [];
+    for (const m of list) {
+      const o = have.get(m.id);
+      if (!o) back.push(m);
+      else if (o.del) back.push({ ...m, t: Math.max(now, o.t + 1) });   // deleted since: back as a newer change
+      else if (m.t > o.t) back.push(m);
+    }
+    if (!back.length) continue;
+    const next = mergeMarks(cur, back);
+    await saveMarks(f.id, next);
+    if (S.reader && S.readerId === f.id) S.reader.setRemoteMarks(next);
+    undo.push({ id: f.id, was: back.map((m) => [m, have.get(m.id) || null]) });
+    papers++; added += back.length;
+  }
+  let inAttic = 0;
+  if (missing.length) {
+    const kept = (await atticLoad(true).catch(() => null)) || attic || [];
+    const ids = new Set(kept.map((x) => x.id)), ns = new Set(kept.map((x) => x.name + '\u0000' + x.size));
+    inAttic = missing.filter((id) => ids.has(id) || (b.files.has(id) && ns.has(b.files.get(id).name + '\u0000' + b.files.get(id).size))).length;
+  }
+  hideToast();
+  const done = added ? `논문 ${papers}편의 표시 ${added}개를 되살렸습니다` : found ? '되살릴 표시가 없습니다 · 지금 표시에 모두 들어 있습니다' : '되살린 표시가 없습니다';
+  const back = added ? { label: '되돌리기', fn: () => importUndo(undo) } : undefined;
+  if (!missing.length) { toast(done, 9000, back); return; }
+  const box = sheet(`<h2>백업 파일에서 되살리기</h2><p class="sheet-p">${esc(done)}.</p>
+    <p class="sheet-p small">책장에 없는 논문 ${missing.length}편의 표시는 건너뛰었습니다.${inAttic ? ` 그중 ${inAttic}편은 휴지통 아래 보관고에 있습니다. 보관고에서 먼저 되살리세요.` : ''}</p>
+    <div class="row-btns">${back ? '<button class="btn ghost undo-import">되돌리기</button>' : ''}${inAttic ? '<button class="btn ghost go-attic">보관고 보기</button>' : ''}<button class="btn primary ok">확인</button></div>`);
+  $('.ok', box).onclick = () => closeSheet();
+  const ui = $('.undo-import', box); if (ui) ui.onclick = () => { closeSheet(); importUndo(undo); };
+  const ga = $('.go-attic', box); if (ga) ga.onclick = () => { closeSheet(); $('.trash-btn').click(); };
+}
+
+// the import taken back: each mark it put, if still as it put it, goes back to what was there (none: deleted), as a newer change
+let importUndone = null;
+async function importUndo(undo) {
+  if (importUndone === undo) return;
+  importUndone = undo;
+  let n = 0;
+  for (const u of undo) {
+    const cur = await loadMarks(u.id), have = new Map(cur.map((m) => [m.id, m])), now = Date.now(), back = [];
+    for (const [put, was] of u.was) {
+      const c = have.get(put.id);
+      if (!c || c.del || c.t !== put.t) continue;   // changed since (here or on another device): left as it is
+      const t = Math.max(now, c.t + 1);
+      back.push(was && !was.del ? { ...was, t } : { id: put.id, del: true, t });
+    }
+    if (!back.length) continue;
+    const next = mergeMarks(cur, back);
+    await saveMarks(u.id, next);
+    if (S.reader && S.readerId === u.id) S.reader.setRemoteMarks(next);
+    n += back.length;
+  }
+  toast(n ? `표시 ${n}개를 되돌렸습니다` : '되돌릴 표시가 없습니다 · 그새 바뀌었습니다', 4000);
+}
+
 /* ---------- reading positions ---------- */
 let stateT = null; const stateDirty = new Set();
 function savePosition(id, pos, pages, now) {
@@ -5957,7 +6132,7 @@ async function settings() {
     <section class="mk-names"><h3>표지 이름 <small>모든 기기에서 같습니다</small></h3><p class="sheet-p small">논문 메뉴의 ★ △ ✕ 아래에 보이는 이름입니다. 책장에서 표지별로 걸러 볼 때도 씁니다.</p>
       ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(markName(g))}" placeholder="${esc(MARK_DEF[g])}" maxlength="12" enterkeyhint="done"></label>`).join('')}</section>
     <section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><p class="sheet-p small">Safari나 파일 앱의 공유 버튼에서 바로 책장에 넣습니다. 키를 한 번 만들어 단축어에 넣어 두면 됩니다.</p><button class="btn share-key">공유 키 만들기</button></section>
-    <section><h3>백업</h3><p class="sheet-p small">표시와 폴더 정리는 날마다, 처음 바뀌기 전 상태가 서버에 60일 동안 남습니다. 표시를 잘못 지웠다면 그 논문의 ⋯ 메뉴에서 <b>예전 표시 되살리기</b>를 고르세요.</p><button class="btn export-marks">모든 표시를 파일로 받기</button></section>
+    <section><h3>백업</h3><p class="sheet-p small">표시와 폴더 정리는 날마다, 처음 바뀌기 전 상태가 서버에 60일 동안 남습니다. 표시를 잘못 지웠다면 그 논문의 ⋯ 메뉴에서 <b>예전 표시 되살리기</b>를 고르세요.</p><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
     <section class="dg"><h3>점검 결과 <small>바깥 자료에 닿는지 · 최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div></section>
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
     <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
@@ -5977,6 +6152,8 @@ async function settings() {
   const ig = $('.install-go', box); if (ig) ig.onclick = () => installApp();
   diagSection($('.dg-body', box));
   $('.export-marks', box).onclick = () => { closeSheet(); exportAllMarks(); };
+  $('.import-marks', box).onclick = () => $('.import-in', box).click();
+  $('.import-in', box).onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) { closeSheet(); importMarks(f); } };
   $('.an', box).onchange = (e) => { S.prefs.autoName = e.target.checked; store.put('kv', 'prefs', S.prefs); };
   // (each name kept as it is typed, a moment after the last letter; an empty box goes back to the plain name)
   let mkT = 0;
@@ -6292,6 +6469,24 @@ function keepLeft(t) { const d = Math.ceil((t + 7 * 86400e3 - Date.now()) / 8640
 function pageOf(s, pages) { const o = Number.isInteger(s.o) ? s.o : null; return o == null ? `${s.page + 1} / ${pages}쪽` : `${s.page + 1 + o >= 1 ? s.page + 1 + o : '표지'} / ${pages + o}쪽`; }   // same numbers as the reader (표지: before the page printed 1)
 function ago(t) { if (!t) return ''; const s = (Date.now() - t) / 1000; if (s < 90) return '방금'; if (s < 3600) return Math.round(s / 60) + '분 전'; if (s < 86400) return Math.round(s / 3600) + '시간 전'; if (s < 86400 * 7) return Math.round(s / 86400) + '일 전'; return date(t); }
 function stem(n) { return unbidi(n || '').replace(/\.pdf$/i, ''); }
+// a name kept as 저자_제목 (naming.js), as a row shows it: the author a small muted word before the title, the underscore gone.
+// Only when hasAuthor says so and every name before the _ reads as a person's (홍길동, 홍길동·김철수, 홍길동 외); else null and
+// the name is shown as it is. The stored name is never changed. A subject or a document named by hand (민법_총칙, 강의안_민법,
+// 기말고사_자료, 한국_법제) is no person: 3 syllables (4 with a two-syllable surname), never ending as a subject's or a document's
+// word. A name it is unsure of is shown as it is.
+const NOT_PERSON = /(법|론|학|안|사|어|례|집|권|편|과|약|가|고사|각론|총칙|강의|자료|정리|판례|연구|메모|발제|개관|요약|문제|답안|과제|노트|필기|시험|기출|논문|조문|원문|본문|문헌|보고서)$/;
+// (and the words of the law that read like a 3-syllable name: a party's role, a subject — 채무자_회생법, 공무원_연금법, 임대차_보호)
+const NOT_PERSON_WORD = /^(채무자|채권자|소비자|근로자|노동자|사업자|사용자|이용자|피해자|가해자|소유자|보호자|보험자|수급자|수급인|도급인|임차인|임대인|상속인|피상속인|피고인|피의자|변호인|대리인|신청인|청구인|수형자|장애인|공무원|정당성|임대차|하도급|한중일|남북한|정부안|소수자|이주민|부동산|국회법|선거법)$/;
+const personLike = (n) => !!n && naming.isSurnameStart(n) && (n.length === 3 || (n.length === 4 && /^(남궁|제갈|선우|독고|황보|사공|서문|동방)/.test(n))) && !NOT_PERSON.test(n) && !NOT_PERSON_WORD.test(n);
+function displayName(f) {
+  const name = stem(f && f.name);
+  if (!hasAuthor(name)) return null;
+  const cut = name.indexOf('_'), au = name.slice(0, cut).trim(), title = name.slice(cut + 1).trim();
+  const parts = au.split(/[\s·ㆍ,]+/).filter((p) => p && p !== '외' && !/^\d+인$/.test(p));
+  if (!title || !parts.length || !parts.every((p) => personLike(naming.personName(p)))) return null;
+  return { au, title };
+}
+const nameHtml = (f) => { const d = displayName(f); return d ? `<span class="au">${esc(d.au)}</span> ${esc(d.title)}` : esc(stem(f.name)); };   // (inside the row's <b>)
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
 boot().catch(bootFail);

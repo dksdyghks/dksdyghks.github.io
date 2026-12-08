@@ -4,12 +4,12 @@
 //   The mouse drags over the text to choose it. Either way, two handles then set its ends exactly, and a small bar offers
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
-import { lib, pageItems } from './pdfkit.js?v=6d7c05dab6';
-import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=6d7c05dab6';
-import * as casesMod from './cases.js?v=6d7c05dab6';
-import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=6d7c05dab6';
-import * as lawsMod from './laws.js?v=6d7c05dab6';
-import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=6d7c05dab6';
+import { lib, pageItems } from './pdfkit.js?v=1e8e7ec710';
+import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=1e8e7ec710';
+import * as casesMod from './cases.js?v=1e8e7ec710';
+import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=1e8e7ec710';
+import * as lawsMod from './laws.js?v=1e8e7ec710';
+import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=1e8e7ec710';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
@@ -56,6 +56,9 @@ const MAX_PIXELS = 12e6;   // per canvas (Safari's hard limit is 16.7M)
 const KEEP = 2;            // pages kept rendered beyond the visible ones
 const SNAP_W = 520;        // a drawn page is also kept as a small picture this wide: shown at once when the page comes back
 const AHEAD = 4;           // while the reader rests, pages this far ahead and behind get that picture ready
+const FIT_GUTTER = 8;      // 여백 맞춤 on a phone: the room left beside the text column
+const FIT_WAIT = 1200;     // 여백 맞춤: how long a first open waits for the column's edges (else the whole page, this time)
+const COLS = new Map();    // the text column of each paper read this session (analyze.textColumn; null: none sure)
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -103,6 +106,8 @@ export class Reader {
     this.hlColor = HL.includes(pref.hl) ? pref.hl : HL[0];
     this.ulColor = UL.includes(pref.ul) ? pref.ul : UL[0];
     this.lastMark = pref.last === 'ul' ? 'ul' : 'hl';
+    this.fitText = pref.fitText === true;   // 여백 맞춤: the text column, not the page, fills the width (off unless chosen)
+    this.col = null;                         // that column's edges, once known (analyze.textColumn)
     this.pages = [];
     this.walkList = []; this.walkI = 0; this.walking = false;
     this.stats = null;
@@ -144,6 +149,7 @@ export class Reader {
         <button data-undo aria-label="되돌리기" title="되돌리기 (⌘Z)" hidden>${ICON.undo}<span>되돌리기</span></button>
         <button data-erase aria-label="표시 지우기" title="표시 지우기">${ICON.erase}<span>지우기</span></button>
         <button data-top aria-label="맨 위로" title="맨 위로">${ICON.top}<span>맨 위로</span></button>
+        <button type="button" class="rd-tpg"></button>
         <div class="rd-erase" hidden></div>
       </div>
       <div class="rd-walk" role="toolbar" aria-label="표시한 곳만 넘겨 보기" hidden>
@@ -187,8 +193,9 @@ export class Reader {
       const er = e.target.closest('[data-er]'); if (er) { this.$('.rd-erase').hidden = true; this.erase(er.dataset.er); return; }
       if (e.target.closest('[data-erase]')) { this.toggleErase(); return; }
       if (e.target.closest('[data-top]')) { this.$('.rd-erase').hidden = true; this.clearSel(); this.scrollToPage(0, 0, false); }
+      if (e.target.closest('.rd-tpg')) { this.$('.rd-erase').hidden = true; this.jump(); }   // (the page number, in the pill on phones)
     };
-    this.$('.rd-panel .seg').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) this.showTab(b.dataset.tab); };
+    this.$('.rd-panel .seg').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) this.showTab(b.dataset.tab, true); };
     this.$('.rd-walk').onclick = (e) => {
       const c = e.target.closest('[data-wc]');
       if (c) { const cur = this.walkList[this.walkI]; this.walkColor = this.walkColor === c.dataset.wc ? null : c.dataset.wc; this.walkBuild(); this.walkGo(this.walkNear(cur)); return; }
@@ -240,6 +247,9 @@ export class Reader {
     this.pagesEl.appendChild(this.endEl);
     this.watchEnd();
     this.setStars(this.o.stars || 0);
+    // 여백 맞춤: the column's edges are known before the pages are first laid out, so they are laid out once (a slow read is
+    // not waited on: the whole page this time, the column the next)
+    if (this.fitText) { const c = await Promise.race([this.column(), new Promise((r) => setTimeout(r, FIT_WAIT))]); if (c) this.useColumn(c); }
     this.layout();
     this.drawAllMarks();
     const to = this.o.at || {};
@@ -301,33 +311,129 @@ export class Reader {
     } catch (e) { /* the reader works without it */ }
   }
 
+  /* ---------------- 여백 맞춤 ---------------- */
+  // The text column's edges (analyze.textColumn), read once per paper from its first pages and kept on this device; with
+  // them, the sizes of the pages read (so the first layout already has them). Resolves { col, sizes } (col null: none sure),
+  // or null when the pages could not be read.
+  column() {
+    if (this.colP) return this.colP;
+    // (by the shelf's own id first: a PDF's fingerprint, its /ID, may be shared by another edition with other margins)
+    const fp = this.doc.fingerprints && this.doc.fingerprints[0];
+    const key = 'shelf:col2:' + (this.o.id || fp || '');
+    const ok = (c) => c === null || (c && c.W > 0 && c.H > 0 && ['odd', 'even'].every((k) => c[k] && Number.isFinite(c[k].l) && Number.isFinite(c[k].r) && c[k].r > c[k].l));
+    if (fp || this.o.id) {
+      if (COLS.has(key)) return (this.colP = Promise.resolve({ col: COLS.get(key), sizes: [] }));
+      try { const v = localStorage.getItem(key); if (v != null) { const c = JSON.parse(v); if (ok(c)) { COLS.set(key, c); return (this.colP = Promise.resolve({ col: c, sizes: [] })); } } } catch (e) { /* not kept here */ }
+    }
+    this.colP = (async () => {
+      const pdfjs = await lib(), sample = [], sizes = [];
+      for (let i = 0; i < Math.min(this.N, 8); i++) {
+        if (this.dead) return null;
+        const r = await pageItems(this.doc, i, this.pages[i] && this.pages[i].pdfPage);
+        // (text set across or up the page — a download stamp along the margin — is no edge of the column)
+        const vt = r.pdfPage.getViewport({ scale: 1 }).transform, tis = r.textContent.items.filter((it) => 'str' in it);
+        const items = r.page.items.filter((it, k) => { const t = tis[k] && pdfjs.Util.transform(vt, tis[k].transform); return t && t[0] > 0 && Math.abs(t[1]) <= t[0] * 0.05; });
+        sample.push({ ...r.page, items });
+        sizes.push([i, r.pdfPage, r.page.W, r.page.H]);
+      }
+      const col = this.A && this.A.textColumn ? this.A.textColumn(sample) : null;
+      if (ok(col)) { COLS.set(key, col); try { localStorage.setItem(key, JSON.stringify(col)); } catch (e) { /* not kept */ } }
+      return { col: ok(col) ? col : null, sizes };
+    })().catch(() => { this.colP = null; return null; });
+    return this.colP;
+  }
+  // the column's edges taken (before a layout): the pages read have their own sizes, the pages not yet sized the column's
+  useColumn(c) {
+    if (!c || this.dead) return;
+    for (const [i, pg, w, h] of c.sizes || []) { const p = this.pages[i]; if (p && !p.sized) { p.pdfPage = p.pdfPage || pg; p.w = w; p.h = h; p.sized = true; } }
+    this.col = c.col;
+    if (this.col) for (const p of this.pages) if (!p.sized) { p.w = this.col.W; p.h = this.col.H; }
+  }
+  // the column's edges on this page (its side of a spread), or null for a page of another size (a cover: centred whole)
+  colOf(p) {
+    const c = this.col;
+    return c && Math.abs(p.w - c.W) < 1 && Math.abs(p.h - c.H) < 1 ? c[p.n % 2 === 0 ? 'odd' : 'even'] : null;
+  }
+  fitOn() { return !!(this.fitText && this.col); }
+  // 여백 맞춤 turned on or off: kept for the next paper too, and the pages fitted again, once, where the reader is. A paper
+  // with no sure column (a scan, an odd layout) says so and stays whole; the choice kept as it was, the box left unticked.
+  async setFitText(on, box) {
+    const ask = (this.fitAsk = (this.fitAsk || 0) + 1);
+    if (on && !this.col) {
+      const c = await this.column();
+      if (this.dead || ask !== this.fitAsk) return;
+      if (!c || !c.col) {
+        if (box) box.checked = false;
+        this.o.toast && this.o.toast('이 문서는 본문 폭을 찾지 못해 쪽 전체로 봅니다', 3600);
+        return;
+      }
+      this.fitText = true;
+      this.o.onPrefs && this.o.onPrefs({ fitText: true });
+      this.keepPlace(() => { this.useColumn(c); this.zoom = 1; this.relayout(); });
+    } else {
+      this.fitText = !!on;
+      this.o.onPrefs && this.o.onPrefs({ fitText: this.fitText });
+      this.keepPlace(() => { this.zoom = 1; this.relayout(); });
+    }
+    // (a zoom taken before is let go: the fitted size is the point — zoomed 1.5x, the column would be half again the screen)
+    this.update();
+    this.updateInd();
+  }
+
   /* ---------------- geometry ---------------- */
+  pad() { return this.scroller.clientWidth > 700 ? 28 : this.fitOn() ? FIT_GUTTER : 10; }
   fitScale() {
-    const cw = this.scroller.clientWidth - 2 * (this.scroller.clientWidth > 700 ? 28 : 10);
+    const cw = this.scroller.clientWidth - 2 * this.pad();
+    if (this.fitOn()) {   // the wider side's column across the width (and no wider than a page is ever drawn)
+      const c = this.col, w = Math.max(c.odd.r - c.odd.l, c.even.r - c.even.l);
+      return Math.max(0.2, Math.min(cw, 980) / w);
+    }
     const maxW = Math.max(...this.pages.slice(0, 20).map((p) => p.w));
     return Math.max(0.2, Math.min(cw, 980) / maxW);
   }
   layout() {
     this.base = this.fitScale();
     this.scale = this.base * this.zoom;
+    const fit = this.fitOn(), pad = this.pad();
+    // 여백 맞춤: the pages are as wide as their scale makes them, the column across the screen and the margins cut off
+    // beside it (.rd.fit-text: the column of pages clips them — no sideways scroll at the fitted size). Everything on a
+    // page is placed in its own share of the page, so the marks, the words and the citations' marks stay on their letters.
+    let inner = 0;
+    if (fit) {
+      const c = this.col, cw = Math.max(c.odd.r - c.odd.l, c.even.r - c.even.l) * this.scale;
+      const full = Math.max(0, ...this.pages.filter((p) => this.colOf(p)).map((p) => Math.round(p.w * this.scale)));
+      inner = Math.round(Math.max(cw + 2 * pad, Math.min(this.scroller.clientWidth, full + 2 * pad)));
+    }
     let y = GAP;
     for (const p of this.pages) {
-      p.cw = Math.round(p.w * this.scale); p.ch = Math.round(p.h * this.scale);
+      // (a page of another size — a cover — has no column to fit: it is drawn small enough to be seen whole)
+      const k = fit && !this.colOf(p) ? Math.min(1, (inner - 2 * pad) / (p.w * this.scale)) : 1;
+      if (k !== (p.k || 1)) { if (p.cScale) p.cScale = -1; p.tlScale = 0; }
+      p.k = k;
+      const sc = this.scale * k;
+      p.cw = Math.round(p.w * sc); p.ch = Math.round(p.h * sc);
       p.top = y; y += p.ch + GAP;
       p.el.style.width = p.cw + 'px'; p.el.style.height = p.ch + 'px';
-      p.el.style.setProperty('--scale-factor', this.scale);
+      p.el.style.setProperty('--scale-factor', sc);
+      if (fit) {
+        const e = this.colOf(p);
+        let ml = (inner - p.cw) / 2;   // (a page that fits: centred)
+        if (p.cw > inner && e) ml = clamp((inner - (e.r - e.l) * sc) / 2 - e.l * sc, inner - p.cw, 0);
+        p.el.style.marginLeft = Math.round(ml) + 'px';
+      } else p.el.style.marginLeft = '';
     }
+    this.root.classList.toggle('fit-text', fit);
     if (this.endEl) {
       // the small cover keeps the first page's shape (a tall page is made narrower, not taller)
       const p0 = this.pages[0];
       let cw = this.scroller.clientWidth > 700 ? 150 : 128, coverH = Math.round(cw * p0.h / p0.w);
       if (coverH > 230) { cw = Math.round(cw * 230 / coverH); coverH = 230; }
       this.endEl.style.setProperty('--cw', cw + 'px'); this.endEl.style.setProperty('--ch', coverH + 'px');
-      this.endEl.style.width = Math.min(520, Math.max(...this.pages.map((p) => p.cw))) + 'px';
+      this.endEl.style.width = Math.min(520, fit ? inner - 2 * pad : Math.max(...this.pages.map((p) => p.cw))) + 'px';
       y += END_TOP - GAP + coverH + 8 + END_GAP + END_ROW + END_FOOT;
     }
     this.pagesEl.style.height = y + 'px';
-    this.pagesEl.style.width = Math.max(...this.pages.map((p) => p.cw)) + 2 * (this.scroller.clientWidth > 700 ? 28 : 10) + 'px';
+    this.pagesEl.style.width = (fit ? inner : Math.max(...this.pages.map((p) => p.cw)) + 2 * pad) + 'px';
   }
   pageAtY(y) {
     let lo = 0, hi = this.N - 1;
@@ -345,6 +451,7 @@ export class Reader {
     const p = this.pages[n]; if (!p) return;
     const top = p.top + y * p.ch - (y ? this.scroller.clientHeight * 0.3 : GAP);
     this.scroller.scrollTo({ top: Math.max(0, top), behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+    return clamp(top, 0, Math.max(0, this.scroller.scrollHeight - this.scroller.clientHeight));   // (where it comes to rest)
   }
 
   async ensureSize(p) {
@@ -447,13 +554,13 @@ export class Reader {
     {
       await this.ensureSize(p);
       if (this.dead) return;
-      const scale = this.scale;
+      const scale = this.scale, sc = scale * (p.k || 1);   // (p.k: a page of another size under 여백 맞춤, drawn smaller)
       p.pdfPage = p.pdfPage || await this.doc.getPage(p.n + 1);
-      const vpCss = p.pdfPage.getViewport({ scale });
+      const vpCss = p.pdfPage.getViewport({ scale: sc });
       let ratio = Math.min(window.devicePixelRatio || 1, 2);
       const area = vpCss.width * vpCss.height * ratio * ratio;
       if (area > MAX_PIXELS) ratio *= Math.sqrt(MAX_PIXELS / area);
-      const vp = p.pdfPage.getViewport({ scale: scale * ratio });
+      const vp = p.pdfPage.getViewport({ scale: sc * ratio });
       const c = document.createElement('canvas');
       c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
       c.className = 'pg-canvas';
@@ -569,7 +676,7 @@ export class Reader {
     if (lines && lines.length) div = this.ocrLayer(p, lines);   // a scanned page: its read words, laid where they are on the picture
     else {
       div = el('div', 'textLayer');
-      const tl = new pdfjs.TextLayer({ textContentSource: p.tc, container: div, viewport: p.pdfPage.getViewport({ scale }) });
+      const tl = new pdfjs.TextLayer({ textContentSource: p.tc, container: div, viewport: p.pdfPage.getViewport({ scale: scale * (p.k || 1) }) });
       await tl.render();
     }
     if (this.dead || scale !== this.scale) return;
@@ -1250,7 +1357,7 @@ export class Reader {
     s.addEventListener('scroll', () => {
       this.lastScroll = Date.now();
       this.root.classList.add('scrolling');
-      clearTimeout(this.fadeT); this.fadeT = setTimeout(() => this.root.classList.remove('scrolling'), 650);
+      clearTimeout(this.fadeT); this.fadeT = setTimeout(() => { this.root.classList.remove('scrolling'); this.markHere(); }, 650);
       if (this.resting) for (const p of this.pages) if (p.ptask) { try { p.ptask.cancel(); } catch (e) { /* ignore */ } }
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; this.update(); });
       // the bar over what is chosen steps aside while the pages move, and comes back over it when they rest
@@ -1857,6 +1964,12 @@ export class Reader {
     const b = this.$('.rd-pg');
     const txt = `${this.label(c)} / ${this.label(this.N - 1)}${this.unit()}`;
     if (b.textContent !== txt) b.textContent = txt;
+    // the same number in the tools' pill on phones (one floating thing there, not two): the page drawn in a box as wide as
+    // the paper's longest, so the pill keeps its width from page to page
+    const tp = this.$('.rd-tpg'), last = this.label(this.N - 1);
+    const w = Math.max(last.length, this.label(0) === '표지' ? 4 : 0);
+    const html = `<b style="min-width:${w}ch">${esc(this.label(c))}</b> / ${esc(last)}${this.unit()}`;
+    if (tp && this.tpgHtml !== html) { this.tpgHtml = html; tp.innerHTML = html; }
     if (c !== this.lastPage) { this.lastPage = c; }
   }
   jump() {   // a small sheet: type a page, or slide
@@ -1865,13 +1978,26 @@ export class Reader {
     const box = el('div', 'rd-jump');
     box.innerHTML = `<div class="jump-card"><p>${esc(this.label(0))}–${esc(this.label(this.N - 1))}${unit} 중</p>
       <div class="jump-row"><input type="number" inputmode="numeric" value="${cur + 1 + off}" min="${1 + off}" max="${this.N + off}"><span>${unit}</span><button class="go">이동</button></div>
-      <input type="range" min="0" max="${this.N - 1}" value="${cur}"></div>`;
+      <input type="range" min="0" max="${this.N - 1}" value="${cur}">${(this.outline || []).length ? '<div class="jump-at"></div>' : ''}
+      <label class="opt jump-fit"><input type="checkbox"${this.fitOn() ? ' checked' : ''}><span>여백 맞춤 <small>${this.fitText && !this.col ? '(이 문서는 쪽 전체로 보는 중)' : '(여백을 잘라 본문을 화면 폭에 맞춤)'}</small></span></label></div>`;
     this.root.appendChild(box);
     const num = box.querySelector('input[type=number]'), rng = box.querySelector('input[type=range]');
+    box.querySelector('.jump-fit input').onchange = (e) => this.setFitText(e.target.checked, e.target);
+    // where the slider is, by the 목차: 'III. 공법상의 위험책임 · 346쪽' (the entry the reading line will be in once there;
+    // on opening, the one it is in now)
+    const at = box.querySelector('.jump-at');
+    let shown = '';
+    const sec = (idx, f) => {
+      if (!at) return;
+      const p = this.pages[idx], i = this.tocAt(idx, f != null ? f : p ? clamp(this.scroller.clientHeight * 0.3 / p.ch, 0, 1) : 0);
+      const html = (i >= 0 ? `<span>${esc(this.outline[i].title)}</span><em>&nbsp;· ` : '<em>') + `${esc(this.pageName(idx))}</em>`;
+      if (shown !== html) { shown = html; at.innerHTML = html; }
+    };
+    if (at) sec(cur, this.readingAt().f);
     const go = (idx) => { this.scrollToPage(clamp(idx, 0, this.N - 1), 0, false); };
     const close = () => box.remove();
     num.focus(); num.select();
-    rng.oninput = () => { num.value = Number(rng.value) + 1 + off; go(Number(rng.value)); };
+    rng.oninput = () => { num.value = Number(rng.value) + 1 + off; sec(Number(rng.value)); go(Number(rng.value)); };
     box.querySelector('.go').onclick = () => {
       const n = parseInt(num.value, 10);
       if (Number.isFinite(n)) {
@@ -1909,7 +2035,7 @@ export class Reader {
     pn.hidden = !open;
     this.root.classList.toggle('with-panel', open); this.root.classList.toggle('panel-open', open);
     this.scrimFit();
-    if (open) this.showTab(this.tab || 'toc');
+    if (open) this.showTab(this.tab || 'toc', true);
   }
   scrimFit() {   // (only where the panel lies over the pages: under 1100 px; beside them it needs none)
     const sc = this.$('.rd-scrim');
@@ -1943,14 +2069,43 @@ export class Reader {
     if (!this.outline) this.outline = this.outlineData || [];
     if (!this.$('.rd-panel').hidden && this.tab === 'toc') this.showTab('toc');
   }
-  showTab(t) {
+  readingAt() {   // the reading line, as current() takes it (30 % down): its page, and how far down that page it is
+    const s = this.scroller, c = this.current().page, p = this.pages[c];
+    return { page: c, f: p ? clamp((s.scrollTop + s.clientHeight * 0.3 - p.top) / p.ch, 0, 1) : 0 };
+  }
+  // the 목차 entry a place is in: the last one at or before page n, a fraction f of the way down it (an entry with no place on
+  // its page counts from the top); -1 before the first
+  tocAt(n, f = 0) {
+    const ol = this.outline || [];
+    let at = -1, best = -1;
+    for (let i = 0; i < ol.length; i++) {
+      const x = ol[i];
+      if (x.page == null) continue;
+      const yf = x.yf != null ? x.yf : x.y && this.pages[x.page] ? x.y / this.pages[x.page].h : 0;
+      const pos = x.page + clamp(yf, 0, 0.999);
+      if (pos <= n + f && pos >= best) { at = i; best = pos; }
+    }
+    return at;
+  }
+  // (center: the panel was just opened, or the tab chosen — the 지금 여기 entry is brought to the middle of the list, once,
+  // without a glide; a list redrawn under an open panel stays where it was)
+  showTab(t, center) {
     this.tab = t;
     for (const b of this.root.querySelectorAll('.rd-panel .seg button')) b.classList.toggle('on', b.dataset.tab === t);
     const box = this.$('.rd-panel-in');
     if (t === 'toc') {
       const ol = this.outline || [];
-      box.innerHTML = ol.length ? '<ol class="toc">' + ol.map((x, i) => `<li class="lv${Math.min(3, x.level || 1)}"><button data-toc="${i}"><span>${esc(x.title)}</span><em>${this.label(x.page)}</em></button></li>`).join('') + '</ol>'
+      if (center) this.tocPin = null;
+      // 지금 여기: the entry the reading line (as current() takes it, 30 % down) is in
+      let here = -1;
+      if (ol.length && this.pages.length) { const r = this.readingAt(); here = this.tocAt(r.page, r.f); }
+      box.innerHTML = ol.length ? '<ol class="toc">' + ol.map((x, i) => `<li class="lv${Math.min(3, x.level || 1)}"><button data-toc="${i}"${i === here ? ' aria-current="true"' : ''}><span>${esc(x.title)}</span><em>${this.label(x.page)}</em></button></li>`).join('') + '</ol>'
         : '<p class="empty">이 문서에는 목차가 없습니다.</p>';
+      const hb = center && here >= 0 && box.querySelector(`[data-toc="${here}"]`);
+      if (hb) {   // (the list's own scroll only: scrollIntoView would move the reader's frames around it too)
+        const r = hb.getBoundingClientRect(), k = box.getBoundingClientRect();
+        box.scrollTop += r.top - k.top - (box.clientHeight - r.height) / 2;
+      }
     } else {
       const ms = this.marks().sort((a, b) => a.p - b.p || a.rects[0][1] - b.rects[0][1]);
       this.$('.rd-panel .seg [data-tab="marks"]').textContent = ms.length ? `표시 ${ms.length}` : '표시';
@@ -1958,6 +2113,24 @@ export class Reader {
         : '<p class="empty">아직 표시가 없습니다.<br>형광펜이나 밑줄을 켜고 글자 위를 드래그하세요.</p>';
       if (ms.length) box.insertAdjacentHTML('beforeend', '<div class="mfoot"><button type="button" class="btn ghost" data-copyall>모두 복사</button><span class="sp"></span><button type="button" class="btn ghost danger" data-clear>표시 모두 지우기</button></div>');
     }
+  }
+  // 지금 여기 kept true while the 목차 stays open (beside the pages): moved when the reading rests, the list not drawn again (nothing
+  // in it moves; its own scroll only when the entry has left its view). An entry chosen is marked at once and held there until
+  // the reader is moved away from where that jump came to rest (the end of a paper may stop it short of the entry).
+  markHere(pin, top) {
+    const panel = this.$('.rd-panel');
+    if (!panel || panel.hidden || this.tab !== 'toc' || !(this.outline || []).length) return;
+    if (pin != null) this.tocPin = { i: pin, top: top == null ? this.scroller.scrollTop : top };
+    else if (this.tocPin && Math.abs(this.scroller.scrollTop - this.tocPin.top) > 4) this.tocPin = null;
+    let here = this.tocPin ? this.tocPin.i : -1;
+    if (!this.tocPin && this.pages.length) { const r = this.readingAt(); here = this.tocAt(r.page, r.f); }
+    const box = this.$('.rd-panel-in'), old = box.querySelector('.toc [aria-current]'), nb = here >= 0 ? box.querySelector(`.toc [data-toc="${here}"]`) : null;
+    if (old === nb) return;
+    if (old) old.removeAttribute('aria-current');
+    if (!nb) return;
+    nb.setAttribute('aria-current', 'true');
+    const r = nb.getBoundingClientRect(), k = box.getBoundingClientRect();
+    if (r.top < k.top) box.scrollTop += r.top - k.top - 8; else if (r.bottom > k.bottom) box.scrollTop += r.bottom - k.bottom + 8;
   }
   panelClick(e) {
     if (e.target.closest('[data-clear]')) { this.erase('all'); return; }
@@ -1967,7 +2140,7 @@ export class Reader {
       return;
     }
     const t = e.target.closest('[data-toc]');
-    if (t) { const x = this.outline[Number(t.dataset.toc)]; this.scrollToPage(x.page, x.yf != null ? x.yf : x.y && this.pages[x.page] ? x.y / this.pages[x.page].h : 0); if (innerWidth < 900) this.action('panel'); return; }
+    if (t) { const i = Number(t.dataset.toc), x = this.outline[i]; const top = this.scrollToPage(x.page, x.yf != null ? x.yf : x.y && this.pages[x.page] ? x.y / this.pages[x.page].h : 0); this.markHere(i, top); if (innerWidth < 900) this.action('panel'); return; }
     const m = e.target.closest('[data-mark]');
     if (m) {
       const mk = this.allMarks.find((x) => x.id === m.dataset.mark);

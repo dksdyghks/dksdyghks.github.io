@@ -11,6 +11,16 @@ const bucket = new MockR2(dir);
 const env = { BUCKET: bucket, ALLOWED_ORIGINS: ORIGIN, WRITE_DAY_CAP: '150', WRITE_DAY_USD: '40', PEPPER, PIN_HASH: crypto.createHash('sha256').update(PEPPER + ':' + PIN).digest('hex') };
 const server = await serve(PORT, env);
 let failures = 0;
+// the attic keeps each purge of a paper in its own folder, attic/<id>/<purgedAt>/: any purge's copy of an object (atHas), or the
+// key of the listed purge's copy (ak: the newest still listed, else the newest there)
+const atticKeysOf = async (id) => (await bucket.list({ prefix: 'attic/' + id + '/' })).objects.map((o) => o.key);
+const atHas = async (id, name) => (await atticKeysOf(id)).some((k) => k.endsWith('/' + name));
+const ak = async (id, name) => {
+  const o = await bucket.get('attic/index.json');
+  const it = o && (await o.json()).items.filter((x) => x.id === id && x.state !== 'gone').sort((a, b) => b.purgedAt - a.purgedAt)[0];
+  const g = it ? it.purgedAt : Math.max(0, ...(await atticKeysOf(id)).map((k) => Number(k.split('/')[2]) || 0));
+  return 'attic/' + id + '/' + g + '/' + name;
+};
 const ok = (c, m) => { if (!c) { failures++; console.log('FAIL', m); } else console.log('ok  ', m); };
 const call = (path, opt = {}, token) => fetch(BASE + path, { ...opt, headers: { origin: ORIGIN, ...(token ? { authorization: 'Bearer ' + token } : {}), ...(opt.headers || {}) } });
 const j = async (r) => ({ status: r.status, body: await r.json() });
@@ -360,10 +370,10 @@ ok(!(await bucket.head('files/' + id + '.pdf')) && !(await bucket.head('marks/' 
   const ix2 = await (await bucket.get('lib/index.json')).json(); ix2.snap = '2000-01-02'; await bucket.put('lib/index.json', JSON.stringify(ix2));
   await ops([{ op: 'trashFolder', id: 'f_ffffffffff' }]);
   ok(!(await bucket.head('backup/lib/2000-01-01.json')), 'kept libraries older than 60 days are let go');
-  // a paper gone for good takes its kept versions with it
+  // a paper deleted for good keeps its kept versions while it is in the attic (60 days; see 보관고 below)
   await ops([{ op: 'trashFile', id: pid }, { op: 'emptyTrash' }]);
   await new Promise((r2) => setTimeout(r2, 150));
-  ok((await bucket.list({ prefix: 'backup/marks/' + pid + '/' })).objects.length === 0, 'emptying the trash also lets go of the paper\'s kept marks');
+  ok((await bucket.list({ prefix: 'backup/marks/' + pid + '/' })).objects.length > 0 && !(await bucket.head('marks/' + pid + '.json')) && !!(await atHas(pid, 'marks.json')), 'emptying the trash moves the marks to the attic; the kept versions stay with it');
 }
 { // the trash keeps a paper for 7 days, then lets it go at the next change
   const id7 = hex(Buffer.from('seven days'));
@@ -377,6 +387,226 @@ ok(!(await bucket.head('files/' + id + '.pdf')) && !(await bucket.head('marks/' 
   ok(!x.body.index.files.some((f) => f.id === id7), 'gone from the trash after 7 days');
 }
 ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'file gone from the library');
+{ // 보관고: a paper deleted for good waits in the attic 60 days (its PDF, entry, marks, thumbnail, texts) and can come back
+  const wait = (ms = 200) => new Promise((r2) => setTimeout(r2, ms));
+  const att = async (t = T) => j(await call('/attic', {}, t));
+  const back = (aid, t = T) => call('/attic/' + aid + '/restore', { method: 'POST' }, t).then(j);
+  const gz = Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const apdf = Buffer.concat([Buffer.from('%PDF-1.5\n'), crypto.randomBytes(4000)]), aid = hex(apdf);
+  ok((await call('/files/' + aid, { method: 'PUT', body: apdf }, T)).status === 200, 'attic: a paper put on the shelf');
+  await ops([{ op: 'addFolder', folder: { id: 'f_attic00000', name: '보관 시험', parent: null } }, { op: 'addFile', file: { id: aid, name: '홍길동_보관고 시험.pdf', orig: 'x.pdf', folder: 'f_attic00000', size: apdf.length, pages: 3, thumb: true, text: true } }, { op: 'updateFile', id: aid, set: { stars: 3 } }]);
+  await call(`/meta/${aid}/thumb`, { method: 'PUT', body: Buffer.from('jpeg-bytes') }, T);
+  await call(`/meta/${aid}/text`, { method: 'PUT', body: gz }, T);
+  await call('/marks/' + aid, { method: 'PUT', body: JSON.stringify({ marks: [mk(1, 1000), mk(2, 1000)] }) }, T);
+  const before = (await j(await call('/lib', {}, T))).body.files.find((f) => f.id === aid);
+  x = await ops([{ op: 'trashFile', id: aid }, { op: 'emptyTrash' }]);
+  ok(!x.body.index.files.some((f) => f.id === aid), 'emptied from the trash');
+  let a = await att();
+  ok(a.status === 200 && a.body.items.some((i) => i.id === aid), 'listed in the attic as soon as the answer comes');
+  await wait();
+  ok(!(await bucket.head('files/' + aid + '.pdf')) && !(await bucket.head('meta/' + aid + '/thumb.jpg')) && !(await bucket.head('meta/' + aid + '/text.json.gz')) && !(await bucket.head('marks/' + aid + '.json')), 'its objects are gone from where they were');
+  const kept = await Promise.all(['file.pdf', 'thumb.jpg', 'text.json.gz', 'marks.json', 'entry.json'].map(async (k) => bucket.get(await ak(aid, k))));
+  ok(kept.every(Boolean) && Buffer.from(await kept[0].arrayBuffer()).equals(apdf) && (await kept[3].json()).marks.length === 2, 'moved to attic/<id>/: the PDF as it was, thumbnail, texts, marks');
+  const ent = await kept[4].json();
+  ok(ent.entry.name === '홍길동_보관고 시험.pdf' && ent.entry.folder === 'f_attic00000' && ent.folderName === '보관 시험' && ent.entry.size === apdf.length && ent.entry.added === before.added && ent.purgedAt > 0, 'with its library entry (name, folder and its name, size, dates)');
+  a = await att(); const it = a.body.items.find((i) => i.id === aid);
+  ok(it && it.name === '홍길동_보관고 시험.pdf' && it.size === apdf.length && it.folderName === '보관 시험' && Math.abs(it.expires - it.purgedAt - 60 * 86400e3) < 1 && !('entry' in it) && !('state' in it), 'the list: id, name, size, when deleted, when it goes');
+  ok((await j(await call('/attic?limit=1', {}, T))).body.items.length === 1, 'the list comes in pages');
+  // auth: no token, a share key, a locked device
+  ok((await call('/attic')).status === 401 && (await call('/attic/' + aid + '/restore', { method: 'POST' })).status === 401, 'no token: 401');
+  const sk = (await j(await call('/devices/sharekey', { method: 'POST', body: JSON.stringify({}) }, T))).body;
+  ok((await call('/attic', {}, sk.token)).status === 403 && (await call('/attic/' + aid + '/restore', { method: 'POST' }, sk.token)).status === 403, 'a share key: 403');
+  await call('/devices/' + sk.device.id, { method: 'DELETE' }, T);
+  {
+    const TL = (await j(await call('/login', { method: 'POST', body: JSON.stringify({ pin: PIN, device: '보관 잠금', lock: true }) }))).body.token;
+    const realNow = Date.now, t0 = realNow(); Date.now = () => t0 + 13 * 3600e3;
+    const l1 = (await call('/attic', {}, TL)).status, l2 = (await call('/attic/' + aid + '/restore', { method: 'POST' }, TL)).status;
+    Date.now = realNow;
+    ok(l1 === 423 && l2 === 423, 'a locked device: 423 (app_locked)');
+    await call('/logout', { method: 'POST' }, TL);
+  }
+  ok((await back('0'.repeat(24))).status === 404 && (await call('/attic/xyz/restore', { method: 'POST' }, T)).status === 404, 'an id not in the attic: 404');
+  // the same PDF on the shelf again: restore refused, nothing touched
+  await call('/files/' + aid, { method: 'PUT', body: apdf }, T);
+  await ops([{ op: 'addFile', file: { id: aid, name: '다시 올림.pdf', folder: null, size: apdf.length } }]);
+  let y = await back(aid);
+  ok(y.status === 409 && y.body.error === 'exists', 'a paper of that id on the shelf: 409 exists');
+  ok((await att()).body.items.some((i) => i.id === aid) && !!(await atHas(aid, 'marks.json')), 'and it stays in the attic');
+  // (the re-added one goes again: it is the newer one in the attic now, but its marks were none — the attic keeps that copy)
+  await ops([{ op: 'purgeFile', id: aid }]); await wait();
+  // put the first purge back as the attic's copy (as if the re-add had not happened) to test the restore itself
+  await bucket.put(await ak(aid, 'marks.json'), await kept[3].text());
+  await bucket.put(await ak(aid, 'thumb.jpg'), Buffer.from('jpeg-bytes')); await bucket.put(await ak(aid, 'text.json.gz'), gz);
+  const al = await (await bucket.get('attic/index.json')).json(); al.items.find((i) => i.id === aid && i.state !== 'gone').entry = ent.entry; await bucket.put('attic/index.json', JSON.stringify(al));
+  y = await back(aid);
+  const f = y.body.file;
+  ok(y.status === 200 && f && f.id === aid && f.name === '홍길동_보관고 시험.pdf' && f.folder === 'f_attic00000' && f.stars === 3 && f.trashed === null && f.added === before.added, 'restored: the entry as it was, in its old folder (still there), not in the trash');
+  ok(y.body.index.files.some((x2) => x2.id === aid) && (await j(await call('/lib', {}, T))).body.files.some((x2) => x2.id === aid && !x2.trashed), 'on the shelf (the normal sync gives it)');
+  const g = await call('/files/' + aid, {}, T);
+  ok(g.status === 200 && Buffer.from(await g.arrayBuffer()).equals(apdf), 'its PDF is there again');
+  ok((await j(await call('/marks/' + aid, {}, T))).body.marks.length === 2 && (await call(`/meta/${aid}/thumb`, {}, T)).status === 200 && (await call(`/meta/${aid}/text`, {}, T)).status === 200, 'its marks, thumbnail and texts too');
+  ok(!(await att()).body.items.some((i) => i.id === aid), 'gone from the attic list');
+  ok((await back(aid)).status === 404, 'a second restore: 404');
+  // a folder gone meanwhile: back at the top; the cron's sweep lets go of the restore's attic copies an hour later
+  x = await ops([{ op: 'trashFile', id: aid }, { op: 'purgeFolder', id: 'f_attic00000' }, { op: 'emptyTrash' }]); await wait();
+  y = await back(aid);
+  ok(y.status === 200 && y.body.file.folder === null, 'its folder deleted meanwhile: back at the top');
+  const sweep = async (t) => {
+    const realFetch = globalThis.fetch; globalThis.fetch = async () => { throw new Error('offline (test)'); };
+    const st0 = (await bucket.get('cron/state.json')) ? await (await bucket.get('cron/state.json')).json() : {};
+    const day = new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
+    await bucket.put('cron/state.json', JSON.stringify({ ...st0, diag: day, unconst: day }));   // (only the sweep's part matters here)
+    const pend = []; await worker.scheduled({ scheduledTime: t, cron: '17 * * * *' }, env, { waitUntil: (p) => pend.push(p) }); await Promise.allSettled(pend);
+    globalThis.fetch = realFetch;
+    return (await (await bucket.get('cron/state.json')).json()).last;
+  };
+  ok(!!(await atHas(aid, 'file.pdf')), 'right after a restore its attic copy is still kept (a move may be running)');
+  const realNow = Date.now; Date.now = () => realNow() + 2 * 3600e3;
+  let st = await sweep(Date.now());
+  Date.now = realNow;
+  ok(!(await atHas(aid, 'file.pdf')) && !(await atHas(aid, 'entry.json')) && !!(await bucket.head('files/' + aid + '.pdf')) && /attic 0\/\d+\/1/.test(st.did.join(' ')), 'an hour on, the sweep lets go of the attic copies; the PDF stays on the shelf');
+  // a move that stopped halfway (listed, nothing moved yet) is finished by the sweep
+  await ops([{ op: 'trashFile', id: aid }]);
+  const ix = await (await bucket.get('lib/index.json')).json();
+  ix.files = ix.files.filter((x2) => x2.id !== aid); await bucket.put('lib/index.json', JSON.stringify(ix));
+  const l0 = await (await bucket.get('attic/index.json')).json();
+  l0.items.push({ id: aid, name: '멈춘 이동.pdf', size: apdf.length, folder: null, folderName: null, purgedAt: Date.now() - 3600e3, state: 'moving', at: Date.now() - 3600e3, entry: { ...ent.entry, name: '멈춘 이동.pdf', folder: null } });
+  await bucket.put('attic/index.json', JSON.stringify(l0));
+  ok(!!(await bucket.head('files/' + aid + '.pdf')) && (await att()).body.items.some((i) => i.id === aid), 'a stopped move: listed, its PDF still where it was');
+  st = await sweep(Date.now());
+  ok(!(await bucket.head('files/' + aid + '.pdf')) && !!(await atHas(aid, 'file.pdf')) && /attic 1\//.test(st.did.join(' ')), 'the sweep finishes the move');
+  // 60 days: let go, with the kept marks versions (a paper not on the shelf)
+  const oldKey = 'backup/marks/' + aid + '/' + (Date.now() - 90 * 86400e3) + '.json';
+  await bucket.put(oldKey, '{"marks":[]}');
+  Date.now = () => realNow() + 59 * 86400e3;
+  st = await sweep(Date.now());
+  ok(!!(await atHas(aid, 'file.pdf')) && (await att()).body.items.some((i) => i.id === aid), 'after 59 days still kept');
+  Date.now = () => realNow() + 61 * 86400e3;
+  st = await sweep(Date.now());
+  Date.now = realNow;
+  ok(!(await atHas(aid, 'file.pdf')) && !(await atHas(aid, 'marks.json')) && !(await atHas(aid, 'entry.json')) && !(await bucket.head(oldKey)), 'after 60 days the sweep lets go of it and its kept marks versions');
+  ok(!(await att()).body.items.some((i) => i.id === aid), 'and it leaves the list');
+  // past the room the attic may take (cap + 768MB): the oldest kept papers go first
+  {
+    const l = await (await bucket.get('attic/index.json')).json(), t = Date.now();
+    const fake = (n, d) => ({ id: n.repeat(24), name: n + '.pdf', size: 700 * 1024 ** 2, folder: null, folderName: null, purgedAt: t - d * 86400e3, state: 'kept', at: t - d * 86400e3, entry: { id: n.repeat(24), name: n + '.pdf' } });
+    l.items.push(fake('a', 10), fake('b', 3));
+    await bucket.put('attic/index.json', JSON.stringify(l));
+    env.CAP_BYTES = String(512 * 1024 ** 2);   // (a tiny cap for this test: cap + room = 1.25 GB; the two hold 1.4 GB)
+    const soon = (await att()).body.items;
+    ok(soon.find((i) => i.id === 'a'.repeat(24)).expires <= Date.now() && soon.find((i) => i.id === 'b'.repeat(24)).expires > Date.now() + 50 * 86400e3, 'the list tells which one the room lets go early (expires now), not 60 days');
+    await sweep(Date.now());
+    delete env.CAP_BYTES;
+    const ids = (await att()).body.items.map((i) => i.id);
+    ok(!ids.includes('a'.repeat(24)) && ids.includes('b'.repeat(24)), 'past the attic\'s room the oldest goes first, the newer stays');
+    const l2 = await (await bucket.get('attic/index.json')).json(); l2.items = l2.items.filter((i) => i.id !== 'b'.repeat(24)); await bucket.put('attic/index.json', JSON.stringify(l2));
+  }
+  // a restore that fails halfway (a storage error) leaves the paper listed as it was; the sweep never lets go of its only copy
+  const acrc0 = await bucket.get('acrc/state.json').then((o) => o && o.text());   // (the sweeps below run offline: the 재결례 part's state put back after)
+  const rpdf = Buffer.concat([Buffer.from('%PDF-1.5\n'), crypto.randomBytes(3000)]), rid = hex(rpdf);
+  const put1 = async (id, body, name) => { await call('/files/' + id, { method: 'PUT', body }, T); await ops([{ op: 'addFile', file: { id, name, orig: 'r.pdf', folder: null, size: body.length, pages: 2 } }]); };
+  await put1(rid, rpdf, '김철수_되살림 실패.pdf');
+  await call('/marks/' + rid, { method: 'PUT', body: JSON.stringify({ marks: [mk(1, 1000)] }) }, T);
+  await ops([{ op: 'trashFile', id: rid }, { op: 'emptyTrash' }]); await wait();
+  ok(!!(await atHas(rid, 'file.pdf')) && !(await bucket.head('files/' + rid + '.pdf')), 'restore failure: the paper kept in the attic');
+  const get0 = bucket.get.bind(bucket); let threw = false;
+  bucket.get = async (k, ...r2) => { if (!threw && k.startsWith('attic/' + rid + '/') && k.endsWith('/file.pdf')) { threw = true; throw new Error('transient (test)'); } return get0(k, ...r2); };
+  y = await back(rid); bucket.get = get0;
+  ok(y.status === 409 && (await att()).body.items.some((i) => i.id === rid) && !(await j(await call('/lib', {}, T))).body.files.some((f) => f.id === rid), 'a storage error mid-restore: 409, still listed, not on the shelf');
+  Date.now = () => realNow() + 2 * 3600e3; await sweep(Date.now()); Date.now = realNow;
+  ok(!!(await atHas(rid, 'file.pdf')) && (await att()).body.items.some((i) => i.id === rid), 'two hours on, the sweep kept it (its attic copy, its row)');
+  y = await back(rid);
+  ok(y.status === 200 && !!(await bucket.head('files/' + rid + '.pdf')) && !!(await bucket.head('marks/' + rid + '.json')), 'restored on the next try, with its PDF and marks');
+  // a restore claimed but never finished (the Worker stopped): an hour on, listed again and its move finished, not deleted
+  await ops([{ op: 'trashFile', id: rid }, { op: 'emptyTrash' }]); await wait();
+  { const l = await (await bucket.get('attic/index.json')).json(), it = l.items.find((i) => i.id === rid && i.state !== 'gone'); it.state = 'back'; it.at = Date.now() - 2 * 3600e3; await bucket.put('attic/index.json', JSON.stringify(l)); }
+  await bucket.put('files/' + rid + '.pdf', rpdf);   // (half put back)
+  await sweep(Date.now());
+  ok(!!(await atHas(rid, 'file.pdf')) && (await att()).body.items.some((i) => i.id === rid), 'a stopped restore: listed again, its attic copy kept');
+  Date.now = () => realNow() + 20 * 60e3; await sweep(Date.now()); Date.now = realNow;
+  ok(!(await bucket.head('files/' + rid + '.pdf')) && !!(await atHas(rid, 'file.pdf')) && !!(await atHas(rid, 'marks.json')), 'and its move finished by the next sweep');
+  // no PDF in the attic or on the shelf: refused (404), nothing put on the shelf; still listed
+  await bucket.delete(await ak(rid, 'file.pdf'));
+  y = await back(rid);
+  ok(y.status === 404 && !(await j(await call('/lib', {}, T))).body.files.some((f) => f.id === rid) && (await att()).body.items.some((i) => i.id === rid), 'no PDF anywhere: 404, never an empty entry on the shelf');
+  await bucket.put(await ak(rid, 'file.pdf'), rpdf);
+  // being let go (gone): not listed, no restore takes it; a sweep stopped then finishes deleting it
+  { const l = await (await bucket.get('attic/index.json')).json(); l.items.find((i) => i.id === rid && i.state !== 'gone').state = 'gone'; await bucket.put('attic/index.json', JSON.stringify(l)); }
+  ok(!(await att()).body.items.some((i) => i.id === rid) && (await back(rid)).status === 404, 'gone: not listed, restore 404');
+  await sweep(Date.now());
+  ok(!(await atHas(rid, 'file.pdf')) && !(await atHas(rid, 'marks.json')) && !(await (await bucket.get('attic/index.json')).json()).items.some((i) => i.id === rid), 'the next sweep deletes it and drops it');
+  // the same PDF added back while its move runs: its objects stay where they are (not deleted), its attic copies let go
+  const mpdf = Buffer.concat([Buffer.from('%PDF-1.5\n'), crypto.randomBytes(3000)]), mid = hex(mpdf);
+  await put1(mid, mpdf, '이영희_이동 중.pdf');
+  await call('/marks/' + mid, { method: 'PUT', body: JSON.stringify({ marks: [mk(1, 1000), mk(2, 1000)] }) }, T);
+  let readd = null;
+  bucket.get = async (k, ...r2) => { if (!readd && k === 'files/' + mid + '.pdf') readd = ops([{ op: 'addFile', file: { id: mid, name: '이영희_이동 중.pdf', orig: 'r.pdf', folder: null, size: mpdf.length, pages: 2 } }]); if (readd && k === 'marks/' + mid + '.json') await readd; return get0(k, ...r2); };
+  await ops([{ op: 'trashFile', id: mid }, { op: 'emptyTrash' }]); await wait(400); bucket.get = get0;
+  ok(readd && (await readd).status === 200 && (await j(await call('/lib', {}, T))).body.files.some((f) => f.id === mid), 'added back during the move: on the shelf');
+  ok((await call('/files/' + mid, {}, T)).status === 200 && (await j(await call('/marks/' + mid, {}, T))).body.marks.length === 2, 'its PDF and marks still there');
+  ok(!(await att()).body.items.some((i) => i.id === mid) && !(await atHas(mid, 'file.pdf')), 'and not left in the attic');
+  // the same PDF re-added just as its move deletes the originals: its PUT finds the PDF still there (stores nothing), its addFile
+  // lands after the move's second look at the library. The add itself puts the objects back from the attic.
+  {
+    const qpdf = Buffer.concat([Buffer.from('%PDF-1.5\n'), crypto.randomBytes(3000)]), qid = hex(qpdf);
+    await put1(qid, qpdf, '박민수_경합.pdf');
+    await call('/marks/' + qid, { method: 'PUT', body: JSON.stringify({ marks: [mk(1, 1000)] }) }, T);
+    const del0 = bucket.delete.bind(bucket); let late = null;
+    bucket.delete = async (keys) => {
+      if (!late && [].concat(keys).includes('files/' + qid + '.pdf')) {
+        const pu = await j(await call('/files/' + qid, { method: 'PUT', body: qpdf }, T));
+        late = { existed: pu.body.existed, add: wait(50).then(() => ops([{ op: 'addFile', file: { id: qid, name: '박민수_경합.pdf', folder: null, size: qpdf.length, pages: 2 } }])) };
+      }
+      return del0(keys);
+    };
+    await ops([{ op: 'trashFile', id: qid }, { op: 'emptyTrash' }]); await wait(); const ad = late && await late.add; bucket.delete = del0; await wait();
+    ok(late && late.existed && ad.status === 200 && (await call('/files/' + qid, {}, T)).status === 200 && (await j(await call('/marks/' + qid, {}, T))).body.marks.length === 1, 're-added while its move deleted the originals: its PDF and marks put back at once');
+  }
+  // a stale sweep (a restore's attic copies let go) while the same PDF is purged again: the later purge's own copies survive
+  {
+    const gpdf = Buffer.concat([Buffer.from('%PDF-1.5\n'), crypto.randomBytes(3000)]), gid = hex(gpdf);
+    await put1(gid, gpdf, '최지우_세대.pdf');
+    await call('/marks/' + gid, { method: 'PUT', body: JSON.stringify({ marks: [mk(1, 1000)] }) }, T);
+    await ops([{ op: 'trashFile', id: gid }, { op: 'emptyTrash' }]); await wait();
+    ok((await back(gid)).status === 200, 'generations: restored');
+    const del0 = bucket.delete.bind(bucket), realF = globalThis.fetch; let fired = false;   // (the sweep runs offline: the re-purge's request goes out as usual)
+    Date.now = () => realNow() + 2 * 3600e3;
+    bucket.delete = async (keys) => {
+      if (!fired && [].concat(keys).some((k) => k.startsWith('attic/' + gid + '/') && k.endsWith('/file.pdf'))) { fired = true; const sf = globalThis.fetch; globalThis.fetch = realF; try { await ops([{ op: 'trashFile', id: gid }, { op: 'emptyTrash' }]); await wait(); } finally { globalThis.fetch = sf; } }
+      return del0(keys);
+    };
+    await sweep(Date.now()); bucket.delete = del0; Date.now = realNow;
+    y = await back(gid);
+    ok(fired && y.status === 200 && (await call('/files/' + gid, {}, T)).status === 200 && (await j(await call('/marks/' + gid, {}, T))).body.marks.length === 1, 'purged again while the sweep let go of the earlier copies: the later purge restores with its PDF and marks');
+    await sweep(Date.now());
+    ok(!(await bucket.get('attic/index.json').then((o) => o.json())).items.some((i) => i.id === gid && i.state === 'gone'), 'and the earlier purge\'s row is dropped by the next sweep');
+  }
+  // marks pushed for a paper while it is in the attic (a device that had been offline): a restore merges them with the kept ones
+  {
+    const npdf = Buffer.concat([Buffer.from('%PDF-1.5\n'), crypto.randomBytes(3000)]), nid = hex(npdf);
+    await put1(nid, npdf, '정다은_표시.pdf');
+    await call('/marks/' + nid, { method: 'PUT', body: JSON.stringify({ marks: [mk(1, 1000), mk(2, 2000)] }) }, T);
+    await ops([{ op: 'trashFile', id: nid }, { op: 'emptyTrash' }]); await wait();
+    await call('/marks/' + nid, { method: 'PUT', body: JSON.stringify({ marks: [mk(1, 1000), mk(3, 3000)] }) }, T);
+    ok((await back(nid)).status === 200, 'marks merge: restored');
+    Date.now = () => realNow() + 2 * 3600e3; await sweep(Date.now()); Date.now = realNow;
+    const ids = (await j(await call('/marks/' + nid, {}, T))).body.marks.filter((m) => !m.del).map((m) => m.id).sort().join(',');
+    ok(ids === 'm1,m2,m3', 'the kept marks and the ones pushed meanwhile are merged, not one copy over the other (' + ids + ')');
+  }
+  // stopped moves are finished together: one move, not a library read per paper
+  {
+    const l = await (await bucket.get('attic/index.json')).json(), t = Date.now() - 3600e3;
+    for (const n of ['c', 'd', 'e', 'f']) l.items.push({ id: n.repeat(24), name: n + '.pdf', size: 10, folder: null, folderName: null, purgedAt: t, state: 'moving', at: t, entry: { id: n.repeat(24), name: n + '.pdf' } });
+    await bucket.put('attic/index.json', JSON.stringify(l));
+    let reads = 0; const g1 = bucket.get.bind(bucket);
+    bucket.get = async (k, ...r2) => { if (k === 'lib/index.json') reads++; return g1(k, ...r2); };
+    await sweep(Date.now()); bucket.get = g1;
+    const left = (await (await bucket.get('attic/index.json')).json()).items.filter((i) => /^[cdef]{24}$/.test(i.id));
+    ok(left.length === 4 && left.every((i) => i.state === 'kept') && reads <= 4, 'four stopped moves finished in one go (' + reads + ' library reads)');
+    const l2 = await (await bucket.get('attic/index.json')).json(); l2.items = l2.items.filter((i) => !/^[cdef]{24}$/.test(i.id)); await bucket.put('attic/index.json', JSON.stringify(l2));
+  }
+  if (acrc0) await bucket.put('acrc/state.json', acrc0); else await bucket.delete('acrc/state.json');
+}
 
 { // KCI's own Open API (논문 검색), stood in for here: the key is only ours, never the caller's; KCI writes it back into its
   // answer (inputData), which never reaches the device; a refusal (200 with resultMsg) is told as kci_refused and never kept

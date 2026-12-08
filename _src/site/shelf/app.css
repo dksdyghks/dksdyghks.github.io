@@ -3,6 +3,7 @@
   --navy: #0A1426; --navy-2: #10213D; --gold: #F2D7A6; --gilt: #C9A15A;
   --bg: #F2F4F7; --card: #FFFFFF; --ink: #0F1A2B; --ink-2: #303C4F; --muted: #586374; --faint: #636E7D;
   --rule: #E2E6EC; --chip: #EFF2F6; --accent: #213C69; --danger: #C4352E; --desk: #E6E9EE;
+  --ring: var(--accent);   /* a search box's ring while typed in (dark: a quieter gold, see below) */
   --shadow: 0 0 0 1px #0F1A2B0F, 0 1px 2px #0F1A2B0A, 0 16px 36px -20px #0F1A2B38;
   --f: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
   --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
@@ -12,6 +13,8 @@
   :root {
     --bg: #080B11; --card: #0F1520; --ink: #EEF2F7; --ink-2: #C9D2DE; --muted: #9AA6B6; --faint: #8693A5;
     --rule: #1E2633; --chip: #161D29; --accent: #D9B77A; --danger: #F07A72; --desk: #05070B;
+    /* (gold does links, focus and the marked item at once: a search box's ring takes half of it — still 3:1 on the page and the card) */
+    --ring: color-mix(in srgb, var(--accent) 50%, transparent);
     --shadow: 0 0 0 1px #1E2633;
     color-scheme: dark;
   }
@@ -97,7 +100,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .toolrow { display: flex; align-items: center; gap: 8px; padding: 0 24px 12px; min-height: 50px; }
 .find { flex: none; display: flex; align-items: center; gap: 8px; width: clamp(200px, 30vw, 340px); height: 40px; padding: 0 12px; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--rule); color: var(--faint); }
 .find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: 15px; }
-.find:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.find:focus-within { box-shadow: inset 0 0 0 2px var(--ring); }
 .tools { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tools .sp { flex: 1; }
 .tools .hint { color: var(--faint); font-size: 13.5px; flex: 1; }
@@ -122,6 +125,13 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .row .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .row .meta b { font-weight: 650; font-size: 15px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .row .sub { font-size: 12.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the line under a paper's name in pieces (app.js subBits): the journal gives way with …, the date never does (a phone keeps the
+   year in view); each piece keeps the spaces of its own ' · ' */
+.row .sub { display: flex; align-items: center; min-width: 0; }
+.row .sub > * { flex: none; white-space: pre; }
+.row .sub > .sub-cut { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 저자_제목: the author a small muted word before the title (app.js displayName; also the tabs' list and a case's 내 책장에서) */
+.row .meta b .au, .tp-m b .au, .cs-cite b .au { font-size: .87em; font-weight: 500; color: var(--muted); }
 @media (max-width: 600px) { .row .sub .soc { display: none; } }
 .thumb { width: 40px; height: 54px; border-radius: 5px; flex: none; background: var(--chip) center / cover no-repeat; box-shadow: inset 0 0 0 1px var(--rule); }
 .thumb.has { box-shadow: 0 0 0 1px #0F1A2B1A; }
@@ -160,6 +170,12 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 .empty-big svg { width: 44px; height: 44px; stroke-width: 1.3; }
 .empty-big p { margin: 10px 0 0; font-size: 16px; color: var(--ink-2); font-weight: 600; }
 .empty-big .sub { font-size: 14px; color: var(--faint); font-weight: 400; }
+/* 보관고 (app.js atticPaint): at the foot of the trash, quieter than the trash's own list — no card shadow, one line a name */
+.attic { margin-top: 26px; }
+.attic .list { background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
+.attic .row { min-height: 56px; cursor: default; }
+@media (hover: hover) { .attic .row:hover { background: transparent; } }
+.attic .row .meta b { font-weight: 600; color: var(--ink-2); -webkit-line-clamp: 1; }
 
 /* uploads */
 .uploads { position: fixed; right: 18px; bottom: calc(var(--safe-b) + 18px); width: min(380px, calc(100vw - 36px)); max-height: 50vh; overflow: auto; z-index: 15;
@@ -232,6 +248,7 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 .kv span { color: var(--muted); }
 .opt { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px; font-size: 14px; }
 .opt input { width: 20px; height: 20px; accent-color: var(--accent); }
+.bk-btns { display: flex; flex-wrap: wrap; gap: 8px; }   /* 백업: 파일로 받기 · 백업 파일에서 되살리기 */
 .devs { list-style: none; margin: 0; padding: 0; }
 .devs li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
 .devs li span { display: flex; flex-direction: column; }
@@ -314,7 +331,7 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 .rd-acts { display: flex; gap: 2px; }
 .rd-find { position: relative; display: flex; align-items: center; gap: 4px; padding: 8px 10px; background: var(--card); box-shadow: 0 1px 0 var(--rule); z-index: 6; }
 .rd-find input { flex: 1; min-width: 0; height: 38px; border-radius: 10px; border: 0; padding: 0 12px; background: var(--chip); outline: 0; font-size: 16px; }
-.rd-find input:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.rd-find input:focus { box-shadow: inset 0 0 0 2px var(--ring); }
 .rd-find-n { font-size: 13px; color: var(--faint); min-width: 54px; text-align: center; white-space: nowrap; }
 .rd-find-list { position: absolute; left: 10px; right: 10px; top: 100%; max-height: 46vh; overflow: auto; background: var(--card); border-radius: 0 0 14px 14px; box-shadow: 0 18px 40px -18px #0F1A2B99, 0 0 0 1px var(--rule); z-index: 7; }
 .rd-find-list button { display: flex; gap: 10px; width: 100%; padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--rule); font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
@@ -389,6 +406,14 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 .toc .lv1 button { font-weight: 700; }
 .toc .lv2 button { padding-left: 22px; }
 .toc .lv3 button { padding-left: 34px; color: var(--ink-2); }
+/* 지금 여기: the entry the reading is in, marked as the panel opens — a thin bar at its edge, the words a shade firmer */
+.toc button { position: relative; }
+.toc button[aria-current="true"] { color: var(--ink); }
+.toc button[aria-current="true"]::before { content: ""; position: absolute; left: 2px; top: 10px; bottom: 10px; width: 2px; border-radius: 1px; background: var(--accent); }
+.toc .lv2 button[aria-current="true"]::before { left: 12px; }
+.toc .lv3 button[aria-current="true"]::before { left: 24px; }
+.toc .lv2 button[aria-current="true"], .toc .lv3 button[aria-current="true"] { font-weight: 600; }
+.toc button[aria-current="true"] em { color: var(--muted); }
 .mlist { list-style: none; margin: 0; padding: 0; }
 .mlist button { align-items: flex-start; }
 .mlist span { flex: 1; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -409,6 +434,7 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 .rd .rd-ind { transition: opacity .3s ease; }
 @media (hover: hover) { .rd.scrolling .rd-tools:hover, .rd.scrolling .rd-ind:hover { opacity: 1; } }
 .rd-tools > button.on { background: var(--gold); color: var(--navy); }
+.rd-tools > button.rd-tpg { display: none; }   /* (the page number, in the pill on phones only) */
 .rd-erase { position: absolute; bottom: calc(100% + 8px); right: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 14px; background: var(--navy); box-shadow: 0 8px 28px #0004; min-width: 230px; }
 .rd-erase button { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: 10px; color: #E6EBF2; font-size: 14px; font-weight: 600; text-align: left; }
 .rd-erase button:hover:not(:disabled) { background: #ffffff14; }
@@ -424,6 +450,12 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
   .rd-tools > button span { display: none; }
   .rd-tools > button { padding: 0 10px; }
   .rd-ind { right: 10px; bottom: calc(var(--safe-b) + 76px); }
+  /* one floating thing over the text, not two: the page number joins the tools' pill (the card keeps only − and + where
+     they are shown, which is not on touch) */
+  .rd-ind .rd-pg, .touch .rd-ind { display: none; }
+  .rd-tools > button.rd-tpg { display: inline-flex; margin-left: 5px; padding: 0 10px 0 9px; color: #F2F5F9; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rd-tools > button.rd-tpg::before { content: ""; position: absolute; left: -4px; top: 9px; bottom: 9px; width: 1px; background: #FFFFFF2E; }
+  .rd-tpg b { display: inline-block; text-align: right; font-weight: inherit; }
 }
 
 /* page jump */
@@ -436,6 +468,15 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 .jump-row span { flex: 1; color: var(--muted); }
 .jump-row .go { height: 42px; padding: 0 18px; border-radius: 10px; background: var(--navy); color: #F7F9FC; font-weight: 700; }
 .jump-card input[type=range] { width: 100%; margin-top: 14px; accent-color: var(--accent); }
+/* the 목차 entry under the slider: one line, its height fixed, so nothing moves while it is dragged */
+.jump-at { display: flex; height: 20px; margin-top: 8px; font-size: 13px; line-height: 20px; white-space: nowrap; color: var(--ink-2); }
+.jump-at span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.jump-at em { flex: none; font-style: normal; font-variant-numeric: tabular-nums; color: var(--faint); }
+.jump-fit { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--rule); color: var(--ink-2); }
+.jump-fit small { font-size: 12px; }
+/* 여백 맞춤: the pages wider than their column, the margins cut off beside the text — no sideways scroll at the fitted size */
+.rd.fit-text .rd-pages { overflow: hidden; }
+@supports (overflow: clip) { .rd.fit-text .rd-pages { overflow: clip; } }
 
 /* popovers */
 .rd-pop { position: absolute; z-index: 12; background: var(--navy); color: #F7F9FC; border-radius: 14px; padding: 6px; box-shadow: 0 16px 40px -14px #000C; }
@@ -533,7 +574,7 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 .law-find svg { width: 22px; height: 22px; }
 .law-find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font-size: 16.5px; }
 .law-find input::placeholder { color: var(--faint); }
-.law-find:focus-within { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.law-find:focus-within { box-shadow: 0 0 0 2px var(--ring), var(--shadow); }
 .law-home, .law-res { max-width: 860px; }
 .law-ex { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 2px 4px; }
 .law-ex button { height: 36px; padding: 0 15px; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); font-size: 14px; font-weight: 600; color: var(--ink-2); }
@@ -1052,7 +1093,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .src-sw button.on { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: var(--shadow); }
 @media (hover: hover) { .src-sw button:not(.on):hover { color: var(--ink); } }
 .src-sw button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-@media (prefers-color-scheme: dark) { .src-sw button.on { color: var(--accent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); } }
+/* (dark: the one item shown is marked by its gold words on a faint gold ground, no gold outline beside the search box's ring) */
+@media (prefers-color-scheme: dark) { .src-sw button.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--card)); box-shadow: var(--shadow); } }
 @media (max-width: 699px) { .src-sw { flex: 1 1 100%; } .src-sw button { flex: 1 1 0; min-width: 0; height: 36px; padding: 0 8px; } }
 @media (pointer: coarse) { .src-sw button { height: 44px; } .src-sw { border-radius: 13px; } }   /* (a finger's target, as the stylesheet's other buttons on a touch screen) */
 /* 논문 찾기: the same words elsewhere (a quiet row under the answers) */
@@ -1776,7 +1818,7 @@ a[data-byl] { color: var(--accent); font-weight: 600; text-decoration: underline
   .row:has(.snips) { display: block; position: relative; padding-right: 12px; }
   .row:has(.snips) > .thumb { float: left; margin: 0 11px 8px 0; }
   .row:has(.snips) > .meta { display: block; min-width: 0; margin-right: 72px; }
-  .row:has(.snips) > .meta > .sub { display: block; }
+  .row:has(.snips) > .meta > .sub { display: flex; }
   .row:has(.snips) .snips { clear: left; margin-right: -72px; padding-top: 2px; }
   .row:has(.snips) > .here { position: absolute; right: 60px; top: 22px; }
   .row:has(.snips) > .more { position: absolute; right: 8px; top: 10px; margin-top: 0; }
