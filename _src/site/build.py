@@ -48,6 +48,7 @@ EDUCATION = {  # newest first: (school, department, degree)
            ('The University of Queensland', None, 'Graduate study in International Relations'), ('Yonsei University', None, 'B.A. in Political Science')],
 }
 EDU_MARKS = [None, 2020, 2018]  # the year on the rule above each school's row (none above the first)
+EDU_TOP = 2026  # beside 서강대학교, the newest row (the year alone at its right, as the others)
 EDU_START = 2014  # 연세대학교 입학: the year alone under the last row (as 2020 under the affiliations)
 AFFILIATION = [  # (start, end or None while current, ko org, ko dept, en org, en dept)
     ((2023, 2), (2026, 12), '공군사관학교', '항공우주정책학과', 'Republic of Korea Air Force Academy', 'Department of Aerospace Policy'),
@@ -482,6 +483,8 @@ def view(lang):
         dep = f' <span class="edu-dept">{e(dept)}</span>' if dept else ''  # Korean page only
         deg_line = '<span class="dot" aria-hidden="true"> · </span>'.join(e(d) for d, _ in degs)
         mark = f'<span class="tl-mark">{EDU_MARKS[gi]}</span>' if gi < len(EDU_MARKS) and EDU_MARKS[gi] else ''
+        if gi == 0 and EDU_TOP:
+            mark += f'<span class="tl-mark tl-start" aria-hidden="true">{EDU_TOP}</span>'
         if gi == len(groups) - 1 and EDU_START:  # the earliest school's start year, under its row at the right, with no rule
             mark += f'<span class="tl-mark tl-end" aria-hidden="true">{EDU_START}</span>'
         items.append(f'<li{"" if th else " class=\"solo\""}>{mark}<div class="edu-main inst">{inst_logo(school, ko)}<div class="inst-t">'
@@ -523,6 +526,8 @@ def view(lang):
         # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.
         # The whole period stays in the row for a screen reader: .when, not shown)
         marks = f'<span class="tl-mark">{AFFILIATION[i - 1][0][0]}</span>' if i > 0 else ''  # the year alone
+        if i == 0 and end:  # beside the newest post, its own end year (공군사관학교: 2026)
+            marks += f'<span class="tl-mark tl-start" aria-hidden="true">{end[0]}</span>'
         if i == len(AFFILIATION) - 1:  # the earliest post's own start year, under its row at the right, with no rule
             marks += f'<span class="tl-mark tl-end" aria-hidden="true">{sy}</span>'
         items.append(f'<li>{marks}<span class="when">{ym(sy, sm)}{"~" if ko else " – "}{until}</span>'

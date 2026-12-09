@@ -891,3 +891,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   background: radial-gradient(circle, color-mix(in srgb, var(--faint) 42%, transparent) 0.8px, transparent 1.1px) 0 0 / 2px 5px repeat-y;
 }
 :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-end)::before { bottom: -6px; }
+/* the newest row's year (2026 beside 서강대학교 and 공군사관학교): at its right, level with the name, joined downward by the dots */
+.tl-mark.tl-start { top: 4px; transform: none; background: none !important; }
+:is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-start)::before { top: 26px; }
+:is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-start) .inst-t { padding-right: 34px; }  /* (a long name keeps clear of it) */

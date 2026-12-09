@@ -4717,7 +4717,7 @@ async function openFile(id, at = {}) {
   if (old && old.id === id && at.page == null && !at.mark) return;   // (already the one on screen)
   if (old) {
     if (!at.noRemember) rememberTab();
-    savePosition(old.id, old.reader.current(), old.reader.N, true);
+    savePosition(old.id, old.reader.place(), old.reader.N, true);
   }
   document.querySelectorAll('.reader-host.rh-next, .reader-host.rh-wait').forEach((h) => { if (h._reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });   // (an open still on its way: given up)
   const tab = addTab(id);
@@ -4868,7 +4868,7 @@ function closeReader(silent, noRemember) {
   if (!S.reader && !S.readerId) return;
   openSeq++;   // (an open on its way is given up)
   if (S.reader && !noRemember) rememberTab();
-  if (S.reader) { const pos = S.reader.current(); savePosition(S.readerId, pos, S.reader.N, true); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
+  if (S.reader) { const pos = S.reader.place(); savePosition(S.readerId, pos, S.reader.N, true); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
   document.querySelectorAll('.reader-host').forEach((h) => { if (h._reader && h._reader !== S.reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });
   S.reader = null; S.readerId = null; letSleep();
   document.body.classList.remove('reading');
@@ -6082,7 +6082,7 @@ async function pushState() {
   const files = {}; for (const id of ids) files[id] = S.state.files[id];
   try { const st = await api.putState(files); for (const id of ids) stateDirty.delete(id); mergeState(st); store.put('kv', 'state', S.state); } catch (e) { /* later */ }
 }
-window.addEventListener('pagehide', () => { if (S.reader) savePosition(S.readerId, S.reader.current(), S.reader.N, true); });
+window.addEventListener('pagehide', () => { if (S.reader) savePosition(S.readerId, S.reader.place(), S.reader.N, true); });
 
 /* ---------- fetch new files ahead (so they open at once, also offline) ---------- */
 let prefetching = false;

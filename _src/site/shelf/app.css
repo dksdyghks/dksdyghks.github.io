@@ -2001,3 +2001,20 @@ body:has(> .reader-host):has(> .sheet-wrap)::before { background-color: var(--to
 .ck-was { color: var(--faint); }
 .ck-why { color: var(--muted); }
 .ck-list .ck-one { margin-top: -3px; }
+
+/* ---------- R1 · reader review: the way back to the place being read, a wrong page number said, copying by hand ---------- */
+.rd-ret { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 66px); transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 2px; padding: 3px;
+  border-radius: 12px; background: var(--navy); box-shadow: 0 10px 26px -12px #000B, inset 0 0 0 1px #FFFFFF14; transition: opacity .3s ease; }
+.rd-ret[hidden] { display: none; }
+.rd-ret .rt-go { height: 34px; padding: 0 12px; border-radius: 9px; color: var(--gold); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.rd-ret .rt-go::before { content: "↩"; margin-right: 6px; }
+.rd-ret .rt-x { display: grid; place-items: center; width: 32px; height: 34px; border-radius: 9px; color: #A9B5C6; }
+.rd-ret .rt-x svg { width: 15px; height: 15px; }
+@media (hover: hover) { .rd-ret button:hover { background: #FFFFFF17; } }
+.rd.scrolling .rd-ret { opacity: .22; }
+@media (max-width: 1099px) { .rd.panel-open .rd-ret, .rd.with-panel .rd-ret { visibility: hidden; pointer-events: none; } }
+.rd.walking .rd-ret { bottom: calc(var(--safe-b) + 72px); }
+.jump-err { margin: 10px 0 0 !important; color: var(--danger) !important; font-weight: 600; }
+.jump-err[hidden] { display: none; }
+.copy-hand { display: block; width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; padding: 10px 12px; background: var(--chip); color: var(--ink); font: inherit; font-size: 14px; line-height: 1.55; resize: vertical; outline: 0; }
+.copy-row { justify-content: flex-end; margin-top: 10px; }
