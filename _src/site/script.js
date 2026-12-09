@@ -519,5 +519,54 @@
     if (window.ResizeObserver) { var ro = new ResizeObserver(lay); lists.forEach(function (l) { ro.observe(l); }); } else window.addEventListener('resize', lay);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(lay);
   })();
+  // A title whose last line would hold one lone word ("연구", "Bodies") never keeps it alone:
+  // first it is set a hair tighter so the word rejoins the line above (letter spacing up to 0.04em tighter, then, only if that
+  // is not enough, the title's own size down to 94%); a title that still cannot take it sends the word before it down too,
+  // so the last line holds two words. Nothing else on the page changes.
+  (function () {
+    var SEL = '.ttl, .edu-ttl', STEPS = [[-0.01, 1], [-0.02, 1], [-0.03, 1], [-0.04, 1], [-0.04, 0.97], [-0.04, 0.94]];
+    var rng = document.createRange(), glued = [];
+    function lines(el) {  // the text of each rendered line, and the space just before the last line
+      var out = [], cur = '', last = null, sp = null, cut = null, tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, i, rc, mid, ch;
+      while ((n = tw.nextNode())) for (i = 0; i < n.data.length; i++) {
+        ch = n.data[i];
+        if (/\s/.test(ch) && ch !== ' ') sp = { n: n, i: i };
+        rng.setStart(n, i); rng.setEnd(n, i + 1); rc = rng.getClientRects()[0]; if (!rc) continue;
+        mid = rc.top + rc.height / 2;
+        if (ch.trim() && last !== null && mid > last + rc.height * 0.6) { out.push(cur); cur = ''; cut = sp; }
+        if (ch.trim()) last = mid;
+        cur += ch;
+      }
+      out.push(cur);
+      var ls = out.map(function (t) { return t.replace(/\s+/g, ' ').trim(); }).filter(Boolean); ls.cut = cut; return ls;
+    }
+    function lonely(ls) { return ls.length > 1 && !/\s/.test(ls[ls.length - 1]); }
+    function fit(el) {
+      el.style.letterSpacing = ''; el.style.fontSize = '';
+      if (!el.offsetParent) return;
+      var ls = lines(el); if (!lonely(ls)) return;
+      var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, n = ls.length;
+      for (var k = 0; k < STEPS.length; k++) {
+        el.style.fontSize = STEPS[k][1] === 1 ? '' : (fs * STEPS[k][1]) + 'px';
+        el.style.letterSpacing = (base + STEPS[k][0]).toFixed(3) + 'em';
+        if (lines(el).length < n) return;
+      }
+      el.style.letterSpacing = ''; el.style.fontSize = '';
+      // the word before goes down with it: the space between them becomes a no-break space (undone on the next fit)
+      var c = ls.cut; if (!c) return;
+      var before = c.n.data; c.n.data = before.slice(0, c.i) + ' ' + before.slice(c.i + 1); glued.push([c.n, before]);
+      if (lonely(lines(el))) { c.n.data = before; glued.pop(); }
+    }
+    function unglue(box) { glued = glued.filter(function (g) { if (box.contains(g[0])) { g[0].data = g[1]; return false; } return true; }); }
+    var widths = new WeakMap();
+    function run(box) { unglue(box); box.querySelectorAll(SEL).forEach(fit); }
+    var boxes = [].slice.call(document.querySelectorAll('.stack'));
+    if (!boxes.length) return;
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(function (es) { es.forEach(function (e) { var w = Math.round(e.contentRect.width); if (w && widths.get(e.target) !== w) { widths.set(e.target, w); run(e.target); } }); });
+      boxes.forEach(function (b) { ro.observe(b); });
+    } else window.addEventListener('resize', function () { boxes.forEach(run); });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { boxes.forEach(run); });
+  })();
 })();
 

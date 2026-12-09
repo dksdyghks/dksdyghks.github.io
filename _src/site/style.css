@@ -899,7 +899,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* the newest row's year (2026 beside 서강대학교 and 공군사관학교): at its right, level with the name, joined downward by the dots */
 .tl-mark.tl-start { top: 4px; transform: none; background: none !important; }
 :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-start)::before { top: 26px; }
-:is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-start) .inst-t { padding-right: 34px; }  /* (a long name keeps clear of it) */
+:is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-start) .inst-t { padding-right: 38px; }  /* (a long name keeps clear of it) */
 /* the boxes in a row the dots pass (학위논문, 강의) end before them: the years keep a lane of their own at the right */
 :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-theses, .courses) { margin-right: 30px; }
 /* on a phone the boxes take the full width and the dotted line runs behind them (each box is opaque and sits above it) */
