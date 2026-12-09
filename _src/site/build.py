@@ -46,6 +46,7 @@ EDUCATION = {  # newest first: (school, department, degree)
     'en': [('Sogang University', None, 'Ph.D. in Law'), ('Sogang University', None, 'M.A. in Law'),
            ('The University of Queensland', None, 'Graduate study in International Relations'), ('Yonsei University', None, 'B.A. in Political Science')],
 }
+EDU_MARKS = [None, 2020, 2018]  # the year on the rule above each school's row (none above the first)
 AFFILIATION = [  # (start, end or None while current, ko org, ko dept, en org, en dept)
     ((2023, 2), (2026, 12), '공군사관학교', '항공우주정책학과', 'Republic of Korea Air Force Academy', 'Department of Aerospace Policy'),
     ((2021, 4), (2022, 7), '중앙선거관리위원회', '제도연구부', 'National Election Commission', 'Electoral Systems Research Division'),
@@ -442,7 +443,7 @@ def view(lang):
         else:
             groups.append((school, dept, [(deg, thesis_for.get(i))]))
     items = []
-    for school, dept, degs in groups:
+    for gi, (school, dept, degs) in enumerate(groups):
         th = ''
         for deg, t in degs:
             if not t:
@@ -456,7 +457,8 @@ def view(lang):
             th = f'<div class="edu-theses">{th}</div>'
         dep = f' <span class="edu-dept">{e(dept)}</span>' if dept else ''  # Korean page only
         deg_line = '<span class="dot" aria-hidden="true"> · </span>'.join(e(d) for d, _ in degs)
-        items.append(f'<li{"" if th else " class=\"solo\""}><div class="edu-main inst">{inst_logo(school, ko)}<div class="inst-t">'
+        mark = f'<span class="tl-mark">{EDU_MARKS[gi]}</span>' if gi < len(EDU_MARKS) and EDU_MARKS[gi] else ''
+        items.append(f'<li{"" if th else " class=\"solo\""}>{mark}<div class="edu-main inst">{inst_logo(school, ko)}<div class="inst-t">'
                      f'<span class="edu-school">{e(school)}{dep}</span><span class="sub-line">{deg_line}</span></div></div>{th}</li>')
     card('education', f'<ul class="edu">{"".join(items)}</ul>')
 

@@ -624,3 +624,11 @@ button { font: inherit; }
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 30%, transparent) 60%, color-mix(in srgb, var(--bg) 70%, transparent)); }
 @media (max-width: 760px) { .hero-fade { height: 48px; } }
 @media print { .hero-fade { display: none; } }
+
+/* 학력 · 소속: the rule between two rows starts at the names, clear of the gold line */
+.edu > li, [id$="affiliation"] .rows > li { border-bottom: 0; }
+.edu > li:not(:last-child)::after, [id$="affiliation"] .rows > li:not(:last-child)::after {
+  content: ""; position: absolute; left: 58px; right: 0; bottom: 0; height: 1px; background: var(--rule); pointer-events: none;
+}
+@media (max-width: 760px) { .edu > li:not(:last-child)::after, [id$="affiliation"] .rows > li:not(:last-child)::after { left: 52px; } }
+@media print { .edu > li::after, [id$="affiliation"] .rows > li::after { display: none; } }
