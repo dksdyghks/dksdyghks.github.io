@@ -522,28 +522,23 @@ button { font: inherit; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) [id$="affiliation"] .rows > li:first-child .inst-logo { box-shadow: 0 0 0 1.5px var(--gilt); } }
 [id$="affiliation"] .courses { margin-left: 58px; }
 /* the timeline's dates: small marks standing on the line between two rows (and at its two ends), so the dates are where
-   the line passes from one post or degree to the next. 소속 has no date column then: the row is the logo and the names. */
+   the line passes from one post to the next. 소속 has no date column then: the row is the logo and the names. */
 [id$="affiliation"] .rows > li { grid-template-columns: minmax(0, 1fr); }
 [id$="affiliation"] .rows > li > .when { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.edu, [id$="affiliation"] .rows { --lx: 22px; }
-.edu { padding-top: 40px; }
-[id$="affiliation"] .rows { padding-top: 30px; padding-bottom: 36px; }
+[id$="affiliation"] .rows { --lx: 22px; }
+[id$="affiliation"] .rows { padding-top: 30px; }
 .tl-mark {
   position: absolute; z-index: 1; left: var(--lx); top: 0; transform: translate(-50%, -50%); padding: 1px 8px; border-radius: 999px;
   font-size: 0.75rem; font-weight: 600; line-height: 1.6; white-space: nowrap; font-variant-numeric: tabular-nums;
   color: var(--muted); background: var(--card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gilt) 55%, transparent);
 }
-.edu > li:first-child > .tl-mark { top: -22px; }
 [id$="affiliation"] .rows > li:first-child > .tl-mark:first-child { top: -14px; }
-.tl-mark.end { top: auto; bottom: -18px; transform: translate(-50%, 50%); }
-.edu > li.again { padding-top: 26px; }
-.edu > li.again > .tl-mark { top: 6px; }
 @media (max-width: 760px) {
   .inst { gap: 12px; }
   .inst-logo { width: 40px; height: 40px; border-radius: 11px; }
   /* phones: what is under a name (the date above it, a thesis, the courses) keeps to the text's column, clear of the line */
   .edu-thesis, [id$="affiliation"] .courses { margin-left: 52px; }
-  .edu, [id$="affiliation"] .rows { --lx: 20px; }
+  [id$="affiliation"] .rows { --lx: 20px; }
 }
 /* No footer: the page ends with the last card; room is left below it for the floating buttons */
 .view > .main { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); }

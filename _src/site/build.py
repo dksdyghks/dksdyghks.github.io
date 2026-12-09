@@ -46,7 +46,6 @@ EDUCATION = {  # newest first: (school, department, degree)
     'en': [('Sogang University', None, 'Ph.D. in Law'), ('Sogang University', None, 'Master of Laws'),
            ('The University of Queensland', None, 'Graduate study in International Relations'), ('Yonsei University', None, 'B.A. in Political Science')],
 }
-EDU_END = [(2026, 8), (2022, 8), (2019, 12), (2018, 2)]  # when each degree above ended (the same order)
 AFFILIATION = [  # (start, end or None while current, ko org, ko dept, en org, en dept)
     ((2023, 2), (2026, 12), '공군사관학교', '항공우주정책학과', 'Republic of Korea Air Force Academy', 'Department of Aerospace Policy'),
     ((2021, 4), (2022, 7), '중앙선거관리위원회', '제도연구부', 'National Election Commission', 'Electoral Systems Research Division'),
@@ -446,9 +445,7 @@ def view(lang):
             ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']))
             th = f'<div class="edu-thesis"><span class="edu-label">{label}{when}</span><span class="edu-ttl">{ttl}</span></div>'
         dep = f' <span class="edu-dept">{e(dept)}</span>' if dept else ''  # Korean page only
-        # (the timeline's marks: at the top, when the newest ended; between two rows, when the lower one ended)
-        mark = f'<span class="tl-mark">{ym(*EDU_END[i])}</span>'
-        items.append(f'<li{"" if th or again else " class=\"solo\""}{" class=\"again\"" if again else ""}>{mark}<div class="edu-main inst">{inst_logo(school, ko, seen)}<div class="inst-t">{"" if again else f'<span class="edu-school">{e(school)}{dep}</span>'}'
+        items.append(f'<li{"" if th or again else " class=\"solo\""}{" class=\"again\"" if again else ""}><div class="edu-main inst">{inst_logo(school, ko, seen)}<div class="inst-t">{"" if again else f'<span class="edu-school">{e(school)}{dep}</span>'}'
                      f'<span class="sub-line">{e(deg)}</span></div></div>{th}</li>')
     card('education', f'<ul class="edu">{"".join(items)}</ul>')
 
@@ -467,11 +464,9 @@ def view(lang):
                        ''.join('<li>' + (f'<span>{e(t)}</span><span class="badge">영어강의</span>' if (ko and j in TEACH_EN) else e(t)) + '</li>'
                                for j, t in enumerate(TEACHING[lang])) + '</ul></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
-        # (the timeline's marks: at the top, when the newest post ends; between two rows, when the upper one began; at the
-        # bottom, when the oldest began. The whole period stays in the row for a screen reader: .when, not shown)
+        # (the timeline's marks: at the top, when the newest post ends; between two rows, when the upper one began. The
+        # oldest post's start has no mark. The whole period stays in the row for a screen reader: .when, not shown)
         marks = (f'<span class="tl-mark">{until}</span>' if i == 0 else f'<span class="tl-mark">{ym(*AFFILIATION[i - 1][0])}</span>')
-        if i == len(AFFILIATION) - 1:
-            marks += f'<span class="tl-mark end">{ym(sy, sm)}</span>'
         items.append(f'<li>{marks}<span class="when">{ym(sy, sm)} – {until}</span>'
                      f'<div>{inst_block(kor, org, dep, ko)}{courses}</div></li>')
     card('affiliation', f'<ol class="rows">{"".join(items)}</ol>')
