@@ -406,8 +406,7 @@ def view(lang):
       f'<div class="preamble" aria-hidden="true">{e(PREAMBLE)} {e(PREAMBLE)}</div>'
       f'<div class="preamble near" aria-hidden="true">{e(PREAMBLE)} {e(PREAMBLE)}</div><div class="hero-in">')
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
-    w(f'<div class="hero-top"><a class="mail" href="mailto:{MAIL}" aria-label="{mail_lbl}" title="{mail_lbl}">{MAIL_ICON}<span>{MAIL}</span></a>'
-      + switch('on-dark') + '</div>')
+    w('<div class="hero-top">' + switch('on-dark') + '</div>')  # (the email is at the foot of the page)
     flag = taegukgi.svg(30, '태극기' if ko else 'Flag of the Republic of Korea')  # a small emblem above the name
     w('<div class="hero-grid"><div class="id">')
     w(f'<img class="photo" src="data:image/jpeg;base64,{PHOTO_B64}" alt="{e(P["name"])}" width="160" height="213" draggable="false">')
@@ -474,7 +473,7 @@ def view(lang):
         courses = ''
         if i == 0:
             courses = (f'<div class="courses"><p class="courses-head">{e(L["teaching"])}</p><ul class="course-list">' +
-                       ''.join('<li>' + (f'<span>{e(t)}</span><span class="badge" title="영어강의" aria-label="영어강의">EN</span>' if (ko and j in TEACH_EN) else e(t)) + '</li>'
+                       ''.join('<li>' + (f'<span class="c-t">{e(t)}<span class="badge" title="영어강의" aria-label="영어강의">EN</span></span>' if (ko and j in TEACH_EN) else e(t)) + '</li>'
                                for j, t in enumerate(TEACHING[lang])) + '</ul></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
         # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.
@@ -531,7 +530,10 @@ def view(lang):
                     f'<p class="sub-line">{e(ks if ko else es)}</p></div></li>' for y, kt, ks, et, es in AWARDS)
     card('awards', f'<ol class="rows">{items}</ol>')
 
-    w('</div></div></main>')
+    w('</div></div>')
+    # the page ends with the email address, quietly
+    w(f'<footer class="foot"><a class="mail-foot" href="mailto:{MAIL}" aria-label="{mail_lbl}" title="{mail_lbl}">{MAIL_ICON}<span>{MAIL}</span></a></footer>')
+    w('</main>')
     top_lbl = '맨 위로' if ko else 'Back to top'
     w(f'<div class="fabs"><button type="button" class="top-fab" aria-label="{top_lbl}" title="{top_lbl}">{ROCKET}</button></div>')  # only the launcher floats; the language switch stays at the top
     w('</div>')

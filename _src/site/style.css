@@ -150,7 +150,7 @@ button { font: inherit; }
 .glow .hero.lit .hero-glow { opacity: 1; }
 .glow .hero.lit .preamble.near { opacity: .42; }
 .hero-in { position: relative; z-index: 1; max-width: var(--wrap); margin: 0 auto; padding-left: var(--gutter-l); padding-right: var(--gutter-r); padding-block: 24px 64px; }
-.hero-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 30px; }
+.hero-top { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-bottom: 30px; }
 /* Email: a quiet glass pill opposite the language button; the address stays visible so it can be copied */
 .mail {
   display: inline-flex; align-items: center; gap: 8px; min-width: 0;
@@ -466,7 +466,9 @@ button { font: inherit; }
 .course-list li::before { content: ""; flex: none; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .4; }
 #view-en .course-list li { font-family: var(--f-serif-en); letter-spacing: 0; }
 .course-list .badge::before { content: none; }
-.course-list .badge { display: inline-block; white-space: nowrap; line-height: 1.5; margin-left: -3px; padding: 1px 5px; border-radius: 4px; font-family: var(--f-sans); font-size: 0.625rem; font-weight: 600; letter-spacing: 0; color: var(--muted); background: var(--card); box-shadow: none; }
+/* the EN mark (taught in English) sits over the end of the course name like a superscript, so it takes no room in the row */
+.course-list .c-t { position: relative; }
+.course-list .badge { position: absolute; left: 100%; top: -7px; margin-left: 2px; padding: 0 3px; border-radius: 3px; white-space: nowrap; line-height: 1.45; font-family: var(--f-sans); font-size: 0.5625rem; font-weight: 700; letter-spacing: 0.02em; color: var(--muted); background: var(--card); box-shadow: none; }
 
 /* Articles */
 .pub .sub { font-weight: 500; font-size: 0.9375rem; color: var(--muted); }
@@ -592,7 +594,7 @@ button { font: inherit; }
   body { background: #FFFFFF; font-size: 10.5pt; }
   .skip, .nav, .toc-col, .lang-btn, .fabs, .inst-logo, .preamble, .hero-glow, .catwalk, .peek, .photo-snow, .ext, .hero::after, .hero::before { display: none !important; }
   .reveal .card { opacity: 1 !important; transform: none !important; }
-  .hero-top { justify-content: flex-start; margin-bottom: 10pt; }
+  .hero-top { display: none; }
   .mail { padding: 0; background: none; box-shadow: none; color: #000000; font-size: 10pt; }
   .flag { box-shadow: 0 0 0 0.5pt #999999; }
   .hero { background: none !important; color: #000000; border-bottom: 1px solid #000000; }
@@ -632,3 +634,15 @@ button { font: inherit; }
 }
 @media (max-width: 760px) { .edu > li:not(:last-child)::after, [id$="affiliation"] .rows > li:not(:last-child)::after { left: 52px; } }
 @media print { .edu > li::after, [id$="affiliation"] .rows > li::after { display: none; } }
+
+/* ---------- the foot of the page: the email address ---------- */
+.foot { display: flex; justify-content: center; margin-top: 44px; }
+.mail-foot {
+  display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px 11px 16px; border-radius: 999px;
+  font-size: 0.9375rem; font-weight: 500; line-height: 1; letter-spacing: 0; color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--rule); transition: color .15s, background-color .15s;
+}
+.mail-foot svg { flex: none; }
+@media (hover: hover) { .mail-foot:hover { color: var(--ink); background: var(--chip); } }
+@media (max-width: 760px) { .foot { margin-top: 32px; padding-inline: 20px; } }
+@media print { .foot { justify-content: flex-start; margin-top: 10pt; } .mail-foot { padding: 0; box-shadow: none; color: #000000; } }
