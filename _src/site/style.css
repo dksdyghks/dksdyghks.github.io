@@ -870,3 +870,14 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   #view-en { --date-col: 110px; }
 }
 @media print { .fields li { color: #000000 !important; } .fields li::after { color: #000000 !important; } }
+
+/* ---------- finishing ---------- */
+/* dark theme: the logo tiles a soft light grey, not glaring white on the night page */
+:root[data-theme="dark"] .inst-logo { background: #DCE1E8; }
+:root[data-theme="dark"] .inst-logo img { filter: brightness(.96); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .inst-logo { background: #DCE1E8; }
+  :root:not([data-theme="light"]) .inst-logo img { filter: brightness(.96); }
+}
+/* 강의: the summary sits right beside its heading, not across the whole width */
+.courses-top { justify-content: flex-start; column-gap: 14px; }
