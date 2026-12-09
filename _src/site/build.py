@@ -370,7 +370,7 @@ def view(lang):
             if i > 0 and t[i + 1:] in ('-', '–', '—'):  # closing dash of "- 부제 -" travels with its last word
                 i = t.rfind(' ', 0, i)
             head, last = (t[:i + 1], t[i + 1:]) if i >= 0 else ('', t)
-            if not ko and head.strip():  # English: the last two words travel together, so no word is ever left alone on a line
+            if False and not ko and head.strip():  # (off: gluing the last two words left wide gaps on a phone; a full line comes first)
                 head, prev = widow_pair(head)
                 last = prev + last
             return head, last

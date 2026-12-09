@@ -168,7 +168,7 @@ button { font: inherit; }
 
 .id { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 28px; align-items: end; min-width: 0; }
 .photo {
-  flex: none; display: block; width: 160px; height: 213px; max-width: 100%; object-fit: cover; border-radius: 20px;
+  flex: none; display: block; width: 147px; height: 196px; max-width: 100%; object-fit: cover; border-radius: 20px;
   box-shadow: 0 0 0 1px var(--glass-line), 0 22px 44px -18px #000000B0;
   pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none;
   grid-row: 1 / span 2; align-self: end;
@@ -477,7 +477,7 @@ button { font: inherit; }
 .pubs .ttl, .edu-ttl, [id$="projects"] .ttl, [id$="talks"] .ttl, [id$="awards"] .ttl { font-family: var(--f-serif-ko); font-weight: 600; letter-spacing: -0.02em; }
 #view-en .pubs .ttl, #view-en .edu-ttl, #view-en [id$="projects"] .ttl, #view-en [id$="talks"] .ttl, #view-en [id$="awards"] .ttl { font-family: var(--f-serif-en); letter-spacing: -0.005em; }
 .laurel { width: 1.35em; height: 1.35em; vertical-align: -0.32em; margin-right: 6px; color: var(--gilt); }
-.ttl .sp { word-spacing: 4px; }
+.ttl .sp { word-spacing: normal; }  /* (a plain space after the colon: a wider one read as a typo) */
 /* an article's subtitle runs on after its title like the rest of it; every line is filled to the edge before the next begins */
 .ttl, .edu-ttl { text-wrap: wrap; }
 
@@ -488,8 +488,8 @@ button { font: inherit; }
 .by > .badge::before { content: none; }
 .by > :not(:last-child)::after { content: "·"; margin: 0 6px; color: var(--faint); font-weight: 400; }
 .by .jr { color: var(--ink-2); font-weight: 600; }
-.by .dot { color: var(--faint); margin-left: 6px; }
-.by .pg { margin-left: 2px; }
+.by .dot { color: var(--faint); margin-left: 6px; margin-right: 2px; }
+.by .pg { margin-left: 0; }  /* (the room after the dot is on the dot, so a page range that starts a line is not indented) */
 @media (max-width: 760px) {
   /* phones: authors · role · KCI · funding, then the journal on the next line */
   .by .jv { order: 9; flex-basis: 100%; margin-top: 2px; }
@@ -568,7 +568,7 @@ button { font: inherit; }
   .mail { font-size: 0.875rem; gap: 6px; padding: 10px 13px 10px 11px; }
   .mail svg { width: 16px; height: 16px; }
   .id { column-gap: 18px; align-items: center; }
-  .photo { width: 104px; height: 139px; border-radius: 15px; grid-row: 1; align-self: center; }
+  .photo { width: 96px; height: 128px; border-radius: 14px; grid-row: 1; align-self: center; }
   .fields-block { grid-column: 1 / -1; grid-row: 2; margin-top: 20px; }
   .flag { width: 27px; height: 18px; margin-bottom: 10px; }
   .fields-block { margin-top: 14px; gap: 6px; }
@@ -626,7 +626,7 @@ button { font: inherit; }
 .h-n { align-self: center; margin-left: 2px; padding: 1px 9px; border-radius: 999px; font-family: var(--f-sans); font-size: 0.8125rem; font-weight: 600; line-height: 1.6; letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--chip); }
 
 /* ---------- hero: a larger photo on a wide screen; its bottom fades into the page instead of ending in an edge ---------- */
-@media (min-width: 1024px) { .photo { width: 184px; height: 245px; border-radius: 22px; } .hero-in { padding-block: 28px 76px; } }
+@media (min-width: 1024px) { .photo { width: 168px; height: 224px; border-radius: 20px; } .hero-in { padding-block: 28px 76px; } }
 .hero-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 72px; z-index: 0; pointer-events: none;
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 30%, transparent) 60%, color-mix(in srgb, var(--bg) 70%, transparent)); }
 @media (max-width: 760px) { .hero-fade { height: 48px; } }
@@ -670,14 +670,14 @@ button { font: inherit; }
 
 /* ---------- rhythm: room above and below each section title, a short gold rule under it ---------- */
 .card { padding: 64px 4px 56px; }
-.stack > .card:first-child { padding-top: 48px; }
+.stack > .card:first-child { padding-top: 65px; }  /* (the same room above every section title, so a jump from the menu lands each one alike) */
 .h-en { margin-bottom: 8px; color: color-mix(in srgb, var(--gilt) 80%, var(--ink)); }
 .h { position: relative; margin-bottom: 40px; padding-bottom: 18px; }
 .h::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 28px; height: 2px; border-radius: 1px; transform: translateX(-50%); background: var(--gilt); }
 .rows > li { padding-block: 20px; }
 @media (max-width: 760px) {
   .card { padding: 52px 20px 44px; }
-  .stack > .card:first-child { padding-top: 40px; }
+  .stack > .card:first-child { padding-top: 53px; }
   .h { margin-bottom: 30px; padding-bottom: 16px; }
   .rows > li { padding-block: 18px; }
 }
@@ -776,7 +776,7 @@ button { font: inherit; }
 @media (min-width: 1024px) {
   .hero-in { padding-block: 40px 116px; }
   .hero-top { margin-bottom: 44px; }
-  .photo { width: 216px; height: 288px; border-radius: 24px; }
+  .photo { width: 198px; height: 264px; border-radius: 22px; }
   #view-ko .name { font-size: clamp(5.5rem, 10.4vw, 8.5rem); }
   #view-en .name { font-size: clamp(3.5rem, 7vw, 5.5rem); }
   .preamble { width: min(940px, 74%); font-size: 15.5px; line-height: 2.1; }
