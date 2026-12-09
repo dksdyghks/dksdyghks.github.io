@@ -1,5 +1,5 @@
 // Talking to the 책장 server. Every call carries this device's token; a 401 means the device was signed out.
-import * as store from './store.js?v=465e6c79e8';
+import * as store from './store.js?v=d16bef0d80';
 
 const CONFIG_API = (globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.api) || '';
 export function base() {

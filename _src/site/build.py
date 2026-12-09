@@ -93,10 +93,10 @@ PAPERS = [
      '입법학연구', '제19집 제2호', 'Journal of Legislation Studies', 'Vol. 19, No. 2', '159-184', None, None, None),
     ((2023, 12, 31), '제5기 헌법재판소 결정에 대한 성향분석', '- 집회·결사의 자유를 중심으로 -',
      'Analysis on the Judicial Inclination of the Fifth Korean Constitutional Court Regarding Right to Freedom of Assembly and Association',
-     MS[0], '제74집 통권', MS[1], 'Vol. 74', '107-124', None, None, None),
+     MS[0], '제74집', MS[1], 'Vol. 74', '107-124', None, None, None),
     ((2024, 3, 31), '부동산 담보신탁에서 완전한 소유권의 이전 필요성에 관한 검토', '- 대법원 2022. 5. 12. 선고 2017다278187 판결을 중심으로 -',
      'A Study Regarding the Necessity of Transferring Absolute Ownership in Collateral Trust',
-     'Ewha Law Review', '제13권호', 'Ewha Law Review', 'Vol. 13', '71-88', None, None, None),
+     'Ewha Law Review', '제13권', 'Ewha Law Review', 'Vol. 13', '71-88', None, None, None),
     ((2024, 4, 28), '군형법상 상관모욕죄의 입법적 및 해석적 오류', None,
      'Legislative and Interpretive Error in Korea’s Military Justice for Insult to Superior',
      LJ[0], '통권 제764호', LJ[1], 'No. 764', '122-147', None, None, None),
@@ -124,7 +124,7 @@ PAPERS = [
      ('국고 연구비\u00a0지원', 'Government-funded')),
     ((2025, 12, 31), '공범과 신분에 관한 규정의 개선방안 연구', None,
      'A Study on the Improvements of Korea’s Criminal Act Article Regarding ‘Complicity and Status’',
-     MS[0], '제76집 통권', MS[1], 'Vol. 76', '37-54', None, None, None),
+     MS[0], '제76집', MS[1], 'Vol. 76', '37-54', None, None, None),
     ((2025, 12, 31), '헌법적 관점에서 본 우주법상 전유화 금지 원칙과 우주사고 책임', None,
      'Issues on Outer Space Treaty’s Non-Appropriation Principle and Liability Regimes in Korea for Damage Caused by Space Objects: A Constitutional Perspective',
      '법과정책연구', '제25집 제4호', 'Journal of Law and Politics Research', 'Vol. 25, No. 4', '39-65', '안요환·조원용', 'Yohan Ahn & WonYong Cho', None),
@@ -581,6 +581,7 @@ def view(lang):
 
     items = []
     for y, m, d, kr, er, kt, kv, et, ev in TALKS:
+        # (no '예정' mark for a talk still to come: the owner's decision — a row reads the same before and after its day)
         items.append(f'<li><span class="when">{ym(y, m, d)}</span><div><p class="ttl sm">{e(nowidow(kt if ko else et))}</p>'
                      f'<p class="sub-line">{glue(kv if ko else ev, kr if ko else er)}</p></div></li>')
     card('talks', f'<ol class="rows">{"".join(items)}</ol>')

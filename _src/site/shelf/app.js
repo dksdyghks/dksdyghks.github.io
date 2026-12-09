@@ -5,7 +5,7 @@ import * as api from './api.js';
 import * as store from './store.js';
 import * as pdfkit from './pdfkit.js';
 import * as A from './analyze.js';
-import { Reader, gradeSVG, penDraw } from './reader.js';
+import { Reader, gradeSVG, penDraw, readOrder } from './reader.js';
 import * as naming from './naming.js';
 import * as cases from './cases.js';
 import * as laws from './laws.js';
@@ -5861,7 +5861,7 @@ async function allMarks() {   // paper id -> its marks that have words, from thi
   const m = new Map();
   for (const [id, r] of await store.entries('marks').catch(() => [])) {
     const list = r && r.marks ? r.marks.filter((x) => !x.del && x.text) : [];
-    if (list.length) m.set(id, list.sort((a, b) => (a.p - b.p) || ((a.rects?.[0]?.[1] ?? 0) - (b.rects?.[0]?.[1] ?? 0))));
+    if (list.length) m.set(id, list.sort(readOrder));   // (the reader's own order: line, then left to right)
   }
   return (marksCache = m);
 }

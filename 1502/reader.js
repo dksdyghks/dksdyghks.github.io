@@ -4,15 +4,24 @@
 //   The mouse drags over the text to choose it. Either way, two handles then set its ends exactly, and a small bar offers
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
-import { lib, pageItems } from './pdfkit.js?v=465e6c79e8';
-import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=465e6c79e8';
-import * as casesMod from './cases.js?v=465e6c79e8';
-import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=465e6c79e8';
-import * as lawsMod from './laws.js?v=465e6c79e8';
-import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=465e6c79e8';
+import { lib, pageItems } from './pdfkit.js?v=d16bef0d80';
+import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=d16bef0d80';
+import * as casesMod from './cases.js?v=d16bef0d80';
+import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=d16bef0d80';
+import * as lawsMod from './laws.js?v=d16bef0d80';
+import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=d16bef0d80';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
+// the order marks are read in, the same wherever they are listed (표시 목록, 모두 복사, 넘겨 보기): page, then line, then
+// left to right on a line — two marks are on one line when their first boxes overlap by half the lower one's height (their
+// tops differ by a hair as the words' boxes do, which alone would put the right one first)
+export function readOrder(a, b) {
+  if (a.p !== b.p) return a.p - b.p;
+  const ra = (a.rects && a.rects[0]) || [0, 0, 0, 0], rb = (b.rects && b.rects[0]) || [0, 0, 0, 0], h = Math.min(ra[3] || 0, rb[3] || 0) || 0.004;
+  if (Math.abs(ra[1] - rb[1]) < h * 0.5) return ra[0] - rb[0] || ra[1] - rb[1];
+  return ra[1] - rb[1];
+}
 export const HL = ['#FFE461', '#A8E9B8', '#ABD3FF', '#FFB3CC', '#CCBAFF', '#FFC78E'];
 const HL_NAMES = ['노랑', '초록', '하늘', '분홍', '보라', '주황'];
 export const UL = ['#E5484D', '#2F6FEB', '#1E9E5A', '#3A4150'];
@@ -895,12 +904,14 @@ export class Reader {
     this.walkGo(i < 0 ? 0 : i);
   }
   walkBuild() {
-    const order = (a, b) => a.p - b.p || a.rects[0][1] - b.rects[0][1] || a.rects[0][0] - b.rects[0][0];
-    const all = this.marks().sort(order);
+    const all = this.marks().sort(readOrder);
     const kinds = [...new Set(all.map((m) => m.kind + m.color))];
     if (this.walkColor && !kinds.includes(this.walkColor)) this.walkColor = null;
     this.walkList = this.walkColor ? all.filter((m) => m.kind + m.color === this.walkColor) : all;
-    this.$('.rd-walk .wcolors').innerHTML = kinds.length > 1 ? kinds.map((k) => { const ul = k.startsWith('ul'), c = k.slice(2); return `<button type="button" data-wc="${k}" class="${this.walkColor === k ? 'on' : ''}" style="--c:${c}" aria-label="${ul ? '이 색 밑줄만' : '이 색 형광펜만'}" aria-pressed="${this.walkColor === k}"><i class="${ul ? 'uw' : 'sw'}"></i></button>`; }).join('') : '';
+    // (each filter says its colour and how many: '노랑 형광펜 3개' — two of them alike, '이 색 형광펜만', said nothing apart)
+    const cname = (k) => { const ul = k.startsWith('ul'), c = k.slice(2), i = (ul ? UL : HL).indexOf(c); return `${i >= 0 ? (ul ? UL_NAMES : HL_NAMES)[i] + ' ' : ''}${ul ? '밑줄' : '형광펜'}`; };
+    const count = (k) => all.filter((m) => m.kind + m.color === k).length;
+    this.$('.rd-walk .wcolors').innerHTML = kinds.length > 1 ? kinds.map((k) => { const ul = k.startsWith('ul'), c = k.slice(2), nm = `${cname(k)} ${count(k)}개`; return `<button type="button" data-wc="${k}" class="${this.walkColor === k ? 'on' : ''}" style="--c:${c}" aria-label="${esc(nm)}만 넘겨 보기" title="${esc(nm)}" aria-pressed="${this.walkColor === k}"><i class="${ul ? 'uw' : 'sw'}"></i></button>`; }).join('') : '';
   }
   walkNear(cur) {   // after the filter changes: the first mark at or after the one in view
     if (!cur) return 0;
@@ -953,9 +964,20 @@ export class Reader {
   paintUndo() { const b = this.$('.rd-tools [data-undo]'); if (b) b.hidden = !this.undoStack.length; }
   undo() {
     const e = this.undoStack.pop(); if (!e) return;
+    this.unchange(e);
+  }
+  // one change taken back by name (the 되돌리기 of the notice that said it: '표시 3개를 지웠습니다') — not whatever was done
+  // last, so a mark drawn since stays; and a mark changed again since is left as it is now
+  undoThis(e) {
+    const i = this.undoStack.indexOf(e); if (i < 0) return;   // (taken back already)
+    this.undoStack.splice(i, 1);
+    this.unchange(e, true);
+  }
+  unchange(e, careful) {
     const now = Date.now();
     for (const [id, prev] of e) {
       const i = this.allMarks.findIndex((x) => x.id === id);
+      if (careful && i >= 0 && !this.allMarks[i].del && prev) continue;   // (back since, or drawn anew: kept)
       const v = prev ? { ...prev, t: now } : { id, del: true, t: now };
       if (i >= 0) this.allMarks[i] = v; else if (prev) this.allMarks.push(v);
     }
@@ -975,10 +997,11 @@ export class Reader {
     if (!list.length) { this.o.toast && this.o.toast(scope === 'all' ? '지울 표시가 없습니다' : '이 쪽에는 표시가 없습니다'); return; }
     if (scope === 'all' && this.o.confirm && !(await this.o.confirm('표시 모두 지우기', `이 문서의 표시(밑줄·형광펜) ${list.length}개를 모두 지웁니다. PDF 원본은 그대로이고, 바로 되돌릴 수 있습니다.`, '모두 지우기'))) return;
     const now = Date.now();
-    this.remember(list.map((m) => [m.id, { ...m }]));
+    const entry = list.map((m) => [m.id, { ...m }]);
+    this.remember(entry);
     for (const m of list) { const i = this.allMarks.findIndex((x) => x.id === m.id); if (i >= 0) this.allMarks[i] = { id: m.id, del: true, t: now }; }
     this.changed();
-    this.o.toast && this.o.toast(`${scope === 'all' ? '' : '이 쪽의 '}표시 ${list.length}개를 지웠습니다`, 7000, { label: '되돌리기', fn: () => this.undo() });
+    this.o.toast && this.o.toast(`${scope === 'all' ? '' : '이 쪽의 '}표시 ${list.length}개를 지웠습니다`, 7000, { label: '되돌리기', fn: () => this.undoThis(entry) });
   }
   addMarks(list) {
     if (!list.length) return;
@@ -2175,7 +2198,7 @@ export class Reader {
         box.scrollTop += r.top - k.top - (box.clientHeight - r.height) / 2;
       }
     } else {
-      const ms = this.marks().sort((a, b) => a.p - b.p || a.rects[0][1] - b.rects[0][1]);
+      const ms = this.marks().sort(readOrder);
       this.$('.rd-panel .seg [data-tab="marks"]').textContent = ms.length ? `표시 ${ms.length}` : '표시';
       box.innerHTML = ms.length ? '<ul class="mlist">' + ms.map((m) => `<li><button data-mark="${m.id}"><i class="${m.kind === 'ul' ? 'uw' : 'sw'}" style="--c:${m.color}"></i><span>${esc(m.text)}</span><em>${this.pageName(m.p)}</em></button></li>`).join('') + '</ul>'
         : '<p class="empty">아직 표시가 없습니다.<br>형광펜이나 밑줄을 켜고 글자 위를 드래그하세요.</p>';
@@ -2203,7 +2226,7 @@ export class Reader {
   panelClick(e) {
     if (e.target.closest('[data-clear]')) { this.erase('all'); return; }
     if (e.target.closest('[data-copyall]')) {   // every marked passage, in reading order, with its printed page
-      const ms = this.marks().sort((a, b) => a.p - b.p || a.rects[0][1] - b.rects[0][1] || a.rects[0][0] - b.rects[0][0]);
+      const ms = this.marks().sort(readOrder);
       this.copy([this.o.title || '', '', ...ms.map((m) => `${this.pageName(m.p)}  ${m.text}`)].join('\n'));
       return;
     }
