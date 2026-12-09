@@ -694,3 +694,6 @@ button { font: inherit; }
 .foot { margin-top: 0; padding-top: 44px; border-top: 1px solid var(--rule); }
 @media (max-width: 760px) { .foot { margin-top: 0; padding-top: 36px; } }
 @media print { .foot { border-top: 0; padding-top: 0; } }
+/* the terms taught, once, beside the heading of the courses */
+.courses-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+.courses-when { font-size: 0.8125rem; font-weight: 500; color: var(--faint); }

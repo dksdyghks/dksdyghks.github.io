@@ -35,6 +35,7 @@ STATEMENT = {
     'ko': ('', '', ''),  # 한국어 화면에는 소개 문단을 두지 않는다
     'en': ('', '', ''),  # no statement in the English view either
 }
+TEACH_TERMS = {'ko': '2023학년도 1학기~2026학년도 2학기', 'en': 'Spring 2023 – Fall 2026'}  # the terms taught, once for all the courses
 TEACHING = {
     'ko': ['법학개론', '융합캡스톤', '행정법', '항공우주법', '헌법과 민주시민'],
     'en': ['Introduction to Law', 'Capstone Design', 'Administrative Law', 'Aviation and Space Law', 'Constitutional Law'],
@@ -474,7 +475,7 @@ def view(lang):
         org, dep = (kor, kdep) if ko else (eor, edep)
         courses = ''
         if i == 0:
-            courses = (f'<div class="courses"><p class="courses-head">{e(L["teaching"])}</p><ul class="course-list">' +
+            courses = (f'<div class="courses"><p class="courses-head">{e(L["teaching"])}<span class="courses-when">{e(TEACH_TERMS[lang])}</span></p><ul class="course-list">' +
                        ''.join('<li>' + (f'<span class="c-t">{e(t)}<span class="badge" title="영어강의" aria-label="영어강의">EN</span></span>' if (ko and j in TEACH_EN) else e(t)) + '</li>'
                                for j, t in enumerate(TEACHING[lang])) + '</ul></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
