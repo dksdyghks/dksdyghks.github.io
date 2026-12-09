@@ -55,7 +55,9 @@ AFFILIATION = [  # (start, end or None while current, ko org, ko dept, en org, e
 ]
 # posts at one parent body, shown as one row under the parent's name and logo, the later post first:
 # ko org of the row -> (ko parent, en parent, [(ko unit, ko dept, en unit, en dept)])
-AFFIL_GROUP = {'국회입법조사처': ('국회', 'National Assembly', [
+AFFIL_GROUP = {'중앙선거관리위원회': ('중앙선거관리위원회', 'National Election Commission', [
+    ('선거연수원', '제도연구부', 'Korea Civic Education Institute for Democracy', 'Electoral Systems Research Division', '선거연수원', 'Korea Civic Education Institute for Democracy')]),
+               '국회입법조사처': ('국회', 'National Assembly', [
     ('입법조사처', '기획법무담당관실', 'Research Service', 'Planning and Legal Affairs Division', '국회입법조사처', 'National Assembly Research Service'),
     ('예산정책처', '총무담당관실', 'Budget Office', 'General Affairs Division', '국회예산정책처', 'National Assembly Budget Office')])}
 THESES = [  # newest first
@@ -169,6 +171,7 @@ ORGS = [  # (logo file in logos/, ko name, en name, website)
     ('sogang.png', '서강대학교', 'Sogang University', 'https://www.sogang.ac.kr/'),
     ('afa.png', '공군사관학교', 'Republic of Korea Air Force Academy', 'https://rokaf.airforce.mil.kr/afa/index.do'),
     ('na.png', '국회', 'National Assembly', 'https://www.assembly.go.kr/'),
+    ('kocei.png', '선거연수원', 'Korea Civic Education Institute for Democracy', 'https://www.civicedu.go.kr/'),
 ]
 def inst_logo(name, ko):
     """the small logo tile before a school's or a post's name (empty for an institution without one)"""
