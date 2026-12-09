@@ -397,7 +397,8 @@ def view(lang):
                     lead, h = f'<span class="nw">-\u00a0{e(rest[:j])}</span>', rest[j:]
             return f'<span class="sub">{lead}{e(h)}<span class="nw">{e(l)}{tail_extra}</span></span>'
 
-        sp = '<span class="sp"> </span>'
+        # (no space before a subtitle that opens with 「: the bracket's own side bearing already makes the gap)
+        sp = '' if (sub or '').startswith('「') else '<span class="sp"> </span>'
         if not href:
             return e(main) + (sp + sub_html(sub) if sub else '')
         icon = f'<span class="ext" aria-hidden="true">{LINK_ICON}</span>'
