@@ -738,6 +738,10 @@ button { font: inherit; }
 .h { justify-content: flex-start; }
 .h::after { left: 0; transform: none; }
 .h:has(.h-n)::before { content: none; }
+/* a rule over the contact button, as between the sections */
+.foot { margin-top: 0; padding-top: 44px; border-top: 1px solid var(--rule); }
+@media (max-width: 760px) { .foot { margin-top: 0; padding-top: 36px; } }
+@media print { .foot { border-top: 0; padding-top: 0; } }
 
 /* hidden doors: PIN box and the app frame (both themes) */
 .door-wrap { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgba(5, 11, 22, .52); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; transition: opacity .18s ease; }
