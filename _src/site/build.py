@@ -481,7 +481,7 @@ def view(lang):
             label = f'{t["ko_kind"]}학위논문' if ko else ('Doctoral Dissertation' if doc else 'Master’s Thesis')
             # (the dot rides at the end of the label, so a narrow screen breaks after it, never before; script.js clears it there)
             when = f'<span class="dot" aria-hidden="true">·</span> {ym(*t["date"])}' if t['date'] else ''
-            ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']))
+            ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']) if ko else None)  # (the English page links no Korean-language text)
             th += f'<div class="edu-thesis"><span class="edu-label">{label}{when}</span><span class="edu-ttl">{ttl}</span></div>'
         if th:
             th = f'<div class="edu-theses">{th}</div>'
@@ -552,7 +552,7 @@ def view(lang):
             shown = None if (ks and CASE_NO.search(ks)) else ks  # e.g. "대법원 … 93다12947 판결을 기초로" is omitted
             title = linked(kt.rstrip(': ') if (ks and not shown) else kt, shown, href)
         else:
-            title = linked(et, None, href)
+            title = linked(et, None, None)  # (the English page links no Korean-language text: every article is in Korean)
         j, v = (kj, kv) if ko else (ej, ev)
         pg = pages if ko else 'pp. ' + pages.replace('-', '–')
         role = 'sole' if not ka else ('corr' if ka.endswith('안요환') else 'first')
