@@ -492,7 +492,7 @@
     var lists = [].slice.call(document.querySelectorAll('.edu, [id$="affiliation"] .rows'));
     function lay() {
       lists.forEach(function (l) {
-        var t = l.querySelectorAll('.inst-logo');
+        var t = l.querySelectorAll('.inst-logo, .tl-mark');   // (from the top mark to the bottom one, through every tile)
         if (t.length < 2 || !l.offsetParent) return;
         var b = l.getBoundingClientRect(), f = t[0].getBoundingClientRect(), z = t[t.length - 1].getBoundingClientRect();
         l.style.setProperty('--l-x', (f.left + f.width / 2 - b.left) + 'px');
@@ -503,115 +503,5 @@
     lay();
     if (window.ResizeObserver) { var ro = new ResizeObserver(lay); lists.forEach(function (l) { ro.observe(l); }); } else window.addEventListener('resize', lay);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(lay);
-  })();
-
-  // Korean titles: each line is filled nearly to its end, and of the places near the end a line can break, the one the
-  // sense allows is taken (after 와·과·에서·로서·및·':' freely; after 의 less so; never inside a noun group — 선거범죄 조사 —
-  // nor between 관한·대한 and what they modify, unless nothing else fits). A line left more than about a quarter empty costs
-  // more than a bad break, so no line ends early. The browser's own wrapping (text-wrap: pretty) is the fallback.
-  (function () {
-    var view = document.getElementById('view-ko');
-    if (!view || !document.createRange) return;
-    var GOOD = /(?:와|과|에서|로서|으로서|으로|및|하여|하고|:|-|―|·|」)$/;
-    var THEN = /(?:에|를|을|는|은|도|로)$/;
-    var MOD = /^(?:관한|대한|위한|관련|본|따른|통한|관하여|대하여|관련된)$/;
-    function cost(prev, next) {
-      if (MOD.test(next) || MOD.test(prev)) return 45;
-      if (GOOD.test(prev)) return 0;
-      if (THEN.test(prev)) return 4;
-      if (/의$/.test(prev)) return 10;
-      return 25;
-    }
-    var range = document.createRange();
-    function wordsOf(root, stopAt) {
-      var words = [], pendingSpace = false, stop = false;
-      (function walk(n) {
-        for (var c = n.firstChild; c && !stop; c = c.nextSibling) {
-          if (c.nodeType === 3) {
-            var t = c.data, re = /[^ \n\t]+/g, m;
-            while ((m = re.exec(t))) {
-              var sp = m.index > 0 ? / |\n|\t/.test(t[m.index - 1]) : pendingSpace;
-              var part = { node: c, start: m.index, end: m.index + m[0].length };
-              if (!words.length || sp) words.push({ parts: [part], text: m[0], space: words.length > 0 });
-              else { var w = words[words.length - 1]; w.parts.push(part); w.text += m[0]; }
-            }
-            if (t.length) pendingSpace = /[ \n\t]$/.test(t);
-          } else if (c.nodeType === 1) {
-            if (stopAt && c.matches(stopAt)) { stop = true; return; }
-            if (c.classList.contains('sp')) { pendingSpace = true; continue; }
-            if (c.classList.contains('nw') || c.classList.contains('ext') || c.tagName.toLowerCase() === 'svg') {
-              var tx = c.textContent.replace(/\s+/g, ' ').trim();
-              if (!words.length || pendingSpace) words.push({ parts: [{ el: c }], text: tx, space: words.length > 0 });
-              else { var v = words[words.length - 1]; v.parts.push({ el: c }); v.text += tx; }
-              pendingSpace = false;
-            } else walk(c);
-          }
-        }
-      })(root);
-      return words;
-    }
-    function width(w) {
-      var x = 0;
-      w.parts.forEach(function (p) {
-        if (p.el) { x += p.el.getBoundingClientRect().width; return; }
-        range.setStart(p.node, p.start); range.setEnd(p.node, p.end);
-        x += range.getBoundingClientRect().width;
-      });
-      return x;
-    }
-    function lay(root, stopAt, avail) {
-      var words = wordsOf(root, stopAt), n = words.length;
-      if (n < 2) return;
-      var ws = words.map(width), space = 0;
-      for (var i = 1; i < n && !space; i++) {
-        var a = words[i - 1].parts[words[i - 1].parts.length - 1], b = words[i].parts[0];
-        if (!a.el && !b.el && a.node === b.node && b.start > a.end) { range.setStart(a.node, a.end); range.setEnd(b.node, b.start); space = range.getBoundingClientRect().width; }
-      }
-      if (!space) space = 4;
-      var W = avail - 2;
-      var total = ws.reduce(function (x, y) { return x + y; }, 0) + space * (n - 1);
-      if (total <= W) return;
-      // best[k]: the least cost of setting words k.. (k a line's first word); a line ends after word j
-      var best = new Array(n + 1), next = new Array(n + 1);
-      best[n] = 0;
-      for (var k = n - 1; k >= 0; k--) {
-        best[k] = Infinity;
-        var lw = 0;
-        for (var j = k; j < n; j++) {
-          lw += ws[j] + (j > k ? space : 0);
-          if (lw > W && j > k) break;
-          if (j < n - 1 && !words[j + 1].space) continue;          // (a no-break space: no line ends here)
-          var c;
-          if (j === n - 1) c = (j === k && n > 1 && lw < W * 0.22) ? 70 : 0;   // (the last line: free, unless one short word)
-          else { var slack = (W - lw) / W; c = slack * slack * 300 + cost(words[j].text, words[j + 1].text) + 2; }
-          if (c + best[j + 1] < best[k]) { best[k] = c + best[j + 1]; next[k] = j; }
-        }
-      }
-      if (!isFinite(best[0])) return;
-      var ends = [];
-      for (var at = 0; at < n;) { var e2 = next[at]; if (e2 < n - 1) ends.push(e2); at = e2 + 1; }
-      for (var z = ends.length - 1; z >= 0; z--) {
-        var first = words[ends[z] + 1].parts[0], br = document.createElement('br');
-        br.className = 'jb';
-        if (first.el) first.el.parentNode.insertBefore(br, first.el);
-        else { var rest = first.node.splitText(first.start); rest.parentNode.insertBefore(br, rest); }
-      }
-    }
-    function run() {
-      [].forEach.call(view.querySelectorAll('br.jb'), function (b) { var p = b.parentNode; p.removeChild(b); p.normalize(); });
-      if (!view.offsetParent) return;
-      [].forEach.call(view.querySelectorAll('.ttl, .edu-ttl'), function (t) {
-        var cs = getComputedStyle(t), avail = t.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-        lay(t, '.sub', avail);
-        var sub = t.querySelector('.sub');
-        if (sub) lay(sub, null, avail);
-      });
-    }
-    var lastW = 0, timer = 0;
-    function maybe() { var w = view.clientWidth; if (w && w !== lastW) { lastW = w; run(); } }
-    maybe();
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { lastW = 0; maybe(); });
-    window.addEventListener('resize', function () { clearTimeout(timer); timer = setTimeout(maybe, 120); });
-    if (window.ResizeObserver) new ResizeObserver(function () { clearTimeout(timer); timer = setTimeout(maybe, 120); }).observe(view);
   })();
 })();
