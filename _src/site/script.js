@@ -486,4 +486,22 @@
   window.addEventListener('resize', function () { update(); spies.forEach(function (s) { placeMarker(s, true); }); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { spies.forEach(function (s) { placeMarker(s, true); }); });
   update();
+
+  // 학력, 소속: the line joining a card's logo tiles runs from the first tile's middle to the last one's (style.css: --l-*)
+  (function () {
+    var lists = [].slice.call(document.querySelectorAll('.edu, [id$="affiliation"] .rows'));
+    function lay() {
+      lists.forEach(function (l) {
+        var t = l.querySelectorAll('.inst-logo');
+        if (t.length < 2 || !l.offsetParent) return;
+        var b = l.getBoundingClientRect(), f = t[0].getBoundingClientRect(), z = t[t.length - 1].getBoundingClientRect();
+        l.style.setProperty('--l-x', (f.left + f.width / 2 - b.left) + 'px');
+        l.style.setProperty('--l-top', (f.top + f.height / 2 - b.top) + 'px');
+        l.style.setProperty('--l-h', (z.top + z.height / 2 - f.top - f.height / 2) + 'px');
+      });
+    }
+    lay();
+    if (window.ResizeObserver) { var ro = new ResizeObserver(lay); lists.forEach(function (l) { ro.observe(l); }); } else window.addEventListener('resize', lay);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(lay);
+  })();
 })();

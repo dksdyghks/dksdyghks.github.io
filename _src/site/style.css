@@ -493,27 +493,24 @@ button { font: inherit; }
 .meta .pg { margin-left: 4px; }  /* with the space before it, the same 8px as between the other items */
 
 /* Institutions: a small logo tile before each school's and post's name (학력, 소속), opening its website. White glass with a
-   hairline, on dark screens too, so navy marks stay legible. One line joins a card's tiles, top (now) to bottom (the past):
-   gold at the top, fainter down the list. It is drawn from each tile up and down to the edges of its row (the row clips it),
-   so it runs whatever a row holds; a second row of the same school has an empty place the line runs through. */
+   hairline, on dark screens too, so navy marks stay legible. One line joins a card's tiles, from the first tile (now, gold) down
+   to the last (the past, fainter) in one smooth gradient, behind the tiles (script.js sets where it starts and ends: --l-top,
+   --l-h); a second row of the same school has an empty place the line runs through. */
 .inst { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .inst-t { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.inst-one + .inst-one { margin-top: 8px; }
 .inst-logo {
   position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px;
   background: #FFFFFF; box-shadow: inset 0 0 0 1px var(--rule); transition: transform .15s, box-shadow .15s;
-  --lc: color-mix(in srgb, var(--gilt) calc(var(--k, 1) * 100%), transparent);
 }
 .inst-logo img { width: auto; height: auto; max-width: 70%; max-height: 70%; display: block; }
-.inst-logo::before, .inst-logo::after { content: ""; position: absolute; left: 50%; width: 2px; margin-left: -1px; height: 2000px; background: var(--lc); pointer-events: none; }
-.inst-logo::before { bottom: 100%; }
-.inst-logo::after { top: 100%; }
-.inst-gap { background: linear-gradient(var(--lc), var(--lc)) center / 2px 100% no-repeat; box-shadow: none; }
-.edu > li, [id$="affiliation"] .rows > li { position: relative; overflow: clip; overflow-clip-margin: 1px; }
-.edu > li:first-child .inst-logo::before, [id$="affiliation"] .rows > li:first-child .inst-logo::before,
-.edu > li:last-child .inst-logo::after, [id$="affiliation"] .rows > li:last-child .inst-logo::after { content: none; }
-.edu > li:nth-child(2), [id$="affiliation"] .rows > li:nth-child(2) { --k: .75; }
-.edu > li:nth-child(3), [id$="affiliation"] .rows > li:nth-child(3) { --k: .55; }
-.edu > li:nth-child(n+4) { --k: .4; }
+.inst-gap { background: transparent; box-shadow: none; }
+.edu, [id$="affiliation"] .rows { position: relative; }
+.edu::before, [id$="affiliation"] .rows::before {
+  content: ""; position: absolute; left: var(--l-x, 0); top: var(--l-top, 0); width: 2px; height: var(--l-h, 0); margin-left: -1px; pointer-events: none;
+  background: linear-gradient(to bottom, var(--gilt), color-mix(in srgb, var(--gilt) 35%, transparent));
+}
+.edu > li, [id$="affiliation"] .rows > li { position: relative; }
 /* the current post: a thin gold ring */
 [id$="affiliation"] .rows > li:first-child .inst-logo { box-shadow: inset 0 0 0 1px var(--rule), 0 0 0 1.5px var(--gilt); }
 @media (hover: hover) { a.inst-logo:hover { transform: translateY(-1px); } }
