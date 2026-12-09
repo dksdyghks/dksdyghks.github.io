@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 
 HERE = Path(__file__).parent
 SITE = Path('/home/user/dksdyghks.github.io')
-CROP = (180, 262, 880, 1195)         # the snow portrait: head, gloves and shoulders among the frosted trees; 700 x 933 = 3:4
+CROP = (55, 125, 1001, 1386)         # the snow portrait with room around it: the frosted trees frame him; 946 x 1261 = 3:4
 
 src = Image.open(HERE / 'photo-src.jpg').convert('RGB')
 card = src.crop(CROP)
