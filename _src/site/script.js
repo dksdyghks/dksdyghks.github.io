@@ -604,6 +604,7 @@
     function unbreak(box) {
       made = made.filter(function (m) {
         if (!box.contains(m[0])) return true;
+        if (m[2] === 'row') { m[0].classList.remove('fb-row'); return false; }
         var br = m[0], par = br.parentNode; if (m[1]) m[1].classList.remove('bol');
         if (par) { par.removeChild(br); par.normalize(); }
         return false;
@@ -638,6 +639,7 @@
       var X0 = Infinity, X1 = -Infinity;
       nodes.forEach(function (n) { for (var i = 0; i < n.data.length; i++) if (n.data[i].trim()) { var r = charRect(n, i); if (r) { X0 = Math.min(X0, r.left); X1 = Math.max(X1, r.right); } } });
       el.querySelectorAll('.badge, .h-n').forEach(function (x) { X1 = Math.max(X1, x.getBoundingClientRect().right); });
+      X1 = Math.max(X1, el.getBoundingClientRect().right - parseFloat(cs.paddingRight));  // (with any separator drawn after it)
       cands.forEach(function (c) {
         if (c.b) { c.xs = c.b.getBoundingClientRect().left; var r = charRect(c.n, 0); c.xe = r ? r.left : c.xs; }
         else { var q = charRect(c.n, c.i); c.xs = q ? q.left : 0; c.xe = q ? q.right : 0; }
@@ -684,6 +686,7 @@
         else { var rest = c.n.splitText(c.i + 1); rest.parentNode.insertBefore(br, rest); mine.push([br, null]); }
       });
       made = made.concat(mine);
+      if (box === par) { el.classList.add('fb-row'); made.push([el, null, 'row']); }  // (a broken item in a row takes the row's width)
       if (lines(el).length !== fin.l) unbreak(el); else dots(el);
     }
     // a separator dot never ends a line: where what follows it has gone down, the dot is made clear (it keeps its width)

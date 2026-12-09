@@ -556,6 +556,13 @@ def view(lang):
         pg = pages if ko else 'pp. ' + pages.replace('-', '–')
         role = 'sole' if not ka else ('corr' if ka.endswith('안요환') else 'first')
         authors = (ka if ko else ea) if ka else P['name']
+        au_title = ''
+        if not ko and ka:  # four or more authors (English): the first author, "et al.", and the owner ("JeongHeum Jo et al. & Yohan Ahn")
+            names = [x.strip() for x in re.split(r',\s*|\s*&\s*', authors) if x.strip()]
+            if len(names) >= 4:
+                au_title = f' title="{e(", ".join(names[:-1]) + " & " + names[-1])}"'
+                me = P['name']
+                authors = f'{me} et al.' if names[0] == me else f'{names[0]} et al. & {me}'
         if not ko:  # keep each person's name on one line
             authors = ''.join(p if re.fullmatch(r',\s*', p) else ' &\u00a0' if re.fullmatch(r'\s*&\s*', p)
                               else p.replace(' ', '\u00a0') for p in re.split(r'(,\s*|\s*&\s*)', authors))
@@ -567,7 +574,7 @@ def view(lang):
         extra = (f'<span class="badge">{e(kci)}</span>' if kci else '') + (f'<span class="badge">{e(fund_txt)}</span>' if fund_txt else '')
         items.append(f'<li class="pub"><span class="when">{ym(*date)}</span><div>'
                      f'<h3 class="ttl">{title}</h3>'
-                     f'<p class="by"><span class="au">{glue(authors, ROLE_TXT[role][0 if ko else 1])}</span>{jv}{extra}</p>'
+                     f'<p class="by"><span class="au"{au_title}>{glue(authors, ROLE_TXT[role][0 if ko else 1])}</span>{jv}{extra}</p>'
                      '</div></li>')
     card('papers', f'<ol class="rows pubs">{"".join(items)}</ol>', len(items))
 

@@ -1,11 +1,11 @@
 The files in this folder are cut-down copies (only the letters the page uses) of the fonts below.
 Each is a Modified Version under the SIL Open Font License 1.1 and carries its own family name.
 
-sign-ko.*.woff2  (family "Yohan Sign KO"): a cut of Nanum Brush Script
-  Copyright © 2010 NHN Corporation. All rights reserved. Font designed by Sandoll Communications Inc.
+name-ko.*.woff2  (family "Yohan Name KO"): a cut of Noto Serif KR Light
+  (c) 2017-2024 Adobe (http://www.adobe.com/).
 
-sign-en.*.woff2  (family "Yohan Sign EN"): a cut of Kaushan Script
-  Copyright (c) 2011, Pablo Impallari (www.impallari.com|impallari@gmail.com),Copyright (c) 2011, Igino Marini. (www.ikern.com|mail@iginomarini.com),with Reserved Font Name Kaushan Script.
+name-en.*.woff2  (family "Yohan Name EN"): a cut of Cormorant Garamond Medium
+  Copyright 2015 The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)
 
 serif-ko-*.woff2  (family "Noto Serif KR"): a cut of Noto Serif KR
   (c) 2017-2024 Adobe (http://www.adobe.com/).
