@@ -513,13 +513,17 @@ def view(lang):
             term_name = (lambda y, t: f'{y}학년도 {t}학기') if ko else (lambda y, t: f'{"Spring" if t == 1 else "Fall"} {y}')
             total, top = sum(c for _, c in TERMS), max(c for _, c in TERMS)
             nw = lambda t: f'<span class="nw">{e(t)}</span>'
-            summary = ' · '.join(nw(t) for t in ((f'{TERMS[0][0][0]}~{TERMS[-1][0][0]}학년도', f'{len(TERMS)}개 학기', f'총 {total}학점') if ko else
-                                                  (f'{TERMS[0][0][0]} ~ {TERMS[-1][0][0]}', f'{len(TERMS)} semesters', f'{total} credits')))
+            # the dot rides at the end of the piece before it, so a line can break after a dot but never start with one
+            parts = ((f'{TERMS[0][0][0]}~{TERMS[-1][0][0]}학년도', f'{len(TERMS)}개 학기', f'총 {total}학점') if ko else
+                     (f'{TERMS[0][0][0]} ~ {TERMS[-1][0][0]}', f'{len(TERMS)} semesters', f'{total} credits'))
+            dot = '<span class="dot" aria-hidden="true">·</span>'
+            summary = ' '.join(f'<span class="nw">{e(t)}{dot if k < len(parts) - 1 else ""}</span>' for k, t in enumerate(parts))
             chart = ''
             # the course taught in English says so after its name, in small quiet text: no mark to decode, no note below
             en_tag = (f'<abbr class="c-en" title="{e("영어강의" if ko else "Taught in English")}" aria-hidden="true">EN</abbr>'
                       f'<span class="vh"> ({e("영어강의" if ko else "taught in English")})</span>')
-            pills = ''.join(f'<li>{e(t)}{en_tag if j in TEACH_EN else ""}</li>' for j, t in enumerate(TEACHING[lang]))
+            # in dictionary order: 가나다 in Korean, ABC in English (Hangul syllables sort in 가나다 order by code point)
+            pills = ''.join(f'<li>{e(t)}{en_tag if j in TEACH_EN else ""}</li>' for j, t in sorted(enumerate(TEACHING[lang]), key=lambda x: x[1].casefold()))
             courses = (f'<div class="courses"><div class="courses-top"><p class="courses-head">{e(L["teaching"])}</p>'
                        f'<p class="courses-when">{summary}</p></div>{chart}<ul class="course-list">{pills}</ul>'
                        '</div>')

@@ -543,7 +543,7 @@
     }
     function lonely(ls) { return ls.length > 1 && !/\s/.test(ls[ls.length - 1]); }
     function fit(el) {
-      el.style.letterSpacing = ''; el.style.fontSize = '';
+      el.style.letterSpacing = ''; el.style.fontSize = ''; el.classList.remove('sub-inline');
       if (!el.offsetParent) return;
       var ls = lines(el); if (ls.length < 2) return;
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, n = ls.length;
@@ -554,6 +554,16 @@
         if (lines(el).length < n) return;
       }
       el.style.letterSpacing = ''; el.style.fontSize = '';
+      // a "―부제―" that opens its own line on a phone may run on after the main title instead, where that alone saves a line
+      if (el.querySelector('.sub.dash') && getComputedStyle(el.querySelector('.sub.dash')).display === 'block') {
+        el.classList.add('sub-inline');
+        for (k = 0; k < st.length; k++) {
+          el.style.fontSize = st[k][1] === 1 ? '' : (fs * st[k][1]) + 'px';
+          el.style.letterSpacing = (base + st[k][0]).toFixed(3) + 'em';
+          if (lines(el).length < n) return;
+        }
+        el.classList.remove('sub-inline'); el.style.letterSpacing = ''; el.style.fontSize = '';
+      }
       if (!lonely(ls)) return;
       // the word before goes down with it: the space between them becomes a no-break space (undone on the next fit)
       var c = ls.cut; if (!c) return;
@@ -576,7 +586,119 @@
         d.classList.toggle('eol', !!(b && b.top > a.top + 4));
       });
     }
-    function run(box) { unglue(box); box.querySelectorAll(SEL).forEach(fit); box.querySelectorAll('.by').forEach(seps); }
+    // Meta lines (a venue or institution, a journal with its volume and pages, the authors, the course summary, a section title
+    // in the left column of a wide screen): where each line breaks is chosen, not left to chance. Every place the line may break
+    // is measured once, and of all the ways to set the text in the fewest lines, the one that breaks at the most natural places
+    // is taken: after a comma or before a parenthesis, after the journal's name, before a role label ("· Presenter", which then
+    // starts its line without the dot); never after "of" or "Vol.", seldom inside a name ("Air Force | Academy"), and never
+    // leaving one word, or a page range alone, on the last line.
+    var META = '.sub-line, .by > .jv, .by > .au, .courses-when, .h-wrap > .h';
+    var FN = /^(of|and|the|for|on|in|at|to|a|an|by|with|under|from|et|&|~|–|—)$/i, NUM = /^(Vol|No|pp|p)\.$/;
+    var made = [];
+    function charRect(n, i) { rng.setStart(n, i); rng.setEnd(n, i + 1); return rng.getClientRects()[0]; }
+    function texts(el) {
+      var out = [], tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n;
+      while ((n = tw.nextNode())) if (!n.parentElement.closest('.vh')) out.push(n);
+      return out;
+    }
+    function unbreak(box) {
+      made = made.filter(function (m) {
+        if (!box.contains(m[0])) return true;
+        var br = m[0], par = br.parentNode; if (m[1]) m[1].classList.remove('bol');
+        if (par) { par.removeChild(br); par.normalize(); }
+        return false;
+      });
+      box.querySelectorAll('.dot.eol').forEach(function (d) { d.classList.remove('eol'); });
+    }
+    function brk(el) {
+      el.style.letterSpacing = '';
+      if (!el.offsetParent || !/^(block|list-item|flow-root)$/.test(getComputedStyle(el).display)) return;
+      var n0 = lines(el).length; if (n0 < 2) return;
+      var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, k;
+      for (k = 1; k <= 2; k++) { el.style.letterSpacing = (base - 0.01 * k).toFixed(3) + 'em'; if (lines(el).length < n0) return dots(el); }
+      el.style.letterSpacing = '';
+      // the room a line has: the element's own, or, for an item in a wrapping row, the row's
+      var par = el.parentElement, pcs = getComputedStyle(par), box = /flex/.test(pcs.display) ? par : el, bcs = getComputedStyle(box);
+      var W = box.clientWidth - parseFloat(bcs.paddingLeft) - parseFloat(bcs.paddingRight);
+      var nodes = texts(el), full = '', cands = [], at = new Map();
+      nodes.forEach(function (n) {
+        var wrap = !/nowrap|pre/.test(getComputedStyle(n.parentElement).whiteSpace);
+        for (var i = 0; i < n.data.length; i++) if (wrap && n.data[i] === ' ') cands.push({ n: n, i: i, g: full.length + i });
+        at.set(n, full.length); full += n.data;
+      });
+      el.querySelectorAll('.badge').forEach(function (b) {
+        if (!/·/.test(getComputedStyle(b, '::before').content)) return;
+        var t = texts(b)[0]; if (t) cands.push({ b: b, n: t, i: 0, g: at.get(t) });
+      });
+      if (!cands.length) return;
+      cands.sort(function (a, b) { return a.g - b.g || (a.b ? 1 : -1); });
+      // one long line, to measure where each place falls
+      var keep = el.getAttribute('style') || '';
+      el.style.width = 'max-content'; el.style.maxWidth = 'none'; el.style.flex = 'none';
+      var X0 = Infinity, X1 = -Infinity;
+      nodes.forEach(function (n) { for (var i = 0; i < n.data.length; i++) if (n.data[i].trim()) { var r = charRect(n, i); if (r) { X0 = Math.min(X0, r.left); X1 = Math.max(X1, r.right); } } });
+      el.querySelectorAll('.badge, .h-n').forEach(function (x) { X1 = Math.max(X1, x.getBoundingClientRect().right); });
+      cands.forEach(function (c) {
+        if (c.b) { c.xs = c.b.getBoundingClientRect().left; var r = charRect(c.n, 0); c.xe = r ? r.left : c.xs; }
+        else { var q = charRect(c.n, c.i); c.xs = q ? q.left : 0; c.xe = q ? q.right : 0; }
+        var pw = (full.slice(0, c.g).match(/(\S+)\s*$/) || ['', ''])[1], nw = (full.slice(c.b ? c.g : c.g + 1).match(/^\s*(\S+)/) || ['', ''])[1];
+        var prevEl = c.i === 0 && !c.b ? c.n.previousSibling : null;
+        c.pen = c.b ? 0.5
+          : NUM.test(pw) || /^\d/.test(nw) && /^(Vol|No|pp)\.?$/.test(pw) ? 9
+          : prevEl && prevEl.nodeType === 1 && prevEl.classList.contains('jr') ? 0
+          : /^(No|pp)\.$|^제\d/.test(nw) && /\d[권호집]?,?$/.test(pw) ? 3
+          : /[,;:)]$/.test(pw) || /^\(/.test(nw) ? 0
+          : /·$/.test(pw) || prevEl && prevEl.nodeType === 1 && prevEl.querySelector && prevEl.querySelector('.dot') ? 0.8
+          : FN.test(pw) ? 4
+          : /^[A-Z(]/.test(pw) && /^[A-Z(]/.test(nw) ? 2.5
+          : /^\d/.test(pw) && /^[a-z가-힣]/.test(nw) ? 6
+          : 1;
+      });
+      el.setAttribute('style', keep);
+      // the fewest lines first, then the least awkward breaks
+      var m = cands.length, best = [{ l: 0, p: 0, j: -1 }];
+      var start = function (j) { return j === 0 ? X0 : cands[j - 1].xe; }, end = function (k) { return k === m + 1 ? X1 : cands[k - 1].xs; };
+      for (var kk = 1; kk <= m + 1; kk++) {
+        var b = null;
+        for (var j = 0; j < kk; j++) {
+          if (!best[j]) continue;
+          var wdt = end(kk) - start(j); if (wdt > W + 0.5) continue;
+          var p = best[j].p;
+          if (kk <= m) p += cands[kk - 1].pen + (W - wdt) / W * 1.5;
+          else if (j > 0 && !cands[j - 1].b) {  // the last line: one word (or one unbreakable piece) alone is the worst
+            var words = 1; for (var q = j; q < m; q++) if (!cands[q].b) words++;
+            if (words === 1) p += 5;
+          }
+          var l = best[j].l + 1;
+          if (!b || l < b.l || l === b.l && p < b.p - 1e-6) b = { l: l, p: p, j: j };
+        }
+        best[kk] = b;
+      }
+      var fin = best[m + 1]; if (!fin) return;
+      var cuts = []; for (var c2 = fin.j; c2 > 0; c2 = best[c2].j) cuts.push(cands[c2 - 1]);
+      if (fin.l > n0) return;
+      var mine = [];
+      cuts.forEach(function (c) {
+        var br = document.createElement('br'); br.className = 'fb';
+        if (c.b) { c.b.parentNode.insertBefore(br, c.b); c.b.classList.add('bol'); mine.push([br, c.b]); }
+        else { var rest = c.n.splitText(c.i + 1); rest.parentNode.insertBefore(br, rest); mine.push([br, null]); }
+      });
+      made = made.concat(mine);
+      if (lines(el).length !== fin.l) unbreak(el); else dots(el);
+    }
+    // a separator dot never ends a line: where what follows it has gone down, the dot is made clear (it keeps its width)
+    function dots(el) {
+      el.querySelectorAll('.dot').forEach(function (d) {
+        var a = d.getBoundingClientRect(), tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, nx = null, i;
+        tw.currentNode = d.lastChild || d;
+        while (!nx && (n = tw.nextNode())) for (i = 0; i < n.data.length; i++) if (n.data[i].trim()) { nx = charRect(n, i); break; }
+        d.classList.toggle('eol', !!(nx && nx.top > a.top + 4));
+      });
+    }
+    function run(box) {
+      unglue(box); unbreak(box);
+      box.querySelectorAll(SEL).forEach(fit); box.querySelectorAll(META).forEach(brk); box.querySelectorAll('.by').forEach(seps);
+    }
     var boxes = [].slice.call(document.querySelectorAll('.stack'));
     if (!boxes.length) return;
     if (window.ResizeObserver) {
