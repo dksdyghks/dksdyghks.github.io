@@ -407,8 +407,11 @@ button { font: inherit; }
   position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10;
   background: var(--bg);  /* opaque: nothing scrolling underneath shows through as a smudge */
   border-bottom: 1px solid var(--rule);
-  /* its own compositing layer: Safari on iPad otherwise leaves the bar's edge behind as a line while it slides and sticks */
-  -webkit-transform: translateZ(0); transform: translateZ(0); -webkit-backface-visibility: hidden; backface-visibility: hidden;
+}
+/* its own compositing layer, on iPhone and iPad only: Safari there otherwise leaves the bar's edge behind as a line while it slides and sticks.
+   (Chrome on Android is left alone: with the forced layer the bar fell behind the address bar as it slid in and out) */
+@supports (-webkit-touch-callout: none) {
+  .nav { -webkit-transform: translateZ(0); transform: translateZ(0); -webkit-backface-visibility: hidden; backface-visibility: hidden; }
 }
 .nav-in { max-width: var(--wrap); margin: 0 auto; padding-left: var(--gutter-l); padding-right: var(--gutter-r); height: var(--nav-h); display: flex; align-items: center; }
 .nav-links { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -959,6 +962,17 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   html { font-size: 96.875%; }
   .ttl .sub.dash { display: block; }   /* "―부제―" always opens its own line, never left hanging after the main title */
   .ttl .sp:has(+ .sub.dash) { display: none; }
+}
+
+/* ---------- the menu bar on a phone: it stands clear of the page that scrolls under it ---------- */
+/* a soft shade under the bar (the bar and the page share one colour, so without it the bar sank into the text) */
+.nav { box-shadow: 0 8px 18px -12px rgb(40 32 20 / 0.28); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .nav { box-shadow: 0 10px 22px -12px rgb(0 0 0 / 0.85); } }
+:root[data-theme="dark"] .nav { box-shadow: 0 10px 22px -12px rgb(0 0 0 / 0.85); }
+@media print { .nav { box-shadow: none; } }
+@media (max-width: 760px) {
+  /* the menu words a little larger and darker than the 3% smaller page type: they are what you reach for while scrolling */
+  .nav-links a { font-size: 0.9375rem; padding: 7px 11px; color: var(--ink-2); }
 }
 
 /* hidden doors: PIN box and the app frame (both themes) */
