@@ -57,7 +57,7 @@ AFFILIATION = [  # (start, end or None while current, ko org, ko dept, en org, e
 # ko org of the row -> (ko parent, en parent, [(ko unit, ko dept, en unit, en dept)])
 AFFIL_GROUP = {'중앙선거관리위원회': ('중앙선거관리위원회', 'National Election Commission', [
     ('선거연수원', '제도연구부', 'Korea Civic Education Institute for Democracy', 'Electoral Systems Research Division', '선거연수원', 'Korea Civic Education Institute for Democracy')]),
-               '국회입법조사처': ('국회', 'National Assembly', [
+               '국회입법조사처': (None, None, [  # (no parent row: the two posts each with its own logo on the line)
     ('입법조사처', '기획법무담당관실', 'Research Service', 'Planning and Legal Affairs Division', '국회입법조사처', 'National Assembly Research Service'),
     ('예산정책처', '총무담당관실', 'Budget Office', 'General Affairs Division', '국회예산정책처', 'National Assembly Budget Office')])}
 THESES = [  # newest first
@@ -475,7 +475,7 @@ def view(lang):
     def inst_block(kor, org, dep, ko):
         if kor in AFFIL_GROUP:
             pk, pe, units = AFFIL_GROUP[kor]
-            if not inst_logo(pk, ko):  # (no logo for the parent yet: each post its own row with its own logo, as before)
+            if pk is None or not inst_logo(pk, ko):  # (no logo for the parent yet: each post its own row with its own logo, as before)
                 return ''.join(f'<div class="inst inst-one">{inst_logo(fk, ko)}<div class="inst-t"><p class="ttl sm">{e(fk if ko else fe)}</p><p class="sub-line">{e(b if ko else d)}</p></div></div>'
                                for a, b, c, d, fk, fe in units)
             # the parent's logo and name, then under it, in the text column, each post with its own logo (the later one first)
