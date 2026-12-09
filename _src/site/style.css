@@ -882,4 +882,12 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* 강의: the summary sits right beside its heading, not across the whole width */
 .courses-top { justify-content: flex-start; column-gap: 14px; }
 /* the earliest post's start year: under the last row at the right, alone (no rule drawn to it) */
-.tl-mark.tl-end { top: calc(100% + 10px); transform: none; background: none; }
+.tl-mark.tl-end { top: calc(100% + 10px); transform: none; background: none !important; }  /* (over the grain rule too: no tile behind it) */
+
+/* the years on the right joined to one another by a very faint dotted line (학력 2020·2018·2014, 소속 2023·2021·2020): from
+   under each row's year down to the next one, the last row's down to the year alone beneath it */
+:is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark)::before {
+  content: ""; position: absolute; z-index: 0; right: 13px; top: 12px; bottom: 12px; width: 2px; pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--faint) 42%, transparent) 0.8px, transparent 1.1px) 0 0 / 2px 5px repeat-y;
+}
+:is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-end)::before { bottom: -6px; }
