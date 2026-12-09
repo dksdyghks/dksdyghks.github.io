@@ -35,7 +35,7 @@ STATEMENT = {
     'ko': ('', '', ''),  # 한국어 화면에는 소개 문단을 두지 않는다
     'en': ('', '', ''),  # no statement in the English view either
 }
-TEACH_TERMS = {'ko': '2023학년도 1학기~2026학년도 2학기', 'en': 'Spring 2023 – Fall 2026'}  # the terms taught, once for all the courses
+TERMS = [((2023, 1), 9), ((2023, 2), 9), ((2024, 1), 9), ((2024, 2), 9), ((2025, 1), 9), ((2025, 2), 9), ((2026, 1), 9), ((2026, 2), 6)]  # (year, term): credits taught
 TEACHING = {
     'ko': ['법학개론', '융합캡스톤', '행정법', '항공우주법', '헌법과 민주시민'],
     'en': ['Introduction to Law', 'Capstone Design', 'Administrative Law', 'Aviation and Space Law', 'Constitutional Law'],
@@ -243,7 +243,7 @@ TEACH_EN = {0}  # course indexes also taught in English (법학개론)
 AUTHOR_ROLE = {'sole': ('단독', 'Sole author'), 'first': ('주저자', 'First author'), 'corr': ('교신저자', 'Corresponding author')}
 
 LABELS = {
-    'ko': dict(intro='소개', teaching='강의과목', education='학력', affiliation='소속', theses='학위논문',
+    'ko': dict(intro='소개', teaching='강의', education='학력', affiliation='소속', theses='학위논문',
                papers='연구논문', projects='연구과제/보고서', talks='학술대회 발표/토론', awards='수상',
                nav_talks='학술대회', nav_projects='연구과제', lang='언어', contents='목차', fields='연구분야'),
     'en': dict(intro='Introduction', teaching='Teaching', education='Education', affiliation='Career', theses='Theses',
@@ -475,7 +475,15 @@ def view(lang):
         org, dep = (kor, kdep) if ko else (eor, edep)
         courses = ''
         if i == 0:
-            courses = (f'<div class="courses"><p class="courses-head">{e(L["teaching"])}<span class="courses-when">{e(TEACH_TERMS[lang])}</span></p><ul class="course-list">' +
+            term_name = (lambda y, t: f'{y}학년도 {t}학기') if ko else (lambda y, t: f'{"Spring" if t == 1 else "Fall"} {y}')
+            total = sum(c for _, c in TERMS)
+            terms_span = (f'{term_name(*TERMS[0][0])}~{term_name(*TERMS[-1][0])} · 총 {total}학점' if ko else
+                          f'{term_name(*TERMS[0][0])} – {term_name(*TERMS[-1][0])} · {total} credits')
+            # (each term: its year and term on top, the credits under it)
+            terms = '<ol class="terms">' + ''.join(
+                f'<li title="{e(term_name(y, t))} {c}{"학점" if ko else " credits"}"><span class="t-y">{f"{y}-{t}" if ko else ("Sp" if t == 1 else "Fa") + f" {y}"}</span>'
+                f'<span class="t-c">{c}{"학점" if ko else " cr."}</span></li>' for (y, t), c in TERMS) + '</ol>'
+            courses = (f'<div class="courses"><p class="courses-head">{e(L["teaching"])}<span class="courses-when">{e(terms_span)}</span></p>{terms}<ul class="course-list">' +
                        ''.join('<li>' + (f'<span class="c-t">{e(t)}<span class="badge" title="영어강의" aria-label="영어강의">EN</span></span>' if (ko and j in TEACH_EN) else e(t)) + '</li>'
                                for j, t in enumerate(TEACHING[lang])) + '</ul></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
