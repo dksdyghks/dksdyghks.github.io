@@ -39,7 +39,7 @@
   --wrap: 1000px;
   --nav-h: 64px;
   --radius: 20px;
-  --date-col: 168px;
+  --date-col: 120px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -400,9 +400,9 @@ button { font: inherit; }
   scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--nav-h) + 20px);
 }
 .hero { scroll-margin-top: 0; }
-.h { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; font-family: var(--f-serif-ko); font-size: 1.5rem; font-weight: 600; letter-spacing: -0.03em; color: var(--ink); }
+.h { display: flex; align-items: center; gap: 10px; margin-bottom: 26px; font-family: var(--f-serif-ko); font-size: 1.75rem; font-weight: 600; letter-spacing: -0.03em; color: var(--ink); }
 #view-en .h { font-family: var(--f-serif-en); font-size: 1.5625rem; letter-spacing: -0.01em; }
-.h::before { content: ""; flex: none; width: 4px; height: 0.8em; border-radius: 2px; background: var(--mark); }
+.h-en { display: block; margin-bottom: 4px; font-family: var(--f-serif-en); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gilt); }
 
 .ttl { font-size: 1.0625rem; font-weight: 600; line-height: 1.5; letter-spacing: -0.015em; color: var(--ink); }
 .ttl.sm { font-size: 1.0625rem; }  /* every list's titles share one size */
@@ -424,10 +424,9 @@ button { font: inherit; }
 .nw > .ext { margin-right: -32px; }
 /* (the link icon rides on the last word: no room is kept for it on every line, so each line runs to the edge) */
 .badge {
-  display: inline-block; margin-left: 6px; vertical-align: 1px; white-space: nowrap;
-  font-size: 0.75rem; font-weight: 600; line-height: 1; letter-spacing: 0; padding: 4px 8px; border-radius: 6px;
-  color: var(--ink-2); background: var(--card); box-shadow: inset 0 0 0 1px var(--rule);
+  display: inline; white-space: nowrap; font-size: 0.8125rem; font-weight: 500; letter-spacing: 0; color: var(--faint);
 }
+.badge::before { content: "·"; margin: 0 6px; color: var(--faint); }
 
 /* Dated rows: one grammar for appointments, articles, projects, talks and awards */
 .rows > li { display: grid; grid-template-columns: var(--date-col) minmax(0, 1fr); gap: 20px; padding-block: 16px; border-bottom: 1px solid var(--rule); }
@@ -466,7 +465,8 @@ button { font: inherit; }
 }
 .course-list li::before { content: ""; flex: none; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .4; }
 #view-en .course-list li { font-family: var(--f-serif-en); letter-spacing: 0; }
-.course-list .badge { margin-left: -3px; padding: 2px 5px; border-radius: 4px; font-family: var(--f-sans); font-size: 0.625rem; font-weight: 600; letter-spacing: 0; color: var(--muted); background: var(--card); box-shadow: none; }
+.course-list .badge::before { content: none; }
+.course-list .badge { display: inline-block; white-space: nowrap; line-height: 1.5; margin-left: -3px; padding: 2px 5px; border-radius: 4px; font-family: var(--f-sans); font-size: 0.625rem; font-weight: 600; letter-spacing: 0; color: var(--muted); background: var(--card); box-shadow: none; }
 
 /* Articles */
 .pub .sub { font-weight: 500; font-size: 0.9375rem; color: var(--muted); }
@@ -476,11 +476,10 @@ button { font: inherit; }
 #view-ko .pubs .sub { font-family: var(--f-serif-ko); font-weight: 400; }
 .laurel { width: 1.35em; height: 1.35em; vertical-align: -0.32em; margin-right: 6px; color: var(--gilt); }
 .ttl .sp { word-spacing: 4px; }
-/* an article's subtitle always starts its own line (the gap before it becomes a line break); every line is filled to
-   the edge before the next begins */
+/* an article's subtitle follows its title on the same line where it fits whole, and otherwise starts the next line
+   (it moves as one piece); every line is filled to the edge before the next begins */
 .ttl, .edu-ttl { text-wrap: wrap; }
-#view-ko .pubs .ttl .sp { display: block; height: 2px; }
-#view-ko .pubs .ttl .sub { display: inline-block; max-width: 100%; }  /* the gap before a subtitle; it disappears when the subtitle starts a new line */
+#view-ko .pubs .ttl .sub { display: inline-block; max-width: 100%; }
 .by { margin-top: 6px; font-size: 0.9375rem; color: var(--ink-2); }
 /* one line of text, not a row of boxes: '국고 연구비 지원' and the rest wrap word by word, so nothing drops whole to the next line
    while room is left at the end of this one (the kept-together pieces are only 권호+badge and the pages) */
@@ -551,13 +550,10 @@ button { font: inherit; }
   .main { padding-left: 0; padding-right: 0; padding-block: 10px 0; }
   .stack { gap: 10px; }
   .card { padding: 30px 20px 28px; border-radius: 0; box-shadow: none; scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--nav-h) + 1px); }
-  .h { font-size: 1.3125rem; margin-bottom: 18px; }
+  .h { font-size: 1.5rem; margin-bottom: 20px; }
   #view-en .h { font-size: 1.375rem; }
   .rows > li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .edu > li { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .meta .fdot { display: none; }
-  .meta .fund { display: block; }
-  .meta .fund::before { content: none; }
 }
 @media (max-width: 520px) {
   .hero-in { padding-block: 16px 40px; }
@@ -611,7 +607,7 @@ button { font: inherit; }
   .layout { display: block; }
   .stack { gap: 0; }
   .card { box-shadow: none; padding: 12pt 0; border-radius: 0; border-bottom: 1px solid #CCCCCC; }
-  .h::before { background: #000000; }
+  .h-en { color: #000000; }
   .h { break-after: avoid; page-break-after: avoid; }
   .rows > li, .edu > li { break-inside: avoid; }
   .rows > li, .pubs > li { padding-block: 11px; }
@@ -621,3 +617,10 @@ button { font: inherit; }
 
 /* the count beside a heading */
 .h-n { align-self: center; margin-left: 2px; padding: 1px 9px; border-radius: 999px; font-family: var(--f-sans); font-size: 0.8125rem; font-weight: 600; line-height: 1.6; letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--chip); }
+
+/* ---------- hero: a larger photo on a wide screen; its bottom fades into the page instead of ending in an edge ---------- */
+@media (min-width: 1024px) { .photo { width: 184px; height: 245px; border-radius: 22px; } .hero-in { padding-block: 28px 76px; } }
+.hero-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 72px; z-index: 0; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 30%, transparent) 60%, color-mix(in srgb, var(--bg) 70%, transparent)); }
+@media (max-width: 760px) { .hero-fade { height: 48px; } }
+@media print { .hero-fade { display: none; } }

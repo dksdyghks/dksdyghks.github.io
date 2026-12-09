@@ -248,6 +248,10 @@ LABELS = {
                nav_talks='Conferences', nav_projects='Projects', lang='Language', contents='Contents', fields='Research Fields'),
 }
 
+# the small English line over each Korean section title
+H_EN = dict(education='Education', affiliation='Appointments', papers='Journal Articles', projects='Research Projects',
+            talks='Conferences', awards='Awards')
+
 # ---------------------------------------------------------------- render
 DOI = {
     '우리나라 중대재해처벌 관련 법제의 개선방안 연구:': '10.22809/nars.2021.13.1.003',
@@ -413,7 +417,7 @@ def view(lang):
     s2 = f'<p class="s2">{e(s2a)}<br class="br-t"><strong>{e(s2b)}</strong></p>' if s2b else ''
     if s1 or s2:
         w(f'<div class="stmt">{f"<p class=\"s1\">{br(s1)}</p>" if s1 else ""}{s2}</div>')
-    w('</div></div></header>')
+    w('</div></div><div class="hero-fade" aria-hidden="true"></div></header>')
 
     # pill bar (tablet and phone)
     w(f'<nav class="nav" aria-label="{L["contents"]}"><div class="nav-in"><div class="nav-links">' +
@@ -426,7 +430,8 @@ def view(lang):
 
     def card(key, body, n=None):
         cnt = f'<span class="h-n" aria-label="{n}{"건" if ko else ""}">{n}</span>' if n else ''  # how many, beside the heading
-        w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><h2 class="h" id="{sid(key)}-h">{e(L[key])}{cnt}</h2>{body}</section>')
+        eyebrow = f'<span class="h-en" aria-hidden="true">{e(H_EN[key])}</span>' if ko else ''
+        w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h">{eyebrow}<h2 class="h" id="{sid(key)}-h">{e(L[key])}{cnt}</h2>{body}</section>')
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
@@ -498,12 +503,11 @@ def view(lang):
         fund_txt = (fund[0] if ko else fund[1]) if fund else None
         # journal, volume and pages share one run of text, so a narrow screen never leaves the page numbers alone on a line
         # (the funding: on its own line on a phone, after a dot on a wider screen)
-        meta = [f'<span class="jr">{e(j)}</span> {glue(v, kci, DOT)} <span class="nw pg">{e(pg)}{f"<span class=\"fdot\">{DOT}</span>" if fund_txt else ""}</span>']
-        if fund_txt:
-            meta.append(f'<span class="fund">{e(fund_txt)}</span>')
+        meta = [f'<span class="jr">{e(j)}</span> {glue(v, None, DOT)} <span class="nw pg">{e(pg)}</span>']
+        extra = (f'<span class="badge">{e(kci)}</span>' if kci else '') + (f'<span class="badge">{e(fund_txt)}</span>' if fund_txt else '')
         items.append(f'<li class="pub"><span class="when">{ym(*date)}</span><div>'
                      f'<h3 class="ttl">{title}</h3>'
-                     f'<p class="by">{glue(authors, ROLE_TXT[role][0 if ko else 1])}</p>'
+                     f'<p class="by">{glue(authors, ROLE_TXT[role][0 if ko else 1])}{extra}</p>'
                      '<p class="meta">' + ''.join(f'<span>{m}</span>' for m in meta) + '</p>'
                      '</div></li>')
     card('papers', f'<ol class="rows pubs">{"".join(items)}</ol>', len(items))
