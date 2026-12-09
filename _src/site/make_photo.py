@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 
 HERE = Path(__file__).parent
 SITE = Path('/home/user/dksdyghks.github.io')
-CROP = (616, 680, 1501, 1860)         # full figure with the mountains and the ice; 885 x 1180 = 3:4
+CROP = (300, 240, 1500, 1840)         # head and shoulders with the sunlit trees; 1200 x 1600 = 3:4
 
 src = Image.open(HERE / 'photo-src.jpg').convert('RGB')
 card = src.crop(CROP)

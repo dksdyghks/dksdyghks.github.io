@@ -897,4 +897,8 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-start) .inst-t { padding-right: 34px; }  /* (a long name keeps clear of it) */
 /* the boxes in a row the dots pass (학위논문, 강의) end before them: the years keep a lane of their own at the right */
 :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-theses, .courses) { margin-right: 30px; }
-@media (max-width: 760px) { :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-theses, .courses) { margin-right: 24px; } }
+/* on a phone the boxes take the full width and the dotted line runs behind them (each box is opaque and sits above it) */
+@media (max-width: 760px) {
+  :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-theses, .courses) { margin-right: 0; }
+  :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-thesis, .courses) { position: relative; z-index: 1; }
+}
