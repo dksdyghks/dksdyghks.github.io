@@ -478,16 +478,16 @@ def view(lang):
             term_name = (lambda y, t: f'{y}학년도 {t}학기') if ko else (lambda y, t: f'{"Spring" if t == 1 else "Fall"} {y}')
             total, top = sum(c for _, c in TERMS), max(c for _, c in TERMS)
             nw = lambda t: f'<span class="nw">{e(t)}</span>'
-            summary = ' · '.join(nw(t) for t in ((f'{term_name(*TERMS[0][0])}~{term_name(*TERMS[-1][0])}', f'{len(TERMS)}개 학기', f'총 {total}학점') if ko else
-                                                  (f'{term_name(*TERMS[0][0])} – {term_name(*TERMS[-1][0])}', f'{len(TERMS)} terms', f'{total} credits')))
+            summary = ' · '.join(nw(t) for t in ((f'{TERMS[0][0][0]}~{TERMS[-1][0][0]}학년도', f'{len(TERMS)}개 학기', f'총 {total}학점') if ko else
+                                                  (f'{TERMS[0][0][0]}–{TERMS[-1][0][0]}', f'{len(TERMS)} terms', f'{total} credits')))
             chart = ''
-            en_mark = '<sup class="fn" aria-hidden="true">*</sup>'
-            en_note = ('영어강의' if ko else 'Taught in English')
-            pills = ''.join(f'<li>{e(t)}{en_mark if j in TEACH_EN else ""}'
-                            f'{f"<span class=\"vh\"> ({e(en_note)})</span>" if j in TEACH_EN else ""}</li>' for j, t in enumerate(TEACHING[lang]))
+            # the course taught in English says so after its name, in small quiet text: no mark to decode, no note below
+            en_tag = (f'<abbr class="c-en" title="{e("영어강의" if ko else "Taught in English")}" aria-hidden="true">EN</abbr>'
+                      f'<span class="vh"> ({e("영어강의" if ko else "taught in English")})</span>')
+            pills = ''.join(f'<li>{e(t)}{en_tag if j in TEACH_EN else ""}</li>' for j, t in enumerate(TEACHING[lang]))
             courses = (f'<div class="courses"><div class="courses-top"><p class="courses-head">{e(L["teaching"])}</p>'
                        f'<p class="courses-when">{summary}</p></div>{chart}<ul class="course-list">{pills}</ul>'
-                       f'<p class="fn-note" aria-hidden="true"><sup class="fn">*</sup> {e(en_note)}</p></div>')
+                       '</div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
         # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.
         # The whole period stays in the row for a screen reader: .when, not shown)
