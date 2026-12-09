@@ -437,7 +437,10 @@ def view(lang):
     flag = taegukgi.svg(30, '태극기' if ko else 'Flag of the Republic of Korea')  # a small emblem above the name
     w('<div class="hero-grid"><div class="id">')
     w(f'<img class="photo" src="data:image/jpeg;base64,{PHOTO_B64}" alt="{e(P["name"])}" width="160" height="213" draggable="false">')
-    w(f'<div class="id-text">{flag}<h1 class="name">{e(P["name"])}</h1></div>'
+    # the name in the other language, small and spaced beneath it, after a short gold rule (a quiet second line, not a subtitle)
+    alt = PERSON['en' if ko else 'ko']['name']
+    alt_html = f'<p class="name-alt"><span class="vh">{e("영문 이름 " if ko else "Korean name ")}</span><span lang="{"en" if ko else "ko"}">{e(alt)}</span></p>'
+    w(f'<div class="id-text">{flag}<h1 class="name">{e(P["name"])}</h1>{alt_html}</div>'
       f'<div class="fields-block"><span class="fields-label" id="{sid("fields")}">{e(L["fields"])}</span>'
       f'<ul class="fields" aria-labelledby="{sid("fields")}">' + ''.join(f'<li>{e(f)}</li>' for f in P['fields']) + '</ul></div>')
     w('</div>')

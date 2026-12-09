@@ -50,7 +50,8 @@ class _Text(HTMLParser):
         if tag in self.VOID:
             return
         serif = {'stmt', 'h', 'ttl', 'edu-ttl', 'preamble', 'course-list'}  # statement, headings, work titles, preamble, courses
-        self.stack.append('serif' if serif & set(cls) else 'sign' if 'name' in cls else None)
+        serif |= {'name', 'name-alt'}  # (the name is set in the serif now, no longer in a brush signature)
+        self.stack.append('serif' if serif & set(cls) else None)
 
     def handle_endtag(self, tag):
         if tag not in self.VOID and self.stack:
@@ -122,8 +123,6 @@ def build(body_html):
     sets = {
         'serif-ko': ''.join(sorted(set(txt('ko', 'serif') + ASCII + PUNCT) - set('\n\t'))),
         'serif-en': ''.join(sorted(set(txt('en', 'serif') + ASCII + PUNCT) - set('\n\t'))),
-        'sign-ko': ''.join(sorted(set(txt('ko', 'sign').strip()))),
-        'sign-en': ''.join(sorted(set(txt('en', 'sign').strip()))),
     }
     key = hashlib.sha256((Path(__file__).read_text() + json.dumps(sets, ensure_ascii=False)).encode()).hexdigest()[:16]
     meta = OUT / 'build.json'
@@ -131,8 +130,6 @@ def build(body_html):
         files = json.loads(meta.read_text())['files']
     else:
         jobs = {
-            'sign-ko': lambda: _cut(_fetch('nanum-brush-sig.woff2'), sets['sign-ko'], 'Yohan Sign KO', 'Regular'),
-            'sign-en': lambda: _cut(_fetch('kaushan-sig.woff2'), sets['sign-en'], 'Yohan Sign EN', 'Regular'),
             # Noto Serif KR keeps its name: its only reserved name is 'Source', which it does not use
             'serif-ko-400': lambda: _cut((SRC / 'NotoSerifKR-400.ttf').read_bytes(), sets['serif-ko'], '', '', rename=False),
             'serif-ko-600': lambda: _cut((SRC / 'NotoSerifKR-600.ttf').read_bytes(), sets['serif-ko'], '', '', rename=False),
@@ -153,15 +150,13 @@ def build(body_html):
     face = lambda fam, k, w, disp: f'@font-face{{font-family:"{fam}";font-style:normal;font-weight:{w};font-display:{disp};src:url({u(k)}) format("woff2")}}'
     css = '\n'.join([
         '/* display faces served from this site (SIL OFL 1.1; notices in /fonts/home/LICENSE.txt) */',
-        face('Yohan Sign KO', 'sign-ko', 400, 'block'),
-        face('Yohan Sign EN', 'sign-en', 400, 'block'),
         face('Noto Serif KR', 'serif-ko-400', 400, 'swap'),
         face('Noto Serif KR', 'serif-ko-600', 600, 'swap'),
         face('Yohan Serif EN', 'serif-en-400', 400, 'swap'),
         face('Yohan Serif EN', 'serif-en-600', 600, 'swap'),
     ]) + '\n'
-    # the two signatures are tiny and invisible until loaded, so they are fetched with the page
-    preload = ''.join(f'<link rel="preload" href="{u(k)}" as="font" type="font/woff2" crossorigin>\n' for k in ('sign-ko', 'sign-en'))
+    # the name's face is fetched with the page, so the name does not change face as it loads
+    preload = ''.join(f'<link rel="preload" href="{u(k)}" as="font" type="font/woff2" crossorigin>\n' for k in ('serif-ko-600', 'serif-en-600'))
     return css, preload
 
 
