@@ -457,7 +457,7 @@ button { font: inherit; }
    The names sit in even columns (three on a wide screen, two on a phone; English, with longer names, two and one), a small dot before each. */
 .courses { margin-top: 12px; padding: 12px 16px 13px; border-radius: 12px; background: var(--chip); display: flex; flex-direction: column; gap: 4px; }
 .courses-head { margin-bottom: 2px; font-size: 0.9375rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
-.course-list { display: flex; flex-wrap: wrap; gap: 5px 30px; }
+.course-list { display: flex; flex-wrap: wrap; gap: 5px 24px; }
 @media (max-width: 520px) { .course-list { display: grid; grid-template-columns: repeat(2, auto); justify-content: start; gap: 5px 24px; } #view-en .course-list { grid-template-columns: auto; } }
 .course-list li {
   display: flex; align-items: center; gap: 8px; min-width: 0;
