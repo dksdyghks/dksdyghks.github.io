@@ -492,7 +492,7 @@
     var lists = [].slice.call(document.querySelectorAll('.edu, [id$="affiliation"] .rows'));
     function lay() {
       lists.forEach(function (l) {
-        var t = l.querySelectorAll('.inst-logo, .tl-mark');   // (from the top mark to the bottom one, through every tile)
+        var t = l.querySelectorAll('.inst-logo');   // (from the first tile to the last)
         if (t.length < 2 || !l.offsetParent) return;
         var b = l.getBoundingClientRect(), f = t[0].getBoundingClientRect(), z = t[t.length - 1].getBoundingClientRect();
         l.style.setProperty('--l-x', (f.left + f.width / 2 - b.left) + 'px');
@@ -506,10 +506,3 @@
   })();
 })();
 
-// a talk still to come (its day is today or later, where it is read): the "예정" mark and a gold date
-(function () {
-  var t = new Date(), today = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
-  document.querySelectorAll('li[data-day]').forEach(function (li) {
-    if (li.getAttribute('data-day') >= today) { li.classList.add('up'); var s = li.querySelector('.soon'); if (s) s.hidden = false; }
-  });
-})();

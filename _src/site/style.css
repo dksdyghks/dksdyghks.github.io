@@ -440,7 +440,7 @@ button { font: inherit; }
 .pubs > li { padding-block: 18px; }
 
 /* Education */
-.edu > li { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: center; padding-block: 14px; border-bottom: 1px solid var(--rule); }
+.edu > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: center; padding-block: 14px; border-bottom: 1px solid var(--rule); }
 .edu > li:first-child { padding-top: 0; }
 .edu > li:last-child { border-bottom: 0; padding-bottom: 0; }
 .edu-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
@@ -450,7 +450,6 @@ button { font: inherit; }
 .edu > li.solo .edu-main { grid-column: 1 / -1; }
 /* a second degree of the same school: no rule between the two rows (the degree alone, under the school above) */
 /* tablets: the school column only needs the school's name, so the thesis title gets the room beside it */
-@media (min-width: 761px) and (max-width: 1100px) { .edu > li { grid-template-columns: 230px minmax(0, 1fr); } }
 .edu-theses { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .edu-thesis { padding: 12px 16px; border-radius: 12px; background: var(--chip); display: flex; flex-direction: column; gap: 3px; }
 .edu-label { font-size: 0.8125rem; font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums; }
@@ -461,9 +460,8 @@ button { font: inherit; }
    The names sit in even columns (three on a wide screen, two on a phone; English, with longer names, two and one), a small dot before each. */
 .courses { margin-top: 12px; padding: 12px 16px 13px; border-radius: 12px; background: var(--chip); display: flex; flex-direction: column; gap: 4px; }
 .courses-head { font-size: 0.8125rem; font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums; }
-.course-list { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 5px 34px; }
-#view-en .course-list { grid-template-columns: repeat(2, auto); }
-@media (max-width: 520px) { .course-list { grid-template-columns: repeat(2, auto); column-gap: 24px; } #view-en .course-list { grid-template-columns: auto; } }
+.course-list { display: flex; flex-wrap: wrap; gap: 5px 30px; }
+@media (max-width: 520px) { .course-list { display: grid; grid-template-columns: repeat(2, auto); justify-content: start; gap: 5px 24px; } #view-en .course-list { grid-template-columns: auto; } }
 .course-list li {
   display: flex; align-items: center; gap: 8px; min-width: 0;
   font-family: var(--f-serif-ko); font-size: 0.9375rem; font-weight: 500; line-height: 1.55; letter-spacing: -0.02em; color: var(--ink-2);
@@ -519,25 +517,21 @@ button { font: inherit; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .inst-logo { box-shadow: none; } }
 :root[data-theme="dark"] [id$="affiliation"] .rows > li:first-child .inst-logo { box-shadow: 0 0 0 1.5px var(--gilt); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) [id$="affiliation"] .rows > li:first-child .inst-logo { box-shadow: 0 0 0 1.5px var(--gilt); } }
-[id$="affiliation"] .courses { margin-left: 58px; }
+.edu-theses, [id$="affiliation"] .courses { margin-left: 58px; }
 /* the timeline's dates: small marks standing on the line between two rows (and at its two ends), so the dates are where
    the line passes from one post to the next. 소속 has no date column then: the row is the logo and the names. */
 [id$="affiliation"] .rows > li { grid-template-columns: minmax(0, 1fr); }
 [id$="affiliation"] .rows > li > .when { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-[id$="affiliation"] .rows { --lx: 22px; }
-[id$="affiliation"] .rows { padding-top: 30px; }
 .tl-mark {
-  position: absolute; z-index: 1; left: var(--lx); top: 0; transform: translate(-50%, -50%); padding: 1px 8px; border-radius: 999px;
-  font-size: 0.75rem; font-weight: 600; line-height: 1.6; white-space: nowrap; font-variant-numeric: tabular-nums;
-  color: var(--muted); background: var(--card); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gilt) 55%, transparent);
+  position: absolute; z-index: 1; right: 0; top: 0; transform: translateY(-50%); padding-left: 10px;
+  font-size: 0.6875rem; font-weight: 500; line-height: 1.5; white-space: nowrap; font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em; color: var(--faint); background: var(--card);
 }
-[id$="affiliation"] .rows > li:first-child > .tl-mark:first-child { top: -14px; }
 @media (max-width: 760px) {
   .inst { gap: 12px; }
   .inst-logo { width: 40px; height: 40px; border-radius: 11px; }
   /* phones: what is under a name (the date above it, a thesis, the courses) keeps to the text's column, clear of the line */
   .edu-theses, [id$="affiliation"] .courses { margin-left: 52px; }
-  [id$="affiliation"] .rows { --lx: 20px; }
 }
 /* No footer: the page ends with the last card; room is left below it for the floating buttons */
 .view > .main { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); }
@@ -631,19 +625,5 @@ button { font: inherit; }
   .courses { background: none; box-shadow: inset 0 0 0 1px #CCCCCC; }
 }
 
-/* ---------- 연구논문 · 학술대회: rows grouped by year ---------- */
-.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.when .yr { display: block; margin-bottom: 2px; font-family: var(--f-serif-ko); font-size: 1.25rem; font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; color: var(--ink); }
-#view-en .when .yr { font-family: var(--f-serif-en); }
-.rows > li.y1:not(:first-child) { border-top: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); margin-top: -1px; }
 /* the count beside a heading */
 .h-n { align-self: center; margin-left: 2px; padding: 1px 9px; border-radius: 999px; font-family: var(--f-sans); font-size: 0.8125rem; font-weight: 600; line-height: 1.6; letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--chip); }
-/* a talk still to come */
-.soon { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; vertical-align: 2px; font-family: var(--f-sans); font-size: 0.6875rem; font-weight: 700; line-height: 1.7; letter-spacing: 0; color: #2B2009; background: var(--gilt); }
-.soon[hidden] { display: none; }
-li.up > .when .md { color: color-mix(in srgb, var(--gilt) 62%, var(--ink)); font-weight: 600; }
-@media (max-width: 760px) {
-  /* phones: the year leads its first row's date, on the same line */
-  .when.y1 { display: flex; align-items: baseline; gap: 8px; }
-  .when .yr { margin: 0; font-size: 1.125rem; }
-}

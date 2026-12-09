@@ -428,16 +428,6 @@ def view(lang):
         cnt = f'<span class="h-n" aria-label="{n}{"건" if ko else ""}">{n}</span>' if n else ''  # how many, beside the heading
         w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><h2 class="h" id="{sid(key)}-h">{e(L[key])}{cnt}</h2>{body}</section>')
 
-    def year_when(y, m, d, prev):
-        """a dated row's date, grouped by year: the first row of a year shows the year large, the rest only month and day
-        (their year is still there for a screen reader and a copy)"""
-        md = (f'{m}. {d}.' if d else f'{m}.') if ko else (f'{EN_MONTH[m-1]} {d}' if d else EN_MONTH[m-1])
-        if y != prev:
-            return f'<span class="when y1"><span class="yr">{y}</span><span class="md">{md}</span></span>', 'y1'
-        sep = '. ' if ko else ', '
-        return (f'<span class="when"><span class="md">{md}</span><span class="vh">{sep}{y}</span></span>' if not ko else
-                f'<span class="when"><span class="vh">{y}. </span><span class="md">{md}</span></span>'), ''
-
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
     groups = []   # one row per school: its degrees, newest first, each with its thesis (서강대학교: 박사, 석사)
@@ -480,17 +470,16 @@ def view(lang):
                        ''.join('<li>' + (f'<span>{e(t)}</span><span class="badge">영어강의</span>' if (ko and j in TEACH_EN) else e(t)) + '</li>'
                                for j, t in enumerate(TEACHING[lang])) + '</ul></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
-        # (the timeline's marks: at the top, when the newest post ends; between two rows, when the upper one began. The
-        # oldest post's start has no mark. The whole period stays in the row for a screen reader: .when, not shown)
-        marks = (f'<span class="tl-mark">{until}</span>' if i == 0 else f'<span class="tl-mark">{ym(*AFFILIATION[i - 1][0])}</span>')
+        # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.
+        # The whole period stays in the row for a screen reader: .when, not shown)
+        marks = f'<span class="tl-mark">{ym(*AFFILIATION[i - 1][0])}</span>' if i > 0 else ''
         items.append(f'<li>{marks}<span class="when">{ym(sy, sm)} – {until}</span>'
                      f'<div>{inst_block(kor, org, dep, ko)}{courses}</div></li>')
     card('affiliation', f'<ol class="rows">{"".join(items)}</ol>')
 
     # journal articles, newest first
-    items, prev = [], None
+    items = []
     for (date, kt, ks, et, kj, kv, ej, ev, pages, ka, ea, fund) in reversed(PAPERS):
-        when, cls = year_when(*date, prev); prev = date[0]
         doi = DOI.get(kt)
         href = f'https://doi.org/{doi}' if doi else DIRECT.get(kt, (None, None))[1]
         if ko:
@@ -512,7 +501,7 @@ def view(lang):
         meta = [f'<span class="jr">{e(j)}</span> {glue(v, kci, DOT)} <span class="nw pg">{e(pg)}{f"<span class=\"fdot\">{DOT}</span>" if fund_txt else ""}</span>']
         if fund_txt:
             meta.append(f'<span class="fund">{e(fund_txt)}</span>')
-        items.append(f'<li class="pub{" " + cls if cls else ""}">{when}<div>'
+        items.append(f'<li class="pub"><span class="when">{ym(*date)}</span><div>'
                      f'<h3 class="ttl">{title}</h3>'
                      f'<p class="by">{glue(authors, ROLE_TXT[role][0 if ko else 1])}</p>'
                      '<p class="meta">' + ''.join(f'<span>{m}</span>' for m in meta) + '</p>'
@@ -526,13 +515,9 @@ def view(lang):
                     for y, kt, ks, et, es in PROJECTS)
     card('projects', f'<ol class="rows">{items}</ol>', len(PROJECTS))
 
-    items, prev = [], None
-    soon = '예정' if ko else 'Upcoming'
+    items = []
     for y, m, d, kr, er, kt, kv, et, ev in TALKS:
-        when, cls = year_when(y, m, d, prev); prev = y
-        # (a talk still to come is marked by script.js on the day it is read: the mark is hidden until then)
-        items.append(f'<li{f" class=\"{cls}\"" if cls else ""} data-day="{y:04d}-{m:02d}-{d:02d}">{when}<div><p class="ttl sm">{e(nowidow(kt if ko else et))}'
-                     f'<span class="soon" hidden>{soon}</span></p>'
+        items.append(f'<li><span class="when">{ym(y, m, d)}</span><div><p class="ttl sm">{e(nowidow(kt if ko else et))}</p>'
                      f'<p class="sub-line">{glue(kv if ko else ev, kr if ko else er)}</p></div></li>')
     card('talks', f'<ol class="rows">{"".join(items)}</ol>', len(items))
 
