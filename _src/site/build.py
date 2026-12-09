@@ -55,9 +55,7 @@ AFFILIATION = [  # (start, end or None while current, ko org, ko dept, en org, e
 ]
 # posts at one parent body, shown as one row under the parent's name and logo, the later post first:
 # ko org of the row -> (ko parent, en parent, [(ko unit, ko dept, en unit, en dept)])
-AFFIL_GROUP = {'중앙선거관리위원회': ('중앙선거관리위원회', 'National Election Commission', [
-    ('선거연수원', '제도연구부', 'Korea Civic Education Institute for Democracy', 'Electoral Systems Research Division', '선거연수원', 'Korea Civic Education Institute for Democracy')]),
-               '국회입법조사처': (None, None, [  # (no parent row: the two posts each with its own logo on the line)
+AFFIL_GROUP = {'국회입법조사처': (None, None, [  # (no parent row: the two posts each with its own logo on the line)
     ('입법조사처', '기획법무담당관실', 'Research Service', 'Planning and Legal Affairs Division', '국회입법조사처', 'National Assembly Research Service'),
     ('예산정책처', '총무담당관실', 'Budget Office', 'General Affairs Division', '국회예산정책처', 'National Assembly Budget Office')])}
 THESES = [  # newest first
@@ -171,7 +169,6 @@ ORGS = [  # (logo file in logos/, ko name, en name, website)
     ('sogang.png', '서강대학교', 'Sogang University', 'https://www.sogang.ac.kr/'),
     ('afa.png', '공군사관학교', 'Republic of Korea Air Force Academy', 'https://rokaf.airforce.mil.kr/afa/index.do'),
     ('na.png', '국회', 'National Assembly', 'https://www.assembly.go.kr/'),
-    ('kocei.png', '선거연수원', 'Korea Civic Education Institute for Democracy', 'https://www.civicedu.go.kr/'),
 ]
 def inst_logo(name, ko):
     """the small logo tile before a school's or a post's name (empty for an institution without one)"""
@@ -476,7 +473,7 @@ def view(lang):
         if kor in AFFIL_GROUP:
             pk, pe, units = AFFIL_GROUP[kor]
             if pk is None or not inst_logo(pk, ko):  # (no logo for the parent yet: each post its own row with its own logo, as before)
-                return ''.join(f'<div class="inst inst-one">{inst_logo(fk, ko)}<div class="inst-t"><p class="ttl sm">{e(fk if ko else fe)}</p><p class="sub-line">{e(b if ko else d)}</p></div></div>'
+                return ''.join(f'<div class="inst inst-one">{inst_logo(fk, ko)}<div class="inst-t"><p class="ttl sm">{e(fk if ko else fe)}</p>{f"<p class=\"sub-line\">{e(b if ko else d)}</p>" if (b if ko else d) else ""}</div></div>'
                                for a, b, c, d, fk, fe in units)
             # the parent's logo and name, then under it, in the text column, each post with its own logo (the later one first)
             rows = ''.join(f'<div class="inst inst-one">{inst_logo(fk, ko)}<div class="inst-t"><p class="ttl sm">{e(fk if ko else c)}</p><p class="sub-line">{e(b if ko else d)}</p></div></div>'
