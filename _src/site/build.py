@@ -247,13 +247,13 @@ LABELS = {
                papers='연구논문', projects='연구과제/보고서', talks='학술대회 발표/토론', awards='수상',
                nav_talks='학술대회', nav_projects='연구과제', lang='언어', contents='목차', fields='연구분야'),
     'en': dict(intro='Introduction', teaching='Teaching', education='Education', affiliation='Career', theses='Theses',
-               papers='Journal Articles', projects='Research Projects & Reports', talks='Conference Presentations', awards='Awards',
-               nav_talks='Conferences', nav_projects='Projects', lang='Language', contents='Contents', fields='Research Fields'),
+               papers='Journal Articles', projects='Research Projects & Reports', talks='Presentations', awards='Awards',
+               nav_talks='Presentations', nav_projects='Projects', lang='Language', contents='Contents', fields='Research Fields'),
 }
 
 # the small English line over each Korean section title
 H_EN = dict(education='Education', affiliation='Career', papers='Journal Articles', projects='Research Projects',
-            talks='Conferences', awards='Awards')
+            talks='Presentations', awards='Awards')
 
 # ---------------------------------------------------------------- render
 DOI = {
@@ -476,16 +476,18 @@ def view(lang):
         courses = ''
         if i == 0:
             term_name = (lambda y, t: f'{y}학년도 {t}학기') if ko else (lambda y, t: f'{"Spring" if t == 1 else "Fall"} {y}')
-            total = sum(c for _, c in TERMS)
-            terms_span = (f'{term_name(*TERMS[0][0])}~{term_name(*TERMS[-1][0])} · 총 {total}학점' if ko else
-                          f'{term_name(*TERMS[0][0])} – {term_name(*TERMS[-1][0])} · {total} credits')
-            # (each term: its year and term on top, the credits under it)
-            terms = '<ol class="terms">' + ''.join(
-                f'<li title="{e(term_name(y, t))} {c}{"학점" if ko else " credits"}"><span class="t-y">{f"{y}-{t}" if ko else ("Sp" if t == 1 else "Fa") + f" {y}"}</span>'
-                f'<span class="t-c">{c}{"학점" if ko else " cr."}</span></li>' for (y, t), c in TERMS) + '</ol>'
-            courses = (f'<div class="courses"><p class="courses-head">{e(L["teaching"])}<span class="courses-when">{e(terms_span)}</span></p>{terms}<ul class="course-list">' +
-                       ''.join('<li>' + (f'<span class="c-t">{e(t)}<span class="badge" title="영어강의" aria-label="영어강의">EN</span></span>' if (ko and j in TEACH_EN) else e(t)) + '</li>'
-                               for j, t in enumerate(TEACHING[lang])) + '</ul></div>')
+            total, top = sum(c for _, c in TERMS), max(c for _, c in TERMS)
+            nw = lambda t: f'<span class="nw">{e(t)}</span>'
+            summary = ' · '.join(nw(t) for t in ((f'{term_name(*TERMS[0][0])}~{term_name(*TERMS[-1][0])}', f'{len(TERMS)}개 학기', f'총 {total}학점') if ko else
+                                                  (f'{term_name(*TERMS[0][0])} – {term_name(*TERMS[-1][0])}', f'{len(TERMS)} terms', f'{total} credits')))
+            chart = ''
+            en_mark = '<sup class="fn" aria-hidden="true">*</sup>'
+            en_note = ('영어강의' if ko else 'Taught in English')
+            pills = ''.join(f'<li>{e(t)}{en_mark if j in TEACH_EN else ""}'
+                            f'{f"<span class=\"vh\"> ({e(en_note)})</span>" if j in TEACH_EN else ""}</li>' for j, t in enumerate(TEACHING[lang]))
+            courses = (f'<div class="courses"><div class="courses-top"><p class="courses-head">{e(L["teaching"])}</p>'
+                       f'<p class="courses-when">{summary}</p></div>{chart}<ul class="course-list">{pills}</ul>'
+                       f'<p class="fn-note" aria-hidden="true"><sup class="fn">*</sup> {e(en_note)}</p></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
         # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.
         # The whole period stays in the row for a screen reader: .when, not shown)
