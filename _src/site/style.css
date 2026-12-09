@@ -421,7 +421,7 @@ button { font: inherit; }
 .ttl-link .ext { background-image: none; }
 /* the link icon hangs: it stays with the last word but takes no room when lines are broken, and the title keeps that room
    free on its right, so a last word that fits never drops to a new line just because of the icon */
-.nw > .ext { margin-right: -32px; }
+.nw > .ext { margin-right: 0; }  /* (the icon keeps its room: a title that fills the line never pushes it past the edge) */
 /* (the link icon rides on the last word: no room is kept for it on every line, so each line runs to the edge) */
 .badge {
   display: inline; white-space: nowrap; font-size: 0.8125rem; font-weight: 500; letter-spacing: 0; color: var(--faint);
@@ -814,7 +814,6 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* 4. the link icon: small and quiet; it comes forward only on the row under the pointer */
 .ext { width: 20px; height: 20px; margin-left: 6px; border-radius: 6px; vertical-align: -1px; color: var(--faint); background: transparent; opacity: .55; transition: opacity .15s, color .15s, background-color .15s; }
 .ext svg { width: 13px; height: 13px; }
-.nw > .ext { margin-right: -26px; }
 @media (hover: hover) { li:hover .ext, .edu-thesis:hover .ext { opacity: 1; color: var(--ink); background: var(--chip); } }
 .edu-ttl .ext { background: transparent; }
 /* 5. the page closes as it opens: a navy band at the foot, edge to edge, with a gold hairline, the contact link on it */
@@ -834,3 +833,12 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .preamble { opacity: .12; -webkit-mask-image: linear-gradient(90deg, transparent 0, transparent 14%, #000 48%), linear-gradient(180deg, #000 60%, transparent 100%);
     mask-image: linear-gradient(90deg, transparent 0, transparent 14%, #000 48%), linear-gradient(180deg, #000 60%, transparent 100%); }
 }
+/* review 2026-12-10 */
+/* English paper titles: no single word left alone on the last line (no balancing: lines still run to the measure) */
+#view-en .pub .ttl { text-wrap: pretty; }
+/* iPad landscape and small laptops, English: the two columns a little closer, so long bibliographic lines keep their room */
+@media (min-width: 1024px) and (max-width: 1199px) { #view-en .card { column-gap: 32px; } }
+/* touch screens, where no pointer can bring the link icon forward: a little less faint */
+@media (hover: none) { .ext { opacity: .75; } }
+/* English titles: the last two words and the link icon stay together (the rest of the line still runs to the measure) */
+#view-en .ttl .nw:has(> .ext), #view-en .edu-ttl .nw:has(> .ext) { white-space: nowrap; }
