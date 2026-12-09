@@ -4,7 +4,7 @@
    and only a few signals keep their gold (--gilt: the award laurel, the line of logos and the current post's ring, the launcher's flame).
    Text colours meet WCAG AA on their surfaces. */
 :root {
-  --bg: #F2F4F7;
+  --bg: #FFFFFF;  /* the page is one sheet: the same white as the sections */
   --card: #FFFFFF;
   --ink: #0F1A2B;
   --ink-2: #303C4F;
@@ -43,7 +43,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #080B11; --card: #0F1520; --ink: #EEF2F7; --ink-2: #C9D2DE; --muted: #9AA6B6; --faint: #8693A5; --rule: #1E2633; --chip: #161D29;
+    --bg: #0F1520; --card: #0F1520; --ink: #EEF2F7; --ink-2: #C9D2DE; --muted: #9AA6B6; --faint: #8693A5; --rule: #1E2633; --chip: #161D29;
     --hero: #050B16; --hero-2: #0B1830; --glow-1: #1F4BB5; --glow-2: #2B6AA6;
     --mark: #D9B77A; --gilt: #D9B77A;
     --shadow: 0 0 0 1px #1E2633;
@@ -51,7 +51,7 @@
   }
 }
 :root[data-theme="dark"] {
-  --bg: #080B11; --card: #0F1520; --ink: #EEF2F7; --ink-2: #C9D2DE; --muted: #9AA6B6; --faint: #8693A5; --rule: #1E2633; --chip: #161D29;
+  --bg: #0F1520; --card: #0F1520; --ink: #EEF2F7; --ink-2: #C9D2DE; --muted: #9AA6B6; --faint: #8693A5; --rule: #1E2633; --chip: #161D29;
   --hero: #050B16; --hero-2: #0B1830; --glow-1: #1F4BB5; --glow-2: #2B6AA6;
   --mark: #D9B77A; --gilt: #D9B77A;
   --shadow: 0 0 0 1px #1E2633;
@@ -646,3 +646,10 @@ button { font: inherit; }
 @media (hover: hover) { .mail-foot:hover { color: var(--ink); background: var(--chip); } }
 @media (max-width: 760px) { .foot { margin-top: 32px; padding-inline: 20px; } }
 @media print { .foot { justify-content: flex-start; margin-top: 10pt; } .mail-foot { padding: 0; box-shadow: none; color: #000000; } }
+
+/* ---------- one sheet: no floating cards; the sections are parted by a thin rule ---------- */
+.stack { gap: 0; }
+.card { background: transparent; box-shadow: none; border-radius: 0; padding: 44px 4px; border-top: 1px solid var(--rule); }
+.stack > .card:first-child { border-top: 0; padding-top: 20px; }
+@media (max-width: 760px) { .card { padding: 36px 20px; } .stack > .card:first-child { padding-top: 24px; } }
+@media print { .card { padding: 12pt 0; border-top: 0; } }
