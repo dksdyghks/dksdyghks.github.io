@@ -19,7 +19,7 @@ def en_ym(y, m, d=None): return f'{EN_MONTH[m-1]} {d}, {y}' if d else f'{EN_MONT
 
 # ---------------------------------------------------------------- data
 # phrases kept on one line in titles: terms and noun groups a line break would cut in two
-KEEP = ['재판의 전제성', '반환 금지 규정의', '완전한 소유권의 이전', '중대재해처벌 관련 법제의', '헌법학적 연구', '관련 법적 쟁점']
+KEEP = []
 PERSON = {
     'ko': dict(name='안요환', role='공군사관학교 항공우주정책학과',
                fields=['입법정책', '정치관계법', '행정법', '헌법']),
@@ -342,8 +342,7 @@ def view(lang):
         return f'{head_html}{brk}<span class="nw">{e(tail)}{badge_html}{after}</span>'
 
     def nowidow(t):
-        """Titles wrap with balanced lines (style.css: text-wrap: balance); a phrase that is one idea (KEEP) is never
-        broken inside, so the balancing breaks between ideas, not inside a term."""
+        """Titles fill each line before the next (style.css: text-wrap: pretty); a phrase in KEEP is never broken inside."""
         for k in KEEP:
             t = t.replace(k, k.replace(' ', '\u00a0'))
         return t
@@ -446,8 +445,8 @@ def view(lang):
             ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']))
             th = f'<div class="edu-thesis"><span class="edu-label">{label}{when}</span><span class="edu-ttl">{ttl}</span></div>'
         dep = f' <span class="edu-dept">{e(dept)}</span>' if dept else ''  # Korean page only
-        items.append(f'<li{"" if th else " class=\"solo\""}><div class="edu-main inst">{inst_logo(school, ko, seen)}<div class="inst-t">{"" if again else f'<span class="edu-school">{e(school)}{dep}</span>'}'
-                     f'<span class="{"edu-school" if again else "sub-line"}">{e(deg)}</span></div></div>{th}</li>')
+        items.append(f'<li{"" if th or again else " class=\"solo\""}{" class=\"again\"" if again else ""}><div class="edu-main inst">{inst_logo(school, ko, seen)}<div class="inst-t">{"" if again else f'<span class="edu-school">{e(school)}{dep}</span>'}'
+                     f'<span class="sub-line">{e(deg)}</span></div></div>{th}</li>')
     card('education', f'<ul class="edu">{"".join(items)}</ul>')
 
     # appointments, with the courses taught at the current post
