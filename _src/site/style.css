@@ -973,3 +973,26 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .nh { white-space: nowrap; }
 .edu-label .dot { margin-left: 0.3em; }
 .edu-label .dot.eol { color: transparent; }
+
+/* ---------- the hero's backdrop (2026-12-09): a winter forest by a river, under the night-blue veil ----------
+   The veil is darkest behind the name and photo (left) and thins to the right, so the type keeps its contrast;
+   on a phone, where the name runs across the whole width, the veil stays even. */
+.hero {
+  background:
+    linear-gradient(90deg, transparent 4%, var(--hairline) 50%, transparent 96%) 50% 100% / 100% 1px no-repeat,
+    linear-gradient(90deg, color-mix(in srgb, var(--hero) 90%, transparent) 0%, color-mix(in srgb, var(--hero) 74%, transparent) 50%,
+      color-mix(in srgb, var(--hero) 52%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hero) 25%, transparent), color-mix(in srgb, var(--hero) 45%, transparent)),
+    var(--hero-photo) 50% 46% / cover no-repeat,
+    var(--hero);
+}
+@media (max-width: 760px) {
+  .hero {
+    background:
+      linear-gradient(90deg, transparent 4%, var(--hairline) 50%, transparent 96%) 50% 100% / 100% 1px no-repeat,
+      linear-gradient(180deg, color-mix(in srgb, var(--hero) 78%, transparent), color-mix(in srgb, var(--hero) 84%, transparent)),
+      var(--hero-photo) 62% 50% / cover no-repeat,
+      var(--hero);
+  }
+}
+@media print { .hero { background: none !important; } }

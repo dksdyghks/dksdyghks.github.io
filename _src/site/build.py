@@ -430,8 +430,7 @@ def view(lang):
     br = lambda t: e(t).replace('\n', '<br class="br-d">').replace('\r', '<br class="br-w">')
     preamble = PREAMBLE if ko else PREAMBLE_EN  # the Constitution's preamble behind the name, in the page's language
     w(f'<header class="hero" id="{sid("intro")}"><div class="hero-glow" aria-hidden="true"></div>'
-      f'<div class="preamble" aria-hidden="true">{e(preamble)} {e(preamble)}</div>'
-      f'<div class="preamble near" aria-hidden="true">{e(preamble)} {e(preamble)}</div><div class="hero-in">')
+      '<div class="hero-in">')  # (the hero's backdrop is a winter forest, set in style.css; the preamble is no longer drawn)
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
     w('<div class="hero-top">' + switch('on-dark') + '</div>')  # (the email is at the foot of the page)
     flag = taegukgi.svg(30, '태극기' if ko else 'Flag of the Republic of Korea')  # a small emblem above the name
@@ -617,6 +616,9 @@ def view(lang):
 
 
 CSS = Path('/home/user/yohan-ahn/style.css').read_text() + '\n' + Path('/home/user/yohan-ahn/doors.css').read_text()
+# the hero's backdrop photo (make_hero.py cuts it): the wide cut, and the small one for phones
+_HERO = __import__("json").loads(Path('/home/user/yohan-ahn/hero.json').read_text())
+CSS += f'\n:root {{ --hero-photo: url("/img/{_HERO["w"]}"); }}\n@media (max-width: 760px) {{ :root {{ --hero-photo: url("/img/{_HERO["s"]}"); }} }}\n'
 JS = Path('/home/user/yohan-ahn/script.js').read_text() + '\n' + Path('/home/user/yohan-ahn/doors.js').read_text()
 PRECONNECT = ('<link rel="preconnect" href="https://fonts.googleapis.com">\n'
               '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n')
@@ -877,7 +879,7 @@ print('built', len(artifact), len(page))
 sdst = Path('/home/user/dksdyghks.github.io/_src/site')
 sdst.mkdir(parents=True, exist_ok=True)
 for name in ('build.py', 'taegukgi.py', 'topicmap.py', 'serif_subset.py', 'home_fonts.py', 'style.css', 'script.js',
-             'doors.css', 'doors.js', 'photo.b64', 'photo-src.jpg', 'make_photo.py', 'catwalk.svg', 'catpeek.svg'):
+             'doors.css', 'doors.js', 'photo.b64', 'photo-src.jpg', 'make_photo.py', 'make_hero.py', 'hero.json', 'hero-src.jpg', 'hero-src-wide.jpg', 'catwalk.svg', 'catpeek.svg'):
     shutil.copy2(Path('/home/user/yohan-ahn') / name, sdst / name)
 if (sdst / 'logos').exists():
     shutil.rmtree(sdst / 'logos')
