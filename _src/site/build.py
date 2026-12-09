@@ -157,10 +157,15 @@ ORGS = [  # (logo file in logos/, ko name, en name, website)
     ('sogang.png', '서강대학교', 'Sogang University', 'https://www.sogang.ac.kr/'),
     ('afa.png', '공군사관학교', 'Republic of Korea Air Force Academy', 'https://rokaf.airforce.mil.kr/afa/index.do'),
 ]
-def inst_logo(name, ko):
-    """the small logo tile before a school's or a post's name (empty for an institution without one)"""
+def inst_logo(name, ko, seen=None):
+    """the small logo tile before a school's or a post's name (empty for an institution without one); a second row of the
+    same institution (서강대학교: 박사, 석사) gets an empty place instead, the line through it joining the rows"""
     for f, k, en, u in ORGS:
         if name in (k, en) or name == k.replace('The ', ''):
+            if seen is not None:
+                if f in seen:
+                    return '<span class="inst-logo inst-gap" aria-hidden="true"></span>'
+                seen.add(f)
             nm = k if ko else en
             lbl = f'{nm} {"홈페이지" if ko else "website"}'
             return (f'<a class="inst-logo" href="{u}" target="_blank" rel="noopener" title="{e(nm)}" aria-label="{e(lbl)}">'
@@ -418,7 +423,7 @@ def view(lang):
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
-    items = []
+    items, seen = [], set()
     for i, (school, dept, deg) in enumerate(EDUCATION[lang]):
         t = thesis_for.get(i)
         th = ''
@@ -428,7 +433,7 @@ def view(lang):
             ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']))
             th = f'<div class="edu-thesis"><span class="edu-label">{label}{when}</span><span class="edu-ttl">{ttl}</span></div>'
         dep = f' <span class="edu-dept">{e(dept)}</span>' if dept else ''  # Korean page only
-        items.append(f'<li{"" if th else " class=\"solo\""}><div class="edu-main inst">{inst_logo(school, ko)}<div class="inst-t"><span class="edu-school">{e(school)}{dep}</span>'
+        items.append(f'<li{"" if th else " class=\"solo\""}><div class="edu-main inst">{inst_logo(school, ko, seen)}<div class="inst-t"><span class="edu-school">{e(school)}{dep}</span>'
                      f'<span class="sub-line">{e(deg)}</span></div></div>{th}</li>')
     card('education', f'<ul class="edu">{"".join(items)}</ul>')
 
