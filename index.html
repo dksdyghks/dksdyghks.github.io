@@ -904,12 +904,11 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (max-width: 760px) {
   .fields li, #view-en .fields li { font-size: 0.9375rem; }
   .fields li:not(:last-child)::after { margin: 0 7px; }
-  /* English on a phone: the three fields do not fit one line, so they run on two, joined by dots as in Korean.
-     Each dot sits before its field; the list starts one dot-width to the left and that strip is clipped,
-     so the dot of whichever field begins a line is never seen (no dot left hanging at either end of a line) */
-  #view-en .fields { row-gap: 2px; margin-left: -20px; clip-path: inset(-4px -4px -4px 20px); }
-  #view-en .fields li::after { content: none; }
-  #view-en .fields li::before { content: "·"; display: inline-block; width: 20px; text-align: center; color: var(--gold); font-weight: 700; }
+  /* English on a phone: the three fields stay on one line, joined by dots as in Korean; the type follows the screen width
+     (full size from about 420px, a touch smaller on narrower phones) rather than letting the line break */
+  #view-en .fields { flex-wrap: nowrap; }
+  #view-en .fields li { white-space: nowrap; font-size: min(0.9375rem, calc((100vw - 66px) / 22.8)); letter-spacing: -0.015em; }
+  #view-en .fields li:not(:last-child)::after { margin: 0 5px; }
 }
 /* the hero on a wide screen: less room under the photo now the fields are lighter */
 @media (min-width: 1024px) { .hero-in { padding-bottom: 68px; } }
