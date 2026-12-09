@@ -449,9 +449,9 @@ button { font: inherit; }
 .edu-dept { font-weight: 500; color: var(--ink-2); }
 .edu > li.solo .edu-main { grid-column: 1 / -1; }
 /* a second degree of the same school: no rule between the two rows (the degree alone, under the school above) */
-.edu > li:has(+ li.again) { border-bottom: 0; }
 /* tablets: the school column only needs the school's name, so the thesis title gets the room beside it */
 @media (min-width: 761px) and (max-width: 1100px) { .edu > li { grid-template-columns: 230px minmax(0, 1fr); } }
+.edu-theses { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .edu-thesis { padding: 12px 16px; border-radius: 12px; background: var(--chip); display: flex; flex-direction: column; gap: 3px; }
 .edu-label { font-size: 0.8125rem; font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums; }
 .edu-ttl { font-size: 1rem; font-weight: 600; line-height: 1.5; color: var(--ink-2); }
@@ -506,7 +506,6 @@ button { font: inherit; }
   background: #FFFFFF; box-shadow: inset 0 0 0 1px var(--rule); transition: transform .15s, box-shadow .15s;
 }
 .inst-logo img { width: auto; height: auto; max-width: 70%; max-height: 70%; display: block; }
-.inst-gap { background: transparent; box-shadow: none; }
 .edu, [id$="affiliation"] .rows { position: relative; }
 .edu::before, [id$="affiliation"] .rows::before {
   content: ""; position: absolute; left: var(--l-x, 0); top: var(--l-top, 0); width: 2px; height: var(--l-h, 0); margin-left: -1px; pointer-events: none;
@@ -516,8 +515,8 @@ button { font: inherit; }
 /* the current post: a thin gold ring */
 [id$="affiliation"] .rows > li:first-child .inst-logo { box-shadow: inset 0 0 0 1px var(--rule), 0 0 0 1.5px var(--gilt); }
 @media (hover: hover) { a.inst-logo:hover { transform: translateY(-1px); } }
-:root[data-theme="dark"] .inst-logo:not(.inst-gap) { box-shadow: none; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .inst-logo:not(.inst-gap) { box-shadow: none; } }
+:root[data-theme="dark"] .inst-logo { box-shadow: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .inst-logo { box-shadow: none; } }
 :root[data-theme="dark"] [id$="affiliation"] .rows > li:first-child .inst-logo { box-shadow: 0 0 0 1.5px var(--gilt); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) [id$="affiliation"] .rows > li:first-child .inst-logo { box-shadow: 0 0 0 1.5px var(--gilt); } }
 [id$="affiliation"] .courses { margin-left: 58px; }
@@ -537,7 +536,7 @@ button { font: inherit; }
   .inst { gap: 12px; }
   .inst-logo { width: 40px; height: 40px; border-radius: 11px; }
   /* phones: what is under a name (the date above it, a thesis, the courses) keeps to the text's column, clear of the line */
-  .edu-thesis, [id$="affiliation"] .courses { margin-left: 52px; }
+  .edu-theses, [id$="affiliation"] .courses { margin-left: 52px; }
   [id$="affiliation"] .rows { --lx: 20px; }
 }
 /* No footer: the page ends with the last card; room is left below it for the floating buttons */
@@ -630,4 +629,21 @@ button { font: inherit; }
   .rows > li, .pubs > li { padding-block: 11px; }
   .edu > li { padding-block: 10px; }
   .courses { background: none; box-shadow: inset 0 0 0 1px #CCCCCC; }
+}
+
+/* ---------- 연구논문 · 학술대회: rows grouped by year ---------- */
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.when .yr { display: block; margin-bottom: 2px; font-family: var(--f-serif-ko); font-size: 1.25rem; font-weight: 600; line-height: 1.15; letter-spacing: -0.01em; color: var(--ink); }
+#view-en .when .yr { font-family: var(--f-serif-en); }
+.rows > li.y1:not(:first-child) { border-top: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); margin-top: -1px; }
+/* the count beside a heading */
+.h-n { align-self: center; margin-left: 2px; padding: 1px 9px; border-radius: 999px; font-family: var(--f-sans); font-size: 0.8125rem; font-weight: 600; line-height: 1.6; letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--muted); background: var(--chip); }
+/* a talk still to come */
+.soon { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: 999px; vertical-align: 2px; font-family: var(--f-sans); font-size: 0.6875rem; font-weight: 700; line-height: 1.7; letter-spacing: 0; color: #2B2009; background: var(--gilt); }
+.soon[hidden] { display: none; }
+li.up > .when .md { color: color-mix(in srgb, var(--gilt) 62%, var(--ink)); font-weight: 600; }
+@media (max-width: 760px) {
+  /* phones: the year leads its first row's date, on the same line */
+  .when.y1 { display: flex; align-items: baseline; gap: 8px; }
+  .when .yr { margin: 0; font-size: 1.125rem; }
 }

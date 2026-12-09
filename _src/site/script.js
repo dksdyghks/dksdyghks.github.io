@@ -505,3 +505,11 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(lay);
   })();
 })();
+
+// a talk still to come (its day is today or later, where it is read): the "예정" mark and a gold date
+(function () {
+  var t = new Date(), today = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+  document.querySelectorAll('li[data-day]').forEach(function (li) {
+    if (li.getAttribute('data-day') >= today) { li.classList.add('up'); var s = li.querySelector('.soon'); if (s) s.hidden = false; }
+  });
+})();

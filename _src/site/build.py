@@ -166,15 +166,10 @@ ORGS = [  # (logo file in logos/, ko name, en name, website)
     ('sogang.png', '서강대학교', 'Sogang University', 'https://www.sogang.ac.kr/'),
     ('afa.png', '공군사관학교', 'Republic of Korea Air Force Academy', 'https://rokaf.airforce.mil.kr/afa/index.do'),
 ]
-def inst_logo(name, ko, seen=None):
-    """the small logo tile before a school's or a post's name (empty for an institution without one); a second row of the
-    same institution (서강대학교: 박사, 석사) gets an empty place instead, the line through it joining the rows"""
+def inst_logo(name, ko):
+    """the small logo tile before a school's or a post's name (empty for an institution without one)"""
     for f, k, en, u in ORGS:
         if name in (k, en) or name == k.replace('The ', ''):
-            if seen is not None:
-                if f in seen:
-                    return '<span class="inst-logo inst-gap" aria-hidden="true"></span>'
-                seen.add(f)
             nm = k if ko else en
             lbl = f'{nm} {"홈페이지" if ko else "website"}'
             return (f'<a class="inst-logo" href="{u}" target="_blank" rel="noopener" title="{e(nm)}" aria-label="{e(lbl)}">'
@@ -429,24 +424,45 @@ def view(lang):
       ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + '</nav></aside>')
     w('<div class="stack">')
 
-    def card(key, body):
-        w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><h2 class="h" id="{sid(key)}-h">{e(L[key])}</h2>{body}</section>')
+    def card(key, body, n=None):
+        cnt = f'<span class="h-n" aria-label="{n}{"건" if ko else ""}">{n}</span>' if n else ''  # how many, beside the heading
+        w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><h2 class="h" id="{sid(key)}-h">{e(L[key])}{cnt}</h2>{body}</section>')
+
+    def year_when(y, m, d, prev):
+        """a dated row's date, grouped by year: the first row of a year shows the year large, the rest only month and day
+        (their year is still there for a screen reader and a copy)"""
+        md = (f'{m}. {d}.' if d else f'{m}.') if ko else (f'{EN_MONTH[m-1]} {d}' if d else EN_MONTH[m-1])
+        if y != prev:
+            return f'<span class="when y1"><span class="yr">{y}</span><span class="md">{md}</span></span>', 'y1'
+        sep = '. ' if ko else ', '
+        return (f'<span class="when"><span class="md">{md}</span><span class="vh">{sep}{y}</span></span>' if not ko else
+                f'<span class="when"><span class="vh">{y}. </span><span class="md">{md}</span></span>'), ''
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
-    items, seen = [], set()
+    groups = []   # one row per school: its degrees, newest first, each with its thesis (서강대학교: 박사, 석사)
     for i, (school, dept, deg) in enumerate(EDUCATION[lang]):
-        again = i > 0 and EDUCATION[lang][i - 1][0] == school   # (a second degree of the same school: the degree alone)
-        t = thesis_for.get(i)
+        if groups and groups[-1][0] == school:
+            groups[-1][2].append((deg, thesis_for.get(i)))
+        else:
+            groups.append((school, dept, [(deg, thesis_for.get(i))]))
+    items = []
+    for school, dept, degs in groups:
         th = ''
-        if t:
-            label = '학위논문' if ko else ('Dissertation' if i == 0 else 'Thesis')
+        for deg, t in degs:
+            if not t:
+                continue
+            doc = t['ko_kind'] == '박사'
+            label = f'{t["ko_kind"]}학위논문' if ko else ('Doctoral Dissertation' if doc else 'Master’s Thesis')
             when = f' · {ym(*t["date"])}' if t['date'] else ''
             ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']))
-            th = f'<div class="edu-thesis"><span class="edu-label">{label}{when}</span><span class="edu-ttl">{ttl}</span></div>'
+            th += f'<div class="edu-thesis"><span class="edu-label">{label}{when}</span><span class="edu-ttl">{ttl}</span></div>'
+        if th:
+            th = f'<div class="edu-theses">{th}</div>'
         dep = f' <span class="edu-dept">{e(dept)}</span>' if dept else ''  # Korean page only
-        items.append(f'<li{"" if th or again else " class=\"solo\""}{" class=\"again\"" if again else ""}><div class="edu-main inst">{inst_logo(school, ko, seen)}<div class="inst-t">{"" if again else f'<span class="edu-school">{e(school)}{dep}</span>'}'
-                     f'<span class="sub-line">{e(deg)}</span></div></div>{th}</li>')
+        deg_line = '<span class="dot" aria-hidden="true"> · </span>'.join(e(d) for d, _ in degs)
+        items.append(f'<li{"" if th else " class=\"solo\""}><div class="edu-main inst">{inst_logo(school, ko)}<div class="inst-t">'
+                     f'<span class="edu-school">{e(school)}{dep}</span><span class="sub-line">{deg_line}</span></div></div>{th}</li>')
     card('education', f'<ul class="edu">{"".join(items)}</ul>')
 
     # appointments, with the courses taught at the current post
@@ -472,8 +488,9 @@ def view(lang):
     card('affiliation', f'<ol class="rows">{"".join(items)}</ol>')
 
     # journal articles, newest first
-    items = []
+    items, prev = [], None
     for (date, kt, ks, et, kj, kv, ej, ev, pages, ka, ea, fund) in reversed(PAPERS):
+        when, cls = year_when(*date, prev); prev = date[0]
         doi = DOI.get(kt)
         href = f'https://doi.org/{doi}' if doi else DIRECT.get(kt, (None, None))[1]
         if ko:
@@ -495,25 +512,29 @@ def view(lang):
         meta = [f'<span class="jr">{e(j)}</span> {glue(v, kci, DOT)} <span class="nw pg">{e(pg)}{f"<span class=\"fdot\">{DOT}</span>" if fund_txt else ""}</span>']
         if fund_txt:
             meta.append(f'<span class="fund">{e(fund_txt)}</span>')
-        items.append(f'<li class="pub"><span class="when">{ym(*date)}</span><div>'
+        items.append(f'<li class="pub{" " + cls if cls else ""}">{when}<div>'
                      f'<h3 class="ttl">{title}</h3>'
                      f'<p class="by">{glue(authors, ROLE_TXT[role][0 if ko else 1])}</p>'
                      '<p class="meta">' + ''.join(f'<span>{m}</span>' for m in meta) + '</p>'
                      '</div></li>')
-    card('papers', f'<ol class="rows pubs">{"".join(items)}</ol>')
+    card('papers', f'<ol class="rows pubs">{"".join(items)}</ol>', len(items))
 
     period = lambda v: str(v) if isinstance(v, int) else (ym(*v) if isinstance(v[0], int) else f'{ym(*v[0])} – {ym(*v[1])}')
     kind = lambda ks: (('보고서', 'Report') if ks == '중앙선거관리위원회' else ('연구과제', 'Research project'))[0 if ko else 1]
     items = ''.join(f'<li><span class="when">{period(y)}</span><div><p class="ttl sm">{e(nowidow(kt if ko else et))}</p>'
                     f'<p class="sub-line">{glue(ks if ko else es, kind(ks))}</p></div></li>'
                     for y, kt, ks, et, es in PROJECTS)
-    card('projects', f'<ol class="rows">{items}</ol>')
+    card('projects', f'<ol class="rows">{items}</ol>', len(PROJECTS))
 
-    items = []
+    items, prev = [], None
+    soon = '예정' if ko else 'Upcoming'
     for y, m, d, kr, er, kt, kv, et, ev in TALKS:
-        items.append(f'<li><span class="when">{ym(y, m, d)}</span><div><p class="ttl sm">{e(nowidow(kt if ko else et))}</p>'
+        when, cls = year_when(y, m, d, prev); prev = y
+        # (a talk still to come is marked by script.js on the day it is read: the mark is hidden until then)
+        items.append(f'<li{f" class=\"{cls}\"" if cls else ""} data-day="{y:04d}-{m:02d}-{d:02d}">{when}<div><p class="ttl sm">{e(nowidow(kt if ko else et))}'
+                     f'<span class="soon" hidden>{soon}</span></p>'
                      f'<p class="sub-line">{glue(kv if ko else ev, kr if ko else er)}</p></div></li>')
-    card('talks', f'<ol class="rows">{"".join(items)}</ol>')
+    card('talks', f'<ol class="rows">{"".join(items)}</ol>', len(items))
 
     items = ''.join(f'<li><span class="when">{ym(*y) if isinstance(y, tuple) else y}</span><div><p class="ttl sm">{LAUREL}{e(nowidow(kt if ko else et))}</p>'
                     f'<p class="sub-line">{e(ks if ko else es)}</p></div></li>' for y, kt, ks, et, es in AWARDS)
