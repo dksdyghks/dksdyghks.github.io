@@ -881,3 +881,5 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 }
 /* 강의: the summary sits right beside its heading, not across the whole width */
 .courses-top { justify-content: flex-start; column-gap: 14px; }
+/* the earliest post's start year: under the last row at the right, alone (no rule drawn to it) */
+.tl-mark.tl-end { top: calc(100% + 10px); transform: none; background: none; }

@@ -250,7 +250,7 @@ AUTHOR_ROLE = {'sole': ('단독', 'Sole author'), 'first': ('주저자', 'First 
 
 LABELS = {
     'ko': dict(intro='소개', teaching='강의', education='학력', affiliation='소속', theses='학위논문',
-               papers='연구논문', projects='연구과제/보고서', talks='학술대회 발표/토론', awards='수상',
+               papers='연구논문', projects='연구과제·보고서', talks='학술대회 발표·토론', awards='수상',
                nav_talks='학술대회', nav_projects='연구과제', lang='언어', contents='목차', fields='연구분야'),
     'en': dict(intro='Introduction', teaching='Teaching', education='Education', affiliation='Career', theses='Theses',
                papers='Journal Articles', projects='Research Projects & Reports', talks='Presentations', awards='Awards',
@@ -520,6 +520,8 @@ def view(lang):
         # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.
         # The whole period stays in the row for a screen reader: .when, not shown)
         marks = f'<span class="tl-mark">{AFFILIATION[i - 1][0][0]}</span>' if i > 0 else ''  # the year alone
+        if i == len(AFFILIATION) - 1:  # the earliest post's own start year, under its row at the right, with no rule
+            marks += f'<span class="tl-mark tl-end" aria-hidden="true">{sy}</span>'
         items.append(f'<li>{marks}<span class="when">{ym(sy, sm)}{"~" if ko else " – "}{until}</span>'
                      f'<div>{inst_block(kor, org, dep, ko)}{courses}</div></li>')
     card('affiliation', f'<ol class="rows">{"".join(items)}</ol>')
