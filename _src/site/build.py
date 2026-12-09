@@ -39,10 +39,10 @@ TEACHING = {
 }
 EDUCATION = {  # newest first: (school, department, degree)
     'ko': [('서강대학교', None, '법학박사'), ('서강대학교', None, '법학석사'),
-           ('University of Queensland', None, '정치학석사'),
+           ('University of Queensland', None, '정치학 석사과정'),
            ('연세대학교', None, '정치학사')],
     'en': [('Sogang University', None, 'Ph.D. in Law'), ('Sogang University', None, 'Master of Laws'),
-           ('The University of Queensland', None, 'Master of International Relations'), ('Yonsei University', None, 'B.A. in Political Science')],
+           ('The University of Queensland', None, 'Graduate study in International Relations'), ('Yonsei University', None, 'B.A. in Political Science')],
 }
 AFFILIATION = [  # (start, end or None while current, ko org, ko dept, en org, en dept)
     ((2023, 2), (2026, 12), '공군사관학교', '항공우주정책학과', 'Republic of Korea Air Force Academy', 'Department of Aerospace Policy'),
