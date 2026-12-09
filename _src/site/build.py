@@ -245,13 +245,13 @@ LABELS = {
     'ko': dict(intro='소개', teaching='강의과목', education='학력', affiliation='소속', theses='학위논문',
                papers='연구논문', projects='연구과제/보고서', talks='학술대회 발표/토론', awards='수상',
                nav_talks='학술대회', nav_projects='연구과제', lang='언어', contents='목차', fields='연구분야'),
-    'en': dict(intro='Introduction', teaching='Teaching', education='Education', affiliation='Appointments', theses='Theses',
+    'en': dict(intro='Introduction', teaching='Teaching', education='Education', affiliation='Career', theses='Theses',
                papers='Journal Articles', projects='Research Projects & Reports', talks='Conference Presentations', awards='Awards',
                nav_talks='Conferences', nav_projects='Projects', lang='Language', contents='Contents', fields='Research Fields'),
 }
 
 # the small English line over each Korean section title
-H_EN = dict(education='Education', affiliation='Appointments', papers='Journal Articles', projects='Research Projects',
+H_EN = dict(education='Education', affiliation='Career', papers='Journal Articles', projects='Research Projects',
             talks='Conferences', awards='Awards')
 
 # ---------------------------------------------------------------- render
@@ -481,7 +481,7 @@ def view(lang):
         # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.
         # The whole period stays in the row for a screen reader: .when, not shown)
         marks = f'<span class="tl-mark">{AFFILIATION[i - 1][0][0]}</span>' if i > 0 else ''  # the year alone
-        items.append(f'<li>{marks}<span class="when">{ym(sy, sm)} – {until}</span>'
+        items.append(f'<li>{marks}<span class="when">{ym(sy, sm)}{"~" if ko else " – "}{until}</span>'
                      f'<div>{inst_block(kor, org, dep, ko)}{courses}</div></li>')
     card('affiliation', f'<ol class="rows">{"".join(items)}</ol>')
 
@@ -515,15 +515,15 @@ def view(lang):
     card('papers', f'<ol class="rows pubs">{"".join(items)}</ol>', len(items))
 
     def period(v):
-        """a project's time, short enough for the date column: 2026. 3.–11. within one year, 2024. 3.–2025. 2. across two"""
+        """a project's time, short enough for the date column: 2026. 3.~11. within one year, 2024. 3.~2025. 2. across two (English: Mar–Nov 2026)"""
         if isinstance(v, int):
             return str(v)
         if isinstance(v[0], int):
             return ym(*v)
         (y1, m1), (y2, m2) = v
         if ko:
-            return f'{y1}. {m1}.–{m2}.' if y1 == y2 else f'{y1}. {m1}.–{y2}. {m2}.'
-        return f'{EN_MONTH[m1-1]}–{EN_MONTH[m2-1]} {y1}' if y1 == y2 else f'{EN_MONTH[m1-1]} {y1} – <span class="nw">{EN_MONTH[m2-1]} {y2}</span>'
+            return f'{y1}. {m1}.~{m2}.' if y1 == y2 else f'{y1}. {m1}.~{y2}. {m2}.'
+        return f'{EN_MONTH[m1-1]}–{EN_MONTH[m2-1]} {y1}' if y1 == y2 else f'{EN_MONTH[m1-1]} {y1}–{EN_MONTH[m2-1]} {y2}'
     kind = lambda ks: (('보고서', 'Report') if ks == '중앙선거관리위원회' else ('연구과제', 'Research project'))[0 if ko else 1]
     items = ''.join(f'<li><span class="when">{period(y)}</span><div><p class="ttl sm">{e(nowidow(kt if ko else et))}</p>'
                     f'<p class="sub-line">{glue(ks if ko else es, kind(ks))}</p></div></li>'
@@ -542,7 +542,7 @@ def view(lang):
 
     w('</div></div>')
     # the page ends with the email address, quietly
-    w(f'<footer class="foot"><a class="mail-foot" href="mailto:{MAIL}" aria-label="{mail_lbl}" title="{mail_lbl}">{MAIL_ICON}<span>{MAIL}</span></a></footer>')
+    w(f'<footer class="foot"><a class="mail-foot" href="mailto:{MAIL}" aria-label="{mail_lbl}" title="{MAIL}">{MAIL_ICON}<span>Contact</span></a></footer>')
     w('</main>')
     top_lbl = '맨 위로' if ko else 'Back to top'
     w(f'<div class="fabs"><button type="button" class="top-fab" aria-label="{top_lbl}" title="{top_lbl}">{ROCKET}</button></div>')  # only the launcher floats; the language switch stays at the top
