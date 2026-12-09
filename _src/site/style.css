@@ -456,7 +456,7 @@ button { font: inherit; }
 /* Courses taught at the current post: the same soft panel as a thesis under 학력 (a small label, then the names in the serif).
    The names sit in even columns (three on a wide screen, two on a phone; English, with longer names, two and one), a small dot before each. */
 .courses { margin-top: 12px; padding: 12px 16px 13px; border-radius: 12px; background: var(--chip); display: flex; flex-direction: column; gap: 4px; }
-.courses-head { font-size: 0.8125rem; font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums; }
+.courses-head { margin-bottom: 2px; font-size: 0.9375rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .course-list { display: flex; flex-wrap: wrap; gap: 5px 30px; }
 @media (max-width: 520px) { .course-list { display: grid; grid-template-columns: repeat(2, auto); justify-content: start; gap: 5px 24px; } #view-en .course-list { grid-template-columns: auto; } }
 .course-list li {
@@ -482,14 +482,18 @@ button { font: inherit; }
    (it moves as one piece); every line is filled to the edge before the next begins */
 .ttl, .edu-ttl { text-wrap: wrap; }
 #view-ko .pubs .ttl .sub { display: inline-block; max-width: 100%; }
-.by { margin-top: 6px; font-size: 0.9375rem; color: var(--ink-2); }
-/* one line of text, not a row of boxes: '국고 연구비 지원' and the rest wrap word by word, so nothing drops whole to the next line
-   while room is left at the end of this one (the kept-together pieces are only 권호+badge and the pages) */
-.meta { margin-top: 4px; font-size: 0.875rem; line-height: 1.7; color: var(--muted); font-variant-numeric: tabular-nums; }
-.meta > span + span::before { content: " "; word-spacing: 4px; }
-.meta .jr { color: var(--ink-2); font-weight: 600; }
-.meta .dot { color: var(--faint); margin-left: 8px; }
-.meta .pg { margin-left: 4px; }  /* with the space before it, the same 8px as between the other items */
+/* under an article's title, one line: authors · role · journal, volume, pages · KCI · funding; each piece moves whole */
+.by { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 2px; font-size: 0.9375rem; line-height: 1.6; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.by .jv { font-size: 0.875rem; color: var(--muted); }
+.by .jv::before { content: "·"; margin: 0 6px; color: var(--faint); }
+.by .jr { color: var(--ink-2); font-weight: 600; }
+.by .dot { color: var(--faint); margin-left: 6px; }
+.by .pg { margin-left: 2px; }
+@media (max-width: 760px) {
+  /* phones: authors · role · KCI · funding, then the journal on the next line */
+  .by .jv { order: 9; flex-basis: 100%; margin-top: 2px; }
+  .by .jv::before { content: none; }
+}
 
 /* Institutions: a small logo tile before each school's and post's name (학력, 소속), opening its website. White glass with a
    hairline, on dark screens too, so navy marks stay legible. One line joins a card's tiles, from the first tile (now, gold) down
@@ -653,3 +657,8 @@ button { font: inherit; }
 .stack > .card:first-child { border-top: 0; padding-top: 20px; }
 @media (max-width: 760px) { .card { padding: 36px 20px; } .stack > .card:first-child { padding-top: 24px; } }
 @media print { .card { padding: 12pt 0; border-top: 0; } }
+/* a project's time may take two lines in the English view (Mar 2024 – Feb 2025) */
+[id$="projects"] .when { white-space: normal; }
+/* the English view: the preamble in the English serif */
+#view-en .preamble { font-family: var(--f-serif-en); font-size: 13px; letter-spacing: 0.01em; line-height: 2; word-break: normal; hyphens: auto; }
+@media (max-width: 760px) { #view-en .preamble { font-size: 10.5px; line-height: 1.85; } }

@@ -181,6 +181,7 @@ def logo_url(name):
     return f'logos/{name}?v={hashlib.sha256((Path(__file__).parent / "logos" / name).read_bytes()).hexdigest()[:8]}'
 
 # 대한민국헌법 전문 (1987), set as a faint pattern on the right of the hero (decoration only: hidden from screen readers)
+PREAMBLE_EN = 'We, the people of Korea, proud of a resplendent history and traditions dating from time immemorial, upholding the cause of the Provisional Republic of Korea Government born of the March First Independence Movement of 1919 and the democratic ideals of the April Nineteenth Uprising of 1960 against injustice, having assumed the mission of democratic reform and peaceful unification of our homeland and having determined to consolidate national unity with justice, humanitarianism and brotherly love, and To destroy all social vices and injustice, and To afford equal opportunities to every person and provide for the fullest development of individual capabilities in all fields, including political, economic, social and cultural life by further strengthening the basic free and democratic order conducive to private initiative and public harmony, and To help each person discharge those duties and responsibilities concomitant to freedoms and rights, and To elevate the quality of life for all citizens and contribute to lasting world peace and the common prosperity of mankind and thereby to ensure security, liberty and happiness for ourselves and our posterity forever, Do hereby amend, through national referendum following a resolution by the National Assembly, the Constitution, ordained and established on the Twelfth Day of July anno Domini Nineteen hundred and forty-eight, and amended eight times subsequently.'  # the English view: the official English translation
 PREAMBLE = ('유구한 역사와 전통에 빛나는 우리 대한국민은 3ㆍ1운동으로 건립된 대한민국임시정부의 법통과 불의에 항거한 4ㆍ19민주이념을 계'
     '승하고, 조국의 민주개혁과 평화적 통일의 사명에 입각하여 정의ㆍ인도와 동포애로써 민족의 단결을 공고히 하고, 모든 사회적 폐습'
     '과 불의를 타파하며, 자율과 조화를 바탕으로 자유민주적 기본질서를 더욱 확고히 하여 정치ㆍ경제ㆍ사회ㆍ문화의 모든 영역에 있어서'
@@ -402,9 +403,10 @@ def view(lang):
     # hero
     s1, s2a, s2b = STATEMENT[lang]
     br = lambda t: e(t).replace('\n', '<br class="br-d">').replace('\r', '<br class="br-w">')
+    pre = PREAMBLE if ko else PREAMBLE_EN  # the Constitution's preamble behind the name, in the page's language
     w(f'<header class="hero" id="{sid("intro")}"><div class="hero-glow" aria-hidden="true"></div>'
-      f'<div class="preamble" aria-hidden="true">{e(PREAMBLE)} {e(PREAMBLE)}</div>'
-      f'<div class="preamble near" aria-hidden="true">{e(PREAMBLE)} {e(PREAMBLE)}</div><div class="hero-in">')
+      f'<div class="preamble" aria-hidden="true">{e(pre)} {e(pre)}</div>'
+      f'<div class="preamble near" aria-hidden="true">{e(pre)} {e(pre)}</div><div class="hero-in">')
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
     w('<div class="hero-top">' + switch('on-dark') + '</div>')  # (the email is at the foot of the page)
     flag = taegukgi.svg(30, '태극기' if ko else 'Flag of the Republic of Korea')  # a small emblem above the name
@@ -502,29 +504,37 @@ def view(lang):
                               else p.replace(' ', '\u00a0') for p in re.split(r'(,\s*|\s*&\s*)', authors))
         kci = KCI_TXT[KCI.get(kj, 'listed')][0 if ko else 1]
         fund_txt = (fund[0] if ko else fund[1]) if fund else None
-        # journal, volume and pages share one run of text, so a narrow screen never leaves the page numbers alone on a line
-        # (the funding: on its own line on a phone, after a dot on a wider screen)
-        meta = [f'<span class="jr">{e(j)}</span> {glue(v, None, DOT)} <span class="nw pg">{e(pg)}</span>']
+        # one line under the title: authors · role · journal, volume, pages · KCI · funding (a phone puts the journal on a
+        # line of its own, under the rest: style.css)
+        jv = f'<span class="jv"><span class="jr">{e(j)}</span> {glue(v, None, DOT)} <span class="nw pg">{e(pg)}</span></span>'
         extra = (f'<span class="badge">{e(kci)}</span>' if kci else '') + (f'<span class="badge">{e(fund_txt)}</span>' if fund_txt else '')
         items.append(f'<li class="pub"><span class="when">{ym(*date)}</span><div>'
                      f'<h3 class="ttl">{title}</h3>'
-                     f'<p class="by">{glue(authors, ROLE_TXT[role][0 if ko else 1])}{extra}</p>'
-                     '<p class="meta">' + ''.join(f'<span>{m}</span>' for m in meta) + '</p>'
+                     f'<p class="by"><span class="au">{glue(authors, ROLE_TXT[role][0 if ko else 1])}</span>{jv}{extra}</p>'
                      '</div></li>')
     card('papers', f'<ol class="rows pubs">{"".join(items)}</ol>', len(items))
 
-    period = lambda v: str(v) if isinstance(v, int) else (ym(*v) if isinstance(v[0], int) else f'{ym(*v[0])} – {ym(*v[1])}')
+    def period(v):
+        """a project's time, short enough for the date column: 2026. 3.–11. within one year, 2024. 3.–2025. 2. across two"""
+        if isinstance(v, int):
+            return str(v)
+        if isinstance(v[0], int):
+            return ym(*v)
+        (y1, m1), (y2, m2) = v
+        if ko:
+            return f'{y1}. {m1}.–{m2}.' if y1 == y2 else f'{y1}. {m1}.–{y2}. {m2}.'
+        return f'{EN_MONTH[m1-1]}–{EN_MONTH[m2-1]} {y1}' if y1 == y2 else f'{EN_MONTH[m1-1]} {y1} – <span class="nw">{EN_MONTH[m2-1]} {y2}</span>'
     kind = lambda ks: (('보고서', 'Report') if ks == '중앙선거관리위원회' else ('연구과제', 'Research project'))[0 if ko else 1]
     items = ''.join(f'<li><span class="when">{period(y)}</span><div><p class="ttl sm">{e(nowidow(kt if ko else et))}</p>'
                     f'<p class="sub-line">{glue(ks if ko else es, kind(ks))}</p></div></li>'
                     for y, kt, ks, et, es in PROJECTS)
-    card('projects', f'<ol class="rows">{items}</ol>', len(PROJECTS))
+    card('projects', f'<ol class="rows">{items}</ol>')
 
     items = []
     for y, m, d, kr, er, kt, kv, et, ev in TALKS:
         items.append(f'<li><span class="when">{ym(y, m, d)}</span><div><p class="ttl sm">{e(nowidow(kt if ko else et))}</p>'
                      f'<p class="sub-line">{glue(kv if ko else ev, kr if ko else er)}</p></div></li>')
-    card('talks', f'<ol class="rows">{"".join(items)}</ol>', len(items))
+    card('talks', f'<ol class="rows">{"".join(items)}</ol>')
 
     items = ''.join(f'<li><span class="when">{ym(*y) if isinstance(y, tuple) else y}</span><div><p class="ttl sm">{LAUREL}{e(nowidow(kt if ko else et))}</p>'
                     f'<p class="sub-line">{e(ks if ko else es)}</p></div></li>' for y, kt, ks, et, es in AWARDS)
