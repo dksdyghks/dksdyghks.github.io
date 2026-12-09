@@ -479,7 +479,7 @@ def view(lang):
             total, top = sum(c for _, c in TERMS), max(c for _, c in TERMS)
             nw = lambda t: f'<span class="nw">{e(t)}</span>'
             summary = ' · '.join(nw(t) for t in ((f'{TERMS[0][0][0]}~{TERMS[-1][0][0]}학년도', f'{len(TERMS)}개 학기', f'총 {total}학점') if ko else
-                                                  (f'{TERMS[0][0][0]}–{TERMS[-1][0][0]}', f'{len(TERMS)} terms', f'{total} credits')))
+                                                  (f'{TERMS[0][0][0]}–{TERMS[-1][0][0]}', f'{len(TERMS)} semesters', f'{total} credits')))
             chart = ''
             # the course taught in English says so after its name, in small quiet text: no mark to decode, no note below
             en_tag = (f'<abbr class="c-en" title="{e("영어강의" if ko else "Taught in English")}" aria-hidden="true">EN</abbr>'
