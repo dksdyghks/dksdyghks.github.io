@@ -834,11 +834,39 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
     mask-image: linear-gradient(90deg, transparent 0, transparent 14%, #000 48%), linear-gradient(180deg, #000 60%, transparent 100%); }
 }
 /* review 2026-12-10 */
-/* English paper titles: no single word left alone on the last line (no balancing: lines still run to the measure) */
-#view-en .pub .ttl { text-wrap: pretty; }
+/* (English paper titles: the last two words are kept together in build.py instead of text-wrap, so lines still run to the measure) */
 /* iPad landscape and small laptops, English: the two columns a little closer, so long bibliographic lines keep their room */
 @media (min-width: 1024px) and (max-width: 1199px) { #view-en .card { column-gap: 32px; } }
 /* touch screens, where no pointer can bring the link icon forward: a little less faint */
-@media (hover: none) { .ext { opacity: .75; } }
+@media (hover: none) { .ext { opacity: .8; } }
 /* English titles: the last two words and the link icon stay together (the rest of the line still runs to the measure) */
 #view-en .ttl .nw:has(> .ext), #view-en .edu-ttl .nw:has(> .ext) { white-space: nowrap; }
+
+/* ---------- visual review 2026-12-10: gold belongs to the name ---------- */
+/* research fields: light text, gold middle dots between them (no gold pills competing with the signature) */
+.fields, #view-en .fields { gap: 0; row-gap: 4px; }
+.fields li, #view-en .fields li {
+  padding: 0; border-radius: 0; background: none; box-shadow: none; line-height: 1.5;
+  font-size: 1.0625rem; font-weight: 500; letter-spacing: -0.01em; color: #FAF8F3;
+}
+.fields li:not(:last-child)::after { content: "·"; margin: 0 10px; color: var(--gold); font-weight: 700; }
+@media (max-width: 760px) {
+  .fields li, #view-en .fields li { font-size: 0.9375rem; }
+  .fields li:not(:last-child)::after { margin: 0 7px; }
+  /* English on a phone: the three fields one under another, left-aligned, no dots */
+  #view-en .fields { flex-direction: column; row-gap: 2px; }
+  #view-en .fields li::after { content: none; }
+}
+/* the hero on a wide screen: less room under the photo now the fields are lighter */
+@media (min-width: 1024px) { .hero-in { padding-bottom: 68px; } }
+/* the signature: three golds close in value (#D7AC64, #F7DEAC, #E0B769), repeated so the foil sheen can still travel */
+.view .name {
+  background-image: linear-gradient(105deg, #D7AC64 0%, #E8C686 12%, #F7DEAC 24%, #E0B769 38%, #D7AC64 50%,
+    #E8C686 62%, #F7DEAC 72%, #E0B769 86%, #D7AC64 100%);
+}
+/* 1024–1199px (iPad landscape, small laptops): a narrower title column and gap, an English date column of 110px */
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .card { grid-template-columns: 172px minmax(0, 1fr); column-gap: 32px; }
+  #view-en { --date-col: 110px; }
+}
+@media print { .fields li { color: #000000 !important; } .fields li::after { color: #000000 !important; } }
