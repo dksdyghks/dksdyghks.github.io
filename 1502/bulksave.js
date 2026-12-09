@@ -6,9 +6,9 @@
    Bytes come from this device's copy when there is one, else from the server, read once and kept nowhere (a whole shelf
    would fill this device's copies). The shelf is taken as it was when saving began: a paper gone meanwhile is reported.
    One job at a time; its panel (as the uploads one) says how far it is and stops it with ✕. */
-import * as api from './api.js?v=76e66bdc8b';
-import * as store from './store.js?v=76e66bdc8b';
-import * as zipkit from './zipkit.js?v=76e66bdc8b';
+import * as api from './api.js?v=9bf51e264a';
+import * as store from './store.js?v=9bf51e264a';
+import * as zipkit from './zipkit.js?v=9bf51e264a';
 
 let A = null;   // what the app lends: S, its tree helpers, its small UI parts (set once by init)
 // (each time the shell is drawn: a panel left up when the device was signed out went with the old one, and its room under the

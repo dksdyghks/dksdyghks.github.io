@@ -1,27 +1,27 @@
 // 책장 — a private PDF library and reader for one owner, on every device.
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
-import * as api from './api.js?v=76e66bdc8b';
-import * as store from './store.js?v=76e66bdc8b';
-import * as pdfkit from './pdfkit.js?v=76e66bdc8b';
-import * as A from './analyze.js?v=76e66bdc8b';
-import { Reader, gradeSVG, penDraw } from './reader.js?v=76e66bdc8b';
-import * as naming from './naming.js?v=76e66bdc8b';
-import * as cases from './cases.js?v=76e66bdc8b';
-import * as laws from './laws.js?v=76e66bdc8b';
-import * as papers from './papers.js?v=76e66bdc8b';
-import * as research from './research.js?v=76e66bdc8b';
-import * as biblio from './biblio.js?v=76e66bdc8b';
-import * as bills from './bills.js?v=76e66bdc8b';
-import * as kci from './kci.js?v=76e66bdc8b';
-import * as moleg from './moleg.js?v=76e66bdc8b';
-import * as precq from './precq.js?v=76e66bdc8b';
-import * as kciq from './kciq.js?v=76e66bdc8b';
-import * as pfind from './pfind.js?v=76e66bdc8b';
-import * as ccnews from './ccnews.js?v=76e66bdc8b';
-import * as verify from './verify.js?v=76e66bdc8b';
-import * as write from './write.js?v=76e66bdc8b';
-import * as bulk from './bulksave.js?v=76e66bdc8b';
+import * as api from './api.js?v=9bf51e264a';
+import * as store from './store.js?v=9bf51e264a';
+import * as pdfkit from './pdfkit.js?v=9bf51e264a';
+import * as A from './analyze.js?v=9bf51e264a';
+import { Reader, gradeSVG, penDraw } from './reader.js?v=9bf51e264a';
+import * as naming from './naming.js?v=9bf51e264a';
+import * as cases from './cases.js?v=9bf51e264a';
+import * as laws from './laws.js?v=9bf51e264a';
+import * as papers from './papers.js?v=9bf51e264a';
+import * as research from './research.js?v=9bf51e264a';
+import * as biblio from './biblio.js?v=9bf51e264a';
+import * as bills from './bills.js?v=9bf51e264a';
+import * as kci from './kci.js?v=9bf51e264a';
+import * as moleg from './moleg.js?v=9bf51e264a';
+import * as precq from './precq.js?v=9bf51e264a';
+import * as kciq from './kciq.js?v=9bf51e264a';
+import * as pfind from './pfind.js?v=9bf51e264a';
+import * as ccnews from './ccnews.js?v=9bf51e264a';
+import * as verify from './verify.js?v=9bf51e264a';
+import * as write from './write.js?v=9bf51e264a';
+import * as bulk from './bulksave.js?v=9bf51e264a';
 
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
@@ -3131,7 +3131,7 @@ async function casesView(box, q, live, commit = () => {}) {
     courtSec.insertAdjacentHTML('afterend', lawSec('acrc', '행정심판 재결례 <small>국민권익위 온라인행정심판</small>').replace('<div class="list law-list"></div>', '<div class="aj-wrap" hidden><section data-sec="acrc-in"></section></div>'));
     st.left++;
     const slot = $('[data-sec="acrc"]', box), wrap = $('.aj-wrap', slot), inner = $('[data-sec="acrc-in"]', slot);
-    import('./adjud.js?v=76e66bdc8b').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
+    import('./adjud.js?v=9bf51e264a').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
       n = Number(n) || 0;
       if (!live() || !slot.isConnected) { done(0); return; }
       const said = !inner.hidden && !!inner.textContent.trim();   // (rows, or the line on what it could not reach)
@@ -3213,7 +3213,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       casesLink($('.x-cases', box), key ? q : law.full, null, live, law);
       shown();
       // 국회입법조사처's reports that name this law in their titles (the law itself, not its 시행령 or 규칙)
-      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=76e66bdc8b').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
+      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=9bf51e264a').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
       if (key !== '헌법') ruleSecs(box, law.full.replace(/\s*(?:시행령|시행규칙)$/, ''), live);
     });
     return;
@@ -4717,7 +4717,7 @@ async function openFile(id, at = {}) {
   if (old && old.id === id && at.page == null && !at.mark) return;   // (already the one on screen)
   if (old) {
     if (!at.noRemember) rememberTab();
-    savePosition(old.id, old.reader.current(), old.reader.N, true);
+    savePosition(old.id, old.reader.place(), old.reader.N, true);
   }
   document.querySelectorAll('.reader-host.rh-next, .reader-host.rh-wait').forEach((h) => { if (h._reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });   // (an open still on its way: given up)
   const tab = addTab(id);
@@ -4868,7 +4868,7 @@ function closeReader(silent, noRemember) {
   if (!S.reader && !S.readerId) return;
   openSeq++;   // (an open on its way is given up)
   if (S.reader && !noRemember) rememberTab();
-  if (S.reader) { const pos = S.reader.current(); savePosition(S.readerId, pos, S.reader.N, true); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
+  if (S.reader) { const pos = S.reader.place(); savePosition(S.readerId, pos, S.reader.N, true); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
   document.querySelectorAll('.reader-host').forEach((h) => { if (h._reader && h._reader !== S.reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });
   S.reader = null; S.readerId = null; letSleep();
   document.body.classList.remove('reading');
@@ -4992,7 +4992,7 @@ async function makePdf(f, withMarks) {
   if (withMarks) {
     const list = (await loadMarks(f.id)).filter((m) => !m.del);
     if (list.length) {
-      try { const { buildAnnotatedPdf } = await import('./annot.js?v=76e66bdc8b'); out = await buildAnnotatedPdf(out, list); }
+      try { const { buildAnnotatedPdf } = await import('./annot.js?v=9bf51e264a'); out = await buildAnnotatedPdf(out, list); }
       catch (e) {
         // a locked file cannot take annotations: draw its pages with the marks into a new PDF instead
         try { out = await pdfkit.flattenWithMarks(out, list); note = '잠긴 PDF라 쪽을 그림으로 바꿔 표시와 함께 만들었습니다'; }
@@ -5140,7 +5140,7 @@ async function nameFromBand(doc, p1, p2, first, fileName) {
   const band = naming.authorBand(p1); if (!band) return first;
   let mod = null, pg = null;
   try {
-    mod = await import('./ocr.js?v=76e66bdc8b');
+    mod = await import('./ocr.js?v=9bf51e264a');
     pg = await doc.getPage(1);
     const vp = pg.getViewport({ scale: 1 });
     const r = await mod.readPage(pg, 'kor');
@@ -5168,7 +5168,7 @@ function ocrQueue(only) {
       for (;;) {
         const f = only ? fileById(only) : liveFiles().find((x) => needsOcr(x) && x.scan <= OCR_AUTO_MAX && !ocrSkip.has(x.id));
         if (!needsOcr(f) || !syncOn || !navigator.onLine) break;
-        mod = mod || await import('./ocr.js?v=76e66bdc8b');
+        mod = mod || await import('./ocr.js?v=9bf51e264a');
         let r;
         try { r = await ocrFile(f, mod, !only); }
         catch (e) { if (only) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다'); break; }
@@ -6082,7 +6082,7 @@ async function pushState() {
   const files = {}; for (const id of ids) files[id] = S.state.files[id];
   try { const st = await api.putState(files); for (const id of ids) stateDirty.delete(id); mergeState(st); store.put('kv', 'state', S.state); } catch (e) { /* later */ }
 }
-window.addEventListener('pagehide', () => { if (S.reader) savePosition(S.readerId, S.reader.current(), S.reader.N, true); });
+window.addEventListener('pagehide', () => { if (S.reader) savePosition(S.readerId, S.reader.place(), S.reader.N, true); });
 
 /* ---------- fetch new files ahead (so they open at once, also offline) ---------- */
 let prefetching = false;

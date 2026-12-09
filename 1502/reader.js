@@ -4,12 +4,12 @@
 //   The mouse drags over the text to choose it. Either way, two handles then set its ends exactly, and a small bar offers
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
-import { lib, pageItems } from './pdfkit.js?v=76e66bdc8b';
-import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=76e66bdc8b';
-import * as casesMod from './cases.js?v=76e66bdc8b';
-import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=76e66bdc8b';
-import * as lawsMod from './laws.js?v=76e66bdc8b';
-import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=76e66bdc8b';
+import { lib, pageItems } from './pdfkit.js?v=9bf51e264a';
+import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=9bf51e264a';
+import * as casesMod from './cases.js?v=9bf51e264a';
+import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=9bf51e264a';
+import * as lawsMod from './laws.js?v=9bf51e264a';
+import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=9bf51e264a';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
@@ -165,6 +165,7 @@ export class Reader {
         <button class="rd-pg" data-a="jump"></button>
         <button class="ib rd-zoom" data-a="zin" aria-label="크게">${ICON.plus}</button>
       </div>
+      <div class="rd-ret" hidden><button type="button" class="rt-go" data-ret="go"></button><button type="button" class="rt-x" data-ret="x" aria-label="돌아가기 닫기">${ICON.close}</button></div>
       <div class="rd-pop" hidden></div>
       <div class="rd-note" hidden></div>`;
     this.host.appendChild(r);
@@ -206,6 +207,7 @@ export class Reader {
     };
     this.$('.rd-panel-in').onclick = (e) => this.panelClick(e);
     this.$('.rd-scrim').onclick = () => this.setPanel(false);   // (a tap beside the panel, over the page, closes it)
+    this.$('.rd-ret').onclick = (e) => { const b = e.target.closest('[data-ret]'); if (!b) return; if (b.dataset.ret === 'go') this.goBack(); else this.dropRet(); };
     this.wire();
   }
 
@@ -501,8 +503,35 @@ export class Reader {
   }
 
   /* ---------------- rendering ---------------- */
+  // the place being read when a jump first leaves it (찾기, 목차, 표시, 쪽 이동) — kept through more jumps (the next hit,
+  // another 목차 entry), so the way back is to where the reading was, not to the last place looked at; gone once taken back,
+  // or put away with its ✕
+  // (reading on where a jump landed — three pages turned by hand, not by a jump — makes that the place: the way back goes)
+  // (kept by the top of the view, a fraction of its page — a bar opening above the pages, the 찾기 bar, moves the reading line
+  // but not that — and by the reading line too, to name it and to keep it as the place)
+  leave() {
+    this.jumpT = performance.now(); this.retWalk = 0;
+    if (this.ret || !this.pages.length) return;
+    const s = this.scroller, i = this.pageAtY(s.scrollTop), p = this.pages[i], r = this.readingAt();
+    this.ret = { page: i, t: (s.scrollTop - p.top) / p.ch, rp: r.page, rf: r.f };
+  }
+  retTop() { const r = this.ret, p = r && this.pages[r.page]; return p ? p.top + r.t * p.ch : 0; }
+  // where the reading is, to keep (8차 계약's onPosition): while only looking elsewhere (a 목차 entry, a hit, the 참고문헌 on the
+  // last page) the place left, so a glance at the end does not count as the paper read to its end
+  place() { const c = this.current(); return this.ret ? { page: this.ret.rp, y: this.ret.rf, o: c.o } : c; }
+  goBack() { if (!this.ret) return; const top = this.retTop(); this.ret = null; this.retFit(); this.scroller.scrollTo({ top: Math.max(0, top), behavior: 'auto' }); }
+  dropRet() { this.ret = null; this.retFit(); }
+  retFit() {   // shown while away from it (another page, or more than a screen off on the same one)
+    const box = this.$('.rd-ret'); if (!box) return;
+    const r = this.ret;
+    let away = false;
+    if (r && this.pages.length) away = Math.abs(this.scroller.scrollTop - this.retTop()) > this.scroller.clientHeight * 0.6;
+    if (away) { const nm = this.pageName(r.rp), t = `읽던 ${nm}${/쪽$/.test(nm) ? '으로' : '로'}`; const g = box.querySelector('.rt-go'); if (g.textContent !== t) g.textContent = t; }
+    if (box.hidden === away) box.hidden = !away;
+  }
   update() {
     if (this.dead || !this.pages.length) return;
+    this.retFit();
     const [a, b] = this.inView();
     for (let i = 0; i < this.N; i++) if (i < a - KEEP || i > b + KEEP) this.release(this.pages[i]);
     this.pump();
@@ -1366,7 +1395,7 @@ export class Reader {
         clearTimeout(this.selPopT);
         this.selPopT = setTimeout(() => { if (this.sel && !this.drag && (!this.popKind || this.popKind === 'sel') && this.drawSel()) this.selPop(); }, 280);
       }
-      clearTimeout(this.posT); this.posT = setTimeout(() => this.o.onPosition && this.o.onPosition(this.current()), 700);
+      clearTimeout(this.posT); this.posT = setTimeout(() => this.o.onPosition && this.o.onPosition(this.place()), 700);
     }, { passive: true });
     // A change of the screen's height alone (a phone's address bar or keyboard, a bar opening above the pages) moves nothing
     // and redraws nothing; only a change of width lays the pages out again, keeping the reader's place.
@@ -1697,7 +1726,7 @@ export class Reader {
       if (e.key === 'Escape') { this.walkStop(); return; }
     }
     if (e.key === 'Escape') {
-      if (!this.sel && !this.popKind && this.root.classList.contains('panel-open') && this.root.clientWidth < 1100) { this.setPanel(false); return; }   // (the panel over the pages: Escape closes it)
+      if (!this.sel && !this.popKind && this.root.classList.contains('panel-open') && this.panelOver()) { this.setPanel(false); return; }   // (the panel over the pages: Escape closes it)
       this.clearSel(); this.hidePop(); this.$('.rd-erase').hidden = true; return;
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && this.sel && this.sel.range) { e.preventDefault(); this.copy(this.rangeCopy(this.sel.range)); return; }
@@ -1949,8 +1978,23 @@ export class Reader {
   }
   copyFallback(text, done) {
     const t = el('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select();
-    try { document.execCommand('copy'); done(); } catch (e) { /* ignore */ }
+    let ok = false;
+    try { ok = document.execCommand('copy') === true; } catch (e) { ok = false; }
     t.remove();
+    if (ok) done(); else this.copyByHand(text);
+  }
+  copyByHand(text) {   // the browser would not copy (refused, or said false): the words chosen in a small sheet, kept, to copy by hand
+    if (this.dead) return;
+    const box = el('div', 'rd-jump');
+    box.innerHTML = `<div class="jump-card" role="dialog" aria-label="직접 복사"><p>자동으로 복사하지 못했습니다. 아래 글이 선택되어 있으니 직접 복사해 주세요.</p>
+      <textarea class="copy-hand" readonly rows="5"></textarea><div class="jump-row copy-row"><button class="go">닫기</button></div></div>`;
+    this.root.appendChild(box);
+    const ta = box.querySelector('textarea'); ta.value = text;
+    const close = () => box.remove();
+    box.querySelector('.go').onclick = close;
+    box.onclick = (e) => { if (e.target === box) close(); };
+    box.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+    ta.focus(); ta.select();
   }
 
   /* ---------------- page indicator and jumps ---------------- */
@@ -1970,7 +2014,10 @@ export class Reader {
     const w = Math.max(last.length, this.label(0) === '표지' ? 4 : 0);
     const html = `<b style="min-width:${w}ch">${esc(this.label(c))}</b> / ${esc(last)}${this.unit()}`;
     if (tp && this.tpgHtml !== html) { this.tpgHtml = html; tp.innerHTML = html; }
-    if (c !== this.lastPage) { this.lastPage = c; }
+    if (c !== this.lastPage) {
+      if (this.ret && this.lastPage != null && performance.now() - (this.jumpT || 0) > 1200 && ++this.retWalk >= 3) this.dropRet();
+      this.lastPage = c;
+    }
   }
   jump() {   // a small sheet: type a page, or slide
     const off = this.labelOff() || 0;
@@ -1978,6 +2025,7 @@ export class Reader {
     const box = el('div', 'rd-jump');
     box.innerHTML = `<div class="jump-card"><p>${esc(this.label(0))}–${esc(this.label(this.N - 1))}${unit} 중</p>
       <div class="jump-row"><input type="number" inputmode="numeric" value="${cur + 1 + off}" min="${1 + off}" max="${this.N + off}"><span>${unit}</span><button class="go">이동</button></div>
+      <p class="jump-err" role="alert" hidden></p>
       <input type="range" min="0" max="${this.N - 1}" value="${cur}">${(this.outline || []).length ? '<div class="jump-at"></div>' : ''}
       <label class="opt jump-fit"><input type="checkbox"${this.fitOn() ? ' checked' : ''}><span>여백 맞춤 <small>${this.fitText && !this.col ? '(이 문서는 쪽 전체로 보는 중)' : '(여백을 잘라 본문을 화면 폭에 맞춤)'}</small></span></label></div>`;
     this.root.appendChild(box);
@@ -1994,17 +2042,25 @@ export class Reader {
       if (shown !== html) { shown = html; at.innerHTML = html; }
     };
     if (at) sec(cur, this.readingAt().f);
-    const go = (idx) => { this.scrollToPage(clamp(idx, 0, this.N - 1), 0, false); };
+    const go = (idx) => { this.leave(); this.scrollToPage(clamp(idx, 0, this.N - 1), 0, false); };
+    const err = box.querySelector('.jump-err');
+    const lo = Math.max(1, 1 + off), hi = this.N + off;   // (the printed numbers there are)
+    const wrong = () => {   // (a number out of range is said, and nothing moves: no quiet landing on the first or last page)
+      err.textContent = off ? `인쇄 ${lo}~${hi}쪽 또는 PDF 1~${this.N}번째로 입력해 주세요` : `1~${this.N}쪽 사이로 입력해 주세요`;
+      err.hidden = false; num.focus(); num.select();
+    };
+    num.addEventListener('input', () => { err.hidden = true; });
     const close = () => box.remove();
     num.focus(); num.select();
     rng.oninput = () => { num.value = Number(rng.value) + 1 + off; sec(Number(rng.value)); go(Number(rng.value)); };
     box.querySelector('.go').onclick = () => {
       const n = parseInt(num.value, 10);
-      if (Number.isFinite(n)) {
-        let idx = n - 1 - off;
-        if (off && (idx < 0 || idx > this.N - 1) && n >= 1 && n <= this.N) idx = n - 1;   // typed the PDF's own page number (e.g. 6 for "201–220쪽")
-        go(idx);
-      }
+      if (!Number.isFinite(n)) { wrong(); return; }
+      let idx = n - 1 - off, byPdf = false;
+      if (off && (idx < 0 || idx > this.N - 1) && n >= 1 && n <= this.N) { idx = n - 1; byPdf = true; }   // typed the PDF's own page number (e.g. 6 for "201–220쪽")
+      if (idx < 0 || idx > this.N - 1) { wrong(); return; }
+      go(idx);
+      if (byPdf && this.o.toast) this.o.toast(`PDF ${n}번째 장, 인쇄 ${this.pageName(idx)}으로 이동했습니다`, 3600);   // (taken, and said)
       close();
     };
     num.onkeydown = (e) => { if (e.key === 'Enter') box.querySelector('.go').click(); if (e.key === 'Escape') close(); };
@@ -2037,9 +2093,12 @@ export class Reader {
     this.scrimFit();
     if (open) this.showTab(this.tab || 'toc', true);
   }
-  scrimFit() {   // (only where the panel lies over the pages: under 1100 px; beside them it needs none)
+  // the panel lies over the pages (the CSS's own rule: max-width 1099 px) — then a 목차 or 표시 chosen in it closes it, and
+  // the scrim beside it does; beside the pages (1100 px and wider) it stays
+  panelOver() { return matchMedia('(max-width: 1099px)').matches; }
+  scrimFit() {
     const sc = this.$('.rd-scrim');
-    if (sc) sc.hidden = !(this.root.classList.contains('panel-open') && this.root.clientWidth < 1100);
+    if (sc) sc.hidden = !(this.root.classList.contains('panel-open') && this.panelOver());
   }
   async loadOutline() {
     try {
@@ -2140,11 +2199,11 @@ export class Reader {
       return;
     }
     const t = e.target.closest('[data-toc]');
-    if (t) { const i = Number(t.dataset.toc), x = this.outline[i]; const top = this.scrollToPage(x.page, x.yf != null ? x.yf : x.y && this.pages[x.page] ? x.y / this.pages[x.page].h : 0); this.markHere(i, top); if (innerWidth < 900) this.action('panel'); return; }
+    if (t) { const i = Number(t.dataset.toc), x = this.outline[i]; this.leave(); const top = this.scrollToPage(x.page, x.yf != null ? x.yf : x.y && this.pages[x.page] ? x.y / this.pages[x.page].h : 0); this.markHere(i, top); if (this.panelOver()) this.setPanel(false); return; }
     const m = e.target.closest('[data-mark]');
     if (m) {
       const mk = this.allMarks.find((x) => x.id === m.dataset.mark);
-      if (mk) { this.scrollToPage(mk.p, mk.rects[0][1]); this.flash(mk.id); if (innerWidth < 900) this.action('panel'); }
+      if (mk) { this.leave(); this.scrollToPage(mk.p, mk.rects[0][1]); this.flash(mk.id); if (this.panelOver()) this.setPanel(false); }
     }
   }
   flash(id) {
@@ -2193,6 +2252,7 @@ export class Reader {
     list.hidden = !hits.length;
     for (const p of this.pages) if (p.tl) this.paintHits(p);
     if (hits.length) {
+      this.leave();
       const start = preferPage != null ? Math.max(0, hits.findIndex((h) => h.page >= preferPage)) : Math.max(0, hits.findIndex((h) => h.page >= this.current().page));
       this.gotoHit(start, true);
     }

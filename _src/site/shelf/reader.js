@@ -507,18 +507,26 @@ export class Reader {
   // another 목차 entry), so the way back is to where the reading was, not to the last place looked at; gone once taken back,
   // or put away with its ✕
   // (reading on where a jump landed — three pages turned by hand, not by a jump — makes that the place: the way back goes)
-  leave() { this.jumpT = performance.now(); this.retWalk = 0; if (!this.ret && this.pages.length) this.ret = this.readingAt(); }
+  // (kept by the top of the view, a fraction of its page — a bar opening above the pages, the 찾기 bar, moves the reading line
+  // but not that — and by the reading line too, to name it and to keep it as the place)
+  leave() {
+    this.jumpT = performance.now(); this.retWalk = 0;
+    if (this.ret || !this.pages.length) return;
+    const s = this.scroller, i = this.pageAtY(s.scrollTop), p = this.pages[i], r = this.readingAt();
+    this.ret = { page: i, t: (s.scrollTop - p.top) / p.ch, rp: r.page, rf: r.f };
+  }
+  retTop() { const r = this.ret, p = r && this.pages[r.page]; return p ? p.top + r.t * p.ch : 0; }
   // where the reading is, to keep (8차 계약's onPosition): while only looking elsewhere (a 목차 entry, a hit, the 참고문헌 on the
   // last page) the place left, so a glance at the end does not count as the paper read to its end
-  place() { const c = this.current(); return this.ret ? { page: this.ret.page, y: this.ret.f, o: c.o } : c; }
-  goBack() { const r = this.ret; if (!r) return; this.ret = null; this.retFit(); this.scrollToPage(r.page, r.f || 0.001, false); }
+  place() { const c = this.current(); return this.ret ? { page: this.ret.rp, y: this.ret.rf, o: c.o } : c; }
+  goBack() { if (!this.ret) return; const top = this.retTop(); this.ret = null; this.retFit(); this.scroller.scrollTo({ top: Math.max(0, top), behavior: 'auto' }); }
   dropRet() { this.ret = null; this.retFit(); }
   retFit() {   // shown while away from it (another page, or more than a screen off on the same one)
     const box = this.$('.rd-ret'); if (!box) return;
     const r = this.ret;
     let away = false;
-    if (r && this.pages.length) { const c = this.readingAt(), p = this.pages[r.page]; away = c.page !== r.page || (p && Math.abs(c.f - r.f) * p.ch > this.scroller.clientHeight * 0.6); }
-    if (away) { const nm = this.pageName(r.page), t = `읽던 ${nm}${/쪽$/.test(nm) ? '으로' : '로'}`; const g = box.querySelector('.rt-go'); if (g.textContent !== t) g.textContent = t; }
+    if (r && this.pages.length) away = Math.abs(this.scroller.scrollTop - this.retTop()) > this.scroller.clientHeight * 0.6;
+    if (away) { const nm = this.pageName(r.rp), t = `읽던 ${nm}${/쪽$/.test(nm) ? '으로' : '로'}`; const g = box.querySelector('.rt-go'); if (g.textContent !== t) g.textContent = t; }
     if (box.hidden === away) box.hidden = !away;
   }
   update() {
@@ -2036,7 +2044,7 @@ export class Reader {
     if (at) sec(cur, this.readingAt().f);
     const go = (idx) => { this.leave(); this.scrollToPage(clamp(idx, 0, this.N - 1), 0, false); };
     const err = box.querySelector('.jump-err');
-    const lo = Math.max(1, 1 + off), hi = this.N + off;
+    const lo = Math.max(1, 1 + off), hi = this.N + off;   // (the printed numbers there are)
     const wrong = () => {   // (a number out of range is said, and nothing moves: no quiet landing on the first or last page)
       err.textContent = off ? `인쇄 ${lo}~${hi}쪽 또는 PDF 1~${this.N}번째로 입력해 주세요` : `1~${this.N}쪽 사이로 입력해 주세요`;
       err.hidden = false; num.focus(); num.select();
@@ -2048,13 +2056,11 @@ export class Reader {
     box.querySelector('.go').onclick = () => {
       const n = parseInt(num.value, 10);
       if (!Number.isFinite(n)) { wrong(); return; }
-      let idx = n - 1 - off;
-      if (off && (idx < 0 || idx > this.N - 1) && n >= 1 && n <= this.N) {   // typed the PDF's own page number (e.g. 6 for "201–220쪽"): taken, and said
-        idx = n - 1;
-        this.o.toast && this.o.toast(`PDF ${n}번째 장, 인쇄 ${this.pageName(idx)}으로 이동했습니다`, 3600);
-      }
-      if (idx < 0 || idx > this.N - 1 || (off && n < lo)) { wrong(); return; }
+      let idx = n - 1 - off, byPdf = false;
+      if (off && (idx < 0 || idx > this.N - 1) && n >= 1 && n <= this.N) { idx = n - 1; byPdf = true; }   // typed the PDF's own page number (e.g. 6 for "201–220쪽")
+      if (idx < 0 || idx > this.N - 1) { wrong(); return; }
       go(idx);
+      if (byPdf && this.o.toast) this.o.toast(`PDF ${n}번째 장, 인쇄 ${this.pageName(idx)}으로 이동했습니다`, 3600);   // (taken, and said)
       close();
     };
     num.onkeydown = (e) => { if (e.key === 'Enter') box.querySelector('.go').click(); if (e.key === 'Escape') close(); };
