@@ -450,11 +450,13 @@ def view(lang):
     card('education', f'<ul class="edu">{"".join(items)}</ul>')
 
     # appointments, with the courses taught at the current post
-    def inst_block(kor, org, dep, ko):
+    def inst_block(kor, org, dep, ko, when=''):
+        # (on a phone the dates go under the first name, a line of their own: .when-in; on a wider screen, in their column)
+        w = f'<p class="when-in">{when}</p>' if when else ''
         if kor in AFFIL_GROUP:
-            return ''.join(f'<div class="inst inst-one">{inst_logo(a, ko)}<div class="inst-t"><p class="ttl sm">{e(a if ko else c)}</p><p class="sub-line">{e(b if ko else d)}</p></div></div>'
-                           for a, b, c, d in AFFIL_GROUP[kor])
-        return f'<div class="inst">{inst_logo(kor, ko)}<div class="inst-t"><p class="ttl sm">{e(org)}</p><p class="sub-line">{e(dep)}</p></div></div>'
+            return ''.join(f'<div class="inst inst-one">{inst_logo(a, ko)}<div class="inst-t"><p class="ttl sm">{e(a if ko else c)}</p><p class="sub-line">{e(b if ko else d)}</p>{w if j == 0 else ""}</div></div>'
+                           for j, (a, b, c, d) in enumerate(AFFIL_GROUP[kor]))
+        return f'<div class="inst">{inst_logo(kor, ko)}<div class="inst-t"><p class="ttl sm">{e(org)}</p><p class="sub-line">{e(dep)}</p>{w}</div></div>'
     items = []
     for i, ((sy, sm), end, kor, kdep, eor, edep) in enumerate(AFFILIATION):
         org, dep = (kor, kdep) if ko else (eor, edep)
@@ -465,7 +467,7 @@ def view(lang):
                                for j, t in enumerate(TEACHING[lang])) + '</ul></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
         items.append(f'<li><span class="when">{ym(sy, sm)} – {until}</span>'
-                     f'<div>{inst_block(kor, org, dep, ko)}{courses}</div></li>')
+                     f'<div>{inst_block(kor, org, dep, ko, f"{ym(sy, sm)} – {until}")}{courses}</div></li>')
     card('affiliation', f'<ol class="rows">{"".join(items)}</ol>')
 
     # journal articles, newest first
