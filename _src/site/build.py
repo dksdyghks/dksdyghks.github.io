@@ -451,12 +451,13 @@ def view(lang):
 
     # appointments, with the courses taught at the current post
     def inst_block(kor, org, dep, ko, when=''):
-        # (on a phone the dates go under the first name, a line of their own: .when-in; on a wider screen, in their column)
-        w = f'<p class="when-in">{when}</p>' if when else ''
+        # (on a phone the dates stand at the right end of the first name's line: .when-in; on a wider screen, in their column)
+        head = lambda name, first: (f'<div class="inst-head"><p class="ttl sm">{e(name)}</p><span class="when-in">{when}</span></div>'
+                                    if first and when else f'<p class="ttl sm">{e(name)}</p>')
         if kor in AFFIL_GROUP:
-            return ''.join(f'<div class="inst inst-one">{inst_logo(a, ko)}<div class="inst-t"><p class="ttl sm">{e(a if ko else c)}</p><p class="sub-line">{e(b if ko else d)}</p>{w if j == 0 else ""}</div></div>'
+            return ''.join(f'<div class="inst inst-one">{inst_logo(a, ko)}<div class="inst-t">{head(a if ko else c, j == 0)}<p class="sub-line">{e(b if ko else d)}</p></div></div>'
                            for j, (a, b, c, d) in enumerate(AFFIL_GROUP[kor]))
-        return f'<div class="inst">{inst_logo(kor, ko)}<div class="inst-t"><p class="ttl sm">{e(org)}</p><p class="sub-line">{e(dep)}</p>{w}</div></div>'
+        return f'<div class="inst">{inst_logo(kor, ko)}<div class="inst-t">{head(org, True)}<p class="sub-line">{e(dep)}</p></div></div>'
     items = []
     for i, ((sy, sm), end, kor, kdep, eor, edep) in enumerate(AFFILIATION):
         org, dep = (kor, kdep) if ko else (eor, edep)
