@@ -4,14 +4,14 @@
    and only a few signals keep their gold (--gilt: the award laurel, the line of logos and the current post's ring, the launcher's flame).
    Text colours meet WCAG AA on their surfaces. */
 :root {
-  --bg: #FFFFFF;  /* the page is one sheet: the same white as the sections */
-  --card: #FFFFFF;
+  --bg: #FAF8F3;  /* the page is one sheet of warm paper: the same tone as the sections */
+  --card: #FAF8F3;
   --ink: #0F1A2B;
   --ink-2: #303C4F;
   --muted: #586374;
   --faint: #636E7D;
-  --rule: #E2E6EC;
-  --chip: #EFF2F6;
+  --rule: #E6E0D4;
+  --chip: #F1ECE2;
 
   --hero: #0A1426;
   --hero-2: #10213D;
@@ -751,3 +751,8 @@ button { font: inherit; }
   #view-en .course-list { grid-template-columns: max-content; }
 }
 .course-list .c-en { margin-left: 6px; font-family: var(--f-sans); font-size: 0.625rem; font-weight: 700; letter-spacing: 0.06em; color: var(--gilt); text-decoration: none; cursor: help; transform: translateY(-1px); }
+/* posts at one parent body (국회): the units under its name, the unit then its division, one line each where it fits */
+.units { display: flex; flex-direction: column; gap: 2px; margin-top: 1px; }
+.units li { display: flex; flex-wrap: wrap; column-gap: 8px; font-size: 0.9375rem; line-height: 1.5; }
+.units .u-org { color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+.units .u-dep { color: var(--muted); white-space: nowrap; }

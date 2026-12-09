@@ -53,10 +53,11 @@ AFFILIATION = [  # (start, end or None while current, ko org, ko dept, en org, e
     ((2021, 4), (2022, 7), '중앙선거관리위원회', '제도연구부', 'National Election Commission', 'Electoral Systems Research Division'),
     ((2020, 1), (2021, 2), '국회입법조사처', '기획법무담당관실', 'National Assembly Research Service', 'Planning and Legal Affairs Division'),
 ]
-# a short post just before another, shown in that post's row under its dates (each with its own logo, the later one first):
-# ko org -> [(ko org, ko dept, en org, en dept)]
-AFFIL_GROUP = {'국회입법조사처': [('국회입법조사처', '기획법무담당관실', 'National Assembly Research Service', 'Planning and Legal Affairs Division'),
-                               ('국회예산정책처', '총무담당관실', 'National Assembly Budget Office', 'General Affairs Division')]}
+# posts at one parent body, shown as one row under the parent's name and logo, the later post first:
+# ko org of the row -> (ko parent, en parent, [(ko unit, ko dept, en unit, en dept)])
+AFFIL_GROUP = {'국회입법조사처': ('국회', 'National Assembly', [
+    ('입법조사처', '기획법무담당관실', 'Research Service', 'Planning and Legal Affairs Division', '국회입법조사처', 'National Assembly Research Service'),
+    ('예산정책처', '총무담당관실', 'Budget Office', 'General Affairs Division', '국회예산정책처', 'National Assembly Budget Office')])}
 THESES = [  # newest first
     dict(date=(2026, 8), ko_kind='박사', en_kind='Ph.D.',
          ko='선거관리위원회의 독립성과 정치적 중립성에 관한 연구',
@@ -167,10 +168,13 @@ ORGS = [  # (logo file in logos/, ko name, en name, website)
     ('nec.png', '중앙선거관리위원회', 'National Election Commission', 'https://www.nec.go.kr/'),
     ('sogang.png', '서강대학교', 'Sogang University', 'https://www.sogang.ac.kr/'),
     ('afa.png', '공군사관학교', 'Republic of Korea Air Force Academy', 'https://rokaf.airforce.mil.kr/afa/index.do'),
+    ('na.png', '국회', 'National Assembly', 'https://www.assembly.go.kr/'),
 ]
 def inst_logo(name, ko):
     """the small logo tile before a school's or a post's name (empty for an institution without one)"""
     for f, k, en, u in ORGS:
+        if not (Path(__file__).parent / 'logos' / f).exists():
+            continue  # (a logo not yet in logos/: the name stands alone)
         if name in (k, en) or name == k.replace('The ', ''):
             nm = k if ko else en
             lbl = f'{nm} {"홈페이지" if ko else "website"}'
@@ -467,8 +471,13 @@ def view(lang):
     # appointments, with the courses taught at the current post
     def inst_block(kor, org, dep, ko):
         if kor in AFFIL_GROUP:
-            return ''.join(f'<div class="inst inst-one">{inst_logo(a, ko)}<div class="inst-t"><p class="ttl sm">{e(a if ko else c)}</p><p class="sub-line">{e(b if ko else d)}</p></div></div>'
-                           for a, b, c, d in AFFIL_GROUP[kor])
+            pk, pe, units = AFFIL_GROUP[kor]
+            if not inst_logo(pk, ko):  # (no logo for the parent yet: each post its own row with its own logo, as before)
+                return ''.join(f'<div class="inst inst-one">{inst_logo(fk, ko)}<div class="inst-t"><p class="ttl sm">{e(fk if ko else fe)}</p><p class="sub-line">{e(b if ko else d)}</p></div></div>'
+                               for a, b, c, d, fk, fe in units)
+            rows = ''.join(f'<li><span class="u-org">{e(a if ko else c)}</span><span class="u-dep">{e(b if ko else d)}</span></li>' for a, b, c, d, *_ in units)
+            return (f'<div class="inst">{inst_logo(pk, ko)}<div class="inst-t"><p class="ttl sm">{e(pk if ko else pe)}</p>'
+                    f'<ul class="units">{rows}</ul></div></div>')
         return f'<div class="inst">{inst_logo(kor, ko)}<div class="inst-t"><p class="ttl sm">{e(org)}</p><p class="sub-line">{e(dep)}</p></div></div>'
     items = []
     for i, ((sy, sm), end, kor, kdep, eor, edep) in enumerate(AFFILIATION):
