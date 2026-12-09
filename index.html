@@ -830,14 +830,14 @@ button { font: inherit; }
   .preamble { width: min(940px, 74%); font-size: 15.5px; line-height: 2.1; }
   .hero-fade { height: 96px; }
 }
-/* 4. a list row under the pointer: a faint paper-gold band behind it, the title underlined in gold */
+/* 4. a list row under the pointer: a faint paper-gold band behind it */
 section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li { position: relative; isolation: isolate; }
 section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li::before {
   content: ""; position: absolute; inset: 0 -16px; z-index: -1; border-radius: 12px; pointer-events: none;
   background: color-mix(in srgb, var(--gilt) 9%, transparent); opacity: 0; transition: opacity .2s;
 }
 @media (hover: hover) { section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li:hover::before { opacity: 1; } }
-.ttl-link { background-image: linear-gradient(var(--gilt), var(--gilt)); }
+.ttl-link { background-image: none; }  /* (no line under a title on hover: the band behind the row says it alone) */
 @media (max-width: 760px) { section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li::before { inset: 0 -10px; } }
 /* 5. paper grain: a barely-there fibre over the warm sheet (light theme only). Everything that paints the page colour over it
    (the bar of contents, the year marks on the lines) carries the same grain, fixed to the window, so it lines up and no patch shows */
@@ -1100,7 +1100,10 @@ body { margin: 0; }
     return /(^|,)ko/.test(langs) ? 'ko' : 'en';
   }
 
-  function setLang(lang, save) {
+  // a section's id in the other language (papers ↔ en-papers; a doubled prefix, en-en-papers, read as one)
+  function twinId(id, lang) { var base = String(id).replace(/^(en-)+/, ''); return lang === 'en' ? 'en-' + base : base; }
+
+  function setLang(lang, save, hash) {
     Object.keys(views).forEach(function (k) { views[k].hidden = k !== lang; });
     root.lang = lang;
     if (views[lang].dataset.title) document.title = views[lang].dataset.title;
@@ -1110,7 +1113,7 @@ body { margin: 0; }
         try {
           var url = new URL(location.href);
           if (lang === 'en') url.searchParams.set('lang', 'en'); else url.searchParams.delete('lang');
-          url.hash = '';
+          url.hash = hash ? '#' + hash : '';  // the section being read goes with the address (none from the top of the page)
           history.replaceState(null, '', url.toString());
         } catch (e) {}
       }
@@ -1235,8 +1238,9 @@ body { margin: 0; }
   }
 
   function switchTo(lang) {
-    var at = anchor(visibleView());
-    setLang(lang, true);
+    var from = visibleView(), at = anchor(from);
+    var blk = from.querySelectorAll(BLOCKS)[at.i], card = blk && blk.closest && blk.closest('.card');
+    setLang(lang, true, card && card.id ? twinId(card.id, lang) : '');
     spies.forEach(function (s) { s.current = undefined; });
     var view = visibleView();
     // the other language's cards are shown at once (no rise), so the switch never lands on blank space
@@ -1549,7 +1553,18 @@ body { margin: 0; }
 
   setLang(initialLang(), false);
   if (location.hash.length > 1) {
-    var target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    var want = '', target = null;
+    try { want = decodeURIComponent(location.hash.slice(1)); } catch (e) { want = location.hash.slice(1); }
+    target = document.getElementById(want);
+    var shown = views[root.lang];
+    // a section of the other language (?lang=en#papers), or an old address: the same section in the language shown
+    if (shown && (!target || !shown.contains(target))) {
+      var twin = document.getElementById(twinId(want, root.lang));
+      if (twin && shown.contains(twin)) {
+        target = twin;
+        try { var u = new URL(location.href); u.hash = '#' + twin.id; history.replaceState(null, '', u.toString()); } catch (e) {}
+      } else if (target && !shown.contains(target)) target = null;
+    }
     if (target) { showNow(target); requestAnimationFrame(function () { target.scrollIntoView(); revealInView(visibleView()); }); }
   }
 

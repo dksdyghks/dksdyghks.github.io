@@ -2018,3 +2018,10 @@ body:has(> .reader-host):has(> .sheet-wrap)::before { background-color: var(--to
 .jump-err[hidden] { display: none; }
 .copy-hand { display: block; width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; padding: 10px 12px; background: var(--chip); color: var(--ink); font: inherit; font-size: 14px; line-height: 1.55; resize: vertical; outline: 0; }
 .copy-row { justify-content: flex-end; margin-top: 10px; }
+/* the count of hits is a button: it opens their list again (on a phone a hit chosen puts the list away) */
+.rd-find-n { height: 32px; padding: 0 6px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+.rd-find-n:not(:disabled) { color: var(--ink-2); font-weight: 600; text-decoration: underline dotted color-mix(in srgb, var(--ink-2) 45%, transparent); text-underline-offset: 3px; }
+.rd-find-n[aria-expanded="true"] { background: var(--chip); text-decoration: none; }
+@media (hover: hover) { .rd-find-n:not(:disabled):hover { background: var(--chip); } }
+.rd-find-n:disabled { cursor: default; }
+.rd-find-list [aria-current="true"] { background: var(--chip); }

@@ -21,7 +21,10 @@
     return /(^|,)ko/.test(langs) ? 'ko' : 'en';
   }
 
-  function setLang(lang, save) {
+  // a section's id in the other language (papers ↔ en-papers; a doubled prefix, en-en-papers, read as one)
+  function twinId(id, lang) { var base = String(id).replace(/^(en-)+/, ''); return lang === 'en' ? 'en-' + base : base; }
+
+  function setLang(lang, save, hash) {
     Object.keys(views).forEach(function (k) { views[k].hidden = k !== lang; });
     root.lang = lang;
     if (views[lang].dataset.title) document.title = views[lang].dataset.title;
@@ -31,7 +34,7 @@
         try {
           var url = new URL(location.href);
           if (lang === 'en') url.searchParams.set('lang', 'en'); else url.searchParams.delete('lang');
-          url.hash = '';
+          url.hash = hash ? '#' + hash : '';  // the section being read goes with the address (none from the top of the page)
           history.replaceState(null, '', url.toString());
         } catch (e) {}
       }
@@ -156,8 +159,9 @@
   }
 
   function switchTo(lang) {
-    var at = anchor(visibleView());
-    setLang(lang, true);
+    var from = visibleView(), at = anchor(from);
+    var blk = from.querySelectorAll(BLOCKS)[at.i], card = blk && blk.closest && blk.closest('.card');
+    setLang(lang, true, card && card.id ? twinId(card.id, lang) : '');
     spies.forEach(function (s) { s.current = undefined; });
     var view = visibleView();
     // the other language's cards are shown at once (no rise), so the switch never lands on blank space
@@ -470,7 +474,18 @@
 
   setLang(initialLang(), false);
   if (location.hash.length > 1) {
-    var target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    var want = '', target = null;
+    try { want = decodeURIComponent(location.hash.slice(1)); } catch (e) { want = location.hash.slice(1); }
+    target = document.getElementById(want);
+    var shown = views[root.lang];
+    // a section of the other language (?lang=en#papers), or an old address: the same section in the language shown
+    if (shown && (!target || !shown.contains(target))) {
+      var twin = document.getElementById(twinId(want, root.lang));
+      if (twin && shown.contains(twin)) {
+        target = twin;
+        try { var u = new URL(location.href); u.hash = '#' + twin.id; history.replaceState(null, '', u.toString()); } catch (e) {}
+      } else if (target && !shown.contains(target)) target = null;
+    }
     if (target) { showNow(target); requestAnimationFrame(function () { target.scrollIntoView(); revealInView(visibleView()); }); }
   }
 

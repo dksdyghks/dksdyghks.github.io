@@ -130,7 +130,7 @@ export class Reader {
       </header>
       <div class="rd-find" hidden>
         <input type="search" placeholder="이 문서에서 찾기" enterkeyhint="search" autocomplete="off">
-        <span class="rd-find-n"></span>
+        <button type="button" class="rd-find-n" data-a="findlist" disabled></button>
         <button class="ib" data-a="prev" aria-label="이전">${ICON.up}</button>
         <button class="ib" data-a="next" aria-label="다음">${ICON.down}</button>
         <button class="ib" data-a="closefind" aria-label="닫기">${ICON.close}</button>
@@ -2072,7 +2072,16 @@ export class Reader {
     // (찾기 and the 목차·표시 panel are never open together: the one opened puts the other away — 찾기's words and hits are kept
     // and come back with it)
     if (a === 'search') { this.setPanel(false); const f = this.$('.rd-find'); f.hidden = false; const i = f.querySelector('input'); i.focus(); i.select(); return; }
-    if (a === 'closefind') { this.$('.rd-find').hidden = true; this.findQ = ''; this.hits = []; this.$('.rd-find-list').hidden = true; this.$('.rd-find-n').textContent = ''; this.root.querySelectorAll('.hit').forEach((x) => x.remove()); return; }
+    if (a === 'closefind') { this.$('.rd-find').hidden = true; this.findQ = ''; this.hits = []; this.$('.rd-find-list').hidden = true; this.$('.rd-find-n').textContent = ''; this.findN(); this.root.querySelectorAll('.hit').forEach((x) => x.remove()); return; }
+    // the count of hits ('5 / 12') opens the list of them again — on a phone going to a hit puts the list away; open, it
+    // shows the hit being looked at
+    if (a === 'findlist') {
+      const list = this.$('.rd-find-list');
+      if (!this.hits || !this.hits.length) return;
+      list.hidden = !list.hidden; this.findN();
+      if (!list.hidden) { const cur = list.querySelector(`[data-hit="${this.hitI}"]`); if (cur) cur.scrollIntoView({ block: 'nearest' }); }
+      return;
+    }
     if (a === 'next' || a === 'prev') { if (this.hits && this.hits.length) this.gotoHit((this.hitI + (a === 'next' ? 1 : -1) + this.hits.length) % this.hits.length); return; }
     // (.rd.panel-open, 8차 계약: the 목차·표시 panel is open — the shell hides the tools and the page number under it)
     if (a === 'panel') { this.setPanel(this.$('.rd-panel').hidden); return; }
@@ -2230,7 +2239,7 @@ export class Reader {
     this.findQ = q;
     this.root.querySelectorAll('.hit').forEach((x) => x.remove());
     const list = this.$('.rd-find-list'), n = this.$('.rd-find-n');
-    if (q.length < 1) { this.hits = []; list.hidden = true; n.textContent = ''; return; }
+    if (q.length < 1) { this.hits = []; list.hidden = true; n.textContent = ''; this.findN(); return; }
     const texts = await this.pageTexts();
     if (q !== this.findQ) return;
     const plain = hangulize(q.replace(/\s+/g, '')).toLowerCase(), sk = soft(plain);   // hanja read in Hangul (see naming.searchForm)
@@ -2250,6 +2259,7 @@ export class Reader {
     list.innerHTML = hits.slice(0, 200).map((h, i) => `<button data-hit="${i}"><em>${this.pageName(h.page)}</em><span>…${esc(h.snip)}<mark>${esc(h.word)}</mark>${esc(h.after)}…</span></button>`).join('');
     if (hits.length > 200) list.insertAdjacentHTML('beforeend', `<p class="rd-find-more" style="padding:10px 14px;font-size:13px;color:var(--faint)">${more ? `${FIND_MAX}곳이 넘어` : `${hits.length}곳 가운데`} 앞 200곳만 보입니다</p>`);
     list.hidden = !hits.length;
+    this.findN();
     for (const p of this.pages) if (p.tl) this.paintHits(p);
     if (hits.length) {
       this.leave();
@@ -2257,11 +2267,19 @@ export class Reader {
       this.gotoHit(start, true);
     }
   }
+  findN() {   // the count's name for a screen reader, and whether it can open the list
+    const n = this.$('.rd-find-n'), list = this.$('.rd-find-list'), k = (this.hits || []).length;
+    n.disabled = !k;
+    if (k) { n.setAttribute('aria-label', `검색 결과 ${this.hitsMore ? k + '곳 넘게' : k + '곳'} ${list.hidden ? '보기' : '닫기'}`); n.setAttribute('aria-expanded', String(!list.hidden)); }
+    else { n.removeAttribute('aria-label'); n.removeAttribute('aria-expanded'); }
+  }
   gotoHit(i, keepList) {
     const h = this.hits[i]; if (!h) return;
     this.hitI = i;
     this.$('.rd-find-n').textContent = `${i + 1} / ${this.hits.length}${this.hitsMore ? '+' : ''}`;
     if (!keepList || innerWidth < 900) this.$('.rd-find-list').hidden = true;
+    this.$('.rd-find-list').querySelectorAll('[data-hit]').forEach((x) => { if (Number(x.dataset.hit) === i) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
+    this.findN();
     this.scrollToPage(h.page, 0, false);
     setTimeout(() => {
       const p = this.pages[h.page];

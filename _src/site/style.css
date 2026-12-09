@@ -782,14 +782,14 @@ button { font: inherit; }
   .preamble { width: min(940px, 74%); font-size: 15.5px; line-height: 2.1; }
   .hero-fade { height: 96px; }
 }
-/* 4. a list row under the pointer: a faint paper-gold band behind it, the title underlined in gold */
+/* 4. a list row under the pointer: a faint paper-gold band behind it */
 section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li { position: relative; isolation: isolate; }
 section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li::before {
   content: ""; position: absolute; inset: 0 -16px; z-index: -1; border-radius: 12px; pointer-events: none;
   background: color-mix(in srgb, var(--gilt) 9%, transparent); opacity: 0; transition: opacity .2s;
 }
 @media (hover: hover) { section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li:hover::before { opacity: 1; } }
-.ttl-link { background-image: linear-gradient(var(--gilt), var(--gilt)); }
+.ttl-link { background-image: none; }  /* (no line under a title on hover: the band behind the row says it alone) */
 @media (max-width: 760px) { section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li::before { inset: 0 -10px; } }
 /* 5. paper grain: a barely-there fibre over the warm sheet (light theme only). Everything that paints the page colour over it
    (the bar of contents, the year marks on the lines) carries the same grain, fixed to the window, so it lines up and no patch shows */
