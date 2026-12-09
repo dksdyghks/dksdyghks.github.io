@@ -148,8 +148,7 @@ TALKS = [  # newest first: (y,m,d, ko role, en role, ko title, ko venue, en titl
      'Aviation Under the Serious Accidents Punishment Act',
      '70th Conference, Korean Society of Air & Space Law and Policy'),
 ]
-# institutions shown as a row of logos at the very end, in time order (past -> present, the current post last);
-# each opens its website
+# institutions: each one's logo stands beside its name under 학력 and 소속, and opens its website
 ORGS = [  # (logo file in logos/, ko name, en name, website)
     ('yonsei.svg', '연세대학교', 'Yonsei University', 'https://www.yonsei.ac.kr/'),
     ('uq.svg', 'The University of Queensland', 'The University of Queensland', 'https://www.uq.edu.au/'),
@@ -158,6 +157,15 @@ ORGS = [  # (logo file in logos/, ko name, en name, website)
     ('sogang.png', '서강대학교', 'Sogang University', 'https://www.sogang.ac.kr/'),
     ('afa.png', '공군사관학교', 'Republic of Korea Air Force Academy', 'https://rokaf.airforce.mil.kr/afa/index.do'),
 ]
+def inst_logo(name, ko):
+    """the small logo tile before a school's or a post's name (empty for an institution without one)"""
+    for f, k, en, u in ORGS:
+        if name in (k, en) or name == k.replace('The ', ''):
+            nm = k if ko else en
+            lbl = f'{nm} {"홈페이지" if ko else "website"}'
+            return (f'<a class="inst-logo" href="{u}" target="_blank" rel="noopener" title="{e(nm)}" aria-label="{e(lbl)}">'
+                    f'<img src="{logo_url(f)}" alt="" width="40" height="40" loading="lazy" decoding="async"></a>')
+    return ''
 def logo_url(name):
     import hashlib
     return f'logos/{name}?v={hashlib.sha256((Path(__file__).parent / "logos" / name).read_bytes()).hexdigest()[:8]}'
@@ -420,8 +428,8 @@ def view(lang):
             ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']))
             th = f'<div class="edu-thesis"><span class="edu-label">{label}{when}</span><span class="edu-ttl">{ttl}</span></div>'
         dep = f' <span class="edu-dept">{e(dept)}</span>' if dept else ''  # Korean page only
-        items.append(f'<li{"" if th else " class=\"solo\""}><div class="edu-main"><span class="edu-school">{e(school)}{dep}</span>'
-                     f'<span class="sub-line">{e(deg)}</span></div>{th}</li>')
+        items.append(f'<li{"" if th else " class=\"solo\""}><div class="edu-main inst">{inst_logo(school, ko)}<div class="inst-t"><span class="edu-school">{e(school)}{dep}</span>'
+                     f'<span class="sub-line">{e(deg)}</span></div></div>{th}</li>')
     card('education', f'<ul class="edu">{"".join(items)}</ul>')
 
     # appointments, with the courses taught at the current post
@@ -435,7 +443,7 @@ def view(lang):
                                for j, t in enumerate(TEACHING[lang])) + '</ul></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
         items.append(f'<li><span class="when">{ym(sy, sm)} – {until}</span>'
-                     f'<div><p class="ttl sm">{e(org)}</p><p class="sub-line">{e(dep)}</p>{courses}</div></li>')
+                     f'<div><div class="inst">{inst_logo(kor, ko)}<div class="inst-t"><p class="ttl sm">{e(org)}</p><p class="sub-line">{e(dep)}</p></div></div>{courses}</div></li>')
     card('affiliation', f'<ol class="rows">{"".join(items)}</ol>')
 
     # journal articles, newest first
@@ -458,9 +466,10 @@ def view(lang):
         kci = KCI_TXT[KCI.get(kj, 'listed')][0 if ko else 1]
         fund_txt = (fund[0] if ko else fund[1]) if fund else None
         # journal, volume and pages share one run of text, so a narrow screen never leaves the page numbers alone on a line
-        meta = [f'<span class="jr">{e(j)}</span> {glue(v, kci, DOT)} <span class="nw pg">{e(pg)}{DOT if fund_txt else ""}</span>']
+        # (the funding: on its own line on a phone, after a dot on a wider screen)
+        meta = [f'<span class="jr">{e(j)}</span> {glue(v, kci, DOT)} <span class="nw pg">{e(pg)}{f"<span class=\"fdot\">{DOT}</span>" if fund_txt else ""}</span>']
         if fund_txt:
-            meta.append(e(fund_txt))
+            meta.append(f'<span class="fund">{e(fund_txt)}</span>')
         items.append(f'<li class="pub"><span class="when">{ym(*date)}</span><div>'
                      f'<h3 class="ttl">{title}</h3>'
                      f'<p class="by">{glue(authors, ROLE_TXT[role][0 if ko else 1])}</p>'
@@ -485,11 +494,6 @@ def view(lang):
                     f'<p class="sub-line">{e(ks if ko else es)}</p></div></li>' for y, kt, ks, et, es in AWARDS)
     card('awards', f'<ol class="rows">{items}</ol>')
 
-    site_lbl = '홈페이지' if ko else 'website'
-    w(f'<ul class="orgs" aria-label="{"학력·경력 기관" if ko else "Institutions"}">' +
-      ''.join(f'<li><a href="{u}" target="_blank" rel="noopener" title="{e(k if ko else en)}" aria-label="{e(k if ko else en)} {site_lbl}">'
-              f'<img src="{logo_url(f)}" alt="" width="40" height="40" loading="lazy" decoding="async"></a></li>' for f, k, en, u in ORGS) + '</ul>')
-    # (the list is in time order; the line behind it and the ring on the last tile say so quietly)
     w('</div></div></main>')
     top_lbl = '맨 위로' if ko else 'Back to top'
     w(f'<div class="fabs"><button type="button" class="top-fab" aria-label="{top_lbl}" title="{top_lbl}">{ROCKET}</button></div>')  # only the launcher floats; the language switch stays at the top
