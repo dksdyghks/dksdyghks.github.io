@@ -533,11 +533,13 @@ async function dataApi(env, ctx, segs, url) {
   if (!segs.every((x) => DATA_SEG.test(x))) return err('bad_service', 400);
   const params = [...url.searchParams].filter(([k, v]) => /^[A-Za-z_][A-Za-z0-9_]{0,40}$/.test(k) && !/^servicekey$/i.test(k) && v.length <= 300);
   let res;
+  const kciSlow = segs[0] === 'B552540';
   for (const key of keys) {
     const q = new URLSearchParams({ serviceKey: key });
     for (const [k, v] of params) q.set(k, v);
     const u = `https://apis.data.go.kr/${segs.join('/')}?${q}`;
-    res = await kept(ctx, u, 3600, () => fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(20000) }), realData);
+    // KCI's article search by title (openApiM310List?artiNm=) scans its whole table: it can take most of a minute
+    res = await kept(ctx, u, kciSlow ? 86400 : 3600, () => fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(kciSlow ? 58000 : 20000) }), realData);
     if (!notRegistered(res.text)) break;
   }
   return passOn(res, keys);

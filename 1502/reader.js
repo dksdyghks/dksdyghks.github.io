@@ -4,12 +4,12 @@
 //   The mouse drags over the text to choose it. Either way, two handles then set its ends exactly, and a small bar offers
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
-import { lib, pageItems } from './pdfkit.js?v=bcef5b47ca';
-import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=bcef5b47ca';
-import * as casesMod from './cases.js?v=bcef5b47ca';
-import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=bcef5b47ca';
-import * as lawsMod from './laws.js?v=bcef5b47ca';
-import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=bcef5b47ca';
+import { lib, pageItems } from './pdfkit.js?v=6ea1cc9294';
+import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=6ea1cc9294';
+import * as casesMod from './cases.js?v=6ea1cc9294';
+import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=6ea1cc9294';
+import * as lawsMod from './laws.js?v=6ea1cc9294';
+import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=6ea1cc9294';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.

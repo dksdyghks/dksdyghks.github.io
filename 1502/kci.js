@@ -1,15 +1,14 @@
-// KCI (한국학술지인용색인, 한국연구재단) through 공공데이터포털: a journal's volume and issue table gives each issue's year and month.
-// It gives the month of the issue a paper's line names (공법학연구 제18권 제1호, 2017 → 2017. 2.) — the table's record of that
-// issue, one witness: the app offers it, or writes it where another bears it out (biblio.confirm). The issue itself is never
-// told from the table (not "the only issue of that year", not "the issue of that month": a gap in the table makes either
-// wrong). Nothing is guessed: two journals of one name with no society to tell them apart, or an issue that is not in the
-// table, leave the line as it was.
-import * as api from './api.js?v=bcef5b47ca';
-import * as store from './store.js?v=bcef5b47ca';
-import { knownNames } from './cite.js?v=bcef5b47ca';
-import { issueUnit } from './naming.js?v=bcef5b47ca';
+// KCI (한국학술지인용색인, 한국연구재단): its list of journals (kci-journals.json), a paper's whole record by its OAI number
+// (the paper sheet), and — through 공공데이터포털's KCI 논문정보 service (artiInfo) — the record of the paper a KCI download is:
+// a file KCI hands out is named KCI_FI00xxxxxxx.pdf, and that number is the paper's (ART00xxxxxxx). Its record is one witness
+// (kind 'kci') of the title, the journal and the authors the paper's first page gives (biblio.confirm), and against them when it
+// is another paper's. It has no volume, issue or date: none is ever taken from it.
+// (The journal volume-and-issue table, doiInfo/openApiD213List, is retired by the service: kci.fill and its table are gone.)
+import * as api from './api.js?v=6ea1cc9294';
+import * as store from './store.js?v=6ea1cc9294';
+import { knownNames } from './cite.js?v=6ea1cc9294';
 
-const SVC = 'B552540/KCIOpenApi/doiInfo/';
+const ARTI = 'B552540/KCIOpenApi/artiInfo/';
 const DAY = 864e5;
 
 // every KCI journal (kci-journals.json beside this file, made from the service's journal and publisher tables):
@@ -37,10 +36,10 @@ export async function journalOf(name, society) {
 }
 
 // a paper's whole record from KCI (by its OAI number o): the full abstract (Korean, then English), author affiliations, DOI.
-// Kept on this device a month, so a paper opened again shows at once.
+// Kept on this device a month, so a paper opened again shows at once. (The paper sheet's; record below is the file's.)
 const stripTags = (s) => String(s || '').replace(/<[^>]+>/g, ' ');
 const oaiText = (xml, tag) => { const m = new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>').exec(xml || ''); return m ? unx(stripTags(m[1])) : ''; };
-export async function record(o) {
+export async function oaiRecord(o) {
   if (!o) return null;
   return kept('kci-rec:' + o, 30 * DAY, async () => {
     let xml = '';
@@ -58,68 +57,78 @@ export async function record(o) {
 
 const unx = (s) => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const items = (xml, fields) => [...String(xml || '').matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => Object.fromEntries(fields.map((f) => [f, unx((new RegExp(`<${f}>([^<]*)</${f}>`).exec(m[1]) || [])[1])])));
-async function ask(op, params) {
-  const xml = await api.publicDataText(SVC + op, params);
-  if (!/<items>|<totalCount>0</.test(xml)) throw Object.assign(new Error('kci'), { code: 'unavailable' });
-  return xml;
-}
-// kept on this device for a while: a journal's issues (a week), a paper's record (a month)
-async function kept(k, ttl, make) {
+// kept on this device for a while (a paper's record: a month); with keepNull false an answer of null (not reached) is not kept
+async function kept(k, ttl, make, { keepNull = true } = {}) {
   const c = await store.get('kv', k).catch(() => null);
   if (c && c.v === 1 && Date.now() - c.at < ttl) return c.d;
   const d = await make();
-  store.put('kv', k, { v: 1, at: Date.now(), d }).catch(() => {});
+  if (d != null || keepNull) store.put('kv', k, { v: 1, at: Date.now(), d }).catch(() => {});
   return d;
 }
-// a journal's issues: [{ id, vol, no, ser, ym }] (ym: 200510)
-export const issues = (sere) => kept('kci-iss:' + sere, 7 * DAY, async () => items(await ask('openApiD213List', { sereId: sere, pageNo: '1', recordCnt: '500' }), ['VOLISSEID', 'VOL', 'ISSE', 'SERNO', 'PUBIYRMON'])
-  .map((x) => ({ id: x.VOLISSEID, vol: x.VOL, no: x.ISSE, ser: x.SERNO, ym: x.PUBIYRMON })).filter((x) => /^\d{6}$/.test(x.ym)));
-// "제18권 제1호", "제18권 1호", "18권 1호", "Vol.18 No.1", "제511호", "통권 제22호" → { vol, no, ser }
-export function volIss(s) {
-  const t = String(s || '');
-  const vol = (/(?:제\s*)?(\d+)\s*(?:권|집)|vol\.?\s*(\d+)/i.exec(t) || []).slice(1).find(Boolean) || '';
-  const ser = (/통권\s*(?:제\s*)?(\d+)\s*호/.exec(t) || [])[1] || '';
-  const no = (/(?:^|[^통권\d])(?:제\s*)?(\d+)\s*호|no\.?\s*(\d+)/i.exec(t.replace(/통권\s*(?:제\s*)?\d+\s*호/, '')) || []).slice(1).find(Boolean) || '';
-  return vol || no || ser ? { vol, no, ser } : null;
-}
-const same = (a, b) => !!a && !!b && String(Number(a)) === String(Number(b));
-// an issue of the table that is the one named; KCI keeps a single number now as 권 (VOL), now as 호 (ISSE)
-function fits(x, w) {
-  if (w.vol && w.no) return same(x.vol, w.vol) && same(x.no, w.no);
-  if (w.vol) return x.vol ? same(x.vol, w.vol) && !x.no : same(x.no, w.vol);
-  if (w.no) return x.no ? !x.vol && same(x.no, w.no) : same(x.vol, w.no);
-  return !!w.ser && same(x.ser, w.ser);
-}
-// a journal numbering its issues in one run (행정법연구 제14호, 제15호 … several a year, kept by KCI as 권 only)
-const oneRun = (all) => all.every((x) => !x.no) && all.some((x, i) => all.findIndex((y) => y.ym.slice(0, 4) === x.ym.slice(0, 4)) !== i);
-// a journal whose 권 never changes in the table (사법: 권 1 throughout, its issues 제1호 … 제64호) is numbered by its 호 alone
-const fixedVol = (all) => all.length >= 3 && all.every((x) => x.vol === all[0].vol) && all.some((x) => x.no) && new Set(all.map((x) => x.ym.slice(0, 4))).size >= 2;
-// how the issue is written: 제V권 제N호, 제N호; a number kept only as 권 is written as 호 when the journal numbers its issues in one
-// run, and not at all otherwise (it may be an annual 권, 집 or 호)
-// (the unit, 권 or 집, is the journal's own — naming.issueUnit; a journal whose unit is not known gets none written)
-export function issueText(x, all = [], journal = '') {
-  const digits = (v) => !v || /^\d+$/.test(String(v).trim());
-  if (!digits(x.vol) || !digits(x.no)) return '';   // 제1·2호, 특별호: not written (the line keeps what it had)
-  const u = issueUnit(journal);
-  if (x.no && (!x.vol || fixedVol(all) || u === '호')) return `제${Number(x.no)}호`;
-  if (x.vol && x.no) return u === '권' || u === '집' ? `제${Number(x.vol)}${u} 제${Number(x.no)}호` : '';
-  return x.vol && (oneRun(all) || u === '호') ? `제${Number(x.vol)}호` : '';
-}
 
-// what KCI's table says of the issue a paper's line names { journal, society, issue, date }: { journal, society, issue, date
-// (YYYY-MM), sure: false } — one witness (the app writes none of it on this alone), or null
-export async function fill(info, title) {
-  if (!info || !info.journal) return null;
-  const want = volIss(info.issue);
-  if (!want) return null;   // (no issue named: none is guessed from the table)
-  const j = await journalOf(info.journal, info.society);
-  if (!j) return null;
-  const all = await issues(j.s);
-  if (!all.length) return null;
-  const year = (/^(\d{4})/.exec(info.date || '') || [])[1] || '', month = (/^\d{4}-(\d{2})/.exec(info.date || '') || [])[1] || '';
-  const c = all.filter((x) => fits(x, want) && (!year || x.ym.startsWith(year)));
-  const hit = c.length === 1 ? c[0] : null;
-  if (!hit) return null;
-  // an issue the line already names stays as it is written there (법학논고 제28집): only the month is added
-  return { journal: j.k, society: j.p || '', issue: info.issue, date: month ? info.date : `${hit.ym.slice(0, 4)}-${hit.ym.slice(4, 6)}`, sure: false };
+// ---------- the record of a KCI download (KCI 논문정보 서비스, artiInfo) ----------
+// (ops: openApiM310List — 논문 정보, by artiId: fast; openApiD311List — 논문저자, its authors' ids; openApiM330List — 저자 정보,
+// by name. M310 by title, artiNm, does not answer in under a minute: never asked.)
+async function arti(op, params) {
+  const xml = await api.publicDataText(ARTI + op, { pageNo: '1', recordCnt: '10', ...params });
+  if (!/<resultCode>\s*00\s*</.test(xml)) throw Object.assign(new Error('kci'), { code: 'unavailable' });
+  return xml;
+}
+const countOf = (xml) => Number((/<totalCount>\s*(\d+)/.exec(xml) || [])[1] || 0);
+// the paper's number from a KCI download's file name: KCI_FI002873432.pdf → ART002873432 (the only place it is to be had: the
+// PDF's text does not print it), or ''
+export const artiIdOf = (fileName) => { const m = /KCI_FI(\d{9})(?!\d)/.exec(String(fileName || '')); return m ? 'ART' + m[1] : ''; };
+// M310's and D311's answers → the record (pure; journals: kci-journals.json's list). The journal is the list's name of exactly
+// this SERE_ID — KCI writes it now as SER000002074, now as 000938, and the list keeps each as KCI does (000938 and SER000000938
+// are two different journals): no other form is tried, and a journal not in the list is left empty.
+export function recordOf(m310, d311, list = []) {
+  const x = items(m310, ['ARTI_ID', 'SERE_ID', 'ARTI_KOR_TITL', 'ARTI_FOLA_TITL', 'ARTI_ENG_TITL', 'FIRS_PG', 'FINI_PG', 'DOI'])[0];
+  if (!x || !x.ARTI_ID || !x.ARTI_KOR_TITL) return null;
+  const j = x.SERE_ID ? list.find((y) => y.s === x.SERE_ID) : null;
+  const doi = x.DOI.replace(/^https?:\/\/(?:dx\.)?doi\.org\//, '');
+  return { artiId: x.ARTI_ID, title: x.ARTI_KOR_TITL, titleEn: x.ARTI_ENG_TITL || x.ARTI_FOLA_TITL, journal: j ? j.k : '', sereId: x.SERE_ID,
+    pages: [x.FIRS_PG, x.FINI_PG], doi: /^10\./.test(doi) ? doi : '', authorIds: [...new Set(items(d311, ['CRETID']).map((a) => a.CRETID).filter(Boolean))] };
+}
+// the record of the paper KCI numbers artiId (ART002873432): { artiId, title, titleEn, journal, sereId, pages: [first, last],
+// doi, authorIds: [CRT…] }, or null — not a KCI number, no such paper, or KCI not reached (then asked again next time; a record
+// is kept on this device a month)
+export async function record(artiId) {
+  if (!/^ART\d{9}$/.test(artiId || '')) return null;
+  return kept('kci-arti:' + artiId, 30 * DAY, async () => {
+    try {
+      const [m310, d311] = await Promise.all([arti('openApiM310List', { artiId }), arti('openApiD311List', { artiId })]);
+      return recordOf(m310, d311, await journals());
+    } catch (e) { return null; }
+  }, { keepNull: false });
+}
+// whether a name read on the page is one of the record's authors, from KCI's authors of that name (M330 pages: [{ id, nm }],
+// total: how many KCI has): true when one of them is one of the record's ids, false when all of them were seen and none is,
+// null (not known) when some were not seen
+export function authorIn(name, authorIds, seen, total) {
+  const n = String(name || '').replace(/\s+/g, ''), want = new Set(authorIds || []);
+  if (!n || !want.size) return null;
+  if (seen.some((a) => a.nm.replace(/\s+/g, '') === n && want.has(a.id))) return true;
+  return seen.length >= total ? false : null;
+}
+// authorIs(name, authorIds): is the name read on the page (홍길동) one of the paper's KCI authors? true / false / null (not
+// known: not a Korean name, no ids, KCI not reached, or more namesakes than are asked — 300). KCI's authors of a name are kept a month.
+const AU_PAGE = 100, AU_PAGES = 3;
+export async function authorIs(name, authorIds) {
+  const n = String(name || '').replace(/\s+/g, '');
+  if (!/^[가-힣]{2,5}$/.test(n) || !(authorIds || []).length) return null;
+  const k = 'kci-au:' + n;
+  const c = await store.get('kv', k).catch(() => null);
+  let got = c && c.v === 1 && Date.now() - c.at < 30 * DAY ? c.d : { seen: [], total: Infinity, pages: 0 };
+  let v = authorIn(n, authorIds, got.seen, got.total);
+  try {
+    while (v === null && got.pages < AU_PAGES) {
+      const xml = await arti('openApiM330List', { certNm: n, pageNo: String(got.pages + 1), recordCnt: String(AU_PAGE) });
+      const seen = items(xml, ['CRET_ID', 'CRET_KOR_NM']).map((a) => ({ id: a.CRET_ID, nm: a.CRET_KOR_NM })).filter((a) => a.id);
+      got = { seen: [...got.seen, ...seen], total: countOf(xml), pages: got.pages + 1 };
+      store.put('kv', k, { v: 1, at: Date.now(), d: got }).catch(() => {});
+      v = authorIn(n, authorIds, got.seen, got.total);
+      if (seen.length < AU_PAGE) break;
+    }
+  } catch (e) { return v; }
+  return v;
 }

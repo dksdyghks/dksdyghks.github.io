@@ -7,8 +7,8 @@
 // What the paper itself prints stays: the libraries only fill what is missing (a journal read with something around it —
 // ❙선거연구❙ 2026년, 뺷입법과 정책뺸 — is set right from itself, or, when nothing is left of it, filled in).
 // Pure functions: the app asks the libraries and keeps the answer (app.js libraryInfo).
-import * as naming from './naming.js?v=bcef5b47ca';
-import { normalize, cleanName } from './cite.js?v=bcef5b47ca';
+import * as naming from './naming.js?v=6ea1cc9294';
+import { normalize, cleanName } from './cite.js?v=6ea1cc9294';
 
 export const norm = (s) => naming.hangulize(String(s || '')).replace(/<[^>]+>/g, '').replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase();
 export const mainTitle = (t) => { const m = /^(.{8,}?)\s+[-―—–]\s*\S.*$/.exec(t) || /^(.{8,}?)\s*:\s*\S.*$/.exec(t); return (m ? m[1] : String(t)).trim(); };
@@ -147,7 +147,8 @@ export function fillLine(cur, got) {
 //          texts: the paper's page texts the app keeps (all pages), beyond those read;
 //          nanet: 국회도서관 search rows for its title; nl: 국립중앙도서관 rows; crDoi: Crossref's record of the DOI page 1 prints
 //          ({ title, journal, volume, issue, year, month, authors: [{ given, family }], publisher }); own: research.json's own
-//          works; kciJournals: kci-journals.json's list; kci: kci.fill's answer for the line }
+//          works; kciJournals: kci-journals.json's list; kci: KCI's record of the paper a KCI download's file name numbers
+//          (kci.record: { title, titleEn, journal, … }) with authorOk: { a name the page read: kci.authorIs's answer } }
 //   → { authors, title, journal, society, issue, date: each { value, src: [kinds of witness], sure },
 //       name: '저자_제목' or null (only both sure), line: { journal, society, issue, date } or null (only a sure journal, each
 //       other part only when sure: '' else), suggest: { name, line } (what one witness gives, whole — never mixed with the
@@ -157,10 +158,12 @@ export function fillLine(cur, got) {
 // repeat (the same journal and issue printed again, on another page in another line), doi (the paper's own DOI bearing out
 // the printed issue — never a value of its own), abstract (the Korean abstract's title and name), roman (the author's name in
 // Latin letters, the same name), file, folder, nanet, nl, crossref, kci (a record of this very paper: its title and its author
-// the page's), own (research.json: the work's title and author both in the paper's text), dict (a journal's society as a table
-// knows it), position (a value read by its place on the page alone). A title of address (Lord Justice Sales) or a label
-// (발표문, Recent Case) is never a sure author; a society is sure only with a sure journal; the issue's unit is the journal's
-// own (naming.issueUnit) or as printed; a date is sure to the precision two witnesses share (a printed day alone gives none).
+// the page's; or KCI's record of the paper a KCI download is — KCI_FI…pdf — its title the page's, its journal and an author
+// only where they are the page's, and against them all where its title is another), own (research.json: the work's title and
+// author both in the paper's text), dict (a journal's society as a table knows it), position (a value read by its place on
+// the page alone). A title of address (Lord Justice Sales) or a label (발표문, Recent Case) is never a sure author; a society
+// is sure only with a sure journal; the issue's unit is the journal's own (naming.issueUnit) or as printed; a date is sure to
+// the precision two witnesses share (a printed day alone gives none).
 const F = (value, src = [], sure = false, against = []) => ({ value, src: [...new Set(src)], sure, against: [...new Set(against)].filter((k) => !src.includes(k)) });
 const PRINTER = /^(?:박영사|법문사|관악사|피앤씨미디어|한국학술정보|경인문화사|세창출판사|진원사|삼영사|신영사|오래|도서출판\S*|\(주\)\S*|주식회사\S*)$/;
 const mainOf = (t) => { const s = tidy(t).replace(/\s=\s.*$/, '').replace(/\s:\S.*$/, ''); return mainTitle(s); };
@@ -192,7 +195,7 @@ const dateOf = (d) => (d && d.y ? d.y + (d.m ? '-' + String(+d.m).padStart(2, '0
 // from (the same lines)
 const kinds = (src) => { const k = new Set(src); if (k.has('head')) k.delete('position'); return k.size; };
 // the kinds that are a record of the paper, or the paper in another place — two of them for a sure author
-const RECORD = new Set(['page', 'cover', 'abstract', 'head', 'file', 'nanet', 'nl', 'crossref', 'own']);
+const RECORD = new Set(['page', 'cover', 'abstract', 'head', 'file', 'nanet', 'nl', 'crossref', 'kci', 'own']);
 // a file's name with a title of its own (8 letters or more) that is not the one read: not the same, neither a part of the
 // other, and few of its letters' pairs shared (a typo, a word dropped or the spacing is the same title)
 function otherTitle(a, b) {
@@ -203,6 +206,12 @@ function otherTitle(a, b) {
   const p = pairs(x), q = pairs(y); let both = 0; for (const [k, n] of p) both += Math.min(n, q.get(k) || 0);
   return (2 * both) / (x.length + y.length - 2) < 0.6;
 }
+
+// KCI's record (kci.record) is of this paper: its title the one read — the same main title as any catalogue's (sameTitle), its
+// Korean or its English one; KCI runs a subtitle on after a dash with no space before it (… 위험책임론*- 우리나라와 …), cut there too
+const kciCut = (t) => { const m = /^(.{8,}?)\s*\*?\s*[-―—–:]\s*\S.*$/.exec(String(t || '')); return m ? m[1] : ''; };
+const kciTitles = (rec) => [rec.title, kciCut(rec.title), rec.titleEn, kciCut(rec.titleEn)].filter(Boolean);
+export const kciSame = (title, rec) => !!title && !!rec && kciTitles(rec).some((t) => sameTitle(title, t));
 
 export function confirm(read, ctx = {}) {
   const r = read || {}, ev = r.ev || {};
@@ -259,6 +268,13 @@ export function confirm(read, ctx = {}) {
   const own = title && readTitle && sameTitle(title, readTitle, true) ? (ctx.own || []).find((w) => { const k = tkey(w.title); return k.length >= 8 && sameTitle(readTitle, w.title, true) && (w.authors || []).length && w.authors.every((a) => naming.nameIn(a, allText)); }) || null : null;
   if (own) tAdd('own', own.title, true);
   if (title) { if (nanet.length) tsrc.push('nanet'); if (nl.length) tsrc.push('nl'); if (cr) tsrc.push('crossref'); }
+  // KCI's record of the paper the file's name numbers (a KCI download): of this title, a witness; of another, it says the file
+  // is another paper — against every value, never for one, and the title not settled where the two are wholly other titles
+  const kr = ctx.kci && title && ctx.kci.title ? ctx.kci : null;
+  const kOk = !!kr && kciSame(title, kr);
+  const kOff = kr && !kOk ? ['kci'] : [];
+  if (kOk) tsrc.push('kci');
+  else if (kr && kciTitles(kr).every((t) => otherTitle(title, t))) { tconflict = tconflict || `KCI ${kr.title}`; why.push('제목 다름: KCI ' + kr.title); }
 
   const aOut = [];
   for (const n of authors || []) {
@@ -276,6 +292,7 @@ export function confirm(read, ctx = {}) {
     if (nl.some((x) => authorHas(x.authorInfo, n))) src.push('nl');
     if (crNames.some((a) => sameName(a, n) || (re && re.test(' ' + a + ' ')) || a.toLowerCase() === n.toLowerCase())) src.push('crossref');
     if (own && own.authors.includes(n)) src.push('own');
+    if (kOk && (kr.authorOk || {})[n] === true) src.push('kci');   // (the name one of KCI's authors of this paper: kci.authorIs)
     const bad = naming.titleForm(n) || naming.GENRE.test(n);
     // (a second witness that is a record of the paper, or the paper elsewhere: a folder by person and a Latin name in the text
     // show that the person is around, not that he wrote this)
@@ -299,7 +316,7 @@ export function confirm(read, ctx = {}) {
   const otherNames = others.find((l) => l.every((a) => /^[가-힣]{2,5}$/.test(a))) || null;
   if (others.length) { why.push('저자 다름: ' + [...new Set(others.flat())].join('·') + ' (도서관 기록)'); for (const a of aOut) a.sure = false; }
   const authorsF = F(authors && authors.length ? authors : null, aOut.flatMap((a) => a.src).filter((k, i, all) => aOut.every((a) => a.src.includes(k))), aOut.length > 0 && aOut.every((a) => a.sure), aAgainst);
-  const titleF = F(title || '', tsrc, !!title && kinds(tsrc) >= 2 && !r.misread && !tconflict, tconflict ? ['file'] : []);
+  const titleF = F(title || '', tsrc, !!title && kinds(tsrc) >= 2 && !r.misread && !tconflict, [...(tconflict && !tconflict.startsWith('KCI ') ? ['file'] : []), ...kOff]);
 
   // ---- the journal: as printed (never a shorter name a catalogue or a table gives for it)
   const P = ev.printed || null;
@@ -326,6 +343,9 @@ export function confirm(read, ctx = {}) {
   for (const x of nanet) jWit('nanet', x.journal);
   if (cr) jWit('crossref', cr.journal);
   if (own) jWit('own', own.journal);
+  // (KCI's journal of the record's SERE_ID: a witness only where it is the journal read; another name — a journal renamed, a
+  // shorter one — is said against it, and settles nothing)
+  if (kOk && journal && kr.journal) { const a = jkey(journal), b = jkey(kr.journal); if (a && b && a === b) jsrc.push('kci'); else if (a && b && !a.includes(b) && !b.includes(a)) jAgainst.push('kci'); }
   const journalF = F(journal, jsrc, !!journal && kinds(jsrc) >= 2 && !jconflict.length, jAgainst);
   if (jconflict.length) why.push('학술지 다름: ' + jconflict.join('; '));
 
@@ -369,7 +389,6 @@ export function confirm(read, ctx = {}) {
   for (const x of nl) dAdd('nl', x.date);
   for (const x of nanet) dAdd('nanet', x.year);
   if (own && own.date) dAdd('own', own.date);
-  if (ctx.kci && ctx.kci.date && issueF.sure && issueParts(ctx.kci.issue).no === ip.no) dAdd('kci', ctx.kci.date);
   let dateV = '', dsrc = [];
   const years = new Set(dates.map((d) => d.v.slice(0, 4)));
   if (years.size === 1) {
@@ -427,8 +446,11 @@ export function confirm(read, ctx = {}) {
   const recLine = nanet[0] && nanet[0].journal ? { journal: nanet[0].journal, society: nanet[0].publisher || '', issue: '', date: nanet[0].year || '' } : null;
   let sLine = pageLine || ownLine || recLine;
   if (sLine && line && ['journal', 'society', 'issue', 'date'].every((k) => !sLine[k] || sLine[k] === line[k])) sLine = null;
-  for (const x of [authorsF, titleF, journalF, societyF, issueF, dateF]) if (crOff.length && !x.against.includes('crossref')) x.against.push('crossref');
+  for (const x of [authorsF, titleF, journalF, societyF, issueF, dateF]) {
+    if (crOff.length && !x.against.includes('crossref')) x.against.push('crossref');
+    if (kOff.length && !x.against.includes('kci')) x.against.push('kci');
+  }
   // matched: the catalogues that hold a record of this very paper (its title and its author the page's)
-  const matched = ['nanet', 'nl', 'crossref'].filter((k) => tsrc.includes(k) || aOut.some((a) => a.src.includes(k)));
+  const matched = ['nanet', 'nl', 'crossref', 'kci'].filter((k) => tsrc.includes(k) || aOut.some((a) => a.src.includes(k)));
   return { authors: authorsF, title: titleF, journal: journalF, society: societyF, issue: issueF, date: dateF, name, line, suggest: { name: sName, line: sLine }, names: aOut, why, matched };
 }

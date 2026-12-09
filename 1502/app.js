@@ -1,27 +1,27 @@
 // 책장 — a private PDF library and reader for one owner, on every device.
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
-import * as api from './api.js?v=bcef5b47ca';
-import * as store from './store.js?v=bcef5b47ca';
-import * as pdfkit from './pdfkit.js?v=bcef5b47ca';
-import * as A from './analyze.js?v=bcef5b47ca';
-import { Reader, gradeSVG, penDraw } from './reader.js?v=bcef5b47ca';
-import * as naming from './naming.js?v=bcef5b47ca';
-import * as cases from './cases.js?v=bcef5b47ca';
-import * as laws from './laws.js?v=bcef5b47ca';
-import * as papers from './papers.js?v=bcef5b47ca';
-import * as research from './research.js?v=bcef5b47ca';
-import * as biblio from './biblio.js?v=bcef5b47ca';
-import * as bills from './bills.js?v=bcef5b47ca';
-import * as kci from './kci.js?v=bcef5b47ca';
-import * as moleg from './moleg.js?v=bcef5b47ca';
-import * as precq from './precq.js?v=bcef5b47ca';
-import * as kciq from './kciq.js?v=bcef5b47ca';
-import * as pfind from './pfind.js?v=bcef5b47ca';
-import * as ccnews from './ccnews.js?v=bcef5b47ca';
-import * as verify from './verify.js?v=bcef5b47ca';
-import * as write from './write.js?v=bcef5b47ca';
-import * as bulk from './bulksave.js?v=bcef5b47ca';
+import * as api from './api.js?v=6ea1cc9294';
+import * as store from './store.js?v=6ea1cc9294';
+import * as pdfkit from './pdfkit.js?v=6ea1cc9294';
+import * as A from './analyze.js?v=6ea1cc9294';
+import { Reader, gradeSVG, penDraw } from './reader.js?v=6ea1cc9294';
+import * as naming from './naming.js?v=6ea1cc9294';
+import * as cases from './cases.js?v=6ea1cc9294';
+import * as laws from './laws.js?v=6ea1cc9294';
+import * as papers from './papers.js?v=6ea1cc9294';
+import * as research from './research.js?v=6ea1cc9294';
+import * as biblio from './biblio.js?v=6ea1cc9294';
+import * as bills from './bills.js?v=6ea1cc9294';
+import * as kci from './kci.js?v=6ea1cc9294';
+import * as moleg from './moleg.js?v=6ea1cc9294';
+import * as precq from './precq.js?v=6ea1cc9294';
+import * as kciq from './kciq.js?v=6ea1cc9294';
+import * as pfind from './pfind.js?v=6ea1cc9294';
+import * as ccnews from './ccnews.js?v=6ea1cc9294';
+import * as verify from './verify.js?v=6ea1cc9294';
+import * as write from './write.js?v=6ea1cc9294';
+import * as bulk from './bulksave.js?v=6ea1cc9294';
 
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
@@ -2548,7 +2548,7 @@ function kciSheet(x, back) {
     const jn = e.target.closest('.cs-jn'); if (jn) { closeSheet(); openJournal(jn.dataset.jn, jn.dataset.jp); }
   });
   // the whole record from KCI: the full abstract and the authors' affiliations replace the stored start
-  if (x.o) kci.record(x.o).then((r) => {
+  if (x.o) kci.oaiRecord(x.o).then((r) => {
     if (!r || !box.isConnected) return;
     if (r.ab && r.ab.length > (x.ab || '').length) { const a = $('.cs-abs', box), p = $('.cs-ab', box); a.hidden = false; p.textContent = r.ab; x.ab = r.ab; }
     if (r.affs && r.affs.length && !tied) { const af = $('.cs-aff', box); af.hidden = false; af.textContent = r.affs.join(' · '); }
@@ -3131,7 +3131,7 @@ async function casesView(box, q, live, commit = () => {}) {
     courtSec.insertAdjacentHTML('afterend', lawSec('acrc', '행정심판 재결례 <small>국민권익위 온라인행정심판</small>').replace('<div class="list law-list"></div>', '<div class="aj-wrap" hidden><section data-sec="acrc-in"></section></div>'));
     st.left++;
     const slot = $('[data-sec="acrc"]', box), wrap = $('.aj-wrap', slot), inner = $('[data-sec="acrc-in"]', slot);
-    import('./adjud.js?v=bcef5b47ca').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
+    import('./adjud.js?v=6ea1cc9294').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
       n = Number(n) || 0;
       if (!live() || !slot.isConnected) { done(0); return; }
       const said = !inner.hidden && !!inner.textContent.trim();   // (rows, or the line on what it could not reach)
@@ -3213,7 +3213,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       casesLink($('.x-cases', box), key ? q : law.full, null, live, law);
       shown();
       // 국회입법조사처's reports that name this law in their titles (the law itself, not its 시행령 or 규칙)
-      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=bcef5b47ca').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
+      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=6ea1cc9294').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
       if (key !== '헌법') ruleSecs(box, law.full.replace(/\s*(?:시행령|시행규칙)$/, ''), live);
     });
     return;
@@ -4986,7 +4986,7 @@ async function makePdf(f, withMarks) {
   if (withMarks) {
     const list = (await loadMarks(f.id)).filter((m) => !m.del);
     if (list.length) {
-      try { const { buildAnnotatedPdf } = await import('./annot.js?v=bcef5b47ca'); out = await buildAnnotatedPdf(out, list); }
+      try { const { buildAnnotatedPdf } = await import('./annot.js?v=6ea1cc9294'); out = await buildAnnotatedPdf(out, list); }
       catch (e) {
         // a locked file cannot take annotations: draw its pages with the marks into a new PDF instead
         try { out = await pdfkit.flattenWithMarks(out, list); note = '잠긴 PDF라 쪽을 그림으로 바꿔 표시와 함께 만들었습니다'; }
@@ -5134,7 +5134,7 @@ async function nameFromBand(doc, p1, p2, first, fileName) {
   const band = naming.authorBand(p1); if (!band) return first;
   let mod = null, pg = null;
   try {
-    mod = await import('./ocr.js?v=bcef5b47ca');
+    mod = await import('./ocr.js?v=6ea1cc9294');
     pg = await doc.getPage(1);
     const vp = pg.getViewport({ scale: 1 });
     const r = await mod.readPage(pg, 'kor');
@@ -5162,7 +5162,7 @@ function ocrQueue(only) {
       for (;;) {
         const f = only ? fileById(only) : liveFiles().find((x) => needsOcr(x) && x.scan <= OCR_AUTO_MAX && !ocrSkip.has(x.id));
         if (!needsOcr(f) || !syncOn || !navigator.onLine) break;
-        mod = mod || await import('./ocr.js?v=bcef5b47ca');
+        mod = mod || await import('./ocr.js?v=6ea1cc9294');
         let r;
         try { r = await ocrFile(f, mod, !only); }
         catch (e) { if (only) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다'); break; }
@@ -5385,7 +5385,8 @@ async function confirmCtx(f, more = {}) {
     own: await ownWorks(), kciJournals: await kci.journals().catch(() => []), ...more };
 }
 const confirmOf = async (f, read, more) => { try { return biblio.confirm(read, await confirmCtx(f, more)); } catch (e) { return null; } };
-// the catalogues asked about a paper: 국회도서관 and 국립중앙도서관 by its title, Crossref by the DOI its first page prints.
+// the catalogues asked about a paper: 국회도서관 and 국립중앙도서관 by its title, Crossref by the DOI its first page prints, and
+// KCI by the number of a KCI download's own name (KCI_FI002873432.pdf: its record, and whether each name read is its author's).
 // st: how each went — 'ok', 'none' (no record), 'fail' (not reached: nothing is taken from it, the paper is asked again later)
 async function catalogues(f, read, c0) {
   const ctx = {}, st = {};
@@ -5397,6 +5398,17 @@ async function catalogues(f, read, c0) {
   const ev = (read && read.ev) || {};
   const doi = (ev.printed && ev.printed.doi) || verify.doisOf((ev.texts || [])[ev.page0 || 0] || '')[0] || '';
   if (doi) { try { ctx.crDoi = await papers.crossrefDoi(doi); st.crossref = ctx.crDoi ? 'ok' : 'none'; } catch (e) { st.crossref = 'fail'; } }
+  const artiId = kci.artiIdOf(f.orig) || kci.artiIdOf(f.name);
+  if (artiId) {
+    const rec = await kci.record(artiId).catch(() => null);
+    if (!rec) st.kci = 'fail';   // (not reached, or no such paper: asked again later)
+    else {
+      // (its authors asked of KCI only for a record of the title read: a record of another paper is against it, whoever wrote it)
+      const authorOk = {}, read0 = (c0 && c0.title.value) || '';
+      if (biblio.kciSame(read0, rec)) for (const n of ((c0 && c0.authors.value) || []).slice(0, 4)) authorOk[n] = await kci.authorIs(n, rec.authorIds).catch(() => null);
+      ctx.kci = { ...rec, authorOk }; st.kci = 'ok';
+    }
+  }
   return { ctx, st };
 }
 // why a value is only offered, in a few words: what bore it out, and the catalogues that did not (첫 쪽만 · 국회도서관 일치 안 함)
@@ -5764,14 +5776,11 @@ async function libraryInfo() {
     if (!c) continue;
     const { ctx, st } = await catalogues(f, read, c);
     c = (await confirmOf(f, read, ctx)) || c;
-    // KCI's table: the month of an issue the line names surely (one witness more for the date: biblio.confirm)
-    if (c.line && c.line.issue && !/^\d{4}-\d{2}/.test(c.line.date || '')) {
-      try { const k = await kci.fill(c.line, c.title.value); st.kci = k ? 'ok' : 'none'; if (k) c = (await confirmOf(f, read, { ...ctx, kci: k })) || c; } catch (e) { st.kci = 'fail'; }
-    }
     if (await settle(f.id, c, st, { line: true })) changed = true;
     readings.delete(f.id);
     n++;
     // (a catalogue that did not answer: asked again in six hours, three times at most; 국회도서관's day used up: the round ends)
+    // (KCI not reached is not among them: its record is asked again in the next round, the libraries not asked again for it)
     const failed = ['nanet', 'nl', 'crossref'].some((k) => st[k] === 'fail');
     if (q) { if (failed && (q.tries || 0) < 2) confQ[f.id] = { ...q, tried: Date.now(), tries: (q.tries || 0) + 1, next: Date.now() + 6 * 36e5 }; else delete confQ[f.id]; store.put('kv', 'confirmQ', confQ).catch(() => {}); }
     else { libAsked[f.id] = failed ? Date.now() - 29 * 864e5 : Date.now(); store.put('kv', 'libAsked4', libAsked).catch(() => {}); }

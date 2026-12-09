@@ -2548,7 +2548,7 @@ function kciSheet(x, back) {
     const jn = e.target.closest('.cs-jn'); if (jn) { closeSheet(); openJournal(jn.dataset.jn, jn.dataset.jp); }
   });
   // the whole record from KCI: the full abstract and the authors' affiliations replace the stored start
-  if (x.o) kci.record(x.o).then((r) => {
+  if (x.o) kci.oaiRecord(x.o).then((r) => {
     if (!r || !box.isConnected) return;
     if (r.ab && r.ab.length > (x.ab || '').length) { const a = $('.cs-abs', box), p = $('.cs-ab', box); a.hidden = false; p.textContent = r.ab; x.ab = r.ab; }
     if (r.affs && r.affs.length && !tied) { const af = $('.cs-aff', box); af.hidden = false; af.textContent = r.affs.join(' · '); }
@@ -5385,7 +5385,8 @@ async function confirmCtx(f, more = {}) {
     own: await ownWorks(), kciJournals: await kci.journals().catch(() => []), ...more };
 }
 const confirmOf = async (f, read, more) => { try { return biblio.confirm(read, await confirmCtx(f, more)); } catch (e) { return null; } };
-// the catalogues asked about a paper: 국회도서관 and 국립중앙도서관 by its title, Crossref by the DOI its first page prints.
+// the catalogues asked about a paper: 국회도서관 and 국립중앙도서관 by its title, Crossref by the DOI its first page prints, and
+// KCI by the number of a KCI download's own name (KCI_FI002873432.pdf: its record, and whether each name read is its author's).
 // st: how each went — 'ok', 'none' (no record), 'fail' (not reached: nothing is taken from it, the paper is asked again later)
 async function catalogues(f, read, c0) {
   const ctx = {}, st = {};
@@ -5397,6 +5398,17 @@ async function catalogues(f, read, c0) {
   const ev = (read && read.ev) || {};
   const doi = (ev.printed && ev.printed.doi) || verify.doisOf((ev.texts || [])[ev.page0 || 0] || '')[0] || '';
   if (doi) { try { ctx.crDoi = await papers.crossrefDoi(doi); st.crossref = ctx.crDoi ? 'ok' : 'none'; } catch (e) { st.crossref = 'fail'; } }
+  const artiId = kci.artiIdOf(f.orig) || kci.artiIdOf(f.name);
+  if (artiId) {
+    const rec = await kci.record(artiId).catch(() => null);
+    if (!rec) st.kci = 'fail';   // (not reached, or no such paper: asked again later)
+    else {
+      // (its authors asked of KCI only for a record of the title read: a record of another paper is against it, whoever wrote it)
+      const authorOk = {}, read0 = (c0 && c0.title.value) || '';
+      if (biblio.kciSame(read0, rec)) for (const n of ((c0 && c0.authors.value) || []).slice(0, 4)) authorOk[n] = await kci.authorIs(n, rec.authorIds).catch(() => null);
+      ctx.kci = { ...rec, authorOk }; st.kci = 'ok';
+    }
+  }
   return { ctx, st };
 }
 // why a value is only offered, in a few words: what bore it out, and the catalogues that did not (첫 쪽만 · 국회도서관 일치 안 함)
@@ -5764,14 +5776,11 @@ async function libraryInfo() {
     if (!c) continue;
     const { ctx, st } = await catalogues(f, read, c);
     c = (await confirmOf(f, read, ctx)) || c;
-    // KCI's table: the month of an issue the line names surely (one witness more for the date: biblio.confirm)
-    if (c.line && c.line.issue && !/^\d{4}-\d{2}/.test(c.line.date || '')) {
-      try { const k = await kci.fill(c.line, c.title.value); st.kci = k ? 'ok' : 'none'; if (k) c = (await confirmOf(f, read, { ...ctx, kci: k })) || c; } catch (e) { st.kci = 'fail'; }
-    }
     if (await settle(f.id, c, st, { line: true })) changed = true;
     readings.delete(f.id);
     n++;
     // (a catalogue that did not answer: asked again in six hours, three times at most; 국회도서관's day used up: the round ends)
+    // (KCI not reached is not among them: its record is asked again in the next round, the libraries not asked again for it)
     const failed = ['nanet', 'nl', 'crossref'].some((k) => st[k] === 'fail');
     if (q) { if (failed && (q.tries || 0) < 2) confQ[f.id] = { ...q, tried: Date.now(), tries: (q.tries || 0) + 1, next: Date.now() + 6 * 36e5 }; else delete confQ[f.id]; store.put('kv', 'confirmQ', confQ).catch(() => {}); }
     else { libAsked[f.id] = failed ? Date.now() - 29 * 864e5 : Date.now(); store.put('kv', 'libAsked4', libAsked).catch(() => {}); }
