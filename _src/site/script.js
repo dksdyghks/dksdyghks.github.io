@@ -525,7 +525,7 @@
   // so the last line holds two words. Nothing else on the page changes.
   (function () {
     var SEL = '.ttl, .edu-ttl', STEPS = [[-0.01, 1], [-0.02, 1], [-0.03, 1], [-0.04, 1], [-0.04, 0.97], [-0.04, 0.94]];
-    var STEPS_EN = [[-0.01, 1], [-0.02, 1], [-0.02, 0.97], [-0.02, 0.94]];  // (a Latin serif looks cramped sooner: less spacing, the size does the rest)
+    var STEPS_EN = [[-0.01, 1]];  // (a Latin title squeezed or shrunk reads cramped beside its neighbours: barely a hair, else it takes its second line)
     var rng = document.createRange(), glued = [];
     function lines(el) {  // the text of each rendered line, and the space just before the last line
       var out = [], cur = '', last = null, sp = null, cut = null, tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, i, rc, mid, ch;
@@ -614,7 +614,7 @@
       made = made.filter(function (m) { if (!box.contains(m[0])) return true; undo(m); return false; });
       box.querySelectorAll('.dot.eol').forEach(function (d) { d.classList.remove('eol'); });
     }
-    function brk(el) {
+    function brk(el, maxK) {
       el.style.letterSpacing = '';
       if (!el.offsetParent || !/^(block|list-item|flow-root)$/.test(getComputedStyle(el).display)) return;
       var n0 = lines(el).length; if (n0 < 2) return;
@@ -622,7 +622,7 @@
       var ls = function (k) { el.style.letterSpacing = k ? (base - 0.01 * k).toFixed(3) + 'em' : ''; };
       // a plan is made at the normal spacing and a hair or two tighter; the fewest lines win, then the most natural breaks.
       // Each is checked once set; one that does not come out as measured (a fraction of a pixel) gives way to the next.
-      for (k = 0; k <= 2; k++) { ls(k); r = plan(el, cs); if (r && r.l <= n0) { r.k = k; r.p += 0.4 * k; plans.push(r); } }
+      for (k = 0; k <= (maxK === undefined ? 2 : maxK); k++) { ls(k); r = plan(el, cs); if (r && r.l <= n0) { r.k = k; r.p += 0.4 * k; plans.push(r); } }
       plans.sort(function (a, b) { return a.l - b.l || a.p - b.p; });
       for (var q = 0; q < plans.length; q++) { ls(plans[q].k); if (apply(el, plans[q])) return; }
       ls(0);
@@ -647,7 +647,7 @@
     }
     function plan(el, cs) {
       // the room a line has: the element's own, or, for an item in a wrapping row, the row's
-      var par = el.parentElement, pcs = getComputedStyle(par), box = /flex/.test(pcs.display) ? par : el, bcs = getComputedStyle(box);
+      var par = el.parentElement, pcs = getComputedStyle(par), box = /flex/.test(pcs.display) && !/column/.test(pcs.flexDirection) ? par : el, bcs = getComputedStyle(box);  // (a column of lines is no row)
       var W = box.clientWidth - parseFloat(bcs.paddingLeft) - parseFloat(bcs.paddingRight);
       var nodes = texts(el), full = '', cands = [], at = new Map();
       nodes.forEach(function (n) {
@@ -694,7 +694,11 @@
           if (!best[j]) continue;
           var wdt = end(kk) - start(j); if (wdt > W + 0.5) continue;
           var p = best[j].p;
-          if (kk <= m) p += cands[kk - 1].pen + (W - wdt) / W * 1.5;
+          if (kk <= m) {
+            p += cands[kk - 1].pen + (W - wdt) / W * 1.5;
+            var inner = 0; for (var q0 = j; q0 < kk - 1; q0++) if (!cands[q0].b) inner++;
+            if (!inner && (j === 0 || !cands[j - 1].b)) p += 2;  // a line above the last holding one word alone ("Planning | and Legal…") reads as a stumble
+          }
           else if (j > 0 && !cands[j - 1].b) {  // the last line: one word (or one unbreakable piece) alone is the worst
             var words = 1; for (var q = j; q < m; q++) if (!cands[q].b) words++;
             if (words === 1) p += 5;
@@ -718,11 +722,14 @@
       });
     }
     function run(box) {
-      unglue(box); unbreak(box);
+      unbreak(box); unglue(box);  // (breaks first: a text node split for a break is whole again before its glued space is undone)
       box.querySelectorAll(SEL).forEach(fit);
-      // a title that still ends on one lone word (a very narrow screen) has its breaks chosen as a meta line's are
-      box.querySelectorAll(SEL).forEach(function (t) { if (t.offsetParent && lonely(lines(t))) brk(t); });
-      box.querySelectorAll(META).forEach(brk); box.querySelectorAll('.by').forEach(seps);
+      // a title that still ends on one lone word (a very narrow screen) has its breaks chosen as a meta line's are; an English
+      // title of two lines or more always has ("…Legislation | for Active Administration", never "…for | Active…" or "…: A |")
+      box.querySelectorAll(SEL + ', #view-en .edu-school').forEach(function (t) {
+        if (!t.offsetParent) return; var en = !!t.closest('#view-en'), ls = lines(t);
+        if (en ? ls.length > 1 : lonely(ls)) brk(t, en ? 1 : 2); });
+      box.querySelectorAll(META).forEach(function (m) { brk(m); }); box.querySelectorAll('.by').forEach(seps);  // (not forEach(brk): its index would land in maxK)
     }
     var boxes = [].slice.call(document.querySelectorAll('.stack'));
     if (!boxes.length) return;

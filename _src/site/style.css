@@ -996,3 +996,35 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   }
 }
 @media print { .hero { background: none !important; } }
+/* the flag, small, at the head of the second name line (in place of the gold rule); the name above stands alone */
+.name-alt::before { content: none; }
+.name-alt .flag { width: 22px; height: 14.7px; margin: 0; border-radius: 1.5px; box-shadow: 0 0 0 1px #FFFFFF33, 0 2px 6px -2px #00000099; }
+.id-text { padding-top: 16px; }
+@media (min-width: 1024px) { .name-alt .flag { width: 24px; height: 16px; } .id-text { padding-top: 22px; } }
+@media (max-width: 760px) { .name-alt .flag { width: 19px; height: 12.7px; } .id-text { padding-top: 12px; } }
+@media print { .name-alt .flag { box-shadow: 0 0 0 0.5pt #999999; } }
+
+/* 경력·학력: every name keeps a little air before the dotted line of years (not only the newest row) */
+:is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) .inst-t { padding-right: 30px; }
+@media (max-width: 760px) { :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) .inst-t { padding-right: 26px; } }
+:is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-start) .inst-t { padding-right: 44px; }  /* (the newest row: clear of its year) */
+/* (an English title of two lines has its breaks chosen in script.js: the natural places, never one word alone) */
+.inst-one + .inst-one { margin-top: 18px; }
+
+/* the menu, set like the headings: serif labels, a thin gold rule under the section in view, small gold lozenges between */
+.nav-links { gap: 0; }
+.nav-links a { position: relative; font-family: var(--f-serif-ko); font-weight: 400; font-size: 0.96875rem; letter-spacing: .02em; color: var(--ink-2); padding: 10px 15px 11px; border-radius: 0; background: none !important; transition: color .25s; }
+#view-en .nav-links a { font-family: var(--f-serif-en); font-size: 1rem; letter-spacing: .005em; }
+.nav-links a::after { content: ""; position: absolute; left: 15px; right: 15px; bottom: 5px; height: 1.5px; border-radius: 1px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gilt) 0%, transparent), var(--gilt) 22%, var(--gilt) 78%, color-mix(in srgb, var(--gilt) 0%, transparent));
+  transform: scaleX(0); transition: transform .45s cubic-bezier(.2,.7,.2,1); }
+.nav-links a.on { color: var(--ink); font-weight: 600; }
+.nav-links a.on::after { transform: scaleX(1); }
+@media (hover: hover) { .nav-links a:not(.on):hover { color: var(--ink); } .nav-links a:not(.on):hover::after { transform: scaleX(.5); opacity: .6; } }
+.nav-links a + a::before { content: ""; position: absolute; left: -1.5px; top: 50%; width: 3px; height: 3px; margin-top: -1px; transform: rotate(45deg); background: color-mix(in srgb, var(--gilt) 55%, transparent); }
+@media (max-width: 760px) { .nav-links a { font-size: 0.90625rem; padding: 9px 12px 10px; } #view-en .nav-links a { font-size: 0.9375rem; } .nav-links a::after { left: 12px; right: 12px; bottom: 4px; } }
+/* a phone, English: the names of schools and institutions (long: "National Assembly Research Service") a size lighter,
+   so each has air before the dotted line of years instead of running up to it */
+@media (max-width: 760px) {
+  #view-en :is(.edu, [id$="affiliation"]) :is(.inst-t > .ttl, .edu-school) { font-size: 1rem; letter-spacing: -0.012em; }
+}

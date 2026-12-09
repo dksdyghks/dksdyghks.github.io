@@ -49,7 +49,7 @@ class _Text(HTMLParser):
             self.view = a['id'][5:]
         if tag in self.VOID:
             return
-        serif = {'stmt', 'h', 'ttl', 'edu-ttl', 'preamble', 'course-list'}  # statement, headings, work titles, preamble, courses
+        serif = {'stmt', 'h', 'ttl', 'edu-ttl', 'preamble', 'course-list', 'nav-links'}  # statement, headings, work titles, preamble, courses
         # the name (and the name in the other language beneath it) has faces of its own, cut to its letters
         self.stack.append('name' if {'name', 'name-alt'} & set(cls) else 'serif' if serif & set(cls) else None)
 

@@ -209,6 +209,13 @@ LAUREL = ('<svg class="laurel" viewBox="0 0 32 32" aria-hidden="true"><g fill="c
 AWARDS = [((2024, 5, 16), '최우수 논문상', '이화여자대학교 법학전문대학원',
            'Best Paper Award', 'Ewha Womans University School of Law')]
 
+OTHER = [  # 기타, newest first: (date, ko title, ko detail, en title, en detail)
+    ((2026, 12, 5), '💍 결혼', None, '💍 Married', None),
+    ((2025, 11, 2), 'JTBC서울마라톤', '풀코스(42.195km) · 4:23:36', 'JTBC Seoul Marathon', 'Full marathon (42.195 km) · 4:23:36'),
+    ((2025, 9, 28), '공주백제마라톤', '풀코스(42.195km) · 4:25:51', 'Gongju Baekje Marathon', 'Full marathon (42.195 km) · 4:25:51'),
+    ((2024, 10, 27), '춘천마라톤', '풀코스(42.195km) · 5:18:01', 'Chuncheon Marathon', 'Full marathon (42.195 km) · 5:18:01'),
+]
+
 # key provisions examined in the research: (group ko, group en, [(law ko, law en, article ko, article en, topic ko, topic en, [work keys])])
 PROVISIONS = [
     ('헌법', 'Constitution', [
@@ -251,17 +258,17 @@ TEACH_EN = {0}  # course indexes also taught in English (법학개론)
 AUTHOR_ROLE = {'sole': ('단독', 'Sole author'), 'first': ('주저자', 'First author'), 'corr': ('교신저자', 'Corresponding author')}
 
 LABELS = {
-    'ko': dict(intro='소개', teaching='강의', education='학력', affiliation='소속', theses='학위논문',
-               papers='연구논문', projects='연구과제·보고서', talks='학술대회 발표·토론', awards='수상',
+    'ko': dict(intro='소개', teaching='강의', education='학력', affiliation='경력', theses='학위논문',
+               papers='연구논문', projects='연구과제·보고서', talks='학술대회 발표·토론', awards='수상', other='기타',
                nav_talks='학술대회', nav_projects='연구과제', lang='언어', contents='목차', fields='연구분야'),
     'en': dict(intro='Introduction', teaching='Teaching', education='Education', affiliation='Career', theses='Theses',
-               papers='Journal Articles', projects='Research Projects & Reports', talks='Presentations', awards='Awards',
+               papers='Journal Articles', projects='Research Projects & Reports', talks='Presentations', awards='Awards', other='Personal',
                nav_talks='Presentations', nav_projects='Projects', lang='Language', contents='Contents', fields='Research Fields'),
 }
 
 # the small English line over each Korean section title
 H_EN = dict(education='Education', affiliation='Career', papers='Journal Articles', projects='Research Projects',
-            talks='Presentations', awards='Awards')
+            talks='Presentations', awards='Awards', other='Personal')
 
 # ---------------------------------------------------------------- render
 DOI = {
@@ -313,7 +320,7 @@ HANGUL = re.compile(r'[가-힣]')
 
 CASE_NO = re.compile(r'\d{2,4}[가-힣]{1,3}\d{3,}')  # Korean court case numbers such as 93다12947, 2017다278187
 DOC_TITLE = {'ko': '0128', 'en': '0128'}  # the page is named after its address (0128.kr); who and what are in the description
-DOC_DESC = {'ko': '안요환 — 공군사관학교 항공우주정책학과. 연구분야: 입법정책, 정치관계법, 행정법, 헌법. 학력, 소속, 강의, 연구논문, 연구과제, 학술대회 발표.',
+DOC_DESC = {'ko': '안요환 — 공군사관학교 항공우주정책학과. 연구분야: 입법정책, 정치관계법, 행정법, 헌법. 학력, 경력, 강의, 연구논문, 연구과제, 학술대회 발표.',
             'en': 'Yohan Ahn — Republic of Korea Air Force Academy, Department of Aerospace Policy. Research fields: election & political law, legislative policy, public law.'}
 
 
@@ -326,7 +333,7 @@ def view(lang):
     out = []
     w = out.append
     nav = [('education', L['education']), ('affiliation', L['affiliation']),
-           ('papers', L['papers']), ('projects', L['nav_projects']), ('talks', L['nav_talks']), ('awards', L['awards'])]
+           ('papers', L['papers']), ('projects', L['nav_projects']), ('talks', L['nav_talks']), ('awards', L['awards']), ('other', L['other'])]
     open_lbl = '논문 페이지 열기' if ko else 'Open article page'
     DOT = '<span class="dot" aria-hidden="true">·</span>'  # rides at the end of the item before it, so no line starts with it
     def glue(text, badge, after=''):
@@ -438,8 +445,10 @@ def view(lang):
     w(f'<img class="photo" src="data:image/jpeg;base64,{PHOTO_B64}" alt="{e(P["name"])}" width="160" height="213" draggable="false">')
     # the name in the other language, small and spaced beneath it, after a short gold rule (a quiet second line, not a subtitle)
     alt = PERSON['en' if ko else 'ko']['name']
-    alt_html = f'<p class="name-alt"><span class="vh">{e("영문 이름 " if ko else "Korean name ")}</span><span lang="{"en" if ko else "ko"}">{e(alt)}</span></p>'
-    w(f'<div class="id-text">{flag}<h1 class="name">{e(P["name"])}</h1>{alt_html}</div>'
+    # the flag rides small at the head of that line, where the gold rule was: the name stands alone above it
+    alt_html = (f'<p class="name-alt">{flag}<span class="vh">{e("영문 이름 " if ko else "Korean name ")}</span>'
+                f'<span lang="{"en" if ko else "ko"}">{e(alt)}</span></p>')
+    w(f'<div class="id-text"><h1 class="name">{e(P["name"])}</h1>{alt_html}</div>'
       f'<div class="fields-block"><span class="fields-label" id="{sid("fields")}">{e(L["fields"])}</span>'
       f'<ul class="fields" aria-labelledby="{sid("fields")}">' + ''.join(f'<li>{e(f)}</li>' for f in P['fields']) + '</ul></div>')
     w('</div>')
@@ -605,6 +614,11 @@ def view(lang):
                     f'<p class="sub-line">{e(ks if ko else es)}</p></div></li>' for y, kt, ks, et, es in AWARDS)
     card('awards', f'<ol class="rows">{items}</ol>')
 
+    items = ''.join(f'<li><span class="when">{ym(*y)}</span><div><p class="ttl sm">{e(kt if ko else et)}</p>'
+                    + (f'<p class="sub-line">{e(ks if ko else es)}</p>' if (ks if ko else es) else '') + '</div></li>'
+                    for y, kt, ks, et, es in OTHER)
+    card('other', f'<ol class="rows">{items}</ol>')
+
     w('</div></div>')
     # the page ends with the email address, quietly
     w(f'<footer class="foot"><a class="mail-foot" href="mailto:{MAIL}" aria-label="{mail_lbl}" title="{MAIL}">{MAIL_ICON}<span>Contact</span></a></footer>')
@@ -635,7 +649,8 @@ def keep_compounds(html):
     each such word, in the page text only (not in tags or attributes), is held in one piece."""
     word = re.compile(r'[A-Za-z0-9’\'.]+(?:[-–][A-Za-z][A-Za-z0-9’\'.]*)+')
     month = re.compile(r'\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?=\d)')  # "Aug 2026", "Dec 14": the month stays with its number
-    return re.sub(r'>([^<>]+)<', lambda m: '>' + month.sub('\\1\u00a0', word.sub(lambda w: f'<span class="nh">{w.group(0)}</span>', m.group(1))) + '<', html)
+    pair = re.compile(r'\b(Air|Constitutional|National|Supreme) (Force|Court|Assembly)\b')  # a name's two halves stay together
+    return re.sub(r'>([^<>]+)<', lambda m: '>' + pair.sub('\\1\u00a0\\2', month.sub('\\1\u00a0', word.sub(lambda w: f'<span class="nh">{w.group(0)}</span>', m.group(1)))) + '<', html)
 
 
 BODY = keep_compounds(view('ko')) + '\n' + keep_compounds(view('en')) + '\n' + CATWALK + PEEK + f'\n<script>\n{JS}</script>\n'
