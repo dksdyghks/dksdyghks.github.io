@@ -943,6 +943,9 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .tl-mark.tl-start { top: 4px; transform: none; background: none !important; }
 :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-start)::before { top: 26px; }
 :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-start) .inst-t { padding-right: 34px; }  /* (a long name keeps clear of it) */
+/* the boxes in a row the dots pass (학위논문, 강의) end before them: the years keep a lane of their own at the right */
+:is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-theses, .courses) { margin-right: 30px; }
+@media (max-width: 760px) { :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-theses, .courses) { margin-right: 24px; } }
 
 /* hidden doors: PIN box and the app frame (both themes) */
 .door-wrap { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgba(5, 11, 22, .52); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; transition: opacity .18s ease; }
