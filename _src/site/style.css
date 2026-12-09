@@ -466,7 +466,7 @@ button { font: inherit; }
 .course-list li::before { content: ""; flex: none; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .4; }
 #view-en .course-list li { font-family: var(--f-serif-en); letter-spacing: 0; }
 .course-list .badge::before { content: none; }
-.course-list .badge { display: inline-block; white-space: nowrap; line-height: 1.5; margin-left: -3px; padding: 2px 5px; border-radius: 4px; font-family: var(--f-sans); font-size: 0.625rem; font-weight: 600; letter-spacing: 0; color: var(--muted); background: var(--card); box-shadow: none; }
+.course-list .badge { display: inline-block; white-space: nowrap; line-height: 1.5; margin-left: -3px; padding: 1px 5px; border-radius: 4px; font-family: var(--f-sans); font-size: 0.625rem; font-weight: 600; letter-spacing: 0; color: var(--muted); background: var(--card); box-shadow: none; }
 
 /* Articles */
 .pub .sub { font-weight: 500; font-size: 0.9375rem; color: var(--muted); }

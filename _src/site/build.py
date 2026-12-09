@@ -474,7 +474,7 @@ def view(lang):
         courses = ''
         if i == 0:
             courses = (f'<div class="courses"><p class="courses-head">{e(L["teaching"])}</p><ul class="course-list">' +
-                       ''.join('<li>' + (f'<span>{e(t)}</span><span class="badge">영어강의</span>' if (ko and j in TEACH_EN) else e(t)) + '</li>'
+                       ''.join('<li>' + (f'<span>{e(t)}</span><span class="badge" title="영어강의" aria-label="영어강의">EN</span>' if (ko and j in TEACH_EN) else e(t)) + '</li>'
                                for j, t in enumerate(TEACHING[lang])) + '</ul></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
         # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.
