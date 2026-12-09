@@ -49,10 +49,10 @@ AFFILIATION = [  # (start, end or None while current, ko org, ko dept, en org, e
     ((2021, 4), (2022, 7), '중앙선거관리위원회', '제도연구부', 'National Election Commission', 'Electoral Systems Research Division'),
     ((2020, 1), (2021, 2), '국회입법조사처', '기획법무담당관실', 'National Assembly Research Service', 'Planning and Legal Affairs Division'),
 ]
-# posts under one roof: one logo (the National Assembly's) for a row naming each office, the last post first
-# (국회예산정책처, just before 국회입법조사처, is shown with it, under its dates): ko org -> (logo's org, [(ko org, ko dept, en org, en dept)])
-AFFIL_GROUP = {'국회입법조사처': ('대한민국 국회', [('국회입법조사처', '기획법무담당관실', 'National Assembly Research Service', 'Planning and Legal Affairs Division'),
-                                          ('국회예산정책처', '총무담당관실', 'National Assembly Budget Office', 'General Affairs Division')])}
+# a short post just before another, shown in that post's row under its dates (each with its own logo, the later one first):
+# ko org -> [(ko org, ko dept, en org, en dept)]
+AFFIL_GROUP = {'국회입법조사처': [('국회입법조사처', '기획법무담당관실', 'National Assembly Research Service', 'Planning and Legal Affairs Division'),
+                               ('국회예산정책처', '총무담당관실', 'National Assembly Budget Office', 'General Affairs Division')]}
 THESES = [  # newest first
     dict(date=(2026, 8), ko_kind='박사', en_kind='Ph.D.',
          ko='선거관리위원회의 독립성과 정치적 중립성에 관한 연구',
@@ -156,7 +156,8 @@ TALKS = [  # newest first: (y,m,d, ko role, en role, ko title, ko venue, en titl
 ORGS = [  # (logo file in logos/, ko name, en name, website)
     ('yonsei.svg', '연세대학교', 'Yonsei University', 'https://www.yonsei.ac.kr/'),
     ('uq.svg', 'The University of Queensland', 'The University of Queensland', 'https://www.uq.edu.au/'),
-    ('assembly.svg', '대한민국 국회', 'National Assembly of Korea', 'https://assembly.go.kr/portal/main/main.do'),
+    ('nabo.svg', '국회예산정책처', 'National Assembly Budget Office', 'https://www.nabo.go.kr/ko/index.do'),
+    ('nars.png', '국회입법조사처', 'National Assembly Research Service', 'https://www.nars.go.kr/'),
     ('nec.png', '중앙선거관리위원회', 'National Election Commission', 'https://www.nec.go.kr/'),
     ('sogang.png', '서강대학교', 'Sogang University', 'https://www.sogang.ac.kr/'),
     ('afa.png', '공군사관학교', 'Republic of Korea Air Force Academy', 'https://rokaf.airforce.mil.kr/afa/index.do'),
@@ -444,9 +445,8 @@ def view(lang):
     # appointments, with the courses taught at the current post
     def inst_block(kor, org, dep, ko):
         if kor in AFFIL_GROUP:
-            roof, posts = AFFIL_GROUP[kor]
-            lines = ''.join(f'<div class="inst-one"><p class="ttl sm">{e(a if ko else c)}</p><p class="sub-line">{e(b if ko else d)}</p></div>' for a, b, c, d in posts)
-            return f'<div class="inst">{inst_logo(roof, ko)}<div class="inst-t">{lines}</div></div>'
+            return ''.join(f'<div class="inst inst-one">{inst_logo(a, ko)}<div class="inst-t"><p class="ttl sm">{e(a if ko else c)}</p><p class="sub-line">{e(b if ko else d)}</p></div></div>'
+                           for a, b, c, d in AFFIL_GROUP[kor])
         return f'<div class="inst">{inst_logo(kor, ko)}<div class="inst-t"><p class="ttl sm">{e(org)}</p><p class="sub-line">{e(dep)}</p></div></div>'
     items = []
     for i, ((sy, sm), end, kor, kdep, eor, edep) in enumerate(AFFILIATION):
