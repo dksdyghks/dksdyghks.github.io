@@ -18,6 +18,8 @@ def ko_ym(y, m, d=None): return f'{y}. {m}. {d}.' if d else f'{y}. {m}.'
 def en_ym(y, m, d=None): return f'{EN_MONTH[m-1]} {d}, {y}' if d else f'{EN_MONTH[m-1]} {y}'
 
 # ---------------------------------------------------------------- data
+# phrases kept on one line in titles: terms and noun groups a line break would cut in two
+KEEP = ['재판의 전제성', '반환 금지 규정의', '완전한 소유권의 이전', '중대재해처벌 관련 법제의', '헌법학적 연구', '관련 법적 쟁점']
 PERSON = {
     'ko': dict(name='안요환', role='공군사관학교 항공우주정책학과',
                fields=['입법정책', '정치관계법', '행정법', '헌법']),
@@ -340,11 +342,14 @@ def view(lang):
         return f'{head_html}{brk}<span class="nw">{e(tail)}{badge_html}{after}</span>'
 
     def nowidow(t):
-        """Titles wrap freely; text-wrap: pretty (style.css) keeps a short word from sitting alone on the last line
-        without pushing whole word pairs down and leaving a gap at the end of the line above."""
+        """Titles wrap with balanced lines (style.css: text-wrap: balance); a phrase that is one idea (KEEP) is never
+        broken inside, so the balancing breaks between ideas, not inside a term."""
+        for k in KEEP:
+            t = t.replace(k, k.replace(' ', '\u00a0'))
         return t
 
     def linked(main, sub=None, href=None):
+        main, sub = nowidow(main), (nowidow(sub) if sub else sub)
         """Title (and subtitle) as one link. Line-break care:
         - the link icon is glued to the last word, so it never wraps alone;
         - a Korean subtitle's opening "-" stays with the word after it, its closing "-" with the word before it;
@@ -432,6 +437,7 @@ def view(lang):
     thesis_for = {0: THESES[0], 1: THESES[1]}
     items, seen = [], set()
     for i, (school, dept, deg) in enumerate(EDUCATION[lang]):
+        again = i > 0 and EDUCATION[lang][i - 1][0] == school   # (a second degree of the same school: the degree alone)
         t = thesis_for.get(i)
         th = ''
         if t:
@@ -440,8 +446,8 @@ def view(lang):
             ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']))
             th = f'<div class="edu-thesis"><span class="edu-label">{label}{when}</span><span class="edu-ttl">{ttl}</span></div>'
         dep = f' <span class="edu-dept">{e(dept)}</span>' if dept else ''  # Korean page only
-        items.append(f'<li{"" if th else " class=\"solo\""}><div class="edu-main inst">{inst_logo(school, ko, seen)}<div class="inst-t"><span class="edu-school">{e(school)}{dep}</span>'
-                     f'<span class="sub-line">{e(deg)}</span></div></div>{th}</li>')
+        items.append(f'<li{"" if th else " class=\"solo\""}><div class="edu-main inst">{inst_logo(school, ko, seen)}<div class="inst-t">{"" if again else f'<span class="edu-school">{e(school)}{dep}</span>'}'
+                     f'<span class="{"edu-school" if again else "sub-line"}">{e(deg)}</span></div></div>{th}</li>')
     card('education', f'<ul class="edu">{"".join(items)}</ul>')
 
     # appointments, with the courses taught at the current post

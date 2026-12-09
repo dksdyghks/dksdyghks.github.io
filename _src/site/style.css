@@ -480,7 +480,7 @@ button { font: inherit; }
 .ttl .sp { word-spacing: 4px; }
 /* an article's subtitle always starts its own line (the gap before it becomes a line break), and each part's lines are
    balanced, so no title ends on a short stub with a long line above it */
-.pubs .ttl { text-wrap: balance; }
+.ttl, .edu-ttl { text-wrap: balance; }
 #view-ko .pubs .ttl .sp { display: block; height: 2px; }
 #view-ko .pubs .ttl .sub { display: inline-block; max-width: 100%; text-wrap: balance; }  /* the gap before a subtitle; it disappears when the subtitle starts a new line */
 .by { margin-top: 6px; font-size: 0.9375rem; color: var(--ink-2); }
