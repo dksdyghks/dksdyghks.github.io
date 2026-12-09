@@ -756,3 +756,7 @@ button { font: inherit; }
 .units li { display: flex; flex-wrap: wrap; column-gap: 8px; font-size: 0.9375rem; line-height: 1.5; }
 .units .u-org { color: var(--ink-2); font-weight: 500; white-space: nowrap; }
 .units .u-dep { color: var(--muted); white-space: nowrap; }
+/* 국회: its logo and name, then its two posts, each with its own logo, in the text column under it */
+.units { display: flex; flex-direction: column; gap: 14px; margin: 14px 0 0 58px; }
+.units .inst-one + .inst-one { margin-top: 0; }
+@media (max-width: 760px) { .units { margin-left: 52px; } }

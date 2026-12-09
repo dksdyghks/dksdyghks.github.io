@@ -475,9 +475,11 @@ def view(lang):
             if not inst_logo(pk, ko):  # (no logo for the parent yet: each post its own row with its own logo, as before)
                 return ''.join(f'<div class="inst inst-one">{inst_logo(fk, ko)}<div class="inst-t"><p class="ttl sm">{e(fk if ko else fe)}</p><p class="sub-line">{e(b if ko else d)}</p></div></div>'
                                for a, b, c, d, fk, fe in units)
-            rows = ''.join(f'<li><span class="u-org">{e(a if ko else c)}</span><span class="u-dep">{e(b if ko else d)}</span></li>' for a, b, c, d, *_ in units)
-            return (f'<div class="inst">{inst_logo(pk, ko)}<div class="inst-t"><p class="ttl sm">{e(pk if ko else pe)}</p>'
-                    f'<ul class="units">{rows}</ul></div></div>')
+            # the parent's logo and name, then under it, in the text column, each post with its own logo (the later one first)
+            rows = ''.join(f'<div class="inst inst-one">{inst_logo(fk, ko)}<div class="inst-t"><p class="ttl sm">{e(fk if ko else c)}</p><p class="sub-line">{e(b if ko else d)}</p></div></div>'
+                           for a, b, c, d, fk, fe in units)
+            return (f'<div class="inst">{inst_logo(pk, ko)}<div class="inst-t"><p class="ttl sm">{e(pk if ko else pe)}</p></div></div>'
+                    f'<div class="units">{rows}</div>')
         return f'<div class="inst">{inst_logo(kor, ko)}<div class="inst-t"><p class="ttl sm">{e(org)}</p><p class="sub-line">{e(dep)}</p></div></div>'
     items = []
     for i, ((sy, sm), end, kor, kdep, eor, edep) in enumerate(AFFILIATION):
