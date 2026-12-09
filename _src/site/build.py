@@ -401,7 +401,8 @@ def view(lang):
                     h, l = '', h + l
                 else:
                     lead, h = f'<span class="nw">-\u00a0{e(rest[:j])}</span>', rest[j:]
-            return f'<span class="sub">{lead}{e(h)}<span class="nw">{e(l)}{tail_extra}</span></span>'
+            cls = 'sub dash' if lead.startswith('<span class="nw">―') else 'sub'  # (a Korean "―부제―" subtitle: on a phone it starts its own line)
+            return f'<span class="{cls}">{lead}{e(h)}<span class="nw">{e(l)}{tail_extra}</span></span>'
 
         # (no space before a subtitle that opens with 「: the bracket's own side bearing already makes the gap)
         sp = '' if (sub or '').startswith('「') else '<span class="sp"> </span>'

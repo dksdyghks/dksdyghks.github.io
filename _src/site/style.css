@@ -905,3 +905,10 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-theses, .courses) { margin-right: 0; }
   :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-thesis, .courses) { position: relative; z-index: 1; }
 }
+
+/* ---------- phones: type a touch smaller (3%), so titles break less awkwardly; a percentage keeps the reader's own text-size setting ---------- */
+@media (max-width: 760px) {
+  html { font-size: 96.875%; }
+  .ttl .sub.dash { display: block; }   /* "―부제―" always opens its own line, never left hanging after the main title */
+  .ttl .sp:has(+ .sub.dash) { display: none; }
+}
