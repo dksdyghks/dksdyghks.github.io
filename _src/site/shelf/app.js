@@ -4349,6 +4349,12 @@ function onContentClick(e) {
   const row = t.closest('.row');
   if (!row) return;
   if (S.select) { pick(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); return; }
+  // (a folder with a mouse: one click picks it out, a double click opens it — as on a computer's own folders; a finger's tap,
+  // Enter or Space opens it at once)
+  if (row.dataset.fid && e.detail === 1 && (e.pointerType ? e.pointerType === 'mouse' : finePointer())) {
+    for (const x of document.querySelectorAll('.content .row.cur')) if (x !== row) x.classList.remove('cur');
+    row.classList.add('cur'); return;
+  }
   if (row.dataset.fid) { noteScroll(); S.view = { kind: 'home', folder: row.dataset.fid }; S.q = ''; $('.find input').value = ''; render(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); return; }
   if (row.dataset.file && S.view.kind !== 'trash') openFile(row.dataset.file);
 }
