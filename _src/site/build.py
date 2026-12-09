@@ -136,6 +136,8 @@ PROJECTS = [  # newest first: (period, ko title, ko sponsor, en title, en sponso
     ((2021, 8), '외국의 재선거와 보궐선거', '중앙선거관리위원회', 'Re-elections and By-elections in Foreign Countries', 'National Election Commission'),
 ]
 TALKS = [  # newest first: (y,m,d, ko role, en role, ko title, ko venue, en title, en venue)
+    (2026, 12, 14, '발표', 'Presenter', '위험책임의 법리와「우주손해배상법」', '국회 법제실 전문가 간담회',
+     'Strict Liability and the Space Liability Act', 'Expert Roundtable, Office of Legislative Counsel, National Assembly'),
     (2026, 11, 20, '발표', 'Presenter', '민간투자법상 감독명령 관련 판례에 대한 고찰', '한국공공계약법학회 제11회 세미나',
      'A Review of Case Law on Supervisory Orders under the Act on Public-Private Partnerships in Infrastructure',
      '11th Seminar, Korean Society of Public Contract Law'),
