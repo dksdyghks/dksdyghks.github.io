@@ -576,7 +576,10 @@
     // (it keeps its width, so nothing moves)
     function seps(by) {
       if (!by.offsetParent) return;
-      var kids = [].filter.call(by.children, function (c) { return !c.classList.contains('jv') && c.getClientRects().length; });
+      // the items in the order they are seen (a phone shows the journal last), each with its dot cleared at a line's end
+      var kids = [].filter.call(by.children, function (c) { return c.getClientRects().length; })
+        .map(function (c, i) { return [c, +getComputedStyle(c).order || 0, i]; })
+        .sort(function (a, b) { return a[1] - b[1] || a[2] - b[2]; }).map(function (x) { return x[0]; });
       kids.forEach(function (c, i) {
         var nx = kids[i + 1], a = c.getClientRects(), b = nx && nx.getClientRects()[0];
         c.classList.toggle('eol', !!(b && b.top > a[a.length - 1].top + 4));
@@ -592,7 +595,7 @@
     // is taken: after a comma or before a parenthesis, after the journal's name, before a role label ("· Presenter", which then
     // starts its line without the dot); never after "of" or "Vol.", seldom inside a name ("Air Force | Academy"), and never
     // leaving one word, or a page range alone, on the last line.
-    var META = '.sub-line, .by > .jv, .by > .au, .courses-when, .h-wrap > .h';
+    var META = '.sub-line, .by > .jv, .by > .au, .courses-when, .edu-label, .h-wrap > .h';
     var FN = /^(of|and|the|for|on|in|at|to|a|an|by|with|under|from|et|&|~|–|—)$/i, NUM = /^(Vol|No|pp|p)\.$/;
     var made = [];
     function charRect(n, i) { rng.setStart(n, i); rng.setEnd(n, i + 1); return rng.getClientRects()[0]; }
@@ -601,23 +604,48 @@
       while ((n = tw.nextNode())) if (!n.parentElement.closest('.vh')) out.push(n);
       return out;
     }
+    function undo(m) {
+      if (m[2] === 'row') { m[0].classList.remove('fb-row'); return; }
+      if (m[2] === 'mv') { m[3].appendChild(m[0]); m[0].classList.remove('mv'); return; }
+      var br = m[0], par = br.parentNode; if (m[1]) m[1].classList.remove('bol');
+      if (par) { par.removeChild(br); par.normalize(); }
+    }
     function unbreak(box) {
-      made = made.filter(function (m) {
-        if (!box.contains(m[0])) return true;
-        if (m[2] === 'row') { m[0].classList.remove('fb-row'); return false; }
-        var br = m[0], par = br.parentNode; if (m[1]) m[1].classList.remove('bol');
-        if (par) { par.removeChild(br); par.normalize(); }
-        return false;
-      });
+      made = made.filter(function (m) { if (!box.contains(m[0])) return true; undo(m); return false; });
       box.querySelectorAll('.dot.eol').forEach(function (d) { d.classList.remove('eol'); });
     }
     function brk(el) {
       el.style.letterSpacing = '';
       if (!el.offsetParent || !/^(block|list-item|flow-root)$/.test(getComputedStyle(el).display)) return;
       var n0 = lines(el).length; if (n0 < 2) return;
-      var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, k;
-      for (k = 1; k <= 2; k++) { el.style.letterSpacing = (base - 0.01 * k).toFixed(3) + 'em'; if (lines(el).length < n0) return dots(el); }
-      el.style.letterSpacing = '';
+      var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, k, r, plans = [];
+      var ls = function (k) { el.style.letterSpacing = k ? (base - 0.01 * k).toFixed(3) + 'em' : ''; };
+      // a plan is made at the normal spacing and a hair or two tighter; the fewest lines win, then the most natural breaks.
+      // Each is checked once set; one that does not come out as measured (a fraction of a pixel) gives way to the next.
+      for (k = 0; k <= 2; k++) { ls(k); r = plan(el, cs); if (r && r.l <= n0) { r.k = k; r.p += 0.4 * k; plans.push(r); } }
+      plans.sort(function (a, b) { return a.l - b.l || a.p - b.p; });
+      for (var q = 0; q < plans.length; q++) { ls(plans[q].k); if (apply(el, plans[q])) return; }
+      ls(0);
+    }
+    function apply(el, best) {
+      var par = best.par, box = best.box, cuts = best.cuts, fin = best;
+      var mine = [], moved = 0, inRow = box === par;
+      cuts.forEach(function (c) {
+        if (c.b && inRow && !c.b.nextSibling && !c.b.parentNode.nextSibling) {
+          // in a row of items (authors · role · KCI …), a role label that would start a line of its own leaves the authors
+          // and joins the row as an item, so what follows it (KCI Accredited) can share its line
+          mine.push([c.b, null, 'mv', c.b.parentNode]); par.insertBefore(c.b, el.nextSibling); c.b.classList.add('mv'); moved++;
+          return;
+        }
+        var br = document.createElement('br'); br.className = 'fb';
+        if (c.b) { c.b.parentNode.insertBefore(br, c.b); c.b.classList.add('bol'); mine.push([br, c.b]); }
+        else { var rest = c.n.splitText(c.i + 1); rest.parentNode.insertBefore(br, rest); mine.push([br, null]); }
+      });
+      if (inRow && cuts.length > moved) { el.classList.add('fb-row'); mine.push([el, null, 'row']); }  // (a broken item in a row takes the row's width)
+      if (lines(el).length !== fin.l - moved) { mine.reverse().forEach(undo); return false; }
+      made = made.concat(mine); dots(el); return true;
+    }
+    function plan(el, cs) {
       // the room a line has: the element's own, or, for an item in a wrapping row, the row's
       var par = el.parentElement, pcs = getComputedStyle(par), box = /flex/.test(pcs.display) ? par : el, bcs = getComputedStyle(box);
       var W = box.clientWidth - parseFloat(bcs.paddingLeft) - parseFloat(bcs.paddingRight);
@@ -676,18 +704,9 @@
         }
         best[kk] = b;
       }
-      var fin = best[m + 1]; if (!fin) return;
+      var fin = best[m + 1]; if (!fin) return null;
       var cuts = []; for (var c2 = fin.j; c2 > 0; c2 = best[c2].j) cuts.push(cands[c2 - 1]);
-      if (fin.l > n0) return;
-      var mine = [];
-      cuts.forEach(function (c) {
-        var br = document.createElement('br'); br.className = 'fb';
-        if (c.b) { c.b.parentNode.insertBefore(br, c.b); c.b.classList.add('bol'); mine.push([br, c.b]); }
-        else { var rest = c.n.splitText(c.i + 1); rest.parentNode.insertBefore(br, rest); mine.push([br, null]); }
-      });
-      made = made.concat(mine);
-      if (box === par) { el.classList.add('fb-row'); made.push([el, null, 'row']); }  // (a broken item in a row takes the row's width)
-      if (lines(el).length !== fin.l) unbreak(el); else dots(el);
+      return { l: fin.l, p: fin.p, cuts: cuts, par: par, box: box };
     }
     // a separator dot never ends a line: where what follows it has gone down, the dot is made clear (it keeps its width)
     function dots(el) {
@@ -700,7 +719,10 @@
     }
     function run(box) {
       unglue(box); unbreak(box);
-      box.querySelectorAll(SEL).forEach(fit); box.querySelectorAll(META).forEach(brk); box.querySelectorAll('.by').forEach(seps);
+      box.querySelectorAll(SEL).forEach(fit);
+      // a title that still ends on one lone word (a very narrow screen) has its breaks chosen as a meta line's are
+      box.querySelectorAll(SEL).forEach(function (t) { if (t.offsetParent && lonely(lines(t))) brk(t); });
+      box.querySelectorAll(META).forEach(brk); box.querySelectorAll('.by').forEach(seps);
     }
     var boxes = [].slice.call(document.querySelectorAll('.stack'));
     if (!boxes.length) return;

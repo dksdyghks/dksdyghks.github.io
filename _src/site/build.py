@@ -479,7 +479,8 @@ def view(lang):
                 continue
             doc = t['ko_kind'] == '박사'
             label = f'{t["ko_kind"]}학위논문' if ko else ('Doctoral Dissertation' if doc else 'Master’s Thesis')
-            when = f' · {ym(*t["date"])}' if t['date'] else ''
+            # (the dot rides at the end of the label, so a narrow screen breaks after it, never before; script.js clears it there)
+            when = f'<span class="dot" aria-hidden="true">·</span> {ym(*t["date"])}' if t['date'] else ''
             ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']))
             th += f'<div class="edu-thesis"><span class="edu-label">{label}{when}</span><span class="edu-ttl">{ttl}</span></div>'
         if th:
@@ -627,7 +628,15 @@ FONT_FALLBACK = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?
 CATWALK = ('<div class="catwalk" aria-hidden="true">' + (Path(__file__).parent / 'catwalk.svg').read_text().strip()
            + '<span class="cw-bubble"></span></div>')  # the walking cat (easter egg), drawn in catwalk.svg
 PEEK = '<div class="peek" aria-hidden="true">' + (Path(__file__).parent / 'catpeek.svg').read_text().strip() + '</div>'  # the cat with a magnifier (on zoom)
-BODY = view('ko') + '\n' + view('en') + '\n' + CATWALK + PEEK + f'\n<script>\n{JS}</script>\n'
+def keep_compounds(html):
+    """A word joined by a hyphen or dash ("Non-Appropriation", "Public-Private", "Risk–Liability") never breaks at it:
+    each such word, in the page text only (not in tags or attributes), is held in one piece."""
+    word = re.compile(r'[A-Za-z0-9’\'.]+(?:[-–][A-Za-z][A-Za-z0-9’\'.]*)+')
+    month = re.compile(r'\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?=\d)')  # "Aug 2026", "Dec 14": the month stays with its number
+    return re.sub(r'>([^<>]+)<', lambda m: '>' + month.sub('\\1\u00a0', word.sub(lambda w: f'<span class="nh">{w.group(0)}</span>', m.group(1))) + '<', html)
+
+
+BODY = keep_compounds(view('ko')) + '\n' + keep_compounds(view('en')) + '\n' + CATWALK + PEEK + f'\n<script>\n{JS}</script>\n'
 
 import json as _json
 LD = {

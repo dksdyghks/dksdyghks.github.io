@@ -931,6 +931,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .badge.bol::before { content: none; }
 .dot.eol { color: transparent; }
 .courses-when .dot { margin-left: 0.3em; color: var(--faint); }
+.courses-when .dot.eol { color: transparent; }
 #view-en .courses-when .nw { white-space: nowrap; }
 
 /* ---------- the name, set (2026-12-09) ----------
@@ -969,3 +970,6 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (max-width: 340px) { #view-ko .name { font-size: 13vw; } }
 @media print { .view .name { text-shadow: none; } .name-alt { color: #555555 !important; } }
 .fb-row { flex-basis: 100%; }
+.nh { white-space: nowrap; }
+.edu-label .dot { margin-left: 0.3em; }
+.edu-label .dot.eol { color: transparent; }
