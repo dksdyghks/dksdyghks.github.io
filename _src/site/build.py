@@ -403,10 +403,10 @@ def view(lang):
     # hero
     s1, s2a, s2b = STATEMENT[lang]
     br = lambda t: e(t).replace('\n', '<br class="br-d">').replace('\r', '<br class="br-w">')
-    pre = PREAMBLE if ko else PREAMBLE_EN  # the Constitution's preamble behind the name, in the page's language
+    preamble = PREAMBLE if ko else PREAMBLE_EN  # the Constitution's preamble behind the name, in the page's language
     w(f'<header class="hero" id="{sid("intro")}"><div class="hero-glow" aria-hidden="true"></div>'
-      f'<div class="preamble" aria-hidden="true">{e(pre)} {e(pre)}</div>'
-      f'<div class="preamble near" aria-hidden="true">{e(pre)} {e(pre)}</div><div class="hero-in">')
+      f'<div class="preamble" aria-hidden="true">{e(preamble)} {e(preamble)}</div>'
+      f'<div class="preamble near" aria-hidden="true">{e(preamble)} {e(preamble)}</div><div class="hero-in">')
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
     w('<div class="hero-top">' + switch('on-dark') + '</div>')  # (the email is at the foot of the page)
     flag = taegukgi.svg(30, '태극기' if ko else 'Flag of the Republic of Korea')  # a small emblem above the name
