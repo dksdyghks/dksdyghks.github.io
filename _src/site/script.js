@@ -519,12 +519,13 @@
     if (window.ResizeObserver) { var ro = new ResizeObserver(lay); lists.forEach(function (l) { ro.observe(l); }); } else window.addEventListener('resize', lay);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(lay);
   })();
-  // A title whose last line would hold one lone word ("연구", "Bodies") never keeps it alone:
+  // A title that a hair tighter setting would bring up a line (or whose last line would hold one lone word, "연구", "Bodies") gets it:
   // first it is set a hair tighter so the word rejoins the line above (letter spacing up to 0.04em tighter, then, only if that
   // is not enough, the title's own size down to 94%); a title that still cannot take it sends the word before it down too,
   // so the last line holds two words. Nothing else on the page changes.
   (function () {
     var SEL = '.ttl, .edu-ttl', STEPS = [[-0.01, 1], [-0.02, 1], [-0.03, 1], [-0.04, 1], [-0.04, 0.97], [-0.04, 0.94]];
+    var STEPS_EN = [[-0.01, 1], [-0.02, 1], [-0.02, 0.97], [-0.02, 0.94]];  // (a Latin serif looks cramped sooner: less spacing, the size does the rest)
     var rng = document.createRange(), glued = [];
     function lines(el) {  // the text of each rendered line, and the space just before the last line
       var out = [], cur = '', last = null, sp = null, cut = null, tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, i, rc, mid, ch;
@@ -544,14 +545,16 @@
     function fit(el) {
       el.style.letterSpacing = ''; el.style.fontSize = '';
       if (!el.offsetParent) return;
-      var ls = lines(el); if (!lonely(ls)) return;
+      var ls = lines(el); if (ls.length < 2) return;
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, n = ls.length;
-      for (var k = 0; k < STEPS.length; k++) {
-        el.style.fontSize = STEPS[k][1] === 1 ? '' : (fs * STEPS[k][1]) + 'px';
-        el.style.letterSpacing = (base + STEPS[k][0]).toFixed(3) + 'em';
+      var st = el.closest('#view-en') ? STEPS_EN : STEPS;
+      for (var k = 0; k < st.length; k++) {
+        el.style.fontSize = st[k][1] === 1 ? '' : (fs * st[k][1]) + 'px';
+        el.style.letterSpacing = (base + st[k][0]).toFixed(3) + 'em';
         if (lines(el).length < n) return;
       }
       el.style.letterSpacing = ''; el.style.fontSize = '';
+      if (!lonely(ls)) return;
       // the word before goes down with it: the space between them becomes a no-break space (undone on the next fit)
       var c = ls.cut; if (!c) return;
       var before = c.n.data; c.n.data = before.slice(0, c.i) + ' ' + before.slice(c.i + 1); glued.push([c.n, before]);
@@ -559,7 +562,21 @@
     }
     function unglue(box) { glued = glued.filter(function (g) { if (box.contains(g[0])) { g[0].data = g[1]; return false; } return true; }); }
     var widths = new WeakMap();
-    function run(box) { unglue(box); box.querySelectorAll(SEL).forEach(fit); }
+    // a separator dot never ends a line: where the item after it has gone down to the next line, the dot is made clear
+    // (it keeps its width, so nothing moves)
+    function seps(by) {
+      if (!by.offsetParent) return;
+      var kids = [].filter.call(by.children, function (c) { return !c.classList.contains('jv') && c.getClientRects().length; });
+      kids.forEach(function (c, i) {
+        var nx = kids[i + 1], a = c.getClientRects(), b = nx && nx.getClientRects()[0];
+        c.classList.toggle('eol', !!(b && b.top > a[a.length - 1].top + 4));
+      });
+      by.querySelectorAll('.dot').forEach(function (d) {
+        var nx = d.parentElement.nextElementSibling, a = d.getBoundingClientRect(), b = nx && nx.getClientRects()[0];
+        d.classList.toggle('eol', !!(b && b.top > a.top + 4));
+      });
+    }
+    function run(box) { unglue(box); box.querySelectorAll(SEL).forEach(fit); box.querySelectorAll('.by').forEach(seps); }
     var boxes = [].slice.call(document.querySelectorAll('.stack'));
     if (!boxes.length) return;
     if (window.ResizeObserver) {

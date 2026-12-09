@@ -902,11 +902,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-start) .inst-t { padding-right: 38px; }  /* (a long name keeps clear of it) */
 /* the boxes in a row the dots pass (학위논문, 강의) end before them: the years keep a lane of their own at the right */
 :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-theses, .courses) { margin-right: 30px; }
-/* on a phone the boxes take the full width and the dotted line runs behind them (each box is opaque and sits above it) */
-@media (max-width: 760px) {
-  :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-theses, .courses) { margin-right: 0; }
-  :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-thesis, .courses) { position: relative; z-index: 1; }
-}
+@media (max-width: 760px) { :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-theses, .courses) { margin-right: 24px; } }  /* (the boxes keep clear of the dotted line on a phone too: the owner prefers it) */
 
 /* ---------- phones: type a touch smaller (3%), so titles break less awkwardly; a percentage keeps the reader's own text-size setting ---------- */
 @media (max-width: 760px) {
@@ -925,3 +921,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   /* the menu words a little larger and darker than the 3% smaller page type: they are what you reach for while scrolling */
   .nav-links a { font-size: 0.9375rem; padding: 7px 11px; color: var(--ink-2); }
 }
+
+/* a separator dot that would end a line is made clear by the script (it keeps its width, so the line does not move) */
+.by > .eol::after { color: transparent; }
+.by .dot.eol { color: transparent; }

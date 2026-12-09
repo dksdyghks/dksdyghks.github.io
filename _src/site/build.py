@@ -514,7 +514,7 @@ def view(lang):
             total, top = sum(c for _, c in TERMS), max(c for _, c in TERMS)
             nw = lambda t: f'<span class="nw">{e(t)}</span>'
             summary = ' · '.join(nw(t) for t in ((f'{TERMS[0][0][0]}~{TERMS[-1][0][0]}학년도', f'{len(TERMS)}개 학기', f'총 {total}학점') if ko else
-                                                  (f'{TERMS[0][0][0]}–{TERMS[-1][0][0]}', f'{len(TERMS)} semesters', f'{total} credits')))
+                                                  (f'{TERMS[0][0][0]} ~ {TERMS[-1][0][0]}', f'{len(TERMS)} semesters', f'{total} credits')))
             chart = ''
             # the course taught in English says so after its name, in small quiet text: no mark to decode, no note below
             en_tag = (f'<abbr class="c-en" title="{e("영어강의" if ko else "Taught in English")}" aria-hidden="true">EN</abbr>'
@@ -531,7 +531,7 @@ def view(lang):
             marks += f'<span class="tl-mark tl-start" aria-hidden="true">{end[0]}</span>'
         if i == len(AFFILIATION) - 1:  # the earliest post's own start year, under its row at the right, with no rule
             marks += f'<span class="tl-mark tl-end" aria-hidden="true">{sy}</span>'
-        items.append(f'<li>{marks}<span class="when">{ym(sy, sm)}{"~" if ko else " – "}{until}</span>'
+        items.append(f'<li>{marks}<span class="when">{ym(sy, sm)}{"~" if ko else " ~ "}{until}</span>'
                      f'<div>{inst_block(kor, org, dep, ko)}{courses}</div></li>')
     card('affiliation', f'<ol class="rows">{"".join(items)}</ol>')
 
@@ -573,7 +573,7 @@ def view(lang):
         (y1, m1), (y2, m2) = v
         if ko:
             return f'{y1}. {m1}.~{m2}.' if y1 == y2 else f'{y1}. {m1}.~{y2}. {m2}.'
-        return f'{EN_MONTH[m1-1]}–{EN_MONTH[m2-1]} {y1}' if y1 == y2 else f'{EN_MONTH[m1-1]} {y1}–{EN_MONTH[m2-1]} {y2}'
+        return f'{EN_MONTH[m1-1]} ~ {EN_MONTH[m2-1]} {y1}' if y1 == y2 else f'{EN_MONTH[m1-1]} {y1} ~ {EN_MONTH[m2-1]} {y2}'  # (a period takes ~ in English as in Korean: the owner's choice)
     kind = lambda ks: (('보고서', 'Report') if ks == '중앙선거관리위원회' else ('연구과제', 'Research project'))[0 if ko else 1]
     items = ''.join(f'<li><span class="when">{period(y)}</span><div><p class="ttl sm">{e(nowidow(kt if ko else et))}</p>'
                     f'<p class="sub-line">{glue(ks if ko else es, kind(ks))}</p></div></li>'
