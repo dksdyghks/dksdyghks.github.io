@@ -483,16 +483,18 @@ button { font: inherit; }
 .ttl, .edu-ttl { text-wrap: wrap; }
 #view-ko .pubs .ttl .sub { display: inline-block; max-width: 100%; }
 /* under an article's title, one line: authors · role · journal, volume, pages · KCI · funding; each piece moves whole */
-.by { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 2px; font-size: 0.9375rem; line-height: 1.6; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.by { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 2px; font-size: 0.875rem; line-height: 1.6; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .by .jv { font-size: 0.875rem; color: var(--muted); }
-.by .jv::before { content: "·"; margin: 0 6px; color: var(--faint); }
+/* the dot rides at the end of the piece before it, so a wrapped line never starts with one */
+.by > .badge::before { content: none; }
+.by > :not(:last-child)::after { content: "·"; margin: 0 6px; color: var(--faint); font-weight: 400; }
 .by .jr { color: var(--ink-2); font-weight: 600; }
 .by .dot { color: var(--faint); margin-left: 6px; }
 .by .pg { margin-left: 2px; }
 @media (max-width: 760px) {
   /* phones: authors · role · KCI · funding, then the journal on the next line */
   .by .jv { order: 9; flex-basis: 100%; margin-top: 2px; }
-  .by .jv::before { content: none; }
+  .by > .jv::after, .by > .au:nth-last-child(2)::after { content: none; }
 }
 
 /* Institutions: a small logo tile before each school's and post's name (학력, 소속), opening its website. White glass with a
@@ -662,3 +664,7 @@ button { font: inherit; }
 /* the English view: the preamble in the English serif */
 #view-en .preamble { font-family: var(--f-serif-en); font-size: 13px; letter-spacing: 0.01em; line-height: 2; word-break: normal; hyphens: auto; }
 @media (max-width: 760px) { #view-en .preamble { font-size: 10.5px; line-height: 1.85; } }
+/* section titles: centred, the English line over the Korean one */
+.h-en { text-align: center; }
+.h { justify-content: center; }
+@media print { .h-en { text-align: left; } .h { justify-content: flex-start; } }
