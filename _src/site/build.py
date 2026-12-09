@@ -170,6 +170,7 @@ ORGS = [  # (logo file in logos/, ko name, en name, website)
     ('afa.png', '공군사관학교', 'Republic of Korea Air Force Academy', 'https://rokaf.airforce.mil.kr/afa/index.do'),
     ('na.png', '국회', 'National Assembly', 'https://www.assembly.go.kr/'),
 ]
+LOGO_SCALE = {'uq.svg': 1.16, 'afa.png': 0.82, 'nec.png': 1.14, 'nabo.svg': 0.9}  # (the eye, not the file: each mark at one visual size)
 def inst_logo(name, ko):
     """the small logo tile before a school's or a post's name (empty for an institution without one)"""
     for f, k, en, u in ORGS:
@@ -179,7 +180,8 @@ def inst_logo(name, ko):
             nm = k if ko else en
             lbl = f'{nm} {"홈페이지" if ko else "website"}'
             return (f'<a class="inst-logo" href="{u}" target="_blank" rel="noopener" title="{e(nm)}" aria-label="{e(lbl)}">'
-                    f'<img src="{logo_url(f)}" alt="" width="40" height="40" loading="lazy" decoding="async"></a>')
+                    f'<img src="{logo_url(f)}" alt="" width="40" height="40" loading="lazy" decoding="async"'
+                    + (f' style="transform:scale({LOGO_SCALE[f]})"' if f in LOGO_SCALE else '') + '></a>')
     return ''
 def logo_url(name):
     import hashlib
@@ -374,9 +376,19 @@ def view(lang):
             return (h[:j + 1], prev + ' ') if j >= 0 else ('', h)
 
         def sub_html(sub, tail_extra=''):
+            # (a Korean subtitle "- 부제 -" is shown with 줄표, "―부제―", as the 문장 부호 rules write it; the stored title keeps its own marks)
+            if sub.startswith('- ') and sub.rstrip().endswith(' -'):
+                sub = '―' + sub[2:].rstrip()[:-2] + '―'
             h, l = split_last(sub)
             lead = ''
-            if h.startswith('- '):
+            if h.startswith('―'):
+                rest = h[1:]
+                j = rest.find(' ')
+                if j < 0:
+                    h, l = '', h + l
+                else:
+                    lead, h = f'<span class="nw">―{e(rest[:j])}</span>', rest[j:]
+            elif h.startswith('- '):
                 rest = h[2:]
                 j = rest.find(' ')
                 if j < 0:  # "- X -": the whole subtitle is one unit
@@ -438,7 +450,7 @@ def view(lang):
     def card(key, body, n=None):
         cnt = f'<span class="h-n" aria-label="{n}{"건" if ko else ""}">{n}</span>' if n else ''  # how many, beside the heading
         eyebrow = f'<span class="h-en" aria-hidden="true">{e(H_EN[key])}</span>' if ko else ''
-        w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h">{eyebrow}<h2 class="h" id="{sid(key)}-h">{e(L[key])}{cnt}</h2>{body}</section>')
+        w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h">{e(L[key])}{cnt}</h2></div>{body}</section>')
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
