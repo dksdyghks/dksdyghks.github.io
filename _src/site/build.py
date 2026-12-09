@@ -472,7 +472,7 @@ def view(lang):
         until = ym(*end) if end else ('현재' if ko else 'Present')
         # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.
         # The whole period stays in the row for a screen reader: .when, not shown)
-        marks = f'<span class="tl-mark">{ym(*AFFILIATION[i - 1][0])}</span>' if i > 0 else ''
+        marks = f'<span class="tl-mark">{AFFILIATION[i - 1][0][0]}</span>' if i > 0 else ''  # the year alone
         items.append(f'<li>{marks}<span class="when">{ym(sy, sm)} – {until}</span>'
                      f'<div>{inst_block(kor, org, dep, ko)}{courses}</div></li>')
     card('affiliation', f'<ol class="rows">{"".join(items)}</ol>')

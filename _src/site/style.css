@@ -36,7 +36,7 @@
   --f-serif-en: "Yohan Serif EN", "Source Serif 4", Georgia, "Times New Roman", serif;
   --gutter-l: max(20px, env(safe-area-inset-left, 0px));
   --gutter-r: max(20px, env(safe-area-inset-right, 0px));
-  --wrap: 1180px;
+  --wrap: 1000px;
   --nav-h: 64px;
   --radius: 20px;
   --date-col: 168px;
@@ -354,7 +354,7 @@ button { font: inherit; }
   .top-fab { width: 48px; height: 48px; }
 }
 
-/* ---------- Pill bar (tablet & phone) ---------- */
+/* ---------- Pill bar (the menu, on every screen) ---------- */
 .nav {
   position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10;
   background: var(--bg);  /* opaque: nothing scrolling underneath shows through as a smudge */
@@ -379,7 +379,9 @@ button { font: inherit; }
 
 /* ---------- Body layout ---------- */
 .main { max-width: var(--wrap); margin: 0 auto; padding-left: var(--gutter-l); padding-right: var(--gutter-r); padding-block: 32px 24px; }
-.layout { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 28px; align-items: start; }
+/* one menu: the pill bar at the top on every screen; the content is one centred column */
+.layout { display: block; }
+.toc-col { display: none; }
 .toc-col { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 32px); -webkit-transform: translateZ(0); transform: translateZ(0); }
 .toc { position: relative; display: flex; flex-direction: column; }
 .toc::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; border-radius: 2px; background: var(--rule); }
@@ -391,10 +393,6 @@ button { font: inherit; }
   transition: transform .4s cubic-bezier(.2, .75, .2, 1), height .4s cubic-bezier(.2, .75, .2, 1), opacity .2s;
 }
 .toc-mark.still { transition: none; }
-@media (min-width: 1024px) {
-  :root { --nav-h: 0px; }
-  .nav { display: none; }
-}
 .stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 
 .card {
@@ -545,10 +543,6 @@ button { font: inherit; }
 @media (max-width: 1199px) {
   .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .stmt { justify-self: start; max-width: 640px; }
-}
-@media (max-width: 1023px) {
-  .layout { display: block; }
-  .toc-col { display: none; }
 }
 
 /* ---------- Phone ---------- */
