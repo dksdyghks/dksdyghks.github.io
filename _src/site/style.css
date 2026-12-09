@@ -668,3 +668,26 @@ button { font: inherit; }
 .h-en { text-align: center; }
 .h { justify-content: center; }
 @media print { .h-en { text-align: left; } .h { justify-content: flex-start; } }
+
+/* ---------- rhythm: room above and below each section title, a short gold rule under it ---------- */
+.card { padding: 64px 4px 56px; }
+.stack > .card:first-child { padding-top: 48px; }
+.h-en { margin-bottom: 8px; color: color-mix(in srgb, var(--gilt) 80%, var(--ink)); }
+.h { position: relative; margin-bottom: 40px; padding-bottom: 18px; }
+.h::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 28px; height: 2px; border-radius: 1px; transform: translateX(-50%); background: var(--gilt); }
+.rows > li { padding-block: 20px; }
+@media (max-width: 760px) {
+  .card { padding: 52px 20px 44px; }
+  .stack > .card:first-child { padding-top: 40px; }
+  .h { margin-bottom: 30px; padding-bottom: 16px; }
+  .rows > li { padding-block: 18px; }
+}
+@media print { .card { padding: 12pt 0; } .h { margin-bottom: 8pt; padding-bottom: 0; } .h::after { display: none; } }
+/* a title with a count stays centred on its own words: an empty space as wide as the count on the other side */
+.h:has(.h-n)::before { content: ""; flex: none; width: 36px; }
+/* titles back on the left edge, on the same line as everything under them (a centred title over left-aligned rows
+   gave the page two axes); the room above and below and the short gold rule stay */
+.h-en { text-align: left; }
+.h { justify-content: flex-start; }
+.h::after { left: 0; transform: none; }
+.h:has(.h-n)::before { content: none; }
