@@ -522,21 +522,14 @@ def view(lang):
 
     def card(key, body, n=None):
         # how many: on the Korean page in the gold line over the heading, after its English name ("JOURNAL PUBLICATIONS · 18"),
-        # and said within the heading for a screen reader; on the English page, which has no such line, after the heading, in
-        # the same gold
+        # and said within the heading for a screen reader; on the English page, which has no such line, beside the heading
         over = ko and key in H_EN
         cnt = (f'<span class="vh"> ({n}건)</span>' if over else f'<span class="h-n" aria-label="{n}{"건" if ko else ""}">{n}</span>') if n else ''
         # (the count stays with the last word: a narrow title column breaks "JOURNAL / PUBLICATIONS · 18", never before "18")
         head, _, last = H_EN.get(key, '').rpartition(' ')
         tail = f'<span class="nw">{e(last)}<span class="h-en-n"> · {n}</span></span>' if n else e(last)
         eyebrow = f'<span class="h-en" aria-hidden="true">{e(head) + " " if head else ""}{tail}</span>' if over else ''
-        title = e(L[key]) + cnt
-        if n and not ko:
-            # (the English page: the count in the Korean page's manner, a gold " · 18" after the heading's last word, kept
-            # with it; read out as "(18)")
-            h0, _, h1 = L[key].rpartition(' ')
-            title = (e(h0) + ' ' if h0 else '') + f'<span class="nw">{e(h1)}<span class="h-n" aria-hidden="true"> · {n}</span></span><span class="vh"> ({n})</span>'
-        w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{title}</h2></div>{body}</section>')
+        w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{e(L[key])}{cnt}</h2></div>{body}</section>')
 
     if not ko:
         card('welcome', '<div class="welcome">' + ''.join(f'<p>{e(tie_lines(x))}</p>' for x in WELCOME_EN) + '</div>')
