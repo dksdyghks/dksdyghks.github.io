@@ -1316,3 +1316,29 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* the English welcome on a phone: flush left, words never split (justified, a line of seven or eight words opened holes
    between them and split one word in three lines); a wider screen keeps it justified, as a printed letter is */
 @media (max-width: 760px) { .welcome p { text-align: left; hyphens: manual; -webkit-hyphens: manual; } }
+
+/* ---------- the hero's backdrop, quieter (2026-12-10): the forest is the hero's air, not a second picture ----------
+   softly out of focus and a little deeper under the veil, so the portrait (the one sharp picture) and the name lead; the
+   layer is drawn a little larger than the hero, so the blur never shows an edge */
+.hero-bg::before { left: -16px; right: -16px; top: -16px; height: max(100% + 32px, 552px);
+  filter: blur(var(--bg-blur, 5px)) saturate(0.85); }
+@media (max-width: 1023px) { .hero-bg::before { height: max(100% + 32px, 432px); } }
+@media (max-width: 760px) { .hero-bg::before { height: max(100% + 32px, 392px); } }
+.hero-bg::before {
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--hero) 90%, transparent) 0%, color-mix(in srgb, var(--hero) 80%, transparent) 50%,
+      color-mix(in srgb, var(--hero) 64%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hero) 25%, transparent), color-mix(in srgb, var(--hero) 45%, transparent)),
+    var(--hero-photo) 50% 54% / cover no-repeat,
+    var(--hero);
+}
+@media (max-width: 1023px) { .hero-bg::before { background-position: 0 0, 0 0, 50% 46%, 0 0; } }
+@media (max-width: 760px) {
+  .hero-bg::before { --bg-blur: 3.5px;
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--hero) 80%, transparent), color-mix(in srgb, var(--hero) 86%, transparent)),
+      var(--hero-photo) 62% 50% / cover no-repeat,
+      var(--hero);
+  }
+}
+@media print { .hero-bg::before { filter: none; } }
