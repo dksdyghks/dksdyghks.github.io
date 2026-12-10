@@ -290,11 +290,13 @@ WELCOME_EN = [
 
 
 def tie_lines(t):
-    """the welcome's lines (hyphenated; justified, on a phone flush left): "the United States" never parts, and a
-    paragraph's last line never holds one word alone (the
+    """the welcome's lines (justified and hyphenated, a phone's too): "United States" never parts ("the" may end the line
+    before: on a phone's short line, tied to it, the three words leave wide spaces behind them), "Kirchmann" may break
+    where the name is made ("Kirch-mann"), and a paragraph's last line never holds one word alone (the
     snowman goes with the word before it, never on a line of its own); the closing line, where it must break, keeps
     "please see the sections below." whole"""
-    t = t.replace('the United States', 'the\u00a0United\u00a0States')
+    t = t.replace('United States', 'United\u00a0States')
+    t = t.replace('Kirchmann', 'Kirch\u00admann')
     t = t.replace('please see the sections below.', 'please\u00a0see\u00a0the\u00a0sections\u00a0below.')
     head, tail = t.rsplit(' ', 1)
     return t if '\u00a0' in tail else head + '\u00a0' + tail

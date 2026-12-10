@@ -313,8 +313,10 @@ button { font: inherit; }
 #view-en .name { font-family: "Yohan Sign EN", "Kaushan Script", var(--f-sans); font-size: clamp(3rem, 6vw, 4.5rem); line-height: 1.05; letter-spacing: 0; }
 .flag { display: block; flex: none; width: 30px; height: 20px; margin: 0 0 14px 2px; border-radius: 2px; box-shadow: 0 0 0 1px #FFFFFF2E, 0 3px 8px -3px #000000A0; }
 .fields-block { grid-column: 2; grid-row: 2; min-width: 0; margin-top: 18px; padding-bottom: 2px; display: flex; flex-direction: column; gap: 8px; }
-.fields-label { font-size: 0.875rem; font-weight: 700; letter-spacing: 0.1em; color: var(--on-hero-3); }
-#view-en .fields-label { text-transform: uppercase; }
+/* the label over the fields, a step under them and no more (its grey and weight set it apart); the English one, in capitals,
+   half a step smaller again */
+.fields-label { font-size: 1rem; font-weight: 700; letter-spacing: 0.1em; color: var(--on-hero-3); }
+#view-en .fields-label { text-transform: uppercase; font-size: 0.9375rem; }
 .fields { display: flex; flex-wrap: wrap; gap: 8px; }
 .fields li {
   font-size: 1rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1; padding: 10px 16px; border-radius: 10px;
@@ -916,10 +918,16 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   #view-en .fields { flex-wrap: nowrap; }
   #view-en .fields li { white-space: nowrap; font-size: min(1.0625rem, calc((100vw - 66px) / 22.8)); letter-spacing: -0.015em; }
   #view-en .fields li:not(:last-child)::after { margin: 0 5px; }
+  /* (and the label over them smaller with them, where they are made smaller, so its capitals never tower over them: 14.5px
+     over 14px on a 384px phone, 13.4 over 12.9 on a 360px one) */
+  #view-en .fields-label { font-size: min(0.9375rem, calc((100vw - 66px) / 21.9)); }
 }
 /* (from 521px the fields stand beside the photo, 236px in: the type follows the room there, so the line never runs out of
    its box, as it did between 521 and 600px) */
-@media (min-width: 521px) and (max-width: 760px) { #view-en .fields li { font-size: min(1.0625rem, calc((100vw - 262px) / 22.8)); } }
+@media (min-width: 521px) and (max-width: 760px) {
+  #view-en .fields li { font-size: min(1.0625rem, calc((100vw - 262px) / 22.8)); }
+  #view-en .fields-label { font-size: min(0.9375rem, calc((100vw - 262px) / 21.9)); }
+}
 /* the hero on a wide screen: less room under the photo now the fields are lighter */
 @media (min-width: 1024px) { .hero-in { padding-bottom: 68px; } }
 /* the signature: three golds close in value (#D7AC64, #F7DEAC, #E0B769), repeated so the foil sheen can still travel */
@@ -1184,17 +1192,15 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 
 /* ---------- the English page's welcome (under the menu, before Education): a short letter in the serif, across the
    column's whole width, so its right edge is every other section's ---------- */
-.welcome { font-family: var(--f-serif-en); font-size: 1.0625rem; line-height: 1.75; color: var(--ink-2); text-wrap: pretty; }
+.welcome { font-family: var(--f-serif-en); font-size: 1.125rem; line-height: 1.75; color: var(--ink-2); text-wrap: pretty; }
 .welcome p { margin: 0; }
 .welcome p + p { margin-top: 0.9em; }
 .welcome p:last-child { color: var(--muted); }
 @media (max-width: 760px) { .welcome { font-size: 1rem; line-height: 1.7; } }
-/* the English welcome, justified (a block, as a printed letter is), with hyphenation; its closing note stays flush left.
-   On a phone held upright flush left, still hyphenated: a measure of seven or eight words justified opens gaps between them
-   and reads haltingly, and unhyphenated its right edge comes out ragged; hyphenated, its lines end nearly even at the
-   normal word space (a phone on its side, or a narrow window, has the room to justify) */
+/* the English welcome, justified (a block, as a printed letter is), with hyphenation, on every screen, a phone's too (where
+   a measure of seven or eight words leaves the spaces little to give, each paragraph is also set a hair looser or tighter,
+   whichever opens its widest space the least: see script.js); its closing note stays flush left */
 .welcome { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
-@media (max-width: 520px) { .welcome { text-align: left; } }
 .welcome p:last-child { text-align: left; }
 
 /* ---------- the hero, second pass (2026-12-10): a larger photo; beside it, the name and the other name, under one
@@ -1243,6 +1249,20 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .mail-foot.shown .mf-t { animation: mf-in .42s ease-out both; }
 @keyframes mf-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .mail-foot.shown .mf-t { animation: none; } }
+
+/* the menu on a phone: the room between its words follows the screen (12px at 430, 8px at 384, 5.7px at 360), so the six
+   Korean sections all show from 360px, with a few pixels to spare; where they still run past the edge (the English menu, a narrower phone) the faded
+   edge carries a small chevron, and the row plainly goes on */
+@media (max-width: 760px) {
+  .nav-in { --np: clamp(5.5px, calc((100vw - 297px) / 11), 12px); }
+  .nav-links { margin-left: calc(-1 * var(--np)); }
+  .nav-links a { padding-left: var(--np); padding-right: var(--np); }
+  .nav-links a::after { left: var(--np); right: var(--np); }
+  .nav-in::before { left: calc(var(--gutter-l) - var(--np)); }
+}
+.nav-in::before, .nav-in::after { display: flex; align-items: center; padding-bottom: 6px; font-family: var(--f-serif-en); font-size: 1.375rem; line-height: 1; color: var(--muted); }  /* (the chevron on the words' middle, on the bar's own colour) */
+.nav-in::before { content: "\2039"; justify-content: flex-start; padding-left: 2px; background: linear-gradient(to right, var(--bg) 14px, transparent); }
+.nav-in::after { content: "\203A"; justify-content: flex-end; padding-right: 2px; background: linear-gradient(to left, var(--bg) 14px, transparent); }
 
 /* hidden doors: PIN box and the app frame (both themes) */
 .door-wrap { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgba(5, 11, 22, .52); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; transition: opacity .18s ease; }
@@ -1311,7 +1331,7 @@ body { margin: 0; }
 <main class="main" id="en-main"><div class="layout">
 <aside class="toc-col"><nav class="toc" aria-label="Contents"><span class="toc-mark" aria-hidden="true"></span><a href="#en-education">Education</a><a href="#en-affiliation">Career</a><a href="#en-papers">Publications</a><a href="#en-projects">Projects</a><a href="#en-talks">Talks</a><a href="#en-awards">Awards</a></nav></aside>
 <div class="stack">
-<section class="card" id="en-welcome" aria-labelledby="en-welcome-h"><div class="h-wrap"><h2 class="h" id="en-welcome-h">Welcome</h2></div><div class="welcome"><p>In 1847 the Prussian jurist Julius von Kirchmann declared legal scholarship worthless as a science: he warned that three corrective words from the legislator could turn entire libraries into waste paper. In his view, jurists were condemned to chase legislation they could never catch. I have always read his remark the other way around. The worth of the discipline lies not in chasing legislation but in going ahead of it to find the words that ought to change. If amending three words would make the world better for the people I love, I would gladly see the libraries go. Finding those words and seeing them amended is the purpose of my research.</p><p>I spent much of my childhood outside Korea in places such as Australia, China, Kenya and the United States. Those years taught me that societies can address a shared problem in very different ways, a lesson that still shapes how I read the law comparatively. I now live in Busan, though I remain an avid traveler: most academic breaks find me abroad. Born in the winter of 1997, I have loved the season ever since (as you may already have guessed). ☃️</p><p>For more, please see the sections below.</p></div></section>
+<section class="card" id="en-welcome" aria-labelledby="en-welcome-h"><div class="h-wrap"><h2 class="h" id="en-welcome-h">Welcome</h2></div><div class="welcome"><p>In 1847 the Prussian jurist Julius von Kirch­mann declared legal scholarship worthless as a science: he warned that three corrective words from the legislator could turn entire libraries into waste paper. In his view, jurists were condemned to chase legislation they could never catch. I have always read his remark the other way around. The worth of the discipline lies not in chasing legislation but in going ahead of it to find the words that ought to change. If amending three words would make the world better for the people I love, I would gladly see the libraries go. Finding those words and seeing them amended is the purpose of my research.</p><p>I spent much of my childhood outside Korea in places such as Australia, China, Kenya and the United States. Those years taught me that societies can address a shared problem in very different ways, a lesson that still shapes how I read the law comparatively. I now live in Busan, though I remain an avid traveler: most academic breaks find me abroad. Born in the winter of 1997, I have loved the season ever since (as you may already have guessed). ☃️</p><p>For more, please see the sections below.</p></div></section>
 <section class="card" id="en-education" aria-labelledby="en-education-h"><div class="h-wrap"><h2 class="h" id="en-education-h">Education</h2></div><ul class="edu"><li><span class="tl-mark tl-start" aria-hidden="true">2026</span><div class="edu-main inst"><a class="inst-logo" href="https://www.sogang.ac.kr/" target="_blank" rel="noopener" title="Sogang University" aria-label="Sogang University website"><img src="logos/sogang.png?v=af5d0ba8" alt="" width="40" height="40" loading="lazy" decoding="async"></a><div class="inst-t"><span class="edu-school">Sogang University</span><span class="sub-line"><span class="deg-top">Ph.D. in Law</span><span class="dot" aria-hidden="true"> · </span>M.A. in Law</span></div></div><div class="edu-theses"><div class="edu-thesis"><span class="edu-label">Doctoral Dissertation<span class="dot" aria-hidden="true">·</span> Aug 2026</span><span class="edu-ttl">The Independence and Political Neutrality of Korea’s <span class="nm">National Election Commission</span></span></div><div class="edu-thesis"><span class="edu-label">Master’s Thesis<span class="dot" aria-hidden="true">·</span> Aug 2022</span><span class="edu-ttl">A Study on Warrant Requirement and Investigations Conducted by the <span class="nm">National Election Commission</span></span></div></div></li><li class="solo"><span class="tl-mark">2020</span><div class="edu-main inst"><a class="inst-logo" href="https://www.uq.edu.au/" target="_blank" rel="noopener" title="The University of Queensland" aria-label="The University of Queensland website"><img src="logos/uq.svg?v=017d515b" alt="" width="40" height="40" loading="lazy" decoding="async" style="transform:scale(1.16)"></a><div class="inst-t"><span class="edu-school">The University of Queensland</span><span class="sub-line">Graduate study in International Relations</span></div></div></li><li class="solo"><span class="tl-mark">2018</span><span class="tl-mark tl-end" aria-hidden="true">2014</span><div class="edu-main inst"><a class="inst-logo" href="https://www.yonsei.ac.kr/" target="_blank" rel="noopener" title="Yonsei University" aria-label="Yonsei University website"><img src="logos/yonsei.svg?v=13779d55" alt="" width="40" height="40" loading="lazy" decoding="async"></a><div class="inst-t"><span class="edu-school">Yonsei University</span><span class="sub-line">B.A. in Political Science</span></div></div></li></ul></section>
 <section class="card" id="en-affiliation" aria-labelledby="en-affiliation-h"><div class="h-wrap"><h2 class="h" id="en-affiliation-h">Career</h2></div><ol class="rows"><li><span class="tl-mark tl-start" aria-hidden="true">2026</span><span class="when">Feb 2023 ~ Dec 2026</span><div><div class="inst"><a class="inst-logo" href="https://rokaf.airforce.mil.kr/afa/index.do" target="_blank" rel="noopener" title="Republic of Korea Air Force Academy" aria-label="Republic of Korea Air Force Academy website"><img src="logos/afa.png?v=82cf27c1" alt="" width="40" height="40" loading="lazy" decoding="async" style="transform:scale(0.82)"></a><div class="inst-t"><p class="ttl sm">Republic of Korea Air Force Academy</p><p class="sub-line">Department of Aerospace Policy</p></div></div><div class="courses"><div class="courses-top"><p class="courses-head">Teaching<span class="vh">, </span><span class="c-role">Assistant Professor</span></p><p class="courses-when"><span class="nw">2023 ~ 2026<span class="dot" aria-hidden="true">·</span></span> <span class="nw">8 semesters<span class="dot" aria-hidden="true">·</span></span> <span class="nw">69 credits</span></p></div><ul class="course-list"><li>Administrative Law</li><li>Aviation and Space Law</li><li>Capstone Design</li><li>Constitutional Law</li><li>Introduction to Law<abbr class="c-en" title="Taught in English" aria-hidden="true">EN</abbr><span class="vh"> (taught in English)</span></li></ul></div></div></li><li><span class="tl-mark">2023</span><span class="when">Apr 2021 ~ Jul 2022</span><div><div class="inst"><a class="inst-logo" href="https://www.nec.go.kr/" target="_blank" rel="noopener" title="National Election Commission" aria-label="National Election Commission website"><img src="logos/nec.png?v=d4dc1042" alt="" width="40" height="40" loading="lazy" decoding="async" style="transform:scale(1.14)"></a><div class="inst-t"><p class="ttl sm"><span class="nm">National Election Commission</span></p><p class="sub-line">Electoral Systems Research Division</p></div></div></div></li><li><span class="tl-mark">2021</span><span class="tl-mark tl-end" aria-hidden="true">2020</span><span class="when">Jan 2020 ~ Feb 2021</span><div><div class="inst inst-one"><a class="inst-logo" href="https://www.nars.go.kr/" target="_blank" rel="noopener" title="National Assembly Research Service" aria-label="National Assembly Research Service website"><img src="logos/nars.png?v=8831eac3" alt="" width="40" height="40" loading="lazy" decoding="async"></a><div class="inst-t"><p class="ttl sm">National Assembly Research Service</p><p class="sub-line">Planning and Legal Affairs Division</p></div></div><div class="inst inst-one"><a class="inst-logo" href="https://www.nabo.go.kr/ko/index.do" target="_blank" rel="noopener" title="National Assembly Budget Office" aria-label="National Assembly Budget Office website"><img src="logos/nabo.svg?v=de9f9df0" alt="" width="40" height="40" loading="lazy" decoding="async" style="transform:scale(0.9)"></a><div class="inst-t"><p class="ttl sm">National Assembly Budget Office</p><p class="sub-line">General Affairs Division</p></div></div></div></li></ol></section>
 <section class="card" id="en-papers" aria-labelledby="en-papers-h"><div class="h-wrap"><h2 class="h" id="en-papers-h"><span class="nw">Publications<span class="h-n" aria-hidden="true"> · 18</span></span><span class="vh"> (18)</span></h2></div><ol class="rows pubs"><li class="pub"><span class="when">May 31, 2026</span><div><h3 class="ttl">Comparative Study on Independence and Authority Control of <span class="nm">Election Management</span> Bodies</h3><p class="by"><span class="jv"><span class="jr">The Study of Election</span> <span class="nw">No. 24<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 65–85</span></span><span class="ab"><span class="au" title="Yohan Ahn"><span class="vh">Yohan Ahn, </span>Sole author</span><span class="badge">KCI Accredited</span></span></p></div></li><li class="pub"><span class="when">Apr 30, 2026</span><div><h3 class="ttl">A Study on the Normative Gap in Near Space: Proposal for a ‘Near Space Identification Zone’</h3><p class="by"><span class="jv"><span class="jr">The Korean Journal of Air &amp; Space Law and Policy</span> Vol. 41, <span class="nw">No. 1<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 129–149</span></span><span class="ab"><span class="au" title="JeongHeum Jo, EuiSub Lee, SeHyeok Park, JiUng Choi &amp; Yohan Ahn"><span class="vh">JeongHeum Jo, EuiSub Lee, SeHyeok Park, JiUng Choi &amp; Yohan Ahn, </span>Corresponding author</span><span class="badge">KCI Accredited</span></span></p></div></li><li class="pub"><span class="when">Dec 31, 2025</span><div><h3 class="ttl">Issues on <span class="nm">Outer Space Treaty</span>’s <span class="nh">Non-Appropriation</span> Principle and Liability Regimes in Korea for Damage Caused by Space Objects: A Constitutional Perspective</h3><p class="by"><span class="jv"><span class="jr">Journal of Law and Politics Research</span> Vol. 25, <span class="nw">No. 4<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 39–65</span></span><span class="ab"><span class="au" title="Yohan Ahn &amp; WonYong Cho"><span class="vh">Yohan Ahn &amp; WonYong Cho, </span>First author</span><span class="badge">KCI Accredited</span></span></p></div></li><li class="pub"><span class="when">Dec 31, 2025</span><div><h3 class="ttl">A Study on the Improvements of Korea’s <span class="nm">Criminal Act</span> Article Regarding ‘Complicity and Status’</h3><p class="by"><span class="jv"><span class="jr">Journal of Military Science Research</span> <span class="nw">Vol. 76<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 37–54</span></span><span class="ab"><span class="au" title="Yohan Ahn"><span class="vh">Yohan Ahn, </span>Sole author</span></span></p></div></li><li class="pub"><span class="when">Dec 30, 2025</span><div><h3 class="ttl">A Constitutional Study on Cybersecurity Services: Issues Regarding the Duties of Korea’s <span class="nm">National Intelligence Service</span></h3><p class="by"><span class="jv"><span class="jr">Law &amp; Policy Review</span> Vol. 31, <span class="nw">No. 3<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 181–208</span></span><span class="ab"><span class="au" title="Yohan Ahn &amp; Eun-Suk Choi"><span class="vh">Yohan Ahn &amp; <span class="nh">Eun-Suk</span> Choi, </span>First author</span><span class="badge">KCI Accredited</span></span></p></div></li><li class="pub"><span class="when">Nov 30, 2025</span><div><h3 class="ttl">Constitutional Framework of the Electoral System and <span class="nm">Election Management</span> in Korea</h3><p class="by"><span class="jv"><span class="jr">The Study of Election</span> <span class="nw">No. 23<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 61–88</span></span><span class="ab"><span class="au" title="Yohan Ahn"><span class="vh">Yohan Ahn, </span>Sole author</span><span class="badge">KCI Accredited</span></span></p></div></li><li class="pub"><span class="when">Oct 28, 2025</span><div><h3 class="ttl">Supreme Court of Korea’s Interpretation on ‘Supervision and Order’ for <span class="nh">Public-Private</span> Partnership Project Matters</h3><p class="by"><span class="jv"><span class="jr">Korean Lawyers Association Journal</span> <span class="nw">No. 773<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 272–293</span></span><span class="ab"><span class="au" title="Yohan Ahn &amp; Do-june Jeong"><span class="vh">Yohan Ahn &amp; <span class="nh">Do-june</span> Jeong, </span>First author</span><span class="badge">KCI Excellent Accredited</span></span></p></div></li><li class="pub"><span class="when">Sep 15, 2025</span><div><h3 class="ttl">Constitutional Court of Korea’s Interpretation on <span class="nm">Election Crime</span> Investigation in Comparative Perspective with Japan</h3><p class="by"><span class="jv"><span class="jr">Legislation</span> <span class="nw">No. 710<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 259–280</span></span><span class="ab"><span class="au" title="Yohan Ahn"><span class="vh">Yohan Ahn, </span>Sole author</span><span class="badge">KCI Accredited</span></span></p></div></li><li class="pub"><span class="when">Jul 31, 2025</span><div><h3 class="ttl">Determining Prerequisite for Constitutional Adjudication</h3><p class="by"><span class="jv"><span class="jr">Myongji Law Review</span> Vol. 24, <span class="nw">No. 1<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 19–37</span></span><span class="ab"><span class="au" title="Yohan Ahn"><span class="vh">Yohan Ahn, </span>Sole author</span><span class="badge">KCI Accredited</span></span></p></div></li><li class="pub"><span class="when">Dec 28, 2024</span><div><h3 class="ttl">A Study on Korea’s Legislation for Active Administration</h3><p class="by"><span class="jv"><span class="jr">Korean Lawyers Association Journal</span> <span class="nw">No. 768<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 139–159</span></span><span class="ab"><span class="au" title="Yu Jin Lee &amp; Yohan Ahn"><span class="vh">Yu Jin Lee &amp; Yohan Ahn, </span>Corresponding author</span><span class="badge">KCI Excellent Accredited</span></span></p></div></li><li class="pub"><span class="when">Dec 15, 2024</span><div><h3 class="ttl">A Constitutional Study on Korea’s Election Law for Overturning of Election due to <span class="nm">Election Crime</span></h3><p class="by"><span class="jv"><span class="jr">Legislation</span> <span class="nw">No. 707<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 115–142</span></span><span class="ab"><span class="au" title="Yohan Ahn"><span class="vh">Yohan Ahn, </span>Sole author</span><span class="badge">KCI Accredited</span></span></p></div></li><li class="pub"><span class="when">Apr 28, 2024</span><div><h3 class="ttl">Legislative and Interpretive Error in Korea’s <span class="nm">Military Justice</span> for Insult to Superior</h3><p class="by"><span class="jv"><span class="jr">Korean Lawyers Association Journal</span> <span class="nw">No. 764<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 122–147</span></span><span class="ab"><span class="au" title="Yohan Ahn"><span class="vh">Yohan Ahn, </span>Sole author</span><span class="badge">KCI Excellent Accredited</span></span></p></div></li><li class="pub"><span class="when">Mar 31, 2024</span><div><h3 class="ttl">A Study Regarding the Necessity of Transferring Absolute Ownership in Collateral Trust</h3><p class="by"><span class="jv"><span class="jr">Ewha Law Review</span> <span class="nw">Vol. 13<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 71–88</span></span><span class="ab"><span class="au" title="Yohan Ahn"><span class="vh">Yohan Ahn, </span>Sole author</span></span></p></div></li><li class="pub"><span class="when">Dec 31, 2023</span><div><h3 class="ttl">Analysis on the Judicial Inclination of the Fifth Korean Constitutional Court Regarding Right to Freedom of Assembly and Association</h3><p class="by"><span class="jv"><span class="jr">Journal of Military Science Research</span> <span class="nw">Vol. 74<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 107–124</span></span><span class="ab"><span class="au" title="Yohan Ahn"><span class="vh">Yohan Ahn, </span>Sole author</span></span></p></div></li><li class="pub"><span class="when">Aug 31, 2022</span><div><h3 class="ttl">Constitutional Study Regarding the Scope of Korea’s Warrant Requirement for Administrative Institutions</h3><p class="by"><span class="jv"><span class="jr">Journal of Legislation Studies</span> Vol. 19, <span class="nw">No. 2<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 159–184</span></span><span class="ab"><span class="au" title="Yohan Ahn"><span class="vh">Yohan Ahn, </span>Sole author</span><span class="badge">KCI Accredited</span></span></p></div></li><li class="pub"><span class="when">Aug 31, 2022</span><div><h3 class="ttl">A Study on the Improvements of <span class="nm">National Election Commission</span>’s Investigative Powers</h3><p class="by"><span class="jv"><span class="jr">Legislation and Policy Studies</span> Vol. 14, <span class="nw">No. 2<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 31–59</span></span><span class="ab"><span class="au" title="Yohan Ahn"><span class="vh">Yohan Ahn, </span>Sole author</span><span class="badge">KCI Accredited</span></span></p></div></li><li class="pub"><span class="when">Aug 31, 2021</span><div><h3 class="ttl">A Study on the Improvements of Korea’s <span class="nm">Civil Act</span> Article Regarding ‘Performance for Illegal Cause’</h3><p class="by"><span class="jv"><span class="jr">Legislation and Policy Studies</span> Vol. 13, <span class="nw">No. 2<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 35–58</span></span><span class="ab"><span class="au" title="Yohan Ahn"><span class="vh">Yohan Ahn, </span>Sole author</span><span class="badge">KCI Accredited</span></span></p></div></li><li class="pub"><span class="when">Apr 30, 2021</span><div><h3 class="ttl">A Study on the Improvements of Korea’s <span class="nm">Criminal Punishment Law</span> for Severe Accidents</h3><p class="by"><span class="jv"><span class="jr">Legislation and Policy Studies</span> Vol. 13, <span class="nw">No. 1<span class="dot" aria-hidden="true">·</span></span> <span class="nw pg">pp. 63–88</span></span><span class="ab"><span class="au" title="Yohan Ahn"><span class="vh">Yohan Ahn, </span>Sole author</span><span class="badge">KCI Accredited</span></span></p></div></li></ol></section>
@@ -1893,7 +1913,8 @@ body { margin: 0; }
     requestAnimationFrame(function () { ticking = false; update(); });
   }, { passive: true });
   window.addEventListener('resize', function () { update(); spies.forEach(function (s) { placeMarker(s, true); }); });
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { spies.forEach(function (s) { placeMarker(s, true); }); });
+  // (the menu's faded edges again once the fonts are in: set in them its row may fit, or no longer fit)
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { spies.forEach(function (s) { placeMarker(s, true); if (s.bar && !s.view.hidden) edges(s.bar); }); });
   update();
 
   // 학력, 소속: the line joining a card's logo tiles runs from the first tile's middle to the last one's (style.css: --l-*)
@@ -1916,13 +1937,16 @@ body { margin: 0; }
   // A title that a hair tighter setting would bring up a line (or whose last line would hold one lone word, "연구", "Bodies") gets it:
   // first it is set a hair tighter so the word rejoins the line above (letter spacing up to 0.04em tighter); a title that still
   // cannot take it sends the word before it down too, so the last line holds two words. On a phone, besides: a title of two lines
-  // that a size a little smaller (down to 86%) sets on one line is set so, rather than leave a few words on a line of their own
-  // ("…개선 필요성에 | 관한 연구"); and a "―부제―" (on a line of its own there) that runs over is set tighter, then smaller (to 80%
+  // that a size a little smaller (down to 86%; an English one only to 95%) sets on one line is set so, rather than leave a few
+  // words on a line of their own ("…개선 필요성에 | 관한 연구"); and a "―부제―" (on a line of its own there) that runs over is set tighter, then smaller (to 80%
   // of the title). Nothing else on the page changes.
   (function () {
     var SEL = '.ttl, .edu-ttl', STEPS = [[-0.01, 1], [-0.02, 1], [-0.03, 1], [-0.04, 1]];
     var STEPS_EN = [[-0.01, 1]];  // (a Latin title squeezed reads cramped beside its neighbours: barely a hair)
     var PHONE = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false }, MIN = 0.86, SUB_STEPS = [0.9, 0.8];
+    // (a Latin serif title made smaller reads smaller still beside the journal's bold sans under it: below 95% the journal's
+    // name looks the larger, and the title goes to two lines instead)
+    var MIN_EN = 0.95;
     var LIST = '.pubs .ttl, [id$="projects"] .ttl, [id$="talks"] .ttl, [id$="awards"] .ttl';  // (the works' titles: not a school's or a post's name)
     var rng = document.createRange(), glued = [];
     function lines(el, skip) {  // the text of each rendered line, and the space just before the last line (skip: a part left out)
@@ -1955,7 +1979,7 @@ body { margin: 0; }
       if (!el.offsetParent) return;
       var ls = lines(el); if (ls.length < 2) return;
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, n = ls.length;
-      var en = !!el.closest('#view-en'), st = en ? STEPS_EN : STEPS, k, a, s;
+      var en = !!el.closest('#view-en'), st = en ? STEPS_EN : STEPS, lo = en ? MIN_EN : MIN, k, a, s;
       for (k = 0; k < st.length; k++) {
         el.style.letterSpacing = (base + st[k][0]).toFixed(3) + 'em';
         if (lines(el).length < n) return;
@@ -1966,7 +1990,7 @@ body { margin: 0; }
         // a title of two lines that a size a little smaller sets on one line is set so (a hair tighter too, no more: a title
         // made smaller and squeezed hard reads cramped)
         el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
-        for (s = Math.floor(room(el) / natural(el) * 1000) / 1000, a = 0; a < 3 && s >= MIN; a++, s -= 0.005) {
+        for (s = Math.floor(room(el) / natural(el) * 1000) / 1000, a = 0; a < 3 && s >= lo; a++, s -= 0.005) {
           el.style.fontSize = (fs * s).toFixed(2) + 'px';
           if (lines(el).length === 1) return;
         }
@@ -1986,7 +2010,7 @@ body { margin: 0; }
       if (PHONE.matches && sd && el.matches(LIST) && lines(el).length - lines(sd).length === 2) {
         // a title over a subtitle's line, in two lines that a size a little smaller sets in one, is set so (its subtitle with it)
         el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
-        for (s = 0.995; s >= MIN && lines(el).length - lines(sd).length > 1; s -= 0.005) el.style.fontSize = (fs * s).toFixed(2) + 'px';
+        for (s = 0.995; s >= lo && lines(el).length - lines(sd).length > 1; s -= 0.005) el.style.fontSize = (fs * s).toFixed(2) + 'px';
         if (lines(el).length - lines(sd).length > 1) { el.style.letterSpacing = ''; el.style.fontSize = ''; }
       }
       if (sd && lines(sd).length > 1) {
@@ -2068,9 +2092,10 @@ body { margin: 0; }
       // an English title may also be set a hair smaller (97%) where that lets it break by its sense, or saves a line
       var fs0 = el.style.fontSize, sz = function (f) { el.style.fontSize = f === 1 ? fs0 : (fs * f) + 'px'; };
       var vars = quad ? [[0, 1, 0], [1, 1, 0.4], [0, 0.97, 1.2], [1, 0.97, 1.6]] : [];
-      // (and on a phone a list title of three lines down to 93%, only where that sets it in two: three lines of a few words
-      // each read as broken where two full ones fit. Priced high, so a size as above wins wherever it takes as few lines)
-      if (quad && PHONE.matches && n0 === 3 && el.matches(LIST)) vars.push([1, 0.95, 40, 1], [1, 0.93, 41, 1]);
+      // (and on a phone a list title of three lines at 95%, only where that sets it in two: three lines of a few words each
+      // read as broken where two full ones fit. No smaller: below it the journal's name under it looks the larger. Priced
+      // high, so a size as above wins wherever it takes as few lines)
+      if (quad && PHONE.matches && n0 === 3 && el.matches(LIST)) vars.push([1, MIN_EN, 40, 1]);
       if (!quad) for (k = 0; k <= (maxK === undefined ? 2 : maxK); k++) vars.push([k, 1, 0.4 * k]);
       // (a title with a proper name in it, "National Election Commission", is also planned keeping the name whole, which may
       // take one line more; that plan is taken where the other would part the name)
@@ -2233,7 +2258,8 @@ body { margin: 0; }
             var words = 1; for (var q = j; q < m; q++) if (!cands[q].b) words++;
             // (a date held together by a no-break space, "Aug 2026", is two words, not one alone)
             // (nor is a "―부제―" subtitle, which starts its own line by right)
-            if (words === 1 && !/\S\u00a0+\S|^―/.test(full.slice(cands[j - 1].g + 1).trim())) p += 30;  // (never, while any other way fits)
+            // (never, while any other way fits: in a title, dearer than a name parted and a word sent down together)
+            if (words === 1 && !/\S\u00a0+\S|^―/.test(full.slice(cands[j - 1].g + 1).trim())) p += quad ? 60 : 30;
             // (a title set over one line more to keep a name whole does not leave two words hanging below it: "| with Japan")
             var lw = (X1 - start(j)) / W; if (keepNames && lw < 0.3) p += 16 * (0.3 - lw) / 0.3;
           }
@@ -2293,6 +2319,39 @@ body { margin: 0; }
       boxes.forEach(function (b) { ro.observe(b); });
     } else window.addEventListener('resize', function () { boxes.forEach(run); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { boxes.forEach(run); });
+  })();
+  // the English welcome, justified: each paragraph is set at its normal spacing and a hair looser or tighter (up to 0.016em, a
+  // quarter of a pixel a letter, unseen), and kept at whichever opens its widest space between words the least, so no line
+  // shows a gap (on a phone above all, where seven or eight words a line leave the spaces little to give). A paragraph's last
+  // line, flush left, is not counted; a setting that would add a line is not taken
+  (function () {
+    var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016], last = 0;
+    function gap(p) {  // the widest space between two words on a line (the last line left out), and the number of lines
+      var rs = [], tw = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g, rg = document.createRange();
+      while ((n = tw.nextNode())) for (re.lastIndex = 0; (m = re.exec(n.data));) {
+        rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
+        [].forEach.call(rg.getClientRects(), function (q) { if (q.width) rs.push(q); });
+      }
+      rs.sort(function (a, b) { return a.top - b.top || a.left - b.left; });
+      var ls = [], i, j, mx = 0;
+      rs.forEach(function (q) { var l = ls[ls.length - 1]; if (l && Math.abs(q.top - l[0].top) < q.height / 2) l.push(q); else ls.push([q]); });
+      for (i = 0; i < ls.length - 1; i++) for (ls[i].sort(function (a, b) { return a.left - b.left; }), j = 1; j < ls[i].length; j++)
+        mx = Math.max(mx, ls[i][j].left - ls[i][j - 1].right);
+      return [mx, ls.length];
+    }
+    function even(wl) {
+      [].forEach.call(wl.querySelectorAll('p'), function (p) {
+        p.style.letterSpacing = '';
+        if (getComputedStyle(p).textAlign !== 'justify') return;
+        var g0 = gap(p), best = null, bg = g0[0] - 0.5;
+        KS.forEach(function (k) { p.style.letterSpacing = k + 'em'; var g = gap(p); if (g[1] <= g0[1] && g[0] < bg) { bg = g[0]; best = k; } });
+        p.style.letterSpacing = best === null ? '' : best + 'em';
+      });
+    }
+    var wl = document.querySelector('.welcome'); if (!wl) return;
+    function run() { var w = Math.round(wl.getBoundingClientRect().width); if (w && w !== last) { last = w; even(wl); } }
+    if (window.ResizeObserver) new ResizeObserver(run).observe(wl); else window.addEventListener('resize', run);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { last = 0; run(); });
   })();
   // the foot's Contact: a first tap shows the address in its place, the capsule widening to it; a tap on the address then
   // writes to it (the link's own address, so nothing is lost without the script)

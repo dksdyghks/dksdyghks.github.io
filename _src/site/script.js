@@ -513,7 +513,8 @@
     requestAnimationFrame(function () { ticking = false; update(); });
   }, { passive: true });
   window.addEventListener('resize', function () { update(); spies.forEach(function (s) { placeMarker(s, true); }); });
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { spies.forEach(function (s) { placeMarker(s, true); }); });
+  // (the menu's faded edges again once the fonts are in: set in them its row may fit, or no longer fit)
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { spies.forEach(function (s) { placeMarker(s, true); if (s.bar && !s.view.hidden) edges(s.bar); }); });
   update();
 
   // 학력, 소속: the line joining a card's logo tiles runs from the first tile's middle to the last one's (style.css: --l-*)
@@ -536,13 +537,16 @@
   // A title that a hair tighter setting would bring up a line (or whose last line would hold one lone word, "연구", "Bodies") gets it:
   // first it is set a hair tighter so the word rejoins the line above (letter spacing up to 0.04em tighter); a title that still
   // cannot take it sends the word before it down too, so the last line holds two words. On a phone, besides: a title of two lines
-  // that a size a little smaller (down to 86%) sets on one line is set so, rather than leave a few words on a line of their own
-  // ("…개선 필요성에 | 관한 연구"); and a "―부제―" (on a line of its own there) that runs over is set tighter, then smaller (to 80%
+  // that a size a little smaller (down to 86%; an English one only to 95%) sets on one line is set so, rather than leave a few
+  // words on a line of their own ("…개선 필요성에 | 관한 연구"); and a "―부제―" (on a line of its own there) that runs over is set tighter, then smaller (to 80%
   // of the title). Nothing else on the page changes.
   (function () {
     var SEL = '.ttl, .edu-ttl', STEPS = [[-0.01, 1], [-0.02, 1], [-0.03, 1], [-0.04, 1]];
     var STEPS_EN = [[-0.01, 1]];  // (a Latin title squeezed reads cramped beside its neighbours: barely a hair)
     var PHONE = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false }, MIN = 0.86, SUB_STEPS = [0.9, 0.8];
+    // (a Latin serif title made smaller reads smaller still beside the journal's bold sans under it: below 95% the journal's
+    // name looks the larger, and the title goes to two lines instead)
+    var MIN_EN = 0.95;
     var LIST = '.pubs .ttl, [id$="projects"] .ttl, [id$="talks"] .ttl, [id$="awards"] .ttl';  // (the works' titles: not a school's or a post's name)
     var rng = document.createRange(), glued = [];
     function lines(el, skip) {  // the text of each rendered line, and the space just before the last line (skip: a part left out)
@@ -575,7 +579,7 @@
       if (!el.offsetParent) return;
       var ls = lines(el); if (ls.length < 2) return;
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, n = ls.length;
-      var en = !!el.closest('#view-en'), st = en ? STEPS_EN : STEPS, k, a, s;
+      var en = !!el.closest('#view-en'), st = en ? STEPS_EN : STEPS, lo = en ? MIN_EN : MIN, k, a, s;
       for (k = 0; k < st.length; k++) {
         el.style.letterSpacing = (base + st[k][0]).toFixed(3) + 'em';
         if (lines(el).length < n) return;
@@ -586,7 +590,7 @@
         // a title of two lines that a size a little smaller sets on one line is set so (a hair tighter too, no more: a title
         // made smaller and squeezed hard reads cramped)
         el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
-        for (s = Math.floor(room(el) / natural(el) * 1000) / 1000, a = 0; a < 3 && s >= MIN; a++, s -= 0.005) {
+        for (s = Math.floor(room(el) / natural(el) * 1000) / 1000, a = 0; a < 3 && s >= lo; a++, s -= 0.005) {
           el.style.fontSize = (fs * s).toFixed(2) + 'px';
           if (lines(el).length === 1) return;
         }
@@ -606,7 +610,7 @@
       if (PHONE.matches && sd && el.matches(LIST) && lines(el).length - lines(sd).length === 2) {
         // a title over a subtitle's line, in two lines that a size a little smaller sets in one, is set so (its subtitle with it)
         el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
-        for (s = 0.995; s >= MIN && lines(el).length - lines(sd).length > 1; s -= 0.005) el.style.fontSize = (fs * s).toFixed(2) + 'px';
+        for (s = 0.995; s >= lo && lines(el).length - lines(sd).length > 1; s -= 0.005) el.style.fontSize = (fs * s).toFixed(2) + 'px';
         if (lines(el).length - lines(sd).length > 1) { el.style.letterSpacing = ''; el.style.fontSize = ''; }
       }
       if (sd && lines(sd).length > 1) {
@@ -688,9 +692,10 @@
       // an English title may also be set a hair smaller (97%) where that lets it break by its sense, or saves a line
       var fs0 = el.style.fontSize, sz = function (f) { el.style.fontSize = f === 1 ? fs0 : (fs * f) + 'px'; };
       var vars = quad ? [[0, 1, 0], [1, 1, 0.4], [0, 0.97, 1.2], [1, 0.97, 1.6]] : [];
-      // (and on a phone a list title of three lines down to 93%, only where that sets it in two: three lines of a few words
-      // each read as broken where two full ones fit. Priced high, so a size as above wins wherever it takes as few lines)
-      if (quad && PHONE.matches && n0 === 3 && el.matches(LIST)) vars.push([1, 0.95, 40, 1], [1, 0.93, 41, 1]);
+      // (and on a phone a list title of three lines at 95%, only where that sets it in two: three lines of a few words each
+      // read as broken where two full ones fit. No smaller: below it the journal's name under it looks the larger. Priced
+      // high, so a size as above wins wherever it takes as few lines)
+      if (quad && PHONE.matches && n0 === 3 && el.matches(LIST)) vars.push([1, MIN_EN, 40, 1]);
       if (!quad) for (k = 0; k <= (maxK === undefined ? 2 : maxK); k++) vars.push([k, 1, 0.4 * k]);
       // (a title with a proper name in it, "National Election Commission", is also planned keeping the name whole, which may
       // take one line more; that plan is taken where the other would part the name)
@@ -853,7 +858,8 @@
             var words = 1; for (var q = j; q < m; q++) if (!cands[q].b) words++;
             // (a date held together by a no-break space, "Aug 2026", is two words, not one alone)
             // (nor is a "―부제―" subtitle, which starts its own line by right)
-            if (words === 1 && !/\S\u00a0+\S|^―/.test(full.slice(cands[j - 1].g + 1).trim())) p += 30;  // (never, while any other way fits)
+            // (never, while any other way fits: in a title, dearer than a name parted and a word sent down together)
+            if (words === 1 && !/\S\u00a0+\S|^―/.test(full.slice(cands[j - 1].g + 1).trim())) p += quad ? 60 : 30;
             // (a title set over one line more to keep a name whole does not leave two words hanging below it: "| with Japan")
             var lw = (X1 - start(j)) / W; if (keepNames && lw < 0.3) p += 16 * (0.3 - lw) / 0.3;
           }
@@ -913,6 +919,39 @@
       boxes.forEach(function (b) { ro.observe(b); });
     } else window.addEventListener('resize', function () { boxes.forEach(run); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { boxes.forEach(run); });
+  })();
+  // the English welcome, justified: each paragraph is set at its normal spacing and a hair looser or tighter (up to 0.016em, a
+  // quarter of a pixel a letter, unseen), and kept at whichever opens its widest space between words the least, so no line
+  // shows a gap (on a phone above all, where seven or eight words a line leave the spaces little to give). A paragraph's last
+  // line, flush left, is not counted; a setting that would add a line is not taken
+  (function () {
+    var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016], last = 0;
+    function gap(p) {  // the widest space between two words on a line (the last line left out), and the number of lines
+      var rs = [], tw = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g, rg = document.createRange();
+      while ((n = tw.nextNode())) for (re.lastIndex = 0; (m = re.exec(n.data));) {
+        rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
+        [].forEach.call(rg.getClientRects(), function (q) { if (q.width) rs.push(q); });
+      }
+      rs.sort(function (a, b) { return a.top - b.top || a.left - b.left; });
+      var ls = [], i, j, mx = 0;
+      rs.forEach(function (q) { var l = ls[ls.length - 1]; if (l && Math.abs(q.top - l[0].top) < q.height / 2) l.push(q); else ls.push([q]); });
+      for (i = 0; i < ls.length - 1; i++) for (ls[i].sort(function (a, b) { return a.left - b.left; }), j = 1; j < ls[i].length; j++)
+        mx = Math.max(mx, ls[i][j].left - ls[i][j - 1].right);
+      return [mx, ls.length];
+    }
+    function even(wl) {
+      [].forEach.call(wl.querySelectorAll('p'), function (p) {
+        p.style.letterSpacing = '';
+        if (getComputedStyle(p).textAlign !== 'justify') return;
+        var g0 = gap(p), best = null, bg = g0[0] - 0.5;
+        KS.forEach(function (k) { p.style.letterSpacing = k + 'em'; var g = gap(p); if (g[1] <= g0[1] && g[0] < bg) { bg = g[0]; best = k; } });
+        p.style.letterSpacing = best === null ? '' : best + 'em';
+      });
+    }
+    var wl = document.querySelector('.welcome'); if (!wl) return;
+    function run() { var w = Math.round(wl.getBoundingClientRect().width); if (w && w !== last) { last = w; even(wl); } }
+    if (window.ResizeObserver) new ResizeObserver(run).observe(wl); else window.addEventListener('resize', run);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { last = 0; run(); });
   })();
   // the foot's Contact: a first tap shows the address in its place, the capsule widening to it; a tap on the address then
   // writes to it (the link's own address, so nothing is lost without the script)
