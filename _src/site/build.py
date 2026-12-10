@@ -284,7 +284,7 @@ WELCOME_EN = [
     'I spent much of my childhood outside Korea in places such as Australia, China, Kenya and the United States. '
     'Those years taught me that societies can address a shared problem in very different '
     'ways, a lesson that still shapes how I read the law comparatively. I now live in Busan, though I remain an avid traveler: '
-    'most academic breaks find me abroad. Born in the winter of 1997, I have loved the season ever since (as you may already have guessed). ☃️',
+    'most academic breaks find me abroad. Born in the winter of 1997, I have loved the season ever since (as you may already have guessed ☃️).',
     'For more about me, please see the sections below.',
 ]
 
@@ -591,11 +591,18 @@ def view(lang):
             dot = '<span class="dot" aria-hidden="true">·</span>'
             summary = ' '.join(f'<span class="nw">{e(t)}{dot if k < len(parts) - 1 else ""}</span>' for k, t in enumerate(parts))
             chart = ''
-            # the course taught in English says so after its name, in small quiet text: no mark to decode, no note below
-            en_tag = (f'<abbr class="c-en" title="{e("영어강의" if ko else "Taught in English")}" aria-hidden="true">EN</abbr>'
-                      f'<span class="vh"> ({e("영어강의" if ko else "taught in English")})</span>')
+            # the language a course is taught in, after its name in small quiet text: no mark to decode, no note below. In
+            # Korean only the course also taught in English says so (EN); in English every course says it is taught in Korean
+            # (KR), and that one in English too (KR EN)
+            tag = lambda c, k, full: f'<abbr class="{k}" title="{e(full)}" aria-hidden="true">{c}</abbr>'
+            def langs(j):
+                if ko:
+                    return (tag('EN', 'c-en', '영어강의') + '<span class="vh"> (영어강의)</span>') if j in TEACH_EN else ''
+                both = j in TEACH_EN
+                return (tag('KR', 'c-kr', 'Taught in Korean') + (tag('EN', 'c-en', 'Taught in English') if both else '')
+                        + f'<span class="vh"> (taught in Korean{" and English" if both else ""})</span>')
             # in dictionary order: 가나다 in Korean, ABC in English (Hangul syllables sort in 가나다 order by code point)
-            pills = ''.join(f'<li>{e(t)}{en_tag if j in TEACH_EN else ""}</li>' for j, t in sorted(enumerate(TEACHING[lang]), key=lambda x: x[1].casefold()))
+            pills = ''.join(f'<li>{e(t)}{langs(j)}</li>' for j, t in sorted(enumerate(TEACHING[lang]), key=lambda x: x[1].casefold()))
             # the post he teaches in, in the doctorate's gold: in Korean it stands alone where "강의" was ("조교수"; a screen
             # reader still hears "강의, 조교수"), in English beside the heading ("Teaching (Assistant Professor)")
             role = f'<span class="c-role">{"조교수" if ko else "Assistant Professor"}</span>'

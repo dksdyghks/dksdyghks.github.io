@@ -502,6 +502,9 @@ button { font: inherit; }
 @media (max-width: 760px) {
   .by > .jv { flex-basis: 100%; }
   .by > .jv::after { content: none; }  /* (the line ends with the journal: no dot) */
+  /* (English: the two lines a pixel smaller, so the journal's bold name never reads as large as a title above it that has
+     been set smaller to keep its line: "Determining Prerequisite for Constitutional Adjudication" over "Myongji Law Review") */
+  #view-en .by, #view-en .by .jv { font-size: 0.8125rem; }
 }
 .by .jr { color: var(--ink-2); font-weight: 600; }
 .by .dot { color: var(--faint); margin-left: 6px; margin-right: 2px; }
@@ -754,14 +757,22 @@ button { font: inherit; }
 .course-list li::before, #view-en .course-list li::before { content: ""; flex: none; width: 4px; height: 4px; border-radius: 50%; margin-right: 8px; background: var(--gilt); opacity: .7; }
 .fn-note { margin-top: 8px; }
 @media print { .course-list li { box-shadow: none; } }
-/* the course taught in English: a small quiet tag after its name */
-.course-list .c-en { margin-left: 6px; font-family: var(--f-sans); font-size: 0.6875rem; font-weight: 500; letter-spacing: 0; color: var(--faint); white-space: nowrap; }
+/* the language a course is taught in: a small quiet tag after its name */
+.course-list :is(.c-en, .c-kr) { margin-left: 6px; font-family: var(--f-sans); font-size: 0.6875rem; font-weight: 500; letter-spacing: 0; color: var(--faint); white-space: nowrap; }
 /* phones: the courses in tidy columns rather than a ragged wrap */
 @media (max-width: 520px) {
   .course-list, #view-en .course-list { display: grid; grid-template-columns: repeat(2, max-content); gap: 4px 20px; }
   #view-en .course-list { grid-template-columns: max-content; }
 }
-.course-list .c-en { margin-left: 6px; font-family: var(--f-sans); font-size: 0.625rem; font-weight: 700; letter-spacing: 0.06em; color: var(--faint); text-decoration: none; cursor: help; transform: translateY(-1px); }
+/* the English courses, each with its language tag, on any screen in columns: as many as the room takes (three, two, or one),
+   each as wide as its widest course, so the second row starts where the first one's courses do */
+#view-en .courses { container-type: inline-size; }
+#view-en .course-list { display: grid; grid-template-columns: max-content; justify-content: start; gap: 4px 22px; }
+@container (min-width: 410px) { #view-en .course-list { grid-template-columns: repeat(2, max-content); } }
+@container (min-width: 562px) { #view-en .course-list { grid-template-columns: repeat(3, max-content); } }
+/* (the language tags: KR on every course in English, EN on the one also taught in English; two side by side, "KR EN") */
+.course-list :is(.c-en, .c-kr) { margin-left: 6px; font-family: var(--f-sans); font-size: 0.625rem; font-weight: 700; letter-spacing: 0.06em; color: var(--faint); text-decoration: none; cursor: help; transform: translateY(-1px); }
+.course-list .c-kr + .c-en { margin-left: 4px; }
 /* posts at one parent body (국회): the units under its name, the unit then its division, one line each where it fits */
 .units { display: flex; flex-direction: column; gap: 2px; margin-top: 1px; }
 .units li { display: flex; flex-wrap: wrap; column-gap: 8px; font-size: 0.9375rem; line-height: 1.5; }
@@ -1154,6 +1165,9 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
    whichever opens its widest space the least: see script.js); its closing note stays flush left */
 .welcome { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
 .welcome p:last-child { text-align: left; }
+/* (its closing note on one line on a phone too, set a hair smaller where the screen is too narrow for it: 15px on a 384px
+   phone, 14px on a 360px one) */
+@media (max-width: 760px) { .welcome p:last-child { white-space: nowrap; font-size: min(1rem, calc((100vw - 40px) / 22.8)); } }
 
 /* ---------- the hero, second pass (2026-12-10): a larger photo; beside it, the name and the other name, under one
    another; the research fields below ---------- */
