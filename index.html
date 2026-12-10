@@ -22,7 +22,7 @@
 <meta property="og:site_name" content="안요환 Yohan Ahn">
 <meta property="og:title" content="0128">
 <meta property="og:description" content="안요환 — 공군사관학교 항공우주정책학과. 연구분야: 입법정책, 정치관계법, 행정법, 헌법. 학력, 경력, 강의, 연구논문, 연구과제, 학술대회 발표.">
-<meta property="og:image" content="https://0128.kr/og-image.png">
+<meta property="og:image" content="https://0128.kr/og-image.png?v=af0b8bd3">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="안요환 (Yohan Ahn) — 입법정책 · 정치관계법 · 행정법 · 헌법">
@@ -33,7 +33,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="0128">
 <meta name="twitter:description" content="안요환 — 공군사관학교 항공우주정책학과. 연구분야: 입법정책, 정치관계법, 행정법, 헌법. 학력, 경력, 강의, 연구논문, 연구과제, 학술대회 발표.">
-<meta name="twitter:image" content="https://0128.kr/og-image.png">
+<meta name="twitter:image" content="https://0128.kr/og-image.png?v=af0b8bd3">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Person", "name": "안요환", "alternateName": "Yohan Ahn", "url": "https://0128.kr/", "email": "mailto:yhahn0128@sogang.ac.kr", "image": "https://0128.kr/og-image.png", "affiliation": {"@type": "CollegeOrUniversity", "name": "Republic of Korea Air Force Academy", "alternateName": "공군사관학교", "department": {"@type": "Organization", "name": "Department of Aerospace Policy", "alternateName": "항공우주정책학과"}}, "alumniOf": [{"@type": "CollegeOrUniversity", "name": "Sogang University"}, {"@type": "CollegeOrUniversity", "name": "The University of Queensland"}, {"@type": "CollegeOrUniversity", "name": "Yonsei University"}], "knowsAbout": ["입법정책", "정치관계법", "행정법", "헌법", "Legislative Policy", "Election and Political Law", "Public Law"]}</script>
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
 <link rel="preload" href="/fonts/home/name-ko.dc9a5a99.woff2" as="font" type="font/woff2" crossorigin>
@@ -927,6 +927,9 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .fields li, #view-en .fields li { font-size: 1rem; }
   .fields-label { font-size: 1.0625rem; }  /* (the label a step larger here too: 16.5px over 15.5, the English one as well,
      over fields that on a narrow phone are set smaller to keep their line) */
+  /* (Korean: 18.4px over 15.5 — the label is a dimmer grey, spaced wide, over near-white fields, and on the dark hero
+     the brighter line reads the larger, so one step was not enough for the heading to look its size) */
+  #view-ko .fields-label { font-size: 1.1875rem; }
   .fields li:not(:last-child)::after { margin: 0 7px; }
   /* English on a phone: the three fields stay on one line, joined by dots as in Korean; the type follows the screen width
      (full size from about 420px, a touch smaller on narrower phones) rather than letting the line break */

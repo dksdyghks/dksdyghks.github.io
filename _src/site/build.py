@@ -759,7 +759,8 @@ LD = {
     'knowsAbout': ['입법정책', '정치관계법', '행정법', '헌법', 'Legislative Policy', 'Election and Political Law', 'Public Law'],
 }
 def icon_url(name):
-    """The icon's address with a short hash of its bytes, so a browser that cached an older icon picks up a new one at once."""
+    """The icon's address with a short hash of its bytes, so a browser that cached an older icon picks up a new one at once
+    (the share card too: KakaoTalk and the like keep a card by its address, so a new photo needs a new address)."""
     import hashlib
     f = Path('/home/user/dksdyghks.github.io') / name
     return f'{name}?v={hashlib.sha256(f.read_bytes()).hexdigest()[:8]}' if f.exists() else name
@@ -788,7 +789,7 @@ HEAD_META = (
     '<meta property="og:site_name" content="안요환 Yohan Ahn">\n'
     f'<meta property="og:title" content="{e(DOC_TITLE["ko"])}">\n'
     f'<meta property="og:description" content="{e(DOC_DESC["ko"])}">\n'
-    f'<meta property="og:image" content="{SITE}og-image.png">\n'
+    f'<meta property="og:image" content="{SITE}{icon_url("og-image.png")}">\n'
     '<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n'
     '<meta property="og:image:alt" content="안요환 (Yohan Ahn) — 입법정책 · 정치관계법 · 행정법 · 헌법">\n'
     '<meta property="og:locale" content="ko_KR">\n<meta property="og:locale:alternate" content="en_US">\n'
@@ -796,7 +797,7 @@ HEAD_META = (
     '<meta name="twitter:card" content="summary_large_image">\n'
     f'<meta name="twitter:title" content="{e(DOC_TITLE["ko"])}">\n'
     f'<meta name="twitter:description" content="{e(DOC_DESC["ko"])}">\n'
-    f'<meta name="twitter:image" content="{SITE}og-image.png">\n'
+    f'<meta name="twitter:image" content="{SITE}{icon_url("og-image.png")}">\n'
     f'<script type="application/ld+json">{_json.dumps(LD, ensure_ascii=False)}</script>\n'
 )
 

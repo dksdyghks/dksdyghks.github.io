@@ -879,6 +879,9 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .fields li, #view-en .fields li { font-size: 1rem; }
   .fields-label { font-size: 1.0625rem; }  /* (the label a step larger here too: 16.5px over 15.5, the English one as well,
      over fields that on a narrow phone are set smaller to keep their line) */
+  /* (Korean: 18.4px over 15.5 — the label is a dimmer grey, spaced wide, over near-white fields, and on the dark hero
+     the brighter line reads the larger, so one step was not enough for the heading to look its size) */
+  #view-ko .fields-label { font-size: 1.1875rem; }
   .fields li:not(:last-child)::after { margin: 0 7px; }
   /* English on a phone: the three fields stay on one line, joined by dots as in Korean; the type follows the screen width
      (full size from about 420px, a touch smaller on narrower phones) rather than letting the line break */
