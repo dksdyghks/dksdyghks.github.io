@@ -110,7 +110,9 @@ function bootFail(e) { console.error(e); booted(); if (lockClose) lockClose(); d
 async function boot() {
   document.documentElement.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
   api.setSignedOutHandler(() => showLogin('다른 곳에서 이 기기를 로그아웃했습니다. 비밀번호를 다시 넣어 주세요.'));
-  api.setReachHandler((ok) => { renderOffline(); if (ok && syncOn) flushOps(); });
+  // (the server answers again: what waited for it goes now — the library's changes, the marks, the reading places — not only
+  // at the next switch back to the app)
+  api.setReachHandler((ok) => { renderOffline(); if (ok && syncOn) { flushOps(); syncMarksAll(); pushState(); } });
   S.prefs = (await store.get('kv', 'prefs').catch(() => null)) || {};
   await api.loadToken();
   if (!api.base()) { showSetup(); return; }
