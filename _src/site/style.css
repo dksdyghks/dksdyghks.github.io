@@ -409,7 +409,7 @@ button { font: inherit; }
 .hero { scroll-margin-top: 0; }
 .h { display: flex; align-items: center; gap: 10px; margin-bottom: 26px; font-family: var(--f-serif-ko); font-size: 1.75rem; font-weight: 600; letter-spacing: -0.03em; color: var(--ink); }
 #view-en .h, #view-ko .h[lang="en"] { font-family: var(--f-serif-en); font-size: 1.5625rem; letter-spacing: -0.01em; }
-.h-en { display: block; margin-bottom: 4px; font-family: var(--f-serif-en); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gilt); }
+.h-en { display: block; margin-bottom: 4px; font-family: var(--f-serif-en); font-size: 0.9375rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; text-wrap: balance; color: var(--gilt); }
 
 .ttl { font-size: 1.0625rem; font-weight: 600; line-height: 1.5; letter-spacing: -0.015em; color: var(--ink); }
 .ttl.sm { font-size: 1.0625rem; }  /* every list's titles share one size */
