@@ -278,7 +278,7 @@ WELCOME_EN = [
     'In 1847, the Prussian jurist Julius von Kirchmann declared legal scholarship worthless as a science: three corrective '
     'words from the legislator, he warned, could turn entire libraries into waste paper. Jurists, as he saw it, were '
     'condemned to chase legislation they could never catch. I have always read his remark the other way around. The worth '
-    'of the discipline lies not in following the legislature but in going ahead of it, to find the words that ought to change. '
+    'of the discipline lies not in chasing legislation but in going ahead of it, to find the words that ought to change. '
     'If amending three words would make the world better for the people I love, I would gladly see the libraries go. '
     'Finding those words, and seeing them amended, is the purpose of my research.',
     'I spent much of my childhood outside Korea, in places such as Australia, China, Kenya, and the United States. '
