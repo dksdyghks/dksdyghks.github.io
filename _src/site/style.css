@@ -488,12 +488,14 @@ button { font: inherit; }
 /* an article's subtitle runs on after its title like the rest of it; every line is filled to the edge before the next begins */
 .ttl, .edu-ttl { text-wrap: wrap; }
 
-/* under an article's title, one line: authors · role · journal, volume, pages · KCI · funding; each piece moves whole */
+/* under an article's title, two lines: the journal, volume and pages; under it the owner's part · KCI's grade */
 .by { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: baseline; row-gap: 2px; font-size: 0.875rem; line-height: 1.6; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .by .jv { font-size: 0.875rem; color: var(--muted); }
+.by > .jv { flex-basis: 100%; }
 /* the dot rides at the end of the piece before it, so a wrapped line never starts with one */
 .by > .badge::before { content: none; }
 .by > :not(:last-child)::after { content: "·"; margin: 0 6px; color: var(--faint); font-weight: 400; }
+.by > .jv::after { content: none; }  /* (the line ends with the journal: no dot) */
 .by .jr { color: var(--ink-2); font-weight: 600; }
 .by .dot { color: var(--faint); margin-left: 6px; margin-right: 2px; }
 .by .pg { margin-left: 0; }  /* (the room after the dot is on the dot, so a page range that starts a line is not indented) */
@@ -1129,9 +1131,11 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .welcome p + p { margin-top: 0.9em; }
 .welcome p:last-child { color: var(--muted); }
 @media (max-width: 760px) { .welcome { font-size: 1rem; line-height: 1.7; } }
-/* the English welcome, justified (a block, as a printed letter is), with hyphenation so the narrow phone measure
-   keeps its spaces even; its closing note stays flush left */
+/* the English welcome, justified (a block, as a printed letter is), with hyphenation; its closing note stays flush left.
+   On a phone flush left and unhyphenated: a measure of seven or eight words justified opens gaps between them and parts
+   words at every other line, and reads haltingly */
 .welcome { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+@media (max-width: 760px) { .welcome { text-align: left; hyphens: manual; -webkit-hyphens: manual; } }
 .welcome p:last-child { text-align: left; }
 
 /* ---------- the hero, second pass (2026-12-10): a larger photo; beside it, the name and the other name, under one
@@ -1140,10 +1144,10 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (min-width: 1024px) { .photo { width: 240px; height: 320px; border-radius: 24px; } }
 @media (max-width: 520px) { .photo { width: 120px; height: 160px; border-radius: 16px; } .id { column-gap: 16px; } .fields-block { margin-top: 18px; } }
 @media (max-width: 340px) { .photo { width: 100px; height: 133px; border-radius: 14px; } .id { column-gap: 14px; } }  /* ("Yohan Ahn" still fits beside it) */
-/* the welcome, set as a letter: the first line of each paragraph indented, no gap between them; the closing line (to the
-   sections below) still set apart, flush left */
+/* the welcome, set as a letter: the first line of each paragraph indented, a little space between them; the closing line
+   (to the sections below) set further apart, flush left */
 .welcome p:not(:last-child) { text-indent: 1.5em; }
-.welcome p + p:not(:last-child) { margin-top: 0; }
+.welcome p + p:not(:last-child) { margin-top: 0.6em; }
 /* the count after the English heading, in the Korean page's form (" · 18", the small serif capitals of its line over the
    heading), in grey, not gold; on the heading's baseline */
 #view-en .h:has(.h-n) { display: block; }
@@ -1175,3 +1179,8 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (max-width: 520px) { .id-text { align-self: stretch; padding: 0 0 var(--idb); --ng: 17px; --idb: 54px; --hg: 9px; } }
 @media (max-width: 340px) { .id-text { --ng: 14px; --idb: 45px; --hg: 7px; } #view-ko .home-line { font-size: 0.75rem; } }
 @media print { #view-ko .home-line { position: static; margin-top: 6pt; color: #000000; } #view-ko .home-line svg { stroke: #000000; } .id-text { padding: 0; } }
+/* the foot's Contact, tapped: the address in its place (script.js), coming in as the capsule widens */
+.mail-foot { white-space: nowrap; overflow: hidden; }
+.mail-foot.shown .mf-t { animation: mf-in .42s ease-out both; }
+@keyframes mf-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mail-foot.shown .mf-t { animation: none; } }

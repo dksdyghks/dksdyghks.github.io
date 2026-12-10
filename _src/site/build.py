@@ -275,27 +275,27 @@ LABELS = {
 # the small English line over each Korean section title
 # the English page's welcome, under the menu and before Education (the Korean page has none)
 WELCOME_EN = [
-    'In 1847, the Prussian jurist Julius von Kirchmann declared legal scholarship worthless as a science: three corrective '
-    'words from the legislator, he warned, could turn entire libraries into waste paper. Jurists, as he saw it, were '
+    'In 1847 the Prussian jurist Julius von Kirchmann declared legal scholarship worthless as a science: he warned that three '
+    'corrective words from the legislator could turn entire libraries into waste paper. In his view, jurists were '
     'condemned to chase legislation they could never catch. I have always read his remark the other way around. The worth '
-    'of the discipline lies not in chasing legislation but in going ahead of it, to find the words that ought to change. '
+    'of the discipline lies not in chasing legislation but in going ahead of it to find the words that ought to change. '
     'If amending three words would make the world better for the people I love, I would gladly see the libraries go. '
-    'Finding those words, and seeing them amended, is the purpose of my research.',
-    'I spent much of my childhood outside Korea, in places such as Australia, China, Kenya, and the United States. '
+    'Finding those words and seeing them amended is the purpose of my research.',
+    'I spent much of my childhood outside Korea in places such as Australia, China, Kenya and the United States. '
     'Those years taught me that societies can address a shared problem in very different '
     'ways, a lesson that still shapes how I read the law comparatively. I now live in Busan, though I remain an avid traveler: '
     'most academic breaks find me abroad. Born in the winter of 1997, I have loved the season ever since (as you may already have guessed). ☃️',
-    'For my education, career, publications, and more, please see the sections below.',
+    'For more, please see the sections below.',
 ]
 
 
 def tie_lines(t):
-    """the welcome's lines (justified, with hyphenation: a word may part where the dictionary allows, and Kirchmann at
-    its syllable): "the United States" never parts, and a paragraph's last line never holds one word alone (the
+    """the welcome's lines (on a wide screen justified, with hyphenation; on a phone flush left, unbroken): "the United
+    States" and "von Kirchmann" never part, and a paragraph's last line never holds one word alone (the
     snowman goes with the word before it, never on a line of its own); the closing line, where it must break, keeps
-    "and more," and "please see the sections below." each whole"""
-    t = t.replace('the United States', 'the\u00a0United\u00a0States').replace('Kirchmann', 'Kirch\u00admann')
-    t = t.replace('and more,', 'and\u00a0more,').replace('please see the sections below.', 'please\u00a0see\u00a0the\u00a0sections\u00a0below.')
+    "please see the sections below." whole"""
+    t = t.replace('the United States', 'the\u00a0United\u00a0States').replace('von Kirchmann', 'von\u00a0Kirchmann')
+    t = t.replace('please see the sections below.', 'please\u00a0see\u00a0the\u00a0sections\u00a0below.')
     head, tail = t.rsplit(' ', 1)
     return t if '\u00a0' in tail else head + '\u00a0' + tail
 
@@ -629,15 +629,15 @@ def view(lang):
         full = ((ka if ko else ea) if ka else P['name'])  # every author, for the tooltip and a screen reader
         kci = KCI_TXT[KCI.get(kj, 'listed')][0 if ko else 1]
         fund_txt = None  # (the funding is kept in PAPERS but no longer shown, on either page: role · KCI on one line)
-        # one line under the title: role · KCI · journal, volume, pages
+        # under the title, two lines: the journal with its volume and pages, then the owner's part · KCI's grade
         jv = f'<span class="jv"><span class="jr">{e(j)}</span> {glue(v, None, DOT)} <span class="nw pg">{e(pg)}</span></span>'
         extra = (f'<span class="badge">{e(kci)}</span>' if kci else '') + (f'<span class="badge">{e(fund_txt)}</span>' if fund_txt else '')
-        # the owner's part alone, "단독저자 · KCI 등재 · 선거연구 통권 제24호 · 65-85" ("Sole author · KCI Accredited · …"):
-        # every author is on the article's own page behind the link, and a screen reader still hears them. The journal comes
-        # last, so on a phone it joins the line where it fits and starts the next one where it does not
+        # "선거연구 통권 제24호 · 65-85", then "단독저자 · KCI 등재" ("The Study of Election No. 24 · pp. 65–85", then "Sole
+        # author · KCI Accredited"): the journal, the longer, above, and the same two lines under every title, on every screen.
+        # The owner's part alone: every author is on the article's own page behind the link, and a screen reader still hears them
         part = ({'sole': '단독저자', 'first': '주저자', 'corr': '교신저자'} if ko else
                 {'sole': 'Sole author', 'first': 'First author', 'corr': 'Corresponding author'})[role]
-        by = f'<span class="au" title="{e(full)}"><span class="vh">{e(full)}, </span>{part}</span>{extra}{jv}'
+        by = f'{jv}<span class="au" title="{e(full)}"><span class="vh">{e(full)}, </span>{part}</span>{extra}'
         items.append(f'<li class="pub"><span class="when">{ym(*date)}</span><div>'
                      f'<h3 class="ttl">{title}</h3>'
                      f'<p class="by">{by}</p>'
@@ -694,8 +694,9 @@ def view(lang):
     if ko and SHOW_BUCKET: card('other', f'<ul class="bucket">{"".join(items)}</ul>')
 
     w('</div></div>')
-    # the page ends with the email address, quietly
-    w(f'<footer class="foot"><a class="mail-foot" href="mailto:{MAIL}" aria-label="{mail_lbl}" title="{MAIL}">{MAIL_ICON}<span>Contact</span></a></footer>')
+    # the page ends with the email address, quietly: Contact, which a first tap turns into the address (script.js); a tap on
+    # the address then writes to it
+    w(f'<footer class="foot"><a class="mail-foot" href="mailto:{MAIL}" aria-label="{mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a></footer>')
     w('</main>')
     top_lbl = '맨 위로' if ko else 'Back to top'
     w(f'<div class="fabs"><button type="button" class="top-fab" aria-label="{top_lbl}" title="{top_lbl}">{ROCKET}</button></div>')  # only the launcher floats; the language switch stays at the top

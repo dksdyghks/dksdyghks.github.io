@@ -633,7 +633,7 @@
     // (it keeps its width, so nothing moves)
     function seps(by) {
       if (!by.offsetParent) return;
-      // the items in the order they are seen (a phone shows the journal last), each with its dot cleared at a line's end
+      // the items in the order they are seen, each with its dot cleared at a line's end
       var kids = [].filter.call(by.children, function (c) { return c.getClientRects().length; })
         .map(function (c, i) { return [c, +getComputedStyle(c).order || 0, i]; })
         .sort(function (a, b) { return a[1] - b[1] || a[2] - b[2]; }).map(function (x) { return x[0]; });
@@ -913,6 +913,26 @@
       boxes.forEach(function (b) { ro.observe(b); });
     } else window.addEventListener('resize', function () { boxes.forEach(run); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { boxes.forEach(run); });
+  })();
+  // the foot's Contact: a first tap shows the address in its place, the capsule widening to it; a tap on the address then
+  // writes to it (the link's own address, so nothing is lost without the script)
+  (function () {
+    var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+    [].forEach.call(document.querySelectorAll('.mail-foot'), function (a) {
+      var t = a.querySelector('.mf-t'); if (!t) return;
+      a.addEventListener('click', function (ev) {
+        if (a.classList.contains('shown')) return;
+        ev.preventDefault();
+        var w0 = a.getBoundingClientRect().width;
+        t.textContent = decodeURIComponent(a.getAttribute('href').replace(/^mailto:/, ''));
+        a.classList.add('shown');
+        if (still && still.matches) return;
+        var w1 = a.getBoundingClientRect().width;
+        a.style.width = w0 + 'px'; void a.offsetWidth;
+        a.style.transition = 'width .32s cubic-bezier(.2, .7, .2, 1)'; a.style.width = w1 + 'px';
+        setTimeout(function () { a.style.width = ''; a.style.transition = ''; }, 380);
+      });
+    });
   })();
 })();
 
