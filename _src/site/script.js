@@ -814,7 +814,7 @@
           : /,$/.test(pw) && !fill && /^([A-Z]|\d+(st|nd|rd|th)$)/.test(nw) && el.closest('#view-en') ? -6  // (a body's name starts its line whole after a comma)
           : /[,;:)]$/.test(pw) ? 0.3
           : /·$/.test(pw) || prevEl && prevEl.nodeType === 1 && prevEl.querySelector && prevEl.querySelector('.dot') ? 0
-          : /^(of|the|a|an|for|to|on|in|at|by|with|from|under|into)$/i.test(pw) ? 6
+          : /^(of|the|a|an|for|to|on|in|at|by|with|from|under|into)$/i.test(pw) && (!fill || /^(the|a|an)$/i.test(nw)) ? 6  // (a talk's venue line runs full, "…Counsel Office of the | National Assembly", but never parts "of | the")
           : FN.test(pw) ? 0.8
           : /(에|을|를|로)$/.test(pw) && /^(관한|대한|따른|관하여|대하여|의한|위한|통한|중심으로)/.test(nw) ? 3  // ("…에 | 관한" splits one phrase)
           : /[가-힣]적$/.test(pw) && /^[가-힣]/.test(nw) ? 3  // ("정치적 | 중립성": a modifier stays with its noun)
