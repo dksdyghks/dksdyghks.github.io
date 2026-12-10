@@ -1138,3 +1138,15 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (min-width: 1024px) { #view-ko .name-alt { margin-left: calc(0.07 * clamp(4.25rem, 6.6vw, 5.75rem)); } }
 @media (max-width: 760px) { #view-ko .name-alt { margin-left: calc(0.07 * min(3.5rem, 14vw)); } }
 @media (max-width: 340px) { #view-ko .name-alt { margin-left: calc(0.07 * 13vw); } }
+/* the English welcome, justified (a block, as a printed letter is), with hyphenation so the narrow phone measure
+   keeps its spaces even; its closing note stays flush left */
+.welcome { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
+.welcome p:last-child { text-align: left; }
+/* the Korean hero: beside 부산, 대한민국, a small gold heart and what he loves, each after a gold line icon like the pin's
+   (on a narrow phone the row goes under the capsule) */
+#view-ko .home-line { flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.home-line .likes { display: inline-flex; align-items: center; gap: 12px; color: rgba(255, 255, 255, 0.88); }
+.home-line .likes .lk { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.home-line .likes svg { stroke-width: 1.6; stroke-linecap: round; }
+.home-line .likes .lk-heart { width: 12px; height: 12px; fill: var(--gilt); stroke: none; }
+@media print { .home-line .likes { color: #000000; } .home-line .likes .lk-heart { fill: #000000; } }

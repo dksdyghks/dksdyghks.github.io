@@ -283,18 +283,30 @@ WELCOME_EN = [
     'Finding those words, and seeing them amended, is the purpose of my research.',
     'I spent much of my childhood outside Korea, in places such as Australia, China, Kenya, and the United States. '
     'Those years taught me that societies can address a shared problem in very different '
-    'ways, a lesson that still shapes how I read the law comparatively. I remain an avid traveler, and most academic breaks '
-    'find me abroad. Born in winter, I have loved the season ever since, as you may have already reckoned. ☃️',
+    'ways, a lesson that still shapes how I read the law comparatively. I now live in Busan, though I remain an avid traveler: '
+    'most academic breaks find me abroad. Born in winter, I have loved the season ever since, as you may already have guessed. ☃️',
     'For my education, career, and publications, please see the sections below.',
 ]
+# what he loves, beside 부산, 대한민국 on the Korean hero: a small gold heart, then each in a gold line icon like the pin's
+_LIKE_ICONS = {
+    '겨울': '<path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5"/><path d="m9.6 4.2 2.4 2.1 2.4-2.1M9.6 19.8l2.4-2.1 2.4 2.1'
+          'M4.6 10.6l3.1-.6-1-3M19.4 13.4l-3.1.6 1 3M4.6 13.4l3.1.6-1 3M19.4 10.6l-3.1-.6 1-3"/>',
+    '여행': '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3'
+          'L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',
+    '햄버거': '<path d="M4 10.5C4 6.9 7.6 4.5 12 4.5s8 2.4 8 6z"/><path d="M3.5 13.2c1.4 0 1.4.9 2.8.9s1.4-.9 2.8-.9 1.4.9 2.8.9 '
+           '1.4-.9 2.8-.9 1.4.9 2.8.9 1.4-.9 2.5-.9"/><path d="M4.5 16.5h15v.8a2.7 2.7 0 0 1-2.7 2.7H7.2a2.7 2.7 0 0 1-2.7-2.7z"/>',
+}
+LIKES_KO = ('<span class="likes"><svg class="lk-heart" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.2-4.5-7.2-10.1'
+            'A4.1 4.1 0 0 1 12 7.3a4.1 4.1 0 0 1 7.2 2.6C19.2 15.5 12 20 12 20z"/></svg><span class="vh">좋아하는 것: </span>'
+            + ''.join(f'<span class="lk"><svg viewBox="0 0 24 24" aria-hidden="true">{d}</svg>{k}</span>' for k, d in _LIKE_ICONS.items())
+            + '</span>')
+
+
 def tie_lines(t):
-    """the welcome's lines: a non-breaking space where a line break would read badly. Inside a name's "von Kirchmann"
-    and a few set phrases; after "I", "a" and a sentence's opening "If", so none of them ends a line; and in a
-    paragraph's last two words, so its last line never holds one word alone (the snowman goes with the word before it,
-    never on a line of its own)"""
-    for ph in ('von Kirchmann', 'the United States', 'waste paper', 'please see', 'Born in winter', 'find me'):
-        t = t.replace(ph, ph.replace(' ', '\u00a0'))
-    t = re.sub(r'(?<![\w\u00a0])(I|a|If) ', '\\1\u00a0', t)
+    """the welcome's lines (justified, with hyphenation: a word may part where the dictionary allows, and Kirchmann at
+    its syllable): "the United States" never parts, and a paragraph's last line never holds one word alone (the
+    snowman goes with the word before it, never on a line of its own)"""
+    t = t.replace('the United States', 'the\u00a0United\u00a0States').replace('Kirchmann', 'Kirch\u00admann')
     head, tail = t.rsplit(' ', 1)
     return head + '\u00a0' + tail
 
@@ -482,7 +494,8 @@ def view(lang):
                 f'<span lang="{"en" if ko else "ko"}">{e(alt)}</span></p>')
     # where he lives, in a capsule with a small gold pin before it (style.css)
     home = ('<p class="home-line"><span class="hl-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/>'
-            f'<circle cx="12" cy="10" r="2.3"/></svg><span>{"부산, 대한민국" if ko else "I am currently living in Busan, Korea."}</span></span></p>')
+            f'<circle cx="12" cy="10" r="2.3"/></svg><span>{"부산, 대한민국" if ko else "I am currently living in Busan, Korea."}</span></span>'
+            + (LIKES_KO if ko else '') + '</p>')
     fields = f'<ul class="fields" aria-labelledby="{sid("fields")}">' + ''.join(f'<li>{e(f)}</li>' for f in P['fields']) + '</ul>'
     # the label, the fields on a line, then (Korean page only) the capsule
     block = f'<span class="fields-label" id="{sid("fields")}">{e(L["fields"])}</span>{fields}{home if ko else ""}'
