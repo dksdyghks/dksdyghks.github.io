@@ -621,7 +621,7 @@
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, k, r, plans = [];
       // a title's lines run full: a line ends short of the edge only to spare a lone last word, a line ending on "for" or "of",
       // or a phrase torn in two (a meta line, more often broken, is freer to stop short at its natural places)
-      var sw = el.matches('.ttl, .edu-ttl, .edu-school') ? 12 : 5;
+      var sw = 12;
       var ls = function (k) { el.style.letterSpacing = k ? (base - 0.01 * k).toFixed(3) + 'em' : ls0; };
       // a plan is made at the normal spacing and a hair or two tighter; the fewest lines win, then the most natural breaks.
       // Each is checked once set; one that does not come out as measured (a fraction of a pixel) gives way to the next.
@@ -676,19 +676,23 @@
         else { var q = charRect(c.n, c.i); c.xs = q ? q.left : 0; c.xe = q ? q.right : 0; }
         var pw = (full.slice(0, c.g).match(/(\S+)\s*$/) || ['', ''])[1], nw = (full.slice(c.b ? c.g : c.g + 1).match(/^\s*(\S+)/) || ['', ''])[1];
         var prevEl = c.i === 0 && !c.b ? c.n.previousSibling : null;
-        c.pen = c.b ? 0.5
+        // lines run full (the slack term, weighted by sw, prices a short line); a line stops short only at a structural place
+        // (before a role label, after the journal's name, before a parenthesis: these earn a bonus) or to spare a split that
+        // reads wrong ("Vol. | 41", "…of |", "정치적 | 중립성", one word alone on the last line)
+        c.pen = c.b ? -1.5
           : NUM.test(pw) || /^\d/.test(nw) && /^(Vol|No|pp)\.?$/.test(pw) ? 9
-          : prevEl && prevEl.nodeType === 1 && prevEl.classList.contains('jr') ? 0
+          : prevEl && prevEl.nodeType === 1 && prevEl.classList.contains('jr') ? -4
           : /^(No|pp)\.$|^제\d/.test(nw) && /\d[권호집]?,?$/.test(pw) ? 3
-          : /[,;:)]$/.test(pw) || /^\(/.test(nw) ? 0
-          : /·$/.test(pw) || prevEl && prevEl.nodeType === 1 && prevEl.querySelector && prevEl.querySelector('.dot') ? 0.8
-          : FN.test(pw) ? 4
-          : /(에|을|를|로)$/.test(pw) && /^(관한|대한|따른|관하여|대하여|의한|위한|통한|중심으로)/.test(nw) ? 4  // ("…에 | 관한" splits one phrase)
-          : /[가-힣]적$/.test(pw) && /^[가-힣]/.test(nw) ? 4  // ("정치적 | 중립성": a modifier stays with its noun)
-          : /[가-힣](의|와|과|및|에서|으로|로|를|을|는|은|에|이|가)$/.test(pw) ? 0.3  // (after a particle: where Korean breaks best)
-          : /^[A-Z(]/.test(pw) && /^[A-Z(]/.test(nw) ? 2.5
+          : /^\(/.test(nw) ? -5
+          : /[,;:)]$/.test(pw) ? 0.3
+          : /·$/.test(pw) || prevEl && prevEl.nodeType === 1 && prevEl.querySelector && prevEl.querySelector('.dot') ? 0
+          : /^(of|the|a|an|for|to|on|in|at|by|with|from|under)$/i.test(pw) ? 2.5
+          : FN.test(pw) ? 0.8
+          : /(에|을|를|로)$/.test(pw) && /^(관한|대한|따른|관하여|대하여|의한|위한|통한|중심으로)/.test(nw) ? 3  // ("…에 | 관한" splits one phrase)
+          : /[가-힣]적$/.test(pw) && /^[가-힣]/.test(nw) ? 3  // ("정치적 | 중립성": a modifier stays with its noun)
+          : /[가-힣](의|와|과|및|에서|으로|로|를|을|는|은|에|이|가)$/.test(pw) ? 0.2
           : /^\d/.test(pw) && /^[a-z가-힣]/.test(nw) ? 6
-          : 1;
+          : 0.5;
       });
       el.setAttribute('style', keep);
       // the fewest lines first, then the least awkward breaks
@@ -707,7 +711,7 @@
           }
           else if (j > 0 && !cands[j - 1].b) {  // the last line: one word (or one unbreakable piece) alone is the worst
             var words = 1; for (var q = j; q < m; q++) if (!cands[q].b) words++;
-            if (words === 1) p += 5;
+            if (words === 1) p += 30;  // (never, while any other way fits)
           }
           var l = best[j].l + 1;
           if (!b || l < b.l || l === b.l && p < b.p - 1e-6) b = { l: l, p: p, j: j };

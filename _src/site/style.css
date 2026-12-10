@@ -1047,3 +1047,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .card { grid-template-columns: 208px minmax(0, 1fr); column-gap: 28px; }
   .h-wrap .h, #view-en .h-wrap .h { font-size: 1.375rem; }
 }
+
+/* the name never breaks: "Yohan Ahn" on one line on the narrowest phone too */
+.view .name { white-space: nowrap; }
+@media (max-width: 360px) { #view-en .name { font-size: 11.2vw; } }
