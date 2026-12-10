@@ -1313,9 +1313,6 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 }
 @media (min-width: 1024px) { .fields-label, #view-en .fields-label { font-size: 0.8125rem; } #view-ko .fields-label { font-size: 0.9375rem; } }
 @media (max-width: 520px) { .fields-block, .fields-block:not(#x) { margin-top: 30px; } }
-/* the English welcome on a phone: flush left, words never split (justified, a line of seven or eight words opened holes
-   between them and split one word in three lines); a wider screen keeps it justified, as a printed letter is */
-@media (max-width: 760px) { .welcome p { text-align: left; hyphens: manual; -webkit-hyphens: manual; } }
 
 /* ---------- the hero's backdrop, quieter (2026-12-10): the forest is the hero's air, not a second picture ----------
    softly out of focus and a little deeper under the veil, so the portrait (the one sharp picture) and the name lead; the

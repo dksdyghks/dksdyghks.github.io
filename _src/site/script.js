@@ -621,6 +621,18 @@
           el.style.fontSize = (fs * s).toFixed(2) + 'px';
           if (lines(el).length === 1) return;
         }
+        // (12.10, the owner: a short title is not left on two lines for want of a hair: at the smallest size allowed, the
+        // letters a little closer, up to 0.035em in English, 0.04em in Korean, before it is given two lines)
+        el.style.fontSize = '';
+        for (var t2 = 0.015; t2 <= (en ? 0.035 : 0.04) + 1e-9; t2 += 0.005) {
+          el.style.letterSpacing = (base - t2).toFixed(3) + 'em';
+          for (s = Math.max(lo, Math.floor(room(el) / natural(el) * 1000) / 1000); s >= lo; s -= 0.005) {
+            el.style.fontSize = (fs * s).toFixed(2) + 'px';
+            if (lines(el).length === 1) return;
+            if (s - 0.005 < lo) break;
+          }
+          el.style.fontSize = '';
+        }
         el.style.letterSpacing = ''; el.style.fontSize = '';
         // where it cannot, a word that only just misses the first line is brought up to it, a hair smaller (down to 96%):
         // the first line runs full rather than stop short ("…헌법재판소의 해석과 | 일본 사례", not "…헌법재판소의 | 해석과 일본 사례")
@@ -786,7 +798,7 @@
     // (so on a phone, where a line holds a few words and one sent down leaves a gap; on a wider page a title keeps its
     // phrases whole and breaks before "for", "of", "on": "…Election Commission | for…")
     var ART = /^(the|a|an)$/i, LW = /^(of|the|a|an|for|to|on|in|at|by|with|from|under|into|within|between|regarding)$/i;
-    var little = function (w) { return (PHONE.matches ? ART : LW).test(w); };
+    var little = function (w) { return !PHONE.matches && LW.test(w); };  // (12.10, the owner: on a phone "the" goes up with the line too, "…Conducted by the | National Election Commission")
     function tpen(c) {
       var pw = c.pw || '', nw = c.nw || '';
       if (c.b) return c.pen;
