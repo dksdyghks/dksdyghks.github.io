@@ -211,10 +211,10 @@ AWARDS = [((2024, 5, 16), '최우수 논문상', '이화여자대학교 법학�
 
 BUCKET = [  # Cleared Bucket List (the Korean page only), newest clear first as every list on the page: (ko goal, en goal, ko detail, en detail, log)
     ('사랑하는 사람과 결혼하기', 'Marry the love of my life', '💍 2026. 12. 5.', '💍 Dec 5, 2026', None),
-    ('20대 박사학위 취득하기', 'Pursue a PhD in my 20s', '🎓 2026. 8. 18. · 만 29세도 20대', '🎓 Aug 18, 2026 · 29 still counts', None),
+    ('20대에 박사학위 취득하기', 'Pursue a PhD in my 20s', '🎓 2026. 8. 18. · 만 29세도 20대', '🎓 Aug 18, 2026 · 29 still counts', None),
     ('겨울에 몽골 여행 떠나기', 'Travel to Mongolia in winter', '🐪 2026. 2. 12.~19.', '🐪 Feb 12 ~ 19, 2026', None),
     # (cleared at the first finish, 2024; its log runs newest first too, each race by its year alone: "2024년 춘천마라톤")
-    ('마라톤 풀코스 완주하기', 'Finish a full marathon', None, None,
+    ('풀코스 마라톤 완주하기', 'Finish a full marathon', None, None,
      [('JTBC서울마라톤', 'JTBC Seoul Marathon', 2025, '4:23:36'),
       ('공주백제마라톤', 'Gongju Baekje Marathon', 2025, '4:25:51'),
       ('춘천마라톤', 'Chuncheon Marathon', 2024, '5:18:01')]),

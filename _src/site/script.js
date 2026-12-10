@@ -673,14 +673,14 @@
       if (!el.offsetParent || !/^(block|list-item|flow-root)$/.test(getComputedStyle(el).display)) return;
       var n0 = lines(el).length; if (n0 < 2) return;
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, k, r, plans = [];
-      // a title's lines run full: a line ends short of the edge only to spare a lone last word, a line ending on "for" or "of",
-      // or a phrase torn in two (a meta line, more often broken, is freer to stop short at its natural places)
+      // a title's lines run full: a line ends short of the edge only to spare a lone last word, a line ending on "the",
+      // or a term torn in two (a meta line, more often broken, is freer to stop short at its natural places)
       var sw = 12;
       var ls = function (k) { el.style.letterSpacing = k ? (base - 0.01 * k).toFixed(3) + 'em' : ls0; };
       // a plan is made at the normal spacing and a hair or two tighter; the fewest lines win, then the most natural breaks.
       // Each is checked once set; one that does not come out as measured (a fraction of a pixel) gives way to the next.
-      // (a title's empty space is priced by its square, as a typesetter does: a little is nothing, a short line is dear, so a
-      // title breaks before "for" rather than after it, but never leaves "A Study" alone above the rest)
+      // (a title's empty space is priced by its square, as a typesetter does: a little is nothing, a short line is dear; but a
+      // word that fits stays up, and "A Study" is never left alone above the rest)
       var quad = el.matches(SEL + ', .edu-school, .bk-paper') && !!el.closest('#view-en');
       // an English title may also be set a hair smaller (97%) where that lets it break by its sense, or saves a line
       var fs0 = el.style.fontSize, sz = function (f) { el.style.fontSize = f === 1 ? fs0 : (fs * f) + 'px'; };
@@ -696,18 +696,33 @@
       var named = quad ? !el.matches('.edu-ttl') : !!el.closest('#view-en') && /Society of/.test(el.textContent);
       // (on a phone a venue line may be set a hair smaller, only where that keeps the society's name whole in no more lines)
       if (!quad && named && PHONE.matches) vars.push([2, 0.97, 1.5, 1], [2, 0.94, 3, 1]);
-      vars.forEach(function (v) {
+      // (each setting's one-line length, so a plan knows how much tighter the tightest one sets it)
+      var one = function () { var k0 = el.getAttribute('style') || '', rg = document.createRange(); el.style.width = 'max-content'; el.style.maxWidth = 'none'; el.style.flex = 'none';
+        rg.selectNodeContents(el); var w = rg.getBoundingClientRect().width; el.setAttribute('style', k0); return w; };
+      // (not the settings that only stand where they save a line)
+      var wl = vars.map(function (v) { ls(v[0]); sz(v[1]); return quad ? one() : 1; }), wmin = Math.min.apply(null, wl.filter(function (x, i) { return !vars[i][3]; }));
+      vars.forEach(function (v, vi) {
         ls(v[0]); sz(v[1]);
         [false, true].forEach(function (keepNames) {
           if (keepNames && !named) return;
-          r = plan(el, cs, sw, quad, keepNames); if (r && r.l <= n0 + (keepNames ? 1 : 0) - (v[3] || 0)) { r.k = v[0]; r.f = v[1]; r.p += v[2]; r.keep = keepNames; plans.push(r); }
+          r = plan(el, cs, sw, quad, keepNames, wl[vi] / wmin); if (r && r.l <= n0 + (keepNames ? 1 : 0) - (v[3] || 0)) { r.k = v[0]; r.f = v[1]; r.p += v[2]; r.keep = keepNames; r.v = vi; plans.push(r); }
         });
       });
       // (the name kept whole is worth a line more and a little less even setting, not a line left nearly empty)
       var norm = plans.filter(function (x) { return !x.keep; }).sort(function (a, b) { return a.l - b.l || a.p - b.p; });
       var kept = plans.filter(function (x) { return x.keep && norm[0] && x.bad < norm[0].bad; }).sort(function (a, b) { return a.l - b.l || a.p - b.p; });
       plans = kept.filter(function (x) { return quad ? x.p + 10 < norm[0].p : x.p - norm[0].p + 6 * (x.l - norm[0].l) < 14 * (norm[0].bad - x.bad); }).concat(norm);
-      for (var q = 0; q < plans.length; q++) { ls(plans[q].k); sz(plans[q].f); if (apply(el, plans[q])) return; }
+      for (var q = 0; q < plans.length; q++) {
+        ls(plans[q].k); sz(plans[q].f); if (apply(el, plans[q])) return;
+        // (a plan that does not come out as measured, a line a fraction of a pixel too long, is made again at its setting
+        // without the breaks that failed, once or twice, and takes its place among the rest)
+        var x = plans[q], v = vars[x.v]; if (!quad || x.keep || x.v === undefined || (x.tries || 0) >= 2) continue;
+        var ban = (x.ban || []).concat(x.cuts.map(function (c) { return c.g; }));
+        r = plan(el, cs, sw, quad, false, wl[x.v] / wmin, ban);
+        if (r && r.l <= n0 - (v[3] || 0)) { r.k = v[0]; r.f = v[1]; r.p += v[2]; r.v = x.v; r.ban = ban; r.tries = (x.tries || 0) + 1;
+          for (var q2 = q + 1; q2 < plans.length && (plans[q2].l < r.l || plans[q2].l === r.l && plans[q2].p <= r.p); q2++);
+          plans.splice(q2, 0, r); }
+      }
       ls(0); sz(1);
     }
     function apply(el, best) {
@@ -728,24 +743,25 @@
       if (lines(el).length !== fin.l - moved) { mine.reverse().forEach(undo); return false; }
       made = made.concat(mine); dots(el); return true;
     }
-    // an English title breaks where its sense does: before "for", "of", "and" (a phrase starts there) or after a colon; not
-    // after a little word ("…Prerequisite for |"), nor inside "due to", nor between two words that make one name or one
-    // thing ("Election | Management Bodies", "the Space | Liability Act") while another way fits in as many lines
-    var LW = /^(of|the|a|an|for|to|on|in|at|by|with|from|under|into|within|between|regarding)$/i;
-    // A title's lines run full, as a printed title's do: a line ends short of the edge only to keep a little word ("for", "of",
-    // "to") with what follows it, or a name ("National Election Commission") or a quoted term whole. A line stopped short at a
-    // phrase's start is no better than one that runs on: on a phone, a stack of half-empty lines reads as broken.
+    // An English title's lines run full, as text does: a word that fits on a line stays up on it ("…Interpretation on |",
+    // "…Korea’s National |", "…Election Law for |"), never sent down to start the next one. A line ends short of the edge only
+    // where it must: not on "the" or "a" ("…under the | Act"), nor inside "due to" or a quoted term (‘Supervision and Order’);
+    // after a colon (the title's own two halves); or to spare one word alone on the last line.
+    // (so on a phone, where a line holds a few words and one sent down leaves a gap; on a wider page a title keeps its
+    // phrases whole and breaks before "for", "of", "on": "…Election Commission | for…")
+    var ART = /^(the|a|an)$/i, LW = /^(of|the|a|an|for|to|on|in|at|by|with|from|under|into|within|between|regarding)$/i;
+    var little = function (w) { return (PHONE.matches ? ART : LW).test(w); };
     function tpen(c) {
       var pw = c.pw || '', nw = c.nw || '';
       if (c.b) return c.pen;
-      if (LW.test(pw) || /^(due|according)$/i.test(pw) && /^to$/i.test(nw)) return 30;  // (never "…Prerequisite for |")
+      if (little(pw) || /^(due|according)$/i.test(pw) && /^to$/i.test(nw)) return 30;  // (never "…under the |")
       if (c.q) return 14;  // (inside ‘Supervision and Order’)
       if (c.nm) return 8;  // (inside "National Election Commission")
       if (/:$/.test(pw)) return -1;  // (after a colon: the title's own two halves)
       if (/[’']s?$/.test(pw)) return 2;  // ("Korea’s | National…")
       return 0;
     }
-    function plan(el, cs, sw, quad, keepNames) {
+    function plan(el, cs, sw, quad, keepNames, tol, ban) {
       // the room a line has: the element's own, or, for an item in a wrapping row, the row's
       var par = el.parentElement, pcs = getComputedStyle(par), box = /flex/.test(pcs.display) && !/column/.test(pcs.flexDirection) ? par : el, bcs = getComputedStyle(box);  // (a column of lines is no row)
       var W = box.clientWidth - parseFloat(bcs.paddingLeft) - parseFloat(bcs.paddingRight);
@@ -801,16 +817,26 @@
       el.setAttribute('style', keep);
       // the fewest lines first, then the least awkward breaks
       var m = cands.length, best = [{ l: 0, p: 0, j: -1, bad: 0 }];
+      // (a title on a phone is planned with a pixel to spare above its last line, so a line that only just fits as measured,
+      // and then does not as set, is not chosen over one that surely fits)
+      var edge = quad && PHONE.matches ? -1 : 0.5;
       var start = function (j) { return j === 0 ? X0 : cands[j - 1].xe; }, end = function (k) { return k === m + 1 ? X1 : cands[k - 1].xs; };
       for (var kk = 1; kk <= m + 1; kk++) {
-        var b = null;
+        var b = null; if (ban && kk <= m && ban.indexOf(cands[kk - 1].g) >= 0) { best[kk] = null; continue; }
         for (var j = 0; j < kk; j++) {
           if (!best[j]) continue;
-          var wdt = end(kk) - start(j); if (wdt > W + 0.5) continue;
+          var wdt = end(kk) - start(j); if (wdt > W + (kk <= m ? edge : 0.5)) continue;
           var p = best[j].p;
           if (kk <= m) {
             var sl = (W - wdt) / W;
             p += (quad ? tpen(cands[kk - 1]) + 40 * sl * sl : cands[kk - 1].pen + sl * sw);
+            // (a title's line that leaves room for the word after it, with what must go along with it ("the Act", a quoted
+            // term), sends that word down: dear, save after a colon or to spare a lone last word. Room set a hair smaller (97%)
+            // counts: the title is then set so, "…Error in Korea’s Military |")
+            if (quad && PHONE.matches && !cands[kk - 1].b && !/:$/.test(cands[kk - 1].pw)) {
+              var u = kk; while (u < m && tpen(cands[u]) >= 14) u++;
+              if (end(u + 1) - start(j) <= W * tol + edge) p += 20;
+            }
             var inner = 0; for (var q0 = j; q0 < kk - 1; q0++) if (!cands[q0].b) inner++;
             if (!inner && (j === 0 || !cands[j - 1].b) && !/\S\u00a0+\S/.test(full.slice(j ? cands[j - 1].g + 1 : 0, cands[kk - 1].g).trim())) p += 2;  // a line above the last holding one word alone ("Planning | and Legal…") reads as a stumble
           }
@@ -823,7 +849,7 @@
             var lw = (X1 - start(j)) / W; if (keepNames && lw < 0.3) p += 16 * (0.3 - lw) / 0.3;
           }
           // (a flaw: in a title, a line ending on a little word, "…under the |"; on a venue line, a society's name parted)
-          var l = best[j].l + 1, bad = best[j].bad + (kk <= m && (quad ? !cands[kk - 1].b && LW.test(cands[kk - 1].pw) : cands[kk - 1].nm) ? 1 : 0);
+          var l = best[j].l + 1, bad = best[j].bad + (kk <= m && (quad ? !cands[kk - 1].b && little(cands[kk - 1].pw) : cands[kk - 1].nm) ? 1 : 0);
           // (fewest lines first, then the least awkward breaks; where names are kept whole, the fewest names parted comes first)
           if (!b || (keepNames && bad !== b.bad ? bad < b.bad : l < b.l || l === b.l && p < b.p - 1e-6)) b = { l: l, p: p, j: j, bad: bad };
         }
