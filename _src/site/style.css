@@ -1120,7 +1120,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .c-role { font-family: var(--f-sans); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; color: #86672F; white-space: nowrap; }
 .c-role::before { content: "("; margin-left: 6px; }  /* ("Teaching (Assistant Professor)": a note on the heading, not a second item; the line under it is the one set off by dots) */
 .c-role::after { content: ")"; }
-#view-ko .c-role { margin-left: 8px; }  /* (in Korean the gold alone sets it apart: "강의 조교수") */
+#view-ko .c-role { font-size: 0.96875rem; }  /* (in Korean "조교수" stands alone where "강의" was, between their two sizes) */
 #view-ko .c-role::before, #view-ko .c-role::after { content: none; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .c-role { color: #D9B77A; } }
 :root[data-theme="dark"] .c-role { color: #D9B77A; }

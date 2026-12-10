@@ -151,12 +151,12 @@ TALKS = [  # newest first: (y,m,d, ko role, en role, ko title, ko venue, en titl
     (2025, 8, 28, '발표', 'Speaker', '우주법제의 헌법적 쟁점',
      '제7회 한국헌법학자대회(한국헌법학회 et al.)',
      'Constitutional Issues in Space Legislation of Korea',
-     '7th Conference of Korean Constitutional Scholars (Korean Constitutional Law Association et al.)'),
+     '7th Conference of Korean Constitutional Scholars, Korean Constitutional Law Association et al.'),
     (2025, 4, 19, '발표', 'Speaker', '위헌법률심판의 적법요건 판단에 관한 일고찰', '한국헌법판례연구학회 제149회 월례발표회',
      'Gatekeeping Constitutional Review: Admissibility in the Review of Statutes', '149th Monthly Meeting, Korean Society of Constitutional Case Law'),
     (2024, 8, 30, '발표', 'Speaker', '선거범죄로 인한 당선무효의 존립방안', '제6회 한국헌법학자대회(한국헌법학회 et al.)',
      'The Future of Invalidating Elected Candidates’ Seats for Electoral Crimes',
-     '6th Conference of Korean Constitutional Scholars (Korean Constitutional Law Association et al.)'),
+     '6th Conference of Korean Constitutional Scholars, Korean Constitutional Law Association et al.'),
     (2023, 6, 16, '토론', 'Discussant', '중대재해처벌법의 적용에서 항공분야의 특수성과 관련 법적 쟁점', '한국항공우주정책·법학회 제70회 학술대회',
      'Aviation Under the Serious Accidents Punishment Act',
      '70th Conference, Korean Society of Air & Space Law and Policy'),
@@ -549,9 +549,11 @@ def view(lang):
                       f'<span class="vh"> ({e("영어강의" if ko else "taught in English")})</span>')
             # in dictionary order: 가나다 in Korean, ABC in English (Hangul syllables sort in 가나다 order by code point)
             pills = ''.join(f'<li>{e(t)}{en_tag if j in TEACH_EN else ""}</li>' for j, t in sorted(enumerate(TEACHING[lang]), key=lambda x: x[1].casefold()))
-            # the post he teaches in, beside the heading, in the doctorate's gold ("강의 조교수", "Teaching (Assistant Professor)")
-            role = f'<span class="vh">, </span><span class="c-role">{"조교수" if ko else "Assistant Professor"}</span>'
-            courses = (f'<div class="courses"><div class="courses-top"><p class="courses-head">{e(L["teaching"])}{role}</p>'
+            # the post he teaches in, in the doctorate's gold: in Korean it stands alone where "강의" was ("조교수"; a screen
+            # reader still hears "강의, 조교수"), in English beside the heading ("Teaching (Assistant Professor)")
+            role = f'<span class="c-role">{"조교수" if ko else "Assistant Professor"}</span>'
+            head = f'<span class="vh">{e(L["teaching"])}, </span>{role}' if ko else f'{e(L["teaching"])}<span class="vh">, </span>{role}'
+            courses = (f'<div class="courses"><div class="courses-top"><p class="courses-head">{head}</p>'
                        f'<p class="courses-when">{summary}</p></div>{chart}<ul class="course-list">{pills}</ul>'
                        '</div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
