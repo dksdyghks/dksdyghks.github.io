@@ -209,11 +209,11 @@ LAUREL = ('<svg class="laurel" viewBox="0 0 32 32" aria-hidden="true"><g fill="c
 AWARDS = [((2024, 5, 16), '최우수 논문상', '이화여자대학교 법학전문대학원',
            'Best Paper Award', 'Ewha Womans University School of Law')]
 
-OTHER = [  # 기타, newest first: (date, ko title, ko detail, en title, en detail)
+OTHER = [  # 이정표 (Milestones), newest first: (date, ko title, ko detail, en title, en detail)
     ((2026, 12, 5), '💍 결혼', None, '💍 Married', None),
-    ((2025, 11, 2), 'JTBC서울마라톤', '풀코스(42.195km) · 4:23:36', 'JTBC Seoul Marathon', 'Full marathon (42.195 km) · 4:23:36'),
-    ((2025, 9, 28), '공주백제마라톤', '풀코스(42.195km) · 4:25:51', 'Gongju Baekje Marathon', 'Full marathon (42.195 km) · 4:25:51'),
-    ((2024, 10, 27), '춘천마라톤', '풀코스(42.195km) · 5:18:01', 'Chuncheon Marathon', 'Full marathon (42.195 km) · 5:18:01'),
+    ((2025, 11, 2), 'JTBC서울마라톤', '풀코스(42.195km) · 4:23:36', 'JTBC Seoul Marathon', '42.195 km · 4:23:36'),
+    ((2025, 9, 28), '공주백제마라톤', '풀코스(42.195km) · 4:25:51', 'Gongju Baekje Marathon', '42.195 km · 4:25:51'),
+    ((2024, 10, 27), '춘천마라톤', '풀코스(42.195km) · 5:18:01', 'Chuncheon Marathon', '42.195 km · 5:18:01'),
 ]
 
 # key provisions examined in the research: (group ko, group en, [(law ko, law en, article ko, article en, topic ko, topic en, [work keys])])
@@ -259,16 +259,16 @@ AUTHOR_ROLE = {'sole': ('단독', 'Sole author'), 'first': ('주저자', 'First 
 
 LABELS = {
     'ko': dict(intro='소개', teaching='강의', education='학력', affiliation='경력', theses='학위논문',
-               papers='연구논문', projects='연구과제·보고서', talks='학술대회 발표·토론', awards='수상', other='기타',
+               papers='연구논문', projects='연구과제·보고서', talks='학술대회 발표·토론', awards='수상', other='이정표',
                nav_talks='학술대회', nav_projects='연구과제', lang='언어', contents='목차', fields='연구분야'),
     'en': dict(intro='Introduction', teaching='Teaching', education='Education', affiliation='Career', theses='Theses',
-               papers='Journal Articles', projects='Research Projects & Reports', talks='Presentations', awards='Awards', other='Personal',
+               papers='Journal Articles', projects='Research Projects & Reports', talks='Presentations', awards='Awards', other='Milestones',
                nav_talks='Presentations', nav_projects='Projects', lang='Language', contents='Contents', fields='Research Fields'),
 }
 
 # the small English line over each Korean section title
 H_EN = dict(education='Education', affiliation='Career', papers='Journal Articles', projects='Research Projects',
-            talks='Presentations', awards='Awards', other='Personal')
+            talks='Presentations', awards='Awards', other='Milestones')
 
 # ---------------------------------------------------------------- render
 DOI = {
@@ -494,7 +494,8 @@ def view(lang):
         if th:
             th = f'<div class="edu-theses">{th}</div>'
         dep = f' <span class="edu-dept">{e(dept)}</span>' if dept else ''  # Korean page only
-        deg_line = '<span class="dot" aria-hidden="true"> · </span>'.join(e(d) for d, _ in degs)
+        deg_line = '<span class="dot" aria-hidden="true"> · </span>'.join(
+            f'<span class="deg-top">{e(d)}</span>' if d in ('법학박사', 'Ph.D. in Law') else e(d) for d, _ in degs)  # the doctorate, in gold
         mark = f'<span class="tl-mark">{EDU_MARKS[gi]}</span>' if gi < len(EDU_MARKS) and EDU_MARKS[gi] else ''
         if gi == 0 and EDU_TOP:
             mark += f'<span class="tl-mark tl-start" aria-hidden="true">{EDU_TOP}</span>'

@@ -1028,3 +1028,22 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (max-width: 760px) {
   #view-en :is(.edu, [id$="affiliation"]) :is(.inst-t > .ttl, .edu-school) { font-size: 1rem; letter-spacing: -0.012em; }
 }
+/* the second name line: a clear step below the name (the flag no longer touches 안요환's last stroke), and on the English
+   page 안요환 large enough to read as a name, not a caption: Hangul at a Latin cap's size looks a size smaller */
+.name-alt { margin-top: 20px; }
+#view-en .name-alt { font-size: 1.125rem; letter-spacing: 0.34em; }
+@media (min-width: 1024px) { .name-alt { margin-top: 26px; } #view-en .name-alt { font-size: 1.3125rem; } }
+@media (max-width: 760px) { .name-alt { margin-top: 14px; } #view-en .name-alt { font-size: 1rem; letter-spacing: 0.3em; } }
+
+/* 법학박사 · Ph.D. in Law: a quiet gold, the site's gilt deepened to read on the paper (no foil, no extra weight) */
+.deg-top { color: #94733A; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .deg-top { color: #D9B77A; } }
+:root[data-theme="dark"] .deg-top { color: #D9B77A; }
+@media print { .deg-top { color: inherit; } }
+/* a wide screen: every section title on one line in its column ("Journal Articles 18", "학술대회 발표·토론"), except
+   "Research Projects & Reports", which takes two at its natural break */
+@media (min-width: 1200px) { .card { grid-template-columns: 228px minmax(0, 1fr); column-gap: 48px; } }
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .card { grid-template-columns: 208px minmax(0, 1fr); column-gap: 28px; }
+  .h-wrap .h, #view-en .h-wrap .h { font-size: 1.375rem; }
+}
