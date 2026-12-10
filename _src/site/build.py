@@ -172,7 +172,10 @@ ORGS = [  # (logo file in logos/, ko name, en name, website)
     ('afa.png', '공군사관학교', 'Republic of Korea Air Force Academy', 'https://rokaf.airforce.mil.kr/afa/index.do'),
     ('na.png', '국회', 'National Assembly', 'https://www.assembly.go.kr/'),
 ]
-LOGO_SCALE = {'uq.svg': 1.16, 'afa.png': 0.82, 'nec.png': 1.14, 'nabo.svg': 0.9}  # (the eye, not the file: each mark at one visual size)
+# (the eye, not the file: each mark at one visual size. Measured: a mark's box, how much of it is ink and how dark; a dense
+# navy disc (연세, 예산정책처) reads larger than a pale seal or line drawing of the same box (서강, 공사, 선관위), so it is set smaller)
+LOGO_SCALE = {'yonsei.svg': 0.86, 'uq.svg': 1.07, 'nabo.svg': 0.88, 'nars.png': 0.98, 'nec.png': 1.13, 'sogang.png': 1.05,
+              'afa.png': 1.11, 'na.png': 1.34}
 def inst_logo(name, ko):
     """the small logo tile before a school's or a post's name (empty for an institution without one)"""
     for f, k, en, u in ORGS:
@@ -198,13 +201,11 @@ PREAMBLE = ('유구한 역사와 전통에 빛나는 우리 대한국민은 3ㆍ
     '민생활의 균등한 향상을 기하고 밖으로는 항구적인 세계평화와 인류공영에 이바지함으로써 우리들과 우리들의 자손의 안전과 자유와 행'
     '복을 영원히 확보할 것을 다짐하면서 1948년 7월 12일에 제정되고 8차에 걸쳐 개정된 헌법을 이제 국회의 의결을 거쳐 국민'
     '투표에 의하여 개정한다.')  # as published in 국가법령정보센터 (middle dots are ㆍ)
-LAUREL = ('<svg class="laurel" viewBox="0 0 32 32" aria-hidden="true"><g fill="currentColor">'
-    '<path d="M16 29c-4.6-1.2-8.6-4.6-10.3-9.3-1.2-3.4-1-7.2.6-10.4l.9.4c-1.5 3-1.7 6.6-.6 9.7 1.6 4.4 5.3 7.6 9.6 8.7z"/>'
-    '<path d="M16 29c4.6-1.2 8.6-4.6 10.3-9.3 1.2-3.4 1-7.2-.6-10.4l-.9.4c1.5 3 1.7 6.6.6 9.7-1.6 4.4-5.3 7.6-9.6 8.7z"/>'
-    + ''.join(f'<ellipse cx="{x}" cy="{y}" rx="{rx}" ry="{ry}" transform="rotate({a} {x} {y})"/><ellipse cx="{32 - x}" cy="{y}" rx="{rx}" ry="{ry}" transform="rotate({-a} {32 - x} {y})"/>'
-              for x, y, rx, ry, a in ((5.2, 9.6, 1.3, 2.6, -20), (4.6, 14.6, 1.3, 2.7, -50), (5.9, 19.6, 1.3, 2.7, -70), (9, 23.8, 1.3, 2.7, -95),
-                                      (8.4, 11.3, 1.1, 2.2, 25), (8.4, 16.6, 1.1, 2.2, 5), (10.6, 21.4, 1.1, 2.2, -20)))
-    + '</g></svg>')  # a small gold laurel before an award
+LAUREL = ('<svg class="laurel" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.67"'
+    ' stroke-linecap="round" stroke-linejoin="round"><g transform="translate(12 12.4) scale(.9) translate(-12 -12)">'
+    '<path d="M11.6 20.8C7.2 19.9 4.4 16.4 4.4 12c0-1.9.5-3.7 1.4-5.2"/><path d="M11.6 20.8C7.2 19.9 4.4 16.4 4.4 12c0-1.9.5-3.7 1.4-5.2" transform="matrix(-1 0 0 1 24 0)"/>'
+    '<path d="M5.3 16.4Q1.39 17.99 0.53 13.86Q4.44 12.27 5.3 16.4"/><path d="M18.7 16.4Q19.56 12.27 23.47 13.86Q22.61 17.99 18.7 16.4"/><path d="M4.4 11.4Q0.49 10.29 2.28 6.65Q6.19 7.76 4.4 11.4"/><path d="M19.6 11.4Q17.81 7.76 21.72 6.65Q23.51 10.29 19.6 11.4"/><path d="M8.6 19.6Q6.74 22.85 3.87 20.43Q5.74 17.18 8.6 19.6"/><path d="M15.4 19.6Q18.26 17.18 20.13 20.43Q17.26 22.85 15.4 19.6"/><path d="M5.7 6.9Q3.58 4 6.81 2.44Q8.93 5.34 5.7 6.9"/><path d="M18.3 6.9Q15.07 5.34 17.19 2.44Q20.42 4 18.3 6.9"/>'
+    '</g></svg>')  # a small gold laurel before an award: a line icon like the rest (the same 24 grid and weight), in the gold kept for honours
 
 AWARDS = [((2024, 5, 16), '최우수 논문상', '이화여자대학교 법학전문대학원',
            'Best Paper Award', 'Ewha Womans University School of Law')]
@@ -337,15 +338,16 @@ THESIS_URL = {
 KCI = {'법조': 'excellent', '군사과학논집': 'other', 'Ewha Law Review': 'other'}
 KCI_TXT = {'excellent': ('KCI 우수등재', 'KCI Excellent Accredited'), 'listed': ('KCI 등재', 'KCI Accredited'), 'other': ('', '')}  # non-KCI journals carry no label
 
-LINK_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>'
+LINK_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>'
 
 MAIL = 'yhahn0128@sogang.ac.kr'
 MAIL_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>'
-ROCKET = ('<svg class="rocket" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">'  # the back-to-top button: a small launcher
-          '<path class="flame" d="M10.1 18.4h3.8c0 2.4-1.1 3.9-1.9 5-.8-1.1-1.9-2.6-1.9-5z"/>'
-          '<path fill="currentColor" d="M8 12.6l-3.1 3.3V18.3L8 17.1zM16 12.6l3.1 3.3V18.3L16 17.1z"/>'
-          '<path fill="currentColor" d="M12 1.8c2.7 2.1 4.2 5.2 4.2 8.9v6.6H7.8v-6.6c0-3.7 1.5-6.8 4.2-8.9z"/>'
-          '<circle class="win" cx="12" cy="9.6" r="1.8"/><rect fill="currentColor" x="9.7" y="17.3" width="4.6" height="1.5" rx=".5"/></svg>')
+ROCKET = ('<svg class="rocket" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor"'
+          ' stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'  # the back-to-top button: a small launcher, in line
+          '<path class="flame" stroke="none" d="M10.1 18.4h3.8c0 2.4-1.1 3.9-1.9 5-.8-1.1-1.9-2.6-1.9-5z"/>'
+          '<path d="M12 2.6c2.4 1.9 3.8 4.8 3.8 8.3v5.8H8.2v-5.8c0-3.5 1.4-6.4 3.8-8.3z"/>'
+          '<path d="M8.2 12.3 5.4 15.2v2.7l2.8-1.2M15.8 12.3l2.8 2.9v2.7l-2.8-1.2"/>'
+          '<circle class="win" cx="12" cy="9.7" r="1.7"/><path d="M10.4 19.2h3.2"/></svg>')
 GLOBE = '<svg class="globe" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>'
 
 
