@@ -5041,6 +5041,9 @@ const canShareFiles = () => { try { return !!(navigator.canShare && navigator.ca
 async function shareSheet(f) {
   const marks = (await loadMarks(f.id).catch(() => [])).filter((m) => !m.del).length;
   const send = canShareFiles(), touch = matchMedia('(pointer: coarse)').matches;
+  // 인쇄 through the share sheet only on an iPhone or iPad, whose share sheet has 프린트; an Android share sheet offers apps, not a
+  // printer (and its browser cannot show a PDF), so there the pages are printed from this page (printPages)
+  const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   let want = marks ? 'marks' : 'orig';
   const made = {};   // the PDFs made so far: { marks: Promise, orig: Promise }
   const prep = (v) => (made[v] ||= makePdf(f, v === 'marks'));
@@ -5073,16 +5076,62 @@ async function shareSheet(f) {
       return;
     } finally { delete box.dataset.busy; b.classList.remove('busy'); }
     const { file, note } = got;
-    if (act === 'send' || (act === 'print' && touch && send)) {   // on a phone or tablet, 인쇄 is in the share sheet
+    if (act === 'send' || (act === 'print' && touch && send && apple)) {   // on an iPhone or iPad, 인쇄 is in the share sheet
       try { await navigator.share({ files: [file], title: stem(f.name) }); closeSheet(); if (note) toast(note, 5000); }
       catch (err) { if (err && err.name === 'NotAllowedError') toast('PDF가 준비됐습니다. 한 번 더 눌러 주세요'); }
       return;
     }
     if (act === 'save') { saveFile(file); closeSheet(); toast(note || '저장했습니다', note ? 5000 : 2600); return; }
-    const url = URL.createObjectURL(file);   // print
+    if (touch) { closeSheet(); printPages(file, note); return; }   // print, on a phone or tablet (Android): from this page
+    const url = URL.createObjectURL(file);   // print, on a computer: the PDF in its own window, with the browser's 인쇄
     if (win) win.location = url; else window.open(url, '_blank');
     closeSheet(); if (note) toast(note, 5000);
   };
+}
+
+// 인쇄 on a phone or tablet whose share sheet has no printer (Android): each page is drawn as a picture (marks included: they
+// are printable annotations) into a part of this page that only shows in print, and the browser's own 인쇄 opens on it (a
+// printer, or 'PDF로 저장'). The pictures stay until the next 인쇄 or a few minutes after the print screen closes: a phone's
+// browser may lay the pages out for the printer after print() has already returned
+let printJob = null;
+function dropPrint() {
+  const box = $('.print-pages'); if (box) { box.querySelectorAll('img').forEach((i) => URL.revokeObjectURL(i.src)); box.remove(); }
+  const st = $('style[data-print-pages]'); if (st) st.remove();
+  document.documentElement.classList.remove('printing');
+}
+async function printPages(file, note) {
+  if (printJob) { toast('인쇄할 쪽을 준비하고 있습니다'); return; }
+  printJob = { at: Date.now() }; clearTimeout(printPages.t); dropPrint();
+  const box = el('div', 'print-pages'); box.setAttribute('aria-hidden', 'true');
+  let doc = null;
+  try {
+    toast('인쇄할 쪽을 준비하는 중…', 30000);
+    const pdfjs = await pdfkit.lib();
+    doc = await pdfkit.openBytes(new Uint8Array(await file.arrayBuffer()));
+    const N = doc.numPages, dpi = N > 80 ? 120 : N > 30 ? 150 : 200;   // (sharp text, without a long book filling the phone's memory)
+    for (let n = 1; n <= N; n++) {
+      if (N > 2) toast(`인쇄할 쪽을 준비하는 중… ${n}/${N}`, 30000);
+      const pg = await doc.getPage(n), vp = pg.getViewport({ scale: dpi / 72 });
+      const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      await pg.render({ canvasContext: ctx, viewport: vp, intent: 'print', annotationMode: pdfjs.AnnotationMode.ENABLE }).promise;
+      const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9));
+      c.width = c.height = 0; pg.cleanup();
+      if (!blob) throw new Error('no picture');
+      const img = el('img'); img.alt = ''; img.src = URL.createObjectURL(blob); box.appendChild(img);
+    }
+  } catch (e) {
+    box.querySelectorAll('img').forEach((i) => URL.revokeObjectURL(i.src));
+    printJob = null; toast(e && e.name === 'PasswordException' ? '암호가 걸린 PDF는 여기서 인쇄할 수 없습니다 · 저장하기로 받아 인쇄해 주세요' : '인쇄할 쪽을 만들지 못했습니다 · 저장하기로 받아 인쇄해 주세요', 5000);
+    return;
+  } finally { if (doc) doc.destroy().catch(() => {}); }
+  document.head.appendChild(el('style', null, '@page { margin: 0; }')).dataset.printPages = '';
+  document.body.appendChild(box); document.documentElement.classList.add('printing');
+  await Promise.all([...box.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
+  hideToast(); printJob = null;
+  addEventListener('afterprint', () => { clearTimeout(printPages.t); printPages.t = setTimeout(dropPrint, 300000); }, { once: true });
+  window.print();
+  if (note) toast(note, 5000);
 }
 
 /* ---------- marks: this device first, then the server ---------- */

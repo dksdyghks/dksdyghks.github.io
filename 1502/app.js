@@ -1,28 +1,28 @@
 // 책장 — a private PDF library and reader for one owner, on every device.
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
-import * as api from './api.js?v=9aba9941d5';
-import * as store from './store.js?v=9aba9941d5';
-import * as pdfkit from './pdfkit.js?v=9aba9941d5';
-import * as A from './analyze.js?v=9aba9941d5';
-import { Reader, gradeSVG, penDraw, readOrder } from './reader.js?v=9aba9941d5';
-import * as naming from './naming.js?v=9aba9941d5';
-import * as cases from './cases.js?v=9aba9941d5';
-import * as laws from './laws.js?v=9aba9941d5';
-import * as papers from './papers.js?v=9aba9941d5';
-import * as research from './research.js?v=9aba9941d5';
-import * as biblio from './biblio.js?v=9aba9941d5';
-import * as bills from './bills.js?v=9aba9941d5';
-import * as kci from './kci.js?v=9aba9941d5';
-import * as moleg from './moleg.js?v=9aba9941d5';
-import * as rules from './rules.js?v=9aba9941d5';
-import * as precq from './precq.js?v=9aba9941d5';
-import * as kciq from './kciq.js?v=9aba9941d5';
-import * as pfind from './pfind.js?v=9aba9941d5';
-import * as ccnews from './ccnews.js?v=9aba9941d5';
-import * as verify from './verify.js?v=9aba9941d5';
-import * as write from './write.js?v=9aba9941d5';
-import * as bulk from './bulksave.js?v=9aba9941d5';
+import * as api from './api.js?v=d2f98963e7';
+import * as store from './store.js?v=d2f98963e7';
+import * as pdfkit from './pdfkit.js?v=d2f98963e7';
+import * as A from './analyze.js?v=d2f98963e7';
+import { Reader, gradeSVG, penDraw, readOrder } from './reader.js?v=d2f98963e7';
+import * as naming from './naming.js?v=d2f98963e7';
+import * as cases from './cases.js?v=d2f98963e7';
+import * as laws from './laws.js?v=d2f98963e7';
+import * as papers from './papers.js?v=d2f98963e7';
+import * as research from './research.js?v=d2f98963e7';
+import * as biblio from './biblio.js?v=d2f98963e7';
+import * as bills from './bills.js?v=d2f98963e7';
+import * as kci from './kci.js?v=d2f98963e7';
+import * as moleg from './moleg.js?v=d2f98963e7';
+import * as rules from './rules.js?v=d2f98963e7';
+import * as precq from './precq.js?v=d2f98963e7';
+import * as kciq from './kciq.js?v=d2f98963e7';
+import * as pfind from './pfind.js?v=d2f98963e7';
+import * as ccnews from './ccnews.js?v=d2f98963e7';
+import * as verify from './verify.js?v=d2f98963e7';
+import * as write from './write.js?v=d2f98963e7';
+import * as bulk from './bulksave.js?v=d2f98963e7';
 
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
@@ -3134,7 +3134,7 @@ async function casesView(box, q, live, commit = () => {}) {
     courtSec.insertAdjacentHTML('afterend', lawSec('acrc', '행정심판 재결례 <small>국민권익위 온라인행정심판</small>').replace('<div class="list law-list"></div>', '<div class="aj-wrap" hidden><section data-sec="acrc-in"></section></div>'));
     st.left++;
     const slot = $('[data-sec="acrc"]', box), wrap = $('.aj-wrap', slot), inner = $('[data-sec="acrc-in"]', slot);
-    import('./adjud.js?v=9aba9941d5').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
+    import('./adjud.js?v=d2f98963e7').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
       n = Number(n) || 0;
       if (!live() || !slot.isConnected) { done(0); return; }
       const said = !inner.hidden && !!inner.textContent.trim();   // (rows, or the line on what it could not reach)
@@ -3216,7 +3216,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       casesLink($('.x-cases', box), key ? q : law.full, null, live, law);
       shown();
       // 국회입법조사처's reports that name this law in their titles (the law itself, not its 시행령 or 규칙)
-      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=9aba9941d5').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
+      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=d2f98963e7').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
       if (key !== '헌법') ruleSecs(box, law.full.replace(/\s*(?:시행령|시행규칙)$/, ''), live);
     });
     return;
@@ -5021,7 +5021,7 @@ async function makePdf(f, withMarks) {
   if (withMarks) {
     const list = (await loadMarks(f.id)).filter((m) => !m.del);
     if (list.length) {
-      try { const { buildAnnotatedPdf } = await import('./annot.js?v=9aba9941d5'); out = await buildAnnotatedPdf(out, list); }
+      try { const { buildAnnotatedPdf } = await import('./annot.js?v=d2f98963e7'); out = await buildAnnotatedPdf(out, list); }
       catch (e) {
         // a locked file cannot take annotations: draw its pages with the marks into a new PDF instead
         try { out = await pdfkit.flattenWithMarks(out, list); note = '잠긴 PDF라 쪽을 그림으로 바꿔 표시와 함께 만들었습니다'; }
@@ -5041,6 +5041,9 @@ const canShareFiles = () => { try { return !!(navigator.canShare && navigator.ca
 async function shareSheet(f) {
   const marks = (await loadMarks(f.id).catch(() => [])).filter((m) => !m.del).length;
   const send = canShareFiles(), touch = matchMedia('(pointer: coarse)').matches;
+  // 인쇄 through the share sheet only on an iPhone or iPad, whose share sheet has 프린트; an Android share sheet offers apps, not a
+  // printer (and its browser cannot show a PDF), so there the pages are printed from this page (printPages)
+  const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   let want = marks ? 'marks' : 'orig';
   const made = {};   // the PDFs made so far: { marks: Promise, orig: Promise }
   const prep = (v) => (made[v] ||= makePdf(f, v === 'marks'));
@@ -5073,16 +5076,62 @@ async function shareSheet(f) {
       return;
     } finally { delete box.dataset.busy; b.classList.remove('busy'); }
     const { file, note } = got;
-    if (act === 'send' || (act === 'print' && touch && send)) {   // on a phone or tablet, 인쇄 is in the share sheet
+    if (act === 'send' || (act === 'print' && touch && send && apple)) {   // on an iPhone or iPad, 인쇄 is in the share sheet
       try { await navigator.share({ files: [file], title: stem(f.name) }); closeSheet(); if (note) toast(note, 5000); }
       catch (err) { if (err && err.name === 'NotAllowedError') toast('PDF가 준비됐습니다. 한 번 더 눌러 주세요'); }
       return;
     }
     if (act === 'save') { saveFile(file); closeSheet(); toast(note || '저장했습니다', note ? 5000 : 2600); return; }
-    const url = URL.createObjectURL(file);   // print
+    if (touch) { closeSheet(); printPages(file, note); return; }   // print, on a phone or tablet (Android): from this page
+    const url = URL.createObjectURL(file);   // print, on a computer: the PDF in its own window, with the browser's 인쇄
     if (win) win.location = url; else window.open(url, '_blank');
     closeSheet(); if (note) toast(note, 5000);
   };
+}
+
+// 인쇄 on a phone or tablet whose share sheet has no printer (Android): each page is drawn as a picture (marks included: they
+// are printable annotations) into a part of this page that only shows in print, and the browser's own 인쇄 opens on it (a
+// printer, or 'PDF로 저장'). The pictures stay until the next 인쇄 or a few minutes after the print screen closes: a phone's
+// browser may lay the pages out for the printer after print() has already returned
+let printJob = null;
+function dropPrint() {
+  const box = $('.print-pages'); if (box) { box.querySelectorAll('img').forEach((i) => URL.revokeObjectURL(i.src)); box.remove(); }
+  const st = $('style[data-print-pages]'); if (st) st.remove();
+  document.documentElement.classList.remove('printing');
+}
+async function printPages(file, note) {
+  if (printJob) { toast('인쇄할 쪽을 준비하고 있습니다'); return; }
+  printJob = { at: Date.now() }; clearTimeout(printPages.t); dropPrint();
+  const box = el('div', 'print-pages'); box.setAttribute('aria-hidden', 'true');
+  let doc = null;
+  try {
+    toast('인쇄할 쪽을 준비하는 중…', 30000);
+    const pdfjs = await pdfkit.lib();
+    doc = await pdfkit.openBytes(new Uint8Array(await file.arrayBuffer()));
+    const N = doc.numPages, dpi = N > 80 ? 120 : N > 30 ? 150 : 200;   // (sharp text, without a long book filling the phone's memory)
+    for (let n = 1; n <= N; n++) {
+      if (N > 2) toast(`인쇄할 쪽을 준비하는 중… ${n}/${N}`, 30000);
+      const pg = await doc.getPage(n), vp = pg.getViewport({ scale: dpi / 72 });
+      const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      await pg.render({ canvasContext: ctx, viewport: vp, intent: 'print', annotationMode: pdfjs.AnnotationMode.ENABLE }).promise;
+      const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9));
+      c.width = c.height = 0; pg.cleanup();
+      if (!blob) throw new Error('no picture');
+      const img = el('img'); img.alt = ''; img.src = URL.createObjectURL(blob); box.appendChild(img);
+    }
+  } catch (e) {
+    box.querySelectorAll('img').forEach((i) => URL.revokeObjectURL(i.src));
+    printJob = null; toast(e && e.name === 'PasswordException' ? '암호가 걸린 PDF는 여기서 인쇄할 수 없습니다 · 저장하기로 받아 인쇄해 주세요' : '인쇄할 쪽을 만들지 못했습니다 · 저장하기로 받아 인쇄해 주세요', 5000);
+    return;
+  } finally { if (doc) doc.destroy().catch(() => {}); }
+  document.head.appendChild(el('style', null, '@page { margin: 0; }')).dataset.printPages = '';
+  document.body.appendChild(box); document.documentElement.classList.add('printing');
+  await Promise.all([...box.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
+  hideToast(); printJob = null;
+  addEventListener('afterprint', () => { clearTimeout(printPages.t); printPages.t = setTimeout(dropPrint, 300000); }, { once: true });
+  window.print();
+  if (note) toast(note, 5000);
 }
 
 /* ---------- marks: this device first, then the server ---------- */
@@ -5169,7 +5218,7 @@ async function nameFromBand(doc, p1, p2, first, fileName) {
   const band = naming.authorBand(p1); if (!band) return first;
   let mod = null, pg = null;
   try {
-    mod = await import('./ocr.js?v=9aba9941d5');
+    mod = await import('./ocr.js?v=d2f98963e7');
     pg = await doc.getPage(1);
     const vp = pg.getViewport({ scale: 1 });
     const r = await mod.readPage(pg, 'kor');
@@ -5197,7 +5246,7 @@ function ocrQueue(only) {
       for (;;) {
         const f = only ? fileById(only) : liveFiles().find((x) => needsOcr(x) && x.scan <= OCR_AUTO_MAX && !ocrSkip.has(x.id));
         if (!needsOcr(f) || !syncOn || !navigator.onLine) break;
-        mod = mod || await import('./ocr.js?v=9aba9941d5');
+        mod = mod || await import('./ocr.js?v=d2f98963e7');
         let r;
         try { r = await ocrFile(f, mod, !only); }
         catch (e) { if (only) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다'); break; }
