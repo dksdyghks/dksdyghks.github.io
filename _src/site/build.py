@@ -272,7 +272,7 @@ LABELS = {
 }
 
 # the small English line over each Korean section title
-H_EN = dict(education='Education', affiliation='Career', papers='Journal Publications', projects='Research Projects',
+H_EN = dict(education='Education', affiliation='Career', papers='Publications', projects='Research Projects',
             talks='Talks', awards='Awards')  # (none over the bucket list: its title is in English already)
 
 # ---------------------------------------------------------------- render
