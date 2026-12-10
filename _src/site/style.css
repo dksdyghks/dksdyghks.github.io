@@ -1120,9 +1120,10 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (max-width: 760px) { .home-line { padding: 24px 20px 0; } }
 @media print { .home-line { padding: 0 0 6pt; } .home-line .hl-pill { padding: 0; border: 0; background: none; color: #000000; } .home-line svg { stroke: #000000; } }
 
-/* beside "Teaching": the post, in the doctorate's gold, after a quiet dot */
+/* beside "Teaching": the post, in the doctorate's gold, in parentheses */
 .c-role { font-family: var(--f-sans); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; color: #86672F; white-space: nowrap; }
-.c-role::before { content: "·"; margin: 0 7px; color: var(--faint); font-weight: 700; }
+.c-role::before { content: "("; margin-left: 6px; }  /* ("강의 (조교수)": a note on the heading, not a second item; the line under it is the one set off by dots) */
+.c-role::after { content: ")"; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .c-role { color: #D9B77A; } }
 :root[data-theme="dark"] .c-role { color: #D9B77A; }
 @media print { .c-role { color: inherit; } }

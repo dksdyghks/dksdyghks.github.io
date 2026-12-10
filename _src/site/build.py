@@ -546,7 +546,7 @@ def view(lang):
                       f'<span class="vh"> ({e("영어강의" if ko else "taught in English")})</span>')
             # in dictionary order: 가나다 in Korean, ABC in English (Hangul syllables sort in 가나다 order by code point)
             pills = ''.join(f'<li>{e(t)}{en_tag if j in TEACH_EN else ""}</li>' for j, t in sorted(enumerate(TEACHING[lang]), key=lambda x: x[1].casefold()))
-            # the post he teaches in, beside the heading, in the doctorate's gold ("강의 · 조교수")
+            # the post he teaches in, beside the heading, in the doctorate's gold ("강의 (조교수)")
             role = f'<span class="vh">, </span><span class="c-role">{"조교수" if ko else "Assistant Professor"}</span>'
             courses = (f'<div class="courses"><div class="courses-top"><p class="courses-head">{e(L["teaching"])}{role}</p>'
                        f'<p class="courses-when">{summary}</p></div>{chart}<ul class="course-list">{pills}</ul>'
