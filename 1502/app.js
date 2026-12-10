@@ -1,27 +1,28 @@
 // 책장 — a private PDF library and reader for one owner, on every device.
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
-import * as api from './api.js?v=d16bef0d80';
-import * as store from './store.js?v=d16bef0d80';
-import * as pdfkit from './pdfkit.js?v=d16bef0d80';
-import * as A from './analyze.js?v=d16bef0d80';
-import { Reader, gradeSVG, penDraw, readOrder } from './reader.js?v=d16bef0d80';
-import * as naming from './naming.js?v=d16bef0d80';
-import * as cases from './cases.js?v=d16bef0d80';
-import * as laws from './laws.js?v=d16bef0d80';
-import * as papers from './papers.js?v=d16bef0d80';
-import * as research from './research.js?v=d16bef0d80';
-import * as biblio from './biblio.js?v=d16bef0d80';
-import * as bills from './bills.js?v=d16bef0d80';
-import * as kci from './kci.js?v=d16bef0d80';
-import * as moleg from './moleg.js?v=d16bef0d80';
-import * as precq from './precq.js?v=d16bef0d80';
-import * as kciq from './kciq.js?v=d16bef0d80';
-import * as pfind from './pfind.js?v=d16bef0d80';
-import * as ccnews from './ccnews.js?v=d16bef0d80';
-import * as verify from './verify.js?v=d16bef0d80';
-import * as write from './write.js?v=d16bef0d80';
-import * as bulk from './bulksave.js?v=d16bef0d80';
+import * as api from './api.js?v=9c6d93fdbd';
+import * as store from './store.js?v=9c6d93fdbd';
+import * as pdfkit from './pdfkit.js?v=9c6d93fdbd';
+import * as A from './analyze.js?v=9c6d93fdbd';
+import { Reader, gradeSVG, penDraw, readOrder } from './reader.js?v=9c6d93fdbd';
+import * as naming from './naming.js?v=9c6d93fdbd';
+import * as cases from './cases.js?v=9c6d93fdbd';
+import * as laws from './laws.js?v=9c6d93fdbd';
+import * as papers from './papers.js?v=9c6d93fdbd';
+import * as research from './research.js?v=9c6d93fdbd';
+import * as biblio from './biblio.js?v=9c6d93fdbd';
+import * as bills from './bills.js?v=9c6d93fdbd';
+import * as kci from './kci.js?v=9c6d93fdbd';
+import * as moleg from './moleg.js?v=9c6d93fdbd';
+import * as rules from './rules.js?v=9c6d93fdbd';
+import * as precq from './precq.js?v=9c6d93fdbd';
+import * as kciq from './kciq.js?v=9c6d93fdbd';
+import * as pfind from './pfind.js?v=9c6d93fdbd';
+import * as ccnews from './ccnews.js?v=9c6d93fdbd';
+import * as verify from './verify.js?v=9c6d93fdbd';
+import * as write from './write.js?v=9c6d93fdbd';
+import * as bulk from './bulksave.js?v=9c6d93fdbd';
 
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
@@ -3131,7 +3132,7 @@ async function casesView(box, q, live, commit = () => {}) {
     courtSec.insertAdjacentHTML('afterend', lawSec('acrc', '행정심판 재결례 <small>국민권익위 온라인행정심판</small>').replace('<div class="list law-list"></div>', '<div class="aj-wrap" hidden><section data-sec="acrc-in"></section></div>'));
     st.left++;
     const slot = $('[data-sec="acrc"]', box), wrap = $('.aj-wrap', slot), inner = $('[data-sec="acrc-in"]', slot);
-    import('./adjud.js?v=d16bef0d80').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
+    import('./adjud.js?v=9c6d93fdbd').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
       n = Number(n) || 0;
       if (!live() || !slot.isConnected) { done(0); return; }
       const said = !inner.hidden && !!inner.textContent.trim();   // (rows, or the line on what it could not reach)
@@ -3213,7 +3214,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       casesLink($('.x-cases', box), key ? q : law.full, null, live, law);
       shown();
       // 국회입법조사처's reports that name this law in their titles (the law itself, not its 시행령 or 규칙)
-      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=d16bef0d80').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
+      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=9c6d93fdbd').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
       if (key !== '헌법') ruleSecs(box, law.full.replace(/\s*(?:시행령|시행규칙)$/, ''), live);
     });
     return;
@@ -3224,8 +3225,8 @@ async function lawsView(box, q, live, commit = () => {}) {
 // 법령 asked a law's name or words: the 행정규칙 (훈령·예규·고시 …) and 자치법규 (조례·규칙) whose names hold them, from
 // 법제처's lists. Quiet: a section shows only once it has rows (none, or 법제처 not answering, leaves nothing behind)
 function ruleSecs(box, q, live) {
-  for (const [kind, title, ask] of [['admrul', '행정규칙 <small>훈령 · 예규 · 고시 등 · 국가법령정보센터에서 열립니다</small>', (pg) => moleg.rules(q, pg)],
-    ['ordin', '자치법규 <small>조례 · 규칙 · 국가법령정보센터에서 열립니다</small>', (pg) => moleg.ordins(q, pg)]]) {
+  for (const [kind, title, ask] of [['admrul', '행정규칙 <small>훈령 · 예규 · 고시 등</small>', (pg) => moleg.rules(q, pg)],
+    ['ordin', '자치법규 <small>조례 · 규칙</small>', (pg) => moleg.ordins(q, pg)]]) {
     const sec = el('section', 'mo-sec', `<h2 class="sec-h">${title} <span class="sec-n"></span></h2><div class="list law-list"></div>`);
     sec.dataset.sec = kind; sec.hidden = true;
     box.appendChild(sec);
@@ -3379,8 +3380,9 @@ const lawRow = {
   },
   // 법제처's lists: a list is all the service gives, so each row opens its own page at 국가법령정보센터
   expc: (r) => moRow(moleg.page.expc, r.seq, r.title, [r.no ? `안건번호 ${r.no}` : '', r.asker ? `질의 ${r.asker}` : '', r.date ? `${r.date} 회신${r.by && r.by !== '법제처' ? ` (${r.by})` : ''}` : '']),
-  admrul: (r) => moRow(moleg.page.admrul, r.seq, r.name, [r.kind, r.date ? `${r.date} 발령${r.no ? ` 제${r.no}호` : ''}` : '', r.dept, r.now]),
-  ordin: (r) => moRow(moleg.page.ordin, r.seq, r.name, [r.org, r.kind, r.date ? `${r.date} 공포` : '', r.past ? '연혁 · 폐지' : '']),   // (moleg puts the ones no longer in force last, past)
+  // (one in force opens its text here, from the public mirrors: ruleSheet; one no longer in force, at 국가법령정보센터)
+  admrul: (r) => ruleRow('admrul', r, moRow(moleg.page.admrul, r.seq, r.name, [r.kind, r.date ? `${r.date} 발령${r.no ? ` 제${r.no}호` : ''}` : '', r.dept, r.now])),
+  ordin: (r) => ruleRow('ordin', r, moRow(moleg.page.ordin, r.seq, r.name, [r.org, r.kind, r.date ? `${r.date} 공포` : '', r.past ? '연혁 · 폐지' : ''])),   // (moleg puts the ones no longer in force last, past)
 };
 const tightW = (x) => String(x || '').replace(/[\s·ㆍ.,'"‘’“”「」『』()]/g, '');
 const leadTitle = (r) => {
@@ -3399,6 +3401,15 @@ const onceEach = (t) => {
   }
   return s;
 };
+// a 행정규칙 or 자치법규 whose text the app can read: the same row, a button that opens it (the rows on screen: ruleRows)
+const ruleRows = new Map();
+function ruleRow(t, r, link) {
+  if (!rules.readable(t, r)) return link;
+  const key = `${t}:${r.id || r.seq}`;
+  ruleRows.set(key, r);
+  if (ruleRows.size > 400) ruleRows.delete(ruleRows.keys().next().value);
+  return link.replace(/^<a class="lrow mo-row" href="[^"]*" target="_blank" rel="noopener">([\s\S]*)<\/a>$/, `<button type="button" class="lrow mo-row rl-row" data-rule="${esc(key)}">$1</button>`);
+}
 const moRow = (url, seq, title, meta) => {
   const m = esc(meta.filter(Boolean).join(' · '));
   return seq ? `<a class="lrow mo-row" href="${url(seq)}" target="_blank" rel="noopener"><b>${esc(title)}</b><span>${m}</span></a>` : `<div class="lrow mo-row"><b>${esc(title)}</b><span>${m}</span></div>`;
@@ -4081,6 +4092,21 @@ function courtSheet(no, trail = []) {
   }, (e) => { if (box.isConnected) missing(lawErr(e)); });
   sheetLinks(box, (to) => courtSheet(to, [...trail, no]), no, chainBack(() => courtSheet(trail[trail.length - 1], trail.slice(0, -1))));
 }
+// a 행정규칙 or 자치법규 in full (rules.js: 법제처's text from the public mirror, checked to be this one); one the mirror has no
+// file for, or not reached, says so, with its page at 국가법령정보센터 one tap away. Its citations link as a judgment's do
+function ruleSheet(t, r) {
+  const page = t === 'admrul' ? moleg.page.admrul(r.seq) : moleg.page.ordin(r.seq);
+  const box = sheetRec({ kind: 'rule', t, row: r }, `<div class="cs-head"><h2>${esc(r.name)}</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><a class="btn ghost" href="${esc(page)}" target="_blank" rel="noopener">국가법령정보센터</a><button class="btn ghost cs-copy">이름 복사</button></div>`);
+  box.classList.add('case-sheet', 'rule-sheet');
+  const body = $('.cs-body', box);
+  $('.cs-copy', box).onclick = () => copyText(r.name);
+  rules.open(t, r).then((rec) => {
+    if (!box.isConnected) return;
+    body.innerHTML = rec ? rules.view(rec) : rules.missHtml(t, r);
+    if (rec && rec.page && /^https:\/\/www\.law\.go\.kr\//.test(rec.page)) { const a = $('.row-btns a', box); if (a) a.href = rec.page; }
+  }, (e) => { if (box.isConnected) body.innerHTML = rules.missHtml(t, r, e); });
+  sheetLinks(box, null, '', null);
+}
 // links inside a decision or judgment: another decision or judgment opens in the sheet; an article, in 법령
 // the ‹ in the head of a sheet reached from another (a place of its own in the history): the history's own back
 const chainBack = (fn) => () => { const st = history.state; if (!S.readerId && st && st.sheet && st.chain) history.back(); else fn(); };
@@ -4310,6 +4336,7 @@ function onContentClick(e) {
   const t = e.target;
   const co = t.closest('[data-case-open]'); if (co) { caseSheet(co.dataset.caseOpen, [], hintOf(co)); return; }
   const cc = t.closest('[data-court-open]'); if (cc) { courtSheet(cc.dataset.courtOpen); return; }
+  const ru = t.closest('[data-rule]'); if (ru) { const r = ruleRows.get(ru.dataset.rule); if (r) ruleSheet(ru.dataset.rule.split(':')[0], r); return; }
   const il = t.closest('.case-ln');   // a citation inside an article's text: the decision, the judgment, or that article
   if (il) { if (il.dataset.case) caseSheet(il.dataset.case); else if (il.dataset.court) courtSheet(il.dataset.court); else if (il.dataset.art) lawGo(il.dataset.art, 'law', oldOf(il)); return; }
   const ty = t.closest('[data-tly]'); if (ty) { tlGo(ty); return; }
@@ -4992,7 +5019,7 @@ async function makePdf(f, withMarks) {
   if (withMarks) {
     const list = (await loadMarks(f.id)).filter((m) => !m.del);
     if (list.length) {
-      try { const { buildAnnotatedPdf } = await import('./annot.js?v=d16bef0d80'); out = await buildAnnotatedPdf(out, list); }
+      try { const { buildAnnotatedPdf } = await import('./annot.js?v=9c6d93fdbd'); out = await buildAnnotatedPdf(out, list); }
       catch (e) {
         // a locked file cannot take annotations: draw its pages with the marks into a new PDF instead
         try { out = await pdfkit.flattenWithMarks(out, list); note = '잠긴 PDF라 쪽을 그림으로 바꿔 표시와 함께 만들었습니다'; }
@@ -5140,7 +5167,7 @@ async function nameFromBand(doc, p1, p2, first, fileName) {
   const band = naming.authorBand(p1); if (!band) return first;
   let mod = null, pg = null;
   try {
-    mod = await import('./ocr.js?v=d16bef0d80');
+    mod = await import('./ocr.js?v=9c6d93fdbd');
     pg = await doc.getPage(1);
     const vp = pg.getViewport({ scale: 1 });
     const r = await mod.readPage(pg, 'kor');
@@ -5168,7 +5195,7 @@ function ocrQueue(only) {
       for (;;) {
         const f = only ? fileById(only) : liveFiles().find((x) => needsOcr(x) && x.scan <= OCR_AUTO_MAX && !ocrSkip.has(x.id));
         if (!needsOcr(f) || !syncOn || !navigator.onLine) break;
-        mod = mod || await import('./ocr.js?v=d16bef0d80');
+        mod = mod || await import('./ocr.js?v=9c6d93fdbd');
         let r;
         try { r = await ocrFile(f, mod, !only); }
         catch (e) { if (only) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다'); break; }
@@ -6405,7 +6432,7 @@ function leaveSheet() {
   closeSheet(true); sheetFrom = null;
 }
 function reopenSheet(rec) {
-  const go = { case: () => caseSheet(rec.no, rec.trail || [], rec.hint || {}), court: () => courtSheet(rec.no, rec.trail || []), holding: () => holdingSheet(rec.seq, rec.title, rec.q || '', rec.trail || []) }[rec.kind];
+  const go = { case: () => caseSheet(rec.no, rec.trail || [], rec.hint || {}), court: () => courtSheet(rec.no, rec.trail || []), holding: () => holdingSheet(rec.seq, rec.title, rec.q || '', rec.trail || []), rule: () => rec.row && ruleSheet(rec.t, rec.row) }[rec.kind];
   if (!go) return false;
   go();
   const box = document.querySelector('.sheet-wrap .sheet'), y = rec.scroll || 0;

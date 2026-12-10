@@ -2025,3 +2025,30 @@ body:has(> .reader-host):has(> .sheet-wrap)::before { background-color: var(--to
 @media (hover: hover) { .rd-find-n:not(:disabled):hover { background: var(--chip); } }
 .rd-find-n:disabled { cursor: default; }
 .rd-find-list [aria-current="true"] { background: var(--chip); }
+/* 행정규칙 · 자치법규 in full (rules.js): a row in force opens its text here — no ↗; the sheet reads as a law's text does,
+   its articles headed, each 호 and 목 set in under its 항, a wide table scrolled on its own */
+.mo-row.rl-row b::after { content: none; }
+button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.rule-sheet .rl-body { margin-top: 18px; max-width: 68ch; }
+.rule-sheet .rl-ch { margin: 26px 0 10px; font-size: 14px; font-weight: 700; color: var(--ink); letter-spacing: -.005em; }
+.rule-sheet .rl-body > .rl-ch:first-child { margin-top: 4px; }
+.rule-sheet .rl-h { margin: 18px 0 8px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.rule-sheet .rl-a { margin: 0 0 16px; }
+.rule-sheet .rl-a h4 { margin: 0 0 5px; font-size: 14.5px; font-weight: 700; color: var(--ink); }
+.rule-sheet .rl-a h4 span { margin-left: 2px; font-weight: 600; }
+.rule-sheet .rl-p { margin: 0 0 5px; font-size: 15px; line-height: 1.75; color: var(--ink-2); word-break: keep-all; overflow-wrap: anywhere; }
+.rule-sheet .rl-am { white-space: nowrap; color: var(--muted); }
+.rule-sheet .rl-l1 { padding-left: 1.1em; }
+.rule-sheet .rl-l2 { padding-left: 2.2em; }
+.rule-sheet .rl-l3 { padding-left: 3.1em; }
+.rule-sheet .rl-img { margin: 4px 0 8px; font-size: 12.5px; color: var(--faint); }
+.rule-sheet .rl-tb { overflow-x: auto; margin: 6px 0 12px; }
+.rule-sheet .rl-tb table { border-collapse: collapse; font-size: 13px; line-height: 1.55; }
+.rule-sheet .rl-tb td { border: 1px solid var(--rule); padding: 5px 8px; vertical-align: top; min-width: 4em; color: var(--ink-2); }
+.rule-sheet .rl-att ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.rule-sheet .rl-att li { font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+.rule-sheet .rl-att li b { font-weight: 600; color: var(--ink); }
+.rule-sheet .rl-fl { margin-left: 4px; font-size: 12px; font-weight: 600; color: var(--accent); text-decoration: none; padding: 1px 6px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--rule); }
+.rule-sheet .rl-by .rl-body { margin-top: 0; }
+.rule-sheet .rl-src { margin-top: 18px; }
+@media print { .rule-sheet .rl-tb { overflow: visible; } }

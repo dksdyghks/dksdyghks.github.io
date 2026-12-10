@@ -15,6 +15,7 @@ import * as biblio from './biblio.js';
 import * as bills from './bills.js';
 import * as kci from './kci.js';
 import * as moleg from './moleg.js';
+import * as rules from './rules.js';
 import * as precq from './precq.js';
 import * as kciq from './kciq.js';
 import * as pfind from './pfind.js';
@@ -3224,8 +3225,8 @@ async function lawsView(box, q, live, commit = () => {}) {
 // 법령 asked a law's name or words: the 행정규칙 (훈령·예규·고시 …) and 자치법규 (조례·규칙) whose names hold them, from
 // 법제처's lists. Quiet: a section shows only once it has rows (none, or 법제처 not answering, leaves nothing behind)
 function ruleSecs(box, q, live) {
-  for (const [kind, title, ask] of [['admrul', '행정규칙 <small>훈령 · 예규 · 고시 등 · 국가법령정보센터에서 열립니다</small>', (pg) => moleg.rules(q, pg)],
-    ['ordin', '자치법규 <small>조례 · 규칙 · 국가법령정보센터에서 열립니다</small>', (pg) => moleg.ordins(q, pg)]]) {
+  for (const [kind, title, ask] of [['admrul', '행정규칙 <small>훈령 · 예규 · 고시 등</small>', (pg) => moleg.rules(q, pg)],
+    ['ordin', '자치법규 <small>조례 · 규칙</small>', (pg) => moleg.ordins(q, pg)]]) {
     const sec = el('section', 'mo-sec', `<h2 class="sec-h">${title} <span class="sec-n"></span></h2><div class="list law-list"></div>`);
     sec.dataset.sec = kind; sec.hidden = true;
     box.appendChild(sec);
@@ -3379,8 +3380,9 @@ const lawRow = {
   },
   // 법제처's lists: a list is all the service gives, so each row opens its own page at 국가법령정보센터
   expc: (r) => moRow(moleg.page.expc, r.seq, r.title, [r.no ? `안건번호 ${r.no}` : '', r.asker ? `질의 ${r.asker}` : '', r.date ? `${r.date} 회신${r.by && r.by !== '법제처' ? ` (${r.by})` : ''}` : '']),
-  admrul: (r) => moRow(moleg.page.admrul, r.seq, r.name, [r.kind, r.date ? `${r.date} 발령${r.no ? ` 제${r.no}호` : ''}` : '', r.dept, r.now]),
-  ordin: (r) => moRow(moleg.page.ordin, r.seq, r.name, [r.org, r.kind, r.date ? `${r.date} 공포` : '', r.past ? '연혁 · 폐지' : '']),   // (moleg puts the ones no longer in force last, past)
+  // (one in force opens its text here, from the public mirrors: ruleSheet; one no longer in force, at 국가법령정보센터)
+  admrul: (r) => ruleRow('admrul', r, moRow(moleg.page.admrul, r.seq, r.name, [r.kind, r.date ? `${r.date} 발령${r.no ? ` 제${r.no}호` : ''}` : '', r.dept, r.now])),
+  ordin: (r) => ruleRow('ordin', r, moRow(moleg.page.ordin, r.seq, r.name, [r.org, r.kind, r.date ? `${r.date} 공포` : '', r.past ? '연혁 · 폐지' : ''])),   // (moleg puts the ones no longer in force last, past)
 };
 const tightW = (x) => String(x || '').replace(/[\s·ㆍ.,'"‘’“”「」『』()]/g, '');
 const leadTitle = (r) => {
@@ -3399,6 +3401,15 @@ const onceEach = (t) => {
   }
   return s;
 };
+// a 행정규칙 or 자치법규 whose text the app can read: the same row, a button that opens it (the rows on screen: ruleRows)
+const ruleRows = new Map();
+function ruleRow(t, r, link) {
+  if (!rules.readable(t, r)) return link;
+  const key = `${t}:${r.id || r.seq}`;
+  ruleRows.set(key, r);
+  if (ruleRows.size > 400) ruleRows.delete(ruleRows.keys().next().value);
+  return link.replace(/^<a class="lrow mo-row" href="[^"]*" target="_blank" rel="noopener">([\s\S]*)<\/a>$/, `<button type="button" class="lrow mo-row rl-row" data-rule="${esc(key)}">$1</button>`);
+}
 const moRow = (url, seq, title, meta) => {
   const m = esc(meta.filter(Boolean).join(' · '));
   return seq ? `<a class="lrow mo-row" href="${url(seq)}" target="_blank" rel="noopener"><b>${esc(title)}</b><span>${m}</span></a>` : `<div class="lrow mo-row"><b>${esc(title)}</b><span>${m}</span></div>`;
@@ -4081,6 +4092,21 @@ function courtSheet(no, trail = []) {
   }, (e) => { if (box.isConnected) missing(lawErr(e)); });
   sheetLinks(box, (to) => courtSheet(to, [...trail, no]), no, chainBack(() => courtSheet(trail[trail.length - 1], trail.slice(0, -1))));
 }
+// a 행정규칙 or 자치법규 in full (rules.js: 법제처's text from the public mirror, checked to be this one); one the mirror has no
+// file for, or not reached, says so, with its page at 국가법령정보센터 one tap away. Its citations link as a judgment's do
+function ruleSheet(t, r) {
+  const page = t === 'admrul' ? moleg.page.admrul(r.seq) : moleg.page.ordin(r.seq);
+  const box = sheetRec({ kind: 'rule', t, row: r }, `<div class="cs-head"><h2>${esc(r.name)}</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><a class="btn ghost" href="${esc(page)}" target="_blank" rel="noopener">국가법령정보센터</a><button class="btn ghost cs-copy">이름 복사</button></div>`);
+  box.classList.add('case-sheet', 'rule-sheet');
+  const body = $('.cs-body', box);
+  $('.cs-copy', box).onclick = () => copyText(r.name);
+  rules.open(t, r).then((rec) => {
+    if (!box.isConnected) return;
+    body.innerHTML = rec ? rules.view(rec) : rules.missHtml(t, r);
+    if (rec && rec.page && /^https:\/\/www\.law\.go\.kr\//.test(rec.page)) { const a = $('.row-btns a', box); if (a) a.href = rec.page; }
+  }, (e) => { if (box.isConnected) body.innerHTML = rules.missHtml(t, r, e); });
+  sheetLinks(box, null, '', null);
+}
 // links inside a decision or judgment: another decision or judgment opens in the sheet; an article, in 법령
 // the ‹ in the head of a sheet reached from another (a place of its own in the history): the history's own back
 const chainBack = (fn) => () => { const st = history.state; if (!S.readerId && st && st.sheet && st.chain) history.back(); else fn(); };
@@ -4310,6 +4336,7 @@ function onContentClick(e) {
   const t = e.target;
   const co = t.closest('[data-case-open]'); if (co) { caseSheet(co.dataset.caseOpen, [], hintOf(co)); return; }
   const cc = t.closest('[data-court-open]'); if (cc) { courtSheet(cc.dataset.courtOpen); return; }
+  const ru = t.closest('[data-rule]'); if (ru) { const r = ruleRows.get(ru.dataset.rule); if (r) ruleSheet(ru.dataset.rule.split(':')[0], r); return; }
   const il = t.closest('.case-ln');   // a citation inside an article's text: the decision, the judgment, or that article
   if (il) { if (il.dataset.case) caseSheet(il.dataset.case); else if (il.dataset.court) courtSheet(il.dataset.court); else if (il.dataset.art) lawGo(il.dataset.art, 'law', oldOf(il)); return; }
   const ty = t.closest('[data-tly]'); if (ty) { tlGo(ty); return; }
@@ -6405,7 +6432,7 @@ function leaveSheet() {
   closeSheet(true); sheetFrom = null;
 }
 function reopenSheet(rec) {
-  const go = { case: () => caseSheet(rec.no, rec.trail || [], rec.hint || {}), court: () => courtSheet(rec.no, rec.trail || []), holding: () => holdingSheet(rec.seq, rec.title, rec.q || '', rec.trail || []) }[rec.kind];
+  const go = { case: () => caseSheet(rec.no, rec.trail || [], rec.hint || {}), court: () => courtSheet(rec.no, rec.trail || []), holding: () => holdingSheet(rec.seq, rec.title, rec.q || '', rec.trail || []), rule: () => rec.row && ruleSheet(rec.t, rec.row) }[rec.kind];
   if (!go) return false;
   go();
   const box = document.querySelector('.sheet-wrap .sheet'), y = rec.scroll || 0;

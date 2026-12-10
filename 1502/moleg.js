@@ -3,7 +3,7 @@
 // only — its lawService.do (the text itself) does not exist there — so each row links to its own public page at
 // 국가법령정보센터 (www.law.go.kr/LSW/…InfoP.do by the row's serial number, as the site itself links them), never to the DRF
 // links in the answer, which carry another party's OC. Answers are kept for this session.
-import * as api from './api.js?v=d16bef0d80';
+import * as api from './api.js?v=9c6d93fdbd';
 
 const fail = (code) => Object.assign(new Error(code), { code });
 const LSW = 'https://www.law.go.kr/LSW/';
@@ -94,14 +94,14 @@ async function ordered(target, q, pg, size, rowOf, isPast) {
   // got: the rows the service gave for the whole hundred (a short hundred: no more after it)
   return { total: r.total, rows: page, past: pastAll, pastFrom: first, got: r.rows.length };
 }
-// 행정규칙: 이름, 종류, 발령일·번호, 소관부처, 현행/연혁
+// 행정규칙: 이름, 종류, 발령일·번호, 소관부처, 현행/연혁 (with its ID: rules.js finds and checks its text by these)
 export async function rules(q, pg = 1, size = 10) {
-  return ordered('admrul', q, pg, size, (g) => ({ seq: num(g('행정규칙일련번호')), name: g('행정규칙명'), kind: g('행정규칙종류'), date: dateText(g('발령일자')), d: day(g('발령일자')), no: g('발령번호'), dept: g('소관부처명'), now: g('현행연혁구분') }),
+  return ordered('admrul', q, pg, size, (g) => ({ seq: num(g('행정규칙일련번호')), id: num(g('행정규칙ID')), name: g('행정규칙명'), kind: g('행정규칙종류'), date: dateText(g('발령일자')), d: day(g('발령일자')), no: g('발령번호'), dept: g('소관부처명'), now: g('현행연혁구분') }),
     (x) => /연혁|폐지/.test(x.now || ''));
 }
 // 자치법규: 이름, 지자체, 종류, 공포일 (폐지 by its 제개정구분)
 export async function ordins(q, pg = 1, size = 10) {
-  return ordered('ordin', q, pg, size, (g) => ({ seq: num(g('자치법규일련번호')), name: g('자치법규명'), org: g('지자체기관명'), kind: g('자치법규종류'), date: dateText(g('공포일자')), d: day(g('공포일자')), how: g('제개정구분명') }),
+  return ordered('ordin', q, pg, size, (g) => ({ seq: num(g('자치법규일련번호')), id: num(g('자치법규ID')), pno: num(g('공포번호')), name: g('자치법규명'), org: g('지자체기관명'), kind: g('자치법규종류'), date: dateText(g('공포일자')), d: day(g('공포일자')), how: g('제개정구분명') }),
     (x) => /폐지/.test(x.how || ''));
 }
 /* 별표·서식 by their titles (licbyl: the service finds them by the 별표's own name, not by its law's — '행정처분 기준' gives
