@@ -209,6 +209,7 @@ LAUREL = ('<svg class="laurel" viewBox="0 0 32 32" aria-hidden="true"><g fill="c
 AWARDS = [((2024, 5, 16), '최우수 논문상', '이화여자대학교 법학전문대학원',
            'Best Paper Award', 'Ewha Womans University School of Law')]
 
+SHOW_BUCKET = False  # the bucket list is kept here but not shown (taken off the page, Dec 2026); True puts it back
 BUCKET = [  # Cleared Bucket List (the Korean page only), newest clear first as every list on the page: (ko goal, en goal, ko detail, en detail, log)
     ('사랑하는 사람과 결혼하기', 'Marry the love of my life', '💍 2026. 12. 5.', '💍 Dec 5, 2026', None),
     ('20대에 박사학위 취득하기', 'Pursue a PhD in my 20s', '🎓 2026. 8. 18. · 만 29세도 20대', '🎓 Aug 18, 2026 · 29 still counts', None),
@@ -338,7 +339,7 @@ def view(lang):
     w = out.append
     nav = [('education', L['education']), ('affiliation', L['affiliation']),
            ('papers', L['papers']), ('projects', L['nav_projects']), ('talks', L['nav_talks']), ('awards', L['awards'])]
-    if ko: nav.append(('other', L['nav_other']))  # (the bucket list is the Korean page's own: in English it read as a private note)
+    if ko and SHOW_BUCKET: nav.append(('other', L['nav_other']))  # (the bucket list is the Korean page's own: in English it read as a private note)
     open_lbl = '논문 페이지 열기' if ko else 'Open article page'
     DOT = '<span class="dot" aria-hidden="true">·</span>'  # rides at the end of the item before it, so no line starts with it
     def glue(text, badge, after=''):
@@ -646,7 +647,7 @@ def view(lang):
             else:
                 body += f'<p class="sub-line">{e(d)}</p>'
         items.append(f'<li>{CHECK}<div>{body}</div></li>')
-    if ko: card('other', f'<ul class="bucket">{"".join(items)}</ul>')
+    if ko and SHOW_BUCKET: card('other', f'<ul class="bucket">{"".join(items)}</ul>')
 
     w('</div></div>')
     # the page ends with the email address, quietly
