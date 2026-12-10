@@ -582,7 +582,7 @@ button { font: inherit; }
   .stmt p { font-size: 1rem; }
   #view-en .stmt p { font-size: 0.9375rem; }
   .nav-links a { font-size: 0.875rem; padding: 7px 11px; }
-  .lang-btn.on-dark { font-size: 0.875rem; padding: 10px 15px 10px 12px; }
+  .lang-btn.on-dark { font-size: 0.875rem; padding: 13px 16px 13px 13px; }  /* (44px tall: a thumb's target) */
 }
 
 /* Small phones (360px class): keep "Yohan Ahn" on one line; the fields wrap where they must */
@@ -869,10 +869,11 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   background-image: linear-gradient(105deg, #D7AC64 0%, #E8C686 12%, #F7DEAC 24%, #E0B769 38%, #D7AC64 50%,
     #E8C686 62%, #F7DEAC 72%, #E0B769 86%, #D7AC64 100%);
 }
-/* 1024–1199px (iPad landscape, small laptops): a narrower title column and gap, an English date column of 110px */
+/* 1024–1199px (iPad landscape, small laptops): a narrower title column and gap; the English date column as wide as its
+   longest period ("Mar 2024 ~ Feb 2025", 141px), which at 110px ran into the title beside it */
 @media (min-width: 1024px) and (max-width: 1199px) {
   .card { grid-template-columns: 172px minmax(0, 1fr); column-gap: 32px; }
-  #view-en { --date-col: 110px; }
+  #view-en { --date-col: 144px; }
 }
 @media print { .fields li { color: #000000 !important; } .fields li::after { color: #000000 !important; } }
 
@@ -1085,3 +1086,14 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .bk-log { column-gap: 12px; font-size: 0.875rem; }
 }
 @media (max-width: 350px) { .bk-log { column-gap: 8px; } }  /* (the narrowest phones: the three columns still fit) */
+/* on an English phone the races' full names leave no room for three columns: the name and the time share a line, the day
+   goes under the name */
+@media (max-width: 760px) {
+  #view-en .bk-log { grid-template-columns: max-content max-content; column-gap: 16px; row-gap: 8px; }
+  #view-en .bk-log > li { grid-template-rows: auto auto; }
+  #view-en .bk-race { grid-column: 1; grid-row: 1; }
+  #view-en .bk-time { grid-column: 2; grid-row: 1; }
+  #view-en .bk-date { grid-column: 1; grid-row: 2; font-size: 0.8125rem; line-height: 1.4; }
+}
+/* the paper a goal was cleared with: its title under the day, a step quieter */
+.bk-paper { color: var(--ink-2); font-size: 0.875rem; line-height: 1.55; }

@@ -542,6 +542,9 @@
       var ls = out.map(function (t) { return t.replace(/\s+/g, ' ').trim(); }).filter(Boolean); ls.cut = cut; return ls;
     }
     function lonely(ls) { return ls.length > 1 && !/\s/.test(ls[ls.length - 1]); }
+    // a line above the last that ends on a little word ("for", "of", "the") with the words it belongs to on the next line
+    var LITTLE = /(^|\s)(of|for|on|in|at|to|by|with|from|under|into|the|a|an)$/i;
+    function dangles(ls) { for (var i = 0; i < ls.length - 1; i++) if (LITTLE.test(ls[i])) return true; return false; }
     function fit(el) {
       el.style.letterSpacing = ''; el.style.fontSize = ''; el.classList.remove('sub-inline');
       if (!el.offsetParent) return;
@@ -564,7 +567,7 @@
         }
         el.classList.remove('sub-inline'); el.style.letterSpacing = ''; el.style.fontSize = '';
       }
-      if (!lonely(ls)) return;
+      if (!lonely(ls) || el.closest('#view-en')) return;  // (an English title's lone word is the planner's: it knows "for" from a noun)
       // the word before goes down with it: the space between them becomes a no-break space (undone on the next fit)
       var c = ls.cut; if (!c) return;
       var before = c.n.data; c.n.data = before.slice(0, c.i) + ' ' + before.slice(c.i + 1); glued.push([c.n, before]);
@@ -625,10 +628,17 @@
       var ls = function (k) { el.style.letterSpacing = k ? (base - 0.01 * k).toFixed(3) + 'em' : ls0; };
       // a plan is made at the normal spacing and a hair or two tighter; the fewest lines win, then the most natural breaks.
       // Each is checked once set; one that does not come out as measured (a fraction of a pixel) gives way to the next.
-      for (k = 0; k <= (maxK === undefined ? 2 : maxK); k++) { ls(k); r = plan(el, cs, sw); if (r && r.l <= n0) { r.k = k; r.p += 0.4 * k; plans.push(r); } }
+      // (a title's empty space is priced by its square, as a typesetter does: a little is nothing, a short line is dear, so a
+      // title breaks before "for" rather than after it, but never leaves "A Study" alone above the rest)
+      var quad = el.matches(SEL + ', .edu-school, .bk-paper') && !!el.closest('#view-en');
+      // an English title may also be set a hair smaller (97%) where that lets it break by its sense, or saves a line
+      var fs0 = el.style.fontSize, sz = function (f) { el.style.fontSize = f === 1 ? fs0 : (fs * f) + 'px'; };
+      var vars = quad ? [[0, 1, 0], [1, 1, 0.4], [0, 0.97, 1.2], [1, 0.97, 1.6]] : [];
+      if (!quad) for (k = 0; k <= (maxK === undefined ? 2 : maxK); k++) vars.push([k, 1, 0.4 * k]);
+      vars.forEach(function (v) { ls(v[0]); sz(v[1]); r = plan(el, cs, sw, quad); if (r && r.l <= n0) { r.k = v[0]; r.f = v[1]; r.p += v[2]; plans.push(r); } });
       plans.sort(function (a, b) { return a.l - b.l || a.p - b.p; });
-      for (var q = 0; q < plans.length; q++) { ls(plans[q].k); if (apply(el, plans[q])) return; }
-      ls(0);
+      for (var q = 0; q < plans.length; q++) { ls(plans[q].k); sz(plans[q].f); if (apply(el, plans[q])) return; }
+      ls(0); sz(1);
     }
     function apply(el, best) {
       var par = best.par, box = best.box, cuts = best.cuts, fin = best;
@@ -648,7 +658,20 @@
       if (lines(el).length !== fin.l - moved) { mine.reverse().forEach(undo); return false; }
       made = made.concat(mine); dots(el); return true;
     }
-    function plan(el, cs, sw) {
+    // an English title breaks where its sense does: before "for", "of", "and" (a phrase starts there) or after a colon; not
+    // after a little word ("…Prerequisite for |"), nor inside "due to", nor between two words that make one name or one
+    // thing ("Election | Management Bodies", "the Space | Liability Act") while another way fits in as many lines
+    var LW = /^(of|the|a|an|for|to|on|in|at|by|with|from|under|into|within|between|regarding)$/i;
+    function tpen(c) {
+      var pw = c.pw || '', nw = c.nw || '';
+      if (c.b) return c.pen;
+      if (LW.test(pw) || /^(due|according)$/i.test(pw) && /^to$/i.test(nw)) return 6;
+      if (/[:;,]$/.test(pw)) return /:$/.test(pw) ? -1.5 : -0.5;  // (after a colon: the title's own two halves)
+      if (/^(and|or|&)$/i.test(pw)) return 3;  // ("and" opens the next line rather than closing this one)
+      if (LW.test(nw) || /^(and|or|&|versus|vs\.)$/i.test(nw) || /^[‘“'"(―—]/.test(nw)) return 0;
+      return 4.5;
+    }
+    function plan(el, cs, sw, quad) {
       // the room a line has: the element's own, or, for an item in a wrapping row, the row's
       var par = el.parentElement, pcs = getComputedStyle(par), box = /flex/.test(pcs.display) && !/column/.test(pcs.flexDirection) ? par : el, bcs = getComputedStyle(box);  // (a column of lines is no row)
       var W = box.clientWidth - parseFloat(bcs.paddingLeft) - parseFloat(bcs.paddingRight);
@@ -675,7 +698,7 @@
         if (c.b) { c.xs = c.b.getBoundingClientRect().left; var r = charRect(c.n, 0); c.xe = r ? r.left : c.xs; }
         else { var q = charRect(c.n, c.i); c.xs = q ? q.left : 0; c.xe = q ? q.right : 0; }
         var pw = (full.slice(0, c.g).match(/(\S+)\s*$/) || ['', ''])[1], nw = (full.slice(c.b ? c.g : c.g + 1).match(/^\s*(\S+)/) || ['', ''])[1];
-        var prevEl = c.i === 0 && !c.b ? c.n.previousSibling : null;
+        var prevEl = c.i === 0 && !c.b ? c.n.previousSibling : null; c.pw = pw; c.nw = nw;
         // lines run full (the slack term, weighted by sw, prices a short line); a line stops short only at a structural place
         // (before a role label, after the journal's name, before a parenthesis: these earn a bonus) or to spare a split that
         // reads wrong ("Vol. | 41", "…of |", "정치적 | 중립성", one word alone on the last line)
@@ -686,7 +709,7 @@
           : /^\(/.test(nw) ? -5
           : /[,;:)]$/.test(pw) ? 0.3
           : /·$/.test(pw) || prevEl && prevEl.nodeType === 1 && prevEl.querySelector && prevEl.querySelector('.dot') ? 0
-          : /^(of|the|a|an|for|to|on|in|at|by|with|from|under)$/i.test(pw) ? 2.5
+          : /^(of|the|a|an|for|to|on|in|at|by|with|from|under|into)$/i.test(pw) ? 6
           : FN.test(pw) ? 0.8
           : /(에|을|를|로)$/.test(pw) && /^(관한|대한|따른|관하여|대하여|의한|위한|통한|중심으로)/.test(nw) ? 3  // ("…에 | 관한" splits one phrase)
           : /[가-힣]적$/.test(pw) && /^[가-힣]/.test(nw) ? 3  // ("정치적 | 중립성": a modifier stays with its noun)
@@ -705,14 +728,16 @@
           var wdt = end(kk) - start(j); if (wdt > W + 0.5) continue;
           var p = best[j].p;
           if (kk <= m) {
-            p += cands[kk - 1].pen + (W - wdt) / W * sw;
+            var sl = (W - wdt) / W;
+            p += (quad ? tpen(cands[kk - 1]) + 16 * sl * sl : cands[kk - 1].pen + sl * sw);
             var inner = 0; for (var q0 = j; q0 < kk - 1; q0++) if (!cands[q0].b) inner++;
             if (!inner && (j === 0 || !cands[j - 1].b) && !/\S\u00a0+\S/.test(full.slice(j ? cands[j - 1].g + 1 : 0, cands[kk - 1].g).trim())) p += 2;  // a line above the last holding one word alone ("Planning | and Legal…") reads as a stumble
           }
           else if (j > 0 && !cands[j - 1].b) {  // the last line: one word (or one unbreakable piece) alone is the worst
             var words = 1; for (var q = j; q < m; q++) if (!cands[q].b) words++;
             // (a date held together by a no-break space, "Aug 2026", is two words, not one alone)
-            if (words === 1 && !/\S\u00a0+\S/.test(full.slice(cands[j - 1].g + 1).trim())) p += 30;  // (never, while any other way fits)
+            // (nor is a "―부제―" subtitle, which starts its own line by right)
+            if (words === 1 && !/\S\u00a0+\S|^―/.test(full.slice(cands[j - 1].g + 1).trim())) p += 30;  // (never, while any other way fits)
           }
           var l = best[j].l + 1;
           if (!b || l < b.l || l === b.l && p < b.p - 1e-6) b = { l: l, p: p, j: j };
@@ -739,7 +764,7 @@
       // (the fewest words moved down, at the most natural place)
       box.querySelectorAll(SEL + ', #view-en .edu-school').forEach(function (t) {
         if (!t.offsetParent) return; var en = !!t.closest('#view-en'), ls = lines(t);
-        if (lonely(ls)) brk(t, en ? 1 : 2); });
+        if (lonely(ls) || en && ls.length > 1) brk(t, en ? 1 : 2); });
       box.querySelectorAll(META).forEach(function (m) { brk(m); }); box.querySelectorAll('.by').forEach(seps);  // (not forEach(brk): its index would land in maxK)
     }
     var boxes = [].slice.call(document.querySelectorAll('.stack'));

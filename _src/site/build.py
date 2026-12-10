@@ -211,13 +211,16 @@ AWARDS = [((2024, 5, 16), '최우수 논문상', '이화여자대학교 법학�
 
 BUCKET = [  # 버킷리스트 클리어 (Bucket List), newest clear first as every list on the page: (ko goal, en goal, ko detail, en detail, log)
     ('사랑하는 사람과 결혼하기', 'Marry the love of my life', '💍 2026. 12. 5.', '💍 Dec 5, 2026', None),
-    ('20대 박사학위 취득하기', 'Earn a doctorate in my twenties', '🎓 2026. 8. · 만 29세도 20대', '🎓 Aug 2026 · 29 still counts', None),
+    ('20대 박사학위 취득하기', 'Pursue a PhD in my 20s', '🎓 2026. 8. 18. · 만 29세도 20대', '🎓 Aug 18, 2026 · 29 still counts', None),
+    ('제자들과 함께 등재지에 연구논문 게재하기', 'Publish a paper in an accredited journal with my students',
+     ('📝 2026. 4. 30.', '근우주 영역의 규범적 공백에 관한 일고찰 ―근우주식별구역의 제언―'),
+     ('📝 Apr 30, 2026', 'A Study on the Normative Gap in Near Space: Proposal for a ‘Near Space Identification Zone’'), None),
     ('겨울에 몽골 여행 떠나기', 'Travel to Mongolia in winter', '🐪 2026. 2. 12.~19.', '🐪 Feb 12 ~ 19, 2026', None),
     # (cleared at the first finish, 2024. 10.; its log runs newest first too)
-    ('마라톤 풀코스 완주하기', 'Run a full marathon', None, None,
-     [('JTBC서울마라톤', 'JTBC Seoul', (2025, 11, 2), '4:23:36'),
-      ('공주백제마라톤', 'Gongju Baekje', (2025, 9, 28), '4:25:51'),
-      ('춘천마라톤', 'Chuncheon', (2024, 10, 27), '5:18:01')]),
+    ('마라톤 풀코스 완주하기', 'Finish a full marathon', None, None,
+     [('JTBC서울마라톤', 'JTBC Seoul Marathon', (2025, 11, 2), '4:23:36'),
+      ('공주백제마라톤', 'Gongju Baekje Marathon', (2025, 9, 28), '4:25:51'),
+      ('춘천마라톤', 'Chuncheon Marathon', (2024, 10, 27), '5:18:01')]),
 ]
 
 # key provisions examined in the research: (group ko, group en, [(law ko, law en, article ko, article en, topic ko, topic en, [work keys])])
@@ -630,7 +633,14 @@ def view(lang):
                 f'<li><span class="bk-race">{e(kr if ko else er)}</span><span class="bk-date">{ym(*d)}</span><span class="bk-time">{t}</span></li>'
                 for kr, er, d, t in log) + '</ol>'
         else:
-            body += f'<p class="sub-line">{e(kd if ko else ed)}</p>'
+            d = kd if ko else ed
+            if isinstance(d, tuple):  # a day, then the paper it was: its title on a line of its own, a "―부제―" never split
+                day, paper = d
+                m = re.match(r'(.*?) (―.*―)$', paper)
+                paper_html = f'{e(m.group(1))} <span class="nw">{e(m.group(2))}</span>' if m else e(paper)
+                body += f'<p class="sub-line">{e(day)}</p><p class="sub-line bk-paper">{paper_html}</p>'
+            else:
+                body += f'<p class="sub-line">{e(d)}</p>'
         items.append(f'<li>{CHECK}<div>{body}</div></li>')
     card('other', f'<ul class="bucket">{"".join(items)}</ul>')
 
@@ -664,7 +674,7 @@ def keep_compounds(html):
     each such word, in the page text only (not in tags or attributes), is held in one piece."""
     word = re.compile(r'[A-Za-z0-9’\'.]+(?:[-–][A-Za-z][A-Za-z0-9’\'.]*)+')
     month = re.compile(r'\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?=\d)')  # "Aug 2026", "Dec 14": the month stays with its number
-    pair = re.compile(r'\b(Air|Constitutional|National|Supreme) (Force|Court|Assembly)\b')  # a name's two halves stay together
+    pair = re.compile(r'\b(Air|Constitutional|National|Supreme|North) (Force|Court|Assembly|Korea)\b')  # a name's two halves stay together
     return re.sub(r'>([^<>]+)<', lambda m: '>' + pair.sub('\\1\u00a0\\2', month.sub('\\1\u00a0', word.sub(lambda w: f'<span class="nh">{w.group(0)}</span>', m.group(1)))) + '<', html)
 
 
