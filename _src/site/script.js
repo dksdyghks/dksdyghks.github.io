@@ -541,7 +541,7 @@
   (function () {
     var SEL = '.ttl, .edu-ttl', STEPS = [[-0.01, 1], [-0.02, 1], [-0.03, 1], [-0.04, 1]];
     var STEPS_EN = [[-0.01, 1]];  // (a Latin title squeezed reads cramped beside its neighbours: barely a hair)
-    var PHONE = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false }, MIN = 0.86, SUB_MIN = 0.8;
+    var PHONE = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false }, MIN = 0.86, SUB_STEPS = [0.9, 0.8];
     var LIST = '.pubs .ttl, [id$="projects"] .ttl, [id$="talks"] .ttl, [id$="awards"] .ttl';  // (the works' titles: not a school's or a post's name)
     var rng = document.createRange(), glued = [];
     function lines(el, skip) {  // the text of each rendered line, and the space just before the last line (skip: a part left out)
@@ -609,12 +609,13 @@
         if (lines(el).length - lines(sd).length > 1) { el.style.letterSpacing = ''; el.style.fontSize = ''; }
       }
       if (sd && lines(sd).length > 1) {
-        // the subtitle, at the title's size, runs over its line: tighter, then only as much smaller as it takes to keep it on
-        // one (never under 80% of the title), or else in two even lines
+        // the subtitle, at the title's size, runs over its line: tighter, then a step smaller, 90 % or 80 % of the title, the
+        // first that keeps it on one (every smaller subtitle is one of those two sizes, so a list's subtitles match), or else
+        // in two even lines at the title's size
         var sfs = parseFloat(getComputedStyle(sd).fontSize), sb = (parseFloat(getComputedStyle(sd).letterSpacing) || 0) / sfs;
         for (k = 0; k < 2; k++) { sd.style.letterSpacing = (sb + STEPS[k][0]).toFixed(3) + 'em'; if (lines(sd).length === 1) break; }
-        for (s = Math.floor(room(el) / natural(sd) * 1000) / 1000, a = 0; lines(sd).length > 1 && a < 8 && s >= SUB_MIN * fs / sfs; a++, s -= 0.005)
-          sd.style.fontSize = (sfs * s).toFixed(2) + 'px';
+        for (a = 0; a < SUB_STEPS.length && lines(sd).length > 1; a++)
+          if (SUB_STEPS[a] * fs < sfs) sd.style.fontSize = (SUB_STEPS[a] * fs).toFixed(2) + 'px';
         if (lines(sd).length > 1) { sd.style.letterSpacing = ''; sd.style.fontSize = ''; }
         ls = lines(el);
       }

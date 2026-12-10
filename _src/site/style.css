@@ -1109,11 +1109,10 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 
 /* where he lives: a quiet line under the menu, over the first section (Education), on the sections' own left edge,
    with a small gold pin */
-.home-line { display: flex; justify-content: center; margin: 0; padding: 30px 4px 0; font-size: 0.875rem; line-height: 1.4; letter-spacing: 0; }
-/* (held in a small capsule with a fine gold edge and the faintest gold wash: a tag, quiet beside the sections) */
-.home-line .hl-pill { display: inline-flex; align-items: center; gap: 7px; padding: 7px 15px 7px 12px; border: 1px solid color-mix(in srgb, var(--gilt) 40%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--gilt) 7%, transparent); color: var(--ink-2); }
-.home-line svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--gilt); stroke-width: 1.8; stroke-linejoin: round; }
-@media (max-width: 760px) { .home-line { padding: 24px 20px 0; } }
+/* where he lives: in the hero, under his fields, a capsule over the photograph (the hero is dark in either theme) */
+.home-line { display: flex; margin: 0; padding-top: 8px; font-size: 0.8125rem; line-height: 1.4; letter-spacing: 0; }
+.home-line .hl-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 13px 5px 10px; border: 1px solid color-mix(in srgb, var(--gilt) 55%, transparent); border-radius: 999px; background: rgba(10, 16, 28, 0.32); color: rgba(255, 255, 255, 0.9); }
+.home-line svg { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--gilt); stroke-width: 1.8; stroke-linejoin: round; }
 @media print { .home-line { padding: 0 0 6pt; } .home-line .hl-pill { padding: 0; border: 0; background: none; color: #000000; } .home-line svg { stroke: #000000; } }
 
 /* beside "Teaching": the post, in the doctorate's gold, in parentheses (in Korean, after a space) */
