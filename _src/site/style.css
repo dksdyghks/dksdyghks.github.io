@@ -822,6 +822,9 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .h-wrap .h { display: block; margin: 0; font-size: 1.5rem; line-height: 1.35; }
   .h-wrap .h .h-n { display: inline-flex; margin-left: 8px; vertical-align: 0.2em; }
 }
+/* (on a wider screen the page widens with it, 80px kept clear on either side as at 1280, up to 1200px from 1360: the room
+   beside it is used, and a long title, "선거관리 주체의 독립성과 … 사례를 중심으로", takes one line) */
+@media (min-width: 1280px) { :root { --wrap: min(1200px, calc(100vw - 160px)); } }
 /* 4. the link icon: small and quiet; it comes forward only on the row under the pointer */
 .ext { width: 20px; height: 20px; margin-left: 6px; border-radius: 6px; vertical-align: -1px; color: var(--faint); background: transparent; opacity: .55; transition: opacity .15s, color .15s, background-color .15s; }
 .ext svg { width: 13px; height: 13px; }
@@ -863,22 +866,19 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .fields li:not(:last-child)::after { content: "·"; margin: 0 10px; color: var(--gold); font-weight: 700; }
 @media (max-width: 760px) {
   .fields li, #view-en .fields li { font-size: 1rem; }
-  .fields-label { font-size: 1.0625rem; }  /* (the label a step larger here too: 16.5px over 15.5) */
+  .fields-label { font-size: 1.0625rem; }  /* (the label a step larger here too: 16.5px over 15.5, the English one as well,
+     over fields that on a narrow phone are set smaller to keep their line) */
   .fields li:not(:last-child)::after { margin: 0 7px; }
   /* English on a phone: the three fields stay on one line, joined by dots as in Korean; the type follows the screen width
      (full size from about 420px, a touch smaller on narrower phones) rather than letting the line break */
   #view-en .fields { flex-wrap: nowrap; }
   #view-en .fields li { white-space: nowrap; font-size: min(1rem, calc((100vw - 66px) / 22.8)); letter-spacing: -0.015em; }
   #view-en .fields li:not(:last-child)::after { margin: 0 5px; }
-  /* (and the label over them, always a little larger than they are, smaller with them where they are made smaller:
-     14.5px over 14px on a 384px phone, 13.4 over 12.9 on a 360px one) */
-  #view-en .fields-label { font-size: calc(min(1rem, (100vw - 66px) / 22.8) * 1.04); }
 }
 /* (from 521px the fields stand beside the photo, 236px in: the type follows the room there, so the line never runs out of
    its box, as it did between 521 and 600px) */
 @media (min-width: 521px) and (max-width: 760px) {
   #view-en .fields li { font-size: min(1rem, calc((100vw - 262px) / 22.8)); }
-  #view-en .fields-label { font-size: calc(min(1rem, (100vw - 262px) / 22.8) * 1.04); }
 }
 /* the hero on a wide screen: less room under the photo now the fields are lighter */
 @media (min-width: 1024px) { .hero-in { padding-bottom: 68px; } }

@@ -285,7 +285,7 @@ WELCOME_EN = [
     'Those years taught me that societies can address a shared problem in very different '
     'ways, a lesson that still shapes how I read the law comparatively. I now live in Busan, though I remain an avid traveler: '
     'most academic breaks find me abroad. Born in the winter of 1997, I have loved the season ever since (as you may already have guessed). ☃️',
-    'For more, please see the sections below.',
+    'For more about me, please see the sections below.',
 ]
 
 
