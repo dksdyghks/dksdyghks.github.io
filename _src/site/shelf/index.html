@@ -22,6 +22,9 @@
 /* (a device that has not shown its shelf here yet — a first visit, or its storage cleared — goes to the sign-in next: its
    first screen is the sign-in's own navy one, never a shelf's frame that then turns into the PIN pad) */
 try { if (!localStorage.getItem('shelf.lastN')) document.documentElement.classList.add('boot-first'); } catch (e) { document.documentElement.classList.add('boot-first'); }
+/* the strip that gives Safari the colour of the top edge (app.css .top-tint): a real element on <html>, beside <body>, so
+   no screen the app draws into <body> takes it away (a ::before would not do: WebKit's hit test takes it for <body>) */
+(function () { var t = document.createElement('div'); t.className = 'top-tint'; t.setAttribute('aria-hidden', 'true'); document.documentElement.appendChild(t); })();
 </script>
 <script>
 /* Outside the app's modules, so a module that fails to load stops neither: the service worker is registered here (it brings
