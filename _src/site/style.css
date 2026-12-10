@@ -1125,25 +1125,6 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 :root[data-theme="dark"] .c-role { color: #D9B77A; }
 @media print { .c-role { color: inherit; } }
 
-/* ---------- English hero (2026-12-10): where he lives first, then a sentence that leads into his fields, one to a line,
-   each after a short gold rule (the Korean hero keeps its label and the fields on one line) ---------- */
-/* (the two sentences in one voice, one after the other, as a short note: no capsule, no pin) */
-#view-en .home-line, #view-en .fields-lead { margin: 0; padding: 0; font-family: var(--f-serif-en); font-size: 1.0625rem; font-weight: 400; line-height: 1.45; letter-spacing: 0; color: var(--on-hero-2); text-wrap: balance; }
-#view-en .home-line { display: block; margin-top: 2px; }
-#view-en .home-line .hl-pill { display: inline; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; }
-#view-en .home-line svg { display: none; }
-#view-en .fields-lead { margin-top: -6px; }   /* (the block's gap, less: the second sentence follows the first as in a paragraph) */
-#view-en .fields { flex-direction: column; flex-wrap: nowrap; gap: 2px; }
-#view-en .fields li { display: flex; align-items: center; gap: 12px; white-space: normal; font-size: 1.0625rem; letter-spacing: -0.01em; }
-#view-en .fields li::before { content: ""; flex: none; width: 14px; height: 1px; background: var(--gold); }
-#view-en .fields li:not(:last-child)::after { content: none; }
-@media (max-width: 760px) {
-  #view-en .home-line, #view-en .fields-lead { font-size: 0.9375rem; }
-  #view-en .fields li { font-size: 0.9375rem; gap: 10px; }
-  #view-en .fields li::before { width: 12px; }
-}
-@media print { #view-en .fields li::before { background: #000000; } #view-en .home-line, #view-en .fields-lead { color: #000000; } }
-
 /* ---------- the English page's welcome (under the menu, before Education): a short letter in the serif, at a reading measure ---------- */
 .welcome { max-width: 40em; font-family: var(--f-serif-en); font-size: 1.0625rem; line-height: 1.75; color: var(--ink-2); text-wrap: pretty; }
 .welcome p { margin: 0; }

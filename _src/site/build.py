@@ -280,7 +280,7 @@ WELCOME_EN = [
     'condemned to chase legislation they could never catch. I have always read his remark the other way around. The worth '
     'of the discipline lies not in following the legislature but in going ahead of it, to find the words that ought to change. '
     'If amending three words would make the world better for the people I love, I would gladly see the libraries go. '
-    'Finding those words, and seeing them amended, is the purpose of my scholarship.',
+    'Finding those words, and seeing them amended, is the purpose of my research.',
     'My research spans election and political law, legislative policy, and public law, though it is not confined to them. '
     'Whatever the subject, I return to the same question: which words in the law, if rewritten, would make it work better '
     'for those who live under it?',
@@ -475,10 +475,8 @@ def view(lang):
     home = ('<p class="home-line"><span class="hl-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/>'
             f'<circle cx="12" cy="10" r="2.3"/></svg><span>{"부산, 대한민국" if ko else "I am currently living in Busan, Korea."}</span></span></p>')
     fields = f'<ul class="fields" aria-labelledby="{sid("fields")}">' + ''.join(f'<li>{e(f)}</li>' for f in P['fields']) + '</ul>'
-    # Korean: the label, the fields on a line, then the capsule. English: the capsule first, then a sentence that leads
-    # into the fields, one to a line
-    block = (f'<span class="fields-label" id="{sid("fields")}">{e(L["fields"])}</span>{fields}{home}' if ko else
-             f'{home}<p class="fields-lead" id="{sid("fields")}">My main areas of specialization for research are</p>{fields}')
+    # the label, the fields on a line, then the capsule (both pages alike)
+    block = f'<span class="fields-label" id="{sid("fields")}">{e(L["fields"])}</span>{fields}{home}'
     w(f'<div class="id-text"><h1 class="name">{e(P["name"])}</h1>{alt_html}</div>'
       f'<div class="fields-block">{block}</div>')
     w('</div>')
