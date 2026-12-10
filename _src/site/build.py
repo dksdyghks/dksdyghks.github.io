@@ -147,19 +147,19 @@ TALKS = [  # newest first: (y,m,d, ko role, en role, ko title, ko venue, en titl
      'Risk–Liability Theory and the Space Liability Act', 'Expert Roundtable, Office of Legislative Counsel, National Assembly of the Republic of Korea'),
     (2026, 11, 20, '발표', 'Speaker', '민간투자법상 감독명령 관련 판례에 대한 고찰', '한국공공계약법학회 제11회 세미나',
      'A Review of Case Law on Supervisory Orders under the Act on Public-Private Partnerships in Infrastructure',
-     '11th Seminar, Korean Society of Public Contract Law'),
+     'Korean Society of Public Contract Law, 11th Seminar'),
     (2025, 8, 28, '발표', 'Speaker', '우주법제의 헌법적 쟁점',
      '제7회 한국헌법학자대회(한국헌법학회 et al.)',
      'Constitutional Issues in Space Legislation of Korea',
      '7th Conference of Korean Constitutional Scholars (Korean Constitutional Law Association et al.)'),
     (2025, 4, 19, '발표', 'Speaker', '위헌법률심판의 적법요건 판단에 관한 일고찰', '한국헌법판례연구학회 제149회 월례발표회',
-     'Gatekeeping Constitutional Review: Admissibility in the Review of Statutes', '149th Monthly Meeting, Korean Society of Constitutional Case Law'),
+     'Gatekeeping Constitutional Review: Admissibility in the Review of Statutes', 'Korean Society of Constitutional Case Law, 149th Monthly Meeting'),
     (2024, 8, 30, '발표', 'Speaker', '선거범죄로 인한 당선무효의 존립방안', '제6회 한국헌법학자대회(한국헌법학회 et al.)',
      'The Future of Invalidating Elected Candidates’ Seats for Electoral Crimes',
      '6th Conference of Korean Constitutional Scholars (Korean Constitutional Law Association et al.)'),
     (2023, 6, 16, '토론', 'Discussant', '중대재해처벌법의 적용에서 항공분야의 특수성과 관련 법적 쟁점', '한국항공우주정책·법학회 제70회 학술대회',
      'Aviation Under the Serious Accidents Punishment Act',
-     '70th Conference, Korean Society of Air & Space Law and Policy'),
+     'Korean Society of Air & Space Law and Policy, 70th Conference'),
 ]
 # institutions: each one's logo stands beside its name under 학력 and 소속, and opens its website
 ORGS = [  # (logo file in logos/, ko name, en name, website)
@@ -209,7 +209,7 @@ LAUREL = ('<svg class="laurel" viewBox="0 0 32 32" aria-hidden="true"><g fill="c
 AWARDS = [((2024, 5, 16), '최우수 논문상', '이화여자대학교 법학전문대학원',
            'Best Paper Award', 'Ewha Womans University School of Law')]
 
-BUCKET = [  # 버킷리스트 클리어 (Bucket List), newest clear first as every list on the page: (ko goal, en goal, ko detail, en detail, log)
+BUCKET = [  # Cleared Bucket List (the Korean page only), newest clear first as every list on the page: (ko goal, en goal, ko detail, en detail, log)
     ('사랑하는 사람과 결혼하기', 'Marry the love of my life', '💍 2026. 12. 5.', '💍 Dec 5, 2026', None),
     ('20대 박사학위 취득하기', 'Pursue a PhD in my 20s', '🎓 2026. 8. 18. · 만 29세도 20대', '🎓 Aug 18, 2026 · 29 still counts', None),
     ('겨울에 몽골 여행 떠나기', 'Travel to Mongolia in winter', '🐪 2026. 2. 12.~19.', '🐪 Feb 12 ~ 19, 2026', None),
@@ -263,7 +263,7 @@ AUTHOR_ROLE = {'sole': ('단독', 'Sole author'), 'first': ('주저자', 'First 
 
 LABELS = {
     'ko': dict(intro='소개', teaching='강의', education='학력', affiliation='경력', theses='학위논문',
-               papers='연구논문', projects='연구과제·보고서', talks='학술대회 발표·토론', awards='수상', other='버킷리스트 클리어', nav_other='버킷리스트',
+               papers='연구논문', projects='연구과제·보고서', talks='학술대회 발표·토론', awards='수상', other='Cleared Bucket List', nav_other='버킷리스트',
                nav_talks='학술대회', nav_projects='연구과제', lang='언어', contents='목차', fields='연구분야'),
     'en': dict(intro='Introduction', teaching='Teaching', education='Education', affiliation='Career', theses='Theses',
                papers='Journal Publications', projects='Research Projects & Reports', talks='Talks', awards='Awards', other='Bucket List', nav_other='Bucket List',
@@ -272,7 +272,7 @@ LABELS = {
 
 # the small English line over each Korean section title
 H_EN = dict(education='Education', affiliation='Career', papers='Journal Publications', projects='Research Projects',
-            talks='Talks', awards='Awards')  # (none over 버킷리스트: the Korean is the English already)
+            talks='Talks', awards='Awards')  # (none over the bucket list: its title is in English already)
 
 # ---------------------------------------------------------------- render
 DOI = {
@@ -456,9 +456,6 @@ def view(lang):
     w(f'<div class="id-text"><h1 class="name">{e(P["name"])}</h1>{alt_html}</div>'
       f'<div class="fields-block"><span class="fields-label" id="{sid("fields")}">{e(L["fields"])}</span>'
       f'<ul class="fields" aria-labelledby="{sid("fields")}">' + ''.join(f'<li>{e(f)}</li>' for f in P['fields']) + '</ul>'
-      # (English page) where he lives, in his own voice: a quiet line under the fields, a small gold pin before it
-      + ('' if ko else '<p class="home-line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/>'
-         '<circle cx="12" cy="10" r="2.3"/></svg><span>I currently call Busan, Republic\u00a0of\u00a0Korea,\u00a0home.</span></p>')
       + '</div>')
     w('</div>')
     s2 = f'<p class="s2">{e(s2a)}<br class="br-t"><strong>{e(s2b)}</strong></p>' if s2b else ''
@@ -474,11 +471,14 @@ def view(lang):
     w(f'<aside class="toc-col"><nav class="toc" aria-label="{L["contents"]}"><span class="toc-mark" aria-hidden="true"></span>' +
       ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + '</nav></aside>')
     w('<div class="stack">')
+    # where he lives: a quiet line under the menu, over the first section, a small gold pin before it
+    w('<p class="home-line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/>'
+      f'<circle cx="12" cy="10" r="2.3"/></svg><span>{"부산, 대한민국" if ko else "I am currently living in Busan."}</span></p>')
 
     def card(key, body, n=None):
         cnt = f'<span class="h-n" aria-label="{n}{"건" if ko else ""}">{n}</span>' if n else ''  # how many, beside the heading
         eyebrow = f'<span class="h-en" aria-hidden="true">{e(H_EN[key])}</span>' if ko and key in H_EN else ''
-        w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h">{e(L[key])}{cnt}</h2></div>{body}</section>')
+        w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{e(L[key])}{cnt}</h2></div>{body}</section>')
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
@@ -680,10 +680,13 @@ def keep_compounds(html):
     each such word, in the page text only (not in tags or attributes), is held in one piece."""
     word = re.compile(r'[A-Za-z0-9’\'.]+(?:[-–][A-Za-z][A-Za-z0-9’\'.]*)+')
     month = re.compile(r'\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?=\d)')  # "Aug 2026", "Dec 14": the month stays with its number
+    ordinal = re.compile(r'\b(\d+(?:st|nd|rd|th)) (?=[A-Z])')  # "149th Monthly Meeting": an ordinal stays with what it counts
     pair = re.compile(r'\b(Air|Constitutional|National|Supreme|North) (Force|Court|Assembly|Korea)\b')  # a name's two halves stay together
-    out = re.sub(r'>([^<>]+)<', lambda m: '>' + pair.sub('\\1\u00a0\\2', month.sub('\\1\u00a0', word.sub(lambda w: f'<span class="nh">{w.group(0)}</span>', m.group(1)))) + '<', html)
+    out = re.sub(r'>([^<>]+)<', lambda m: '>' + pair.sub('\\1\u00a0\\2', ordinal.sub('\\1\u00a0', month.sub('\\1\u00a0', word.sub(lambda w: f'<span class="nh">{w.group(0)}</span>', m.group(1))))) + '<', html)
     # (Korean) a statute in 「 」 keeps the particle that follows it: never "「중대재해처벌법」 | 을 중심으로"
     out = re.sub(r'>([^<>]+)<', lambda m: '>' + re.sub(r'「[^」]{1,24}」[가-힣]+', lambda w: f'<span class="nw">{w.group(0)}</span>', m.group(1)) + '<', out)
+    # (Korean) "…특수성과 관련 법적 쟁점": "관련" keeps with the word it ties, never "…특수성과 | 관련 법적 쟁점"
+    out = re.sub(r'>([^<>]+)<', lambda m: '>' + re.sub(r'([가-힣](?:과|와)) (관련)(?=[ 」<]|$)', '\\1\u00a0\\2', m.group(1)) + '<', out)
     # (English page) the proper name of a body, a society or a statute is marked: script.js breaks a line inside one only where
     # no other way fits in as many lines, or one more
     names = re.compile('|'.join(n.replace(' ', '[ \u00a0]') for n in NAMES_EN))

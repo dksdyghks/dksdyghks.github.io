@@ -408,7 +408,7 @@ button { font: inherit; }
 }
 .hero { scroll-margin-top: 0; }
 .h { display: flex; align-items: center; gap: 10px; margin-bottom: 26px; font-family: var(--f-serif-ko); font-size: 1.75rem; font-weight: 600; letter-spacing: -0.03em; color: var(--ink); }
-#view-en .h { font-family: var(--f-serif-en); font-size: 1.5625rem; letter-spacing: -0.01em; }
+#view-en .h, #view-ko .h[lang="en"] { font-family: var(--f-serif-en); font-size: 1.5625rem; letter-spacing: -0.01em; }
 .h-en { display: block; margin-bottom: 4px; font-family: var(--f-serif-en); font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gilt); }
 
 .ttl { font-size: 1.0625rem; font-weight: 600; line-height: 1.5; letter-spacing: -0.015em; color: var(--ink); }
@@ -662,8 +662,8 @@ button { font: inherit; }
 /* ---------- one sheet: no floating cards; the sections are parted by a thin rule ---------- */
 .stack { gap: 0; }
 .card { background: transparent; box-shadow: none; border-radius: 0; padding: 44px 4px; border-top: 1px solid var(--rule); }
-.stack > .card:first-child { border-top: 0; padding-top: 20px; }
-@media (max-width: 760px) { .card { padding: 36px 20px; } .stack > .card:first-child { padding-top: 24px; } }
+.stack > .card:first-of-type { border-top: 0; padding-top: 20px; }
+@media (max-width: 760px) { .card { padding: 36px 20px; } .stack > .card:first-of-type { padding-top: 24px; } }
 @media print { .card { padding: 12pt 0; border-top: 0; } }
 /* the English dates are longer (Mar 2024–Feb 2025): a slightly wider date column, every date on one line */
 #view-en { --date-col: 140px; }
@@ -677,14 +677,14 @@ button { font: inherit; }
 
 /* ---------- rhythm: room above and below each section title, a short gold rule under it ---------- */
 .card { padding: 64px 4px 56px; }
-.stack > .card:first-child { padding-top: 65px; }  /* (the same room above every section title, so a jump from the menu lands each one alike) */
+.stack > .card:first-of-type { padding-top: 65px; }  /* (the same room above every section title, so a jump from the menu lands each one alike) */
 .h-en { margin-bottom: 8px; color: color-mix(in srgb, var(--gilt) 80%, var(--ink)); }
 .h { position: relative; margin-bottom: 40px; padding-bottom: 18px; }
 .h::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 28px; height: 2px; border-radius: 1px; transform: translateX(-50%); background: var(--gilt); }
 .rows > li { padding-block: 20px; }
 @media (max-width: 760px) {
   .card { padding: 52px 20px 44px; }
-  .stack > .card:first-child { padding-top: 53px; }
+  .stack > .card:first-of-type { padding-top: 53px; }
   .h { margin-bottom: 30px; padding-bottom: 16px; }
   .rows > li { padding-block: 18px; }
 }
@@ -912,10 +912,8 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* ---------- phones: type a touch smaller (3%), so titles break less awkwardly; a percentage keeps the reader's own text-size setting ---------- */
 @media (max-width: 760px) {
   html { font-size: 96.875%; }
-  .ttl .sub.dash { display: block; }   /* "―부제―" opens its own line, never left hanging after the main title ... */
+  .ttl .sub.dash { display: block; font-size: 0.875em; text-wrap: balance; }   /* "―부제―" on a line of its own, a step smaller than the title (where it takes two, evenly) */
   .ttl .sp:has(+ .sub.dash) { display: none; }
-  .ttl.sub-inline .sub.dash { display: inline; }   /* ... unless running on is what brings the title down a line (set by the script) */
-  .ttl.sub-inline .sp:has(+ .sub.dash) { display: inline; }
 }
 
 /* ---------- the menu bar on a phone: it stands clear of the page that scrolls under it ---------- */
@@ -1113,10 +1111,12 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   #view-en .pubs .ttl, #view-en [id$="projects"] .ttl, #view-en [id$="talks"] .ttl, #view-en [id$="awards"] .ttl { font-size: 1rem; }
 }
 
-/* (English page) the line under the research fields: where he lives, quiet, with a small gold pin */
-.home-line { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 0.875rem; line-height: 1.4; color: var(--on-hero-2); letter-spacing: 0; }
-.home-line svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--gold); stroke-width: 1.8; stroke-linejoin: round; }
-@media print { .home-line { color: #000000; } .home-line svg { stroke: #000000; } }
+/* where he lives: a quiet line under the menu, over the first section (Education), on the sections' own left edge,
+   with a small gold pin */
+.home-line { display: flex; align-items: center; gap: 7px; margin: 0; padding: 30px 4px 0; font-size: 0.875rem; line-height: 1.4; letter-spacing: 0; color: var(--muted); }
+.home-line svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--gilt); stroke-width: 1.8; stroke-linejoin: round; }
+@media (max-width: 760px) { .home-line { padding: 24px 20px 0; } }
+@media print { .home-line { padding: 0 0 6pt; color: #000000; } .home-line svg { stroke: #000000; } }
 
 /* beside "Teaching": the post, in the doctorate's gold, after a quiet dot */
 .c-role { font-family: var(--f-sans); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; color: #86672F; white-space: nowrap; }

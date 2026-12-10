@@ -533,12 +533,16 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(lay);
   })();
   // A title that a hair tighter setting would bring up a line (or whose last line would hold one lone word, "연구", "Bodies") gets it:
-  // first it is set a hair tighter so the word rejoins the line above (letter spacing up to 0.04em tighter; the title's size
-  // never changes, so every title keeps the size of its neighbours); a title that still cannot take it sends the word before it down too,
-  // so the last line holds two words. Nothing else on the page changes.
+  // first it is set a hair tighter so the word rejoins the line above (letter spacing up to 0.04em tighter); a title that still
+  // cannot take it sends the word before it down too, so the last line holds two words. On a phone, besides: a title of two lines
+  // that a size a little smaller (down to 86%) sets on one line is set so, rather than leave a few words on a line of their own
+  // ("…개선 필요성에 | 관한 연구"); and a "―부제―" (on a line of its own there) that runs over is set tighter, then smaller (to 80%
+  // of the title). Nothing else on the page changes.
   (function () {
     var SEL = '.ttl, .edu-ttl', STEPS = [[-0.01, 1], [-0.02, 1], [-0.03, 1], [-0.04, 1]];
-    var STEPS_EN = [[-0.01, 1]];  // (a Latin title squeezed or shrunk reads cramped beside its neighbours: barely a hair, else it takes its second line)
+    var STEPS_EN = [[-0.01, 1]];  // (a Latin title squeezed reads cramped beside its neighbours: barely a hair)
+    var PHONE = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false }, MIN = 0.86, SUB_MIN = 0.8;
+    var LIST = '.pubs .ttl, [id$="projects"] .ttl, [id$="talks"] .ttl, [id$="awards"] .ttl';  // (the works' titles: not a school's or a post's name)
     var rng = document.createRange(), glued = [];
     function lines(el) {  // the text of each rendered line, and the space just before the last line
       var out = [], cur = '', last = null, sp = null, cut = null, tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, i, rc, mid, ch;
@@ -555,32 +559,48 @@
       var ls = out.map(function (t) { return t.replace(/\s+/g, ' ').trim(); }).filter(Boolean); ls.cut = cut; return ls;
     }
     function lonely(ls) { return ls.length > 1 && !/\s/.test(ls[ls.length - 1]); }
+    function room(el) { var cs = getComputedStyle(el); return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }
+    function natural(x) {  // the width x's text takes set on one line
+      var ws = x.style.whiteSpace; x.style.whiteSpace = 'nowrap';
+      var r = document.createRange(); r.selectNodeContents(x); var w = r.getBoundingClientRect().width;
+      x.style.whiteSpace = ws; return w;
+    }
     // a line above the last that ends on a little word ("for", "of", "the") with the words it belongs to on the next line
     var LITTLE = /(^|\s)(of|for|on|in|at|to|by|with|from|under|into|the|a|an)$/i;
     function dangles(ls) { for (var i = 0; i < ls.length - 1; i++) if (LITTLE.test(ls[i])) return true; return false; }
     function fit(el) {
-      el.style.letterSpacing = ''; el.style.fontSize = ''; el.classList.remove('sub-inline');
+      var sd = el.querySelector('.sub.dash');
+      el.style.letterSpacing = ''; el.style.fontSize = ''; if (sd) { sd.style.letterSpacing = ''; sd.style.fontSize = ''; }
       if (!el.offsetParent) return;
       var ls = lines(el); if (ls.length < 2) return;
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, n = ls.length;
-      var st = el.closest('#view-en') ? STEPS_EN : STEPS;
-      for (var k = 0; k < st.length; k++) {
-        el.style.fontSize = st[k][1] === 1 ? '' : (fs * st[k][1]) + 'px';
+      var en = !!el.closest('#view-en'), st = en ? STEPS_EN : STEPS, k, a, s;
+      for (k = 0; k < st.length; k++) {
         el.style.letterSpacing = (base + st[k][0]).toFixed(3) + 'em';
         if (lines(el).length < n) return;
       }
-      el.style.letterSpacing = ''; el.style.fontSize = '';
-      // a "―부제―" that opens its own line on a phone may run on after the main title instead, where that alone saves a line
-      if (el.querySelector('.sub.dash') && getComputedStyle(el.querySelector('.sub.dash')).display === 'block') {
-        el.classList.add('sub-inline');
-        for (k = 0; k < st.length; k++) {
-          el.style.fontSize = st[k][1] === 1 ? '' : (fs * st[k][1]) + 'px';
-          el.style.letterSpacing = (base + st[k][0]).toFixed(3) + 'em';
-          if (lines(el).length < n) return;
+      el.style.letterSpacing = '';
+      sd = sd && getComputedStyle(sd).display === 'block' ? sd : null;  // (a subtitle on a line of its own: a phone)
+      if (PHONE.matches && n === 2 && !sd && el.matches(LIST)) {
+        // a title of two lines that a size a little smaller sets on one line is set so (a hair tighter too, no more: a title
+        // made smaller and squeezed hard reads cramped)
+        el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
+        for (s = Math.floor(room(el) / natural(el) * 1000) / 1000, a = 0; a < 3 && s >= MIN; a++, s -= 0.005) {
+          el.style.fontSize = (fs * s).toFixed(2) + 'px';
+          if (lines(el).length === 1) return;
         }
-        el.classList.remove('sub-inline'); el.style.letterSpacing = ''; el.style.fontSize = '';
+        el.style.letterSpacing = ''; el.style.fontSize = '';
       }
-      if (!lonely(ls) || el.closest('#view-en')) return;  // (an English title's lone word is the planner's: it knows "for" from a noun)
+      if (sd && lines(sd).length > 1) {
+        // the subtitle runs over its line: tighter, then a little smaller (never under 80% of the title)
+        var sfs = parseFloat(getComputedStyle(sd).fontSize), sb = (parseFloat(getComputedStyle(sd).letterSpacing) || 0) / sfs;
+        for (k = 0; k < 2; k++) { sd.style.letterSpacing = (sb + STEPS[k][0]).toFixed(3) + 'em'; if (lines(sd).length === 1) break; }
+        for (s = Math.floor(room(el) / natural(sd) * 1000) / 1000, a = 0; lines(sd).length > 1 && a < 3 && s >= SUB_MIN * fs / sfs; a++, s -= 0.005)
+          sd.style.fontSize = (sfs * s).toFixed(2) + 'px';
+        if (lines(sd).length > 1) { sd.style.letterSpacing = ''; sd.style.fontSize = ''; }
+        ls = lines(el);
+      }
+      if (!lonely(ls) || en) return;  // (an English title's lone word is the planner's: it knows "for" from a noun)
       // the word before goes down with it: the space between them becomes a no-break space (undone on the next fit)
       var c = ls.cut; if (!c) return;
       var before = c.n.data; c.n.data = before.slice(0, c.i) + ' ' + before.slice(c.i + 1); glued.push([c.n, before]);
@@ -743,7 +763,7 @@
           : prevEl && prevEl.nodeType === 1 && prevEl.classList.contains('jr') ? -4
           : /^(No|pp)\.$|^제\d/.test(nw) && /\d[권호집]?,?$/.test(pw) ? 3
           : /^\(/.test(nw) ? -5
-          : /,$/.test(pw) && /^[A-Z]/.test(nw) && el.closest('#view-en') ? -6  // (a society's or body's name after a comma starts its line whole)
+          : /,$/.test(pw) && /^([A-Z]|\d+(st|nd|rd|th)$)/.test(nw) && el.closest('#view-en') ? -6  // (a society's or body's name, or the meeting after it, "70th Conference", starts its line whole after a comma)
           : /[,;:)]$/.test(pw) ? 0.3
           : /·$/.test(pw) || prevEl && prevEl.nodeType === 1 && prevEl.querySelector && prevEl.querySelector('.dot') ? 0
           : /^(of|the|a|an|for|to|on|in|at|by|with|from|under|into)$/i.test(pw) ? 6
