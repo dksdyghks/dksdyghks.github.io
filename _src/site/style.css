@@ -329,9 +329,13 @@ button { font: inherit; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --fab-bg: #EEF2F7C7; } }
 .fabs.show.moving { opacity: .4; }  /* while scrolling they step back further */
 .fabs.show:hover, .fabs.show:focus-within { opacity: 1; }
+.fabs:focus-within { opacity: 1; transform: none; pointer-events: auto; }  /* a launcher reached by Tab is always seen */
+/* over the navy footer it turns light, so it does not sink into the band */
+.fabs.on-foot .top-fab { background: #EEF2F7E6; color: #0F1A2B; }
+.fabs.on-foot .rocket .win { fill: #EEF2F7; }
 .top-fab {
   flex: none; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; padding: 0;
-  border: 0; border-radius: 999px; cursor: pointer; transition: transform .15s;
+  border: 0; border-radius: 999px; cursor: pointer; transition: transform .15s, background-color .2s, color .2s;
 }
 @media (hover: hover) { .top-fab:hover { transform: translateY(-1px); } }
 /* The back-to-top button is a small launcher: a flame flickers on hover; on a click it lifts off and lands back
@@ -1024,6 +1028,11 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (hover: hover) { .nav-links a:not(.on):hover { color: var(--ink); } .nav-links a:not(.on):hover::after { transform: scaleX(.5); opacity: .6; } }
 .nav-links a + a::before { content: ""; position: absolute; left: -1.5px; top: 50%; width: 3px; height: 3px; margin-top: -1px; transform: rotate(45deg); background: color-mix(in srgb, var(--gilt) 55%, transparent); }
 @media (max-width: 760px) { .nav-links a { font-size: 0.90625rem; padding: 9px 12px 10px; } #view-en .nav-links a { font-size: 0.9375rem; } .nav-links a::after { left: 12px; right: 12px; bottom: 4px; } }
+/* the first item's word starts on the left line of the section titles below: the row steps left by the links' own side
+   padding (15px; on a phone 12px), less the cards' 4px inset */
+.nav-links { margin-left: -11px; }
+.nav-in::before { left: calc(var(--gutter-l) - 11px); }
+@media (max-width: 760px) { .nav-links { margin-left: -12px; } .nav-in::before { left: calc(var(--gutter-l) - 12px); } }
 /* a phone, English: the names of schools and institutions (long: "National Assembly Research Service") a size lighter,
    so each has air before the dotted line of years instead of running up to it */
 @media (max-width: 760px) {

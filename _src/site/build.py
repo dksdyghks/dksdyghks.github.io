@@ -682,6 +682,8 @@ def keep_compounds(html):
     month = re.compile(r'\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?=\d)')  # "Aug 2026", "Dec 14": the month stays with its number
     pair = re.compile(r'\b(Air|Constitutional|National|Supreme|North) (Force|Court|Assembly|Korea)\b')  # a name's two halves stay together
     out = re.sub(r'>([^<>]+)<', lambda m: '>' + pair.sub('\\1\u00a0\\2', month.sub('\\1\u00a0', word.sub(lambda w: f'<span class="nh">{w.group(0)}</span>', m.group(1)))) + '<', html)
+    # (Korean) a statute in 「 」 keeps the particle that follows it: never "「중대재해처벌법」 | 을 중심으로"
+    out = re.sub(r'>([^<>]+)<', lambda m: '>' + re.sub(r'「[^」]{1,24}」[가-힣]+', lambda w: f'<span class="nw">{w.group(0)}</span>', m.group(1)) + '<', out)
     # (English page) the proper name of a body, a society or a statute is marked: script.js breaks a line inside one only where
     # no other way fits in as many lines, or one more
     names = re.compile('|'.join(n.replace(' ', '[ \u00a0]') for n in NAMES_EN))

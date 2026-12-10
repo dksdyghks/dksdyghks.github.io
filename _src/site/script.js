@@ -119,13 +119,25 @@
     }
   }
 
+  var lastY = window.scrollY, scrollUp = false;
   function update() {
+    var y = window.scrollY;
+    if (Math.abs(y - lastY) > 8) { scrollUp = y < lastY; lastY = y; }
     spies.forEach(function (spy) { if (spy.bar && !spy.view.hidden) edges(spy.bar); });
     Object.keys(views).forEach(function (k) {
       var v = views[k];
       if (v.hidden) return;
       var hero = v.querySelector('.hero'), fab = v.querySelector('.fabs');
-      if (hero && fab) fab.classList.toggle('show', hero.getBoundingClientRect().bottom < 0);
+      if (!hero || !fab) return;
+      // Where the launcher floats over the text column (phones, tablets, smaller screens) it keeps out of the way while
+      // the reader goes down the page: it shows when they scroll back up, at the foot, or while it has the focus.
+      // On a wide screen it sits in the margin and stays, as before.
+      var main = v.querySelector('.main'), foot = v.querySelector('.foot'), fr = fab.getBoundingClientRect();
+      var col = main ? main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight) : 0;
+      var ft = foot ? foot.getBoundingClientRect().top : Infinity;
+      var over = fr.left < col, atFoot = ft <= fr.top;
+      fab.classList.toggle('show', hero.getBoundingClientRect().bottom < 0 && (!over || scrollUp || atFoot || fab.contains(document.activeElement)));
+      fab.classList.toggle('on-foot', ft < fr.top + fr.height / 2);
     });
     spies.forEach(function (spy) {
       if (spy.view.hidden || Date.now() < spy.lockUntil) return;
@@ -521,11 +533,11 @@
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(lay);
   })();
   // A title that a hair tighter setting would bring up a line (or whose last line would hold one lone word, "연구", "Bodies") gets it:
-  // first it is set a hair tighter so the word rejoins the line above (letter spacing up to 0.04em tighter, then, only if that
-  // is not enough, the title's own size down to 94%); a title that still cannot take it sends the word before it down too,
+  // first it is set a hair tighter so the word rejoins the line above (letter spacing up to 0.04em tighter; the title's size
+  // never changes, so every title keeps the size of its neighbours); a title that still cannot take it sends the word before it down too,
   // so the last line holds two words. Nothing else on the page changes.
   (function () {
-    var SEL = '.ttl, .edu-ttl', STEPS = [[-0.01, 1], [-0.02, 1], [-0.03, 1], [-0.04, 1], [-0.04, 0.97], [-0.04, 0.94]];
+    var SEL = '.ttl, .edu-ttl', STEPS = [[-0.01, 1], [-0.02, 1], [-0.03, 1], [-0.04, 1]];
     var STEPS_EN = [[-0.01, 1]];  // (a Latin title squeezed or shrunk reads cramped beside its neighbours: barely a hair, else it takes its second line)
     var rng = document.createRange(), glued = [];
     function lines(el) {  // the text of each rendered line, and the space just before the last line
