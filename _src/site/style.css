@@ -1113,14 +1113,6 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   #view-en .pubs .ttl, #view-en [id$="projects"] .ttl, #view-en [id$="talks"] .ttl, #view-en [id$="awards"] .ttl { font-size: 1rem; }
 }
 
-/* where he lives: a quiet line under the menu, over the first section (Education), on the sections' own left edge,
-   with a small gold pin */
-/* where he lives: in the hero, under his fields, a capsule over the photograph (the hero is dark in either theme) */
-.home-line { display: flex; margin: 0; padding-top: 8px; font-size: 0.8125rem; line-height: 1.4; letter-spacing: 0; }
-.home-line .hl-pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 13px 5px 10px; border: 1px solid color-mix(in srgb, var(--gilt) 55%, transparent); border-radius: 999px; background: rgba(10, 16, 28, 0.32); color: rgba(255, 255, 255, 0.9); }
-.home-line svg { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--gilt); stroke-width: 1.8; stroke-linejoin: round; }
-@media print { .home-line { padding: 0 0 6pt; } .home-line .hl-pill { padding: 0; border: 0; background: none; color: #000000; } .home-line svg { stroke: #000000; } }
-
 /* beside "Teaching": the post, in the doctorate's gold, in parentheses (in Korean, after a space) */
 .c-role { font-family: var(--f-sans); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; color: #86672F; white-space: nowrap; }
 .c-role::before { content: "("; margin-left: 6px; }  /* ("Teaching (Assistant Professor)": a note on the heading, not a second item; the line under it is the one set off by dots) */
@@ -1137,42 +1129,17 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .welcome p + p { margin-top: 0.9em; }
 .welcome p:last-child { color: var(--muted); }
 @media (max-width: 760px) { .welcome { font-size: 1rem; line-height: 1.7; } }
-/* the flag and the small name start where 안's first stroke starts, not at the edge of its box: the Hangul face sets 안
-   about 0.07em in, so a fixed 2px left the flag a little short of the stroke (1.5px on a phone, 4px on a wide screen).
-   (the English Y's serif already starts at its box edge, and the flag sits just inside it there: left as it is) */
-#view-ko .name-alt { margin-left: calc(0.07 * clamp(3.5rem, 6.4vw, 5rem)); }
-@media (min-width: 1024px) { #view-ko .name-alt { margin-left: calc(0.07 * clamp(4.25rem, 6.6vw, 5.75rem)); } }
-@media (max-width: 760px) { #view-ko .name-alt { margin-left: calc(0.07 * min(3.5rem, 14vw)); } }
-@media (max-width: 340px) { #view-ko .name-alt { margin-left: calc(0.07 * 13vw); } }
 /* the English welcome, justified (a block, as a printed letter is), with hyphenation so the narrow phone measure
    keeps its spaces even; its closing note stays flush left */
 .welcome { text-align: justify; hyphens: auto; -webkit-hyphens: auto; }
 .welcome p:last-child { text-align: left; }
-/* the Korean hero: beside 부산, 대한민국, a small gold heart and what he loves, each after a gold line icon like the pin's
-   (on a narrow phone the row goes under the capsule) */
-#view-ko .home-line { flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.home-line .likes { display: inline-flex; align-items: center; gap: 12px; color: rgba(255, 255, 255, 0.88); }
-.home-line .likes .lk { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.home-line .likes svg { stroke-width: 1.6; stroke-linecap: round; }
-.home-line .likes .lk-heart { width: 12px; height: 12px; fill: var(--gilt); stroke: none; }
-@media print { .home-line .likes { color: #000000; } .home-line .likes .lk-heart { fill: #000000; } }
 
-/* ---------- the hero, second pass (2026-12-10): a larger photo; beside it, the name, the other name and (Korean page)
-   where he lives and what he likes, under one another; the research fields below ---------- */
+/* ---------- the hero, second pass (2026-12-10): a larger photo; beside it, the name and the other name, under one
+   another; the research fields below ---------- */
 .photo { width: 168px; height: 224px; border-radius: 20px; }
 @media (min-width: 1024px) { .photo { width: 240px; height: 320px; border-radius: 24px; } }
 @media (max-width: 520px) { .photo { width: 120px; height: 160px; border-radius: 16px; } .id { column-gap: 16px; } .fields-block { margin-top: 18px; } }
 @media (max-width: 340px) { .photo { width: 100px; height: 133px; border-radius: 14px; } .id { column-gap: 14px; } }  /* ("Yohan Ahn" still fits beside it) */
-/* where he lives: no capsule now, the gold pin and the words alone; what he likes beside it, or (on a phone) under it */
-#view-ko .home-line { padding-top: 0; margin-top: 18px; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
-#view-ko .home-line .hl-pill { padding: 0; border: 0; background: none; color: rgba(255, 255, 255, 0.86); }
-#view-ko .home-line .likes { color: rgba(255, 255, 255, 0.86); }
-@media (min-width: 1024px) { #view-ko .home-line { margin-top: 22px; font-size: 0.875rem; } }
-@media (max-width: 520px) { #view-ko .home-line { flex-direction: column; align-items: flex-start; gap: 7px; margin-top: 14px; } }
-/* (one under the other there: the heart, 12px, stands centred under the pin, 14px) */
-@media (max-width: 520px) { #view-ko .home-line .lk-heart { margin-inline: 1px; } }
-@media (max-width: 340px) { #view-ko .home-line { font-size: 0.75rem; margin-top: 12px; gap: 6px; } #view-ko .home-line .likes { gap: 9px; } }
-@media print { #view-ko .home-line { margin-top: 6pt; } #view-ko .home-line .hl-pill, #view-ko .home-line .likes { color: #000000; } }
 /* the welcome, set as a letter: the first line of each paragraph indented, no gap between them; the closing line (to the
    sections below) still set apart, flush left */
 .welcome p:not(:last-child) { text-indent: 1.5em; }
@@ -1183,3 +1150,28 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 #view-en .h-n { display: inline; align-self: auto; margin: 0; padding: 0; border-radius: 0; background: none; vertical-align: baseline;
   font-family: var(--f-serif-en); font-size: 0.9375rem; font-weight: 600; letter-spacing: 0.12em; line-height: 1; color: var(--muted); }
 @media print { #view-en .h-n { color: #000000; } }
+/* ---------- the hero, third pass (2026-12-10): the name and the flag line stand at the same place on both pages; on the
+   Korean page only, 부산, 대한민국 under the flag line, in small quiet type, set out of the flow so it moves nothing ----------
+   (the column is anchored at its foot, the flag line's; the name stands a set gap (--ng) above the flag, measured from its
+   ink: 안요환's strokes reach the foot of its box, "Yohan Ahn" stands 0.17em above it, on its baseline) */
+.id-text { position: relative; display: flex; flex-direction: column; justify-content: flex-end; --ng: 20px; --idb: 0px; --hg: 12px; }
+.name-alt, #view-ko .name-alt { margin: 0; height: 14.7px; }   /* (the flag's height: the line is the flag's line; its words centred on it) */
+#view-ko .name { margin-left: -0.07em; margin-bottom: calc(var(--ng) - 0.015em); }   /* (안's first stroke on the column's edge, as Y's serif is) */
+#view-en .name { margin-bottom: calc(var(--ng) - 0.17em); }
+/* (the gold pin in a box the flag's width, so it stands centred under the flag; the words then start where YOHAN AHN does) */
+#view-ko .home-line {
+  position: absolute; left: 0; top: calc(100% - var(--idb) + var(--hg)); margin: 0; padding: 0;
+  display: flex; align-items: center; gap: 12px; font-size: 0.8125rem; line-height: 1.4; letter-spacing: 0; color: rgba(255, 255, 255, 0.86); white-space: nowrap;
+}
+#view-ko .home-line svg { width: 22px; height: 14px; flex: none; fill: none; stroke: var(--gilt); stroke-width: 1.8; stroke-linejoin: round; }
+@media (min-width: 1024px) { .id-text { --ng: 28px; --hg: 14px; } .name-alt, #view-ko .name-alt { height: 16px; } #view-ko .home-line { font-size: 0.875rem; } #view-ko .home-line svg { width: 24px; } }
+@media (max-width: 760px) { .name-alt, #view-ko .name-alt { height: 12.7px; } #view-ko .home-line { gap: 10px; } #view-ko .home-line svg { width: 19px; } }
+/* beside the larger photo (a tablet, a wide screen): the column's foot a set height below the photo's top, so neither the
+   name's size nor the fields under it move the flag line; the Korean three lines stand clear above the fields */
+@media (min-width: 521px) { .id-text { align-self: start; height: var(--idh); padding-top: 0; --idh: 113px; } }
+@media (min-width: 1024px) { .id-text { --idh: 198px; } }
+/* a phone: the column stands beside the photo, its foot a set height above the photo's foot (the Korean three lines sit
+   centred on the photo; the English two, the same place, a little above its middle) */
+@media (max-width: 520px) { .id-text { align-self: stretch; padding: 0 0 var(--idb); --ng: 17px; --idb: 54px; --hg: 9px; } }
+@media (max-width: 340px) { .id-text { --ng: 14px; --idb: 45px; --hg: 7px; } #view-ko .home-line { font-size: 0.75rem; } }
+@media print { #view-ko .home-line { position: static; margin-top: 6pt; color: #000000; } #view-ko .home-line svg { stroke: #000000; } .id-text { padding: 0; } }
