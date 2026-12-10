@@ -1173,7 +1173,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 
 
 /* beside "Teaching": the post, in the doctorate's gold, in parentheses (in Korean, after a space) */
-.c-role { font-family: var(--f-sans); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; color: #86672F; white-space: nowrap; }
+.c-role { font-family: var(--f-sans); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; color: #83652E; white-space: nowrap; }
 .c-role::before { content: "("; margin-left: 6px; }  /* ("Teaching (Assistant Professor)": a note on the heading, not a second item; the line under it is the one set off by dots) */
 .c-role::after { content: ")"; }
 #view-ko .c-role { font-size: 0.96875rem; }  /* (in Korean "조교수" stands alone where "강의" was, between their two sizes) */

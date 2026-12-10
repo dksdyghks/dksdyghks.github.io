@@ -561,13 +561,16 @@
   // A title that a hair tighter setting would bring up a line (or whose last line would hold one lone word, "연구", "Bodies") gets it:
   // first it is set a hair tighter so the word rejoins the line above (letter spacing up to 0.04em tighter); a title that still
   // cannot take it sends the word before it down too, so the last line holds two words. On a phone, besides: a title of two lines
-  // that a size a little smaller (down to 86%) sets on one line is set so, rather than leave a few words on a line of their own
+  // that a size a little smaller (down to 92%) sets on one line is set so, rather than leave a few words on a line of their own
   // ("…개선 필요성에 | 관한 연구"); and a "―부제―" (on a line of its own there) that runs over is set tighter, then smaller (to 80%
   // of the title). Nothing else on the page changes.
   (function () {
     var SEL = '.ttl, .edu-ttl', STEPS = [[-0.01, 1], [-0.02, 1], [-0.03, 1], [-0.04, 1]];
     var STEPS_EN = [[-0.01, 1]];  // (a Latin title squeezed reads cramped beside its neighbours: barely a hair)
     var PHONE = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false }, MIN = 0.86, SUB_STEPS = [0.9, 0.8];
+    // (a title is made at most 8% smaller to keep one line (12.10): any more and the list's titles read as different sizes;
+    // a title that needs more takes two full lines instead)
+    var CAP = 0.92;
     var LIST = '.pubs .ttl, [id$="projects"] .ttl, [id$="talks"] .ttl, [id$="awards"] .ttl';  // (the works' titles: not a school's or a post's name)
     var rng = document.createRange(), glued = [];
     function lines(el, skip) {  // the text of each rendered line, and the space just before the last line (skip: a part left out)
@@ -603,7 +606,7 @@
       if (!el.offsetParent) return;
       var ls = lines(el); if (ls.length < 2) return;
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, n = ls.length;
-      var en = !!el.closest('#view-en'), st = en ? STEPS_EN : STEPS, k, a, s, lo = floor(el, fs, en ? 1 : 1.0625);
+      var en = !!el.closest('#view-en'), st = en ? STEPS_EN : STEPS, k, a, s, lo = Math.max(floor(el, fs, en ? 1 : 1.0625), CAP);
       for (k = 0; k < st.length; k++) {
         el.style.letterSpacing = (base + st[k][0]).toFixed(3) + 'em';
         if (lines(el).length < n) return;
@@ -716,9 +719,9 @@
       // an English title may also be set a hair smaller (97%) where that lets it break by its sense, or saves a line
       var fs0 = el.style.fontSize, sz = function (f) { el.style.fontSize = f === 1 ? fs0 : (fs * f) + 'px'; };
       var vars = quad ? [[0, 1, 0], [1, 1, 0.4], [0, 0.97, 1.2], [1, 0.97, 1.6]] : [];
-      // (and on a phone a list title of three lines down to 93%, only where that sets it in two: three lines of a few words
+      // (and on a phone a list title of three lines or more down to 93%, only where that saves a line: three lines of a few words
       // each read as broken where two full ones fit. Priced high, so a size as above wins wherever it takes as few lines)
-      if (quad && PHONE.matches && n0 === 3 && el.matches(LIST)) vars.push([1, 0.95, 40, 1], [1, 0.93, 41, 1]);
+      if (quad && PHONE.matches && n0 >= 3 && el.matches(LIST)) vars.push([1, 0.95, 40, 1], [1, 0.93, 41, 1]);
       if (!quad) for (k = 0; k <= (maxK === undefined ? 2 : maxK); k++) vars.push([k, 1, 0.4 * k]);
       // (a title with a proper name in it, "National Election Commission", is also planned keeping the name whole, which may
       // take one line more; that plan is taken where the other would part the name)
