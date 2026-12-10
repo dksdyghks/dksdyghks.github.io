@@ -693,9 +693,11 @@
       // take one line more; that plan is taken where the other would part the name)
       // (a venue line with a society's name may take a line more to keep it whole; a title only where every way in as many lines
       // ends one on a little word, "…Orders under the | Act…")
-      var named = quad ? !el.matches('.edu-ttl') : !!el.closest('#view-en') && /Society of/.test(el.textContent);
+      // (on a phone a talk's venue line runs full instead, "11th Seminar, Korean Society of Public Contract Law | Speaker")
+      var named = quad ? !el.matches('.edu-ttl') : !!el.closest('#view-en') && /Society of/.test(el.textContent) && !fillTalk(el);
       // (on a phone a venue line may be set a hair smaller, only where that keeps the society's name whole in no more lines)
-      if (!quad && named && PHONE.matches) vars.push([2, 0.97, 1.5, 1], [2, 0.94, 3, 1]);
+      // (and a talk's venue line, only where that sets it in fewer lines: "…Contract Law · Speaker" on one line at 412)
+      if (!quad && (named || fillTalk(el)) && PHONE.matches) vars.push([2, 0.97, 1.5, 1], [2, 0.94, 3, 1]);
       // (each setting's one-line length, so a plan knows how much tighter the tightest one sets it)
       var one = function () { var k0 = el.getAttribute('style') || '', rg = document.createRange(); el.style.width = 'max-content'; el.style.maxWidth = 'none'; el.style.flex = 'none';
         rg.selectNodeContents(el); var w = rg.getBoundingClientRect().width; el.setAttribute('style', k0); return w; };
@@ -761,7 +763,11 @@
       if (/[’']s?$/.test(pw)) return 2;  // ("Korea’s | National…")
       return 0;
     }
+    // a talk's venue line on an English phone page: its words run full, the meeting and the society on one line where they
+    // fit, rather than the meeting alone above the society ("11th Seminar, |")
+    function fillTalk(el) { return PHONE.matches && !!el.closest('#view-en [id$="talks"]'); }
     function plan(el, cs, sw, quad, keepNames, tol, ban) {
+      var fill = !quad && fillTalk(el);
       // the room a line has: the element's own, or, for an item in a wrapping row, the row's
       var par = el.parentElement, pcs = getComputedStyle(par), box = /flex/.test(pcs.display) && !/column/.test(pcs.flexDirection) ? par : el, bcs = getComputedStyle(box);  // (a column of lines is no row)
       var W = box.clientWidth - parseFloat(bcs.paddingLeft) - parseFloat(bcs.paddingRight);
@@ -802,8 +808,8 @@
           : prevEl && prevEl.nodeType === 1 && prevEl.classList.contains('jr') ? -4
           : /^(No|pp)\.$|^제\d/.test(nw) && /\d[권호집]?,?$/.test(pw) ? 3
           : /^\(/.test(nw) ? -5
-          : /,$/.test(pw) && soc.some(function (s) { return s[0] === c.g + 1; }) ? -14  // ("70th Conference, | Korean Society of …": the meeting, then the society with the role after it, each a line of its own)
-          : /,$/.test(pw) && /^([A-Z]|\d+(st|nd|rd|th)$)/.test(nw) && el.closest('#view-en') ? -6  // (a body's name starts its line whole after a comma)
+          : /,$/.test(pw) && !fill && soc.some(function (s) { return s[0] === c.g + 1; }) ? -14  // ("70th Conference, | Korean Society of …": the meeting, then the society with the role after it, each a line of its own)
+          : /,$/.test(pw) && !fill && /^([A-Z]|\d+(st|nd|rd|th)$)/.test(nw) && el.closest('#view-en') ? -6  // (a body's name starts its line whole after a comma)
           : /[,;:)]$/.test(pw) ? 0.3
           : /·$/.test(pw) || prevEl && prevEl.nodeType === 1 && prevEl.querySelector && prevEl.querySelector('.dot') ? 0
           : /^(of|the|a|an|for|to|on|in|at|by|with|from|under|into)$/i.test(pw) ? 6
