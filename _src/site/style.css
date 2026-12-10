@@ -1293,3 +1293,23 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
    spaces a little narrower, set smaller where the screen is too narrow for it (14px on a 384px phone, 16 from 430) */
 #view-en .welcome { font-family: "Yohan Read EN", "Roboto Serif", var(--f-serif-en); font-size: var(--type-16); line-height: 1.5; letter-spacing: 0.03125em; }
 @media (max-width: 760px) { #view-en .welcome p:last-child { letter-spacing: 0; word-spacing: -0.06em; font-size: min(var(--type-16), calc((100vw - 40px) / 24.6)); } }
+
+/* ---------- the hero, fourth pass (2026-12-10): two groups, not five lines ----------
+   who (the name, the other name, 부산) and what (the research fields) stand apart: beside the photo on a wider screen the
+   name's ink starts on the photo's top edge and the fields end on its foot, the space between them dividing the two; on a
+   phone the fields stand clearly below the photo. The fields' label is a label (small, spaced, quiet), not a heading over
+   its own fields; the flag a plain tile, without the shadow that made it a badge */
+.fields-label, #view-ko .fields-label, #view-en .fields-label {
+  font-size: 0.75rem; font-weight: 600; line-height: 1.4; letter-spacing: 0.14em; color: #A9B4C4; }
+#view-ko .fields-label { font-size: 0.875rem; letter-spacing: 0.06em; }
+.fields-block { gap: 8px; }
+.name-alt .flag { box-shadow: 0 0 0 0.5px #FFFFFF47; }
+@media (min-width: 521px) {
+  .id { align-items: stretch; }
+  .id-text { height: auto; justify-content: flex-start; align-self: start; }
+  #view-ko .name { margin-top: -0.085em; }
+  #view-en .name { margin-top: -0.09em; }
+  .fields-block { align-self: end; margin-top: 40px; }
+}
+@media (min-width: 1024px) { .fields-label, #view-en .fields-label { font-size: 0.8125rem; } #view-ko .fields-label { font-size: 0.9375rem; } }
+@media (max-width: 520px) { .fields-block, .fields-block:not(#x) { margin-top: 30px; } }

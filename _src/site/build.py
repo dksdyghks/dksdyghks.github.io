@@ -276,7 +276,7 @@ LABELS = {
 # the small English line over each Korean section title
 # the English page's welcome, under the menu and before Education (the Korean page has none)
 WELCOME_EN = [
-    'In 1847 the Prussian jurist Julius von Kirchmann declared legal scholarship worthless as a science: he warned that three '
+    'In 1847 the Prussian jurist Julius von Kirchmann declared legal scholarship worthless as a science, warning that three '
     'corrective words from the legislator could turn entire libraries into waste paper. In his view, jurists were '
     'condemned to chase legislation they could never catch. I have always read his remark the other way around. The worth '
     'of the discipline lies not in chasing legislation but in going ahead of it to find the words that ought to change. '
