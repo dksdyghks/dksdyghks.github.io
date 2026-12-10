@@ -284,7 +284,7 @@ WELCOME_EN = [
     'I spent much of my childhood outside Korea, in Australia, China, Kenya, and the United States, among other places. '
     'Those years taught me that societies can address a shared problem in very different '
     'ways, a lesson that still shapes how I read the law comparatively. I remain an avid traveler, and most academic breaks '
-    'find me abroad. Born in winter, I have loved the season ever since, as the snow at the top of this page may suggest.',
+    'find me abroad. Born in winter, I have loved the season ever since, as you may have already reckoned. ☃️',
     'For my education, career, and publications, please see the sections below.',
 ]
 H_EN = dict(education='Education', affiliation='Career', papers='Publications', projects='Research Projects',
