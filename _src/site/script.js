@@ -161,12 +161,13 @@
   function switchTo(lang) {
     var from = visibleView(), at = anchor(from);
     var blk = from.querySelectorAll(BLOCKS)[at.i], card = blk && blk.closest && blk.closest('.card');
-    setLang(lang, true, card && card.id ? twinId(card.id, lang) : '');
+    var tid = card && card.id ? twinId(card.id, lang) : '';
+    setLang(lang, true, tid && document.getElementById(tid) ? tid : '');  // (the bucket list has no English twin)
     spies.forEach(function (s) { s.current = undefined; });
     var view = visibleView();
     // the other language's cards are shown at once (no rise), so the switch never lands on blank space
     if (io) view.querySelectorAll('.card:not(.in)').forEach(function (c) { c.classList.add('in', 'now'); io.unobserve(c); });
-    var twin = view.querySelectorAll(BLOCKS)[at.i];
+    var blocks = view.querySelectorAll(BLOCKS), twin = blocks[at.i] || blocks[blocks.length - 1];  // (read past the English page's end: its last item)
     var prev = root.style.scrollBehavior;
     root.style.scrollBehavior = 'auto';
     if (twin) window.scrollTo(0, twin.getBoundingClientRect().top + window.scrollY - at.top);
@@ -595,7 +596,7 @@
     // Meta lines (a venue or institution, a journal with its volume and pages, the authors, the course summary, a section title
     // in the left column of a wide screen): where each line breaks is chosen, not left to chance. Every place the line may break
     // is measured once, and of all the ways to set the text in the fewest lines, the one that breaks at the most natural places
-    // is taken: after a comma or before a parenthesis, after the journal's name, before a role label ("· Presenter", which then
+    // is taken: after a comma or before a parenthesis, after the journal's name, before a role label ("· Speaker", which then
     // starts its line without the dot); never after "of" or "Vol.", seldom inside a name ("Air Force | Academy"), and never
     // leaving one word, or a page range alone, on the last line.
     var META = '.sub-line, .by > .jv, .by > .au, .courses-when, .edu-label, .h-wrap > .h';
@@ -635,8 +636,20 @@
       var fs0 = el.style.fontSize, sz = function (f) { el.style.fontSize = f === 1 ? fs0 : (fs * f) + 'px'; };
       var vars = quad ? [[0, 1, 0], [1, 1, 0.4], [0, 0.97, 1.2], [1, 0.97, 1.6]] : [];
       if (!quad) for (k = 0; k <= (maxK === undefined ? 2 : maxK); k++) vars.push([k, 1, 0.4 * k]);
-      vars.forEach(function (v) { ls(v[0]); sz(v[1]); r = plan(el, cs, sw, quad); if (r && r.l <= n0) { r.k = v[0]; r.f = v[1]; r.p += v[2]; plans.push(r); } });
-      plans.sort(function (a, b) { return a.l - b.l || a.p - b.p; });
+      // (a title with a proper name in it, "National Election Commission", is also planned keeping the name whole, which may
+      // take one line more; that plan is taken where the other would part the name)
+      var named = quad || !!el.querySelector('.nm') || !!el.closest('#view-en') && /Society of/.test(el.textContent);  // (an English title is checked for every such flaw; a venue line for a society's name)
+      vars.forEach(function (v) {
+        ls(v[0]); sz(v[1]);
+        [false, true].forEach(function (keepNames) {
+          if (keepNames && !named) return;
+          r = plan(el, cs, sw, quad, keepNames); if (r && r.l <= n0 + (keepNames ? 1 : 0)) { r.k = v[0]; r.f = v[1]; r.p += v[2]; r.keep = keepNames; plans.push(r); }
+        });
+      });
+      // (the name kept whole is worth a line more and a little less even setting, not a line left nearly empty)
+      var norm = plans.filter(function (x) { return !x.keep; }).sort(function (a, b) { return a.l - b.l || a.p - b.p; });
+      var kept = plans.filter(function (x) { return x.keep && norm[0] && x.bad < norm[0].bad; }).sort(function (a, b) { return a.l - b.l || a.p - b.p; });
+      plans = kept.filter(function (x) { return x.p - norm[0].p + 6 * (x.l - norm[0].l) < 14 * (norm[0].bad - x.bad); }).concat(norm);
       for (var q = 0; q < plans.length; q++) { ls(plans[q].k); sz(plans[q].f); if (apply(el, plans[q])) return; }
       ls(0); sz(1);
     }
@@ -671,7 +684,7 @@
       if (LW.test(nw) || /^(and|or|&|versus|vs\.)$/i.test(nw) || /^[‘“'"(―—]/.test(nw)) return 0;
       return 4.5;
     }
-    function plan(el, cs, sw, quad) {
+    function plan(el, cs, sw, quad, keepNames) {
       // the room a line has: the element's own, or, for an item in a wrapping row, the row's
       var par = el.parentElement, pcs = getComputedStyle(par), box = /flex/.test(pcs.display) && !/column/.test(pcs.flexDirection) ? par : el, bcs = getComputedStyle(box);  // (a column of lines is no row)
       var W = box.clientWidth - parseFloat(bcs.paddingLeft) - parseFloat(bcs.paddingRight);
@@ -686,6 +699,10 @@
         var t = texts(b)[0]; if (t) cands.push({ b: b, n: t, i: 0, g: at.get(t) });
       });
       if (!cands.length) return;
+      // (a learned society's name on an English venue line, "Korean Society of Air & Space Law and Policy", is one name)
+      var soc = [], sre = /Korean Society of (?:(?:[A-Z][\w]*|of|and|&)(?: |$))+/g, sm; if (el.closest('#view-en')) while ((sm = sre.exec(full))) soc.push([sm.index, sm.index + sm[0].trimEnd().length]);
+      if (quad) { var qs = [], qre = /‘[^‘’]+’/g, qm; while ((qm = qre.exec(full))) qs.push([qm.index, qm.index + qm[0].length]);
+        cands.forEach(function (c) { c.q = !c.b && qs.some(function (s) { return c.g > s[0] && c.g < s[1]; }); }); }  // (inside a quoted term)
       cands.sort(function (a, b) { return a.g - b.g || (a.b ? 1 : -1); });
       // one long line, to measure where each place falls
       var keep = el.getAttribute('style') || '';
@@ -699,6 +716,7 @@
         else { var q = charRect(c.n, c.i); c.xs = q ? q.left : 0; c.xe = q ? q.right : 0; }
         var pw = (full.slice(0, c.g).match(/(\S+)\s*$/) || ['', ''])[1], nw = (full.slice(c.b ? c.g : c.g + 1).match(/^\s*(\S+)/) || ['', ''])[1];
         var prevEl = c.i === 0 && !c.b ? c.n.previousSibling : null; c.pw = pw; c.nw = nw;
+        c.nm = !c.b && (!!c.n.parentElement.closest('.nm') || soc.some(function (s) { return c.g > s[0] && c.g < s[1]; }));  // (a break inside a proper name)
         // lines run full (the slack term, weighted by sw, prices a short line); a line stops short only at a structural place
         // (before a role label, after the journal's name, before a parenthesis: these earn a bonus) or to spare a split that
         // reads wrong ("Vol. | 41", "…of |", "정치적 | 중립성", one word alone on the last line)
@@ -707,6 +725,7 @@
           : prevEl && prevEl.nodeType === 1 && prevEl.classList.contains('jr') ? -4
           : /^(No|pp)\.$|^제\d/.test(nw) && /\d[권호집]?,?$/.test(pw) ? 3
           : /^\(/.test(nw) ? -5
+          : /,$/.test(pw) && /^[A-Z]/.test(nw) && el.closest('#view-en') ? -6  // (a society's or body's name after a comma starts its line whole)
           : /[,;:)]$/.test(pw) ? 0.3
           : /·$/.test(pw) || prevEl && prevEl.nodeType === 1 && prevEl.querySelector && prevEl.querySelector('.dot') ? 0
           : /^(of|the|a|an|for|to|on|in|at|by|with|from|under|into)$/i.test(pw) ? 6
@@ -719,7 +738,7 @@
       });
       el.setAttribute('style', keep);
       // the fewest lines first, then the least awkward breaks
-      var m = cands.length, best = [{ l: 0, p: 0, j: -1 }];
+      var m = cands.length, best = [{ l: 0, p: 0, j: -1, bad: 0 }];
       var start = function (j) { return j === 0 ? X0 : cands[j - 1].xe; }, end = function (k) { return k === m + 1 ? X1 : cands[k - 1].xs; };
       for (var kk = 1; kk <= m + 1; kk++) {
         var b = null;
@@ -738,15 +757,19 @@
             // (a date held together by a no-break space, "Aug 2026", is two words, not one alone)
             // (nor is a "―부제―" subtitle, which starts its own line by right)
             if (words === 1 && !/\S\u00a0+\S|^―/.test(full.slice(cands[j - 1].g + 1).trim())) p += 30;  // (never, while any other way fits)
+            // (a title set over one line more to keep a name whole does not leave two words hanging below it: "| with Japan")
+            var lw = (X1 - start(j)) / W; if (keepNames && lw < 0.3) p += 16 * (0.3 - lw) / 0.3;
           }
-          var l = best[j].l + 1;
-          if (!b || l < b.l || l === b.l && p < b.p - 1e-6) b = { l: l, p: p, j: j };
+          // (a flaw: a name or a quoted term parted, or, in a title, a line ending on a little word, "…Improvements of |")
+          var l = best[j].l + 1, bad = best[j].bad + (kk <= m && (cands[kk - 1].nm || cands[kk - 1].q || quad && !cands[kk - 1].b && LW.test(cands[kk - 1].pw)) ? 1 : 0);
+          // (fewest lines first, then the least awkward breaks; where names are kept whole, the fewest names parted comes first)
+          if (!b || (keepNames && bad !== b.bad ? bad < b.bad : l < b.l || l === b.l && p < b.p - 1e-6)) b = { l: l, p: p, j: j, bad: bad };
         }
         best[kk] = b;
       }
       var fin = best[m + 1]; if (!fin) return null;
       var cuts = []; for (var c2 = fin.j; c2 > 0; c2 = best[c2].j) cuts.push(cands[c2 - 1]);
-      return { l: fin.l, p: fin.p, cuts: cuts, par: par, box: box };
+      return { l: fin.l, p: fin.p, cuts: cuts, par: par, box: box, bad: fin.bad };
     }
     // a separator dot never ends a line: where what follows it has gone down, the dot is made clear (it keeps its width)
     function dots(el) {

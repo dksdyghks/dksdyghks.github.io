@@ -1073,7 +1073,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 :root[data-theme="dark"] .bk-check svg { stroke: #D9B77A; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bk-check svg { stroke: #D9B77A; } }
 .bucket .sub-line, .bk-log { font-variant-numeric: tabular-nums; }
-/* the marathon's three finishes, in columns: race, day, time */
+/* the marathon's three finishes, in columns: day, race, time (the day first, as in every list on the page) */
 .bk-log { display: grid; grid-template-columns: max-content max-content max-content; column-gap: 16px; row-gap: 2px; margin-top: 2px; font-size: 0.9375rem; line-height: 1.6; }
 .bk-log > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .bk-race { color: var(--ink-2, var(--ink)); }
@@ -1086,14 +1086,32 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .bk-log { column-gap: 12px; font-size: 0.875rem; }
 }
 @media (max-width: 350px) { .bk-log { column-gap: 8px; } }  /* (the narrowest phones: the three columns still fit) */
-/* on an English phone the races' full names leave no room for three columns: the name and the time share a line, the day
-   goes under the name */
+/* on an English phone the races' full names leave no room for three columns: the day goes above, and the race and its
+   time share the line under it */
 @media (max-width: 760px) {
-  #view-en .bk-log { grid-template-columns: max-content max-content; column-gap: 16px; row-gap: 8px; }
+  #view-en .bk-log { grid-template-columns: max-content max-content; column-gap: 16px; row-gap: 10px; }
   #view-en .bk-log > li { grid-template-rows: auto auto; }
-  #view-en .bk-race { grid-column: 1; grid-row: 1; }
-  #view-en .bk-time { grid-column: 2; grid-row: 1; }
-  #view-en .bk-date { grid-column: 1; grid-row: 2; font-size: 0.8125rem; line-height: 1.4; }
+  #view-en .bk-date { grid-column: 1 / -1; grid-row: 1; font-size: 0.8125rem; line-height: 1.4; }
+  #view-en .bk-race { grid-column: 1; grid-row: 2; }
+  #view-en .bk-time { grid-column: 2; grid-row: 2; }
 }
 /* the paper a goal was cleared with: its title under the day, a step quieter */
 .bk-paper { color: var(--ink-2); font-size: 0.875rem; line-height: 1.55; }
+
+/* the English page on a phone: the list titles at 1rem, the size of the dissertation titles above them, so a long title
+   keeps its phrases whole */
+@media (max-width: 760px) {
+  #view-en .pubs .ttl, #view-en [id$="projects"] .ttl, #view-en [id$="talks"] .ttl, #view-en [id$="awards"] .ttl { font-size: 1rem; }
+}
+
+/* (English page) the line under the research fields: where he lives, quiet, with a small gold pin */
+.home-line { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 0.875rem; line-height: 1.4; color: var(--on-hero-2); letter-spacing: 0; }
+.home-line svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--gold); stroke-width: 1.8; stroke-linejoin: round; }
+@media print { .home-line { color: #000000; } .home-line svg { stroke: #000000; } }
+
+/* beside "Teaching": the post, in the doctorate's gold, after a quiet dot */
+.c-role { font-family: var(--f-sans); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; color: #86672F; white-space: nowrap; }
+.c-role::before { content: "·"; margin: 0 7px; color: var(--faint); font-weight: 700; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .c-role { color: #D9B77A; } }
+:root[data-theme="dark"] .c-role { color: #D9B77A; }
+@media print { .c-role { color: inherit; } }
