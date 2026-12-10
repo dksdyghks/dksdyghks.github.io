@@ -281,12 +281,24 @@ WELCOME_EN = [
     'of the discipline lies not in following the legislature but in going ahead of it, to find the words that ought to change. '
     'If amending three words would make the world better for the people I love, I would gladly see the libraries go. '
     'Finding those words, and seeing them amended, is the purpose of my research.',
-    'I spent much of my childhood outside Korea, in Australia, China, Kenya, and the United States, among other places. '
+    'I spent much of my childhood outside Korea, in places such as Australia, China, Kenya, and the United States. '
     'Those years taught me that societies can address a shared problem in very different '
     'ways, a lesson that still shapes how I read the law comparatively. I remain an avid traveler, and most academic breaks '
     'find me abroad. Born in winter, I have loved the season ever since, as you may have already reckoned. ☃️',
     'For my education, career, and publications, please see the sections below.',
 ]
+def tie_lines(t):
+    """the welcome's lines: a non-breaking space where a line break would read badly. Inside a name's "von Kirchmann"
+    and a few set phrases; after "I", "a" and a sentence's opening "If", so none of them ends a line; and in a
+    paragraph's last two words, so its last line never holds one word alone (the snowman goes with the word before it,
+    never on a line of its own)"""
+    for ph in ('von Kirchmann', 'the United States', 'waste paper', 'please see', 'Born in winter', 'find me'):
+        t = t.replace(ph, ph.replace(' ', '\u00a0'))
+    t = re.sub(r'(?<![\w\u00a0])(I|a|If) ', '\\1\u00a0', t)
+    head, tail = t.rsplit(' ', 1)
+    return head + '\u00a0' + tail
+
+
 H_EN = dict(education='Education', affiliation='Career', papers='Publications', projects='Research Projects',
             talks='Talks', awards='Awards')  # (none over the bucket list: its title is in English already)
 
@@ -472,8 +484,8 @@ def view(lang):
     home = ('<p class="home-line"><span class="hl-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/>'
             f'<circle cx="12" cy="10" r="2.3"/></svg><span>{"부산, 대한민국" if ko else "I am currently living in Busan, Korea."}</span></span></p>')
     fields = f'<ul class="fields" aria-labelledby="{sid("fields")}">' + ''.join(f'<li>{e(f)}</li>' for f in P['fields']) + '</ul>'
-    # the label, the fields on a line, then the capsule (both pages alike)
-    block = f'<span class="fields-label" id="{sid("fields")}">{e(L["fields"])}</span>{fields}{home}'
+    # the label, the fields on a line, then (Korean page only) the capsule
+    block = f'<span class="fields-label" id="{sid("fields")}">{e(L["fields"])}</span>{fields}{home if ko else ""}'
     w(f'<div class="id-text"><h1 class="name">{e(P["name"])}</h1>{alt_html}</div>'
       f'<div class="fields-block">{block}</div>')
     w('</div>')
@@ -503,7 +515,7 @@ def view(lang):
         w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{e(L[key])}{cnt}</h2></div>{body}</section>')
 
     if not ko:
-        card('welcome', '<div class="welcome">' + ''.join(f'<p>{e(x)}</p>' for x in WELCOME_EN) + '</div>')
+        card('welcome', '<div class="welcome">' + ''.join(f'<p>{e(tie_lines(x))}</p>' for x in WELCOME_EN) + '</div>')
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
