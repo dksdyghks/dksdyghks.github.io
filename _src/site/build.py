@@ -210,12 +210,12 @@ AWARDS = [((2024, 5, 16), '최우수 논문상', '이화여자대학교 법학�
            'Best Paper Award', 'Ewha Womans University School of Law')]
 
 BUCKET = [  # 버킷리스트 클리어 (Bucket List): every goal on it checked; (ko goal, en goal, ko detail, en detail, log)
-    # the marathon's log runs oldest first: the first finish is the one that cleared it, and the times fall from there
+    # the marathon's log runs newest first, as every list on the page does
     ('마라톤 풀코스 완주하기', 'Run a full marathon', None, None,
-     [('춘천마라톤', 'Chuncheon', (2024, 10, 27), '5:18:01'),
+     [('JTBC서울마라톤', 'JTBC Seoul', (2025, 11, 2), '4:23:36'),
       ('공주백제마라톤', 'Gongju Baekje', (2025, 9, 28), '4:25:51'),
-      ('JTBC서울마라톤', 'JTBC Seoul', (2025, 11, 2), '4:23:36')]),
-    ('사랑하는 사람 만나 결혼하기', 'Marry the love of my life', '💍 2026. 12. 5.', '💍 Dec 5, 2026', None),
+      ('춘천마라톤', 'Chuncheon', (2024, 10, 27), '5:18:01')]),
+    ('사랑하는 사람과 결혼하기', 'Marry the love of my life', '💍 2026. 12. 5.', '💍 Dec 5, 2026', None),
     ('겨울에 몽골 여행 떠나기', 'Travel to Mongolia in winter', '🐪 2026. 2. 12.~19.', '🐪 Feb 12 ~ 19, 2026', None),
     ('20대 박사학위 취득하기', 'Earn a doctorate in my twenties', '🎓 2026. 8. · 만 29세도 20대', '🎓 Aug 2026 · 29 still counts', None),
 ]
@@ -620,7 +620,7 @@ def view(lang):
     card('awards', f'<ol class="rows">{items}</ol>')
 
     # the bucket list: each goal with a gold check, done
-    CHECK = '<span class="bk-check" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.6 10.4l2.9 2.9 5.9-6.4"/></svg></span>'
+    CHECK = '<span class="bk-check" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 10.6l3.9 3.9L16.2 5.6"/></svg></span>'
     done = '<span class="vh">완료: </span>' if ko else '<span class="vh">Done: </span>'
     items = []
     for kg, eg, kd, ed, log in BUCKET:
