@@ -284,8 +284,8 @@ WELCOME_EN = [
     'I spent much of my childhood outside Korea, in places such as Australia, China, Kenya, and the United States. '
     'Those years taught me that societies can address a shared problem in very different '
     'ways, a lesson that still shapes how I read the law comparatively. I now live in Busan, though I remain an avid traveler: '
-    'most academic breaks find me abroad. Born in winter, I have loved the season ever since, as you may already have guessed. ☃️',
-    'For my education, career, and publications, please see the sections below.',
+    'most academic breaks find me abroad. Born in the winter of 1997, I have loved the season ever since (as you may already have guessed). ☃️',
+    'For my education, career, publications, and more, please see the sections below.',
 ]
 # what he loves, beside 부산, 대한민국 on the Korean hero: a small gold heart, then each in a gold line icon like the pin's
 _LIKE_ICONS = {
@@ -305,10 +305,12 @@ LIKES_KO = ('<span class="likes"><svg class="lk-heart" viewBox="0 0 24 24" aria-
 def tie_lines(t):
     """the welcome's lines (justified, with hyphenation: a word may part where the dictionary allows, and Kirchmann at
     its syllable): "the United States" never parts, and a paragraph's last line never holds one word alone (the
-    snowman goes with the word before it, never on a line of its own)"""
+    snowman goes with the word before it, never on a line of its own); the closing line, where it must break, keeps
+    "and more," and "please see the sections below." each whole"""
     t = t.replace('the United States', 'the\u00a0United\u00a0States').replace('Kirchmann', 'Kirch\u00admann')
+    t = t.replace('and more,', 'and\u00a0more,').replace('please see the sections below.', 'please\u00a0see\u00a0the\u00a0sections\u00a0below.')
     head, tail = t.rsplit(' ', 1)
-    return head + '\u00a0' + tail
+    return t if '\u00a0' in tail else head + '\u00a0' + tail
 
 
 H_EN = dict(education='Education', affiliation='Career', papers='Publications', projects='Research Projects',

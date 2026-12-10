@@ -1169,6 +1169,8 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 #view-ko .home-line .likes { color: rgba(255, 255, 255, 0.86); }
 @media (min-width: 1024px) { #view-ko .home-line { margin-top: 22px; font-size: 0.875rem; } }
 @media (max-width: 520px) { #view-ko .home-line { flex-direction: column; align-items: flex-start; gap: 7px; margin-top: 14px; } }
+/* (one under the other there: the heart, 12px, stands centred under the pin, 14px) */
+@media (max-width: 520px) { #view-ko .home-line .lk-heart { margin-inline: 1px; } }
 @media (max-width: 340px) { #view-ko .home-line { font-size: 0.75rem; margin-top: 12px; gap: 6px; } #view-ko .home-line .likes { gap: 9px; } }
 @media print { #view-ko .home-line { margin-top: 6pt; } #view-ko .home-line .hl-pill, #view-ko .home-line .likes { color: #000000; } }
 /* the welcome, set as a letter: the first line of each paragraph indented, no gap between them; the closing line (to the
