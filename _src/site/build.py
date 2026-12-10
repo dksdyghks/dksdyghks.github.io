@@ -502,9 +502,9 @@ def view(lang):
         w(f'<div class="stmt">{f"<p class=\"s1\">{br(s1)}</p>" if s1 else ""}{s2}</div>')
     w('</div></div><div class="hero-fade" aria-hidden="true"></div></header>')
 
-    # pill bar (tablet and phone)
+    # the menu: a row of tabs (data-t: the word again, for the width it takes when its tab is on; see style.css)
     w(f'<nav class="nav" aria-label="{L["contents"]}"><div class="nav-in"><div class="nav-links">' +
-      ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + '</div></div></nav>')
+      ''.join(f'<a href="#{sid(k)}" data-t="{e(t)}">{e(t)}</a>' for k, t in nav) + '</div></div></nav>')
 
     w(f'<main class="main" id="{sid("main")}"><div class="layout">')
     w(f'<aside class="toc-col"><nav class="toc" aria-label="{L["contents"]}"><span class="toc-mark" aria-hidden="true"></span>' +

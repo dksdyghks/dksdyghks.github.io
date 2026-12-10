@@ -79,11 +79,19 @@
         spy.lockUntil = Date.now() + 900; mark(spy, id);
       });
     });
-    if (bar) bar.addEventListener('scroll', function () { edges(bar); }, { passive: true });
+    if (bar) {
+      bar.addEventListener('scroll', function () { edges(bar); }, { passive: true });
+      // the bar under the section in view: one bar that slides from tab to tab (CSS draws a still one per tab without it)
+      spy.ink = document.createElement('span'); spy.ink.className = 'nav-ink'; spy.ink.setAttribute('aria-hidden', 'true');
+      bar.appendChild(spy.ink); bar.classList.add('ink-on');
+      var again = function () { placeInk(spy, true); edges(bar); };
+      if (window.ResizeObserver) { var ro = new ResizeObserver(again); ro.observe(bar); bar.querySelectorAll('a').forEach(function (a) { ro.observe(a); }); }
+      else window.addEventListener('resize', again);
+    }
     return spy;
   });
 
-  // Pill bar: fade an edge only while more pills are hidden beyond it.
+  // The tabs: fade an edge only while more tabs are hidden beyond it.
   function edges(bar) {
     var max = bar.scrollWidth - bar.clientWidth;
     var box = bar.parentNode;
@@ -103,6 +111,21 @@
     if (instant) { void spy.marker.offsetHeight; spy.marker.classList.remove('still'); }
   }
 
+  // under the section in view, a bar the width of its word (Material's primary tabs: 24px at the least), sliding there
+  function placeInk(spy, instant) {
+    var bar = spy.bar, ink = spy.ink;
+    if (!ink || spy.view.hidden) return;
+    var a = bar.querySelector('a.on');
+    if (!a || !a.offsetWidth) { ink.style.opacity = '0'; return; }
+    var r = document.createRange(); r.selectNodeContents(a);
+    var t = r.getBoundingClientRect(), b = bar.getBoundingClientRect();
+    var w = Math.max(24, t.width), x = t.left + (t.width - w) / 2 - b.left + bar.scrollLeft;
+    var still = instant || ink.style.opacity !== '1';
+    if (still) ink.classList.add('still');
+    ink.style.width = w.toFixed(2) + 'px'; ink.style.transform = 'translateX(' + x.toFixed(2) + 'px)'; ink.style.opacity = '1';
+    if (still) { void ink.offsetWidth; ink.classList.remove('still'); }
+  }
+
   function mark(spy, id) {
     if (spy.current === id) return;
     var first = spy.current === undefined;
@@ -113,6 +136,7 @@
       if (on) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current');
     });
     placeMarker(spy, first);
+    placeInk(spy, first);
     var a = spy.bar && spy.links.filter(function (l) { return spy.bar.contains(l) && l.classList.contains('on'); })[0];
     if (spy.bar && spy.bar.scrollWidth > spy.bar.clientWidth && (a || first)) {
       spy.bar.scrollTo({ left: !a ? 0 : Math.max(0, a.offsetLeft - spy.bar.clientWidth / 2 + a.offsetWidth / 2), behavior: first ? 'auto' : 'smooth' });

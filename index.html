@@ -87,7 +87,7 @@
   --gutter-l: max(20px, env(safe-area-inset-left, 0px));
   --gutter-r: max(20px, env(safe-area-inset-right, 0px));
   --wrap: 1000px;
-  --nav-h: 64px;
+  --nav-h: 48px;  /* (the menu: Material 3 tabs, 48 tall) */
   --radius: 20px;
   --date-col: 120px;
 }
@@ -418,7 +418,7 @@ button { font: inherit; }
   .top-fab { width: 48px; height: 48px; }
 }
 
-/* ---------- Pill bar (the menu, on every screen) ---------- */
+/* ---------- The menu: Material 3 tabs (on every screen) ---------- */
 .nav {
   position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10;
   background: var(--bg);  /* opaque: nothing scrolling underneath shows through as a smudge */
@@ -429,20 +429,72 @@ button { font: inherit; }
 @supports (-webkit-touch-callout: none) {
   .nav { -webkit-transform: translateZ(0); transform: translateZ(0); -webkit-backface-visibility: hidden; backface-visibility: hidden; }
 }
-.nav-in { max-width: var(--wrap); margin: 0 auto; padding-left: var(--gutter-l); padding-right: var(--gutter-r); height: var(--nav-h); display: flex; align-items: center; }
-.nav-links { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+/* The sections as Material 3's tabs (2026-12-10; before, serif words between small gold lozenges, the section in view
+   marked by a hairline only, its tap area no wider than its word). Each tab is the bar's full 48px height and its word's
+   width and more, so a thumb finds it at once; its word Title S (Pretendard, 14/20, 500, +0.1px), grey. The section in
+   view: its word in the ink, a step heavier (its width kept, so nothing beside it moves), over a 3px bar the width of the
+   word, rounded on top, in the page's accent (navy on the paper, gold at night), which slides to the next section as the
+   reader goes (script.js). A tab answers a pointer and a thumb with a wash of the ink (8% over it, 12% pressed). On a
+   phone the tabs share the bar's width evenly, so the six Korean sections all show from 360px; where they cannot all
+   show (English, below about 430px) the row scrolls under a fading edge with a chevron, and the section in view is
+   brought to the middle. */
+.nav-in { position: relative; max-width: var(--wrap); margin: 0 auto; padding-left: var(--gutter-l); padding-right: var(--gutter-r); height: var(--nav-h); display: flex; }
+.nav-links { position: relative; flex: 1; min-width: 0; display: flex; margin-left: -12px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .nav-links::-webkit-scrollbar { display: none; }
-/* Edge fades are painted over the bar (not a mask on the scrolling row, which Safari can leave behind as streaks while scrolling) */
-.nav-in { position: relative; }
+.nav-links a {
+  position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 48px; padding: 0 16px;
+  font-family: var(--f-sans); font-size: var(--type-14); line-height: 1.4286; font-weight: 500; letter-spacing: 0.1px; white-space: nowrap;
+  color: var(--muted); -webkit-tap-highlight-color: transparent; transition: color .2s, background-color .15s;
+}
+.nav-links a::before { content: attr(data-t) / ""; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }  /* (the word's width when on) */
+.nav-links a.on { color: var(--ink); font-weight: 600; }
+@media (hover: hover) { .nav-links a:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); } .nav-links a:not(.on):hover { color: var(--ink-2); } }
+.nav-links a:active { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.nav-links a:focus-visible { outline-offset: -3px; border-radius: 4px; }  /* (inside the tab: the scrolling row would clip a ring outside it) */
+/* the bar under the section in view: one bar, moved by the script; without it, each tab draws its own */
+.nav-links a::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--mark); }
+.nav-links a.on::after { left: 16px; right: 16px; width: auto; }
+.nav-links.ink-on a::after { content: none; }
+.nav-ink { position: absolute; left: 0; bottom: 0; width: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--mark); opacity: 0; pointer-events: none;
+  transition: transform .3s cubic-bezier(.2, 0, 0, 1), width .3s cubic-bezier(.2, 0, 0, 1), opacity .2s; }
+.nav-ink.still { transition: opacity .2s; }
+/* where the row runs past an edge, the edge fades and carries a chevron: the row plainly goes on (painted over the bar,
+   not a mask on the scrolling row, which Safari can leave behind as streaks while scrolling) */
 .nav-in::before, .nav-in::after {
   content: ""; position: absolute; top: 0; bottom: 0; width: 44px; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .15s;
+  background-repeat: no-repeat; background-size: 16px 16px, auto;
 }
-.nav-in::before { left: var(--gutter-l); background: linear-gradient(to right, var(--bg), transparent); }
-.nav-in::after { right: var(--gutter-r); background: linear-gradient(to left, var(--bg), transparent); }
+.nav-in::before { left: calc(var(--gutter-l) - 12px); background-position: left 4px center, 0 0; background-image: var(--chev-l), linear-gradient(to right, var(--bg) 14px, transparent); }
+.nav-in::after { right: var(--gutter-r); background-position: right 4px center, 0 0; background-image: var(--chev-r), linear-gradient(to left, var(--bg) 14px, transparent); }
 .nav-in.fade-l::before, .nav-in.fade-r::after { opacity: 1; }
-.nav-links a { white-space: nowrap; font-size: 0.9375rem; font-weight: 500; color: var(--muted); padding: 8px 14px; border-radius: 999px; transition: color .15s, background-color .15s; }
-@media (hover: hover) { .nav-links a:not(.on):hover { color: var(--ink); background: var(--chip); } }
-.nav-links a.on { color: var(--card); background: var(--ink); font-weight: 600; }
+:root {
+  --chev-l: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23586374' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 6 8.5 12l6 6'/%3E%3C/svg%3E");
+  --chev-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23586374' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 6 6 6-6 6'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"] {
+  --chev-l: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239AA6B6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 6 8.5 12l6 6'/%3E%3C/svg%3E");
+  --chev-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239AA6B6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 6 6 6-6 6'/%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --chev-l: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239AA6B6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 6 8.5 12l6 6'/%3E%3C/svg%3E");
+  --chev-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239AA6B6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9.5 6 6 6-6 6'/%3E%3C/svg%3E");
+} }
+/* a phone: the bar edge to edge, the tabs sharing its width (a 12px margin at each end, so the first word starts on the
+   page's 20px line when the row scrolls; 8px either side of each word, and the room left over shared out evenly). English
+   from 429px takes a little less (6–8px), so its six tabs show without scrolling there too */
+@media (max-width: 760px) {
+  .nav-in { padding-left: 0; padding-right: 0; }
+  .nav-links { margin-left: 0; }
+  .nav-links::before { content: ""; flex: none; width: max(12px, env(safe-area-inset-left, 0px)); }
+  .nav-links::after { content: ""; flex: none; width: max(12px, env(safe-area-inset-right, 0px)); }  /* (margins as items: they scroll with the row) */
+  .nav-links a { flex: 1 0 auto; min-width: 0; padding: 0 8px; }
+  .nav-links a.on::after { left: 8px; right: 8px; }
+  .nav-in::before { left: 0; }
+  .nav-in::after { right: 0; }
+}
+@media (min-width: 429px) and (max-width: 760px) {
+  #view-en .nav-links a { padding: 0 clamp(6px, calc((100vw - 357px) / 12), 8px); }
+}
 
 /* ---------- Body layout ---------- */
 .main { max-width: var(--wrap); margin: 0 auto; padding-left: var(--gutter-l); padding-right: var(--gutter-r); padding-block: 32px 24px; }
@@ -652,7 +704,6 @@ button { font: inherit; }
   #view-en .fields li { font-size: 0.78125rem; padding: 7px 6px; }   /* the three English fields fit on one line on a 390px phone */
   .stmt p { font-size: 1rem; }
   #view-en .stmt p { font-size: 0.9375rem; }
-  .nav-links a { font-size: 0.875rem; padding: 7px 11px; }
 }
 
 /* Small phones (360px class): keep "Yohan Ahn" on one line; the fields wrap where they must */
@@ -1002,10 +1053,6 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .nav { box-shadow: 0 10px 22px -12px rgb(0 0 0 / 0.85); } }
 :root[data-theme="dark"] .nav { box-shadow: 0 10px 22px -12px rgb(0 0 0 / 0.85); }
 @media print { .nav { box-shadow: none; } }
-@media (max-width: 760px) {
-  /* the menu words a little larger and darker than the 3% smaller page type: they are what you reach for while scrolling */
-  .nav-links a { font-size: 0.9375rem; padding: 7px 11px; color: var(--ink-2); }
-}
 
 /* a separator dot that would end a line is made clear by the script (it keeps its width, so the line does not move) */
 .by > .eol::after, .ab > .eol::after { color: transparent; }
@@ -1100,23 +1147,6 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* (an English title of two lines has its breaks chosen in script.js: the natural places, never one word alone) */
 .inst-one + .inst-one { margin-top: 18px; }
 
-/* the menu, set like the headings: serif labels, a thin gold rule under the section in view, small gold lozenges between */
-.nav-links { gap: 0; }
-.nav-links a { position: relative; font-family: var(--f-serif-ko); font-weight: 400; font-size: 0.96875rem; letter-spacing: .02em; color: var(--ink-2); padding: 10px 15px 11px; border-radius: 0; background: none !important; transition: color .25s; }
-#view-en .nav-links a { font-family: var(--f-serif-en); font-size: 1rem; letter-spacing: .005em; }
-.nav-links a::after { content: ""; position: absolute; left: 15px; right: 15px; bottom: 5px; height: 1.5px; border-radius: 1px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--gilt) 0%, transparent), var(--gilt) 22%, var(--gilt) 78%, color-mix(in srgb, var(--gilt) 0%, transparent));
-  transform: scaleX(0); transition: transform .45s cubic-bezier(.2,.7,.2,1); }
-.nav-links a.on { color: var(--ink); font-weight: 600; }
-.nav-links a.on::after { transform: scaleX(1); }
-@media (hover: hover) { .nav-links a:not(.on):hover { color: var(--ink); } .nav-links a:not(.on):hover::after { transform: scaleX(.5); opacity: .6; } }
-.nav-links a + a::before { content: ""; position: absolute; left: -1.5px; top: 50%; width: 3px; height: 3px; margin-top: -1px; transform: rotate(45deg); background: color-mix(in srgb, var(--gilt) 55%, transparent); }
-@media (max-width: 760px) { .nav-links a { font-size: 0.90625rem; padding: 9px 12px 10px; } #view-en .nav-links a { font-size: 0.9375rem; } .nav-links a::after { left: 12px; right: 12px; bottom: 4px; } }
-/* the first item's word starts on the left line of the section titles below: the row steps left by the links' own side
-   padding (15px; on a phone 12px), less the cards' 4px inset */
-.nav-links { margin-left: -11px; }
-.nav-in::before { left: calc(var(--gutter-l) - 11px); }
-@media (max-width: 760px) { .nav-links { margin-left: -12px; } .nav-in::before { left: calc(var(--gutter-l) - 12px); } }
 /* a phone, English: the names of schools and institutions (long: "National Assembly Research Service") a size lighter,
    so each has air before the dotted line of years instead of running up to it */
 @media (max-width: 760px) {
@@ -1146,11 +1176,9 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .view .name { white-space: nowrap; }
 @media (max-width: 360px) { #view-en .name { font-size: 11.2vw; } }
 
-/* from the design review (12.10), what measured short: the menu's touch height on a phone (44px), the English section
-   titles on a phone (as large as the Korean: a Latin serif reads a size smaller at the same px), the titles on a wide
+/* from the design review (12.10), what measured short: the English section titles on a phone (as large as the Korean: a Latin serif reads a size smaller at the same px), the titles on a wide
    screen (18px), and the figures of the bucket list in one width */
 @media (max-width: 760px) {
-  .nav-links a { padding-top: 11px; padding-bottom: 12px; }
   #view-en .h { font-size: 1.5rem; }
 }
 @media (min-width: 1024px) { .ttl, .ttl.sm { font-size: 1.125rem; } }
@@ -1267,20 +1295,6 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @keyframes mf-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .mail-foot.shown .mf-t { animation: none; } }
 
-/* the menu on a phone: the room between its words follows the screen (12px at 430, 8px at 384, 5.7px at 360), so the six
-   Korean sections all show from 360px, with a few pixels to spare; where they still run past the edge (the English menu, a narrower phone) the faded
-   edge carries a small chevron, and the row plainly goes on */
-@media (max-width: 760px) {
-  .nav-in { --np: clamp(5.5px, calc((100vw - 297px) / 11), 12px); }
-  .nav-links { margin-left: calc(-1 * var(--np)); }
-  .nav-links a { padding-left: var(--np); padding-right: var(--np); }
-  .nav-links a::after { left: var(--np); right: var(--np); }
-  .nav-in::before { left: calc(var(--gutter-l) - var(--np)); }
-}
-.nav-in::before, .nav-in::after { display: flex; align-items: center; padding-bottom: 6px; font-family: var(--f-serif-en); font-size: 1.375rem; line-height: 1; color: var(--muted); }  /* (the chevron on the words' middle, on the bar's own colour) */
-.nav-in::before { content: "\2039"; justify-content: flex-start; padding-left: 2px; background: linear-gradient(to right, var(--bg) 14px, transparent); }
-.nav-in::after { content: "\203A"; justify-content: flex-end; padding-right: 2px; background: linear-gradient(to left, var(--bg) 14px, transparent); }
-
 /* ---------- the type scale (2026-12-10): Material 3's type roles, one size to each ----------
    Every text below the hero takes one of Material 3's roles, and each role one size, so each step down the hierarchy is one
    the eye sees at once (before, a phone set the lists in seven sizes between 12.6 and 16.5px, a pixel or less apart). The
@@ -1318,7 +1332,6 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 #view-ko :is(.by, .by .jv), #view-en :is(.by, .by .jv) { font-size: var(--type-12); line-height: 1.3333; }
 #view-ko :is(.when, .badge, .edu-label, .courses-when, .h-n), #view-en :is(.when, .badge, .edu-label, .courses-when, .h-n) { font-size: var(--type-12); }
 #view-ko :is(.tl-mark, .course-list .c-en, .course-list .c-kr), #view-en :is(.tl-mark, .course-list .c-en, .course-list .c-kr) { font-size: var(--type-11); }
-#view-ko .nav-links a, #view-en .nav-links a { font-size: var(--type-14); }
 /* (English on a phone: the works' titles stay at 15.5px, the size their lines are fitted at, and the names of schools and
    institutions too, so "Republic of Korea Air Force Academy" keeps its one line before the dotted line of years) */
 @media (max-width: 760px) {
@@ -1369,7 +1382,7 @@ body { margin: 0; }
 <div class="id-text"><h1 class="name">안요환</h1><p class="name-alt"><svg class="flag" viewBox="0 0 150 100" width="30" height="20" role="img" aria-label="태극기"><rect width="150" height="100" fill="#FFFFFF"/><circle cx="75" cy="50" r="25" fill="#0047A0"/><path d="M54.199,36.132 A25,25 0 0 1 95.801,63.868 A12.5,12.5 0 0 0 75,50 A12.5,12.5 0 0 1 54.199,36.132 Z" fill="#CD2E3A"/><path d="M36.864,39.599 L50.732,18.798 L47.265,16.487 L33.397,37.288 Z M31.664,36.132 L45.532,15.331 L42.065,13.02 L28.197,33.821 Z M26.464,32.666 L40.331,11.864 L36.864,9.553 L22.997,30.354 Z M99.268,18.798 L105.624,28.332 L109.091,26.021 L102.735,16.487 Z M106.78,30.065 L113.136,39.599 L116.603,37.288 L110.247,27.754 Z M104.468,15.331 L118.336,36.132 L121.803,33.821 L107.935,13.02 Z M109.669,11.864 L116.025,21.398 L119.492,19.087 L113.136,9.553 Z M117.18,23.132 L123.536,32.666 L127.003,30.354 L120.647,20.82 Z M113.136,60.401 L106.78,69.935 L110.247,72.246 L116.603,62.712 Z M105.624,71.668 L99.268,81.202 L102.735,83.513 L109.091,73.979 Z M118.336,63.868 L111.98,73.401 L115.447,75.713 L121.803,66.179 Z M110.824,75.135 L104.468,84.669 L107.935,86.98 L114.291,77.446 Z M123.536,67.334 L117.18,76.868 L120.647,79.18 L127.003,69.646 Z M116.025,78.602 L109.669,88.136 L113.136,90.447 L119.492,80.913 Z M50.732,81.202 L36.864,60.401 L33.397,62.712 L47.265,83.513 Z M45.532,84.669 L39.176,75.135 L35.709,77.446 L42.065,86.98 Z M38.02,73.401 L31.664,63.868 L28.197,66.179 L34.553,75.713 Z M40.331,88.136 L26.464,67.334 L22.997,69.646 L36.864,90.447 Z" fill="#000000"/></svg><span class="vh">영문 이름 </span><span lang="en">Yohan Ahn</span></p><p class="home-line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg><span>부산, 대한민국</span></p></div><div class="fields-block"><span class="fields-label" id="fields">관심 연구분야</span><ul class="fields" aria-labelledby="fields"><li>입법정책</li><li>정치관계법</li><li>행정법</li><li>헌법</li></ul></div>
 </div>
 </div></div><div class="hero-fade" aria-hidden="true"></div></header>
-<nav class="nav" aria-label="목차"><div class="nav-in"><div class="nav-links"><a href="#education">학력</a><a href="#affiliation">경력</a><a href="#papers">연구논문</a><a href="#projects">연구과제</a><a href="#talks">학술대회</a><a href="#awards">수상</a></div></div></nav>
+<nav class="nav" aria-label="목차"><div class="nav-in"><div class="nav-links"><a href="#education" data-t="학력">학력</a><a href="#affiliation" data-t="경력">경력</a><a href="#papers" data-t="연구논문">연구논문</a><a href="#projects" data-t="연구과제">연구과제</a><a href="#talks" data-t="학술대회">학술대회</a><a href="#awards" data-t="수상">수상</a></div></div></nav>
 <main class="main" id="main"><div class="layout">
 <aside class="toc-col"><nav class="toc" aria-label="목차"><span class="toc-mark" aria-hidden="true"></span><a href="#education">학력</a><a href="#affiliation">경력</a><a href="#papers">연구논문</a><a href="#projects">연구과제</a><a href="#talks">학술대회</a><a href="#awards">수상</a></nav></aside>
 <div class="stack">
@@ -1393,7 +1406,7 @@ body { margin: 0; }
 <div class="id-text"><h1 class="name">Yohan Ahn</h1><p class="name-alt"><svg class="flag" viewBox="0 0 150 100" width="30" height="20" role="img" aria-label="Flag of the Republic of Korea"><rect width="150" height="100" fill="#FFFFFF"/><circle cx="75" cy="50" r="25" fill="#0047A0"/><path d="M54.199,36.132 A25,25 0 0 1 95.801,63.868 A12.5,12.5 0 0 0 75,50 A12.5,12.5 0 0 1 54.199,36.132 Z" fill="#CD2E3A"/><path d="M36.864,39.599 L50.732,18.798 L47.265,16.487 L33.397,37.288 Z M31.664,36.132 L45.532,15.331 L42.065,13.02 L28.197,33.821 Z M26.464,32.666 L40.331,11.864 L36.864,9.553 L22.997,30.354 Z M99.268,18.798 L105.624,28.332 L109.091,26.021 L102.735,16.487 Z M106.78,30.065 L113.136,39.599 L116.603,37.288 L110.247,27.754 Z M104.468,15.331 L118.336,36.132 L121.803,33.821 L107.935,13.02 Z M109.669,11.864 L116.025,21.398 L119.492,19.087 L113.136,9.553 Z M117.18,23.132 L123.536,32.666 L127.003,30.354 L120.647,20.82 Z M113.136,60.401 L106.78,69.935 L110.247,72.246 L116.603,62.712 Z M105.624,71.668 L99.268,81.202 L102.735,83.513 L109.091,73.979 Z M118.336,63.868 L111.98,73.401 L115.447,75.713 L121.803,66.179 Z M110.824,75.135 L104.468,84.669 L107.935,86.98 L114.291,77.446 Z M123.536,67.334 L117.18,76.868 L120.647,79.18 L127.003,69.646 Z M116.025,78.602 L109.669,88.136 L113.136,90.447 L119.492,80.913 Z M50.732,81.202 L36.864,60.401 L33.397,62.712 L47.265,83.513 Z M45.532,84.669 L39.176,75.135 L35.709,77.446 L42.065,86.98 Z M38.02,73.401 L31.664,63.868 L28.197,66.179 L34.553,75.713 Z M40.331,88.136 L26.464,67.334 L22.997,69.646 L36.864,90.447 Z" fill="#000000"/></svg><span class="vh">Korean name </span><span lang="ko">안요환</span></p></div><div class="fields-block"><span class="fields-label" id="en-fields">Main Research Fields</span><ul class="fields" aria-labelledby="en-fields"><li>Election &amp; Political Law</li><li>Legislative Policy</li><li>Public Law</li></ul></div>
 </div>
 </div></div><div class="hero-fade" aria-hidden="true"></div></header>
-<nav class="nav" aria-label="Contents"><div class="nav-in"><div class="nav-links"><a href="#en-education">Education</a><a href="#en-affiliation">Career</a><a href="#en-papers">Publications</a><a href="#en-projects">Projects</a><a href="#en-talks">Talks</a><a href="#en-awards">Awards</a></div></div></nav>
+<nav class="nav" aria-label="Contents"><div class="nav-in"><div class="nav-links"><a href="#en-education" data-t="Education">Education</a><a href="#en-affiliation" data-t="Career">Career</a><a href="#en-papers" data-t="Publications">Publications</a><a href="#en-projects" data-t="Projects">Projects</a><a href="#en-talks" data-t="Talks">Talks</a><a href="#en-awards" data-t="Awards">Awards</a></div></div></nav>
 <main class="main" id="en-main"><div class="layout">
 <aside class="toc-col"><nav class="toc" aria-label="Contents"><span class="toc-mark" aria-hidden="true"></span><a href="#en-education">Education</a><a href="#en-affiliation">Career</a><a href="#en-papers">Publications</a><a href="#en-projects">Projects</a><a href="#en-talks">Talks</a><a href="#en-awards">Awards</a></nav></aside>
 <div class="stack">
@@ -1545,11 +1558,19 @@ body { margin: 0; }
         spy.lockUntil = Date.now() + 900; mark(spy, id);
       });
     });
-    if (bar) bar.addEventListener('scroll', function () { edges(bar); }, { passive: true });
+    if (bar) {
+      bar.addEventListener('scroll', function () { edges(bar); }, { passive: true });
+      // the bar under the section in view: one bar that slides from tab to tab (CSS draws a still one per tab without it)
+      spy.ink = document.createElement('span'); spy.ink.className = 'nav-ink'; spy.ink.setAttribute('aria-hidden', 'true');
+      bar.appendChild(spy.ink); bar.classList.add('ink-on');
+      var again = function () { placeInk(spy, true); edges(bar); };
+      if (window.ResizeObserver) { var ro = new ResizeObserver(again); ro.observe(bar); bar.querySelectorAll('a').forEach(function (a) { ro.observe(a); }); }
+      else window.addEventListener('resize', again);
+    }
     return spy;
   });
 
-  // Pill bar: fade an edge only while more pills are hidden beyond it.
+  // The tabs: fade an edge only while more tabs are hidden beyond it.
   function edges(bar) {
     var max = bar.scrollWidth - bar.clientWidth;
     var box = bar.parentNode;
@@ -1569,6 +1590,21 @@ body { margin: 0; }
     if (instant) { void spy.marker.offsetHeight; spy.marker.classList.remove('still'); }
   }
 
+  // under the section in view, a bar the width of its word (Material's primary tabs: 24px at the least), sliding there
+  function placeInk(spy, instant) {
+    var bar = spy.bar, ink = spy.ink;
+    if (!ink || spy.view.hidden) return;
+    var a = bar.querySelector('a.on');
+    if (!a || !a.offsetWidth) { ink.style.opacity = '0'; return; }
+    var r = document.createRange(); r.selectNodeContents(a);
+    var t = r.getBoundingClientRect(), b = bar.getBoundingClientRect();
+    var w = Math.max(24, t.width), x = t.left + (t.width - w) / 2 - b.left + bar.scrollLeft;
+    var still = instant || ink.style.opacity !== '1';
+    if (still) ink.classList.add('still');
+    ink.style.width = w.toFixed(2) + 'px'; ink.style.transform = 'translateX(' + x.toFixed(2) + 'px)'; ink.style.opacity = '1';
+    if (still) { void ink.offsetWidth; ink.classList.remove('still'); }
+  }
+
   function mark(spy, id) {
     if (spy.current === id) return;
     var first = spy.current === undefined;
@@ -1579,6 +1615,7 @@ body { margin: 0; }
       if (on) l.setAttribute('aria-current', 'true'); else l.removeAttribute('aria-current');
     });
     placeMarker(spy, first);
+    placeInk(spy, first);
     var a = spy.bar && spy.links.filter(function (l) { return spy.bar.contains(l) && l.classList.contains('on'); })[0];
     if (spy.bar && spy.bar.scrollWidth > spy.bar.clientWidth && (a || first)) {
       spy.bar.scrollTo({ left: !a ? 0 : Math.max(0, a.offsetLeft - spy.bar.clientWidth / 2 + a.offsetWidth / 2), behavior: first ? 'auto' : 'smooth' });
