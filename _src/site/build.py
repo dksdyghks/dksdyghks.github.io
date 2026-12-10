@@ -674,7 +674,7 @@ CATWALK = ('<div class="catwalk" aria-hidden="true">' + (Path(__file__).parent /
            + '<span class="cw-bubble"></span></div>')  # the walking cat (easter egg), drawn in catwalk.svg
 PEEK = '<div class="peek" aria-hidden="true">' + (Path(__file__).parent / 'catpeek.svg').read_text().strip() + '</div>'  # the cat with a magnifier (on zoom)
 NAMES_EN = ['National Election Commission', 'National Intelligence Service', 'Public Official Election Act', 'Outer Space Treaty',
-            'Space Liability Act', 'Criminal Punishment Law', 'Criminal Act', 'Election Crime', 'Election Management']
+            'Space Liability Act', 'Criminal Punishment Law', 'Criminal Act', 'Civil Act', 'Election Crime', 'Election Management', 'Military Justice']
 def keep_compounds(html):
     """A word joined by a hyphen or dash ("Non-Appropriation", "Public-Private", "Risk–Liability") never breaks at it:
     each such word, in the page text only (not in tags or attributes), is held in one piece."""

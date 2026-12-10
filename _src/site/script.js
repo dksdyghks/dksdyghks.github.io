@@ -638,7 +638,9 @@
       if (!quad) for (k = 0; k <= (maxK === undefined ? 2 : maxK); k++) vars.push([k, 1, 0.4 * k]);
       // (a title with a proper name in it, "National Election Commission", is also planned keeping the name whole, which may
       // take one line more; that plan is taken where the other would part the name)
-      var named = quad || !!el.querySelector('.nm') || !!el.closest('#view-en') && /Society of/.test(el.textContent);  // (an English title is checked for every such flaw; a venue line for a society's name)
+      // (a venue line with a society's name may take a line more to keep it whole; a title only where every way in as many lines
+      // ends one on a little word, "…Orders under the | Act…")
+      var named = quad ? !el.matches('.edu-ttl') : !!el.closest('#view-en') && /Society of/.test(el.textContent);
       vars.forEach(function (v) {
         ls(v[0]); sz(v[1]);
         [false, true].forEach(function (keepNames) {
@@ -649,7 +651,7 @@
       // (the name kept whole is worth a line more and a little less even setting, not a line left nearly empty)
       var norm = plans.filter(function (x) { return !x.keep; }).sort(function (a, b) { return a.l - b.l || a.p - b.p; });
       var kept = plans.filter(function (x) { return x.keep && norm[0] && x.bad < norm[0].bad; }).sort(function (a, b) { return a.l - b.l || a.p - b.p; });
-      plans = kept.filter(function (x) { return x.p - norm[0].p + 6 * (x.l - norm[0].l) < 14 * (norm[0].bad - x.bad); }).concat(norm);
+      plans = kept.filter(function (x) { return quad ? x.p + 10 < norm[0].p : x.p - norm[0].p + 6 * (x.l - norm[0].l) < 14 * (norm[0].bad - x.bad); }).concat(norm);
       for (var q = 0; q < plans.length; q++) { ls(plans[q].k); sz(plans[q].f); if (apply(el, plans[q])) return; }
       ls(0); sz(1);
     }
@@ -675,14 +677,18 @@
     // after a little word ("…Prerequisite for |"), nor inside "due to", nor between two words that make one name or one
     // thing ("Election | Management Bodies", "the Space | Liability Act") while another way fits in as many lines
     var LW = /^(of|the|a|an|for|to|on|in|at|by|with|from|under|into|within|between|regarding)$/i;
+    // A title's lines run full, as a printed title's do: a line ends short of the edge only to keep a little word ("for", "of",
+    // "to") with what follows it, or a name ("National Election Commission") or a quoted term whole. A line stopped short at a
+    // phrase's start is no better than one that runs on: on a phone, a stack of half-empty lines reads as broken.
     function tpen(c) {
       var pw = c.pw || '', nw = c.nw || '';
       if (c.b) return c.pen;
-      if (LW.test(pw) || /^(due|according)$/i.test(pw) && /^to$/i.test(nw)) return 6;
-      if (/[:;,]$/.test(pw)) return /:$/.test(pw) ? -1.5 : -0.5;  // (after a colon: the title's own two halves)
-      if (/^(and|or|&)$/i.test(pw)) return 3;  // ("and" opens the next line rather than closing this one)
-      if (LW.test(nw) || /^(and|or|&|versus|vs\.)$/i.test(nw) || /^[‘“'"(―—]/.test(nw)) return 0;
-      return 4.5;
+      if (LW.test(pw) || /^(due|according)$/i.test(pw) && /^to$/i.test(nw)) return 30;  // (never "…Prerequisite for |")
+      if (c.q) return 14;  // (inside ‘Supervision and Order’)
+      if (c.nm) return 8;  // (inside "National Election Commission")
+      if (/:$/.test(pw)) return -1;  // (after a colon: the title's own two halves)
+      if (/[’']s?$/.test(pw)) return 2;  // ("Korea’s | National…")
+      return 0;
     }
     function plan(el, cs, sw, quad, keepNames) {
       // the room a line has: the element's own, or, for an item in a wrapping row, the row's
@@ -748,7 +754,7 @@
           var p = best[j].p;
           if (kk <= m) {
             var sl = (W - wdt) / W;
-            p += (quad ? tpen(cands[kk - 1]) + 16 * sl * sl : cands[kk - 1].pen + sl * sw);
+            p += (quad ? tpen(cands[kk - 1]) + 40 * sl * sl : cands[kk - 1].pen + sl * sw);
             var inner = 0; for (var q0 = j; q0 < kk - 1; q0++) if (!cands[q0].b) inner++;
             if (!inner && (j === 0 || !cands[j - 1].b) && !/\S\u00a0+\S/.test(full.slice(j ? cands[j - 1].g + 1 : 0, cands[kk - 1].g).trim())) p += 2;  // a line above the last holding one word alone ("Planning | and Legal…") reads as a stumble
           }
@@ -760,8 +766,8 @@
             // (a title set over one line more to keep a name whole does not leave two words hanging below it: "| with Japan")
             var lw = (X1 - start(j)) / W; if (keepNames && lw < 0.3) p += 16 * (0.3 - lw) / 0.3;
           }
-          // (a flaw: a name or a quoted term parted, or, in a title, a line ending on a little word, "…Improvements of |")
-          var l = best[j].l + 1, bad = best[j].bad + (kk <= m && (cands[kk - 1].nm || cands[kk - 1].q || quad && !cands[kk - 1].b && LW.test(cands[kk - 1].pw)) ? 1 : 0);
+          // (a flaw: in a title, a line ending on a little word, "…under the |"; on a venue line, a society's name parted)
+          var l = best[j].l + 1, bad = best[j].bad + (kk <= m && (quad ? !cands[kk - 1].b && LW.test(cands[kk - 1].pw) : cands[kk - 1].nm) ? 1 : 0);
           // (fewest lines first, then the least awkward breaks; where names are kept whole, the fewest names parted comes first)
           if (!b || (keepNames && bad !== b.bad ? bad < b.bad : l < b.l || l === b.l && p < b.p - 1e-6)) b = { l: l, p: p, j: j, bad: bad };
         }

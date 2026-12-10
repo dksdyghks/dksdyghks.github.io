@@ -753,7 +753,7 @@ button { font: inherit; }
   .course-list, #view-en .course-list { display: grid; grid-template-columns: repeat(2, max-content); gap: 4px 20px; }
   #view-en .course-list { grid-template-columns: max-content; }
 }
-.course-list .c-en { margin-left: 6px; font-family: var(--f-sans); font-size: 0.625rem; font-weight: 700; letter-spacing: 0.06em; color: var(--gilt); text-decoration: none; cursor: help; transform: translateY(-1px); }
+.course-list .c-en { margin-left: 6px; font-family: var(--f-sans); font-size: 0.625rem; font-weight: 700; letter-spacing: 0.06em; color: var(--faint); text-decoration: none; cursor: help; transform: translateY(-1px); }
 /* posts at one parent body (국회): the units under its name, the unit then its division, one line each where it fits */
 .units { display: flex; flex-direction: column; gap: 2px; margin-top: 1px; }
 .units li { display: flex; flex-wrap: wrap; column-gap: 8px; font-size: 0.9375rem; line-height: 1.5; }
