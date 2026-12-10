@@ -158,7 +158,8 @@
 
   // Switching language keeps the reader on the same entry: both views share one structure,
   // so the n-th block in one view is the same entry in the other.
-  var BLOCKS = '.hero, .card, .card li';
+  // (the English page's welcome has no Korean twin: it is left out of the count, so the blocks still pair one to one)
+  var BLOCKS = '.hero, .card:not([id$="welcome"]), .card:not([id$="welcome"]) li';
   function visibleView() { return views.ko.hidden ? views.en : views.ko; }
   function anchor(view) {
     var nav = view.querySelector('.nav'), line = ((nav && nav.offsetHeight) || 0) + 8;

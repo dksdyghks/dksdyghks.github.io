@@ -268,10 +268,27 @@ LABELS = {
                nav_talks='학술대회', nav_projects='연구과제', lang='언어', contents='목차', fields='관심 연구분야'),
     'en': dict(intro='Introduction', teaching='Teaching', education='Education', affiliation='Career', theses='Theses',
                papers='Journal Publications', projects='Research Projects & Reports', talks='Talks', awards='Awards', other='Bucket List', nav_other='Bucket List',
-               nav_talks='Talks', nav_projects='Projects', lang='Language', contents='Contents', fields='Main Research Fields'),
+               nav_talks='Talks', nav_projects='Projects', lang='Language', contents='Contents', fields='Main Research Fields',
+               welcome='Welcome'),
 }
 
 # the small English line over each Korean section title
+# the English page's welcome, under the menu and before Education (the Korean page has none)
+WELCOME_EN = [
+    'In 1847, the Prussian jurist Julius von Kirchmann declared legal scholarship worthless as a science: three corrective '
+    'words from the legislator, he warned, could turn entire libraries into waste paper. I have always read his remark the '
+    'other way around. The worth of legal scholarship lies not in the libraries it builds but in the words it can change. '
+    'If amending three words would make the world better for the people I love, I would gladly see the libraries go. '
+    'Finding those words, and seeing them amended, is why I study law.',
+    'My research spans election and political law, legislative policy, and public law, though it is not confined to them. '
+    'Whatever the subject, I return to the same question: which words in the law, if rewritten, would make it work better '
+    'for those who live under it?',
+    'Between the ages of one and thirteen, I grew up in Australia, China, Kenya, Uganda, and the United States, and I speak '
+    'Chinese, English, and Korean. Those years taught me early that societies can answer the same question in very different '
+    'ways, a lesson that still shapes how I read the law comparatively. I remain an avid traveler, and most academic breaks '
+    'find me abroad. Born in winter, I have loved the season ever since, as the snow at the top of this page may suggest.',
+    'For my education, career, and publications, please see the sections below.',
+]
 H_EN = dict(education='Education', affiliation='Career', papers='Publications', projects='Research Projects',
             talks='Talks', awards='Awards')  # (none over the bucket list: its title is in English already)
 
@@ -488,6 +505,9 @@ def view(lang):
         tail = f'<span class="nw">{e(last)}<span class="h-en-n"> · {n}</span></span>' if n else e(last)
         eyebrow = f'<span class="h-en" aria-hidden="true">{e(head) + " " if head else ""}{tail}</span>' if over else ''
         w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{e(L[key])}{cnt}</h2></div>{body}</section>')
+
+    if not ko:
+        card('welcome', '<div class="welcome">' + ''.join(f'<p>{e(x)}</p>' for x in WELCOME_EN) + '</div>')
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
