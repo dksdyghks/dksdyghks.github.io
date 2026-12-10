@@ -502,9 +502,13 @@ button { font: inherit; }
 @media (max-width: 760px) {
   .by > .jv { flex-basis: 100%; }
   .by > .jv::after { content: none; }  /* (the line ends with the journal: no dot) */
-  /* (English: the two lines a pixel smaller, so the journal's bold name never reads as large as a title above it that has
-     been set smaller to keep its line: "Determining Prerequisite for Constitutional Adjudication" over "Myongji Law Review") */
-  #view-en .by, #view-en .by .jv { font-size: 0.8125rem; }
+  /* (a journal broken in two: the owner's part and KCI's grade run on after its volume and pages, on its second line) */
+  .by.run { display: block; }
+  .by.run > .jv { display: inline; }
+  .by.run > .jv::after { content: "·"; }
+  .by.run > .ab { display: inline-flex; }
+  /* (the two lines' size: the type scale's Body S, 12px, at the end: the journal's bold name never reads as large as a
+     title above it that has been set smaller to keep its line) */
 }
 .by .jr { color: var(--ink-2); font-weight: 600; }
 .by .dot { color: var(--faint); margin-left: 6px; margin-right: 2px; }
@@ -1140,11 +1144,6 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* the paper a goal was cleared with: its title under the day, a step quieter */
 .bk-paper { color: var(--ink-2); font-size: 0.875rem; line-height: 1.55; }
 
-/* the English page on a phone: the list titles at 1rem, the size of the dissertation titles above them, so a long title
-   keeps its phrases whole */
-@media (max-width: 760px) {
-  #view-en .pubs .ttl, #view-en [id$="projects"] .ttl, #view-en [id$="talks"] .ttl, #view-en [id$="awards"] .ttl { font-size: 1rem; }
-}
 
 /* beside "Teaching": the post, in the doctorate's gold, in parentheses (in Korean, after a space) */
 .c-role { font-family: var(--f-sans); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; color: #86672F; white-space: nowrap; }
@@ -1232,3 +1231,52 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .nav-in::before, .nav-in::after { display: flex; align-items: center; padding-bottom: 6px; font-family: var(--f-serif-en); font-size: 1.375rem; line-height: 1; color: var(--muted); }  /* (the chevron on the words' middle, on the bar's own colour) */
 .nav-in::before { content: "\2039"; justify-content: flex-start; padding-left: 2px; background: linear-gradient(to right, var(--bg) 14px, transparent); }
 .nav-in::after { content: "\203A"; justify-content: flex-end; padding-right: 2px; background: linear-gradient(to left, var(--bg) 14px, transparent); }
+
+/* ---------- the type scale (2026-12-10): Material 3's type roles, one size to each ----------
+   Every text below the hero takes one of Material 3's roles, and each role one size, so each step down the hierarchy is one
+   the eye sees at once (before, a phone set the lists in seven sizes between 12.6 and 16.5px, a pixel or less apart). The
+   sizes are Material's baseline scale (md.sys.typescale), exact on a phone; a wider screen sets the same scale a step
+   larger, ×1.0625 from 761px and ×1.125 from 1024px, so the steps keep their proportions:
+     Headline S  24/32  the sections' headings (Title L, 22/28, in the narrower side column at 1024–1199px)
+     Title M     16/24  a work's title, a school's or an institution's name
+     Title S     14/20  a dissertation's title, "Teaching", "조교수"
+     Body L      16/24  the English welcome letter
+     Body M      14/20  the line under a title (degree, department, venue), the courses
+     Body S      12/16  the authors and the journal under a paper
+     Label L     14     the menu, the gold line over a heading
+     Label M     12     dates, kinds (KCI 등재, 발표), small labels
+     Label S     11     the years beside the timeline, the KR/EN tags
+   Leading is Material's where text runs to more lines (single-line labels keep theirs, so nothing shifts beside them).
+   The English letter, the page's one body of running text, also takes Material's tracking; the lists' lines keep the
+   spacing they are fitted to their lines with (tracked, a venue or a journal would take a line more). The hero (the name,
+   the fields) keeps its own sizes. */
+:root { --m3: 1rem; --ts: 1.0625; }
+@media (min-width: 1024px) { :root { --ts: 1.125; } }
+@media (max-width: 760px) { :root { --m3: calc(1rem / 0.96875); --ts: 1; } }  /* (a phone's rem is 15.5px: Material's 16 is set as 16) */
+:root {
+  --type-headline: calc(var(--m3) * 1.5);
+  --type-16: calc(var(--m3) * var(--ts));
+  --type-14: calc(var(--m3) * 0.875 * var(--ts));
+  --type-12: calc(var(--m3) * 0.75 * var(--ts));
+  --type-11: calc(var(--m3) * 0.6875 * var(--ts));
+}
+#view-ko .h, #view-en .h, #view-ko .h[lang="en"] { font-size: var(--type-headline); line-height: 1.3333; }
+@media (min-width: 1024px) and (max-width: 1199px) { #view-ko .h-wrap .h, #view-en .h-wrap .h { font-size: calc(var(--m3) * 1.375); line-height: 1.2727; } }
+#view-ko .h-en, #view-en .h-en { font-size: var(--type-14); }
+#view-ko :is(.ttl, .ttl.sm, .edu-school), #view-en :is(.ttl, .ttl.sm, .edu-school) { font-size: var(--type-16); line-height: 1.5; }
+#view-ko :is(.edu-ttl, .courses-head, .c-role), #view-en :is(.edu-ttl, .courses-head, .c-role) { font-size: var(--type-14); line-height: 1.4286; }
+#view-ko :is(.sub-line, .course-list li), #view-en :is(.sub-line, .course-list li) { font-size: var(--type-14); line-height: 1.4286; }
+#view-ko :is(.by, .by .jv), #view-en :is(.by, .by .jv) { font-size: var(--type-12); line-height: 1.3333; }
+#view-ko :is(.when, .badge, .edu-label, .courses-when, .h-n), #view-en :is(.when, .badge, .edu-label, .courses-when, .h-n) { font-size: var(--type-12); }
+#view-ko :is(.tl-mark, .course-list .c-en, .course-list .c-kr), #view-en :is(.tl-mark, .course-list .c-en, .course-list .c-kr) { font-size: var(--type-11); }
+#view-ko .nav-links a, #view-en .nav-links a { font-size: var(--type-14); }
+/* (English on a phone: the works' titles stay at 15.5px, the size their lines are fitted at, and the names of schools and
+   institutions too, so "Republic of Korea Air Force Academy" keeps its one line before the dotted line of years) */
+@media (max-width: 760px) {
+  #view-en :is(.pubs, [id$="projects"], [id$="talks"], [id$="awards"]) .ttl { font-size: 1rem; }
+}
+/* the welcome letter, Body L: Roboto Serif, the serif Material draws for reading (its optical size follows the type), at
+   16px on 24 (18 on 27 on a wide screen), tracked +0.5px; its closing note on one line on a phone, untracked and its word
+   spaces a little narrower, set smaller where the screen is too narrow for it (14px on a 384px phone, 16 from 430) */
+#view-en .welcome { font-family: "Yohan Read EN", "Roboto Serif", var(--f-serif-en); font-size: var(--type-16); line-height: 1.5; letter-spacing: 0.03125em; }
+@media (max-width: 760px) { #view-en .welcome p:last-child { letter-spacing: 0; word-spacing: -0.06em; font-size: min(var(--type-16), calc((100vw - 40px) / 24.6)); } }

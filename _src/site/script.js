@@ -562,6 +562,9 @@
     }
     function lonely(ls) { return ls.length > 1 && !/\s/.test(ls[ls.length - 1]); }
     function room(el) { var cs = getComputedStyle(el); return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }
+    // the smallest a line is set (as a share of its size now): 86% of the size it had before the type scale (12.10), in px,
+    // so the scale moved what a title or a journal is set at, not where it gives up a line ("was": that size, in rem)
+    function floor(el, fs, was) { return MIN * was * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / fs; }
     function natural(x) {  // the width x's text takes set on one line
       var ws = x.style.whiteSpace; x.style.whiteSpace = 'nowrap';
       var r = document.createRange(); r.selectNodeContents(x); var w = r.getBoundingClientRect().width;
@@ -576,7 +579,7 @@
       if (!el.offsetParent) return;
       var ls = lines(el); if (ls.length < 2) return;
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, n = ls.length;
-      var en = !!el.closest('#view-en'), st = en ? STEPS_EN : STEPS, k, a, s;
+      var en = !!el.closest('#view-en'), st = en ? STEPS_EN : STEPS, k, a, s, lo = floor(el, fs, en ? 1 : 1.0625);
       for (k = 0; k < st.length; k++) {
         el.style.letterSpacing = (base + st[k][0]).toFixed(3) + 'em';
         if (lines(el).length < n) return;
@@ -587,7 +590,7 @@
         // a title of two lines that a size a little smaller sets on one line is set so (a hair tighter too, no more: a title
         // made smaller and squeezed hard reads cramped)
         el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
-        for (s = Math.floor(room(el) / natural(el) * 1000) / 1000, a = 0; a < 3 && s >= MIN; a++, s -= 0.005) {
+        for (s = Math.floor(room(el) / natural(el) * 1000) / 1000, a = 0; a < 3 && s >= lo; a++, s -= 0.005) {
           el.style.fontSize = (fs * s).toFixed(2) + 'px';
           if (lines(el).length === 1) return;
         }
@@ -607,7 +610,7 @@
       if (PHONE.matches && sd && el.matches(LIST) && lines(el).length - lines(sd).length === 2) {
         // a title over a subtitle's line, in two lines that a size a little smaller sets in one, is set so (its subtitle with it)
         el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
-        for (s = 0.995; s >= MIN && lines(el).length - lines(sd).length > 1; s -= 0.005) el.style.fontSize = (fs * s).toFixed(2) + 'px';
+        for (s = 0.995; s >= lo && lines(el).length - lines(sd).length > 1; s -= 0.005) el.style.fontSize = (fs * s).toFixed(2) + 'px';
         if (lines(el).length - lines(sd).length > 1) { el.style.letterSpacing = ''; el.style.fontSize = ''; }
       }
       if (sd && lines(sd).length > 1) {
@@ -886,19 +889,64 @@
       el.style.letterSpacing = ''; el.style.fontSize = '';
       if (!PHONE.matches || !el.offsetParent || lines(el).length < 2) return;
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, s, a;
+      var lo = floor(el, fs, el.closest('#view-en') ? 0.8125 : 0.875);
       el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
       // (its one-line length measured as an item of its own, out of the row: a row item set nowrap measures short)
       var k0 = el.getAttribute('style') || '', rg = document.createRange();
       el.style.width = 'max-content'; el.style.maxWidth = 'none'; el.style.flex = 'none';
       rg.selectNodeContents(el); var w = rg.getBoundingClientRect().width; el.setAttribute('style', k0);
-      for (s = Math.floor(room(el.parentElement) / w * 1000) / 1000, a = 0; a < 5 && s >= MIN; a++, s -= 0.005) {
+      for (s = Math.floor(room(el.parentElement) / w * 1000) / 1000, a = 0; a < 5 && s >= lo; a++, s -= 0.005) {
         el.style.fontSize = (fs * Math.min(s, 1)).toFixed(2) + 'px';
         if (lines(el).length === 1) return;
       }
       el.style.letterSpacing = ''; el.style.fontSize = '';
     }
+    // A byline on as few lines as its parts take. Where a journal's line has had to break (on a phone, a name too long to
+    // share its line with the volume and pages), the owner's part and KCI's grade follow the volume and pages on its second
+    // line; and where the two parts sit a hair too long to share one line (a wide screen), they share it. Each a hair tighter
+    // where it must (0.01em), and smaller only as far as a journal's line is set to keep its own (on a wide screen, 3% at
+    // most): "The Korean Journal of Air & Space Law and Policy | Vol. 41, No. 1 · pp. 129–149 · Corresponding author · KCI
+    // Accredited", two lines, not three
+    var joined = [];
+    function unjoin(box) {
+      joined = joined.filter(function (j) { if (!box.contains(j)) return true;
+        j.classList.remove('run'); j.style.letterSpacing = ''; j.style.fontSize = ''; return false; });
+    }
+    function joinBy(by) {
+      var jv = by.querySelector(':scope > .jv'), ab = by.querySelector(':scope > .ab');
+      if (!jv || !ab || !by.offsetParent) return;
+      function on() {  // (the owner's part on the journal's last line)
+        var r = jv.getClientRects(), a = ab.getClientRects()[0], z = r[r.length - 1];
+        return !!(a && z && a.top + a.height / 2 < z.bottom);
+      }
+      if (PHONE.matches ? !jv.classList.contains('fb-row') : on() || lines(jv).length !== 1) return;
+      var parts = [by, jv].concat([].slice.call(by.querySelectorAll('.badge'))), fs = parseFloat(getComputedStyle(by).fontSize);
+      var base = parts.map(function (p) { var c = getComputedStyle(p); return [parseFloat(c.fontSize), (parseFloat(c.letterSpacing) || 0) / parseFloat(c.fontSize)]; });
+      var lo = PHONE.matches ? floor(by, fs, by.closest('#view-en') ? 0.8125 : 0.875) : 0.97, s, a, z, w;
+      function set(k, t) { parts.forEach(function (p, i) { p.style.letterSpacing = (base[i][1] + t).toFixed(3) + 'em'; p.style.fontSize = (base[i][0] * k).toFixed(2) + 'px'; }); }
+      if (PHONE.matches) by.classList.add('run');
+      joined.push(by); [].push.apply(joined, parts.slice(1));
+      set(1, 0); if (on()) return;
+      set(1, -0.01); if (on()) return;
+      // (on a phone, where the second line would have to be set smaller, the journal's line breaks before its pages instead,
+      // its size kept: "… Law and Policy Vol. 41, No. 1 | pp. 129–149 · Corresponding author · KCI Accredited")
+      var b = PHONE.matches && jv.querySelector('br.fb'), pgs = jv.querySelector(':scope > .pg');
+      if (b && pgs && b.nextSibling !== pgs) {
+        var bp = b.parentNode, at = b.nextSibling, mm = made.filter(function (m) { return m[0] === b; })[0], ob = mm && mm[1];
+        if (ob) ob.classList.remove('bol'); jv.insertBefore(b, pgs);
+        set(1, 0); if (lines(jv).length === 2 && on()) return;
+        set(1, -0.01); if (lines(jv).length === 2 && on()) return;
+        bp.insertBefore(b, at); if (ob) ob.classList.add('bol'); set(1, -0.01);
+      }
+      z = jv.getClientRects(); z = z[z.length - 1];
+      w = (PHONE.matches ? z.width : jv.getBoundingClientRect().width) + ab.getBoundingClientRect().width;
+      for (s = Math.floor(room(by) / w * 1000) / 1000, a = 0; a < 5 && s >= lo; a++, s -= 0.005) {
+        set(Math.min(s, 1), -0.01); if (on()) return;
+      }
+      unjoin(by);
+    }
     function run(box) {
-      unbreak(box); unglue(box);  // (breaks first: a text node split for a break is whole again before its glued space is undone)
+      unbreak(box); unglue(box); unjoin(box);  // (breaks first: a text node split for a break is whole again before its glued space is undone)
       box.querySelectorAll(SEL).forEach(fit);
       box.querySelectorAll('.by > .jv').forEach(fitJv);
       // a title's lines run full, as text does; only where its last line would hold one word alone are its breaks chosen
@@ -906,7 +954,7 @@
       box.querySelectorAll(SEL + ', #view-en .edu-school').forEach(function (t) {
         if (!t.offsetParent) return; var en = !!t.closest('#view-en'), ls = lines(t);
         if (lonely(ls) || en && ls.length > 1) brk(t, en ? 1 : 2); });
-      box.querySelectorAll(META).forEach(function (m) { brk(m, undefined, !!m.style.fontSize); }); box.querySelectorAll('.by, .by > .ab').forEach(seps);  // (not forEach(brk): its index would land in maxK)
+      box.querySelectorAll(META).forEach(function (m) { brk(m, undefined, !!m.style.fontSize); }); box.querySelectorAll('.by').forEach(joinBy); box.querySelectorAll('.by, .by > .ab').forEach(seps);  // (not forEach(brk): its index would land in maxK)
     }
     var boxes = [].slice.call(document.querySelectorAll('.stack'));
     if (!boxes.length) return;
@@ -921,7 +969,9 @@
   // shows a gap (on a phone above all, where seven or eight words a line leave the spaces little to give). A paragraph's last
   // line, flush left, is not counted; a setting that would add a line is not taken
   (function () {
-    var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016], last = 0;
+    // (each paragraph is tried a hair looser or tighter in its letters, and with its word spaces a little narrower: in a justified
+    // line they are the least a space may be, so a narrower one lets a line take one more word rather than open wide holes)
+    var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016], SP = [0, -0.02, -0.04, -0.06], last = 0;
     function gap(p) {  // the widest space between two words on a line (the last line left out), and the number of lines
       var rs = [], tw = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g, rg = document.createRange();
       while ((n = tw.nextNode())) for (re.lastIndex = 0; (m = re.exec(n.data));) {
@@ -937,11 +987,17 @@
     }
     function even(wl) {
       [].forEach.call(wl.querySelectorAll('p'), function (p) {
-        p.style.letterSpacing = '';
+        p.style.letterSpacing = ''; p.style.wordSpacing = '';
         if (getComputedStyle(p).textAlign !== 'justify') return;
+        var cs = getComputedStyle(p), b = (parseFloat(cs.letterSpacing) || 0) / parseFloat(cs.fontSize);  // (its own tracking: the variants are around it)
         var g0 = gap(p), best = null, bg = g0[0] - 0.5;
-        KS.forEach(function (k) { p.style.letterSpacing = k + 'em'; var g = gap(p); if (g[1] <= g0[1] && g[0] < bg) { bg = g[0]; best = k; } });
-        p.style.letterSpacing = best === null ? '' : best + 'em';
+        SP.forEach(function (w) { [0].concat(KS).forEach(function (k) {
+          if (!w && !k) return;
+          p.style.wordSpacing = w ? w + 'em' : ''; p.style.letterSpacing = (b + k).toFixed(4) + 'em';
+          var g = gap(p); if (g[1] <= g0[1] && g[0] < bg) { bg = g[0]; best = [k, w]; }
+        }); });
+        p.style.letterSpacing = best === null ? '' : (b + best[0]).toFixed(4) + 'em';
+        p.style.wordSpacing = best && best[1] ? best[1] + 'em' : '';
       });
     }
     var wl = document.querySelector('.welcome'); if (!wl) return;

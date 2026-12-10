@@ -4,6 +4,8 @@
   name        안요환 / Yohan Ahn          Noto Serif KR 300 / Cormorant Garamond 500
   serif (ko)  the statement and headings  Noto Serif KR 400 · 600
   serif (en)  the statement and headings  Source Serif 4 400 · 600 (static instances, optical size fixed)
+  reading     the English welcome letter  Roboto Serif 400 (Material's serif for reading; optical size 14–20 kept, so
+              it follows the type's size)
 
 Before, these came from Google Fonts: two style sheets on another site had to arrive before the first paint, and
 the name stayed invisible until its font did. Now the rules are inlined in the page and the files sit next to it,
@@ -29,6 +31,7 @@ SOURCES = {  # what Google Fonts serves for these requests (fetched once, kept i
     'nanum-brush-sig.woff2': ('css', 'https://fonts.googleapis.com/css2?family=Nanum+Brush+Script&text=%EC%95%88%EC%9A%94%ED%99%98&display=block'),
     'kaushan-sig.woff2': ('css', 'https://fonts.googleapis.com/css2?family=Kaushan+Script&text=Yohan%20Ahn&display=block'),
     'ss4-latin.woff2': ('url', 'https://fonts.gstatic.com/s/sourceserif4/v15/vEFI2_tTDB4M7-auWDN0ahZJW1gb8tc.woff2'),
+    'rs-latin.woff2': ('url', 'https://fonts.gstatic.com/s/robotoserif/v18/R707jywflP6FLr3gZx7K8UyuXDs9zVwDmXCb8lxYgmuimXPEWoRldX48gtLHywA.woff2'),
 }
 ASCII = ''.join(map(chr, range(0x20, 0x7F)))
 PUNCT = ' ‘’“”–—…·'
@@ -50,8 +53,10 @@ class _Text(HTMLParser):
         if tag in self.VOID:
             return
         serif = {'stmt', 'h', 'ttl', 'edu-ttl', 'preamble', 'course-list', 'nav-links'}  # statement, headings, work titles, preamble, courses
-        # the name (and the name in the other language beneath it) has faces of its own, cut to its letters
-        self.stack.append('name' if {'name', 'name-alt'} & set(cls) else 'serif' if serif & set(cls) else None)
+        # the name (and the name in the other language beneath it) has faces of its own, cut to its letters; the English
+        # welcome letter is set in the reading face
+        self.stack.append('name' if {'name', 'name-alt'} & set(cls) else 'serif' if serif & set(cls) else
+                          'read' if 'welcome' in cls else None)
 
     def handle_endtag(self, tag):
         if tag not in self.VOID and self.stack:
@@ -101,10 +106,22 @@ def _rename(font, family, style):
         font['CFF '].cff.fontNames = [ps]
 
 
-def _cut(data, chars, family, style, instance=None, rename=True):
+def _cut(data, chars, family, style, instance=None, rename=True, keep_axis=False):
     from fontTools.ttLib import TTFont
     from fontTools import subset
     font = TTFont(io.BytesIO(data), recalcTimestamp=False)  # same input, same bytes, same file name
+    if instance and keep_axis:
+        # an axis kept as a range (the reading face's optical size): cut the letters first, then pin the rest (pinning
+        # first trips on a variable font's .notdef)
+        sub = _cut(data, chars, family, style, rename=False)
+        from fontTools.varLib.instancer import instantiateVariableFont
+        font = instantiateVariableFont(TTFont(io.BytesIO(sub), recalcTimestamp=False), instance)
+        if rename:
+            _rename(font, family, style)
+        font.flavor = 'woff2'
+        buf = io.BytesIO()
+        font.save(buf)
+        return buf.getvalue()
     if instance:
         from fontTools.varLib.instancer import instantiateVariableFont
         font = instantiateVariableFont(font, instance)
@@ -137,6 +154,7 @@ def build(body_html):
         'name-en': ''.join(sorted({c for c in name + name.upper() if c.isascii() and c.isalpha()} | {' '})),
         'serif-ko': ''.join(sorted(set(txt('ko', 'serif') + ASCII + PUNCT) - set('\n\t'))),
         'serif-en': ''.join(sorted(set(txt('en', 'serif') + ASCII + PUNCT) - set('\n\t'))),
+        'read-en': ''.join(sorted(set(txt('en', 'read') + ASCII + PUNCT) - set('\n\t') - {c for c in txt('en', 'read') if ord(c) > 0x2E7F})),
     }
     key = hashlib.sha256((Path(__file__).read_text() + json.dumps(sets, ensure_ascii=False)).encode()).hexdigest()[:16]
     meta = OUT / 'build.json'
@@ -153,6 +171,9 @@ def build(body_html):
             'serif-ko-600': lambda: _cut((SRC / 'NotoSerifKR-600.ttf').read_bytes(), sets['serif-ko'], '', '', rename=False),
             'serif-en-400': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'Regular', {'wght': 400, 'opsz': 16}),
             'serif-en-600': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'SemiBold', {'wght': 600, 'opsz': 20}),
+            # the reading face: Roboto Serif, the serif Material pairs with Roboto for reading, at 400 with its optical size
+            # kept from 14 to 20 (a phone's 16px and a wide screen's 18px each get the cut drawn for them)
+            'read-en-400': lambda: _cut(_fetch('rs-latin.woff2'), sets['read-en'], 'Yohan Read EN', 'Regular', {'wght': 400, 'opsz': (14, 20)}, keep_axis=True),
         }
         OUT.mkdir(parents=True, exist_ok=True)
         for old in OUT.glob('*.woff2'):
@@ -174,6 +195,7 @@ def build(body_html):
         face('Noto Serif KR', 'serif-ko-600', 600, 'swap'),
         face('Yohan Serif EN', 'serif-en-400', 400, 'swap'),
         face('Yohan Serif EN', 'serif-en-600', 600, 'swap'),
+        face('Yohan Read EN', 'read-en-400', 400, 'swap'),
     ]) + '\n'
     # the name's face is fetched with the page, so the name does not change face as it loads
     preload = ''.join(f'<link rel="preload" href="{u(k)}" as="font" type="font/woff2" crossorigin>\n' for k in ('name-ko', 'name-en'))
@@ -190,6 +212,7 @@ def _license(files):
         ('name-en.*.woff2  (family "Yohan Name EN")', 'a cut of Cormorant Garamond Medium', rec((OUT / files['name-en']).read_bytes())),
         ('serif-ko-*.woff2  (family "Noto Serif KR")', 'a cut of Noto Serif KR', rec((SRC / 'NotoSerifKR-400.ttf').read_bytes())),
         ('serif-en-*.woff2  (family "Yohan Serif EN")', 'a cut of Source Serif 4', rec(_fetch('ss4-latin.woff2'))),
+        ('read-en-*.woff2  (family "Yohan Read EN")', 'a cut of Roboto Serif', rec(_fetch('rs-latin.woff2'))),
     ]
     head = ('The files in this folder are cut-down copies (only the letters the page uses) of the fonts below.\n'
             'Each is a Modified Version under the SIL Open Font License 1.1 and carries its own family name.\n\n')

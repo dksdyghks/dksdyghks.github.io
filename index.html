@@ -46,6 +46,7 @@
 @font-face{font-family:"Noto Serif KR";font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/home/serif-ko-600.c4a98749.woff2) format("woff2")}
 @font-face{font-family:"Yohan Serif EN";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/home/serif-en-400.124f260e.woff2) format("woff2")}
 @font-face{font-family:"Yohan Serif EN";font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/home/serif-en-600.6d48d822.woff2) format("woff2")}
+@font-face{font-family:"Yohan Read EN";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/home/read-en-400.4b2f06b8.woff2) format("woff2")}
 /* Layout: a deep-navy hero (photo, signature-style name, affiliation, research fields; research statement on the right),
    then a sticky contents rail on desktop (pill bar on smaller screens) beside a single column of white record cards.
    Palette: navy + champagne gold + cool neutrals. Gold lives on navy (the hero, the dark theme); on white, accents are navy,
@@ -550,9 +551,13 @@ button { font: inherit; }
 @media (max-width: 760px) {
   .by > .jv { flex-basis: 100%; }
   .by > .jv::after { content: none; }  /* (the line ends with the journal: no dot) */
-  /* (English: the two lines a pixel smaller, so the journal's bold name never reads as large as a title above it that has
-     been set smaller to keep its line: "Determining Prerequisite for Constitutional Adjudication" over "Myongji Law Review") */
-  #view-en .by, #view-en .by .jv { font-size: 0.8125rem; }
+  /* (a journal broken in two: the owner's part and KCI's grade run on after its volume and pages, on its second line) */
+  .by.run { display: block; }
+  .by.run > .jv { display: inline; }
+  .by.run > .jv::after { content: "·"; }
+  .by.run > .ab { display: inline-flex; }
+  /* (the two lines' size: the type scale's Body S, 12px, at the end: the journal's bold name never reads as large as a
+     title above it that has been set smaller to keep its line) */
 }
 .by .jr { color: var(--ink-2); font-weight: 600; }
 .by .dot { color: var(--faint); margin-left: 6px; margin-right: 2px; }
@@ -1188,11 +1193,6 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* the paper a goal was cleared with: its title under the day, a step quieter */
 .bk-paper { color: var(--ink-2); font-size: 0.875rem; line-height: 1.55; }
 
-/* the English page on a phone: the list titles at 1rem, the size of the dissertation titles above them, so a long title
-   keeps its phrases whole */
-@media (max-width: 760px) {
-  #view-en .pubs .ttl, #view-en [id$="projects"] .ttl, #view-en [id$="talks"] .ttl, #view-en [id$="awards"] .ttl { font-size: 1rem; }
-}
 
 /* beside "Teaching": the post, in the doctorate's gold, in parentheses (in Korean, after a space) */
 .c-role { font-family: var(--f-sans); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; color: #86672F; white-space: nowrap; }
@@ -1280,6 +1280,55 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .nav-in::before, .nav-in::after { display: flex; align-items: center; padding-bottom: 6px; font-family: var(--f-serif-en); font-size: 1.375rem; line-height: 1; color: var(--muted); }  /* (the chevron on the words' middle, on the bar's own colour) */
 .nav-in::before { content: "\2039"; justify-content: flex-start; padding-left: 2px; background: linear-gradient(to right, var(--bg) 14px, transparent); }
 .nav-in::after { content: "\203A"; justify-content: flex-end; padding-right: 2px; background: linear-gradient(to left, var(--bg) 14px, transparent); }
+
+/* ---------- the type scale (2026-12-10): Material 3's type roles, one size to each ----------
+   Every text below the hero takes one of Material 3's roles, and each role one size, so each step down the hierarchy is one
+   the eye sees at once (before, a phone set the lists in seven sizes between 12.6 and 16.5px, a pixel or less apart). The
+   sizes are Material's baseline scale (md.sys.typescale), exact on a phone; a wider screen sets the same scale a step
+   larger, ×1.0625 from 761px and ×1.125 from 1024px, so the steps keep their proportions:
+     Headline S  24/32  the sections' headings (Title L, 22/28, in the narrower side column at 1024–1199px)
+     Title M     16/24  a work's title, a school's or an institution's name
+     Title S     14/20  a dissertation's title, "Teaching", "조교수"
+     Body L      16/24  the English welcome letter
+     Body M      14/20  the line under a title (degree, department, venue), the courses
+     Body S      12/16  the authors and the journal under a paper
+     Label L     14     the menu, the gold line over a heading
+     Label M     12     dates, kinds (KCI 등재, 발표), small labels
+     Label S     11     the years beside the timeline, the KR/EN tags
+   Leading is Material's where text runs to more lines (single-line labels keep theirs, so nothing shifts beside them).
+   The English letter, the page's one body of running text, also takes Material's tracking; the lists' lines keep the
+   spacing they are fitted to their lines with (tracked, a venue or a journal would take a line more). The hero (the name,
+   the fields) keeps its own sizes. */
+:root { --m3: 1rem; --ts: 1.0625; }
+@media (min-width: 1024px) { :root { --ts: 1.125; } }
+@media (max-width: 760px) { :root { --m3: calc(1rem / 0.96875); --ts: 1; } }  /* (a phone's rem is 15.5px: Material's 16 is set as 16) */
+:root {
+  --type-headline: calc(var(--m3) * 1.5);
+  --type-16: calc(var(--m3) * var(--ts));
+  --type-14: calc(var(--m3) * 0.875 * var(--ts));
+  --type-12: calc(var(--m3) * 0.75 * var(--ts));
+  --type-11: calc(var(--m3) * 0.6875 * var(--ts));
+}
+#view-ko .h, #view-en .h, #view-ko .h[lang="en"] { font-size: var(--type-headline); line-height: 1.3333; }
+@media (min-width: 1024px) and (max-width: 1199px) { #view-ko .h-wrap .h, #view-en .h-wrap .h { font-size: calc(var(--m3) * 1.375); line-height: 1.2727; } }
+#view-ko .h-en, #view-en .h-en { font-size: var(--type-14); }
+#view-ko :is(.ttl, .ttl.sm, .edu-school), #view-en :is(.ttl, .ttl.sm, .edu-school) { font-size: var(--type-16); line-height: 1.5; }
+#view-ko :is(.edu-ttl, .courses-head, .c-role), #view-en :is(.edu-ttl, .courses-head, .c-role) { font-size: var(--type-14); line-height: 1.4286; }
+#view-ko :is(.sub-line, .course-list li), #view-en :is(.sub-line, .course-list li) { font-size: var(--type-14); line-height: 1.4286; }
+#view-ko :is(.by, .by .jv), #view-en :is(.by, .by .jv) { font-size: var(--type-12); line-height: 1.3333; }
+#view-ko :is(.when, .badge, .edu-label, .courses-when, .h-n), #view-en :is(.when, .badge, .edu-label, .courses-when, .h-n) { font-size: var(--type-12); }
+#view-ko :is(.tl-mark, .course-list .c-en, .course-list .c-kr), #view-en :is(.tl-mark, .course-list .c-en, .course-list .c-kr) { font-size: var(--type-11); }
+#view-ko .nav-links a, #view-en .nav-links a { font-size: var(--type-14); }
+/* (English on a phone: the works' titles stay at 15.5px, the size their lines are fitted at, and the names of schools and
+   institutions too, so "Republic of Korea Air Force Academy" keeps its one line before the dotted line of years) */
+@media (max-width: 760px) {
+  #view-en :is(.pubs, [id$="projects"], [id$="talks"], [id$="awards"]) .ttl { font-size: 1rem; }
+}
+/* the welcome letter, Body L: Roboto Serif, the serif Material draws for reading (its optical size follows the type), at
+   16px on 24 (18 on 27 on a wide screen), tracked +0.5px; its closing note on one line on a phone, untracked and its word
+   spaces a little narrower, set smaller where the screen is too narrow for it (14px on a 384px phone, 16 from 430) */
+#view-en .welcome { font-family: "Yohan Read EN", "Roboto Serif", var(--f-serif-en); font-size: var(--type-16); line-height: 1.5; letter-spacing: 0.03125em; }
+@media (max-width: 760px) { #view-en .welcome p:last-child { letter-spacing: 0; word-spacing: -0.06em; font-size: min(var(--type-16), calc((100vw - 40px) / 24.6)); } }
 
 /* hidden doors: PIN box and the app frame (both themes) */
 .door-wrap { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgba(5, 11, 22, .52); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; transition: opacity .18s ease; }
@@ -1979,6 +2028,9 @@ body { margin: 0; }
     }
     function lonely(ls) { return ls.length > 1 && !/\s/.test(ls[ls.length - 1]); }
     function room(el) { var cs = getComputedStyle(el); return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); }
+    // the smallest a line is set (as a share of its size now): 86% of the size it had before the type scale (12.10), in px,
+    // so the scale moved what a title or a journal is set at, not where it gives up a line ("was": that size, in rem)
+    function floor(el, fs, was) { return MIN * was * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / fs; }
     function natural(x) {  // the width x's text takes set on one line
       var ws = x.style.whiteSpace; x.style.whiteSpace = 'nowrap';
       var r = document.createRange(); r.selectNodeContents(x); var w = r.getBoundingClientRect().width;
@@ -1993,7 +2045,7 @@ body { margin: 0; }
       if (!el.offsetParent) return;
       var ls = lines(el); if (ls.length < 2) return;
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, n = ls.length;
-      var en = !!el.closest('#view-en'), st = en ? STEPS_EN : STEPS, k, a, s;
+      var en = !!el.closest('#view-en'), st = en ? STEPS_EN : STEPS, k, a, s, lo = floor(el, fs, en ? 1 : 1.0625);
       for (k = 0; k < st.length; k++) {
         el.style.letterSpacing = (base + st[k][0]).toFixed(3) + 'em';
         if (lines(el).length < n) return;
@@ -2004,7 +2056,7 @@ body { margin: 0; }
         // a title of two lines that a size a little smaller sets on one line is set so (a hair tighter too, no more: a title
         // made smaller and squeezed hard reads cramped)
         el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
-        for (s = Math.floor(room(el) / natural(el) * 1000) / 1000, a = 0; a < 3 && s >= MIN; a++, s -= 0.005) {
+        for (s = Math.floor(room(el) / natural(el) * 1000) / 1000, a = 0; a < 3 && s >= lo; a++, s -= 0.005) {
           el.style.fontSize = (fs * s).toFixed(2) + 'px';
           if (lines(el).length === 1) return;
         }
@@ -2024,7 +2076,7 @@ body { margin: 0; }
       if (PHONE.matches && sd && el.matches(LIST) && lines(el).length - lines(sd).length === 2) {
         // a title over a subtitle's line, in two lines that a size a little smaller sets in one, is set so (its subtitle with it)
         el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
-        for (s = 0.995; s >= MIN && lines(el).length - lines(sd).length > 1; s -= 0.005) el.style.fontSize = (fs * s).toFixed(2) + 'px';
+        for (s = 0.995; s >= lo && lines(el).length - lines(sd).length > 1; s -= 0.005) el.style.fontSize = (fs * s).toFixed(2) + 'px';
         if (lines(el).length - lines(sd).length > 1) { el.style.letterSpacing = ''; el.style.fontSize = ''; }
       }
       if (sd && lines(sd).length > 1) {
@@ -2303,19 +2355,64 @@ body { margin: 0; }
       el.style.letterSpacing = ''; el.style.fontSize = '';
       if (!PHONE.matches || !el.offsetParent || lines(el).length < 2) return;
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, s, a;
+      var lo = floor(el, fs, el.closest('#view-en') ? 0.8125 : 0.875);
       el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
       // (its one-line length measured as an item of its own, out of the row: a row item set nowrap measures short)
       var k0 = el.getAttribute('style') || '', rg = document.createRange();
       el.style.width = 'max-content'; el.style.maxWidth = 'none'; el.style.flex = 'none';
       rg.selectNodeContents(el); var w = rg.getBoundingClientRect().width; el.setAttribute('style', k0);
-      for (s = Math.floor(room(el.parentElement) / w * 1000) / 1000, a = 0; a < 5 && s >= MIN; a++, s -= 0.005) {
+      for (s = Math.floor(room(el.parentElement) / w * 1000) / 1000, a = 0; a < 5 && s >= lo; a++, s -= 0.005) {
         el.style.fontSize = (fs * Math.min(s, 1)).toFixed(2) + 'px';
         if (lines(el).length === 1) return;
       }
       el.style.letterSpacing = ''; el.style.fontSize = '';
     }
+    // A byline on as few lines as its parts take. Where a journal's line has had to break (on a phone, a name too long to
+    // share its line with the volume and pages), the owner's part and KCI's grade follow the volume and pages on its second
+    // line; and where the two parts sit a hair too long to share one line (a wide screen), they share it. Each a hair tighter
+    // where it must (0.01em), and smaller only as far as a journal's line is set to keep its own (on a wide screen, 3% at
+    // most): "The Korean Journal of Air & Space Law and Policy | Vol. 41, No. 1 · pp. 129–149 · Corresponding author · KCI
+    // Accredited", two lines, not three
+    var joined = [];
+    function unjoin(box) {
+      joined = joined.filter(function (j) { if (!box.contains(j)) return true;
+        j.classList.remove('run'); j.style.letterSpacing = ''; j.style.fontSize = ''; return false; });
+    }
+    function joinBy(by) {
+      var jv = by.querySelector(':scope > .jv'), ab = by.querySelector(':scope > .ab');
+      if (!jv || !ab || !by.offsetParent) return;
+      function on() {  // (the owner's part on the journal's last line)
+        var r = jv.getClientRects(), a = ab.getClientRects()[0], z = r[r.length - 1];
+        return !!(a && z && a.top + a.height / 2 < z.bottom);
+      }
+      if (PHONE.matches ? !jv.classList.contains('fb-row') : on() || lines(jv).length !== 1) return;
+      var parts = [by, jv].concat([].slice.call(by.querySelectorAll('.badge'))), fs = parseFloat(getComputedStyle(by).fontSize);
+      var base = parts.map(function (p) { var c = getComputedStyle(p); return [parseFloat(c.fontSize), (parseFloat(c.letterSpacing) || 0) / parseFloat(c.fontSize)]; });
+      var lo = PHONE.matches ? floor(by, fs, by.closest('#view-en') ? 0.8125 : 0.875) : 0.97, s, a, z, w;
+      function set(k, t) { parts.forEach(function (p, i) { p.style.letterSpacing = (base[i][1] + t).toFixed(3) + 'em'; p.style.fontSize = (base[i][0] * k).toFixed(2) + 'px'; }); }
+      if (PHONE.matches) by.classList.add('run');
+      joined.push(by); [].push.apply(joined, parts.slice(1));
+      set(1, 0); if (on()) return;
+      set(1, -0.01); if (on()) return;
+      // (on a phone, where the second line would have to be set smaller, the journal's line breaks before its pages instead,
+      // its size kept: "… Law and Policy Vol. 41, No. 1 | pp. 129–149 · Corresponding author · KCI Accredited")
+      var b = PHONE.matches && jv.querySelector('br.fb'), pgs = jv.querySelector(':scope > .pg');
+      if (b && pgs && b.nextSibling !== pgs) {
+        var bp = b.parentNode, at = b.nextSibling, mm = made.filter(function (m) { return m[0] === b; })[0], ob = mm && mm[1];
+        if (ob) ob.classList.remove('bol'); jv.insertBefore(b, pgs);
+        set(1, 0); if (lines(jv).length === 2 && on()) return;
+        set(1, -0.01); if (lines(jv).length === 2 && on()) return;
+        bp.insertBefore(b, at); if (ob) ob.classList.add('bol'); set(1, -0.01);
+      }
+      z = jv.getClientRects(); z = z[z.length - 1];
+      w = (PHONE.matches ? z.width : jv.getBoundingClientRect().width) + ab.getBoundingClientRect().width;
+      for (s = Math.floor(room(by) / w * 1000) / 1000, a = 0; a < 5 && s >= lo; a++, s -= 0.005) {
+        set(Math.min(s, 1), -0.01); if (on()) return;
+      }
+      unjoin(by);
+    }
     function run(box) {
-      unbreak(box); unglue(box);  // (breaks first: a text node split for a break is whole again before its glued space is undone)
+      unbreak(box); unglue(box); unjoin(box);  // (breaks first: a text node split for a break is whole again before its glued space is undone)
       box.querySelectorAll(SEL).forEach(fit);
       box.querySelectorAll('.by > .jv').forEach(fitJv);
       // a title's lines run full, as text does; only where its last line would hold one word alone are its breaks chosen
@@ -2323,7 +2420,7 @@ body { margin: 0; }
       box.querySelectorAll(SEL + ', #view-en .edu-school').forEach(function (t) {
         if (!t.offsetParent) return; var en = !!t.closest('#view-en'), ls = lines(t);
         if (lonely(ls) || en && ls.length > 1) brk(t, en ? 1 : 2); });
-      box.querySelectorAll(META).forEach(function (m) { brk(m, undefined, !!m.style.fontSize); }); box.querySelectorAll('.by, .by > .ab').forEach(seps);  // (not forEach(brk): its index would land in maxK)
+      box.querySelectorAll(META).forEach(function (m) { brk(m, undefined, !!m.style.fontSize); }); box.querySelectorAll('.by').forEach(joinBy); box.querySelectorAll('.by, .by > .ab').forEach(seps);  // (not forEach(brk): its index would land in maxK)
     }
     var boxes = [].slice.call(document.querySelectorAll('.stack'));
     if (!boxes.length) return;
@@ -2338,7 +2435,9 @@ body { margin: 0; }
   // shows a gap (on a phone above all, where seven or eight words a line leave the spaces little to give). A paragraph's last
   // line, flush left, is not counted; a setting that would add a line is not taken
   (function () {
-    var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016], last = 0;
+    // (each paragraph is tried a hair looser or tighter in its letters, and with its word spaces a little narrower: in a justified
+    // line they are the least a space may be, so a narrower one lets a line take one more word rather than open wide holes)
+    var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016], SP = [0, -0.02, -0.04, -0.06], last = 0;
     function gap(p) {  // the widest space between two words on a line (the last line left out), and the number of lines
       var rs = [], tw = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g, rg = document.createRange();
       while ((n = tw.nextNode())) for (re.lastIndex = 0; (m = re.exec(n.data));) {
@@ -2354,11 +2453,17 @@ body { margin: 0; }
     }
     function even(wl) {
       [].forEach.call(wl.querySelectorAll('p'), function (p) {
-        p.style.letterSpacing = '';
+        p.style.letterSpacing = ''; p.style.wordSpacing = '';
         if (getComputedStyle(p).textAlign !== 'justify') return;
+        var cs = getComputedStyle(p), b = (parseFloat(cs.letterSpacing) || 0) / parseFloat(cs.fontSize);  // (its own tracking: the variants are around it)
         var g0 = gap(p), best = null, bg = g0[0] - 0.5;
-        KS.forEach(function (k) { p.style.letterSpacing = k + 'em'; var g = gap(p); if (g[1] <= g0[1] && g[0] < bg) { bg = g[0]; best = k; } });
-        p.style.letterSpacing = best === null ? '' : best + 'em';
+        SP.forEach(function (w) { [0].concat(KS).forEach(function (k) {
+          if (!w && !k) return;
+          p.style.wordSpacing = w ? w + 'em' : ''; p.style.letterSpacing = (b + k).toFixed(4) + 'em';
+          var g = gap(p); if (g[1] <= g0[1] && g[0] < bg) { bg = g[0]; best = [k, w]; }
+        }); });
+        p.style.letterSpacing = best === null ? '' : (b + best[0]).toFixed(4) + 'em';
+        p.style.wordSpacing = best && best[1] ? best[1] + 'em' : '';
       });
     }
     var wl = document.querySelector('.welcome'); if (!wl) return;
