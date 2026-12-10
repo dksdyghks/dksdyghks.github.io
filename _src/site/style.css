@@ -1177,3 +1177,9 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
    sections below) still set apart, flush left */
 .welcome p:not(:last-child) { text-indent: 1.5em; }
 .welcome p + p:not(:last-child) { margin-top: 0; }
+/* the count after the English heading, in the Korean page's form (" · 18", the small serif capitals of its line over the
+   heading), in grey, not gold; on the heading's baseline */
+#view-en .h:has(.h-n) { display: block; }
+#view-en .h-n { display: inline; align-self: auto; margin: 0; padding: 0; border-radius: 0; background: none; vertical-align: baseline;
+  font-family: var(--f-serif-en); font-size: 0.9375rem; font-weight: 600; letter-spacing: 0.12em; line-height: 1; color: var(--muted); }
+@media print { #view-en .h-n { color: #000000; } }
