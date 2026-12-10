@@ -9,7 +9,7 @@
   --ink: #0F1A2B;
   --ink-2: #303C4F;
   --muted: #586374;
-  --faint: #636E7D;
+  --faint: #5E6978;  /* (4.7:1 on the chip boxes too: the thesis and course labels sit on them) */
   --rule: #E6E0D4;
   --chip: #F1ECE2;
 
@@ -1036,7 +1036,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (max-width: 760px) { .name-alt { margin-top: 14px; } #view-en .name-alt { font-size: 1rem; letter-spacing: 0.3em; } }
 
 /* 법학박사 · Ph.D. in Law: a quiet gold, the site's gilt deepened to read on the paper (no foil, no extra weight) */
-.deg-top { color: #94733A; }
+.deg-top { color: #86672F; }  /* (4.9:1 on the paper) */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .deg-top { color: #D9B77A; } }
 :root[data-theme="dark"] .deg-top { color: #D9B77A; }
 @media print { .deg-top { color: inherit; } }
@@ -1051,3 +1051,38 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* the name never breaks: "Yohan Ahn" on one line on the narrowest phone too */
 .view .name { white-space: nowrap; }
 @media (max-width: 360px) { #view-en .name { font-size: 11.2vw; } }
+
+/* from the design review (12.10), what measured short: the menu's touch height on a phone (44px), the English section
+   titles on a phone (as large as the Korean: a Latin serif reads a size smaller at the same px), the titles on a wide
+   screen (18px), and the figures of the bucket list in one width */
+@media (max-width: 760px) {
+  .nav-links a { padding-top: 11px; padding-bottom: 12px; }
+  #view-en .h { font-size: 1.5rem; }
+}
+@media (min-width: 1024px) { .ttl, .ttl.sm { font-size: 1.125rem; } }
+[id$="other"] .sub-line { font-variant-numeric: tabular-nums; }
+
+/* the bucket list (버킷리스트 클리어): every goal on it cleared, each marked with a gold disc and a navy tick, the site's
+   two colours; brighter than the lists above it, as a page's last, personal section may be */
+.bucket > li { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 16px; padding-block: 18px; border-bottom: 1px solid var(--rule); }
+.bucket > li:first-child { padding-top: 0; }
+.bucket > li:last-child { border-bottom: 0; padding-bottom: 0; }
+.bucket > li > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.bk-check { width: 26px; height: 26px; margin-top: 0; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 32% 28%, #F6E3BC, #DDBB7C 48%, var(--gilt) 100%);
+  box-shadow: inset 0 0 0 1px #A8813F40, 0 3px 8px -3px #A8813F80; }
+.bk-check svg { width: 18px; height: 18px; fill: none; stroke: var(--hero); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.bucket .sub-line, .bk-log { font-variant-numeric: tabular-nums; }
+/* the marathon's three finishes, in columns: race, day, time */
+.bk-log { display: grid; grid-template-columns: max-content max-content max-content; column-gap: 16px; row-gap: 2px; margin-top: 2px; font-size: 0.9375rem; line-height: 1.6; }
+.bk-log > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.bk-race { color: var(--ink-2, var(--ink)); }
+.bk-date { color: var(--faint); }
+.bk-time { color: var(--ink); font-weight: 600; letter-spacing: .01em; }
+@media (max-width: 760px) {
+  .bucket > li { grid-template-columns: 24px minmax(0, 1fr); column-gap: 13px; padding-block: 16px; }
+  .bk-check { width: 24px; height: 24px; }
+  .bk-check svg { width: 16px; height: 16px; }
+  .bk-log { column-gap: 12px; font-size: 0.875rem; }
+}
+@media (max-width: 350px) { .bk-log { column-gap: 8px; } }  /* (the narrowest phones: the three columns still fit) */

@@ -707,11 +707,12 @@
           if (kk <= m) {
             p += cands[kk - 1].pen + (W - wdt) / W * sw;
             var inner = 0; for (var q0 = j; q0 < kk - 1; q0++) if (!cands[q0].b) inner++;
-            if (!inner && (j === 0 || !cands[j - 1].b)) p += 2;  // a line above the last holding one word alone ("Planning | and Legal…") reads as a stumble
+            if (!inner && (j === 0 || !cands[j - 1].b) && !/\S\u00a0+\S/.test(full.slice(j ? cands[j - 1].g + 1 : 0, cands[kk - 1].g).trim())) p += 2;  // a line above the last holding one word alone ("Planning | and Legal…") reads as a stumble
           }
           else if (j > 0 && !cands[j - 1].b) {  // the last line: one word (or one unbreakable piece) alone is the worst
             var words = 1; for (var q = j; q < m; q++) if (!cands[q].b) words++;
-            if (words === 1) p += 30;  // (never, while any other way fits)
+            // (a date held together by a no-break space, "Aug 2026", is two words, not one alone)
+            if (words === 1 && !/\S\u00a0+\S/.test(full.slice(cands[j - 1].g + 1).trim())) p += 30;  // (never, while any other way fits)
           }
           var l = best[j].l + 1;
           if (!b || l < b.l || l === b.l && p < b.p - 1e-6) b = { l: l, p: p, j: j };

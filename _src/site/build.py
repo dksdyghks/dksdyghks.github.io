@@ -209,11 +209,15 @@ LAUREL = ('<svg class="laurel" viewBox="0 0 32 32" aria-hidden="true"><g fill="c
 AWARDS = [((2024, 5, 16), '최우수 논문상', '이화여자대학교 법학전문대학원',
            'Best Paper Award', 'Ewha Womans University School of Law')]
 
-OTHER = [  # 이정표 (Milestones), newest first: (date, ko title, ko detail, en title, en detail)
-    ((2026, 12, 5), '💍 결혼', None, '💍 Married', None),
-    ((2025, 11, 2), 'JTBC서울마라톤', '풀코스(42.195km) · 4:23:36', 'JTBC Seoul Marathon', '42.195 km · 4:23:36'),
-    ((2025, 9, 28), '공주백제마라톤', '풀코스(42.195km) · 4:25:51', 'Gongju Baekje Marathon', '42.195 km · 4:25:51'),
-    ((2024, 10, 27), '춘천마라톤', '풀코스(42.195km) · 5:18:01', 'Chuncheon Marathon', '42.195 km · 5:18:01'),
+BUCKET = [  # 버킷리스트 클리어 (Bucket List): every goal on it checked; (ko goal, en goal, ko detail, en detail, log)
+    # the marathon's log runs oldest first: the first finish is the one that cleared it, and the times fall from there
+    ('마라톤 풀코스 완주하기', 'Run a full marathon', None, None,
+     [('춘천마라톤', 'Chuncheon', (2024, 10, 27), '5:18:01'),
+      ('공주백제마라톤', 'Gongju Baekje', (2025, 9, 28), '4:25:51'),
+      ('JTBC서울마라톤', 'JTBC Seoul', (2025, 11, 2), '4:23:36')]),
+    ('사랑하는 사람 만나 결혼하기', 'Marry the love of my life', '💍 2026. 12. 5.', '💍 Dec 5, 2026', None),
+    ('겨울에 몽골 여행 떠나기', 'Travel to Mongolia in winter', '🐪 2026. 2. 12.~19.', '🐪 Feb 12 ~ 19, 2026', None),
+    ('20대 박사학위 취득하기', 'Earn a doctorate in my twenties', '🎓 2026. 8. · 만 29세도 20대', '🎓 Aug 2026 · 29 still counts', None),
 ]
 
 # key provisions examined in the research: (group ko, group en, [(law ko, law en, article ko, article en, topic ko, topic en, [work keys])])
@@ -259,16 +263,16 @@ AUTHOR_ROLE = {'sole': ('단독', 'Sole author'), 'first': ('주저자', 'First 
 
 LABELS = {
     'ko': dict(intro='소개', teaching='강의', education='학력', affiliation='경력', theses='학위논문',
-               papers='연구논문', projects='연구과제·보고서', talks='학술대회 발표·토론', awards='수상', other='이정표',
+               papers='연구논문', projects='연구과제·보고서', talks='학술대회 발표·토론', awards='수상', other='버킷리스트 클리어', nav_other='버킷리스트',
                nav_talks='학술대회', nav_projects='연구과제', lang='언어', contents='목차', fields='연구분야'),
     'en': dict(intro='Introduction', teaching='Teaching', education='Education', affiliation='Career', theses='Theses',
-               papers='Journal Articles', projects='Research Projects & Reports', talks='Presentations', awards='Awards', other='Milestones',
+               papers='Journal Articles', projects='Research Projects & Reports', talks='Presentations', awards='Awards', other='Bucket List', nav_other='Bucket List',
                nav_talks='Presentations', nav_projects='Projects', lang='Language', contents='Contents', fields='Research Fields'),
 }
 
 # the small English line over each Korean section title
 H_EN = dict(education='Education', affiliation='Career', papers='Journal Articles', projects='Research Projects',
-            talks='Presentations', awards='Awards', other='Milestones')
+            talks='Presentations', awards='Awards')  # (none over 버킷리스트: the Korean is the English already)
 
 # ---------------------------------------------------------------- render
 DOI = {
@@ -333,7 +337,7 @@ def view(lang):
     out = []
     w = out.append
     nav = [('education', L['education']), ('affiliation', L['affiliation']),
-           ('papers', L['papers']), ('projects', L['nav_projects']), ('talks', L['nav_talks']), ('awards', L['awards']), ('other', L['other'])]
+           ('papers', L['papers']), ('projects', L['nav_projects']), ('talks', L['nav_talks']), ('awards', L['awards']), ('other', L['nav_other'])]
     open_lbl = '논문 페이지 열기' if ko else 'Open article page'
     DOT = '<span class="dot" aria-hidden="true">·</span>'  # rides at the end of the item before it, so no line starts with it
     def glue(text, badge, after=''):
@@ -468,7 +472,7 @@ def view(lang):
 
     def card(key, body, n=None):
         cnt = f'<span class="h-n" aria-label="{n}{"건" if ko else ""}">{n}</span>' if n else ''  # how many, beside the heading
-        eyebrow = f'<span class="h-en" aria-hidden="true">{e(H_EN[key])}</span>' if ko else ''
+        eyebrow = f'<span class="h-en" aria-hidden="true">{e(H_EN[key])}</span>' if ko and key in H_EN else ''
         w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h">{e(L[key])}{cnt}</h2></div>{body}</section>')
 
     # education, with each Sogang dissertation beside its degree
@@ -615,10 +619,20 @@ def view(lang):
                     f'<p class="sub-line">{e(ks if ko else es)}</p></div></li>' for y, kt, ks, et, es in AWARDS)
     card('awards', f'<ol class="rows">{items}</ol>')
 
-    items = ''.join(f'<li><span class="when">{ym(*y)}</span><div><p class="ttl sm">{e(kt if ko else et)}</p>'
-                    + (f'<p class="sub-line">{e(ks if ko else es)}</p>' if (ks if ko else es) else '') + '</div></li>'
-                    for y, kt, ks, et, es in OTHER)
-    card('other', f'<ol class="rows">{items}</ol>')
+    # the bucket list: each goal with a gold check, done
+    CHECK = '<span class="bk-check" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M5.6 10.4l2.9 2.9 5.9-6.4"/></svg></span>'
+    done = '<span class="vh">완료: </span>' if ko else '<span class="vh">Done: </span>'
+    items = []
+    for kg, eg, kd, ed, log in BUCKET:
+        body = f'<p class="ttl sm">{done}{e(kg if ko else eg)}</p>'
+        if log:
+            body += '<ol class="bk-log">' + ''.join(
+                f'<li><span class="bk-race">{e(kr if ko else er)}</span><span class="bk-date">{ym(*d)}</span><span class="bk-time">{t}</span></li>'
+                for kr, er, d, t in log) + '</ol>'
+        else:
+            body += f'<p class="sub-line">{e(kd if ko else ed)}</p>'
+        items.append(f'<li>{CHECK}<div>{body}</div></li>')
+    card('other', f'<ul class="bucket">{"".join(items)}</ul>')
 
     w('</div></div>')
     # the page ends with the email address, quietly
