@@ -267,7 +267,7 @@ LABELS = {
                papers='연구논문', projects='연구과제·보고서', talks='학술대회 발표·토론', awards='수상', other='Cleared Bucket List', nav_other='버킷리스트',
                nav_talks='학술대회', nav_projects='연구과제', lang='언어', contents='목차', fields='관심 연구분야'),
     'en': dict(intro='Introduction', teaching='Teaching', education='Education', affiliation='Career', theses='Theses',
-               papers='Journal Publications', projects='Research Projects & Reports', talks='Talks', awards='Awards', other='Bucket List', nav_other='Bucket List',
+               papers='Publications', projects='Research Projects & Reports', talks='Talks', awards='Awards', other='Bucket List', nav_other='Bucket List',
                nav_talks='Talks', nav_projects='Projects', lang='Language', contents='Contents', fields='Main Research Fields',
                welcome='Welcome'),
 }
@@ -290,11 +290,11 @@ WELCOME_EN = [
 
 
 def tie_lines(t):
-    """the welcome's lines (on a wide screen justified, with hyphenation; on a phone flush left, unbroken): "the United
-    States" and "von Kirchmann" never part, and a paragraph's last line never holds one word alone (the
+    """the welcome's lines (hyphenated; justified, on a phone flush left): "the United States" never parts, and a
+    paragraph's last line never holds one word alone (the
     snowman goes with the word before it, never on a line of its own); the closing line, where it must break, keeps
     "please see the sections below." whole"""
-    t = t.replace('the United States', 'the\u00a0United\u00a0States').replace('von Kirchmann', 'von\u00a0Kirchmann')
+    t = t.replace('the United States', 'the\u00a0United\u00a0States')
     t = t.replace('please see the sections below.', 'please\u00a0see\u00a0the\u00a0sections\u00a0below.')
     head, tail = t.rsplit(' ', 1)
     return t if '\u00a0' in tail else head + '\u00a0' + tail
@@ -508,7 +508,7 @@ def view(lang):
     w('<div class="stack">')
 
     def card(key, body, n=None):
-        # how many: on the Korean page in the gold line over the heading, after its English name ("JOURNAL PUBLICATIONS · 18"),
+        # how many: on the Korean page in the gold line over the heading, after its English name ("PUBLICATIONS · 18"),
         # and said within the heading for a screen reader; on the English page, which has no such line, after the heading in
         # the same form, in grey
         over = ko and key in H_EN
@@ -633,11 +633,12 @@ def view(lang):
         jv = f'<span class="jv"><span class="jr">{e(j)}</span> {glue(v, None, DOT)} <span class="nw pg">{e(pg)}</span></span>'
         extra = (f'<span class="badge">{e(kci)}</span>' if kci else '') + (f'<span class="badge">{e(fund_txt)}</span>' if fund_txt else '')
         # "선거연구 통권 제24호 · 65-85", then "단독저자 · KCI 등재" ("The Study of Election No. 24 · pp. 65–85", then "Sole
-        # author · KCI Accredited"): the journal, the longer, above, and the same two lines under every title, on every screen.
+        # author · KCI Accredited"): the journal, the longer, above, the same two lines under every title on a phone; on a wider
+        # screen one line where it fits ("… · 65-85 · 단독저자 · KCI 등재"), else those two.
         # The owner's part alone: every author is on the article's own page behind the link, and a screen reader still hears them
         part = ({'sole': '단독저자', 'first': '주저자', 'corr': '교신저자'} if ko else
                 {'sole': 'Sole author', 'first': 'First author', 'corr': 'Corresponding author'})[role]
-        by = f'{jv}<span class="au" title="{e(full)}"><span class="vh">{e(full)}, </span>{part}</span>{extra}'
+        by = f'{jv}<span class="ab"><span class="au" title="{e(full)}"><span class="vh">{e(full)}, </span>{part}</span>{extra}</span>'
         items.append(f'<li class="pub"><span class="when">{ym(*date)}</span><div>'
                      f'<h3 class="ttl">{title}</h3>'
                      f'<p class="by">{by}</p>'

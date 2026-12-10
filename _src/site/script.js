@@ -904,7 +904,7 @@
       box.querySelectorAll(SEL + ', #view-en .edu-school').forEach(function (t) {
         if (!t.offsetParent) return; var en = !!t.closest('#view-en'), ls = lines(t);
         if (lonely(ls) || en && ls.length > 1) brk(t, en ? 1 : 2); });
-      box.querySelectorAll(META).forEach(function (m) { brk(m, undefined, !!m.style.fontSize); }); box.querySelectorAll('.by').forEach(seps);  // (not forEach(brk): its index would land in maxK)
+      box.querySelectorAll(META).forEach(function (m) { brk(m, undefined, !!m.style.fontSize); }); box.querySelectorAll('.by, .by > .ab').forEach(seps);  // (not forEach(brk): its index would land in maxK)
     }
     var boxes = [].slice.call(document.querySelectorAll('.stack'));
     if (!boxes.length) return;
