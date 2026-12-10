@@ -1080,8 +1080,8 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 :root[data-theme="dark"] .bk-check svg { stroke: #D9B77A; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bk-check svg { stroke: #D9B77A; } }
 .bucket .sub-line, .bk-log { font-variant-numeric: tabular-nums; }
-/* the marathon's three finishes, in columns: day, race, time (the day first, as in every list on the page) */
-.bk-log { display: grid; grid-template-columns: max-content max-content max-content; column-gap: 16px; row-gap: 2px; margin-top: 2px; font-size: 0.9375rem; line-height: 1.6; }
+/* the marathon's three finishes, in columns: the race by its year ("2024년 춘천마라톤"), its time */
+.bk-log { display: grid; grid-template-columns: max-content max-content; column-gap: 16px; row-gap: 2px; margin-top: 2px; font-size: 0.9375rem; line-height: 1.6; }
 .bk-log > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .bk-race { color: var(--ink-2, var(--ink)); }
 .bk-date { color: var(--faint); }
@@ -1092,7 +1092,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .bk-check svg { width: 19px; height: 19px; }
   .bk-log { column-gap: 12px; font-size: 0.875rem; }
 }
-@media (max-width: 350px) { .bk-log { column-gap: 8px; } }  /* (the narrowest phones: the three columns still fit) */
+@media (max-width: 350px) { .bk-log { column-gap: 8px; } }  /* (the narrowest phones: the two columns still fit) */
 /* on an English phone the races' full names leave no room for three columns: the day goes above, and the race and its
    time share the line under it */
 @media (max-width: 760px) {
