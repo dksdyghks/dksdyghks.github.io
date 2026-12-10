@@ -619,10 +619,13 @@
       if (!el.offsetParent || !/^(block|list-item|flow-root)$/.test(getComputedStyle(el).display)) return;
       var n0 = lines(el).length; if (n0 < 2) return;
       var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, k, r, plans = [];
+      // a title's lines run full: a line ends short of the edge only to spare a lone last word, a line ending on "for" or "of",
+      // or a phrase torn in two (a meta line, more often broken, is freer to stop short at its natural places)
+      var sw = el.matches('.ttl, .edu-ttl, .edu-school') ? 12 : 5;
       var ls = function (k) { el.style.letterSpacing = k ? (base - 0.01 * k).toFixed(3) + 'em' : ls0; };
       // a plan is made at the normal spacing and a hair or two tighter; the fewest lines win, then the most natural breaks.
       // Each is checked once set; one that does not come out as measured (a fraction of a pixel) gives way to the next.
-      for (k = 0; k <= (maxK === undefined ? 2 : maxK); k++) { ls(k); r = plan(el, cs); if (r && r.l <= n0) { r.k = k; r.p += 0.4 * k; plans.push(r); } }
+      for (k = 0; k <= (maxK === undefined ? 2 : maxK); k++) { ls(k); r = plan(el, cs, sw); if (r && r.l <= n0) { r.k = k; r.p += 0.4 * k; plans.push(r); } }
       plans.sort(function (a, b) { return a.l - b.l || a.p - b.p; });
       for (var q = 0; q < plans.length; q++) { ls(plans[q].k); if (apply(el, plans[q])) return; }
       ls(0);
@@ -645,7 +648,7 @@
       if (lines(el).length !== fin.l - moved) { mine.reverse().forEach(undo); return false; }
       made = made.concat(mine); dots(el); return true;
     }
-    function plan(el, cs) {
+    function plan(el, cs, sw) {
       // the room a line has: the element's own, or, for an item in a wrapping row, the row's
       var par = el.parentElement, pcs = getComputedStyle(par), box = /flex/.test(pcs.display) && !/column/.test(pcs.flexDirection) ? par : el, bcs = getComputedStyle(box);  // (a column of lines is no row)
       var W = box.clientWidth - parseFloat(bcs.paddingLeft) - parseFloat(bcs.paddingRight);
@@ -681,7 +684,7 @@
           : /·$/.test(pw) || prevEl && prevEl.nodeType === 1 && prevEl.querySelector && prevEl.querySelector('.dot') ? 0.8
           : FN.test(pw) ? 4
           : /(에|을|를|로)$/.test(pw) && /^(관한|대한|따른|관하여|대하여|의한|위한|통한|중심으로)/.test(nw) ? 4  // ("…에 | 관한" splits one phrase)
-          : /[가-힣]적$/.test(pw) && /^[가-힣]/.test(nw) ? 3  // ("정치적 | 중립성": a modifier stays with its noun)
+          : /[가-힣]적$/.test(pw) && /^[가-힣]/.test(nw) ? 4  // ("정치적 | 중립성": a modifier stays with its noun)
           : /[가-힣](의|와|과|및|에서|으로|로|를|을|는|은|에|이|가)$/.test(pw) ? 0.3  // (after a particle: where Korean breaks best)
           : /^[A-Z(]/.test(pw) && /^[A-Z(]/.test(nw) ? 2.5
           : /^\d/.test(pw) && /^[a-z가-힣]/.test(nw) ? 6
@@ -698,7 +701,7 @@
           var wdt = end(kk) - start(j); if (wdt > W + 0.5) continue;
           var p = best[j].p;
           if (kk <= m) {
-            p += cands[kk - 1].pen + (W - wdt) / W * 1.5;
+            p += cands[kk - 1].pen + (W - wdt) / W * sw;
             var inner = 0; for (var q0 = j; q0 < kk - 1; q0++) if (!cands[q0].b) inner++;
             if (!inner && (j === 0 || !cands[j - 1].b)) p += 2;  // a line above the last holding one word alone ("Planning | and Legal…") reads as a stumble
           }
@@ -727,12 +730,11 @@
     function run(box) {
       unbreak(box); unglue(box);  // (breaks first: a text node split for a break is whole again before its glued space is undone)
       box.querySelectorAll(SEL).forEach(fit);
-      // a title of two lines or more has its breaks chosen as a meta line's are: in English "…Legislation | for Active
-      // Administration", never "…for | Active…" or "…: A |"; in Korean after a particle ("…독립성과 | 정치적 중립성…"), never
-      // "정치적 | 중립성" or "…에 | 관한" (at the fitter's spacing; one lone word may still take a hair tighter)
+      // a title's lines run full, as text does; only where its last line would hold one word alone are its breaks chosen
+      // (the fewest words moved down, at the most natural place)
       box.querySelectorAll(SEL + ', #view-en .edu-school').forEach(function (t) {
-        if (!t.offsetParent) return; var en = !!t.closest('#view-en'), ls = lines(t); if (ls.length < 2) return;
-        if (en) brk(t, 1, true); else brk(t, lonely(ls) ? 2 : 0, !lonely(ls)); });
+        if (!t.offsetParent) return; var en = !!t.closest('#view-en'), ls = lines(t);
+        if (lonely(ls)) brk(t, en ? 1 : 2); });
       box.querySelectorAll(META).forEach(function (m) { brk(m); }); box.querySelectorAll('.by').forEach(seps);  // (not forEach(brk): its index would land in maxK)
     }
     var boxes = [].slice.call(document.querySelectorAll('.stack'));
