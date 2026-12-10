@@ -546,7 +546,7 @@ def view(lang):
                       f'<span class="vh"> ({e("영어강의" if ko else "taught in English")})</span>')
             # in dictionary order: 가나다 in Korean, ABC in English (Hangul syllables sort in 가나다 order by code point)
             pills = ''.join(f'<li>{e(t)}{en_tag if j in TEACH_EN else ""}</li>' for j, t in sorted(enumerate(TEACHING[lang]), key=lambda x: x[1].casefold()))
-            # the post he teaches in, beside the heading, in the doctorate's gold ("강의 (조교수)")
+            # the post he teaches in, beside the heading, in the doctorate's gold ("강의 조교수", "Teaching (Assistant Professor)")
             role = f'<span class="vh">, </span><span class="c-role">{"조교수" if ko else "Assistant Professor"}</span>'
             courses = (f'<div class="courses"><div class="courses-top"><p class="courses-head">{e(L["teaching"])}{role}</p>'
                        f'<p class="courses-when">{summary}</p></div>{chart}<ul class="course-list">{pills}</ul>'
@@ -634,7 +634,7 @@ def view(lang):
         body = f'<p class="ttl sm">{done}{e(kg if ko else eg)}</p>'
         if log:
             body += '<ol class="bk-log">' + ''.join(
-                f'<li><span class="bk-race">{f"{y}년 {e(kr)}" if ko else f"{y} {e(er)}"}</span><span class="bk-time">{t}</span></li>'
+                f'<li><span class="bk-yr">{y}{"년" if ko else ""}</span><span class="bk-race">{e(kr if ko else er)}</span><span class="bk-time">{t}</span></li>'
                 for kr, er, y, t in log) + '</ol>'
         else:
             d = kd if ko else ed

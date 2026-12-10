@@ -1080,19 +1080,20 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 :root[data-theme="dark"] .bk-check svg { stroke: #D9B77A; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bk-check svg { stroke: #D9B77A; } }
 .bucket .sub-line, .bk-log { font-variant-numeric: tabular-nums; }
-/* the marathon's three finishes, in columns: the race by its year ("2024년 춘천마라톤"), its time */
-.bk-log { display: grid; grid-template-columns: max-content max-content; column-gap: 16px; row-gap: 2px; margin-top: 2px; font-size: 0.9375rem; line-height: 1.6; }
+/* the marathon's three finishes, in columns: the year, a step quieter; the race, centred between it and the time; the time */
+.bk-log { display: grid; grid-template-columns: max-content max-content max-content; column-gap: 16px; row-gap: 2px; margin-top: 2px; font-size: 0.9375rem; line-height: 1.6; }
 .bk-log > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
-.bk-race { color: var(--ink-2, var(--ink)); }
+.bk-yr { color: var(--muted); }
+.bk-race { color: var(--ink-2, var(--ink)); text-align: center; }
 .bk-date { color: var(--faint); }
 .bk-time { color: var(--ink); font-weight: 600; letter-spacing: .01em; }
 @media (max-width: 760px) {
   .bucket > li { grid-template-columns: 22px minmax(0, 1fr); column-gap: 12px; padding-block: 16px; }
   .bk-check { width: 22px; height: 25.5px; }
   .bk-check svg { width: 19px; height: 19px; }
-  .bk-log { column-gap: 12px; font-size: 0.875rem; }
+  .bk-log { column-gap: 14px; font-size: 0.875rem; }
 }
-@media (max-width: 350px) { .bk-log { column-gap: 8px; } }  /* (the narrowest phones: the two columns still fit) */
+@media (max-width: 350px) { .bk-log { column-gap: 8px; } }  /* (the narrowest phones: the three columns still fit) */
 /* on an English phone the races' full names leave no room for three columns: the day goes above, and the race and its
    time share the line under it */
 @media (max-width: 760px) {
@@ -1120,10 +1121,12 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (max-width: 760px) { .home-line { padding: 24px 20px 0; } }
 @media print { .home-line { padding: 0 0 6pt; } .home-line .hl-pill { padding: 0; border: 0; background: none; color: #000000; } .home-line svg { stroke: #000000; } }
 
-/* beside "Teaching": the post, in the doctorate's gold, in parentheses */
+/* beside "Teaching": the post, in the doctorate's gold, in parentheses (in Korean, after a space) */
 .c-role { font-family: var(--f-sans); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; color: #86672F; white-space: nowrap; }
-.c-role::before { content: "("; margin-left: 6px; }  /* ("강의 (조교수)": a note on the heading, not a second item; the line under it is the one set off by dots) */
+.c-role::before { content: "("; margin-left: 6px; }  /* ("Teaching (Assistant Professor)": a note on the heading, not a second item; the line under it is the one set off by dots) */
 .c-role::after { content: ")"; }
+#view-ko .c-role { margin-left: 8px; }  /* (in Korean the gold alone sets it apart: "강의 조교수") */
+#view-ko .c-role::before, #view-ko .c-role::after { content: none; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .c-role { color: #D9B77A; } }
 :root[data-theme="dark"] .c-role { color: #D9B77A; }
 @media print { .c-role { color: inherit; } }
