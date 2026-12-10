@@ -877,15 +877,34 @@
         d.classList.toggle('eol', !!(nx && nx.top > a.top + 4));
       });
     }
+    // On a phone, a journal's line (its name, volume and pages) that a size a little smaller sets on one line is set so, as a
+    // list title is: a hair tighter, down to 86% ("Korean Lawyers Association Journal No. 773 · pp. 272–293" on one line at
+    // 384). One that will not fit even so is broken at its natural places, at its own size.
+    function fitJv(el) {
+      el.style.letterSpacing = ''; el.style.fontSize = '';
+      if (!PHONE.matches || !el.offsetParent || lines(el).length < 2) return;
+      var cs = getComputedStyle(el), fs = parseFloat(cs.fontSize), base = (parseFloat(cs.letterSpacing) || 0) / fs, s, a;
+      el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
+      // (its one-line length measured as an item of its own, out of the row: a row item set nowrap measures short)
+      var k0 = el.getAttribute('style') || '', rg = document.createRange();
+      el.style.width = 'max-content'; el.style.maxWidth = 'none'; el.style.flex = 'none';
+      rg.selectNodeContents(el); var w = rg.getBoundingClientRect().width; el.setAttribute('style', k0);
+      for (s = Math.floor(room(el.parentElement) / w * 1000) / 1000, a = 0; a < 5 && s >= MIN; a++, s -= 0.005) {
+        el.style.fontSize = (fs * Math.min(s, 1)).toFixed(2) + 'px';
+        if (lines(el).length === 1) return;
+      }
+      el.style.letterSpacing = ''; el.style.fontSize = '';
+    }
     function run(box) {
       unbreak(box); unglue(box);  // (breaks first: a text node split for a break is whole again before its glued space is undone)
       box.querySelectorAll(SEL).forEach(fit);
+      box.querySelectorAll('.by > .jv').forEach(fitJv);
       // a title's lines run full, as text does; only where its last line would hold one word alone are its breaks chosen
       // (the fewest words moved down, at the most natural place)
       box.querySelectorAll(SEL + ', #view-en .edu-school').forEach(function (t) {
         if (!t.offsetParent) return; var en = !!t.closest('#view-en'), ls = lines(t);
         if (lonely(ls) || en && ls.length > 1) brk(t, en ? 1 : 2); });
-      box.querySelectorAll(META).forEach(function (m) { brk(m); }); box.querySelectorAll('.by').forEach(seps);  // (not forEach(brk): its index would land in maxK)
+      box.querySelectorAll(META).forEach(function (m) { brk(m, undefined, !!m.style.fontSize); }); box.querySelectorAll('.by').forEach(seps);  // (not forEach(brk): its index would land in maxK)
     }
     var boxes = [].slice.call(document.querySelectorAll('.stack'));
     if (!boxes.length) return;
