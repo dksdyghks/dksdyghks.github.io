@@ -281,10 +281,7 @@ WELCOME_EN = [
     'of the discipline lies not in following the legislature but in going ahead of it, to find the words that ought to change. '
     'If amending three words would make the world better for the people I love, I would gladly see the libraries go. '
     'Finding those words, and seeing them amended, is the purpose of my research.',
-    'My research spans election and political law, legislative policy, and public law, though it is not confined to them. '
-    'Whatever the subject, I return to the same question: which words in the law, if rewritten, would make it work better '
-    'for those who live under it?',
-    'I spent much of my childhood outside Korea, in places as varied as Australia, China, Kenya, and the United States. '
+    'I spent much of my childhood outside Korea, in Australia, China, Kenya, and the United States, among other places. '
     'Those years taught me that societies can address a shared problem in very different '
     'ways, a lesson that still shapes how I read the law comparatively. I remain an avid traveler, and most academic breaks '
     'find me abroad. Born in winter, I have loved the season ever since, as the snow at the top of this page may suggest.',
