@@ -144,7 +144,7 @@ PROJECTS = [  # newest first: (period, ko title, ko sponsor, en title, en sponso
 ]
 TALKS = [  # newest first: (y,m,d, ko role, en role, ko title, ko venue, en title, en venue)
     (2026, 12, 14, '발표', 'Speaker', '위험책임의 법리와「우주손해배상법」', '국회 법제실 전문가 간담회',
-     'Risk–Liability Theory and the Space Liability Act', 'Expert Roundtable, Office of Legislative Counsel, National Assembly of the Republic of Korea'),
+     'Risk–Liability Theory and the Space Liability Act', 'Expert Roundtable, Legislative Counsel Office of the National Assembly'),
     (2026, 11, 20, '발표', 'Speaker', '민간투자법상 감독명령 관련 판례에 대한 고찰', '한국공공계약법학회 제11회 세미나',
      'A Review of Case Law on Supervisory Orders under the Act on Public-Private Partnerships in Infrastructure',
      '11th Seminar, Korean Society of Public Contract Law'),
@@ -318,7 +318,6 @@ ROCKET = ('<svg class="rocket" viewBox="0 0 24 24" width="22" height="22" aria-h
           '<circle class="win" cx="12" cy="9.6" r="1.8"/><rect fill="currentColor" x="9.7" y="17.3" width="4.6" height="1.5" rx=".5"/></svg>')
 GLOBE = '<svg class="globe" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>'
 
-ROLE_TXT = {'sole': ('단독', 'Sole author'), 'first': ('주저자', 'First author'), 'corr': ('교신저자', 'Corresponding author')}
 
 SITE = 'https://0128.kr/'
 HANGUL = re.compile(r'[가-힣]')
@@ -477,8 +476,11 @@ def view(lang):
       f'<circle cx="12" cy="10" r="2.3"/></svg><span>{"부산, 대한민국" if ko else "I am currently living in Busan."}</span></span></p>')
 
     def card(key, body, n=None):
-        cnt = f'<span class="h-n" aria-label="{n}{"건" if ko else ""}">{n}</span>' if n else ''  # how many, beside the heading
-        eyebrow = f'<span class="h-en" aria-hidden="true">{e(H_EN[key])}</span>' if ko and key in H_EN else ''
+        # how many: on the Korean page in the gold line over the heading, after its English name ("JOURNAL PUBLICATIONS · 18"),
+        # and said within the heading for a screen reader; on the English page, which has no such line, beside the heading
+        over = ko and key in H_EN
+        cnt = (f'<span class="vh"> ({n}건)</span>' if over else f'<span class="h-n" aria-label="{n}{"건" if ko else ""}">{n}</span>') if n else ''
+        eyebrow = f'<span class="h-en" aria-hidden="true">{e(H_EN[key])}{f"<span class=h-en-n> · {n}</span>" if n else ""}</span>' if over else ''
         w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{e(L[key])}{cnt}</h2></div>{body}</section>')
 
     # education, with each Sogang dissertation beside its degree
@@ -577,26 +579,21 @@ def view(lang):
         j, v = (kj, kv) if ko else (ej, ev)
         pg = pages if ko else 'pp. ' + pages.replace('-', '–')
         role = 'sole' if not ka else ('corr' if ka.endswith('안요환') else 'first')
-        authors = (ka if ko else ea) if ka else P['name']
-        au_title = ''
-        if not ko and ka:  # four or more authors (English): the first author, "et al.", and the owner ("JeongHeum Jo et al. & Yohan Ahn")
-            names = [x.strip() for x in re.split(r',\s*|\s*&\s*', authors) if x.strip()]
-            if len(names) >= 4:
-                au_title = f' title="{e(", ".join(names[:-1]) + " & " + names[-1])}"'
-                me = P['name']
-                authors = f'{me} et al.' if names[0] == me else f'{names[0]} et al. & {me}'
-        if not ko:  # keep each person's name on one line
-            authors = ''.join(p if re.fullmatch(r',\s*', p) else ' &\u00a0' if re.fullmatch(r'\s*&\s*', p)
-                              else p.replace(' ', '\u00a0') for p in re.split(r'(,\s*|\s*&\s*)', authors))
+        full = ((ka if ko else ea) if ka else P['name'])  # every author, for the tooltip and a screen reader
         kci = KCI_TXT[KCI.get(kj, 'listed')][0 if ko else 1]
         fund_txt = (fund[0] if ko else fund[1]) if fund else None
-        # one line under the title: authors · role · journal, volume, pages · KCI · funding (a phone puts the journal on a
-        # line of its own, under the rest: style.css)
+        # one line under the title: role · KCI · funding · journal, volume, pages
         jv = f'<span class="jv"><span class="jr">{e(j)}</span> {glue(v, None, DOT)} <span class="nw pg">{e(pg)}</span></span>'
         extra = (f'<span class="badge">{e(kci)}</span>' if kci else '') + (f'<span class="badge">{e(fund_txt)}</span>' if fund_txt else '')
+        # the owner's part alone, "단독저자 · KCI 등재 · 선거연구 통권 제24호 · 65-85" ("Sole author · KCI Accredited · …"):
+        # every author is on the article's own page behind the link, and a screen reader still hears them. The journal comes
+        # last, so on a phone it joins the line where it fits and starts the next one where it does not
+        part = ({'sole': '단독저자', 'first': '주저자', 'corr': '교신저자'} if ko else
+                {'sole': 'Sole author', 'first': 'First author', 'corr': 'Corresponding author'})[role]
+        by = f'<span class="au" title="{e(full)}"><span class="vh">{e(full)}, </span>{part}</span>{extra}{jv}'
         items.append(f'<li class="pub"><span class="when">{ym(*date)}</span><div>'
                      f'<h3 class="ttl">{title}</h3>'
-                     f'<p class="by"><span class="au"{au_title}>{glue(authors, ROLE_TXT[role][0 if ko else 1])}</span>{jv}{extra}</p>'
+                     f'<p class="by">{by}</p>'
                      '</div></li>')
     card('papers', f'<ol class="rows pubs">{"".join(items)}</ol>', len(items))
 

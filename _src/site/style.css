@@ -497,11 +497,6 @@ button { font: inherit; }
 .by .jr { color: var(--ink-2); font-weight: 600; }
 .by .dot { color: var(--faint); margin-left: 6px; margin-right: 2px; }
 .by .pg { margin-left: 0; }  /* (the room after the dot is on the dot, so a page range that starts a line is not indented) */
-@media (max-width: 760px) {
-  /* phones: authors · role · KCI · funding, then the journal on the next line */
-  .by .jv { order: 9; flex-basis: 100%; margin-top: 2px; }
-  .by > .jv::after, .by > .au:nth-last-child(2)::after { content: none; }
-}
 
 /* Institutions: a small logo tile before each school's and post's name (학력, 소속), opening its website. White glass with a
    hairline, on dark screens too, so navy marks stay legible. One line joins a card's tiles, from the first tile (now, gold) down
@@ -912,7 +907,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* ---------- phones: type a touch smaller (3%), so titles break less awkwardly; a percentage keeps the reader's own text-size setting ---------- */
 @media (max-width: 760px) {
   html { font-size: 96.875%; }
-  .ttl .sub { display: block; font-size: 0.875em; text-wrap: balance; }   /* a subtitle ("―부제―", or after a colon) on a line of its own, a step smaller than the title (where it takes two, evenly) */
+  .ttl .sub { display: block; font-size: inherit; text-wrap: balance; }   /* a subtitle ("―부제―", or after a colon) on a line of its own, the title's size (where it takes two, evenly) */
   .ttl .sp:has(+ .sub) { display: none; }
 }
 

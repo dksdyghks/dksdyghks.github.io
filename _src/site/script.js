@@ -609,10 +609,11 @@
         if (lines(el).length - lines(sd).length > 1) { el.style.letterSpacing = ''; el.style.fontSize = ''; }
       }
       if (sd && lines(sd).length > 1) {
-        // the subtitle runs over its line: tighter, then a little smaller (never under 80% of the title)
+        // the subtitle, at the title's size, runs over its line: tighter, then only as much smaller as it takes to keep it on
+        // one (never under 80% of the title), or else in two even lines
         var sfs = parseFloat(getComputedStyle(sd).fontSize), sb = (parseFloat(getComputedStyle(sd).letterSpacing) || 0) / sfs;
         for (k = 0; k < 2; k++) { sd.style.letterSpacing = (sb + STEPS[k][0]).toFixed(3) + 'em'; if (lines(sd).length === 1) break; }
-        for (s = Math.floor(room(el) / natural(sd) * 1000) / 1000, a = 0; lines(sd).length > 1 && a < 3 && s >= SUB_MIN * fs / sfs; a++, s -= 0.005)
+        for (s = Math.floor(room(el) / natural(sd) * 1000) / 1000, a = 0; lines(sd).length > 1 && a < 8 && s >= SUB_MIN * fs / sfs; a++, s -= 0.005)
           sd.style.fontSize = (sfs * s).toFixed(2) + 'px';
         if (lines(sd).length > 1) { sd.style.letterSpacing = ''; sd.style.fontSize = ''; }
         ls = lines(el);
