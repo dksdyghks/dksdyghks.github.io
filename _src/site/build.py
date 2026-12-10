@@ -209,15 +209,15 @@ LAUREL = ('<svg class="laurel" viewBox="0 0 32 32" aria-hidden="true"><g fill="c
 AWARDS = [((2024, 5, 16), '최우수 논문상', '이화여자대학교 법학전문대학원',
            'Best Paper Award', 'Ewha Womans University School of Law')]
 
-BUCKET = [  # 버킷리스트 클리어 (Bucket List): every goal on it checked; (ko goal, en goal, ko detail, en detail, log)
-    # the marathon's log runs newest first, as every list on the page does
+BUCKET = [  # 버킷리스트 클리어 (Bucket List), newest clear first as every list on the page: (ko goal, en goal, ko detail, en detail, log)
+    ('사랑하는 사람과 결혼하기', 'Marry the love of my life', '💍 2026. 12. 5.', '💍 Dec 5, 2026', None),
+    ('20대 박사학위 취득하기', 'Earn a doctorate in my twenties', '🎓 2026. 8. · 만 29세도 20대', '🎓 Aug 2026 · 29 still counts', None),
+    ('겨울에 몽골 여행 떠나기', 'Travel to Mongolia in winter', '🐪 2026. 2. 12.~19.', '🐪 Feb 12 ~ 19, 2026', None),
+    # (cleared at the first finish, 2024. 10.; its log runs newest first too)
     ('마라톤 풀코스 완주하기', 'Run a full marathon', None, None,
      [('JTBC서울마라톤', 'JTBC Seoul', (2025, 11, 2), '4:23:36'),
       ('공주백제마라톤', 'Gongju Baekje', (2025, 9, 28), '4:25:51'),
       ('춘천마라톤', 'Chuncheon', (2024, 10, 27), '5:18:01')]),
-    ('사랑하는 사람과 결혼하기', 'Marry the love of my life', '💍 2026. 12. 5.', '💍 Dec 5, 2026', None),
-    ('겨울에 몽골 여행 떠나기', 'Travel to Mongolia in winter', '🐪 2026. 2. 12.~19.', '🐪 Feb 12 ~ 19, 2026', None),
-    ('20대 박사학위 취득하기', 'Earn a doctorate in my twenties', '🎓 2026. 8. · 만 29세도 20대', '🎓 Aug 2026 · 29 still counts', None),
 ]
 
 # key provisions examined in the research: (group ko, group en, [(law ko, law en, article ko, article en, topic ko, topic en, [work keys])])
