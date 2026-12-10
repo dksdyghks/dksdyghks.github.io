@@ -480,8 +480,9 @@ def view(lang):
     s1, s2a, s2b = STATEMENT[lang]
     br = lambda t: e(t).replace('\n', '<br class="br-d">').replace('\r', '<br class="br-w">')
     preamble = PREAMBLE if ko else PREAMBLE_EN  # the Constitution's preamble behind the name, in the page's language
-    w(f'<header class="hero" id="{sid("intro")}"><div class="hero-glow" aria-hidden="true"></div>'
-      '<div class="hero-in">')  # (the hero's backdrop is a winter forest, set in style.css; the preamble is no longer drawn)
+    # (the hero's backdrop, a winter forest, is drawn on its own layer, .hero-bg, in style.css; the preamble is no longer drawn)
+    w(f'<header class="hero" id="{sid("intro")}"><div class="hero-bg" aria-hidden="true"></div><div class="hero-glow" aria-hidden="true"></div>'
+      '<div class="hero-in">')
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
     w('<div class="hero-top">' + switch('on-dark') + '</div>')  # (the email is at the foot of the page)
     flag = taegukgi.svg(30, '태극기' if ko else 'Flag of the Republic of Korea')  # a small emblem above the name
@@ -492,14 +493,15 @@ def view(lang):
     # the flag rides small at the head of that line, where the gold rule was: the name stands alone above it
     alt_html = (f'<p class="name-alt">{flag}<span class="vh">{e("영문 이름 " if ko else "Korean name ")}</span>'
                 f'<span lang="{"en" if ko else "ko"}">{e(alt)}</span></p>')
-    # where he lives, in a capsule with a small gold pin before it (style.css)
+    # where he lives, after a small gold pin (style.css)
     home = ('<p class="home-line"><span class="hl-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/>'
             f'<circle cx="12" cy="10" r="2.3"/></svg><span>{"부산, 대한민국" if ko else "I am currently living in Busan, Korea."}</span></span>'
             + (LIKES_KO if ko else '') + '</p>')
     fields = f'<ul class="fields" aria-labelledby="{sid("fields")}">' + ''.join(f'<li>{e(f)}</li>' for f in P['fields']) + '</ul>'
-    # the label, the fields on a line, then (Korean page only) the capsule
-    block = f'<span class="fields-label" id="{sid("fields")}">{e(L["fields"])}</span>{fields}{home if ko else ""}'
-    w(f'<div class="id-text"><h1 class="name">{e(P["name"])}</h1>{alt_html}</div>'
+    # beside the photo: the name, the other name, then (Korean page only) where he lives and what he likes; under it all,
+    # the label and the fields on a line
+    block = f'<span class="fields-label" id="{sid("fields")}">{e(L["fields"])}</span>{fields}'
+    w(f'<div class="id-text"><h1 class="name">{e(P["name"])}</h1>{alt_html}{home if ko else ""}</div>'
       f'<div class="fields-block">{block}</div>')
     w('</div>')
     s2 = f'<p class="s2">{e(s2a)}<br class="br-t"><strong>{e(s2b)}</strong></p>' if s2b else ''

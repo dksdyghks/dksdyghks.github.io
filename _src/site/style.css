@@ -974,26 +974,32 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 
 /* ---------- the hero's backdrop (2026-12-09): a winter forest by a river, under the night-blue veil ----------
    The veil is darkest behind the name and photo (left) and thins to the right, so the type keeps its contrast;
-   on a phone, where the name runs across the whole width, the veil stays even. */
-.hero {
+   on a phone, where the name runs across the whole width, the veil stays even.
+   The photograph lies on a layer of its own (.hero-bg), cut to a fixed height (taller than any hero), not to the hero:
+   the Korean and English heroes, a line apart in height, show the same scene at the same width. The layer stops a pixel
+   short of the hero's foot, over which the gold hairline stays. */
+.hero { background: linear-gradient(90deg, transparent 4%, var(--hairline) 50%, transparent 96%) 50% 100% / 100% 1px no-repeat, var(--hero); }
+.hero-bg { position: absolute; inset: 0 0 1px 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.hero-bg::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: max(100%, 520px);
   background:
-    linear-gradient(90deg, transparent 4%, var(--hairline) 50%, transparent 96%) 50% 100% / 100% 1px no-repeat,
     linear-gradient(90deg, color-mix(in srgb, var(--hero) 90%, transparent) 0%, color-mix(in srgb, var(--hero) 74%, transparent) 50%,
       color-mix(in srgb, var(--hero) 52%, transparent) 100%),
     linear-gradient(180deg, color-mix(in srgb, var(--hero) 25%, transparent), color-mix(in srgb, var(--hero) 45%, transparent)),
-    var(--hero-photo) 50% 46% / cover no-repeat,
+    var(--hero-photo) 50% 54% / cover no-repeat,
     var(--hero);
 }
+@media (max-width: 1023px) { .hero-bg::before { height: max(100%, 400px); background-position: 0 0, 0 0, 50% 46%, 0 0; } }
 @media (max-width: 760px) {
-  .hero {
+  .hero-bg::before {
+    height: max(100%, 360px);
     background:
-      linear-gradient(90deg, transparent 4%, var(--hairline) 50%, transparent 96%) 50% 100% / 100% 1px no-repeat,
       linear-gradient(180deg, color-mix(in srgb, var(--hero) 78%, transparent), color-mix(in srgb, var(--hero) 84%, transparent)),
       var(--hero-photo) 62% 50% / cover no-repeat,
       var(--hero);
   }
 }
-@media print { .hero { background: none !important; } }
+@media print { .hero { background: none !important; } .hero-bg { display: none; } }
 /* the flag, small, at the head of the second name line (in place of the gold rule); the name above stands alone */
 .name-alt::before { content: none; }
 .name-alt .flag { width: 22px; height: 14.7px; margin: 0; border-radius: 1.5px; box-shadow: 0 0 0 1px #FFFFFF33, 0 2px 6px -2px #00000099; }
@@ -1150,3 +1156,22 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .home-line .likes svg { stroke-width: 1.6; stroke-linecap: round; }
 .home-line .likes .lk-heart { width: 12px; height: 12px; fill: var(--gilt); stroke: none; }
 @media print { .home-line .likes { color: #000000; } .home-line .likes .lk-heart { fill: #000000; } }
+
+/* ---------- the hero, second pass (2026-12-10): a larger photo; beside it, the name, the other name and (Korean page)
+   where he lives and what he likes, under one another; the research fields below ---------- */
+.photo { width: 168px; height: 224px; border-radius: 20px; }
+@media (min-width: 1024px) { .photo { width: 240px; height: 320px; border-radius: 24px; } }
+@media (max-width: 520px) { .photo { width: 120px; height: 160px; border-radius: 16px; } .id { column-gap: 16px; } .fields-block { margin-top: 18px; } }
+@media (max-width: 340px) { .photo { width: 100px; height: 133px; border-radius: 14px; } .id { column-gap: 14px; } }  /* ("Yohan Ahn" still fits beside it) */
+/* where he lives: no capsule now, the gold pin and the words alone; what he likes beside it, or (on a phone) under it */
+#view-ko .home-line { padding-top: 0; margin-top: 18px; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+#view-ko .home-line .hl-pill { padding: 0; border: 0; background: none; color: rgba(255, 255, 255, 0.86); }
+#view-ko .home-line .likes { color: rgba(255, 255, 255, 0.86); }
+@media (min-width: 1024px) { #view-ko .home-line { margin-top: 22px; font-size: 0.875rem; } }
+@media (max-width: 520px) { #view-ko .home-line { flex-direction: column; align-items: flex-start; gap: 7px; margin-top: 14px; } }
+@media (max-width: 340px) { #view-ko .home-line { font-size: 0.75rem; margin-top: 12px; gap: 6px; } #view-ko .home-line .likes { gap: 9px; } }
+@media print { #view-ko .home-line { margin-top: 6pt; } #view-ko .home-line .hl-pill, #view-ko .home-line .likes { color: #000000; } }
+/* the welcome, set as a letter: the first line of each paragraph indented, no gap between them; the closing line (to the
+   sections below) still set apart, flush left */
+.welcome p:not(:last-child) { text-indent: 1.5em; }
+.welcome p + p:not(:last-child) { margin-top: 0; }
