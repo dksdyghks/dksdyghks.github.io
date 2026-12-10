@@ -1113,10 +1113,12 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 
 /* where he lives: a quiet line under the menu, over the first section (Education), on the sections' own left edge,
    with a small gold pin */
-.home-line { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 0; padding: 30px 4px 0; font-size: 0.875rem; line-height: 1.4; letter-spacing: 0; color: var(--muted); }
+.home-line { display: flex; justify-content: center; margin: 0; padding: 30px 4px 0; font-size: 0.875rem; line-height: 1.4; letter-spacing: 0; }
+/* (held in a small capsule with a fine gold edge and the faintest gold wash: a tag, quiet beside the sections) */
+.home-line .hl-pill { display: inline-flex; align-items: center; gap: 7px; padding: 7px 15px 7px 12px; border: 1px solid color-mix(in srgb, var(--gilt) 40%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--gilt) 7%, transparent); color: var(--ink-2); }
 .home-line svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--gilt); stroke-width: 1.8; stroke-linejoin: round; }
 @media (max-width: 760px) { .home-line { padding: 24px 20px 0; } }
-@media print { .home-line { padding: 0 0 6pt; color: #000000; } .home-line svg { stroke: #000000; } }
+@media print { .home-line { padding: 0 0 6pt; } .home-line .hl-pill { padding: 0; border: 0; background: none; color: #000000; } .home-line svg { stroke: #000000; } }
 
 /* beside "Teaching": the post, in the doctorate's gold, after a quiet dot */
 .c-role { font-family: var(--f-sans); font-size: 0.875rem; font-weight: 600; letter-spacing: 0; color: #86672F; white-space: nowrap; }

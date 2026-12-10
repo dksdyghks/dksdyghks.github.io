@@ -471,9 +471,9 @@ def view(lang):
     w(f'<aside class="toc-col"><nav class="toc" aria-label="{L["contents"]}"><span class="toc-mark" aria-hidden="true"></span>' +
       ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + '</nav></aside>')
     w('<div class="stack">')
-    # where he lives: a quiet line under the menu, over the first section, a small gold pin before it
-    w('<p class="home-line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/>'
-      f'<circle cx="12" cy="10" r="2.3"/></svg><span>{"부산, 대한민국" if ko else "I am currently living in Busan."}</span></p>')
+    # where he lives: a quiet line under the menu, over the first section, a small gold pin before it, in a capsule (style.css)
+    w('<p class="home-line"><span class="hl-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/>'
+      f'<circle cx="12" cy="10" r="2.3"/></svg><span>{"부산, 대한민국" if ko else "I am currently living in Busan."}</span></span></p>')
 
     def card(key, body, n=None):
         cnt = f'<span class="h-n" aria-label="{n}{"건" if ko else ""}">{n}</span>' if n else ''  # how many, beside the heading
