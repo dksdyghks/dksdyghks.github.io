@@ -912,8 +912,8 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* ---------- phones: type a touch smaller (3%), so titles break less awkwardly; a percentage keeps the reader's own text-size setting ---------- */
 @media (max-width: 760px) {
   html { font-size: 96.875%; }
-  .ttl .sub.dash { display: block; font-size: 0.875em; text-wrap: balance; }   /* "―부제―" on a line of its own, a step smaller than the title (where it takes two, evenly) */
-  .ttl .sp:has(+ .sub.dash) { display: none; }
+  .ttl .sub { display: block; font-size: 0.875em; text-wrap: balance; }   /* a subtitle ("―부제―", or after a colon) on a line of its own, a step smaller than the title (where it takes two, evenly) */
+  .ttl .sp:has(+ .sub) { display: none; }
 }
 
 /* ---------- the menu bar on a phone: it stands clear of the page that scrolls under it ---------- */
@@ -1113,7 +1113,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 
 /* where he lives: a quiet line under the menu, over the first section (Education), on the sections' own left edge,
    with a small gold pin */
-.home-line { display: flex; align-items: center; gap: 7px; margin: 0; padding: 30px 4px 0; font-size: 0.875rem; line-height: 1.4; letter-spacing: 0; color: var(--muted); }
+.home-line { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 0; padding: 30px 4px 0; font-size: 0.875rem; line-height: 1.4; letter-spacing: 0; color: var(--muted); }
 .home-line svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--gilt); stroke-width: 1.8; stroke-linejoin: round; }
 @media (max-width: 760px) { .home-line { padding: 24px 20px 0; } }
 @media print { .home-line { padding: 0 0 6pt; color: #000000; } .home-line svg { stroke: #000000; } }

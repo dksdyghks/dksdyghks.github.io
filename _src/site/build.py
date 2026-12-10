@@ -147,19 +147,19 @@ TALKS = [  # newest first: (y,m,d, ko role, en role, ko title, ko venue, en titl
      'Risk–Liability Theory and the Space Liability Act', 'Expert Roundtable, Office of Legislative Counsel, National Assembly of the Republic of Korea'),
     (2026, 11, 20, '발표', 'Speaker', '민간투자법상 감독명령 관련 판례에 대한 고찰', '한국공공계약법학회 제11회 세미나',
      'A Review of Case Law on Supervisory Orders under the Act on Public-Private Partnerships in Infrastructure',
-     'Korean Society of Public Contract Law, 11th Seminar'),
+     '11th Seminar, Korean Society of Public Contract Law'),
     (2025, 8, 28, '발표', 'Speaker', '우주법제의 헌법적 쟁점',
      '제7회 한국헌법학자대회(한국헌법학회 et al.)',
      'Constitutional Issues in Space Legislation of Korea',
      '7th Conference of Korean Constitutional Scholars (Korean Constitutional Law Association et al.)'),
     (2025, 4, 19, '발표', 'Speaker', '위헌법률심판의 적법요건 판단에 관한 일고찰', '한국헌법판례연구학회 제149회 월례발표회',
-     'Gatekeeping Constitutional Review: Admissibility in the Review of Statutes', 'Korean Society of Constitutional Case Law, 149th Monthly Meeting'),
+     'Gatekeeping Constitutional Review: Admissibility in the Review of Statutes', '149th Monthly Meeting, Korean Society of Constitutional Case Law'),
     (2024, 8, 30, '발표', 'Speaker', '선거범죄로 인한 당선무효의 존립방안', '제6회 한국헌법학자대회(한국헌법학회 et al.)',
      'The Future of Invalidating Elected Candidates’ Seats for Electoral Crimes',
      '6th Conference of Korean Constitutional Scholars (Korean Constitutional Law Association et al.)'),
     (2023, 6, 16, '토론', 'Discussant', '중대재해처벌법의 적용에서 항공분야의 특수성과 관련 법적 쟁점', '한국항공우주정책·법학회 제70회 학술대회',
      'Aviation Under the Serious Accidents Punishment Act',
-     'Korean Society of Air & Space Law and Policy, 70th Conference'),
+     '70th Conference, Korean Society of Air & Space Law and Policy'),
 ]
 # institutions: each one's logo stands beside its name under 학력 and 소속, and opens its website
 ORGS = [  # (logo file in logos/, ko name, en name, website)
@@ -685,8 +685,6 @@ def keep_compounds(html):
     out = re.sub(r'>([^<>]+)<', lambda m: '>' + pair.sub('\\1\u00a0\\2', ordinal.sub('\\1\u00a0', month.sub('\\1\u00a0', word.sub(lambda w: f'<span class="nh">{w.group(0)}</span>', m.group(1))))) + '<', html)
     # (Korean) a statute in 「 」 keeps the particle that follows it: never "「중대재해처벌법」 | 을 중심으로"
     out = re.sub(r'>([^<>]+)<', lambda m: '>' + re.sub(r'「[^」]{1,24}」[가-힣]+', lambda w: f'<span class="nw">{w.group(0)}</span>', m.group(1)) + '<', out)
-    # (Korean) "…특수성과 관련 법적 쟁점": "관련" keeps with the word it ties, never "…특수성과 | 관련 법적 쟁점"
-    out = re.sub(r'>([^<>]+)<', lambda m: '>' + re.sub(r'([가-힣](?:과|와)) (관련)(?=[ 」<]|$)', '\\1\u00a0\\2', m.group(1)) + '<', out)
     # (English page) the proper name of a body, a society or a statute is marked: script.js breaks a line inside one only where
     # no other way fits in as many lines, or one more
     names = re.compile('|'.join(n.replace(' ', '[ \u00a0]') for n in NAMES_EN))

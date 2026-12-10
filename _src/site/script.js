@@ -544,9 +544,9 @@
     var PHONE = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false }, MIN = 0.86, SUB_MIN = 0.8;
     var LIST = '.pubs .ttl, [id$="projects"] .ttl, [id$="talks"] .ttl, [id$="awards"] .ttl';  // (the works' titles: not a school's or a post's name)
     var rng = document.createRange(), glued = [];
-    function lines(el) {  // the text of each rendered line, and the space just before the last line
+    function lines(el, skip) {  // the text of each rendered line, and the space just before the last line (skip: a part left out)
       var out = [], cur = '', last = null, sp = null, cut = null, tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, i, rc, mid, ch;
-      while ((n = tw.nextNode())) for (i = 0; i < n.data.length; i++) {
+      while ((n = tw.nextNode())) for (i = skip && skip.contains(n) ? n.data.length : 0; i < n.data.length; i++) {
         ch = n.data[i];
         if (/\s/.test(ch) && ch !== ' ') sp = { n: n, i: i };
         rng.setStart(n, i); rng.setEnd(n, i + 1); rc = rng.getClientRects()[0]; if (!rc) continue;
@@ -569,7 +569,7 @@
     var LITTLE = /(^|\s)(of|for|on|in|at|to|by|with|from|under|into|the|a|an)$/i;
     function dangles(ls) { for (var i = 0; i < ls.length - 1; i++) if (LITTLE.test(ls[i])) return true; return false; }
     function fit(el) {
-      var sd = el.querySelector('.sub.dash');
+      var sd = el.querySelector('.sub');
       el.style.letterSpacing = ''; el.style.fontSize = ''; if (sd) { sd.style.letterSpacing = ''; sd.style.fontSize = ''; }
       if (!el.offsetParent) return;
       var ls = lines(el); if (ls.length < 2) return;
@@ -590,6 +590,23 @@
           if (lines(el).length === 1) return;
         }
         el.style.letterSpacing = ''; el.style.fontSize = '';
+        // where it cannot, a word that only just misses the first line is brought up to it, a hair smaller (down to 96%):
+        // the first line runs full rather than stop short ("…헌법재판소의 해석과 | 일본 사례", not "…헌법재판소의 | 해석과 일본 사례")
+        if (!en) {
+          var w0 = ls[0].split(' ').length;
+          el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
+          for (s = 0.995; s >= 0.96; s -= 0.005) {
+            el.style.fontSize = (fs * s).toFixed(2) + 'px';
+            var l2 = lines(el); if (l2.length === 2 && l2[0].split(' ').length > w0) { if (lonely(l2)) s = 0; break; }
+          }
+          if (s < 0.96) { el.style.letterSpacing = ''; el.style.fontSize = ''; } else ls = lines(el);
+        }
+      }
+      if (PHONE.matches && sd && el.matches(LIST) && lines(el).length - lines(sd).length === 2) {
+        // a title over a subtitle's line, in two lines that a size a little smaller sets in one, is set so (its subtitle with it)
+        el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
+        for (s = 0.995; s >= MIN && lines(el).length - lines(sd).length > 1; s -= 0.005) el.style.fontSize = (fs * s).toFixed(2) + 'px';
+        if (lines(el).length - lines(sd).length > 1) { el.style.letterSpacing = ''; el.style.fontSize = ''; }
       }
       if (sd && lines(sd).length > 1) {
         // the subtitle runs over its line: tighter, then a little smaller (never under 80% of the title)
@@ -600,11 +617,12 @@
         if (lines(sd).length > 1) { sd.style.letterSpacing = ''; sd.style.fontSize = ''; }
         ls = lines(el);
       }
+      if (sd) ls = lines(el, sd);  // (over a subtitle's line: the title's own last line)
       if (!lonely(ls) || en) return;  // (an English title's lone word is the planner's: it knows "for" from a noun)
       // the word before goes down with it: the space between them becomes a no-break space (undone on the next fit)
       var c = ls.cut; if (!c) return;
       var before = c.n.data; c.n.data = before.slice(0, c.i) + ' ' + before.slice(c.i + 1); glued.push([c.n, before]);
-      if (lonely(lines(el))) { c.n.data = before; glued.pop(); }
+      if (lonely(lines(el, sd))) { c.n.data = before; glued.pop(); }
     }
     function unglue(box) { glued = glued.filter(function (g) { if (box.contains(g[0])) { g[0].data = g[1]; return false; } return true; }); }
     var widths = new WeakMap();
@@ -667,17 +685,22 @@
       // an English title may also be set a hair smaller (97%) where that lets it break by its sense, or saves a line
       var fs0 = el.style.fontSize, sz = function (f) { el.style.fontSize = f === 1 ? fs0 : (fs * f) + 'px'; };
       var vars = quad ? [[0, 1, 0], [1, 1, 0.4], [0, 0.97, 1.2], [1, 0.97, 1.6]] : [];
+      // (and on a phone a list title of three lines down to 93%, only where that sets it in two: three lines of a few words
+      // each read as broken where two full ones fit. Priced high, so a size as above wins wherever it takes as few lines)
+      if (quad && PHONE.matches && n0 === 3 && el.matches(LIST)) vars.push([1, 0.95, 40, 1], [1, 0.93, 41, 1]);
       if (!quad) for (k = 0; k <= (maxK === undefined ? 2 : maxK); k++) vars.push([k, 1, 0.4 * k]);
       // (a title with a proper name in it, "National Election Commission", is also planned keeping the name whole, which may
       // take one line more; that plan is taken where the other would part the name)
       // (a venue line with a society's name may take a line more to keep it whole; a title only where every way in as many lines
       // ends one on a little word, "…Orders under the | Act…")
       var named = quad ? !el.matches('.edu-ttl') : !!el.closest('#view-en') && /Society of/.test(el.textContent);
+      // (on a phone a venue line may be set a hair smaller, only where that keeps the society's name whole in no more lines)
+      if (!quad && named && PHONE.matches) vars.push([2, 0.97, 1.5, 1], [2, 0.94, 3, 1]);
       vars.forEach(function (v) {
         ls(v[0]); sz(v[1]);
         [false, true].forEach(function (keepNames) {
           if (keepNames && !named) return;
-          r = plan(el, cs, sw, quad, keepNames); if (r && r.l <= n0 + (keepNames ? 1 : 0)) { r.k = v[0]; r.f = v[1]; r.p += v[2]; r.keep = keepNames; plans.push(r); }
+          r = plan(el, cs, sw, quad, keepNames); if (r && r.l <= n0 + (keepNames ? 1 : 0) - (v[3] || 0)) { r.k = v[0]; r.f = v[1]; r.p += v[2]; r.keep = keepNames; plans.push(r); }
         });
       });
       // (the name kept whole is worth a line more and a little less even setting, not a line left nearly empty)
@@ -763,7 +786,8 @@
           : prevEl && prevEl.nodeType === 1 && prevEl.classList.contains('jr') ? -4
           : /^(No|pp)\.$|^제\d/.test(nw) && /\d[권호집]?,?$/.test(pw) ? 3
           : /^\(/.test(nw) ? -5
-          : /,$/.test(pw) && /^([A-Z]|\d+(st|nd|rd|th)$)/.test(nw) && el.closest('#view-en') ? -6  // (a society's or body's name, or the meeting after it, "70th Conference", starts its line whole after a comma)
+          : /,$/.test(pw) && soc.some(function (s) { return s[0] === c.g + 1; }) ? -14  // ("70th Conference, | Korean Society of …": the meeting, then the society with the role after it, each a line of its own)
+          : /,$/.test(pw) && /^([A-Z]|\d+(st|nd|rd|th)$)/.test(nw) && el.closest('#view-en') ? -6  // (a body's name starts its line whole after a comma)
           : /[,;:)]$/.test(pw) ? 0.3
           : /·$/.test(pw) || prevEl && prevEl.nodeType === 1 && prevEl.querySelector && prevEl.querySelector('.dot') ? 0
           : /^(of|the|a|an|for|to|on|in|at|by|with|from|under|into)$/i.test(pw) ? 6
