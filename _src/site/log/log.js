@@ -1,5 +1,5 @@
-// 로그 (0128.kr/log/): anyone reads; the owner writes. The owner is a device signed in to the shelf server (연구실 1502호's
-// sign-in, or this page's own: three presses on the title ask the PIN). A post's date is the one the owner puts on it; no time
+// 로그 (0128.kr/log/): anyone reads; the owner writes. 글쓰기, 수정 and 삭제 each ask the Log's own password, every time
+// (12.11, the owner); the session it opens is kept only while this tab is open, and lapses on the server by itself. A post's date is the one the owner puts on it; no time
 // is shown anywhere. Pictures are made smaller here before they go up.
 const API = ((() => { try { return localStorage.getItem('shelf:api'); } catch (e) { return null; } })() ||
   (window.SHELF_CONFIG && window.SHELF_CONFIG.api) || 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '') + '/api';
@@ -20,29 +20,11 @@ function today() { const t = new Date(), z = (n) => String(n).padStart(2, '0'); 
 
 // ---------- the owner's key ----------
 let token = null;
-function fromShelf() {   // 연구실 1502호's sign-in on this device, if any (its own database, opened as it is, never made here)
-  return new Promise((resolve) => {
-    if (!window.indexedDB) return resolve(null);
-    let made = false, r;
-    try { r = indexedDB.open('bookshelf', 1); } catch (e) { return resolve(null); }
-    r.onupgradeneeded = () => { made = true; r.transaction.abort(); };
-    r.onerror = () => resolve(null);
-    r.onblocked = () => resolve(null);
-    r.onsuccess = () => {
-      const db = r.result;
-      if (made || !db.objectStoreNames.contains('kv')) { db.close(); return resolve(null); }
-      try {
-        const g = db.transaction('kv').objectStore('kv').get('token');
-        g.onsuccess = () => { db.close(); resolve(typeof g.result === 'string' ? g.result : null); };
-        g.onerror = () => { db.close(); resolve(null); };
-      } catch (e) { db.close(); resolve(null); }
-    };
-  });
+function loadToken() {
+  try { localStorage.removeItem('log:token'); } catch (e) { /* (the key of before, kept for good: no longer) */ }
+  try { token = sessionStorage.getItem('log:token'); } catch (e) { token = null; }
 }
-async function loadToken() {
-  try { token = localStorage.getItem('log:token'); } catch (e) { token = null; }
-  if (!token) token = await fromShelf();
-}
+function setToken(t) { token = t; try { if (t) sessionStorage.setItem('log:token', t); else sessionStorage.removeItem('log:token'); } catch (e) { /* ignore */ } }
 async function call(path, opt = {}) {
   const h = { ...(opt.headers || {}) };
   if (token) h.authorization = 'Bearer ' + token;
@@ -55,14 +37,14 @@ async function call(path, opt = {}) {
 }
 
 // ---------- state ----------
-let posts = [], owner = false, locked = false, cat = '', loaded = false;
+let posts = [], owner = false, cat = '', loaded = false;
 async function loadList(first) {
   // (the first time, the list the page asked for at once, where it was asked with the key this page now holds)
   const early = first && window.__LOG && window.__LOG.auth === !!token ? await window.__LOG.list : null;
   const d = early || await call('/log');
   if (!token && !d.owner) { try { localStorage.setItem('log:list', JSON.stringify(d.posts || [])); } catch (e) { /* ignore */ } }
-  posts = d.posts || []; owner = !!d.owner; locked = !!d.locked; loaded = true;
-  if (token && !owner && !locked) { token = null; try { localStorage.removeItem('log:token'); } catch (e) { /* ignore */ } }   // a key the server no longer knows
+  posts = d.posts || []; owner = !!d.owner; loaded = true;
+  if (token && !owner) setToken(null);   // (a session lapsed or ended)
 }
 
 // ---------- the body: paragraphs, line breaks, links, pictures (a line "![설명](img:key)") ----------
@@ -103,12 +85,15 @@ function listPage() {
         <span class="cap"><span class="ct">${esc(x.title)}</span><span class="cd">${showDate(x.date)}${x.cat ? ` · ${esc(x.cat)}` : ''}</span></span>
       </a></li>`).join('')}</ol>`
       : `<p class="empty">${loaded ? '아직 글이 없어요.' : '불러오는 중…'}</p>`) +
-    (owner ? `<button class="btn primary fab" type="button" id="new">${ICON.plus}새 글</button>` : '');
+    `<div class="tail"><button class="linkbtn" type="button" id="trash">휴지통</button>${owner ? '<button class="linkbtn" type="button" id="out">나가기</button>' : ''}</div>` +
+    `<button class="btn primary fab" type="button" id="new">${ICON.pen}글쓰기</button>`;
   app.querySelectorAll('.cat').forEach((b) => b.addEventListener('click', () => go(b.dataset.c ? '?c=' + encodeURIComponent(b.dataset.c) : location.pathname, true)));
   app.querySelectorAll('.card > a').forEach((a) => a.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go('?p=' + a.dataset.id); }));
   app.querySelectorAll('.pic img').forEach((im) => { const on = () => im.classList.add('on'); if (im.complete) on(); else im.addEventListener('load', on); });
-  const nb = document.getElementById('new'); if (nb) nb.addEventListener('click', () => editor(null));
-  wireTitle();
+  document.getElementById('new').addEventListener('click', async () => { if (await askPass('글쓰기')) editor(null); });
+  document.getElementById('trash').addEventListener('click', async () => { if (await askPass('휴지통')) trashSheet(); });
+  const out = document.getElementById('out');
+  if (out) out.addEventListener('click', async () => { try { await call('/log/session', { method: 'DELETE' }); } catch (e) { /* ignore */ } setToken(null); await loadList().catch(() => {}); route(); toast('나갔어요'); });
 }
 
 // a post with no picture gets a cover of its own: a winter night, its colours and stars drawn from the post (the same every
@@ -136,14 +121,14 @@ async function postPage(id) {
     <div class="a-meta"><span>${showDate(post.date)}</span>${post.cat ? `<span class="tag">${esc(post.cat)}</span>` : ''}${post.private ? `<span class="tag lock">${ICON.lock}비공개</span>` : ''}</div>
     <h1 class="a-title">${esc(post.title)}</h1><span class="a-rule" aria-hidden="true"></span>
     <div class="a-body">${render(post.body)}</div>
-    ${owner ? `<div class="owner-row"><button class="btn" type="button" id="edit">${ICON.pen}고치기</button><button class="btn danger" type="button" id="del">지우기</button></div>` : ''}
+    <div class="owner-row"><button class="btn" type="button" id="edit">${ICON.pen}수정</button><button class="btn danger" type="button" id="del">삭제</button></div>
   </article>`;
   wireBack();
-  const ed = document.getElementById('edit'); if (ed) ed.addEventListener('click', () => editor(post));
-  const del = document.getElementById('del');
-  if (del) del.addEventListener('click', async () => {
-    if (!confirm('이 글을 지울까요? 되돌릴 수 없어요.')) return;
-    try { await call('/log/p/' + post.id, { method: 'DELETE' }); posts = posts.filter((x) => x.id !== post.id); toast('지웠어요'); go('./', true); }
+  document.getElementById('edit').addEventListener('click', async () => { if (await askPass('수정')) editor(post); });
+  document.getElementById('del').addEventListener('click', async () => {
+    if (!(await askPass('삭제'))) return;
+    if (!confirm('이 글을 삭제할까요? 휴지통에 3일 동안 남아 있어요.')) return;
+    try { await call('/log/p/' + post.id, { method: 'DELETE' }); posts = posts.filter((x) => x.id !== post.id); toast('삭제했어요 · 휴지통에 3일 보관'); go('./', true); }
     catch (e) { fail(e); }
   });
   window.scrollTo(0, 0);
@@ -163,61 +148,64 @@ function sheet(html, cls = '') {
   document.body.append(scrim, sh);
   const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
   requestAnimationFrame(() => { scrim.classList.add('on'); sh.classList.add('on'); });
-  const close = () => { scrim.classList.remove('on'); sh.classList.remove('on'); document.body.style.overflow = prev; setTimeout(() => { scrim.remove(); sh.remove(); }, 450); document.removeEventListener('keydown', key); };
+  const api = { el: sh, close: null, onclose: null };
+  const close = () => { if (api.onclose) api.onclose(); scrim.classList.remove('on'); sh.classList.remove('on'); document.body.style.overflow = prev; setTimeout(() => { scrim.remove(); sh.remove(); }, 450); document.removeEventListener('keydown', key); };
   const key = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', key);
   scrim.addEventListener('click', () => sh.dataset.dirty ? null : close());
-  return { el: sh, close };
+  api.close = close;
+  return api;
 }
 
-// the PIN: sign in (a new device) or open a locked one again
-function askPin(mode) {
+// the password, asked for each 글쓰기, 수정, 삭제 and the trash (12.11, the owner): each time a fresh session
+function askPass(what) {
   return new Promise((resolve) => {
-    const s = sheet(`<div class="pin"><h2>${mode === 'unlock' ? '잠금 풀기' : '로그 쓰기'}</h2><p class="note">비밀번호 6자리</p>
-      <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div><p class="err" id="perr" aria-live="assertive"></p>
-      <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-k="${n}">${n}</button>`).join('')}<button type="button" class="ghost" data-k="x">닫기</button><button type="button" data-k="0">0</button><button type="button" class="ghost" data-k="b">지우기</button></div></div>`);
-    let pin = '', busy = false;
-    const dots = s.el.querySelector('.dots'), perr = s.el.querySelector('#perr');
-    const paint = () => dots.querySelectorAll('i').forEach((d, i) => d.classList.toggle('f', i < pin.length));
-    async function submit() {
-      busy = true;
+    const s = sheet(`<form class="pin" autocomplete="off"><h2>${esc(what)}</h2><p class="note">로그 비밀번호를 넣어 주세요</p>
+      <input class="in" type="password" id="pw" autocomplete="current-password" maxlength="200" aria-label="비밀번호" required>
+      <p class="err" id="perr" aria-live="assertive"></p>
+      <div class="pin-btns"><button class="btn" type="button" data-x>닫기</button><button class="btn primary" type="submit">확인</button></div></form>`);
+    const f = s.el.querySelector('form'), pw = s.el.querySelector('#pw'), perr = s.el.querySelector('#perr');
+    let done = false;
+    const end = (v) => { if (done) return; done = true; s.close(); resolve(v); };
+    s.el.querySelector('[data-x]').addEventListener('click', () => end(false));
+    s.onclose = () => { if (!done) { done = true; resolve(false); } };
+    f.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const b = f.querySelector('[type=submit]'); b.disabled = true; perr.textContent = '';
       try {
-        if (mode === 'unlock') await call('/unlock', { method: 'POST', body: { pin } });
-        else {
-          const d = await call('/login', { method: 'POST', body: { pin, device: '로그 · ' + (/(iPhone|iPad|Android|Windows|Macintosh)/.exec(navigator.userAgent) || ['', '기기'])[1] } });
-          token = d.token; try { localStorage.setItem('log:token', token); } catch (e) { /* ignore */ }
-        }
-        s.close(); resolve(true);
+        const d = await call('/log/session', { method: 'POST', body: { password: pw.value } });
+        setToken(d.token); owner = true; end(true);
       } catch (e) {
-        pin = ''; paint(); dots.classList.remove('shake'); void dots.offsetWidth; dots.classList.add('shake');
         const d = e.data || {};
+        pw.value = ''; pw.focus(); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
         perr.textContent = e.status === 429 ? `잠시 잠겼어요${d.until ? ' (' + new Date(d.until).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) + '까지)' : ''}` :
-          e.status === 401 && d.left != null ? `틀렸어요 · ${d.left}번 남음` : '확인하지 못했어요';
+          e.status === 401 ? `비밀번호가 달라요${d.left != null ? ' · ' + d.left + '번 남음' : ''}` : '확인하지 못했어요. 잠시 뒤 다시 해 주세요';
       }
-      busy = false;
-    }
-    s.el.querySelectorAll('.pad button').forEach((b) => b.addEventListener('click', () => {
-      if (busy) return;
-      const k = b.dataset.k;
-      if (k === 'x') { s.close(); return resolve(false); }
-      if (k === 'b') pin = pin.slice(0, -1); else if (pin.length < 6) pin += k;
-      paint(); if (pin.length === 6) submit();
-    }));
-    const onKey = (e) => { if (!document.body.contains(s.el)) return document.removeEventListener('keydown', onKey); if (/^\d$/.test(e.key)) s.el.querySelector(`[data-k="${e.key}"]`).click(); else if (e.key === 'Backspace') s.el.querySelector('[data-k="b"]').click(); };
-    document.addEventListener('keydown', onKey);
+      b.disabled = false;
+    });
+    setTimeout(() => pw.focus(), 300);
   });
 }
 
-// three quick presses on the title: the owner's way in
-function wireTitle() {
-  const t = document.getElementById('title'); if (!t || t.dataset.w) return; t.dataset.w = '1';
-  let times = [];
-  t.addEventListener('click', async () => {
-    const now = Date.now(); times = times.filter((x) => now - x < 1200); times.push(now);
-    if (times.length < 3) return; times = [];
-    if (owner) return toast('이미 쓸 수 있어요');
-    if (await askPin(locked && token ? 'unlock' : 'login')) { await loadList(); route(); toast(owner ? '이제 쓸 수 있어요' : '확인하지 못했어요'); }
-  });
+// 휴지통: posts deleted in the last three days, each to bring back or to clear away now
+async function trashSheet() {
+  const s = sheet(`<div class="sh-head"><h2>휴지통</h2><button class="btn" type="button" data-x>닫기</button></div><div class="sh-body"><p class="note">삭제한 글은 3일 동안 여기 남아 있다가 사라져요.</p><ul class="trash" id="tl"><li class="note">불러오는 중…</li></ul></div>`);
+  s.el.querySelector('[data-x]').addEventListener('click', () => s.close());
+  const ul = s.el.querySelector('#tl');
+  const left = (until) => { const h = Math.max(0, Math.ceil((until - Date.now()) / 3600e3)); return h > 24 ? Math.ceil(h / 24) + '일 남음' : h + '시간 남음'; };
+  async function load() {
+    let d; try { d = await call('/log/trash'); } catch (e) { ul.innerHTML = '<li class="note">불러오지 못했어요</li>'; return; }
+    ul.innerHTML = d.posts.length ? d.posts.map((x) => `<li><span class="tt"><b>${esc(x.title)}</b><span class="note">${showDate(x.date)} · ${left(x.until)}</span></span>
+      <button class="btn" type="button" data-r="${x.id}">복원</button><button class="btn danger" type="button" data-d="${x.id}">영구 삭제</button></li>`).join('') : '<li class="note">비어 있어요</li>';
+    ul.querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', async () => {
+      try { await call('/log/trash/' + b.dataset.r + '/restore', { method: 'POST' }); await loadList(); route(); toast('복원했어요'); load(); } catch (e) { fail(e); }
+    }));
+    ul.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', async () => {
+      if (!confirm('영구 삭제할까요? 되돌릴 수 없어요.')) return;
+      try { await call('/log/trash/' + b.dataset.d, { method: 'DELETE' }); toast('영구 삭제했어요'); load(); } catch (e) { fail(e); }
+    }));
+  }
+  load();
 }
 
 // a picture made smaller here (the longer side 1800px), sent as WebP where the browser makes it, else JPEG; a GIF as it is
@@ -234,7 +222,7 @@ async function shrink(file) {
 
 function editor(post) {
   const isNew = !post, cats = [...new Set(posts.map((x) => x.cat).filter(Boolean))];
-  const s = sheet(`<div class="sh-head"><h2>${isNew ? '새 글' : '글 고치기'}</h2><button class="btn" type="button" data-x>닫기</button></div>
+  const s = sheet(`<div class="sh-head"><h2>${isNew ? '글쓰기' : '글 수정'}</h2><button class="btn" type="button" data-x>닫기</button></div>
     <div class="sh-body">
       <div class="row2"><label class="field"><span>날짜</span><input class="in" type="date" id="f-date" required value="${esc(post ? post.date : today())}"></label>
       <label class="field"><span>카테고리</span><input class="in" id="f-cat" list="f-cats" maxlength="30" placeholder="예: 일상" value="${esc(post ? post.cat : cat)}"><datalist id="f-cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label></div>
@@ -287,8 +275,7 @@ function editor(post) {
 }
 
 async function fail(e, where) {
-  if (e && e.status === 423) { if (await askPin('unlock')) { await loadList(); toast('잠금을 풀었어요. 한 번 더 눌러 주세요'); } return; }
-  const msg = e && e.status === 401 ? '다시 들어와야 해요 (제목을 세 번)' : e && e.status === 413 ? '사진이 너무 커요' : '저장하지 못했어요. 잠시 뒤 다시 해 주세요';
+  const msg = e && e.status === 401 ? '비밀번호 시간이 지났어요. 다시 눌러 주세요' : e && e.status === 413 ? '사진이 너무 커요' : '저장하지 못했어요. 잠시 뒤 다시 해 주세요';
   if (where) where.textContent = msg; else toast(msg);
 }
 let tt = 0;
@@ -301,7 +288,7 @@ window.addEventListener('popstate', route);
 (async () => {
   // (what was seen last time comes up at once, while the list is asked for again)
   try { const c = JSON.parse(localStorage.getItem('log:list') || 'null'); if (Array.isArray(c) && !params().p) { posts = c; loaded = true; route(); } } catch (e) { /* ignore */ }
-  await loadToken();
-  try { await loadList(true); } catch (e) { loaded = true; app.innerHTML = head() + '<p class="empty">로그를 불러오지 못했어요. 잠시 뒤 다시 와 주세요.</p>'; wireTitle(); return; }
+  loadToken();
+  try { await loadList(true); } catch (e) { loaded = true; app.innerHTML = head() + '<p class="empty">로그를 불러오지 못했어요. 잠시 뒤 다시 와 주세요.</p>'; return; }
   route();
 })();

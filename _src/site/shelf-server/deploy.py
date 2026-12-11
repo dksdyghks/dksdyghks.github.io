@@ -83,5 +83,16 @@ def main(first):
         print('schedules:', sc.get('success'), sc.get('errors') or [x.get('cron') for x in ((sc.get('result') or {}).get('schedules') or [])])
         if not sc.get('success'): sys.exit(1)
 
+def log_pass():
+    # 로그's own password (12.11): read from LOG_PASS for this one command only; only a salted hash goes up, as two secrets
+    pw = os.environ.get('LOG_PASS', '')
+    if len(pw) < 8: sys.exit('LOG_PASS must hold the Log password (only for this command)')
+    acc = account(); salt = secrets.token_hex(24)
+    for name, text in (('LOG_SALT', salt), ('LOG_PASS_HASH', hashlib.sha256((salt + ':log:' + pw).encode()).hexdigest())):
+        r = call('PUT', f'/accounts/{acc}/workers/scripts/{SCRIPT}/secrets', {'name': name, 'text': text, 'type': 'secret_text'})
+        print(name + ':', r.get('success'), r.get('errors'))
+        if not r.get('success'): sys.exit(1)
+
 if __name__ == '__main__':
-    main('--first' in sys.argv)
+    if '--log-pass' in sys.argv: log_pass()
+    else: main('--first' in sys.argv)

@@ -11,7 +11,7 @@
 <link rel="icon" href="/favicon.ico">
 <link rel="preconnect" href="https://bookshelf.yhahn0128.workers.dev" crossorigin>
 <script>/* the list is asked for at once, before the type and the page's code come in (log.js takes it up) */
-(function () { var a = null, h = {}; try { a = localStorage.getItem('shelf:api'); var t = localStorage.getItem('log:token'); if (t) h.authorization = 'Bearer ' + t; } catch (e) {}
+(function () { var a = null, h = {}; try { a = localStorage.getItem('shelf:api'); var t = sessionStorage.getItem('log:token'); if (t) h.authorization = 'Bearer ' + t; } catch (e) {}
   a = (a || 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '');
   window.__LOG = { auth: !!h.authorization, list: fetch(a + '/api/log', { headers: h, cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }) }; })();</script>
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">

@@ -93,6 +93,7 @@ export default {
   // the hourly cron (deploy.py registers it): the daily self-check, the 위헌 법령 list, 행정심판 재결례 month by month
   async scheduled(event, env, ctx) {
     await cronRun(env, ctx, Number(event && event.scheduledTime) || Date.now());
+    await logPurge(env).catch(() => {});   // (the Log's trash: posts deleted more than three days ago)
   },
 };
 
@@ -1528,7 +1529,7 @@ async function triesOf(env, prefix) {
 }
 
 // one PIN, checked under the limits above: { ok: true, done } where done() clears this address's tries, or { res } (a refusal)
-async function checkPin(req, env, ctx, pinIn) {
+async function checkPin(req, env, ctx, pinIn, test) {   // (test: the check of what was typed; the PIN's by default)
   const now = Date.now();
   const addr = (await sha256hex(env.PEPPER + ':addr:' + (req.headers.get('cf-connecting-ip') || 'local'))).slice(0, 20);
   const mine = 'auth/try/' + addr + '/', every = 'auth/tryall/';
@@ -1560,7 +1561,7 @@ async function checkPin(req, env, ctx, pinIn) {
     }
   }
   const pin = String(pinIn || '');
-  const ok = /^\d{6}$/.test(pin) && sameHex(await sha256hex(env.PEPPER + ':' + pin), env.PIN_HASH);
+  const ok = test ? await test(pin) : /^\d{6}$/.test(pin) && sameHex(await sha256hex(env.PEPPER + ':' + pin), env.PIN_HASH);
   if (!ok) {
     const left = TRY_IP - recent.length;
     return { res: left > 0 ? err('pin', 401, { left }) : err('locked', 429, { left: 0, until: lockedUntil(recent) }) };
@@ -3225,11 +3226,46 @@ function logExcerpt(body) {
   return body.split('\n').filter((l) => l.trim() && !/^!\[[^\]]*\]\(img:/.test(l.trim())).join(' ').replace(/\s+/g, ' ').trim().slice(0, 140);
 }
 
-async function logOwner(req, env, ctx) {   // the owner's device, let in now (null for a reader, or a device in lock mode past its time)
-  if (!req.headers.get('authorization')) return null;
-  const dev = await authenticate(req, env, ctx);
-  if (!dev || dev.kind === 'inbox') return null;
-  return dev;
+// The Log's owner (12.11, the owner: "나 제외하고는 비밀번호"): only a session the Log's own password opened, kept for
+// LOG_TTL at most (a sign-in left on someone else's computer lapses by itself; the page keeps it only while its tab is open,
+// and 나가기 ends it at once). The 연구실 1502호 keys do not count here: the Log asks its own password every time it is written.
+const LOG_TTL = 3 * 3600e3, LOG_KEEP = 3 * 86400e3;
+async function logPurge(env, now = Date.now()) {   // the trash: posts past LOG_KEEP cleared away (on each visit to it, and hourly)
+  const l = await env.BUCKET.list({ prefix: 'log/trash/', limit: 500 }), old = [];
+  for (const ob of l.objects) {
+    const g = await env.BUCKET.get(ob.key); if (!g) continue;
+    const x = await g.json().catch(() => null);
+    if (!x || !(now - (x.gone || 0) < LOG_KEEP)) old.push(ob.key);
+  }
+  if (old.length) await deleteMany(env, old);
+}
+async function logOwner(req, env) {   // the session, or null for a reader (or a lapsed or ended session)
+  const h = req.headers.get('authorization') || '';
+  const t = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+  if (!/^[A-Za-z0-9_-]{30,64}$/.test(t)) return null;
+  const key = 'log/sessions/' + (await sha256hex(t));
+  const o = await env.BUCKET.get(key);
+  if (!o) return null;
+  const rec = await o.json().catch(() => null);
+  if (!rec || !(Date.now() < rec.exp)) return null;
+  return { ...rec, key, kind: 'log' };
+}
+async function logLogin(req, env, ctx) {
+  if (!env.LOG_PASS_HASH || !env.LOG_SALT) return err('not_configured', 503);
+  const body = await readJSON(req, 4096);
+  const pass = String(body.password || '');
+  if (!pass || pass.length > 200) return err('pin', 401, { left: null });
+  const c = await checkPin(req, env, ctx, pass, async (x) => sameHex(await sha256hex(env.LOG_SALT + ':log:' + x), env.LOG_PASS_HASH));
+  if (!c.ok) return c.res;
+  await c.done();
+  const now = Date.now(), t = token();
+  await env.BUCKET.put('log/sessions/' + (await sha256hex(t)), JSON.stringify({ created: now, exp: now + LOG_TTL }));
+  // (sessions that have lapsed are cleared away here, now and then)
+  const old = [];
+  const l = await env.BUCKET.list({ prefix: 'log/sessions/', limit: 200 });
+  for (const ob of l.objects) if (ob.uploaded && now - new Date(ob.uploaded).getTime() > LOG_TTL) old.push(ob.key);
+  if (old.length) { const w = deleteMany(env, old).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(w); else await w; }
+  return json({ token: t, ttl: LOG_TTL });
 }
 
 // (a reader's list is held in this isolate for half a minute, so it comes without a trip to the bucket; a write here clears it —
@@ -3237,14 +3273,19 @@ async function logOwner(req, env, ctx) {   // the owner's device, let in now (nu
 let logMemo = null;
 async function logUncache() { logMemo = null; }
 async function logRoute(req, env, ctx, p, m) {
+  if (p[2] === 'session' && p.length === 3) {
+    if (m === 'POST') return await logLogin(req, env, ctx);
+    if (m === 'DELETE') { const me = await logOwner(req, env); if (me) await env.BUCKET.delete(me.key); return json({ ok: true }); }
+    return err('method', 405);
+  }
   // reading: anyone
   if (m === 'GET' || m === 'HEAD') {
     if (p.length === 2) {
       const anon = !req.headers.get('authorization');
       if (anon && logMemo && Date.now() - logMemo.t < 30000) return json(logMemo.out);
-      const dev = await logOwner(req, env, ctx), owner = !!dev && !isLocked(dev);
+      const dev = await logOwner(req, env), owner = !!dev;
       const posts = (await logIndex(env)).filter((x) => owner || !x.private).sort(logSort).map(logPublic);
-      const out = { posts, owner, ...(dev && !owner ? { locked: true } : {}) };
+      const out = { posts, owner, ...(owner ? { exp: dev.exp } : {}) };
       if (anon && !dev) logMemo = { t: Date.now(), out };
       return json(out);
     }
@@ -3253,7 +3294,7 @@ async function logRoute(req, env, ctx, p, m) {
       const o = await env.BUCKET.get('log/posts/' + p[3] + '.json');
       if (!o) return err('not_found', 404);
       const post = await o.json();
-      if (post.private) { const dev = await logOwner(req, env, ctx); if (!dev || isLocked(dev)) return err('not_found', 404); }
+      if (post.private && !(await logOwner(req, env))) return err('not_found', 404);
       const { made, edited, ...rest } = post;
       return json({ post: rest });
     }
@@ -3265,13 +3306,39 @@ async function logRoute(req, env, ctx, p, m) {
       o.writeHttpMetadata(h);
       return new Response(m === 'HEAD' ? null : o.body, { headers: h });
     }
+    if (!(p[2] === 'trash' && p.length === 3)) return err('not_found', 404);
+  }
+  // writing (and the trash): the owner only, in a session the Log's password opened
+  const dev = await logOwner(req, env);
+  if (!dev) return err('auth', 401);
+  // 휴지통 (12.11, the owner): a post deleted is kept LOG_KEEP, then cleared away; until then it can be brought back
+  if (p[2] === 'trash') {
+    await logPurge(env);
+    if (p.length === 3 && m === 'GET') {
+      const out = [];
+      const l = await env.BUCKET.list({ prefix: 'log/trash/', limit: 500 });
+      for (const ob of l.objects) {
+        const g = await env.BUCKET.get(ob.key); if (!g) continue;
+        const x = await g.json().catch(() => null); if (!x) continue;
+        out.push({ id: x.id, title: x.title, date: x.date, cat: x.cat, private: !!x.private, gone: x.gone, until: x.gone + LOG_KEEP });
+      }
+      return json({ posts: out.sort((a, b) => b.gone - a.gone) });
+    }
+    if (p.length === 5 && LOG_ID.test(p[3]) && p[4] === 'restore' && m === 'POST') {
+      const tk = 'log/trash/' + p[3] + '.json', g = await env.BUCKET.get(tk);
+      if (!g) return err('not_found', 404);
+      const { gone, ...post } = await g.json();
+      await env.BUCKET.put('log/posts/' + post.id + '.json', JSON.stringify(post), { httpMetadata: { contentType: 'application/json' } });
+      const idx = (await logIndex(env)).filter((x) => x.id !== post.id);
+      idx.push({ id: post.id, date: post.date, title: post.title, cat: post.cat, cover: post.cover, excerpt: logExcerpt(post.body), private: post.private, made: post.made });
+      await env.BUCKET.put('log/index.json', JSON.stringify({ posts: idx.sort(logSort) }), { httpMetadata: { contentType: 'application/json' } });
+      await env.BUCKET.delete(tk);
+      await logUncache();
+      return json({ ok: true, id: post.id });
+    }
+    if (p.length === 4 && LOG_ID.test(p[3]) && m === 'DELETE') { await env.BUCKET.delete('log/trash/' + p[3] + '.json'); return json({ ok: true }); }
     return err('not_found', 404);
   }
-  // writing: the owner only
-  const dev = await authenticate(req, env, ctx);
-  if (!dev) return err('auth', 401);
-  if (dev.kind === 'inbox') return err('share_key_only', 403);
-  if (isLocked(dev)) return err('app_locked', 423);
   if (p[2] === 'img' && p.length === 3 && m === 'PUT') {
     const type = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(), ext = LOG_TYPES[type];
     if (!ext) return err('bad_type', 415);
@@ -3302,6 +3369,11 @@ async function logRoute(req, env, ctx, p, m) {
       return json({ ok: true, id });
     }
     if (m === 'DELETE') {
+      const o = await env.BUCKET.get(key);
+      if (o) {   // (to the trash first: kept LOG_KEEP)
+        const post = await o.json();
+        await env.BUCKET.put('log/trash/' + id + '.json', JSON.stringify({ ...post, gone: Date.now() }), { httpMetadata: { contentType: 'application/json' } });
+      }
       await env.BUCKET.delete(key);
       const idx = (await logIndex(env)).filter((x) => x.id !== id);
       await env.BUCKET.put('log/index.json', JSON.stringify({ posts: idx }), { httpMetadata: { contentType: 'application/json' } });
