@@ -22,6 +22,8 @@
 //   prefs.json                     a few choices kept across devices: the KCI papers set aside (관심 없음), the app's small
 //                                  choices (ui), the papers bookmarked (fav) — per key, newest wins
 //   auth/devices/<sha256(token)>   one small record per signed-in device
+//   log/index.json                 로그 (0128.kr/log/): every post's date, title, category, cover, a few words, private or not
+//   log/posts/<id>.json            one post (its text); log/img/<sha256 24 hex>.<ext> a picture in a post (as the device made it)
 //   auth/try/<addr>/<ms>-<r>       one sign-in try from one address (a hash of it), kept an hour unless the PIN was right
 //   auth/tryall/<ms>-<r>           the same try, among everyone's
 //   auth/known/<addr>              an address the right PIN came from (not slowed when many addresses try; see login)
@@ -128,6 +130,7 @@ async function route(req, env, ctx) {
   try {
     if (p[1] === 'login' && m === 'POST') return await login(req, env, ctx);
     if (p[1] === 'ping') return json({ ok: true, at: Date.now() });
+    if (p[1] === 'log') return await logRoute(req, env, ctx, p, m);   // 로그: anyone reads, the owner writes (its own check)
     const dev = await authenticate(req, env, ctx);
     if (!dev) return err('auth', 401);
     if (p[1] === 'unlock' && m === 'POST' && dev.kind !== 'inbox') return await unlock(req, env, ctx, dev);
@@ -3197,4 +3200,104 @@ async function putState(req, env) {
     return json(cur);
   }
   return err('busy', 409);
+}
+
+
+// ---------- 로그 (0128.kr/log/): the owner's own log, a blog. Anyone may read it; only the owner writes (a signed-in device of
+// the shelf, not in lock mode past its time). A post's date is the one the owner puts on it (any day; no time is kept or shown
+// with it); a private post is seen by the owner only. Pictures are made smaller on the device before they come up ----------
+const LOG_ID = /^[a-z0-9]{10}$/;
+const LOG_IMG = /^[0-9a-f]{24}\.(jpg|webp|png|gif)$/;
+const LOG_TYPES = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/png': 'png', 'image/gif': 'gif' };
+const LOG_IMG_MAX = 8 * 1024 * 1024;
+const logDate = (d) => typeof d === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d);
+const logText = (v, max) => String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, max);
+
+async function logIndex(env) {
+  const o = await env.BUCKET.get('log/index.json');
+  if (!o) return [];
+  try { const v = await o.json(); return Array.isArray(v.posts) ? v.posts : []; } catch { return []; }
+}
+const logSort = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.made || 0) - (a.made || 0));
+// what a reader is sent of an entry: no times (the owner's date only)
+const logPublic = (x) => ({ id: x.id, date: x.date, title: x.title, cat: x.cat, cover: x.cover || '', excerpt: x.excerpt || '', ...(x.private ? { private: true } : {}) });
+function logExcerpt(body) {
+  return body.split('\n').filter((l) => l.trim() && !/^!\[[^\]]*\]\(img:/.test(l.trim())).join(' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+}
+
+async function logOwner(req, env, ctx) {   // the owner's device, let in now (null for a reader, or a device in lock mode past its time)
+  if (!req.headers.get('authorization')) return null;
+  const dev = await authenticate(req, env, ctx);
+  if (!dev || dev.kind === 'inbox') return null;
+  return dev;
+}
+
+async function logRoute(req, env, ctx, p, m) {
+  // reading: anyone
+  if (m === 'GET' || m === 'HEAD') {
+    if (p.length === 2) {
+      const dev = await logOwner(req, env, ctx), owner = !!dev && !isLocked(dev);
+      const posts = (await logIndex(env)).filter((x) => owner || !x.private).sort(logSort).map(logPublic);
+      return json({ posts, owner, ...(dev && !owner ? { locked: true } : {}) });
+    }
+    if (p[2] === 'p' && p.length === 4) {
+      if (!LOG_ID.test(p[3])) return err('bad_id', 400);
+      const o = await env.BUCKET.get('log/posts/' + p[3] + '.json');
+      if (!o) return err('not_found', 404);
+      const post = await o.json();
+      if (post.private) { const dev = await logOwner(req, env, ctx); if (!dev || isLocked(dev)) return err('not_found', 404); }
+      const { made, edited, ...rest } = post;
+      return json({ post: rest });
+    }
+    if (p[2] === 'img' && p.length === 4) {
+      if (!LOG_IMG.test(p[3])) return err('bad_id', 400);
+      const o = await env.BUCKET.get('log/img/' + p[3]);
+      if (!o) return err('not_found', 404);
+      const h = new Headers({ 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' });
+      o.writeHttpMetadata(h);
+      return new Response(m === 'HEAD' ? null : o.body, { headers: h });
+    }
+    return err('not_found', 404);
+  }
+  // writing: the owner only
+  const dev = await authenticate(req, env, ctx);
+  if (!dev) return err('auth', 401);
+  if (dev.kind === 'inbox') return err('share_key_only', 403);
+  if (isLocked(dev)) return err('app_locked', 423);
+  if (p[2] === 'img' && p.length === 3 && m === 'PUT') {
+    const type = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(), ext = LOG_TYPES[type];
+    if (!ext) return err('bad_type', 415);
+    const len = Number(req.headers.get('content-length') || 0);
+    if (len > LOG_IMG_MAX) return err('too_large', 413);
+    const bytes = new Uint8Array(await req.arrayBuffer());
+    if (!bytes.length) return err('empty', 400);
+    if (bytes.length > LOG_IMG_MAX) return err('too_large', 413);
+    const key = (await sha256hex(bytes)).slice(0, 24) + '.' + ext;
+    if (!(await env.BUCKET.head('log/img/' + key))) await env.BUCKET.put('log/img/' + key, bytes, { httpMetadata: { contentType: type } });
+    return json({ key });
+  }
+  if (p[2] === 'p' && p.length === 4 && LOG_ID.test(p[3])) {
+    const id = p[3], key = 'log/posts/' + id + '.json';
+    if (m === 'PUT') {
+      const b = await readJSON(req, 512 * 1024);
+      const title = logText(b.title, 200).replace(/\n/g, ' ').trim(), body = logText(b.body, 200000), cat = logText(b.cat, 30).replace(/\n/g, ' ').trim();
+      if (!title) return err('no_title', 400);
+      if (!logDate(b.date)) return err('bad_date', 400);
+      const cover = typeof b.cover === 'string' && LOG_IMG.test(b.cover) ? b.cover : '';
+      const old = await env.BUCKET.get(key), prev = old ? await old.json() : null, now = Date.now();
+      const post = { id, date: b.date, title, cat, body, cover, private: b.private === true, made: (prev && prev.made) || now, edited: now };
+      await env.BUCKET.put(key, JSON.stringify(post), { httpMetadata: { contentType: 'application/json' } });
+      const idx = (await logIndex(env)).filter((x) => x.id !== id);
+      idx.push({ id, date: post.date, title, cat, cover, excerpt: logExcerpt(body), private: post.private, made: post.made });
+      await env.BUCKET.put('log/index.json', JSON.stringify({ posts: idx.sort(logSort) }), { httpMetadata: { contentType: 'application/json' } });
+      return json({ ok: true, id });
+    }
+    if (m === 'DELETE') {
+      await env.BUCKET.delete(key);
+      const idx = (await logIndex(env)).filter((x) => x.id !== id);
+      await env.BUCKET.put('log/index.json', JSON.stringify({ posts: idx }), { httpMetadata: { contentType: 'application/json' } });
+      return json({ ok: true });
+    }
+  }
+  return err('not_found', 404);
 }

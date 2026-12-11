@@ -70,6 +70,8 @@
     rv('.edu, [id$="affiliation"] .rows', 'rv-tl');
     rv('section:not([id$="affiliation"]) > ol.rows', 'rv-cas');
     rv('.courses', 'rv-crs');
+    // (a link reached by the keyboard while its part has not yet come in: the part is shown at once, never focus on the unseen)
+    document.addEventListener('focusin', function (e) { var r = e.target.closest && e.target.closest('.rv:not(.in)'); if (r) show(r, true); });
     document.querySelectorAll('.rv-tl').forEach(function (l) { Array.prototype.forEach.call(l.children, function (li, i) { li.style.setProperty('--d', (0.15 + i * 0.22).toFixed(2) + 's'); }); });
     // (the figures to count: each number set in a box of its final width, so nothing beside it moves while it counts)
     document.querySelectorAll('.courses-when .nw').forEach(function (n) {
@@ -101,7 +103,7 @@
     var view = views[k];
     var bar = view.querySelector('.nav-links');
     var toc = view.querySelector('.toc');
-    var links = Array.prototype.slice.call(view.querySelectorAll('.nav-links a, .toc a'));
+    var links = Array.prototype.slice.call(view.querySelectorAll('.nav-links a:not(.nav-ext), .toc a:not(.nav-ext)'));  // (로그 is a page of its own: a plain link)
     var ids = [];
     links.forEach(function (a) { var id = a.getAttribute('href').slice(1); if (ids.indexOf(id) === -1) ids.push(id); });
     var spy = { view: view, bar: bar, toc: toc, marker: view.querySelector('.toc-mark'), links: links, ids: ids, current: undefined, lockUntil: 0 };
@@ -229,7 +231,7 @@
   }
 
   function switchTo(lang) {
-    var from = visibleView(), at = anchor(from);
+    var from = visibleView(), at = anchor(from), kb = document.activeElement && from.contains(document.activeElement) && document.activeElement.classList.contains('lang-btn');
     var blk = from.querySelectorAll(BLOCKS)[at.i], card = blk && blk.closest && blk.closest('.card');
     var tid = card && card.id ? twinId(card.id, lang) : '';
     setLang(lang, true, tid && document.getElementById(tid) ? tid : '');  // (the bucket list has no English twin)
@@ -243,6 +245,8 @@
     if (twin) window.scrollTo(0, twin.getBoundingClientRect().top + window.scrollY - at.top);
     root.style.scrollBehavior = prev;
     update();
+    // (the button pressed is in the page now hidden: the keyboard's place goes to the same button in the page shown)
+    if (kb) { var lb = view.querySelector('.lang-btn'); if (lb) lb.focus({ preventScroll: true }); }
   }
 
   buttons.forEach(function (b) {
@@ -624,7 +628,16 @@
         try { var u = new URL(location.href); u.hash = '#' + twin.id; history.replaceState(null, '', u.toString()); } catch (e) {}
       } else if (target && !shown.contains(target)) target = null;
     }
-    if (target) { showNow(target); requestAnimationFrame(function () { target.scrollIntoView(); revealInView(visibleView()); }); }
+    if (target) {
+      showNow(target); requestAnimationFrame(function () { target.scrollIntoView(); revealInView(visibleView()); });
+      // (the page still settles after the first frame: the fonts come in and the lines above are set again, and the section
+      // drifts away from the top. It is brought back each time, until the reader scrolls on their own)
+      var moved = false, own = function () { moved = true; };
+      ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (e) { window.addEventListener(e, own, { once: true, passive: true }); });
+      var again = function () { if (!moved) { var b = root.style.scrollBehavior; root.style.scrollBehavior = 'auto'; target.scrollIntoView(); root.style.scrollBehavior = b; } };
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { requestAnimationFrame(again); });
+      window.addEventListener('load', function () { requestAnimationFrame(again); setTimeout(again, 400); setTimeout(again, 1200); });
+    }
   }
 
   var ticking = false, still = 0;
@@ -778,7 +791,8 @@
         c.classList.toggle('eol', !!(b && b.top > a[a.length - 1].top + 4));
       });
       by.querySelectorAll('.dot').forEach(function (d) {
-        var nx = d.parentElement.nextElementSibling, a = d.getBoundingClientRect(), b = nx && nx.getClientRects()[0];
+        var nx = d.parentElement.nextElementSibling; while (nx && nx.tagName === 'BR') nx = nx.nextElementSibling;  // (a break made before the pages: the item after it)
+        var a = d.getBoundingClientRect(), b = nx && nx.getClientRects()[0];
         d.classList.toggle('eol', !!(b && b.top > a.top + 4));
       });
     }
@@ -1084,7 +1098,49 @@
       }
       unjoin(by);
     }
+    // (12.11, the owner: a title, a school's name, a venue line of two lines or more is set justified, its last line flush left:
+    // once every break is made, each line above the last has its word spaces opened just enough to reach the right edge. A
+    // line that would open them wide, more than 0.2em a space, a gap the eye sees, keeps its ragged edge instead)
+    var JUST = SEL + ', .sub-line, #view-en .edu-school', JW = 0.2;
+    function unjust(box) {
+      box.querySelectorAll('span.jw').forEach(function (s) { var par = s.parentNode; par.replaceChild(document.createTextNode(s.textContent), s); par.normalize(); });
+    }
+    function just(el) {
+      if (!el.offsetParent || !/^(block|list-item|flow-root)$/.test(getComputedStyle(el).display)) return;
+      var cs = getComputedStyle(el); if (cs.textAlign !== 'start' && cs.textAlign !== 'left') return;
+      var er = el.getBoundingClientRect(), edge = er.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth), fs = parseFloat(cs.fontSize);
+      // every word with its place, and the space before it (where it is a space of the same text: a word just after a tag has none)
+      var ws = [], tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g, rg = document.createRange();
+      while ((n = tw.nextNode())) { if (n.parentElement.closest('.vh')) continue;
+        for (re.lastIndex = 0; (m = re.exec(n.data));) {
+          rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
+          var rs = [].filter.call(rg.getClientRects(), function (q) { return q.width; }); if (!rs.length) continue;
+          ws.push({ n: n, i: m.index, sp: m.index > 0 && /[ \u00a0]/.test(n.data[m.index - 1]), a: rs[0], z: rs[rs.length - 1] });
+        } }
+      var ls = [];
+      ws.forEach(function (w) { var l = ls[ls.length - 1], p = l && l[l.length - 1];
+        if (l && w.a.top < p.z.top + p.z.height / 2 && Math.abs(w.a.top - p.z.top) < p.z.height / 2) l.push(w); else ls.push([w]); });
+      if (ls.length < 2) return;
+      var todo = [];
+      for (var i = 0; i < ls.length - 1; i++) {
+        var l = ls[i], gaps = l.slice(1).filter(function (w) { return w.sp; }); if (!gaps.length) continue;
+        var slack = edge - l[l.length - 1].z.right - 0.5; if (slack <= 0.5) continue;
+        var per = slack / gaps.length; if (per > JW * fs) continue;
+        gaps.forEach(function (w) { todo.push([w, per]); });
+      }
+      if (!todo.length) return;
+      // (each space wrapped where it stands, from the last back, so the places of those before it do not move)
+      todo.sort(function (a, b) { return a[0].n === b[0].n ? b[0].i - a[0].i : (a[0].n.compareDocumentPosition(b[0].n) & 4 ? 1 : -1); });
+      var n0 = ls.length;
+      todo.forEach(function (t) {
+        var w = t[0], sp = w.n.splitText(w.i - 1); sp.splitText(1);
+        var s = document.createElement('span'); s.className = 'jw'; s.style.wordSpacing = t[1].toFixed(2) + 'px';
+        sp.parentNode.insertBefore(s, sp); s.appendChild(sp);
+      });
+      if (lines(el).length !== n0) unjust(el);  // (a line that would not keep its words, a fraction of a pixel over: left as it was)
+    }
     function run(box) {
+      unjust(box);  // (first of all: the spaces back in their own text, so every place the breaks below remember is whole again)
       unbreak(box); unglue(box); unjoin(box);  // (breaks first: a text node split for a break is whole again before its glued space is undone)
       box.querySelectorAll(SEL).forEach(fit);
       box.querySelectorAll('.by > .jv').forEach(fitJv);
@@ -1094,6 +1150,7 @@
         if (!t.offsetParent) return; var en = !!t.closest('#view-en'), ls = lines(t);
         if (lonely(ls) || en && ls.length > 1) brk(t, en ? 1 : 2); });
       box.querySelectorAll(META).forEach(function (m) { brk(m, undefined, !!m.style.fontSize); }); box.querySelectorAll('.by').forEach(joinBy); box.querySelectorAll('.by, .by > .ab').forEach(seps);  // (not forEach(brk): its index would land in maxK)
+      box.querySelectorAll(JUST).forEach(just);
     }
     var boxes = [].slice.call(document.querySelectorAll('.stack'));
     if (!boxes.length) return;

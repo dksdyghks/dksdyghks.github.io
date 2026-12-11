@@ -532,12 +532,15 @@ def view(lang):
     w('</div></div><div class="hero-fade" aria-hidden="true"></div></header>')
 
     # the menu: a row of tabs (data-t: the word again, for the width it takes when its tab is on; see style.css)
+    # 로그 (0128.kr/log/, 12.11): a page of its own, not a part of this one: in the Korean menu only, last (script.js leaves it
+    # out of the section marking)
+    LOG_TAB = '<a class="nav-ext" href="/log/" data-t="로그">로그</a>' if ko else ''
     w(f'<nav class="nav" aria-label="{L["contents"]}"><div class="nav-in"><div class="nav-links">' +
-      ''.join(f'<a href="#{sid(k)}" data-t="{e(t)}">{e(t)}</a>' for k, t in nav) + '</div></div></nav>')
+      ''.join(f'<a href="#{sid(k)}" data-t="{e(t)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + '</div></div></nav>')
 
     w(f'<main class="main" id="{sid("main")}"><div class="layout">')
     w(f'<aside class="toc-col"><nav class="toc" aria-label="{L["contents"]}"><span class="toc-mark" aria-hidden="true"></span>' +
-      ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + '</nav></aside>')
+      ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + '</nav></aside>')
     w('<div class="stack">')
 
     def card(key, body, n=None, aside=''):
@@ -737,7 +740,7 @@ def view(lang):
     w('</div></div>')
     # the page ends with the email address, quietly: Contact, which a first tap turns into the address (script.js); a tap on
     # the address then writes to it
-    w(f'<footer class="foot">{FOOT_ART.replace("ft-", "ft-k" if ko else "ft-e")}<a class="mail-foot" href="mailto:{MAIL}" aria-label="{mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a></footer>')
+    w(f'<footer class="foot">{FOOT_ART.replace("ft-", "ft-k" if ko else "ft-e")}<a class="mail-foot" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a></footer>')
     w('</main>')
     top_lbl = '맨 위로' if ko else 'Back to top'
     w(f'<div class="fabs"><button type="button" class="top-fab" aria-label="{top_lbl}" title="{top_lbl}">{ROCKET}</button></div>')  # only the launcher floats; the language switch stays at the top
@@ -969,6 +972,20 @@ for app, out in (('psat', 'psat'), ('shelf', '1502')):
     for sub in (p for p in src.iterdir() if p.is_dir() and not p.name.startswith(('_', '.'))):  # fixed-version third-party code, if any
         shutil.copytree(sub, dst / sub.name)
     print('copied', app, len(files), 'files, version', ver)
+# 로그 (0128.kr/log/): its page, styles and script, each asked for with ?v=<version> so a new one is never mixed with an old
+_lsrc, _ldst = Path('/home/user/yohan-ahn/log'), Path('/home/user/dksdyghks.github.io/log')
+if _lsrc.exists():
+    if _ldst.exists():
+        shutil.rmtree(_ldst)
+    _ldst.mkdir(parents=True)
+    _lfiles = sorted(q for q in _lsrc.iterdir() if q.is_file())
+    _lver = hashlib.sha256(b''.join(q.read_bytes() for q in _lfiles)).hexdigest()[:10]
+    for q in _lfiles:
+        if q.suffix == '.html':
+            (_ldst / q.name).write_text(q.read_text().replace('__V__', _lver))
+        else:
+            shutil.copy2(q, _ldst / q.name)
+    print('copied log', len(_lfiles), 'files, version', _lver)
 # 연구실 1502호 moved from 0128.kr/shelf/ to 0128.kr/1502/ (2026-12). The old address keeps a page that goes on to the new one
 # (with whatever followed it: ?…#…) and a service worker that, on a device where the app was opened before, unregisters the
 # old one and takes its open windows to the new address. Its saved copies are left: the new worker (same names) tidies them.
@@ -1029,7 +1046,7 @@ if (sdst / 'logos').exists():
 shutil.copytree(Path('/home/user/yohan-ahn/logos'), sdst / 'logos')
 if (sdst / 'yoai').exists():  # YO아이 was closed: its sources are no longer kept
     shutil.rmtree(sdst / 'yoai')
-for app in ('psat', 'shelf', 'shelf-server', 'shelf-icon'):
+for app in ('psat', 'shelf', 'shelf-server', 'shelf-icon', 'log'):
     if (sdst / app).exists():
         shutil.rmtree(sdst / app)
     # 연구실 책장's third-party code (vendor/: pdf.js, pdf-lib) and its index of the courts' judgments (prec/, made by

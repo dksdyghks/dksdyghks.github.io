@@ -1525,7 +1525,7 @@ html { overflow-x: clip; }
 
 /* 부산, 대한민국 (the Korean page, on a phone only; 12.11, the owner): under the names, above the rule over the fields; a
    line pin in the words' colour */
-.home-line { display: none; }
+#view-ko .home-line { display: none; }  /* (12.11: not beside the larger photo either, where it ran into the rule over the fields) */
 @media (max-width: 760.98px) {
   #view-ko .hero .home-line { display: flex; align-items: center; gap: 6px; margin: 24px 0 0; padding: 0; font-size: 0.8125rem; line-height: 1.4;
     letter-spacing: 0; color: rgba(255, 255, 255, 0.86); white-space: nowrap; text-shadow: 0 1px 2px rgb(4 9 20 / 0.6), 0 0 14px rgb(4 9 20 / 0.45); }
