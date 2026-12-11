@@ -1338,7 +1338,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 
 /* ---------- the hero's backdrop, sharp (12.11, the owner: "high-resolution, yet it looks low"): no blur at all, the photo at
    full size and a high quality (make_hero.py); only the veil over it keeps the words clear ---------- */
-.hero-bg::before { filter: saturate(0.9); }
+.hero-bg::before { filter: contrast(1.06); }  /* (sharper still, 12.11, the owner: the veil a step lighter, a touch more contrast) */
 @media print { .hero-bg::before { filter: none; } }
 
 /* ---------- snow on both pages (12.11, the owner): the falling snow is script.js's (.page-snow); the settled snow only at the
@@ -1366,9 +1366,9 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
    brighter; the portrait keeps a fine light line round it, so it stands off the forest rather than melting into it ---------- */
 .hero-bg::before {
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--hero) 70%, transparent) 0%, color-mix(in srgb, var(--hero) 48%, transparent) 50%,
-      color-mix(in srgb, var(--hero) 26%, transparent) 100%),
-    linear-gradient(180deg, color-mix(in srgb, var(--hero) 10%, transparent), color-mix(in srgb, var(--hero) 34%, transparent)),
+    linear-gradient(90deg, color-mix(in srgb, var(--hero) 62%, transparent) 0%, color-mix(in srgb, var(--hero) 36%, transparent) 50%,
+      color-mix(in srgb, var(--hero) 14%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hero) 4%, transparent), color-mix(in srgb, var(--hero) 26%, transparent)),
     var(--hero-photo) 50% 54% / cover no-repeat,
     var(--hero);
 }
@@ -1376,7 +1376,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (max-width: 760px) {
   .hero-bg::before {
     background:
-      linear-gradient(180deg, color-mix(in srgb, var(--hero) 48%, transparent), color-mix(in srgb, var(--hero) 62%, transparent)),
+      linear-gradient(180deg, color-mix(in srgb, var(--hero) 40%, transparent), color-mix(in srgb, var(--hero) 54%, transparent)),
       var(--hero-photo) 62% 50% / cover no-repeat,
       var(--hero);
   }

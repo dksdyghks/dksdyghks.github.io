@@ -10,7 +10,7 @@ hero.json records the names; build.py reads it. Run once after changing hero-src
 """
 import hashlib, io, json
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageFilter
 
 HERE = Path(__file__).parent
 OUT = Path('/home/user/dksdyghks.github.io/img')
@@ -21,6 +21,8 @@ names = {}
 for key, width, q, name in (('w', 2000, 86, 'hero-src-wide.jpg'), ('s', 1400, 84, 'hero-src.jpg')):
     src = Image.open(HERE / name).convert('RGB')
     im = src if src.size[0] == width else src.resize((width, round(width * src.size[1] / src.size[0])), Image.LANCZOS)
+    # sharpened as far as it stays clean (12.11, the owner: "as sharp as it goes"; a stronger pass turned the needles gritty)
+    im = im.filter(ImageFilter.UnsharpMask(radius=1.6 if width >= 2000 else 1.3, percent=160 if width >= 2000 else 150, threshold=3))
     buf = io.BytesIO(); im.save(buf, 'JPEG', quality=q, optimize=True, progressive=True)
     data = buf.getvalue()
     names[key] = f'hero-{hashlib.sha256(data).hexdigest()[:8]}-{key}.jpg'
