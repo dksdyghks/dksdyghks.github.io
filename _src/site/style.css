@@ -1361,7 +1361,12 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 12'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23E4EAF3'/%3E%3C/linearGradient%3E%3Cpath fill='url(%23g)' d='M0 12C14 11.6 24 10.6 36 9.2 46 8 52 6 62 5.6 72 5.2 78 7.4 88 7.2 100 7 106 3.2 120 2.8 134 2.4 140 6.2 152 6.4 162 6.6 168 4.6 178 4.8 190 5 196 8.4 208 9.8 220 11.2 230 11.7 240 12z'/%3E%3C/svg%3E") no-repeat 0 100% / 100% 100%;
   filter: drop-shadow(0 0 0.5px rgb(70 85 110 / 0.45)) drop-shadow(0 1px 1px rgb(40 50 70 / 0.25)); }
 @media (max-width: 760px) { #en-welcome + .card::before { top: -10px; width: 200px; height: 10px; } }
-@media print { .page-snow, #en-welcome .h::before, #en-welcome + .card::before { display: none; } }
+/* (the Korean page: its snow settles at the foot of the page instead, a drift along the bottom, the owner's, 12.11) */
+#view-ko .foot::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 100vw; height: 30px; transform: translateX(-50%); pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 30' preserveAspectRatio='none'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='1' stop-color='%23E6ECF5' stop-opacity='.96'/%3E%3C/linearGradient%3E%3Cpath fill='url(%23g)' d='M0 30V19c22-7 44-9 70-5s46 6 70 0 52-11 82-6 50 9 78 7 46-9 74-10 50 4 66 9 26 4 40 1v15z'/%3E%3C/svg%3E") repeat-x 0 100% / 480px 30px;
+  opacity: 0.9; }
+@media (max-width: 760px) { #view-ko .foot::after { height: 22px; background-size: 360px 22px; } }
+@media print { .page-snow, #en-welcome .h::before, #en-welcome + .card::before, #view-ko .foot::after { display: none; } }
 
 /* ---------- the hero, one height in both languages (12.11, the owner): on a phone the English fields are set smaller (to fit
    one line), so their lines were shorter and the English hero 5px lower than the Korean; the label and the fields now keep
