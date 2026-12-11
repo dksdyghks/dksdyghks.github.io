@@ -616,40 +616,33 @@
       if (PHONE.matches && n === 2 && !sd && el.matches(LIST)) {
         // a title of two lines that a size a little smaller sets on one line is set so (a hair tighter too, no more: a title
         // made smaller and squeezed hard reads cramped)
-        el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
-        for (s = Math.floor(room(el) / natural(el) * 1000) / 1000, a = 0; a < 3 && s >= lo; a++, s -= 0.005) {
-          el.style.fontSize = (fs * s).toFixed(2) + 'px';
-          if (lines(el).length === 1) return;
-        }
-        // (12.10, the owner: a short title is not left on two lines for want of a hair: at the smallest size allowed, the
-        // letters a little closer, up to 0.035em in English, 0.04em in Korean, before it is given two lines)
-        el.style.fontSize = '';
-        for (var t2 = 0.015; t2 <= (en ? 0.035 : 0.04) + 1e-9; t2 += 0.005) {
-          el.style.letterSpacing = (base - t2).toFixed(3) + 'em';
-          for (s = Math.max(lo, Math.floor(room(el) / natural(el) * 1000) / 1000); s >= lo; s -= 0.005) {
-            el.style.fontSize = (fs * s).toFixed(2) + 'px';
+        // (12.11, the owner: as one as can be: a title smaller than the rest is set at one size only, 92%, never anything
+        // between, so a list's titles come in two sizes; the letters a little closer where that size alone falls short, up to
+        // 0.035em in English, 0.04em in Korean, before it is given two lines)
+        if (lo <= CAP + 1e-9) {
+          el.style.fontSize = (fs * CAP).toFixed(2) + 'px';
+          for (var t2 = 0.01; t2 <= (en ? 0.035 : 0.04) + 1e-9; t2 += 0.005) {
+            el.style.letterSpacing = (base - t2).toFixed(3) + 'em';
             if (lines(el).length === 1) return;
-            if (s - 0.005 < lo) break;
           }
-          el.style.fontSize = '';
         }
         el.style.letterSpacing = ''; el.style.fontSize = '';
         // where it cannot, a word that only just misses the first line is brought up to it, a hair smaller (down to 96%):
         // the first line runs full rather than stop short ("…헌법재판소의 해석과 | 일본 사례", not "…헌법재판소의 | 해석과 일본 사례")
         if (!en) {
           var w0 = ls[0].split(' ').length;
-          el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
-          for (s = 0.995; s >= 0.96; s -= 0.005) {
-            el.style.fontSize = (fs * s).toFixed(2) + 'px';
-            var l2 = lines(el); if (l2.length === 2 && l2[0].split(' ').length > w0) { if (lonely(l2)) s = 0; break; }
+          // (at its own size, the letters closer, as the steps above: 12.11, one size for every title that keeps its two lines)
+          for (s = 0.02; s <= 0.04 + 1e-9; s += 0.005) {
+            el.style.letterSpacing = (base - s).toFixed(3) + 'em';
+            var l2 = lines(el); if (l2.length === 2 && l2[0].split(' ').length > w0) { if (lonely(l2)) s = 1; break; }
           }
-          if (s < 0.96) { el.style.letterSpacing = ''; el.style.fontSize = ''; } else ls = lines(el);
+          if (s > 0.04 + 1e-9) el.style.letterSpacing = ''; else ls = lines(el);
         }
       }
       if (PHONE.matches && sd && el.matches(LIST) && lines(el).length - lines(sd).length === 2) {
         // a title over a subtitle's line, in two lines that a size a little smaller sets in one, is set so (its subtitle with it)
         el.style.letterSpacing = (base - 0.01).toFixed(3) + 'em';
-        for (s = 0.995; s >= lo && lines(el).length - lines(sd).length > 1; s -= 0.005) el.style.fontSize = (fs * s).toFixed(2) + 'px';
+        if (lo <= CAP + 1e-9) el.style.fontSize = (fs * CAP).toFixed(2) + 'px';
         if (lines(el).length - lines(sd).length > 1) { el.style.letterSpacing = ''; el.style.fontSize = ''; }
       }
       if (sd && lines(sd).length > 1) {
@@ -730,10 +723,11 @@
       var quad = el.matches(SEL + ', .edu-school, .bk-paper') && !!el.closest('#view-en');
       // an English title may also be set a hair smaller (97%) where that lets it break by its sense, or saves a line
       var fs0 = el.style.fontSize, sz = function (f) { el.style.fontSize = f === 1 ? fs0 : (fs * f) + 'px'; };
-      var vars = quad ? [[0, 1, 0], [1, 1, 0.4], [0, 0.97, 1.2], [1, 0.97, 1.6]] : [];
+      var vars = quad ? (PHONE.matches && el.matches(LIST) ? [[0, 1, 0], [1, 1, 0.4]] : [[0, 1, 0], [1, 1, 0.4], [0, 0.97, 1.2], [1, 0.97, 1.6]]) : [];
       // (and on a phone a list title of three lines or more down to 93%, only where that saves a line: three lines of a few words
       // each read as broken where two full ones fit. Priced high, so a size as above wins wherever it takes as few lines)
-      if (quad && PHONE.matches && n0 >= 3 && el.matches(LIST)) vars.push([1, 0.95, 40, 1], [1, 0.93, 41, 1]);
+      // (12.11: at the one smaller size a list title has, 92%, never a size between; a phone's list titles come in two sizes)
+      if (quad && PHONE.matches && n0 >= 3 && el.matches(LIST) && !el.style.fontSize) vars.push([1, CAP, 40, 1], [2, CAP, 41, 1]);
       if (!quad) for (k = 0; k <= (maxK === undefined ? 2 : maxK); k++) vars.push([k, 1, 0.4 * k]);
       // (a title with a proper name in it, "National Election Commission", is also planned keeping the name whole, which may
       // take one line more; that plan is taken where the other would part the name)
