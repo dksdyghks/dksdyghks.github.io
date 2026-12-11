@@ -276,17 +276,16 @@ LABELS = {
 # the small English line over each Korean section title
 # the English page's welcome, under the menu and before Education (the Korean page has none)
 WELCOME_EN = [
-    'In 1847 the Prussian jurist Julius von Kirchmann declared legal scholarship worthless as a science, warning that three '
-    'corrective words from the legislator could turn entire libraries into waste paper. In his view, jurists were '
-    'condemned to chase legislation they could never catch. I have always read his remark the other way around. The worth '
-    'of the discipline lies not in chasing legislation but in going ahead of it to find the words that ought to change. '
-    'If amending three words would make the world better for the people I love, I would gladly see the libraries go. '
-    'Finding those words and seeing them amended is the purpose of my research.',
-    'I spent much of my childhood outside Korea in places such as Australia, China, Kenya and the United States. '
-    'Those years taught me that societies can address a shared problem in very different '
-    'ways, a lesson that still shapes how I read the law comparatively. I now live in Busan, though I remain an avid traveler: '
-    'most academic breaks find me abroad. Born in the winter of 1997, I have loved the season ever since (as you may already have guessed). ☃️',
-    'For more about me, please see the sections below.',
+    'In 1847, the Prussian jurist Julius von Kirchmann declared legal scholarship worthless as a science, observing that '
+    'three corrective words from the legislator could turn entire libraries into waste paper. I have always read his remark '
+    'the other way around. Legal scholarship is at its best when it helps bring about the very reforms that render its own '
+    'findings obsolete. If changing three words could make the world better for the people I love, I would gladly see the '
+    'libraries go. Finding those words and working toward their amendment is the purpose of my research.',
+    'I spent much of my childhood outside Korea, living in countries including Australia, China, Kenya, and the United States. '
+    'Those years taught me how differently societies can respond to the same problem, a lesson that still informs my '
+    'comparative approach to law. I now live in Busan and remain an avid traveler: most academic breaks find me abroad. '
+    'Born in the winter of 1997, I have loved snow ever since (as you may already have guessed). ☃️',
+    'You can find more about me in the sections below.',
 ]
 
 
@@ -295,10 +294,10 @@ def tie_lines(t):
     before: on a phone's short line, tied to it, the three words leave wide spaces behind them), "Kirchmann" may break
     where the name is made ("Kirch-mann"), and a paragraph's last line never holds one word alone (the
     snowman goes with the word before it, never on a line of its own); the closing line, where it must break, keeps
-    "please see the sections below." whole"""
-    t = t.replace('United States', 'United\u00a0States')
+    "in the sections below." whole"""
+    pass  # (United States may part: 12.11)
     t = t.replace('Kirchmann', 'Kirch\u00admann')
-    t = t.replace('please see the sections below.', 'please\u00a0see\u00a0the\u00a0sections\u00a0below.')
+    t = t.replace('in the sections below.', 'in\u00a0the\u00a0sections\u00a0below.')
     head, tail = t.rsplit(' ', 1)
     return t if '\u00a0' in tail else head + '\u00a0' + tail
 

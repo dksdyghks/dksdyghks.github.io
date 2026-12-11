@@ -723,10 +723,12 @@
       var quad = el.matches(SEL + ', .edu-school, .bk-paper') && !!el.closest('#view-en');
       // an English title may also be set a hair smaller (97%) where that lets it break by its sense, or saves a line
       var fs0 = el.style.fontSize, sz = function (f) { el.style.fontSize = f === 1 ? fs0 : (fs * f) + 'px'; };
-      var vars = quad ? (PHONE.matches && el.matches(LIST) ? [[0, 1, 0], [1, 1, 0.4]] : [[0, 1, 0], [1, 1, 0.4], [0, 0.97, 1.2], [1, 0.97, 1.6]]) : [];
+      var vars = quad ? (PHONE.matches && el.matches(LIST) ? [[0, 1, 0], [1, 1, 0.4], [2, 1, 1.2], [3, 1, 2.4]] : [[0, 1, 0], [1, 1, 0.4], [0, 0.97, 1.2], [1, 0.97, 1.6]]) : [];
       // (and on a phone a list title of three lines or more down to 93%, only where that saves a line: three lines of a few words
       // each read as broken where two full ones fit. Priced high, so a size as above wins wherever it takes as few lines)
-      // (12.11: at the one smaller size a list title has, 92%, never a size between; a phone's list titles come in two sizes)
+      // (12.11: at the one smaller size a list title has, 92%, never a size between; a phone's list titles come in two sizes.
+      // At its own size, a phone's list title may be set up to 0.03em tighter, where that brings a word up to fill the line:
+      // "…Independence and Authority | Control of…", the owner's)
       if (quad && PHONE.matches && n0 >= 3 && el.matches(LIST) && !el.style.fontSize) vars.push([1, CAP, 40, 1], [2, CAP, 41, 1]);
       if (!quad) for (k = 0; k <= (maxK === undefined ? 2 : maxK); k++) vars.push([k, 1, 0.4 * k]);
       // (a title with a proper name in it, "National Election Commission", is also planned keeping the name whole, which may

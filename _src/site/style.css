@@ -1292,7 +1292,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
    16px on 24 (18 on 27 on a wide screen), tracked +0.5px; its closing note on one line on a phone, untracked and its word
    spaces a little narrower, set smaller where the screen is too narrow for it (14px on a 384px phone, 16 from 430) */
 #view-en .welcome { font-family: "Yohan Read EN", "Roboto Serif", var(--f-serif-en); font-size: var(--type-16); line-height: 1.5; letter-spacing: 0.03125em; }
-@media (max-width: 760px) { #view-en .welcome p:last-child { letter-spacing: 0; word-spacing: -0.06em; font-size: min(var(--type-16), calc((100vw - 40px) / 24.9)); } }
+@media (max-width: 760px) { #view-en .welcome p:last-child { letter-spacing: 0; word-spacing: -0.06em; font-size: min(var(--type-16), calc((100vw - 40px) / 25.05)); } }
 
 /* ---------- the hero, fourth pass (2026-12-10): two groups, not five lines ----------
    who (the name, the other name, 부산) and what (the research fields) stand apart: beside the photo on a wider screen the
