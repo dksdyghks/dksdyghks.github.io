@@ -485,15 +485,11 @@ def view(lang):
     # the flag rides small at the head of that line, where the gold rule was: the name stands alone above it
     alt_html = (f'<p class="name-alt">{flag}<span class="vh">{e("영문 이름 " if ko else "Korean name ")}</span>'
                 f'<span lang="{"en" if ko else "ko"}">{e(alt)}</span></p>')
-    # where he lives (the Korean page only): under the flag line, the gold pin centred under the flag and the words where
-    # YOHAN AHN starts; set out of the flow (style.css), so the name and the flag line stand where they stand on the English page
-    home = ('<p class="home-line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/>'
-            '<circle cx="12" cy="10" r="2.3"/></svg><span>부산, 대한민국</span></p>')
     fields = f'<ul class="fields" aria-labelledby="{sid("fields")}">' + ''.join(f'<li>{e(f)}</li>' for f in P['fields']) + '</ul>'
-    # beside the photo: the name, the other name, then (Korean page only) where he lives; under it all,
-    # the label and the fields on a line
+    # beside the photo: the name and the other name; under them, the label and the fields on a line
+    # (부산, 대한민국 under the Korean name: taken out, 12.11, the owner's word)
     block = f'<span class="fields-label" id="{sid("fields")}">{e(L["fields"])}</span>{fields}'
-    w(f'<div class="id-text"><h1 class="name">{e(P["name"])}</h1>{alt_html}{home if ko else ""}</div>'
+    w(f'<div class="id-text"><h1 class="name">{e(P["name"])}</h1>{alt_html}</div>'
       f'<div class="fields-block">{block}</div>')
     w('</div>')
     s2 = f'<p class="s2">{e(s2a)}<br class="br-t"><strong>{e(s2b)}</strong></p>' if s2b else ''

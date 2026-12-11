@@ -341,65 +341,7 @@
     }
   })();
 
-  // Snow on the photo of the frozen lake: while a mouse rests on it, or for a few seconds after a tap;
-  // now and then a glint runs across the ice
-  (function () {
-    if (calm || !window.requestAnimationFrame) return;
-    var fine = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
-    document.querySelectorAll('.view .id').forEach(function (box) {
-      var img = box.querySelector('.photo'); if (!img) return;
-      var cv = document.createElement('canvas'); cv.className = 'photo-snow'; cv.setAttribute('aria-hidden', 'true');
-      box.appendChild(cv);
-      var ctx = cv.getContext('2d'), flakes = [], running = false, until = 0, last = 0, clock = 0, fade = 1, w = 0, h = 0, dpr = 1;
-      function place() {
-        if (!img.offsetWidth) return false;
-        w = img.offsetWidth; h = img.offsetHeight; dpr = Math.min(2, window.devicePixelRatio || 1);
-        cv.style.left = img.offsetLeft + 'px'; cv.style.top = img.offsetTop + 'px';
-        cv.style.width = w + 'px'; cv.style.height = h + 'px'; cv.style.borderRadius = getComputedStyle(img).borderRadius;
-        cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-        return true;
-      }
-      function flake(fresh) {
-        return { x: Math.random() * w, y: fresh ? -Math.random() * h * 0.35 : Math.random() * h, r: 0.6 + Math.random() * 1.4,
-                 v: 13 + Math.random() * 19, a: 0.5 + Math.random() * 0.45, p: Math.random() * 6.3 };
-      }
-      function frame(t) {
-        if (!running) return;
-        var dt = last ? Math.min(0.05, (t - last) / 1000) : 0, falling = t < until;
-        last = t; clock += dt;
-        fade = falling ? Math.min(1, fade + dt * 3) : fade - dt * 1.3;  // after the pointer leaves, the snow fades out within a second
-        if (fade <= 0) { running = false; flakes = []; fade = 1; ctx.clearRect(0, 0, w, h); return; }
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-        var g = (clock % 3.4) / 1.2;  // the glint on the ice (lower part of the photo)
-        if (falling && g < 1) {
-          var gx = -50 + g * (w + 100), grd = ctx.createLinearGradient(gx - 26, h, gx + 26, h * 0.56);
-          grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(0.5, 'rgba(255,255,255,0.2)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
-          ctx.fillStyle = grd; ctx.fillRect(0, h * 0.56, w, h * 0.44);
-        }
-        flakes = flakes.filter(function (f) {
-          f.y += f.v * dt; f.x += Math.sin(clock * 1.3 + f.p) * 7 * dt;
-          if (f.y > h + 4) { if (!falling) return false; f.y = -4; f.x = Math.random() * w; }
-          ctx.globalAlpha = f.a * fade; ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill();
-          return true;
-        });
-        ctx.globalAlpha = 1;
-        if (!falling && !flakes.length) { running = false; ctx.clearRect(0, 0, w, h); return; }
-        requestAnimationFrame(frame);
-      }
-      function start(ms) {
-        if (!place()) return;
-        until = performance.now() + ms;
-        if (flakes.length < 30) for (var i = flakes.length; i < 34; i++) flakes.push(flake(i % 2 === 1));  // half already in the air
-        if (!running) { running = true; last = 0; requestAnimationFrame(frame); }
-      }
-      if (fine) {
-        cv.addEventListener('pointerenter', function () { start(1e9); });
-        cv.addEventListener('pointerleave', function () { until = 0; });
-      } else cv.addEventListener('click', function () { start(4500); });
-      if (window.ResizeObserver) new ResizeObserver(function () { place(); }).observe(img); else window.addEventListener('resize', place);
-      place();
-    });
-  })();
+  // (the snow and the glint on the photo under a resting mouse or a tap: taken out, 12.11, the owner's word)
 
   // Snow on the page (12.11, the owner: "seen, never in the way"; the Korean page too, the same day): a light fall over the whole page, in three depths,
   // the far flakes small, slow and faint, the near ones larger and rarer; a slow wind that comes and goes; a scroll moves the
