@@ -46,7 +46,7 @@
 @font-face{font-family:"Noto Serif KR";font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/home/serif-ko-600.c4a98749.woff2) format("woff2")}
 @font-face{font-family:"Yohan Serif EN";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/home/serif-en-400.124f260e.woff2) format("woff2")}
 @font-face{font-family:"Yohan Serif EN";font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/home/serif-en-600.6d48d822.woff2) format("woff2")}
-@font-face{font-family:"Yohan Read EN";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/home/read-en-400.4b2f06b8.woff2) format("woff2")}
+@font-face{font-family:"Yohan Read EN";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/home/read-en-400.ccf7f310.woff2) format("woff2")}
 /* Layout: a deep-navy hero (photo, signature-style name, affiliation, research fields; research statement on the right),
    then a sticky contents rail on desktop (pill bar on smaller screens) beside a single column of white record cards.
    Palette: navy + champagne gold + cool neutrals. Gold lives on navy (the hero, the dark theme); on white, accents are navy,
@@ -1341,8 +1341,10 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* the welcome letter, Body L: Roboto Serif, the serif Material draws for reading (its optical size follows the type), at
    16px on 24 (18 on 27 on a wide screen), tracked +0.5px; its closing note on one line on a phone, untracked and its word
    spaces a little narrower, set smaller where the screen is too narrow for it (14px on a 384px phone, 16 from 430) */
-#view-en .welcome { font-family: "Yohan Read EN", "Roboto Serif", var(--f-serif-en); font-size: var(--type-16); line-height: 1.5; letter-spacing: 0.03125em; }
-@media (max-width: 760px) { #view-en .welcome p:last-child { letter-spacing: 0; word-spacing: -0.06em; font-size: min(var(--type-16), calc((100vw - 40px) / 25.05)); } }
+#view-en .welcome { font-family: "Yohan Read EN", var(--f-serif-en); font-size: calc(var(--type-16) * 0.96875); line-height: 1.75; letter-spacing: 0.005em;
+  color: color-mix(in srgb, var(--ink-2) 88%, transparent); }  /* (12.11, the owner: the letter read heavy and dense; now Source Serif 4 at 360,
+  a half pixel smaller, more room between the lines, no added tracking, the ink a little softer) */
+@media (max-width: 760px) { #view-en .welcome p:last-child { letter-spacing: 0; word-spacing: -0.06em; font-size: min(calc(var(--type-16) * 0.96875), calc((100vw - 40px) / 23.25)); } }  /* (the closing line on one line, never above the letter's size: measured in Source Serif 4, 12.11) */
 
 /* ---------- the hero, fourth pass (2026-12-10): two groups, not five lines ----------
    who (the name, the other name, 부산) and what (the research fields) stand apart: beside the photo on a wider screen the
@@ -1395,27 +1397,17 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (max-width: 760px) { .hero-bg::before { --bg-blur: 0.8px; } }
 @media print { .hero-bg::before { filter: none; } }
 
-/* ---------- snow, the English page only (12.11, the owner): the falling snow is script.js's (.page-snow); here, the snow that
-   has settled, on the Welcome's gold rule only (the owner, 12.11: the letter is where the snow is spoken of) ---------- */
+/* ---------- snow on both pages (12.11, the owner): the falling snow is script.js's (.page-snow); the settled snow only at the
+   foot of the page, a drift along the bottom, in both languages (tried on the headings, the Welcome and above Education:
+   the owner, only at the very bottom) ---------- */
 .page-snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 #view-en > .main, #view-ko > .main { position: relative; z-index: 1; }  /* (the words over the snow: it falls behind them; both pages, 12.11) */
-#en-welcome .h::before { content: ""; position: absolute; left: -1px; bottom: 1.5px; width: 30px; height: 5px; pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 5'%3E%3Cpath fill='%23fff' d='M0 5c1.2-1.6 2.6-2.2 4.4-2.1 1.3-1.6 3.6-2.3 5.6-1.3 1.6-1.4 4.4-1.6 6.2-.3 1.5-1 3.6-1 5 .2 1.6-.6 3.4-.2 4.4 1.1 1.6 0 3 .9 4.4 2.4z'/%3E%3C/svg%3E") no-repeat 0 100% / 100% 100%;
-  filter: drop-shadow(0 0.5px 0.5px rgb(40 50 70 / 0.35)); }
-@media (prefers-reduced-motion: reduce) { .page-snow { display: none; } }
-/* (and a little drift lying on the rule between the letter and Education, the owner's, 12.11: deepest at the middle, thinning
-   to nothing at either end, the rule running on beyond it) */
-#en-welcome + .card { position: relative; }
-#en-welcome + .card::before { content: ""; position: absolute; left: 50%; top: -12px; width: 240px; height: 12px; transform: translateX(-50%); pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 12'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23E4EAF3'/%3E%3C/linearGradient%3E%3Cpath fill='url(%23g)' d='M0 12C14 11.6 24 10.6 36 9.2 46 8 52 6 62 5.6 72 5.2 78 7.4 88 7.2 100 7 106 3.2 120 2.8 134 2.4 140 6.2 152 6.4 162 6.6 168 4.6 178 4.8 190 5 196 8.4 208 9.8 220 11.2 230 11.7 240 12z'/%3E%3C/svg%3E") no-repeat 0 100% / 100% 100%;
-  filter: drop-shadow(0 0 0.5px rgb(70 85 110 / 0.45)) drop-shadow(0 1px 1px rgb(40 50 70 / 0.25)); }
-@media (max-width: 760px) { #en-welcome + .card::before { top: -10px; width: 200px; height: 10px; } }
-/* (the Korean page: its snow settles at the foot of the page instead, a drift along the bottom, the owner's, 12.11) */
-#view-ko .foot::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 100vw; height: 30px; transform: translateX(-50%); pointer-events: none;
+.foot::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 100vw; height: 30px; transform: translateX(-50%); pointer-events: none;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 30' preserveAspectRatio='none'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='1' stop-color='%23E6ECF5' stop-opacity='.96'/%3E%3C/linearGradient%3E%3Cpath fill='url(%23g)' d='M0 30V19c22-7 44-9 70-5s46 6 70 0 52-11 82-6 50 9 78 7 46-9 74-10 50 4 66 9 26 4 40 1v15z'/%3E%3C/svg%3E") repeat-x 0 100% / 480px 30px;
   opacity: 0.9; }
-@media (max-width: 760px) { #view-ko .foot::after { height: 22px; background-size: 360px 22px; } }
-@media print { .page-snow, #en-welcome .h::before, #en-welcome + .card::before, #view-ko .foot::after { display: none; } }
+@media (max-width: 760px) { .foot::after { height: 22px; background-size: 360px 22px; } }
+@media (prefers-reduced-motion: reduce) { .page-snow { display: none; } }
+@media print { .page-snow, .foot::after { display: none; } }
 
 /* ---------- the hero, one height in both languages (12.11, the owner): on a phone the English fields are set smaller (to fit
    one line), so their lines were shorter and the English hero 5px lower than the Korean; the label and the fields now keep
@@ -2628,30 +2620,32 @@ body { margin: 0; }
   (function () {
     // (each paragraph is tried a hair looser or tighter in its letters, and with its word spaces a little narrower: in a justified
     // line they are the least a space may be, so a narrower one lets a line take one more word rather than open wide holes)
-    var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016, -0.02, -0.024], SP = [0, -0.02, -0.04, -0.06, -0.08, -0.1], last = 0;
-    function gap(p) {  // the widest space between two words on a line (the last line left out), and the number of lines
+    var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016, 0.016, -0.02, 0.02, -0.024, 0.024, -0.028, -0.032],
+      SP = [0, -0.02, -0.04, -0.06, -0.08, -0.1, 0.02, 0.04], last = 0;  // (12.11, with Source Serif 4: a little wider either way)
+    function gap(p) {  // the widest space between two words on a line (the last line left out), the number of lines, the narrowest space
       var rs = [], tw = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g, rg = document.createRange();
       while ((n = tw.nextNode())) for (re.lastIndex = 0; (m = re.exec(n.data));) {
         rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
         [].forEach.call(rg.getClientRects(), function (q) { if (q.width) rs.push(q); });
       }
       rs.sort(function (a, b) { return a.top - b.top || a.left - b.left; });
-      var ls = [], i, j, mx = 0;
+      var ls = [], i, j, mx = 0, mn = Infinity;
       rs.forEach(function (q) { var l = ls[ls.length - 1]; if (l && Math.abs(q.top - l[0].top) < q.height / 2) l.push(q); else ls.push([q]); });
       for (i = 0; i < ls.length - 1; i++) for (ls[i].sort(function (a, b) { return a.left - b.left; }), j = 1; j < ls[i].length; j++)
-        mx = Math.max(mx, ls[i][j].left - ls[i][j - 1].right);
-      return [mx, ls.length];
+        { var d = ls[i][j].left - ls[i][j - 1].right; mx = Math.max(mx, d); mn = Math.min(mn, d); }
+      return [mx, ls.length, mn];
     }
     function even(wl) {
       [].forEach.call(wl.querySelectorAll('p'), function (p) {
         p.style.letterSpacing = ''; p.style.wordSpacing = '';
         if (getComputedStyle(p).textAlign !== 'justify') return;
         var cs = getComputedStyle(p), b = (parseFloat(cs.letterSpacing) || 0) / parseFloat(cs.fontSize);  // (its own tracking: the variants are around it)
-        var g0 = gap(p), best = null, bg = g0[0] - 0.5;
+        // (and no line pressed so tight its words run together: every space keeps at least a quarter of an em, less a hair, 12.11)
+        var fl = 0.24 * parseFloat(cs.fontSize), g0 = gap(p), best = null, bg = g0[2] >= fl ? g0[0] - 0.5 : Infinity;
         SP.forEach(function (w) { [0].concat(KS).forEach(function (k) {
           if (!w && !k) return;
           p.style.wordSpacing = w ? w + 'em' : ''; p.style.letterSpacing = (b + k).toFixed(4) + 'em';
-          var g = gap(p); if (g[1] <= g0[1] && g[0] < bg) { bg = g[0]; best = [k, w]; }
+          var g = gap(p); if (g[1] <= g0[1] && g[2] >= fl && g[0] < bg) { bg = g[0]; best = [k, w]; }
         }); });
         p.style.letterSpacing = best === null ? '' : (b + best[0]).toFixed(4) + 'em';
         p.style.wordSpacing = best && best[1] ? best[1] + 'em' : '';

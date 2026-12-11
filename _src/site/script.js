@@ -1067,30 +1067,32 @@
   (function () {
     // (each paragraph is tried a hair looser or tighter in its letters, and with its word spaces a little narrower: in a justified
     // line they are the least a space may be, so a narrower one lets a line take one more word rather than open wide holes)
-    var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016, -0.02, -0.024], SP = [0, -0.02, -0.04, -0.06, -0.08, -0.1], last = 0;
-    function gap(p) {  // the widest space between two words on a line (the last line left out), and the number of lines
+    var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016, 0.016, -0.02, 0.02, -0.024, 0.024, -0.028, -0.032],
+      SP = [0, -0.02, -0.04, -0.06, -0.08, -0.1, 0.02, 0.04], last = 0;  // (12.11, with Source Serif 4: a little wider either way)
+    function gap(p) {  // the widest space between two words on a line (the last line left out), the number of lines, the narrowest space
       var rs = [], tw = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g, rg = document.createRange();
       while ((n = tw.nextNode())) for (re.lastIndex = 0; (m = re.exec(n.data));) {
         rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
         [].forEach.call(rg.getClientRects(), function (q) { if (q.width) rs.push(q); });
       }
       rs.sort(function (a, b) { return a.top - b.top || a.left - b.left; });
-      var ls = [], i, j, mx = 0;
+      var ls = [], i, j, mx = 0, mn = Infinity;
       rs.forEach(function (q) { var l = ls[ls.length - 1]; if (l && Math.abs(q.top - l[0].top) < q.height / 2) l.push(q); else ls.push([q]); });
       for (i = 0; i < ls.length - 1; i++) for (ls[i].sort(function (a, b) { return a.left - b.left; }), j = 1; j < ls[i].length; j++)
-        mx = Math.max(mx, ls[i][j].left - ls[i][j - 1].right);
-      return [mx, ls.length];
+        { var d = ls[i][j].left - ls[i][j - 1].right; mx = Math.max(mx, d); mn = Math.min(mn, d); }
+      return [mx, ls.length, mn];
     }
     function even(wl) {
       [].forEach.call(wl.querySelectorAll('p'), function (p) {
         p.style.letterSpacing = ''; p.style.wordSpacing = '';
         if (getComputedStyle(p).textAlign !== 'justify') return;
         var cs = getComputedStyle(p), b = (parseFloat(cs.letterSpacing) || 0) / parseFloat(cs.fontSize);  // (its own tracking: the variants are around it)
-        var g0 = gap(p), best = null, bg = g0[0] - 0.5;
+        // (and no line pressed so tight its words run together: every space keeps at least a quarter of an em, less a hair, 12.11)
+        var fl = 0.24 * parseFloat(cs.fontSize), g0 = gap(p), best = null, bg = g0[2] >= fl ? g0[0] - 0.5 : Infinity;
         SP.forEach(function (w) { [0].concat(KS).forEach(function (k) {
           if (!w && !k) return;
           p.style.wordSpacing = w ? w + 'em' : ''; p.style.letterSpacing = (b + k).toFixed(4) + 'em';
-          var g = gap(p); if (g[1] <= g0[1] && g[0] < bg) { bg = g[0]; best = [k, w]; }
+          var g = gap(p); if (g[1] <= g0[1] && g[2] >= fl && g[0] < bg) { bg = g[0]; best = [k, w]; }
         }); });
         p.style.letterSpacing = best === null ? '' : (b + best[0]).toFixed(4) + 'em';
         p.style.wordSpacing = best && best[1] ? best[1] + 'em' : '';

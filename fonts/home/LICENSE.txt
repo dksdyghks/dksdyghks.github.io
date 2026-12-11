@@ -13,8 +13,8 @@ serif-ko-*.woff2  (family "Noto Serif KR"): a cut of Noto Serif KR
 serif-en-*.woff2  (family "Yohan Serif EN"): a cut of Source Serif 4
   © 2014 - 2021 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name ‘Source’.
 
-read-en-*.woff2  (family "Yohan Read EN"): a cut of Roboto Serif
-  Copyright 2020 The Roboto Serif Project Authors (https://github.com/googlefonts/RobotoSerif)
+read-en-*.woff2  (family "Yohan Read EN"): a cut of Source Serif 4
+  © 2014 - 2021 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name ‘Source’.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

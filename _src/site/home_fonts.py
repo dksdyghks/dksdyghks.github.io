@@ -171,9 +171,10 @@ def build(body_html):
             'serif-ko-600': lambda: _cut((SRC / 'NotoSerifKR-600.ttf').read_bytes(), sets['serif-ko'], '', '', rename=False),
             'serif-en-400': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'Regular', {'wght': 400, 'opsz': 16}),
             'serif-en-600': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'SemiBold', {'wght': 600, 'opsz': 20}),
-            # the reading face: Roboto Serif, the serif Material pairs with Roboto for reading, at 400 with its optical size
-            # kept from 14 to 20 (a phone's 16px and a wide screen's 18px each get the cut drawn for them)
-            'read-en-400': lambda: _cut(_fetch('rs-latin.woff2'), sets['read-en'], 'Yohan Read EN', 'Regular', {'wght': 400, 'opsz': (14, 20)}, keep_axis=True),
+            # the reading face (the Welcome letter): Source Serif 4, the headings' own family, a little lighter than its Regular
+            # (360: the owner, 12.11, found Roboto Serif heavy and dense), its optical size kept from 14 to 20 (a phone's 15.5px
+            # and a wide screen's 17.4px each get the cut drawn for them)
+            'read-en-400': lambda: _cut(_fetch('ss4-latin.woff2'), sets['read-en'], 'Yohan Read EN', 'Regular', {'wght': 360, 'opsz': (14, 20)}, keep_axis=True),
         }
         OUT.mkdir(parents=True, exist_ok=True)
         for old in OUT.glob('*.woff2'):
@@ -212,7 +213,7 @@ def _license(files):
         ('name-en.*.woff2  (family "Yohan Name EN")', 'a cut of Cormorant Garamond Medium', rec((OUT / files['name-en']).read_bytes())),
         ('serif-ko-*.woff2  (family "Noto Serif KR")', 'a cut of Noto Serif KR', rec((SRC / 'NotoSerifKR-400.ttf').read_bytes())),
         ('serif-en-*.woff2  (family "Yohan Serif EN")', 'a cut of Source Serif 4', rec(_fetch('ss4-latin.woff2'))),
-        ('read-en-*.woff2  (family "Yohan Read EN")', 'a cut of Roboto Serif', rec(_fetch('rs-latin.woff2'))),
+        ('read-en-*.woff2  (family "Yohan Read EN")', 'a cut of Source Serif 4', rec(_fetch('ss4-latin.woff2'))),
     ]
     head = ('The files in this folder are cut-down copies (only the letters the page uses) of the fonts below.\n'
             'Each is a Modified Version under the SIL Open Font License 1.1 and carries its own family name.\n\n')
