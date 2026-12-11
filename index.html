@@ -1628,6 +1628,10 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (prefers-reduced-motion: reduce) {
   section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li > div { transition: none; }
   section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li:hover > div { transform: none; } }
+/* (12.11, the owner: "Publications · 18" sat on the baseline and looked dropped; the count a touch larger and lifted to the middle of the heading's lowercase) */
+#view-en .h-n { font-size: var(--type-14); vertical-align: 0.28em; }
+/* (12.11, the owner: "Assistant Professor" read larger than "Teaching" — sans beside serif at the same size; one step down) */
+#view-en .c-role { font-size: calc(var(--type-14) * 13 / 14); }
 
 /* hidden doors: PIN box and the app frame (both themes) */
 .door-wrap { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgba(5, 11, 22, .52); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; transition: opacity .18s ease; }

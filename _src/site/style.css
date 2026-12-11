@@ -1578,3 +1578,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (prefers-reduced-motion: reduce) {
   section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li > div { transition: none; }
   section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li:hover > div { transform: none; } }
+/* (12.11, the owner: "Publications · 18" sat on the baseline and looked dropped; the count a touch larger and lifted to the middle of the heading's lowercase) */
+#view-en .h-n { font-size: var(--type-14); vertical-align: 0.28em; }
+/* (12.11, the owner: "Assistant Professor" read larger than "Teaching" — sans beside serif at the same size; one step down) */
+#view-en .c-role { font-size: calc(var(--type-14) * 13 / 14); }
