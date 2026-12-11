@@ -1,5 +1,5 @@
 <svg class="cw" viewBox="0 0 200 220" aria-hidden="true">
-<defs><filter id="cw-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<defs><filter id="cw-glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><linearGradient id="cw-sn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".7" stop-color="#F1F5FA"/><stop offset="1" stop-color="#DCE5F0"/></linearGradient></defs>
 <ellipse class="cw-shadow" cx="100" cy="214" rx="46" ry="5" fill="#000" opacity=".13"/>
 <g class="cw-all">
 <path class="cw-tail" d="M138 178 C168 174 184 148 172 124 C166 112 152 110 150 120" fill="none" stroke="#F5C46C" stroke-width="13" stroke-linecap="round"/>
@@ -15,7 +15,7 @@
 <path d="M152 74 L146 26 Q144 18 136 22 L108 46 Z" fill="#F5C46C"/><path d="M143 60 L140 34 L120 50 Z" fill="#F2A98F"/>
 <ellipse cx="100" cy="92" rx="62" ry="50" fill="#F5C46C"/>
 <g fill="none" stroke="#E2A94E" stroke-width="3.2" stroke-linecap="round"><path d="M91 48 L93 58"/><path d="M100 45 L100 56"/><path d="M109 48 L107 58"/></g>
-<ellipse class="cw-blush" cx="61" cy="113" rx="10" ry="6" fill="#F49A8A" opacity=".7"/><ellipse class="cw-blush" cx="139" cy="113" rx="10" ry="6" fill="#F49A8A" opacity=".7"/>
+<g class="cw-snow"><path d="M66 52 C63 43 70 36 79 36.5 C83 28.5 95 26 101.5 31 C108 26 121 28.5 123 36.5 C131.5 36 137.5 43 134 52 C123 46.5 111 44.5 100 44.5 C89 44.5 77 46.5 66 52 Z" fill="#C9D6E6"/><path d="M67 49.5 C64 42 71 35 79.5 35.5 C84 27.5 95.5 25 101.5 30 C108 25 120.5 27.5 122.5 35.5 C131 35 136.5 42 133 49.5 C122.5 44 111 42 100 42 C89 42 77.5 44 67 49.5 Z" fill="url(#cw-sn)"/><ellipse cx="88" cy="34" rx="5" ry="2" fill="#FFFFFF" opacity=".9"/><path d="M53.5 31 C53 25 57 21.5 61 22.5 L65.5 26 C62 25.5 57 27.5 53.5 31 Z" fill="#F4F8FC"/><path d="M146.5 31 C147 25 143 21.5 139 22.5 L134.5 26 C138 25.5 143 27.5 146.5 31 Z" fill="#F4F8FC"/></g><ellipse class="cw-blush" cx="61" cy="113" rx="10" ry="6" fill="#F49A8A" opacity=".7"/><ellipse class="cw-blush" cx="139" cy="113" rx="10" ry="6" fill="#F49A8A" opacity=".7"/>
 <g class="cw-eyes-heart" fill="#E5323B">
 <path transform="translate(78 97) scale(12)" d="M0 0.78 C-0.22 0.58 -1 0.18 -1 -0.28 C-1 -0.64 -0.76 -0.86 -0.5 -0.86 C-0.25 -0.86 -0.06 -0.7 0 -0.52 C0.06 -0.7 0.25 -0.86 0.5 -0.86 C0.76 -0.86 1 -0.64 1 -0.28 C1 0.18 0.22 0.58 0 0.78 Z"/>
 <path transform="translate(122 97) scale(12)" d="M0 0.78 C-0.22 0.58 -1 0.18 -1 -0.28 C-1 -0.64 -0.76 -0.86 -0.5 -0.86 C-0.25 -0.86 -0.06 -0.7 0 -0.52 C0.06 -0.7 0.25 -0.86 0.5 -0.86 C0.76 -0.86 1 -0.64 1 -0.28 C1 0.18 0.22 0.58 0 0.78 Z"/>

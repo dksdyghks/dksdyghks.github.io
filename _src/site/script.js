@@ -418,12 +418,20 @@
       var foot = v && v.querySelector('.foot'); if (!foot) return;
       var cv = document.createElement('canvas'); cv.className = 'foot-sky'; cv.setAttribute('aria-hidden', 'true');
       foot.insertBefore(cv, foot.firstChild);
-      var art = foot.querySelector('.foot-art'), ctx = cv.getContext('2d'), W = 0, H = 0, B = 0, dpr = 1, stars = [], seen = false, run = false, last = 0, next = 0.3;
+      var art = foot.querySelector('.foot-art'), ctx = cv.getContext('2d'), W = 0, H = 0, B = 0, dpr = 1, stars = [], sky = [], t = 0, seen = false, run = false, last = 0, next = 0.3;
       function size() {
         var r = cv.getBoundingClientRect(); W = r.width; H = r.height; dpr = Math.min(2, window.devicePixelRatio || 1);
         cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
         // (the sky ends at the drawing's snow; under it, the link: no star crosses either)
         B = art ? art.getBoundingClientRect().bottom - r.top - art.getBoundingClientRect().height * 0.22 : H * 0.5;
+        // (the still stars of the band, each twinkling at its own pace; none over the drawing, which has its own)
+        var ar = art ? art.getBoundingClientRect() : null, n = Math.round(Math.max(12, Math.min(70, W * B / 2600)));
+        sky = [];
+        for (var i = 0, tries = 0; sky.length < n && tries < n * 6; tries++) {
+          var x = Math.random() * W, y = 6 + Math.random() * (B - 12), z = Math.random();
+          if (ar && x > ar.left - r.left - 8 && x < ar.right - r.left + 8 && y > ar.top - r.top - 8) continue;
+          sky.push({ x: x, y: y, r: 0.5 + z * z * 1.1, a: 0.25 + z * 0.55, sp: 0.6 + Math.random() * 1.6, ph: Math.random() * 6.283, g: z > 0.86 });
+        }
       }
       function spawn() {
         var z = Math.random(), ang = (148 + Math.random() * 14) * Math.PI / 180;
@@ -432,9 +440,17 @@
       }
       function frame(now) {
         if (!run) return;
-        var dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
+        var dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now; t += dt;
         next -= dt; if (next <= 0) { spawn(); next = 0.25 + Math.random() * 0.55; }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); ctx.lineCap = 'round';
+        for (var j = 0; j < sky.length; j++) {
+          var q = sky[j], tw = 0.5 + 0.5 * Math.sin(t * q.sp + q.ph), al = q.a * (0.25 + 0.75 * tw * tw);
+          ctx.fillStyle = 'rgba(236,242,252,' + al + ')'; ctx.beginPath(); ctx.arc(q.x, q.y, q.r, 0, 6.283); ctx.fill();
+          if (q.g && tw > 0.6) {  // (the brightest few glint, a small cross of light at their peak)
+            var gl = (tw - 0.6) / 0.4 * 4.5; ctx.strokeStyle = 'rgba(236,242,252,' + al * 0.7 + ')'; ctx.lineWidth = 0.7;
+            ctx.beginPath(); ctx.moveTo(q.x - gl, q.y); ctx.lineTo(q.x + gl, q.y); ctx.moveTo(q.x, q.y - gl); ctx.lineTo(q.x, q.y + gl); ctx.stroke();
+          }
+        }
         for (var i = stars.length - 1; i >= 0; i--) {
           var m = stars[i]; m.k += m.v * dt / m.d;
           if (m.k >= 1) { stars.splice(i, 1); continue; }
