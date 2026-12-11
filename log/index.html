@@ -5,9 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>로그 · 안요환</title>
 <meta name="description" content="안요환의 로그">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#FAF8F3" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0F1520" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#FAF8F3">
 <link rel="icon" href="/favicon.ico">
 <link rel="preconnect" href="https://bookshelf.yhahn0128.workers.dev" crossorigin>
 <script>/* the list is asked for at once, before the type and the page's code come in (log.js takes it up) */
@@ -16,7 +15,7 @@
   window.__LOG = { auth: !!h.authorization, list: fetch(a + '/api/log', { headers: h, cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }) }; })();</script>
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
 <link rel="stylesheet" href="/fonts/noto-serif-kr/noto-serif-kr.css">
-<link rel="stylesheet" href="log.css?v=3c81aa6e05">
+<link rel="stylesheet" href="log.css?v=3b11d67962">
 </head>
 <body>
 <header class="top" id="bar"><div class="top-in">
@@ -29,7 +28,7 @@
   <p class="loading" id="loading">불러오는 중…</p>
 </main>
 <noscript><p class="wrap">로그를 보려면 자바스크립트를 켜 주세요.</p></noscript>
-<script src="/1502/config.js?v=3c81aa6e05"></script>
-<script type="module" src="log.js?v=3c81aa6e05"></script>
+<script src="/1502/config.js?v=3b11d67962"></script>
+<script type="module" src="log.js?v=3b11d67962"></script>
 </body>
 </html>

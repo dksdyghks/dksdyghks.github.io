@@ -112,15 +112,13 @@ function listPage() {
         <span class="cap"><span class="meta">${x.cat ? `<span class="c">${esc(x.cat)}</span><span class="dot"></span>` : ''}<span>${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개">${ICON.lock}</span>` : ''}</span><span class="ct">${esc(x.title)}</span>${i === 0 ? `<span class="more">읽기${ICON.arrow}</span>` : ''}</span>
       </a></li>`).join('')}</ol>`
       : `<p class="empty">${loaded ? '아직 글이 없어요.' : '불러오는 중…'}</p>`) +
-    `<div class="tail"><span class="sig">안요환</span><span class="links"><button class="linkbtn" type="button" id="trash">휴지통</button>${owner ? '<button class="linkbtn" type="button" id="out">나가기</button>' : ''}</span></div>` +
+    `<div class="tail"><button class="linkbtn" type="button" id="trash">휴지통</button></div>` +
     `<button class="btn primary fab" type="button" id="new">${ICON.pen}글쓰기</button>`;
   app.querySelectorAll('.cat').forEach((b) => b.addEventListener('click', () => go(b.dataset.c ? '?c=' + encodeURIComponent(b.dataset.c) : location.pathname, true)));
   app.querySelectorAll('.card > a').forEach((a) => a.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go('?p=' + a.dataset.id); }));
   app.querySelectorAll('.pic img').forEach((im) => { const on = () => im.classList.add('on'); if (im.complete) on(); else im.addEventListener('load', on); });
   document.getElementById('new').addEventListener('click', async () => { if (await askPass('글쓰기')) editor(null); });
   document.getElementById('trash').addEventListener('click', async () => { if (await askPass('휴지통')) trashSheet(); });
-  const out = document.getElementById('out');
-  if (out) out.addEventListener('click', async () => { try { await call('/log/session', { method: 'DELETE' }); } catch (e) { /* ignore */ } setToken(null); await loadList().catch(() => {}); route(); toast('나갔어요'); });
 }
 
 // a post with no picture gets a cover of its own: a winter night, its colours and stars drawn from the post (the same every
@@ -159,9 +157,13 @@ async function postPage(id) {
   document.getElementById('edit').addEventListener('click', async () => { if (await askPass('수정')) editor(post); });
   document.getElementById('del').addEventListener('click', async () => {
     if (!(await askPass('삭제'))) return;
-    if (!confirm('이 글을 삭제할까요? 휴지통에 3일 동안 남아 있어요.')) return;
-    try { await call('/log/p/' + post.id, { method: 'DELETE' }); posts = posts.filter((x) => x.id !== post.id); toast('삭제했어요 · 휴지통에 3일 보관'); go('./', true); }
-    catch (e) { fail(e); }
+    const how = await askDelete(post);
+    if (!how) return;
+    try {
+      await call('/log/p/' + post.id + (how === 'purge' ? '?purge=1' : ''), { method: 'DELETE' });
+      posts = posts.filter((x) => x.id !== post.id); seen.delete(post.id);
+      toast(how === 'purge' ? '영구 삭제했어요' : '휴지통에 넣었어요 · 3일 뒤 사라져요'); go('./', true);
+    } catch (e) { fail(e); }
   });
   window.scrollTo(0, 0);
 }
@@ -193,6 +195,20 @@ function sheet(html, cls = '') {
   scrim.addEventListener('click', () => sh.dataset.dirty ? null : close());
   api.close = close;
   return api;
+}
+
+// deleting (12.11, the owner): to the trash, kept three days, or gone for good, as the owner chooses
+function askDelete(post) {
+  return new Promise((resolve) => {
+    let how = null;
+    const s = sheet(`<div class="pick"><h2>이 글을 어떻게 할까요?</h2><p class="note pick-t">${esc(post.title)}</p>
+      <button class="choice" type="button" data-how="trash"><b>휴지통에 넣기</b><span>3일 동안 보관해요. 그 사이엔 되살릴 수 있어요</span></button>
+      <button class="choice danger" type="button" data-how="purge"><b>영구 삭제</b><span>바로 지워져요. 되돌릴 수 없어요</span></button>
+      <div class="pin-btns"><button class="btn" type="button" data-x>닫기</button></div></div>`);
+    s.onclose = () => resolve(how);
+    s.el.querySelector('[data-x]').addEventListener('click', () => s.close());
+    s.el.querySelectorAll('[data-how]').forEach((b) => b.addEventListener('click', () => { how = b.dataset.how; s.close(); }));
+  });
 }
 
 // the password, asked for each 글쓰기, 수정, 삭제 and the trash (12.11, the owner): each time a fresh session

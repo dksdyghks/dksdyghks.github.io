@@ -3370,7 +3370,8 @@ async function logRoute(req, env, ctx, p, m) {
     }
     if (m === 'DELETE') {
       const o = await env.BUCKET.get(key);
-      if (o) {   // (to the trash first: kept LOG_KEEP)
+      // (to the trash first: kept LOG_KEEP; or, when the owner chose so, gone at once: ?purge=1)
+      if (o && new URL(req.url).searchParams.get('purge') !== '1') {
         const post = await o.json();
         await env.BUCKET.put('log/trash/' + id + '.json', JSON.stringify({ ...post, gone: Date.now() }), { httpMetadata: { contentType: 'application/json' } });
       }
