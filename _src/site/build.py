@@ -285,7 +285,6 @@ WELCOME_EN = [
     'Those years taught me how differently societies can respond to the same problem, a lesson that still informs my '
     'comparative approach to law. I now live in Busan and remain an avid traveler: most academic breaks find me abroad. '
     'Born in the winter of 1997, I have loved snow ever since (as you may already have guessed). ☃️',
-    'You can find more about me in the sections below.',
 ]
 
 

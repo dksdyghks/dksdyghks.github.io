@@ -1187,16 +1187,11 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .welcome { font-family: var(--f-serif-en); font-size: 1.125rem; line-height: 1.75; color: var(--ink-2); text-wrap: pretty; }
 .welcome p { margin: 0; }
 .welcome p + p { margin-top: 0.9em; }
-.welcome p:last-child { color: var(--muted); }
 @media (max-width: 760px) { .welcome { font-size: 1rem; line-height: 1.7; } }
 /* the English welcome, justified (a block, as a printed letter is), with hyphenation, on every screen, a phone's too (where
    a measure of seven or eight words leaves the spaces little to give, each paragraph is also set a hair looser or tighter,
-   whichever opens its widest space the least: see script.js); its closing note stays flush left */
+   whichever opens its widest space the least: see script.js) */
 .welcome { text-align: justify; hyphens: none; -webkit-hyphens: none; }  /* (12.11, the owner: justified, no word split at a line's end; script.js evens the spaces) */
-.welcome p:last-child { text-align: left; }
-/* (its closing note on one line on a phone too, set a hair smaller where the screen is too narrow for it: 15px on a 384px
-   phone, 14px on a 360px one) */
-@media (max-width: 760px) { .welcome p:last-child { white-space: nowrap; font-size: min(1rem, calc((100vw - 40px) / 22.8)); } }
 
 /* ---------- the hero, second pass (2026-12-10): a larger photo; beside it, the name and the other name, under one
    another; the research fields below ---------- */
@@ -1204,10 +1199,10 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (min-width: 1024px) { .photo { width: 240px; height: 320px; border-radius: 24px; } }
 @media (max-width: 520px) { .photo { width: 120px; height: 160px; border-radius: 16px; } .id { column-gap: 16px; } .fields-block { margin-top: 18px; } }
 @media (max-width: 340px) { .photo { width: 100px; height: 133px; border-radius: 14px; } .id { column-gap: 14px; } }  /* ("Yohan Ahn" still fits beside it) */
-/* the welcome, set as a letter: the first line of each paragraph indented, a little space between them; the closing line
-   (to the sections below) set further apart, flush left */
-.welcome p:not(:last-child) { text-indent: 1.5em; }
-.welcome p + p:not(:last-child) { margin-top: 0.6em; }
+/* the welcome, set as a letter: the first line of each paragraph indented, a little space between them (its closing line,
+   "You can find more about me in the sections below.", taken out: 12.11, the owner) */
+.welcome p { text-indent: 1.5em; }
+.welcome p + p { margin-top: 0.6em; }
 /* the count after the English heading, in the Korean page's form (" · 18", the small serif capitals of its line over the
    heading), in grey, not gold; on the heading's baseline */
 #view-en .h:has(.h-n) { display: block; }
@@ -1294,7 +1289,6 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 #view-en .welcome { font-family: "Yohan Read EN", var(--f-serif-en); font-size: calc(var(--type-16) * 0.96875); line-height: 1.75; letter-spacing: 0.005em;
   color: color-mix(in srgb, var(--ink-2) 88%, transparent); }  /* (12.11, the owner: the letter read heavy and dense; now Source Serif 4 at 360,
   a half pixel smaller, more room between the lines, no added tracking, the ink a little softer) */
-@media (max-width: 760px) { #view-en .welcome p:last-child { letter-spacing: 0; word-spacing: -0.06em; font-size: min(calc(var(--type-16) * 0.96875), calc((100vw - 40px) / 23.25)); } }  /* (the closing line on one line, never above the letter's size: measured in Source Serif 4, 12.11) */
 
 /* ---------- the hero, fourth pass (2026-12-10): two groups, not five lines ----------
    who (the name, the other name, 부산) and what (the research fields) stand apart: beside the photo on a wider screen the
