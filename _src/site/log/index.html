@@ -19,15 +19,13 @@
 <link rel="stylesheet" href="log.css?v=__V__">
 </head>
 <body>
-<header class="top">
-  <a class="back" href="/ko/" aria-label="안요환 홈으로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>안요환</span></a>
-</header>
+<header class="top" id="bar"><div class="top-in">
+  <a class="back" id="home" href="/ko/" aria-label="안요환 홈으로"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>안요환</span></a>
+  <span class="top-title" id="bar-title" aria-hidden="true"></span>
+  <span class="top-mark" aria-hidden="true">LOG</span>
+</div><span class="progress" aria-hidden="true"><i id="bar-p"></i></span></header>
 <main id="app" class="wrap" aria-live="polite">
-  <div class="head">
-    <p class="kicker">LOG</p>
-    <h1 class="title" id="title">로그</h1>
-    <span class="rule" aria-hidden="true"></span>
-  </div>
+  <div class="mast"><p class="kicker">LOG</p><h1 id="title">로그</h1><span class="orn" aria-hidden="true"><i></i></span></div>
   <p class="loading" id="loading">불러오는 중…</p>
 </main>
 <noscript><p class="wrap">로그를 보려면 자바스크립트를 켜 주세요.</p></noscript>
