@@ -1367,3 +1367,32 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .fields-label, #view-ko .fields-label, #view-en .fields-label { line-height: 19px; }
   .fields li, #view-en .fields li { line-height: 23.25px; }
 }
+
+/* ---------- the hero's backdrop, clearer (12.11, the owner's choice of three): the snowy forest shows through a lighter veil;
+   so the words still read on it, each line of the hero's text carries a soft dark halo, and the fields' label is a step
+   brighter; the portrait sits in a frame, a fine light line, a narrow band of the night and a faint outer ring, so it stands
+   off the forest rather than melting into it ---------- */
+.hero-bg::before {
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--hero) 82%, transparent) 0%, color-mix(in srgb, var(--hero) 66%, transparent) 50%,
+      color-mix(in srgb, var(--hero) 46%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hero) 20%, transparent), color-mix(in srgb, var(--hero) 40%, transparent)),
+    var(--hero-photo) 50% 54% / cover no-repeat,
+    var(--hero);
+}
+@media (max-width: 1023px) { .hero-bg::before { background-position: 0 0, 0 0, 50% 46%, 0 0; } }
+@media (max-width: 760px) {
+  .hero-bg::before {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--hero) 66%, transparent), color-mix(in srgb, var(--hero) 76%, transparent)),
+      var(--hero-photo) 62% 50% / cover no-repeat,
+      var(--hero);
+  }
+}
+.hero .fields-label, .hero .fields li, .hero .name-alt, .hero .home-line {
+  text-shadow: 0 1px 2px rgb(4 9 20 / 0.6), 0 0 14px rgb(4 9 20 / 0.45); }
+.fields-label, #view-ko .fields-label, #view-en .fields-label { color: #D2DAE5; }
+.hero .photo {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5), 0 0 0 4px rgb(11 19 34 / 0.6), 0 0 0 5px rgb(255 255 255 / 0.14),
+    0 22px 44px -18px #000000B8; }
+@media print { .hero .photo { box-shadow: none; } .hero .fields-label, .hero .fields li, .hero .name-alt, .hero .home-line { text-shadow: none; } }
