@@ -127,11 +127,11 @@ button { font: inherit; }
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 38%), linear-gradient(180deg, #000 55%, transparent 100%); -webkit-mask-composite: source-in;
   mask-image: linear-gradient(90deg, transparent 0, #000 38%), linear-gradient(180deg, #000 55%, transparent 100%); mask-composite: intersect;
 }
-@media (max-width: 760px) { .preamble { width: 92%; inset: 0 -24px auto auto; font-size: 11px; line-height: 1.9; opacity: .07; } }
+@media (max-width: 760.98px) { .preamble { width: 92%; inset: 0 -24px auto auto; font-size: 11px; line-height: 1.9; opacity: .07; } }
 /* dark screens: the preamble turns a faint gold */
 :root[data-theme="dark"] .preamble:not(.near) { color: #D9B77A; opacity: .11; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .preamble:not(.near) { color: #D9B77A; opacity: .11; } }
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   :root[data-theme="dark"] .preamble:not(.near) { opacity: .09; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .preamble:not(.near) { opacity: .09; } }
 }
@@ -243,7 +243,7 @@ button { font: inherit; }
 .catwalk.asleep .cw-z:nth-of-type(2) { animation-delay: .85s; font-size: 14px; }
 .catwalk.asleep .cw-z:nth-of-type(3) { animation-delay: 1.7s; font-size: 11px; }
 @keyframes cw-zz { 0% { transform: translate(0, 8px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translate(18px, -34px); opacity: 0; } }
-@media (max-width: 760px) { .catwalk { width: 96px; height: 106px; } .cw-bubble { font-size: 14px; } }
+@media (max-width: 760.98px) { .catwalk { width: 96px; height: 106px; } .cw-bubble { font-size: 14px; } }
 @media (prefers-reduced-motion: reduce) { .catwalk *, .catwalk { animation: none !important; transition: none !important; } }
 .top-fab { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 /* Dark screens: the cats' heart eyes glow */
@@ -257,7 +257,7 @@ button { font: inherit; }
 .peek .pk-mag { transform-box: fill-box; transform-origin: 80% 90%; }
 .peek.show .pk-mag { animation: pk-look 1.6s ease-in-out .5s infinite alternate; }
 @keyframes pk-look { from { transform: rotate(0deg) translate(0, 0); } to { transform: rotate(-6deg) translate(-3px, -2px); } }
-@media (max-width: 760px) { .peek { width: 104px; height: 70px; } }
+@media (max-width: 760.98px) { .peek { width: 104px; height: 70px; } }
 @media (prefers-reduced-motion: reduce) { .peek .pk, .peek .pk-mag { transition: none; animation: none; } }
 /* The Korean name (three syllables) is set a little larger and slightly spaced so it holds its own beside "Yohan Ahn";
    the negative right margin cancels the spacing after the last syllable. */
@@ -432,7 +432,7 @@ button { font: inherit; }
 /* a phone: the bar edge to edge, the tabs sharing its width (a 12px margin at each end, so the first word starts on the
    page's 20px line when the row scrolls; 8px either side of each word, and the room left over shared out evenly). English
    from 429px takes a little less (6–8px), so its six tabs show without scrolling there too */
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   .nav-in { padding-left: 0; padding-right: 0; }
   .nav-links { margin-left: 0; }
   .nav-links::before { content: ""; flex: none; width: max(12px, env(safe-area-inset-left, 0px)); }
@@ -442,7 +442,7 @@ button { font: inherit; }
   .nav-in::before { left: 0; }
   .nav-in::after { right: 0; }
 }
-@media (min-width: 429px) and (max-width: 760px) {
+@media (min-width: 429px) and (max-width: 760.98px) {
   #view-en .nav-links a { padding: 0 clamp(6px, calc((100vw - 357px) / 12), 8px); }
 }
 
@@ -527,7 +527,7 @@ button { font: inherit; }
 .courses { margin-top: 12px; padding: 12px 16px 13px; border-radius: 12px; background: var(--chip); display: flex; flex-direction: column; gap: 4px; }
 .courses-head { margin-bottom: 2px; font-size: 0.9375rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .course-list { display: flex; flex-wrap: wrap; gap: 5px 24px; }
-@media (max-width: 520px) { .course-list { display: grid; grid-template-columns: repeat(2, auto); justify-content: start; gap: 5px 24px; } #view-en .course-list { grid-template-columns: auto; } }
+@media (max-width: 520.98px) { .course-list { display: grid; grid-template-columns: repeat(2, auto); justify-content: start; gap: 5px 24px; } #view-en .course-list { grid-template-columns: auto; } }
 .course-list li {
   display: flex; align-items: center; gap: 8px; min-width: 0;
   font-family: var(--f-serif-ko); font-size: 0.9375rem; font-weight: 500; line-height: 1.55; letter-spacing: -0.02em; color: var(--ink-2);
@@ -560,7 +560,7 @@ button { font: inherit; }
 .by > .ab { display: flex; flex-wrap: wrap; align-items: baseline; }
 .ab > .badge::before { content: none; }
 .ab > :not(:last-child)::after { content: "·"; margin: 0 6px; color: var(--faint); font-weight: 400; }
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   .by > .jv { flex-basis: 100%; }
   .by > .jv::after { content: none; }  /* (the line ends with the journal: no dot) */
   /* (a journal broken in two: the owner's part and KCI's grade run on after its volume and pages, on its second line) */
@@ -607,7 +607,7 @@ button { font: inherit; }
   font-size: 0.6875rem; font-weight: 500; line-height: 1.5; white-space: nowrap; font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em; color: var(--faint); background: var(--card);
 }
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   .inst { gap: 12px; }
   .inst-logo { width: 40px; height: 40px; border-radius: 11px; }
   /* phones: what is under a name (the date above it, a thesis, the courses) keeps to the text's column, clear of the line */
@@ -622,13 +622,13 @@ button { font: inherit; }
 .reveal .card.now { transition: none; }
 
 /* ---------- Tablet ---------- */
-@media (max-width: 1199px) {
+@media (max-width: 1199.98px) {
   .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .stmt { justify-self: start; max-width: 640px; }
 }
 
 /* ---------- Phone ---------- */
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   /* Phones: full-width sections separated by narrow bands (the familiar Korean mobile pattern) for a wider text column */
   .main { padding-left: 0; padding-right: 0; padding-block: 10px 0; }
   .stack { gap: 10px; }
@@ -638,7 +638,7 @@ button { font: inherit; }
   .rows > li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .edu > li { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 }
-@media (max-width: 520px) {
+@media (max-width: 520.98px) {
   .hero-in { padding-block: 16px 40px; }
   .hero-top { margin-bottom: 20px; }
   .mail { font-size: 0.875rem; gap: 6px; padding: 10px 13px 10px 11px; }
@@ -703,7 +703,7 @@ button { font: inherit; }
 @media (min-width: 1024px) { .photo { width: 168px; height: 224px; border-radius: 20px; } .hero-in { padding-block: 28px 76px; } }
 .hero-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 72px; z-index: 0; pointer-events: none;
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 30%, transparent) 60%, color-mix(in srgb, var(--bg) 70%, transparent)); }
-@media (max-width: 760px) { .hero-fade { height: 48px; } }
+@media (max-width: 760.98px) { .hero-fade { height: 48px; } }
 @media print { .hero-fade { display: none; } }
 
 /* 학력 · 소속: the rule between two rows starts at the names, clear of the gold line */
@@ -711,7 +711,7 @@ button { font: inherit; }
 .edu > li:not(:last-child)::after, [id$="affiliation"] .rows > li:not(:last-child)::after {
   content: ""; position: absolute; left: 58px; right: 0; bottom: 0; height: 1px; background: var(--rule); pointer-events: none;
 }
-@media (max-width: 760px) { .edu > li:not(:last-child)::after, [id$="affiliation"] .rows > li:not(:last-child)::after { left: 52px; } }
+@media (max-width: 760.98px) { .edu > li:not(:last-child)::after, [id$="affiliation"] .rows > li:not(:last-child)::after { left: 52px; } }
 @media print { .edu > li::after, [id$="affiliation"] .rows > li::after { display: none; } }
 
 /* ---------- the foot of the page: the email address ---------- */
@@ -723,20 +723,20 @@ button { font: inherit; }
 }
 .mail-foot svg { flex: none; }
 @media (hover: hover) { .mail-foot:hover { color: var(--ink); background: var(--chip); } }
-@media (max-width: 760px) { .foot { margin-top: 32px; padding-inline: 20px; } }
+@media (max-width: 760.98px) { .foot { margin-top: 32px; padding-inline: 20px; } }
 @media print { .foot { justify-content: flex-start; margin-top: 10pt; } .mail-foot { padding: 0; box-shadow: none; color: #000000; } }
 
 /* ---------- one sheet: no floating cards; the sections are parted by a thin rule ---------- */
 .stack { gap: 0; }
 .card { background: transparent; box-shadow: none; border-radius: 0; padding: 44px 4px; border-top: 1px solid var(--rule); }
 .stack > .card:first-of-type { border-top: 0; padding-top: 20px; }
-@media (max-width: 760px) { .card { padding: 36px 20px; } .stack > .card:first-of-type { padding-top: 24px; } }
+@media (max-width: 760.98px) { .card { padding: 36px 20px; } .stack > .card:first-of-type { padding-top: 24px; } }
 @media print { .card { padding: 12pt 0; border-top: 0; } }
 /* the English dates are longer (Mar 2024–Feb 2025): a slightly wider date column, every date on one line */
 #view-en { --date-col: 140px; }
 /* the English view: the preamble in the English serif */
 #view-en .preamble { font-family: var(--f-serif-en); font-size: 13px; letter-spacing: 0.01em; line-height: 2; word-break: normal; hyphens: auto; }
-@media (max-width: 760px) { #view-en .preamble { font-size: 10.5px; line-height: 1.85; } }
+@media (max-width: 760.98px) { #view-en .preamble { font-size: 10.5px; line-height: 1.85; } }
 /* section titles: centred, the English line over the Korean one */
 .h-en { text-align: center; }
 .h { justify-content: center; }
@@ -749,7 +749,7 @@ button { font: inherit; }
 .h { position: relative; margin-bottom: 40px; padding-bottom: 18px; }
 .h::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 28px; height: 2px; border-radius: 1px; transform: translateX(-50%); background: var(--gilt); }
 .rows > li { padding-block: 20px; }
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   .card { padding: 52px 20px 44px; }
   .stack > .card:first-of-type { padding-top: 53px; }
   .h { margin-bottom: 30px; padding-bottom: 16px; }
@@ -766,7 +766,7 @@ button { font: inherit; }
 .h:has(.h-n)::before { content: none; }
 /* a rule over the contact button, as between the sections */
 .foot { margin-top: 0; padding-top: 44px; border-top: 1px solid var(--rule); }
-@media (max-width: 760px) { .foot { margin-top: 0; padding-top: 36px; } }
+@media (max-width: 760.98px) { .foot { margin-top: 0; padding-top: 36px; } }
 @media print { .foot { border-top: 0; padding-top: 0; } }
 /* the terms taught, once, beside the heading of the courses */
 .courses-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
@@ -776,7 +776,7 @@ button { font: inherit; }
 .terms li { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 2px 6px; border-radius: 8px; background: var(--card); font-variant-numeric: tabular-nums; }
 .terms .t-y { font-size: 0.75rem; font-weight: 500; line-height: 1.3; color: var(--faint); white-space: nowrap; }
 .terms .t-c { font-size: 0.875rem; font-weight: 700; line-height: 1.3; color: var(--ink-2); white-space: nowrap; }
-@media (max-width: 760px) { .terms { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 760.98px) { .terms { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media print { .terms li { box-shadow: inset 0 0 0 0.5pt #CCCCCC; } }
 
 /* ---------- 강의: a summary line, the credits of each term as a small bar chart, the courses as pills ---------- */
@@ -798,7 +798,7 @@ button { font: inherit; }
 .fn { margin-left: 1px; font-family: var(--f-sans); font-size: 0.75em; font-weight: 700; color: var(--gilt); vertical-align: super; line-height: 0; }
 .fn-note { margin-top: 10px; font-size: 0.75rem; color: var(--faint); }
 .fn-note .fn { margin: 0 2px 0 0; }
-@media (max-width: 520px) {
+@media (max-width: 520.98px) {
   .course-list, #view-en .course-list { display: flex; grid-template-columns: none; gap: 6px; }
   .courses { padding: 16px 16px 14px; }
   .terms { gap: 0 5px; }
@@ -820,7 +820,7 @@ button { font: inherit; }
 /* the language a course is taught in: a small quiet tag after its name */
 .course-list :is(.c-en, .c-kr) { margin-left: 6px; font-family: var(--f-sans); font-size: 0.6875rem; font-weight: 500; letter-spacing: 0; color: var(--faint); white-space: nowrap; }
 /* phones: the courses in tidy columns rather than a ragged wrap */
-@media (max-width: 520px) {
+@media (max-width: 520.98px) {
   .course-list, #view-en .course-list { display: grid; grid-template-columns: repeat(2, max-content); gap: 4px 20px; }
   #view-en .course-list { grid-template-columns: max-content; }
 }
@@ -841,7 +841,7 @@ button { font: inherit; }
 /* 국회: its logo and name, then its two posts, each with its own logo, in the text column under it */
 .units { display: flex; flex-direction: column; gap: 14px; margin: 14px 0 0 58px; }
 .units .inst-one + .inst-one { margin-top: 0; }
-@media (max-width: 760px) { .units { margin-left: 52px; } }
+@media (max-width: 760.98px) { .units { margin-left: 52px; } }
 
 /* ---------- one rule for what sits under an institution (학위논문, 강의, a post's unit): a soft box in the text column ---------- */
 .courses, [id$="affiliation"] .courses { margin-top: 12px; padding: 14px 16px 15px; border-radius: 12px; background: var(--chip); border-top: 0; }
@@ -850,7 +850,7 @@ button { font: inherit; }
 .units .inst-logo { width: 34px; height: 34px; border-radius: 9px; }
 .units .ttl.sm { font-size: 0.9375rem; }
 .units .sub-line { font-size: 0.875rem; }
-@media (max-width: 760px) { .units .inst-logo { width: 32px; height: 32px; border-radius: 8px; } .courses, [id$="affiliation"] .courses, .units { padding: 13px 14px 14px; } }
+@media (max-width: 760.98px) { .units .inst-logo { width: 32px; height: 32px; border-radius: 8px; } .courses, [id$="affiliation"] .courses, .units { padding: 13px 14px 14px; } }
 @media print { .units, .courses { background: none; box-shadow: inset 0 0 0 0.5pt #CCCCCC; } }
 
 /* ---------- visual pass: a taller hero, a row that lights up under the pointer, paper grain, two columns on a wide screen ---------- */
@@ -872,7 +872,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 }
 @media (hover: hover) { section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li:hover::before { opacity: 1; } }
 .ttl-link { background-image: none; }  /* (no line under a title on hover: the band behind the row says it alone) */
-@media (max-width: 760px) { section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li::before { inset: 0 -10px; } }
+@media (max-width: 760.98px) { section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .rows > li::before { inset: 0 -10px; } }
 /* 5. paper grain: a barely-there fibre over the warm sheet (light theme only). Everything that paints the page colour over it
    (the bar of contents, the year marks on the lines) carries the same grain, fixed to the window, so it lines up and no patch shows */
 :root:not([data-theme="dark"]) :is(body, body::before, .nav, .tl-mark) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .36 0 0 0 0 .29 0 0 0 0 .18 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-attachment: fixed; }
@@ -909,7 +909,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   background: linear-gradient(90deg, transparent 4%, var(--hairline) 50%, transparent 96%); }
 .mail-foot { color: var(--on-hero-2); box-shadow: inset 0 0 0 1px var(--glass-line); }
 @media (hover: hover) { .mail-foot:hover { color: var(--on-hero); background: var(--glass); } }
-@media (max-width: 760px) { .foot, .foot.foot { margin-top: 48px; padding-top: 40px; } }
+@media (max-width: 760.98px) { .foot, .foot.foot { margin-top: 48px; padding-top: 40px; } }
 @media print { .foot, .foot.foot { background: none; box-shadow: none; clip-path: none; padding: 0; margin-top: 10pt; } .foot::before { display: none; } .mail-foot { color: #000000; } }
 /* 6. logos: each mark scaled to one visual size (set per logo in the page); the scale must not be undone on hover */
 .inst-logo img { transform-origin: center; }
@@ -921,7 +921,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* review 2026-12-10 */
 /* (English paper titles: the last two words are kept together in build.py instead of text-wrap, so lines still run to the measure) */
 /* iPad landscape and small laptops, English: the two columns a little closer, so long bibliographic lines keep their room */
-@media (min-width: 1024px) and (max-width: 1199px) { #view-en .card { column-gap: 32px; } }
+@media (min-width: 1024px) and (max-width: 1199.98px) { #view-en .card { column-gap: 32px; } }
 /* touch screens, where no pointer can bring the link icon forward: a little less faint */
 @media (hover: none) { .ext { opacity: .8; } }
 /* English titles: the last two words and the link icon stay together (the rest of the line still runs to the measure) */
@@ -935,7 +935,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   font-size: 1.0625rem; font-weight: 500; letter-spacing: -0.01em; color: #FAF8F3;
 }
 .fields li:not(:last-child)::after { content: "·"; margin: 0 10px; color: var(--gold); font-weight: 700; }
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   .fields li, #view-en .fields li { font-size: 1rem; }
   .fields-label { font-size: 1.0625rem; }  /* (the label a step larger here too: 16.5px over 15.5, the English one as well,
      over fields that on a narrow phone are set smaller to keep their line) */
@@ -951,7 +951,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 }
 /* (from 521px the fields stand beside the photo, 236px in: the type follows the room there, so the line never runs out of
    its box, as it did between 521 and 600px) */
-@media (min-width: 521px) and (max-width: 760px) {
+@media (min-width: 521px) and (max-width: 760.98px) {
   #view-en .fields li { font-size: min(1rem, calc((100vw - 262px) / 22.8)); }
 }
 /* the hero on a wide screen: less room under the photo now the fields are lighter */
@@ -963,7 +963,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 }
 /* 1024–1199px (iPad landscape, small laptops): a narrower title column and gap; the English date column as wide as its
    longest period ("Mar 2024 ~ Feb 2025", 141px), which at 110px ran into the title beside it */
-@media (min-width: 1024px) and (max-width: 1199px) {
+@media (min-width: 1024px) and (max-width: 1199.98px) {
   .card { grid-template-columns: 172px minmax(0, 1fr); column-gap: 32px; }
   #view-en { --date-col: 144px; }
 }
@@ -988,10 +988,10 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-start) .inst-t { padding-right: 38px; }  /* (a long name keeps clear of it) */
 /* the boxes in a row the dots pass (학위논문, 강의) end before them: the years keep a lane of their own at the right */
 :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-theses, .courses) { margin-right: 30px; }
-@media (max-width: 760px) { :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-theses, .courses) { margin-right: 24px; } }  /* (the boxes keep clear of the dotted line on a phone too: the owner prefers it) */
+@media (max-width: 760.98px) { :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) :is(.edu-theses, .courses) { margin-right: 24px; } }  /* (the boxes keep clear of the dotted line on a phone too: the owner prefers it) */
 
 /* ---------- phones: type a touch smaller (3%), so titles break less awkwardly; a percentage keeps the reader's own text-size setting ---------- */
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   html { font-size: 96.875%; }
   .ttl .sub { display: block; font-size: inherit; text-wrap: balance; }   /* a subtitle ("―부제―", or after a colon) on a line of its own, the title's size (where it takes two, evenly) */
   .ttl .sp:has(+ .sub) { display: none; }
@@ -1039,7 +1039,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .name-alt { margin-top: 18px; font-size: 0.875rem; }
   #view-en .name-alt { font-size: 0.9375rem; }
 }
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   #view-ko .name { font-size: min(3.5rem, 14vw); }
   #view-en .name { font-size: min(3rem, 12.4vw); }
   #view-ko .name-alt { font-size: 0.8125rem; }
@@ -1071,8 +1071,8 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
     var(--hero-photo) 50% 54% / cover no-repeat,
     var(--hero);
 }
-@media (max-width: 1023px) { .hero-bg::before { height: max(100%, 400px); background-position: 0 0, 0 0, 50% 46%, 0 0; } }
-@media (max-width: 760px) {
+@media (max-width: 1023.98px) { .hero-bg::before { height: max(100%, 400px); background-position: 0 0, 0 0, 50% 46%, 0 0; } }
+@media (max-width: 760.98px) {
   .hero-bg::before {
     height: max(100%, 360px);
     background:
@@ -1087,19 +1087,19 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .name-alt .flag { width: 22px; height: 14.7px; margin: 0; border-radius: 1.5px; box-shadow: 0 0 0 1px #FFFFFF33, 0 2px 6px -2px #00000099; }
 .id-text { padding-top: 16px; }
 @media (min-width: 1024px) { .name-alt .flag { width: 24px; height: 16px; } .id-text { padding-top: 22px; } }
-@media (max-width: 760px) { .name-alt .flag { width: 19px; height: 12.7px; } .id-text { padding-top: 12px; } }
+@media (max-width: 760.98px) { .name-alt .flag { width: 19px; height: 12.7px; } .id-text { padding-top: 12px; } }
 @media print { .name-alt .flag { box-shadow: 0 0 0 0.5pt #999999; } }
 
 /* 경력·학력: every name keeps a little air before the dotted line of years (not only the newest row) */
 :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) .inst-t { padding-right: 30px; }
-@media (max-width: 760px) { :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) .inst-t { padding-right: 26px; } }
+@media (max-width: 760.98px) { :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-mark) .inst-t { padding-right: 26px; } }
 :is(.edu, [id$="affiliation"] .rows) > li:has(> .tl-start) .inst-t { padding-right: 44px; }  /* (the newest row: clear of its year) */
 /* (an English title of two lines has its breaks chosen in script.js: the natural places, never one word alone) */
 .inst-one + .inst-one { margin-top: 18px; }
 
 /* a phone, English: the names of schools and institutions (long: "National Assembly Research Service") a size lighter,
    so each has air before the dotted line of years instead of running up to it */
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   #view-en :is(.edu, [id$="affiliation"]) :is(.inst-t > .ttl, .edu-school) { font-size: 1rem; letter-spacing: -0.012em; }
 }
 /* the second name line: a clear step below the name (the flag no longer touches 안요환's last stroke), and on the English
@@ -1107,7 +1107,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .name-alt { margin-top: 20px; }
 #view-en .name-alt { font-size: 1.125rem; letter-spacing: 0.34em; }
 @media (min-width: 1024px) { .name-alt { margin-top: 26px; } #view-en .name-alt { font-size: 1.3125rem; } }
-@media (max-width: 760px) { .name-alt { margin-top: 14px; } #view-en .name-alt { font-size: 1rem; letter-spacing: 0.3em; } }
+@media (max-width: 760.98px) { .name-alt { margin-top: 14px; } #view-en .name-alt { font-size: 1rem; letter-spacing: 0.3em; } }
 
 /* 법학박사 · Ph.D. in Law: a quiet gold, the site's gilt deepened to read on the paper (no foil, no extra weight) */
 .deg-top { color: #86672F; }  /* (4.9:1 on the paper) */
@@ -1117,7 +1117,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* a wide screen: every section title on one line in its column ("Journal Articles 18", "학술대회 발표·토론"), except
    "Research Projects & Reports", which takes two at its natural break */
 @media (min-width: 1200px) { .card { grid-template-columns: 228px minmax(0, 1fr); column-gap: 48px; } }
-@media (min-width: 1024px) and (max-width: 1199px) {
+@media (min-width: 1024px) and (max-width: 1199.98px) {
   .card { grid-template-columns: 208px minmax(0, 1fr); column-gap: 28px; }
   .h-wrap .h, #view-en .h-wrap .h { font-size: 1.375rem; }
 }
@@ -1128,7 +1128,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 
 /* from the design review (12.10), what measured short: the English section titles on a phone (as large as the Korean: a Latin serif reads a size smaller at the same px), the titles on a wide
    screen (18px), and the figures of the bucket list in one width */
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   #view-en .h { font-size: 1.5rem; }
 }
 @media (min-width: 1024px) { .ttl, .ttl.sm { font-size: 1.125rem; } }
@@ -1151,7 +1151,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .bk-race { color: var(--ink-2, var(--ink)); text-align: center; }
 .bk-date { color: var(--faint); }
 .bk-time { color: var(--ink); font-weight: 600; letter-spacing: .01em; }
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   .bucket > li { grid-template-columns: 22px minmax(0, 1fr); column-gap: 12px; padding-block: 16px; }
   .bk-check { width: 22px; height: 25.5px; }
   .bk-check svg { width: 19px; height: 19px; }
@@ -1160,7 +1160,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (max-width: 350px) { .bk-log { column-gap: 8px; } }  /* (the narrowest phones: the three columns still fit) */
 /* on an English phone the races' full names leave no room for three columns: the day goes above, and the race and its
    time share the line under it */
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   #view-en .bk-log { grid-template-columns: max-content max-content; column-gap: 16px; row-gap: 10px; }
   #view-en .bk-log > li { grid-template-rows: auto auto; }
   #view-en .bk-date { grid-column: 1 / -1; grid-row: 1; font-size: 0.8125rem; line-height: 1.4; }
@@ -1187,7 +1187,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .welcome { font-family: var(--f-serif-en); font-size: 1.125rem; line-height: 1.75; color: var(--ink-2); text-wrap: pretty; }
 .welcome p { margin: 0; }
 .welcome p + p { margin-top: 0.9em; }
-@media (max-width: 760px) { .welcome { font-size: 1rem; line-height: 1.7; } }
+@media (max-width: 760.98px) { .welcome { font-size: 1rem; line-height: 1.7; } }
 /* the English welcome, justified (a block, as a printed letter is), with hyphenation, on every screen, a phone's too (where
    a measure of seven or eight words leaves the spaces little to give, each paragraph is also set a hair looser or tighter,
    whichever opens its widest space the least: see script.js) */
@@ -1197,7 +1197,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
    another; the research fields below ---------- */
 .photo { width: 168px; height: 224px; border-radius: 20px; }
 @media (min-width: 1024px) { .photo { width: 240px; height: 320px; border-radius: 24px; } }
-@media (max-width: 520px) { .photo { width: 120px; height: 160px; border-radius: 16px; } .id { column-gap: 16px; } .fields-block { margin-top: 18px; } }
+@media (max-width: 520.98px) { .photo { width: 120px; height: 160px; border-radius: 16px; } .id { column-gap: 16px; } .fields-block { margin-top: 18px; } }
 @media (max-width: 340px) { .photo { width: 100px; height: 133px; border-radius: 14px; } .id { column-gap: 14px; } }  /* ("Yohan Ahn" still fits beside it) */
 /* the welcome, set as a letter: the first line of each paragraph indented, a little space between them (its closing line,
    "You can find more about me in the sections below.", taken out: 12.11, the owner) */
@@ -1225,14 +1225,14 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 }
 #view-ko .home-line svg { width: 22px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 @media (min-width: 1024px) { .id-text { --ng: 28px; --hg: 14px; } .name-alt, #view-ko .name-alt { height: 16px; } #view-ko .home-line { font-size: 0.875rem; } #view-ko .home-line svg { width: 24px; } }
-@media (max-width: 760px) { .name-alt, #view-ko .name-alt { height: 12.7px; } #view-ko .home-line { gap: 10px; } #view-ko .home-line svg { width: 19px; } }
+@media (max-width: 760.98px) { .name-alt, #view-ko .name-alt { height: 12.7px; } #view-ko .home-line { gap: 10px; } #view-ko .home-line svg { width: 19px; } }
 /* beside the larger photo (a tablet, a wide screen): the column's foot a set height below the photo's top, so neither the
    name's size nor the fields under it move the flag line; the Korean three lines stand clear above the fields */
 @media (min-width: 521px) { .id-text { align-self: start; height: var(--idh); padding-top: 0; --idh: 113px; } }
 @media (min-width: 1024px) { .id-text { --idh: 198px; } }
 /* a phone: the column stands beside the photo, its foot a set height above the photo's foot (the Korean three lines sit
    centred on the photo; the English two, the same place, a little above its middle) */
-@media (max-width: 520px) { .id-text { align-self: stretch; padding: 0 0 var(--idb); --ng: 17px; --idb: 54px; --hg: 9px; } }
+@media (max-width: 520.98px) { .id-text { align-self: stretch; padding: 0 0 var(--idb); --ng: 17px; --idb: 54px; --hg: 9px; } }
 @media (max-width: 340px) { .id-text { --ng: 14px; --idb: 45px; --hg: 7px; } #view-ko .home-line { font-size: 0.75rem; } }
 @media print { #view-ko .home-line { position: static; margin-top: 6pt; color: #000000; } #view-ko .home-line svg { stroke: #000000; } .id-text { padding: 0; } }
 /* the foot's Contact, tapped: the address in its place (script.js), coming in as the capsule widens */
@@ -1261,7 +1261,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
    the fields) keeps its own sizes. */
 :root { --m3: 1rem; --ts: 1.0625; }
 @media (min-width: 1024px) { :root { --ts: 1.125; } }
-@media (max-width: 760px) { :root { --m3: calc(1rem / 0.96875); --ts: 1; } }  /* (a phone's rem is 15.5px: Material's 16 is set as 16) */
+@media (max-width: 760.98px) { :root { --m3: calc(1rem / 0.96875); --ts: 1; } }  /* (a phone's rem is 15.5px: Material's 16 is set as 16) */
 :root {
   --type-headline: calc(var(--m3) * 1.5);
   --type-16: calc(var(--m3) * var(--ts));
@@ -1270,7 +1270,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   --type-11: calc(var(--m3) * 0.6875 * var(--ts));
 }
 #view-ko .h, #view-en .h, #view-ko .h[lang="en"] { font-size: var(--type-headline); line-height: 1.3333; }
-@media (min-width: 1024px) and (max-width: 1199px) { #view-ko .h-wrap .h, #view-en .h-wrap .h { font-size: calc(var(--m3) * 1.375); line-height: 1.2727; } }
+@media (min-width: 1024px) and (max-width: 1199.98px) { #view-ko .h-wrap .h, #view-en .h-wrap .h { font-size: calc(var(--m3) * 1.375); line-height: 1.2727; } }
 #view-ko .h-en, #view-en .h-en { font-size: var(--type-14); }
 #view-ko :is(.ttl, .ttl.sm, .edu-school), #view-en :is(.ttl, .ttl.sm, .edu-school) { font-size: var(--type-16); line-height: 1.5; }
 #view-ko :is(.edu-ttl, .courses-head, .c-role), #view-en :is(.edu-ttl, .courses-head, .c-role) { font-size: var(--type-14); line-height: 1.4286; }
@@ -1280,7 +1280,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 #view-ko :is(.tl-mark, .course-list .c-en, .course-list .c-kr), #view-en :is(.tl-mark, .course-list .c-en, .course-list .c-kr) { font-size: var(--type-11); }
 /* (English on a phone: the works' titles stay at 15.5px, the size their lines are fitted at, and the names of schools and
    institutions too, so "Republic of Korea Air Force Academy" keeps its one line before the dotted line of years) */
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   #view-en :is(.pubs, [id$="projects"], [id$="talks"], [id$="awards"]) .ttl { font-size: 1rem; }
 }
 /* the welcome letter, Body L: Roboto Serif, the serif Material draws for reading (its optical size follows the type), at
@@ -1308,15 +1308,15 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .fields-block { align-self: end; margin-top: 40px; }
 }
 @media (min-width: 1024px) { .fields-label, #view-en .fields-label { font-size: 0.8125rem; } #view-ko .fields-label { font-size: 0.9375rem; } }
-@media (max-width: 520px) { .fields-block, .fields-block:not(#x) { margin-top: 30px; } }
+@media (max-width: 520.98px) { .fields-block, .fields-block:not(#x) { margin-top: 30px; } }
 
 /* ---------- the hero's backdrop, quieter (2026-12-10): the forest is the hero's air, not a second picture ----------
    softly out of focus and a little deeper under the veil, so the portrait (the one sharp picture) and the name lead; the
    layer is drawn a little larger than the hero, so the blur never shows an edge */
 .hero-bg::before { left: -16px; right: -16px; top: -16px; height: max(100% + 32px, 552px);
   filter: blur(var(--bg-blur, 5px)) saturate(0.85); }
-@media (max-width: 1023px) { .hero-bg::before { height: max(100% + 32px, 432px); } }
-@media (max-width: 760px) { .hero-bg::before { height: max(100% + 32px, 392px); } }
+@media (max-width: 1023.98px) { .hero-bg::before { height: max(100% + 32px, 432px); } }
+@media (max-width: 760.98px) { .hero-bg::before { height: max(100% + 32px, 392px); } }
 .hero-bg::before {
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--hero) 90%, transparent) 0%, color-mix(in srgb, var(--hero) 80%, transparent) 50%,
@@ -1325,8 +1325,8 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
     var(--hero-photo) 50% 54% / cover no-repeat,
     var(--hero);
 }
-@media (max-width: 1023px) { .hero-bg::before { background-position: 0 0, 0 0, 50% 46%, 0 0; } }
-@media (max-width: 760px) {
+@media (max-width: 1023.98px) { .hero-bg::before { background-position: 0 0, 0 0, 50% 46%, 0 0; } }
+@media (max-width: 760.98px) {
   .hero-bg::before { --bg-blur: 3.5px;
     background:
       linear-gradient(180deg, color-mix(in srgb, var(--hero) 80%, transparent), color-mix(in srgb, var(--hero) 86%, transparent)),
@@ -1349,14 +1349,14 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .foot::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 100vw; height: 30px; transform: translateX(-50%); pointer-events: none;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 30' preserveAspectRatio='none'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='1' stop-color='%23E6ECF5' stop-opacity='.96'/%3E%3C/linearGradient%3E%3Cpath fill='url(%23g)' d='M0 30V19c22-7 44-9 70-5s46 6 70 0 52-11 82-6 50 9 78 7 46-9 74-10 50 4 66 9c16 5 18 12 40 5v11z'/%3E%3C/svg%3E") repeat-x 0 100% / 480px 30px;
   opacity: 0.9; }
-@media (max-width: 760px) { .foot::after { height: 22px; background-size: 360px 22px; } }
+@media (max-width: 760.98px) { .foot::after { height: 22px; background-size: 360px 22px; } }
 @media (prefers-reduced-motion: reduce) { .page-snow { display: none; } }
 @media print { .page-snow, .foot::after { display: none; } }
 
 /* ---------- the hero, one height in both languages (12.11, the owner): on a phone the English fields are set smaller (to fit
    one line), so their lines were shorter and the English hero 5px lower than the Korean; the label and the fields now keep
    one line height each, whatever the language ---------- */
-@media (max-width: 760px) {
+@media (max-width: 760.98px) {
   .fields-label, #view-ko .fields-label, #view-en .fields-label { line-height: 19px; }
   .fields li, #view-en .fields li { line-height: 23.25px; }
 }
@@ -1372,8 +1372,8 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
     var(--hero-photo) 50% 54% / cover no-repeat,
     var(--hero);
 }
-@media (max-width: 1023px) { .hero-bg::before { background-position: 0 0, 0 0, 50% 46%, 0 0; } }
-@media (max-width: 760px) {
+@media (max-width: 1023.98px) { .hero-bg::before { background-position: 0 0, 0 0, 50% 46%, 0 0; } }
+@media (max-width: 760.98px) {
   .hero-bg::before {
     background:
       linear-gradient(180deg, color-mix(in srgb, var(--hero) 40%, transparent), color-mix(in srgb, var(--hero) 54%, transparent)),
@@ -1418,14 +1418,14 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   content: ""; display: block; height: 1px; max-width: 560px; margin-bottom: 18px;
   background: linear-gradient(90deg, rgb(255 255 255 / 0.34), rgb(255 255 255 / 0)); }
 /* a tablet and a narrow desktop: the same, smaller */
-@media (max-width: 1023px) {
+@media (max-width: 1023.98px) {
   .hero .id { --nf: min(6.75rem, calc((100vw - 296px) / 4.5)); column-gap: 40px; }
   .hero .photo { width: 216px; height: 288px; border-radius: 18px; }
   .hero .name-alt, #view-ko .hero .name-alt { margin-bottom: 14px; }
   .hero .fields-block, .hero .fields-block:not(#x) { margin-top: 26px; }
 }
 /* a phone: the name beside the photo, its kicker just above it, the two centred on the photo; the fields below */
-@media (max-width: 520px) {
+@media (max-width: 520.98px) {
   .hero .id { --nf: calc((100vw - 182px) / 4.4); grid-template-rows: auto auto; grid-template-areas: "text photo" "fields fields"; column-gap: 18px; align-items: stretch; }
   .hero .photo { align-self: start; width: 124px; height: 165px; border-radius: 15px; }
   .hero .id-text { align-self: stretch; }
@@ -1446,8 +1446,8 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .sm-w { white-space: nowrap; }
 /* ---------- 12.11, the owner: the Welcome heading in a light hand, a small drawing at the foot, more room ---------- */
 #view-en #en-welcome .h { font-family: "Yohan Hand EN", var(--f-serif-en); font-weight: 400; font-size: 2.75rem; line-height: 1.1; letter-spacing: 0; }
-@media (max-width: 1199px) { #view-en #en-welcome .h { font-size: 2.5rem; } }
-@media (max-width: 760px) { #view-en #en-welcome .h { font-size: 2.4rem; } }
+@media (max-width: 1199.98px) { #view-en #en-welcome .h { font-size: 2.5rem; } }
+@media (max-width: 760.98px) { #view-en #en-welcome .h { font-size: 2.4rem; } }
 /* the foot: the winter scene over the contact link, the same size on every screen */
 .foot, .foot.foot { flex-direction: column; align-items: center; }
 .foot-art { display: block; width: 210px; height: auto; margin: 0 0 24px; }
@@ -1455,12 +1455,12 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* room: more air between the sections */
 .card { padding: 88px 4px 80px; }
 .stack > .card:first-of-type { padding-top: 89px; }
-@media (max-width: 760px) { .card { padding: 60px 20px 52px; } .stack > .card:first-of-type { padding-top: 61px; } }
+@media (max-width: 760.98px) { .card { padding: 60px 20px 52px; } .stack > .card:first-of-type { padding-top: 61px; } }
 @media print { .card { padding: 12pt 0; } .stack > .card:first-of-type { padding-top: 12pt; } }
 /* the Welcome drawing (the snowman and the cat): under the heading in the wide screen's left column, at the heading's right
    on a narrower one; the same drawing on every screen */
 .wel-art { display: block; width: 168px; height: auto; margin: 30px 0 0 -6px; }
-@media (max-width: 1023px) { #en-welcome .h-wrap { position: relative; } .wel-art { position: absolute; right: -2px; bottom: -8px; width: 84px; margin: 0; } }
+@media (max-width: 1023.98px) { #en-welcome .h-wrap { position: relative; } .wel-art { position: absolute; right: -2px; bottom: -8px; width: 84px; margin: 0; } }
 @media print { .wel-art { display: none; } }
 /* the drift's tiles join without a seam (12.11: its path now ends at the height and the slope it starts with); on a phone the
    Welcome stays justified (flush left was tried, 12.11; the owner: justified); on a wide screen the letter has the column's full width again (the owner, 12.11: a narrower measure looked cramped) */
@@ -1475,8 +1475,15 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
    1280 px wide; of a larger or sharper monitor, wider, but as tall as it is wide or taller): the snowman and the cat go where a
    phone has them, at the right of the heading, which spans the card's width there; the letter keeps its column, in line with
    the sections below. A full screen (1440 px and up, wider than tall) keeps them under the heading */
-@media (min-width: 1024px) and (max-width: 1439px), (min-width: 1024px) and (max-aspect-ratio: 4/3) {
+@media (min-width: 1024px) and (max-width: 1439.98px), (min-width: 1024px) and (max-aspect-ratio: 4/3) {
   #en-welcome > .h-wrap { grid-column: 1 / -1; position: relative; top: auto; margin-bottom: 22px; }
   #en-welcome > .welcome { grid-column: 2; grid-row: 2; }
   #en-welcome .wel-art { position: absolute; right: -2px; bottom: -10px; width: 104px; margin: 0; }
 }
+
+/* shooting stars in the night at the foot (12.11, the owner): script.js's canvas across the band, behind its drawing and its
+   link, under the drift of snow */
+.foot-sky { position: absolute; top: 0; left: 50%; width: 100vw; height: 100%; transform: translateX(-50%); pointer-events: none; }
+.foot > .foot-art, .foot > .mail-foot { position: relative; }
+@media (prefers-reduced-motion: reduce) { .foot-sky { display: none; } }
+@media print { .foot-sky { display: none; } }

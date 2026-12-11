@@ -284,7 +284,7 @@ WELCOME_EN = [
     'I spent much of my childhood outside Korea, living in countries including Australia, China, Kenya, and the United States. '
     'Those years taught me how differently societies can respond to the same problem, a lesson that still informs my '
     'comparative approach to law. I now live in Busan and remain an avid traveler: most academic breaks find me abroad. '
-    'Born in the winter of 1997, I have loved snow ever since (as you may already have guessed). ☃️',
+    'Born in the winter of 1997, I have loved snow ever since (as you may already have guessed).',
 ]
 
 
@@ -509,7 +509,7 @@ def view(lang):
     w('<div class="hero-grid"><div class="id">')
     # (a file of its own, no longer written into the page: a sharp screen takes the crop at full size, 12.11)
     w(f'<img class="photo" src="/img/{PHOTO["s"]}" srcset="/img/{PHOTO["s"]} 400w, /img/{PHOTO["l"]} 946w" '
-      f'sizes="(max-width: 760px) 124px, (max-width: 1023px) 216px, 330px" fetchpriority="high" '
+      f'sizes="(max-width: 760.98px) 124px, (max-width: 1023.98px) 216px, 330px" fetchpriority="high" '
       f'alt="{e(P["name"])}" width="160" height="213" draggable="false">')
     # the name in the other language, small and spaced beneath it, after a short gold rule (a quiet second line, not a subtitle)
     alt = PERSON['en' if ko else 'ko']['name']
@@ -745,7 +745,7 @@ def view(lang):
 CSS = Path('/home/user/yohan-ahn/style.css').read_text() + '\n' + Path('/home/user/yohan-ahn/doors.css').read_text()
 # the hero's backdrop photo (make_hero.py cuts it): the wide cut, and the small one for phones
 _HERO = __import__("json").loads(Path('/home/user/yohan-ahn/hero.json').read_text())
-CSS += (f'\n:root {{ --hero-photo: url("/img/{_HERO["w"]}"); }}\n@media (max-width: 760px) {{ :root {{ --hero-photo: url("/img/{_HERO["s"]}"); }} }}\n'
+CSS += (f'\n:root {{ --hero-photo: url("/img/{_HERO["w"]}"); }}\n@media (max-width: 760.98px) {{ :root {{ --hero-photo: url("/img/{_HERO["s"]}"); }} }}\n'
         # sharp wide screens take the 3200 px cut (12.11); every other screen never fetches it
         f'@media (min-width: 761px) and (min-resolution: 1.5dppx), (min-width: 761px) and (-webkit-min-device-pixel-ratio: 1.5) {{ :root {{ --hero-photo: url("/img/{_HERO["x"]}"); }} }}\n')
 JS = Path('/home/user/yohan-ahn/script.js').read_text() + '\n' + Path('/home/user/yohan-ahn/doors.js').read_text()

@@ -408,6 +408,57 @@
     toggle();
   })();
 
+  // Shooting stars in the night at the foot of the page (12.11, the owner: "many", only there, in the dark band at the bottom):
+  // thin streaks of light, all from one quarter of the sky as in a shower, the near ones longer and brighter, a new one every
+  // quarter second to four fifths of a second; they fade before the snow of the drawing, over the link never. Drawn only while the foot is on
+  // the screen and the tab is shown; none for a visitor who asks for less motion
+  (function () {
+    if (calm || !window.requestAnimationFrame || !window.IntersectionObserver) return;
+    [views.en, views.ko].forEach(function (v) {
+      var foot = v && v.querySelector('.foot'); if (!foot) return;
+      var cv = document.createElement('canvas'); cv.className = 'foot-sky'; cv.setAttribute('aria-hidden', 'true');
+      foot.insertBefore(cv, foot.firstChild);
+      var art = foot.querySelector('.foot-art'), ctx = cv.getContext('2d'), W = 0, H = 0, B = 0, dpr = 1, stars = [], seen = false, run = false, last = 0, next = 0.3;
+      function size() {
+        var r = cv.getBoundingClientRect(); W = r.width; H = r.height; dpr = Math.min(2, window.devicePixelRatio || 1);
+        cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+        // (the sky ends at the drawing's snow; under it, the link: no star crosses either)
+        B = art ? art.getBoundingClientRect().bottom - r.top - art.getBoundingClientRect().height * 0.22 : H * 0.5;
+      }
+      function spawn() {
+        var z = Math.random(), ang = (148 + Math.random() * 14) * Math.PI / 180;
+        stars.push({ x: W * (0.1 + Math.random() * 1.0), y: B * (0.03 + Math.random() * 0.4), c: Math.cos(ang), s: Math.sin(ang),
+                     v: 260 + z * 280, L: 34 + z * 86, d: Math.min(W * 0.6, 90 + z * 170), w: 0.8 + z * 0.8, a: 0.5 + z * 0.5, k: 0 });
+      }
+      function frame(now) {
+        if (!run) return;
+        var dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
+        next -= dt; if (next <= 0) { spawn(); next = 0.25 + Math.random() * 0.55; }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); ctx.lineCap = 'round';
+        for (var i = stars.length - 1; i >= 0; i--) {
+          var m = stars[i]; m.k += m.v * dt / m.d;
+          if (m.k >= 1) { stars.splice(i, 1); continue; }
+          var hx = m.x + m.c * m.d * m.k, hy = m.y + m.s * m.d * m.k, tl = m.L * Math.min(1, m.k * 3),
+              tx = hx - m.c * tl, ty = hy - m.s * tl, f = (m.k < 0.15 ? m.k / 0.15 : m.k > 0.7 ? (1 - m.k) / 0.3 : 1) * m.a,
+              g = ctx.createLinearGradient(tx, ty, hx, hy);
+          f *= Math.max(0, Math.min(1, (B - hy) / 28));  // (gone before the snow of the drawing)
+          g.addColorStop(0, 'rgba(220,232,255,0)'); g.addColorStop(0.75, 'rgba(225,236,255,' + 0.4 * f + ')'); g.addColorStop(1, 'rgba(255,255,255,' + f + ')');
+          ctx.strokeStyle = g; ctx.lineWidth = m.w; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(hx, hy); ctx.stroke();
+        }
+        requestAnimationFrame(frame);
+      }
+      function toggle() {
+        var on = seen && !v.hidden && document.visibilityState !== 'hidden';
+        if (on && !run) { run = true; last = 0; size(); requestAnimationFrame(frame); }
+        else if (!on && run) { run = false; stars.length = 0; ctx.clearRect(0, 0, cv.width, cv.height); }
+      }
+      new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; toggle(); }).observe(foot);
+      document.addEventListener('visibilitychange', toggle);
+      if (window.MutationObserver) new MutationObserver(toggle).observe(v, { attributes: true, attributeFilter: ['hidden'] });
+      window.addEventListener('resize', function () { if (run) size(); });
+    });
+  })();
+
   // The walking cat: type 윤서 (keys D B S T J, whatever the keyboard language), or press and hold the launcher on a phone.
   // It hops in, stops to make a heart with its arms, walks on to the launcher, curls up and sleeps, then fades away;
   // a tap on it meanwhile wakes it for another heart.
@@ -570,7 +621,7 @@
   (function () {
     var SEL = '.ttl, .edu-ttl', STEPS = [[-0.01, 1], [-0.02, 1], [-0.03, 1], [-0.04, 1]];
     var STEPS_EN = [[-0.01, 1]];  // (a Latin title squeezed reads cramped beside its neighbours: barely a hair)
-    var PHONE = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false }, MIN = 0.86, SUB_STEPS = [0.9, 0.8];
+    var PHONE = window.matchMedia ? window.matchMedia('(max-width: 760.98px)') : { matches: false }, MIN = 0.86, SUB_STEPS = [0.9, 0.8];
     // (a title is made at most 8% smaller to keep one line (12.10): any more and the list's titles read as different sizes;
     // a title that needs more takes two full lines instead)
     var CAP = 0.92;
