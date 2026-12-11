@@ -462,7 +462,7 @@ def view(lang):
     def ext(href):
         return f'<a class="ext" href="{e(href)}" target="_blank" rel="noopener" aria-label="{open_lbl}" title="{open_lbl}">{LINK_ICON}</a>'
 
-    w(f'<div class="view" id="view-{lang}" lang="{lang}" data-title="{e(DOC_TITLE[lang])}"{"" if ko else " hidden"}>')
+    w(f'<div class="view" id="view-{lang}" lang="{lang}" data-title="{e(DOC_TITLE[lang])}"{" hidden" if ko else ""}>')  # (the English page is the one shown first: 0128.kr is the English homepage, 12.11)
     w(f'<a class="skip" href="#{sid("main")}">{"본문 바로가기" if ko else "Skip to content"}</a>')
     target, tlabel, taria = ('en', 'English', 'View this page in English') if ko else ('ko', '한국어', '한국어로 보기')
     switch = lambda cls: (f'<button type="button" class="lang-btn {cls}" data-lang="{target}" lang="{target}" aria-label="{taria}">'
@@ -768,15 +768,15 @@ def icon_url(name):
 
 
 HEAD_META = (
-    f'<title>{DOC_TITLE["ko"]}</title>\n'
-    f'<meta name="description" content="{e(DOC_DESC["ko"])}">\n'
-    '<meta name="author" content="안요환 (Yohan Ahn)">\n'
+    f'<title>{DOC_TITLE["en"]}</title>\n'
+    f'<meta name="description" content="{e(DOC_DESC["en"])}">\n'
+    '<meta name="author" content="Yohan Ahn (안요환)">\n'
     '<meta name="theme-color" content="#0A1426">\n'
     '<meta name="color-scheme" content="light dark">\n'
     '<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">\n'
     f'<link rel="canonical" href="{SITE}">\n'
     f'<link rel="alternate" hreflang="ko" href="{SITE}?lang=ko">\n'
-    f'<link rel="alternate" hreflang="en" href="{SITE}?lang=en">\n'
+    f'<link rel="alternate" hreflang="en" href="{SITE}">\n'
     f'<link rel="alternate" hreflang="x-default" href="{SITE}">\n'
     f'<link rel="icon" type="image/png" sizes="32x32" href="{icon_url("favicon-32.png")}" data-sleep="{icon_url("favicon-32-sleep.png")}"'
     f' data-night="{icon_url("favicon-32-night.png")}" data-night-sleep="{icon_url("favicon-32-night-sleep.png")}"'
@@ -787,17 +787,17 @@ HEAD_META = (
     f'<link rel="apple-touch-icon" sizes="180x180" href="{icon_url("apple-touch-icon.png")}">\n'
     '<meta property="og:type" content="profile">\n'
     f'<meta property="og:url" content="{SITE}">\n'
-    '<meta property="og:site_name" content="안요환 Yohan Ahn">\n'
-    f'<meta property="og:title" content="{e(DOC_TITLE["ko"])}">\n'
-    f'<meta property="og:description" content="{e(DOC_DESC["ko"])}">\n'
+    '<meta property="og:site_name" content="Yohan Ahn 안요환">\n'
+    f'<meta property="og:title" content="{e(DOC_TITLE["en"])}">\n'
+    f'<meta property="og:description" content="{e(DOC_DESC["en"])}">\n'
     f'<meta property="og:image" content="{SITE}{icon_url("og-image.png")}">\n'
     '<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n'
-    '<meta property="og:image:alt" content="안요환 (Yohan Ahn) — 입법정책 · 정치관계법 · 행정법 · 헌법">\n'
-    '<meta property="og:locale" content="ko_KR">\n<meta property="og:locale:alternate" content="en_US">\n'
-    '<meta property="profile:first_name" content="요환">\n<meta property="profile:last_name" content="안">\n'
+    '<meta property="og:image:alt" content="Yohan Ahn (안요환) — Election &amp; Political Law · Legislative Policy · Public Law">\n'
+    '<meta property="og:locale" content="en_US">\n<meta property="og:locale:alternate" content="ko_KR">\n'
+    '<meta property="profile:first_name" content="Yohan">\n<meta property="profile:last_name" content="Ahn">\n'
     '<meta name="twitter:card" content="summary_large_image">\n'
-    f'<meta name="twitter:title" content="{e(DOC_TITLE["ko"])}">\n'
-    f'<meta name="twitter:description" content="{e(DOC_DESC["ko"])}">\n'
+    f'<meta name="twitter:title" content="{e(DOC_TITLE["en"])}">\n'
+    f'<meta name="twitter:description" content="{e(DOC_DESC["en"])}">\n'
     f'<meta name="twitter:image" content="{SITE}{icon_url("og-image.png")}">\n'
     f'<script type="application/ld+json">{_json.dumps(LD, ensure_ascii=False)}</script>\n'
 )
@@ -813,7 +813,7 @@ try:  # the display faces, cut to the letters this page sets in them and served 
 except ImportError as err:
     print('WARNING: homepage fonts not cut (pip install fonttools brotli); falling back to Google Fonts:', err)
     HOME_FONT_CSS, HEAD_FONTS = '', PRECONNECT + FONT_PRETENDARD + FONT_SIG + FONT_SERIF
-page = ('<!doctype html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n'
+page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
         + HEAD_META + HEAD_FONTS +
         f'<style>\n{HOME_FONT_CSS}{CSS}\nbody {{ margin: 0; }}\n[hidden] {{ display: none !important; }}\n</style>\n</head>\n<body>\n' + BODY + '</body>\n</html>\n')

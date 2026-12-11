@@ -5,7 +5,8 @@
   var onSite = /(^|\.)0128\.kr$|github\.io$/.test(location.hostname);
   var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // Language: ?lang= in the link, then a section link (#en-…), then the visitor's last choice, then the browser language.
+  // Language: ?lang= in the link, then a section link (#en-…; an old Korean section link, #papers, opens in Korean); else English
+  // (12.11, the owner: 0128.kr is the English homepage, for everyone; the Korean page is 0128.kr/?lang=ko)
   function initialLang() {
     try {
       var q = new URLSearchParams(location.search).get('lang');
@@ -13,12 +14,7 @@
     } catch (e) {}
     if (/^#en-/.test(location.hash)) return 'en';
     if (location.hash && location.hash.length > 1) return 'ko';
-    try {
-      var saved = localStorage.getItem('lang');
-      if (saved === 'ko' || saved === 'en') return saved;
-    } catch (e) {}
-    var langs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'ko']).join(',').toLowerCase();
-    return /(^|,)ko/.test(langs) ? 'ko' : 'en';
+    return 'en';
   }
 
   // a section's id in the other language (papers ↔ en-papers; a doubled prefix, en-en-papers, read as one)
@@ -33,7 +29,7 @@
       if (onSite && window.history && history.replaceState) {
         try {
           var url = new URL(location.href);
-          if (lang === 'en') url.searchParams.set('lang', 'en'); else url.searchParams.delete('lang');
+          if (lang === 'ko') url.searchParams.set('lang', 'ko'); else url.searchParams.delete('lang');
           url.hash = hash ? '#' + hash : '';  // the section being read goes with the address (none from the top of the page)
           history.replaceState(null, '', url.toString());
         } catch (e) {}
@@ -405,6 +401,72 @@
     });
   })();
 
+  // Snow on the English page (12.11, the owner: "seen, never in the way"): a light fall over the whole page, in three depths,
+  // the far flakes small, slow and faint, the near ones larger and rarer; a slow wind that comes and goes; a scroll moves the
+  // near flakes more than the far, as depth does. White over the night of the hero and the foot; on a light page, a pale
+  // blue-grey over the paper. It falls behind the page's words (over the hero's forest, under its name), so no flake ever sits
+  // on a line as a stray point. Not drawn for a visitor who asks for less motion, nor while the tab is hidden or the Korean page
+  // is shown; the Korean page has none
+  (function () {
+    var view = views.en; if (calm || !view || !window.requestAnimationFrame) return;
+    var cv = document.createElement('canvas'); cv.className = 'page-snow'; cv.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(cv);
+    var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = 1, flakes = [], run = false, last = 0, t = 0, sy = window.scrollY;
+    // (a flake is a soft round of light, bright at its heart and gone at its edge: one drawn once, in white and in the pale
+    // blue-grey of a light page, and set at each flake's size)
+    function sprite(rgb) {
+      var c = document.createElement('canvas'); c.width = c.height = 32; var g = c.getContext('2d'), r = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+      r.addColorStop(0, 'rgba(' + rgb + ',1)'); r.addColorStop(0.35, 'rgba(' + rgb + ',0.85)'); r.addColorStop(1, 'rgba(' + rgb + ',0)');
+      g.fillStyle = r; g.fillRect(0, 0, 32, 32); return c;
+    }
+    var WHITE = sprite('255,255,255'), PALE = sprite('140,160,190');
+    var dk = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : { matches: true };
+    var nights = [document.getElementById('en-intro'), view.querySelector('.foot')].filter(Boolean);
+    function isDark() { var th = root.getAttribute('data-theme'); return th ? th === 'dark' : dk.matches; }
+    function mk(anywhere) {
+      var z = Math.random(); z = z * z;  // (most flakes far)
+      return { x: Math.random() * W, y: anywhere ? Math.random() * H : -8, z: z, r: 0.7 + z * 2.0, v: 16 + z * 34,
+               a: 0.3 + z * 0.5, p: Math.random() * 6.283, s: 0.5 + Math.random() * 0.9 };
+    }
+    function size() {
+      W = window.innerWidth; H = window.innerHeight; dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      var n = Math.round(Math.max(26, Math.min(84, W * H / 15000)));
+      while (flakes.length < n) flakes.push(mk(true));
+      flakes.length = n;
+    }
+    function frame(now) {
+      if (!run) return;
+      var dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now; t += dt;
+      var wind = Math.sin(t * 0.07) * 9 + Math.sin(t * 0.023 + 1) * 6;
+      var dy = window.scrollY - sy; sy = window.scrollY; if (Math.abs(dy) > 400) dy = 0;
+      var dark = isDark(), bands = nights.map(function (n) { var r = n.getBoundingClientRect(); return [r.top, r.bottom]; });
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      for (var i = 0; i < flakes.length; i++) {
+        var f = flakes[i];
+        f.y += f.v * dt - dy * (0.12 + f.z * 0.4);
+        f.x += (wind * (0.5 + f.z) + Math.sin(t * f.s + f.p) * 10 * (0.4 + f.z)) * dt;
+        if (f.y > H + 8) { f.y = -8; f.x = Math.random() * W; } else if (f.y < -12) { f.y = H + 6; f.x = Math.random() * W; }
+        if (f.x > W + 8) f.x = -8; else if (f.x < -8) f.x = W + 8;
+        var night = dark || bands.some(function (b) { return f.y > b[0] && f.y < b[1]; });
+        var d = f.r * 2.6;
+        ctx.globalAlpha = night ? f.a : f.a * 0.8;
+        ctx.drawImage(night ? WHITE : PALE, f.x - d / 2, f.y - d / 2, d, d);
+      }
+      ctx.globalAlpha = 1;
+      requestAnimationFrame(frame);
+    }
+    function toggle() {
+      var on = !view.hidden && document.visibilityState !== 'hidden';
+      cv.style.display = on ? '' : 'none';
+      if (on && !run) { run = true; last = 0; sy = window.scrollY; requestAnimationFrame(frame); } else if (!on) run = false;
+    }
+    size(); window.addEventListener('resize', size);
+    document.addEventListener('visibilitychange', toggle);
+    if (window.MutationObserver) new MutationObserver(toggle).observe(view, { attributes: true, attributeFilter: ['hidden'] });
+    toggle();
+  })();
+
   // The walking cat: type 윤서 (keys D B S T J, whatever the keyboard language), or press and hold the launcher on a phone.
   // It hops in, stops to make a heart with its arms, walks on to the launcher, curls up and sleeps, then fades away;
   // a tap on it meanwhile wakes it for another heart.
@@ -516,7 +578,7 @@
     try { want = decodeURIComponent(location.hash.slice(1)); } catch (e) { want = location.hash.slice(1); }
     target = document.getElementById(want);
     var shown = views[root.lang];
-    // a section of the other language (?lang=en#papers), or an old address: the same section in the language shown
+    // a section of the other language (?lang=ko#en-papers), or an old address: the same section in the language shown
     if (shown && (!target || !shown.contains(target))) {
       var twin = document.getElementById(twinId(want, root.lang));
       if (twin && shown.contains(twin)) {
@@ -1006,7 +1068,7 @@
   (function () {
     // (each paragraph is tried a hair looser or tighter in its letters, and with its word spaces a little narrower: in a justified
     // line they are the least a space may be, so a narrower one lets a line take one more word rather than open wide holes)
-    var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016], SP = [0, -0.02, -0.04, -0.06], last = 0;
+    var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016, -0.02, -0.024], SP = [0, -0.02, -0.04, -0.06, -0.08, -0.1], last = 0;
     function gap(p) {  // the widest space between two words on a line (the last line left out), and the number of lines
       var rs = [], tw = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g, rg = document.createRange();
       while ((n = tw.nextNode())) for (re.lastIndex = 0; (m = re.exec(n.data));) {
