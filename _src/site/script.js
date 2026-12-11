@@ -37,38 +37,63 @@
     }
   }
 
-  // As the page scrolls, each section's title fades in as it reaches the screen, its gold rule drawing out (12.11, the owner,
-  // every screen; the rows, which also rose in at first, now simply stay: "seasick").
+  // Scroll interactions, one for each kind of content, each played once as it reaches the screen and then still (12.11, the
+  // owner, with a reference page; the first try moved every row and made the owner seasick): a section title rises into
+  // place and its gold rule draws out; the Welcome's paragraphs fade in, one then the other, and the snowman and the cat pop
+  // up; in 학력·경력 the gold line draws down and each logo appears as it reaches it; the teaching figures count up;
+  // in the lists only the first few rows come in, one after another, the rest simply there.
   // (the cards themselves never move: a moving card could leave its edge behind as a line on an iPad)
   var io = null;
+  function countUp(el, now) {
+    el.querySelectorAll('.cnt').forEach(function (c) {
+      var to = +c.getAttribute('data-to');
+      if (now) { c.textContent = to; return; }
+      var t0 = 0;
+      (function step(ts) { if (!t0) t0 = ts; var k = Math.min(1, (ts - t0) / 1300), e = 1 - Math.pow(1 - k, 3);
+        c.textContent = Math.round(to * e); if (k < 1) requestAnimationFrame(step); })(0);
+      requestAnimationFrame(function (ts) { t0 = ts; });
+    });
+  }
+  function show(el, now) {
+    if (!io || el.classList.contains('in')) return;
+    if (now) el.classList.add('now');
+    el.classList.add('in'); io.unobserve(el); countUp(el, now);
+  }
   if (!calm && 'IntersectionObserver' in window) {
     root.classList.add('reveal');
     io = new IntersectionObserver(function (entries) {
-      var k = 0;
-      entries.forEach(function (en) {
-        if (!en.isIntersecting) return;
-        en.target.style.setProperty('--rv-d', Math.min(k++, 6) * 0.08 + 's');
-        en.target.classList.add('in'); io.unobserve(en.target);
-      });
-    }, { rootMargin: '0px 0px -7% 0px', threshold: 0.01 });
-    document.querySelectorAll('.card > .h-wrap').forEach(function (el) {  // (only the titles: the rows moving made the owner seasick)
-      el.classList.add('rv'); io.observe(el);
+      entries.forEach(function (en) { if (en.isIntersecting) show(en.target, false); });
+    }, { rootMargin: '0px 0px -12% 0px', threshold: 0.01 });
+    var rv = function (sel, cls) { document.querySelectorAll(sel).forEach(function (el) { el.classList.add('rv'); if (cls) el.classList.add(cls); io.observe(el); }); };
+    rv('.card > .h-wrap');
+    rv('.card .welcome', 'rv-wel');
+    rv('.edu, [id$="affiliation"] .rows', 'rv-tl');
+    rv('section:not([id$="affiliation"]) > ol.rows', 'rv-cas');
+    rv('.courses', 'rv-crs');
+    document.querySelectorAll('.rv-tl').forEach(function (l) { Array.prototype.forEach.call(l.children, function (li, i) { li.style.setProperty('--d', (0.15 + i * 0.22).toFixed(2) + 's'); }); });
+    // (the figures to count: each number set in a box of its final width, so nothing beside it moves while it counts)
+    document.querySelectorAll('.courses-when .nw').forEach(function (n) {
+      var tn = n.firstChild; if (!tn || tn.nodeType !== 3) return;
+      var m = /^(\D*?)(\d+)(\D+)$/.exec(tn.nodeValue); if (!m || /~/.test(tn.nodeValue)) return;
+      var c = document.createElement('span'); c.className = 'cnt'; c.setAttribute('data-to', m[2]); c.textContent = m[2];
+      n.insertBefore(document.createTextNode(m[1]), tn); n.insertBefore(c, tn); tn.nodeValue = m[3];
+    });
+    requestAnimationFrame(function () {
+      document.querySelectorAll('.cnt').forEach(function (c) { c.style.minWidth = c.getBoundingClientRect().width + 'px'; if (!c.closest('.rv.in')) c.textContent = '0'; });
     });
   }
   function showNow(el) {
-    // (a jump from the menu: the section lands with its title and the rows on the screen already there)
+    // (a jump from the menu: the section lands with what is on the screen already in place)
     var card = el && el.closest && el.closest('.card');
     if (!io || !card) return;
     card.querySelectorAll('.rv:not(.in)').forEach(function (r) {
-      var b = r.getBoundingClientRect(), top = b.top - card.getBoundingClientRect().top;
-      if (top < window.innerHeight) { r.classList.add('in', 'now'); io.unobserve(r); }
+      var top = r.getBoundingClientRect().top - card.getBoundingClientRect().top;
+      if (top < window.innerHeight) show(r, true);
     });
   }
   function revealInView(view) {
     if (!io) return;
-    view.querySelectorAll('.rv:not(.in)').forEach(function (r) {
-      if (r.getBoundingClientRect().top < window.innerHeight) { r.classList.add('in'); io.unobserve(r); }
-    });
+    view.querySelectorAll('.rv:not(.in)').forEach(function (r) { if (r.getBoundingClientRect().top < window.innerHeight) show(r, false); });
   }
 
   // Contents: highlight the section in view. A clicked link stays highlighted until the scroll settles.
@@ -211,7 +236,7 @@
     spies.forEach(function (s) { s.current = undefined; });
     var view = visibleView();
     // the other language's parts are shown at once (no rise), so the switch never lands on blank space
-    if (io) view.querySelectorAll('.rv:not(.in)').forEach(function (r) { r.classList.add('in', 'now'); io.unobserve(r); });
+    if (io) view.querySelectorAll('.rv:not(.in)').forEach(function (r) { show(r, true); });
     var blocks = view.querySelectorAll(BLOCKS), twin = blocks[at.i] || blocks[blocks.length - 1];  // (read past the English page's end: its last item)
     var prev = root.style.scrollBehavior;
     root.style.scrollBehavior = 'auto';

@@ -616,15 +616,41 @@ button { font: inherit; }
 /* No footer: the page ends with the last card; room is left below it for the floating buttons */
 .view > .main { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); }
 
-/* As the page scrolls (12.11, the owner; then "it makes me seasick": calmer): nothing moves but a section's title, which
-   fades in where it stands as it reaches the screen, its short gold rule drawing out under it. The rows are simply there.
-   Added by script; never with reduced motion, never in print */
-.reveal .rv { opacity: 0; transition: opacity .6s ease-out; }
-.reveal .rv.in { opacity: 1; }
-.reveal .rv.now { transition: none; }
-.reveal .h-wrap.rv .h::after { scale: 0 1; transform-origin: 0 50%; transition: scale .8s cubic-bezier(.3, .8, .2, 1) .15s; }
+/* Scroll interactions (12.11, the owner, after a reference page; script.js says which, and why so few rows move): each played
+   once, then still; long, soft endings (an ease that slows into place). Added by script; never with reduced motion or in print */
+:root { --rv-e: cubic-bezier(.16, 1, .3, 1); --rv-pop: cubic-bezier(.34, 1.5, .64, 1); }
+/* a title rises into place, its gold rule drawing out after it */
+.reveal .h-wrap.rv { opacity: 0; transform: translateY(26px); transition: opacity .9s var(--rv-e), transform 1.1s var(--rv-e); }
+.reveal .h-wrap.rv.in { opacity: 1; transform: none; }
+.reveal .h-wrap.rv .h::after { scale: 0 1; transform-origin: 0 50%; transition: scale .9s var(--rv-e) .35s; }
 .reveal .h-wrap.rv.in .h::after { scale: 1 1; }
-.reveal .h-wrap.rv.now .h::after { transition: none; }
+/* the snowman and the cat pop up a moment after the title */
+.reveal .h-wrap.rv .wel-art { opacity: 0; scale: .86; transform-origin: 50% 100%; transition: opacity .5s ease .45s, scale .8s var(--rv-pop) .45s; }
+.reveal .h-wrap.rv.in .wel-art { opacity: 1; scale: 1; }
+/* the Welcome: its paragraphs fade in where they stand, one after the other */
+.reveal .rv-wel > p { opacity: 0; transition: opacity 1.4s ease .1s; }
+.reveal .rv-wel > p + p { transition-delay: .4s; }
+.reveal .rv-wel.in > p { opacity: 1; }
+/* 학력·경력: the gold line draws down; each logo appears as the line reaches it */
+.reveal .rv-tl::before { scale: 1 0; transform-origin: 50% 0; transition: scale 1.5s cubic-bezier(.65, 0, .35, 1) .1s; }
+.reveal .rv-tl.in::before { scale: 1 1; }
+.reveal .rv-tl > li .inst-logo { opacity: 0; scale: .7; transition: opacity .45s ease var(--d, 0s), scale .7s var(--rv-pop) var(--d, 0s); }
+.reveal .rv-tl.in > li .inst-logo { opacity: 1; scale: 1; }
+/* the lists: the first rows come in one after another; the rest are simply there */
+.reveal .rv-cas > li:nth-child(-n+4) { opacity: 0; transform: translateY(18px); transition: opacity .8s var(--rv-e), transform 1s var(--rv-e); }
+.reveal .rv-cas > li:nth-child(2) { transition-delay: .08s; }
+.reveal .rv-cas > li:nth-child(3) { transition-delay: .16s; }
+.reveal .rv-cas > li:nth-child(4) { transition-delay: .24s; }
+.reveal .rv-cas.in > li { opacity: 1; transform: none; }
+/* the courses taught: their names come in in a quick ripple (the figures above count up, in script) */
+.reveal .rv-crs .course-list > li { opacity: 0; scale: .92; transition: opacity .5s ease, scale .6s var(--rv-pop); }
+.reveal .rv-crs.in .course-list > li { opacity: 1; scale: 1; }
+.reveal .rv-crs.in .course-list > li:nth-child(2) { transition-delay: .05s; } .reveal .rv-crs.in .course-list > li:nth-child(3) { transition-delay: .1s; }
+.reveal .rv-crs.in .course-list > li:nth-child(4) { transition-delay: .15s; } .reveal .rv-crs.in .course-list > li:nth-child(5) { transition-delay: .2s; }
+.reveal .rv-crs.in .course-list > li:nth-child(n+6) { transition-delay: .25s; }
+.cnt { display: inline-block; text-align: right; }
+/* a jump from the menu or a change of language: what lands on the screen is there at once */
+.reveal .rv.now, .reveal .rv.now *, .reveal .rv.now::before, .reveal .rv.now .h::after { transition: none !important; }
 
 /* ---------- Tablet ---------- */
 @media (max-width: 1199.98px) {
@@ -677,7 +703,7 @@ button { font: inherit; }
   :root { --bg: #FFFFFF; --card: #FFFFFF; --ink: #000000; --ink-2: #222222; --muted: #444444; --faint: #555555; --rule: #CCCCCC; --chip: #FFFFFF; }
   body { background: #FFFFFF; font-size: 10.5pt; }
   .skip, .nav, .toc-col, .lang-btn, .fabs, .inst-logo, .preamble, .hero-glow, .catwalk, .peek, .ext, .hero::after, .hero::before { display: none !important; }
-  .reveal .rv { opacity: 1 !important; transform: none !important; } .reveal .h-wrap.rv .h::after { scale: 1 1 !important; }
+  .reveal .rv, .reveal .rv * { opacity: 1 !important; transform: none !important; scale: 1 !important; } .reveal .rv::before, .reveal .h-wrap.rv .h::after { scale: 1 1 !important; }
   .hero-top { display: none; }
   .mail { padding: 0; background: none; box-shadow: none; color: #000000; font-size: 10pt; }
   .flag { box-shadow: 0 0 0 0.5pt #999999; }
@@ -1495,3 +1521,13 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* (no sideways scroll, 12.11, the owner: the full-width bands at the foot are as wide as the window, and where the window's
    scroll bar takes room — a computer's, on Windows — they ran under it by its width) */
 html { overflow-x: clip; }
+
+/* 부산, 대한민국 (the Korean page, on a phone only; 12.11, the owner): under the names, above the rule over the fields; a
+   line pin in the words' colour */
+.home-line { display: none; }
+@media (max-width: 760.98px) {
+  #view-ko .hero .home-line { display: flex; align-items: center; gap: 6px; margin: 14px 0 0; padding: 0; font-size: 0.8125rem; line-height: 1.4;
+    letter-spacing: 0; color: rgba(255, 255, 255, 0.86); white-space: nowrap; text-shadow: 0 1px 2px rgb(4 9 20 / 0.6), 0 0 14px rgb(4 9 20 / 0.45); }
+  #view-ko .hero .home-line svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+}
+@media print { .home-line { display: none !important; } }
