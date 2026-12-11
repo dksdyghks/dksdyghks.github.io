@@ -37,8 +37,8 @@
     }
   }
 
-  // As the page scrolls, its parts come in as they reach the screen (12.11, the owner, every screen): each section's title
-  // (its gold rule drawing out), the Welcome's paragraphs, and every row, one after another when several arrive together.
+  // As the page scrolls, each section's title fades in as it reaches the screen, its gold rule drawing out (12.11, the owner,
+  // every screen; the rows, which also rose in at first, now simply stay: "seasick").
   // (the cards themselves never move: a moving card could leave its edge behind as a line on an iPad)
   var io = null;
   if (!calm && 'IntersectionObserver' in window) {
@@ -51,7 +51,7 @@
         en.target.classList.add('in'); io.unobserve(en.target);
       });
     }, { rootMargin: '0px 0px -7% 0px', threshold: 0.01 });
-    document.querySelectorAll('.card > .h-wrap, .card .welcome > p, .card > ul > li, .card > ol > li').forEach(function (el) {
+    document.querySelectorAll('.card > .h-wrap').forEach(function (el) {  // (only the titles: the rows moving made the owner seasick)
       el.classList.add('rv'); io.observe(el);
     });
   }
@@ -437,7 +437,7 @@
         // (the sky ends at the drawing's snow; under it, the link: no star crosses either)
         B = art ? art.getBoundingClientRect().bottom - r.top - art.getBoundingClientRect().height * 0.22 : H * 0.5;
         // (the still stars of the band, each twinkling at its own pace; none over the drawing, which has its own)
-        var ar = art ? art.getBoundingClientRect() : null, n = Math.round(Math.max(20, Math.min(120, W * B / 1500)));  // (a few more, 12.11, the owner)
+        var ar = art ? art.getBoundingClientRect() : null, n = Math.round(Math.max(32, Math.min(190, W * B / 950)));  // (a few more, and more again, 12.11, the owner)
         sky = [];
         for (var i = 0, tries = 0; sky.length < n && tries < n * 6; tries++) {
           var x = Math.random() * W, y = 6 + Math.random() * (B - 12), z = Math.random();
