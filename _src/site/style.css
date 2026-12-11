@@ -616,10 +616,18 @@ button { font: inherit; }
 /* No footer: the page ends with the last card; room is left below it for the floating buttons */
 .view > .main { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); }
 
-/* Cards rise in gently the first time they come into view (added by script; never with reduced motion) */
-.reveal .card { opacity: 0; transform: translateY(16px); transition: opacity .7s cubic-bezier(.2, .7, .2, 1), transform .7s cubic-bezier(.2, .7, .2, 1); }
-.reveal .card.in { opacity: 1; transform: none; }
-.reveal .card.now { transition: none; }
+/* As the page scrolls, its parts come in as they reach the screen (12.11, the owner: "an interaction with the scroll", on every
+   screen): a section's title rises and its short gold rule draws out under it; then its rows, each as it comes into view, one
+   after another when several come at once. Only the parts move, never the cards (a moving card could leave its edge behind
+   as a line on an iPad). Added by script; never with reduced motion, never in print */
+.reveal .rv { opacity: 0; transform: translateY(14px);
+  transition: opacity .75s cubic-bezier(.2, .7, .2, 1) var(--rv-d, 0s), transform .75s cubic-bezier(.2, .7, .2, 1) var(--rv-d, 0s); }
+.reveal .rv.in { opacity: 1; transform: none; }
+.reveal .rv.now { transition: none; }
+.reveal .h-wrap.rv .h::after { scale: 0 1; transform-origin: 0 50%; transition: scale .9s cubic-bezier(.3, .8, .2, 1) calc(var(--rv-d, 0s) + .25s); }
+.reveal .h-wrap.rv.in .h::after { scale: 1 1; }
+.reveal .h-wrap.rv.now .h::after { transition: none; }
+@media (max-width: 760.98px) { .reveal .rv { transform: translateY(10px); transition-duration: .6s; } }
 
 /* ---------- Tablet ---------- */
 @media (max-width: 1199.98px) {
@@ -672,7 +680,7 @@ button { font: inherit; }
   :root { --bg: #FFFFFF; --card: #FFFFFF; --ink: #000000; --ink-2: #222222; --muted: #444444; --faint: #555555; --rule: #CCCCCC; --chip: #FFFFFF; }
   body { background: #FFFFFF; font-size: 10.5pt; }
   .skip, .nav, .toc-col, .lang-btn, .fabs, .inst-logo, .preamble, .hero-glow, .catwalk, .peek, .ext, .hero::after, .hero::before { display: none !important; }
-  .reveal .card { opacity: 1 !important; transform: none !important; }
+  .reveal .rv { opacity: 1 !important; transform: none !important; } .reveal .h-wrap.rv .h::after { scale: 1 1 !important; }
   .hero-top { display: none; }
   .mail { padding: 0; background: none; box-shadow: none; color: #000000; font-size: 10pt; }
   .flag { box-shadow: 0 0 0 0.5pt #999999; }

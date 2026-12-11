@@ -37,25 +37,37 @@
     }
   }
 
-  // Cards rise in gently the first time they come into view.
+  // As the page scrolls, its parts come in as they reach the screen (12.11, the owner, every screen): each section's title
+  // (its gold rule drawing out), the Welcome's paragraphs, and every row, one after another when several arrive together.
+  // (the cards themselves never move: a moving card could leave its edge behind as a line on an iPad)
   var io = null;
-  // (desktop only: on phones content should simply be there as you swipe)
-  // (and only with a mouse or trackpad: on iPads, Safari can leave a card's edge behind as a line after the rise)
-  if (!calm && 'IntersectionObserver' in window && window.matchMedia && matchMedia('(min-width: 1024px) and (hover: hover) and (pointer: fine)').matches) {
+  if (!calm && 'IntersectionObserver' in window) {
     root.classList.add('reveal');
     io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
-    }, { rootMargin: '0px 0px -6% 0px', threshold: 0.04 });
-    document.querySelectorAll('.card').forEach(function (c) { io.observe(c); });
+      var k = 0;
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        en.target.style.setProperty('--rv-d', Math.min(k++, 6) * 0.08 + 's');
+        en.target.classList.add('in'); io.unobserve(en.target);
+      });
+    }, { rootMargin: '0px 0px -7% 0px', threshold: 0.01 });
+    document.querySelectorAll('.card > .h-wrap, .card .welcome > p, .card > ul > li, .card > ol > li').forEach(function (el) {
+      el.classList.add('rv'); io.observe(el);
+    });
   }
   function showNow(el) {
+    // (a jump from the menu: the section lands with its title and the rows on the screen already there)
     var card = el && el.closest && el.closest('.card');
-    if (io && card && !card.classList.contains('in')) { card.classList.add('in', 'now'); io.unobserve(card); }
+    if (!io || !card) return;
+    card.querySelectorAll('.rv:not(.in)').forEach(function (r) {
+      var b = r.getBoundingClientRect(), top = b.top - card.getBoundingClientRect().top;
+      if (top < window.innerHeight) { r.classList.add('in', 'now'); io.unobserve(r); }
+    });
   }
   function revealInView(view) {
     if (!io) return;
-    view.querySelectorAll('.card:not(.in)').forEach(function (c) {
-      if (c.getBoundingClientRect().top < window.innerHeight) { c.classList.add('in'); io.unobserve(c); }
+    view.querySelectorAll('.rv:not(.in)').forEach(function (r) {
+      if (r.getBoundingClientRect().top < window.innerHeight) { r.classList.add('in'); io.unobserve(r); }
     });
   }
 
@@ -198,8 +210,8 @@
     setLang(lang, true, tid && document.getElementById(tid) ? tid : '');  // (the bucket list has no English twin)
     spies.forEach(function (s) { s.current = undefined; });
     var view = visibleView();
-    // the other language's cards are shown at once (no rise), so the switch never lands on blank space
-    if (io) view.querySelectorAll('.card:not(.in)').forEach(function (c) { c.classList.add('in', 'now'); io.unobserve(c); });
+    // the other language's parts are shown at once (no rise), so the switch never lands on blank space
+    if (io) view.querySelectorAll('.rv:not(.in)').forEach(function (r) { r.classList.add('in', 'now'); io.unobserve(r); });
     var blocks = view.querySelectorAll(BLOCKS), twin = blocks[at.i] || blocks[blocks.length - 1];  // (read past the English page's end: its last item)
     var prev = root.style.scrollBehavior;
     root.style.scrollBehavior = 'auto';
@@ -425,7 +437,7 @@
         // (the sky ends at the drawing's snow; under it, the link: no star crosses either)
         B = art ? art.getBoundingClientRect().bottom - r.top - art.getBoundingClientRect().height * 0.22 : H * 0.5;
         // (the still stars of the band, each twinkling at its own pace; none over the drawing, which has its own)
-        var ar = art ? art.getBoundingClientRect() : null, n = Math.round(Math.max(12, Math.min(70, W * B / 2600)));
+        var ar = art ? art.getBoundingClientRect() : null, n = Math.round(Math.max(20, Math.min(120, W * B / 1500)));  // (a few more, 12.11, the owner)
         sky = [];
         for (var i = 0, tries = 0; sky.length < n && tries < n * 6; tries++) {
           var x = Math.random() * W, y = 6 + Math.random() * (B - 12), z = Math.random();
