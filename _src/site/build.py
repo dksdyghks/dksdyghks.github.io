@@ -545,9 +545,7 @@ def view(lang):
         w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{title}</h2>{aside}</div>{body}</section>')
 
     if not ko:
-        # (the formal portrait by the heading: under it in the wide screen's left column, at the heading's right on a phone; 12.11)
-        portrait = f'<img class="wel-photo" src="/img/{_HERO["f"]}" width="360" height="480" alt="" loading="lazy" decoding="async">'
-        card('welcome', '<div class="welcome">' + ''.join(f'<p>{snowman(e(tie_lines(x)))}</p>' for x in WELCOME_EN) + '</div>', aside=portrait)
+        card('welcome', '<div class="welcome">' + ''.join(f'<p>{snowman(e(tie_lines(x)))}</p>' for x in WELCOME_EN) + '</div>')  # (no portrait: 12.11, the owner)
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
@@ -1008,7 +1006,7 @@ print('built', len(artifact), len(page))
 sdst = Path('/home/user/dksdyghks.github.io/_src/site')
 sdst.mkdir(parents=True, exist_ok=True)
 for name in ('build.py', 'taegukgi.py', 'topicmap.py', 'serif_subset.py', 'home_fonts.py', 'style.css', 'script.js',
-             'doors.css', 'doors.js', 'photo.b64', 'photo-src.jpg', 'make_photo.py', 'make_hero.py', 'hero.json', 'hero-src.jpg', 'hero-src-wide.jpg', 'formal-src.jpg', 'catwalk.svg', 'catpeek.svg'):
+             'doors.css', 'doors.js', 'photo.b64', 'photo-src.jpg', 'make_photo.py', 'make_hero.py', 'hero.json', 'hero-src.jpg', 'hero-src-wide.jpg', 'catwalk.svg', 'catpeek.svg'):
     shutil.copy2(Path('/home/user/yohan-ahn') / name, sdst / name)
 if (sdst / 'logos').exists():
     shutil.rmtree(sdst / 'logos')

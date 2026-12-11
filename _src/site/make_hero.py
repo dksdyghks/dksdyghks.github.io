@@ -26,8 +26,4 @@ for key, width, q, name in (('w', 2000, 86, 'hero-src-wide.jpg'), ('s', 1400, 84
     names[key] = f'hero-{hashlib.sha256(data).hexdigest()[:8]}-{key}.jpg'
     (OUT / names[key]).write_bytes(data)
     print(names[key], len(data), 'bytes')
-# the welcome's portrait (the formal one, beside the letter: 12.11, the owner): 360 x 480, shown at 150 x 200 at most
-src = Image.open(HERE / 'formal-src.jpg').convert('RGB').resize((360, 480), Image.LANCZOS)
-buf = io.BytesIO(); src.save(buf, 'JPEG', quality=86, optimize=True, progressive=True); data = buf.getvalue()
-names['f'] = f'formal-{hashlib.sha256(data).hexdigest()[:8]}.jpg'; (OUT / names['f']).write_bytes(data); print(names['f'], len(data), 'bytes')
 (HERE / 'hero.json').write_text(json.dumps(names) + '\n')
