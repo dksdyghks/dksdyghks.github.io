@@ -10,8 +10,6 @@ const ICON = {
   back: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   lock: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   pen: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>',
-  plus: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
-  arrow: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   x: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   undo: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
   bin: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 7.2l.9-3.6 4.6 1.1-.6 2.5"/><path d="M5.6 7.5l1.5 11.8q.2 1.2 1.4 1.2h7q1.2 0 1.4-1.2l1.5-11.8"/><path class="r" d="M4 7.5h16"/></svg>',
@@ -62,7 +60,7 @@ function render(body) {
     const flush = () => { if (para.length) out.push('<p>' + para.join('<br>') + '</p>'); para = []; };
     for (const line of lines) {
       const m = /^\s*!\[([^\]]*)\]\(img:([0-9a-f]{24}\.(?:jpg|webp|png|gif))\)\s*$/.exec(line);
-      if (m) { flush(); out.push(`<figure><img src="${imgUrl(m[2])}" alt="${esc(m[1])}" loading="lazy" decoding="async">${m[1] ? `<figcaption>${esc(m[1])}</figcaption>` : ''}</figure>`); continue; }
+      if (m) { flush(); out.push(`<figure><img src="${imgUrl(m[2])}" alt="${esc(m[1])}" loading="${out.length ? 'lazy' : 'eager'}" decoding="async">${m[1] ? `<figcaption>${esc(m[1])}</figcaption>` : ''}</figure>`); continue; }
       if (!line.trim()) continue;
       para.push(esc(line).replace(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>`));
     }
@@ -70,11 +68,40 @@ function render(body) {
   }
   return out.join('');
 }
+// a title breaks only between its phrases (after a comma or a dash); a one-word or short two-word tail ('끝', '첫째 날') stays with
+// the phrase before it, so it is never left alone on the last line
+function phrases(t) {
+  const ps = String(t).split(/(?<=[,，—–])\s+/);
+  while (ps.length > 1) { const z = ps[ps.length - 1]; const w = z.trim().split(/\s+/).length; if (w > 1 && (w > 2 || z.replace(/\s/g, '').length > 6)) break; ps.splice(-2, 2, ps[ps.length - 2] + ' ' + z); }
+  return ps.length > 1 ? ps.map((x) => `<span class="ph">${esc(x)}</span>`).join(' ') : esc(t);
+}
+// the phrase breaks are kept only while every phrase fits on one line and they cost no extra line; otherwise the whole title
+// is balanced as one ('flat'). Measured after layout, again when the width changes or the fonts arrive
+function fitTitles(root) {
+  (root || document).querySelectorAll('.ct, .a-title').forEach((el) => {
+    const ph = el.querySelectorAll('.ph'); if (!ph.length) return;
+    el.classList.remove('flat');
+    const lh = parseFloat(getComputedStyle(el).lineHeight) || 30, h = el.getBoundingClientRect().height;
+    const wraps = [...ph].some((x) => x.getBoundingClientRect().height > lh * 1.5);
+    el.classList.add('flat');
+    if (!wraps && h <= el.getBoundingClientRect().height + 1) el.classList.remove('flat');
+  });
+}
+let fitW = innerWidth, fitT = 0;
+addEventListener('resize', () => { if (innerWidth === fitW) return; fitW = innerWidth; cancelAnimationFrame(fitT); fitT = requestAnimationFrame(() => fitTitles(app)); });
+if (document.fonts) document.fonts.ready.then(() => fitTitles(app));
+// pictures come in softly; a standing one is shown 4:5 (the same left and right edges as the rest)
+function fadeIn(root, sel) {
+  root.querySelectorAll(sel).forEach((im) => {
+    const on = () => { im.classList.add('on'); if (im.closest('.a-body figure') && im.naturalHeight > im.naturalWidth * 1.1) im.closest('figure').classList.add('tall'); };
+    if (im.complete && im.naturalWidth) on(); else { im.addEventListener('load', on); im.addEventListener('error', () => im.classList.add('on')); }
+  });
+}
 const firstImg = (body) => { const m = /!\[[^\]]*\]\(img:([0-9a-f]{24}\.(?:jpg|webp|png|gif))\)/.exec(body || ''); return m ? m[1] : ''; };
 
 // ---------- pages ----------
-const head = () => `<div class="mast"><p class="kicker">LOG</p><h1 id="title">로그</h1><span class="orn" aria-hidden="true"><i></i></span></div>`;
-// the bar: on the list, the way home; on a post, the way back to the list, the post's title (once its own has gone up) and how far one has read
+const head = () => `<h1 class="mast" id="title">로그</h1>`;
+// the bar: on the list, the way home and 글쓰기 (for everyone: the owner signs in with it, each time); on a post, the way back to the list, the post's title (once its own has gone up) and how far one has read
 const bar = document.getElementById('bar'), home = document.getElementById('home');
 function setBar(post) {
   bar.classList.toggle('post', !!post); bar.classList.remove('scrolled');
@@ -90,6 +117,7 @@ function onScroll() {
   bar.classList.toggle('scrolled', !!t && t.getBoundingClientRect().bottom < bar.offsetHeight);
 }
 addEventListener('scroll', onScroll, { passive: true });
+document.getElementById('new').addEventListener('click', async () => { if (await askPass('글쓰기')) editor(null); });
 home.addEventListener('click', (ev) => { if (!bar.classList.contains('post') || ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); back(); });
 // moving about (12.11, the owner: coming back from a post was awkward): the list's place is kept with its entry in the
 // history, so going back (the back link, the browser's, a swipe) returns to the same spot, the list not built in again
@@ -109,35 +137,25 @@ function listPage() {
   document.title = '로그 · 안요환';
   setBar(null);
   const n = (c) => posts.filter((x) => !c || x.cat === c).length;
-  app.innerHTML = head() +
-    (cats.length ? `<div class="cats-bar"><div class="cats" role="group" aria-label="카테고리">${['', ...cats].map((c) => `<button class="cat" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? esc(c) : '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '') +
-    (shown.length ? `<ol class="feed">${shown.map((x, i) => `
-      <li class="card${i === 0 ? ' lead' : ''}" style="--i:${Math.min(i, 12)}"><a href="?p=${x.id}" data-id="${x.id}">
-        <span class="pic">${x.cover ? `<img src="${imgUrl(x.cover)}" alt="" loading="${i < 6 ? 'eager' : 'lazy'}" decoding="async">` : cover(x)}${x.private ? `<span class="lockmark" title="비공개">${ICON.lock}</span>` : ''}</span>
-        <span class="cap"><span class="meta">${x.cat ? `<span class="c">${esc(x.cat)}</span><span class="dot"></span>` : ''}<span>${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개">${ICON.lock}</span>` : ''}</span><span class="ct">${esc(x.title)}</span>${i === 0 ? `<span class="more">읽기${ICON.arrow}</span>` : ''}</span>
-      </a></li>`).join('')}</ol>`
+  app.innerHTML = `<div class="wrap">` + head() +
+    (cats.length ? `<div class="tabs-bar"><div class="tabs" role="group" aria-label="카테고리">${['', ...cats].map((c) => `<button class="tab" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? esc(c) : '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '') +
+    (shown.length ? `<ol class="feed lead-feed">${card(shown[0], 0)}</ol>` +
+      (shown.length > 1 ? `<div class="sec-h"><h2>지난 글</h2><span class="sec-n">${shown.length - 1}</span></div><ol class="feed rest">${shown.slice(1).map((x, i) => card(x, i + 1)).join('')}</ol>` : '')
       : `<p class="empty">${loaded ? '아직 글이 없어요.' : '불러오는 중…'}</p>`) +
-    `<div class="tail"><button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div>` +
-    `<button class="btn primary fab" type="button" id="new">${ICON.pen}글쓰기</button>`;
-  app.querySelectorAll('.cat').forEach((b) => b.addEventListener('click', () => go(b.dataset.c ? '?c=' + encodeURIComponent(b.dataset.c) : location.pathname, true)));
+    `<div class="tail"><button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div></div>`;
+  app.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => go(b.dataset.c ? '?c=' + encodeURIComponent(b.dataset.c) : location.pathname, true)));
   app.querySelectorAll('.card > a').forEach((a) => a.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go('?p=' + a.dataset.id); }));
-  app.querySelectorAll('.pic img').forEach((im) => { const on = () => im.classList.add('on'); if (im.complete) on(); else im.addEventListener('load', on); });
-  document.getElementById('new').addEventListener('click', async () => { if (await askPass('글쓰기')) editor(null); });
+  fitTitles(app); fadeIn(app, '.pic img');
   document.getElementById('trash').addEventListener('click', async () => { if (await askPass('휴지통')) trashSheet(); });
 }
-
-// a post with no picture gets a cover of its own: a winter night, its colours and stars drawn from the post (the same every
-// time), its category, a gold hairline and the name; the title is under it, not on it
-const SKIES = [['#0A1426', '#1B3460'], ['#0E1B2E', '#2E4A6B'], ['#101826', '#3A3557'], ['#0B1A1F', '#1F4A4E'], ['#14121F', '#4A3A5C'], ['#0D1622', '#3D5470']];
-function seed(str) { let h = 2166136261; for (const ch of str) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; }
-function cover(x) {
-  const r = seed(x.id + x.title), sky = SKIES[Math.floor(r() * SKIES.length)];
-  let stars = '';
-  for (let i = 0; i < 46; i++) { const z = r(); stars += `<circle cx="${(r() * 120).toFixed(1)}" cy="${(r() * 72).toFixed(1)}" r="${(0.16 + z * z * 0.5).toFixed(2)}" opacity="${(0.3 + z * 0.6).toFixed(2)}"/>`; }
-  const hill = 74 + r() * 3;
-  return `<span class="ph" style="--a:${sky[0]};--b:${sky[1]}"><svg viewBox="0 0 120 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="#E9EFF8">${stars}</g>
-    <path d="M0 ${hill + 4}C26 ${hill - 3} 48 ${hill - 4} 70 ${hill + 1}S106 ${hill + 7} 120 ${hill + 2}V90H0z" fill="#E9EFF6" opacity=".09"/><path d="M0 ${hill + 10}C36 ${hill + 4} 74 ${hill + 5} 120 ${hill + 9}V90H0z" fill="#E9EFF6" opacity=".14"/></svg>
-    <span class="ph-t" aria-hidden="true"><span class="ph-k">${esc(x.cat || 'LOG')}</span><span class="ph-line"></span></span><span class="ph-by" aria-hidden="true">안요환</span></span>`;
+// a card: the newest first and bigger (its first words under it); the rest a picture and the title, or, with no picture,
+// a grey tile with the category and date, the title and the first words
+function card(x, i) {
+  const meta = `<span class="meta">${x.cat ? `<span class="c">${esc(x.cat)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span>`;
+  const ex = x.excerpt ? `<span class="ex">${esc(x.excerpt)}</span>` : '';
+  return `<li class="card${i === 0 ? ' lead' : ''}${x.cover ? '' : ' text'}" style="--i:${Math.min(i, 12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}">` +
+    (x.cover ? `<span class="pic"><img src="${imgUrl(x.cover)}" alt="" loading="${i < 4 ? 'eager' : 'lazy'}" decoding="async"></span>` : '') +
+    `<span class="cap">${meta}<span class="ct">${phrases(x.title)}</span>${i === 0 || !x.cover ? ex : ''}</span></a></li>`;
 }
 
 async function postPage(id) {
@@ -148,17 +166,17 @@ async function postPage(id) {
   document.title = post.title + ' · 로그';
   setBar(post);
   app.innerHTML = `<article class="article">
-    <div class="a-head">
+    <header class="a-head">
       ${post.cat || post.private ? `<div class="a-meta">${post.cat ? `<span class="tag cat-t">${esc(post.cat)}</span>` : ''}${post.private ? `<span class="tag lock">${ICON.lock}비공개</span>` : ''}</div>` : ''}
-      <h1 class="a-title">${esc(post.title)}</h1>
-      <div class="a-by"><b>안요환</b><span class="bar"></span><span>${showDate(post.date)}</span></div>
-    </div>
+      <h1 class="a-title">${phrases(post.title)}</h1>
+      <div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(post.date)}</span></div>
+    </header>
     <div class="a-body">${render(post.body)}</div>
-    <div class="a-end" aria-hidden="true"><i></i></div>
+    <div class="a-end" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="owner-row"><a class="back2" href="./">${ICON.back}로그</a>
       <span class="acts"><button class="btn" type="button" id="edit">${ICON.pen}수정</button><button class="btn danger" type="button" id="del">삭제</button></span></div>
   </article>`;
-  wireBack(); onScroll();
+  fitTitles(app); wireBack(); fadeIn(app, '.a-body img'); onScroll();
   document.getElementById('edit').addEventListener('click', async () => { if (await askPass('수정')) editor(post); });
   document.getElementById('del').addEventListener('click', async () => {
     if (!(await askPass('삭제'))) return;
@@ -444,6 +462,6 @@ window.addEventListener('popstate', () => { returning = true; route(); });
   // (what was seen last time comes up at once, while the list is asked for again)
   try { const c = JSON.parse(localStorage.getItem('log:list') || 'null'); if (Array.isArray(c) && !params().p) { posts = c; loaded = true; route(); } } catch (e) { /* ignore */ }
   loadToken();
-  try { await loadList(true); } catch (e) { loaded = true; app.innerHTML = head() + '<p class="empty">로그를 불러오지 못했어요. 잠시 뒤 다시 와 주세요.</p>'; return; }
+  try { await loadList(true); } catch (e) { loaded = true; app.innerHTML = '<div class="wrap">' + head() + '<p class="empty">로그를 불러오지 못했어요. 잠시 뒤 다시 와 주세요.</p></div>'; return; }
   route();
 })();
