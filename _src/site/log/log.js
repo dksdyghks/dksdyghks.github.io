@@ -68,7 +68,14 @@ const firstImg = (body) => { const m = /!\[[^\]]*\]\(img:([0-9a-f]{24}\.(?:jpg|w
 
 // ---------- pages ----------
 const head = () => `<div class="head"><p class="kicker">LOG</p><h1 class="title" id="title">로그</h1><span class="rule" aria-hidden="true"></span></div>`;
-function go(url, replace) { history[replace ? 'replaceState' : 'pushState'](null, '', url); route(); }
+// moving about (12.11, the owner: coming back from a post was awkward): the list's place is kept with its entry in the
+// history, so going back (the back link, the browser's, a swipe) returns to the same spot, the list not built in again
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+function go(url, replace) {
+  if (!replace) history.replaceState({ ...(history.state || {}), y: window.scrollY }, '');
+  history[replace ? 'replaceState' : 'pushState']({ log: 1, inner: !replace || !!(history.state && history.state.inner) }, '', url);
+  route(); if (!replace) window.scrollTo(0, 0);
+}
 function params() { const q = new URLSearchParams(location.search); return { p: q.get('p') || '', c: q.get('c') || '' }; }
 
 function listPage() {
@@ -111,9 +118,9 @@ function cover(x) {
 }
 
 async function postPage(id) {
-  app.innerHTML = `<article class="article"><p class="loading">불러오는 중…</p></article>`;
-  let post;
-  try { post = (await call('/log/p/' + encodeURIComponent(id))).post; }
+  let post = seen.get(id);
+  if (!post) app.innerHTML = `<article class="article"><p class="loading">불러오는 중…</p></article>`;
+  try { if (!post) { post = (await call('/log/p/' + encodeURIComponent(id))).post; seen.set(id, post); } }
   catch (e) { app.innerHTML = `<article class="article"><a class="a-back" href="./">${ICON.back}로그</a><p class="empty">글을 찾을 수 없어요.</p></article>`; wireBack(); return; }
   document.title = post.title + ' · 로그';
   app.innerHTML = `<article class="article">
@@ -133,12 +140,17 @@ async function postPage(id) {
   });
   window.scrollTo(0, 0);
 }
-function wireBack() { const b = app.querySelector('.a-back'); if (b) b.addEventListener('click', (ev) => { ev.preventDefault(); if (history.length > 1 && document.referrer.startsWith(location.origin)) history.back(); else go('./'); }); }
+function wireBack() { const b = app.querySelector('.a-back'); if (b) b.addEventListener('click', (ev) => { ev.preventDefault(); if (history.state && history.state.inner) history.back(); else go('./', true); }); }
 
+let returning = false;
+const seen = new Map();   // (posts read here, kept: going back and forth shows them at once)
 async function route() {
+  const back = returning; returning = false;
   const { p } = params();
-  if (p) return postPage(p);
+  if (p) { await postPage(p); if (back) window.scrollTo(0, (history.state && history.state.y) || 0); return; }
   listPage();
+  if (back) { app.classList.add('again'); window.scrollTo(0, (history.state && history.state.y) || 0); }
+  else app.classList.remove('again');
 }
 
 // ---------- the owner's sheets ----------
@@ -229,49 +241,114 @@ function editor(post) {
       <label class="field"><span>제목</span><input class="in big" id="f-title" maxlength="200" value="${esc(post ? post.title : '')}"></label>
       <div class="tools"><button class="btn" type="button" id="f-photo">${ICON.photo}사진 넣기</button><input type="file" id="f-file" accept="image/*" multiple hidden>
         <button class="btn" type="button" id="f-prev">미리보기</button><span class="note" id="f-note"></span></div>
-      <label class="field"><span class="vh">본문</span><textarea class="in" id="f-body" placeholder="쓰고 싶은 이야기를…">${esc(post ? post.body : '')}</textarea></label>
+      <div class="field"><span class="vh" id="f-body-l">본문</span><div class="in ed" id="f-body" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="f-body-l" data-ph="쓰고 싶은 이야기를… 사진은 끌어다 놓거나 붙여 넣어도 돼요"></div></div>
       <div class="preview a-body" id="f-view" hidden></div>
     </div>
     <div class="sh-foot"><label class="switch"><input type="checkbox" id="f-priv" ${post && post.private ? 'checked' : ''}>비공개</label><span class="sp"></span>
       <span class="err" id="f-err"></span><button class="btn primary" type="button" id="f-save">${isNew ? '올리기' : '저장'}</button></div>`);
   const $ = (id) => s.el.querySelector('#' + id);
-  const body = $('f-body'), note = $('f-note'), view = $('f-view');
+  const ed = $('f-body'), note = $('f-note'), view = $('f-view');
   const dirty = () => { s.el.dataset.dirty = '1'; };
-  s.el.querySelectorAll('input, textarea').forEach((i) => i.addEventListener('input', dirty));
-  const closeAsk = () => { if (!s.el.dataset.dirty || confirm('쓰던 내용을 버릴까요?')) s.close(); };
-  s.el.querySelector('[data-x]').addEventListener('click', closeAsk);
-  $('f-photo').addEventListener('click', () => $('f-file').click());
-  $('f-file').addEventListener('change', async (ev) => {
-    const files = [...ev.target.files]; ev.target.value = '';
+  // the body as it is written: lines of words, and pictures shown as pictures (12.11, the owner: not their addresses); it is
+  // kept as before, a line "![설명](img:key)" for each picture
+  const fig = (key, cap) => {
+    const f = document.createElement('figure'); f.className = 'ed-fig'; f.contentEditable = 'false'; if (key) f.dataset.key = key;
+    f.innerHTML = `<img alt="" ${key ? `src="${imgUrl(key)}"` : ''}><input class="ed-cap" maxlength="200" placeholder="사진 설명 (선택)" aria-label="사진 설명"><button class="ed-x" type="button" aria-label="사진 빼기">×</button>`;
+    f.querySelector('.ed-cap').value = cap || '';
+    f.querySelector('.ed-cap').addEventListener('input', dirty);
+    f.querySelector('.ed-x').addEventListener('click', () => { const n = f.nextSibling; f.remove(); dirty(); if (n && n.nodeType === 1 && !n.textContent && ed.lastChild !== n) n.remove(); });
+    return f;
+  };
+  const line = (t) => { const d = document.createElement('div'); if (t) d.textContent = t; else d.append(document.createElement('br')); return d; };
+  function fill(text) {
+    ed.replaceChildren();
+    String(text || '').split('\n').forEach((l) => {
+      const m = /^\s*!\[([^\]]*)\]\(img:([0-9a-f]{24}\.(?:jpg|webp|png|gif))\)\s*$/.exec(l);
+      ed.append(m ? fig(m[2], m[1]) : line(l));
+    });
+    if (!ed.lastChild || ed.lastChild.tagName === 'FIGURE') ed.append(line(''));
+  }
+  function text() {   // the body back as text
+    const out = [];
+    const walk = (n, acc) => {   // the text of a line, its <br>s as breaks
+      if (n.nodeType === 3) return acc + n.data;
+      if (n.tagName === 'BR') return acc + '\n';
+      let t = acc; n.childNodes.forEach((c) => { t = walk(c, t); }); return t;
+    };
+    ed.childNodes.forEach((n) => {
+      if (n.nodeType === 1 && n.tagName === 'FIGURE') { if (n.dataset.key) out.push(`![${n.querySelector('.ed-cap').value.replace(/[\[\]\n]/g, ' ').trim()}](img:${n.dataset.key})`); return; }
+      const t = walk(n, '').replace(/\u00a0/g, ' ');
+      out.push(t.endsWith('\n') ? t.slice(0, -1) : t);
+    });
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\s+$/g, '');
+  }
+  fill(post ? post.body : '');
+  const blockAt = (node) => { while (node && node.parentNode !== ed) node = node.parentNode; return node; };
+  async function addPhotos(files, at) {
+    files = files.filter((f) => /^image\//.test(f.type));
+    if (!files.length) return;
+    let after = at || (() => { const sel = getSelection(); return sel.rangeCount && ed.contains(sel.anchorNode) ? blockAt(sel.anchorNode) : ed.lastChild; })();
     for (let i = 0; i < files.length; i++) {
       note.textContent = `사진 올리는 중… ${i + 1}/${files.length}`;
+      const f = fig('', ''); f.classList.add('up');
+      f.querySelector('img').src = URL.createObjectURL(files[i]);
+      if (after && after.parentNode === ed) after.after(f); else ed.append(f);
+      if (!f.nextSibling || f.nextSibling.tagName === 'FIGURE') f.after(line(''));
+      after = f; dirty();
       try {
         const blob = await shrink(files[i]);
         const d = await call('/log/img', { method: 'PUT', body: blob, headers: { 'content-type': blob.type || files[i].type } });
-        const at = body.selectionStart ?? body.value.length, before = body.value.slice(0, at), after = body.value.slice(at);
-        const ins = (before && !before.endsWith('\n') ? '\n' : '') + `![](img:${d.key})\n`;
-        body.value = before + ins + after; body.selectionStart = body.selectionEnd = at + ins.length; dirty();
-      } catch (e) { note.textContent = ''; return fail(e); }
+        f.dataset.key = d.key; f.classList.remove('up');
+      } catch (e) { f.remove(); note.textContent = ''; return fail(e); }
     }
-    note.textContent = files.length ? '사진을 넣었어요. 설명은 ![여기](…)에 쓸 수 있어요' : '';
+    note.textContent = '';
+  }
+  s.el.querySelectorAll('input').forEach((i) => i.addEventListener('input', dirty));
+  ed.addEventListener('input', dirty);
+  // (words pasted come in as plain words; pictures pasted or dropped go up and come in where they are put)
+  ed.addEventListener('paste', (ev) => {
+    const files = [...(ev.clipboardData ? ev.clipboardData.files : [])];
+    ev.preventDefault();
+    if (files.length) return addPhotos(files);
+    const t = ev.clipboardData ? ev.clipboardData.getData('text/plain') : '';
+    if (t) document.execCommand('insertText', false, t);
   });
+  ed.addEventListener('dragover', (ev) => { if ([...ev.dataTransfer.types].includes('Files')) { ev.preventDefault(); ed.classList.add('drop'); } });
+  ed.addEventListener('dragleave', () => ed.classList.remove('drop'));
+  ed.addEventListener('drop', (ev) => {
+    ed.classList.remove('drop');
+    const files = [...ev.dataTransfer.files]; if (!files.length) return;
+    ev.preventDefault();
+    let at = null;
+    const r = document.caretRangeFromPoint ? document.caretRangeFromPoint(ev.clientX, ev.clientY) : null;
+    if (r && ed.contains(r.startContainer)) at = blockAt(r.startContainer);
+    else for (const n of ed.children) if (n.getBoundingClientRect().top < ev.clientY) at = n;
+    addPhotos(files, at);
+  });
+  const closeAsk = () => { if (!s.el.dataset.dirty || confirm('쓰던 내용을 버릴까요?')) s.close(); };
+  s.el.querySelector('[data-x]').addEventListener('click', closeAsk);
+  $('f-photo').addEventListener('click', () => $('f-file').click());
+  $('f-file').addEventListener('change', async (ev) => { const files = [...ev.target.files]; ev.target.value = ''; addPhotos(files); });
   $('f-prev').addEventListener('click', () => {
-    const on = view.hidden; view.hidden = !on; body.parentElement.hidden = on; $('f-prev').textContent = on ? '쓰기' : '미리보기';
-    if (on) view.innerHTML = render(body.value) || '<p class="note">본문이 비어 있어요</p>';
+    const on = view.hidden; view.hidden = !on; ed.parentElement.hidden = on; $('f-prev').textContent = on ? '쓰기' : '미리보기';
+    if (on) view.innerHTML = render(text()) || '<p class="note">본문이 비어 있어요</p>';
   });
   $('f-save').addEventListener('click', async () => {
     const date = $('f-date').value, title = $('f-title').value.trim();
     if (!title) { $('f-err').textContent = '제목을 써 주세요'; return $('f-title').focus(); }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('f-err').textContent = '날짜를 골라 주세요'; return $('f-date').focus(); }
     const id = post ? post.id : Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
-    const data = { date, title, cat: $('f-cat').value.trim(), body: body.value, private: $('f-priv').checked, cover: firstImg(body.value) };
+    if (ed.querySelector('.ed-fig.up')) { $('f-err').textContent = '사진이 다 올라간 뒤에 저장해 주세요'; return; }
+    const bodyText = text();
+    const data = { date, title, cat: $('f-cat').value.trim(), body: bodyText, private: $('f-priv').checked, cover: firstImg(bodyText) };
     $('f-save').disabled = true; $('f-err').textContent = '';
     try {
       await call('/log/p/' + id, { method: 'PUT', body: data });
+      seen.delete(id);
       s.close(); await loadList(); toast(isNew ? '올렸어요' : '저장했어요'); go('?p=' + id, !isNew);
     } catch (e) { $('f-save').disabled = false; fail(e, $('f-err')); }
   });
-  setTimeout(() => (isNew ? $('f-title') : body).focus({ preventScroll: true }), 350);
+  setTimeout(() => (isNew ? $('f-title') : ed).focus({ preventScroll: true }), 350);
 }
 
 async function fail(e, where) {
@@ -284,7 +361,7 @@ function toast(msg) {
   t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200);
 }
 
-window.addEventListener('popstate', route);
+window.addEventListener('popstate', () => { returning = true; route(); });
 (async () => {
   // (what was seen last time comes up at once, while the list is asked for again)
   try { const c = JSON.parse(localStorage.getItem('log:list') || 'null'); if (Array.isArray(c) && !params().p) { posts = c; loaded = true; route(); } } catch (e) { /* ignore */ }
