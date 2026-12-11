@@ -1533,3 +1533,25 @@ html { overflow-x: clip; }
 }
 @media (min-width: 341px) and (max-width: 360.98px) { #view-ko .hero .home-line { margin-top: 31px; } }  /* (midway between the name and the rule there too) */
 @media print { .home-line { display: none !important; } }
+
+/* ---------- the small name by the flag, on a phone (12.11, the owner's choice: B on the English page, D on the Korean) ----------
+   English page: the Korean name in a glass capsule, a fine gold rim, the photo blurred behind it.
+   Korean page: the name a little larger and heavier, a soft dark pool behind it (no box) so it reads over the snow. */
+@media (max-width: 760.98px) {
+  #view-en .hero .name-alt {
+    align-self: flex-start; width: max-content; padding: 6px 12px 6px 8px; gap: 9px; border-radius: 999px;
+    background: rgb(8 14 28 / 0.52); -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%);
+    box-shadow: inset 0 0 0 1px rgb(236 215 172 / 0.34), 0 6px 16px -8px rgb(0 0 0 / 0.6); text-shadow: none; color: #F3E0B8; }
+  #view-en .hero .name-alt span[lang] { -webkit-text-stroke: 0.3px currentColor; margin-right: -0.3em; }   /* (the tracking after the last letter, given back: the capsule even on both sides) */
+  #view-ko .hero .name-alt {
+    position: relative; isolation: isolate; font-size: 0.8125rem; color: #F4E4C1;
+    text-shadow: 0 1px 1px rgb(0 0 0 / 0.9), 0 0 3px rgb(4 9 20 / 0.7); }
+  #view-ko .hero .name-alt::before {
+    content: ""; position: absolute; inset: -12px -26px -12px -18px; z-index: -1; width: auto; height: auto; opacity: 1;
+    background: radial-gradient(closest-side, rgb(4 9 20 / 0.78), rgb(4 9 20 / 0.45) 55%, transparent); }
+  #view-ko .hero .name-alt span[lang] { -webkit-text-stroke: 0.55px currentColor; }
+}
+@media print {
+  #view-en .hero .name-alt { padding: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  #view-ko .hero .name-alt::before { content: none; }
+  .hero .name-alt span[lang] { -webkit-text-stroke: 0; } }
