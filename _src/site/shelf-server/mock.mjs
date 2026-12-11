@@ -66,6 +66,10 @@ export class MockR2 {
       const h = await this.head(key);
       if (!h || h.etag !== String(opts.onlyIf.etagMatches).replace(/"/g, '')) { if (value && value.cancel) await value.cancel(); return null; }
     }
+    if (opts.onlyIf && opts.onlyIf.etagDoesNotMatch) {   // ('*': only when nothing is there yet)
+      const h = await this.head(key), want = String(opts.onlyIf.etagDoesNotMatch).replace(/"/g, '');
+      if (h && (want === '*' || h.etag === want)) { if (value && value.cancel) await value.cancel(); return null; }
+    }
     const bytes = await this.#bytes(value);
     const m = { etag: crypto.createHash('md5').update(bytes).digest('hex'), uploaded: Date.now(), httpMetadata: opts.httpMetadata, customMetadata: opts.customMetadata };
     fs.writeFileSync(this.#file(key), bytes); fs.writeFileSync(this.#meta(key), JSON.stringify(m));

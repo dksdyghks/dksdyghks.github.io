@@ -24,6 +24,9 @@
 //   auth/devices/<sha256(token)>   one small record per signed-in device
 //   log/index.json                 로그 (0128.kr/log/): every post's date, title, category, cover, a few words, private or not
 //   log/posts/<id>.json            one post (its text); log/img/<sha256 24 hex>.<ext> a picture in a post (as the device made it)
+//   log/notes.json                 쪽지: notes anyone left the owner (words, name, how to answer, day, read), newest first, ≤500
+//   log/notes-rate.json            notes sent this hour per sender (a daily-keyed hash, never the address) and today in all
+//   log/note-ip.json               the address each kept note came from, 3 days only ({ ips: { <note id>: { ip, until } } })
 //   auth/try/<addr>/<ms>-<r>       one sign-in try from one address (a hash of it), kept an hour unless the PIN was right
 //   auth/tryall/<ms>-<r>           the same try, among everyone's
 //   auth/known/<addr>              an address the right PIN came from (not slowed when many addresses try; see login)
@@ -1398,6 +1401,9 @@ async function cronRun(env, ctx, now) {
       st.unconst = day; did.push('unconst');
     }
   } catch (e) { errs.push(String((e && e.message) || e).slice(0, 120)); }
+  try {   // 쪽지: a sender's address kept past its 3 days taken out (even when no one sends or opens the box)
+    await logNoteIpSweep(env, now);
+  } catch (e) { errs.push('noteip'); }
   try {   // 보관고: papers deleted 60 days ago let go, a move that stopped halfway finished
     const r = await atticSweep(env, now);
     if (r && (r.moved || r.expired || r.back)) did.push(`attic ${r.moved}/${r.expired}/${r.back}`);
@@ -1566,9 +1572,9 @@ async function checkPin(req, env, ctx, pinIn, test) {   // (test: the check of w
     const left = TRY_IP - recent.length;
     return { res: left > 0 ? err('pin', 401, { left }) : err('locked', 429, { left: 0, until: lockedUntil(recent) }) };
   }
-  return { ok: true, done: async () => {
-    await deleteMany(env, [...here.map((t) => t.key), every + name, 'auth/fails.json']);   // (auth/fails.json: the counter of before)
-    await env.BUCKET.put('auth/known/' + addr, String(now));
+  return { ok: true, done: async () => {   // (the two at once: they touch different keys)
+    await Promise.all([deleteMany(env, [...here.map((t) => t.key), every + name, 'auth/fails.json']),   // (auth/fails.json: the counter of before)
+      env.BUCKET.put('auth/known/' + addr, String(now))]);
   } };
 }
 
@@ -3214,35 +3220,86 @@ const LOG_IMG_MAX = 8 * 1024 * 1024;
 const logDate = (d) => typeof d === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d);
 const logText = (v, max) => String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, max);
 
-async function logIndex(env) {
+async function logIndexObj(env) {   // the index and the object it came from (its etag: a change is written only over it)
   const o = await env.BUCKET.get('log/index.json');
-  if (!o) return [];
-  try { const v = await o.json(); return Array.isArray(v.posts) ? v.posts : []; } catch { return []; }
+  if (!o) return { o: null, posts: [] };
+  try { const v = await o.json(); return { o, posts: Array.isArray(v.posts) ? v.posts : [] }; } catch { return { o, posts: [] }; }
 }
+async function logIndex(env) { return (await logIndexObj(env)).posts; }
+// fn(posts) → the posts to keep. Written only over the index as it was read (two saves at once: the later one reads again and
+// does its change again, so neither is lost). first: the index already being read (a promise), for the first try
+async function logIndexChange(env, fn, first) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { o, posts } = attempt === 0 && first ? await first : await logIndexObj(env);
+    const next = fn(posts.filter((x) => x && x.id));
+    const put = await env.BUCKET.put('log/index.json', JSON.stringify({ posts: next }), { httpMetadata: { contentType: 'application/json' }, onlyIf: logOnlyNew(o) });
+    if (put !== null) return next;
+    await new Promise((r) => setTimeout(r, 30 + Math.random() * 90));
+  }
+  throw Object.assign(new Error('busy'), { status: 409 });
+}
+// a post's entry in the index (what the list shows of it)
+const logEntry = (post) => ({ id: post.id, date: post.date, title: post.title, cat: post.cat, cover: post.cover, excerpt: logExcerpt(post.body || ''), private: post.private, made: post.made });
+// the session's key as the request carries it ('' when it carries none that could be one: nothing is read for it)
+function logTokenOf(req) {
+  const h = req.headers.get('authorization') || '';
+  const t = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+  return /^[A-Za-z0-9_-]{30,64}$/.test(t) ? t : '';
+}
+const logLater = (ctx, w) => { w = Promise.resolve(w).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(w); return w; };
 const logSort = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.made || 0) - (a.made || 0));
 // what a reader is sent of an entry: no times (the owner's date only)
 const logPublic = (x) => ({ id: x.id, date: x.date, title: x.title, cat: x.cat, cover: x.cover || '', excerpt: x.excerpt || '', ...(x.private ? { private: true } : {}) });
+// 글자 크기·색 (12.11): a run of words in a size, a colour or a highlight is kept in the body as "{{lg red hl-yellow|말}}"
+// (backslash before a backslash or a brace inside; "{{plain|" backslash "{}}" is a brace of plain words); the list's few words
+// are the words alone, so the 140 letters are letters read (the page reads the body the same way: log/log.js chunks)
+const LOG_SPAN = /\{\{([a-z][a-z -]{0,30})\|((?:[^\\{}\n]|\\[\\{}])+)\}\}/g;
+function logSpanOk(tok, raw) {
+  if (tok === 'plain') return raw === '\\{';
+  const ts = tok.split(' '); let i = 0;
+  if (['sm', 'lg', 'xl'].includes(ts[i])) i++;
+  if (['red', 'orange', 'green', 'teal', 'purple', 'grey'].includes(ts[i])) i++;
+  if (['hl-yellow', 'hl-green', 'hl-pink'].includes(ts[i])) i++;
+  return i > 0 && i === ts.length;
+}
+const logPlainLine = (l) => l.replace(LOG_SPAN, (m, tok, raw) => (logSpanOk(tok, raw) ? raw.replace(/\\([\\{}])/g, '$1') : m));
 function logExcerpt(body) {
-  return body.split('\n').filter((l) => l.trim() && !/^!\[[^\]]*\]\(img:/.test(l.trim())).join(' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+  return body.split('\n').filter((l) => l.trim() && !/^!\[[^\]]*\]\(img:/.test(l.trim())).map(logPlainLine).join(' ').replace(/\s+/g, ' ').trim().slice(0, 140);
 }
 
 // The Log's owner (12.11, the owner: "나 제외하고는 비밀번호"): only a session the Log's own password opened, kept for
 // LOG_TTL at most (a sign-in left on someone else's computer lapses by itself; the page keeps it only while its tab is open,
 // and 나가기 ends it at once). The 연구실 1502호 keys do not count here: the Log asks its own password every time it is written.
 const LOG_TTL = 3 * 3600e3, LOG_KEEP = 3 * 86400e3;
-async function logPurge(env, now = Date.now()) {   // the trash: posts past LOG_KEEP cleared away (on each visit to it, and hourly)
-  const l = await env.BUCKET.list({ prefix: 'log/trash/', limit: 500 }), old = [];
-  for (const ob of l.objects) {
-    const g = await env.BUCKET.get(ob.key); if (!g) continue;
-    const x = await g.json().catch(() => null);
-    if (!x || !(now - (x.gone || 0) < LOG_KEEP)) old.push(ob.key);
-  }
+// The trash's list: what it shows of each post (title, date, category, private, when it was deleted) is kept on the object
+// itself (customMetadata 'm': base64 of that JSON, so any letters fit), so the whole list is one call to the bucket; a post put
+// in the trash before this (no 'm') is read, all of them at once. Each: { key, id, title, date, cat, private, gone } or, when it
+// cannot be read, { key, bad: true }
+const logTrashMeta = (post, gone) => {
+  const m = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ id: post.id, title: post.title, date: post.date, cat: post.cat || '', private: !!post.private, gone })))).replace(/=+$/, '');
+  return m.length <= 1900 ? { m } : {};   // (R2 keeps 2 KB of it; a longer one is read instead)
+};
+function logTrashUnmeta(m) {
+  try { const x = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m), (c) => c.charCodeAt(0)))); return x && LOG_ID.test(x.id) && Number.isFinite(x.gone) ? x : null; } catch { return null; }
+}
+async function logTrashList(env) {
+  const l = await env.BUCKET.list({ prefix: 'log/trash/', limit: 500, include: ['customMetadata'] });
+  return Promise.all(l.objects.map(async (ob) => {
+    const x = ob.customMetadata && ob.customMetadata.m ? logTrashUnmeta(ob.customMetadata.m) : null;
+    if (x) return { ...x, key: ob.key };
+    const g = await env.BUCKET.get(ob.key); if (!g) return null;
+    const y = await g.json().catch(() => null);
+    return y ? { id: y.id, title: y.title, date: y.date, cat: y.cat, private: !!y.private, gone: y.gone || 0, key: ob.key } : { key: ob.key, bad: true };
+  })).then((a) => a.filter(Boolean));
+}
+const logTrashOld = (x, now) => x.bad || !(now - (x.gone || 0) < LOG_KEEP);
+async function logPurge(env, now = Date.now(), items) {   // the trash: posts past LOG_KEEP cleared away (on each visit to it, and hourly)
+  const old = (items || await logTrashList(env)).filter((x) => logTrashOld(x, now)).map((x) => x.key);
   if (old.length) await deleteMany(env, old);
 }
 async function logOwner(req, env) {   // the session, or null for a reader (or a lapsed or ended session)
-  const h = req.headers.get('authorization') || '';
-  const t = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
-  if (!/^[A-Za-z0-9_-]{30,64}$/.test(t)) return null;
+  const t = logTokenOf(req);
+  if (!t) return null;
   const key = 'log/sessions/' + (await sha256hex(t));
   const o = await env.BUCKET.get(key);
   if (!o) return null;
@@ -3257,14 +3314,16 @@ async function logLogin(req, env, ctx) {
   if (!pass || pass.length > 200) return err('pin', 401, { left: null });
   const c = await checkPin(req, env, ctx, pass, async (x) => sameHex(await sha256hex(env.LOG_SALT + ':log:' + x), env.LOG_PASS_HASH));
   if (!c.ok) return c.res;
-  await c.done();
   const now = Date.now(), t = token();
-  await env.BUCKET.put('log/sessions/' + (await sha256hex(t)), JSON.stringify({ created: now, exp: now + LOG_TTL }));
-  // (sessions that have lapsed are cleared away here, now and then)
-  const old = [];
-  const l = await env.BUCKET.list({ prefix: 'log/sessions/', limit: 200 });
-  for (const ob of l.objects) if (ob.uploaded && now - new Date(ob.uploaded).getTime() > LOG_TTL) old.push(ob.key);
-  if (old.length) { const w = deleteMany(env, old).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(w); else await w; }
+  // (this address's tries cleared and the session made at once: one wait, not three)
+  await Promise.all([c.done(), env.BUCKET.put('log/sessions/' + (await sha256hex(t)), JSON.stringify({ created: now, exp: now + LOG_TTL }))]);
+  // (sessions that have lapsed are cleared away, after the answer has gone)
+  const sweep = (async () => {
+    const l = await env.BUCKET.list({ prefix: 'log/sessions/', limit: 200 }), old = [];
+    for (const ob of l.objects) if (ob.uploaded && now - new Date(ob.uploaded).getTime() > LOG_TTL) old.push(ob.key);
+    if (old.length) await deleteMany(env, old);
+  })();
+  if (ctx && ctx.waitUntil) logLater(ctx, sweep); else await sweep.catch(() => {});
   return json({ token: t, ttl: LOG_TTL });
 }
 
@@ -3272,74 +3331,339 @@ async function logLogin(req, env, ctx) {
 //  the Cache API does nothing on workers.dev, so it is kept in memory)
 let logMemo = null;
 async function logUncache() { logMemo = null; }
+
+// 쪽지 (12.11, the owner: "쪽지 보내는 것은 아무나 가능. 보는건 나만 가능"): anyone may leave the owner a note; only the owner
+// (a Log session) reads them. All of them in one object, newest first (log/notes.json, changed only with its etag, so two notes
+// sent at once are both kept). A note keeps its words, an optional name and a way to answer (both as the sender typed them),
+// the day it came (Korea; no time is kept), read or not, and the post it was sent from, if any — never the sender's address
+// (that is kept apart, 3 days only: below), browser or anything else about them. The words are kept as typed: the page must show them as text (never as HTML).
+// Kept until the owner deletes them; at LOG_NOTE_MAX the box is full and new notes are refused (none is pushed out unread).
+// Sending is limited without keeping addresses: an address (an IPv6 one by its /64) is known only as a keyed hash that changes
+// every day, counted in log/notes-rate.json for the hour (the counts are cleared each hour); and LOG_NOTE_DAY notes a day from
+// everyone together. A send is counted only once the box is known not to be full, and given back if the note was not kept.
+// The address itself (12.11, the owner: "혹시 모르니 IP는 3일만 보관해"): kept apart from the notes, in log/note-ip.json, for
+// LOG_NOTE_IP_KEEP (3 days) and then let go — only for a note that was kept (never a honeypot one), nothing else about the sender.
+// R2 forgets nothing by itself, so: every read leaves out what is past its day; what is past is taken out of the object on each
+// send, each owner list, and by the hourly cron (cronRun, logNoteIpSweep) — so it is physically gone within about an hour of
+// its 3 days even when no one sends or opens the box. Deleting a note deletes its address. Only the owner's list shows it.
+const LOG_NOTE_IP_KEEP = 3 * 86400e3;
+const LOG_NOTE_MAX = 500, LOG_NOTE_DAY = 200, LOG_NOTE_HOUR = 5, LOG_NOTE_RAW = 8 * 1024;
+const LOG_NOTE_CTRL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+const LOG_NOTE_TURN = /[‪-‮⁦-⁩]/g;   // (text turned around: a name, or the words, could otherwise show as something else)
+function logOnlyNew(o) {   // change only what was read; and when nothing was there, only make it if it still is not (two first sends cannot overwrite each other)
+  return o ? { etagMatches: o.etag } : { etagDoesNotMatch: '*' };
+}
+function logNoteSender(req) {   // who sends, for the hourly count only: an IPv4 address whole, an IPv6 one by its /64 (one host usually holds all of it)
+  const ip = (req.headers.get('cf-connecting-ip') || 'local').trim().toLowerCase();
+  if (!ip.includes(':')) return ip;
+  const v4 = /^(?:0{0,4}:){0,5}(?:0{0,4}:)?ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip) || /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
+  if (v4) return v4[1];   // (an IPv4 address written as IPv6 is that address)
+  let [head, tail] = ip.split('::');
+  const h = head ? head.split(':') : [];
+  if (tail !== undefined) {
+    const t = tail ? tail.split(':') : [];
+    if (t.length && t[t.length - 1].includes('.')) t.splice(-1, 1, '0', '0');   // (an IPv4 tail takes two hextets; only the first four count anyway)
+    while (h.length + t.length < 8) h.push('0');
+    h.push(...t);
+  }
+  return h.slice(0, 4).map((x) => (x.replace(/^0+(?=.)/, '') || '0')).join(':') + '::/64';
+}
+async function logNotes(env) {
+  const o = await env.BUCKET.get('log/notes.json');
+  if (!o) return { o: null, notes: [] };
+  const v = await o.json().catch(() => null);
+  return { o, notes: v && Array.isArray(v.notes) ? v.notes : [] };
+}
+async function logNotesChange(env, fn, first) {   // fn(notes) → the notes to keep (or a Response to send instead); retried on a clash
+  for (let attempt = 0; attempt < 8; attempt++) {   // (first: the notes already being read, for the first try)
+    const { o, notes } = attempt === 0 && first ? await first : await logNotes(env);
+    const next = await fn(notes);
+    if (next instanceof Response) return next;
+    const put = await env.BUCKET.put('log/notes.json', JSON.stringify({ notes: next }), { httpMetadata: { contentType: 'application/json' }, customMetadata: { n: String(next.length) }, onlyIf: logOnlyNew(o) });
+    if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
+    return next;
+  }
+  return err('busy', 409);
+}
+// fn(ips, now) changes ips (an object: note id → { ip, until }) and returns whether it did; what is past its day always goes
+async function logNoteIpChange(env, now, fn, first) {   // (first: the object already being read, for the first try)
+  let ips = {};
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const o = attempt === 0 && first ? await first : await env.BUCKET.get('log/note-ip.json');
+    if (!o && !fn) return ips;
+    const v = o ? await o.json().catch(() => null) : null;
+    ips = v && v.ips && typeof v.ips === 'object' ? v.ips : {};
+    let changed = false;
+    for (const [k, e] of Object.entries(ips)) if (!e || !(e.until > now)) { delete ips[k]; changed = true; }
+    if (fn && fn(ips)) changed = true;
+    if (!changed) return ips;
+    const put = await env.BUCKET.put('log/note-ip.json', JSON.stringify({ ips }), { httpMetadata: { contentType: 'application/json' }, onlyIf: logOnlyNew(o) });
+    if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
+    return ips;
+  }
+  return ips;   // (too many clashes: what is past its day is still left out here, and taken out on the next change)
+}
+// an address whose note is gone (the note deleted while it was being sent) is taken out too — but only once it is some minutes
+// old, so the address of a note stored a moment ago, not yet in the list just read, is never taken for one
+const logNoteIpOrphan = (e, have, k, now) => !have.has(k) && e && e.until - LOG_NOTE_IP_KEEP < now - 10 * 60 * 1000;
+async function logNoteIds(env) {
+  const o = await env.BUCKET.get('log/notes.json');
+  const v = o ? await o.json().catch(() => null) : null;
+  return new Set(((v && v.notes) || []).map((n) => n.id));
+}
+async function logNoteIpSweep(env, now) {   // the cron's part: what is past its 3 days, or whose note is gone, taken out (a write only when something is)
+  const have = await logNoteIds(env);
+  await logNoteIpChange(env, now, (ips) => { let c = false; for (const [k, e] of Object.entries(ips)) if (logNoteIpOrphan(e, have, k, now)) { delete ips[k]; c = true; } return c; });
+}
+function logNoteIpOf(req) {   // the address as Cloudflare gives it, when it looks like one; else none is kept
+  const ip = (req.headers.get('cf-connecting-ip') || '').trim();
+  return ip && ip.length <= 45 && /^[0-9a-fA-F:.]+$/.test(ip) ? ip : '';
+}
+async function logRawText(req, max) {   // the body, but never more than max bytes read (whatever content-length says)
+  const len = Number(req.headers.get('content-length') || 0);
+  if (len > max) return null;
+  if (!req.body) return '';
+  const rd = req.body.getReader(), parts = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    n += value.length;
+    if (n > max) { try { await rd.cancel(); } catch {} return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(n); let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.length; }
+  return new TextDecoder('utf-8', { fatal: true }).decode(all);
+}
+async function logNoteWho(env, req, now) {   // a daily-keyed hash of the sender, never the address
+  return (await sha256hex((env.PEPPER || env.LOG_SALT) + ':note:' + kstDay(now) + ':' + logNoteSender(req))).slice(0, 16);
+}
+async function logNoteRate(env, who, now, first) {   // 'ok' when this sender (and everyone together) may send one more now, and counts it
+  const day = kstDay(now), hour = Math.floor(now / 3600e3);
+  const perHour = Number(env.LOG_NOTE_PER_HOUR) > 0 ? Number(env.LOG_NOTE_PER_HOUR) : LOG_NOTE_HOUR;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const o = attempt === 0 && first ? await first : await env.BUCKET.get('log/notes-rate.json');
+    let r = o ? await o.json().catch(() => null) : null;
+    if (!r || r.day !== day) r = { day, total: 0, hour, by: {} };
+    if (r.hour !== hour) { r.hour = hour; r.by = {}; }
+    if (r.total >= LOG_NOTE_DAY) return 'day';
+    if ((r.by[who] || 0) >= perHour) return 'hour';
+    r.total++; r.by[who] = (r.by[who] || 0) + 1;
+    const put = await env.BUCKET.put('log/notes-rate.json', JSON.stringify(r), { httpMetadata: { contentType: 'application/json' }, onlyIf: logOnlyNew(o) });
+    if (put === null) { await new Promise((res) => setTimeout(res, 30 + Math.random() * 90)); continue; }
+    return 'ok';
+  }
+  return 'busy';
+}
+async function logNoteRefund(env, who, now) {   // a note charged but not kept (the box filled, or too many clashes): give the send back
+  const day = kstDay(now), hour = Math.floor(now / 3600e3);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const o = await env.BUCKET.get('log/notes-rate.json');
+    const r = o ? await o.json().catch(() => null) : null;
+    if (!r || r.day !== day) return;
+    r.total = Math.max(0, r.total - 1);
+    if (r.hour === hour && r.by[who] > 0) { if (--r.by[who] === 0) delete r.by[who]; }
+    const put = await env.BUCKET.put('log/notes-rate.json', JSON.stringify(r), { httpMetadata: { contentType: 'application/json' }, onlyIf: { etagMatches: o.etag } });
+    if (put !== null) return;
+    await new Promise((res) => setTimeout(res, 30 + Math.random() * 90));
+  }
+}
+async function logNoteSend(req, env) {
+  if (!(env.PEPPER || env.LOG_SALT)) return err('not_configured', 503);
+  const type = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (type !== 'application/json') return err('bad_type', 415);
+  let raw;
+  try { raw = await logRawText(req, LOG_NOTE_RAW); } catch { return err('bad_json', 400); }
+  if (raw === null) return err('too_large', 413);
+  let b;
+  try { b = JSON.parse(raw); } catch { return err('bad_json', 400); }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return err('bad_json', 400);
+  const str = (v) => (v == null ? '' : typeof v === 'string' ? v : null);
+  const body0 = str(b.body), name0 = str(b.name), reply0 = str(b.reply), hp = str(b.website);
+  if (body0 === null || name0 === null || reply0 === null || hp === null) return err('bad_field', 400);
+  const body = body0.replace(LOG_NOTE_TURN, '').replace(/\r\n?/g, '\n').trim();
+  const name = name0.replace(LOG_NOTE_TURN, '').replace(/\s+/g, ' ').trim(), reply = reply0.replace(LOG_NOTE_TURN, '').replace(/\s+/g, ' ').trim();
+  if (!body) return err('no_body', 400);
+  if ([...body].length > 1000) return err('too_long', 400, { field: 'body', max: 1000 });
+  if ([...name].length > 40) return err('too_long', 400, { field: 'name', max: 40 });
+  if ([...reply].length > 120) return err('too_long', 400, { field: 'reply', max: 120 });
+  if (LOG_NOTE_CTRL.test(body) || LOG_NOTE_CTRL.test(name0) || LOG_NOTE_CTRL.test(reply0)) return err('bad_text', 400);
+  // (the field people never see: something that filled it in is not a person; it is told all went well, and nothing is kept)
+  if (hp) return json({ ok: true }, 201);
+  // what the send will read, read at once (the box's size, the counts, the post it came from, the notes, the addresses); each
+  // change is still written only over what it read (its etag), so reading early changes nothing of what is kept
+  const pre = (w) => { const q = w.catch(() => null); q.catch(() => {}); return q; };
+  const wantP = typeof b.p === 'string' && LOG_ID.test(b.p);
+  const boxP = pre(env.BUCKET.head('log/notes.json')), rateP = pre(env.BUCKET.get('log/notes-rate.json')), idxP = wantP ? pre(logIndex(env)) : null;
+  const notesP = pre(logNotes(env)), ipP = pre(env.BUCKET.get('log/note-ip.json'));
+  // a full box refuses before anything is counted (its size rides on the object, so this reads no notes)
+  const box = await boxP;
+  if (box && Number(box.customMetadata?.n) >= LOG_NOTE_MAX) return err('box_full', 503);
+  const now = Date.now(), who = await logNoteWho(env, req, now), rate = await logNoteRate(env, who, now, rateP);
+  if (rate === 'hour') return err('too_many', 429, { retry: 'hour' });
+  if (rate === 'day') return err('too_many', 429, { retry: 'day' });
+  if (rate !== 'ok') return err('busy', 409);
+  let p = '';
+  if (wantP) { const post = ((await idxP) || (await logIndex(env))).find((x) => x.id === b.p); if (post && !post.private) p = b.p; }
+  const id = [...crypto.getRandomValues(new Uint8Array(10))].map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
+  const note = { id, date: kstDay(now), body, name, reply, read: false, ...(p ? { p } : {}) };
+  const res = await logNotesChange(env, (notes) => (notes.length >= LOG_NOTE_MAX ? err('box_full', 503) : [note, ...notes]), notesP.then((v) => v || logNotes(env)));
+  if (res instanceof Response) { await logNoteRefund(env, who, now).catch(() => {}); return res; }   // (not kept: not counted)
+  // the address, for 3 days (after the note is kept, so none is kept for a note that is not); what is past its day goes with it
+  const ip = logNoteIpOf(req);
+  await logNoteIpChange(env, now, (ips) => { if (ip) ips[id] = { ip, until: now + LOG_NOTE_IP_KEEP }; return !!ip; }, ipP).catch(() => {});
+  return json({ ok: true }, 201);
+}
+async function logNoteIpDrop(env, ids, first) {   // a note deleted: its address too (a clash past retries: the next list takes it out)
+  if (!ids.length) return;
+  await logNoteIpChange(env, Date.now(), (ips) => { let c = false; for (const k of ids) if (Object.prototype.hasOwnProperty.call(ips, k)) { delete ips[k]; c = true; } return c; }, first).catch(() => {});
+}
+// the owner's: devP is the session being looked up. What each answer needs is read beside it (reading changes nothing), and
+// nothing is changed or shown before the session is found
+async function logNotesRoute(req, env, p, m, devP) {
+  const priv = { 'cache-control': 'no-store, private' };
+  const pre = (w) => { const q = w.catch(() => null); q.catch(() => {}); return q; };
+  if (p.length === 3 && m === 'GET') {
+    const notesP = pre(logNotes(env)), idxP = pre(logIndex(env)), ipP = pre(env.BUCKET.get('log/note-ip.json'));
+    if (!(await devP)) return err('auth', 401);
+    const { notes } = (await notesP) || (await logNotes(env));
+    const titles = new Map(((await idxP) || (await logIndex(env))).map((x) => [x.id, x.title]));
+    // the addresses still within their 3 days (and those past it, or of notes no longer here, taken out of storage now)
+    const now = Date.now(), have = new Set(notes.map((x) => x.id));
+    const ips = (await logNoteIpChange(env, now, (ips) => { let c = false; for (const [k, e] of Object.entries(ips)) if (logNoteIpOrphan(e, have, k, now)) { delete ips[k]; c = true; } return c; }, ipP).catch(() => null)) || {};
+    const ipE = (id) => { const e = Object.prototype.hasOwnProperty.call(ips, id) ? ips[id] : null; return e && e.until > now && typeof e.ip === 'string' && e.ip ? e : null; };
+    // (with the address, the days it has left — 3, 2 or 1 — for the page to say when it goes)
+    const out = notes.map((x) => { const e = ipE(x.id); return { ...x, ...(x.p && titles.has(x.p) ? { ptitle: titles.get(x.p) } : {}), ...(e ? { ip: e.ip, ipdays: Math.min(3, Math.max(1, Math.ceil((e.until - now) / 86400e3))) } : {}) }; });
+    return json({ notes: out, unread: notes.filter((x) => !x.read).length, max: LOG_NOTE_MAX }, 200, priv);
+  }
+  const notesP = () => pre(logNotes(env)).then((v) => v || logNotes(env));
+  if (p.length === 3 && m === 'DELETE' && new URL(req.url).searchParams.get('read') === '1') {   // the read ones, all at once
+    const first = notesP(), ipP = pre(env.BUCKET.get('log/note-ip.json'));
+    if (!(await devP)) return err('auth', 401);
+    let gone = [];
+    const res = await logNotesChange(env, (notes) => { gone = notes.filter((x) => x.read).map((x) => x.id); return notes.filter((x) => !x.read); }, first);
+    if (res instanceof Response) return res;
+    await logNoteIpDrop(env, gone, ipP);
+    return json({ ok: true, left: res.length }, 200, priv);
+  }
+  if (p.length >= 4 && LOG_ID.test(p[3])) {
+    const id = p[3];
+    if (p.length === 5 && p[4] === 'read' && m === 'POST') {
+      const first = notesP();
+      if (!(await devP)) return err('auth', 401);
+      let found = false;
+      const res = await logNotesChange(env, (notes) => notes.map((x) => (x.id === id ? ((found = true), { ...x, read: true }) : x)), first);
+      if (res instanceof Response) return res;
+      if (!found) return err('not_found', 404);
+      return json({ ok: true, unread: res.filter((x) => !x.read).length }, 200, priv);
+    }
+    if (p.length === 4 && m === 'DELETE') {   // for good: there is no trash for notes
+      const first = notesP(), ipP = pre(env.BUCKET.get('log/note-ip.json'));
+      if (!(await devP)) return err('auth', 401);
+      let found = false;
+      // (the note and its address at once: the address goes whether or not the note was still there)
+      const [res] = await Promise.all([logNotesChange(env, (notes) => notes.filter((x) => (x.id === id ? ((found = true), false) : true)), first), logNoteIpDrop(env, [id], ipP)]);
+      if (res instanceof Response) return res;
+      if (!found) return err('not_found', 404);
+      return json({ ok: true, unread: res.filter((x) => !x.read).length }, 200, priv);
+    }
+  }
+  if (!(await devP)) return err('auth', 401);
+  return err('not_found', 404);
+}
+// 사진의 작은 판 (12.11): the page makes, beside each picture (1800px on its long side), a small one (1080px, WebP where the browser makes it) for the list's cards; it is kept
+// at log/thumb/<the picture's key> and asked for as /api/log/img/<key>/t. A picture that has none (one put up before this)
+// is sent whole there, kept by browsers an hour only (so a small one put up later is taken up soon)
+const LOG_THUMB_MAX = 1024 * 1024;
 async function logRoute(req, env, ctx, p, m) {
   if (p[2] === 'session' && p.length === 3) {
     if (m === 'POST') return await logLogin(req, env, ctx);
-    if (m === 'DELETE') { const me = await logOwner(req, env); if (me) await env.BUCKET.delete(me.key); return json({ ok: true }); }
+    if (m === 'DELETE') { const t = logTokenOf(req); if (t) await env.BUCKET.delete('log/sessions/' + (await sha256hex(t))); return json({ ok: true }); }   // (its key is known from the token: nothing to read first)
     return err('method', 405);
   }
+  if (p[2] === 'note' && p.length === 3) return m === 'POST' ? await logNoteSend(req, env) : err('method', 405);   // 쪽지: anyone sends
+  const tok = logTokenOf(req);
   // reading: anyone
   if (m === 'GET' || m === 'HEAD') {
     if (p.length === 2) {
       const anon = !req.headers.get('authorization');
       if (anon && logMemo && Date.now() - logMemo.t < 30000) return json(logMemo.out);
-      const dev = await logOwner(req, env), owner = !!dev;
-      const posts = (await logIndex(env)).filter((x) => owner || !x.private).sort(logSort).map(logPublic);
-      const out = { posts, owner, ...(owner ? { exp: dev.exp } : {}) };
+      // (the session, the index and — only where it may be the owner — the notes, read at once; a reader is told nothing of the notes)
+      const [dev, idx, nb] = await Promise.all([tok ? logOwner(req, env) : null, logIndex(env), tok ? logNotes(env).catch(() => null) : null]);
+      const owner = !!dev;
+      const posts = idx.filter((x) => owner || !x.private).sort(logSort).map(logPublic);
+      const out = { posts, owner, ...(owner ? { exp: dev.exp, notes: (nb || (await logNotes(env))).notes.filter((x) => !x.read).length } : {}) };
       if (anon && !dev) logMemo = { t: Date.now(), out };
       return json(out);
     }
     if (p[2] === 'p' && p.length === 4) {
       if (!LOG_ID.test(p[3])) return err('bad_id', 400);
-      const o = await env.BUCKET.get('log/posts/' + p[3] + '.json');
+      // (the post and, where the request carries a key, the session at once: a private post is never sent without it)
+      const [o, dev] = await Promise.all([env.BUCKET.get('log/posts/' + p[3] + '.json'), tok ? logOwner(req, env) : null]);
       if (!o) return err('not_found', 404);
       const post = await o.json();
-      if (post.private && !(await logOwner(req, env))) return err('not_found', 404);
+      if (post.private && !dev) return err('not_found', 404);
       const { made, edited, ...rest } = post;
       return json({ post: rest });
     }
-    if (p[2] === 'img' && p.length === 4) {
+    if (p[2] === 'img' && (p.length === 4 || (p.length === 5 && p[4] === 't'))) {
       if (!LOG_IMG.test(p[3])) return err('bad_id', 400);
-      const o = await env.BUCKET.get('log/img/' + p[3]);
+      // a picture's key is the first 24 hex of the SHA-256 of its bytes: one key, one picture, never changed (kept a year as it is)
+      let o = null, small = p.length === 5, whole = !small;
+      if (small) { o = await env.BUCKET.get('log/thumb/' + p[3]); if (!o) whole = true; }
+      if (!o) o = await env.BUCKET.get('log/img/' + p[3]);
       if (!o) return err('not_found', 404);
-      const h = new Headers({ 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' });
+      const h = new Headers({ 'cache-control': small && whole ? 'public, max-age=3600' : 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' });
       o.writeHttpMetadata(h);
       return new Response(m === 'HEAD' ? null : o.body, { headers: h });
     }
-    if (!(p[2] === 'trash' && p.length === 3)) return err('not_found', 404);
+    if (!((p[2] === 'trash' || p[2] === 'notes') && p.length === 3)) return err('not_found', 404);
   }
-  // writing (and the trash): the owner only, in a session the Log's password opened
-  const dev = await logOwner(req, env);
-  if (!dev) return err('auth', 401);
+  // writing (and the trash): the owner only, in a session the Log's password opened. What an answer needs from the bucket is
+  // read while the session is looked up (where the request carries a key that could be one); nothing is changed before it is found
+  if (!tok) return err('auth', 401);
+  const devP = logOwner(req, env);
+  const pre = (w) => { const q = w.catch(() => null); q.catch(() => {}); return q; };
+  if (p[2] === 'notes') return await logNotesRoute(req, env, p, m, devP);   // 쪽지: the owner only reads them
   // 휴지통 (12.11, the owner): a post deleted is kept LOG_KEEP, then cleared away; until then it can be brought back
   if (p[2] === 'trash') {
-    await logPurge(env);
     if (p.length === 3 && m === 'GET') {
-      const out = [];
-      const l = await env.BUCKET.list({ prefix: 'log/trash/', limit: 500 });
-      for (const ob of l.objects) {
-        const g = await env.BUCKET.get(ob.key); if (!g) continue;
-        const x = await g.json().catch(() => null); if (!x) continue;
-        out.push({ id: x.id, title: x.title, date: x.date, cat: x.cat, private: !!x.private, gone: x.gone, until: x.gone + LOG_KEEP });
-      }
+      const listP = pre(logTrashList(env));
+      if (!(await devP)) return err('auth', 401);
+      const items = (await listP) || (await logTrashList(env)), now = Date.now();
+      await logPurge(env, now, items);   // (those past their three days, cleared away now)
+      const out = items.filter((x) => !logTrashOld(x, now)).map((x) => ({ id: x.id, title: x.title, date: x.date, cat: x.cat, private: !!x.private, gone: x.gone, until: x.gone + LOG_KEEP }));
       return json({ posts: out.sort((a, b) => b.gone - a.gone) });
     }
     if (p.length === 5 && LOG_ID.test(p[3]) && p[4] === 'restore' && m === 'POST') {
-      const tk = 'log/trash/' + p[3] + '.json', g = await env.BUCKET.get(tk);
+      const tk = 'log/trash/' + p[3] + '.json', gP = pre(env.BUCKET.get(tk)), idxP = pre(logIndexObj(env));
+      if (!(await devP)) return err('auth', 401);
+      const g = await gP;
       if (!g) return err('not_found', 404);
       const { gone, ...post } = await g.json();
-      await env.BUCKET.put('log/posts/' + post.id + '.json', JSON.stringify(post), { httpMetadata: { contentType: 'application/json' } });
-      const idx = (await logIndex(env)).filter((x) => x.id !== post.id);
-      idx.push({ id: post.id, date: post.date, title: post.title, cat: post.cat, cover: post.cover, excerpt: logExcerpt(post.body), private: post.private, made: post.made });
-      await env.BUCKET.put('log/index.json', JSON.stringify({ posts: idx.sort(logSort) }), { httpMetadata: { contentType: 'application/json' } });
-      await env.BUCKET.delete(tk);
+      if (!(Date.now() - (gone || 0) < LOG_KEEP)) { await env.BUCKET.delete(tk); return err('not_found', 404); }   // (past its three days: gone)
+      const entry = logEntry(post);
+      await Promise.all([
+        env.BUCKET.put('log/posts/' + post.id + '.json', JSON.stringify(post), { httpMetadata: { contentType: 'application/json' } }),
+        logIndexChange(env, (idx) => [...idx.filter((x) => x.id !== post.id), entry].sort(logSort), idxP.then((v) => v || logIndexObj(env))),
+      ]);
+      await env.BUCKET.delete(tk);   // (only once it is back)
       await logUncache();
-      return json({ ok: true, id: post.id });
+      logLater(ctx, logPurge(env));
+      return json({ ok: true, id: post.id, entry: logPublic(entry) });
     }
-    if (p.length === 4 && LOG_ID.test(p[3]) && m === 'DELETE') { await env.BUCKET.delete('log/trash/' + p[3] + '.json'); return json({ ok: true }); }
+    if (p.length === 4 && LOG_ID.test(p[3]) && m === 'DELETE') {
+      if (!(await devP)) return err('auth', 401);
+      await env.BUCKET.delete('log/trash/' + p[3] + '.json');
+      logLater(ctx, logPurge(env));
+      return json({ ok: true });
+    }
+    if (!(await devP)) return err('auth', 401);
     return err('not_found', 404);
   }
   if (p[2] === 'img' && p.length === 3 && m === 'PUT') {
+    if (!(await devP)) return err('auth', 401);
     const type = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(), ext = LOG_TYPES[type];
     if (!ext) return err('bad_type', 415);
     const len = Number(req.headers.get('content-length') || 0);
@@ -3347,40 +3671,61 @@ async function logRoute(req, env, ctx, p, m) {
     const bytes = new Uint8Array(await req.arrayBuffer());
     if (!bytes.length) return err('empty', 400);
     if (bytes.length > LOG_IMG_MAX) return err('too_large', 413);
+    // (the key is the bytes' own hash: the same picture again is the same object, written again as it was — no look first)
     const key = (await sha256hex(bytes)).slice(0, 24) + '.' + ext;
-    if (!(await env.BUCKET.head('log/img/' + key))) await env.BUCKET.put('log/img/' + key, bytes, { httpMetadata: { contentType: type } });
+    await env.BUCKET.put('log/img/' + key, bytes, { httpMetadata: { contentType: type } });
     return json({ key });
+  }
+  if (p[2] === 'img' && p.length === 5 && p[4] === 't' && m === 'PUT') {   // a picture's small one (see LOG_THUMB_MAX)
+    if (!(await devP)) return err('auth', 401);
+    if (!LOG_IMG.test(p[3])) return err('bad_id', 400);
+    const type = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if (!LOG_TYPES[type] || type === 'image/gif') return err('bad_type', 415);
+    if (Number(req.headers.get('content-length') || 0) > LOG_THUMB_MAX) return err('too_large', 413);
+    const bytes = new Uint8Array(await req.arrayBuffer());
+    if (!bytes.length) return err('empty', 400);
+    if (bytes.length > LOG_THUMB_MAX) return err('too_large', 413);
+    await env.BUCKET.put('log/thumb/' + p[3], bytes, { httpMetadata: { contentType: type } });
+    return json({ ok: true });
   }
   if (p[2] === 'p' && p.length === 4 && LOG_ID.test(p[3])) {
     const id = p[3], key = 'log/posts/' + id + '.json';
     if (m === 'PUT') {
-      const b = await readJSON(req, 512 * 1024);
+      // (the post as it was and the index, read beside the session and the body: then the post and the index written at once)
+      const bodyP = readJSON(req, 512 * 1024).then((v) => ({ v }), (e) => ({ e }));
+      const oldP = pre(env.BUCKET.get(key).then((o) => (o ? o.json() : null))), idxP = pre(logIndexObj(env));
+      if (!(await devP)) return err('auth', 401);
+      const bb = await bodyP; if (bb.e) throw bb.e;
+      const b = bb.v || {};
       const title = logText(b.title, 200).replace(/\n/g, ' ').trim(), body = logText(b.body, 200000), cat = logText(b.cat, 30).replace(/\n/g, ' ').trim();
       if (!title) return err('no_title', 400);
       if (!logDate(b.date)) return err('bad_date', 400);
       const cover = typeof b.cover === 'string' && LOG_IMG.test(b.cover) ? b.cover : '';
-      const old = await env.BUCKET.get(key), prev = old ? await old.json() : null, now = Date.now();
+      const prev = await oldP, now = Date.now();
       const post = { id, date: b.date, title, cat, body, cover, private: b.private === true, made: (prev && prev.made) || now, edited: now };
-      await env.BUCKET.put(key, JSON.stringify(post), { httpMetadata: { contentType: 'application/json' } });
-      const idx = (await logIndex(env)).filter((x) => x.id !== id);
-      idx.push({ id, date: post.date, title, cat, cover, excerpt: logExcerpt(body), private: post.private, made: post.made });
-      await env.BUCKET.put('log/index.json', JSON.stringify({ posts: idx.sort(logSort) }), { httpMetadata: { contentType: 'application/json' } });
+      const entry = logEntry(post);
+      await Promise.all([
+        env.BUCKET.put(key, JSON.stringify(post), { httpMetadata: { contentType: 'application/json' } }),
+        logIndexChange(env, (idx) => [...idx.filter((x) => x.id !== id), entry].sort(logSort), idxP.then((v) => v || logIndexObj(env))),
+      ]);
       await logUncache();
-      return json({ ok: true, id });
+      const { made, edited, ...rest } = post;
+      return json({ ok: true, id, post: rest, entry: logPublic(entry) });   // (what the page shows at once, without asking again)
     }
     if (m === 'DELETE') {
-      const o = await env.BUCKET.get(key);
+      const oP = pre(env.BUCKET.get(key)), idxP = pre(logIndexObj(env));
+      if (!(await devP)) return err('auth', 401);
+      const o = await oP;
       // (to the trash first: kept LOG_KEEP; or, when the owner chose so, gone at once: ?purge=1)
       if (o && new URL(req.url).searchParams.get('purge') !== '1') {
-        const post = await o.json();
-        await env.BUCKET.put('log/trash/' + id + '.json', JSON.stringify({ ...post, gone: Date.now() }), { httpMetadata: { contentType: 'application/json' } });
+        const post = await o.json(), gone = Date.now();
+        await env.BUCKET.put('log/trash/' + id + '.json', JSON.stringify({ ...post, gone }), { httpMetadata: { contentType: 'application/json' }, customMetadata: logTrashMeta(post, gone) });
       }
-      await env.BUCKET.delete(key);
-      const idx = (await logIndex(env)).filter((x) => x.id !== id);
-      await env.BUCKET.put('log/index.json', JSON.stringify({ posts: idx }), { httpMetadata: { contentType: 'application/json' } });
+      await Promise.all([env.BUCKET.delete(key), logIndexChange(env, (idx) => idx.filter((x) => x.id !== id), idxP.then((v) => v || logIndexObj(env)))]);
       await logUncache();
       return json({ ok: true });
     }
   }
+  if (!(await devP)) return err('auth', 401);
   return err('not_found', 404);
 }

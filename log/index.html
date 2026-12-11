@@ -9,26 +9,31 @@
 <meta name="theme-color" content="#FFFFFF">
 <link rel="icon" href="/favicon.ico">
 <link rel="preconnect" href="https://bookshelf.yhahn0128.workers.dev" crossorigin>
-<script>/* the list is asked for at once, before the type and the page's code come in (log.js takes it up) */
-(function () { var a = null, h = {}; try { a = localStorage.getItem('shelf:api'); var t = sessionStorage.getItem('log:token'); if (t) h.authorization = 'Bearer ' + t; } catch (e) {}
+<link rel="preconnect" href="https://bookshelf.yhahn0128.workers.dev">
+<script>/* the list (and, on a link to a post, that post) is asked for at once, before the type and the page's code come in (log.js takes it up) */
+(function () { var a = null, h = {}, q = /[?&]p=([a-z0-9]{10})(?:&|$)/.exec(location.search); try { a = localStorage.getItem('shelf:api'); var t = sessionStorage.getItem('log:token'); if (t) h.authorization = 'Bearer ' + t; } catch (e) {}
   a = (a || 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '');
-  window.__LOG = { auth: !!h.authorization, list: fetch(a + '/api/log', { headers: h, cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }) }; })();</script>
+  var j = function (u) { return fetch(a + u, { headers: h, cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); };
+  window.__LOG = { auth: !!h.authorization, list: j('/api/log') };
+  if (q) { window.__LOG.post = { id: q[1], auth: !!h.authorization, pr: j('/api/log/p/' + q[1]).then(function (d) { return d && d.post || null; }) }; document.documentElement.className = 'lp'; } })();</script>
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
-<link rel="stylesheet" href="log.css?v=e25b6aefbd">
+<link rel="stylesheet" href="log.css?v=7c9db63be9">
 </head>
 <body>
 <header class="top" id="bar"><div class="top-in">
   <a class="back" id="home" href="/ko/" aria-label="안요환 홈으로"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>안요환</span></a>
   <span class="top-title" id="bar-title" aria-hidden="true"></span>
-  <button class="btn primary bar-new" type="button" id="new"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>글쓰기</button>
+  <span class="top-acts"><button class="ibtn" type="button" id="find" aria-label="로그에서 찾기" aria-expanded="false" aria-controls="findbox"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
+  <button class="btn primary bar-new" type="button" id="new"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>글쓰기</button></span>
   <span class="top-side" aria-hidden="true"></span>
-</div><span class="progress" aria-hidden="true"><i id="bar-p"></i></span></header>
+</div><form class="find" id="findbox" role="search" hidden><label class="find-f"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><input type="search" id="q" placeholder="로그에서 찾기" aria-label="로그에서 찾기" maxlength="80" autocomplete="off" enterkeyhint="search"></label><button class="find-x" type="button" id="find-x">닫기</button></form><span class="progress" aria-hidden="true"><i id="bar-p"></i></span></header>
 <main id="app" aria-live="polite">
-  <div class="wrap"><h1 class="mast" id="title">로그</h1>
-  <p class="loading" id="loading">불러오는 중…</p></div>
+  <div class="wrap sk-l0"><h1 class="mast" id="title">로그</h1>
+  <div class="sk" aria-busy="true"><span class="vh">불러오는 중</span><div class="sk-lead"><i class="sk-pic"></i><i class="sk-l w30"></i><i class="sk-l t w80"></i><i class="sk-l t w55"></i></div><div class="sk-grid"><div><i class="sk-pic"></i><i class="sk-l w30"></i><i class="sk-l t w70"></i></div><div><i class="sk-pic"></i><i class="sk-l w30"></i><i class="sk-l t w70"></i></div><div><i class="sk-pic"></i><i class="sk-l w30"></i><i class="sk-l t w70"></i></div></div></div></div>
+  <article class="article sk-a sk-p0" aria-busy="true"><span class="vh">불러오는 중</span><header class="a-head"><i class="sk-l h w70"></i><i class="sk-l h w45"></i><i class="sk-l w30 by"></i></header><div class="sk-body"><i class="sk-l"></i><i class="sk-l"></i><i class="sk-l w80"></i><i class="sk-l gap"></i><i class="sk-l"></i><i class="sk-l w60"></i></div></article>
 </main>
 <noscript><p class="wrap">로그를 보려면 자바스크립트를 켜 주세요.</p></noscript>
-<script src="/1502/config.js?v=e25b6aefbd"></script>
-<script type="module" src="log.js?v=e25b6aefbd"></script>
+<script src="/1502/config.js?v=7c9db63be9"></script>
+<script type="module" src="log.js?v=7c9db63be9"></script>
 </body>
 </html>
