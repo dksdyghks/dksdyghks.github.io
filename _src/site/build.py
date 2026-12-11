@@ -553,7 +553,7 @@ def view(lang):
         w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{title}</h2>{aside}</div>{body}</section>')
 
     if not ko:
-        card('welcome', '<div class="welcome">' + ''.join(f'<p>{snowman(e(tie_lines(x)))}</p>' for x in WELCOME_EN) + '</div>', aside=WEL_ART)  # (no portrait: 12.11, the owner)
+        card('welcome', '<div class="welcome">' + ''.join(f'<p>{snowman(e(tie_lines(x).replace(" I ", " I\u00a0")))}</p>' for x in WELCOME_EN) + '</div>', aside=WEL_ART)  # (no portrait: 12.11, the owner)
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
