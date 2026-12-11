@@ -6,12 +6,15 @@
   var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // Language: ?lang= in the link, then a section link (#en-…; an old Korean section link, #papers, opens in Korean); else English
-  // (12.11, the owner: 0128.kr is the English homepage, for everyone; the Korean page is 0128.kr/?lang=ko)
+  // (12.11, the owner: 0128.kr is the English homepage, for everyone; the Korean page is 0128.kr/ko/, and the older
+  // 0128.kr/?lang=ko still opens it)
+  var KO_PATH = /^\/ko\/?$/.test(location.pathname);
   function initialLang() {
     try {
       var q = new URLSearchParams(location.search).get('lang');
       if (q === 'ko' || q === 'en') return q;
     } catch (e) {}
+    if (KO_PATH) return 'ko';
     if (/^#en-/.test(location.hash)) return 'en';
     if (location.hash && location.hash.length > 1) return 'ko';
     return 'en';
@@ -29,7 +32,8 @@
       if (onSite && window.history && history.replaceState) {
         try {
           var url = new URL(location.href);
-          if (lang === 'ko') url.searchParams.set('lang', 'ko'); else url.searchParams.delete('lang');
+          // (each language at its own address: the Korean page at /ko/, the English at /)
+          url.searchParams.delete('lang'); url.pathname = lang === 'ko' ? '/ko/' : '/';
           url.hash = hash ? '#' + hash : '';  // the section being read goes with the address (none from the top of the page)
           history.replaceState(null, '', url.toString());
         } catch (e) {}
@@ -615,6 +619,13 @@
   });
 
   setLang(initialLang(), false);
+  // (an older address, /?lang=ko, or a language asked for on the other's page: the address is set to the language's own)
+  if (onSite && window.history && history.replaceState) try {
+    var u0 = new URL(location.href), p0 = root.lang === 'ko' ? '/ko/' : '/';
+    if (u0.searchParams.has('lang') || (u0.pathname !== p0 && (KO_PATH || root.lang === 'ko'))) {
+      u0.searchParams.delete('lang'); u0.pathname = p0; history.replaceState(null, '', u0.toString());
+    }
+  } catch (e) {}
   if (location.hash.length > 1) {
     var want = '', target = null;
     try { want = decodeURIComponent(location.hash.slice(1)); } catch (e) { want = location.hash.slice(1); }

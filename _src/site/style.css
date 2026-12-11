@@ -1223,6 +1223,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
    a measure of seven or eight words leaves the spaces little to give, each paragraph is also set a hair looser or tighter,
    whichever opens its widest space the least: see script.js) */
 .welcome { text-align: justify; hyphens: none; -webkit-hyphens: none; }  /* (12.11, the owner: justified, no word split at a line's end; script.js evens the spaces) */
+@media (max-width: 379.98px) { .welcome { text-align: left; } }  /* (12.11, the owner: under 380 px the lines hold too few words to justify without holes; flush left there) */
 
 /* ---------- the hero, second pass (2026-12-10): a larger photo; beside it, the name and the other name, under one
    another; the research fields below ---------- */

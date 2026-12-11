@@ -818,7 +818,7 @@ HEAD_META = (
     '<meta name="color-scheme" content="light dark">\n'
     '<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">\n'
     f'<link rel="canonical" href="{SITE}">\n'
-    f'<link rel="alternate" hreflang="ko" href="{SITE}?lang=ko">\n'
+    f'<link rel="alternate" hreflang="ko" href="{SITE}ko/">\n'
     f'<link rel="alternate" hreflang="en" href="{SITE}">\n'
     f'<link rel="alternate" hreflang="x-default" href="{SITE}">\n'
     f'<link rel="icon" type="image/png" sizes="32x32" href="{icon_url("favicon-32.png")}" data-sleep="{icon_url("favicon-32-sleep.png")}"'
@@ -860,7 +860,37 @@ page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
         + HEAD_META + HEAD_FONTS +
         f'<style>\n{HOME_FONT_CSS}{CSS}\nbody {{ margin: 0; }}\n[hidden] {{ display: none !important; }}\n</style>\n</head>\n<body>\n' + BODY + '</body>\n</html>\n')
+# (its own addresses made absolute: the language switch moves the page between / and /ko/ without loading it again, and a
+# picture or icon fetched after that would otherwise be looked for under /ko/)
+page = re.sub(r'\b(src|href|data-sleep|data-night|data-night-sleep|data-art|data-art-night)="(?![a-z][a-z0-9+.-]*:|/|#)([^"]+)"', r'\1="/\2"', page)
 Path('/home/user/dksdyghks.github.io/index.html').write_text(page)
+
+# the Korean page at its own address, 0128.kr/ko/ (12.11, the owner): the same page, opening in Korean, its title, description
+# and share card in Korean, so a link to it shared or found reads in Korean. Its relative addresses are made absolute (it sits
+# one folder down); the language switch moves between the two addresses (script.js)
+KO_DESC = DOC_DESC['ko']
+def _ko_head(h):
+    for a, b in ((f'<meta name="description" content="{e(DOC_DESC["en"])}">', f'<meta name="description" content="{e(KO_DESC)}">'),
+                 (f'<link rel="canonical" href="{SITE}">', f'<link rel="canonical" href="{SITE}ko/">'),
+                 (f'<meta property="og:url" content="{SITE}">', f'<meta property="og:url" content="{SITE}ko/">'),
+                 (f'<meta property="og:title" content="{e(DOC_TITLE["en"])}">', f'<meta property="og:title" content="{e(DOC_TITLE["ko"])}">'),
+                 (f'<meta property="og:description" content="{e(DOC_DESC["en"])}">', f'<meta property="og:description" content="{e(KO_DESC)}">'),
+                 ('<meta property="og:image:alt" content="Yohan Ahn (안요환) — Election &amp; Political Law · Legislative Policy · Public Law">',
+                  '<meta property="og:image:alt" content="안요환 — 정치관계법 · 입법정책 · 공법">'),
+                 ('<meta property="og:locale" content="en_US">\n<meta property="og:locale:alternate" content="ko_KR">',
+                  '<meta property="og:locale" content="ko_KR">\n<meta property="og:locale:alternate" content="en_US">'),
+                 (f'<meta name="twitter:description" content="{e(DOC_DESC["en"])}">', f'<meta name="twitter:description" content="{e(KO_DESC)}">'),
+                 ('<meta name="author" content="Yohan Ahn (안요환)">', '<meta name="author" content="안요환 (Yohan Ahn)">')):
+        assert h.count(a) == 1, a
+        h = h.replace(a, b)
+    return h
+ko_page = page.replace('<html lang="en">', '<html lang="ko">', 1).replace(HEAD_META, _ko_head(HEAD_META), 1)
+_vk, _ve = '<div class="view" id="view-ko" lang="ko" data-title="0128" hidden>', '<div class="view" id="view-en" lang="en" data-title="0128">'
+assert ko_page.count(_vk) == 1 and ko_page.count(_ve) == 1
+ko_page = ko_page.replace(_vk, _vk.replace(' hidden>', '>')).replace(_ve, _ve.replace('>', ' hidden>'))   # (Korean shown from the first paint)
+ko_page = re.sub(r'\b(src|href|data-sleep|data-night|data-night-sleep|data-art|data-art-night)="(?![a-z][a-z0-9+.-]*:|/|#)([^"]+)"', r'\1="/\2"', ko_page)
+Path('/home/user/dksdyghks.github.io/ko').mkdir(exist_ok=True)
+Path('/home/user/dksdyghks.github.io/ko/index.html').write_text(ko_page)
 
 # a mistyped or outdated address gets the site's own page (GitHub Pages serves 404.html with status 404)
 NOT_FOUND = f"""<!doctype html>
