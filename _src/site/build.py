@@ -862,7 +862,8 @@ page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         f'<style>\n{HOME_FONT_CSS}{CSS}\nbody {{ margin: 0; }}\n[hidden] {{ display: none !important; }}\n</style>\n</head>\n<body>\n' + BODY + '</body>\n</html>\n')
 # (its own addresses made absolute: the language switch moves the page between / and /ko/ without loading it again, and a
 # picture or icon fetched after that would otherwise be looked for under /ko/)
-page = re.sub(r'\b(src|href|data-sleep|data-night|data-night-sleep|data-art|data-art-night)="(?![a-z][a-z0-9+.-]*:|/|#)([^"]+)"', r'\1="/\2"', page)
+ABS = lambda h: re.sub(r'\b(src|href|data-sleep|data-night|data-night-sleep|data-art|data-art-night)="(?![a-z][a-z0-9+.-]*:|/|#)([^"]+)"', r'\1="/\2"', h)
+page_raw, page = page, ABS(page)
 Path('/home/user/dksdyghks.github.io/index.html').write_text(page)
 
 # the Korean page at its own address, 0128.kr/ko/ (12.11, the owner): the same page, opening in Korean, its title, description
@@ -884,11 +885,12 @@ def _ko_head(h):
         assert h.count(a) == 1, a
         h = h.replace(a, b)
     return h
-ko_page = page.replace('<html lang="en">', '<html lang="ko">', 1).replace(HEAD_META, _ko_head(HEAD_META), 1)
+assert page_raw.count(HEAD_META) == 1
+ko_page = page_raw.replace('<html lang="en">', '<html lang="ko">', 1).replace(HEAD_META, _ko_head(HEAD_META), 1)
 _vk, _ve = '<div class="view" id="view-ko" lang="ko" data-title="0128" hidden>', '<div class="view" id="view-en" lang="en" data-title="0128">'
 assert ko_page.count(_vk) == 1 and ko_page.count(_ve) == 1
 ko_page = ko_page.replace(_vk, _vk.replace(' hidden>', '>')).replace(_ve, _ve.replace('>', ' hidden>'))   # (Korean shown from the first paint)
-ko_page = re.sub(r'\b(src|href|data-sleep|data-night|data-night-sleep|data-art|data-art-night)="(?![a-z][a-z0-9+.-]*:|/|#)([^"]+)"', r'\1="/\2"', ko_page)
+ko_page = ABS(ko_page)
 Path('/home/user/dksdyghks.github.io/ko').mkdir(exist_ok=True)
 Path('/home/user/dksdyghks.github.io/ko/index.html').write_text(ko_page)
 
