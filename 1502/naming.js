@@ -7,8 +7,8 @@
 // Input: page objects as made by pdfkit.pageItems(): { W, H, items: [{ s, x, y, w, h }] } (y grows downward).
 // Where it was published is read by cite.js from every line of the first pages (running heads too), the reading here by
 // position standing in when cite.js finds nothing.
-import { PAIRS } from './hanja.js?v=0a7710fe2c';
-import { printedCitation, issueText as citeIssue, dateText, glyphs, cleanName, plausibleName, notPubDates, stripLinks, nameKey } from './cite.js?v=0a7710fe2c';
+import { PAIRS } from './hanja.js?v=324fc4b386';
+import { printedCitation, issueText as citeIssue, dateText, glyphs, cleanName, plausibleName, notPubDates, stripLinks, nameKey } from './cite.js?v=324fc4b386';
 
 // ---------------------------------------------------------------- hanja → hangul
 let HANJA = null;

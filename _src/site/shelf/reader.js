@@ -405,6 +405,7 @@ export class Reader {
   layout() {
     this.base = this.fitScale();
     this.scale = this.base * this.zoom;
+    for (const q of this.pages) if (q.detail && q.detail.scale !== this.scale) this.dropDetail(q);   // (laid at the old size)
     const fit = this.fitOn(), pad = this.pad();
     // 여백 맞춤: the pages are as wide as their scale makes them, the column across the screen and the margins cut off
     // beside it (.rd.fit-text: the column of pages clips them — no sideways scroll at the fitted size). Everything on a
@@ -603,6 +604,7 @@ export class Reader {
       const c = document.createElement('canvas');
       c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
       c.className = 'pg-canvas';
+      c.dataset.ratio = ratio;   // (below the screen's own when the page, zoomed in, is too large for one canvas: see detail())
       const ctx = c.getContext('2d', { alpha: false });
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       if (p.task) { try { p.task.cancel(); } catch (e) { /* ignore */ } }
@@ -612,6 +614,7 @@ export class Reader {
       p.task = null;
       if (this.dead || scale !== this.scale) { c.width = c.height = 0; return; }
       if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); }
+      this.dropDetail(p);
       p.el.insertBefore(c, p.el.firstChild);
       p.canvas = c; p.cScale = scale;
       p.el.classList.add('ready');
@@ -653,6 +656,51 @@ export class Reader {
   }
   // while the reader rests on a page: the pictures of the pages around it are made ahead (small, quick), so turning to them
   // never shows a blank page; any scrolling stops this at once
+  // A page zoomed in past what one canvas may hold (MAX_PIXELS) is drawn whole at less than the screen's sharpness (a Mac's
+  // or an iPad's retina screen at twice the size: half its pixels, soft type, 12.11). Once the pages rest, the part of each
+  // such page on the screen (and a margin round it) is drawn again over it at the screen's own sharpness: the detail.
+  async details() {
+    const s = this.scroller, sr = s.getBoundingClientRect();
+    const [a, b] = this.inView();
+    for (let i = a; i <= b && !this.dead; i++) {
+      const p = this.pages[i];
+      if (!p || !p.canvas || p.busy || p.cScale !== this.scale) continue;
+      const full = Math.min(window.devicePixelRatio || 1, 3), drawn = +p.canvas.dataset.ratio || full;
+      if (drawn >= full * 0.98) { this.dropDetail(p); continue; }
+      const r = p.el.getBoundingClientRect();
+      const mx = sr.width * 0.1, my = sr.height * 0.3;   // the margin: a little scrolling stays sharp (kept within one canvas at 2x)
+      let x0 = Math.max(0, sr.left - mx - r.left), y0 = Math.max(0, sr.top - my - r.top);
+      let x1 = Math.min(r.width, sr.right + mx - r.left), y1 = Math.min(r.height, sr.bottom + my - r.top);
+      if (x1 <= x0 || y1 <= y0) continue;
+      let k = full;
+      if ((x1 - x0) * (y1 - y0) * k * k > MAX_PIXELS) k = Math.sqrt(MAX_PIXELS / ((x1 - x0) * (y1 - y0)));
+      if (k <= drawn * 1.02) continue;
+      const d = p.detail;
+      if (d && d.k === k && d.scale === this.scale && d.x0 <= x0 + 1 && d.y0 <= y0 + 1 && d.x1 >= x1 - 1 && d.y1 >= y1 - 1) continue;   // (already covers it)
+      x0 = Math.floor(x0); y0 = Math.floor(y0); x1 = Math.ceil(x1); y1 = Math.ceil(y1);
+      const scale = this.scale, sc = scale * (p.k || 1);
+      const vp = p.pdfPage.getViewport({ scale: sc * k });
+      const c = document.createElement('canvas');
+      c.width = Math.round((x1 - x0) * k); c.height = Math.round((y1 - y0) * k);
+      c.className = 'pg-detail';
+      c.style.cssText = `left:${x0}px;top:${y0}px;width:${x1 - x0}px;height:${y1 - y0}px`;
+      const ctx = c.getContext('2d', { alpha: false });
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      const pdfjs = await lib();
+      p.dtask = p.pdfPage.render({ canvasContext: ctx, viewport: vp, transform: [1, 0, 0, 1, -x0 * k, -y0 * k], annotationMode: pdfjs.AnnotationMode.ENABLE });
+      try { await p.dtask.promise; } catch (e) { c.width = c.height = 0; p.dtask = null; continue; }
+      p.dtask = null;
+      if (this.dead || scale !== this.scale || !p.canvas || p.cScale !== scale) { c.width = c.height = 0; continue; }
+      this.dropDetail(p);
+      p.canvas.after(c);
+      p.detail = { el: c, k, scale, x0, y0, x1, y1 };
+      if (Date.now() - (this.lastScroll || 0) < 400) break;   // (the reader moved on: the rest wait for the next pause)
+    }
+  }
+  dropDetail(p) {
+    if (p.dtask) { try { p.dtask.cancel(); } catch (e) { /* ignore */ } p.dtask = null; }
+    if (p.detail) { p.detail.el.width = p.detail.el.height = 0; p.detail.el.remove(); p.detail = null; }
+  }
   restSoon() {
     clearTimeout(this.restT);
     this.restT = setTimeout(() => this.rest(), 450);
@@ -662,6 +710,7 @@ export class Reader {
     if (Date.now() - (this.lastScroll || 0) < 400) { this.restSoon(); return; }
     this.resting = true;
     try {
+      await this.details();
       const cur = this.current().page;
       const order = [];
       for (let d = 1; d <= AHEAD; d++) { order.push(cur + d); order.push(cur - d); }
@@ -764,6 +813,7 @@ export class Reader {
     clearTimeout(p.tlT);
     if (p.task) { try { p.task.cancel(); } catch (e) { /* ignore */ } p.task = null; }
     if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); p.canvas = null; }
+    this.dropDetail(p);
     if (p.tl) { p.tl.remove(); p.tl = null; p.tlScale = 0; }
     p.cScale = 0; p.el.classList.remove('ready');
     if (p.pdfPage && Math.abs(p.n - this.current().page) > 6) { p.pdfPage.cleanup(); }

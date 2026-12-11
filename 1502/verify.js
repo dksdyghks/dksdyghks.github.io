@@ -9,8 +9,8 @@
 // What one witness alone says — a printed issue or month with no DOI to bear it out (it may be a running head's citation of
 // another issue), KCI's society for the journal — is not written: it is returned as a suggestion (suggest), for the owner to
 // take with one tap.
-import * as naming from './naming.js?v=0a7710fe2c';
-import { glyphs, stripLinks, notPubDates, doisIn as doisOfText, doiParts } from './cite.js?v=0a7710fe2c';
+import * as naming from './naming.js?v=324fc4b386';
+import { glyphs, stripLinks, notPubDates, doisIn as doisOfText, doiParts } from './cite.js?v=324fc4b386';
 
 const squash = (s) => naming.hangulize(String(s || '')).replace(/\s+/g, '');
 const PRINTERS = /^(?:박영사|법문사|관악사|피앤씨미디어|한국학술정보|경인문화사|세창출판사|진원사|삼영사|신영사|오래|도서출판\s*\S+|\(주\)\s*\S+)$/;

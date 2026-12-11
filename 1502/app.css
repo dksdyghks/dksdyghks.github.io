@@ -343,6 +343,7 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 .pg { position: absolute; left: 50%; transform: translateX(-50%); background: #fff; background-size: 100% 100%; background-repeat: no-repeat; box-shadow: 0 1px 3px #0F1A2B33, 0 10px 28px -16px #0F1A2B55; overflow: hidden; }
 .rd-pages .pg { position: relative; margin: 14px auto 0; left: auto; transform: none; }
 .pg-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pg-detail { position: absolute; display: block; pointer-events: none; }   /* the zoomed-in page's part on the screen, drawn at the screen's sharpness (reader.js detail) */
 .pg-marks, .pg-hits { position: absolute; inset: 0; pointer-events: none; }
 .pg-marks { z-index: 1; }
 .pg-hits { z-index: 1; }
