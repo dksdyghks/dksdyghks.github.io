@@ -1472,9 +1472,10 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* on a wide screen a size up too (its line box unchanged, so the name and everything under it stay where they were) */
 @media (min-width: 1024px) { #view-en .hero .name-alt { font-size: 1.25rem; line-height: 16px; } #view-ko .hero .name-alt { font-size: 1.0625rem; line-height: 16px; } }
 /* (a narrower computer window, 12.11, the owner: "cramped" in the narrow title column; a half screen of a 2560 px monitor is
-   1280 px wide): the snowman and the cat go where a phone has them, at the right of the heading, which spans the card's width
-   there; the letter keeps its column, in line with the sections below. A full screen (1440 px and up) keeps them under the heading */
-@media (min-width: 1024px) and (max-width: 1439px) {
+   1280 px wide; of a larger or sharper monitor, wider, but as tall as it is wide or taller): the snowman and the cat go where a
+   phone has them, at the right of the heading, which spans the card's width there; the letter keeps its column, in line with
+   the sections below. A full screen (1440 px and up, wider than tall) keeps them under the heading */
+@media (min-width: 1024px) and (max-width: 1439px), (min-width: 1024px) and (max-aspect-ratio: 4/3) {
   #en-welcome > .h-wrap { grid-column: 1 / -1; position: relative; top: auto; margin-bottom: 22px; }
   #en-welcome > .welcome { grid-column: 2; grid-row: 2; }
   #en-welcome .wel-art { position: absolute; right: -2px; bottom: -10px; width: 104px; margin: 0; }
