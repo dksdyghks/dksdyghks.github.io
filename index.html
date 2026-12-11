@@ -1495,6 +1495,9 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (max-width: 360px) { .hero .id { --nf: calc((100vw - 160px) / 4.4); column-gap: 14px; } .hero .photo { width: 106px; height: 141px; border-radius: 13px; } }
 @media print { .hero .photo { box-shadow: none; } .hero .fields-block::before { background: #999999; } }
 
+/* the letter's closing line, centred under the justified paragraphs, as a sign-off (12.11, the owner's word) */
+#view-en .welcome p:last-child { text-align: center; }
+
 /* hidden doors: PIN box and the app frame (both themes) */
 .door-wrap { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgba(5, 11, 22, .52); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; transition: opacity .18s ease; }
 .door-wrap.in { opacity: 1; }
