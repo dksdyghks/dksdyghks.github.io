@@ -1537,6 +1537,9 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .foot > .foot-art, .foot > .mail-foot { position: relative; }
 @media (prefers-reduced-motion: reduce) { .foot-sky { display: none; } }
 @media print { .foot-sky { display: none; } }
+/* (no sideways scroll, 12.11, the owner: the full-width bands at the foot are as wide as the window, and where the window's
+   scroll bar takes room — a computer's, on Windows — they ran under it by its width) */
+html { overflow-x: clip; }
 
 /* hidden doors: PIN box and the app frame (both themes) */
 .door-wrap { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgba(5, 11, 22, .52); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; transition: opacity .18s ease; }
