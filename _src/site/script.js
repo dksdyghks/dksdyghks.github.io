@@ -259,25 +259,7 @@
     setTimeout(function () { b.classList.remove('back'); }, 1400);
   }
   document.querySelectorAll('.top-fab').forEach(function (b) {
-    var timer = 0, sx = 0, sy = 0;
-    function hold() { b._held = true; catWalk(); if (navigator.vibrate) navigator.vibrate(12); }
-    b.addEventListener('pointerdown', function (e) {  // a mouse or a pen held down
-      if (e.pointerType === 'touch') return;
-      b._held = false; clearTimeout(timer); timer = setTimeout(hold, 650);
-    });
-    ['pointerup', 'pointerleave'].forEach(function (n) { b.addEventListener(n, function (e) { if (e.pointerType !== 'touch') clearTimeout(timer); }); });
-    b.addEventListener('touchstart', function (e) {  // a finger held still on the launcher
-      var t = e.touches[0]; sx = t.clientX; sy = t.clientY; b._held = false;
-      clearTimeout(timer); timer = setTimeout(hold, 550);
-    }, { passive: true });
-    b.addEventListener('touchmove', function (e) {
-      var t = e.touches[0]; if (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10) clearTimeout(timer);
-    }, { passive: true });
-    b.addEventListener('touchend', function (e) { clearTimeout(timer); if (b._held) e.preventDefault(); }, { passive: false });  // no launch after a hold
-    b.addEventListener('touchcancel', function () { clearTimeout(timer); });
-    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     b.addEventListener('click', function () {
-      if (b._held) { b._held = false; return; }  // that press called the cat
       if (!calm) launch(b);
       window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
       var h = visibleView().querySelector('.name');  // keyboard and screen-reader users land at the top too
@@ -512,7 +494,7 @@
     });
   })();
 
-  // The walking cat: type 윤서 (keys D B S T J, whatever the keyboard language), or press and hold the launcher on a phone.
+  // The walking cat: type 윤서 (keys D B S T J, whatever the keyboard language), or press the cat and snowman by the Welcome three times.
   // It hops in, stops to make a heart with its arms, walks on to the launcher, curls up and sleeps, then fades away;
   // a tap on it meanwhile wakes it for another heart.
   var cat = { busy: false, x: -160, timer: 0 };
@@ -616,6 +598,17 @@
       if (seq.join() === word.join() || typed.slice(-5) === jamo || typed.slice(-2) === '윤서') { seq = []; keys = []; catWalk(); }
     });
   })();
+
+  // ...or three presses on the cat and snowman by the Welcome
+  document.querySelectorAll('.wel-art').forEach(function (el) {
+    var times = [];
+    el.addEventListener('mousedown', function (e) { if (e.detail > 1) e.preventDefault(); });   // no text selection on a triple press
+    el.addEventListener('click', function () {
+      var now = Date.now();
+      times = times.filter(function (t) { return now - t < 1200; }); times.push(now);
+      if (times.length >= 3) { times = []; catWalk(); if (navigator.vibrate) navigator.vibrate(12); }
+    });
+  });
 
   setLang(initialLang(), false);
   if (location.hash.length > 1) {
