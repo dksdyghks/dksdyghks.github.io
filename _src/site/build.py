@@ -280,7 +280,7 @@ WELCOME_EN = [
     'three corrective words from the legislator could turn entire libraries into waste paper. I have always read his remark '
     'the other way around. Legal scholarship is at its best when it helps bring about the very reforms that render its own '
     'findings obsolete. If changing three words could make the world better for the people I love, I would gladly see the '
-    'libraries go. Finding those words and working toward their amendment is the purpose of my research.',
+    'libraries go. The aim of my research is to find those three words and make the case for changing them.',
     'I spent much of my childhood outside Korea, living in countries including Australia, China, Kenya, and the United States. '
     'Those years taught me how differently societies can respond to the same problem, a lesson that still informs my '
     'comparative approach to law. I now live in Busan and remain an avid traveler: most academic breaks find me abroad. '

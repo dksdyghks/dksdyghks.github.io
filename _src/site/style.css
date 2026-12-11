@@ -1463,6 +1463,19 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (max-width: 1023px) { #en-welcome .h-wrap { position: relative; } .wel-art { position: absolute; right: -2px; bottom: -8px; width: 84px; margin: 0; } }
 @media print { .wel-art { display: none; } }
 /* the drift's tiles join without a seam (12.11: its path now ends at the height and the slope it starts with); on a phone the
-   Welcome is set flush left, its spaces even (a justified line of seven or eight words opened wide gaps there; 12.11, the owner);
-   on a wide screen the letter has the column's full width again (the owner, 12.11: a narrower measure looked cramped) */
-@media (max-width: 760px) { #view-en .welcome, #view-en .welcome p { text-align: left; } }
+   Welcome stays justified (flush left was tried, 12.11; the owner: justified); on a wide screen the letter has the column's full width again (the owner, 12.11: a narrower measure looked cramped) */
+/* the dates at the left of 연구논문·연구과제·학술대회 joined by the same very faint dotted line as the years of 학력·경력 (12.11,
+   the owner): from under each date down to the next; on a wide screen and a tablet, where the dates have a column of their own
+   (on a phone they stand over the titles, and a line there would run through the words) */
+@media (min-width: 761px) {
+  section:is([id$="papers"], [id$="projects"], [id$="talks"]) .rows > li:not(:last-child)::after {
+    content: ""; position: absolute; left: 3px; top: 48px; bottom: -14px; width: 2px; z-index: 0; pointer-events: none;
+    background: radial-gradient(circle, color-mix(in srgb, var(--faint) 42%, transparent) 0.8px, transparent 1.1px) 0 0 / 2px 5px repeat-y; }
+}
+@media print { section:is([id$="papers"], [id$="projects"], [id$="talks"]) .rows > li::after { display: none; } }
+/* the small name over the large one, clear on the sharper, lighter backdrop (12.11, the owner: "hard to see" on a wide screen):
+   a paler gold and a firmer halo, in both languages */
+.hero .name-alt { color: #ECD7AC; text-shadow: 0 1px 2px rgb(4 9 20 / 0.9), 0 0 3px rgb(4 9 20 / 0.6), 0 0 14px rgb(4 9 20 / 0.7); }
+@media print { .hero .name-alt { text-shadow: none; } }
+/* on a wide screen a size up too (its line box unchanged, so the name and everything under it stay where they were) */
+@media (min-width: 1024px) { #view-en .hero .name-alt { font-size: 1.25rem; line-height: 16px; } #view-ko .hero .name-alt { font-size: 1.0625rem; line-height: 16px; } }
