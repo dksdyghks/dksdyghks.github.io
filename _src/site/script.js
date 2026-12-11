@@ -1034,11 +1034,13 @@
         if (getComputedStyle(p).textAlign !== 'justify') return;
         var cs = getComputedStyle(p), b = (parseFloat(cs.letterSpacing) || 0) / parseFloat(cs.fontSize);  // (its own tracking: the variants are around it)
         // (and no line pressed so tight its words run together: every space keeps at least a quarter of an em, less a hair, 12.11)
-        var fl = 0.24 * parseFloat(cs.fontSize), g0 = gap(p), best = null, bg = g0[2] >= fl ? g0[0] - 0.5 : Infinity;
+        // (the fewest lines first, then the most even spaces: a setting a hair tighter that takes the paragraph's last word up,
+        // "…already have guessed). ☃", wins; 12.11)
+        var fl = 0.24 * parseFloat(cs.fontSize), g0 = gap(p), best = null, bg = g0[2] >= fl ? g0[0] - 0.5 : Infinity, bl = g0[1];
         SP.forEach(function (w) { [0].concat(KS).forEach(function (k) {
           if (!w && !k) return;
           p.style.wordSpacing = w ? w + 'em' : ''; p.style.letterSpacing = (b + k).toFixed(4) + 'em';
-          var g = gap(p); if (g[1] <= g0[1] && g[2] >= fl && g[0] < bg) { bg = g[0]; best = [k, w]; }
+          var g = gap(p); if (g[2] >= fl && (g[1] < bl || g[1] === bl && g[0] < bg)) { bl = g[1]; bg = g[0]; best = [k, w]; }
         }); });
         p.style.letterSpacing = best === null ? '' : (b + best[0]).toFixed(4) + 'em';
         p.style.wordSpacing = best && best[1] ? best[1] + 'em' : '';

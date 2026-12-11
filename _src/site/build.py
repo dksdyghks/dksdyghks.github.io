@@ -289,6 +289,27 @@ WELCOME_EN = [
 ]
 
 
+# the letter's snowman: drawn for the page, in colour (12.11, the owner: "colour, not the letters' grey"), the same on every
+# phone, where the emoji came in each maker's own style: snow-white with a blue-grey shade, a navy hat with a gold band,
+# a muted red scarf, a carrot nose, twig arms
+SNOWMAN = ('<svg class="snowman" viewBox="0 0 24 28" role="img" aria-label="snowman">'
+    '<defs><radialGradient id="sm-g" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".62" stop-color="#EEF3F9"/>'
+    '<stop offset="1" stop-color="#B9C8DA"/></radialGradient></defs>'
+    '<path d="M5.6 17.2 1.4 14.4M2.9 15.4 2.2 13.6M18.4 17.2l4.2-2.8M21.1 15.4l.7-1.8" fill="none" stroke="#8C6A4C" stroke-width="1.1" stroke-linecap="round"/>'
+    '<circle cx="12" cy="20.6" r="6.6" fill="url(#sm-g)"/><circle cx="12" cy="10.4" r="4.6" fill="url(#sm-g)"/>'
+    '<path d="M7.7 13.3c2.8 1.3 5.8 1.3 8.6 0l.3 1.7c-3 1.3-6.2 1.3-9.2 0z" fill="#B5463C"/><path d="M14.2 14.4l1 4 1.7-.5-1-3.9z" fill="#9E3B33"/>'
+    '<rect x="7" y="5.6" width="10" height="1.5" rx=".75" fill="#22304D"/><rect x="8.6" y="0.6" width="6.8" height="5.6" rx="1" fill="#22304D"/>'
+    '<rect x="8.6" y="4.1" width="6.8" height="1.1" fill="#C8AD78"/>'
+    '<circle cx="10.4" cy="9.6" r=".75" fill="#22304D"/><circle cx="13.6" cy="9.6" r=".75" fill="#22304D"/>'
+    '<path d="M12 10.9l3.4.9-3.4.7z" fill="#E2873F"/>'
+    '<circle cx="12" cy="18.6" r=".8" fill="#22304D"/><circle cx="12" cy="21.6" r=".8" fill="#22304D"/></svg>')
+
+
+def snowman(t):
+    # (with the word before it, never on a line of its own: a drawing, unlike a letter, may otherwise part from a no-break space)
+    return re.sub('(\\S+)\u00a0\u2603\ufe0f?', lambda m: f'<span class="sm-w">{m.group(1)}\u00a0{SNOWMAN}</span>', t)
+
+
 def tie_lines(t):
     """the welcome's lines (justified and hyphenated, a phone's too): "United States" never parts ("the" may end the line
     before: on a phone's short line, tied to it, the three words leave wide spaces behind them), "Kirchmann" may break
@@ -506,7 +527,7 @@ def view(lang):
       ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + '</nav></aside>')
     w('<div class="stack">')
 
-    def card(key, body, n=None):
+    def card(key, body, n=None, aside=''):
         # how many: on the Korean page in the gold line over the heading, after its English name ("PUBLICATIONS · 18"),
         # and said within the heading for a screen reader; on the English page, which has no such line, after the heading in
         # the same form, in grey
@@ -522,10 +543,12 @@ def view(lang):
             # in grey; read out as "(18)")
             h0, _, h1 = L[key].rpartition(' ')
             title = (e(h0) + ' ' if h0 else '') + f'<span class="nw">{e(h1)}<span class="h-n" aria-hidden="true"> · {n}</span></span><span class="vh"> ({n})</span>'
-        w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{title}</h2></div>{body}</section>')
+        w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{title}</h2>{aside}</div>{body}</section>')
 
     if not ko:
-        card('welcome', '<div class="welcome">' + ''.join(f'<p>{e(tie_lines(x))}</p>' for x in WELCOME_EN) + '</div>')
+        # (the formal portrait by the heading: under it in the wide screen's left column, at the heading's right on a phone; 12.11)
+        portrait = f'<img class="wel-photo" src="/img/{_HERO["f"]}" width="360" height="480" alt="" loading="lazy" decoding="async">'
+        card('welcome', '<div class="welcome">' + ''.join(f'<p>{snowman(e(tie_lines(x)))}</p>' for x in WELCOME_EN) + '</div>', aside=portrait)
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
@@ -986,7 +1009,7 @@ print('built', len(artifact), len(page))
 sdst = Path('/home/user/dksdyghks.github.io/_src/site')
 sdst.mkdir(parents=True, exist_ok=True)
 for name in ('build.py', 'taegukgi.py', 'topicmap.py', 'serif_subset.py', 'home_fonts.py', 'style.css', 'script.js',
-             'doors.css', 'doors.js', 'photo.b64', 'photo-src.jpg', 'make_photo.py', 'make_hero.py', 'hero.json', 'hero-src.jpg', 'hero-src-wide.jpg', 'catwalk.svg', 'catpeek.svg'):
+             'doors.css', 'doors.js', 'photo.b64', 'photo-src.jpg', 'make_photo.py', 'make_hero.py', 'hero.json', 'hero-src.jpg', 'hero-src-wide.jpg', 'formal-src.jpg', 'catwalk.svg', 'catpeek.svg'):
     shutil.copy2(Path('/home/user/yohan-ahn') / name, sdst / name)
 if (sdst / 'logos').exists():
     shutil.rmtree(sdst / 'logos')

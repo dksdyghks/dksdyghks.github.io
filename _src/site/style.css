@@ -1450,3 +1450,17 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 
 /* the letter's closing line, centred under the justified paragraphs, as a sign-off (12.11, the owner's word) */
 #view-en .welcome p:last-child { text-align: center; }
+
+/* the welcome's portrait, the formal one (12.11, the owner): on a wide screen under the heading, in the left column that stood
+   empty; on a phone and a tablet at the heading's right, small, so the letter keeps its full measure */
+.wel-photo {
+  display: block; width: 150px; height: 200px; object-fit: cover; border-radius: 12px; margin-top: 28px; background: #F3F1EC;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent), 0 14px 30px -16px #000000AA; }
+@media (max-width: 1023px) {
+  #en-welcome > .h-wrap { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .wel-photo { flex: none; width: 78px; height: 104px; border-radius: 9px; margin: 0; }
+}
+@media print { .wel-photo { box-shadow: none; } }
+/* the letter's snowman, drawn in colour, a little taller than the letters' x-height, on their line */
+.snowman { display: inline-block; width: 0.84em; height: 0.98em; vertical-align: -0.17em; }
+.sm-w { white-space: nowrap; }
