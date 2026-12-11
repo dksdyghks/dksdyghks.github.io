@@ -12,6 +12,11 @@ const ICON = {
   pen: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>',
   plus: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   arrow: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  x: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  undo: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+  bin: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 7.2l.9-3.6 4.6 1.1-.6 2.5"/><path d="M5.6 7.5l1.5 11.8q.2 1.2 1.4 1.2h7q1.2 0 1.4-1.2l1.5-11.8"/><path class="r" d="M4 7.5h16"/></svg>',
+  gone: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M9.5 12.5l5 5M14.5 12.5l-5 5"/></svg>',
+  chev: '<svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
   photo: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',
 };
 
@@ -112,7 +117,7 @@ function listPage() {
         <span class="cap"><span class="meta">${x.cat ? `<span class="c">${esc(x.cat)}</span><span class="dot"></span>` : ''}<span>${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개">${ICON.lock}</span>` : ''}</span><span class="ct">${esc(x.title)}</span>${i === 0 ? `<span class="more">읽기${ICON.arrow}</span>` : ''}</span>
       </a></li>`).join('')}</ol>`
       : `<p class="empty">${loaded ? '아직 글이 없어요.' : '불러오는 중…'}</p>`) +
-    `<div class="tail"><button class="linkbtn" type="button" id="trash">휴지통</button></div>` +
+    `<div class="tail"><button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div>` +
     `<button class="btn primary fab" type="button" id="new">${ICON.pen}글쓰기</button>`;
   app.querySelectorAll('.cat').forEach((b) => b.addEventListener('click', () => go(b.dataset.c ? '?c=' + encodeURIComponent(b.dataset.c) : location.pathname, true)));
   app.querySelectorAll('.card > a').forEach((a) => a.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go('?p=' + a.dataset.id); }));
@@ -201,10 +206,10 @@ function sheet(html, cls = '') {
 function askDelete(post) {
   return new Promise((resolve) => {
     let how = null;
-    const s = sheet(`<div class="pick"><h2>이 글을 어떻게 할까요?</h2><p class="note pick-t">${esc(post.title)}</p>
-      <button class="choice" type="button" data-how="trash"><b>휴지통에 넣기</b><span>3일 동안 보관해요. 그 사이엔 되살릴 수 있어요</span></button>
-      <button class="choice danger" type="button" data-how="purge"><b>영구 삭제</b><span>바로 지워져요. 되돌릴 수 없어요</span></button>
-      <div class="pin-btns"><button class="btn" type="button" data-x>닫기</button></div></div>`);
+    const s = sheet(`<div class="pick">${basket(0, true)}<h2>이 글을 어떻게 할까요?</h2><p class="pick-t">${esc(post.title)}</p>
+      <button class="choice rec" type="button" data-how="trash"><span class="tile">${ICON.bin}</span><span class="txt"><b>휴지통에 넣기</b><span>3일 안에는 언제든 되살릴 수 있어요</span></span>${ICON.chev}</button>
+      <button class="choice danger" type="button" data-how="purge"><span class="tile">${ICON.gone}</span><span class="txt"><b>영구 삭제</b><span>바로 지워져요. 되돌릴 수 없어요</span></span>${ICON.chev}</button>
+      <button class="linkbtn keep" type="button" data-x>그대로 둘게요</button></div>`, 'bin');
     s.onclose = () => resolve(how);
     s.el.querySelector('[data-x]').addEventListener('click', () => s.close());
     s.el.querySelectorAll('[data-how]').forEach((b) => b.addEventListener('click', () => { how = b.dataset.how; s.close(); }));
@@ -242,22 +247,53 @@ function askPass(what) {
 }
 
 // 휴지통: posts deleted in the last three days, each to bring back or to clear away now
+// 휴지통 (12.11, the owner: "a little cute"): a small line-drawn basket that holds as many folded papers as there are posts
+// in it (clean, with a twinkle, when empty); each post a card with how long it has left (a ring that empties, day by day)
+function basket(n, drop) {
+  const paper = (cls, rot, cx, cy, x, y) => `<g${cls ? ` class="${cls}"` : ''}><g transform="rotate(${rot} ${cx} ${cy})"><path class="paper" d="M${x} ${y}h16l6 6v24h-22z"/><path class="crease" d="M${x + 16} ${y}v6h6"/><path class="ln" d="M${x + 4} ${y + 12}h12M${x + 4} ${y + 17}h14M${x + 4} ${y + 22}h9"/></g></g>`;
+  const star = (cls, x, y, r) => `<path class="spark ${cls}" d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z"/>`;
+  return `<svg class="basket" data-n="${Math.min(n, 3)}" viewBox="0 0 104 86" aria-hidden="true">
+    <ellipse class="floor" cx="52" cy="80" rx="30" ry="3"/>
+    ${drop ? `<g class="drop">${paper('', -10, 52, 14, 41, 2)}</g>` : ''}
+    ${paper('p1', -14, 41, 30, 30, 12)}${paper('p2', 11, 61, 26, 50, 8)}
+    <g class="p3"><circle class="paper" cx="71" cy="27" r="8.5"/><path class="crease" d="M65.5 24.5l4 3.2 3-4.5M68 31.5l3.5-2 4.5 1.5"/></g>
+    <path class="body" d="M24 34H80L73 75.5Q72.6 78 70.2 78H33.8Q31.4 78 31 75.5Z"/><path class="band" d="M26.2 45H77.8"/>
+    <path class="slat" d="M38.5 49L40 73M52 49V73M65.5 49L64 73"/><path class="rim" d="M20 34H84"/>
+    ${star('s1', 79, 14, 6)}${star('s2', 28, 22, 3.6)}</svg>`;
+}
+function leftPill(until) {
+  const H = 3600e3, ms = Math.max(0, until - Date.now()), h = Math.ceil(ms / H), f = Math.max(0.06, Math.min(1, ms / (72 * H))).toFixed(3);
+  const [cls, label] = h > 48 ? ['', 'D-2'] : h > 24 ? ['d1', 'D-1'] : ['d0', '오늘 사라져요'];
+  return `<span class="dd ${cls}" title="${h > 24 ? Math.ceil(h / 24) + '일' : h + '시간'} 남음"><svg viewBox="0 0 14 14" aria-hidden="true"><circle class="tr" cx="7" cy="7" r="5"/><circle class="ar" cx="7" cy="7" r="5" style="--f:${f}"/></svg>${label}</span>`;
+}
+const goneOn = (t) => { const d = new Date(t), n = new Date(); return d.toDateString() === n.toDateString() ? '오늘 지웠어요' : `${d.getMonth() + 1}월 ${d.getDate()}일에 지웠어요`; };
 async function trashSheet() {
-  const s = sheet(`<div class="sh-head"><h2>휴지통</h2><button class="btn" type="button" data-x>닫기</button></div><div class="sh-body"><p class="note">삭제한 글은 3일 동안 여기 남아 있다가 사라져요.</p><ul class="trash" id="tl"><li class="note">불러오는 중…</li></ul></div>`);
+  const s = sheet(`<span class="grab" aria-hidden="true"></span><div class="bin-hero"><button class="xbtn" type="button" data-x aria-label="닫기">${ICON.x}</button>
+    <span class="bin-art">${basket(0)}</span><h2>휴지통</h2><div class="bin-say"><p>불러오는 중…</p></div></div><div class="bin-body"></div>`, 'bin');
   s.el.querySelector('[data-x]').addEventListener('click', () => s.close());
-  const ul = s.el.querySelector('#tl');
-  const left = (until) => { const h = Math.max(0, Math.ceil((until - Date.now()) / 3600e3)); return h > 24 ? Math.ceil(h / 24) + '일 남음' : h + '시간 남음'; };
+  const art = s.el.querySelector('.bin-art'), say = s.el.querySelector('.bin-say'), body = s.el.querySelector('.bin-body');
+  let shown = -1;
   async function load() {
-    let d; try { d = await call('/log/trash'); } catch (e) { ul.innerHTML = '<li class="note">불러오지 못했어요</li>'; return; }
-    ul.innerHTML = d.posts.length ? d.posts.map((x) => `<li><span class="tt"><b>${esc(x.title)}</b><span class="note">${showDate(x.date)} · ${left(x.until)}</span></span>
-      <button class="btn" type="button" data-r="${x.id}">복원</button><button class="btn danger" type="button" data-d="${x.id}">영구 삭제</button></li>`).join('') : '<li class="note">비어 있어요</li>';
-    ul.querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', async () => {
-      try { await call('/log/trash/' + b.dataset.r + '/restore', { method: 'POST' }); await loadList(); route(); toast('복원했어요'); load(); } catch (e) { fail(e); }
-    }));
-    ul.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', async () => {
-      if (!confirm('영구 삭제할까요? 되돌릴 수 없어요.')) return;
-      try { await call('/log/trash/' + b.dataset.d, { method: 'DELETE' }); toast('영구 삭제했어요'); load(); } catch (e) { fail(e); }
-    }));
+    let d; try { d = await call('/log/trash'); } catch (e) { say.innerHTML = '<p>불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>'; return; }
+    const list = d.posts.slice().sort((a, b) => a.until - b.until), n = list.length;
+    if (n !== shown) { art.innerHTML = basket(n); if (shown >= 0) art.firstChild.classList.add('wob'); shown = n; }
+    say.innerHTML = n ? `<p><b>${n}편</b>이 담겨 있어요.<br>3일이 지나면 조용히 비워져요.</p>` : '<p class="clean">깨끗하게 비어 있어요</p><p>지운 글은 3일 동안 여기서 기다려요.</p>';
+    body.innerHTML = n ? `<ul class="bin-list">${list.map((x) => `<li class="bin-it" data-id="${x.id}"><div class="bin-top"><div class="bin-tt"><b>${esc(x.title)}</b><span>${goneOn(x.gone)}</span></div>${leftPill(x.until)}</div>
+      <div class="bin-acts"><button class="btn quiet" type="button" data-d>영구 삭제</button><button class="btn soft" type="button" data-r>${ICON.undo}되살리기</button></div></li>`).join('')}</ul>` : '';
+    body.querySelectorAll('.bin-it').forEach((li) => {
+      const id = li.dataset.id, busy = (on) => li.querySelectorAll('button').forEach((b) => { b.disabled = on; });
+      li.querySelector('[data-r]').addEventListener('click', async () => {
+        busy(true);
+        try { await call('/log/trash/' + id + '/restore', { method: 'POST' }); li.classList.add('up'); await loadList(); route(); toast('되살렸어요'); setTimeout(load, 380); }
+        catch (e) { busy(false); fail(e); }
+      });
+      li.querySelector('[data-d]').addEventListener('click', async () => {
+        if (!confirm('영구 삭제할까요? 되돌릴 수 없어요.')) return;
+        busy(true);
+        try { await call('/log/trash/' + id, { method: 'DELETE' }); li.classList.add('gone'); toast('영구 삭제했어요'); setTimeout(load, 380); }
+        catch (e) { busy(false); fail(e); }
+      });
+    });
   }
   load();
 }
