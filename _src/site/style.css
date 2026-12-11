@@ -1372,9 +1372,9 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
    brighter; the portrait keeps a fine light line round it, so it stands off the forest rather than melting into it ---------- */
 .hero-bg::before {
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--hero) 82%, transparent) 0%, color-mix(in srgb, var(--hero) 66%, transparent) 50%,
-      color-mix(in srgb, var(--hero) 46%, transparent) 100%),
-    linear-gradient(180deg, color-mix(in srgb, var(--hero) 20%, transparent), color-mix(in srgb, var(--hero) 40%, transparent)),
+    linear-gradient(90deg, color-mix(in srgb, var(--hero) 70%, transparent) 0%, color-mix(in srgb, var(--hero) 48%, transparent) 50%,
+      color-mix(in srgb, var(--hero) 26%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hero) 10%, transparent), color-mix(in srgb, var(--hero) 34%, transparent)),
     var(--hero-photo) 50% 54% / cover no-repeat,
     var(--hero);
 }
@@ -1382,7 +1382,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media (max-width: 760px) {
   .hero-bg::before {
     background:
-      linear-gradient(180deg, color-mix(in srgb, var(--hero) 66%, transparent), color-mix(in srgb, var(--hero) 76%, transparent)),
+      linear-gradient(180deg, color-mix(in srgb, var(--hero) 48%, transparent), color-mix(in srgb, var(--hero) 62%, transparent)),
       var(--hero-photo) 62% 50% / cover no-repeat,
       var(--hero);
   }
@@ -1390,9 +1390,10 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .hero .fields-label, .hero .fields li, .hero .name-alt, .hero .home-line {
   text-shadow: 0 1px 2px rgb(4 9 20 / 0.6), 0 0 14px rgb(4 9 20 / 0.45); }
 .fields-label, #view-ko .fields-label, #view-en .fields-label { color: #D2DAE5; }
+.hero .name { text-shadow: 0 2px 18px rgb(4 9 20 / 0.45); }   /* (the veil lighter still, 12.11, the owner's choice: the name a soft shade too) */
 .hero .photo {
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.3), 0 22px 44px -18px #000000B8; }  /* (one fine line only: the owner found three too much, 12.11) */
-@media print { .hero .photo { box-shadow: none; } .hero .fields-label, .hero .fields li, .hero .name-alt, .hero .home-line { text-shadow: none; } }
+@media print { .hero .photo { box-shadow: none; } .hero .fields-label, .hero .fields li, .hero .name-alt, .hero .name, .hero .home-line { text-shadow: none; } }
 
 /* ---------- the hero, B (12.11, the owner's choice of four proposals): an editorial split. The name leads, large, on the left,
    on one line in both languages (the owner's word, 12.11), the other name and the flag above it as its kicker; then a hairline
@@ -1429,15 +1430,16 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .hero .name-alt, #view-ko .hero .name-alt { margin-bottom: 14px; }
   .hero .fields-block, .hero .fields-block:not(#x) { margin-top: 26px; }
 }
-/* a phone: the name beside the photo, its kicker on the photo's top line and the name on its foot; the fields below */
+/* a phone: the name beside the photo, its kicker just above it, the two centred on the photo; the fields below */
 @media (max-width: 520px) {
   .hero .id { --nf: calc((100vw - 182px) / 4.4); grid-template-rows: auto auto; grid-template-areas: "text photo" "fields fields"; column-gap: 18px; align-items: stretch; }
   .hero .photo { align-self: start; width: 124px; height: 165px; border-radius: 15px; }
   .hero .id-text { align-self: stretch; }
-  .hero .name-alt, #view-ko .hero .name-alt { margin: 2px 0 0; }
+  .hero .id-text { justify-content: center; }   /* (the kicker and the name together, centred beside the photo: the owner's A, 12.11) */
+  .hero .name-alt, #view-ko .hero .name-alt { margin: 0 0 10px; }
   #view-en .hero .name-alt { font-size: 0.8125rem; letter-spacing: 0.3em; }
   #view-ko .hero .name-alt { font-size: 0.75rem; }
-  .hero .name, #view-ko .hero .name, #view-en .hero .name { margin-top: auto; line-height: 1; }
+  .hero .name, #view-ko .hero .name, #view-en .hero .name { margin-top: 0; line-height: 1; }
   #view-ko .hero .name { font-size: min(3.25rem, 13.6vw); letter-spacing: 0.12em; margin-right: -0.12em; }
   .hero .fields-label, #view-ko .hero .fields-label, #view-en .hero .fields-label { line-height: 19px; }
   .hero .fields-block, .hero .fields-block:not(#x) { margin-top: 24px; gap: 7px; }

@@ -726,7 +726,7 @@
       var quad = el.matches(SEL + ', .edu-school, .bk-paper') && !!el.closest('#view-en');
       // an English title may also be set a hair smaller (97%) where that lets it break by its sense, or saves a line
       var fs0 = el.style.fontSize, sz = function (f) { el.style.fontSize = f === 1 ? fs0 : (fs * f) + 'px'; };
-      var vars = quad ? (PHONE.matches && el.matches(LIST) ? [[0, 1, 0], [1, 1, 0.4], [2, 1, 1.2], [3, 1, 2.4]] : [[0, 1, 0], [1, 1, 0.4], [0, 0.97, 1.2], [1, 0.97, 1.6]]) : [];
+      var vars = quad ? (PHONE.matches && el.matches(LIST) ? [[0, 1, 0], [1, 1, 0.4], [2, 1, 1.2], [3, 1, 2.4]] : [[0, 1, 0], [1, 1, 0.3], [0, 0.97, 1.2], [1, 0.97, 1.6]]) : [];
       // (and on a phone a list title of three lines or more down to 93%, only where that saves a line: three lines of a few words
       // each read as broken where two full ones fit. Priced high, so a size as above wins wherever it takes as few lines)
       // (12.11: at the one smaller size a list title has, 92%, never a size between; a phone's list titles come in two sizes.
@@ -796,15 +796,19 @@
     // after a colon (the title's own two halves); or to spare one word alone on the last line.
     // (so on a phone, where a line holds a few words and one sent down leaves a gap; on a wider page a title keeps its
     // phrases whole and breaks before "for", "of", "on": "…Election Commission | for…")
-    var ART = /^(the|a|an)$/i, LW = /^(of|the|a|an|for|to|on|in|at|by|with|from|under|into|within|between|regarding)$/i;
+    // (12.11, the owner: "…Liability Regimes in |", "…the Duties of Korea’s |": a preposition goes up with its line too, the lines
+    // run full; only an article, "the", "a", still never ends a line on a wider page)
+    var ART = /^(the|a|an)$/i, LW = ART;
     var little = function (w) { return !PHONE.matches && LW.test(w); };  // (12.10, the owner: on a phone "the" goes up with the line too, "…Conducted by the | National Election Commission")
     function tpen(c) {
       var pw = c.pw || '', nw = c.nw || '';
       if (c.b) return c.pen;
       if (little(pw) || /^(due|according)$/i.test(pw) && /^to$/i.test(nw)) return 30;  // (never "…under the |")
-      if (c.q) return 14;  // (inside ‘Supervision and Order’)
+      if (c.q) return 0;  // (inside a quoted term, ‘Performance for | Illegal Cause’: free too, the lines run full; 12.11, the owner)
       if (c.nm) return 8;  // (inside "National Election Commission")
       if (/:$/.test(pw)) return -1;  // (after a colon: the title's own two halves)
+      // (a line that would start on a preposition, "| of Korea’s…", where a hair tighter setting takes it up: up it goes; 12.11, the owner)
+      if (!PHONE.matches && /^(of|for|to|on|in|at|by|with|from|under|into|within|between|regarding)$/i.test(nw)) return 0.35;
       if (/[’']s?$/.test(pw)) return 2;  // ("Korea’s | National…")
       return 0;
     }
