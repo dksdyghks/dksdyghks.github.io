@@ -1444,3 +1444,17 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* the letter's snowman, drawn in colour, a little taller than the letters' x-height, on their line */
 .snowman { display: inline-block; width: 0.84em; height: 0.98em; vertical-align: -0.17em; }
 .sm-w { white-space: nowrap; }
+/* ---------- 12.11, the owner: the Welcome heading in a light hand, a small drawing at the foot, more room ---------- */
+#view-en #en-welcome .h { font-family: "Yohan Hand EN", var(--f-serif-en); font-weight: 400; font-size: 2.75rem; line-height: 1.1; letter-spacing: 0; }
+@media (max-width: 1199px) { #view-en #en-welcome .h { font-size: 2.5rem; } }
+@media (max-width: 760px) { #view-en #en-welcome .h { font-size: 2.4rem; } }
+/* the foot: the winter scene over the contact link, the same size on every screen */
+.foot, .foot.foot { flex-direction: column; align-items: center; }
+.foot-art { display: block; width: 210px; height: auto; margin: 0 0 24px; }
+@media print { .foot-art { display: none; } }
+/* room: more air between the sections, and the letter at a reading measure on a wide screen */
+.card { padding: 88px 4px 80px; }
+.stack > .card:first-of-type { padding-top: 89px; }
+@media (min-width: 1024px) { #en-welcome .welcome { max-width: 36em; } }
+@media (max-width: 760px) { .card { padding: 60px 20px 52px; } .stack > .card:first-of-type { padding-top: 61px; } }
+@media print { .card { padding: 12pt 0; } .stack > .card:first-of-type { padding-top: 12pt; } }

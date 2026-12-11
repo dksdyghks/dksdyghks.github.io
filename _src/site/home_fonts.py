@@ -35,6 +35,7 @@ SOURCES = {  # what Google Fonts serves for these requests (fetched once, kept i
 }
 ASCII = ''.join(map(chr, range(0x20, 0x7F)))
 PUNCT = ' ‘’“”–—…·'
+HAND = 'Welcome'  # the letters set in the hand
 
 
 class _Text(HTMLParser):
@@ -175,6 +176,8 @@ def build(body_html):
             # (360: the owner, 12.11, found Roboto Serif heavy and dense), its optical size kept from 14 to 20 (a phone's 15.5px
             # and a wide screen's 17.4px each get the cut drawn for them)
             'read-en-400': lambda: _cut(_fetch('ss4-latin.woff2'), sets['read-en'], 'Yohan Read EN', 'Regular', {'wght': 360, 'opsz': (14, 20)}, keep_axis=True),
+            # the Welcome heading, in a light hand (12.11, the owner): Sacramento, cut to the one word
+            'hand-en': lambda: _cut(_gf('Sacramento', HAND), HAND, 'Yohan Hand EN', 'Regular'),
         }
         OUT.mkdir(parents=True, exist_ok=True)
         for old in OUT.glob('*.woff2'):
@@ -197,6 +200,7 @@ def build(body_html):
         face('Yohan Serif EN', 'serif-en-400', 400, 'swap'),
         face('Yohan Serif EN', 'serif-en-600', 600, 'swap'),
         face('Yohan Read EN', 'read-en-400', 400, 'swap'),
+        face('Yohan Hand EN', 'hand-en', 400, 'block'),
     ]) + '\n'
     # the name's face is fetched with the page, so the name does not change face as it loads
     preload = ''.join(f'<link rel="preload" href="{u(k)}" as="font" type="font/woff2" crossorigin>\n' for k in ('name-ko', 'name-en'))
@@ -214,6 +218,7 @@ def _license(files):
         ('serif-ko-*.woff2  (family "Noto Serif KR")', 'a cut of Noto Serif KR', rec((SRC / 'NotoSerifKR-400.ttf').read_bytes())),
         ('serif-en-*.woff2  (family "Yohan Serif EN")', 'a cut of Source Serif 4', rec(_fetch('ss4-latin.woff2'))),
         ('read-en-*.woff2  (family "Yohan Read EN")', 'a cut of Source Serif 4', rec(_fetch('ss4-latin.woff2'))),
+        ('hand-en.*.woff2  (family "Yohan Hand EN")', 'a cut of Sacramento', rec(_gf('Sacramento', HAND))),
     ]
     head = ('The files in this folder are cut-down copies (only the letters the page uses) of the fonts below.\n'
             'Each is a Modified Version under the SIL Open Font License 1.1 and carries its own family name.\n\n')
