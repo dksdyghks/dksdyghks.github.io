@@ -4,12 +4,12 @@
 //   The mouse drags over the text to choose it. Either way, two handles then set its ends exactly, and a small bar offers
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
-import { lib, pageItems } from './pdfkit.js?v=d2f98963e7';
-import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=d2f98963e7';
-import * as casesMod from './cases.js?v=d2f98963e7';
-import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=d2f98963e7';
-import * as lawsMod from './laws.js?v=d2f98963e7';
-import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=d2f98963e7';
+import { lib, pageItems } from './pdfkit.js?v=0a7710fe2c';
+import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=0a7710fe2c';
+import * as casesMod from './cases.js?v=0a7710fe2c';
+import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=0a7710fe2c';
+import * as lawsMod from './laws.js?v=0a7710fe2c';
+import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=0a7710fe2c';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
@@ -595,7 +595,8 @@ export class Reader {
       const scale = this.scale, sc = scale * (p.k || 1);   // (p.k: a page of another size under 여백 맞춤, drawn smaller)
       p.pdfPage = p.pdfPage || await this.doc.getPage(p.n + 1);
       const vpCss = p.pdfPage.getViewport({ scale: sc });
-      let ratio = Math.min(window.devicePixelRatio || 1, 2);
+      // the screen's own sharpness, up to 3 (a cap at 2 drew a Galaxy's 2.8 at seven tenths of its pixels: soft type, 12.11)
+      let ratio = Math.min(window.devicePixelRatio || 1, 3);
       const area = vpCss.width * vpCss.height * ratio * ratio;
       if (area > MAX_PIXELS) ratio *= Math.sqrt(MAX_PIXELS / area);
       const vp = p.pdfPage.getViewport({ scale: sc * ratio });
