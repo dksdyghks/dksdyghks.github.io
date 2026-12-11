@@ -12,7 +12,8 @@ Three cuts, named by content hash so no cache ever holds a stale one, in the sit
   device pixels to a CSS pixel); the same photo on every screen since 12.11 (the owner), the larches no longer used
 all at a high quality: the owner found the lighter cuts (1600/900 px, q58/60) looked low-resolution, 12.11.
 The wide photo is lifted in its middle tones (the owner: "too dark", 12.11); its blacks stay black.
-hero.json records the names; build.py reads it. Run once after changing hero-src-wide.jpg, then run build.py.
+Each cut is also written as AVIF (q70: as faithful as the JPEG, by PSNR, at about three quarters of its weight, 12.11), which
+the browsers that read AVIF take instead; hero.json records the names ('wa', 'xa', 'sa'); build.py reads it. Run once after changing hero-src-wide.jpg, then run build.py.
 """
 import hashlib, io, json
 from pathlib import Path
@@ -21,7 +22,7 @@ from PIL import Image, ImageFilter
 HERE = Path(__file__).parent
 OUT = Path('/home/user/dksdyghks.github.io/img')
 OUT.mkdir(exist_ok=True)
-for old in [*OUT.glob('hero-*.jpg'), *OUT.glob('formal-*.jpg')]:
+for old in [*OUT.glob('hero-*.jpg'), *OUT.glob('hero-*.avif'), *OUT.glob('formal-*.jpg')]:
     old.unlink()
 names = {}
 LIFT = [round(255 * (i / 255) ** 0.75) for i in range(256)] * 3   # the wide photo's middle tones a step lighter
@@ -39,4 +40,9 @@ for key, width, q, name in (('w', 2000, 86, 'hero-src-wide.jpg'), ('x', 3200, 84
     names[key] = f'hero-{hashlib.sha256(data).hexdigest()[:8]}-{key}.jpg'
     (OUT / names[key]).write_bytes(data)
     print(names[key], len(data), 'bytes')
+    buf = io.BytesIO(); im.save(buf, 'AVIF', quality=70, speed=4)
+    data = buf.getvalue()
+    names[key + 'a'] = f'hero-{hashlib.sha256(data).hexdigest()[:8]}-{key}.avif'
+    (OUT / names[key + 'a']).write_bytes(data)
+    print(names[key + 'a'], len(data), 'bytes')
 (HERE / 'hero.json').write_text(json.dumps(names) + '\n')

@@ -56,8 +56,11 @@ async function call(path, opt = {}) {
 
 // ---------- state ----------
 let posts = [], owner = false, locked = false, cat = '', loaded = false;
-async function loadList() {
-  const d = await call('/log');
+async function loadList(first) {
+  // (the first time, the list the page asked for at once, where it was asked with the key this page now holds)
+  const early = first && window.__LOG && window.__LOG.auth === !!token ? await window.__LOG.list : null;
+  const d = early || await call('/log');
+  if (!token && !d.owner) { try { localStorage.setItem('log:list', JSON.stringify(d.posts || [])); } catch (e) { /* ignore */ } }
   posts = d.posts || []; owner = !!d.owner; locked = !!d.locked; loaded = true;
   if (token && !owner && !locked) { token = null; try { localStorage.removeItem('log:token'); } catch (e) { /* ignore */ } }   // a key the server no longer knows
 }
@@ -296,7 +299,9 @@ function toast(msg) {
 
 window.addEventListener('popstate', route);
 (async () => {
+  // (what was seen last time comes up at once, while the list is asked for again)
+  try { const c = JSON.parse(localStorage.getItem('log:list') || 'null'); if (Array.isArray(c) && !params().p) { posts = c; loaded = true; route(); } } catch (e) { /* ignore */ }
   await loadToken();
-  try { await loadList(); } catch (e) { loaded = true; app.innerHTML = head() + '<p class="empty">로그를 불러오지 못했어요. 잠시 뒤 다시 와 주세요.</p>'; wireTitle(); return; }
+  try { await loadList(true); } catch (e) { loaded = true; app.innerHTML = head() + '<p class="empty">로그를 불러오지 못했어요. 잠시 뒤 다시 와 주세요.</p>'; wireTitle(); return; }
   route();
 })();

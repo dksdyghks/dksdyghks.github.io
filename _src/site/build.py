@@ -751,9 +751,17 @@ def view(lang):
 CSS = Path('/home/user/yohan-ahn/style.css').read_text() + '\n' + Path('/home/user/yohan-ahn/doors.css').read_text()
 # the hero's backdrop photo (make_hero.py cuts it): the wide cut, and the small one for phones
 _HERO = __import__("json").loads(Path('/home/user/yohan-ahn/hero.json').read_text())
+def _hset(k):  # the AVIF where the browser reads it, the JPEG otherwise
+    return f'image-set(url("/img/{_HERO[k + "a"]}") type("image/avif"), url("/img/{_HERO[k]}") type("image/jpeg"))'
+_XQ = '(min-width: 761px) and (min-resolution: 1.5dppx), (min-width: 761px) and (-webkit-min-device-pixel-ratio: 1.5)'
 CSS += (f'\n:root {{ --hero-photo: url("/img/{_HERO["w"]}"); }}\n@media (max-width: 760.98px) {{ :root {{ --hero-photo: url("/img/{_HERO["s"]}"); }} }}\n'
-        # sharp wide screens take the 3200 px cut (12.11); every other screen never fetches it
-        f'@media (min-width: 761px) and (min-resolution: 1.5dppx), (min-width: 761px) and (-webkit-min-device-pixel-ratio: 1.5) {{ :root {{ --hero-photo: url("/img/{_HERO["x"]}"); }} }}\n')
+        f'@supports (background-image: image-set(url("a.avif") type("image/avif"))) {{ :root {{ --hero-photo: {_hset("w")}; }}\n'
+        f'  @media (max-width: 760.98px) {{ :root {{ --hero-photo: {_hset("s")}; }} }} }}\n'
+        # sharp wide screens (an iPad; a PC at 150 % or more) take the 3200 px cut, but only once it has come: the 2000 px cut
+        # paints the hero first, and script.js fetches the sharp one behind it and then sets .hero-x (12.11); every other
+        # screen never fetches it
+        f'@media {_XQ} {{ :root {{ --hero-x: "/img/{_HERO["x"]}"; --hero-xa: "/img/{_HERO["xa"]}"; }}\n'
+        f'  :root.hero-x {{ --hero-photo: url("/img/{_HERO["x"]}"); }} :root.hero-xa {{ --hero-photo: url("/img/{_HERO["xa"]}"); }} }}\n')
 JS = Path('/home/user/yohan-ahn/script.js').read_text() + '\n' + Path('/home/user/yohan-ahn/doors.js').read_text()
 PRECONNECT = ('<link rel="preconnect" href="https://fonts.googleapis.com">\n'
               '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n')

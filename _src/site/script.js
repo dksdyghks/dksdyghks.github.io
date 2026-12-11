@@ -920,7 +920,7 @@
       if (/:$/.test(pw)) return -1;  // (after a colon: the title's own two halves)
       // (a line that would start on a preposition, "| of Korea’s…", where a hair tighter setting takes it up: up it goes; 12.11, the owner)
       if (!PHONE.matches && /^(of|for|to|on|in|at|by|with|from|under|into|within|between|regarding)$/i.test(nw)) return 0.35;
-      if (/[’']s?$/.test(pw)) return 2;  // ("Korea’s | National…")
+      if (/[’']s?$/.test(pw)) return PHONE.matches ? 2 : 0.3;  // ("Korea’s | National…"; on a wider page the line runs full, "…the Duties of Korea’s |", 12.11)
       return 0;
     }
     // a talk's venue line on an English phone page: its words run full, the meeting and the society on one line where they
@@ -1224,6 +1224,24 @@
         setTimeout(function () { a.style.width = ''; a.style.transition = ''; }, 380);
       });
     });
+  })();
+
+  // The sharp hero (12.11): on a sharp wide screen the 2000 px cut paints first, and the 3200 px one is fetched behind it,
+  // after the page has loaded, then swapped in (the same photo, so the swap only sharpens it). The AVIF where the browser
+  // reads it, the JPEG otherwise.
+  (function () {
+    var cs = getComputedStyle(root), j = cs.getPropertyValue('--hero-x').trim().replace(/^["']|["']$/g, ''),
+      a = cs.getPropertyValue('--hero-xa').trim().replace(/^["']|["']$/g, '');
+    if (!j) return;
+    var avif = window.CSS && CSS.supports && CSS.supports('background-image', 'image-set(url("a.avif") type("image/avif"))');
+    function get(src, cls, next) {
+      var im = new Image();
+      im.onload = function () { (im.decode ? im.decode() : Promise.resolve()).catch(function () {}).then(function () { root.classList.add(cls); }); };
+      im.onerror = next || null;
+      im.src = src;
+    }
+    function go() { if (avif && a) get(a, 'hero-xa', function () { get(j, 'hero-x'); }); else get(j, 'hero-x'); }
+    if (document.readyState === 'complete') setTimeout(go, 0); else addEventListener('load', go, { once: true });
   })();
 })();
 

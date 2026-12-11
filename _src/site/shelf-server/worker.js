@@ -3232,13 +3232,21 @@ async function logOwner(req, env, ctx) {   // the owner's device, let in now (nu
   return dev;
 }
 
+// (a reader's list is held in this isolate for half a minute, so it comes without a trip to the bucket; a write here clears it —
+//  the Cache API does nothing on workers.dev, so it is kept in memory)
+let logMemo = null;
+async function logUncache() { logMemo = null; }
 async function logRoute(req, env, ctx, p, m) {
   // reading: anyone
   if (m === 'GET' || m === 'HEAD') {
     if (p.length === 2) {
+      const anon = !req.headers.get('authorization');
+      if (anon && logMemo && Date.now() - logMemo.t < 30000) return json(logMemo.out);
       const dev = await logOwner(req, env, ctx), owner = !!dev && !isLocked(dev);
       const posts = (await logIndex(env)).filter((x) => owner || !x.private).sort(logSort).map(logPublic);
-      return json({ posts, owner, ...(dev && !owner ? { locked: true } : {}) });
+      const out = { posts, owner, ...(dev && !owner ? { locked: true } : {}) };
+      if (anon && !dev) logMemo = { t: Date.now(), out };
+      return json(out);
     }
     if (p[2] === 'p' && p.length === 4) {
       if (!LOG_ID.test(p[3])) return err('bad_id', 400);
@@ -3290,12 +3298,14 @@ async function logRoute(req, env, ctx, p, m) {
       const idx = (await logIndex(env)).filter((x) => x.id !== id);
       idx.push({ id, date: post.date, title, cat, cover, excerpt: logExcerpt(body), private: post.private, made: post.made });
       await env.BUCKET.put('log/index.json', JSON.stringify({ posts: idx.sort(logSort) }), { httpMetadata: { contentType: 'application/json' } });
+      await logUncache();
       return json({ ok: true, id });
     }
     if (m === 'DELETE') {
       await env.BUCKET.delete(key);
       const idx = (await logIndex(env)).filter((x) => x.id !== id);
       await env.BUCKET.put('log/index.json', JSON.stringify({ posts: idx }), { httpMetadata: { contentType: 'application/json' } });
+      await logUncache();
       return json({ ok: true });
     }
   }
