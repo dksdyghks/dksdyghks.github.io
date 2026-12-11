@@ -401,14 +401,13 @@
     });
   })();
 
-  // Snow on the English page (12.11, the owner: "seen, never in the way"): a light fall over the whole page, in three depths,
+  // Snow on the page (12.11, the owner: "seen, never in the way"; the Korean page too, the same day): a light fall over the whole page, in three depths,
   // the far flakes small, slow and faint, the near ones larger and rarer; a slow wind that comes and goes; a scroll moves the
   // near flakes more than the far, as depth does. White over the night of the hero and the foot; on a light page, a pale
   // blue-grey over the paper. It falls behind the page's words (over the hero's forest, under its name), so no flake ever sits
-  // on a line as a stray point. Not drawn for a visitor who asks for less motion, nor while the tab is hidden or the Korean page
-  // is shown; the Korean page has none
+  // on a line as a stray point. Not drawn for a visitor who asks for less motion, nor while the tab is hidden
   (function () {
-    var view = views.en; if (calm || !view || !window.requestAnimationFrame) return;
+    if (calm || !views.en || !views.ko || !window.requestAnimationFrame) return;
     var cv = document.createElement('canvas'); cv.className = 'page-snow'; cv.setAttribute('aria-hidden', 'true');
     document.body.appendChild(cv);
     var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = 1, flakes = [], run = false, last = 0, t = 0, sy = window.scrollY;
@@ -421,7 +420,7 @@
     }
     var WHITE = sprite('255,255,255'), PALE = sprite('140,160,190');
     var dk = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : { matches: true };
-    var nights = [document.getElementById('en-intro'), view.querySelector('.foot')].filter(Boolean);
+    var nights = [document.getElementById('intro'), document.getElementById('en-intro'), views.ko.querySelector('.foot'), views.en.querySelector('.foot')].filter(Boolean);
     function isDark() { var th = root.getAttribute('data-theme'); return th ? th === 'dark' : dk.matches; }
     function mk(anywhere) {
       var z = Math.random(); z = z * z;  // (most flakes far)
@@ -457,13 +456,13 @@
       requestAnimationFrame(frame);
     }
     function toggle() {
-      var on = !view.hidden && document.visibilityState !== 'hidden';
+      var on = (!views.en.hidden || !views.ko.hidden) && document.visibilityState !== 'hidden';
       cv.style.display = on ? '' : 'none';
       if (on && !run) { run = true; last = 0; sy = window.scrollY; requestAnimationFrame(frame); } else if (!on) run = false;
     }
     size(); window.addEventListener('resize', size);
     document.addEventListener('visibilitychange', toggle);
-    if (window.MutationObserver) new MutationObserver(toggle).observe(view, { attributes: true, attributeFilter: ['hidden'] });
+    if (window.MutationObserver) [views.en, views.ko].forEach(function (v) { new MutationObserver(toggle).observe(v, { attributes: true, attributeFilter: ['hidden'] }); });
     toggle();
   })();
 

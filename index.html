@@ -1227,6 +1227,7 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 .c-role::after { content: ")"; }
 #view-ko .c-role { font-size: 0.96875rem; }  /* (in Korean "조교수" stands alone where "강의" was, between their two sizes) */
 #view-ko .c-role::before, #view-ko .c-role::after { content: none; }
+#view-en .c-role { font-weight: 500; }  /* (12.11, the owner: the English role a little lighter, 600 → 500) */
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .c-role { color: #D9B77A; } }
 :root[data-theme="dark"] .c-role { color: #D9B77A; }
 @media print { .c-role { color: inherit; } }
@@ -1395,18 +1396,29 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media print { .hero-bg::before { filter: none; } }
 
 /* ---------- snow, the English page only (12.11, the owner): the falling snow is script.js's (.page-snow); here, the snow that
-   has settled: a little on each section heading's gold rule, and a drift along the foot of the page, the night's ground ---------- */
+   has settled, on the Welcome's gold rule only (the owner, 12.11: the letter is where the snow is spoken of) ---------- */
 .page-snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
-#view-en > .main { position: relative; z-index: 1; }  /* (the words over the snow: it falls behind them) */
-#view-en .h::before { content: ""; position: absolute; left: -1px; bottom: 1.5px; width: 30px; height: 5px; pointer-events: none;
+#view-en > .main, #view-ko > .main { position: relative; z-index: 1; }  /* (the words over the snow: it falls behind them; both pages, 12.11) */
+#en-welcome .h::before { content: ""; position: absolute; left: -1px; bottom: 1.5px; width: 30px; height: 5px; pointer-events: none;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 5'%3E%3Cpath fill='%23fff' d='M0 5c1.2-1.6 2.6-2.2 4.4-2.1 1.3-1.6 3.6-2.3 5.6-1.3 1.6-1.4 4.4-1.6 6.2-.3 1.5-1 3.6-1 5 .2 1.6-.6 3.4-.2 4.4 1.1 1.6 0 3 .9 4.4 2.4z'/%3E%3C/svg%3E") no-repeat 0 100% / 100% 100%;
   filter: drop-shadow(0 0.5px 0.5px rgb(40 50 70 / 0.35)); }
-#view-en .foot::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 100vw; height: 30px; transform: translateX(-50%); pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 30' preserveAspectRatio='none'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='1' stop-color='%23E6ECF5' stop-opacity='.96'/%3E%3C/linearGradient%3E%3Cpath fill='url(%23g)' d='M0 30V19c22-7 44-9 70-5s46 6 70 0 52-11 82-6 50 9 78 7 46-9 74-10 50 4 66 9 26 4 40 1v15z'/%3E%3C/svg%3E") repeat-x 0 100% / 480px 30px;
-  opacity: 0.9; }
-@media (max-width: 760px) { #view-en .foot::after { height: 22px; background-size: 360px 22px; } }
 @media (prefers-reduced-motion: reduce) { .page-snow { display: none; } }
-@media print { .page-snow, #view-en .h::before, #view-en .foot::after { display: none; } }
+/* (and a little drift lying on the rule between the letter and Education, the owner's, 12.11: deepest at the middle, thinning
+   to nothing at either end, the rule running on beyond it) */
+#en-welcome + .card { position: relative; }
+#en-welcome + .card::before { content: ""; position: absolute; left: 50%; top: -12px; width: 240px; height: 12px; transform: translateX(-50%); pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 12'%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23E4EAF3'/%3E%3C/linearGradient%3E%3Cpath fill='url(%23g)' d='M0 12C14 11.6 24 10.6 36 9.2 46 8 52 6 62 5.6 72 5.2 78 7.4 88 7.2 100 7 106 3.2 120 2.8 134 2.4 140 6.2 152 6.4 162 6.6 168 4.6 178 4.8 190 5 196 8.4 208 9.8 220 11.2 230 11.7 240 12z'/%3E%3C/svg%3E") no-repeat 0 100% / 100% 100%;
+  filter: drop-shadow(0 0 0.5px rgb(70 85 110 / 0.45)) drop-shadow(0 1px 1px rgb(40 50 70 / 0.25)); }
+@media (max-width: 760px) { #en-welcome + .card::before { top: -10px; width: 200px; height: 10px; } }
+@media print { .page-snow, #en-welcome .h::before, #en-welcome + .card::before { display: none; } }
+
+/* ---------- the hero, one height in both languages (12.11, the owner): on a phone the English fields are set smaller (to fit
+   one line), so their lines were shorter and the English hero 5px lower than the Korean; the label and the fields now keep
+   one line height each, whatever the language ---------- */
+@media (max-width: 760px) {
+  .fields-label, #view-ko .fields-label, #view-en .fields-label { line-height: 19px; }
+  .fields li, #view-en .fields li { line-height: 23.25px; }
+}
 
 /* hidden doors: PIN box and the app frame (both themes) */
 .door-wrap { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgba(5, 11, 22, .52); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; transition: opacity .18s ease; }
@@ -1945,14 +1957,13 @@ body { margin: 0; }
     });
   })();
 
-  // Snow on the English page (12.11, the owner: "seen, never in the way"): a light fall over the whole page, in three depths,
+  // Snow on the page (12.11, the owner: "seen, never in the way"; the Korean page too, the same day): a light fall over the whole page, in three depths,
   // the far flakes small, slow and faint, the near ones larger and rarer; a slow wind that comes and goes; a scroll moves the
   // near flakes more than the far, as depth does. White over the night of the hero and the foot; on a light page, a pale
   // blue-grey over the paper. It falls behind the page's words (over the hero's forest, under its name), so no flake ever sits
-  // on a line as a stray point. Not drawn for a visitor who asks for less motion, nor while the tab is hidden or the Korean page
-  // is shown; the Korean page has none
+  // on a line as a stray point. Not drawn for a visitor who asks for less motion, nor while the tab is hidden
   (function () {
-    var view = views.en; if (calm || !view || !window.requestAnimationFrame) return;
+    if (calm || !views.en || !views.ko || !window.requestAnimationFrame) return;
     var cv = document.createElement('canvas'); cv.className = 'page-snow'; cv.setAttribute('aria-hidden', 'true');
     document.body.appendChild(cv);
     var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = 1, flakes = [], run = false, last = 0, t = 0, sy = window.scrollY;
@@ -1965,7 +1976,7 @@ body { margin: 0; }
     }
     var WHITE = sprite('255,255,255'), PALE = sprite('140,160,190');
     var dk = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : { matches: true };
-    var nights = [document.getElementById('en-intro'), view.querySelector('.foot')].filter(Boolean);
+    var nights = [document.getElementById('intro'), document.getElementById('en-intro'), views.ko.querySelector('.foot'), views.en.querySelector('.foot')].filter(Boolean);
     function isDark() { var th = root.getAttribute('data-theme'); return th ? th === 'dark' : dk.matches; }
     function mk(anywhere) {
       var z = Math.random(); z = z * z;  // (most flakes far)
@@ -2001,13 +2012,13 @@ body { margin: 0; }
       requestAnimationFrame(frame);
     }
     function toggle() {
-      var on = !view.hidden && document.visibilityState !== 'hidden';
+      var on = (!views.en.hidden || !views.ko.hidden) && document.visibilityState !== 'hidden';
       cv.style.display = on ? '' : 'none';
       if (on && !run) { run = true; last = 0; sy = window.scrollY; requestAnimationFrame(frame); } else if (!on) run = false;
     }
     size(); window.addEventListener('resize', size);
     document.addEventListener('visibilitychange', toggle);
-    if (window.MutationObserver) new MutationObserver(toggle).observe(view, { attributes: true, attributeFilter: ['hidden'] });
+    if (window.MutationObserver) [views.en, views.ko].forEach(function (v) { new MutationObserver(toggle).observe(v, { attributes: true, attributeFilter: ['hidden'] }); });
     toggle();
   })();
 
