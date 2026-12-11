@@ -742,7 +742,9 @@ def view(lang):
 CSS = Path('/home/user/yohan-ahn/style.css').read_text() + '\n' + Path('/home/user/yohan-ahn/doors.css').read_text()
 # the hero's backdrop photo (make_hero.py cuts it): the wide cut, and the small one for phones
 _HERO = __import__("json").loads(Path('/home/user/yohan-ahn/hero.json').read_text())
-CSS += f'\n:root {{ --hero-photo: url("/img/{_HERO["w"]}"); }}\n@media (max-width: 760px) {{ :root {{ --hero-photo: url("/img/{_HERO["s"]}"); }} }}\n'
+CSS += (f'\n:root {{ --hero-photo: url("/img/{_HERO["w"]}"); }}\n@media (max-width: 760px) {{ :root {{ --hero-photo: url("/img/{_HERO["s"]}"); }} }}\n'
+        # sharp wide screens take the 3200 px cut (12.11); every other screen never fetches it
+        f'@media (min-width: 761px) and (min-resolution: 1.5dppx), (min-width: 761px) and (-webkit-min-device-pixel-ratio: 1.5) {{ :root {{ --hero-photo: url("/img/{_HERO["x"]}"); }} }}\n')
 JS = Path('/home/user/yohan-ahn/script.js').read_text() + '\n' + Path('/home/user/yohan-ahn/doors.js').read_text()
 PRECONNECT = ('<link rel="preconnect" href="https://fonts.googleapis.com">\n'
               '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n')
