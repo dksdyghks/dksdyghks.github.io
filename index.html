@@ -1519,8 +1519,11 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
    (on a phone they stand over the titles, and a line there would run through the words) */
 @media (min-width: 761px) {
   section:is([id$="papers"], [id$="projects"], [id$="talks"]) .rows > li:not(:last-child)::after {
-    content: ""; position: absolute; left: 3px; top: 48px; bottom: -14px; width: 2px; z-index: 0; pointer-events: none;
+    content: ""; position: absolute; left: 3px; top: 45px; bottom: -21px; width: 2px; z-index: 0; pointer-events: none;
     background: radial-gradient(circle, color-mix(in srgb, var(--faint) 42%, transparent) 0.8px, transparent 1.1px) 0 0 / 2px 5px repeat-y; }
+  /* (as by the years of 학력·경력, 12.11, the owner: "not consistent"): the dots start just under the date (its letters end 21px
+     into the row, after the row's 20px above them; the first row has none) and stop just above the next one, a gap of 4px each */
+  section:is([id$="papers"], [id$="projects"], [id$="talks"]) .rows > li:first-child:not(:last-child)::after { top: 25px; }
 }
 @media print { section:is([id$="papers"], [id$="projects"], [id$="talks"]) .rows > li::after { display: none; } }
 /* the small name over the large one, clear on the sharper, lighter backdrop (12.11, the owner: "hard to see" on a wide screen):
