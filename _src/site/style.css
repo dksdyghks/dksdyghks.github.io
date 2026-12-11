@@ -1479,3 +1479,6 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media print { .hero .name-alt { text-shadow: none; } }
 /* on a wide screen a size up too (its line box unchanged, so the name and everything under it stay where they were) */
 @media (min-width: 1024px) { #view-en .hero .name-alt { font-size: 1.25rem; line-height: 16px; } #view-ko .hero .name-alt { font-size: 1.0625rem; line-height: 16px; } }
+/* (a narrower computer window, 12.11, the owner: "cramped" in the narrow title column): the Welcome art a size smaller there,
+   clear of the column's edge and of the letter; a full screen keeps it as it was */
+@media (min-width: 1024px) and (max-width: 1279px) { .wel-art { width: 132px; margin: 34px 0 0 -2px; } }
