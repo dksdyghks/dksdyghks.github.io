@@ -1576,10 +1576,11 @@ html { overflow-x: clip; }
    line pin in the words' colour */
 .home-line { display: none; }
 @media (max-width: 760.98px) {
-  #view-ko .hero .home-line { display: flex; align-items: center; gap: 6px; margin: 14px 0 0; padding: 0; font-size: 0.8125rem; line-height: 1.4;
+  #view-ko .hero .home-line { display: flex; align-items: center; gap: 6px; margin: 24px 0 0; padding: 0; font-size: 0.8125rem; line-height: 1.4;
     letter-spacing: 0; color: rgba(255, 255, 255, 0.86); white-space: nowrap; text-shadow: 0 1px 2px rgb(4 9 20 / 0.6), 0 0 14px rgb(4 9 20 / 0.45); }
   #view-ko .hero .home-line svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 }
+@media (min-width: 341px) and (max-width: 360.98px) { #view-ko .hero .home-line { margin-top: 31px; } }  /* (midway between the name and the rule there too) */
 @media print { .home-line { display: none !important; } }
 
 /* hidden doors: PIN box and the app frame (both themes) */
