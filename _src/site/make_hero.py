@@ -1,6 +1,6 @@
 """Makes the hero's background photos (the originals kept with the sources): winter forests by a river.
 hero-src-wide.jpg (dark spruces and black water) on wide screens, where the name sits left of its busiest part;
-hero-src.jpg (bare larches under a pale sky, even in texture) on phones, where the name runs across the whole width.
+(hero-src.jpg, bare larches under a pale sky, was the phones' photo until 12.11; the owner: the sharp one everywhere.)
 
 hero-src-wide.jpg is the camera's original (7728 px, 12.11, the owner) cut to 4000 px; the earlier 2000 px copy had to be
 sharpened hard and looked gritty on a sharp screen.
@@ -8,10 +8,11 @@ sharpened hard and looked gritty on a sharp screen.
 Three cuts, named by content hash so no cache ever holds a stale one, in the site's img/ folder:
 - hero-<hash>-w.jpg  2000 px wide, for wide screens
 - hero-<hash>-x.jpg  3200 px wide, for wide screens of two device pixels or more to a CSS pixel (only they fetch it)
-- hero-<hash>-s.jpg  1400 px wide, for phones (about three device pixels to a CSS pixel there)
+- hero-<hash>-s.jpg  1800 px wide, for phones (a phone's hero is tall: the photo is fitted to its height, at about three
+  device pixels to a CSS pixel); the same photo on every screen since 12.11 (the owner), the larches no longer used
 all at a high quality: the owner found the lighter cuts (1600/900 px, q58/60) looked low-resolution, 12.11.
 The wide photo is lifted in its middle tones (the owner: "too dark", 12.11); its blacks stay black.
-hero.json records the names; build.py reads it. Run once after changing hero-src.jpg, then run build.py.
+hero.json records the names; build.py reads it. Run once after changing hero-src-wide.jpg, then run build.py.
 """
 import hashlib, io, json
 from pathlib import Path
@@ -24,7 +25,7 @@ for old in [*OUT.glob('hero-*.jpg'), *OUT.glob('formal-*.jpg')]:
     old.unlink()
 names = {}
 LIFT = [round(255 * (i / 255) ** 0.75) for i in range(256)] * 3   # the wide photo's middle tones a step lighter
-for key, width, q, name in (('w', 2000, 86, 'hero-src-wide.jpg'), ('x', 3200, 84, 'hero-src-wide.jpg'), ('s', 1400, 84, 'hero-src.jpg')):
+for key, width, q, name in (('w', 2000, 86, 'hero-src-wide.jpg'), ('x', 3200, 84, 'hero-src-wide.jpg'), ('s', 1800, 84, 'hero-src-wide.jpg')):
     src = Image.open(HERE / name).convert('RGB')
     im = src if src.size[0] == width else src.resize((width, round(width * src.size[1] / src.size[0])), Image.LANCZOS)
     if name == 'hero-src-wide.jpg':
