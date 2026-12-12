@@ -9,7 +9,9 @@
 //
 // Exports
 //   docStats(pages)              -> { bodySize, bodyFont, lineGap, marginTop, marginBottom }   (samples ≤14 pages)
-//   textColumn(pages, stats?)    -> { W, H, odd: { l, r }, even: { l, r } } | null   the text column's edges (pages of size W×H)
+//   textColumn(pages, stats?)    -> { W, H, odd: { l, r }, even: { l, r }, body, t?, b? } | null   the text column's edges (pages of size W×H),
+//                                   the body text's size and the text's top and bottom (t, b)
+//   textBounds(page, stats?)     -> { t, b } | null   one page's text, top to bottom (running head and foot left out)
 //   footnotes(page, stats, ctx?) -> { notes: [{ no, text, y0, y1 } | { no: null, cont: true, text, y0, y1 }],
 //                                     refs:  [{ no, x, y /* top of the marker box */, w, h }] }
 //                                   ctx = { prevLastNo } (the previous page's last note number) helps accept a note
@@ -17,7 +19,9 @@
 //   pageLabels(pages)            -> { offset, confident, scheme }   printed page = page.n + 1 + offset
 //   outline(pages, stats?)       -> [{ title, level: 1..3, page, y }]
 //   pageText(page, stats?)       -> body paragraphs (markers removed, running head/foot dropped), then "\n\n" and the notes
+//   pageTextParts(page, stats?)  -> [[k, a, b]]: pageText's letters as page.items[k].s.slice(a, b), in its order
 //   cleanCopy(str)               -> text selected in the text layer, ready to paste
+//   flow(pages, stats?)          -> the paper as text in reading order for the reader's 읽기 화면 (see there)
 
 const SYMBOL_START = /^[\s]*[*†‡※§¶#]/;
 const KEEP_HYPHEN = /(^|[^A-Za-z])(self|non|quasi|well|cross|so|ex)-$/i;
@@ -33,11 +37,11 @@ function median(a) {
 // ---------------------------------------------------------------- items and lines
 function usable(items) {
   const out = [];
-  for (const it of items || []) {
-    if (!it || typeof it.s !== 'string' || !it.s.trim()) continue;
-    if (!num(it.x) || !num(it.y) || !num(it.h) || it.h < 1 || it.h > 400) continue;
-    out.push({ s: it.s, x: it.x, y: it.y, w: num(it.w) && it.w > 0 ? it.w : it.s.length * it.h * 0.5, h: it.h, f: it.f || '' });
-  }
+  (items || []).forEach((it, k) => {
+    if (!it || typeof it.s !== 'string' || !it.s.trim()) return;
+    if (!num(it.x) || !num(it.y) || !num(it.h) || it.h < 1 || it.h > 400) return;
+    out.push({ s: it.s, x: it.x, y: it.y, w: num(it.w) && it.w > 0 ? it.w : it.s.length * it.h * 0.5, h: it.h, f: it.f || '', k });   // (k: its place in page.items)
+  });
   return out;
 }
 
@@ -229,7 +233,22 @@ export function textColumn(pages, stats) {
   const w = Math.max(odd.r - odd.l, even.r - even.l);
   if (w > W * 0.86 || w < W * 0.3 || odd.l < 0 || even.l < 0 || odd.r > W || even.r > W) return null;
   const r1 = (v) => Math.round(v * 10) / 10;
-  return { W: r1(W), H: r1(H), odd: { l: r1(odd.l), r: r1(odd.r) }, even: { l: r1(even.l), r: r1(even.r) } };
+  const res = { W: r1(W), H: r1(H), odd: { l: r1(odd.l), r: r1(odd.r) }, even: { l: r1(even.l), r: r1(even.r) }, body: r1(body) };
+  // the text's top and bottom on these pages (a title set large, the footnotes in; the running head and foot — a page
+  // number, the journal's name — left out): the pages may be cut to them, with a little room round the letters
+  let t = Infinity, b = -Infinity;
+  for (const p of same) { const v = textBounds(p, st); if (v) { t = Math.min(t, v.t); b = Math.max(b, v.b); } }
+  const room = Math.max(4, body * 0.6);
+  if (b > t && b - t > H * 0.35) { res.t = r1(Math.max(0, t - room)); res.b = r1(Math.min(H, b + room)); }
+  return res;
+}
+// one page's text from top to bottom, without its running head and foot (null: too little text to say)
+export function textBounds(page, stats) {
+  if (!page || !page.items || !(page.H > 0)) return null;
+  const st = stats && stats.bodySize ? stats : docStats([page]);
+  const ls = layout(page, st).all.filter((L) => !L.head && !L.foot && L.text.replace(/\s/g, '').length >= 1 && L.bot > L.top);
+  if (ls.length < 3) return null;
+  return { t: Math.min(...ls.map((L) => L.top)), b: Math.max(...ls.map((L) => L.bot)) };
 }
 
 // ---------------------------------------------------------------- footnotes
@@ -751,6 +770,493 @@ export function pageText(page, stats) {
   } catch (e) {
     return '';
   }
+}
+
+// The letters of pageText, item by item: [k, a, b] for page.items[k].s.slice(a, b), in pageText's order (whitespace aside,
+// the same letters: no running head or foot, no raised note markers, a word broken at a line's end joined as pageText joins
+// it). The reader paints 찾기's hits from it, so a hit counted in pageText is the hit shown, and only it.
+export function pageTextParts(page, stats) {
+  try {
+    const lay = layout(page, stats);
+    const body = lay.body;
+    const out = [], notes = [];
+    const push = (to, lines) => {
+      let para = [];
+      const flush = () => {
+        para.forEach((L, i) => {
+          const segs = L.items.filter((it) => it.s.trim()).map((it) => [it.k, 0, it.s.length]);
+          const next = para[i + 1];
+          // (joinLines: 'consti-' + 'tution' → 'constitution' — the hyphen at the end of this line dropped)
+          if (next && segs.length && /[A-Za-z]-$/.test(L.text) && /^[a-z]/.test(next.text) && !KEEP_HYPHEN.test(L.text)) {
+            const last = segs[segs.length - 1], s = page.items[last[0]].s, j = s.trimEnd().length - 1;
+            if (s[j] === '-') { segs.pop(); if (j > 0) segs.push([last[0], 0, j]); if (j + 1 < s.length) segs.push([last[0], j + 1, s.length]); }
+          }
+          to.push(...segs);
+        });
+        para = [];
+      };
+      return { para, flush, add: (L) => para.push(L) };
+    };
+    for (const col of lay.cols) {
+      const block = noteBlock(col, body);
+      const blockTop = block ? block[0].top : Infinity;
+      const lines = col.filter((L) => !L.head && !L.foot && L.base < blockTop);
+      const left = lines.length ? Math.min(...lines.map((L) => L.x0)) : 0;
+      const right = lines.length ? Math.max(...lines.map((L) => L.x1)) : 0;
+      let P = push(out, lines);
+      for (let i = 0; i < lines.length; i++) {
+        const L = lines[i], prev = lines[i - 1];
+        if (prev && (prev.x1 < right - body * 2 || L.x0 > left + body * 0.8 || L.top - prev.bot > body * 1.2)) { P.flush(); P = push(out, lines); }
+        P.add(L);
+      }
+      P.flush();
+      if (block) {
+        let N = push(notes, block), n = 0;
+        for (const L of block) {
+          if (n && (noteStart(L, body) || SYMBOL_START.test(L.text))) { N.flush(); N = push(notes, block); n = 0; }
+          N.add(L); n++;
+        }
+        N.flush();
+      }
+    }
+    return out.concat(notes);
+  } catch (e) {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------- reading view (읽기 화면)
+// The paper set again as text for a screen: each page's lines in reading order — two columns found even under a title, an
+// abstract or notes set across the page — as headings, paragraphs and the page's own notes, with every letter of the page's
+// text in exactly one place (a running head or foot, a stamp up the margin: beside the page's marker). Conservative about
+// order, honest about doubt: what it cannot be sure of is counted, and the reader says so when it is much.
+//   flow(pages, stats?) -> { pages: [{ n, blocks, aside, chars, placed, unsure, why }], conf: { score, low, cols, why }, chars, placed }
+//     block = { t: 'h1'|'h2'|'h3'|'p'|'small'|'row'|'note', no?, cont?, open?, y, lines: [[run…]] }
+//     run   = [k, a, b, sep, flag]: page.items[k].s.slice(a, b), after sep ('' or ' '); flag 's' a raised marker,
+//             'h' the last letter is a hyphen that only broke the word at a line's end (shown without it)
+//     aside = [{ kind: 'head'|'foot'|'side', runs }]   (an item with rot: true is set across or up the page)
+// Line breaks inside Korean words (HWP breaks a line between any two letters): what never starts a word is joined — a lone
+// particle (을, 를, 의, 도 …), an ending (으며, 므로, 다는, 다고, 켰 …), what never stands alone (으로, 적인, 뿐), a noun made a
+// verb (구별|하여, 필요|한, 완결|된); then the paper's own words decide — the two halves seen as one word elsewhere in it and
+// not as two, the break is closed; a half that is no word of the paper's and looks like none (창조|주와, 위험배|분을) is joined;
+// a word's own ending (한다, 결정은) keeps the space; with no evidence, a space (checked on a paper set with letters broken
+// anywhere, t2colb, and by hand on four KCI papers: p8, p9, p10, p12).
+const LONE_PARTICLE = /^[은는을를의에와과로께며도서고지써들적]$/;
+const BOUND = /^(?:으로|에서|에게|까지|부터|보다|처럼|만큼|로서|로써|이라는|이라고|에는|에도|와의|과의|이다|이며|이고|적인|적으로|적이|들이|들은|들을|들의|들에|뿐)/;
+// (endings and particles that never start a word, whatever the paper's own words say)
+const ENDING = /^(?:으며|으나|으면|으므로|으니|으려|으로써|으로서|으로부터|으로의|으로는|으로도|므로|다는|다고|다면|다거나|다든지|더라도|는데|는지|는바|는가|라는|라고|라도|려는|려고|려면|면서|였다|였으|였던|였고|였는|었다|었으|었던|었고|었는|았다|았으|았던|았고|겠다|겠으|켰|졌다|졌으|졌던|졌고|졌는|졌음|에서의|에서는|에서도|에게는|에게도|에만|에의|로부터|로는|로도|로의|와는|과는|이나|이란|이라|이든|이었|이므로|이지만|인데|인바|인지|인가|입니다|까지|마저|조차|만을|만이|만으로|만의|뿐이|뿐만|지만|서는|서도|서의|야말로|이야말로)/;
+// (a noun made a verb: the forms of 하다, 되다, 시키다 that follow one — 하나, 하자, 한국, 할인, 함께, 해석 are words)
+const VERB = /^(?:하(?:여|였|고|는|다|지|게|면|며|기|도록|려|거나|더라도|던|듯|든|니|되|므로|겠|시)|했|한(?:다[가-힣]*)?$|할(?:지[가-힣]*|수록)?$|함(?:$|으로|에|을|이|은|과|도)|해(?:$|야|서|왔|졌|진다|볼)|되|된(?:$|다)|될(?:$|지)|됨(?:$|으로|에|을|이|은|과)|됐|시키|시켰|시킨|시킬|시킴)/;
+// (one letter that is a word by itself: nothing is joined to it for being one letter)
+const ONE = /^[제각본동전총현타당몇새첫옛맨양단약수및또더덜꼭잘못안왜곧즉그이저한두세네것바때등중내외간후위뒤앞옆밖속끝큰좀법점]$/;
+const ONE_NOUN = /^[그이저수것바때등중내외간후전위뒤앞옆밖속끝법점]$/;   // (… and takes a particle: 그가, 수는, 점을)
+const PART1 = /^[은는이가을를의에도로와과만서고며]$/;
+const DE_NOUN = /^\s*(?:필요|있어|그치|기여|도움|목적|중요|유용|의의|한계|불과|사용|이용|쓰|걸리|드는|소요|초점|어려움|문제|적합|충분|주력|힘|노력|집중|이바지|장애|지장)/;   // (하는 데 필요한: the place, not the ending -는데)
+// (a verb's or a particle's last letter: what ends so is a word whole, not the front half of one)
+const NOT_STEM = /[한된인은는던진른운난킨온본긴할될을를일질릴날볼울길킬줄다에며이가의도로와과고서게지면]$/;
+const PARTICLE_END = /들?(?:은|는|이|가|을|를|의|에|와|과|도|로|만|으로|에서|에게|이다|이며|이고|에는|에도)$/;
+const ADNOMINAL = /[한된인은는던진른운난킨온본긴할될을를일질릴날볼울길킬줄]$/;   // (…한|이 사건: the letter a verb ends in before a noun)
+const NOT_NOUN2 = /^(?:라고|그가|이가|내가|그의|그도|그로|이로|이도|별로|서로|바로|따로|주로|대로|때로|새로|하고|않고|있고|없고|되고|이고|또는|혹은)$/;
+const hasFinal = (ch) => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 11172 && c % 28 !== 0; };
+const finalOf = (ch) => { const c = ch.charCodeAt(0) - 0xAC00; return c >= 0 && c < 11172 ? c % 28 : 0; };
+const WORD_END = /[다은는을를에며]$/;   // (the letters a Korean word ends in, and almost never a noun: not 의 — 합의, 동의 —, 이, 가, 도, 과, 지 …)
+const nonWs = (s) => s.replace(/\s/g, '').length;
+
+// a gutter between two columns, robust to a title, an abstract or notes set across the page: the line x (near the middle)
+// the fewest bands of body text cross, valid when on enough bands text stands on both sides of it with a gutter's gap
+function flowGutter(items, W, body) {
+  const bi = items.filter((it) => it.h > body * 0.75 && it.h < body * 1.3);
+  if (bi.length < 12) return null;
+  const band = body * 0.9, bands = new Map();
+  for (const it of bi) { const b = Math.round(it.y / band); (bands.get(b) || bands.set(b, []).get(b)).push(it); }
+  if (bands.size < 8) return null;
+  const lo = Math.round(W * 0.3), hi = Math.round(W * 0.7);
+  let best = null;
+  for (let x = lo; x <= hi; x += 1) {
+    let cross = 0;
+    for (const its of bands.values()) if (its.some((it) => it.x < x - 0.5 && it.x + it.w > x + 0.5)) cross++;
+    if (!best || cross < best.cross) best = { x, cross, x0: x, x1: x };
+    else if (cross === best.cross && x === best.x1 + 1) { best.x1 = x; best.x = (best.x0 + best.x1) / 2; }
+  }
+  const x = best.x;
+  let split = 0; const gaps = [];
+  let lc = 0, rc = 0;
+  for (const its of bands.values()) {
+    if (its.some((it) => it.x < x - 0.5 && it.x + it.w > x + 0.5)) continue;
+    const L = its.filter((it) => it.x + it.w <= x + 0.5), R = its.filter((it) => it.x >= x - 0.5);
+    for (const it of L) lc += it.s.length; for (const it of R) rc += it.s.length;
+    if (L.length && R.length) { split++; gaps.push(Math.min(...R.map((it) => it.x)) - Math.max(...L.map((it) => it.x + it.w))); }
+  }
+  if (split < 6 || split < (split + best.cross) * 0.35) return null;
+  if (median(gaps) < body * 1.0 || lc < (lc + rc) * 0.2 || rc < (lc + rc) * 0.2) return null;
+  return { x, cross: best.cross, split };
+}
+
+// the text's size: the commonest — or, in a paper whose notes outweigh its text, the larger size nearly as common (notes are
+// set smaller than the text, never larger); and the font most of it is set in
+function flowBody(ps, st) {
+  const acc = new Map(), fonts = new Map();
+  const pick = ps.length <= 40 ? ps : Array.from({ length: 40 }, (_, i) => ps[Math.floor((i + 0.5) * ps.length / 40)]);
+  for (const p of pick) for (const it of usable(p.items)) { const k = Math.round(it.h * 4) / 4; acc.set(k, (acc.get(k) || 0) + nonWs(it.s)); }
+  let s1 = 0, w1 = -1;
+  for (const [k, w] of acc) if (w > w1) { w1 = w; s1 = k; }
+  let body = s1;
+  for (const [k, w] of acc) if (k > body && k <= s1 * 1.5 && w >= w1 * 0.5 && k >= s1 * 1.08) body = k;
+  if (body !== s1) {
+    for (const p of pick) for (const it of usable(p.items)) if (Math.abs(it.h - body) < body * 0.08) fonts.set(it.f, (fonts.get(it.f) || 0) + it.s.length);
+    let f = '', c = -1; for (const [k, n] of fonts) if (n > c) { c = n; f = k; }
+    st.bodyFont = f;
+  }
+  return body || st.bodySize || 10;
+}
+
+function headFoot(all, H, body, lead) {
+  const byBase = all.slice().sort((a, b) => a.base - b.base);
+  const head = new Set(), foot = new Set();
+  for (let i = 0; i < Math.min(2, byBase.length); i++) {
+    const L = byBase[i], next = byBase[i + 1];
+    const gapNext = next ? next.top - L.bot : Infinity;
+    const isHead = L.base < H * 0.14 && L.text.length < 90 && (isPageNo(L.text)
+      || (L.h < body * 0.97 && gapNext > lead * 0.5)
+      || (gapNext > lead * 1.6 && L.text.length < 50 && L.h <= body * 1.02));
+    if (isHead) head.add(L); else break;
+  }
+  for (let i = byBase.length - 1; i >= Math.max(0, byBase.length - 2); i--) {
+    const L = byBase[i], prev = byBase[i - 1];
+    if (head.has(L)) break;
+    if (L.base > H * 0.86 && L.text.length < 90 && (isPageNo(L.text) || (!prev || L.top - prev.bot > lead * 0.9) && L.h <= body * 1.05)) foot.add(L); else break;
+  }
+  return { head, foot };
+}
+
+// a line's runs, left to right: its items and its raised markers, a space where the page leaves one
+function lineRuns(L, page) {
+  const parts = L.items.map((it) => [it, '']).concat(L.sups.map((it) => [it, 's'])).sort((a, b) => a[0].x - b[0].x);
+  const runs = [];
+  let prev = null, prevS = '';
+  for (const [it, flag] of parts) {
+    const s = page.items[it.k].s, a = s.length - s.trimStart().length, b = s.trimEnd().length;
+    if (b <= a) continue;
+    let sep = '';
+    if (prev) {
+      const gap = it.x - (prev.x + prev.w);
+      if (gap > 0.18 * Math.min(prev.h, it.h) || /\s$/.test(prevS) || /^\s/.test(s)) sep = ' ';
+      if (flag === 's' && gap < 0.35 * it.h) sep = '';
+    }
+    runs.push([it.k, a, b, sep, flag]);
+    prev = it; prevS = s;
+  }
+  return runs;
+}
+
+// the notes at the foot of a stream of lines: its last lines set small, from the first that starts a note (a number, a
+// symbol) — lines before that one, in the same small block, carry on a note from before. null: none.
+function noteTail(lines, body) {
+  let i = lines.length;
+  while (i > 0) {
+    const L = lines[i - 1];
+    if (!(L.h <= body * 0.92 && L.h >= body * 0.45)) break;
+    if (i < lines.length) {
+      const below = lines[i], gap = below.top - L.bot, step = below.base - L.base;
+      if (gap > Math.max(below.h, L.h) * 2.2 || step > Math.max(below.h, L.h) * 3.2) break;
+    }
+    i--;
+  }
+  if (i >= lines.length) return null;
+  const block = lines.slice(i);
+  // (a note's number on a line of its own, '10)', the note's words on the next: a start too)
+  const starts = block.map((L) => (SYMBOL_START.test(L.text) ? { symbol: true, no: null } : noteStart(L, body) || (/^\d{1,4}\)$/.test(L.text.trim()) ? { no: parseInt(L.text, 10), kind: 'alone' } : null)));
+  const first = starts.findIndex(Boolean);
+  if (first < 0) return null;
+  return { at: i, block, starts, first };
+}
+
+const isHead = (L, ctx) => {
+  const t = L.text.trim(), body = ctx.body;
+  if (!t) return null;
+  if (L.h >= body * 1.15 && nonWs(t) >= 1 && t.length <= 160) return L.h >= body * 1.45 ? 'h1' : 'h2';
+  const kind = headingKind(t);
+  if (!kind || /다\.$|[,;]$/.test(t) || t.length > 70) return null;
+  const bold = ctx.font && L.font && L.font !== ctx.font && Math.abs(L.h - body) < body * 0.15;
+  const short = L.x1 < ctx.right - body * 2;
+  const spaced = !ctx.prev || L.top - ctx.prev.bot >= ctx.lead * 0.55 || ctx.prev.sbEnd;
+  if (!(bold || (short && spaced))) return null;
+  // (a list of the same kind close under it — a printed 목차 box, Ⅰ. Ⅱ. Ⅲ. one under another — is no heading)
+  if (!bold && ctx.next && !ctx.next.sb && headingKind(ctx.next.text) === kind && ctx.next.top - L.bot < ctx.lead * 0.5) return null;
+  return kind === 'roman' || kind === 'chapter' || kind === 'special' ? 'h2' : 'h3';
+};
+
+function flowPage(page, st) {
+  const W = page.W || 600, H = page.H || 800;
+  const ok = usable(page.items), okK = new Set(ok.map((it) => it.k));
+  const aside = [], out = { n: page.n, blocks: [], aside, chars: 0, placed: 0, unsure: 0, why: [], cols: 1 };
+  (page.items || []).forEach((it, k) => { if (it && typeof it.s === 'string') out.chars += nonWs(it.s); });
+  // (text set across or up the page, and items too odd to place — no size, no place: beside the marker, as they read)
+  const odd = (page.items || []).map((it, k) => [it, k]).filter(([it, k]) => it && typeof it.s === 'string' && it.s.trim() && (!okK.has(k) || it.rot));
+  const items = ok.filter((it) => !page.items[it.k].rot);
+  if (!items.length) {
+    if (odd.length) aside.push({ kind: 'side', runs: odd.map(([it, k], i) => [k, 0, it.s.length, i ? ' ' : '', '']) });
+    out.placed = out.chars; return out;
+  }
+  const body = (st && st.bodySize) || dominantSize(items) || 10, lead = (st && st.lineGap) || body * 1.6;
+  const g = flowGutter(items, W, body);
+  const streams = [];
+  if (!g) streams.push(buildLines(items));
+  else {
+    out.cols = 2;
+    const crosses = (it) => it.x < g.x - 0.5 && it.x + it.w > g.x + 0.5;
+    const segs = [];
+    for (const R of buildLines(items)) {
+      const span = R.items.some(crosses);
+      let cur = segs[segs.length - 1];
+      if (!cur || cur.span !== span) segs.push(cur = { span, items: [], rows: 0 });
+      cur.items.push(...R.items, ...R.sups);
+      if (Math.abs(R.h - body) < body * 0.2) cur.rows++;
+    }
+    const twoCol = (s) => s && !s.span && s.rows >= 3;
+    // (a band across the page between two of two columns — a heading or a figure's caption set across — leaves their order in doubt)
+    segs.forEach((s, i) => {
+      if (s.span) { streams.push(buildLines(s.items)); if (twoCol(segs[i - 1]) && twoCol(segs[i + 1])) { s.mid = true; out.why.push('across'); } return; }
+      const L = s.items.filter((it) => it.x + it.w / 2 < g.x), R = s.items.filter((it) => it.x + it.w / 2 >= g.x);
+      if (L.length) streams.push(buildLines(L));
+      if (R.length) streams.push(buildLines(R));
+      if (i > 0 && segs[i - 1].mid) out.unsure += s.items.reduce((n, it) => n + nonWs(it.s), 0);
+    });
+  }
+  const all = [].concat(...streams);
+  const { head, foot } = headFoot(all, H, body, lead);
+  for (const L of all) if (head.has(L) || foot.has(L)) aside.push({ kind: head.has(L) ? 'head' : 'foot', y: L.top, runs: lineRuns(L, page) });
+  aside.sort((a, b) => (a.kind === 'foot') - (b.kind === 'foot') || a.y - b.y);
+  if (odd.length) aside.push({ kind: 'side', runs: odd.map(([it, k], i) => [k, 0, it.s.length, i ? ' ' : '', '']) });
+  // lines that lie over one another (text printed over text): their order cannot be read
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    const a = all[i], b = all[j];
+    if (head.has(a) || head.has(b) || foot.has(a) || foot.has(b)) continue;
+    const ov = Math.min(a.bot, b.bot) - Math.max(a.top, b.top), ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+    if (ov > 0.45 * Math.min(a.h, b.h) && ox > Math.min(a.h, b.h) && Math.abs(a.base - b.base) > 0.25 * Math.min(a.h, b.h)) { a.over = b.over = true; }
+  }
+  for (const L of all) if (L.over) out.unsure += nonWs(L.text);
+  if (all.some((L) => L.over)) out.why.push('overlap');
+  // one page laid out as one column though two seem to stand side by side (a wide gap down its middle on many lines)
+  if (!g) {
+    const mid = all.filter((L) => !head.has(L) && !foot.has(L) && Math.abs(L.h - body) < body * 0.2 && L.items.length > 1);
+    const gappy = mid.filter((L) => L.items.some((it, i) => i && it.x - (L.items[i - 1].x + L.items[i - 1].w) > body * 1.2 && it.x > W * 0.3 && it.x < W * 0.72));
+    if (mid.length >= 8 && gappy.length >= mid.length * 0.3) { out.unsure += gappy.reduce((n, L) => n + nonWs(L.text), 0); out.why.push('columns?'); }
+  }
+  // the body: each stream's lines, the notes at its foot apart
+  const bodyLines = [], notes = [];
+  for (const s of streams) {
+    const lines = s.filter((L) => !head.has(L) && !foot.has(L));
+    if (!lines.length) continue;
+    const left = Math.min(...lines.map((L) => L.x0)), right = Math.max(...lines.map((L) => L.x1));
+    let tail = noteTail(lines, body);
+    // notes need body text above them on the page
+    if (tail && !bodyLines.concat(lines.slice(0, tail.at)).some((L) => L.h > body * 0.92)) tail = null;
+    const main = tail ? lines.slice(0, tail.at) : lines;
+    main.forEach((L, i) => { L.left = left; L.right = right; L.sb = i === 0; bodyLines.push(L); });
+    if (main.length) main[main.length - 1].sbEnd = true;
+    if (tail) notes.push({ tail, left, right });
+  }
+  // headings, then paragraphs
+  const ctx = { body, lead, font: st && st.bodyFont, right: 0, prev: null };
+  let blk = null;
+  const push = (t, L) => { blk = { t, y: L.top, lines: [] }; out.blocks.push(blk); };
+  for (let i = 0; i < bodyLines.length; i++) {
+    const L = bodyLines[i], prev = bodyLines[i - 1];
+    ctx.right = L.right; ctx.prev = prev && !L.sb ? prev : null; ctx.next = bodyLines[i + 1] || null;
+    const h = isHead(L, ctx);
+    const runs = lineRuns(L, page);
+    if (!runs.length) continue;
+    const size = Math.abs(L.h - body) <= body * 0.12 ? 'p' : L.h < body ? 'small' : 'p';
+    const gaps = L.items.filter((it, j) => j && it.x - (L.items[j - 1].x + L.items[j - 1].w) > body * 1.6).length;
+    const t = h || (gaps >= 2 ? 'row' : size);
+    let fresh = !blk || t !== blk.t || t === 'row' || (h && blk.t !== h);
+    if (!fresh && h) {   // one heading over two lines: the same size, close below
+      fresh = !(prev && Math.abs(prev.h - L.h) < body * 0.08 && L.top - prev.bot < L.h * 1.2);
+    } else if (!fresh && prev) {
+      if (L.sb) fresh = prev.x1 < prev.right - body * 2 || L.x0 > L.left + body * 0.5;
+      else fresh = prev.x1 < prev.right - body * 2 || L.x0 > prev.x0 + body * 0.8 || (L.x0 < prev.x0 - body * 0.8 && blk.lines.length >= 2)
+        || L.top - prev.bot > body * 1.2 || Math.abs(L.h - prev.h) > body * 0.15;
+    }
+    if (fresh) push(t, L);
+    blk.lines.push(runs);
+    if (!blk.firstLine) blk.firstLine = L;
+    blk.lastLine = L;
+  }
+  // the notes: each from its start to the next
+  for (const { tail } of notes) {
+    let cur = null;
+    tail.block.forEach((L, j) => {
+      const s = tail.starts[j];
+      const runs = lineRuns(L, page);
+      if (!runs.length) return;
+      if (!cur || (j >= tail.first && s)) { cur = { t: 'note', no: s && !s.symbol && j >= tail.first ? s.no : null, sym: !!(s && s.symbol), cont: j < tail.first, y: L.top, lines: [] }; out.blocks.push(cur); }
+      cur.lines.push(runs);
+    });
+  }
+  // the page's markers and notes: numbers pointed to and numbers given
+  const refs = new Set(), given = new Set();
+  for (const b of out.blocks) {
+    if (b.t === 'note') { if (b.no != null) given.add(b.no); continue; }
+    for (const ln of b.lines) for (const r of ln) if (r[4] === 's') { const m = /^(\d{1,4})\)?$/.exec(page.items[r[0]].s.slice(r[1], r[2]).trim()); if (m) refs.add(+m[1]); }
+  }
+  out.refs = refs.size; out.notes = given.size;
+  if (given.size || refs.size) {
+    const miss = [...refs].filter((n) => !given.has(n)).length + [...given].filter((n) => !refs.has(n)).length;
+    out.noteMiss = miss;
+    if (miss > Math.max(1, (refs.size + given.size) * 0.25)) {
+      out.why.push('notes');
+      for (const b of out.blocks) if (b.t === 'note') for (const ln of b.lines) for (const r of ln) out.unsure += nonWs(page.items[r[0]].s.slice(r[1], r[2])) * 0.5;
+    }
+  }
+  for (const b of out.blocks) if (b.t === 'row') out.unsure += b.lines.flat().reduce((n, r) => n + nonWs(page.items[r[0]].s.slice(r[1], r[2])), 0) * 0.3;
+  out.placed = 0;
+  const seen = new Set();
+  const take = (runs) => { for (const r of runs) { out.placed += nonWs(page.items[r[0]].s.slice(r[1], r[2])); seen.add(r[0]); } };
+  for (const b of out.blocks) for (const ln of b.lines) take(ln);
+  for (const a of aside) take(a.runs);
+  out.lastBody = [...out.blocks].reverse().find((b) => b.t !== 'note') || null;
+  out.firstBody = out.blocks.find((b) => b.t !== 'note') || null;
+  return out;
+}
+
+export function flow(pages, stats) {
+  const ps = (pages || []).filter((p) => p && p.items);
+  const st = { ...(stats && stats.bodySize ? stats : docStats(ps)) };
+  st.bodySize = flowBody(ps, st);
+  const body = st.bodySize || 10;
+  const fp = ps.map((p) => { try { return flowPage(p, st); } catch (e) { const r = { n: p.n, blocks: [], aside: [{ kind: 'side', runs: p.items.map((it, k) => [k, 0, it.s.length, k ? ' ' : '', '']).filter((r) => p.items[r[0]].s.trim()) }], chars: 0, placed: 0, unsure: 0, why: ['error'] }; p.items.forEach((it) => { r.chars += nonWs(it.s || ''); }); r.placed = r.chars; r.unsure = r.chars; return r; } });
+  // the paper's own words (inside lines only: a line's first and last are the ones in question)
+  // (a token's Hangul runs: 존엄성’을, 책임(責任)을, ‘위험’이라는 — the first is a word if the token or a bracket opens with it)
+  const words = new Map(), wins = new Map(), starts = new Set(), ends = new Set();
+  const add = (m, k) => m.set(k, (m.get(k) || 0) + 1);
+  const byN = new Map(ps.map((p, i) => [p.n, i]));
+  for (const f of fp) {
+    const pg = ps[byN.get(f.n)];
+    for (const b of f.blocks) for (const ln of b.lines) {
+      const toks = ln.map((r) => r[3] + pg.items[r[0]].s.slice(r[1], r[2])).join('').split(/\s+/).filter(Boolean).slice(1, -1);
+      for (const t of toks) {
+        const re = /[가-힣]+/g;
+        let m;
+        while ((m = re.exec(t))) {
+          const core = m[0], i0 = m.index, i1 = i0 + core.length;
+          const opens = i0 === 0 || /^[(\[「『“‘"'<〈《]+$/.test(t.slice(0, i0)), closes = i1 === t.length || !/[가-힣]/.test(t.slice(i1));
+          if (opens && (closes || core.length >= 2)) add(words, core);
+          if (opens && core.length >= 2) starts.add(core.slice(0, 2));
+          if (closes && core.length >= 2) ends.add(core.slice(-2));
+          for (let i = 0; i < core.length - 1; i++) { add(wins, core.slice(i, i + 2)); if (i < core.length - 2) add(wins, core.slice(i, i + 3)); }
+        }
+      }
+    }
+  }
+  // each break between two Hangul letters: 'join', 'space' or null (no evidence). lt, ft: the tokens that meet; rest: the
+  // line after ft
+  let jr = '';   // (the rule that decided, for st.debug)
+  const R = (v, why) => { jr = why; return v; };
+  const judge = (lt, ft, rest) => {
+    const a = (/[가-힣]+$/.exec(lt) || [''])[0], b = (/^[가-힣]+/.exec(ft) || [''])[0];
+    if (!a || !b) return R('space', 'none');
+    const al = a[a.length - 1], wa = words.get(a) || 0, wb = words.get(b) || 0;
+    const lone = b.length === 1 && !/[가-힣]/.test(ft.slice(1));   // (the letter and at most a mark after it)
+    if (lone) {
+      if (LONE_PARTICLE.test(b)) return R('join', 'lone');
+      if (b === '가') return R(hasFinal(al) ? 'space' : 'join', 'ga');
+      if (b === '이') {   // (입법권|이, 경향성|이 — and 관한|이 사건)
+        if (!hasFinal(al) || WORD_END.test(a)) return R('space', 'i');
+        if (ADNOMINAL.test(a) && !(words.get(a + '을') || words.get(a + '은') || words.get(a + '의') || words.get(a + '에'))) return R('space', 'i');
+        return R('join', 'i');
+      }
+      if (b === '만') return R(/^\s*\d/.test(rest) ? 'space' : 'join', 'man');
+      if (b === '데' && (/^데,/.test(ft) || al === '인' || (al === '는' && !DE_NOUN.test(rest)))) return R('join', 'de');
+      if (b === '나' && /[이거으었였겠았했러하]$/.test(a)) return R('join', 'na');
+      if (b === '다' && (/^다[.,!?)」』”’]/.test(ft) || ft === '다')) return R('join', 'da');   // (…이|다. — a sentence's last letter alone)
+      if (b === '상' && !NOT_STEM.test(a)) return R('join', 'sang');   // (사실|상, 헌법|상)
+      if (/^[수것바때등중및]$/.test(b)) return R('space', 'dep');
+    }
+    if (ENDING.test(b)) return R('join', 'ending');
+    if (b[0] === '뿐') return R(finalOf(al) === 8 ? 'space' : 'join', 'ppun');   // (민법|뿐만 — 할 뿐)
+    if (/^[이그저]$/.test(a) && /^것/.test(b)) return R('join', 'igeot');
+    if (/^들(?:이|은|을|의|에|과|도|로|만|에게|에서)/.test(b) && !NOT_STEM.test(a)) return R('join', 'deul');   // (제자|들을 — 강의를 들을)
+    if (!wb && BOUND.test(b)) return R('join', 'bound');   // (…구속|으로, 지속|적인: what never stands alone)
+    if (a.length === 1 && PART1.test(a) && /[^가-힣(\[「『“‘<〈《]$/.test(lt.slice(0, -1))) return R('space', 'quoted');   // (‘…’는|법격언, (Aquinas)에|의해서: the particle of a word in quotes)
+    if (VERB.test(b) && !/(?:고자|도록|야|려|려고)$/.test(a)) {   // (구별|하여, 검토|된다, 필요|한: a noun made a verb — not 증거가|하는, 이를|하고, 하여야|한다)
+      const be = /^[되된될됨됐]/.test(b);
+      if (!(be ? /[다은는을를에이가게로도며서와과면]$/ : /[다은는을를에게며서와과면]$/).test(a)) {
+        if (!/[이가의지도로고]$/.test(a)) return R('join', 'verb');
+        // (평가|하고, 논의|되는, 유지|하는 — 그가|하는: a noun of two letters, or one whose last two are a word of the paper's)
+        if (a.length === 2 ? !NOT_NOUN2.test(a) : a.length > 2 && (words.get(a.slice(-2)) || 0) > 0 && !NOT_NOUN2.test(a.slice(-2))) return R('join', 'verb2');
+      }
+    }
+    // the paper's own words: the letters at the break seen inside a word (not where a particle only follows a word:
+    // 국가가|보상 is no 가보상, 위험|이러한 no 위험이)
+    const sB = b.length >= 2 && starts.has(b.slice(0, 2)), sA = a.length >= 2 && ends.has(a.slice(-2));
+    let gl = 0;
+    if (b.length >= 2 && !(a.length >= 2 && PART1.test(al) && words.has(a.slice(0, -1)) && (wb || sB))) gl += wins.get(al + b.slice(0, 2)) || 0;
+    if (a.length >= 2 && !(b.length >= 2 && PART1.test(b[0]) && sB)) gl += wins.get(a.slice(-2) + b[0]) || 0;
+    if (a.length === 1 && b.length === 1) gl += wins.get(a + b) || 0;
+    if (gl > 0 && (!wa || !wb)) return R('join', 'seen');
+    if (gl && wa && wb) return R(gl > Math.min(wa, wb) ? 'join' : 'space', 'seen2');
+    // a half that is no word of the paper's and starts like none of them
+    if (!wb && !sB && b.length >= 2) {
+      const stem = b.replace(PARTICLE_END, '');   // (one letter and its particle, after what is no word's end: 창조|주와, 위험배|분을, 형집|행에)
+      if (stem.length === 1 && stem !== b && !ONE_NOUN.test(stem) && !PART1.test(stem) && !NOT_STEM.test(a)) return R('join', 'stem1');
+      if (a.length === 1 && (!ONE.test(a) || (wins.get(a + b[0]) || 0) > 0)) return R('join', 'one');   // (일|반국민이, 세|속사회의, 법|리가)
+    }
+    if (!gl && wa && wb) return R('space', 'words');
+    // (not 제809조|제1항 — the letter is no word's front half — nor 정도의|반: a word follows 의)
+    if ((a.length === 1 && !wa && !ONE.test(a) && /^[(\[「『“‘"'<〈《]*$/.test(lt.slice(0, -1))) || (b.length === 1 && !wb && !ONE.test(b) && !(al === '의' && a.length >= 2))) return R('join', 'letter');   // (one letter the paper never uses as a word: 구|태여, 엄|밀히)
+    if (!gl && WORD_END.test(a)) return R('space', 'end');   // (a word's own ending: 한다, 결정은, 사건마다 …)
+    return R(null, '');
+  };
+  // every line break inside a block (and a block carried over from the column or page before): its letters' meeting
+  const breaks = [];
+  const lastTok = (txt) => { const m = /(\S+)\s*$/.exec(txt); return m ? m[1] : ''; };
+  const firstTok = (txt) => { const m = /^\s*(\S+)/.exec(txt); return m ? m[1] : ''; };
+  let prevBody = null, prevPg = null;
+  fp.forEach((f) => {
+    const pg = ps[byN.get(f.n)];
+    for (const b of f.blocks) {
+      for (let i = 1; i < b.lines.length; i++) breaks.push({ pg, b, prev: b.lines[i - 1], next: b.lines[i], ppg: pg });
+    }
+    // a paragraph carried over from the page before: its last line full, this page's first line not set in
+    const fb = f.firstBody;
+    if (fb && prevBody && prevBody.t === fb.t && (fb.t === 'p' || fb.t === 'small') && f.blocks.indexOf(fb) === 0) {
+      const last = prevBody.lastLine, first = fb.firstLine;
+      if (last && first && last.x1 >= last.right - body * 2 && first.x0 <= first.left + body * 0.5 && !/[.?!。」』”"]\s*$/.test(last.text)) {
+        fb.cont = true; prevBody.open = true;
+        breaks.push({ pg, b: fb, prev: prevBody.lines[prevBody.lines.length - 1], next: fb.lines[0], ppg: prevPg, cross: true });
+      }
+    }
+    if (f.lastBody) { prevBody = f.lastBody; prevPg = pg; }
+  });
+  // first the sure ones (a hyphen, punctuation); then by the paper's own words; the rest a space
+  let J = 0, S = 0;
+  const pend = [];
+  for (const x of breaks) {
+    const pr = x.prev[x.prev.length - 1], nr = x.next[0];
+    const A = x.ppg.items[pr[0]].s.slice(pr[1], pr[2]), B = x.pg.items[nr[0]].s.slice(nr[1], nr[2]);
+    const lt = lastTok(x.prev.map((r) => r[3] + x.ppg.items[r[0]].s.slice(r[1], r[2])).join('')), ft = firstTok(x.next.map((r, i) => (i ? r[3] : '') + x.pg.items[r[0]].s.slice(r[1], r[2])).join(''));
+    if (/[A-Za-z]-$/.test(A) && /^[a-z]/.test(B) && !KEEP_HYPHEN.test(lt) && pr[4] !== 's') { pr[4] = 'h'; nr[3] = ''; continue; }
+    if (/[A-Za-z]-$/.test(A) && /^[A-Za-z0-9]/.test(B)) { nr[3] = ''; continue; }   // (a compound kept whole: self-executing)
+    if (/^[.,;:!?)\]」』”’]/.test(B) || /[(\[「『“‘]$/.test(A)) { nr[3] = ''; continue; }
+    if (!(/[가-힣]$/.test(A) && /^[가-힣]/.test(B)) || pr[4] === 's') { nr[3] = ' '; continue; }
+    const nl = x.next.map((r, i) => (i ? r[3] : '') + x.pg.items[r[0]].s.slice(r[1], r[2])).join('').replace(/^\s+/, '');
+    const v = judge(lt, ft, nl.slice(ft.length));
+    if (st.debug) st.debug.push(`${lt}|${ft} ${v} ${jr}`);
+    if (v === 'join') { nr[3] = ''; J++; } else if (v === 'space') { nr[3] = ' '; S++; } else pend.push(nr);
+  }
+  // (no evidence either way: a space — what is left after the rules above was, in every paper tried, two words far more often
+  // than one: 인정되고|있지, 두드러진|특성인, 사상으로서|이러한)
+  for (const nr of pend) nr[3] = ' ';
+  // how sure: letters whose place is in doubt, over all the paper's letters
+  let chars = 0, placed = 0, unsure = 0;
+  const why = new Set();
+  for (const f of fp) { chars += f.chars; placed += f.placed; unsure += f.unsure; for (const w of f.why) why.add(w); delete f.firstBody; delete f.lastBody; }
+  for (const f of fp) for (const b of f.blocks) { delete b.last; delete b.lastLine; delete b.firstLine; }
+  const two = fp.filter((f) => f.cols === 2).length, text = fp.filter((f) => f.blocks.length).length;
+  const score = chars ? Math.max(0, 1 - unsure / chars) : 0;
+  const low = !chars || score < 0.93 || placed < chars;
+  return { pages: fp, conf: { score: Math.round(score * 1000) / 1000, low, cols: text ? (two >= text * 0.5 ? 2 : 1) : 0, twoPages: two, why: [...why], joins: J, spaces: S, guessed: pend.length }, chars, placed };
 }
 
 // ---------------------------------------------------------------- clean copy

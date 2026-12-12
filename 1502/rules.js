@@ -9,8 +9,8 @@
    checked against the row asked (its 일련번호, else its ID) before it is shown: a file of another rule is never shown as this
    one. Only the rules in force are kept there: one no longer in force (연혁, 폐지) still opens at 국가법령정보센터. A text read
    is kept here three days and shown offline. */
-import * as store from './store.js?v=43b97e48ed';
-import { linkCases } from './cases.js?v=43b97e48ed';
+import * as store from './store.js?v=f16e7d8674';
+import { linkCases } from './cases.js?v=f16e7d8674';
 
 const REPO = { admrul: 'https://raw.githubusercontent.com/legalize-kr/admrule-kr/main/', ordin: 'https://raw.githubusercontent.com/legalize-kr/ordinance-kr/main/' };
 export const MIRROR = { admrul: 'admrule-kr', ordin: 'ordinance-kr' };

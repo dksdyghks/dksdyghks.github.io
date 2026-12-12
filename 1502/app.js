@@ -1,28 +1,28 @@
 // 책장 — a private PDF library and reader for one owner, on every device.
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
-import * as api from './api.js?v=43b97e48ed';
-import * as store from './store.js?v=43b97e48ed';
-import * as pdfkit from './pdfkit.js?v=43b97e48ed';
-import * as A from './analyze.js?v=43b97e48ed';
-import { Reader, gradeSVG, penDraw, readOrder } from './reader.js?v=43b97e48ed';
-import * as naming from './naming.js?v=43b97e48ed';
-import * as cases from './cases.js?v=43b97e48ed';
-import * as laws from './laws.js?v=43b97e48ed';
-import * as papers from './papers.js?v=43b97e48ed';
-import * as research from './research.js?v=43b97e48ed';
-import * as biblio from './biblio.js?v=43b97e48ed';
-import * as bills from './bills.js?v=43b97e48ed';
-import * as kci from './kci.js?v=43b97e48ed';
-import * as moleg from './moleg.js?v=43b97e48ed';
-import * as rules from './rules.js?v=43b97e48ed';
-import * as precq from './precq.js?v=43b97e48ed';
-import * as kciq from './kciq.js?v=43b97e48ed';
-import * as pfind from './pfind.js?v=43b97e48ed';
-import * as ccnews from './ccnews.js?v=43b97e48ed';
-import * as verify from './verify.js?v=43b97e48ed';
-import * as write from './write.js?v=43b97e48ed';
-import * as bulk from './bulksave.js?v=43b97e48ed';
+import * as api from './api.js?v=f16e7d8674';
+import * as store from './store.js?v=f16e7d8674';
+import * as pdfkit from './pdfkit.js?v=f16e7d8674';
+import * as A from './analyze.js?v=f16e7d8674';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=f16e7d8674';
+import * as naming from './naming.js?v=f16e7d8674';
+import * as cases from './cases.js?v=f16e7d8674';
+import * as laws from './laws.js?v=f16e7d8674';
+import * as papers from './papers.js?v=f16e7d8674';
+import * as research from './research.js?v=f16e7d8674';
+import * as biblio from './biblio.js?v=f16e7d8674';
+import * as bills from './bills.js?v=f16e7d8674';
+import * as kci from './kci.js?v=f16e7d8674';
+import * as moleg from './moleg.js?v=f16e7d8674';
+import * as rules from './rules.js?v=f16e7d8674';
+import * as precq from './precq.js?v=f16e7d8674';
+import * as kciq from './kciq.js?v=f16e7d8674';
+import * as pfind from './pfind.js?v=f16e7d8674';
+import * as ccnews from './ccnews.js?v=f16e7d8674';
+import * as verify from './verify.js?v=f16e7d8674';
+import * as write from './write.js?v=f16e7d8674';
+import * as bulk from './bulksave.js?v=f16e7d8674';
 
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
@@ -114,6 +114,7 @@ async function boot() {
   // at the next switch back to the app)
   api.setReachHandler((ok) => { renderOffline(); if (ok && syncOn) { flushOps(); syncMarksAll(); pushState(); } });
   S.prefs = (await store.get('kv', 'prefs').catch(() => null)) || {};
+  { const up = migratePrefs(S.prefs); if (up) { S.prefs = up; store.put('kv', 'prefs', S.prefs).catch(() => {}); } }   // (once: 여백 맞춤 on by default — reader.js)
   await api.loadToken();
   if (!api.base()) { showSetup(); return; }
   if (!api.hasToken()) { showLogin(); return; }
@@ -3134,7 +3135,7 @@ async function casesView(box, q, live, commit = () => {}) {
     courtSec.insertAdjacentHTML('afterend', lawSec('acrc', '행정심판 재결례 <small>국민권익위 온라인행정심판</small>').replace('<div class="list law-list"></div>', '<div class="aj-wrap" hidden><section data-sec="acrc-in"></section></div>'));
     st.left++;
     const slot = $('[data-sec="acrc"]', box), wrap = $('.aj-wrap', slot), inner = $('[data-sec="acrc-in"]', slot);
-    import('./adjud.js?v=43b97e48ed').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
+    import('./adjud.js?v=f16e7d8674').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
       n = Number(n) || 0;
       if (!live() || !slot.isConnected) { done(0); return; }
       const said = !inner.hidden && !!inner.textContent.trim();   // (rows, or the line on what it could not reach)
@@ -3216,7 +3217,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       casesLink($('.x-cases', box), key ? q : law.full, null, live, law);
       shown();
       // 국회입법조사처's reports that name this law in their titles (the law itself, not its 시행령 or 규칙)
-      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=43b97e48ed').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
+      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=f16e7d8674').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
       if (key !== '헌법') ruleSecs(box, law.full.replace(/\s*(?:시행령|시행규칙)$/, ''), live);
     });
     return;
@@ -5017,7 +5018,7 @@ async function makePdf(f, withMarks) {
   if (withMarks) {
     const list = (await loadMarks(f.id)).filter((m) => !m.del);
     if (list.length) {
-      try { const { buildAnnotatedPdf } = await import('./annot.js?v=43b97e48ed'); out = await buildAnnotatedPdf(out, list); }
+      try { const { buildAnnotatedPdf } = await import('./annot.js?v=f16e7d8674'); out = await buildAnnotatedPdf(out, list); }
       catch (e) {
         // a locked file cannot take annotations: draw its pages with the marks into a new PDF instead
         try { out = await pdfkit.flattenWithMarks(out, list); note = '잠긴 PDF라 쪽을 그림으로 바꿔 표시와 함께 만들었습니다'; }
@@ -5214,7 +5215,7 @@ async function nameFromBand(doc, p1, p2, first, fileName) {
   const band = naming.authorBand(p1); if (!band) return first;
   let mod = null, pg = null;
   try {
-    mod = await import('./ocr.js?v=43b97e48ed');
+    mod = await import('./ocr.js?v=f16e7d8674');
     pg = await doc.getPage(1);
     const vp = pg.getViewport({ scale: 1 });
     const r = await mod.readPage(pg, 'kor');
@@ -5242,7 +5243,7 @@ function ocrQueue(only) {
       for (;;) {
         const f = only ? fileById(only) : liveFiles().find((x) => needsOcr(x) && x.scan <= OCR_AUTO_MAX && !ocrSkip.has(x.id));
         if (!needsOcr(f) || !syncOn || !navigator.onLine) break;
-        mod = mod || await import('./ocr.js?v=43b97e48ed');
+        mod = mod || await import('./ocr.js?v=f16e7d8674');
         let r;
         try { r = await ocrFile(f, mod, !only); }
         catch (e) { if (only) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다'); break; }
@@ -5930,11 +5931,13 @@ function fetchAllMarks(force) {
   })().finally(() => { allMarksP = null; });
   return allMarksP;
 }
+// (the 표시 only: the light orange highlighter is no 표시 — reader.js isMark — so it is not found in 찾기's 'my marks' nor listed
+// in the readable copy of all marks; it stays in each paper's marks, in the backup inside that copy and in a PDF with marks)
 async function allMarks() {   // paper id -> its marks that have words, from this device
   if (marksCache) return marksCache;
   const m = new Map();
   for (const [id, r] of await store.entries('marks').catch(() => [])) {
-    const list = r && r.marks ? r.marks.filter((x) => !x.del && x.text) : [];
+    const list = r && r.marks ? r.marks.filter((x) => isMark(x) && x.text) : [];
     if (list.length) m.set(id, list.sort(readOrder));   // (the reader's own order: line, then left to right)
   }
   return (marksCache = m);
@@ -6006,12 +6009,15 @@ async function exportAllMarks() {
   await fetchAllMarks(true);
   const all = await allMarks();
   const files = liveFiles().filter((f) => all.has(f.id)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-  if (!files.length) { toast('아직 표시가 없습니다'); return; }
+  // (the data inside is every mark, the light orange highlighter too — no 표시, so not in the list: a device that has only
+  // those still gets its file, with the data to bring them back)
+  const full = {};
+  for (const [id, r] of await store.entries('marks').catch(() => [])) if (r && r.marks && r.marks.length) full[id] = r.marks;
+  const kept = Object.values(full).some((l) => l.some((m) => !m.del));
+  if (!files.length && !kept) { toast('아직 표시가 없습니다'); return; }
   const day = new Date().toLocaleDateString('sv-SE');
   const n = files.reduce((s, f) => s + all.get(f.id).length, 0);
   const offs = await printedOffsets(files.map((f) => f.id));
-  const full = {};
-  for (const [id, r] of await store.entries('marks').catch(() => [])) if (r && r.marks && r.marks.length) full[id] = r.marks;
   const data = JSON.stringify({ app: APP_NAME, at: Date.now(), index: S.index, state: S.state, marks: full }).replace(/</g, '\\u003c');
   const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(APP_NAME)} 표시 ${day}</title>
 <style>body{margin:0 auto;max-width:760px;padding:28px 18px 60px;font:16px/1.7 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#1b2433;background:#fff}h1{font-size:22px;margin:0}p.s{color:#5a6578;margin:4px 0 26px}h2{font-size:17px;margin:30px 0 8px;padding-top:14px;border-top:1px solid #e3e7ee}p.j{margin:-6px 0 8px;color:#5a6578;font-size:14px}ol{list-style:none;margin:0;padding:0}li{display:flex;gap:12px;padding:7px 0}.pg{flex:none;width:52px;color:#7b8597;font-size:13px;padding-top:3px}.t{background:linear-gradient(transparent 55%,color-mix(in srgb,var(--c) 55%,transparent) 55%)}.t[data-k=ul]{background:none;text-decoration:underline;text-decoration-color:var(--c);text-decoration-thickness:2px;text-underline-offset:4px}@media print{h2{break-after:avoid}li{break-inside:avoid}}</style></head><body>

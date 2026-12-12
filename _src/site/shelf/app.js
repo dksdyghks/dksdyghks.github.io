@@ -5,7 +5,7 @@ import * as api from './api.js';
 import * as store from './store.js';
 import * as pdfkit from './pdfkit.js';
 import * as A from './analyze.js';
-import { Reader, gradeSVG, penDraw, readOrder } from './reader.js';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js';
 import * as naming from './naming.js';
 import * as cases from './cases.js';
 import * as laws from './laws.js';
@@ -114,6 +114,7 @@ async function boot() {
   // at the next switch back to the app)
   api.setReachHandler((ok) => { renderOffline(); if (ok && syncOn) { flushOps(); syncMarksAll(); pushState(); } });
   S.prefs = (await store.get('kv', 'prefs').catch(() => null)) || {};
+  { const up = migratePrefs(S.prefs); if (up) { S.prefs = up; store.put('kv', 'prefs', S.prefs).catch(() => {}); } }   // (once: 여백 맞춤 on by default — reader.js)
   await api.loadToken();
   if (!api.base()) { showSetup(); return; }
   if (!api.hasToken()) { showLogin(); return; }
@@ -5930,11 +5931,13 @@ function fetchAllMarks(force) {
   })().finally(() => { allMarksP = null; });
   return allMarksP;
 }
+// (the 표시 only: the light orange highlighter is no 표시 — reader.js isMark — so it is not found in 찾기's 'my marks' nor listed
+// in the readable copy of all marks; it stays in each paper's marks, in the backup inside that copy and in a PDF with marks)
 async function allMarks() {   // paper id -> its marks that have words, from this device
   if (marksCache) return marksCache;
   const m = new Map();
   for (const [id, r] of await store.entries('marks').catch(() => [])) {
-    const list = r && r.marks ? r.marks.filter((x) => !x.del && x.text) : [];
+    const list = r && r.marks ? r.marks.filter((x) => isMark(x) && x.text) : [];
     if (list.length) m.set(id, list.sort(readOrder));   // (the reader's own order: line, then left to right)
   }
   return (marksCache = m);
@@ -6006,12 +6009,15 @@ async function exportAllMarks() {
   await fetchAllMarks(true);
   const all = await allMarks();
   const files = liveFiles().filter((f) => all.has(f.id)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-  if (!files.length) { toast('아직 표시가 없습니다'); return; }
+  // (the data inside is every mark, the light orange highlighter too — no 표시, so not in the list: a device that has only
+  // those still gets its file, with the data to bring them back)
+  const full = {};
+  for (const [id, r] of await store.entries('marks').catch(() => [])) if (r && r.marks && r.marks.length) full[id] = r.marks;
+  const kept = Object.values(full).some((l) => l.some((m) => !m.del));
+  if (!files.length && !kept) { toast('아직 표시가 없습니다'); return; }
   const day = new Date().toLocaleDateString('sv-SE');
   const n = files.reduce((s, f) => s + all.get(f.id).length, 0);
   const offs = await printedOffsets(files.map((f) => f.id));
-  const full = {};
-  for (const [id, r] of await store.entries('marks').catch(() => [])) if (r && r.marks && r.marks.length) full[id] = r.marks;
   const data = JSON.stringify({ app: APP_NAME, at: Date.now(), index: S.index, state: S.state, marks: full }).replace(/</g, '\\u003c');
   const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(APP_NAME)} 표시 ${day}</title>
 <style>body{margin:0 auto;max-width:760px;padding:28px 18px 60px;font:16px/1.7 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#1b2433;background:#fff}h1{font-size:22px;margin:0}p.s{color:#5a6578;margin:4px 0 26px}h2{font-size:17px;margin:30px 0 8px;padding-top:14px;border-top:1px solid #e3e7ee}p.j{margin:-6px 0 8px;color:#5a6578;font-size:14px}ol{list-style:none;margin:0;padding:0}li{display:flex;gap:12px;padding:7px 0}.pg{flex:none;width:52px;color:#7b8597;font-size:13px;padding-top:3px}.t{background:linear-gradient(transparent 55%,color-mix(in srgb,var(--c) 55%,transparent) 55%)}.t[data-k=ul]{background:none;text-decoration:underline;text-decoration-color:var(--c);text-decoration-thickness:2px;text-underline-offset:4px}@media print{h2{break-after:avoid}li{break-inside:avoid}}</style></head><body>

@@ -339,10 +339,10 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 .rd-find-list em { font-style: normal; font-weight: 700; color: var(--accent); white-space: nowrap; }
 .rd-body { position: relative; flex: 1; min-height: 0; display: flex; }
 .rd-scroll { flex: 1; min-width: 0; overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; outline: 0; overscroll-behavior: contain; }
-.rd-pages { position: relative; margin: 0 auto; transform-origin: 0 0; }
+.rd-pages { position: relative; margin: 0 auto; transform-origin: 0 0; display: flow-root; }   /* (flow-root: a page drawn up over the gap — 여백 맞춤 cutting its top — never pulls the column up with it) */
 .pg { position: absolute; left: 50%; transform: translateX(-50%); background: #fff; background-size: 100% 100%; background-repeat: no-repeat; box-shadow: 0 1px 3px #0F1A2B33, 0 10px 28px -16px #0F1A2B55; overflow: hidden; }
 .rd-pages .pg { position: relative; margin: 14px auto 0; left: auto; transform: none; }
-.pg-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pg-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }   /* (reader.js places it on the part of the page seen) */
 .pg-detail { position: absolute; display: block; pointer-events: none; }   /* the zoomed-in page's part on the screen, drawn at the screen's sharpness (reader.js detail) */
 .pg-marks, .pg-hits { position: absolute; inset: 0; pointer-events: none; }
 .pg-marks { z-index: 1; }
@@ -912,6 +912,14 @@ a.lrow { color: inherit; text-decoration: none; }
 @keyframes end-rise { from { opacity: 0; transform: translateY(18px) scale(.97); } }
 @keyframes end-fan { from { transform: none; } }
 @keyframes end-row { from { opacity: 0; transform: translateY(6px); } }
+/* 보기 (the panel's third tab): how the pages are shown — one choice a row, its name and what it does */
+.vset { padding: 4px 6px; }
+.vopt { align-items: flex-start; margin: 0; padding: 12px 6px; border-bottom: 1px solid var(--rule); cursor: pointer; }
+.vopt:last-child { border-bottom: 0; }
+.vopt input { flex: none; margin: 1px 0 0; }
+.vopt span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vopt b { font-weight: 600; font-size: 15px; color: var(--ink); }
+.vopt small { font-size: 12.5px; line-height: 1.45; }
 .mfoot { display: flex; justify-content: flex-end; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); }
 @media print { .rd-end { display: none !important; } }
 /* ✕ = read; no need to come back: the row steps back */
@@ -1351,11 +1359,24 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .toast-act { height: 44px; }
   .ck::after { inset: -12px; }
 }
+/* 종이색 (reader.js PAPER, drawn into each page's canvas): the page's own colour and every picture of it — its small picture,
+   the shelf's cover — take the same warm off-white (Multiply: black stays black), the end cover too; around the pages a calm
+   warm grey to match, the pages' shadow warmer and softer */
+.rd.paper .pg { background-color: #F6F0E3; background-blend-mode: multiply; box-shadow: 0 1px 3px #2B231433, 0 10px 28px -16px #2B231444; }
+.rd.paper .ec-pg { background: #F6F0E3; }
+.rd.paper .ec-pg img { mix-blend-mode: multiply; }
+.rd.paper .rd-body { background: #E7E2D8; }
 /* dark: a white page is softened a little, so it does not glare in a dark room (the marks keep their colour; black text stays
-   black on light grey) */
+   black on light grey); around it not quite black — a page beside pitch black glared the more. With 종이색 the page is warm
+   and a little darker already: softened less */
 @media screen and (prefers-color-scheme: dark) {
+  .rd .rd-body { background: #15181D; }
+  .rd.paper .rd-body { background: #15181D; }
   .pg::after { content: ""; position: absolute; inset: 0; background: #000; opacity: .14; pointer-events: none; }
+  .rd.paper .pg::after { opacity: .1; }
   .rd-loupe canvas { filter: brightness(.86); }
+  .rd.paper .rd-loupe canvas { filter: brightness(.9); }
+  .rd.paper .ec-pg { filter: brightness(.9); }
   .thumb.has { background-color: #DBDBDB; background-blend-mode: multiply; }   /* the cover's picture alone (its ★, pick mark and reading bar keep their colour) */
 }
 /* a deep folder in a narrow bar (the iPad bar beside the menus, a phone): the folders above give way first, so the open
@@ -2064,3 +2085,97 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .rule-sheet .rl-by .rl-body { margin-top: 0; }
 .rule-sheet .rl-src { margin-top: 18px; }
 @media print { .rule-sheet .rl-tb { overflow: visible; } }
+
+/* ---------- 읽기 화면 (readview.js): the paper's text set again, one column on the same paper ----------
+   Over the pages (they stay where they were underneath, for 원래 화면). Pretendard (the shelf's face: even strokes at every size
+   and density); a line of about 35 letters at most (Korean reads best at 30–40 a line), left-aligned with words kept whole
+   (keep-all: no word broken, no stretched spaces); 글자 크기 × 5 (--rv-k) and 줄 간격 × 3 (--rv-lh) from readview.js. The paper
+   is the pages' own: 종이색 #F6F0E3 or white, softened in a dark room as the pages are (never a dark page: not chosen). */
+.rv { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column;
+  --rv-desk: #E6E9EE; --rv-paper: #FFFFFF; --rv-ink: #1B1F26; --rv-ink2: #4A5260; --rv-faint: #666E7A; --rv-acc: #213C69; --rv-rule: #1B1F2622;
+  background: var(--rv-desk); }
+.rv[hidden] { display: none; }
+.rd.paper .rv { --rv-desk: #E7E2D8; --rv-paper: #F6F0E3; --rv-ink: #2A241C; --rv-ink2: #574F44; --rv-faint: #6E665A; --rv-acc: #7A4E0E; --rv-rule: #2A241C24; }
+@media screen and (prefers-color-scheme: dark) {
+  .rv { --rv-desk: #15181D; --rv-paper: #DBDBDB; --rv-ink: #16191E; --rv-ink2: #3F4652; --rv-faint: #4F5663; --rv-acc: #1A3157; }
+  .rd.paper .rv { --rv-desk: #15181D; --rv-paper: #DDD8CC; --rv-ink: #241F18; --rv-ink2: #4A4339; --rv-faint: #5A5348; --rv-acc: #6A430B; }
+}
+@media (min-width: 1100px) { .rd.with-panel .rv { right: 340px; } }
+.rd.rv-on .rd-tools, .rd.rv-on .rd-ind, .rd.rv-on .rd-walk, .rd.rv-on .rd-ret, .rd.rv-on .rd-pop, .rd.rv-on .rd-note, .rd.rv-on .rd-loupe { display: none !important; }
+.rd-acts .rd-rv[aria-pressed="true"] { background: var(--chip); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.rv-scroll { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; outline: 0; }
+.rv-sheet { --rv-k: 1; --rv-lh: 1.8; --rv-base: 19px;
+  box-sizing: content-box; max-width: 35em; min-height: calc(100% - 48px); margin: 0 auto; padding: 36px 44px calc(var(--safe-b) + 110px);
+  background: var(--rv-paper); color: var(--rv-ink);
+  font: 400 calc(var(--rv-base) * var(--rv-k)) / var(--rv-lh) var(--f); letter-spacing: 0; text-align: left;
+  word-break: keep-all; overflow-wrap: anywhere; line-break: strict; -webkit-text-size-adjust: 100%; font-kerning: normal; }
+@media (min-width: 700px) { .rv-sheet { margin: 24px auto 0; border-radius: 4px 4px 0 0; box-shadow: 0 1px 3px #0F1A2B1F, 0 12px 32px -18px #0F1A2B40; } }
+@media (max-width: 699px) { .rv-sheet { --rv-base: 17px; padding: 22px 18px calc(var(--safe-b) + 104px); } }
+.rv-wait { color: var(--rv-faint); text-align: center; padding: 30vh 0; font-size: 15px; }
+.rv-doc { margin: 0 0 .4em; font-size: .78em; color: var(--rv-faint); font-weight: 600; letter-spacing: .01em; }
+.rv-warn { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin: 0 0 1.4em; padding: 10px 14px; border-radius: 10px; font-size: 14px; line-height: 1.5;
+  background: color-mix(in srgb, var(--rv-ink) 6%, var(--rv-paper)); color: var(--rv-ink2); }
+.rv-warn p { margin: 0; flex: 1 1 14em; }
+.rv-warn button, .rv-end button { height: 34px; padding: 0 14px; border-radius: 9px; font-weight: 700; font-size: 14px; color: var(--rv-acc); box-shadow: inset 0 0 0 1.5px currentColor; }
+.rv-p { margin: 0 0 .9em; }
+.rv-p.cont { margin-top: 0; }
+/* a paragraph set over two pages, read on in one: where the next page begins, its number — small, and a way to that page */
+.rv-pb { position: relative; display: inline-block; margin: 0 .3em 0 .1em; padding: 0 .42em; border-radius: 5px; font-size: .68em; font-weight: 600; line-height: 1.5; vertical-align: .14em;
+  color: var(--rv-faint); box-shadow: inset 0 0 0 1px var(--rv-rule); font-variant-numeric: tabular-nums; letter-spacing: .02em; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rv-pb::after { content: ""; position: absolute; inset: -.7em -.4em; }
+@media (hover: hover) { .rv-pb:hover { color: var(--rv-acc); } }
+.rv-pb:focus-visible { outline: 2px solid var(--rv-acc); outline-offset: 1px; }
+.rv-small { font-size: .9em; color: var(--rv-ink2); padding-left: 1em; }
+.rv-row { font-size: .9em; color: var(--rv-ink2); margin-bottom: .35em; }
+.rv-h1, .rv-h2, .rv-h3 { font-weight: 700; color: var(--rv-ink); line-height: 1.4; letter-spacing: -.01em; text-wrap: balance; }
+.rv-h1 { font-size: 1.42em; margin: .6em 0 .7em; }
+.rv-h2 { font-size: 1.16em; margin: 1.7em 0 .65em; }
+.rv-h3 { font-size: 1.03em; margin: 1.3em 0 .5em; }
+.rv-pm + .rv-h2, .rv-pm + .rv-h3 { margin-top: .4em; }
+/* a page's marker: its number, the way back to it on the pages; under it, small, its running head and foot */
+.rv-pm { display: flex; flex-direction: column; align-items: center; gap: 0; margin: 2.2em 0 1.5em; text-align: center; line-height: 1.4; }
+.rv-pm:first-of-type, .rv-doc + .rv-pm, .rv-warn + .rv-pm { margin-top: .6em; }
+.rv-pm button { position: relative; min-height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--rv-faint); font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.rv-pm button::after { content: ""; position: absolute; inset: -6px -4px; }
+@media (hover: hover) { .rv-pm button:hover { color: var(--rv-acc); background: color-mix(in srgb, var(--rv-ink) 6%, transparent); } }
+.rv-pm small { max-width: 100%; font-size: 11.5px; color: var(--rv-faint); opacity: .85; overflow-wrap: anywhere; }
+.rv-pm .rv-hl, .rv-pm .rv-ul { opacity: 1; }
+/* the page's notes, after its text */
+.rv-notes { margin: 1.4em 0 .6em; padding-top: .75em; border-top: 1px solid var(--rv-rule); font-size: .84em; line-height: calc(var(--rv-lh) - .12); color: var(--rv-ink2); }
+.rv-note { margin: 0 0 .5em; }
+.rv-note:target { background: color-mix(in srgb, var(--rv-acc) 10%, transparent); }
+sup.rv-ref, .rv-sheet sup { font-size: .68em; line-height: 0; vertical-align: .55em; }
+.rv-ref { position: relative; color: var(--rv-acc); font-weight: 700; padding: 0 .12em; cursor: pointer; border-radius: 4px; -webkit-tap-highlight-color: transparent; }
+.rv-ref::after { content: ""; position: absolute; inset: -.9em -.5em; }
+.rv-ref:focus-visible { outline: 2px solid var(--rv-acc); outline-offset: 1px; }
+/* marks, as the pages show them: a highlighter's soft coat (its colour multiplied into the paper), an underline's line */
+.rv-hl { background: color-mix(in srgb, var(--c) 55%, transparent); mix-blend-mode: multiply; border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.rv-ul { text-decoration: underline; text-decoration-color: var(--u); text-decoration-thickness: .1em; text-underline-offset: .22em; text-decoration-skip-ink: none; }
+.rv-end { display: flex; justify-content: center; margin: 3em 0 0; }
+/* the note a marker points to, over the text */
+.rv-pop { position: absolute; z-index: 9; max-height: 46%; overflow: auto; padding: 12px 16px; border-radius: 12px; background: var(--rv-paper); color: var(--rv-ink2);
+  font-size: 14.5px; line-height: 1.6; box-shadow: 0 18px 44px -14px #0F1A2B88, 0 0 0 1px var(--rv-rule); word-break: keep-all; overflow-wrap: anywhere; }
+.rv-pop[hidden] { display: none; }
+.rv-pop sup { font-size: .7em; }
+/* the bar: 원래 화면 · 글자 크기 · 줄 간격 (the pages' own tools' pill) */
+.rv-bar { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 14px); transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 2px; width: max-content; max-width: calc(100% - 20px);
+  padding: 4px; border-radius: 14px; background: var(--navy); box-shadow: 0 10px 28px -14px #000B, inset 0 0 0 1px #FFFFFF14; }
+.rv-bar button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 38px; min-width: 40px; padding: 0 10px; border-radius: 10px; color: #D3DAE4; font-weight: 600; font-size: 13px; }
+.rv-bar button:disabled { opacity: .35; }
+.rv-bar button svg { width: 18px; height: 18px; }
+@media (hover: hover) { .rv-bar button:hover:not(:disabled) { background: #FFFFFF17; color: #fff; } }
+.rv-bar button:active:not(:disabled) { background: #FFFFFF24; }
+.rv-bar .rv-orig { color: var(--gold); padding: 0 12px 0 10px; }
+.rv-bar .ga { font-weight: 700; line-height: 1; }
+.rv-bar .ga.s { font-size: 13px; }
+.rv-bar .ga.b { font-size: 19px; }
+.rv-bar .rv-sep { width: 1px; height: 22px; margin: 0 4px; background: #FFFFFF2E; }
+.rv-dots { display: flex; gap: 4px; padding: 0 2px; }
+.rv-dots i { width: 5px; height: 5px; border-radius: 50%; background: #FFFFFF38; }
+.rv-dots i.on { background: #D3DAE4; }
+.rv-bar .rv-ld[data-step="0"] svg path:first-child { transform: scaleY(.8); transform-origin: 50% 50%; }
+.rv-bar .rv-ld[data-step="2"] svg path:first-child { transform: scaleY(1.12); transform-origin: 50% 50%; }
+@media (pointer: coarse) { .rv-bar button { height: 44px; min-width: 44px; } }
+@media print { .rv { display: none; } }
+.rv-bar { transition: opacity .3s ease; }
+.rv.scrolling .rv-bar { opacity: .22; }
