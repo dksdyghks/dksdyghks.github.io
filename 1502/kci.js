@@ -4,9 +4,9 @@
 // (kind 'kci') of the title, the journal and the authors the paper's first page gives (biblio.confirm), and against them when it
 // is another paper's. It has no volume, issue or date: none is ever taken from it.
 // (The journal volume-and-issue table, doiInfo/openApiD213List, is retired by the service: kci.fill and its table are gone.)
-import * as api from './api.js?v=e909f2151e';
-import * as store from './store.js?v=e909f2151e';
-import { knownNames } from './cite.js?v=e909f2151e';
+import * as api from './api.js?v=eab2fcac6a';
+import * as store from './store.js?v=eab2fcac6a';
+import { knownNames } from './cite.js?v=eab2fcac6a';
 
 const ARTI = 'B552540/KCIOpenApi/artiInfo/';
 const DAY = 864e5;

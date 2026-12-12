@@ -4,12 +4,12 @@
 //   The mouse drags over the text to choose it. Either way, two handles then set its ends exactly, and a small bar offers
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
-import { lib, pageItems } from './pdfkit.js?v=6ee4def458';
-import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=6ee4def458';
-import * as casesMod from './cases.js?v=6ee4def458';
-import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=6ee4def458';
-import * as lawsMod from './laws.js?v=6ee4def458';
-import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=6ee4def458';
+import { lib, pageItems } from './pdfkit.js?v=f9347ac354';
+import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=f9347ac354';
+import * as casesMod from './cases.js?v=f9347ac354';
+import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=f9347ac354';
+import * as lawsMod from './laws.js?v=f9347ac354';
+import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=f9347ac354';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
@@ -125,8 +125,6 @@ const ICON = {
   up: '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
   top: '<svg viewBox="0 0 24 24"><path d="M6 4.5h12"/><path d="M12 20V9M7.5 13.5L12 9l4.5 4.5"/></svg>',
   down: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
-  // (the small ▲ ▼ beside each highlighter colour in the tools: solid, softly cornered)
-  tri: '<svg viewBox="0 0 12 12" class="tri"><path d="M6 3.2L9.6 8.6H2.4z"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   undo: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
   erase: '<svg viewBox="0 0 24 24"><path d="M15.6 4.4l4 4a1.5 1.5 0 0 1 0 2.1L11 19H6.5l-3-3a1.5 1.5 0 0 1 0-2.1l10-9.5a1.5 1.5 0 0 1 2.1 0z"/><path d="M10 8.5l5.5 5.5M11 19h9"/></svg>',
@@ -244,8 +242,7 @@ export class Reader {
     fin.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (this.findQ === fin.value.trim() && this.hits && this.hits.length) this.gotoHit((this.hitI + (e.shiftKey ? -1 : 1) + this.hits.length) % this.hits.length); else this.find(fin.value); } if (e.key === 'Escape') this.action('closefind'); });
     fin.addEventListener('input', () => { clearTimeout(this.findT); this.findT = setTimeout(() => this.find(fin.value), 350); });
     this.$('.rd-tools').onclick = (e) => {
-      const cj = e.target.closest('[data-cj]'); if (cj) { this.cjGo(cj.dataset.c, cj.dataset.cj === 'up' ? -1 : 1); return; }
-      const cjn = e.target.closest('[data-cjn]'); if (cjn) { this.cjSay(cjn.dataset.cjn); return; }
+      const cj = e.target.closest('.cj-dot'); if (cj) { if (!e.detail) this.cjGo(cj.dataset.c, 1); return; }   // (Enter / Space: the next; a finger or the mouse is read by cjWire)
       if (e.target.closest('[data-walk]')) { this.walkStart(); return; }
       if (e.target.closest('[data-undo]')) { this.undo(); return; }
       const er = e.target.closest('[data-er]'); if (er) { this.$('.rd-erase').hidden = true; this.erase(er.dataset.er); return; }
@@ -254,6 +251,7 @@ export class Reader {
       if (e.target.closest('.rd-tpg')) { this.$('.rd-erase').hidden = true; this.jump(); }   // (the page number, in the pill on phones)
     };
     this.$('.rd-cj').addEventListener('scroll', () => this.cjMore(), { passive: true });
+    this.cjWire();
     this.$('.rd-panel .seg').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) this.showTab(b.dataset.tab, true); };
     this.$('.rd-walk').onclick = (e) => {
       const c = e.target.closest('[data-wc]');
@@ -1340,10 +1338,11 @@ export class Reader {
     this.o.onMarks && this.o.onMarks(this.allMarks.slice());
   }
   markCount() { const n = this.listMarks().length, b = this.$('.rd-panel .seg [data-tab="marks"]'); if (b) b.textContent = n ? `표시 ${n}` : '표시'; this.cjBuild(); }
-  /* ---------------- ▲ ● ▼ beside 넘겨 보기: to the nearest highlight of one colour, above or below ---------------- */
-  // One group for each highlighter colour this paper has (in the palette's order; the light orange is no 표시 and has none,
-  // underlines neither): ▲ the nearest of that colour above where the reading is, ▼ the nearest below, brought to the
-  // reading line as 넘겨 보기 brings them. Where the reading is: the last mark gone to, while the pages still stand where that
+  /* ---------------- a dot for each highlighter colour beside 넘겨 보기: pulled up or down, to its nearest highlight ---------------- */
+  // One dot for each highlighter colour this paper has (in the palette's order; the light orange is no 표시 and has none,
+  // underlines neither): pulled up, to the nearest of that colour above where the reading is; pulled down — or tapped — to
+  // the nearest below; brought to the reading line as 넘겨 보기 brings them. (While pulled the dot stretches that way — never
+  // toward a side with no more of its colour.) With a dot focused, ↑ and ↓ do the same, Enter and Space go to the next. Where the reading is: the last mark gone to, while the pages still stand where that
   // left them (so marks on one line, or one near the end the pages cannot bring up to the line, are each reached in turn);
   // else the reading line (30 % down, as current() takes it).
   cjBuild() {
@@ -1356,27 +1355,69 @@ export class Reader {
     const key = cols.map((c) => c + by.get(c)).join();
     if (key !== this.cjKey) {
       this.cjKey = key;
-      box.innerHTML = cols.map((c) => { const nm = `${HL_NAMES[HL.indexOf(c)]} 형광펜`; return `<span class="cj" style="--c:${c}"><button type="button" data-cj="up" data-c="${c}" aria-label="${nm}: 위로" title="${nm}: 위로">${ICON.tri}</button><button type="button" class="cj-dot" data-cjn="${c}" aria-label="${nm} ${by.get(c)}개" title="${nm} ${by.get(c)}개"><i></i></button><button type="button" data-cj="down" data-c="${c}" aria-label="${nm}: 아래로" title="${nm}: 아래로">${ICON.tri}</button></span>`; }).join('');
+      box.innerHTML = cols.map((c) => { const nm = `${HL_NAMES[HL.indexOf(c)]} 형광펜 ${by.get(c)}개`; return `<button type="button" class="cj-dot" data-c="${c}" style="--c:${c}" aria-label="${nm}: 위로 끌면 위, 아래로 끌면 다음" aria-keyshortcuts="ArrowUp ArrowDown" title="${nm} · 위로 끌면 위, 아래로 끌면 다음"><i></i></button>`; }).join('');
       box.hidden = !cols.length;
       this.cjFit();
     }
     this.cjPaint();
   }
-  // labels of the tools are let go only when the colours would not fit beside them (then the colours scroll sideways)
+  // the dots beside the tools as long as they fit there; then (wide) the tools' labels are let go, or (a phone) the dots take
+  // a row of their own above the tools; only past that do they scroll sideways
   cjFit() {
     const t = this.$('.rd-tools'), box = this.$('.rd-cj'); if (!t || !box) return;
     // (wide: kept clear of the page card at the right, on both sides so it stays centred)
     const ind = this.$('.rd-ind'); t.style.setProperty('--cj-room', 2 * ((ind && ind.offsetWidth) || 0) + 2 * 24 + 'px');
-    t.classList.remove('cj-tight');
+    t.classList.remove('cj-tight', 'cj-row'); this.root.classList.remove('cj-row');
     if (box.hidden || !box.clientWidth) { box.classList.remove('more'); return; }
-    if (box.scrollWidth > box.clientWidth + 1) t.classList.add('cj-tight');
+    if (box.scrollWidth > box.clientWidth + 1) {
+      if (this.root.clientWidth <= 640) { t.classList.add('cj-row'); this.root.classList.add('cj-row'); } else t.classList.add('cj-tight');
+    }
     this.cjMore();
+  }
+  // a dot pulled: about 10 px up or down decides the way (less is a tap); sideways, a strip too full for its dots scrolls
+  cjWire() {
+    const box = this.$('.rd-cj');
+    let g = null;
+    const STEP = 10, MOST = 10;
+    const reset = (d) => { d.el.classList.remove('pull'); d.el.style.removeProperty('--st'); d.el.style.removeProperty('--sy'); };
+    box.addEventListener('pointerdown', (e) => {
+      const el = e.target.closest('.cj-dot'); if (!el || g || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      e.preventDefault();   // (no text chosen, no focus ring from a finger; the page does not move: touch-action none)
+      g = { el, c: el.dataset.c, pid: e.pointerId, x: e.clientX, y: e.clientY, sl: box.scrollLeft, dir: 0, side: false };
+      try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    });
+    box.addEventListener('pointermove', (e) => {
+      if (!g || e.pointerId !== g.pid) return;
+      e.preventDefault();
+      const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (!g.dir && !g.side && Math.abs(dx) > STEP && Math.abs(dx) > Math.abs(dy)) g.side = box.scrollWidth > box.clientWidth + 1 || 'no';
+      if (g.side) { if (g.side === true) box.scrollLeft = g.sl - dx; return; }
+      g.dir = Math.abs(dy) >= STEP ? Math.sign(dy) : 0;
+      const ok = g.dir && !g.el.classList.contains(g.dir < 0 ? 'no-up' : 'no-dn');
+      const st = ok ? Math.min(MOST, Math.abs(dy) - STEP / 2) : 0;
+      g.el.classList.toggle('pull', !!st);
+      g.el.style.setProperty('--st', st + 'px'); g.el.style.setProperty('--sy', (g.dir * st / 2) + 'px');
+    });
+    const up = (e, cancel) => {
+      if (!g || e.pointerId !== g.pid) return;
+      const d = g; g = null; reset(d);
+      if (cancel || d.side) return;
+      this.cjGo(d.c, d.dir || 1);   // (a tap: the next)
+    };
+    box.addEventListener('pointerup', (e) => up(e, false));
+    box.addEventListener('pointercancel', (e) => up(e, true));
+    box.addEventListener('keydown', (e) => {
+      const el = e.target.closest && e.target.closest('.cj-dot'); if (!el || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.altKey || e.metaKey || e.ctrlKey) return;
+      e.preventDefault(); e.stopPropagation();
+      this.cjGo(el.dataset.c, e.key === 'ArrowUp' ? -1 : 1);
+    });
   }
   cjMore() { const box = this.$('.rd-cj'); box.classList.toggle('more', box.scrollLeft + box.clientWidth < box.scrollWidth - 1); }   // (a fade at the right while more colours are past it)
   cjFrom() {   // where the reading is: { i } the index (in cjAll) of the mark last gone to, or { page, f } the reading line
     const a = this.cjAnchor;
     if (a && this.cjIdx && this.cjIdx.has(a.id) && a.ph === this.pagesEl.style.height && Math.abs(this.scroller.scrollTop - a.rest) <= 6 || a && a.going && this.cjIdx && this.cjIdx.has(a.id)) return { i: this.cjIdx.get(a.id) };
     this.cjAnchor = null;
+    if (this.scroller.scrollTop <= 1) return { page: 0, f: -1 };   // (at the very top: every mark is below, the first one too)
     return this.readingAt();
   }
   cjFind(c, dir, from) {
@@ -1404,11 +1445,11 @@ export class Reader {
   cjPaint() {
     const box = this.$('.rd-cj'); if (!box || box.hidden) return;
     const from = this.cjFrom();
-    for (const b of box.querySelectorAll('[data-cj]')) { const d = !this.cjFind(b.dataset.c, b.dataset.cj === 'up' ? -1 : 1, from); if (b.disabled !== d) b.disabled = d; }
-  }
-  cjSay(c) {
-    const n = (this.cjAll || []).filter((m) => String(m.color || '').toUpperCase() === c).length;
-    if (n && this.o.toast) this.o.toast(`${HL_NAMES[HL.indexOf(c)]} 형광펜 ${n}개`, 1800);
+    for (const b of box.querySelectorAll('.cj-dot')) {
+      const u = !this.cjFind(b.dataset.c, -1, from), d = !this.cjFind(b.dataset.c, 1, from);
+      if (b.classList.contains('no-up') !== u) b.classList.toggle('no-up', u);
+      if (b.classList.contains('no-dn') !== d) b.classList.toggle('no-dn', d);
+    }
   }
   remember(entries) {   // [id, the mark as it was (null: it did not exist)] for one change
     if (!entries.length) return;
@@ -2656,7 +2697,7 @@ export class Reader {
     if (this.rvLoading) return;
     if (!this.rv) {
       this.rvLoading = true;
-      try { const m = await import('./readview.js?v=6ee4def458'); if (this.dead) return; this.rv = new m.ReadView(this); }
+      try { const m = await import('./readview.js?v=f9347ac354'); if (this.dead) return; this.rv = new m.ReadView(this); }
       catch (e) { this.o.toast && this.o.toast(unreached({ code: navigator.onLine === false ? 'offline' : 'server' }, '읽기 화면을') || '읽기 화면을 열지 못했어요', 4200); return; }
       finally { this.rvLoading = false; }
     }
