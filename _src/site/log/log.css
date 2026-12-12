@@ -190,6 +190,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .pic { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: var(--r); overflow: hidden; background: var(--surface); transform: translateZ(0); }
 .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .6s ease, transform .7s var(--ease); }
 .pic img.on { opacity: 1; }
+.pic img.here { transition: transform .7s var(--ease); }   /* (a picture the browser already has: there at once, no fade) */
 @media (hover: hover) { .card > a:hover .pic img { transform: scale(1.03); } }
 .card > a:active .pic { transform: scale(.985); transition: transform .2s var(--ease); }
 .cap { display: flex; flex-direction: column; gap: 6px; padding-top: 14px; }
@@ -308,6 +309,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .a-body figure { margin: 36px 0 40px; }
 .a-body figure img { cursor: zoom-in; display: block; width: 100%; height: auto; max-height: min(85vh, 880px); object-fit: cover; border-radius: var(--r); background: var(--surface); opacity: 0; transition: opacity .6s ease; }
 .a-body figure img.on { opacity: 1; }
+.a-body figure img.here { transition: none; }
 .a-body figure.tall img { aspect-ratio: 4 / 5; object-position: 50% 30%; }   /* a standing picture: the same left and right edges as every other */
 /* a caption: left, after a short tick (1 device-independent px, centred on its first line) */
 .a-body figcaption { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; font-size: 14px; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
@@ -364,6 +366,7 @@ a.ml-a:active { background: var(--surface); }
 .ml-pic { position: relative; flex: none; width: 64px; height: 64px; border-radius: 12px; overflow: hidden; background: var(--surface); display: grid; place-items: center; color: var(--ink-3); }
 .ml-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s ease; }
 .ml-pic img.on { opacity: 1; }
+.ml-pic img.here { transition: none; }
 .ml-pic svg.i { width: 22px; height: 22px; stroke-width: 1.6; }
 .me .ml-pic.none { background: var(--bg); }
 .ml-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }

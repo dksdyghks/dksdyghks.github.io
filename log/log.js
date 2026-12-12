@@ -1,928 +1,850 @@
-// 로그 (0128.kr/log/): anyone reads; the owner writes. 글쓰기, 수정 and 삭제 each ask the Log's own password, every time
-// (12.11, the owner); the session it opens is kept only while this tab is open, and lapses on the server by itself. A post's date is the one the owner puts on it; no time
-// is shown anywhere. Pictures are made smaller here before they go up.
-const API = ((() => { try { return localStorage.getItem('shelf:api'); } catch (e) { return null; } })() ||
-  (window.SHELF_CONFIG && window.SHELF_CONFIG.api) || 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '') + '/api';
+const API =((()=>{try{return localStorage.getItem('shelf:api');}catch(e){return null;}})()||
+(window.SHELF_CONFIG && window.SHELF_CONFIG.api)|| 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/,'')+ '/api';
 const app = document.getElementById('app');
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const imgUrl = (key) => API + '/log/img/' + encodeURIComponent(key);
-// 사진의 작은 판 (12.11, speed): a card asks for a picture's small one (1080px, made here when it went up; the server sends the
-// whole picture where there is none); the browser takes the whole one where the card is shown larger than that (sizes)
-const isGif = (key) => /\.gif$/.test(key);
-const smallUrl = (key) => (isGif(key) ? imgUrl(key) : imgUrl(key) + '/t');
-const SIZES = { lead: '(min-width: 960px) min(516px, calc(50vw - 64px)), (min-width: 640px) calc(100vw - 64px), calc(100vw - 48px)',
-  rest: '(min-width: 1024px) min(341px, calc(33vw - 46px)), (min-width: 640px) calc(50vw - 44px), calc(100vw - 48px)' };
-const cardImg = (key, kind, eager, high) => `<img src="${smallUrl(key)}"${isGif(key) ? '' : ` srcset="${smallUrl(key)} 1080w, ${imgUrl(key)} 1800w" sizes="${SIZES[kind]}"`} alt="" loading="${eager ? 'eager' : 'lazy'}"${high ? ' fetchpriority="high"' : ''} decoding="async">`;
-const ICON = {
-  back: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
-  lock: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
-  pen: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>',
-  x: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
-  undo: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
-  bin: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 7.2l.9-3.6 4.6 1.1-.6 2.5"/><path d="M5.6 7.5l1.5 11.8q.2 1.2 1.4 1.2h7q1.2 0 1.4-1.2l1.5-11.8"/><path class="r" d="M4 7.5h16"/></svg>',
-  gone: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M9.5 12.5l5 5M14.5 12.5l-5 5"/></svg>',
-  chev: '<svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
-  photo: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',
-  share: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5V15"/><path d="M8 7.5l4-4 4 4"/><path d="M8.5 10.5H7A1.5 1.5 0 0 0 5.5 12v7A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5v-7A1.5 1.5 0 0 0 17 10.5h-1.5"/></svg>',
-  grid: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>',
-  rows: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.5M4.5 12h.5M4.5 17.5h.5"/></svg>',
-  cal: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4"/></svg>',
-  down: '<svg class="i dn" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>',
-  prev: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
-  next: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
-  head: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5v14M17.5 5v14M6.5 12h11"/></svg>',
-  quote: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5v13"/><path d="M9.5 8h9.5M9.5 12h9.5M9.5 16h6"/></svg>',
-  rule: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h3.5M10.25 12h3.5M16.5 12H20"/></svg>',
-  bold: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5h5.25a3.5 3.5 0 0 1 0 7H7.5zM7.5 12h6.25a3.5 3.5 0 0 1 0 7H7.5z" stroke-width="2.2"/></svg>',
-  text: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h12M6 11.5h12M6 16h7"/></svg>',
-  type: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5V5.5h10v2M8.5 5.5V19"/><path d="M13.5 12.5v-1.5h7v1.5M17 11v8"/></svg>',
-  size: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5v-5h5M19.5 14.5v5h-5M4.5 4.5l5.5 5.5M19.5 19.5L14 14"/></svg>',
-  erase: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 19.5h11"/><path d="M4.6 14.2l8.8-8.8a2 2 0 0 1 2.8 0l2.4 2.4a2 2 0 0 1 0 2.8l-7.5 7.5a2 2 0 0 1-1.4.6H9.2a2 2 0 0 1-1.4-.6l-3.2-3.2a.5.5 0 0 1 0-.7z"/><path d="M9.5 9.3l5.2 5.2"/></svg>',
+const esc =(s)=> String(s).replace(/[&<>"']/g,(c)=>({'&': '&amp;','<': '&lt;','>': '&gt;','"': '&quot;',"'": '&#39;'}[c]));
+const imgUrl =(key)=> API + '/log/img/' + encodeURIComponent(key);
+const isGif =(key)=> /\.gif$/.test(key);
+const smallUrl =(key)=>(isGif(key)? imgUrl(key): imgUrl(key)+ '/t');
+const SIZES ={lead: '(min-width: 960px) min(516px, calc(50vw - 64px)), (min-width: 640px) calc(100vw - 64px), calc(100vw - 48px)',
+rest: '(min-width: 1024px) min(341px, calc(33vw - 46px)), (min-width: 640px) calc(50vw - 44px), calc(100vw - 48px)'};
+const cardImg =(key,kind,eager,high)=> `<img src="${smallUrl(key)}"${isGif(key)? '' : ` srcset="${smallUrl(key)} 1080w, ${imgUrl(key)} 1800w" sizes="${SIZES[kind]}"`} alt="" loading="${eager ? 'eager' : 'lazy'}"${high ? ' fetchpriority="high"' : ''} decoding="async">`;
+const COL = '(min-width: 640px) min(680px, calc(100vw - 64px)), calc(100vw - 48px)';
+const BODY_SIZES ={'': '(min-width: 1024px) min(880px, calc(100vw - 80px)), (min-width: 640px) min(680px, calc(100vw - 64px)), 100vw',large: COL,pair: COL,
+medium: '(min-width: 640px) max(280px, min(510px, calc(75vw - 48px))), max(min(280px, calc(100vw - 48px)), calc(75vw - 36px))',
+small: '(min-width: 640px) max(200px, min(340px, calc(50vw - 32px))), max(min(200px, calc(100vw - 48px)), calc(50vw - 24px))'};
+const had = new Set(),dims = new Map();
+document.addEventListener('load',(e)=>{
+const t = e.target,u = t && t.tagName === 'IMG' ? t.currentSrc : '';if(!u)return;
+had.add(u);
+const m = /\/log\/img\/([0-9a-f]{24}\.(?:jpg|webp|png))\/t$/.exec(u);
+if(m && !dims.has(m[1])){const p = new Image();p.src = u;if(p.complete && p.naturalWidth)dims.set(m[1],[p.naturalWidth,p.naturalHeight]);}
+},true);
+const bodyImg =(key,sz)=>{
+const d = dims.get(key),s = smallUrl(key);
+if(!d || isGif(key)|| had.has(imgUrl(key))|| !(d[0]>= innerWidth || d[1]>= innerHeight))return{src: imgUrl(key)};
+if(Math.max(d[0],d[1])< 1080)return{src: s,whole: 1};
+const w = sz !== 'pair' && d[1]> d[0]* 1.1 ? Math.min(d[0],Math.floor(d[1]/ 1.25)): d[0];
+return{src: s,srcset: `${s} ${w}w, ${imgUrl(key)} ${Math.round(d[0]* 1800 / 1080)}w`,sizes: BODY_SIZES[sz]|| COL};
 };
-
-// ---------- the date: the owner's, as "2026. 5. 31." ----------
-function showDate(d) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? `${+m[1]}. ${+m[2]}. ${+m[3]}.` : ''; }
-function today() { const t = new Date(), z = (n) => String(n).padStart(2, '0'); return `${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}`; }
-
-// ---------- the owner's key ----------
+const imgAttrs =(a)=> `src="${a.src}"${a.srcset ? ` srcset="${a.srcset}" sizes="${a.sizes}"` : ''}${a.whole ? ' data-whole' : ''}`;
+const wholeOf =(im)=>(im.hasAttribute('data-whole')? im.getAttribute('src'):(im.getAttribute('src')|| '').replace(/\/t$/,''));
+const ICON ={
+back: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+lock: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+pen: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>',
+x: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+undo: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+bin: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 7.2l.9-3.6 4.6 1.1-.6 2.5"/><path d="M5.6 7.5l1.5 11.8q.2 1.2 1.4 1.2h7q1.2 0 1.4-1.2l1.5-11.8"/><path class="r" d="M4 7.5h16"/></svg>',
+gone: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M9.5 12.5l5 5M14.5 12.5l-5 5"/></svg>',
+chev: '<svg class="i chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+photo: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',
+share: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5V15"/><path d="M8 7.5l4-4 4 4"/><path d="M8.5 10.5H7A1.5 1.5 0 0 0 5.5 12v7A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5v-7A1.5 1.5 0 0 0 17 10.5h-1.5"/></svg>',
+grid: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>',
+rows: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.5M4.5 12h.5M4.5 17.5h.5"/></svg>',
+cal: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4"/></svg>',
+down: '<svg class="i dn" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>',
+prev: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+next: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>',
+head: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5v14M17.5 5v14M6.5 12h11"/></svg>',
+quote: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5v13"/><path d="M9.5 8h9.5M9.5 12h9.5M9.5 16h6"/></svg>',
+rule: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h3.5M10.25 12h3.5M16.5 12H20"/></svg>',
+bold: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 5h5.25a3.5 3.5 0 0 1 0 7H7.5zM7.5 12h6.25a3.5 3.5 0 0 1 0 7H7.5z" stroke-width="2.2"/></svg>',
+text: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h12M6 11.5h12M6 16h7"/></svg>',
+type: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5V5.5h10v2M8.5 5.5V19"/><path d="M13.5 12.5v-1.5h7v1.5M17 11v8"/></svg>',
+size: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5v-5h5M19.5 14.5v5h-5M4.5 4.5l5.5 5.5M19.5 19.5L14 14"/></svg>',
+erase: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 19.5h11"/><path d="M4.6 14.2l8.8-8.8a2 2 0 0 1 2.8 0l2.4 2.4a2 2 0 0 1 0 2.8l-7.5 7.5a2 2 0 0 1-1.4.6H9.2a2 2 0 0 1-1.4-.6l-3.2-3.2a.5.5 0 0 1 0-.7z"/><path d="M9.5 9.3l5.2 5.2"/></svg>',
+};
+function showDate(d){const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || '');return m ? `${+m[1]}. ${+m[2]}. ${+m[3]}.` : '';}
+function today(){const t = new Date(),z =(n)=> String(n).padStart(2,'0');return `${t.getFullYear()}-${z(t.getMonth()+ 1)}-${z(t.getDate())}`;}
 let token = null;
-function loadToken() {
-  try { localStorage.removeItem('log:token'); } catch (e) { /* (the key of before, kept for good: no longer) */ }
-  try { token = sessionStorage.getItem('log:token'); } catch (e) { token = null; }
+function loadToken(){
+try{localStorage.removeItem('log:token');}catch(e){}
+try{token = sessionStorage.getItem('log:token');}catch(e){token = null;}
 }
-function setToken(t) {
-  token = t; try { if (t) sessionStorage.setItem('log:token', t); else sessionStorage.removeItem('log:token'); } catch (e) { /* ignore */ }
-  if (!t) { noteUnread = 0; try { sessionStorage.removeItem('log:list:o'); } catch (e) { /* ignore */ } for (const [k, v] of seen) if (v && v.private) seen.delete(k); }   // (the owner's: gone with the session)
+function setToken(t){
+token = t;try{if(t)sessionStorage.setItem('log:token',t);else sessionStorage.removeItem('log:token');}catch(e){}
+if(!t){noteUnread = 0;try{sessionStorage.removeItem('log:list:o');}catch(e){}for(const[k,v]of seen)if(v && v.private)seen.delete(k);}
 }
-async function call(path, opt = {}) {
-  const h = { ...(opt.headers || {}) };
-  if (token) h.authorization = 'Bearer ' + token;
-  let body = opt.body;
-  if (body && !(body instanceof Blob) && typeof body !== 'string') { body = JSON.stringify(body); h['content-type'] = 'application/json'; }
-  const r = await fetch(API + path, { method: opt.method || 'GET', headers: h, body, cache: 'no-store' });
-  let data = null; try { data = await r.json(); } catch (e) { /* a picture, or nothing */ }
-  if (!r.ok) throw Object.assign(new Error((data && data.error) || 'http ' + r.status), { status: r.status, data });
-  return data;
+async function call(path,opt ={}){
+const h ={...(opt.headers ||{})};
+if(token)h.authorization = 'Bearer ' + token;
+let body = opt.body;
+if(body && !(body instanceof Blob)&& typeof body !== 'string'){body = JSON.stringify(body);h['content-type']= 'application/json';}
+const r = await fetch(API + path,{method: opt.method || 'GET',headers: h,body,cache: 'no-store'});
+let data = null;try{data = await r.json();}catch(e){}
+if(!r.ok)throw Object.assign(new Error((data && data.error)|| 'http ' + r.status),{status: r.status,data});
+return data;
 }
-
-// ---------- state ----------
-let posts = [], owner = false, cat = '', loaded = false;
-// the list, kept to come up at once next time while it is asked for again: a reader's on this device (public posts only), the
-// owner's (private ones too) only while this tab is open, like the session itself
-// (the owner's only until the session's own end: a tab left open past it shows nothing private when it is opened again)
+let posts =[],owner = false,cat = '',loaded = false;
 let ownerExp = 0;
-function keptList() {
-  try {
-    if (token) { const o = JSON.parse(sessionStorage.getItem('log:list:o') || 'null'); if (!o || !Array.isArray(o.posts) || !(Date.now() < o.exp)) return null; ownerExp = o.exp; return o.posts.map(plainPost); }
-    const c = JSON.parse(localStorage.getItem('log:list') || 'null'); return Array.isArray(c) ? c.map(plainPost) : null;
-  } catch (e) { return null; }
+function keptList(){
+try{
+if(token){const o = JSON.parse(sessionStorage.getItem('log:list:o')|| 'null');if(!o || !Array.isArray(o.posts)|| !(Date.now()< o.exp))return null;ownerExp = o.exp;return o.posts.map(plainPost);}
+const c = JSON.parse(localStorage.getItem('log:list')|| 'null');return Array.isArray(c)? c.map(plainPost): null;
+}catch(e){return null;}
 }
 let listAt = 0;
-async function loadList(first) {   // → whether the list changed
-  // (the first time, the list the page asked for at once, where it was asked with the key this page now holds)
-  const early = first && window.__LOG && window.__LOG.auth === !!token ? await window.__LOG.list : null;
-  const d = early || await call('/log');
-  const was = loaded ? JSON.stringify(posts) : '';
-  if (!token && !d.owner) { try { localStorage.setItem('log:list', JSON.stringify(d.posts || [])); } catch (e) { /* ignore */ } }
-  else if (token && d.owner) { ownerExp = Number(d.exp) || 0; try { sessionStorage.setItem('log:list:o', JSON.stringify({ exp: ownerExp, posts: d.posts || [] })); } catch (e) { /* ignore */ } }
-  posts = (d.posts || []).map(plainPost); owner = !!d.owner; loaded = true; listAt = Date.now();
-  const nu = owner && token ? Math.max(0, Number(d.notes) || 0) : 0;   // (쪽지함's count: the owner's only)
-  if (nu !== noteUnread) { noteUnread = nu; syncNoteBadge(); }
-  if (token && !owner) setToken(null);   // (a session lapsed or ended)
-  return JSON.stringify(posts) !== was;
+async function loadList(first){
+const early = first && window.__LOG && window.__LOG.auth === !!token ? await window.__LOG.list : null;
+const d = early || await call('/log');
+const was = loaded ? JSON.stringify(posts): '';
+if(!token && !d.owner){try{localStorage.setItem('log:list',JSON.stringify(d.posts ||[]));}catch(e){}}
+else if(token && d.owner){ownerExp = Number(d.exp)|| 0;try{sessionStorage.setItem('log:list:o',JSON.stringify({exp: ownerExp,posts: d.posts ||[]}));}catch(e){}}
+posts =(d.posts ||[]).map(plainPost);owner = !!d.owner;loaded = true;listAt = Date.now();
+const nu = owner && token ? Math.max(0,Number(d.notes)|| 0): 0;
+if(nu !== noteUnread){noteUnread = nu;syncNoteBadge();}
+if(token && !owner)setToken(null);
+return JSON.stringify(posts)!== was;
 }
-// ---------- posts read here, kept: going back and forth, or opening one already looked at, shows it at once. In memory; a
-// public one also for this tab (sessionStorage), never a private one. One asked for once at a time (a tap and the hover before
-// it ask once); one opened from what was kept is asked for again behind it, at most once a minute, and shown again if changed
-const seen = new Map(), seenAt = new Map(), inflight = new Map();
+const seen = new Map(),seenAt = new Map(),inflight = new Map();
 const PKEY = 'log:p:';
-function keepPost(post) {
-  if (!post || !post.id) return post;
-  seen.set(post.id, post); seenAt.set(post.id, Date.now());
-  if (!post.private) {
-    const put = () => sessionStorage.setItem(PKEY + post.id, JSON.stringify(post));
-    try { put(); } catch (e) { try { for (const k of Object.keys(sessionStorage)) if (k.startsWith(PKEY)) sessionStorage.removeItem(k); put(); } catch (e2) { /* ignore */ } }
-  } else { try { sessionStorage.removeItem(PKEY + post.id); } catch (e) { /* ignore */ } }
-  return post;
+function keepPost(post){
+if(!post || !post.id)return post;
+seen.set(post.id,post);seenAt.set(post.id,Date.now());
+if(!post.private){
+const put =()=> sessionStorage.setItem(PKEY + post.id,JSON.stringify(post));
+try{put();}catch(e){try{for(const k of Object.keys(sessionStorage))if(k.startsWith(PKEY))sessionStorage.removeItem(k);put();}catch(e2){}}
+}else{try{sessionStorage.removeItem(PKEY + post.id);}catch(e){}}
+return post;
 }
-function keptPost(id) {
-  if (seen.has(id)) return seen.get(id);
-  try { const v = JSON.parse(sessionStorage.getItem(PKEY + id) || 'null'); if (v && v.id === id && !v.private) { seen.set(id, v); return v; } } catch (e) { /* ignore */ }
-  return null;
+function keptPost(id){
+if(seen.has(id))return seen.get(id);
+try{const v = JSON.parse(sessionStorage.getItem(PKEY + id)|| 'null');if(v && v.id === id && !v.private){seen.set(id,v);return v;}}catch(e){}
+return null;
 }
-function dropPost(id) { seen.delete(id); seenAt.delete(id); try { sessionStorage.removeItem(PKEY + id); } catch (e) { /* ignore */ } }
-function fetchPost(id) {
-  if (!inflight.has(id)) {
-    const pr = call('/log/p/' + encodeURIComponent(id)).then((d) => keepPost(d.post)).finally(() => inflight.delete(id));
-    pr.catch(() => { /* (the one who waits for it hears) */ });
-    inflight.set(id, pr);
-  }
-  return inflight.get(id);
+function dropPost(id){seen.delete(id);seenAt.delete(id);try{sessionStorage.removeItem(PKEY + id);}catch(e){}}
+function fetchPost(id){
+if(!inflight.has(id)){
+const pr = call('/log/p/' + encodeURIComponent(id)).then((d)=> keepPost(d.post)).finally(()=> inflight.delete(id));
+pr.catch(()=>{});
+inflight.set(id,pr);
 }
-// 미리 읽기: a post is asked for before it is opened — on a tap's first touch, a pointer resting on it, a focus, or (a few)
-// once its card has stayed in view; for a tap or a pointer its first picture too. Never with the browser's data saver on
-const saveData = () => !!(navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || '')));
+return inflight.get(id);
+}
+const saveData =()=> !!(navigator.connection &&(navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || '')));
 const warmed = new Set();
-function warm(id, pic) {
-  if (!/^[a-z0-9]{10}$/.test(id || '')) return;
-  const k = keptPost(id), pr = k ? Promise.resolve(k) : fetchPost(id);
-  if (pic && !warmed.has(id)) {
-    warmed.add(id);
-    pr.then((p) => { const m = /!\[[^\]]*\]\(img:([0-9a-f]{24}\.(?:jpg|webp|png|gif))\)/.exec((p && p.body) || ''); if (m) { const im = new Image(); im.decoding = 'async'; im.src = imgUrl(m[1]); } }).catch(() => {});
-  }
+function warm(id,pic){
+if(!/^[a-z0-9]{10}$/.test(id || ''))return;
+const k = keptPost(id),pr = k ? Promise.resolve(k): fetchPost(id);
+if(pic && !warmed.has(id)){
+warmed.add(id);
+pr.then((p)=>{
+const m = /<figure[^>]*><img src="([^"]*)"(?: srcset="([^"]*)" sizes="([^"]*)")?/.exec(render((p && p.body)|| '',true));if(!m)return;
+const im = new Image();im.decoding = 'async';if(m[2]){im.sizes = m[3];im.srcset = m[2];}im.src = m[1];
+}).catch(()=>{});
 }
-let warmQ = [], warmN = 0, warmBusy = false;
-const viewWarm = 'IntersectionObserver' in window ? new IntersectionObserver((es) => {
-  for (const e of es) {
-    const a = e.target;
-    clearTimeout(a._wt);
-    if (e.isIntersecting) a._wt = setTimeout(() => { viewWarm.unobserve(a); warmQ.push(a.dataset.id); pump(); }, 350);
-  }
-}, { rootMargin: '0px 0px 120px 0px', threshold: 0.5 }) : null;
-function pump() {   // (one at a time, a dozen a page at most)
-  if (warmBusy || !warmQ.length || warmN >= 12) return;
-  const id = warmQ.shift(); if (keptPost(id) || inflight.has(id)) return pump();
-  warmBusy = true; warmN++;
-  fetchPost(id).catch(() => {}).finally(() => { warmBusy = false; pump(); });
 }
-function watchCards(root) {
-  if (!viewWarm || saveData()) return;
-  root.querySelectorAll('a[data-id]').forEach((a) => { if (!keptPost(a.dataset.id)) viewWarm.observe(a); });
+let warmQ =[],warmN = 0,warmBusy = false;
+const viewWarm = 'IntersectionObserver' in window ? new IntersectionObserver((es)=>{
+for(const e of es){
+const a = e.target;
+clearTimeout(a._wt);
+if(e.isIntersecting)a._wt = setTimeout(()=>{viewWarm.unobserve(a);warmQ.push(a.dataset.id);pump();},350);
+}
+},{rootMargin: '0px 0px 120px 0px',threshold: 0.5}): null;
+function pump(){
+if(warmBusy || !warmQ.length || warmN >= 12)return;
+const id = warmQ.shift();if(keptPost(id)|| inflight.has(id))return pump();
+warmBusy = true;warmN++;
+fetchPost(id).catch(()=>{}).finally(()=>{warmBusy = false;pump();});
+}
+function watchCards(root){
+if(!viewWarm || saveData())return;
+root.querySelectorAll('a[data-id]').forEach((a)=>{if(!keptPost(a.dataset.id))viewWarm.observe(a);});
 }
 {
-  let hov = 0;
-  const idOf = (e) => { const a = e.target.closest && e.target.closest('a[data-id]'); return a && app.contains(a) ? a.dataset.id : ''; };
-  app.addEventListener('pointerdown', (e) => { const id = idOf(e); if (id) warm(id, true); }, { passive: true });
-  app.addEventListener('mouseover', (e) => { clearTimeout(hov); const id = idOf(e); if (id && matchMedia('(hover: hover)').matches) hov = setTimeout(() => warm(id, !saveData()), 60); });
-  app.addEventListener('mouseout', () => clearTimeout(hov));
-  app.addEventListener('focusin', (e) => { const id = idOf(e); if (id && !saveData()) warm(id); });
+let hov = 0;
+const idOf =(e)=>{const a = e.target.closest && e.target.closest('a[data-id]');return a && app.contains(a)? a.dataset.id : '';};
+app.addEventListener('pointerdown',(e)=>{const id = idOf(e);if(id)warm(id,true);},{passive: true});
+app.addEventListener('mouseover',(e)=>{clearTimeout(hov);const id = idOf(e);if(id && matchMedia('(hover: hover)').matches)hov = setTimeout(()=> warm(id,!saveData()),60);});
+app.addEventListener('mouseout',()=> clearTimeout(hov));
+app.addEventListener('focusin',(e)=>{const id = idOf(e);if(id && !saveData())warm(id);});
 }
-
-const plainPost = (x) => (x && x.excerpt ? { ...x, excerpt: plainEx(x.excerpt) } : x);
-// ---------- the body: paragraphs, line breaks, links, pictures (a line "![설명](img:key)") ----------
-// 글 서식 (A10): a line "## 말" is a subheading, lines "> 말" a quote, a line "---" a divider, and **말** bold; plain lines
-// as before (an old post reads as it did unless a line of it begins so)
-// 사진 크기 (12.11, the owner): a line may end in "{small}", "{medium}", "{large}" or "{pair}" (나란히: two such lines one
-// after the other stand side by side; one alone stands as 크게). With none, as every picture before: 꽉 차게 (edge to edge on
-// a phone, wider than the words on a PC)
+const plainPost =(x)=>(x && x.excerpt ?{...x,excerpt: plainEx(x.excerpt)}: x);
 const IMG_LINE = /^\s*!\[([^\]]*)\]\(img:([0-9a-f]{24}\.(?:jpg|webp|png|gif))\)(?:\{(small|medium|large|pair)\})?\s*$/;
 const BOLD = /\*\*(?=\S)([\s\S]*?\S)\*\*/g;
-const isRule = (l) => l.trim() === '---';
-const headOf = (l) => { const m = /^##[ \t]+(.*\S)\s*$/.exec(l); return m ? m[1] : null; };
-const quoteOf = (l) => { const m = /^>(?: (.*))?$/.exec(l.replace(/\s+$/, '')); return m ? (m[1] || '') : null; };
-// 글자 크기·색·형광펜 (12.11, the owner): words in a size, a colour and/or a highlight are written "{{lg red hl-yellow|말}}" —
-// the marks (each at most once, in that order) from a fixed few, then "|", the words, "}}". Inside, a backslash and the two
-// braces are written with a backslash before them; **bold** sits inside. Anything else that looks like it is plain words, as
-// it always was; plain words that would read as such a run are written with their first brace as "{{plain|" backslash "{}}"
-// (so nothing written by hand turns into colour). A line with none of these reads exactly as before
-const T_SZ = ['sm', 'lg', 'xl'], T_C = ['red', 'orange', 'green', 'teal', 'purple', 'grey'], T_M = ['yellow', 'green', 'pink'];
+const isRule =(l)=> l.trim()=== '---';
+const headOf =(l)=>{const m = /^##[ \t]+(.*\S)\s*$/.exec(l);return m ? m[1]: null;};
+const quoteOf =(l)=>{const m = /^>(?: (.*))?$/.exec(l.replace(/\s+$/,''));return m ?(m[1]|| ''): null;};
+const T_SZ =['sm','lg','xl'],T_C =['red','orange','green','teal','purple','grey'],T_M =['yellow','green','pink'];
 const SPAN = /\{\{([a-z][a-z -]{0,30})\|((?:[^\\{}\n]|\\[\\{}])+)\}\}/g;
-function spanStyle(tok, raw) {   // → the run's style ({} for the escape), or null: not a run
-  if (tok === 'plain') return raw === '\\{' ? {} : null;
-  const ts = tok.split(' '), st = {}; let i = 0;
-  if (T_SZ.includes(ts[i])) st.sz = ts[i++];
-  if (T_C.includes(ts[i])) st.c = ts[i++];
-  if (/^hl-/.test(ts[i] || '') && T_M.includes(ts[i].slice(3))) st.m = ts[i++].slice(3);
-  return i && i === ts.length ? st : null;
+function spanStyle(tok,raw){
+if(tok === 'plain')return raw === '\\{' ?{}: null;
+const ts = tok.split(' '),st ={};let i = 0;
+if(T_SZ.includes(ts[i]))st.sz = ts[i++];
+if(T_C.includes(ts[i]))st.c = ts[i++];
+if(/^hl-/.test(ts[i]|| '')&& T_M.includes(ts[i].slice(3)))st.m = ts[i++].slice(3);
+return i && i === ts.length ? st : null;
 }
-const unescSpan = (t) => t.replace(/\\([\\{}])/g, '$1');
-// a line's words in pieces: [{t, st}] (st: the style, or null for plain words)
-function chunks(t) {
-  const out = [], re = new RegExp(SPAN.source, 'g'); let i = 0, m;
-  while ((m = re.exec(t))) {
-    const st = spanStyle(m[1], m[2]); if (!st) continue;
-    if (m.index > i) out.push({ t: t.slice(i, m.index), st: null });
-    out.push({ t: unescSpan(m[2]), st: Object.keys(st).length ? st : null });
-    i = re.lastIndex;
-  }
-  if (i < t.length) out.push({ t: t.slice(i), st: null });
-  return out;
+const unescSpan =(t)=> t.replace(/\\([\\{}])/g,'$1');
+function chunks(t){
+const out =[],re = new RegExp(SPAN.source,'g');let i = 0,m;
+while((m = re.exec(t))){
+const st = spanStyle(m[1],m[2]);if(!st)continue;
+if(m.index > i)out.push({t: t.slice(i,m.index),st: null});
+out.push({t: unescSpan(m[2]),st: Object.keys(st).length ? st : null});
+i = re.lastIndex;
 }
-const stClass = (st) => [st.sz && 't-' + st.sz, st.c && 'c-' + st.c, st.m && 'm-' + st.m].filter(Boolean).join(' ');
-function inlinePlain(t) {
-  return esc(t).replace(BOLD, '<b>$1</b>').replace(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)\]'"*]/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>`);
+if(i < t.length)out.push({t: t.slice(i),st: null});
+return out;
 }
-function inline(t) {
-  const cs = chunks(t);
-  if (cs.length < 2 && !(cs[0] && cs[0].st)) return inlinePlain(t);   // (a line as before: as before)
-  return cs.map((c) => (c.st ? `<span class="${stClass(c.st)}">${inlinePlain(c.t)}</span>` : inlinePlain(c.t))).join('');
+const stClass =(st)=>[st.sz && 't-' + st.sz,st.c && 'c-' + st.c,st.m && 'm-' + st.m].filter(Boolean).join(' ');
+function inlinePlain(t){
+return esc(t).replace(BOLD,'<b>$1</b>').replace(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)\]'"*]/g,(u)=> `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>`);
 }
-function render(body) {
-  const out = [];
-  let para = [], quote = null, pair = null;   // (pair: a 나란히 picture on the line just before, waiting for its other half)
-  const figure = (m, sz, lazy) => `<figure${sz ? ` data-s="${sz}"` : ''}><img src="${imgUrl(m[2])}" alt="${esc(m[1])}" loading="${lazy ? 'lazy' : 'eager'}" decoding="async">${m[1] ? `<figcaption>${esc(m[1])}</figcaption>` : ''}</figure>`;
-  const flushP = () => { if (para.length) out.push('<p>' + para.join('<br>') + '</p>'); para = []; };
-  const flushQ = () => { if (quote) { const ps = quote.filter((x) => x.length); if (ps.length) out.push('<blockquote>' + ps.map((x) => '<p>' + x.join('<br>') + '</p>').join('') + '</blockquote>'); } quote = null; };
-  for (const line of String(body || '').split('\n')) {
-    const m = IMG_LINE.exec(line);
-    if (m) {
-      flushP(); flushQ(); const sz = m[3] || '', lazy = !!out.length;
-      if (sz === 'pair' && pair) { out[pair.at] = `<div class="b-pair">${figure(pair.m, 'pair', pair.lazy)}${figure(m, 'pair', lazy)}</div>`; pair = null; continue; }
-      out.push(figure(m, sz === 'pair' ? 'large' : sz, lazy)); pair = sz === 'pair' ? { at: out.length - 1, m, lazy } : null; continue;
-    }
-    pair = null;
-    if (isRule(line)) { flushP(); flushQ(); out.push('<hr class="b-hr">'); continue; }
-    const h = headOf(line);
-    if (h != null) { flushP(); flushQ(); out.push(`<h2 class="b-h">${inline(h)}</h2>`); continue; }
-    const q = quoteOf(line);
-    if (q != null) { flushP(); if (!quote) quote = [[]]; if (q.trim()) quote[quote.length - 1].push(inline(q)); else if (quote[quote.length - 1].length) quote.push([]); continue; }
-    if (!line) { flushP(); flushQ(); continue; }
-    if (!line.trim()) continue;   // (a line of spaces only, as before: no break)
-    flushQ(); para.push(inline(line));
-  }
-  flushP(); flushQ();
-  return out.join('');
+function inline(t){
+const cs = chunks(t);
+if(cs.length < 2 && !(cs[0]&& cs[0].st))return inlinePlain(t);
+return cs.map((c)=>(c.st ? `<span class="${stClass(c.st)}">${inlinePlain(c.t)}</span>` : inlinePlain(c.t))).join('');
 }
-// the list's few words (the server's first 140 letters of the body) without the marks of 글 서식 (the server has already
-// taken out those of 글자 크기·색: what is left is words, so it is not read for them again)
-function plainEx(t) {
-  return String(t || '').replace(BOLD, '$1').replace(/\*\*/g, '').replace(/(^|\s)(?:##|>)(?=\s|$)/g, '$1').replace(/(^|\s)---(?=\s|$)/g, '$1').replace(/\s+/g, ' ').trim();
+function render(body,post){
+const out =[];
+let para =[],quote = null,pair = null;
+const figure =(m,sz,lazy)=> `<figure${sz ? ` data-s="${sz}"` : ''}><img ${imgAttrs(post ? bodyImg(m[2],sz):{src: imgUrl(m[2])})} alt="${esc(m[1])}" loading="${lazy ? 'lazy' : 'eager'}"${post && !lazy ? ' fetchpriority="high"' : ''} decoding="async">${m[1]? `<figcaption>${esc(m[1])}</figcaption>` : ''}</figure>`;
+const flushP =()=>{if(para.length)out.push('<p>' + para.join('<br>')+ '</p>');para =[];};
+const flushQ =()=>{if(quote){const ps = quote.filter((x)=> x.length);if(ps.length)out.push('<blockquote>' + ps.map((x)=> '<p>' + x.join('<br>')+ '</p>').join('')+ '</blockquote>');}quote = null;};
+for(const line of String(body || '').split('\n')){
+const m = IMG_LINE.exec(line);
+if(m){
+flushP();flushQ();const sz = m[3]|| '',lazy = !!out.length;
+if(sz === 'pair' && pair){out[pair.at]= `<div class="b-pair">${figure(pair.m,'pair',pair.lazy)}${figure(m,'pair',lazy)}</div>`;pair = null;continue;}
+out.push(figure(m,sz === 'pair' ? 'large' : sz,lazy));pair = sz === 'pair' ?{at: out.length - 1,m,lazy}: null;continue;
 }
-// a title breaks only between its phrases (after a comma or a dash); a one-word or short two-word tail ('끝', '첫째 날') stays with
-// the phrase before it, so it is never left alone on the last line
-function phrases(t) {
-  const ps = String(t).split(/(?<=[,，—–])\s+/);
-  while (ps.length > 1) { const z = ps[ps.length - 1]; const w = z.trim().split(/\s+/).length; if (w > 1 && (w > 2 || z.replace(/\s/g, '').length > 6)) break; ps.splice(-2, 2, ps[ps.length - 2] + ' ' + z); }
-  return ps.length > 1 ? ps.map((x) => `<span class="ph">${esc(x)}</span>`).join(' ') : esc(t);
+pair = null;
+if(isRule(line)){flushP();flushQ();out.push('<hr class="b-hr">');continue;}
+const h = headOf(line);
+if(h != null){flushP();flushQ();out.push(`<h2 class="b-h">${inline(h)}</h2>`);continue;}
+const q = quoteOf(line);
+if(q != null){flushP();if(!quote)quote =[[]];if(q.trim())quote[quote.length - 1].push(inline(q));else if(quote[quote.length - 1].length)quote.push([]);continue;}
+if(!line){flushP();flushQ();continue;}
+if(!line.trim())continue;
+flushQ();para.push(inline(line));
 }
-// the phrase breaks are kept only while every phrase fits on one line and they cost no extra line; otherwise the whole title
-// is balanced as one ('flat'). Measured after layout, again when the width changes or the fonts arrive
-function fitTitles(root) {
-  // (all the titles measured together: the page laid out twice in all, not twice for each title — the same result)
-  const els = [...(root || document).querySelectorAll('.ct, .a-title, .ml-t, .pn-t')].filter((el) => el.querySelector('.ph'));
-  if (!els.length) return;
-  els.forEach((el) => el.classList.remove('flat'));
-  const m = els.map((el) => { const lh = parseFloat(getComputedStyle(el).lineHeight) || 30; return { h: el.getBoundingClientRect().height, wraps: [...el.querySelectorAll('.ph')].some((x) => x.getBoundingClientRect().height > lh * 1.5) }; });
-  els.forEach((el) => el.classList.add('flat'));
-  const flatH = els.map((el) => el.getBoundingClientRect().height);
-  els.forEach((el, k) => { if (!m[k].wraps && m[k].h <= flatH[k] + 1) el.classList.remove('flat'); });
+flushP();flushQ();
+return out.join('');
 }
-let fitW = innerWidth, fitT = 0;
-addEventListener('resize', () => { if (innerWidth === fitW) return; fitW = innerWidth; cancelAnimationFrame(fitT); fitT = requestAnimationFrame(() => fitTitles(app)); });
-if (document.fonts) document.fonts.ready.then(() => fitTitles(app));
-// 나란히: each of the two as wide as its own proportions ask, so the two stand equally tall
-function pairAr(root) {
-  root.querySelectorAll('.b-pair img').forEach((im) => {
-    const set = () => { if (im.naturalWidth && im.naturalHeight) im.closest('figure').style.setProperty('--ar', (im.naturalWidth / im.naturalHeight).toFixed(4)); };
-    if (im.complete && im.naturalWidth) set(); else im.addEventListener('load', set);
-  });
+function plainEx(t){
+return String(t || '').replace(BOLD,'$1').replace(/\*\*/g,'').replace(/(^|\s)(?:##|>)(?=\s|$)/g,'$1').replace(/(^|\s)---(?=\s|$)/g,'$1').replace(/\s+/g,' ').trim();
 }
-// pictures come in softly; a standing one is shown 4:5 (the same left and right edges as the rest; not one of a pair)
-function fadeIn(root, sel) {
-  pairAr(root);
-  root.querySelectorAll(sel).forEach((im) => {
-    const on = () => { im.classList.add('on'); if (im.closest('.a-body figure') && !im.closest('.b-pair') && im.naturalHeight > im.naturalWidth * 1.1) im.closest('figure').classList.add('tall'); };
-    if (im.complete && im.naturalWidth) on(); else { im.addEventListener('load', on); im.addEventListener('error', () => im.classList.add('on')); }
-  });
+function phrases(t){
+const ps = String(t).split(/(?<=[,，—–])\s+/);
+while(ps.length > 1){const z = ps[ps.length - 1];const w = z.trim().split(/\s+/).length;if(w > 1 &&(w > 2 || z.replace(/\s/g,'').length > 6))break;ps.splice(-2,2,ps[ps.length - 2]+ ' ' + z);}
+return ps.length > 1 ? ps.map((x)=> `<span class="ph">${esc(x)}</span>`).join(' '): esc(t);
 }
-
-// ---------- pages ----------
-const mast = () => `<h1 class="mast" id="title">로그</h1>`;
-// the bar: on the list, the way home and 글쓰기 (for everyone: the owner signs in with it, each time); on a post, the way back to the list, the post's title (once its own has gone up) and how far one has read
-const bar = document.getElementById('bar'), home = document.getElementById('home');
-function setBar(post) {
-  bar.classList.toggle('post', !!post); bar.classList.remove('scrolled');
-  home.href = post ? './' : '/ko/'; home.setAttribute('aria-label', post ? '로그 목록으로' : '안요환 홈으로');
-  home.querySelector('span').textContent = post ? '로그' : '안요환';
-  document.getElementById('bar-title').textContent = post ? post.title : '';
-  onScroll();
+function fitTitles(root){
+const els =[...(root || document).querySelectorAll('.ct, .a-title, .ml-t, .pn-t')].filter((el)=> el.querySelector('.ph'));
+if(!els.length)return;
+els.forEach((el)=> el.classList.remove('flat'));
+const m = els.map((el)=>{const lh = parseFloat(getComputedStyle(el).lineHeight)|| 30;return{h: el.getBoundingClientRect().height,wraps:[...el.querySelectorAll('.ph')].some((x)=> x.getBoundingClientRect().height > lh * 1.5)};});
+els.forEach((el)=> el.classList.add('flat'));
+const flatH = els.map((el)=> el.getBoundingClientRect().height);
+els.forEach((el,k)=>{if(!m[k].wraps && m[k].h <= flatH[k]+ 1)el.classList.remove('flat');});
 }
-function onScroll() {
-  if (!bar.classList.contains('post')) return;
-  const h = document.documentElement.scrollHeight - innerHeight, t = app.querySelector('.a-title');
-  document.getElementById('bar-p').style.setProperty('--p', h > 0 ? Math.min(1, scrollY / h) : 0);
-  bar.classList.toggle('scrolled', !!t && t.getBoundingClientRect().bottom < bar.offsetHeight);
+let fitW = innerWidth,fitT = 0;
+addEventListener('resize',()=>{if(innerWidth === fitW)return;fitW = innerWidth;cancelAnimationFrame(fitT);fitT = requestAnimationFrame(()=> fitTitles(app));});
+if(document.fonts)document.fonts.ready.then(()=> fitTitles(app));
+function pairAr(root){
+root.querySelectorAll('.b-pair img').forEach((im)=>{
+const set =()=>{if(im.naturalWidth && im.naturalHeight)im.closest('figure').style.setProperty('--ar',(im.naturalWidth / im.naturalHeight).toFixed(4));};
+if(im.complete && im.naturalWidth)set();else im.addEventListener('load',set);
+});
 }
-addEventListener('scroll', onScroll, { passive: true });
-document.getElementById('new').addEventListener('click', async () => { if (await askPass('글쓰기')) editor(null); });
-home.addEventListener('click', (ev) => { if (!bar.classList.contains('post') || ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); back(); });
-// moving about (12.11, the owner: coming back from a post was awkward): the list's place is kept with its entry in the
-// history, so going back (the back link, the browser's, a swipe) returns to the same spot, the list not built in again
-if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-// (d: how many steps back the list is, so 로그 returns to it even after reading on from one post to the next; 0: not behind)
-function go(url, replace) {
-  const st = history.state || {}, d = replace ? (st.d || 0) : !params().p ? 1 : st.d ? st.d + 1 : 0;
-  if (!replace) history.replaceState({ ...st, y: window.scrollY }, '');
-  history[replace ? 'replaceState' : 'pushState']({ log: 1, inner: !replace || !!st.inner, d }, '', url);
-  route(); if (!replace) window.scrollTo(0, 0);
+function fadeIn(root,sel){
+pairAr(root);
+root.querySelectorAll(sel).forEach((im)=>{
+const on =()=>{im.classList.add('on');if(im.closest('.a-body figure')&& !im.closest('.b-pair')&& im.naturalHeight > im.naturalWidth * 1.1)im.closest('figure').classList.add('tall');};
+if(im.complete && im.naturalWidth){im.classList.add('here');on();}else{im.addEventListener('load',on);im.addEventListener('error',()=> im.classList.add('on'));}
+});
 }
-function params() {
-  const q = new URLSearchParams(location.search), m = q.get('m') || '';
-  return { p: q.get('p') || '', c: q.get('c') || '', q: (q.get('q') || '').trim().slice(0, 80), m: /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : '' };
+const mast =()=> `<h1 class="mast" id="title">로그</h1>`;
+const bar = document.getElementById('bar'),home = document.getElementById('home');
+function setBar(post){
+bar.classList.toggle('post',!!post);bar.classList.remove('scrolled');
+home.href = post ? './' : '/ko/';home.setAttribute('aria-label',post ? '로그 목록으로' : '안요환 홈으로');
+home.querySelector('span').textContent = post ? '로그' : '안요환';
+document.getElementById('bar-title').textContent = post ? post.title : '';
+onScroll();
 }
-// the list's address: a category, a month and words to find, together
-function listUrl(f) {
-  const u = new URLSearchParams();
-  if (f.c) u.set('c', f.c); if (f.m) u.set('m', f.m); if (f.q) u.set('q', f.q);
-  const s = u.toString(); return s ? '?' + s : location.pathname;
+function onScroll(){
+if(!bar.classList.contains('post'))return;
+const h = document.documentElement.scrollHeight - innerHeight,t = app.querySelector('.a-title');
+document.getElementById('bar-p').style.setProperty('--p',h > 0 ? Math.min(1,scrollY / h): 0);
+bar.classList.toggle('scrolled',!!t && t.getBoundingClientRect().bottom < bar.offsetHeight);
 }
-
-// 찾기 (A5, step 1): the list as it comes holds each post's title, category and its first 140 letters (the server's excerpt),
-// so those are what is searched, every word given, in any case; what is searched is said under the result
-const norm = (t) => String(t || '').toLowerCase().normalize('NFC');
-function matches(x, q) {
-  const hay = norm(x.title + ' ' + (x.cat || '') + ' ' + (x.excerpt || ''));
-  return norm(q).split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+addEventListener('scroll',onScroll,{passive: true});
+document.getElementById('new').addEventListener('click',async()=>{if(await askPass('글쓰기'))editor(null);});
+home.addEventListener('click',(ev)=>{if(!bar.classList.contains('post')|| ev.metaKey || ev.ctrlKey || ev.shiftKey)return;ev.preventDefault();back();});
+if('scrollRestoration' in history)history.scrollRestoration = 'manual';
+function go(url,replace){
+const st = history.state ||{},d = replace ?(st.d || 0): !params().p ? 1 : st.d ? st.d + 1 : 0;
+if(!replace)history.replaceState({...st,y: window.scrollY},'');
+history[replace ? 'replaceState' : 'pushState']({log: 1,inner: !replace || !!st.inner,d},'',url);
+route();if(!replace)window.scrollTo(0,0);
 }
-const ymLabel = (m) => `${+m.slice(0, 4)}년 ${+m.slice(5, 7)}월`;
-let view = (() => { try { return localStorage.getItem('log:view') === 'list' ? 'list' : 'album'; } catch (e) { return 'album'; } })();
-const STEP = { album: 12, list: 30 };
-
-function listPage() {
-  const f = params(); cat = f.c;
-  const cats = [...new Set(posts.map((x) => x.cat).filter(Boolean))];
-  if (cat && !cats.includes(cat)) cat = '';
-  const byQM = posts.filter((x) => (!f.q || matches(x, f.q)) && (!f.m || (x.date || '').startsWith(f.m)));
-  const shown = byQM.filter((x) => !cat || x.cat === cat);
-  const filtered = !!(f.q || f.m);
-  document.title = (f.q ? `‘${f.q}’ 찾기 · ` : '') + '로그 · 안요환';
-  setBar(null); syncFind(f.q); shownId = '';
-  const n = (c) => byQM.filter((x) => !c || x.cat === c).length;
-  // (앨범형 unfound: the big first card and then the grid, 12 at a time, so the 2 and 3 columns end full)
-  const lead = view === 'album' && !filtered ? 1 : 0;
-  const st = history.state || {}, step = STEP[view], lim = Math.max(step, +st.n || 0) + lead;
-  const list = shown.slice(0, lim);
-  let feed = '';
-  if (!shown.length) feed = !loaded ? skList() : `<p class="empty">${f.q ? '찾는 글이 없어요' : filtered ? '이 달에는 글이 없어요' : '아직 글이 없어요.'}</p>`;
-  else if (view === 'list') feed = `<ol class="feed rows">${list.map((x, i) => row(x, i)).join('')}</ol>`;
-  else if (filtered) feed = `<ol class="feed rest found">${list.map((x, i) => card(x, i + 1)).join('')}</ol>`;
-  else feed = `<ol class="feed lead-feed">${card(list[0], 0)}</ol>` +
-    (shown.length > 1 ? `<div class="sec-h"><h2>지난 글</h2><span class="sec-n">${shown.length - 1}</span></div><ol class="feed rest">${list.slice(1).map((x, i) => card(x, i + 1)).join('')}</ol>` : '');
-  const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}<span class="dot" aria-hidden="true">·</span></span>` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
-    (f.q ? `<p class="rh-note">제목과 카테고리, 본문 앞 140자에서 찾았어요</p>` : '') + `</div>` +
-    `<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '찾기 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
-  app.innerHTML = `<div class="wrap">` + mast() +
-    `<div class="tabs-bar">` + (cats.length ? `<div class="tabs-sc"><div class="tabs" role="group" aria-label="카테고리">${['', ...cats].map((c) => `<button class="tab" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? esc(c) : '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '<span class="tabs-sp"></span>') +
-    `<div class="ltools"><button class="chip${f.m ? ' on' : ''}" type="button" id="months" aria-haspopup="dialog">${ICON.cal}<span>${f.m ? ymLabel(f.m) : '월별'}</span>${ICON.down}</button>` +
-    `<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="앨범형">${ICON.grid}<span>앨범형</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록형">${ICON.rows}<span>목록형</span></button></div></div></div>` +
-    head + feed +
-    (shown.length > lim ? `<div class="more-wrap"><button class="btn more-btn" type="button" id="more">더 보기<span class="mn">${lim} / ${shown.length}</span></button></div>` : '') +
-    `<div class="tail">${noteCta('note-send')}<div class="tail-own"><button class="binlink" type="button" id="notes" aria-haspopup="dialog">${ICON_INBOX}쪽지함${noteBadge()}</button>` +
-    `<button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div></div></div>`;
-  const to = (g) => { go(listUrl({ ...params(), ...g }), true); };
-  app.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => to({ c: b.dataset.c })));
-  app.querySelectorAll('[data-clear]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.clear === 'q') closeFind(); else to({ m: '' }); }));
-  app.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.v === view) return; view = b.dataset.v; try { localStorage.setItem('log:view', view); } catch (e) { /* ignore */ }
-    history.replaceState({ ...(history.state || {}), n: 0 }, ''); app.classList.add('again'); listPage();
-    const nb = app.querySelector(`.seg [data-v="${view}"]`); if (nb) nb.focus({ preventScroll: true });
-  }));
-  document.getElementById('months').addEventListener('click', monthSheet);
-  const more = document.getElementById('more');
-  if (more) more.addEventListener('click', () => {
-    const was = app.querySelectorAll('.card').length;
-    history.replaceState({ ...(history.state || {}), n: lim - lead + step }, ''); app.classList.add('again'); listPage();
-    const a = app.querySelectorAll('.card > a')[was]; if (a) { a.closest('.card').classList.add('new'); a.focus({ preventScroll: true }); }
-  });
-  wireCards(app);
-  fitTitles(app); fadeIn(app, '.pic img'); watchCards(app);
-  document.getElementById('trash').addEventListener('click', async () => { if (await askPass('휴지통')) trashSheet(); });
-  document.getElementById('note-send').addEventListener('click', () => noteSheet(null));
-  document.getElementById('notes').addEventListener('click', async () => { if (await askPass('쪽지함')) inboxSheet(); });
+function params(){
+const q = new URLSearchParams(location.search),m = q.get('m')|| '';
+return{p: q.get('p')|| '',c: q.get('c')|| '',q:(q.get('q')|| '').trim().slice(0,80),m: /^\d{4}-(0[1-9]|1[0-2])$/.test(m)? m : ''};
 }
-function wireCards(root) {
-  root.querySelectorAll('.card > a, a[data-go]').forEach((a) => a.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go('?p=' + a.dataset.id); }));
+function listUrl(f){
+const u = new URLSearchParams();
+if(f.c)u.set('c',f.c);if(f.m)u.set('m',f.m);if(f.q)u.set('q',f.q);
+const s = u.toString();return s ? '?' + s : location.pathname;
 }
-// 목록형 (A6): a title (two lines at most), the category and date under it, and a small square of the cover when there is one
-function row(x, i) {
-  return `<li class="card row${x.cover ? '' : ' nopic'}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="cap"><span class="ct">${x.private ? `<span class="lk wide" aria-hidden="true">${ICON.lock}</span>` : ''}${phrases(x.title)}</span>` +
-    `<span class="meta">${x.cat ? `<span class="c">${esc(x.cat)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span></span>` +
-    (x.cover ? `<span class="pic"><img src="${smallUrl(x.cover)}" alt="" loading="${i < 8 ? 'eager' : 'lazy'}" decoding="async"></span>` : '') + `</a></li>`;
+const norm =(t)=> String(t || '').toLowerCase().normalize('NFC');
+function matches(x,q){
+const hay = norm(x.title + ' ' +(x.cat || '')+ ' ' +(x.excerpt || ''));
+return norm(q).split(/\s+/).filter(Boolean).every((w)=> hay.includes(w));
 }
-
-// 월별 (A7): the months that have posts (in the category chosen, among the words found), a year at a time
-function monthSheet() {
-  const f = params();
-  const pool = posts.filter((x) => (!f.c || x.cat === f.c) && (!f.q || matches(x, f.q)) && /^\d{4}-\d{2}/.test(x.date || ''));
-  const years = new Map();
-  for (const x of pool) { const y = x.date.slice(0, 4), m = x.date.slice(0, 7); if (!years.has(y)) years.set(y, new Map()); const ym = years.get(y); ym.set(m, (ym.get(m) || 0) + 1); }
-  const ys = [...years.keys()].sort().reverse();
-  const s = sheet(`<div class="mo"><div class="mo-head"><h2>월별 보기</h2><button class="xbtn" type="button" data-x aria-label="닫기">${ICON.x}</button></div>
-    ${f.c || f.q ? `<p class="mo-sub">${[f.c ? `‘${esc(f.c)}’` : '', f.q ? `‘${esc(f.q)}’ 찾은 글` : ''].filter(Boolean).join(' · ')}에서</p>` : ''}
+const ymLabel =(m)=> `${+m.slice(0,4)}년 ${+m.slice(5,7)}월`;
+let view =(()=>{try{return localStorage.getItem('log:view')=== 'list' ? 'list' : 'album';}catch(e){return 'album';}})();
+const STEP ={album: 12,list: 30};
+function listPage(){
+const f = params();cat = f.c;
+const cats =[...new Set(posts.map((x)=> x.cat).filter(Boolean))];
+if(cat && !cats.includes(cat))cat = '';
+const byQM = posts.filter((x)=>(!f.q || matches(x,f.q))&&(!f.m ||(x.date || '').startsWith(f.m)));
+const shown = byQM.filter((x)=> !cat || x.cat === cat);
+const filtered = !!(f.q || f.m);
+document.title =(f.q ? `‘${f.q}’ 찾기 · ` : '')+ '로그 · 안요환';
+setBar(null);syncFind(f.q);shownId = '';
+const n =(c)=> byQM.filter((x)=> !c || x.cat === c).length;
+const lead = view === 'album' && !filtered ? 1 : 0;
+const st = history.state ||{},step = STEP[view],lim = Math.max(step,+st.n || 0)+ lead;
+const list = shown.slice(0,lim);
+let feed = '';
+if(!shown.length)feed = !loaded ? skList(): `<p class="empty">${f.q ? '찾는 글이 없어요' : filtered ? '이 달에는 글이 없어요' : '아직 글이 없어요.'}</p>`;
+else if(view === 'list')feed = `<ol class="feed rows">${list.map((x,i)=> row(x,i)).join('')}</ol>`;
+else if(filtered)feed = `<ol class="feed rest found">${list.map((x,i)=> card(x,i + 1)).join('')}</ol>`;
+else feed = `<ol class="feed lead-feed">${card(list[0],0)}</ol>` +
+(shown.length > 1 ? `<div class="sec-h"><h2>지난 글</h2><span class="sec-n">${shown.length - 1}</span></div><ol class="feed rest">${list.slice(1).map((x,i)=> card(x,i + 1)).join('')}</ol>` : '');
+const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}<span class="dot" aria-hidden="true">·</span></span>` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
+(f.q ? `<p class="rh-note">제목과 카테고리, 본문 앞 140자에서 찾았어요</p>` : '')+ `</div>` +
+`<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '찾기 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
+app.innerHTML = `<div class="wrap">` + mast()+
+`<div class="tabs-bar">` +(cats.length ? `<div class="tabs-sc"><div class="tabs" role="group" aria-label="카테고리">${['',...cats].map((c)=> `<button class="tab" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? esc(c): '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '<span class="tabs-sp"></span>')+
+`<div class="ltools"><button class="chip${f.m ? ' on' : ''}" type="button" id="months" aria-haspopup="dialog">${ICON.cal}<span>${f.m ? ymLabel(f.m): '월별'}</span>${ICON.down}</button>` +
+`<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="앨범형">${ICON.grid}<span>앨범형</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록형">${ICON.rows}<span>목록형</span></button></div></div></div>` +
+head + feed +
+(shown.length > lim ? `<div class="more-wrap"><button class="btn more-btn" type="button" id="more">더 보기<span class="mn">${lim} / ${shown.length}</span></button></div>` : '')+
+`<div class="tail">${noteCta('note-send')}<div class="tail-own"><button class="binlink" type="button" id="notes" aria-haspopup="dialog">${ICON_INBOX}쪽지함${noteBadge()}</button>` +
+`<button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div></div></div>`;
+const to =(g)=>{go(listUrl({...params(),...g}),true);};
+app.querySelectorAll('.tab').forEach((b)=> b.addEventListener('click',()=> to({c: b.dataset.c})));
+app.querySelectorAll('[data-clear]').forEach((b)=> b.addEventListener('click',()=>{if(b.dataset.clear === 'q')closeFind();else to({m: ''});}));
+app.querySelectorAll('.seg button').forEach((b)=> b.addEventListener('click',()=>{
+if(b.dataset.v === view)return;view = b.dataset.v;try{localStorage.setItem('log:view',view);}catch(e){}
+history.replaceState({...(history.state ||{}),n: 0},'');app.classList.add('again');listPage();
+const nb = app.querySelector(`.seg [data-v="${view}"]`);if(nb)nb.focus({preventScroll: true});
+}));
+document.getElementById('months').addEventListener('click',monthSheet);
+const more = document.getElementById('more');
+if(more)more.addEventListener('click',()=>{
+const was = app.querySelectorAll('.card').length;
+history.replaceState({...(history.state ||{}),n: lim - lead + step},'');app.classList.add('again');listPage();
+const a = app.querySelectorAll('.card > a')[was];if(a){a.closest('.card').classList.add('new');a.focus({preventScroll: true});}
+});
+wireCards(app);
+fitTitles(app);fadeIn(app,'.pic img');watchCards(app);
+document.getElementById('trash').addEventListener('click',async()=>{if(await askPass('휴지통'))trashSheet();});
+document.getElementById('note-send').addEventListener('click',()=> noteSheet(null));
+document.getElementById('notes').addEventListener('click',async()=>{if(await askPass('쪽지함'))inboxSheet();});
+}
+function wireCards(root){
+root.querySelectorAll('.card > a, a[data-go]').forEach((a)=> a.addEventListener('click',(ev)=>{if(ev.metaKey || ev.ctrlKey || ev.shiftKey)return;ev.preventDefault();go('?p=' + a.dataset.id);}));
+}
+function row(x,i){
+return `<li class="card row${x.cover ? '' : ' nopic'}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="cap"><span class="ct">${x.private ? `<span class="lk wide" aria-hidden="true">${ICON.lock}</span>` : ''}${phrases(x.title)}</span>` +
+`<span class="meta">${x.cat ? `<span class="c">${esc(x.cat)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span></span>` +
+(x.cover ? `<span class="pic"><img src="${smallUrl(x.cover)}" alt="" loading="${i < 8 ? 'eager' : 'lazy'}" decoding="async"></span>` : '')+ `</a></li>`;
+}
+function monthSheet(){
+const f = params();
+const pool = posts.filter((x)=>(!f.c || x.cat === f.c)&&(!f.q || matches(x,f.q))&& /^\d{4}-\d{2}/.test(x.date || ''));
+const years = new Map();
+for(const x of pool){const y = x.date.slice(0,4),m = x.date.slice(0,7);if(!years.has(y))years.set(y,new Map());const ym = years.get(y);ym.set(m,(ym.get(m)|| 0)+ 1);}
+const ys =[...years.keys()].sort().reverse();
+const s = sheet(`<div class="mo"><div class="mo-head"><h2>월별 보기</h2><button class="xbtn" type="button" data-x aria-label="닫기">${ICON.x}</button></div>
+    ${f.c || f.q ? `<p class="mo-sub">${[f.c ? `‘${esc(f.c)}’` : '',f.q ? `‘${esc(f.q)}’ 찾은 글` : ''].filter(Boolean).join(' · ')}에서</p>` : ''}
     <div class="mo-body"><button class="mchip all" type="button" data-m="" aria-pressed="${!f.m}">전체 기간<span>${pool.length}</span></button>
-    ${ys.map((y) => { const ms = years.get(y); const tot = [...ms.values()].reduce((a, b) => a + b, 0);
-      return `<section class="mo-y"><h3>${+y}년<span> · ${tot}편</span></h3><div class="mo-grid">${[...ms.keys()].sort().reverse().map((m) => `<button class="mchip" type="button" data-m="${m}" aria-pressed="${m === f.m}">${+m.slice(5)}월<span>${ms.get(m)}</span></button>`).join('')}</div></section>`; }).join('')}
-    ${ys.length ? '' : '<p class="note">글이 없어요</p>'}</div></div>`, 'months');
-  s.el.setAttribute('aria-label', '월별 보기');
-  s.el.querySelector('[data-x]').addEventListener('click', () => s.close());
-  s.el.querySelectorAll('.mchip').forEach((b) => b.addEventListener('click', () => { go(listUrl({ ...params(), m: b.dataset.m }), true); window.scrollTo(0, 0); s.close(); }));
-  setTimeout(() => { const on = s.el.querySelector('.mchip[aria-pressed="true"]'); if (on) on.focus({ preventScroll: true }); }, 60);
+    ${ys.map((y)=>{const ms = years.get(y);const tot =[...ms.values()].reduce((a,b)=> a + b,0);
+return `<section class="mo-y"><h3>${+y}년<span> · ${tot}편</span></h3><div class="mo-grid">${[...ms.keys()].sort().reverse().map((m)=> `<button class="mchip" type="button" data-m="${m}" aria-pressed="${m === f.m}">${+m.slice(5)}월<span>${ms.get(m)}</span></button>`).join('')}</div></section>`;}).join('')}
+    ${ys.length ? '' : '<p class="note">글이 없어요</p>'}</div></div>`,'months');
+s.el.setAttribute('aria-label','월별 보기');
+s.el.querySelector('[data-x]').addEventListener('click',()=> s.close());
+s.el.querySelectorAll('.mchip').forEach((b)=> b.addEventListener('click',()=>{go(listUrl({...params(),m: b.dataset.m}),true);window.scrollTo(0,0);s.close();}));
+setTimeout(()=>{const on = s.el.querySelector('.mchip[aria-pressed="true"]');if(on)on.focus({preventScroll: true});},60);
 }
-
-// the find row under the bar: opened by the magnifier, closed by 닫기 or Esc (which also clears what was being found)
-const findbox = document.getElementById('findbox'), qin = document.getElementById('q'), findBtn = document.getElementById('find');
-function syncFind(q) {
-  if (q && findbox.hidden) { findbox.hidden = false; findBtn.setAttribute('aria-expanded', 'true'); }
-  if (document.activeElement !== qin && qin.value !== q) qin.value = q;
+const findbox = document.getElementById('findbox'),qin = document.getElementById('q'),findBtn = document.getElementById('find');
+function syncFind(q){
+if(q && findbox.hidden){findbox.hidden = false;findBtn.setAttribute('aria-expanded','true');}
+if(document.activeElement !== qin && qin.value !== q)qin.value = q;
 }
-function openFind() { findbox.hidden = false; findBtn.setAttribute('aria-expanded', 'true'); qin.focus(); }
-function closeFind() {
-  findbox.hidden = true; findBtn.setAttribute('aria-expanded', 'false'); qin.value = '';
-  if (params().q) { history.replaceState({ ...(history.state || {}), n: 0 }, '', listUrl({ ...params(), q: '' })); app.classList.add('again'); listPage(); }
-  findBtn.focus({ preventScroll: true });
+function openFind(){findbox.hidden = false;findBtn.setAttribute('aria-expanded','true');qin.focus();}
+function closeFind(){
+findbox.hidden = true;findBtn.setAttribute('aria-expanded','false');qin.value = '';
+if(params().q){history.replaceState({...(history.state ||{}),n: 0},'',listUrl({...params(),q: ''}));app.classList.add('again');listPage();}
+findBtn.focus({preventScroll: true});
 }
 let qT = 0;
-findBtn.addEventListener('click', () => (findbox.hidden ? openFind() : qin.value ? qin.focus() : closeFind()));
-document.getElementById('find-x').addEventListener('click', closeFind);
-qin.addEventListener('input', () => {
-  clearTimeout(qT);
-  qT = setTimeout(() => { const q = qin.value.trim(); if (q === params().q) return; history.replaceState({ ...(history.state || {}), n: 0 }, '', listUrl({ ...params(), q })); app.classList.add('again'); listPage(); }, 110);
+findBtn.addEventListener('click',()=>(findbox.hidden ? openFind(): qin.value ? qin.focus(): closeFind()));
+document.getElementById('find-x').addEventListener('click',closeFind);
+qin.addEventListener('input',()=>{
+clearTimeout(qT);
+qT = setTimeout(()=>{const q = qin.value.trim();if(q === params().q)return;history.replaceState({...(history.state ||{}),n: 0},'',listUrl({...params(),q}));app.classList.add('again');listPage();},110);
 });
-qin.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeFind(); } });
-findbox.addEventListener('submit', (e) => { e.preventDefault(); qin.blur(); });
-
-// a card: the newest first and bigger (its first words under it); the rest a picture and the title, or, with no picture,
-// a grey tile with the category and date, the title and the first words
-const wide = () => innerWidth >= 640;   // (two or three cards a row: the first row is in view at once)
-function card(x, i) {
-  const lead = i === 0;
-  const meta = `<span class="meta">${x.cat ? `<span class="c">${esc(x.cat)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span>`;
-  const ex = x.excerpt ? `<span class="ex">${esc(x.excerpt)}</span>` : '';
-  return `<li class="card${i === 0 ? ' lead' : ''}${x.cover ? '' : ' text'}" style="--i:${Math.min(i, 12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}">` +
-    (x.cover ? `<span class="pic">${cardImg(x.cover, lead ? 'lead' : 'rest', i <= 1 || (i < 4 && wide()), lead)}</span>` : '') +
-    `<span class="cap">${meta}<span class="ct">${phrases(x.title)}</span>${i === 0 || !x.cover ? ex : ''}</span></a></li>`;
+qin.addEventListener('keydown',(e)=>{if(e.key === 'Escape'){e.preventDefault();closeFind();}});
+findbox.addEventListener('submit',(e)=>{e.preventDefault();qin.blur();});
+const wide =()=> innerWidth >= 640;
+function card(x,i){
+const lead = i === 0;
+const meta = `<span class="meta">${x.cat ? `<span class="c">${esc(x.cat)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span>`;
+const ex = x.excerpt ? `<span class="ex">${esc(x.excerpt)}</span>` : '';
+return `<li class="card${i === 0 ? ' lead' : ''}${x.cover ? '' : ' text'}" style="--i:${Math.min(i,12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}">` +
+(x.cover ? `<span class="pic">${cardImg(x.cover,lead ? 'lead' : 'rest',i <= 1 ||(i < 4 && wide()),lead)}</span>` : '')+
+`<span class="cap">${meta}<span class="ct">${phrases(x.title)}</span>${i === 0 || !x.cover ? ex : ''}</span></a></li>`;
 }
-
-// 불러오는 동안 (12.11, speed): the shape of what is coming, in the page's own grey, instead of a blank page — the list's (the
-// big card, then two) and a post's (its head as the list knows it, at once, and lines for the words)
 const SK = '<span class="vh">불러오는 중</span>';
-function skList() {
-  return `<div class="sk" aria-busy="true">${SK}<div class="sk-lead"><i class="sk-pic"></i><i class="sk-l w30"></i><i class="sk-l t w80"></i><i class="sk-l t w55"></i></div>` +
-    `<div class="sk-grid">${'<div><i class="sk-pic"></i><i class="sk-l w30"></i><i class="sk-l t w70"></i></div>'.repeat(3)}</div></div>`;
+function skList(){
+return `<div class="sk" aria-busy="true">${SK}<div class="sk-lead"><i class="sk-pic"></i><i class="sk-l w30"></i><i class="sk-l t w80"></i><i class="sk-l t w55"></i></div>` +
+`<div class="sk-grid">${'<div><i class="sk-pic"></i><i class="sk-l w30"></i><i class="sk-l t w70"></i></div>'.repeat(3)}</div></div>`;
 }
-function skPost(e) {
-  return `<article class="article sk-a" aria-busy="true">${SK}<header class="a-head">` +
-    (e ? `${e.cat || e.private ? `<div class="a-meta">${e.cat ? `<span class="tag cat-t">${esc(e.cat)}</span>` : ''}${e.private ? `<span class="tag lock">${ICON.lock}비공개</span>` : ''}</div>` : ''}<h1 class="a-title">${phrases(e.title)}</h1><div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(e.date)}</span></div>`
-      : '<i class="sk-l h w70"></i><i class="sk-l h w45"></i><i class="sk-l w30 by"></i>') +
-    `</header><div class="sk-body">${e && e.cover ? '<i class="sk-pic"></i>' : ''}<i class="sk-l"></i><i class="sk-l"></i><i class="sk-l w80"></i><i class="sk-l gap"></i><i class="sk-l"></i><i class="sk-l w60"></i></div></article>`;
+function skPost(e){
+return `<article class="article sk-a" aria-busy="true">${SK}<header class="a-head">` +
+(e ? `${e.cat || e.private ? `<div class="a-meta">${e.cat ? `<span class="tag cat-t">${esc(e.cat)}</span>` : ''}${e.private ? `<span class="tag lock">${ICON.lock}비공개</span>` : ''}</div>` : ''}<h1 class="a-title">${phrases(e.title)}</h1><div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(e.date)}</span></div>`
+: '<i class="sk-l h w70"></i><i class="sk-l h w45"></i><i class="sk-l w30 by"></i>')+
+`</header><div class="sk-body">${e && e.cover ? '<i class="sk-pic"></i>' : ''}<i class="sk-l"></i><i class="sk-l"></i><i class="sk-l w80"></i><i class="sk-l gap"></i><i class="sk-l"></i><i class="sk-l w60"></i></div></article>`;
 }
-function notFound() {
-  shownId = ''; app.innerHTML = `<article class="article"><p class="empty">글을 찾을 수 없어요.</p><div class="owner-row"><a class="back2" href="./">${ICON.back}로그</a></div></article>`; wireBack();
+function notFound(){
+shownId = '';app.innerHTML = `<article class="article"><p class="empty">글을 찾을 수 없어요.</p><div class="owner-row"><a class="back2" href="./">${ICON.back}로그</a></div></article>`;wireBack();
 }
-async function postPage(id) {
-  let post = keptPost(id);
-  const kept = !!post;
-  // (a link straight to a post: the post the page asked for at once, where it was asked with the key this page now holds)
-  const early = window.__LOG && window.__LOG.post && window.__LOG.post.id === id && window.__LOG.post.auth === !!token ? window.__LOG.post.pr : null;
-  if (early) window.__LOG.post = null;
-  if (!post) {
-    const e = posts.find((x) => x.id === id);
-    shownId = ''; setBar(e ? { title: e.title } : { title: '' }); app.innerHTML = skPost(e); if (e) fitTitles(app); window.scrollTo(0, 0);
-    try { post = (early && keepPost(await early)) || await fetchPost(id); }
-    catch (e2) { if (params().p === id) notFound(); return; }
-    if (params().p !== id) return;   // (gone on meanwhile)
-  }
-  drawPost(post);
-  window.scrollTo(0, 0);
-  // (shown from what was kept: asked for again behind it, at most once a minute; shown again only if it changed)
-  if (kept && (early || !(Date.now() - (seenAt.get(id) || 0) < 60e3))) {
-    const had = JSON.stringify(post);
-    (early ? early.then((p) => (p ? keepPost(p) : fetchPost(id))) : fetchPost(id)).then((p) => {
-      if (shownId !== id || vw || document.querySelector('.sheet') || JSON.stringify(p) === had) return;
-      const y = window.scrollY; drawPost(p); window.scrollTo(0, y);
-    }, (e) => {
-      if (!e || e.status !== 404) return;
-      dropPost(id); posts = posts.filter((x) => x.id !== id);
-      if (shownId === id && !vw && !document.querySelector('.sheet')) notFound();
-    });
-  }
+async function postPage(id){
+let post = keptPost(id);
+const kept = !!post;
+const early = window.__LOG && window.__LOG.post && window.__LOG.post.id === id && window.__LOG.post.auth === !!token ? window.__LOG.post.pr : null;
+if(early)window.__LOG.post = null;
+if(!post){
+const e = posts.find((x)=> x.id === id);
+shownId = '';setBar(e ?{title: e.title}:{title: ''});app.innerHTML = skPost(e);if(e)fitTitles(app);window.scrollTo(0,0);
+try{post =(early && keepPost(await early))|| await fetchPost(id);}
+catch(e2){if(params().p === id)notFound();return;}
+if(params().p !== id)return;
 }
-function drawPost(post) {
-  document.title = post.title + ' · 로그';
-  setBar(post); shownId = post.id;
-  app.innerHTML = `<article class="article">
+drawPost(post);
+window.scrollTo(0,0);
+if(kept &&(early || !(Date.now()-(seenAt.get(id)|| 0)< 60e3))){
+const had = JSON.stringify(post);
+(early ? early.then((p)=>(p ? keepPost(p): fetchPost(id))): fetchPost(id)).then((p)=>{
+if(shownId !== id || vw || document.querySelector('.sheet')|| JSON.stringify(p)=== had)return;
+const y = window.scrollY;drawPost(p);window.scrollTo(0,y);
+},(e)=>{
+if(!e || e.status !== 404)return;
+dropPost(id);posts = posts.filter((x)=> x.id !== id);
+if(shownId === id && !vw && !document.querySelector('.sheet'))notFound();
+});
+}
+}
+function drawPost(post){
+document.title = post.title + ' · 로그';
+setBar(post);shownId = post.id;
+app.innerHTML = `<article class="article">
     <header class="a-head">
       ${post.cat || post.private ? `<div class="a-meta">${post.cat ? `<span class="tag cat-t">${esc(post.cat)}</span>` : ''}${post.private ? `<span class="tag lock">${ICON.lock}비공개</span>` : ''}</div>` : ''}
       <h1 class="a-title">${phrases(post.title)}</h1>
       <div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(post.date)}</span>${post.private ? '' : `<button class="share" type="button" id="share">${ICON.share}<span>공유</span></button>`}</div>
     </header>
-    <div class="a-body">${render(post.body)}</div>
+    <div class="a-body">${render(post.body,true)}</div>
     <div class="a-end" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="a-note">${noteCta('note-post')}</div>
     ${readOn(post)}
     <div class="owner-row"><a class="back2" href="./">${ICON.back}로그</a>
       <span class="acts"><button class="btn" type="button" id="edit">${ICON.pen}수정</button><button class="btn danger" type="button" id="del">삭제</button></span></div>
   </article>`;
-  fitTitles(app); wireBack(); fadeIn(app, '.a-body img'); onScroll(); wireViewer(post); wireReadOn(app);
-  const sh = document.getElementById('share'); if (sh) sh.addEventListener('click', () => share(post));
-  document.getElementById('note-post').addEventListener('click', () => noteSheet(post));
-  document.getElementById('edit').addEventListener('click', async () => { if (await askPass('수정')) editor(post); });
-  document.getElementById('del').addEventListener('click', async () => {
-    if (!(await askPass('삭제'))) return;
-    const how = await askDelete(post);
-    if (!how) return;
-    try {
-      await call('/log/p/' + post.id + (how === 'purge' ? '?purge=1' : ''), { method: 'DELETE' });
-      posts = posts.filter((x) => x.id !== post.id); dropPost(post.id); draftDrop(post.id); keepListO();
-      toast(how === 'purge' ? '영구 삭제했어요' : '휴지통에 넣었어요 · 3일 뒤 사라져요'); go('./', true);
-    } catch (e) { fail(e); }
-  });
+fitTitles(app);wireBack();fadeIn(app,'.a-body img');onScroll();wireViewer(post);wireReadOn(app);
+const sh = document.getElementById('share');if(sh)sh.addEventListener('click',()=> share(post));
+document.getElementById('note-post').addEventListener('click',()=> noteSheet(post));
+document.getElementById('edit').addEventListener('click',async()=>{if(await askPass('수정'))editor(post);});
+document.getElementById('del').addEventListener('click',async()=>{
+if(!(await askPass('삭제')))return;
+const how = await askDelete(post);
+if(!how)return;
+try{
+await call('/log/p/' + post.id +(how === 'purge' ? '?purge=1' : ''),{method: 'DELETE'});
+posts = posts.filter((x)=> x.id !== post.id);dropPost(post.id);draftDrop(post.id);keepListO();
+toast(how === 'purge' ? '영구 삭제했어요' : '휴지통에 넣었어요 · 3일 뒤 사라져요');go('./',true);
+}catch(e){fail(e);}
+});
 }
-// 이어 읽기's links: opened in the page; the posts before and after asked for when they come near
-function wireReadOn(root) {
-  const sec = root.matches && root.matches('.readon') ? root : root.querySelector('.readon');
-  if (!sec) return;
-  wireCards(sec); fadeIn(sec, '.ml-pic img'); watchCards(sec);
-  sec.querySelectorAll('[data-allc]').forEach((a) => a.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go(listUrl({ c: a.dataset.allc })); }));
+function wireReadOn(root){
+const sec = root.matches && root.matches('.readon')? root : root.querySelector('.readon');
+if(!sec)return;
+wireCards(sec);fadeIn(sec,'.ml-pic img');watchCards(sec);
+sec.querySelectorAll('[data-allc]').forEach((a)=> a.addEventListener('click',(ev)=>{if(ev.metaKey || ev.ctrlKey || ev.shiftKey)return;ev.preventDefault();go(listUrl({c: a.dataset.allc}));}));
 }
-// (the list came after the post: 이어 읽기 put in, or put right, where it stands)
-function refreshReadOn() {
-  const post = shownId && seen.get(shownId); if (!post) return;
-  const html = readOn(post).trim(), old = app.querySelector('.readon');
-  if (old && old.outerHTML.replace(/\s+/g, '') === html.replace(/\s+/g, '')) return;
-  const t = document.createElement('div'); t.innerHTML = html; const sec = t.firstElementChild;
-  if (old) { if (sec) old.replaceWith(sec); else old.remove(); } else if (sec) { const row = app.querySelector('.owner-row'); if (!row) return; row.before(sec); }
-  if (sec) { fitTitles(sec); wireReadOn(sec); }
+function refreshReadOn(){
+const post = shownId && seen.get(shownId);if(!post)return;
+const html = readOn(post).trim(),old = app.querySelector('.readon');
+if(old && old.outerHTML.replace(/\s+/g,'')=== html.replace(/\s+/g,''))return;
+const t = document.createElement('div');t.innerHTML = html;const sec = t.firstElementChild;
+if(old){if(sec)old.replaceWith(sec);else old.remove();}else if(sec){const row = app.querySelector('.owner-row');if(!row)return;row.before(sec);}
+if(sec){fitTitles(sec);wireReadOn(sec);}
 }
-// a post's entry put where the server's list has it: newest date first, and among one day's the newest made first (an edit
-// that keeps its date keeps its place); the list asked for again afterwards puts right anything else
-function placeEntry(e) {
-  const at = posts.findIndex((x) => x.id === e.id), old = at >= 0 ? posts[at] : null, rest = posts.filter((x) => x.id !== e.id);
-  let k = old && old.date === e.date ? at : rest.findIndex((x) => (x.date || '') <= (e.date || ''));
-  if (k < 0) k = rest.length;
-  rest.splice(k, 0, e); posts = rest;
+function placeEntry(e){
+const at = posts.findIndex((x)=> x.id === e.id),old = at >= 0 ? posts[at]: null,rest = posts.filter((x)=> x.id !== e.id);
+let k = old && old.date === e.date ? at : rest.findIndex((x)=>(x.date || '')<=(e.date || ''));
+if(k < 0)k = rest.length;
+rest.splice(k,0,e);posts = rest;
 }
-// (the owner's list kept for this tab, after a change made here)
-function keepListO() { if (token && owner && ownerExp) { try { sessionStorage.setItem('log:list:o', JSON.stringify({ exp: ownerExp, posts })); } catch (e) { /* ignore */ } } }
-function back() { const st = history.state || {}; if (st.inner && st.d) history.go(-st.d); else if (st.inner && st.d == null) history.back(); else go('./', true); }
-
-// 글 끝 이어 읽기 (A2, A3): the post's category, five of its posts around this one (this one marked), the way to all of them,
-// and the posts before and after it in the whole Log. Private posts are in the list only for the owner, as everywhere
-function readOn(post) {
-  const i = posts.findIndex((x) => x.id === post.id);
-  if (i < 0) return '';
-  const inCat = post.cat ? posts.filter((x) => x.cat === post.cat) : [];
-  const pool = inCat.length > 1 ? inCat : posts, k = pool.findIndex((x) => x.id === post.id);
-  // (in a category, the five around this one; with none, the newest five: 최근 글)
-  const from = pool === inCat ? Math.max(0, Math.min(k - 2, pool.length - 5)) : 0, five = pool.slice(from, from + 5);
-  const item = (x) => {
-    const me = x.id === post.id;
-    const inner = `<span class="ml-pic${x.cover ? '' : ' none'}">${x.cover ? `<img src="${smallUrl(x.cover)}" alt="" loading="lazy" decoding="async">` : ICON.text}</span>` +
-      `<span class="ml-tx"><span class="ml-t">${phrases(x.title)}</span><span class="ml-m">${me ? '<span class="now">지금 읽는 글</span>' : ''}<span>${showDate(x.date)}</span>${x.private ? `<span class="lk" aria-label="비공개">${ICON.lock}</span>` : ''}</span></span>`;
-    return `<li>${me ? `<span class="ml-a me" aria-current="page">${inner}</span>` : `<a class="ml-a" href="?p=${esc(x.id)}" data-go data-id="${esc(x.id)}">${inner}</a>`}</li>`;
-  };
-  const older = posts[i + 1], newer = posts[i - 1];
-  const pn = (x, cls, label) => x ? `<a class="pn-a ${cls}" href="?p=${esc(x.id)}" data-go data-id="${esc(x.id)}"><span class="pn-l">${cls === 'prev' ? ICON.prev : ''}${label}${cls === 'next' ? ICON.next : ''}</span><span class="pn-t">${phrases(x.title)}</span></a>` : '';
-  return `<section class="readon" aria-labelledby="ro-h">
+function keepListO(){if(token && owner && ownerExp){try{sessionStorage.setItem('log:list:o',JSON.stringify({exp: ownerExp,posts}));}catch(e){}}}
+function back(){const st = history.state ||{};if(st.inner && st.d)history.go(-st.d);else if(st.inner && st.d == null)history.back();else go('./',true);}
+function readOn(post){
+const i = posts.findIndex((x)=> x.id === post.id);
+if(i < 0)return '';
+const inCat = post.cat ? posts.filter((x)=> x.cat === post.cat):[];
+const pool = inCat.length > 1 ? inCat : posts,k = pool.findIndex((x)=> x.id === post.id);
+const from = pool === inCat ? Math.max(0,Math.min(k - 2,pool.length - 5)): 0,five = pool.slice(from,from + 5);
+const item =(x)=>{
+const me = x.id === post.id;
+const inner = `<span class="ml-pic${x.cover ? '' : ' none'}">${x.cover ? `<img src="${smallUrl(x.cover)}" alt="" loading="lazy" decoding="async">` : ICON.text}</span>` +
+`<span class="ml-tx"><span class="ml-t">${phrases(x.title)}</span><span class="ml-m">${me ? '<span class="now">지금 읽는 글</span>' : ''}<span>${showDate(x.date)}</span>${x.private ? `<span class="lk" aria-label="비공개">${ICON.lock}</span>` : ''}</span></span>`;
+return `<li>${me ? `<span class="ml-a me" aria-current="page">${inner}</span>` : `<a class="ml-a" href="?p=${esc(x.id)}" data-go data-id="${esc(x.id)}">${inner}</a>`}</li>`;
+};
+const older = posts[i + 1],newer = posts[i - 1];
+const pn =(x,cls,label)=> x ? `<a class="pn-a ${cls}" href="?p=${esc(x.id)}" data-go data-id="${esc(x.id)}"><span class="pn-l">${cls === 'prev' ? ICON.prev : ''}${label}${cls === 'next' ? ICON.next : ''}</span><span class="pn-t">${phrases(x.title)}</span></a>` : '';
+return `<section class="readon" aria-labelledby="ro-h">
     ${pool.length > 1 ? `<h2 class="ro-h" id="ro-h">${pool === inCat ? `‘${esc(post.cat)}’의 다른 글` : '최근 글'}</h2><ol class="mlist">${five.map(item).join('')}</ol>` : '<h2 class="vh" id="ro-h">이어 읽기</h2>'}
-    ${pool === inCat ? `<a class="ro-all" href="${esc(listUrl({ c: post.cat }))}" data-allc="${esc(post.cat)}">‘${esc(post.cat)}’ 전체 보기<span class="ro-n">${inCat.length}</span>${ICON.chev}</a>` : ''}
-    ${older || newer ? `<nav class="pn" aria-label="이전 글과 다음 글">${pn(older, 'prev', '이전 글')}${pn(newer, 'next', '다음 글')}</nav>` : ''}
+    ${pool === inCat ? `<a class="ro-all" href="${esc(listUrl({c: post.cat}))}" data-allc="${esc(post.cat)}">‘${esc(post.cat)}’ 전체 보기<span class="ro-n">${inCat.length}</span>${ICON.chev}</a>` : ''}
+    ${older || newer ? `<nav class="pn" aria-label="이전 글과 다음 글">${pn(older,'prev','이전 글')}${pn(newer,'next','다음 글')}</nav>` : ''}
   </section>`;
 }
-
-// 공유 (A4): the phone's own sharing where there is one, else the post's address copied. Never on a private post
-async function share(post) {
-  const url = 'https://0128.kr/log/?p=' + encodeURIComponent(post.id);
-  // (Windows Chrome has navigator.share too, but there the link is copied: A4)
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-    try { await navigator.share({ title: post.title, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
-  }
-  let ok = false;
-  try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {
-    const t = document.createElement('textarea'); t.value = url; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0;top:0';
-    document.body.append(t); t.select(); try { ok = document.execCommand('copy'); } catch (e2) { ok = false; } t.remove();
-  }
-  toast(ok ? '링크를 복사했어요' : '링크를 복사하지 못했어요');
+async function share(post){
+const url = 'https://0128.kr/log/?p=' + encodeURIComponent(post.id);
+if(navigator.share && matchMedia('(pointer: coarse)').matches){
+try{await navigator.share({title: post.title,url});return;}catch(e){if(e && e.name === 'AbortError')return;}
 }
-
-// 사진 크게 보기 (A1): the post's pictures one at a time on the white page, n / N and 닫기 above, the caption under;
-// on a phone a swipe to the side for the next and a pull down to close; on a PC buttons and the arrow keys and Esc.
-// It is an entry in the history of its own, so going back closes it and stays on the post
+let ok = false;
+try{await navigator.clipboard.writeText(url);ok = true;}catch(e){
+const t = document.createElement('textarea');t.value = url;t.setAttribute('readonly','');t.style.cssText = 'position:fixed;opacity:0;top:0';
+document.body.append(t);t.select();try{ok = document.execCommand('copy');}catch(e2){ok = false;}t.remove();
+}
+toast(ok ? '링크를 복사했어요' : '링크를 복사하지 못했어요');
+}
 let vw = null;
-function wireViewer(post) {
-  const imgs = [...app.querySelectorAll('.a-body figure img')];
-  imgs.forEach((im, i) => {
-    im.tabIndex = 0; im.setAttribute('role', 'button'); im.setAttribute('aria-label', (im.alt ? im.alt + ' · ' : '') + '사진 크게 보기');
-    im.addEventListener('click', () => openViewer(imgs, i));
-    im.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openViewer(imgs, i); } });
-  });
+function wireViewer(post){
+const imgs =[...app.querySelectorAll('.a-body figure img')];
+imgs.forEach((im,i)=>{
+im.tabIndex = 0;im.setAttribute('role','button');im.setAttribute('aria-label',(im.alt ? im.alt + ' · ' : '')+ '사진 크게 보기');
+im.addEventListener('click',()=> openViewer(imgs,i));
+im.addEventListener('pointerdown',(e)=>{const w = wholeOf(im);if(e.pointerType === 'mouse' && !e.button && w !== im.currentSrc && !had.has(w)&& !im._w){im._w = new Image();im._w.src = w;}});
+im.addEventListener('keydown',(e)=>{if(e.key === 'Enter' || e.key === ' '){e.preventDefault();openViewer(imgs,i);}});
+});
 }
-function openViewer(imgs, start, again) {
-  if (vw) return;
-  const N = imgs.length, items = imgs.map((im) => ({ src: im.currentSrc || im.src, cap: im.alt || '' }));
-  const el = document.createElement('div'); el.className = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '사진 크게 보기');
-  el.innerHTML = `<div class="vw-top"><span class="vw-n" aria-live="polite"></span><button class="vw-x" type="button" aria-label="닫기">${ICON.x}</button></div>
-    <div class="vw-stage"><div class="vw-track">${items.map((x) => `<div class="vw-slide"><img class="vw-img" alt="${esc(x.cap)}" decoding="async" draggable="false"></div>`).join('')}</div>
+function openViewer(imgs,start,again){
+if(vw)return;
+const N = imgs.length,items = imgs.map((im)=>({src: wholeOf(im)|| im.currentSrc || im.src,cap: im.alt || ''}));
+const el = document.createElement('div');el.className = 'viewer';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','사진 크게 보기');
+el.innerHTML = `<div class="vw-top"><span class="vw-n" aria-live="polite"></span><button class="vw-x" type="button" aria-label="닫기">${ICON.x}</button></div>
+    <div class="vw-stage"><div class="vw-track">${items.map((x)=> `<div class="vw-slide"><img class="vw-img" alt="${esc(x.cap)}" decoding="async" draggable="false"></div>`).join('')}</div>
     ${N > 1 ? `<button class="vw-nav vw-prev" type="button" aria-label="이전 사진">${ICON.prev}</button><button class="vw-nav vw-next" type="button" aria-label="다음 사진">${ICON.next}</button>` : ''}</div>
     <p class="vw-cap"></p>`;
-  document.body.append(el);
-  const track = el.querySelector('.vw-track'), nEl = el.querySelector('.vw-n'), cap = el.querySelector('.vw-cap'), slides = [...el.querySelectorAll('.vw-slide')], stage = el.querySelector('.vw-stage');
-  const prevOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
-  let i = start;
-  // 확대 (A1: two fingers, or two taps; on a PC a double click, or Ctrl and the wheel): while large, a drag moves the picture
-  // within its edges; another picture, or two taps again, brings it back to fit
-  let z = { s: 1, x: 0, y: 0 };
-  const zImg = () => slides[i].querySelector('img');
-  const zMid = () => { const r = stage.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
-  const zClamp = () => {
-    const im = zImg(), mx = Math.max(0, (im.offsetWidth * z.s - stage.clientWidth) / 2), my = Math.max(0, (im.offsetHeight * z.s - stage.clientHeight) / 2);
-    z.x = Math.max(-mx, Math.min(mx, z.x)); z.y = Math.max(-my, Math.min(my, z.y));
-  };
-  const zSet = (anim) => { const im = zImg(); im.style.transition = anim ? 'transform .3s var(--ease)' : 'none'; im.style.transform = z.s > 1.001 ? `translate3d(${z.x}px, ${z.y}px, 0) scale(${z.s})` : ''; el.classList.toggle('zoomed', z.s > 1.001); };
-  const zTo = (s2, px, py, anim) => {   // (the point under (px, py) stays under it)
-    const [cx, cy] = zMid(), qx = (px - cx - z.x) / z.s, qy = (py - cy - z.y) / z.s;
-    z.s = Math.max(1, Math.min(5, s2)); z.x = px - cx - z.s * qx; z.y = py - cy - z.s * qy;
-    if (z.s <= 1.001) z = { s: 1, x: 0, y: 0 };
-    zClamp(); zSet(anim);
-  };
-  const zReset = (anim) => { if (z.s === 1 && !z.x && !z.y) return; z = { s: 1, x: 0, y: 0 }; zSet(anim); };
-  // (two taps: large enough that the picture fills the screen the other way, at least twice)
-  const zToggle = (px, py) => { if (z.s > 1.001) { z = { s: 1, x: 0, y: 0 }; zSet(true); return; } const im = zImg(); zTo(Math.min(4, Math.max(2, stage.clientWidth / im.offsetWidth, stage.clientHeight / im.offsetHeight)), px, py, true); };
-  const load = (k) => { const im = slides[k] && slides[k].querySelector('img'); if (im && !im.src) im.src = items[k].src; };
-  const show = (k, anim = true) => {
-    k = Math.max(0, Math.min(N - 1, k)); if (k !== i) zReset(false);
-    i = k; [i - 1, i, i + 1].forEach(load);
-    track.style.transition = anim ? '' : 'none'; track.style.transform = `translate3d(${-i * 100}%, 0, 0)`;
-    nEl.textContent = N > 1 ? `${i + 1} / ${N}` : ''; cap.textContent = items[i].cap; cap.classList.toggle('none', !items[i].cap);
-    const p = el.querySelector('.vw-prev'), n = el.querySelector('.vw-next'); if (p) { p.disabled = i === 0; n.disabled = i === N - 1; }
-    if (history.state && history.state.viewer && history.state.vi !== i) history.replaceState({ ...history.state, vi: i }, '');
-  };
-  // (opened again by the browser's forward, the entry is already there)
-  if (!again) history.pushState({ ...(history.state || {}), y: window.scrollY, viewer: 1, vi: start }, '');
-  show(start, false);
-  requestAnimationFrame(() => el.classList.add('on'));
-  const was = imgs[start];
-  const key = (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); close(); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); show(i - 1); }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); show(i + 1); }
-    else if (e.key === 'Tab') { const f = [...el.querySelectorAll('button:not([disabled])')]; const a = f.indexOf(document.activeElement); if (e.shiftKey ? a <= 0 : a === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } }
-  };
-  document.addEventListener('keydown', key);
-  let closing = false;   // (a second close in the same moment would go back a second time, off the post)
-  const close = () => { if (closing) return; closing = true; if (history.state && history.state.viewer) history.back(); else finish(); };   // (back closes it: popstate calls finish)
-  const finish = () => {
-    if (!vw) return; vw = null; closing = true;
-    document.removeEventListener('keydown', key); document.body.style.overflow = prevOverflow;
-    el.classList.remove('on'); el.classList.add('off'); setTimeout(() => el.remove(), 320);
-    // (the post under it follows to the picture last seen)
-    const at = imgs[i]; if (at && i !== start) at.scrollIntoView({ block: 'center' });
-    (at || was).focus({ preventScroll: true });
-  };
-  vw = { finish };
-  el.querySelector('.vw-x').addEventListener('click', close);
-  if (N > 1) { el.querySelector('.vw-prev').addEventListener('click', () => show(i - 1)); el.querySelector('.vw-next').addEventListener('click', () => show(i + 1)); }
-  // a tap on the white around the picture closes, as on a phone's photos; a drag moves it; two fingers make it larger
-  const pts = new Map();
-  let d = null, pinch = null, tap = null;
-  const two = () => { const [a, b] = [...pts.values()]; return { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
-  const unDrag = () => { if (!d) return; if (d.axis === 'x') show(i); if (d.axis === 'y') { slides[i].style.transition = ''; slides[i].style.transform = ''; el.style.removeProperty('--fade'); } d = null; };
-  stage.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0 || e.target.closest('button')) return;
-    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pts.size === 2) { unDrag(); tap = null; const t = two(); pinch = { d0: t.dist, s0: z.s, mx: t.mx, my: t.my }; return; }
-    if (pts.size > 2) return;
-    d = { x: e.clientX, y: e.clientY, dx: 0, dy: 0, axis: '', id: e.pointerId, t: Date.now(), pan: z.s > 1.001, x0: z.x, y0: z.y };
-  });
-  stage.addEventListener('pointermove', (e) => {
-    if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pinch) {
-      if (pts.size < 2) return;
-      const t = two(), [cx, cy] = zMid(), qx = (pinch.mx - cx - z.x) / z.s, qy = (pinch.my - cy - z.y) / z.s;
-      z.s = Math.max(1, Math.min(5, pinch.s0 * t.dist / pinch.d0)); z.x = t.mx - cx - z.s * qx; z.y = t.my - cy - z.s * qy; pinch.mx = t.mx; pinch.my = t.my;
-      zClamp(); zSet(false); return;
-    }
-    if (!d || e.pointerId !== d.id) return;
-    d.dx = e.clientX - d.x; d.dy = e.clientY - d.y;
-    if (!d.axis && Math.hypot(d.dx, d.dy) > 8) { d.axis = d.pan ? 'pan' : Math.abs(d.dx) > Math.abs(d.dy) ? 'x' : 'y'; try { stage.setPointerCapture(d.id); } catch (er) { /* ignore */ } }
-    if (d.axis === 'pan') { z.x = d.x0 + d.dx; z.y = d.y0 + d.dy; zClamp(); zSet(false); }
-    else if (d.axis === 'x') { const edge = (i === 0 && d.dx > 0) || (i === N - 1 && d.dx < 0) ? 0.3 : 1; track.style.transition = 'none'; track.style.transform = `translate3d(calc(${-i * 100}% + ${d.dx * edge}px), 0, 0)`; }
-    else if (d.axis === 'y' && d.dy > 0) { const k = Math.min(1, d.dy / 400); slides[i].style.transition = 'none'; slides[i].style.transform = `translate3d(0, ${d.dy}px, 0) scale(${1 - k * 0.2})`; el.style.setProperty('--fade', 1 - k * 0.8); }
-  });
-  const up = (e) => {
-    const had = pts.delete(e.pointerId);
-    if (pinch) { if (pts.size < 2) { pinch = null; if (z.s < 1.05) zReset(true); } return; }   // (the finger left after two lifts with nothing more)
-    if (!had || !d || e.pointerId !== d.id) return;
-    const { dx, dy, axis, t } = d; d = null; const fast = Date.now() - t < 280;
-    if (axis === 'pan' || axis === 'none') return;
-    if (axis === 'x') { const w = stage.clientWidth; show(dx < -(fast ? 30 : w * 0.18) ? i + 1 : dx > (fast ? 30 : w * 0.18) ? i - 1 : i); return; }
-    slides[i].style.transition = '';
-    if (axis === 'y') { if (dy > (fast ? 60 : 120)) { el.classList.add('drop'); close(); return; } slides[i].style.transform = ''; el.style.removeProperty('--fade'); return; }
-    // a tap: two on the picture make it larger (or fit again); one on the white around it closes
-    const now = Date.now(), onImg = !!e.target.closest('.vw-img');
-    if (onImg && tap && now - tap.t < 320 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 32) { tap = null; zToggle(e.clientX, e.clientY); return; }
-    tap = { t: now, x: e.clientX, y: e.clientY };
-    if (!onImg && z.s <= 1.001) close();
-  };
-  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', (e) => { if (d && e.pointerId === d.id) d.axis = d.axis || 'none'; up(e); });
-  stage.addEventListener('wheel', (e) => { if (!e.ctrlKey) return; e.preventDefault(); zTo(z.s * Math.exp(-e.deltaY / 200), e.clientX, e.clientY, false); }, { passive: false });
-  setTimeout(() => el.querySelector('.vw-x').focus({ preventScroll: true }), 30);
+document.body.append(el);
+const track = el.querySelector('.vw-track'),nEl = el.querySelector('.vw-n'),cap = el.querySelector('.vw-cap'),slides =[...el.querySelectorAll('.vw-slide')],stage = el.querySelector('.vw-stage');
+const prevOverflow = document.body.style.overflow;document.body.style.overflow = 'hidden';
+let i = start;
+let z ={s: 1,x: 0,y: 0};
+const zImg =()=> slides[i].querySelector('img');
+const zMid =()=>{const r = stage.getBoundingClientRect();return[r.left + r.width / 2,r.top + r.height / 2];};
+const zClamp =()=>{
+const im = zImg(),mx = Math.max(0,(im.offsetWidth * z.s - stage.clientWidth)/ 2),my = Math.max(0,(im.offsetHeight * z.s - stage.clientHeight)/ 2);
+z.x = Math.max(-mx,Math.min(mx,z.x));z.y = Math.max(-my,Math.min(my,z.y));
+};
+const zSet =(anim)=>{const im = zImg();im.style.transition = anim ? 'transform .3s var(--ease)' : 'none';im.style.transform = z.s > 1.001 ? `translate3d(${z.x}px, ${z.y}px, 0) scale(${z.s})` : '';el.classList.toggle('zoomed',z.s > 1.001);};
+const zTo =(s2,px,py,anim)=>{
+const[cx,cy]= zMid(),qx =(px - cx - z.x)/ z.s,qy =(py - cy - z.y)/ z.s;
+z.s = Math.max(1,Math.min(5,s2));z.x = px - cx - z.s * qx;z.y = py - cy - z.s * qy;
+if(z.s <= 1.001)z ={s: 1,x: 0,y: 0};
+zClamp();zSet(anim);
+};
+const zReset =(anim)=>{if(z.s === 1 && !z.x && !z.y)return;z ={s: 1,x: 0,y: 0};zSet(anim);};
+const zToggle =(px,py)=>{if(z.s > 1.001){z ={s: 1,x: 0,y: 0};zSet(true);return;}const im = zImg();zTo(Math.min(4,Math.max(2,stage.clientWidth / im.offsetWidth,stage.clientHeight / im.offsetHeight)),px,py,true);};
+const load =(k)=>{
+const im = slides[k]&& slides[k].querySelector('img');if(!im || im.dataset.k)return;
+im.dataset.k = '1';const it = items[k],lo = imgs[k]&& imgs[k].complete ? imgs[k].currentSrc : '';
+if(lo && lo !== it.src && !had.has(it.src)){
+const sm = new Image();sm.src = lo;
+const cs = getComputedStyle(slides[k]),bw = slides[k].clientWidth - parseFloat(cs.paddingLeft)- parseFloat(cs.paddingRight),bh = slides[k].clientHeight - parseFloat(cs.paddingTop)- parseFloat(cs.paddingBottom);
+if(sm.complete && sm.naturalWidth &&(sm.naturalWidth >= bw || sm.naturalHeight >= bh)){
+im.src = lo;const big = new Image();big.src = it.src;
+const swap =()=>{if(im.isConnected)im.src = it.src;};
+(big.decode ? big.decode(): Promise.reject()).then(swap,swap);return;
 }
-// (the browser's forward onto a picture's entry, or a reload there: the picture opens again)
-function viewerAgain() {
-  const st = history.state || {};
-  if (!vw && st.viewer && params().p && params().p === shownId) {
-    const imgs = [...app.querySelectorAll('.a-body figure img')];
-    if (imgs.length) { openViewer(imgs, Math.max(0, Math.min(imgs.length - 1, st.vi || 0)), true); return true; }
-  }
-  return false;
 }
-function wireBack() { const b = app.querySelector('.back2'); if (b) b.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); back(); }); }
-
-let returning = false, shownId = '';   // (the post now on the page, if one is)
-async function route() {
-  const back = returning; returning = false;
-  const { p } = params();
-  if (p) { await postPage(p); if (back) window.scrollTo(0, (history.state && history.state.y) || 0); return; }
-  listPage();
-  if (back) { app.classList.add('again'); window.scrollTo(0, (history.state && history.state.y) || 0); }
-  else app.classList.remove('again');
-  // (a list shown from memory more than a minute after it was asked for: asked again behind it, drawn again only if changed)
-  if (listAt && Date.now() - listAt > 60e3) {
-    listAt = Date.now();
-    loadList().then((ch) => { if (ch && !params().p && !document.querySelector('.sheet')) { const y = window.scrollY; app.classList.add('again'); listPage(); window.scrollTo(0, y); } }).catch(() => {});
-  }
+im.src = it.src;
+};
+const show =(k,anim = true)=>{
+k = Math.max(0,Math.min(N - 1,k));if(k !== i)zReset(false);
+i = k;[i - 1,i,i + 1].forEach(load);
+track.style.transition = anim ? '' : 'none';track.style.transform = `translate3d(${-i * 100}%, 0, 0)`;
+nEl.textContent = N > 1 ? `${i + 1} / ${N}` : '';cap.textContent = items[i].cap;cap.classList.toggle('none',!items[i].cap);
+const p = el.querySelector('.vw-prev'),n = el.querySelector('.vw-next');if(p){p.disabled = i === 0;n.disabled = i === N - 1;}
+if(history.state && history.state.viewer && history.state.vi !== i)history.replaceState({...history.state,vi: i},'');
+};
+if(!again)history.pushState({...(history.state ||{}),y: window.scrollY,viewer: 1,vi: start},'');
+show(start,false);
+requestAnimationFrame(()=> el.classList.add('on'));
+const was = imgs[start];
+const key =(e)=>{
+if(e.key === 'Escape'){e.preventDefault();close();}
+else if(e.key === 'ArrowLeft'){e.preventDefault();show(i - 1);}
+else if(e.key === 'ArrowRight'){e.preventDefault();show(i + 1);}
+else if(e.key === 'Tab'){const f =[...el.querySelectorAll('button:not([disabled])')];const a = f.indexOf(document.activeElement);if(e.shiftKey ? a <= 0 : a === f.length - 1){e.preventDefault();f[e.shiftKey ? f.length - 1 : 0].focus();}}
+};
+document.addEventListener('keydown',key);
+let closing = false;
+const close =()=>{if(closing)return;closing = true;if(history.state && history.state.viewer)history.back();else finish();};
+const finish =()=>{
+if(!vw)return;vw = null;closing = true;
+document.removeEventListener('keydown',key);document.body.style.overflow = prevOverflow;
+el.classList.remove('on');el.classList.add('off');setTimeout(()=> el.remove(),320);
+const at = imgs[i];if(at && i !== start)at.scrollIntoView({block: 'center'});
+(at || was).focus({preventScroll: true});
+};
+vw ={finish};
+el.querySelector('.vw-x').addEventListener('click',close);
+if(N > 1){el.querySelector('.vw-prev').addEventListener('click',()=> show(i - 1));el.querySelector('.vw-next').addEventListener('click',()=> show(i + 1));}
+const pts = new Map();
+let d = null,pinch = null,tap = null;
+const two =()=>{const[a,b]=[...pts.values()];return{dist: Math.hypot(a.x - b.x,a.y - b.y)|| 1,mx:(a.x + b.x)/ 2,my:(a.y + b.y)/ 2};};
+const unDrag =()=>{if(!d)return;if(d.axis === 'x')show(i);if(d.axis === 'y'){slides[i].style.transition = '';slides[i].style.transform = '';el.style.removeProperty('--fade');}d = null;};
+stage.addEventListener('pointerdown',(e)=>{
+if(e.button !== 0 || e.target.closest('button'))return;
+pts.set(e.pointerId,{x: e.clientX,y: e.clientY});
+if(pts.size === 2){unDrag();tap = null;const t = two();pinch ={d0: t.dist,s0: z.s,mx: t.mx,my: t.my};return;}
+if(pts.size > 2)return;
+d ={x: e.clientX,y: e.clientY,dx: 0,dy: 0,axis: '',id: e.pointerId,t: Date.now(),pan: z.s > 1.001,x0: z.x,y0: z.y};
+});
+stage.addEventListener('pointermove',(e)=>{
+if(pts.has(e.pointerId))pts.set(e.pointerId,{x: e.clientX,y: e.clientY});
+if(pinch){
+if(pts.size < 2)return;
+const t = two(),[cx,cy]= zMid(),qx =(pinch.mx - cx - z.x)/ z.s,qy =(pinch.my - cy - z.y)/ z.s;
+z.s = Math.max(1,Math.min(5,pinch.s0 * t.dist / pinch.d0));z.x = t.mx - cx - z.s * qx;z.y = t.my - cy - z.s * qy;pinch.mx = t.mx;pinch.my = t.my;
+zClamp();zSet(false);return;
 }
-
-// ---------- the owner's sheets ----------
-function sheet(html, cls = '') {
-  const scrim = document.createElement('div'); scrim.className = 'scrim';
-  const sh = document.createElement('div'); sh.className = 'sheet ' + cls; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); sh.innerHTML = html;
-  document.body.append(scrim, sh);
-  const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
-  requestAnimationFrame(() => { scrim.classList.add('on'); sh.classList.add('on'); });
-  const api = { el: sh, close: null, onclose: null, onesc: null };
-  // (the focus goes back to what opened it, or to what has taken its place, by its id, when the page under was built again)
-  const from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null, fromId = from && from.id;
-  let shut = false;
-  const close = () => {
-    if (shut) return; shut = true;
-    if (api.onclose) api.onclose(); scrim.classList.remove('on'); sh.classList.remove('on'); document.body.style.overflow = prev; setTimeout(() => { scrim.remove(); sh.remove(); }, 450); document.removeEventListener('keydown', key);
-    const back = from && from.isConnected ? from : fromId ? document.getElementById(fromId) : null;
-    if (back && sh.contains(document.activeElement || null) || back && (document.activeElement === document.body || !document.activeElement)) back.focus({ preventScroll: true });
-  };
-  // (Esc does what the sheet's own 닫기 does: the editor asks first, as its 닫기 does)
-  // (Tab goes round the sheet's own controls, never out to the page under it; only the sheet on top does so)
-  const key = (e) => {
-    if (shut) return;
-    if (e.key === 'Tab') {
-      if ([...document.querySelectorAll('.sheet.on')].pop() !== sh) return;
-      const all = [...sh.querySelectorAll('a[href], button, input, select, textarea, [contenteditable="true"], [tabindex]')]
-        .filter((x) => !x.disabled && x.tabIndex >= 0 && !x.closest('[hidden], [inert]') && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
-      if (!all.length) { e.preventDefault(); return; }
-      const a = all[0], z = all[all.length - 1], at = document.activeElement, i = all.indexOf(at);
-      if (e.shiftKey ? (at === a || i < 0) : (at === z || i < 0)) { e.preventDefault(); (e.shiftKey ? z : a).focus(); }
-      return;
-    }
-    if (e.key !== 'Escape') return; e.preventDefault(); if (api.onesc) api.onesc(); else close();
-  };
-  document.addEventListener('keydown', key);
-  scrim.addEventListener('click', () => sh.dataset.dirty ? null : close());
-  api.close = close;
-  return api;
+if(!d || e.pointerId !== d.id)return;
+d.dx = e.clientX - d.x;d.dy = e.clientY - d.y;
+if(!d.axis && Math.hypot(d.dx,d.dy)> 8){d.axis = d.pan ? 'pan' : Math.abs(d.dx)> Math.abs(d.dy)? 'x' : 'y';try{stage.setPointerCapture(d.id);}catch(er){}}
+if(d.axis === 'pan'){z.x = d.x0 + d.dx;z.y = d.y0 + d.dy;zClamp();zSet(false);}
+else if(d.axis === 'x'){const edge =(i === 0 && d.dx > 0)||(i === N - 1 && d.dx < 0)? 0.3 : 1;track.style.transition = 'none';track.style.transform = `translate3d(calc(${-i * 100}% + ${d.dx * edge}px), 0, 0)`;}
+else if(d.axis === 'y' && d.dy > 0){const k = Math.min(1,d.dy / 400);slides[i].style.transition = 'none';slides[i].style.transform = `translate3d(0, ${d.dy}px, 0) scale(${1 - k * 0.2})`;el.style.setProperty('--fade',1 - k * 0.8);}
+});
+const up =(e)=>{
+const had = pts.delete(e.pointerId);
+if(pinch){if(pts.size < 2){pinch = null;if(z.s < 1.05)zReset(true);}return;}
+if(!had || !d || e.pointerId !== d.id)return;
+const{dx,dy,axis,t}= d;d = null;const fast = Date.now()- t < 280;
+if(axis === 'pan' || axis === 'none')return;
+if(axis === 'x'){const w = stage.clientWidth;show(dx < -(fast ? 30 : w * 0.18)? i + 1 : dx >(fast ? 30 : w * 0.18)? i - 1 : i);return;}
+slides[i].style.transition = '';
+if(axis === 'y'){if(dy >(fast ? 60 : 120)){el.classList.add('drop');close();return;}slides[i].style.transform = '';el.style.removeProperty('--fade');return;}
+const now = Date.now(),onImg = !!e.target.closest('.vw-img');
+if(onImg && tap && now - tap.t < 320 && Math.hypot(e.clientX - tap.x,e.clientY - tap.y)< 32){tap = null;zToggle(e.clientX,e.clientY);return;}
+tap ={t: now,x: e.clientX,y: e.clientY};
+if(!onImg && z.s <= 1.001)close();
+};
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',(e)=>{if(d && e.pointerId === d.id)d.axis = d.axis || 'none';up(e);});
+stage.addEventListener('wheel',(e)=>{if(!e.ctrlKey)return;e.preventDefault();zTo(z.s * Math.exp(-e.deltaY / 200),e.clientX,e.clientY,false);},{passive: false});
+setTimeout(()=> el.querySelector('.vw-x').focus({preventScroll: true}),30);
 }
-
-// deleting (12.11, the owner): to the trash, kept three days, or gone for good, as the owner chooses
-function askDelete(post) {
-  return new Promise((resolve) => {
-    let how = null;
-    const s = sheet(`<div class="pick">${basket(0, true)}<h2>이 글을 어떻게 할까요?</h2><p class="pick-t">${esc(post.title)}</p>
+function viewerAgain(){
+const st = history.state ||{};
+if(!vw && st.viewer && params().p && params().p === shownId){
+const imgs =[...app.querySelectorAll('.a-body figure img')];
+if(imgs.length){openViewer(imgs,Math.max(0,Math.min(imgs.length - 1,st.vi || 0)),true);return true;}
+}
+return false;
+}
+function wireBack(){const b = app.querySelector('.back2');if(b)b.addEventListener('click',(ev)=>{if(ev.metaKey || ev.ctrlKey || ev.shiftKey)return;ev.preventDefault();back();});}
+let returning = false,shownId = '';
+async function route(){
+const back = returning;returning = false;
+const{p}= params();
+if(p){await postPage(p);if(back)window.scrollTo(0,(history.state && history.state.y)|| 0);return;}
+listPage();
+if(back){app.classList.add('again');window.scrollTo(0,(history.state && history.state.y)|| 0);}
+else app.classList.remove('again');
+if(listAt && Date.now()- listAt > 60e3){
+listAt = Date.now();
+loadList().then((ch)=>{if(ch && !params().p && !document.querySelector('.sheet')){const y = window.scrollY;app.classList.add('again');listPage();window.scrollTo(0,y);}}).catch(()=>{});
+}
+}
+function sheet(html,cls = ''){
+const scrim = document.createElement('div');scrim.className = 'scrim';
+const sh = document.createElement('div');sh.className = 'sheet ' + cls;sh.setAttribute('role','dialog');sh.setAttribute('aria-modal','true');sh.innerHTML = html;
+document.body.append(scrim,sh);
+const prev = document.body.style.overflow;document.body.style.overflow = 'hidden';
+requestAnimationFrame(()=>{scrim.classList.add('on');sh.classList.add('on');});
+const api ={el: sh,close: null,onclose: null,onesc: null};
+const from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null,fromId = from && from.id;
+let shut = false;
+const close =()=>{
+if(shut)return;shut = true;
+if(api.onclose)api.onclose();scrim.classList.remove('on');sh.classList.remove('on');document.body.style.overflow = prev;setTimeout(()=>{scrim.remove();sh.remove();},450);document.removeEventListener('keydown',key);
+const back = from && from.isConnected ? from : fromId ? document.getElementById(fromId): null;
+if(back && sh.contains(document.activeElement || null)|| back &&(document.activeElement === document.body || !document.activeElement))back.focus({preventScroll: true});
+};
+const key =(e)=>{
+if(shut)return;
+if(e.key === 'Tab'){
+if([...document.querySelectorAll('.sheet.on')].pop()!== sh)return;
+const all =[...sh.querySelectorAll('a[href], button, input, select, textarea, [contenteditable="true"], [tabindex]')]
+.filter((x)=> !x.disabled && x.tabIndex >= 0 && !x.closest('[hidden], [inert]')&& x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden');
+if(!all.length){e.preventDefault();return;}
+const a = all[0],z = all[all.length - 1],at = document.activeElement,i = all.indexOf(at);
+if(e.shiftKey ?(at === a || i < 0):(at === z || i < 0)){e.preventDefault();(e.shiftKey ? z : a).focus();}
+return;
+}
+if(e.key !== 'Escape')return;e.preventDefault();if(api.onesc)api.onesc();else close();
+};
+document.addEventListener('keydown',key);
+scrim.addEventListener('click',()=> sh.dataset.dirty ? null : close());
+api.close = close;
+return api;
+}
+function askDelete(post){
+return new Promise((resolve)=>{
+let how = null;
+const s = sheet(`<div class="pick">${basket(0,true)}<h2>이 글을 어떻게 할까요?</h2><p class="pick-t">${esc(post.title)}</p>
       <button class="choice rec" type="button" data-how="trash"><span class="tile">${ICON.bin}</span><span class="txt"><b>휴지통에 넣기</b><span>3일 안에는 언제든 되살릴 수 있어요</span></span>${ICON.chev}</button>
       <button class="choice danger" type="button" data-how="purge"><span class="tile">${ICON.gone}</span><span class="txt"><b>영구 삭제</b><span>바로 지워져요. 되돌릴 수 없어요</span></span>${ICON.chev}</button>
-      <button class="linkbtn keep" type="button" data-x>그대로 둘게요</button></div>`, 'bin');
-    s.onclose = () => resolve(how);
-    s.el.querySelector('[data-x]').addEventListener('click', () => s.close());
-    s.el.querySelectorAll('[data-how]').forEach((b) => b.addEventListener('click', () => { how = b.dataset.how; s.close(); }));
-  });
+      <button class="linkbtn keep" type="button" data-x>그대로 둘게요</button></div>`,'bin');
+s.onclose =()=> resolve(how);
+s.el.querySelector('[data-x]').addEventListener('click',()=> s.close());
+s.el.querySelectorAll('[data-how]').forEach((b)=> b.addEventListener('click',()=>{how = b.dataset.how;s.close();}));
+});
 }
-
-// the password, asked for each 글쓰기, 수정, 삭제 and the trash (12.11, the owner): each time a fresh session
-function askPass(what) {
-  return new Promise((resolve) => {
-    const s = sheet(`<form class="pin" autocomplete="off"><h2>${esc(what)}</h2><p class="note">로그 비밀번호를 넣어 주세요</p>
+function askPass(what){
+return new Promise((resolve)=>{
+const s = sheet(`<form class="pin" autocomplete="off"><h2>${esc(what)}</h2><p class="note">로그 비밀번호를 넣어 주세요</p>
       <input class="in" type="password" id="pw" autocomplete="current-password" maxlength="200" aria-label="비밀번호" required>
       <p class="err" id="perr" aria-live="assertive"></p>
       <div class="pin-btns"><button class="btn" type="button" data-x>닫기</button><button class="btn primary" type="submit">확인</button></div></form>`);
-    const f = s.el.querySelector('form'), pw = s.el.querySelector('#pw'), perr = s.el.querySelector('#perr');
-    let done = false;
-    const end = (v) => { if (done) return; done = true; s.close(); resolve(v); };
-    s.el.querySelector('[data-x]').addEventListener('click', () => end(false));
-    s.onclose = () => { if (!done) { done = true; resolve(false); } };
-    f.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      const b = f.querySelector('[type=submit]'); b.disabled = true; perr.textContent = '';
-      try {
-        const d = await call('/log/session', { method: 'POST', body: { password: pw.value } });
-        setToken(d.token); owner = true; end(true);
-      } catch (e) {
-        const d = e.data || {};
-        pw.value = ''; pw.focus(); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
-        perr.textContent = e.status === 429 ? `잠시 잠겼어요${d.until ? ' (' + new Date(d.until).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) + '까지)' : ''}` :
-          e.status === 401 ? `비밀번호가 달라요${d.left != null ? ' · ' + d.left + '번 남음' : ''}` : '확인하지 못했어요. 잠시 뒤 다시 해 주세요';
-      }
-      b.disabled = false;
-    });
-    setTimeout(() => pw.focus(), 300);
-  });
+const f = s.el.querySelector('form'),pw = s.el.querySelector('#pw'),perr = s.el.querySelector('#perr');
+let done = false;
+const end =(v)=>{if(done)return;done = true;s.close();resolve(v);};
+s.el.querySelector('[data-x]').addEventListener('click',()=> end(false));
+s.onclose =()=>{if(!done){done = true;resolve(false);}};
+f.addEventListener('submit',async(ev)=>{
+ev.preventDefault();
+const b = f.querySelector('[type=submit]');b.disabled = true;perr.textContent = '';
+try{
+const d = await call('/log/session',{method: 'POST',body:{password: pw.value}});
+setToken(d.token);owner = true;end(true);
+}catch(e){
+const d = e.data ||{};
+pw.value = '';pw.focus();f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake');
+perr.textContent = e.status === 429 ? `잠시 잠겼어요${d.until ? ' (' + new Date(d.until).toLocaleTimeString('ko-KR',{hour: 'numeric',minute: '2-digit'})+ '까지)' : ''}` :
+e.status === 401 ? `비밀번호가 달라요${d.left != null ? ' · ' + d.left + '번 남음' : ''}` : '확인하지 못했어요. 잠시 뒤 다시 해 주세요';
 }
-
-// 휴지통: posts deleted in the last three days, each to bring back or to clear away now
-// 휴지통 (12.11, the owner: "a little cute"): a small line-drawn basket that holds as many folded papers as there are posts
-// in it (clean, with a twinkle, when empty); each post a card with how long it has left (a ring that empties, day by day)
-function basket(n, drop) {
-  const paper = (cls, rot, cx, cy, x, y) => `<g${cls ? ` class="${cls}"` : ''}><g transform="rotate(${rot} ${cx} ${cy})"><path class="paper" d="M${x} ${y}h16l6 6v24h-22z"/><path class="crease" d="M${x + 16} ${y}v6h6"/><path class="ln" d="M${x + 4} ${y + 12}h12M${x + 4} ${y + 17}h14M${x + 4} ${y + 22}h9"/></g></g>`;
-  const star = (cls, x, y, r) => `<path class="spark ${cls}" d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z"/>`;
-  return `<svg class="basket" data-n="${Math.min(n, 3)}" viewBox="0 0 104 86" aria-hidden="true">
+b.disabled = false;
+});
+setTimeout(()=> pw.focus(),300);
+});
+}
+function basket(n,drop){
+const paper =(cls,rot,cx,cy,x,y)=> `<g${cls ? ` class="${cls}"` : ''}><g transform="rotate(${rot} ${cx} ${cy})"><path class="paper" d="M${x} ${y}h16l6 6v24h-22z"/><path class="crease" d="M${x + 16} ${y}v6h6"/><path class="ln" d="M${x + 4} ${y + 12}h12M${x + 4} ${y + 17}h14M${x + 4} ${y + 22}h9"/></g></g>`;
+const star =(cls,x,y,r)=> `<path class="spark ${cls}" d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z"/>`;
+return `<svg class="basket" data-n="${Math.min(n,3)}" viewBox="0 0 104 86" aria-hidden="true">
     <ellipse class="floor" cx="52" cy="80" rx="30" ry="3"/>
-    ${drop ? `<g class="drop">${paper('', -10, 52, 14, 41, 2)}</g>` : ''}
-    ${paper('p1', -14, 41, 30, 30, 12)}${paper('p2', 11, 61, 26, 50, 8)}
+    ${drop ? `<g class="drop">${paper('',-10,52,14,41,2)}</g>` : ''}
+    ${paper('p1',-14,41,30,30,12)}${paper('p2',11,61,26,50,8)}
     <g class="p3"><circle class="paper" cx="71" cy="27" r="8.5"/><path class="crease" d="M65.5 24.5l4 3.2 3-4.5M68 31.5l3.5-2 4.5 1.5"/></g>
     <path class="body" d="M24 34H80L73 75.5Q72.6 78 70.2 78H33.8Q31.4 78 31 75.5Z"/><path class="band" d="M26.2 45H77.8"/>
     <path class="slat" d="M38.5 49L40 73M52 49V73M65.5 49L64 73"/><path class="rim" d="M20 34H84"/>
-    ${star('s1', 79, 14, 6)}${star('s2', 28, 22, 3.6)}</svg>`;
+    ${star('s1',79,14,6)}${star('s2',28,22,3.6)}</svg>`;
 }
-function leftPill(until) {
-  const H = 3600e3, ms = Math.max(0, until - Date.now()), h = Math.ceil(ms / H), f = Math.max(0.06, Math.min(1, ms / (72 * H))).toFixed(3);
-  const [cls, label] = h > 48 ? ['', 'D-2'] : h > 24 ? ['d1', 'D-1'] : ['d0', '오늘 사라져요'];
-  return `<span class="dd ${cls}" title="${h > 24 ? Math.ceil(h / 24) + '일' : h + '시간'} 남음"><svg viewBox="0 0 14 14" aria-hidden="true"><circle class="tr" cx="7" cy="7" r="5"/><circle class="ar" cx="7" cy="7" r="5" style="--f:${f}"/></svg>${label}</span>`;
+function leftPill(until){
+const H = 3600e3,ms = Math.max(0,until - Date.now()),h = Math.ceil(ms / H),f = Math.max(0.06,Math.min(1,ms /(72 * H))).toFixed(3);
+const[cls,label]= h > 48 ?['','D-2']: h > 24 ?['d1','D-1']:['d0','오늘 사라져요'];
+return `<span class="dd ${cls}" title="${h > 24 ? Math.ceil(h / 24)+ '일' : h + '시간'} 남음"><svg viewBox="0 0 14 14" aria-hidden="true"><circle class="tr" cx="7" cy="7" r="5"/><circle class="ar" cx="7" cy="7" r="5" style="--f:${f}"/></svg>${label}</span>`;
 }
-const goneOn = (t) => { const d = new Date(t), n = new Date(); return d.toDateString() === n.toDateString() ? '오늘 지웠어요' : `${d.getMonth() + 1}월 ${d.getDate()}일에 지웠어요`; };
-async function trashSheet() {
-  const s = sheet(`<span class="grab" aria-hidden="true"></span><div class="bin-hero"><button class="xbtn" type="button" data-x aria-label="닫기">${ICON.x}</button>
-    <span class="bin-art">${basket(0)}</span><h2>휴지통</h2><div class="bin-say"><p>불러오는 중…</p></div></div><div class="bin-body"></div>`, 'bin');
-  s.el.querySelector('[data-x]').addEventListener('click', () => s.close());
-  const art = s.el.querySelector('.bin-art'), say = s.el.querySelector('.bin-say'), body = s.el.querySelector('.bin-body');
-  let shown = -1;
-  async function load() {
-    let d; try { d = await call('/log/trash'); } catch (e) { say.innerHTML = '<p>불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>'; return; }
-    const list = d.posts.slice().sort((a, b) => a.until - b.until), n = list.length;
-    if (n !== shown) { art.innerHTML = basket(n); if (shown >= 0) art.firstChild.classList.add('wob'); shown = n; }
-    say.innerHTML = n ? `<p><b>${n}편</b>이 담겨 있어요.<br>3일이 지나면 조용히 비워져요.</p>` : '<p class="clean">깨끗하게 비어 있어요</p><p>지운 글은 3일 동안 여기서 기다려요.</p>';
-    body.innerHTML = n ? `<ul class="bin-list">${list.map((x) => `<li class="bin-it" data-id="${x.id}"><div class="bin-top"><div class="bin-tt"><b>${esc(x.title)}</b><span>${goneOn(x.gone)}</span></div>${leftPill(x.until)}</div>
+const goneOn =(t)=>{const d = new Date(t),n = new Date();return d.toDateString()=== n.toDateString()? '오늘 지웠어요' : `${d.getMonth()+ 1}월 ${d.getDate()}일에 지웠어요`;};
+async function trashSheet(){
+const s = sheet(`<span class="grab" aria-hidden="true"></span><div class="bin-hero"><button class="xbtn" type="button" data-x aria-label="닫기">${ICON.x}</button>
+    <span class="bin-art">${basket(0)}</span><h2>휴지통</h2><div class="bin-say"><p>불러오는 중…</p></div></div><div class="bin-body"></div>`,'bin');
+s.el.querySelector('[data-x]').addEventListener('click',()=> s.close());
+const art = s.el.querySelector('.bin-art'),say = s.el.querySelector('.bin-say'),body = s.el.querySelector('.bin-body');
+let shown = -1;
+async function load(){
+let d;try{d = await call('/log/trash');}catch(e){say.innerHTML = '<p>불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>';return;}
+const list = d.posts.slice().sort((a,b)=> a.until - b.until),n = list.length;
+if(n !== shown){art.innerHTML = basket(n);if(shown >= 0)art.firstChild.classList.add('wob');shown = n;}
+say.innerHTML = n ? `<p><b>${n}편</b>이 담겨 있어요.<br>3일이 지나면 조용히 비워져요.</p>` : '<p class="clean">깨끗하게 비어 있어요</p><p>지운 글은 3일 동안 여기서 기다려요.</p>';
+body.innerHTML = n ? `<ul class="bin-list">${list.map((x)=> `<li class="bin-it" data-id="${x.id}"><div class="bin-top"><div class="bin-tt"><b>${esc(x.title)}</b><span>${goneOn(x.gone)}</span></div>${leftPill(x.until)}</div>
       <div class="bin-acts"><button class="btn quiet" type="button" data-d>영구 삭제</button><button class="btn soft" type="button" data-r>${ICON.undo}되살리기</button></div></li>`).join('')}</ul>` : '';
-    body.querySelectorAll('.bin-it').forEach((li) => {
-      const id = li.dataset.id, busy = (on) => li.querySelectorAll('button').forEach((b) => { b.disabled = on; });
-      li.querySelector('[data-r]').addEventListener('click', async () => {
-        busy(true);
-        try {
-          const d = await call('/log/trash/' + id + '/restore', { method: 'POST' }); li.classList.add('up');
-          if (d && d.entry) { placeEntry(plainPost(d.entry)); keepListO(); loadList().catch(() => {}); } else await loadList();
-          if (!params().p) { app.classList.add('again'); listPage(); } toast('되살렸어요'); setTimeout(load, 380);
-        }
-        catch (e) { busy(false); fail(e); }
-      });
-      li.querySelector('[data-d]').addEventListener('click', async () => {
-        if (!confirm('영구 삭제할까요? 되돌릴 수 없어요.')) return;
-        busy(true);
-        try { await call('/log/trash/' + id, { method: 'DELETE' }); li.classList.add('gone'); toast('영구 삭제했어요'); setTimeout(load, 380); }
-        catch (e) { busy(false); fail(e); }
-      });
-    });
-  }
-  load();
+body.querySelectorAll('.bin-it').forEach((li)=>{
+const id = li.dataset.id,busy =(on)=> li.querySelectorAll('button').forEach((b)=>{b.disabled = on;});
+li.querySelector('[data-r]').addEventListener('click',async()=>{
+busy(true);
+try{
+const d = await call('/log/trash/' + id + '/restore',{method: 'POST'});li.classList.add('up');
+if(d && d.entry){placeEntry(plainPost(d.entry));keepListO();loadList().catch(()=>{});}else await loadList();
+if(!params().p){app.classList.add('again');listPage();}toast('되살렸어요');setTimeout(load,380);
 }
-
-// ---------- 쪽지 (12.11, the owner: "쪽지 보내는 것은 아무나 가능. 보는건 나만 가능") ----------
-// anyone leaves the owner a note (from the list's foot, or from the end of a post: then the post goes with it, a public one
-// only); the owner reads them in 쪽지함, behind the Log's password each time. A note's words, name and way to answer are the
-// sender's own: they are only ever put on the page as text (textContent), never as HTML
-let noteUnread = 0;   // (the owner's unread notes, as the list said; 0 for a reader)
-const NOTE_MAX = 1000, NOTE_KEY = 'log:note:draft';
-const cps = (s) => [...String(s || '')].length;   // (letters as the server counts them: an emoji is one)
-// a small line-drawn envelope, open, holding as many letters as there are notes (clean, with a twinkle, when empty): the
-// trash's basket's sibling, drawn with its lines and colours
-function envelope(n, cls = '') {
-  const letter = (c, rot, x, y) => `<g class="${c}"><g transform="rotate(${rot} ${x + 12} ${y + 30})"><path class="paper" d="M${x} ${y}h24v34h-24z"/><path class="ln" d="M${x + 5} ${y + 8}h14M${x + 5} ${y + 13}h14M${x + 5} ${y + 18}h9"/></g></g>`;
-  const star = (c, x, y, r) => `<path class="spark ${c}" d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z"/>`;
-  return `<svg class="basket envl${cls ? ' ' + cls : ''}" data-n="${Math.min(n, 3)}" viewBox="0 0 104 86" aria-hidden="true">
+catch(e){busy(false);fail(e);}
+});
+li.querySelector('[data-d]').addEventListener('click',async()=>{
+if(!confirm('영구 삭제할까요? 되돌릴 수 없어요.'))return;
+busy(true);
+try{await call('/log/trash/' + id,{method: 'DELETE'});li.classList.add('gone');toast('영구 삭제했어요');setTimeout(load,380);}
+catch(e){busy(false);fail(e);}
+});
+});
+}
+load();
+}
+let noteUnread = 0;
+const NOTE_MAX = 1000,NOTE_KEY = 'log:note:draft';
+const cps =(s)=>[...String(s || '')].length;
+function envelope(n,cls = ''){
+const letter =(c,rot,x,y)=> `<g class="${c}"><g transform="rotate(${rot} ${x + 12} ${y + 30})"><path class="paper" d="M${x} ${y}h24v34h-24z"/><path class="ln" d="M${x + 5} ${y + 8}h14M${x + 5} ${y + 13}h14M${x + 5} ${y + 18}h9"/></g></g>`;
+const star =(c,x,y,r)=> `<path class="spark ${c}" d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z"/>`;
+return `<svg class="basket envl${cls ? ' ' + cls : ''}" data-n="${Math.min(n,3)}" viewBox="0 0 104 86" aria-hidden="true">
     <ellipse class="floor" cx="52" cy="80" rx="32" ry="3"/>
     <path class="body" d="M22 40H82V73.5Q82 77 78.5 77H25.5Q22 77 22 73.5Z"/><path class="flap" d="M22 40L52 17L82 40"/>
-    ${letter('p1', -9, 30, 18)}${letter('p2', 8, 50, 14)}${letter('p3', 1, 40, 10)}
-    ${cls === 'send' ? `<g class="drop">${letter('', -4, 40, 4)}</g>` : ''}
+    ${letter('p1',-9,30,18)}${letter('p2',8,50,14)}${letter('p3',1,40,10)}
+    ${cls === 'send' ? `<g class="drop">${letter('',-4,40,4)}</g>` : ''}
     <path class="front" d="M22 42L52 61L82 42V73.5Q82 77 78.5 77H25.5Q22 77 22 73.5Z"/><path class="fold" d="M23.5 75.5L45 57.5M80.5 75.5L59 57.5"/>
-    <circle class="seal" cx="52" cy="61" r="3.6"/>${star('s1', 84, 18, 6)}${star('s2', 22, 24, 3.6)}</svg>`;
+    <circle class="seal" cx="52" cy="61" r="3.6"/>${star('s1',84,18,6)}${star('s2',22,24,3.6)}</svg>`;
 }
 const ICON_MAIL = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7.5l7.5 5.5 7.5-5.5"/></svg>';
 const ICON_INBOX = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13.5l2.1-6.6A2.2 2.2 0 0 1 8.2 5.3h7.6a2.2 2.2 0 0 1 2.1 1.6l2.1 6.6V18a1.7 1.7 0 0 1-1.7 1.7H5.7A1.7 1.7 0 0 1 4 18z"/><path d="M4 13.5h4.6l1.1 2.2h4.6l1.1-2.2H20"/></svg>';
 const ICON_PLANE = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5L3.6 10.4l6.5 2.9 2.9 6.6z"/><path d="M20.5 3.5L10.1 13.3"/></svg>';
 const ICON_COPY = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.2a1.7 1.7 0 0 0-1.7-1.7H6.2a1.7 1.7 0 0 0-1.7 1.7v7.6a1.7 1.7 0 0 0 1.7 1.7h2.3"/></svg>';
-// the way in: a card with the envelope, where a reader sees it (the list's foot, a post's end)
-const noteCta = (id) => `<button class="ncta" type="button" id="${id}" aria-haspopup="dialog"><span class="ncta-ic">${ICON_MAIL}</span><span class="ncta-t"><b>쪽지 보내기</b><span>안요환에게만 보여요</span></span>${ICON.chev}</button>`;
-const noteBadge = () => (noteUnread > 0 ? `<span class="nbadge" aria-hidden="true">${noteUnread > 99 ? '99+' : noteUnread}</span><span class="vh">, 안 읽은 쪽지 ${noteUnread}통</span>` : '');
-function syncNoteBadge() {
-  const b = document.getElementById('notes'); if (!b) return;
-  b.querySelectorAll('.nbadge, .vh').forEach((x) => x.remove()); b.insertAdjacentHTML('beforeend', noteBadge());
+const noteCta =(id)=> `<button class="ncta" type="button" id="${id}" aria-haspopup="dialog"><span class="ncta-ic">${ICON_MAIL}</span><span class="ncta-t"><b>쪽지 보내기</b><span>안요환에게만 보여요</span></span>${ICON.chev}</button>`;
+const noteBadge =()=>(noteUnread > 0 ? `<span class="nbadge" aria-hidden="true">${noteUnread > 99 ? '99+' : noteUnread}</span><span class="vh">, 안 읽은 쪽지 ${noteUnread}통</span>` : '');
+function syncNoteBadge(){
+const b = document.getElementById('notes');if(!b)return;
+b.querySelectorAll('.nbadge, .vh').forEach((x)=> x.remove());b.insertAdjacentHTML('beforeend',noteBadge());
 }
-function noteDraft() { try { const d = JSON.parse(sessionStorage.getItem(NOTE_KEY) || 'null'); return d && typeof d === 'object' ? d : {}; } catch (e) { return {}; } }
-function noteDraftKeep(d) { try { if (d.body || d.name || d.reply) sessionStorage.setItem(NOTE_KEY, JSON.stringify(d)); else sessionStorage.removeItem(NOTE_KEY); } catch (e) { /* ignore */ } }
-function noteErr(e) {
-  const d = (e && e.data) || {};
-  if (!e || !e.status) return '보내지 못했어요. 연결을 확인하고 다시 보내 주세요';
-  if (e.status === 429) return d.retry === 'day' ? '오늘은 쪽지를 더 받을 수 없어요. 내일 다시 보내 주세요' : '잠시 뒤에 다시 보내 주세요';
-  if (e.status === 503 && d.error === 'box_full') return '쪽지함이 가득 찼어요. 나중에 다시 보내 주세요';
-  if (e.status === 413) return '내용이 너무 길어요';
-  if (e.status === 400 && d.error === 'too_long') return d.field === 'name' ? '이름이 너무 길어요' : d.field === 'reply' ? '답장 받을 곳이 너무 길어요' : '내용이 너무 길어요';
-  if (e.status === 400 && d.error === 'no_body') return '내용을 적어 주세요';
-  if (e.status === 400 && d.error === 'bad_text') return '보낼 수 없는 글자가 들어 있어요';
-  if (e.status === 409) return '잠시 뒤에 다시 보내 주세요';
-  return '보내지 못했어요. 잠시 뒤 다시 보내 주세요';
+function noteDraft(){try{const d = JSON.parse(sessionStorage.getItem(NOTE_KEY)|| 'null');return d && typeof d === 'object' ? d :{};}catch(e){return{};}}
+function noteDraftKeep(d){try{if(d.body || d.name || d.reply)sessionStorage.setItem(NOTE_KEY,JSON.stringify(d));else sessionStorage.removeItem(NOTE_KEY);}catch(e){}}
+function noteErr(e){
+const d =(e && e.data)||{};
+if(!e || !e.status)return '보내지 못했어요. 연결을 확인하고 다시 보내 주세요';
+if(e.status === 429)return d.retry === 'day' ? '오늘은 쪽지를 더 받을 수 없어요. 내일 다시 보내 주세요' : '잠시 뒤에 다시 보내 주세요';
+if(e.status === 503 && d.error === 'box_full')return '쪽지함이 가득 찼어요. 나중에 다시 보내 주세요';
+if(e.status === 413)return '내용이 너무 길어요';
+if(e.status === 400 && d.error === 'too_long')return d.field === 'name' ? '이름이 너무 길어요' : d.field === 'reply' ? '답장 받을 곳이 너무 길어요' : '내용이 너무 길어요';
+if(e.status === 400 && d.error === 'no_body')return '내용을 적어 주세요';
+if(e.status === 400 && d.error === 'bad_text')return '보낼 수 없는 글자가 들어 있어요';
+if(e.status === 409)return '잠시 뒤에 다시 보내 주세요';
+return '보내지 못했어요. 잠시 뒤 다시 보내 주세요';
 }
-// 쪽지 보내기: the words (needed), a name and a way to answer (both may be left empty); kept for this tab until sent
-function noteSheet(post) {
-  const p = post && !post.private ? post : null, dr = noteDraft();
-  const s = sheet(`<span class="grab" aria-hidden="true"></span><form class="nsend" novalidate>
+function noteSheet(post){
+const p = post && !post.private ? post : null,dr = noteDraft();
+const s = sheet(`<span class="grab" aria-hidden="true"></span><form class="nsend" novalidate>
     <div class="ns-scroll"><div class="ns-hero"><button class="xbtn" type="button" data-x aria-label="닫기">${ICON.x}</button>
-      <span class="ns-art">${envelope(0, 'send')}</span><h2 id="ns-h">쪽지 보내기</h2><p class="ns-sub">안요환에게만 보여요</p>
+      <span class="ns-art">${envelope(0,'send')}</span><h2 id="ns-h">쪽지 보내기</h2><p class="ns-sub">안요환에게만 보여요</p>
       ${p ? `<p class="ns-from"><span class="ns-from-l">보내는 글</span><span class="ns-from-t"></span></p>` : ''}</div>
     <div class="ns-fields">
       <label class="field ns-f"><span class="ns-lab">내용<i class="ns-cnt" id="ns-cnt" aria-hidden="true">0 / ${NOTE_MAX}</i></span>
@@ -932,304 +854,282 @@ function noteSheet(post) {
       <div class="hp" aria-hidden="true"><label>website<input type="text" name="website" id="ns-web" tabindex="-1" autocomplete="off"></label></div>
       <p class="ns-ip"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>보낸 곳(IP)은 3일 동안만 보관돼요</span></p>
     </div></div>
-    <div class="ns-foot"><p class="err ns-err" id="ns-err" aria-live="assertive"></p><button class="btn primary ns-go" type="submit" id="ns-go" disabled>${ICON_PLANE}보내기</button></div></form>`, 'bin note-s');
-  s.el.setAttribute('aria-labelledby', 'ns-h');
-  const $ = (id) => s.el.querySelector('#' + id), body = $('ns-body'), name = $('ns-name'), reply = $('ns-reply'), go = $('ns-go'), cnt = $('ns-cnt'), cntSr = $('ns-cnt-sr'), errEl = $('ns-err');
-  if (p) s.el.querySelector('.ns-from-t').textContent = `‘${p.title}’`;
-  body.value = dr.body || ''; name.value = dr.name || ''; reply.value = dr.reply || '';
-  let sending = false, srT = 0;
-  const sync = () => {
-    const len = cps(body.value), over = len > NOTE_MAX, k = errEl.dataset.k;
-    cnt.textContent = `${len.toLocaleString('ko-KR')} / ${NOTE_MAX.toLocaleString('ko-KR')}`;
-    cnt.classList.toggle('near', !over && len > NOTE_MAX - 100); cnt.classList.toggle('over', over);
-    clearTimeout(srT); srT = setTimeout(() => { cntSr.textContent = over ? `${len - NOTE_MAX}자 넘었어요` : len > NOTE_MAX - 100 ? `${NOTE_MAX - len}자 남았어요` : ''; }, 600);
-    go.disabled = sending || !body.value.trim() || over;
-    if (over) { errEl.textContent = `${NOTE_MAX.toLocaleString('ko-KR')}자까지 보낼 수 있어요`; errEl.dataset.k = 'len'; }
-    else if (k === 'len') { errEl.textContent = ''; errEl.dataset.k = ''; }
-  };
-  const keep = () => noteDraftKeep({ body: body.value, name: name.value, reply: reply.value });
-  for (const f of [body, name, reply]) f.addEventListener('input', () => { if (errEl.dataset.k === 'send') { errEl.textContent = ''; errEl.dataset.k = ''; } sync(); keep(); });
-  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); reply.focus(); } });
-  reply.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); reply.blur(); } });
-  sync();
-  s.el.querySelector('[data-x]').addEventListener('click', () => s.close());
-  s.el.querySelector('form').addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    if (go.disabled || sending) return;
-    if (cps(name.value.trim()) > 40) { errEl.dataset.k = 'send'; errEl.textContent = '이름은 40자까지 적을 수 있어요'; name.focus(); return; }
-    if (cps(reply.value.trim()) > 120) { errEl.dataset.k = 'send'; errEl.textContent = '답장 받을 곳은 120자까지 적을 수 있어요'; reply.focus(); return; }
-    sending = true; sync(); go.classList.add('busy'); errEl.textContent = ''; errEl.dataset.k = ''; s.el.dataset.dirty = '1';
-    try {
-      await call('/log/note', { method: 'POST', body: { body: body.value, name: name.value, reply: reply.value, website: $('ns-web').value, ...(p ? { p: p.id } : {}) } });
-      noteDraftKeep({});
-      done();
-    } catch (e) {
-      sending = false; go.classList.remove('busy'); delete s.el.dataset.dirty; errEl.dataset.k = 'send'; errEl.textContent = noteErr(e); sync();
-      if (e && e.status === 400 && e.data && e.data.field === 'name') name.focus(); else if (e && e.status === 400 && e.data && e.data.field === 'reply') reply.focus();
-    }
-  });
-  // sent: the envelope's letter flies off as a paper plane, a word of thanks, and the sheet goes by itself
-  function done() {
-    delete s.el.dataset.dirty;
-    const f = s.el.querySelector('form'); f.classList.add('sent');
-    const ok = document.createElement('div'); ok.className = 'ns-done'; ok.setAttribute('role', 'status');
-    ok.innerHTML = `<span class="ns-plane">${ICON_PLANE}</span><h2>쪽지를 보냈어요</h2><p>안요환만 읽을 수 있어요</p>`;
-    s.el.querySelector('.ns-scroll').replaceChildren(ok); s.el.querySelector('.ns-foot').remove();
-    ok.tabIndex = -1; ok.focus({ preventScroll: true });
-    const t = setTimeout(() => s.close(), 1900);
-    s.onclose = () => clearTimeout(t);
-    ok.addEventListener('click', () => s.close());
-  }
-  setTimeout(() => { if (matchMedia('(pointer: fine)').matches || body.value) body.focus({ preventScroll: true }); }, 320);
+    <div class="ns-foot"><p class="err ns-err" id="ns-err" aria-live="assertive"></p><button class="btn primary ns-go" type="submit" id="ns-go" disabled>${ICON_PLANE}보내기</button></div></form>`,'bin note-s');
+s.el.setAttribute('aria-labelledby','ns-h');
+const $ =(id)=> s.el.querySelector('#' + id),body = $('ns-body'),name = $('ns-name'),reply = $('ns-reply'),go = $('ns-go'),cnt = $('ns-cnt'),cntSr = $('ns-cnt-sr'),errEl = $('ns-err');
+if(p)s.el.querySelector('.ns-from-t').textContent = `‘${p.title}’`;
+body.value = dr.body || '';name.value = dr.name || '';reply.value = dr.reply || '';
+let sending = false,srT = 0;
+const sync =()=>{
+const len = cps(body.value),over = len > NOTE_MAX,k = errEl.dataset.k;
+cnt.textContent = `${len.toLocaleString('ko-KR')} / ${NOTE_MAX.toLocaleString('ko-KR')}`;
+cnt.classList.toggle('near',!over && len > NOTE_MAX - 100);cnt.classList.toggle('over',over);
+clearTimeout(srT);srT = setTimeout(()=>{cntSr.textContent = over ? `${len - NOTE_MAX}자 넘었어요` : len > NOTE_MAX - 100 ? `${NOTE_MAX - len}자 남았어요` : '';},600);
+go.disabled = sending || !body.value.trim()|| over;
+if(over){errEl.textContent = `${NOTE_MAX.toLocaleString('ko-KR')}자까지 보낼 수 있어요`;errEl.dataset.k = 'len';}
+else if(k === 'len'){errEl.textContent = '';errEl.dataset.k = '';}
+};
+const keep =()=> noteDraftKeep({body: body.value,name: name.value,reply: reply.value});
+for(const f of[body,name,reply])f.addEventListener('input',()=>{if(errEl.dataset.k === 'send'){errEl.textContent = '';errEl.dataset.k = '';}sync();keep();});
+name.addEventListener('keydown',(e)=>{if(e.key === 'Enter'){e.preventDefault();reply.focus();}});
+reply.addEventListener('keydown',(e)=>{if(e.key === 'Enter'){e.preventDefault();reply.blur();}});
+sync();
+s.el.querySelector('[data-x]').addEventListener('click',()=> s.close());
+s.el.querySelector('form').addEventListener('submit',async(ev)=>{
+ev.preventDefault();
+if(go.disabled || sending)return;
+if(cps(name.value.trim())> 40){errEl.dataset.k = 'send';errEl.textContent = '이름은 40자까지 적을 수 있어요';name.focus();return;}
+if(cps(reply.value.trim())> 120){errEl.dataset.k = 'send';errEl.textContent = '답장 받을 곳은 120자까지 적을 수 있어요';reply.focus();return;}
+sending = true;sync();go.classList.add('busy');errEl.textContent = '';errEl.dataset.k = '';s.el.dataset.dirty = '1';
+try{
+await call('/log/note',{method: 'POST',body:{body: body.value,name: name.value,reply: reply.value,website: $('ns-web').value,...(p ?{p: p.id}:{})}});
+noteDraftKeep({});
+done();
+}catch(e){
+sending = false;go.classList.remove('busy');delete s.el.dataset.dirty;errEl.dataset.k = 'send';errEl.textContent = noteErr(e);sync();
+if(e && e.status === 400 && e.data && e.data.field === 'name')name.focus();else if(e && e.status === 400 && e.data && e.data.field === 'reply')reply.focus();
 }
-
-// 쪽지함 (the owner's): newest first; a note opened is read; each deleted for good, or all the read ones at once
-const noteDay = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); if (!m) return ''; return (+m[1] !== new Date().getFullYear() ? `${+m[1]}년 ` : '') + `${+m[2]}월 ${+m[3]}일`; };
-function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-async function copyText(t) {
-  try { await navigator.clipboard.writeText(t); return true; } catch (e) {
-    const a = el('textarea'); a.value = t; a.setAttribute('readonly', ''); a.style.cssText = 'position:fixed;top:-100px;opacity:0'; document.body.append(a); a.select();
-    let ok = false; try { ok = document.execCommand('copy'); } catch (e2) { /* ignore */ } a.remove(); return ok;
-  }
+});
+function done(){
+delete s.el.dataset.dirty;
+const f = s.el.querySelector('form');f.classList.add('sent');
+const ok = document.createElement('div');ok.className = 'ns-done';ok.setAttribute('role','status');
+ok.innerHTML = `<span class="ns-plane">${ICON_PLANE}</span><h2>쪽지를 보냈어요</h2><p>안요환만 읽을 수 있어요</p>`;
+s.el.querySelector('.ns-scroll').replaceChildren(ok);s.el.querySelector('.ns-foot').remove();
+ok.tabIndex = -1;ok.focus({preventScroll: true});
+const t = setTimeout(()=> s.close(),1900);
+s.onclose =()=> clearTimeout(t);
+ok.addEventListener('click',()=> s.close());
 }
-// how to answer, as the sender wrote it: an e-mail address a mail link, a web address a link (that tells the site nothing), else words to copy
-function replyNode(v) {
-  const wrap = el('div', 'nt-rp'); wrap.append(el('span', 'nt-k', '답장 받을 곳'));
-  const val = el('span', 'nt-v');
-  if (/^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[^\s@<>()"',;:.]{2,}$/.test(v)) { const a = el('a', 'nt-a', v); a.href = 'mailto:' + v; val.append(a); }
-  else {
-    let u = null; try { u = /^https?:\/\//i.test(v) ? new URL(v) : null; } catch (e) { u = null; }
-    if (u && (u.protocol === 'http:' || u.protocol === 'https:')) { const a = el('a', 'nt-a', v); a.href = u.href; a.target = '_blank'; a.rel = 'noopener noreferrer nofollow'; val.append(a); }
-    else {
-      val.append(el('span', 'nt-txt', v));
-      const b = el('button', 'nt-copy'); b.type = 'button'; b.innerHTML = ICON_COPY; b.append(el('span', null, '복사')); b.setAttribute('aria-label', '답장 받을 곳 복사');
-      b.addEventListener('click', async () => { const ok = await copyText(v); b.lastChild.textContent = ok ? '복사했어요' : '복사 못 했어요'; b.classList.toggle('ok', ok); setTimeout(() => { b.lastChild.textContent = '복사'; b.classList.remove('ok'); }, 1600); });
-      val.append(b);
-    }
-  }
-  wrap.append(val); return wrap;
+setTimeout(()=>{if(matchMedia('(pointer: fine)').matches || body.value)body.focus({preventScroll: true});},320);
 }
-// a light "are you sure", in place of the button: the button's row turns into 지우기 and 취소
-function confirmIn(btn, q, yes, run) {
-  const row = btn.parentElement, keep = [...row.childNodes];
-  const box = el('div', 'nt-ask'); box.append(el('span', 'nt-q', q));
-  const no = el('button', 'btn quiet', '취소'), ok = el('button', 'btn soft dangerous', yes); no.type = ok.type = 'button';
-  box.append(no, ok); row.replaceChildren(box); ok.focus({ preventScroll: true });
-  const back = () => { row.replaceChildren(...keep); btn.focus({ preventScroll: true }); };
-  no.addEventListener('click', back);
-  ok.addEventListener('click', async () => { no.disabled = ok.disabled = true; if (!(await run())) back(); });
+const noteDay =(d)=>{const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || '');if(!m)return '';return(+m[1]!== new Date().getFullYear()? `${+m[1]}년 ` : '')+ `${+m[2]}월 ${+m[3]}일`;};
+function el(tag,cls,text){const e = document.createElement(tag);if(cls)e.className = cls;if(text != null)e.textContent = text;return e;}
+async function copyText(t){
+try{await navigator.clipboard.writeText(t);return true;}catch(e){
+const a = el('textarea');a.value = t;a.setAttribute('readonly','');a.style.cssText = 'position:fixed;top:-100px;opacity:0';document.body.append(a);a.select();
+let ok = false;try{ok = document.execCommand('copy');}catch(e2){}a.remove();return ok;
 }
-async function inboxSheet() {
-  const s = sheet(`<span class="grab" aria-hidden="true"></span><div class="bin-hero"><button class="xbtn" type="button" data-x aria-label="닫기">${ICON.x}</button>
-    <span class="bin-art">${envelope(0)}</span><h2 id="nb-h">쪽지함</h2><div class="bin-say"><p>불러오는 중…</p></div></div><div class="bin-body nbox"></div>`, 'bin inbox');
-  s.el.setAttribute('aria-labelledby', 'nb-h');
-  s.el.querySelector('[data-x]').addEventListener('click', () => s.close());
-  s.onclose = () => syncNoteBadge();
-  const art = s.el.querySelector('.bin-art'), say = s.el.querySelector('.bin-say'), body = s.el.querySelector('.bin-body');
-  let notes = [], shown = -1;
-  const lost = (e) => { toast(e && e.status === 401 ? '비밀번호 시간이 지났어요. 다시 열어 주세요' : '하지 못했어요. 잠시 뒤 다시 해 주세요'); };
-  function head() {
-    const n = notes.length, un = notes.filter((x) => !x.read).length;
-    if (n !== shown) { art.innerHTML = envelope(n); if (shown >= 0) art.firstChild.classList.add('wob'); shown = n; }
-    noteUnread = un;
-    say.innerHTML = n ? `<p><b>${n}통</b>이 와 있어요${un ? ` · 안 읽은 쪽지 <b>${un}통</b>` : ''}</p>` : '<p class="clean">아직 받은 쪽지가 없어요</p><p>누군가 쪽지를 보내면 여기에 모여요.</p>';
-  }
-  function item(x) {
-    const li = el('li', 'nt' + (x.read ? '' : ' unread')); li.dataset.id = x.id;
-    const hd = el('button', 'nt-hd'); hd.type = 'button'; hd.setAttribute('aria-expanded', 'false'); hd.setAttribute('aria-controls', 'nt-x-' + x.id);
-    const top = el('span', 'nt-top');
-    const dot = el('span', 'nt-dot'); dot.setAttribute('aria-hidden', 'true');
-    const who = el('b', 'nt-n' + (x.name ? '' : ' none'), x.name || '이름 없음');
-    top.append(dot, who, el('span', 'nt-d', noteDay(x.date)));
-    if (!x.read) { const sr = el('span', 'vh nt-sr', ', 안 읽음'); top.append(sr); }
-    hd.append(top, el('span', 'nt-pv', x.body));
-    const ch = document.createElement('span'); ch.className = 'nt-ch'; ch.innerHTML = ICON.down; hd.append(ch);
-    const ex = el('div', 'nt-x'); ex.id = 'nt-x-' + x.id; ex.hidden = true;
-    ex.append(el('p', 'nt-b', x.body));
-    const meta = el('div', 'nt-meta');
-    if (x.reply) meta.append(replyNode(x.reply));
-    if (x.p && x.ptitle) {
-      const from = el('div', 'nt-from'), a = el('a', 'nt-pl'); a.href = '?p=' + encodeURIComponent(x.p);
-      a.append(el('span', 'nt-pt', `‘${x.ptitle}’`), el('span', 'nt-pe', '에서\u00a0보냄'));
-      a.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); s.close(); go('?p=' + x.p); });
-      from.append(a); meta.append(from);
-    }
-    if (x.ip) { const d = Number(x.ipdays) || 0; meta.append(el('p', 'nt-ip', `IP ${x.ip} · ${d > 1 ? d + '일 뒤' : '하루 안에'} 지워져요`)); }
-    if (meta.childNodes.length) ex.append(meta);
-    const acts = el('div', 'nt-acts'), del = el('button', 'btn quiet', '삭제'); del.type = 'button'; acts.append(del); ex.append(acts);
-    li.append(hd, ex);
-    hd.addEventListener('click', () => {
-      const open = hd.getAttribute('aria-expanded') !== 'true';
-      hd.setAttribute('aria-expanded', String(open)); ex.hidden = !open; li.classList.toggle('open', open);
-      if (open && !x.read) {
-        x.read = true; li.classList.remove('unread'); li.querySelector('.nt-sr')?.remove(); head(); clearBtn();
-        call('/log/notes/' + x.id + '/read', { method: 'POST' }).then((d) => { if (d && typeof d.unread === 'number') { noteUnread = d.unread; } })
-          .catch((e) => { if (e && e.status === 404) return; x.read = false; li.classList.add('unread'); head(); clearBtn(); if (e && e.status === 401) lost(e); });
-      }
-    });
-    del.addEventListener('click', () => confirmIn(del, '이 쪽지를 지울까요? 되돌릴 수 없어요', '지우기', async () => {
-      try { await call('/log/notes/' + x.id, { method: 'DELETE' }); }
-      catch (e) { if (!(e && e.status === 404)) { lost(e); return false; } }
-      li.classList.add('gone'); notes = notes.filter((y) => y.id !== x.id);
-      setTimeout(() => { li.remove(); head(); clearBtn(); if (!notes.length) body.replaceChildren(); }, 360);
-      toast('쪽지를 지웠어요'); return true;
-    }));
-    return li;
-  }
-  let foot = null;
-  function clearBtn() {
-    const rd = notes.filter((x) => x.read).length;
-    if (!rd) { if (foot) { foot.remove(); foot = null; } return; }
-    if (foot && foot.querySelector('.nt-ask')) return;
-    if (!foot) { foot = el('div', 'nt-clear'); body.append(foot); }
-    const b = el('button', 'linkbtn', `읽은 쪽지 모두 지우기 (${rd})`); b.type = 'button'; foot.replaceChildren(b);
-    b.addEventListener('click', () => confirmIn(b, `읽은 쪽지 ${rd}통을 지울까요?`, '모두 지우기', async () => {
-      try { await call('/log/notes?read=1', { method: 'DELETE' }); } catch (e) { lost(e); return false; }
-      const gone = new Set(notes.filter((x) => x.read).map((x) => x.id));
-      body.querySelectorAll('.nt').forEach((li) => { if (gone.has(li.dataset.id)) li.classList.add('gone'); });
-      notes = notes.filter((x) => !gone.has(x.id)); toast('읽은 쪽지를 지웠어요');
-      setTimeout(() => { body.querySelectorAll('.nt.gone').forEach((li) => li.remove()); foot && foot.remove(); foot = null; head(); if (!notes.length) body.replaceChildren(); }, 360);
-      return true;
-    }));
-  }
-  let d; try { d = await call('/log/notes'); } catch (e) { say.innerHTML = '<p>불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>'; return; }
-  notes = Array.isArray(d.notes) ? d.notes : []; head();
-  if (notes.length) { const ul = el('ul', 'nt-list'); ul.append(...notes.map(item)); body.replaceChildren(ul); clearBtn(); }
 }
-
-// a picture made smaller here (the longer side 1800px), sent as WebP where the browser makes it, else JPEG; a GIF as it is.
-// Beside it (speed, 12.11) its small one for the list's cards (the longer side 1080px), drawn from the 1800px one — small():
-// a promise, made only when asked for, once the big one is on its way
-const toBlob = (c, q) => new Promise((r) => c.toBlob(r, 'image/webp', q)).then((b) => (b && b.type === 'image/webp' ? b : new Promise((r) => c.toBlob(r, 'image/jpeg', q + 0.02))));
-async function shrink(file) {
-  if (file.type === 'image/gif') return { blob: file, small: null };
-  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
-  if (!bmp) return { blob: file, small: null };
-  const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close && bmp.close();
-  const blob = await toBlob(c, 0.84);
-  const small = () => {
-    const k2 = Math.min(1, 1080 / Math.max(w, h));
-    if (k2 === 1) return Promise.resolve(blob);   // (small already: the same one)
-    const t = document.createElement('canvas'); t.width = Math.round(w * k2); t.height = Math.round(h * k2);
-    const tg = t.getContext('2d'); tg.imageSmoothingQuality = 'high'; tg.drawImage(c, 0, 0, t.width, t.height);
-    return toBlob(t, 0.8);
-  };
-  return { blob, small };
+function replyNode(v){
+const wrap = el('div','nt-rp');wrap.append(el('span','nt-k','답장 받을 곳'));
+const val = el('span','nt-v');
+if(/^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[^\s@<>()"',;:.]{2,}$/.test(v)){const a = el('a','nt-a',v);a.href = 'mailto:' + v;val.append(a);}
+else{
+let u = null;try{u = /^https?:\/\//i.test(v)? new URL(v): null;}catch(e){u = null;}
+if(u &&(u.protocol === 'http:' || u.protocol === 'https:')){const a = el('a','nt-a',v);a.href = u.href;a.target = '_blank';a.rel = 'noopener noreferrer nofollow';val.append(a);}
+else{
+val.append(el('span','nt-txt',v));
+const b = el('button','nt-copy');b.type = 'button';b.innerHTML = ICON_COPY;b.append(el('span',null,'복사'));b.setAttribute('aria-label','답장 받을 곳 복사');
+b.addEventListener('click',async()=>{const ok = await copyText(v);b.lastChild.textContent = ok ? '복사했어요' : '복사 못 했어요';b.classList.toggle('ok',ok);setTimeout(()=>{b.lastChild.textContent = '복사';b.classList.remove('ok');},1600);});
+val.append(b);
 }
-
-// 임시저장 (A9, this device only): what is being written is kept here two seconds after each change, under log:draft:<id>
-// (log:draft:new for a new post), with the pictures already gone up; a private one only while this tab is open (another's PC
-// keeps nothing of it). Cleared when the post is saved, and after three days
+}
+wrap.append(val);return wrap;
+}
+function confirmIn(btn,q,yes,run){
+const row = btn.parentElement,keep =[...row.childNodes];
+const box = el('div','nt-ask');box.append(el('span','nt-q',q));
+const no = el('button','btn quiet','취소'),ok = el('button','btn soft dangerous',yes);no.type = ok.type = 'button';
+box.append(no,ok);row.replaceChildren(box);ok.focus({preventScroll: true});
+const back =()=>{row.replaceChildren(...keep);btn.focus({preventScroll: true});};
+no.addEventListener('click',back);
+ok.addEventListener('click',async()=>{no.disabled = ok.disabled = true;if(!(await run()))back();});
+}
+async function inboxSheet(){
+const s = sheet(`<span class="grab" aria-hidden="true"></span><div class="bin-hero"><button class="xbtn" type="button" data-x aria-label="닫기">${ICON.x}</button>
+    <span class="bin-art">${envelope(0)}</span><h2 id="nb-h">쪽지함</h2><div class="bin-say"><p>불러오는 중…</p></div></div><div class="bin-body nbox"></div>`,'bin inbox');
+s.el.setAttribute('aria-labelledby','nb-h');
+s.el.querySelector('[data-x]').addEventListener('click',()=> s.close());
+s.onclose =()=> syncNoteBadge();
+const art = s.el.querySelector('.bin-art'),say = s.el.querySelector('.bin-say'),body = s.el.querySelector('.bin-body');
+let notes =[],shown = -1;
+const lost =(e)=>{toast(e && e.status === 401 ? '비밀번호 시간이 지났어요. 다시 열어 주세요' : '하지 못했어요. 잠시 뒤 다시 해 주세요');};
+function head(){
+const n = notes.length,un = notes.filter((x)=> !x.read).length;
+if(n !== shown){art.innerHTML = envelope(n);if(shown >= 0)art.firstChild.classList.add('wob');shown = n;}
+noteUnread = un;
+say.innerHTML = n ? `<p><b>${n}통</b>이 와 있어요${un ? ` · 안 읽은 쪽지 <b>${un}통</b>` : ''}</p>` : '<p class="clean">아직 받은 쪽지가 없어요</p><p>누군가 쪽지를 보내면 여기에 모여요.</p>';
+}
+function item(x){
+const li = el('li','nt' +(x.read ? '' : ' unread'));li.dataset.id = x.id;
+const hd = el('button','nt-hd');hd.type = 'button';hd.setAttribute('aria-expanded','false');hd.setAttribute('aria-controls','nt-x-' + x.id);
+const top = el('span','nt-top');
+const dot = el('span','nt-dot');dot.setAttribute('aria-hidden','true');
+const who = el('b','nt-n' +(x.name ? '' : ' none'),x.name || '이름 없음');
+top.append(dot,who,el('span','nt-d',noteDay(x.date)));
+if(!x.read){const sr = el('span','vh nt-sr',', 안 읽음');top.append(sr);}
+hd.append(top,el('span','nt-pv',x.body));
+const ch = document.createElement('span');ch.className = 'nt-ch';ch.innerHTML = ICON.down;hd.append(ch);
+const ex = el('div','nt-x');ex.id = 'nt-x-' + x.id;ex.hidden = true;
+ex.append(el('p','nt-b',x.body));
+const meta = el('div','nt-meta');
+if(x.reply)meta.append(replyNode(x.reply));
+if(x.p && x.ptitle){
+const from = el('div','nt-from'),a = el('a','nt-pl');a.href = '?p=' + encodeURIComponent(x.p);
+a.append(el('span','nt-pt',`‘${x.ptitle}’`),el('span','nt-pe','에서\u00a0보냄'));
+a.addEventListener('click',(ev)=>{if(ev.metaKey || ev.ctrlKey || ev.shiftKey)return;ev.preventDefault();s.close();go('?p=' + x.p);});
+from.append(a);meta.append(from);
+}
+if(x.ip){const d = Number(x.ipdays)|| 0;meta.append(el('p','nt-ip',`IP ${x.ip} · ${d > 1 ? d + '일 뒤' : '하루 안에'} 지워져요`));}
+if(meta.childNodes.length)ex.append(meta);
+const acts = el('div','nt-acts'),del = el('button','btn quiet','삭제');del.type = 'button';acts.append(del);ex.append(acts);
+li.append(hd,ex);
+hd.addEventListener('click',()=>{
+const open = hd.getAttribute('aria-expanded')!== 'true';
+hd.setAttribute('aria-expanded',String(open));ex.hidden = !open;li.classList.toggle('open',open);
+if(open && !x.read){
+x.read = true;li.classList.remove('unread');li.querySelector('.nt-sr')?.remove();head();clearBtn();
+call('/log/notes/' + x.id + '/read',{method: 'POST'}).then((d)=>{if(d && typeof d.unread === 'number'){noteUnread = d.unread;}})
+.catch((e)=>{if(e && e.status === 404)return;x.read = false;li.classList.add('unread');head();clearBtn();if(e && e.status === 401)lost(e);});
+}
+});
+del.addEventListener('click',()=> confirmIn(del,'이 쪽지를 지울까요? 되돌릴 수 없어요','지우기',async()=>{
+try{await call('/log/notes/' + x.id,{method: 'DELETE'});}
+catch(e){if(!(e && e.status === 404)){lost(e);return false;}}
+li.classList.add('gone');notes = notes.filter((y)=> y.id !== x.id);
+setTimeout(()=>{li.remove();head();clearBtn();if(!notes.length)body.replaceChildren();},360);
+toast('쪽지를 지웠어요');return true;
+}));
+return li;
+}
+let foot = null;
+function clearBtn(){
+const rd = notes.filter((x)=> x.read).length;
+if(!rd){if(foot){foot.remove();foot = null;}return;}
+if(foot && foot.querySelector('.nt-ask'))return;
+if(!foot){foot = el('div','nt-clear');body.append(foot);}
+const b = el('button','linkbtn',`읽은 쪽지 모두 지우기 (${rd})`);b.type = 'button';foot.replaceChildren(b);
+b.addEventListener('click',()=> confirmIn(b,`읽은 쪽지 ${rd}통을 지울까요?`,'모두 지우기',async()=>{
+try{await call('/log/notes?read=1',{method: 'DELETE'});}catch(e){lost(e);return false;}
+const gone = new Set(notes.filter((x)=> x.read).map((x)=> x.id));
+body.querySelectorAll('.nt').forEach((li)=>{if(gone.has(li.dataset.id))li.classList.add('gone');});
+notes = notes.filter((x)=> !gone.has(x.id));toast('읽은 쪽지를 지웠어요');
+setTimeout(()=>{body.querySelectorAll('.nt.gone').forEach((li)=> li.remove());foot && foot.remove();foot = null;head();if(!notes.length)body.replaceChildren();},360);
+return true;
+}));
+}
+let d;try{d = await call('/log/notes');}catch(e){say.innerHTML = '<p>불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>';return;}
+notes = Array.isArray(d.notes)? d.notes :[];head();
+if(notes.length){const ul = el('ul','nt-list');ul.append(...notes.map(item));body.replaceChildren(ul);clearBtn();}
+}
+const toBlob =(c,q)=> new Promise((r)=> c.toBlob(r,'image/webp',q)).then((b)=>(b && b.type === 'image/webp' ? b : new Promise((r)=> c.toBlob(r,'image/jpeg',q + 0.02))));
+async function shrink(file){
+if(file.type === 'image/gif')return{blob: file,small: null};
+const bmp = await createImageBitmap(file,{imageOrientation: 'from-image'}).catch(()=> null);
+if(!bmp)return{blob: file,small: null};
+const k = Math.min(1,1800 / Math.max(bmp.width,bmp.height)),w = Math.round(bmp.width * k),h = Math.round(bmp.height * k);
+const c = document.createElement('canvas');c.width = w;c.height = h;
+const g = c.getContext('2d');g.imageSmoothingQuality = 'high';g.drawImage(bmp,0,0,w,h);bmp.close && bmp.close();
+const blob = await toBlob(c,0.84);
+const small =()=>{
+const k2 = Math.min(1,1080 / Math.max(w,h));
+if(k2 === 1)return Promise.resolve(blob);
+const t = document.createElement('canvas');t.width = Math.round(w * k2);t.height = Math.round(h * k2);
+const tg = t.getContext('2d');tg.imageSmoothingQuality = 'high';tg.drawImage(c,0,0,t.width,t.height);
+return toBlob(t,0.8);
+};
+return{blob,small};
+}
 const DRAFT_TTL = 3 * 864e5;
-const draftKey = (id) => 'log:draft:' + (id || 'new');
-const stor = (w) => { try { return w === 's' ? window.sessionStorage : window.localStorage; } catch (e) { return null; } };
-function draftRead(id) {
-  let best = null;
-  for (const w of ['s', 'l']) {
-    const st = stor(w); if (!st) continue;
-    try { const v = JSON.parse(st.getItem(draftKey(id)) || 'null'); if (v && v.saved > 0 && Date.now() - v.saved < DRAFT_TTL) { if (!best || v.saved > best.saved) best = v; } else if (v) st.removeItem(draftKey(id)); } catch (e) { /* ignore */ }
-  }
-  return best;
+const draftKey =(id)=> 'log:draft:' +(id || 'new');
+const stor =(w)=>{try{return w === 's' ? window.sessionStorage : window.localStorage;}catch(e){return null;}};
+function draftRead(id){
+let best = null;
+for(const w of['s','l']){
+const st = stor(w);if(!st)continue;
+try{const v = JSON.parse(st.getItem(draftKey(id))|| 'null');if(v && v.saved > 0 && Date.now()- v.saved < DRAFT_TTL){if(!best || v.saved > best.saved)best = v;}else if(v)st.removeItem(draftKey(id));}catch(e){}
 }
-function draftWrite(id, d) {
-  const off = stor(d.private ? 'l' : 's'), on = stor(d.private ? 's' : 'l');
-  try { if (off) off.removeItem(draftKey(id)); } catch (e) { /* ignore */ }
-  try { on.setItem(draftKey(id), JSON.stringify(d)); return true; } catch (e) { return false; }
+return best;
 }
-function draftDrop(id) { for (const w of ['s', 'l']) { const st = stor(w); try { if (st) st.removeItem(draftKey(id)); } catch (e) { /* ignore */ } } }
-function draftSweep() {
-  for (const w of ['s', 'l']) {
-    const st = stor(w); if (!st) continue;
-    try { for (let i = st.length - 1; i >= 0; i--) { const k = st.key(i); if (!k || !k.startsWith('log:draft:')) continue; let v = null; try { v = JSON.parse(st.getItem(k)); } catch (e) { /* ignore */ } if (!v || !(v.saved > 0) || Date.now() - v.saved >= DRAFT_TTL) st.removeItem(k); } } catch (e) { /* ignore */ }
-  }
+function draftWrite(id,d){
+const off = stor(d.private ? 'l' : 's'),on = stor(d.private ? 's' : 'l');
+try{if(off)off.removeItem(draftKey(id));}catch(e){}
+try{on.setItem(draftKey(id),JSON.stringify(d));return true;}catch(e){return false;}
 }
-const mdLabel = (t) => { const d = new Date(t); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
-const keysIn = (body) => [...String(body || '').matchAll(/!\[[^\]]*\]\(img:([0-9a-f]{24}\.(?:jpg|webp|png|gif))\)/g)].map((m) => m[1]);
-const coverOf = (body, want) => { const k = keysIn(body); return k.includes(want) ? want : k[0] || ''; };
-
-// the editor's choices for words (글자) and pictures (사진 크기): the names the owner sees, the marks the body keeps
-const TP_SZ = [['sm', '작게'], ['', '보통'], ['lg', '크게'], ['xl', '아주 크게']];
-const TP_C = [['', '기본 색'], ['red', '빨강'], ['orange', '주황'], ['green', '초록'], ['teal', '청록'], ['purple', '보라'], ['grey', '회색']];
-const TP_M = [['', '형광펜 없음'], ['yellow', '노랑 형광펜'], ['green', '연두 형광펜'], ['pink', '분홍 형광펜']];
-const PIC_SZ = [['small', '작게'], ['medium', '중간'], ['large', '크게'], ['', '꽉 차게'], ['pair', '나란히']];
-const picLabel = (v) => (PIC_SZ.find((x) => x[0] === (v || '')) || PIC_SZ[3])[1];
-const INVIS = '\u2063';   // (holds the place of words yet to be typed in a size or colour chosen with nothing selected; never kept)
-// words brought in from elsewhere, pasted or dropped (12.11): read from their HTML in a document never shown (so nothing in it
-// loads or runs), and kept only as what this editor makes — lines, 소제목 (a heading), 인용 (a quote), 구분선 (a rule), bold,
-// and the editor's own sizes, colours and highlights (words copied from a post here). Other colours, sizes and fonts, links
-// and pictures are left behind, their words kept: [{k: '' | 'h' | 'q' | 'hr', rs: [{t, b, sz, c, m}]}]
+function draftDrop(id){for(const w of['s','l']){const st = stor(w);try{if(st)st.removeItem(draftKey(id));}catch(e){}}}
+function draftSweep(){
+for(const w of['s','l']){
+const st = stor(w);if(!st)continue;
+try{for(let i = st.length - 1;i >= 0;i--){const k = st.key(i);if(!k || !k.startsWith('log:draft:'))continue;let v = null;try{v = JSON.parse(st.getItem(k));}catch(e){}if(!v || !(v.saved > 0)|| Date.now()- v.saved >= DRAFT_TTL)st.removeItem(k);}}catch(e){}
+}
+}
+const mdLabel =(t)=>{const d = new Date(t);return `${d.getMonth()+ 1}월 ${d.getDate()}일`;};
+const keysIn =(body)=>[...String(body || '').matchAll(/!\[[^\]]*\]\(img:([0-9a-f]{24}\.(?:jpg|webp|png|gif))\)/g)].map((m)=> m[1]);
+const coverOf =(body,want)=>{const k = keysIn(body);return k.includes(want)? want : k[0]|| '';};
+const TP_SZ =[['sm','작게'],['','보통'],['lg','크게'],['xl','아주 크게']];
+const TP_C =[['','기본 색'],['red','빨강'],['orange','주황'],['green','초록'],['teal','청록'],['purple','보라'],['grey','회색']];
+const TP_M =[['','형광펜 없음'],['yellow','노랑 형광펜'],['green','연두 형광펜'],['pink','분홍 형광펜']];
+const PIC_SZ =[['small','작게'],['medium','중간'],['large','크게'],['','꽉 차게'],['pair','나란히']];
+const picLabel =(v)=>(PIC_SZ.find((x)=> x[0]===(v || ''))|| PIC_SZ[3])[1];
+const INVIS = '\u2063';
 const CLIP_BLOCK = /^(P|DIV|LI|DT|DD|TR|H[1-6]|BLOCKQUOTE|PRE|SECTION|ARTICLE|HEADER|FOOTER|ASIDE|NAV|MAIN|UL|OL|DL|TABLE|TBODY|THEAD|TFOOT|CAPTION|FIGURE|FIGCAPTION|ADDRESS|CENTER|DETAILS|SUMMARY|FORM|FIELDSET)$/;
 const CLIP_SKIP = /^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT|IFRAME|FRAME|OBJECT|EMBED|SVG|MATH|IMG|PICTURE|VIDEO|AUDIO|CANVAS|HEAD|TITLE|META|LINK|BUTTON|SELECT|INPUT|TEXTAREA|OPTION|DATALIST)$/;
-function clipLines(html) {
-  let doc; try { doc = new DOMParser().parseFromString(String(html), 'text/html'); } catch (e) { return null; }
-  const out = []; let cur = null;
-  const open = (k) => { cur = { k, rs: [] }; out.push(cur); };
-  const walk = (x, st, k, pre) => {
-    if (x.nodeType === 3) {
-      if (!pre && !cur && /^[\t\n\r\f ]*$/.test(x.data)) return;   // (the room between blocks is no line; a no-break space is)
-      let t = x.data.replace(/\u00a0/g, ' ').replace(/\r\n?/g, '\n');
-      if (!pre) t = t.replace(/[\t\n\f ]+/g, ' ');
-      t.split('\n').forEach((w, i) => { if (i) cur = null; if (!cur) open(k); if (w) cur.rs.push({ ...st, t: w }); });
-      return;
-    }
-    if (x.nodeType !== 1) return;
-    const tag = x.tagName.toUpperCase();
-    if (CLIP_SKIP.test(tag)) return;
-    if (tag === 'BR') { if (!cur) open(k); cur = null; return; }
-    if (tag === 'HR') { cur = null; out.push({ k: 'hr', rs: [] }); return; }
-    const s2 = { ...st };
-    if (tag === 'B' || tag === 'STRONG') s2.b = true;
-    const fw = x.style && x.style.fontWeight;   // (Google Docs wraps all it copies in a <b> made not bold)
-    if (fw) s2.b = /^(bold|bolder|[6-9]00)$/.test(fw);
-    if (tag === 'SPAN') x.classList.forEach((c) => {
-      let m;
-      if ((m = /^t-(sm|lg|xl)$/.exec(c))) s2.sz = m[1];
-      else if ((m = /^c-([a-z]+)$/.exec(c)) && T_C.includes(m[1])) s2.c = m[1];
-      else if ((m = /^m-([a-z]+)$/.exec(c)) && T_M.includes(m[1])) s2.m = m[1];
-    });
-    if ((tag === 'TD' || tag === 'TH') && cur && cur.rs.length) cur.rs.push({ ...st, t: ' ' });
-    if (!CLIP_BLOCK.test(tag)) { x.childNodes.forEach((c) => walk(c, s2, k, pre)); return; }
-    const k2 = /^H[1-6]$/.test(tag) ? 'h' : tag === 'BLOCKQUOTE' ? 'q' : k;
-    cur = null; x.childNodes.forEach((c) => walk(c, s2, k2, pre || tag === 'PRE')); cur = null;
-  };
-  walk(doc.body || doc.documentElement, {}, '', false);
-  // each line's words without the room at its ends; a heading without bold (as 소제목 makes it); no blank line at either end
-  // and never two in a row
-  const ls = [];
-  for (const l of out) {
-    if (l.k !== 'hr') {
-      let rs = l.rs.filter((x) => x.t);
-      while (rs.length && !rs[0].t.trimStart()) rs.shift();
-      while (rs.length && !rs[rs.length - 1].t.trimEnd()) rs.pop();
-      if (rs.length) { rs[0] = { ...rs[0], t: rs[0].t.trimStart() }; rs[rs.length - 1] = { ...rs[rs.length - 1], t: rs[rs.length - 1].t.trimEnd() }; }
-      if (l.k === 'h') rs = rs.map(({ b, ...y }) => y);
-      l.rs = rs; if (!rs.length && l.k === 'h') l.k = '';
-    }
-    const blank = (y) => y && y.k !== 'hr' && !y.rs.length;
-    if (blank(l) && (!ls.length || blank(ls[ls.length - 1]))) continue;
-    ls.push(l);
-  }
-  while (ls.length && ls[ls.length - 1].k !== 'hr' && !ls[ls.length - 1].rs.length) ls.pop();
-  return ls;
+function clipLines(html){
+let doc;try{doc = new DOMParser().parseFromString(String(html),'text/html');}catch(e){return null;}
+const out =[];let cur = null;
+const open =(k)=>{cur ={k,rs:[]};out.push(cur);};
+const walk =(x,st,k,pre)=>{
+if(x.nodeType === 3){
+if(!pre && !cur && /^[\t\n\r\f ]*$/.test(x.data))return;
+let t = x.data.replace(/\u00a0/g,' ').replace(/\r\n?/g,'\n');
+if(!pre)t = t.replace(/[\t\n\f ]+/g,' ');
+t.split('\n').forEach((w,i)=>{if(i)cur = null;if(!cur)open(k);if(w)cur.rs.push({...st,t: w});});
+return;
 }
-const clipRich = (ls) => !!ls && ls.some((l) => l.k || l.rs.some((x) => x.b || x.sz || x.c || x.m));
-
-function editor(post) {
-  const isNew = !post, cats = [...new Set(posts.map((x) => x.cat).filter(Boolean))], did = post ? post.id : '';
-  const base = { date: post ? post.date : today(), title: post ? post.title : '', cat: post ? post.cat || '' : cat, body: post ? post.body || '' : '', private: !!(post && post.private) };
-  base.cover = coverOf(base.body, post ? post.cover : '');
-  const same = (d) => ['date', 'title', 'cat', 'body'].every((k) => (d[k] || '') === (base[k] || '')) && !!d.private === base.private && (d.cover || '') === base.cover;
-  const worth = (d) => !same(d) && !!((d.title || '').trim() || (d.body || '').trim());
-  let draft = draftRead(did);
-  if (draft && !worth(draft)) { draftDrop(did); draft = null; }
-  const s = sheet(`<div class="sh-head"><h2>${isNew ? '글쓰기' : '글 수정'}</h2><button class="btn" type="button" data-x>닫기</button></div>
+if(x.nodeType !== 1)return;
+const tag = x.tagName.toUpperCase();
+if(CLIP_SKIP.test(tag))return;
+if(tag === 'BR'){if(!cur)open(k);cur = null;return;}
+if(tag === 'HR'){cur = null;out.push({k: 'hr',rs:[]});return;}
+const s2 ={...st};
+if(tag === 'B' || tag === 'STRONG')s2.b = true;
+const fw = x.style && x.style.fontWeight;
+if(fw)s2.b = /^(bold|bolder|[6-9]00)$/.test(fw);
+if(tag === 'SPAN')x.classList.forEach((c)=>{
+let m;
+if((m = /^t-(sm|lg|xl)$/.exec(c)))s2.sz = m[1];
+else if((m = /^c-([a-z]+)$/.exec(c))&& T_C.includes(m[1]))s2.c = m[1];
+else if((m = /^m-([a-z]+)$/.exec(c))&& T_M.includes(m[1]))s2.m = m[1];
+});
+if((tag === 'TD' || tag === 'TH')&& cur && cur.rs.length)cur.rs.push({...st,t: ' '});
+if(!CLIP_BLOCK.test(tag)){x.childNodes.forEach((c)=> walk(c,s2,k,pre));return;}
+const k2 = /^H[1-6]$/.test(tag)? 'h' : tag === 'BLOCKQUOTE' ? 'q' : k;
+cur = null;x.childNodes.forEach((c)=> walk(c,s2,k2,pre || tag === 'PRE'));cur = null;
+};
+walk(doc.body || doc.documentElement,{},'',false);
+const ls =[];
+for(const l of out){
+if(l.k !== 'hr'){
+let rs = l.rs.filter((x)=> x.t);
+while(rs.length && !rs[0].t.trimStart())rs.shift();
+while(rs.length && !rs[rs.length - 1].t.trimEnd())rs.pop();
+if(rs.length){rs[0]={...rs[0],t: rs[0].t.trimStart()};rs[rs.length - 1]={...rs[rs.length - 1],t: rs[rs.length - 1].t.trimEnd()};}
+if(l.k === 'h')rs = rs.map(({b,...y})=> y);
+l.rs = rs;if(!rs.length && l.k === 'h')l.k = '';
+}
+const blank =(y)=> y && y.k !== 'hr' && !y.rs.length;
+if(blank(l)&&(!ls.length || blank(ls[ls.length - 1])))continue;
+ls.push(l);
+}
+while(ls.length && ls[ls.length - 1].k !== 'hr' && !ls[ls.length - 1].rs.length)ls.pop();
+return ls;
+}
+const clipRich =(ls)=> !!ls && ls.some((l)=> l.k || l.rs.some((x)=> x.b || x.sz || x.c || x.m));
+function editor(post){
+const isNew = !post,cats =[...new Set(posts.map((x)=> x.cat).filter(Boolean))],did = post ? post.id : '';
+const base ={date: post ? post.date : today(),title: post ? post.title : '',cat: post ? post.cat || '' : cat,body: post ? post.body || '' : '',private: !!(post && post.private)};
+base.cover = coverOf(base.body,post ? post.cover : '');
+const same =(d)=>['date','title','cat','body'].every((k)=>(d[k]|| '')===(base[k]|| ''))&& !!d.private === base.private &&(d.cover || '')=== base.cover;
+const worth =(d)=> !same(d)&& !!((d.title || '').trim()||(d.body || '').trim());
+let draft = draftRead(did);
+if(draft && !worth(draft)){draftDrop(did);draft = null;}
+const s = sheet(`<div class="sh-head"><h2>${isNew ? '글쓰기' : '글 수정'}</h2><button class="btn" type="button" data-x>닫기</button></div>
     <div class="sh-body">
       ${draft ? `<div class="draft" id="f-draft" role="group" aria-label="임시저장"><p class="dr-t">이 기기에 쓰던 글이 있어요<span class="dr-d"><span aria-hidden="true"> · </span>${mdLabel(draft.saved)}</span></p>
         <div class="dr-acts"><button class="btn sm primary" type="button" id="f-resume">이어 쓰기</button><button class="btn sm" type="button" id="f-drop">버리기</button></div></div>` : ''}
       <div class="row2"><label class="field"><span>날짜</span><input class="in" type="date" id="f-date" required value="${esc(base.date)}"></label>
-      <label class="field"><span>카테고리</span><input class="in" id="f-cat" list="f-cats" maxlength="30" placeholder="예: 일상" value="${esc(base.cat)}"><datalist id="f-cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label></div>
+      <label class="field"><span>카테고리</span><input class="in" id="f-cat" list="f-cats" maxlength="30" placeholder="예: 일상" value="${esc(base.cat)}"><datalist id="f-cats">${cats.map((c)=> `<option value="${esc(c)}">`).join('')}</datalist></label></div>
       <label class="field"><span>제목</span><input class="in big" id="f-title" maxlength="200" value="${esc(base.title)}"></label>
       <div class="fbar" id="f-bar"><div class="tools" role="group" aria-label="글 도구"><button class="btn" type="button" id="f-photo">${ICON.photo}사진 넣기</button><input type="file" id="f-file" accept="image/*" multiple hidden>
         <span class="tsep" aria-hidden="true"></span>
@@ -1241,9 +1141,9 @@ function editor(post) {
         <span class="tsep" aria-hidden="true"></span>
         <button class="btn" type="button" id="f-prev">미리보기</button></div>
       <div class="tpop" id="f-tpop" role="group" aria-label="글자 크기와 색" hidden>
-        <div class="tp-row"><span class="tp-l" id="tp-sz">크기</span><div class="tp-seg" role="group" aria-labelledby="tp-sz">${TP_SZ.map(([v, l]) => `<button type="button" class="tp-z${v ? ' z-' + v : ''}" data-g="sz" data-v="${v}" aria-pressed="false">${l}</button>`).join('')}</div></div>
-        <div class="tp-row"><span class="tp-l" id="tp-c">색</span><div class="tp-sw" role="group" aria-labelledby="tp-c">${TP_C.map(([v, l]) => `<button type="button" class="sw${v ? ' c-' + v : ' c-0'}" data-g="c" data-v="${v}" aria-pressed="false" aria-label="${l}" title="${l}"><i></i></button>`).join('')}</div></div>
-        <div class="tp-row"><span class="tp-l" id="tp-m">형광펜</span><div class="tp-sw" role="group" aria-labelledby="tp-m">${TP_M.map(([v, l]) => `<button type="button" class="sw hl${v ? ' m-' + v : ' m-0'}" data-g="m" data-v="${v}" aria-pressed="false" aria-label="${l}" title="${l}"><i>${v ? '가' : ''}</i></button>`).join('')}</div>
+        <div class="tp-row"><span class="tp-l" id="tp-sz">크기</span><div class="tp-seg" role="group" aria-labelledby="tp-sz">${TP_SZ.map(([v,l])=> `<button type="button" class="tp-z${v ? ' z-' + v : ''}" data-g="sz" data-v="${v}" aria-pressed="false">${l}</button>`).join('')}</div></div>
+        <div class="tp-row"><span class="tp-l" id="tp-c">색</span><div class="tp-sw" role="group" aria-labelledby="tp-c">${TP_C.map(([v,l])=> `<button type="button" class="sw${v ? ' c-' + v : ' c-0'}" data-g="c" data-v="${v}" aria-pressed="false" aria-label="${l}" title="${l}"><i></i></button>`).join('')}</div></div>
+        <div class="tp-row"><span class="tp-l" id="tp-m">형광펜</span><div class="tp-sw" role="group" aria-labelledby="tp-m">${TP_M.map(([v,l])=> `<button type="button" class="sw hl${v ? ' m-' + v : ' m-0'}" data-g="m" data-v="${v}" aria-pressed="false" aria-label="${l}" title="${l}"><i>${v ? '가' : ''}</i></button>`).join('')}</div>
           <button type="button" class="tp-x" data-g="x">${ICON.erase}지우기</button></div>
       </div></div>
       <p class="note f-note" id="f-note" aria-live="polite"></p>
@@ -1252,597 +1152,568 @@ function editor(post) {
     </div>
     <div class="sh-foot"><label class="switch"><input type="checkbox" id="f-priv" ${base.private ? 'checked' : ''}>비공개</label><span class="sp"></span>
       <span class="err" id="f-err"></span><button class="btn primary" type="button" id="f-save">${isNew ? '올리기' : '저장'}</button></div>`);
-  const $ = (id) => s.el.querySelector('#' + id);
-  const ed = $('f-body'), note = $('f-note'), view = $('f-view');
-  // (while a draft waits for 이어 쓰기 or 버리기 nothing is kept over it)
-  let settled = !draft, done = false, saveT = 0;
-  const snap = () => ({ date: $('f-date').value, title: $('f-title').value, cat: $('f-cat').value, body: text(), private: $('f-priv').checked, cover: curCover(), saved: Date.now() });
-  const keep = () => { clearTimeout(saveT); if (done || !settled) return; const d = snap(); if (worth(d)) draftWrite(did, d); else draftDrop(did); };
-  const dirty = () => { s.el.dataset.dirty = '1'; if (!settled || done) return; clearTimeout(saveT); saveT = setTimeout(keep, 2000); };
-
-  // 대표사진 (A8): one of the pictures is the post's face in the list; the first, unless another is chosen
-  let coverKey = base.cover;
-  const keys = () => [...ed.querySelectorAll('.ed-fig[data-key]')].map((f) => f.dataset.key);
-  const curCover = () => { const k = keys(); return k.includes(coverKey) ? coverKey : k[0] || ''; };
-  const syncCovers = () => {
-    const c = curCover();
-    ed.querySelectorAll('.ed-fig').forEach((f) => {
-      const b = f.querySelector('.ed-cov'), on = !!f.dataset.key && f.dataset.key === c;
-      b.hidden = !f.dataset.key; b.setAttribute('aria-pressed', String(on)); b.firstChild.textContent = on ? '대표사진' : '대표로'; f.classList.toggle('cover', on);
-    });
-    // 나란히: two such pictures one right after the other side by side, their widths in the pictures' own proportions (so
-    // the two stand as tall as each other); one alone as 크게, as the post shows it
-    let half = null;
-    const ar = (f) => { const im = f.querySelector('img'); return im.naturalWidth && im.naturalHeight ? im.naturalWidth / im.naturalHeight : 1; };
-    ed.childNodes.forEach((n) => {
-      const isPair = n.nodeType === 1 && n.tagName === 'FIGURE' && n.dataset.s === 'pair';
-      if (n.nodeType === 1 && n.tagName === 'FIGURE') { n.classList.remove('pl', 'pr'); n.style.removeProperty('--fw'); }
-      if (!isPair) { half = null; return; }
-      if (!half) { half = n; return; }
-      const a = ar(half), b = ar(n);
-      half.classList.add('pl'); n.classList.add('pr');
-      half.style.setProperty('--fw', `calc((100% - 10px) * ${(a / (a + b)).toFixed(4)})`); n.style.setProperty('--fw', `calc((100% - 10px) * ${(b / (a + b)).toFixed(4)})`);
-      half = null;
-    });
-    ed.querySelectorAll('.ed-fig').forEach((f) => { const l = f.querySelector('.ed-sz i'); if (l) l.textContent = picLabel(f.dataset.s); });
-  };
-  // the body as it is written: lines of words, and pictures shown as pictures (12.11, the owner: not their addresses); it is
-  // kept as before, a line "![설명](img:key)" for each picture; subheadings, quotes, dividers and bold shown as they will read
-  const fig = (key, cap, sz) => {
-    const f = document.createElement('figure'); f.className = 'ed-fig'; f.contentEditable = 'false'; if (key) f.dataset.key = key; if (sz) f.dataset.s = sz;
-    f.innerHTML = `<div class="ed-pic"><img alt="" ${key ? `src="${imgUrl(key)}"` : ''}><button class="ed-sz" type="button" aria-haspopup="true" aria-expanded="false" aria-label="사진 크기"><span>${ICON.size}<i>${picLabel(sz)}</i></span></button></div><button class="ed-cov" type="button" aria-pressed="false" hidden><span>대표로</span></button><input class="ed-cap" maxlength="200" placeholder="사진 설명 (선택)" aria-label="사진 설명"><button class="ed-x" type="button" aria-label="사진 빼기">×</button>`;
-    const im = f.querySelector('img'), tall = () => f.classList.toggle('tall', im.naturalHeight > im.naturalWidth * 1.1);
-    im.addEventListener('load', () => { tall(); if (f.dataset.s === 'pair') syncCovers(); }); if (im.complete && im.naturalWidth) tall();
-    f.querySelector('.ed-sz').addEventListener('click', (e) => { e.stopPropagation(); sizeRow(f); });
-    f.querySelector('.ed-cap').value = cap || '';
-    f.querySelector('.ed-cap').addEventListener('input', dirty);
-    f.querySelector('.ed-cov').addEventListener('click', () => { if (!f.dataset.key || f.dataset.key === curCover()) return; coverKey = f.dataset.key; syncCovers(); dirty(); toast('대표사진을 바꿨어요'); });
-    f.querySelector('.ed-x').addEventListener('click', () => { const n = f.nextSibling; f.remove(); dirty(); if (n && n.nodeType === 1 && !n.textContent && ed.lastChild !== n) n.remove(); });
-    return f;
-  };
-  const rule = () => {
-    const d = document.createElement('div'); d.className = 'ed-hr'; d.contentEditable = 'false'; d.dataset.k = 'hr';
-    d.innerHTML = `<span class="ed-hr-m" aria-hidden="true"></span><span class="vh">구분선</span><button class="ed-x" type="button" aria-label="구분선 빼기">×</button>`;
-    d.querySelector('.ed-x').addEventListener('click', () => { d.remove(); dirty(); });
-    return d;
-  };
-  const putBold = (el, t) => {
-    let i = 0;
-    t.replace(BOLD, (m, x, at) => { if (at > i) el.append(t.slice(i, at)); const b = document.createElement('b'); b.textContent = x; el.append(b); i = at + m.length; return m; });
-    if (i < t.length) el.append(t.slice(i));
-  };
-  const spanEl = (st) => { const sp = document.createElement('span'); sp.className = stClass(st); return sp; };
-  const putInline = (el, t) => {
-    for (const c of chunks(t)) { if (c.st) { const sp = spanEl(c.st); el.append(sp); putBold(sp, c.t); } else putBold(el, c.t); }
-    el.normalize();
-    if (!el.firstChild) el.append(document.createElement('br'));
-  };
-  const line = (t, k) => { const d = document.createElement('div'); if (k) d.dataset.k = k; putInline(d, t || ''); return d; };
-  const kind = (n) => (!n || n.nodeType !== 1 ? '' : n.tagName === 'FIGURE' ? 'img' : n.dataset.k || '');
-  function fill(body) {
-    ed.replaceChildren();
-    String(body || '').split('\n').forEach((l) => {
-      const m = IMG_LINE.exec(l); if (m) return ed.append(fig(m[2], m[1], m[3] || ''));
-      if (isRule(l)) return ed.append(rule());
-      const h = headOf(l); if (h != null) return ed.append(line(h, 'h'));
-      const q = quoteOf(l); if (q != null) return ed.append(line(q, 'q'));
-      ed.append(line(l));
-    });
-    if (!ed.lastChild || kind(ed.lastChild) === 'img' || kind(ed.lastChild) === 'hr') ed.append(line(''));
-    syncCovers();
-  }
-  // a line's words as runs, each with its style: [{t, b, sz, c, m}] ({t: '\n', br} for a <br>); with a range, each run also
-  // says whether it lies in it (a text cut where the range begins and ends)
-  function runsOf(n, r) {
-    const out = [];
-    const walk = (x, st) => {
-      if (x.nodeType === 3) {
-        const t = x.data; if (!t) return;
-        if (r && r.intersectsNode(x)) {
-          const a = x === r.startContainer ? r.startOffset : 0, z = x === r.endContainer ? r.endOffset : t.length;
-          if (a > 0) out.push({ ...st, t: t.slice(0, a) });
-          if (z > a) out.push({ ...st, t: t.slice(a, z), sel: true });
-          if (z < t.length) out.push({ ...st, t: t.slice(z) });
-        } else out.push({ ...st, t });
-        return;
-      }
-      if (x.nodeType !== 1) return;
-      if (x.tagName === 'BR') { out.push({ t: '\n', br: true }); return; }
-      const s2 = { ...st };
-      if (x.tagName === 'B' || x.tagName === 'STRONG') s2.b = true;
-      else if (x.style && x.style.fontWeight) s2.b = /^(bold|bolder|[6-9]00)$/.test(x.style.fontWeight);
-      if (x.tagName === 'SPAN') x.classList.forEach((k) => {
-        let m;
-        if ((m = /^t-(sm|lg|xl)$/.exec(k))) s2.sz = m[1];
-        else if ((m = /^c-([a-z]+)$/.exec(k)) && T_C.includes(m[1])) s2.c = m[1];
-        else if ((m = /^m-([a-z]+)$/.exec(k)) && T_M.includes(m[1])) s2.m = m[1];
-      });
-      x.childNodes.forEach((c) => walk(c, s2));
-    };
-    walk(n, {});
-    return out;
-  }
-  const stKey = (x) => [x.sz || '', x.c || '', x.m || ''].join('|');
-  // a line's words back as text: its <br>s as breaks, bold as **…** (the spaces at a bold run's ends kept outside the marks),
-  // a size, colour or highlight as {{…|…}} (bold inside it)
-  const boldOut = (rs) => {
-    let out = '';
-    for (let i = 0; i < rs.length;) {
-      let j = i, t = ''; while (j < rs.length && !!rs[j].b === !!rs[i].b) t += rs[j++].t;
-      out += !rs[i].b ? t : (() => { const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(t); return m[2] ? m[1] + '**' + m[2] + '**' + m[3] : t; })();
-      i = j;
-    }
-    return out;
-  };
-  // (plain words that would read as a run: their first brace written as the escape, so they stay words)
-  const escOut = (p) => {
-    const re = new RegExp(SPAN.source, 'g'); let out = '', i = 0, m;
-    while ((m = re.exec(p))) { if (!spanStyle(m[1], m[2])) continue; out += p.slice(i, m.index) + '{{plain|\\{}}'; i = m.index + 1; re.lastIndex = i; }
-    return out + p.slice(i);
-  };
-  const lineOut = (rs) => {
-    let out = '';
-    for (let i = 0; i < rs.length;) {
-      const k = stKey(rs[i]); let j = i; while (j < rs.length && stKey(rs[j]) === k) j++;
-      const g = rs.slice(i, j), x = rs[i];
-      out += k === '||' ? escOut(boldOut(g)) : '{{' + [x.sz, x.c, x.m && 'hl-' + x.m].filter(Boolean).join(' ') + '|' + boldOut(g).replace(/[\\{}]/g, '\\$&') + '}}';
-      i = j;
-    }
-    return out;
-  };
-  function lineText(n) {
-    const parts = [[]];
-    for (const x of runsOf(n)) {
-      if (x.br) { parts.push([]); continue; }
-      const t = x.t.split(INVIS).join('').replace(/\u00a0/g, ' '); if (t) parts[parts.length - 1].push({ ...x, t });
-    }
-    return parts.map(lineOut).join('\n');
-  }
-  function text() {   // the body back as text
-    const out = [];
-    ed.childNodes.forEach((n) => {
-      const k = kind(n);
-      if (k === 'img') { if (n.dataset.key) out.push(`![${n.querySelector('.ed-cap').value.replace(/[\[\]\n]/g, ' ').trim()}](img:${n.dataset.key})${n.dataset.s ? `{${n.dataset.s}}` : ''}`); return; }
-      if (k === 'hr') { out.push('---'); return; }
-      let t = lineText(n); if (t.endsWith('\n')) t = t.slice(0, -1);
-      if (k === 'h') { const [a, ...r] = t.split('\n'); out.push(a.trim() ? '## ' + a.trim() : '', ...r); }
-      else if (k === 'q') out.push(...t.split('\n').map((x) => (x.trim() ? '> ' + x : '>')));
-      else out.push(t);
-    });
-    return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\s+$/g, '');
-  }
-  fill(base.body);
-  const blockAt = (node) => { while (node && node.parentNode !== ed) node = node.parentNode; return node; };
-  const topAt = (node, off) => (node === ed ? ed.childNodes[Math.min(off, ed.childNodes.length - 1)] || null : blockAt(node));
-  // the place written at, kept while a button of the tools is pressed (on a phone the field can lose it)
-  let lastR = null;
-  const curBlock = () => (lastR && ed.contains(lastR.startContainer) ? topAt(lastR.startContainer, lastR.startOffset) : null);
-  const fb = {}; s.el.querySelectorAll('.fmt').forEach((b) => { fb[b.dataset.f] = b; });
-  const syncFmt = () => {
-    const k = kind(curBlock()); let bold = false;
-    try { bold = document.queryCommandState('bold'); } catch (e) { /* ignore */ }
-    fb.h.setAttribute('aria-pressed', String(k === 'h')); fb.q.setAttribute('aria-pressed', String(k === 'q'));
-    fb.b.disabled = k === 'h' || !view.hidden; fb.b.setAttribute('aria-pressed', String(k !== 'h' && bold));
-    syncTp();
-  };
-  const onSel = () => { const sl = getSelection(); if (sl.rangeCount && ed.contains(sl.anchorNode)) { lastR = sl.getRangeAt(0).cloneRange(); syncFmt(); } };
-  document.addEventListener('selectionchange', onSel);
-  const restore = () => {
-    if (document.activeElement !== ed) ed.focus({ preventScroll: true });
-    if (lastR && ed.contains(lastR.startContainer)) { const sl = getSelection(); sl.removeAllRanges(); sl.addRange(lastR); }
-  };
-  const caretIn = (n, end) => { const r = document.createRange(); r.selectNodeContents(n); r.collapse(!end); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); lastR = r.cloneRange(); };
-  const asLine = (n) => { if (n.nodeType !== 3) return n; const d = document.createElement('div'); n.before(d); d.append(n); return d; };
-  const selLines = () => {
-    if (!lastR || !ed.contains(lastR.startContainer)) return [];
-    const a = topAt(lastR.startContainer, lastR.startOffset), z = topAt(lastR.endContainer, lastR.endOffset), out = [];
-    for (let n = a; n; n = n.nextSibling) { out.push(n); if (n === z) break; }
-    return out.filter((n) => n.nodeType === 3 || (n.nodeType === 1 && n.tagName === 'DIV' && kind(n) !== 'hr')).map(asLine);
-  };
-  function fmtBlock(k) {
-    restore();
-    const ls = selLines(); if (!ls.length) return;
-    const off = ls.every((n) => kind(n) === k);
-    ls.forEach((n) => { if (off) delete n.dataset.k; else { n.dataset.k = k; if (k === 'h') n.querySelectorAll('b, strong').forEach((b) => b.replaceWith(...b.childNodes)); } });
-    dirty(); syncFmt();
-  }
-  function addRule() {
-    restore();
-    const b = curBlock(), hr = rule();
-    if (b && kind(b) === '' && b.nodeType === 1 && !b.textContent.trim() && !b.querySelector('img')) { b.before(hr); caretIn(b); }
-    else {
-      const at = b || ed.lastChild; if (at) at.after(hr); else ed.append(hr);
-      let n = hr.nextSibling;
-      if (!n || n.nodeType !== 1 || n.tagName !== 'DIV' || kind(n)) { n = line(''); hr.after(n); }
-      caretIn(n);
-    }
-    dirty(); syncFmt();
-  }
-  function bold() {
-    restore(); if (kind(curBlock()) === 'h') return;
-    try { document.execCommand('styleWithCSS', false, false); } catch (e) { /* ignore */ }
-    document.execCommand('bold'); onSel();
-  }
-  Object.values(fb).forEach((b) => {
-    b.addEventListener('mousedown', (e) => e.preventDefault());   // (the place written at stays)
-    b.addEventListener('click', () => { const f = b.dataset.f; if (f === 'h' || f === 'q') fmtBlock(f); else if (f === 'hr') addRule(); else if (f === 't') tpToggle(); else bold(); });
-  });
-  // 글자 (12.11, the owner): the size, the colour and a highlight for the words chosen — or, with none chosen, for what is
-  // typed next. A small panel under the tools; it stays open while one works, and 글자 again (or Esc) puts it away
-  const tp = $('f-tpop');
-  // the tools (and 글자, open) stay at the top of the editor while a long post is scrolled (12.11): a line under them once they
-  // stand over the words, and the words chosen or typed kept clear of them
-  const shb = s.el.querySelector('.sh-body'), bar = $('f-bar');
-  const stuck = () => { bar.classList.toggle('stuck', shb.scrollTop > 0 && bar.getBoundingClientRect().top - shb.getBoundingClientRect().top < 1); shb.style.scrollPaddingTop = bar.offsetHeight + 8 + 'px'; };
-  shb.addEventListener('scroll', stuck, { passive: true });
-  if (window.ResizeObserver) new ResizeObserver(stuck).observe(bar);
-  const selBox = () => {
-    if (ed.parentElement.hidden) return null;
-    const sl = getSelection(), r = sl.rangeCount && ed.contains(sl.getRangeAt(0).startContainer) ? sl.getRangeAt(0) : lastR;
-    if (!r || !ed.contains(r.startContainer)) return null;
-    let b = r.getBoundingClientRect();
-    if (!b.height) { const n = r.startContainer.nodeType === 1 ? r.startContainer.childNodes[r.startOffset] || r.startContainer : r.startContainer.parentElement; if (n && n.nodeType === 1) b = n.getBoundingClientRect(); }
-    return b.height ? b : null;
-  };
-  function inSight() {
-    const b = selBox(); if (!b) return;
-    const top = bar.getBoundingClientRect().bottom + 8, vv = window.visualViewport;
-    let bot = shb.getBoundingClientRect().bottom - 8; if (vv) bot = Math.min(bot, vv.offsetTop + vv.height - 8);
-    if (b.top < top) shb.scrollTop -= top - b.top;
-    else if (b.bottom > bot) shb.scrollTop += Math.max(0, Math.min(b.bottom - bot, b.top - top));
-  }
-  function tpToggle(on = tp.hidden) {
-    const y = selBox();
-    tp.hidden = !on; fb.t.setAttribute('aria-expanded', String(on)); fb.t.classList.toggle('on', on);
-    if (on) syncTp();
-    // (the words chosen stay where they were on screen, and in sight under the tools: the panel never covers them)
-    if (y) { const y2 = selBox(); if (y2) shb.scrollTop += y2.top - y.top; }
-    stuck(); inSight();
-  }
-  // (what the panel shows chosen: the style where the words chosen begin)
-  function syncTp() {
-    if (tp.hidden) return;
-    let st = {};
-    if (lastR && ed.contains(lastR.startContainer)) {
-      for (let x = lastR.startContainer; x && x !== ed; x = x.parentNode) {
-        if (x.nodeType === 1 && x.tagName === 'SPAN') x.classList.forEach((k) => { let m; if ((m = /^t-(sm|lg|xl)$/.exec(k)) && !('sz' in st)) st.sz = m[1]; else if ((m = /^c-(\w+)$/.exec(k)) && !('c' in st)) st.c = m[1]; else if ((m = /^m-(\w+)$/.exec(k)) && !('m' in st)) st.m = m[1]; });
-      }
-    }
-    tp.querySelectorAll('[data-g]').forEach((b) => { if (b.dataset.g !== 'x') b.setAttribute('aria-pressed', String((st[b.dataset.g] || '') === b.dataset.v)); });
-  }
-  // the words chosen given the style: each line they touch built again from its runs (so the marks stay simple: one span per
-  // run of the same style, bold inside), and the same words chosen again after
-  function build(n, rs) {
-    n.replaceChildren();
-    let box = null, bk = null;
-    for (const x of rs) {
-      if (x.br) { n.append(document.createElement('br')); box = null; bk = null; continue; }
-      if (!x.t) continue;
-      const k = stKey(x);
-      if (k === '||') { box = n; bk = k; } else if (bk !== k || box === n || !box) { box = spanEl(x); n.append(box); bk = k; }
-      const last = box.lastChild;
-      if (x.b) { if (last && last.nodeType === 1 && last.tagName === 'B') last.append(x.t); else { const b = document.createElement('b'); b.textContent = x.t; box.append(b); } }
-      else box.append(x.t);
-    }
-    n.normalize();
-    if (!n.firstChild) n.append(document.createElement('br'));
-  }
-  function posAt(n, off, start) {   // (start: where two runs meet, the place at the head of the later one)
-    let left = off, found = null;
-    const walk = (x) => {
-      if (found) return;
-      if (x.nodeType === 3) { if (start ? left < x.length : left <= x.length) found = [x, left]; else left -= x.length; return; }
-      if (x.nodeType !== 1) return;
-      if (x.tagName === 'BR') { if (left === 0) found = [x.parentNode, [...x.parentNode.childNodes].indexOf(x)]; else left -= 1; return; }
-      x.childNodes.forEach(walk);
-    };
-    walk(n);
-    return found || [n, n.childNodes.length];
-  }
-  function styleSel(g, v) {
-    restore();
-    const sl = getSelection(); if (!sl.rangeCount) return;
-    let r = sl.getRangeAt(0); if (!ed.contains(r.startContainer) || !ed.contains(r.endContainer)) return;
-    let held = null;
-    if (r.collapsed) {
-      const b = topAt(r.startContainer, r.startOffset); if (!b || (b.nodeType === 1 && (kind(b) === 'img' || kind(b) === 'hr'))) return;
-      if (g === 'x') return;
-      held = document.createTextNode(INVIS); r.insertNode(held); r = document.createRange(); r.selectNode(held);
-    }
-    lastR = r; const ls = selLines();
-    let first = -1, last = -1, a = 0, z = 0;
-    const todo = ls.map((n, i) => {   // (every line read before any is built again: the range stays as it was while read)
-      const rs = runsOf(n, r); let off = 0, any = false;
-      for (const x of rs) {
-        if (x.sel) {
-          if (first < 0) { first = i; a = off; }
-          last = i; z = off + x.t.length; any = true;
-          if (g === 'x') { delete x.sz; delete x.c; delete x.m; delete x.b; } else if (v) x[g] = v; else delete x[g];
-        }
-        off += x.t.length;
-      }
-      return any ? [n, rs] : null;
-    });
-    todo.forEach((x) => x && build(x[0], x[1]));
-    if (first < 0) return;
-    const nr = document.createRange(), [sn, so] = held ? posAt(ls[last], z) : posAt(ls[first], a, true), [en, eo] = posAt(ls[last], z);
-    nr.setStart(sn, so); nr.setEnd(en, eo);
-    sl.removeAllRanges(); sl.addRange(nr); lastR = nr.cloneRange();
-    dirty(); syncFmt();
-  }
-  // words brought in with their forms (clipLines): put at the place written at, the line there cut around them — the words
-  // before it joined by the first line brought, the words after it by the last
-  const hasWords = (rs) => rs.some((x) => !x.br && x.t.split(INVIS).join('').trim());
-  function putLines(ls) {
-    const sl = getSelection(); if (!sl.rangeCount) return;
-    if (!sl.isCollapsed) document.execCommand('delete');
-    const r = sl.getRangeAt(0); if (r.startContainer !== ed && !ed.contains(r.startContainer)) return;
-    let cn = r.startContainer, co = r.startOffset, b;
-    if (cn === ed) {   // (between lines: at the head of the next words, or on a new line before a picture or a rule)
-      b = ed.childNodes[co] || null;
-      if (!b) { b = ed.lastChild; if (!b || (b.nodeType === 1 && kind(b) && kind(b) !== 'h' && kind(b) !== 'q')) { b = line(''); ed.append(b); } b = asLine(b); cn = b; co = b.childNodes.length; }
-      else if (b.nodeType === 1 && (kind(b) === 'img' || kind(b) === 'hr')) { const n = line(''); b.before(n); b = n; cn = b; co = 0; }
-      else { b = asLine(b); cn = b; co = 0; }
-    } else {
-      b = blockAt(cn); if (!b) return;
-      if (b.nodeType === 1 && (kind(b) === 'img' || kind(b) === 'hr')) return;
-      b = asLine(b);
-    }
-    const part = (start) => { const g = document.createRange(); g.selectNodeContents(b); if (start) g.setEnd(cn, co); else g.setStart(cn, co); const d = document.createElement('div'); d.append(g.cloneContents()); return runsOf(d); };
-    const A = part(true), Z = part(false), k0 = kind(b);
-    let cur = { k: k0, rs: A, fresh: true };
-    const blocks = [cur];
-    ls.forEach((l) => {
-      if (l.k === 'hr') { blocks.push({ hr: true }); cur = { k: '', rs: [], fresh: true }; blocks.push(cur); return; }
-      if (!cur.fresh) { cur = { k: l.k, rs: [] }; blocks.push(cur); }
-      else if (!hasWords(cur.rs)) cur.k = l.k || (cur === blocks[0] ? k0 : '');
-      cur.fresh = false; cur.rs = cur.rs.concat(l.rs);
-    });
-    const caret = cur.rs.reduce((n, x) => n + (x.br ? 1 : x.t.length), 0);
-    if (hasWords(Z) && cur !== blocks[0] && !cur.k && !cur.rs.length) cur.k = k0;
-    cur.rs = cur.rs.concat(Z);
-    let prev = null, last = null;
-    blocks.forEach((x) => {
-      const n = x.hr ? rule() : prev ? line('') : b;
-      if (prev) prev.after(n);
-      prev = n;
-      if (x.hr) return;
-      if (x.k) n.dataset.k = x.k; else delete n.dataset.k;
-      const rs = (x.k === 'h' ? x.rs.map(({ b: _, ...y }) => y) : x.rs).filter((y) => y.br || y.t);
-      while (rs.length && rs[rs.length - 1].br) rs.pop();
-      build(n, rs);
-      if (x === cur) last = n;
-    });
-    const [pn, po] = posAt(last, caret), nr = document.createRange(); nr.setStart(pn, po); nr.collapse(true);
-    sl.removeAllRanges(); sl.addRange(nr); lastR = nr.cloneRange();
-    dirty(); syncFmt(); inSight();
-  }
-  // (with no form worth keeping the words go in as plain words, as the browser types them, so 실행 취소 still takes them back)
-  function putClip(dt) {
-    const html = dt.getData('text/html'), plain = dt.getData('text/plain');
-    const ls = html ? clipLines(html) : null;
-    if (clipRich(ls)) return putLines(ls);
-    const t = plain || (ls ? ls.map((l) => (l.k === 'hr' ? '' : l.rs.map((x) => x.t).join(''))).join('\n') : '');
-    if (t) document.execCommand('insertText', false, t);
-  }
-  tp.querySelectorAll('button').forEach((b) => {
-    b.addEventListener('mousedown', (e) => e.preventDefault());
-    b.addEventListener('click', () => { styleSel(b.dataset.g, b.dataset.v || ''); if (b.dataset.g === 'x') toast('글자 서식을 지웠어요'); });
-  });
-  // 사진 크기 (12.11, the owner): the size under each picture, chosen from a row on it
-  let szOpen = null;
-  function sizeClose() { if (!szOpen) return false; const [f, row] = szOpen; row.remove(); f.querySelector('.ed-sz').setAttribute('aria-expanded', 'false'); f.classList.remove('sz-on'); szOpen = null; return true; }
-  function sizeRow(f) {
-    const was = szOpen && szOpen[0] === f; sizeClose(); if (was) return;
-    const row = document.createElement('div'); row.className = 'ed-szs'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', '사진 크기');
-    row.innerHTML = PIC_SZ.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${(f.dataset.s || '') === v}">${l}</button>`).join('');
-    f.querySelector('.ed-pic').append(row); f.querySelector('.ed-sz').setAttribute('aria-expanded', 'true'); f.classList.add('sz-on'); szOpen = [f, row];
-    row.querySelectorAll('button').forEach((b) => b.addEventListener('click', (e) => {
-      e.stopPropagation(); const v = b.dataset.v;
-      if ((f.dataset.s || '') !== v) { if (v) f.dataset.s = v; else delete f.dataset.s; syncCovers(); dirty(); }
-      sizeClose(); f.querySelector('.ed-sz').focus({ preventScroll: true });
-    }));
-    (row.querySelector('[aria-pressed="true"]') || row.firstChild).focus({ preventScroll: true });
-  }
-  const outside = (e) => { if (szOpen && !szOpen[1].contains(e.target) && !e.target.closest('.ed-sz')) sizeClose(); };
-  s.el.addEventListener('pointerdown', outside);
-  // Enter: a subheading is one line (the next is words again); Enter on an empty quote line leaves the quote
-  ed.addEventListener('input', (e) => {
-    if (e.target === ed) requestAnimationFrame(inSight);   // (not for a caption: its picture may stand taller than the room)
-    if (e.inputType === 'insertParagraph') {
-      const sl = getSelection(), cur = sl.rangeCount ? topAt(sl.anchorNode, sl.anchorOffset) : null, prev = cur && cur.previousSibling;
-      const empty = (n) => n && n.nodeType === 1 && !n.textContent.trim();
-      if (kind(cur) === 'q' && kind(prev) === 'q' && empty(cur) && empty(prev)) { delete prev.dataset.k; cur.remove(); caretIn(prev); }
-      else {
-        [prev, cur].forEach((n) => { if (kind(n) === 'h' && empty(n)) delete n.dataset.k; });
-        if (kind(cur) === 'h' && kind(prev) === 'h') delete cur.dataset.k;
-      }
-    }
-    dirty(); onSel();
-  });
-  // (only bold is kept: Ctrl+B is the tools' 굵게; italic, underline and the rest are not made, as they would not be saved)
-  ed.addEventListener('keydown', (e) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-    const k = e.key.toLowerCase();
-    if (k === 'b') { e.preventDefault(); bold(); dirty(); }
-    else if (k === 'i' || k === 'u') e.preventDefault();
-  });
-  ed.addEventListener('beforeinput', (e) => {
-    if (/^format/.test(e.inputType) && e.inputType !== 'formatBold') e.preventDefault();
-    // (a drop the browser would put in itself, HTML and all, never goes in: the drop above puts in its words)
-    else if ((e.inputType === 'insertFromDrop' || e.inputType === 'deleteByDrag') && !(elOf(e.target) || ed).closest('.ed-cap')) e.preventDefault();
-  });
-  const mo = new MutationObserver(syncCovers); mo.observe(ed, { childList: true });
-  async function addPhotos(files, at) {
-    files = files.filter((f) => /^image\//.test(f.type));
-    if (!files.length) return;
-    let after = at || (() => { const sel = getSelection(); return sel.rangeCount && ed.contains(sel.anchorNode) ? blockAt(sel.anchorNode) : ed.lastChild; })();
-    // (the next picture made smaller while this one goes up)
-    let next = shrink(files[0]); next.catch(() => {});
-    for (let i = 0; i < files.length; i++) {
-      note.textContent = `사진 올리는 중… ${i + 1}/${files.length}`;
-      const f = fig('', '', 'large'); f.classList.add('up');
-      f.querySelector('img').src = URL.createObjectURL(files[i]);
-      if (after && after.parentNode === ed) after.after(f); else ed.append(f);
-      if (!f.nextSibling || f.nextSibling.nodeType !== 1 || f.nextSibling.tagName === 'FIGURE' || kind(f.nextSibling) === 'hr') f.after(line(''));
-      after = f; dirty();
-      try {
-        const { blob, small } = await next;
-        if (i + 1 < files.length) { next = shrink(files[i + 1]); next.catch(() => {}); }
-        const smallP = small ? small() : null; if (smallP) smallP.catch(() => {});   // (drawn while the big one goes up)
-        const d = await call('/log/img', { method: 'PUT', body: blob, headers: { 'content-type': blob.type || files[i].type } });
-        f.dataset.key = d.key; f.classList.remove('up'); syncCovers(); dirty();
-        // the small one goes up behind, saved or not (one not up yet, or that fails, leaves the card the whole picture)
-        if (smallP) smallP.then((sb) => sb && call('/log/img/' + d.key + '/t', { method: 'PUT', body: sb, headers: { 'content-type': sb.type } })).catch(() => {});
-      } catch (e) { f.remove(); note.textContent = ''; return fail(e); }
-    }
-    note.textContent = '';
-  }
-  s.el.querySelectorAll('.sh-body > .row2 input, #f-title, #f-priv').forEach((i) => { i.addEventListener('input', dirty); i.addEventListener('change', dirty); });
-  // (words pasted come in as plain words; pictures pasted or dropped go up and come in where they are put)
-  const elOf = (n) => (n && n.nodeType !== 1 ? n.parentElement : n);
-  ed.addEventListener('paste', (ev) => {
-    const cd = ev.clipboardData, files = [...(cd ? cd.files : [])];
-    ev.preventDefault();
-    if (files.length) return addPhotos(files);
-    if (!cd) return;
-    const tg = elOf(ev.target);
-    if (tg && tg.closest('.ed-cap')) { const t = cd.getData('text/plain'); if (t) document.execCommand('insertText', false, t); return; }
-    putClip(cd);
-  });
-  // words dragged in (from another page, a document, or from this one to another place in it) come in as pasted words do;
-  // a picture here is moved with its own tools, never dragged as a picture's address
-  let dragFrom = null;
-  ed.addEventListener('dragstart', (ev) => {
-    const tg = elOf(ev.target);
-    if (tg && tg.closest('.ed-fig, .ed-hr') && !tg.closest('.ed-cap')) { ev.preventDefault(); dragFrom = null; return; }
-    const sl = getSelection(); dragFrom = sl.rangeCount && !sl.isCollapsed && ed.contains(sl.anchorNode) && !(tg && tg.closest('.ed-cap')) ? sl.getRangeAt(0).cloneRange() : null;
-  });
-  ed.addEventListener('dragend', () => { dragFrom = null; });
-  const caretAt = (x, y) => {
-    if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y);
-    const c = document.caretPositionFromPoint ? document.caretPositionFromPoint(x, y) : null;
-    if (!c) return null; const r = document.createRange(); r.setStart(c.offsetNode, c.offset); r.collapse(true); return r;
-  };
-  ed.addEventListener('dragover', (ev) => { if ([...ev.dataTransfer.types].includes('Files')) { ev.preventDefault(); ed.classList.add('drop'); } });
-  ed.addEventListener('dragleave', () => ed.classList.remove('drop'));
-  ed.addEventListener('drop', (ev) => {
-    ed.classList.remove('drop');
-    const dt = ev.dataTransfer, files = [...dt.files], from = dragFrom; dragFrom = null;
-    const tg = elOf(ev.target);
-    if (!files.length && tg && tg.closest('.ed-cap')) return;   // (into a caption: plain words, as a field takes them)
-    ev.preventDefault();
-    const r = caretAt(ev.clientX, ev.clientY);
-    if (files.length) {
-      let at = null;
-      if (r && ed.contains(r.startContainer)) at = blockAt(r.startContainer);
-      else for (const n of ed.children) if (n.getBoundingClientRect().top < ev.clientY) at = n;
-      return addPhotos(files, at);
-    }
-    if (!r || !ed.contains(r.startContainer)) return;
-    const blk = blockAt(r.startContainer);
-    if (blk && blk.nodeType === 1 && (kind(blk) === 'img' || kind(blk) === 'hr')) return;
-    ed.focus({ preventScroll: true });
-    const sl = getSelection();
-    if (from) {   // (moved within the post: taken from where it was, then put where it is dropped)
-      if (from.isPointInRange(r.startContainer, r.startOffset)) return;
-      const mark = document.createTextNode(INVIS); r.insertNode(mark);
-      sl.removeAllRanges(); sl.addRange(from); document.execCommand('delete');
-      if (!mark.isConnected) return;
-      r.setStartBefore(mark); r.collapse(true); mark.remove();
-    }
-    sl.removeAllRanges(); sl.addRange(r); lastR = r.cloneRange();
-    putClip(dt);
-  });
-  // the draft waiting: taken up, or thrown away
-  const settle = () => { settled = true; draft = null; const d = $('f-draft'); if (d) d.remove(); };
-  if (draft) {
-    $('f-resume').addEventListener('click', () => {
-      const d = draft;
-      if (/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) $('f-date').value = d.date;
-      $('f-title').value = d.title || ''; $('f-cat').value = d.cat || ''; $('f-priv').checked = !!d.private;
-      coverKey = d.cover || ''; fill(d.body || ''); settle(); dirty();
-      ed.focus({ preventScroll: true }); caretIn(ed.lastChild, true); toast('쓰던 글을 불러왔어요');
-    });
-    $('f-drop').addEventListener('click', () => { draftDrop(did); settle(); (isNew ? $('f-title') : ed).focus({ preventScroll: true }); });
-  }
-  // closing: what is written stays on this device (and is said to), unless nothing was changed
-  const closeAsk = () => {
-    if (!s.el.dataset.dirty) return s.close();
-    if (!settled) { if (confirm('쓰던 내용을 버릴까요?')) s.close(); return; }
-    const d = snap();
-    if (!worth(d)) { draftDrop(did); return s.close(); }
-    keep();
-    if (confirm(draftRead(did) ? '닫을까요? 쓰던 내용은 이 기기에 남아 있어요' : '쓰던 내용을 버릴까요?')) s.close();
-  };
-  const vis = () => { if (document.visibilityState === 'hidden' && s.el.dataset.dirty) keep(); };
-  document.addEventListener('visibilitychange', vis);
-  s.onclose = () => {
-    if (s.el.dataset.dirty) keep(); else clearTimeout(saveT);
-    done = true;   // (a field's change, as it goes, keeps nothing more)
-    document.removeEventListener('visibilitychange', vis); document.removeEventListener('selectionchange', onSel); mo.disconnect();
-  };
-  s.el.querySelector('[data-x]').addEventListener('click', closeAsk);
-  s.onesc = () => { if (sizeClose()) return; if (!tp.hidden) { tpToggle(false); fb.t.focus({ preventScroll: true }); return; } closeAsk(); };
-  $('f-photo').addEventListener('click', () => $('f-file').click());
-  $('f-file').addEventListener('change', async (ev) => { const files = [...ev.target.files]; ev.target.value = ''; addPhotos(files); });
-  $('f-prev').addEventListener('click', () => {
-    const on = view.hidden; view.hidden = !on; ed.parentElement.hidden = on; $('f-prev').textContent = on ? '쓰기' : '미리보기';
-    Object.values(fb).forEach((b) => { b.disabled = on; }); if (on) { tpToggle(false); sizeClose(); }
-    if (on) { view.innerHTML = render(text()) || '<p class="note">본문이 비어 있어요</p>'; pairAr(view); } else syncFmt();
-  });
-  $('f-save').addEventListener('click', async () => {
-    const date = $('f-date').value, title = $('f-title').value.trim();
-    if (!title) { $('f-err').textContent = '제목을 써 주세요'; return $('f-title').focus(); }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('f-err').textContent = '날짜를 골라 주세요'; return $('f-date').focus(); }
-    const id = post ? post.id : Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
-    if (ed.querySelector('.ed-fig.up')) { $('f-err').textContent = '사진이 다 올라간 뒤에 저장해 주세요'; return; }
-    const bodyText = text();
-    const data = { date, title, cat: $('f-cat').value.trim(), body: bodyText, private: $('f-priv').checked, cover: coverOf(bodyText, curCover()) };
-    $('f-save').disabled = true; $('f-err').textContent = '';
-    try {
-      const d = await call('/log/p/' + id, { method: 'PUT', body: data });
-      done = true; clearTimeout(saveT); draftDrop(did);
-      // (the post and its place in the list as the server keeps them: shown at once, without asking again; the list behind it)
-      if (d && d.post && d.entry) { keepPost(d.post); placeEntry(plainPost(d.entry)); keepListO(); loadList().then((ch) => { if (ch && shownId === id) refreshReadOn(); }).catch(() => {}); }
-      else { dropPost(id); await loadList(); }
-      s.close(); toast(isNew ? '올렸어요' : '저장했어요'); go('?p=' + id, !isNew);
-    } catch (e) { $('f-save').disabled = false; fail(e, $('f-err')); }
-  });
-  setTimeout(() => (draft ? $('f-resume') : isNew ? $('f-title') : ed).focus({ preventScroll: true }), 350);
+const $ =(id)=> s.el.querySelector('#' + id);
+const ed = $('f-body'),note = $('f-note'),view = $('f-view');
+let settled = !draft,done = false,saveT = 0;
+const snap =()=>({date: $('f-date').value,title: $('f-title').value,cat: $('f-cat').value,body: text(),private: $('f-priv').checked,cover: curCover(),saved: Date.now()});
+const keep =()=>{clearTimeout(saveT);if(done || !settled)return;const d = snap();if(worth(d))draftWrite(did,d);else draftDrop(did);};
+const dirty =()=>{s.el.dataset.dirty = '1';if(!settled || done)return;clearTimeout(saveT);saveT = setTimeout(keep,2000);};
+let coverKey = base.cover;
+const keys =()=>[...ed.querySelectorAll('.ed-fig[data-key]')].map((f)=> f.dataset.key);
+const curCover =()=>{const k = keys();return k.includes(coverKey)? coverKey : k[0]|| '';};
+const syncCovers =()=>{
+const c = curCover();
+ed.querySelectorAll('.ed-fig').forEach((f)=>{
+const b = f.querySelector('.ed-cov'),on = !!f.dataset.key && f.dataset.key === c;
+b.hidden = !f.dataset.key;b.setAttribute('aria-pressed',String(on));b.firstChild.textContent = on ? '대표사진' : '대표로';f.classList.toggle('cover',on);
+});
+let half = null;
+const ar =(f)=>{const im = f.querySelector('img');return im.naturalWidth && im.naturalHeight ? im.naturalWidth / im.naturalHeight : 1;};
+ed.childNodes.forEach((n)=>{
+const isPair = n.nodeType === 1 && n.tagName === 'FIGURE' && n.dataset.s === 'pair';
+if(n.nodeType === 1 && n.tagName === 'FIGURE'){n.classList.remove('pl','pr');n.style.removeProperty('--fw');}
+if(!isPair){half = null;return;}
+if(!half){half = n;return;}
+const a = ar(half),b = ar(n);
+half.classList.add('pl');n.classList.add('pr');
+half.style.setProperty('--fw',`calc((100% - 10px) * ${(a /(a + b)).toFixed(4)})`);n.style.setProperty('--fw',`calc((100% - 10px) * ${(b /(a + b)).toFixed(4)})`);
+half = null;
+});
+ed.querySelectorAll('.ed-fig').forEach((f)=>{const l = f.querySelector('.ed-sz i');if(l)l.textContent = picLabel(f.dataset.s);});
+};
+const fig =(key,cap,sz)=>{
+const f = document.createElement('figure');f.className = 'ed-fig';f.contentEditable = 'false';if(key)f.dataset.key = key;if(sz)f.dataset.s = sz;
+f.innerHTML = `<div class="ed-pic"><img alt="" ${key ? `src="${imgUrl(key)}"` : ''}><button class="ed-sz" type="button" aria-haspopup="true" aria-expanded="false" aria-label="사진 크기"><span>${ICON.size}<i>${picLabel(sz)}</i></span></button></div><button class="ed-cov" type="button" aria-pressed="false" hidden><span>대표로</span></button><input class="ed-cap" maxlength="200" placeholder="사진 설명 (선택)" aria-label="사진 설명"><button class="ed-x" type="button" aria-label="사진 빼기">×</button>`;
+const im = f.querySelector('img'),tall =()=> f.classList.toggle('tall',im.naturalHeight > im.naturalWidth * 1.1);
+im.addEventListener('load',()=>{tall();if(f.dataset.s === 'pair')syncCovers();});if(im.complete && im.naturalWidth)tall();
+f.querySelector('.ed-sz').addEventListener('click',(e)=>{e.stopPropagation();sizeRow(f);});
+f.querySelector('.ed-cap').value = cap || '';
+f.querySelector('.ed-cap').addEventListener('input',dirty);
+f.querySelector('.ed-cov').addEventListener('click',()=>{if(!f.dataset.key || f.dataset.key === curCover())return;coverKey = f.dataset.key;syncCovers();dirty();toast('대표사진을 바꿨어요');});
+f.querySelector('.ed-x').addEventListener('click',()=>{const n = f.nextSibling;f.remove();dirty();if(n && n.nodeType === 1 && !n.textContent && ed.lastChild !== n)n.remove();});
+return f;
+};
+const rule =()=>{
+const d = document.createElement('div');d.className = 'ed-hr';d.contentEditable = 'false';d.dataset.k = 'hr';
+d.innerHTML = `<span class="ed-hr-m" aria-hidden="true"></span><span class="vh">구분선</span><button class="ed-x" type="button" aria-label="구분선 빼기">×</button>`;
+d.querySelector('.ed-x').addEventListener('click',()=>{d.remove();dirty();});
+return d;
+};
+const putBold =(el,t)=>{
+let i = 0;
+t.replace(BOLD,(m,x,at)=>{if(at > i)el.append(t.slice(i,at));const b = document.createElement('b');b.textContent = x;el.append(b);i = at + m.length;return m;});
+if(i < t.length)el.append(t.slice(i));
+};
+const spanEl =(st)=>{const sp = document.createElement('span');sp.className = stClass(st);return sp;};
+const putInline =(el,t)=>{
+for(const c of chunks(t)){if(c.st){const sp = spanEl(c.st);el.append(sp);putBold(sp,c.t);}else putBold(el,c.t);}
+el.normalize();
+if(!el.firstChild)el.append(document.createElement('br'));
+};
+const line =(t,k)=>{const d = document.createElement('div');if(k)d.dataset.k = k;putInline(d,t || '');return d;};
+const kind =(n)=>(!n || n.nodeType !== 1 ? '' : n.tagName === 'FIGURE' ? 'img' : n.dataset.k || '');
+function fill(body){
+ed.replaceChildren();
+String(body || '').split('\n').forEach((l)=>{
+const m = IMG_LINE.exec(l);if(m)return ed.append(fig(m[2],m[1],m[3]|| ''));
+if(isRule(l))return ed.append(rule());
+const h = headOf(l);if(h != null)return ed.append(line(h,'h'));
+const q = quoteOf(l);if(q != null)return ed.append(line(q,'q'));
+ed.append(line(l));
+});
+if(!ed.lastChild || kind(ed.lastChild)=== 'img' || kind(ed.lastChild)=== 'hr')ed.append(line(''));
+syncCovers();
 }
-
-async function fail(e, where) {
-  const msg = e && e.status === 401 ? '비밀번호 시간이 지났어요. 다시 눌러 주세요' : e && e.status === 413 ? '사진이 너무 커요' : '저장하지 못했어요. 잠시 뒤 다시 해 주세요';
-  if (where) where.textContent = msg; else toast(msg);
+function runsOf(n,r){
+const out =[];
+const walk =(x,st)=>{
+if(x.nodeType === 3){
+const t = x.data;if(!t)return;
+if(r && r.intersectsNode(x)){
+const a = x === r.startContainer ? r.startOffset : 0,z = x === r.endContainer ? r.endOffset : t.length;
+if(a > 0)out.push({...st,t: t.slice(0,a)});
+if(z > a)out.push({...st,t: t.slice(a,z),sel: true});
+if(z < t.length)out.push({...st,t: t.slice(z)});
+}else out.push({...st,t});
+return;
+}
+if(x.nodeType !== 1)return;
+if(x.tagName === 'BR'){out.push({t: '\n',br: true});return;}
+const s2 ={...st};
+if(x.tagName === 'B' || x.tagName === 'STRONG')s2.b = true;
+else if(x.style && x.style.fontWeight)s2.b = /^(bold|bolder|[6-9]00)$/.test(x.style.fontWeight);
+if(x.tagName === 'SPAN')x.classList.forEach((k)=>{
+let m;
+if((m = /^t-(sm|lg|xl)$/.exec(k)))s2.sz = m[1];
+else if((m = /^c-([a-z]+)$/.exec(k))&& T_C.includes(m[1]))s2.c = m[1];
+else if((m = /^m-([a-z]+)$/.exec(k))&& T_M.includes(m[1]))s2.m = m[1];
+});
+x.childNodes.forEach((c)=> walk(c,s2));
+};
+walk(n,{});
+return out;
+}
+const stKey =(x)=>[x.sz || '',x.c || '',x.m || ''].join('|');
+const boldOut =(rs)=>{
+let out = '';
+for(let i = 0;i < rs.length;){
+let j = i,t = '';while(j < rs.length && !!rs[j].b === !!rs[i].b)t += rs[j++].t;
+out += !rs[i].b ? t :(()=>{const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(t);return m[2]? m[1]+ '**' + m[2]+ '**' + m[3]: t;})();
+i = j;
+}
+return out;
+};
+const escOut =(p)=>{
+const re = new RegExp(SPAN.source,'g');let out = '',i = 0,m;
+while((m = re.exec(p))){if(!spanStyle(m[1],m[2]))continue;out += p.slice(i,m.index)+ '{{plain|\\{}}';i = m.index + 1;re.lastIndex = i;}
+return out + p.slice(i);
+};
+const lineOut =(rs)=>{
+let out = '';
+for(let i = 0;i < rs.length;){
+const k = stKey(rs[i]);let j = i;while(j < rs.length && stKey(rs[j])=== k)j++;
+const g = rs.slice(i,j),x = rs[i];
+out += k === '||' ? escOut(boldOut(g)): '{{' +[x.sz,x.c,x.m && 'hl-' + x.m].filter(Boolean).join(' ')+ '|' + boldOut(g).replace(/[\\{}]/g,'\\$&')+ '}}';
+i = j;
+}
+return out;
+};
+function lineText(n){
+const parts =[[]];
+for(const x of runsOf(n)){
+if(x.br){parts.push([]);continue;}
+const t = x.t.split(INVIS).join('').replace(/\u00a0/g,' ');if(t)parts[parts.length - 1].push({...x,t});
+}
+return parts.map(lineOut).join('\n');
+}
+function text(){
+const out =[];
+ed.childNodes.forEach((n)=>{
+const k = kind(n);
+if(k === 'img'){if(n.dataset.key)out.push(`![${n.querySelector('.ed-cap').value.replace(/[\[\]\n]/g,' ').trim()}](img:${n.dataset.key})${n.dataset.s ? `{${n.dataset.s}}` : ''}`);return;}
+if(k === 'hr'){out.push('---');return;}
+let t = lineText(n);if(t.endsWith('\n'))t = t.slice(0,-1);
+if(k === 'h'){const[a,...r]= t.split('\n');out.push(a.trim()? '## ' + a.trim(): '',...r);}
+else if(k === 'q')out.push(...t.split('\n').map((x)=>(x.trim()? '> ' + x : '>')));
+else out.push(t);
+});
+return out.join('\n').replace(/\n{3,}/g,'\n\n').replace(/^\n+|\s+$/g,'');
+}
+fill(base.body);
+const blockAt =(node)=>{while(node && node.parentNode !== ed)node = node.parentNode;return node;};
+const topAt =(node,off)=>(node === ed ? ed.childNodes[Math.min(off,ed.childNodes.length - 1)]|| null : blockAt(node));
+let lastR = null;
+const curBlock =()=>(lastR && ed.contains(lastR.startContainer)? topAt(lastR.startContainer,lastR.startOffset): null);
+const fb ={};s.el.querySelectorAll('.fmt').forEach((b)=>{fb[b.dataset.f]= b;});
+const syncFmt =()=>{
+const k = kind(curBlock());let bold = false;
+try{bold = document.queryCommandState('bold');}catch(e){}
+fb.h.setAttribute('aria-pressed',String(k === 'h'));fb.q.setAttribute('aria-pressed',String(k === 'q'));
+fb.b.disabled = k === 'h' || !view.hidden;fb.b.setAttribute('aria-pressed',String(k !== 'h' && bold));
+syncTp();
+};
+const onSel =()=>{const sl = getSelection();if(sl.rangeCount && ed.contains(sl.anchorNode)){lastR = sl.getRangeAt(0).cloneRange();syncFmt();}};
+document.addEventListener('selectionchange',onSel);
+const restore =()=>{
+if(document.activeElement !== ed)ed.focus({preventScroll: true});
+if(lastR && ed.contains(lastR.startContainer)){const sl = getSelection();sl.removeAllRanges();sl.addRange(lastR);}
+};
+const caretIn =(n,end)=>{const r = document.createRange();r.selectNodeContents(n);r.collapse(!end);const sl = getSelection();sl.removeAllRanges();sl.addRange(r);lastR = r.cloneRange();};
+const asLine =(n)=>{if(n.nodeType !== 3)return n;const d = document.createElement('div');n.before(d);d.append(n);return d;};
+const selLines =()=>{
+if(!lastR || !ed.contains(lastR.startContainer))return[];
+const a = topAt(lastR.startContainer,lastR.startOffset),z = topAt(lastR.endContainer,lastR.endOffset),out =[];
+for(let n = a;n;n = n.nextSibling){out.push(n);if(n === z)break;}
+return out.filter((n)=> n.nodeType === 3 ||(n.nodeType === 1 && n.tagName === 'DIV' && kind(n)!== 'hr')).map(asLine);
+};
+function fmtBlock(k){
+restore();
+const ls = selLines();if(!ls.length)return;
+const off = ls.every((n)=> kind(n)=== k);
+ls.forEach((n)=>{if(off)delete n.dataset.k;else{n.dataset.k = k;if(k === 'h')n.querySelectorAll('b, strong').forEach((b)=> b.replaceWith(...b.childNodes));}});
+dirty();syncFmt();
+}
+function addRule(){
+restore();
+const b = curBlock(),hr = rule();
+if(b && kind(b)=== '' && b.nodeType === 1 && !b.textContent.trim()&& !b.querySelector('img')){b.before(hr);caretIn(b);}
+else{
+const at = b || ed.lastChild;if(at)at.after(hr);else ed.append(hr);
+let n = hr.nextSibling;
+if(!n || n.nodeType !== 1 || n.tagName !== 'DIV' || kind(n)){n = line('');hr.after(n);}
+caretIn(n);
+}
+dirty();syncFmt();
+}
+function bold(){
+restore();if(kind(curBlock())=== 'h')return;
+try{document.execCommand('styleWithCSS',false,false);}catch(e){}
+document.execCommand('bold');onSel();
+}
+Object.values(fb).forEach((b)=>{
+b.addEventListener('mousedown',(e)=> e.preventDefault());
+b.addEventListener('click',()=>{const f = b.dataset.f;if(f === 'h' || f === 'q')fmtBlock(f);else if(f === 'hr')addRule();else if(f === 't')tpToggle();else bold();});
+});
+const tp = $('f-tpop');
+const shb = s.el.querySelector('.sh-body'),bar = $('f-bar');
+const stuck =()=>{bar.classList.toggle('stuck',shb.scrollTop > 0 && bar.getBoundingClientRect().top - shb.getBoundingClientRect().top < 1);shb.style.scrollPaddingTop = bar.offsetHeight + 8 + 'px';};
+shb.addEventListener('scroll',stuck,{passive: true});
+if(window.ResizeObserver)new ResizeObserver(stuck).observe(bar);
+const selBox =()=>{
+if(ed.parentElement.hidden)return null;
+const sl = getSelection(),r = sl.rangeCount && ed.contains(sl.getRangeAt(0).startContainer)? sl.getRangeAt(0): lastR;
+if(!r || !ed.contains(r.startContainer))return null;
+let b = r.getBoundingClientRect();
+if(!b.height){const n = r.startContainer.nodeType === 1 ? r.startContainer.childNodes[r.startOffset]|| r.startContainer : r.startContainer.parentElement;if(n && n.nodeType === 1)b = n.getBoundingClientRect();}
+return b.height ? b : null;
+};
+function inSight(){
+const b = selBox();if(!b)return;
+const top = bar.getBoundingClientRect().bottom + 8,vv = window.visualViewport;
+let bot = shb.getBoundingClientRect().bottom - 8;if(vv)bot = Math.min(bot,vv.offsetTop + vv.height - 8);
+if(b.top < top)shb.scrollTop -= top - b.top;
+else if(b.bottom > bot)shb.scrollTop += Math.max(0,Math.min(b.bottom - bot,b.top - top));
+}
+function tpToggle(on = tp.hidden){
+const y = selBox();
+tp.hidden = !on;fb.t.setAttribute('aria-expanded',String(on));fb.t.classList.toggle('on',on);
+if(on)syncTp();
+if(y){const y2 = selBox();if(y2)shb.scrollTop += y2.top - y.top;}
+stuck();inSight();
+}
+function syncTp(){
+if(tp.hidden)return;
+let st ={};
+if(lastR && ed.contains(lastR.startContainer)){
+for(let x = lastR.startContainer;x && x !== ed;x = x.parentNode){
+if(x.nodeType === 1 && x.tagName === 'SPAN')x.classList.forEach((k)=>{let m;if((m = /^t-(sm|lg|xl)$/.exec(k))&& !('sz' in st))st.sz = m[1];else if((m = /^c-(\w+)$/.exec(k))&& !('c' in st))st.c = m[1];else if((m = /^m-(\w+)$/.exec(k))&& !('m' in st))st.m = m[1];});
+}
+}
+tp.querySelectorAll('[data-g]').forEach((b)=>{if(b.dataset.g !== 'x')b.setAttribute('aria-pressed',String((st[b.dataset.g]|| '')=== b.dataset.v));});
+}
+function build(n,rs){
+n.replaceChildren();
+let box = null,bk = null;
+for(const x of rs){
+if(x.br){n.append(document.createElement('br'));box = null;bk = null;continue;}
+if(!x.t)continue;
+const k = stKey(x);
+if(k === '||'){box = n;bk = k;}else if(bk !== k || box === n || !box){box = spanEl(x);n.append(box);bk = k;}
+const last = box.lastChild;
+if(x.b){if(last && last.nodeType === 1 && last.tagName === 'B')last.append(x.t);else{const b = document.createElement('b');b.textContent = x.t;box.append(b);}}
+else box.append(x.t);
+}
+n.normalize();
+if(!n.firstChild)n.append(document.createElement('br'));
+}
+function posAt(n,off,start){
+let left = off,found = null;
+const walk =(x)=>{
+if(found)return;
+if(x.nodeType === 3){if(start ? left < x.length : left <= x.length)found =[x,left];else left -= x.length;return;}
+if(x.nodeType !== 1)return;
+if(x.tagName === 'BR'){if(left === 0)found =[x.parentNode,[...x.parentNode.childNodes].indexOf(x)];else left -= 1;return;}
+x.childNodes.forEach(walk);
+};
+walk(n);
+return found ||[n,n.childNodes.length];
+}
+function styleSel(g,v){
+restore();
+const sl = getSelection();if(!sl.rangeCount)return;
+let r = sl.getRangeAt(0);if(!ed.contains(r.startContainer)|| !ed.contains(r.endContainer))return;
+let held = null;
+if(r.collapsed){
+const b = topAt(r.startContainer,r.startOffset);if(!b ||(b.nodeType === 1 &&(kind(b)=== 'img' || kind(b)=== 'hr')))return;
+if(g === 'x')return;
+held = document.createTextNode(INVIS);r.insertNode(held);r = document.createRange();r.selectNode(held);
+}
+lastR = r;const ls = selLines();
+let first = -1,last = -1,a = 0,z = 0;
+const todo = ls.map((n,i)=>{
+const rs = runsOf(n,r);let off = 0,any = false;
+for(const x of rs){
+if(x.sel){
+if(first < 0){first = i;a = off;}
+last = i;z = off + x.t.length;any = true;
+if(g === 'x'){delete x.sz;delete x.c;delete x.m;delete x.b;}else if(v)x[g]= v;else delete x[g];
+}
+off += x.t.length;
+}
+return any ?[n,rs]: null;
+});
+todo.forEach((x)=> x && build(x[0],x[1]));
+if(first < 0)return;
+const nr = document.createRange(),[sn,so]= held ? posAt(ls[last],z): posAt(ls[first],a,true),[en,eo]= posAt(ls[last],z);
+nr.setStart(sn,so);nr.setEnd(en,eo);
+sl.removeAllRanges();sl.addRange(nr);lastR = nr.cloneRange();
+dirty();syncFmt();
+}
+const hasWords =(rs)=> rs.some((x)=> !x.br && x.t.split(INVIS).join('').trim());
+function putLines(ls){
+const sl = getSelection();if(!sl.rangeCount)return;
+if(!sl.isCollapsed)document.execCommand('delete');
+const r = sl.getRangeAt(0);if(r.startContainer !== ed && !ed.contains(r.startContainer))return;
+let cn = r.startContainer,co = r.startOffset,b;
+if(cn === ed){
+b = ed.childNodes[co]|| null;
+if(!b){b = ed.lastChild;if(!b ||(b.nodeType === 1 && kind(b)&& kind(b)!== 'h' && kind(b)!== 'q')){b = line('');ed.append(b);}b = asLine(b);cn = b;co = b.childNodes.length;}
+else if(b.nodeType === 1 &&(kind(b)=== 'img' || kind(b)=== 'hr')){const n = line('');b.before(n);b = n;cn = b;co = 0;}
+else{b = asLine(b);cn = b;co = 0;}
+}else{
+b = blockAt(cn);if(!b)return;
+if(b.nodeType === 1 &&(kind(b)=== 'img' || kind(b)=== 'hr'))return;
+b = asLine(b);
+}
+const part =(start)=>{const g = document.createRange();g.selectNodeContents(b);if(start)g.setEnd(cn,co);else g.setStart(cn,co);const d = document.createElement('div');d.append(g.cloneContents());return runsOf(d);};
+const A = part(true),Z = part(false),k0 = kind(b);
+let cur ={k: k0,rs: A,fresh: true};
+const blocks =[cur];
+ls.forEach((l)=>{
+if(l.k === 'hr'){blocks.push({hr: true});cur ={k: '',rs:[],fresh: true};blocks.push(cur);return;}
+if(!cur.fresh){cur ={k: l.k,rs:[]};blocks.push(cur);}
+else if(!hasWords(cur.rs))cur.k = l.k ||(cur === blocks[0]? k0 : '');
+cur.fresh = false;cur.rs = cur.rs.concat(l.rs);
+});
+const caret = cur.rs.reduce((n,x)=> n +(x.br ? 1 : x.t.length),0);
+if(hasWords(Z)&& cur !== blocks[0]&& !cur.k && !cur.rs.length)cur.k = k0;
+cur.rs = cur.rs.concat(Z);
+let prev = null,last = null;
+blocks.forEach((x)=>{
+const n = x.hr ? rule(): prev ? line(''): b;
+if(prev)prev.after(n);
+prev = n;
+if(x.hr)return;
+if(x.k)n.dataset.k = x.k;else delete n.dataset.k;
+const rs =(x.k === 'h' ? x.rs.map(({b: _,...y})=> y): x.rs).filter((y)=> y.br || y.t);
+while(rs.length && rs[rs.length - 1].br)rs.pop();
+build(n,rs);
+if(x === cur)last = n;
+});
+const[pn,po]= posAt(last,caret),nr = document.createRange();nr.setStart(pn,po);nr.collapse(true);
+sl.removeAllRanges();sl.addRange(nr);lastR = nr.cloneRange();
+dirty();syncFmt();inSight();
+}
+function putClip(dt){
+const html = dt.getData('text/html'),plain = dt.getData('text/plain');
+const ls = html ? clipLines(html): null;
+if(clipRich(ls))return putLines(ls);
+const t = plain ||(ls ? ls.map((l)=>(l.k === 'hr' ? '' : l.rs.map((x)=> x.t).join(''))).join('\n'): '');
+if(t)document.execCommand('insertText',false,t);
+}
+tp.querySelectorAll('button').forEach((b)=>{
+b.addEventListener('mousedown',(e)=> e.preventDefault());
+b.addEventListener('click',()=>{styleSel(b.dataset.g,b.dataset.v || '');if(b.dataset.g === 'x')toast('글자 서식을 지웠어요');});
+});
+let szOpen = null;
+function sizeClose(){if(!szOpen)return false;const[f,row]= szOpen;row.remove();f.querySelector('.ed-sz').setAttribute('aria-expanded','false');f.classList.remove('sz-on');szOpen = null;return true;}
+function sizeRow(f){
+const was = szOpen && szOpen[0]=== f;sizeClose();if(was)return;
+const row = document.createElement('div');row.className = 'ed-szs';row.setAttribute('role','group');row.setAttribute('aria-label','사진 크기');
+row.innerHTML = PIC_SZ.map(([v,l])=> `<button type="button" data-v="${v}" aria-pressed="${(f.dataset.s || '')=== v}">${l}</button>`).join('');
+f.querySelector('.ed-pic').append(row);f.querySelector('.ed-sz').setAttribute('aria-expanded','true');f.classList.add('sz-on');szOpen =[f,row];
+row.querySelectorAll('button').forEach((b)=> b.addEventListener('click',(e)=>{
+e.stopPropagation();const v = b.dataset.v;
+if((f.dataset.s || '')!== v){if(v)f.dataset.s = v;else delete f.dataset.s;syncCovers();dirty();}
+sizeClose();f.querySelector('.ed-sz').focus({preventScroll: true});
+}));
+(row.querySelector('[aria-pressed="true"]')|| row.firstChild).focus({preventScroll: true});
+}
+const outside =(e)=>{if(szOpen && !szOpen[1].contains(e.target)&& !e.target.closest('.ed-sz'))sizeClose();};
+s.el.addEventListener('pointerdown',outside);
+ed.addEventListener('input',(e)=>{
+if(e.target === ed)requestAnimationFrame(inSight);
+if(e.inputType === 'insertParagraph'){
+const sl = getSelection(),cur = sl.rangeCount ? topAt(sl.anchorNode,sl.anchorOffset): null,prev = cur && cur.previousSibling;
+const empty =(n)=> n && n.nodeType === 1 && !n.textContent.trim();
+if(kind(cur)=== 'q' && kind(prev)=== 'q' && empty(cur)&& empty(prev)){delete prev.dataset.k;cur.remove();caretIn(prev);}
+else{
+[prev,cur].forEach((n)=>{if(kind(n)=== 'h' && empty(n))delete n.dataset.k;});
+if(kind(cur)=== 'h' && kind(prev)=== 'h')delete cur.dataset.k;
+}
+}
+dirty();onSel();
+});
+ed.addEventListener('keydown',(e)=>{
+if(!(e.ctrlKey || e.metaKey)|| e.altKey)return;
+const k = e.key.toLowerCase();
+if(k === 'b'){e.preventDefault();bold();dirty();}
+else if(k === 'i' || k === 'u')e.preventDefault();
+});
+ed.addEventListener('beforeinput',(e)=>{
+if(/^format/.test(e.inputType)&& e.inputType !== 'formatBold')e.preventDefault();
+else if((e.inputType === 'insertFromDrop' || e.inputType === 'deleteByDrag')&& !(elOf(e.target)|| ed).closest('.ed-cap'))e.preventDefault();
+});
+const mo = new MutationObserver(syncCovers);mo.observe(ed,{childList: true});
+const ups = new Set();let upFail = 0;
+const upTrack =(p)=>{ups.add(p);const end =()=> ups.delete(p);p.then(end,end);return p;};
+function addPhotos(files,at){return upTrack(putPhotos(files,at));}
+async function putPhotos(files,at){
+files = files.filter((f)=> /^image\//.test(f.type));
+if(!files.length)return;
+let after = at ||(()=>{const sel = getSelection();return sel.rangeCount && ed.contains(sel.anchorNode)? blockAt(sel.anchorNode): ed.lastChild;})();
+let next = shrink(files[0]);next.catch(()=>{});
+for(let i = 0;i < files.length;i++){
+note.textContent = `사진 올리는 중… ${i + 1}/${files.length}`;
+const f = fig('','','large');f.classList.add('up');
+f.querySelector('img').src = URL.createObjectURL(files[i]);
+if(after && after.parentNode === ed)after.after(f);else ed.append(f);
+if(!f.nextSibling || f.nextSibling.nodeType !== 1 || f.nextSibling.tagName === 'FIGURE' || kind(f.nextSibling)=== 'hr')f.after(line(''));
+after = f;dirty();
+try{
+const{blob,small}= await next;
+if(i + 1 < files.length){next = shrink(files[i + 1]);next.catch(()=>{});}
+const smallP = small ? small(): null;if(smallP)smallP.catch(()=>{});
+const d = await call('/log/img',{method: 'PUT',body: blob,headers:{'content-type': blob.type || files[i].type}});
+f.dataset.key = d.key;f.classList.remove('up');syncCovers();dirty();
+if(smallP)smallP.then((sb)=> sb && call('/log/img/' + d.key + '/t',{method: 'PUT',body: sb,headers:{'content-type': sb.type}})).catch(()=>{});
+}catch(e){upFail++;f.remove();note.textContent = '';return fail(e);}
+}
+note.textContent = '';
+}
+s.el.querySelectorAll('.sh-body > .row2 input, #f-title, #f-priv').forEach((i)=>{i.addEventListener('input',dirty);i.addEventListener('change',dirty);});
+const elOf =(n)=>(n && n.nodeType !== 1 ? n.parentElement : n);
+ed.addEventListener('paste',(ev)=>{
+const cd = ev.clipboardData,files =[...(cd ? cd.files :[])];
+ev.preventDefault();
+if(files.length)return addPhotos(files);
+if(!cd)return;
+const tg = elOf(ev.target);
+if(tg && tg.closest('.ed-cap')){const t = cd.getData('text/plain');if(t)document.execCommand('insertText',false,t);return;}
+putClip(cd);
+});
+let dragFrom = null;
+ed.addEventListener('dragstart',(ev)=>{
+const tg = elOf(ev.target);
+if(tg && tg.closest('.ed-fig, .ed-hr')&& !tg.closest('.ed-cap')){ev.preventDefault();dragFrom = null;return;}
+const sl = getSelection();dragFrom = sl.rangeCount && !sl.isCollapsed && ed.contains(sl.anchorNode)&& !(tg && tg.closest('.ed-cap'))? sl.getRangeAt(0).cloneRange(): null;
+});
+ed.addEventListener('dragend',()=>{dragFrom = null;});
+const caretAt =(x,y)=>{
+if(document.caretRangeFromPoint)return document.caretRangeFromPoint(x,y);
+const c = document.caretPositionFromPoint ? document.caretPositionFromPoint(x,y): null;
+if(!c)return null;const r = document.createRange();r.setStart(c.offsetNode,c.offset);r.collapse(true);return r;
+};
+ed.addEventListener('dragover',(ev)=>{if([...ev.dataTransfer.types].includes('Files')){ev.preventDefault();ed.classList.add('drop');}});
+ed.addEventListener('dragleave',()=> ed.classList.remove('drop'));
+ed.addEventListener('drop',(ev)=>{
+ed.classList.remove('drop');
+const dt = ev.dataTransfer,files =[...dt.files],from = dragFrom;dragFrom = null;
+const tg = elOf(ev.target);
+if(!files.length && tg && tg.closest('.ed-cap'))return;
+ev.preventDefault();
+const r = caretAt(ev.clientX,ev.clientY);
+if(files.length){
+let at = null;
+if(r && ed.contains(r.startContainer))at = blockAt(r.startContainer);
+else for(const n of ed.children)if(n.getBoundingClientRect().top < ev.clientY)at = n;
+return addPhotos(files,at);
+}
+if(!r || !ed.contains(r.startContainer))return;
+const blk = blockAt(r.startContainer);
+if(blk && blk.nodeType === 1 &&(kind(blk)=== 'img' || kind(blk)=== 'hr'))return;
+ed.focus({preventScroll: true});
+const sl = getSelection();
+if(from){
+if(from.isPointInRange(r.startContainer,r.startOffset))return;
+const mark = document.createTextNode(INVIS);r.insertNode(mark);
+sl.removeAllRanges();sl.addRange(from);document.execCommand('delete');
+if(!mark.isConnected)return;
+r.setStartBefore(mark);r.collapse(true);mark.remove();
+}
+sl.removeAllRanges();sl.addRange(r);lastR = r.cloneRange();
+putClip(dt);
+});
+const settle =()=>{settled = true;draft = null;const d = $('f-draft');if(d)d.remove();};
+if(draft){
+$('f-resume').addEventListener('click',()=>{
+const d = draft;
+if(/^\d{4}-\d{2}-\d{2}$/.test(d.date || ''))$('f-date').value = d.date;
+$('f-title').value = d.title || '';$('f-cat').value = d.cat || '';$('f-priv').checked = !!d.private;
+coverKey = d.cover || '';fill(d.body || '');settle();dirty();
+ed.focus({preventScroll: true});caretIn(ed.lastChild,true);toast('쓰던 글을 불러왔어요');
+});
+$('f-drop').addEventListener('click',()=>{draftDrop(did);settle();(isNew ? $('f-title'): ed).focus({preventScroll: true});});
+}
+const closeAsk =()=>{
+if(!s.el.dataset.dirty)return s.close();
+if(!settled){if(confirm('쓰던 내용을 버릴까요?'))s.close();return;}
+const d = snap();
+if(!worth(d)){draftDrop(did);return s.close();}
+keep();
+if(confirm(draftRead(did)? '닫을까요? 쓰던 내용은 이 기기에 남아 있어요' : '쓰던 내용을 버릴까요?'))s.close();
+};
+const vis =()=>{if(document.visibilityState === 'hidden' && s.el.dataset.dirty)keep();};
+document.addEventListener('visibilitychange',vis);
+s.onclose =()=>{
+if(s.el.dataset.dirty)keep();else clearTimeout(saveT);
+done = true;
+document.removeEventListener('visibilitychange',vis);document.removeEventListener('selectionchange',onSel);mo.disconnect();
+};
+s.el.querySelector('[data-x]').addEventListener('click',closeAsk);
+s.onesc =()=>{if(sizeClose())return;if(!tp.hidden){tpToggle(false);fb.t.focus({preventScroll: true});return;}closeAsk();};
+$('f-photo').addEventListener('click',()=> $('f-file').click());
+$('f-file').addEventListener('change',async(ev)=>{const files =[...ev.target.files];ev.target.value = '';addPhotos(files);});
+$('f-prev').addEventListener('click',()=>{
+const on = view.hidden;view.hidden = !on;ed.parentElement.hidden = on;$('f-prev').textContent = on ? '쓰기' : '미리보기';
+Object.values(fb).forEach((b)=>{b.disabled = on;});if(on){tpToggle(false);sizeClose();}
+if(on){view.innerHTML = render(text())|| '<p class="note">본문이 비어 있어요</p>';pairAr(view);}else syncFmt();
+});
+$('f-save').addEventListener('click',async function save(){
+const date = $('f-date').value,title = $('f-title').value.trim();
+if(!title){$('f-err').textContent = '제목을 써 주세요';return $('f-title').focus();}
+if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){$('f-err').textContent = '날짜를 골라 주세요';return $('f-date').focus();}
+const id = post ? post.id : Array.from(crypto.getRandomValues(new Uint8Array(10)),(b)=> 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+if(ups.size || ed.querySelector('.ed-fig.up')){
+const n0 = upFail;$('f-save').disabled = true;$('f-err').textContent = '';
+while(ups.size)await Promise.allSettled([...ups]);
+if(done)return;
+$('f-save').disabled = false;
+if(upFail !== n0)return;
+if(ed.querySelector('.ed-fig.up')){$('f-err').textContent = '사진이 다 올라간 뒤에 저장해 주세요';return;}
+return save();
+}
+const bodyText = text();
+const data ={date,title,cat: $('f-cat').value.trim(),body: bodyText,private: $('f-priv').checked,cover: coverOf(bodyText,curCover())};
+$('f-save').disabled = true;$('f-err').textContent = '';
+try{
+const d = await call('/log/p/' + id,{method: 'PUT',body: data});
+done = true;clearTimeout(saveT);draftDrop(did);
+if(d && d.post && d.entry){keepPost(d.post);placeEntry(plainPost(d.entry));keepListO();loadList().then((ch)=>{if(ch && shownId === id)refreshReadOn();}).catch(()=>{});}
+else{dropPost(id);await loadList();}
+s.close();toast(isNew ? '올렸어요' : '저장했어요');go('?p=' + id,!isNew);
+}catch(e){$('f-save').disabled = false;fail(e,$('f-err'));}
+});
+setTimeout(()=>(draft ? $('f-resume'): isNew ? $('f-title'): ed).focus({preventScroll: true}),350);
+}
+async function fail(e,where){
+const msg = e && e.status === 401 ? '비밀번호 시간이 지났어요. 다시 눌러 주세요' : e && e.status === 413 ? '사진이 너무 커요' : '저장하지 못했어요. 잠시 뒤 다시 해 주세요';
+if(where)where.textContent = msg;else toast(msg);
 }
 let tt = 0;
-function toast(msg) {
-  let t = document.querySelector('.toast'); if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
-  t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200);
+function toast(msg){
+let t = document.querySelector('.toast');if(!t){t = document.createElement('div');t.className = 'toast';t.setAttribute('role','status');document.body.append(t);}
+t.textContent = msg;t.classList.add('on');clearTimeout(tt);tt = setTimeout(()=> t.classList.remove('on'),2200);
 }
-
-window.addEventListener('popstate', () => {
-  if (vw) { vw.finish(); if (params().p === shownId) return; }
-  else if (viewerAgain()) return;
-  returning = true; route();
+window.addEventListener('popstate',()=>{
+if(vw){vw.finish();if(params().p === shownId)return;}
+else if(viewerAgain())return;
+returning = true;route();
 });
-(async () => {
-  loadToken(); draftSweep();
-  // what was seen last time comes up at once (and a post linked to straight away, as soon as it comes, the list not waited
-  // for), while the list is asked for again; then only what changed is drawn again, where it stands
-  const c = keptList();
-  if (c) { posts = c; loaded = true; }
-  const first = params().p, drawn = !!(c || first);
-  const shown = drawn ? route().then(() => viewerAgain()) : null;
-  let changed = false;
-  try { changed = await loadList(true); }
-  catch (e) {
-    if (shown) { await shown; if (!params().p && !c) listPage(); return; }   // (kept or linked: what is on the page stays)
-    loaded = true; app.innerHTML = '<div class="wrap">' + mast() + '<p class="empty">로그를 불러오지 못했어요. 잠시 뒤 다시 와 주세요.</p></div>'; return;
-  }
-  if (!shown) { await route(); viewerAgain(); return; }
-  await shown;
-  if (params().p) { if (shownId === params().p) refreshReadOn(); return; }
-  if (changed && !document.querySelector('.sheet')) { const y = window.scrollY; app.classList.add('again'); listPage(); window.scrollTo(0, y); }
+(async()=>{
+loadToken();draftSweep();
+const c = keptList();
+if(c){posts = c;loaded = true;}
+const first = params().p,drawn = !!(c || first);
+const shown = drawn ? route().then(()=> viewerAgain()): null;
+let changed = false;
+try{changed = await loadList(true);}
+catch(e){
+if(shown){await shown;if(!params().p && !c)listPage();return;}
+loaded = true;app.innerHTML = '<div class="wrap">' + mast()+ '<p class="empty">로그를 불러오지 못했어요. 잠시 뒤 다시 와 주세요.</p></div>';return;
+}
+if(!shown){await route();viewerAgain();return;}
+await shown;
+if(params().p){if(shownId === params().p)refreshReadOn();return;}
+if(changed && !document.querySelector('.sheet')){const y = window.scrollY;app.classList.add('again');listPage();window.scrollTo(0,y);}
 })();

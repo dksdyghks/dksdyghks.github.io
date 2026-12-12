@@ -836,6 +836,105 @@ def _js_ok(js):
     with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as f: f.write(js)
     try: return subprocess.run(['node', '--check', f.name], capture_output=True).returncode == 0
     finally: Path(f.name).unlink()
+# ---- the Log's script, shrunk (12.12): like mini_js, but a template's ${…} is read as code again (log.js builds its page in
+# templates); a template's text, every string and regular expression are copied exactly, and every line break between
+# statements stays one. A space goes only where it touches a bracket, a brace, ';' or ',' (which never join another sign)
+_JS_TIGHT = set('(){}[];,')
+def mini_js_t(src):
+    out, i, n, last, pend = [], 0, len(src), '', ''   # pend: the space or line break owed before the next token
+    stack = []   # for each ${ open: how many { are open inside it
+    def regex_ok():
+        if not last: return True
+        if re.match(r'[A-Za-z_$][\w$]*$', last): return last in _JS_KW
+        if re.match(r'[\d.]', last) or last in (')', ']', '}', 'str', 're'): return False
+        return True
+    def emit(tok, kind=None):
+        nonlocal pend, last
+        if pend and out:
+            if pend == '\n' or not (out[-1][-1] in _JS_TIGHT or tok[0] in _JS_TIGHT): out.append(pend)
+        pend = ''; out.append(tok); last = kind or tok
+    while i < n:
+        c = src[i]
+        if c == '`' or (c == '}' and stack and stack[-1] == 0):   # a template's text: to its end, or to the next ${
+            if c == '}': stack.pop()
+            j = i + 1
+            while True:
+                if j >= n: raise ValueError('unclosed template at %d' % i)
+                if src[j] == '\\': j += 2; continue
+                if src[j] == '`' or src.startswith('${', j): break
+                j += 1
+            if src[j] == '`': emit(src[i:j + 1], 'str'); i = j + 1
+            else: emit(src[i:j + 2], '('); stack.append(0); i = j + 2
+            continue
+        if c in '\'"':
+            j = i + 1
+            while j < n and src[j] != c:
+                if src[j] == '\\': j += 1
+                elif src[j] == '\n': raise ValueError('unclosed string at %d' % i)
+                j += 1
+            emit(src[i:j + 1], 'str'); i = j + 1; continue
+        if src.startswith('//', i):
+            j = src.find('\n', i); i = n if j < 0 else j; continue
+        if src.startswith('/*', i):
+            j = src.find('*/', i + 2)
+            if j < 0: raise ValueError('unclosed comment at %d' % i)
+            ws = '\n' if '\n' in src[i:j] else ' '; pend = '\n' if '\n' in (pend, ws) else ws; i = j + 2; continue
+        if c == '/' and regex_ok():
+            j, cls = i + 1, False
+            while True:
+                if j >= n: raise ValueError('unclosed regular expression at %d' % i)
+                d = src[j]
+                if d == '\\': j += 2; continue
+                if d == '\n': raise ValueError('regex runs over a line at %d' % i)
+                if d == '[': cls = True
+                elif d == ']': cls = False
+                elif d == '/' and not cls: break
+                j += 1
+            j += 1
+            while j < n and re.match(r'[a-z]', src[j]): j += 1
+            emit(src[i:j], 're'); i = j; continue
+        if c in ' \t\r\n':
+            j = i
+            while j < n and src[j] in ' \t\r\n': j += 1
+            ws = '\n' if '\n' in src[i:j] else ' '; pend = '\n' if '\n' in (pend, ws) else ws; i = j; continue
+        m = re.compile(r'[A-Za-z_$][\w$]*|\d[\w.]*|.').match(src, i)
+        t = m.group(0)
+        if stack and t == '{': stack[-1] += 1
+        elif stack and t == '}': stack[-1] -= 1
+        emit(t); i = m.end()
+    if stack: raise ValueError('unclosed ${')
+    return ''.join(out).strip() + '\n'
+_JS_SAME = r'''
+const fs = require('fs'), [a, b] = process.argv.slice(2).map((f) => fs.readFileSync(f, 'utf8'));
+let acorn = null;
+for (const p of [undefined, '/opt/node-tools/node_modules', '/usr/lib/node_modules', '/usr/local/lib/node_modules']) { try { acorn = require(require.resolve('acorn', p ? { paths: [p] } : undefined)); break; } catch (e) {} }
+if (!acorn) { console.log('check'); process.exit(3); }
+const strip = (n) => JSON.stringify(acorn.parse(n, { ecmaVersion: 'latest', sourceType: 'module' }), (k, v) => (k === 'start' || k === 'end' ? undefined : v));
+process.exit(strip(a) === strip(b) ? 0 : 1);
+'''
+def _js_same(src, mini):
+    """The shrunk script is taken only if it is the same program: the same syntax tree as the source (acorn, where node has
+    it), or, where node has no acorn, if node parses it as a module. With no node at hand it is not taken."""
+    import shutil, subprocess, tempfile
+    if not shutil.which('node'): return False
+    d = Path(tempfile.mkdtemp())
+    try:
+        (d / 'a.mjs').write_text(src); (d / 'b.mjs').write_text(mini); (d / 'same.cjs').write_text(_JS_SAME)
+        r = subprocess.run(['node', str(d / 'same.cjs'), str(d / 'a.mjs'), str(d / 'b.mjs')], capture_output=True)
+        if r.returncode == 3: return subprocess.run(['node', '--check', str(d / 'b.mjs')], capture_output=True).returncode == 0
+        return r.returncode == 0
+    finally: shutil.rmtree(d, ignore_errors=True)
+def mini_log(name, text):
+    """The Log's script or style sheet, shrunk; as it is where shrinking fails or the result is not the same program."""
+    try:
+        if name.endswith('.js'):
+            m = mini_js_t(text)
+            if not _js_same(text, m): raise ValueError('the shrunk script is not the same program')
+            return m
+        if name.endswith('.css'): return mini_css(text)
+    except Exception as err:
+        print('WARNING: log', name, 'not shrunk:', err)
+    return text
 # the homepage's own copies, shrunk (the sources keep their comments; the display faces are still cut from the full page)
 try:
     JS_MIN, CSS_MIN = mini_js(JS), mini_css(CSS)
@@ -1116,6 +1215,8 @@ if _lsrc.exists():
     for q in _lfiles:
         if q.suffix == '.html':
             (_ldst / q.name).write_text(q.read_text().replace('__V__', _lver))
+        elif q.suffix in ('.js', '.css'):   # (shrunk, 12.12: see mini_log; the version is the sources')
+            (_ldst / q.name).write_text(mini_log(q.name, q.read_text()))
         else:
             shutil.copy2(q, _ldst / q.name)
     print('copied log', len(_lfiles), 'files, version', _lver)

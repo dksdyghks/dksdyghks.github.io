@@ -13,6 +13,35 @@ const smallUrl = (key) => (isGif(key) ? imgUrl(key) : imgUrl(key) + '/t');
 const SIZES = { lead: '(min-width: 960px) min(516px, calc(50vw - 64px)), (min-width: 640px) calc(100vw - 64px), calc(100vw - 48px)',
   rest: '(min-width: 1024px) min(341px, calc(33vw - 46px)), (min-width: 640px) calc(50vw - 44px), calc(100vw - 48px)' };
 const cardImg = (key, kind, eager, high) => `<img src="${smallUrl(key)}"${isGif(key) ? '' : ` srcset="${smallUrl(key)} 1080w, ${imgUrl(key)} 1800w" sizes="${SIZES[kind]}"`} alt="" loading="${eager ? 'eager' : 'lazy'}"${high ? ' fetchpriority="high"' : ''} decoding="async">`;
+// a post's own pictures (12.12, speed) the same way — but only where the small one's own width is known (from one this page
+// has shown: a card's, 이어 읽기's, a post read before), so it is taken only where it is as sharp as the whole one would be
+// (a standing picture's small one is narrower than 1080px), for the width the picture stands in (its size: 꽉 차게, 크게,
+// 나란히 (counted as the whole column), 중간, 작게, as log.css lays them out). The whole one, as before, where that is not known
+// or the browser has it already (a big card's, a post read before: never the two of one picture)
+const COL = '(min-width: 640px) min(680px, calc(100vw - 64px)), calc(100vw - 48px)';
+const BODY_SIZES = { '': '(min-width: 1024px) min(880px, calc(100vw - 80px)), (min-width: 640px) min(680px, calc(100vw - 64px)), 100vw', large: COL, pair: COL,
+  medium: '(min-width: 640px) max(280px, min(510px, calc(75vw - 48px))), max(min(280px, calc(100vw - 48px)), calc(75vw - 36px))',
+  small: '(min-width: 640px) max(200px, min(340px, calc(50vw - 32px))), max(min(200px, calc(100vw - 48px)), calc(50vw - 24px))' };
+const had = new Set(), dims = new Map();   // (the pictures this page has loaded; the small ones' own width and height)
+document.addEventListener('load', (e) => {
+  const t = e.target, u = t && t.tagName === 'IMG' ? t.currentSrc : ''; if (!u) return;
+  had.add(u);
+  const m = /\/log\/img\/([0-9a-f]{24}\.(?:jpg|webp|png))\/t$/.exec(u);
+  if (m && !dims.has(m[1])) { const p = new Image(); p.src = u; if (p.complete && p.naturalWidth) dims.set(m[1], [p.naturalWidth, p.naturalHeight]); }
+}, true);
+const bodyImg = (key, sz) => {
+  const d = dims.get(key), s = smallUrl(key);
+  // (and only where it fills the screen one way at least, so that 사진 크게 보기 shows it, at once, exactly as large as the whole
+  // one, until that is in: on a PC the whole one, as before)
+  if (!d || isGif(key) || had.has(imgUrl(key)) || !(d[0] >= innerWidth || d[1] >= innerHeight)) return { src: imgUrl(key) };
+  if (Math.max(d[0], d[1]) < 1080) return { src: s, whole: 1 };   // (a picture smaller than that: its small one is the very same file)
+  // (a standing one is shown 4:5, filled: one a little less tall than that is drawn wider than it stands, and its small one is
+  // counted only as wide as what it fills)
+  const w = sz !== 'pair' && d[1] > d[0] * 1.1 ? Math.min(d[0], Math.floor(d[1] / 1.25)) : d[0];
+  return { src: s, srcset: `${s} ${w}w, ${imgUrl(key)} ${Math.round(d[0] * 1800 / 1080)}w`, sizes: BODY_SIZES[sz] || COL };
+};
+const imgAttrs = (a) => `src="${a.src}"${a.srcset ? ` srcset="${a.srcset}" sizes="${a.sizes}"` : ''}${a.whole ? ' data-whole' : ''}`;
+const wholeOf = (im) => (im.hasAttribute('data-whole') ? im.getAttribute('src') : (im.getAttribute('src') || '').replace(/\/t$/, ''));   // (the whole picture of one in a post)
 const ICON = {
   back: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   lock: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
@@ -128,7 +157,11 @@ function warm(id, pic) {
   const k = keptPost(id), pr = k ? Promise.resolve(k) : fetchPost(id);
   if (pic && !warmed.has(id)) {
     warmed.add(id);
-    pr.then((p) => { const m = /!\[[^\]]*\]\(img:([0-9a-f]{24}\.(?:jpg|webp|png|gif))\)/.exec((p && p.body) || ''); if (m) { const im = new Image(); im.decoding = 'async'; im.src = imgUrl(m[1]); } }).catch(() => {});
+    // (the very one of the two the post will ask for: its first picture as the post draws it)
+    pr.then((p) => {
+      const m = /<figure[^>]*><img src="([^"]*)"(?: srcset="([^"]*)" sizes="([^"]*)")?/.exec(render((p && p.body) || '', true)); if (!m) return;
+      const im = new Image(); im.decoding = 'async'; if (m[2]) { im.sizes = m[3]; im.srcset = m[2]; } im.src = m[1];
+    }).catch(() => {});
   }
 }
 let warmQ = [], warmN = 0, warmBusy = false;
@@ -207,10 +240,10 @@ function inline(t) {
   if (cs.length < 2 && !(cs[0] && cs[0].st)) return inlinePlain(t);   // (a line as before: as before)
   return cs.map((c) => (c.st ? `<span class="${stClass(c.st)}">${inlinePlain(c.t)}</span>` : inlinePlain(c.t))).join('');
 }
-function render(body) {
+function render(body, post) {   // (post: as the post itself shows it — the preview asks for the whole pictures, as before)
   const out = [];
   let para = [], quote = null, pair = null;   // (pair: a 나란히 picture on the line just before, waiting for its other half)
-  const figure = (m, sz, lazy) => `<figure${sz ? ` data-s="${sz}"` : ''}><img src="${imgUrl(m[2])}" alt="${esc(m[1])}" loading="${lazy ? 'lazy' : 'eager'}" decoding="async">${m[1] ? `<figcaption>${esc(m[1])}</figcaption>` : ''}</figure>`;
+  const figure = (m, sz, lazy) => `<figure${sz ? ` data-s="${sz}"` : ''}><img ${imgAttrs(post ? bodyImg(m[2], sz) : { src: imgUrl(m[2]) })} alt="${esc(m[1])}" loading="${lazy ? 'lazy' : 'eager'}"${post && !lazy ? ' fetchpriority="high"' : ''} decoding="async">${m[1] ? `<figcaption>${esc(m[1])}</figcaption>` : ''}</figure>`;
   const flushP = () => { if (para.length) out.push('<p>' + para.join('<br>') + '</p>'); para = []; };
   const flushQ = () => { if (quote) { const ps = quote.filter((x) => x.length); if (ps.length) out.push('<blockquote>' + ps.map((x) => '<p>' + x.join('<br>') + '</p>').join('') + '</blockquote>'); } quote = null; };
   for (const line of String(body || '').split('\n')) {
@@ -267,12 +300,13 @@ function pairAr(root) {
     if (im.complete && im.naturalWidth) set(); else im.addEventListener('load', set);
   });
 }
-// pictures come in softly; a standing one is shown 4:5 (the same left and right edges as the rest; not one of a pair)
+// pictures come in softly — one the browser already has (coming back to the list, another view, a post read before) is
+// simply there, at once; a standing one is shown 4:5 (the same left and right edges as the rest; not one of a pair)
 function fadeIn(root, sel) {
   pairAr(root);
   root.querySelectorAll(sel).forEach((im) => {
     const on = () => { im.classList.add('on'); if (im.closest('.a-body figure') && !im.closest('.b-pair') && im.naturalHeight > im.naturalWidth * 1.1) im.closest('figure').classList.add('tall'); };
-    if (im.complete && im.naturalWidth) on(); else { im.addEventListener('load', on); im.addEventListener('error', () => im.classList.add('on')); }
+    if (im.complete && im.naturalWidth) { im.classList.add('here'); on(); } else { im.addEventListener('load', on); im.addEventListener('error', () => im.classList.add('on')); }
   });
 }
 
@@ -496,7 +530,7 @@ function drawPost(post) {
       <h1 class="a-title">${phrases(post.title)}</h1>
       <div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(post.date)}</span>${post.private ? '' : `<button class="share" type="button" id="share">${ICON.share}<span>공유</span></button>`}</div>
     </header>
-    <div class="a-body">${render(post.body)}</div>
+    <div class="a-body">${render(post.body, true)}</div>
     <div class="a-end" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="a-note">${noteCta('note-post')}</div>
     ${readOn(post)}
@@ -594,12 +628,16 @@ function wireViewer(post) {
   imgs.forEach((im, i) => {
     im.tabIndex = 0; im.setAttribute('role', 'button'); im.setAttribute('aria-label', (im.alt ? im.alt + ' · ' : '') + '사진 크게 보기');
     im.addEventListener('click', () => openViewer(imgs, i));
+    // (a mouse pressed on one shown small: its whole picture asked for now, to be there as the viewer opens. Never on a touch,
+    // which may be the start of a scroll)
+    im.addEventListener('pointerdown', (e) => { const w = wholeOf(im); if (e.pointerType === 'mouse' && !e.button && w !== im.currentSrc && !had.has(w) && !im._w) { im._w = new Image(); im._w.src = w; } });
     im.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openViewer(imgs, i); } });
   });
 }
 function openViewer(imgs, start, again) {
   if (vw) return;
-  const N = imgs.length, items = imgs.map((im) => ({ src: im.currentSrc || im.src, cap: im.alt || '' }));
+  // (the whole picture, whichever of the two the post shows)
+  const N = imgs.length, items = imgs.map((im) => ({ src: wholeOf(im) || im.currentSrc || im.src, cap: im.alt || '' }));
   const el = document.createElement('div'); el.className = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '사진 크게 보기');
   el.innerHTML = `<div class="vw-top"><span class="vw-n" aria-live="polite"></span><button class="vw-x" type="button" aria-label="닫기">${ICON.x}</button></div>
     <div class="vw-stage"><div class="vw-track">${items.map((x) => `<div class="vw-slide"><img class="vw-img" alt="${esc(x.cap)}" decoding="async" draggable="false"></div>`).join('')}</div>
@@ -628,7 +666,22 @@ function openViewer(imgs, start, again) {
   const zReset = (anim) => { if (z.s === 1 && !z.x && !z.y) return; z = { s: 1, x: 0, y: 0 }; zSet(anim); };
   // (two taps: large enough that the picture fills the screen the other way, at least twice)
   const zToggle = (px, py) => { if (z.s > 1.001) { z = { s: 1, x: 0, y: 0 }; zSet(true); return; } const im = zImg(); zTo(Math.min(4, Math.max(2, stage.clientWidth / im.offsetWidth, stage.clientHeight / im.offsetHeight)), px, py, true); };
-  const load = (k) => { const im = slides[k] && slides[k].querySelector('img'); if (im && !im.src) im.src = items[k].src; };
+  // (the small one the post shows stands in, where the browser has it and it stands exactly as large as the whole one will —
+  // fitted into the screen, both of them; the whole one put in once it is ready)
+  const load = (k) => {
+    const im = slides[k] && slides[k].querySelector('img'); if (!im || im.dataset.k) return;
+    im.dataset.k = '1'; const it = items[k], lo = imgs[k] && imgs[k].complete ? imgs[k].currentSrc : '';
+    if (lo && lo !== it.src && !had.has(it.src)) {
+      const sm = new Image(); sm.src = lo;
+      const cs = getComputedStyle(slides[k]), bw = slides[k].clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), bh = slides[k].clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      if (sm.complete && sm.naturalWidth && (sm.naturalWidth >= bw || sm.naturalHeight >= bh)) {
+        im.src = lo; const big = new Image(); big.src = it.src;
+        const swap = () => { if (im.isConnected) im.src = it.src; };
+        (big.decode ? big.decode() : Promise.reject()).then(swap, swap); return;
+      }
+    }
+    im.src = it.src;
+  };
   const show = (k, anim = true) => {
     k = Math.max(0, Math.min(N - 1, k)); if (k !== i) zReset(false);
     i = k; [i - 1, i, i + 1].forEach(load);
@@ -1673,7 +1726,11 @@ function editor(post) {
     else if ((e.inputType === 'insertFromDrop' || e.inputType === 'deleteByDrag') && !(elOf(e.target) || ed).closest('.ed-cap')) e.preventDefault();
   });
   const mo = new MutationObserver(syncCovers); mo.observe(ed, { childList: true });
-  async function addPhotos(files, at) {
+  // (the photos going up now, and how many have failed: 저장 pressed meanwhile waits for them; a small one goes up behind, unwaited, as before)
+  const ups = new Set(); let upFail = 0;
+  const upTrack = (p) => { ups.add(p); const end = () => ups.delete(p); p.then(end, end); return p; };
+  function addPhotos(files, at) { return upTrack(putPhotos(files, at)); }
+  async function putPhotos(files, at) {
     files = files.filter((f) => /^image\//.test(f.type));
     if (!files.length) return;
     let after = at || (() => { const sel = getSelection(); return sel.rangeCount && ed.contains(sel.anchorNode) ? blockAt(sel.anchorNode) : ed.lastChild; })();
@@ -1694,7 +1751,7 @@ function editor(post) {
         f.dataset.key = d.key; f.classList.remove('up'); syncCovers(); dirty();
         // the small one goes up behind, saved or not (one not up yet, or that fails, leaves the card the whole picture)
         if (smallP) smallP.then((sb) => sb && call('/log/img/' + d.key + '/t', { method: 'PUT', body: sb, headers: { 'content-type': sb.type } })).catch(() => {});
-      } catch (e) { f.remove(); note.textContent = ''; return fail(e); }
+      } catch (e) { upFail++; f.remove(); note.textContent = ''; return fail(e); }
     }
     note.textContent = '';
   }
@@ -1791,12 +1848,21 @@ function editor(post) {
     Object.values(fb).forEach((b) => { b.disabled = on; }); if (on) { tpToggle(false); sizeClose(); }
     if (on) { view.innerHTML = render(text()) || '<p class="note">본문이 비어 있어요</p>'; pairAr(view); } else syncFmt();
   });
-  $('f-save').addEventListener('click', async () => {
+  $('f-save').addEventListener('click', async function save() {
     const date = $('f-date').value, title = $('f-title').value.trim();
     if (!title) { $('f-err').textContent = '제목을 써 주세요'; return $('f-title').focus(); }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('f-err').textContent = '날짜를 골라 주세요'; return $('f-date').focus(); }
     const id = post ? post.id : Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
-    if (ed.querySelector('.ed-fig.up')) { $('f-err').textContent = '사진이 다 올라간 뒤에 저장해 주세요'; return; }
+    // (a photo still going up: waited for, then saved as it then stands; one that fails says so itself, and nothing is saved)
+    if (ups.size || ed.querySelector('.ed-fig.up')) {
+      const n0 = upFail; $('f-save').disabled = true; $('f-err').textContent = '';
+      while (ups.size) await Promise.allSettled([...ups]);
+      if (done) return;
+      $('f-save').disabled = false;
+      if (upFail !== n0) return;
+      if (ed.querySelector('.ed-fig.up')) { $('f-err').textContent = '사진이 다 올라간 뒤에 저장해 주세요'; return; }
+      return save();
+    }
     const bodyText = text();
     const data = { date, title, cat: $('f-cat').value.trim(), body: bodyText, private: $('f-priv').checked, cover: coverOf(bodyText, curCover()) };
     $('f-save').disabled = true; $('f-err').textContent = '';
