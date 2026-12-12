@@ -1,5 +1,5 @@
 // Talking to the 책장 server. Every call carries this device's token; a 401 means the device was signed out.
-import * as store from './store.js?v=f16e7d8674';
+import * as store from './store.js?v=79ad1271b2';
 
 const CONFIG_API = (globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.api) || '';
 export function base() {
@@ -46,10 +46,11 @@ export const serverDown = () => !reach && (typeof navigator === 'undefined' || n
 export function setReachHandler(fn) { onReach = fn; }
 function reached(ok) { if (ok === reach) return; reach = ok; try { onReach(ok); } catch (e) { /* the app's own */ } }
 
+const OPEN = new Set(['/login', '/room', '/setup']);   // asked before signing in (/room, /setup: a 연구실 whose first visitor sets its PIN)
 async function call(path, { method = 'GET', body, headers = {}, raw = false, signal } = {}) {
   if (!base()) throw new ApiError('no_server', 0);
   const sent = token;
-  if (!sent && path !== '/login') throw new ApiError('auth', 401);   // not signed in: nothing to ask the server yet
+  if (!sent && !OPEN.has(path)) throw new ApiError('auth', 401);   // not signed in: nothing to ask the server yet
   let r;
   try {
     r = await fetch(base() + '/api' + path, {
@@ -65,7 +66,7 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
   reached(true);
   // (a wrong PIN to unlock is a 401 too, said as 'pin': not a signing out)
   if (r.status === 401 && path === '/unlock') { const d = await r.json().catch(() => null); if (d && d.error === 'pin') throw new ApiError('pin', 401, d); }
-  if (r.status === 401 && path !== '/login') { await signedOut(sent); throw new ApiError('auth', 401); }
+  if (r.status === 401 && !OPEN.has(path)) { await signedOut(sent); throw new ApiError('auth', 401); }
   if (r.status === 423) { lockedNow(); throw new ApiError('app_locked', 423); }
   // raw: the answer itself; raw 'text': its text, and a refusal keeps the server's word for it (no_key, kci_refused …);
   // raw 'stream': the answer itself, to be read as it comes, a refusal kept in the server's words too (다듬기)
@@ -81,6 +82,15 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
 
 export async function login(pin, device, lock = false) {
   const d = await call('/login', { method: 'POST', body: { pin, device, ...(lock ? { lock: true } : {}) } });
+  token = d.token;
+  await store.put('kv', 'token', token);
+  await store.put('kv', 'device', d.device);
+  return d;
+}
+// a 연구실 whose first visitor sets its PIN: whether it is set yet, and setting it (only while none is: the server's word)
+export const roomStatus = () => call('/room');
+export async function setupPin(pin, device, lock = false) {
+  const d = await call('/setup', { method: 'POST', body: { pin, device, ...(lock ? { lock: true } : {}) } });
   token = d.token;
   await store.put('kv', 'token', token);
   await store.put('kv', 'device', d.device);

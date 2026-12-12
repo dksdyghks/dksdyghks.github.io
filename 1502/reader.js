@@ -4,12 +4,12 @@
 //   The mouse drags over the text to choose it. Either way, two handles then set its ends exactly, and a small bar offers
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
-import { lib, pageItems } from './pdfkit.js?v=f16e7d8674';
-import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=f16e7d8674';
-import * as casesMod from './cases.js?v=f16e7d8674';
-import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=f16e7d8674';
-import * as lawsMod from './laws.js?v=f16e7d8674';
-import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=f16e7d8674';
+import { lib, pageItems } from './pdfkit.js?v=79ad1271b2';
+import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=79ad1271b2';
+import * as casesMod from './cases.js?v=79ad1271b2';
+import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=79ad1271b2';
+import * as lawsMod from './laws.js?v=79ad1271b2';
+import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=79ad1271b2';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
@@ -2450,7 +2450,7 @@ export class Reader {
     if (this.rvLoading) return;
     if (!this.rv) {
       this.rvLoading = true;
-      try { const m = await import('./readview.js?v=f16e7d8674'); if (this.dead) return; this.rv = new m.ReadView(this); }
+      try { const m = await import('./readview.js?v=79ad1271b2'); if (this.dead) return; this.rv = new m.ReadView(this); }
       catch (e) { this.o.toast && this.o.toast(unreached({ code: navigator.onLine === false ? 'offline' : 'server' }, '읽기 화면을') || '읽기 화면을 열지 못했어요', 4200); return; }
       finally { this.rvLoading = false; }
     }

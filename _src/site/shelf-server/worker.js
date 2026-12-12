@@ -44,6 +44,8 @@
 //   cache/lawgit/<hash>.json       the law mirror's last history list of a file (/api/lawgit/commits), when GitHub refuses
 //   write/history.json             다듬은 기록: the last 20 answers, the same on every device
 //   diag/days.json                 the daily check, one entry a day, 14 days; cron/state.json what the cron did last
+//   rooms/<room>/…                 another 연구실 (0128.kr/0608: room 0608), asked as /r/<room>/api/…: the same layout as above
+//                                  for its own data, devices and tries, and auth/pin.json, its PIN's salted digest (roomBucket)
 //
 // Lookups asked through here, so their keys never leave the server (secrets set in the Cloudflare dashboard):
 //   /api/law/search|item   국가법령정보 공동활용 (법령·판례·헌재결정례…): env.LAW_OC
@@ -128,6 +130,11 @@ async function readJSON(req, max = MAX_JSON) {
 async function route(req, env, ctx) {
   const url = new URL(req.url);
   const p = url.pathname.replace(/\/+$/, '').split('/').filter(Boolean);   // ['api', ...]
+  if (p[0] === 'r') return await roomRoute(req, env, ctx, url, p);   // another 연구실 (0128.kr/0608 …): /r/<room>/api/…
+  return await shelfRoute(req, env, ctx, url, p);
+}
+
+async function shelfRoute(req, env, ctx, url, p) {
   if (p[0] !== 'api') return err('not_found', 404);
   const m = req.method;
 
@@ -141,7 +148,8 @@ async function route(req, env, ctx) {
     if (isLocked(dev) && !(p[1] === 'logout' && m === 'POST')) return err('app_locked', 423);
     // the outside sources' check, once from Korea after one ran elsewhere: KISTI ScienceON and some public sites answer Korean
     // addresses only, so a check made abroad says little; it runs beside the owner's own request and never delays it
-    if (dev.kind !== 'inbox' && req.cf && req.cf.country === 'KR') ctx.waitUntil(diagFromKorea(req, env).catch(() => {}));
+    // (the owner's own: never from a room, which has no part in the check or its keys)
+    if (!env.ROOM && dev.kind !== 'inbox' && req.cf && req.cf.country === 'KR') ctx.waitUntil(diagFromKorea(req, env).catch(() => {}));
     if (dev.kind === 'inbox') {   // a share key (iPad/iPhone share menu): it can put a PDF in, nothing more
       if (p[1] === 'inbox' && m === 'POST' && p.length === 2) return await inbox(req, env, ctx, dev, url);
       return err('share_key_only', 403);
@@ -1408,6 +1416,12 @@ async function cronRun(env, ctx, now) {
     const r = await atticSweep(env, now);
     if (r && (r.moved || r.expired || r.back)) did.push(`attic ${r.moved}/${r.expired}/${r.back}`);
   } catch (e) { errs.push('attic ' + String((e && e.message) || e).slice(0, 120)); }
+  for (const room of ROOMS) {   // (each 연구실's own attic, the same way)
+    try {
+      const r = await atticSweep(roomEnv(env, room), now);
+      if (r && (r.moved || r.expired || r.back)) did.push(`attic ${room} ${r.moved}/${r.expired}/${r.back}`);
+    } catch (e) { errs.push('attic ' + room + ' ' + String((e && e.message) || e).slice(0, 100)); }
+  }
   try {
     const r = await acrcCollect(env, now, { left: Number(env.CRON_ACRC_CALLS) || CRON_ACRC_CALLS });
     if (r.done.length) did.push('acrc ' + r.done.join(','));
@@ -1579,17 +1593,21 @@ async function checkPin(req, env, ctx, pinIn, test) {   // (test: the check of w
 }
 
 async function login(req, env, ctx) {
-  if (!env.PIN_HASH || !env.PEPPER) return err('not_configured', 503);
+  if (!pinConfigured(env)) return err('not_configured', 503);
+  if (env.ROOM && !(await roomPinRec(env))) return err('no_pin', 409);   // (a 연구실 whose PIN is not set yet: /setup first)
   const body = await readJSON(req, 4096);
-  const c = await checkPin(req, env, ctx, body.pin);
+  const c = await checkPin(req, env, ctx, body.pin, roomTest(env));
   if (!c.ok) return c.res;
   await c.done();
+  return json(await newDevice(env, body));
+}
+async function newDevice(env, body) {
   const now = Date.now();
   const t = token();
   const key = 'auth/devices/' + (await sha256hex(t));
   const rec = { name: cleanName(body.device) || '기기', created: now, seen: now, ...(body.lock === true ? { lock: true, unlocked: now } : {}) };
   await env.BUCKET.put(key, JSON.stringify(rec));
-  return json({ token: t, device: publicDevice(rec, key) });
+  return { token: t, device: publicDevice(rec, key) };
 }
 
 // 열 때마다 비밀번호: a device in lock mode (rec.lock) is let in only within UNLOCK_TTL of the PIN last put in on it (the app
@@ -1600,9 +1618,9 @@ const UNLOCK_TTL = 12 * 3600e3;
 const isLocked = (dev, now = Date.now()) => !!(dev && dev.lock && dev.kind !== 'inbox' && now - (dev.unlocked || 0) > UNLOCK_TTL);
 function deviceSave(rec) { const { key, ...rest } = rec; return rest; }
 async function unlock(req, env, ctx, dev) {
-  if (!env.PIN_HASH || !env.PEPPER) return err('not_configured', 503);
+  if (!pinConfigured(env)) return err('not_configured', 503);
   const body = await readJSON(req, 4096);
-  const c = await checkPin(req, env, ctx, body.pin);
+  const c = await checkPin(req, env, ctx, body.pin, roomTest(env));
   if (!c.ok) return c.res;
   await c.done();
   if (!(await env.BUCKET.head(dev.key))) return err('auth', 401);   // (signed out meanwhile: not brought back)
@@ -1673,6 +1691,102 @@ async function dropDevice(env, id, me) {
   const l = await env.BUCKET.list({ prefix: 'auth/devices/' + id });
   for (const o of l.objects) await env.BUCKET.delete(o.key);
   return json({ ok: true, self: me.key.startsWith('auth/devices/' + id) });
+}
+
+/* ---------------- 연구실 of their own (0128.kr/0608 …) ----------------
+   The same shelf for someone else: its requests come as /r/<room>/api/… and are answered by the very same code, with the
+   bucket seen through roomBucket, which puts every key under rooms/<room>/ — the library, files, texts, marks, backups, the
+   attic, reading places, prefs, 다듬기's own records, the devices signed in, and the sign-in tries and lockouts. So a room
+   can neither read nor write 1502's keys (or another room's), and 1502's keys stay exactly where they were. Only what is
+   the same for everyone is shared, read where it lies: the public lookups the cron gathers (위헌 법령, 재결례, 계류 법안,
+   the law mirror's copy, the daily check). 다듬기's day is counted twice for a room: its own (what it is shown) and into
+   1502's, which holds the daily cap for all (writeCount).
+   The Log is not reachable from a room at all.
+   A room's PIN: set once, by the first visitor (POST /r/<room>/api/setup, allowed only while none is set: a create-only put,
+   so of two first visitors at once only one sets it); kept as rooms/<room>/auth/pin.json, a salted digest with the server's
+   pepper (never the PIN). GET /r/<room>/api/room says only whether it is set. 1502's own PIN (env.PIN_HASH) opens no room,
+   a room's opens nothing but that room (its devices are listed under that room only). */
+const ROOMS = new Set(['0608']);
+const ROOM_SHARED = /^(?:ccourt|acrc|bills|cache|diag|cron)\/|^auth\/scienceon\.json$/;
+const ROOM_CAP = 1024 ** 3;   // a room's PDFs (its trash included): 1GB, and never past what 1502 leaves of the bucket's cap
+const ROOM_ATTIC = 256 * 1024 ** 2;
+const PIN_KEY = 'auth/pin.json';
+function roomBucket(b, room) {
+  const pre = 'rooms/' + room + '/';
+  const k = (key) => {
+    key = String(key);
+    if (/^log\//.test(key)) throw Object.assign(new Error('not_found'), { status: 404 });   // (the Log: never from a room)
+    return ROOM_SHARED.test(key) ? key : pre + key;
+  };
+  const bare = (key) => (typeof key === 'string' && key.startsWith(pre) ? key.slice(pre.length) : key);
+  // what comes back names its key as the room's code knows it (without rooms/<room>/), its methods still its own
+  const out = (o) => (o ? new Proxy(o, { get(t, prop) { if (prop === 'key') return bare(t.key); const v = Reflect.get(t, prop, t); return typeof v === 'function' ? v.bind(t) : v; } }) : o);
+  return {
+    head: async (key) => out(await b.head(k(key))),
+    get: async (key, o) => out(await b.get(k(key), o)),
+    put: async (key, v, o) => out(await b.put(k(key), v, o)),
+    delete: (keys) => b.delete(Array.isArray(keys) ? keys.map(k) : k(keys)),
+    list: async (o = {}) => {
+      const l = await b.list({ ...o, prefix: k(o.prefix || '') });
+      return { ...l, objects: l.objects.map((x) => out(x)), delimitedPrefixes: (l.delimitedPrefixes || []).map(bare) };
+    },
+    createMultipartUpload: (key, o) => b.createMultipartUpload(k(key), o),
+    resumeMultipartUpload: (key, id) => b.resumeMultipartUpload(k(key), id),
+  };
+}
+const roomEnv = (env, room) => ({ ...env, BUCKET: roomBucket(env.BUCKET, room), ROOM: room, MAIN: env, PIN_HASH: '' });
+const pinConfigured = (env) => !!(env.PEPPER && (env.ROOM || env.PIN_HASH));
+const roomPinRec = (env) => getJ(env, PIN_KEY);
+const roomDigest = (env, salt, pin) => sha256hex(env.PEPPER + ':room:' + env.ROOM + ':' + salt + ':' + pin);
+// (a room's PIN, checked under the same limits as 1502's: checkPin with this as its test)
+const roomTest = (env) => (env.ROOM ? async (pin) => {
+  const r = await roomPinRec(env);
+  return !!(r && typeof r.salt === 'string' && /^\d{6}$/.test(pin) && sameHex(await roomDigest(env, r.salt, pin), r.h));
+} : undefined);
+// a PIN anyone would try first: one digit six times, a run up or down, a pair or three repeated, and a few well known
+function weakPin(pin) {
+  const d = [...pin].map(Number);
+  if (d.every((x) => x === d[0])) return true;
+  const step = d[1] - d[0];
+  if (Math.abs(step) === 1 && d.every((x, i) => i === 0 || x - d[i - 1] === step)) return true;
+  if (pin.slice(0, 2).repeat(3) === pin || pin.slice(0, 3).repeat(2) === pin) return true;
+  return ['112233', '123321', '654456', '121314', '147258', '159357', '258369', '123654', '102030', '010101'].includes(pin);
+}
+async function roomRoute(req, env, ctx, url, p) {
+  const room = p[1];
+  if (!ROOMS.has(room) || p[2] !== 'api') return err('not_found', 404);
+  const renv = roomEnv(env, room), m = req.method, rest = p.slice(2);
+  try {
+    if (rest[1] === 'log') return err('not_found', 404);
+    // the owner's own check of the outside sources (/api/diag: its keys' shape, the upstreams' answers, calls made with the
+    // owner's keys): not a room's
+    if (rest[1] === 'diag') return err('not_found', 404);
+    if (rest[1] === 'room' && m === 'GET' && rest.length === 2) return json({ pin: !!(await renv.BUCKET.head(PIN_KEY)) });
+    if (rest[1] === 'setup' && m === 'POST' && rest.length === 2) return await roomSetup(req, renv);
+  } catch (e) {
+    if (e && e.status) return err(e.message.replace(/\s+/g, '_'), e.status);
+    throw e;
+  }
+  return await shelfRoute(req, renv, ctx, url, rest);
+}
+async function roomSetup(req, env) {
+  if (!pinConfigured(env)) return err('not_configured', 503);
+  const body = await readJSON(req, 4096);
+  const pin = typeof body.pin === 'string' ? body.pin : '';
+  if (!/^\d{6}$/.test(pin)) return err('bad_pin', 400, { message: '숫자 6자리로 정해 주세요.' });
+  if (weakPin(pin)) return err('weak_pin', 400, { message: '누구나 짐작할 수 있는 번호입니다. 다른 6자리로 정해 주세요.' });
+  if (await env.BUCKET.head(PIN_KEY)) return err('pin_set', 409);
+  const salt = token().slice(0, 22), now = Date.now();
+  // create-only: when two first visitors send theirs at the same moment, R2 lets one put through and refuses the other
+  const put = await env.BUCKET.put(PIN_KEY, JSON.stringify({ v: 1, salt, h: await roomDigest(env, salt, pin), at: now }),
+    { httpMetadata: { contentType: 'application/json' }, onlyIf: { etagDoesNotMatch: '*' } });
+  if (!put) return err('pin_set', 409);
+  // and read back: only the visitor whose salt is the one kept has set it (should a create-only put ever let two through,
+  // the one written last holds, and the other is told it was set already)
+  await new Promise((r) => setTimeout(r, 250));
+  const kept = await roomPinRec(env);
+  if (!kept || kept.salt !== salt) return err('pin_set', 409);
+  return json(await newDevice(env, body));
 }
 
 /* ---------------- library index ---------------- */
@@ -2051,7 +2165,7 @@ async function atticMarksBack(env, id, kept) {
 // the kept papers the sweep lets go before their 60 days (the oldest first) while the shelf and the attic hold more than their room
 function atticEarly(env, idx, list) {
   const held = (x) => (x.state === 'back' || x.state === 'gone' ? 0 : x.size || 0);
-  let over = idx.files.reduce((t, f) => t + (f.size || 0), 0) + list.items.reduce((t, x) => t + held(x), 0) - (capBytes(env) + ATTIC_ROOM);
+  let over = idx.files.reduce((t, f) => t + (f.size || 0), 0) + list.items.reduce((t, x) => t + held(x), 0) - (capBytes(env) + (env.ROOM ? ROOM_ATTIC : ATTIC_ROOM));
   const early = new Set();
   for (const x of list.items.filter((y) => y.state === 'kept').sort((a, b) => a.purgedAt - b.purgedAt)) { if (over <= 0) break; early.add(x.id); over -= held(x); }
   return early;
@@ -2196,10 +2310,21 @@ async function getFile(req, env, id, headOnly) {
 /* ---------------- staying inside the free tier ----------------
    R2 charges only past 10GB stored; the shelf takes new PDFs only while all of them (the trash included, which
    still takes space until it is emptied) stay under 9GB, so thumbnails, page texts, marks and backups always fit. */
-function capBytes(env) { const c = Number(env.CAP_BYTES); return c > 0 ? c : 9 * 1024 ** 3; }
+function capBytes(env) { if (env.ROOM) return ROOM_CAP; const c = Number(env.CAP_BYTES); return c > 0 ? c : 9 * 1024 ** 3; }
 async function roomFor(env, bytes) {
   const { idx } = await loadIndex(env);
-  return idx.files.reduce((s, f) => s + (f.size || 0), 0) + bytes <= capBytes(env);
+  const used = idx.files.reduce((s, f) => s + (f.size || 0), 0) + bytes;
+  if (used > capBytes(env)) return false;
+  // the bucket's cap holds 1502 and the rooms together, whichever grows: a room only within what 1502 and the other rooms
+  // leave, and 1502 only within what the rooms leave, so the bucket stays in the free tier
+  const main = env.ROOM && env.MAIN ? env.MAIN : env;
+  let all = used;
+  for (const r of ['', ...ROOMS]) {
+    if (r === (env.ROOM || '')) continue;
+    const { idx: o } = await loadIndex(r ? roomEnv(main, r) : main);
+    all += o.files.reduce((s, f) => s + (f.size || 0), 0);
+  }
+  return all <= capBytes(main);
 }
 
 async function putFile(req, env, id) {
@@ -2676,8 +2801,15 @@ const WRITE_SAMPLE_MAX = 40000;   // letters of the paragraphs sent to learn the
 // Anthropic refuses past it (that answer reaches the app as Anthropic's own words). The day's requests and their estimated
 // cost are still counted and shown. A cap can be set again without new code: the worker's settings WRITE_DAY_CAP (requests
 // a day) and WRITE_DAY_USD (US dollars a day); 0 or unset = no cap.
-const writeCap = (env) => Math.max(0, Math.floor(Number(env && env.WRITE_DAY_CAP) || 0));
-const writeBudget = (env) => Math.max(0, Number(env && env.WRITE_DAY_USD) || 0);
+// A room (연구실 608호 …) counts its own day (rooms/<room>/write/use.json: what its screen shows, never 1502's) and also adds to
+// 1502's count, so the daily cap above holds for all together. Its own share of that: ROOM_WRITE_DAY_CAP / ROOM_WRITE_DAY_USD,
+// or, unset, half of WRITE_DAY_CAP / WRITE_DAY_USD (none when those are unset), so one room cannot use up the owner's day.
+const roomShare = (env, own, all) => {
+  const r = Number(env[own]);
+  return Number.isFinite(r) && r > 0 ? r : (Number(env[all]) || 0) / 2;
+};
+const writeCap = (env) => Math.max(0, Math.floor(Number(env && (env.ROOM ? roomShare(env, 'ROOM_WRITE_DAY_CAP', 'WRITE_DAY_CAP') : env.WRITE_DAY_CAP)) || 0));
+const writeBudget = (env) => Math.max(0, Number(env && (env.ROOM ? roomShare(env, 'ROOM_WRITE_DAY_USD', 'WRITE_DAY_USD') : env.WRITE_DAY_USD)) || 0);
 const WRITE_OUT = 128000;         // max_tokens: thinking and answer together (the models' most); an answer longer than this is
                                   // carried on by the app: the same request again with what was written so far (b.sofar)
 // how much a used answer cost: usage as Anthropic reports it, at the model's price
@@ -2791,6 +2923,15 @@ const kstMidnight = (t = Date.now()) => Date.parse(kstDay(t) + 'T00:00:00+09:00'
 // the day's requests and spend: d = 0 reads them, +1 takes a request (refused at the cap or once the budget is spent),
 // -1 gives one back; usd adds what an answer cost
 async function writeCount(env, d, usd = 0) {
+  const mine = await writeCountIn(env, d, usd);
+  if (!(env.ROOM && env.MAIN) || mine.full || mine.busy || (!d && !usd)) return mine;
+  // a room: its request also counts in 1502's day, under 1502's cap (what it shows stays the room's own)
+  const all = await writeCountIn(env.MAIN, d, usd);
+  if (!all.full && !all.busy) return mine;
+  if (d > 0) await writeCountIn(env, -1).catch(() => {});
+  return { n: Math.max(0, mine.n - (d > 0 ? 1 : 0)), usd: mine.usd, full: all.full, busy: all.busy, cap: writeCap(env.MAIN), budget: writeBudget(env.MAIN) };
+}
+async function writeCountIn(env, d, usd = 0) {
   const day = kstDay();
   for (let attempt = 0; attempt < 8; attempt++) {
     const o = await env.BUCKET.get('write/use.json');
@@ -2938,8 +3079,8 @@ async function writeAsk(req, env, ctx) {
   const id = typeof b.id === 'string' && WRITE_ID.test(b.id) ? b.id : '';
   const use = await writeCount(env, 1);
   if (use.busy) return err('busy', 409);
-  if (use.full === 'daily_cap') return err('daily_cap', 429, { cap: writeCap(env), used: use.n, reset: kstMidnight() });
-  if (use.full) return err('daily_budget', 429, { budget: writeBudget(env), spent: use.usd, reset: kstMidnight() });
+  if (use.full === 'daily_cap') return err('daily_cap', 429, { cap: use.cap || writeCap(env), used: use.n, reset: kstMidnight() });
+  if (use.full) return err('daily_budget', 429, { budget: use.budget || writeBudget(env), spent: use.usd, reset: kstMidnight() });
   return writeStream(env, ctx, body, use.n, keep, { id, act: b.action, spent: use.usd });
 }
 

@@ -62,15 +62,18 @@ export class MockR2 {
     throw new Error('mock: unsupported body');
   }
   async put(key, value, opts = {}) {
+    // (the body is read first, and the condition checked and the object written with nothing awaited between, so two
+    // conditional puts at once behave as R2's do: one goes through, the other is refused)
+    const bytes = await this.#bytes(value);
+    const etagNow = () => (fs.existsSync(this.#file(key)) ? JSON.parse(fs.readFileSync(this.#meta(key), 'utf8')).etag : null);
     if (opts.onlyIf && opts.onlyIf.etagMatches) {
-      const h = await this.head(key);
-      if (!h || h.etag !== String(opts.onlyIf.etagMatches).replace(/"/g, '')) { if (value && value.cancel) await value.cancel(); return null; }
+      const e = etagNow();
+      if (!e || e !== String(opts.onlyIf.etagMatches).replace(/"/g, '')) return null;
     }
     if (opts.onlyIf && opts.onlyIf.etagDoesNotMatch) {   // ('*': only when nothing is there yet)
-      const h = await this.head(key), want = String(opts.onlyIf.etagDoesNotMatch).replace(/"/g, '');
-      if (h && (want === '*' || h.etag === want)) { if (value && value.cancel) await value.cancel(); return null; }
+      const e = etagNow(), want = String(opts.onlyIf.etagDoesNotMatch).replace(/"/g, '');
+      if (e && (want === '*' || e === want)) return null;
     }
-    const bytes = await this.#bytes(value);
     const m = { etag: crypto.createHash('md5').update(bytes).digest('hex'), uploaded: Date.now(), httpMetadata: opts.httpMetadata, customMetadata: opts.customMetadata };
     fs.writeFileSync(this.#file(key), bytes); fs.writeFileSync(this.#meta(key), JSON.stringify(m));
     return this.#obj(key, bytes.length, m);

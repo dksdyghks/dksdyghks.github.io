@@ -88,7 +88,10 @@ const I = {
 // then the one that works on the owner's own text. (다듬기's view is still 'write' inside: saved state and #write links live on)
 // the app's name: the 연구실 and its number (config.js), e.g. '연구실 1502호'
 const ROOM = String((globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.room) || '').replace(/[^0-9A-Za-z-]/g, '').slice(0, 8);
-const APP_NAME = ROOM ? `연구실 ${ROOM}호` : '연구실';
+// (config.js may name it outright — room '0608' is 연구실 608호 — and say that its first visitor sets its PIN: firstPin)
+const CONFIG_NAME = String((globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.name) || '').slice(0, 30);
+const APP_NAME = CONFIG_NAME || (ROOM ? `연구실 ${ROOM}호` : '연구실');
+const FIRST_PIN = !!(globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.firstPin);
 // 다듬기 is put away (the owner's word, 2026. 12. 8.): its tab, its #write link and the reader's '다듬기' button are gone; its code
 // and the history kept on the server stay, so WRITE_ON brings it all back
 const WRITE_ON = false;
@@ -117,7 +120,7 @@ async function boot() {
   { const up = migratePrefs(S.prefs); if (up) { S.prefs = up; store.put('kv', 'prefs', S.prefs).catch(() => {}); } }   // (once: 여백 맞춤 on by default — reader.js)
   await api.loadToken();
   if (!api.base()) { showSetup(); return; }
-  if (!api.hasToken()) { showLogin(); return; }
+  if (!api.hasToken()) { if (FIRST_PIN) await firstGate(); else showLogin(); return; }
   wireLock();
   if (lockAfter() !== 'off') { showLock({ onOpen: () => { libStarting = true; startLibrary().catch(bootFail).finally(() => { libStarting = false; }); } }); return; }
   await startLibrary();
@@ -138,6 +141,61 @@ function showSetup() {
   document.body.innerHTML = `<div class="gate"><div class="gate-card"><h1 class="brand-big">${esc(APP_NAME)}</h1><p class="gate-s">책장 서버를 준비하고 있습니다.<br>준비가 끝나면 이 화면에서 바로 쓸 수 있습니다.</p></div></div>`;
 }
 
+/* ================= a 연구실 whose first visitor sets its PIN (config firstPin) =================
+   Before the PIN is set, the server says so (/room: only whether one is set) and the first screen is 비밀번호 정하기: six
+   digits, then the same six again; the server takes it only while none is set (two first visitors at once: one wins, the
+   other is told and goes to the PIN screen). With no answer from the server, the PIN screen as usual. */
+async function firstGate(message) {
+  let set = true;
+  try { set = (await api.roomStatus()).pin !== false; } catch (e) { /* no answer: the PIN screen, as usual */ }
+  if (set) showLogin(message); else showPinSetup();
+}
+function showPinSetup() {
+  syncOn = false; clearTimeout(pullT); pullT = null;
+  if (lockClose) lockClose(); lockSync = false; heldPin = null;
+  booted();
+  let pin = '', first = '', busy = false;
+  document.body.innerHTML = `<div class="gate"><div class="gate-card" role="dialog" aria-label="${esc(APP_NAME)} 비밀번호 정하기">
+    <h1 class="brand-big">${esc(APP_NAME)}</h1>
+    <h2 class="gate-k">비밀번호 정하기</h2>
+    <p class="gate-s" role="status">비밀번호로 쓸 숫자 6자리를 넣어 주세요</p>
+    <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
+    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>
+    <p class="gate-note gate-keep">이 비밀번호는 여기서 다시 찾을 수 없습니다. 잊지 않도록 안전한 곳에 적어 두세요.</p></div></div>`;
+  const msg = $('.gate-s'), card = $('.gate-card');
+  const draw = () => document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
+  const say = (text, bad) => {
+    msg.textContent = text;
+    msg.classList.toggle('err', !!bad);
+    if (bad) { msg.setAttribute('role', 'alert'); card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake'); } else msg.setAttribute('role', 'status');
+  };
+  const again = (text) => { pin = ''; first = ''; busy = false; draw(); say(text, true); };
+  const press = async (k) => {
+    if (busy) return;
+    if (k === 'del') pin = pin.slice(0, -1); else if (pin.length < 6) pin += k;
+    if (msg.classList.contains('err') && pin.length === 1) msg.classList.remove('err');
+    draw();
+    if (pin.length < 6) return;
+    if (!first) { first = pin; pin = ''; setTimeout(draw, 160); say('확인을 위해 한 번 더 넣어 주세요'); return; }
+    if (pin !== first) { again('두 번 넣은 번호가 다릅니다 · 처음부터 다시 넣어 주세요'); return; }
+    busy = true; say('정하는 중…');
+    try {
+      await api.setupPin(pin, deviceName(), lockAfter() !== 'off');
+      keepVerifier(pin).catch(() => {});
+      wireLock();
+      await startLibrary();
+    } catch (e) {
+      if (e.code === 'weak_pin') again('누구나 짐작할 수 있는 번호입니다 · 다른 6자리로 정해 주세요');
+      else if (e.code === 'bad_pin') again('숫자 6자리로 정해 주세요');
+      else if (e.code === 'pin_set') { busy = false; showLogin('방금 다른 곳에서 비밀번호가 정해졌습니다. 그 비밀번호를 넣어 주세요.'); }
+      else if (api.isOffline(e)) again(navigator.onLine ? '책장 서버에 아직 연결할 수 없습니다 · 잠시 뒤에 다시 해 주세요' : '인터넷에 연결되어 있지 않습니다');
+      else again('지금은 정할 수 없습니다 · 잠시 뒤에 다시 해 주세요');
+    }
+  };
+  $('.pad').onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) press(b.dataset.d); };
+  document.onkeydown = (e) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); };
+}
+
 /* ================= sign-in ================= */
 function showLogin(message) {
   syncOn = false; clearTimeout(pullT); pullT = null;   // nothing goes to the server until the PIN is in
@@ -150,7 +208,7 @@ function showLogin(message) {
     <p class="gate-s">${esc(message || '비밀번호 6자리를 넣어 주세요')}</p>
     <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>
-    <p class="gate-note">앱을 열 때마다 비밀번호를 묻습니다 · 설정에서 바꿀 수 있습니다</p></div></div>`;
+    <p class="gate-note gate-keep">앱을 열 때마다 비밀번호를 묻습니다 · 설정에서 바꿀 수 있습니다</p></div></div>`;
   const msg = $('.gate-s'), card = $('.gate-card');
   const draw = () => document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
   const press = async (k) => {
@@ -173,6 +231,7 @@ function showLogin(message) {
       if (e.code === 'pin') msg.textContent = `비밀번호가 다릅니다${e.left != null ? ` · ${e.left}번 남음` : ''}`;
       else if (e.code === 'locked' && e.slow) msg.textContent = '시도가 많습니다 · 1분 뒤 다시 넣어 주세요';
       else if (e.code === 'locked') msg.textContent = `여러 번 틀렸습니다 · ${wait()} 뒤 다시 넣어 주세요`;
+      else if (e.code === 'no_pin' && FIRST_PIN) { showPinSetup(); return; }   // (no PIN set yet: the first visitor sets it)
       else if (api.isOffline(e)) msg.textContent = navigator.onLine ? '책장 서버에 아직 연결할 수 없습니다. 잠시 뒤에 다시 해 주세요.' : '인터넷에 연결되어 있지 않습니다';
       else msg.textContent = '지금은 로그인할 수 없습니다. 잠시 뒤에 다시 해 주세요.';
     }

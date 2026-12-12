@@ -1,0 +1,33 @@
+{
+  "id": "/0608/",
+  "name": "연구실 608호",
+  "short_name": "연구실 608호",
+  "description": "논문과 책을 올려 두고, 어느 기기에서나 읽고 밑줄 긋는 개인 책장",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "/0608/",
+  "scope": "/0608/",
+  "display": "standalone",
+  "background_color": "#F2F4F7",
+  "theme_color": "#F2F4F7",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
