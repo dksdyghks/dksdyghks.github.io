@@ -4,12 +4,12 @@
 //   The mouse drags over the text to choose it. Either way, two handles then set its ends exactly, and a small bar offers
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
-import { lib, pageItems } from './pdfkit.js?v=66905422d9';
-import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=66905422d9';
-import * as casesMod from './cases.js?v=66905422d9';
-import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=66905422d9';
-import * as lawsMod from './laws.js?v=66905422d9';
-import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=66905422d9';
+import { lib, pageItems } from './pdfkit.js?v=6ee4def458';
+import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=6ee4def458';
+import * as casesMod from './cases.js?v=6ee4def458';
+import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=6ee4def458';
+import * as lawsMod from './laws.js?v=6ee4def458';
+import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=6ee4def458';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
@@ -2110,9 +2110,21 @@ export class Reader {
     if (this.asRaf) return;
     const step = () => {
       const d = this.drag; if (!d || !d.moved) { this.asRaf = 0; return; }
-      const r = this.scroller.getBoundingClientRect(), edge = 56;
+      // A finger choosing down to the last lines on the screen comes to rest near its edge to see where to stop: the
+      // screen is carried on only once it has stayed there a while (0.45 s), slowly at first (a line or two), faster the
+      // longer and the nearer the edge it stays, never racing (it chose the whole rest of a page before); the Pencil
+      // likewise. The mouse goes on at once, as ever, but no faster than about 840 px a second.
+      const touch = d.pointerType !== 'mouse', r = this.scroller.getBoundingClientRect(), edge = touch ? 40 : 56;
+      const depth = d.lastY < r.top + edge ? -(r.top + edge - d.lastY) : d.lastY > r.bottom - edge ? d.lastY - (r.bottom - edge) : 0;
       let v = 0;
-      if (d.lastY < r.top + edge) v = -(r.top + edge - d.lastY) / 3; else if (d.lastY > r.bottom - edge) v = (d.lastY - (r.bottom - edge)) / 3;
+      if (!depth) d.asT = 0;
+      else if (!touch) v = Math.max(-14, Math.min(14, depth / 3));
+      else {
+        const now = performance.now(); if (!d.asT) d.asT = now;
+        const held = now - d.asT - 450;
+        if (held > 0) v = Math.sign(depth) * Math.max(1, Math.min(1, Math.abs(depth) / edge) * Math.min(1, held / 1200) * 9);
+        else { this.asRaf = requestAnimationFrame(step); return; }   // (waiting: keep watching)
+      }
       if (v) { this.scroller.scrollTop += v; if (d.mode === 'mark') { const c = this.caretAt(d.lastX, d.lastY); if (c) { d.cur = c; this.preview(); } } else this.move({ pointerId: d.pid, clientX: d.lastX, clientY: d.lastY, preventDefault() {} }); this.asRaf = requestAnimationFrame(step); }
       else this.asRaf = 0;
     };
@@ -2644,7 +2656,7 @@ export class Reader {
     if (this.rvLoading) return;
     if (!this.rv) {
       this.rvLoading = true;
-      try { const m = await import('./readview.js?v=66905422d9'); if (this.dead) return; this.rv = new m.ReadView(this); }
+      try { const m = await import('./readview.js?v=6ee4def458'); if (this.dead) return; this.rv = new m.ReadView(this); }
       catch (e) { this.o.toast && this.o.toast(unreached({ code: navigator.onLine === false ? 'offline' : 'server' }, '읽기 화면을') || '읽기 화면을 열지 못했어요', 4200); return; }
       finally { this.rvLoading = false; }
     }

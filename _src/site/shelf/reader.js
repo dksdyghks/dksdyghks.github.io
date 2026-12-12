@@ -2110,9 +2110,21 @@ export class Reader {
     if (this.asRaf) return;
     const step = () => {
       const d = this.drag; if (!d || !d.moved) { this.asRaf = 0; return; }
-      const r = this.scroller.getBoundingClientRect(), edge = 56;
+      // A finger choosing down to the last lines on the screen comes to rest near its edge to see where to stop: the
+      // screen is carried on only once it has stayed there a while (0.45 s), slowly at first (a line or two), faster the
+      // longer and the nearer the edge it stays, never racing (it chose the whole rest of a page before); the Pencil
+      // likewise. The mouse goes on at once, as ever, but no faster than about 840 px a second.
+      const touch = d.pointerType !== 'mouse', r = this.scroller.getBoundingClientRect(), edge = touch ? 40 : 56;
+      const depth = d.lastY < r.top + edge ? -(r.top + edge - d.lastY) : d.lastY > r.bottom - edge ? d.lastY - (r.bottom - edge) : 0;
       let v = 0;
-      if (d.lastY < r.top + edge) v = -(r.top + edge - d.lastY) / 3; else if (d.lastY > r.bottom - edge) v = (d.lastY - (r.bottom - edge)) / 3;
+      if (!depth) d.asT = 0;
+      else if (!touch) v = Math.max(-14, Math.min(14, depth / 3));
+      else {
+        const now = performance.now(); if (!d.asT) d.asT = now;
+        const held = now - d.asT - 450;
+        if (held > 0) v = Math.sign(depth) * Math.max(1, Math.min(1, Math.abs(depth) / edge) * Math.min(1, held / 1200) * 9);
+        else { this.asRaf = requestAnimationFrame(step); return; }   // (waiting: keep watching)
+      }
       if (v) { this.scroller.scrollTop += v; if (d.mode === 'mark') { const c = this.caretAt(d.lastX, d.lastY); if (c) { d.cur = c; this.preview(); } } else this.move({ pointerId: d.pid, clientX: d.lastX, clientY: d.lastY, preventDefault() {} }); this.asRaf = requestAnimationFrame(step); }
       else this.asRaf = 0;
     };

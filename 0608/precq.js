@@ -10,9 +10,9 @@
 // as they are needed and kept on this device (until the index is made again), so a search asked again, or offline, is
 // answered at once. (An index made before fmt 2 took its pieces within each word and left the commonest out: it is still
 // read, the old way, until it is made again.)
-import * as store from './store.js?v=66905422d9';
-import { oldArticlesOf, oldLaw, successor } from './laws.js?v=66905422d9';
-import * as terms from './terms.js?v=66905422d9';
+import * as store from './store.js?v=6ee4def458';
+import { oldArticlesOf, oldLaw, successor } from './laws.js?v=6ee4def458';
+import * as terms from './terms.js?v=6ee4def458';
 
 const BASE = new URL('../1502/precq/', import.meta.url);
 const LETTERS = /[^0-9A-Za-zㄱ-ㆎ가-힣㐀-䶿一-鿿\uF900-\uFAFF]+/g;
