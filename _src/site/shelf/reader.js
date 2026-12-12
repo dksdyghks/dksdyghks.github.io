@@ -1367,6 +1367,7 @@ export class Reader {
     const t = this.$('.rd-tools'), box = this.$('.rd-cj'); if (!t || !box) return;
     // (wide: kept clear of the page card at the right, on both sides so it stays centred)
     const ind = this.$('.rd-ind'); t.style.setProperty('--cj-room', 2 * ((ind && ind.offsetWidth) || 0) + 2 * 24 + 'px');
+    const pg = this.$('.rd-tools .rd-tpg'); this.cjTpg = pg ? pg.textContent.length : 0;
     t.classList.remove('cj-tight', 'cj-row'); this.root.classList.remove('cj-row');
     if (box.hidden || !box.clientWidth) { box.classList.remove('more'); return; }
     if (box.scrollWidth > box.clientWidth + 1) {
@@ -1378,12 +1379,14 @@ export class Reader {
   cjWire() {
     const box = this.$('.rd-cj');
     let g = null;
-    const STEP = 10, MOST = 10;
+    const STEP = 10;
     const reset = (d) => { d.el.classList.remove('pull'); d.el.style.removeProperty('--st'); d.el.style.removeProperty('--sy'); };
     box.addEventListener('pointerdown', (e) => {
       const el = e.target.closest('.cj-dot'); if (!el || g || (e.pointerType === 'mouse' && e.button !== 0)) return;
       e.preventDefault();   // (no text chosen, no focus ring from a finger; the page does not move: touch-action none)
-      g = { el, c: el.dataset.c, pid: e.pointerId, x: e.clientX, y: e.clientY, sl: box.scrollLeft, dir: 0, side: false };
+      // (as far as it stretches: to the edge of its own row, at most 10 px each way)
+      const most = Math.max(4, Math.min(10, (el.clientHeight - el.firstElementChild.offsetHeight) / 2));
+      g = { el, c: el.dataset.c, pid: e.pointerId, x: e.clientX, y: e.clientY, sl: box.scrollLeft, dir: 0, side: false, most };
       try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     });
     box.addEventListener('pointermove', (e) => {
@@ -1394,7 +1397,7 @@ export class Reader {
       if (g.side) { if (g.side === true) box.scrollLeft = g.sl - dx; return; }
       g.dir = Math.abs(dy) >= STEP ? Math.sign(dy) : 0;
       const ok = g.dir && !g.el.classList.contains(g.dir < 0 ? 'no-up' : 'no-dn');
-      const st = ok ? Math.min(MOST, Math.abs(dy) - STEP / 2) : 0;
+      const st = ok ? Math.min(g.most, Math.abs(dy) - STEP / 2) : 0;
       g.el.classList.toggle('pull', !!st);
       g.el.style.setProperty('--st', st + 'px'); g.el.style.setProperty('--sy', (g.dir * st / 2) + 'px');
     });
@@ -1440,6 +1443,7 @@ export class Reader {
   cjSettle() {   // the pages have stopped: a mark gone to stays the place only if they rest where it left them
     const a = this.cjAnchor;
     if (a && a.going) { a.going = false; if (Math.abs(this.scroller.scrollTop - a.rest) > 6) this.cjAnchor = null; }   // (taken elsewhere on the way)
+    { const pg = this.$('.rd-tools .rd-tpg'); if (pg && pg.textContent.length !== this.cjTpg) this.cjFit(); }   // (a longer page number: room again)
     this.cjPaint();
   }
   cjPaint() {
@@ -1457,7 +1461,7 @@ export class Reader {
     if (this.undoStack.length > 80) this.undoStack.shift();
     this.paintUndo();
   }
-  paintUndo() { const b = this.$('.rd-tools [data-undo]'); if (b) b.hidden = !this.undoStack.length; }
+  paintUndo() { const b = this.$('.rd-tools [data-undo]'); if (b && b.hidden !== !this.undoStack.length) { b.hidden = !this.undoStack.length; this.cjFit(); } }   // (its coming and going changes the room for the colour dots)
   undo() {
     const e = this.undoStack.pop(); if (!e) return;
     this.unchange(e);

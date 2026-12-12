@@ -449,25 +449,31 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 .rd-cj[hidden] { display: none; }
 .rd-cj::-webkit-scrollbar { display: none; }
 .rd-cj.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); }
-.rd-cj .cj-dot { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 42px; border-radius: 10px; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab; }
+.rd-cj .cj-dot { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 42px; border-radius: 10px; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab;
+  /* (a faint nub above and below: the ways there is more of the colour) */
+  --nu: #FFFFFF47; --nd: #FFFFFF47;
+  background-image: linear-gradient(var(--nu), var(--nu)), linear-gradient(var(--nd), var(--nd)); background-size: 6px 2px; background-repeat: no-repeat; background-position: center 5px, center calc(100% - 5px); }
+.rd-cj .cj-dot::before { content: ""; position: absolute; inset: 0; }   /* (its reach: drawn over the pill's edge in the phone's own row) */
 .rd-cj .cj-dot i { display: block; width: 22px; height: calc(22px + var(--st, 0px)); border-radius: 11px; background: var(--c); transform: translateY(var(--sy, 0px));
   box-shadow: inset 0 0 0 1px #0000001F; transition: height .16s ease, transform .16s ease, opacity .2s; }
 .rd-cj .cj-dot.pull { cursor: grabbing; }
 .rd-cj .cj-dot.pull i { transition: none; }
-/* (a faint nub above and below: the ways there is more of the colour) */
-.rd-cj .cj-dot::before, .rd-cj .cj-dot::after { content: ""; position: absolute; left: 50%; width: 6px; height: 2px; margin-left: -3px; border-radius: 1px; background: #FFFFFF5C; transition: opacity .2s; }
-.rd-cj .cj-dot::before { top: 5px; }
-.rd-cj .cj-dot::after { bottom: 5px; }
-.rd-cj .cj-dot.no-up::before, .rd-cj .cj-dot.no-dn::after, .rd-cj .cj-dot.pull::before, .rd-cj .cj-dot.pull::after { opacity: 0; }
+.rd-cj .cj-dot.no-up, .rd-cj .cj-dot.pull { --nu: transparent; }
+.rd-cj .cj-dot.no-dn, .rd-cj .cj-dot.pull { --nd: transparent; }
 .rd-cj .cj-dot.no-dn { cursor: default; }
-@media (hover: hover) { .rd-cj .cj-dot:hover { background: #FFFFFF12; } }
+@media (hover: hover) { .rd-cj .cj-dot:hover { background-color: #FFFFFF12; } }
 .rd-cj .cj-dot:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
 @media (prefers-reduced-motion: reduce) { .rd-cj .cj-dot i { transition: none; } }
 /* a phone with more colours than fit beside the tools: the dots in a row of their own, over the tools, in the same pill */
 .rd-tools.cj-row { flex-wrap: wrap; justify-content: center; }
-.rd-tools.cj-row .rd-cj { order: -1; flex: 1 0 100%; justify-content: center; margin: -4px 0 2px; background: linear-gradient(#FFFFFF1F, #FFFFFF1F) center bottom / calc(100% - 16px) 1px no-repeat; }
-.rd.cj-row .rd-ret { bottom: calc(var(--safe-b) + 112px); }
-.rd.cj-row .rd-ind { bottom: calc(var(--safe-b) + 122px); }
+.rd-tools.cj-row .rd-cj { order: -1; flex: 1 0 100%; justify-content: center; margin: -4px 0 2px; overflow: visible;
+  background: linear-gradient(#FFFFFF14, #FFFFFF14) center bottom / calc(100% - 24px) 1px no-repeat; }
+/* (that row is lighter than the tools under it: 34 px high, 20 px dots — the reach still 40 × 42, out over the pill's edge) */
+.rd-tools.cj-row .cj-dot { height: 34px; background-position: center 3px, center calc(100% - 3px); }
+.rd-tools.cj-row .cj-dot::before { inset: -8px 0 0; }
+.rd-tools.cj-row .cj-dot i { width: 20px; height: calc(20px + var(--st, 0px)); border-radius: 10px; }
+.rd.cj-row .rd-ret { bottom: calc(var(--safe-b) + 102px); }
+.rd.cj-row .rd-ind { bottom: calc(var(--safe-b) + 112px); }
 .rd-erase { position: absolute; bottom: calc(100% + 8px); right: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 14px; background: var(--navy); box-shadow: 0 8px 28px #0004; min-width: 230px; }
 .rd-erase button { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: 10px; color: #E6EBF2; font-size: 14px; font-weight: 600; text-align: left; }
 .rd-erase button:hover:not(:disabled) { background: #ffffff14; }
@@ -483,6 +489,7 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
   .rd-tools > button span { display: none; }
   .rd-tools > button { padding: 0 10px; }
   .rd-tools { max-width: calc(100% - 20px); }
+  .rd-tools:not(.cj-row) .rd-cj { padding: 0 2px; }   /* (two dots beside the tools at 384) */
   .rd-ind { right: 10px; bottom: calc(var(--safe-b) + 76px); }
   /* one floating thing over the text, not two: the page number joins the tools' pill (the card keeps only − and + where
      they are shown, which is not on touch) */
