@@ -861,3 +861,6 @@ body:has(.sheet.on) .toast.on { translate: -50% 0; }
 .nt-clear { display: flex; justify-content: center; margin: 14px 0 2px; }
 .nt-clear .linkbtn { min-height: 40px; }
 .nt-clear .nt-ask { justify-content: center; max-width: 420px; padding: 8px 10px 8px 16px; border-radius: 18px; background: var(--surface); }
+
+/* reading only unless the Log was opened by its door (12.12, the owner): 글쓰기, 수정·삭제, 쪽지함 and 휴지통 stay out of the page */
+html:not(.own) #new, html:not(.own) .tail-own, html:not(.own) .owner-row .acts { display: none !important; }

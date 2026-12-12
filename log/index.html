@@ -15,9 +15,11 @@
   a = (a || 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '');
   var j = function (u) { return fetch(a + u, { headers: h, cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); };
   window.__LOG = { auth: !!h.authorization, list: j('/api/log') };
-  if (q) { window.__LOG.post = { id: q[1], auth: !!h.authorization, pr: j('/api/log/p/' + q[1]).then(function (d) { return d && d.post || null; }) }; document.documentElement.className = 'lp'; } })();</script>
+  if (q) { window.__LOG.post = { id: q[1], auth: !!h.authorization, pr: j('/api/log/p/' + q[1]).then(function (d) { return d && d.post || null; }) }; document.documentElement.classList.add('lp'); }
+  /* the owner's tools show only when the Log was opened by its door (the trees at the foot of the homepage); this tab only */
+  try { if (sessionStorage.getItem('log:tools') === '1') document.documentElement.classList.add('own'); } catch (e) {} })();</script>
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
-<link rel="stylesheet" href="log.css?v=7c9db63be9">
+<link rel="stylesheet" href="log.css?v=99d4eaa6a0">
 </head>
 <body>
 <header class="top" id="bar"><div class="top-in">
@@ -33,7 +35,7 @@
   <article class="article sk-a sk-p0" aria-busy="true"><span class="vh">불러오는 중</span><header class="a-head"><i class="sk-l h w70"></i><i class="sk-l h w45"></i><i class="sk-l w30 by"></i></header><div class="sk-body"><i class="sk-l"></i><i class="sk-l"></i><i class="sk-l w80"></i><i class="sk-l gap"></i><i class="sk-l"></i><i class="sk-l w60"></i></div></article>
 </main>
 <noscript><p class="wrap">로그를 보려면 자바스크립트를 켜 주세요.</p></noscript>
-<script src="/1502/config.js?v=7c9db63be9"></script>
-<script type="module" src="log.js?v=7c9db63be9"></script>
+<script src="/1502/config.js?v=99d4eaa6a0"></script>
+<script type="module" src="log.js?v=99d4eaa6a0"></script>
 </body>
 </html>

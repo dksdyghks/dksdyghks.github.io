@@ -3041,7 +3041,10 @@ body { margin: 0; }
   'use strict';
   var DOORS = {
     songgong: { len: 6, salt: 'sg-0128-7f3a9c', n: 4000, h: 'b883ddfa1079c250e8a6485c3fe1295b20a943727b649f01faffca22f75a87e6', path: '/psat/', title: '송공' },
-    shelf: { path: '/1502/', title: '연구실 책장', direct: true }   // no PIN here: the 책장 server checks it (locking after 8 misses)
+    shelf: { path: '/1502/', title: '연구실 책장', direct: true },   // no PIN here: the 책장 server checks it (locking after 8 misses)
+    // the Log with its owner's tools (12.12, the owner): three presses on the trees left of the cat. Opened any other way the
+    // Log only reads. The mark lives in this tab alone, and every tool there still asks the Log's own password each time
+    log: { path: '/log/', title: '로그', direct: true, mark: 'log:tools' }
   };
   var ORIGIN = 'https://0128.kr/';
   var onSite = /(^|\.)0128\.kr$|github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
@@ -3136,24 +3139,31 @@ body { margin: 0; }
     var d = DOORS[name];
     if (!onSite) { window.open(ORIGIN + d.path, '_blank', 'noopener'); return; }   // the claude.ai mirror links to the site
     // each app opens as its own page, so adding it to the home screen (or installing it) gives the app itself, not this page
+    if (d.mark) { try { window.sessionStorage.setItem(d.mark, '1'); } catch (e) { /* ignore */ } }
     location.assign(d.path);
   }
 
   function door(el, name) {
-    var times = [];
+    var times = [], which = null;
     el.addEventListener('mousedown', function (e) { if (e.detail > 1) e.preventDefault(); });   // no text selection on a triple press
-    el.addEventListener('click', function () {
-      var now = Date.now();
+    el.addEventListener('click', function (e) {
+      var now = Date.now(), n = typeof name === 'function' ? name(e, el) : name;
+      if (n !== which) { which = n; times = []; }   // (three presses on the same door)
       times = times.filter(function (t) { return now - t < 1200; }); times.push(now);
-      if (times.length >= 3) { times = []; if (DOORS[name].direct || isOpen(name)) openApp(name, el); else askPin(name, el); }
+      if (times.length >= 3) { times = []; if (DOORS[n].direct || isOpen(n)) openApp(n, el); else askPin(n, el); }
     });
+  }
+  // the drawing at the foot: the trees left of the cat (the left third of its 210-wide picture) are the Log's door, the rest 책장's
+  function footDoor(e, el) {
+    var r = el.getBoundingClientRect();
+    return r.width && (e.clientX - r.left) / r.width < 72 / 210 ? 'log' : 'shelf';
   }
   function wire() {
     Array.prototype.forEach.call(document.querySelectorAll('svg.flag'), function (el) { door(el, 'songgong'); });
-    Array.prototype.forEach.call(document.querySelectorAll('.view .foot-art'), function (el) { door(el, 'shelf'); });
+    Array.prototype.forEach.call(document.querySelectorAll('.view .foot-art'), function (el) { door(el, footDoor); });
     var h = location.hash.slice(1);
     // an older bookmark or home-screen icon that points at the app on this page (#songgong) still leads into the app
-    if (DOORS[h]) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ } if (isOpen(h)) openApp(h); else askPin(h, null); }
+    if (DOORS[h] && !DOORS[h].mark) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ } if (isOpen(h)) openApp(h); else askPin(h, null); }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
 })();
