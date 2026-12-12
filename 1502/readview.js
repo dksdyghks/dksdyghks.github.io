@@ -11,7 +11,7 @@
 // Pretendard, the shelf's own face, is the text's: on a screen its even strokes stay whole at every size and density (a
 // Myeongjo's hairlines thin out on a 1.25× Windows screen and under 종이색's warm paper), it holds every Hangul syllable and
 // is already loaded — the serif the homepage uses is cut to the letters the homepage shows.
-import { lib, pageItems } from './pdfkit.js?v=ed7b4a6326';
+import { lib, pageItems } from './pdfkit.js?v=7d70f626fd';
 
 const SIZES = [0.88, 1, 1.12, 1.26, 1.42];   // × the base size (CSS: 17 px on a phone, 19 px wider)
 const LEADS = [1.62, 1.8, 1.98];

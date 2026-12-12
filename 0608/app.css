@@ -437,6 +437,30 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 @media (hover: hover) { .rd.scrolling .rd-tools:hover, .rd.scrolling .rd-ind:hover { opacity: 1; } }
 .rd-tools > button.on { background: var(--gold); color: var(--navy); }
 .rd-tools > button.rd-tpg { display: none; }   /* (the page number, in the pill on phones only) */
+/* ▲ ● ▼ for each highlighter colour in the paper, beside 넘겨 보기: a strip that scrolls sideways when the pill is full
+   (the tools' labels go first, then the colours scroll); the pill keeps clear of the page card at its right */
+.rd-tools { max-width: max(calc(100% - var(--cj-room, 340px)), 400px); }
+.rd-tools > button { flex: none; }
+.rd-tools.cj-tight > button span { display: none; }
+.rd-tools.cj-tight > button { padding: 0 10px; }
+.rd-cj { display: flex; align-items: center; flex: 0 1 auto; min-width: 0; margin: -4px 0; padding: 0 5px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
+  background: linear-gradient(#FFFFFF24, #FFFFFF24) left center / 1px 18px no-repeat, linear-gradient(#FFFFFF24, #FFFFFF24) right center / 1px 18px no-repeat; }
+.rd-cj[hidden] { display: none; }
+.rd-cj::-webkit-scrollbar { display: none; }
+.rd-cj.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); }
+.rd-cj { scroll-snap-type: x proximity; scroll-padding: 0 5px; }
+.rd-cj .cj { display: flex; align-items: center; flex: none; scroll-snap-align: start; }
+.rd-cj .cj + .cj { margin-left: 4px; }
+.rd-cj button { position: relative; flex: none; display: grid; place-items: center; height: 42px; color: #D3DAE4; }
+.rd-cj button::before { content: ""; position: absolute; inset: 4px 0; border-radius: 9px; }
+.rd-cj [data-cj] { width: 32px; }
+.rd-cj .tri { position: relative; width: 10px; height: 10px; fill: currentColor; stroke: currentColor; stroke-width: 1.4; }
+.rd-cj [data-cj="down"] .tri { transform: rotate(180deg); }
+.rd-cj [data-cj]:disabled { opacity: .26; cursor: default; }
+.rd-cj .cj-dot { width: 16px; cursor: default; }
+.rd-cj .cj-dot i { position: relative; display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+@media (hover: hover) { .rd-cj [data-cj]:hover:not(:disabled) { color: #fff; } .rd-cj [data-cj]:hover:not(:disabled)::before { background: #FFFFFF17; } }
+.rd-cj [data-cj]:active:not(:disabled)::before { background: #FFFFFF24; }
 .rd-erase { position: absolute; bottom: calc(100% + 8px); right: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 14px; background: var(--navy); box-shadow: 0 8px 28px #0004; min-width: 230px; }
 .rd-erase button { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: 10px; color: #E6EBF2; font-size: 14px; font-weight: 600; text-align: left; }
 .rd-erase button:hover:not(:disabled) { background: #ffffff14; }
@@ -451,6 +475,10 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 @media (max-width: 640px) {
   .rd-tools > button span { display: none; }
   .rd-tools > button { padding: 0 10px; }
+  .rd-tools { max-width: calc(100% - 20px); }
+  /* (a phone: the tools a little narrower, so one colour's ▲ ● ▼ shows whole beside them; the rest scroll sideways) */
+  .rd-cj { padding: 0 3px; scroll-padding: 0 3px; }
+  .rd-cj .cj-dot { width: 14px; }
   .rd-ind { right: 10px; bottom: calc(var(--safe-b) + 76px); }
   /* one floating thing over the text, not two: the page number joins the tools' pill (the card keeps only − and + where
      they are shown, which is not on touch) */
@@ -982,6 +1010,14 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .rd-tabs .x { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 7px; opacity: 0; color: var(--muted); }
 .rd-tabs .x svg { width: 14px; height: 14px; }
 .rd-tabs button.on .x { opacity: .75; }
+/* a tab dragged to another place: lifted a little, the others sliding aside */
+.rd-tabs button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.rd-tabs.dragging button.shift { transition: transform .18s cubic-bezier(.2, .7, .3, 1); }
+.rd-tabs button.lift { position: relative; z-index: 2; background: var(--card); color: var(--ink); box-shadow: 0 3px 10px -4px #0F1A2B66, inset 0 0 0 1px var(--rule); cursor: grabbing; }
+.rd-tabs button.lift .x { opacity: 0; }
+.rd-tabs button.settle { transition: transform .15s ease; }
+@media (prefers-color-scheme: dark) { .rd-tabs button.lift { box-shadow: 0 3px 12px -4px #000C, inset 0 0 0 1px var(--rule); } }
+@media (prefers-reduced-motion: reduce) { .rd-tabs.dragging button.shift, .rd-tabs button.settle { transition: none; } }
 @media (hover: hover) { .rd-tabs button:hover { background: var(--chip); } .rd-tabs button:hover .x { opacity: .75; } .rd-tabs .x:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); opacity: 1; } }
 .rd-tabcount { flex: none; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 8px; font-size: 13px; font-weight: 700; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink-2); }
 .tabs-btn { display: inline-flex; align-items: center; gap: 9px; height: 40px; padding: 0 12px 0 10px; border-radius: 12px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); background: var(--card);
@@ -1773,6 +1809,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .rd-acts .ib, .rd-top .ib:not(.rd-back) { width: 44px; height: 44px; }
   .rd-back { height: 44px; white-space: nowrap; }
   .rd-tools > button { min-width: 44px; justify-content: center; }
+  @media (max-width: 640px) { .rd-tools:has(.rd-cj:not([hidden])) > button:not(.rd-tpg) { min-width: 40px; padding: 0 9px; } }
   .rd-tools > button::after { content: ""; position: absolute; inset: -5px 0; }
   .rd-pg, .rd-zoom { position: relative; }
   .rd-pg::after, .rd-zoom::after { content: ""; position: absolute; inset: -5px 0; }

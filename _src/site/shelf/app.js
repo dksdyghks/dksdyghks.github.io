@@ -1073,6 +1073,15 @@ function addTab(id) {
   saveTabs();
   return t;
 }
+// the tabs in the order the owner dragged them to (kept on this device as the tabs are; the least recently used still goes first
+// when there are too many — by when it was last looked at, not by where it stands)
+function moveTabs(ids) {
+  const by = new Map(S.tabs.map((t) => [t.id, t]));
+  const next = ids.map((id) => by.get(id)).filter(Boolean);
+  for (const t of S.tabs) if (!next.includes(t)) next.push(t);
+  S.tabs = next; saveTabs();
+  readerTabsSig = JSON.stringify(tabInfo());
+}
 function switchTab(id) { if (id && id !== S.readerId) openFile(id, { tab: true, replace: true }); }
 function closeTab(id) {
   const i = S.tabs.findIndex((x) => x.id === id);
@@ -4851,6 +4860,7 @@ async function openFile(id, at = {}) {
       onTab: (t) => switchTab(t),
       onTabClose: (t) => closeTab(t),
       onTabList: () => tabsSheet(),
+      onTabMove: (ids) => moveTabs(ids),
       prefs: S.prefs,
       onClose: () => history.back(),
       onMarks: (list) => saveMarks(id, list),
