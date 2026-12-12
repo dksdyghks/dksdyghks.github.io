@@ -758,6 +758,90 @@ CSS += (f'\n:root {{ --hero-photo: url("/img/{_HERO["w"]}"); }}\n@media (max-wid
         f'@media {_XQ} {{ :root {{ --hero-x: "/img/{_HERO["x"]}"; --hero-xa: "/img/{_HERO["xa"]}"; }}\n'
         f'  :root.hero-x {{ --hero-photo: url("/img/{_HERO["x"]}"); }} :root.hero-xa {{ --hero-photo: url("/img/{_HERO["xa"]}"); }} }}\n')
 JS = Path('/home/user/yohan-ahn/script.js').read_text() + '\n' + Path('/home/user/yohan-ahn/doors.js').read_text()
+# ---- minify (comments and indentation out; every string, regular expression and line break kept)
+_JS_KW = {'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await'}
+def mini_js(src):
+    """The script without its comments and with each line's indentation and trailing spaces taken out. A string, a template
+    and a regular expression are copied as they are; a comment that held a line break leaves one, so no statement runs into
+    the next; runs of spaces between tokens become one."""
+    out, i, n, last = [], 0, len(src), ''   # last: the last significant token, to tell a regular expression from a division
+    def regex_ok():
+        if not last: return True
+        if re.match(r'[A-Za-z_$][\w$]*$', last): return last in _JS_KW
+        if re.match(r'[\d.]', last) or last in (')', ']', '}'): return False   # ('}': a block's end before a division never happens in these files)
+        return True
+    while i < n:
+        c = src[i]
+        if c in '\'"`':
+            j = i + 1
+            while j < n and src[j] != c:
+                if src[j] == '\\': j += 1
+                elif c == '`' and src[j] == '$' and j + 1 < n and src[j + 1] == '{': raise ValueError('template with ${} not handled')
+                elif c != '`' and src[j] == '\n': raise ValueError('unclosed string at %d' % i)
+                j += 1
+            out.append(src[i:j + 1]); last = 'str'; i = j + 1; continue
+        if src.startswith('//', i):
+            j = src.find('\n', i); j = n if j < 0 else j; i = j; continue
+        if src.startswith('/*', i):
+            j = src.find('*/', i + 2); assert j >= 0
+            out.append('\n' if '\n' in src[i:j] else ' '); i = j + 2; continue
+        if c == '/' and regex_ok():
+            j, cls = i + 1, False
+            while True:
+                d = src[j]
+                if d == '\\': j += 2; continue
+                if d == '\n': raise ValueError('regex runs over a line at %d' % i)
+                if d == '[': cls = True
+                elif d == ']': cls = False
+                elif d == '/' and not cls: break
+                j += 1
+            j += 1
+            while j < n and re.match(r'[a-z]', src[j]): j += 1
+            out.append(src[i:j]); last = 're'; i = j; continue
+        if c in ' \t\r\n':
+            j = i
+            while j < n and src[j] in ' \t\r\n': j += 1
+            out.append('\n' if '\n' in src[i:j] else ' '); i = j; continue
+        m = re.compile(r'[A-Za-z_$][\w$]*|\d[\w.]*|.').match(src, i)
+        out.append(m.group(0)); last = m.group(0); i = m.end()
+    s = ''.join(out)
+    s = re.sub(r'[ \t]*\n[ \t\n]*', '\n', s)   # (a line break with the spaces around it, and empty lines: one line break)
+    return s.strip() + '\n'
+def mini_css(src):
+    """The style sheet without its comments, its indentation and its empty lines (strings and every line break kept)."""
+    out, i, n = [], 0, len(src)
+    while i < n:
+        c = src[i]
+        if c in '\'"':
+            j = i + 1
+            while j < n and src[j] != c:
+                if src[j] == '\\': j += 1
+                j += 1
+            out.append(src[i:j + 1]); i = j + 1; continue
+        if src.startswith('/*', i):
+            j = src.find('*/', i + 2); assert j >= 0
+            out.append(' '); i = j + 2; continue
+        if c in ' \t\r\n':
+            j = i
+            while j < n and src[j] in ' \t\r\n': j += 1
+            out.append('\n' if '\n' in src[i:j] else ' '); i = j; continue
+        out.append(c); i += 1
+    s = ''.join(out)
+    s = re.sub(r' ?\n[ \n]*', '\n', s)   # (outside strings only: a string holds no line break)
+    return s.strip() + '\n'
+def _js_ok(js):
+    """node --check on the shrunk script (where node is at hand): the page takes it only if it parses."""
+    import shutil, subprocess, tempfile
+    if not shutil.which('node'): return True
+    with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as f: f.write(js)
+    try: return subprocess.run(['node', '--check', f.name], capture_output=True).returncode == 0
+    finally: Path(f.name).unlink()
+# the homepage's own copies, shrunk (the sources keep their comments; the display faces are still cut from the full page)
+try:
+    JS_MIN, CSS_MIN = mini_js(JS), mini_css(CSS)
+    if not _js_ok(JS_MIN): raise ValueError('the shrunk script does not parse')
+except Exception as err:
+    print('WARNING: script and style not shrunk:', err); JS_MIN, CSS_MIN = JS, CSS
 PRECONNECT = ('<link rel="preconnect" href="https://fonts.googleapis.com">\n'
               '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n')
 FONT_SIG = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kaushan+Script&family=Nanum+Brush+Script&text=%EC%95%88%EC%9A%94%ED%99%98Yohan%20Ahn&display=block">\n'
@@ -787,6 +871,8 @@ def keep_compounds(html):
 
 
 BODY = keep_compounds(view('ko')) + '\n' + keep_compounds(view('en')) + '\n' + CATWALK + PEEK + f'\n<script>\n{JS}</script>\n'
+assert BODY.count(f'<script>\n{JS}</script>') == 1
+BODY_MIN = BODY.replace(f'<script>\n{JS}</script>', f'<script>\n{JS_MIN}</script>')
 
 import json as _json
 LD = {
@@ -851,10 +937,20 @@ try:  # the display faces, cut to the letters this page sets in them and served 
 except ImportError as err:
     print('WARNING: homepage fonts not cut (pip install fonttools brotli); falling back to Google Fonts:', err)
     HOME_FONT_CSS, HEAD_FONTS = '', PRECONNECT + FONT_PRETENDARD + FONT_SIG + FONT_SERIF
+# The hero's photo is asked for at once, at high priority, before the style sheets are read (it is a CSS background, which a
+# browser otherwise finds only once it has laid the page out, and then fetches at low priority). The choice is the one the
+# style sheet makes, so no browser fetches a cut it will not paint: the AVIF only where `image-set()` with `type()` is read
+# (and then, by the <link>'s type, only by a browser that decodes AVIF; one that does not paints the JPEG, unfetched here),
+# else the JPEG the plain `url()` names (Safari 16.4-16.6 decodes AVIF but does not read `type()`, and paints the JPEG);
+# the phone's cut or the wide one by the same media query.
+HERO_PRELOAD = ('<script>(function(d){try{var a=window.CSS&&CSS.supports&&CSS.supports("background-image",\'image-set(url("a.avif") type("image/avif"))\');'
+                f'[["(max-width: 760.98px)",a?"/img/{_HERO["sa"]}":"/img/{_HERO["s"]}"],["not all and (max-width: 760.98px)",a?"/img/{_HERO["wa"]}":"/img/{_HERO["w"]}"]]'
+                '.forEach(function(x){var l=d.createElement("link");l.rel="preload";l.as="image";if(a)l.type="image/avif";l.media=x[0];'
+                'l.setAttribute("fetchpriority","high");l.href=x[1];d.head.appendChild(l)})}catch(e){}})(document)</script>\n')
 page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
-        + HEAD_META + HEAD_FONTS +
-        f'<style>\n{HOME_FONT_CSS}{CSS}\nbody {{ margin: 0; }}\n[hidden] {{ display: none !important; }}\n</style>\n</head>\n<body>\n' + BODY + '</body>\n</html>\n')
+        + HERO_PRELOAD + HEAD_META + HEAD_FONTS +
+        f'<style>\n{HOME_FONT_CSS}{CSS_MIN}\nbody {{ margin: 0; }}\n[hidden] {{ display: none !important; }}\n</style>\n</head>\n<body>\n' + BODY_MIN + '</body>\n</html>\n')
 # (its own addresses made absolute: the language switch moves the page between / and /ko/ without loading it again, and a
 # picture or icon fetched after that would otherwise be looked for under /ko/)
 ABS = lambda h: re.sub(r'\b(src|href|data-sleep|data-night|data-night-sleep|data-art|data-art-night)="(?![a-z][a-z0-9+.-]*:|/|#)([^"]+)"', r'\1="/\2"', h)

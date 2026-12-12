@@ -5,6 +5,140 @@
   var onSite = /(^|\.)0128\.kr$|github\.io$/.test(location.hostname);
   var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  // The line fitting further down (the titles and meta lines, the Welcome's spacing) measures the page as it sets it, which
+  // takes a phone a second or more. It is done once the fonts are in (or after 3 s without them, and again when they come),
+  // a part at a time (a section's heading, one row of a list, one paragraph of the Welcome), the parts on the screen at once
+  // and the rest nearest the screen first, and between two turns the page answers a touch. What is about to be shown (a
+  // section jumped to, the other language) is fitted first, before it is seen. A font that comes later has the page shown
+  // fitted again. Each part comes out the same however and whenever it is fitted.
+  var fitq = (function () {
+    var groups = [], q = [], open = false, busy = false, lastScroll = 0, aim = null, aimUntil = 0, hashTarget = null, watchers = [], fonts = document.fonts;
+    // (between two turns the page draws a frame and answers a touch: the next turn is asked for from a frame, and runs just
+    // after it; a tab not shown draws no frame, and a timer stands in)
+    var post = window.scheduler && typeof window.scheduler.yield === 'function' ? function (f) { window.scheduler.yield().then(f); }
+      : window.MessageChannel ? (function () {
+          var ch = new MessageChannel(), fs = []; ch.port1.onmessage = function () { var f = fs.shift(); if (f) f(); };
+          return function (f) { fs.push(f); ch.port2.postMessage(0); };
+        })()
+      : function (f) { setTimeout(f, 0); };
+    function next(f) {
+      var done = false, go = function () { if (!done) { done = true; f(); } };
+      if (window.requestAnimationFrame) requestAnimationFrame(function () { post(go); });
+      setTimeout(go, 100);
+    }
+    var never = function () { return false; };
+    function rect(el) { var r = el.getBoundingClientRect(); return r.width || r.height ? r : null; }
+    function drop(e) { var i = q.indexOf(e); if (i >= 0) q.splice(i, 1); }
+    function add(el, g) {
+      for (var i = 0; i < q.length; i++) if (q[i].el === el) { q[i].task = g.make(el); return; }  // (begun again from the start)
+      q.push({ el: el, g: g, task: g.make(el) });
+    }
+    function hide(e) { drop(e); unlock(e); if (!e.g.width(e.g.box)) e.g.w = 0; }  // (in the language not shown: fitted when it is)
+    function one(e, over) { if (e.task(over)) { drop(e); unlock(e); } for (var i = 0; i < watchers.length; i++) watchers[i](); }
+    // (a part above the screen, fitted over several turns: it keeps the height it had until it is done, so the page above what
+    // is read changes once, not at every turn)
+    function lock(e) { if (e.lk) return; var s = e.el.style; e.lk = [s.height, s.overflow]; s.height = getComputedStyle(e.el).height; s.overflow = 'clip'; }
+    function unlock(e) { if (!e.lk) return; var s = e.el.style; s.height = e.lk[0]; s.overflow = e.lk[1]; e.lk = null; }
+    // (a part above the screen: the page is moved by as much as the part grew or shrank, so what is read stays in its place;
+    // where the browser has kept the place itself, the part's foot has not moved on the screen and nothing more is done)
+    function above(e, over) {
+      var b0 = e.el.getBoundingClientRect().bottom; lock(e); one(e, over);
+      var d = e.el.getBoundingClientRect().bottom - b0 + carry;
+      if (Math.abs(d) >= 0.05) {
+        var sb = root.style.scrollBehavior; root.style.scrollBehavior = 'auto'; window.scrollBy(0, d); root.style.scrollBehavior = sb;
+        carry = e.el.getBoundingClientRect().bottom - b0;  // (the scroll goes by whole device pixels: what is left over is made up next time)
+      } else carry = d;
+    }
+    var carry = 0;
+    // (a jump on its way: until the page has come to rest, only what lies below where it lands, out of sight there, is fitted,
+    // so nothing moves the place it is going to)
+    function aiming() {
+      if (aim && Date.now() > aimUntil && Date.now() - lastScroll > 300) aim = null;
+      return aim ? aim.getBoundingClientRect().top + window.innerHeight * 1.25 : null;
+    }
+    // the parts in [from, to) (on the screen's scale) fitted now, whole, from the top down (a part fitted moves those below it)
+    function band(from, to) {
+      q.slice().sort(function (a, b) { return a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1; }).forEach(function (e) {
+        if (q.indexOf(e) < 0) return;
+        var r = rect(e.el); if (!r) { hide(e); return; }
+        if (r.bottom > from() && r.top < to()) one(e, never);
+      });
+    }
+    function onScreen() { var lim = aiming(); if (lim === null) band(function () { return 0; }, function () { return window.innerHeight; }); }
+    function pump() {
+      busy = false;
+      if (!open || !q.length) return;
+      onScreen();
+      // (a turn: what fits in 12 ms, one step at the least, the parts nearest the screen first; a part above the screen waits
+      // until the page is at rest)
+      var t0 = performance.now(), ms = document.hidden ? 50 : 12, over = function () { return performance.now() - t0 > ms; };
+      var lim = aiming(), rest = lim === null && Date.now() - lastScroll > 300;
+      while (q.length && !over()) {
+        var vh = window.innerHeight, best = null, bd = Infinity, up = false;
+        for (var i = 0; i < q.length; i++) {
+          var r = rect(q[i].el); if (!r) { hide(q[i]); i--; continue; }
+          if (lim !== null && r.top < lim) continue;
+          var isUp = r.bottom <= 0, d = r.top >= vh ? r.top - vh : isUp ? 2 * -r.bottom : 0;
+          if (isUp && !rest) continue;
+          if (d < bd) { bd = d; best = q[i]; up = isUp; }
+        }
+        if (!best) break;
+        if (up) above(best, over); else one(best, bd ? over : never);
+      }
+      if (q.length) { busy = true; next(pump); }
+    }
+    function kick() { if (open && !busy && q.length) { busy = true; next(pump); } }
+    function refresh(g, force) {
+      var w = g.width(g.box);
+      if (!w) { if (force) g.w = 0; return; }
+      if (!force && w === g.w) return;
+      g.w = w; g.parts(g.box).forEach(function (el) { add(el, g); });
+    }
+    function all(force) { groups.forEach(function (g) { refresh(g, force); }); }
+    // what will stand on the screen with `el` at `at` px from its top: fitted now
+    function landing(el, at) {
+      band(function () { return el.getBoundingClientRect().top - at - window.innerHeight / 4; }, function () { return el.getBoundingClientRect().top - at + window.innerHeight * 1.1; });
+    }
+    function start() {
+      if (open) return;
+      open = true; mark(); all(true);
+      if (hashTarget) { landing(hashTarget, 0); aim = hashTarget; aimUntil = Date.now() + 1500; }
+      onScreen(); kick();
+    }
+    function again() { if (open) { mark(); all(true); onScreen(); kick(); } }
+    // (the fonts in when the page was last fitted: a round of loading that brings no new one, as a browser may run when the
+    // page is drawn at another size, changes nothing)
+    var had = {};
+    function key(f) { return [f.family, f.weight, f.style, f.stretch, f.unicodeRange].join('|'); }
+    function mark() { if (fonts && fonts.forEach) fonts.forEach(function (f) { if (f.status === 'loaded') had[key(f)] = 1; }); }
+    if (fonts && fonts.ready) {
+      fonts.ready.then(function () { if (open) again(); else start(); });
+      setTimeout(start, 3000);  // (fonts slow to come: fitted with what there is, and again when they are in)
+    } else setTimeout(start, 0);
+    // (a font come later, the other language's: the page shown fitted again)
+    if (fonts && fonts.addEventListener) fonts.addEventListener('loadingdone', function (e) {
+      var fs = e.fontfaces;
+      if (!fs) { again(); return; }
+      for (var i = 0; i < fs.length; i++) if (!had[key(fs[i])]) { again(); return; }
+    });
+    window.addEventListener('scroll', function () { lastScroll = Math.max(lastScroll, Date.now()); }, { passive: true });
+    return {
+      // a set of parts: box, its width now (0 while hidden), its parts, and for each part a task: task(over) does its next
+      // steps until over() says the turn is up, and returns true once the part is done
+      group: function (box, width, parts, make) { groups.push({ box: box, width: width, parts: parts, make: make, w: 0 }); },
+      // a box whose width may have changed (a ResizeObserver)
+      resized: function () { if (!open) return; all(false); onScreen(); kick(); },
+      // the other language just shown, to be set with `el` at `at` px from the screen's top: what will be on the screen is
+      // fitted now, the rest after (what lies above it keeps the place, see above())
+      shown: function (el, at) { if (!open) return; all(false); if (el) landing(el, at); kick(); },
+      // a jump to a section: the screen it lands on fitted now, and nothing above it until the page is at rest there
+      jump: function (el) { if (!open || !el) return; landing(el, 0); aim = el; aimUntil = Date.now() + 700; kick(); },
+      hash: function (el) { hashTarget = el; },
+      // f() after each step of fitting (the page's layout may have changed)
+      after: function (f) { watchers.push(f); }
+    };
+  })();
+
   // Language: ?lang= in the link, then a section link (#en-…; an old Korean section link, #papers, opens in Korean); else English
   // (12.11, the owner: 0128.kr is the English homepage, for everyone; the Korean page is 0128.kr/ko/, and the older
   // 0128.kr/?lang=ko still opens it)
@@ -101,6 +235,12 @@
     if (!io) return;
     view.querySelectorAll('.rv:not(.in)').forEach(function (r) { if (r.getBoundingClientRect().top < window.innerHeight) show(r, false); });
   }
+
+  // (a link to a part of the page: the screen it lands on is fitted first, so it lands where it stays)
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest && e.target.closest('a[href^="#"]'), id = a && a.getAttribute('href').slice(1);
+    if (id) { var t = null; try { t = document.getElementById(decodeURIComponent(id)); } catch (er) { t = document.getElementById(id); } if (t) fitq.jump(t); }
+  }, true);
 
   // Contents: highlight the section in view. A clicked link stays highlighted until the scroll settles.
   var spies = Object.keys(views).map(function (k) {
@@ -244,6 +384,9 @@
     // the other language's parts are shown at once (no rise), so the switch never lands on blank space
     if (io) view.querySelectorAll('.rv:not(.in)').forEach(function (r) { show(r, true); });
     var blocks = view.querySelectorAll(BLOCKS), twin = blocks[at.i] || blocks[blocks.length - 1];  // (read past the English page's end: its last item)
+    // (the lines of what will stand on the screen with the entry fitted now, before it is seen; the rest of the page
+    // follows, a part at a time, what lies above keeping the entry in its place)
+    if (twin) fitq.shown(twin, at.top);
     var prev = root.style.scrollBehavior;
     root.style.scrollBehavior = 'auto';
     if (twin) window.scrollTo(0, twin.getBoundingClientRect().top + window.scrollY - at.top);
@@ -268,6 +411,7 @@
   }
   document.querySelectorAll('.top-fab').forEach(function (b) {
     b.addEventListener('click', function () {
+      fitq.jump(visibleView());  // (the top of the page fitted before it is reached)
       if (!calm) launch(b);
       window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
       var h = visibleView().querySelector('.name');  // keyboard and screen-reader users land at the top too
@@ -306,15 +450,25 @@
     });
   }
   function tabApply() {
+    if (tab.warm) tab.warm();
     if (tab.waving) return;
     var away = document.hidden, key = isNight() ? (away ? 'data-night-sleep' : 'data-night') : (away ? 'data-sleep' : 'data-day');
     tabSet(function (l) { return l.getAttribute(key) || l.getAttribute('data-day'); });
   }
   if (tab.icons.length) {
-    tab.icons.forEach(function (l) {
-      l.setAttribute('data-day', l.getAttribute('href'));
-      ['data-sleep', 'data-night', 'data-night-sleep', 'data-art', 'data-art-night'].forEach(function (a) { if (l.getAttribute(a)) (new Image()).src = l.getAttribute(a); });
-    });
+    tab.icons.forEach(function (l) { l.setAttribute('data-day', l.getAttribute('href')); });
+    // (the icon's other faces are fetched once the page has loaded and is idle, not while it is loading, so each is at hand
+    // before it is shown: the sleeping one, and the night's two once it is night; the waving cat's, only when it waves)
+    var ready = false, warmed = {};
+    tab.warm = function () {
+      if (!ready) return;
+      ['data-sleep'].concat(isNight() ? ['data-night', 'data-night-sleep'] : []).forEach(function (a) {
+        if (warmed[a]) return; warmed[a] = true;
+        tab.icons.forEach(function (l) { if (l.getAttribute(a)) (new Image()).src = l.getAttribute(a); });
+      });
+    };
+    var idle = function () { setTimeout(function () { var go = function () { ready = true; tab.warm(); }; if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else go(); }, 1500); };
+    if (document.readyState === 'complete') idle(); else window.addEventListener('load', idle, { once: true });
     document.addEventListener('visibilitychange', tabApply);
     setInterval(tabApply, 60000);
     tabApply();
@@ -403,12 +557,16 @@
       while (flakes.length < n) flakes.push(mk(true));
       flakes.length = n;
     }
+    // (where the night bands stand on the screen is measured again only when the page has scrolled, been resized or changed
+    // its layout, not at every frame)
+    var bands = null, stale = function () { bands = null; };
     function frame(now) {
       if (!run) return;
       var dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now; t += dt;
       var wind = Math.sin(t * 0.07) * 9 + Math.sin(t * 0.023 + 1) * 6;
-      var dy = window.scrollY - sy; sy = window.scrollY; if (Math.abs(dy) > 400) dy = 0;
-      var dark = isDark(), bands = nights.map(function (n) { var r = n.getBoundingClientRect(); return [r.top, r.bottom]; });
+      var dy = window.scrollY - sy; sy = window.scrollY; if (dy) bands = null; if (Math.abs(dy) > 400) dy = 0;
+      if (!bands) bands = nights.map(function (n) { var r = n.getBoundingClientRect(); return [r.top, r.bottom]; });
+      var dark = isDark();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       for (var i = 0; i < flakes.length; i++) {
         var f = flakes[i];
@@ -427,11 +585,18 @@
     function toggle() {
       var on = (!views.en.hidden || !views.ko.hidden) && document.visibilityState !== 'hidden';
       cv.style.display = on ? '' : 'none';
-      if (on && !run) { run = true; last = 0; sy = window.scrollY; requestAnimationFrame(frame); } else if (!on) run = false;
+      if (on && !run) { run = true; last = 0; sy = window.scrollY; bands = null; requestAnimationFrame(frame); } else if (!on) run = false;
     }
-    size(); window.addEventListener('resize', size);
+    size(); window.addEventListener('resize', function () { size(); stale(); });
     document.addEventListener('visibilitychange', toggle);
-    if (window.MutationObserver) [views.en, views.ko].forEach(function (v) { new MutationObserver(toggle).observe(v, { attributes: true, attributeFilter: ['hidden'] }); });
+    if (window.MutationObserver) {
+      [views.en, views.ko].forEach(function (v) { new MutationObserver(function () { stale(); toggle(); }).observe(v, { attributes: true, attributeFilter: ['hidden'] }); });
+    }
+    fitq.after(stale);  // (lines fitted)
+    if (window.ResizeObserver) { var bro = new ResizeObserver(stale); [document.body].concat(nights).forEach(function (n) { bro.observe(n); }); }
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', stale);
+    window.addEventListener('scroll', stale, { passive: true });
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', stale);
     toggle();
   })();
 
@@ -640,6 +805,7 @@
       } else if (target && !shown.contains(target)) target = null;
     }
     if (target) {
+      fitq.hash(target);  // (the screen it opens on is fitted first)
       showNow(target); requestAnimationFrame(function () { target.scrollIntoView(); revealInView(visibleView()); });
       // (the page still settles after the first frame: the fonts come in and the lines above are set again, and the section
       // drifts away from the top. It is brought back each time, until the reader scrolls on their own)
@@ -788,7 +954,6 @@
       if (lonely(lines(el, sd))) { c.n.data = before; glued.pop(); }
     }
     function unglue(box) { glued = glued.filter(function (g) { if (box.contains(g[0])) { g[0].data = g[1]; return false; } return true; }); }
-    var widths = new WeakMap();
     // a separator dot never ends a line: where the item after it has gone down to the next line, the dot is made clear
     // (it keeps its width, so nothing moves)
     function seps(by) {
@@ -832,7 +997,10 @@
       made = made.filter(function (m) { if (!box.contains(m[0])) return true; undo(m); return false; });
       box.querySelectorAll('.dot.eol').forEach(function (d) { d.classList.remove('eol'); });
     }
-    function brk(el, maxK, keep) {
+    // (brk measures a line many times over; as a generator it can stop between two of its measurings, so a phone answers a
+    // touch meanwhile: brkSteps yields after each plan and each length measured, and brk() is it run to its end)
+    function brk(el, maxK, keep) { var g = brkSteps(el, maxK, keep); while (!g.next().done); }
+    function* brkSteps(el, maxK, keep) {
       var ls0 = keep ? el.style.letterSpacing : ''; el.style.letterSpacing = ls0;  // (a title keeps what the fitter set)
       if (!el.offsetParent || !/^(block|list-item|flow-root)$/.test(getComputedStyle(el).display)) return;
       var n0 = lines(el).length; if (n0 < 2) return;
@@ -869,14 +1037,20 @@
       var one = function () { var k0 = el.getAttribute('style') || '', rg = document.createRange(); el.style.width = 'max-content'; el.style.maxWidth = 'none'; el.style.flex = 'none';
         rg.selectNodeContents(el); var w = rg.getBoundingClientRect().width; el.setAttribute('style', k0); return w; };
       // (not the settings that only stand where they save a line)
-      var wl = vars.map(function (v) { ls(v[0]); sz(v[1]); return quad ? one() : 1; }), wmin = Math.min.apply(null, wl.filter(function (x, i) { return !vars[i][3]; }));
-      vars.forEach(function (v, vi) {
+      var wl = [], vi, v;
+      for (vi = 0; vi < vars.length; vi++) { v = vars[vi]; ls(v[0]); sz(v[1]); wl.push(quad ? one() : 1); if (quad) yield; }
+      var wmin = Math.min.apply(null, wl.filter(function (x, i) { return !vars[i][3]; }));
+      for (vi = 0; vi < vars.length; vi++) {
+        v = vars[vi];
         ls(v[0]); sz(v[1]);
-        [false, true].forEach(function (keepNames) {
-          if (keepNames && !named) return;
+        for (var kn = 0; kn < 2; kn++) {
+          var keepNames = kn === 1;
+          if (keepNames && !named) continue;
           r = plan(el, cs, sw, quad, keepNames, wl[vi] / wmin); if (r && r.l <= n0 + (keepNames ? 1 : 0) - (v[3] || 0)) { r.k = v[0]; r.f = v[1]; r.p += v[2]; r.keep = keepNames; r.v = vi; plans.push(r); }
-        });
-      });
+          yield;
+          ls(v[0]); sz(v[1]);  // (set again: the page may have been fitted elsewhere meanwhile, never this line)
+        }
+      }
       // (the name kept whole is worth a line more and a little less even setting, not a line left nearly empty)
       var norm = plans.filter(function (x) { return !x.keep; }).sort(function (a, b) { return a.l - b.l || a.p - b.p; });
       var kept = plans.filter(function (x) { return x.keep && norm[0] && x.bad < norm[0].bad; }).sort(function (a, b) { return a.l - b.l || a.p - b.p; });
@@ -885,7 +1059,7 @@
         ls(plans[q].k); sz(plans[q].f); if (apply(el, plans[q])) return;
         // (a plan that does not come out as measured, a line a fraction of a pixel too long, is made again at its setting
         // without the breaks that failed, once or twice, and takes its place among the rest)
-        var x = plans[q], v = vars[x.v]; if (!quad || x.keep || x.v === undefined || (x.tries || 0) >= 2) continue;
+        var x = plans[q]; v = vars[x.v]; if (!quad || x.keep || x.v === undefined || (x.tries || 0) >= 2) continue;
         var ban = (x.ban || []).concat(x.cuts.map(function (c) { return c.g; }));
         r = plan(el, cs, sw, quad, false, wl[x.v] / wmin, ban);
         if (r && r.l <= n0 - (v[3] || 0)) { r.k = v[0]; r.f = v[1]; r.p += v[2]; r.v = x.v; r.ban = ban; r.tries = (x.tries || 0) + 1;
@@ -962,7 +1136,10 @@
       var keep = el.getAttribute('style') || '';
       el.style.width = 'max-content'; el.style.maxWidth = 'none'; el.style.flex = 'none';
       var X0 = Infinity, X1 = -Infinity;
-      nodes.forEach(function (n) { for (var i = 0; i < n.data.length; i++) if (n.data[i].trim()) { var r = charRect(n, i); if (r) { X0 = Math.min(X0, r.left); X1 = Math.max(X1, r.right); } } });
+      // (measured a word at a time: a word's box on one line runs from its first letter's left to its last letter's right)
+      nodes.forEach(function (n) { for (var re = /\S+/g, m, rs, i; (m = re.exec(n.data));) {
+        rng.setStart(n, m.index); rng.setEnd(n, m.index + m[0].length); rs = rng.getClientRects();
+        for (i = 0; i < rs.length; i++) { X0 = Math.min(X0, rs[i].left); X1 = Math.max(X1, rs[i].right); } } });
       el.querySelectorAll('.badge, .h-n').forEach(function (x) { X1 = Math.max(X1, x.getBoundingClientRect().right); });
       X1 = Math.max(X1, el.getBoundingClientRect().right - parseFloat(cs.paddingRight));  // (with any separator drawn after it)
       cands.forEach(function (c) {
@@ -1150,26 +1327,62 @@
       });
       if (lines(el).length !== n0) unjust(el);  // (a line that would not keep its words, a fraction of a pixel over: left as it was)
     }
+    // (what is fitted in a part: in it, or the part itself)
+    function all(box, sel) { var r = [].slice.call(box.querySelectorAll(sel)); if (box.matches(sel)) r.unshift(box); return r; }
+    // one part of the page (a section's heading, a row of a list) fitted, as a list of steps taken a few at a time (see
+    // `fitq` at the top): each kind of fitting in its turn, over the part's lines of that kind, in the page's order
     function run(box) {
-      unjust(box);  // (first of all: the spaces back in their own text, so every place the breaks below remember is whole again)
-      unbreak(box); unglue(box); unjoin(box);  // (breaks first: a text node split for a break is whole again before its glued space is undone)
-      box.querySelectorAll(SEL).forEach(fit);
-      box.querySelectorAll('.by > .jv').forEach(fitJv);
-      // a title's lines run full, as text does; only where its last line would hold one word alone are its breaks chosen
-      // (the fewest words moved down, at the most natural place)
-      box.querySelectorAll(SEL + ', #view-en .edu-school').forEach(function (t) {
-        if (!t.offsetParent) return; var en = !!t.closest('#view-en'), ls = lines(t);
-        if (lonely(ls) || en && ls.length > 1) brk(t, en ? 1 : 2); });
-      box.querySelectorAll(META).forEach(function (m) { brk(m, undefined, !!m.style.fontSize); }); box.querySelectorAll('.by').forEach(joinBy); box.querySelectorAll('.by, .by > .ab').forEach(seps);  // (not forEach(brk): its index would land in maxK)
-      box.querySelectorAll(JUST).forEach(just);
+      var phases = [
+        function () {
+          unjust(box);  // (first of all: the spaces back in their own text, so every place the breaks below remember is whole again)
+          unbreak(box); unglue(box); unjoin(box);  // (breaks first: a text node split for a break is whole again before its glued space is undone)
+          // (and a venue line, a school's name start from their own size and spacing, as a title does: what an earlier fitting
+          // set them at is not what this one builds on, so a part fitted again comes out as the first time)
+          all(box, META + ', #view-en .edu-school').forEach(function (m) { m.style.letterSpacing = ''; m.style.fontSize = ''; });
+        },
+        function () { return all(box, SEL).map(function (el) { return function () { fit(el); }; }); },
+        function () { return all(box, '.by > .jv').map(function (el) { return function () { fitJv(el); }; }); },
+        // a title's lines run full, as text does; only where its last line would hold one word alone are its breaks chosen
+        // (the fewest words moved down, at the most natural place)
+        function () { return all(box, SEL + ', #view-en .edu-school').map(function (t) { return function () {
+          if (!t.offsetParent) return; var en = !!t.closest('#view-en'), ls = lines(t);
+          if (lonely(ls) || en && ls.length > 1) return brkSteps(t, en ? 1 : 2); }; }); },
+        function () { return all(box, META).map(function (m) { return function () { return brkSteps(m, undefined, !!m.style.fontSize); }; }); },  // (not forEach(brk): its index would land in maxK)
+        function () { return all(box, '.by').map(function (b) { return function () { joinBy(b); }; }); },
+        function () { return all(box, '.by, .by > .ab').map(function (b) { return function () { seps(b); }; }); },
+        function () { return all(box, JUST).map(function (el) { return function () { just(el); }; }); }
+      ];
+      var pi = 0, steps = [], cur = null;  // (cur: a line's breaks being chosen, brkSteps, between two of its measurings)
+      return function (over) {
+        for (;;) {
+          if (cur) { if (cur.next().done) cur = null; else if (over()) return false; else continue; }
+          while (!steps.length) { if (pi >= phases.length) return true; steps = phases[pi++]() || []; }
+          var r = steps.shift()();
+          if (r && typeof r.next === 'function') { cur = r; continue; }
+          if (over() && (steps.length || pi < phases.length)) return false;
+        }
+      };
     }
     var boxes = [].slice.call(document.querySelectorAll('.stack'));
     if (!boxes.length) return;
-    if (window.ResizeObserver) {
-      var ro = new ResizeObserver(function (es) { es.forEach(function (e) { var w = Math.round(e.contentRect.width); if (w && widths.get(e.target) !== w) { widths.set(e.target, w); run(e.target); } }); });
-      boxes.forEach(function (b) { ro.observe(b); });
-    } else window.addEventListener('resize', function () { boxes.forEach(run); });
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { boxes.forEach(run); });
+    // (each section's heading and each row of its list a part of its own)
+    function parts(box) {
+      var out = [];
+      [].forEach.call(box.children, function (card) {
+        [].forEach.call(card.children, function (k) { if (/^(UL|OL)$/.test(k.tagName)) [].push.apply(out, k.children); else out.push(k); });
+      });
+      return out;
+    }
+    // (the width a box has for its lines, as a ResizeObserver reports it; none while its language is hidden)
+    function room0(box) {
+      if (!box.offsetParent) return 0;
+      var cs = getComputedStyle(box), w = parseFloat(cs.width) || 0;
+      if (cs.boxSizing === 'border-box') w -= (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+      return Math.round(w);
+    }
+    boxes.forEach(function (b) { fitq.group(b, room0, parts, run); });
+    if (window.ResizeObserver) { var ro = new ResizeObserver(function () { fitq.resized(); }); boxes.forEach(function (b) { ro.observe(b); }); }
+    else window.addEventListener('resize', function () { fitq.resized(); });
   })();
   // the English welcome, justified: each paragraph is set at its normal spacing and a hair looser or tighter (up to 0.016em, a
   // quarter of a pixel a letter, unseen), and kept at whichever opens its widest space between words the least, so no line
@@ -1179,7 +1392,7 @@
     // (each paragraph is tried a hair looser or tighter in its letters, and with its word spaces a little narrower: in a justified
     // line they are the least a space may be, so a narrower one lets a line take one more word rather than open wide holes)
     var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016, 0.016, -0.02, 0.02, -0.024, 0.024, -0.028, -0.032],
-      SP = [0, -0.02, -0.04, -0.06, -0.08, -0.1, 0.02, 0.04], last = 0;  // (12.11, with Source Serif 4: a little wider either way)
+      SP = [0, -0.02, -0.04, -0.06, -0.08, -0.1, 0.02, 0.04];  // (12.11, with Source Serif 4: a little wider either way)
     function gap(p) {  // the widest space between two words on a line (the last line left out), the number of lines, the narrowest space
       var rs = [], tw = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g, rg = document.createRange();
       while ((n = tw.nextNode())) for (re.lastIndex = 0; (m = re.exec(n.data));) {
@@ -1193,28 +1406,42 @@
         { var d = ls[i][j].left - ls[i][j - 1].right; mx = Math.max(mx, d); mn = Math.min(mn, d); }
       return [mx, ls.length, mn];
     }
-    function even(wl) {
-      [].forEach.call(wl.querySelectorAll('p'), function (p) {
-        p.style.letterSpacing = ''; p.style.wordSpacing = '';
-        if (getComputedStyle(p).textAlign !== 'justify') return;
-        var cs = getComputedStyle(p), b = (parseFloat(cs.letterSpacing) || 0) / parseFloat(cs.fontSize);  // (its own tracking: the variants are around it)
-        // (and no line pressed so tight its words run together: every space keeps at least a quarter of an em, less a hair, 12.11)
-        // (the fewest lines first, then the most even spaces: a setting a hair tighter that takes the paragraph's last word up,
-        // "…already have guessed). ☃", wins; 12.11)
-        var fl = 0.24 * parseFloat(cs.fontSize), g0 = gap(p), best = null, bg = g0[2] >= fl ? g0[0] - 0.5 : Infinity, bl = g0[1];
-        SP.forEach(function (w) { [0].concat(KS).forEach(function (k) {
-          if (!w && !k) return;
-          p.style.wordSpacing = w ? w + 'em' : ''; p.style.letterSpacing = (b + k).toFixed(4) + 'em';
-          var g = gap(p); if (g[2] >= fl && (g[1] < bl || g[1] === bl && g[0] < bg)) { bl = g[1]; bg = g[0]; best = [k, w]; }
-        }); });
-        p.style.letterSpacing = best === null ? '' : (b + best[0]).toFixed(4) + 'em';
-        p.style.wordSpacing = best && best[1] ? best[1] + 'em' : '';
-      });
+    // (every setting tried, in the order they are weighed: the word space, then the letters)
+    var TRY = []; SP.forEach(function (w) { [0].concat(KS).forEach(function (k) { if (w || k) TRY.push([k, w]); }); });
+    // one paragraph, as a task (see `fitq` at the top). Its trials take a phone a moment, so off the screen they stop when the
+    // turn is up and go on at the next: meanwhile the paragraph shows what it had, never a trial. (gen: a paragraph given
+    // to be set again makes any earlier setting of it still under way give up, so it never writes over the newer)
+    var gens = new WeakMap();
+    function even(p) {
+      var gen = (gens.get(p) || 0) + 1, s = null; gens.set(p, gen);
+      return function (over) {
+        if (gens.get(p) !== gen) return true;
+        var was = [p.style.letterSpacing, p.style.wordSpacing];
+        if (!s) {
+          p.style.letterSpacing = ''; p.style.wordSpacing = '';
+          if (getComputedStyle(p).textAlign !== 'justify') return true;
+          var cs = getComputedStyle(p), g0 = gap(p);
+          // (b: its own tracking, the variants are around it)
+          // (and no line pressed so tight its words run together: every space keeps at least a quarter of an em, less a hair, 12.11)
+          // (the fewest lines first, then the most even spaces: a setting a hair tighter that takes the paragraph's last word up,
+          // "…already have guessed). ☃", wins; 12.11)
+          s = { b: (parseFloat(cs.letterSpacing) || 0) / parseFloat(cs.fontSize), fl: 0.24 * parseFloat(cs.fontSize), best: null, bl: g0[1], i: 0 };
+          s.bg = g0[2] >= s.fl ? g0[0] - 0.5 : Infinity;
+        }
+        for (; s.i < TRY.length; s.i++) {
+          if (s.i % 4 === 3 && over()) { p.style.letterSpacing = was[0]; p.style.wordSpacing = was[1]; return false; }
+          var k = TRY[s.i][0], w = TRY[s.i][1];
+          p.style.wordSpacing = w ? w + 'em' : ''; p.style.letterSpacing = (s.b + k).toFixed(4) + 'em';
+          var g = gap(p); if (g[2] >= s.fl && (g[1] < s.bl || g[1] === s.bl && g[0] < s.bg)) { s.bl = g[1]; s.bg = g[0]; s.best = [k, w]; }
+        }
+        p.style.letterSpacing = s.best === null ? '' : (s.b + s.best[0]).toFixed(4) + 'em';
+        p.style.wordSpacing = s.best && s.best[1] ? s.best[1] + 'em' : '';
+        return true;
+      };
     }
     var wl = document.querySelector('.welcome'); if (!wl) return;
-    function run() { var w = Math.round(wl.getBoundingClientRect().width); if (w && w !== last) { last = w; even(wl); } }
-    if (window.ResizeObserver) new ResizeObserver(run).observe(wl); else window.addEventListener('resize', run);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { last = 0; run(); });
+    fitq.group(wl, function (b) { return Math.round(b.getBoundingClientRect().width); }, function (b) { return [].slice.call(b.querySelectorAll('p')); }, even);
+    if (window.ResizeObserver) new ResizeObserver(function () { fitq.resized(); }).observe(wl); else window.addEventListener('resize', function () { fitq.resized(); });
   })();
   // the foot's Contact: a first tap shows the address in its place, the capsule widening to it; a tap on the address then
   // writes to it (the link's own address, so nothing is lost without the script)
