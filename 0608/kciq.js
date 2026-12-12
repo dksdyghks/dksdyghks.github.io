@@ -6,7 +6,7 @@
 // is narrowed (by journal, by year) and ordered (최신·피인용) without reading a row. Rows for the page shown come from m/.
 // The parts are fetched as needed and kept on this device until the index is made again, so a search asked again, or
 // offline, is answered at once.
-import * as store from './store.js?v=bb5581de83';
+import * as store from './store.js?v=9a7c30a8ac';
 
 const BASE = new URL('../1502/kciq/', import.meta.url);
 const LETTERS = /[^0-9A-Za-zㄱ-ㆎ가-힣㐀-䶿一-鿿豈-﫿]+/g;

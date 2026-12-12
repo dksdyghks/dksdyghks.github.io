@@ -1708,7 +1708,7 @@ async function dropDevice(env, id, me) {
    a room's opens nothing but that room (its devices are listed under that room only). */
 const ROOMS = new Set(['0608']);
 const ROOM_SHARED = /^(?:ccourt|acrc|bills|cache|diag|cron)\/|^auth\/scienceon\.json$/;
-const ROOM_CAP = 1024 ** 3;   // a room's PDFs (its trash included): 1GB, and never past what 1502 leaves of the bucket's cap
+const ROOM_CAP = 3 * 1024 ** 3;   // a room's PDFs (its trash included): 3GB (12.12, the owner), and never past what 1502 leaves of the bucket's cap
 const ROOM_ATTIC = 256 * 1024 ** 2;
 const PIN_KEY = 'auth/pin.json';
 function roomBucket(b, room) {
@@ -1761,6 +1761,8 @@ async function roomRoute(req, env, ctx, url, p) {
     // the owner's own check of the outside sources (/api/diag: its keys' shape, the upstreams' answers, calls made with the
     // owner's keys): not a room's
     if (rest[1] === 'diag') return err('not_found', 404);
+    // 다듬기 (Claude, paid by the owner) is put away in 1502 and is not a room's at all (12.12, the owner)
+    if (rest[1] === 'write') return err('not_found', 404);
     if (rest[1] === 'room' && m === 'GET' && rest.length === 2) return json({ pin: !!(await renv.BUCKET.head(PIN_KEY)) });
     if (rest[1] === 'setup' && m === 'POST' && rest.length === 2) return await roomSetup(req, renv);
   } catch (e) {

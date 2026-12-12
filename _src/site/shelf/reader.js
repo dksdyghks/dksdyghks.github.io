@@ -172,7 +172,7 @@ export class Reader {
         <button class="ib rd-back" aria-label="책장으로">${ICON.back}<span>책장</span></button>
         <div class="rd-title"><b></b></div>
         <div class="rd-acts">
-          <button class="ib rd-rv" data-a="reading" aria-label="읽기 화면" aria-pressed="false" title="읽기 화면: 글자만 모아 편하게">${ICON.book}</button>
+          <!-- (읽기 화면's book button is taken away (12.12, the owner: the page numbers and such go missing there); readview.js stays, unreached) -->
           <button class="ib" data-a="search" aria-label="찾기">${ICON.search}</button>
           <button class="ib" data-a="panel" aria-label="목차·표시·보기">${ICON.list}</button>
           <button class="ib" data-a="share" aria-label="내려받기와 인쇄">${ICON.share}</button>

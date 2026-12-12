@@ -7,8 +7,8 @@
 // What the paper itself prints stays: the libraries only fill what is missing (a journal read with something around it —
 // ❙선거연구❙ 2026년, 뺷입법과 정책뺸 — is set right from itself, or, when nothing is left of it, filled in).
 // Pure functions: the app asks the libraries and keeps the answer (app.js libraryInfo).
-import * as naming from './naming.js?v=bb5581de83';
-import { normalize, cleanName } from './cite.js?v=bb5581de83';
+import * as naming from './naming.js?v=9a7c30a8ac';
+import { normalize, cleanName } from './cite.js?v=9a7c30a8ac';
 
 export const norm = (s) => naming.hangulize(String(s || '')).replace(/<[^>]+>/g, '').replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase();
 export const mainTitle = (t) => { const m = /^(.{8,}?)\s+[-―—–]\s*\S.*$/.exec(t) || /^(.{8,}?)\s*:\s*\S.*$/.exec(t); return (m ? m[1] : String(t)).trim(); };
