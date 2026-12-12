@@ -156,6 +156,7 @@ export class Reader {
     this.fitText = pref.fitText !== false;
     this.paper = pref.paper !== false;        // 종이색 (on unless turned off on this device)
     this.contrast = pref.contrast === true;   // 대비 (off unless chosen)
+    this.cjFold = pref.cjFold === true;       // the colour dots' own row on a phone, folded away (kept on this device)
     this.col = null;                         // that column's edges, once known (analyze.textColumn)
     this.pages = [];
     this.walkList = []; this.walkI = 0; this.walking = false;
@@ -197,6 +198,7 @@ export class Reader {
       <div class="rd-tools" role="toolbar" aria-label="도구">
         <button data-walk aria-label="표시한 곳만 넘겨 보기">${ICON.walk}<span>넘겨 보기</span></button>
         <div class="rd-cj" role="group" aria-label="형광펜 색별로 건너가기" hidden></div>
+        <button type="button" class="cj-pal" data-cjpal aria-label="색 점 펼치기" title="색 점 펼치기"><i class="pal"></i></button>
         <button data-undo aria-label="되돌리기" title="되돌리기 (⌘Z)" hidden>${ICON.undo}<span>되돌리기</span></button>
         <button data-erase aria-label="표시 지우기" title="표시 지우기">${ICON.erase}<span>지우기</span></button>
         <button data-top aria-label="맨 위로" title="맨 위로">${ICON.top}<span>맨 위로</span></button>
@@ -242,6 +244,8 @@ export class Reader {
     fin.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (this.findQ === fin.value.trim() && this.hits && this.hits.length) this.gotoHit((this.hitI + (e.shiftKey ? -1 : 1) + this.hits.length) % this.hits.length); else this.find(fin.value); } if (e.key === 'Escape') this.action('closefind'); });
     fin.addEventListener('input', () => { clearTimeout(this.findT); this.findT = setTimeout(() => this.find(fin.value), 350); });
     this.$('.rd-tools').onclick = (e) => {
+      if (e.target.closest('.cj-fold')) { this.cjSetFold(true); return; }
+      if (e.target.closest('[data-cjpal]')) { this.cjSetFold(false); return; }
       const cj = e.target.closest('.cj-dot'); if (cj) { if (!e.detail) this.cjGo(cj.dataset.c, 1); return; }   // (Enter / Space: the next; a finger or the mouse is read by cjWire)
       if (e.target.closest('[data-walk]')) { this.walkStart(); return; }
       if (e.target.closest('[data-undo]')) { this.undo(); return; }
@@ -1355,7 +1359,12 @@ export class Reader {
     const key = cols.map((c) => c + by.get(c)).join();
     if (key !== this.cjKey) {
       this.cjKey = key;
-      box.innerHTML = cols.map((c) => { const nm = `${HL_NAMES[HL.indexOf(c)]} 형광펜 ${by.get(c)}개`; return `<button type="button" class="cj-dot" data-c="${c}" style="--c:${c}" aria-label="${nm}: 위로 끌면 위, 아래로 끌면 다음" aria-keyshortcuts="ArrowUp ArrowDown" title="${nm} · 위로 끌면 위, 아래로 끌면 다음"><i></i></button>`; }).join('');
+      box.innerHTML = cols.map((c) => { const nm = `${HL_NAMES[HL.indexOf(c)]} 형광펜 ${by.get(c)}개`; return `<button type="button" class="cj-dot" data-c="${c}" style="--c:${c}" aria-label="${nm}: 위로 끌면 위, 아래로 끌면 다음" aria-keyshortcuts="ArrowUp ArrowDown" title="${nm} · 위로 끌면 위, 아래로 끌면 다음"><i></i></button>`; }).join('')
+        + (cols.length ? `<button type="button" class="cj-fold" aria-label="색 점 접기" title="색 점 접기">${ICON.down}</button>` : '');
+      // folded: one small button in the tools — the colours as up to three overlapping dots — that opens the row again
+      const pal = this.$('.rd-tools [data-cjpal]');
+      pal.querySelector('.pal').innerHTML = cols.slice(0, 3).map((c) => `<i style="--c:${c}"></i>`).join('');
+      pal.setAttribute('aria-label', `색 점 펼치기 (${cols.length}색)`); pal.title = `색 점 펼치기 (${cols.length}색)`;
       box.hidden = !cols.length;
       this.cjFit();
     }
@@ -1368,12 +1377,26 @@ export class Reader {
     // (wide: kept clear of the page card at the right, on both sides so it stays centred)
     const ind = this.$('.rd-ind'); t.style.setProperty('--cj-room', 2 * ((ind && ind.offsetWidth) || 0) + 2 * 24 + 'px');
     const pg = this.$('.rd-tools .rd-tpg'); this.cjTpg = pg ? pg.textContent.length : 0;
-    t.classList.remove('cj-tight', 'cj-row'); this.root.classList.remove('cj-row');
+    t.classList.remove('cj-tight', 'cj-row', 'cj-folded'); this.root.classList.remove('cj-row');
     if (box.hidden || !box.clientWidth) { box.classList.remove('more'); return; }
     if (box.scrollWidth > box.clientWidth + 1) {
-      if (this.root.clientWidth <= 640) { t.classList.add('cj-row'); this.root.classList.add('cj-row'); } else t.classList.add('cj-tight');
+      // (a phone: their own row — or, folded away there, the one small button that opens it; beside the tools the fold is not used)
+      if (this.root.clientWidth <= 640) { t.classList.add('cj-row'); if (this.cjFold) t.classList.add('cj-folded'); else this.root.classList.add('cj-row'); } else t.classList.add('cj-tight');
     }
     this.cjMore();
+  }
+  // the dots' own row folded away or opened again (only while they need that row); the choice is kept on this device
+  cjSetFold(v) {
+    const t = this.$('.rd-tools'); if (!t) return;
+    const had = document.activeElement && document.activeElement.closest && document.activeElement.closest('.cj-fold, [data-cjpal]');
+    this.cjFold = !!v;
+    this.o.onPrefs && this.o.onPrefs({ cjFold: this.cjFold });
+    if (!t.classList.contains('cj-row')) return;
+    // (the change of height eased, as the dots go and come — the classes alone, no layout read: it starts from where it is)
+    t.classList.add('cj-anim'); this.root.classList.add('cj-anim');
+    clearTimeout(this.cjAnimT); this.cjAnimT = setTimeout(() => { t.classList.remove('cj-anim'); this.root.classList.remove('cj-anim'); }, 320);
+    t.classList.toggle('cj-folded', this.cjFold); this.root.classList.toggle('cj-row', !this.cjFold);
+    if (had) { const f = this.cjFold ? t.querySelector('[data-cjpal]') : t.querySelector('.rd-cj .cj-dot'); if (f) f.focus({ preventScroll: true }); }
   }
   // a dot pulled: about 10 px up or down decides the way (less is a tap); sideways, a strip too full for its dots scrolls
   cjWire() {

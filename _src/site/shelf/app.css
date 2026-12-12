@@ -474,6 +474,24 @@ mark { background: #FFD84D99; color: inherit; border-radius: 3px; padding: 0 1px
 .rd-tools.cj-row .cj-dot i { width: 20px; height: calc(20px + var(--st, 0px)); border-radius: 10px; }
 .rd.cj-row .rd-ret { bottom: calc(var(--safe-b) + 102px); }
 .rd.cj-row .rd-ind { bottom: calc(var(--safe-b) + 112px); }
+/* that row folded away (its ⌄ at the right end) and opened again from one small button in the tools: the used colours,
+   up to three, overlapping. Away from that row (dots beside the tools, wide screens) neither is shown. */
+.rd-cj .cj-fold { display: none; }
+.rd-tools.cj-row .cj-fold { position: absolute; right: 2px; top: 0; display: grid; place-items: center; width: 40px; height: 34px; color: #A9B5C6; opacity: .7; border-radius: 10px; }
+.rd-tools.cj-row .cj-fold::before { content: ""; position: absolute; inset: -8px 0 0; }
+.rd-tools.cj-row .cj-fold svg { width: 16px; height: 16px; }
+@media (hover: hover) { .rd-tools.cj-row .cj-fold:hover { opacity: 1; background: #FFFFFF12; } }
+.rd-tools.cj-row .rd-cj { position: relative; height: 34px; }
+.rd-tools.cj-row.cj-folded { row-gap: 0; }
+.rd-tools.cj-row.cj-folded .rd-cj { height: 0; margin: -4px 0 0; opacity: 0; visibility: hidden; pointer-events: none; }
+.rd-tools.cj-anim .rd-cj { transition: height .2s ease, margin .2s ease, opacity .16s ease, visibility 0s linear .2s; }
+.rd-tools.cj-anim:not(.cj-folded) .rd-cj { transition: height .2s ease, margin .2s ease, opacity .2s ease .06s, visibility 0s; }
+.rd.cj-anim .rd-ret, .rd.cj-anim .rd-ind { transition: bottom .2s ease, opacity .3s ease; }
+@media (prefers-reduced-motion: reduce) { .rd-tools.cj-anim .rd-cj, .rd-tools.cj-anim:not(.cj-folded) .rd-cj, .rd.cj-anim .rd-ret, .rd.cj-anim .rd-ind { transition: none; } }
+.rd-tools > button.cj-pal { display: none; }
+.rd-tools.cj-row.cj-folded > button.cj-pal { display: inline-flex; }
+.cj-pal .pal { display: flex; align-items: center; padding-left: 5px; }
+.cj-pal .pal i { width: 13px; height: 13px; margin-left: -5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px var(--navy); }
 .rd-erase { position: absolute; bottom: calc(100% + 8px); right: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 14px; background: var(--navy); box-shadow: 0 8px 28px #0004; min-width: 230px; }
 .rd-erase button { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: 10px; color: #E6EBF2; font-size: 14px; font-weight: 600; text-align: left; }
 .rd-erase button:hover:not(:disabled) { background: #ffffff14; }
