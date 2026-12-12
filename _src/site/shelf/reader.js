@@ -2011,6 +2011,17 @@ export class Reader {
 
     this.onKey = (e) => this.key(e);
     document.addEventListener('keydown', this.onKey);
+    // Safari on the iPad now and then never tells the page a finger or the Pencil has lifted (no pointerup, no
+    // pointercancel): the drag would be thought still going — the screen carried on and every touch after taken for it,
+    // the reader seeming frozen. When the last touch leaves the glass, a drag still open a moment later is ended as if
+    // lifted where it last was.
+    this.onTouchGone = (e) => {
+      if (e.touches && e.touches.length) return;
+      const d = this.drag; if (!d || d.pointerType === 'mouse') return;
+      setTimeout(() => { if (this.drag === d && !this.dead) this.up({ pointerId: d.pid, clientX: d.lastX != null ? d.lastX : d.x, clientY: d.lastY != null ? d.lastY : d.y, pointerType: d.pointerType, preventDefault() {} }); }, 120);
+    };
+    document.addEventListener('touchend', this.onTouchGone, true);
+    document.addEventListener('touchcancel', this.onTouchGone, true);
     this.onDocDown = (e) => { if (!e.target.closest('.rd-pop, .rd-note, .rd-tools')) { if (!this.drag) this.$('.rd-erase').hidden = true; } };
     document.addEventListener('pointerdown', this.onDocDown, true);
   }
@@ -3060,6 +3071,7 @@ export class Reader {
     if (this.ro) this.ro.disconnect();
     document.removeEventListener('keydown', this.onKey);
     document.removeEventListener('pointerdown', this.onDocDown, true);
+    document.removeEventListener('touchend', this.onTouchGone, true); document.removeEventListener('touchcancel', this.onTouchGone, true);
     clearTimeout(this.restT); this.endPress(); this.loupeOff();
     for (const p of this.pages) {
       this.release(p);

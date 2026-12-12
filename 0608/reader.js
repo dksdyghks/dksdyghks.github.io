@@ -4,12 +4,12 @@
 //   The mouse drags over the text to choose it. Either way, two handles then set its ends exactly, and a small bar offers
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
-import { lib, pageItems } from './pdfkit.js?v=12c1ec2c58';
-import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=12c1ec2c58';
-import * as casesMod from './cases.js?v=12c1ec2c58';
-import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=12c1ec2c58';
-import * as lawsMod from './laws.js?v=12c1ec2c58';
-import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=12c1ec2c58';
+import { lib, pageItems } from './pdfkit.js?v=e20f093808';
+import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=e20f093808';
+import * as casesMod from './cases.js?v=e20f093808';
+import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=e20f093808';
+import * as lawsMod from './laws.js?v=e20f093808';
+import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=e20f093808';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
@@ -2011,6 +2011,17 @@ export class Reader {
 
     this.onKey = (e) => this.key(e);
     document.addEventListener('keydown', this.onKey);
+    // Safari on the iPad now and then never tells the page a finger or the Pencil has lifted (no pointerup, no
+    // pointercancel): the drag would be thought still going — the screen carried on and every touch after taken for it,
+    // the reader seeming frozen. When the last touch leaves the glass, a drag still open a moment later is ended as if
+    // lifted where it last was.
+    this.onTouchGone = (e) => {
+      if (e.touches && e.touches.length) return;
+      const d = this.drag; if (!d || d.pointerType === 'mouse') return;
+      setTimeout(() => { if (this.drag === d && !this.dead) this.up({ pointerId: d.pid, clientX: d.lastX != null ? d.lastX : d.x, clientY: d.lastY != null ? d.lastY : d.y, pointerType: d.pointerType, preventDefault() {} }); }, 120);
+    };
+    document.addEventListener('touchend', this.onTouchGone, true);
+    document.addEventListener('touchcancel', this.onTouchGone, true);
     this.onDocDown = (e) => { if (!e.target.closest('.rd-pop, .rd-note, .rd-tools')) { if (!this.drag) this.$('.rd-erase').hidden = true; } };
     document.addEventListener('pointerdown', this.onDocDown, true);
   }
@@ -2724,7 +2735,7 @@ export class Reader {
     if (this.rvLoading) return;
     if (!this.rv) {
       this.rvLoading = true;
-      try { const m = await import('./readview.js?v=12c1ec2c58'); if (this.dead) return; this.rv = new m.ReadView(this); }
+      try { const m = await import('./readview.js?v=e20f093808'); if (this.dead) return; this.rv = new m.ReadView(this); }
       catch (e) { this.o.toast && this.o.toast(unreached({ code: navigator.onLine === false ? 'offline' : 'server' }, '읽기 화면을') || '읽기 화면을 열지 못했어요', 4200); return; }
       finally { this.rvLoading = false; }
     }
@@ -3060,6 +3071,7 @@ export class Reader {
     if (this.ro) this.ro.disconnect();
     document.removeEventListener('keydown', this.onKey);
     document.removeEventListener('pointerdown', this.onDocDown, true);
+    document.removeEventListener('touchend', this.onTouchGone, true); document.removeEventListener('touchcancel', this.onTouchGone, true);
     clearTimeout(this.restT); this.endPress(); this.loupeOff();
     for (const p of this.pages) {
       this.release(p);
