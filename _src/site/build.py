@@ -553,10 +553,17 @@ def view(lang):
         w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{title}</h2>{aside}</div>{body}</section>')
 
     if not ko:
+        def welcome_paragraph(x, first):
+            text = e(tie_lines(x))
+            if first:
+                start, stop, rest = text.partition('. ')
+                if stop:
+                    text = f'<span class="reply">{start}.</span> {rest}'
+            return f'<p>{text}</p>'
         w('<section class="card" id="en-welcome" aria-label="About Yohan Ahn">'
-          '<figure class="epigraph"><blockquote>“Three corrective words from the legislator, and whole libraries become waste paper.”</blockquote>'
-          '<figcaption>— Julius von Kirchmann, 1847</figcaption></figure>'
-          '<div class="welcome">' + ''.join(f'<p>{e(tie_lines(x))}</p>' for x in WELCOME_EN) + '</div></section>')
+          '<figure class="epigraph"><blockquote><span class="opening"><i>“</i></span><span class="clause">Three corrective words from the legislator,</span> <span class="clause">and whole libraries become waste paper.”</span></blockquote>'
+          '<figcaption>Julius von Kirchmann, <time datetime="1847">1847</time></figcaption></figure>'
+          '<div class="welcome">' + ''.join(welcome_paragraph(x, i == 0) for i, x in enumerate(WELCOME_EN)) + '</div></section>')
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}

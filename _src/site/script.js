@@ -549,34 +549,32 @@
     function isDark() { var th = root.getAttribute('data-theme'); return th ? th === 'dark' : dk.matches; }
     function mk(anywhere) {
       var z = Math.random(); z = z * z;  // (most flakes far)
-      return { x: Math.random() * W, y: anywhere ? Math.random() * H : -8, z: z, r: 0.7 + z * 2.0, v: 16 + z * 34,
-               a: 0.3 + z * 0.5, p: Math.random() * 6.283, s: 0.5 + Math.random() * 0.9 };
+      return { x: Math.random() * W, y: anywhere ? Math.random() * H : -8, z: z, r: 1.05 + z * 2.15, v: 19 + z * 32,
+               a: 0.55 + z * 0.4, p: Math.random() * 6.283, s: 0.5 + Math.random() * 0.9 };
     }
     function size() {
-      W = window.innerWidth; H = window.innerHeight; dpr = Math.min(2, window.devicePixelRatio || 1);
+      W = window.innerWidth; H = window.innerHeight; dpr = Math.min(1.25, window.devicePixelRatio || 1);
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-      var n = Math.round(Math.max(26, Math.min(84, W * H / 15000)));
+      var n = Math.round(Math.max(52, Math.min(180, W * H / 7600)));
       while (flakes.length < n) flakes.push(mk(true));
       flakes.length = n;
     }
     // (where the night bands stand on the screen is measured again only when the page has scrolled, been resized or changed
     // its layout, not at every frame)
-    var bands = null, stale = function () { bands = null; };
-    var visible = !window.IntersectionObserver, frameId;
-    if (window.IntersectionObserver) {
-      var seenBands = new Set();
-      var watcher = new IntersectionObserver(function (items) {
-        items.forEach(function (e) { if (e.isIntersecting) seenBands.add(e.target); else seenBands.delete(e.target); });
-        visible = seenBands.size > 0; stale(); toggle();
-      });
-      nights.forEach(function (n) { watcher.observe(n); });
-    }
+    var portrait, bands = null, stale = function () { bands = null; };
+    var frameId;
     function frame(now) {
       if (!run) return;
+      if (last && now - last < 31) { frameId = requestAnimationFrame(frame); return; }
       var dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now; t += dt;
+      var darkPaper = isDark();
       var wind = Math.sin(t * 0.07) * 9 + Math.sin(t * 0.023 + 1) * 6;
       var dy = window.scrollY - sy; sy = window.scrollY; if (dy) bands = null; if (Math.abs(dy) > 400) dy = 0;
-      if (!bands) bands = nights.map(function (n) { var r = n.getBoundingClientRect(); return [r.top, r.bottom]; });
+      if (!bands) {
+        bands = nights.map(function (n) { var r = n.getBoundingClientRect(); return [r.top, r.bottom]; });
+        var photo = (views.en.hidden ? views.ko : views.en).querySelector('.photo');
+        portrait = photo && photo.getBoundingClientRect();
+      }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       for (var i = 0; i < flakes.length; i++) {
@@ -586,16 +584,17 @@
         if (f.y > H + 8) { f.y = -8; f.x = Math.random() * W; } else if (f.y < -12) { f.y = H + 6; f.x = Math.random() * W; }
         if (f.x > W + 8) f.x = -8; else if (f.x < -8) f.x = W + 8;
         var night = bands.some(function (b) { return f.y > b[0] && f.y < b[1]; });
-        if (!night) continue;
+        if (!night && f.z > 0.58) continue;
+        if (portrait && f.x > portrait.left - 3 && f.x < portrait.right + 3 && f.y > portrait.top - 3 && f.y < portrait.bottom + 3) continue;
         var d = f.r * 2.6;
-        ctx.globalAlpha = night ? f.a : f.a * 0.8;
-        ctx.drawImage(night ? WHITE : PALE, f.x - d / 2, f.y - d / 2, d, d);
+        ctx.globalAlpha = night ? f.a : f.a * 0.42;
+        ctx.drawImage(night || darkPaper ? WHITE : PALE, f.x - d / 2, f.y - d / 2, d, d);
       }
       ctx.globalAlpha = 1;
       frameId = requestAnimationFrame(frame);
     }
     function toggle() {
-      var on = visible && (!views.en.hidden || !views.ko.hidden) && document.visibilityState !== 'hidden';
+      var on = (!views.en.hidden || !views.ko.hidden) && document.visibilityState !== 'hidden';
       cv.style.display = on ? '' : 'none';
       if (on && !run) { run = true; last = 0; sy = window.scrollY; bands = null; frameId = requestAnimationFrame(frame); } else if (!on) { run = false; cancelAnimationFrame(frameId); }
     }

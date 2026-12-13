@@ -2043,6 +2043,16 @@ export class Reader {
     // pointercancel): the drag would be thought still going — the screen carried on and every touch after taken for it,
     // the reader seeming frozen. When the last touch leaves the glass, a drag still open a moment later is ended as if
     // lifted where it last was.
+    this.interruptDrag = () => {
+      this.endPress();
+      this.stopDragFrames();
+      this.drag = this.tapStart = null;
+      this.clearPreview();
+      this.loupeOff();
+      if (this.sel) this.selPop();
+    };
+    this.onReaderHidden = () => { if (document.hidden && (this.drag || this.press)) this.interruptDrag(); };
+    document.addEventListener('visibilitychange', this.onReaderHidden);
     this.onTouchGone = (e) => {
       if (e.touches && e.touches.length) return;
       const d = this.drag; if (!d || d.pointerType === 'mouse') return;
@@ -2198,12 +2208,12 @@ export class Reader {
     const ty = e.clientY + (d.mode === 'handle' ? d.oy : 0), hy = lens ? this.stay(ty, d.mode === 'handle' ? d.end : d.lend) : ty;
     const c = this.caretAt(e.clientX + (d.mode === 'handle' ? d.ox : 0), hy, { line: hy !== ty });
     // Keep the magnifier and edge scrolling live even between character boundaries.
-    if (lens && c && this.sel && d.lastCaret && d.lastCaret.node === c.node && d.lastCaret.offset === c.offset) {
-      this.loupeFollow(e.clientX, e.clientY);
+    if ((lens || d.mode === 'sel') && c && this.sel && d.lastCaret && d.lastCaret.node === c.node && d.lastCaret.offset === c.offset) {
+      if (lens) this.loupeFollow(e.clientX, e.clientY);
       this.autoScroll();
       return;
     }
-    if (lens) d.lastCaret = c;
+    if (lens || d.mode === 'sel') d.lastCaret = c;
     if (d.mode === 'mark') {
       if (!d.start) { d.start = c; return; }
       if (c) d.cur = c;
@@ -2262,7 +2272,7 @@ export class Reader {
   autoScroll() {
     if (this.asRaf) return;
     const step = () => {
-      const d = this.drag; if (!d || !d.moved) { this.asRaf = 0; return; }
+      const d = this.drag; if (this.dead || !d || !d.moved) { this.asRaf = 0; return; }
       // A finger choosing down to the last lines on the screen comes to rest near its edge to see where to stop: the
       // screen is carried on only once it has stayed there a while (0.45 s), slowly at first (a line or two), faster the
       // longer and the nearer the edge it stays, never racing (it chose the whole rest of a page before); the Pencil
@@ -2278,7 +2288,12 @@ export class Reader {
         if (held > 0) v = Math.sign(depth) * Math.max(1, Math.min(1, Math.abs(depth) / edge) * Math.min(1, held / 1200) * 9);
         else { this.asRaf = requestAnimationFrame(step); return; }   // (waiting: keep watching)
       }
-      if (v) { this.scroller.scrollTop += v; if (d.mode === 'mark') { const c = this.caretAt(d.lastX, d.lastY); if (c) { d.cur = c; this.preview(); } } else this.move({ pointerId: d.pid, clientX: d.lastX, clientY: d.lastY, preventDefault() {} }); this.asRaf = requestAnimationFrame(step); }
+      if (v) {
+        const before = this.scroller.scrollTop;
+        this.scroller.scrollTop += v;
+        // At either end, stop scheduling hit tests until the pointer moves again.
+        if (this.scroller.scrollTop === before) { this.asRaf = 0; return; }
+        if (d.mode === 'mark') { const c = this.caretAt(d.lastX, d.lastY); if (c) { d.cur = c; this.preview(); } } else this.move({ pointerId: d.pid, clientX: d.lastX, clientY: d.lastY, preventDefault() {} }); this.asRaf = requestAnimationFrame(step); }
       else this.asRaf = 0;
     };
     this.asRaf = requestAnimationFrame(step);
@@ -2290,6 +2305,7 @@ export class Reader {
     const isTap = ts && e.pointerId === ts.id && Math.hypot(e.clientX - ts.x, e.clientY - ts.y) < 6 && Date.now() - ts.t < 600;
     if (d && e.pointerId === d.pid) {
       this.flushMove(d);
+      this.stopDragFrames();
       this.drag = null;
       this.loupeOff();
       try { this.scroller.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -2308,7 +2324,12 @@ export class Reader {
     }
     if (isTap && !this.two) this.tap(e.clientX, e.clientY, e.pointerType);
   }
-  cancelDrag() { this.drag = null; this.clearPreview(); }
+  stopDragFrames() {
+    if (this.asRaf) cancelAnimationFrame(this.asRaf);
+    this.asRaf = 0;
+    if (this.drag && this.drag.frame != null) cancelAnimationFrame(this.drag.frame);
+  }
+  cancelDrag() { this.stopDragFrames(); this.drag = null; this.clearPreview(); }
 
   tap(x, y, type) {
     if (this.sel) { this.clearSel(); this.hidePop(); this.lastTap = null; return; }   // a tap away from what is chosen lets it go
@@ -3285,6 +3306,8 @@ export class Reader {
 
   destroy() {
     this.dead = true;
+    this.stopDragFrames();
+    document.removeEventListener('visibilitychange', this.onReaderHidden);
     this.endCompare?.();
     if (this.rv) this.rv.destroy();
     clearTimeout(this.posT);

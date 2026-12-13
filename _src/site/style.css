@@ -1590,18 +1590,35 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 #view-en .c-role { font-size: calc(var(--type-14) * 13 / 14); }
 
 /* Opening essay and colophon */
-#en-welcome { align-items: start; }
-#en-welcome .epigraph { margin: 0; color: var(--ink); }
-.epigraph blockquote { margin: 0; font: 400 clamp(1.28rem, 1.75vw, 1.65rem)/1.39 var(--f-serif-en); text-wrap: balance; }
-.epigraph figcaption { margin-top: 15px; font-size: 13px; line-height: 1.55; color: var(--muted); }
-#view-en #en-welcome .welcome { text-align: left; max-width: 73ch; grid-row: auto; grid-column: auto; }
-#en-welcome .welcome p { text-indent: 0; }
-#en-welcome .welcome p + p { margin-top: 1em; }
-@media (max-width: 1023.98px) {
-  #en-welcome { display: block; }
-  #en-welcome .epigraph { max-width: 33em; margin: 0 0 24px; }
-  .epigraph figcaption { margin-top: 8px; }
+/* Set the epigraph in two balanced clauses. */
+#en-welcome { align-items:start; }
+#en-welcome .epigraph { margin:0; color:var(--ink); }
+.epigraph blockquote { margin:0; font:400 clamp(1.3rem,1.82vw,1.65rem)/1.38 var(--f-serif-en); letter-spacing:-.016em; }
+.epigraph .clause { display:block; text-wrap:balance; }
+.epigraph .opening { display:flex; height:30px; align-items:center; gap:13px; margin:0 0 14px; font:normal 70px/1 Georgia,serif; color:var(--gilt); }
+.epigraph .opening::after { content:""; height:1px; width:48px; background:currentColor; opacity:.78; }
+.epigraph .opening i { font-style:normal; transform:translateY(.21em); }
+.epigraph figcaption { margin-top:18px; font-size:13px; line-height:1.6; color:var(--muted); letter-spacing:.01em; }
+.epigraph time { font-variant-numeric:lining-nums; }
+#view-en #en-welcome .welcome { text-align:left; max-width:76ch; grid-row:auto; grid-column:auto; color:var(--ink-2); font-size:1rem; line-height:1.76; letter-spacing:0; }
+#en-welcome .welcome p { text-indent:0; text-wrap:pretty; }
+#en-welcome .welcome p + p { margin-top:1.12em; }
+#en-welcome .reply { display:block; font:400 clamp(1.12rem,1.49vw,1.32rem)/1.45 var(--f-serif-en); color:var(--ink); letter-spacing:-.012em; margin-bottom:.55em; text-wrap:balance; }
+@media (max-width:1023.98px) {
+  #en-welcome { display:block; }
+  #en-welcome .epigraph { text-align:center; margin:0 auto 30px; max-width:34rem; }
+  .epigraph .opening { justify-content:center; height:22px; margin-bottom:12px; font-size:60px; }
+  .epigraph .opening::before { content:""; height:1px; width:48px; background:currentColor; opacity:.78; }
+  .epigraph figcaption { margin-top:12px; }
+  #view-en #en-welcome .welcome { margin-inline:auto; }
 }
+@media (max-width:600px) {
+  #en-welcome .epigraph { max-width:17em; }
+  .epigraph blockquote { font-size:clamp(1.2rem,5.7vw,1.44rem); }
+  #view-en #en-welcome .welcome { font-size:.98rem; line-height:1.72; }
+  #en-welcome .reply { display:inline; font:inherit; color:var(--ink); letter-spacing:inherit; text-wrap:inherit; }
+}
+
 .foot-actions { position: relative; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; }
 @media print {
   @page { size: A4 portrait; margin: 15mm 15mm 16mm; }

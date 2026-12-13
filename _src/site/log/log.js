@@ -314,6 +314,17 @@ function fadeIn(root, sel) {
 const mast = () => `<h1 class="mast" id="title">로그</h1>`;
 // the bar: on the list, the way home and 글쓰기 (for everyone: the owner signs in with it, each time); on a post, the way back to the list, the post's title (once its own has gone up) and how far one has read
 const bar = document.getElementById('bar'), home = document.getElementById('home');
+function publishMeta(post) {
+  const entry = post && !post.private ? post : null;
+  const title = entry ? entry.title + ' · 안요환의 로그' : '로그 · 안요환';
+  const summary = entry ? (app.querySelector('.a-body p')?.textContent || entry.title).replace(/\s+/g,' ').trim().slice(0,140) : '안요환의 강의와 서평, 연구와 일상의 기록';
+  const link = 'https://0128.kr/log/' + (entry ? '?p=' + encodeURIComponent(entry.id) : '');
+  document.querySelector('meta[name="description"]').content = summary;
+  document.querySelector('link[rel="canonical"]').href = link;
+  for (const [key, value] of Object.entries({title, description:summary, url:link, type:entry ? 'article' : 'website'})) {
+    document.querySelector('meta[property="og:' + key + '"]').content = value;
+  }
+}
 function setBar(post) {
   bar.classList.toggle('post', !!post); bar.classList.remove('scrolled');
   home.href = post ? './' : '/ko/'; home.setAttribute('aria-label', post ? '로그 목록으로' : '안요환 홈으로');
@@ -321,13 +332,57 @@ function setBar(post) {
   document.getElementById('bar-title').textContent = post ? post.title : '';
   onScroll();
 }
+// Store only a public article's reading fraction, per tab. Never force a scroll on entry.
+let reading = null, spotTimer = 0, scrollFrame = 0;
+function setupReading(post) {
+  reading = null;
+  if (post.private) return;
+  const key = 'log:spot:' + post.id;
+  let fraction = 0;
+  try { fraction = Number(sessionStorage.getItem(key)); } catch (_) {}
+  reading = { key, id: post.id, body: app.querySelector('.a-body') };
+  if (!(fraction > 0 && fraction < 1)) return;
+  const resume = document.createElement('button');
+  resume.className = 'read-spot'; resume.type = 'button';
+  resume.textContent = '이어서 읽기 · ' + Math.round(fraction * 100) + '%';
+  resume.onclick = () => {
+    const body = reading.body;
+    resume.remove();
+    const box = body.getBoundingClientRect();
+    window.scrollBy(0, box.top + fraction * box.height - bar.offsetHeight - 12);
+  };
+  app.querySelector('.a-head').appendChild(resume);
+}
+function saveSpot() {
+  clearTimeout(spotTimer);
+  if (!reading || !reading.body.isConnected || shownId !== reading.id || document.querySelector('.sheet')) return;
+  const rect = reading.body.getBoundingClientRect();
+  if (!rect.height) return;
+  const y = bar.offsetHeight + 12 - rect.top;
+  try {
+    if (rect.bottom <= innerHeight + 12) sessionStorage.removeItem(reading.key);
+    else if (rect.height > 2 * innerHeight && y > 0.5 * innerHeight) sessionStorage.setItem(reading.key, (y / rect.height).toFixed(4));
+  } catch (_) {}
+}
+addEventListener('pagehide', saveSpot);
 function onScroll() {
   if (!bar.classList.contains('post')) return;
-  const h = document.documentElement.scrollHeight - innerHeight, t = app.querySelector('.a-title');
-  document.getElementById('bar-p').style.setProperty('--p', h > 0 ? Math.min(1, scrollY / h) : 0);
-  bar.classList.toggle('scrolled', !!t && t.getBoundingClientRect().bottom < bar.offsetHeight);
+  const body = app.querySelector('.a-body'), t = app.querySelector('.a-title');
+  const rect = body && body.getBoundingClientRect(), top = bar.offsetHeight;
+  const progress = !rect ? 0 : rect.bottom <= innerHeight ? 1 : Math.max(0, (top - rect.top) / Math.max(1, rect.height + top - innerHeight));
+  const collapsed = !!t && t.getBoundingClientRect().bottom < top;
+  document.getElementById('bar-p').style.setProperty('--p', Math.min(1, progress));
+  bar.classList.toggle('scrolled', collapsed);
 }
-addEventListener('scroll', onScroll, { passive: true });
+function scheduleProgress() {
+  if (!bar.classList.contains('post') || scrollFrame) return;
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = 0; onScroll();
+    clearTimeout(spotTimer); spotTimer = setTimeout(saveSpot, 250);
+  });
+}
+addEventListener('scroll', scheduleProgress, { passive: true });
+addEventListener('resize', scheduleProgress);
 document.getElementById('new').addEventListener('click', async () => { if (await askPass('글쓰기')) {
   let k = ''; try { k = sessionStorage.getItem('log:research') || ''; } catch {}
   if (/^research-[a-f0-9]{32}$/.test(k) && draftRead(k) && confirm('1502호에서 가져온 연구노트를 이어 쓸까요?')) editor(null, k, draftRead(k));
@@ -339,6 +394,7 @@ home.addEventListener('click', (ev) => { if (!bar.classList.contains('post') || 
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 // (d: how many steps back the list is, so 로그 returns to it even after reading on from one post to the next; 0: not behind)
 function go(url, replace, cardLink) {
+  saveSpot();
   const st = history.state || {}, d = replace ? (st.d || 0) : !params().p ? 1 : st.d ? st.d + 1 : 0;
   if (!replace) {
     const anchor = cardLink && !params().p ? { id: cardLink.dataset.id, ratio: cardLink.getBoundingClientRect().top / innerHeight } : null;
@@ -377,7 +433,7 @@ function listPage() {
   const shown = byQM.filter((x) => !cat || x.cat === cat);
   const filtered = !!(f.q || f.m);
   document.title = (f.q ? `‘${f.q}’ 찾기 · ` : '') + '로그 · 안요환';
-  setBar(null); syncFind(f.q); shownId = '';
+  publishMeta(null); reading = null; setBar(null); syncFind(f.q); shownId = '';
   const n = (c) => byQM.filter((x) => !c || x.cat === c).length;
   // (앨범형 unfound: the big first card and then the grid, 12 at a time, so the 2 and 3 columns end full)
   const lead = view === 'album' && !filtered ? 1 : 0;
@@ -390,7 +446,7 @@ function listPage() {
   else feed = `<ol class="feed lead-feed">${card(list[0], 0)}</ol>` +
     (shown.length > 1 ? `<div class="sec-h"><h2>지난 글</h2><span class="sec-n">${shown.length - 1}</span></div><ol class="feed rest">${list.slice(1).map((x, i) => card(x, i + 1)).join('')}</ol>` : '');
   const blank = loaded && !posts.length && !filtered;
-  if (blank) feed = '<div class="log-intro"><b>연구와 일상의 기록</b><p>첫 글을 준비하고 있습니다.</p></div>';
+  if (blank) feed = `<div class="log-intro">${bookplate('')}<div><b>강의실에서, 책장에서</b><p>강의와 서평, 연구와 일상의 기록을 이곳에 남깁니다.</p></div></div>`;
   const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}<span class="dot" aria-hidden="true">·</span></span>` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
     (f.q ? `<p class="rh-note">제목과 카테고리, 본문 앞 140자에서 찾았어요</p>` : '') + `</div>` +
     `<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '찾기 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
@@ -484,10 +540,30 @@ findbox.addEventListener('submit', (e) => { e.preventDefault(); applyFind(); qin
 // a card: the newest first and bigger (its first words under it); the rest a picture and the title, or, with no picture,
 // a grey tile with the category and date, the title and the first words
 const wide = () => innerWidth >= 640;   // (two or three cards a row: the first row is in view at once)
+// Small inline bookplate, also used in the editor's text-only cover preview.
+function bookplate(cat) {
+  const lecture = /강의|수업|강좌|강연/.test(cat);
+  const review = /독서|서평|책|리뷰/.test(cat);
+  const ink = lecture ? 'slate' : review ? 'pine' : 'ink';
+  return `<svg class="bookplate ${ink}" viewBox="0 0 270 200" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="147" cy="95" r="79" fill="currentColor" opacity=".055" stroke="none"/>
+    <circle cx="175" cy="55" r="29" fill="#cf7849" stroke="none"/>
+    <path d="M30 110Q66 100 102 114T169 108T239 111M48 101Q84 94 114 104T187 98T226 99M81 91Q104 91 129 96T186 89" opacity=".36"/>
+    <g stroke-width="1.8">
+      <path d="M24 127L116 110L137 122L157 110L248 127L247 134L151 162Q137 173 123 162L23 134Z" fill="currentColor"/>
+      <path d="M32 125L56 75Q101 59 135 93Q164 62 217 75L240 125L239 133Q178 134 137 159Q93 135 32 133Z" fill="#fffdf5"/>
+      <path d="M33 125Q85 122 137 159Q185 123 240 125M39 119Q93 117 137 159Q174 120 234 119M45 113Q91 108 137 159Q177 112 228 113" opacity=".7"/>
+      <path d="M49 108L69 59Q106 57 135 93Q162 60 204 60L223 108Q175 105 137 159Q102 109 49 108Z" fill="#fffdf5"/>
+      <path d="M135 93L137 159M62 99Q99 101 128 139M65 92Q99 93 127 129M68 85Q94 85 116 106M71 78Q94 78 116 99M145 137Q171 102 209 99M145 127Q172 95 204 92M145 118Q165 91 192 86" opacity=".55" stroke-width="1.2"/>
+      <path d="M190 115L205 112L218 152L208 148L202 157Z" stroke="none" fill="#bc5635"/>
+      <path d="M110 52V34M101 43H119M84 41V33M80 37H88M220 70V54M212 62H228"/>
+    </g>
+  </svg>`;
+}
 function caption(x, lead) {
   const meta = `<span class="meta">${x.cat ? `<span class="c">${esc(x.cat)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span>`;
   const ex = x.excerpt ? `<span class="ex">${esc(x.excerpt)}</span>` : '';
-  return `<span class="cap">${meta}<span class="ct">${phrases(x.title)}</span>${lead || !x.cover ? ex : ''}</span>`;
+  return (lead && !x.cover ? bookplate(x.cat || '') : '') + `<span class="cap">${meta}<span class="ct">${phrases(x.title)}</span>${lead || !x.cover ? ex : ''}</span>`;
 }
 function card(x, i) {
   const lead = i === 0;
@@ -510,6 +586,7 @@ function skPost(e) {
     `</header><div class="sk-body">${e && e.cover ? '<i class="sk-pic"></i>' : ''}<i class="sk-l"></i><i class="sk-l"></i><i class="sk-l w80"></i><i class="sk-l gap"></i><i class="sk-l"></i><i class="sk-l w60"></i></div></article>`;
 }
 function notFound() {
+  document.title = "로그 · 안요환"; publishMeta(null);
   shownId = ''; app.innerHTML = `<article class="article"><p class="empty">글을 찾을 수 없어요.</p><div class="owner-row"><a class="back2" href="./">${ICON.back}로그</a></div></article>`; wireBack();
 }
 async function postPage(id) {
@@ -567,6 +644,8 @@ function drawPost(post) {
     }
     app.querySelector('.a-body').before(toc);
   }
+  publishMeta(post); setupReading(post);
+  app.querySelector('.a-body').addEventListener('load', scheduleProgress, true);
   fitTitles(app); wireBack(); fadeIn(app, '.a-body img'); onScroll(); wireViewer(post); wireReadOn(app);
   const sh = document.getElementById('share'); if (sh) sh.addEventListener('click', () => share(post));
   document.getElementById('note-post').addEventListener('click', () => noteSheet(post));
@@ -806,7 +885,7 @@ let returning = false, shownId = '';   // (the post now on the page, if one is)
 async function route() {
   const back = returning; returning = false;
   const { p } = params();
-  if (p) { await postPage(p); if (back) window.scrollTo(0, (history.state && history.state.y) || 0); return; }
+  if (p) { publishMeta(null); await postPage(p); if (back && shownId === p) window.scrollTo(0, (history.state && history.state.y) || 0); return; }
   listPage();
   if (back) {
     app.classList.add('again');
@@ -1338,7 +1417,7 @@ async function researchImport() {
 }
 
 function editor(post, researchKey = '', incoming = null) {
-  const isNew = !post, cats = [...new Set(posts.map((x) => x.cat).filter(Boolean))], did = post ? post.id : researchKey;
+  const isNew = !post, cats = [...new Set([...posts.map((x) => x.cat).filter(Boolean), '강의', '서평', '연구노트', '일상'])], did = post ? post.id : researchKey;
   const base = { date: post ? post.date : today(), title: post ? post.title : '', cat: post ? post.cat || '' : cat, body: post ? post.body || '' : '', private: !!(post && post.private) };
   base.cover = coverOf(base.body, post ? post.cover : '');
   const same = (d) => ['date', 'title', 'cat', 'body'].every((k) => (d[k] || '') === (base[k] || '')) && !!d.private === base.private && (d.cover || '') === base.cover;
@@ -1350,7 +1429,7 @@ function editor(post, researchKey = '', incoming = null) {
       ${draft ? `<div class="draft" id="f-draft" role="group" aria-label="임시저장"><p class="dr-t">이 기기에 쓰던 글이 있어요<span class="dr-d"><span aria-hidden="true"> · </span>${mdLabel(draft.saved)}</span></p>
         <div class="dr-acts"><button class="btn sm primary" type="button" id="f-resume">이어 쓰기</button><button class="btn sm" type="button" id="f-drop">버리기</button></div></div>` : ''}
       <div class="row2"><label class="field"><span>날짜</span><input class="in" type="date" id="f-date" required value="${esc(base.date)}"></label>
-      <label class="field"><span>카테고리</span><input class="in" id="f-cat" list="f-cats" maxlength="30" placeholder="예: 일상" value="${esc(base.cat)}"><datalist id="f-cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label></div>
+      <label class="field"><span>카테고리</span><input class="in" id="f-cat" list="f-cats" maxlength="30" placeholder="강의, 서평 등 직접 입력" value="${esc(base.cat)}"><datalist id="f-cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label></div>
       <label class="field"><span>제목</span><input class="in big" id="f-title" maxlength="200" value="${esc(base.title)}"></label>
       <div class="fbar" id="f-bar"><div class="tools" role="group" aria-label="글 도구"><button class="btn" type="button" id="f-photo">${ICON.photo}사진 넣기</button><input type="file" id="f-file" accept="image/*" multiple hidden>
         <span class="tsep" aria-hidden="true"></span>
