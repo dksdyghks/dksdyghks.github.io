@@ -268,7 +268,7 @@ LABELS = {
                papers='연구논문', projects='연구과제·보고서', talks='학술대회 발표·토론', awards='수상', other='Cleared Bucket List', nav_other='버킷리스트',
                nav_talks='학술대회', nav_projects='연구과제', lang='언어', contents='목차', fields='관심 연구분야'),
     'en': dict(intro='Introduction', teaching='Teaching', education='Education', affiliation='Career', theses='Theses',
-               papers='Publications', projects='Research Projects', talks='Talks', awards='Awards', other='Bucket List', nav_other='Bucket List',
+               papers='Publications', projects='Projects', talks='Talks', awards='Awards', other='Bucket List', nav_other='Bucket List',
                nav_talks='Talks', nav_projects='Projects', lang='Language', contents='Contents', fields='Main Research Fields',
                welcome='Welcome'),
 }
@@ -324,7 +324,7 @@ def tie_lines(t):
     return t if '\u00a0' in tail else head + '\u00a0' + tail
 
 
-H_EN = dict(education='Education', affiliation='Career', papers='Publications', projects='Research Projects',
+H_EN = dict(education='Education', affiliation='Career', papers='Publications', projects='Projects',
             talks='Talks', awards='Awards')  # (none over the bucket list: its title is in English already)
 
 # ---------------------------------------------------------------- render
