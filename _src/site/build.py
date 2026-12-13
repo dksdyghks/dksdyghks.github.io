@@ -732,9 +732,7 @@ def view(lang):
     w('</div></div>')
     # the page ends with the email address, quietly: Contact, which a first tap turns into the address (script.js); a tap on
     # the address then writes to it
-    printer = ('<button type="button" class="print-cv" aria-label="이력 인쇄" title="인쇄 또는 PDF로 저장">'
-               '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM16 11.5h2"/></svg>인쇄</button>') if ko else ''
-    w(f'<footer class="foot">{FOOT_ART.replace("ft-", "ft-k" if ko else "ft-e")}<div class="foot-actions"><a class="mail-foot" data-mail="{MAIL}" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a>{printer}</div></footer>')
+    w(f'<footer class="foot">{FOOT_ART.replace("ft-", "ft-k" if ko else "ft-e")}<div class="foot-actions"><a class="mail-foot" data-mail="{MAIL}" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a></div></footer>')
     w('</main>')
     top_lbl = '맨 위로' if ko else 'Back to top'
     w(f'<div class="fabs"><button type="button" class="top-fab" aria-label="{top_lbl}" title="{top_lbl}">{ROCKET}</button></div>')  # only the launcher floats; the language switch stays at the top

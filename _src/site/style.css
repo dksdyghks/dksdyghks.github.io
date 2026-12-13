@@ -1598,11 +1598,9 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .epigraph figcaption { margin-top: 8px; }
 }
 .foot-actions { position: relative; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; }
-.print-cv { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 19px; height: 44px; border: 0; border-radius: 99px; background: transparent; color: var(--on-hero-2); box-shadow: inset 0 0 0 1px var(--glass-line); font: inherit; font-size: 14px; cursor: pointer; }
-.print-cv:is(:focus-visible,:hover) { background: var(--glass); color: var(--on-hero); }
 @media print {
   @page { size: A4 portrait; margin: 15mm 15mm 16mm; }
-  .view .print-cv, .view .photo, .view .foot-art, .view .mail-foot > *, .view .hero-bg, .view .home-line svg { display: none !important; }
+  .view .photo, .view .foot-art, .view .mail-foot > *, .view .hero-bg, .view .home-line svg { display: none !important; }
   .view .hero, .view .hero-in, .view .id, .view .main, .view .stack, .view .card, .view .foot, .view .layout { display: block !important; min-height: 0 !important; height: auto !important; padding: 0 !important; margin: 0 !important; max-width: none !important; overflow: visible !important; }
   .view .hero *, .view .foot *, .view .card * { text-shadow: none !important; color: #192735 !important; transition: none !important; animation: none !important; }
   .view .hero .name { font-size: 24pt !important; line-height: 1.3 !important; }

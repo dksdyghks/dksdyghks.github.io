@@ -1364,8 +1364,6 @@
     if (window.ResizeObserver) { var ro = new ResizeObserver(function () { fitq.resized(); }); boxes.forEach(function (b) { ro.observe(b); }); }
     else window.addEventListener('resize', function () { fitq.resized(); });
   })();
-  var printer = document.querySelector('.print-cv');
-  if (printer) printer.addEventListener('click', function () { window.print(); });
   // the foot's Contact: a first tap shows the address in its place, the capsule widening to it; a tap on the address then
   // writes to it (the link's own address, so nothing is lost without the script)
   (function () {
