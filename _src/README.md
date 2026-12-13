@@ -15,7 +15,7 @@
 | `doors.css`, `doors.js` | 숨은 문: 태극기를 세 번 누르면 송공, 이름을 세 번 누르면 연구실 책장 (요AI는 2026년 11월에 닫음) |
 | `taegukgi.py` | 태극기 SVG |
 | `topicmap.py` | 연구 주제 지도(주제 사이의 연결망). 지금 페이지에서는 쓰지 않음 |
-| `photo.b64` | 프로필 사진(JPEG, base64) |
+| `photo-src.jpg`, `make_photo.py` | 프로필 사진과 화면 크기별 WebP 및 공유 카드 생성 도구(ImageMagick) |
 | `serif_subset.py` | 송공 지문 글꼴(Noto Serif KR)을 송공에 나오는 글자와 KS X 1001 한글로 잘라 `fonts/noto-serif-kr/`에 만듦 |
 | `home_fonts.py` | 홈페이지 서명·명조 글꼴을 페이지에 쓰인 글자만 남겨 `fonts/home/`에 만듦 |
 | `psat/` | 송공. `index.html`의 `__V__`는 빌드 때 버전으로 바뀜 |

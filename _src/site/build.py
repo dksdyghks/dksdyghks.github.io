@@ -502,9 +502,11 @@ def view(lang):
     flag = taegukgi.svg(30, '태극기' if ko else 'Flag of the Republic of Korea')  # a small emblem above the name
     w('<div class="hero-grid"><div class="id">')
     # (a file of its own, no longer written into the page: a sharp screen takes the crop at full size, 12.11)
-    w(f'<img class="photo" src="/img/{PHOTO["s"]}" srcset="/img/{PHOTO["s"]} 400w, /img/{PHOTO["l"]} 946w" '
+    label = '설경 사진 보기' if ko else 'Show winter portrait'
+    w(f'<button type="button" class="photo" aria-label="{label}" aria-pressed="false">'
+      f'<img src="/img/{PHOTO["s"]}" srcset="/img/{PHOTO["s"]} 400w, /img/{PHOTO["m"]} 672w, /img/{PHOTO["l"]} 960w" '
       f'sizes="(max-width: 760.98px) 124px, (max-width: 1023.98px) 216px, 330px" fetchpriority="high" '
-      f'alt="{e(P["name"])}" width="160" height="213" draggable="false">')
+      f'alt="{e(P["name"])}" width="960" height="1280" draggable="false"></button>')
     # the name in the other language, small and spaced beneath it, after a short gold rule (a quiet second line, not a subtitle)
     alt = PERSON['en' if ko else 'ko']['name']
     # the flag rides small at the head of that line, where the gold rule was: the name stands alone above it

@@ -2,6 +2,29 @@
   var root = document.documentElement;
   var views = { ko: document.getElementById('view-ko'), en: document.getElementById('view-en') };
   var buttons = document.querySelectorAll('.lang-btn');
+  // Share the choice across languages, without loading the winter photo on first paint.
+  (function () {
+    var portraits = document.querySelectorAll('button.photo'), winter = false;
+    function show(value) {
+      winter = value;
+      portraits.forEach(function (button) {
+        button.setAttribute('aria-pressed', String(value));
+        if (!value || button.children.length > 1) return;
+        var img = new Image();
+        img.alt = '';
+        img.draggable = false;
+        img.onerror = function () { img.remove(); show(false); };
+        img.sizes = button.firstElementChild.sizes;
+        img.srcset = '/img/photo-f24935c9-s.jpg 400w, /img/photo-4308e6a7-l.jpg 946w';
+        img.src = '/img/photo-f24935c9-s.jpg';
+        button.appendChild(img);
+      });
+    }
+    window.addEventListener("pageshow", function (event) { if (event.persisted) show(false); });
+    portraits.forEach(function (button) {
+      button.addEventListener('click', function () { show(!winter); });
+    });
+  })();
   var onSite = /(^|\.)0128\.kr$|github\.io$/.test(location.hostname);
   var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 

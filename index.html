@@ -23,7 +23,7 @@
 <meta property="og:site_name" content="Yohan Ahn 안요환">
 <meta property="og:title" content="0128">
 <meta property="og:description" content="Yohan Ahn — Republic of Korea Air Force Academy, Department of Aerospace Policy. Research fields: election &amp; political law, legislative policy, public law.">
-<meta property="og:image" content="https://0128.kr/og-image.png?v=af0b8bd3">
+<meta property="og:image" content="https://0128.kr/og-image.png?v=27c9cb01">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Yohan Ahn (안요환) — Election &amp; Political Law · Legislative Policy · Public Law">
@@ -34,7 +34,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="0128">
 <meta name="twitter:description" content="Yohan Ahn — Republic of Korea Air Force Academy, Department of Aerospace Policy. Research fields: election &amp; political law, legislative policy, public law.">
-<meta name="twitter:image" content="https://0128.kr/og-image.png?v=af0b8bd3">
+<meta name="twitter:image" content="https://0128.kr/og-image.png?v=27c9cb01">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Person", "name": "안요환", "alternateName": "Yohan Ahn", "url": "https://0128.kr/", "email": "mailto:yhahn0128@sogang.ac.kr", "image": "https://0128.kr/og-image.png", "affiliation": {"@type": "CollegeOrUniversity", "name": "Republic of Korea Air Force Academy", "alternateName": "공군사관학교", "department": {"@type": "Organization", "name": "Department of Aerospace Policy", "alternateName": "항공우주정책학과"}}, "alumniOf": [{"@type": "CollegeOrUniversity", "name": "Sogang University"}, {"@type": "CollegeOrUniversity", "name": "The University of Queensland"}, {"@type": "CollegeOrUniversity", "name": "Yonsei University"}], "knowsAbout": ["입법정책", "정치관계법", "행정법", "헌법", "Legislative Policy", "Election and Political Law", "Public Law"]}</script>
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
 <link rel="preload" href="/fonts/home/name-ko.dc9a5a99.woff2" as="font" type="font/woff2" crossorigin>
@@ -199,10 +199,15 @@ transition: color .15s, background-color .15s, box-shadow .15s;
 @media (max-width: 340px) { .mail span { display: none; } .mail { padding: 10px; } } 
 .hero-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 48px; align-items: end; }
 .id { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 28px; align-items: end; min-width: 0; }
+.photo img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; pointer-events: none; }
+.photo img + img { position: absolute; inset: 0; opacity: 0; }
+.photo[aria-pressed="true"] img + img { opacity: 1; }
+.photo:focus-visible { outline: 2px solid white; outline-offset: 4px; }
 .photo {
+position: relative; padding: 0; border: 0; background: transparent; cursor: pointer; touch-action: manipulation;
 flex: none; display: block; width: 147px; height: 196px; max-width: 100%; object-fit: cover; border-radius: 20px;
 box-shadow: 0 0 0 1px var(--glass-line), 0 22px 44px -18px #000000B0;
-pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none;
+user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 grid-row: 1 / span 2; align-self: end;
 }
 .id-text { grid-column: 2; grid-row: 1; min-width: 0; }
@@ -1367,7 +1372,7 @@ body { margin: 0; }
 <header class="hero" id="intro"><div class="hero-bg" aria-hidden="true"></div><div class="hero-glow" aria-hidden="true"></div><div class="hero-in">
 <div class="hero-top"><button type="button" class="lang-btn on-dark" data-lang="en" lang="en" aria-label="View this page in English"><svg class="globe" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg><span>English</span></button></div>
 <div class="hero-grid"><div class="id">
-<img class="photo" src="/img/photo-f24935c9-s.jpg" srcset="/img/photo-f24935c9-s.jpg 400w, /img/photo-4308e6a7-l.jpg 946w" sizes="(max-width: 760.98px) 124px, (max-width: 1023.98px) 216px, 330px" fetchpriority="high" alt="안요환" width="160" height="213" draggable="false">
+<button type="button" class="photo" aria-label="설경 사진 보기" aria-pressed="false"><img src="/img/photo-a75f94b3-s.webp" srcset="/img/photo-a75f94b3-s.webp 400w, /img/photo-371236ba-m.webp 672w, /img/photo-b3d8a444-l.webp 960w" sizes="(max-width: 760.98px) 124px, (max-width: 1023.98px) 216px, 330px" fetchpriority="high" alt="안요환" width="960" height="1280" draggable="false"></button>
 <div class="id-text"><h1 class="name">안요환</h1><p class="name-alt"><svg class="flag" viewBox="0 0 150 100" width="30" height="20" role="img" aria-label="태극기"><rect width="150" height="100" fill="#FFFFFF"/><circle cx="75" cy="50" r="25" fill="#0047A0"/><path d="M54.199,36.132 A25,25 0 0 1 95.801,63.868 A12.5,12.5 0 0 0 75,50 A12.5,12.5 0 0 1 54.199,36.132 Z" fill="#CD2E3A"/><path d="M36.864,39.599 L50.732,18.798 L47.265,16.487 L33.397,37.288 Z M31.664,36.132 L45.532,15.331 L42.065,13.02 L28.197,33.821 Z M26.464,32.666 L40.331,11.864 L36.864,9.553 L22.997,30.354 Z M99.268,18.798 L105.624,28.332 L109.091,26.021 L102.735,16.487 Z M106.78,30.065 L113.136,39.599 L116.603,37.288 L110.247,27.754 Z M104.468,15.331 L118.336,36.132 L121.803,33.821 L107.935,13.02 Z M109.669,11.864 L116.025,21.398 L119.492,19.087 L113.136,9.553 Z M117.18,23.132 L123.536,32.666 L127.003,30.354 L120.647,20.82 Z M113.136,60.401 L106.78,69.935 L110.247,72.246 L116.603,62.712 Z M105.624,71.668 L99.268,81.202 L102.735,83.513 L109.091,73.979 Z M118.336,63.868 L111.98,73.401 L115.447,75.713 L121.803,66.179 Z M110.824,75.135 L104.468,84.669 L107.935,86.98 L114.291,77.446 Z M123.536,67.334 L117.18,76.868 L120.647,79.18 L127.003,69.646 Z M116.025,78.602 L109.669,88.136 L113.136,90.447 L119.492,80.913 Z M50.732,81.202 L36.864,60.401 L33.397,62.712 L47.265,83.513 Z M45.532,84.669 L39.176,75.135 L35.709,77.446 L42.065,86.98 Z M38.02,73.401 L31.664,63.868 L28.197,66.179 L34.553,75.713 Z M40.331,88.136 L26.464,67.334 L22.997,69.646 L36.864,90.447 Z" fill="#000000"/></svg><span class="vh">영문 이름 </span><span lang="en">Yohan Ahn</span></p><p class="home-line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg><span>부산, 대한민국</span></p></div><div class="fields-block"><span class="fields-label" id="fields">관심 연구분야</span><ul class="fields" aria-labelledby="fields"><li>입법정책</li><li>정치관계법</li><li>행정법</li><li>헌법</li></ul></div>
 </div>
 </div></div><div class="hero-fade" aria-hidden="true"></div></header>
@@ -1391,7 +1396,7 @@ body { margin: 0; }
 <header class="hero" id="en-intro"><div class="hero-bg" aria-hidden="true"></div><div class="hero-glow" aria-hidden="true"></div><div class="hero-in">
 <div class="hero-top"><button type="button" class="lang-btn on-dark" data-lang="ko" lang="ko" aria-label="한국어로 보기"><svg class="globe" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg><span>한국어</span></button></div>
 <div class="hero-grid"><div class="id">
-<img class="photo" src="/img/photo-f24935c9-s.jpg" srcset="/img/photo-f24935c9-s.jpg 400w, /img/photo-4308e6a7-l.jpg 946w" sizes="(max-width: 760.98px) 124px, (max-width: 1023.98px) 216px, 330px" fetchpriority="high" alt="Yohan Ahn" width="160" height="213" draggable="false">
+<button type="button" class="photo" aria-label="Show winter portrait" aria-pressed="false"><img src="/img/photo-a75f94b3-s.webp" srcset="/img/photo-a75f94b3-s.webp 400w, /img/photo-371236ba-m.webp 672w, /img/photo-b3d8a444-l.webp 960w" sizes="(max-width: 760.98px) 124px, (max-width: 1023.98px) 216px, 330px" fetchpriority="high" alt="Yohan Ahn" width="960" height="1280" draggable="false"></button>
 <div class="id-text"><h1 class="name">Yohan Ahn</h1><p class="name-alt"><svg class="flag" viewBox="0 0 150 100" width="30" height="20" role="img" aria-label="Flag of the Republic of Korea"><rect width="150" height="100" fill="#FFFFFF"/><circle cx="75" cy="50" r="25" fill="#0047A0"/><path d="M54.199,36.132 A25,25 0 0 1 95.801,63.868 A12.5,12.5 0 0 0 75,50 A12.5,12.5 0 0 1 54.199,36.132 Z" fill="#CD2E3A"/><path d="M36.864,39.599 L50.732,18.798 L47.265,16.487 L33.397,37.288 Z M31.664,36.132 L45.532,15.331 L42.065,13.02 L28.197,33.821 Z M26.464,32.666 L40.331,11.864 L36.864,9.553 L22.997,30.354 Z M99.268,18.798 L105.624,28.332 L109.091,26.021 L102.735,16.487 Z M106.78,30.065 L113.136,39.599 L116.603,37.288 L110.247,27.754 Z M104.468,15.331 L118.336,36.132 L121.803,33.821 L107.935,13.02 Z M109.669,11.864 L116.025,21.398 L119.492,19.087 L113.136,9.553 Z M117.18,23.132 L123.536,32.666 L127.003,30.354 L120.647,20.82 Z M113.136,60.401 L106.78,69.935 L110.247,72.246 L116.603,62.712 Z M105.624,71.668 L99.268,81.202 L102.735,83.513 L109.091,73.979 Z M118.336,63.868 L111.98,73.401 L115.447,75.713 L121.803,66.179 Z M110.824,75.135 L104.468,84.669 L107.935,86.98 L114.291,77.446 Z M123.536,67.334 L117.18,76.868 L120.647,79.18 L127.003,69.646 Z M116.025,78.602 L109.669,88.136 L113.136,90.447 L119.492,80.913 Z M50.732,81.202 L36.864,60.401 L33.397,62.712 L47.265,83.513 Z M45.532,84.669 L39.176,75.135 L35.709,77.446 L42.065,86.98 Z M38.02,73.401 L31.664,63.868 L28.197,66.179 L34.553,75.713 Z M40.331,88.136 L26.464,67.334 L22.997,69.646 L36.864,90.447 Z" fill="#000000"/></svg><span class="vh">Korean name </span><span lang="ko">안요환</span></p></div><div class="fields-block"><span class="fields-label" id="en-fields">Main Research Fields</span><ul class="fields" aria-labelledby="en-fields"><li>Election &amp; Political Law</li><li>Legislative Policy</li><li>Public Law</li></ul></div>
 </div>
 </div></div><div class="hero-fade" aria-hidden="true"></div></header>
@@ -1470,6 +1475,28 @@ body { margin: 0; }
 var root = document.documentElement;
 var views = { ko: document.getElementById('view-ko'), en: document.getElementById('view-en') };
 var buttons = document.querySelectorAll('.lang-btn');
+(function () {
+var portraits = document.querySelectorAll('button.photo'), winter = false;
+function show(value) {
+winter = value;
+portraits.forEach(function (button) {
+button.setAttribute('aria-pressed', String(value));
+if (!value || button.children.length > 1) return;
+var img = new Image();
+img.alt = '';
+img.draggable = false;
+img.onerror = function () { img.remove(); show(false); };
+img.sizes = button.firstElementChild.sizes;
+img.srcset = '/img/photo-f24935c9-s.jpg 400w, /img/photo-4308e6a7-l.jpg 946w';
+img.src = '/img/photo-f24935c9-s.jpg';
+button.appendChild(img);
+});
+}
+window.addEventListener("pageshow", function (event) { if (event.persisted) show(false); });
+portraits.forEach(function (button) {
+button.addEventListener('click', function () { show(!winter); });
+});
+})();
 var onSite = /(^|\.)0128\.kr$|github\.io$/.test(location.hostname);
 var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 var fitq = (function () {
