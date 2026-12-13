@@ -461,12 +461,19 @@ function closeFind() {
 let qT = 0;
 findBtn.addEventListener('click', () => (findbox.hidden ? openFind() : qin.value ? qin.focus() : closeFind()));
 document.getElementById('find-x').addEventListener('click', closeFind);
-qin.addEventListener('input', () => {
+function applyFind() {
   clearTimeout(qT);
-  qT = setTimeout(() => { const q = qin.value.trim(); if (q === params().q) return; history.replaceState({ ...(history.state || {}), n: 0 }, '', listUrl({ ...params(), q })); app.classList.add('again'); listPage(); }, 110);
-});
+  const q = qin.value.trim(); if (q === params().q) return; history.replaceState({ ...(history.state || {}), n: 0 }, '', listUrl({ ...params(), q })); app.classList.add('again'); listPage();
+}
+function queueFind(e) {
+  clearTimeout(qT);
+  if (!e.isComposing) qT = setTimeout(applyFind, 80);
+}
+qin.addEventListener('compositionstart', () => clearTimeout(qT));
+qin.addEventListener('compositionend', queueFind);
+qin.addEventListener('input', queueFind);
 qin.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeFind(); } });
-findbox.addEventListener('submit', (e) => { e.preventDefault(); qin.blur(); });
+findbox.addEventListener('submit', (e) => { e.preventDefault(); applyFind(); qin.blur(); });
 
 // a card: the newest first and bigger (its first words under it); the rest a picture and the title, or, with no picture,
 // a grey tile with the category and date, the title and the first words
@@ -1321,14 +1328,23 @@ function editor(post) {
       <div class="preview a-body" id="f-view" hidden></div>
     </div>
     <div class="sh-foot"><label class="switch"><input type="checkbox" id="f-priv" ${base.private ? 'checked' : ''}>비공개</label><span class="sp"></span>
-      <span class="err" id="f-err"></span><button class="btn primary" type="button" id="f-save">${isNew ? '올리기' : '저장'}</button></div>`);
+      <span role="status" id="f-status"></span><span class="err" id="f-err"></span><button class="btn primary" type="button" id="f-save">${isNew ? '올리기' : '저장'}</button></div>`);
   const $ = (id) => s.el.querySelector('#' + id);
   const ed = $('f-body'), note = $('f-note'), view = $('f-view');
   // (while a draft waits for 이어 쓰기 or 버리기 nothing is kept over it)
   let settled = !draft, done = false, saveT = 0;
   const snap = () => ({ date: $('f-date').value, title: $('f-title').value, cat: $('f-cat').value, body: text(), private: $('f-priv').checked, cover: curCover(), saved: Date.now() });
-  const keep = () => { clearTimeout(saveT); if (done || !settled) return; const d = snap(); if (worth(d)) draftWrite(did, d); else draftDrop(did); };
-  const dirty = () => { s.el.dataset.dirty = '1'; if (!settled || done) return; clearTimeout(saveT); saveT = setTimeout(keep, 2000); };
+  const status = $('f-status');
+  const keep = () => {
+    clearTimeout(saveT); if (done || !settled) return false;
+    const d = snap();
+    if (!worth(d)) { draftDrop(did); status.textContent = ''; return false; }
+    const ok = draftWrite(did, d);
+    status.classList.toggle('failed', !ok);
+    status.textContent = ok ? (d.private ? '이 탭에 임시저장됨' : '이 기기에 임시저장됨') : '임시저장 실패';
+    return ok;
+  };
+  const dirty = () => { s.el.dataset.dirty = '1'; if (!settled || done) return; clearTimeout(saveT); if (status.textContent !== '작성 중') status.textContent = '작성 중'; status.classList.remove('failed'); saveT = setTimeout(keep, 950); };
 
   // 대표사진 (A8): one of the pictures is the post's face in the list; the first, unless another is chosen
   let coverKey = base.cover;
@@ -1846,8 +1862,8 @@ function editor(post) {
     if (!settled) { if (confirm('쓰던 내용을 버릴까요?')) s.close(); return; }
     const d = snap();
     if (!worth(d)) { draftDrop(did); return s.close(); }
-    keep();
-    if (confirm(draftRead(did) ? '닫을까요? 쓰던 내용은 이 기기에 남아 있어요' : '쓰던 내용을 버릴까요?')) s.close();
+    const saved = keep();
+    if (confirm(saved ? (d.private ? '닫을까요? 비공개 초안은 이 탭을 닫으면 사라져요.' : '닫을까요? 쓰던 내용은 이 기기에 남아 있어요') : '임시저장에 실패했어요. 변경 내용을 버리고 닫을까요?')) s.close();
   };
   const vis = () => { if (document.visibilityState === 'hidden' && s.el.dataset.dirty) keep(); };
   document.addEventListener('visibilitychange', vis);
