@@ -1273,6 +1273,43 @@
     function unjust(box) {
       box.querySelectorAll('span.jw').forEach(function (s) { var par = s.parentNode; par.replaceChild(document.createTextNode(s.textContent), s); par.normalize(); });
     }
+    // Distribute small amounts over both letters and spaces. A very short
+    // line (e.g. a separate subtitle follows) shouldn't have holes punched in it.
+    function justifyTitle(el, rows, edge, fs) {
+      var old, runs = [], en = !!el.closest('#view-en');
+      var scale = el.getBoundingClientRect().width / (parseFloat(getComputedStyle(el).width) || 1);
+      for (var i = 0; i < rows.length - 1; i++) {
+        var row = rows[i], slack = (edge - row[row.length - 1].z.right - 0.65) / scale;
+        if (slack < 0.5) continue;
+        var gaps = 0, chars = 0;
+        row.forEach(function (w, j) { chars += w.len; if (j && w.sp) gaps++; });
+        var trackMax = fs * (en ? 0.044 : 0.07), gapMax = fs * 0.34;
+        if (slack > chars * trackMax + gaps * gapMax) continue;
+        var track = Math.min(trackMax, Math.max(slack / (chars + gaps * 6), (slack - gaps * gapMax) / chars));
+        var gap = gaps ? (slack - chars * track) / gaps : 0;
+        row.forEach(function (w, j) {
+          var start = w.i - (j && w.sp ? 1 : 0), run = runs[runs.length - 1];
+          if (!run || run.node !== w.n || run.line !== i) {
+            var cs = getComputedStyle(w.n.parentElement);
+            run = { node: w.n, line: i, start: start, tracking: (parseFloat(cs.letterSpacing) || 0) + track, spacing: (parseFloat(cs.wordSpacing) || 0) + gap - track };
+            runs.push(run);
+          }
+          run.end = w.i + w.len;
+        });
+      }
+      if (!runs.length) return;
+      old = lines(el).join('\n');
+      runs.reverse().forEach(function (r) {
+        var node = r.node;
+        if (r.end < node.length) node.splitText(r.end);
+        if (r.start) node = node.splitText(r.start);
+        var span = document.createElement('span'); span.className = 'jw';
+        span.style.letterSpacing = r.tracking.toFixed(3) + 'px';
+        span.style.wordSpacing = r.spacing.toFixed(3) + 'px';
+        node.parentNode.insertBefore(span, node); span.appendChild(node);
+      });
+      if (lines(el).join('\n') !== old || el.scrollWidth > el.clientWidth + 1) unjust(el);
+    }
     function just(el) {
       if (!el.offsetParent || !/^(block|list-item|flow-root)$/.test(getComputedStyle(el).display)) return;
       var cs = getComputedStyle(el); if (cs.textAlign !== 'start' && cs.textAlign !== 'left') return;
@@ -1283,12 +1320,13 @@
         for (re.lastIndex = 0; (m = re.exec(n.data));) {
           rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
           var rs = [].filter.call(rg.getClientRects(), function (q) { return q.width; }); if (!rs.length) continue;
-          ws.push({ n: n, i: m.index, sp: m.index > 0 && /[ \u00a0]/.test(n.data[m.index - 1]), a: rs[0], z: rs[rs.length - 1] });
+          ws.push({ n: n, i: m.index, len: m[0].length, sp: m.index > 0 && /[ \u00a0]/.test(n.data[m.index - 1]), a: rs[0], z: rs[rs.length - 1] });
         } }
       var ls = [];
       ws.forEach(function (w) { var l = ls[ls.length - 1], p = l && l[l.length - 1];
         if (l && w.a.top < p.z.top + p.z.height / 2 && Math.abs(w.a.top - p.z.top) < p.z.height / 2) l.push(w); else ls.push([w]); });
       if (ls.length < 2) return;
+      if (el.matches('.pubs .ttl')) { justifyTitle(el, ls, edge, fs); return; }
       var todo = [];
       for (var i = 0; i < ls.length - 1; i++) {
         var l = ls[i], gaps = l.slice(1).filter(function (w) { return w.sp; }); if (!gaps.length) continue;
@@ -1307,6 +1345,37 @@
       });
       if (lines(el).length !== n0) unjust(el);  // (a line that would not keep its words, a fraction of a pixel over: left as it was)
     }
+    // Keep the line planner's exact words, including its deliberate breaks.
+    // Restore the list's type size first. Use modest tracking and only as much
+    // horizontal compression as needed for a previously reduced title.
+    function matchType(t) {
+      var sub = t.querySelector('.sub');
+      if (!t.offsetParent || (!t.style.fontSize && !(sub && PHONE.matches))) return;
+      var old = lines(t).join('\n'), saved = t.style.cssText, ss = sub && sub.style.cssText;
+      var fs = parseFloat(getComputedStyle(t).fontSize);
+      t.style.fontSize = '';
+      var normal = parseFloat(getComputedStyle(t).fontSize);
+      var ratio = fs / normal;
+      if (sub && PHONE.matches) {
+        var subRatio = parseFloat(sub.style.fontSize) / normal;
+        sub.style.fontSize = '0.9em';
+        if (subRatio < 0.89) {
+          sub.style.letterSpacing = '-0.06em';
+          sub.style.width = '109%'; sub.style.transform = 'scaleX(0.91743)';
+        }
+      }
+      function ok() { return lines(t).join('\n') === old && t.scrollWidth <= t.clientWidth + 1; }
+      if (ratio < 0.999) {
+        var en = !!t.closest('#view-en');
+        var base = parseFloat(getComputedStyle(t).letterSpacing) / normal || 0;
+        t.style.letterSpacing = Math.max(en ? -0.042 : -0.055, base - 0.015) + 'em';
+        if (!ok()) {
+          t.style.width = (100 / ratio).toFixed(3) + '%';
+          t.style.transform = 'scaleX(' + ratio.toFixed(5) + ')';
+        }
+      }
+      if (lines(t).join('\n') !== old) { t.style.cssText = saved; if (sub) sub.style.cssText = ss; }
+    }
     // (what is fitted in a part: in it, or the part itself)
     function all(box, sel) { var r = [].slice.call(box.querySelectorAll(sel)); if (box.matches(sel)) r.unshift(box); return r; }
     // one part of the page (a section's heading, a row of a list) fitted, as a list of steps taken a few at a time (see
@@ -1314,6 +1383,7 @@
     function run(box) {
       var phases = [
         function () {
+          all(box, '.pubs .ttl, .pubs .ttl .sub').forEach(function (t) { t.style.width = ''; t.style.transform = ''; });
           unjust(box);  // (first of all: the spaces back in their own text, so every place the breaks below remember is whole again)
           unbreak(box); unglue(box); unjoin(box);  // (breaks first: a text node split for a break is whole again before its glued space is undone)
           // (and a venue line, a school's name start from their own size and spacing, as a title does: what an earlier fitting
@@ -1330,7 +1400,7 @@
         function () { return all(box, META).map(function (m) { return function () { return brkSteps(m, undefined, !!m.style.fontSize); }; }); },  // (not forEach(brk): its index would land in maxK)
         function () { return all(box, '.by').map(function (b) { return function () { joinBy(b); }; }); },
         function () { return all(box, '.by, .by > .ab').map(function (b) { return function () { seps(b); }; }); },
-        function () { return all(box, JUST).map(function (el) { return function () { just(el); }; }); }
+        function () { return all(box, JUST).map(function (el) { return function () { if (el.matches('.pubs .ttl')) matchType(el); just(el); }; }); }
       ];
       var pi = 0, steps = [], cur = null;  // (cur: a line's breaks being chosen, brkSteps, between two of its measurings)
       return function (over) {

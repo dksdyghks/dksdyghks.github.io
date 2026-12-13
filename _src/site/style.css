@@ -1631,3 +1631,8 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media print {
   .view [id$="affiliation"] .rows > li > .when { position: static; clip: auto; clip-path: none; width: auto; height: auto; overflow: visible; margin: 0 0 2pt; font-size: 9pt !important; }
 }
+
+.pubs .ttl, .pubs .ttl .sub { transform-origin: left center; }
+@media print {
+  .pubs .ttl, .pubs .ttl .sub { transform: none !important; width: auto !important; }
+}
