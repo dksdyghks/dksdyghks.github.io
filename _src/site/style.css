@@ -1581,7 +1581,6 @@ html { overflow-x: clip; }
 #view-en #en-welcome .welcome { text-align:left; max-width:76ch; grid-row:auto; grid-column:auto; color:var(--ink-2); font-size:1rem; line-height:1.76; letter-spacing:0; }
 #en-welcome .welcome p { text-indent:0; text-wrap:pretty; }
 #en-welcome .welcome p + p { margin-top:1.12em; }
-#en-welcome .reply { display:block; font:400 clamp(1.12rem,1.49vw,1.32rem)/1.45 var(--f-serif-en); color:var(--ink); letter-spacing:-.012em; margin-bottom:.55em; text-wrap:balance; }
 @media (max-width:1023.98px) {
   #en-welcome { display:block; }
   #en-welcome .epigraph { text-align:center; margin:0 auto 30px; max-width:34rem; }
@@ -1594,7 +1593,6 @@ html { overflow-x: clip; }
   #en-welcome .epigraph { max-width:17em; }
   .epigraph blockquote { font-size:clamp(1.2rem,5.7vw,1.44rem); }
   #view-en #en-welcome .welcome { font-size:.98rem; line-height:1.72; }
-  #en-welcome .reply { display:inline; font:inherit; color:var(--ink); letter-spacing:inherit; text-wrap:inherit; }
 }
 
 .foot-actions { position: relative; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; }
