@@ -1557,3 +1557,77 @@
   })();
 })();
 
+
+// The English letter, set like a book page: each paragraph's breaks chosen over the whole paragraph (least total
+// unevenness, fewest lines, never one word alone at the end), not line by line as the browser does. Each line is then
+// filled exactly to the measure by its own word spacing (on a phone, whose short lines would otherwise open holes, a
+// little of each line's slack is taken up by its letters as well). Run again when the column's width changes or the fonts land.
+(function () {
+  var box = document.querySelector('#en-welcome .welcome'); if (!box || !window.getComputedStyle) return;
+  var ps = [].slice.call(box.querySelectorAll('p')); if (!ps.length) return;
+  ps.forEach(function (p) { p.setAttribute('data-src', p.textContent); });
+  var lastW = -1, PH = matchMedia('(max-width: 520.98px)');
+  function plain(p) { var s = p.getAttribute('data-src'); if (p.textContent !== s || p.children.length) p.textContent = s; return s; }
+  function set(p) {
+    var src = plain(p), cs = getComputedStyle(p), W = p.clientWidth, fs = parseFloat(cs.fontSize), rag = PH.matches;
+    if (!W || !fs) return;
+    // (widths measured in the page's own type: a span per word, laid out as the paragraph lays them out)
+    var words = src.split(' '), n = words.length;
+    p.textContent = ''; p.style.textAlign = 'left'; p.style.whiteSpace = 'nowrap';
+    var ms = words.map(function (w, i) { var s = document.createElement('span'); s.textContent = w.replace(/­/g, ''); if (i) p.appendChild(document.createTextNode(' ')); p.appendChild(s); return s; });
+    var ww = ms.map(function (s) { return s.getBoundingClientRect().width; });
+    var sp = n > 1 ? ms[1].getBoundingClientRect().left - ms[0].getBoundingClientRect().right : fs * 0.25;
+    p.style.textAlign = ''; p.style.whiteSpace = '';
+    var cc = [0]; words.forEach(function (w, k) { cc.push(cc[k] + w.replace(/\u00ad/g, '').length + 1); });
+    var LS = rag ? 0.022 : 0;                     // phone: a little of the slack taken up by the letters, not the spaces
+    function ch(j, i) { return cc[i] - cc[j] - 1; }
+    var maxShrink = 0.05 * fs, best = [0], from = [0];
+    for (var i = 1; i <= n; i++) {
+      best[i] = Infinity;
+      for (var j = i - 1, len = -sp; j >= 0; j--) {
+        len += ww[j] + sp;
+        var gaps = i - j - 1, slack = W - 1 - len;
+        if (slack < -gaps * maxShrink) break;
+        var c;
+        if (i === n) c = gaps === 0 ? 1e4 : (slack > W * 0.75 ? 50 : 0);   // last line: ragged, but not one word alone
+        else if (gaps === 0) c = 1e4;
+        else if (slack < 0) c = Math.pow(slack / gaps / fs * 40, 2);
+        else { var e = (slack - Math.min(slack, ch(j, i) * LS * fs)) / gaps / fs; c = Math.pow(e * 10, 3) / 5; }
+        c += 30;                                                            // each line costs something: fewer lines win
+        if (best[j] + c < best[i]) { best[i] = best[j] + c; from[i] = j; }
+      }
+    }
+    if (!isFinite(best[n])) return;
+    var cuts = []; for (var k = n; k > 0; k = from[k]) cuts.unshift([from[k], k]);
+    p.textContent = '';
+    cuts.forEach(function (c, idx) {
+      var s = document.createElement('span'); s.className = 'wl';
+      s.textContent = words.slice(c[0], c[1]).join(' ');
+      if (idx) p.appendChild(document.createTextNode(' '));
+      p.appendChild(s);
+    });
+    var spans = p.querySelectorAll('.wl'), rg = document.createRange();
+    for (var m = 0; m < spans.length; m++) {
+      var t = spans[m], g = (t.textContent.match(/[ \u00a0]/g) || []).length; if (!g) continue;  // (word spacing widens the tie in "Jibong Lim" too)
+      rg.selectNodeContents(t);
+      var nat = rg.getBoundingClientRect().width;
+      if (m === spans.length - 1) { if (nat > W) t.style.wordSpacing = ((W - nat) / g).toFixed(3) + 'px'; continue; }
+      if (LS && nat < W) {
+        var chars = t.textContent.length, ls = Math.min((W - nat) / chars, LS * fs);
+        t.style.letterSpacing = ls.toFixed(3) + 'px'; nat = rg.getBoundingClientRect().width;
+      }
+      t.style.wordSpacing = ((W - nat) / g).toFixed(3) + 'px';
+    }
+    box.classList.add('set');
+  }
+  function run() {
+    var W = box.clientWidth; if (W === lastW) return; lastW = W;
+    if (matchMedia('print').matches) return;
+    ps.forEach(set);
+  }
+  run();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { lastW = -1; run(); });
+  var tm; addEventListener('resize', function () { clearTimeout(tm); tm = setTimeout(run, 120); });
+  addEventListener('beforeprint', function () { ps.forEach(plain); box.classList.remove('set'); lastW = -1; });
+  addEventListener('afterprint', run);
+})();

@@ -1794,3 +1794,8 @@ a, button, .photo { -webkit-tap-highlight-color: transparent; }
 /* Phones and tablets: a paper's title link is one line of text, about 23px tall. Inline padding widens what a finger
    can hit to ~40px without moving a line (inline padding takes no room in the layout). */
 @media (pointer: coarse) { .ttl-link { padding-block: .45em; } }
+
+/* The English letter once script has set its lines (see the end of script.js): one block per line, each filled by its
+   own word spacing; the last line of a paragraph ragged as in a book. */
+#en-welcome .welcome.set p { text-align: left !important; text-wrap: nowrap; }
+#en-welcome .welcome.set .wl { display: block; white-space: nowrap; }
