@@ -1790,3 +1790,7 @@ a, button, .photo { -webkit-tap-highlight-color: transparent; }
 /* (12.13, the owner: "the phone especially": justified on a phone's ~42-letter line opened holes ("waste   paper.   Finding"),
    and text-wrap: pretty pulled lines short to even the paragraph's end. On a phone: flush left and filled, each line taking
    all the words that fit; the paragraph's last word still never alone) */
+
+/* Phones and tablets: a paper's title link is one line of text, about 23px tall. Inline padding widens what a finger
+   can hit to ~40px without moving a line (inline padding takes no room in the layout). */
+@media (pointer: coarse) { .ttl-link { padding-block: .45em; } }
