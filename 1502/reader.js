@@ -1997,7 +1997,12 @@ export class Reader {
         this.tapStart=null; this.up({pointerId:d.pid,clientX:d.lastX ?? d.x,clientY:d.lastY ?? d.y,preventDefault(){}});
       } },0);
     });
-    s.addEventListener('pointercancel', e => { if (this.drag && this.drag.pid!==e.pointerId) return; this.endPress(); this.loupeOff(); if (this.drag && this.drag.mode !== 'mark') { this.drag = null; if (this.sel) this.selPop(); } else this.cancelDrag(); });
+    s.addEventListener('pointercancel', e => {
+      if (this.drag && this.drag.pid !== e.pointerId) return;
+      if (this.press && this.press.pid !== e.pointerId) return;
+      if (this.drag || this.press) this.interruptDrag();
+      if (this.tapStart?.id === e.pointerId) this.tapStart = null;
+    });
     // once a long press has chosen a word, the finger no longer scrolls: it moves the end of what is chosen
     s.addEventListener('touchmove', (e) => { if (this.drag && (this.drag.mode === 'touchsel' || this.drag.mode === 'handle')) e.preventDefault(); }, { passive: false });
     // a touch's moves go to the element it began on even once that has left the page (a handle drawn anew, a text layer laid
@@ -2051,7 +2056,20 @@ export class Reader {
       this.loupeOff();
       if (this.sel) this.selPop();
     };
-    this.onReaderHidden = () => { if (document.hidden && (this.drag || this.press)) this.interruptDrag(); };
+    this.onReaderHidden = () => {
+      if (!document.hidden) return;
+      // iPadOS may suspend a pinch without touchend. Discard the temporary
+      // transform so the next Pencil contact can start a fresh selection.
+      if (this.two) {
+        if (this.two.pinching) {
+          this.pagesEl.style.transform = '';
+          this.pagesEl.style.transformOrigin = '';
+        }
+        this.two = null;
+      }
+      if (this.drag || this.press) this.interruptDrag();
+      this.lastTap = this.tapStart = null;
+    };
     document.addEventListener('visibilitychange', this.onReaderHidden);
     this.onTouchGone = (e) => {
       if (e.touches && e.touches.length) return;
@@ -2124,9 +2142,9 @@ export class Reader {
   // that scrolls — unless it rests (a long press), which chooses the word under it
   down(e) {
     if (e.target.closest && e.target.closest('.rd-end')) return;
-    this.tapStart = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
     if (e.button && e.button !== 0) return;
     if (this.two || !e.isPrimary) return;
+    this.tapStart = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
     const capture = () => { try { this.scroller.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } };
     const hd = e.target.closest && e.target.closest('.sel-h');
     if (hd && this.sel) {
@@ -2355,7 +2373,8 @@ export class Reader {
   twoStart(e) {
     if (e.touches.length !== 2) return;
     this.endPress(); this.loupeOff();
-    if (this.drag && this.drag.mode !== 'mark') this.drag = null; else this.cancelDrag();
+    this.tapStart = null;
+    this.cancelDrag();
     const [a, b] = e.touches;
     this.two = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2, top: this.scroller.scrollTop, left: this.scroller.scrollLeft, k: 1 };
     e.preventDefault();

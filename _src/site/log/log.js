@@ -332,24 +332,39 @@ function setBar(post) {
   document.getElementById('bar-title').textContent = post ? post.title : '';
   onScroll();
 }
-// Store only a public article's reading fraction, per tab. Never force a scroll on entry.
+// Public articles only. Keep numeric positions within the tab, never the paragraph text.
+function spotAt(body, top) {
+  const blocks = body.children;
+  let lo = 0, hi = blocks.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (blocks[mid].getBoundingClientRect().top <= top) lo = mid + 1;
+    else hi = mid;
+  }
+  if (!lo) return {};
+  const block = blocks[lo - 1].getBoundingClientRect();
+  return { index:lo - 1, count:blocks.length, offset:(top - block.top) / Math.max(1, block.height) };
+}
 let reading = null, spotTimer = 0, scrollFrame = 0;
 function setupReading(post) {
   reading = null;
   if (post.private) return;
   const key = 'log:spot:' + post.id;
-  let fraction = 0;
-  try { fraction = Number(sessionStorage.getItem(key)); } catch (_) {}
-  reading = { key, id: post.id, body: app.querySelector('.a-body') };
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(key)); } catch (_) {}
+  const fraction = typeof saved === 'number' ? saved : saved?.fraction;
+  const body = app.querySelector('.a-body');
+  reading = { key, id: post.id, body };
   if (!(fraction > 0 && fraction < 1)) return;
   const resume = document.createElement('button');
   resume.className = 'read-spot'; resume.type = 'button';
   resume.textContent = '이어서 읽기 · ' + Math.round(fraction * 100) + '%';
   resume.onclick = () => {
-    const body = reading.body;
     resume.remove();
-    const box = body.getBoundingClientRect();
-    window.scrollBy(0, box.top + fraction * box.height - bar.offsetHeight - 12);
+    const block = saved.count === body.children.length && body.children[saved.index];
+    const rect = (block || body).getBoundingClientRect();
+    const ratio = block && Number.isFinite(saved.offset) ? saved.offset : fraction;
+    window.scrollBy(0, rect.top + ratio * rect.height - bar.offsetHeight - 12);
   };
   app.querySelector('.a-head').appendChild(resume);
 }
@@ -361,10 +376,13 @@ function saveSpot() {
   const y = bar.offsetHeight + 12 - rect.top;
   try {
     if (rect.bottom <= innerHeight + 12) sessionStorage.removeItem(reading.key);
-    else if (rect.height > 2 * innerHeight && y > 0.5 * innerHeight) sessionStorage.setItem(reading.key, (y / rect.height).toFixed(4));
+    else if (rect.height > 2 * innerHeight && y > 0.5 * innerHeight) sessionStorage.setItem(reading.key, JSON.stringify({
+      fraction:y / rect.height, ...spotAt(reading.body, bar.offsetHeight + 12)
+    }));
   } catch (_) {}
 }
 addEventListener('pagehide', saveSpot);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveSpot(); });
 function onScroll() {
   if (!bar.classList.contains('post')) return;
   const body = app.querySelector('.a-body'), t = app.querySelector('.a-title');

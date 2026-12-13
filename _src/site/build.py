@@ -277,16 +277,16 @@ LABELS = {
 # the English page's welcome, under the menu and before Education (the Korean page has none)
 WELCOME_EN = [
     'I have always read Kirchmann’s remark differently. Legal scholarship is at its best when it helps bring about the very reforms that render its own findings obsolete. If changing just three words of a statute could make life better for the people I love, I would gladly see those libraries reduced to waste paper. Finding those words and making the case for changing them is what drives my research.',
-    'Much of my childhood was spent outside Korea, in countries including Australia, China, Kenya, and the United States. Those years taught me that what one society takes for granted may be open to question in another. I went on to study political science and law, completing my doctorate at Sogang University with Professor Ji-Bong Lim as my advisor.',
+    'Much of my childhood was spent outside Korea, in countries including Australia, China, Kenya, and the United States. Those years taught me that what one society takes for granted may be open to question in another. I went on to study political science and law, completing my doctorate at Sogang University with Professor Jibong Lim as my advisor.',
     'Now based in Busan, I specialize in public law. My research examines how the Constitution distributes public power, limits its exercise, and protects individual rights. My doctoral dissertation explored the independence and political neutrality of Korea’s National Election Commission. In considering reforms to Korean law, I often begin by asking how other jurisdictions have addressed the same problem. The harder question is whether their solutions would work within Korea’s constitutional and institutional framework.',
 ]
 
 
 def welcome_paragraph(text):
     # Keep the advisor's name together, while allowing the title to wrap.
-    name = 'Ji-Bong Lim'
+    name = 'Jibong Lim'
     profile = 'https://jibonglim.sogang.ac.kr/jibonglim/2016.html'
-    link = f'<a class="advisor" href="{profile}" hreflang="ko">Ji-Bong&nbsp;Lim</a>'
+    link = f'<a class="advisor" href="{profile}" hreflang="ko">Jibong&nbsp;Lim</a>'
     return '<p>' + e(tie_lines(text)).replace(name, link) + '</p>'
 
 
