@@ -6,7 +6,7 @@
   --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
   --ink: #1D1D1F;          /* text */
   --ink-2: #6E6E73;        /* secondary: excerpts, captions, notes */
-  --ink-3: #767676;        /* inactive tab, meta */
+  --ink-3: #6E6E73;        /* inactive tab, meta (B8: #767676 was 4.17:1 on --surface; this is 4.69:1 there, 5.07:1 on white) */
   --bg: #FFFFFF;
   --surface: #F5F5F7;      /* tiles, soft buttons, fields */
   --surface-2: #E8E8ED;    /* their hover */
@@ -54,7 +54,12 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .top:not(.post) .top-side, .top.post .bar-new, .top.post .top-acts, .top.post .find, .top:not(.post) .progress { display: none; }
 .top-acts { display: flex; align-items: center; gap: 6px; }
 /* a round icon button in the bar (찾기) */
-.ibtn { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--ink); transition: background-color .2s var(--ease-q); }
+.ibtn { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--ink); transition: background-color .2s var(--ease-q); }
+/* 손가락 자리 (B9): a few controls drawn at 40px take a touch over 44px — an unseen edge of 2px round them, so nothing on the
+   page moves or looks different (the editor's tools, 공유, the view switch, the sheets' 닫기 and 찾기) */
+.ibtn::after, .xbtn::after, .share::after, .seg button::after, .tools .btn::after, .bar-new::after { content: ""; position: absolute; inset: -2px; }
+.share::after, .seg button::after, .tools .btn::after, .bar-new::after { inset: -2px 0; }
+.bar-new { position: relative; }
 .ibtn svg.i { width: 21px; height: 21px; stroke-width: 1.9; }
 .ibtn[aria-expanded="true"] { background: var(--surface); }
 @media (hover: hover) { .ibtn:hover { background: var(--surface); } }
@@ -117,7 +122,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .chip.on svg.dn { color: rgb(255 255 255 / .7); }
 @media (hover: hover) { .chip:not(.on):hover { background: var(--surface-2); } }
 .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--pill); background: var(--surface); }
-.seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; min-width: 44px; padding: 0 12px; border-radius: var(--pill);
+.seg button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; min-width: 44px; padding: 0 12px; border-radius: var(--pill);
   font-size: 14px; font-weight: 700; color: var(--ink-3); transition: background-color .25s var(--ease-q), color .25s var(--ease-q), box-shadow .25s var(--ease-q); }
 .seg svg.i { width: 18px; height: 18px; }
 .seg span { display: none; }
@@ -126,7 +131,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 @media (min-width: 700px) { .seg span { display: inline; } .seg button { padding: 0 14px 0 12px; } }
 .tabs { display: flex; gap: 22px; min-width: 100%; width: max-content; border-bottom: 1px solid var(--hair); }
 @media (min-width: 640px) { .tabs { gap: 30px; } }
-.tab { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 48px; min-width: 40px; padding: 0;
+.tab { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 48px; min-width: 44px; padding: 0;
   font-size: 17px; font-weight: 700; color: var(--ink-3); transition: color .2s var(--ease-q); }
 @media (hover: hover) { .tab:hover { color: var(--ink); } }
 .tab .n { font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -318,6 +323,9 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .tag { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px; border-radius: var(--pill); font-size: 13px; font-weight: 700; background: var(--ink); color: #fff; }
 .tag.lock { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--hair); }
 .tag svg.i { width: 14px; height: 14px; stroke-width: 2; }
+.a-title:focus { outline: none; }   /* (focused as a post opens, for a screen reader: no ring for it) */
+.a-body .b-h:focus:not(:focus-visible) { outline: none; }
+.ed-re[hidden] { display: none; }
 .a-title { margin: 0; font-size: 29px; line-height: 1.3; font-weight: 800; letter-spacing: -0.035em; overflow-wrap: anywhere; text-wrap: balance; }
 @media (min-width: 640px) { .a-title { font-size: 42px; line-height: 1.24; } }   /* phrase spans decide the break */
 @media (min-width: 1024px) { .a-title { font-size: 46px; } }
@@ -325,7 +333,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .a-by b { color: var(--ink); font-weight: 700; }
 .a-by .bar { width: 1px; height: 13px; background: var(--hair); }
 /* 공유: a soft pill at the end of the byline (public posts only) */
-.share { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin: -8px 0 -8px auto; padding: 0 15px 0 13px; border-radius: var(--pill);
+.share { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin: -8px 0 -8px auto; padding: 0 15px 0 13px; border-radius: var(--pill);
   background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 700; transition: background-color .25s var(--ease-q), transform .2s var(--spring); }
 .share svg.i { width: 17px; height: 17px; margin-top: -2px; }
 .share:active { transform: scale(.97); }
@@ -461,7 +469,7 @@ a.ml-a:active { background: var(--surface); }
 /* the tools: 사진 넣기, then 글 서식 (A10), then 미리보기; one row that scrolls sideways where it does not fit */
 .tools { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; margin: -4px -22px 0; padding: 2px 22px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .tools::-webkit-scrollbar { display: none; }
-.tools .btn { flex: none; min-height: 40px; padding: 0 16px; font-size: 14px; }
+.tools .btn { position: relative; flex: none; min-height: 40px; padding: 0 16px; font-size: 14px; }
 .tools .fmt { padding: 0 14px 0 12px; gap: 5px; }
 .tools .fmt[aria-pressed="true"], .tools .fmt.on { background: var(--ink); color: #fff; }
 .tsep { flex: none; width: 1px; height: 20px; background: var(--hair); }
@@ -605,7 +613,8 @@ body:has(.sheet.on) .toast.on { translate: -50% 0; }
 
 /* 휴지통 (12.11, the owner: "a little cute"): a line-drawn basket holding a paper for each post in it; cards with a ring of the
    time left; and the choice, when deleting, between the trash and for good. (Its small warm accent stays: the basket's rim and the days left) */
-:root { --gilt: #B8904A; --gilt-line: #C9A15A; --d3: #8A6A2F; --d3-bg: #F3EBDB; --d1: #9A5B1F; --d1-bg: #F7E8D3; --d0: #A4442E; --d0-bg: #F8E4DC; }
+:root { --gilt: #B8904A; --gilt-line: #C9A15A; --d3: #7C5F28; --d3-bg: #F3EBDB; --d1: #91551C; --d1-bg: #F7E8D3; --d0: #A4442E; --d0-bg: #F8E4DC; }
+/* (B8: the days-left pill's words at least 4.5:1 on their own ground — D-2 5.03, D-1 4.95, 오늘 4.97) */
 .sheet.bin { width: min(520px, 100%); }
 .bin .grab { display: block; width: 36px; height: 4px; margin: 8px auto 0; border-radius: 4px; background: var(--surface-2); }
 @media (min-width: 761px) { .bin .grab { display: none; } }
@@ -702,7 +711,7 @@ body:has(.sheet.on) .toast.on { translate: -50% 0; }
 .sheet.months { width: min(480px, 100%); }
 .mo-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 14px 6px 22px; }
 .mo-head h2 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 800; }
-.mo-head .xbtn { position: static; }
+.mo-head .xbtn { position: relative; top: auto; right: auto; }
 .mo-sub { margin: 0 22px; font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
 .mo-body { overflow: auto; padding: 12px 22px calc(24px + env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain; }
 .mo-y { margin-top: 22px; }
@@ -922,11 +931,11 @@ html:not(.own) #new, html:not(.own) .tail-own, html:not(.own) .owner-row .acts {
 .log-intro p { margin:12px 0 0; color:#626c79; }
 .log-toc { margin: 24px auto; padding:16px 20px; border-block:1px solid #e4e8ed; max-width: 680px; }
 .log-toc summary { cursor:pointer; font-weight:650; }
-.log-toc button { display:block; text-align:left; padding:10px 0; width:100%; color:#335477; overflow-wrap:anywhere; }
+.log-toc a { display:block; text-align:left; padding:10px 0; width:100%; color:#335477; overflow-wrap:anywhere; }
 .a-body h2.b-h { scroll-margin-top:82px; }
 .rest > li.text:not(.lead) > a { background:transparent; border-top:1px solid #dce2e9; border-radius:0; }
 .rest > li.text:not(.lead) .cap { padding: 22px 2px; }
-@media (hover:hover) { .rest > li.text a:hover .ct, .log-toc button:hover { color:#335477; text-decoration:underline; text-underline-offset:4px; } }
+@media (hover:hover) { .rest > li.text a:hover .ct, .log-toc a:hover { color:#335477; text-decoration:underline; text-underline-offset:4px; } }
 
 .log-pre-head { margin:24px 0 14px; }
 .log-pre-head .a-meta { overflow-wrap:anywhere; color:#536378; font-size:13px; }

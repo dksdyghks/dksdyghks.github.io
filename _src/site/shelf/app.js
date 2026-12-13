@@ -5139,7 +5139,7 @@ async function openFile(id, at = {}) {
       id, tabs: tabInfo(),
       onTab: (t) => switchTab(t),
       onTabClose: (t) => closeTab(t),
-      onTabList: () => tabsSheet(),
+      onTabList: (at) => (at ? tabsPanel(at) : tabsSheet()),   // (at: the reader's ▯▯ beside its tabs, 12.13: a menu under it)
       onTabMove: (ids) => moveTabs(ids),
       prefs: S.prefs,
       onClose: () => history.back(),

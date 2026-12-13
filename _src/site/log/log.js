@@ -4,6 +4,11 @@
 const API = ((() => { try { return localStorage.getItem('shelf:api'); } catch (e) { return null; } })() ||
   (window.SHELF_CONFIG && window.SHELF_CONFIG.api) || 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '') + '/api';
 const app = document.getElementById('app');
+// what a screen reader is told when the list changes under it (a category, a month, words found, 더 보기): only that, in a
+// small live region of its own — the page itself is not live, so a new page is not read out whole (a post: its title is focused)
+const sayEl = document.getElementById('say') || (() => { const p = document.createElement('p'); p.className = 'vh'; p.id = 'say'; p.setAttribute('role', 'status'); p.setAttribute('aria-live', 'polite'); p.setAttribute('aria-atomic', 'true'); document.body.append(p); return p; })();
+let sayT = 0;
+function say(msg) { clearTimeout(sayT); sayEl.textContent = ''; sayT = setTimeout(() => { sayEl.textContent = msg; }, 120); }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const imgUrl = (key) => API + '/log/img/' + encodeURIComponent(key);
 // 사진의 작은 판 (12.11, speed): a card asks for a picture's small one (1080px, made here when it went up; the server sends the
@@ -92,6 +97,16 @@ async function call(path, opt = {}) {
   let data = null; try { data = await r.json(); } catch (e) { /* a picture, or nothing */ }
   if (!r.ok) throw Object.assign(new Error((data && data.error) || 'http ' + r.status), { status: r.status, data });
   return data;
+}
+// an owner's call (the trash, 삭제, 쪽지함) whose session lapsed meanwhile (401): the key let go, the password asked again (what:
+// the sheet's heading), and the call made once more; closed instead, the 401 goes on to be said as before (B10, as the editor does)
+async function ownCall(what, path, opt) {
+  try { return await call(path, opt); } catch (e) {
+    if (!(e && e.status === 401)) throw e;
+    setToken(null);
+    if (!(await askPass(what))) throw e;
+    return call(path, opt);
+  }
 }
 
 // ---------- state ----------
@@ -443,6 +458,7 @@ const ymLabel = (m) => `${+m.slice(0, 4)}년 ${+m.slice(5, 7)}월`;
 let view = (() => { try { return localStorage.getItem('log:view') === 'list' ? 'list' : 'album'; } catch (e) { return 'album'; } })();
 const STEP = { album: 12, list: 30 };
 
+let sayList = '';   // ('f': the list's choice changed; 'more': more of it shown — said once the list is drawn)
 function listPage() {
   const f = params(); cat = f.c;
   const cats = [...new Set(posts.map((x) => x.cat).filter(Boolean))];
@@ -476,7 +492,7 @@ function listPage() {
     (shown.length > lim ? `<div class="more-wrap"><button class="btn more-btn" type="button" id="more">더 보기<span class="mn">${lim} / ${shown.length}</span></button></div>` : '') +
     `<div class="tail">${noteCta('note-send')}<div class="tail-own"><button class="binlink" type="button" id="notes" aria-haspopup="dialog">${ICON_INBOX}쪽지함${noteBadge()}</button>` +
     `<button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div></div></div>`;
-  const to = (g) => { go(listUrl({ ...params(), ...g }), true); };
+  const to = (g) => { sayList = 'f'; go(listUrl({ ...params(), ...g }), true); };
   app.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => to({ c: b.dataset.c })));
   app.querySelectorAll('[data-clear]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.clear === 'q') closeFind(); else to({ m: '' }); }));
   app.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
@@ -488,11 +504,15 @@ function listPage() {
   const more = document.getElementById('more');
   if (more) more.addEventListener('click', () => {
     const was = app.querySelectorAll('.card').length;
-    history.replaceState({ ...(history.state || {}), n: lim - lead + step }, ''); app.classList.add('again'); listPage();
+    history.replaceState({ ...(history.state || {}), n: lim - lead + step }, ''); app.classList.add('again'); sayList = 'more'; listPage();
     const a = app.querySelectorAll('.card > a')[was]; if (a) { a.closest('.card').classList.add('new'); a.focus({ preventScroll: true }); }
   });
   wireCards(app);
   fitTitles(app); fadeIn(app, '.pic img'); watchCards(app);
+  if (sayList) {
+    const what = [f.m ? ymLabel(f.m) : '', f.q ? `‘${f.q}’` : '', cat || (f.m || f.q ? '' : '전체')].filter(Boolean).join(' · ');
+    say(sayList === 'more' ? `${Math.min(lim, shown.length)} / ${shown.length}편` : `${what ? what + ' ' : ''}${shown.length}편`); sayList = '';
+  }
   document.getElementById('trash').addEventListener('click', async () => { if (await askPass('휴지통')) trashSheet(); });
   document.getElementById('note-send').addEventListener('click', () => noteSheet(null));
   document.getElementById('notes').addEventListener('click', async () => { if (await askPass('쪽지함')) inboxSheet(); });
@@ -522,7 +542,7 @@ function monthSheet() {
     ${ys.length ? '' : '<p class="note">글이 없어요</p>'}</div></div>`, 'months');
   s.el.setAttribute('aria-label', '월별 보기');
   s.el.querySelector('[data-x]').addEventListener('click', () => s.close());
-  s.el.querySelectorAll('.mchip').forEach((b) => b.addEventListener('click', () => { go(listUrl({ ...params(), m: b.dataset.m }), true); window.scrollTo(0, 0); s.close(); }));
+  s.el.querySelectorAll('.mchip').forEach((b) => b.addEventListener('click', () => { sayList = 'f'; go(listUrl({ ...params(), m: b.dataset.m }), true); window.scrollTo(0, 0); s.close(); }));
   setTimeout(() => { const on = s.el.querySelector('.mchip[aria-pressed="true"]'); if (on) on.focus({ preventScroll: true }); }, 60);
 }
 
@@ -535,7 +555,7 @@ function syncFind(q) {
 function openFind() { findbox.hidden = false; findBtn.setAttribute('aria-expanded', 'true'); qin.focus(); }
 function closeFind() {
   findbox.hidden = true; findBtn.setAttribute('aria-expanded', 'false'); qin.value = '';
-  if (params().q) { history.replaceState({ ...(history.state || {}), n: 0 }, '', listUrl({ ...params(), q: '' })); app.classList.add('again'); listPage(); }
+  if (params().q) { history.replaceState({ ...(history.state || {}), n: 0 }, '', listUrl({ ...params(), q: '' })); app.classList.add('again'); sayList = 'f'; listPage(); }
   findBtn.focus({ preventScroll: true });
 }
 let qT = 0;
@@ -543,7 +563,7 @@ findBtn.addEventListener('click', () => (findbox.hidden ? openFind() : qin.value
 document.getElementById('find-x').addEventListener('click', closeFind);
 function applyFind() {
   clearTimeout(qT);
-  const q = qin.value.trim(); if (q === params().q) return; history.replaceState({ ...(history.state || {}), n: 0 }, '', listUrl({ ...params(), q })); app.classList.add('again'); listPage();
+  const q = qin.value.trim(); if (q === params().q) return; history.replaceState({ ...(history.state || {}), n: 0 }, '', listUrl({ ...params(), q })); app.classList.add('again'); sayList = 'f'; listPage();
 }
 function queueFind(e) {
   clearTimeout(qT);
@@ -626,7 +646,7 @@ async function again() {
   if (b.isConnected) route();
 }
 window.addEventListener('online', again);
-async function postPage(id) {
+async function postPage(id, back) {   // (back: come back to it — its place is put back, not a #part's)
   let post = keptPost(id);
   const kept = !!post;
   // (a link straight to a post: the post the page asked for at once, where it was asked with the key this page now holds)
@@ -641,12 +661,13 @@ async function postPage(id) {
   }
   drawPost(post);
   window.scrollTo(0, 0);
+  if (back || !toSection()) focusTitle();
   // (shown from what was kept: asked for again behind it, at most once a minute; shown again only if it changed)
   if (kept && (early || !(Date.now() - (seenAt.get(id) || 0) < 60e3))) {
     const had = JSON.stringify(post);
     (early ? early.then((p) => (p ? keepPost(p) : fetchPost(id))) : fetchPost(id)).then((p) => {
       if (shownId !== id || vw || document.querySelector('.sheet') || JSON.stringify(p) === had) return;
-      const y = window.scrollY; drawPost(p); window.scrollTo(0, y);
+      const y = window.scrollY, f = app.contains(document.activeElement); drawPost(p); if (f) focusTitle(); window.scrollTo(0, y);
     }, (e) => {
       if (!e || e.status !== 404) return;
       dropPost(id); posts = posts.filter((x) => x.id !== id);
@@ -670,14 +691,21 @@ function drawPost(post) {
     <div class="owner-row"><a class="back2" href="./">${ICON.back}로그</a>
       <span class="acts"><button class="btn" type="button" id="edit">${ICON.pen}수정</button><button class="btn danger" type="button" id="del">삭제</button></span></div>
   </article>`;
+  // 소제목 (proposal 14): each its own address, #s1, #s2…, in the order they stand; 목차's entries are links to them (taken
+  // in the page: the heading scrolled to and focused, the address put in its place without a new step in the history)
   const headings = [...app.querySelectorAll('.a-body h2.b-h')];
+  headings.forEach((h, i) => { h.id = 's' + (i + 1); h.tabIndex = -1; });
   if (headings.length >= 3) {
     const toc = document.createElement('details'); toc.className = 'log-toc';
     toc.innerHTML = '<summary>목차 · ' + headings.length + '</summary>';
     for (const h of headings) {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = h.textContent;
-      b.onclick = () => { h.tabIndex = -1; h.focus({preventScroll:true}); h.scrollIntoView({block:'start'}); };
-      toc.append(b);
+      const a = document.createElement('a'); a.href = '#' + h.id; a.textContent = h.textContent;
+      a.addEventListener('click', (ev) => {
+        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault();
+        history.replaceState(history.state, '', location.pathname + location.search + '#' + h.id);
+        h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'start' });
+      });
+      toc.append(a);
     }
     app.querySelector('.a-body').before(toc);
   }
@@ -692,16 +720,53 @@ function drawPost(post) {
     const how = await askDelete(post);
     if (!how) return;
     try {
-      await call('/log/p/' + post.id + (how === 'purge' ? '?purge=1' : ''), { method: 'DELETE' });
+      await ownCall('삭제', '/log/p/' + post.id + (how === 'purge' ? '?purge=1' : ''), { method: 'DELETE' });
       posts = posts.filter((x) => x.id !== post.id); dropPost(post.id); draftDrop(post.id); keepListO();
       toast(how === 'purge' ? '영구 삭제했어요' : '휴지통에 넣었어요 · 3일 뒤 사라져요'); go('./', true);
     } catch (e) { fail(e); }
   });
 }
+// a post opened: its title focused (a screen reader starts there, not at the top of the page again); not where a sheet or
+// the viewer is open over it. No ring is drawn for it (log.css)
+function focusTitle() {
+  const t = app.querySelector('.article .a-title'); if (!t || vw || document.querySelector('.sheet')) return;
+  t.tabIndex = -1; t.focus({ preventScroll: true });
+}
+// a link to a part of a post (#s2): that heading, at the top, focused — and kept there while the pictures above it come in
+// and push it down, until the reader moves the page themselves → whether there was one to go to
+function toSection() {
+  const m = /^#(s[1-9]\d{0,2})$/.exec(location.hash), h = m && document.getElementById(m[1]);
+  if (!h || !h.matches('.a-body h2.b-h')) return false;
+  h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'start' });
+  // (a scroll that is not this one's own, nor the page settling as a picture comes in, is the reader's: then it lets go)
+  const body = app.querySelector('.a-body'), id = shownId, t0 = Date.now(), K = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+  let own = performance.now();
+  const stop = () => { body.removeEventListener('load', hold, true); removeEventListener('scroll', moved); K.forEach((k) => removeEventListener(k, stop, true)); };
+  const moved = () => { if (performance.now() - own > 150) stop(); };
+  const hold = () => { if (shownId !== id || !h.isConnected || Date.now() - t0 > 8000) return stop(); own = performance.now(); h.scrollIntoView({ block: 'start' }); };
+  body.addEventListener('load', hold, true); addEventListener('scroll', moved, { passive: true }); K.forEach((k) => addEventListener(k, stop, { capture: true, passive: true }));
+  return true;
+}
 // 이어 읽기's links: opened in the page; the posts before and after asked for when they come near
 function wireReadOn(root) {
   const sec = root.matches && root.matches('.readon') ? root : root.querySelector('.readon');
   if (!sec) return;
+  // (a picture the post above shows too — the one being read's own, or another's that is one of its pictures — is not asked
+  // for again in its small size: it takes the very one the post has, once that is in (B16))
+  // (decided as it comes near: the post's one if that is in, or coming in, or near enough to come in; else — one far above,
+  // never come in, as when the page was jumped to its end — the small one, as before)
+  const near = [...sec.querySelectorAll('.ml-pic img[data-k]')];
+  const pick = (im) => {
+    const k = im.dataset.k, b = [...app.querySelectorAll('.a-body img')].find((x) => wholeOf(x) === imgUrl(k));
+    const set = (u) => { if (!im.getAttribute('src')) im.src = u; };
+    if (b && b.complete && b.currentSrc) set(b.currentSrc);
+    else if (b && !b.complete && (b.loading !== 'lazy' || b.getBoundingClientRect().bottom > -innerHeight)) { b.addEventListener('load', () => set(b.currentSrc || smallUrl(k)), { once: true }); b.addEventListener('error', () => set(smallUrl(k)), { once: true }); }
+    else set(smallUrl(k));
+  };
+  if (near.length && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); pick(e.target); } }), { rootMargin: '800px 0px' });
+    near.forEach((im) => io.observe(im));
+  } else near.forEach(pick);
   wireCards(sec); fadeIn(sec, '.ml-pic img'); watchCards(sec);
   sec.querySelectorAll('[data-allc]').forEach((a) => a.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go(listUrl({ c: a.dataset.allc })); }));
 }
@@ -737,7 +802,8 @@ function readOn(post) {
   const from = pool === inCat ? Math.max(0, Math.min(k - 2, pool.length - 5)) : 0, five = pool.slice(from, from + 5);
   const item = (x) => {
     const me = x.id === post.id;
-    const inner = `<span class="ml-pic${x.cover ? '' : ' none'}">${x.cover ? `<img src="${smallUrl(x.cover)}" alt="" loading="lazy" decoding="async">` : ICON.text}</span>` +
+    const k = x.cover, mine = k && (had.has(imgUrl(k)) ? 'had' : String(post.body || '').includes('img:' + k) ? 'body' : '');
+    const inner = `<span class="ml-pic${k ? '' : ' none'}">${k ? `<img ${mine === 'had' ? `src="${imgUrl(k)}"` : mine ? `data-k="${esc(k)}"` : `src="${smallUrl(k)}"`} alt="" loading="lazy" decoding="async">` : ICON.text}</span>` +
       `<span class="ml-tx"><span class="ml-t">${phrases(x.title)}</span><span class="ml-m">${me ? '<span class="now">지금 읽는 글</span>' : ''}<span>${showDate(x.date)}</span>${x.private ? `<span class="lk" aria-label="비공개">${ICON.lock}</span>` : ''}</span></span>`;
     return `<li>${me ? `<span class="ml-a me" aria-current="page">${inner}</span>` : `<a class="ml-a" href="?p=${esc(x.id)}" data-go data-id="${esc(x.id)}">${inner}</a>`}</li>`;
   };
@@ -922,7 +988,7 @@ let returning = false, shownId = '';   // (the post now on the page, if one is)
 async function route() {
   const back = returning; returning = false;
   const { p } = params();
-  if (p) { publishMeta(null); await postPage(p); if (back && shownId === p) window.scrollTo(0, (history.state && history.state.y) || 0); return; }
+  if (p) { publishMeta(null); await postPage(p, back); if (back && shownId === p) window.scrollTo(0, (history.state && history.state.y) || 0); return; }
   if (listErr && !loaded) return loadFail();
   listPage();
   if (back) {
@@ -1018,7 +1084,7 @@ function askPass(what) {
       } catch (e) {
         const d = e.data || {};
         pw.value = ''; pw.focus(); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
-        perr.textContent = e.status === 429 ? `잠시 잠겼어요${d.until ? ' (' + new Date(d.until).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) + '까지)' : ''}` :
+        perr.textContent = e.status === 429 ? '잠시 잠겼어요. 잠시 뒤 다시 시도해 주세요' :   // (no clock time: none is shown anywhere)
           e.status === 401 ? `비밀번호가 달라요${d.left != null ? ' · ' + d.left + '번 남음' : ''}` : '확인하지 못했어요. 잠시 뒤 다시 해 주세요';
       }
       b.disabled = false;
@@ -1045,7 +1111,7 @@ function basket(n, drop) {
 function leftPill(until) {
   const H = 3600e3, ms = Math.max(0, until - Date.now()), h = Math.ceil(ms / H), f = Math.max(0.06, Math.min(1, ms / (72 * H))).toFixed(3);
   const [cls, label] = h > 48 ? ['', 'D-2'] : h > 24 ? ['d1', 'D-1'] : ['d0', '오늘 사라져요'];
-  return `<span class="dd ${cls}" title="${h > 24 ? Math.ceil(h / 24) + '일' : h + '시간'} 남음"><svg viewBox="0 0 14 14" aria-hidden="true"><circle class="tr" cx="7" cy="7" r="5"/><circle class="ar" cx="7" cy="7" r="5" style="--f:${f}"/></svg>${label}</span>`;
+  return `<span class="dd ${cls}" title="${h > 24 ? Math.ceil(h / 24) + '일 뒤 지워져요' : '곧 지워져요'}"><svg viewBox="0 0 14 14" aria-hidden="true"><circle class="tr" cx="7" cy="7" r="5"/><circle class="ar" cx="7" cy="7" r="5" style="--f:${f}"/></svg>${label}</span>`;
 }
 const goneOn = (t) => { const d = new Date(t), n = new Date(); return d.toDateString() === n.toDateString() ? '오늘 지웠어요' : `${d.getMonth() + 1}월 ${d.getDate()}일에 지웠어요`; };
 async function trashSheet() {
@@ -1055,7 +1121,7 @@ async function trashSheet() {
   const art = s.el.querySelector('.bin-art'), say = s.el.querySelector('.bin-say'), body = s.el.querySelector('.bin-body');
   let shown = -1;
   async function load() {
-    let d; try { d = await call('/log/trash'); } catch (e) { say.innerHTML = '<p>불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>'; return; }
+    let d; try { d = await ownCall('휴지통', '/log/trash'); } catch (e) { say.innerHTML = '<p>불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>'; return; }
     const list = d.posts.slice().sort((a, b) => a.until - b.until), n = list.length;
     if (n !== shown) { art.innerHTML = basket(n); if (shown >= 0) art.firstChild.classList.add('wob'); shown = n; }
     say.innerHTML = n ? `<p><b>${n}편</b>이 담겨 있어요.<br>3일이 지나면 조용히 비워져요.</p>` : '<p class="clean">깨끗하게 비어 있어요</p><p>지운 글은 3일 동안 여기서 기다려요.</p>';
@@ -1066,7 +1132,7 @@ async function trashSheet() {
       li.querySelector('[data-r]').addEventListener('click', async () => {
         busy(true);
         try {
-          const d = await call('/log/trash/' + id + '/restore', { method: 'POST' }); li.classList.add('up');
+          const d = await ownCall('휴지통', '/log/trash/' + id + '/restore', { method: 'POST' }); li.classList.add('up');
           if (d && d.entry) { placeEntry(plainPost(d.entry)); keepListO(); loadList().catch(() => {}); } else await loadList();
           if (!params().p) { app.classList.add('again'); listPage(); } toast('되살렸어요'); setTimeout(load, 380);
         }
@@ -1075,7 +1141,7 @@ async function trashSheet() {
       li.querySelector('[data-d]').addEventListener('click', async () => {
         if (!confirm('영구 삭제할까요? 되돌릴 수 없어요.')) return;
         busy(true);
-        try { await call('/log/trash/' + id, { method: 'DELETE' }); li.classList.add('gone'); toast('영구 삭제했어요'); setTimeout(load, 380); }
+        try { await ownCall('휴지통', '/log/trash/' + id, { method: 'DELETE' }); li.classList.add('gone'); toast('영구 삭제했어요'); setTimeout(load, 380); }
         catch (e) { busy(false); fail(e); }
       });
     });
@@ -1274,12 +1340,12 @@ async function inboxSheet() {
       hd.setAttribute('aria-expanded', String(open)); ex.hidden = !open; li.classList.toggle('open', open);
       if (open && !x.read) {
         x.read = true; li.classList.remove('unread'); li.querySelector('.nt-sr')?.remove(); head(); clearBtn();
-        call('/log/notes/' + x.id + '/read', { method: 'POST' }).then((d) => { if (d && typeof d.unread === 'number') { noteUnread = d.unread; } })
+        ownCall('쪽지함', '/log/notes/' + x.id + '/read', { method: 'POST' }).then((d) => { if (d && typeof d.unread === 'number') { noteUnread = d.unread; } })
           .catch((e) => { if (e && e.status === 404) return; x.read = false; li.classList.add('unread'); head(); clearBtn(); if (e && e.status === 401) lost(e); });
       }
     });
     del.addEventListener('click', () => confirmIn(del, '이 쪽지를 지울까요? 되돌릴 수 없어요', '지우기', async () => {
-      try { await call('/log/notes/' + x.id, { method: 'DELETE' }); }
+      try { await ownCall('쪽지함', '/log/notes/' + x.id, { method: 'DELETE' }); }
       catch (e) { if (!(e && e.status === 404)) { lost(e); return false; } }
       li.classList.add('gone'); notes = notes.filter((y) => y.id !== x.id);
       setTimeout(() => { li.remove(); head(); clearBtn(); if (!notes.length) body.replaceChildren(); }, 360);
@@ -1295,7 +1361,7 @@ async function inboxSheet() {
     if (!foot) { foot = el('div', 'nt-clear'); body.append(foot); }
     const b = el('button', 'linkbtn', `읽은 쪽지 모두 지우기 (${rd})`); b.type = 'button'; foot.replaceChildren(b);
     b.addEventListener('click', () => confirmIn(b, `읽은 쪽지 ${rd}통을 지울까요?`, '모두 지우기', async () => {
-      try { await call('/log/notes?read=1', { method: 'DELETE' }); } catch (e) { lost(e); return false; }
+      try { await ownCall('쪽지함', '/log/notes?read=1', { method: 'DELETE' }); } catch (e) { lost(e); return false; }
       const gone = new Set(notes.filter((x) => x.read).map((x) => x.id));
       body.querySelectorAll('.nt').forEach((li) => { if (gone.has(li.dataset.id)) li.classList.add('gone'); });
       notes = notes.filter((x) => !gone.has(x.id)); toast('읽은 쪽지를 지웠어요');
@@ -1303,7 +1369,7 @@ async function inboxSheet() {
       return true;
     }));
   }
-  let d; try { d = await call('/log/notes'); } catch (e) { say.innerHTML = '<p>불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>'; return; }
+  let d; try { d = await ownCall('쪽지함', '/log/notes'); } catch (e) { say.innerHTML = '<p>불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>'; return; }
   notes = Array.isArray(d.notes) ? d.notes : []; head();
   if (notes.length) { const ul = el('ul', 'nt-list'); ul.append(...notes.map(item)); body.replaceChildren(ul); clearBtn(); }
 }
@@ -1312,14 +1378,26 @@ async function inboxSheet() {
 // Beside it (speed, 12.11) its small one for the list's cards (the longer side 1080px), drawn from the 1800px one — small():
 // a promise, made only when asked for, once the big one is on its way
 const toBlob = (c, q) => new Promise((r) => c.toBlob(r, 'image/webp', q)).then((b) => (b && b.type === 'image/webp' ? b : new Promise((r) => c.toBlob(r, 'image/jpeg', q + 0.02))));
+// (a picture always goes up drawn afresh, so what the camera wrote in the file — where it was taken, the device — never goes
+// with it (B13): where the browser cannot open it one way (createImageBitmap), the other (<img>); where neither, it is not
+// sent at all — never the file as it came. A GIF alone goes as it is (it moves; GIFs carry no place))
+async function decoded(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
+  if (bmp && bmp.width && bmp.height) return { src: bmp, w: bmp.width, h: bmp.height, done: () => bmp.close && bmp.close() };
+  const u = URL.createObjectURL(file), im = new Image();
+  try { im.src = u; await im.decode(); } catch (e) { URL.revokeObjectURL(u); return null; }
+  if (!im.naturalWidth || !im.naturalHeight) { URL.revokeObjectURL(u); return null; }
+  return { src: im, w: im.naturalWidth, h: im.naturalHeight, done: () => URL.revokeObjectURL(u) };
+}
 async function shrink(file) {
   if (file.type === 'image/gif') return { blob: file, small: null };
-  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
-  if (!bmp) return { blob: file, small: null };
-  const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+  const d = await decoded(file);
+  if (!d) throw Object.assign(new Error('cannot open'), { unreadable: true });
+  const k = Math.min(1, 1800 / Math.max(d.w, d.h)), w = Math.round(d.w * k), h = Math.round(d.h * k);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close && bmp.close();
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(d.src, 0, 0, w, h); d.done();
   const blob = await toBlob(c, 0.84);
+  if (!blob) throw Object.assign(new Error('cannot draw'), { unreadable: true });
   const small = () => {
     const k2 = Math.min(1, 1080 / Math.max(w, h));
     if (k2 === 1) return Promise.resolve(blob);   // (small already: the same one)
@@ -1984,7 +2062,8 @@ function editor(post, researchKey = '', incoming = null) {
         }).catch((e2) => { if (f.isConnected) { upFailed(f, file, e2); toast('사진 1장을 올리지 못했어요'); } }));
       });
     }
-    m.querySelector('.ed-fail-t').textContent = e && e.status === 413 ? '사진이 너무 커요' : e && e.status === 401 ? '비밀번호 시간이 지났어요' : '올리지 못했어요';
+    m.querySelector('.ed-re').hidden = !!(e && e.unreadable);   // (one that cannot be opened: no use trying again; its × takes it out)
+    m.querySelector('.ed-fail-t').textContent = e && e.unreadable ? '이 사진은 열 수 없어요' : e && e.status === 413 ? '사진이 너무 커요' : e && e.status === 401 ? '비밀번호 시간이 지났어요' : '올리지 못했어요';
   }
   s.el.querySelectorAll('.sh-body > .row2 input, #f-title, #f-priv').forEach((i) => { i.addEventListener('input', dirty); i.addEventListener('change', dirty); });
   // (words pasted come in as plain words; pictures pasted or dropped go up and come in where they are put)
@@ -2133,7 +2212,7 @@ function editor(post, researchKey = '', incoming = null) {
       return save();
     }
     const bad = ed.querySelector('.ed-fig.failed');
-    if (bad) { $('f-err').textContent = '올라가지 않은 사진이 있어요'; bad.scrollIntoView({ block: 'center' }); return bad.querySelector('.ed-re').focus({ preventScroll: true }); }
+    if (bad) { $('f-err').textContent = '올라가지 않은 사진이 있어요'; bad.scrollIntoView({ block: 'center' }); return (bad.querySelector('.ed-re:not([hidden])') || bad.querySelector('.ed-x')).focus({ preventScroll: true }); }
     const bodyText = text();
     if (researchKey && !$('f-priv').checked && !confirm('인용 문장과 출처가 포함된 연구노트를 공개할까요?')) return;
     const data = { date, title, cat: $('f-cat').value.trim(), body: bodyText, private: $('f-priv').checked, cover: coverOf(bodyText, curCover()) };

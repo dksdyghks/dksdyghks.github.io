@@ -1048,6 +1048,10 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 @media (prefers-color-scheme: dark) { .rd-tabs button.lift { box-shadow: 0 3px 12px -4px #000C, inset 0 0 0 1px var(--rule); } }
 @media (prefers-reduced-motion: reduce) { .rd-tabs.dragging button.shift, .rd-tabs button.settle { transition: none; } }
 @media (hover: hover) { .rd-tabs button:hover { background: var(--chip); } .rd-tabs button:hover .x { opacity: .75; } .rd-tabs .x:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); opacity: 1; } }
+/* (12.13) ▯▯ after the tabs: the open papers' list, with 비교 — as quiet as a tab's × */
+.rd-tabmore { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); }
+.rd-tabmore svg { width: 17px; height: 17px; }
+@media (hover: hover) { .rd-tabmore:hover { background: var(--chip); color: var(--ink); } }
 .rd-tabcount { flex: none; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 8px; font-size: 13px; font-weight: 700; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink-2); }
 .tabs-btn { display: inline-flex; align-items: center; gap: 9px; height: 40px; padding: 0 12px 0 10px; border-radius: 12px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); background: var(--card);
   box-shadow: inset 0 0 0 1px var(--rule), 0 1px 2px #0F1A2B0F; white-space: nowrap; flex: none; transition: box-shadow .15s, transform .1s; }
@@ -1833,6 +1837,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 @media (pointer: coarse) {
   .rd-close1 { position: relative; }
   .rd-close1::after { content: ""; position: absolute; inset: -7px; }
+  .rd-tabmore { position: relative; width: 36px; height: 36px; }
+  .rd-tabmore::after { content: ""; position: absolute; inset: -4px; }
   .rd-tabcount { position: relative; }
   .rd-tabcount::after { content: ""; position: absolute; inset: -9px; }   /* (the count of open papers beside the title: 26 px drawn, 44 px to the finger) */
   .rd-acts .ib, .rd-top .ib:not(.rd-back) { width: 44px; height: 44px; }

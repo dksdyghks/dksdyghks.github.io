@@ -4,13 +4,13 @@
 //   The mouse drags over the text to choose it. Either way, two handles then set its ends exactly, and a small bar offers
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
-import { lib, pageItems } from './pdfkit.js?v=6d29b67f2b';
-import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=6d29b67f2b';
-import * as casesMod from './cases.js?v=6d29b67f2b';
-import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=6d29b67f2b';
-import * as bills from './bills.js?v=6d29b67f2b';
-import * as lawsMod from './laws.js?v=6d29b67f2b';
-import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=6d29b67f2b';
+import { lib, pageItems } from './pdfkit.js?v=dc59c9b759';
+import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=dc59c9b759';
+import * as casesMod from './cases.js?v=dc59c9b759';
+import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=dc59c9b759';
+import * as bills from './bills.js?v=dc59c9b759';
+import * as lawsMod from './laws.js?v=dc59c9b759';
+import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=dc59c9b759';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
@@ -127,6 +127,7 @@ const ICON = {
   top: '<svg viewBox="0 0 24 24"><path d="M6 4.5h12"/><path d="M12 20V9M7.5 13.5L12 9l4.5 4.5"/></svg>',
   down: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  side: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M12 5v14"/></svg>',
   undo: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
   erase: '<svg viewBox="0 0 24 24"><path d="M15.6 4.4l4 4a1.5 1.5 0 0 1 0 2.1L11 19H6.5l-3-3a1.5 1.5 0 0 1 0-2.1l10-9.5a1.5 1.5 0 0 1 2.1 0z"/><path d="M10 8.5l5.5 5.5M11 19h9"/></svg>',
   minus: '<svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg>',
@@ -236,6 +237,7 @@ export class Reader {
       const t = e.target.closest('[data-doc]');
       if (t && t.dataset.doc !== this.o.id) { this.o.onTab && this.o.onTab(t.dataset.doc); return; }
       if (e.target.closest('.rd-tabcount')) this.o.onTabList && this.o.onTabList();
+      const more = e.target.closest('.rd-tabmore'); if (more) this.o.onTabList && this.o.onTabList(more);   // (a menu under it)
     });
     this.$('.rd-back').onclick = () => this.o.onClose && this.o.onClose();
     r.querySelector('.rd-acts').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) this.action(b.dataset.a, b); };
@@ -886,7 +888,7 @@ export class Reader {
   async details() {
     const s = this.scroller, sr = s.getBoundingClientRect();
     const [a, b] = this.inView();
-    for (let i = a; i <= b && !this.dead && !this.drag && !this.two; i++) {
+    for (let i = a; i <= b && !this.dead && !this.drag && !this.two && !this.press; i++) {
       const p = this.pages[i];
       if (!p || !p.canvas || p.busy || p.cScale !== this.scale) continue;
       const full = Math.min(window.devicePixelRatio || 1, 3), drawn = +p.canvas.dataset.ratio || full;
@@ -934,8 +936,8 @@ export class Reader {
   }
   async rest() {
     if (this.dead || this.pumping || this.resting) return;
-    if (this.drag || this.two || Date.now() - (this.lastScroll || 0) < 400) { this.restSoon(); return; }
-    this.resting = true;
+    if (this.drag || this.two || this.press || Date.now() - (this.lastScroll || 0) < 400) { this.restSoon(); return; }
+    this.resting = true; this.bgCut = false;
     try {
       await this.details();
       if (this.dead) return;
@@ -944,14 +946,14 @@ export class Reader {
       const far = this.N <= AHEAD_ALL ? this.N : 20;   // (the nearest first: AHEAD each way, then the rest of the paper)
       for (let d = 1; d <= far; d++) { order.push(cur + d); order.push(cur - d); }
       for (const i of order) {
-        if (this.drag || this.two) { this.restSoon(); return; }
+        if (this.drag || this.two || this.press) { this.restSoon(); return; }
         if (this.dead || this.pumping || Date.now() - (this.lastScroll || 0) < 400) break;
         const p = this.pages[i];
         if (!p || p.snap || p.canvas || p.busy) continue;
         await this.picture(p);
       }
       if (!this.dead && !this.drag && !this.two && Date.now() - (this.lastScroll || 0) >= 400) this.warmCases();
-    } finally { this.resting = false; }
+    } finally { this.resting = false; if (this.bgCut && !this.dead) this.restSoon(); }   // (a picture or a detail stopped by a touch: once more)
   }
   // the 헌재 decisions cited on the page being read, asked for ahead (three at most, each once): a tap on one opens it at once
   warmCases() {
@@ -973,7 +975,7 @@ export class Reader {
       const ctx = c.getContext('2d', { alpha: false });
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       const pdfjs = await lib();
-      if (this.dead || this.drag || this.two) return;
+      if (this.dead || this.drag || this.two || this.press) { this.bgCut = true; return; }
       p.ptask = p.pdfPage.render({ canvasContext: ctx, viewport: vp, annotationMode: pdfjs.AnnotationMode.ENABLE });
       await p.ptask.promise;
       p.ptask = null;
@@ -1130,7 +1132,10 @@ export class Reader {
       box.innerHTML = `<b>${esc(this.o.title || '')}</b><button type="button" class="rd-tabcount" aria-label="열린 문서 ${tabs.length}개">${tabs.length}</button>`;
       return;
     }
-    box.innerHTML = `<div class="rd-tabs" role="tablist">${tabs.map((t) => `<button type="button" role="tab" data-doc="${t.id}" class="${t.id === this.o.id ? 'on' : ''}" aria-selected="${t.id === this.o.id}" title="${esc(t.title)}" aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"><span>${esc(t.title)}</span><i class="x" data-doc-x="${t.id}" role="button" aria-label="닫기">${ICON.close}</i></button>`).join('')}</div>`;
+    // (12.13) after the tabs, a small ▯▯: the same list of open papers as a phone's count, with 비교 beside each (side by side) — an
+    // iPad's or a PC's tabs had no way to it
+    const more = this.o.onTabList ? `<button type="button" class="rd-tabmore" aria-label="열린 문서 · 나란히 비교" title="열린 문서 · 나란히 비교">${ICON.side}</button>` : '';
+    box.innerHTML = `<div class="rd-tabs" role="tablist">${tabs.map((t) => `<button type="button" role="tab" data-doc="${t.id}" class="${t.id === this.o.id ? 'on' : ''}" aria-selected="${t.id === this.o.id}" title="${esc(t.title)}" aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"><span>${esc(t.title)}</span><i class="x" data-doc-x="${t.id}" role="button" aria-label="닫기">${ICON.close}</i></button>`).join('')}</div>${more}`;
     const on = box.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   // the tabs put in the owner's own order: a tab dragged sideways (the mouse: pressed and moved a few px; a finger: held a
@@ -1325,12 +1330,24 @@ export class Reader {
   // the 표시: every mark but the light orange highlighter (isMark) — what the 표시 list counts and shows, 모두 복사 copies and
   // 넘겨 보기 walks through; the orange is drawn, kept, synced, exported and erased like the others
   listMarks() { return this.allMarks.filter(isMark); }
-  drawAllMarks() { for (const p of this.pages) this.drawMarks(p); }
-  drawMarks(p) {
+  // (12.13) each page's marks are drawn anew only when they changed (a stroke redrew every page's: ~600 marks, every mark's
+  // boxes made again at each lift); what was drawn is noted on the layer itself (a page laid anew has a new one)
+  drawAllMarks() {
+    const by = new Map();
+    for (const m of this.allMarks) { if (m.del) continue; const a = by.get(m.p); if (a) a.push(m); else by.set(m.p, [m]); }
+    for (const p of this.pages) {
+      const list = by.get(p.n) || [], layer = p.el.querySelector('.pg-marks');
+      const key = list.map((m) => `${m.id}:${m.t}:${m.kind}:${m.color}:${m.rects.length}`).join(' ');
+      if (layer._mk === key) continue;
+      this.drawMarks(p, list); layer._mk = key;
+    }
+  }
+  drawMarks(p, list) {
     const layer = p.el.querySelector('.pg-marks');
     layer.querySelectorAll('.mk:not(.sel), .mk-g').forEach((x) => x.remove());   // (what is chosen stays)
+    layer._mk = null;
     const groups = new Map();   // highlighter boxes of one colour share one translucent layer: strokes over strokes stay one coat
-    for (const m of this.marks()) {
+    for (const m of list || this.marks()) {
       if (m.p !== p.n) continue;
       let host = layer;
       if (m.kind === 'hl') { host = groups.get(m.color); if (!host) { host = el('div', 'mk-g'); groups.set(m.color, host); layer.appendChild(host); } }
@@ -1345,7 +1362,7 @@ export class Reader {
   }
   changed() {
     if (this.walking) { const cur = this.walkList[this.walkI]; this.walkBuild(); if (this.walkList.length) this.walkShow(Math.max(0, this.walkList.findIndex((m) => cur && m.id === cur.id)), false); else this.walkStop(); }
-    for (const p of this.pages) this.drawMarks(p);
+    this.drawAllMarks();
     this.markCount();
     if (!this.$('.rd-panel').hidden && this.tab === 'marks') this.showTab('marks');
     this.o.onMarks && this.o.onMarks(this.allMarks.slice());
@@ -1570,7 +1587,7 @@ export class Reader {
   }
   setRemoteMarks(list) {   // a newer copy arrived from the server
     this.allMarks = list.slice();
-    for (const p of this.pages) this.drawMarks(p);
+    this.drawAllMarks();
     this.markCount();
     if (!this.$('.rd-panel').hidden && this.tab === 'marks') this.showTab('marks');
   }
@@ -2124,6 +2141,25 @@ export class Reader {
     };
     document.addEventListener('touchend', this.onTouchGone, true);
     document.addEventListener('touchcancel', this.onTouchGone, true);
+    // (12.13) the watchdog: once nothing is on the glass (the last touch off, or the mouse's button up), a drag, a press or
+    // two fingers still held 300 ms later — the same ones, not a new touch since — are let go without marking anything (the
+    // 120 ms above has had its turn), and counted (stuckCount: how often the reader would have seemed frozen)
+    this.onAllUp = (e) => {
+      if (e.type === 'pointerup' ? (e.pointerType === 'mouse' ? e.buttons : this.nTouch) : e.touches && e.touches.length) return;
+      const was = { drag: this.drag, press: this.press, two: this.two };
+      if (!was.drag && !was.press && !was.two) return;
+      setTimeout(() => {
+        if (this.dead) return;
+        const drag = was.drag && this.drag === was.drag, press = was.press && this.press === was.press, two = was.two && this.two === was.two;
+        if (!drag && !press && !two) return;
+        stuck++;
+        if (two) this.twoEnd({ touches: [] });
+        if (drag || press) this.interruptDrag();
+      }, 300);
+    };
+    this.onTouchCount = (e) => { this.nTouch = e.touches ? e.touches.length : 0; };
+    for (const t of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(t, this.onTouchCount, true);
+    for (const t of ['touchend', 'touchcancel', 'pointerup']) document.addEventListener(t, this.onAllUp, true);
     this.onDocDown = (e) => { if (!e.target.closest('.rd-pop, .rd-note, .rd-tools')) { if (!this.drag) this.$('.rd-erase').hidden = true; } };
     document.addEventListener('pointerdown', this.onDocDown, true);
   }
@@ -2196,6 +2232,7 @@ export class Reader {
     if (this.drag && this.drag.pointerType === 'pen' && e.pointerType !== 'pen') return;   // (a palm by the Pencil, 12.13)
     if (this.two && e.pointerType === 'touch' && e.isPrimary) this.twoEnd({ touches: [] });   // (no finger left down: its end went unheard)
     if (this.two || !e.isPrimary) return;
+    if (e.pointerType !== 'mouse') this.stopBackground();
     this.tapStart = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
     const capture = () => { try { this.scroller.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } };
     const hd = e.target.closest && e.target.closest('.sel-h');
@@ -2210,7 +2247,9 @@ export class Reader {
     if (e.pointerType === 'pen') {
       const kind = this.lastMark;
       this.clearSel();
-      this.drag = { mode: 'mark', kind, color: kind === 'ul' ? this.ulColor : this.hlColor, start: this.caretAt(e.clientX, e.clientY), cur: null, moved: false, pid: e.pointerId, x: e.clientX, y: e.clientY, pointerType: 'pen' };
+      // (12.13) its first point only near a letter (o.near, as a long press): down on the margin, the stroke starts where it
+      // reaches the letters, not on a line far off
+      this.drag = { mode: 'mark', kind, color: kind === 'ul' ? this.ulColor : this.hlColor, start: this.caretAt(e.clientX, e.clientY, { near: NEAR }), cur: null, moved: false, pid: e.pointerId, x: e.clientX, y: e.clientY, pointerType: 'pen' };
       capture(); e.preventDefault(); this.hidePop();
       return;
     }
@@ -2229,6 +2268,14 @@ export class Reader {
     // case included), nor for a scroll (which ends the press before), nor for a finger resting on the margin, away from
     // any letter (which chooses nothing either)
     this.loupeT = setTimeout(() => { const q = this.press; if (q && !this.drag && !this.two && this.caretAt(q.cx, q.cy, { near: NEAR })) this.loupeFollow(q.cx, q.cy); }, 300);
+  }
+  // (12.13) a Pencil or a finger come down: the small pictures and the sharper details being made in the background stop
+  // at once — a drawing of ~100 ms held up the first stroke's first moves — and are made again once the pages rest (rest)
+  stopBackground() {
+    for (const p of this.pages) {
+      if (p.ptask) { try { p.ptask.cancel(); } catch (e) { /* ignore */ } this.bgCut = true; }
+      if (p.dtask) { try { p.dtask.cancel(); } catch (e) { /* ignore */ } this.bgCut = true; }
+    }
   }
   endPress() { clearTimeout(this.pressT); clearTimeout(this.loupeT); if (this.press && !this.drag) this.loupeOff(); this.press = null; }
   longPress() {
@@ -2276,10 +2323,11 @@ export class Reader {
     e.preventDefault();
     d.lastX = e.clientX; d.lastY = e.clientY;
     const ty = e.clientY + (d.mode === 'handle' ? d.oy : 0), hy = lens ? this.stay(ty, d.mode === 'handle' ? d.end : d.lend) : ty;
-    // (12.13) the Pencil or a finger: an end only in letters of the other end's kind, the body's or a footnote's — slipping
-    // off the last line onto a note keeps to the line (the mouse chooses as before)
-    const like = d.pointerType === 'mouse' || !this.sel && d.mode !== 'mark' ? null : d.mode === 'mark' ? d.start : d.mode === 'touchsel' ? this.sel.word && this.sel.word.a : d.mode === 'handle' ? this.sel[d.end === 'a' ? 'b' : 'a'] : null;
-    const c = this.caretAt(e.clientX + (d.mode === 'handle' ? d.ox : 0), hy, { line: hy !== ty, like });
+    // (12.13) the Pencil, a finger and (12.13, later) the mouse too: an end only in letters of the other end's kind, the
+    // body's or a footnote's — slipping off the last line onto a note keeps to the line. (A Pencil's stroke not yet begun,
+    // down on the margin: it begins only near a letter, as in down())
+    const like = d.mode === 'mark' || d.mode === 'sel' ? d.start : !this.sel ? null : d.mode === 'touchsel' ? this.sel.word && this.sel.word.a : d.mode === 'handle' ? this.sel[d.end === 'a' ? 'b' : 'a'] : null;
+    const c = this.caretAt(e.clientX + (d.mode === 'handle' ? d.ox : 0), hy, { line: hy !== ty, like, near: d.mode === 'mark' && !d.start ? NEAR : null });
     // Keep the magnifier and edge scrolling live even between character boundaries.
     if ((lens || d.mode === 'sel') && c && this.sel && d.lastCaret && d.lastCaret.node === c.node && d.lastCaret.offset === c.offset) {
       if (lens) this.loupeFollow(e.clientX, e.clientY);
@@ -2293,14 +2341,14 @@ export class Reader {
       this.preview();
     } else if (d.mode === 'sel') {
       if (!d.start) { d.start = c; return; }
-      if (c) { this.sel = { a: d.start, b: c }; this.drawSel(); }
+      if (c) { this.sel = { a: d.start, b: c, loose: true }; this.drawSel(); }   // (loose: the mouse's too — a drag into a footnote marked ~31 lines, 12.13)
     } else if (d.mode === 'touchsel' && c && this.sel) {
       // from the word first chosen to wherever the finger goes, before it or after it
       const w = this.sel.word;
       if (this.before(c, w.a)) { this.sel.a = c; this.sel.b = w.b; d.lend = 'a'; } else { this.sel.a = w.a; this.sel.b = this.before(c, w.b) ? w.b : c; d.lend = 'b'; }
       this.drawSel();
     } else if (d.mode === 'handle' && c && this.sel) {
-      this.sel[d.end] = c; if (d.pointerType !== 'mouse') this.sel.loose = true;
+      this.sel[d.end] = c; this.sel.loose = true;
       if (this.before(this.sel.b, this.sel.a)) { const t = this.sel.a; this.sel.a = this.sel.b; this.sel.b = t; d.end = d.end === 'a' ? 'b' : 'a'; }
       this.drawSel();
     }
@@ -3065,7 +3113,7 @@ export class Reader {
     if (this.rvLoading) return;
     if (!this.rv) {
       this.rvLoading = true;
-      try { const m = await import('./readview.js?v=6d29b67f2b'); if (this.dead) return; this.rv = new m.ReadView(this); }
+      try { const m = await import('./readview.js?v=dc59c9b759'); if (this.dead) return; this.rv = new m.ReadView(this); }
       catch (e) { this.o.toast && this.o.toast(unreached({ code: navigator.onLine === false ? 'offline' : 'server' }, '읽기 화면을') || '읽기 화면을 열지 못했어요', 4200); return; }
       finally { this.rvLoading = false; }
     }
@@ -3392,6 +3440,7 @@ export class Reader {
     return target;
   }
 
+  get stuckCount() { return stuck; }   // (the watchdog's count, wire(): no UI — window.rd?.stuckCount)
   destroy() {
     this.dead = true;
     this.stopDragFrames();
@@ -3405,6 +3454,8 @@ export class Reader {
     document.removeEventListener('keydown', this.onKey);
     document.removeEventListener('pointerdown', this.onDocDown, true);
     document.removeEventListener('touchend', this.onTouchGone, true); document.removeEventListener('touchcancel', this.onTouchGone, true);
+    for (const t of ['touchstart', 'touchend', 'touchcancel']) document.removeEventListener(t, this.onTouchCount, true);
+    for (const t of ['touchend', 'touchcancel', 'pointerup']) document.removeEventListener(t, this.onAllUp, true);
     clearTimeout(this.restT); this.endPress(); this.loupeOff();
     for (const p of this.pages) {
       this.release(p);
@@ -3474,6 +3525,7 @@ export function polishText(lines, join = (ls) => ls.join(' ')) {
   return out.join('\n\n');
 }
 
+let stuck = 0;   // (12.13) gestures the watchdog let go (wire(), onAllUp), for all readers of this page
 let ocrMeasure = null;
 // a page's words as analyze reads them, without text set across or up the page (a download stamp along the margin is no
 // edge of the text): r is pageItems()'s { page, textContent, pdfPage }
