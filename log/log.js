@@ -395,13 +395,16 @@ qT = setTimeout(()=>{const q = qin.value.trim();if(q === params().q)return;histo
 qin.addEventListener('keydown',(e)=>{if(e.key === 'Escape'){e.preventDefault();closeFind();}});
 findbox.addEventListener('submit',(e)=>{e.preventDefault();qin.blur();});
 const wide =()=> innerWidth >= 640;
-function card(x,i){
-const lead = i === 0;
+function caption(x,lead){
 const meta = `<span class="meta">${x.cat ? `<span class="c">${esc(x.cat)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span>`;
 const ex = x.excerpt ? `<span class="ex">${esc(x.excerpt)}</span>` : '';
+return `<span class="cap">${meta}<span class="ct">${phrases(x.title)}</span>${lead || !x.cover ? ex : ''}</span>`;
+}
+function card(x,i){
+const lead = i === 0;
 return `<li class="card${i === 0 ? ' lead' : ''}${x.cover ? '' : ' text'}" style="--i:${Math.min(i,12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}">` +
 (x.cover ? `<span class="pic">${cardImg(x.cover,lead ? 'lead' : 'rest',i <= 1 ||(i < 4 && wide()),lead)}</span>` : '')+
-`<span class="cap">${meta}<span class="ct">${phrases(x.title)}</span>${i === 0 || !x.cover ? ex : ''}</span></a></li>`;
+caption(x,lead)+ `</a></li>`;
 }
 const SK = '<span class="vh">불러오는 중</span>';
 function skList(){
@@ -1148,6 +1151,8 @@ const s = sheet(`<div class="sh-head"><h2>${isNew ? '글쓰기' : '글 수정'}<
       </div></div>
       <p class="note f-note" id="f-note" aria-live="polite"></p>
       <div class="field"><span class="vh" id="f-body-l">본문</span><div class="in ed" id="f-body" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="f-body-l" data-ph="쓰고 싶은 이야기를… 사진은 끌어다 놓거나 붙여 넣어도 돼요"></div></div>
+      <details class="draft-card" id="f-card" hidden><summary>최신 글로 보일 때</summary>
+        <div class="card lead text"></div></details>
       <div class="preview a-body" id="f-view" hidden></div>
     </div>
     <div class="sh-foot"><label class="switch"><input type="checkbox" id="f-priv" ${base.private ? 'checked' : ''}>비공개</label><span class="sp"></span>
@@ -1654,10 +1659,37 @@ s.el.querySelector('[data-x]').addEventListener('click',closeAsk);
 s.onesc =()=>{if(sizeClose())return;if(!tp.hidden){tpToggle(false);fb.t.focus({preventScroll: true});return;}closeAsk();};
 $('f-photo').addEventListener('click',()=> $('f-file').click());
 $('f-file').addEventListener('change',async(ev)=>{const files =[...ev.target.files];ev.target.value = '';addPhotos(files);});
+const sample = $('f-card'),sampleBox = sample.querySelector('.card');
+let sampleText = '';
+function showSample(){
+if(sample.hidden || !sample.open)return;
+sampleBox.innerHTML = caption({title: $('f-title').value.trim()|| '제목 미정',date: $('f-date').value,
+cat: $('f-cat').value.trim(),private: $('f-priv').checked,excerpt: sampleText},true);
+fitTitles(sampleBox);
+}
+sample.addEventListener('toggle',showSample);
+for(const field of['f-title','f-date','f-cat','f-priv'])$(field).addEventListener('input',showSample);
 $('f-prev').addEventListener('click',()=>{
+if(view.hidden && ups.size){toast('사진을 올린 뒤 미리보기를 열어 주세요');return;}
 const on = view.hidden;view.hidden = !on;ed.parentElement.hidden = on;$('f-prev').textContent = on ? '쓰기' : '미리보기';
 Object.values(fb).forEach((b)=>{b.disabled = on;});if(on){tpToggle(false);sizeClose();}
-if(on){view.innerHTML = render(text())|| '<p class="note">본문이 비어 있어요</p>';pairAr(view);}else syncFmt();
+$('f-photo').disabled = on;
+sample.hidden = !on || !!curCover();
+if(on){
+const body = text();
+if(!sample.hidden){
+let excerpt = '';
+for(const line of body.split('\n')){
+if(!line.trim()|| IMG_LINE.test(line))continue;
+excerpt =(excerpt + ' ' + chunks(line).map((c)=> c.t).join('')).replace(/\s+/g,' ').trim();
+if(excerpt.length >= 140)break;
+}
+sampleText = plainEx(excerpt.slice(0,140));
+showSample();
+}
+view.innerHTML = render(body)|| '<p class="note">본문이 비어 있어요</p>';
+pairAr(view);
+}else{sampleBox.replaceChildren();sampleText = '';syncFmt();}
 });
 $('f-save').addEventListener('click',async function save(){
 const date = $('f-date').value,title = $('f-title').value.trim();
