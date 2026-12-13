@@ -277,9 +277,17 @@ LABELS = {
 # the English page's welcome, under the menu and before Education (the Korean page has none)
 WELCOME_EN = [
     'I have always read Kirchmann’s remark differently. Legal scholarship is at its best when it helps bring about the very reforms that render its own findings obsolete. If changing just three words of a statute could make life better for the people I love, I would gladly see those libraries reduced to waste paper. Finding those words and making the case for changing them is what drives my research.',
-    'I spent much of my childhood outside Korea, living in countries including Australia, China, Kenya, and the United States. Those years taught me that what one society takes for granted may be open to question in another. My studies in political science and law have since given me the tools to pursue those questions.',
-    'Now based in Busan, I specialize in public law. My research concerns the constitutional organization of the state, the exercise and limits of public power, and the protection of individual rights. I have a particular interest in the institutions that govern elections. In considering reforms to Korean law, I regularly draw on the experience of other jurisdictions. Whether a particular rule or institution would serve Korea well, however, depends on the constitutional and institutional context in which it would operate.',
+    'Much of my childhood was spent outside Korea, in countries including Australia, China, Kenya, and the United States. Those years taught me that what one society takes for granted may be open to question in another. I went on to study political science and law, completing my doctorate at Sogang University with Professor Ji-Bong Lim as my advisor.',
+    'Now based in Busan, I specialize in public law. My research examines how the Constitution distributes public power, limits its exercise, and protects individual rights. My doctoral dissertation explored the independence and political neutrality of Korea’s National Election Commission. In considering reforms to Korean law, I often begin by asking how other jurisdictions have addressed the same problem. The harder question is whether their solutions would work within Korea’s constitutional and institutional framework.',
 ]
+
+
+def welcome_paragraph(text):
+    # Keep the advisor's name together, while allowing the title to wrap.
+    name = 'Ji-Bong Lim'
+    profile = 'https://jibonglim.sogang.ac.kr/jibonglim/2016.html'
+    link = f'<a class="advisor" href="{profile}" hreflang="ko">Ji-Bong&nbsp;Lim</a>'
+    return '<p>' + e(tie_lines(text)).replace(name, link) + '</p>'
 
 
 # the letter's snowman: drawn for the page, in colour (12.11, the owner: "colour, not the letters' grey"), the same on every
@@ -556,7 +564,7 @@ def view(lang):
         w('<section class="card" id="en-welcome" aria-label="About Yohan Ahn">'
           '<figure class="epigraph"><blockquote><span class="opening"><i>“</i></span><span class="clause">Three corrective words from the legislator,</span> <span class="clause">and whole libraries become waste paper.”</span></blockquote>'
           '<figcaption>Julius von Kirchmann, <time datetime="1847">1847</time></figcaption></figure>'
-          '<div class="welcome">' + ''.join(f'<p>{e(tie_lines(x))}</p>' for x in WELCOME_EN) + '</div></section>')
+          '<div class="welcome">' + ''.join(welcome_paragraph(x) for x in WELCOME_EN) + '</div></section>')
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
