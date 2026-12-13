@@ -317,7 +317,7 @@ const bar = document.getElementById('bar'), home = document.getElementById('home
 function publishMeta(post) {
   const entry = post && !post.private ? post : null;
   const title = entry ? entry.title + ' · 안요환의 로그' : '로그 · 안요환';
-  const summary = entry ? (app.querySelector('.a-body p')?.textContent || entry.title).replace(/\s+/g,' ').trim().slice(0,140) : '안요환의 강의와 서평, 연구와 일상의 기록';
+  const summary = entry ? (app.querySelector('.a-body p')?.textContent || entry.title).replace(/\s+/g,' ').trim().slice(0,140) : '안요환의 로그';
   const link = 'https://0128.kr/log/' + (entry ? '?p=' + encodeURIComponent(entry.id) : '');
   document.querySelector('meta[name="description"]').content = summary;
   document.querySelector('link[rel="canonical"]').href = link;
@@ -464,7 +464,7 @@ function listPage() {
   else feed = `<ol class="feed lead-feed">${card(list[0], 0)}</ol>` +
     (shown.length > 1 ? `<div class="sec-h"><h2>지난 글</h2><span class="sec-n">${shown.length - 1}</span></div><ol class="feed rest">${list.slice(1).map((x, i) => card(x, i + 1)).join('')}</ol>` : '');
   const blank = loaded && !posts.length && !filtered;
-  if (blank) feed = `<div class="log-intro">${bookplate('')}<div><b>강의실에서, 책장에서</b><p>강의와 서평, 연구와 일상의 기록을 이곳에 남깁니다.</p></div></div>`;
+  if (blank) feed = `<p class="empty blank">아직 글이 없어요.</p>`;
   const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}<span class="dot" aria-hidden="true">·</span></span>` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
     (f.q ? `<p class="rh-note">제목과 카테고리, 본문 앞 140자에서 찾았어요</p>` : '') + `</div>` +
     `<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '찾기 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
