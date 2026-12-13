@@ -529,6 +529,23 @@ function notFound(){
 document.title = "로그 · 안요환";publishMeta(null);
 shownId = '';app.innerHTML = `<article class="article"><p class="empty">글을 찾을 수 없어요.</p><div class="owner-row"><a class="back2" href="./">${ICON.back}로그</a></div></article>`;wireBack();
 }
+let listErr = false;
+function loadFail(){
+document.title = '로그 · 안요환';publishMeta(null);shownId = '';
+const msg = `<p class="empty">불러오지 못했어요.</p><div class="again-row"><button class="btn" type="button" id="again">다시 시도</button></div>`;
+app.innerHTML = params().p ? `<article class="article">${msg}<div class="owner-row"><a class="back2" href="./">${ICON.back}로그</a></div></article>` : `<div class="wrap">${mast()}${msg}</div>`;
+wireBack();document.getElementById('again').addEventListener('click',again);
+}
+async function again(){
+const b = document.getElementById('again');if(!b || b.disabled)return;
+b.disabled = true;
+if(listErr || !loaded){
+try{await loadList();listErr = false;}
+catch(e){if(!params().p){b.disabled = false;return;}}
+}
+if(b.isConnected)route();
+}
+window.addEventListener('online',again);
 async function postPage(id){
 let post = keptPost(id);
 const kept = !!post;
@@ -538,7 +555,7 @@ if(!post){
 const e = posts.find((x)=> x.id === id);
 shownId = '';setBar(e ?{title: e.title}:{title: ''});app.innerHTML = skPost(e);if(e)fitTitles(app);window.scrollTo(0,0);
 try{post =(early && keepPost(await early))|| await fetchPost(id);}
-catch(e2){if(params().p === id)notFound();return;}
+catch(e2){if(params().p === id){if(e2 && e2.status === 404)notFound();else loadFail();}return;}
 if(params().p !== id)return;
 }
 drawPost(post);
@@ -794,6 +811,7 @@ async function route(){
 const back = returning;returning = false;
 const{p}= params();
 if(p){publishMeta(null);await postPage(p);if(back && shownId === p)window.scrollTo(0,(history.state && history.state.y)|| 0);return;}
+if(listErr && !loaded)return loadFail();
 listPage();
 if(back){
 app.classList.add('again');
@@ -821,7 +839,7 @@ const api ={el: sh,close: null,onclose: null,onesc: null};
 const from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null,fromId = from && from.id;
 let shut = false;
 const close =()=>{
-if(shut)return;shut = true;
+if(shut)return;shut = true;sh.dataset.shut = '1';
 if(api.onclose)api.onclose();scrim.classList.remove('on');sh.classList.remove('on');document.body.style.overflow = prev;setTimeout(()=>{scrim.remove();sh.remove();},450);document.removeEventListener('keydown',key);
 const back = from && from.isConnected ? from : fromId ? document.getElementById(fromId): null;
 if(back && sh.contains(document.activeElement || null)|| back &&(document.activeElement === document.body || !document.activeElement))back.focus({preventScroll: true});
@@ -837,7 +855,9 @@ const a = all[0],z = all[all.length - 1],at = document.activeElement,i = all.ind
 if(e.shiftKey ?(at === a || i < 0):(at === z || i < 0)){e.preventDefault();(e.shiftKey ? z : a).focus();}
 return;
 }
-if(e.key !== 'Escape')return;e.preventDefault();if(api.onesc)api.onesc();else close();
+if(e.key !== 'Escape')return;
+if([...document.querySelectorAll('.sheet:not([data-shut])')].pop()!== sh)return;
+e.preventDefault();if(api.onesc)api.onesc();else close();
 };
 document.addEventListener('keydown',key);
 scrim.addEventListener('click',()=> sh.dataset.dirty ? null : close());
@@ -1285,6 +1305,7 @@ const same =(d)=>['date','title','cat','body'].every((k)=>(d[k]|| '')===(base[k]
 const worth =(d)=> !same(d)&& !!((d.title || '').trim()||(d.body || '').trim());
 let draft = incoming || draftRead(did);
 if(draft && !worth(draft)){draftDrop(did);draft = null;}
+const id = post ? post.id : Array.from(crypto.getRandomValues(new Uint8Array(10)),(b)=> 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 const s = sheet(`<div class="sh-head"><h2>${researchKey ? '1502호 · 연구노트' : isNew ? '글쓰기' : '글 수정'}</h2><button class="btn" type="button" data-x>닫기</button></div>
     <div class="sh-body">
       ${draft ? `<div class="draft" id="f-draft" role="group" aria-label="임시저장"><p class="dr-t">이 기기에 쓰던 글이 있어요<span class="dr-d"><span aria-hidden="true"> · </span>${mdLabel(draft.saved)}</span></p>
@@ -1721,14 +1742,15 @@ if(/^format/.test(e.inputType)&& e.inputType !== 'formatBold')e.preventDefault()
 else if((e.inputType === 'insertFromDrop' || e.inputType === 'deleteByDrag')&& !(elOf(e.target)|| ed).closest('.ed-cap'))e.preventDefault();
 });
 const mo = new MutationObserver(syncCovers);mo.observe(ed,{childList: true});
-const ups = new Set();let upFail = 0;
+const ups = new Set();
+const relogin = async()=>{setToken(null);$('f-save').disabled = true;const ok = await askPass(isNew ? '글쓰기' : '글 수정');$('f-save').disabled = false;return ok && !done;};
 const upTrack =(p)=>{ups.add(p);const end =()=> ups.delete(p);p.then(end,end);return p;};
 function addPhotos(files,at){return upTrack(putPhotos(files,at));}
 async function putPhotos(files,at){
 files = files.filter((f)=> /^image\//.test(f.type));
 if(!files.length)return;
 let after = at ||(()=>{const sel = getSelection();return sel.rangeCount && ed.contains(sel.anchorNode)? blockAt(sel.anchorNode): ed.lastChild;})();
-let next = shrink(files[0]);next.catch(()=>{});
+let next = shrink(files[0]),bad = 0;next.catch(()=>{});
 for(let i = 0;i < files.length;i++){
 note.textContent = `사진 올리는 중… ${i + 1}/${files.length}`;
 const f = fig('','','large');f.classList.add('up');
@@ -1736,16 +1758,37 @@ f.querySelector('img').src = URL.createObjectURL(files[i]);
 if(after && after.parentNode === ed)after.after(f);else ed.append(f);
 if(!f.nextSibling || f.nextSibling.nodeType !== 1 || f.nextSibling.tagName === 'FIGURE' || kind(f.nextSibling)=== 'hr')f.after(line(''));
 after = f;dirty();
-try{
-const{blob,small}= await next;
-if(i + 1 < files.length){next = shrink(files[i + 1]);next.catch(()=>{});}
-const smallP = small ? small(): null;if(smallP)smallP.catch(()=>{});
-const d = await call('/log/img',{method: 'PUT',body: blob,headers:{'content-type': blob.type || files[i].type}});
-f.dataset.key = d.key;f.classList.remove('up');syncCovers();dirty();
-if(smallP)smallP.then((sb)=> sb && call('/log/img/' + d.key + '/t',{method: 'PUT',body: sb,headers:{'content-type': sb.type}})).catch(()=>{});
-}catch(e){upFail++;f.remove();note.textContent = '';return fail(e);}
+const made = next;
+if(i + 1 < files.length){next = made.then(()=>{},()=>{}).then(()=> shrink(files[i + 1]));next.catch(()=>{});}
+try{await upOne(f,files[i],made);}catch(e){bad++;upFailed(f,files[i],e);}
 }
 note.textContent = '';
+if(bad)toast(`사진 ${bad}장을 올리지 못했어요`);
+}
+async function upOne(f,file,made){
+const{blob,small}= await(made || shrink(file));
+const smallP = small ? small(): null;if(smallP)smallP.catch(()=>{});
+const d = await call('/log/img',{method: 'PUT',body: blob,headers:{'content-type': blob.type || file.type}});
+if(!f.isConnected)return;
+f.dataset.key = d.key;f.classList.remove('up','failed');syncCovers();dirty();
+if(smallP)smallP.then((sb)=> sb && call('/log/img/' + d.key + '/t',{method: 'PUT',body: sb,headers:{'content-type': sb.type}})).catch(()=>{});
+}
+function upFailed(f,file,e){
+f.classList.remove('up');f.classList.add('failed');
+let m = f.querySelector('.ed-fail');
+if(!m){
+m = document.createElement('div');m.className = 'ed-fail';
+m.innerHTML = '<span class="ed-fail-t"></span><button class="btn sm ed-re" type="button">다시 올리기</button>';
+f.querySelector('.ed-pic').append(m);
+m.querySelector('.ed-re').addEventListener('click',()=>{
+f.classList.remove('failed');f.classList.add('up');$('f-err').textContent = '';
+upTrack(upOne(f,file,null).catch(async(e2)=>{
+if(e2 && e2.status === 401 && await relogin())return upOne(f,file,null);
+throw e2;
+}).catch((e2)=>{if(f.isConnected){upFailed(f,file,e2);toast('사진 1장을 올리지 못했어요');}}));
+});
+}
+m.querySelector('.ed-fail-t').textContent = e && e.status === 413 ? '사진이 너무 커요' : e && e.status === 401 ? '비밀번호 시간이 지났어요' : '올리지 못했어요';
 }
 s.el.querySelectorAll('.sh-body > .row2 input, #f-title, #f-priv').forEach((i)=>{i.addEventListener('input',dirty);i.addEventListener('change',dirty);});
 const elOf =(n)=>(n && n.nodeType !== 1 ? n.parentElement : n);
@@ -1877,16 +1920,16 @@ $('f-save').addEventListener('click',async function save(){
 const date = $('f-date').value,title = $('f-title').value.trim();
 if(!title){$('f-err').textContent = '제목을 써 주세요';return $('f-title').focus();}
 if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){$('f-err').textContent = '날짜를 골라 주세요';return $('f-date').focus();}
-const id = post ? post.id : Array.from(crypto.getRandomValues(new Uint8Array(10)),(b)=> 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 if(ups.size || ed.querySelector('.ed-fig.up')){
-const n0 = upFail;$('f-save').disabled = true;$('f-err').textContent = '';
+$('f-save').disabled = true;$('f-err').textContent = '';
 while(ups.size)await Promise.allSettled([...ups]);
 if(done)return;
 $('f-save').disabled = false;
-if(upFail !== n0)return;
 if(ed.querySelector('.ed-fig.up')){$('f-err').textContent = '사진이 다 올라간 뒤에 저장해 주세요';return;}
 return save();
 }
+const bad = ed.querySelector('.ed-fig.failed');
+if(bad){$('f-err').textContent = '올라가지 않은 사진이 있어요';bad.scrollIntoView({block: 'center'});return bad.querySelector('.ed-re').focus({preventScroll: true});}
 const bodyText = text();
 if(researchKey && !$('f-priv').checked && !confirm('인용 문장과 출처가 포함된 연구노트를 공개할까요?'))return;
 const data ={date,title,cat: $('f-cat').value.trim(),body: bodyText,private: $('f-priv').checked,cover: coverOf(bodyText,curCover())};
@@ -1897,7 +1940,10 @@ done = true;clearTimeout(saveT);draftDrop(did);
 if(d && d.post && d.entry){keepPost(d.post);placeEntry(plainPost(d.entry));keepListO();loadList().then((ch)=>{if(ch && shownId === id)refreshReadOn();}).catch(()=>{});}
 else{dropPost(id);await loadList();}
 s.close();toast(isNew ? '올렸어요' : '저장했어요');go('?p=' + id,!isNew);
-}catch(e){$('f-save').disabled = false;fail(e,$('f-err'));}
+}catch(e){
+$('f-save').disabled = false;fail(e,$('f-err'));
+if(e && e.status === 401 && !done && await relogin()){$('f-err').textContent = '';return save();}
+}
 });
 if(incoming){$('f-resume').click();keep();}
 setTimeout(()=>(draft ? $('f-resume'): isNew ? $('f-title'): ed).focus({preventScroll: true}),350);
@@ -1926,8 +1972,9 @@ const shown = drawn ? route().then(()=> viewerAgain()): null;
 let changed = false;
 try{changed = await loadList(true);}
 catch(e){
-if(shown){await shown;if(!params().p && !c)listPage();return;}
-loaded = true;app.innerHTML = '<div class="wrap">' + mast()+ '<p class="empty">로그를 불러오지 못했어요. 잠시 뒤 다시 와 주세요.</p></div>';return;
+if(!c)listErr = true;
+if(shown){await shown;if(!params().p && !c)loadFail();return;}
+loadFail();return;
 }
 if(!shown){await route();viewerAgain();return;}
 await shown;
