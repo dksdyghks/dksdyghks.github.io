@@ -1579,8 +1579,6 @@ html { overflow-x: clip; }
 .epigraph figcaption { margin-top:18px; font-size:13px; line-height:1.6; color:var(--muted); letter-spacing:.01em; }
 .epigraph time { font-variant-numeric:lining-nums; }
 #view-en #en-welcome .welcome { text-align:left; max-width:76ch; grid-row:auto; grid-column:auto; color:var(--ink-2); font-size:1rem; line-height:1.76; letter-spacing:0; }
-#en-welcome .advisor { white-space:nowrap; text-decoration:underline; text-decoration-color:var(--gilt); text-decoration-thickness:1px; text-underline-offset:.18em; }
-#en-welcome .advisor:is(:hover,:focus-visible) { color:var(--mark); text-decoration-color:currentColor; }
 #en-welcome .welcome p { text-indent:0; text-wrap:pretty; }
 #en-welcome .welcome p + p { margin-top:1.12em; }
 @media (max-width:1023.98px) {

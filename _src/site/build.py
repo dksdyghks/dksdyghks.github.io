@@ -282,14 +282,6 @@ WELCOME_EN = [
 ]
 
 
-def welcome_paragraph(text):
-    # Keep the advisor's name together, while allowing the title to wrap.
-    name = 'Jibong Lim'
-    profile = 'https://jibonglim.sogang.ac.kr/jibonglim/2016.html'
-    link = f'<a class="advisor" href="{profile}" hreflang="ko">Jibong&nbsp;Lim</a>'
-    return '<p>' + e(tie_lines(text)).replace(name, link) + '</p>'
-
-
 # the letter's snowman: drawn for the page, in colour (12.11, the owner: "colour, not the letters' grey"), the same on every
 # phone, where the emoji came in each maker's own style: snow-white with a blue-grey shade, a navy hat with a gold band,
 # a muted red scarf, a carrot nose, twig arms
@@ -326,6 +318,7 @@ def tie_lines(t):
     snowman goes with the word before it, never on a line of its own); the closing line, where it must break, keeps
     "in the sections below." whole"""
     pass  # (United States may part: 12.11)
+    t = t.replace('Jibong Lim', 'Jibong\u00a0Lim')
     t = t.replace('Kirchmann', 'Kirch\u00admann')
     t = t.replace('in the sections below.', 'in\u00a0the\u00a0sections\u00a0below.')
     head, tail = t.rsplit(' ', 1)
@@ -564,7 +557,7 @@ def view(lang):
         w('<section class="card" id="en-welcome" aria-label="About Yohan Ahn">'
           '<figure class="epigraph"><blockquote><span class="opening"><i>“</i></span><span class="clause">Three corrective words from the legislator,</span> <span class="clause">and whole libraries become waste paper.”</span></blockquote>'
           '<figcaption>Julius von Kirchmann, <time datetime="1847">1847</time></figcaption></figure>'
-          '<div class="welcome">' + ''.join(welcome_paragraph(x) for x in WELCOME_EN) + '</div></section>')
+          '<div class="welcome">' + ''.join(f'<p>{e(tie_lines(x))}</p>' for x in WELCOME_EN) + '</div></section>')
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
