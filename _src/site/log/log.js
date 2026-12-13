@@ -334,9 +334,12 @@ home.addEventListener('click', (ev) => { if (!bar.classList.contains('post') || 
 // history, so going back (the back link, the browser's, a swipe) returns to the same spot, the list not built in again
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 // (d: how many steps back the list is, so 로그 returns to it even after reading on from one post to the next; 0: not behind)
-function go(url, replace) {
+function go(url, replace, cardLink) {
   const st = history.state || {}, d = replace ? (st.d || 0) : !params().p ? 1 : st.d ? st.d + 1 : 0;
-  if (!replace) history.replaceState({ ...st, y: window.scrollY }, '');
+  if (!replace) {
+    const anchor = cardLink && !params().p ? { id: cardLink.dataset.id, ratio: cardLink.getBoundingClientRect().top / innerHeight } : null;
+    history.replaceState({ ...st, y: window.scrollY, anchor }, '');
+  }
   history[replace ? 'replaceState' : 'pushState']({ log: 1, inner: !replace || !!st.inner, d }, '', url);
   route(); if (!replace) window.scrollTo(0, 0);
 }
@@ -415,7 +418,7 @@ function listPage() {
   document.getElementById('notes').addEventListener('click', async () => { if (await askPass('쪽지함')) inboxSheet(); });
 }
 function wireCards(root) {
-  root.querySelectorAll('.card > a, a[data-go]').forEach((a) => a.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go('?p=' + a.dataset.id); }));
+  root.querySelectorAll('.card > a, a[data-go]').forEach((a) => a.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go('?p=' + a.dataset.id, false, a); }));
 }
 // 목록형 (A6): a title (two lines at most), the category and date under it, and a small square of the cover when there is one
 function row(x, i) {
@@ -781,7 +784,16 @@ async function route() {
   const { p } = params();
   if (p) { await postPage(p); if (back) window.scrollTo(0, (history.state && history.state.y) || 0); return; }
   listPage();
-  if (back) { app.classList.add('again'); window.scrollTo(0, (history.state && history.state.y) || 0); }
+  if (back) {
+    app.classList.add('again');
+    const { anchor, y } = history.state || {};
+    const link = anchor && [...app.querySelectorAll('.card > a')].find((a) => a.dataset.id === anchor.id);
+    if (link) {
+      const top = link.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo(0, top - anchor.ratio * innerHeight);
+      link.focus({ preventScroll: true });
+    } else window.scrollTo(0, y || 0);
+  }
   else app.classList.remove('again');
   // (a list shown from memory more than a minute after it was asked for: asked again behind it, drawn again only if changed)
   if (listAt && Date.now() - listAt > 60e3) {

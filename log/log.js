@@ -275,9 +275,12 @@ addEventListener('scroll',onScroll,{passive: true});
 document.getElementById('new').addEventListener('click',async()=>{if(await askPass('글쓰기'))editor(null);});
 home.addEventListener('click',(ev)=>{if(!bar.classList.contains('post')|| ev.metaKey || ev.ctrlKey || ev.shiftKey)return;ev.preventDefault();back();});
 if('scrollRestoration' in history)history.scrollRestoration = 'manual';
-function go(url,replace){
+function go(url,replace,cardLink){
 const st = history.state ||{},d = replace ?(st.d || 0): !params().p ? 1 : st.d ? st.d + 1 : 0;
-if(!replace)history.replaceState({...st,y: window.scrollY},'');
+if(!replace){
+const anchor = cardLink && !params().p ?{id: cardLink.dataset.id,ratio: cardLink.getBoundingClientRect().top / innerHeight}: null;
+history.replaceState({...st,y: window.scrollY,anchor},'');
+}
 history[replace ? 'replaceState' : 'pushState']({log: 1,inner: !replace || !!st.inner,d},'',url);
 route();if(!replace)window.scrollTo(0,0);
 }
@@ -350,7 +353,7 @@ document.getElementById('note-send').addEventListener('click',()=> noteSheet(nul
 document.getElementById('notes').addEventListener('click',async()=>{if(await askPass('쪽지함'))inboxSheet();});
 }
 function wireCards(root){
-root.querySelectorAll('.card > a, a[data-go]').forEach((a)=> a.addEventListener('click',(ev)=>{if(ev.metaKey || ev.ctrlKey || ev.shiftKey)return;ev.preventDefault();go('?p=' + a.dataset.id);}));
+root.querySelectorAll('.card > a, a[data-go]').forEach((a)=> a.addEventListener('click',(ev)=>{if(ev.metaKey || ev.ctrlKey || ev.shiftKey)return;ev.preventDefault();go('?p=' + a.dataset.id,false,a);}));
 }
 function row(x,i){
 return `<li class="card row${x.cover ? '' : ' nopic'}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="cap"><span class="ct">${x.private ? `<span class="lk wide" aria-hidden="true">${ICON.lock}</span>` : ''}${phrases(x.title)}</span>` +
@@ -673,7 +676,16 @@ const back = returning;returning = false;
 const{p}= params();
 if(p){await postPage(p);if(back)window.scrollTo(0,(history.state && history.state.y)|| 0);return;}
 listPage();
-if(back){app.classList.add('again');window.scrollTo(0,(history.state && history.state.y)|| 0);}
+if(back){
+app.classList.add('again');
+const{anchor,y}= history.state ||{};
+const link = anchor &&[...app.querySelectorAll('.card > a')].find((a)=> a.dataset.id === anchor.id);
+if(link){
+const top = link.getBoundingClientRect().top + window.scrollY;
+window.scrollTo(0,top - anchor.ratio * innerHeight);
+link.focus({preventScroll: true});
+}else window.scrollTo(0,y || 0);
+}
 else app.classList.remove('again');
 if(listAt && Date.now()- listAt > 60e3){
 listAt = Date.now();

@@ -8,6 +8,7 @@ import { lib, pageItems } from './pdfkit.js?v=a07043977e';
 import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=a07043977e';
 import * as casesMod from './cases.js?v=a07043977e';
 import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js?v=a07043977e';
+import * as bills from './bills.js?v=a07043977e';
 import * as lawsMod from './laws.js?v=a07043977e';
 import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=a07043977e';
 
@@ -594,11 +595,16 @@ export class Reader {
     while (lo < hi) { const mid = (lo + hi + 1) >> 1; const q = this.pages[mid]; if (q.top + (q.c0 || 0) <= y) lo = mid; else hi = mid - 1; }   // (by the top of what is shown)
     return lo;
   }
-  current() {
+  current(topEdge = false) {
     if (!this.pages.length) return { page: 0, y: 0 };
     const s = this.scroller, mid = s.scrollTop + s.clientHeight * 0.3;
     const i = this.pageAtY(mid); const p = this.pages[i];
-    return { page: i, y: clamp((s.scrollTop - p.top) / p.ch, 0, 1), o: this.labelOff() };
+    // scrollToPage places a saved point 30% down the viewport. Use that same
+    // line for resume and tab switches. Mark review starts at the visible top.
+    const f = ((topEdge ? s.scrollTop : mid) - p.top) / p.ch;
+    // Zero is reserved for opening a page at its top, including a fresh document.
+    const y = !topEdge && s.scrollTop <= 0 ? 0 : clamp(f, topEdge ? 0 : 0.000001, 1);
+    return { page: i, y, o: this.labelOff() };
   }
   labelOff() { return this.labels && this.labels.confident && this.labels.offset != null ? this.labels.offset : null; }
   scrollToPage(n, y = 0, smooth = true) {
@@ -1284,7 +1290,7 @@ export class Reader {
     this.walking = true; this.walkColor = null;
     this.root.classList.add('walking'); this.$('.rd-walk').hidden = false;
     this.walkBuild();
-    const c = this.current();
+    const c = this.current(true);
     const i = this.walkList.findIndex((m) => m.p > c.page || (m.p === c.page && m.rects[0][1] >= c.y - 0.02));
     this.walkGo(i < 0 ? 0 : i);
   }
@@ -1782,7 +1788,7 @@ export class Reader {
     pop.classList.add('slim');
     pop.innerHTML = colours
       ? `<div class="pop-row pal">${HL.map((c, i) => `<button data-mk="hl" data-c="${c}" class="pd ${c === this.hlColor ? 'on' : ''}" style="--c:${c}" aria-label="형광펜 ${HL_NAMES[i]}" title="형광펜 ${HL_NAMES[i]}"><i></i></button>`).join('')}<span class="sep"></span>${UL.map((c, i) => `<button data-mk="ul" data-c="${c}" class="pl ${c === this.ulColor ? 'on' : ''}" style="--c:${c}" aria-label="밑줄 ${UL_NAMES[i]}" title="밑줄 ${UL_NAMES[i]}"><i></i></button>`).join('')}</div>`
-      : `<div class="pop-row acts"><button data-mk="hl" data-c="${this.hlColor}"><i class="sa-dot" style="--c:${this.hlColor}"></i><span>형광펜</span></button><span class="sep"></span><button data-mk="ul" data-c="${this.ulColor}"><i class="sa-line" style="--c:${this.ulColor}"></i><span>밑줄</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button>${this.o.onPolish ? '<span class="sep"></span><button data-act="polish"><span>다듬기</span></button>' : ''}<span class="sep"></span><button data-act="pal" class="sa-more" aria-label="색 고르기" title="색 고르기"><i class="sa-pal"></i></button></div>`;
+      : `<div class="pop-row acts"><button data-mk="hl" data-c="${this.hlColor}"><i class="sa-dot" style="--c:${this.hlColor}"></i><span>형광펜</span></button><span class="sep"></span><button data-mk="ul" data-c="${this.ulColor}"><i class="sa-line" style="--c:${this.ulColor}"></i><span>밑줄</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button>${this.o.onPolish ? '<span class="sep"></span><button data-act="polish"><span>다듬기</span></button>' : ''}<span class="sep"></span><button data-act="pal" class="sa-more" aria-label="색 고르기" title="색 고르기"><i class="sa-pal"></i></button></div>`;
     pop.onclick = (e) => {
       const b = e.target.closest('button'); if (!b || !this.sel) return;
       if (b.dataset.act === 'pal') { this.selPop(true); return; }
@@ -1792,6 +1798,13 @@ export class Reader {
         const range = this.sel.range;
         this.clearSel(); this.hidePop();
         this.addMarks(this.marksFromRange(range, kind, color));
+      } else if (b.dataset.act === 'quote') {
+        const parts = this.rangeParts(this.sel.range).map((q) => ({
+          n: q.p.n, text: this.rangeText(q.sub, q.keep, true)
+        })).filter((q) => q.text.replace(/\uE000/g, '').trim());
+        if (!parts.length) return;
+        this.copyQuote(this.clean(joinLines(parts.map((q) => q.text).join(LINE_END))), parts[0].n, parts[parts.length - 1].n);
+        this.clearSel(); this.hidePop();
       } else if (b.dataset.act === 'copy') {
         this.copy(this.rangeCopy(this.sel.range));
         this.clearSel(); this.hidePop();
@@ -2427,13 +2440,14 @@ export class Reader {
     pop.classList.add('slim');
     pop.innerHTML = colours
       ? `<div class="pop-row pal">${list.map((c, i) => `<button data-c="${c}" class="${m.kind === 'ul' ? 'pl' : 'pd'} ${c === m.color ? 'on' : ''}" style="--c:${c}" aria-label="${names[i]}" title="${names[i]}"><i></i></button>`).join('')}</div>`
-      : `<div class="pop-row acts"><button data-act="pal"><i class="${m.kind === 'ul' ? 'sa-line' : 'sa-dot'}" style="--c:${m.color}"></i><span>색</span></button><span class="sep"></span><button data-act="swap"><span>${m.kind === 'ul' ? '형광펜으로' : '밑줄로'}</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="del" class="danger"><span>지우기</span></button></div>`;
+      : `<div class="pop-row acts"><button data-act="pal"><i class="${m.kind === 'ul' ? 'sa-line' : 'sa-dot'}" style="--c:${m.color}"></i><span>색</span></button><span class="sep"></span><button data-act="swap"><span>${m.kind === 'ul' ? '형광펜으로' : '밑줄로'}</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button><span class="sep"></span><button data-act="del" class="danger"><span>지우기</span></button></div>`;
     pop.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.act === 'pal') { this.markPop(m, x, y, true); return; }
       if (b.dataset.c) this.setMark(m.id, { color: b.dataset.c });
       else if (b.dataset.act === 'swap') this.setMark(m.id, m.kind === 'ul' ? { kind: 'hl', color: this.hlColor } : { kind: 'ul', color: this.ulColor });
       else if (b.dataset.act === 'copy') this.copy(m.text);
+      else if (b.dataset.act === 'quote') this.copyQuote(m.text, m.p);
       else if (b.dataset.act === 'del') this.deleteMark(m.id);
       this.hidePop();
     };
@@ -2566,7 +2580,41 @@ export class Reader {
     body.innerHTML = `${was}${a.title ? `<div class="cs-name">${artLabel(a)}(${esc(a.title)})</div>` : ''}<div class="cs-meta">${[a.chapter, law.title].filter(Boolean).map(esc).join(' · ')}</div>`
       + `<div class="lc-t">${ps.map((t, k) => `<p class="${pick === k + 1 ? 'on' : ''}">${linkCases(t)}</p>`).join('')}</div>${coming}<p>${outTo(law, a)}</p>${reviewed}`;
     wire();
+    if (!r.old && !r.oldcon) this.articleBills(body, law, a);
     this.notePlace();
+  }
+  // Reuse the law shelf's per-law cache. Send only the statute name on explicit expansion.
+  articleBills(body, law, a) {
+    if (!bills.byAssembly(law.full) || !a.art || law.ahead) return;
+    const fold = el('details', 'cs-fold');
+    fold.innerHTML = '<summary>이 조문 관련 계류 법안</summary><div class="cs-meta" role="status"></div><div></div>';
+    body.appendChild(fold);
+    const status = fold.querySelector('[role=status]'), list = fold.lastElementChild;
+    let busy = false, done = false, shown = null;
+    const render = (d) => {
+      if (this.dead || !fold.isConnected || !fold.open || d === shown) return;
+      shown = d;
+      const rows = bills.touching(d, a.art, a.sub);
+      const date = d.at && Number.isFinite(+d.at) ? bills.dateText(new Date(+d.at + 9 * 3600e3).toISOString().slice(0, 10)) + ' 기준' : '';
+      const state = d.stale || (d.at && Date.now() - d.at > 6 * 3600e3) ? '저장된 자료' : d.stalled ? '일부 조회 중단' : '';
+      const progress = d.missing ? '미확인 ' + d.missing + '건' : '';
+      status.textContent = ['열린국회정보', date, state, progress, '주요내용에서 확인한 법안 ' + rows.length + '건'].filter(Boolean).join(' · ');
+      list.innerHTML = rows.map((x) => '<p class="cs-out"><a target="_blank" rel="noopener noreferrer" href="' + esc(bills.likms(x)) + '">' + esc(x.gist || x.name) + '</a></p><div class="cs-meta">' +
+        [x.no && '의안 ' + x.no, bills.byText(x), bills.dateText(x.date), x.step && bills.stepText(x)].filter(Boolean).map(esc).join(' · ') + '</div>').join('');
+      this.notePlace();
+    };
+    fold.addEventListener('toggle', async () => {
+      if (!fold.open || busy || done) return;
+      busy = true; shown = null;
+      status.textContent = '국회 계류 법안을 확인하고 있습니다…';
+      try {
+        const d = await bills.pending(law.full, render);
+        render(d);
+        done = fold.open && !d.missing && !d.stale && !d.stalled;
+      } catch (e) {
+        status.textContent = '계류 법안을 불러오지 못했습니다. 다시 펼치면 재시도합니다.';
+      } finally { busy = false; }
+    });
   }
   // the fold '이 조문을 심판한 헌재 결정', read when opened: every decision on the article under each name it had (cases.byLawAll:
   // today's name, a renamed law's old one, and the old article a 전부개정 renumbered), 심리중 first, then newest; a decision found
@@ -2655,6 +2703,18 @@ export class Reader {
   }
   hidePop() { const pop = this.$('.rd-pop'); if (pop) { pop.hidden = true; pop.classList.remove('slim', 'in', 'below'); } this.popKind = null; this.hideNote(); }
   // note: what the copied text leaves unsaid, said with it ('판례집 상·하 권은 확인하지 못했습니다')
+  // A reading note, not an inferred citation. Unverified pagination stays explicitly PDF-relative.
+  copyQuote(text, first, last = first) {
+    if (!text || !text.trim()) return;
+    const offset = this.labelOff();
+    const printed = Number.isInteger(offset) && first + 1 + offset > 0;
+    const page = (n) => n + 1 + (printed ? offset : 0);
+    const range = first === last ? String(page(first)) : page(first) + '–' + page(last);
+    const where = (printed ? '' : 'PDF ') + range + '쪽';
+    const source = this.o.sourceLine ? this.o.sourceLine() : '';
+    const line = [this.o.title, source, where].filter(Boolean).join(' · ');
+    this.copy(text.trim() + '\n— ' + line, printed ? '출처 포함' : '출처 포함 · PDF 기준 쪽수');
+  }
   copy(text, note = '') {
     const done = () => this.o.toast && this.o.toast(note ? `복사했습니다 · ${note}` : '복사했습니다', note ? 4200 : 2600);
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => this.copyFallback(text, done));

@@ -5,7 +5,7 @@ import * as api from './api.js?v=a07043977e';
 import * as store from './store.js?v=a07043977e';
 import * as pdfkit from './pdfkit.js?v=a07043977e';
 import * as A from './analyze.js?v=a07043977e';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=b35c8ad11d';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=453ed8dc77';
 import * as naming from './naming.js?v=a07043977e';
 import * as cases from './cases.js?v=a07043977e';
 import * as laws from './laws.js?v=a07043977e';
@@ -4861,6 +4861,12 @@ async function openFile(id, at = {}) {
     const s = S.state.files[id];
     const rd = new Reader(host, {
       doc, title: stem(f.name), analyze: A, marks, index, ocr: ocr && ocr.pages,
+      sourceLine: () => {
+        const file = fileById(id) || f, info = infoOf(file);
+        if (!info || (!locked(file) && refuted(id, info))) return '';
+        const line = paperLineText(file);
+        return line && naming.issuePartial(info) ? line + ' (권호 확인 필요)' : line;
+      },
       at: at.page != null ? { page: at.page, y: at.y || 0, query: at.query, mark: at.mark } : (s && !s.done ? { page: s.page, y: s.y } : {}),
       zoom: at.zoom,
       id, tabs: tabInfo(),

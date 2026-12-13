@@ -4861,6 +4861,12 @@ async function openFile(id, at = {}) {
     const s = S.state.files[id];
     const rd = new Reader(host, {
       doc, title: stem(f.name), analyze: A, marks, index, ocr: ocr && ocr.pages,
+      sourceLine: () => {
+        const file = fileById(id) || f, info = infoOf(file);
+        if (!info || (!locked(file) && refuted(id, info))) return '';
+        const line = paperLineText(file);
+        return line && naming.issuePartial(info) ? line + ' (권호 확인 필요)' : line;
+      },
       at: at.page != null ? { page: at.page, y: at.y || 0, query: at.query, mark: at.mark } : (s && !s.done ? { page: s.page, y: s.y } : {}),
       zoom: at.zoom,
       id, tabs: tabInfo(),
