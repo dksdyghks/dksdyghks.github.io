@@ -24,6 +24,23 @@
     window.addEventListener("pageshow", function (event) { if (event.persisted) show(false); });
     portraits.forEach(function (button) {
       button.addEventListener('click', function () { show(!winter); });
+      // (12.13: the winter photo was first asked for on the tap, so the first tap showed nothing until it came: it is asked for
+      // when a finger or the pointer reaches the portrait, and a few seconds after the page settles unless data is to be saved)
+      button.addEventListener('pointerdown', warm, { passive: true });
+      button.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') warm(); });
+    });
+    var warmed = false;
+    function warm() {
+      if (warmed || !portraits.length) return;
+      warmed = true;
+      var img = new Image();
+      img.sizes = portraits[0].firstElementChild.sizes;
+      img.srcset = '/img/photo-f24935c9-s.jpg 400w, /img/photo-4308e6a7-l.jpg 946w';
+    }
+    window.addEventListener('load', function () {
+      var c = navigator.connection;
+      if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
+      setTimeout(function () { (window.requestIdleCallback || setTimeout)(warm); }, 4000);
     });
   })();
   var onSite = /(^|\.)0128\.kr$|github\.io$/.test(location.hostname);
