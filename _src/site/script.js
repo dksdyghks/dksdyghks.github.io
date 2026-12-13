@@ -13,6 +13,7 @@
         var img = new Image();
         img.alt = '';
         img.draggable = false;
+        img.onload = function () { img.classList.add('ready'); };
         img.onerror = function () { img.remove(); show(false); };
         img.sizes = button.firstElementChild.sizes;
         img.srcset = '/img/photo-f24935c9-s.jpg 400w, /img/photo-4308e6a7-l.jpg 946w';
@@ -421,22 +422,54 @@
     });
   });
 
-  // With a mouse: a soft light follows the pointer over the hero and brightens the preamble around it
+  // Older browsers with translate but no scroll timelines.
+  if (!calm && window.CSS && CSS.supports('translate:0 1px') &&
+      !CSS.supports('(animation-timeline:view()) and (animation-range:exit 0% exit 100%)')) {
+    (function () {
+      var layers = document.querySelectorAll('.hero-bg'), frame = 0, previous = -1;
+      function sync() {
+        frame = 0;
+        var offset = Math.min(52, Math.round(Math.max(0, window.scrollY) * 0.085));
+        if (offset === previous) return;
+        previous = offset;
+        layers.forEach(function (el) { el.style.setProperty('--shore-y', offset + 'px'); });
+      }
+      window.addEventListener('scroll', function () {
+        if (!frame && (previous < 52 || window.scrollY < 620)) frame = requestAnimationFrame(sync);
+      }, { passive:true });
+      sync();
+    })();
+  }
+
+  // One geometry read for the light, the distant forest and the lettering.
   if (!calm && window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) {
     root.classList.add('glow');
     document.querySelectorAll('.hero').forEach(function (h) {
-      var near = h.querySelector('.preamble.near'), frame = 0, last = null;
+      var bg = h.querySelector('.hero-bg'), glow = h.querySelector('.hero-glow'), name = h.querySelector('.name');
+      var frame = 0, x, y;
       function paint() {
-        frame = 0; if (!last) return;
+        frame = 0;
         var r = h.getBoundingClientRect();
-        h.style.setProperty('--mx', (last.x - r.left) + 'px'); h.style.setProperty('--my', (last.y - r.top) + 'px');
-        if (near) { var q = near.getBoundingClientRect(); near.style.setProperty('--px', (last.x - q.left) + 'px'); near.style.setProperty('--py', (last.y - q.top) + 'px'); }
+        if (!r.width || !r.height) return;
+        var dx = x - r.left, dy = y - r.top;
+        var u = Math.max(0, Math.min(1, dx / r.width)), v = Math.max(0, Math.min(1, dy / r.height));
+        glow.style.transform = 'translate3d(' + (dx - 300) + 'px,' + (dy - 300) + 'px,0)';
+        bg.style.setProperty('--forest-x', (0.5 - u) * 12 + 'px');
+        bg.style.setProperty('--forest-y', (0.5 - v) * 8 + 'px');
+        name.style.setProperty('--sheen', (1 - u) * 100 + '%');
+        h.classList.add('lit');
+      }
+      function reset() {
+        cancelAnimationFrame(frame); frame = 0; h.classList.remove('lit');
+        name.style.removeProperty('--sheen');
       }
       h.addEventListener('pointermove', function (e) {
-        last = { x: e.clientX, y: e.clientY }; h.classList.add('lit');
+        if (e.pointerType !== 'mouse') return;
+        x = e.clientX; y = e.clientY;
         if (!frame) frame = requestAnimationFrame(paint);
-      }, { passive: true });
-      h.addEventListener('pointerleave', function () { h.classList.remove('lit'); });
+      }, { passive:true });
+      h.addEventListener('pointerleave', reset);
+      h.addEventListener('pointercancel', reset);
     });
   }
 
@@ -515,8 +548,7 @@
     function set(p) { want = Math.max(0, Math.min(100, p)); if (!frame) frame = requestAnimationFrame(paint); }
     var fine = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
     document.querySelectorAll('.hero').forEach(function (h) {
-      if (fine) h.addEventListener('pointermove', function (e) { var r = h.getBoundingClientRect(); set(100 - (e.clientX - r.left) / r.width * 100); }, { passive: true });
-      else h.addEventListener('touchmove', function (e) { var r = h.getBoundingClientRect(), t = e.touches[0]; set(100 - (t.clientX - r.left) / r.width * 100); }, { passive: true });
+      if (!fine) h.addEventListener('touchmove', function (e) { var r = h.getBoundingClientRect(), t = e.touches[0]; set(100 - (t.clientX - r.left) / r.width * 100); }, { passive: true });
     });
     if (!fine) {
       window.addEventListener('scroll', function () { set(30 + Math.min(1, window.scrollY / 400) * 60); }, { passive: true });
