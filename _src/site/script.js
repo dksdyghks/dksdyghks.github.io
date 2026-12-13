@@ -182,20 +182,10 @@
   // in the lists only the first few rows come in, one after another, the rest simply there.
   // (the cards themselves never move: a moving card could leave its edge behind as a line on an iPad)
   var io = null;
-  function countUp(el, now) {
-    el.querySelectorAll('.cnt').forEach(function (c) {
-      var to = +c.getAttribute('data-to');
-      if (now) { c.textContent = to; return; }
-      var t0 = 0;
-      (function step(ts) { if (!t0) t0 = ts; var k = Math.min(1, (ts - t0) / 1300), e = 1 - Math.pow(1 - k, 3);
-        c.textContent = Math.round(to * e); if (k < 1) requestAnimationFrame(step); })(0);
-      requestAnimationFrame(function (ts) { t0 = ts; });
-    });
-  }
   function show(el, now) {
     if (!io || el.classList.contains('in')) return;
     if (now) el.classList.add('now');
-    el.classList.add('in'); io.unobserve(el); countUp(el, now);
+    el.classList.add('in'); io.unobserve(el);
   }
   if (!calm && 'IntersectionObserver' in window) {
     root.classList.add('reveal');
@@ -203,24 +193,14 @@
       entries.forEach(function (en) { if (en.isIntersecting) show(en.target, false); });
     }, { rootMargin: '0px 0px -12% 0px', threshold: 0.01 });
     var rv = function (sel, cls) { document.querySelectorAll(sel).forEach(function (el) { el.classList.add('rv'); if (cls) el.classList.add(cls); io.observe(el); }); };
-    rv('.card > .h-wrap');
-    rv('.card .welcome', 'rv-wel');
-    rv('.edu, [id$="affiliation"] .rows', 'rv-tl');
+    rv('.card:not([id$="education"]) > .h-wrap');
+
+    rv('[id$="affiliation"] .rows', 'rv-tl');
     rv('section:not([id$="affiliation"]) > ol.rows', 'rv-cas');
     rv('.courses', 'rv-crs');
     // (a link reached by the keyboard while its part has not yet come in: the part is shown at once, never focus on the unseen)
     document.addEventListener('focusin', function (e) { var r = e.target.closest && e.target.closest('.rv:not(.in)'); if (r) show(r, true); });
     document.querySelectorAll('.rv-tl').forEach(function (l) { Array.prototype.forEach.call(l.children, function (li, i) { li.style.setProperty('--d', (0.15 + i * 0.22).toFixed(2) + 's'); }); });
-    // (the figures to count: each number set in a box of its final width, so nothing beside it moves while it counts)
-    document.querySelectorAll('.courses-when .nw').forEach(function (n) {
-      var tn = n.firstChild; if (!tn || tn.nodeType !== 3) return;
-      var m = /^(\D*?)(\d+)(\D+)$/.exec(tn.nodeValue); if (!m || /~/.test(tn.nodeValue)) return;
-      var c = document.createElement('span'); c.className = 'cnt'; c.setAttribute('data-to', m[2]); c.textContent = m[2];
-      n.insertBefore(document.createTextNode(m[1]), tn); n.insertBefore(c, tn); tn.nodeValue = m[3];
-    });
-    requestAnimationFrame(function () {
-      document.querySelectorAll('.cnt').forEach(function (c) { c.style.minWidth = c.getBoundingClientRect().width + 'px'; if (!c.closest('.rv.in')) c.textContent = '0'; });
-    });
   }
   function showNow(el) {
     // (a jump from the menu: the section lands with what is on the screen already in place)
@@ -1384,65 +1364,8 @@
     if (window.ResizeObserver) { var ro = new ResizeObserver(function () { fitq.resized(); }); boxes.forEach(function (b) { ro.observe(b); }); }
     else window.addEventListener('resize', function () { fitq.resized(); });
   })();
-  // the English welcome, justified: each paragraph is set at its normal spacing and a hair looser or tighter (up to 0.016em, a
-  // quarter of a pixel a letter, unseen), and kept at whichever opens its widest space between words the least, so no line
-  // shows a gap (on a phone above all, where seven or eight words a line leave the spaces little to give). A paragraph's last
-  // line, flush left, is not counted; a setting that would add a line is not taken
-  (function () {
-    // (each paragraph is tried a hair looser or tighter in its letters, and with its word spaces a little narrower: in a justified
-    // line they are the least a space may be, so a narrower one lets a line take one more word rather than open wide holes)
-    var KS = [-0.004, 0.004, -0.008, 0.008, -0.012, 0.012, -0.016, 0.016, -0.02, 0.02, -0.024, 0.024, -0.028, -0.032],
-      SP = [0, -0.02, -0.04, -0.06, -0.08, -0.1, 0.02, 0.04];  // (12.11, with Source Serif 4: a little wider either way)
-    function gap(p) {  // the widest space between two words on a line (the last line left out), the number of lines, the narrowest space
-      var rs = [], tw = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), n, m, re = /\S+/g, rg = document.createRange();
-      while ((n = tw.nextNode())) for (re.lastIndex = 0; (m = re.exec(n.data));) {
-        rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
-        [].forEach.call(rg.getClientRects(), function (q) { if (q.width) rs.push(q); });
-      }
-      rs.sort(function (a, b) { return a.top - b.top || a.left - b.left; });
-      var ls = [], i, j, mx = 0, mn = Infinity;
-      rs.forEach(function (q) { var l = ls[ls.length - 1]; if (l && Math.abs(q.top - l[0].top) < q.height / 2) l.push(q); else ls.push([q]); });
-      for (i = 0; i < ls.length - 1; i++) for (ls[i].sort(function (a, b) { return a.left - b.left; }), j = 1; j < ls[i].length; j++)
-        { var d = ls[i][j].left - ls[i][j - 1].right; mx = Math.max(mx, d); mn = Math.min(mn, d); }
-      return [mx, ls.length, mn];
-    }
-    // (every setting tried, in the order they are weighed: the word space, then the letters)
-    var TRY = []; SP.forEach(function (w) { [0].concat(KS).forEach(function (k) { if (w || k) TRY.push([k, w]); }); });
-    // one paragraph, as a task (see `fitq` at the top). Its trials take a phone a moment, so off the screen they stop when the
-    // turn is up and go on at the next: meanwhile the paragraph shows what it had, never a trial. (gen: a paragraph given
-    // to be set again makes any earlier setting of it still under way give up, so it never writes over the newer)
-    var gens = new WeakMap();
-    function even(p) {
-      var gen = (gens.get(p) || 0) + 1, s = null; gens.set(p, gen);
-      return function (over) {
-        if (gens.get(p) !== gen) return true;
-        var was = [p.style.letterSpacing, p.style.wordSpacing];
-        if (!s) {
-          p.style.letterSpacing = ''; p.style.wordSpacing = '';
-          if (getComputedStyle(p).textAlign !== 'justify') return true;
-          var cs = getComputedStyle(p), g0 = gap(p);
-          // (b: its own tracking, the variants are around it)
-          // (and no line pressed so tight its words run together: every space keeps at least a quarter of an em, less a hair, 12.11)
-          // (the fewest lines first, then the most even spaces: a setting a hair tighter that takes the paragraph's last word up,
-          // "…already have guessed). ☃", wins; 12.11)
-          s = { b: (parseFloat(cs.letterSpacing) || 0) / parseFloat(cs.fontSize), fl: 0.24 * parseFloat(cs.fontSize), best: null, bl: g0[1], i: 0 };
-          s.bg = g0[2] >= s.fl ? g0[0] - 0.5 : Infinity;
-        }
-        for (; s.i < TRY.length; s.i++) {
-          if (s.i % 4 === 3 && over()) { p.style.letterSpacing = was[0]; p.style.wordSpacing = was[1]; return false; }
-          var k = TRY[s.i][0], w = TRY[s.i][1];
-          p.style.wordSpacing = w ? w + 'em' : ''; p.style.letterSpacing = (s.b + k).toFixed(4) + 'em';
-          var g = gap(p); if (g[2] >= s.fl && (g[1] < s.bl || g[1] === s.bl && g[0] < s.bg)) { s.bl = g[1]; s.bg = g[0]; s.best = [k, w]; }
-        }
-        p.style.letterSpacing = s.best === null ? '' : (s.b + s.best[0]).toFixed(4) + 'em';
-        p.style.wordSpacing = s.best && s.best[1] ? s.best[1] + 'em' : '';
-        return true;
-      };
-    }
-    var wl = document.querySelector('.welcome'); if (!wl) return;
-    fitq.group(wl, function (b) { return Math.round(b.getBoundingClientRect().width); }, function (b) { return [].slice.call(b.querySelectorAll('p')); }, even);
-    if (window.ResizeObserver) new ResizeObserver(function () { fitq.resized(); }).observe(wl); else window.addEventListener('resize', function () { fitq.resized(); });
-  })();
+  var printer = document.querySelector('.print-cv');
+  if (printer) printer.addEventListener('click', function () { window.print(); });
   // the foot's Contact: a first tap shows the address in its place, the capsule widening to it; a tap on the address then
   // writes to it (the link's own address, so nothing is lost without the script)
   (function () {

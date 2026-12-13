@@ -28,7 +28,9 @@ self.addEventListener('install', (event) => {
     // (a page of another version — a deploy landed meanwhile — is not saved as this one's: the next registration does it)
     if (VER !== 'dev' && !html.includes('data-v="' + VER + '"')) throw new Error('page of another version');
     const stamped = /^[0-9a-z]+$/i.test(VER) && VER !== 'dev';
-    const files = new Set([...EXTRA, ...MODULES.map((m) => (stamped ? m + '?v=' + VER : m))]);
+    // A reader-only release may reuse the previous, byte-identical shared modules.
+    const shared = (html.match(/data-shared-v="([a-z0-9]+)"/i) || [])[1] || VER;
+    const files = new Set([...EXTRA, ...MODULES.map((m) => stamped ? m + '?v=' + (m === 'reader.js' ? VER : shared) : m)]);
     for (const m of html.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
       const u = m[1];
       if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#|\/)/i.test(u)) continue;
@@ -91,6 +93,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       const own = 'shelf0608-app-' + v;
       if (await caches.has(own)) { const hit = await (await caches.open(own)).match(req.url); if (hit) return hit; }
+      if (v !== VER) {
+        const sharedHit = await (await caches.open(APP)).match(req.url);
+        if (sharedHit) return sharedHit;
+      }
       try {
         const r = await fetch(req);
         if (r.ok && v === VER) { const c = r.clone(); caches.open(APP).then((a) => a.put(req.url, c)).catch(() => {}); }

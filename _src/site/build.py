@@ -276,15 +276,9 @@ LABELS = {
 # the small English line over each Korean section title
 # the English page's welcome, under the menu and before Education (the Korean page has none)
 WELCOME_EN = [
-    'In 1847, the Prussian jurist Julius von Kirchmann declared legal scholarship worthless as a science, observing that '
-    'three corrective words from the legislator could turn entire libraries into waste paper. I have always read his remark '
-    'the other way around. Legal scholarship is at its best when it helps bring about the very reforms that render its own '
-    'findings obsolete. If changing three words could make the world better for the people I love, I would gladly see the '
-    'libraries go. Finding those words and working toward their amendment is my calling.',
-    'I spent much of my childhood outside Korea, living in countries including Australia, China, Kenya, and the United States. '
-    'Those years taught me how differently societies can respond to the same problem, a lesson that still informs my '
-    'comparative approach to law. I now live in Busan and remain an avid traveler: most academic breaks find me abroad. '
-    'Born in the winter of 1997, I have loved snow ever since (as you may already have guessed).',
+    'I have always read Kirchmann’s remark differently. Legal scholarship is at its best when it helps bring about the very reforms that render its own findings obsolete. If changing just three words of a statute could make life better for the people I love, I would gladly see those libraries reduced to waste paper. Finding those words and making the case for changing them is what drives my research.',
+    'I spent much of my childhood outside Korea, living in countries including Australia, China, Kenya, and the United States. Those years taught me that what one society takes for granted may be open to question in another. My studies in political science and law have since given me the tools to pursue those questions.',
+    'Now based in Busan, I specialize in public law. My research concerns the constitutional organization of the state, the exercise and limits of public power, and the protection of individual rights. I have a particular interest in the institutions that govern elections. In considering reforms to Korean law, I regularly draw on the experience of other jurisdictions. Whether a particular rule or institution would serve Korea well, however, depends on the constitutional and institutional context in which it would operate.',
 ]
 
 
@@ -557,7 +551,10 @@ def view(lang):
         w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{title}</h2>{aside}</div>{body}</section>')
 
     if not ko:
-        card('welcome', '<div class="welcome">' + ''.join(f'<p>{snowman(e(tie_lines(x).replace(" I ", " I\u00a0")))}</p>' for x in WELCOME_EN) + '</div>', aside=WEL_ART)  # (no portrait: 12.11, the owner)
+        w('<section class="card" id="en-welcome" aria-label="About Yohan Ahn">'
+          '<figure class="epigraph"><blockquote>“Three corrective words from the legislator, and whole libraries become waste paper.”</blockquote>'
+          '<figcaption>— Julius von Kirchmann, 1847</figcaption></figure>'
+          '<div class="welcome">' + ''.join(f'<p>{e(tie_lines(x))}</p>' for x in WELCOME_EN) + '</div></section>')
 
     # education, with each Sogang dissertation beside its degree
     thesis_for = {0: THESES[0], 1: THESES[1]}
@@ -735,7 +732,9 @@ def view(lang):
     w('</div></div>')
     # the page ends with the email address, quietly: Contact, which a first tap turns into the address (script.js); a tap on
     # the address then writes to it
-    w(f'<footer class="foot">{FOOT_ART.replace("ft-", "ft-k" if ko else "ft-e")}<a class="mail-foot" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a></footer>')
+    printer = ('<button type="button" class="print-cv" aria-label="이력 인쇄" title="인쇄 또는 PDF로 저장">'
+               '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM16 11.5h2"/></svg>인쇄</button>') if ko else ''
+    w(f'<footer class="foot">{FOOT_ART.replace("ft-", "ft-k" if ko else "ft-e")}<div class="foot-actions"><a class="mail-foot" data-mail="{MAIL}" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a>{printer}</div></footer>')
     w('</main>')
     top_lbl = '맨 위로' if ko else 'Back to top'
     w(f'<div class="fabs"><button type="button" class="top-fab" aria-label="{top_lbl}" title="{top_lbl}">{ROCKET}</button></div>')  # only the launcher floats; the language switch stays at the top

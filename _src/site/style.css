@@ -1583,3 +1583,53 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 #view-en .h-n { font-size: var(--type-14); vertical-align: 0.2em; }
 /* (12.11, the owner: "Assistant Professor" read larger than "Teaching" — sans beside serif at the same size; one step down) */
 #view-en .c-role { font-size: calc(var(--type-14) * 13 / 14); }
+
+/* Opening essay and colophon */
+#en-welcome { align-items: start; }
+#en-welcome .epigraph { margin: 0; color: var(--ink); }
+.epigraph blockquote { margin: 0; font: 400 clamp(1.28rem, 1.75vw, 1.65rem)/1.39 var(--f-serif-en); text-wrap: balance; }
+.epigraph figcaption { margin-top: 15px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+#view-en #en-welcome .welcome { text-align: left; max-width: 73ch; grid-row: auto; grid-column: auto; }
+#en-welcome .welcome p { text-indent: 0; }
+#en-welcome .welcome p + p { margin-top: 1em; }
+@media (max-width: 1023.98px) {
+  #en-welcome { display: block; }
+  #en-welcome .epigraph { max-width: 33em; margin: 0 0 24px; }
+  .epigraph figcaption { margin-top: 8px; }
+}
+.foot-actions { position: relative; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; }
+.print-cv { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 19px; height: 44px; border: 0; border-radius: 99px; background: transparent; color: var(--on-hero-2); box-shadow: inset 0 0 0 1px var(--glass-line); font: inherit; font-size: 14px; cursor: pointer; }
+.print-cv:is(:focus-visible,:hover) { background: var(--glass); color: var(--on-hero); }
+@media print {
+  @page { size: A4 portrait; margin: 15mm 15mm 16mm; }
+  .view .print-cv, .view .photo, .view .foot-art, .view .mail-foot > *, .view .hero-bg, .view .home-line svg { display: none !important; }
+  .view .hero, .view .hero-in, .view .id, .view .main, .view .stack, .view .card, .view .foot, .view .layout { display: block !important; min-height: 0 !important; height: auto !important; padding: 0 !important; margin: 0 !important; max-width: none !important; overflow: visible !important; }
+  .view .hero *, .view .foot *, .view .card * { text-shadow: none !important; color: #192735 !important; transition: none !important; animation: none !important; }
+  .view .hero .name { font-size: 24pt !important; line-height: 1.3 !important; }
+  .view .hero .name-alt, .view .hero .home-line, .view .hero .fields-block { margin: 3pt 0 !important; padding: 0 !important; }
+  .view .hero .fields li { font-size: 10pt !important; box-shadow: none !important; }
+  .view .card .h-wrap { position: static; margin: 12pt 0 5pt !important; break-after: avoid; }
+  .view .card .h { margin: 0 !important; font-size: 14pt !important; }
+  .view .card .h-en, .view .hero .fields-label { display: none !important; }
+  .view .card li, .view .card .courses { break-inside: avoid; }
+  .view .card .rows > li, .view .card .edu > li, .view .card .pubs > li { padding: 5pt 0 !important; }
+  .view .card li * { font-size: 10pt !important; line-height: 1.45 !important; }
+  .view .foot-actions { justify-content: flex-start; margin-top: 12pt; }
+  .view .mail-foot { width: auto !important; height: auto; box-shadow: none; }
+  .view .mail-foot::after { content: attr(data-mail); font-size: 10pt; }
+}
+@media screen and (min-width:1024px) {
+  #en-welcome { grid-template-columns: minmax(0, 28%) minmax(0, 1fr); column-gap: 7%; }
+  #en-welcome .epigraph { grid-column: 1; grid-row: 1; }
+  #view-en #en-welcome .welcome { grid-column: 2; grid-row: 1; }
+}
+@media print {
+  .view .card .tl-mark, .view .card .edu .tl-end, .view .card .edu > li::before, .view .card .rows > li::before { display: none !important; }
+  .view .card .edu .tl-mark:not(.tl-end) { display: block !important; top: 5pt; right: 0; }
+  .view .card .edu, .view .card .rows { padding: 0 !important; }
+  .view .card .edu .theses, .view .card .edu .theses li { margin: 2pt 0 !important; padding: 1pt 0 !important; }
+  .view [id$="affiliation"] .rows > li > .when { display: block !important; }
+}
+@media print {
+  .view [id$="affiliation"] .rows > li > .when { position: static; clip: auto; clip-path: none; width: auto; height: auto; overflow: visible; margin: 0 0 2pt; font-size: 9pt !important; }
+}

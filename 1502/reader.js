@@ -2036,9 +2036,23 @@ export class Reader {
     const p = pgEl ? this.pages[Number(pgEl.dataset.n)] : null;
     if (!p || !p.tl) return null;
     let best = null, bd = Infinity;
-    for (const sp of p.tl.querySelectorAll('span')) {
-      if (!sp.firstChild || sp.firstChild.nodeType !== 3 || !sp.textContent.trim()) continue;
-      const r = sp.getBoundingClientRect(); if (!r.width) continue;
+    // Cache only for this drag and text layer. Scroll translates the layer without
+    // changing its local boxes. Zoom, a new layer or a new page requires fresh boxes.
+    const box = p.tl.getBoundingClientRect();
+    let hit = this.drag && this.drag.hit;
+    if (!hit || hit.layer !== p.tl || hit.width !== box.width || hit.height !== box.height) {
+      hit = { layer: p.tl, width: box.width, height: box.height, spans: [] };
+      for (const sp of p.tl.querySelectorAll('span')) {
+        if (!sp.firstChild || sp.firstChild.nodeType !== 3 || !sp.textContent.trim()) continue;
+        const r = sp.getBoundingClientRect();
+        if (r.width) hit.spans.push({ sp, r });
+      }
+      hit.left = box.left; hit.top = box.top;
+      if (this.drag) this.drag.hit = hit;
+    }
+    const shiftX = box.left - hit.left, shiftY = box.top - hit.top;
+    x -= shiftX; y -= shiftY;
+    for (const { sp, r } of hit.spans) {
       const h = Math.max(4, r.height), cy = (r.top + r.bottom) / 2;
       const dy = Math.max(0, Math.abs(y - cy) - h * 0.35);
       const dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
@@ -2055,7 +2069,7 @@ export class Reader {
       const mid = (lo + hi) >> 1;
       rg.setStart(t, mid); rg.setEnd(t, mid + 1);
       const b = rg.getBoundingClientRect();
-      if ((b.left + b.right) / 2 < x) lo = mid + 1; else hi = mid;
+      if ((b.left + b.right) / 2 < x + shiftX) lo = mid + 1; else hi = mid;
     }
     return { node: t, offset: lo };
   }
@@ -2137,6 +2151,13 @@ export class Reader {
     d.lastX = e.clientX; d.lastY = e.clientY;
     const ty = e.clientY + (d.mode === 'handle' ? d.oy : 0), hy = lens ? this.stay(ty, d.mode === 'handle' ? d.end : d.lend) : ty;
     const c = this.caretAt(e.clientX + (d.mode === 'handle' ? d.ox : 0), hy, { line: hy !== ty });
+    // Keep the magnifier and edge scrolling live even between character boundaries.
+    if (lens && c && this.sel && d.lastCaret && d.lastCaret.node === c.node && d.lastCaret.offset === c.offset) {
+      this.loupeFollow(e.clientX, e.clientY);
+      this.autoScroll();
+      return;
+    }
+    if (lens) d.lastCaret = c;
     if (d.mode === 'mark') {
       if (!d.start) { d.start = c; return; }
       if (c) d.cur = c;
@@ -2169,13 +2190,14 @@ export class Reader {
   }
   preview() {
     const d = this.drag; if (!d || !d.start || !d.cur) return;
-    this.clearPreview();
+    if (d.range && d.lastNode === d.cur.node && d.lastOffset === d.cur.offset) return;
     let range; try { range = this.rangeBetween(d.start, d.cur); } catch (e) { return; }
-    for (const p of this.pages) {
-      if (!p.tl || !range.intersectsNode(p.tl)) continue;
-      const tmp = this.marksFromRange(range, d.kind, d.color, false).filter((m) => m.p === p.n);
-      const layer = p.el.querySelector('.pg-marks');
-      for (const m of tmp) for (const r of m.rects) {
+    const marks = this.marksFromRange(range, d.kind, d.color, false);
+    this.clearPreview();
+    d.lastNode = d.cur.node; d.lastOffset = d.cur.offset;
+    for (const m of marks) {
+      const layer = this.pages[m.p].el.querySelector('.pg-marks');
+      for (const r of m.rects) {
         const x = el('i', 'mk pre ' + d.kind);
         x.style.left = (r[0] * 100) + '%'; x.style.top = (r[1] * 100) + '%'; x.style.width = (r[2] * 100) + '%'; x.style.height = (r[3] * 100) + '%';
         x.style.setProperty('--c', d.color);

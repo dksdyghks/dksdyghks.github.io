@@ -5,7 +5,7 @@ import * as api from './api.js?v=e20f093808';
 import * as store from './store.js?v=e20f093808';
 import * as pdfkit from './pdfkit.js?v=e20f093808';
 import * as A from './analyze.js?v=e20f093808';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=e20f093808';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=8723076b60';
 import * as naming from './naming.js?v=e20f093808';
 import * as cases from './cases.js?v=e20f093808';
 import * as laws from './laws.js?v=e20f093808';
@@ -1286,6 +1286,7 @@ function fileRow(f, extra = '') {
     <span class="thumb" data-thumb="${f.thumb ? f.id : ''}">${coverMark(f.stars, drawNow(f))}${readBar(f, s)}${boxes() ? ckBox(sel) : ''}</span>
     <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${nameHtml(f)}</b><span class="sub">${f.stars === -3 ? `<span class="mk-done">${gradeSVG(-3)}${esc(markName(-3))}</span>` : ''}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
     <span class="here ${S.cached.has(f.id) ? 'on' : ''}" title="${S.cached.has(f.id) ? '이 기기에 받아 둠' : ''}">${S.cached.has(f.id) ? I.device : ''}</span>
+    ${S.select || S.view.kind === 'trash' ? '' : `<button type="button" class="ib pub-edit" data-edit-pub="${f.id}" aria-label="${esc(stem(f.name))} 학술지 정보 수정" title="학술지 정보 수정">${MI.rename}</button>`}
     ${S.select ? '' : `<button class="ib more" data-menu="${f.id}" aria-label="파일 메뉴">${I.more}</button>`}</div>`;
 }
 
@@ -4433,6 +4434,12 @@ function onContentClick(e) {
   const rf = t.closest('[data-restore-folder]'); if (rf) { doOps([{ op: 'restoreFolder', id: rf.dataset.restoreFolder }], '되살렸습니다'); return; }
   const p = t.closest('[data-purge]'); if (p) { confirmBox('영구 삭제', '이 파일과 표시를 휴지통에서 지웁니다. 60일 동안은 보관고에서 되살릴 수 있습니다.', '영구 삭제', true).then((ok) => ok && doOps([{ op: 'purgeFile', id: p.dataset.purge }], '지웠습니다')); return; }
   const pf = t.closest('[data-purge-folder]'); if (pf) { confirmBox('영구 삭제', '이 폴더와 안의 파일을 휴지통에서 지웁니다. 파일은 60일 동안 보관고에서 되살릴 수 있습니다.', '영구 삭제', true).then((ok) => ok && doOps([{ op: 'purgeFolder', id: pf.dataset.purgeFolder }], '지웠습니다')); return; }
+  const edit = t.closest('[data-edit-pub]');
+  if (edit && !S.select && S.view.kind !== 'trash') {
+    const f = fileById(edit.dataset.editPub);
+    if (f) pubEditSheet(f);
+    return;
+  }
   const mm = t.closest('[data-menu]'); if (mm) { const b = mm.getBoundingClientRect(); fileMenu(mm.dataset.menu, b.right, b.bottom); return; }
   const chk = t.closest('[data-chk]'); if (chk && !S.select) { checkSheet(chk.dataset.chk); return; }   // (확인 필요 on a row)
   // (확인 필요 is a small chip: a finger's tap just beside it — within 12px above or below, 8px to a side — is a tap on it, not on
@@ -4505,7 +4512,7 @@ async function toolDo(t, b) {
 
 async function fileMenu(id, x, y) {
   const f = fileById(id); if (!f) return;
-  const k = await menu({ left: x, right: x, top: y, bottom: y }, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ['share', '공유하기'], ['paper', '게재 정보 고치기'], ['-'], ...(needsOcr(f) && isScan(f) ? [['ocr', OCR.id === f.id ? '글자 읽는 중…' : '글자 읽기 (스캔본)']] : []), ['back', '예전 표시 되살리기'], ['clear', '표시 모두 지우기', 'danger'], ['trash', '휴지통으로', 'danger']], null, { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') });
+  const k = await menu({ left: x, right: x, top: y, bottom: y }, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ['share', '공유하기'], ['paper', '학술지 정보 수정'], ['-'], ...(needsOcr(f) && isScan(f) ? [['ocr', OCR.id === f.id ? '글자 읽는 중…' : '글자 읽기 (스캔본)']] : []), ['back', '예전 표시 되살리기'], ['clear', '표시 모두 지우기', 'danger'], ['trash', '휴지통으로', 'danger']], null, { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') });
   if (k && k.startsWith('g:')) { const g = Number(k.slice(2)); rate(id, g === (f.stars || 0) ? 0 : g); return; }
   if (k === 'rename') renameFile(id);
   else if (k === 'check') checkSheet(id);
@@ -6639,13 +6646,13 @@ const dateIn = (v) => {
   if (!m) return null;
   const mo = m[2] ? +m[2] : 0, d = m[3] ? +m[3] : 0;
   if (m[2] && !(mo >= 1 && mo <= 12)) return null;
-  if (m[3] && !(d >= 1 && d <= 31)) return null;
+  if (m[3] && !(d >= 1 && d <= new Date(+m[1], mo, 0).getDate())) return null;
   return m[1] + (mo ? '-' + String(mo).padStart(2, '0') + (d ? '-' + String(d).padStart(2, '0') : '') : '');
 };
 function pubEditSheet(f, prefill) {   // (prefill: an offered line, from 정보 확인's 고치기)
   const i = prefill || infoOf(f) || {};
   const fld = (k, label, v, ph) => `<label class="field"><span>${esc(label)}</span><input type="text" name="${k}" value="${esc(v || '')}" maxlength="120" placeholder="${esc(ph)}"></label>`;
-  const box = sheet(`<h2>게재 정보 고치기</h2><p class="sheet-p small">${esc(stem(f.name))}</p>`
+  const box = sheet(`<h2>학술지 정보 수정</h2><p class="sheet-p small">${esc(stem(f.name))}</p>`
     + fld('journal', '학술지', i.journal, '예: 공법연구') + fld('issue', '권호', i.issue, '예: 제51집 제3호')
     + fld('date', '발간일', i.date ? pubText(i.date) : '', '예: 2023. 2.') + fld('society', '학회·발행처', i.society, '예: 한국공법학회')
     + `<p class="sheet-p small">저장한 정보는 자동으로 바뀌지 않습니다. 모두 비우고 저장하면 게재 정보를 표시하지 않습니다(발표문·초고).</p>`
@@ -6653,11 +6660,27 @@ function pubEditSheet(f, prefill) {   // (prefill: an offered line, from 정보 
   const inp = (k) => $(`input[name="${k}"]`, box);
   setTimeout(() => inp('journal').focus(), 60);
   $('.cancel', box).onclick = () => closeSheet();
-  if (locked(f)) $('.auto', box).onclick = async () => {
-    closeSheet();
-    askedInfo.delete(f.id); delete S.info[f.id];   // (the paper's own reading, kept in its texts, is taken again)
-    if (await doOps([{ op: 'updateFile', id: f.id, set: { paper: null, paperLock: false } }], '자동으로 읽은 정보로 돌아갑니다')) setTimeout(() => fillPaperInfo().catch(() => {}), 1500);
-  };
+  // Keep changes in the dialog until the server accepts them, including a reset.
+  async function saveLine(set, message) {
+    const controls = box.querySelectorAll('input, .ok, .auto');
+    controls.forEach((c) => { c.disabled = true; });
+    box.setAttribute('aria-busy', 'true');
+    try {
+      const r = await doOps([{ op: 'updateFile', id: f.id, set }], message);
+      if (!r || (r.results || []).some((x) => !x.ok)) return;
+      if (set.paperLock) S.info[f.id] = set.paper;
+      else {
+        askedInfo.delete(f.id); delete S.info[f.id];
+        setTimeout(() => fillPaperInfo().catch(() => {}), 1500);
+      }
+      if (box.isConnected) closeSheet();
+      if (!S.reader) renderBg();
+    } finally {
+      controls.forEach((c) => { c.disabled = false; });
+      box.removeAttribute('aria-busy');
+    }
+  }
+  if (locked(f)) $('.auto', box).onclick = () => saveLine({ paper: null, paperLock: false }, '자동으로 읽은 정보로 돌아갑니다');
   $('.ok', box).onclick = async () => {
     const v = (k) => inp(k).value.replace(/\s+/g, ' ').trim();
     const date = v('date') ? dateIn(v('date')) : '';
@@ -6665,11 +6688,8 @@ function pubEditSheet(f, prefill) {   // (prefill: an offered line, from 정보 
     const p = { journal: v('journal'), society: v('society'), issue: v('issue'), date };
     if (!p.journal && (p.issue || p.society)) { toast('학술지 이름을 적어 주세요'); inp('journal').focus(); return; }
     const paper = p.journal || p.date ? p : null;
-    closeSheet();
-    S.info[f.id] = paper;
     const now = fileById(f.id) || f, sg = now.suggest && (now.suggest.paper || now.suggest.drop) ? { suggest: suggestLess(now, ['paper']) } : {};
-    await doOps([{ op: 'updateFile', id: f.id, set: { paper, paperLock: true, ...sg } }], '게재 정보를 고쳤습니다');
-    if (!S.reader) renderBg();
+    await saveLine({ paper, paperLock: true, ...sg }, '학술지 정보를 저장했습니다');
   };
   box.addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $('.ok', box).click(); } });
 }
