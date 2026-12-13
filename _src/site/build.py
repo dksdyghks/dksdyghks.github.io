@@ -276,9 +276,9 @@ LABELS = {
 # the small English line over each Korean section title
 # the English page's welcome, under the menu and before Education (the Korean page has none)
 WELCOME_EN = [
-    'I have always read Kirchmann’s remark differently. Legal scholarship is at its best when it helps bring about the very reforms that render its own findings obsolete. If changing just three words of a statute could make life better for the people I love, I would gladly see those libraries reduced to waste paper. Finding those words and making the case for changing them is what drives my research.',
-    'Much of my childhood was spent outside Korea, in countries including Australia, China, Kenya, and the United States. Those years taught me that what one society takes for granted may be open to question in another. I went on to study political science and law at Sogang University, where I earned my Ph.D. under the guidance of Professor Jibong Lim.',
-    'Now based in Busan, I specialize in constitutional law. My research examines how the Constitution distributes public power, limits its exercise, and protects individual rights. My doctoral dissertation explored the independence and political neutrality of Korea’s National Election Commission. In considering reforms to Korean law, I often begin by asking how other jurisdictions have addressed the same problem. The harder question is whether their solutions would work within Korea’s constitutional and institutional framework.',
+    'Kirchmann offered these words as proof that jurisprudence is worthless. I read them as a statement of what legal scholarship is for: at its best, it helps bring about the very reforms that render its own findings obsolete. If three words of a statute could be changed to make life better for the people who live under it, I would gladly see those libraries become waste paper. Finding those words, and making the case for changing them, is what drives my research.',
+    'I spent much of my childhood abroad, in Australia, China, Kenya, and the United States. Those years taught me that what one society takes for granted, another may call into question. That lesson led me to study political science and then law, and I went on to complete my doctorate in constitutional law under the guidance of Professor Jibong Lim.',
+    'My research asks how a constitution allocates public power, limits its exercise, and protects individual rights. My dissertation examined the independence and political neutrality of Korea’s National Election Commission. When I consider reforms to Korean law, I often begin by asking how other jurisdictions have addressed the same problem. The harder question is whether their solutions would work within Korea’s own constitutional and institutional framework.',
 ]
 
 
@@ -516,9 +516,10 @@ def view(lang):
     fields = f'<ul class="fields" aria-labelledby="{sid("fields")}">' + ''.join(f'<li>{e(f)}</li>' for f in P['fields']) + '</ul>'
     # beside the photo: the name and the other name; under them, the label and the fields on a line
     # (부산, 대한민국 under the Korean name: taken out, 12.11, the owner's word; back the same day on the Korean page on a
-    # phone only, the owner's word: under the names, above the rule over the fields; style.css shows it there alone)
+    # phone only, the owner's word: under the names, above the rule over the fields; style.css shows it there alone.
+    # 12.13: Busan, Korea on the English page too, the same way, once the introduction no longer says it)
     home = ('<p class="home-line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/>'
-            '<circle cx="12" cy="10" r="2.3"/></svg><span>부산, 대한민국</span></p>') if ko else ''
+            '<circle cx="12" cy="10" r="2.3"/></svg>' + ('<span>부산, 대한민국</span>' if ko else '<span>Busan, Korea</span>') + '</p>')
     block = f'<span class="fields-label" id="{sid("fields")}">{e(L["fields"])}</span>{fields}'
     w(f'<div class="id-text"><h1 class="name">{e(P["name"])}</h1>{alt_html}{home}</div>'
       f'<div class="fields-block">{block}</div>')

@@ -1256,13 +1256,13 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 #view-en .name { margin-bottom: calc(var(--ng) - 0.17em); }
 /* (the pin in a box the flag's width, so it stands centred under the flag; the words then start where YOHAN AHN does. A line
    icon in its words' colour, as thick as the others: drawn 14px tall, so its line is set at 2.3 of 24) */
-#view-ko .home-line {
+.home-line {
   position: absolute; left: 0; top: calc(100% - var(--idb) + var(--hg)); margin: 0; padding: 0;
   display: flex; align-items: center; gap: 12px; font-size: 0.8125rem; line-height: 1.4; letter-spacing: 0; color: rgba(255, 255, 255, 0.86); white-space: nowrap;
 }
-#view-ko .home-line svg { width: 22px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
-@media (min-width: 1024px) { .id-text { --ng: 28px; --hg: 14px; } .name-alt, #view-ko .name-alt { height: 16px; } #view-ko .home-line { font-size: 0.875rem; } #view-ko .home-line svg { width: 24px; } }
-@media (max-width: 760.98px) { .name-alt, #view-ko .name-alt { height: 12.7px; } #view-ko .home-line { gap: 10px; } #view-ko .home-line svg { width: 19px; } }
+.home-line svg { width: 22px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+@media (min-width: 1024px) { .id-text { --ng: 28px; --hg: 14px; } .name-alt, #view-ko .name-alt { height: 16px; } .home-line { font-size: 0.875rem; } .home-line svg { width: 24px; } }
+@media (max-width: 760.98px) { .name-alt, #view-ko .name-alt { height: 12.7px; } .home-line { gap: 10px; } .home-line svg { width: 19px; } }
 /* beside the larger photo (a tablet, a wide screen): the column's foot a set height below the photo's top, so neither the
    name's size nor the fields under it move the flag line; the Korean three lines stand clear above the fields */
 @media (min-width: 521px) { .id-text { align-self: start; height: var(--idh); padding-top: 0; --idh: 113px; } }
@@ -1270,8 +1270,8 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 /* a phone: the column stands beside the photo, its foot a set height above the photo's foot (the Korean three lines sit
    centred on the photo; the English two, the same place, a little above its middle) */
 @media (max-width: 520.98px) { .id-text { align-self: stretch; padding: 0 0 var(--idb); --ng: 17px; --idb: 54px; --hg: 9px; } }
-@media (max-width: 340px) { .id-text { --ng: 14px; --idb: 45px; --hg: 7px; } #view-ko .home-line { font-size: 0.75rem; } }
-@media print { #view-ko .home-line { position: static; margin-top: 6pt; color: #000000; } #view-ko .home-line svg { stroke: #000000; } .id-text { padding: 0; } }
+@media (max-width: 340px) { .id-text { --ng: 14px; --idb: 45px; --hg: 7px; } .home-line { font-size: 0.75rem; } }
+@media print { .home-line { position: static; margin-top: 6pt; color: #000000; } .home-line svg { stroke: #000000; } .id-text { padding: 0; } }
 /* the foot's Contact, tapped: the address in its place (script.js), coming in as the capsule widens */
 .mail-foot { white-space: nowrap; overflow: hidden; }
 .mail-foot.shown .mf-t { animation: mf-in .42s ease-out both; }
@@ -1531,13 +1531,13 @@ html { overflow-x: clip; }
 
 /* 부산, 대한민국 (the Korean page, on a phone only; 12.11, the owner): under the names, above the rule over the fields; a
    line pin in the words' colour */
-#view-ko .home-line { display: none; }  /* (12.11: not beside the larger photo either, where it ran into the rule over the fields) */
-@media (max-width: 760.98px) {
-  #view-ko .hero .home-line { display: flex; align-items: center; gap: 6px; margin: 24px 0 0; padding: 0; font-size: 0.8125rem; line-height: 1.4;
+.home-line { display: none; }  /* (12.11: not beside the larger photo either, where it ran into the rule over the fields) */
+@media (max-width: 520.98px) {   /* (a phone: from 521 px the photo grows and the line crowded the rule under it) */
+  .hero .home-line { display: flex; align-items: center; gap: 6px; margin: 24px 0 0; padding: 0; font-size: 0.8125rem; line-height: 1.4;
     letter-spacing: 0; color: rgba(255, 255, 255, 0.86); white-space: nowrap; text-shadow: 0 1px 2px rgb(4 9 20 / 0.6), 0 0 14px rgb(4 9 20 / 0.45); }
-  #view-ko .hero .home-line svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+  .hero .home-line svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 }
-@media (min-width: 341px) and (max-width: 360.98px) { #view-ko .hero .home-line { margin-top: 31px; } }  /* (midway between the name and the rule there too) */
+@media (min-width: 341px) and (max-width: 360.98px) { .hero .home-line { margin-top: 31px; } }  /* (midway between the name and the rule there too) */
 @media print { .home-line { display: none !important; } }
 
 /* ---------- the small name by the flag, on a phone (12.11, the owner's choice: B on the English page, D on the Korean) ----------
