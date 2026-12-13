@@ -275,6 +275,9 @@ LABELS = {
 
 # the small English line over each Korean section title
 # the English page's welcome, under the menu and before Education (the Korean page has none)
+# 12.13, the owner: the English letter (epigraph + three paragraphs) hidden for now, kept here to bring back later.
+# True puts it back exactly as it was.
+SHOW_WELCOME = False
 WELCOME_EN = [
     'Kirchmann delivered this critique to argue that jurisprudence is worthless as a science. I read it as a statement of what legal scholarship is for. At its best, scholarship helps bring about the very reforms that render its own findings obsolete. If three words of a statute could be changed to make life better for the people I love, I would gladly see those libraries become waste paper. Finding those words and making the case for changing them is what drives my research.',
     'I spent much of my childhood abroad, in Australia, China, Kenya, and the United States. Those years taught me that what one society takes for granted, another may call into question. The lesson still shapes my comparative approach to law.',
@@ -554,7 +557,7 @@ def view(lang):
         title = e(L[key]) + cnt
         w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{title}</h2>{aside}</div>{body}</section>')
 
-    if not ko:
+    if not ko and SHOW_WELCOME:
         w('<section class="card" id="en-welcome" aria-label="About Yohan Ahn">'
           '<figure class="epigraph"><blockquote><span class="opening"><i>“</i></span><span class="clause">Three corrective words from the legislator,</span> <span class="clause">and whole libraries become waste paper.”</span></blockquote>'
           '<figcaption>Julius von Kirchmann, <time datetime="1847">1847</time></figcaption></figure>'
