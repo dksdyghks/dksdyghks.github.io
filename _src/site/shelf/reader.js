@@ -880,7 +880,7 @@ export class Reader {
   async details() {
     const s = this.scroller, sr = s.getBoundingClientRect();
     const [a, b] = this.inView();
-    for (let i = a; i <= b && !this.dead; i++) {
+    for (let i = a; i <= b && !this.dead && !this.drag && !this.two; i++) {
       const p = this.pages[i];
       if (!p || !p.canvas || p.busy || p.cScale !== this.scale) continue;
       const full = Math.min(window.devicePixelRatio || 1, 3), drawn = +p.canvas.dataset.ratio || full;
@@ -928,21 +928,23 @@ export class Reader {
   }
   async rest() {
     if (this.dead || this.pumping || this.resting) return;
-    if (Date.now() - (this.lastScroll || 0) < 400) { this.restSoon(); return; }
+    if (this.drag || this.two || Date.now() - (this.lastScroll || 0) < 400) { this.restSoon(); return; }
     this.resting = true;
     try {
       await this.details();
+      if (this.dead) return;
       const cur = this.current().page;
       const order = [];
       const far = this.N <= AHEAD_ALL ? this.N : 20;   // (the nearest first: AHEAD each way, then the rest of the paper)
       for (let d = 1; d <= far; d++) { order.push(cur + d); order.push(cur - d); }
       for (const i of order) {
+        if (this.drag || this.two) { this.restSoon(); return; }
         if (this.dead || this.pumping || Date.now() - (this.lastScroll || 0) < 400) break;
         const p = this.pages[i];
         if (!p || p.snap || p.canvas || p.busy) continue;
         await this.picture(p);
       }
-      if (!this.dead && Date.now() - (this.lastScroll || 0) >= 400) this.warmCases();
+      if (!this.dead && !this.drag && !this.two && Date.now() - (this.lastScroll || 0) >= 400) this.warmCases();
     } finally { this.resting = false; }
   }
   // the 헌재 decisions cited on the page being read, asked for ahead (three at most, each once): a tap on one opens it at once
@@ -965,6 +967,7 @@ export class Reader {
       const ctx = c.getContext('2d', { alpha: false });
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       const pdfjs = await lib();
+      if (this.dead || this.drag || this.two) return;
       p.ptask = p.pdfPage.render({ canvasContext: ctx, viewport: vp, annotationMode: pdfjs.AnnotationMode.ENABLE });
       await p.ptask.promise;
       p.ptask = null;
@@ -1967,7 +1970,7 @@ export class Reader {
     s.addEventListener('touchmove', (e) => { if ([...e.changedTouches].some((t) => t.touchType === 'stylus')) e.preventDefault(); }, { passive: false });
 
     s.addEventListener('pointerdown', (e) => this.down(e));
-    s.addEventListener('pointermove', (e) => this.move(e));
+    s.addEventListener('pointermove', (e) => this.queueMove(e));
     s.addEventListener('pointerup', (e) => this.up(e));
     s.addEventListener('pointercancel', () => { this.endPress(); this.loupeOff(); if (this.drag && this.drag.mode !== 'mark') { this.drag = null; if (this.sel) this.selPop(); } else this.cancelDrag(); });
     // once a long press has chosen a word, the finger no longer scrolls: it moves the end of what is chosen
@@ -2137,6 +2140,24 @@ export class Reader {
     if (navigator.vibrate) navigator.vibrate(8);
     this.loupeFollow(lp.cx, lp.cy);
   }
+  // Selection depends on the two endpoints. Resolve the first move immediately,
+  // then use the latest sample per frame. Never defer press / scroll detection.
+  queueMove(e) {
+    const d = this.drag;
+    if (!d || d.pid !== e.pointerId || !d.moved || ((d.mode === 'mark' || d.mode === 'sel') && !d.start)) return this.move(e);
+    e.preventDefault();
+    d.pending = { pointerId: d.pid, clientX: e.clientX, clientY: e.clientY, preventDefault() {} };
+    if (d.frame == null) d.frame = requestAnimationFrame(() => {
+      d.frame = null;
+      if (this.drag === d && !this.dead) this.flushMove(d);
+    });
+  }
+  flushMove(d) {
+    if (!d.pending) return;
+    const point = d.pending;
+    d.pending = null;
+    this.move(point);
+  }
   move(e) {
     const q = this.press;
     if (q && e.pointerId === q.pid) {
@@ -2193,20 +2214,23 @@ export class Reader {
     if (d.range && d.lastNode === d.cur.node && d.lastOffset === d.cur.offset) return;
     let range; try { range = this.rangeBetween(d.start, d.cur); } catch (e) { return; }
     const marks = this.marksFromRange(range, d.kind, d.color, false);
-    this.clearPreview();
+    const nodes = this.previewNodes || (this.previewNodes = []);
+    let count = 0;
     d.lastNode = d.cur.node; d.lastOffset = d.cur.offset;
     for (const m of marks) {
       const layer = this.pages[m.p].el.querySelector('.pg-marks');
       for (const r of m.rects) {
-        const x = el('i', 'mk pre ' + d.kind);
+        const x = nodes[count] || (nodes[count] = el('i', 'mk pre ' + d.kind));
+        count++;
         x.style.left = (r[0] * 100) + '%'; x.style.top = (r[1] * 100) + '%'; x.style.width = (r[2] * 100) + '%'; x.style.height = (r[3] * 100) + '%';
         x.style.setProperty('--c', d.color);
-        layer.appendChild(x);
+        if (x.parentNode !== layer) layer.appendChild(x);
       }
     }
+    while (nodes.length > count) nodes.pop().remove();
     d.range = range;
   }
-  clearPreview() { this.root.querySelectorAll('.mk.pre').forEach((x) => x.remove()); }
+  clearPreview() { if (this.previewNodes) { for (const x of this.previewNodes) x.remove(); this.previewNodes.length = 0; } }
   autoScroll() {
     if (this.asRaf) return;
     const step = () => {
@@ -2237,6 +2261,7 @@ export class Reader {
     const ts = this.tapStart;
     const isTap = ts && e.pointerId === ts.id && Math.hypot(e.clientX - ts.x, e.clientY - ts.y) < 6 && Date.now() - ts.t < 600;
     if (d && e.pointerId === d.pid) {
+      this.flushMove(d);
       this.drag = null;
       this.loupeOff();
       try { this.scroller.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
