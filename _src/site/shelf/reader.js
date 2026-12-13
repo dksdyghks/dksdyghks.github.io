@@ -847,8 +847,8 @@ export class Reader {
       // (a drag carrying the screen on — choosing or marking past its edge — needs the words of the pages it brings: laid at once)
       if (!this.drag && Date.now() - (this.lastScroll || 0) < 140) { p.tlT = setTimeout(go, 160); return; }
       // (a page's words laid again — at a new size — not while a finger presses or drags: the letters under it would be taken
-      // away mid-gesture; laid when it lifts. A page's first words come at once.)
-      if (p.tl && (this.press || this.drag)) { p.tlT = setTimeout(go, 160); return; }
+      // away mid-gesture; laid when it lifts — nor under two fingers, 12.13. A page's first words come at once.)
+      if (p.tl && (this.press || this.drag || this.two)) { p.tlT = setTimeout(go, 160); return; }
       this.textLayer(p, scale).catch((e) => console.warn('text layer', p.n, e));
     };
     go();
@@ -1614,6 +1614,9 @@ export class Reader {
       if (to) sub.setEnd(range.endContainer, range.endOffset); else sub.setEnd(lr.endContainer, lr.endOffset);
       parts.push({ p, sub, from, to });
     }
+    // (12.13) within one page, a range of the Pencil or a finger (loose) keeps only the lines between its ends: pdf.js lays
+    // some pages' footnotes before their body, so a stroke slipping off the last line onto a note ran over the whole page
+    if (parts.length === 1 && parts[0].from && parts[0].to && range.loose) this.bandPart(parts[0], range);
     if (parts.length < 2) return parts;
     const sizeOf = (node, q) => { const sp = node && (node.nodeType === 3 ? node.parentNode : node); return sp && sp.tagName === 'SPAN' && q ? this.spanSize(sp, q.p.el.getBoundingClientRect().height) : 0; };
     // the size the selection is set in: at its start (a heading or the body), never above the body's own (a bracket or a
@@ -1630,6 +1633,46 @@ export class Reader {
       }
     }
     return parts;
+  }
+  // the band of a one-page part: its spans from the line of one end to the line of the other, a line spare either side; on a
+  // page of two columns, the left end's column from its line down and the other's up to its line. A Pencil stroke whose
+  // lines still reach far past how far it went up or down (range.travel, px: 3 times that and 2 lines) keeps the band alone
+  // (12.13; a range that leaves nothing out is kept as it was)
+  bandPart(q, range) {
+    const box = (n) => { const sp = n && (n.nodeType === 3 ? n.parentNode : n); return sp && sp.tagName === 'SPAN' ? sp.getBoundingClientRect() : null; };
+    const a = box(range.startContainer), b = box(range.endContainer);
+    if (!a || !b || !a.height || !b.height) return;
+    const p = q.p, h = Math.max(a.height, b.height), top = Math.min(a.top, b.top) - h, bot = Math.max(a.bottom, b.bottom) + h;
+    const e = this.colOf(p);
+    if (e && (!p.twoC || p.twoC.items !== p.items)) p.twoC = { items: p.items, v: this.twoCols(p, e) };
+    const mid = e && p.twoC.v ? p.el.getBoundingClientRect().left + (e.l + e.r) / 2 * this.scale * (p.k || 1) : null;
+    const side = (r) => (mid != null && (r.left + r.right) / 2 >= mid ? 1 : 0);
+    const [f, l] = side(a) <= side(b) ? [a, b] : [b, a];
+    const all = [];
+    for (const sp of p.tl.querySelectorAll('span')) {
+      if (!sp.firstChild || sp.firstChild.nodeType !== 3 || !q.sub.intersectsNode(sp)) continue;
+      const r = sp.getBoundingClientRect(), cy = (r.top + r.bottom) / 2, band = cy >= top && cy <= bot;
+      all.push({ sp, r, band, ok: side(f) === side(l) ? band : side(r) === side(f) ? cy >= f.top - h : cy <= l.bottom + h });
+    }
+    let keep = all.filter((x) => x.ok);
+    const ink = keep.filter((x) => x.r.width && x.sp.textContent.trim());
+    if (range.travel != null && ink.length && Math.max(...ink.map((x) => x.r.bottom)) - Math.min(...ink.map((x) => x.r.top)) > 3 * range.travel + 2 * h) keep = all.filter((x) => x.band);
+    if (keep.length < all.length) q.keep = new Set(keep.map((x) => x.sp));
+  }
+  // the spans of a page's footnotes: small print (below 0.88 of the body's size) on lines of its own — not a note's number
+  // raised in a line of the body (kept with its text layer, like bodySize)
+  noteSpans(p) {
+    if (p.notes && p.notes.tl === p.tl) return p.notes.set;
+    const H = p.el.getBoundingClientRect().height, ref = this.bodySize(p) * 0.88, set = new Set(), big = [], small = [];
+    if (!ref) return set;
+    for (const sp of p.tl.querySelectorAll('span')) {
+      if (!sp.firstChild || sp.firstChild.nodeType !== 3 || !sp.textContent.trim()) continue;
+      const r = sp.getBoundingClientRect(); if (!r.width) continue;
+      (r.height / H < ref ? small : big).push([sp, r]);
+    }
+    for (const [sp, r] of small) { const cy = (r.top + r.bottom) / 2; if (!big.some(([, o]) => o.top < cy && o.bottom > cy)) set.add(sp); }
+    p.notes = { tl: p.tl, set };
+    return set;
   }
   // a span's type size, as a share of its page's height H (the same at any zoom)
   spanSize(sp, H) {
@@ -1728,7 +1771,7 @@ export class Reader {
     if (!s.a.node.isConnected || !s.b.node.isConnected) { this.sel = null; return false; }   // its page was put away
     if (this.before(s.b, s.a)) { const t = s.a; s.a = s.b; s.b = t; }
     let range; try { range = this.rangeBetween(s.a, s.b); } catch (e) { return false; }
-    s.range = range;
+    s.range = range; range.loose = !!s.loose;   // (a finger's: kept to the lines between its ends, rangeParts)
     const list = this.marksFromRange(range, 'hl', '#2F6FEB', false);
     for (const m of list) {
       const layer = this.pages[m.p].el.querySelector('.pg-marks');
@@ -2004,11 +2047,11 @@ export class Reader {
       if (this.tapStart?.id === e.pointerId) this.tapStart = null;
     });
     // once a long press has chosen a word, the finger no longer scrolls: it moves the end of what is chosen
-    s.addEventListener('touchmove', (e) => { if (this.drag && (this.drag.mode === 'touchsel' || this.drag.mode === 'handle')) e.preventDefault(); }, { passive: false });
+    s.addEventListener('touchmove', (e) => { if (this.drag && (this.drag.mode === 'touchsel' || this.drag.mode === 'handle' || this.drag.mode === 'mark')) e.preventDefault(); }, { passive: false });   // (mark: nor a palm under the Pencil, 12.13)
     // a touch's moves go to the element it began on even once that has left the page (a handle drawn anew, a text layer laid
     // again) and then no longer reach the two listeners above: the browser would take the finger for a scroll (pointercancel)
     // and the choosing would stop where it was — so that element itself is told too, until the finger lifts
-    const guard = (e) => { if ((this.drag && (this.drag.mode === 'touchsel' || this.drag.mode === 'handle')) || [...e.changedTouches].some((t) => t.touchType === 'stylus')) e.preventDefault(); };
+    const guard = (e) => { if ((this.drag && (this.drag.mode === 'touchsel' || this.drag.mode === 'handle' || this.drag.mode === 'mark')) || [...e.changedTouches].some((t) => t.touchType === 'stylus')) e.preventDefault(); };
     s.addEventListener('touchstart', (e) => {
       const t = e.target; if (!t || t === s || !t.addEventListener) return;
       const off = () => { t.removeEventListener('touchmove', guard); t.removeEventListener('touchend', off); t.removeEventListener('touchcancel', off); };
@@ -2072,6 +2115,9 @@ export class Reader {
     };
     document.addEventListener('visibilitychange', this.onReaderHidden);
     this.onTouchGone = (e) => {
+      // (two fingers whose page's words were laid again mid-gesture: their touchend reaches no listener of the scroller, and
+      // the reader took every touch after for the pinch — a long press chose nothing, 12.13)
+      if (this.two && this.fingers(e).length < 2) this.twoEnd(e);
       if (e.touches && e.touches.length) return;
       const d = this.drag; if (!d || d.pointerType === 'mouse') return;
       setTimeout(() => { if (this.drag === d && !this.dead) this.up({ pointerId: d.pid, clientX: d.lastX != null ? d.lastX : d.x, clientY: d.lastY != null ? d.lastY : d.y, pointerType: d.pointerType, preventDefault() {} }); }, 120);
@@ -2108,7 +2154,11 @@ export class Reader {
     }
     const shiftX = box.left - hit.left, shiftY = box.top - hit.top;
     x -= shiftX; y -= shiftY;
+    // o.like: a caret of the other end — only the letters of its kind, a footnote's or not (12.13)
+    const lp = o.like && o.like.node.isConnected && o.like.node.parentElement.closest('.pg'), lq = lp && this.pages[Number(lp.dataset.n)];
+    const notes = lq && lq.tl ? this.noteSpans(p) : null, note = notes && this.noteSpans(lq).has(o.like.node.parentNode);
     for (const { sp, r } of hit.spans) {
+      if (notes && notes.has(sp) !== note) continue;
       const h = Math.max(4, r.height), cy = (r.top + r.bottom) / 2;
       const dy = Math.max(0, Math.abs(y - cy) - h * 0.35);
       const dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
@@ -2143,6 +2193,8 @@ export class Reader {
   down(e) {
     if (e.target.closest && e.target.closest('.rd-end')) return;
     if (e.button && e.button !== 0) return;
+    if (this.drag && this.drag.pointerType === 'pen' && e.pointerType !== 'pen') return;   // (a palm by the Pencil, 12.13)
+    if (this.two && e.pointerType === 'touch' && e.isPrimary) this.twoEnd({ touches: [] });   // (no finger left down: its end went unheard)
     if (this.two || !e.isPrimary) return;
     this.tapStart = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
     const capture = () => { try { this.scroller.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } };
@@ -2185,7 +2237,7 @@ export class Reader {
     // the word under the finger where it rests now (it may have crept a little since it came down): the one the loupe shows
     const c = this.caretAt(lp.cx, lp.cy, { near: NEAR }); if (!c) { this.loupeOff(); return; }   // (not a stray word far off)
     const w = this.wordAt(c);
-    this.sel = { a: w.a, b: w.b, word: w };
+    this.sel = { a: w.a, b: w.b, word: w, loose: true };
     if (!this.drawSel()) { this.clearSel(); this.loupeOff(); return; }
     this.hidePop();
     this.drag = { mode: 'touchsel', moved: false, pid: lp.pid, x: lp.cx, y: lp.cy, pointerType: 'touch', lend: 'b' };
@@ -2224,7 +2276,10 @@ export class Reader {
     e.preventDefault();
     d.lastX = e.clientX; d.lastY = e.clientY;
     const ty = e.clientY + (d.mode === 'handle' ? d.oy : 0), hy = lens ? this.stay(ty, d.mode === 'handle' ? d.end : d.lend) : ty;
-    const c = this.caretAt(e.clientX + (d.mode === 'handle' ? d.ox : 0), hy, { line: hy !== ty });
+    // (12.13) the Pencil or a finger: an end only in letters of the other end's kind, the body's or a footnote's — slipping
+    // off the last line onto a note keeps to the line (the mouse chooses as before)
+    const like = d.pointerType === 'mouse' || !this.sel && d.mode !== 'mark' ? null : d.mode === 'mark' ? d.start : d.mode === 'touchsel' ? this.sel.word && this.sel.word.a : d.mode === 'handle' ? this.sel[d.end === 'a' ? 'b' : 'a'] : null;
+    const c = this.caretAt(e.clientX + (d.mode === 'handle' ? d.ox : 0), hy, { line: hy !== ty, like });
     // Keep the magnifier and edge scrolling live even between character boundaries.
     if ((lens || d.mode === 'sel') && c && this.sel && d.lastCaret && d.lastCaret.node === c.node && d.lastCaret.offset === c.offset) {
       if (lens) this.loupeFollow(e.clientX, e.clientY);
@@ -2245,7 +2300,7 @@ export class Reader {
       if (this.before(c, w.a)) { this.sel.a = c; this.sel.b = w.b; d.lend = 'a'; } else { this.sel.a = w.a; this.sel.b = this.before(c, w.b) ? w.b : c; d.lend = 'b'; }
       this.drawSel();
     } else if (d.mode === 'handle' && c && this.sel) {
-      this.sel[d.end] = c;
+      this.sel[d.end] = c; if (d.pointerType !== 'mouse') this.sel.loose = true;
       if (this.before(this.sel.b, this.sel.a)) { const t = this.sel.a; this.sel.a = this.sel.b; this.sel.b = t; d.end = d.end === 'a' ? 'b' : 'a'; }
       this.drawSel();
     }
@@ -2266,6 +2321,9 @@ export class Reader {
     const d = this.drag; if (!d || !d.start || !d.cur) return;
     if (d.range && d.lastNode === d.cur.node && d.lastOffset === d.cur.offset) return;
     let range; try { range = this.rangeBetween(d.start, d.cur); } catch (e) { return; }
+    // (how far the Pencil went up or down from its first line, for rangeParts' band)
+    const sb = d.start.node.parentNode.getBoundingClientRect();
+    range.loose = true; range.travel = Math.abs((d.lastY != null ? d.lastY : d.y) - (sb.top + sb.bottom) / 2);
     const marks = this.marksFromRange(range, d.kind, d.color, false);
     const nodes = this.previewNodes || (this.previewNodes = []);
     let count = 0;
@@ -2311,7 +2369,7 @@ export class Reader {
         this.scroller.scrollTop += v;
         // At either end, stop scheduling hit tests until the pointer moves again.
         if (this.scroller.scrollTop === before) { this.asRaf = 0; return; }
-        if (d.mode === 'mark') { const c = this.caretAt(d.lastX, d.lastY); if (c) { d.cur = c; this.preview(); } } else this.move({ pointerId: d.pid, clientX: d.lastX, clientY: d.lastY, preventDefault() {} }); this.asRaf = requestAnimationFrame(step); }
+        if (d.mode === 'mark') { const c = this.caretAt(d.lastX, d.lastY, { like: d.start }); if (c) { d.cur = c; this.preview(); } } else this.move({ pointerId: d.pid, clientX: d.lastX, clientY: d.lastY, preventDefault() {} }); this.asRaf = requestAnimationFrame(step); }
       else this.asRaf = 0;
     };
     this.asRaf = requestAnimationFrame(step);
@@ -2370,19 +2428,30 @@ export class Reader {
     this.hidePop();
   }
 
+  // (12.13) the fingers on the glass, not the Pencil: a palm resting while the Pencil writes is no pinch, and while the
+  // Pencil marks no other touch is taken for one (it ended the stroke and scrolled the page under it)
+  fingers(e) { return Array.from(e.touches || []).filter((t) => t.touchType !== 'stylus'); }
   twoStart(e) {
-    if (e.touches.length !== 2) return;
+    const f = this.fingers(e);
+    if (f.length !== 2 || (this.drag && (this.drag.mode === 'mark' || this.drag.pointerType === 'pen'))) return;
     this.endPress(); this.loupeOff();
     this.tapStart = null;
     this.cancelDrag();
-    const [a, b] = e.touches;
-    this.two = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2, top: this.scroller.scrollTop, left: this.scroller.scrollLeft, k: 1 };
+    const [a, b] = f;
+    const two = this.two = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2, top: this.scroller.scrollTop, left: this.scroller.scrollLeft, k: 1 };
+    // a finger's touchend goes to the element it came down on: one taken off the page meanwhile (its words laid again) tells
+    // no one else, so it is told to end the two too (12.13)
+    for (const t of new Set([a.target, b.target])) {
+      if (!t || !t.addEventListener) continue;
+      const off = (ev) => { if (this.fingers(ev).length >= 2) return; t.removeEventListener('touchend', off); t.removeEventListener('touchcancel', off); if (this.two === two && !t.isConnected) this.twoEnd(ev); };
+      t.addEventListener('touchend', off); t.addEventListener('touchcancel', off);
+    }
     e.preventDefault();
   }
   twoMove(e) {
-    const t = this.two; if (!t || e.touches.length !== 2) return;
+    const t = this.two, f = this.fingers(e); if (!t || f.length !== 2) return;
     e.preventDefault();
-    const [a, b] = e.touches;
+    const [a, b] = f;
     const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
     const k = d / t.d;
     if (Math.abs(k - 1) > 0.06 || t.pinching) {
@@ -2396,7 +2465,7 @@ export class Reader {
     }
   }
   twoEnd(e) {
-    const t = this.two; if (!t || (e.touches && e.touches.length >= 2)) return;
+    const t = this.two; if (!t || this.fingers(e).length >= 2) return;
     this.two = null;
     if (t.pinching) {
       this.pagesEl.style.transform = ''; this.pagesEl.style.transformOrigin = '';
