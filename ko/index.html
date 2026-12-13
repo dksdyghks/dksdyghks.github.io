@@ -1400,6 +1400,16 @@ background:radial-gradient(circle,#fff2cb1a, #c8e0ff0d 45%, transparent 70%); }
 :root:not([data-theme="light"]) .foot::after { opacity: .55; }
 :root:not([data-theme="light"]) .foot-art { -webkit-mask-image: radial-gradient(ellipse 54% 100% at 50% 42%, #000 68%, transparent); mask-image: radial-gradient(ellipse 54% 100% at 50% 42%, #000 68%, transparent); }
 }
+@media print {
+.edu::before, [id$="affiliation"] .rows::before { display: none !important; }
+.edu-theses, [id$="affiliation"] .courses { margin-left: 0 !important; }
+.view .card .edu .tl-mark:not(.tl-end) { transform: none !important; }
+}
+a, button, .photo { -webkit-tap-highlight-color: transparent; }
+@media (prefers-reduced-motion: no-preference) { .photo:active, .lang-btn:active, .mail-foot:active { scale: .97; } }
+@media screen { .h-en { color: #86672F; } }
+:root[data-theme="dark"] .h-en { color: color-mix(in srgb, var(--gilt) 80%, var(--ink)); }
+@media screen and (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .h-en { color: color-mix(in srgb, var(--gilt) 80%, var(--ink)); } }
 .door-wrap { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgba(5, 11, 22, .52); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); opacity: 0; transition: opacity .18s ease; }
 .door-wrap.in { opacity: 1; }
 .door-card { width: min(320px, 100%); background: var(--card); color: var(--ink); border-radius: 20px; padding: 26px 22px 20px; text-align: center; box-shadow: 0 24px 60px -20px rgba(0,0,0,.45), 0 0 0 1px var(--rule); transform: translateY(8px) scale(.98); transition: transform .2s ease; }
@@ -2032,7 +2042,7 @@ var portrait, bands = null, stale = function () { bands = null; };
 var frameId;
 function frame(now) {
 if (!run) return;
-if (last && now - last < 31) { frameId = requestAnimationFrame(frame); return; }
+if (last && now - last < 41) { frameId = requestAnimationFrame(frame); return; }
 var dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now; t += dt;
 var darkPaper = isDark();
 var wind = Math.sin(t * 0.07) * 9 + Math.sin(t * 0.023 + 1) * 6;

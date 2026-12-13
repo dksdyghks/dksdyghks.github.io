@@ -1725,3 +1725,18 @@ html { overflow-x: clip; }
   :root:not([data-theme="light"]) .foot::after { opacity: .55; }
   :root:not([data-theme="light"]) .foot-art { -webkit-mask-image: radial-gradient(ellipse 54% 100% at 50% 42%, #000 68%, transparent); mask-image: radial-gradient(ellipse 54% 100% at 50% 42%, #000 68%, transparent); }
 }
+
+/* 12.13 review fixes. Print: the timeline's gold line sat at the hidden logos' centre and struck through the names; the years
+   kept the screen's -50% lift; the theses and courses kept the logo indent */
+@media print {
+  .edu::before, [id$="affiliation"] .rows::before { display: none !important; }
+  .edu-theses, [id$="affiliation"] .courses { margin-left: 0 !important; }
+  .view .card .edu .tl-mark:not(.tl-end) { transform: none !important; }
+}
+/* Galaxy: no square blue flash over the rounded portrait and buttons on tap; a small press instead */
+a, button, .photo { -webkit-tap-highlight-color: transparent; }
+@media (prefers-reduced-motion: no-preference) { .photo:active, .lang-btn:active, .mail-foot:active { scale: .97; } }
+/* the small English labels over the Korean headings: 3.2:1 on the light paper, under AA; the darker gold of the doctorate line (4.95:1) */
+@media screen { .h-en { color: #86672F; } }
+:root[data-theme="dark"] .h-en { color: color-mix(in srgb, var(--gilt) 80%, var(--ink)); }
+@media screen and (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .h-en { color: color-mix(in srgb, var(--gilt) 80%, var(--ink)); } }

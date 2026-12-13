@@ -597,7 +597,7 @@
     var frameId;
     function frame(now) {
       if (!run) return;
-      if (last && now - last < 31) { frameId = requestAnimationFrame(frame); return; }
+      if (last && now - last < 41) { frameId = requestAnimationFrame(frame); return; }
       var dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now; t += dt;
       var darkPaper = isDark();
       var wind = Math.sin(t * 0.07) * 9 + Math.sin(t * 0.023 + 1) * 6;
