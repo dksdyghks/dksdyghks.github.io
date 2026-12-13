@@ -539,13 +539,22 @@
     // (where the night bands stand on the screen is measured again only when the page has scrolled, been resized or changed
     // its layout, not at every frame)
     var bands = null, stale = function () { bands = null; };
+    var visible = !window.IntersectionObserver, frameId;
+    if (window.IntersectionObserver) {
+      var seenBands = new Set();
+      var watcher = new IntersectionObserver(function (items) {
+        items.forEach(function (e) { if (e.isIntersecting) seenBands.add(e.target); else seenBands.delete(e.target); });
+        visible = seenBands.size > 0; stale(); toggle();
+      });
+      nights.forEach(function (n) { watcher.observe(n); });
+    }
     function frame(now) {
       if (!run) return;
       var dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now; t += dt;
       var wind = Math.sin(t * 0.07) * 9 + Math.sin(t * 0.023 + 1) * 6;
       var dy = window.scrollY - sy; sy = window.scrollY; if (dy) bands = null; if (Math.abs(dy) > 400) dy = 0;
       if (!bands) bands = nights.map(function (n) { var r = n.getBoundingClientRect(); return [r.top, r.bottom]; });
-      var dark = isDark();
+
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       for (var i = 0; i < flakes.length; i++) {
         var f = flakes[i];
@@ -553,18 +562,19 @@
         f.x += (wind * (0.5 + f.z) + Math.sin(t * f.s + f.p) * 10 * (0.4 + f.z)) * dt;
         if (f.y > H + 8) { f.y = -8; f.x = Math.random() * W; } else if (f.y < -12) { f.y = H + 6; f.x = Math.random() * W; }
         if (f.x > W + 8) f.x = -8; else if (f.x < -8) f.x = W + 8;
-        var night = dark || bands.some(function (b) { return f.y > b[0] && f.y < b[1]; });
+        var night = bands.some(function (b) { return f.y > b[0] && f.y < b[1]; });
+        if (!night) continue;
         var d = f.r * 2.6;
         ctx.globalAlpha = night ? f.a : f.a * 0.8;
         ctx.drawImage(night ? WHITE : PALE, f.x - d / 2, f.y - d / 2, d, d);
       }
       ctx.globalAlpha = 1;
-      requestAnimationFrame(frame);
+      frameId = requestAnimationFrame(frame);
     }
     function toggle() {
-      var on = (!views.en.hidden || !views.ko.hidden) && document.visibilityState !== 'hidden';
+      var on = visible && (!views.en.hidden || !views.ko.hidden) && document.visibilityState !== 'hidden';
       cv.style.display = on ? '' : 'none';
-      if (on && !run) { run = true; last = 0; sy = window.scrollY; bands = null; requestAnimationFrame(frame); } else if (!on) run = false;
+      if (on && !run) { run = true; last = 0; sy = window.scrollY; bands = null; frameId = requestAnimationFrame(frame); } else if (!on) { run = false; cancelAnimationFrame(frameId); }
     }
     size(); window.addEventListener('resize', function () { size(); stale(); });
     document.addEventListener('visibilitychange', toggle);

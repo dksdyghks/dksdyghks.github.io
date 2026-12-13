@@ -328,7 +328,11 @@ function onScroll() {
   bar.classList.toggle('scrolled', !!t && t.getBoundingClientRect().bottom < bar.offsetHeight);
 }
 addEventListener('scroll', onScroll, { passive: true });
-document.getElementById('new').addEventListener('click', async () => { if (await askPass('글쓰기')) editor(null); });
+document.getElementById('new').addEventListener('click', async () => { if (await askPass('글쓰기')) {
+  let k = ''; try { k = sessionStorage.getItem('log:research') || ''; } catch {}
+  if (/^research-[a-f0-9]{32}$/.test(k) && draftRead(k) && confirm('1502호에서 가져온 연구노트를 이어 쓸까요?')) editor(null, k, draftRead(k));
+  else editor(null);
+} });
 home.addEventListener('click', (ev) => { if (!bar.classList.contains('post') || ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); back(); });
 // moving about (12.11, the owner: coming back from a post was awkward): the list's place is kept with its entry in the
 // history, so going back (the back link, the browser's, a swipe) returns to the same spot, the list not built in again
@@ -385,6 +389,8 @@ function listPage() {
   else if (filtered) feed = `<ol class="feed rest found">${list.map((x, i) => card(x, i + 1)).join('')}</ol>`;
   else feed = `<ol class="feed lead-feed">${card(list[0], 0)}</ol>` +
     (shown.length > 1 ? `<div class="sec-h"><h2>지난 글</h2><span class="sec-n">${shown.length - 1}</span></div><ol class="feed rest">${list.slice(1).map((x, i) => card(x, i + 1)).join('')}</ol>` : '');
+  const blank = loaded && !posts.length && !filtered;
+  if (blank) feed = '<div class="log-intro"><b>연구와 일상의 기록</b><p>첫 글을 준비하고 있습니다.</p></div>';
   const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}<span class="dot" aria-hidden="true">·</span></span>` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
     (f.q ? `<p class="rh-note">제목과 카테고리, 본문 앞 140자에서 찾았어요</p>` : '') + `</div>` +
     `<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '찾기 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
@@ -550,6 +556,17 @@ function drawPost(post) {
     <div class="owner-row"><a class="back2" href="./">${ICON.back}로그</a>
       <span class="acts"><button class="btn" type="button" id="edit">${ICON.pen}수정</button><button class="btn danger" type="button" id="del">삭제</button></span></div>
   </article>`;
+  const headings = [...app.querySelectorAll('.a-body h2.b-h')];
+  if (headings.length >= 3) {
+    const toc = document.createElement('details'); toc.className = 'log-toc';
+    toc.innerHTML = '<summary>목차 · ' + headings.length + '</summary>';
+    for (const h of headings) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = h.textContent;
+      b.onclick = () => { h.tabIndex = -1; h.focus({preventScroll:true}); h.scrollIntoView({block:'start'}); };
+      toc.append(b);
+    }
+    app.querySelector('.a-body').before(toc);
+  }
   fitTitles(app); wireBack(); fadeIn(app, '.a-body img'); onScroll(); wireViewer(post); wireReadOn(app);
   const sh = document.getElementById('share'); if (sh) sh.addEventListener('click', () => share(post));
   document.getElementById('note-post').addEventListener('click', () => noteSheet(post));
@@ -1291,15 +1308,44 @@ function clipLines(html) {
 }
 const clipRich = (ls) => !!ls && ls.some((l) => l.k || l.rs.some((x) => x.b || x.sz || x.c || x.m));
 
-function editor(post) {
-  const isNew = !post, cats = [...new Set(posts.map((x) => x.cat).filter(Boolean))], did = post ? post.id : '';
+// The fragment carries only a single-use random channel name, never the passage.
+async function researchImport() {
+  const match = /^#(research-[a-f0-9]{32})$/.exec(location.hash);
+  if (!match || !window.BroadcastChannel) return;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  const channel = new BroadcastChannel(match[1]);
+  try {
+    if (!await askPass('1502호 · 비공개 연구노트')) { channel.postMessage('cancel'); return; }
+    const passage = await new Promise((resolve) => {
+      const t = setTimeout(() => resolve(null), 4500);
+      channel.onmessage = ({data}) => {
+        if (typeof data?.text !== 'string' || typeof data.source !== 'string') return;
+        clearTimeout(t); resolve(data);
+      };
+      channel.postMessage('ready');
+    });
+    if (!passage) return toast('연결이 만료됐어요. 1502호에서 다시 열어 주세요.');
+    const body = [passage.text.trim(), '— ' + passage.source].join('\n').split(/\r?\n/).map(x => '> ' + x).join('\n') + '\n\n';
+    const key = match[1];
+    document.documentElement.classList.add('own');
+    sessionStorage.setItem('log:tools','1');
+    sessionStorage.setItem('log:research',key);
+    const data = {cat:'연구노트', date:today(), private:true, body, title:'', saved:Date.now()};
+    editor(null, key, data);
+    channel.postMessage('received');
+  } catch { toast('초안을 열지 못했어요. 연구실에서 다시 시도해 주세요.'); }
+  finally { channel.close(); }
+}
+
+function editor(post, researchKey = '', incoming = null) {
+  const isNew = !post, cats = [...new Set(posts.map((x) => x.cat).filter(Boolean))], did = post ? post.id : researchKey;
   const base = { date: post ? post.date : today(), title: post ? post.title : '', cat: post ? post.cat || '' : cat, body: post ? post.body || '' : '', private: !!(post && post.private) };
   base.cover = coverOf(base.body, post ? post.cover : '');
   const same = (d) => ['date', 'title', 'cat', 'body'].every((k) => (d[k] || '') === (base[k] || '')) && !!d.private === base.private && (d.cover || '') === base.cover;
   const worth = (d) => !same(d) && !!((d.title || '').trim() || (d.body || '').trim());
-  let draft = draftRead(did);
+  let draft = incoming || draftRead(did);
   if (draft && !worth(draft)) { draftDrop(did); draft = null; }
-  const s = sheet(`<div class="sh-head"><h2>${isNew ? '글쓰기' : '글 수정'}</h2><button class="btn" type="button" data-x>닫기</button></div>
+  const s = sheet(`<div class="sh-head"><h2>${researchKey ? '1502호 · 연구노트' : isNew ? '글쓰기' : '글 수정'}</h2><button class="btn" type="button" data-x>닫기</button></div>
     <div class="sh-body">
       ${draft ? `<div class="draft" id="f-draft" role="group" aria-label="임시저장"><p class="dr-t">이 기기에 쓰던 글이 있어요<span class="dr-d"><span aria-hidden="true"> · </span>${mdLabel(draft.saved)}</span></p>
         <div class="dr-acts"><button class="btn sm primary" type="button" id="f-resume">이어 쓰기</button><button class="btn sm" type="button" id="f-drop">버리기</button></div></div>` : ''}
@@ -1335,6 +1381,10 @@ function editor(post) {
   let settled = !draft, done = false, saveT = 0;
   const snap = () => ({ date: $('f-date').value, title: $('f-title').value, cat: $('f-cat').value, body: text(), private: $('f-priv').checked, cover: curCover(), saved: Date.now() });
   const status = $('f-status');
+  if (researchKey) {
+    const label = $('f-priv').closest('label');
+    label.title = '체크를 해제하면 공개 글로 발행됩니다';
+  }
   const keep = () => {
     clearTimeout(saveT); if (done || !settled) return false;
     const d = snap();
@@ -1879,7 +1929,18 @@ function editor(post) {
   // The sample stays inside the editor. No links, list mutations, network requests or saved preview data.
   const sample = $('f-card'), sampleBox = sample.querySelector('.card');
   let sampleText = '';
+  const previewHead = document.createElement('header');
+  previewHead.hidden = true;
+  previewHead.className = 'log-pre-head';
+  view.before(previewHead);
   function showSample() {
+    previewHead.hidden = view.hidden;
+    if (!view.hidden) {
+      previewHead.innerHTML = '<div class="a-meta"></div><h2 class="a-title"></h2><p class="a-by"></p>';
+      previewHead.querySelector('.a-meta').textContent = [$('f-priv').checked ? '비공개' : '공개 예정', $('f-cat').value.trim()].filter(Boolean).join(' · ');
+      previewHead.querySelector('.a-title').textContent = $('f-title').value.trim() || '제목 미정';
+      previewHead.querySelector('.a-by').textContent = '안요환 · ' + $('f-date').value;
+    }
     if (sample.hidden || !sample.open) return;
     sampleBox.innerHTML = caption({ title: $('f-title').value.trim() || '제목 미정', date: $('f-date').value,
       cat: $('f-cat').value.trim(), private: $('f-priv').checked, excerpt: sampleText }, true);
@@ -1892,7 +1953,7 @@ function editor(post) {
     const on = view.hidden; view.hidden = !on; ed.parentElement.hidden = on; $('f-prev').textContent = on ? '쓰기' : '미리보기';
     Object.values(fb).forEach((b) => { b.disabled = on; }); if (on) { tpToggle(false); sizeClose(); }
     $('f-photo').disabled = on;
-    sample.hidden = !on || !!curCover();
+    sample.hidden = !on || !!curCover(); showSample();
     if (on) {
       const body = text();
       if (!sample.hidden) {
@@ -1926,6 +1987,7 @@ function editor(post) {
       return save();
     }
     const bodyText = text();
+    if (researchKey && !$('f-priv').checked && !confirm('인용 문장과 출처가 포함된 연구노트를 공개할까요?')) return;
     const data = { date, title, cat: $('f-cat').value.trim(), body: bodyText, private: $('f-priv').checked, cover: coverOf(bodyText, curCover()) };
     $('f-save').disabled = true; $('f-err').textContent = '';
     try {
@@ -1937,6 +1999,7 @@ function editor(post) {
       s.close(); toast(isNew ? '올렸어요' : '저장했어요'); go('?p=' + id, !isNew);
     } catch (e) { $('f-save').disabled = false; fail(e, $('f-err')); }
   });
+  if (incoming) { $('f-resume').click(); keep(); }
   setTimeout(() => (draft ? $('f-resume') : isNew ? $('f-title') : ed).focus({ preventScroll: true }), 350);
 }
 
@@ -1957,6 +2020,7 @@ window.addEventListener('popstate', () => {
 });
 (async () => {
   loadToken(); draftSweep();
+  researchImport();
   // what was seen last time comes up at once (and a post linked to straight away, as soon as it comes, the list not waited
   // for), while the list is asked for again; then only what changed is drawn again, where it stands
   const c = keptList();

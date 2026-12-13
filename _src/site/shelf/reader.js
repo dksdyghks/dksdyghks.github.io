@@ -1809,8 +1809,10 @@ export class Reader {
         this.copy(this.rangeCopy(this.sel.range));
         this.clearSel(); this.hidePop();
       } else if (b.dataset.act === 'related') {
-        const text = this.rangeCopy(this.sel.range);
-        this.clearSel(); this.hidePop(); this.o.onRelated(text);
+        const text = this.rangeCopy(this.sel.range), parts = this.rangeParts(this.sel.range);
+        if (!parts.length) return;
+        const passage = this.passage(text,parts[0].p.n,parts[parts.length-1].p.n);
+        this.clearSel(); this.hidePop(); this.o.onRelated(passage);
       } else if (b.dataset.act === 'polish' && this.o.onPolish) {   // (8차 계약: the passage to 다듬기, with the page it starts on)
         const range = this.sel.range, text = this.polishCopy(range), first = this.rangeParts(range)[0];
         const n = first ? first.p.n : this.current().page;
@@ -1988,7 +1990,14 @@ export class Reader {
     s.addEventListener('pointerdown', (e) => this.down(e));
     s.addEventListener('pointermove', (e) => this.queueMove(e));
     s.addEventListener('pointerup', (e) => this.up(e));
-    s.addEventListener('pointercancel', () => { this.endPress(); this.loupeOff(); if (this.drag && this.drag.mode !== 'mark') { this.drag = null; if (this.sel) this.selPop(); } else this.cancelDrag(); });
+    s.addEventListener('lostpointercapture', e => {
+      const d=this.drag;
+      if (!d || d.pid!==e.pointerId || this.dead) return;
+      setTimeout(()=>{ if (!this.dead && this.drag===d && !s.hasPointerCapture(d.pid)) {
+        this.tapStart=null; this.up({pointerId:d.pid,clientX:d.lastX ?? d.x,clientY:d.lastY ?? d.y,preventDefault(){}});
+      } },0);
+    });
+    s.addEventListener('pointercancel', e => { if (this.drag && this.drag.pid!==e.pointerId) return; this.endPress(); this.loupeOff(); if (this.drag && this.drag.mode !== 'mark') { this.drag = null; if (this.sel) this.selPop(); } else this.cancelDrag(); });
     // once a long press has chosen a word, the finger no longer scrolls: it moves the end of what is chosen
     s.addEventListener('touchmove', (e) => { if (this.drag && (this.drag.mode === 'touchsel' || this.drag.mode === 'handle')) e.preventDefault(); }, { passive: false });
     // a touch's moves go to the element it began on even once that has left the page (a handle drawn anew, a text layer laid
@@ -2238,6 +2247,9 @@ export class Reader {
       for (const r of m.rects) {
         const x = nodes[count] || (nodes[count] = el('i', 'mk pre ' + d.kind));
         count++;
+        const prev = x._preview;
+        if (x.parentNode === layer && prev && prev.every((v,i)=>v===r[i])) continue;
+        x._preview = r.slice();
         x.style.left = (r[0] * 100) + '%'; x.style.top = (r[1] * 100) + '%'; x.style.width = (r[2] * 100) + '%'; x.style.height = (r[3] * 100) + '%';
         x.style.setProperty('--c', d.color);
         if (x.parentNode !== layer) layer.appendChild(x);
@@ -2412,7 +2424,10 @@ export class Reader {
   }
 
   key(e) {
-    if (!this.root.isConnected) return;
+    if (!this.root.isConnected || document.querySelector('.sheet-wrap')) return;
+    if (e.key==='Escape' && !this.$('.rd-note').hidden) {this.hideNote(true);return;}
+    if (e.key==='Escape' && this.endCompare) {this.endCompare();return;}
+    if (e.target?.closest?.('select,.rd-compare,.rd-note')) return;
     const inField = e.target && e.target.closest && e.target.closest('input, textarea');
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); this.action('search'); return; }
     if (inField) return;
@@ -2450,7 +2465,7 @@ export class Reader {
       if (b.dataset.c) this.setMark(m.id, { color: b.dataset.c });
       else if (b.dataset.act === 'swap') this.setMark(m.id, m.kind === 'ul' ? { kind: 'hl', color: this.hlColor } : { kind: 'ul', color: this.ulColor });
       else if (b.dataset.act === 'copy') this.copy(m.text);
-      else if (b.dataset.act === 'related') this.o.onRelated(m.text || '');
+      else if (b.dataset.act === 'related') this.o.onRelated(this.passage(m.text || '',m.p));
       else if (b.dataset.act === 'quote') this.copyQuote(m.text, m.p);
       else if (b.dataset.act === 'del') this.deleteMark(m.id);
       this.hidePop();
@@ -2467,7 +2482,7 @@ export class Reader {
     this.noteView = v;
     const n = this.$('.rd-note');
     n.classList.add('case');
-    n.innerHTML = `<div class="note-h">${this.noteTrail.length ? `<button class="ib" data-act="back" aria-label="뒤로">${ICON.back}</button>` : ''}<b></b><button class="ib" data-act="copy" aria-label="복사">${ICON.copy}</button><button class="ib" data-act="x" aria-label="닫기">${ICON.close}</button></div><div class="note-t"></div>`;
+    n.innerHTML = `<div class="note-h">${this.noteTrail.length ? `<button class="ib" data-act="back" aria-label="뒤로">${ICON.back}</button>` : ''}<b></b><button class="dock-btn" data-act="dock" aria-pressed="${this.root.classList.contains('legal-side')}">${this.root.classList.contains('legal-side') ? '띄우기' : '나란히'}</button><button class="ib" data-act="copy" aria-label="복사">${ICON.copy}</button><button class="ib" data-act="x" aria-label="닫기">${ICON.close}</button></div><div class="note-t"></div>`;
     const head = n.querySelector('.note-h b'), body = n.querySelector('.note-t');
     if (v.kind === 'case') { head.textContent = '헌재 ' + v.no; v.copy = '헌재 ' + v.no; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.caseFill(v, head, body); }
     else if (v.kind === 'court') { head.textContent = v.no; v.copy = v.no; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.courtFill(v, head, body); }
@@ -2484,10 +2499,16 @@ export class Reader {
       // (the court's search: the number copied on the way, to paste there; the link opens as it is)
       const cn = e.target.closest('[data-copy-no]'); if (cn) { this.copy(cn.dataset.copyNo, COPY_NO); return; }
       const b = e.target.closest('[data-act]'); if (!b) return;
+      if (b.dataset.act === 'dock') {
+        this.endCompare?.();
+        const dock = this.root.classList.toggle('legal-side');
+        b.setAttribute('aria-pressed',String(dock)); b.textContent=dock ? '띄우기' : '나란히';
+        this.notePlace(); return;
+      }
       if (b.dataset.act === 'back') { this.noteShow(this.noteTrail.pop()); return; }
       // (a decision's copy is its full form, read when tapped: its 판례집 book may have come since it was shown)
       if (b.dataset.act === 'copy') this.copy(typeof v.copy === 'function' ? v.copy() : v.copy, v.note ? v.note() : '');
-      this.hideNote();
+      this.hideNote(b.dataset.act === 'x');
     };
     this.notePlace();
   }
@@ -2497,7 +2518,7 @@ export class Reader {
       // copied: 헌재 2014. 12. 19. 2013헌다1, 판례집 26-2하, 1 (the short form is in the box's 인용, with its own copy)
       // (until its book is read, the number alone, said so — never '판례집 25-2, 398' where 25-2상 and 25-2하 differ: citeCopy)
       head.textContent = cite(d); v.copy = () => citeCopy(d).text; v.note = () => citeCopy(d).note;
-      body.innerHTML = caseView(d); wireCase(body, d, { copy: (t, note) => this.copy(t, note), onBook: () => this.notePlace() });
+      body.innerHTML = caseView(d); this.reasoningPanel(body,d); wireCase(body, d, { copy: (t, note) => this.copy(t, note), onBook: () => this.notePlace() });
       this.notePlace();
     };
     let d;
@@ -2526,7 +2547,7 @@ export class Reader {
     if (!d) { msg(`<p class="cs-wait">법제처가 공개한 판결 가운데 이 사건이 없습니다. 공개되지 않은 판결이거나 번호가 다를 수 있습니다.</p><p>${out}</p>`); return; }
     if (this.noteView !== v) return;
     head.textContent = courtCite(d); v.copy = courtCite(d);
-    body.innerHTML = judgmentView(d); wireCase(body, d);
+    body.innerHTML = judgmentView(d); this.reasoningPanel(body,d); wireCase(body, d);
     this.notePlace();
   }
   async artFill(v, head, body) {
@@ -2585,6 +2606,7 @@ export class Reader {
       + `<div class="lc-t">${ps.map((t, k) => `<p class="${pick === k + 1 ? 'on' : ''}">${linkCases(t)}</p>`).join('')}</div>${coming}<p>${outTo(law, a)}</p>${reviewed}`;
     wire();
     if (!r.old && !r.oldcon) this.articleBills(body, law, a);
+    this.historyPanel(body,law,a);
     this.notePlace();
   }
   // Reuse the law shelf's per-law cache. Send only the statute name on explicit expansion.
@@ -2669,6 +2691,87 @@ export class Reader {
   // near where it was opened: below that point when there is room, else above. The side is chosen once, for the room the
   // box will want (a decision grows when its text arrives), and the edge by the tapped place stays put — the box grows away
   // from it instead of jumping over it.
+  historyPanel(body, law, a) {
+    if (typeof a.art !== 'number') return;
+    const fold = el('details','legal-tool');
+    fold.innerHTML = `<summary>날짜별 조문 비교</summary><p>공포일 기준 연혁입니다. 시행일과 부칙을 함께 확인하세요.</p>
+      <form><input type="date" required aria-label="연혁 기준일"> <button class="btn small ghost">비교</button></form>
+      <div role="status"></div><p><a target="_blank" rel="noopener" href="${esc(lawGoKr.oldNew(law.full))}">신구법 비교</a> · <a target="_blank" rel="noopener" href="${esc(lawGoKr.compare3(law.full))}">법률·시행령·시행규칙</a></p>`;
+    body.append(fold);
+    const input = fold.querySelector('input'), out = fold.querySelector('[role=status]');
+    const today = new Date();
+    input.max = new Date(+today - today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    let request = 0;
+    input.oninput = () => { request++; out.replaceChildren(); };
+    fold.querySelector('form').onsubmit = async (e) => {
+      e.preventDefault(); const key = ++request;
+      out.textContent = '연혁 조회 중…';
+      const old = await lawsMod.versionAt(law.full,a.art,input.value.replace(/-/g,''),a.sub || 0).catch(()=>null);
+      if (!fold.isConnected || key !== request) return;
+      if (!old?.text || !old.d) { out.textContent = '이 날짜의 조문을 확인할 수 없습니다. 아래 신구법 비교에서 확인하세요.'; return; }
+      const diff = lawsMod.wordDiff(old.text,a.text);
+      const label = old.eff ? (old.inForce ? '시행일 ' : '기준일 당시 시행 전 · 시행일 ') + dateText(old.eff) : '시행일 미확인';
+      out.innerHTML = `<p>공포일 ${esc(dateText(old.d))} · ${esc(label)}</p><details><summary>당시 공포문</summary><div class="law-diff">${esc(old.text)}</div></details>
+        <p>${old.text === a.text ? '본문이 같습니다.' : '위 조문과 대조 · 취소선은 삭제, 밑줄은 추가'}</p>
+        <div class="law-diff">${old.text === a.text ? '' : diff.map(([k,t])=> k === '+' ? '<ins>'+esc(t)+'</ins>' : k === '-' ? '<del>'+esc(t)+'</del>' : esc(t)).join('')}</div>`;
+    };
+    this.o.onPrecedents?.(body,law,a);
+    if (law.full !== '대한민국헌법' && law.full !== '헌법') this.o.onAdmin?.(body,law,a);
+  }
+  reasoningPanel(body,d) {
+    if (!d || !d.reason) return;
+    const fold = el('details','legal-tool');
+    fold.innerHTML = '<summary>원문 대조 · 인용 판례</summary>';
+    body.prepend(fold);
+    fold.ontoggle = () => {
+      if (!fold.open || fold.dataset.ready) return;
+      fold.dataset.ready = '1';
+      const reason = String(d.reason).replace(/\r\n?/g,'\n');
+      // Only section headings printed in the original. Do not classify a passage by its conclusion.
+      const headings = /^(?:[ \t]*(?:(?:\d{1,2}|[가-하])[.)][ \t]*)?(?:(?:재판관|대법관)[ \t]+[^\n]{1,110}?의[ \t]*)?(?:(?:일부[ \t]*)?(?:반대|별개|보충|다수|법정|합헌|위헌|각하|기각|인용|헌법불합치)[ \t]*의견|범죄사실|공소사실(?:의 요지)?|인정사실|사실관계|법리|판단|원심판단|관련 법리|적용법조|법령의 적용|주문|이유)|【[^\n】]{1,40}】)[ \t]*$/gm;
+      const parts = [{name:'원문 첫 부분',at:0}];
+      for (const m of reason.matchAll(headings)) {
+        if (!reason.slice(parts[parts.length-1].at,m.index).trim()) parts.pop();
+        parts.push({name:m[0].trim(),at:m.index});
+      }
+      const cite = d.court ? courtCite(d) : '헌재 ' + [d.date,d.no].filter(Boolean).join(' ');
+      const pair = el('div','op-pair');
+      const second = parts.findIndex((p,i) => i > 0 && /의견/.test(p.name));
+      for (const ix of (parts.length > 1 ? [Math.max(0,second-1),Math.max(1,second)] : [0])) {
+        const col = el('section'), sel = el('select'), para = el('p'), copy = el('button','btn ghost small');
+        copy.textContent = '선택문 인용'; sel.setAttribute('aria-label',pair.children.length ? '대조할 부분' : '원문 부분');
+        parts.forEach((p,i) => sel.add(new Option(p.name,String(i))));
+        const show = () => { const i=sel.selectedIndex; para.textContent=reason.slice(parts[i].at,parts[i+1]?.at).trim(); para.scrollTop=0; };
+        sel.selectedIndex=ix; sel.onchange=show; show();
+        let excerpt='';
+        const remember=()=>{ const s=getSelection(); excerpt=s && para.contains(s.anchorNode) && para.contains(s.focusNode) ? s.toString().trim() : ''; };
+        para.onpointerup=remember; para.onkeyup=remember; copy.onpointerdown=remember;
+        copy.onclick=()=>{ if (excerpt && para.textContent.includes(excerpt)) this.copy(excerpt+'\n— '+cite+' · '+parts[sel.selectedIndex].name); else this.o.toast('원문에서 인용할 문장을 먼저 선택하세요.'); };
+        col.append(sel,para,copy); pair.append(col);
+      }
+      fold.append(pair);
+      const links = new Map();
+      for (const row of reason.split('\n')) {
+        if (!/\d/.test(row)) continue;
+        const label = /^(?:【|\[)?(?:원심판결|원심결정|제1심판결|제1심결정)/.test(row.trim()) ? '심급 표기' : /선례.*변경|판례.*변경|변경.*판례/.test(row) ? '변경 언급' : '원문 인용';
+        for (const c of [...scanCases(row).map(x=>({...x,type:'case'})),...scanCourtCases(row).map(x=>({...x,type:'court'}))]) {
+          if (c.no===d.no || links.has(c.no)) continue;
+          links.set(c.no,{...c,label,row});
+        }
+      }
+      const year = c => { const n=parseInt(c.no,10);return n<100 ? 1900+n : n; };
+      if (links.size) {
+        const title=el('b'); title.textContent='사건번호 연도순 · 원문에서 확인'; fold.append(title);
+        for (const c of [...links.values()].sort((x,y)=>year(x)-year(y)).slice(0,40)) {
+          const line=el('details'), summary=el('summary'), btn=el('button','btn small ghost'), ctx=el('p');
+          summary.textContent=c.no+' · '+c.label;
+          const i=Math.max(0,c.row.indexOf(c.no));
+          ctx.textContent=c.row.length<400 ? c.row : c.row.slice(Math.max(0,i-90),i+250);
+          btn.dataset[c.type]=c.type==='court' && c.court ? c.court+' '+c.no : c.no; btn.textContent='원문 열기'; line.append(summary,ctx,btn);fold.append(line);
+        }
+      }
+    };
+  }
   notePlace() {
     const n = this.$('.rd-note'), { x, y } = this.noteFrom || { x: 0, y: 0 };
     n.hidden = false;
@@ -2687,7 +2790,10 @@ export class Reader {
     if (this.noteSide === 'below') { n.style.bottom = ''; n.style.top = (y + 18) + 'px'; n.style.maxHeight = Math.min(max, below) + 'px'; }
     else { n.style.top = 'auto'; n.style.bottom = (H - (y - 18)) + 'px'; n.style.maxHeight = Math.min(max, above) + 'px'; }
   }
-  hideNote() { this.$('.rd-note').hidden = true; }
+  hideNote(force=false) {
+    if (!force && this.root.classList.contains('legal-side')) return;
+    this.root.classList.remove('legal-side'); this.$('.rd-note').hidden=true; this.noteView=null;
+  }
   showPop(kind, rect, above) {
     const pop = this.$('.rd-pop');
     pop.hidden = false; this.popKind = kind;
@@ -2708,8 +2814,7 @@ export class Reader {
   hidePop() { const pop = this.$('.rd-pop'); if (pop) { pop.hidden = true; pop.classList.remove('slim', 'in', 'below'); } this.popKind = null; this.hideNote(); }
   // note: what the copied text leaves unsaid, said with it ('판례집 상·하 권은 확인하지 못했습니다')
   // A reading note, not an inferred citation. Unverified pagination stays explicitly PDF-relative.
-  copyQuote(text, first, last = first) {
-    if (!text || !text.trim()) return;
+  passage(text, first, last = first) {
     const offset = this.labelOff();
     const printed = Number.isInteger(offset) && first + 1 + offset > 0;
     const page = (n) => n + 1 + (printed ? offset : 0);
@@ -2717,6 +2822,11 @@ export class Reader {
     const where = (printed ? '' : 'PDF ') + range + '쪽';
     const source = this.o.sourceLine ? this.o.sourceLine() : '';
     const line = [this.o.title, source, where].filter(Boolean).join(' · ');
+    return {text:text.trim(), source:line, printed};
+  }
+  copyQuote(text, first, last = first) {
+    if (!text || !text.trim()) return;
+    const {source:line, printed} = this.passage(text,first,last);
     this.copy(text.trim() + '\n— ' + line, printed ? '출처 포함' : '출처 포함 · PDF 기준 쪽수');
   }
   copy(text, note = '') {
@@ -3175,6 +3285,7 @@ export class Reader {
 
   destroy() {
     this.dead = true;
+    this.endCompare?.();
     if (this.rv) this.rv.destroy();
     clearTimeout(this.posT);
     if (this.endNear) this.endNear.disconnect();

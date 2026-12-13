@@ -1645,3 +1645,9 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 @media screen and (hover: hover) {
   .pubs > li:hover::after { content: ''; position: absolute; inset: 18% auto 18% -10px; width: 2px; background: currentColor; opacity: .45; }
 }
+
+@media screen {
+  .pubs .by { color: var(--muted); }
+  .pubs .by .jv { color:var(--ink-2); }
+  .pubs .by .jv b { font-weight:600; }
+}

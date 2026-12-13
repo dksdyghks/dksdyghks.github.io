@@ -5,7 +5,7 @@ import * as api from './api.js?v=e20f093808';
 import * as store from './store.js?v=e20f093808';
 import * as pdfkit from './pdfkit.js?v=e20f093808';
 import * as A from './analyze.js?v=e20f093808';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=d5c7bad695';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=f6c72bfd48';
 import * as naming from './naming.js?v=e20f093808';
 import * as cases from './cases.js?v=e20f093808';
 import * as laws from './laws.js?v=e20f093808';
@@ -18,7 +18,7 @@ import * as moleg from './moleg.js?v=e20f093808';
 import * as rules from './rules.js?v=e20f093808';
 import * as precq from './precq.js?v=e20f093808';
 import * as kciq from './kciq.js?v=e20f093808';
-import * as pfind from './pfind.js?v=d5c7bad695';
+import * as pfind from './pfind.js?v=f6c72bfd48';
 import * as ccnews from './ccnews.js?v=e20f093808';
 import * as verify from './verify.js?v=e20f093808';
 import * as write from './write.js?v=e20f093808';
@@ -1106,7 +1106,7 @@ function tabsPanel(anchor) {
   const sheetLike = !anchor || (innerWidth < 600 && matchMedia('(pointer: coarse)').matches);
   const w = el('div', 'menu-wrap tabs-wrap' + (sheetLike ? ' as-sheet' : ''), `<div class="menu tabs-pop" role="dialog" aria-label="열린 문서" tabindex="-1">
     <div class="tp-h"><b>열린 문서</b><span class="tp-n">${list.length}</span><button type="button" class="tp-all">모두 닫기</button></div>
-    <ul class="tp-list">${list.map((t) => { const f = fileById(t.id); return `<li class="${t.id === S.readerId ? 'on' : ''}"><button type="button" class="tp-go" data-go="${t.id}"><span class="thumb" data-thumb="${f && f.thumb ? f.id : ''}">${coverMark(f && f.stars)}</span><span class="tp-m"><b>${f ? nameHtml(f) : ''}</b><small>${esc(where(t))}</small></span></button><button type="button" class="ib tp-x" data-x="${t.id}" aria-label="닫기" title="닫기">${I.close}</button></li>`; }).join('')}</ul></div>`);
+    <ul class="tp-list">${list.map((t) => { const f = fileById(t.id); return `<li class="${t.id === S.readerId ? 'on' : ''}"><button type="button" class="tp-go" data-go="${t.id}"><span class="thumb" data-thumb="${f && f.thumb ? f.id : ''}">${coverMark(f && f.stars)}</span><span class="tp-m"><b>${f ? nameHtml(f) : ''}</b><small>${esc(where(t))}</small></span></button>${S.reader && t.id!==S.readerId ? `<button type="button" class="tp-compare" data-compare="${t.id}">비교</button>` : ''}<button type="button" class="ib tp-x" data-x="${t.id}" aria-label="닫기" title="닫기">${I.close}</button></li>`; }).join('')}</ul></div>`);
   document.body.appendChild(w);
   const m = $('.menu', w);
   if (!sheetLike) {
@@ -1123,6 +1123,8 @@ function tabsPanel(anchor) {
   m.focus({ preventScroll: true });
   w.addEventListener('click', (e) => {
     if (!e.target.closest('.menu')) { close(); return; }
+    const cmp=e.target.closest('[data-compare]');
+    if (cmp) { close(); compareFile(cmp.dataset.compare); return; }
     if (e.target.closest('.tp-all')) { close(); closeAllTabs(); return; }
     const x = e.target.closest('[data-x]');
     if (x) {
@@ -4849,13 +4851,118 @@ async function getBytes(f, onProgress) {
 let openSeq = 0;
 const LOADING = '<div class="loading"><div class="spin"></div><p>여는 중…</p><div class="lbar"><i></i></div></div>';
 // Reader-only lookup. Local work happens on opening, external queries only on explicit submit.
-function relatedSheet(text, again = false) {
+function readerPrecedents(body,law,a) {
+  const fold = el('details','legal-tool','<summary>관련 판결 · 쟁점별 찾기</summary>');
+  body.append(fold);
+  fold.ontoggle = () => {
+    if (!fold.open || fold.dataset.ready) return;
+    fold.dataset.ready='1';
+    fold.insertAdjacentHTML('beforeend',`<form class="law-find"><input type="search" aria-label="판결 검색어" placeholder="쟁점 · 구성요건" maxlength="90"><button class="lf-ico" type="submit">검색</button></form><p role="status"></p><div class="list law-list"></div>`);
+    const list=$('.law-list',fold),status=$('[role=status]',fold),input=$('input',fold);
+    let turn=0;
+    const run = async () => {
+      const key=++turn, q=input.value.trim();
+      list.replaceChildren();status.textContent='판결 조회 중…';
+      try {
+        const data=q ? await precq.search(q,1,12) : await precq.citingAll(law.full,a.art,a.sub,1,12);
+        if (!fold.isConnected || key!==turn) return;
+        const rows=data.rows.slice(0,12);
+        status.textContent=(q ? '전체 판결에서 ‘'+q+'’' : '이 조문 인용 · 옛 조문 포함')+' · '+(data.total||0)+'건'+(data.total>rows.length?' 중 '+rows.length+'건 표시':'');
+        list.innerHTML=rows.map(lawRow.court).join('');
+        list.querySelectorAll('[data-court-open]').forEach(b=>{ b.dataset.court=b.dataset.courtOpen; b.removeAttribute('data-court-open'); });
+      } catch { if(key===turn)status.textContent='판결 색인을 불러오지 못했습니다. 다시 검색해 주세요.'; }
+    };
+    $('form',fold).onsubmit=e=>{e.preventDefault();input.blur();run();};
+    run();
+  };
+}
+function readerAdmin(body,law,a) {
+  const fold = el('details','legal-tool','<summary>법령해석례 · 행정심판 재결례</summary>');
+  body.append(fold);
+  fold.ontoggle = () => {
+    if (!fold.open || fold.dataset.ready) return;
+    fold.dataset.ready='1';
+    const exp = el('div','law-list','해석례 조회 중…'), aj=el('section','aj-wrap','재결례 조회 중…');
+    fold.append(exp,aj);
+    moleg.articleInterps(law.full,a.art,a.sub).then(r => {
+      if (exp.isConnected) exp.innerHTML = r.rows.slice(0,8).map(lawRow.expc).join('') || '조회 범위에서 해석례 없음';
+    }).catch(()=>{exp.textContent='해석례 연결 제한';});
+    import('./adjud.js?v=e20f093808').then(m => m.render(aj,law.full+' '+laws.artLabel(a),()=>aj.isConnected,{sheet,closeSheet,lawGo,caseSheet,courtSheet,toast})).then(()=>{
+      if (aj.hidden || !aj.textContent.trim()) { aj.hidden=false; aj.textContent='표시할 재결례 없음 · 자료원 연결 여부에 따라 달라질 수 있습니다'; }
+    }).catch(()=>{aj.textContent='재결례 연결 제한';});
+  };
+}
+
+// Second paper: a single cancellable canvas. Reuse the primary reader for navigation and annotations.
+async function compareFile(id, start) {
+  const rd = S.reader, f = fileById(id);
+  if (!rd || !f || id === S.readerId) return;
+  closeSheet(); rd.endCompare?.(); rd.hideNote(true);
+  const panel = el('aside','rd-compare',`<div class="cmp-head"><b>${esc(stem(f.name))}</b><button class="ib" aria-label="비교 닫기">${I.close}</button></div>
+    <div class="cmp-viewport"><p role="status">여는 중…</p></div>
+    <form><button type="button" aria-label="이전 쪽">‹</button><input type="number" aria-label="비교 PDF 쪽수" min="1" disabled><span></span><button type="button" aria-label="다음 쪽">›</button></form>`);
+  panel.setAttribute('aria-label','비교 논문');
+  $('.rd-body',rd.root).append(panel);
+  const area = $('.cmp-viewport',panel), input = $('input',panel), [prev,next] = panel.querySelectorAll('form button');
+  let doc, task, page = 1, seq = 0, gone = false, timer, width = 0;
+  const ro = new ResizeObserver(() => {
+    if (!doc || width === area.clientWidth) return;
+    clearTimeout(timer); timer = setTimeout(() => draw(page), 100);
+  });
+  const clear = () => {
+    if (gone) return;
+    gone = true; ++seq; clearTimeout(timer); ro.disconnect(); task?.cancel(); doc?.destroy(); panel.remove();
+    rd.endCompare = null;
+  };
+  rd.endCompare = clear;
+  $('.ib',panel).onclick = clear;
+  async function draw(n) {
+    if (gone || !doc) return;
+    page = Math.min(doc.numPages,Math.max(1, Math.trunc(n) || 1));
+    const key = ++seq;
+    task?.cancel(); task = null;
+    input.value = page; prev.disabled = page <= 1; next.disabled = page >= doc.numPages;
+    area.setAttribute('aria-busy','true');
+    width = area.clientWidth;
+    try {
+      const pg = await doc.getPage(page);
+      if (gone || key !== seq) return;
+      const raw = pg.getViewport({scale:1});
+      const scale = Math.min(Math.max(1,width-10)*Math.min(2,devicePixelRatio)/raw.width, Math.sqrt(2800000/(raw.width*raw.height)),4096/Math.max(raw.width,raw.height));
+      const viewport = pg.getViewport({scale});
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+      canvas.setAttribute('aria-label', '비교 논문 PDF '+page+'쪽');
+      task = pg.render({canvasContext:canvas.getContext('2d'),viewport});
+      await task.promise;
+      if (gone || key !== seq) return;
+      task = null; area.replaceChildren(canvas); area.scrollTop = 0; pg.cleanup();
+    } catch { if (!gone && key === seq) area.textContent = '이 쪽을 표시하지 못했습니다. 쪽수를 다시 입력해 주세요.'; }
+    finally { if (key === seq) area.removeAttribute('aria-busy'); }
+  }
+  prev.disabled = next.disabled = true;
+  try {
+    const cached = await store.get('files',id);
+    if (gone) return;
+    doc = cached ? await pdfkit.openBytes(await cached.arrayBuffer()) : await pdfkit.openUrl(api.fileUrl(id),api.authHeader());
+    if (gone) { doc.destroy(); return; }
+    input.max = doc.numPages; input.disabled = false;
+    $('form span',panel).textContent = '/ '+doc.numPages;
+    prev.onclick = () => draw(page-1); next.onclick = () => draw(page+1);
+    $('form',panel).onsubmit = e => { e.preventDefault(); input.blur(); draw(+input.value); };
+    input.onchange = () => draw(+input.value);
+    ro.observe(area); draw((start ?? S.state.files[id]?.page ?? 0)+1);
+  } catch { if (!gone) area.textContent = '비교할 PDF를 열지 못했습니다. 연결 상태를 확인해 주세요.'; }
+}
+
+function relatedSheet(text, again = false, passage = null) {
   const rd = S.reader;
   if (!rd) return;
   const box = sheet(`<div class="cs-head"><h2>관련 자료</h2></div><div class="cs-body">
     <form class="law-find"><input type="search" aria-label="관련 자료 검색어" maxlength="160" placeholder="쟁점 · 사건번호 · 조문"><button class="lf-ico" type="submit">논문 검색</button></form>
     <div class="rel-ref"></div><div class="rel-local"></div><div class="rel-papers"></div></div>`);
   box.classList.add('case-sheet', 'rel-sheet');
+
   const inp = $('input', box), local = $('.rel-local', box), results = $('.rel-papers', box), ref = $('.rel-ref', box);
   const clean = (s) => s.replace(/\s+/g, ' ').trim();
   const seed = clean(text);
@@ -4895,8 +5002,10 @@ function relatedSheet(text, again = false) {
     }
     const hits = found.sort((a,b) => !!b.m - !!a.m).slice(0, 6);
     local.innerHTML = '<h3 class="sec-h">내 책장 · 다른 논문</h3><div class="list law-list">' + hits.map(({f,m}, i) =>
-      `<button class="lrow pp-row" data-hit="${i}"><b>${esc(stem(f.name))}</b>${m ? `<span>${esc(pageLabel(f.id,m.p))} · 내 표시</span><span class="pp-ab">${paperExcerpt(m.text,q)}</span>` : ''}</button>`).join('') + '</div>';
+      `<div class="rel-entry"><button class="lrow pp-row" data-hit="${i}"><b>${esc(stem(f.name))}</b>${m ? `<span>${esc(pageLabel(f.id,m.p))} · 내 표시</span><span class="pp-ab">${paperExcerpt(m.text,q)}</span>` : ''}</button><button class="side-btn" data-side="${i}">비교</button></div>`).join('') + '</div>';
     local.onclick = (e) => {
+      const cmp=e.target.closest('[data-side]');
+      if (cmp) { const {f,m}=hits[cmp.dataset.side]; compareFile(f.id,m?.p); return; }
       const b = e.target.closest('[data-hit]'); if (!b) return;
       const {f,m} = hits[b.dataset.hit]; closeSheet();
       openFile(f.id, {replace:true, ...(m ? {page:m.p,mark:m.id} : {tab:true})});
@@ -4935,7 +5044,7 @@ function relatedSheet(text, again = false) {
     disconnect = () => { active = false; feed.hear.delete(paint); };
     list.onclick = (e) => {
       const b = e.target.closest('[data-rel]'); if (!b) return;
-      disconnect(); openPaper(rows[b.dataset.rel], () => { if (S.reader === rd) relatedSheet(q, true); });
+      disconnect(); openPaper(rows[b.dataset.rel], () => { if (S.reader === rd) relatedSheet(q, true, passage); });
     };
     v.start(); feed.hear.add(paint); paint();
   };
@@ -4994,7 +5103,7 @@ async function openFile(id, at = {}) {
     const ocr = ocrNow === SLOW ? null : ocrNow;
     const s = S.state.files[id];
     const rd = new Reader(host, {
-      onRelated: (text) => relatedSheet(text),
+      onPrecedents: readerPrecedents, onAdmin: readerAdmin, onRelated: (passage) => relatedSheet(passage.text, false, passage),
       doc, title: stem(f.name), analyze: A, marks, index, ocr: ocr && ocr.pages,
       sourceLine: () => {
         const file = fileById(id) || f, info = infoOf(file);
