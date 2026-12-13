@@ -5,7 +5,7 @@ import * as api from './api.js?v=a07043977e';
 import * as store from './store.js?v=a07043977e';
 import * as pdfkit from './pdfkit.js?v=a07043977e';
 import * as A from './analyze.js?v=a07043977e';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=a6a4a25348';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=8ebec411ed';
 import * as naming from './naming.js?v=a07043977e';
 import * as cases from './cases.js?v=a07043977e';
 import * as laws from './laws.js?v=a07043977e';
@@ -18,7 +18,7 @@ import * as moleg from './moleg.js?v=a07043977e';
 import * as rules from './rules.js?v=a07043977e';
 import * as precq from './precq.js?v=a07043977e';
 import * as kciq from './kciq.js?v=a07043977e';
-import * as pfind from './pfind.js?v=a6a4a25348';
+import * as pfind from './pfind.js?v=8ebec411ed';
 import * as ccnews from './ccnews.js?v=a07043977e';
 import * as verify from './verify.js?v=a07043977e';
 import * as write from './write.js?v=a07043977e';
@@ -4848,6 +4848,101 @@ async function getBytes(f, onProgress) {
    (and the shelf stays under it until then). */
 let openSeq = 0;
 const LOADING = '<div class="loading"><div class="spin"></div><p>여는 중…</p><div class="lbar"><i></i></div></div>';
+// Reader-only lookup. Local work happens on opening, external queries only on explicit submit.
+function relatedSheet(text, again = false) {
+  const rd = S.reader;
+  if (!rd) return;
+  const box = sheet(`<div class="cs-head"><h2>관련 자료</h2></div><div class="cs-body">
+    <form class="law-find"><input type="search" aria-label="관련 자료 검색어" maxlength="160" placeholder="쟁점 · 사건번호 · 조문"><button class="lf-ico" type="submit">논문 검색</button></form>
+    <div class="rel-ref"></div><div class="rel-local"></div><div class="rel-papers"></div></div>`);
+  box.classList.add('case-sheet', 'rel-sheet');
+  const inp = $('input', box), local = $('.rel-local', box), results = $('.rel-papers', box), ref = $('.rel-ref', box);
+  const clean = (s) => s.replace(/\s+/g, ' ').trim();
+  const seed = clean(text);
+  inp.value = seed.length <= 160 ? seed : '';
+  let timer, seq = 0, disconnect = () => {};
+  const observer = new MutationObserver(() => {
+    if (!box.isConnected) { clearTimeout(timer); disconnect(); observer.disconnect(); }
+  });
+  observer.observe(document.body, { childList: true });
+  const norm = (s) => String(s).replace(/\s/g, '').toLowerCase();
+  const marks = allMarks();
+  async function nearby() {
+    const turn = ++seq, q = clean(inp.value);
+    ref.replaceChildren(); local.replaceChildren();
+    if (!q) { local.innerHTML = '<p class="cs-wait">찾고 싶은 핵심어를 입력하세요.</p>'; return; }
+    const cite = citedCase(q), cc = cases.caseQuery(q) || cite?.cno, court = laws.courtQuery(q) || cite?.court;
+    const art = laws.articleQuery(q);
+    const target = cc ? {kind:'case', no:cc} : court ? {kind:'court', no:court.no} : art && art.art ? {...art, kind:'art'} : null;
+    if (target) {
+      const title = target.no || (art.law + ' ' + laws.artLabel(art));
+      ref.innerHTML = `<button class="btn ghost small">${esc(title)} · ${cc ? '결정' : court ? '판결' : '조문'} 보기 ›</button>`;
+      ref.firstChild.onclick = () => {
+        closeSheet();
+        if (rd === S.reader) rd.refPop(target, innerWidth / 2, innerHeight / 2);
+      };
+    }
+    const key = norm(q), map = await marks, found = [];
+    if (!box.isConnected || turn !== seq || q !== clean(inp.value)) return;
+    for (const f of liveFiles()) {
+      if (f.id === S.readerId) continue;
+      const m = (map.get(f.id) || []).find((x) => norm(x.text).includes(key));
+      if (m || norm(stem(f.name)).includes(key)) found.push({f,m});
+    }
+    if (!found.length) {
+      local.innerHTML = '<p class="cs-wait">다른 논문의 파일명과 이 기기의 표시에서 찾지 못했습니다.</p>';
+      return;
+    }
+    const hits = found.sort((a,b) => !!b.m - !!a.m).slice(0, 6);
+    local.innerHTML = '<h3 class="sec-h">내 책장 · 다른 논문</h3><div class="list law-list">' + hits.map(({f,m}, i) =>
+      `<button class="lrow pp-row" data-hit="${i}"><b>${esc(stem(f.name))}</b>${m ? `<span>${esc(pageLabel(f.id,m.p))} · 내 표시</span><span class="pp-ab">${paperExcerpt(m.text,q)}</span>` : ''}</button>`).join('') + '</div>';
+    local.onclick = (e) => {
+      const b = e.target.closest('[data-hit]'); if (!b) return;
+      const {f,m} = hits[b.dataset.hit]; closeSheet();
+      openFile(f.id, {replace:true, ...(m ? {page:m.p,mark:m.id} : {tab:true})});
+    };
+  }
+  inp.oninput = () => {
+    clearTimeout(timer); disconnect(); seq++; ref.replaceChildren(); results.replaceChildren(); local.replaceChildren();
+    timer = setTimeout(nearby, 180);
+  };
+  const search = () => {
+    const q = clean(inp.value); if (!q) { inp.focus(); return; }
+    inp.blur(); disconnect();
+    const feed = pfind.feed(q, 'ARTICLE'), v = pfind.view(feed, 'rel', '', []);
+    const shelf = shelfTitles();
+    const rows = [];
+    results.innerHTML = '<h3 class="sec-h">관련 논문</h3><p role="status" class="pp-scope"></p><div class="list law-list"></div>';
+    const list = $('.list', results), status = $('[role=status]', results);
+    let active = true;
+    function paint() {
+      if (!active || !box.isConnected) return;
+      const pending = v.srcs.some((s) => s.state === 'busy');
+      status.textContent = ppScope(v, new Set()) + (!pending && !rows.length && !feed.pool.recs.length && v.srcs.some(s=>s.state==='ok') ? ' · 검색 결과 없음' : '');
+      const candidates = feed.pool.recs.filter(r => v.keep(r) && !ppHidden(r) && v.lv(r) === 0).sort(v.cmp);
+      for (const r of candidates) {
+        if (rows.length >= 8) break;
+        if (rows.includes(r)) continue;
+        const mine = shelf.get(papers.norm(papers.mainTitle(r.t)));
+        if (mine && mine.id === S.readerId) continue;
+        const i = rows.push(r) - 1;
+        const meta = [r.a.slice(0,3).join('·'),r.journal,r.y].filter(Boolean).join(' · ');
+        list.insertAdjacentHTML('beforeend', `<button class="lrow pp-row" data-rel="${i}"><b>${esc(r.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : r.open ? ' <em class="pp-open">원문 공개</em>' : ''}</b><span>${esc(meta)}</span>${r.ab ? `<span class="pp-ab">${paperExcerpt(r.ab,q)}</span>` : ''}</button>`);
+      }
+      if (!pending && !rows.length && feed.pool.recs.length) status.textContent += ' · 다른 일치 논문 없음';
+      list.hidden = !rows.length;
+    }
+    disconnect = () => { active = false; feed.hear.delete(paint); };
+    list.onclick = (e) => {
+      const b = e.target.closest('[data-rel]'); if (!b) return;
+      disconnect(); openPaper(rows[b.dataset.rel], () => { if (S.reader === rd) relatedSheet(q, true); });
+    };
+    v.start(); feed.hear.add(paint); paint();
+  };
+  $('form',box).onsubmit = (e) => { e.preventDefault(); search(); };
+  nearby(); if (again) search();
+}
+
 async function openFile(id, at = {}) {
   const f = fileById(id); if (!f) return;
   const my = ++openSeq;
@@ -4899,6 +4994,7 @@ async function openFile(id, at = {}) {
     const ocr = ocrNow === SLOW ? null : ocrNow;
     const s = S.state.files[id];
     const rd = new Reader(host, {
+      onRelated: (text) => relatedSheet(text),
       doc, title: stem(f.name), analyze: A, marks, index, ocr: ocr && ocr.pages,
       sourceLine: () => {
         const file = fileById(id) || f, info = infoOf(file);

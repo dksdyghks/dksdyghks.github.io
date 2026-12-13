@@ -1788,7 +1788,7 @@ export class Reader {
     pop.classList.add('slim');
     pop.innerHTML = colours
       ? `<div class="pop-row pal">${HL.map((c, i) => `<button data-mk="hl" data-c="${c}" class="pd ${c === this.hlColor ? 'on' : ''}" style="--c:${c}" aria-label="형광펜 ${HL_NAMES[i]}" title="형광펜 ${HL_NAMES[i]}"><i></i></button>`).join('')}<span class="sep"></span>${UL.map((c, i) => `<button data-mk="ul" data-c="${c}" class="pl ${c === this.ulColor ? 'on' : ''}" style="--c:${c}" aria-label="밑줄 ${UL_NAMES[i]}" title="밑줄 ${UL_NAMES[i]}"><i></i></button>`).join('')}</div>`
-      : `<div class="pop-row acts"><button data-mk="hl" data-c="${this.hlColor}"><i class="sa-dot" style="--c:${this.hlColor}"></i><span>형광펜</span></button><span class="sep"></span><button data-mk="ul" data-c="${this.ulColor}"><i class="sa-line" style="--c:${this.ulColor}"></i><span>밑줄</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button>${this.o.onPolish ? '<span class="sep"></span><button data-act="polish"><span>다듬기</span></button>' : ''}<span class="sep"></span><button data-act="pal" class="sa-more" aria-label="색 고르기" title="색 고르기"><i class="sa-pal"></i></button></div>`;
+      : `<div class="pop-row acts"><button data-mk="hl" data-c="${this.hlColor}"><i class="sa-dot" style="--c:${this.hlColor}"></i><span>형광펜</span></button><span class="sep"></span><button data-mk="ul" data-c="${this.ulColor}"><i class="sa-line" style="--c:${this.ulColor}"></i><span>밑줄</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button><span class="sep"></span><button data-act="related" aria-label="관련 자료 검색"><span>자료</span></button>${this.o.onPolish ? '<span class="sep"></span><button data-act="polish"><span>다듬기</span></button>' : ''}<span class="sep"></span><button data-act="pal" class="sa-more" aria-label="색 고르기" title="색 고르기"><i class="sa-pal"></i></button></div>`;
     pop.onclick = (e) => {
       const b = e.target.closest('button'); if (!b || !this.sel) return;
       if (b.dataset.act === 'pal') { this.selPop(true); return; }
@@ -1808,6 +1808,9 @@ export class Reader {
       } else if (b.dataset.act === 'copy') {
         this.copy(this.rangeCopy(this.sel.range));
         this.clearSel(); this.hidePop();
+      } else if (b.dataset.act === 'related') {
+        const text = this.rangeCopy(this.sel.range);
+        this.clearSel(); this.hidePop(); this.o.onRelated(text);
       } else if (b.dataset.act === 'polish' && this.o.onPolish) {   // (8차 계약: the passage to 다듬기, with the page it starts on)
         const range = this.sel.range, text = this.polishCopy(range), first = this.rangeParts(range)[0];
         const n = first ? first.p.n : this.current().page;
@@ -2440,13 +2443,14 @@ export class Reader {
     pop.classList.add('slim');
     pop.innerHTML = colours
       ? `<div class="pop-row pal">${list.map((c, i) => `<button data-c="${c}" class="${m.kind === 'ul' ? 'pl' : 'pd'} ${c === m.color ? 'on' : ''}" style="--c:${c}" aria-label="${names[i]}" title="${names[i]}"><i></i></button>`).join('')}</div>`
-      : `<div class="pop-row acts"><button data-act="pal"><i class="${m.kind === 'ul' ? 'sa-line' : 'sa-dot'}" style="--c:${m.color}"></i><span>색</span></button><span class="sep"></span><button data-act="swap"><span>${m.kind === 'ul' ? '형광펜으로' : '밑줄로'}</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button><span class="sep"></span><button data-act="del" class="danger"><span>지우기</span></button></div>`;
+      : `<div class="pop-row acts"><button data-act="pal"><i class="${m.kind === 'ul' ? 'sa-line' : 'sa-dot'}" style="--c:${m.color}"></i><span>색</span></button><span class="sep"></span><button data-act="swap"><span>${m.kind === 'ul' ? '형광펜으로' : '밑줄로'}</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button><span class="sep"></span><button data-act="related" aria-label="관련 자료 검색"><span>자료</span></button><span class="sep"></span><button data-act="del" class="danger"><span>지우기</span></button></div>`;
     pop.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.act === 'pal') { this.markPop(m, x, y, true); return; }
       if (b.dataset.c) this.setMark(m.id, { color: b.dataset.c });
       else if (b.dataset.act === 'swap') this.setMark(m.id, m.kind === 'ul' ? { kind: 'hl', color: this.hlColor } : { kind: 'ul', color: this.ulColor });
       else if (b.dataset.act === 'copy') this.copy(m.text);
+      else if (b.dataset.act === 'related') this.o.onRelated(m.text || '');
       else if (b.dataset.act === 'quote') this.copyQuote(m.text, m.p);
       else if (b.dataset.act === 'del') this.deleteMark(m.id);
       this.hidePop();

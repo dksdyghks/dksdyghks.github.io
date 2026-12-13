@@ -2284,3 +2284,15 @@ sup.rv-ref, .rv-sheet sup { font-size: .68em; line-height: 0; vertical-align: .5
   .src-guide button { font-size: 13px; padding-inline: 10px; }
   .pp-res .pp-kh { flex-wrap: wrap; gap: 4px 10px; }
 }
+
+.rel-sheet .law-find { margin: 4px 0 12px; }
+.rel-sheet .lf-ico { white-space: nowrap; width: auto; flex: none; padding-inline: 13px; }
+.rel-sheet .sec-h { margin: 18px 0 8px; }
+.rel-sheet .pp-row { width: 100%; text-align: left; }
+.rel-sheet .cs-wait { font-size: 13px; margin: 12px 0; }
+.rel-sheet .pp-scope { margin-bottom: 10px; }
+.rd-pop.slim .pop-row.acts { max-width: calc(100vw - 26px); overflow-x: auto; scrollbar-width: none; }
+.rd-pop.slim .acts > * { flex-shrink: 0; }
+@media (max-width: 470px) {
+ .rd-pop.slim .acts button { padding-inline: 6px; min-width: 38px; gap: 4px; font-size: 13px; }
+}
