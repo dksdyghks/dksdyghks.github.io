@@ -523,7 +523,10 @@ const PERSON = /^[가-힣]{2,5}$/;
 // as well; but the screen offers '…의 글에서 … 찾기' (hint) only for a word that does not read as a word (WORDLIKE: 정당법,
 // 기본권, 정치학, 선거), unless an answer has shown that it is someone's
 // (never a word of the law: 남용, 일탈, 처분, 재량 … — terms.isLegalTerm — are words, whatever surname they begin with)
-const NAMELIKE = (w) => /^[가-힣]{2,4}$/.test(w) && !terms.isLegalTerm(w) && (w.length === 4 ? /^(?:남궁|선우|독고|제갈|황보|사공|서문|동방|어금|망절)/.test(w) : naming.isSurnameStart(w));
+// Don't send ordinary research concepts as author probes. Known authors still
+// match through person() and named() when the catalogue confirms their name.
+const CONCEPT = /^(?:독립성|중립성|공정성|정당성|합법성|합헌성|위헌성|필요성|타당성|적법성|책임성|투명성|비례성|선거권|기본권|위헌|선거|공무원|공공성|정치적|법적|한계|개선|방안|연구|검토|판례|적용|해석|조사|분석|비교|보장|보호|침해|제한|원칙|제도|입법|개정|요건|효력|쟁점|문제|과제|관한|대한)$/;
+const NAMELIKE = (w) => !CONCEPT.test(w) && /^[가-힣]{2,4}$/.test(w) && !terms.isLegalTerm(w) && (w.length === 4 ? /^(?:남궁|선우|독고|제갈|황보|사공|서문|동방|어금|망절)/.test(w) : naming.isSurnameStart(w));
 const WORDLIKE = (w) => w.length === 2 || /[법론적의권률령칙학]$/.test(w);
 // the names the app knows for people's (the owner's, the shelf's authors): setPeople, from the screen
 const PEOPLE = new Set();
@@ -672,6 +675,7 @@ class View {
     // question's own papers above)
     const lib = this.srcs.filter((s) => s.base === 'nanet' && !rx(s) && !(s.opts && (s.opts.author || s.opts.probe)));
     if (!lib.length || lib.some((s) => s.state === 'busy' || s.state === 'idle')) return false;
+    const libOff = lib.every((s) => s.state === 'err');
     if (this.srcs.some((s) => s.opts && (s.opts.author || s.opts.probe) && (s.state === 'busy' || s.state === 'idle'))) return false;
     if (this.who && (!this.topic || this.f.pool.recs.some((r) => this.keep(r) && this.own(r)))) return false;
     // (a word that may be a name, nothing holding every word, and the name not asked about yet — '김대인 공법상 계약': the
@@ -682,8 +686,8 @@ class View {
     const qs = widerQuestions(this.f.q);
     if (!qs.nanet.length && !qs.singles.length && !qs.idx.length) return false;
     this.relaxed = 1;
-    this.later = qs.nanet.length ? qs.singles : [];
-    for (const q of qs.nanet.length ? qs.nanet : qs.singles) this.add('nanet:rx:' + q, 'nanet', { relax: true, rq: q, sort: 'rel' });
+    this.later = !libOff && qs.nanet.length ? qs.singles : [];
+    if (!libOff) for (const q of qs.nanet.length ? qs.nanet : qs.singles) this.add('nanet:rx:' + q, 'nanet', { relax: true, rq: q, sort: 'rel' });
     for (const q of qs.idx) this.add('idx:rx:' + q, 'idx', { relax: true, rq: q, sort: 'rel' });
     this.addedAt = Date.now();
     for (const s of this.srcs) if (s.state === 'idle') this.f.pull(s);
@@ -733,11 +737,16 @@ class View {
     const t0 = Date.now();
     const pend = () => this.srcs.filter((s) => s.state === 'busy').map((s) => s.p);
     for (;;) {
-      const until = Math.max(t0 + ms, this.addedAt ? Math.min(this.addedAt + 1200, t0 + ms + 1200) : 0), p = pend(), wait = until - Date.now();
+      const until = Math.min(t0 + cap, Math.max(t0 + ms, this.addedAt ? this.addedAt + ms : 0)), p = pend(), wait = until - Date.now();
       if (!p.length || wait <= 0) break;
       await Promise.race([Promise.allSettled(p), new Promise((ok) => setTimeout(ok, wait))]);
     }
-    while (!this.srcs.some((s) => s.state === 'ok') && pend().length) await Promise.race(pend().map((p) => p.then(() => 0, () => 0)));
+    // A late source still reaches the screen via Feed.tell; never block on a stalled endpoint.
+    while (!this.srcs.some((s) => s.state === 'ok') && pend().length) {
+      const left = cap - (Date.now() - t0);
+      if (left <= 0) return;
+      await Promise.race([...pend().map((p) => p.catch(() => {})), new Promise((ok) => setTimeout(ok, left))]);
+    }
     // the library (국회도서관, the source that holds every year) still answering while what came would not fill a page: a
     // little longer for it (up to `cap` in all) — a list of two rows drawn first reads as 'nothing found'
     const lib = () => this.srcs.filter((s) => s.base === 'nanet' && s.state === 'busy').map((s) => s.p);

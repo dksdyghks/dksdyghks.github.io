@@ -1659,9 +1659,17 @@ function syncFind() {
    abstract, contents and keywords, and the ways to its full text (국회전자도서관) and to other catalogues (RISS, 구글 학술검색). */
 const ppRows = new Map();   // the papers on screen, for their sheets
 const paperKey = () => [(S.pq || '').trim(), S.pjv || '', S.pj || '', S.ks || 'rel', S.pk ?? 'ARTICLE', S.ps || ''].join('|');
+function searchExamples(kind) {
+  const [label, help, words, attr] = {
+    papers: ['논문 찾기', '주제어나 저자명을 입력하세요. 제목을 누르면 초록과 원문 링크를 확인할 수 있습니다.', ['공직선거법', '영장주의', '적극행정'], 'pq'],
+    cases: ['판례 찾기', '사건번호로 결정을 열거나 조문으로 관련 판례를 찾아보세요.', ['2013헌다1', '공직선거법 제250조', '집회의 자유'], 'cq'],
+    law: ['법령 찾기', '법령명 뒤에 조문 번호를 붙이면 해당 조문으로 바로 이동합니다.', ['헌법 제11조', '공직선거법 제250조', '행정기본법'], 'lq']
+  }[kind];
+  return `<section class="src-guide" aria-label="${label} 예시"><strong>${label}</strong><p>${help}</p><div>${words.map((w) => `<button type="button" data-${attr}="${w}">${w}</button>`).join('')}</div></section>`;
+}
 function paperFrame(c) {
   if (c.querySelector(':scope > .pp-top')) return;
-  c.innerHTML = `<div class="law-top pp-top">${srcSwitch('papers')}<label class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><span class="lf-ico">${I.search}</span><input type="search" placeholder="제목 · 주제어 · 저자 · 학술지" enterkeyhint="search" autocomplete="off" aria-label="논문 찾기"></label></div><div class="law-body pp-body"></div>`;
+  c.innerHTML = `<div class="law-top pp-top">${srcSwitch('papers')}<div class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><input type="search" placeholder="제목 · 주제어 · 저자 · 학술지" enterkeyhint="search" autocomplete="off" aria-label="논문 찾기"><button class="lf-ico" type="button" aria-label="검색">검색</button></div></div><div class="law-body pp-body"></div>`;
   const inp = $('.law-find input', c);
   inp.value = S.pq || '';
   const ask = (how = 'push') => {
@@ -1676,7 +1684,15 @@ function paperFrame(c) {
     if (how === 'typing' && inp.value.trim() === (S.pq || '').trim() && !S.pjv) return;
     noteScroll(); S.pq = inp.value.trim(); S.pjv = ''; S.pj = ''; ppHow = how; renderPapers(c); ppHow = ''; nav(how);
   };
-  inp.addEventListener('input', () => { ppTyped = Date.now(); clearTimeout(S.pqT); S.pqT = setTimeout(() => ask('typing'), 500); });
+  $('.lf-ico', c).onclick = () => { if (!inp.value.trim()) { inp.focus(); return; } ask(); inp.blur(); };
+  let composing = false;
+  inp.addEventListener('compositionstart', () => { composing = true; clearTimeout(S.pqT); });
+  inp.addEventListener('compositionend', () => { composing = false; inp.dispatchEvent(new Event('input')); });
+  inp.addEventListener('input', (e) => {
+    ppTyped = Date.now(); clearTimeout(S.pqT);
+    if (composing || e.isComposing) return;
+    S.pqT = setTimeout(() => ask('typing'), inp.value.trim() ? 380 : 0);
+  });
   inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { inp.value = ''; ask('typing'); } if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(); inp.blur(); } });
   if (matchMedia('(hover: hover) and (pointer: fine)').matches && !S.pq) setTimeout(() => inp.focus(), 0);
   $('.nav-back', c).onclick = () => history.back();
@@ -1698,7 +1714,7 @@ async function renderPapers(cIn) {
   if (!q) {
     if (!live()) return;
     // (what the box searches, said once under it: every year, not only the recent KCI papers listed below)
-    c.innerHTML = `<div class="pp-home"><p class="pp-cap">모든 연도의 학술논문 · 학위논문 · 단행본에서 찾습니다</p><h2 class="sec-h">내 논문</h2><div class="law-ex"><button type="button" data-pq="${esc(research.ME)}"><span>${esc(research.ME)}</span><small>내가 쓴 글 · 연구자 정보</small></button></div>
+    c.innerHTML = `<div class="pp-home">${searchExamples('papers')}<h2 class="sec-h">내 논문</h2><div class="law-ex"><button type="button" data-pq="${esc(research.ME)}"><span>${esc(research.ME)}</span><small>내가 쓴 글 · 연구자 정보</small></button></div>
       <section class="pp-favs" hidden></section><section class="kci-new" hidden></section></div>`;
     favSec($('.pp-favs', c));   // (drawn now from this device's bookmarks: the KCI list under it comes later and never pushes it)
     store.del('kv', 'paperRecent').catch(() => {});
@@ -1716,8 +1732,8 @@ async function renderPapers(cIn) {
    보기'), and drawn, in order, only when that is tapped; the rest wait for 더 보기. Drawing each answer as it came would put
    the best papers first, but would move the rows one is reading or about to tap — and what is below the list with them;
    waiting for the slowest would leave the screen empty when one source is slow. The row of journals is made once too. */
-const PP_WAIT = 1500;    // how long the first drawing waits for the slower sources
-const PP_STAND = 1200;   // while typing, how long the words must stand after the last letter before the servers are asked
+const PP_WAIT = 410;    // how long the first drawing waits for the slower sources
+const PP_STAND = 620;   // while typing, how long the words must stand after the last letter before the servers are asked
 let ppHow = '';          // how the question was asked: 'push' (Enter), 'typing', or '' (going back, a sort, a journal …)
 let ppTyped = 0;         // when the last letter was typed in the box
 const PP_SORTS = [['rel', '관련도'], ['new', '최신'], ['cited', '피인용']];
@@ -1757,16 +1773,21 @@ async function paperResults(cIn, c, q, live) {
     for (;;) { const wait = ppTyped + PP_STAND - Date.now(); if (wait <= 0) break; await new Promise((ok) => setTimeout(ok, wait)); if (!live()) return; }
     const inp = $('.law-find input', cIn); if (inp && inp.value.trim() !== q) return;
   }
-  const [jl] = await Promise.all([kciq.journals().catch(() => []), kciHiddenReady().catch(() => {})]);
+  // A slow journal directory should not block all the other catalogues.
+  const directory = kciq.journals().catch(() => []);
+  const [jl] = await Promise.all([S.pj ? directory : Promise.race([directory, new Promise((ok) => setTimeout(() => ok([]), 240))]), kciHiddenReady().catch(() => {})]);
   if (!live()) return;
   pfind.setPeople(ppPeople());   // (a name among the words is taken for a person's when the app knows it for one)
   const f = pfind.feed(q, kind), v = pfind.view(f, sort, S.pj || '', jl);
   if (how === 'push' || how === 'typing') { v.reset(); if (!v.j) f.facet = null; }   // asked anew: drawn anew (going back shows it as it was left)
   v.start();
   fgUntil = Math.max(fgUntil, Date.now() + 4000);   // (the shelf's own lookups in the background wait while this is answered)
-  await v.settle(PP_WAIT);
+  await v.settle(PP_WAIT, 1, 850);
   // nothing holds every word ('김대인 공법상 계약'): is a word someone's name? if so, their papers on the rest, waited for too
-  if (live() && await v.probe() && live()) await v.settle(PP_WAIT);
+  if (live()) {
+    const probe = v.probe();
+    if (!v.shown.length && !v.avail(ppHidden).length && await Promise.race([probe, new Promise((ok) => setTimeout(() => ok(false), 320))]) && live()) await v.settle(220, 1, 440);
+  }
   if (live()) ppPaint(cIn, c, q, f, v, jl, live);
 }
 // the people this app knows by name: the owner, and the authors its shelf's papers are named by (저자_제목: 홍길동·김철수_…)
@@ -1793,6 +1814,17 @@ function ppJournalOf(jl) {
 // (a mouse can point at a journal's name in a row; on a touch screen the name is plain text, and the paper's sheet has the
 // button to the journal's list — a tap meant for the paper never lands on a name 15 px tall)
 const finePointer = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+function paperExcerpt(text, query) {
+  const words = String(query).split(/\s+/).filter((x) => x.length > 1).slice(0, 6);
+  const lower = text.toLowerCase();
+  const positions = words.map((w) => lower.indexOf(w.toLowerCase())).filter((i) => i >= 0);
+  const start = positions.length ? Math.max(0, Math.min(...positions) - 23) : 0;
+  const part = text.slice(start, start + 118);
+  const hit = positions.length ? Math.min(...positions) - start : -1;
+  const word = hit < 0 ? '' : words.find((w) => part.toLowerCase().startsWith(w.toLowerCase(), hit));
+  const html = !word ? esc(part) : esc(part.slice(0, hit)) + '<mark>' + esc(part.slice(hit, hit + word.length)) + '</mark>' + esc(part.slice(hit + word.length));
+  return (start ? '…' : '') + html + (text.length > start + 118 ? '…' : '');
+}
 function ppRow(r, shelf, jOf, kind) {
   const mine = shelf.get(papers.norm(papers.mainTitle(r.t)));
   const who = r.a.length > 3 ? r.a.slice(0, 3).join('·') + ' 외' : r.a.join('·');
@@ -1805,7 +1837,7 @@ function ppRow(r, shelf, jOf, kind) {
   // meant that KCI's record had come back)
   const grade = art ? pfind.gradeOf(r) : '', mag = art && pfind.venue(r) === 1;
   const badges = `${grade ? ` <em class="pp-kcib">${esc(grade)}</em>` : ''}${mag ? ' <em class="pp-mag">잡지</em>' : ''}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${r.open ? ' <em class="pp-open">원문 공개</em>' : ''}${r.c ? ` <em class="pp-cited">피인용 ${r.c}</em>` : ''}`;
-  const ab = r.ab ? `<span class="pp-ab">${esc(r.ab.length > 118 ? r.ab.slice(0, 117) + '…' : r.ab)}</span>` : '';
+  const ab = r.ab ? `<span class="pp-ab">${paperExcerpt(r.ab, S.pq)}</span>` : '';
   // (즐겨찾기 beside the row, worked out here: a row drawn again — repaint — keeps it as it stands)
   const fx = favX(r), fk = favOf(fx), key = fk || favKey(fx);
   return `<div class="kci-item${key ? '' : ' no-x'}" data-row="${r.n}"><button type="button" class="lrow pp-row" data-pr="${r.n}"><b>${esc(r.t)}${badges}</b>${r.reading ? `<span class="pp-read">${esc(r.reading)}</span>` : ''}<span>${meta}</span>${ab}</button>${key ? favBtn(key, !!fk) : ''}</div>`;
@@ -1821,7 +1853,8 @@ function ppScope(v, onScreen) {
   const wait = v.srcs.some((s) => s.state === 'busy');
   // ('국회도서관 · KCI · 모든 연도' reads as where the papers come from, then how far back; the recent index after them)
   const parts = [all.length ? all.join(' · ') + ' · 모든 연도' : '', recent ? 'KCI 최근 법학 논문' : ''].filter(Boolean);
-  if (!parts.length) return wait ? '찾는 중…' : '';
+  if (!parts.length) return wait ? '자료원 조회 중…' : '자료원에 연결하지 못했습니다';
+  if (recent && !wait && !['nanet', 'kci', 'so'].some(ok)) return 'KCI 최근 법학 논문만 검색됨 · 외부 자료원 연결 제한';
   return parts.join(' · ') + (wait ? ' · 더 찾는 중' : '');
 }
 // why a source is not in the answer, when it should be said: no internet, or 국회도서관's day used up or out of reach (a key
@@ -1936,7 +1969,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   const countText = () => { const k = v.count(ppHidden); return k.n ? (typeof v.countLine === 'function' ? v.countLine(ppHidden) : `${k.n.toLocaleString()}편${k.more ? ' 이상' : ''}`) : waiting() ? '' : '0편'; };
   const nameLine = () => { const nn = typeof v.nameNote === 'function' ? v.nameNote() : null; return nn ? `<p class="pp-split pp-nn">${esc(nn.text)} · <button type="button" class="law-eg" data-unsplit>${esc(nn.again)}</button></p>` : ''; };
   // (a person's papers are read newest first, a few pages at a time: while there are older ones, nothing found is not 'none')
-  const empty = () => (trouble ? trouble.text : v.who && v.topic ? (v.hasMore(ppHidden) ? `${v.who}의 최근 글 가운데에는 ‘${v.topic}’에 관한 글이 없습니다 · 예전 글은 아래에서 더 찾아 보세요`
+  const empty = () => (!v.srcs.some((s) => s.state === 'ok') && !waiting() ? '조회하지 못했습니다. 검색을 눌러 다시 시도하세요.' : trouble ? trouble.text : v.who && v.topic ? (v.hasMore(ppHidden) ? `${v.who}의 최근 글 가운데에는 ‘${v.topic}’에 관한 글이 없습니다 · 예전 글은 아래에서 더 찾아 보세요`
     : `${v.who}의 글 가운데 ‘${v.topic}’에 관한 글을 찾지 못했습니다 · 연구자 정보에서 모든 글을 볼 수 있습니다`)
     : v.srcs.some((s) => s.common) && !v.srcs.some((s) => s.total) ? '너무 흔한 낱말입니다 · 더 또렷한 말로 찾아 보세요' : '찾지 못했습니다 · 낱말을 줄이거나 다른 말로 찾아 보세요');
   // nothing found, and a word of the question could be a person's name not yet known for one: offered as that person's papers
@@ -1964,7 +1997,8 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   // the rest of the screen until it has a page of papers, so those come in above the fold instead of pushing it down. The
   // room is kept under a short final list until the next question: given back, it would pull up what is under it)
   const hold = () => {
-    if (!list.isConnected || !waiting() || list.querySelectorAll('.lrow').length >= pfind.PAGE) return;
+    if (!waiting()) { list.style.minHeight = ''; return; }
+    if (!list.isConnected || list.querySelectorAll('.lrow').length >= pfind.PAGE) return;
     const want = Math.round(innerHeight - list.getBoundingClientRect().top + 24);
     if (want > list.offsetHeight) list.style.minHeight = want + 'px';
   };
@@ -2836,7 +2870,7 @@ function lawFrame(c) {
   const have = (c._staged || []).find((t) => t.classList && t.classList.contains('law-top') && mine(t)) || tops.find((t) => mine(t) && !t.hidden);
   if (have) return { top: have, body: have.nextElementSibling, fresh: false };   // its own frame (논문 찾기's looks alike, and so does the other screen's: replaced)
   const hold = document.createElement('div');
-  hold.innerHTML = `<div class="law-top" data-mode="${mode}">${srcSwitch(mode)}<label class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><span class="lf-ico">${I.search}</span><input type="search" placeholder="${cs ? '사건번호 · 낱말 · 조문으로 판례 찾기' : '법령 이름 · 조문 (공직선거법 제93조)'}" enterkeyhint="search" autocomplete="off" aria-label="${cs ? '판례 찾기' : '법령 찾기'}" aria-autocomplete="list" aria-controls="law-sugg" aria-expanded="false"></label><div class="law-sugg" id="law-sugg" role="listbox" aria-label="법령 이름" hidden></div></div><div class="law-body"></div>`;
+  hold.innerHTML = `<div class="law-top" data-mode="${mode}">${srcSwitch(mode)}<div class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><input type="search" placeholder="${cs ? '사건번호 · 낱말 · 조문으로 판례 찾기' : '법령 이름 · 조문 (공직선거법 제93조)'}" enterkeyhint="search" autocomplete="off" aria-label="${cs ? '판례 찾기' : '법령 찾기'}" aria-autocomplete="list" aria-controls="law-sugg" aria-expanded="false"><button class="lf-ico" type="button" aria-label="검색">검색</button></div><div class="law-sugg" id="law-sugg" role="listbox" aria-label="법령 이름" hidden></div></div><div class="law-body"></div>`;
   const frame = { top: hold.firstElementChild, body: hold.lastElementChild, fresh: true };
   const inp = $('.law-find input', frame.top), sug = $('.law-sugg', frame.top);
   inp.value = lawQ();
@@ -2857,6 +2891,7 @@ function lawFrame(c) {
     if (other) { lawGo(v, other); return; }   // asked of the screen that does not answer it: to the one that does
     noteScroll(); setLawQ(v); renderLaw(c, how === 'push'); nav(how);
   };
+  $('.lf-ico', frame.top).onclick = () => { if (!inp.value.trim()) { inp.focus(); return; } ask(); inp.blur(); };
   let lawIme = false;   // (a syllable still being put together asks nothing: 선ㄱ is not a question)
   inp.addEventListener('compositionstart', () => { lawIme = true; });
   inp.addEventListener('compositionend', () => { lawIme = false; inp.dispatchEvent(new Event('input')); });
@@ -2886,7 +2921,7 @@ function lawFrame(c) {
   sug.addEventListener('pointerdown', (e) => e.preventDefault());
   sug.addEventListener('mousedown', (e) => e.preventDefault());   // the box keeps the focus (and a phone its keyboard) while a name is picked
   sug.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) pick(Number(b.dataset.i)); });
-  inp.addEventListener('input', (e) => { clearTimeout(S.sugT); S.sugT = setTimeout(suggest, 80); clearTimeout(S.qT); if ((e.isComposing || lawIme) && !imeWhole(inp.value)) return; S.qT = setTimeout(() => { if (lawIme && !imeWhole(inp.value)) return; ask('typing'); }, cs ? 1200 : 650); });
+  inp.addEventListener('input', (e) => { clearTimeout(S.sugT); S.sugT = setTimeout(suggest, 80); clearTimeout(S.qT); if ((e.isComposing || lawIme) && !imeWhole(inp.value)) return; S.qT = setTimeout(() => { if (lawIme && !imeWhole(inp.value)) return; ask('typing'); }, cs ? 720 : 460); });
   inp.addEventListener('blur', () => { clearTimeout(S.sugT); setTimeout(() => { if (document.activeElement !== inp) hide(); }, 150); });
   inp.addEventListener('keydown', (e) => {
     if (!sug.hidden && shown.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); at = e.key === 'ArrowDown' ? (at + 1 >= shown.length ? -1 : at + 1) : (at - 1 < -1 ? shown.length - 1 : at - 1); mark(); return; }
@@ -2949,6 +2984,7 @@ function lawHome(mine) {
   const mineRows = provisionRows(mine, chip);
   const fields = research.FIELDS.map((f) => lhRow(f.name, f.laws.map(([label, name]) => chip(name || label, label)).join(''))).join('');
   return `<div class="law-home">
+    ${searchExamples('law')}
     <div class="lw-watch">${watchRowHtml()}</div>
     ${mineRows ? `<h2 class="sec-h">내 연구 조문 · 조문 보기</h2><div class="lh">${mineRows}</div>` : ''}
     <h2 class="sec-h">내 연구 분야 법령</h2><div class="lh">${fields}</div>
@@ -2961,6 +2997,7 @@ function caseHome(mine) {
   const papers = mine && mine.cases.length ? lhRow('내 논문', mine.cases.map((x) => chip(`${x.court} ${x.no}`, `${x.court} ${x.no}`, x.work.length > 16 ? x.work.slice(0, 15) + '…' : x.work)).join('')) : '';
   const mineRows = provisionRows(mine, chip), cited = citedRowHtml();
   return `<div class="law-home">
+    ${searchExamples('cases')}
     ${papers || cited ? `<h2 class="sec-h">내 연구 판례</h2><div class="lh">${papers}${cited}</div>` : ''}
     ${mineRows ? `<h2 class="sec-h">내 연구 조문 · 이 조문의 판례 찾기</h2><div class="lh">${mineRows}</div>` : ''}
     ${recentRow(caseRecent, 'data-cq')}
@@ -2990,13 +3027,13 @@ async function renderLaw(cIn, force = false) {
   if (!q) {
     // the first screen: drawn at once from what is at hand (the recent asks are on this device; the owner's research list is
     // asked once and kept) — a moment's wait only the first time
-    const mine = await Promise.race([Promise.all([loadRecent(), research.mine()]).then((r) => r[1]), new Promise((ok) => setTimeout(() => ok(undefined), 1500))]);
+    const mine = await Promise.race([Promise.all([loadRecent(), research.mine()]).then((r) => r[1]), new Promise((ok) => setTimeout(() => ok(undefined), 320))]);
     laws.lawIndex();   // the names offered while typing, ready before the first letter
     if (!live() || c._want !== key) return;
     c.innerHTML = mode === 'cases' ? caseHome(mine || null) : lawHome(mine || null);
-    if (mode === 'cases') {   // 헌재 소식 (선고 일정 · 주요 결정 · 변론) at the top of 판례: shown once it has come (or 800 ms)
-      ccnews.mount($('.law-home', c));
-      await cnReady($('.law-home', c), nodes ? 800 : 0);
+    if (mode === 'cases') {   // 헌재 소식 (선고 일정 · 주요 결정 · 변론) at the top of 판례: shown once it has come (or 200 ms)
+      const home = $('.law-home', c); ccnews.mount(home); home.prepend(home.querySelector('.src-guide'));
+      await cnReady($('.law-home', c), nodes ? 200 : 0);
       if (!live() || c._want !== key) return;
     }
     show();
@@ -3004,7 +3041,7 @@ async function renderLaw(cIn, force = false) {
       if (!m || !live() || c._want !== key || !c.isConnected) return;
       const h = $('.law-home', c); if (!h) return;
       const fresh = el('div', '', mode === 'cases' ? caseHome(m) : lawHome(m)).firstElementChild;
-      const cn = h.querySelector(':scope > .cn'); if (cn) fresh.prepend(cn);
+      const cn = h.querySelector(':scope > .cn'); if (cn) fresh.querySelector('.src-guide').after(cn);
       keepAnchor($('.content'), () => h.replaceWith(fresh));
     });
     return;
@@ -4413,6 +4450,8 @@ function onContentClick(e) {
   if (il) { if (il.dataset.case) caseSheet(il.dataset.case); else if (il.dataset.court) courtSheet(il.dataset.court); else if (il.dataset.art) lawGo(il.dataset.art, 'law', oldOf(il)); return; }
   const ty = t.closest('[data-tly]'); if (ty) { tlGo(ty); return; }
   const cno = t.closest('[data-copy-no]'); if (cno) { copyText(cno.dataset.copyNo, cases.COPY_NO || '검색 창에 사건번호를 붙여 넣으세요'); return; }   // (and the link opens)
+  const example = t.closest('.src-guide [data-pq]');
+  if (example) { S.pj = ''; S.pjv = ''; S.pk = 'ARTICLE'; S.ks = 'rel'; paperGo(example.dataset.pq); return; }
   const pq = t.closest('[data-pq]'); if (pq) { paperGo(pq.dataset.pq); return; }
   const pw = t.closest('[data-who]'); if (pw) { researcherSheet(pw.dataset.who, pw.dataset.aid); return; }
   const pp = t.closest('[data-paper]'); if (pp) { const row = ppRows.get(pp.dataset.paper); if (row) paperSheet(row); return; }

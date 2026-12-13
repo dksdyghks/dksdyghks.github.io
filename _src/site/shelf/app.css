@@ -2257,3 +2257,30 @@ sup.rv-ref, .rv-sheet sup { font-size: .68em; line-height: 0; vertical-align: .5
   .row .pub-edit { margin-inline: -7px -4px; }
   .row .here:not(.on) { display: none; }
 }
+
+/* Material search: show a working query in each collection, before its feed. */
+.law-top .law-find { padding-right: 5px; gap: 6px; border-radius: 14px; border: 1px solid var(--rule); box-shadow: none; }
+.law-top .law-find:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb,var(--accent) 10%,transparent); }
+.law-find button.lf-ico { flex: none; align-items: center; justify-content: center; background: var(--navy); color: #fff; height: 40px; min-width: 58px; font-size: 14px; font-weight: 650; border-radius: 10px; }
+.src-guide { padding: 19px 20px; background: var(--card); border: 1px solid var(--rule); border-radius: 16px; margin: 12px 0 22px; }
+.src-guide strong { font-size: 17px; letter-spacing: -.03em; }
+.src-guide p { color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; margin: 5px 0 12px; }
+.src-guide > div { display: flex; flex-wrap: wrap; gap: 7px; }
+.src-guide button { color: var(--accent); font-weight: 600; font-size: 13.5px; background: var(--chip); border-radius: 9px; min-height: 39px; padding: 7px 12px; }
+.src-guide button:is(:hover,:focus-visible) { box-shadow: inset 0 0 0 1px var(--accent); }
+.pp-res .pp-klist { box-shadow: none; border: 1px solid var(--rule); }
+.pp-klist .kci-item .pp-row { padding-block: 17px; }
+.pp-klist .pp-row > b { font-size: 16px; line-height: 1.55; letter-spacing: -.022em; word-break: keep-all; overflow-wrap: anywhere; }
+.pp-klist .pp-row > span { line-height: 1.55; }
+.pp-klist .pp-row .pp-ab { margin-top: 7px; color: var(--ink-2); font-size: 14px; }
+.pp-ab mark { background: color-mix(in srgb,var(--gold) 42%,transparent); color: inherit; border-radius: 3px; }
+.pp-klist .pp-fav { align-self: flex-start; min-height: 48px; margin-top: 5px; }
+.pp-res .pp-scope { height: auto; white-space: normal; min-height: 18px; line-height: 1.5; }
+.pp-res .pp-scope .pp-src { white-space: normal; overflow-wrap: anywhere; }
+.pp-res .pp-kh .sec-h { white-space: normal; line-height: 1.45; }
+.pp-res .pp-sort { flex: none; }
+@media(max-width: 520px) {
+  .src-guide { padding: 15px; }
+  .src-guide button { font-size: 13px; padding-inline: 10px; }
+  .pp-res .pp-kh { flex-wrap: wrap; gap: 4px 10px; }
+}
