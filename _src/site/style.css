@@ -1740,3 +1740,45 @@ a, button, .photo { -webkit-tap-highlight-color: transparent; }
 @media screen { .h-en { color: #86672F; } }
 :root[data-theme="dark"] .h-en { color: color-mix(in srgb, var(--gilt) 80%, var(--ink)); }
 @media screen and (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .h-en { color: color-mix(in srgb, var(--gilt) 80%, var(--ink)); } }
+
+/* 12.13, the owner: "the scroll effects seem gone; something refined, with depth and detail, as fast as ever". The 12.11
+   effects had been cut to 4-6 px over a fifth of a second, too small to see. Still only titles, the first rows of a list and
+   the timelines move, once each (the owner was seasick when every row moved), all on transform and opacity (the
+   compositor's work, nothing laid out again), none when the visitor asks for less motion. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  :root { --rv-e: cubic-bezier(.16, 1, .3, 1); }
+  /* a title rises from a little lower and settles; its gold rule draws out after it */
+  .reveal .h-wrap.rv { transform: translateY(16px); transition: opacity .55s ease-out, transform .8s var(--rv-e); }
+  .reveal .h-wrap.rv .h::after { transition: scale .7s var(--rv-e) .18s; }
+  /* the first rows of a list follow one another up */
+  .reveal .rv-cas > li:nth-child(-n+4) { transform: translateY(14px); transition: opacity .5s ease-out, transform .75s var(--rv-e); }
+  .reveal .rv-cas > li:nth-child(2) { transition-delay: 70ms; }
+  .reveal .rv-cas > li:nth-child(3) { transition-delay: 140ms; }
+  .reveal .rv-cas > li:nth-child(4) { transition-delay: 210ms; }
+  .reveal .rv-cas.in > li:nth-child(n) { opacity: 1; transform: none; }   /* (as specific as the rule above, or the rows kept their 14 px) */
+  /* 학력·경력: the gold line draws down at a reading pace; each logo lifts in as the line passes it, with its shadow */
+  .reveal .rv-tl::before { transition: scale .9s cubic-bezier(.65, 0, .35, 1); }
+  .reveal .rv-tl > li .inst-logo { scale: .82; translate: 0 6px; transition: opacity .4s ease var(--d, 0s), scale .6s var(--rv-pop) var(--d, 0s), translate .6s var(--rv-e) var(--d, 0s); }
+  .reveal .rv-tl.in > li .inst-logo { translate: 0 0; }
+  /* the epigraph: the quotation mark comes first, its rule draws out, then the words */
+  .reveal .rv-epi .opening i { display: inline-block; opacity: 0; translate: 0 10px; transition: opacity .5s ease, translate .7s var(--rv-e); }
+  .reveal .rv-epi .opening::after, .reveal .rv-epi .opening::before { scale: 0 1; transform-origin: 0 50%; transition: scale .8s var(--rv-e) .15s; }
+  .reveal .rv-epi .opening::before { transform-origin: 100% 50%; }
+  .reveal .rv-epi blockquote .clause, .reveal .rv-epi figcaption { opacity: 0; translate: 0 10px; transition: opacity .7s ease .25s, translate .9s var(--rv-e) .25s; }
+  .reveal .rv-epi blockquote .clause + .clause { transition-delay: .4s; }
+  .reveal .rv-epi figcaption { transition-delay: .6s; }
+  .reveal .rv-epi.in .opening i, .reveal .rv-epi.in blockquote .clause, .reveal .rv-epi.in figcaption { opacity: 1; translate: 0 0; }
+  .reveal .rv-epi.in .opening::after, .reveal .rv-epi.in .opening::before { scale: 1 1; }
+  /* the letter: each paragraph rises a little as it fades in, one after the other */
+  .reveal .rv-wel > p { translate: 0 10px; transition: opacity 1s ease .35s, translate 1.1s var(--rv-e) .35s; }
+  .reveal .rv-wel > p + p { transition-delay: .55s; }
+  .reveal .rv-wel > p + p + p { transition-delay: .75s; }
+  .reveal .rv-wel.in > p { translate: 0 0; }
+  /* depth on leaving the top: the name and portrait lift away a little faster than the forest behind them sinks */
+  @supports (animation-timeline: view()) and (animation-range: exit 0% exit 100%) {
+    .hero-in { animation: hero-lift linear both; animation-timeline: --forest; animation-range: exit 0% exit 100%; }
+    @keyframes hero-lift { from { translate: 0 0; opacity: 1; } to { translate: 0 -28px; opacity: .25; } }
+  }
+}
+.reveal .rv.now .opening i, .reveal .rv.now .clause, .reveal .rv.now figcaption, .reveal .rv.now > p, .reveal .rv.now .opening::after, .reveal .rv.now .opening::before { transition: none !important; }
+@media print { .reveal .rv-epi *, .reveal .rv-wel > p { opacity: 1 !important; translate: none !important; } .reveal .rv-epi .opening::after, .reveal .rv-epi .opening::before { scale: 1 1 !important; } .hero-in { animation: none !important; } }

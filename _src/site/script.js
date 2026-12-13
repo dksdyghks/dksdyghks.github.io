@@ -237,11 +237,14 @@
     rv('.card:not([id$="education"]) > .h-wrap');
 
     rv('[id$="affiliation"] .rows', 'rv-tl');
+    rv('.edu', 'rv-tl');
+    rv('#en-welcome .epigraph', 'rv-epi');
+    rv('#en-welcome .welcome', 'rv-wel');
     rv('section:not([id$="affiliation"]) > ol.rows', 'rv-cas');
     rv('.courses', 'rv-crs');
     // (a link reached by the keyboard while its part has not yet come in: the part is shown at once, never focus on the unseen)
     document.addEventListener('focusin', function (e) { var r = e.target.closest && e.target.closest('.rv:not(.in)'); if (r) show(r, true); });
-    document.querySelectorAll('.rv-tl').forEach(function (l) { Array.prototype.forEach.call(l.children, function (li, i) { li.style.setProperty('--d', (Math.min(0.22, i * 0.045)).toFixed(2) + 's'); }); });
+    document.querySelectorAll('.rv-tl').forEach(function (l) { Array.prototype.forEach.call(l.children, function (li, i) { li.style.setProperty('--d', (Math.min(0.5, 0.12 + i * 0.12)).toFixed(2) + 's'); }); });
   }
   function showNow(el) {
     // (a jump from the menu: the section lands with what is on the screen already in place)
