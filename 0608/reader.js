@@ -2134,6 +2134,23 @@ export class Reader {
     // and the choosing would stop where it was — so that element itself is told too, until the finger lifts
     const guard = (e) => { if ((this.drag && (this.drag.mode === 'touchsel' || this.drag.mode === 'handle' || this.drag.mode === 'mark')) || [...e.changedTouches].some((t) => t.touchType === 'stylus')) e.preventDefault(); };
     s.addEventListener('touchstart', (e) => {
+      // A missing pen release must not block every subsequent finger. Only
+      // trust this signal when this browser previously reported the stylus
+      // and the sole live touch is now a new direct contact, never a palm
+      // resting alongside the pen. Recover the matching pointerdown too.
+      const penDrag = this.drag?.pointerType === 'pen' ? this.drag : null;
+      if (penDrag && penDrag.touchId != null) {
+        const finger = penDrag.nextFinger;
+        penDrag.nextFinger = null;
+        const first = e.changedTouches?.[0];
+        if (e.touches?.length === 1 && first?.touchType === 'direct' &&
+            e.touches[0].identifier === first.identifier && e.touches[0].touchType === 'direct') {
+          this.tapStart = null;
+          this.finishLift(penDrag);
+          if (finger && finger.target === e.target && Date.now() - finger.at < 400 &&
+              Math.hypot(first.clientX - finger.clientX, first.clientY - finger.clientY) <= 12) this.down(finger);
+        }
+      }
       // Touch.identifier and PointerEvent.pointerId are separate namespaces.
       // Pair only an unambiguous contact, never a palm arriving after the pen.
       const active = this.drag || this.press;
@@ -2145,11 +2162,17 @@ export class Reader {
       }
       const t = e.target, start = this.tapStart;
       if (!t || t === s || !t.addEventListener) return;
+      const bound = Array.from(e.changedTouches || [], touch => touch.identifier);
       const off = event => {
         // touchend on a detached handle or PDF span never reaches document.
         // Its identifier may already have been recycled for another contact.
+        // The same span can host a palm and a pen. Keep the pen's listener
+        // and scroll guard until that contact, too, has really ended.
+        if (bound.length && Array.from(event.touches || []).some(touch => bound.includes(touch.identifier))) return;
         if (!t.isConnected && !this.dead && this.tapStart === start) this.onTouchGone(event);
-        t.removeEventListener('touchmove', guard); t.removeEventListener('touchend', off); t.removeEventListener('touchcancel', off); };
+        if (!Array.from(event.touches || []).some(touch => touch.target === t)) t.removeEventListener('touchmove', guard);
+        t.removeEventListener('touchend', off); t.removeEventListener('touchcancel', off);
+      };
       t.addEventListener('touchmove', guard, { passive: false }); t.addEventListener('touchend', off); t.addEventListener('touchcancel', off);
     }, { passive: true });
     s.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.textLayer, .sel-h')) e.preventDefault(); });
@@ -2235,8 +2258,10 @@ export class Reader {
       this.up({ pointerId:d.pid, clientX:pt?.x ?? d.lastX ?? d.x, clientY:pt?.y ?? d.lastY ?? d.y,
         type:pt ? 'pointerup' : undefined, pointerType:d.pointerType, preventDefault() {} });
     };
+    const sameContact = (active, t) => t.identifier === active.touchId &&
+      (!t.touchType || (t.touchType === 'stylus') === (active.pointerType === 'pen'));
     const otherContact = (active, e) => active?.touchId != null && e.changedTouches?.length &&
-      !Array.from(e.changedTouches).some(t => t.identifier === active.touchId);
+      !Array.from(e.changedTouches).some(t => sameContact(active, t));
     this.onTouchGone = (e) => {
       if (this.dead) return;
       // (two fingers whose page's words were laid again mid-gesture: their touchend reaches no listener of the scroller, and
@@ -2247,7 +2272,7 @@ export class Reader {
       const d = this.drag, active = d || this.press;
       if (d?.lifted || d?.pointerType === 'mouse' || otherContact(active,e)) return;
       const last = Array.from(e.changedTouches || []).find(t => active?.touchId != null
-        ? t.identifier === active.touchId : d?.pointerType === 'pen' && t.touchType === 'stylus');
+        ? sameContact(active, t) : d?.pointerType === 'pen' && t.touchType === 'stylus');
       if (e.touches?.length && !last) return;
       this.endPress();
       if (!d) { this.loupeOff(); return; }
@@ -2363,7 +2388,21 @@ export class Reader {
     if (e.target.closest && e.target.closest('.rd-end')) return;
     if (e.button && e.button !== 0) return;
     if (this.drag?.lifted) this.finishLift(this.drag);
-    if (this.drag && this.drag.pointerType === 'pen' && e.pointerType !== 'pen') return;   // (a palm by the Pencil, 12.13)
+    if (this.drag?.pointerType === 'pen') {
+      if (e.pointerType !== 'pen') {
+        if (e.isPrimary && e.pointerType === 'touch' && this.drag.touchId != null) {
+          this.drag.nextFinger = { pointerType:'touch', isPrimary:true, pointerId:e.pointerId, at:Date.now(),
+            target:e.target, clientX:e.clientX, clientY:e.clientY, preventDefault() {} };
+        }
+        return;
+      }
+      if (e.isPrimary) {
+        // A new primary stroke confirms the previous one ended, even if the
+        // browser reused its pointer ID. Never join their two text ranges.
+        this.tapStart = null;
+        this.finishLift(this.drag);
+      }
+    }
     if (this.two && (e.pointerType === 'touch' || e.pointerType === 'pen') && e.isPrimary) this.twoEnd({ touches: [] });   // (no finger left down: its end went unheard)
     if (this.two || !e.isPrimary) return;
     // A fresh primary contact supersedes a missed lift. Never re-use a
@@ -2435,9 +2474,9 @@ export class Reader {
   queueMove(e) {
     const d = this.drag;
     if (d?.lifted) return;
-    // A hovering Pencil after a dropped release is no longer drawing. Do
-    // not extend its highlight to where it happens to be above the glass.
-    if (d && d.pid === e.pointerId && d.pointerType === 'pen' && e.pointerType === 'pen' && e.buttons === 0 && e.pressure === 0) {
+    // Hover after a dropped release is not part of the marked range.
+    if (d && d.pid === e.pointerId && d.pointerType === e.pointerType && e.buttons === 0 &&
+        (e.pointerType === 'mouse' || (e.pointerType === 'pen' && e.pressure === 0))) {
       this.tapStart = null;
       this.finishLift(d);
       return;

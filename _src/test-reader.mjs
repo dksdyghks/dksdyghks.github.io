@@ -378,3 +378,65 @@ test('a delayed touchend with a recycled identifier cannot finish a new drag',()
   span.isConnected=false;span.emit('touchend',{touches:[],changedTouches:[{...stylus,clientX:30}]});
   advance(450);pointer('up',55);idle();assert.deepEqual(saved,[30,55]);
 });
+
+test('a sole finger after a completely missed Pencil release starts selecting on that very contact',()=>{
+  const {r,s,span,pointer,saved,advance,idle}=fixture();
+  const pen={identifier:7,touchType:'stylus',clientX:5,clientY:50};
+  const finger={identifier:9,touchType:'direct',clientX:44,clientY:50};
+  pointer('down',5);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
+  pointer('move',18);pointer('move',32);
+  // No hover, no pointerup, no touchend and no lostpointercapture.
+  pointer('down',44,'touch',2);
+  s.emit('touchstart',{target:span,touches:[finger],changedTouches:[finger]});
+  advance(440);assert.deepEqual(saved,[32]);assert.ok(r.lp.on);assert.equal(r.drag.touchId,9);
+  pointer('up',54,'touch',2);idle();assert.equal(r.sel.b.offset,54);
+});
+
+test('a verified live stylus continues marking when the palm lands on the same text',()=>{
+  const {r,s,span,pointer,saved,advance,idle}=fixture();
+  const pen={identifier:7,touchType:'stylus',clientX:5,clientY:50};
+  const palm={identifier:11,touchType:'direct',clientX:44,clientY:50};
+  pointer('down',5);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
+  pointer('move',18);pointer('down',44,'touch',2);
+  s.emit('touchstart',{target:span,touches:[palm,pen],changedTouches:[palm]});
+  advance(480);assert.equal(r.drag?.mode,'mark');assert.deepEqual(saved,[]);assert.ok(!r.lp.on);
+  pointer('up',56);idle();assert.deepEqual(saved,[56]);
+});
+
+test('a new primary Pencil stroke keeps the prior missing lift separate, even with reused pointer IDs',()=>{
+  const {pointer,saved,advance,idle}=fixture();
+  pointer('down',5);pointer('move',20);pointer('move',32);
+  pointer('down',48);pointer('move',66);pointer('up',77);
+  advance(500);idle();assert.deepEqual(saved,[32,77]);
+});
+
+test('a lost mouse release does not drag a selection after the button is released',()=>{
+  const {pointer,r,s,advance,idle}=fixture();
+  pointer('down',7,'mouse');pointer('move',20,'mouse');pointer('move',33,'mouse');
+  s.emit('pointermove',{pointerType:'mouse',pointerId:1,clientX:84,clientY:50,buttons:0,pressure:0});
+  advance(55);idle();assert.equal(r.sel.b.offset,33);
+});
+
+test('lifting a palm from the same text cannot remove the detached stylus release listener',()=>{
+  const {s,span,pointer,saved,advance,idle}=fixture();
+  const pen={identifier:4,touchType:'stylus',clientX:8,clientY:50};
+  const palm={identifier:6,touchType:'direct',clientX:11,clientY:50};
+  pointer('down',8);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
+  pointer('move',22);pointer('down',11,'touch',2);
+  s.emit('touchstart',{target:span,touches:[pen,palm],changedTouches:[palm]});
+  span.emit('touchend',{touches:[pen],changedTouches:[palm]});
+  span.isConnected=false;
+  span.emit('touchend',{touches:[],changedTouches:[{...pen,clientX:45}]});
+  advance(55);idle();assert.deepEqual(saved,[45]);
+});
+test('a recycled touch ID cannot let a delayed pen lift end the current finger selection',()=>{
+  const {r,s,span,document,pointer,saved,advance,idle}=fixture();
+  const pen={identifier:1,touchType:'stylus',clientX:5,clientY:50},finger={identifier:1,touchType:'direct',clientX:43,clientY:50};
+  pointer('down',5);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
+  pointer('move',22);pointer('up',26);
+  pointer('down',43,'touch',3);s.emit('touchstart',{target:span,touches:[finger],changedTouches:[finger]});
+  advance(445);assert.ok(r.lp.on);
+  document.emit('touchend',{touches:[finger],changedTouches:[{...pen,clientX:26}]});
+  advance(50);assert.ok(r.lp.on);
+  pointer('up',55,'touch',3);idle();assert.equal(r.sel.b.offset,55);assert.deepEqual(saved,[26]);
+});
