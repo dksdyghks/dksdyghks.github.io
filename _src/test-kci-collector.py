@@ -4,6 +4,7 @@ from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent / 'site' / 'shelf' / '_tools'))
 import kci_oai as o
+from kci_index import case_refs
 def page(i=1,token='',total=1):
     return f'''<OAI-PMH xmlns="urn:test"><ListRecords><record><header><identifier>oai:kci.go.kr:ARTI/{i}</identifier>
     <datestamp>2026-12-01</datestamp></header><metadata><a:article xmlns:a="urn:law" article-id="ART12345678{i}">
@@ -17,6 +18,10 @@ class TestKCI(unittest.TestCase):
             ret=o.day('2026-12-01',time.time())
             if len(pages)>1:self.assertEqual(ask.call_args_list[1].args[0]['resumptionToken'],'a&b')
             return ret
+    def test_references_touching_dates(self):
+        self.assertEqual(list(case_refs('대법원 2026년 2월 20일자 2024모730 결정 및 2026년 2월 26일 선고 2025 도4422 판결')),['2024모730','2025도4422'])
+        self.assertEqual(list(case_refs('2013년 12월 18일 2013다202120, 2013년 3월 28일2011두13729')),['2013다202120','2011두13729'])
+        self.assertEqual(list(case_refs('2020년 12월 12일 １２３４５헌마５, １２헌마１２３４５６７８')),[])
     def test_complete(self):
         a=self.read(page(1,'a&amp;b',2),page(2,'',2))
         self.assertEqual([x['id'] for x in a],['ART123456781','ART123456782'])

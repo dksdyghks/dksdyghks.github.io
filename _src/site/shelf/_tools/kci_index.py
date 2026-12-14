@@ -28,6 +28,18 @@ STOP_FRAC, STOP_FLOOR = 0.5, 64   # a piece in half the papers or more (and at l
 LETTERS = re.compile(r'[^0-9A-Za-zㄱ-ㆎ가-힣㐀-䶿一-鿿豈-﫿]+')
 
 
+# Do not consume the next year while skipping an adjacent date, e.g.
+# '20일자 2024모730 결정' or '26일 선고 2025 도4422 판결'.
+CASE_REF = re.compile(r'(?<!\d)(?=((?:\d{4}|\d{2})\s*[가-힣](?:\s*[가-힣]){0,2}\s*\d{1,7})(?!\d))')
+
+
+def case_refs(value):
+    for match in CASE_REF.finditer(unicodedata.normalize('NFKC', value)):
+        key = re.sub(r'\s+', '', match.group(1))
+        if not re.match(r'\d+(?:[년월일조항호쪽제]|대와제)', key):
+            yield key
+
+
 def hash_of(s, n):   # the same as precq.js / kciq.js
     h = 0
     for ch in s:
@@ -184,7 +196,7 @@ def main(src, dst, commit=''):
                 key = (ji,issue['v'],issue['i'],issue['y'])
                 if groups.get(key)==set(ids) and all(num(papers[k].get('m'))==num(issue['m']) for k in ids):
                     checked['|'.join(map(str,key))] = [issue['sere'],issue['vol'],len(ids)]
-    digest = hashlib.sha256(json.dumps([docs,checked,2], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+    digest = hashlib.sha256(json.dumps([docs,checked,3], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
     meta = dict(v='law-' + digest, n=len(docs), shards=SHARDS, block=BLOCK,
                 journals=journals, ymMin=min(yms) if yms else 0, ymMax=max(yms) if yms else 0, stop=stop,
                 built=datetime.date.today().isoformat(), src=commit)
@@ -211,14 +223,9 @@ def main(src, dst, commit=''):
     # A case number cannot be represented by letter bigrams. Build exact
     # references with the document IDs of this release, ordered by date.
     refs = collections.defaultdict(list)
-    case = re.compile(r'(?<!\d)(\d{4}|\d{2})\s*([가-힣](?:\s*[가-힣]){0,2})\s*(\d{1,7})(?!\d)')
     for i, doc in enumerate(docs):
         for k in ('t','ab'):
-            value = unicodedata.normalize('NFKC',doc.get(k,''))
-            for match in case.finditer(value):
-                key = re.sub(r'\s+', '', match.group())
-                if re.match(r'\d+(?:[년월일조항호쪽제]|대와제)',key):
-                    continue
+            for key in case_refs(doc.get(k,'')):
                 if not refs[key] or refs[key][-1][0] != i:
                     refs[key].append([i, int(k=='ab')])
     put('refs', dict(refs))

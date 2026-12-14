@@ -10,7 +10,7 @@
 // yet, or refused) is simply left out (api.js remembers it).
 import * as api from './api.js?v=dc59c9b759';
 import * as papers from './papers.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=9f5326c716';
+import * as kciq from './kciq.js?v=77d0902beb';
 import * as naming from './naming.js?v=dc59c9b759';
 import * as terms from './terms.js?v=dc59c9b759';
 

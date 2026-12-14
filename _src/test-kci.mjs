@@ -77,6 +77,9 @@ for (const room of ['1502','0608']) {
     const a=await search('2020헌마1743'),b=await search('２０２０ 헌 마 １７４３');
     assert.ok(a.total>0);assert.deepEqual(b.rows,a.rows);
     assert.equal((await search('2020헌마17430')).total,0);
+    for(const [num,id] of [['2024모730','ART003395286'],['2025 도4422','ART003395286'],['2013다202120','ART002073488'],['2011두13729','ART002073488']]){
+      assert.ok((await search(num)).rows.some(row=>row.id===id),num);
+    }
     const refs=JSON.parse(read('../1502/kciq/fast/refs.json')).data;
     assert.ok(!Object.keys(refs).some(k=>/^\d+(?:년|조|월|일)/.test(k)));
   });
@@ -191,4 +194,64 @@ for (const room of ['1502','0608']) {
     network=true;api=load();idx=await api.kciIndex();
     assert.equal((await api.kciMonth(month,idx)).length,one.length);assert.equal(hits,2);
   });
+}
+
+import * as cases from './site/shelf/cases.js';
+import * as laws from './site/shelf/laws.js';
+for(const room of ['1502','0608']){
+ const app=read('../'+room+'/app.js');
+ const pick=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b,app.indexOf(a)));
+ const render=Function('cases','laws',pick('const unbidi','const safeHref')+pick('function paperCaseText','const paperOrigins')+';return paperCaseText')(cases,laws);
+ test(room+' paper detail links complete decisions and court citations without modifying the text',()=>{
+   const title='김나루 & <연구> (２０２３ 헌라 ５) 및 대법원 2022. 5. 13. 선고 2017도3884 판결';
+   const linked=render(title);
+   assert.match(linked,/data-paper-ref="2023헌라5" data-judicial="case"/);
+   assert.match(linked,/data-paper-ref="2017도3884" data-judicial="court"/);
+   assert.equal(linked.replace(/<[^>]+>/g,''),title.replace('&','&amp;').replace('<연구>','&lt;연구&gt;'));
+   assert.match(render('부산고등법원 2019나53658 판결'),/data-paper-ref="부산고등법원 2019나53658"/);
+   assert.equal((render('2020헌마1743·1744 결정').match(/data-paper-ref/g)||[]).length,1);
+   for (const bad of ['12020헌마1743','2020헌마17435','2020헌마0','대법원 2199도1111 판결','법원 12017도3884 판결','대법원 2020도12345678 판결','제2024호 3쪽','2026. 5. 31.']) {
+     assert.equal(render(bad),bad);
+   }
+   assert.ok(records.some(r=>r.id==='ART003326842' && render(r.t).includes('data-paper-ref="2023헌라5"')));
+   assert.match(app,/p\.innerHTML = paperCaseText\(r.ab\)/);
+   assert.ok(app.includes('paperCaseText(abs)'));
+ });
+ test(room+' every linked number can retrieve its source paper from the fast index',()=>{
+   const ids=JSON.parse(read('../1502/kciq/fast/articles.json')).data;
+   const refs=JSON.parse(read('../1502/kciq/fast/refs.json')).data;
+   let checked=0;
+   for (const r of records) for (const value of [r.t,r.ab]) {
+     for(const m of render(value).matchAll(/data-paper-ref="([^"]+)"/g)){
+       const no=m[1].split(' ').pop();
+       assert.ok(refs[no]?.some(([ix])=>ids[r.id]===ix),r.id+' '+no);
+       checked++;
+     }
+   }
+   assert.ok(checked>=200);
+ });
+ test(room+' paper navigation keeps a bounded return path with no text in history or URLs',()=>{
+   let trigger, calls=[],history={state:{nav:{kind:'papers'},sheet:true},replaceState(r){this.state=r;}};
+   let n=0;
+   const wire=Function('S','rid','history','caseSheet','courtSheet','reopenSheet',pick('const paperOrigins','const kciRequests')+';return {wirePaperCases,paperOrigins,returnFromCitation}')({},()=>String(++n),history,(...a)=>calls.push(a),(...a)=>calls.push(a),r=>{calls.push(r);return true});
+   const box={addEventListener:(_,fn)=>trigger=fn,scrollTop:320,isConnected:true};
+   wire.wirePaperCases(box,()=> 'private article metadata');
+   const click=()=>trigger({target:{closest:()=>({dataset:{paperRef:'2023헌라5',judicial:'case'}})},stopPropagation(){}});
+   assert.equal(calls.length,0);click();
+   assert.deepEqual(calls[0],['2023헌라5',[{kind:'paper',key:'1',scroll:320}]]);
+   assert.equal(JSON.stringify(history.state).includes('private'),false);
+   wire.returnFromCitation(calls[0][1],()=>assert.fail());
+   assert.equal(calls[1].scroll,320);
+   for(let i=0;i<10;i++)click();
+   assert.equal(wire.paperOrigins.size,8);
+   assert.equal(wire.paperOrigins.has('1'),false);
+   box.isConnected=false;click();assert.equal(n,11);
+ });
+ test(room+' preloaded reader and search modules have exactly the URLs imported by this build',()=>{
+    const head=read('../'+room+'/index.html');
+    for(const name of ['pfind','store','reader']) {
+      const url=head.split('href="'+name+'.js?v=')[1].split('"')[0];
+      assert.ok(app.includes('./'+name+'.js?v='+url+"'"));
+    }
+ });
 }

@@ -2,10 +2,10 @@
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import * as api from './api.js?v=dc59c9b759';
-import * as store from './store.js?v=9f5326c716';
+import * as store from './store.js?v=77d0902beb';
 import * as pdfkit from './pdfkit.js?v=dc59c9b759';
 import * as A from './analyze.js?v=dc59c9b759';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=9f5326c716';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=77d0902beb';
 import * as naming from './naming.js?v=dc59c9b759';
 import * as cases from './cases.js?v=dc59c9b759';
 import * as laws from './laws.js?v=dc59c9b759';
@@ -17,8 +17,8 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=9f5326c716';
-import * as pfind from './pfind.js?v=9f5326c716';
+import * as kciq from './kciq.js?v=77d0902beb';
+import * as pfind from './pfind.js?v=77d0902beb';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
 import * as write from './write.js?v=dc59c9b759';
@@ -2948,6 +2948,53 @@ function kwHtml(list) {
   const chips = (xs) => xs.map((k) => `<button type="button" data-kw="${esc(k)}">${esc(k)}</button>`).join('');
   return `<div class="cs-sec"><h4>주제어</h4>${ko.length ? `<div class="law-ex pp-kw">${chips(ko.slice(0, 18))}</div>` : ''}${other.length ? `<div class="law-ex pp-kw pp-kw-x" lang="${/[äöüßÄÖÜ]/.test(other.join('')) ? 'de' : 'en'}">${chips(other.slice(0, 12))}</div>` : ''}</div>`;
 }
+// Only explicit case numbers in public bibliographic records. Never make a request
+// on detection. Match an equal-length digit copy so a link keeps the printed spelling.
+function paperCaseText(value) {
+  const raw=unbidi(value), t=raw.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
+  if (!/\d{2}/.test(t)) return esc(raw);
+  const courtText=t.replace(/(\d)일(?=(?:19|20)\d{2}[가-힣]{1,3}\d)/g,'$1 ');
+  const refs=[...cases.scanCases(t).map(r=>({...r,kind:'case',target:r.no})),
+    ...laws.scanCourtCases(courtText).map(r=>({...r,kind:'court',target:r.ref}))].sort((a,b)=>a.i-b.i);
+  let out='',end=0;
+  for (const r of refs) {
+    const i=r.i, stop=i+r.len, digits=t.slice(i,stop).replace(/\s/g,'');
+    // An unqualified continuation number might be a page or year. Never
+    // turn a substring of a longer number into a different case.
+    if (i<end || /\d/.test(t[i-1]||'') || /\d/.test(t[stop]||'') ||
+        !/^\d{2,4}[가-힣]{1,3}\d+$/.test(digits) || /[가-힣]0/.test(digits)) continue;
+    if (r.kind==='court') {
+      const year=Number(/^\d+/.exec(digits)[0]);
+      if (year>new Date().getFullYear() && !(year>=4281 && year<=4294)) continue;
+    }
+    const label=(r.kind==='case'?'헌법재판소 결정 ':'법원 판례 ')+r.target+' 보기';
+    out+=esc(raw.slice(end,i))+'<span class="case-ln" role="button" tabindex="0" data-paper-ref="'+esc(r.target)+'" data-judicial="'+r.kind+'" aria-label="'+esc(label)+'">'+esc(raw.slice(i,stop))+'</span>';
+    end=stop;
+  }
+  return out+esc(raw.slice(end));
+}
+// Keep a short memory-only return path. No article title, abstract or callbacks
+// in the address or history. A normal back swipe and the arrow use the same place.
+const paperOrigins=new Map();
+function wirePaperCases(box, restore) {
+  box.addEventListener('click',e=>{
+    const t=e.target.closest('[data-paper-ref]');
+    if (!t || !box.isConnected) return;
+    e.stopPropagation();
+    const key=rid(14), from={kind:'paper',key,scroll:box.scrollTop}, st=history.state;
+    paperOrigins.set(key,restore);
+    if (paperOrigins.size>8) paperOrigins.delete(paperOrigins.keys().next().value);
+    if (!S.readerId && st?.nav && st.sheet) history.replaceState({...st,rec:from},'');
+    if (t.dataset.judicial==='case') caseSheet(t.dataset.paperRef,[from]);
+    else courtSheet(t.dataset.paperRef,[from]);
+  });
+}
+function returnFromCitation(trail, fallback) {
+  const last=trail[trail.length-1];
+  if (last && typeof last==='object' && last.kind) {
+    if (!reopenSheet({...last,trail:trail.slice(0,-1)})) closeSheet();
+  } else fallback();
+}
 const kciRequests = new Map();
 async function supplementKci(x) {
   if (x.o) {
@@ -2974,15 +3021,16 @@ function kciSheet(x, back) {
   const j = kciJn(x), pub = kciPub(x), fx = favXk(x), fk = favKey(fx);
   // (each author with where they are, as KCI gave it; only when KCI gave none so tied does the list of affiliations stand apart)
   const affOf = x.affOf || {}, tied = (x.a || []).some((a) => affOf[a]);
-  const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${esc(x.t)}</h2></div><div class="cs-body">
+  const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${paperCaseText(x.t)}</h2></div><div class="cs-body">
     ${(x.a || []).length ? `<div class="pp-by">${x.a.map((a) => `<button type="button" class="pp-au" data-pq="${esc(a)}" title="${esc(a)}의 글 찾기">${esc(a)}${affOf[a] ? ` <small class="pp-aff">${esc(affOf[a])}</small>` : ''}</button>`).join('')}</div>` : ''}
     <p class="pp-meta">${j ? `<button type="button" class="pp-jn cs-jn" data-jn="${esc(j)}" data-jp="${esc(pub)}">${esc(j)}</button>` : ''}${esc([kciIssue(x), pub, kciWhen(x), kciPg(x), x.c ? `피인용 ${x.c}` : ''].filter(Boolean).join(' · '))}</p>
-    ${x.ab ? `<div class="cs-sec cs-abs"><h4>초록</h4><p class="cs-ab">${esc(x.ab)}</p></div>` : '<div class="cs-sec cs-abs" hidden><h4>초록</h4><p class="cs-ab"></p></div>'}
+    ${x.ab ? `<div class="cs-sec cs-abs"><h4>초록</h4><p class="cs-ab">${paperCaseText(x.ab)}</p></div>` : '<div class="cs-sec cs-abs" hidden><h4>초록</h4><p class="cs-ab"></p></div>'}
     <div class="cs-aff"${!tied && x.affs && x.affs.length ? '' : ' hidden'}>${esc((x.affs || []).join(' · '))}</div>
     ${kwHtml(x.kw)}
     <div class="cs-sec cs-src"><h4>원문</h4><div class="cs-get-at"><p class="cs-probe">책장에 바로 넣을 수 있는 공개 PDF를 찾는 중…</p></div><div class="cs-links">${paperSources(x).map((s) => `<a class="cs-link" href="${safeHref(s.url)}" target="_blank" rel="noopener">${esc(s.label)}${s.note ? ` <em>${esc(s.note)}</em>` : ''}</a>`).join('')}</div><p class="cs-search">찾아보기 ${paperSearches(x).map(([t, u]) => `<a href="${safeHref(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(' · ')}</p></div>
   </div><div class="row-btns"><button type="button" class="btn ghost cs-copy">인용 복사</button>${fk ? favBtn(favOf(fx) || fk, !!favOf(fx), ' btn ghost pp-favb', '<span>즐겨찾기</span>') : ''}</div>`);
   box.classList.add('case-sheet', 'paper-sheet');
+  wirePaperCases(box,()=>kciSheet(x,back));
   $('.cs-copy', box).onclick = () => copyText(kciCite(x));
   const fb = $('.pp-favb', box); if (fb) fb.onclick = () => favPress(fb, fx);
   // the button that puts the original on the shelf comes only once the server has found it open and checked that it is a PDF
@@ -3021,7 +3069,7 @@ function kciSheet(x, back) {
   // the whole record from KCI: the full abstract and the authors' affiliations replace the stored start
   supplementKci(x).then((r) => {
     if (!r || !box.isConnected) return;
-    if (r.ab && r.ab.length > (x.ab || '').length) { const a = $('.cs-abs', box), p = $('.cs-ab', box); a.hidden = false; p.textContent = r.ab; x.ab = r.ab; }
+    if (r.ab && r.ab.length > (x.ab || '').length) { const a = $('.cs-abs', box), p = $('.cs-ab', box); a.hidden = false; p.innerHTML = paperCaseText(r.ab); x.ab = r.ab; }
     if (r.affs && r.affs.length && !tied) { const af = $('.cs-aff', box); af.hidden = false; af.textContent = r.affs.join(' · '); }
     if (r.kw?.length && !x.kw?.length) {
       x.kw = r.kw;
@@ -3078,13 +3126,13 @@ function paperSheet(row, back, fx = favXn(row)) {
     if (so && so.page) links.push(['ScienceON', so.page]);
     const co = p.kind ? (typeof papers.citeOf === 'function' ? papers.citeOf(p, so) : { text: papers.cite(p, so), partial: false }) : null, cite = co ? co.text : '';
     // (the title as the lists and the citation write it: ' :부제' as ' - 부제 -')
-    h.textContent = typeof papers.tidyTitle === 'function' ? papers.tidyTitle(p.title) : p.title;
+    h.innerHTML = paperCaseText(typeof papers.tidyTitle === 'function' ? papers.tidyTitle(p.title) : p.title);
     body.innerHTML = `${p.reading ? `<p class="pp-read">${esc(p.reading)}</p>` : ''}
       ${p.authors.length ? `<div class="pp-by">${p.authors.map((a, i) => `<button type="button" class="pp-au" data-author="${esc(a)}" data-aid="${esc((p.ids || {})[a] || '')}" data-aff="${esc(((p.affOf || {})[a]) || (p.authors.length === 1 && p.affs && p.affs[0]) || '')}" title="${esc(a)} 연구자 정보">${esc(a)}</button>`).join('')}</div>` : ''}
       <p class="pp-meta">${esc([where, p.when || p.year, pagesT].filter(Boolean).join(' · '))}</p>
       ${p.advisor ? `<p class="pp-meta">지도교수 ${esc(p.advisor)}</p>` : ''}
       ${mine ? `<p class="pp-here">내 책장에 있습니다 <button type="button" class="btn ghost small" data-open-file="${mine.id}">열기</button></p>` : ''}
-      ${abs ? `<div class="cs-sec"><h4>초록</h4><p>${esc(abs)}</p></div>` : ''}
+      ${abs ? `<div class="cs-sec"><h4>초록</h4><p>${paperCaseText(abs)}</p></div>` : ''}
       ${p.toc ? `<details class="cs-fold"><summary>목차</summary><p>${esc(p.toc)}</p></details>` : ''}
       ${kwHtml(p.keywords)}
       ${cite ? `<div class="cs-sec pp-cite"><h4>인용</h4><p>${esc(cite)}</p>${co.partial && !wait ? '<p class="law-note pp-partial">권호 미상 · 원문에서 권·호를 확인한 뒤 쓰세요</p>' : ''}<button type="button" class="btn ghost small" data-cite>인용 복사</button></div>` : ''}
@@ -3098,6 +3146,7 @@ function paperSheet(row, back, fx = favXn(row)) {
     if (d.kind !== 'ARTICLE') return;
     papers.extra(d).then((x) => { so = x; draw(d, false); }, () => draw(d, false));   // 권호·쪽·DOI (ScienceON, Crossref), 초록·원문 (ScienceON)
   });
+  wirePaperCases(box,()=>paperSheet(shown,back,fx));
   const again = () => paperSheet(row, back, fx);
   box.addEventListener('click', (e) => {
     if (e.target.closest('.cs-back')) { back(); return; }
@@ -4659,7 +4708,9 @@ function courtSheet(no, trail = []) {
     appendShelfCites(box, bare, '내 책장에서 이 판결을 인용한 곳', '이 판결을');
     aboutSec(box, bare);
   }, (e) => { if (box.isConnected) missing(lawErr(e)); });
-  sheetLinks(box, (to) => courtSheet(to, [...trail, no]), no, chainBack(() => courtSheet(trail[trail.length - 1], trail.slice(0, -1))));
+  sheetLinks(box, (to) => courtSheet(to, [...trail, no]), no,
+    chainBack(() => returnFromCitation(trail,()=>courtSheet(trail[trail.length-1],trail.slice(0,-1)))),
+    (to)=>caseSheet(to,[...trail,{kind:'court',no}]));
 }
 // a 행정규칙 or 자치법규 in full (rules.js: 법제처's text from the public mirror, checked to be this one); one the mirror has no
 // file for, or not reached, says so, with its page at 국가법령정보센터 one tap away. Its citations link as a judgment's do
@@ -4679,11 +4730,11 @@ function ruleSheet(t, r) {
 // links inside a decision or judgment: another decision or judgment opens in the sheet; an article, in 법령
 // the ‹ in the head of a sheet reached from another (a place of its own in the history): the history's own back
 const chainBack = (fn) => () => { const st = history.state; if (!S.readerId && st && st.sheet && st.chain) history.back(); else fn(); };
-function sheetLinks(box, again, self, back) {
+function sheetLinks(box, again, self, back, decision) {
   box.addEventListener('click', (e) => {
     const cn = e.target.closest('[data-copy-no]'); if (cn) { copyText(cn.dataset.copyNo, cases.COPY_NO || '검색 창에 사건번호를 붙여 넣으세요'); return; }   // (and the link opens)
-    const ln = e.target.closest('[data-case]'); if (ln) { if (ln.dataset.case !== self) caseSheet(ln.dataset.case); return; }
-    const lc = e.target.closest('[data-court]'); if (lc) { if (lc.dataset.court !== self) courtSheet(lc.dataset.court); return; }
+    const ln = e.target.closest('[data-case]'); if (ln) { if (ln.dataset.case !== self) (decision || caseSheet)(ln.dataset.case); return; }
+    const lc = e.target.closest('[data-court]'); if (lc) { if (lc.dataset.court !== self) (again || courtSheet)(lc.dataset.court); return; }
     const la = e.target.closest('[data-art]'); if (la) { leaveSheet(); lawGo(la.dataset.art, 'law', oldOf(la)); return; }
     if (back && e.target.closest('.cs-back')) back();
   });
@@ -4771,9 +4822,9 @@ function caseSheet(no, trail = [], hint = {}) {
     const ho = e.target.closest('[data-holding]'); if (ho) { holdingSheet(ho.dataset.holding, ho.dataset.title, ho.dataset.q); return; }   // (its holdings, when the decision is missing)
     const ln = e.target.closest('[data-case]');
     if (ln) { if (ln.dataset.case !== no) caseSheet(ln.dataset.case, [...trail, no], hintOf(ln)); return; }
-    const lc = e.target.closest('[data-court]'); if (lc) { courtSheet(lc.dataset.court); return; }
+    const lc = e.target.closest('[data-court]'); if (lc) { courtSheet(lc.dataset.court,[...trail,{kind:'case',no,hint}]); return; }
     const la = e.target.closest('[data-art]'); if (la) { leaveSheet(); lawGo(la.dataset.art, 'law', oldOf(la)); return; }
-    if (e.target.closest('.cs-back')) chainBack(() => caseSheet(trail[trail.length - 1], trail.slice(0, -1)))();
+    if (e.target.closest('.cs-back')) chainBack(() => returnFromCitation(trail,()=>caseSheet(trail[trail.length-1],trail.slice(0,-1))))();
   });
 }
 /* ---------- 별표 ----------
@@ -5854,7 +5905,7 @@ function onPop(e) {
   try { if (open) open.click(); else closeSheet(); } finally { sheetQuiet = false; }
   document.querySelectorAll('.menu-wrap').forEach((m) => m.remove());
   // a place a sheet had that cannot be made again (a menu's question, settings …): passed over, never an empty stop
-  if (st.sheet && !st.rec) { sheetBack = true; history.back(); return; }
+  if (st.sheet && (!st.rec || (st.rec.kind==='paper' && !paperOrigins.has(st.rec.key)))) { sheetBack = true; history.back(); return; }
   if (!sameNav(st.nav, navNow())) applyNav(st);
   else { closeRail(); paintBack(); }   // back from a sheet: the screen under it stays as it was
   if (st.sheet && st.rec) reopenSheet(st.rec);   // a decision's sheet, where it was left
@@ -7477,7 +7528,7 @@ function leaveSheet() {
   closeSheet(true); sheetFrom = null;
 }
 function reopenSheet(rec) {
-  const go = { case: () => caseSheet(rec.no, rec.trail || [], rec.hint || {}), court: () => courtSheet(rec.no, rec.trail || []), holding: () => holdingSheet(rec.seq, rec.title, rec.q || '', rec.trail || []), rule: () => rec.row && ruleSheet(rec.t, rec.row) }[rec.kind];
+  const go = { paper: paperOrigins.get(rec.key), case: () => caseSheet(rec.no, rec.trail || [], rec.hint || {}), court: () => courtSheet(rec.no, rec.trail || []), holding: () => holdingSheet(rec.seq, rec.title, rec.q || '', rec.trail || []), rule: () => rec.row && ruleSheet(rec.t, rec.row) }[rec.kind];
   if (!go) return false;
   go();
   const box = document.querySelector('.sheet-wrap .sheet'), y = rec.scroll || 0;
