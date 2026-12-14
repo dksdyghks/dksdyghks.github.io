@@ -83,7 +83,9 @@ function kciRecord(x) {
 // { total, rows } — rows shaped like the KCI index's (id, journal, publisher, y, m, v, i, fp, lp, open, c, doi, a, t, ab) and
 // more (affs, url, grade, kw, raw). An answer that says why it has no records (resultMsg) is a refusal, never "nothing found".
 export function kciParse(xml) {
-  const s = String(xml || '');
+  // KCI can prefix the XML vocabulary. Leave CDATA untouched.
+  const s = String(xml || '').replace(/<!\[CDATA\[[\s\S]*?\]\]>|(<\/?)[\w.-]+:(?=[\w.-]+)/g,
+    (all, tag) => tag || all).replace(/\bxml:lang(?=\s*=)/g,'lang');
   const out = (el1(s, ['outputData']) || { inner: s }).inner;
   const recs = els(out, 'record');
   const res = el1(out, ['result']);
@@ -895,28 +897,47 @@ export const narsForLaw = (name, opts) => import('./nars.js').then((m) => m.forL
    (t, a, journal, y, m, v, i, fp, lp, kci, doi, url, srcs …), at most 20; shelf(rec) → true marks a paper on the shelf
    (onShelf), those first, then the newest. Never rejects: [] when nothing is found, offline, or a source refuses. */
 const about = new Map();
-const caseRe = (no) => { const m = /^(\d{2,4})([가-힣]{1,3})(\d{1,7})$/.exec(no); return m ? new RegExp(`(?<!\\d)${m[1]}\\s*${m[2].split('').join('\\s*')}\\s*${m[3]}(?!\\d)`) : null; };
-export function aboutCase(no, { shelf = null } = {}) {
-  const key = String(no || '').replace(/\s+/g, '');
-  if (!key) return Promise.resolve([]);
+const caseRe = (no) => { const m = /^(\d{2,4})([가-힣]{1,3})(\d{1,7})$/.exec(no); return m ? new RegExp(`(?:^|[^0-9])${m[1]}\\s*${m[2].split('').join('\\s*')}\\s*${m[3]}(?!\\d)`) : null; };
+// Only a public docket number goes to the catalogues. Verify the digits
+// again on the returned title/abstract to exclude neighbouring case numbers.
+export async function caseResults(no, { shelf = null } = {}) {
+  const key = String(no || '').normalize('NFKC').replace(/\s+/g, '');
+  const re = caseRe(key);
+  if (!re) return {rows:[],failed:0,limited:true};
   if (!about.has(key)) {
     const p = (async () => {
+      const sources = [ASK.idx, ASK.kci, ASK.nanet, ASK.so];
+      const opt = {kind:'ARTICLE', sort:'rel'};
+      const replies = await Promise.allSettled(sources.map(async fn => {
+        let timer;
+        const timeout = new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('catalogue timeout')),5000);});
+        try { return await Promise.race([fn(key,opt,1),timeout]); }
+        finally { clearTimeout(timer); }
+      }));
       const pool = new Pool();
-      let seq = 0;
-      const re = caseRe(key);
-      const [lib, idx] = await Promise.all([
-        papers.search(key, { kind: 'ARTICLE', page: 1 }).catch(() => null),
-        re ? kciq.rowsHolding((x) => re.test(x.t) || re.test(x.ab)).catch(() => []) : Promise.resolve([]),
-      ]);
-      for (const x of idx || []) pool.add(fromIdx(x), seq++);
-      for (const x of (lib && lib.rows) || []) pool.add(fromNanet(x), seq++);
-      return pool.recs.filter((x) => x.t);
-    })().catch(() => []);
+      let seq=0, failed=0, limited=false;
+      for (const reply of replies) {
+        if (reply.status !== 'fulfilled') { failed++; continue; }
+        const {rows,total} = reply.value;
+        if (total > rows.length) limited=true;
+        for (const row of rows) {
+          if (re.test(row.t) || re.test(row.ab)) pool.add(row,seq++);
+        }
+      }
+      return {rows:pool.recs.filter(x=>x.t), failed, limited};
+    })();
     about.set(key, p);
-    p.then((rows) => { if (!rows.length) about.delete(key); });   // (none: asked again the next time, the source may answer then)
+    const drop = () => { if (about.get(key)===p) about.delete(key); };
+    p.then(result=>{if (result.failed || !result.rows.length) drop();},drop);
+    while (about.size>40) about.delete(about.keys().next().value);
   }
-  return about.get(key).then((rows) => rows.map((x) => ({ ...x, onShelf: !!(shelf && safe(() => shelf(x))) }))
-    .sort((a, b) => Number(b.onShelf) - Number(a.onShelf) || ym(b) - ym(a)).slice(0, 20));
+  const result=await about.get(key);
+  const rows=result.rows.map(x=>({...x,onShelf:!!(shelf && safe(()=>shelf(x)))}))
+    .sort((a,b)=>Number(b.onShelf)-Number(a.onShelf)||ym(b)-ym(a));
+  return {...result,rows:rows.slice(0,20),limited:result.limited || rows.length>20};
+}
+export function aboutCase(no,opt) {
+  return caseResults(no,opt).then(x=>x.rows,()=>[]);
 }
 const safe = (fn) => { try { return fn(); } catch (e) { return false; } };
 

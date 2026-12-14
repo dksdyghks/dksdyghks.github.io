@@ -115,13 +115,25 @@ def ask(params, tries=3):
     return None
 
 
+def list_page(d, token):
+    if not token:
+        return ask({'verb': 'ListRecords', 'metadataPrefix': 'oai_kci', 'set': 'ARTI', 'from': d, 'until': d})
+    # KCI's published continuation example includes set=ARTI. Some OAI
+    # implementations require the token alone, so permit that on badArgument.
+    params = {'verb': 'ListRecords', 'resumptionToken': token}
+    xml = ask({**params, 'set':'ARTI'})
+    if xml and re.search(r'''<(?:(?:[\w.-]+):)?error\b[^>]*code=['"]badArgument['"]''', xml):
+        return ask(params)
+    return xml
+
+
 def day(d, started):
     """Only advance a date after a complete, non-repeating OAI list."""
     got, seen, tokens, token, expected = {}, set(), set(), None, None
     while True:
         if time.time() - started > BUDGET:
             return None
-        xml = ask({'verb': 'ListRecords', 'resumptionToken': token} if token else {'verb': 'ListRecords', 'metadataPrefix': 'oai_kci', 'set': 'ARTI', 'from': d, 'until': d})
+        xml = list_page(d, token)
         if not xml:
             return None
         try:
@@ -149,10 +161,13 @@ def day(d, started):
             got[item['id']] = item
         t = next(iter(nodes(lists[0], 'resumptionToken')), None)
         if t is not None and t.get('completeListSize', '').isdigit():
-            expected = int(t.get('completeListSize'))
+            size = int(t.get('completeListSize'))
+            if expected is not None and size != expected:
+                return None
+            expected = size
         token = text(t) if t is not None else ''
         if not token:
-            if expected and len(seen) != expected:
+            if expected is not None and len(seen) != expected:
                 return None
             return list(got.values())
         if token in tokens:
@@ -221,9 +236,24 @@ def go_back(dst):
     if d < goal:
         print('done: gathered back to', first)
         return
+    os.makedirs(os.path.join(dst, 'law'),exist_ok=True)
     started, got, days, total = time.time(), [], 0, 0
     def save():
-        archive(dst, got, back=state.get('back'))
+        # Backfill runs from newest to oldest. An older revision cannot
+        # overwrite a paper or move it back to its previous issue.
+        if got:
+            seen = set()
+            for name in os.listdir(os.path.join(dst, 'law')):
+                if re.fullmatch(r'\d{4}-\d{2}\.json',name):
+                    seen.update(x['id'] for x in load_json(os.path.join(dst, 'law',name)))
+            fresh = []
+            for row in got:
+                if row['id'] not in seen:
+                    fresh.append(row)
+                    seen.add(row['id'])
+        else:
+            fresh = []
+        archive(dst, fresh, back=state.get('back'))
         with open(state_f, 'w', encoding='utf-8') as fh:
             json.dump(state, fh)
     while d >= goal:
@@ -259,19 +289,43 @@ def main(dst, *, seconds=None):
         return
     state.setdefault('first', start.isoformat())
     started, got, days = time.time(), [], 0
-    d = start
+    # Keep a contiguous watermark. If a day cannot be read, collect later
+    # dates independently and keep their receipts until the gap is repaired.
+    # No duplicate polling for successful dates on the next scheduled run.
+    done = {d for d in state.get('covered', []) if start.isoformat() <= d <= last.isoformat()}
+    d, failed = start, 0
     if seconds is not None:
         started -= max(0, BUDGET-seconds)
-    while d <= last and days < MAX_DAYS:
-        recs = day(d.isoformat(), started)
-        if recs is None:
-            print('stopped at', d, '(not answered, or out of time)')
-            break
-        got += recs
-        state['through'] = d.isoformat()
-        print(d, len(recs), 'law papers')
+    tried = 0
+    while d <= last and tried < MAX_DAYS and time.time() - started <= BUDGET:
+        key = d.isoformat()
         d += datetime.timedelta(days=1)
+        if key in done:
+            continue
+        tried += 1
+        recs = day(key, started)
+        if recs is None:
+            print('incomplete, will retry', key)
+            failed += 1
+            if failed >= 2:
+                break
+            continue
+        failed = 0
+        got += recs
+        done.add(key)
+        print(key, len(recs), 'law papers')
         days += 1
+    while start.isoformat() in done:
+        state['through'] = start.isoformat()
+        done.remove(state['through'])
+        start += datetime.timedelta(days=1)
+    if done:
+        state['covered'] = sorted(done)
+    else:
+        state.pop('covered', None)
+    # Old repairs must not replace a more recent change to the same ID.
+    recent = {r['id']:r for r in have}
+    got = [r for r in got if r['id'] not in recent or recent[r['id']].get('d','') <= r.get('d','')]
     archive(dst, got, through=state.get('through'))
     keep_from = (today - datetime.timedelta(days=KEEP_DAYS)).isoformat()
     by = {r['id']: r for r in have if r.get('d', '') >= keep_from}

@@ -2,10 +2,10 @@
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import * as api from './api.js?v=617055b587';
-import * as store from './store.js?v=07e671117b';
+import * as store from './store.js?v=9e54f57ac2';
 import * as pdfkit from './pdfkit.js?v=617055b587';
 import * as A from './analyze.js?v=617055b587';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=07e671117b';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=9e54f57ac2';
 import * as naming from './naming.js?v=617055b587';
 import * as cases from './cases.js?v=617055b587';
 import * as laws from './laws.js?v=617055b587';
@@ -17,8 +17,8 @@ import * as kci from './kci.js?v=617055b587';
 import * as moleg from './moleg.js?v=617055b587';
 import * as rules from './rules.js?v=617055b587';
 import * as precq from './precq.js?v=617055b587';
-import * as kciq from './kciq.js?v=07e671117b';
-import * as pfind from './pfind.js?v=07e671117b';
+import * as kciq from './kciq.js?v=9e54f57ac2';
+import * as pfind from './pfind.js?v=9e54f57ac2';
 import * as ccnews from './ccnews.js?v=617055b587';
 import * as verify from './verify.js?v=617055b587';
 import * as write from './write.js?v=617055b587';
@@ -1737,9 +1737,60 @@ function searchExamples(kind) {
   }[kind];
   return `<section class="src-guide" aria-label="${label} 예시"><strong>${label}</strong><p>${help}</p><div>${words.map((w) => `<button type="button" data-${attr}="${w}">${w}</button>`).join('')}</div></section>`;
 }
+// Treat only an exact article ID, KCI download filename or KCI URL as
+// an identifier. Never pass query strings from a pasted address to libraries.
+function paperId(input) {
+  const q=String(input||'').trim();
+  const m=/^(?:ART(\d{9})|KCI_FI(\d{9})(?:\.pdf)?)$/i.exec(q);
+  if (m) return 'ART'+(m[1]||m[2]);
+  try {
+    const url=new URL(q);
+    if (!/^https?:$/.test(url.protocol) || !/^(?:www\.)?kci\.go\.kr$/i.test(url.hostname)) return '';
+    const id=url.searchParams.get('sereArticleSearchBean.artiId') || url.searchParams.get('artiId');
+    return /^ART\d{9}$/i.test(id) ? id.toUpperCase() : '';
+  } catch { return ''; }
+}
+async function exactPaper(c,id,live) {
+  c.dataset.kq='';
+  c.innerHTML='<section class="pp-res"><p class="none" role="status">KCI 논문 확인 중…</p></section>';
+  const box=$('.pp-res',c);
+  const current=()=>live() && box.isConnected;
+  let row=await kciq.article(id).catch(()=>null), failed=false;
+  if (!current()) return;
+  if (!row) {
+    await kciExtraReady();
+    for (const rows of kciExtras.extra.values()) {
+      row=rows.find(x=>x.id===id);
+      if (row) break;
+    }
+  }
+  if (!row && current()) {
+    try {
+      const saved=await store.get('kv','kci:lookup:'+id).catch(()=>null);
+      if (saved?.row?.id===id && Date.now()-saved.at<7*86400000) row=saved.row;
+      else {
+        const result=pfind.kciParse(await api.kciSearch({id},{mark:false}));
+        row=result.rows.find(r=>r.id===id);
+        if (result.total && !row) failed=true;
+        if (row) {
+          const {raw,...brief}=row;
+          store.put('kv','kci:lookup:'+id,{at:Date.now(),row:brief}).catch(()=>{});
+        }
+      }
+    } catch { failed=true; }
+  }
+  if (!current()) return;
+  const msg=failed ? 'KCI에서 논문 정보를 확인하지 못했습니다.' : '해당 번호로 등록된 논문을 찾지 못했습니다.';
+  box.innerHTML='<div class="list-h"><h2 class="sec-h">KCI · '+esc(id)+'</h2></div><div class="list law-list">'+
+    (row ? kciRow(row,shelfTitles(),{snip:true}) : '<p class="none" role="status">'+msg+'</p>'+
+      (failed ? '<button type="button" class="more">다시 조회</button>' : '') +
+      '<a class="more" href="https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId='+encodeURIComponent(id)+'" target="_blank" rel="noopener">KCI에서 확인 ↗</a>')+'</div>';
+  const retry=$('button.more',box);
+  if (retry) retry.onclick=()=>{ if (current()) exactPaper(c,id,live); };
+}
 function paperFrame(c) {
   if (c.querySelector(':scope > .pp-top')) return;
-  c.innerHTML = `<div class="law-top pp-top">${srcSwitch('papers')}<div class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><input type="search" placeholder="제목 · 주제어 · 저자 · 학술지" enterkeyhint="search" autocomplete="off" aria-label="논문 찾기"><button class="lf-ico" type="button" aria-label="검색">검색</button></div></div><div class="law-body pp-body"></div>`;
+  c.innerHTML = `<div class="law-top pp-top">${srcSwitch('papers')}<div class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><input type="search" placeholder="제목 · 저자 · 사건번호 · KCI 링크" enterkeyhint="search" autocomplete="off" aria-label="논문 찾기"><button class="lf-ico" type="button" aria-label="검색">검색</button></div></div><div class="law-body pp-body"></div>`;
   const inp = $('.law-find input', c);
   inp.value = S.pq || '';
   const ask = (how = 'push') => {
@@ -1752,7 +1803,9 @@ function paperFrame(c) {
     // (typing that leaves the question as it is on screen — a space after it, a letter typed and taken back — asks nothing
     // and leaves the list as it is: it is not drawn again in another order)
     if (how === 'typing' && inp.value.trim() === (S.pq || '').trim() && !S.pjv) return;
-    noteScroll(); S.pq = inp.value.trim(); S.pjv = ''; S.pj = ''; ppHow = how; renderPapers(c); ppHow = ''; nav(how);
+    const art = paperId(inp.value);
+    if (art && inp.value.trim() !== art) inp.value = art;
+    noteScroll(); S.pq = art || inp.value.trim(); S.pjv = ''; S.pj = ''; ppHow = how; renderPapers(c); ppHow = ''; nav(how);
   };
   $('.lf-ico', c).onclick = () => { if (!inp.value.trim()) { inp.focus(); return; } ask(); inp.blur(); };
   let composing = false;
@@ -1789,6 +1842,13 @@ async function renderPapers(cIn) {
     favSec($('.pp-favs', c));   // (drawn now from this device's bookmarks: the KCI list under it comes later and never pushes it)
     store.del('kv', 'paperRecent').catch(() => {});
     kciNewSec($('.kci-new', c), live);
+    return;
+  }
+  const art=paperId(q);
+  if (art) return exactPaper(c,art,live);
+  if (/^https?:\/\//i.test(q)) {
+    c.dataset.kq='';
+    c.innerHTML='<p class="none">KCI 논문 주소 또는 논문 제목으로 검색해 주세요.</p>';
     return;
   }
   // the words are looked for everywhere at once: 국회도서관, KCI, ScienceON and this device's KCI index, as one list
@@ -1843,9 +1903,10 @@ async function paperResults(cIn, c, q, live) {
     for (;;) { const wait = ppTyped + PP_STAND - Date.now(); if (wait <= 0) break; await new Promise((ok) => setTimeout(ok, wait)); if (!live()) return; }
     const inp = $('.law-find input', cIn); if (inp && inp.value.trim() !== q) return;
   }
-  // A slow journal directory should not block all the other catalogues.
+  // Start direct searches as soon as device preferences are ready.
   const directory = kciq.journals().catch(() => []);
-  const [jl] = await Promise.all([S.pj ? directory : Promise.race([directory, new Promise((ok) => setTimeout(() => ok([]), 240))]), kciHiddenReady().catch(() => {}), kciExtraReady()]);
+  kciHiddenReady().catch(()=>{});
+  const [jl] = await Promise.all([S.pj ? directory : Promise.race([directory, new Promise((ok) => setTimeout(() => ok([]), 120))]), KH.local, kciExtraReady()]);
   if (!live()) return;
   pfind.setPeople(ppPeople());   // (a name among the words is taken for a person's when the app knows it for one)
   const f = pfind.feed(q, kind), v = pfind.view(f, sort, S.pj || '', jl);
@@ -2238,20 +2299,39 @@ function ppGroupLine(v, g, lab) {
 const kciJournalUrl = (name) => `https://www.kci.go.kr/kciportal/po/search/poTotalSearList.kci?sereArticleSearchBean.keyword=${encodeURIComponent(name)}`;
 async function journalView(c, live) {
   const [name, pub] = String(S.pjv).split('\u0001');
+  const journalKey=S.pjv;
+  const direct=kci.journalOf(name,pub).catch(()=>null);
   await kciq.ready();
+  if (!live()) return;
   if (!c.querySelector('.pp-jv')) c.innerHTML = `<section class="pp-jv"><div class="list-h pp-jvh"><h2 class="sec-h">${esc(name)}${pub ? ` <span class="sec-n">${esc(pub)}</span>` : ''}</h2></div><p class="law-note pp-jcov">&nbsp;</p><div class="list law-list kci-list pp-jlist"><p class="none">불러오는 중…</p></div></section>`;
   const list = $('.pp-jlist', c), cov = $('.pp-jcov', c);
-  const iss = typeof kciq.issues === 'function' ? await kciq.issues(S.pjv).catch(() => null) : null;
+  const iss = typeof kciq.issues === 'function' ? await kciq.issues(journalKey).catch(() => null) : null;
+  if (!live()) return;
   const byKey = new Map(((iss && iss.issues) || []).map((g, i) => [g.key, { ...g, i }]));
   const keyOf = (x) => (typeof kciq.issueKey === 'function' ? kciq.issueKey(x) : [x.v || '', x.i || '', x.y || ''].join('|'));
   const headOf = (g, x) => [g ? kciIssue({ journal: name, v: g.vol, i: g.no }) : kciIssue({ ...x, journal: name }), g ? g.date : kciWhen(x), g && g.n ? `${g.n}편` : ''].filter(Boolean).join(' · ') || '권호 미상';
-  const kciLink = `<a href="${kciJournalUrl(name)}" target="_blank" rel="noopener">KCI에서 보기</a>`;
+  let address=kciJournalUrl(name);
+  direct.then(j=>{
+    if (j && /^(?:SER)?\d{6,12}$/.test(j.s)) address='https://www.kci.go.kr/kciportal/po/search/poArtiSearList.kci?sereId='+encodeURIComponent(j.s);
+    if (live()) for (const link of c.querySelectorAll('a.pp-kcilink')) link.href=address;
+  });
+  const link = () => `<a class="pp-kcilink" href="${esc(address)}" target="_blank" rel="noopener">KCI에서 보기</a>`;
   let page = 1, busy = false, lastKey = null;
   const seenKeys = new Set();
   const draw = async (append) => {
-    const r = await kciq.search('', { sort: 'new', journal: S.pjv, page, size: 24 }).catch(() => null);
+    const next=append?page+1:1;
+    const r = await kciq.search('', { sort: 'new', journal: journalKey, page:next, size:24 }).catch(() => null);
     if (!live() || !list.isConnected) return;
-    if (!r) { if (!append) { list.innerHTML = '<p class="none">불러오지 못했습니다</p>'; setText(cov, ''); } return; }
+    if (!r) {
+      if (!append) { list.innerHTML = '<p class="none">목록을 불러오지 못했습니다</p>'; cov.innerHTML=link(); }
+      let retry=list.querySelector('button.more');
+      if (!retry) { retry=el('button','more'); retry.type='button'; list.appendChild(retry); }
+      retry.textContent='다시 불러오기';
+      retry.onclick=async()=>{ if(busy || !live())return; busy=true;try{ await draw(append); }finally{busy=false;} };
+      return;
+    }
+    page=next;
+    const kciLink=link();
     if (!append) {
       list.innerHTML = '';
       if (!$('.pp-jvh .sec-cnt', c)) $('.pp-jvh', c).insertAdjacentHTML('beforeend', `<span class="sec-cnt">${r.total.toLocaleString()}편</span>`);
@@ -2267,17 +2347,18 @@ async function journalView(c, live) {
         const g = byKey.get(k), pg = lastKey != null ? byKey.get(lastKey) : null;
         // (the issue before it in the list is not the one before it in the journal: the issues between are not here)
         if (pg && pg.gapAfter && g && g.i === pg.i + 1) html += `<p class="none pp-gap">이 사이 호는 아직 모으지 못했습니다 · ${kciLink}</p>`;
-        html += `<div class="kci-month pp-iss" data-iss="${esc(k)}">${esc(headOf(g, x))}</div>`;
+        html += `<div class="kci-month pp-iss" data-iss="${esc(k)}">${esc(headOf(g, x))}${g?.kciUrl ? ' · <a href="'+esc(g.kciUrl)+'" target="_blank" rel="noopener" aria-label="'+esc(name+' '+headOf(g,x)+' KCI 목차 확인')+'">KCI 목차 대조 완료 ↗</a>' : ''}</div>`;
         seenKeys.add(k);
       }
       lastKey = k;
       html += kciRow(x, shelf, { snip: false, jtap: false });
     }
     list.insertAdjacentHTML('beforeend', html);
+    if (!r.total) list.innerHTML='<p class="none">아직 이 학술지에서 수집한 논문이 없습니다</p>';
     const shown = list.querySelectorAll('.lrow').length;
     if (shown < r.total && r.rows.length) {
       list.insertAdjacentHTML('beforeend', `<button type="button" class="more">더 보기 · ${shown.toLocaleString()} / ${r.total.toLocaleString()}</button>`);
-      list.lastElementChild.onclick = async (e) => { if (busy) return; busy = true; e.currentTarget.textContent = '불러오는 중…'; page++; await draw(true); busy = false; };
+      list.lastElementChild.onclick = async (e) => { if (busy) return; busy = true; e.currentTarget.textContent = '불러오는 중…'; try { await draw(true); } finally { busy=false; } };
     }
   };
   await draw(false);
@@ -2308,17 +2389,16 @@ const monthName = (key) => (key.endsWith('-00') ? `${key.slice(0, 4)}년` : `${k
 
 /* the KCI papers set aside (관심 없음): kept on this device at once and with the server, so every device leaves them out —
    { ART…: { at, on } }, set aside or brought back, the newest word wins */
-const KH = { map: {}, q: {}, t: 0, ready: null, at: 0 };
+const KH = { map: {}, q: {}, t: 0, ready: null, local: null, at: 0 };
 function kciHiddenReady() {   // (asked of the server again when the list is drawn ten minutes or more after the last time)
   if (KH.ready && Date.now() - KH.at < 10 * 60e3) return KH.ready;
-  const first = !KH.ready;
   KH.at = Date.now();
   return (KH.ready = (async () => {
-    if (first) {
+    await (KH.local ||= (async()=>{
       KH.map = (await store.get('kv', 'kciHidden').catch(() => null)) || {};
       KH.q = (await store.get('kv', 'kciHiddenQ').catch(() => null)) || {};
       for (const [k, v] of Object.entries(KH.q)) if (!KH.map[k] || v.at >= KH.map[k].at) KH.map[k] = v;   // (a word not sent yet)
-    }
+    })());
     if (navigator.onLine) {
       try { const r = await Promise.race([api.getPrefs(), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 2500))]); kciMerge(r && r.hidden); if (r && r.ui) uiMerge(r.ui); if (r && r.fav) favMerge(r.fav); } catch (e) { /* this device's word stands until the server answers */ }
     }
@@ -2618,7 +2698,15 @@ function kciMergeMonth(local, extra, preferred, hidden) {
   }
   return ordered.sort((a,b)=>rank.get(a.id)-rank.get(b.id));
 }
-const kciExtras = {extra:new Map(),state:new Map()};
+// A partial, repeated or off-month page must not advance the cursor.
+// Valid rows from it remain visible while the page is retried.
+function kciPageComplete(r, at, st) {
+  const expected = Math.min(100,Math.max(0,r.total-(st.page-1)*100));
+  const ids = r.rows.map(x=>x.id);
+  return (expected>0 || (!r.total && st.page===1)) && ids.length===expected &&
+    new Set(ids).size===expected && r.rows.every(x=>/^ART\d{6,12}$/.test(x.id) && kciMonthKey(x)===at && !st.seen?.has(x.id));
+}
+const kciExtras = {extra:new Map(),state:new Map(),view:{preferred:true,filter:'',want:20}};
 let kciReadyP;
 function kciExtraReady() {
   return kciReadyP ||= store.get('kv','kci:extra:1').then(entries=>{
@@ -2640,7 +2728,8 @@ function kciAddSaved(f,q) {
 }
 async function kciNewSec(sec, live) {
   if (!sec) return;
-  const [idx] = await Promise.all([kciIndex(), kciHiddenReady().catch(() => {}), kciExtraReady()]);
+  const synced=kciHiddenReady().catch(()=>{});
+  const [idx] = await Promise.all([kciIndex(), KH.local, kciExtraReady()]);
   const alive = () => live() && sec.isConnected;
   if (!alive()) return;
   const today = new Date(Date.now() + 9 * 3600000);
@@ -2649,13 +2738,17 @@ async function kciNewSec(sec, live) {
   const choices = [...new Set([...recent, ...months])].sort().reverse();
   const fallback = months.length ? [] : await kciNew();
   if (!alive()) return;
-  let preferred = true, filter = '', want = 20, generation = 0, waiting = false;
+  let {preferred,filter,want} = kciExtras.view;
+  if (!choices.includes(filter)) filter = '';
+  let generation = 0, waiting = false;
   const {extra,state} = kciExtras, loaded = new Map();
   const listOf = () => filter ? [filter] : [...new Set([...months,...extra.keys(),...fallback.map(kciMonthKey)])].sort().reverse();
   const rows = key => kciMergeMonth(loaded.get(key)||[], extra.get(key)||[],preferred,kciHidden);
   const current = () => filter || recent[0];
   const expanded = key => state.get(key) || {term:0, page:1, msg:''};
   async function draw() {
+    if (!alive()) return;
+    kciExtras.view={preferred,filter,want};
     const gen = ++generation, keys = listOf(), visible = [], seen = new Set();
     let more = false, failed = false;
     for (const key of keys) {
@@ -2722,10 +2815,15 @@ async function kciNewSec(sec, live) {
             const x = kciLawRow(row,at);
             if (x && !saved.has(x.id)) { saved.set(x.id,x); }
           }
-          if (st.page * 100 >= r.total || st.page >= 1000) { st.term++; st.page=1; }
-          else st.page++;
+          if (!kciPageComplete(r,at,st)) throw Object.assign(Error('partial'),{code:'partial'});
+          if (st.page * 100 >= r.total || st.page >= 1000) { st.term++; st.page=1; st.seen=null; }
+          else {
+            st.seen ||= new Set();
+            for (const row of r.rows) st.seen.add(row.id);
+            st.page++;
+          }
         }
-      } catch(e) { problem = e.code==='busy'?'KCI 이용 한도 도달':e.code==='no_key'?'KCI 연결 설정 확인 필요':e.code==='kci_refused'?'KCI 요청 거절':'KCI 연결 또는 응답 오류'; }
+      } catch(e) { problem = e.code==='partial'?'일부 응답 누락 · 같은 페이지 다시 조회 가능':e.code==='busy'?'KCI 이용 한도 도달':e.code==='no_key'?'KCI 연결 설정 확인 필요':e.code==='kci_refused'?'KCI 요청 거절':'KCI 연결 또는 응답 오류'; }
       finally {
         waiting = false;
         extra.set(at,[...saved.values()]);
@@ -2741,6 +2839,9 @@ async function kciNewSec(sec, live) {
       }
     };
   }
+  // If another device just hid a paper, update this list after sync.
+  const snapshot=JSON.stringify(KH.map);
+  synced.then(()=>{ if (alive() && JSON.stringify(KH.map)!==snapshot) draw(); });
   let batch = [], batchTill = 0;
   sec.onclick = e => {
     const b = e.target.closest('[data-kci-x]');
@@ -2879,7 +2980,7 @@ function kciSheet(x, back) {
   }).catch(() => {});
 }
 function paperGo(q) {   // to 논문 찾기, asking q
-  noteScroll();
+  noteScroll(); S.pjv=''; S.pj=''; S.pk='ARTICLE';
   S.view = { kind: 'papers', folder: null }; S.q = ''; S.pq = q;
   const fi = $('.find input'); if (fi) fi.value = '';
   render(); closeRail();
@@ -4458,11 +4559,11 @@ function aboutSec(box, no) {
     setText(n, '찾는 중');
     const shelf = shelfTitles();
     const onShelf = (r) => shelf.get(papers.norm(papers.mainTitle(r.t || '')));
-    pfind.aboutCase(no, { shelf: (r) => !!onShelf(r) }).then((rows) => {
+    pfind.caseResults(no, { shelf: (r) => !!onShelf(r) }).then(({rows,failed,limited}) => {
       if (!sec.isConnected) return;
       const shown = rows.slice(0, 8);
       recs.push(...shown);
-      setText(n, rows.length ? `${rows.length >= 20 ? '20편 넘게' : rows.length + '편'}` : '');
+      setText(n,rows.length ? rows.length+'편'+(limited||failed?' 확인':'') : '');
       list.innerHTML = shown.map((r, i) => {
         const f = r.onShelf ? onShelf(r) : null;
         const who = (r.a || []).length > 3 ? r.a.slice(0, 3).join('·') + ' 외' : (r.a || []).join('·');
@@ -4471,7 +4572,8 @@ function aboutSec(box, no) {
         return `<button type="button" class="lrow pp-row" data-about="${i}"${f ? ` data-about-file="${f.id}"` : ''}><b>${esc(r.t)}${f ? ' <em class="pp-mine">내 책장</em>' : ''}${r.open ? ' <em class="pp-open">원문 공개</em>' : ''}</b><span>${meta}</span></button>`;
       }).join('');
       if (rows.length > shown.length) setText($('.cs-about-more', sec), `논문 찾기에서 ‘${no}’ 더 보기 · ${rows.length}편 ›`);
-      const nt = rows.length ? '' : '이 사건번호를 제목이나 초록에 쓴 논문을 찾지 못했습니다';
+      const nt = failed===4 ? '자료원에 연결하지 못했습니다. 아래에서 다시 검색할 수 있습니다.' :
+        failed ? '일부 자료원에서 확인하지 못했습니다.' : rows.length ? '' : '조회한 제목과 초록에서 이 사건번호를 찾지 못했습니다.';
       setText(none, nt); if (none.hidden !== !nt) none.hidden = !nt;
     });
   };

@@ -125,10 +125,26 @@ function intersect(lists) {
   }
   return { ids, lvl };
 }
+// Exact lookups only fetch one directory and its matching row blocks.
+export async function article(id) {
+  if (!/^ART\d{6,12}$/.test(id)) return null;
+  const v = await version();
+  if (!v?.refs) return null;
+  const entries = await part(v,'articles',r=>r.json());
+  const ix = entries[id];
+  if (!Number.isInteger(ix) || ix < 0 || ix >= v.n) return null;
+  const row = await rowOf(v,ix);
+  return row?.id === id ? row : null;
+}
 const asked = new Map();   // a question's papers (their numbers in the index), while the app is open
 async function matches(q) {
   const v = await version();
   if (!v) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
+  const no = String(q).normalize('NFKC').replace(/\s+/g,'');
+  if (v.refs && /^(?:\d{2}|\d{4})[가-힣]{1,3}\d{1,7}$/.test(no)) {
+    const hits = (await part(v,'refs',r=>r.json()))[no] || [];
+    return {v,ids:Uint32Array.from(hits,p=>p[0]),lvl:Uint8Array.from(hits,p=>p[1]),common:false,left:[]};
+  }
   const key = words(q).join(' ');
   if (asked.has(key)) return { v, ...asked.get(key) };
   const ws = words(q).map((w) => ({ w, ps: piecesOf(bare(w)).filter((p) => !v.stopSet.has(p)) }));
@@ -169,10 +185,10 @@ const asc = (a, b) => a - b;
 export async function search(q, { journal = -1, y0 = 0, y1 = 9999, sort = 'rel', page = 1, size = 20, facets = false } = {}) {
   const v = await version();
   if (!v) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
-  const f = await fields(v);
   const hasQ = words(q).length > 0;
+  const [f, match] = await Promise.all([fields(v), hasQ ? matches(q) : null]);
   let ids, lvl = null, left = [], common = false;
-  if (hasQ) { const m = await matches(q); ids = Array.from(m.ids); lvl = new Map(); for (let k = 0; k < m.ids.length; k++) lvl.set(m.ids[k], m.lvl[k]); left = m.left; common = m.common; }
+  if (hasQ) { const m = match; ids = Array.from(m.ids); lvl = new Map(); for (let k = 0; k < m.ids.length; k++) lvl.set(m.ids[k], m.lvl[k]); left = m.left; common = m.common; }
   else { ids = Array.from({ length: v.n }, (_, i) => i); }
   const lvlOf = (id) => (lvl ? lvl.get(id) : 0);
   const lo = y0 * 13, hi = y1 * 13 + 12;   // ym = year*13 + month (0 when the month is unknown), so Dec and an unknown month of the next year never collide
@@ -221,6 +237,13 @@ export async function issues(journal) {
     let g = at.get(k);
     if (!g) { g = { vol: x.v || '', no: x.i || '', date: x.y ? `${x.y}.${x.m ? ` ${x.m}.` : ''}` : '', n: 0, key: k, ym: Number(x.y || 0) * 13 + Number(x.m || 0) }; at.set(k, g); }
     g.n++;
+  }
+  const first=r.rows[0];
+  const ji=v.journals.findIndex(j=>j[0]===first.journal && j[1]===first.publisher);
+  for (const g of at.values()) {
+    const [sere,vol,n]=v.checked?.[ji+'|'+g.key] || [];
+    if (g.n===n && /^(?:SER)?\d{6,12}$/.test(sere) && /^VOL\d{6,12}$/.test(vol))
+      g.kciUrl='https://www.kci.go.kr/kciportal/po/search/poSereArtiList.kci?sereId='+sere+'&volIsseId='+vol;
   }
   const list = [...at.values()].sort((a, b) => b.ym - a.ym || (Number(b.vol) || 0) - (Number(a.vol) || 0) || (Number(b.no) || 0) - (Number(a.no) || 0));
   // (how many issues a volume of this journal has, as far as the index shows: the highest number seen)

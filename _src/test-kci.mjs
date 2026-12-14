@@ -52,7 +52,7 @@ for (const room of ['1502','0608']) {
       if(fail?.(u)) data.v='outdated';
       return {ok:true,json:async()=>data};
     };
-    return Function('store','fetch','navigator',code+';return {search,journals}')(store,fetch,{onLine:true});
+    return Function('store','fetch','navigator',code+';return {search,journals,article,issues}')(store,fetch,{onLine:true});
   }
   test(room+' uses the shipped index for every archive ID, including missing journals and search terms',async()=>{
     const {search,journals}=load();
@@ -67,6 +67,31 @@ for (const room of ['1502','0608']) {
       assert.equal(result.rows.length,records.filter(x=>x.y==='2026'&&x.j===j).length);
     }
     assert.equal((await search('',{journal:'없는자료'})).total,0);
+  });
+  test(room+' direct ID and case-number searches reject adjacent IDs and date-like strings',async()=>{
+    const {search,article}=load();
+    assert.equal((await article('ART003414947')).journal,'행정법연구');
+    assert.equal(await article('ART003414947x'),null);
+    assert.equal(await article('ART999999999'),null);
+    const a=await search('2020헌마1743'),b=await search('２０２０ 헌 마 １７４３');
+    assert.ok(a.total>0);assert.deepEqual(b.rows,a.rows);
+    assert.equal((await search('2020헌마17430')).total,0);
+    const refs=JSON.parse(read('../1502/kciq/fast/refs.json')).data;
+    assert.ok(!Object.keys(refs).some(k=>/^\d+(?:년|조|월|일)/.test(k)));
+  });
+  test(room+' each verified issue shows its exact KCI table of contents and paper count',async()=>{
+    const {issues}=load(),cache=new Map();
+    for(const issue of json('issues')){
+      const first=records.find(x=>x.id===issue.ids[0]);
+      const key=issue.j+'\u0001'+first.p;
+      if(!cache.has(key))cache.set(key,await issues(key));
+      const item=cache.get(key).issues.find(x=>x.key===[issue.v,issue.i,issue.y].join('|'));
+      assert.equal(item?.n,issue.ids.length,key);
+      const url=new URL(item.kciUrl);
+      assert.equal(url.origin,'https://www.kci.go.kr');
+      assert.equal(url.searchParams.get('sereId'),issue.sere);
+      assert.equal(url.searchParams.get('volIsseId'),issue.vol);
+    }
   });
   test(room+' ignores cross-release rows and retries after a transient mismatch',async()=>{
     let count=0; const {search}=load(u=>u.pathname.endsWith('m0.json')&&!count++);
@@ -100,4 +125,36 @@ test('detail API is used only after an unavailable OAI abstract and rejects a di
  assert.equal((await fn({id:'ART1234567',o:'a'})).ab,'초록');assert.equal(calls,0);
  await Promise.all([get(),get()]);assert.equal((await get()).ab,'원문 초록');assert.equal(calls,1);
  assert.equal(await fn({id:'ART1234568'}),null);
+});
+
+test('pasted KCI addresses only accept a paper identifier, never a look-alike domain or query text',()=>{
+  const paperId=Function(cut('function paperId(','async function exactPaper(')+';return paperId')();
+  for(const q of ['KCI_FI003414947.pdf','ART003414947','https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId=ART003414947&extra=unrelated'])
+    assert.equal(paperId(q),'ART003414947');
+  for(const q of ['https://www.kci.go.kr.example.org/?artiId=ART003414947','ART003414947X','file:///a?artiId=ART003414947'])assert.equal(paperId(q),'');
+});
+test('a partial, duplicate, off-month or repeated KCI page cannot move the cursor',()=>{
+  const complete=Function(cut('const kciMonthKey =','const kciExtras =')+';return kciPageComplete')();
+  const rows=Array.from({length:100},(_,i)=>({id:'ART'+(900000000+i),y:'2026',m:'11'}));
+  const ok=(list,total=115,st={page:1})=>complete({rows:list,total},'2026-11',st);
+  assert.ok(ok(rows));assert.ok(ok([],0));assert.ok(!ok(rows.slice(0,90)));
+  assert.ok(!ok([...rows.slice(1),rows[1]]));assert.ok(!ok([{...rows[0],m:'10'},...rows.slice(1)]));
+  assert.ok(!ok(rows.slice(-15),115,{page:2,seen:new Set(rows.map(x=>x.id))}));
+  assert.ok(ok(rows.slice(-15),115,{page:2}));
+});
+test('case lookup rejects neighbouring digits, merges catalogues, reports partial outages and retries',async()=>{
+  const js=read('site/shelf/pfind.js').replace(/^import .*$/gm,'').replace(/^export /gm,'');
+  const clean=x=>String(x||''),papers={clean,mainTitle:clean,tidyTitle:clean,norm:clean};
+  const {ASK,caseResults}=Function('papers','api','naming','kciq','terms',js+';return {ASK,caseResults}')(papers,{},{personName:clean,hangulize:clean},{},{});
+  let count=0;
+  const hit={kci:'ART123456789',t:'2020 헌마 1743 결정 평석',a:['가'],y:2026};
+  ASK.idx=async()=>{count++;return {rows:[{...hit,src:'idx'},{t:'2020헌마17430 결정',src:'idx'}],total:2}};
+  ASK.kci=async()=>({rows:[{...hit,src:'kci'}],total:1});
+  ASK.so=async()=>({rows:[{t:'절차',ab:'12020헌마1743',src:'so'}],total:1});
+  ASK.nanet=async()=>{throw Error('offline')};
+  const first=await caseResults('2020 헌마1743',{shelf:()=>true});
+  assert.equal(first.rows.length,1);assert.equal(first.failed,1);assert.ok(first.rows[0].onShelf);
+  ASK.nanet=async()=>({rows:[],total:0});
+  assert.equal((await caseResults('2020헌마1743')).failed,0);assert.equal(count,2);
+  assert.equal((await caseResults('비공개 텍스트')).rows.length,0);assert.equal(count,2);
 });

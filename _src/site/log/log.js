@@ -140,11 +140,16 @@ async function loadList(first) {   // → whether the list changed
   if (seq !== listSequence) return false;
   const d = early || await call('/log');
   if (seq !== listSequence || (d.owner && !token)) return false;
+  if (!Array.isArray(d.posts) || d.posts.some(p=>!p || typeof p.id!=='string' || !p.id)) throw Error('invalid log list');
+  // An interrupted update must not empty a working list. Keep owner-only
+  // entries out of both public storage and the visitor's in-memory list.
+  const next = d.owner ? d.posts : d.posts.filter(p=>!p.private);
+  const prepared = next.map(plainPost);
   shareCards = d.shareCards === true && API === 'https://bookshelf.yhahn0128.workers.dev/api';
   const was = loaded ? JSON.stringify(posts) : '';
-  if (!token && !d.owner) { try { localStorage.setItem('log:list', JSON.stringify(d.posts || [])); } catch (e) { /* ignore */ } }
-  else if (token && d.owner) { ownerExp = Number(d.exp) || 0; try { sessionStorage.setItem('log:list:o', JSON.stringify({ exp: ownerExp, posts: d.posts || [] })); } catch (e) { /* ignore */ } }
-  posts = (d.posts || []).map(plainPost); owner = !!d.owner; loaded = true; listAt = Date.now();
+  if (!token && !d.owner) { try { localStorage.setItem('log:list', JSON.stringify(next)); } catch (e) { /* ignore */ } }
+  else if (token && d.owner) { ownerExp = Number(d.exp) || 0; try { sessionStorage.setItem('log:list:o', JSON.stringify({ exp: ownerExp, posts: next })); } catch (e) { /* ignore */ } }
+  posts = prepared; owner = !!d.owner; loaded = true; listAt = Date.now();
   const nu = owner && token ? Math.max(0, Number(d.notes) || 0) : 0;   // (쪽지함's count: the owner's only)
   if (nu !== noteUnread) { noteUnread = nu; syncNoteBadge(); }
   if (token && !owner) setToken(null);   // (a session lapsed or ended)
@@ -533,43 +538,57 @@ const norm = (t) => String(t || '').toLowerCase().normalize('NFC');
 function searchWords(q) {
   return [...new Set(norm(q).split(/\s+/).filter(Boolean))].sort((a, b) => b.length - a.length);
 }
-function matches(x, terms) {
-  const hay = norm(x.title + ' ' + (x.cat || '') + ' ' + (x.excerpt || ''));
-  return terms.every((w) => hay.includes(w));
+// Allow Korean word boundaries in either spelling. Keep a source offset
+// for each character so highlighting preserves the author's actual spaces.
+function findable(text, offsets = false) {
+  const lower = norm(text);
+  const map = offsets ? [] : null;
+  let value = '', last = 0;
+  for (const m of lower.matchAll(/([가-힣])\s+(?=[가-힣])/g)) {
+    value += lower.slice(last,m.index+1);
+    if (map) for (let i=last; i<=m.index; i++) map.push(i);
+    last = m.index + m[0].length;
+  }
+  if (map) for (let i=last; i<lower.length; i++) map.push(i);
+  return {value:value+lower.slice(last), map};
 }
-// Mark plain text before it is inserted in a phrase. Never search the HTML, or
-// compile a query as a regular expression. Only the visible cards need this.
+function matches(x, terms) {
+  const hay = [x.title,x.cat,x.excerpt].map(t=>findable(t).value).join(' ');
+  return terms.every(w=>hay.includes(w));
+}
+// Match literal terms on plain text only, before HTML escaping.
 function foundText(value, terms) {
   if (!terms?.length) return esc(value);
-  const text = String(value).normalize('NFC'), lower = norm(text);
-  if (text.length !== lower.length) return esc(text);
-  let at = 0, html = '';
-  while (at < text.length) {
-    let start = text.length, size = 0;
+  const text = String(value).normalize('NFC');
+  if (text.length !== norm(text).length) return esc(text);
+  const {value:hay,map} = findable(text,true);
+  let at=0, from=0, html='';
+  while (at < hay.length) {
+    let start = hay.length, size = 0;
     for (const word of terms) {
-      const pos = lower.indexOf(word, at);
+      const pos = hay.indexOf(word, at);
       if (pos !== -1 && pos < start) { start = pos; size = word.length; }
     }
-    html += esc(text.slice(at, start));
     if (!size) break;
-    html += '<mark>' + esc(text.slice(start, start + size)) + '</mark>';
-    at = start + size;
+    const end=map[start+size-1]+1;
+    html += esc(text.slice(from,map[start])) + '<mark>' + esc(text.slice(map[start],end)) + '</mark>';
+    at=start+size; from=end;
   }
-  return html;
+  return html + esc(text.slice(from));
 }
 function excerptLine(x, terms, always) {
   if (!x.excerpt) return '';
   const text = String(x.excerpt).normalize('NFC');
   if (!terms?.length) return always ? '<span class="ex">' + esc(text) + '</span>' : '';
-  const hay = norm(text);
+  const {value:hay,map} = findable(text,true);
   let hit = text.length;
   for (const word of terms) {
     const pos = hay.indexOf(word);
-    if (pos !== -1) hit = Math.min(hit, pos);
+    if (pos !== -1) hit = Math.min(hit, map[pos]);
   }
   if (hit === text.length && !always) return '';
   // A match near the end of the excerpt would be clipped on a narrow phone.
-  const start = hit < text.length && hit > 18 && text.length === hay.length ? hit - 9 : 0;
+  const start = hit < text.length && hit > 18 && text.length === norm(text).length ? hit - 9 : 0;
   const clipped = start ? '…' + text.slice(start).replace(/^[\uDC00-\uDFFF]/, '').trimStart() : text;
   return '<span class="ex">' + foundText(clipped, terms) + '</span>';
 }

@@ -523,3 +523,53 @@ test('only the three latest citation views retain DOM nodes and closing clears t
   assert.equal(r.noteTrail.filter(x=>x.frame).length,3);
   assert.equal(r.noteTrail[0].ref.no,'A');r.hideNote(true);assert.deepEqual(r.noteTrail,[]);
 });
+test('delayed releases on a reused contact ID cannot steal a fresh Pencil stroke',()=>{
+  const {r,s,document,span,pointer,advance,saved,idle}=fixture();
+  const e={target:span,pointerId:1,pointerType:'pen',isPrimary:true,clientX:6,clientY:50,timeStamp:200};
+  s.emit('pointerdown',e);
+  pointer('move',22);
+  const next=r.drag;
+  for(const t of ['pointermove','pointerup','pointercancel','lostpointercapture']){
+    for(const el of [document,s]) el.emit(t,{...e,timeStamp:180,clientX:95,buttons:0,pressure:0});
+  }
+  document.emit('touchend',{touches:[],timeStamp:190});
+  document.emit('pointercancel',{...e,pointerType:'touch',timeStamp:210});
+  advance(450);
+  assert.ok(next && next===r.drag);assert.deepEqual(saved,[]);
+  pointer('up',52);advance(600);idle();assert.deepEqual(saved,[52]);
+});
+test('a replaced text layer at a deferred release cleans up the loupe and does not block the next stroke',()=>{
+  const {r,document,pointer,advance,saved,idle}=fixture();
+  const marks=r.marksFromRange;let notices=0;
+  r.o={toast(){notices++}};
+  pointer('down',6);pointer('move',21);pointer('move',55);
+  document.emit('touchend',{touches:[]});
+  r.marksFromRange=()=>{throw Error('page redrawn')};
+  advance(350);idle();assert.equal(notices,1);
+  r.marksFromRange=marks;
+  pointer('down',8);pointer('up',44);idle();assert.deepEqual(saved,[44]);
+});
+test('dense two-column PDF hit testing matches exhaustive text-layer order at 1,200 positions',()=>{
+  const {r,document}=fixture();delete r.caretAt;
+  const page=r.pages[0],parent=page.el;
+  parent.dataset.n='0';parent.closest=()=>parent;document.elementsFromPoint=()=>[parent];
+  const spans=Array.from({length:1440},(_,i)=>{
+    const left=(i%12)*24+(i>=720?320:0),top=(Math.floor(i/12)%60)*18,height=i%7?13:20;
+    const box={left,right:left+21,width:21,top,bottom:top+height,height};
+    return {firstChild:{nodeType:3,length:1,i},textContent:'법',box,getBoundingClientRect:()=>box};
+  });
+  page.tl={querySelectorAll:()=>spans,getBoundingClientRect:()=>({left:0,top:0,width:620,height:1100})};
+  let pos;document.createRange=()=>({setStart(n){pos=n.i},setEnd(){},getBoundingClientRect(){return spans[pos].box}});
+  const capture={};
+  for(let k=0;k<1200;k++){
+    const x=(k*83)%650-20,y=(k*137)%1150-30,line=k%3===0;
+    let idx=-1,bd=Infinity;
+    for(const {firstChild:{i},box:b} of spans){
+      const dy=Math.max(0,Math.abs(y-(b.top+b.bottom)/2)-b.height*.35);
+      const dx=Math.max(0,x-b.right,b.left-x);
+      const d=(line&&dy>0?1e6:0)+dy*4+dx;
+      if(d<bd){bd=d;idx=i}
+    }
+    assert.equal(r.caretAt(x,y,{line,capture,near:200}).node.i,idx);
+  }
+});

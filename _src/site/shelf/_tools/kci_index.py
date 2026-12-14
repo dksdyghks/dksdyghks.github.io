@@ -165,7 +165,26 @@ def main(src, dst, commit=''):
     yms = [ym(r) for r in docs if ym(r)]
     # More than one refresh may be published on the same day. Old row IDs
     # cannot be mixed with newly numbered shards.
-    digest = hashlib.sha256(json.dumps(docs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+    # Issue links are published only while their complete recorded
+    # membership agrees with the current, possibly corrected, archive.
+    checked = {}
+    manifest = os.path.join(src,'issues.json')
+    if os.path.exists(manifest):
+        groups = collections.defaultdict(set)
+        for r in docs:
+            ji = jidx[(r.get('j',''),r.get('p',''))]
+            groups[(ji,r.get('v',''),r.get('i',''),r.get('y',''))].add(r['id'])
+        with open(manifest, encoding='utf-8') as fd:
+            for issue in json.load(fd):
+                ids = issue['ids']
+                if not ids or len(ids)!=len(set(ids)) or ids[0] not in papers:
+                    continue
+                first = papers[ids[0]]
+                ji = jidx.get((issue['j'],first.get('p','')))
+                key = (ji,issue['v'],issue['i'],issue['y'])
+                if groups.get(key)==set(ids) and all(num(papers[k].get('m'))==num(issue['m']) for k in ids):
+                    checked['|'.join(map(str,key))] = [issue['sere'],issue['vol'],len(ids)]
+    digest = hashlib.sha256(json.dumps([docs,checked,2], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
     meta = dict(v='law-' + digest, n=len(docs), shards=SHARDS, block=BLOCK,
                 journals=journals, ymMin=min(yms) if yms else 0, ymMax=max(yms) if yms else 0, stop=stop,
                 built=datetime.date.today().isoformat(), src=commit)
@@ -189,8 +208,23 @@ def main(src, dst, commit=''):
         with open(os.path.join(dst, 'm', '%d.tsv' % (b // BLOCK)), encoding='utf-8') as fh:
             put('m%d' % (b // BLOCK), fh.read())
     put('fields', base64.b64encode(fb).decode('ascii'))
+    # A case number cannot be represented by letter bigrams. Build exact
+    # references with the document IDs of this release, ordered by date.
+    refs = collections.defaultdict(list)
+    case = re.compile(r'(?<!\d)(\d{4}|\d{2})\s*([가-힣](?:\s*[가-힣]){0,2})\s*(\d{1,7})(?!\d)')
+    for i, doc in enumerate(docs):
+        for k in ('t','ab'):
+            value = unicodedata.normalize('NFKC',doc.get(k,''))
+            for match in case.finditer(value):
+                key = re.sub(r'\s+', '', match.group())
+                if re.match(r'\d+(?:[년월일조항호쪽제]|대와제)',key):
+                    continue
+                if not refs[key] or refs[key][-1][0] != i:
+                    refs[key].append([i, int(k=='ab')])
+    put('refs', dict(refs))
+    put('articles', {doc['id']:i for i, doc in enumerate(docs)})
     with open(os.path.join(fast, 'v.json'), 'w', encoding='utf-8') as fh:
-        json.dump(dict(meta, group=group), fh, ensure_ascii=False, separators=(',', ':'))
+        json.dump(dict(meta, group=group, refs=1, checked=checked), fh, ensure_ascii=False, separators=(',', ':'))
     print(len(docs), 'papers,', len(journals), 'journals,', len(lists), 'pieces,',
           sum(len(a) + len(b) for a, b in lists.values()), 'entries,', total, 'bytes of pieces')
 

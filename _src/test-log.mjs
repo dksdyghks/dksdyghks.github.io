@@ -11,6 +11,26 @@ for (const path of ['site/log','../log']) {
   const js=readFileSync(new URL(path+'/log.js',import.meta.url),'utf8');
   function section(a,b){const i=js.indexOf(a),j=js.indexOf(b,i+1);assert.ok(i>=0&&j>i,a);return js.slice(i,j)}
   const run=(env,body,ret)=>new Function(...Object.keys(env),body+'\nreturn {'+ret+'}')(...Object.values(env));
+  test(path+' Korean search preserves visible spaces, field boundaries, Unicode and HTML escaping',()=>{
+    const f=run({esc:s=>s.replaceAll('<','&lt;')},section('const norm =','const ymLabel ='),'matches,foundText,excerptLine,searchWords');
+    const words=f.searchWords('선거관리위원회'.normalize('NFD'));
+    assert.ok(f.matches({title:'선거 관리 위원회'},words));
+    assert.ok(f.matches({title:'선거관리위원회'},f.searchWords('선거 관리 위원회')));
+    assert.ok(!f.matches({title:'선거',cat:'관리위원회'},words));
+    assert.ok(!f.matches({title:'law review'},['lawreview']));
+    assert.equal(f.foundText('<선거 관리 위원회  선거관리위원회',words),'&lt;<mark>선거 관리 위원회</mark>  <mark>선거관리위원회</mark>');
+    assert.match(f.excerptLine({excerpt:'가 '.repeat(30)+'선거 관리 위원회 연구'},words,false),/….*<mark>선거 관리 위원회<\/mark>/);
+  });
+  test(path+' public refresh filters owner posts and leaves the last valid cache on malformed replies',async()=>{
+    const localStorage=storage(),posts=[{id:'ok'},{id:'private',private:true}];
+    let reply={owner:false,posts};
+    const f=run({localStorage,call:async()=>reply,plainPost:p=>p,API:''},
+     'let token=null,loaded=false,posts=[],owner=false,noteUnread=0;'+section('let listAt =','function keptPost'),'loadList,read:()=>posts');
+    await f.loadList(false);assert.deepEqual(f.read(),[posts[0]]);
+    assert.deepEqual(JSON.parse(localStorage.getItem('log:list')),f.read());
+    reply={owner:false};await assert.rejects(f.loadList(false));
+    assert.deepEqual(f.read(),[posts[0]]);assert.deepEqual(JSON.parse(localStorage.getItem('log:list')),f.read());
+  });
   const drafts=section('const DRAFT_TTL','const TP_SZ');
   test(path+' lecture, review and essay styles use explicit categories and the preview shares their rules',()=>{
     const {postStyle,contentsLayout}=run({},section('function postStyle','function sectionIds'),'postStyle,contentsLayout');

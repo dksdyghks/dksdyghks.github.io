@@ -37,6 +37,34 @@ class TestKCI(unittest.TestCase):
     def test_failure_keeps_date(self):
         with tempfile.TemporaryDirectory() as d:
             f=Path(d)/'state.json';f.write_text('{"through":"2026-01-01"}')
-            with patch.object(o,'day',side_effect=[[],None]):o.main(d)
+            with patch.object(o,'day',side_effect=[[],None,None]):o.main(d)
             self.assertEqual(json.loads(f.read_text())['through'],'2026-01-02')
+    def test_arti_set_and_compatibility(self):
+        with patch.object(o,'ask',side_effect=['<OAI-PMH><error code="badArgument"/></OAI-PMH>',page()]) as ask:
+            self.assertEqual(o.list_page('2026-01-01','opaque'),page())
+            self.assertEqual(ask.call_args_list[0].args[0]['set'],'ARTI')
+            self.assertEqual(ask.call_args_list[1].args[0],{'verb':'ListRecords','resumptionToken':'opaque'})
+    def test_changed_size_is_retried(self):
+        self.assertIsNone(self.read(page(1,'a&amp;b',3),page(2,'',2)))
+    def test_gap_is_repaired_without_polling_good_dates_twice(self):
+        with tempfile.TemporaryDirectory() as d:
+            f=Path(d)/'state.json';f.write_text('{"through":"2026-01-01"}')
+            row=o.records(page())[0]
+            with patch.object(o,'day',side_effect=[None,[row],[],None,None]):o.main(d)
+            state=json.loads(f.read_text())
+            self.assertEqual(state['through'],'2026-01-01')
+            self.assertEqual(state['covered'],['2026-01-03','2026-01-04'])
+            self.assertEqual(json.loads((Path(d)/'law/2026-11.json').read_text())[0]['id'],row['id'])
+            with patch.object(o,'day',side_effect=[[],None,None]) as poll:o.main(d)
+            self.assertEqual([x.args[0] for x in poll.call_args_list],['2026-01-02','2026-01-05','2026-01-06'])
+            state=json.loads(f.read_text()); self.assertNotIn('covered',state)
+            self.assertEqual(state['through'],'2026-01-04')
+    def test_backfill_never_overwrites_a_later_correction(self):
+        with tempfile.TemporaryDirectory() as d:
+            f=Path(d)/'state.json'; f.write_text('{"through":"2026-03-02","first":"2026-03-01"}')
+            row=o.records(page())[0];o.archive(d,[row])
+            with patch.object(o,'day',side_effect=[[{**row,'m':'10'}],None,None]),patch.object(o.time,'sleep'):
+                o.go_back(d)
+            self.assertFalse((Path(d)/'law/2026-10.json').exists())
+            self.assertEqual(len(json.loads((Path(d)/'law/2026-11.json').read_text())),1)
 unittest.main()
