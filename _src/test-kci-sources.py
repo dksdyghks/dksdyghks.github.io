@@ -11,6 +11,41 @@ HTML="""<a href="javascript:fncGoList('INS000000900','SJ0000000001','SER00000000
   <span>1.</span> 가상 논문 ― 기초 </a><div>홍길동 (법학과)</div>
   헌법학연구 32 권 2 호 pp.9~48 2026.06"""
 class SourceTests(unittest.TestCase):
+    def test_public_law_attachment_must_match_the_paper(self):
+        from kci_sources import kpla_key,kpla_attachment,kpla_posts
+        row=dict(PAPER,j='공법연구',p='한국공법학회',v='55',i='1')
+        label='[공법연구 제55집 제1호] 가상 논문 ― 기초 -홍길동'
+        link=f'<a href="/publication/?q=abc&amp;bmode=view&amp;idx=12345678&amp;t=board">{label}</a>'
+        detail=f'<h1>{label}</h1><ul role="menu" aria-label="첨부파일"><li><a role="menuitem"><p class="tit">01 홍길동.pdf</p> 412KB</a></li></ul>'
+        self.assertEqual(kpla_posts(link),{kpla_key(row):{'12345678'}})
+        self.assertTrue(kpla_attachment(row,detail))
+        for old,new in [('55집','54집'),('제1호','제2호'),('기초','심화'),('01 홍길동','02 이순신'),
+                        ('.pdf','.hwp'),('첨부파일','관련자료'),('.pdf','.pdf.exe')]:
+            self.assertFalse(kpla_attachment(row,detail.replace(old,new)))
+        self.assertFalse(kpla_attachment(row,'<script>'+detail+'</script>'))
+        for old,new in [('12345678','12345678%26x=7'),('12345678','12345678&idx=12345678'),
+                        ('/publication/','https://example.org/publication/'),('view','edit')]:
+            self.assertEqual(kpla_posts(link.replace(old,new)),{})
+        with tempfile.TemporaryDirectory() as path:
+            calls=[]
+            def step(n,listing,body,docs):
+                def get(url,size):
+                    calls.append(url)
+                    if url=='https://www.kpla.or.kr/publication':return listing.encode()
+                    self.assertEqual(url,'https://www.kpla.or.kr/publication/?bmode=view&idx=12345678')
+                    return body.encode()
+                refresh(path,docs,get,DAY+datetime.timedelta(days=n))
+                return json.loads(Path(path,'sources.json').read_text()).get('kpla',{})
+            self.assertFalse(step(0,link,detail,[dict(row,p='다른 학회')]))
+            self.assertFalse(step(1,link,detail,[row,dict(row,id='ART000000002')]))
+            self.assertFalse(step(2,link+link.replace('12345678','12345679'),detail,[row]))
+            self.assertEqual(len(calls),1)
+            self.assertFalse(step(3,link,detail.replace('pdf','hwp'),[row]))
+            self.assertFalse(step(4,link,detail,[row]))
+            self.assertEqual(step(10,link,detail,[row]),{row['id']:'12345678'})
+            self.assertEqual(step(11,'','',[row]),{row['id']:'12345678'})
+            self.assertEqual(len(calls),6)
+
     def test_identity(self):
         self.assertEqual(match_jams(PAPER,HTML)[2],'SJ0000000001')
         for k,v in [('p','타학회'),('v','31'),('i','1'),('y','2025'),('a',['홍길순']),('fp','1'),('t','가상 논문')]:
@@ -95,6 +130,8 @@ class SourceTests(unittest.TestCase):
         checked=[]
         def fetch(url,n):
             checked.append(url)
+            if url.endswith('ART000000001'):
+                return '<title>논문 1</title><a>KCI 원문 내려받기</a>'.encode()
             return html.encode()
         with tempfile.TemporaryDirectory() as d:
             issue=dict(j='입법과 정책',vol='VOL000000022',sere='SER000000011',ids=[x['id'] for x in docs[:4]])
@@ -103,13 +140,30 @@ class SourceTests(unittest.TestCase):
             refresh(d,docs,fetch,DAY+datetime.timedelta(days=1))
             self.assertEqual([url for url in checked if 'journalArticleList' in url],['https://www.kci.go.kr/kciportal/landing/journalArticleList.kci?sere_id=SER000000011&vol_isse_id=VOL000000022'])
             extra=[url.split('=')[-1] for url in checked if 'ciSereArtiView' in url]
-            self.assertEqual(sorted(extra),sorted(x['id'] for x in docs[1:]))
-            self.assertEqual(len(checked),5)
+            self.assertEqual(extra[0],docs[0]['id'])
+            self.assertEqual(sorted(extra),sorted(x['id'] for x in docs))
+            self.assertEqual(len(checked),6)
             def failed(*args):raise TimeoutError()
             refresh(d,docs,failed,DAY+datetime.timedelta(days=12))
             state=json.loads(Path(d,'sources.json').read_text())
             self.assertEqual(state['kci'],{'ART000000001':str(DAY)})
             self.assertNotIn('논문',json.dumps(state,ensure_ascii=False))
+
+    def test_pdf_icon_alone_never_establishes_download_access(self):
+        docs=[dict(PAPER,j='기타 학술지',p='법학연구원',id='ART00000000'+str(i),t='논문 '+str(i)) for i in (1,2,3)]
+        listing=''.join(f'<div class="jl-con"><a class="tit" href="article.kci?arti_id={r["id"]}">{r["t"]}</a><a>PDF</a></div>' for r in docs)
+        def get(url,limit):
+            if 'journalArticleList' in url:return listing.encode()
+            if url.endswith('1'):return '<title>논문 1</title><li>KCI 원문 미리보기</li>'.encode()
+            if url.endswith('2'):raise TimeoutError()
+            return '<title>논문 1</title><li>KCI 원문 내려받기</li>'.encode()
+        with tempfile.TemporaryDirectory() as folder:
+            issue=dict(j=docs[0]['j'],vol='VOL000000011',sere='000111',ids=[x['id'] for x in docs])
+            Path(folder,'issues.json').write_text(json.dumps([issue]))
+            refresh(folder,docs,get,DAY)
+            data=json.loads(Path(folder,'sources.json').read_text())
+            self.assertEqual(data['kci'],{})
+            self.assertEqual(data['kciPreview'],{docs[0]['id']:str(DAY)})
 
     def test_preview_survives_issue_icons_and_unverified_or_failed_details(self):
         item='<div class="jl-con"><a class="tit" href="article.kci?arti_id=ART000000001">가상 논문 - 기초</a><a>PDF</a></div>'

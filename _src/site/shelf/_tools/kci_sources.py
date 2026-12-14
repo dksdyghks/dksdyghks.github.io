@@ -205,6 +205,73 @@ def moleg_record(row,html,read):
         and one(q,'list_key')==key and one(q,'seq')=='1']
     if any(re.search(r'\.pdf$',v,re.I) for v in files): return ['moleg',key,'1']
 
+KPLA='https://www.kpla.or.kr/publication'
+
+def kpla_key(r):
+    """Match the complete issue label including authors, never a title fragment."""
+    if (r.get('j')!='공법연구' or r.get('p')!='한국공법학회' or not r.get('a')
+        or not normal(r.get('t','')) or not all(normal(a) for a in r['a'])
+        or not re.fullmatch(r'ART[0-9]{9}',r.get('id',''))
+        or not all(re.fullmatch(r'[1-9][0-9]{0,2}',str(r.get(k,''))) for k in ('v','i'))):
+        return
+    return normal('공법연구 제%s집 제%s호 %s %s'%(r['v'],r['i'],r['t'],' '.join(r['a'])))
+
+def kpla_posts(html):
+    posts={}
+    for path in ('publication/', 'publication'):
+        for q,label in anchors(html,path):
+            idx=one(q,'idx')
+            if one(q,'bmode')=='view' and re.fullmatch(r'[1-9][0-9]{6,8}',idx):
+                posts.setdefault(normal(label),set()).add(idx)
+    return posts
+
+def kpla_attachment(row,html):
+    # The article page also contains links to its neighbours. Only the
+    # heading and the named attachments menu describe the current article.
+    html=re.sub(r'<!--.*?-->|<(script|style|template)\b[^>]*>.*?</\1\s*>','',html,flags=re.I|re.S)
+    titles=[normal(plain(s)) for s in re.findall(r'<h1\b[^>]*>(.*?)</h1\s*>',html,re.I|re.S)]
+    if titles!=[kpla_key(row)]: return False
+    for attrs,menu in re.findall(r'<ul\b([^>]*)>(.*?)</ul\s*>',html,re.I|re.S):
+        if not re.search(r"""\baria-label\s*=\s*['"]첨부파일['"]""",attrs,re.I): continue
+        for body in re.findall(r'<a\b[^>]*>(.*?)</a\s*>',menu,re.I|re.S):
+            for label in re.findall(r'<p\b[^>]*>(.*?)</p\s*>',body,re.I|re.S):
+                name=plain(label)
+                if (re.search(r'\.pdf$',name,re.I) and
+                    normal(re.sub(r'^\s*\d+\s*','',name[:-4])) in
+                    (normal(''.join(row['a'])),normal(row['t']))):
+                    return True
+    return False
+
+def refresh_kpla(docs,data,day,get,start):
+    rows={}
+    for r in docs:
+        key=kpla_key(r)
+        if key: rows.setdefault(key,[]).append(r)
+    found=data.get('kpla',{})
+    if not any(len(group)==1 and group[0]['id'] not in found for group in rows.values()): return
+    def read(url):
+        return get(url,1600000).decode('utf-8','replace')
+    posts=kpla_posts(read(KPLA))
+    checked=data.setdefault('kplaChecked',{})
+    todo=[]
+    for name,ids in posts.items():
+        group=rows.get(name,[])
+        idx=unique(ids)
+        if len(group)!=1 or not idx or idx in found.values(): continue
+        row=group[0]
+        if row['id'] in found or checked.get(idx,'')>str(day-datetime.timedelta(days=7)): continue
+        todo.append((checked.get(idx,''),idx,row))
+    for _,idx,row in sorted(todo,key=lambda x:x[:2])[:2]:
+        if time.monotonic()-start>55: break
+        try:
+            detail=read(KPLA+'/?bmode=view&idx='+idx)
+        except Exception:
+            checked[idx]=str(day-datetime.timedelta(days=6))
+            continue
+        checked[idx]=str(day)
+        if kpla_attachment(row,detail):
+            data.setdefault('kpla',{})[row['id']]=idx
+
 def refresh_official(docs,data,day,get,start):
     official=data.setdefault('official',{})
     checked=data['checked']
@@ -306,7 +373,7 @@ def article_access(row,get):
     preview=normal('KCI 원문 미리보기') in labels
     if full!=preview: return 'full' if full else 'preview'
 
-def refresh_details(rows,data,conflicts,day,get,start):
+def refresh_details(rows,data,candidates,day,get,start):
     preview=data.setdefault('kciPreview',{})
     direct=data['kci']
     checked=data.setdefault('kciDetailChecked',{})
@@ -315,12 +382,12 @@ def refresh_details(rows,data,conflicts,day,get,start):
         # Recheck these publishers by article, never infer a whole journal's access.
         society=(row.get('j'),row.get('p')) in (('공법연구','한국공법학회'),('헌법학연구','한국헌법학회'))
         # Check other unresolved titles too, even without a usable issue link.
-        if not (society or art in preview or art in conflicts) and (row.get('open') or art in direct): continue
+        if not (society or art in preview or art in candidates) and (row.get('open') or art in direct): continue
         last=max(checked.get(art,''),preview.get(art,''),direct.get(art,''))
-        gap=1 if art in conflicts else 45 if art in preview or art in direct else 7
+        gap=1 if art in candidates and art not in direct else 45 if art in preview or art in direct else 7
         if last<=str(day-datetime.timedelta(days=gap)):
-            # Conflicts first, then the oldest check, newest KCI number on ties.
-            due.append((art not in conflicts,last,not society,-int(art[3:]),art))
+            # Verify issue hints first. Apply the same standard to all journals.
+            due.append((art not in candidates,last,not society,-int(art[3:]),art))
     for *_,art in sorted(due)[:4]:
         if time.monotonic()-start>18: break
         checked[art]=str(day)
@@ -344,7 +411,7 @@ def refresh_kci(src,docs,data,day,get,start):
     rows={x['id']:x for x in docs if x.get('t') and re.fullmatch(r'ART\d{9}',x.get('id',''))}
     dates=data.setdefault('kciChecked',{})
     direct=data.setdefault('kci',{})
-    conflicts=set()
+    candidates=set()
     todo=[]
     for issue in json.loads(manifest.read_text(encoding='utf-8')):
         sere,vol=issue.get('sere',''),issue.get('vol','')
@@ -367,11 +434,10 @@ def refresh_kci(src,docs,data,day,get,start):
             parser.close()
         except Exception:
             continue
-        for art in parser.found:
-            if art in data.get('kciPreview',{}) or group[art]['j'] in ('공법연구','헌법학연구'):
-                if art not in direct: conflicts.add(art)
-            else: direct[art]=str(day)
-    refresh_details(rows,data,conflicts,day,get,start)
+        # The same PDF icon can lead to either a preview or a download.
+        # Only an exact article page may add an access record.
+        candidates.update(parser.found)
+    refresh_details(rows,data,candidates,day,get,start)
 
 
 def refresh(src, docs, get=None, today=None):
@@ -387,6 +453,11 @@ def refresh(src, docs, get=None, today=None):
         refresh_kci(src,docs,data,day,get,start)
     except Exception:
         failures+=1
+    if time.monotonic()-start<55:
+        try:
+            refresh_kpla(docs,data,day,get,start)
+        except Exception:
+            failures+=1
     if time.monotonic()-start<55:
         try:
             refresh_official(docs,data,day,get,start)
