@@ -83,6 +83,7 @@ for(const room of ['1502','0608']){
       await visit(base+'kci-view.js?v='+v);
       assert.ok(visited.has(base+'kci-insights.js?v='+v));
     } else assert.doesNotMatch(html,/kci-view|kci-insights/);
+    assert.ok(visited.has(base+'annot.js?v='+v));
     assert.ok(visited.has(base+'reader.js?v='+v));assert.ok(visited.size>10);
     for(const lib of ['pdf.min.js','pdf.worker.min.js'])assert.ok((await sw.open(base+'vendor/pdfjs-4.10.38/'+lib))?.ok);
     assert.equal((await sw.open(base+'reader.js?v=missing')).ok,false);

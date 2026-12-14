@@ -38,6 +38,8 @@ self.addEventListener('install', (event) => {
     const entry=(html.match(/data-entry-v="([a-z0-9]+)"/i)||[])[1];
     if(stamped && entry && entry!==VER) for(const m of ['reader','pfind','kciq','store']) files.add(m+'.js?v='+entry);
     if (stamped && VER !== shared) for (const name of ['store.js','kciq.js']) files.add(name+'?v='+shared);
+    // Prepare lazy PDF export offline without loading the PDF writer at startup.
+    if (stamped && VER !== shared) files.add('annot.js?v=' + VER);
     for (const m of html.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
       const u = m[1];
       if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#|\/)/i.test(u)) continue;

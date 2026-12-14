@@ -689,10 +689,11 @@ export class Reader {
   current(topEdge = false) {
     if (!this.pages.length) return { page: 0, y: 0 };
     const s = this.scroller, mid = s.scrollTop + s.clientHeight * 0.3;
-    const i = this.pageAtY(mid); const p = this.pages[i];
+    const line = topEdge ? s.scrollTop : mid;
+    const i = this.pageAtY(line); const p = this.pages[i];
     // scrollToPage places a saved point 30% down the viewport. Use that same
     // line for resume and tab switches. Mark review starts at the visible top.
-    const f = ((topEdge ? s.scrollTop : mid) - p.top) / p.ch;
+    const f = (line - p.top) / p.ch;
     // Zero is reserved for opening a page at its top, including a fresh document.
     const y = !topEdge && s.scrollTop <= 0 ? 0 : clamp(f, topEdge ? 0 : 0.000001, 1);
     return { page: i, y, o: this.labelOff() };
@@ -1474,10 +1475,20 @@ export class Reader {
     const count = (k) => all.filter((m) => m.kind + m.color === k).length;
     this.$('.rd-walk .wcolors').innerHTML = kinds.length > 1 ? kinds.map((k) => { const ul = k.startsWith('ul'), c = k.slice(2), nm = `${cname(k)} ${count(k)}개`; return `<button type="button" data-wc="${k}" class="${this.walkColor === k ? 'on' : ''}" style="--c:${c}" aria-label="${esc(nm)}만 넘겨 보기" title="${esc(nm)}" aria-pressed="${this.walkColor === k}"><i class="${ul ? 'uw' : 'sw'}"></i></button>`; }).join('') : '';
   }
-  walkNear(cur) {   // after the filter changes: the first mark at or after the one in view
+  walkNear(cur) {   // keep the passage, or the next one in reading order (including on the same line)
     if (!cur) return 0;
-    const i = this.walkList.findIndex((m) => m.p > cur.p || (m.p === cur.p && m.rects[0][1] >= cur.rects[0][1]));
+    const same = cur.id == null ? -1 : this.walkList.findIndex((m) => m.id === cur.id);
+    if (same >= 0) return same;
+    const i = this.walkList.findIndex((m) => readOrder(m, cur) >= 0);
     return i < 0 ? this.walkList.length - 1 : i;
+  }
+  walkRefresh() {   // update the controls after local or incoming changes without moving the paper
+    if (!this.walking) return;
+    const cur = this.walkList[this.walkI];
+    this.walkBuild();
+    const i = this.walkList.findIndex((m) => cur && m.id === cur.id);
+    if (i < 0) this.walkStop();   // don't count an unseen neighbour as already read
+    else this.walkShow(i, false);
   }
   walkGo(i) { this.walkShow(i, true); }
   walkShow(i, move) {
@@ -1526,7 +1537,7 @@ export class Reader {
     }
   }
   changed() {
-    if (this.walking) { const cur = this.walkList[this.walkI]; this.walkBuild(); if (this.walkList.length) this.walkShow(Math.max(0, this.walkList.findIndex((m) => cur && m.id === cur.id)), false); else this.walkStop(); }
+    this.walkRefresh();
     this.drawAllMarks();
     this.markCount();
     if (!this.$('.rd-panel').hidden && this.tab === 'marks') this.showTab('marks');
@@ -1754,6 +1765,7 @@ export class Reader {
   }
   setRemoteMarks(list) {   // a newer copy arrived from the server
     this.allMarks = list.slice();
+    this.walkRefresh();
     this.drawAllMarks();
     this.markCount();
     if (!this.$('.rd-panel').hidden && this.tab === 'marks') this.showTab('marks');

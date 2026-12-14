@@ -10,12 +10,13 @@
 // Each mark becomes one /Highlight or /Underline annotation with /QuadPoints, a colour, /F 4 (print), /T 책장,
 // /NM seojae:<id>, the mark's text in /Contents and an explicit appearance stream. Highlights are painted with the
 // Multiply blend mode, so text under them stays black on screen and on paper. Annotations made by other apps are
-// left as they are; any earlier 책장 annotation in the input (/NM seojae:…) is removed first.
+// left as they are. A re-imported PDF can contain earlier 책장 marks unrelated to the current shelf.
+// Only a valid replacement for the same ID on the same page supersedes one of those marks.
 // Errors carry .code: 'encrypted' (password-protected file; pdf-lib cannot rewrite it) or 'invalid' (cannot parse,
 // or the written file did not read back). Nothing corrupt is ever returned: the output is re-read before it is returned.
 import * as PDFLib from './vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js';
 
-const { PDFDocument, PDFName, PDFString, PDFHexString, PDFArray, PDFDict, PDFNumber, PDFRef, ParseSpeeds } = PDFLib;
+const { PDFDocument, PDFName, PDFString, PDFHexString, PDFArray, PDFDict, PDFNumber, ParseSpeeds } = PDFLib;
 
 export const MARK_COLORS = Object.freeze({
   hl: Object.freeze({ yellow: '#FFE461', green: '#A8E9B8', sky: '#ABD3FF', pink: '#FFB3CC', violet: '#CCBAFF', orange: '#FFC78E' }),
@@ -150,28 +151,23 @@ function annotsOf(page) {                          // the page's own /Annots arr
 function textOf(obj) {
   try { return obj instanceof PDFString || obj instanceof PDFHexString ? obj.decodeText() : ''; } catch (e) { return ''; }
 }
-function removeOurs(page) {                        // defensive: drop 책장 annotations already in the input
-  const leaf = page.node, ctx = leaf.context;
-  const arr = leaf.lookup(N('Annots'));
-  if (!(arr instanceof PDFArray)) return 0;
-  let removed = 0;
+function removeReplaced(page, replacements) {
+  const leaf = page.node, arr = leaf.lookup(N('Annots'));
+  if (!(arr instanceof PDFArray)) return;
   for (let i = arr.size() - 1; i >= 0; i--) {
-    const raw = arr.get(i), dict = ctx.lookup(raw);
-    if (!(dict instanceof PDFDict) || !textOf(dict.lookup(N('NM'))).startsWith('seojae:')) continue;
-    arr.remove(i);
-    removed++;
-    const ap = dict.lookup(N('AP'));
-    if (ap instanceof PDFDict) for (const k of ['N', 'R', 'D']) { const v = ap.get(N(k)); if (v instanceof PDFRef) ctx.delete(v); }
-    if (raw instanceof PDFRef) ctx.delete(raw);
+    const dict = leaf.context.lookup(arr.get(i));
+    if (!(dict instanceof PDFDict) || !replacements.has(textOf(dict.lookup(N('NM'))))) continue;
+    const type = dict.lookup(N('Subtype'));
+    if ((type === N('Highlight') || type === N('Underline')) && textOf(dict.lookup(N('T'))) === AUTHOR) {
+      // Detach only this entry. Other annotations may reference the same appearance stream.
+      arr.remove(i);
+    }
   }
-  return removed;
 }
 
-function addMark(doc, page, geo, mark, now, opacity) {
+function addMark(doc, page, geo, mark, rects, now, opacity) {
   const ctx = doc.context;
   const ul = mark.kind === 'ul';
-  const rects = mergeLine(cleanRects(mark.rects));
-  if (!rects.length) return false;
   const quads = [], fills = [];
   let llx = Infinity, lly = Infinity, urx = -Infinity, ury = -Infinity;
   const corners = (X, Y, W, H) => [geo.toUser(X, Y), geo.toUser(X + W, Y), geo.toUser(X, Y + H), geo.toUser(X + W, Y + H)];
@@ -249,13 +245,20 @@ export async function buildAnnotatedPdf(originalBytes, marks, opts = {}) {
   try {
     pages = doc.getPages();
     pageCount = pages.length;
-    const geo = new Map();
-    for (const page of pages) removeOurs(page);
+    const byPage = new Map();
     for (const mark of Array.isArray(marks) ? marks : []) {
-      if (!mark || !Number.isInteger(mark.p) || mark.p < 0 || mark.p >= pageCount) continue;
-      const page = pages[mark.p];
-      if (!geo.has(mark.p)) geo.set(mark.p, viewport(viewOf(page.node), rotationOf(page.node)));
-      addMark(doc, page, geo.get(mark.p), mark, now, opacity);
+      if (!mark || mark.del || !Number.isInteger(mark.p) || mark.p < 0 || mark.p >= pageCount) continue;
+      const rects = mergeLine(cleanRects(mark.rects));
+      if (!rects.length) continue;
+      if (!byPage.has(mark.p)) byPage.set(mark.p, new Map());
+      // Unnamed marks can be drawn but cannot safely replace anything.
+      const key = mark.id == null || mark.id === '' ? Symbol() : 'seojae:' + mark.id;
+      byPage.get(mark.p).set(key, { mark, rects });
+    }
+    for (const [p, replacements] of byPage) {
+      const page = pages[p], geo = viewport(viewOf(page.node), rotationOf(page.node));
+      removeReplaced(page, replacements);
+      for (const { mark, rects } of replacements.values()) addMark(doc, page, geo, mark, rects, now, opacity);
     }
   } catch (e) {
     throw fail('invalid', 'The marks could not be written into this PDF', e);
