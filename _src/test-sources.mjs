@@ -187,6 +187,42 @@ for(const room of ['0608','1502']){
    assert.doesNotMatch(f.$('.cs-kci').innerHTML,/#:~:text/);
  });
 
+ test(room+' a delayed DOI opens the publisher from the first sheet without overriding another source',async()=>{
+   const code=slice('const kciJn =','function kciRow(')+slice('function paperSources(', '// a paper\'s keywords:')+slice('function kciSheet(', 'function paperGo(');
+   const id='ART003058840',doi='10.38176/PublicLaw.2024.2.52.3.287',url='https://doi.org/'+doi;
+   async function open(row={},result={id,doi},closed=false){
+     const x={id,j:'공법연구',p:'한국공법학회',t:'자료',nanet:'https://example.org/library',...row};
+     const links={insertAdjacentHTML(where,text){this.innerHTML+=text}};
+     const box={isConnected:true,classList:{add(){}},addEventListener(){}};
+     const probes=[],ctx={
+       sheet(html){links.innerHTML=html.match(/class="cs-links">([\s\S]*?)<\/div>/)[1];return box},
+       $:s=>s.includes('.cs-links')?links:{},wirePaperCases(){},matchingFile(){},shelfTitles(){},
+       paperActions:()=>r=>{if(r.doi&&!x.doi){probes.push(r.doi);x.doi=r.doi}},
+       favXk:x=>x,favKey:()=>null,kciAvailable:()=>false,kwHtml:()=>'',paperCaseText:String,
+       kciIssue:()=>'',kciWhen:()=>'',kciPg:()=>'',esc:String,paperArt:x=>x.id,safeHref:String,
+       supplementKci:async()=>result
+     };
+     Function(...Object.keys(ctx),code+';return kciSheet')(...Object.values(ctx))(x);
+     if(closed)box.isConnected=false;
+     await tick();
+     assert.match(links.innerHTML,/example\.org\/library/);
+     return {x,probes,html:links.innerHTML};
+   }
+   const hit=await open();
+   assert.deepEqual(hit.probes,[doi]);
+   assert.ok(hit.html.includes('href="'+url+'"'));
+   assert.match(hit.html,/구독일 수 있음/);
+   const existing=await open({doi},{id,doi:'10.1234/different'});
+   assert.equal(existing.x.doi,doi);assert.deepEqual(existing.probes,[]);
+   for(const r of [hit,existing,await open({links:[['ScienceON',url]]})]){
+     assert.equal(r.html.split(url).length,2);
+   }
+   for(const miss of [await open({},undefined,true),await open({},{id:'ART003058841',doi}),await open({},{id,doi:'unrelated'})]){
+     assert.equal(miss.x.doi,undefined);assert.deepEqual(miss.probes,[]);
+     assert.doesNotMatch(miss.html,/doi\.org/);
+   }
+ });
+
  test(room+' late DOI restarts the lookup, and an earlier miss cannot overwrite success',async()=>{
    const {paperActions,api,$,uploads,links}=fixture();let resolve;
    const pdf=new Blob(['%PDF-1.7 test']);

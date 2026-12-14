@@ -822,7 +822,10 @@ class View {
     const lvs = this.f.pool.recs.filter((r) => this.keep(r) && !(hidden && hidden(r))).map((r) => this.lv(r));
     const sim = lvs.filter((x) => x === 1).length, other = lvs.filter((x) => x === 2).length;
     // (그 밖의 글 apart: a source's own count holds them too, so those here are taken from it)
-    const exact = Math.max(0, here - sim - other, ...got.map((s) => s.total - other));
+    // The selected journal has one disjoint index query per name/publisher pair.
+    // Other sources (and the unfiltered index sorted different ways) overlap.
+    const indexed = this.j ? got.reduce((n, s) => n + (s.base === 'idx' ? s.total : 0), 0) : 0;
+    const exact = Math.max(0, here - sim - other, indexed - other, ...got.map((s) => s.total - other));
     const several = !this.j && new Set(got.filter((s) => s.total > 0).map((s) => s.base)).size > 1;
     const partial = !!this.j && this.srcs.some((s) => this.pageable(s) && !/:j:/.test(s.id) && s.more);
     return { n: exact + sim + other, exact, sim, other, more: several || partial };
@@ -878,7 +881,16 @@ export function journalCounts(f, hidden) {
     if (!r.journal || !r.exact || (hidden && hidden(r)) || (r.kind && r.kind !== 'ARTICLE')) continue;
     const e = note(r.journal, 1); if (e) e.n++;
   }
-  for (const s of f.srcs.values()) if (s.base === 'idx' && s.jf && !/:j:/.test(s.id) && !rx(s)) for (const [name, n] of s.jf) { const e = note(name, 0); if (e) e.idx = Math.max(e.idx, n); }
+  for (const s of f.srcs.values()) if (s.base === 'idx' && s.jf && !/:j:/.test(s.id) && !rx(s)) {
+    // Each index answer partitions papers by publisher. The filter groups them by
+    // journal name, while a second sort returns the same partitions again.
+    const totals = new Map();
+    for (const [name, n] of s.jf) {
+      const e = note(name, 0);
+      if (e) totals.set(e, (totals.get(e) || 0) + n);
+    }
+    for (const [e, n] of totals) e.idx = Math.max(e.idx, n);
+  }
   for (const e of t.values()) e.n = Math.max(e.n, e.idx);
   return t;
 }

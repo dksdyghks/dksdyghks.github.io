@@ -2545,9 +2545,20 @@ function favIndex() {   // every id of every paper kept → its bookmark's key
 // the bookmarks this paper has (one, as a rule; two when two devices kept it under two of its ids before they met)
 function favMains(x) {
   const out = new Set(), au = (y) => papers.norm((y && y.a && y.a[0]) || '');
-  for (const k of favKeys(x)) {
+  const keys = favKeys(x);
+  for (const k of keys) {
     const m = FV.alias.get(k); if (!m) continue;
-    if (k[0] === 't' && au(x) && au(FV.map[m].x) && au(x) !== au(FV.map[m].x)) continue;   // (a title alone may be two papers': the first authors must agree)
+    const saved = FV.map[m].x;
+    // Two KCI records remain separate even if a catalogue reused a DOI.
+    if (x.kci && saved.kci && x.kci !== saved.kci) continue;
+    if (k[0] === 't') {
+      if (x.kind && saved.kind && x.kind !== saved.kind) continue;
+      if (au(x) && au(saved) && au(x) !== au(saved)) continue;
+      // Use a title across catalogues only when their identifiers do not conflict.
+      const other = favKeys(saved);
+      if (keys.some(id => (id[0] === 'n' || id[0] === 'd') &&
+          other.some(y => y[0] === id[0] && y !== id))) continue;
+    }
     out.add(m);
   }
   return [...out];
@@ -2603,6 +2614,7 @@ function favToggle(x) {
     return { on: false, key: ms[0], x: was };
   }
   const k = favKey(x); if (!k) return null;
+  if (FV.map[k]?.on) { toast('같은 제목의 다른 논문이 있어 추가하지 않았습니다.'); return null; }
   favSet(k, true, x);
   if (x.kci && kciHidden(x.kci)) kciSetHidden([x.kci], false);   // (a paper set aside as 관심 없음, bookmarked: no longer set aside)
   return { on: true, key: k, x };
@@ -2689,6 +2701,7 @@ function favSec(sec) {
         item.classList.add('gone'); item.style.height = '0px';
         await new Promise((ok) => setTimeout(ok, 230));
         sec._busy--;
+        sec._h = null;   // Undo during the fold can restore the same HTML while the row is still collapsed.
       }
       favHomePaint();
       if (had) { const its = sec.querySelectorAll('.pp-favl > .kci-item .pp-fav'), n = its[Math.min(at, its.length - 1)]; if (n) n.focus({ preventScroll: true }); }   // (the keyboard stays in the list)
@@ -3276,6 +3289,7 @@ async function supplementKci(x,hasFullText=x.open) {
 function kciSheet(x, back) {
   const j = kciJn(x), pub = kciPub(x), fx = favXk(x), fk = favKey(fx);
   const mine=matchingFile(shelfTitles(),x);
+  const sources = paperSources(x), sourceLink = (s) => `<a class="cs-link" href="${safeHref(s.url)}" target="_blank" rel="noopener">${esc(s.label)}${s.note ? ` <em>${esc(s.note)}</em>` : ''}</a>`;
   // (each author with where they are, as KCI gave it; only when KCI gave none so tied does the list of affiliations stand apart)
   const affOf = x.affOf || {}, tied = (x.a || []).some((a) => affOf[a]);
   const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${paperCaseText(x.t)}</h2></div><div class="cs-body">
@@ -3289,7 +3303,7 @@ function kciSheet(x, back) {
     ${x.ab ? `<div class="cs-sec cs-abs"><h4>초록</h4><p class="cs-ab">${paperCaseText(x.ab)}</p></div>` : '<div class="cs-sec cs-abs" hidden><h4>초록</h4><p class="cs-ab"></p></div>'}
     <div class="cs-aff"${!tied && x.affs && x.affs.length ? '' : ' hidden'}>${esc((x.affs || []).join(' · '))}</div>
     ${kwHtml(x.kw)}
-    <div class="cs-sec cs-src"><h4>다른 원문 경로</h4><div class="cs-links">${paperSources(x).map((s) => `<a class="cs-link" href="${safeHref(s.url)}" target="_blank" rel="noopener">${esc(s.label)}${s.note ? ` <em>${esc(s.note)}</em>` : ''}</a>`).join('')}</div><p class="cs-search">찾아보기 ${paperSearches(x).map(([t, u]) => `<a href="${safeHref(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(' · ')}</p></div>
+    <div class="cs-sec cs-src"><h4>다른 원문 경로</h4><div class="cs-links">${sources.map(sourceLink).join('')}</div><p class="cs-search">찾아보기 ${paperSearches(x).map(([t, u]) => `<a href="${safeHref(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(' · ')}</p></div>
   </div><div class="row-btns"><button type="button" class="btn ghost cs-copy">인용 복사</button>${fk ? favBtn(favOf(fx) || fk, !!favOf(fx), ' btn ghost pp-favb', '<span>즐겨찾기</span>') : ''}</div>`);
   box.classList.add('case-sheet', 'paper-sheet');
   wirePaperCases(box,()=>kciSheet(x,back));
@@ -3305,7 +3319,7 @@ function kciSheet(x, back) {
   });
   // the whole record from KCI: the full abstract and the authors' affiliations replace the stored start
   supplementKci(x,kciAvailable(x)).then((r) => {
-    if (!r || !box.isConnected) return;
+    if (!r || !box.isConnected || (r.id && r.id !== x.id)) return;
     if (r.ab && r.ab.length > (x.ab || '').length) { const a = $('.cs-abs', box), p = $('.cs-ab', box); a.hidden = false; p.innerHTML = paperCaseText(r.ab); x.ab = r.ab; }
     if (r.affs && r.affs.length && !tied) { const af = $('.cs-aff', box); af.hidden = false; af.textContent = r.affs.join(' · '); }
     if (r.kw?.length && !x.kw?.length) {
@@ -3313,8 +3327,15 @@ function kciSheet(x, back) {
       $('.cs-aff',box).insertAdjacentHTML('afterend',kwHtml(r.kw));
     }
     if (r.cites != null) x.c = r.cites;
-    updateSource?.(r);
-    if (r.doi) x.doi = r.doi;
+    // A detail lookup can supply a DOI after the initial links are drawn.
+    // Let the PDF probe see it first, then append without replacing focused links.
+    const doi = !x.doi && typeof r.doi === 'string' && /^10\.\d{4,9}(?:\.\d+)*\/\S+$/.test(r.doi) ? r.doi : '';
+    updateSource?.(doi ? r : {...r, doi:''});
+    if (doi) {
+      x.doi = doi;
+      const link = paperSources({doi})[0];
+      if (link && !sources.some(s => s.url === link.url)) $('.cs-src .cs-links',box).insertAdjacentHTML('beforeend',sourceLink(link));
+    }
   }).catch(() => {});
 }
 function paperGo(q) {   // to 논문 찾기, asking q

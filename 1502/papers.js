@@ -262,19 +262,38 @@ export async function crossref(p) {
   const want = norm(mainTitle(p.title));
   const key = want + '|' + p.year;
   if (!want) return null;
-  if (crSeen.has(key)) return crSeen.get(key);
-  const q = new URLSearchParams({ 'query.bibliographic': mainTitle(p.title).slice(0, 120), rows: '8', select: 'DOI,title,original-title,volume,issue,page,issued,published' });
-  const r = await fetch('https://api.crossref.org/works?' + q, { signal: AbortSignal.timeout(12000) });
-  if (!r.ok) throw Object.assign(new Error('crossref'), { code: r.status === 429 ? 'busy' : 'unavailable' });
-  const d = await r.json();
-  const hit = ((d && d.message && d.message.items) || []).find((it) => [...(it['original-title'] || []), ...(it.title || [])].some((t) => norm(mainTitle(t)) === want)
-    && (!Number(p.year) || !crYear(it) || Math.abs(crYear(it) - Number(p.year)) <= 1));
+  // Cache the title search, not its first result. Symposium responses can
+  // have identical titles and years but different authors, DOIs and pages.
+  let rows = crSeen.get(key);
+  if (!rows) {
+    const q = new URLSearchParams({ 'query.bibliographic': mainTitle(p.title).slice(0, 120), rows: '8', select: 'DOI,title,original-title,author,volume,issue,page,issued,published' });
+    const r = await fetch('https://api.crossref.org/works?' + q, { signal: AbortSignal.timeout(12000) });
+    if (!r.ok) throw Object.assign(new Error('crossref'), { code: r.status === 429 ? 'busy' : 'unavailable' });
+    const d = await r.json();
+    rows = ((d && d.message && d.message.items) || []).filter((it) => [...(it['original-title'] || []), ...(it.title || [])].some((t) => norm(mainTitle(t)) === want)
+      && (!Number(p.year) || !crYear(it) || Math.abs(crYear(it) - Number(p.year)) <= 1));
+    crSeen.set(key, rows);
+  }
+  const doiKey = v => clean(v).toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//, '');
+  const doi = doiKey(p.doi), who = norm(p.authors?.[0]);
+  let matches = rows;
+  if (doi) {
+    matches = rows.filter(it => doiKey(it.DOI) === doi);
+  } else if (who) {
+    const names = it => (it.author || []).flatMap(a => [
+      norm(a.name), norm((a.family || '') + (a.given || '')), norm((a.given || '') + (a.family || ''))
+    ]);
+    const same = rows.filter(it => names(it).includes(who));
+    if (same.length) matches = same;
+    else if (/^[가-힣]+$/.test(who) && rows.length === 1 && names(rows[0]).some(n => /^[가-힣]+$/.test(n))) return null;
+  }
+  if (matches.length !== 1) return null;
+  const hit = matches[0];
   // a journal numbered once (인권과 정의 제513호) is deposited as a volume alone: that number is its issue
   const v = clean(hit && hit.volume), n = clean(hit && hit.issue);
   const dp = hit ? (((hit.issued || hit.published || {})['date-parts'] || [[]])[0] || []) : [];
   const date = dp[0] && dp[1] ? `${dp[0]}-${String(dp[1]).padStart(2, '0')}` : '';   // to the month, when it is told
   const out = hit ? { volume: n ? v : '', issue: n || v, pages: clean(hit.page).replace(/\s*[-–~]+\s*/, '-'), doi: clean(hit.DOI), date } : null;
-  crSeen.set(key, out);
   return out;
 }
 // what the outside records add to a paper, ScienceON first and Crossref where it is silent
