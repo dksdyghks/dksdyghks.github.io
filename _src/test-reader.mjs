@@ -35,7 +35,7 @@ function target() {
   };
 }
 
-function fixture() {
+function fixture(frameMs=16) {
   const document = target(), window = target(), s = target(), span = target();
   const saved = [], timers = new Map(), captures = new Set();
   let now = 0, seq = 0;
@@ -54,7 +54,7 @@ function fixture() {
   const env = {
     document, window, navigator:{}, el:target, NEAR:1, Date:{now:()=>now}, performance:{now:()=>now},
     ResizeObserver:class { observe() {} disconnect() {} }, setTimeout:delay, clearTimeout:cancel,
-    requestAnimationFrame:fn=>delay(fn,16), cancelAnimationFrame:cancel
+    requestAnimationFrame:fn=>delay(fn,frameMs), cancelAnimationFrame:cancel
   };
   const Reader = Function(...Object.keys(env), 'let stuck=0; return ' + reader)(...Object.values(env));
   const overlay = target(), page = target();
@@ -572,4 +572,40 @@ test('dense two-column PDF hit testing matches exhaustive text-layer order at 1,
     }
     assert.equal(r.caretAt(x,y,{line,capture,near:200}).node.i,idx);
   }
+});
+test('a missing release pauses the magnifier without losing a deliberate held selection',()=>{
+  const {r,advance,pointer,idle}=fixture();
+  pointer('down',12,'touch');advance(470);
+  pointer('move',33,'touch');advance(1700);
+  pointer('move',42,'touch');advance(1700);
+  assert.ok(r.lp.on);
+  advance(1500);assert.ok(!r.lp.on);assert.ok(!r.asRaf);assert.equal(r.sel.b.offset,42);
+  pointer('move',63,'touch');advance(32);assert.ok(r.lp.on);
+  pointer('up',66,'touch');advance(3100);idle();assert.equal(r.sel.b.offset,66);
+});
+test('60 Hz and 120 Hz edge scrolling agree, stop if no lift arrives, and resume without a jump',()=>{
+  function travel(hz){
+    const {r,s,span,advance,pointer,idle,saved}=fixture(1000/hz);
+    s.scrollTop=0;
+    const move=x=>s.emit('pointermove',{pointerId:1,pointerType:'pen',clientX:x,clientY:97,target:span});
+    pointer('down',6);move(36);advance(400);assert.equal(s.scrollTop,0);
+    advance(1750);const halfway=s.scrollTop;assert.ok(halfway>400);
+    advance(1200);const paused=s.scrollTop;advance(2000);assert.equal(s.scrollTop,paused);
+    assert.equal(saved.length,0);assert.ok(!r.asRaf);
+    move(57);advance(380);assert.equal(s.scrollTop,paused);
+    advance(310);assert.ok(s.scrollTop>paused);
+    pointer('up',61);advance(5000);idle();assert.deepEqual(saved,[61]);
+    return halfway;
+  }
+  const a=travel(60),b=travel(120);
+  assert.ok(Math.abs(a-b)/a<.03,JSON.stringify([a,b]));
+});
+test('an invalidated range on pointerup cannot keep a preview or block a later Pencil release',()=>{
+  const {r,pointer,advance,idle,saved}=fixture();
+  let n=0;const marks=r.marksFromRange;r.o={toast(){n++}};
+  pointer('down',8);pointer('move',36);
+  r.marksFromRange=()=>{throw Error('invalid range')};
+  pointer('up',46);advance(4000);idle();assert.equal(n,1);
+  r.marksFromRange=marks;
+  pointer('down',9);pointer('up',70);idle();assert.deepEqual(saved,[70]);
 });

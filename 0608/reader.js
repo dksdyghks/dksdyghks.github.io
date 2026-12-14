@@ -2417,16 +2417,8 @@ export class Reader {
     this.finishLift = d => {
       if (this.drag !== d || this.dead) return;
       const pt = d.liftPoint;
-      try {
-        this.up({ pointerId:d.pid, clientX:pt?.x ?? d.lastX ?? d.x, clientY:pt?.y ?? d.lastY ?? d.y,
-          type:pt ? 'pointerup' : undefined, pointerType:d.pointerType, preventDefault() {} });
-      } catch {
-        // The page can have been replaced during a deferred lift.
-        if (this.drag === d) this.cancelDrag();
-        this.loupeOff();
-        this.clearPreview();
-        this.o?.toast?.('마지막 표시를 저장했는지 확인해 주세요.', 6000);
-      }
+      this.up({ pointerId:d.pid, clientX:pt?.x ?? d.lastX ?? d.x, clientY:pt?.y ?? d.lastY ?? d.y,
+        type:pt ? 'pointerup' : undefined, pointerType:d.pointerType, preventDefault() {} });
     };
     const sameContact = (active, t) => t.identifier === active.touchId &&
       (!t.touchType || (t.touchType === 'stylus') === (active.pointerType === 'pen'));
@@ -2616,7 +2608,7 @@ export class Reader {
       const hr = hd.getBoundingClientRect(), lh = parseFloat(hd.style.getPropertyValue('--lh')) || 16;
       const px = hr.left + hr.width / 2, py = hd.dataset.h === 'a' ? hr.bottom - lh / 2 : hr.top + lh / 2;   // the middle of its line
       this.drag = { mode: 'handle', end: hd.dataset.h, moved: false, started: e.timeStamp, pid: e.pointerId, x: e.clientX, y: e.clientY, ox: px - e.clientX, oy: py - e.clientY, pointerType: e.pointerType };
-      capture(); e.preventDefault(); this.hidePop();
+      capture(); this.watchContact(); e.preventDefault(); this.hidePop();
       if (e.pointerType !== 'mouse') this.loupeFollow(e.clientX, e.clientY);   // the finger is on the handle: its end shows above
       return;
     }
@@ -2626,7 +2618,7 @@ export class Reader {
       // (12.13) its first point only near a letter (o.near, as a long press): down on the margin, the stroke starts where it
       // reaches the letters, not on a line far off
       this.drag = { mode: 'mark', kind, color: kind === 'ul' ? this.ulColor : this.hlColor, start: this.caretAt(e.clientX, e.clientY, { near: NEAR, capture: initial }), hit: initial.hit, cur: null, moved: false, started: e.timeStamp, pid: e.pointerId, x: e.clientX, y: e.clientY, pointerType: 'pen' };
-      capture(); e.preventDefault(); this.hidePop();
+      capture(); this.watchContact(); e.preventDefault(); this.hidePop();
       return;
     }
     const onText = !!(e.target.closest && e.target.closest('.textLayer'));
@@ -2670,8 +2662,29 @@ export class Reader {
     this.hidePop();
     this.drag = { mode: 'touchsel', moved: false, started: lp.started, pid: lp.pid, touchId: lp.touchId, hit: lp.hit, x: lp.cx, y: lp.cy, pointerType: 'touch', lend: 'b' };
     try { this.scroller.setPointerCapture(lp.pid); } catch (err) { /* ignore */ }
+    this.watchContact();
     if (navigator.vibrate) navigator.vibrate(8);
     this.loupeFollow(lp.cx, lp.cy);
+  }
+  // A lost release must not scroll through the rest of a paper or pin
+  // the magnifier to it. A stationary finger is also legitimate: pause
+  // only the visual feedback, never commit or discard the selected range
+  // on a timer. Real movement restarts it; synthetic scrolling does not.
+  watchContact() {
+    const d = this.drag;
+    if (!d || d.pointerType==='mouse') return;
+    d.inputAt = performance.now();
+    if (d.quietTimer != null) return;
+    const pause = () => {
+      d.quietTimer = null;
+      if (this.drag!==d || d.lifted || this.dead) return;
+      const remaining = 3000 - (performance.now()-d.inputAt);
+      if (remaining>0) { d.quietTimer=setTimeout(pause,Math.ceil(remaining)); return; }
+      if (this.asRaf) cancelAnimationFrame(this.asRaf);
+      this.asRaf=0; d.asT=0;
+      this.loupeOff();
+    };
+    d.quietTimer=setTimeout(pause,3000);
   }
   // Selection depends on the two endpoints. Resolve the first move immediately,
   // then use the latest sample per frame. Never defer press / scroll detection.
@@ -2679,6 +2692,7 @@ export class Reader {
     if (this.earlierContact(e)) return;
     const d = this.drag;
     if (d?.lifted) return;
+    if (d?.pid===e.pointerId) this.watchContact();
     // Hover after a dropped release is not part of the marked range.
     if (d && d.pid === e.pointerId && d.pointerType === e.pointerType && e.buttons === 0 &&
         (e.pointerType === 'mouse' || (e.pointerType === 'pen' && e.pressure === 0))) {
@@ -2785,7 +2799,10 @@ export class Reader {
   clearPreview() { if (this.previewNodes) { for (const x of this.previewNodes) x.remove(); this.previewNodes.length = 0; } }
   autoScroll() {
     if (this.asRaf) return;
+    let tick = performance.now(), carry = 0;
     const step = () => {
+      const time = performance.now(), dt = Math.max(0,Math.min(1000/30,time-tick));
+      tick = time;
       const d = this.drag; if (this.dead || !d || !d.moved) { this.asRaf = 0; return; }
       // A finger choosing down to the last lines on the screen comes to rest near its edge to see where to stop: the
       // screen is carried on only once it has stayed there a while (0.45 s), slowly at first (a line or two), faster the
@@ -2797,14 +2814,22 @@ export class Reader {
       if (!depth) d.asT = 0;
       else if (!touch) v = Math.max(-14, Math.min(14, depth / 3));
       else {
-        const now = performance.now(); if (!d.asT) d.asT = now;
-        const held = now - d.asT - 450;
+        if (!d.asT || Math.sign(depth)!==d.edgeDirection) {
+          d.asT = time; d.edgeDirection = Math.sign(depth); carry = 0;
+        }
+        const held = time - d.asT - 450;
         if (held > 0) v = Math.sign(depth) * Math.max(1, Math.min(1, Math.abs(depth) / edge) * Math.min(1, held / 1200) * 9);
         else { this.asRaf = requestAnimationFrame(step); return; }   // (waiting: keep watching)
       }
       if (v) {
+        // Speeds above are for 60 Hz. Retain sub-pixel remainders on
+        // integer scroll positions. Do not jump after a suspended frame.
+        const delta = v * dt * .06 + carry;
+        const pixels = Math.trunc(delta);
+        carry = delta - pixels;
+        if (!pixels) { this.asRaf=requestAnimationFrame(step); return; }
         const before = this.scroller.scrollTop;
-        this.scroller.scrollTop += v;
+        this.scroller.scrollTop += pixels;
         // At either end, stop scheduling hit tests until the pointer moves again.
         if (this.scroller.scrollTop === before) { this.asRaf = 0; return; }
         if (d.mode === 'mark') { const c = this.caretAt(d.lastX, d.lastY, { like: d.start }); if (c) { d.cur = c; this.preview(); } } else this.move({ pointerId: d.pid, clientX: d.lastX, clientY: d.lastY, preventDefault() {} }); this.asRaf = requestAnimationFrame(step); }
@@ -2814,6 +2839,18 @@ export class Reader {
   }
   up(e) {
     if (this.earlierContact(e)) return;
+    const active=this.drag;
+    if (!active || active.pid!==e.pointerId) return this.completeInput(e);
+    try { return this.completeInput(e); }
+    catch {
+      // A page can be replaced during a real or recovered release.
+      if (this.drag===active) this.cancelDrag();
+      this.loupeOff();
+      this.clearPreview();
+      this.o?.toast?.('마지막 표시를 저장했는지 확인해 주세요.',6000);
+    }
+  }
+  completeInput(e) {
     if (this.press && e.pointerId === this.press.pid) this.endPress();
     const d = this.drag;
     const ts = this.tapStart;
@@ -2853,6 +2890,10 @@ export class Reader {
     if (isTap && !this.two) this.tap(e.clientX, e.clientY, e.pointerType);
   }
   stopDragFrames() {
+    if (this.drag?.quietTimer!=null) {
+      clearTimeout(this.drag.quietTimer);
+      this.drag.quietTimer=null;
+    }
     if (this.asRaf) cancelAnimationFrame(this.asRaf);
     this.asRaf = 0;
     if (this.drag && this.drag.frame != null) cancelAnimationFrame(this.drag.frame);
