@@ -2341,3 +2341,26 @@ sup.rv-ref, .rv-sheet sup { font-size: .68em; line-height: 0; vertical-align: .5
   .rd:has(.rd-compare) .rd-ind,.rd.legal-side .rd-ind { bottom:calc(51% + 64px); }
 }
 .rd .op-pair p { user-select:text; -webkit-user-select:text; }
+
+/* The original PDF pages are loaded only on request. */
+.cite-pair { border-block:1px solid var(--rule); margin:8px 0 16px; }
+.cite-pair summary { min-height:44px; padding:12px 0; font-size:14px; font-weight:650; color:var(--accent); cursor:pointer; }
+.cite-pair .cp-hint { margin:0 0 12px; font-size:13px; line-height:1.55; color:var(--muted); }
+.cp-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.cp-pane { display:flex; flex-direction:column; min-width:0; }
+.cp-pane > b { flex:1; font-size:14px; line-height:1.5; overflow-wrap:anywhere; font-weight:650; }
+.cp-pane select { width:100%; min-width:0; margin-bottom:10px; font:inherit; font-size:16px; min-height:44px; background:var(--card); color:var(--ink); border:1px solid var(--rule); border-radius:8px; }
+.cp-pane select[hidden] { display:none; }
+.cp-nav { display:flex; justify-content:space-between; align-items:center; min-width:0; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.cp-pane button { color:var(--accent); min-height:44px; }
+.cp-nav button { min-width:44px; font-size:22px; }
+.cp-nav button:disabled { opacity:.3; }
+.cite-pair .cp-text { margin:0; padding:12px; background:var(--chip); border-radius:8px; font-size:15px; color:var(--ink); line-height:1.75; height:clamp(10rem,32vh,19rem); overflow:auto; overflow-wrap:anywhere; white-space:normal; user-select:text; -webkit-user-select:text; }
+.cp-text mark { background:#f8e29b; color:#17202b; border-radius:2px; }
+.cp-source { font-size:13px; font-weight:600; }
+.cite-pair > .btn { margin:4px 0 12px; min-height:44px; width:100%; }
+@media (max-width:600px) {
+  .cp-grid { grid-template-columns:minmax(0,1fr); }
+  .cite-pair .cp-text { height:clamp(8rem,23vh,14rem); }
+}
+.rd-note .note-citing { flex:none; min-height:44px; margin-right:10px; border-top:1px solid var(--rule); font-size:13px; font-weight:600; color:var(--accent); text-align:left; }

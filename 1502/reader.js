@@ -2894,6 +2894,13 @@ export class Reader {
     else if (v.kind === 'court') { head.textContent = v.no; v.copy = v.no; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.courtFill(v, head, body); }
     // (an old constitution's article is headed as the paper names it: 1972년 헌법 제40조)
     else { const w = v.ref.oldcon ? null : wholeOld(v.ref); const t = `${v.ref.oldcon ? v.ref.oldcon.replace(/\(.*$/, '') : w ? '구 ' + w.name : v.ref.law} ${artLabel(v.ref)}${v.ref.para ? ` 제${v.ref.para}항` : ''}`; head.textContent = t; v.copy = t; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.artFill(v, head, body); }
+    if (this.o.onCiting && (v.kind === 'case' || v.kind === 'court')) {
+      const citing = el('button','note-citing');
+      citing.type = 'button';
+      citing.textContent = '내 책장에서 인용 논문 찾기';
+      citing.onclick = () => this.o.onCiting(v.kind,v.no);
+      n.append(citing);
+    }
     n.onclick = (e) => {
       const go = (to) => this.noteForward(to, e.target.closest('[data-case],[data-court],[data-art]'));
       const ln = e.target.closest('[data-case]');

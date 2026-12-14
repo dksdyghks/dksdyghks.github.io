@@ -1839,3 +1839,23 @@ a, button, .photo { -webkit-tap-highlight-color: transparent; }
    own word spacing; the last line of a paragraph ragged as in a book. */
 #en-welcome .welcome.set p { text-align: left !important; text-wrap: nowrap; }
 #en-welcome .welcome.set .wl { display: block; white-space: nowrap; }
+
+/* Give the bar depth only when it is over the text. Keep the title planner's horizontal metrics. */
+@media screen {
+  .view:not(.nav-stuck) .nav { box-shadow: inset 0 1px 0 #ffffff12; }
+  .view.nav-stuck .nav { box-shadow: 0 4px 12px -9px #0a142655; }
+  .view .pubs .when { line-height: 1.5; }
+  .view .pubs .ttl-link:active .ext { color: var(--mark); opacity: 1; }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .view .nav { transition: box-shadow .18s ease-out; }
+}
+@media screen and (max-width: 760.98px) {
+  .view .pubs > .pub { row-gap: 6px; }
+  .view .pubs > .pub > .when { padding-top: 0; color: var(--muted); font-weight: 550; }
+  .view .pubs > .pub > div { gap: 0; }
+  .view .pubs .ttl .sub { margin-top: .22em; color: var(--ink-2); line-height: 1.56; }
+  .view .pubs .ttl-link:is(:focus-visible,:active) .sub { color: inherit; }
+  :is(#view-ko,#view-en) .pubs .by { margin-top: 8px; row-gap: 1px; }
+  :is(#view-ko,#view-en) .pubs :is(.by, .by .jv) { line-height: 1.55; }
+}

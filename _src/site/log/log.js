@@ -824,6 +824,20 @@ async function postPage(id, back) {   // (back: come back to it — its place is
     });
   }
 }
+// Editorial treatment follows the existing category. Titles and body text never
+// choose a format or get rewritten. Use the same rules in the local preview.
+function postStyle(cat) {
+  const key = String(cat || '').normalize('NFC').replace(/\s+/g,'').toLowerCase();
+  if (/^(?:(?:.+법)?강의(?:자료|노트|록)?|lectures?|lecturenotes)$/.test(key)) return 'lecture';
+  if (/^(?:서평|책리뷰|독후감|독서노트|bookreviews?)$/.test(key)) return 'review';
+  if (/^(?:에세이|수필|산문|essays?)$/.test(key)) return 'essay';
+  return 'standard';
+}
+function contentsLayout(style,count) {
+  const lecture = style === 'lecture';
+  return { show:count >= (lecture ? 2 : 3), open:lecture && count <= 6,
+    label:(lecture ? '강의 목차' : '목차') + ' · ' + count };
+}
 // An additional chapter above an existing one should not change its link.
 // Identical headings receive an occurrence suffix. Old #s1 links still work.
 function sectionIds(headings) {
@@ -855,7 +869,7 @@ function drawPost(post) {
       <h1 class="a-title">${phrases(post.title)}</h1>
       <div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(post.date)}</span>${post.private ? '' : `<button class="share" type="button" id="share">${ICON.share}<span>공유</span></button>`}</div>
     </header>
-    <div class="a-body">${render(post.body, true)}</div>
+    <div class="a-body" data-format="${postStyle(post.cat)}">${render(post.body, true)}</div>
     <div class="a-end" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="a-note">${noteCta('note-post')}</div>
     ${readOn(post)}
@@ -865,9 +879,11 @@ function drawPost(post) {
   const headings = [...app.querySelectorAll('.a-body h2.b-h')];
   const ids = sectionIds(headings);
   headings.forEach((h, i) => { h.id = ids[i]; h.tabIndex = -1; });
-  if (headings.length >= 3) {
+  const layout = contentsLayout(postStyle(post.cat), headings.length);
+  if (layout.show) {
     const toc = document.createElement('details'); toc.className = 'log-toc';
-    toc.innerHTML = '<summary>목차 · ' + headings.length + '</summary>';
+    toc.open = layout.open;
+    toc.innerHTML = '<summary>' + layout.label + '</summary>';
     for (const h of headings) {
       const a = document.createElement('a'); a.href = '#' + h.id; a.textContent = h.textContent;
       a.addEventListener('click', (ev) => {
@@ -1746,7 +1762,7 @@ async function researchImport() {
 }
 
 function editor(post, researchKey = '', incoming = null) {
-  const isNew = !post, cats = [...new Set([...posts.map((x) => x.cat).filter(Boolean), '강의', '서평', '연구노트', '일상'])];
+  const isNew = !post, cats = [...new Set([...posts.map((x) => x.cat).filter(Boolean), '강의', '서평', '에세이', '연구노트', '일상'])];
   let did = post ? post.id : researchKey;
   const base = { date: post ? post.date : today(), title: post ? post.title : '', cat: post ? post.cat || '' : cat, body: post ? post.body || '' : '', private: !!(post && post.private) };
   base.cover = coverOf(base.body, post ? post.cover : '');
@@ -2377,7 +2393,27 @@ function editor(post, researchKey = '', incoming = null) {
   const previewHead = document.createElement('header');
   previewHead.hidden = true;
   previewHead.className = 'log-pre-head';
-  view.before(previewHead);
+  const previewToc = el('details','log-toc log-pre-toc');
+  previewToc.hidden = true;
+  view.before(previewHead,previewToc);
+  function previewFormat() {
+    previewToc.hidden = true;
+    if (view.hidden) return;
+    view.dataset.format = postStyle($('f-cat').value);
+    const headings = [...view.querySelectorAll('h2.b-h')];
+    const layout = contentsLayout(view.dataset.format,headings.length);
+    if (!layout.show) return;
+    previewToc.hidden = false;
+    previewToc.open = layout.open;
+    previewToc.replaceChildren(el('summary','',layout.label));
+    for (const h of headings) {
+      const jump = el('button','pre-jump',h.textContent);
+      jump.type = 'button';
+      jump.onclick = () => h.scrollIntoView({block:'start'});
+      previewToc.append(jump);
+    }
+  }
+  $('f-cat').addEventListener('input', previewFormat);
   function showSample() {
     previewHead.hidden = view.hidden;
     if (!view.hidden) {
@@ -2416,6 +2452,7 @@ function editor(post, researchKey = '', incoming = null) {
       view.innerHTML = render(body) || '<p class="note">본문이 비어 있어요</p>';
       pairAr(view);
     } else { sampleBox.replaceChildren(); sampleText = ''; syncFmt(); }
+    previewFormat();
   });
   $('f-save').addEventListener('click', async function save() {
     if (saving || done) return;

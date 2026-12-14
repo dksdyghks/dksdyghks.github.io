@@ -293,6 +293,9 @@
         var id = a.getAttribute('href').slice(1);
         showNow(document.getElementById(id));  // land exactly on the section, not where it sat before rising in
         spy.lockUntil = Date.now() + 900; mark(spy, id);
+        // A short scroll or an interrupted jump may leave no more scroll events.
+        clearTimeout(spy.unlock);
+        spy.unlock = setTimeout(function () { spy.lockUntil = 0; update(); }, 920);
       });
     });
     if (bar) {
@@ -376,7 +379,9 @@
       var col = main ? main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight) : 0;
       var ft = foot ? foot.getBoundingClientRect().top : Infinity;
       var over = fr.left < col, atFoot = ft <= fr.top;
-      fab.classList.toggle('show', hero.getBoundingClientRect().bottom < 0 && (!over || scrollUp || atFoot || fab.contains(document.activeElement)));
+      var pastHero = hero.getBoundingClientRect().bottom <= 0;
+      v.classList.toggle('nav-stuck', pastHero);
+      fab.classList.toggle('show', pastHero && (!over || scrollUp || atFoot || fab.contains(document.activeElement)));
       fab.classList.toggle('on-foot', ft < fr.top + fr.height / 2);
     });
     spies.forEach(function (spy) {

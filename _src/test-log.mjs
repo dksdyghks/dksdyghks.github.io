@@ -12,6 +12,21 @@ for (const path of ['site/log','../log']) {
   function section(a,b){const i=js.indexOf(a),j=js.indexOf(b,i+1);assert.ok(i>=0&&j>i,a);return js.slice(i,j)}
   const run=(env,body,ret)=>new Function(...Object.keys(env),body+'\nreturn {'+ret+'}')(...Object.values(env));
   const drafts=section('const DRAFT_TTL','const TP_SZ');
+  test(path+' lecture, review and essay styles use explicit categories and the preview shares their rules',()=>{
+    const {postStyle,contentsLayout}=run({},section('function postStyle','function sectionIds'),'postStyle,contentsLayout');
+    for(const cat of ['강의','헌법 강의','강의 노트','Lecture Notes'])assert.equal(postStyle(cat),'lecture');
+    for(const cat of ['서평','책 리뷰','Book review','서평'.normalize('NFD')])assert.equal(postStyle(cat),'review');
+    for(const cat of ['에세이','수필','산문'])assert.equal(postStyle(cat),'essay');
+    for(const cat of ['강의 준비 일기','연구노트','영화 리뷰','',null])assert.equal(postStyle(cat),'standard');
+    assert.equal(contentsLayout('lecture',1).show,false);
+    assert.equal(contentsLayout('lecture',2).show,true);
+    assert.equal(contentsLayout('lecture',6).open,true);
+    assert.equal(contentsLayout('lecture',7).open,false);
+    assert.equal(contentsLayout('review',2).show,false);
+    assert.equal(contentsLayout('essay',3).open,false);
+    assert.match(js,/view\.dataset\.format\s*=\s*postStyle\(/);
+    assert.ok(js.includes('data-format="${postStyle(post.cat)}"'));
+  });
   const sectionCode=section('function sectionIds','function drawPost');
   test(path+' heading links tolerate new chapters, spacing, Korean normalization and duplicate labels',()=>{
     const {sectionIds}=run({},sectionCode,'sectionIds');

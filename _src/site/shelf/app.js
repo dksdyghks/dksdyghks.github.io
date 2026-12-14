@@ -1544,7 +1544,7 @@ function articleFinder(art) {
 // every paper's page texts searched for the words (spaces and case ignored); the papers by how often, a few places each.
 // A word that ends in a number does not match a longer number (헌법 제1조 is not 제10조, 2004헌마55 is not 2004헌마554).
 // art: an article asked (laws.articleQuery) — its citations are looked for instead, as articleFinder reads them
-async function pageHits(keys, live, onUpdate, art = null) {
+async function pageHits(keys, live, onUpdate, art = null, citations = false) {
   const ks = keys.map(findKey), find = articleFinder(art);
   if (find) await Promise.race([laws.lawIndex(), new Promise((ok) => setTimeout(ok, 2500))]);   // (every law's name, for the citation reader)
   const withText = liveFiles().filter((f) => f.text);
@@ -1556,6 +1556,9 @@ async function pageHits(keys, live, onUpdate, art = null) {
   // (while the pages are read the papers stay in the order they were found; in order of how often, once all are read)
   const update = (end) => { if (live()) onUpdate(end ? results.sort((a, b) => b.n - a.n) : results, done, withText.length); };
   update();
+  // Share one time budget across the six I/O workers so a long shelf scan
+  // leaves time for pen input and ends promptly when the sheet closes.
+  let deadline = performance.now() + 10;
   const worker = async () => {
     while (queue.length && live()) {
       const f = queue.shift();
@@ -1565,28 +1568,36 @@ async function pageHits(keys, live, onUpdate, art = null) {
       const t = await textOf(f).catch(() => null);
       done++;
       if (t && t.pages) {
-        const snips = []; let count = 0;
-        t.pages.forEach((txt, page) => {
+        const snips = [], passages = citations ? [] : null; let count = 0;
+        for (let page=0;page<t.pages.length;page++) {
+          if (page % 8 === 0 && performance.now() >= deadline) {
+            await new Promise(resolve => setTimeout(resolve,0));
+            deadline = performance.now() + 10;
+          }
+          if (page % 8 === 0 && !live()) return;
+          const txt = t.pages[page];
+          if (!txt || (citations && !txt.includes(ks[0].plain[0]))) continue;
           if (find) {
             for (const [a, b] of find(txt)) { count++; if (snips.length < 3) snips.push({ page, a: txt.slice(Math.max(0, a - 30), a), w: txt.slice(a, b), b: txt.slice(b, b + 40), q: txt.slice(a, b).replace(/\s+/g, ' ') }); }
-            return;
+            continue;
           }
           const ff = findForm(txt), flat = ff.flat, map = ff.map;
           for (const key of ks.map((k) => keyFor(k, ff))) {
             const digitEnd = /\d$/.test(key);
             let i = flat.indexOf(key);
             while (i >= 0) {
-              if (!(digitEnd && /\d/.test(txt[map[i + key.length - 1] + 1] || ''))) {   // the next letter in the page itself (a space between two numbers is a boundary)
+              if (!(citations && /\d/.test(txt[map[i]-1] || '')) && !(digitEnd && /\d/.test(txt[map[i + key.length - 1] + 1] || ''))) {   // the next letter in the page itself (a space between two numbers is a boundary)
                 count++;
                 if (snips.length < 3) { const a = map[i], b = map[i + key.length - 1] + 1; snips.push({ page, a: txt.slice(Math.max(0, a - 30), a), w: txt.slice(a, b), b: txt.slice(b, b + 40) }); }
+                if (passages && passages.length < 40) passages.push(citedPassage(txt,page,map[i],map[i + key.length - 1] + 1));
               }
               i = flat.indexOf(key, i + key.length);
             }
           }
-        });
-        if (count) results.push({ f, n: count, snips, o: t.labels && t.labels.confident && t.labels.offset != null ? t.labels.offset : null });
+        }
+        if (count) results.push({ f, n: count, snips, passages, o: t.labels && t.labels.confident && t.labels.offset != null ? t.labels.offset : null });
       }
-      if (done % 4 === 0) update();
+      if (done % 4 === 0 && done < withText.length) update();
     }
   };
   await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);   // six at a time: a new device fetches every paper's texts
@@ -4123,6 +4134,96 @@ function lawLinkCard(a, why, e) {
     <p class="law-note">${msg}</p>
     <div class="lc-acts"><a class="btn ghost small" href="${laws.lawGoKr.search(a.law === '헌법' ? '대한민국헌법' : a.law)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a></div></div>`;
 }
+// A page excerpt is evidence of a citation, never a classification of the author's position.
+// Bound retained text and use the same offsets as the existing reader links.
+function citedPassage(text,page,start,end) {
+  const lo = Math.max(0,start-190), hi = Math.min(text.length,end+190);
+  const clean = s => s.replace(/\s+/g,' ');
+  return {page, a:(lo ? '…' : '') + clean(text.slice(lo,start)),
+    w:clean(text.slice(start,end)), b:clean(text.slice(end,hi)) + (hi<text.length ? '…' : '')};
+}
+function citedPair(results) {
+  const seen = new Set();
+  const rows = results.filter(r => {
+    if (!r.passages?.length || seen.has(r.f.id)) return false;
+    seen.add(r.f.id); return true;
+  });
+  if (rows.length < 2) return null;
+  const files = [0,1], pos = [0,0];
+  const row = side => rows[files[side]];
+  const current = side => ({r:row(side), index:pos[side], s:row(side).passages[pos[side]]});
+  return { rows, current, pick(side,i) {
+    if (!Number.isInteger(i) || !rows[i] || files[1-side] === i) return;
+    files[side] = i; pos[side] = 0;
+  }, turn(side,step) {
+    const next = pos[side]+step;
+    if (Number.isInteger(next) && row(side).passages[next]) pos[side] = next;
+  } };
+}
+function citedPanel(sec,results,term) {
+  const pair = citedPair(results);
+  if (!pair) return;
+  const details = el('details','cite-pair','<summary>두 논문 인용문 비교</summary>');
+  sec.insertBefore(details, $('.cs-cites',sec));
+  details.ontoggle = () => {
+    if (!details.open || details.querySelector('.cp-grid')) return;
+    const grid = el('div','cp-grid');
+    const intro = el('p','cp-hint');
+    intro.textContent = term + ' · 사건번호가 일치하는 쪽의 발췌입니다. 법원과 인용 취지는 원문에서 확인하세요.';
+    const both = el('button','btn ghost small','두 원문 나란히 열기');
+    both.type = 'button';
+    details.append(intro,grid,both);
+    const panes = ['첫 번째','두 번째'].map((label,side) => {
+      const pane = el('div','cp-pane',`<select aria-label="${label} 논문"></select><b></b>
+        <div class="cp-nav"><button type="button" aria-label="${label} 논문 이전 인용">‹</button>
+        <span aria-live="polite"></span><button type="button" aria-label="${label} 논문 다음 인용">›</button></div>
+        <p class="cp-text" tabindex="0" aria-label="${label} 논문 인용 문맥"></p>
+        <button type="button" class="cp-source"></button>`);
+      const choose = $('select',pane), text = $('.cp-text',pane);
+      const [prev,next,source] = pane.querySelectorAll('button');
+      const refresh = () => {
+        const {r,s,index} = pair.current(side);
+        const other = pair.current(1-side).r;
+        const printed = r.o == null ? '' : printedPage(s.page,r.o) + ' · ';
+        const place = printed + 'PDF ' + (s.page+1) + '쪽';
+        $('b',pane).innerHTML = nameHtml(r.f);
+        choose.value = String(pair.rows.indexOf(r));
+        for (const option of choose.options) option.disabled = pair.rows[option.value] === other;
+        choose.hidden = pair.rows.length === 2;
+        prev.disabled = !index; next.disabled = index+1 >= r.passages.length;
+        $('.cp-nav span',pane).textContent = (index+1) + ' / ' + r.passages.length + (r.n>r.passages.length ? ' (전체 '+r.n+'곳)' : '');
+        text.innerHTML = esc(s.a) + '<mark>' + esc(s.w) + '</mark>' + esc(s.b);
+        source.textContent = place + ' 열기';
+        source.setAttribute('aria-label',label+' 논문 '+place+' 열기');
+        const mark = $('mark',text);
+        text.scrollTop += mark.getBoundingClientRect().top - text.getBoundingClientRect().top - text.clientHeight/2 + mark.offsetHeight/2;
+      };
+      if (pair.rows.length > 2) pair.rows.forEach((r,i) => choose.add(new Option(stem(r.f.name),String(i))));
+      choose.onchange = () => {
+        pair.pick(side,Number(choose.value)); refresh();
+        const other = panes[1-side].choose;
+        for (const opt of other.options) opt.disabled = opt.value === choose.value;
+      };
+      prev.onclick = () => { pair.turn(side,-1); refresh(); };
+      next.onclick = () => { pair.turn(side,1); refresh(); };
+      source.onclick = () => {
+        const {r,s} = pair.current(side);
+        if (!fileById(r.f.id)) return toast('책장에서 이 논문을 찾을 수 없습니다.');
+        leaveSheet(); openFile(r.f.id,{page:s.page,query:term});
+      };
+      grid.append(pane);
+      return {refresh,choose};
+    });
+    panes.forEach(p => p.refresh());
+    both.onclick = async () => {
+      const [a,b] = [pair.current(0),pair.current(1)];
+      if (![a,b].every(x => fileById(x.r.f.id))) return toast('책장에서 논문을 찾을 수 없습니다.');
+      leaveSheet();
+      const rd = await openFile(a.r.f.id,{page:a.s.page,query:term});
+      if (rd && S.reader === rd && !rd.dead) compareFile(b.r.f.id,b.s.page);
+    };
+  };
+}
 // the shelf's own papers that name this case (by its number), each with the page to jump to — added inside a case sheet
 // (the number as papers write it is found in its 등 form too — '2007헌마1001등' holds '2007헌마1001', and a longer number
 // never matches a shorter one: pageHits. onDone(results): what was found, once every paper is read — 평석 찾기 puts these first)
@@ -4137,13 +4238,14 @@ function appendShelfCites(box, term, label, what = '이 결정을', onDone = nul
   if (at && at.parentNode === body) body.insertBefore(sec, at); else body.appendChild(sec);
   const list = $('.cs-cites', sec), n = $('.sec-n', sec), none = $('.cs-none', sec);
   const q = term.replace(/\s+/g, '');
-  pageHits([q], () => box.isConnected, (results, done, all) => {
+  pageHits([q], () => sec.isConnected, (results, done, all) => {
     setText(n, done < all ? `찾는 중 ${done}/${all}` : results.length ? `${results.length}편` : '없음');
     patchList(list, results.slice(0, 20), (r) => r.f.id, (r) => `<div class="cs-cite"><b>${nameHtml(r.f)}</b>${snipsHtml(r, term)}</div>`);
     const nt = done === all && !results.length ? (all ? `내 책장 ${all}편에는 ${what} 인용한 곳이 없습니다` : '본문을 읽은 논문이 아직 없습니다') : '';
     setText(none, nt); if (none.hidden !== !nt) none.hidden = !nt;
+    if (done === all && results.length > 1) citedPanel(sec,results,term);
     if (done === all && onDone) { const f = onDone; onDone = null; f(results); }
-  });
+  },null,true);
   box.addEventListener('click', (e) => { const o = e.target.closest('.cs-cites [data-open]'); if (o) { leaveSheet(); openFile(o.dataset.open, { page: Number(o.dataset.page), query: o.dataset.q }); } });
   return sec;
 }
@@ -5221,6 +5323,12 @@ async function openFile(id, at = {}) {
     const ocr = ocrNow === SLOW ? null : ocrNow;
     const s = S.state.files[id];
     const rd = new Reader(host, {
+      onCiting: (kind,no) => {
+        const term = kind === 'court' ? (laws.courtQuery(no)?.no || no) : no;
+        const box = sheet(`<div class="cs-head"><h2>${esc(no)}</h2></div><div class="cs-body"></div>`);
+        box.classList.add('case-sheet');
+        appendShelfCites(box,term,'내 책장 인용 논문','이 사건번호를');
+      },
       onPrecedents: readerPrecedents, onAdmin: readerAdmin, onRelated: (passage) => relatedSheet(passage.text, false, passage),
       doc, title: stem(f.name), analyze: A, marks, index, ocr: ocr && ocr.pages,
       sourceLine: () => {
@@ -5277,6 +5385,7 @@ async function openFile(id, at = {}) {
       if (saved?.pending) await pushMarks(id);
     }).catch(() => {});
     if (!index && f.text) textOf(f).then((t) => { if (S.reader === rd) rd.setIndex(t); }).catch(() => {});
+    return rd;
   } catch (e) {
     if (my !== openSeq) return;
     fgUntil = 0;

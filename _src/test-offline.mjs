@@ -41,6 +41,9 @@ for(const room of ['1502','0608']){
       const js=read(p);
       for(const [,spec] of js.matchAll(/['"](\.\/[\w-]+\.js\?v=[a-z0-9]+)['"]/gi))await visit(new URL(spec,url).href);
     }
+    const css=html.match(/href="(app\.css\?v=[a-z0-9]+)"/)[1];
+    assert.equal(css,'app.css?v='+v);
+    assert.equal((await sw.open(base+css)).p,room+'/app.css');
     await visit(base+'app.js?v='+v);
     assert.ok(visited.has(base+'reader.js?v='+v));assert.ok(visited.size>10);
     for(const lib of ['pdf.min.js','pdf.worker.min.js'])assert.ok((await sw.open(base+'vendor/pdfjs-4.10.38/'+lib))?.ok);

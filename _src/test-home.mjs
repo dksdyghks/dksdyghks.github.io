@@ -48,6 +48,19 @@ for(const lang of ['en','ko']){
       if(width===80)assert.equal(fast.reads,2);
     }
   });
+  test(lang+' depth follows the hero edge without an extra measurement or touching the hidden page',()=>{
+    const start=html.indexOf('var lastY = window.scrollY'),end=html.indexOf('function visibleView()',start);
+    assert.ok(start>0&&end>start);
+    const changes=[],window={scrollY:0};
+    let bottom=120,reads=0;
+    const hero={getBoundingClientRect(){reads++;return {bottom}}};
+    const fab={getBoundingClientRect:()=>({top:50,left:30,height:48}),classList:{toggle(){}}};
+    const view={querySelector:k=>({'.hero':hero,'.fabs':fab})[k],classList:{toggle(k,v){changes.push([k,v])}}};
+    const update=Function('window','views','spies',html.slice(start,end)+';return update')(window,{view,other:{hidden:true}},[]);
+    update();bottom=-1;window.scrollY=121;update();bottom=10;window.scrollY=110;update();
+    assert.deepEqual(changes,[['nav-stuck',false],['nav-stuck',true],['nav-stuck',false]]);
+    assert.equal(reads,3);
+  });
   function hero({connection={},hidden=false,matches=true}={}){
     const images=[],classes=[],events={},target={};
     const document={readyState:'complete',hidden,querySelectorAll:()=>[target],

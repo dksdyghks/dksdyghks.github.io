@@ -49,3 +49,98 @@ test('a new sheet reuses normalized passages but never a previous version of cha
  assert.equal((await relatedMatcher()('입법',files,m,'x')).length,0);
  assert.equal((await relatedMatcher()('행정',files,m,'x'))[0].m,mark);
 });
+
+// Exercise the real text scanner with deterministic pages and an interruptible clock.
+function citeParts(s,start,end){
+ const a=s.indexOf(start),b=s.indexOf(end,a+1);
+ assert.ok(a>=0&&b>a,start);return s.slice(a,b);
+}
+const cites=s=>citeParts(s,'function citedPassage','// the shelf\'s own papers that name this case');
+const scan=s=>citeParts(s,'async function pageHits','/* A new device');
+const src=load('site/shelf');
+for(const room of ['0608','1502'])test(room+' ships the same citation scanner, comparison and style sheet',()=>{
+ const app=load('../'+room);
+ assert.equal(cites(app),cites(src));assert.equal(scan(app),scan(src));
+ assert.ok(app.includes('onCiting: (kind,no)'));
+ assert.ok(readFileSync(new URL('../'+room+'/reader.js',import.meta.url),'utf8').includes('this.o.onCiting(v.kind,v.no)'));
+ assert.equal(readFileSync(new URL('../'+room+'/app.css',import.meta.url),'utf8'),readFileSync(new URL('site/shelf/app.css',import.meta.url),'utf8'));
+});
+function citeHarness(papers,extra={}){
+ const env={naming:{HAS_HAN:/[一-龥]/,hangulize:s=>s,soft:s=>s,searchForm:s=>s},
+  liveFiles:()=>papers,texted:new Set(papers.map(x=>x.id)),textOf:async f=>f.text,articleFinder:()=>null,...extra};
+ const f=new Function(...Object.keys(env),'let bundling=null,fgUntil=0;\n'+citeParts(src,'function findForm','/* 찾기 is drawn')+scan(src)+cites(src)+';return {pageHits,citedPair,citedPanel,citedPassage}');
+ return f(...Object.values(env));
+}
+const paper=(id,...pages)=>({id,name:id+'.pdf',text:{pages,labels:{confident:true,offset:15}}});
+const samplePapers=[paper('가','판례 2022 헌마 12 등\n참조','개정 전 2022헌마12','2022헌마12'),
+ paper('나','쟁점','관련 2022헌마12','2022헌마12 결정'),paper('다','2022헌마12'),
+ paper('라','12022헌마12','2022헌마123','2022헌마 123')];
+async function examples(h){
+ const updates=[];
+ await h.pageHits(['2022헌마12'],()=>true,(rs,done,all)=>{if(done===all)updates.push(rs)},null,true);
+ assert.equal(updates.length,1);return updates[0];
+}
+test('case numbers are bounded on both ends and preserve the source, spacing, offset and PDF index',async()=>{
+ const h=citeHarness(samplePapers);
+ const rs=await examples(h);
+ assert.deepEqual(rs.map(r=>r.n),[3,2,1]);
+ assert.equal(rs[0].passages[0].w,'2022 헌마 12');
+ assert.equal(rs[0].passages[0].b,' 등 참조');
+ assert.equal(rs[1].passages[0].page,1);
+ assert.equal(rs[1].o,15);
+ const s=h.citedPassage('가'.repeat(400)+'2022헌마12'+'나'.repeat(400),2,400,408);
+ assert.equal(s.a.length,191);assert.equal(s.b.length,191);assert.equal(s.w,'2022헌마12');
+});
+test('comparison requires distinct papers and keeps the two citation positions independent',async()=>{
+ const h=citeHarness(samplePapers),rs=await examples(h);
+ assert.equal(h.citedPair([rs[0],rs[0]]),null);
+ const pair=h.citedPair(rs);
+ pair.turn(0,1);pair.turn(1,1);pair.turn(1,1);pair.pick(0,1);
+ assert.equal(pair.current(0).s.page,1);
+ assert.equal(pair.current(1).s.page,2);
+ pair.pick(0,2);assert.equal(pair.current(0).r.f.id,'다');assert.equal(pair.current(0).index,0);
+ assert.equal(pair.current(1).index,1);
+});
+test('citation collection is bounded, text search stays unchanged and a closed sheet stops a long scan',async()=>{
+ const many=paper('긴 논문',...Array(110).fill('2022헌마12'));
+ const [r]=await examples(citeHarness([many]));
+ assert.equal(r.n,110);assert.equal(r.snips.length,3);assert.equal(r.passages.length,40);
+ let result;
+ await citeHarness([many]).pageHits(['2022헌마12'],()=>true,rs=>{result=rs});
+ assert.equal(result[0].passages,null);
+ let time=0,active=true,count=0;
+ const h=citeHarness([many],{performance:{now(){return time+=8}},setTimeout(cb){active=false;cb()}});
+ await h.pageHits(['2022헌마12'],()=>active,()=>count++,null,true);
+ assert.equal(active,false);assert.equal(count,1);
+});
+test('opening both originals uses the chosen source pages and a superseding reader cancels the second PDF',async()=>{
+ const calls=[],reader={},S={reader};
+ class Option{constructor(text,value){this.text=text;this.value=value}}
+ const panes=[];
+ const node=()=>({children:[],setAttribute(k,v){this[k]=v},scrollTop:0,clientHeight:100,offsetHeight:16,getBoundingClientRect:()=>({top:40}),
+   append(...els){this.children.push(...els)},querySelector(key){return this[key]}});
+ const el=(tag,cls)=>{
+   const n=node();
+   if(cls==='cp-pane'){
+     n.select={options:[],add(o){this.options.push(o)}};n.b=node();n['.cp-nav span']=node();
+     n['.cp-text']=node();n['.cp-text'].mark=node();
+     n.buttons=[node(),node(),node()];n.querySelectorAll=()=>n.buttons;panes.push(n);
+   }
+   return n;
+ };
+ const h=citeHarness(samplePapers,{el,Option,S,$:(q,r)=>r.querySelector(q),esc:s=>s,stem:n=>n,
+  printedPage:(p,o)=>(p+1+o)+'쪽',nameHtml:f=>f.name,fileById:()=>true,leaveSheet(){},
+  openFile:async(id,at)=>{calls.push([id,at.page,at.query]);return reader},compareFile:(id,p)=>calls.push([id,p])});
+ let details;h.citedPanel({insertBefore(n){details=n},querySelector(){}},await examples(h),'2022헌마12');
+ assert.equal(panes.length,0);
+ details.open=true;details.ontoggle();
+ assert.equal(panes.length,2);assert.ok(panes[0].select.options[1].disabled);
+ panes[0].buttons[1].onclick();panes[1].buttons[1].onclick();
+ assert.match(panes[1].buttons[2].textContent,/18쪽 · PDF 3쪽/);
+ const both=details.children.at(-1);await both.onclick();
+ assert.deepEqual(calls,[['가',1,'2022헌마12'],['나',2]]);
+ S.reader={};panes[0].select.value='2';panes[0].select.onchange();
+ assert.ok(panes[1].select.options[2].disabled);assert.equal(panes[1].select.options[0].disabled,false);
+ await both.onclick();
+ assert.equal(calls.length,3);assert.deepEqual(calls[2],['다',0,'2022헌마12']);
+});
