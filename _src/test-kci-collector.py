@@ -50,11 +50,38 @@ class TestKCI(unittest.TestCase):
             f=Path(d)/'state.json';f.write_text('{"through":"2026-01-01"}')
             with patch.object(o,'day',side_effect=[[],None,None,None,None]):o.main(d)
             self.assertEqual(json.loads(f.read_text())['through'],'2026-01-02')
+    def test_continuations_request_the_article_schema_on_every_page(self):
+        # Reproduce a default Dublin Core response on page two when the
+        # caller forgets the format, even though the server returns XML.
+        calls=[]
+        def server(args):
+            calls.append(args)
+            n=len(calls)
+            if args.get('metadataPrefix')!='oai_kci':
+                return page(n,'',3).replace('article-title','title').replace('article-id','id')
+            return page(n,('a&amp;b','second','')[n-1],3)
+        with patch.object(o,'ask',side_effect=server),patch.object(o.time,'sleep'):
+            rows=o.day('2026-12-10',time.time())
+        self.assertIsNotNone(rows)
+        self.assertEqual(len(rows),3)
+        self.assertEqual(calls[0],dict(verb='ListRecords',metadataPrefix='oai_kci',set='ARTI',
+                                      **{'from':'2026-12-10','until':'2026-12-10'}))
+        for token,call in zip(('a&b','second'),calls[1:]):
+            self.assertEqual(call,dict(verb='ListRecords',metadataPrefix='oai_kci',set='ARTI',resumptionToken=token))
     def test_arti_set_and_compatibility(self):
-        with patch.object(o,'ask',side_effect=['<OAI-PMH><error code="badArgument"/></OAI-PMH>',page()]) as ask:
+        error='<OAI-PMH><error code="badArgument"/></OAI-PMH>'
+        with patch.object(o,'ask',side_effect=[error,error,page()]) as ask,patch.object(o.time,'sleep'):
             self.assertEqual(o.list_page('2026-01-01','opaque'),page())
-            self.assertEqual(ask.call_args_list[0].args[0]['set'],'ARTI')
-            self.assertEqual(ask.call_args_list[1].args[0],{'verb':'ListRecords','resumptionToken':'opaque'})
+            token={'verb':'ListRecords','resumptionToken':'opaque'}
+            self.assertEqual([q.args[0] for q in ask.call_args_list],
+                [dict(token,set='ARTI',metadataPrefix='oai_kci'),dict(token,metadataPrefix='oai_kci'),token])
+    def test_incomplete_second_page_never_counts_as_a_complete_day(self):
+        bad=page(2,'',2).replace('article-title','title').replace('article-id','id')
+        self.assertIsNone(self.read(page(1,'a&amp;b',2),bad))
+        self.assertIsNone(self.read(page(1,'a&amp;b',2),page(2,'',2).replace('ART123456782','invalid')))
+    def test_bad_token_is_not_retried_as_a_different_format(self):
+        err='<OAI-PMH><error code="badResumptionToken"/></OAI-PMH>'
+        self.assertIsNone(self.read(page(1,'a&amp;b',2),err))
     def test_changed_size_is_retried(self):
         self.assertIsNone(self.read(page(1,'a&amp;b',3),page(2,'',2)))
     def test_gap_is_repaired_without_polling_good_dates_twice(self):

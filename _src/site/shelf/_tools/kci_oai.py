@@ -59,13 +59,17 @@ def original(root, name):
     return text(ts[0]) if ts else ''
 
 
+def article_id(record):
+    return next((x.get('article-id') for x in record.iter() if x.get('article-id')), '') or tag(record, 'article-id')
+
+
 def records(xml):
     root = ET.fromstring(xml) if isinstance(xml, str) else xml
     out = []
     for r in nodes(root, 'record'):
         if any(h.get('status') == 'deleted' for h in nodes(r, 'header')):
             continue
-        arti = next((x.get('article-id') for x in r.iter() if x.get('article-id')), '') or tag(r, 'article-id')
+        arti = article_id(r)
         if not re.fullmatch(r'ART\d+', arti):
             continue
         cat = ' '.join(text(x) for x in nodes(r, 'article-categories'))
@@ -112,15 +116,27 @@ def ask(params, tries=3):
 
 
 def list_page(d, token):
+    base = {'verb': 'ListRecords', 'metadataPrefix': 'oai_kci', 'set': 'ARTI'}
     if not token:
-        return ask({'verb': 'ListRecords', 'metadataPrefix': 'oai_kci', 'set': 'ARTI', 'from': d, 'until': d})
-    # KCI's published continuation example includes set=ARTI. Some OAI
-    # implementations require the token alone, so permit that on badArgument.
-    params = {'verb': 'ListRecords', 'resumptionToken': token}
-    xml = ask({**params, 'set':'ARTI'})
-    if xml and re.search(r'''<(?:(?:[\w.-]+):)?error\b[^>]*code=['"]badArgument['"]''', xml):
-        return ask(params)
-    return xml
+        return ask({**base, 'from': d, 'until': d})
+    # KCI's continuation example (kciportal/oai.kci, 06) repeats the
+    # metadataPrefix. The default Dublin Core records have no article-id.
+    # Only renegotiate the parameters on an explicit badArgument. Never
+    # reissue an expired token or treat an unparseable page as a success.
+    params = {**base, 'resumptionToken': token}
+    for drop in ('set', 'metadataPrefix'):
+        xml = ask(params.copy())
+        if not xml:
+            return xml
+        try:
+            errors = nodes(ET.fromstring(xml), 'error')
+        except ET.ParseError:
+            return xml
+        if len(errors) != 1 or errors[0].get('code') != 'badArgument':
+            return xml
+        params.pop(drop)
+        time.sleep(1.5)
+    return ask(params)
 
 
 def day(d, started):
@@ -154,8 +170,12 @@ def day(d, started):
             return incomplete('empty page')
         for r in page:
             if not any(h.get('status') == 'deleted' for h in nodes(r,'header')):
-                if not nodes(r,'metadata') or not nodes(r,'article-title') or not (tag(r,'article-id') or any(x.get('article-id') for x in r.iter())):
-                    return incomplete('missing metadata, title or article ID')
+                if not nodes(r,'metadata'):
+                    return incomplete('missing metadata')
+                if not nodes(r,'article-title'):
+                    return incomplete('different metadata format (title only)' if nodes(r,'title') else 'missing article title')
+                if not re.fullmatch(r'ART\d+', article_id(r)):
+                    return incomplete('missing or invalid article ID')
             ident = tag(r, 'identifier')
             if not ident or ident in seen:
                 return incomplete('missing or duplicate record identifier')
