@@ -22,7 +22,7 @@ let verP = null;
 function version() {
   return (verP ||= (async () => {
     let v = null;
-    try { const r = await fetch(new URL('v.json', BASE), { cache: 'no-cache' }); if (r.ok) { v = await r.json(); if (v && v.n) store.put('kv', 'kq:v', v).catch(() => {}); } }
+    try { const r = await fetch(new URL('fast/v.json', BASE), { cache: 'no-cache' }); if (r.ok) { v = await r.json(); if (v && v.n) store.put('kv', 'kq:v', v).catch(() => {}); } }
     catch (e) { /* offline: the last v.json kept on this device stands in, so the index (its parts also kept) still answers */ }
     if (!v || !v.n) v = await store.get('kv', 'kq:v').catch(() => null);
     if (!v || !v.n) { verP = null; return null; }
@@ -44,9 +44,19 @@ async function part(v, name, read) {
     const have = await store.get('kv', key).catch(() => null);
     if (have != null) return have;
     if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
-    const r = await fetch(new URL(name, BASE));
+    if (v.group && name.endsWith('.bin')) {
+      const i = name === 'f.bin' ? -1 : Number(name.slice(2,-4));
+      const bundle = i < 0 ? 'fields' : 'p'+Math.floor(i/v.group);
+      const data = await part(v,bundle,r=>r.json());
+      return Uint8Array.from(atob(i < 0 ? data : data[i]),ch=>ch.charCodeAt(0)).buffer;
+    }
+    const url = new URL(v.group ? 'fast/'+name.replace(/^m\/(\d+)\.tsv$/,'m$1')+'.json' : name, BASE);
+    url.searchParams.set('v',v.v);
+    const r = await fetch(url);
     if (!r.ok) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
-    const d = await read(r);
+    const packet = v.group ? await r.json() : null;
+    if (v.group && (packet?.v !== v.v || packet.data == null)) throw Object.assign(new Error('index changed'),{code:'unavailable'});
+    const d = v.group ? packet.data : await read(r);
     store.put('kv', key, d).catch(() => {});
     return d;
   })();
@@ -61,7 +71,7 @@ function fields(v) {
     const dv = new DataView(buf), n = v.n, j = new Uint16Array(n), ym = new Uint16Array(n), c = new Uint16Array(n), fl = new Uint8Array(n);
     for (let i = 0; i < n; i++) { const o = i * 7; j[i] = dv.getUint16(o, true); ym[i] = dv.getUint16(o + 2, true); c[i] = dv.getUint16(o + 4, true); fl[i] = dv.getUint8(o + 6); }
     return { j, ym, c, fl };
-  }));
+  }).catch(e=>{fP=null; throw e;}));
 }
 // one shard: its pieces and where each one's two lists are (title, abstract)
 const dirs = new WeakMap();
@@ -138,7 +148,9 @@ const blocks = new Map();
 async function rowOf(v, id) {
   const b = Math.floor(id / v.block), key = v.v + ':' + b;
   if (!blocks.has(key)) blocks.set(key, part(v, `m/${b}.tsv`, (r) => r.text()).then((t) => t.split('\n')));
-  const row = ((await blocks.get(key))[id - b * v.block] || '').split('\t');
+  let lines;
+  try { lines = await blocks.get(key); } catch (e) { blocks.delete(key); throw e; }
+  const row = (lines[id - b * v.block] || '').split('\t');
   if (!row[0]) return null;
   const [kid, o, j, ym, vol, iss, fp, lp, open, cites, doi, authors, title, ab] = row;
   const jn = v.journals[Number(j)] || ['', '', 0];
@@ -168,6 +180,7 @@ export async function search(q, { journal = -1, y0 = 0, y1 = 9999, sort = 'rel',
   let jsel = -1;   // journal may be an index, or "name\u0001publisher" (as a journal's name is tapped)
   if (typeof journal === 'string' && journal) { const [nm, pb] = journal.split('\u0001'); jsel = v.journals.findIndex((j) => j[0] === nm && (j[1] || '') === (pb || '')); }
   else if (typeof journal === 'number') jsel = journal;
+  if (typeof journal === 'string' && journal && jsel < 0) ids = [];
   let jFacet = [];
   if (facets) { const t = new Map(); for (const i of ids) t.set(f.j[i], (t.get(f.j[i]) || 0) + 1); jFacet = [...t.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]); }
   if (jsel >= 0) ids = ids.filter((i) => f.j[i] === jsel);

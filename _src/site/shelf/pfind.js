@@ -89,9 +89,10 @@ export function kciParse(xml) {
   const res = el1(out, ['result']);
   const msg = res ? txt(res.inner, ['resultMsg', 'result-msg', 'errMsg', 'message']) : '';
   if (!recs.length && msg) throw Object.assign(new Error(msg), { code: 'kci_refused' });
-  if (!recs.length && !/<MetaData\b/i.test(s)) throw Object.assign(new Error('kci'), { code: 'unavailable' });
+  if (!recs.length && (!/<MetaData\b/i.test(s) || !/<(?:total|totalCount|total-count)>\s*0\s*<\//i.test(s))) throw Object.assign(new Error('kci'), { code: 'unavailable' });
   const rows = recs.map((r) => kciRecord(r.inner)).filter((r) => r.t);
   const total = Number(txt(res ? res.inner : out, ['total', 'totalCount', 'total-count']).replace(/\D/g, '')) || 0;
+  if (recs.length !== rows.length) throw Object.assign(new Error('invalid KCI records'), {code:'unavailable'});
   return { total: Math.max(total, rows.length), rows };
 }
 
@@ -399,9 +400,9 @@ function once(key, make) {
 }
 const wkey = (q) => kciq.words(q).join(' ') || String(q || '').trim();
 const ASK = {
-  idx: (q, o, page) => once(['idx', wkey(q), page, o.sort, o.journal || ''].join('\u0001'), async () => {
+  idx: (q, o, page) => once(['idx', wkey(q), page, o.sort, o.journal ?? ''].join('\u0001'), async () => {
     if (!(await kciq.ready())) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
-    const r = await kciq.search(q, { sort: o.sort, journal: o.journal || -1, page, size: SIZE.idx, facets: page === 1 && !o.journal && !o.relax });
+    const r = await kciq.search(q, { sort: o.sort, journal: o.journal ?? -1, page, size: SIZE.idx, facets: page === 1 && !o.journal && !o.relax });
     // (with the first page, how many of the whole answer each journal holds: the index knows it without reading a row)
     const jf = r.jFacet && r.jFacet.length ? r.jFacet.map(([ji, n]) => [(r.journals[ji] || [''])[0], n]).filter((x) => x[0]) : null;
     return { total: r.total, rows: r.rows.map(fromIdx), common: r.common, jf };
@@ -411,16 +412,17 @@ const ASK = {
   // (o.author: a person's papers — KCI asked by that author's name alone; a KCI that will not take a question without a
   // title refuses it, and then only that way of asking is left alone for this session, never KCI itself. With o.topic, that
   // person's papers whose title has the topic: KCI asked for both, which it ANDs)
-  kci: (q, o, page) => once(['kci', wkey(q), page, o.sort, o.journal || '', o.author || '', o.topic || ''].join('\u0001'), async () => {
+  kci: (q, o, page) => once(['kci', o.keyword?'keyword':'title', wkey(q), page, o.sort, o.journal || '', o.author || '', o.topic || ''].join('\u0001'), async () => {
     const alone = o.author && !o.topic;
     if (alone && kciNoAuthor) throw Object.assign(new Error('kci author'), { code: 'no_term' });
     const params = o.author ? { author: o.author, ...(o.topic ? { title: String(o.topic).trim().slice(0, 200) } : {}), page: String(page), displayCount: String(SIZE.kci) } : { title: String(q).trim().slice(0, 200), page: String(page), displayCount: String(SIZE.kci) };
     if (o.sort === 'new') { params.sortNm = 'pubiYr'; params.sortDir = 'desc'; }
     if (o.journal) params.journal = o.journal;
+    if (o.keyword) { params.keyword = params.title; delete params.title; }
     let r;
-    try { r = kciParse(await api.kciSearch(params, { mark: !o.author })); } catch (e) {
+    try { r = kciParse(await api.kciSearch(params, { mark:false })); } catch (e) {
       if (alone && (e.code === 'kci_refused' || e.code === 'no_term')) { kciNoAuthor = true; e.code = 'no_term'; }
-      else api.markSource('kci', e);
+      else if (e.code === 'no_key') api.markSource('kci', e);
       throw e;
     }
     return { total: r.total, rows: r.rows.map(fromKci) };
@@ -487,6 +489,15 @@ class Feed {
       if (r.seen) s.seen = true;
       s.more = r.more != null ? !!r.more : rows.length > 0 && page * SIZE[s.base] < s.total;
       for (const p of rows) this.pool.add(rx(s) ? { ...p, relax: true } : p, this.seq++);
+      // Ask the keyword index only for a sparse, successful title search.
+      // A refusal of the optional query cannot take the title result away.
+      if (this.cur && this.cur.ids.includes(s.id) && s.base==='kci' && page===1 && !s.opts.keyword &&
+          !s.opts.author && !s.opts.journal && !s.opts.relax && s.total<6 && this.q.trim().length>=2 && this.q.length<=80) {
+        const id = s.id+':keyword';
+        this.cur.add(id,'kci',{sort:s.opts.sort,keyword:true});
+        const alt = this.srcs.get(id);
+        if (alt.state==='idle') this.pull(alt);
+      }
       this.tell(s);
     }, (e) => { s.state = 'err'; s.err = e; this.tell(s); }));
   }
@@ -614,7 +625,7 @@ class View {
     this.add('kci:by:' + this.by + ':' + w, 'kci', { sort: this.by, author: w, topic });
     this.add('so:by:' + this.by + ':' + w, 'so', { sort: this.by, field: 'AU', term: w, topic });
     this.addedAt = Date.now();
-    for (const s of this.srcs) { if (s.state === 'err' && !refused(s.err)) s.state = 'idle'; if (s.state === 'idle') this.f.pull(s); }   // (one that failed on the way, asked again)
+    for (const s of this.srcs) { if (s.state === 'err' && (!refused(s.err) || s.err?.code==='kci_refused' || (s.base==='kci' && s.err?.code==='no_key' && !api.sourceDown('kci')))) s.state = 'idle'; if (s.state === 'idle') this.f.pull(s); }   // (one that failed on the way, asked again)
   }
   // nothing found holds every word, and the first or last word could be a name: is it someone's? The KCI index on this device
   // is asked first (its authors are in it: no server asked); then 국회도서관 for that author's papers on the rest — its answer
@@ -726,7 +737,7 @@ class View {
   start() {
     this.f.cur = this;
     for (const s of this.srcs) {
-      if (s.state === 'err' && !refused(s.err)) s.state = 'idle';
+      if (s.state === 'err' && (!refused(s.err) || s.err?.code==='kci_refused' || (s.base==='kci' && s.err?.code==='no_key' && !api.sourceDown('kci')))) s.state = 'idle';
       if (s.state === 'idle') this.f.pull(s);
     }
     this.person();

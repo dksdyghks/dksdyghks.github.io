@@ -74,7 +74,7 @@ function setup({remote,column=col(11,400)}={}){
   main.layout();main.scrollToPage(3,.42,false);
   const errors=[],S={reader:main,readerId:'main',state:{files:{other:{page:2,y:.4}}}};
   const ctx={S,Reader,el,document,closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,fileById:id=>({id,name:id}),
-    $:(k,e)=>e.querySelector(k),store:{get:async k=>k==='files'&&!remote?new Blob(['test']):null},
+    $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):null},
     pdfkit:{openBytes:async()=>doc,openUrl:remote},api:{fileUrl(){},authHeader(){}},A:{},toast:x=>errors.push(x)};
   const open=Function(...Object.keys(ctx),action+';return compareFile')(...Object.values(ctx));
   return {main,doc,open,errors,document,window,S};
@@ -237,4 +237,49 @@ test('rounded device pixels stay within the 12 MP canvas limit',()=>{
       const k=main.rasterScale(w,h,r);
       assert.ok(k>0&&k<=r);assert.ok(Math.round(w*k)*Math.round(h*k)<=12e6);
     }
+});
+test('reopens the pair on the right page and saves final positions and scale without saving excerpts',async()=>{
+  const {main,open,S,window}=setup();
+  await open('other',4,{page:4,y:.31,zoom:1.2});await tick();
+  assert.equal(main.peer.current().page,4);assert.ok(Math.abs(main.peer.zoom-1.2)<.001);
+  main.peer.scrollToPage(6,.36,false);main.scrollToPage(5,.38,false);
+  window.emit('pagehide');assert.equal(S.lastPair.b.page,6);
+  main.endCompare();
+  assert.equal(S.lastPair.a.page,5);assert.equal(S.lastPair.b.id,'other');
+  assert.deepEqual(Object.keys(S.lastPair.a).sort(),['id','page','y','zoom']);
+  assert.equal(window.count('pagehide'),0);
+});
+test('page-local footnotes need a unique reference, text and an unambiguous tap',()=>{
+  const {main}=setup();
+  const ref={x:27,y:40,w:5,h:8,no:9},note={no:9,text:'법학연구',y0:618};
+  const p={footData:{refs:[ref],notes:[note]}};
+  main.A={footnotes(){}};
+  assert.equal(main.localFoot(p,30,42,2),note);
+  assert.equal(main.localFoot(p,50,42,2),undefined);
+  p.footData.notes.push({...note});assert.equal(main.localFoot(p,30,42,2),undefined);
+  p.footData.notes.pop();p.footData.refs.push({...ref,x:38});assert.equal(main.localFoot(p,30,42,2),undefined);
+});
+test('numeric internal PDF links preserve the reading position, and external, stale and ambiguous links do nothing',async()=>{
+  const {main}=setup();main.$=()=>null;
+  const view={height:800,convertToViewportRectangle:a=>a,convertToViewportPoint:(x,y)=>[x,800-y]};
+  const a={subtype:'Link',rect:[10,20,18,30],dest:'note'};
+  const links=[a],pg={getViewport:()=>view,getAnnotations:async()=>links};
+  main.doc={getPage:async()=>pg,getDestination:async()=>[{num:5},{name:'XYZ'},10,200],getPageIndex:async()=>5};
+  const p={n:3,pdfPage:pg},go=()=>main.linkedFoot(p,12,25,()=>true);
+  const to=await go();assert.deepEqual(to,{page:5,y:.75});
+  const before=main.scroller.scrollTop;main.jumpFoot(to);assert.equal(main.current().page,5);main.goBack();
+  assert.ok(Math.abs(main.scroller.scrollTop-before)<.01);
+  a.url='https://external.invalid';assert.equal(await go(),undefined);
+  delete a.url;links.push(a);assert.equal(await go(),undefined);
+  links.pop();assert.equal(await main.linkedFoot(p,12,25,()=>false),undefined);
+  a.dest=[0,{name:'FitH'},700];assert.deepEqual(await go(),{page:0,y:.125});
+  a.dest=[8,{name:'FitH'},700];assert.equal(await go(),undefined);
+});
+test('new pointer or scrolling cancels a queued footnote before it can redirect the reader',async()=>{
+  const {main}=setup();const p=main.pages[3];
+  p.items={W:600,H:840,items:[{s:'1',x:299,y:420,h:7,w:6}]};
+  let calls=0;main.localFoot=()=>{calls++};main.linkedFoot=()=>{calls++};
+  main.footTap(p,.5,.5,10,10,'touch');assert.ok(main.footRequest);main.cancelFoot();
+  main.footTap(p,.5,.5,10,10,'mouse');main.scroller.scrollTop+=70;
+  await new Promise(res=>setTimeout(res,370));assert.equal(calls,0);
 });

@@ -767,7 +767,7 @@ export class Reader {
     const box = this.$('.rd-ret'); if (!box) return;
     const r = this.ret;
     let away = false;
-    if (r && this.pages.length) away = Math.abs(this.scroller.scrollTop - this.retTop()) > this.scroller.clientHeight * 0.6;
+    if (r && this.pages.length) away = Math.abs(this.scroller.scrollTop - this.retTop()) > (r.foot ? 3 : this.scroller.clientHeight * 0.6);
     if (away) { const nm = this.pageName(r.rp), t = `읽던 ${nm}${/쪽$/.test(nm) ? '으로' : '로'}`; const g = box.querySelector('.rt-go'); if (g.textContent !== t) g.textContent = t; }
     if (box.hidden === away) box.hidden = !away;
   }
@@ -2358,6 +2358,7 @@ export class Reader {
     // the reader seeming frozen. When the last touch leaves the glass, a drag still open a moment later is ended as if
     // lifted where it last was.
     this.interruptDrag = (closing = false) => {
+      this.cancelFoot();
       // touchend may have confirmed a stroke while we are still waiting
       // for pointerup. A later cancellation must not erase that endpoint.
       if (this.drag?.mode === 'mark' && this.drag.lifted && (closing || this.drag.liftPoint)) {
@@ -2379,6 +2380,7 @@ export class Reader {
     };
     this.onReaderHidden = () => {
       if (!document.hidden) return;
+      this.cancelFoot();
       // iPadOS may suspend a pinch without touchend. Discard the temporary
       // transform so the next Pencil contact can start a fresh selection.
       if (this.two) {
@@ -2405,6 +2407,7 @@ export class Reader {
     };
     for (const t of ['pointerup','pointercancel']) document.addEventListener(t, this.onLift, true);
     this.onBlur = () => {
+      this.cancelFoot();
       if (this.two) this.twoEnd({ touches: [] });
       if (this.drag?.lifted) this.finishLift(this.drag);
       if (this.drag || this.press || this.lp?.on) this.interruptDrag();
@@ -2543,6 +2546,7 @@ export class Reader {
   // where a touch, a click or the Pencil goes: a handle of what is chosen, the Pencil marking, the mouse choosing, or a finger
   // that scrolls — unless it rests (a long press), which chooses the word under it
   down(e) {
+    this.cancelFoot();
     if (e.target.closest && e.target.closest('.rd-end')) return;
     if (e.button && e.button !== 0) return;
     if (this.drag?.lifted) this.finishLift(this.drag);
@@ -2815,7 +2819,76 @@ export class Reader {
   }
   cancelDrag() { this.stopDragFrames(); this.drag = null; this.clearPreview(); }
 
+  cancelFoot() {
+    this.footRequest = null;
+    clearTimeout(this.footTimer);
+  }
+  // A deliberate tap near a numeral. A fresh contact, a pan or switching
+  // apps must win even if the PDF's named destination resolves much later.
+  footTap(p, fx, fy, x, y, type) {
+    if (!p?.items?.items || this.o?.comparison || type === 'pen') return;
+    const a = fx*p.items.W, b = fy*p.items.H;
+    const pad = clamp(6 / (this.scale || 1), 2, 8);
+    if (!p.items.items.some(i=>/\d/.test(i.s) && a>=i.x-pad && a<=i.x+i.w+pad && b>=i.y-i.h-pad && b<=i.y+pad)) return;
+    const token = this.footRequest = {}, s = this.scroller;
+    const top=s.scrollTop, left=s.scrollLeft, scale=this.scale;
+    const live = () => this.footRequest === token && !this.dead && !document.hidden && !this.drag && !this.two && !this.sel && !this.press &&
+      this.pages[p.n]===p && this.scale===scale && Math.abs(top-s.scrollTop)<3 && Math.abs(left-s.scrollLeft)<3;
+    this.footTimer = setTimeout(async () => {
+      if (!live()) return;
+      const n = this.localFoot(p,a,b,pad);
+      if (n) {
+        this.hideNote(true);
+        this.noteTrail=[]; this.noteFrom={x,y}; this.noteSide=null;
+        this.noteShow({kind:'footnote',no:n.no,text:n.text,page:p.n,y:n.y0/p.items.H});
+        return;
+      }
+      try {
+        const to = await this.linkedFoot(p,a,b,live);
+        if (to && live()) this.jumpFoot(to);
+      } catch { /* malformed internal links have no effect */ }
+    },type==='touch'?340:260);
+  }
+  localFoot(p,x,y,pad) {
+    if (!this.A?.footnotes) return;
+    const {notes,refs} = p.footData ||= this.A.footnotes(p.items,this.stats || undefined);
+    const hits = refs.filter(r=>x>=r.x-pad && x<=r.x+r.w+pad && y>=r.y-pad && y<=r.y+r.h+pad);
+    if (hits.length!==1 || refs.filter(r=>r.no===hits[0].no).length!==1) return;
+    const found = notes.filter(n=>n.no===hits[0].no);
+    if (found.length===1 && found[0].text && Number.isFinite(found[0].y0)) return found[0];
+  }
+  async linkedFoot(p,x,y,live) {
+    const pg = p.pdfPage;
+    if (!pg?.getAnnotations) return;
+    const vp=pg.getViewport({scale:1});
+    const ann = await pg.getAnnotations({intent:'display'});
+    if (!live()) return;
+    const links = ann.filter(a=>{
+      if (!a.dest || a.url || a.unsafeUrl || a.action || a.subtype!=='Link' || !Array.isArray(a.rect)) return false;
+      const [l,t,r,b]=vp.convertToViewportRectangle(a.rect);
+      return x>=Math.min(l,r)-1 && x<=Math.max(l,r)+1 && y>=Math.min(t,b)-1 && y<=Math.max(t,b)+1;
+    });
+    if (links.length!==1) return;
+    let dest=links[0].dest;
+    if (typeof dest==='string') dest=await this.doc.getDestination(dest);
+    if (!live() || !Array.isArray(dest) || dest[0]==null) return;
+    const page=Number.isInteger(dest[0]) ? dest[0] : await this.doc.getPageIndex(dest[0]);
+    if (!live() || !Number.isInteger(page) || page<0 || page>=this.N) return;
+    const kind=dest[1]?.name, top=kind==='XYZ'?dest[3]:kind==='FitH'||kind==='FitBH'?dest[2]:kind==='FitR'?dest[5]:null;
+    if (!Number.isFinite(top)) return page===p.n ? null : {page,y:0};
+    const target = await this.doc.getPage(page+1);
+    const view=target.getViewport({scale:1});
+    const f=view.convertToViewportPoint(kind==='XYZ' && Number.isFinite(dest[2])?dest[2]:0,top)[1]/view.height;
+    if (Number.isFinite(f)) return {page,y:clamp(f,0,1)};
+  }
+  jumpFoot(to) {
+    this.leave();
+    if (this.ret) this.ret.foot = true;
+    this.scrollToPage(to.page,to.y,false);
+    this.retFit();
+  }
   tap(x, y, type) {
+    this.cancelFoot();
     if (this.sel) { this.clearSel(); this.hidePop(); this.lastTap = null; return; }   // a tap away from what is chosen lets it go
     // two quick taps of a finger in one place: closer (or back to the fitted size) — see dblZoom
     if (type === 'touch') {
@@ -2834,6 +2907,7 @@ export class Reader {
     const m = this.markAt(p, fx, fy);
     if (m) { this.markPop(m, x, y); return; }
     this.hidePop();
+    this.footTap(p,fx,fy,x,y,type);
   }
 
   // (12.13) the fingers on the glass, not the Pencil: a palm resting while the Pencil writes is no pinch, and while the
@@ -3055,7 +3129,13 @@ export class Reader {
     n.classList.add('case');
     n.innerHTML = `<div class="note-h">${this.noteTrail.length ? `<button class="ib" data-act="back" aria-label="뒤로">${ICON.back}</button>` : ''}<b></b><button class="dock-btn" data-act="dock" aria-pressed="${this.root.classList.contains('legal-side')}">${this.root.classList.contains('legal-side') ? '띄우기' : '나란히'}</button><button class="ib" data-act="copy" aria-label="복사">${ICON.copy}</button><button class="ib" data-act="x" aria-label="닫기">${ICON.close}</button></div><div class="note-t"></div>`;
     const head = n.querySelector('.note-h b'), body = n.querySelector('.note-t');
-    if (v.kind === 'case') { head.textContent = '헌재 ' + v.no; v.copy = '헌재 ' + v.no; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.caseFill(v, head, body); }
+    if (v.kind === 'footnote') {
+      head.textContent='각주 '+v.no; v.copy=v.text;
+      body.textContent=v.text;
+      const b=n.querySelector('[data-act="dock"]');
+      b.dataset.act='source'; b.removeAttribute('aria-pressed'); b.textContent='원문 위치';
+    }
+    else if (v.kind === 'case') { head.textContent = '헌재 ' + v.no; v.copy = '헌재 ' + v.no; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.caseFill(v, head, body); }
     else if (v.kind === 'court') { head.textContent = v.no; v.copy = v.no; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.courtFill(v, head, body); }
     // (an old constitution's article is headed as the paper names it: 1972년 헌법 제40조)
     else { const w = v.ref.oldcon ? null : wholeOld(v.ref); const t = `${v.ref.oldcon ? v.ref.oldcon.replace(/\(.*$/, '') : w ? '구 ' + w.name : v.ref.law} ${artLabel(v.ref)}${v.ref.para ? ` 제${v.ref.para}항` : ''}`; head.textContent = t; v.copy = t; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.artFill(v, head, body); }
@@ -3077,6 +3157,7 @@ export class Reader {
       // (the court's search: the number copied on the way, to paste there; the link opens as it is)
       const cn = e.target.closest('[data-copy-no]'); if (cn) { this.copy(cn.dataset.copyNo, COPY_NO); return; }
       const b = e.target.closest('[data-act]'); if (!b) return;
+      if (b.dataset.act === 'source' && v.kind === 'footnote') { this.hideNote(true); this.jumpFoot(v); return; }
       if (b.dataset.act === 'dock') {
         this.endCompare?.();
         const dock = this.root.classList.toggle('legal-side');
@@ -3928,6 +4009,7 @@ export class Reader {
   get stuckCount() { return stuck; }   // (the watchdog's count, wire(): no UI — window.rd?.stuckCount)
   destroy() {
     if (this.dead) return;
+    this.cancelFoot();
     this.noteView = null; this.noteTrail = [];
     // Resolve a completed stroke before removing its PDF text layer. Do
     // not persist an unfinished preview when switching tabs mid-stroke.

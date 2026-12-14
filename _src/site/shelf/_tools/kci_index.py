@@ -21,7 +21,7 @@ v.json. Shard file: the same shape as shelf/precq/p, but each piece has two list
 
   python3 kci_index.py <shelf/kci> <shelf/kciq> [commit]
 """
-import collections, datetime, json, os, re, struct, sys, unicodedata
+import base64, collections, datetime, hashlib, json, os, re, struct, sys, unicodedata
 
 SHARDS, BLOCK, NAME, LEAD = 256, 512, 300, 320   # (blocks of 512: a page of 20 rows reads small files as the index grows)
 STOP_FRAC, STOP_FLOOR = 0.5, 64   # a piece in half the papers or more (and at least STOP_FLOOR of them) is left out of a search
@@ -163,11 +163,34 @@ def main(src, dst, commit=''):
         total += len(head) + len(data)
 
     yms = [ym(r) for r in docs if ym(r)]
-    meta = dict(v=datetime.date.today().isoformat() + '.' + (commit or '')[:7], n=len(docs), shards=SHARDS, block=BLOCK,
+    # More than one refresh may be published on the same day. Old row IDs
+    # cannot be mixed with newly numbered shards.
+    digest = hashlib.sha256(json.dumps(docs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+    meta = dict(v='law-' + digest, n=len(docs), shards=SHARDS, block=BLOCK,
                 journals=journals, ymMin=min(yms) if yms else 0, ymMax=max(yms) if yms else 0, stop=stop,
                 built=datetime.date.today().isoformat(), src=commit)
     with open(os.path.join(dst, 'v.json'), 'w', encoding='utf-8') as fh:
         json.dump(meta, fh, ensure_ascii=False, separators=(',', ':'))
+    # Fewer requests for multi-word Korean queries. Each small bundle is
+    # stamped so a refresh cannot silently return rows for another paper.
+    fast = os.path.join(dst, 'fast')
+    os.makedirs(fast, exist_ok=True)
+    def put(name, data):
+        with open(os.path.join(fast, name+'.json'), 'w', encoding='utf-8') as fh:
+            json.dump(dict(v=meta['v'], data=data), fh, ensure_ascii=False, separators=(',', ':'))
+    group = 8 if total < 2000000 else 2 if total < 8000000 else 1
+    for base in range(0, SHARDS, group):
+        pack = {}
+        for k in range(base, min(base + group, SHARDS)):
+            with open(os.path.join(dst, 'p', '%d.bin' % k), 'rb') as fh:
+                pack[str(k)] = base64.b64encode(fh.read()).decode('ascii')
+        put('p%d' % (base // group), pack)
+    for b in range(0, len(docs), BLOCK):
+        with open(os.path.join(dst, 'm', '%d.tsv' % (b // BLOCK)), encoding='utf-8') as fh:
+            put('m%d' % (b // BLOCK), fh.read())
+    put('fields', base64.b64encode(fb).decode('ascii'))
+    with open(os.path.join(fast, 'v.json'), 'w', encoding='utf-8') as fh:
+        json.dump(dict(meta, group=group), fh, ensure_ascii=False, separators=(',', ':'))
     print(len(docs), 'papers,', len(journals), 'journals,', len(lists), 'pieces,',
           sum(len(a) + len(b) for a, b in lists.values()), 'entries,', total, 'bytes of pieces')
 

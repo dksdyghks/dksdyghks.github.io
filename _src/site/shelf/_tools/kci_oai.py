@@ -21,6 +21,7 @@ a record has none, by the journal's name.
 """
 import datetime, html, json, os, re, sys, time, urllib.parse, urllib.request
 import kci_scope
+import xml.etree.ElementTree as ET
 
 BASE = 'https://open.kci.go.kr/oai/request'
 UA = '0128-bookshelf/1.0 (+https://0128.kr/shelf/)'
@@ -29,39 +30,66 @@ BUDGET = int(os.environ.get('KCI_BUDGET', 25 * 60))   # seconds a run may take (
 LAWISH = re.compile(r'법|입법|헌정|선거|의정|인권|정치|규제|행정')
 
 
-def tag(x, t):
-    m = re.search(r'<%s(?:\s[^>]*)?>([\s\S]*?)</%s>' % (t, t), x)
-    return html.unescape(re.sub(r'<[^>]+>', '', m.group(1))).strip() if m else ''
+def load_json(path):
+    with open(path, encoding='utf-8') as file:
+        return json.load(file)
+
+
+def local(node):
+    return node.tag.rsplit('}', 1)[-1]
+
+
+def nodes(root, name):
+    return [x for x in root.iter() if local(x) == name]
+
+
+def text(x):
+    return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', html.unescape(''.join(x.itertext())))).strip()
+
+
+def tag(root, name):
+    return next((text(x) for x in nodes(root, name) if text(x)), '')
+
+
+def original(root, name):
+    ts = [x for x in nodes(root, name) if text(x)]
+    for x in ts:
+        if (x.get('lang') or x.get('{http://www.w3.org/XML/1998/namespace}lang') or '').lower() in ('original', 'ko', 'kor', 'korean'):
+            return text(x)
+    return text(ts[0]) if ts else ''
 
 
 def records(xml):
+    root = ET.fromstring(xml) if isinstance(xml, str) else xml
     out = []
-    for r in xml.split('<record>')[1:]:
-        if 'status="deleted"' in r[:400]:
+    for r in nodes(root, 'record'):
+        if any(h.get('status') == 'deleted' for h in nodes(r, 'header')):
             continue
-        art = re.search(r'article-id="(ART\d+)"', r)
-        if not art:
+        arti = next((x.get('article-id') for x in r.iter() if x.get('article-id')), '') or tag(r, 'article-id')
+        if not re.fullmatch(r'ART\d+', arti):
             continue
-        cat, journal = tag(r, 'article-categories'), tag(r, 'journal-name')
+        cat = ' '.join(text(x) for x in nodes(r, 'article-categories'))
+        journal = tag(r, 'journal-name')
         if not ('법' in cat or (not cat and LAWISH.search(journal))):
             continue
-        titles = re.findall(r'<article-title lang="(\w+)">([\s\S]*?)</article-title>', r)
-        title = next((html.unescape(t).strip() for lang, t in titles if lang == 'original'), titles[0][1].strip() if titles else '')
-        names = [html.unescape(n).strip() for n in re.findall(r'<name>([\s\S]*?)</name>', r.split('<author-name>', 1)[1] if '<author-name>' in r else '')]
-        abstracts = re.findall(r'<abstract(?: lang="(\w+)")?>([\s\S]*?)</abstract>', r)
-        ab = next((a for lang, a in abstracts if lang in ('original', '')), abstracts[0][1] if abstracts else '')
-        ab = re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', '', ab))).strip()
-        oai = re.search(r'<identifier>oai:kci\.go\.kr:ARTI/(\d+)</identifier>', r)
+        title = original(r, 'article-title')
+        if not title:
+            continue
+        names = [text(n) for group in nodes(r,'author-name') for n in nodes(group, 'name')]
+        if not names:
+            names = [tag(a, 'name') or text(a).split('(')[0].strip() for a in nodes(r, 'author')]
+        ab = original(r, 'abstract')
+        oai = re.fullmatch(r'oai:kci\.go\.kr:ARTI/(\d+)', tag(r, 'identifier'))
         cites = tag(r, 'citation-count')
         doi = re.sub(r'^https?://(?:dx\.)?doi\.org/', '', tag(r, 'doi'))
-        rec = dict(id=art.group(1), t=re.sub(r'\s+', ' ', title), a=[n for n in names if n][:6], j=journal, p=tag(r, 'publisher-name'),
+        rec = dict(id=arti, t=re.sub(r'\s+', ' ', title), a=[n for n in names if n][:6], j=journal, p=tag(r, 'publisher-name'),
                    y=tag(r, 'pub-year'), m=tag(r, 'pub-mon'), v=tag(r, 'volume'), i=tag(r, 'issue'), s=tag(r, 'serno'),
                    fp=tag(r, 'fpage'), lp=tag(r, 'lpage'), open=tag(r, 'orte-open-yn') == 'Y',
                    ab=(ab[:158] + '…') if len(ab) > 160 else ab, d=tag(r, 'datestamp'),
                    o=oai.group(1) if oai else '',                      # KCI's OAI number: the whole record (full abstract) on demand
                    c=int(cites) if cites.isdigit() and int(cites) > 0 else None,   # times cited, as KCI counts
                    doi=doi if doi.startswith('10.') else '')
-        if not kci_scope.in_field(journal):   # a journal entirely of another field (조세·민사·형사·지재 …): kept, but out of the feed
+        if not kci_scope.in_field(journal):   # a journal entirely of another field (조세·민사·지재 …): kept, but out of the feed
             rec['pub'] = 0
         out.append({k: v for k, v in rec.items() if v not in ('', [], None, False) or k in ('open', 'pub')})
     return out
@@ -74,7 +102,7 @@ def ask(params, tries=3):
             req = urllib.request.Request(url, headers={'User-Agent': UA})
             with urllib.request.urlopen(req, timeout=90) as r:
                 text = r.read().decode('utf-8', 'replace')
-            if '<OAI-PMH' in text:
+            if re.search(r'<(?:[\w.-]+:)?OAI-PMH\b',text):
                 return text
         except Exception as e:
             body = ''
@@ -88,21 +116,48 @@ def ask(params, tries=3):
 
 
 def day(d, started):
-    """every law record KCI took in on day d; None when the day could not be read whole"""
-    out, token = [], None
+    """Only advance a date after a complete, non-repeating OAI list."""
+    got, seen, tokens, token, expected = {}, set(), set(), None, None
     while True:
         if time.time() - started > BUDGET:
             return None
         xml = ask({'verb': 'ListRecords', 'resumptionToken': token} if token else {'verb': 'ListRecords', 'metadataPrefix': 'oai_kci', 'set': 'ARTI', 'from': d, 'until': d})
-        if xml is None:
+        if not xml:
             return None
-        if 'noRecordsMatch' in xml:
-            return out
-        out += records(xml)
-        m = re.search(r'<resumptionToken[^>]*>([^<]+)</resumptionToken>', xml)
-        token = m.group(1).strip() if m else None
+        try:
+            root = ET.fromstring(xml)
+        except ET.ParseError:
+            return None
+        errors = nodes(root, 'error')
+        if errors:
+            return [] if not token and len(errors) == 1 and errors[0].get('code') == 'noRecordsMatch' else None
+        lists = nodes(root, 'ListRecords')
+        if len(lists) != 1:
+            return None
+        page = [r for r in lists[0] if local(r) == 'record']
+        if not page:
+            return None
+        for r in page:
+            if not any(h.get('status') == 'deleted' for h in nodes(r,'header')):
+                if not nodes(r,'metadata') or not nodes(r,'article-title') or not (tag(r,'article-id') or any(x.get('article-id') for x in r.iter())):
+                    return None
+            ident = tag(r, 'identifier')
+            if not ident or ident in seen:
+                return None
+            seen.add(ident)
+        for item in records(lists[0]):
+            got[item['id']] = item
+        t = next(iter(nodes(lists[0], 'resumptionToken')), None)
+        if t is not None and t.get('completeListSize', '').isdigit():
+            expected = int(t.get('completeListSize'))
+        token = text(t) if t is not None else ''
         if not token:
-            return out
+            if expected and len(seen) != expected:
+                return None
+            return list(got.values())
+        if token in tokens:
+            return None
+        tokens.add(token)
         time.sleep(1.5)
 
 
@@ -121,13 +176,23 @@ def archive(dst, recs, through=None, back=None):
         key = '%s-%02d' % (y, int(m)) if m.isdigit() and 1 <= int(m) <= 12 else y + '-00'
         by_month.setdefault(key, []).append({k: v for k, v in r.items() if k != 'd'})
     idx_f = os.path.join(law, 'index.json')
-    idx = json.load(open(idx_f, encoding='utf-8')) if os.path.exists(idx_f) else {'months': {}}
+    idx = load_json(idx_f) if os.path.exists(idx_f) else {'months': {}}
+    # Corrections can move an article to a different issue or month.
+    move = {x['id']: key for key, rs in by_month.items() for x in rs}
+    if move:
+        for key in list(idx['months']):
+            if not re.fullmatch(r'\d{4}-\d{2}', key):
+                continue
+            f = os.path.join(law, key + '.json')
+            with open(f, encoding='utf-8') as fh:
+                if any(move.get(x['id'], key) != key for x in json.load(fh)):
+                    by_month.setdefault(key, [])
     for key, rs in by_month.items():
         f = os.path.join(law, key + '.json')
-        have = {r['id']: r for r in (json.load(open(f, encoding='utf-8')) if os.path.exists(f) else [])}
+        have = {r['id']: r for r in (load_json(f) if os.path.exists(f) else [])}
         for r in rs:
             have[r['id']] = r
-        out = sorted(have.values(), key=lambda r: (r.get('m', ''), r.get('v', '').zfill(4), r.get('i', '').zfill(4), r.get('fp', '').zfill(5), r['id']), reverse=True)
+        out = sorted((x for x in have.values() if move.get(x["id"], key) == key), key=lambda r: (r.get('m', ''), r.get('v', '').zfill(4), r.get('i', '').zfill(4), r.get('fp', '').zfill(5), r['id']), reverse=True)
         with open(f, 'w', encoding='utf-8') as fh:
             json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))
         idx['months'][key] = len(out)
@@ -143,7 +208,7 @@ def archive(dst, recs, through=None, back=None):
 def go_back(dst):
     """the days before the earliest one read, newest first, within the time budget, until YEARS years are covered"""
     state_f = os.path.join(dst, 'state.json')
-    state = json.load(open(state_f, encoding='utf-8')) if os.path.exists(state_f) else {}
+    state = load_json(state_f) if os.path.exists(state_f) else {}
     today = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=9)).date()
     goal = today.replace(year=today.year - YEARS, month=1, day=1)
     if os.environ.get('KCI_UNTIL'):   # (a gathering of one stretch of the years before, alongside the main one)
@@ -182,17 +247,21 @@ def go_back(dst):
     print(total, 'law papers in', days, 'days; gathered back to', state.get('back'))
 
 
-def main(dst):
+def main(dst, *, seconds=None):
     os.makedirs(dst, exist_ok=True)
     state_f, new_f = os.path.join(dst, 'state.json'), os.path.join(dst, 'new.json')
-    state = json.load(open(state_f, encoding='utf-8')) if os.path.exists(state_f) else {}
-    have = json.load(open(new_f, encoding='utf-8')) if os.path.exists(new_f) else []
+    state = load_json(state_f) if os.path.exists(state_f) else {}
+    have = load_json(new_f) if os.path.exists(new_f) else []
     today = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=9)).date()
     last = today - datetime.timedelta(days=1)
     start = datetime.date.fromisoformat(state['through']) + datetime.timedelta(days=1) if state.get('through') else today - datetime.timedelta(days=14)
+    if start > last:
+        return
     state.setdefault('first', start.isoformat())
     started, got, days = time.time(), [], 0
     d = start
+    if seconds is not None:
+        started -= max(0, BUDGET-seconds)
     while d <= last and days < MAX_DAYS:
         recs = day(d.isoformat(), started)
         if recs is None:
@@ -220,6 +289,14 @@ if __name__ == '__main__':
     if len(sys.argv) > 3 and sys.argv[2] == '--file':
         print(json.dumps(records(open(sys.argv[3], encoding='utf-8').read())[:3], ensure_ascii=False, indent=1))
     elif len(sys.argv) > 2 and sys.argv[2] == '--back':
-        go_back(sys.argv[1])
+        # The scheduled backfill also checks for new records. A broken day
+        # should not block forward updates or be marked complete.
+        dest = sys.argv[1]
+        started = time.time()
+        limit = BUDGET
+        main(dest, seconds=min(420,limit))
+        BUDGET = max(0,limit - int(time.time()-started))
+        if BUDGET >= 120:
+            go_back(dest)
     else:
         main(sys.argv[1])

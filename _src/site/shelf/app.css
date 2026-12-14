@@ -2387,3 +2387,17 @@ sup.rv-ref, .rv-sheet sup { font-size: .68em; line-height: 0; vertical-align: .5
   .cite-pair .cp-text { height:clamp(8rem,23vh,14rem); }
 }
 .rd-note .note-citing { flex:none; min-height:44px; margin-right:10px; border-top:1px solid var(--rule); font-size:13px; font-weight:600; color:var(--accent); text-align:left; }
+
+.kci-filter { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:2px 4px 0; }
+.kci-filter select { font:inherit; font-size:13px; background:var(--chip); color:var(--ink); border:1px solid var(--rule); border-radius:8px; min-height:36px; padding:0 5px; }
+.kci-filter .kci-live { margin-left:auto; font-size:13px; min-height:36px; }
+.kci-new .kci-foot { color:var(--ink-2); margin:7px 4px 10px; line-height:1.55; }
+.pp-res .pp-scope .pp-src { white-space:normal; overflow-wrap:anywhere; }
+
+.resume-read { margin:0 0 10px; font-size:14px; color:var(--ink-2); }
+.resume-read summary { padding:10px 6px; cursor:pointer; font-weight:600; }
+.resume-links { display:grid; gap:4px; }
+.resume-links button { display:flex; flex-direction:column; align-items:stretch; gap:5px; min-width:0; background:var(--chip); padding:12px 14px; text-align:left; color:var(--ink); border-radius:10px; }
+.resume-links small { font-size:12px; color:var(--ink-2); }
+.resume-links span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media(min-width:850px){ .resume-links { grid-template-columns:repeat(auto-fit,minmax(195px,1fr)); } }

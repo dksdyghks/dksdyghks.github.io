@@ -132,7 +132,7 @@ function keptList() {
     const c = JSON.parse(localStorage.getItem('log:list') || 'null'); return Array.isArray(c) ? c.filter(x=>!x.private).map(plainPost) : null;
   } catch (e) { return null; }
 }
-let listAt = 0, listSequence = 0;
+let listAt = 0, listSequence = 0, shareCards = false;
 async function loadList(first) {   // → whether the list changed
   // (the first time, the list the page asked for at once, where it was asked with the key this page now holds)
   const seq = ++listSequence;
@@ -140,6 +140,7 @@ async function loadList(first) {   // → whether the list changed
   if (seq !== listSequence) return false;
   const d = early || await call('/log');
   if (seq !== listSequence || (d.owner && !token)) return false;
+  shareCards = d.shareCards === true && API === 'https://bookshelf.yhahn0128.workers.dev/api';
   const was = loaded ? JSON.stringify(posts) : '';
   if (!token && !d.owner) { try { localStorage.setItem('log:list', JSON.stringify(d.posts || [])); } catch (e) { /* ignore */ } }
   else if (token && d.owner) { ownerExp = Number(d.exp) || 0; try { sessionStorage.setItem('log:list:o', JSON.stringify({ exp: ownerExp, posts: d.posts || [] })); } catch (e) { /* ignore */ } }
@@ -1024,8 +1025,8 @@ function readOn(post) {
 
 // 공유 (A4): the phone's own sharing where there is one, else the post's address copied. Never on a private post
 async function share(post) {
-  if (post.private) return;
-  const url = 'https://0128.kr/log/?p=' + encodeURIComponent(post.id);
+  if (post.private || !/^[a-z0-9]{10}$/.test(post.id)) return;
+  const url = shareCards ? API + '/log/share/' + post.id : 'https://0128.kr/log/?p=' + encodeURIComponent(post.id);
   // (Windows Chrome has navigator.share too, but there the link is copied: A4)
   if (navigator.share && matchMedia('(pointer: coarse)').matches) {
     try { await navigator.share({ title: post.title, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }

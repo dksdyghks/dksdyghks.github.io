@@ -27,7 +27,8 @@ self.addEventListener('install', (event) => {
     const stamped = /^[0-9a-z]+$/i.test(VER) && VER !== 'dev';
     // A reader-only release may reuse the previous, byte-identical shared modules.
     const shared = (html.match(/data-shared-v="([a-z0-9]+)"/i) || [])[1] || VER;
-    const files = new Set([...EXTRA, ...MODULES.map((m) => stamped ? m + '?v=' + (m === 'reader.js' ? VER : shared) : m)]);
+    const files = new Set([...EXTRA, ...MODULES.map((m) => stamped ? m + '?v=' + (['reader.js','pfind.js','kciq.js','store.js'].includes(m) ? VER : shared) : m)]);
+    if (stamped && VER !== shared) for (const name of ['store.js','kciq.js']) files.add(name+'?v='+shared);
     for (const m of html.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
       const u = m[1];
       if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#|\/)/i.test(u)) continue;

@@ -105,13 +105,14 @@ if(token){const o = JSON.parse(sessionStorage.getItem('log:list:o')|| 'null');if
 const c = JSON.parse(localStorage.getItem('log:list')|| 'null');return Array.isArray(c)? c.filter(x=>!x.private).map(plainPost): null;
 }catch(e){return null;}
 }
-let listAt = 0,listSequence = 0;
+let listAt = 0,listSequence = 0,shareCards = false;
 async function loadList(first){
 const seq = ++listSequence;
 const early = first && window.__LOG && window.__LOG.auth === !!token ? await window.__LOG.list : null;
 if(seq !== listSequence)return false;
 const d = early || await call('/log');
 if(seq !== listSequence ||(d.owner && !token))return false;
+shareCards = d.shareCards === true && API === 'https://bookshelf.yhahn0128.workers.dev/api';
 const was = loaded ? JSON.stringify(posts): '';
 if(!token && !d.owner){try{localStorage.setItem('log:list',JSON.stringify(d.posts ||[]));}catch(e){}}
 else if(token && d.owner){ownerExp = Number(d.exp)|| 0;try{sessionStorage.setItem('log:list:o',JSON.stringify({exp: ownerExp,posts: d.posts ||[]}));}catch(e){}}
@@ -905,8 +906,8 @@ return `<section class="readon" aria-labelledby="ro-h">
   </section>`;
 }
 async function share(post){
-if(post.private)return;
-const url = 'https://0128.kr/log/?p=' + encodeURIComponent(post.id);
+if(post.private || !/^[a-z0-9]{10}$/.test(post.id))return;
+const url = shareCards ? API + '/log/share/' + post.id : 'https://0128.kr/log/?p=' + encodeURIComponent(post.id);
 if(navigator.share && matchMedia('(pointer: coarse)').matches){
 try{await navigator.share({title: post.title,url});return;}catch(e){if(e && e.name === 'AbortError')return;}
 }
