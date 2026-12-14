@@ -10,6 +10,7 @@ const cut=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(
 const {merge,law,scope} = Function('pfind',cut('const kciOrder =','const kciMonth =')+cut('const kciMonthKey =','const kciExtras =')+cut('function ppScope','function ppTrouble')+';return {merge:kciMergeMonth,law:kciLawRow,scope:ppScope}')({NAMES:{nanet:'국회도서관'}});
 test('every dated article is counted once and introductory months contain more than one journal',()=>{
   assert.equal(records.length,new Set(records.map(x=>x.id)).size);
+  assert.ok(records.every(r=>(r.a||[]).every(a=>!/(?:orcid\.org|\d{4}-\d{4}-\d{4}-[\dX]{4}|†)/i.test(a))));
   for (const [key,n] of Object.entries(idx.months)) assert.equal(json('law/'+key).length,n);
   const nov = json('law/2026-11');
   for(const j of ['저스티스','행정법연구','토지공법연구']) assert.ok(nov.some(x=>x.j===j));
