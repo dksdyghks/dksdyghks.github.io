@@ -176,15 +176,34 @@ const subOf = (t) => { const full = norm(t), main = norm(mainOf(t)); return full
 // the same paper: one KCI id (two different ones never are), or one DOI, or the same title — the whole of it, or without its
 // subtitle — a year apart at most and the same first author; where both give a subtitle, its start agrees too (a paper's
 // 제1부 and 제2부 stay two)
-function same(r, p) {
+function serialNumber(value) {
+  const m = /^제?\s*(\d+)\s*[권집호]?$/.exec(String(value || '').trim());
+  return m ? Number(m[1]) : 0;
+}
+function same(r, p, ambiguousDoi = false) {
   if (r.kind && p.kind && r.kind !== p.kind) return false;   // (a thesis and the article made of it are two works)
   if (r.kci && p.kci) return r.kci === p.kci;
-  if (r.doi && p.doi && r.doi.toLowerCase() === p.doi.toLowerCase()) return true;
+  if (p.src === 'nanet' && r.parts.nanet) {
+    const ids = r.parts.nanet.raw?.ids;
+    if (ids && Object.entries(p.raw?.ids || {}).some(([name, id]) => id && ids[name] && ids[name] !== id)) return false;
+  }
+  if (r.doi && p.doi) {
+    const a = papers.doiKey(r.doi), b = papers.doiKey(p.doi);
+    if (a && b && a !== b) return false;
+    if (a && a === b && !ambiguousDoi) return true;
+  }
   const whole = !!p.fk && p.fk.length >= 4 && r.fks.has(p.fk);
   if (!whole && (!p.tk || p.tk.length < 4 || !r.tks.has(p.tk))) return false;
   if (r.y && p.y && Math.abs(Number(r.y) - Number(p.y)) > 1) return false;
   const ra = akey(r.a[0]), pa = akey(p.a && p.a[0]);
   if (ra && pa && ra !== pa) return false;
+  // Never borrow another article's PDF or combine the first page of
+  // one contribution with the last page of a same-title contribution.
+  if (r.journal && p.journal && r.journal !== p.journal && papers.journalConflict(r.journal, p.journal)) return false;
+  for (const field of ['v', 'i', 'fp']) {
+    const a = serialNumber(r[field]), b = serialNumber(p[field]);
+    if (a && b && a !== b) return false;
+  }
   if (whole) return true;
   const sa = r.sub, sb = subOf(p.t);
   return !(sa && sb) || sa.slice(0, 4) === sb.slice(0, 4);
@@ -238,14 +257,17 @@ class Pool {
   constructor(match = same) { this.match = match; this.recs = []; this.byT = new Map(); this.byId = new Map(); }
   add(p, seq) {
     p.tk = norm(mainOf(p.t || '')); p.fk = norm(p.t || '');
-    let r = (p.kci && this.byId.get('k:' + p.kci)) || (p.doi && this.byId.get('d:' + p.doi.toLowerCase())) || null;
-    if (r && !this.match(r, p)) r = null;
-    if (!r) for (const c of [...(this.byT.get(p.tk) || []), ...(this.byT.get(p.fk) || [])]) if (this.match(c, p)) { r = c; break; }
+    const doi = p.doi && papers.doiKey(p.doi);
+    const byDoi = doi ? this.byId.get('d:' + doi) : undefined;
+    let r = (p.kci && this.byId.get('k:' + p.kci)) || byDoi || null;
+    if (r && !this.match(r, p, byDoi === null)) r = null;
+    if (!r) for (const c of [...(this.byT.get(p.tk) || []), ...(this.byT.get(p.fk) || [])]) if (this.match(c, p, byDoi === null)) { r = c; break; }
     const fresh = !r;
     if (fresh) { r = { n: this.recs.length, srcs: new Set(), parts: {}, from: {}, a: [], t: '', c: null, open: false, tks: new Set(), fks: new Set() }; this.recs.push(r); }
     enrich(r, p, seq);
     if (r.kci) this.byId.set('k:' + r.kci, r);
-    if (r.doi) this.byId.set('d:' + r.doi.toLowerCase(), r);
+    // Once two distinct records claim one DOI, that DOI alone cannot select either.
+    if (doi) this.byId.set('d:' + doi, byDoi === undefined || byDoi === r ? r : null);
     // (found again by any form of its title a source gave: whole, or without its subtitle)
     for (const k of new Set([...r.tks, ...r.fks])) { const l = this.byT.get(k) || []; if (!l.includes(r)) { l.push(r); this.byT.set(k, l); } }
     return fresh;
@@ -979,7 +1001,7 @@ export async function researcherWorks(name, id = '', { page = 1, shelf = [], evi
   const exact = (s) => String(s || '').normalize('NFC').trim().replace(/\s+/g, ' ');
   const person = (s) => naming.hangulize(exact(s).replace(/\(.*$/, '')).replace(/\s/g, '').toLowerCase();
   const who = person(name);
-  const pool = new Pool((a, b) => (!a.journal || !b.journal || exact(a.journal) === exact(b.journal)) && same(a, b));
+  const pool = new Pool((a, b, ambiguous) => (!a.journal || !b.journal || exact(a.journal) === exact(b.journal)) && same(a, b, ambiguous));
   const key = (p) => p.kind === 'ARTICLE' && exact(p.t).length >= 4 && exact(p.journal) && /^\d{4}$/.test(p.y) && p.a.length
     ? JSON.stringify([exact(p.t), exact(p.journal), String(p.y), ...p.a.map(exact)]) : '';
   let seq = 0;

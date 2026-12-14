@@ -1959,7 +1959,12 @@ function ppJournalOf(jl) {
   return (r) => {
     const l = m.get(pfind.jkey(r.journal));
     if (!l) return null;
-    if (l.length === 1) return l[0];
+    if (l.length === 1) {
+      // A sole local issue list need not be this university's namesake journal.
+      const university = name => papers.norm(name || '').match(/^(.+?)대학교/)?.[1];
+      const a = university(r.publisher), b = university(l[0][1]);
+      return a && b && a !== b ? null : l[0];
+    }
     const p = papers.norm(r.publisher), hit = p ? l.filter((j) => papers.norm(j[1]) === p) : [];
     return hit.length === 1 ? hit[0] : null;
   };
@@ -2030,15 +2035,22 @@ function ppTrouble(v) {
 function ppWho(v) {
   const who = v.who;
   if (!who) return '';
-  const na = v.f.pool.recs.map((r) => r.parts.nanet && r.parts.nanet.raw).find((x) => x && x.ids && x.ids[who]);
-  return `<div class="pp-wholine"><button type="button" class="pp-who pp-card" data-who="${esc(who)}" data-aid="${esc((na && na.ids[who]) || '')}"><b>${esc(who)}</b><span class="pp-cardm">${esc(ppWhoMeta(v))}</span><span class="pp-cardgo">연구자 정보 ›</span></button></div>`;
+  const card = ppWhoInfo(v);
+  return `<div class="pp-wholine"><button type="button" class="pp-who pp-card" data-who="${esc(who)}" data-aid="${esc(card.id)}"><b>${esc(who)}</b><span class="pp-cardm">${esc(card.meta)}</span><span class="pp-cardgo">연구자 정보 ›</span></button></div>`;
 }
-function ppWhoMeta(v) {
-  const n = new Map();
-  for (const r of v.f.pool.recs) { const a = r.affOf && r.affOf[v.who]; if (a) n.set(a, (n.get(a) || 0) + 1); }
-  const aff = [...n.entries()].sort((a, b) => b[1] - a[1])[0];
+function ppWhoInfo(v) {
+  const ids = new Set(), affiliations = new Set();
+  for (const r of v.f.pool.recs) {
+    const id = r.parts.nanet?.raw?.ids?.[v.who], aff = r.affOf?.[v.who];
+    if (id) ids.add(id);
+    if (aff) affiliations.add(aff);
+  }
+  // When a later source reveals namesakes, use the existing author picker.
+  if (ids.size > 1) return { id: '', meta: '동명이인 · 연구자 선택' };
+  if (affiliations.size > 1) return { id: '', meta: '' };
   const au = v.srcs.find((s) => /^kci:au:/.test(s.id) && s.page > 0);
-  return [aff ? aff[0] : '', au && au.total ? `KCI 논문 ${au.total.toLocaleString()}편` : ''].filter(Boolean).join(' · ');
+  const meta = [[...affiliations][0], au?.total ? 'KCI 논문 ' + au.total.toLocaleString() + '편' : ''].filter(Boolean).join(' · ');
+  return { id: [...ids][0] || '', meta };
 }
 // the question is a journal's very name (one this device's index knows, and only one of that name): a card to its own list,
 // issue by issue, above its papers
@@ -2179,7 +2191,12 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
       const m = pfind.journalCounts(f, ppHidden);
       for (const b of res.querySelectorAll('.pp-fc[data-jpick]')) { const e = b.querySelector('em'), x = m.get(pfind.jkey(b.dataset.jpick)); if (e && x && x.n > Number(e.textContent)) e.textContent = x.n; }
     }
-    const wm = $('.pp-who .pp-cardm', res); if (wm) wm.textContent = ppWhoMeta(v);
+    const wm = $('.pp-who', res);
+    if (wm) {
+      const card = ppWhoInfo(v);
+      wm.dataset.aid = card.id;
+      wm.querySelector('.pp-cardm').textContent = card.meta;
+    }
     if (busy) return;
     // (a 더 보기 that comes only now is put below the rows while that place is out of sight: else it would push down what is
     // under the list as one reads it — the line above says what came, and 보기 draws it with its 더 보기)

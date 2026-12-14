@@ -1,0 +1,75 @@
+// The detail sheet can ask ScienceON and Crossref separately from the result list.
+// All records, links and responses are synthetic. Nothing leaves this process.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+const title='공법의 정당성과 민주적 통제', name='김연구';
+const a={Title:title,Author:name,JournalName:'헌법학연구',Publisher:'한국헌법학회',Pubyear:'2025',
+  VolNo1:'31',VolNo2:'3',PageInfo:'31-45',DOI:'10.1000/s1',FulltextURL:'https://fixture.invalid/a.pdf'};
+const b={...a,JournalName:'공법연구',Publisher:'한국공법학회',Pubyear:'2026',
+  VolNo1:'54',VolNo2:'1',PageInfo:'171-184',DOI:'10.1000/s2',FulltextURL:'https://fixture.invalid/b.pdf'};
+const query=(x,doi='')=>({title,kind:'ARTICLE',authors:[name],journal:x.JournalName,publisher:x.Publisher,year:x.Pubyear,doi});
+const cross=doi=>({title:[title],author:[{name}],DOI:doi,page:'171-184',volume:'54',issue:'1',
+  issued:{'date-parts':[[2026]]},'container-title':['공법연구']});
+
+for(const dir of ['site/shelf','../1502','../0608']){
+  const path=file=>new URL(dir+'/'+file+'.js',import.meta.url);
+  const naming=await import(path('naming'));
+  const source=readFileSync(path('papers'),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'');
+  const load=Function('api','naming','fetch',source+';return {scienceon,extra,cite}');
+  function fixture(rows,items=[]){
+    let calls=0;
+    const api={scienceon:async()=>{calls++;return {rows}}};
+    const fetch=async()=>new Response(JSON.stringify({message:{items}}));
+    return {...load(api,naming,fetch),calls:()=>calls};
+  }
+
+  test(dir+' ScienceON caches the search without sharing pages or full text across same-title papers',async()=>{
+    const f=fixture([a,b]);
+    for(const x of [a,b,a,b]){
+      const p=query(x), data=await f.extra(p);
+      assert.equal(data?.doi,x.DOI);
+      assert.equal(data.full,x.FulltextURL);
+      assert.ok(f.cite(p,data).endsWith(x.PageInfo+'면.'));
+    }
+    assert.equal(f.calls(),1);
+  });
+
+  test(dir+' conflicting journal, year or DOI cannot supply ScienceON links',async()=>{
+    for(const diff of [{JournalName:a.JournalName},{Pubyear:'2019'},{DOI:a.DOI}]){
+      const p=query(b,diff.DOI?b.DOI:'');
+      assert.equal(await fixture([{...b,...diff}]).scienceon(p),null,JSON.stringify(diff));
+    }
+  });
+
+  test(dir+' a matching DOI wins over a DOI-less candidate and an ambiguous result stays unresolved',async()=>{
+    const loose={...b,DOI:'',PageInfo:a.PageInfo,FulltextURL:a.FulltextURL};
+    const f=fixture([loose,b]);
+    assert.equal(await f.scienceon(query(b)),null);
+    const selected=await f.scienceon(query(b,'https://doi.org/10.1000/S2'));
+    assert.equal(selected?.full,b.FulltextURL);
+    assert.equal(selected.pages,b.PageInfo);
+    assert.equal(f.calls(),1);
+  });
+
+  test(dir+' a missing page range can be supplied by Crossref only without a DOI conflict',async()=>{
+    const p=query(b), partial={...b,PageInfo:''};
+    const wrong=await fixture([partial],[cross(a.DOI)]).extra(p);
+    assert.ok(!wrong?.pages);
+    const right=await fixture([partial],[cross('10.1000/S2')]).extra(p);
+    assert.equal(right?.full,b.FulltextURL);
+    assert.equal(right.pages,b.PageInfo);
+  });
+
+  test(dir+' a different part in the same series cannot supply pages',async()=>{
+    const first=title+' - 제1부 -', second=title+' - 제2부 -';
+    const f=fixture([{...b,Title:second}],[{...cross(b.DOI),title:[second]}]);
+    assert.equal(await f.extra({...query(b),title:first}),null);
+    assert.equal((await f.extra({...query(b),title:second})).pages,b.PageInfo);
+  });
+  test(dir+' conflicting issue numbers cannot fill missing pages without a shared DOI',async()=>{
+    const f=fixture([{...b,PageInfo:'',DOI:''}],[{...cross(b.DOI),issue:'9'}]);
+    assert.equal((await f.extra(query(b))).pages,'');
+  });
+}

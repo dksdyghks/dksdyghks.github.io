@@ -120,19 +120,47 @@ export function authorAsked(q, rows) {
 
 // KISTI ScienceON: the same paper (title and first author agreeing), for what the 국회도서관 record leaves out — the volume
 // and issue, the pages, the abstract, the DOI and the full text — so it can be cited exactly. null when it is not there.
+export const doiKey = value => {
+  const k = clean(value).toLowerCase().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/, '');
+  return /^10\.\d{4,9}\/\S+$/.test(k) ? k : '';
+};
+// One journal can be named in Korean by one provider and English by another.
+export function journalConflict(a, b) {
+  if (!a || !b || a === b) return false;
+  const x = norm(a), y = norm(b);
+  if (!x || !y || x === y) return false;
+  return /[가-힣]/.test(x) === /[가-힣]/.test(y);
+}
 const soSeen = new Map();
 export async function scienceon(p) {
-  const key = norm(mainTitle(p.title)) + '|' + (p.authors[0] || '');
-  if (soSeen.has(key)) return soSeen.get(key);
-  const d = await api.scienceon('search', { q: mainTitle(p.title).slice(0, 100), field: 'TI', rows: '10' });
-  const want = norm(mainTitle(p.title)), who = p.authors[0] || '';
-  const hit = ((d && d.rows) || []).find((r) => norm(mainTitle(r.Title || '')) === want && (!who || clean(r.Author).split(/[;,]/).map((a) => person(a.trim())).includes(who)));
+  const q = mainTitle(p.title).slice(0, 100), want = norm(mainTitle(p.title));
+  if (!want) return null;
+  // Cache the response only. Which hit qualifies depends on the selected paper.
+  let rows = soSeen.get(q);
+  if (!rows) {
+    const d = await api.scienceon('search', { q, field: 'TI', rows: '10' });
+    rows = d?.rows || [];
+    if (soSeen.size >= 64) soSeen.delete(soSeen.keys().next().value);
+    soSeen.set(q, rows);
+  }
+  const doi = doiKey(p.doi), who = p.authors?.[0];
+  let matches = rows.filter(r => norm(mainTitle(r.Title)) === want);
+  const byDoi = doi ? matches.filter(r => doiKey(r.DOI) === doi) : [];
+  if (byDoi.length) matches = byDoi;
+  else matches = matches.filter(r => {
+    if (doi && doiKey(r.DOI)) return false;
+    if (journalConflict(p.journal, r.JournalName)) return false;
+    const year = clean(r.Pubyear).slice(0, 4);
+    if (Number(p.year) && Number(year) && Number(p.year) !== Number(year)) return false;
+    if (norm(p.title) !== want && norm(r.Title) !== want && norm(p.title) !== norm(r.Title)) return false;
+    return !who || clean(r.Author).split(/[;,]/).some(a => person(a.trim()) === who);
+  });
+  const hit = matches.length === 1 ? matches[0] : null;
   const out = hit ? {
     volume: clean(hit.VolNo1), issue: clean(hit.VolNo2), pages: clean(hit.PageInfo).replace(/\s*[-~]\s*/, '-'),
     abstract: block(hit.Abstract), doi: clean(hit.DOI), full: web(hit.FulltextURL), page: web(hit.ContentURL),
     journal: clean(hit.JournalName), publisher: clean(hit.Publisher), year: clean(hit.Pubyear).slice(0, 4),
   } : null;
-  soSeen.set(key, out);
   return out;
 }
 // a journal's volume, as the journal itself numbers it: 집 (공법연구 제50집 제3호), 권 (헌법학연구 제30권 제1호), or an issue
@@ -266,7 +294,7 @@ export async function crossref(p) {
   // have identical titles and years but different authors, DOIs and pages.
   let rows = crSeen.get(key);
   if (!rows) {
-    const q = new URLSearchParams({ 'query.bibliographic': mainTitle(p.title).slice(0, 120), rows: '8', select: 'DOI,title,original-title,author,volume,issue,page,issued,published' });
+    const q = new URLSearchParams({ 'query.bibliographic': mainTitle(p.title).slice(0, 120), rows: '8', select: 'DOI,title,original-title,author,container-title,volume,issue,page,issued,published' });
     const r = await fetch('https://api.crossref.org/works?' + q, { signal: AbortSignal.timeout(12000) });
     if (!r.ok) throw Object.assign(new Error('crossref'), { code: r.status === 429 ? 'busy' : 'unavailable' });
     const d = await r.json();
@@ -274,18 +302,21 @@ export async function crossref(p) {
       && (!Number(p.year) || !crYear(it) || Math.abs(crYear(it) - Number(p.year)) <= 1));
     crSeen.set(key, rows);
   }
-  const doiKey = v => clean(v).toLowerCase().replace(/^https?:\/\/(?:dx\.)?doi\.org\//, '');
   const doi = doiKey(p.doi), who = norm(p.authors?.[0]);
-  let matches = rows;
-  if (doi) {
-    matches = rows.filter(it => doiKey(it.DOI) === doi);
-  } else if (who) {
+  let matches = doi ? rows.filter(it => doiKey(it.DOI) === doi)
+    : rows.filter(it => !journalConflict(p.journal, it['container-title']?.[0]));
+  // A cached search for a main title can contain several parts of a series.
+  if (!doi && norm(p.title) !== want) {
+    matches = matches.filter(it => [...(it['original-title'] || []), ...(it.title || [])]
+      .some(t => norm(mainTitle(t)) === want && (norm(t) === want || norm(t) === norm(p.title))));
+  }
+  if (!doi && who) {
     const names = it => (it.author || []).flatMap(a => [
       norm(a.name), norm((a.family || '') + (a.given || '')), norm((a.given || '') + (a.family || ''))
     ]);
-    const same = rows.filter(it => names(it).includes(who));
+    const same = matches.filter(it => names(it).includes(who));
     if (same.length) matches = same;
-    else if (/^[가-힣]+$/.test(who) && rows.length === 1 && names(rows[0]).some(n => /^[가-힣]+$/.test(n))) return null;
+    else if (/^[가-힣]+$/.test(who) && matches.length === 1 && names(matches[0]).some(n => /^[가-힣]+$/.test(n))) return null;
   }
   if (matches.length !== 1) return null;
   const hit = matches[0];
@@ -299,7 +330,13 @@ export async function crossref(p) {
 // what the outside records add to a paper, ScienceON first and Crossref where it is silent
 export async function extra(p) {
   const [a, b] = await Promise.allSettled([scienceon(p), crossref(p)]);
-  const s = a.status === 'fulfilled' ? a.value : null, c = b.status === 'fulfilled' ? b.value : null;
+  const s = a.status === 'fulfilled' ? a.value : null;
+  let c = b.status === 'fulfilled' ? b.value : null;
+  if (s && c) {
+    const ds = doiKey(s.doi), dc = doiKey(c.doi);
+    const conflict = k => Number(s[k]) > 0 && Number(c[k]) > 0 && Number(s[k]) !== Number(c[k]);
+    if (ds && dc ? ds !== dc : conflict('volume') || conflict('issue')) c = null;
+  }
   if (!s && !c) return null;
   const pick = (k) => (s && s[k]) || (c && c[k]) || '';
   return { volume: pick('volume'), issue: pick('issue'), pages: pick('pages'), doi: pick('doi'), abstract: (s && s.abstract) || '', full: (s && s.full) || '', page: (s && s.page) || '' };
