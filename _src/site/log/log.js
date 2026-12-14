@@ -615,13 +615,13 @@ function listPage() {
   const st = history.state || {}, step = STEP[view], lim = Math.max(step, +st.n || 0) + lead;
   const list = shown.slice(0, lim);
   // Check all remaining entries so loading more never changes the layout.
-  const folio = filtered && shown.every((x, i) => i < lead || !x.cover) ? ' folio' : '';
+  const folio = shown.every((x, i) => i < lead || !x.cover) ? (filtered ? ' folio' : ' folio entries') : '';
   let feed = '';
   if (!shown.length) feed = !loaded ? skList() : `<p class="empty">${f.q ? '찾는 글이 없어요' : filtered ? '이 달에는 글이 없어요' : '아직 글이 없어요.'}</p>`;
   else if (view === 'list') feed = `<ol class="feed rows${terms.length ? ' searching' : ''}">${list.map((x, i) => row(x, i, terms)).join('')}</ol>`;
   else if (filtered) feed = `<ol class="feed rest found${folio}">${list.map((x, i) => card(x, i + 1, terms)).join('')}</ol>`;
   else feed = `<ol class="feed lead-feed">${card(list[0], 0)}</ol>` +
-    (shown.length > 1 ? `<div class="sec-h"><h2>지난 글</h2><span class="sec-n">${shown.length - 1}</span></div><ol class="feed rest${folio}">${list.slice(1).map((x, i) => card(x, i + 1)).join('')}</ol>` : '');
+    (shown.length > 1 ? `<div class="sec-h${folio ? " vh" : ""}"><h2>지난 글</h2><span class="sec-n">${shown.length - 1}</span></div><ol class="feed rest${folio}">${list.slice(1).map((x, i) => card(x, i + 1, undefined, !!folio)).join('')}</ol>` : '');
   const blank = loaded && !posts.length && !filtered;
   if (blank) feed = `<p class="empty blank">아직 글이 없어요.</p>`;
   const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}<span class="dot" aria-hidden="true">·</span></span>` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
@@ -733,38 +733,18 @@ qin.addEventListener('keydown', (e) => { if (!e.isComposing && e.key === 'Escape
 findbox.addEventListener('submit', (e) => { e.preventDefault(); applyFind(); qin.blur(); });
 
 // a card: the newest first and bigger (its first words under it); the rest a picture and the title, or, with no picture,
-// a grey tile with the category and date, the title and the first words
+// a title, category and date, with excerpts in search results
 const wide = () => innerWidth >= 640;   // (two or three cards a row: the first row is in view at once)
-// Small inline bookplate, also used in the editor's text-only cover preview.
-function bookplate(cat) {
-  const lecture = /강의|수업|강좌|강연/.test(cat);
-  const review = /독서|서평|책|리뷰/.test(cat);
-  const ink = lecture ? 'slate' : review ? 'pine' : 'ink';
-  return `<svg class="bookplate ${ink}" viewBox="0 0 270 200" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="147" cy="95" r="79" fill="currentColor" opacity=".055" stroke="none"/>
-    <circle cx="175" cy="55" r="29" fill="#cf7849" stroke="none"/>
-    <path d="M30 110Q66 100 102 114T169 108T239 111M48 101Q84 94 114 104T187 98T226 99M81 91Q104 91 129 96T186 89" opacity=".36"/>
-    <g stroke-width="1.8">
-      <path d="M24 127L116 110L137 122L157 110L248 127L247 134L151 162Q137 173 123 162L23 134Z" fill="currentColor"/>
-      <path d="M32 125L56 75Q101 59 135 93Q164 62 217 75L240 125L239 133Q178 134 137 159Q93 135 32 133Z" fill="#fffdf5"/>
-      <path d="M33 125Q85 122 137 159Q185 123 240 125M39 119Q93 117 137 159Q174 120 234 119M45 113Q91 108 137 159Q177 112 228 113" opacity=".7"/>
-      <path d="M49 108L69 59Q106 57 135 93Q162 60 204 60L223 108Q175 105 137 159Q102 109 49 108Z" fill="#fffdf5"/>
-      <path d="M135 93L137 159M62 99Q99 101 128 139M65 92Q99 93 127 129M68 85Q94 85 116 106M71 78Q94 78 116 99M145 137Q171 102 209 99M145 127Q172 95 204 92M145 118Q165 91 192 86" opacity=".55" stroke-width="1.2"/>
-      <path d="M190 115L205 112L218 152L208 148L202 157Z" stroke="none" fill="#bc5635"/>
-      <path d="M110 52V34M101 43H119M84 41V33M80 37H88M220 70V54M212 62H228"/>
-    </g>
-  </svg>`;
-}
-function caption(x, lead, terms) {
+function caption(x, lead, terms, compact = false) {
   const meta = `<span class="meta">${x.cat ? `<span class="c">${foundText(x.cat, terms)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span>`;
-  const ex = excerptLine(x, terms, lead || !x.cover);
-  return (lead && !x.cover ? bookplate(x.cat || '') : '') + `<span class="cap">${meta}<span class="ct">${phrases(x.title, terms)}</span>${ex}</span>`;
+  const ex = compact ? '' : excerptLine(x, terms, lead || !x.cover);
+  return `<span class="cap">${meta}<span class="ct">${phrases(x.title, terms)}</span>${ex}</span>`;
 }
-function card(x, i, terms) {
+function card(x, i, terms, compact = false) {
   const lead = i === 0;
   return `<li class="card${i === 0 ? ' lead' : ''}${x.cover ? '' : ' text'}" style="--i:${Math.min(i, 12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}">` +
     (x.cover ? `<span class="pic">${cardImg(x.cover, lead ? 'lead' : 'rest', i <= 1 || (i < 4 && wide()), lead)}</span>` : '') +
-    caption(x, lead, terms) + `</a></li>`;
+    caption(x, lead, terms, compact) + `</a></li>`;
 }
 
 // 불러오는 동안 (12.11, speed): the shape of what is coming, in the page's own grey, instead of a blank page — the list's (the

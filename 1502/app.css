@@ -2401,3 +2401,30 @@ sup.rv-ref, .rv-sheet sup { font-size: .68em; line-height: 0; vertical-align: .5
 .resume-links small { font-size:12px; color:var(--ink-2); }
 .resume-links span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 @media(min-width:850px){ .resume-links { grid-template-columns:repeat(auto-fit,minmax(195px,1fr)); } }
+
+/* Search actions stay separate from the title button and the favourite star. */
+.pp-direct { flex:none; display:flex; align-items:center; padding:0 4px; white-space:nowrap; color:var(--accent); font-size:12px; font-weight:650; }
+.pp-direct:empty,.paper-sheet .cs-open > :empty,.paper-sheet .cs-probe:empty,.paper-sheet .cs-open .cs-put { display:none; }
+.pp-direct a,button.pp-direct { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; color:var(--accent); }
+.paper-sheet .cs-access { margin:14px 0; }
+.paper-sheet .cs-society,.paper-sheet .cs-kci { display:contents; }
+.paper-sheet .cs-access .btn { min-height:42px; white-space:normal; height:auto; padding:8px 12px; line-height:1.45; }
+.paper-sheet .cs-access .cs-source-note { line-height:1.6; margin:6px 0; }
+.resume-read summary small { margin-inline-start:8px; font-weight:450; color:var(--muted); }
+.resume-links { gap:10px; }
+.resume-pair { display:grid; align-content:center; min-width:0; padding:6px 14px; border-radius:12px; background:var(--chip); }
+.resume-pair button { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:10px; min-height:42px; background:transparent; padding:6px 0; }
+.resume-pair small { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.resume-pair .resume-both { border-radius:0; border-top:1px solid var(--rule); color:var(--accent); font-weight:600; }
+.resume-links .resume-mark { justify-content:center; background:transparent; }
+.resume-links .resume-mark span { text-overflow:clip; white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; line-height:1.7; padding-inline-start:12px; border-inline-start:2px solid #d9a650; }
+.resume-mark small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* A footnote opens in its own pane without changing either PDF's zoom or position. */
+:is(.rd-paired,.rd-compare) .rd-note.case.foot-view:not([hidden]) {
+  top:auto!important; bottom:calc(8px + var(--safe-b))!important; left:8px!important; width:calc(100% - 16px)!important;
+  max-height:min(56%,460px)!important; border:1px solid var(--rule); box-shadow:0 4px 24px #0d24371a;
+}
+.rd-note.foot-view .note-t { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.76; font-size:16px; }
+.rd-note .note-return { min-height:44px; flex:none; padding:8px 0; text-align:left; color:var(--accent); font-size:13px; font-weight:650; }
+.rd-compare .rd-ret { bottom:calc(66px + var(--safe-b)); }
+@media(max-height:560px){ :is(.rd-paired,.rd-compare) .rd-note.case.foot-view:not([hidden]) { max-height:70%!important; } }

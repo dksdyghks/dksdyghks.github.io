@@ -2266,12 +2266,13 @@ export class Reader {
     this.ro.observe(s);
     if (this.o?.comparison) {
       this.wireZoom();
-      this.onBlur = () => { if (this.two) this.twoEnd({ touches: [] }); };
+      this.wireReferenceNotes();
+      this.onBlur = () => { this.cancelFoot(); this.noteTouch=null; if (this.two) this.twoEnd({ touches: [] }); };
       this.onReaderHidden = () => { if (document.hidden) this.onBlur(); };
       document.addEventListener('visibilitychange', this.onReaderHidden);
       for (const t of ['blur','pagehide']) window.addEventListener(t, this.onBlur);
       s.addEventListener('pointerdown', e => { if (e.isPrimary && this.two) this.onBlur(); });
-      s.addEventListener('dblclick', e => { if (this.scale) this.dblZoom(e.clientX,e.clientY); });
+      s.addEventListener('dblclick', e => { this.cancelFoot(); if (this.scale) this.dblZoom(e.clientX,e.clientY); });
       return;
     }
 
@@ -2907,6 +2908,50 @@ export class Reader {
     if (d) { try { this.scroller.releasePointerCapture(d.pid); } catch {} }
   }
 
+  // A read-only comparison never installs editing or document selection handlers.
+  wireReferenceNotes() {
+    const s=this.scroller;
+    const ret=this.$('.rd-ret');
+    if (ret) ret.onclick=e=>{
+      const action=e.target.closest('[data-ret]')?.dataset.ret;
+      if (action==='go') this.goBack();
+      else if (action==='x') this.dropRet();
+    };
+    const reset=()=>{this.noteTouch=null;this.cancelFoot();};
+    s.addEventListener('pointercancel',reset);
+    s.addEventListener('pointerdown',e=>{
+      reset();
+      if (!e.isPrimary || e.button!==0 || this.two || e.pointerType==='pen') return;
+      this.noteTouch={id:e.pointerId,x:e.clientX,y:e.clientY,t:Date.now()};
+    });
+    s.addEventListener('scroll',reset,{passive:true});
+    s.addEventListener('pointerup',e=>{
+      const t=this.noteTouch;this.noteTouch=null;
+      if (!t || this.two || this.dead || t.id!==e.pointerId || Date.now()-t.t>500 ||
+          Math.hypot(e.clientX-t.x,e.clientY-t.y)>8) return;
+      if (this.noteView) {this.hideNote(true);return;}
+      const node=e.target.closest?.('.pg');
+      const p=node && this.pages[Number(node.dataset.n)];
+      if (!p || !this.scale) return;
+      const r=node.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const fx=(e.clientX-r.left)/r.width, fy=(e.clientY-r.top)/r.height;
+      if (fx<0 || fx>1 || fy<0 || fy>1) return;
+      this.referenceFoot(p,fx,fy,e.clientX,e.clientY,e.pointerType);
+    });
+  }
+  async referenceFoot(p,fx,fy,x,y,type) {
+    // The other pane normally has no text layer. Read only the tapped page.
+    if (!p.items) {
+      const token=this.footRequest={},s=this.scroller,top=s.scrollTop,left=s.scrollLeft,scale=this.scale;
+      let r;
+      try {r=await pageItems(this.doc,p.n,p.pdfPage);} catch {return;}
+      if (this.dead || !r?.page || this.footRequest!==token || this.two || document.hidden ||
+          this.pages[p.n]!==p || scale!==this.scale || top!==s.scrollTop || left!==s.scrollLeft) return;
+      p.items=r.page;
+    }
+    this.footTap(p,fx,fy,x,y,type);
+  }
   cancelFoot() {
     this.footRequest = null;
     clearTimeout(this.footTimer);
@@ -2914,7 +2959,7 @@ export class Reader {
   // A deliberate tap near a numeral. A fresh contact, a pan or switching
   // apps must win even if the PDF's named destination resolves much later.
   footTap(p, fx, fy, x, y, type) {
-    if (!p?.items?.items || this.o?.comparison || type === 'pen') return;
+    if (!p?.items?.items || type === 'pen') return;
     const a = fx*p.items.W, b = fy*p.items.H;
     const pad = clamp(6 / (this.scale || 1), 2, 8);
     if (!p.items.items.some(i=>/\d/.test(i.s) && a>=i.x-pad && a<=i.x+i.w+pad && b>=i.y-i.h-pad && b<=i.y+pad)) return;
@@ -3117,6 +3162,7 @@ export class Reader {
 
   key(e) {
     if (!this.root.isConnected || document.querySelector('.sheet-wrap')) return;
+    if (e.key==='Escape' && this.peer?.noteView && (this.peer.root.contains(e.target) || !this.noteView)) {this.peer.hideNote(true);return;}
     if (e.key==='Escape' && !this.$('.rd-note').hidden) {this.hideNote(true);return;}
     if (e.key==='Escape' && this.endCompare) {this.endCompare();return;}
     if (e.target?.closest?.('select,.rd-compare,.rd-note')) return;
@@ -3215,11 +3261,16 @@ export class Reader {
     this.noteView = v;
     const n = this.$('.rd-note');
     n.classList.add('case');
+    n.classList.toggle('foot-view',v.kind==='footnote');
     n.innerHTML = `<div class="note-h">${this.noteTrail.length ? `<button class="ib" data-act="back" aria-label="뒤로">${ICON.back}</button>` : ''}<b></b><button class="dock-btn" data-act="dock" aria-pressed="${this.root.classList.contains('legal-side')}">${this.root.classList.contains('legal-side') ? '띄우기' : '나란히'}</button><button class="ib" data-act="copy" aria-label="복사">${ICON.copy}</button><button class="ib" data-act="x" aria-label="닫기">${ICON.close}</button></div><div class="note-t"></div>`;
     const head = n.querySelector('.note-h b'), body = n.querySelector('.note-t');
     if (v.kind === 'footnote') {
       head.textContent='각주 '+v.no; v.copy=v.text;
       body.textContent=v.text;
+      if (this.o.comparison || this.endCompare) {
+        const close=el('button','note-return'); close.type='button';
+        close.textContent='본문으로 돌아가기';close.dataset.act='x';n.append(close);
+      }
       const b=n.querySelector('[data-act="dock"]');
       b.dataset.act='source'; b.removeAttribute('aria-pressed'); b.textContent='원문 위치';
     }
@@ -3601,6 +3652,7 @@ export class Reader {
     if (!force && this.root.classList.contains('legal-side')) return;
     const n = this.$('.rd-note');
     this.root.classList.remove('legal-side'); n.hidden = true;
+    if (this.noteView?.kind==='footnote') n.classList.remove('foot-view');
     if (this.noteView) { n.onclick = null; n.replaceChildren(); }
     this.noteView = null; this.noteTrail = [];
   }

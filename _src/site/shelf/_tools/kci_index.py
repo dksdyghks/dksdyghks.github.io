@@ -235,6 +235,16 @@ def main(src, dst, commit=''):
     print(len(docs), 'papers,', len(journals), 'journals,', len(lists), 'pieces,',
           sum(len(a) + len(b) for a, b in lists.values()), 'entries,', total, 'bytes of pieces')
 
+    # Optional, public link metadata. Neither offline builds nor unrelated workflows use the network.
+    if (os.getenv('GITHUB_ACTIONS')=='true' and os.getenv('GITHUB_EVENT_NAME')=='schedule'
+            and os.getenv('GITHUB_REF')=='refs/heads/main'
+            and os.getenv('GITHUB_WORKFLOW_REF','').endswith(('/kci-back.yml@refs/heads/main','/shelf-indexes.yml@refs/heads/main'))):
+        try:
+            from kci_sources import refresh
+            refresh(src, docs)
+        except Exception as e:
+            print('Publisher links deferred:',type(e).__name__)
+
 
 if __name__ == '__main__':
     main(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else '')

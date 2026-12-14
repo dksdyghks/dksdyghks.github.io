@@ -283,3 +283,51 @@ test('new pointer or scrolling cancels a queued footnote before it can redirect 
   main.footTap(p,.5,.5,10,10,'mouse');main.scroller.scrollTop+=70;
   await new Promise(res=>setTimeout(res,370));assert.equal(calls,0);
 });
+
+test('reference footnote opens locally, returns to the same position and dismisses on closing the pair',async()=>{
+  const {main,open}=setup();
+  await open('other');await tick();
+  const other=main.peer,s=other.scroller, left=main.scroller.scrollTop, top=s.scrollTop;
+  const p=other.pages[2],node=target();
+  node.dataset.n='2';node.getBoundingClientRect=()=>({left:590,top:0,width:600,height:840});
+  p.items={W:600,H:840,items:[{s:'3',x:298,y:420,h:8,w:6}]};
+  const n=other.$('.rd-note');n.hidden=true;n.replaceChildren=()=>{n.children=[]};
+  n.querySelector('[data-act="dock"]').removeAttribute=()=>{};
+  other.localFoot=()=>({no:3,text:'비교 문서 각주',y0:708});
+  const e={isPrimary:true,pointerId:1,button:0,pointerType:'touch',clientX:890,clientY:420,target:{closest:()=>node}};
+  const tap=()=>{s.emit('pointerdown',e);s.emit('pointerup',e);};
+  tap();await new Promise(r=>setTimeout(r,380));
+  assert.equal(other.noteView?.text,'비교 문서 각주');assert.equal(n.hidden,false);
+  assert.equal(n.classList.contains('foot-view'),true);
+  assert.equal(main.noteView,undefined);assert.equal(main.scroller.scrollTop,left);assert.equal(s.scrollTop,top);
+  other.hideNote(true);other.jumpFoot({page:5,y:.7});assert.ok(other.ret.foot);other.goBack();
+  assert.equal(s.scrollTop,top);assert.equal(main.scroller.scrollTop,left);
+  tap();s.emit('pointercancel',e);assert.equal(other.footRequest,null);
+  tap();s.emit('scroll');assert.equal(other.footRequest,null);
+  tap();main.endCompare();assert.equal(other.footRequest,null);
+});
+test('resume shows the two independent pages, excludes removed marks and reopens both positions',async()=>{
+  function el(tag,cls,html){
+    return {tag,cls,html,children:[],isConnected:true,classList:{add(){}},
+      get childElementCount(){return this.children.length},get lastElementChild(){return this.children.at(-1)},
+      append(...v){this.children.push(...v)},prepend(...v){this.children.unshift(...v)},replaceChildren(...v){this.children=v}};
+  }
+  const c=el('details');c.open=true;
+  const files=[{id:'a',name:'가',pages:42},{id:'b',name:'나',pages:30}];
+  const a={id:'a',page:17,y:.12,zoom:1.2}, b={id:'b',page:6,y:.4,zoom:1.5};
+  const S={state:{files:{a:{page:17,at:4}}},lastPair:{a,b}};
+  const calls=[];
+  const env={el,S,liveFiles:()=>files,stem:s=>s,pageLabel:(_,n)=>n+1+'쪽',
+    allMarks:async()=>new Map([['a',[{id:1,text:'최근 구절',p:15,t:10}]],['removed',[{text:'제외',t:11}]]]),
+    openFile:async(...args)=>{calls.push(args);return S.reader={}},
+    compareFile:async(...args)=>calls.push(args)};
+  const app=read('site/shelf/app.js');
+  const widget=Function(...Object.keys(env),app.slice(app.indexOf('function readingWidget('),app.indexOf('function libFrame('))+';return readingWidget')(...Object.values(env));
+  widget(c,true);await tick();
+  const [pair,mark]=c.children[1].children;
+  assert.equal(pair.children[0].children[1].textContent,'18 / 42');
+  assert.equal(pair.children[1].children[1].textContent,'7 / 30');
+  assert.equal(mark.children[1].textContent,'최근 구절');
+  await pair.children[2].onclick();assert.deepEqual(calls,[['a',{page:17,y:.12,zoom:1.2,resume:true}],['b',6,b]]);
+  widget(c,false);assert.equal(c.childElementCount,0);
+});
