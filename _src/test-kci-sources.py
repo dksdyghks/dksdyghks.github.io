@@ -83,6 +83,31 @@ class SourceTests(unittest.TestCase):
             self.assertNotIn(PAPER['t'],text)
             self.assertEqual(json.loads(text)['pdf'],{'ART000000002':['toji',str(DAY)]})
             self.assertEqual(len(json.loads(text)['jams']),1)
+    def test_kci_pdf_is_matched_to_its_own_article_only(self):
+        item=lambda art,title,button:f'''<div class="jl-con"><div class="con">
+          <a href="/kciportal/landing/article.kci?arti_id={art}" class="tit">{title}</a>
+          <div class="icon-list bottom-list"><a href="javascript:;"><i></i> {button}</a></div></div></div>'''
+        def row(n):return dict(PAPER,id=f'ART{n:09d}',j='입법과 정책',p='국회입법조사처',t=f'논문 {n}')
+        docs=[row(i) for i in range(1,6)]
+        html=(item('ART000000001','논문 1','PDF') + item('ART000000002','논문 2','초록 보기') +
+              item('ART000000003','논문 2','PDF') + item('ART000000004','논문 4','PDF 미리보기') +
+              item('ART000000005','논문 5','PDF'))
+        checked=[]
+        def fetch(url,n):
+            checked.append(url)
+            return html.encode()
+        with tempfile.TemporaryDirectory() as d:
+            issue=dict(j='입법과 정책',vol='VOL000000022',sere='SER000000011',ids=[x['id'] for x in docs[:4]])
+            Path(d,'issues.json').write_text(json.dumps([issue,dict(issue,vol='VOL000000022%26next=bad')]))
+            refresh(d,docs,fetch,DAY)
+            refresh(d,docs,fetch,DAY+datetime.timedelta(days=1))
+            self.assertEqual(checked,['https://www.kci.go.kr/kciportal/landing/journalArticleList.kci?sere_id=SER000000011&vol_isse_id=VOL000000022'])
+            def failed(*args):raise TimeoutError()
+            refresh(d,docs,failed,DAY+datetime.timedelta(days=12))
+            state=json.loads(Path(d,'sources.json').read_text())
+            self.assertEqual(state['kci'],{'ART000000001':str(DAY)})
+            self.assertNotIn('논문',json.dumps(state,ensure_ascii=False))
+
     def test_delayed_and_failed(self):
         with tempfile.TemporaryDirectory() as path:
             def fail(*a):raise TimeoutError()

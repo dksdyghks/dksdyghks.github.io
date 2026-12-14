@@ -133,7 +133,7 @@ test('detail API is used only after an unavailable OAI abstract and rejects a di
 
 test('pasted KCI addresses only accept a paper identifier, never a look-alike domain or query text',()=>{
   const paperId=Function(cut('function paperId(','async function exactPaper(')+';return paperId')();
-  for(const q of ['KCI_FI003414947.pdf','ART003414947','https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId=ART003414947&extra=unrelated'])
+  for(const q of ['KCI_FI003414947.pdf','ART003414947','https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART003414947','https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId=ART003414947&extra=unrelated'])
     assert.equal(paperId(q),'ART003414947');
   for(const q of ['https://www.kci.go.kr.example.org/?artiId=ART003414947','ART003414947X','file:///a?artiId=ART003414947'])assert.equal(paperId(q),'');
 });

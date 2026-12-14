@@ -3,6 +3,7 @@ Daily, bounded and independent of the success of the KCI collection itself.
 """
 import datetime
 from html import unescape
+from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
@@ -12,7 +13,9 @@ from urllib import parse, request, robotparser
 
 KOAJ = {'토지공법연구':'toji', '법이론실무연구':'kltp', '동아법학':'dongalaw'}
 JAMS = {'헌법학연구':('k-cla','한국헌법학회'), '형사법연구':('kcla','한국형사법학회'),
-        '공법학연구':('kcpla','한국비교공법학회')}
+        '공법학연구':('kcpla','한국비교공법학회'), '행정판례연구':('kpacsa','한국행정판례연구회'),
+        '행정법연구':('kalpa','행정법이론실무학회'),
+        '민주법학':('delsa','민주주의법학연구회')}
 AGENT = '0128JournalLinks/1.0 (+https://0128.kr/)'
 class NoRedirect(request.HTTPRedirectHandler):
     def redirect_request(self,*args):
@@ -226,6 +229,83 @@ def refresh_official(docs,data,day,get,start):
         if rec and rec not in official.values(): official[row['id']]=rec
 
 
+# Unlike a KCI record's optional orte-open-yn flag, the public issue catalogue
+# pairs a specific article link with its own PDF action. Do not assume that
+# the remaining articles in the same issue have identical access rights.
+class IssueLinks(HTMLParser):
+    def __init__(self, rows):
+        super().__init__()
+        self.rows=rows
+        self.depth=0
+        self.link=None
+        self.found=set()
+
+    def handle_starttag(self, tag, attrs):
+        a=dict(attrs)
+        classes=(a.get('class') or '').split()
+        if tag=='div':
+            if 'jl-con' in classes:
+                self.depth=1
+                self.link=None
+                self.articles=[]
+                self.pdf=False
+            elif self.depth: self.depth+=1
+        if tag=='a' and self.depth:
+            self.link=(a.get('href') or '', 'tit' in classes, [])
+
+    def handle_data(self, text):
+        if self.link: self.link[2].append(text)
+
+    def handle_endtag(self, tag):
+        if not self.depth: return
+        if tag=='a' and self.link:
+            url,title,parts=self.link
+            self.link=None
+            text=''.join(parts).strip()
+            if title:
+                u=parse.urlsplit(url)
+                if u.netloc not in ('','kci.go.kr','www.kci.go.kr') or u.path.split('/')[-1]!='article.kci': return
+                art=one(parse.parse_qs(u.query),'arti_id')
+                self.articles.append((art,normal(text)))
+            elif re.fullmatch(r'[\s\ue000-\uf8ff]*PDF',text,re.I):
+                self.pdf=True
+        if tag=='div':
+            self.depth-=1
+            if not self.depth:
+                self.link=None
+                if self.pdf and len(self.articles)==1:
+                    art,title=self.articles[0]
+                    if title and art in self.rows and title==normal(self.rows[art]['t']):
+                        self.found.add(art)
+
+def refresh_kci(src,docs,data,day,get,start):
+    manifest=Path(src)/'issues.json'
+    if not manifest.is_file(): return
+    rows={x['id']:x for x in docs if x.get('t') and re.fullmatch(r'ART\d{9}',x.get('id',''))}
+    dates=data.setdefault('kciChecked',{})
+    direct=data.setdefault('kci',{})
+    todo=[]
+    for issue in json.loads(manifest.read_text(encoding='utf-8')):
+        sere,vol=issue.get('sere',''),issue.get('vol','')
+        if not (re.fullmatch(r'(?:SER\d{9}|\d{6})',sere) and re.fullmatch(r'VOL\d{9}',vol)): continue
+        group={k:rows[k] for k in issue['ids'] if k in rows and rows[k].get('j')==issue.get('j')}
+        if not group: continue
+        missing=any(not (r.get('open') or k in direct) for k,r in group.items())
+        last=dates.get(vol,'')
+        if last<=str(day-datetime.timedelta(days=10 if missing else 60)):
+            todo.append((last,not missing,sere,vol,group))
+    # Three public lists at most. No private text, cookies or keys. Failure
+    # must not dispose of earlier confirmations or block unrelated sources.
+    for _,_,sere,vol,group in sorted(todo,key=lambda a:a[:2])[:3]:
+        if time.monotonic()-start>12: break
+        dates[vol]=str(day)
+        url='https://www.kci.go.kr/kciportal/landing/journalArticleList.kci?sere_id='+sere+'&vol_isse_id='+vol
+        parser=IssueLinks(group)
+        parser.feed(get(url,1600000).decode('utf-8','replace'))
+        parser.close()
+        for art in parser.found: direct[art]=str(day)
+
+
 def refresh(src, docs, get=None, today=None):
     day=today or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date()
     path=Path(src)/'sources.json'
@@ -235,7 +315,19 @@ def refresh(src, docs, get=None, today=None):
     attempted=data.setdefault('checked',{})
     start=time.monotonic()
     failures=0
-    for j in [*JAMS,*KOAJ]:
+    try:
+        refresh_kci(src,docs,data,day,get,start)
+    except Exception:
+        failures+=1
+    if time.monotonic()-start<55:
+        try:
+            refresh_official(docs,data,day,get,start)
+        except Exception:
+            failures+=1
+    # Rotate through hosts to avoid repeatedly spending the budget on the first.
+    journals=[*JAMS,*KOAJ]
+    first=day.toordinal()%len(journals)
+    for j in journals[first:]+journals[:first]:
         rows=[r for r in docs if r.get('j')==j and re.fullmatch(r'ART\d{9}',r.get('id',''))
               and (j not in JAMS or r.get('p')==JAMS[j][1]) and r['id'] not in data['jams']]
         # A missing upload is provisional. Revisit older misses alongside fresh issues.
@@ -266,11 +358,6 @@ def refresh(src, docs, get=None, today=None):
         except Exception:
             failures+=1
             break
-    if time.monotonic()-start<55:
-        try:
-            refresh_official(docs,data,day,get,start)
-        except Exception:
-            failures+=1
     data['day']=str(day)
     tmp=path.with_suffix('.tmp')
     try:
@@ -278,4 +365,4 @@ def refresh(src, docs, get=None, today=None):
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
-    print('Publisher index:',len(data['jams']),'article links,',len(data['pdf']),'PDF headers,',len(data.get('official',{})),'publisher records,',failures,'deferred')
+    print('Publisher index:',len(data.get('kci',{})),'KCI links,',len(data['jams']),'article links,',len(data['pdf']),'PDF headers,',len(data.get('official',{})),'publisher records,',failures,'deferred')
