@@ -235,12 +235,12 @@ export function gradeOf(r) {
   return r.grade ? gradeLabel(r.grade) : GRADE.get(gradeKey(r)) || '';
 }
 class Pool {
-  constructor() { this.recs = []; this.byT = new Map(); this.byId = new Map(); }
+  constructor(match = same) { this.match = match; this.recs = []; this.byT = new Map(); this.byId = new Map(); }
   add(p, seq) {
     p.tk = norm(mainOf(p.t || '')); p.fk = norm(p.t || '');
     let r = (p.kci && this.byId.get('k:' + p.kci)) || (p.doi && this.byId.get('d:' + p.doi.toLowerCase())) || null;
-    if (r && !same(r, p)) r = null;
-    if (!r) for (const c of [...(this.byT.get(p.tk) || []), ...(this.byT.get(p.fk) || [])]) if (same(c, p)) { r = c; break; }
+    if (r && !this.match(r, p)) r = null;
+    if (!r) for (const c of [...(this.byT.get(p.tk) || []), ...(this.byT.get(p.fk) || [])]) if (this.match(c, p)) { r = c; break; }
     const fresh = !r;
     if (fresh) { r = { n: this.recs.length, srcs: new Set(), parts: {}, from: {}, a: [], t: '', c: null, open: false, tks: new Set(), fks: new Set() }; this.recs.push(r); }
     enrich(r, p, seq);
@@ -972,16 +972,44 @@ const safe = (fn) => { try { return fn(); } catch (e) { return false; } };
    by that name and the shelf's own papers filed by it (shelf: [{ title, journal, publisher, year, month, issue, id }]),
    each paper once; in three groups: 학술논문 (a journal's papers), 학위논문, 토론회·기타 (forums, reports, books,
    magazines). Throws as papers.search does (busy, unavailable) when the library cannot be asked. */
-export async function researcherWorks(name, id = '', { page = 1, shelf = [] } = {}) {
+export async function researcherWorks(name, id = '', { page = 1, shelf = [], evidence = new Map() } = {}) {
   const r = await papers.search(name, { kind: '', page, sort: 'new', by: 'author' });
-  const pool = new Pool();
+  // Namesakes can publish identically titled papers. Keep the complete title and
+  // author order, including non-Latin scripts that a search token would discard.
+  const exact = (s) => String(s || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  const person = (s) => naming.hangulize(exact(s).replace(/\(.*$/, '')).replace(/\s/g, '').toLowerCase();
+  const who = person(name);
+  const pool = new Pool((a, b) => (!a.journal || !b.journal || exact(a.journal) === exact(b.journal)) && same(a, b));
+  const key = (p) => p.kind === 'ARTICLE' && exact(p.t).length >= 4 && exact(p.journal) && /^\d{4}$/.test(p.y) && p.a.length
+    ? JSON.stringify([exact(p.t), exact(p.journal), String(p.y), ...p.a.map(exact)]) : '';
   let seq = 0;
-  const who = akey(name);
-  const theirs = r.rows.filter((x) => (x.authors || []).includes(name) && (!id || !x.ids || !x.ids[name] || x.ids[name] === id));
-  for (const x of theirs) pool.add(fromNanet(x), seq++);
+  for (const x of r.rows) {
+    if (!(x.authors || []).includes(name)) continue;
+    const p = fromNanet(x), aid = x.ids?.[name], k = id && key(p);
+    if (k) {
+      if (!evidence.has(k)) evidence.set(k, []);
+      evidence.get(k).push({ aid, publisher: exact(p.publisher) });
+    }
+    if (!id || !aid || aid === id) pool.add(p, seq++);
+  }
+  // A later library page may identify an index-only result shown earlier.
+  // Never suppress an unassigned, ambiguous or locally filed work.
+  const isNamesake = (row) => {
+    const p = row.parts ? (row.srcs.size === 1 && row.parts.idx) : row;
+    if (!p || p.src !== 'idx' || !evidence.size) return false;
+    const hits = evidence.get(key(p));
+    if (!hits) return false;
+    const publisher = exact(p.publisher);
+    const matches = hits.filter(x => !publisher || !x.publisher || publisher === x.publisher);
+    return matches.length > 0 && matches.every(x => x.aid && x.aid !== id);
+  };
   if (page === 1) {
     const k = await kciq.search(name, { size: 40, sort: 'new' }).catch(() => null);
-    for (const x of (k && k.rows) || []) if ((x.a || []).some((a) => akey(a) === who)) pool.add(fromIdx(x), seq++);
+    for (const x of (k && k.rows) || []) {
+      if (!who || !(x.a || []).some(a => person(a) === who)) continue;
+      const p = fromIdx(x);
+      if (!isNamesake(p)) pool.add(p, seq++);
+    }
     for (const f of shelf || []) {
       if (!f || !f.title) continue;
       const iss = /제\s*(\d+)\s*[권집](?:\s*제\s*(\d+)\s*호)?|제\s*(\d+)\s*호/.exec(f.issue || '') || [];
@@ -992,5 +1020,5 @@ export async function researcherWorks(name, id = '', { page = 1, shelf = [] } = 
   const kindOf = (x) => (x.kind === 'THESIS' ? 'thesis' : x.kind && x.kind !== 'ARTICLE' ? 'other' : x.journal && venue(x) === 0 ? 'article' : 'other');
   const all = pool.recs.filter((x) => x.t).sort((a, b) => ym(b) - ym(a) || a.pos - b.pos);
   const groups = [['article', '학술논문'], ['thesis', '학위논문'], ['other', '토론회·기타']].map(([key, label]) => ({ key, label, rows: all.filter((x) => kindOf(x) === key) })).filter((g) => g.rows.length);
-  return { groups, more: r.rows.length > 0 && page * SIZE.nanet < r.total, total: r.total };
+  return { groups, isNamesake, more: r.rows.length > 0 && page * SIZE.nanet < r.total, total: r.total };
 }

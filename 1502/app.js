@@ -3499,15 +3499,38 @@ function researcherSheet(name, id, back, ctx = {}) {
     const meta = [r.journal ? r.journal + (iss ? ' ' + iss : '') : r.publisher || '', when].filter(Boolean).join(' · ');
     return `<button type="button" class="lrow pp-row" data-rw="${esc(r._k)}"><b>${esc(r.t)}${r.shelfId || (r.srcs && r.srcs.has && r.srcs.has('shelf')) ? ' <em class="pp-mine">내 책장</em>' : ''}</b><span>${esc(meta)}</span></button>`;
   };
+  // Only this open profile shares catalogue evidence between its pages.
+  const evidence = new Map();
+  let loadingWorks = false, nextRow = 0;
+  const workKey = x => JSON.stringify([x.t, x.y || '', x.journal || '']);
   const worksGrouped = async () => {
+    if (loadingWorks) return;
     const list = $('.pp-works', body); if (!list) return;
-    const more = list.parentElement.querySelector('.pp-wmore'); if (more) more.textContent = '불러오는 중…';
+    loadingWorks = true;
+    const more = list.parentElement.querySelector('.pp-wmore');
+    if (more) { more.disabled = true; more.textContent = '불러오는 중…'; }
     let r = null, why = null;
-    try { r = await pfind.researcherWorks(name, rid, { page, shelf: page === 1 ? shelfBy() : [] }); } catch (e) { r = null; why = e; }
+    try { r = await pfind.researcherWorks(name, rid, { page, evidence, shelf: page === 1 ? shelfBy() : [] }); } catch (e) { r = null; why = e; }
+    loadingWorks = false;
     if (!box.isConnected) return;
+    if (!r) {
+      if (more) { more.disabled = false; more.textContent = '다시 시도'; }
+      else list.innerHTML = '<p class="none">' + (why?.code === 'busy' ? '국회도서관의 하루 이용량이 다 찼습니다 · 자정이 지나면 다시 볼 수 있습니다' : '지금은 국회도서관에 닿지 않습니다') + '</p>';
+      return;
+    }
     if (more) more.remove();
-    if (!r) { if (page === 1) list.innerHTML = `<p class="none">${why && why.code === 'busy' ? '국회도서관의 하루 이용량이 다 찼습니다 · 자정이 지나면 다시 볼 수 있습니다' : '지금은 국회도서관에 닿지 않습니다'}</p>`; return; }
-    if (page === 1) list.innerHTML = '';
+    const changed = new Set();
+    if (page > 1 && r.isNamesake) for (const [key, gr] of groups) {
+      const keep = gr.rows.filter(x => {
+        if (!r.isNamesake(x)) return true;
+        recs.delete(x._k);
+        return false;
+      });
+      if (keep.length === gr.rows.length) continue;
+      if (!keep.length) { gr.sec.remove(); groups.delete(key); continue; }
+      gr.rows = keep; gr.seen = new Set(keep.map(workKey)); changed.add(gr);
+    }
+    if (!groups.size) list.innerHTML = '';
     for (const g of r.groups) {
       let gr = groups.get(g.key);
       if (!gr) {
@@ -3515,10 +3538,13 @@ function researcherSheet(name, id, back, ctx = {}) {
         list.appendChild(sec); gr = { sec, rows: [], seen: new Set() }; groups.set(g.key, gr);
       }
       for (const x of g.rows) {
-        const k = papers.norm(x.t) + '|' + (x.y || '');
+        const k = workKey(x);
         if (gr.seen.has(k)) continue;
-        gr.seen.add(k); x._k = g.key + ':' + gr.rows.length; recs.set(x._k, x); gr.rows.push(x);
+        gr.seen.add(k); x._k = g.key + ':' + nextRow++; recs.set(x._k, x); gr.rows.push(x);
       }
+      changed.add(gr);
+    }
+    for (const gr of changed) {
       patchList($('.pp-wl', gr.sec), gr.rows, (x) => x._k, recRow);
       setText($('.pp-wn', gr.sec), `${gr.rows.length}편`);
     }
