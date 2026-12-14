@@ -4970,7 +4970,7 @@ async function compareFile(id, start) {
 // journal details. A multi-word hit must identify a single passage or paper.
 function relatedMatcher() {
   const fold = value => String(value || '').normalize('NFC').replace(/[\s\u00ad\u200b]/gu,'').toLowerCase();
-  const snippets = new WeakMap(), descriptions = new WeakMap();
+  const descriptions = new WeakMap();
   function contains(text, term) {
     if (!/\d$/.test(term)) return text.includes(term);
     for (let at=text.indexOf(term); at>=0; at=text.indexOf(term,at+1)) {
@@ -4978,15 +4978,26 @@ function relatedMatcher() {
     }
     return false;
   }
-  return (query, files, marks, current) => {
+  return async (query, files, marks, current, valid = () => true) => {
     const key=fold(query);
     if (!key) return [];
+    // Yield the main thread during scanning too, not just while waiting for
+    // the local database. A change of query or reader invalidates this scan.
+    let count=0, until=performance.now()+5;
+    const pauseDue = () => (++count & 31) === 0 && performance.now() >= until;
+    async function pause() {
+      if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+      else await new Promise(resolve => setTimeout(resolve,0));
+      until=performance.now()+5;
+      return valid();
+    }
     // Never split a spaced case number into independently matching numbers.
     const parts = [...new Set(query.trim().split(/\s+/).map(fold).filter(Boolean))];
     const multi = parts.length > 1 && parts.length <= 8 && !/^(?:\d{2}|\d{4})[가-힣]{1,3}\d+$/.test(key);
     const rank = text => contains(text,key) ? 2 : multi && parts.every(t=>contains(text,t)) ? 1 : 0;
     const hits = [];
     for (const f of files) {
+      if (pauseDue() && !await pause()) return [];
       if (f.id === current) continue;
       let info=descriptions.get(f);
       if (!info) {
@@ -4997,8 +5008,13 @@ function relatedMatcher() {
       }
       let m=null, score=0;
       for (const mark of marks.get(f.id) || []) {
-        if (!snippets.has(mark)) snippets.set(mark,fold(mark.text));
-        const n=rank(snippets.get(mark));
+        if (pauseDue() && !await pause()) return [];
+        let cached=relatedText.get(mark);
+        if (!cached || cached.raw !== mark.text) {
+          cached={raw:mark.text,key:fold(mark.text)};
+          relatedText.set(mark,cached);
+        }
+        const n=rank(cached.key);
         if (n>score) { m=mark;score=n; }
         if (score===2) break;
       }
@@ -5008,6 +5024,9 @@ function relatedMatcher() {
     return hits.sort((a,b)=>b.score-a.score).slice(0,6);
   };
 }
+// Reopening the sheet can reuse this index only as long as the corresponding
+// mark is still in the local library cache. Nothing is written to storage.
+const relatedText = new WeakMap();
 // All sources share one relevance ordering, even if a slow API finishes last.
 function relatedPapers(pool, view, shelf, current) {
   const rows=[];
@@ -5079,8 +5098,10 @@ function relatedSheet(text, again = false, passage = null) {
       };
     }
     const map = await (marks ||= allMarks());
-    if (!box.isConnected || turn !== seq || q !== clean(inp.value) || rd !== S.reader) return;
-    const hits = matchLocal(q,liveFiles(),map,S.readerId);
+    const valid = () => box.isConnected && turn === seq && q === clean(inp.value) && rd === S.reader;
+    if (!valid()) return;
+    const hits = await matchLocal(q,liveFiles(),map,S.readerId,valid);
+    if (!valid()) return;
     if (!hits.length) {
       local.innerHTML = '<p class="cs-wait">다른 논문의 제목·학술지·내 표시에서 일치하는 자료가 없습니다.</p>';
       return;
