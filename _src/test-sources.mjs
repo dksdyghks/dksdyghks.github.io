@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
 const data=JSON.parse(read('../1502/kci/sources.json'));
 const entries=['03','06'].flatMap(m=>JSON.parse(read('../1502/kci/law/2026-'+m+'.json'))).filter(x=>x.j==='헌법학연구');
@@ -9,18 +9,18 @@ for(const room of ['0608','1502']){
  const src=read('../'+room+'/app.js');
  const slice=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
  function fixture(){
-   const elements={},uploads=[],alerts=[],links=[],api={paperPdf:async()=>null};
+   const elements={},slots=[],uploads=[],alerts=[],links=[],api={paperPdf:async()=>null};
    const el=()=>({isConnected:true,append(){},remove(){},click(){links.push(this)},replaceChildren(){}});
    const $=s=>elements[s]??=el();
    const ctx={api,el,$,toast:s=>alerts.push(s),upload:fs=>uploads.push(...fs),closeSheet(){},
-     document:{querySelectorAll:()=>[],body:{appendChild(){}}},
+     document:{querySelectorAll:()=>slots,body:{appendChild(){}}},
      fetch:async()=>({ok:true,json:async()=>data}),papers:{mainTitle:t=>t,norm:s=>s},unbidi:s=>s,
      kci:{artiIdOf:s=>s.replace(/^KCI_FI(\d{9})\.pdf$/,'ART$1').match(/^ART\d{9}$/)?.[0]||''},
      esc:s=>s,safeHref:s=>s,stem:s=>s.split('.')[0],hasAuthor:s=>s.includes('_'),setTimeout:()=>0};
    const code=slice('const kciJn =','function kciRow(')+slice('const societySites =','function paperSources(')+slice('function matchingFile(','function shelfTitles(');
    const methods=Function(...Object.keys(ctx),code.replaceAll('import.meta.url',"'https://0128.kr/"+room+"/app.js'")+
      ';return {publisherRoute,paperLinks,paperShortcut,paperActions,paperFileError,matchingFile}')(...Object.values(ctx));
-   return {...methods,api,uploads,links,alerts,$};
+   return {...methods,slots,api,uploads,links,alerts,$};
  }
  test(room+' official routes keep search, HWP, PDF and unconfirmed sources distinct',async()=>{
    const {publisherRoute:route,paperLinks,paperShortcut:action}=fixture();
@@ -44,6 +44,47 @@ for(const room of ['0608','1502']){
    assert.equal(route(p,d,Date.parse('2026-12-14')).type,'pdf');
    assert.equal(route(p,d,Date.parse('2027-03-14')),undefined);
    assert.equal(route({...p,j:'미상'},d),undefined);
+ });
+ test(room+' public papers match the publisher, issue and file, also after the list loads',async()=>{
+   const {publisherRoute:route,paperLinks,paperShortcut:action,paperActions,$,slots}=fixture();
+   const ids=new Map();
+   const files=new URL('../1502/kci/law/',import.meta.url);
+   for(const name of readdirSync(files).filter(n=>/^\d{4}-\d{2}\.json$/.test(n))){
+     for(const r of JSON.parse(read('../1502/kci/law/'+name))) ids.set(r.id,r);
+   }
+   const visible=ids.get('ART003399609'),issue=ids.get('ART003348308');
+   const slot=x=>({dataset:{article:x.id,journal:x.j,pub:x.p,opened:x.open?'1':''},innerHTML:''});
+   slots.push(slot(visible),slot(issue),slot({...issue,open:true}));
+   assert.doesNotMatch(action(visible),/download_pdf/);
+   await paperLinks();
+   assert.match(slots[0].innerHTML,/pid=lj-95-0-1"/);
+   assert.match(slots[1].innerHTML,/권호 PDF/);
+   assert.equal(slots[2].innerHTML,'');
+   assert.match(action({...issue,open:true}),/kci\.go\.kr/);
+   assert.match(action({...visible,kci:visible.id,id:'merged',journal:visible.j,publisher:visible.p}),/>PDF</);
+   assert.match(action({...visible,open:true}),/download_pdf/);
+   assert.match(action(visible,{id:'saved'}),/data-open="saved"/);
+   assert.equal(route({...visible,p:'다른 기관'}),undefined);
+   assert.equal(route({...visible,j:'형사정책연구',p:''}).type,'search');
+   for(const bad of ['2&key=3','03','../1','1?x','1#f',[],0,null]){
+     assert.equal(route(visible,{official:{[visible.id]:['knu','95',bad]}}).type,'search');
+   }
+   assert.match(route(ids.get('ART003172291')).url,/lj-88-0-303$/);
+   assert.match(route(ids.get('ART003394506')).url,/bid=0003&list_no=18885&seq=1$/);
+   assert.match(route(ids.get('ART003345480')).url,/bid=mpblegpst&list_key=134315&seq=1$/);
+   const pdf=new Set();
+   for(const [id,[host]] of Object.entries(data.official)){
+     const x=ids.get(id);
+     if(!x) continue; // the rolling catalogue can age out an older paper
+     const out=route(x),url=new URL(out.url);
+     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr'].includes(url.host));
+     assert.equal(out.type,host==='cri'?'issue':'pdf');
+     if(host!=='cri'){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
+   }
+   assert.ok(pdf.size>=141);
+   paperActions({isConnected:true},issue);await tick();
+   assert.match($('.cs-source-note').textContent,/인쇄면 3쪽/);
+   assert.doesNotMatch($('.cs-probe').textContent,/찾지 못/);
  });
  test(room+' late DOI restarts the lookup, and an earlier miss cannot overwrite success',async()=>{
    const {paperActions,api,$,uploads,links}=fixture();let resolve;

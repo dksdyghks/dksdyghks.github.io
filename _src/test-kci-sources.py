@@ -2,7 +2,7 @@
 import datetime, json, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent/'site'/'shelf'/'_tools'))
-from kci_sources import match_jams, refresh, lookup, file_label
+from kci_sources import match_jams, refresh, lookup, file_label, knu_record, kicj_record, kicj_issue, moleg_record
 
 DAY=datetime.date(2026,12,14)
 PAPER=dict(id='ART000000001',j='헌법학연구',p='한국헌법학회',a=['홍길동'],y='2026',
@@ -16,6 +16,43 @@ class SourceTests(unittest.TestCase):
         for k,v in [('p','타학회'),('v','31'),('i','1'),('y','2025'),('a',['홍길순']),('fp','1'),('t','가상 논문')]:
             self.assertIsNone(match_jams({**PAPER,k:v},HTML))
         self.assertIsNone(match_jams(PAPER,HTML+HTML.replace('SJ0000000001','SJ0000000002')))
+    def test_publisher_tables(self):
+        row=dict(PAPER,m='06',lp='32',j='법학논고',i='95',p='법학연구원')
+        knu="""<div class="list_article_text_wrapper">
+        <a href="/archive/view_article?pid=lj-95-0-9">가상 논문 – 기초</a>
+        홍길동 Law J. 2026;95:9-32. 10.17248/knulaw..95.202606.9
+        <a href="/download/download_pdf?pid=lj-95-0-9">PDF</a></div>"""
+        self.assertEqual(knu_record(row,knu),['knu','95','9'])
+        for old,new in [('홍길동','김길동'),('9-32','9-37'),('202606','202603'),('PDF','HTML'),
+                        ('기초','심화'),('download_pdf?pid=lj-95-0-9','download_pdf?pid=lj-95-0-11')]:
+            self.assertIsNone(knu_record(row,knu.replace(old,new)))
+        kicj="""<a href="/board.es?act=view&amp;bid=0003&amp;list_no=12345">형사정책연구 제32권 제95호(2026년)</a>"""
+        self.assertEqual(kicj_issue(row,kicj),'12345')
+        self.assertIsNone(kicj_issue(row,kicj.replace('2026','2025')))
+        tr="""<tr><td>가상 논문 - 기초</td><td>홍길동 · 김길동</td><td>
+        <a href="/boardDownload.es?bid=0003&amp;list_no=12345&amp;seq=2">다운로드</a></td></tr>"""
+        self.assertEqual(kicj_record(row,'12345',tr),['kicj','12345','2'])
+        for old,new in [('가상 논문 - 기초','통합파일'),('홍길동','남길동'),('12345','12346'),('seq=2','seq=2&seq=6')]:
+            self.assertIsNone(kicj_record(row,'12345',tr.replace(old,new)))
+        self.assertIsNone(kicj_record(row,'12345',tr+tr.replace('seq=2','seq=3')))
+        toc="""<a href="/mpbleg/mpblegInfo.mo?mpb_leg_pst_seq=123456&amp;yr=2026&amp;mn=06">가상 논문 - 기초</a>"""
+        detail="""법제논단 (저자 : 홍길동) <a href="/boardDownload.es?bid=mpblegpst&amp;list_key=123456&amp;seq=1">논문.pdf</a>"""
+        self.assertEqual(moleg_record(row,toc,lambda url:detail),['moleg','123456','1'])
+        for value in [detail.replace('pdf','hwp'),detail.replace('홍길동','길동'),detail.replace('123456','654321')]:
+            self.assertIsNone(moleg_record(row,toc,lambda url:value))
+        with tempfile.TemporaryDirectory() as path:
+            index=Path(path)/'sources.json'
+            existing={'ART000000003':['cri','13','1']}
+            index.write_text(json.dumps(dict(official=existing,pdf={},jams={})))
+            calls=[]
+            def get(url,size):
+                calls.append(url)
+                return b'' if len(calls)==1 else knu.encode()
+            for delta in [0,1,7,8,15]:
+                refresh(path,[row,dict(row,id='ART000000002',i='1&x=2')],get,DAY+datetime.timedelta(days=delta))
+            self.assertEqual(calls,['https://www.knulaw.org/archive/list_article?issue=&volume=95']*2)
+            self.assertEqual(json.loads(index.read_text())['official'],dict(existing,ART000000001=['knu','95','9']))
+
     def test_public_file_label(self):
         record=match_jams(PAPER,HTML)
         def stub(name):

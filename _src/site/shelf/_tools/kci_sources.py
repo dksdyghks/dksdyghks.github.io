@@ -111,6 +111,121 @@ def file_label(row, record, get):
         if re.search(r'\.hwpx?\b',label,re.I): return 'hwp'
     return ''
 
+# Public tables of contents. Inspect one outstanding issue at a time. Pass only
+# numeric issue coordinates to fixed hosts, never a reader's search or document.
+PUBLISHERS={'법학논고':'법학연구원','형사정책연구':'한국형사법무정책연구원','법제':'법제처'}
+KNU='https://www.knulaw.org'
+KICJ='https://www.kicj.re.kr'
+MOLEG='https://www.moleg.go.kr'
+
+def plain(html):
+    return ' '.join(unescape(re.sub(r'<[^>]*>', ' ', html)).split())
+
+def anchors(html, path):
+    for attr, body in re.findall(r'<a\b([^>]*)>(.*?)</a\s*>',html,re.I|re.S):
+        m=re.search(r"""(?:^|\s)href\s*=\s*['"]([^'"]+)['"]""",attr,re.I)
+        if not m: continue
+        target=parse.urlsplit(unescape(m[1]))
+        if target.path.lstrip('/')==path and not target.netloc:
+            yield parse.parse_qs(target.query), plain(body)
+
+def one(query,key):
+    vals=query.get(key,[])
+    return vals[0] if len(vals)==1 else ''
+
+def unique(items):
+    hits=set(items)
+    return hits.pop() if len(hits)==1 else None
+
+def exact_title(text, title):
+    t=normal(text)
+    return bool(t) and (t==normal(title) or (len(t)>=10 and normal(title).startswith(t)
+        and t==normal(re.split(r'\s*[-–—:]\s*',title,1)[0])))
+
+def knu_record(row,html):
+    issue=row['i']
+    # The article title and explicit PDF button must share the publisher's pid.
+    for part in re.split(r'list_article_text_wrapper',html,flags=re.I):
+        ids={one(q,'pid') for q,label in anchors(part,'archive/view_article') if exact_title(label,row['t'])}
+        pid=unique(one(q,'pid') for q,label in anchors(part,'download/download_pdf')
+                   if label.upper()=='PDF' and one(q,'pid') in ids)
+        if not pid or not re.fullmatch('lj-'+issue+r'-0-[1-9]\d{0,3}',pid): continue
+        page=pid.rsplit('-',1)[1]
+        text=plain(part)
+        doi='10.17248/knulaw..'+issue+'.'+row['y']+row['m']+'.'+page
+        if (re.search(re.escape(doi)+r'(?!\d)',text) and page==str(row.get('fp'))
+            and normal(row['a'][0]) in normal(text) and re.search(
+                r'\b'+page+r'\s*[-–]\s*'+re.escape(str(row.get('lp')))+r'\b',text)):
+            return ['knu',issue,page]
+
+def kicj_issue(row,html):
+    wanted='형사정책연구제'+row['v']+'권제'+row['i']+'호'
+    return unique(one(q,'list_no') for q,t in anchors(html,'board.es')
+        if one(q,'bid')=='0003' and one(q,'act')=='view' and re.fullmatch(r'[1-9]\d{4}',one(q,'list_no'))
+        and normal(t).startswith(wanted) and row['y']+'년' in normal(t))
+
+def kicj_record(row,key,html):
+    results=set()
+    for tr in re.findall(r'<tr\b[^>]*>(.*?)</tr\s*>',html,re.S|re.I):
+        cells=[plain(t) for t in re.findall(r'<td\b[^>]*>(.*?)</td\s*>',tr,re.S|re.I)]
+        if len(cells)<3 or not exact_title(cells[0],row['t']): continue
+        if normal(re.split('[·,ㆍ]',cells[1])[0])!=normal(row['a'][0]): continue
+        for q,label in anchors(tr,'boardDownload.es'):
+            if (one(q,'bid')=='0003' and one(q,'list_no')==key and '다운로드' in label
+                and re.fullmatch(r'[1-9]\d?',one(q,'seq'))):
+                results.add(one(q,'seq'))
+    seq=unique(results)
+    if seq: return ['kicj',key,seq]
+
+def moleg_record(row,html,read):
+    key=unique(one(q,'mpb_leg_pst_seq') for q,label in anchors(html,'mpbleg/mpblegInfo.mo')
+        if one(q,'yr')==row['y'] and one(q,'mn')==row['m'] and exact_title(label,row['t'])
+        and re.fullmatch(r'[1-9]\d{5}',one(q,'mpb_leg_pst_seq')))
+    if not key: return
+    url=MOLEG+'/mpbleg/mpblegInfo.mo?mid=a10402020000&mpb_leg_pst_seq='+key+'&yr='+row['y']+'&mn='+row['m']
+    detail=read(url)
+    if not re.search('저자'+re.escape(normal(row['a'][0])),normal(plain(detail))): return
+    files=[label for q,label in anchors(detail,'boardDownload.es') if one(q,'bid')=='mpblegpst'
+        and one(q,'list_key')==key and one(q,'seq')=='1']
+    if any(re.search(r'\.pdf$',v,re.I) for v in files): return ['moleg',key,'1']
+
+def refresh_official(docs,data,day,get,start):
+    official=data.setdefault('official',{})
+    checked=data['checked']
+    pending=[r for r in docs if r.get('j') in PUBLISHERS and r.get('p')==PUBLISHERS[r['j']]
+        and r.get('t') and r.get('a') and normal(r['a'][0]) and re.fullmatch(r'ART\d{9}',r.get('id',''))
+        and r['id'] not in official and checked.get(r['id'],'')<=str(day-datetime.timedelta(days=7))
+        and re.fullmatch(r'20\d\d',str(r.get('y'))) and re.fullmatch(r'0[1-9]|1[012]',str(r.get('m')))
+        and (r['j']=='법제' or re.fullmatch(r'[1-9]\d{0,2}',str(r.get('i'))))
+        and (r['j']!='형사정책연구' or re.fullmatch(r'[1-9]\d{0,2}',str(r.get('v'))))]
+    if not pending: return
+    def read(url):
+        if time.monotonic()-start>55: raise TimeoutError()
+        return get(url,480000).decode('utf-8','replace')
+    def issue(r):
+        return tuple(str(r.get(k,'')) for k in ('j','y','m','v','i'))
+    pending.sort(key=lambda r:checked.get(r['id'],''))
+    j,y,m,v,i=issue(pending[0])
+    rows=[dict(r,y=y,m=m,v=v,i=i) for r in pending if issue(r)==(j,y,m,v,i)]
+    if j=='법제': rows=rows[:2]
+    for r in rows: checked[r['id']]=str(day)
+    if j=='법학논고':
+        html=read(KNU+'/archive/list_article?issue=&volume='+i)
+        match=lambda r:knu_record(r,html)
+    elif j=='형사정책연구':
+        listing=read(KICJ+'/board.es?bid=0003&mid=a10103010000')
+        key=kicj_issue(rows[0],listing)
+        if not key: return
+        html=read(KICJ+'/board.es?act=view&bid=0003&list_no='+key+'&mid=a10103010000')
+        match=lambda r:kicj_record(r,key,html)
+    else:
+        html=read(MOLEG+'/mpbleg/mpblegList.mo?mid=a10402020000&yr='+y+'&mn='+m+'&keyField=ALL&keyWord=')
+        match=lambda r:moleg_record(r,html,read)
+    for row in rows:
+        rec=match(row)
+        if rec and rec not in official.values(): official[row['id']]=rec
+
+
 def refresh(src, docs, get=None, today=None):
     day=today or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date()
     path=Path(src)/'sources.json'
@@ -151,6 +266,11 @@ def refresh(src, docs, get=None, today=None):
         except Exception:
             failures+=1
             break
+    if time.monotonic()-start<55:
+        try:
+            refresh_official(docs,data,day,get,start)
+        except Exception:
+            failures+=1
     data['day']=str(day)
     tmp=path.with_suffix('.tmp')
     try:
@@ -158,4 +278,4 @@ def refresh(src, docs, get=None, today=None):
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
-    print('Publisher index:',len(data['jams']),'article links,',len(data['pdf']),'PDF headers,',failures,'deferred')
+    print('Publisher index:',len(data['jams']),'article links,',len(data['pdf']),'PDF headers,',len(data.get('official',{})),'publisher records,',failures,'deferred')
