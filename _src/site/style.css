@@ -1435,11 +1435,11 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
    column and the fields ---------- */
 .hero .hero-grid { display: block; }
 .hero .id {
-  --nf: min(9.5rem, calc((min(100vw, 1200px) - 444px) / 4.5));   /* (the English name's size: as large as its column allows) */
+  --nf: min(8.625rem, calc((min(100vw, 1200px) - 444px) / 4.95));
   display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto 1fr;
   grid-template-areas: ". photo" "text photo" "fields photo" ". photo"; column-gap: 64px; align-items: start; }
 .hero .photo {
-  grid-area: photo; align-self: center; width: 330px; height: 440px; border-radius: 22px;
+  grid-area: photo; align-self: center; width: 303px; height: 404px; border-radius: 20px;
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.26), 0 28px 56px -22px #000000C0; }
 .hero .id-text {
   grid-area: text; align-self: start; height: auto; padding: 0; display: flex; flex-direction: column; justify-content: flex-start; }
@@ -1448,35 +1448,35 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
 #view-ko .hero .name-alt { font-size: 0.9375rem; }
 .hero .name, #view-ko .hero .name, #view-en .hero .name { margin: 0; white-space: nowrap; width: auto; line-height: calc(var(--nf) * 1.02); }
 #view-en .hero .name { font-size: var(--nf); letter-spacing: -0.01em; margin-left: -0.02em; }
-#view-ko .hero .name { font-size: calc(var(--nf) * 0.86); letter-spacing: 0.2em; margin: 0 -0.2em 0 -0.07em; }
+#view-ko .hero .name { font-size: calc(var(--nf) * 0.86); letter-spacing: 0.16em; margin: 0 -0.16em 0 -0.07em; }
 .hero .fields-label, #view-ko .hero .fields-label, #view-en .hero .fields-label { line-height: 20px; }
 .hero .fields-block, .hero .fields-block:not(#x) { grid-area: fields; align-self: start; margin-top: 34px; gap: 9px; }
 .hero .fields-block::before {
-  content: ""; display: block; height: 1px; max-width: 560px; margin-bottom: 18px;
+  content: ""; display: block; height: 1px; max-width: 468px; margin-bottom: 18px;
   background: linear-gradient(90deg, var(--gold) 0 24px, #ffffff52 24px, transparent); }
 /* a tablet and a narrow desktop: the same, smaller */
 @media (max-width: 1023.98px) {
-  .hero .id { --nf: min(6.75rem, calc((100vw - 296px) / 4.5)); column-gap: 40px; }
-  .hero .photo { width: 216px; height: 288px; border-radius: 18px; }
+  .hero .id { --nf: min(6.125rem, calc((100vw - 296px) / 4.95)); column-gap: 40px; }
+  .hero .photo { width: 198px; height: 264px; border-radius: 17px; }
   .hero .name-alt, #view-ko .hero .name-alt { margin-bottom: 14px; }
   .hero .fields-block, .hero .fields-block:not(#x) { margin-top: 26px; }
 }
 /* a phone: the name beside the photo, its kicker just above it, the two centred on the photo; the fields below */
 @media (max-width: 520.98px) {
-  .hero .id { --nf: calc((100vw - 182px) / 4.4); grid-template-rows: auto auto; grid-template-areas: "text photo" "fields fields"; column-gap: 18px; align-items: stretch; }
-  .hero .photo { align-self: start; width: 124px; height: 165px; border-radius: 15px; }
+  .hero .id { --nf: calc((100vw - 182px) / 4.83); grid-template-rows: auto auto; grid-template-areas: "text photo" "fields fields"; column-gap: 18px; align-items: stretch; }
+  .hero .photo { align-self: start; width: 114px; height: 152px; border-radius: 14px; }
   .hero .id-text { align-self: stretch; }
   .hero .id-text { justify-content: center; }   /* (the kicker and the name together, centred beside the photo: the owner's A, 12.11) */
   .hero .name-alt, #view-ko .hero .name-alt { margin: 0 0 10px; }
   #view-en .hero .name-alt { font-size: 0.8125rem; letter-spacing: 0.3em; }
   #view-ko .hero .name-alt { font-size: 0.75rem; }
   .hero .name, #view-ko .hero .name, #view-en .hero .name { margin-top: 0; line-height: 1; }
-  #view-ko .hero .name { font-size: min(3.25rem, 13.6vw); letter-spacing: 0.12em; margin-right: -0.12em; }
+  #view-ko .hero .name { font-size: min(2.96rem, 12.4vw); letter-spacing: 0.12em; margin-right: -0.12em; }
   .hero .fields-label, #view-ko .hero .fields-label, #view-en .hero .fields-label { line-height: 19px; }
   .hero .fields-block, .hero .fields-block:not(#x) { margin-top: 24px; gap: 7px; }
   .hero .fields-block::before { margin-bottom: 14px; max-width: none; }
 }
-@media (max-width: 360px) { .hero .id { --nf: calc((100vw - 160px) / 4.4); column-gap: 14px; } .hero .photo { width: 106px; height: 141px; border-radius: 13px; } }
+@media (max-width: 360px) { .hero .id { --nf: calc((100vw - 160px) / 4.83); column-gap: 14px; } .hero .photo { width: 99px; height: 132px; border-radius: 12px; } }
 @media print { .hero .photo { box-shadow: none; } .hero .fields-block::before { background: #999999; } }
 /* the letter's snowman, drawn in colour, a little taller than the letters' x-height, on their line */
 .snowman { display: inline-block; width: 0.84em; height: 0.98em; vertical-align: -0.17em; }
@@ -1501,9 +1501,17 @@ section:is([id$="papers"], [id$="projects"], [id$="talks"], [id$="awards"]) .row
   .stack { --section-space: clamp(40px, 10vw, 52px); }
   .h-wrap .h { margin-bottom: 24px; padding-bottom: 14px; }
 }
+@media screen and (min-width: 521px) and (max-width: 1023.98px) {
+  .hero-in { padding-bottom: clamp(34px, 5vw, 50px); }
+  .hero-top { margin-bottom: clamp(16px, 2.6vw, 26px); }
+}
+@media screen and (max-width: 520.98px) {
+  .hero-in { padding-bottom: 32px; }
+  .hero-top { margin-bottom: 16px; }
+}
 @media screen and (min-width: 1024px) {
-  .hero-in { padding-block: clamp(22px, 3vh, 36px) clamp(40px, 6vh, 68px); }
-  .hero-top { margin-bottom: clamp(22px, 3.5vh, 40px); }
+  .hero-in { padding-block: clamp(20px, 2.75vh, 32px) clamp(34px, 5vh, 58px); }
+  .hero-top { margin-bottom: clamp(18px, 2.9vh, 34px); }
 }
 @media print { .card { padding: 12pt 0; } .stack > .card:first-of-type { padding-top: 12pt; } }
 /* the Welcome drawing (the snowman and the cat): under the heading in the wide screen's left column, at the heading's right

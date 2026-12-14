@@ -511,7 +511,7 @@ def view(lang):
     label = '설경 사진 보기' if ko else 'Show winter portrait'
     w(f'<button type="button" class="photo" aria-label="{label}" aria-pressed="false">'
       f'<img src="/img/{PHOTO["s"]}" srcset="/img/{PHOTO["s"]} 400w, /img/{PHOTO["m"]} 672w, /img/{PHOTO["l"]} 960w" '
-      f'sizes="(max-width: 760.98px) 124px, (max-width: 1023.98px) 216px, 330px" fetchpriority="high" '
+      f'sizes="(max-width: 360px) 99px, (max-width: 520.98px) 114px, (max-width: 1023.98px) 198px, 303px" fetchpriority="high" '
       f'alt="{e(P["name"])}" width="960" height="1280" draggable="false"></button>')
     # the name in the other language, small and spaced beneath it, after a short gold rule (a quiet second line, not a subtitle)
     alt = PERSON['en' if ko else 'ko']['name']
