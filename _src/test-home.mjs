@@ -18,6 +18,36 @@ for(const lang of ['en','ko']){
       if(!/json|module/.test(attrs))new Function(code);
     }
   });
+  test(lang+' title measurement keeps real wraps, skip ranges and nonbreaking spaces with fewer layout reads',()=>{
+    const start=html.indexOf('function lines(el, skip)'),end=html.indexOf('function lonely(',start);
+    assert.ok(start>0&&end>start);
+    const document={createTreeWalker(nodes){let i=0;return {nextNode(){return nodes[i++]}}}};
+    const nodes=[{data:'선거관리위원회의 독립성과 정치적 중립성에 관한 연구',start:0},
+      {data:'제외',start:0},{data:' A comparative\u00a0study of electoral systems',start:27}];
+    nodes[2].start=nodes[0].data.length;
+    const run=(width,single)=>{
+      let reads=0;
+      const rng={
+        setStart(node,i){this.a=node.start+i},setEnd(node,i){this.b=node.start+i},
+        getClientRects(){
+          reads++;
+          const first=Math.floor(this.a/width),last=Math.floor((this.b-1)/width);
+          const rect={top:first*24,height:18};
+          return (first===last&&(!single||this.b-this.a===1))?[rect]:[rect,{top:last*24,height:18}];
+        }
+      };
+      const lines=new Function('document','NodeFilter','rng',html.slice(start,end)+';return lines')(document,{SHOW_TEXT:4},rng);
+      const result=lines(nodes,{contains:n=>n===nodes[1]});
+      return {result,reads};
+    };
+    for(const width of [8,13,20,23,35,40,80]){
+      const fast=run(width,false),reference=run(width,true);
+      assert.deepEqual(fast.result,reference.result);
+      assert.doesNotMatch(fast.result.join(' '),/제외/);
+      assert.ok(fast.reads<nodes[0].data.length+nodes[2].data.length);
+      if(width===80)assert.equal(fast.reads,2);
+    }
+  });
   function hero({connection={},hidden=false,matches=true}={}){
     const images=[],classes=[],events={},target={};
     const document={readyState:'complete',hidden,querySelectorAll:()=>[target],

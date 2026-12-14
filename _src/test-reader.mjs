@@ -483,3 +483,43 @@ test('an invalidated PDF range cannot leave reader listeners active when switchi
   assert.ok(r.dead);assert.equal(r.root.isConnected,false);assert.equal(notices,1);
   r.destroy();assert.equal(notices,1);
 });
+
+// A citation detour should not rerun the search or reset either opinion column.
+function referenceFixture(){
+  const {r}=fixture(),pane={scrollTop:252,scrollLeft:4};
+  const body={scrollTop:180,querySelector:()=>null,querySelectorAll:q=>q.startsWith('.op-pair')?[pane]:[],
+    getBoundingClientRect:()=>({top:50})};
+  const button={setAttribute(k,v){this[k]=v}};
+  const n={childNodes:[button,body],querySelector:q=>q==='.note-t'?body:button,
+    onclick:()=>42,replaceChildren(...nodes){this.childNodes=nodes}};
+  const initial=r.noteView={kind:'court',no:'A',copy:'판결 A'};
+  let docked=false,offset=260,calls=0,focused=false;
+  const link={isConnected:true,getBoundingClientRect:()=>({top:offset-body.scrollTop}),focus(opts){focused=opts.preventScroll}};
+  r.noteTrail=[];r.$=()=>n;r.root={classList:{contains:()=>docked,remove(){docked=false}}};
+  r.notePlace=()=>{n.hidden=false};
+  r.noteShow=next=>{calls++;r.noteView=next;n.childNodes=[];n.onclick=null;body.scrollTop=0;pane.scrollTop=0;pane.scrollLeft=0};
+  return {r,body,pane,n,button,link,initial,calls:()=>calls,focused:()=>focused,resize(){docked=true;offset+=76}};
+}
+test('cited judgment back restores the query, reading point, dock and opinion scroll without a second fetch',()=>{
+  const t=referenceFixture(),{r,n,link,initial,body,button,pane}=t;
+  body.query='비례 원칙';body.open=true;
+  r.noteForward({kind:'case',no:'B'},link);assert.equal(r.noteView.no,'B');
+  t.resize();r.noteBack();
+  assert.equal(r.noteView,initial);assert.equal(r.noteView.copy,'판결 A');
+  assert.equal(t.calls(),1);assert.equal(n.onclick(),42);
+  assert.equal(n.childNodes[1],body);assert.equal(body.query,'비례 원칙');assert.ok(body.open);
+  assert.equal(body.scrollTop,256);assert.equal(pane.scrollTop,252);assert.equal(pane.scrollLeft,4);
+  assert.equal(button['aria-pressed'],'true');assert.ok(t.focused());
+  r.hideNote(true);assert.equal(n.onclick,null);assert.equal(n.childNodes.length,0);assert.equal(r.noteView,null);
+});
+test('a pending decision is refetched instead of restoring an incomplete view',()=>{
+  const t=referenceFixture();t.r.noteView.pending=true;
+  t.r.noteForward({kind:'court',no:'B'},t.link);t.r.noteBack();
+  assert.equal(t.calls(),2);assert.equal(t.r.noteView.no,'A');assert.notEqual(t.r.noteView,t.initial);
+});
+test('only the three latest citation views retain DOM nodes and closing clears the entire trail',()=>{
+  const {r,link}=referenceFixture();
+  for(let i=0;i<12;i++)r.noteForward({kind:'case',no:String(i)},link);
+  assert.equal(r.noteTrail.filter(x=>x.frame).length,3);
+  assert.equal(r.noteTrail[0].ref.no,'A');r.hideNote(true);assert.deepEqual(r.noteTrail,[]);
+});

@@ -948,15 +948,29 @@
     var LIST = '.pubs .ttl, [id$="projects"] .ttl, [id$="talks"] .ttl, [id$="awards"] .ttl';  // (the works' titles: not a school's or a post's name)
     var rng = document.createRange(), glued = [];
     function lines(el, skip) {  // the text of each rendered line, and the space just before the last line (skip: a part left out)
-      var out = [], cur = '', last = null, sp = null, cut = null, tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n, i, rc, mid, ch;
-      while ((n = tw.nextNode())) for (i = skip && skip.contains(n) ? n.data.length : 0; i < n.data.length; i++) {
-        ch = n.data[i];
-        if (/\s/.test(ch) && ch !== ' ') sp = { n: n, i: i };
-        rng.setStart(n, i); rng.setEnd(n, i + 1); rc = rng.getClientRects()[0]; if (!rc) continue;
-        mid = rc.top + rc.height / 2;
-        if (ch.trim() && last !== null && mid > last + rc.height * 0.6) { out.push(cur); cur = ''; cut = sp; }
-        if (ch.trim()) last = mid;
-        cur += ch;
+      var out = [], cur = '', last = null, sp = null, cut = null, tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n;
+      // Read a whole text run at once. Only a range spanning more than one
+      // rendered fragment needs subdivision. Keep the browser's real breaks,
+      // including a wrap inside a Korean word and a subtitle in a smaller face.
+      function scan(from, to) {
+        rng.setStart(n, from); rng.setEnd(n, to);
+        var rects = rng.getClientRects();
+        if (rects.length > 1 && to - from > 1) {
+          var split = (from + to) >>> 1;
+          scan(from, split); scan(split, to); return;
+        }
+        var rc = rects[0], mid = rc && rc.top + rc.height / 2;
+        for (var i = from; i < to; i++) {
+          var ch = n.data[i];
+          if (/\s/.test(ch) && ch !== ' ') sp = { n: n, i: i };
+          if (!rc) continue;
+          if (ch.trim() && last !== null && mid > last + rc.height * 0.6) { out.push(cur); cur = ''; cut = sp; }
+          if (ch.trim()) last = mid;
+          cur += ch;
+        }
+      }
+      while ((n = tw.nextNode())) {
+        if (n.data.length && !(skip && skip.contains(n))) scan(0, n.data.length);
       }
       out.push(cur);
       var ls = out.map(function (t) { return t.replace(/\s+/g, ' ').trim(); }).filter(Boolean); ls.cut = cut; return ls;

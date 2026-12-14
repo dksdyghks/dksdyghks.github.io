@@ -12,6 +12,41 @@ for (const path of ['site/log','../log']) {
   function section(a,b){const i=js.indexOf(a),j=js.indexOf(b,i+1);assert.ok(i>=0&&j>i,a);return js.slice(i,j)}
   const run=(env,body,ret)=>new Function(...Object.keys(env),body+'\nreturn {'+ret+'}')(...Object.values(env));
   const drafts=section('const DRAFT_TTL','const TP_SZ');
+  const sectionCode=section('function sectionIds','function drawPost');
+  test(path+' heading links tolerate new chapters, spacing, Korean normalization and duplicate labels',()=>{
+    const {sectionIds}=run({},sectionCode,'sectionIds');
+    const ids=(...titles)=>sectionIds(titles.map(textContent=>({textContent})));
+    const [a,b,c]=ids('서론','심사 기준','심사 기준');
+    assert.notEqual(b,c);assert.notEqual(a,b);
+    assert.deepEqual(ids('강의 안내','서론','심사   기준'.normalize('NFD'),'심사 기준').slice(1),[a,b,c]);
+    assert.match(b,/^part-[a-z0-9]+$/);
+  });
+  test(path+' section copies preserve the post URL and never expose private or stale content',async()=>{
+    const copied=[],heading={matches:()=>true},navigator={clipboard:{writeText:async s=>copied.push(s)}};
+    const env={navigator,shownId:'abc1234567',app:{querySelectorAll:()=>[{},heading]},
+      document:{getElementById:id=>id==='part-abc'?heading:null},toast(){}};
+    const f=run(env,sectionCode+section('function copySection','let vw'),'sectionTarget,copySection');
+    assert.equal(f.sectionTarget('#s2'),heading);
+    assert.equal(f.sectionTarget('#part-abc'),heading);
+    assert.equal(f.sectionTarget('#part-abc?x'),null);
+    await f.copySection({id:'abc1234567',private:true},'part-abc');
+    await f.copySection({id:'old'},'part-abc');
+    await f.copySection({id:'abc1234567'},'part-other');
+    assert.equal(copied.length,0);
+    await f.copySection({id:'abc1234567'},'part-abc');
+    assert.deepEqual(copied,['https://0128.kr/log/?p=abc1234567#part-abc']);
+  });
+  test(path+' late image alignment stops on manual input and old section listeners expire',()=>{
+    const events={};let count=0,stop;
+    const h={isConnected:true,matches:()=>true,focus(){},scrollIntoView(){count++}};
+    const body={addEventListener(k,f){events[k]=f},removeEventListener(k){delete events[k]}};
+    const env={app:{querySelector:()=>body},document:{getElementById:()=>h},location:{hash:'#part-abc'},
+      shownId:'abc',reading:null,setTimeout(fn){stop=fn},clearTimeout(){},...body};
+    const f=run(env,sectionCode+section('function toSection','function wireReadOn'),'toSection');
+    assert.ok(f.toSection());events.load();assert.equal(count,2);
+    events.touchstart();assert.deepEqual(Object.keys(events),[]);
+    f.toSection();stop();assert.deepEqual(Object.keys(events),[]);
+  });
   test(path+' private draft migration preserves last good copy on quota failure',()=>{
     const window={sessionStorage:storage(),localStorage:storage()};
     const d=run({window},drafts,'draftRead,draftWrite,draftDrop');

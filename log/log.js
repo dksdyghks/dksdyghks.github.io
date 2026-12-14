@@ -710,7 +710,7 @@ if(params().p !== id)return;
 }
 drawPost(post);
 window.scrollTo(0,0);
-if(back || !toSection())focusTitle();
+if((back && Number.isFinite(history.state?.y))|| !toSection())focusTitle();
 if(kept &&(early || !(Date.now()-(seenAt.get(id)|| 0)< 60e3))){
 const had = JSON.stringify(post);
 (early ? early.then(p =>{
@@ -719,7 +719,10 @@ return p ? keepPost(p): fetchPost(id);
 }): fetchPost(id)).then((p)=>{
 if(!p || token !== session || keptPost(id)!== p)return;
 if(shownId !== id || vw || document.querySelector('.sheet')|| JSON.stringify(p)=== had)return;
-const y = window.scrollY,f = app.contains(document.activeElement);drawPost(p);if(f)focusTitle();window.scrollTo(0,y);
+const y = window.scrollY,f = app.contains(document.activeElement),align = !!stopSection ||(!y && !back);
+drawPost(p);
+if(align && toSection())return;
+if(f)focusTitle();window.scrollTo(0,y);
 },(e)=>{
 if(!e || e.status !== 404)return;
 dropPost(id);posts = posts.filter((x)=> x.id !== id);
@@ -727,7 +730,27 @@ if(shownId === id && !vw && !document.querySelector('.sheet'))notFound();
 });
 }
 }
+function sectionIds(headings){
+const counts = new Map();
+return headings.map(h =>{
+const text = h.textContent.normalize('NFC').replace(/\s+/g,' ').trim();
+let hash = 2166136261;
+for(let i=0;i<text.length;i++)hash = Math.imul(hash ^ text.charCodeAt(i),16777619);
+const key = 'part-' +(hash >>> 0).toString(36),n =(counts.get(key)|| 0)+ 1;
+counts.set(key,n);
+return n === 1 ? key : key + '-' + n;
+});
+}
+function sectionTarget(hash){
+const old = /^#s([1-9]\d{0,4})$/.exec(hash);
+if(old)return app.querySelectorAll('.a-body h2.b-h')[Number(old[1])-1];
+if(!/^#part-[a-z0-9]{1,7}(?:-\d+)?$/.test(hash))return null;
+const h = document.getElementById(hash.slice(1));
+return h && h.matches('.a-body h2.b-h')? h : null;
+}
+let stopSection = null;
 function drawPost(post){
+stopSection?.();
 document.title = post.title + ' · 로그';
 setBar(post);shownId = post.id;
 app.innerHTML = `<article class="article">
@@ -744,7 +767,8 @@ app.innerHTML = `<article class="article">
       <span class="acts"><button class="btn" type="button" id="edit">${ICON.pen}수정</button><button class="btn danger" type="button" id="del">삭제</button></span></div>
   </article>`;
 const headings =[...app.querySelectorAll('.a-body h2.b-h')];
-headings.forEach((h,i)=>{h.id = 's' +(i + 1);h.tabIndex = -1;});
+const ids = sectionIds(headings);
+headings.forEach((h,i)=>{h.id = ids[i];h.tabIndex = -1;});
 if(headings.length >= 3){
 const toc = document.createElement('details');toc.className = 'log-toc';
 toc.innerHTML = '<summary>목차 · ' + headings.length + '</summary>';
@@ -755,7 +779,14 @@ if(ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey)return;ev.preventDefault
 history.replaceState(history.state,'',location.pathname + location.search + '#' + h.id);
 toSection();
 });
-toc.append(a);
+if(post.private){toc.append(a);continue;}
+const row = document.createElement('div'),copy = document.createElement('button');
+row.className = 'toc-row';copy.type = 'button';copy.className = 'toc-copy';
+copy.title = '이 부분 링크 복사';
+copy.setAttribute('aria-label',h.textContent + ' 부분 링크 복사');
+copy.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.8M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.8"/></svg>';
+copy.onclick =()=> copySection(post,h.id);
+row.append(a,copy);toc.append(row);
 }
 app.querySelector('.a-body').before(toc);
 }
@@ -781,14 +812,23 @@ const t = app.querySelector('.article .a-title');if(!t || vw || document.querySe
 t.tabIndex = -1;t.focus({preventScroll: true});
 }
 function toSection(){
-const m = /^#(s[1-9]\d{0,2})$/.exec(location.hash),h = m && document.getElementById(m[1]);
-if(!h || !h.matches('.a-body h2.b-h'))return false;
+stopSection?.();
+const h = sectionTarget(location.hash);
+if(!h)return false;
+reading?.release?.();
 h.focus({preventScroll: true});h.scrollIntoView({block: 'start'});
 const body = app.querySelector('.a-body'),id = shownId,t0 = Date.now(),K =['wheel','touchstart','keydown','pointerdown'];
 let own = performance.now();
-const stop =()=>{body.removeEventListener('load',hold,true);removeEventListener('scroll',moved);K.forEach((k)=> removeEventListener(k,stop,true));};
+const stop =()=>{
+clearTimeout(timer);
+body.removeEventListener('load',hold,true);removeEventListener('scroll',moved);
+K.forEach((k)=> removeEventListener(k,stop,true));
+if(stopSection === stop)stopSection = null;
+};
 const moved =()=>{if(performance.now()- own > 150)stop();};
 const hold =()=>{if(shownId !== id || !h.isConnected || Date.now()- t0 > 8000)return stop();own = performance.now();h.scrollIntoView({block: 'start'});};
+const timer = setTimeout(stop,8000);
+stopSection = stop;
 body.addEventListener('load',hold,true);addEventListener('scroll',moved,{passive: true});K.forEach((k)=> addEventListener(k,stop,{capture: true,passive: true}));
 return true;
 }
@@ -851,10 +891,18 @@ return `<section class="readon" aria-labelledby="ro-h">
   </section>`;
 }
 async function share(post){
+if(post.private)return;
 const url = 'https://0128.kr/log/?p=' + encodeURIComponent(post.id);
 if(navigator.share && matchMedia('(pointer: coarse)').matches){
 try{await navigator.share({title: post.title,url});return;}catch(e){if(e && e.name === 'AbortError')return;}
 }
+return copyAddress(url);
+}
+function copySection(post,id){
+if(post.private || post.id !== shownId || !sectionTarget('#'+id))return;
+return copyAddress('https://0128.kr/log/?p=' + encodeURIComponent(post.id)+ '#' + id);
+}
+async function copyAddress(url){
 let ok = false;
 try{await navigator.clipboard.writeText(url);ok = true;}catch(e){
 const t = document.createElement('textarea');t.value = url;t.setAttribute('readonly','');t.style.cssText = 'position:fixed;opacity:0;top:0';
@@ -1000,11 +1048,16 @@ return false;
 function wireBack(){const b = app.querySelector('.back2');if(b)b.addEventListener('click',(ev)=>{if(ev.metaKey || ev.ctrlKey || ev.shiftKey)return;ev.preventDefault();back();});}
 let returning = false,shownId = '';
 async function route(){
+stopSection?.();
 reading?.release?.();
 clearTimeout(qT);
 const back = returning;returning = false;
 const{p}= params();
-if(p){publishMeta(null);await postPage(p,back);if(back && shownId === p)window.scrollTo(0,(history.state && history.state.y)|| 0);return;}
+if(p){
+publishMeta(null);await postPage(p,back);
+if(back && shownId === p && Number.isFinite(history.state?.y))window.scrollTo(0,history.state.y);
+return;
+}
 if(listErr && !loaded)return loadFail();
 listPage();
 if(back){
@@ -2197,6 +2250,7 @@ t.textContent = msg;t.classList.add('on');clearTimeout(tt);tt = setTimeout(()=> 
 window.addEventListener('popstate',()=>{
 if(vw){vw.finish();if(params().p === shownId)return;}
 else if(viewerAgain())return;
+saveSpot();
 returning = true;route();
 });
 (async()=>{

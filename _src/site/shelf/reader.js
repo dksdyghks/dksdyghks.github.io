@@ -2843,6 +2843,47 @@ export class Reader {
     // (an article the paper cites as it read before — 구 …법, "(… 개정되기 전의 것)" — keeps that: the box says the text is today's)
     this.noteShow(c.kind === 'art' ? { kind: 'art', ref: { law: c.law, art: c.art, sub: c.sub, para: c.para, old: c.old || '', oldcon: c.oldcon || '', ctx: c.ctx || '' } } : { kind: c.kind, no: c.kind === 'court' ? c.ref || c.no : c.no });
   }
+  noteForward(to, link) {
+    const n = this.$('.rd-note'), body = n.querySelector('.note-t'), v = this.noteView;
+    const entry = { ref:{ kind:v.kind, no:v.no, ref:v.ref, review:v.review } };
+    // Preserve form choices, expanded opinions and the exact scroll position.
+    // An unfinished lookup needs a fresh view if its response arrives offscreen.
+    const busy = v.pending || body.querySelector('[aria-busy="true"],button:disabled') ||
+      [...body.querySelectorAll('[role=status],.aj-wrap,.law-list')].some(el =>
+        /(?:조회 중|확인하고 있습니다|찾는 중|불러오는 중)…/.test(el.textContent));
+    if (!busy) {
+      const top = body.getBoundingClientRect().top;
+      entry.frame = {
+        view:v, nodes:[...n.childNodes], click:n.onclick, body, link,
+        anchor:link.getBoundingClientRect().top - top, y:body.scrollTop,
+        panes:[...body.querySelectorAll('.op-pair p,.law-diff,.law-list')].map(p => [p,p.scrollTop,p.scrollLeft])
+      };
+    }
+    this.noteTrail.push(entry);
+    // Older entries retain just the lookup and the review pagination.
+    if (this.noteTrail.length > 3) delete this.noteTrail[this.noteTrail.length-4].frame;
+    this.noteShow(to);
+  }
+  noteBack() {
+    const entry = this.noteTrail.pop();
+    if (!entry) return;
+    if (!entry.frame) { this.noteShow(entry.ref); return; }
+    const n = this.$('.rd-note'), f = entry.frame;
+    this.noteView = f.view;
+    n.replaceChildren(...f.nodes); n.onclick = f.click;
+    const dock = this.root.classList.contains('legal-side'), button = n.querySelector('[data-act="dock"]');
+    button.setAttribute('aria-pressed',String(dock));
+    button.textContent = dock ? '띄우기' : '나란히';
+    this.notePlace();
+    for (const [p,y,x] of f.panes) { p.scrollTop = y; p.scrollLeft = x; }
+    f.body.scrollTop = f.y;
+    if (f.link.isConnected) {
+      // Docking or rotating the tablet can change every line above the link.
+      const delta = f.link.getBoundingClientRect().top - f.body.getBoundingClientRect().top - f.anchor;
+      if (Math.abs(delta) > 1) f.body.scrollTop += delta;
+      f.link.focus({ preventScroll:true });
+    }
+  }
   noteShow(v) {
     this.noteView = v;
     const n = this.$('.rd-note');
@@ -2854,7 +2895,7 @@ export class Reader {
     // (an old constitution's article is headed as the paper names it: 1972년 헌법 제40조)
     else { const w = v.ref.oldcon ? null : wholeOld(v.ref); const t = `${v.ref.oldcon ? v.ref.oldcon.replace(/\(.*$/, '') : w ? '구 ' + w.name : v.ref.law} ${artLabel(v.ref)}${v.ref.para ? ` 제${v.ref.para}항` : ''}`; head.textContent = t; v.copy = t; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.artFill(v, head, body); }
     n.onclick = (e) => {
-      const go = (to) => { this.noteTrail.push(v); this.noteShow(to); };
+      const go = (to) => this.noteForward(to, e.target.closest('[data-case],[data-court],[data-art]'));
       const ln = e.target.closest('[data-case]');
       if (ln) { if (!(v.kind === 'case' && v.no === ln.dataset.case)) go({ kind: 'case', no: ln.dataset.case }); return; }
       const lc = e.target.closest('[data-court]');
@@ -2870,7 +2911,7 @@ export class Reader {
         b.setAttribute('aria-pressed',String(dock)); b.textContent=dock ? '띄우기' : '나란히';
         this.notePlace(); return;
       }
-      if (b.dataset.act === 'back') { this.noteShow(this.noteTrail.pop()); return; }
+      if (b.dataset.act === 'back') { this.noteBack(); return; }
       // (a decision's copy is its full form, read when tapped: its 판례집 book may have come since it was shown)
       if (b.dataset.act === 'copy') this.copy(typeof v.copy === 'function' ? v.copy() : v.copy, v.note ? v.note() : '');
       this.hideNote(b.dataset.act === 'x');
@@ -2880,6 +2921,7 @@ export class Reader {
   async caseFill(v, head, body) {
     const show = (d) => {
       if (this.noteView !== v) return;
+      v.pending = !!d.pending;
       // copied: 헌재 2014. 12. 19. 2013헌다1, 판례집 26-2하, 1 (the short form is in the box's 인용, with its own copy)
       // (until its book is read, the number alone, said so — never '판례집 25-2, 398' where 25-2상 and 25-2하 differ: citeCopy)
       head.textContent = cite(d); v.copy = () => citeCopy(d).text; v.note = () => citeCopy(d).note;
@@ -3216,7 +3258,10 @@ export class Reader {
   }
   hideNote(force=false) {
     if (!force && this.root.classList.contains('legal-side')) return;
-    this.root.classList.remove('legal-side'); this.$('.rd-note').hidden=true; this.noteView=null;
+    const n = this.$('.rd-note');
+    this.root.classList.remove('legal-side'); n.hidden = true;
+    if (this.noteView) { n.onclick = null; n.replaceChildren(); }
+    this.noteView = null; this.noteTrail = [];
   }
   showPop(kind, rect, above) {
     const pop = this.$('.rd-pop');
@@ -3710,6 +3755,7 @@ export class Reader {
   get stuckCount() { return stuck; }   // (the watchdog's count, wire(): no UI — window.rd?.stuckCount)
   destroy() {
     if (this.dead) return;
+    this.noteView = null; this.noteTrail = [];
     // Resolve a completed stroke before removing its PDF text layer. Do
     // not persist an unfinished preview when switching tabs mid-stroke.
     if (this.interruptDrag) this.interruptDrag(true);

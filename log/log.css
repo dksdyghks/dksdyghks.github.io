@@ -908,5 +908,11 @@ align-content:start; column-gap:clamp(20px,3.2vw,36px);
 .log-toc summary::marker { color:#8c452b; }
 .log-toc a { display:flex; align-items:baseline; gap:14px; min-height:44px; line-height:1.55; }
 .log-toc a::before { counter-increment:chapter; content:counter(chapter,decimal-leading-zero); color:#8c452b; font-variant-numeric:tabular-nums; font-size:13px; }
+.toc-row { display:grid; grid-template-columns:minmax(0,1fr) 44px; align-items:start; gap:6px; }
+.toc-copy { display:grid; place-items:center; width:44px; height:44px; color:#576879; border-radius:50%; }
+.toc-copy svg.i { width:17px; height:17px; }
+.toc-copy:focus-visible, .toc-copy:active { color:var(--print-ink); background:var(--surface); }
+@media (hover:hover) { .toc-copy:hover { color:#8c452b; background:var(--surface); } }
+@media print { .toc-row { display:block; } .toc-copy { display:none; } }
 .mlist:not(:has(.ml-pic img)) .ml-pic.none { display:none; }
 .mlist:not(:has(.ml-pic img)) .ml-a { padding-block:14px; }
