@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 const load=dir=>readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8');
 const section=s=>s.slice(s.indexOf('function relatedMatcher'),s.indexOf('function relatedSheet'));
 const code=section(load('site/shelf'));
-const {relatedMatcher,relatedPapers}=Function('infoOf','stem','ppHidden','papers',code+';return {relatedMatcher,relatedPapers}')(
- f=>f.paper,s=>s.replace(/\.pdf$/,''),r=>r.hidden,{norm:x=>x,mainTitle:x=>x});
+const {relatedMatcher,relatedPapers}=Function('infoOf','stem','ppHidden','matchingFile',code+';return {relatedMatcher,relatedPapers}')(
+ f=>f.paper,s=>s.replace(/\.pdf$/,''),r=>r.hidden,(shelf,r)=>shelf.get(r.t));
 for(const room of ['0608','1502'])test(room+' keeps its own research-to-Log permission and matching logic',()=>{
  const s=load('../'+room);assert.ok(code===section(s));assert.equal(s.includes('로그 초안으로'),room==='1502');
 });

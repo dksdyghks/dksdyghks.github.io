@@ -720,3 +720,55 @@ test('a confirmed stylus with an unpaired touch ID cannot block fingers after lo
     idle();
   }
 });
+
+function splitInput(){
+  const f=fixture(),peer=target();
+  f.r.peer={root:{contains:node=>node===peer}};
+  f.peerDown=(pointerType,extra={})=>f.document.emit('pointerdown',{
+    target:peer,pointerType,pointerId:2,clientX:161,clientY:50,isPrimary:true,button:0,timeStamp:500,...extra
+  });
+  return f;
+}
+
+test('a new primary touch on the comparison page prevents a ghost lens and leaves an existing selection intact',()=>{
+  for(const delay of [140,320,460]){
+    const {r,s,span,pointer,advance,captures,peerDown,idle}=splitInput();
+    const t={touchType:'direct',identifier:7,clientX:12,clientY:50};
+    pointer('down',12,'touch');s.emit('touchstart',{target:span,touches:[t],changedTouches:[t]});
+    advance(delay);captures.clear();
+    const selected=r.sel;
+    peerDown('touch');advance(550);idle();
+    assert.equal(r.sel,selected);assert.equal(!!r.sel,delay>420);
+    pointer('down',33,'touch',3);advance(460);assert.ok(r.lp.on);
+    pointer('up',63,'touch',3);idle();
+  }
+});
+
+test('a fresh comparison Pencil contact resolves the queued main endpoint only once, including a recycled ID',()=>{
+  for(const pointerId of [1,2])for(const lifted of [false,true]){
+    const {document,pointer,advance,captures,peerDown,saved,idle}=splitInput();
+    pointer('down',6);pointer('move',19);pointer('move',43);
+    if(lifted)document.emit('touchend',{touches:[],changedTouches:[{touchType:'stylus',identifier:7,clientX:51,clientY:50}]});
+    captures.clear();peerDown('pen',{pointerId});
+    assert.deepEqual(saved,[lifted?51:43]);
+    advance(600);idle();assert.equal(saved.length,1);
+    peerDown('pen');assert.equal(saved.length,1);
+  }
+});
+
+test('comparison input cannot interrupt live capture, palm rejection, a second finger or an unrelated contact',()=>{
+  for(const type of ['touch','pen']){
+    const {r,s,pointer,advance,captures,peerDown,saved,idle}=splitInput();
+    pointer('down',8,type);advance(460);pointer('move',26,type);
+    const drag=r.drag;drag.started=300;
+    peerDown(type);assert.equal(r.drag,drag);
+    captures.clear();
+    peerDown(type==='touch'?'pen':'touch');
+    for(const extra of [{isPrimary:false},{button:2},{timeStamp:250},{target:target()}])peerDown(type,extra);
+    assert.equal(r.drag,drag);assert.deepEqual(saved,[]);
+    pointer('up',45,type);idle();
+    assert.deepEqual(saved,type==='pen'?[45]:[]);
+    const two=r.two={pinching:true};
+    peerDown('touch');assert.equal(r.two,two);
+  }
+});

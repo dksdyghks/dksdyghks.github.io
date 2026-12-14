@@ -2490,7 +2490,20 @@ export class Reader {
     this.onTouchCount = (e) => { if (this.earlierContact(e)) return; this.nTouch = e.touches ? e.touches.length : 0; };
     for (const t of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(t, this.onTouchCount, true);
     for (const t of ['touchend', 'touchcancel', 'pointerup']) document.addEventListener(t, this.onAllUp, true);
-    this.onDocDown = (e) => { if (!e.target.closest('.rd-pop, .rd-note, .rd-tools')) { if (!this.drag) this.$('.rd-erase').hidden = true; } };
+    this.onDocDown = (e) => {
+      // The reference pane has no editing handlers. A new primary contact
+      // of the same kind there can be the first evidence of a missed lift.
+      const active = this.drag || this.press;
+      if (active && e.isPrimary && e.button === 0 && e.pointerType === active.pointerType &&
+          (e.pointerType === 'touch' || e.pointerType === 'pen') && this.peer?.root?.contains(e.target) &&
+          !(active.started > 0 && e.timeStamp > 0 && e.timeStamp < active.started) &&
+          s.hasPointerCapture?.(active.pid) === false) {
+        this.tapStart = this.lastTap = null;
+        if (this.drag && (active.lifted || active.pointerType === 'pen')) this.finishLift(active);
+        else this.interruptDrag();
+      }
+      if (!this.drag && !e.target.closest('.rd-pop, .rd-note, .rd-tools')) this.$('.rd-erase').hidden = true;
+    };
     document.addEventListener('pointerdown', this.onDocDown, true);
   }
 
@@ -3073,15 +3086,17 @@ export class Reader {
   tap(x, y, type) {
     this.cancelFoot();
     if (this.sel) { this.clearSel(); this.hidePop(); this.lastTap = null; return; }   // a tap away from what is chosen lets it go
+    const pgEl = document.elementsFromPoint(x, y).map((e) => e.closest && e.closest('.pg')).find(Boolean);
+    const p = pgEl && this.pages[Number(pgEl.dataset.n)];
+    // Pointer capture can end a tap over the other paper, even on the same page number.
+    if (pgEl && p?.el !== pgEl) { this.lastTap = null; this.hidePop(); return; }
     // two quick taps of a finger in one place: closer (or back to the fitted size) — see dblZoom
     if (type === 'touch') {
       const lt = this.lastTap, now = Date.now();
       this.lastTap = { x, y, t: now };
       if (lt && now - lt.t < 330 && Math.hypot(x - lt.x, y - lt.y) < 32) { this.lastTap = null; this.hidePop(); this.dblZoom(x, y); return; }
     }
-    const pgEl = document.elementsFromPoint(x, y).map((e) => e.closest && e.closest('.pg')).find(Boolean);
     if (!pgEl) { this.hidePop(); return; }
-    const p = this.pages[Number(pgEl.dataset.n)];
     const pr = pgEl.getBoundingClientRect();
     const fx = (x - pr.left) / pr.width, fy = (y - pr.top) / pr.height;
     // the small targets first (a cited case or article), then the marks they may lie in
@@ -3733,12 +3748,16 @@ export class Reader {
   hidePop() { const pop = this.$('.rd-pop'); if (pop) { pop.hidden = true; pop.classList.remove('slim', 'in', 'below'); } this.popKind = null; this.hideNote(); }
   // note: what the copied text leaves unsaid, said with it ('판례집 상·하 권은 확인하지 못했습니다')
   // A reading note, not an inferred citation. Unverified pagination stays explicitly PDF-relative.
-  passage(text, first, last = first) {
+  citationPage(first, last = first) {
     const offset = this.labelOff();
     const printed = Number.isInteger(offset) && first + 1 + offset > 0;
     const page = (n) => n + 1 + (printed ? offset : 0);
     const range = first === last ? String(page(first)) : page(first) + '–' + page(last);
     const where = (printed ? '' : 'PDF ') + range + '쪽';
+    return {where, printed};
+  }
+  passage(text, first, last = first) {
+    const {where, printed} = this.citationPage(first, last);
     const source = this.o.sourceLine ? this.o.sourceLine() : '';
     const line = [this.o.title, source, where].filter(Boolean).join(' · ');
     return {text:text.trim(), source:line, printed};
@@ -4011,9 +4030,10 @@ export class Reader {
   }
   panelClick(e) {
     if (e.target.closest('[data-clear]')) { this.erase('all'); return; }
-    if (e.target.closest('[data-copyall]')) {   // every marked passage, in reading order, with its printed page
+    if (e.target.closest('[data-copyall]')) {
       const ms = this.listMarks().sort(readOrder);
-      this.copy([this.o.title || '', '', ...ms.map((m) => `${this.pageName(m.p)}  ${m.text}`)].join('\n'));
+      const header = [this.o.title, this.o.sourceLine?.()].filter(Boolean).join(' · ');
+      this.copy([header, '', ...ms.map((m) => `${this.citationPage(m.p).where}  ${m.text}`)].join('\n'));
       return;
     }
     const t = e.target.closest('[data-toc]');

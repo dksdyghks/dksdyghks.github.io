@@ -3397,7 +3397,7 @@ function shelfTitles() {   // the papers on this shelf by title (without the sub
   return m;
 }
 function paperRow(x, shelf) {
-  const mine = shelf.get(papers.norm(papers.mainTitle(x.title)));
+  const mine = matchingFile(shelf, {t:x.title, a:x.authors});
   const who = x.authors.length > 3 ? x.authors.slice(0, 3).join('·') + ' 외' : x.authors.join('·');
   const meta = [who, x.kind === 'ARTICLE' ? x.journal : '', x.publisher, x.year, (S.pk ?? 'ARTICLE') === '' ? x.kindName : ''].filter(Boolean);
   return `<button type="button" class="lrow pp-row" data-paper="${esc(x.id + ':' + x.kind)}"><b>${esc(x.title)}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}</b>${x.reading ? `<span class="pp-read">${esc(x.reading)}</span>` : ''}<span>${meta.map(esc).join(' · ')}</span></button>`;
@@ -3412,7 +3412,7 @@ function paperSheet(row, back, fx = favXn(row)) {
   const draw = (p, wait) => {
     if (!box.isConnected) return;
     shown = p;
-    const mine = shelfTitles().get(papers.norm(papers.mainTitle(p.title)));
+    const mine = matchingFile(shelfTitles(), {t:p.title, a:p.authors});
     // (권 or 집 as the journal numbers itself — 『공법연구』 제50집 — and pages in 면, as the citation below writes them: papers.js)
     const vol = so ? (typeof papers.sheetIssue === 'function' ? papers.sheetIssue(p, so) : [so.volume ? `제${so.volume}권` : '', so.issue ? `제${so.issue}호` : ''].filter(Boolean).join(' ')) : '';
     const pagesT = typeof papers.sheetPages === 'function' ? papers.sheetPages(so) : so && so.pages ? so.pages + '쪽' : '';
@@ -4957,7 +4957,7 @@ function aboutSec(box, no) {
   const go = () => {
     setText(n, '찾는 중');
     const shelf = shelfTitles();
-    const onShelf = (r) => shelf.get(papers.norm(papers.mainTitle(r.t || '')));
+    const onShelf = (r) => matchingFile(shelf, r);
     pfind.caseResults(no, { shelf: (r) => !!onShelf(r) }).then(({rows,failed,limited}) => {
       if (!sec.isConnected) return;
       const shown = rows.slice(0, 8);
@@ -5804,10 +5804,17 @@ async function compareFile(id, start, restore) {
     status.remove();
     zoom.hidden = false; input.disabled = false;
     prev.onclick = () => go(page-1); next.onclick = () => go(page+1);
-    input.onfocus = () => input.select();
+    // Scrolling with the field focused leaves its displayed number stale.
+    // Only an actual edit is a request to jump to that page.
+    let edited = false;
+    input.onfocus = () => { edited = false; input.select(); };
+    input.oninput = () => { edited = true; };
     input.onblur = () => {
-      const n = Number(input.value.trim());
-      if (Number.isSafeInteger(n) && n >= 1 && n <= doc.numPages && n !== page+1) go(n-1);
+      if (gone) return;
+      const value = input.value.trim(), n = Number(value);
+      page = ref.current().page;
+      if (edited && /^\d+$/.test(value) && n >= 1 && n <= doc.numPages && n !== page+1) go(n-1);
+      edited = false;
       input.value = String(page + 1);
     };
     $('form',panel).onsubmit = e => { e.preventDefault(); input.blur(); };
@@ -5887,7 +5894,7 @@ function relatedPapers(pool, view, shelf, current) {
   const rows=[];
   const candidates=pool.filter(r=>view.keep(r) && !ppHidden(r) && view.lv(r)===0).sort(view.cmp);
   for (const r of candidates) {
-    const mine=shelf.get(papers.norm(papers.mainTitle(r.t)));
+    const mine=matchingFile(shelf, r);
     if (mine && mine.id===current) continue;
     rows.push({r,mine});
     if (rows.length===8) break;

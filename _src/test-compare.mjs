@@ -111,6 +111,33 @@ test('same type size, paper and contrast for different journal layouts, even aft
   assert.equal(main.scale,main.ownFitScale());
 });
 
+test('leaving an untouched page field after scrolling keeps the new reference page and resume position',async()=>{
+  const {main,open,document,S}=setup();
+  await open('other');await tick();
+  const ref=main.peer, input=ref.root.querySelector('input'), scroll=ref.scroller;
+  input.select=()=>{};
+  const focus=()=>{document.activeElement=input;input.onfocus()};
+  const blur=()=>{document.activeElement=null;input.onblur()};
+  const first=main.current();
+  assert.equal(input.value,'3');
+  focus();
+  scroll.scrollTop=ref.pages[5].top;scroll.emit('scroll');
+  await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(input.value,'3');
+  const pos=ref.current();
+  assert.equal(pos.page,5);
+  blur();
+  assert.deepEqual(ref.current(),pos);
+  assert.equal(input.value,'6');
+  for(const invalid of ['0','9','1.5','0x2','3e0','']){
+    focus();input.value=invalid;input.oninput();blur();
+    assert.equal(input.value,'6');assert.deepEqual(ref.current(),pos);
+  }
+  assert.deepEqual(main.current(),first);
+  main.endCompare();
+  assert.equal(S.lastPair.b.page,5);
+});
+
 test('reference jumps, continuous scrolling, zoom, pinch recovery and cancellation are isolated',async()=>{
   const {main,open,errors,S,window,document}=setup();
   await open('other',4);await tick();assert.deepEqual(errors,[]);
@@ -118,8 +145,8 @@ test('reference jumps, continuous scrolling, zoom, pinch recovery and cancellati
   assert.equal(ref.current().page,4);
   const [prev,next]=box.querySelectorAll('form button'),input=box.querySelector('input');
   next.onclick();assert.equal(input.value,'6');prev.onclick();assert.equal(input.value,'5');
-  input.value='7';input.onblur();assert.equal(ref.current().page,6);
-  input.value='-2';input.onblur();assert.equal(input.value,'7');
+  input.value='7';input.oninput();input.onblur();assert.equal(ref.current().page,6);
+  input.value='-2';input.oninput();input.onblur();assert.equal(input.value,'7');
   scroll.scrollTop=ref.pages[1].top;scroll.emit('scroll');
   await new Promise(resolve=>setTimeout(resolve,10));assert.equal(input.value,'2');
   const [,reset,plus]=box.querySelector('.cmp-zoom').querySelectorAll('button');
@@ -330,4 +357,34 @@ test('resume shows the two independent pages, excludes removed marks and reopens
   assert.equal(mark.children[1].textContent,'최근 구절');
   await pair.children[2].onclick();assert.deepEqual(calls,[['a',{page:17,y:.12,zoom:1.2,resume:true}],['b',6,b]]);
   widget(c,false);assert.equal(c.childElementCount,0);
+});
+
+test('a captured tap released across the split cannot open a main citation or complete a double tap',async()=>{
+  const {main,open,document}=setup();
+  await open('other');await tick();
+  try {
+    const own=main.pages[2],other=main.peer.pages[2].el;
+    own.cases=[{no:'2023헌라5',rects:[[.10,.48,.2,.04]]}];
+    const opened=[];
+    main.hidePop=()=>{};
+    main.refPop=c=>opened.push(c.no);
+    main.dblZoom=()=>opened.push('zoom');
+    function lift(node,index,x){
+      node.dataset.n=String(index);
+      node.getBoundingClientRect=()=>({left:x-79,top:0,width:780,height:840});
+      document.elementsFromPoint=()=>[{closest:k=>k==='.pg'?node:null}];
+      main.tapStart={x:x-3,y:420,id:1,t:Date.now()};
+      main.completeInput({type:'pointerup',pointerId:1,pointerType:'touch',clientX:x,clientY:420});
+    }
+    lift(other,2,591); // matching page number, different paper
+    assert.deepEqual(opened,[]);
+    lift(other,10,591); // beyond the main paper's last page
+    main.lastTap={x:589,y:420,t:Date.now()};
+    lift(other,2,591);
+    assert.deepEqual(opened,[]);
+    lift(own.el,2,589);
+    assert.deepEqual(opened,['2023헌라5']);
+    lift(own.el,2,589);
+    assert.deepEqual(opened,['2023헌라5','zoom']);
+  } finally { main.endCompare(); }
 });
