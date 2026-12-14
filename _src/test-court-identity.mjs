@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const no='2021누10084';
+const seoul='서울고등법원', busan='부산고등법원', suwon='수원고등법원';
+const record=JSON.parse(readFileSync(new URL('../1502/prec/2021.json',import.meta.url),'utf8'))[no];
+function lookup(path, {idx=record, cache={}, rows=[], detail={}, online=true, header}={}) {
+  const raw=readFileSync(new URL(path+'/laws.js',import.meta.url),'utf8');
+  const part=(a,b)=>raw.slice(raw.indexOf(a),raw.indexOf(b,raw.indexOf(a)+1));
+  const script=(part('export function courtQuery(', '// the 국가법령정보센터')+part('const courtAsking =','export const courtCite =')).replaceAll('export ','').replaceAll('import.meta.url',"'https://example.invalid/'");
+  const requests=[];
+  const context={store:{async get(_,key){return cache[key]},async put(_,key,val){cache[key]=val}},
+    navigator:{onLine:online},enbanced:d=>d,fail:s=>new Error(s),norm:s=>String(s||'').replace(/\s+/g,''),
+    arr:x=>x??[],text:x=>x,ymd:x=>x,drfReady:()=>true,
+    drf:async(type,params)=>type==='search'?{PrecSearch:{prec:rows}}:{PrecService:detail[params.ID]},
+    PREC:'https://example.invalid/',front:()=>({head:{'법원명':header},body:''}),mdLine:x=>x,
+    fetch:async url=>{requests.push(String(url));return {ok:true,status:200,json:async()=>({[no]:idx}),text:async()=>''}}};
+  return {query:Function(...Object.keys(context),script+';return courtCase')(...Object.values(context)),requests};
+}
+for(const path of ['site/shelf','../1502','../0608']){
+  test(path+' named courts reject a lone wrong court and conflicting document headers', async()=>{
+    const one=record.split(';').find(s=>s.includes(busan));assert.ok(one);
+    const {query,requests}=lookup(path,{idx:one});
+    assert.equal(await query('서울고법 '+no),null);
+    assert.equal(requests.length,1);
+    assert.equal((await query('부산고법 '+no)).courtName,busan);
+    assert.equal(await lookup(path,{header:seoul}).query('수원고법 '+no),null);
+  });
+  test(path+' explicit Supreme Court and bare numbers do not share a pending answer or a cache',async()=>{
+    const {query}=lookup(path);
+    const [bare,supreme]=await Promise.all([query(no),query('대법원 '+no)]);
+    assert.ok([suwon,busan].includes(bare.courtName));assert.equal(supreme,null);
+    const cache={['court:'+no]:{v:4,d:{no,courtName:'대법원'}}};
+    assert.equal((await lookup(path,{cache,online:false}).query('대법원 '+no)).courtName,'대법원');
+  });
+  test(path+' stale mismatched court is ignored online and offline',async()=>{
+    const cache={['court:'+no+'@'+busan]:{v:4,d:{no,courtName:seoul}}};
+    await assert.rejects(lookup(path,{cache,online:false}).query('부산고법 '+no),/offline/);
+    assert.equal((await lookup(path,{cache}).query('부산고법 '+no)).courtName,busan);
+    assert.equal((await lookup(path,{cache,online:false}).query('부산고법 '+no)).courtName,busan);
+  });
+  test(path+' API fallback checks court and number on both list and detail',async()=>{
+    const rows=[seoul,busan].map((법원명,i)=>({사건번호:no,법원명,판례일련번호:i+1}));
+    const detail={1:rows[0],2:rows[1]};
+    const run=()=>lookup(path,{idx:'',rows,detail}).query('부산고법 '+no);
+    assert.equal((await run()).courtName,busan);
+    detail[2]=rows[0];assert.equal(await run(),null);
+    detail[2]={...rows[1],사건번호:'2016누1234'};assert.equal(await run(),null);
+    rows.pop();assert.equal(await run(),null);
+  });
+}

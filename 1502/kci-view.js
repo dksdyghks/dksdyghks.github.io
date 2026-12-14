@@ -1,7 +1,7 @@
 // 1502 only. Observe the paper list, not the PDF viewer. The comparison
 // never sends article identifiers, selections or topic choices to a server.
-import {get,put} from './store.js?v=e03872c7f6';
-import {matcher,chooseTopics,mount} from './kci-insights.js?v=e03872c7f6';
+import {get,put} from './store.js?v=85b6287c98';
+import {matcher,chooseTopics,mount} from './kci-insights.js?v=85b6287c98';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const focusKey='kci:focus:1';
@@ -116,50 +116,18 @@ async function toolsFor(section) {
   })),button('숨김 분석','ki-open',()=>compareHere(section)));
 }
 
-// Work with the original shortcuts only. A preview or journal search
-// never counts as a file, and no bookmark identifier leaves this page.
-function favoriteFilter(section){
-  const head=section.querySelector(':scope > .list-h');
-  if(!head || head.querySelector('.ki-check'))return;
-  const list=section.querySelector('.pp-favl');if(!list)return;
-  let only=false;
-  const update=()=>{
-    let n=0;
-    for(const row of list.querySelectorAll('.kci-item')){
-      const label=row.querySelector('.pp-direct a')?.textContent.trim();
-      row.hidden=only && !['KCI 원문','학회 PDF','학회 HWP','PDF','권호 PDF'].includes(label);
-      if(!row.hidden)n++;
-    }
-    b.textContent=only?'모두 표시 · 원문 '+n+'편':'원문 모아보기';
-    b.setAttribute('aria-pressed',String(only));
-    const tip=list.querySelector('.ki-empty');
-    if(only && !n && !tip){
-      const message=document.createElement('p');message.className='none ki-empty';
-      message.textContent='현재 표시된 즐겨찾기에 확인된 원문 경로가 없습니다.';list.prepend(message);
-    } else if(!only || n)tip?.remove();
-  };
-  const b=button('원문 모아보기','ki-check',()=>{only=!only;update();});
-  b.setAttribute('aria-pressed','false');head.append(b);
-  const obs=new MutationObserver(changes=>{
-    if(only && changes.some(e=>e.target.closest('.pp-direct') ||
-      [...e.addedNodes,...e.removedNodes].some(n=>n.matches?.('.kci-item'))))update();
-  });
-  obs.observe(list,{childList:true,subtree:true});
-}
-
 // Attach after the original list is drawn. Never monitor a reader's text layer.
 let content,body,home;
 const listObserver=new MutationObserver(refresh);
 function refresh(){
   if(!home?.isConnected)return;
-  const section=home.querySelector('.kci-new'),favorites=home.querySelector('.pp-favs');
+  const section=home.querySelector('.kci-new');
   if(section)toolsFor(section);
-  if(favorites)favoriteFilter(favorites);
 }
 function paperScreen(){
   listObserver.disconnect();home=body?.querySelector(':scope > .pp-home');
   if(!home)return;
-  for(const s of home.querySelectorAll('.kci-new,.pp-favs'))listObserver.observe(s,{childList:true});
+  for(const s of home.querySelectorAll('.kci-new'))listObserver.observe(s,{childList:true});
   refresh();
 }
 const paperObserver=new MutationObserver(paperScreen);

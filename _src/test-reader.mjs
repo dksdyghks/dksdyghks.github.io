@@ -643,3 +643,80 @@ test('invalidating an in-flight highlight stops its frame and permits the next s
   r.move=move;pointer('down',40);pointer('up',71);advance(50);idle();assert.deepEqual(saved,[71]);
  }
 });
+
+test('capture loss retargeted to the document releases a detached hold or drag',()=>{
+  for(const [type,ms] of [['touch',360],['touch',470],['pen',0]]){
+    const {r,document,span,pointer,captures,saved,advance,idle}=fixture();
+    pointer('down',10,type);advance(ms);
+    if(type==='touch')assert.ok(r.lp.on);
+    if(r.drag){pointer('move',21,type);pointer('move',33,type);}
+    if(type==='touch')span.isConnected=false;
+    captures.clear();
+    document.emit('lostpointercapture',{pointerId:1,pointerType:type});
+    advance(40);idle();
+    if(type==='touch')assert.ok(!r.sel); // The detached word cannot remain selected.
+    span.isConnected=true;pointer('down',40);pointer('up',63);advance(500);
+    idle();assert.deepEqual(saved,type==='pen'?[33,63]:[63]);
+  }
+});
+
+test('document capture loss cannot finish a new or recaptured Pencil stroke',()=>{
+  const {r,document,pointer,captures,advance,idle,saved}=fixture();
+  const lost=()=>document.emit('lostpointercapture',{pointerId:1,pointerType:'pen'});
+  pointer('down',7);pointer('move',28);lost();advance(10);
+  assert.ok(r.drag);assert.deepEqual(saved,[]);
+  captures.clear();lost();pointer('up',39);pointer('down',51);pointer('move',60);
+  captures.clear();advance(10);assert.ok(r.drag);
+  pointer('up',78);advance(500);idle();assert.deepEqual(saved,[39,78]);
+});
+
+test('a stroke crossing the comparison divider keeps its last letter in the active PDF',()=>{
+  const {r,document,span,pointer,advance,idle,saved}=fixture();delete r.caretAt;
+  const page=r.pages[0],other=target();
+  r.peer={pages:[{el:other}]};
+  for(const el of [page.el,other]){el.dataset.n='0';el.closest=()=>el;}
+  document.elementsFromPoint=x=>[x>100?other:page.el];
+  const box=()=>({left:0,right:100,width:100,top:42,bottom:58,height:16});
+  span.firstChild={nodeType:3,length:20,parentNode:span,isConnected:false};
+  span.textContent='글'.repeat(20);span.getBoundingClientRect=box;
+  page.tl={getBoundingClientRect:box,querySelectorAll:()=>[span]};
+  let index;
+  document.createRange=()=>({setStart(n,i){index=i},setEnd(){},getBoundingClientRect(){return {left:index*5,right:(index+1)*5}}});
+  pointer('down',10);pointer('move',45);pointer('move',120);pointer('up',140);
+  advance(100);idle();assert.deepEqual(saved,[9]);
+});
+
+for(const [x,y] of [[161,98],[83,161]])test('holding the Pencil over the adjacent paper at '+x+','+y+' cannot scroll the original',()=>{
+  const {r,s,span,pointer,advance,idle}=fixture();
+  r.peer={};s.scrollTop=0;
+  pointer('down',10);pointer('move',34);
+  s.emit('pointermove',{pointerId:1,pointerType:'pen',clientX:x,clientY:y,target:span});
+  advance(1200);assert.equal(s.scrollTop,0);assert.ok(!r.asRaf);
+  s.emit('pointermove',{pointerId:1,pointerType:'pen',clientX:72,clientY:98,target:span});
+  advance(900);assert.ok(s.scrollTop>0);
+  pointer('up',72);idle();
+});
+
+test('a confirmed stylus with an unpaired touch ID cannot block fingers after losing capture and all release events',()=>{
+  for(const mode of ['lost','retained','stillDown','unknown','mismatched']){
+    const {r,s,span,pointer,captures,saved,advance,idle}=fixture();
+    const pen={identifier:8,touchType:'stylus',clientX:30,clientY:50};
+    const finger={identifier:13,touchType:'direct',clientX:52,clientY:50};
+    pointer('down',6);
+    if(mode!=='unknown')s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
+    assert.equal(r.drag.touchId,undefined);
+    pointer('move',32);pointer('move',42);advance(3200);
+    if(mode!=='retained')captures.clear();
+    pointer('down',mode==='mismatched'?85:52,'touch',2);
+    s.emit('touchstart',{target:span,touches:mode==='stillDown'?[pen,finger]:[finger],changedTouches:[finger]});
+    advance(440);
+    if(mode==='lost'){
+      assert.deepEqual(saved,[42]);assert.ok(r.lp.on);assert.equal(r.drag.touchId,13);
+      pointer('up',66,'touch',2);assert.equal(r.sel.b.offset,66);
+    } else {
+      assert.deepEqual(saved,[]);assert.equal(r.drag.mode,'mark');assert.ok(!r.lp.on);
+      pointer('up',77);assert.deepEqual(saved,[77]);
+    }
+    idle();
+  }
+});

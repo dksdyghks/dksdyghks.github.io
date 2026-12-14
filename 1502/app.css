@@ -2299,6 +2299,17 @@ sup.rv-ref, .rv-sheet sup { font-size: .68em; line-height: 0; vertical-align: .5
 .rel-sheet .pp-scope { margin-bottom: 10px; }
 .rd-pop.slim .pop-row.acts { max-width: calc(100vw - 26px); overflow-x: auto; scrollbar-width: none; }
 .rd-pop.slim .acts > * { flex-shrink: 0; }
+/* A selection has six highlights and four underlines. Ten 44px targets
+   need 475px including the popup, separator and two 8px edge insets.
+   Keep both sets reachable even when the editable pane is half-width. */
+@media (pointer: coarse) and (max-width: 475px) {
+  .rd-pop.slim .pal:has(> .sep) { width:min(268px, calc(100vw - 22px)); flex-wrap:wrap; justify-content:center; row-gap:12px; padding-block:6px; }
+  .rd-pop.slim .pal .sep { display:none; }
+}
+@media (pointer: coarse) and (min-width: 760px) and (max-width: 950px) {
+  .rd-paired .rd-pop.slim .pal:has(> .sep) { width:268px; flex-wrap:wrap; justify-content:center; row-gap:12px; padding-block:6px; }
+  .rd-paired .rd-pop.slim .pal .sep { display:none; }
+}
 @media (max-width: 470px) {
  .rd-pop.slim .acts button { padding-inline: 6px; min-width: 38px; gap: 4px; font-size: 13px; }
 }

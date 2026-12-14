@@ -46,6 +46,90 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(step(11,'','',[row]),{row['id']:'12345678'})
             self.assertEqual(len(calls),6)
 
+    def test_kpla_rotates_only_matching_issues_and_drains_late_attachments(self):
+        from kci_sources import KPLA,KPLA_ALL
+        def row(n):
+            return dict(PAPER,id=f'ART{n:09d}',t='논문 '+str(n),j='공법연구',p='한국공법학회',v='52',i='2')
+        def label(n):
+            return f'[제52집 제2호] 논문 {n} - 홍길동'
+        def link(n):
+            return f'<a href="/publication/?bmode=view&amp;idx=1234567{n}">{label(n)}</a>'
+        def page(n):
+            return f'<a href="/publication/?page={n}&amp;q=ignored">{n}</a>'
+        first=link(5).replace('[제52집 제2호]','[공법연구 제52집 제3호]')+page(10)+page(2)
+        older=link(1)+link(2)+link(3)+page(3)
+        docs=[row(n) for n in range(1,6)]
+        docs[-1]['i']='3'
+        with tempfile.TemporaryDirectory() as root:
+            def run(delta,second=older):
+                calls=[]
+                def get(url,size):
+                    calls.append(url)
+                    if url==KPLA:return first.encode()
+                    if '?page=2' in url:
+                        if second is None:raise TimeoutError()
+                        return second.encode()
+                    if '?page=3' in url:return link(4).encode()
+                    n=int(url[-1])
+                    heading=label(n) if n!=5 else '[공법연구 제52집 제3호] 논문 5 - 홍길동'
+                    ext='hwp' if n==3 and delta<7 else 'pdf'
+                    return f'<h1>{heading}</h1><ul aria-label="첨부파일"><a><p>홍길동.{ext}</p></a></ul>'.encode()
+                refresh(root,docs,get,DAY+datetime.timedelta(days=delta))
+                self.assertLessEqual(len(calls),4)
+                return calls,json.loads(Path(root,'sources.json').read_text())
+            calls,state=run(0,None)
+            self.assertEqual(calls,[KPLA,KPLA+'/?page=2&q='+KPLA_ALL,KPLA+'/?bmode=view&idx=12345675'])
+            self.assertEqual(state['kpla'],{row(5)['id']:'12345675'})
+            calls,state=run(1)
+            self.assertEqual(calls[1],KPLA+'/?page=2&q='+KPLA_ALL)
+            self.assertEqual(state['kplaPage'],2)
+            self.assertEqual(len(state['kpla']),3)
+            calls,state=run(2)
+            self.assertEqual(state['kplaPage'],3)
+            self.assertNotIn(row(3)['id'],state['kpla'])
+            calls,state=run(3)
+            self.assertEqual(calls[1],KPLA+'/?page=3&q='+KPLA_ALL)
+            self.assertEqual(state['kplaPage'],2)
+            self.assertEqual(len(state['kpla']),4)
+            calls,state=run(9)
+            self.assertEqual(state['kpla'],{row(n)['id']:f'1234567{n}' for n in range(1,6)})
+            self.assertEqual(run(10)[0],[])
+
+    def test_kpla_missing_uploads_do_not_starve_the_next_page(self):
+        from kci_sources import KPLA,refresh_kpla
+        import time
+        docs=[dict(PAPER,id=f'ART{n:09d}',t='논문 '+str(n),j='공법연구',p='한국공법학회') for n in range(21)]
+        def get(url,size):
+            if 'bmode=view' in url:return b''
+            start=0 if url==KPLA else 10
+            links=[f'<a href="/publication/?bmode=view&amp;idx={12345670+n}">[제32집 제2호] 논문 {n} -홍길동</a>'
+                   for n in range(start,start+10)]
+            return (''.join(links)+'<a href="/publication/?page=2">2</a><a href="/publication/?page=3">3</a>').encode()
+        state={}
+        for day in range(10):
+            refresh_kpla(docs,state,DAY+datetime.timedelta(days=day),get,time.monotonic())
+        self.assertEqual(len(state['kplaChecked']),20)
+        self.assertEqual(state['kplaPage'],3)
+        self.assertNotIn('kpla',state)
+
+    def test_kpla_never_guesses_or_skips_a_page(self):
+        from kci_sources import kpla_next,kpla_posts,kpla_attachment
+        post='<a href="/publication?bmode=view&amp;idx=12345678">[제51집 제1호] 가상 논문 – 기초 -홍길동</a>'
+        posts=kpla_posts(post)
+        next_link='<a href="/publication/?page=10&amp;q=ignored">Next</a>'
+        self.assertEqual(kpla_next(next_link,posts,9,(51,1)),10)
+        self.assertIsNone(kpla_next(next_link,posts,1,(51,1)))
+        self.assertIsNone(kpla_next(next_link,posts,9,(51,2)))
+        for bad in ['10&amp;page=11','10&amp;bmode=view','10%26next','100','-10']:
+            self.assertIsNone(kpla_next(next_link.replace('=10','='+bad),posts,9,(51,1)))
+        self.assertIsNone(kpla_next(next_link.replace('href="/','href="https://example.org/'),posts,9,(51,1)))
+        detail='<h1>[제51집 제1호] 가상 논문 ― 기초 -홍길동</h1><ul aria-label="첨부파일"><a><p>01 홍길동.pdf</p></a></ul>'
+        row=dict(PAPER,j='공법연구',p='한국공법학회',v='51',i='1')
+        self.assertTrue(kpla_attachment(row,detail))
+        for old,new in [('[제51집 제1호]','제51집 제1호'),('제1호','제2호'),('제51집','제50집'),
+                        ('[제51집','[공법학연구 제51집'),('기초','심화'),('01 홍길동','01 김연구')]:
+            self.assertFalse(kpla_attachment(row,detail.replace(old,new)))
+
     def test_identity(self):
         self.assertEqual(match_jams(PAPER,HTML)[2],'SJ0000000001')
         for k,v in [('p','타학회'),('v','31'),('i','1'),('y','2025'),('a',['홍길순']),('fp','1'),('t','가상 논문')]:

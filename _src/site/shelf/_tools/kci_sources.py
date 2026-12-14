@@ -206,6 +206,9 @@ def moleg_record(row,html,read):
     if any(re.search(r'\.pdf$',v,re.I) for v in files): return ['moleg',key,'1']
 
 KPLA='https://www.kpla.or.kr/publication'
+# The public board's unfiltered listing. Rebuild the URL from a bounded
+# page number, never from a search string or an arbitrary href in the HTML.
+KPLA_ALL='YToxOntzOjEyOiJrZXl3b3JkX3R5cGUiO3M6MzoiYWxsIjt9'
 
 def kpla_key(r):
     """Match the complete issue label including authors, never a title fragment."""
@@ -216,20 +219,37 @@ def kpla_key(r):
         return
     return normal('공법연구 제%s집 제%s호 %s %s'%(r['v'],r['i'],r['t'],' '.join(r['a'])))
 
+def kpla_label(label):
+    # Older issues omit the journal name in both the link and the heading.
+    if re.match(r'^\[\s*제\s*[1-9][0-9]{0,2}\s*집\s*제\s*[1-9][0-9]{0,2}\s*호\s*\]',label):
+        label='공법연구 '+label
+    return normal(label)
+
 def kpla_posts(html):
     posts={}
     for path in ('publication/', 'publication'):
         for q,label in anchors(html,path):
             idx=one(q,'idx')
             if one(q,'bmode')=='view' and re.fullmatch(r'[1-9][0-9]{6,8}',idx):
-                posts.setdefault(normal(label),set()).add(idx)
+                posts.setdefault(kpla_label(label),set()).add(idx)
     return posts
+
+def kpla_next(html,posts,page,oldest):
+    # 'Next' on page 1 jumps to 10. Only follow a link to the immediate
+    # successor. A single issue can span several pages.
+    if page>=99: return
+    labels=(re.match(r'^공법연구제([1-9][0-9]{0,2})집제([1-9][0-9]{0,2})호',key) for key in posts)
+    if not any(m and (int(m[1]),int(m[2]))>=oldest for m in labels): return
+    for path in ('publication/','publication'):
+        for q,_ in anchors(html,path):
+            if q.keys()<={'page','q'} and one(q,'page')==str(page+1):
+                return page+1
 
 def kpla_attachment(row,html):
     # The article page also contains links to its neighbours. Only the
     # heading and the named attachments menu describe the current article.
     html=re.sub(r'<!--.*?-->|<(script|style|template)\b[^>]*>.*?</\1\s*>','',html,flags=re.I|re.S)
-    titles=[normal(plain(s)) for s in re.findall(r'<h1\b[^>]*>(.*?)</h1\s*>',html,re.I|re.S)]
+    titles=[kpla_label(plain(s)) for s in re.findall(r'<h1\b[^>]*>(.*?)</h1\s*>',html,re.I|re.S)]
     if titles!=[kpla_key(row)]: return False
     for attrs,menu in re.findall(r'<ul\b([^>]*)>(.*?)</ul\s*>',html,re.I|re.S):
         if not re.search(r"""\baria-label\s*=\s*['"]첨부파일['"]""",attrs,re.I): continue
@@ -248,18 +268,41 @@ def refresh_kpla(docs,data,day,get,start):
         key=kpla_key(r)
         if key: rows.setdefault(key,[]).append(r)
     found=data.get('kpla',{})
-    if not any(len(group)==1 and group[0]['id'] not in found for group in rows.values()): return
+    missing=[group[0] for group in rows.values() if len(group)==1 and group[0]['id'] not in found]
+    if not missing: return
+    oldest=min((int(r['v']),int(r['i'])) for r in missing)
     def read(url):
         return get(url,1600000).decode('utf-8','replace')
-    posts=kpla_posts(read(KPLA))
+    html=read(KPLA)
+    posts=kpla_posts(html)
+    # Always look for new uploads. Add at most one older listing per day
+    # and leave the rest of the time budget for other publishers.
+    page=data.get('kplaPage',2)
+    if type(page)!=int or not 2<=page<=99: page=2
+    later={}
+    if not kpla_next(html,posts,1,oldest):
+        data.pop('kplaPage',None)
+    elif time.monotonic()-start<32:
+        try:
+            archive=read(KPLA+'/?page='+str(page)+'&q='+KPLA_ALL)
+            links=kpla_posts(archive)
+            successor=kpla_next(archive,links,page,oldest)
+        except Exception:
+            pass  # Still check the first page. Retry the same page tomorrow.
+        else:
+            later=links
+            for name,ids in later.items():
+                posts.setdefault(name,set()).update(ids)
+            data['kplaPage']=successor or 2
     checked=data.setdefault('kplaChecked',{})
+    cutoff=str(day-datetime.timedelta(days=7))
     todo=[]
     for name,ids in posts.items():
         group=rows.get(name,[])
         idx=unique(ids)
         if len(group)!=1 or not idx or idx in found.values(): continue
         row=group[0]
-        if row['id'] in found or checked.get(idx,'')>str(day-datetime.timedelta(days=7)): continue
+        if row['id'] in found or checked.get(idx,'')>cutoff: continue
         todo.append((checked.get(idx,''),idx,row))
     for _,idx,row in sorted(todo,key=lambda x:x[:2])[:2]:
         if time.monotonic()-start>55: break
@@ -271,6 +314,10 @@ def refresh_kpla(docs,data,day,get,start):
         checked[idx]=str(day)
         if kpla_attachment(row,detail):
             data.setdefault('kpla',{})[row['id']]=idx
+    # Only first checks hold the cursor. Two full listings of missing
+    # attachments could otherwise become due again before all are checked.
+    if any(idx not in checked and kpla_key(row) in later for _,idx,row in todo):
+        data['kplaPage']=page
 
 def refresh_official(docs,data,day,get,start):
     official=data.setdefault('official',{})
@@ -507,4 +554,6 @@ def refresh(src, docs, get=None, today=None):
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
-    print('Publisher index:',len(data.get('kci',{})),'KCI links,',len(data['jams']),'article links,',len(data['pdf']),'PDF headers,',len(data.get('official',{})),'publisher records,',failures,'deferred')
+    print('Publisher index:',len(data.get('kci',{})),'KCI links,',len(data['jams']),'article links,',
+          len(data['pdf']),'PDF headers,',len(data.get('official',{})),'publisher records,',
+          len(data.get('kpla',{})),'KPLA attachment pages,',failures,'deferred')

@@ -2283,7 +2283,7 @@ export class Reader {
     s.addEventListener('pointerdown', (e) => this.down(e));
     s.addEventListener('pointermove', (e) => this.queueMove(e));
     s.addEventListener('pointerup', (e) => this.up(e));
-    s.addEventListener('lostpointercapture', e => {
+    const lostCapture = e => {
       const d=this.drag, hold=this.press, contact=d || hold;
       if (!contact || contact.pid!==e.pointerId || this.dead || this.earlierContact(e)) return;
       // Touch can lose implicit capture during the 120 ms between showing
@@ -2293,7 +2293,12 @@ export class Reader {
         this.tapStart=null;
         if (d) this.finishLift(d); else this.endPress();
       },0);
-    });
+    };
+    s.addEventListener('lostpointercapture', lostCapture);
+    // A removed implicit capture target (e.g. a recycled text span)
+    // reports loss to the document itself, not to the former scroller.
+    this.onDetachedCaptureLoss = e => { if (e.target === document) lostCapture(e); };
+    document.addEventListener('lostpointercapture', this.onDetachedCaptureLoss, true);
     s.addEventListener('pointercancel', e => {
       if (this.earlierContact(e)) return;
       if (this.drag && this.drag.pid !== e.pointerId) return;
@@ -2313,16 +2318,22 @@ export class Reader {
       // and the sole live touch is now a new direct contact, never a palm
       // resting alongside the pen. Recover the matching pointerdown too.
       const penDrag = this.drag?.pointerType === 'pen' ? this.drag : null;
-      if (penDrag && penDrag.touchId != null) {
+      if (penDrag && (penDrag.touchId != null || penDrag.capturedStylus)) {
         const finger = penDrag.nextFinger;
         penDrag.nextFinger = null;
         const first = e.changedTouches?.[0];
         if (e.touches?.length === 1 && first?.touchType === 'direct' &&
             e.touches[0].identifier === first.identifier && e.touches[0].touchType === 'direct') {
-          this.tapStart = null;
-          this.finishLift(penDrag);
-          if (finger && finger.target === e.target && Date.now() - finger.at < 400 &&
-              Math.hypot(first.clientX - finger.clientX, first.clientY - finger.clientY) <= 12) this.down(finger);
+          const same = finger && finger.target === e.target && Date.now() - finger.at < 400 &&
+              Math.hypot(first.clientX - finger.clientX, first.clientY - finger.clientY) <= 12;
+          // A moving Pencil can outrun the initial touch pairing below.
+          // Without an ID, require both a matching new finger and explicit
+          // loss of the capture witnessed while the stylus was present.
+          if (penDrag.touchId != null || (same && s.hasPointerCapture?.(penDrag.pid) === false)) {
+            this.tapStart = null;
+            this.finishLift(penDrag);
+            if (same) this.down(finger);
+          }
         }
       }
       // Touch.identifier and PointerEvent.pointerId are separate namespaces.
@@ -2333,6 +2344,8 @@ export class Reader {
         const starts = Array.from(e.changedTouches || []).filter(t => (t.touchType === 'stylus') === pen);
         if (starts.length === 1 && starts[0].identifier != null &&
             Math.hypot(starts[0].clientX - active.x, starts[0].clientY - active.y) <= 12) active.touchId = starts[0].identifier;
+        else if (pen && starts.length === 1 && e.touches?.length === 1 && e.touches[0].touchType === 'stylus' &&
+            s.hasPointerCapture?.(active.pid)) active.capturedStylus = true;
       }
       const t = e.target, start = this.tapStart;
       if (!t || t === s || !t.addEventListener) return;
@@ -2489,7 +2502,9 @@ export class Reader {
   caretAt(x, y, o = {}) {
     const pgEl = document.elementsFromPoint(x, y).map((e) => e.closest && e.closest('.pg')).find(Boolean);
     const p = pgEl ? this.pages[Number(pgEl.dataset.n)] : null;
-    if (!p || !p.tl) return null;
+    // The other pane may contain a different page with the very same
+    // index. A captured pointer can cross the divider before the lift.
+    if (!p || p.el !== pgEl || !p.tl) return null;
     let best = null, bd = Infinity;
     // Cache only for this drag and text layer. Scroll translates the layer without
     // changing its local boxes. Zoom, a new layer or a new page requires fresh boxes.
@@ -2587,7 +2602,7 @@ export class Reader {
     if (this.drag?.lifted) this.finishLift(this.drag);
     if (this.drag?.pointerType === 'pen') {
       if (e.pointerType !== 'pen') {
-        if (e.isPrimary && e.pointerType === 'touch' && this.drag.touchId != null) {
+        if (e.isPrimary && e.pointerType === 'touch' && (this.drag.touchId != null || this.drag.capturedStylus)) {
           this.drag.nextFinger = { pointerType:'touch', isPrimary:true, pointerId:e.pointerId, timeStamp:e.timeStamp, at:Date.now(),
             target:e.target, clientX:e.clientX, clientY:e.clientY, preventDefault() {} };
         }
@@ -2835,6 +2850,9 @@ export class Reader {
       // longer and the nearer the edge it stays, never racing (it chose the whole rest of a page before); the Pencil
       // likewise. The mouse goes on at once, as ever, but no faster than about 840 px a second.
       const touch = d.pointerType !== 'mouse', r = this.scroller.getBoundingClientRect(), edge = touch ? 40 : 56;
+      if (this.peer && (d.lastX < r.left || d.lastX >= r.right || d.lastY < r.top || d.lastY >= r.bottom)) {
+        d.asT = 0; this.asRaf = 0; return;
+      }
       const depth = d.lastY < r.top + edge ? -(r.top + edge - d.lastY) : d.lastY > r.bottom - edge ? d.lastY - (r.bottom - edge) : 0;
       let v = 0;
       if (!depth) d.asT = 0;
@@ -3624,29 +3642,36 @@ export class Reader {
         if (!reason.slice(parts[parts.length-1].at,m.index).trim()) parts.pop();
         parts.push({name:m[0].trim(),at:m.index});
       }
-      const cite = d.court ? courtCite(d) : '헌재 ' + [d.date,d.no].filter(Boolean).join(' ');
       const pair = el('div','op-pair');
       const second = parts.findIndex((p,i) => i > 0 && /의견/.test(p.name));
       for (const ix of (parts.length > 1 ? [Math.max(0,second-1),Math.max(1,second)] : [0])) {
         const col = el('section'), sel = el('select'), para = el('p'), copy = el('button','btn ghost small');
         copy.textContent = '선택문 인용'; sel.setAttribute('aria-label',pair.children.length ? '대조할 부분' : '원문 부분');
         parts.forEach((p,i) => sel.add(new Option(p.name,String(i))));
-        const show = () => { const i=sel.selectedIndex; para.textContent=reason.slice(parts[i].at,parts[i+1]?.at).trim(); para.scrollTop=0; };
-        sel.selectedIndex=ix; sel.onchange=show; show();
         let excerpt='';
+        const show = () => { excerpt=''; const i=sel.selectedIndex; para.textContent=reason.slice(parts[i].at,parts[i+1]?.at).trim(); para.scrollTop=0; };
+        sel.selectedIndex=ix; sel.onchange=show; show();
         const remember=()=>{ const s=getSelection(); excerpt=s && para.contains(s.anchorNode) && para.contains(s.focusNode) ? s.toString().trim() : ''; };
         para.onpointerup=remember; para.onkeyup=remember; copy.onpointerdown=remember;
-        copy.onclick=()=>{ if (excerpt && para.textContent.includes(excerpt)) this.copy(excerpt+'\n— '+cite+' · '+parts[sel.selectedIndex].name); else this.o.toast('원문에서 인용할 문장을 먼저 선택하세요.'); };
+        copy.onclick=()=>{
+          if (!excerpt || !para.textContent.includes(excerpt)) return this.o.toast('원문에서 인용할 문장을 먼저 선택하세요.');
+          // Constitutional decisions store the bench name in court. Resolve the book at copy time.
+          const ref = d.court === true ? { text: courtCite(d) } : citeCopy(d);
+          this.copy(excerpt+'\n— '+ref.text+' · '+parts[sel.selectedIndex].name, ref.note);
+        };
         col.append(sel,para,copy); pair.append(col);
       }
       fold.append(pair);
       const links = new Map();
+      const ownCourt = d.court === true ? lawsMod.courtName(d.courtName) : '';
       for (const row of reason.split('\n')) {
         if (!/\d/.test(row)) continue;
         const label = /^(?:【|\[)?(?:원심판결|원심결정|제1심판결|제1심결정)/.test(row.trim()) ? '심급 표기' : /선례.*변경|판례.*변경|변경.*판례/.test(row) ? '변경 언급' : '원문 인용';
         for (const c of [...scanCases(row).map(x=>({...x,type:'case'})),...scanCourtCases(row).map(x=>({...x,type:'court'}))]) {
-          if (c.no===d.no || links.has(c.no)) continue;
-          links.set(c.no,{...c,label,row});
+          // Two lower courts can use the same docket number.
+          if (c.no===d.no && (!ownCourt || !c.court || ownCourt===c.court)) continue;
+          const target = c.court ? c.court+' '+c.no : c.no;
+          if (!links.has(target)) links.set(target,{...c,label,row,target});
         }
       }
       const year = c => { const n=parseInt(c.no,10);return n<100 ? 1900+n : n; };
@@ -3654,10 +3679,10 @@ export class Reader {
         const title=el('b'); title.textContent='사건번호 연도순 · 원문에서 확인'; fold.append(title);
         for (const c of [...links.values()].sort((x,y)=>year(x)-year(y)).slice(0,40)) {
           const line=el('details'), summary=el('summary'), btn=el('button','btn small ghost'), ctx=el('p');
-          summary.textContent=c.no+' · '+c.label;
-          const i=Math.max(0,c.row.indexOf(c.no));
+          summary.textContent=c.target+' · '+c.label;
+          const i=c.i; // scanner offset survives spaces and abbreviated joined citations
           ctx.textContent=c.row.length<400 ? c.row : c.row.slice(Math.max(0,i-90),i+250);
-          btn.dataset[c.type]=c.type==='court' && c.court ? c.court+' '+c.no : c.no; btn.textContent='원문 열기'; line.append(summary,ctx,btn);fold.append(line);
+          btn.dataset[c.type]=c.target; btn.textContent='원문 열기'; line.append(summary,ctx,btn);fold.append(line);
         }
       }
     };
@@ -4191,6 +4216,7 @@ export class Reader {
     if (this.wheelZoom?.frame != null) cancelAnimationFrame(this.wheelZoom.frame);
     this.wheelZoom = null;
     document.removeEventListener('visibilitychange', this.onReaderHidden);
+    if (this.onDetachedCaptureLoss) document.removeEventListener('lostpointercapture', this.onDetachedCaptureLoss, true);
     for (const t of ['pointerup','pointercancel']) document.removeEventListener(t, this.onLift, true);
     for (const t of ['blur','pagehide']) window.removeEventListener(t, this.onBlur);
     this.endCompare?.();

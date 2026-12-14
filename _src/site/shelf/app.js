@@ -2638,17 +2638,35 @@ function favRow({ k, x }, shelf) {
   const art = !x.kind || x.kind === 'ARTICLE';
   const where = art ? [x.journal || '', kciIssue(x)].filter(Boolean).join(' ') : [x.kindName || '', x.publisher || ''].filter(Boolean).join(' · ');
   const meta = [kciWho(x), where, kciWhen(x)].filter(Boolean).map(esc).join(' · ');
-  return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${esc(x.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}</b><span>${meta}</span></button>${art && x.kci?paperShortcut(x,mine):""}${favBtn(k, true)}</div>`;
+  return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${esc(x.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}</b><span>${meta}</span></button>${art && (x.kci || (ROOM === '1502' && mine)) ? paperShortcut(x,mine) : ""}${favBtn(k, true)}</div>`;
 }
-function favsHtml(list = favList()) {
+// Classify each saved article by its actual route before taking the first
+// page. A journal search, a landing page or a KCI preview has no file.
+function favReadable(x, shelf) {
+  if (x.kind && x.kind !== 'ARTICLE') return false;
+  if (matchingFile(shelf, x)) return true;
+  if (!paperArt(x)) return false;
+  if (kciAvailable(x)) return true;
+  const r = publisherRoute(x);
+  return !!r && (r.type === 'pdf' || r.type === 'issue' ||
+    (r.type === 'article' && (r.format === 'pdf' || r.format === 'hwp')));
+}
+function favsHtml(list = favList(), sec = {}) {
   if (!list.length) return '';
-  const shelf = shelfTitles(), show = FV.all ? list : list.slice(0, FAV_SHOW);
-  return `<div class="list-h"><h2 class="sec-h">즐겨찾기 <span class="sec-n">${list.length.toLocaleString()}편</span></h2></div><div class="list law-list kci-list pp-favl">${show.map((e) => favRow(e, shelf)).join('')}${list.length > show.length ? `<button type="button" class="more pp-favall">모두 보기 · ${list.length.toLocaleString()}편</button>` : ''}</div>`;
+  const shelf = shelfTitles(), filter = ROOM === '1502', only = filter && sec._fullText;
+  const rows = only ? list.filter(e => favReadable(e.x, shelf)) : list;
+  const expanded = only ? sec._fullAll : FV.all;
+  const show = expanded ? rows : rows.slice(0, FAV_SHOW);
+  const toggle = filter ? `<button type="button" class="ki-check" aria-pressed="${only ? 'true' : 'false'}">${only ? '모두 표시 · 원문 '+rows.length.toLocaleString()+'편' : '원문 모아보기'}</button>` : '';
+  const more = rows.length > show.length ? `<button type="button" class="more pp-favall">모두 보기 · ${rows.length.toLocaleString()}편</button>` : '';
+  const empty = publicLinks.jams ? '즐겨찾기에 확인된 원문이 없습니다.' : '학회와 KCI 원문 목록을 아직 확인하지 못했습니다.';
+  const body = show.length ? show.map(e => favRow(e, shelf)).join('') : `<p class="none ki-empty" role="status">${empty}</p>`;
+  return `<div class="list-h"><h2 class="sec-h">즐겨찾기 <span class="sec-n">${list.length.toLocaleString()}편</span></h2>${toggle}</div><div class="list law-list kci-list pp-favl">${body}${more}</div>`;
 }
 function favHomePaint(quiet) {
   const sec = document.querySelector('.pp-home > .pp-favs');
   if (!sec || sec._busy) return;
-  const h = favsHtml();
+  const h = favsHtml(favList(), sec);
   if (sec._h === h) return;
   // (bookmarks from another device, or an answer come after the KCI list is up: drawn at once while nothing is under the list
   // yet, or when it is scrolled past — the list kept in its place; in sight, they wait for the next visit — or a tap on it)
@@ -2658,7 +2676,9 @@ function favHomePaint(quiet) {
     y = under.getBoundingClientRect().top;
     if (y > c.getBoundingClientRect().top) return;
   }
+  const wasToggle = sec.contains(document.activeElement) && document.activeElement.matches('.ki-check');
   sec._h = h; sec.innerHTML = h; sec.hidden = !h;
+  if (wasToggle) sec.querySelector('.ki-check')?.focus({preventScroll:true});
   // (measured after: a browser that keeps the place itself (scroll anchoring) has already moved it, and nothing is added)
   if (y !== null) { const d = under.getBoundingClientRect().top - y; if (d) c.scrollTop += d; }
 }
@@ -2667,8 +2687,19 @@ function favSec(sec) {
   sec.hidden = !sec._h;
   sec.onclick = async (e) => {
     const t = e.target;
+    if (ROOM === '1502' && t.closest('.ki-check')) {
+      sec._fullText = !sec._fullText;
+      favHomePaint();
+      return;
+    }
     const all = t.closest('.pp-favall');
     if (all) {   // the rest under the five, in place (the five stay as they are)
+      if (sec._fullText) {
+        sec._fullAll = true;
+        favHomePaint();
+        sec.querySelectorAll('.pp-favl > .kci-item .lrow')[FAV_SHOW]?.focus({preventScroll:true});
+        return;
+      }
       const list = favList(), shelf = shelfTitles(), stale = sec._h !== favsHtml(list);
       FV.all = true;
       if (stale) { favHomePaint(); return; }   // (bookmarks from the server left for later: all of them drawn now, at the tap)
@@ -3036,6 +3067,9 @@ function refreshShortcuts(id) {
     if (target) slot.innerHTML=sourceButton(target);
     else if (route?.type==='search' && d.searchTitle) slot.innerHTML=societySearch(route,d.searchTitle);
   }
+  // A late result can belong to a row outside the first five, including
+  // one omitted from the DOM while the full-text filter is active.
+  if (document.querySelector?.('.pp-home > .pp-favs')?._fullText) favHomePaint();
 }
 function paperLinks() {
   if (linkRequest && Date.now()-linkTime<3600000) return linkRequest;

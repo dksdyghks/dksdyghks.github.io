@@ -1260,7 +1260,7 @@ async function loadDrf(name, asked) {
 const courtAsking = new Map();
 export function courtCase(ref) {
   const q = courtQuery(ref) || { no: String(ref || '').replace(/\s+/g, ''), court: '' };
-  const k = q.court && q.court !== '대법원' ? `${q.no}@${q.court}` : q.no;
+  const k = q.court ? `${q.no}@${q.court}` : q.no;
   if (!courtAsking.has(k)) courtAsking.set(k, askCourt(q.no, q.court, k).then(enbanced).finally(() => courtAsking.delete(k)));
   return courtAsking.get(k);
 }
@@ -1289,13 +1289,14 @@ async function mirrorCourt(no, court) {
   if (!all) return null;
   // (a third part names the folder when the mirror keeps the judgment under the other level's: a 고등법원 judgment under 대법원/)
   const list = all.split(';').map((e) => { const [cat, stem, lv] = e.split('|'); const c = stem.split('_')[0]; return { cat, stem, court: c, sup: c === '대법원', lv }; });
-  const want = courtName(court), lower = list.filter((x) => !x.sup);
-  const pick = !want ? list[0] : list.find((x) => courtName(x.court) === want) || (want !== '대법원' && lower.length === 1 ? lower[0] : null);
+  const want = courtName(court);
+  const pick = want ? list.find(x => courtName(x.court) === want) : list[0];
   if (!pick) return null;
   const r = await fetch(PREC + encodeURIComponent(pick.cat) + '/' + encodeURIComponent(pick.lv === '대법원' || pick.lv === '하급심' ? pick.lv : pick.sup ? '대법원' : '하급심') + '/' + encodeURIComponent(pick.stem) + '.md');
   if (r.status === 404) return null;
   if (!r.ok) throw fail('unavailable');
   const { head, body } = front(await r.text());
+  if (want && head['법원명'] && courtName(head['법원명']) !== want) return null;
   const plain = (t) => t.split('\n').map(mdLine).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   const reason = plain(section(body, '판례내용'));
   const said = /(?:주문과\s*같이|다음과\s*같이)\s*(판결|결정)한다/.exec(reason);
@@ -1308,22 +1309,32 @@ async function mirrorCourt(no, court) {
   };
 }
 async function askCourt(no, court, k) {
-  const kept = await store.get('kv', 'court:' + k).catch(() => null);
-  // a judgment read stays; 'not there' is asked again after three days, and at once when it was said before the year index
-  // learnt the numbers written oddly in the mirror's file names (v 3)
-  if (kept && (((kept.v === 3 || kept.v === 4) && kept.d) || (kept.v === 4 && Date.now() - kept.at < 3 * 864e5))) return kept.d;
+  const want = courtName(court);
+  let kept = await store.get('kv', 'court:' + k).catch(() => null);
+  // Bare numbers and explicit Supreme Court references used to share a key.
+  // Keep correct offline copies, but never reuse a result for a different court.
+  if (!kept && want === '대법원') {
+    const legacy = await store.get('kv', 'court:' + no).catch(() => null);
+    if (legacy?.d) kept = legacy;
+  }
+  if (want && kept?.d && courtName(kept.d.courtName) !== want) kept = null;
+  if (kept && (([3,4,5].includes(kept.v) && kept.d) ||
+      ((kept.v === 5 || (!want && kept.v === 4)) && Date.now() - kept.at < 3 * 864e5))) return kept.d;
   if (!navigator.onLine) { if (kept && kept.d) return kept.d; throw fail('offline'); }
   let d;
   try { d = await mirrorCourt(no, court); } catch (e) { if (kept && kept.d) return kept.d; throw e; }
-  if (d === null && drfReady()) d = await drfCourt(no).catch(() => null);   // not in the mirror: 국가법령정보, once it answers us
-  await store.put('kv', 'court:' + k, { v: 4, at: Date.now(), d }).catch(() => {});
+  if (d === null && drfReady()) d = await drfCourt(no, want).catch(() => null);   // not in the mirror: 국가법령정보, once it answers us
+  await store.put('kv', 'court:' + k, { v: 5, at: Date.now(), d }).catch(() => {});
   return d;
 }
-async function drfCourt(no) {
+async function drfCourt(no, want) {
   const s = await drf('search', { target: 'prec', nb: no, display: '20' });
-  const row = arr(s.PrecSearch && s.PrecSearch.prec).find((r) => norm(r.사건번호).split(',').map(norm).includes(no) || norm(r.사건번호) === no);
+  const sameNumber = v => norm(text(v)).split(',').includes(no);
+  const row = arr(s.PrecSearch && s.PrecSearch.prec).find(r =>
+    sameNumber(r.사건번호) && (!want || courtName(text(r.법원명)) === want));
   if (!row) return null;
   const x = (await drf('item', { target: 'prec', ID: String(row.판례일련번호) })).PrecService || {};
+  if ((x.사건번호 && !sameNumber(x.사건번호)) || (want && x.법원명 && courtName(text(x.법원명)) !== want)) return null;
   return {
     no, court: true, name: text(x.사건명 || row.사건명), date: ymd(x.선고일자 || row.선고일자), courtName: text(x.법원명 || row.법원명),
     kind: text(x.판결유형 || row.판결유형) || '판결', points: text(x.판시사항), summary: text(x.판결요지), laws: text(x.참조조문), cites: text(x.참조판례), reason: text(x.판례내용),
