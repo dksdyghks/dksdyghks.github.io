@@ -2118,7 +2118,7 @@ export class Reader {
       const d=this.drag;
       if (!d || d.pid!==e.pointerId || this.dead) return;
       setTimeout(()=>{ if (!this.dead && this.drag===d && !s.hasPointerCapture(d.pid)) {
-        this.tapStart=null; this.up({pointerId:d.pid,clientX:d.lastX ?? d.x,clientY:d.lastY ?? d.y,preventDefault(){}});
+        this.tapStart=null; this.finishLift(d);
       } },0);
     });
     s.addEventListener('pointercancel', e => {
@@ -2134,10 +2134,21 @@ export class Reader {
     // and the choosing would stop where it was — so that element itself is told too, until the finger lifts
     const guard = (e) => { if ((this.drag && (this.drag.mode === 'touchsel' || this.drag.mode === 'handle' || this.drag.mode === 'mark')) || [...e.changedTouches].some((t) => t.touchType === 'stylus')) e.preventDefault(); };
     s.addEventListener('touchstart', (e) => {
-      const t = e.target; if (!t || t === s || !t.addEventListener) return;
+      // Touch.identifier and PointerEvent.pointerId are separate namespaces.
+      // Pair only an unambiguous contact, never a palm arriving after the pen.
+      const active = this.drag || this.press;
+      if (active && active.touchId == null && active.pointerType !== 'mouse') {
+        const pen = active.pointerType === 'pen';
+        const starts = Array.from(e.changedTouches || []).filter(t => (t.touchType === 'stylus') === pen);
+        if (starts.length === 1 && starts[0].identifier != null &&
+            Math.hypot(starts[0].clientX - active.x, starts[0].clientY - active.y) <= 12) active.touchId = starts[0].identifier;
+      }
+      const t = e.target, start = this.tapStart;
+      if (!t || t === s || !t.addEventListener) return;
       const off = event => {
         // touchend on a detached handle or PDF span never reaches document.
-        if (!t.isConnected && !this.dead) this.onTouchGone(event);
+        // Its identifier may already have been recycled for another contact.
+        if (!t.isConnected && !this.dead && this.tapStart === start) this.onTouchGone(event);
         t.removeEventListener('touchmove', guard); t.removeEventListener('touchend', off); t.removeEventListener('touchcancel', off); };
       t.addEventListener('touchmove', guard, { passive: false }); t.addEventListener('touchend', off); t.addEventListener('touchcancel', off);
     }, { passive: true });
@@ -2201,11 +2212,15 @@ export class Reader {
       this.lastTap = this.tapStart = null;
     };
     document.addEventListener('visibilitychange', this.onReaderHidden);
-    // Capture phase also sees releases outside the scroller when capture failed.
+    // Finish active drags in capture phase, even if a nested control stops
+    // propagation. up() clears tapStart, so the bubble phase cannot tap twice.
     this.onLift = e => {
       if (this.dead || (this.drag?.pid !== e.pointerId && this.press?.pid !== e.pointerId)) return;
       if (e.type === 'pointercancel') this.interruptDrag();
-      else if (!s.contains(e.target)) { this.tapStart = null; this.up(e); }
+      else {
+        if (!s.contains(e.target)) this.tapStart = null;
+        if (this.drag) this.up(e); else this.endPress();
+      }
     };
     for (const t of ['pointerup','pointercancel']) document.addEventListener(t, this.onLift, true);
     this.onBlur = () => {
@@ -2215,8 +2230,13 @@ export class Reader {
     };
     for (const t of ['blur','pagehide']) window.addEventListener(t, this.onBlur);
     this.finishLift = d => {
-      if (this.drag === d && !this.dead) this.up({ pointerId:d.pid, clientX:d.lastX ?? d.x, clientY:d.lastY ?? d.y, pointerType:d.pointerType, preventDefault() {} });
+      if (this.drag !== d || this.dead) return;
+      const pt = d.liftPoint;
+      this.up({ pointerId:d.pid, clientX:pt?.x ?? d.lastX ?? d.x, clientY:pt?.y ?? d.lastY ?? d.y,
+        type:pt ? 'pointerup' : undefined, pointerType:d.pointerType, preventDefault() {} });
     };
+    const otherContact = (active, e) => active?.touchId != null && e.changedTouches?.length &&
+      !Array.from(e.changedTouches).some(t => t.identifier === active.touchId);
     this.onTouchGone = (e) => {
       if (this.dead) return;
       // (two fingers whose page's words were laid again mid-gesture: their touchend reaches no listener of the scroller, and
@@ -2224,17 +2244,21 @@ export class Reader {
       if (this.two && this.fingers(e).length < 2) this.twoEnd(e);
       // Pencil may lift while a palm remains. Conversely a lifting palm
       // is not the end of a live Pencil stroke.
-      const d = this.drag;
-      const penUp = d?.pointerType === 'pen' && Array.from(e.changedTouches || []).some(t => t.touchType === 'stylus');
-      if (e.touches?.length && !penUp) return;
+      const d = this.drag, active = d || this.press;
+      if (d?.lifted || d?.pointerType === 'mouse' || otherContact(active,e)) return;
+      const last = Array.from(e.changedTouches || []).find(t => active?.touchId != null
+        ? t.identifier === active.touchId : d?.pointerType === 'pen' && t.touchType === 'stylus');
+      if (e.touches?.length && !last) return;
       this.endPress();
       if (!d) { this.loupeOff(); return; }
-      if (d.pointerType === 'mouse') return;
       if (e.type === 'touchcancel') { this.interruptDrag(); return; }
       this.loupeOff();
       this.stopDragFrames();
       this.tapStart = null;
       d.lifted = true;
+      // Prefer a real pointerup in the next 32 ms. If it never arrives,
+      // the matched touchend can still carry the last character of the stroke.
+      if (last && Number.isFinite(last.clientX) && Number.isFinite(last.clientY)) d.liftPoint = { x:last.clientX, y:last.clientY };
       setTimeout(() => this.finishLift(d), 32);
     };
     document.addEventListener('touchend', this.onTouchGone, true);
@@ -2244,6 +2268,8 @@ export class Reader {
     // 32 ms above has had its turn), and counted (stuckCount: how often the reader would have seemed frozen)
     this.onAllUp = (e) => {
       if (e.type === 'pointerup' ? (e.pointerType === 'mouse' ? e.buttons : this.nTouch) : e.touches && e.touches.length) return;
+      const active = this.drag || this.press;
+      if (active && (e.type === 'pointerup' ? e.pointerId !== active.pid : otherContact(active,e))) return;
       const was = { drag: this.drag, press: this.press, two: this.two };
       if (!was.drag && !was.press && !was.two) return;
       setTimeout(() => {
@@ -2275,9 +2301,9 @@ export class Reader {
     // Cache only for this drag and text layer. Scroll translates the layer without
     // changing its local boxes. Zoom, a new layer or a new page requires fresh boxes.
     const box = p.tl.getBoundingClientRect();
-    let hit = this.drag && this.drag.hit;
+    let hit = this.drag?.hit || o.capture?.hit;
     if (!hit || hit.layer !== p.tl || hit.width !== box.width || hit.height !== box.height) {
-      hit = { layer: p.tl, width: box.width, height: box.height, spans: [] };
+      hit = { layer: p.tl, width: box.width, height: box.height, spans: [], midpoints: new WeakMap() };
       for (const sp of p.tl.querySelectorAll('span')) {
         if (!sp.firstChild || sp.firstChild.nodeType !== 3 || !sp.textContent.trim()) continue;
         const r = sp.getBoundingClientRect();
@@ -2305,12 +2331,20 @@ export class Reader {
     const t = best.sp.firstChild;
     if (x <= best.r.left) return { node: t, offset: 0 };
     if (x >= best.r.right) return { node: t, offset: t.length };
-    let lo = 0, hi = t.length; const rg = document.createRange();
+    // Store character midpoints in the same coordinate system as the saved
+    // span boxes. A repeated sample on the same letter needs no Range layout.
+    let mids = hit.midpoints.get(t);
+    if (!mids) { mids = []; hit.midpoints.set(t, mids); }
+    let lo = 0, hi = t.length, rg;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      rg.setStart(t, mid); rg.setEnd(t, mid + 1);
-      const b = rg.getBoundingClientRect();
-      if ((b.left + b.right) / 2 < x + shiftX) lo = mid + 1; else hi = mid;
+      if (mids[mid] === undefined) {
+        rg ||= document.createRange();
+        rg.setStart(t, mid); rg.setEnd(t, mid + 1);
+        const b = rg.getBoundingClientRect();
+        mids[mid] = (b.left + b.right) / 2 - shiftX;
+      }
+      if (mids[mid] < x) lo = mid + 1; else hi = mid;
     }
     return { node: t, offset: lo };
   }
@@ -2371,7 +2405,7 @@ export class Reader {
     // the loupe a moment into the press, close to the long press itself: not for a tap (a slow one on a mark or a cited
     // case included), nor for a scroll (which ends the press before), nor for a finger resting on the margin, away from
     // any letter (which chooses nothing either)
-    this.loupeT = setTimeout(() => { const q = this.press; if (q && !this.drag && !this.two && this.caretAt(q.cx, q.cy, { near: NEAR })) this.loupeFollow(q.cx, q.cy); }, 300);
+    this.loupeT = setTimeout(() => { const q = this.press; if (q && !this.drag && !this.two && this.caretAt(q.cx, q.cy, { near: NEAR, capture: q })) this.loupeFollow(q.cx, q.cy); }, 300);
   }
   // (12.13) a Pencil or a finger come down: the small pictures and the sharper details being made in the background stop
   // at once — a drawing of ~100 ms held up the first stroke's first moves — and are made again once the pages rest (rest)
@@ -2386,12 +2420,12 @@ export class Reader {
     const lp = this.press; this.press = null;
     if (!lp || this.two || this.drag) { if (!this.drag) this.loupeOff(); return; }
     // the word under the finger where it rests now (it may have crept a little since it came down): the one the loupe shows
-    const c = this.caretAt(lp.cx, lp.cy, { near: NEAR }); if (!c) { this.loupeOff(); return; }   // (not a stray word far off)
+    const c = this.caretAt(lp.cx, lp.cy, { near: NEAR, capture: lp }); if (!c) { this.loupeOff(); return; }   // (not a stray word far off)
     const w = this.wordAt(c);
     this.sel = { a: w.a, b: w.b, word: w, loose: true };
     if (!this.drawSel()) { this.clearSel(); this.loupeOff(); return; }
     this.hidePop();
-    this.drag = { mode: 'touchsel', moved: false, pid: lp.pid, x: lp.cx, y: lp.cy, pointerType: 'touch', lend: 'b' };
+    this.drag = { mode: 'touchsel', moved: false, pid: lp.pid, touchId: lp.touchId, hit: lp.hit, x: lp.cx, y: lp.cy, pointerType: 'touch', lend: 'b' };
     try { this.scroller.setPointerCapture(lp.pid); } catch (err) { /* ignore */ }
     if (navigator.vibrate) navigator.vibrate(8);
     this.loupeFollow(lp.cx, lp.cy);
@@ -2401,6 +2435,13 @@ export class Reader {
   queueMove(e) {
     const d = this.drag;
     if (d?.lifted) return;
+    // A hovering Pencil after a dropped release is no longer drawing. Do
+    // not extend its highlight to where it happens to be above the glass.
+    if (d && d.pid === e.pointerId && d.pointerType === 'pen' && e.pointerType === 'pen' && e.buttons === 0 && e.pressure === 0) {
+      this.tapStart = null;
+      this.finishLift(d);
+      return;
+    }
     if (!d || d.pid !== e.pointerId || !d.moved || ((d.mode === 'mark' || d.mode === 'sel') && !d.start)) return this.move(e);
     e.preventDefault();
     d.pending = { pointerId: d.pid, clientX: e.clientX, clientY: e.clientY, preventDefault() {} };

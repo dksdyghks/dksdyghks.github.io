@@ -272,3 +272,109 @@ test('single-page selections do not traverse the whole document',()=>{
   r.rangeParts({startContainer:node,endContainer:node,intersectsNode:tl=>{queried.push(tl);return false;}});
   assert.equal(queried.length,1);assert.equal(queried[0],pages[321].tl);
 });
+
+test('hover after a missed Pencil lift keeps the last contact, then accepts a finger',()=>{
+  const {r,pointer,s,saved,advance,idle}=fixture();
+  pointer('down',8); pointer('move',22); pointer('move',34);
+  s.emit('pointermove',{pointerType:'pen',pointerId:1,clientX:95,clientY:50,buttons:0,pressure:0});
+  advance(80);idle();assert.deepEqual(saved,[34]);
+  pointer('down',15,'touch',2);advance(430);assert.ok(r.lp.on);
+  pointer('up',30,'touch',2);idle();
+});
+
+test('a finger releases its loupe when an unrelated contact stays outside the page',()=>{
+  const {r,s,span,pointer,document,advance,idle}=fixture();
+  const finger={identifier:7,touchType:'direct',clientX:14,clientY:50},other={identifier:8,touchType:'direct'};
+  pointer('down',14,'touch');
+  s.emit('touchstart',{target:span,touches:[finger],changedTouches:[finger]});
+  advance(440);pointer('move',27,'touch');assert.ok(r.lp.on);
+  document.emit('touchend',{touches:[other],changedTouches:[{...finger,clientX:45}]});
+  assert.ok(!r.lp.on);advance(45);idle();assert.equal(r.sel.b.offset,45);
+});
+
+test('stylus lift followed by palm cancellation preserves a stroke exactly once',()=>{
+  const {s,span,document,pointer,advance,idle,saved}=fixture();
+  const pen={identifier:5,touchType:'stylus',clientX:8,clientY:50},palm={identifier:9,touchType:'direct'};
+  pointer('down',8);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
+  pointer('move',21);pointer('move',29);
+  document.emit('touchend',{touches:[palm],changedTouches:[{...pen,clientX:48}]});
+  document.emit('touchcancel',{touches:[],changedTouches:[palm]});
+  advance(410);idle();assert.deepEqual(saved,[48]);
+});
+
+test('a late release from the previous text span cannot finish the next Pencil stroke',()=>{
+  const {s,span,pointer,advance,idle,saved}=fixture();
+  const a={identifier:1,touchType:'stylus'},b={identifier:2,touchType:'stylus'};
+  pointer('down',6);s.emit('touchstart',{target:span,touches:[a],changedTouches:[a]});
+  pointer('up',21);
+  pointer('down',12,'pen',2);s.emit('touchstart',{target:s,touches:[b],changedTouches:[b]});
+  pointer('move',35,'pen',2);
+  span.isConnected=false;span.emit('touchend',{touches:[],changedTouches:[a]});
+  advance(60);pointer('up',55,'pen',2);idle();assert.deepEqual(saved,[21,55]);
+});
+
+test('a release inside the reader that never bubbles still saves the final position',()=>{
+  const {document,pointer,span,advance,idle,saved}=fixture();
+  pointer('down',7);pointer('move',22);
+  document.emit('pointerup',{target:span,pointerType:'pen',pointerId:1,clientX:39,clientY:50});
+  advance(350);idle();assert.deepEqual(saved,[39]);
+});
+
+test('a long press reuses measured letters through movement and scroll, but not a new layer',()=>{
+  const {r,span,pointer,document,advance,idle}=fixture();
+  delete r.caretAt;
+  const page=r.pages[0], parent=page.el;
+  let scans=0,letters=0,dx=0,i=0;
+  parent.dataset.n='0'; parent.closest=()=>parent;
+  document.elementsFromPoint=()=>[parent];
+  const txt={nodeType:3,length:20,parentNode:span,isConnected:false};
+  span.firstChild=txt;span.textContent='법'.repeat(20);
+  const box=()=>({left:dx,right:dx+100,width:100,height:16,top:42,bottom:58});
+  span.getBoundingClientRect=()=>{scans++;return box()};
+  document.createRange=()=>({setStart(n,at){i=at},setEnd(){},getBoundingClientRect(){letters++;return {left:dx+i*5,right:dx+(i+1)*5}}});
+  const layer=()=>({getBoundingClientRect:box,querySelectorAll:()=>[span]});
+  page.tl=layer();r.wordAt=c=>({a:c,b:{node:txt,offset:c.offset+1}});r.drawSel=()=>true;
+  pointer('down',10,'touch');advance(450);
+  pointer('move',40,'touch');const measured=letters;
+  dx=5;pointer('move',45,'touch');advance(20);
+  assert.equal(r.sel.b.offset,8);assert.equal(scans,1);assert.equal(letters,measured);
+  page.tl=layer();pointer('move',65,'touch');advance(20);assert.equal(scans,2);assert.equal(r.sel.b.offset,12);
+  pointer('up',65,'touch');idle();
+});
+
+test('600 rapid Pencil contacts with delayed events, palm rejections and reused pointer IDs',()=>{
+  const {r,s,span,document,pointer,advance,idle,saved}=fixture(),expected=[];
+  for(let i=0;i<600;i++){
+    const end=40+i%55, pen={identifier:i%7,touchType:'stylus',clientX:7,clientY:50};
+    const palm={identifier:10,touchType:'direct',clientX:20,clientY:56};
+    pointer('down',7);
+    s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
+    pointer('move',18);pointer('move',24);pointer('move',end-1);
+    if(i%6===0){pointer('cancel',end);advance(1);continue;}
+    if(i%6===1){
+      s.emit('pointermove',{pointerId:1,pointerType:'pen',buttons:0,pressure:0,clientX:98,clientY:50});
+      expected.push(end-1);
+    }else{
+      const last={...pen,clientX:end};
+      if(i%6===2)pointer('up',end);
+      if(i%6===3)document.emit('touchend',{touches:[palm],changedTouches:[pen]});
+      document.emit('touchend',{touches:i%6===4?[palm]:[],changedTouches:[last]});
+      if(i%6===3)pointer('up',end);
+      if(i%6===4)document.emit('touchcancel',{touches:[],changedTouches:[palm]});
+      expected.push(end);
+    }
+    advance(i%11);
+  }
+  advance(500);idle();assert.deepEqual(saved,expected);assert.equal(r.stuckCount,0);
+});
+
+test('a delayed touchend with a recycled identifier cannot finish a new drag',()=>{
+  const {s,span,pointer,advance,idle,saved}=fixture();
+  const stylus={identifier:0,touchType:'stylus',clientX:6,clientY:50};
+  pointer('down',6);s.emit('touchstart',{target:span,touches:[stylus],changedTouches:[stylus]});
+  pointer('up',30);pointer('down',6);
+  s.emit('touchstart',{target:s,touches:[stylus],changedTouches:[stylus]});
+  pointer('move',40);
+  span.isConnected=false;span.emit('touchend',{touches:[],changedTouches:[{...stylus,clientX:30}]});
+  advance(450);pointer('up',55);idle();assert.deepEqual(saved,[30,55]);
+});
