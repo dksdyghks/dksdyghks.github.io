@@ -56,7 +56,7 @@ async function part(v, name, read) {
     const r = await fetch(url);
     if (!r.ok) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
     const packet = v.group ? await r.json() : null;
-    if (v.group && (packet?.v !== v.v || packet.data == null)) throw Object.assign(new Error('index changed'),{code:'unavailable'});
+    if (v.group && (packet?.v !== v.v || packet.data == null)) throw Object.assign(new Error('index changed'),{code:'unavailable',changed:true});
     const d = v.group ? packet.data : await read(r);
     store.put('kv', key, d).catch(() => {});
     return d;
@@ -162,11 +162,17 @@ async function matches(q) {
   return { v, ...r };
 }
 const blocks = new Map();
+async function blockLines(v,b) {
+  const key = v.v + ':' + b;
+  if (!blocks.has(key)) {
+    const pending = part(v, `m/${b}.tsv`, r=>r.text()).then(t=>t.split('\n'));
+    blocks.set(key,pending);
+    pending.catch(()=>blocks.delete(key));
+  }
+  return blocks.get(key);
+}
 async function rowOf(v, id) {
-  const b = Math.floor(id / v.block), key = v.v + ':' + b;
-  if (!blocks.has(key)) blocks.set(key, part(v, `m/${b}.tsv`, (r) => r.text()).then((t) => t.split('\n')));
-  let lines;
-  try { lines = await blocks.get(key); } catch (e) { blocks.delete(key); throw e; }
+  const b = Math.floor(id / v.block), lines = await blockLines(v,b);
   const row = (lines[id - b * v.block] || '').split('\t');
   if (!row[0]) return null;
   const [kid, o, j, ym, vol, iss, fp, lp, open, cites, doi, authors, title, ab] = row;
@@ -175,6 +181,78 @@ async function rowOf(v, id) {
     v: vol || '', i: iss || '', fp: fp || '', lp: lp || '', open: open === '1', c: Number(cites) || 0, doi: doi || '',
     a: authors ? authors.split('·') : [], t: title || '', ab: ab || '' };
 }
+// A DOI is an identifier, not a bag of words. Keep punctuation (even a
+// terminal period can be registered) until after the exact lookup.
+export function doiInput(input) {
+  let q = String(input || '').trim();
+  if (q.length > 1024) return '';
+  // Strip paired citation wrappers, keeping punctuation inside the pair.
+  const pairs = {'(':')','[':']','<':'>','「':'」','“':'”','‘':'’','"':'"',"'":"'","【":"】"};
+  for (let i=0; i<4; i++) {
+    q = q.replace(/^doi(?:\s*[:：]\s*|\s+)/i, '');
+    const close = pairs[q[0]];
+    if (!close) break;
+    const outer = q.replace(/[.,;:。，]+$/, '');
+    q = (outer.endsWith(close) ? outer.slice(1,-1) : q.slice(1)).trim();
+  }
+  const link = /^(?:https?:\/\/)?(?:dx\.)?doi\.org\/([^?#]*)/i.exec(q);
+  if (link) {
+    try { q = decodeURIComponent(link[1]); } catch { return ''; }
+  }
+  if (/[;,，、]10\.\d{4,9}\//.test(q) || /https?:\/\//i.test(q)) return '';
+  return /^10\.\d{4,9}\/[^\s?#\\\x00-\x1f\x7f]+$/i.test(q) && !/[\uD800-\uDFFF]/u.test(q) && !/(?:^|\/)\.{1,2}(?:\/|$)/.test(q) ? q : '';
+}
+
+// Build once per snapshot, only on a DOI query. A missing block cannot
+// establish uniqueness, so fail closed and allow the next attempt to retry.
+const doiTables = new WeakMap();
+async function doiTable(v) {
+  if (doiTables.has(v)) return doiTables.get(v);
+  const pending = (async () => {
+    const table = new Map(), count = Math.ceil(v.n / v.block);
+    if (!Number.isInteger(count) || count < 1 || count > 60) throw new Error('DOI index unavailable');
+    for (let start = 0; start < count; start += 6) {
+      const batch = Array.from({length: Math.min(count - start, 6)}, (_,i) => start + i);
+      await Promise.all(batch.map(async b => {
+        const lines = await blockLines(v,b);
+        for (let k=0; k<v.block && b*v.block+k<v.n; k++) {
+          const row = lines[k]?.split('\t',11);
+          if (!row || row.length < 11 || !/^ART\d+$/.test(row[0])) throw new Error('Incomplete DOI index');
+          if (!row[10]) continue;
+          const key = row[10].trim().toLowerCase();
+          table.set(key, table.has(key) ? -1 : b*v.block+k);
+        }
+      }));
+    }
+    return table;
+  })();
+  doiTables.set(v,pending);
+  try { return await pending; } catch (e) { doiTables.delete(v); throw e; }
+}
+async function doiIndex(v,doi) {
+  const table = await doiTable(v);
+  let key = doi.toLowerCase();
+  for (let i=0; i<=6; i++) {
+    const id = table.get(key);
+    if (id === -1) throw Object.assign(new Error('Duplicate DOI'),{code:'ambiguous'});
+    if (id != null) return id;
+    const end = key.slice(-1);
+    if (!/[.,;:。，“”’」"'>)\]]/.test(end)) break;
+    const open = end === ')' ? '(' : end === ']' ? '[' : end === '>' ? '<' : '';
+    if (open && key.split(open).length >= key.split(end).length) break;
+    key = key.slice(0,-1);
+  }
+  return null;
+}
+export async function doiArticle(input) {
+  const doi = doiInput(input);
+  if (!doi) return null;
+  const v = await version();
+  if (!v) throw new Error('DOI index unavailable');
+  const id = await doiIndex(v,doi);
+  return id == null ? null : rowOf(v,id);
+}
+
 const asc = (a, b) => a - b;
 // a page of law papers that hold every word asked, narrowed and ordered as told:
 //   q         the words (empty: every paper, for a journal's list or the newest)
@@ -187,7 +265,9 @@ export async function search(q, { journal = -1, y0 = 0, y1 = 9999, sort = 'rel',
   const v = await version();
   if (!v) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
   const hasQ = words(q).length > 0;
-  const [f, match] = await Promise.all([fields(v), hasQ ? matches(q) : null]);
+  const doi = doiInput(q);
+  const query = doi ? doiIndex(v,doi).then(i=>({ids:i==null?[]:[i],lvl:[0],left:[],common:false})) : hasQ ? matches(q) : null;
+  const [f, match] = await Promise.all([fields(v),query]);
   let ids, lvl = null, left = [], common = false;
   if (hasQ) { const m = match; ids = Array.from(m.ids); lvl = new Map(); for (let k = 0; k < m.ids.length; k++) lvl.set(m.ids[k], m.lvl[k]); left = m.left; common = m.common; }
   else { ids = Array.from({ length: v.n }, (_, i) => i); }

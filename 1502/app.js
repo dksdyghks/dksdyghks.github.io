@@ -17,7 +17,7 @@ import * as kci from './kci.js?v=617055b587';
 import * as moleg from './moleg.js?v=617055b587';
 import * as rules from './rules.js?v=617055b587';
 import * as precq from './precq.js?v=617055b587';
-import * as kciq from './kciq.js?v=46c24a0940';
+import * as kciq from './kciq.js?v=9305972f69';
 import * as pfind from './pfind.js?v=46c24a0940';
 import * as ccnews from './ccnews.js?v=617055b587';
 import * as verify from './verify.js?v=617055b587';
@@ -1728,8 +1728,14 @@ const lawQ = () => (S.view.kind === 'cases' ? S.cq : S.lq) || '';
 const setLawQ = (v) => { if (S.view.kind === 'cases') S.cq = v; else { S.lq = v; S.lold = null; } };   // (typed: no citation's old text behind it)
 // a citation pasted from a paper or a footnote ('대법원 2006. 3. 16. 선고 2006두330 판결', '헌재 2004. 10. 21. 2004헌마554등
 // 결정'): the one case it names (several different numbers are words to look for, not one case)
-const one = (xs) => (xs.length && xs.every((x) => x.no === xs[0].no) ? xs[0] : null);
-const citedCase = (q) => { const c = one(cases.scanCases(q)); return c ? { cno: c.no } : (() => { const k = one(laws.scanCourtCases(q)); return k ? { court: { no: k.no, court: k.court || '' } } : null; })(); };
+// Offer one shortcut only when every citation identifies the same decision.
+const one = (xs) => xs.length && xs.every(x => x.no === xs[0].no && x.court === xs[0].court) ? xs[0] : null;
+const citedCase = (q) => {
+  const decisions = cases.scanCases(q), judgments = laws.scanCourtCases(q);
+  if (decisions.length && judgments.length) return null;
+  const c = one(decisions), k = one(judgments);
+  return c ? { cno:c.no } : k ? { court:{ no:k.no, court:k.court || '' } } : null;
+};
 const caseLike = (q) => !!(cases.caseQuery(q) || laws.courtQuery(q) || (!laws.articleQuery(q) && citedCase(q)));
 // a question that reads as a law (its name, an article) rather than a case or plain words
 const lawish = (q) => !caseLike(q) && !!(laws.articleQuery(q) || laws.lawKey(q) || /(?:법|법률|령|규칙|규정)$/.test(String(q || '').replace(/\s+/g, '')));
@@ -1751,7 +1757,7 @@ const ppRows = new Map();   // the papers on screen, for their sheets
 const paperKey = () => [(S.pq || '').trim(), S.pjv || '', S.pj || '', S.ks || 'rel', S.pk ?? 'ARTICLE', S.ps || ''].join('|');
 function searchExamples(kind) {
   const [label, help, words, attr] = {
-    papers: ['논문 찾기', '주제어나 저자명을 입력하세요. 제목을 누르면 초록과 원문 링크를 확인할 수 있습니다.', ['공직선거법', '영장주의', '적극행정'], 'pq'],
+    papers: ['논문 찾기', '주제어나 저자를 검색하거나 각주의 DOI를 붙여 넣으세요. 제목을 누르면 초록과 원문 링크가 열립니다.', ['공직선거법', '영장주의', '적극행정'], 'pq'],
     cases: ['판례 찾기', '사건번호로 결정을 열거나 조문으로 관련 판례를 찾아보세요.', ['2013헌다1', '공직선거법 제250조', '집회의 자유'], 'cq'],
     law: ['법령 찾기', '법령명 뒤에 조문 번호를 붙이면 해당 조문으로 바로 이동합니다.', ['헌법 제11조', '공직선거법 제250조', '행정기본법'], 'lq']
   }[kind];
@@ -1808,22 +1814,47 @@ async function exactPaper(c,id,live) {
   const retry=$('button.more',box);
   if (retry) retry.onclick=()=>{ if (current()) exactPaper(c,id,live); };
 }
+// Keep DOI searches local. Only the reader can choose to open the resolver.
+async function exactDoi(c,doi,live) {
+  c.dataset.kq='';
+  c.innerHTML='<section class="pp-res"><p class="none" role="status">DOI로 논문 확인 중…</p></section>';
+  const box=$('.pp-res',c);
+  const current=()=>live() && box.isConnected;
+  let row, failed, ambiguous, changed;
+  try { row=await kciq.doiArticle(doi); }
+  catch (e) { ambiguous=e.code==='ambiguous'; changed=e.changed; failed=!ambiguous && !changed; }
+  if (!current()) return;
+  const msg=changed ? '색인이 갱신됐습니다. 연구실을 다시 열어 주세요.'
+    : failed ? '논문 색인을 불러오지 못했습니다. 연결 상태를 확인해 주세요.'
+    : ambiguous ? '같은 DOI가 여러 논문에 등록되어 있습니다. 제목으로 검색해 주세요.'
+    : '공개 색인에 없는 DOI입니다. 발행처에서 확인하거나 제목으로 검색해 주세요.';
+  const hint=!row && /[.,;:。]$/.test(doi) ? ' 링크가 열리지 않으면 끝의 문장부호를 확인해 주세요.' : '';
+  const url='https://doi.org/'+doi.split('/').map(encodeURIComponent).join('/');
+  box.innerHTML='<div class="list-h"><h2 class="sec-h">DOI · '+esc(row?.doi || doi)+'</h2></div><div class="list law-list">'+
+    (row ? kciRow(row,shelfTitles(),{snip:true,jtap:true,exactId:true}) : '<p class="none" role="status">'+msg+hint+'</p>'+
+      (failed ? '<button type="button" class="more">다시 조회</button>' : '')+
+      '<a class="more" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">DOI 페이지에서 확인 ↗</a>')+'</div>';
+  const retry=$('button.more',box);
+  if (retry) retry.onclick=()=>{ if (current()) exactDoi(c,doi,live); };
+}
+// Malformed links and mixed citations should not be sent as keyword queries.
+const paperLinkText = q => /https?:\/\/|(?:^|[\s([<「“‘"'【])(?:doi\s*[:：]|(?:dx\.)?doi\.org\/|10\.\d{4,9}\/)/i.test(q);
 function paperFrame(c) {
   if (c.querySelector(':scope > .pp-top')) return;
-  c.innerHTML = `<div class="law-top pp-top">${srcSwitch('papers')}<div class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><input type="search" placeholder="제목 · 저자 · 사건번호 · KCI 링크" enterkeyhint="search" autocomplete="off" aria-label="논문 찾기"><button class="lf-ico" type="button" aria-label="검색">검색</button></div></div><div class="law-body pp-body"></div>`;
+  c.innerHTML = `<div class="law-top pp-top">${srcSwitch('papers')}<div class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><input type="search" placeholder="제목 · 저자 · DOI · KCI" enterkeyhint="search" autocomplete="off" aria-label="논문 찾기"><button class="lf-ico" type="button" aria-label="검색">검색</button></div></div><div class="law-body pp-body"></div>`;
   const inp = $('.law-find input', c);
   inp.value = S.pq || '';
   const ask = (how = 'push') => {
     clearTimeout(S.pqT);
     if (!inp.isConnected) return;   // (this box was put away: 판례 or 법령 opened over it)
     if (S.view.kind !== 'papers') {   // (the box still shown, dimmed, while the screen asked for comes: what is asked in it goes there)
-      if (how !== 'typing' && isSrc(S.view.kind) && inp.closest('.is-stale')) srcGo(S.view.kind, inp.value);
+      if (how !== 'typing' && isSrc(S.view.kind) && inp.closest('.is-stale')) srcGo(S.view.kind, paperLinkText(inp.value) ? '' : inp.value);
       return;
     }
     // (typing that leaves the question as it is on screen — a space after it, a letter typed and taken back — asks nothing
     // and leaves the list as it is: it is not drawn again in another order)
     if (how === 'typing' && inp.value.trim() === (S.pq || '').trim() && !S.pjv) return;
-    const art = paperId(inp.value);
+    const art = paperId(inp.value) || kciq.doiInput(inp.value);
     if (art && inp.value.trim() !== art) inp.value = art;
     noteScroll(); S.pq = art || inp.value.trim(); S.pjv = ''; S.pj = ''; ppHow = how; renderPapers(c); ppHow = ''; nav(how);
   };
@@ -1834,13 +1865,14 @@ function paperFrame(c) {
   inp.addEventListener('input', (e) => {
     ppTyped = Date.now(); clearTimeout(S.pqT);
     if (composing || e.isComposing) return;
+    if (e.inputType === 'insertFromPaste' && kciq.doiInput(inp.value)) { ask('typing'); return; }
     S.pqT = setTimeout(() => ask('typing'), inp.value.trim() ? 380 : 0);
   });
   inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { inp.value = ''; ask('typing'); } if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(); inp.blur(); } });
   if (matchMedia('(hover: hover) and (pointer: fine)').matches && !S.pq) setTimeout(() => inp.focus(), 0);
   $('.nav-back', c).onclick = () => history.back();
   // (against the screen asked for, not this frame's own: on the dimmed frame left while another comes, its own kind takes it back)
-  $('.src-sw', c).onclick = (e) => { const b = e.target.closest('[data-src]'); if (b && b.dataset.src !== S.view.kind) { clearTimeout(S.pqT); inp.blur(); srcGo(b.dataset.src, inp.value, b); } };
+  $('.src-sw', c).onclick = (e) => { const b = e.target.closest('[data-src]'); if (b && b.dataset.src !== S.view.kind) { clearTimeout(S.pqT); inp.blur(); srcGo(b.dataset.src, paperLinkText(inp.value) ? '' : inp.value, b); } };
   paintBack();
 }
 let ppSeq = 0;   // each drawing of 논문 찾기 (an older one still waiting for its answer gives way to the newer)
@@ -1867,9 +1899,11 @@ async function renderPapers(cIn) {
   }
   const art=paperId(q);
   if (art) return exactPaper(c,art,live);
-  if (/^https?:\/\//i.test(q)) {
+  const doi=kciq.doiInput(q);
+  if (doi) return exactDoi(c,doi,live);
+  if (paperLinkText(q)) {
     c.dataset.kq='';
-    c.innerHTML='<p class="none">KCI 논문 주소 또는 논문 제목으로 검색해 주세요.</p>';
+    c.innerHTML='<p class="none">DOI, KCI 논문 주소 또는 논문 제목으로 검색해 주세요.</p>';
     return;
   }
   // the words are looked for everywhere at once: 국회도서관, KCI, ScienceON and this device's KCI index, as one list
@@ -2788,7 +2822,7 @@ const kciJn = (x) => x.journal || x.j || '';
 const kciPub = (x) => x.publisher || x.p || '';
 function kciRow(x, shelf, opts = {}) {
   kciRows.set(x.id, x);
-  const mine = matchingFile(shelf,x);
+  const mine = opts.exactId ? shelf.articles?.get(x.id) : matchingFile(shelf,x);
   const j = kciJn(x), iss = kciIssue(x), when = kciWhen(x), who = kciWho(x), cites = x.c || 0;
   const jn = opts.jtap && j ? `<i class="pp-jn" role="link" tabindex="0" data-jn="${esc(j)}" data-jp="${esc(kciPub(x))}">${esc(j)}</i>` : esc(j);
   const meta = [who ? esc(who) : '', j ? `${jn}${iss ? ' ' + esc(iss) : ''}` : esc(iss), when ? esc(when) : ''].filter(Boolean).join(' · ');

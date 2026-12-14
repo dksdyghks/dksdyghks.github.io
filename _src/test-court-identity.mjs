@@ -55,6 +55,16 @@ for(const path of ['site/shelf','../1502','../0608']){
     openRelated('수원고법 '+no);
     assert.equal(rd.view.no,suwon+' '+no);
   });
+  test(path+' a mixed passage never promotes one of several decisions to the sole shortcut',()=>{
+    const cite=Function('laws','cases',part(app,'const one = (xs)','const caseLike =')+';return citedCase')(laws,cases);
+    const a='수원고법 '+no+' 판결', b='부산고법 '+no+' 판결', c='헌재 2020헌마1 결정';
+    for(const q of [a+', '+b,b+', '+a,a+', '+c,c+', '+b,c+', 헌재 2020헌마2 결정, '+a,a+', '+no+' 판결']){
+      assert.equal(cite(q),null,q);
+    }
+    assert.deepEqual(cite(a+', '+suwon+' '+no+' 판결'),{court:{no,court:suwon}});
+    assert.deepEqual(cite(c+', '+c),{cno:'2020헌마1'});
+    assert.equal(cases.caseQuery('헌재 2004헌마554·566(병합)'),'2004헌마554');
+  });
   test(path+' named courts reject a lone wrong court and conflicting document headers', async()=>{
     const one=record.split(';').find(s=>s.includes(busan));assert.ok(one);
     const {query,requests}=lookup(path,{idx:one});
