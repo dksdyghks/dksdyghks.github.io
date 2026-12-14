@@ -412,3 +412,43 @@ test('a captured tap released across the split cannot open a main citation or co
     assert.deepEqual(opened,['2023헌라5','zoom']);
   } finally { main.endCompare(); }
 });
+
+test('rotating a comparison at a footnote preserves the return until three manual page turns',async()=>{
+  const {main,open,S,window}=setup();
+  await open('other',1,{y:.48});await tick();
+  const ref=main.peer;
+  const resize=(w,h)=>{
+    for(const pane of [main,ref]){
+      pane.scroller.clientWidth=w/2;
+      pane.scroller.clientHeight=h-56;
+    }
+    main.refreshFit();ref.ro.fire();ref.update(true);
+  };
+  try {
+    resize(1180,820);
+    const initial=ref.current();
+    for(const readOn of [false,true]){
+      ref.jumpFoot({page:3,y:.86});ref.updateInd();
+      ref.jumpT=performance.now()-2000;
+      // The reading line crosses a page boundary while the same footnote stays visible.
+      for(let i=0;i<2;i++){
+        resize(820,1180);assert.equal(ref.current().page,4);
+        resize(1180,820);assert.equal(ref.current().page,3);
+      }
+      window.emit('pagehide');
+      assert.equal(S.lastPair.b.page,initial.page);
+      assert.ok(Math.abs(S.lastPair.b.y-initial.y)<.001);
+      if(!readOn){
+        ref.goBack();ref.updateInd();
+        assert.equal(ref.current().page,initial.page);
+        assert.ok(Math.abs(ref.current().y-initial.y)<.001);
+        continue;
+      }
+      for(const i of [4,5,6]){
+        ref.scroller.scrollTop=ref.pages[i].top;ref.update(true);
+        window.emit('pagehide');
+        assert.equal(S.lastPair.b.page,i===6?6:initial.page);
+      }
+    }
+  } finally { main.endCompare(); }
+});

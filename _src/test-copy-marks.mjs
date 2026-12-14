@@ -38,4 +38,28 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       assert.equal(rd.output,`검토\n— 판결 비교 · ${last}`);
     }
   });
+  test(dir+' related passages and quotes cite only pages containing selected text',()=>{
+    const rd=reader({offset:-1,confident:true});
+    const pop={classList:{add(){}}};
+    Object.assign(rd,{
+      $:()=>pop,showPop(){},clearSel(){},hidePop(){},
+      scroller:{getBoundingClientRect:()=>({top:0,bottom:400})},
+      rangeParts:range=>range.lines.map((sub,n)=>({p:{n},sub})),rangeText:sub=>sub
+    });
+    rd.o.onRelated=p=>{rd.related=p;};
+    for(const [lines,where] of [
+      [[' \uE000','판결'],'1쪽'],[['표지','\uE000'],'PDF 1쪽'],
+      [['','검토','결론'],'1–2쪽'],[[' ','\uE000'],null]
+    ]){
+      rd.output=rd.related=null;
+      for(const act of ['quote','related']){
+        rd.sel={range:{lines,getBoundingClientRect:()=>({width:10,height:12,top:80,bottom:92})}};
+        rd.selPop();
+        pop.onclick({target:{closest:()=>({dataset:{act}})}});
+      }
+      if(!where){assert.equal(rd.output,null);assert.equal(rd.related,null);continue;}
+      assert.equal(rd.related.source,'판결 비교 · '+where);
+      assert.equal(rd.output,rd.related.text+'\n— '+rd.related.source);
+    }
+  });
 }

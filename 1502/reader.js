@@ -2078,21 +2078,25 @@ export class Reader {
         const range = this.sel.range;
         this.clearSel(); this.hidePop();
         this.addMarks(this.marksFromRange(range, kind, color));
-      } else if (b.dataset.act === 'quote') {
+      } else if (b.dataset.act === 'quote' || b.dataset.act === 'related') {
+        // A range ending at the next page's first caret contains no text from it.
         const parts = this.rangeParts(this.sel.range).map((q) => ({
           n: q.p.n, text: this.rangeText(q.sub, q.keep, true)
         })).filter((q) => q.text.replace(/\uE000/g, '').trim());
         if (!parts.length) return;
-        this.copyQuote(this.clean(joinLines(parts.map((q) => q.text).join(LINE_END))), parts[0].n, parts[parts.length - 1].n);
-        this.clearSel(); this.hidePop();
+        const text = this.clean(joinLines(parts.map((q) => q.text).join(LINE_END)));
+        if (!text.trim()) return;
+        const first = parts[0].n, last = parts[parts.length - 1].n;
+        if (b.dataset.act === 'quote') {
+          this.copyQuote(text, first, last);
+          this.clearSel(); this.hidePop();
+        } else {
+          const passage = this.passage(text, first, last);
+          this.clearSel(); this.hidePop(); this.o.onRelated(passage);
+        }
       } else if (b.dataset.act === 'copy') {
         this.copy(this.rangeCopy(this.sel.range));
         this.clearSel(); this.hidePop();
-      } else if (b.dataset.act === 'related') {
-        const text = this.rangeCopy(this.sel.range), parts = this.rangeParts(this.sel.range);
-        if (!parts.length) return;
-        const passage = this.passage(text,parts[0].p.n,parts[parts.length-1].p.n);
-        this.clearSel(); this.hidePop(); this.o.onRelated(passage);
       } else if (b.dataset.act === 'polish' && this.o.onPolish) {   // (8차 계약: the passage to 다듬기, with the page it starts on)
         const range = this.sel.range, text = this.polishCopy(range), first = this.rangeParts(range)[0];
         const n = first ? first.p.n : this.current().page;
@@ -3838,9 +3842,12 @@ export class Reader {
   updateInd() {
     if (!this.pages.length) return;
     const c = this.current().page;
-    // Both panes resume at the new position after reading on beyond a footnote.
+    // Reflow can move the reading line across a page boundary without a page turn.
+    const {clientWidth, clientHeight} = this.scroller;
+    const resized = this.indW !== clientWidth || this.indH !== clientHeight || this.indScale !== this.scale;
+    this.indW = clientWidth; this.indH = clientHeight; this.indScale = this.scale;
     if (c !== this.lastPage) {
-      if (this.ret && this.lastPage != null && performance.now() - (this.jumpT || 0) > 1200 && ++this.retWalk >= 3) this.dropRet();
+      if (!resized && this.ret && this.lastPage != null && performance.now() - (this.jumpT || 0) > 1200 && ++this.retWalk >= 3) this.dropRet();
       this.lastPage = c;
     }
     if (this.o.comparison) { this.o.onPage(c); return; }
