@@ -64,3 +64,26 @@ for(const lang of ['en','ko']){
     document.visibilityState='hidden';callbacks.visibilitychange();assert.equal(raf,null);
   });
 }
+
+test('each language switch matches its direct URL, title, share images and descriptions',()=>{
+  const pages={en:readFileSync(new URL('../index.html',import.meta.url),'utf8'),ko:readFileSync(new URL('../ko/index.html',import.meta.url),'utf8')};
+  const fields=page=>Array.from(page.matchAll(/<(meta|link) (?:property|name|rel)="([^"]+)" (content|href)="([^"]*)" data-other-lang="([^"]*)">/g),
+    ([,tag,key,field,current,alternate])=>({tagName:tag.toUpperCase(),key,field,[field]:current,'data-other-lang':alternate,
+      getAttribute(k){return this[k]},setAttribute(k,v){this[k]=v}}));
+  const values=tags=>Object.fromEntries(tags.map(t=>[t.key,t[t.field]]));
+  for(const [lang,html] of Object.entries(pages)){
+    const tags=fields(html),root={lang},views={en:{dataset:{}},ko:{dataset:{}}},document={querySelectorAll:()=>tags};
+    const i=html.indexOf('function setLang('),j=html.indexOf('var io =',i);
+    assert.ok(i>0&&j>i);
+    const change=Function('root','views','document',html.slice(i,j)+';return setLang;')(root,views,document);
+    for(const target of [lang,'ko','ko','en','ko','en']){
+      change(target,false);assert.equal(root.lang,target);assert.equal(views[target].hidden,false);
+      const data=values(tags);assert.equal(tags.length,13);
+      assert.deepEqual(data,values(fields(pages[target])));
+      assert.equal(data.canonical,'https://0128.kr/'+(target==='ko'?'ko/':''));
+      assert.equal(data['og:url'],data.canonical);
+      assert.ok(data['og:image'].includes('share-card-'+target+'.jpg'));
+      assert.equal(data['twitter:image'],data['og:image']);
+    }
+  }
+});

@@ -1057,8 +1057,7 @@ page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
 # (its own addresses made absolute: the language switch moves the page between / and /ko/ without loading it again, and a
 # picture or icon fetched after that would otherwise be looked for under /ko/)
 ABS = lambda h: re.sub(r'\b(src|href|data-sleep|data-night|data-night-sleep|data-art|data-art-night)="(?![a-z][a-z0-9+.-]*:|/|#)([^"]+)"', r'\1="/\2"', h)
-page_raw, page = page, ABS(page)
-Path('/home/user/dksdyghks.github.io/index.html').write_text(page)
+page_raw = page
 
 # the Korean page at its own address, 0128.kr/ko/ (12.11, the owner): the same page, opening in Korean, its title, description
 # and share card in Korean, so a link to it shared or found reads in Korean. Its relative addresses are made absolute (it sits
@@ -1082,8 +1081,22 @@ def _ko_head(h):
         assert h.count(a) == 1, a
         h = h.replace(a, b)
     return h
+def _switch_values(head, alternate):
+    """Keep the right static tags for crawlers and include the alternate values for in-page switching."""
+    fields = re.compile(r'<(meta (?:name|property)="[^"]+" content|link rel="canonical" href)="([^"]*)">')
+    other = dict(fields.findall(alternate))
+    def mirror(m):
+        value = other[m.group(1)]
+        if value == m.group(2):
+            return m.group(0)
+        return m.group(0)[:-1] + f' data-other-lang="{value}">'
+    return fields.sub(mirror, head)
+
 assert page_raw.count(HEAD_META) == 1
-ko_page = page_raw.replace('<html lang="en">', '<html lang="ko">', 1).replace(HEAD_META, _ko_head(HEAD_META), 1)
+KO_META = _ko_head(HEAD_META)
+page = ABS(page_raw.replace(HEAD_META, _switch_values(HEAD_META, KO_META), 1))
+Path('/home/user/dksdyghks.github.io/index.html').write_text(page)
+ko_page = page_raw.replace('<html lang="en">', '<html lang="ko">', 1).replace(HEAD_META, _switch_values(KO_META, HEAD_META), 1)
 _vk, _ve = '<div class="view" id="view-ko" lang="ko" data-title="0128" hidden>', '<div class="view" id="view-en" lang="en" data-title="0128">'
 assert ko_page.count(_vk) == 1 and ko_page.count(_ve) == 1
 ko_page = ko_page.replace(_vk, _vk.replace(' hidden>', '>')).replace(_ve, _ve.replace('>', ' hidden>'))   # (Korean shown from the first paint)

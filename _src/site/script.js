@@ -204,6 +204,15 @@
 
   function setLang(lang, save, hash) {
     Object.keys(views).forEach(function (k) { views[k].hidden = k !== lang; });
+    // The language switch changes the URL without loading a new document.
+    if (root.lang !== lang) {
+      document.querySelectorAll('head [data-other-lang]').forEach(function (tag) {
+        var field = tag.tagName === 'LINK' ? 'href' : 'content';
+        var old = tag.getAttribute(field);
+        tag.setAttribute(field, tag.getAttribute('data-other-lang'));
+        tag.setAttribute('data-other-lang', old);
+      });
+    }
     root.lang = lang;
     if (views[lang].dataset.title) document.title = views[lang].dataset.title;
     if (save) {

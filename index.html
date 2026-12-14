@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>(function(d){try{var a=window.CSS&&CSS.supports&&CSS.supports("background-image",'image-set(url("a.avif") type("image/avif"))');[["(max-width: 760.98px)",a?"/img/hero-0c36e9ab-s.avif":"/img/hero-4e75cfcd-s.jpg"],["not all and (max-width: 760.98px)",a?"/img/hero-cf0332b3-w.avif":"/img/hero-50686b46-w.jpg"]].forEach(function(x){var l=d.createElement("link");l.rel="preload";l.as="image";if(a)l.type="image/avif";l.media=x[0];l.setAttribute("fetchpriority","high");l.href=x[1];d.head.appendChild(l)})}catch(e){}})(document)</script>
 <title>0128</title>
-<meta name="description" content="Yohan Ahn — Election &amp; Political Law · Legislative Policy · Public Law">
-<meta name="author" content="Yohan Ahn (안요환)">
+<meta name="description" content="Yohan Ahn — Election &amp; Political Law · Legislative Policy · Public Law" data-other-lang="안요환 — 입법정책 · 정치관계법 · 행정법 · 헌법">
+<meta name="author" content="Yohan Ahn (안요환)" data-other-lang="안요환 (Yohan Ahn)">
 <meta name="theme-color" content="#0A1426">
 <meta name="color-scheme" content="light dark">
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
-<link rel="canonical" href="https://0128.kr/">
+<link rel="canonical" href="https://0128.kr/" data-other-lang="https://0128.kr/ko/">
 <link rel="alternate" hreflang="ko" href="https://0128.kr/ko/">
 <link rel="alternate" hreflang="en" href="https://0128.kr/">
 <link rel="alternate" hreflang="x-default" href="https://0128.kr/">
@@ -19,22 +19,22 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=9d45e0cf">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=5df79141">
 <meta property="og:type" content="profile">
-<meta property="og:url" content="https://0128.kr/">
+<meta property="og:url" content="https://0128.kr/" data-other-lang="https://0128.kr/ko/">
 <meta property="og:site_name" content="Yohan Ahn 안요환">
-<meta property="og:title" content="Yohan Ahn · 0128">
-<meta property="og:description" content="Election &amp; Political Law · Legislative Policy · Public Law">
-<meta property="og:image" content="https://0128.kr/img/share-card-en.jpg?v=bcbdb042">
+<meta property="og:title" content="Yohan Ahn · 0128" data-other-lang="안요환 · 0128">
+<meta property="og:description" content="Election &amp; Political Law · Legislative Policy · Public Law" data-other-lang="입법정책 · 정치관계법 · 행정법 · 헌법">
+<meta property="og:image" content="https://0128.kr/img/share-card-en.jpg?v=bcbdb042" data-other-lang="https://0128.kr/img/share-card-ko.jpg?v=b8a830a3">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Yohan Ahn, Ph.D. in Law · yhahn0128@sogang.ac.kr · 0128.kr">
-<meta property="og:locale" content="en_US">
-<meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:image:alt" content="Yohan Ahn, Ph.D. in Law · yhahn0128@sogang.ac.kr · 0128.kr" data-other-lang="안요환 법학박사 · yhahn0128@sogang.ac.kr · 0128.kr">
+<meta property="og:locale" content="en_US" data-other-lang="ko_KR">
+<meta property="og:locale:alternate" content="ko_KR" data-other-lang="en_US">
 <meta property="profile:first_name" content="Yohan">
 <meta property="profile:last_name" content="Ahn">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Yohan Ahn · 0128">
-<meta name="twitter:description" content="Election &amp; Political Law · Legislative Policy · Public Law">
-<meta name="twitter:image" content="https://0128.kr/img/share-card-en.jpg?v=bcbdb042">
+<meta name="twitter:title" content="Yohan Ahn · 0128" data-other-lang="안요환 · 0128">
+<meta name="twitter:description" content="Election &amp; Political Law · Legislative Policy · Public Law" data-other-lang="입법정책 · 정치관계법 · 행정법 · 헌법">
+<meta name="twitter:image" content="https://0128.kr/img/share-card-en.jpg?v=bcbdb042" data-other-lang="https://0128.kr/img/share-card-ko.jpg?v=b8a830a3">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Person", "name": "안요환", "alternateName": "Yohan Ahn", "url": "https://0128.kr/", "email": "mailto:yhahn0128@sogang.ac.kr", "image": "https://0128.kr/img/photo-b3d8a444-l.webp", "alumniOf": [{"@type": "CollegeOrUniversity", "name": "Sogang University"}, {"@type": "CollegeOrUniversity", "name": "The University of Queensland"}, {"@type": "CollegeOrUniversity", "name": "Yonsei University"}], "knowsAbout": ["입법정책", "정치관계법", "행정법", "헌법", "Legislative Policy", "Election and Political Law", "Public Law"]}</script>
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
 <link rel="preload" href="/fonts/home/name-ko.dc9a5a99.woff2" as="font" type="font/woff2" crossorigin>
@@ -1784,6 +1784,14 @@ return 'en';
 function twinId(id, lang) { var base = String(id).replace(/^(en-)+/, ''); return lang === 'en' ? 'en-' + base : base; }
 function setLang(lang, save, hash) {
 Object.keys(views).forEach(function (k) { views[k].hidden = k !== lang; });
+if (root.lang !== lang) {
+document.querySelectorAll('head [data-other-lang]').forEach(function (tag) {
+var field = tag.tagName === 'LINK' ? 'href' : 'content';
+var old = tag.getAttribute(field);
+tag.setAttribute(field, tag.getAttribute('data-other-lang'));
+tag.setAttribute('data-other-lang', old);
+});
+}
 root.lang = lang;
 if (views[lang].dataset.title) document.title = views[lang].dataset.title;
 if (save) {
