@@ -772,3 +772,74 @@ test('comparison input cannot interrupt live capture, palm rejection, a second f
     peerDown('touch');assert.equal(r.two,two);
   }
 });
+
+function resizedGesture() {
+  const f=fixture(), {r,s}=f, widths=[];
+  let checks=0;
+  Object.assign(r,{scale:1,lastW:590,keepPlace:fn=>fn(),update(){},relayout:()=>widths.push(s.clientWidth)});
+  const fit=r.refreshFit.bind(r);
+  r.refreshFit=()=>{checks++;fit();};
+  s.clientWidth=410;
+  return {...f,widths,checks:()=>checks};
+}
+test('a missing lift parks resize work until the next Pencil stroke finishes',()=>{
+  const {r,s,pointer,advance,saved,idle,widths,checks}=resizedGesture();
+  pointer('down',5); pointer('move',37); r.refreshFit();
+  advance(3350);
+  assert.equal(checks(),1); assert.ok(r.drag); assert.deepEqual(saved,[]);
+  s.clientWidth=438; r.refreshFit();
+  pointer('down',45); pointer('move',80); advance(120);
+  assert.deepEqual(widths,[]); assert.deepEqual(saved,[37]);
+  pointer('up',88); advance(20); idle();
+  assert.deepEqual(widths,[438]);assert.deepEqual(saved,[37,88]);
+});
+test('resizing during a pen stroke waits for its touchend and ignores the palm',()=>{
+  const {r,s,span,document,pointer,advance,saved,idle,widths}=resizedGesture();
+  pointer('down',5);pointer('move',24);
+  const pen={target:span,touchType:'stylus',identifier:42,clientX:5,clientY:50};
+  s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
+  r.refreshFit();
+  document.emit('touchend',{touches:[pen],changedTouches:[{touchType:'direct',identifier:5}]});
+  advance(3500);assert.deepEqual(widths,[]);assert.ok(r.drag);assert.deepEqual(saved,[]);
+  document.emit('touchend',{touches:[],changedTouches:[{...pen,clientX:68}]});
+  advance(55);idle();assert.deepEqual(widths,[410]);assert.deepEqual(saved,[68]);
+});
+test('a pending fit resumes once on cancel, hold release, lost pinch or app suspension',()=>{
+  for (const kind of ['cancel','hold','pinch','suspend']){
+    const {r,document,pointer,advance,saved,idle,widths}=resizedGesture();
+    if (kind==='cancel') {pointer('down',8);pointer('move',44);}
+    else if (kind==='hold') {pointer('down',10,'touch');advance(330);assert.ok(r.lp.on);}
+    else r.two={pinching:false};
+    r.refreshFit();
+    if (kind==='cancel') pointer('cancel',0);
+    else if (kind==='hold') document.emit('touchend',{touches:[]});
+    else if (kind==='pinch') r.twoEnd({touches:[]});
+    else {document.hidden=true;document.emit('visibilitychange');}
+    advance(20);idle();assert.deepEqual(widths,[410],kind);assert.deepEqual(saved,[]);
+  }
+});
+
+for (const previous of ['pen','touch']) test('a new sole contact of the opposite type on the reference pane recovers a missed '+previous+' lift',()=>{
+  for(const variant of ['released','captured','both','anonymous','unpaired','outside','earlier','multiple']){
+    const {r,document,s,span,pointer,captures,advance,saved,idle}=fixture(),peer=target();
+    r.peer={root:{contains:n=>n===peer}};
+    pointer('down',7,previous);
+    const pen=previous==='pen',prev={touchType:pen?'stylus':'direct',identifier:2,clientX:7,clientY:50};
+    if (variant!=='unpaired') s.emit('touchstart',{target:span,changedTouches:[prev],touches:[prev]});
+    if (!pen) advance(450);
+    pointer('move',27,previous);pointer('move',43,previous);
+    const active=r.drag;active.started=202;
+    if (variant!=='captured') captures.clear();
+    const incoming={touchType:variant==='anonymous'?undefined:pen?'direct':'stylus',identifier:3,clientX:144,clientY:70};
+    const touches=variant==='both'?[prev,incoming]:variant==='multiple'?[incoming,{...incoming,identifier:5}]:[incoming];
+    document.emit('touchstart',{target:variant==='outside'?target():peer, timeStamp:variant==='earlier'?100:300,changedTouches:[incoming],touches});
+    if(variant==='released'){
+      advance(100);idle();assert.deepEqual(saved,pen?[43]:[]);
+      if(!pen)assert.ok(r.sel);
+      pointer('down',55);pointer('up',78);advance(300);idle();assert.deepEqual(saved,pen?[43,78]:[78]);
+    }else{
+      assert.equal(r.drag,active,variant);assert.deepEqual(saved,[]);
+      pointer('up',60,previous);advance(500);idle();assert.deepEqual(saved,pen?[60]:[]);
+    }
+  }
+});

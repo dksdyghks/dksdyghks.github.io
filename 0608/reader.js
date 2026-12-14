@@ -583,14 +583,19 @@ export class Reader {
   pad() { return this.scroller.clientWidth > 700 ? 28 : this.fitOn() ? FIT_GUTTER : 10; }
   refreshFit() {
     clearTimeout(this.pairTimer);
+    this.fitPending = false;
     if (this.dead || !this.scale || !this.scroller.clientWidth) return;
-    if (this.press || this.drag || this.two) {
-      this.pairTimer = setTimeout(() => this.refreshFit(), 100);
-      return;
-    }
+    if (this.press || this.drag || this.two) { this.fitPending = true; return; }
     this.lastW = this.scroller.clientWidth;
     this.keepPlace(() => this.relayout());
     this.update();
+  }
+  // A missed lift can leave a gesture open indefinitely. Wait for its actual
+  // end instead of polling. Finish the old stroke before replacing its text layer.
+  resumeFit() {
+    if (!this.fitPending || this.dead || this.press || this.drag || this.two) return;
+    this.fitPending = false;
+    this.pairTimer = setTimeout(() => this.refreshFit(), 0);
   }
   refreshPair() { this.refreshFit(); this.peer?.refreshFit(); }
   fitScale() {
@@ -2428,7 +2433,7 @@ export class Reader {
       this.endPress();
       this.stopDragFrames();
       const d = this.drag;
-      this.drag = this.tapStart = null;
+      this.drag = this.tapStart = null; this.resumeFit();
       this.loupeOff();
       this.clearPreview();
       if (d) { try { s.releasePointerCapture(d.pid); } catch {} }
@@ -2445,7 +2450,7 @@ export class Reader {
           this.pagesEl.style.transform = '';
           this.pagesEl.style.transformOrigin = '';
         }
-        this.two = null;
+        this.two = null; this.resumeFit();
       }
       if (this.drag?.lifted) this.finishLift(this.drag);
       if (this.drag || this.press || this.lp?.on) this.interruptDrag();
@@ -2526,7 +2531,21 @@ export class Reader {
         if (drag || press) this.interruptDrag();
       }, 300);
     };
-    this.onTouchCount = (e) => { if (this.earlierContact(e)) return; this.nTouch = e.touches ? e.touches.length : 0; };
+    this.onTouchCount = (e) => {
+      if (this.earlierContact(e)) return;
+      this.nTouch = e.touches ? e.touches.length : 0;
+      // A sole new contact on the other paper can also confirm a missed lift.
+      // Require a previously identified touch, loss of capture and no palm or second finger.
+      const d = this.drag;
+      if (e.type !== 'touchstart' || this.nTouch !== 1 || e.changedTouches?.length !== 1 ||
+          d?.touchId == null || !this.peer?.root?.contains(e.target) || s.hasPointerCapture?.(d.pid) !== false) return;
+      const t = e.changedTouches[0];
+      if (t.identifier !== e.touches[0].identifier || t.touchType !== e.touches[0].touchType ||
+          t.touchType !== (d.pointerType === 'pen' ? 'direct' : 'stylus')) return;
+      this.tapStart = this.lastTap = null;
+      if (d.lifted || d.pointerType === 'pen') this.finishLift(d);
+      else this.interruptDrag();
+    };
     for (const t of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(t, this.onTouchCount, true);
     for (const t of ['touchend', 'touchcancel', 'pointerup']) document.addEventListener(t, this.onAllUp, true);
     this.onDocDown = (e) => {
@@ -2732,9 +2751,9 @@ export class Reader {
       try { p?.ptask?.cancel(); p?.dtask?.cancel(); } catch {}
     }
   }
-  endPress() { clearTimeout(this.pressT); clearTimeout(this.loupeT); if (this.press && !this.drag) this.loupeOff(); this.press = null; }
+  endPress() { clearTimeout(this.pressT); clearTimeout(this.loupeT); if (this.press && !this.drag) this.loupeOff(); this.press = null; this.resumeFit(); }
   longPress() {
-    const lp = this.press; this.press = null;
+    const lp = this.press; this.press = null; this.resumeFit();
     if (!lp || this.two || this.drag) { if (!this.drag) this.loupeOff(); return; }
     // the word under the finger where it rests now (it may have crept a little since it came down): the one the loupe shows
     const c = this.caretAt(lp.cx, lp.cy, { near: NEAR, capture: lp }); if (!c) { this.loupeOff(); return; }   // (not a stray word far off)
@@ -2973,7 +2992,7 @@ export class Reader {
         this.flushMove(d);
       } finally {
         this.stopDragFrames();
-        this.drag = this.tapStart = null;
+        this.drag = this.tapStart = null; this.resumeFit();
         this.loupeOff();
         try { this.scroller.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       }
@@ -3005,7 +3024,7 @@ export class Reader {
   cancelDrag() {
     const d = this.drag;
     this.stopDragFrames();
-    this.drag = null;
+    this.drag = null; this.resumeFit();
     this.loupeOff();
     this.clearPreview();
     if (d) { try { this.scroller.releasePointerCapture(d.pid); } catch {} }
@@ -3191,7 +3210,7 @@ export class Reader {
   }
   twoEnd(e) {
     const t = this.two; if (!t || this.fingers(e).length >= 2) return;
-    this.two = null;
+    this.two = null; this.resumeFit();
     if (t.pinching) {
       this.pagesEl.style.transform = ''; this.pagesEl.style.transformOrigin = '';
       this.zoomBy(t.k, t.mx, t.my);
