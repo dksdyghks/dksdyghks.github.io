@@ -85,16 +85,27 @@ function loadToken() {
   try { token = sessionStorage.getItem('log:token'); } catch (e) { token = null; }
 }
 function setToken(t) {
+  if (t !== token) {
+    ++listSequence;
+    inflight.clear();
+    ownerExp = 0;
+    if (window.__LOG) window.__LOG.post = null;
+  }
   token = t; try { if (t) sessionStorage.setItem('log:token', t); else sessionStorage.removeItem('log:token'); } catch (e) { /* ignore */ }
-  if (!t) { noteUnread = 0; try { sessionStorage.removeItem('log:list:o'); } catch (e) { /* ignore */ } for (const [k, v] of seen) if (v && v.private) seen.delete(k); }   // (the owner's: gone with the session)
+  if (!t) { owner = false; posts = posts.filter(p => !p.private); noteUnread = 0; try { sessionStorage.removeItem('log:list:o'); } catch (e) { /* ignore */ } for (const [k, v] of seen) if (v && v.private) dropPost(k); }   // (the owner's: gone with the session)
 }
 async function call(path, opt = {}) {
   const h = { ...(opt.headers || {}) };
   if (token) h.authorization = 'Bearer ' + token;
   let body = opt.body;
   if (body && !(body instanceof Blob) && typeof body !== 'string') { body = JSON.stringify(body); h['content-type'] = 'application/json'; }
-  const r = await fetch(API + path, { method: opt.method || 'GET', headers: h, body, cache: 'no-store' });
-  let data = null; try { data = await r.json(); } catch (e) { /* a picture, or nothing */ }
+  const ctrl = opt.timeout && typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl && setTimeout(() => ctrl.abort(),opt.timeout);
+  let r, data = null;
+  try {
+    r = await fetch(API + path, { method: opt.method || 'GET', headers: h, body, cache: 'no-store', signal:ctrl?.signal });
+    try { data = await r.json(); } catch (e) { if (ctrl) throw e; }
+  } finally { if (timer) clearTimeout(timer); }
   if (!r.ok) throw Object.assign(new Error((data && data.error) || 'http ' + r.status), { status: r.status, data });
   return data;
 }
@@ -118,14 +129,17 @@ let ownerExp = 0;
 function keptList() {
   try {
     if (token) { const o = JSON.parse(sessionStorage.getItem('log:list:o') || 'null'); if (!o || !Array.isArray(o.posts) || !(Date.now() < o.exp)) return null; ownerExp = o.exp; return o.posts.map(plainPost); }
-    const c = JSON.parse(localStorage.getItem('log:list') || 'null'); return Array.isArray(c) ? c.map(plainPost) : null;
+    const c = JSON.parse(localStorage.getItem('log:list') || 'null'); return Array.isArray(c) ? c.filter(x=>!x.private).map(plainPost) : null;
   } catch (e) { return null; }
 }
-let listAt = 0;
+let listAt = 0, listSequence = 0;
 async function loadList(first) {   // → whether the list changed
   // (the first time, the list the page asked for at once, where it was asked with the key this page now holds)
+  const seq = ++listSequence;
   const early = first && window.__LOG && window.__LOG.auth === !!token ? await window.__LOG.list : null;
+  if (seq !== listSequence) return false;
   const d = early || await call('/log');
+  if (seq !== listSequence || (d.owner && !token)) return false;
   const was = loaded ? JSON.stringify(posts) : '';
   if (!token && !d.owner) { try { localStorage.setItem('log:list', JSON.stringify(d.posts || [])); } catch (e) { /* ignore */ } }
   else if (token && d.owner) { ownerExp = Number(d.exp) || 0; try { sessionStorage.setItem('log:list:o', JSON.stringify({ exp: ownerExp, posts: d.posts || [] })); } catch (e) { /* ignore */ } }
@@ -142,6 +156,8 @@ const seen = new Map(), seenAt = new Map(), inflight = new Map();
 const PKEY = 'log:p:';
 function keepPost(post) {
   if (!post || !post.id) return post;
+  if (post.private && (!token || (ownerExp && Date.now() >= ownerExp))) throw Object.assign(Error('expired'), {status:404});
+  inflight.delete(post.id);
   seen.set(post.id, post); seenAt.set(post.id, Date.now());
   if (!post.private) {
     const put = () => sessionStorage.setItem(PKEY + post.id, JSON.stringify(post));
@@ -150,14 +166,27 @@ function keepPost(post) {
   return post;
 }
 function keptPost(id) {
-  if (seen.has(id)) return seen.get(id);
+  if (seen.has(id)) {
+    const item = seen.get(id);
+    if (!item.private || (token && (!ownerExp || Date.now() < ownerExp))) return item;
+    dropPost(id); return null;
+  }
   try { const v = JSON.parse(sessionStorage.getItem(PKEY + id) || 'null'); if (v && v.id === id && !v.private) { seen.set(id, v); return v; } } catch (e) { /* ignore */ }
   return null;
 }
-function dropPost(id) { seen.delete(id); seenAt.delete(id); try { sessionStorage.removeItem(PKEY + id); } catch (e) { /* ignore */ } }
+function dropPost(id) { inflight.delete(id); seen.delete(id); seenAt.delete(id); try { sessionStorage.removeItem(PKEY + id); } catch (e) { /* ignore */ } }
 function fetchPost(id) {
   if (!inflight.has(id)) {
-    const pr = call('/log/p/' + encodeURIComponent(id)).then((d) => keepPost(d.post)).finally(() => inflight.delete(id));
+    // A slow preload must not overwrite a newer PUT or resurrect a deleted post.
+    const pr = call('/log/p/' + encodeURIComponent(id)).then(d => {
+      if (inflight.get(id) === pr) return keepPost(d.post);
+      const fresh = keptPost(id);
+      if (fresh) return fresh;
+      throw Object.assign(Error('superseded'), {obsolete:true});
+    }, err => {
+      if (inflight.get(id) !== pr) throw Object.assign(Error('superseded'), {obsolete:true});
+      throw err;
+    }).finally(() => { if (inflight.get(id) === pr) inflight.delete(id); });
     pr.catch(() => { /* (the one who waits for it hears) */ });
     inflight.set(id, pr);
   }
@@ -358,6 +387,25 @@ function setBar(post) {
   onScroll();
 }
 // Public articles only. Keep numeric positions within the tab, never the paragraph text.
+function spotKey(block) {
+  const text = (block.textContent || '').trim().slice(0,96);
+  if (!text) return null;
+  let code = 2166136261;
+  for (let i=0;i<text.length;i++) code = Math.imul(code ^ text.charCodeAt(i),16777619);
+  return code >>> 0;
+}
+function spotBlock(body, saved) {
+  const blocks = body.children;
+  if (!Number.isInteger(saved?.index)) return null;
+  if (saved.anchor == null) return saved.count === blocks.length ? blocks[saved.index] : null;
+  // Prefer the nearest matching paragraph if an edit inserted lines above.
+  for (let delta=0;delta<blocks.length;delta++) {
+    for (const n of [saved.index-delta,saved.index+delta]) {
+      if (blocks[n] && spotKey(blocks[n]) === saved.anchor) return blocks[n];
+    }
+  }
+  return null;
+}
 function spotAt(body, top) {
   const blocks = body.children;
   let lo = 0, hi = blocks.length;
@@ -368,10 +416,11 @@ function spotAt(body, top) {
   }
   if (!lo) return {};
   const block = blocks[lo - 1].getBoundingClientRect();
-  return { index:lo - 1, count:blocks.length, offset:(top - block.top) / Math.max(1, block.height) };
+  return { index:lo - 1, count:blocks.length, anchor:spotKey(blocks[lo-1]), offset:(top - block.top) / Math.max(1, block.height) };
 }
 let reading = null, spotTimer = 0, scrollFrame = 0;
 function setupReading(post) {
+  reading?.release?.();
   reading = null;
   if (post.private) return;
   const key = 'log:spot:' + post.id;
@@ -386,10 +435,30 @@ function setupReading(post) {
   resume.textContent = '이어서 읽기 · ' + Math.round(fraction * 100) + '%';
   resume.onclick = () => {
     resume.remove();
-    const block = saved.count === body.children.length && body.children[saved.index];
-    const rect = (block || body).getBoundingClientRect();
+    const block = spotBlock(body,saved);
     const ratio = block && Number.isFinite(saved.offset) ? saved.offset : fraction;
-    window.scrollBy(0, rect.top + ratio * rect.height - bar.offsetHeight - 12);
+    const current = reading, events = ['wheel','touchstart','pointerdown','keydown'];
+    let frame = 0, timer, observer;
+    const release = () => {
+      clearTimeout(timer); cancelAnimationFrame(frame); observer?.disconnect();
+      body.removeEventListener('load', queue, true);
+      for (const k of events) removeEventListener(k, release, true);
+      current.release = null;
+    };
+    const align = () => {
+      frame = 0;
+      if (reading !== current || !body.isConnected || shownId !== post.id) return release();
+      const rect = (block || body).getBoundingClientRect();
+      const dy = rect.top + ratio * rect.height - bar.offsetHeight - 12;
+      if (Math.abs(dy)>1) window.scrollBy(0,dy);
+    };
+    const queue = () => { if (!frame) frame = requestAnimationFrame(align); };
+    current.release = release;
+    for (const k of events) addEventListener(k,release,{capture:true,passive:true});
+    body.addEventListener('load',queue,true);
+    if (typeof ResizeObserver !== 'undefined') { observer = new ResizeObserver(queue); observer.observe(body); }
+    timer = setTimeout(release,6000);
+    align();
   };
   app.querySelector('.a-head').appendChild(resume);
 }
@@ -715,6 +784,7 @@ async function again() {
 }
 window.addEventListener('online', again);
 async function postPage(id, back) {   // (back: come back to it — its place is put back, not a #part's)
+  const session = token;
   let post = keptPost(id);
   const kept = !!post;
   // (a link straight to a post: the post the page asked for at once, where it was asked with the key this page now holds)
@@ -723,7 +793,11 @@ async function postPage(id, back) {   // (back: come back to it — its place is
   if (!post) {
     const e = posts.find((x) => x.id === id);
     shownId = ''; setBar(e ? { title: e.title } : { title: '' }); app.innerHTML = skPost(e); if (e) fitTitles(app); window.scrollTo(0, 0);
-    try { post = (early && keepPost(await early)) || await fetchPost(id); }
+    try {
+      const ready = early && await early;
+      if (params().p !== id) return;
+      post = keptPost(id) || (ready && token === session && keepPost(ready)) || await fetchPost(id);
+    }
     catch (e2) { if (params().p === id) { if (e2 && e2.status === 404) notFound(); else loadFail(); } return; }
     if (params().p !== id) return;   // (gone on meanwhile)
   }
@@ -733,7 +807,11 @@ async function postPage(id, back) {   // (back: come back to it — its place is
   // (shown from what was kept: asked for again behind it, at most once a minute; shown again only if it changed)
   if (kept && (early || !(Date.now() - (seenAt.get(id) || 0) < 60e3))) {
     const had = JSON.stringify(post);
-    (early ? early.then((p) => (p ? keepPost(p) : fetchPost(id))) : fetchPost(id)).then((p) => {
+    (early ? early.then(p => {
+      if (token !== session || keptPost(id) !== post) return null;
+      return p ? keepPost(p) : fetchPost(id);
+    }) : fetchPost(id)).then((p) => {
+      if (!p || token !== session || keptPost(id) !== p) return;
       if (shownId !== id || vw || document.querySelector('.sheet') || JSON.stringify(p) === had) return;
       const y = window.scrollY, f = app.contains(document.activeElement); drawPost(p); if (f) focusTitle(); window.scrollTo(0, y);
     }, (e) => {
@@ -856,7 +934,11 @@ function placeEntry(e) {
   rest.splice(k, 0, e); posts = rest;
 }
 // (the owner's list kept for this tab, after a change made here)
-function keepListO() { if (token && owner && ownerExp) { try { sessionStorage.setItem('log:list:o', JSON.stringify({ exp: ownerExp, posts })); } catch (e) { /* ignore */ } } }
+function keepListO() {
+  ++listSequence;
+  // A previous public list can contain a now-private or removed excerpt.
+  try { localStorage.removeItem('log:list'); } catch (_) {}
+  if (token && owner && ownerExp) { try { sessionStorage.setItem('log:list:o', JSON.stringify({ exp: ownerExp, posts })); } catch (e) { /* ignore */ } } }
 function back() { const st = history.state || {}; if (st.inner && st.d) history.go(-st.d); else if (st.inner && st.d == null) history.back(); else go('./', true); }
 
 // 글 끝 이어 읽기 (A2, A3): the post's category, five of its posts around this one (this one marked), the way to all of them,
@@ -1054,6 +1136,7 @@ function wireBack() { const b = app.querySelector('.back2'); if (b) b.addEventLi
 
 let returning = false, shownId = '';   // (the post now on the page, if one is)
 async function route() {
+  reading?.release?.();
   clearTimeout(qT);
   const back = returning; returning = false;
   const { p } = params();
@@ -1149,7 +1232,7 @@ function askPass(what) {
       const b = f.querySelector('[type=submit]'); b.disabled = true; perr.textContent = '';
       try {
         const d = await call('/log/session', { method: 'POST', body: { password: pw.value } });
-        setToken(d.token); owner = true; end(true);
+        setToken(d.token); ownerExp = Number(d.ttl) > 0 ? Date.now() + Number(d.ttl) : 0; owner = true; end(true);
       } catch (e) {
         const d = e.data || {};
         pw.value = ''; pw.focus(); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
@@ -1491,10 +1574,16 @@ function draftRead(id) {
   }
   return best;
 }
+function draftChanged(sent, live) {
+  return sent.title !== live.title.trim() || sent.date !== live.date || sent.cat !== live.cat.trim() ||
+    sent.body !== live.body || sent.private !== live.private || sent.cover !== coverOf(live.body, live.cover);
+}
 function draftWrite(id, d) {
   const off = stor(d.private ? 'l' : 's'), on = stor(d.private ? 's' : 'l');
+  // Keep the last recoverable copy if migration between stores fails.
+  try { on.setItem(draftKey(id), JSON.stringify(d)); } catch (e) { return false; }
   try { if (off) off.removeItem(draftKey(id)); } catch (e) { /* ignore */ }
-  try { on.setItem(draftKey(id), JSON.stringify(d)); return true; } catch (e) { return false; }
+  return true;
 }
 function draftDrop(id) { for (const w of ['s', 'l']) { const st = stor(w); try { if (st) st.removeItem(draftKey(id)); } catch (e) { /* ignore */ } } }
 function draftSweep() {
@@ -1604,7 +1693,8 @@ async function researchImport() {
 }
 
 function editor(post, researchKey = '', incoming = null) {
-  const isNew = !post, cats = [...new Set([...posts.map((x) => x.cat).filter(Boolean), '강의', '서평', '연구노트', '일상'])], did = post ? post.id : researchKey;
+  const isNew = !post, cats = [...new Set([...posts.map((x) => x.cat).filter(Boolean), '강의', '서평', '연구노트', '일상'])];
+  let did = post ? post.id : researchKey;
   const base = { date: post ? post.date : today(), title: post ? post.title : '', cat: post ? post.cat || '' : cat, body: post ? post.body || '' : '', private: !!(post && post.private) };
   base.cover = coverOf(base.body, post ? post.cover : '');
   const same = (d) => ['date', 'title', 'cat', 'body'].every((k) => (d[k] || '') === (base[k] || '')) && !!d.private === base.private && (d.cover || '') === base.cover;
@@ -1647,7 +1737,7 @@ function editor(post, researchKey = '', incoming = null) {
   const $ = (id) => s.el.querySelector('#' + id);
   const ed = $('f-body'), note = $('f-note'), view = $('f-view');
   // (while a draft waits for 이어 쓰기 or 버리기 nothing is kept over it)
-  let settled = !draft, done = false, saveT = 0;
+  let settled = !draft, done = false, saveT = 0, saving = false;
   const snap = () => ({ date: $('f-date').value, title: $('f-title').value, cat: $('f-cat').value, body: text(), private: $('f-priv').checked, cover: curCover(), saved: Date.now() });
   const status = $('f-status');
   if (researchKey) {
@@ -2194,6 +2284,7 @@ function editor(post, researchKey = '', incoming = null) {
   const settle = () => { settled = true; draft = null; const d = $('f-draft'); if (d) d.remove(); };
   if (draft) {
     $('f-resume').addEventListener('click', () => {
+      if (s.el.dataset.dirty && !confirm('지금 입력한 내용을 이전 초안으로 바꿀까요?')) return;
       const d = draft;
       if (/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) $('f-date').value = d.date;
       $('f-title').value = d.title || ''; $('f-cat').value = d.cat || ''; $('f-priv').checked = !!d.private;
@@ -2204,6 +2295,7 @@ function editor(post, researchKey = '', incoming = null) {
   }
   // closing: what is written stays on this device (and is said to), unless nothing was changed
   const closeAsk = () => {
+    if (saving) return toast('저장 중입니다. 잠시만 기다려 주세요.');
     if (!s.el.dataset.dirty) return s.close();
     if (!settled) { if (confirm('쓰던 내용을 버릴까요?')) s.close(); return; }
     const d = snap();
@@ -2212,10 +2304,14 @@ function editor(post, researchKey = '', incoming = null) {
     if (confirm(saved ? (d.private ? '닫을까요? 비공개 초안은 이 탭을 닫으면 사라져요.' : '닫을까요? 쓰던 내용은 이 기기에 남아 있어요') : '임시저장에 실패했어요. 변경 내용을 버리고 닫을까요?')) s.close();
   };
   const vis = () => { if (document.visibilityState === 'hidden' && s.el.dataset.dirty) keep(); };
+  const checkpoint = () => { if (!done && settled && s.el.dataset.dirty) keep(); };
+  window.addEventListener('pagehide', checkpoint);
+  $('f-priv').addEventListener('change', checkpoint);
   document.addEventListener('visibilitychange', vis);
   s.onclose = () => {
     if (s.el.dataset.dirty) keep(); else clearTimeout(saveT);
     done = true;   // (a field's change, as it goes, keeps nothing more)
+    window.removeEventListener('pagehide', checkpoint);
     document.removeEventListener('visibilitychange', vis); document.removeEventListener('selectionchange', onSel); mo.disconnect();
   };
   s.el.querySelector('[data-x]').addEventListener('click', closeAsk);
@@ -2269,6 +2365,11 @@ function editor(post, researchKey = '', incoming = null) {
     } else { sampleBox.replaceChildren(); sampleText = ''; syncFmt(); }
   });
   $('f-save').addEventListener('click', async function save() {
+    if (saving || done) return;
+    if (!settled) {
+      $('f-err').textContent = '이전 초안을 이어 쓸지 버릴지 먼저 선택해 주세요.';
+      return $('f-resume').focus();
+    }
     const date = $('f-date').value, title = $('f-title').value.trim();
     if (!title) { $('f-err').textContent = '제목을 써 주세요'; return $('f-title').focus(); }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('f-err').textContent = '날짜를 골라 주세요'; return $('f-date').focus(); }
@@ -2286,16 +2387,33 @@ function editor(post, researchKey = '', incoming = null) {
     const bodyText = text();
     if (researchKey && !$('f-priv').checked && !confirm('인용 문장과 출처가 포함된 연구노트를 공개할까요?')) return;
     const data = { date, title, cat: $('f-cat').value.trim(), body: bodyText, private: $('f-priv').checked, cover: coverOf(bodyText, curCover()) };
-    $('f-save').disabled = true; $('f-err').textContent = '';
+    saving = true; $('f-save').disabled = true; $('f-err').textContent = '';
+    keep();
     try {
-      const d = await call('/log/p/' + id, { method: 'PUT', body: data });
+      const d = await call('/log/p/' + id, { method: 'PUT', body: data, timeout:25000 });
+      saving = false;
+      if (done) return;
+      const changed = draftChanged(data,snap()) || ups.size || ed.querySelector('.ed-fig.up, .ed-fig.failed');
+      if (changed) {
+        // This response covers only what was actually sent. Keep typing in
+        // this sheet, attached to the very same post on all subsequent saves.
+        if (d?.post && d?.entry) { keepPost(d.post); placeEntry(plainPost(d.entry)); keepListO(); }
+        else dropPost(id);
+        Object.assign(base,data);
+        const previous = did; did = id;
+        if (keep() && previous !== did) draftDrop(previous);
+        $('f-save').textContent = '저장';
+        $('f-save').disabled = false;
+        $('f-err').textContent = '저장한 뒤에 변경된 내용이 있어요. 한 번 더 저장해 주세요.';
+        return;
+      }
       done = true; clearTimeout(saveT); draftDrop(did);
       // (the post and its place in the list as the server keeps them: shown at once, without asking again; the list behind it)
       if (d && d.post && d.entry) { keepPost(d.post); placeEntry(plainPost(d.entry)); keepListO(); loadList().then((ch) => { if (ch && shownId === id) refreshReadOn(); }).catch(() => {}); }
       else { dropPost(id); await loadList(); }
       s.close(); toast(isNew ? '올렸어요' : '저장했어요'); go('?p=' + id, !isNew);
     } catch (e) {
-      $('f-save').disabled = false; fail(e, $('f-err'));
+      saving = false; $('f-save').disabled = false; if (!done) keep(); fail(e, $('f-err'));
       // (the session lapsed: its key let go — kept, every 저장 after failed the same — the password asked again over what is
       // written, and the same post sent again) (12.13)
       if (e && e.status === 401 && !done && await relogin()) { $('f-err').textContent = ''; return save(); }

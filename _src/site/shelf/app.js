@@ -413,6 +413,7 @@ async function startLibrary() {
   S.indexKnown = !!kept; S.indexSrc = kept ? 'store' : '';   // (a new device: the shelf is not known until the server says)
   if (kept) noteLastN();
   S.state = (await store.get('kv', 'state')) || S.state;
+  restorePositions();
   S.cached = new Set(await store.keys('files').catch(() => []));
   S.info = (await store.get('kv', 'paperInfo2').catch(() => null)) || {};   // (2: this engine's lines; an older engine's, kept as paperInfo, are not taken again)
   texted = new Set((await store.keys('texts').catch(() => [])).map(String));
@@ -624,7 +625,10 @@ async function refresh(first) {
 function mergeState(st) {
   for (const [id, v] of Object.entries((st && st.files) || {})) {
     const cur = S.state.files[id];
-    if (!cur || v.at > cur.at) S.state.files[id] = v;
+    if (!cur || v.at > cur.at) {
+      S.state.files[id] = v;
+      if (stateDirty.delete(id)) S.state.pending = [...stateDirty];
+    }
   }
 }
 
@@ -4962,6 +4966,61 @@ async function compareFile(id, start) {
   } catch { if (!gone) area.textContent = '비교할 PDF를 열지 못했습니다. 연결 상태를 확인해 주세요.'; }
 }
 
+// Search the local library without transmitting titles, marked passages or
+// journal details. A multi-word hit must identify a single passage or paper.
+function relatedMatcher() {
+  const fold = value => String(value || '').normalize('NFC').replace(/[\s\u00ad\u200b]/gu,'').toLowerCase();
+  const snippets = new WeakMap(), descriptions = new WeakMap();
+  function contains(text, term) {
+    if (!/\d$/.test(term)) return text.includes(term);
+    for (let at=text.indexOf(term); at>=0; at=text.indexOf(term,at+1)) {
+      if (!/\d/.test(text[at+term.length]) && (!/^\d/.test(term) || at===0 || !/\d/.test(text[at-1]))) return true;
+    }
+    return false;
+  }
+  return (query, files, marks, current) => {
+    const key=fold(query);
+    if (!key) return [];
+    // Never split a spaced case number into independently matching numbers.
+    const parts = [...new Set(query.trim().split(/\s+/).map(fold).filter(Boolean))];
+    const multi = parts.length > 1 && parts.length <= 8 && !/^(?:\d{2}|\d{4})[가-힣]{1,3}\d+$/.test(key);
+    const rank = text => contains(text,key) ? 2 : multi && parts.every(t=>contains(text,t)) ? 1 : 0;
+    const hits = [];
+    for (const f of files) {
+      if (f.id === current) continue;
+      let info=descriptions.get(f);
+      if (!info) {
+        const b=infoOf(f) || {};
+        const meta=[b.journal,b.issue,b.society,b.date].filter(Boolean).join(' · ');
+        info={meta, text:fold(stem(f.name)+' '+meta)};
+        descriptions.set(f,info);
+      }
+      let m=null, score=0;
+      for (const mark of marks.get(f.id) || []) {
+        if (!snippets.has(mark)) snippets.set(mark,fold(mark.text));
+        const n=rank(snippets.get(mark));
+        if (n>score) { m=mark;score=n; }
+        if (score===2) break;
+      }
+      const title=rank(info.text);
+      if (m || title) hits.push({f,m,meta:info.meta,score:score*4+title});
+    }
+    return hits.sort((a,b)=>b.score-a.score).slice(0,6);
+  };
+}
+// All sources share one relevance ordering, even if a slow API finishes last.
+function relatedPapers(pool, view, shelf, current) {
+  const rows=[];
+  const candidates=pool.filter(r=>view.keep(r) && !ppHidden(r) && view.lv(r)===0).sort(view.cmp);
+  for (const r of candidates) {
+    const mine=shelf.get(papers.norm(papers.mainTitle(r.t)));
+    if (mine && mine.id===current) continue;
+    rows.push({r,mine});
+    if (rows.length===8) break;
+  }
+  return rows;
+}
+
 function relatedSheet(text, again = false, passage = null) {
   const rd = S.reader;
   if (!rd) return;
@@ -5002,8 +5061,8 @@ function relatedSheet(text, again = false, passage = null) {
     if (!box.isConnected) { clearTimeout(timer); disconnect(); observer.disconnect(); }
   });
   observer.observe(document.body, { childList: true });
-  const norm = (s) => String(s).replace(/\s/g, '').toLowerCase();
-  const marks = allMarks();
+  const matchLocal = relatedMatcher();
+  let marks;
   async function nearby() {
     const turn = ++seq, q = clean(inp.value);
     ref.replaceChildren(); local.replaceChildren();
@@ -5019,20 +5078,15 @@ function relatedSheet(text, again = false, passage = null) {
         if (rd === S.reader) rd.refPop(target, innerWidth / 2, innerHeight / 2);
       };
     }
-    const key = norm(q), map = await marks, found = [];
-    if (!box.isConnected || turn !== seq || q !== clean(inp.value)) return;
-    for (const f of liveFiles()) {
-      if (f.id === S.readerId) continue;
-      const m = (map.get(f.id) || []).find((x) => norm(x.text).includes(key));
-      if (m || norm(stem(f.name)).includes(key)) found.push({f,m});
-    }
-    if (!found.length) {
-      local.innerHTML = '<p class="cs-wait">다른 논문의 파일명과 이 기기의 표시에서 찾지 못했습니다.</p>';
+    const map = await (marks ||= allMarks());
+    if (!box.isConnected || turn !== seq || q !== clean(inp.value) || rd !== S.reader) return;
+    const hits = matchLocal(q,liveFiles(),map,S.readerId);
+    if (!hits.length) {
+      local.innerHTML = '<p class="cs-wait">다른 논문의 제목·학술지·내 표시에서 일치하는 자료가 없습니다.</p>';
       return;
     }
-    const hits = found.sort((a,b) => !!b.m - !!a.m).slice(0, 6);
-    local.innerHTML = '<h3 class="sec-h">내 책장 · 다른 논문</h3><div class="list law-list">' + hits.map(({f,m}, i) =>
-      `<div class="rel-entry"><button class="lrow pp-row" data-hit="${i}"><b>${esc(stem(f.name))}</b>${m ? `<span>${esc(pageLabel(f.id,m.p))} · 내 표시</span><span class="pp-ab">${paperExcerpt(m.text,q)}</span>` : ''}</button><button class="side-btn" data-side="${i}">비교</button></div>`).join('') + '</div>';
+    local.innerHTML = '<h3 class="sec-h">내 책장 · 다른 논문</h3><div class="list law-list">' + hits.map(({f,m,meta}, i) =>
+      `<div class="rel-entry"><button class="lrow pp-row" data-hit="${i}"><b>${esc(stem(f.name))}</b>${m ? `<span>${esc(pageLabel(f.id,m.p))} · 내 표시</span><span class="pp-ab">${paperExcerpt(m.text,q)}</span>` : meta ? `<span>${esc(meta)}</span>` : ''}</button><button class="side-btn" data-side="${i}">비교</button></div>`).join('') + '</div>';
     local.onclick = (e) => {
       const cmp=e.target.closest('[data-side]');
       if (cmp) { const {f,m}=hits[cmp.dataset.side]; compareFile(f.id,m?.p); return; }
@@ -5041,10 +5095,11 @@ function relatedSheet(text, again = false, passage = null) {
       openFile(f.id, {replace:true, ...(m ? {page:m.p,mark:m.id} : {tab:true})});
     };
   }
-  inp.oninput = () => {
+  inp.oninput = (event) => {
     clearTimeout(timer); disconnect(); seq++; ref.replaceChildren(); results.replaceChildren(); local.replaceChildren();
-    timer = setTimeout(nearby, 180);
+    if (!event?.isComposing) timer = setTimeout(nearby, 180);
   };
+  inp.oncompositionend = () => inp.oninput();
   const search = () => {
     const q = clean(inp.value); if (!q) { inp.focus(); return; }
     inp.blur(); disconnect();
@@ -5055,26 +5110,35 @@ function relatedSheet(text, again = false, passage = null) {
     const list = $('.list', results), status = $('[role=status]', results);
     let active = true;
     function paint() {
-      if (!active || !box.isConnected) return;
-      const pending = v.srcs.some((s) => s.state === 'busy');
-      status.textContent = ppScope(v, new Set()) + (!pending && !rows.length && !feed.pool.recs.length && v.srcs.some(s=>s.state==='ok') ? ' · 검색 결과 없음' : '');
-      const candidates = feed.pool.recs.filter(r => v.keep(r) && !ppHidden(r) && v.lv(r) === 0).sort(v.cmp);
-      for (const r of candidates) {
-        if (rows.length >= 8) break;
-        if (rows.includes(r)) continue;
-        const mine = shelf.get(papers.norm(papers.mainTitle(r.t)));
-        if (mine && mine.id === S.readerId) continue;
-        const i = rows.push(r) - 1;
-        const meta = [r.a.slice(0,3).join('·'),r.journal,r.y].filter(Boolean).join(' · ');
-        list.insertAdjacentHTML('beforeend', `<button class="lrow pp-row" data-rel="${i}"><b>${esc(r.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : r.open ? ' <em class="pp-open">원문 공개</em>' : ''}</b><span>${esc(meta)}</span>${r.ab ? `<span class="pp-ab">${paperExcerpt(r.ab,q)}</span>` : ''}</button>`);
+      if (!active || !box.isConnected || rd !== S.reader || q !== clean(inp.value)) return;
+      const pending = v.srcs.some(s => s.state === 'busy');
+      const top = relatedPapers(feed.pool.recs,v,shelf,S.readerId);
+      status.textContent = ppScope(v,new Set()) + (!pending && !top.length && v.srcs.some(s=>s.state==='ok') ? ' · 다른 일치 논문 없음' : '');
+      if (!pending && v.srcs.some(s=>s.state==='err' && !pfind.refused(s.err))) {
+        const retry=el('button','btn ghost small','다시 시도');
+        retry.type='button'; retry.onclick=search; status.append(' ',retry);
       }
-      if (!pending && !rows.length && feed.pool.recs.length) status.textContent += ' · 다른 일치 논문 없음';
-      list.hidden = !rows.length;
+      // Reuse each paper's own button so keyboard focus and a press in
+      // progress cannot be reassigned to an unrelated result.
+      const keep=new Set();
+      for (const [i,{r,mine}] of top.entries()) {
+        let b=rows.find(item=>item.r===r)?.button;
+        if (!b) { b=el('button','lrow pp-row'); b.type='button'; }
+        const meta=[r.a.slice(0,3).join('·'),r.journal,r.y].filter(Boolean).join(' · ');
+        const body=`<b>${esc(r.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : r.open ? ' <em class="pp-open">원문 공개</em>' : ''}</b><span>${esc(meta)}</span>${r.ab ? `<span class="pp-ab">${paperExcerpt(r.ab,q)}</span>` : ''}`;
+        if (b._summary!==body) { b.innerHTML=body; b._summary=body; }
+        b.dataset.rel=i;
+        if (list.children[i]!==b) list.insertBefore(b,list.children[i] || null);
+        top[i].button=b; keep.add(b);
+      }
+      for (const old of rows) if (!keep.has(old.button)) old.button.remove();
+      rows.splice(0,rows.length,...top);
+      list.hidden=!rows.length;
     }
     disconnect = () => { active = false; feed.hear.delete(paint); };
     list.onclick = (e) => {
       const b = e.target.closest('[data-rel]'); if (!b) return;
-      disconnect(); openPaper(rows[b.dataset.rel], () => { if (S.reader === rd) relatedSheet(q, true, passage); });
+      disconnect(); openPaper(rows[b.dataset.rel].r, () => { if (S.reader === rd) relatedSheet(q, true, passage); });
     };
     v.start(); feed.hear.add(paint); paint();
   };
@@ -6534,21 +6598,60 @@ async function importUndo(undo) {
 }
 
 /* ---------- reading positions ---------- */
-let stateT = null; const stateDirty = new Set();
+let stateT = null, stateUpload = null, stateRevision = 0;
+const stateDirty = new Set();
+function restorePositions() {
+  stateDirty.clear();
+  if (Array.isArray(S.state.pending)) {
+    for (const id of S.state.pending) if (S.state.files[id]?.at) stateDirty.add(id);
+  }
+}
+function keepPositions() {
+  // One IndexedDB record keeps the positions and their unsent IDs together.
+  S.state.pending = [...stateDirty];
+  return store.put('kv', 'state', S.state).catch(() => {
+    toast('이 기기에 읽던 위치를 저장하지 못했습니다', 5000);
+  });
+}
 function savePosition(id, pos, pages, now) {
-  if (!id) return;
+  if (!id || !pos || !Number.isInteger(pos.page) || pos.page < 0) return;
   S.state.files[id] = { page: pos.page, y: pos.y, at: Date.now(), done: pages ? pos.page >= pages - 1 : false };
   if (Number.isInteger(pos.o)) S.state.files[id].o = pos.o;
-  stateDirty.add(id);
-  store.put('kv', 'state', S.state);
+  stateDirty.add(id); stateRevision++;
+  keepPositions();
   clearTimeout(stateT); stateT = setTimeout(pushState, now ? 0 : 1500);
 }
-async function pushState() {
+function pushState() {
+  if (stateUpload) return stateUpload;
   const ids = [...stateDirty]; if (!ids.length || !navigator.onLine) return;
   const files = {}; for (const id of ids) files[id] = S.state.files[id];
-  try { const st = await api.putState(files); for (const id of ids) stateDirty.delete(id); mergeState(st); store.put('kv', 'state', S.state); } catch (e) { /* later */ }
+  const revision = stateRevision;
+  stateUpload = Promise.resolve().then(() => api.putState(files)).then(st => {
+    // A response acknowledges only the exact snapshot sent, even when two
+    // page changes happened inside one clock tick.
+    for (const id of ids) {
+      if (S.state.files[id] === files[id] && st?.files?.[id]?.at >= files[id].at) stateDirty.delete(id);
+    }
+    mergeState(st);
+    return keepPositions();
+  }).catch(() => { /* Still pending on this device. Retry on reconnect or next open. */ })
+    .finally(() => {
+      stateUpload = null;
+      if (revision !== stateRevision && stateDirty.size) {
+        clearTimeout(stateT); stateT = setTimeout(pushState, 120);
+      }
+    });
+  return stateUpload;
 }
-window.addEventListener('pagehide', () => { if (S.reader) savePosition(S.readerId, S.reader.place(), S.reader.N, true); });
+function saveBeforeSleep() {
+  const rd = S.reader;
+  if (!rd || rd.dead || !rd.N) return;
+  const pos = rd.place(), old = S.state.files[S.readerId];
+  if (old && old.page === pos.page && old.y === pos.y && old.o === pos.o) return;
+  savePosition(S.readerId, pos, rd.N, true);
+}
+window.addEventListener('pagehide', saveBeforeSleep);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveBeforeSleep(); });
 
 /* ---------- fetch new files ahead (so they open at once, also offline) ---------- */
 let prefetching = false;

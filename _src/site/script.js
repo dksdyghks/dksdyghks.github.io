@@ -40,7 +40,11 @@
     window.addEventListener('load', function () {
       var c = navigator.connection;
       if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
-      setTimeout(function () { (window.requestIdleCallback || setTimeout)(warm); }, 4000);
+      setTimeout(function () {
+        (window.requestIdleCallback || setTimeout)(function () {
+          if (!document.hidden && window.scrollY < window.innerHeight) warm();
+        });
+      }, 4000);
     });
   })();
   var onSite = /(^|\.)0128\.kr$|github\.io$/.test(location.hostname);
@@ -576,18 +580,18 @@
     }
   })();
 
-  // (the snow and the glint on the photo under a resting mouse or a tap: taken out, 12.11, the owner's word)
-
   // Snow on the page (12.11, the owner: "seen, never in the way"; the Korean page too, the same day): a light fall over the whole page, in three depths,
   // the far flakes small, slow and faint, the near ones larger and rarer; a slow wind that comes and goes; a scroll moves the
   // near flakes more than the far, as depth does. White over the night of the hero and the foot; on a light page, a pale
   // blue-grey over the paper. It falls behind the page's words (over the hero's forest, under its name), so no flake ever sits
   // on a line as a stray point. Not drawn for a visitor who asks for less motion, nor while the tab is hidden
-  (function () {
-    if (calm || !views.en || !views.ko || !window.requestAnimationFrame) return;
+  (function snow() {
+    if (!views.en || !views.ko || !window.requestAnimationFrame) return;
+    var motion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
     var cv = document.createElement('canvas'); cv.className = 'page-snow'; cv.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(cv);
     var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = 1, flakes = [], run = false, last = 0, t = 0, sy = window.scrollY;
+    if (!ctx) return;
+    document.body.appendChild(cv);
     // (a flake is a soft round of light, bright at its heart and gone at its edge: one drawn once, in white and in the pale
     // blue-grey of a light page, and set at each flake's size)
     function sprite(rgb) {
@@ -595,7 +599,7 @@
       r.addColorStop(0, 'rgba(' + rgb + ',1)'); r.addColorStop(0.35, 'rgba(' + rgb + ',0.85)'); r.addColorStop(1, 'rgba(' + rgb + ',0)');
       g.fillStyle = r; g.fillRect(0, 0, 32, 32); return c;
     }
-    var WHITE = sprite('255,255,255'), PALE = sprite('140,160,190');
+    var WHITE, PALE;
     var dk = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : { matches: true };
     var nights = [document.getElementById('intro'), document.getElementById('en-intro'), views.ko.querySelector('.foot'), views.en.querySelector('.foot')].filter(Boolean);
     function isDark() { var th = root.getAttribute('data-theme'); return th ? th === 'dark' : dk.matches; }
@@ -605,14 +609,15 @@
                a: 0.55 + z * 0.4, p: Math.random() * 6.283, s: 0.5 + Math.random() * 0.9 };
     }
     function size() {
-      W = window.innerWidth; H = window.innerHeight; dpr = Math.min(1.25, window.devicePixelRatio || 1);
+      var scale = Math.min(1.25, window.devicePixelRatio || 1);
+      if (!run || (W === window.innerWidth && H === window.innerHeight && dpr === scale)) return;
+      W = window.innerWidth; H = window.innerHeight; dpr = scale;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
       var n = Math.round(Math.max(52, Math.min(180, W * H / 7600)));
       while (flakes.length < n) flakes.push(mk(true));
       flakes.length = n;
     }
-    // (where the night bands stand on the screen is measured again only when the page has scrolled, been resized or changed
-    // its layout, not at every frame)
+    // Store document coordinates. Scrolling the page needs only its new offset.
     var portrait, bands = null, stale = function () { bands = null; };
     var frameId;
     function frame(now) {
@@ -621,11 +626,12 @@
       var dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now; t += dt;
       var darkPaper = isDark();
       var wind = Math.sin(t * 0.07) * 9 + Math.sin(t * 0.023 + 1) * 6;
-      var dy = window.scrollY - sy; sy = window.scrollY; if (dy) bands = null; if (Math.abs(dy) > 400) dy = 0;
+      var y = window.scrollY, dy = y - sy; sy = y; if (Math.abs(dy) > 400) dy = 0;
       if (!bands) {
-        bands = nights.map(function (n) { var r = n.getBoundingClientRect(); return [r.top, r.bottom]; });
+        bands = nights.map(function (n) { var r = n.getBoundingClientRect(); return [r.top + y, r.bottom + y]; });
         var photo = (views.en.hidden ? views.ko : views.en).querySelector('.photo');
-        portrait = photo && photo.getBoundingClientRect();
+        var box = photo && photo.getBoundingClientRect();
+        portrait = box && { left: box.left, right: box.right, top: box.top + y, bottom: box.bottom + y };
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
@@ -635,9 +641,12 @@
         f.x += (wind * (0.5 + f.z) + Math.sin(t * f.s + f.p) * 10 * (0.4 + f.z)) * dt;
         if (f.y > H + 8) { f.y = -8; f.x = Math.random() * W; } else if (f.y < -12) { f.y = H + 6; f.x = Math.random() * W; }
         if (f.x > W + 8) f.x = -8; else if (f.x < -8) f.x = W + 8;
-        var night = bands.some(function (b) { return f.y > b[0] && f.y < b[1]; });
+        var py = f.y + y, night = false;
+        for (var k = 0; k < bands.length; k++) {
+          if (py > bands[k][0] && py < bands[k][1]) { night = true; break; }
+        }
         if (!night && f.z > 0.58) continue;
-        if (portrait && f.x > portrait.left - 3 && f.x < portrait.right + 3 && f.y > portrait.top - 3 && f.y < portrait.bottom + 3) continue;
+        if (portrait && f.x > portrait.left - 3 && f.x < portrait.right + 3 && py > portrait.top - 3 && py < portrait.bottom + 3) continue;
         var d = f.r * 2.6;
         ctx.globalAlpha = night ? f.a : f.a * 0.42;
         ctx.drawImage(night || darkPaper ? WHITE : PALE, f.x - d / 2, f.y - d / 2, d, d);
@@ -646,11 +655,15 @@
       frameId = requestAnimationFrame(frame);
     }
     function toggle() {
-      var on = (!views.en.hidden || !views.ko.hidden) && document.visibilityState !== 'hidden';
+      var on = (!views.en.hidden || !views.ko.hidden) && document.visibilityState !== 'hidden' && !(motion && motion.matches);
       cv.style.display = on ? '' : 'none';
-      if (on && !run) { run = true; last = 0; sy = window.scrollY; bands = null; frameId = requestAnimationFrame(frame); } else if (!on) { run = false; cancelAnimationFrame(frameId); }
+      if (on && !run) {
+        if (!WHITE) { WHITE = sprite('255,255,255'); PALE = sprite('140,160,190'); }
+        run = true; size(); last = 0; sy = window.scrollY; bands = null; frameId = requestAnimationFrame(frame);
+      } else if (!on) { run = false; cancelAnimationFrame(frameId); }
     }
-    size(); window.addEventListener('resize', function () { size(); stale(); });
+    window.addEventListener('resize', function () { size(); stale(); });
+    if (motion && motion.addEventListener) motion.addEventListener('change', toggle);
     document.addEventListener('visibilitychange', toggle);
     if (window.MutationObserver) {
       [views.en, views.ko].forEach(function (v) { new MutationObserver(function () { stale(); toggle(); }).observe(v, { attributes: true, attributeFilter: ['hidden'] }); });
@@ -658,7 +671,6 @@
     fitq.after(stale);  // (lines fitted)
     if (window.ResizeObserver) { var bro = new ResizeObserver(stale); [document.body].concat(nights).forEach(function (n) { bro.observe(n); }); }
     if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', stale);
-    window.addEventListener('scroll', stale, { passive: true });
     if (window.visualViewport) window.visualViewport.addEventListener('resize', stale);
     toggle();
   })();
@@ -1541,19 +1553,46 @@
   // The sharp hero (12.11): on a sharp wide screen the 2000 px cut paints first, and the 3200 px one is fetched behind it,
   // after the page has loaded, then swapped in (the same photo, so the swap only sharpens it). The AVIF where the browser
   // reads it, the JPEG otherwise.
-  (function () {
-    var cs = getComputedStyle(root), j = cs.getPropertyValue('--hero-x').trim().replace(/^["']|["']$/g, ''),
-      a = cs.getPropertyValue('--hero-xa').trim().replace(/^["']|["']$/g, '');
-    if (!j) return;
-    var avif = window.CSS && CSS.supports && CSS.supports('background-image', 'image-set(url("a.avif") type("image/avif"))');
+  (function sharpenHero() {
+    var observer, started = false, near = false, net = navigator.connection;
+    function limited() { return net && (net.saveData || /2g/.test(net.effectiveType || '')); }
+    if (limited()) return;
+    var wide = window.matchMedia && matchMedia('(min-width: 761px) and (min-resolution: 1.5dppx), (min-width: 761px) and (-webkit-min-device-pixel-ratio: 1.5)');
     function get(src, cls, next) {
       var im = new Image();
+      im.fetchPriority = 'low'; im.decoding = 'async';
       im.onload = function () { (im.decode ? im.decode() : Promise.resolve()).catch(function () {}).then(function () { root.classList.add(cls); }); };
       im.onerror = next || null;
       im.src = src;
     }
-    function go() { if (avif && a) get(a, 'hero-xa', function () { get(j, 'hero-x'); }); else get(j, 'hero-x'); }
-    if (document.readyState === 'complete') setTimeout(go, 0); else addEventListener('load', go, { once: true });
+    function go() {
+      if (started || !near || document.hidden || limited() || (wide && !wide.matches)) return;
+      var cs = getComputedStyle(root), j = cs.getPropertyValue('--hero-x').trim().replace(/^["']|["']$/g, ''),
+        a = cs.getPropertyValue('--hero-xa').trim().replace(/^["']|["']$/g, '');
+      if (!j) return;
+      started = true;
+      if (observer) observer.disconnect();
+      document.removeEventListener('visibilitychange', go);
+      if (wide && wide.removeEventListener) wide.removeEventListener('change', go);
+      if (a && window.CSS && CSS.supports && CSS.supports('background-image', 'image-set(url("a.avif") type("image/avif"))')) {
+        get(a, 'hero-xa', function () { if (!limited()) get(j, 'hero-x'); });
+      } else get(j, 'hero-x');
+    }
+    function watch() {
+      document.addEventListener('visibilitychange', go);
+      if (wide && wide.addEventListener) wide.addEventListener('change', go);
+      if (!window.IntersectionObserver) { near = true; go(); return; }
+      var visible = new Set();
+      observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting && entry.boundingClientRect.width) visible.add(entry.target);
+          else visible.delete(entry.target);
+        });
+        near = visible.size > 0; go();
+      }, { rootMargin: '120px 0px' });
+      document.querySelectorAll('.hero').forEach(function (el) { observer.observe(el); });
+    }
+    if (document.readyState === 'complete') setTimeout(watch, 0); else addEventListener('load', watch, { once: true });
   })();
 })();
 

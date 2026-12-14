@@ -1,0 +1,99 @@
+// Run the actual editor, storage and navigation handlers from source and the shipped build.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
+function storage(){
+  const store=new Map();
+  return {getItem:k=>store.get(k)??null,removeItem:k=>store.delete(k),setItem(k,v){if(this.full)throw Error('quota');store.set(k,v)}};
+}
+const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
+for (const path of ['site/log','../log']) {
+  const js=readFileSync(new URL(path+'/log.js',import.meta.url),'utf8');
+  function section(a,b){const i=js.indexOf(a),j=js.indexOf(b,i+1);assert.ok(i>=0&&j>i,a);return js.slice(i,j)}
+  const run=(env,body,ret)=>new Function(...Object.keys(env),body+'\nreturn {'+ret+'}')(...Object.values(env));
+  const drafts=section('const DRAFT_TTL','const TP_SZ');
+  test(path+' private draft migration preserves last good copy on quota failure',()=>{
+    const window={sessionStorage:storage(),localStorage:storage()};
+    const d=run({window},drafts,'draftRead,draftWrite,draftDrop');
+    const saved=Date.now(),first={saved,body:'first',private:false},second={saved,body:'second',private:true};
+    assert.ok(d.draftWrite('',first));window.sessionStorage.full=true;
+    assert.equal(d.draftWrite('',second),false);assert.deepEqual(d.draftRead(''),first);
+    window.sessionStorage.full=false;assert.ok(d.draftWrite('',second));
+    assert.equal(window.localStorage.getItem('log:draft:new'),null);assert.deepEqual(d.draftRead(''),second);
+    d.draftDrop('');assert.equal(d.draftRead(''),null);
+  });
+  function cache(){
+    const request=deferred(),sessionStorage=storage(),window={};
+    const f=run({window,call:()=>request.promise,sessionStorage},
+      "let token='owner',owner=true,ownerExp=0,posts=[],noteUnread=0,listSequence=0;"+
+      section('function setToken','async function call')+section('const seen =','const saveData'),
+      'setToken,keepPost,keptPost,fetchPost,dropPost,expire(){ownerExp=1}');
+    return {...f,request,sessionStorage};
+  }
+  test(path+' prefetch cannot overwrite a fresh save or restore a deleted article',async()=>{
+    for(const removing of [false,true]){
+      const f=cache(),id='papertest1',pending=f.fetchPost(id);
+      assert.equal(pending,f.fetchPost(id));const updated={id,title:'new'};
+      if(removing)f.dropPost(id);else f.keepPost(updated);
+      f.request.resolve({post:{id,title:'old'}});
+      if(removing){await assert.rejects(pending,{obsolete:true});assert.equal(f.keptPost(id),null)}
+      else {assert.deepEqual(await pending,updated);assert.deepEqual(f.keptPost(id),updated)}
+    }
+  });
+  test(path+' private post cannot leak through a late response or an expired session',async()=>{
+    const f=cache(),id='papertest2',post={id,private:true},pending=f.fetchPost(id);
+    f.setToken(null);f.request.resolve({post});await assert.rejects(pending,{obsolete:true});assert.equal(f.keptPost(id),null);
+    f.setToken('new');f.keepPost(post);assert.equal(f.sessionStorage.getItem('log:p:'+id),null);
+    f.expire();assert.equal(f.keptPost(id),null);assert.throws(()=>f.keepPost(post),{status:404});
+  });
+  function editor(){
+    const sent=[],window={sessionStorage:storage(),localStorage:storage()}, fields={},
+      state={body:'original',closed:0,errors:0},$=key=>fields[key]??={};
+    $('f-title').value='제목';$('f-date').value='2026-12-01';$('f-cat').value='강의';$('f-priv').checked=false;
+    $('f-save').addEventListener=(_,f)=>state.save=f;
+    const call=(url,{body,timeout})=>{const d=deferred();sent.push({url,body,timeout,...d});return d.promise};
+    const code=js.slice(js.lastIndexOf("$('f-save').addEventListener",js.indexOf('async function save()'))).split(/if\s*\(incoming\)/)[0];
+    const env={window,$,call,state,fail(){state.errors++},go(){},toast(){},keepPost(){},placeEntry(){},plainPost(p){return p},keepListO(){},loadList:async()=>false};
+    const f=run(env,drafts+`
+      let did='',settled=true,done=false,saveT=0,saving=false;
+      const id='abcdefghij',researchKey='',isNew=true,ups=new Set(),ed={querySelector:()=>null},base={};
+      const s={close(){state.closed++}},text=()=>state.body,curCover=()=>'';
+      const snap=()=>({date:$('f-date').value,title:$('f-title').value,cat:$('f-cat').value,body:text(),private:$('f-priv').checked,cover:'',saved:Date.now()});
+      const keep=()=>draftWrite(did,snap());
+    `+code,'draftRead');
+    return {...f,sent,state,$};
+  }
+  test(path+' continued editing during save stays recoverable and retries use the same id',async()=>{
+    const {state,sent,$,draftRead}=editor();
+    const p=state.save();state.body='more';await state.save();
+    assert.equal(sent.length,1);assert.equal(sent[0].body.body,'original');
+    sent[0].resolve({post:{},entry:{}});await p;
+    assert.equal(state.closed,0);assert.equal($('f-save').disabled,false);
+    assert.equal(draftRead('abcdefghij').body,'more');assert.equal(draftRead(''),null);
+    const q=state.save();assert.equal(sent[1].url,sent[0].url);assert.equal(sent[1].body.body,'more');
+    sent[1].resolve({post:{},entry:{}});await q;
+    assert.equal(state.closed,1);assert.equal(draftRead('abcdefghij'),null);assert.equal(state.errors,0);
+  });
+  test(path+' failed save retains the latest body and re-enables saving',async()=>{
+    const {state,sent,$,draftRead}=editor();
+    const p=state.save();state.body='new';sent[0].reject(Error('offline'));await p;
+    assert.equal(state.closed,0);assert.equal(state.errors,1);assert.equal($('f-save').disabled,false);
+    assert.equal(draftRead('').body,'new');assert.ok(sent[0].timeout>0);
+  });
+  test(path+' reading position follows an edited article, stops on manual scroll and skips private pages',()=>{
+    const listeners={},sessionStorage=storage(),children=['one','the target','three'].map((textContent,n)=>({
+      textContent,top:100*n,getBoundingClientRect(){return {top:this.top,height:100}}
+    })),body={children,isConnected:true,addEventListener(k,v){listeners[k]=v},removeEventListener(k){delete listeners[k]}};
+    let button,scrolls=[],raf;
+    const env={sessionStorage,shownId:'test',bar:{offsetHeight:48},window:{scrollBy(x,y){scrolls.push(y)}},
+      app:{querySelector:k=>k==='.a-body'?body:{appendChild(b){button=b}}},document:{createElement:()=>({remove(){}})},
+      addEventListener(k,v){listeners[k]=v},removeEventListener(k){delete listeners[k]},requestAnimationFrame(f){raf=f;return 1},cancelAnimationFrame(){raf=null}};
+    const f=run(env,section('function spotKey','function saveSpot'),'spotAt,setupReading');
+    const saved={...f.spotAt(body,140),fraction:0.5};assert.equal(saved.index,1);assert.ok(!JSON.stringify(saved).includes('the target'));
+    sessionStorage.setItem('log:spot:test',JSON.stringify(saved));children.unshift({textContent:'new'});children[2].top=200;
+    f.setupReading({id:'test',private:true});assert.equal(button,undefined);
+    f.setupReading({id:'test'});button.onclick();assert.deepEqual(scrolls,[180]);
+    children[2].top=300;listeners.load();raf();assert.deepEqual(scrolls,[180,280]);
+    listeners.wheel();assert.equal(listeners.load,undefined);
+  });
+}

@@ -1,0 +1,49 @@
+// Exercise both service workers against each release's actual HTML and module graph.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {readFileSync,existsSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+for(const room of ['1502','0608']){
+  const html=read(room+'/index.html'),base='https://reader.test/'+room+'/',v=html.match(/data-v="(\w+)"/)[1];
+  function setup(version){
+    const listeners={},stores=new Map();
+    const self={location:new URL(base+'sw.js?v='+version),addEventListener(t,fn){listeners[t]=fn},skipWaiting(){}};
+    let offline=false;
+    async function fetch(input){
+      if(offline)throw Error('offline');
+      let p=new URL(input).pathname.slice(1);if(p.endsWith('/'))p+='index.html';
+      assert.ok(existsSync(new URL('../'+p,import.meta.url)),p);
+      return {ok:true,p,clone(){return this},text:async()=>html};
+    }
+    const caches={keys:async()=>[...stores.keys()],has:async name=>stores.has(name),async open(name){
+      if(!stores.has(name))stores.set(name,new Map());
+      const cache=stores.get(name);return {put:async (u,r)=>cache.set(u,r),match:async u=>cache.get(u.url||u)};
+    }};
+    new Function('self','fetch','caches','setTimeout',read(room+'/sw.js'))(self,fetch,caches,()=>{});
+    return {
+      async install(){let wait;listeners.install({waitUntil(p){wait=p}});assert.ok(wait);await wait;offline=true},
+      async open(url,mode='cors'){
+        let reply;listeners.fetch({request:{url,method:'GET',mode},respondWith(p){reply=p}});return reply;
+      }
+    };
+  }
+  test(room+' refuses a different page version during install',async()=>{
+    await assert.rejects(setup('wrong').install(),/another version/);
+  });
+  test(room+' offline restart covers every stamped module, PDF engine and split cache version',async()=>{
+    const sw=setup(v);await sw.install();
+    assert.equal((await sw.open(base,'navigate')).p,room+'/index.html');
+    const visited=new Set();
+    async function visit(url){
+      if(visited.has(url))return;visited.add(url);
+      const p=new URL(url).pathname.slice(1);
+      assert.equal((await sw.open(url))?.p,p,url);
+      const js=read(p);
+      for(const [,spec] of js.matchAll(/['"](\.\/[\w-]+\.js\?v=[a-z0-9]+)['"]/gi))await visit(new URL(spec,url).href);
+    }
+    await visit(base+'app.js?v='+v);
+    assert.ok(visited.has(base+'reader.js?v='+v));assert.ok(visited.size>10);
+    for(const lib of ['pdf.min.js','pdf.worker.min.js'])assert.ok((await sw.open(base+'vendor/pdfjs-4.10.38/'+lib))?.ok);
+    assert.equal((await sw.open(base+'reader.js?v=missing')).ok,false);
+  });
+}
