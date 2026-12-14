@@ -1989,7 +1989,7 @@ function ppRow(r, shelf, jOf, kind) {
   // (KCI 등재 · 등재후보 only where an answer said so of the journal: a bare 'KCI' would read as that standing, and it only
   // meant that KCI's record had come back)
   const grade = art ? pfind.gradeOf(r) : '', mag = art && pfind.venue(r) === 1;
-  const badges = `${grade ? ` <em class="pp-kcib">${esc(grade)}</em>` : ''}${mag ? ' <em class="pp-mag">잡지</em>' : ''}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${r.open ? ' <em class="pp-open">원문 공개</em>' : ''}${r.c ? ` <em class="pp-cited">피인용 ${r.c}</em>` : ''}`;
+  const badges = `${grade ? ` <em class="pp-kcib">${esc(grade)}</em>` : ''}${mag ? ' <em class="pp-mag">잡지</em>' : ''}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${r.c ? ` <em class="pp-cited">피인용 ${r.c}</em>` : ''}`;
   const ab = r.ab ? `<span class="pp-ab">${paperExcerpt(r.ab, S.pq)}</span>` : '';
   // (즐겨찾기 beside the row, worked out here: a row drawn again — repaint — keeps it as it stands)
   const fx = favX(r), fk = favOf(fx), key = fk || favKey(fx);
@@ -2726,7 +2726,7 @@ function kciRow(x, shelf, opts = {}) {
   const j = kciJn(x), iss = kciIssue(x), when = kciWhen(x), who = kciWho(x), cites = x.c || 0;
   const jn = opts.jtap && j ? `<i class="pp-jn" role="link" tabindex="0" data-jn="${esc(j)}" data-jp="${esc(kciPub(x))}">${esc(j)}</i>` : esc(j);
   const meta = [who ? esc(who) : '', j ? `${jn}${iss ? ' ' + esc(iss) : ''}` : esc(iss), when ? esc(when) : ''].filter(Boolean).join(' · ');
-  const badges = `${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${x.open ? ' <em class="pp-open">원문 공개</em>' : ''}${cites ? ` <em class="pp-cited">피인용 ${cites}</em>` : ''}`;
+  const badges = `${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${cites ? ` <em class="pp-cited">피인용 ${cites}</em>` : ''}`;
   const ab = opts.snip && x.ab ? `<span class="pp-ab">${esc(x.ab.length > 118 ? x.ab.slice(0, 117) + '…' : x.ab)}</span>` : '';
   // (관심 없음: an eye shut — set aside, not deleted; ✕ means 닫기 everywhere else)
   const xBtn = opts.x ? `<button type="button" class="kci-x" data-kci-x="${esc(x.id)}" aria-label="관심 없음 · 숨기기" title="관심 없음 · 숨기기">${I.eyeOff}</button>` : '';
@@ -3001,14 +3001,23 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
 // Issue imports without orte-open-yn are unknown. Use only an exact match
 // from the official catalogue, the KCI API, or this session's detail lookup.
 const confirmedKci=new Set();
+// A verified preview is more specific than a stale open flag. Only
+// the same article's verified download can supersede it in the catalogue.
+const accessDate=value=>/^\d{4}-\d\d-\d\d$/.test(value)?value:'';
+function kciPreview(id) {
+  const preview=accessDate(publicLinks.kciPreview?.[id]);
+  return !!preview && preview>=accessDate(publicLinks.kci?.[id]);
+}
 function kciAvailable(x) {
   const id=paperArt(x);
-  return !!id && (x.open===true || confirmedKci.has(id) || /^\d{4}-\d\d-\d\d$/.test(publicLinks.kci?.[id]));
+  return !!id && !kciPreview(id) && (x.open===true || confirmedKci.has(id) || !!accessDate(publicLinks.kci?.[id]));
 }
 function kciRoute(id,open) {
   if (!id) return;
-  return {type:'kci',open,label:open?'KCI 공개 원문 · 원문 내려받기':'KCI에서 원문 제공 여부 확인',
-    url:kciRecordUrl(id)+'#:~:text='+encodeURIComponent('KCI 원문 내려받기')};
+  const preview=!open && kciPreview(id);
+  const text=open?'KCI 원문 내려받기':preview?'KCI 원문 미리보기':'';
+  return {type:'kci',open,preview,label:open?'KCI 공개 원문 · 원문 내려받기':preview?text:'KCI에서 원문 제공 여부 확인',
+    url:kciRecordUrl(id)+(text?'#:~:text='+encodeURIComponent(text):'')};
 }
 function quickRoute(x,route) {
   if (kciAvailable(x)) return kciRoute(paperArt(x),true);
@@ -3020,8 +3029,9 @@ function refreshShortcuts(id) {
     const d=slot.dataset;
     if (id && d.article!==id) continue;
     const x={id:d.article,j:d.journal,p:d.pub,open:d.opened==='1'};
-    const target=quickRoute(x,publisherRoute(x));
+    const route=publisherRoute(x),target=quickRoute(x,route);
     if (target) slot.innerHTML=sourceButton(target);
+    else if (route?.type==='search' && d.searchTitle) slot.innerHTML=societySearch(route,d.searchTitle);
   }
 }
 function paperLinks() {
@@ -3035,22 +3045,26 @@ function paperLinks() {
     }).catch(()=>{linkTime=Date.now()-3540000;});
 }
 function sourceButton(route) {
-  const label=route.type==='pdf'?'PDF':route.type==='issue'?'권호 PDF':route.format==='hwp'?'HWP':route.format==='pdf'?'학회 PDF':route.type==='article'?'학회 상세':route.open?'KCI 원문':'KCI 확인';
+  const label=route.type==='pdf'?'PDF':route.type==='issue'?'권호 PDF':route.format==='hwp'?'학회 HWP':route.format==='pdf'?'학회 PDF':route.type==='article'?'학회 상세':route.open?'KCI 원문':route.preview?'KCI 미리보기':'KCI 확인';
   return `<a href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer" title="${esc(route.label)}" aria-label="${esc(route.label)}">${label}</a>`;
+}
+function societySearch(route,title) {
+  return `<a href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer" aria-label="제목 복사 · ${esc(route.label)}" title="제목 복사 · ${esc(route.label)}" data-find-title="${esc(title)}">학회 검색</a>`;
 }
 function paperShortcut(x,mine) {
   if (mine) return `<button class="pp-direct" type="button" data-open="${esc(mine.id)}" aria-label="내 책장 파일 열기">열기</button>`;
   const id=paperArt(x), j=kciJn(x), route=publisherRoute(x);
   if (!route && !id) return '';
   const target=quickRoute(x,route);
-  const find=!target && route?.type==='search' && x.t ? `<a href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer" aria-label="제목 복사 · ${esc(route.label)}" title="제목 복사 · ${esc(route.label)}" data-find-title="${esc(papers.mainTitle(x.t))}">학회 검색</a>` : '';
-  return `<span class="pp-direct" data-opened="${x.open?'1':''}" data-article="${id}" data-journal="${esc(j)}" data-pub="${esc(kciPub(x))}">${target?sourceButton(target):find}</span>`;
+  const title=route?.type==='search' && x.t ? papers.mainTitle(x.t) : '';
+  const find=!target && title ? societySearch(route,title) : '';
+  return `<span class="pp-direct" data-opened="${x.open===true?'1':''}" data-article="${id}" data-journal="${esc(j)}" data-pub="${esc(kciPub(x))}"${title?' data-search-title="'+esc(title)+'"':''}>${target?sourceButton(target):find}</span>`;
 }
 function societyButton(x) {
   const route=publisherRoute(x);
   if (!route) return '';
-  const search=route.type==='search';
-  return `<a class="btn ghost small" href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer"${search?' data-title-copy':''}>${search?'제목 복사 · ':''}${esc(route.label)}</a>`;
+  const search=route.type==='search',primary=!search && !kciAvailable(x);
+  return `<a class="btn ${primary?'':'ghost '}small" href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer"${search?' data-title-copy':''}>${search?'제목 복사 · ':''}${esc(route.label)}</a>`;
 }
 function paperFileError(file,id,head) {
   const named=kci.artiIdOf((file.name || '').replace(/kci_fi/i,'KCI_FI'));
@@ -3063,13 +3077,13 @@ function paperActions(box,x,mine) {
   const id=paperArt(x), putBtn=$('.cs-put input',box);
   const live=()=>box.isConnected && at.isConnected;
   let ready=false;
-  const available=route=>kciAvailable(x) || route?.type==='pdf' || route?.type==='issue' || route?.format==='pdf';
+  const available=route=>kciAvailable(x) || route?.type==='pdf' || route?.type==='issue' || route?.format==='pdf' || route?.format==='hwp';
   const showSource=()=>{
     const route=publisherRoute(x),open=kciAvailable(x);
     const entry=kciRoute(id,open);
-    if (entry && kciAt.dataset.kciAvailability!==String(open)) {
-      kciAt.dataset.kciAvailability=String(open);
-      kciAt.innerHTML=`<a class="btn ${open?'':'ghost '}small" href="${safeHref(entry.url)}" target="_blank" rel="noopener noreferrer">${open?'KCI 공개 원문':'KCI 확인'}</a>`;
+    if (entry && kciAt.dataset.kciAvailability!==entry.url) {
+      kciAt.dataset.kciAvailability=entry.url;
+      kciAt.innerHTML=`<a class="btn ${open?'':'ghost '}small" href="${safeHref(entry.url)}" target="_blank" rel="noopener noreferrer">${open?'KCI 공개 원문':entry.preview?'KCI 미리보기':'KCI 확인'}</a>`;
     }
     if ((open && !ready) || (available(route) && status.textContent?.startsWith('자동으로'))) status.textContent='';
     source.innerHTML=societyButton(x);
@@ -3078,7 +3092,8 @@ function paperActions(box,x,mine) {
     hint.textContent=open?(mine?'':'KCI에서 ‘원문 내려받기’를 누른 뒤, 받은 PDF를 선택하세요.'):
       route?.type==='issue'?`한 권 전체가 내려받아집니다.${first}`:
       route?.type==='search'?'발행처에서 제목으로 찾아보세요. 최신호는 늦게 올라올 수 있습니다.':
-      route?.format==='hwp'?'학회 원문은 HWP입니다. PDF로 저장한 후 책장에 넣을 수 있습니다.':'';
+      route?.format==='hwp'?'학회 원문은 HWP입니다. PDF로 저장한 후 책장에 넣을 수 있습니다.':
+      route?.format==='pdf'?'학회 페이지에서 첨부 PDF를 내려받으세요.':'';
     hint.hidden=!hint.textContent;
   };
   showSource();
@@ -3108,7 +3123,7 @@ function paperActions(box,x,mine) {
     finally {busy=false;}
   };
   const updateKci=r=>{
-    if (!live() || !r?.open || !id || (r.id && r.id!==id)) return;
+    if (!live() || r?.open!==true || !id || kciPreview(id) || (r.id && r.id!==id)) return;
     x.open=true;
     if (!confirmedKci.has(id)) {
       confirmedKci.add(id);
@@ -4916,7 +4931,7 @@ function aboutSec(box, no) {
         const who = (r.a || []).length > 3 ? r.a.slice(0, 3).join('·') + ' 외' : (r.a || []).join('·');
         const iss = kciIssue({ journal: r.journal, v: r.v, i: r.i }), when = kciWhen({ y: r.y, m: r.m });
         const meta = [who, [r.journal, iss].filter(Boolean).join(' '), when].filter(Boolean).map(esc).join(' · ');
-        return `<button type="button" class="lrow pp-row" data-about="${i}"${f ? ` data-about-file="${f.id}"` : ''}><b>${esc(r.t)}${f ? ' <em class="pp-mine">내 책장</em>' : ''}${r.open ? ' <em class="pp-open">원문 공개</em>' : ''}</b><span>${meta}</span></button>`;
+        return `<button type="button" class="lrow pp-row" data-about="${i}"${f ? ` data-about-file="${f.id}"` : ''}><b>${esc(r.t)}${f ? ' <em class="pp-mine">내 책장</em>' : ''}${kciAvailable(r) ? ' <em class="pp-open">KCI 원문</em>' : ''}</b><span>${meta}</span></button>`;
       }).join('');
       if (rows.length > shown.length) setText($('.cs-about-more', sec), `논문 찾기에서 ‘${no}’ 더 보기 · ${rows.length}편 ›`);
       const nt = failed===4 ? '자료원에 연결하지 못했습니다. 아래에서 다시 검색할 수 있습니다.' :
@@ -5949,7 +5964,7 @@ function relatedSheet(text, again = false, passage = null) {
         let b=rows.find(item=>item.r===r)?.button;
         if (!b) { b=el('button','lrow pp-row'); b.type='button'; }
         const meta=[r.a.slice(0,3).join('·'),r.journal,r.y].filter(Boolean).join(' · ');
-        const body=`<b>${esc(r.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : r.open ? ' <em class="pp-open">원문 공개</em>' : ''}</b><span>${esc(meta)}</span>${r.ab ? `<span class="pp-ab">${paperExcerpt(r.ab,q)}</span>` : ''}`;
+        const body=`<b>${esc(r.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : kciAvailable(r) ? ' <em class="pp-open">KCI 원문</em>' : ''}</b><span>${esc(meta)}</span>${r.ab ? `<span class="pp-ab">${paperExcerpt(r.ab,q)}</span>` : ''}`;
         if (b._summary!==body) { b.innerHTML=body; b._summary=body; }
         b.dataset.rel=i;
         if (list.children[i]!==b) list.insertBefore(b,list.children[i] || null);

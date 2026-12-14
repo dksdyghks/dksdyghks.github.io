@@ -278,12 +278,54 @@ class IssueLinks(HTMLParser):
                     if title and art in self.rows and title==normal(self.rows[art]['t']):
                         self.found.add(art)
 
+# A PDF icon in an issue must not override a preview shown on the paper
+# itself. Revisit a few article pages at a time, including delayed releases.
+def article_access(row,get):
+    art=row['id']
+    if not re.fullmatch(r'ART\d{9}',art): return
+    url='https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId='+art
+    html=get(url,1000000).decode('utf-8','replace')
+    html=re.sub(r'<!--.*?-->|<(script|style|template)\b[^>]*>.*?</\1\s*>','',html,flags=re.I|re.S)
+    title=re.search(r'<title\b[^>]*>(.*?)</title>',html,re.I|re.S)
+    if not title or not normal(row['t']) or normal(plain(title[1]))!=normal(row['t']): return
+    labels={normal(plain(t)) for _,t in re.findall(r'<(a|button|li)\b[^>]*>(.*?)</\1\s*>',html,re.I|re.S)}
+    full=normal('KCI 원문 내려받기') in labels
+    preview=normal('KCI 원문 미리보기') in labels
+    if full!=preview: return 'full' if full else 'preview'
+
+def refresh_details(rows,data,conflicts,day,get,start):
+    preview=data.setdefault('kciPreview',{})
+    direct=data['kci']
+    checked=data.setdefault('kciDetailChecked',{})
+    due=[]
+    for art,row in rows.items():
+        # Recheck these publishers by article, never infer a whole journal's access.
+        society=(row.get('j'),row.get('p')) in (('공법연구','한국공법학회'),('헌법학연구','한국헌법학회'))
+        if not (society or art in preview or art in conflicts): continue
+        last=max(checked.get(art,''),preview.get(art,''),direct.get(art,''))
+        gap=1 if art in conflicts else 45 if art in preview or art in direct else 7
+        if last<=str(day-datetime.timedelta(days=gap)):
+            due.append((art not in conflicts,last,art))
+    for _,_,art in sorted(due)[:3]:
+        if time.monotonic()-start>18: break
+        checked[art]=str(day)
+        status=article_access(rows[art],get)
+        if status=='full':
+            direct[art]=str(day)
+            preview.pop(art,None)
+        elif status=='preview':
+            preview[art]=str(day)
+            direct.pop(art,None)
+
+
+
 def refresh_kci(src,docs,data,day,get,start):
     manifest=Path(src)/'issues.json'
     if not manifest.is_file(): return
     rows={x['id']:x for x in docs if x.get('t') and re.fullmatch(r'ART\d{9}',x.get('id',''))}
     dates=data.setdefault('kciChecked',{})
     direct=data.setdefault('kci',{})
+    conflicts=set()
     todo=[]
     for issue in json.loads(manifest.read_text(encoding='utf-8')):
         sere,vol=issue.get('sere',''),issue.get('vol','')
@@ -303,7 +345,11 @@ def refresh_kci(src,docs,data,day,get,start):
         parser=IssueLinks(group)
         parser.feed(get(url,1600000).decode('utf-8','replace'))
         parser.close()
-        for art in parser.found: direct[art]=str(day)
+        for art in parser.found:
+            if art in data.get('kciPreview',{}) or group[art]['j'] in ('공법연구','헌법학연구'):
+                if art not in direct: conflicts.add(art)
+            else: direct[art]=str(day)
+    refresh_details(rows,data,conflicts,day,get,start)
 
 
 def refresh(src, docs, get=None, today=None):

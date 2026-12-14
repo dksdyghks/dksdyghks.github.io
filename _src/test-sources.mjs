@@ -148,15 +148,50 @@ for(const room of ['0608','1502']){
    await paperLinks();
    assert.match(paperShortcut(x),/bmode=view&idx=19671640/);
    assert.match(paperShortcut(x),/학회 PDF/);
-   assert.match(paperShortcut({...x,open:true}),/KCI 원문/);
+   assert.match(paperShortcut({...x,open:true}),/학회 PDF/);
+   const released=fixture({...data,kciPreview:{}});await released.paperLinks();
+   assert.match(released.paperShortcut({...x,open:true}),/KCI 원문/);
    assert.equal(publisherRoute({...x,p:'다른 학회'}),undefined);
    assert.equal(publisherRoute(x,{kpla:{[x.id]:'1&next=example'}}).type,'search');
  });
+ test(room+' KCI previews use the society even when a stale search or favorite says open',async()=>{
+   const x={id:'ART003360103',j:'헌법학연구',p:'한국헌법학회',t:'국민투표법',open:true};
+   const y={...x,id:'ART003326822',t:'자유와 권리'};
+   const z={...x,id:'ART003394729',t:'민주주의와 헌법재판'};
+   const sample={...data,kciPreview:{[x.id]:'2026-12-14',[y.id]:'2026-12-14',[z.id]:'2026-12-14'},
+      kci:{[x.id]:'2026-12-14',[y.id]:'2026-12-13'}};
+   const f=fixture(sample);
+   const slot={dataset:{article:z.id,journal:z.j,pub:z.p,opened:'1',searchTitle:z.t},innerHTML:''};
+   f.slots.push(slot);
+   const update=f.paperActions({isConnected:true},x);
+   await f.paperLinks();await tick();
+   assert.match(slot.innerHTML,/학회 검색/);assert.match(slot.innerHTML,/data-find-title="민주주의와 헌법재판"/);
+   update({id:x.id,open:true});
+   assert.match(f.paperShortcut(x),/>학회 PDF</);
+   assert.match(f.paperShortcut({...y,id:'favorite',kci:y.id}),/>학회 HWP</);
+   assert.match(f.paperShortcut(z),/>학회 검색</);
+   assert.match(decodeURIComponent(f.$('.cs-kci').innerHTML),/KCI 원문 미리보기/);
+   assert.match(f.$('.cs-kci').innerHTML,/>KCI 미리보기</);
+   assert.doesNotMatch(f.$('.cs-kci').innerHTML,/공개 원문/);
+   assert.match(f.$('.cs-society').innerHTML,/k-cla\.jams\.or\.kr/);
+   assert.match(f.$('.cs-source-note').textContent,/첨부 PDF/);
+   f.paperActions({isConnected:true},y);await tick();
+   assert.match(f.$('.cs-source-note').textContent,/HWP/);
+   assert.doesNotMatch(f.$('.cs-probe').textContent,/찾지 못/);
+   const newFull=fixture({...sample,kci:{[x.id]:'2026-12-15'}});
+   await newFull.paperLinks();
+   assert.match(newFull.paperShortcut({...x,open:false}),/>KCI 원문</);
+   const unknown={...x,open:false,id:'ART000000008'};
+   f.paperActions({isConnected:true},unknown);await tick();
+   assert.match(f.$('.cs-kci').innerHTML,/>KCI 확인</);
+   assert.doesNotMatch(f.$('.cs-kci').innerHTML,/#:~:text/);
+ });
+
  test(room+' late DOI restarts the lookup, and an earlier miss cannot overwrite success',async()=>{
    const {paperActions,api,$,uploads,links}=fixture();let resolve;
    const pdf=new Blob(['%PDF-1.7 test']);
    api.paperPdf=({doi,probe})=>!doi?new Promise(r=>resolve=r):Promise.resolve(probe?{host:'example.org'}:{blob:pdf});
-   const update=paperActions({isConnected:true},{...entries[0],doi:''});
+   const update=paperActions({isConnected:true},{...entries[0],id:'ART000000080',doi:''});
    update({doi:'10.1234/example',open:true});await tick();
    resolve(null);await tick();
    const at=$('.cs-get-at');

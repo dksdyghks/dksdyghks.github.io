@@ -108,6 +108,32 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(state['kci'],{'ART000000001':str(DAY)})
             self.assertNotIn('논문',json.dumps(state,ensure_ascii=False))
 
+    def test_preview_survives_issue_icons_and_unverified_or_failed_details(self):
+        item='<div class="jl-con"><a class="tit" href="article.kci?arti_id=ART000000001">가상 논문 - 기초</a><a>PDF</a></div>'
+        article='<title>가상 논문 - 기초</title><li><a href="#"> KCI 원문 <b>미리보기</b></a></li>'
+        with tempfile.TemporaryDirectory() as path:
+            issue=dict(j='헌법학연구',vol='VOL000000022',sere='SER000000011',ids=[PAPER['id']])
+            Path(path,'issues.json').write_text(json.dumps([issue]))
+            def step(delta,detail):
+                def fetch(url,n,*args):
+                    if 'journalArticleList' in url: return item.encode()
+                    if 'ciSereArtiView' in url:
+                        self.assertTrue(url.endswith(PAPER['id']))
+                        if detail is None: raise TimeoutError()
+                        return detail.encode()
+                    return b''
+                refresh(path,[PAPER],fetch,DAY+datetime.timedelta(days=delta))
+                return json.loads(Path(path,'sources.json').read_text())
+            text=article.replace('미리보기','내려받기')
+            for i,html in enumerate([article,None,text.replace('기초','심화'),article+'<li>KCI 원문 내려받기</li>',
+                                      '<title>가상 논문 - 기초</title><script><a>KCI 원문 내려받기</a></script>']):
+                data=step(i*12,html)
+                self.assertIn(PAPER['id'],data['kciPreview'])
+                self.assertNotIn(PAPER['id'],data['kci'])
+            data=step(65,text)
+            self.assertNotIn(PAPER['id'],data['kciPreview'])
+            self.assertIn(PAPER['id'],data['kci'])
+
     def test_delayed_and_failed(self):
         with tempfile.TemporaryDirectory() as path:
             def fail(*a):raise TimeoutError()
