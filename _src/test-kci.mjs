@@ -158,3 +158,36 @@ test('case lookup rejects neighbouring digits, merges catalogues, reports partia
   assert.equal((await caseResults('2020헌마1743')).failed,0);assert.equal(count,2);
   assert.equal((await caseResults('비공개 텍스트')).rows.length,0);assert.equal(count,2);
 });
+for (const room of ['1502','0608']) {
+  test(room+' monthly archive survives offline reload and rejects corrupt or older snapshots',async()=>{
+    const app=read('../'+room+'/app.js');
+    const logic=app.slice(app.indexOf('const kciUrl = (path)'),app.indexOf('const monthName ='))+
+      app.slice(app.indexOf('const kciMonthKey ='),app.indexOf('const kciFields ='));
+    const kv=new Map(),store={get:async(_,k)=>kv.get(k),put:async(_,k,v)=>kv.set(k,v)};
+    const index=json('law/index'),month='2026-11';
+    let hits=0,network=true,malformed=false;
+    const fetch=async u=>{
+      if (!network)throw Error('offline');
+      assert.ok(u.pathname.startsWith('/1502/kci/law/'));
+      if (u.pathname.endsWith('/index.json'))return {ok:true,json:async()=>structuredClone(index)};
+      hits++;
+      const data=read('..'+u.pathname);
+      assert.equal(u.searchParams.get('rev'),index.checks[month]);
+      return {ok:true,arrayBuffer:async()=>new TextEncoder().encode(malformed?data.replace('ART','AXT'):data).buffer};
+    };
+    const load=()=>Function('store','fetch','location','navigator',logic+';return {kciMonth,kciIndex}')(store,fetch,{href:'https://0128.kr/'+room+'/'},{onLine:network});
+    let api=load(),idx=await api.kciIndex();
+    malformed=true;
+    assert.equal((await api.kciMonth(month,idx)).length,0);
+    malformed=false;
+    const [one,two]=await Promise.all([api.kciMonth(month,idx),api.kciMonth(month,idx)]);
+    assert.equal(hits,2);assert.equal(one.length,index.months[month]);assert.equal(one,two);
+    network=false;api=load();idx=await api.kciIndex();
+    assert.equal(idx.cached,true);assert.deepEqual(await api.kciMonth(month,idx),one);
+    assert.deepEqual(await api.kciMonth('2026-10',idx),[]);
+    idx.checks[month]='0123456789abcdeffedc';
+    assert.deepEqual(await api.kciMonth(month,idx),[]);
+    network=true;api=load();idx=await api.kciIndex();
+    assert.equal((await api.kciMonth(month,idx)).length,one.length);assert.equal(hits,2);
+  });
+}

@@ -34,6 +34,12 @@ class TestKCI(unittest.TestCase):
             r=o.records(page())[0];o.archive(d,[r]);o.archive(d,[{**r,'m':'10'}])
             m=json.loads((Path(d)/'law/index.json').read_text())['months']
             self.assertEqual(m['2026-11'],0);self.assertEqual(m['2026-10'],1)
+    def test_same_count_metadata_correction_gets_a_different_month_signature(self):
+        with tempfile.TemporaryDirectory() as d:
+            row=o.records(page())[0];o.archive(d,[row])
+            sig=lambda:json.loads((Path(d)/'law/index.json').read_text())['checks']['2026-11']
+            before=sig();o.archive(d,[row]);self.assertEqual(before,sig())
+            o.archive(d,[{**row,'t':'정정 논문 제목'}]);self.assertNotEqual(before,sig())
     def test_failure_keeps_date(self):
         with tempfile.TemporaryDirectory() as d:
             f=Path(d)/'state.json';f.write_text('{"through":"2026-01-01"}')

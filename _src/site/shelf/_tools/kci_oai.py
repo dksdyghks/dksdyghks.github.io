@@ -19,7 +19,7 @@ a record has none, by the journal's name.
   python3 kci_oai.py ../kci --back     (the hourly gathering of the years before, until done)
   python3 kci_oai.py ../kci --file page.xml     (reads one saved page, for a check)
 """
-import datetime, html, json, os, re, sys, time, urllib.parse, urllib.request
+import datetime, hashlib, html, json, os, re, sys, time, urllib.parse, urllib.request
 import kci_scope
 import xml.etree.ElementTree as ET
 
@@ -176,6 +176,16 @@ def day(d, started):
         time.sleep(1.5)
 
 
+def monthly_digests(law, idx):
+    """Give each issue month a stable identity, even after same-count corrections."""
+    checks = {}
+    for key, count in idx['months'].items():
+        if count and re.fullmatch(r'\d{4}-\d{2}',key):
+            with open(os.path.join(law,key+'.json'),'rb') as fh:
+                checks[key] = hashlib.sha256(fh.read()).hexdigest()[:20]
+    idx['checks'] = checks
+
+
 def archive(dst, recs, through=None, back=None):
     """the papers into their months (a paper read again replaces the one kept). Every year is kept: KCI's days carry papers of
     every year (a record changed lately comes again with that day), and a search must find the older literature too —
@@ -216,6 +226,7 @@ def archive(dst, recs, through=None, back=None):
         idx['through'] = through
     if back:
         idx['back'] = back
+    monthly_digests(law,idx)
     with open(idx_f, 'w', encoding='utf-8') as fh:
         json.dump(idx, fh, ensure_ascii=False, separators=(',', ':'))
 

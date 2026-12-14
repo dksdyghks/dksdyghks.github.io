@@ -23,4 +23,12 @@ if os.path.exists(nf):
             if r.get('pub') != 0: r['pub'] = 0; dirty = True
         elif 'pub' in r: del r['pub']; dirty = True
     if dirty: json.dump(rows, open(nf, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+idx_file = os.path.join(law, 'index.json')
+if os.path.exists(idx_file):
+    from kci_oai import monthly_digests
+    with open(idx_file, encoding='utf-8') as fh:
+        idx = json.load(fh)
+    monthly_digests(law,idx)
+    with open(idx_file,'w',encoding='utf-8') as fh:
+        json.dump(idx,fh,ensure_ascii=False,separators=(',',':'))
 print('marked', changed, 'out-of-field papers')

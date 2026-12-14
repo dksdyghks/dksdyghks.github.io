@@ -1782,7 +1782,7 @@ async function exactPaper(c,id,live) {
   if (!current()) return;
   const msg=failed ? 'KCI에서 논문 정보를 확인하지 못했습니다.' : '해당 번호로 등록된 논문을 찾지 못했습니다.';
   box.innerHTML='<div class="list-h"><h2 class="sec-h">KCI · '+esc(id)+'</h2></div><div class="list law-list">'+
-    (row ? kciRow(row,shelfTitles(),{snip:true}) : '<p class="none" role="status">'+msg+'</p>'+
+    (row ? kciRow(row,shelfTitles(),{snip:true,jtap:true}) : '<p class="none" role="status">'+msg+'</p>'+
       (failed ? '<button type="button" class="more">다시 조회</button>' : '') +
       '<a class="more" href="https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId='+encodeURIComponent(id)+'" target="_blank" rel="noopener">KCI에서 확인 ↗</a>')+'</div>';
   const retry=$('button.more',box);
@@ -2371,19 +2371,68 @@ function openJournal(name, pub) {   // to a journal's own list of papers, by iss
 }
 /* KCI law papers. Month files are partial and dated by publication. */
 const kciUrl = (path) => new URL('./kci/' + path, location.href);
-let kciIdxP = null, kciNewP = null;
-const kciIndex = () => (kciIdxP ||= fetch(kciUrl('law/index.json'), { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : Promise.reject())).catch(() => { kciIdxP = null; return null; }));
+let kciIdxP = null, kciNewP = null, kciIdxAt = 0;
+async function kciJson(path, check='') {
+  const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),6500);
+  try {
+    const url=kciUrl(path);
+    if (check) url.searchParams.set('rev',check);
+    const r=await fetch(url,{cache:'no-cache',signal:ctl.signal});
+    if (!r.ok) throw Error('missing archive');
+    if (!check) return await r.json();
+    const buf=await r.arrayBuffer();
+    const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',buf));
+    const signature=Array.from(hash.subarray(0,10),b=>b.toString(16).padStart(2,'0')).join('');
+    if (signature!==check) throw Error('archive changed');
+    return JSON.parse(new TextDecoder().decode(buf));
+  } finally { clearTimeout(timer); }
+}
+function kciIndex() {
+  if (kciIdxP && Date.now()-kciIdxAt < 300000) return kciIdxP;
+  kciIdxAt=Date.now();
+  const valid=d=>d?.months && Object.keys(d.months).length &&
+    Object.entries(d.months).every(([k,n])=>/^\d{4}-\d\d$/.test(k) && Number.isInteger(n) && n>=0);
+  const request=(async()=>{
+    const key='kci:months:2';
+    const previous=store.get('kv',key).catch(()=>null);
+    if (navigator.onLine!==false) {
+      try {
+        const d=await kciJson('law/index.json');
+        if (valid(d)) { store.put('kv',key,d).catch(()=>{}); return d; }
+      } catch {}
+    }
+    const old=await previous;
+    return valid(old)?{...old,cached:true}:null;
+  })();
+  kciIdxP=request;
+  request.then(d=>{ if ((!d || d.cached) && kciIdxP===request) kciIdxP=null; });
+  return request;
+}
 const kciNew = () => (kciNewP ||= fetch(kciUrl('new.json'), { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).then((d) => (Array.isArray(d) ? d : [])).catch(() => { kciNewP = null; return []; }));
 const kciMonthP = new Map();
 // a month's papers, a journal's together (its newest issue first, each issue in page order)
 const kciOrder = (a, b) => (a.j || '').localeCompare(b.j || '', 'ko') || (Number(b.v) || 0) - (Number(a.v) || 0) || (Number(b.i) || 0) - (Number(a.i) || 0) || (Number(a.fp) || 0) - (Number(b.fp) || 0);
-const kciMonth = key => {
-  if (!kciMonthP.has(key)) kciMonthP.set(key, fetch(kciUrl('law/'+key+'.json'), {cache:'no-cache'}).then(async r=>{
-    const rows = r.ok && await r.json();
-    if (!Array.isArray(rows) || !rows.length) throw new Error('missing month');
-    return rows;
-  }).catch(()=>{ kciMonthP.delete(key); return []; }));
-  return kciMonthP.get(key);
+const kciMonth = (key,idx) => {
+  const check=idx?.checks?.[key] || '', expected=idx?.months?.[key];
+  if (!/^\d{4}-\d\d$/.test(key) || (check && !/^[a-f0-9]{20}$/.test(check))) return Promise.resolve([]);
+  const rev=key+':'+check;
+  const valid=rows=>Array.isArray(rows) && rows.length===expected && new Set(rows.map(x=>x?.id)).size===rows.length &&
+    rows.every(x=>x?.t && /^ART\d{6,12}$/.test(x.id) && kciMonthKey(x)===key);
+  if (!kciMonthP.has(rev)) {
+    const task=(async()=>{
+      const id='kci:month:2:'+key;
+      const prior=check && await store.get('kv',id).catch(()=>null);
+      if (prior && prior.check===check && valid(prior.rows)) return prior.rows;
+      if (navigator.onLine===false) throw Error('month not yet read');
+      const rows=await kciJson('law/'+key+'.json',check);
+      if (!valid(rows)) throw Error('incomplete archive');
+      if (check) store.put('kv',id,{check,rows}).catch(()=>{});
+      return rows;
+    })();
+    kciMonthP.set(rev,task.catch(()=>{kciMonthP.delete(rev);return [];}));
+    while (kciMonthP.size>12) kciMonthP.delete(kciMonthP.keys().next().value);
+  }
+  return kciMonthP.get(rev);
 };
 const monthName = (key) => (key.endsWith('-00') ? `${key.slice(0, 4)}년` : `${key.slice(0, 4)}년 ${Number(key.slice(5))}월`);
 
@@ -2736,7 +2785,7 @@ async function kciNewSec(sec, live) {
   const recent = Array.from({length: 24}, (_,i) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth()-i, 1)).toISOString().slice(0,7));
   const months = Object.keys(idx?.months || {}).filter(k => /^\d{4}-\d\d$/.test(k) && idx.months[k] > 0).sort().reverse();
   const choices = [...new Set([...recent, ...months])].sort().reverse();
-  const fallback = months.length ? [] : await kciNew();
+  const fallback = months.length || !navigator.onLine ? [] : await kciNew();
   if (!alive()) return;
   let {preferred,filter,want} = kciExtras.view;
   if (!choices.includes(filter)) filter = '';
@@ -2754,7 +2803,7 @@ async function kciNewSec(sec, live) {
     for (const key of keys) {
       if (visible.length >= want) { more = true; break; }
       if (!loaded.has(key)) {
-        const local = !months.length ? fallback.filter(x=>kciMonthKey(x)===key) : months.includes(key) ? await kciMonth(key) : [];
+        const local = !months.length ? fallback.filter(x=>kciMonthKey(x)===key) : months.includes(key) ? await kciMonth(key,idx) : [];
         if (gen !== generation || !alive()) return;
         if (!local.length && idx?.months?.[key]) { failed = true; break; }
         loaded.set(key,local);
@@ -2773,13 +2822,16 @@ async function kciNewSec(sec, live) {
     for (const {key,x} of visible) {
       if (key !== last) {
         const a = rows(key);
-        html += '<div class="kci-month">'+monthName(key)+' · '+new Set(a.map(x=>[kciJn(x),kciPub(x)].join('|'))).size+'종 · '+a.length+'편</div>'; last = key;
+        const full=kciMergeMonth(loaded.get(key)||[],extra.get(key)||[],false,kciHidden);
+        const count=preferred && a.length<full.length ? '관심 '+a.length+'편 / 수집 '+full.length+'편' : a.length+'편';
+        html += '<div class="kci-month">'+monthName(key)+' · '+new Set(a.map(x=>[kciJn(x),kciPub(x)].join('|'))).size+'종 · '+count+'</div>'; last = key;
       }
-      html += kciRow(x, shelf, {x:true});
+      html += kciRow(x, shelf, {x:true,jtap:true});
     }
     const through = /^\d{4}-\d\d-\d\d$/.test(idx?.through) ? ' · '+idx.through+' 수집 기준' : '';
-    const status = waiting ? 'KCI 제목 조회 중…' : st.msg || (extra.get(at)?.length ? '수집분과 이 기기에서 추가 조회한 논문 · 발행량 일부' : '');
-    const act = st.term >= kciFields.length ? '' : '<button type="button" class="law-eg kci-live"'+(waiting?' disabled':'')+'>'+(!filter?Number(at.slice(5))+'월 ':'')+(st.term||st.page>1?'KCI 더 찾기':'KCI 추가 조회')+'</button>';
+    const status = waiting ? 'KCI 제목 조회 중…' : failed && !navigator.onLine ? '이 기기에 저장되지 않은 발행월입니다. 연결 후 다시 열어 주세요.' :
+      idx?.cached ? '기기에 저장된 수집분'+through : st.msg || (extra.get(at)?.length ? '수집분과 이 기기에서 추가 조회한 논문 · 발행량 일부' : '');
+    const act = !navigator.onLine || st.term >= kciFields.length ? '' : '<button type="button" class="law-eg kci-live"'+(waiting?' disabled':'')+'>'+(!filter?Number(at.slice(5))+'월 ':'')+(st.term||st.page>1?'KCI 더 찾기':'KCI 추가 조회')+'</button>';
     sec.hidden = false;
     sec.innerHTML = '<div class="list-h"><h2 class="sec-h">KCI 법학 논문</h2></div>'+
       '<div class="kci-filter"><select aria-label="발행월"><option value="">최근 발행순</option>'+options+'</select><select aria-label="학술지 범위">'+options2+'</select>'+act+'</div>'+
