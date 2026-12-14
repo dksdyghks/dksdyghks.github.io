@@ -2,10 +2,10 @@
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import * as api from './api.js?v=617055b587';
-import * as store from './store.js?v=4e4ed94804';
+import * as store from './store.js?v=abaf1330a4';
 import * as pdfkit from './pdfkit.js?v=617055b587';
 import * as A from './analyze.js?v=617055b587';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=4e4ed94804';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=abaf1330a4';
 import * as naming from './naming.js?v=617055b587';
 import * as cases from './cases.js?v=617055b587';
 import * as laws from './laws.js?v=617055b587';
@@ -5006,66 +5006,89 @@ function readerAdmin(body,law,a) {
   };
 }
 
-// Second paper: a single cancellable canvas. Reuse the primary reader for navigation and annotations.
+// Consult a second document without changing its saved position or annotations.
+// The two roots are siblings: transforms, popovers and input stay in their pane.
 async function compareFile(id, start) {
   const rd = S.reader, f = fileById(id);
-  if (!rd || !f || id === S.readerId) return;
-  closeSheet(); rd.endCompare?.(); rd.hideNote(true);
-  const panel = el('aside','rd-compare',`<div class="cmp-head"><b>${esc(stem(f.name))}</b><button class="ib" aria-label="비교 닫기">${I.close}</button></div>
-    <div class="cmp-viewport"><p role="status">여는 중…</p></div>
-    <form><button type="button" aria-label="이전 쪽">‹</button><input type="number" aria-label="비교 PDF 쪽수" min="1" disabled><span></span><button type="button" aria-label="다음 쪽">›</button></form>`);
+  if (!rd || rd.dead || !f || id === S.readerId) return;
+  closeSheet(); rd.endCompare?.(); rd.hideNote(true); rd.setPanel(false);
+  const panel = el('aside','rd rd-compare',`<header class="rd-top cmp-head">
+    <b title="${esc(stem(f.name))}">${esc(stem(f.name))}</b>
+    <form><button type="button" aria-label="비교 논문 이전 쪽" disabled>‹</button>
+      <input type="text" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="비교 PDF 쪽수" disabled>
+      <span></span><button type="button" aria-label="비교 논문 다음 쪽" disabled>›</button></form>
+    <button class="ib" aria-label="비교 닫기">${I.close}</button>
+    </header><div class="rd-body"><div class="rd-scroll" tabindex="0" aria-label="비교 논문 본문"><div class="rd-pages"></div></div>
+    <p role="status">여는 중…</p></div>
+    <div class="rd-ind cmp-zoom" hidden><button class="ib" aria-label="비교 논문 작게">−</button>
+    <button class="rd-pg" aria-label="비교 논문 기본 배율로">100%</button>
+    <button class="ib" aria-label="비교 논문 크게">+</button></div>`);
   panel.setAttribute('aria-label','비교 논문');
-  $('.rd-body',rd.root).append(panel);
-  const area = $('.cmp-viewport',panel), input = $('input',panel), [prev,next] = panel.querySelectorAll('form button');
-  let doc, task, page = 1, seq = 0, gone = false, timer, width = 0;
-  const ro = new ResizeObserver(() => {
-    if (!doc || width === area.clientWidth) return;
-    clearTimeout(timer); timer = setTimeout(() => draw(page), 100);
-  });
-  const clear = () => {
+  panel.classList.toggle('paper', rd.paper);
+  rd.root.classList.add('rd-paired');
+  rd.host.append(panel);
+  const input = $('input',panel), status = $('[role=status]',panel), zoom = $('.cmp-zoom',panel);
+  const [prev,next] = panel.querySelectorAll('form button'), [minus,reset,plus] = zoom.querySelectorAll('button');
+  let doc, ref, gone = false, page = 0;
+  function clear() {
     if (gone) return;
-    gone = true; ++seq; clearTimeout(timer); ro.disconnect(); task?.cancel(); doc?.destroy(); panel.remove();
+    gone = true;
     rd.endCompare = null;
-  };
-  rd.endCompare = clear;
-  $('.ib',panel).onclick = clear;
-  async function draw(n) {
-    if (gone || !doc) return;
-    page = Math.min(doc.numPages,Math.max(1, Math.trunc(n) || 1));
-    const key = ++seq;
-    task?.cancel(); task = null;
-    input.value = page; prev.disabled = page <= 1; next.disabled = page >= doc.numPages;
-    area.setAttribute('aria-busy','true');
-    width = area.clientWidth;
-    try {
-      const pg = await doc.getPage(page);
-      if (gone || key !== seq) return;
-      const raw = pg.getViewport({scale:1});
-      const scale = Math.min(Math.max(1,width-10)*Math.min(2,devicePixelRatio)/raw.width, Math.sqrt(2800000/(raw.width*raw.height)),4096/Math.max(raw.width,raw.height));
-      const viewport = pg.getViewport({scale});
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
-      canvas.setAttribute('aria-label', '비교 논문 PDF '+page+'쪽');
-      task = pg.render({canvasContext:canvas.getContext('2d'),viewport});
-      await task.promise;
-      if (gone || key !== seq) return;
-      task = null; area.replaceChildren(canvas); area.scrollTop = 0; pg.cleanup();
-    } catch { if (!gone && key === seq) area.textContent = '이 쪽을 표시하지 못했습니다. 쪽수를 다시 입력해 주세요.'; }
-    finally { if (key === seq) area.removeAttribute('aria-busy'); }
+    rd.root.classList.remove('rd-paired');
+    if (ref) { rd.peer = null; ref.peer = null; ref.destroy(); }
+    panel.remove();
+    doc?.destroy();
+    if (!rd.dead) { rd.scrimFit(); rd.refreshFit(); }
   }
-  prev.disabled = next.disabled = true;
+  rd.endCompare = clear;
+  $('.cmp-head .ib',panel).onclick = clear;
+  function onPage(index) {
+    page = index;
+    const text = String(index + 1);
+    if (document.activeElement !== input && input.value !== text) input.value = text;
+    prev.disabled = index <= 0; next.disabled = index >= doc.numPages - 1;
+    const percent = Math.round(ref.zoom * 100) + '%';
+    if (reset.textContent !== percent) reset.textContent = percent;
+    minus.disabled = ref.zoom <= .5; plus.disabled = ref.zoom >= 4;
+  }
+  function go(index) {
+    if (gone || !ref?.scale) return;
+    page = Math.min(doc.numPages - 1, Math.max(0,index));
+    ref.scrollToPage(page,0,false);
+    ref.update();
+  }
   try {
-    const cached = await store.get('files',id);
+    const [cached,saved] = await Promise.all([store.get('files',id),store.get('marks',id).catch(() => null)]);
     if (gone) return;
-    doc = cached ? await pdfkit.openBytes(await cached.arrayBuffer()) : await pdfkit.openUrl(api.fileUrl(id),api.authHeader());
+    const bytes = cached && await cached.arrayBuffer();
+    if (gone) return;
+    doc = bytes ? await pdfkit.openBytes(bytes) : await pdfkit.openUrl(api.fileUrl(id),api.authHeader());
     if (gone) { doc.destroy(); return; }
-    input.max = doc.numPages; input.disabled = false;
+    const loc = S.state.files[id];
+    const at = start != null ? {page:start} : {page:loc?.page || 0,y:loc?.y || 0};
+    ref = new Reader(panel, { id,doc,at,analyze:A,marks:saved?.marks,comparison:rd,onPage,
+      prefs:{paper:rd.paper,contrast:rd.contrast,fitText:rd.fitText} });
     $('form span',panel).textContent = '/ '+doc.numPages;
-    prev.onclick = () => draw(page-1); next.onclick = () => draw(page+1);
-    $('form',panel).onsubmit = e => { e.preventDefault(); input.blur(); draw(+input.value); };
-    input.onchange = () => draw(+input.value);
-    ro.observe(area); draw((start ?? S.state.files[id]?.page ?? 0)+1);
-  } catch { if (!gone) area.textContent = '비교할 PDF를 열지 못했습니다. 연결 상태를 확인해 주세요.'; }
+    await ref.start();
+    if (gone) return;
+    status.remove();
+    zoom.hidden = false; input.disabled = false;
+    prev.onclick = () => go(page-1); next.onclick = () => go(page+1);
+    input.onfocus = () => input.select();
+    input.onblur = () => {
+      const n = Number(input.value.trim());
+      if (Number.isSafeInteger(n) && n >= 1 && n <= doc.numPages && n !== page+1) go(n-1);
+      input.value = String(page + 1);
+    };
+    $('form',panel).onsubmit = e => { e.preventDefault(); input.blur(); };
+    minus.onclick = () => ref.zoomBy(1/1.15);
+    reset.onclick = () => ref.setZoom(1);
+    plus.onclick = () => ref.zoomBy(1.15);
+  } catch {
+    if (gone) return;
+    clear();
+    toast('비교할 PDF를 열지 못했습니다. 연결 상태를 확인해 주세요.');
+  }
 }
 
 // Search the local library without transmitting titles, marked passages or

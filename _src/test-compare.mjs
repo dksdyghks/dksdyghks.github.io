@@ -1,0 +1,240 @@
+// Exercise the shipped comparison and Reader with deterministic pages, DOM and
+// canvas calls. No library account, real papers, network, or device required.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+
+const read = file => readFileSync(new URL(file,import.meta.url),'utf8');
+const src = read('site/shelf/reader.js');
+const compare = js => js.slice(js.indexOf('async function compareFile('),js.indexOf('// Search the local library'));
+const action = compare(read('site/shelf/app.js'));
+const tick = () => new Promise(resolve=>setImmediate(resolve));
+const col = (body,w) => ({body,W:600,H:840,odd:{l:70,r:w+70},even:{l:60,r:w+60},t:54,b:780});
+for(const room of ['0608','1502']){
+  test(room+' delivers the same split reader and matched halves',()=>{
+    assert.equal(compare(read('../'+room+'/app.js')),action);
+    const css=read('../'+room+'/app.css');
+    assert.equal(css,read('site/shelf/app.css'));
+    assert.match(css,/\.rd\.rd-paired \{ right:50%/);
+    assert.match(css,/\.rd\.rd-compare \{ left:50%/);
+    assert.match(css,/\.rd\.rd-compare \{ top:50%; left:0/);
+    assert.doesNotMatch(css,/cmp-viewport/);
+  });
+}
+
+function target(){
+  const ev=new Map(),classes=new Set(),parts=new Map();
+  return {
+    clientWidth:590,clientHeight:720,scrollTop:0,scrollLeft:0,scrollWidth:590,scrollHeight:9000,
+    style:{setProperty(){}},dataset:{},children:[],
+    setAttribute(){},remove(){this.removed=true},appendChild(b){this.children.push(b)},
+    append(b){this.appendChild(b)},insertBefore(b){this.children.unshift(b)},
+    getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight}},
+    scrollTo({top}){this.scrollTop=top},
+    addEventListener(k,f){if(!ev.has(k))ev.set(k,new Set());ev.get(k).add(f)},
+    removeEventListener(k,f){ev.get(k)?.delete(f)},
+    emit(k,e={}){for(const f of ev.get(k)||[]) f({preventDefault(){},target:this,type:k,...e})},
+    count(k){return ev.get(k)?.size||0},
+    classList:{add:s=>classes.add(s),remove:s=>classes.delete(s),contains:s=>classes.has(s),
+      toggle:(s,on)=>on?classes.add(s):classes.delete(s)},
+    querySelector(k){
+      if(['.rd-tools','.rd-cj','.rd-ret','.rd-scrim'].includes(k))return null;
+      if(!parts.has(k))parts.set(k,target());
+      return parts.get(k);
+    },
+    querySelectorAll(k){
+      if(!k.endsWith('button'))return [];
+      if(!parts.has(k+'[]'))parts.set(k+'[]',Array.from({length:k==='button'?3:2},target));
+      return parts.get(k+'[]');
+    },
+    getContext(){
+      const record=this.paint=[];
+      return {canvas:this,save(){},restore(){},fillRect(){record.push(this.fillStyle)},drawImage(){record.push('contrast')}};
+    }
+  };
+}
+function setup({remote,column=col(11,400)}={}){
+  const document=Object.assign(target(),{createElement:target}),window=target();
+  const doc={numPages:8,closed:0,destroy(){this.closed++},async getPage(){
+    return {getViewport:({scale})=>({width:600*scale,height:840*scale}),cleanup:()=>true,
+      render:()=>({promise:Promise.resolve(),cancel(){}})};
+  }};
+  const env={document,window,upright:(_,r)=>r.page,lib:async()=>({AnnotationMode:{ENABLE:1}}),
+    ResizeObserver:class {constructor(f){this.fire=f}observe(){}disconnect(){this.done=true}},
+    requestAnimationFrame:f=>setTimeout(f,0),localStorage:{getItem:()=>JSON.stringify(column)},
+    pageItems:async()=>({page:{},textContent:{}})};
+  const code=src.slice(src.indexOf('export const HL'),src.indexOf('\n}',src.indexOf('export class Reader'))+2).replace(/^export /gm,'');
+  const {Reader,el}=Function(...Object.keys(env),code+'\nreturn {Reader,el}')( ...Object.values(env));
+  Reader.prototype.snapshot=()=>{};
+  const main=Object.assign(Object.create(Reader.prototype),{
+    o:{},host:target(),root:target(),scroller:target(),pagesEl:target(),dead:false,fitText:true,paper:true,
+    contrast:false,col:col(9.4,465),zoom:1,scale:1,N:8,hideNote(){},setPanel(){},scrimFit(){},
+    $:s=>({hidden:true}),update(){},updateInd(){},pages:Array.from({length:8},(_,n)=>({n,w:600,h:840,el:target()}))
+  });
+  main.layout();main.scrollToPage(3,.42,false);
+  const errors=[],S={reader:main,readerId:'main',state:{files:{other:{page:2,y:.4}}}};
+  const ctx={S,Reader,el,document,closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,fileById:id=>({id,name:id}),
+    $:(k,e)=>e.querySelector(k),store:{get:async k=>k==='files'&&!remote?new Blob(['test']):null},
+    pdfkit:{openBytes:async()=>doc,openUrl:remote},api:{fileUrl(){},authHeader(){}},A:{},toast:x=>errors.push(x)};
+  const open=Function(...Object.keys(ctx),action+';return compareFile')(...Object.values(ctx));
+  return {main,doc,open,errors,document,window,S};
+}
+
+test('same type size, paper and contrast for different journal layouts, even after rotation',async()=>{
+  const {main,open,errors,doc,window,document}=setup();
+  const before=main.current();
+  await open('other');await tick();
+  const ref=main.peer;
+  assert.deepEqual(errors,[]);assert.ok(ref);assert.equal(ref.current().page,2);
+  assert.equal(ref.root.querySelector('input').value,'3');
+  assert.ok(ref.pages[2].canvas.paint.includes('#F6F0E3'));
+  assert.ok(main.root.classList.contains('rd-paired'));
+  assert.ok(Math.abs(main.current().y-before.y)<.002);
+  for(const width of [380,384,410,512,590,683,720,800,960,1280]){
+    main.scroller.clientWidth=ref.scroller.clientWidth=width;
+    main.refreshFit();ref.ro.fire();
+    assert.ok(Math.abs(main.col.body*main.scale-ref.col.body*ref.scale)<.001);
+    for(const s of [main,ref])assert.ok(parseFloat(s.pagesEl.style.width)<=width+1);
+    assert.equal(ref.current().page,2);
+  }
+  main.setPaper(false);main.setContrast(true);await tick();
+  assert.equal(ref.inkKey(),main.inkKey());
+  assert.equal(ref.root.classList.contains('paper'),false);
+  assert.ok(ref.pages[2].canvas.paint.includes('contrast'));
+  assert.ok(!ref.pages[2].canvas.paint.includes('#F6F0E3'));
+  await main.setFitText(false);assert.equal(ref.fitOn(),false);
+  await main.setFitText(true);assert.equal(ref.fitOn(),true);
+  const close=main.endCompare;close();close();
+  assert.equal(main.peer,null);assert.equal(doc.closed,1);
+  assert.equal(main.root.classList.contains('rd-paired'),false);assert.ok(ref.ro.done);
+  assert.equal(window.count('blur'),0);assert.equal(document.count('visibilitychange'),0);
+  assert.equal(main.scale,main.ownFitScale());
+});
+
+test('reference jumps, continuous scrolling, zoom, pinch recovery and cancellation are isolated',async()=>{
+  const {main,open,errors,S,window,document}=setup();
+  await open('other',4);await tick();assert.deepEqual(errors,[]);
+  const ref=main.peer,box=ref.root,scroll=ref.scroller,loc=main.scroller.scrollTop;
+  assert.equal(ref.current().page,4);
+  const [prev,next]=box.querySelectorAll('form button'),input=box.querySelector('input');
+  next.onclick();assert.equal(input.value,'6');prev.onclick();assert.equal(input.value,'5');
+  input.value='7';input.onblur();assert.equal(ref.current().page,6);
+  input.value='-2';input.onblur();assert.equal(input.value,'7');
+  scroll.scrollTop=ref.pages[1].top;scroll.emit('scroll');
+  await new Promise(resolve=>setTimeout(resolve,10));assert.equal(input.value,'2');
+  const [,reset,plus]=box.querySelector('.cmp-zoom').querySelectorAll('button');
+  plus.onclick();assert.equal(ref.zoom,1.15);reset.onclick();assert.equal(ref.zoom,1);
+  const touch=(x,side)=>({clientX:x,clientY:140,target:{closest:()=>side}});
+  scroll.emit('touchstart',{touches:[touch(0,scroll),touch(80,main.scroller)]});assert.ok(!ref.two);
+  scroll.emit('touchstart',{touches:[touch(0,scroll),touch(80,scroll)]});
+  scroll.emit('touchmove',{touches:[touch(0,scroll),touch(120,scroll)]});
+  assert.ok(ref.two.pinching);window.emit('blur');assert.equal(ref.two,null);
+  assert.equal(ref.zoom,1.5);assert.equal(ref.pagesEl.style.transform,'');
+  assert.equal(main.zoom,1);assert.equal(main.scroller.scrollTop,loc);
+  assert.equal(S.state.files.other.page,2);assert.equal(scroll.count('pointermove'),0);
+  assert.equal(document.count('keydown'),0);
+  box.querySelector('.cmp-head .ib').onclick();assert.equal(main.endCompare,null);
+});
+
+test('unmeasured scans use whole pages and saved paper color without artificial cropping',async()=>{
+  const {main,open}=setup({column:null});main.zoom=1.3;main.refreshFit();
+  await open('other');const ref=main.peer;
+  assert.equal(ref.fitOn(),false);assert.equal(ref.zoom,1.3);assert.equal(ref.inkKey(),'p');
+  assert.equal(ref.pages[2].c0,0);assert.equal(ref.pages[2].c1,0);
+  assert.equal(main.scale,main.ownFitScale()*1.3);
+  main.endCompare();
+});
+
+test('closing a loading PDF or losing the connection leaves one usable reader',async()=>{
+  let done;
+  const a=setup({remote:()=>new Promise(resolve=>{done=resolve})});
+  const pending=a.open('slow');await tick();a.main.endCompare();done(a.doc);await pending;
+  assert.equal(a.doc.closed,1);assert.equal(a.main.endCompare,null);assert.equal(a.errors.length,0);
+  const b=setup({remote:async()=>{throw Error('offline')}});
+  await b.open('offline');assert.equal(b.errors.length,1);assert.equal(b.main.endCompare,null);
+  assert.ok(!b.main.root.classList.contains('rd-paired'));assert.ok(!b.main.dead);
+});
+
+test('a burst of trackpad zoom events lays out the document once per animation frame',async()=>{
+  const {main,open}=setup();
+  await open('other');const ref=main.peer;
+  const original=ref.layout;let calls=0;
+  ref.layout=function(){calls++;original.call(this)};
+  for(let n=0;n<16;n++) ref.scroller.emit('wheel',{ctrlKey:true,deltaY:-1,clientX:80,clientY:150});
+  await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(calls,1);assert.equal(ref.zoom,1.17);assert.equal(main.zoom,1);
+  main.endCompare();
+});
+
+test('tiny footnote double tap stays anchored and goes back to fitted zoom',()=>{
+  const {main,document}=setup(), p=main.pages[3];
+  p.tl={};p.el.dataset.n=3;
+  const small={getBoundingClientRect(){return {height:10}}};
+  const hits={closest:q=>q==='.pg'?p.el:q==='.textLayer span'?small:null};
+  document.elementsFromPoint=()=>[hits];main.noteSpans=()=>new Set([small]);
+  const y=400,at=()=>(main.scroller.scrollTop+y-p.top)/p.ch,initial=at();
+  main.dblZoom(150,y);assert.equal(main.zoom,2);assert.ok(Math.abs(initial-at())<.0001);
+  main.dblZoom(150,y);assert.equal(main.zoom,1);assert.ok(Math.abs(initial-at())<.0001);
+  main.noteSpans=()=>new Set();main.dblZoom(150,y);
+  assert.ok(main.zoom<=1.5);
+});
+
+test('repeated pans within one page avoid revisiting all 1,000 page objects',()=>{
+  const {main}=setup();delete main.update;
+  main.N=1000;
+  for(let i=8;i<main.N;i++)main.pages.push({el:target(),n:i,w:600,h:840});
+  main.layout();main.scrollToPage(4,0,false);main.scroller.clientHeight=480;
+  for(const idx of main.inView())Object.assign(main.pages[idx],{canvas:target(),cScale:main.scale});
+  let visits=0,updates=0;
+  main.pages=new Proxy(main.pages,{get(o,k){if(typeof k==='string'&&/^\d+$/.test(k))visits++;return o[k]}});
+  main.restSoon=()=>{};main.pump=()=>{};main.updateInd=()=>{updates++};
+  main.update();assert.ok(visits>=1000);visits=0;
+  for(let n=0;n<60;n++){main.scroller.scrollTop++;main.update(true)}
+  assert.ok(visits<60*40);assert.equal(updates,61);
+  main.scrollToPage(57,0,false);visits=0;main.update(true);assert.ok(visits>=1000);
+});
+
+test('Pencil contact stops pending picture work in both panes and not the main canvas',()=>{
+  const {main}=setup(),cancelled=[];
+  main.resting=true;main.bgPage={ptask:{cancel:()=>cancelled.push('picture')}};
+  main.peer={resting:true,bgPage:{dtask:{cancel:()=>cancelled.push('detail')}}};
+  main.drawing={task:{cancel:()=>cancelled.push('foreground')}};
+  main.stopBackground();
+  assert.deepEqual(cancelled,['picture','detail']);assert.ok(main.bgCut && main.peer.bgCut);
+});
+
+test('large zoom sharpens the viewport at native density within the canvas budget',async()=>{
+  const {main,window}=setup();window.devicePixelRatio=2;
+  const s=main.scroller;
+  s.clientWidth=1680;s.clientHeight=1350;
+  s.getBoundingClientRect=()=>({left:0,right:1680,top:0,bottom:1350,width:1680,height:1350});
+  const p=main.pages[0];let renders=0;
+  Object.assign(p,{canvas:{dataset:{ratio:1},after(){}},cScale:main.scale,cw:3100,ch:4300,ml:0,c0:0,c1:0,
+    pdfPage:{getViewport:v=>v,render(){renders++;return {promise:Promise.resolve()}}}});
+  main.inner=3100;main.inView=()=>[0,0];
+  p.el.getBoundingClientRect=()=>({left:-200,top:-600,width:3100,height:4300});
+  await main.details();
+  assert.equal(p.detail.k,2);assert.ok(p.detail.el.width*p.detail.el.height<=12000000);
+  assert.ok(p.detail.x0<=200&&p.detail.y0<=600&&p.detail.x1>=1880&&p.detail.y1>=1950);
+  await main.details();assert.equal(renders,1);
+});
+
+test('a sparse page keeps top and bottom intact and longer footnotes extend the visible area',()=>{
+  const {main}=setup();
+  const pages=main.pages.slice(1,3);
+  main.A={textBounds:page=>page.bounds};
+  pages.forEach((p,i)=>{
+    p.pdfPage={};p.tc={};p.items={bounds:i?{t:57,b:821}:null};
+    assert.ok(p.c0>0&&p.c1>0);main.checkCut(p,{});
+  });
+  assert.equal(pages[0].c0+pages[0].c1,0);
+  assert.ok(pages[1].ch-pages[1].c1>821*main.scale);
+});
+test('rounded device pixels stay within the 12 MP canvas limit',()=>{
+  const {main}=setup();
+  for(const w of [100,473,590,1024,1680,2033,2641,3003,4000])for(const h of [200,945,1800,3212,8319])
+    for(const r of [1,1.25,2,2.625,3]){
+      const k=main.rasterScale(w,h,r);
+      assert.ok(k>0&&k<=r);assert.ok(Math.round(w*k)*Math.round(h*k)<=12e6);
+    }
+});
