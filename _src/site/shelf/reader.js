@@ -701,7 +701,14 @@ export class Reader {
     if (this.dead || !this.pages.length) return;
     this.retFit();
     const [lo, hi] = this.keepRange(), held = this.held();
-    for (let i = 0; i < this.N; i++) if ((i < lo || i > hi) && !held.has(i)) this.release(this.pages[i]);
+    // Most pages in a long article never had a canvas. Avoid repeated PDF
+    // cleanup and class mutations for every such page on each scroll event.
+    const current = this.current().page;
+    for (const p of this.pages) {
+      if ((p.n >= lo && p.n <= hi) || held.has(p.n)) continue;
+      if (p.canvas || p.tl || p.task || p.tlT || p.detail || p.dtask || p.cScale) this.release(p, current);
+      else if (p.pdfPage && !p.cleaned && !p.busy && Math.abs(p.n - current) > 6) p.cleaned = p.pdfPage.cleanup();
+    }
     this.pump();
     this.updateInd();
   }
@@ -769,6 +776,7 @@ export class Reader {
   }
   async render(p) {
     if (p.cScale === this.scale || p.busy) return;
+    p.cleaned = false;
     p.busy = true;
     // a page whose drawing never ends is given up (and tried again later), so it never holds up the pages after it
     let timedOut = false;
@@ -955,14 +963,26 @@ export class Reader {
       if (!this.dead && !this.drag && !this.two && Date.now() - (this.lastScroll || 0) >= 400) this.warmCases();
     } finally { this.resting = false; if (this.bgCut && !this.dead) this.restSoon(); }   // (a picture or a detail stopped by a touch: once more)
   }
-  // the 헌재 decisions cited on the page being read, asked for ahead (three at most, each once): a tap on one opens it at once
+  // Reuse the normal, cached reference lookups after the reading page settles.
+  // Limit work to three distinct references. Never send surrounding PDF text.
   warmCases() {
-    if (!this.o.decision) return;
+    if (this.dead || this.drag || this.press || this.two || document.hidden ||
+        navigator.onLine === false || navigator.connection?.saveData) return;
     const p = this.pages[this.current().page];
-    if (!p || !p.cases) return;
-    this.warm = this.warm || new Set();
-    const nos = [...new Set(p.cases.filter((c) => c.kind === 'case').map((c) => c.no))].filter((no) => !this.warm.has(no)).slice(0, 3);
-    for (const no of nos) { this.warm.add(no); Promise.resolve().then(() => this.o.decision(no)).catch(() => {}); }
+    if (!p?.cases) return;
+    this.warm ||= new Set();
+    const keys = new Set();
+    for (const c of p.cases) {
+      if (keys.size >= 3) break;
+      const ref = c.kind === 'court' ? c.ref || c.no : c.no;
+      const load = c.kind === 'case' ? this.o.decision : c.kind === 'court' ? this.o.courtCase : null;
+      if (!load || !ref) continue;
+      const key = c.kind + ':' + ref;
+      keys.add(key);
+      if (this.warm.has(key)) continue;
+      this.warm.add(key);
+      Promise.resolve().then(() => load(ref)).catch(() => this.warm.delete(key));
+    }
   }
   async picture(p) {   // (a page's small picture, made apart from drawing it; not preview(), the mark being dragged out)
     p.busy = true;
@@ -1047,14 +1067,14 @@ export class Reader {
       if (p.cScale) this.textLayer(p, this.scale);
     }
   }
-  release(p) {
-    clearTimeout(p.tlT);
+  release(p, current) {
+    clearTimeout(p.tlT); p.tlT = null;
     if (p.task) { try { p.task.cancel(); } catch (e) { /* ignore */ } p.task = null; }
     if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); p.canvas = null; }
     this.dropDetail(p);
     if (p.tl) { p.tl.remove(); p.tl = null; p.tlScale = 0; }
     p.cScale = 0; p.el.classList.remove('ready');
-    if (p.pdfPage && Math.abs(p.n - this.current().page) > 6) { p.pdfPage.cleanup(); }
+    if (p.pdfPage && !p.busy && Math.abs(p.n - (current ?? this.current().page)) > 6) p.cleaned = p.pdfPage.cleanup();
   }
 
   // what this page cites — 헌재 decisions (2004헌마554), courts' judgments (대법원 … 2000두7735 판결) and articles of laws
@@ -1333,7 +1353,7 @@ export class Reader {
   // (12.13) each page's marks are drawn anew only when they changed (a stroke redrew every page's: ~600 marks, every mark's
   // boxes made again at each lift); what was drawn is noted on the layer itself (a page laid anew has a new one)
   drawAllMarks() {
-    const by = new Map();
+    const by = this.byPage = new Map();
     for (const m of this.allMarks) { if (m.del) continue; const a = by.get(m.p); if (a) a.push(m); else by.set(m.p, [m]); }
     for (const p of this.pages) {
       const list = by.get(p.n) || [], layer = p.el.querySelector('.pg-marks');
@@ -1344,7 +1364,7 @@ export class Reader {
   }
   drawMarks(p, list) {
     const layer = p.el.querySelector('.pg-marks');
-    layer.querySelectorAll('.mk:not(.sel), .mk-g').forEach((x) => x.remove());   // (what is chosen stays)
+    layer.querySelectorAll('.mk:not(.sel):not(.pre), .mk-g').forEach((x) => x.remove());   // (what is chosen stays)
     layer._mk = null;
     const groups = new Map();   // highlighter boxes of one colour share one translucent layer: strokes over strokes stay one coat
     for (const m of list || this.marks()) {
@@ -1523,11 +1543,12 @@ export class Reader {
     this.unchange(e, true);
   }
   unchange(e, careful) {
-    const now = Date.now();
+    const now = Date.now(), at = new Map(this.allMarks.map((m,i) => [m.id,i]));
     for (const [id, prev] of e) {
-      const i = this.allMarks.findIndex((x) => x.id === id);
+      const i = at.get(id) ?? -1;
       if (careful && i >= 0 && !this.allMarks[i].del && prev) continue;   // (back since, or drawn anew: kept)
-      const v = prev ? { ...prev, t: now } : { id, del: true, t: now };
+      const t = Math.max(now, (this.allMarks[i]?.t || 0) + 1);
+      const v = prev ? { ...prev, t } : { id, del: true, t };
       if (i >= 0) this.allMarks[i] = v; else if (prev) this.allMarks.push(v);
     }
     this.paintUndo();
@@ -1548,7 +1569,8 @@ export class Reader {
     const now = Date.now();
     const entry = list.map((m) => [m.id, { ...m }]);
     this.remember(entry);
-    for (const m of list) { const i = this.allMarks.findIndex((x) => x.id === m.id); if (i >= 0) this.allMarks[i] = { id: m.id, del: true, t: now }; }
+    const ids = new Set(list.map(m => m.id));
+    this.allMarks = this.allMarks.map(m => ids.has(m.id) ? { id:m.id, del:true, t:Math.max(now, (m.t || 0) + 1) } : m);
     this.changed();
     this.o.toast && this.o.toast(`${scope === 'all' ? '' : '이 쪽의 '}표시 ${list.length}개를 지웠습니다`, 7000, { label: '되돌리기', fn: () => this.undoThis(entry) });
   }
@@ -1561,7 +1583,7 @@ export class Reader {
       if (over) { this.flash(over.id); continue; }   // already marked just so: nothing new
       for (const m of same) if (covers(n.rects, m.rects)) {   // the new stroke takes in an old one: one mark, not two
         const i = this.allMarks.findIndex((x) => x.id === m.id);
-        rec.push([m.id, { ...m }]); this.allMarks[i] = { id: m.id, del: true, t: now };
+        rec.push([m.id, { ...m }]); this.allMarks[i] = { id: m.id, del: true, t: Math.max(now, (m.t || 0) + 1) };
       }
       keep.push(n); rec.push([n.id, null]);
     }
@@ -1576,13 +1598,13 @@ export class Reader {
   setMark(id, patch) {
     const m = this.allMarks.find((x) => x.id === id); if (!m) return;
     this.remember([[id, { ...m }]]);
-    Object.assign(m, patch, { t: Date.now() });
+    this.allMarks[this.allMarks.indexOf(m)] = { ...m, ...patch, t: Math.max(Date.now(), (m.t || 0) + 1) };
     this.changed();
   }
   deleteMark(id) {
     const i = this.allMarks.findIndex((x) => x.id === id); if (i < 0) return;
     if (!this.allMarks[i].del) this.remember([[id, { ...this.allMarks[i] }]]);
-    this.allMarks[i] = { id, del: true, t: Date.now() };
+    this.allMarks[i] = { id, del: true, t: Math.max(Date.now(), (this.allMarks[i].t || 0) + 1) };
     this.changed();
   }
   setRemoteMarks(list) {   // a newer copy arrived from the server
@@ -1601,7 +1623,7 @@ export class Reader {
       if (!rects.length) continue;
       const t = text ? this.clean(this.rangeText(q.sub, q.keep)) : q.sub.toString();
       if (!t.trim()) continue;
-      out.push({ id: uid(), p: q.p.n, kind, color, rects, text: text ? t : '', t: Date.now() });
+      out.push(text ? { id: uid(), p: q.p.n, kind, color, rects, text: t, t: Date.now() } : { p:q.p.n, rects });
     }
     return out;
   }
@@ -1622,7 +1644,13 @@ export class Reader {
   // page nothing is passed over, as before.)
   rangeParts(range) {
     const parts = [];
-    for (const p of this.pages) {
+    // A drag normally touches just one page. Keep the general case for
+    // ranges rooted outside text spans, such as select-all and copy.
+    const pageOf = node => Number((node.nodeType === 3 ? node.parentElement : node)?.closest?.('.pg')?.dataset.n);
+    const first = pageOf(range.startContainer), last = pageOf(range.endContainer);
+    const bounded = first >= 0 && last >= first && last < this.pages.length;
+    for (let i = bounded ? first : 0, end = bounded ? last : this.pages.length - 1; i <= end; i++) {
+      const p = this.pages[i];
       if (!p.tl || !range.intersectsNode(p.tl)) continue;
       const sub = document.createRange();
       const lr = document.createRange(); lr.selectNodeContents(p.tl);
@@ -1666,7 +1694,19 @@ export class Reader {
     const side = (r) => (mid != null && (r.left + r.right) / 2 >= mid ? 1 : 0);
     const [f, l] = side(a) <= side(b) ? [a, b] : [b, a];
     const all = [];
-    for (const sp of p.tl.querySelectorAll('span')) {
+    // The usual PDF.js range consists of consecutive sibling spans.
+    // Nested OCR and marked-content layers still use the general test.
+    const start = q.sub.startContainer.parentNode, end = q.sub.endContainer.parentNode;
+    let spans;
+    if (start?.parentNode === p.tl && end?.parentNode === p.tl && start.tagName === 'SPAN' && end.tagName === 'SPAN') {
+      spans = [];
+      for (let n = start; n; n = n.nextElementSibling) {
+        if (n.tagName === 'SPAN') spans.push(n);
+        if (n.childElementCount) { spans = null; break; }
+        if (n === end) break;
+      }
+    }
+    for (const sp of spans || p.tl.querySelectorAll('span')) {
       if (!sp.firstChild || sp.firstChild.nodeType !== 3 || !q.sub.intersectsNode(sp)) continue;
       const r = sp.getBoundingClientRect(), cy = (r.top + r.bottom) / 2, band = cy >= top && cy <= bot;
       all.push({ sp, r, band, ok: side(f) === side(l) ? band : side(r) === side(f) ? cy >= f.top - h : cy <= l.bottom + h });
@@ -1757,7 +1797,20 @@ export class Reader {
       boxes.push({ x0, x1, y0, y1 });
     }
     // drop boxes wholly inside another (some engines report a span and its text both)
-    const kept = boxes.filter((b, i) => !boxes.some((o, j) => j !== i && o.x0 <= b.x0 + 0.5 && o.x1 >= b.x1 - 0.5 && o.y0 <= b.y0 + 0.5 && o.y1 >= b.y1 - 0.5 && (o.x1 - o.x0) * (o.y1 - o.y0) > (b.x1 - b.x0) * (b.y1 - b.y0) + 0.01));
+    // A containing rectangle must intersect the vertical band of the
+    // smaller one's midpoint. Avoid comparing each glyph to the entire page.
+    const bands = new Map(), kept = [];
+    for (const b of boxes) {
+      b.area = (b.x1 - b.x0) * (b.y1 - b.y0);
+      for (let k = Math.floor((b.y0 - .5) / 24); k <= Math.floor((b.y1 + .5) / 24); k++) {
+        if (!bands.has(k)) bands.set(k, []);
+        bands.get(k).push(b);
+      }
+    }
+    for (const b of boxes) {
+      const row = bands.get(Math.floor((b.y0 + b.y1) / 48));
+      if (!row.some(o => o.area > b.area + .01 && o.x0 <= b.x0 + .5 && o.x1 >= b.x1 - .5 && o.y0 <= b.y0 + .5 && o.y1 >= b.y1 - .5)) kept.push(b);
+    }
     kept.sort((a, b) => (a.y0 + a.y1) / 2 - (b.y0 + b.y1) / 2 || a.x0 - b.x0);
     const lines = [];
     for (const b of kept) {
@@ -1770,7 +1823,7 @@ export class Reader {
     return lines.map((l) => [(l.x0 - pr.left) / W, (l.y0 - pr.top) / H, (l.x1 - l.x0) / W, (l.y1 - l.y0) / H].map((v) => Math.round(v * 1e5) / 1e5));
   }
   markAt(p, x, y) {   // x, y as fractions of the page
-    const ms = this.marks().filter((m) => m.p === p.n);
+    const ms = this.byPage?.get(p.n) || [];
     for (let i = ms.length - 1; i >= 0; i--) {
       for (const r of ms[i].rects) {
         const padX = 2 / p.cw, padY = 3 / p.ch;
@@ -1782,12 +1835,21 @@ export class Reader {
 
   /* ---------------- the text chosen ---------------- */
   // drawn as a light tint with a handle at each end (each handle drags that end, letter by letter)
+  removeTint() {
+    for (const n of this.tintNodes || []) n.remove();
+    this.tintNodes = [];
+  }
+  removeHandles() {
+    for (const n of Object.values(this.handles || {})) n.remove();
+    this.handles = {};
+  }
   drawSel() {
-    this.root.querySelectorAll('.mk.sel, .sel-h').forEach((x) => x.remove());
-    const s = this.sel; if (!s) return false;
-    if (!s.a.node.isConnected || !s.b.node.isConnected) { this.sel = null; return false; }   // its page was put away
+    this.removeTint();
+    this.handles ||= {};
+    const s = this.sel; if (!s) { this.removeHandles(); return false; }
+    if (!s.a.node.isConnected || !s.b.node.isConnected) { this.clearSel(); return false; }   // its page was put away
     if (this.before(s.b, s.a)) { const t = s.a; s.a = s.b; s.b = t; }
-    let range; try { range = this.rangeBetween(s.a, s.b); } catch (e) { return false; }
+    let range; try { range = this.rangeBetween(s.a, s.b); } catch (e) { this.removeHandles(); return false; }
     s.range = range; range.loose = !!s.loose;   // (a finger's: kept to the lines between its ends, rangeParts)
     const list = this.marksFromRange(range, 'hl', '#2F6FEB', false);
     for (const m of list) {
@@ -1795,11 +1857,11 @@ export class Reader {
       for (const r of m.rects) {
         const x = el('i', 'mk sel');
         x.style.left = (r[0] * 100) + '%'; x.style.top = (r[1] * 100) + '%'; x.style.width = (r[2] * 100) + '%'; x.style.height = (r[3] * 100) + '%';
-        layer.appendChild(x);
+        layer.appendChild(x); this.tintNodes.push(x);
       }
     }
     const handle = (m, r, end) => {
-      const h = el('b', 'sel-h ' + end);
+      const h = this.handles[end] ||= el('b', 'sel-h ' + end);
       h.dataset.h = end;
       h.style.left = ((end === 'a' ? r[0] : r[0] + r[2]) * 100) + '%';
       h.style.top = ((end === 'a' ? r[1] : r[1] + r[3]) * 100) + '%';
@@ -1807,7 +1869,7 @@ export class Reader {
       const pg = this.pages[m.p].el;
       let layer = pg.querySelector('.pg-selh');
       if (!layer) { layer = el('div', 'pg-selh'); pg.appendChild(layer); }
-      layer.appendChild(h);
+      if (h.parentNode !== layer) layer.appendChild(h);
     };
     const first = list[0], last = list[list.length - 1];
     if (first) handle(first, first.rects[0], 'a');
@@ -1816,11 +1878,12 @@ export class Reader {
     const end = (m, r, k) => ({ p: m.p, x: k === 'a' ? r[0] : r[0] + r[2], y: r[1], h: r[3] });
     s.boxes = list;
     s.ends = first ? { a: end(first, first.rects[0], 'a'), b: end(last, last.rects[last.rects.length - 1], 'b') } : null;
+    if (!list.length) this.removeHandles();
     return list.length > 0;
   }
   clearSel() {
     this.sel = null;
-    this.root.querySelectorAll('.mk.sel, .sel-h').forEach((x) => x.remove());
+    this.removeTint(); this.removeHandles();
     if (this.popKind === 'sel') this.hidePop();
   }
   // the word a caret stands in (letters and digits, Hangul and Hanja alike); the caret itself when it is not in one
@@ -1898,6 +1961,7 @@ export class Reader {
       L.el.appendChild(el('div')).appendChild(L.cv);
       this.root.appendChild(L.el);
       L.ctx = L.cv.getContext('2d', { alpha: false });
+      if (!L.ctx) { L.el.remove(); this.lp = null; return; }
     }
     if (!L.on) {   // measured afresh each time it comes (a phone turned, an iPad split since the last time)
       L.on = true; L.shown = false; L.below = false;
@@ -1997,8 +2061,8 @@ export class Reader {
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     };
     const hl = new Map(), ul = [];
-    for (const m of this.marks()) {
-      if (m.p !== p.n || !m.rects) continue;
+    for (const m of this.byPage?.get(p.n) || []) {
+      if (!m.rects) continue;
       if (m.kind === 'hl') { if (!hl.has(m.color)) hl.set(m.color, []); hl.get(m.color).push(...m.rects); } else ul.push(m);
     }
     for (const [color, rects] of hl) coat(rects, color, 0.45);
@@ -2071,7 +2135,10 @@ export class Reader {
     const guard = (e) => { if ((this.drag && (this.drag.mode === 'touchsel' || this.drag.mode === 'handle' || this.drag.mode === 'mark')) || [...e.changedTouches].some((t) => t.touchType === 'stylus')) e.preventDefault(); };
     s.addEventListener('touchstart', (e) => {
       const t = e.target; if (!t || t === s || !t.addEventListener) return;
-      const off = () => { t.removeEventListener('touchmove', guard); t.removeEventListener('touchend', off); t.removeEventListener('touchcancel', off); };
+      const off = event => {
+        // touchend on a detached handle or PDF span never reaches document.
+        if (!t.isConnected && !this.dead) this.onTouchGone(event);
+        t.removeEventListener('touchmove', guard); t.removeEventListener('touchend', off); t.removeEventListener('touchcancel', off); };
       t.addEventListener('touchmove', guard, { passive: false }); t.addEventListener('touchend', off); t.addEventListener('touchcancel', off);
     }, { passive: true });
     s.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.textLayer, .sel-h')) e.preventDefault(); });
@@ -2111,9 +2178,11 @@ export class Reader {
     this.interruptDrag = () => {
       this.endPress();
       this.stopDragFrames();
+      const d = this.drag;
       this.drag = this.tapStart = null;
-      this.clearPreview();
       this.loupeOff();
+      this.clearPreview();
+      if (d) { try { s.releasePointerCapture(d.pid); } catch {} }
       if (this.sel) this.selPop();
     };
     this.onReaderHidden = () => {
@@ -2127,23 +2196,52 @@ export class Reader {
         }
         this.two = null;
       }
-      if (this.drag || this.press) this.interruptDrag();
+      if (this.drag?.lifted) this.finishLift(this.drag);
+      if (this.drag || this.press || this.lp?.on) this.interruptDrag();
       this.lastTap = this.tapStart = null;
     };
     document.addEventListener('visibilitychange', this.onReaderHidden);
+    // Capture phase also sees releases outside the scroller when capture failed.
+    this.onLift = e => {
+      if (this.dead || (this.drag?.pid !== e.pointerId && this.press?.pid !== e.pointerId)) return;
+      if (e.type === 'pointercancel') this.interruptDrag();
+      else if (!s.contains(e.target)) { this.tapStart = null; this.up(e); }
+    };
+    for (const t of ['pointerup','pointercancel']) document.addEventListener(t, this.onLift, true);
+    this.onBlur = () => {
+      if (this.two) this.twoEnd({ touches: [] });
+      if (this.drag?.lifted) this.finishLift(this.drag);
+      if (this.drag || this.press || this.lp?.on) this.interruptDrag();
+    };
+    for (const t of ['blur','pagehide']) window.addEventListener(t, this.onBlur);
+    this.finishLift = d => {
+      if (this.drag === d && !this.dead) this.up({ pointerId:d.pid, clientX:d.lastX ?? d.x, clientY:d.lastY ?? d.y, pointerType:d.pointerType, preventDefault() {} });
+    };
     this.onTouchGone = (e) => {
+      if (this.dead) return;
       // (two fingers whose page's words were laid again mid-gesture: their touchend reaches no listener of the scroller, and
       // the reader took every touch after for the pinch — a long press chose nothing, 12.13)
       if (this.two && this.fingers(e).length < 2) this.twoEnd(e);
-      if (e.touches && e.touches.length) return;
-      const d = this.drag; if (!d || d.pointerType === 'mouse') return;
-      setTimeout(() => { if (this.drag === d && !this.dead) this.up({ pointerId: d.pid, clientX: d.lastX != null ? d.lastX : d.x, clientY: d.lastY != null ? d.lastY : d.y, pointerType: d.pointerType, preventDefault() {} }); }, 120);
+      // Pencil may lift while a palm remains. Conversely a lifting palm
+      // is not the end of a live Pencil stroke.
+      const d = this.drag;
+      const penUp = d?.pointerType === 'pen' && Array.from(e.changedTouches || []).some(t => t.touchType === 'stylus');
+      if (e.touches?.length && !penUp) return;
+      this.endPress();
+      if (!d) { this.loupeOff(); return; }
+      if (d.pointerType === 'mouse') return;
+      if (e.type === 'touchcancel') { this.interruptDrag(); return; }
+      this.loupeOff();
+      this.stopDragFrames();
+      this.tapStart = null;
+      d.lifted = true;
+      setTimeout(() => this.finishLift(d), 32);
     };
     document.addEventListener('touchend', this.onTouchGone, true);
     document.addEventListener('touchcancel', this.onTouchGone, true);
     // (12.13) the watchdog: once nothing is on the glass (the last touch off, or the mouse's button up), a drag, a press or
     // two fingers still held 300 ms later — the same ones, not a new touch since — are let go without marking anything (the
-    // 120 ms above has had its turn), and counted (stuckCount: how often the reader would have seemed frozen)
+    // 32 ms above has had its turn), and counted (stuckCount: how often the reader would have seemed frozen)
     this.onAllUp = (e) => {
       if (e.type === 'pointerup' ? (e.pointerType === 'mouse' ? e.buttons : this.nTouch) : e.touches && e.touches.length) return;
       const was = { drag: this.drag, press: this.press, two: this.two };
@@ -2187,6 +2285,7 @@ export class Reader {
       }
       hit.left = box.left; hit.top = box.top;
       if (this.drag) this.drag.hit = hit;
+      else if (o.capture) o.capture.hit = hit;
     }
     const shiftX = box.left - hit.left, shiftY = box.top - hit.top;
     x -= shiftX; y -= shiftY;
@@ -2229,9 +2328,13 @@ export class Reader {
   down(e) {
     if (e.target.closest && e.target.closest('.rd-end')) return;
     if (e.button && e.button !== 0) return;
+    if (this.drag?.lifted) this.finishLift(this.drag);
     if (this.drag && this.drag.pointerType === 'pen' && e.pointerType !== 'pen') return;   // (a palm by the Pencil, 12.13)
-    if (this.two && e.pointerType === 'touch' && e.isPrimary) this.twoEnd({ touches: [] });   // (no finger left down: its end went unheard)
+    if (this.two && (e.pointerType === 'touch' || e.pointerType === 'pen') && e.isPrimary) this.twoEnd({ touches: [] });   // (no finger left down: its end went unheard)
     if (this.two || !e.isPrimary) return;
+    // A fresh primary contact supersedes a missed lift. Never re-use a
+    // previous selection's lens, page metrics or queued animation frame.
+    if (this.drag || this.press || this.lp?.on) this.interruptDrag();
     if (e.pointerType !== 'mouse') this.stopBackground();
     this.tapStart = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
     const capture = () => { try { this.scroller.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } };
@@ -2245,18 +2348,19 @@ export class Reader {
       return;
     }
     if (e.pointerType === 'pen') {
-      const kind = this.lastMark;
+      const kind = this.lastMark, initial = {};
       this.clearSel();
       // (12.13) its first point only near a letter (o.near, as a long press): down on the margin, the stroke starts where it
       // reaches the letters, not on a line far off
-      this.drag = { mode: 'mark', kind, color: kind === 'ul' ? this.ulColor : this.hlColor, start: this.caretAt(e.clientX, e.clientY, { near: NEAR }), cur: null, moved: false, pid: e.pointerId, x: e.clientX, y: e.clientY, pointerType: 'pen' };
+      this.drag = { mode: 'mark', kind, color: kind === 'ul' ? this.ulColor : this.hlColor, start: this.caretAt(e.clientX, e.clientY, { near: NEAR, capture: initial }), hit: initial.hit, cur: null, moved: false, pid: e.pointerId, x: e.clientX, y: e.clientY, pointerType: 'pen' };
       capture(); e.preventDefault(); this.hidePop();
       return;
     }
     const onText = !!(e.target.closest && e.target.closest('.textLayer'));
     if (e.pointerType === 'mouse') {
       if (!onText) return;
-      this.drag = { mode: 'sel', start: this.caretAt(e.clientX, e.clientY), cur: null, moved: false, pid: e.pointerId, x: e.clientX, y: e.clientY, pointerType: 'mouse' };
+      const initial = {};
+      this.drag = { mode: 'sel', start: this.caretAt(e.clientX, e.clientY, { capture: initial }), hit: initial.hit, cur: null, moved: false, pid: e.pointerId, x: e.clientX, y: e.clientY, pointerType: 'mouse' };
       capture(); e.preventDefault();
       return;
     }
@@ -2296,6 +2400,7 @@ export class Reader {
   // then use the latest sample per frame. Never defer press / scroll detection.
   queueMove(e) {
     const d = this.drag;
+    if (d?.lifted) return;
     if (!d || d.pid !== e.pointerId || !d.moved || ((d.mode === 'mark' || d.mode === 'sel') && !d.start)) return this.move(e);
     e.preventDefault();
     d.pending = { pointerId: d.pid, clientX: e.clientX, clientY: e.clientY, preventDefault() {} };
@@ -2428,15 +2533,28 @@ export class Reader {
     const ts = this.tapStart;
     const isTap = ts && e.pointerId === ts.id && Math.hypot(e.clientX - ts.x, e.clientY - ts.y) < 6 && Date.now() - ts.t < 600;
     if (d && e.pointerId === d.pid) {
-      this.flushMove(d);
-      this.stopDragFrames();
-      this.drag = null;
-      this.loupeOff();
-      try { this.scroller.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      try {
+        // The final sample may only be present on pointerup. Synthetic
+        // releases (lost capture, touch recovery) must keep the queued one.
+        if (e.type === 'pointerup' && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+          const point = d.pending || { clientX:d.lastX ?? d.x, clientY:d.lastY ?? d.y };
+          if (point.clientX !== e.clientX || point.clientY !== e.clientY) {
+            this.flushMove(d);
+            this.move(e);
+          }
+        }
+        this.flushMove(d);
+      } finally {
+        this.stopDragFrames();
+        this.drag = this.tapStart = null;
+        this.loupeOff();
+        try { this.scroller.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      }
       if (d.mode === 'mark') {
         if (d.moved && d.range) {
-          const list = this.marksFromRange(d.range, d.kind, d.color);
-          this.clearPreview();
+          let list;
+          try { list = this.marksFromRange(d.range, d.kind, d.color); }
+          finally { this.clearPreview(); }
           this.addMarks(list);
           return;
         }
@@ -2633,7 +2751,7 @@ export class Reader {
   refPop(c, x, y) {
     this.noteTrail = []; this.noteFrom = { x, y }; this.noteSide = null;
     // (an article the paper cites as it read before — 구 …법, "(… 개정되기 전의 것)" — keeps that: the box says the text is today's)
-    this.noteShow(c.kind === 'art' ? { kind: 'art', ref: { law: c.law, art: c.art, sub: c.sub, para: c.para, old: c.old || '', oldcon: c.oldcon || '', ctx: c.ctx || '' } } : { kind: c.kind, no: c.no });
+    this.noteShow(c.kind === 'art' ? { kind: 'art', ref: { law: c.law, art: c.art, sub: c.sub, para: c.para, old: c.old || '', oldcon: c.oldcon || '', ctx: c.ctx || '' } } : { kind: c.kind, no: c.kind === 'court' ? c.ref || c.no : c.no });
   }
   noteShow(v) {
     this.noteView = v;
@@ -2721,8 +2839,8 @@ export class Reader {
         + `<p><a class="btn ghost small" href="${lawGoKr.search('대한민국헌법')}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a></p>`;
       this.notePlace(); return;
     }
-    const reviewed = r.law === '헌법' ? '' : `<details class="cs-fold" data-reviewed><summary>이 조문을 심판한 헌재 결정</summary><p></p></details>`;
-    const wire = () => this.wireReviewed(body, r.law, r.art, r.para);
+    const reviewed = r.law === '헌법' ? (this.o.onHolding ? '<details class="cs-fold" data-reviewed><summary>이 조문이 나오는 헌재 결정요지</summary><p></p></details>' : '') : `<details class="cs-fold" data-reviewed><summary>이 조문을 심판한 헌재 결정</summary><p></p></details>`;
+    const wire = () => this.wireReviewed(body, r.law, r.art, r.para, r.sub);
     // (an article of a law cited by a name a 전부개정 replaced — 구 정치자금에관한법률 제30조 — or cited "전부 개정되기 전의 것":
     // today's article of that number is another article; it is never shown as this one's text — artWhole)
     const whole = r.oldcon ? null : wholeOld(r);
@@ -2741,8 +2859,8 @@ export class Reader {
     const { law, a } = got;
     if (r.art === '전문') {   // 헌법 전문: the preamble itself
       head.textContent = '헌법 전문'; v.copy = `대한민국헌법 전문\n${law.preamble || ''}`.trim();
-      body.innerHTML = (law.preamble ? `<div class="lc-t"><p>${esc(law.preamble)}</p></div>` : '<p class="cs-wait">전문을 불러오지 못했습니다.</p>') + `<p>${outTo(law)}</p>`;
-      this.notePlace(); return;
+      body.innerHTML = (law.preamble ? `<div class="lc-t"><p>${esc(law.preamble)}</p></div>` : '<p class="cs-wait">전문을 불러오지 못했습니다.</p>') + `<p>${outTo(law)}</p>${reviewed}`;
+      wire(); this.notePlace(); return;
     }
     // (an old text's article that today's law no longer has: the citation is right, the text is gone — said so, with the way
     // to the versions compared at 국가법령정보센터)
@@ -2799,22 +2917,81 @@ export class Reader {
       } finally { busy = false; }
     });
   }
-  // the fold '이 조문을 심판한 헌재 결정', read when opened: every decision on the article under each name it had (cases.byLawAll:
-  // today's name, a renamed law's old one, and the old article a 전부개정 renumbered), 심리중 first, then newest; a decision found
-  // only under an old name says so (구 공직선거및선거부정방지법)
-  wireReviewed(body, law, art, para) {
-    const f = body.querySelector('[data-reviewed]');
-    const ask = this.o.reviewedAll || (typeof casesMod.byLawAll === 'function' ? casesMod.byLawAll : null) || this.o.reviewed;
-    if (!f || !ask) return;
-    f.addEventListener('toggle', async () => {
-      const p = f.querySelector('p'); if (!f.open || p.dataset.done) return; p.dataset.done = '1'; p.textContent = '찾는 중…';
+  // The Constitution is a search in the official digest, not a list of
+  // statutes under review. Ask for results only on expanding the section.
+  wireReviewed(body, law, art, para, sub) {
+    const fold = body.querySelector('[data-reviewed]');
+    const digest = law === '헌법';
+    const full = this.o.reviewedAll || casesMod.byLawAll;
+    if (!fold || (digest ? !this.o.onHolding : !full && !this.o.reviewed)) return;
+    const view = this.noteView;
+    const ref = law + ' ' + artLabel({ art, sub }) + (para ? ' 제' + para + '항' : '');
+    const p = fold.querySelector('p');
+    const rows = el('span'), status = el('span'), more = el('button', 'btn ghost small');
+    more.type = 'button'; more.hidden = true;
+    status.setAttribute('role','status');
+    p.replaceChildren(rows, status, more);
+    const state = view.review ||= { page:0, list:[], total:0, open:false, top:0 };
+    const current = () => !this.dead && this.noteView === view && fold.isConnected;
+    let pending = false;
+    const paint = () => {
+      rows.innerHTML = state.list.map((x, i) => digest
+        ? '<button type="button" class="case-ln" data-digest="' + i + '">' + esc(x.title || x.path || '결정요지') + '</button>'
+        : '<button type="button" class="case-ln" data-case="' + esc(x.no) + '">' + esc(x.no) + '</button> ' + esc(x.result || '')
+          + (x.date ? ' · ' + esc(x.date) : '') + (x.oldName ? ' · 구 ' + esc(x.oldName) : '')
+      ).join('<br>');
+      if (state.list.length) rows.append(el('br'));
+      status.textContent = state.limited ? '일부 조회에 실패했습니다. ' : state.cut ? '조회 범위가 제한되어 일부 결정이 빠질 수 있습니다. '
+        : !state.list.length ? '조회된 결과가 없습니다.' : '';
+      more.hidden = !state.limited && state.list.length >= state.total;
+      more.textContent = state.limited ? '다시 조회' : '더 보기 · ' + state.list.length + ' / ' + state.total;
+    };
+    const load = async () => {
+      if (pending || !current()) return;
+      pending = true; more.disabled = true;
+      const page = state.limited ? 1 : state.page + 1;
+      status.textContent = '찾는 중… ';
       try {
-        let got;
-        try { got = await ask(law, art, para); } catch (e) { if (ask === this.o.reviewed || !this.o.reviewed) throw e; got = await this.o.reviewed(law, art, para); }
-        p.innerHTML = got.rows.length ? got.rows.map((x) => `<button type="button" class="case-ln" data-case="${esc(x.no)}">${esc(x.no)}</button> ${esc(x.result || '')}${x.date ? ' · ' + esc(x.date) : ''}${x.oldName ? ` · <span class="cs-was">구 ${esc(x.oldName)}</span>` : ''}`).join('<br>') + (got.total > got.rows.length ? `<br>외 ${got.total - got.rows.length}건` : '') : '없습니다';
-      } catch (e) { p.textContent = unreached(e, '심판한 결정을') || (navigator.onLine === false ? unreached({ code: 'offline' }, '심판한 결정을') : '') || '지금은 찾지 못했습니다'; }
-      this.notePlace();
+        let result, limited = false;
+        if (digest) result = await casesMod.byHolding(ref, page);
+        else {
+          try { result = await (full || this.o.reviewed)(law, art, para, page); }
+          catch (error) {
+            if (page !== 1 || !full || !this.o.reviewed) throw error;
+            result = await this.o.reviewed(law, art, para, 1);
+            limited = true;
+          }
+        }
+        if (!current()) return;
+        if (!result?.rows?.length && (page > 1 || result?.total > 0)) throw new Error('Empty result page');
+        state.list = page === 1 ? result.rows : state.list.concat(result.rows);
+        Object.assign(state, { page, limited, cut:result.cut, total:result.total || state.list.length });
+        paint();
+        this.notePlace();
+      } catch (error) {
+        if (!current()) return;
+        status.textContent = (unreached(error, '자료를') || '자료를 불러오지 못했습니다.') + ' ';
+        more.hidden = false; more.textContent = '다시 시도';
+      } finally { more.disabled = false; pending = false; }
+    };
+    more.addEventListener('click', load);
+    rows.addEventListener('click', e => {
+      state.top = body.scrollTop;
+      const b = e.target.closest('[data-digest]');
+      if (b) {
+        const x = state.list[Number(b.dataset.digest)];
+        if (x) this.o.onHolding(x.seq, x.title, ref);
+      }
     });
+    fold.addEventListener('toggle', () => {
+      state.open = fold.open;
+      if (state.open && !state.page) load();
+    });
+    if (state.page) paint();
+    if (state.open) {
+      fold.open = true;
+      requestAnimationFrame(() => { if (current()) body.scrollTop = state.top; });
+    }
   }
   // an article of a law as it read before a 전부개정 (renamed by it — 정치자금에관한법률 → 정치자금법 — or written anew under the
   // same name — 식품위생법 2009): its numbers do not carry over, so today's article of that number is not shown as it. What
@@ -3445,6 +3622,8 @@ export class Reader {
     this.dead = true;
     this.stopDragFrames();
     document.removeEventListener('visibilitychange', this.onReaderHidden);
+    for (const t of ['pointerup','pointercancel']) document.removeEventListener(t, this.onLift, true);
+    for (const t of ['blur','pagehide']) window.removeEventListener(t, this.onBlur);
     this.endCompare?.();
     if (this.rv) this.rv.destroy();
     clearTimeout(this.posT);

@@ -77,3 +77,21 @@ export async function estimate() {
   try { if (navigator.storage && navigator.storage.estimate) return await navigator.storage.estimate(); } catch (e) { /* ignore */ }
   return null;
 }
+
+// Serialize read/merge/write across tabs and resolve only after commit.
+export async function updateMarks(key, change) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('marks', 'readwrite');
+    const data = tx.objectStore('marks'), read = data.get(key);
+    let result, error;
+    read.onsuccess = () => {
+      try {
+        result = change(read.result);
+        if (result) data.put(result, key);
+      } catch (e) { error = e; tx.abort(); }
+    };
+    tx.oncomplete = () => resolve(result);
+    tx.onabort = () => reject(error || tx.error || new Error('저장 실패'));
+  });
+}

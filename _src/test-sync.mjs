@@ -1,0 +1,92 @@
+// Run with node --test _src/test-sync.mjs. No real browser, account or server.
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+function moduleParts(dir) {
+  const src = readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8');
+  const section = (a,b) => src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
+  return section('function whenReaderIdle','let preparing =')+
+    section('function mergeMarks(a, b)','/* ---------- 스캔본');
+}
+const code = moduleParts('site/shelf');
+for (const room of ['0608','1502']) {
+  test(room+' uses current sync functions and resolves versioned modules',()=>{
+    assert.ok(moduleParts('../'+room)===code);
+    const read=n=>readFileSync(new URL('../'+room+'/'+n,import.meta.url),'utf8');
+    const html=read('index.html'), app=read('app.js');
+    const v=html.match(/data-v="(\w+)"/)[1],shared=html.match(/data-shared-v="(\w+)"/)[1];
+    for(const mod of ['app','reader','store']){
+      assert.ok(html.includes('href="'+mod+'.js?v='+v+'"'));
+      if(mod!=='app')assert.ok(app.includes('./'+mod+'.js?v='+v));
+    }
+    assert.ok(app.includes('./cases.js?v='+shared));
+    assert.ok(html.includes('src="app.js?v='+v+'"'));
+  });
+}
+
+function setup() {
+  const S={reader:null,readerId:'book'}, records=new Map(), timers=new Map(), notices=[];
+  let serial=Promise.resolve(), next=0;
+  const store={
+    updateMarks(id,change){
+      return serial=serial.then(()=>{
+        const result=change(structuredClone(records.get(id)));
+        if(result)records.set(id,structuredClone(result));
+        return result;
+      });
+    },
+    async get(_,id){await serial;return structuredClone(records.get(id));},
+    async keys(){return [...records.keys()];}
+  };
+  const env={
+    api:{putMarks:async(_,marks)=>({marks,tag:'ok'})}, store, S, navigator:{onLine:true},
+    setTimeout(fn){timers.set(++next,fn);return next;}, clearTimeout(id){timers.delete(id);},
+    toast:t=>notices.push(t)
+  };
+  const f=Function(...Object.keys(env),'let marksCache;'+code+';return {loadMarks,saveMarks,takeMarks,pushMarks,syncMarksAll}')( ...Object.values(env));
+  return {...f, ...env, notices, rec:()=>records.get('book'), run(){const todo=[...timers.values()];timers.clear();for(const fn of todo)fn();}};
+}
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+const mark=(id,t=1)=>({id,t,p:0});
+test('failed upload and offline edits stay pending until the server confirms',async()=>{
+  const v=setup();
+  v.navigator.onLine=false;
+  await v.saveMarks('book',[mark('a')]); await v.syncMarksAll(); assert.ok(v.rec().pending);
+  v.navigator.onLine=true;v.api.putMarks=async()=>{throw Error('busy');};
+  await v.pushMarks('book');assert.ok(v.rec().pending);
+  v.api.putMarks=async()=>({marks:[]}); await v.pushMarks('book');assert.ok(v.rec().pending);
+  assert.equal(v.notices.length,1);
+  v.api.putMarks=async(_,marks)=>({marks});await v.syncMarksAll();assert.equal(v.rec().pending,false);
+});
+test('a slow acknowledgment cannot clear new marks or resurrect a deletion',async()=>{
+  const v=setup();let finish;
+  v.api.putMarks=(_,marks)=>new Promise(resolve=>{finish=()=>resolve({marks});});
+  await v.saveMarks('book',[mark('a')]); const first=v.pushMarks('book');
+  assert.equal(v.pushMarks('book'),first);
+  await tick();
+  const del={id:'a',del:true,t:Date.now()};
+  await v.saveMarks('book',[del,mark('b')]); finish();await first;
+  assert.ok(v.rec().pending);assert.deepEqual(v.rec().marks,[del,mark('b')]);
+  v.api.putMarks=async(_,marks)=>({marks});v.run();await tick();
+  assert.equal(v.rec().pending,false);assert.deepEqual(v.rec().marks,[del,mark('b')]);
+});
+test('remote changes are stored during a stroke and painted on idle only',async()=>{
+  const v=setup();const r=v.S.reader={drag:{},allMarks:[mark('a')],setRemoteMarks(list){this.allMarks=list;}};
+  await Promise.all([v.saveMarks('book',r.allMarks),v.takeMarks('book',[mark('c')],'new')]);
+  assert.equal(v.rec().marks.length,2);assert.equal(r.allMarks.length,1);
+  r.allMarks.push(mark('b'));r.drag=null;v.run();assert.equal(r.allMarks.length,3);
+});
+test('a remote pull arriving between upload and ack is preserved',async()=>{
+  const v=setup();let finish;
+  v.api.putMarks=(_,marks)=>new Promise(resolve=>{finish=()=>resolve({marks});});
+  await v.saveMarks('book',[mark('a')]);const first=v.pushMarks('book');await tick();
+  await v.takeMarks('book',[mark('c')],'new');finish();await first;
+  assert.equal(v.rec().marks.length,2);
+});
+test('server batch cap does not silently drop the last mark',async()=>{
+  const v=setup(),sent=[],cache=[];
+  v.api.putMarks=async(_,marks)=>{sent.push(marks.length);cache.push(...marks);return {marks:cache};};
+  await v.saveMarks('book',Array.from({length:20001},(_,i)=>mark(String(i))));
+  await v.pushMarks('book');assert.deepEqual(sent,[20000,1]);assert.equal(v.rec().marks.length,20001);assert.equal(v.rec().pending,false);
+});

@@ -507,7 +507,7 @@ async function pull() {
       if (S.reader) {
         renderUsage(); readerSync(); const f = fileById(S.readerId);
         noteGone();
-        if (f && f.ocr && !S.reader.ocr) { const rd = S.reader; Promise.all([ocrData(f), textOf(f).catch(() => null)]).then(([d, t]) => { if (d && S.reader === rd) rd.setOcr(d.pages, t); }); }
+        if (f && f.ocr && !S.reader.ocr) { const rd = S.reader; Promise.all([ocrData(f), textOf(f).catch(() => null)]).then(([d, t]) => { if (d) whenReaderIdle(rd, () => rd.setOcr(d.pages, t)); }).catch(() => {}); }
       } else renderBg();
       setTimeout(prefetch, 800); setTimeout(preparePending, 300); if (liveFiles().some(needsOcr)) ocrSoon();
     }
@@ -539,17 +539,24 @@ function readerSync() {
   if (sig !== readerTabsSig) { readerTabsSig = sig; S.reader.setTabs(ti); }
 }
 // marks from another device, merged with this device's own (nothing is dropped: each mark keeps its newest version)
+function whenReaderIdle(rd, fn) {
+  if (rd.dead || S.reader !== rd) return;
+  if (rd.drag || rd.press || rd.two) { setTimeout(() => whenReaderIdle(rd, fn), 160); return; }
+  fn();
+}
 async function takeMarks(id, remote, tag) {
-  const local = (await store.get('marks', id)) || { marks: [], pending: false };
-  let merged = mergeMarks(remote, local.marks);
-  if (S.reader && S.readerId === id) {
-    if (S.reader.drag) return;   // in the middle of a stroke: next round
-    merged = mergeMarks(merged, S.reader.allMarks);
-    const sig = (l) => l.map((m) => m.id + ':' + m.t).sort().join(',');
-    if (sig(merged) !== sig(S.reader.allMarks)) S.reader.setRemoteMarks(merged);
-  }
-  await store.put('marks', id, { marks: merged, pending: local.pending, tag: tag || local.tag || '' });
+  const rec = await store.updateMarks(id, old => ({
+    ...old, marks: mergeMarks(remote, old?.marks || []),
+    pending: !!old?.pending, tag: tag || old?.tag || ''
+  }));
   marksCache = null;
+  const rd = S.reader;
+  if (rd && S.readerId === id) whenReaderIdle(rd, () => {
+    const merged = mergeMarks(rec.marks, rd.allMarks);
+    const active = new Set(rd.allMarks);
+    if (merged.some(m => !active.has(m))) rd.setRemoteMarks(merged);
+  });
+  return rec;
 }
 
 let preparing = false;
@@ -5117,11 +5124,14 @@ async function openFile(id, at = {}) {
       doc.getDownloadInfo().then(async () => { try { const data = await doc.getData(); await store.put('files', id, new Blob([data], { type: 'application/pdf' })); S.cached.add(id); } catch (e) { /* not kept */ } });
     }
     if (my !== openSeq) { doc.destroy(); return; }
-    // a read scan's words, like its marks: a slow server is not waited on past 3 s (they are laid on the pages when they come)
+    const remoteMarks = navigator.onLine ? api.getMarks(id).catch(() => null) : null;
     const ocrAsk = f.ocr ? ocrData(f).catch(() => null) : null;
-    let ocrT = null;
-    const [marks, index, ocrNow] = await Promise.all([loadMarks(id, 3000), store.get('texts', id).catch(() => null),
-      ocrAsk && Promise.race([ocrAsk, new Promise((res) => { ocrT = setTimeout(() => res(SLOW), 3000); })]).finally(() => clearTimeout(ocrT))]);
+    let ocrT;
+    const [saved, index, ocrNow] = await Promise.all([
+      store.get('marks', id), store.get('texts', id).catch(() => null),
+      ocrAsk && Promise.race([ocrAsk, new Promise(res => { ocrT = setTimeout(() => res(SLOW), 150); })]).finally(() => clearTimeout(ocrT))
+    ]);
+    const marks = saved?.marks || [];
     if (my !== openSeq) { doc.destroy(); return; }
     const ocr = ocrNow === SLOW ? null : ocrNow;
     const s = S.state.files[id];
@@ -5143,7 +5153,10 @@ async function openFile(id, at = {}) {
       onTabMove: (ids) => moveTabs(ids),
       prefs: S.prefs,
       onClose: () => history.back(),
-      onMarks: (list) => saveMarks(id, list),
+      onMarks: (list) => {
+        const persist = () => saveMarks(id, list).catch(() => toast('이 기기에 표시를 저장하지 못했습니다', 9000, { label:'다시 시도', fn:persist }));
+        return persist();
+      },
       onPrefs: (p) => { S.prefs = { ...S.prefs, ...p }; store.put('kv', 'prefs', S.prefs); },
       onPosition: (pos) => savePosition(id, pos, doc.numPages),
       onShare: () => shareSheet(f),
@@ -5155,13 +5168,13 @@ async function openFile(id, at = {}) {
       decision: (no, onRow) => cases.decision(no, onRow),
       article: (r) => laws.lawText(r.law).then((law) => ({ law, a: laws.findArt(law, r.art, r.sub) })),
       courtCase: (no) => laws.courtCase(no),
-      reviewed: (law, art, para) => cases.byLaw(law, art, para),
+      reviewed: (law, art, para, page) => cases.byLaw(law, art, para, page),
+      onHolding: (seq, title, ref) => holdingSheet(seq, title, ref),
       // 다듬기로 보내기: the passage chosen goes to 다듬기's box, with where it was read (going back returns to that page)
       onPolish: WRITE_ON ? (text, at) => polishFrom(text, at || {}, id) : null,
       toast,
     });
     rd.docRef = doc; rd._host = host; host._reader = rd;
-    if (ocrNow === SLOW) ocrAsk.then((d) => { if (d && S.reader === rd) rd.setOcr(d.pages); });
     await rd.start();
     if (my !== openSeq) return;   // (another paper was asked for meanwhile: it takes over; this one is dropped with its host)
     // drawn: shown in one frame, and what was on screen goes
@@ -5173,6 +5186,11 @@ async function openFile(id, at = {}) {
     noteGone(true);
     fgUntil = Date.now() + 1500;   // drawn: the background goes on a moment later
     keepAwake();
+    if (ocrNow === SLOW) ocrAsk.then(d => { if (d) whenReaderIdle(rd, () => rd.setOcr(d.pages)); });
+    if (remoteMarks) remoteMarks.then(async remote => {
+      if (remote && !rd.dead && S.reader === rd && (remote.tag !== saved?.tag || !saved)) await takeMarks(id, remote.marks || [], remote.tag);
+      if (saved?.pending) await pushMarks(id);
+    }).catch(() => {});
     if (!index && f.text) textOf(f).then((t) => { if (S.reader === rd) rd.setIndex(t); }).catch(() => {});
   } catch (e) {
     if (my !== openSeq) return;
@@ -5486,46 +5504,66 @@ function mergeMarks(a, b) {
   for (const x of b) { const o = m.get(x.id); if (!o || x.t >= o.t) m.set(x.id, x); }
   return [...m.values()];
 }
-// wait: at most this long for the server's marks (opening a paper: a slow server must not hold up a paper kept here). When the
-// server answers later, its marks are merged in as another device's would be (takeMarks), into the reader if it is open by then
 const SLOW = Symbol('slow');
-async function loadMarks(id, wait = 0) {
-  const local = (await store.get('marks', id)) || { marks: [], pending: false };
-  if (!navigator.onLine) return local.marks;
-  try {
-    const ask = api.getMarks(id);
-    let timer = null;
-    const remote = wait ? await Promise.race([ask, new Promise((res) => { timer = setTimeout(() => res(SLOW), wait); })]).finally(() => clearTimeout(timer)) : await ask;
-    if (remote === SLOW) {
-      ask.then(async (r) => { await takeMarks(id, (r && r.marks) || [], r && r.tag); const rec = await store.get('marks', id); if (rec && rec.pending) pushMarks(id); }).catch(() => {});
-      return local.marks;
-    }
-    const merged = mergeMarks(remote.marks || [], local.marks);
-    await store.put('marks', id, { marks: merged, pending: local.pending, tag: remote.tag || '' });
-    marksCache = null;
-    if (local.pending) pushMarks(id);
-    return merged;
-  } catch (e) { return local.marks; }
+async function loadMarks(id) {
+  const local = await store.get('marks', id);
+  if (navigator.onLine) {
+    try {
+      const r = await api.getMarks(id);
+      const rec = await takeMarks(id, r.marks || [], r.tag);
+      if (rec.pending) pushMarks(id);
+      return rec.marks;
+    } catch { /* local copy below */ }
+  }
+  return local?.marks || [];
 }
-const markTimers = new Map();
-async function saveMarks(id, list) {
-  const old = await store.get('marks', id);
-  await store.put('marks', id, { marks: list, pending: true, tag: (old && old.tag) || '' });
-  marksCache = null;
+const markTimers = new Map(), markUploads = new Map();
+function scheduleMarks(id, delay) {
   clearTimeout(markTimers.get(id));
-  markTimers.set(id, setTimeout(() => pushMarks(id), 500));
+  markTimers.set(id, setTimeout(() => { markTimers.delete(id); pushMarks(id); }, delay));
 }
-async function pushMarks(id) {
-  const rec = await store.get('marks', id);
-  if (!rec || !rec.pending || !navigator.onLine) return;
-  try {
-    const res = await api.putMarks(id, rec.marks);
-    const now = await store.get('marks', id);
-    // only clear the flag if nothing changed while the request was out
-    if (now && JSON.stringify(now.marks) === JSON.stringify(rec.marks)) await store.put('marks', id, { marks: res.marks, pending: false, tag: res.tag || '' });
-    else await store.put('marks', id, { marks: mergeMarks(res.marks, now.marks), pending: true, tag: res.tag || '' });
+async function saveMarks(id, list) {
+  // The reader replaces edited objects. Keep independent list membership.
+  const snapshot = list.slice();
+  await store.updateMarks(id, old => ({
+    marks: mergeMarks(old?.marks || [], snapshot), pending:true,
+    tag: old?.tag || '', revision:(old?.revision || 0) + 1
+  }));
+  marksCache = null;
+  scheduleMarks(id, 500);
+}
+function pushMarks(id) {
+  if (markUploads.has(id)) return markUploads.get(id);
+  const upload = (async () => {
+    const rec = await store.get('marks', id);
+    if (!rec?.pending || !navigator.onLine) return;
+    let res;
+    // The server accepts at most 20,000 entries in a single write.
+    for (let i = 0; i < Math.max(1,rec.marks.length); i += 20000) {
+      res = await api.putMarks(id, rec.marks.slice(i, i + 20000));
+      if (!Array.isArray(res?.marks)) throw new Error('Invalid marks response');
+    }
+    const ack = new Map(res.marks.map(m => [m.id,m.t]));
+    const cutoff = Date.now() - 120 * 86400e3;
+    if (rec.marks.some(m => !(m.del && m.t <= cutoff) && !(ack.get(m.id) >= m.t))) {
+      toast('일부 표시가 기기에만 저장되어 있습니다', 5000);
+      return;
+    }
+    const result = await store.updateMarks(id, now => {
+      if (!now || !now.pending) return;
+      const changed = (now.revision || 0) !== (rec.revision || 0);
+      // A concurrent pull can bring in another device's marks without
+      // incrementing this device's edit counter. Keep those too.
+      const local = now.marks.filter(m => !m.del || m.t > cutoff);
+      return { ...now, marks:mergeMarks(res.marks, local),
+        pending:changed, tag:res.tag || '' };
+    });
     marksCache = null;
-  } catch (e) { /* stays pending; sent when online again */ }
+    if (result?.pending) scheduleMarks(id, 100);
+  })().catch(() => { /* remains pending for syncMarksAll and next open */ })
+      .finally(() => markUploads.delete(id));
+  markUploads.set(id, upload);
+  return upload;
 }
 async function syncMarksAll() {
   if (!navigator.onLine) return;
@@ -5667,7 +5705,7 @@ async function ocrFile(f, mod, auto) {
     const r = await api.ops([{ op: 'updateFile', id: f.id, set }]);
     S.index = r.index; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); syncTags.lib = '';
     await store.del('kv', 'ocr:' + f.id); for (const i of todo) await store.del('kv', key(i));
-    if (S.reader && S.readerId === f.id) S.reader.setOcr(data.pages, t);
+    if (S.reader && S.readerId === f.id) { const rd = S.reader; whenReaderIdle(rd, () => rd.setOcr(data.pages, t)); }
     if (S.reader) { renderUsage(); readerSync(); } else renderBg();
     await confirmLater(f.id);
     libSoon();
@@ -6270,8 +6308,7 @@ function fetchAllMarks(force) {
         const local = await store.get('marks', id);
         if (local && local.tag === tag) continue;
         const r = await api.getMarks(id);
-        const now = (await store.get('marks', id)) || { marks: [], pending: false };
-        await store.put('marks', id, { marks: mergeMarks(r.marks || [], now.marks), pending: now.pending, tag: r.tag || tag });
+        await takeMarks(id, r.marks || [], r.tag || tag);
         changed = true;
       }
     } catch (e) { /* offline or busy: next time */ }
