@@ -5,30 +5,58 @@ import {readFileSync,existsSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 for(const room of ['1502','0608']){
   const html=read(room+'/index.html'),base='https://reader.test/'+room+'/',v=html.match(/data-v="(\w+)"/)[1];
-  function setup(version){
+  const prefix=room==='0608'?'shelf0608':'shelf';
+  const worker=base+'vendor/pdfjs-4.10.38/pdf.worker.min.js';
+  function setup(version,options={}){
     const listeners={},stores=new Map();
-    const self={location:new URL(base+'sw.js?v='+version),addEventListener(t,fn){listeners[t]=fn},skipWaiting(){}};
+    const self={location:new URL(base+'sw.js?v='+version),addEventListener(t,fn){listeners[t]=fn},skipWaiting(){this.ready=true}};
     let offline=false;
     async function fetch(input){
       if(offline)throw Error('offline');
-      let p=new URL(input).pathname.slice(1);if(p.endsWith('/'))p+='index.html';
+      let p=new URL(input.url||input).pathname.slice(1);if(p.endsWith('/'))p+='index.html';
       assert.ok(existsSync(new URL('../'+p,import.meta.url)),p);
-      return {ok:true,p,clone(){return this},text:async()=>html};
+      if((input.url||input)===worker && options.failure)return options.failure;
+      const headers=new Headers({'Content-Type':p.endsWith('.js')?'text/javascript; charset=utf-8':'text/html'});
+      return {ok:true,status:200,headers,p,clone(){return this},text:async()=>html};
     }
     const caches={keys:async()=>[...stores.keys()],has:async name=>stores.has(name),async open(name){
       if(!stores.has(name))stores.set(name,new Map());
-      const cache=stores.get(name);return {put:async (u,r)=>cache.set(u,r),match:async u=>cache.get(u.url||u)};
+      const cache=stores.get(name);return {put:async (u,r)=>cache.set(u.url||u,r),match:async u=>cache.get(u.url||u)};
     }};
     new Function('self','fetch','caches','setTimeout',read(room+'/sw.js'))(self,fetch,caches,()=>{});
     return {
+      stores,self,
       async install(){let wait;listeners.install({waitUntil(p){wait=p}});assert.ok(wait);await wait;offline=true},
-      async open(url,mode='cors'){
-        let reply;listeners.fetch({request:{url,method:'GET',mode},respondWith(p){reply=p}});return reply;
+      async open(url,mode='cors',cache='default'){
+        let reply;listeners.fetch({request:{url,method:'GET',mode,cache},respondWith(p){reply=p}});return reply;
       }
     };
   }
   test(room+' refuses a different page version during install',async()=>{
     await assert.rejects(setup('wrong').install(),/another version/);
+  });
+  test(room+' failed PDF upgrade preserves previous shell and retries invalid cached scripts',async()=>{
+    for(const status of [503,206,200]){
+      const failure=new Response('error',{status,headers:{'content-type':status===200?'text/html':'application/javascript'}});
+      const options={failure},sw=setup(v,options);
+      sw.stores.set(prefix+'-app-old',new Map([[base,{p:'old'}]]));
+      sw.stores.set(prefix+'-vendor',new Map([[worker,failure]]));
+      await assert.rejects(sw.install(),/pdf\.worker/);
+      assert.ok(!sw.self.ready && !sw.stores.get(prefix+'-app-'+v)?.has(base));
+      assert.equal(sw.stores.get(prefix+'-app-old').get(base).p,'old');
+      options.failure=null;
+      await sw.install();
+      assert.ok(sw.self.ready);
+      assert.equal((await sw.open(worker+'?v=cache')).p,room+'/vendor/pdfjs-4.10.38/pdf.worker.min.js');
+    }
+  });
+  test(room+' a network-only retry from a bookmarked URL cannot mistake cached HTML for connectivity',async()=>{
+    const sw=setup(v);await sw.install();
+    for(const path of ['','index.html']){
+      const url=base+path+'?ref=bookmark#papers';
+      assert.equal(await sw.open(url,'cors','reload'),undefined);
+      assert.equal((await sw.open(url,'navigate','reload')).p,room+'/index.html');
+    }
   });
   test(room+' offline restart covers every stamped module, PDF engine and split cache version',async()=>{
     const sw=setup(v);await sw.install();

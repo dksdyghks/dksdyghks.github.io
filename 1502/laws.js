@@ -1858,7 +1858,7 @@ export function scanCourtCases(textIn) {
     if (/[가-힣]$/.test(textIn.slice(Math.max(0, m.index - 1), m.index)) && !/[원판]$/.test(before)) continue;
     const named = /(대법원|대판|[가-힣]{2,10}(?:고등법원|지방법원|행정법원|가정법원|회생법원|특허법원|고법|지법|행법|가법)(?:\s?[가-힣]{2,4}지원)?)[^가-힣\d]{0,4}(?:(?:19|20|42)\d{2}\s?\.\s?\d{1,2}\s?\.\s?\d{1,2}\s?\.?\s?(?:자|선고)?\s?)?$/.exec(before);
     const court = named ? courtName(named[1]) : '', yr = m[1], kind = m[2];
-    const push = (digits, i, len) => { const no = yr + kind + Number(digits); out.push({ no, court, ref: court && court !== '대법원' ? `${court} ${no}` : no, i, len }); };
+    const push = (digits, i, len) => { const no = yr + kind + Number(digits); out.push({ no, court, ref: court ? `${court} ${no}` : no, i, len }); };
     push(m[3], m.index, m[0].length);
     let at = m.index + m[0].length, c; CONT_NUM.lastIndex = at;   // list continuation: same court·year·kind
     while ((c = CONT_NUM.exec(textIn))) { const k = c[0].search(/\d/); push(c[1], c.index + k, c[0].length - k); at = CONT_NUM.lastIndex; }

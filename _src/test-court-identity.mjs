@@ -18,6 +18,43 @@ function lookup(path, {idx=record, cache={}, rows=[], detail={}, online=true, he
   return {query:Function(...Object.keys(context),script+';return courtCase')(...Object.values(context)),requests};
 }
 for(const path of ['site/shelf','../1502','../0608']){
+  const read=file=>readFileSync(new URL(path+'/'+file,import.meta.url),'utf8');
+  const app=read('app.js'), reader=read('reader.js');
+  const part=(src,a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
+  const laws=await import(new URL(path+'/laws.js',import.meta.url));
+  const cases=await import(new URL(path+'/cases.js',import.meta.url));
+  test(path+' search cards never substitute a lower court for an explicit Supreme Court query',async()=>{
+    const {query}=lookup(path);
+    const card=Function('laws','esc','courtMissHtml','courtDayLine','COURT_NONE','lawErr',
+      part(app,'async function courtCard(','function lawLinkCard(')+';return courtCard')(
+      {...laws,courtCase:query},s=>s,ref=>'missing '+ref,()=>{},'none',e=>{throw e});
+    const box={};
+    await card(box,laws.courtQuery(no),()=>true);
+    assert.ok(box.innerHTML.includes('data-court-open="'+no+'"'));
+    await card(box,laws.courtQuery('대법원 '+no),()=>true);
+    assert.equal(box.innerHTML,'missing 대법원 '+no);
+    await card(box,laws.courtQuery('수원고법 '+no),()=>true);
+    assert.ok(box.innerHTML.includes('data-court-open="'+suwon+' '+no+'"'));
+  });
+  test(path+' reader and related-material links preserve explicit courts and bare numbers',()=>{
+    const rd=Function('return ({'+part(reader,'refPop(c, x, y) {','noteForward(to, link) {')+'})')();
+    rd.noteShow=v=>{rd.view=v};
+    const openRelated=Function('laws','cases','rd','S','esc','closeSheet','innerWidth','innerHeight',
+      part(app,'const one = (xs)','const caseLike =')+
+      'return q=>{const ref={firstChild:{}};'+part(app,'const cite = citedCase(q), cc =','const map = await (marks')+
+      'ref.firstChild.onclick()}')(laws,cases,rd,{reader:rd},s=>s,()=>{},800,600);
+    for(const [input,expected] of [['대법원 2021. 3. 1. 선고 '+no+' 판결','대법원 '+no],
+      ['수원고등법원 '+no+' 판결',suwon+' '+no],[no+' 판결',no]]) {
+      const [hit]=laws.scanCourtCases(input);
+      rd.refPop({...hit,kind:'court'},0,0);
+      assert.deepEqual(rd.view,{kind:'court',no:expected});
+      rd.view=null;
+      openRelated(input);
+      assert.deepEqual(rd.view,{kind:'court',no:expected});
+    }
+    openRelated('수원고법 '+no);
+    assert.equal(rd.view.no,suwon+' '+no);
+  });
   test(path+' named courts reject a lone wrong court and conflicting document headers', async()=>{
     const one=record.split(';').find(s=>s.includes(busan));assert.ok(one);
     const {query,requests}=lookup(path,{idx:one});

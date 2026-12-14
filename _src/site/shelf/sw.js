@@ -17,6 +17,12 @@ const MODULES = ['api.js', 'store.js', 'pdfkit.js', 'analyze.js', 'reader.js', '
 const EXTRA = ['research.json', 'lawidx.json', 'rulesidx.json', 'kci-journals.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-32.png'];
 const VENDOR_CORE = ['vendor/pdfjs-4.10.38/pdf.min.js', 'vendor/pdfjs-4.10.38/pdf.worker.min.js', 'vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js'];
 
+// A successful status can still be an HTML error page or a partial download.
+function validScript(r) {
+  return r?.status === 200 && r.headers.get('content-length') !== '0' &&
+    /^(?:application|text)\/(?:x-)?(?:java|ecma)script(?:\s*;|$)/i.test(r.headers.get('content-type') || '');
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const page = await fetch(ROOT, { cache: 'no-store' });
@@ -41,12 +47,19 @@ self.addEventListener('install', (event) => {
     await Promise.all([...files].map(async (f) => {
       const url = new URL(f, ROOT).href;
       const r = await fetch(url, { cache: 'no-cache' });
-      if (!r.ok) throw new Error(f + ' ' + r.status);
+      if (!r.ok || (new URL(url).pathname.endsWith('.js') && !validScript(r))) throw new Error(f + ' ' + r.status);
       await app.put(url, r);
     }));
-    await app.put(ROOT, page);
+    // Publish the offline page only after all three PDF dependencies are usable.
     const vendor = await caches.open(VENDOR);
-    for (const f of VENDOR_CORE) { const url = new URL(f, ROOT).href; if (!(await vendor.match(url))) { const r = await fetch(url); if (r.ok) await vendor.put(url, r); } }
+    await Promise.all(VENDOR_CORE.map(async (f) => {
+      const url = new URL(f, ROOT).href;
+      if (validScript(await vendor.match(url))) return;
+      const r = await fetch(url, { cache: 'no-cache' });
+      if (!validScript(r)) throw new Error(f + ' ' + r.status);
+      await vendor.put(url, r);
+    }));
+    await app.put(ROOT, page);
     self.skipWaiting();
   })());
 });
@@ -67,10 +80,13 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin && url.pathname.includes('/vendor/')) {
     event.respondWith((async () => {
       const c = await caches.open(VENDOR);
-      const hit = await c.match(req, { ignoreSearch: true });
-      if (hit) return hit;
-      const r = await fetch(req);
-      if (r.ok) c.put(req, r.clone());
+      const script = url.pathname.endsWith('.js');
+      const key = script ? url.origin + url.pathname : req;
+      const hit = await c.match(key, { ignoreSearch: !script });
+      if (hit && (!script || validScript(hit))) return hit;
+      const r = await fetch(req, hit ? { cache: 'reload' } : {});
+      if (script && !validScript(r)) return Response.error();
+      if (r.ok) await c.put(key, r.clone()).catch(() => {});
       return r;
     })());
     return;
@@ -88,7 +104,8 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.origin !== self.location.origin || !url.href.startsWith(ROOT)) return;
   // the page fetched afresh by index.html's 다시 불러오기 goes to the network only (a saved copy would pass for an answer)
-  if (req.cache === 'reload' && req.mode !== 'navigate' && (url.href.split('#')[0] === ROOT || url.href.split('#')[0] === ROOT + 'index.html')) return;
+  const pageURL = url.origin + url.pathname;
+  if (req.cache === 'reload' && req.mode !== 'navigate' && (pageURL === ROOT || pageURL === ROOT + 'index.html')) return;
   const v = req.mode !== 'navigate' && url.searchParams.get('v');
   if (v) {   // one version's file: that version's copy, else the network (a ?v= address never changes, so no timeout race)
     event.respondWith((async () => {
@@ -100,7 +117,7 @@ self.addEventListener('fetch', (event) => {
       }
       try {
         const r = await fetch(req);
-        if (r.ok && v === VER) { const c = r.clone(); caches.open(APP).then((a) => a.put(req.url, c)).catch(() => {}); }
+        if (r.ok && v === VER && (!url.pathname.endsWith('.js') || validScript(r))) { const c = r.clone(); caches.open(APP).then((a) => a.put(req.url, c)).catch(() => {}); }
         return r;
       } catch (e) {
         for (const k of await caches.keys()) if (k.startsWith('shelf-app-')) { const h = await (await caches.open(k)).match(req.url); if (h) return h; }   // the same address only

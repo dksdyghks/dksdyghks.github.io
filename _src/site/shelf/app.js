@@ -4802,7 +4802,7 @@ function courtDayLine(box, q, results) {
   if (hit) setText(line, fromQ ? hit[0] : `${hit[0]} · 내 책장 논문 ${results.length}편이 인용한 대로`);
 }
 async function courtCard(box, q, live, mineP = null, asked = '') {
-  const ref = q.court && q.court !== '대법원' ? `${q.court} ${q.no}` : q.no;
+  const ref = q.court ? `${q.court} ${q.no}` : q.no;
   const plain = (why) => courtMissHtml(ref, q.no, why, '');
   box.innerHTML = `<h2 class="sec-h">법원 판결</h2><p class="none">판결을 찾는 중…</p>`;
   try {
@@ -5943,7 +5943,7 @@ function relatedSheet(text, again = false, passage = null) {
     if (!q) { local.innerHTML = '<p class="cs-wait">찾고 싶은 핵심어를 입력하세요.</p>'; return; }
     const cite = citedCase(q), cc = cases.caseQuery(q) || cite?.cno, court = laws.courtQuery(q) || cite?.court;
     const art = laws.articleQuery(q);
-    const target = cc ? {kind:'case', no:cc} : court ? {kind:'court', no:court.no} : art && art.art ? {...art, kind:'art'} : null;
+    const target = cc ? {kind:'case', no:cc} : court ? {kind:'court', no:court.no, ref:court.court ? `${court.court} ${court.no}` : court.no} : art && art.art ? {...art, kind:'art'} : null;
     if (target) {
       const title = target.no || (art.law + ' ' + laws.artLabel(art));
       ref.innerHTML = `<button class="btn ghost small">${esc(title)} · ${cc ? '결정' : court ? '판결' : '조문'} 보기 ›</button>`;

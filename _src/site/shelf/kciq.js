@@ -43,13 +43,14 @@ async function part(v, name, read) {
   const p = (async () => {
     const have = await store.get('kv', key).catch(() => null);
     if (have != null) return have;
-    if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
+    // Decoded shards are transient. Their source bundle may already be on this device.
     if (v.group && name.endsWith('.bin')) {
       const i = name === 'f.bin' ? -1 : Number(name.slice(2,-4));
       const bundle = i < 0 ? 'fields' : 'p'+Math.floor(i/v.group);
       const data = await part(v,bundle,r=>r.json());
       return Uint8Array.from(atob(i < 0 ? data : data[i]),ch=>ch.charCodeAt(0)).buffer;
     }
+    if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
     const url = new URL(v.group ? 'fast/'+name.replace(/^m\/(\d+)\.tsv$/,'m$1')+'.json' : name, BASE);
     url.searchParams.set('v',v.v);
     const r = await fetch(url);
