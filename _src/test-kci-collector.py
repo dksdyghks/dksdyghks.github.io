@@ -48,7 +48,7 @@ class TestKCI(unittest.TestCase):
     def test_failure_keeps_date(self):
         with tempfile.TemporaryDirectory() as d:
             f=Path(d)/'state.json';f.write_text('{"through":"2026-01-01"}')
-            with patch.object(o,'day',side_effect=[[],None,None]):o.main(d)
+            with patch.object(o,'day',side_effect=[[],None,None,None,None]):o.main(d)
             self.assertEqual(json.loads(f.read_text())['through'],'2026-01-02')
     def test_arti_set_and_compatibility(self):
         with patch.object(o,'ask',side_effect=['<OAI-PMH><error code="badArgument"/></OAI-PMH>',page()]) as ask:
@@ -61,13 +61,14 @@ class TestKCI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             f=Path(d)/'state.json';f.write_text('{"through":"2026-01-01"}')
             row=o.records(page())[0]
-            with patch.object(o,'day',side_effect=[None,[row],[],None,None]):o.main(d)
+            with patch.object(o,'day',side_effect=[None,[row],[],None,None,None,None]):o.main(d)
             state=json.loads(f.read_text())
             self.assertEqual(state['through'],'2026-01-01')
             self.assertEqual(state['covered'],['2026-01-03','2026-01-04'])
             self.assertEqual(json.loads((Path(d)/'law/2026-11.json').read_text())[0]['id'],row['id'])
-            with patch.object(o,'day',side_effect=[[],None,None]) as poll:o.main(d)
-            self.assertEqual([x.args[0] for x in poll.call_args_list],['2026-01-02','2026-01-05','2026-01-06'])
+            with patch.object(o,'day',side_effect=[[],None,None,None,None]) as poll:o.main(d)
+            self.assertEqual([x.args[0] for x in poll.call_args_list[:3]],['2026-01-02','2026-01-05','2026-01-06'])
+            self.assertEqual(poll.call_count,5)
             state=json.loads(f.read_text()); self.assertNotIn('covered',state)
             self.assertEqual(state['through'],'2026-01-04')
     def test_backfill_never_overwrites_a_later_correction(self):
@@ -78,4 +79,39 @@ class TestKCI(unittest.TestCase):
                 o.go_back(d)
             self.assertFalse((Path(d)/'law/2026-10.json').exists())
             self.assertEqual(len(json.loads((Path(d)/'law/2026-11.json').read_text())),1)
+    def test_consecutive_gaps_do_not_starve_newer_days(self):
+        import datetime
+        class Clock(datetime.datetime):
+            @classmethod
+            def now(cls,tz=None):
+                return cls(2026,12,14,5,tzinfo=tz)
+        with tempfile.TemporaryDirectory() as d, patch.object(o.datetime,'datetime',Clock):
+            state=Path(d)/'state.json'
+            state.write_text('{"through":"2026-12-09"}')
+            row=o.records(page())[0]
+            newer={**row,'m':'11','d':'2026-12-13'}
+            older={**row,'m':'10','d':'2026-12-12'}
+            with patch.object(o,'day',side_effect=[None,None,[newer],[older]]) as poll:
+                o.main(d,seconds=420)
+            self.assertEqual([x.args[0] for x in poll.call_args_list],
+                ['2026-12-10','2026-12-11','2026-12-13','2026-12-12'])
+            receipt=json.loads(state.read_text())
+            self.assertEqual(receipt['through'],'2026-12-09')
+            self.assertEqual(receipt['covered'],['2026-12-12','2026-12-13'])
+            self.assertEqual(json.loads((Path(d)/'new.json').read_text()),[newer])
+            with patch.object(o,'day',side_effect=[[{**older,'d':'2026-12-10'}],[]]) as poll:
+                o.main(d,seconds=420)
+            self.assertEqual(poll.call_count,2)
+            self.assertEqual(json.loads(state.read_text())['through'],'2026-12-13')
+            self.assertFalse((Path(d)/'law/2026-10.json').exists())
+            self.assertEqual(json.loads((Path(d)/'law/index.json').read_text())['months'],{'2026-11':1})
+    def test_invalid_publication_month_does_not_break_month_validation(self):
+        with tempfile.TemporaryDirectory() as d:
+            o.archive(d,[{**o.records(page())[0],'m':'13'}])
+            self.assertNotIn('m',json.loads((Path(d)/'law/2026-00.json').read_text())[0])
+    def test_diagnostics_do_not_disclose_the_token(self):
+        with patch('builtins.print') as out:
+            self.assertIsNone(self.read(page(1,'a&amp;b',2),page(1,'',2)))
+        self.assertIn('duplicate record',str(out.call_args))
+        self.assertNotIn('a&b',str(out.call_args))
 unittest.main()

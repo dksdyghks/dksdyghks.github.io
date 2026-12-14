@@ -10,8 +10,8 @@ shelf/kci/state.json — { "through": the last day gathered going forward, "back
 
 KCI's records come by the day they were last changed (a journal's new issue comes in as one batch; OAI has no search), a
 hundred to a page and some seconds a page: the days since the last run are read one page at a time with a pause between
-pages, at most MAX_DAYS days a run and within a time budget; a day not answered ends the run (the next run goes on from
-there). Going back (--back), the days before the earliest one read are read the same way, newest first, until YEARS years
+pages, at most MAX_DAYS days a run and within a time budget; incomplete days remain pending while newer dates can be read
+independently. Going back (--back), the days before the earliest one read are read the same way, newest first, until YEARS years
 are covered — a little every hour, so KCI is never asked much at once. Law papers are told by KCI's subject (법학) or, when
 a record has none, by the journal's name.
 
@@ -105,12 +105,8 @@ def ask(params, tries=3):
             if re.search(r'<(?:[\w.-]+:)?OAI-PMH\b',text):
                 return text
         except Exception as e:
-            body = ''
-            try:
-                body = e.read().decode('utf-8', 'replace')[:160].replace('\n', ' ') if hasattr(e, 'read') else ''
-            except Exception:
-                pass
-            print('  retry', k + 1, type(e).__name__, str(e)[:80], body)
+            # No response content, raw request URL or continuation token in logs.
+            print('  retry', k + 1, type(e).__name__, getattr(e,'code',''))
         time.sleep(5 * (k + 1))
     return None
 
@@ -130,32 +126,39 @@ def list_page(d, token):
 def day(d, started):
     """Only advance a date after a complete, non-repeating OAI list."""
     got, seen, tokens, token, expected = {}, set(), set(), None, None
+    def incomplete(reason):
+        # Keep the failure visible even when other days or the index build succeed.
+        print(f'::warning::KCI {d} page {len(tokens)+1}, {len(seen)} records: {reason}', flush=True)
+        return None
     while True:
         if time.time() - started > BUDGET:
-            return None
+            return incomplete('time budget exhausted')
         xml = list_page(d, token)
         if not xml:
-            return None
+            return incomplete('no OAI response')
         try:
             root = ET.fromstring(xml)
         except ET.ParseError:
-            return None
+            return incomplete('malformed XML')
         errors = nodes(root, 'error')
         if errors:
-            return [] if not token and len(errors) == 1 and errors[0].get('code') == 'noRecordsMatch' else None
+            if not token and len(errors) == 1 and errors[0].get('code') == 'noRecordsMatch':
+                return []
+            code = errors[0].get('code','')
+            return incomplete(code if re.fullmatch('[a-zA-Z]{1,40}',code) else 'OAI error')
         lists = nodes(root, 'ListRecords')
         if len(lists) != 1:
-            return None
+            return incomplete('missing or repeated ListRecords')
         page = [r for r in lists[0] if local(r) == 'record']
         if not page:
-            return None
+            return incomplete('empty page')
         for r in page:
             if not any(h.get('status') == 'deleted' for h in nodes(r,'header')):
                 if not nodes(r,'metadata') or not nodes(r,'article-title') or not (tag(r,'article-id') or any(x.get('article-id') for x in r.iter())):
-                    return None
+                    return incomplete('missing metadata, title or article ID')
             ident = tag(r, 'identifier')
             if not ident or ident in seen:
-                return None
+                return incomplete('missing or duplicate record identifier')
             seen.add(ident)
         for item in records(lists[0]):
             got[item['id']] = item
@@ -163,15 +166,15 @@ def day(d, started):
         if t is not None and t.get('completeListSize', '').isdigit():
             size = int(t.get('completeListSize'))
             if expected is not None and size != expected:
-                return None
+                return incomplete('list size changed')
             expected = size
         token = text(t) if t is not None else ''
         if not token:
             if expected is not None and len(seen) != expected:
-                return None
+                return incomplete(f'expected {expected} records')
             return list(got.values())
         if token in tokens:
-            return None
+            return incomplete('repeated continuation token')
         tokens.add(token)
         time.sleep(1.5)
 
@@ -199,7 +202,12 @@ def archive(dst, recs, through=None, back=None):
             continue
         m = r.get('m', '')
         key = '%s-%02d' % (y, int(m)) if m.isdigit() and 1 <= int(m) <= 12 else y + '-00'
-        by_month.setdefault(key, []).append({k: v for k, v in r.items() if k != 'd'})
+        row = {k: v for k, v in r.items() if k != 'd'}
+        if key.endswith('-00'):
+            # The reader validates every row against its month. Invalid month
+            # strings must not make the entire unknown-month bucket unreadable.
+            row.pop('m', None)
+        by_month.setdefault(key, []).append(row)
     idx_f = os.path.join(law, 'index.json')
     idx = load_json(idx_f) if os.path.exists(idx_f) else {'months': {}}
     # Corrections can move an article to a different issue or month.
@@ -304,13 +312,18 @@ def main(dst, *, seconds=None):
     # dates independently and keep their receipts until the gap is repaired.
     # No duplicate polling for successful dates on the next scheduled run.
     done = {d for d in state.get('covered', []) if start.isoformat() <= d <= last.isoformat()}
-    d, failed = start, 0
+    # After two failed consecutive dates, probe from yesterday backwards.
+    # Otherwise the same two inaccessible dates can starve every later update.
+    # Stop after a second pair of failures. Both passes share one request budget.
+    d, failed, newest_first = start, 0, False
+    floor = start
+    rows_by_day = {}
     if seconds is not None:
         started -= max(0, BUDGET-seconds)
     tried = 0
-    while d <= last and tried < MAX_DAYS and time.time() - started <= BUDGET:
+    while floor <= d <= last and tried < MAX_DAYS and time.time() - started <= BUDGET:
         key = d.isoformat()
-        d += datetime.timedelta(days=1)
+        d += datetime.timedelta(days=-1 if newest_first else 1)
         if key in done:
             continue
         tried += 1
@@ -319,10 +332,12 @@ def main(dst, *, seconds=None):
             print('incomplete, will retry', key)
             failed += 1
             if failed >= 2:
-                break
+                if newest_first:
+                    break
+                floor, d, failed, newest_first = d, last, 0, True
             continue
         failed = 0
-        got += recs
+        rows_by_day[key] = recs
         done.add(key)
         print(key, len(recs), 'law papers')
         days += 1
@@ -334,6 +349,9 @@ def main(dst, *, seconds=None):
         state['covered'] = sorted(done)
     else:
         state.pop('covered', None)
+    # Ordering by source day also resolves multiple issue moves of the same ID.
+    got = list({r['id']:r for day_key in sorted(rows_by_day)
+                for r in rows_by_day[day_key]}.values())
     # Old repairs must not replace a more recent change to the same ID.
     recent = {r['id']:r for r in have}
     got = [r for r in got if r['id'] not in recent or recent[r['id']].get('d','') <= r.get('d','')]
