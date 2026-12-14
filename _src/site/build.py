@@ -381,8 +381,10 @@ HANGUL = re.compile(r'[가-힣]')
 
 CASE_NO = re.compile(r'\d{2,4}[가-힣]{1,3}\d{3,}')  # Korean court case numbers such as 93다12947, 2017다278187
 DOC_TITLE = {'ko': '0128', 'en': '0128'}  # the page is named after its address (0128.kr); who and what are in the description
-DOC_DESC = {'ko': '안요환 — 공군사관학교 항공우주정책학과. 연구분야: 입법정책, 정치관계법, 행정법, 헌법. 학력, 경력, 강의, 연구논문, 연구과제, 학술대회 발표.',
-            'en': 'Yohan Ahn — Republic of Korea Air Force Academy, Department of Aerospace Policy. Research fields: election & political law, legislative policy, public law.'}
+SHARE_TITLE = {'en': 'Yohan Ahn · 0128', 'ko': '안요환 · 0128'}
+SHARE_DESC = {'ko': '입법정책 · 정치관계법 · 행정법 · 헌법', 'en': 'Election & Political Law · Legislative Policy · Public Law'}
+DOC_DESC = {'ko':'안요환 — ' + SHARE_DESC['ko'], 'en':'Yohan Ahn — ' + SHARE_DESC['en']}
+
 
 
 def view(lang):
@@ -980,9 +982,7 @@ BODY_MIN = BODY.replace(f'<script>\n{JS}</script>', f'<script>\n{JS_MIN}</script
 import json as _json
 LD = {
     '@context': 'https://schema.org', '@type': 'Person',
-    'name': '안요환', 'alternateName': 'Yohan Ahn', 'url': SITE, 'email': 'mailto:' + MAIL, 'image': SITE + 'og-image.png',
-    'affiliation': {'@type': 'CollegeOrUniversity', 'name': 'Republic of Korea Air Force Academy', 'alternateName': '공군사관학교',
-                    'department': {'@type': 'Organization', 'name': 'Department of Aerospace Policy', 'alternateName': '항공우주정책학과'}},
+    'name': '안요환', 'alternateName': 'Yohan Ahn', 'url': SITE, 'email': 'mailto:' + MAIL, 'image': SITE + 'img/' + PHOTO['l'],
     'alumniOf': [{'@type': 'CollegeOrUniversity', 'name': n} for n in ('Sogang University', 'The University of Queensland', 'Yonsei University')],
     'knowsAbout': ['입법정책', '정치관계법', '행정법', '헌법', 'Legislative Policy', 'Election and Political Law', 'Public Law'],
 }
@@ -1015,16 +1015,16 @@ HEAD_META = (
     '<meta property="og:type" content="profile">\n'
     f'<meta property="og:url" content="{SITE}">\n'
     '<meta property="og:site_name" content="Yohan Ahn 안요환">\n'
-    f'<meta property="og:title" content="{e(DOC_TITLE["en"])}">\n'
-    f'<meta property="og:description" content="{e(DOC_DESC["en"])}">\n'
+    f'<meta property="og:title" content="{e(SHARE_TITLE["en"])}">\n'
+    f'<meta property="og:description" content="{e(SHARE_DESC["en"])}">\n'
     f'<meta property="og:image" content="{SITE}{icon_url("og-image.png")}">\n'
     '<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n'
-    '<meta property="og:image:alt" content="Yohan Ahn (안요환) — Election &amp; Political Law · Legislative Policy · Public Law">\n'
+    '<meta property="og:image:alt" content="Yohan Ahn · 안요환 · 0128.kr">\n'
     '<meta property="og:locale" content="en_US">\n<meta property="og:locale:alternate" content="ko_KR">\n'
     '<meta property="profile:first_name" content="Yohan">\n<meta property="profile:last_name" content="Ahn">\n'
     '<meta name="twitter:card" content="summary_large_image">\n'
-    f'<meta name="twitter:title" content="{e(DOC_TITLE["en"])}">\n'
-    f'<meta name="twitter:description" content="{e(DOC_DESC["en"])}">\n'
+    f'<meta name="twitter:title" content="{e(SHARE_TITLE["en"])}">\n'
+    f'<meta name="twitter:description" content="{e(SHARE_DESC["en"])}">\n'
     f'<meta name="twitter:image" content="{SITE}{icon_url("og-image.png")}">\n'
     f'<script type="application/ld+json">{_json.dumps(LD, ensure_ascii=False)}</script>\n'
 )
@@ -1068,13 +1068,14 @@ def _ko_head(h):
     for a, b in ((f'<meta name="description" content="{e(DOC_DESC["en"])}">', f'<meta name="description" content="{e(KO_DESC)}">'),
                  (f'<link rel="canonical" href="{SITE}">', f'<link rel="canonical" href="{SITE}ko/">'),
                  (f'<meta property="og:url" content="{SITE}">', f'<meta property="og:url" content="{SITE}ko/">'),
-                 (f'<meta property="og:title" content="{e(DOC_TITLE["en"])}">', f'<meta property="og:title" content="{e(DOC_TITLE["ko"])}">'),
-                 (f'<meta property="og:description" content="{e(DOC_DESC["en"])}">', f'<meta property="og:description" content="{e(KO_DESC)}">'),
-                 ('<meta property="og:image:alt" content="Yohan Ahn (안요환) — Election &amp; Political Law · Legislative Policy · Public Law">',
-                  '<meta property="og:image:alt" content="안요환 — 정치관계법 · 입법정책 · 공법">'),
+                 (f'<meta name="twitter:title" content="{e(SHARE_TITLE["en"])}">', f'<meta name="twitter:title" content="{e(SHARE_TITLE["ko"])}">'),
+                 (f'<meta property="og:title" content="{e(SHARE_TITLE["en"])}">', f'<meta property="og:title" content="{e(SHARE_TITLE["ko"])}">'),
+                 (f'<meta property="og:description" content="{e(SHARE_DESC["en"])}">', f'<meta property="og:description" content="{e(SHARE_DESC["ko"])}">'),
+                 ('<meta property="og:image:alt" content="Yohan Ahn · 안요환 · 0128.kr">',
+                  '<meta property="og:image:alt" content="안요환 · Yohan Ahn · 0128.kr">'),
                  ('<meta property="og:locale" content="en_US">\n<meta property="og:locale:alternate" content="ko_KR">',
                   '<meta property="og:locale" content="ko_KR">\n<meta property="og:locale:alternate" content="en_US">'),
-                 (f'<meta name="twitter:description" content="{e(DOC_DESC["en"])}">', f'<meta name="twitter:description" content="{e(KO_DESC)}">'),
+                 (f'<meta name="twitter:description" content="{e(SHARE_DESC["en"])}">', f'<meta name="twitter:description" content="{e(SHARE_DESC["ko"])}">'),
                  ('<meta name="author" content="Yohan Ahn (안요환)">', '<meta name="author" content="안요환 (Yohan Ahn)">')):
         assert h.count(a) == 1, a
         h = h.replace(a, b)

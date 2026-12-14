@@ -237,10 +237,10 @@ return out.join('');
 function plainEx(t){
 return String(t || '').replace(BOLD,'$1').replace(/\*\*/g,'').replace(/(^|\s)(?:##|>)(?=\s|$)/g,'$1').replace(/(^|\s)---(?=\s|$)/g,'$1').replace(/\s+/g,' ').trim();
 }
-function phrases(t){
+function phrases(t,terms){
 const ps = String(t).split(/(?<=[,，—–])\s+/);
 while(ps.length > 1){const z = ps[ps.length - 1];const w = z.trim().split(/\s+/).length;if(w > 1 &&(w > 2 || z.replace(/\s/g,'').length > 6))break;ps.splice(-2,2,ps[ps.length - 2]+ ' ' + z);}
-return ps.length > 1 ? ps.map((x)=> `<span class="ph">${esc(x)}</span>`).join(' '): esc(t);
+return ps.length > 1 ? ps.map((x)=> `<span class="ph">${foundText(x,terms)}</span>`).join(' '): foundText(t,terms);
 }
 function fitTitles(root){
 const els =[...(root || document).querySelectorAll('.ct, .a-title, .ml-t, .pn-t')].filter((el)=> el.querySelector('.ph'));
@@ -276,7 +276,15 @@ const summary = entry ?(app.querySelector('.a-body p')?.textContent || entry.tit
 const link = 'https://0128.kr/log/' +(entry ? '?p=' + encodeURIComponent(entry.id): '');
 document.querySelector('meta[name="description"]').content = summary;
 document.querySelector('link[rel="canonical"]').href = link;
-for(const[key,value]of Object.entries({title,description:summary,url:link,type:entry ? 'article' : 'website'})){
+const cover = entry && /^[0-9a-f]{24}\.(jpg|webp|png|gif)$/.test(entry.cover || '')? entry.cover : '';
+const image = cover ? imgUrl(cover): 'https://0128.kr/og-image.png';
+const shared ={title,description:summary,image,'image:alt':cover ? entry.title : 'Yohan Ahn · 안요환'};
+for(const[key,value]of Object.entries(shared))document.querySelector('meta[name="twitter:' + key + '"]').content = value;
+for(const[key,value]of[['width','1200'],['height','630']]){
+const meta = document.querySelector('meta[property="og:image:' + key + '"]');
+if(cover)meta.removeAttribute('content');else meta.content = value;
+}
+for(const[key,value]of Object.entries({...shared,url:link,type:entry ? 'article' : 'website'})){
 document.querySelector('meta[property="og:' + key + '"]').content = value;
 }
 }
@@ -382,9 +390,45 @@ if(f.c)u.set('c',f.c);if(f.m)u.set('m',f.m);if(f.q)u.set('q',f.q);
 const s = u.toString();return s ? '?' + s : location.pathname;
 }
 const norm =(t)=> String(t || '').toLowerCase().normalize('NFC');
-function matches(x,q){
+function searchWords(q){
+return[...new Set(norm(q).split(/\s+/).filter(Boolean))].sort((a,b)=> b.length - a.length);
+}
+function matches(x,terms){
 const hay = norm(x.title + ' ' +(x.cat || '')+ ' ' +(x.excerpt || ''));
-return norm(q).split(/\s+/).filter(Boolean).every((w)=> hay.includes(w));
+return terms.every((w)=> hay.includes(w));
+}
+function foundText(value,terms){
+if(!terms?.length)return esc(value);
+const text = String(value).normalize('NFC'),lower = norm(text);
+if(text.length !== lower.length)return esc(text);
+let at = 0,html = '';
+while(at < text.length){
+let start = text.length,size = 0;
+for(const word of terms){
+const pos = lower.indexOf(word,at);
+if(pos !== -1 && pos < start){start = pos;size = word.length;}
+}
+html += esc(text.slice(at,start));
+if(!size)break;
+html += '<mark>' + esc(text.slice(start,start + size))+ '</mark>';
+at = start + size;
+}
+return html;
+}
+function excerptLine(x,terms,always){
+if(!x.excerpt)return '';
+const text = String(x.excerpt).normalize('NFC');
+if(!terms?.length)return always ? '<span class="ex">' + esc(text)+ '</span>' : '';
+const hay = norm(text);
+let hit = text.length;
+for(const word of terms){
+const pos = hay.indexOf(word);
+if(pos !== -1)hit = Math.min(hit,pos);
+}
+if(hit === text.length && !always)return '';
+const start = hit < text.length && hit > 18 && text.length === hay.length ? hit - 9 : 0;
+const clipped = start ? '…' + text.slice(start).replace(/^[\uDC00-\uDFFF]/,'').trimStart(): text;
+return '<span class="ex">' + foundText(clipped,terms)+ '</span>';
 }
 const ymLabel =(m)=> `${+m.slice(0,4)}년 ${+m.slice(5,7)}월`;
 let view =(()=>{try{return localStorage.getItem('log:view')=== 'list' ? 'list' : 'album';}catch(e){return 'album';}})();
@@ -394,21 +438,25 @@ function listPage(){
 const f = params();cat = f.c;
 const cats =[...new Set(posts.map((x)=> x.cat).filter(Boolean))];
 if(cat && !cats.includes(cat))cat = '';
-const byQM = posts.filter((x)=>(!f.q || matches(x,f.q))&&(!f.m ||(x.date || '').startsWith(f.m)));
+const terms = searchWords(f.q);
+const byQM = posts.filter((x)=>(!f.m ||(x.date || '').startsWith(f.m))&&(!terms.length || matches(x,terms)));
 const shown = byQM.filter((x)=> !cat || x.cat === cat);
 const filtered = !!(f.q || f.m);
 document.title =(f.q ? `‘${f.q}’ 찾기 · ` : '')+ '로그 · 안요환';
 publishMeta(null);reading = null;setBar(null);syncFind(f.q);shownId = '';
-const n =(c)=> byQM.filter((x)=> !c || x.cat === c).length;
+const counts = new Map();
+for(const x of byQM)counts.set(x.cat,(counts.get(x.cat)|| 0)+ 1);
+const n =(c)=> c ? counts.get(c)|| 0 : byQM.length;
 const lead = view === 'album' && !filtered ? 1 : 0;
 const st = history.state ||{},step = STEP[view],lim = Math.max(step,+st.n || 0)+ lead;
 const list = shown.slice(0,lim);
+const folio = filtered && shown.every((x,i)=> i < lead || !x.cover)? ' folio' : '';
 let feed = '';
 if(!shown.length)feed = !loaded ? skList(): `<p class="empty">${f.q ? '찾는 글이 없어요' : filtered ? '이 달에는 글이 없어요' : '아직 글이 없어요.'}</p>`;
-else if(view === 'list')feed = `<ol class="feed rows">${list.map((x,i)=> row(x,i)).join('')}</ol>`;
-else if(filtered)feed = `<ol class="feed rest found">${list.map((x,i)=> card(x,i + 1)).join('')}</ol>`;
+else if(view === 'list')feed = `<ol class="feed rows${terms.length ? ' searching' : ''}">${list.map((x,i)=> row(x,i,terms)).join('')}</ol>`;
+else if(filtered)feed = `<ol class="feed rest found${folio}">${list.map((x,i)=> card(x,i + 1,terms)).join('')}</ol>`;
 else feed = `<ol class="feed lead-feed">${card(list[0],0)}</ol>` +
-(shown.length > 1 ? `<div class="sec-h"><h2>지난 글</h2><span class="sec-n">${shown.length - 1}</span></div><ol class="feed rest">${list.slice(1).map((x,i)=> card(x,i + 1)).join('')}</ol>` : '');
+(shown.length > 1 ? `<div class="sec-h"><h2>지난 글</h2><span class="sec-n">${shown.length - 1}</span></div><ol class="feed rest${folio}">${list.slice(1).map((x,i)=> card(x,i + 1)).join('')}</ol>` : '');
 const blank = loaded && !posts.length && !filtered;
 if(blank)feed = `<p class="empty blank">아직 글이 없어요.</p>`;
 const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}<span class="dot" aria-hidden="true">·</span></span>` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
@@ -423,7 +471,17 @@ head + feed +
 `<div class="tail">${noteCta('note-send')}<div class="tail-own"><button class="binlink" type="button" id="notes" aria-haspopup="dialog">${ICON_INBOX}쪽지함${noteBadge()}</button>` +
 `<button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div></div></div>`;
 const to =(g)=>{sayList = 'f';go(listUrl({...params(),...g}),true);};
-app.querySelectorAll('.tab').forEach((b)=> b.addEventListener('click',()=> to({c: b.dataset.c})));
+const selected = app.querySelector('.tab[aria-pressed="true"]');
+if(selected){
+const sc = selected.closest('.tabs-sc');
+const edge = sc.getBoundingClientRect(),tab = selected.getBoundingClientRect();
+if(tab.right > edge.right)sc.scrollLeft += tab.right - edge.right + 12;
+}
+app.querySelectorAll('.tab').forEach((b)=> b.addEventListener('click',()=>{
+if(b === selected)return;
+to({c: b.dataset.c});
+app.querySelector('.tab[aria-pressed="true"]')?.focus({preventScroll:true});
+}));
 app.querySelectorAll('[data-clear]').forEach((b)=> b.addEventListener('click',()=>{if(b.dataset.clear === 'q')closeFind();else to({m: ''});}));
 app.querySelectorAll('.seg button').forEach((b)=> b.addEventListener('click',()=>{
 if(b.dataset.v === view)return;view = b.dataset.v;try{localStorage.setItem('log:view',view);}catch(e){}
@@ -450,14 +508,15 @@ document.getElementById('notes').addEventListener('click',async()=>{if(await ask
 function wireCards(root){
 root.querySelectorAll('.card > a, a[data-go]').forEach((a)=> a.addEventListener('click',(ev)=>{if(ev.metaKey || ev.ctrlKey || ev.shiftKey)return;ev.preventDefault();go('?p=' + a.dataset.id,false,a);}));
 }
-function row(x,i){
-return `<li class="card row${x.cover ? '' : ' nopic'}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="cap"><span class="ct">${x.private ? `<span class="lk wide" aria-hidden="true">${ICON.lock}</span>` : ''}${phrases(x.title)}</span>` +
-`<span class="meta">${x.cat ? `<span class="c">${esc(x.cat)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span></span>` +
+function row(x,i,terms){
+return `<li class="card row${x.cover ? '' : ' nopic'}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="cap"><span class="ct">${x.private ? `<span class="lk wide" aria-hidden="true">${ICON.lock}</span>` : ''}${phrases(x.title,terms)}</span>` +
+`<span class="meta">${x.cat ? `<span class="c">${foundText(x.cat,terms)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span>${terms?.length ? excerptLine(x,terms,false): ''}</span>` +
 (x.cover ? `<span class="pic"><img src="${smallUrl(x.cover)}" alt="" loading="${i < 8 ? 'eager' : 'lazy'}" decoding="async"></span>` : '')+ `</a></li>`;
 }
 function monthSheet(){
 const f = params();
-const pool = posts.filter((x)=>(!f.c || x.cat === f.c)&&(!f.q || matches(x,f.q))&& /^\d{4}-\d{2}/.test(x.date || ''));
+const terms = searchWords(f.q);
+const pool = posts.filter((x)=>(!f.c || x.cat === f.c)&&(!terms.length || matches(x,terms))&& /^\d{4}-\d{2}/.test(x.date || ''));
 const years = new Map();
 for(const x of pool){const y = x.date.slice(0,4),m = x.date.slice(0,7);if(!years.has(y))years.set(y,new Map());const ym = years.get(y);ym.set(m,(ym.get(m)|| 0)+ 1);}
 const ys =[...years.keys()].sort().reverse();
@@ -479,6 +538,7 @@ if(document.activeElement !== qin && qin.value !== q)qin.value = q;
 }
 function openFind(){findbox.hidden = false;findBtn.setAttribute('aria-expanded','true');qin.focus();}
 function closeFind(){
+clearTimeout(qT);
 findbox.hidden = true;findBtn.setAttribute('aria-expanded','false');qin.value = '';
 if(params().q){history.replaceState({...(history.state ||{}),n: 0},'',listUrl({...params(),q: ''}));app.classList.add('again');sayList = 'f';listPage();}
 findBtn.focus({preventScroll: true});
@@ -488,7 +548,9 @@ findBtn.addEventListener('click',()=>(findbox.hidden ? openFind(): qin.value ? q
 document.getElementById('find-x').addEventListener('click',closeFind);
 function applyFind(){
 clearTimeout(qT);
+if(findbox.hidden || params().p)return;
 const q = qin.value.trim();if(q === params().q)return;history.replaceState({...(history.state ||{}),n: 0},'',listUrl({...params(),q}));app.classList.add('again');sayList = 'f';listPage();
+if(window.scrollY > 0)window.scrollTo(0,0);
 }
 function queueFind(e){
 clearTimeout(qT);
@@ -497,7 +559,7 @@ if(!e.isComposing)qT = setTimeout(applyFind,80);
 qin.addEventListener('compositionstart',()=> clearTimeout(qT));
 qin.addEventListener('compositionend',queueFind);
 qin.addEventListener('input',queueFind);
-qin.addEventListener('keydown',(e)=>{if(e.key === 'Escape'){e.preventDefault();closeFind();}});
+qin.addEventListener('keydown',(e)=>{if(!e.isComposing && e.key === 'Escape'){e.preventDefault();closeFind();}});
 findbox.addEventListener('submit',(e)=>{e.preventDefault();applyFind();qin.blur();});
 const wide =()=> innerWidth >= 640;
 function bookplate(cat){
@@ -519,16 +581,16 @@ return `<svg class="bookplate ${ink}" viewBox="0 0 270 200" aria-hidden="true" f
     </g>
   </svg>`;
 }
-function caption(x,lead){
-const meta = `<span class="meta">${x.cat ? `<span class="c">${esc(x.cat)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span>`;
-const ex = x.excerpt ? `<span class="ex">${esc(x.excerpt)}</span>` : '';
-return(lead && !x.cover ? bookplate(x.cat || ''): '')+ `<span class="cap">${meta}<span class="ct">${phrases(x.title)}</span>${lead || !x.cover ? ex : ''}</span>`;
+function caption(x,lead,terms){
+const meta = `<span class="meta">${x.cat ? `<span class="c">${foundText(x.cat,terms)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span>`;
+const ex = excerptLine(x,terms,lead || !x.cover);
+return(lead && !x.cover ? bookplate(x.cat || ''): '')+ `<span class="cap">${meta}<span class="ct">${phrases(x.title,terms)}</span>${ex}</span>`;
 }
-function card(x,i){
+function card(x,i,terms){
 const lead = i === 0;
 return `<li class="card${i === 0 ? ' lead' : ''}${x.cover ? '' : ' text'}" style="--i:${Math.min(i,12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}">` +
 (x.cover ? `<span class="pic">${cardImg(x.cover,lead ? 'lead' : 'rest',i <= 1 ||(i < 4 && wide()),lead)}</span>` : '')+
-caption(x,lead)+ `</a></li>`;
+caption(x,lead,terms)+ `</a></li>`;
 }
 const SK = '<span class="vh">불러오는 중</span>';
 function skList(){
@@ -615,7 +677,7 @@ const a = document.createElement('a');a.href = '#' + h.id;a.textContent = h.text
 a.addEventListener('click',(ev)=>{
 if(ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey)return;ev.preventDefault();
 history.replaceState(history.state,'',location.pathname + location.search + '#' + h.id);
-h.focus({preventScroll: true});h.scrollIntoView({block: 'start'});
+toSection();
 });
 toc.append(a);
 }
@@ -859,6 +921,7 @@ return false;
 function wireBack(){const b = app.querySelector('.back2');if(b)b.addEventListener('click',(ev)=>{if(ev.metaKey || ev.ctrlKey || ev.shiftKey)return;ev.preventDefault();back();});}
 let returning = false,shownId = '';
 async function route(){
+clearTimeout(qT);
 const back = returning;returning = false;
 const{p}= params();
 if(p){publishMeta(null);await postPage(p,back);if(back && shownId === p)window.scrollTo(0,(history.state && history.state.y)|| 0);return;}
@@ -1945,8 +2008,9 @@ previewHead.hidden = view.hidden;
 if(!view.hidden){
 previewHead.innerHTML = '<div class="a-meta"></div><h2 class="a-title"></h2><p class="a-by"></p>';
 previewHead.querySelector('.a-meta').textContent =[$('f-priv').checked ? '비공개' : '공개 예정',$('f-cat').value.trim()].filter(Boolean).join(' · ');
-previewHead.querySelector('.a-title').textContent = $('f-title').value.trim()|| '제목 미정';
-previewHead.querySelector('.a-by').textContent = '안요환 · ' + $('f-date').value;
+previewHead.querySelector('.a-title').innerHTML = phrases($('f-title').value.trim()|| '제목 미정');
+fitTitles(previewHead);
+previewHead.querySelector('.a-by').textContent =['안요환',showDate($('f-date').value)].filter(Boolean).join(' · ');
 }
 if(sample.hidden || !sample.open)return;
 sampleBox.innerHTML = caption({title: $('f-title').value.trim()|| '제목 미정',date: $('f-date').value,
