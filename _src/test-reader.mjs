@@ -440,3 +440,46 @@ test('a recycled touch ID cannot let a delayed pen lift end the current finger s
   advance(50);assert.ok(r.lp.on);
   pointer('up',55,'touch',3);idle();assert.equal(r.sel.b.offset,55);assert.deepEqual(saved,[26]);
 });
+
+test('switching papers before the touch fallback timer fires saves a confirmed Pencil stroke exactly once',()=>{
+  for(const ms of [0,12,31,33]){
+    const {r,document,s,span,pointer,advance,saved,idle}=fixture();
+    r.root=target();
+    const pen={identifier:9,touchType:'stylus',clientX:8,clientY:50};
+    pointer('down',8);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
+    pointer('move',21);pointer('move',40);
+    document.emit('touchend',{touches:[],changedTouches:[{...pen,clientX:49}]});
+    advance(ms);r.destroy();advance(500);
+    assert.deepEqual(saved,[49]);idle();
+  }
+});
+
+test('closing mid-gesture cancels the loupe, capture and pending preview without committing a partial stroke',()=>{
+  for(const kind of ['pen','touch']){
+    const {r,pointer,saved,advance,idle}=fixture();
+    r.root=target();pointer('down',10,kind);if(kind==='touch')advance(440);
+    pointer('move',26,kind);pointer('move',37,kind);
+    r.destroy();advance(500);idle();
+    pointer('up',55,kind);assert.deepEqual(saved,[]);idle();
+  }
+});
+
+test('a late pointer cancellation after a matching stylus touchend preserves the completed range',()=>{
+  const {s,span,pointer,saved,advance,document,idle}=fixture();
+  const pen={identifier:2,touchType:'stylus',clientX:5,clientY:50};
+  pointer('down',5);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
+  pointer('move',20);pointer('move',32);
+  document.emit('touchend',{touches:[],changedTouches:[{...pen,clientX:42}]});
+  pointer('cancel',0);advance(200);idle();assert.deepEqual(saved,[42]);
+});
+
+test('an invalidated PDF range cannot leave reader listeners active when switching documents',()=>{
+  const {r,document,pointer,advance,idle}=fixture();
+  let notices=0;r.root=target();r.o={toast(){notices++}};
+  pointer('down',8);pointer('move',29);
+  document.emit('touchend',{touches:[]});
+  r.marksFromRange=()=>{throw Error('detached range')};
+  r.destroy();advance(80);idle();
+  assert.ok(r.dead);assert.equal(r.root.isConnected,false);assert.equal(notices,1);
+  r.destroy();assert.equal(notices,1);
+});

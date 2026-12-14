@@ -2209,7 +2209,17 @@ export class Reader {
     // pointercancel): the drag would be thought still going — the screen carried on and every touch after taken for it,
     // the reader seeming frozen. When the last touch leaves the glass, a drag still open a moment later is ended as if
     // lifted where it last was.
-    this.interruptDrag = () => {
+    this.interruptDrag = (closing = false) => {
+      // touchend may have confirmed a stroke while we are still waiting
+      // for pointerup. A later cancellation must not erase that endpoint.
+      if (this.drag?.mode === 'mark' && this.drag.lifted && (closing || this.drag.liftPoint)) {
+        try { this.finishLift(this.drag); }
+        catch {
+          // A replaced text layer can invalidate a Range. Still release
+          // capture and remove the old reader's listeners on the way out.
+          this.o?.toast?.('마지막 표시를 저장했는지 확인해 주세요.', 6000);
+        }
+      }
       this.endPress();
       this.stopDragFrames();
       const d = this.drag;
@@ -2217,7 +2227,7 @@ export class Reader {
       this.loupeOff();
       this.clearPreview();
       if (d) { try { s.releasePointerCapture(d.pid); } catch {} }
-      if (this.sel) this.selPop();
+      if (!closing && this.sel) this.selPop();
     };
     this.onReaderHidden = () => {
       if (!document.hidden) return;
@@ -3699,8 +3709,12 @@ export class Reader {
 
   get stuckCount() { return stuck; }   // (the watchdog's count, wire(): no UI — window.rd?.stuckCount)
   destroy() {
+    if (this.dead) return;
+    // Resolve a completed stroke before removing its PDF text layer. Do
+    // not persist an unfinished preview when switching tabs mid-stroke.
+    if (this.interruptDrag) this.interruptDrag(true);
+    else this.stopDragFrames();
     this.dead = true;
-    this.stopDragFrames();
     document.removeEventListener('visibilitychange', this.onReaderHidden);
     for (const t of ['pointerup','pointercancel']) document.removeEventListener(t, this.onLift, true);
     for (const t of ['blur','pagehide']) window.removeEventListener(t, this.onBlur);
