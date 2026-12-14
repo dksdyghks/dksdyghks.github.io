@@ -253,8 +253,23 @@ export class Reader {
     r.querySelector('.rd-ind').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) this.action(b.dataset.a, b); };
     r.querySelector('.rd-find').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) this.action(b.dataset.a, b); const it = e.target.closest('[data-hit]'); if (it) this.gotoHit(Number(it.dataset.hit)); };
     const fin = this.$('.rd-find input');
-    fin.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (this.findQ === fin.value.trim() && this.hits && this.hits.length) this.gotoHit((this.hitI + (e.shiftKey ? -1 : 1) + this.hits.length) % this.hits.length); else this.find(fin.value); } if (e.key === 'Escape') this.action('closefind'); });
-    fin.addEventListener('input', () => { clearTimeout(this.findT); this.findT = setTimeout(() => this.find(fin.value), 350); });
+    fin.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') { e.stopPropagation(); this.action('closefind'); }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      clearTimeout(this.findT);
+      if (this.findQ === fin.value.trim() && this.hits?.length) this.action(e.shiftKey ? 'prev' : 'next');
+      else if (!this.findRequest || this.findQ !== fin.value.trim()) this.find(fin.value);
+    });
+    const queueFind = (e) => {
+      this.resetFind();
+      if (!e.isComposing && fin.value.trim()) this.findT = setTimeout(() => {
+        if (!this.dead && !this.$('.rd-find').hidden) this.find(fin.value);
+      }, 350);
+    };
+    fin.addEventListener('input', queueFind);
+    fin.addEventListener('compositionend', queueFind);
     this.$('.rd-tools').onclick = (e) => {
       if (e.target.closest('.cj-fold')) { this.cjSetFold(true); return; }
       if (e.target.closest('[data-cjpal]')) { this.cjSetFold(false); return; }
@@ -747,6 +762,7 @@ export class Reader {
   // (kept by the top of the view, a fraction of its page — a bar opening above the pages, the 찾기 bar, moves the reading line
   // but not that — and by the reading line too, to name it and to keep it as the place)
   leave() {
+    clearTimeout(this.hitTimer);
     this.jumpT = performance.now(); this.retWalk = 0;
     if (this.ret || !this.pages.length) return;
     const s = this.scroller, i = this.pageAtY(s.scrollTop), p = this.pages[i], r = this.readingAt();
@@ -761,7 +777,12 @@ export class Reader {
     if (this.rv && this.rv.on && this.rv.blocks && this.rv.blocks.length) { const p = this.rv.place(); return { page: p.page, y: p.f, o: this.labelOff() }; }
     const c = this.current(); return this.ret ? { page: this.ret.rp, y: this.ret.rf, o: c.o } : c;
   }
-  goBack() { if (!this.ret) return; const top = this.retTop(); this.ret = null; this.retFit(); this.scroller.scrollTo({ top: Math.max(0, top), behavior: 'auto' }); }
+  goBack() {
+    if (!this.ret) return;
+    clearTimeout(this.hitTimer); this.cancelFoot();
+    const top = this.retTop(); this.ret = null; this.retFit();
+    this.scroller.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+  }
   dropRet() { this.ret = null; this.retFit(); }
   retFit() {   // shown while away from it (another page, or more than a screen off on the same one)
     const box = this.$('.rd-ret'); if (!box) return;
@@ -2399,6 +2420,7 @@ export class Reader {
     };
     this.onReaderHidden = () => {
       if (!document.hidden) return;
+      clearTimeout(this.hitTimer);
       this.cancelFoot();
       // iPadOS may suspend a pinch without touchend. Discard the temporary
       // transform so the next Pencil contact can start a fresh selection.
@@ -2426,6 +2448,7 @@ export class Reader {
     };
     for (const t of ['pointerup','pointercancel']) document.addEventListener(t, this.onLift, true);
     this.onBlur = () => {
+      clearTimeout(this.hitTimer);
       this.cancelFoot();
       if (this.two) this.twoEnd({ touches: [] });
       if (this.drag?.lifted) this.finishLift(this.drag);
@@ -2609,6 +2632,7 @@ export class Reader {
   }
   down(e) {
     if (this.earlierContact(e)) return;
+    clearTimeout(this.hitTimer);
     this.cancelFoot();
     if (e.target.closest && e.target.closest('.rd-end')) return;
     if (e.button && e.button !== 0) return;
@@ -3118,6 +3142,7 @@ export class Reader {
     if (this.o?.comparison && !this.scale) return;
     const f = this.fingers(e);
     if (f.length !== 2 || (this.drag && (this.drag.mode === 'mark' || this.drag.pointerType === 'pen'))) return;
+    clearTimeout(this.hitTimer);
     this.endPress(); this.loupeOff();
     this.tapStart = null;
     this.cancelDrag();
@@ -3800,8 +3825,13 @@ export class Reader {
   pageName(n) { const l = this.label(n); return l === '표지' ? l : l + this.unit(); }   // a page by itself, as a mark or a hit names it (표지, not 표지쪽)
   updateInd() {
     if (!this.pages.length) return;
-    if (this.o.comparison) { this.o.onPage(this.current().page); return; }
     const c = this.current().page;
+    // Both panes resume at the new position after reading on beyond a footnote.
+    if (c !== this.lastPage) {
+      if (this.ret && this.lastPage != null && performance.now() - (this.jumpT || 0) > 1200 && ++this.retWalk >= 3) this.dropRet();
+      this.lastPage = c;
+    }
+    if (this.o.comparison) { this.o.onPage(c); return; }
     const b = this.$('.rd-pg');
     const txt = `${this.label(c)} / ${this.label(this.N - 1)}${this.unit()}`;
     if (b.textContent !== txt) b.textContent = txt;
@@ -3811,10 +3841,6 @@ export class Reader {
     const w = Math.max(last.length, this.label(0) === '표지' ? 4 : 0);
     const html = `<b style="min-width:${w}ch">${esc(this.label(c))}</b> / ${esc(last)}${this.unit()}`;
     if (tp && this.tpgHtml !== html) { this.tpgHtml = html; tp.innerHTML = html; }
-    if (c !== this.lastPage) {
-      if (this.ret && this.lastPage != null && performance.now() - (this.jumpT || 0) > 1200 && ++this.retWalk >= 3) this.dropRet();
-      this.lastPage = c;
-    }
   }
   jump() {   // a small sheet: type a page, or slide
     const off = this.labelOff() || 0;
@@ -3872,7 +3898,7 @@ export class Reader {
     if (a === 'reading') { this.readView(); return; }
     if (a === 'search' && this.rv && this.rv.on) this.rv.close();   // (찾기 finds on the pages: back to them, at the same place)
     if (a === 'search') { this.setPanel(false); const f = this.$('.rd-find'); f.hidden = false; const i = f.querySelector('input'); i.focus(); i.select(); return; }
-    if (a === 'closefind') { this.$('.rd-find').hidden = true; this.findQ = ''; this.hits = []; this.$('.rd-find-list').hidden = true; this.$('.rd-find-n').textContent = ''; this.findN(); this.root.querySelectorAll('.hit').forEach((x) => x.remove()); return; }
+    if (a === 'closefind') { this.$('.rd-find').hidden = true; this.resetFind(); return; }
     // the count of hits ('5 / 12') opens the list of them again — on a phone going to a hit puts the list away; open, it
     // shows the hit being looked at
     if (a === 'findlist') {
@@ -3882,7 +3908,11 @@ export class Reader {
       if (!list.hidden) { const cur = list.querySelector(`[data-hit="${this.hitI}"]`); if (cur) cur.scrollIntoView({ block: 'nearest' }); }
       return;
     }
-    if (a === 'next' || a === 'prev') { if (this.hits && this.hits.length) this.gotoHit((this.hitI + (a === 'next' ? 1 : -1) + this.hits.length) % this.hits.length); return; }
+    if (a === 'next' || a === 'prev') {
+      const n = this.hits?.length, next = a === 'next';
+      if (n) this.gotoHit(((this.hitI ?? (next ? -1 : 0)) + (next ? 1 : -1) + n) % n);
+      return;
+    }
     // (.rd.panel-open, 8차 계약: the 목차·표시 panel is open — the shell hides the tools and the page number under it)
     if (a === 'panel') { this.setPanel(this.$('.rd-panel').hidden); return; }
     if (a === 'share') { this.o.onShare && this.o.onShare(b); return; }
@@ -4056,28 +4086,52 @@ export class Reader {
   }
 
   /* ---------------- find in this document ---------------- */
-  async pageTexts() {
+  async pageTexts(request) {
     if (this.texts) return this.texts;
     const out = [];
     const bar = this.$('.rd-find-n');
     for (let i = 0; i < this.N; i++) {
       const p = this.pages[i];
-      if (!p.items) { const r = await pageItems(this.doc, i); p.items = r.page; p.tc = p.tc || r.textContent; }
+      if (!p.items) {
+        const r = await pageItems(this.doc, i);
+        // A new search or a completed OCR index supersedes this page scan.
+        if (this.dead || request !== this.findRequest) return [];
+        if (this.texts) return this.texts;
+        p.items = r.page; p.tc = p.tc || r.textContent;
+      }
       try { out.push(this.A.pageText(p.items, this.stats || undefined)); } catch (e) { out.push(p.items.items.map((x) => x.s).join(' ')); }
       if (i % 10 === 9) { bar.textContent = `읽는 중 ${Math.round(100 * (i + 1) / this.N)}%`; await new Promise((r) => setTimeout(r, 0)); }
-      if (this.dead) return [];
+      if (this.dead || request !== this.findRequest) return [];
+      if (this.texts) return this.texts;
     }
     this.texts = out;
     return out;
   }
+  resetFind() {
+    clearTimeout(this.findT); clearTimeout(this.hitTimer);
+    this.findRequest = null;
+    if (this.findQ) this.root.querySelectorAll('.hit').forEach((x) => x.remove());
+    this.findQ = ''; this.hits = []; this.hitI = null;
+    this.$('.rd-find-list').hidden = true; this.$('.rd-find-n').textContent = '';
+    this.findN();
+  }
   async find(q, preferPage) {
+    if (this.dead) return;
+    this.resetFind();
     q = (q || '').trim();
+    if (!q) return;
     this.findQ = q;
-    this.root.querySelectorAll('.hit').forEach((x) => x.remove());
     const list = this.$('.rd-find-list'), n = this.$('.rd-find-n');
-    if (q.length < 1) { this.hits = []; list.hidden = true; n.textContent = ''; this.findN(); return; }
-    const texts = await this.pageTexts();
-    if (q !== this.findQ) return;
+    const request = this.findRequest = {};
+    let texts;
+    try { texts = await this.pageTexts(request); }
+    catch {
+      if (!this.dead && request === this.findRequest) { this.findRequest = null; n.textContent = '검색 실패'; }
+      return;
+    }
+    if (this.dead || request !== this.findRequest) return;
+    this.findRequest = null;
+    if (this.$('.rd-find').hidden) { this.resetFind(); return; }
     const plain = hangulize(q.replace(/\s+/g, '')).toLowerCase(), sk = soft(plain);   // hanja read in Hangul (see naming.searchForm)
     const hits = []; let more = false;   // past FIND_MAX the count says so ('999곳 넘음') instead of stopping quietly
     texts.forEach((t, page) => {
@@ -4094,11 +4148,13 @@ export class Reader {
     n.textContent = more ? `${FIND_MAX}곳 넘음` : hits.length ? `${hits.length}곳` : '없음';
     list.innerHTML = hits.slice(0, 200).map((h, i) => `<button data-hit="${i}"><em>${this.pageName(h.page)}</em><span>…${esc(h.snip)}<mark>${esc(h.word)}</mark>${esc(h.after)}…</span></button>`).join('');
     if (hits.length > 200) list.insertAdjacentHTML('beforeend', `<p class="rd-find-more" style="padding:10px 14px;font-size:13px;color:var(--faint)">${more ? `${FIND_MAX}곳이 넘어` : `${hits.length}곳 가운데`} 앞 200곳만 보입니다</p>`);
-    list.hidden = !hits.length;
+    // An asynchronous scan can finish in the middle of a Pencil stroke.
+    // Keep the hits available without moving or covering the active page.
+    const editing = this.drag || this.press || this.two;
+    list.hidden = !hits.length || !!editing;
     this.findN();
     for (const p of this.pages) if (p.tl) this.paintHits(p);
-    if (hits.length) {
-      this.leave();
+    if (hits.length && !editing) {
       const start = preferPage != null ? Math.max(0, hits.findIndex((h) => h.page >= preferPage)) : Math.max(0, hits.findIndex((h) => h.page >= this.current().page));
       this.gotoHit(start, true);
     }
@@ -4111,16 +4167,22 @@ export class Reader {
   }
   gotoHit(i, keepList) {
     const h = this.hits[i]; if (!h) return;
+    this.leave();
+    this.cancelFoot();
     this.hitI = i;
     this.$('.rd-find-n').textContent = `${i + 1} / ${this.hits.length}${this.hitsMore ? '+' : ''}`;
     if (!keepList || innerWidth < 900) this.$('.rd-find-list').hidden = true;
     this.$('.rd-find-list').querySelectorAll('[data-hit]').forEach((x) => { if (Number(x.dataset.hit) === i) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
     this.findN();
     this.scrollToPage(h.page, 0, false);
-    setTimeout(() => {
-      const p = this.pages[h.page];
-      this.root.querySelectorAll('.hit.cur').forEach((x) => x.classList.remove('cur'));
-      const target = this.markCur(p, i);
+    this.root.querySelectorAll('.hit.cur').forEach((x) => x.classList.remove('cur'));
+    const sc = this.scroller, top = sc.scrollTop, left = sc.scrollLeft, scale = this.scale;
+    // The text layer may paint late. Never recenter under a finger or a
+    // Pencil, after a manual pan, or once another jump has taken precedence.
+    this.hitTimer = setTimeout(() => {
+      if (this.dead || this.hits?.[i] !== h || this.hitI !== i || this.scale !== scale ||
+          this.drag || this.press || this.two || Math.abs(sc.scrollTop - top) > 2 || Math.abs(sc.scrollLeft - left) > 2) return;
+      const target = this.markCur(this.pages[h.page], i);
       if (target) { const r = target.getBoundingClientRect(), s = this.scroller.getBoundingClientRect(); this.scroller.scrollTop += (r.top - s.top) - s.height * 0.35; }
     }, 300);
   }
@@ -4241,6 +4303,7 @@ export class Reader {
     for (const t of ['blur','pagehide']) window.removeEventListener(t, this.onBlur);
     this.endCompare?.();
     if (this.rv) this.rv.destroy();
+    clearTimeout(this.findT); clearTimeout(this.hitTimer); this.findRequest = null;
     clearTimeout(this.posT); clearTimeout(this.fadeT); clearTimeout(this.cjT); clearTimeout(this.pairTimer);
     if (this.endNear) this.endNear.disconnect();
     if (this.endSeen) this.endSeen.disconnect();

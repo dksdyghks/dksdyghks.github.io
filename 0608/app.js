@@ -2116,7 +2116,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
       const g = v.g(r), prev = lastG === null ? '' : v.label(lastG);
       let lab = v.label(g);
       if (!lab && prev) lab = v.who ? `${v.who}의 글` : '논문';   // (back to the first group after a later one, as a late answer may bring)
-      drawn.set(r, r.ver); lastG = g;
+      drawn.set(r, {ver:r.ver, grade:pfind.gradeOf(r)}); lastG = g;
       return (lab && lab !== prev ? `<div class="pp-div">${esc(ppGroupLine(v, g, lab))}</div>` : '') + ppRow(r, shelf, jOf, kind);
     }).join('');
   };
@@ -2201,9 +2201,11 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   // its place
   const repaint = () => {
     const shelf = shelfTitles();
-    for (const [r, ver] of drawn) {
-      if (r.ver === ver) continue;
-      drawn.set(r, r.ver);
+    for (const [r, prior] of drawn) {
+      // Another result may confirm or contradict this journal's inferred standing.
+      const grade = pfind.gradeOf(r);
+      if (r.ver === prior.ver && grade === prior.grade) continue;
+      drawn.set(r, {ver:r.ver, grade});
       const el = list.querySelector(`:scope > .kci-item[data-row="${r.n}"]`);
       if (el) el.outerHTML = ppRow(r, shelf, jOf, kind);
     }

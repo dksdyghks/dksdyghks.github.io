@@ -190,7 +190,18 @@ function same(r, p) {
   return !(sa && sb) || sa.slice(0, 4) === sb.slice(0, 4);
 }
 const RANK = { kci: 0, idx: 1, so: 2, nanet: 3 };   // whose word stands for the bibliographic fields: KCI's own first
-const GRADE = new Map();   // a journal's KCI standing (등재, 등재후보) as KCI's answers gave it, for its papers from any source
+// Identical journal names are used by different publishers. Only share a
+// standing within a known publisher and year, and never after a conflict.
+const GRADE = new Map();
+function gradeKey(r) {
+  const j = jkey(r.journal), p = norm(r.publisher || '');
+  return j && p && /^\d{4}$/.test(r.y) ? j + '|' + p + '|' + r.y : '';
+}
+function gradeLabel(value) {
+  const g = String(value || '').replace(/\s+/g,'').replace(/^KCI/i,'');
+  if (/^(?:등재)?후보(?:학술지|지)?$/.test(g)) return 'KCI 등재후보';
+  return /^(?:우수)?등재(?:학술지|지)?$/.test(g) ? 'KCI 등재' : '';
+}
 function enrich(r, p, seq) {
   r.srcs.add(p.src);
   if (!p.relax) r.exact = true;   // (a paper the question itself found, not only one of its words: see View.relax)
@@ -199,7 +210,10 @@ function enrich(r, p, seq) {
   for (const k of ['t', 'journal', 'publisher', 'y', 'm', 'v', 'i', 'fp', 'lp']) if (p[k] && (!r[k] || rk < (r.from[k] ?? 9))) { r[k] = String(p[k]); r.from[k] = rk; }
   if (p.a && p.a.length && (!r.a.length || rk < (r.from.a ?? 9))) { r.a = p.a.slice(); r.from.a = rk; }
   for (const k of ['doi', 'kci', 'o', 'url', 'grade', 'reading', 'kindName']) if (!r[k] && p[k]) r[k] = p[k];
-  if (p.grade && p.journal) GRADE.set(jkey(p.journal), p.grade);
+  if (p.grade && p.journal) {
+    const key = gradeKey(p), label = gradeLabel(p.grade);
+    if (key) GRADE.set(key, GRADE.has(key) && GRADE.get(key) !== label ? '' : label);
+  }
   if (!r.kind && p.kind) r.kind = p.kind;
   if ((p.ab || '').length > (r.ab || '').length) r.ab = p.ab;   // the longest abstract (the index keeps only its start)
   if (p.c != null) r.c = Math.max(r.c ?? 0, p.c);
@@ -218,8 +232,7 @@ function enrich(r, p, seq) {
 }
 // a paper's journal's KCI standing: 'KCI 등재', 'KCI 등재후보', or '' when no answer told it
 export function gradeOf(r) {
-  const g = String(r.grade || (r.journal && GRADE.get(jkey(r.journal))) || '');
-  return /후보/.test(g) ? 'KCI 등재후보' : /등재/.test(g) ? 'KCI 등재' : '';
+  return r.grade ? gradeLabel(r.grade) : GRADE.get(gradeKey(r)) || '';
 }
 class Pool {
   constructor() { this.recs = []; this.byT = new Map(); this.byId = new Map(); }

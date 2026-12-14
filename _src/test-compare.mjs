@@ -276,6 +276,30 @@ test('reopens the pair on the right page and saves final positions and scale wit
   assert.deepEqual(Object.keys(S.lastPair.a).sort(),['id','page','y','zoom']);
   assert.equal(window.count('pagehide'),0);
 });
+test('reference footnotes preserve a brief detour but resume where sustained reading continued',async()=>{
+  const {main,open,S,window}=setup();
+  await open('other',1,{y:.48});await tick();
+  const ref=main.peer,initial=ref.scroller.scrollTop,primary=main.current();
+  const jump=()=>{ref.jumpFoot({page:3,y:.45});ref.updateInd();ref.jumpT=performance.now()-2000};
+  const read=i=>{ref.scroller.scrollTop=ref.pages[i].top;ref.updateInd();assert.equal(ref.current().page,i)};
+  jump();read(4);read(5);
+  window.emit('pagehide');
+  assert.equal(S.lastPair.b.page,1);
+  ref.goBack();ref.updateInd();
+  assert.ok(Math.abs(ref.scroller.scrollTop-initial)<.01);
+  jump();read(4);read(5);
+  assert.equal(ref.place().page,1);
+  read(6);window.emit('pagehide');
+  assert.equal(S.lastPair.b.page,6);
+  assert.deepEqual(main.current(),primary);
+  main.endCompare();
+  const saved=S.lastPair.b;
+  assert.equal(saved.page,6);
+  await open(saved.id,saved.page,saved);await tick();
+  assert.equal(main.peer.current().page,6);
+  assert.ok(Math.abs(main.peer.current().y-saved.y)<.001);
+  main.endCompare();
+});
 test('page-local footnotes need a unique reference, text and an unambiguous tap',()=>{
   const {main}=setup();
   const ref={x:27,y:40,w:5,h:8,no:9},note={no:9,text:'법학연구',y0:618};
