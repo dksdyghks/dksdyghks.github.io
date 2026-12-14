@@ -251,7 +251,10 @@ for(const room of ['1502','0608']){
     const head=read('../'+room+'/index.html');
     for(const name of ['pfind','store','reader']) {
       const url=head.split('href="'+name+'.js?v=')[1].split('"')[0];
-      assert.ok(app.includes('./'+name+'.js?v='+url+"'"));
+      const map=JSON.parse(head.match(/<script type="importmap">(.*?)<\/script>/)?.[1]||'{}').imports||{};
+      const spec=app.split("from './"+name+".js?v=")[1].split("'")[0];
+      const requested='./'+name+'.js?v='+spec;
+      assert.equal(map[requested]||requested,'./'+name+'.js?v='+url);
     }
  });
 }

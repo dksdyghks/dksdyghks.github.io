@@ -34,17 +34,27 @@ for(const room of ['1502','0608']){
     const sw=setup(v);await sw.install();
     assert.equal((await sw.open(base,'navigate')).p,room+'/index.html');
     const visited=new Set();
+    const map=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)?.[1]||'{}').imports||{};
     async function visit(url){
       if(visited.has(url))return;visited.add(url);
       const p=new URL(url).pathname.slice(1);
       assert.equal((await sw.open(url))?.p,p,url);
       const js=read(p);
-      for(const [,spec] of js.matchAll(/['"](\.\/[\w-]+\.js\?v=[a-z0-9]+)['"]/gi))await visit(new URL(spec,url).href);
+      for(const [,spec] of js.matchAll(/['"](\.\/[\w-]+\.js\?v=[a-z0-9]+)['"]/gi)){
+        // Clients lacking import maps also need these exact cache keys.
+        if(map[spec])assert.equal((await sw.open(new URL(spec,url).href))?.p,room+'/'+spec.slice(2).split('?')[0]);
+        await visit(new URL(map[spec]||spec,url).href);
+      }
     }
     const css=html.match(/href="(app\.css\?v=[a-z0-9]+)"/)[1];
     assert.equal(css,'app.css?v='+v);
     assert.equal((await sw.open(base+css)).p,room+'/app.css');
     await visit(base+'app.js?v='+v);
+    if(room==='1502'){
+      for(const file of ['kci-view.css','kci-view.js'])assert.equal((await sw.open(base+file+'?v='+v))?.p,room+'/'+file);
+      await visit(base+'kci-view.js?v='+v);
+      assert.ok(visited.has(base+'kci-insights.js?v='+v));
+    } else assert.doesNotMatch(html,/kci-view|kci-insights/);
     assert.ok(visited.has(base+'reader.js?v='+v));assert.ok(visited.size>10);
     for(const lib of ['pdf.min.js','pdf.worker.min.js'])assert.ok((await sw.open(base+'vendor/pdfjs-4.10.38/'+lib))?.ok);
     assert.equal((await sw.open(base+'reader.js?v=missing')).ok,false);

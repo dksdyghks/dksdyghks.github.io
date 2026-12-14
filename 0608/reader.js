@@ -2284,11 +2284,15 @@ export class Reader {
     s.addEventListener('pointermove', (e) => this.queueMove(e));
     s.addEventListener('pointerup', (e) => this.up(e));
     s.addEventListener('lostpointercapture', e => {
-      const d=this.drag;
-      if (!d || d.pid!==e.pointerId || this.dead || this.earlierContact(e)) return;
-      setTimeout(()=>{ if (!this.dead && this.drag===d && !s.hasPointerCapture(d.pid)) {
-        this.tapStart=null; this.finishLift(d);
-      } },0);
+      const d=this.drag, hold=this.press, contact=d || hold;
+      if (!contact || contact.pid!==e.pointerId || this.dead || this.earlierContact(e)) return;
+      // Touch can lose implicit capture during the 120 ms between showing
+      // the lens and selecting a word. Do not promote a released hold.
+      setTimeout(()=>{
+        if (this.dead || (d ? this.drag!==d : this.press!==hold) || s.hasPointerCapture?.(contact.pid)) return;
+        this.tapStart=null;
+        if (d) this.finishLift(d); else this.endPress();
+      },0);
     });
     s.addEventListener('pointercancel', e => {
       if (this.earlierContact(e)) return;
@@ -2633,11 +2637,20 @@ export class Reader {
     if (!onText) return;
     this.endPress();
     this.press = { x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, started: e.timeStamp, pid: e.pointerId, pointerType: 'touch' };   // (cx, cy: where it rests now)
-    this.pressT = setTimeout(() => this.longPress(), 420);
+    const hold=this.press;
+    this.pressT = setTimeout(() => {
+      if (this.dead || this.press!==hold) return;
+      try { this.longPress(); } catch { this.abortSelection(); }
+    }, 420);
     // the loupe a moment into the press, close to the long press itself: not for a tap (a slow one on a mark or a cited
     // case included), nor for a scroll (which ends the press before), nor for a finger resting on the margin, away from
     // any letter (which chooses nothing either)
-    this.loupeT = setTimeout(() => { const q = this.press; if (q && !this.drag && !this.two && this.caretAt(q.cx, q.cy, { near: NEAR, capture: q })) this.loupeFollow(q.cx, q.cy); }, 300);
+    this.loupeT = setTimeout(() => {
+      if (this.dead || this.press!==hold || this.drag || this.two) return;
+      try {
+        if (this.caretAt(hold.cx,hold.cy,{near:NEAR,capture:hold})) this.loupeFollow(hold.cx,hold.cy);
+      } catch { this.abortSelection(); }
+    }, 300);
   }
   // (12.13) a Pencil or a finger come down: the small pictures and the sharper details being made in the background stop
   // at once — a drawing of ~100 ms held up the first stroke's first moves — and are made again once the pages rest (rest)
@@ -2689,6 +2702,14 @@ export class Reader {
   }
   // Selection depends on the two endpoints. Resolve the first move immediately,
   // then use the latest sample per frame. Never defer press / scroll detection.
+  // A PDF page may have replaced the text nodes used by a Range. A
+  // broken preview has no reliable endpoint and must not be committed.
+  abortSelection() {
+    const mark=this.drag?.mode==='mark';
+    this.tapStart=null;
+    this.endPress(); this.cancelDrag(); this.clearSel();
+    if (mark) this.o?.toast?.('페이지가 바뀌어 마지막 표시를 취소했습니다. 다시 그어 주세요.',4000);
+  }
   queueMove(e) {
     if (this.earlierContact(e)) return;
     const d = this.drag;
@@ -2701,12 +2722,16 @@ export class Reader {
       this.finishLift(d);
       return;
     }
-    if (!d || d.pid !== e.pointerId || !d.moved || ((d.mode === 'mark' || d.mode === 'sel') && !d.start)) return this.move(e);
+    if (!d || d.pid !== e.pointerId || !d.moved || ((d.mode === 'mark' || d.mode === 'sel') && !d.start)) {
+      try { return this.move(e); } catch { this.abortSelection(); return; }
+    }
     e.preventDefault();
     d.pending = { pointerId: d.pid, clientX: e.clientX, clientY: e.clientY, preventDefault() {} };
     if (d.frame == null) d.frame = requestAnimationFrame(() => {
       d.frame = null;
-      if (this.drag === d && !this.dead) this.flushMove(d);
+      if (this.drag === d && !this.dead) {
+        try { this.flushMove(d); } catch { this.abortSelection(); }
+      }
     });
   }
   flushMove(d) {
@@ -2833,7 +2858,14 @@ export class Reader {
         this.scroller.scrollTop += pixels;
         // At either end, stop scheduling hit tests until the pointer moves again.
         if (this.scroller.scrollTop === before) { this.asRaf = 0; return; }
-        if (d.mode === 'mark') { const c = this.caretAt(d.lastX, d.lastY, { like: d.start }); if (c) { d.cur = c; this.preview(); } } else this.move({ pointerId: d.pid, clientX: d.lastX, clientY: d.lastY, preventDefault() {} }); this.asRaf = requestAnimationFrame(step); }
+        try {
+          if (d.mode === 'mark') {
+            const c = this.caretAt(d.lastX, d.lastY, { like: d.start });
+            if (c) { d.cur = c; this.preview(); }
+          } else this.move({ pointerId: d.pid, clientX: d.lastX, clientY: d.lastY, preventDefault() {} });
+        } catch { this.abortSelection(); return; }
+        this.asRaf = requestAnimationFrame(step);
+      }
       else this.asRaf = 0;
     };
     this.asRaf = requestAnimationFrame(step);

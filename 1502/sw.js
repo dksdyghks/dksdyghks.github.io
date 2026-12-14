@@ -13,7 +13,7 @@ const VENDOR = 'shelf-vendor';
 const FONTS = 'shelf-fonts';
 const WAIT = 4000;
 const ROOT = new URL('./', self.location.href).href;
-const MODULES = ['api.js', 'store.js', 'pdfkit.js', 'analyze.js', 'reader.js', 'readview.js', 'annot.js', 'naming.js', 'cite.js', 'hanja.js', 'ocr.js', 'cases.js', 'laws.js', 'papers.js', 'research.js', 'biblio.js', 'bills.js', 'kci.js', 'moleg.js', 'rules.js', 'precq.js', 'verify.js', 'kciq.js', 'pfind.js', 'write.js', 'ccnews.js', 'nars.js', 'adjud.js', 'terms.js', 'zipkit.js', 'bulksave.js'];
+const MODULES = ['api.js', 'store.js', 'pdfkit.js', 'analyze.js', 'reader.js', 'readview.js', 'annot.js', 'naming.js', 'cite.js', 'hanja.js', 'ocr.js', 'cases.js', 'laws.js', 'papers.js', 'research.js', 'biblio.js', 'bills.js', 'kci.js', 'moleg.js', 'rules.js', 'precq.js', 'verify.js', 'kciq.js', 'pfind.js','kci-insights.js', 'write.js', 'ccnews.js', 'nars.js', 'adjud.js', 'terms.js', 'zipkit.js', 'bulksave.js'];
 const EXTRA = ['research.json', 'lawidx.json', 'rulesidx.json', 'kci-journals.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-32.png'];
 const VENDOR_CORE = ['vendor/pdfjs-4.10.38/pdf.min.js', 'vendor/pdfjs-4.10.38/pdf.worker.min.js', 'vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js'];
 
@@ -27,7 +27,10 @@ self.addEventListener('install', (event) => {
     const stamped = /^[0-9a-z]+$/i.test(VER) && VER !== 'dev';
     // A reader-only release may reuse the previous, byte-identical shared modules.
     const shared = (html.match(/data-shared-v="([a-z0-9]+)"/i) || [])[1] || VER;
-    const files = new Set([...EXTRA, ...MODULES.map((m) => stamped ? m + '?v=' + (['reader.js','pfind.js','kciq.js','store.js'].includes(m) ? VER : shared) : m)]);
+    const files = new Set([...EXTRA, ...MODULES.map((m) => stamped ? m + '?v=' + (['reader.js','pfind.js','kci-insights.js','kciq.js','store.js'].includes(m) ? VER : shared) : m)]);
+    // Cache the exact imports of an unchanged entry module for clients without import maps.
+    const entry=(html.match(/data-entry-v="([a-z0-9]+)"/i)||[])[1];
+    if(stamped && entry && entry!==VER) for(const m of ['reader','pfind','kciq','store']) files.add(m+'.js?v='+entry);
     if (stamped && VER !== shared) for (const name of ['store.js','kciq.js']) files.add(name+'?v='+shared);
     for (const m of html.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
       const u = m[1];

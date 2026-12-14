@@ -609,3 +609,37 @@ test('an invalidated range on pointerup cannot keep a preview or block a later P
   r.marksFromRange=marks;
   pointer('down',9);pointer('up',70);idle();assert.deepEqual(saved,[70]);
 });
+
+test('losing implicit capture during the finger hold clears the loupe before it selects a word',()=>{
+  const {r,s,pointer,advance,idle,saved}=fixture();
+  pointer('down',13,'touch');advance(380);assert.ok(r.lp.on);
+  s.emit('lostpointercapture',{pointerId:1,pointerType:'touch'});
+  advance(100);idle();assert.equal(r.sel??null,null);
+  pointer('down',5);pointer('up',40);idle();assert.deepEqual(saved,[40]);
+});
+
+test('a cancelled finger hold cannot clear a newer contact with the same pointer number',()=>{
+  const {r,s,pointer,advance,idle}=fixture();
+  pointer('down',13,'touch');advance(380);s.emit('lostpointercapture',{pointerId:1});
+  pointer('down',20,'touch');advance(450);assert.ok(r.lp.on);assert.equal(r.drag.x,20);
+  pointer('up',44,'touch');idle();
+});
+
+test('replacing the word layer between the lens and the selection does not strand the lens',()=>{
+  const {r,pointer,advance,idle,saved}=fixture();
+  pointer('down',13,'touch');advance(380);assert.ok(r.lp.on);
+  r.wordAt=()=>{throw Error('detached text')};
+  advance(100);idle();
+  pointer('down',5);pointer('up',31);idle();assert.deepEqual(saved,[31]);
+});
+
+test('invalidating an in-flight highlight stops its frame and permits the next stroke',()=>{
+ for(const immediate of [true,false]){
+  const {r,pointer,advance,idle,saved}=fixture(8);
+  const move=r.move;
+  pointer('down',5);if(!immediate)pointer('move',15);
+  r.move=()=>{throw Error('stale range')};pointer('move',30);
+  advance(18);idle();assert.deepEqual(saved,[]);
+  r.move=move;pointer('down',40);pointer('up',71);advance(50);idle();assert.deepEqual(saved,[71]);
+ }
+});

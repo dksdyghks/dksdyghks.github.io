@@ -119,7 +119,8 @@ def storage_shim(room):
 
 def make_room(r):
     room, name, out = r['room'], r['name'], SITE / r['dir']
-    files = sorted(p for p in SRC.iterdir() if p.is_file() and p.suffix in SUFFIXES and p.name not in SHARED_FILES)
+    files = sorted(p for p in SRC.iterdir() if p.is_file() and p.suffix in SUFFIXES and p.name not in SHARED_FILES
+                   and p.name not in {"kci-insights.js", "kci-view.js", "kci-view.css"})
     shared = [Path('/home/user/yohan-ahn/fonts/noto-serif-kr/noto-serif-kr.css')]
     me = Path(__file__).resolve()
     ver = hashlib.sha256(b''.join(p.read_bytes() for p in files + [f for f in shared if f.exists()] + [me])
@@ -143,11 +144,12 @@ def make_room(r):
                 + storage_shim(room))
         elif p.name == 'index.html':
             t = p.read_text().replace('__V__', ver)
+            t = re.sub(r'<!-- LOCAL-KCI -->.*?<!-- END-LOCAL-KCI -->\n?', '', t, flags=re.S)
             t = sub_all(t, f'연구실 {MAIN}호', name, 'index.html title')
             t = sub_all(t, "'shelf-app-'", f"'shelf{room}-app-'", 'index.html cache name')
             dst.write_text(t)
         elif p.name == 'sw.js':
-            t = p.read_text()
+            t = p.read_text().replace("'kci-insights.js',", "")
             for a in ('app-', 'vendor', 'fonts'):
                 t = sub_all(t, f"'shelf-{a}", f"'shelf{room}-{a}", 'sw.js cache name ' + a)
             if 'shelf-app-' in t or "'shelf-vendor'" in t or "'shelf-fonts'" in t:

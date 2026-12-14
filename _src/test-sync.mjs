@@ -16,9 +16,15 @@ for (const room of ['0608','1502']) {
     const read=n=>readFileSync(new URL('../'+room+'/'+n,import.meta.url),'utf8');
     const html=read('index.html'), app=read('app.js');
     const v=html.match(/data-v="(\w+)"/)[1],shared=html.match(/data-shared-v="(\w+)"/)[1];
+    const map=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)?.[1]||'{}').imports||{};
+    const entry=html.match(/data-entry-v="(\w+)"/)?.[1]||v;
     for(const mod of ['app','reader','store']){
       assert.ok(html.includes('href="'+mod+'.js?v='+v+'"'));
-      if(mod!=='app')assert.ok(app.includes('./'+mod+'.js?v='+v));
+      if(mod!=='app'){
+        const spec='./'+mod+'.js?v='+entry;
+        assert.ok(app.includes(spec));
+        assert.equal(map[spec]||spec,'./'+mod+'.js?v='+v);
+      }
     }
     assert.ok(app.includes('./cases.js?v='+shared));
     assert.ok(html.includes('src="app.js?v='+v+'"'));
