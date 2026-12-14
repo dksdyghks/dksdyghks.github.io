@@ -1081,3 +1081,16 @@ html:not(.own) #new, html:not(.own) .tail-own, html:not(.own) .owner-row .acts {
   .feed.rest.entries .card .cap .ct { grid-area:2/1/3/-1; }
   .feed.rest.entries .card .cap:not(:has(.lk)) { grid-template-columns:minmax(0,1fr) auto; }
 }
+
+/* Keep complete titles in the text archive and in search even at tablet widths. */
+.feed.rest.entries .card.text .cap .ct, .feed.rows.searching .card.row .cap .ct {
+  display:block; min-width:0; overflow:visible; white-space:normal; -webkit-line-clamp:unset;
+  word-break:keep-all; overflow-wrap:anywhere; text-wrap:pretty;
+}
+.wrap .lead-feed .card.lead.text .cap .ex, .article .a-body > p { text-wrap:pretty; }
+.feed.rest.entries .card .cap .d, .card.lead.text .meta .d { font-variant-numeric:tabular-nums; }
+.article .a-body :is(h2.b-h,blockquote) { break-inside:avoid; }
+@media print {
+  .article .a-body h2.b-h { break-after:avoid; }
+  .article .a-body p { orphans:3; widows:3; }
+}

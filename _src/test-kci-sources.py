@@ -101,7 +101,10 @@ class SourceTests(unittest.TestCase):
             Path(d,'issues.json').write_text(json.dumps([issue,dict(issue,vol='VOL000000022%26next=bad')]))
             refresh(d,docs,fetch,DAY)
             refresh(d,docs,fetch,DAY+datetime.timedelta(days=1))
-            self.assertEqual(checked,['https://www.kci.go.kr/kciportal/landing/journalArticleList.kci?sere_id=SER000000011&vol_isse_id=VOL000000022'])
+            self.assertEqual([url for url in checked if 'journalArticleList' in url],['https://www.kci.go.kr/kciportal/landing/journalArticleList.kci?sere_id=SER000000011&vol_isse_id=VOL000000022'])
+            extra=[url.split('=')[-1] for url in checked if 'ciSereArtiView' in url]
+            self.assertEqual(sorted(extra),sorted(x['id'] for x in docs[1:]))
+            self.assertEqual(len(checked),5)
             def failed(*args):raise TimeoutError()
             refresh(d,docs,failed,DAY+datetime.timedelta(days=12))
             state=json.loads(Path(d,'sources.json').read_text())
@@ -133,6 +136,26 @@ class SourceTests(unittest.TestCase):
             data=step(65,text)
             self.assertNotIn(PAPER['id'],data['kciPreview'])
             self.assertIn(PAPER['id'],data['kci'])
+
+    def test_same_title_different_publisher(self):
+        from kci_sources import jams_source
+        row=dict(PAPER,j='법학연구',p='법학연구원',sere='002101')
+        self.assertEqual(jams_source(row),'ils')
+        self.assertEqual(jams_source(dict(row,p='한국법학회',sere='001305')),'koreanlaw')
+        self.assertIsNone(jams_source(dict(row,sere='001305')))
+        self.assertIsNone(jams_source(dict(row,p='법학연구소',sere='001866')))
+        self.assertIsNone(jams_source(dict(row,sere='')))
+        self.assertEqual(match_jams(row,HTML.replace('헌법학연구','법학연구'))[0],'ils')
+
+    def test_late_pdf_updates_after_independent_lookup_failure(self):
+        docs=[dict(PAPER,j='간행물',p='연구원',id='ART00000000'+str(i)) for i in [1,2]]
+        with tempfile.TemporaryDirectory() as path:
+            Path(path,'issues.json').write_text('[]')
+            def fetch(url,n):
+                if url.endswith('2'):raise TimeoutError()
+                return '<title>가상 논문 - 기초</title><a>KCI 원문 내려받기</a>'.encode()
+            refresh(path,docs,fetch,DAY)
+            self.assertEqual(json.loads(Path(path,'sources.json').read_text())['kci'],{docs[0]['id']:str(DAY)})
 
     def test_delayed_and_failed(self):
         with tempfile.TemporaryDirectory() as path:

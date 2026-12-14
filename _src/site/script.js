@@ -625,6 +625,10 @@
     function size() {
       var scale = Math.min(1.25, window.devicePixelRatio || 1);
       if (!run || (W === window.innerWidth && H === window.innerHeight && dpr === scale)) return;
+      // Keep the same distribution across a rotation or a split-screen resize.
+      if (W && H) flakes.forEach(function (f) {
+        f.x *= window.innerWidth / W; f.y *= window.innerHeight / H;
+      });
       W = window.innerWidth; H = window.innerHeight; dpr = scale;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
       var n = Math.round(Math.max(52, Math.min(180, W * H / 7600)));
@@ -1600,12 +1604,20 @@
     }
     function go() {
       if (started || !near || document.hidden || limited() || (wide && !wide.matches)) return;
+      // The 2000 x 1334 background already covers most portrait tablets.
+      // The photo extends 16 CSS pixels beyond each edge for parallax.
+      var w = window.innerWidth, h = w < 1024 ? 400 : 520;
+      if (w && window.devicePixelRatio) {
+        document.querySelectorAll('.hero-bg').forEach(function (el) { h = Math.max(h, el.offsetHeight); });
+        if (Math.max(w + 32, (h + 32) * 1.5) * window.devicePixelRatio <= 2000) return;
+      }
       var cs = getComputedStyle(root), j = cs.getPropertyValue('--hero-x').trim().replace(/^["']|["']$/g, ''),
         a = cs.getPropertyValue('--hero-xa').trim().replace(/^["']|["']$/g, '');
       if (!j) return;
       started = true;
       if (observer) observer.disconnect();
       document.removeEventListener('visibilitychange', go);
+      if (window.removeEventListener) window.removeEventListener('resize', go);
       if (wide && wide.removeEventListener) wide.removeEventListener('change', go);
       if (a && window.CSS && CSS.supports && CSS.supports('background-image', 'image-set(url("a.avif") type("image/avif"))')) {
         get(a, 'hero-xa', function () { if (!limited()) get(j, 'hero-x'); });
@@ -1613,6 +1625,7 @@
     }
     function watch() {
       document.addEventListener('visibilitychange', go);
+      if (window.addEventListener) window.addEventListener('resize', go, { passive: true });
       if (wide && wide.addEventListener) wide.addEventListener('change', go);
       if (!window.IntersectionObserver) { near = true; go(); return; }
       var visible = new Set();

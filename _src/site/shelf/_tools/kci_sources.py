@@ -15,7 +15,19 @@ KOAJ = {'토지공법연구':'toji', '법이론실무연구':'kltp', '동아법�
 JAMS = {'헌법학연구':('k-cla','한국헌법학회'), '형사법연구':('kcla','한국형사법학회'),
         '공법학연구':('kcpla','한국비교공법학회'), '행정판례연구':('kpacsa','한국행정판례연구회'),
         '행정법연구':('kalpa','행정법이론실무학회'),
-        '민주법학':('delsa','민주주의법학연구회')}
+        '민주법학':('delsa','민주주의법학연구회'),
+        '세계헌법연구':('kaiacl','세계헌법학회한국학회'),
+        '미국헌법연구':('acla','미국헌법학회'),
+        '강원법학':('cls','비교법학연구소'), '환경법과 정책':('cls','비교법학연구소'),
+        '법학연구':('koreanlaw','한국법학회')}
+
+def jams_source(row):
+    if row.get('j') == '법학연구':
+        if row.get('sere')=='002101' and row.get('p')=='법학연구원': return 'ils'
+        if row.get('sere') and row['sere']!='001305': return
+    pair=JAMS.get(row.get('j'))
+    if pair and pair[1]==row.get('p'): return pair[0]
+
 AGENT = '0128JournalLinks/1.0 (+https://0128.kr/)'
 class NoRedirect(request.HTTPRedirectHandler):
     def redirect_request(self,*args):
@@ -63,8 +75,8 @@ def normal(s):
 
 def match_jams(row, html):
     # Public result links identify the edition as well as the article.
-    site, publisher = JAMS[row['j']]
-    if row.get('p')!=publisher or not row.get('a') or not row.get('fp') or not row.get('y'):
+    site = jams_source(row)
+    if not site or not row.get('a') or not row.get('fp') or not row.get('y'):
         return
     parts = re.split(r"""fncGoList\(\s*['"](INS\d{9})['"]\s*,\s*['"](SJ\d{10})['"]\s*,\s*['"](SER\d{9})['"]\s*,\s*['"](\d{1,3})['"]\s*\)""",unescape(html))
     hits=set()
@@ -90,7 +102,8 @@ def lookup(row, get):
     if j in KOAJ:
         url = 'https://journal.kci.go.kr/'+KOAJ[j]+'/archive/articlePdf?artiId='+art
         return bool(re.match(br'%PDF-[12]\.\d', get(url,1024)))
-    site=JAMS[j][0]
+    site=jams_source(row)
+    if not site: return
     form=parse.urlencode([('fieldList','title_idx'),('keywordList',row['t'][:180])]
                          +[('operationList','AND'),('fieldList','text_idx'),('keywordList','')]*2).encode()
     result=get('https://'+site+'.jams.or.kr/po/search/poArtiSearList.kci',480000,form)
@@ -99,7 +112,7 @@ def lookup(row, get):
 def file_label(row, record, get):
     """Describe only the link text on the article page. Never run its JS."""
     site,ins,art,journal,count,_=record
-    if site!=JAMS[row['j']][0] or not all(re.fullmatch(rx,v) for rx,v in zip(
+    if not site or site!=jams_source(row) or not all(re.fullmatch(rx,v) for rx,v in zip(
             [r'INS\d{9}',r'SJ\d{10}',r'SER\d{9}',r'\d{1,3}'],[ins,art,journal,count])):
         return ''
     fields=parse.urlencode(dict(soceId=ins,artiId=art,sereId=journal,submCnt=count))
@@ -301,15 +314,21 @@ def refresh_details(rows,data,conflicts,day,get,start):
     for art,row in rows.items():
         # Recheck these publishers by article, never infer a whole journal's access.
         society=(row.get('j'),row.get('p')) in (('공법연구','한국공법학회'),('헌법학연구','한국헌법학회'))
-        if not (society or art in preview or art in conflicts): continue
+        # Check other unresolved titles too, even without a usable issue link.
+        if not (society or art in preview or art in conflicts) and (row.get('open') or art in direct): continue
         last=max(checked.get(art,''),preview.get(art,''),direct.get(art,''))
         gap=1 if art in conflicts else 45 if art in preview or art in direct else 7
         if last<=str(day-datetime.timedelta(days=gap)):
-            due.append((art not in conflicts,last,art))
-    for _,_,art in sorted(due)[:3]:
+            # Conflicts first, then the oldest check, newest KCI number on ties.
+            due.append((art not in conflicts,last,not society,-int(art[3:]),art))
+    for *_,art in sorted(due)[:4]:
         if time.monotonic()-start>18: break
         checked[art]=str(day)
-        status=article_access(rows[art],get)
+        try:
+            status=article_access(rows[art],get)
+        except Exception:
+            # Unknown access must not overwrite evidence or delay the whole queue.
+            continue
         if status=='full':
             direct[art]=str(day)
             preview.pop(art,None)
@@ -343,8 +362,11 @@ def refresh_kci(src,docs,data,day,get,start):
         dates[vol]=str(day)
         url='https://www.kci.go.kr/kciportal/landing/journalArticleList.kci?sere_id='+sere+'&vol_isse_id='+vol
         parser=IssueLinks(group)
-        parser.feed(get(url,1600000).decode('utf-8','replace'))
-        parser.close()
+        try:
+            parser.feed(get(url,1600000).decode('utf-8','replace'))
+            parser.close()
+        except Exception:
+            continue
         for art in parser.found:
             if art in data.get('kciPreview',{}) or group[art]['j'] in ('공법연구','헌법학연구'):
                 if art not in direct: conflicts.add(art)
@@ -375,9 +397,10 @@ def refresh(src, docs, get=None, today=None):
     first=day.toordinal()%len(journals)
     for j in journals[first:]+journals[:first]:
         rows=[r for r in docs if r.get('j')==j and re.fullmatch(r'ART\d{9}',r.get('id',''))
-              and (j not in JAMS or r.get('p')==JAMS[j][1]) and r['id'] not in data['jams']]
+              and (j not in JAMS or jams_source(r)) and r['id'] not in data['jams']]
         # A missing upload is provisional. Revisit older misses alongside fresh issues.
-        rows.sort(key=lambda r:attempted.get(r['id'],''))
+        # Leave scarce lookups for unresolved papers before duplicating KCI.
+        rows.sort(key=lambda r:(bool(r.get('open') or r['id'] in data.get('kci',{})),attempted.get(r['id'],'')))
         rows=[r for r in rows if attempted.get(r['id'],'')<=str(day-datetime.timedelta(days=7))]
         for r in rows[:3]:
             if time.monotonic()-start>55: break
@@ -386,6 +409,8 @@ def refresh(src, docs, get=None, today=None):
                 result=lookup(r,get)
             except Exception:
                 failures+=1
+                # Recheck the failed entry tomorrow, after untouched rows.
+                attempted[art]=str(day-datetime.timedelta(days=6))
                 break
             attempted[art]=str(day)
             if j in KOAJ:

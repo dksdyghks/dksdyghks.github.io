@@ -96,18 +96,26 @@ for(const lang of ['en','ko']){
       assert.deepEqual(r.cuts.map(c=>c.g),x(plain.length)<=el.clientWidth+.5?[]:[55],String(width));
     }
   });
-  function hero({connection={},hidden=false,matches=true}={}){
-    const images=[],classes=[],events={},target={};
+  function hero({connection={},hidden=false,matches=true,width=1024,height=510}={}){
+    const images=[],classes=[],events={},target={offsetHeight:height};
     const document={readyState:'complete',hidden,querySelectorAll:()=>[target],
       addEventListener(k,cb){events[k]=cb},removeEventListener(k){delete events[k]}};
     const wide={matches,addEventListener:document.addEventListener,removeEventListener:document.removeEventListener};
     const CSS={supports:()=>true},matchMedia=()=>wide;
     class IntersectionObserver{constructor(cb){events.seen=value=>cb([{target,isIntersecting:value,boundingClientRect:{width:1024}}])}observe(){}disconnect(){}}
+    const viewport={CSS,matchMedia,IntersectionObserver,devicePixelRatio:2,innerWidth:width,addEventListener:document.addEventListener,removeEventListener:document.removeEventListener};
     run('sharpenHero',{document,root:{classList:{add:c=>classes.push(c)}},setTimeout:f=>f(),navigator:{connection},CSS,
-      window:{CSS,matchMedia,IntersectionObserver},matchMedia,IntersectionObserver,
+      window:viewport,matchMedia,IntersectionObserver,
       Image:class{constructor(){images.push(this)}},getComputedStyle:()=>({getPropertyValue:k=>k.endsWith('xa')?'one.avif':'two.jpg'})});
-    return {document,images,classes,events,wide};
+    return {document,images,classes,events,wide,viewport};
   }
+  test(lang+' portrait tablets keep the first background unless more physical pixels are needed',()=>{
+    for(const width of [768,820,834,912]){
+      const h=hero({width});h.events.seen(true);assert.equal(h.images.length,0);
+      h.viewport.innerWidth=1180;h.events.resize();assert.equal(h.images.length,1);assert.equal(h.events.resize,undefined);
+    }
+    const tall=hero({width:820,height:720});tall.events.seen(true);assert.equal(tall.images.length,1);
+  });
   test(lang+' data saver and slow networks skip the secondary background',()=>{
     for(const connection of [{saveData:true},{effectiveType:'slow-2g'},{effectiveType:'2g'}]){
       const h=hero({connection});h.events.seen?.(true);assert.equal(h.images.length,0);
