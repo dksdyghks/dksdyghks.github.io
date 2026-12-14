@@ -61,6 +61,41 @@ for(const lang of ['en','ko']){
     assert.deepEqual(changes,[['nav-stuck',false],['nav-stuck',true],['nav-stuck',false]]);
     assert.equal(reads,3);
   });
+  test(lang+' embedded English May 31 title keeps the full final phrase at tablet widths',()=>{
+    const titles=[...html.matchAll(/<h3 class="ttl">([^]*?)<\/h3>/g)].map(m=>m[1]);
+    const folded=titles.filter(t=>t.includes('title-tail'));
+    assert.equal(folded.length,1);
+    const title=folded[0],plain=title.replace(/<[^>]+>/g,'');
+    assert.equal(plain,'Comparative Study on Independence and Authority Control of Election Management Bodies');
+    assert.ok(title.endsWith('<span class="title-tail">of <span class="nm">Election Management</span> Bodies</span>'));
+    assert.match(html,/@media screen and \(min-width: 761px\) \{\s*#view-en \.pubs \.ttl \.title-tail \{ white-space: nowrap; \}/);
+    // Word edges, in em, measured in the homepage's Yohan Serif EN 600.
+    const ends=[5.770,8.527,9.919,16.661,18.592,23.174,26.819,27.958,31.919,38.055,41.327];
+    const metrics={0:0}, words=plain.split(' ');let at=0;
+    for(const [k,word] of words.entries()){at+=word.length;metrics[at]=ends[k];metrics[++at]=ends[k]+.224}
+    const segment=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
+    const core=segment('var FN =','function undo(')+segment('var ART =','function dots(');
+    const tail={textContent:plain.slice(56),classList:{contains:x=>x==='title-tail'}};
+    const nodes=[plain.slice(0,56),'of ','Election Management',' Bodies'].map((data,i)=>({
+      data,at:[0,56,59,78][i],parentElement:{whiteSpace:i?'nowrap':'normal',closest:q=>q==='.nm'&&i===2}
+    }));
+    let fs=17;
+    const x=i=>(metrics[i]-.005*i)*fs;
+    const rng={setStart(n,i){this.a=n.at+i},setEnd(n,i){this.b=n.at+i},
+      getClientRects(){assert.ok(Number.isFinite(x(this.a)+x(this.b)));return [{left:x(this.a),right:x(this.b)}]}};
+    const doc={createTreeWalker(){let i=0;return {nextNode:()=>nodes[i++]}}};
+    const style=e=>({display:'block',whiteSpace:e.whiteSpace,paddingLeft:'0',paddingRight:'0'});
+    const el={style:{},lastElementChild:tail,parentElement:{},querySelectorAll:()=>[],closest:()=>true,
+      getAttribute:()=>'',setAttribute(){},getBoundingClientRect:()=>({right:x(plain.length)})};
+    const plan=Function('PHONE','rng','NodeFilter','document','getComputedStyle',core+';return plan')({matches:false},rng,{SHOW_TEXT:4},doc,style);
+    for(const width of [761,768,810,820,834,1024,1080,1112,1180,1194,1210,1280,1366,1376]){
+      fs=width<1024?17:18;
+      const wrap=width<1024?Math.min(1000,width):width<1280?Math.min(1120,width):Math.min(1200,width-160);
+      el.clientWidth=wrap-40-(width<1024?160:width<1200?404:436);
+      const r=plan(el,style(el),12,true,false,1);
+      assert.deepEqual(r.cuts.map(c=>c.g),x(plain.length)<=el.clientWidth+.5?[]:[55],String(width));
+    }
+  });
   function hero({connection={},hidden=false,matches=true}={}){
     const images=[],classes=[],events={},target={};
     const document={readyState:'complete',hidden,querySelectorAll:()=>[target],

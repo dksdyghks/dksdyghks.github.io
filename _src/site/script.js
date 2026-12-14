@@ -1302,7 +1302,12 @@
             // (a date held together by a no-break space, "Aug 2026", is two words, not one alone)
             // (nor is a "―부제―" subtitle, which starts its own line by right)
             // (never, while any other way fits: in a title, dearer than a name parted and a word sent down together)
-            if (words === 1 && !/\S\u00a0+\S|^―/.test(full.slice(cands[j - 1].g + 1).trim())) p += quad ? 60 : 30;
+            if (words === 1) {
+              var tail = full.slice(cands[j - 1].g + 1).trim();
+              // A non-wrapping multiword ending is one candidate, but not a lone word.
+              var group = el.lastElementChild;
+              if (!/\S\u00a0+\S|^―/.test(tail) && !(group && group.classList.contains('title-tail') && group.textContent === tail)) p += quad ? 60 : 30;
+            }
             // (a title set over one line more to keep a name whole does not leave two words hanging below it: "| with Japan")
             var lw = (X1 - start(j)) / W; if (keepNames && lw < 0.3) p += 16 * (0.3 - lw) / 0.3;
           }

@@ -1859,3 +1859,7 @@ a, button, .photo { -webkit-tap-highlight-color: transparent; }
   :is(#view-ko,#view-en) .pubs .by { margin-top: 8px; row-gap: 1px; }
   :is(#view-ko,#view-en) .pubs :is(.by, .by .jv) { line-height: 1.55; }
 }
+
+@media screen and (min-width: 761px) {
+  #view-en .pubs .ttl .title-tail { white-space: nowrap; }
+}

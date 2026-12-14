@@ -667,6 +667,10 @@ def view(lang):
             title = linked(kt.rstrip(': ') if (ks and not shown) else kt, shown, href)
         else:
             title = linked(et, None, None)  # (the English page links no Korean-language text: every article is in Korean)
+            # Keep the final prepositional phrase together on wider layouts.
+            # This remains ordinary text on a phone, including the space before "of".
+            if et.endswith(' of Election Management Bodies'):
+                title = title.replace(' of Election Management Bodies', ' <span class="title-tail">of Election Management Bodies</span>')
         j, v = (kj, kv) if ko else (ej, ev)
         pg = pages if ko else 'pp. ' + pages.replace('-', '–')
         role = 'sole' if not ka else ('corr' if ka.endswith('안요환') else 'first')
