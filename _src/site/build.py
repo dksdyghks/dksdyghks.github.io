@@ -1017,7 +1017,7 @@ HEAD_META = (
     '<meta property="og:site_name" content="Yohan Ahn 안요환">\n'
     f'<meta property="og:title" content="{e(SHARE_TITLE["en"])}">\n'
     f'<meta property="og:description" content="{e(SHARE_DESC["en"])}">\n'
-    f'<meta property="og:image" content="{SITE}{icon_url("og-image.png")}">\n'
+    f'<meta property="og:image" content="{SITE}{icon_url("img/share-portrait.jpg")}">\n'
     '<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n'
     '<meta property="og:image:alt" content="Yohan Ahn · 안요환 · 0128.kr">\n'
     '<meta property="og:locale" content="en_US">\n<meta property="og:locale:alternate" content="ko_KR">\n'
@@ -1025,7 +1025,7 @@ HEAD_META = (
     '<meta name="twitter:card" content="summary_large_image">\n'
     f'<meta name="twitter:title" content="{e(SHARE_TITLE["en"])}">\n'
     f'<meta name="twitter:description" content="{e(SHARE_DESC["en"])}">\n'
-    f'<meta name="twitter:image" content="{SITE}{icon_url("og-image.png")}">\n'
+    f'<meta name="twitter:image" content="{SITE}{icon_url("img/share-portrait.jpg")}">\n'
     f'<script type="application/ld+json">{_json.dumps(LD, ensure_ascii=False)}</script>\n'
 )
 

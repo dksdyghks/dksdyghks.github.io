@@ -277,7 +277,7 @@ const link = 'https://0128.kr/log/' +(entry ? '?p=' + encodeURIComponent(entry.i
 document.querySelector('meta[name="description"]').content = summary;
 document.querySelector('link[rel="canonical"]').href = link;
 const cover = entry && /^[0-9a-f]{24}\.(jpg|webp|png|gif)$/.test(entry.cover || '')? entry.cover : '';
-const image = cover ? imgUrl(cover): 'https://0128.kr/og-image.png';
+const image = cover ? imgUrl(cover): 'https://0128.kr/img/share-portrait.jpg';
 const shared ={title,description:summary,image,'image:alt':cover ? entry.title : 'Yohan Ahn · 안요환'};
 for(const[key,value]of Object.entries(shared))document.querySelector('meta[name="twitter:' + key + '"]').content = value;
 for(const[key,value]of[['width','1200'],['height','630']]){
