@@ -1777,11 +1777,11 @@ export class Reader {
   }
   addMarks(list) {
     if (!list.length) return;
-    const rec = [], keep = [], now = Date.now();
+    const rec = [], keep = [], duplicates = new Set(), now = Date.now();
     for (const n of list) {
       const same = this.marks().filter((m) => m.p === n.p && m.kind === n.kind && m.color === n.color);
       const over = same.find((m) => covers(m.rects, n.rects));
-      if (over) { this.flash(over.id); continue; }   // already marked just so: nothing new
+      if (over) { duplicates.add(over.id); continue; }   // already marked just so: nothing new
       for (const m of same) if (covers(n.rects, m.rects)) {   // the new stroke takes in an old one: one mark, not two
         const i = this.allMarks.findIndex((x) => x.id === m.id);
         rec.push([m.id, { ...m }]); this.allMarks[i] = { id: m.id, del: true, t: Math.max(now, (m.t || 0) + 1) };
@@ -1789,12 +1789,17 @@ export class Reader {
       keep.push(n); rec.push([n.id, null]);
     }
     this.remember(rec);
-    if (!keep.length) { if (rec.length) this.changed(); return; }
+    if (!keep.length) {
+      if (rec.length) this.changed();
+      if (duplicates.size) this.flash(duplicates);
+      return;
+    }
     list = keep;
     this.allMarks.push(...list);
     this.lastMark = list[0].kind;
     this.o.onPrefs && this.o.onPrefs({ hl: this.hlColor, ul: this.ulColor, last: this.lastMark });
     this.changed();
+    if (duplicates.size) this.flash(duplicates);
   }
   setMark(id, patch) {
     const m = this.allMarks.find((x) => x.id === id); if (!m) return;
@@ -4294,8 +4299,42 @@ export class Reader {
       if (mk) { this.leave(); this.scrollToPage(mk.p, mk.rects[0][1]); this.flash(mk.id); if (this.panelOver()) this.setPanel(false); }
     }
   }
+  clearFlash() {
+    clearTimeout(this.flashTimer);
+    this.flashTimer = null;
+    for (const x of this.flashBoxes || []) x.classList.remove('flash');
+    for (const [x, shadow] of this.flashCues || []) x.style.boxShadow = shadow;
+    this.flashBoxes = this.flashCues = null;
+  }
   flash(id) {
-    setTimeout(() => { this.root.querySelectorAll(`.mk[data-id="${id}"]`).forEach((x) => { x.classList.add('flash'); setTimeout(() => x.classList.remove('flash'), 1300); }); }, 350);
+    this.clearFlash();
+    if (this.dead) return;
+    const ids = new Set(id instanceof Set ? Array.from(id, String) : [String(id)]);
+    const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const show = () => {
+      // Scope the cue to this PDF, even when the other pane contains the same mark IDs.
+      const pages = new Set();
+      for (const m of this.allMarks) if (!m.del && ids.has(String(m.id))) pages.add(m.p);
+      this.flashBoxes = []; this.flashCues = [];
+      for (const n of pages) {
+        const page = this.pages[n]?.el;
+        if (!page) continue;
+        for (const x of page.querySelectorAll('.mk[data-id]')) {
+          if (!ids.has(x.dataset.id)) continue;
+          if (quiet) {
+            // One still tick at the start of the passage. The highlight group already dims it.
+            this.flashCues.push([x, x.style.boxShadow]);
+            x.style.boxShadow = '-3px 0 0 #000';
+            ids.delete(x.dataset.id);
+          } else {
+            x.classList.add('flash'); this.flashBoxes.push(x);
+          }
+        }
+      }
+      this.flashTimer = setTimeout(() => this.clearFlash(), 1300);
+    };
+    if (quiet) show();
+    else this.flashTimer = setTimeout(show, 350);
   }
 
   /* ---------------- find in this document ---------------- */
@@ -4508,6 +4547,7 @@ export class Reader {
     if (this.interruptDrag) this.interruptDrag(true);
     else this.stopDragFrames();
     this.dead = true;
+    this.clearFlash();
     if (this.wheelZoom?.frame != null) cancelAnimationFrame(this.wheelZoom.frame);
     this.wheelZoom = null;
     document.removeEventListener('visibilitychange', this.onReaderHidden);
