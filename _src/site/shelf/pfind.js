@@ -64,6 +64,7 @@ function kciRecord(x) {
   const ab = (abs.find((e) => ORIG.test(e.lang)) || abs.find((e) => !ENG.test(e.lang)) || { t: '' }).t;
   const cc = el1(a, ['citation-count', 'citationCount']);
   const cites = cc ? (attr(cc.attrs, ['kci']) || xtext(cc.inner)) : '';
+  const doiField = txt(a, ['doi']);
   const yr = txt(j, ['pub-year', 'pubYear', 'pubi-year', 'pub-yr']), mon = txt(j, ['pub-mon', 'pubMon', 'pubi-mon', 'pub-month']);
   return {
     id, o: '', t, tEn: (titles.find((e) => ENG.test(e.lang)) || {}).t || '', a: authors, affs, affOf,
@@ -73,7 +74,7 @@ function kciRecord(x) {
     fp: txt(a, ['fpage', 'start-page', 'spage']), lp: txt(a, ['lpage', 'end-page', 'epage']),
     open: /^(?:y|yes|true|1)$/i.test(txt(a, ['orte-open-yn', 'open-yn', 'orteOpenYn'])),
     c: /^\d+$/.test(cites) ? Number(cites) : null,
-    doi: txt(a, ['doi']).replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, ''), uci: txt(a, ['uci']),
+    doi: doiField && papers.catalogueName(doiField), doiField, uci: txt(a, ['uci']),
     url: /^https:\/\/www\.kci\.go\.kr\//.test(url) ? url : '',
     grade: txt(j, ['kci-registration', 'kciRegistration']), cat: txt(a, ['article-categories']),
     kw: els(a, 'keyword').map((e) => xtext(e.inner)).filter(Boolean),
@@ -108,7 +109,7 @@ export const tidyTitle = papers.tidyTitle;
 const AB_LABEL = /^\s*[[(〈<【]?\s*(?:국문\s*초록|국문\s*요약|한글\s*초록|초\s*록|요\s*약|요\s*지|abstract|summary)\s*[\])〉>】]?(?=[\s:：.\-–—]|$)[\s:：.\-–—]*/i;
 const tidyAb = (s) => String(s || '').replace(AB_LABEL, '');
 const fromIdx = (x) => ({ src: 'idx', t: tidyTitle(x.t), a: x.a || [], journal: x.journal, publisher: x.publisher, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doi, ab: tidyAb(x.ab), c: Number.isFinite(x.c) ? x.c : null, open: !!x.open, kci: x.id, o: x.o, kind: 'ARTICLE', raw: x });
-const fromKci = (x) => ({ src: 'kci', t: tidyTitle(x.t), a: x.a, journal: x.journal, publisher: x.publisher, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doi, ab: tidyAb(x.ab), c: x.c, open: x.open, kci: x.id, url: x.url, affs: x.affs, affOf: x.affOf, grade: x.grade, kw: x.kw, kind: 'ARTICLE', raw: x });
+const fromKci = (x) => ({ src: 'kci', t: tidyTitle(x.t), a: x.a, journal: x.journal, publisher: x.publisher, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doiField || x.doi, ab: tidyAb(x.ab), c: x.c, open: x.open, kci: x.id, url: x.url, affs: x.affs, affOf: x.affOf, grade: x.grade, kw: x.kw, kind: 'ARTICLE', raw: x });
 const fromNanet = (x) => ({ src: 'nanet', t: tidyTitle(x.title), reading: x.reading, a: x.authors || [], journal: x.kind === 'ARTICLE' ? x.journal : '', publisher: x.publisher, y: x.year, kw: x.keywords || [], kind: x.kind, kindName: x.kindName, raw: x });
 function fromSo(x) {
   const pg = /(\d+)\s*[-~–]\s*(\d+)/.exec(papers.clean(x.PageInfo)) || [], py = papers.clean(x.Pubyear).replace(/\D/g, '');
@@ -116,7 +117,7 @@ function fromSo(x) {
   return {
     src: 'so', t: tidyTitle(papers.clean(x.Title)), a: [...new Set(papers.clean(x.Author).split(/\s*[;,]\s*/).map((s) => person(s.trim())).filter(Boolean))],
     journal: naming.hangulize(papers.clean(x.JournalName)), publisher: papers.clean(x.Publisher), y: py.slice(0, 4), m: py.length >= 6 && +py.slice(4, 6) ? String(+py.slice(4, 6)) : '',
-    v: papers.clean(x.VolNo1), i: papers.clean(x.VolNo2), fp: pg[1] || '', lp: pg[2] || '', doi: papers.clean(x.DOI).replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, ''),
+    v: papers.clean(x.VolNo1), i: papers.clean(x.VolNo2), fp: pg[1] || '', lp: pg[2] || '', doi: papers.clean(x.DOI),
     ab: tidyAb(papers.clean(x.Abstract)), kw: papers.clean(x.Keyword).split(/\s*[;,]\s*/).filter(Boolean), kind: 'ARTICLE',
     so: { cn: papers.clean(x.CN), full: web(x.FulltextURL), page: web(x.ContentURL) }, raw: x,
   };
@@ -190,10 +191,9 @@ function same(r, p, ambiguousDoi = false) {
   if (r.so?.cn && p.so?.cn && r.so.cn !== p.so.cn) return false;
   const yearGap = r.y && p.y ? Math.abs(Number(r.y) - Number(p.y)) : 0;
   let linked = false;
-  if (r.doi && p.doi) {
-    const a = papers.doiKey(r.doi), b = papers.doiKey(p.doi);
-    if (a && b && a !== b) return false;
-    linked = !!a && a === b && !ambiguousDoi;
+  if (r.doiField && p.doi) {
+    if (!r.doi || r.doi.toLowerCase() !== papers.doiKey(p.doi)) return false;
+    linked = !ambiguousDoi;
   }
   // A repeated DOI can be a catalogue error. Do not let one attach
   // a different issue's PDF, even before both KCI records arrive.
@@ -247,7 +247,13 @@ function enrich(r, p, seq) {
   const rk = RANK[p.src];
   for (const k of ['t', 'journal', 'publisher', 'y', 'm', 'v', 'i', 'fp', 'lp']) if (p[k] && (!r[k] || rk < (r.from[k] ?? 9))) { r[k] = String(p[k]); r.from[k] = rk; }
   if (p.a && p.a.length && (!r.a.length || rk < (r.from.a ?? 9))) { r.a = p.a.slice(); r.from.a = rk; }
-  for (const k of ['doi', 'kci', 'o', 'url', 'grade', 'reading', 'kindName']) if (!r[k] && p[k]) r[k] = p[k];
+  // Keep a malformed field distinct from an absent DOI. The paper sheet
+  // encodes the bare identifier once, including literal %, ? and #.
+  if (!r.doiField && p.doi) {
+    r.doiField = p.doi;
+    r.doi = papers.catalogueName(p.doi);
+  }
+  for (const k of ['kci', 'o', 'url', 'grade', 'reading', 'kindName']) if (!r[k] && p[k]) r[k] = p[k];
   if (p.grade && p.journal) {
     const key = gradeKey(p), label = gradeLabel(p.grade);
     if (key) GRADE.set(key, GRADE.has(key) && GRADE.get(key) !== label ? '' : label);
@@ -312,7 +318,9 @@ class Pool {
     if (fresh && r.kci) for (const c of this.byT.get(p.tk) || []) {
       const source = c.parts.so;
       if (c === r || !c.kci || !source || !c.so || !(c.so.full || c.so.page)) continue;
-      if (source.doi || !this.match(r, source, true) || !this.match(c, source, true)) continue;
+      // A late second KCI record can also disqualify an otherwise valid DOI.
+      if (source.doi && this.byId.get('d:' + papers.doiKey(source.doi)) !== null) continue;
+      if (!this.match(r, source, true) || !this.match(c, source, true)) continue;
       const detached = { ...source, so: c.so };
       // Reconstruct the bibliographic row without the detached source's
       // abstract, pages, author or keywords. Keep the result object itself.

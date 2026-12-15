@@ -72,4 +72,24 @@ for(const dir of ['site/shelf','../1502','../0608']){
     const f=fixture([{...b,PageInfo:'',DOI:''}],[{...cross(b.DOI),issue:'9'}]);
     assert.equal((await f.extra(query(b))).pages,'');
   });
+
+  test(dir+' same title and issue on different printed pages cannot donate a DOI to the PDF',async()=>{
+    const p=query(b), s={...b,DOI:''};
+    for (const pages of ['151-170','171–188','pp. 151 ~ 170','211']){
+      const data=await fixture([s],[{...cross(b.DOI),page:pages}]).extra(p);
+      assert.equal(data.full,b.FulltextURL);
+      assert.equal(data.pages,b.PageInfo);
+      assert.equal(data.doi,'',pages);
+    }
+    for (const pages of ['171','171-184','171–184','pp. 171 ~ 184','']){
+      const data=await fixture([s],[{...cross(b.DOI),page:pages}]).extra(p);
+      assert.equal(data.doi,b.DOI,pages);
+    }
+  });
+  test(dir+' a malformed catalogue DOI cannot silently borrow an unrelated identifier',async()=>{
+    const invalid='10.1000/x;10.1000/y';
+    assert.equal(await fixture([],[cross(b.DOI)]).extra(query(b,invalid)),null);
+    const data=await fixture([{...b,DOI:invalid}],[cross(b.DOI)]).extra(query(b));
+    assert.equal(data?.doi,'');
+  });
 }

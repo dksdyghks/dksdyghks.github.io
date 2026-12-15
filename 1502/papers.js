@@ -106,16 +106,17 @@ export async function detail(row) {
 // subtitle (often the case number), but don't require a translated parallel
 // title or an exact author spelling as additional terms.
 function scholarTitle(title) {
-  const text = clean(title).replace(/"/g, '').replace(/\s+/g, ' ').trim();
-  const parallel = /^([^=]*[가-힣][^=]*)\s+=\s+[A-Za-z]+\s+[A-Za-z][^가-힣=]*$/.exec(text);
+  // A quoted phrase next to an English word must not fuse into it.
+  const text = clean(title).replace(/([A-Za-z])["“”]+(?=[A-Za-z])/g, '$1 ').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
+  const parallel = /^([^=＝]*[가-힣][^=＝]*)\s+[=＝]\s*([A-Za-z][A-Za-z.]*\s+[A-Za-z][^가-힣=＝]*)$/.exec(text);
   const original = parallel ? parallel[1].trim() : text;
-  const pair = /^(.+?)(?:\s+[-―—–]|\s*:\s+)\s*(.+?)\s*[-―—–]?$/.exec(original);
+  const pair = /^(.+?)(?:\s+[-―—–]|\s*[－―—]|\s*[:：]\s+)\s*(.+?)\s*[-―—–－]?$/.exec(original);
   return (pair ? [pair[1], pair[2]] : [original]).filter(Boolean).map(s => '"' + s + '"').join(' ');
 }
 
 // Catalogue DOI fields can be labels or resolver URLs. Unlike a footnote,
 // terminal punctuation in a bare field can be part of the registered name.
-function catalogueDoi(value) {
+export function catalogueName(value) {
   let id = String(value || '').trim();
   if (!id || id.length > 1024) return '';
   for (let i = 0; i < 3; i++) {
@@ -136,7 +137,16 @@ function catalogueDoi(value) {
   }
   if (!/^10\.\d{4,9}\/[^\s\\\x00-\x1f\x7f]+$/.test(id) || /[\uD800-\uDFFF]/u.test(id) ||
       /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)|[;,，、；](?:doi[:：]|(?:dx\.)?doi\.org\/)?10\.\d{4,9}\/|https?:\/\//i.test(id)) return '';
-  return 'https://doi.org/' + id.split('/').map(encodeURIComponent).join('/');
+  return id;
+}
+function catalogueDoi(value) {
+  const id = catalogueName(value);
+  return id ? 'https://doi.org/' + id.split('/').map(encodeURIComponent).join('/') : '';
+}
+// Keep literal query, fragment and escape characters distinct from URL syntax
+// when an identifier goes back through a catalogue or into a citation.
+function citationId(value) {
+  return catalogueName(value).replace(/[%?#]/g, encodeURIComponent);
 }
 
 // the same paper looked up elsewhere (each opens in a new tab)
@@ -157,10 +167,7 @@ export function authorAsked(q, rows) {
 
 // KISTI ScienceON: the same paper (title and first author agreeing), for what the 국회도서관 record leaves out — the volume
 // and issue, the pages, the abstract, the DOI and the full text — so it can be cited exactly. null when it is not there.
-export const doiKey = value => {
-  const k = clean(value).toLowerCase().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/, '');
-  return /^10\.\d{4,9}\/\S+$/.test(k) ? k : '';
-};
+export const doiKey = value => catalogueName(value).toLowerCase();
 // One journal can be named in Korean by one provider and English by another.
 export function journalConflict(a, b) {
   if (!a || !b || a === b) return false;
@@ -185,7 +192,7 @@ export async function scienceon(p) {
   const byDoi = doi ? matches.filter(r => doiKey(r.DOI) === doi) : [];
   if (byDoi.length) matches = byDoi;
   else matches = matches.filter(r => {
-    if (doi && doiKey(r.DOI)) return false;
+    if (p.doi && clean(r.DOI)) return false;
     if (journalConflict(p.journal, r.JournalName)) return false;
     const year = clean(r.Pubyear).slice(0, 4);
     if (Number(p.year) && Number(year) && Number(p.year) !== Number(year)) return false;
@@ -193,9 +200,10 @@ export async function scienceon(p) {
     return !who || clean(r.Author).split(/[;,]/).some(a => person(a.trim()) === who);
   });
   const hit = matches.length === 1 ? matches[0] : null;
+  const rawDoi = clean(hit?.DOI), id = citationId(rawDoi);
   const out = hit ? {
     volume: clean(hit.VolNo1), issue: clean(hit.VolNo2), pages: clean(hit.PageInfo).replace(/\s*[-~]\s*/, '-'),
-    abstract: block(hit.Abstract), doi: clean(hit.DOI), full: web(hit.FulltextURL), page: web(hit.ContentURL),
+    abstract: block(hit.Abstract), doi: id, unresolvedDoi: !id && !!rawDoi, full: web(hit.FulltextURL), page: web(hit.ContentURL),
     journal: clean(hit.JournalName), publisher: clean(hit.Publisher), year: clean(hit.Pubyear).slice(0, 4),
   } : null;
   return out;
@@ -325,6 +333,8 @@ export async function crossrefDoi(doi) {
 }
 export async function crossref(p) {
   const want = norm(mainTitle(p.title));
+  const doi = doiKey(p.doi);
+  if (clean(p.doi) && !doi) return null;
   const key = want + '|' + p.year;
   if (!want) return null;
   // Cache the title search, not its first result. Symposium responses can
@@ -339,7 +349,7 @@ export async function crossref(p) {
       && (!Number(p.year) || !crYear(it) || Math.abs(crYear(it) - Number(p.year)) <= 1));
     crSeen.set(key, rows);
   }
-  const doi = doiKey(p.doi), who = norm(p.authors?.[0]);
+  const who = norm(p.authors?.[0]);
   let matches = doi ? rows.filter(it => doiKey(it.DOI) === doi)
     : rows.filter(it => !journalConflict(p.journal, it['container-title']?.[0]));
   // A cached search for a main title can contain several parts of a series.
@@ -361,8 +371,16 @@ export async function crossref(p) {
   const v = clean(hit && hit.volume), n = clean(hit && hit.issue);
   const dp = hit ? (((hit.issued || hit.published || {})['date-parts'] || [[]])[0] || []) : [];
   const date = dp[0] && dp[1] ? `${dp[0]}-${String(dp[1]).padStart(2, '0')}` : '';   // to the month, when it is told
-  const out = hit ? { volume: n ? v : '', issue: n || v, pages: clean(hit.page).replace(/\s*[-–~]+\s*/, '-'), doi: clean(hit.DOI), date } : null;
+  const out = hit ? { volume: n ? v : '', issue: n || v, pages: clean(hit.page).replace(/\s*[-–~]+\s*/, '-'), doi: citationId(clean(hit.DOI)), date } : null;
   return out;
+}
+// When the two records lack a shared identifier, don't attach a DOI
+// for a different contribution in the same issue. Compare printed numbers
+// only, leaving article IDs, Roman numerals and shortened ends unresolved.
+function printedPages(value) {
+  const m = /^(?:pp?\.?\s*)?(\d+)(?:\s*[-–—~]\s*(\d+))?\s*(?:쪽|면)?$/i.exec(value || '');
+  if (!m) return [];
+  return [+m[1], +m[2] >= +m[1] ? +m[2] : 0];
 }
 // what the outside records add to a paper, ScienceON first and Crossref where it is silent
 export async function extra(p) {
@@ -372,7 +390,9 @@ export async function extra(p) {
   if (s && c) {
     const ds = doiKey(s.doi), dc = doiKey(c.doi);
     const conflict = k => Number(s[k]) > 0 && Number(c[k]) > 0 && Number(s[k]) !== Number(c[k]);
-    if (ds && dc ? ds !== dc : conflict('volume') || conflict('issue')) c = null;
+    const [first, last] = printedPages(s.pages), [start, end] = printedPages(c.pages);
+    const differentPages = (first && start && first !== start) || (last && end && last !== end);
+    if (s.unresolvedDoi || (ds && dc ? ds !== dc : conflict('volume') || conflict('issue') || differentPages)) c = null;
   }
   if (!s && !c) return null;
   const pick = (k) => (s && s[k]) || (c && c[k]) || '';
