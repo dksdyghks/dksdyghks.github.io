@@ -1977,7 +1977,17 @@ export class Reader {
     for (const q of this.rangeParts(range)) {
       const rects = q.keep ? this.rectsFor(null, q.p, this.keptRects(q)) : this.rectsFor(q.sub, q.p);
       if (!rects.length) continue;
-      const t = text ? this.clean(this.rangeText(q.sub, q.keep)) : q.sub.toString();
+      let t;
+      if (text) {
+        const raw = this.rangeText(q.sub, q.keep);
+        // A split DOI's second half may look like a superscript marker.
+        // Supply only an adjacent identifier as context, never store it twice.
+        const prev = out[out.length-1];
+        const prefix = prev?.p === q.p.n-1 && /^[a-z0-9]/i.test(raw.trimStart()) &&
+          /\b10\.\d{4,9}\/[^\s]*[-./]$/i.exec(prev.text)?.[0];
+        const full = prefix && this.clean(prefix + raw.trimStart());
+        t = full && full.startsWith(prefix) ? full.slice(prefix.length) : this.clean(raw);
+      } else t = q.sub.toString();
       if (!t.trim()) continue;
       out.push(text ? { id: uid(), p: q.p.n, kind, color, rects, text: t, t: Date.now() } : { p:q.p.n, rects });
     }
@@ -2030,10 +2040,75 @@ export class Reader {
       q.keep = new Set();
       for (const sp of q.p.tl.querySelectorAll('span')) {
         if (!sp.firstChild || sp.firstChild.nodeType !== 3 || !q.sub.intersectsNode(sp)) continue;   // (letters, not a span of spans)
+        // Space-only PDF runs have boxes of their own. rangeText keeps the
+        // spaces in prose, but an isolated space must not create a highlight.
+        if (!sp.textContent.trim() || (sp.firstChild===q.sub.endContainer && !q.sub.endOffset) ||
+            (sp.firstChild===q.sub.startContainer && q.sub.startOffset===sp.firstChild.length)) continue;
         if (this.spanSize(sp, H) >= ref) q.keep.add(sp);
       }
     }
+    this.omitRangeFolios(parts, range);
     return parts;
+  }
+  // Match a running folio only at a physical margin. A PDF may split its
+  // number and journal name into separate runs, or mirror them on odd pages.
+  rangeFolio(p, number) {
+    const cache = p.bodySz;
+    if (!cache?.edges || cache.tl !== p.tl || number < 1 || cache.edges.length > 200) return null;
+    if (cache.number === number) return cache.folio;
+    cache.number = number;
+    cache.folio = null;
+    const rows = [];
+    for (const run of cache.edges) {
+      let row = rows.find(r => Math.abs(r.y-run.y) <= Math.min(r.h,run.h)*0.4);
+      if (!row) rows.push(row = {y:run.y,h:run.h,runs:[]});
+      row.runs.push(run);
+    }
+    for (const row of rows) {
+      const spans = row.runs.sort((a,b)=>a.left-b.left).map(r=>r.sp);
+      const line = spans.map(sp=>sp.textContent).join(' ').normalize('NFKC').trim();
+      if (line.length > 80) continue;
+      const clean = line.replace(/^[\s|│┃·—–−-]+|[\s|│┃·—–−-]+$/g,'');
+      const plain = /^(?:p\.?\s*|page\s+)?(\d{1,4})$|^\[(\d{1,4})\]$/i.exec(clean);
+      let title = '', side = '';
+      if (plain) {
+        if (Number(plain[1] || plain[2]) !== number) continue;
+      } else {
+        const a = /^(\d{1,4})[\s|│┃·—–-]+(.+)$/.exec(clean);
+        const b = /^(.+?)[\s|│┃·—–-]+(\d{1,4})$/.exec(clean);
+        if (a && !b && Number(a[1]) === number) { title = a[2]; side = 'left'; }
+        else if (b && !a && Number(b[2]) === number) { title = b[1]; side = 'right'; }
+        else continue;
+        if (/[\d§¶()[\].,:/]|^(?:(?:see|cf|compare|contra|cases?|joined cases?)\b|참고|참조)|(?:제|각주|참조|판례|판결|결정|조문|주석|번호|\b(?:article|section|note|chapter|paragraph))$/i.test(title)) continue;
+        title = title.replace(/\s+/g,'').toLowerCase();
+        if (title.length < 3) continue;
+      }
+      if (cache.folio) { cache.folio = null; return null; } // multiple candidates
+      cache.folio = {spans, title, side, top:row.y < .5};
+    }
+    return cache.folio;
+  }
+  omitRangeFolios(parts, range) {
+    const offset = this.labelOff();
+    if (!Number.isInteger(offset)) return;
+    const journal = name => !/(?:에관한|에대한)연구$/.test(name) && /(?:연구|논총|논집|학보|학회지|저널|법학|법제|법정책|법평론|법학논고|법학논문집|법학평론|review|journal|quarterly)$/.test(name);
+    const paper = String(this.o?.title || '').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+    const rows = parts.map(q=>this.rangeFolio(q.p, q.p.n + 1 + offset));
+    // If either endpoint is explicitly in a running head, preserve the selection.
+    if (rows.some(r=>r?.spans.some(sp=>sp.firstChild===range.startContainer || sp.firstChild===range.endContainer))) return;
+    for (let i=1; i<parts.length; i++) {
+      const a=rows[i-1], b=rows[i];
+      if (!a || !b || parts[i].p.n !== parts[i-1].p.n+1) continue;
+      // A repeated legal citation is not evidence of a running title.
+      // For alternating titles require mirrored numbers in the indexed band.
+      if (a.title === b.title) {
+        if (a.title && a.title !== paper && !journal(a.title)) continue;
+      } else if (!(a.side && b.side && a.side!==b.side && a.top===b.top &&
+          this.labels.scheme===(a.top?'header':'footer') &&
+          (journal(a.title) || journal(b.title)))) continue;
+      for (const sp of a.spans) parts[i-1].keep?.delete(sp);
+      for (const sp of b.spans) parts[i].keep?.delete(sp);
+    }
   }
   // the band of a one-page part: its spans from the line of one end to the line of the other, a line spare either side; on a
   // page of two columns, the left end's column from its line down and the other's up to its line. A Pencil stroke whose
@@ -2095,16 +2170,20 @@ export class Reader {
   // the size most of a page's letters are set in (kept with its text layer: a layer drawn afresh is measured again)
   bodySize(p) {
     if (p.bodySz && p.bodySz.tl === p.tl) return p.bodySz.v;
-    const acc = new Map(), H = p.el.getBoundingClientRect().height;
+    const acc = new Map(), box = p.el.getBoundingClientRect(), H = box.height, edges = [];
     for (const sp of p.tl.querySelectorAll('span')) {
       if (!sp.firstChild || sp.firstChild.nodeType !== 3) continue;
       const n = sp.textContent.replace(/\s/g, '').length; if (!n) continue;
-      const k = Math.round(this.spanSize(sp, H) * 4000); if (!k) continue;
+      const rect = sp.getBoundingClientRect();
+      const k = H && rect.width && Math.round(rect.height / H * 4000); if (!k) continue;
+      // Reuse the font measurement. No second geometry pass during a drag.
+      const y = (rect.top + rect.height / 2 - box.top) / H;
+      if (edges.length <= 200 && (y < .11 || y > .89)) edges.push({sp,y,h:rect.height/H,left:rect.left});
       acc.set(k, (acc.get(k) || 0) + n);
     }
     let v = 0, best = -1;
     for (const [k, n] of acc) if (n > best) { best = n; v = k / 4000; }
-    if (v) p.bodySz = { tl: p.tl, v };   // (not while the page has no size yet)
+    if (v) p.bodySz = { tl: p.tl, v, edges };   // (not while the page has no size yet)
     return v;
   }
   // the screen boxes of the kept letters of a part (each span clipped to the part's ends)
