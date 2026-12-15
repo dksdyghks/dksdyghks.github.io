@@ -206,11 +206,14 @@ function same(r, p, ambiguousDoi = false) {
       jkey(r.journal) === jkey(p.journal) &&
       papers.journalConflict(norm(r.publisher).replace('대학교', '대'), norm(p.publisher).replace('대학교', '대'))) return false;
   if (linked) {
-    // Translated titles can differ. Two unrelated Korean titles with
+    // Translated titles can differ. Even identical Korean titles with
     // conflicting Korean authors are not evidence for the same full text.
     const a = akey(r.a[0]), b = akey(p.a && p.a[0]);
-    if (a && b && a !== b && !r.tks.has(p.tk) &&
-        [a, b, r.tk, p.tk].every(t => /[가-힣]/.test(t))) return false;
+    if (a && b && a !== b &&
+        [a, b, r.tk, p.tk].every(t => /[가-힣]/.test(t))) {
+      if (!r.tks.has(p.tk) || r.a.length !== p.a.length ||
+          r.a.map(akey).sort().join('|') !== p.a.map(akey).sort().join('|')) return false;
+    }
     return true;
   }
   const whole = !!p.fk && p.fk.length >= 4 && r.fks.has(p.fk);
@@ -399,6 +402,8 @@ export function scorer(q) {
       else if (f.B.includes(whole) || together(f.B, ws) === 2) score += 0.5;
     }
     if (whole.length >= 2 && f.J === whole) score += 3;
+    // A pasted article title outranks a more recent title containing it.
+    if (whole.length >= 6 && whole === f.T) score += 3;
     const y = Number(r.y) || 0;
     if (y) score += 0.4 * Math.min(1, Math.max(0, (y - 1980) / 46));
     return score;
@@ -506,7 +511,10 @@ function once(key, make) {
   while (asked.size > 80) asked.delete(asked.keys().next().value);
   return p;
 }
-const wkey = (q) => kciq.words(q).join(' ') || String(q || '').trim();
+const wkey = (q) => {
+  const filter = kciq.paperFilter?.(q);
+  return filter ? 'strict:'+filter.key : kciq.words(q).join(' ') || String(q || '').trim();
+};
 const ASK = {
   idx: (q, o, page) => once(['idx', wkey(q), page, o.sort, o.journal ?? ''].join('\u0001'), async () => {
     if (!(await kciq.ready())) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
@@ -577,7 +585,18 @@ export const refused = (e) => !!e && REFUSED.has(e.code);
 /* ---------- a question: its sources and the papers they gave ---------- */
 class Feed {
   constructor(q, kind) {
+    this.filter = kciq.paperFilter?.(q);
+    this.checked = new WeakMap();
     Object.assign(this, { q, kind, pool: new Pool(), srcs: new Map(), seq: 0, views: new Map(), hear: new Set(), facet: null });
+  }
+  accepts(row) {
+    if (!this.filter) return true;
+    let last = this.checked.get(row);
+    if (!last || last.ver !== row.ver) {
+      last={ver:row.ver,ok:this.filter.match(row)>=0};
+      this.checked.set(row,last);
+    }
+    return last.ok;
   }
   source(id, base, opts) {   // a source of this question (asked from its first page as soon as a view wants it)
     if (!this.srcs.has(id)) this.srcs.set(id, { id, base, opts, page: 0, total: 0, more: true, state: 'idle', err: null, common: false, p: null });
@@ -588,7 +607,8 @@ class Feed {
     if (!s.more || (s.state === 'err' && refused(s.err))) return Promise.resolve();
     const page = s.page + 1;
     s.state = 'busy';
-    return (s.p = ASK[s.base]((s.opts && s.opts.rq) || this.q, { ...s.opts, kind: this.kind }, page).then((r) => {
+    const request = this.filter && s.base !== 'idx' ? this.filter.remote : this.q;
+    return (s.p = ASK[s.base]((s.opts && s.opts.rq) || request, { ...s.opts, kind: this.kind }, page).then((r) => {
       const rows = r.rows || [];
       // (r.kept: only some of what the source gave are this question's — a person's papers on a topic — so its count is of
       // those kept so far, and the source says itself whether it has more, and up to which page it read)
@@ -653,7 +673,8 @@ export function setPeople(names) { for (const n of names || []) { const k = Stri
 class View {
   constructor(f, sort, journal, idxJournals) {
     Object.assign(this, { f, sort, j: journal ? jkey(journal) : '', jname: journal ? String(journal).split('\u0001')[0] : '', shown: [], set: new Set(), who: '', addedAt: 0 });
-    const sc = scorer(f.q), memo = new Map(), holds = holder(f.q), wide = widerScorer(f.q), wmemo = new Map();
+    const scoring = f.filter?.remote || f.q;
+    const sc = scorer(scoring), memo = new Map(), holds = holder(scoring), wide = widerScorer(scoring), wmemo = new Map();
     this.holds = holds;
     this.score = (r) => { if (!memo.has(r) || memo.get(r)[1] !== r._n) { const v = sc(r); memo.set(r, [v, r._n]); } return memo.get(r)[0]; };
     this.wide = (r) => { if (!wmemo.has(r) || wmemo.get(r)[1] !== r._n) { const v = wide(r); wmemo.set(r, [v, r._n, wide.telling(r)]); } return wmemo.get(r)[0]; };
@@ -684,6 +705,7 @@ class View {
   add(id, base, opts) { this.f.source(id, base, opts); if (!this.ids.includes(id)) this.ids.push(id); }
   get srcs() { return this.ids.map((id) => this.f.srcs.get(id)); }
   keep(r) {
+    if (this.f.filter && !this.f.accepts(r)) return false;
     if (this.j && jkey(r.journal) !== this.j) return false;
     // (what only a widened ask found: a journal's paper holding some of the words in its title, subjects or abstract — one
     // that says something by itself among them — not a magazine's piece, nor one that has them only in its full text)
@@ -698,6 +720,7 @@ class View {
   // come first from then on, and KCI and ScienceON are asked for that author too (asked by title, they give the interviews
   // and reports with the name in it). The view hears of each answer before the screen does, so these are asked at once.
   person() {
+    if (this.f.filter) return '';
     if (this.who) return this.who;
     const w = String(this.f.q || '').replace(/\s+/g, '');
     const ws = String(this.f.q || '').trim().split(/\s+/).filter(Boolean);
@@ -744,6 +767,7 @@ class View {
   }
   // what probeName would ask about: the first or last of two words or more, read as a name, with nothing holding every word
   mayBeName() {
+    if (this.f.filter) return false;
     if (this.j || !(this.f.kind === 'ARTICLE' || this.f.kind === '')) return false;
     const ws = String(this.f.q || '').trim().split(/\s+/).filter(Boolean);
     if (ws.length < 2) return false;
@@ -752,6 +776,7 @@ class View {
     return [ws[0], ws[ws.length - 1]].some(NAMELIKE);
   }
   async probeName() {
+    if (this.f.filter) return false;
     if (this.who || this.probed || this.j || !(this.f.kind === 'ARTICLE' || this.f.kind === '')) return false;
     const ws = String(this.f.q || '').trim().split(/\s+/).filter(Boolean);
     if (ws.length < 2) return false;
@@ -772,6 +797,7 @@ class View {
   // what the screen may offer when nothing was found: that person's papers on the rest ('김대인의 글에서 공법상 계약 찾기') —
   // while the question is not so split and no probe has said the word is no one's (국회도서관 asked, and none of that name)
   hint() {
+    if (this.f.filter) return null;
     if (this.who || this.j || !(this.f.kind === 'ARTICLE' || this.f.kind === '')) return null;
     const ws = String(this.f.q || '').trim().split(/\s+/).filter(Boolean);
     if (ws.length < 2) return null;
@@ -787,6 +813,7 @@ class View {
      the question itself has answered; a person's papers on a topic are widened only when that person has none on it.
      True when it asked anything (the screen waits a little for it). */
   relax() {
+    if (this.f.filter) return false;
     if (this.j || !(this.f.kind === 'ARTICLE' || this.f.kind === '')) return false;
     if (this.relaxed) return this.relaxMore();
     if (wordsOf(this.f.q).length < 2) return false;
@@ -931,7 +958,10 @@ class View {
     // The selected journal has one disjoint index query per name/publisher pair.
     // Other sources (and the unfiltered index sorted different ways) overlap.
     const indexed = this.j ? got.reduce((n, s) => n + (s.base === 'idx' ? s.total : 0), 0) : 0;
-    const exact = Math.max(0, here - sim - other, indexed - other, ...got.map((s) => s.total - other));
+    // An external catalogue reports its unfiltered total. Count only
+    // papers we can actually show, or the local filtered catalogue count.
+    const trusted = this.f.filter ? got.filter(s=>s.base==='idx') : got;
+    const exact = Math.max(0, here - sim - other, indexed - other, ...trusted.map((s) => s.total - other));
     const several = !this.j && new Set(got.filter((s) => s.total > 0).map((s) => s.base)).size > 1;
     const partial = !!this.j && this.srcs.some((s) => this.pageable(s) && !/:j:/.test(s.id) && s.more);
     return { n: exact + sim + other, exact, sim, other, more: several || partial };
@@ -984,7 +1014,7 @@ export function journalCounts(f, hidden) {
     return e;
   };
   for (const r of f.pool.recs) {
-    if (!r.journal || !r.exact || (hidden && hidden(r)) || (r.kind && r.kind !== 'ARTICLE')) continue;
+    if ((f.filter && !f.accepts(r)) || !r.journal || !r.exact || (hidden && hidden(r)) || (r.kind && r.kind !== 'ARTICLE')) continue;
     const e = note(r.journal, 1); if (e) e.n++;
   }
   for (const s of f.srcs.values()) if (s.base === 'idx' && s.jf && !/:j:/.test(s.id) && !rx(s)) {

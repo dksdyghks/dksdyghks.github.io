@@ -17,7 +17,7 @@ export const lawKey = (name) => ALIAS[String(name || '').replace(/\s+/g, '')] ||
 // 헌법 제37조 제2항 · 헌법 37조 2항 · 형법 제269조 제1항 · 헌재법 68조 · 국가공무원법 제66조의2
 // PDF and HWP full-width punctuation: one UTF-16 unit in, one out. Never
 // normalize the whole string (e.g. ⑩ or ligatures) before computing hit ranges.
-const articleText = s => corners(s).replace(/[０-９，（）．［］]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+const articleText = s => corners(s).replace(/[\u200b\u00ad]/g, ' ').replace(/[０-９，（）．［］]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 const ART_RE = /^(.+?)\s*제?\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3}))?(?:\s*제?\s*(\d{1,3})\s*항)?(?:\s*제?\s*(\d{1,3})\s*호)?$/;
 // (a citation copied from a paper keeps its brackets — "｢행정기본법｣ 제27조", "「행정기본법」 제27조" — and is the same ask)
 export function articleQuery(q) {
@@ -48,7 +48,7 @@ export function courtQuery(q) {
 // A fullwidth digit must not turn a complete docket into a different, shorter one.
 function courtPrint(value) {
   return String(value || '').replace(/[０-９．，－（）［］]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
-    .replace(/[․。]/g, '.');
+    .replace(/[․。]/g, '.').replace(/[\u200b\u00ad]/g, ' ');
 }
 // A citation's explicit date is an identity condition, not the filing year.
 // Never replace a dated citation with an undated result under the same no.
@@ -1328,7 +1328,21 @@ const DECISION = /^(?:\d{2,4})(?:마|그|스|브|카|모|로|초|라|느|무|루
 async function mirrorCourt(no, court, date) {
   const idx = await precIndex(no);
   if (!idx) throw fail('unavailable');
-  const all = idx[no];
+  let all = idx[no];
+  // A joined docket may exist only in the lead case's filename. Only
+  // consult this year's local index, with an explicit court and date.
+  const joined = !all && court && date;
+  if (joined) {
+    const marker = '_' + no + '_병합';
+    const entries = [];
+    for (const key in idx) if (idx[key].includes(marker)) {
+      for (const entry of idx[key].split(';')) {
+        const fields = entry.split('|')[1].split('_');
+        if (fields.some((n, i) => i >= 3 && n === no && fields[i+1] === '병합')) entries.push(entry);
+      }
+    }
+    all = entries.join(';');
+  }
   if (!all) return null;
   // (a third part names the folder when the mirror keeps the judgment under the other level's: a 고등법원 judgment under 대법원/)
   const list = all.split(';').map((e) => { const [cat, stem, lv] = e.split('|'); const [c, day] = stem.split('_'); return { cat, stem, court: c, day, sup: c === '대법원', lv }; });
@@ -1340,6 +1354,7 @@ async function mirrorCourt(no, court, date) {
   if (r.status === 404) return null;
   if (!r.ok) throw fail('unavailable');
   const { head, body } = front(await r.text());
+  if (joined && (!head['법원명'] || !String(head['사건번호'] || '').replace(/\s+/g, '').split(/[,·ㆍ]/).includes(no + '(병합)'))) return null;
   if (head['법원명'] && courtName(head['법원명']) !== courtName(pick.court)) return null;
   if (date && courtDate(head['선고일자']) !== date) return null;
   const plain = (t) => t.split('\n').map(mdLine).join('\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -1364,18 +1379,18 @@ async function askCourt(no, court, k, date) {
     if (legacy?.d) kept = legacy;
   }
   if (kept?.d && ((want && courtName(kept.d.courtName) !== want) || (date && courtDate(kept.d.date) !== date))) kept = null;
-  if (kept && (([3,4,5].includes(kept.v) && kept.d) ||
-      ((kept.v === 5 || (!want && kept.v === 4)) && Date.now() - kept.at < 3 * 864e5))) return kept.d;
+  if (kept && (([3,4,5,6].includes(kept.v) && kept.d) ||
+      ((kept.v === 6 || (!(want && date) && kept.v === 5) || (!want && kept.v === 4)) && Date.now() - kept.at < 3 * 864e5))) return kept.d;
   if (!navigator.onLine) { if (kept && kept.d) return kept.d; throw fail('offline'); }
   let d;
   try { d = await mirrorCourt(no, court, date); } catch (e) { if (kept && kept.d) return kept.d; throw e; }
   if (d === null && drfReady()) d = await drfCourt(no, want, date).catch(() => null);   // not in the mirror: 국가법령정보, once it answers us
-  await store.put('kv', 'court:' + k, { v: 5, at: Date.now(), d }).catch(() => {});
+  await store.put('kv', 'court:' + k, { v: 6, at: Date.now(), d }).catch(() => {});
   return d;
 }
 async function drfCourt(no, want, date) {
   const s = await drf('search', { target: 'prec', nb: no, display: '20' });
-  const sameNumber = v => norm(text(v)).split(',').includes(no);
+  const sameNumber = v => String(text(v) || '').split(/[,，·ㆍ]/).some(part => { const n = norm(part); return n === no || (want && date && n === no + '(병합)'); });
   const rows = arr(s.PrecSearch && s.PrecSearch.prec).filter(r =>
     sameNumber(r.사건번호) && (!want || courtName(text(r.법원명)) === want) && (!date || courtDate(text(r.선고일자)) === date));
   const row = date && rows.length !== 1 ? null : rows[0];
@@ -1713,7 +1728,7 @@ const parenOf = (seg) => { const o = seg.lastIndexOf('('), c = seg.lastIndexOf('
 function verNote(t) {
   if (!t || !VER_WORDS.test(t)) return '';
   const dates = [...t.matchAll(/((?:19|20)\d{2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?/g)].map((d) => ({ i: d.index, s: `${d[1]}. ${Number(d[2])}. ${Number(d[3])}.` }));
-  const at = (re) => { const m = re.exec(t); if (!m) return ''; const b = dates.filter((d) => d.i < m.index); return b.length ? b[b.length - 1].s : ''; };
+  const at = (re) => { const m = re.exec(t); if (!m) return ''; const b = dates.filter((d) => d.i < m.index); return b.length && courtDate(b[b.length - 1].s) ? b[b.length - 1].s : ''; };
   let d;
   if ((d = at(/시행되기\s*전/))) return `${d} 시행 전`;
   if ((d = at(/전부\s*개정되기\s*전/))) return `${d} 전부 개정 전`;
@@ -1833,6 +1848,11 @@ function scan(textIn, scope, wantScope, all = false) {
     // such; a bare date, 시행, 제정 or a law's number ("(2022. 1. 27. 시행)", "(법률 제17979호)") marks the text in force —
     // no band, or the scholar is told a law in force is a repealed one)
     let was = gu ? verNote(note) || vers.get(lawId(nm.law)) || '구' : OLD_NOTE.test(note) ? verNote(note) || '구' : verNote(note);
+    // A direct continuation ("구 … 제1조, 같은 법 제2조") cites the same
+    // version. Do not carry it across a new sentence, law or version note.
+    if (!was && !note && again?.old && nm.law === again.law &&
+        /^\s*(?:[,·ㆍ]|및|또는|과|와)\s*$/.test(textIn.slice(prevEnd, nm.start))) was = again.old;
+    if (was) prev = { ...nm, old: was };
     if (/ 전$/.test(was)) vers.set(lawId(nm.law), was);   // (only a text before some change is "구 …" again later)
     const said = foreignLaw(textIn, nm.start, nm.law) || sec.said(namingKey(nm), nm.start, tailEnd, art, sub);
     // an old constitution (1972년 헌법, 유신헌법, 구 헌법(1987. 10. 29. 전부개정되기 전의 것)): today's is not it — said in words
@@ -1886,11 +1906,11 @@ function scan(textIn, scope, wantScope, all = false) {
 }
 // a court's case cited in a paper: 대법원 2004. 4. 22. 선고 2000두7735 판결, 대판 2010다12345, 85다카1151, 2016수64 (단기 4287민상…)
 // longer kinds first so 다카 is tried before 다 (alternation is ordered)
-const COURT_KINDS = ['다카', '재다카', '가합', '가단', '가소', '카합', '카단', '카기', '구합', '구단', '고합', '고단', '고정', '고약',
+const COURT_KINDS = ['수흐', '재수', '우', '슈', '재구합', '재구단', '재고합', '재고단', '재가합', '재가단', '재후', '감노', '다카', '재다카', '가합', '가단', '가소', '카합', '카단', '카기', '구합', '구단', '고합', '고단', '고정', '고약',
   '느합', '느단', '감도', '재다', '재두', '재도', '재노', '재나', '재누', '민상', '형상', '행상', '드합', '드단',
   '가', '나', '다', '라', '마', '머', '두', '누', '구', '도', '노', '로', '모', '오', '보', '초', '수', '무', '므', '르', '드', '카', '브', '스', '으', '느',
   '후', '허', '추', '트', '러', '어', '저', '처', '커', '터', '퍼', '쿠', '주', '즈', '츠', '크', '티', '프', '흐', '그', '아', '부', '루'].join('|');
-const COURT_RE = new RegExp(`((?:19|20|42)\\d{2}|[4-9]\\d)\\s?(${COURT_KINDS})\\s?(\\d{1,7})(?!\\d)(?![.]\\d)`, 'g');   // 42xx = 단기; check thousands separators below
+const COURT_RE = new RegExp(`((?:19|20|42)\\d{2}|[4-9]\\d)\\s{0,3}(${COURT_KINDS})\\s{0,3}(\\d{1,7})(?!\\d)(?![.]\\d)`, 'g');   // 42xx = 단기; check thousands separators below
 // a following bare number repeats year·kind (2009두23617, 23624) — not when it starts the next full number ("…, 2010두1234",
 // "…, 2004헌마554") or a date ("…, 2010. 1. 1. 선고")
 const CITE_SUFFIX = /^\s*(?:(?:페이지|쪽|면|년|월|일|권|호|집|조|항)(?=$|[^가-힣]|참조|이하|이상|까지|부터|에서|으로|[은는이가을를에의로도와과])|p{1,2}\.|pages?\b|[-–—~∼～〜－]\s*\d)/i;
@@ -1909,12 +1929,16 @@ export function scanCourtCases(textIn) {
     // directly by explicit pagination, however, is a complete docket.
     if (m[3].length <= 3 && /^,\d{3}(?!\d)/.test(tail) && !CITE_PAGES.test(tail)) continue;
     const before = textIn.slice(Math.max(0, m.index - 68), m.index), after = textIn.slice(m.index + m[0].length, m.index + m[0].length + 14);
-    if (!/(?:법원|대판|선고|판결|결정)/.test(before + after)) continue;   // only where it is plainly a court's case
     if (/[가-힣]$/.test(textIn.slice(Math.max(0, m.index - 1), m.index)) && !/(?:[원판]|선고|\d\s*\.?\s*자)$/.test(before)) continue;
     const named = /(대법원|대판|대법|특허법원|[가-힣]{2,10}\s?(?:고등법원|지방법원|행정법원|가정법원|회생법원|고법|지법|행법|가법)(?:\s?[가-힣]{2,4}지원)?)[^가-힣\d]{0,4}(?:((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}))\s*(?:자|선고)?\s*)?$/.exec(before);
     // A date without a named court is still explicit if marked as the ruling date.
     const dated = named?.[2] || /((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}))\s*(?:자|선고)\s*$/.exec(before)?.[1];
-    const court = named ? courtName(named[1]) : '', date = courtDate(dated), yr = m[1], kind = m[2];
+    const last = out[out.length - 1];
+    const joined = !named && !dated && last?.court && last.date && /^\s*\(\s*병합\s*\)/.test(after) &&
+      /^\s*(?:\(\s*병합\s*\)\s*)?[,·ㆍ]\s*$/.test(textIn.slice(last.i + last.len, m.index));
+    if (!joined && !/(?:법원|대판|선고|판결|결정)/.test(before + after) &&
+        !/^(?:대법|(?:서울(?:중앙|동부|남부|북부|서부)?|수원|의정부|인천|춘천|청주|대전|대구|부산|울산|창원|광주|전주|제주)\s?(?:고법|지법|행법|가법))$/.test(named?.[1] || '')) continue;
+    const court = named ? courtName(named[1]) : joined ? last.court : '', date = joined ? last.date : courtDate(dated), yr = m[1], kind = m[2];
     if (!Number(m[3]) || (dated && !date)) continue;
     const push = (digits, i, len) => { const no = yr + kind + Number(digits); out.push({ no, court, ...(date ? { date } : {}), ref: courtRef({ no, court, date }), i, len }); };
     push(m[3], m.index, m[0].length);

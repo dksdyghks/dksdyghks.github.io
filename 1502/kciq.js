@@ -166,6 +166,92 @@ function provision(q) {
   return value => re.test(value);
 }
 
+// Explicit constraints operate on each bibliographic field on its own.
+// Quotes retain word order. Operators apply only at a term boundary, so
+// hyphenated titles and leading/trailing subtitle rules stay ordinary text.
+export function paperFilter(input) {
+  const q = String(input || '').normalize('NFKC').replace(/[“”]/g,'"').trim();
+  if (!q || q.length > 400) return null;
+  // A pasted title often ends in a spaced Korean subtitle enclosed in dashes.
+  if (/\s-[^-\s][^-]*[^-\s]-[.。]?$/.test(q) && !q.includes('"') && !q.includes(' AND ')) return null;
+  const terms = [], remote = [];
+  let explicit = false;
+  function add(s, negative = false) {
+    const w = words(s).join(' ');
+    if (!w) return;
+    const statute = provision(s);
+    const docket = !statute && docketInput(s);
+    const caseNumber = docket && new RegExp('(?:^|[^0-9])'+docket+'(?![0-9])');
+    const compact = text => text.replace(/([가-힣]) (?=[가-힣])/g,'$1');
+    const literal = compact(w);
+    const phrase = /^[a-z0-9 ]+$/.test(w) ? new RegExp('(?:^| )'+w+'(?: |$)') : null;
+    const test = statute || (caseNumber
+      ? text => caseNumber.test(text.replace(/\s+/g,''))
+      : text => {
+          const field = words(text).join(' ');
+          return phrase ? phrase.test(field) : compact(field).includes(literal);
+        });
+    terms.push({negative,test});
+    if (!negative) remote.push(s);
+  }
+  // Bind the qualifier before looking for the topic. Do not take article
+  // numbers from another field or silently reduce a docket to its letters.
+  const lead = /^([「『]?[가-힣]{1,49}(?:법률|법|시행령|시행규칙|조례|규칙)[」』]?\s*제?\s*\d{1,4}\s*조(?:\s*의\s*\d{1,3})?(?:\s*제?\s*\d{1,3}\s*항)?(?:\s*제?\s*\d{1,3}\s*호)?|제\s*\d{1,4}\s*조(?:의\d+)?(?:\s*제?\d+항)?(?:\s*제?\d+호)?|(?:\d{4}|\d{2})(?:헌[가나다라마바사아]|두|다|도|구합|구단|누|고합|고단|수|추|마|모|후)\d{1,7})\s+(.+)$/u.exec(q);
+  if (lead && !provision(q) && (provision(lead[1]) || docketInput(lead[1]))) {
+    explicit=true;
+    add(lead[1]);
+  }
+  const rest = explicit ? lead[2] : q;
+  if (!explicit && !/(?:^|\s)-[^\s-]|(?:^|\s)"[^"]+"(?:\s|$)|\sAND\s/.test(rest)) return null;
+  for (const m of rest.matchAll(/(?:^|\s)(-?)"([^"]+)"(?=\s|$)|(?:^|\s)(\S+)/g)) {
+    if (m[2]) { explicit=true; add(m[2],!!m[1]); continue; }
+    const token=m[3];
+    if (token==='AND' && remote.length) { explicit=true; continue; }
+    const exclude = /^-[^-]/.test(token) && remote.length>0 && !token.endsWith('-');
+    if (exclude) explicit=true;
+    add(exclude ? token.slice(1) : token,exclude);
+  }
+  if (!explicit || !remote.length || terms.length>24) return null;
+  const match = row => {
+    const front = [row.t, ...(Array.isArray(row.a) ? row.a : [row.a]), row.journal, ...(Array.isArray(row.kw) ? row.kw : [row.kw])].filter(Boolean).map(x=>String(x).normalize('NFKC'));
+    const abstract = String(row.ab || '').normalize('NFKC');
+    let level = 0;
+    for (const {negative,test} of terms) {
+      if (front.some(test)) { if (negative) return -1; continue; }
+      if (abstract && test(abstract)) { if (negative) return -1; level=1; }
+      else if (!negative) return -1;
+    }
+    return level;
+  };
+  return {key:q, remote:remote.join(' '), match};
+}
+
+const filterResults = new WeakMap();
+async function filtered(v, filter) {
+  if (!filterResults.has(v)) filterResults.set(v,new Map());
+  const cache=filterResults.get(v);
+  if (cache.has(filter.key)) return cache.get(filter.key);
+  const ids=[],lvl=[];
+  const count=Math.ceil(v.n/v.block);
+  if (!Number.isInteger(count) || count<1 || count>60) throw Object.assign(new Error('index size'),{code:'unavailable'});
+  for (let start=0;start<count;start+=5) {
+    const batch=await Promise.all(Array.from({length:Math.min(5,count-start)},(_,i)=>blockLines(v,start+i)));
+    for (const [i,lines] of batch.entries()) {
+      const offset=(start+i)*v.block;
+      for(let k=0;k<v.block && offset+k<v.n;k++) {
+        const row=lines[k]?.split('\t');
+        if(!row || row.length<13) throw Object.assign(new Error('incomplete index'),{code:'unavailable'});
+        const level=filter.match({t:row[12],a:row[11].split('·'),journal:v.journals[Number(row[2])]?.[0],ab:row[13]});
+        if(level>=0){ids.push(offset+k);lvl.push(level);}
+      }
+    }
+  }
+  const result={ids,lvl,common:false,left:[]};
+  if(cache.size>=24)cache.delete(cache.keys().next().value);
+  cache.set(filter.key,result);
+  return result;
+}
+
 const provisions = new WeakMap();
 async function provisionRows(v) {
   const entries = [], count = Math.ceil(v.n / v.block);
@@ -372,7 +458,8 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, sort = 'rel', p
   const hasQ = words(q).length > 0;
   const doi = doiInput(q);
   const check = !doi && provision(q);
-  const query = doi ? doiIndex(v,doi).then(i=>({ids:i==null?[]:[i],lvl:[0],left:[],common:false})) : check ? provisionHits(v,check) : hasQ ? matches(v,q) : null;
+  const strict = !doi && !check && paperFilter(q);
+  const query = doi ? doiIndex(v,doi).then(i=>({ids:i==null?[]:[i],lvl:[0],left:[],common:false})) : check ? provisionHits(v,check) : strict ? filtered(v,strict) : hasQ ? matches(v,q) : null;
   const [f, match] = await Promise.all([fields(v),query]);
   let ids, lvl = null, left = [], common = false;
   if (hasQ) { const m = match; ids = Array.from(m.ids); lvl = new Map(); for (let k = 0; k < m.ids.length; k++) lvl.set(m.ids[k], m.lvl[k]); left = m.left; common = m.common; }

@@ -35,11 +35,21 @@ function median(a) {
 }
 
 // ---------------------------------------------------------------- items and lines
-function usable(items) {
-  const out = [];
+function usable(items, overprint) {
+  const out = [], origins = new Map();
   (items || []).forEach((it, k) => {
     if (!it || typeof it.s !== 'string' || !it.s.trim()) return;
     if (!num(it.x) || !num(it.y) || !num(it.h) || it.h < 1 || it.h > 400) return;
+    // Some PDFs paint the same text twice for emphasis or an OCR overlay.
+    // Keep the first run's original index. Never collapse merely nearby text.
+    if (num(it.w) && it.w > 0 && !it.rot) {
+      const key = it.x + ':' + it.y, prev = origins.get(key);
+      if (prev && prev.s === it.s && prev.w === it.w && prev.h === it.h) {
+        overprint?.add(k);
+        return;
+      }
+      origins.set(key, it);
+    }
     out.push({ s: it.s, x: it.x, y: it.y, w: num(it.w) && it.w > 0 ? it.w : it.s.length * it.h * 0.5, h: it.h, f: it.f || '', k });   // (k: its place in page.items)
   });
   return out;
@@ -60,7 +70,19 @@ function dominantSize(items) {
 // A gutter between two columns: a vertical band in the middle of the page that body lines never cross.
 function findGutter(items, W, body) {
   const bodyItems = items.filter((it) => it.h > body * 0.8 && it.h < body * 1.25);
-  if (bodyItems.length < 40) return null;
+  if (bodyItems.length < 24) return null;
+  if (bodyItems.length < 40) {
+    // Compact two-column papers may contain one PDF run per line. Only
+    // lower the item threshold for sustained pairs of substantial prose.
+    const bands = new Map();
+    for (const it of bodyItems) {
+      if (it.w < W * 0.21 || it.s.trim().length < 10) continue;
+      const b = Math.round(it.y / body);
+      const side = it.x + it.w < W * 0.5 ? 1 : it.x > W * 0.5 ? 2 : 0;
+      bands.set(b, (bands.get(b) || 0) | side);
+    }
+    if ([...bands.values()].filter(mask => mask === 3).length < 8) return null;
+  }
   const step = 2, n = Math.ceil(W / step) + 1, cover = new Array(n).fill(0);
   for (const it of bodyItems) {
     const a = Math.max(0, Math.floor(it.x / step)), b = Math.min(n - 1, Math.ceil((it.x + it.w) / step));
@@ -368,14 +390,14 @@ export function footnotes(page, stats, ctx) {
         const indentOk = contX.length ? Math.abs(lead[0].x0 - median(contX)) < 1.5 && Math.abs(lead[0].x0 - startX) > 2 : false;
         const prevOk = ctx && num(ctx.prevLastNo) && starts[firstIdx].no === ctx.prevLastNo + 1;
         if (indentOk || prevOk) {
-          colNotes.push({ no: null, cont: true, text: lead.map((L) => L.text).join(' '), y0: lead[0].top, y1: lead[lead.length - 1].bot });
+          colNotes.push({ no: null, cont: true, text: joinLines(lead), y0: lead[0].top, y1: lead[lead.length - 1].bot });
         }
       }
       for (let k = 0; k < best.length; k++) {
         const a = best[k], b = k + 1 < best.length ? best[k + 1] : block.length;
         const ls = [];
         for (let j = a; j < b; j++) { if (starts[j] && starts[j].symbol) break; ls.push(block[j]); }
-        let text = ls.map((L) => L.text).join(' ');
+        let text = joinLines(ls);
         if (starts[a].prefix) text = text.slice(starts[a].prefix);
         colNotes.push({ no: starts[a].no, text: text.trim(), y0: ls[0].top, y1: ls[ls.length - 1].bot });
       }
@@ -417,8 +439,15 @@ function marginNumbers(page) {
     if (L.text.length > 80) return;
     // Only a folio or a number at the edge of a running head can vote.
     // Dockets, article numbers and footnote markers may also advance by one.
-    const line = L.text.replace(/[０-９]/g, d => String(d.charCodeAt(0) - 65296))
+    const line = L.text.replace(/[０-９Ａ-Ｚａ-ｚ［］．／]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xfee0))
       .replace(/^[\s|│┃❙∣·—–−－-]+|[\s|│┃❙∣·—–−－-]+$/g, '');
+    // A Roman preliminary folio is not an Arabic page, even if the main
+    // article starts at a high journal page number.
+    if (/^[ⅰ-ⅻⅠ-ⅫivxIVX]{1,6}$/.test(line)) {
+      const roman = line.normalize('NFKC').toUpperCase();
+      if (/^X{0,3}(?:IX|IV|V?I{0,3})$/.test(roman)) out.push({ roman, band });
+      return;
+    }
     const single = /^(?:제\s*)?(\d{1,4})\s*(?:쪽|면)$|^(?:p\.?\s*|page\s+)?(\d{1,4})(?:\s*(?:\/|of)\s*\d{1,4})?$/i.exec(line);
     const bracket = /^\[\s*(\d{1,4})\s*\]$|^【\s*(\d{1,4})\s*】$/.exec(line);
     const label = single || bracket;
@@ -433,7 +462,7 @@ function marginNumbers(page) {
     }
     const right = /^(.+?)(\s*[|│┃❙∣]\s*|\s+)(\d{1,4})$/.exec(line);
     if (!right || !Number(right[3])) return;
-    const citation = /(?:[§¶,./:]|(?:^|\s)제|각주|주석|\b(?:article|art|section|sec|para|paragraph|rule|vol|no|note|at))$/i;
+    const citation = /(?:[§¶,./:]|(?:^|\s)(?:제|주)|각주|주석|각주\s*번호|사건\s*번호|문단|\b(?:article|art|section|sec|para|paragraph|rule|vol|no|note|at))$/i;
     const docket = /\d{2,4}\s*(?:헌[가나다라마바사아자]|두|누|구합|구단|다|나|도|노|마|무|카합|가합|가단)$/;
     const explicit = !!right[2].trim();
     if (explicit || (!citation.test(right[1]) && !docket.test(right[1]))) {
@@ -452,10 +481,12 @@ export function pageLabels(pages) {
   try {
     const ps = (pages || []).filter((p) => p && p.items);
     if (ps.length < 3) return none;
-    const counts = new Map(), bands = new Map(), folios = [];
+    const counts = new Map(), bands = new Map(), folios = [], prelim = [];
     let withCand = 0;
     for (const p of ps) {
-      const cands = marginNumbers(p);
+      const positions = marginNumbers(p);
+      const cands = positions.filter(c => !c.roman);
+      if (!cands.length && positions.some(c => c.roman)) prelim.push(p.n);
       if (!cands.length) continue;
       withCand++;
       const seen = new Set();
@@ -474,6 +505,7 @@ export function pageLabels(pages) {
     // One offset cannot describe a compilation with restarted numbering.
     // A blank cover supplies no contrary evidence.
     if (folios.some(offsets => !offsets.has(best))) return none;
+    if (prelim.length >= 2 && prelim.some(n => n + 1 + best > 0)) return none;
     // the runner-up must be far behind (a margin full of numbers gives many offsets the same support)
     for (const [off, c] of counts) if (off !== best && c > bc * 0.5) return none;
     // numbers that start after the PDF's first page: a notice or a cover put before the paper (KJCI, earticle) moves them
@@ -1056,11 +1088,11 @@ const isHead = (L, ctx) => {
 
 function flowPage(page, st) {
   const W = page.W || 600, H = page.H || 800;
-  const ok = usable(page.items), okK = new Set(ok.map((it) => it.k));
+  const overprint = new Set(), ok = usable(page.items, overprint), okK = new Set(ok.map((it) => it.k));
   const aside = [], out = { n: page.n, blocks: [], aside, chars: 0, placed: 0, unsure: 0, why: [], cols: 1 };
-  (page.items || []).forEach((it, k) => { if (it && typeof it.s === 'string') out.chars += nonWs(it.s); });
+  (page.items || []).forEach((it, k) => { if (it && typeof it.s === 'string' && !overprint.has(k)) out.chars += nonWs(it.s); });
   // (text set across or up the page, and items too odd to place — no size, no place: beside the marker, as they read)
-  const odd = (page.items || []).map((it, k) => [it, k]).filter(([it, k]) => it && typeof it.s === 'string' && it.s.trim() && (!okK.has(k) || it.rot));
+  const odd = (page.items || []).map((it, k) => [it, k]).filter(([it, k]) => it && typeof it.s === 'string' && it.s.trim() && !overprint.has(k) && (!okK.has(k) || it.rot));
   const items = ok.filter((it) => !page.items[it.k].rot);
   if (!items.length) {
     if (odd.length) aside.push({ kind: 'side', runs: odd.map(([it, k], i) => [k, 0, it.s.length, i ? ' ' : '', '']) });
@@ -1302,11 +1334,18 @@ export function flow(pages, stats) {
   });
   // first the sure ones (a hyphen, punctuation); then by the paper's own words; the rest a space
   let J = 0, S = 0;
-  const pend = [];
+  const pend = [], identifiers = new WeakSet();
   for (const x of breaks) {
     const pr = x.prev[x.prev.length - 1], nr = x.next[0];
     const A = x.ppg.items[pr[0]].s.slice(pr[1], pr[2]), B = x.pg.items[nr[0]].s.slice(nr[1], nr[2]);
     const lt = lastTok(x.prev.map((r) => r[3] + x.ppg.items[r[0]].s.slice(r[1], r[2])).join('')), ft = firstTok(x.next.map((r, i) => (i ? r[3] : '') + x.pg.items[r[0]].s.slice(r[1], r[2])).join(''));
+    // Follow a line-wrapped source only while the same token continues.
+    if (/[A-Za-z]-$/.test(A) && /^[A-Za-z0-9]/.test(B) && (COPY_ID.test(lt) || identifiers.has(x.prev))) {
+      nr[3] = '';
+      const nextText = x.next.map(r => r[3] + x.pg.items[r[0]].s.slice(r[1],r[2])).join('');
+      if (!/\s/.test(nextText)) identifiers.add(x.next);
+      continue;
+    }
     if (/[A-Za-z]-$/.test(A) && /^[a-z]/.test(B) && !KEEP_HYPHEN.test(lt) && pr[4] !== 's') { pr[4] = 'h'; nr[3] = ''; continue; }
     if (/[A-Za-z]-$/.test(A) && /^[A-Za-z0-9]/.test(B)) { nr[3] = ''; continue; }   // (a compound kept whole: self-executing)
     if (/^[.,;:!?)\]」』”’]/.test(B) || /[(\[「『“‘]$/.test(A)) { nr[3] = ''; continue; }
