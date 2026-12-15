@@ -3304,6 +3304,19 @@ export class Reader {
       this.referenceFoot(p,fx,fy,e.clientX,e.clientY,e.pointerType);
     });
   }
+  // Pair only the exact passages the reader still has open, in either order.
+  quoteAnchor(mark) {
+    return {mark, page:mark.p, text:mark.text, scale:this.scale,
+      left:this.scroller?.scrollLeft, top:this.scroller?.scrollTop};
+  }
+  quoteLive(a, checkPosition=true) {
+    const m=a?.mark;
+    if (!m || this.dead || m.del || m.p!==a.page || !Number.isInteger(m.p) || !this.pages[m.p] ||
+        typeof m.text!=='string' || !m.text.trim() || m.text!==a.text || !this.allMarks.includes(m)) return false;
+    return !checkPosition || (!this.drag && !this.press && !this.two && this.scale===a.scale &&
+      Math.abs((this.scroller?.scrollLeft??0)-(a.left??0))<=2 &&
+      Math.abs((this.scroller?.scrollTop??0)-(a.top??0))<=2);
+  }
   // A stored mark in the comparison is evidence to read and copy, never to edit.
   referenceMark(mark) {
     if (!mark || mark.del || typeof mark.text!=='string' || !mark.text.trim() ||
@@ -3316,16 +3329,14 @@ export class Reader {
     // Pair only a deliberately opened primary mark. A nearby mark, cursor
     // position or a previous comparison is never evidence of that choice.
     const main=this.peer, selected=main?.openMark;
-    const present=(rd,m)=>!rd.dead && rd.allMarks.includes(m) && !m.del &&
-      Number.isInteger(m.p) && rd.pages[m.p] && typeof m.text==='string' && m.text.trim();
-    const current=()=>selected && main===this.peer && main.peer===this &&
+    const own=this.quoteAnchor(mark), anchor=main?.mainQuote;
+    const current=(checkPosition)=>selected && main===this.peer && main.peer===this &&
       main.markPair===this.pairKey && main.popKind==='mark' && main.openMark===selected && !main.$('.rd-pop').hidden &&
-      present(main,selected) && present(this,mark);
-    const first=current() ? main.passage(selected.text,selected.p,selected.p,'서지 미확인') : null;
+      main.mainQuote===anchor && anchor?.mark===selected && main.quoteLive(anchor,checkPosition) && this.quoteLive(own,checkPosition);
+    const first=current(true) ? main.passage(selected.text,selected.p,selected.p,'서지 미확인') : null;
     const quote=p=>p.text+'\n— '+p.source;
     const pair=first ? '[본문] '+quote(first)+'\n\n[비교] '+quote(passage) : '';
-    const pages=pair && [selected.p,mark.p];
-    const view=this.noteView={kind:'mark'};
+    const view=this.noteView={kind:'mark',anchor:own,key:this.pairKey ||= Symbol()};
     this.noteFrom={x:this.root.clientWidth/2,y:this.root.clientHeight/2}; this.noteSide=null; this.noteTrail=[];
     n.classList.add('case','foot-view');
     n.innerHTML=`<div class="note-h"><b></b><button class="ib" data-act="x" type="button" aria-label="닫기">${ICON.close}</button></div>
@@ -3335,49 +3346,74 @@ export class Reader {
     n.querySelector('.note-t').textContent=pair || passage.text+'\n\n'+passage.source;
     n.onclick=e=>{
       const act=e.target.closest('[data-act]')?.dataset.act;
-      if (act==='x') this.hideNote(true);
-      else if (act==='copy') this.copy(quote(passage),passage.printed?'출처 포함':'출처 포함 · PDF 기준 쪽수');
-      else if (act==='pair' && pair && this.noteView===view) {
-        if (!current() || selected.p!==pages[0] || mark.p!==pages[1] || selected.text.trim()!==first.text || mark.text.trim()!==passage.text) {
-          this.hideNote(true);
-          this.o.toast?.('표시가 바뀌었습니다. 두 문장을 다시 선택해 주세요.');
-          return;
-        }
-        this.copy(pair,first.printed && passage.printed?'두 근거와 출처':'두 근거와 출처 · PDF 기준 쪽수 포함');
+      if (this.noteView!==view) return;
+      if (act==='x') { this.hideNote(true); return; }
+      if (act!=='copy' && !(act==='pair' && pair)) return;
+      // A review of surrounding text may move a page after the preview.
+      // Keep the exact preview bound, while still rejecting a changed mark.
+      if (act==='pair' ? !current(false) : !this.quoteLive(own,false)) {
+        this.hideNote(true);
+        this.o.toast?.('표시가 바뀌었습니다. 다시 선택해 주세요.');
+        return;
       }
+      if (act==='copy') this.copy(quote(passage),passage.printed?'출처 포함':'출처 포함 · PDF 기준 쪽수');
+      else this.copy(pair,first.printed && passage.printed?'두 근거와 출처':'두 근거와 출처 · PDF 기준 쪽수 포함');
     };
     this.notePlace();
     return true;
   }
   async referenceFoot(p,fx,fy,x,y,type) {
+    if (type==='pen') return;
+    // Bind the tap before PDF.js yields. Never replace it with a mark
+    // created at the same location while the text layer was loading.
+    const hit=()=>{
+      const hits=(this.byPage?.get(p.n)||[]).filter(m=>m.rects?.some(([x,y,w,h])=>
+        fx>=x && fx<=x+w && fy>=y && fy<=y+h));
+      return hits.length===1 ? hits[0] : null;
+    };
+    const mark=this.refMarkList?.length && hit(), anchor=mark && this.quoteAnchor(mark);
+    const open=()=>{
+      if (!anchor || this.noteView || !this.quoteLive(anchor) || hit()!==mark) return;
+      const i=this.refMarkList?.indexOf(mark) ?? -1;
+      if (i<0 || !this.referenceMark(mark)) return;
+      this.refMarkAnchor={i,top:this.scroller.scrollTop,scale:this.scale};
+      this.refMarkPaint();
+    };
     // The other pane normally has no text layer. Read only the tapped page.
     if (!p.items) {
       const token=this.footRequest={},s=this.scroller,top=s.scrollTop,left=s.scrollLeft,scale=this.scale;
-      // A second tap on the page can arrive before its first text read
-      // completes. Share that read; only the live tap may open a note.
+      const live=()=>!this.dead && this.footRequest===token && !this.two && !document.hidden &&
+        this.pages[p.n]===p && scale===this.scale && top===s.scrollTop && left===s.scrollLeft;
+      // A second tap can share this read, but only the latest one may open a note.
       const pending=p.footItems ||= pageItems(this.doc,p.n,p.pdfPage);
       let r;
-      try {r=await pending;} catch {return;}
-      finally {if (p.footItems===pending) p.footItems=null;}
-      if (this.dead || !r?.page || this.footRequest!==token || this.two || document.hidden ||
-          this.pages[p.n]!==p || scale!==this.scale || top!==s.scrollTop || left!==s.scrollLeft) return;
-      // pageItems may itself have obtained the page during a pending render.
-      p.items ||= r.page;
-      p.tc ||= r.textContent;
-      p.pdfPage ||= r.pdfPage;
+      try { r=await pending; } catch { /* saved marks have their own text */ }
+      finally { if (p.footItems===pending) p.footItems=null; }
+      if (!live()) return;
+      if (r?.page) {
+        p.items ||= r.page;
+        p.tc ||= r.textContent;
+        p.pdfPage ||= r.pdfPage;
+      }
+      if (!p.items) {
+        if (!anchor) return;
+        // Even without extracted text, a loaded page may have an internal
+        // destination. Use the PDF viewport, not the display pixel size.
+        let to;
+        try {
+          const vp=p.pdfPage?.getViewport({scale:1});
+          if (vp?.width && vp.height) to=await this.linkedFoot(p,fx*vp.width,fy*vp.height,live);
+        } catch { /* an unreadable link cannot displace a saved quotation */ }
+        if (!live() || this.noteView) return;
+        if (to) this.jumpFoot(to);
+        else open();
+        return;
+      }
     }
-    const before=this.footRequest;
-    this.footTap(p,fx,fy,x,y,type);
-    // Numeric references keep priority. Only open an unambiguous hit on
-    // this page, never a neighbouring mark or an excluded annotation.
-    if (this.footRequest!==before || type==='pen' || !this.refMarkList?.length) return;
-    const hits=(this.byPage?.get(p.n)||[]).filter(m=>m.rects?.some(([x,y,w,h])=>
-      fx>=x && fx<=x+w && fy>=y && fy<=y+h));
-    if (hits.length!==1) return;
-    const i=this.refMarkList.indexOf(hits[0]);
-    if (i<0 || !this.referenceMark(hits[0])) return;
-    this.refMarkAnchor={i,top:this.scroller.scrollTop,scale:this.scale};
-    this.refMarkPaint();
+    // A numeral inside a highlighted case number or article may resemble
+    // a footnote. Let a real note or PDF destination win before opening it.
+    if (!anchor) { this.footTap(p,fx,fy,x,y,type); return; }
+    if (!this.footTap(p,fx,fy,x,y,type,open)) open();
   }
   cancelFoot() {
     this.footRequest = null;
@@ -3385,7 +3421,7 @@ export class Reader {
   }
   // A deliberate tap near a numeral. A fresh contact, a pan or switching
   // apps must win even if the PDF's named destination resolves much later.
-  footTap(p, fx, fy, x, y, type) {
+  footTap(p, fx, fy, x, y, type, onMiss) {
     if (!p?.items?.items || type === 'pen') return;
     const a = fx*p.items.W, b = fy*p.items.H;
     const pad = clamp(6 / (this.scale || 1), 2, 8);
@@ -3403,11 +3439,14 @@ export class Reader {
         this.noteShow({kind:'footnote',no:n.no,text:n.text,page:p.n,y:n.y0/p.items.H});
         return;
       }
-      try {
-        const to = await this.linkedFoot(p,a,b,live);
-        if (to && live()) this.jumpFoot(to);
-      } catch { /* malformed internal links have no effect */ }
+      let to;
+      try { to = await this.linkedFoot(p,a,b,live); }
+      catch { /* unreadable link metadata must not swallow a saved mark */ }
+      if (!live()) return;
+      if (to) this.jumpFoot(to);
+      else onMiss?.();
     },type==='touch'?340:260);
+    return true;
   }
   localFoot(p,x,y,pad) {
     if (!this.A?.footnotes) return;
@@ -3631,6 +3670,7 @@ export class Reader {
 
   markPop(m, x, y, colours = false) {
     this.openMark = colours ? null : m;
+    this.mainQuote = this.peer && !colours ? this.quoteAnchor(m) : null;
     this.markPair = this.peer && !colours ? (this.peer.pairKey ||= Symbol()) : null;
     const pop = this.$('.rd-pop');
     const list = m.kind === 'ul' ? UL : HL;
@@ -3651,6 +3691,9 @@ export class Reader {
       this.hidePop();
     };
     this.showPop('mark', { left: x - 1, right: x + 1, top: y - 10, bottom: y + 10, width: 2, height: 20 });
+    const peer=this.peer, view=peer?.noteView;
+    if (this.mainQuote && peer.peer===this && view?.kind==='mark' && view.key===this.markPair &&
+        !peer.$('.rd-note').hidden && peer.quoteLive(view.anchor)) peer.referenceMark(view.anchor.mark);
   }
   // the box over the page for a cited 헌재 decision, court judgment or article; a case number in it opens that one, ‹ goes back
   refPop(c, x, y) {
@@ -4153,7 +4196,7 @@ export class Reader {
     pop.classList.remove('in'); void pop.offsetWidth; pop.classList.add('in');
     this.hideNote();
   }
-  hidePop() { const pop = this.$('.rd-pop'); if (pop) { pop.hidden = true; pop.classList.remove('slim', 'in', 'below'); } this.popKind = null; this.openMark = null; this.markPair = null; this.hideNote(); }
+  hidePop() { const pop = this.$('.rd-pop'); if (pop) { pop.hidden = true; pop.classList.remove('slim', 'in', 'below'); } this.popKind = null; this.openMark = null; this.markPair = null; this.mainQuote = null; this.hideNote(); }
   // note: what the copied text leaves unsaid, said with it ('판례집 상·하 권은 확인하지 못했습니다')
   // A reading note, not an inferred citation. Unverified pagination stays explicitly PDF-relative.
   citationPage(first, last = first) {
