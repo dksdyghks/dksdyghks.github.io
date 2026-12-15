@@ -4,10 +4,12 @@ import assert from 'node:assert/strict';
 const load=dir=>readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8');
 const section=s=>s.slice(s.indexOf('function relatedMatcher'),s.indexOf('function relatedSheet'));
 const code=section(load('site/shelf'));
-const {relatedMatcher,relatedPapers}=Function('infoOf','stem','ppHidden','matchingFile',code+';return {relatedMatcher,relatedPapers}')(
- f=>f.paper,s=>s.replace(/\.pdf$/,''),r=>r.hidden,(shelf,r)=>shelf.get(r.t));
+const relatedMatcher=Function('infoOf','stem',code+';return relatedMatcher')(f=>f.paper,s=>s.replace(/\.pdf$/,''));
 for(const room of ['0608','1502'])test(room+' keeps its own research-to-Log permission and matching logic',()=>{
- const s=load('../'+room);assert.ok(code===section(s));assert.equal(s.includes('로그 초안으로'),room==='1502');
+ const s=load('../'+room);
+ assert.equal(section(s).split('function relatedPapers')[0],code.split('function relatedPapers')[0]);
+ if(room==='1502')assert.equal(section(s),code);
+ assert.equal(s.includes('로그 초안으로'),room==='1502');
 });
 const marks=new Map([['a',[{text:'권한의 범위와 남용',p:1},{text:'행정청의 권한 남용을 제한',p:19}]],
  ['b',[{text:'권한',p:0},{text:'남용',p:4}]],['c',[{text:'대법원 2020두1234',p:0}]],['x',[{text:'2020 두 123',p:2}]]]);
@@ -25,7 +27,8 @@ test('Korean whitespace, journal and date, case number boundaries and empty sear
  for(const q of ['2020두123','2020 두 123'])assert.deepEqual((await find(q,files,marks,'a')).map(x=>x.f.id),['x']);
  assert.deepEqual(await find('  ',files,marks,'a'),[]);
 });
-test('a higher-ranked late API result displaces the eighth item, excludes hidden and current papers',()=>{
+for(const dir of ['site/shelf','../1502','../0608'])test(dir+' late API results respect ranking, default exclusions and the eight-paper limit',()=>{
+ const relatedPapers=Function('ppHidden','matchingFile',section(load(dir))+';return relatedPapers')(r=>r.hidden,(shelf,r)=>shelf.get(r.t));
  const pool=Array.from({length:10},(_,i)=>({t:String(i),rank:i+1})), shelf=new Map([['self',{id:'a'}]]);
  const v={keep:r=>!r.ignore,lv:r=>r.other?1:0,cmp:(a,b)=>a.rank-b.rank};
  const top=()=>relatedPapers(pool,v,shelf,'a').map(x=>x.r.t);
@@ -33,6 +36,48 @@ test('a higher-ranked late API result displaces the eighth item, excludes hidden
  pool.push({t:'late',rank:0},{t:'self',rank:-1},{hidden:true,rank:-1},{ignore:true,rank:-2},{other:true,rank:-2});
  assert.deepEqual(top(),['late','0','1','2','3','4','5','6']);
 });
+
+for(const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502','1502'],['../0608','0608']]){
+ test(dir+' '+room+' reader submit and return follow explicit paper search without changing hidden preferences',async()=>{
+  const app=load(dir),sheet=citeParts(app,'function relatedSheet(','async function openFile(');
+  const code=citeParts(app,'const ppHidden =','function ppPick(')+citeParts(app,'function kciAddSaved','async function kciNewSec')+
+    section(app)+sheet.slice(sheet.indexOf('  const search = () => {'),sheet.lastIndexOf('}'));
+  const hidden=new Set(['ART900000999']),q='선거관리위원회';
+  const row={kci:'ART900000999',t:'선거관리위원회의 독립성',a:['김연구'],journal:'공법연구',y:'2026'};
+  const local={id:row.kci,t:row.t,a:row.a,j:row.journal,y:row.y};
+  const reader={},feed={pool:{recs:[row],byId:new Set(['k:'+row.kci]),add(r){this.recs.push(r);this.byId.add('k:'+r.kci)}},hear:new Set()},form={},list={children:[],insertBefore(b){this.children.push(b)}};
+  let reads=0;
+  const env={ROOM:room,kciHidden:id=>hidden.has(id),inp:{value:q,blur(){}},clean:s=>s,disconnect:()=>{},
+   pfind:{partOf:{idx:x=>({...x,kci:x.id})},feed:()=>feed,view:()=>({srcs:[{state:'ok'}],keep:()=>true,lv:()=>0,cmp:()=>0,start(){}})},
+   kciExtraReady:async()=>{reads++},kciExtras:{extra:new Map([['2026-11',[local]]])},
+   kciq:{words:q=>[q],bare:x=>x},papers:{norm:s=>s},
+   nearby:()=>{},shelfTitles:()=>new Map(),matchingFile:()=>null,kciAvailable:()=>false,
+   box:{isConnected:true},results:{},rd:reader,S:{reader,readerId:'other'},esc:s=>s,ppScope:()=>'',
+   $:key=>key==='form'?form:key==='.list'?list:{},el:()=>({dataset:{}})};
+  const open=Function(...Object.keys(env),'again',code);
+  open(...Object.values(env),false);
+  assert.equal(list.children.length,0);
+  form.onsubmit({preventDefault(){}});
+  function check(){
+   assert.equal(list.children.length,room==='1502'?1:0);
+   if(room==='1502'){
+    assert.match(list.children[0].innerHTML,/선거관리위원회의 독립성/);
+    assert.doesNotMatch(list.children[0].innerHTML,/숨김|관심 없음|kci-x/);
+   }
+   assert.deepEqual([...hidden],[row.kci]);
+  }
+  check();await Promise.resolve();check();
+  list.children=[];open(...Object.values(env),true);check();await Promise.resolve();check();
+  list.children=[]; feed.pool.recs=[]; feed.pool.byId.clear();
+  open(...Object.values(env),false); form.onsubmit({preventDefault(){}});
+  assert.equal(list.children.length,0);
+  await Promise.resolve(); check();
+  assert.equal(reads,room==='1502'?3:0);
+  list.children=[]; feed.pool.recs=[]; feed.pool.byId.clear();
+  form.onsubmit({preventDefault(){}});env.inp.value='다른 검색';
+  await Promise.resolve();assert.equal(feed.pool.recs.length,0);
+ });
+}
 
 test('a superseded local query yields early, including inside one very long document',async()=>{
  let now=0,read=0,paused=false;

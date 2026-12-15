@@ -67,78 +67,29 @@ async function compareHere(host){
   }
 }
 
-function filterTopics(section,match){
-  const field=section.querySelector('.kci-filter select:last-of-type');
-  if(field?.value!=='fav')return;
-  const list=section.querySelector('.kci-list');
-  if(!list)return;
-  list.querySelector('.ki-empty')?.remove();
-  let header,shown=0,group=0;
-  function finish(){
-    if(!header)return;
-    header.hidden=!group;
-    header.textContent=header.dataset.month+' · 현재 목록에서 관심 주제 '+group+'편';
-  }
-  for(const el of [...list.children]){
-    if(el.classList.contains('kci-month')){
-      finish();header=el;group=0;
-      header.dataset.month ||= header.textContent.split(' · ')[0];
+// Apply the local choices to the source records before the first page is
+// drawn. No DOM title extraction, and no work on reader or search results.
+export async function topicSettings() {
+  let value = await get('kv',focusKey);
+  const settings = {
+    match: matcher(value),
+    attach(section, refresh) {
+      const head=section.querySelector(':scope > .list-h');
+      if(!head || !window.HTMLDialogElement?.prototype.showModal)return;
+      const tools=document.createElement('div');tools.className='ki-tools';head.append(tools);
+      tools.append(button('주제 설정','ki-edit',()=>chooseTopics(value,{
+        sheet:html=>sheet(section,html),esc,apply:async(next,panel)=>{
+          await put('kv',focusKey,next);
+          if(!section.isConnected)return;
+          value=next;settings.match=matcher(next);
+          if(panel.open)panel.close();
+          refresh();
+        }
+      })),button('숨김 분석','ki-open',()=>compareHere(section)));
     }
-    const title=el.querySelector('[data-kci] b');
-    if(!title)continue;
-    const text=Array.from(title.childNodes).filter(n=>n.nodeType===3).map(n=>n.data).join('');
-    el.hidden=!!text && !match({t:text});
-    if(!el.hidden){shown++;group++;}
-  }
-  finish();
-  if(!shown && list.querySelector('[data-kci]')){
-    const tip=document.createElement('p');tip.className='none ki-empty';
-    tip.textContent=list.querySelector('.kci-more')?'현재 목록에서 일치하는 제목이 없습니다. 더 보기를 누르거나 법학 전 분야를 선택하세요.':'일치하는 제목이 없습니다. 법학 전 분야에서 확인하세요.';
-    list.prepend(tip);
-  }
+  };
+  return settings;
 }
-
-async function toolsFor(section) {
-  const head=section.querySelector(':scope > .list-h');
-  if(!head || head.querySelector('.ki-tools') || !window.HTMLDialogElement?.prototype.showModal)return;
-  const tools=document.createElement('div');tools.className='ki-tools';head.append(tools);
-  let value;
-  try {value=await get('kv',focusKey);}catch{}
-  if(!head.isConnected)return;
-  filterTopics(section,matcher(value));
-  tools.append(button('주제 설정','ki-edit',()=>chooseTopics(value,{
-    sheet:html=>sheet(section,html),esc,apply:async(next,panel)=>{
-      await put('kv',focusKey,next);
-      if(!panel.isConnected || !panel.open)return;
-      value=next;panel.close();
-      filterTopics(section,matcher(next));
-    }
-  })),button('숨김 분석','ki-open',()=>compareHere(section)));
-}
-
-// Attach after the original list is drawn. Never monitor a reader's text layer.
-let content,body,home;
-const listObserver=new MutationObserver(refresh);
-function refresh(){
-  if(!home?.isConnected)return;
-  const section=home.querySelector('.kci-new');
-  if(section)toolsFor(section);
-}
-function paperScreen(){
-  listObserver.disconnect();home=body?.querySelector(':scope > .pp-home');
-  if(!home)return;
-  for(const s of home.querySelectorAll('.kci-new'))listObserver.observe(s,{childList:true});
-  refresh();
-}
-const paperObserver=new MutationObserver(paperScreen);
-function mainScreen(){
-  const next=content?.querySelector(':scope > .pp-body');
-  if(next===body)return;
-  paperObserver.disconnect();body=next;
-  if(body)paperObserver.observe(body,{childList:true});
-  paperScreen();
-}
-const mainObserver=new MutationObserver(mainScreen);
 // Different publishers have the same Korean journal name. Restrict links
 // to titles and issuers confirmed in the public issue catalogue.
 const journals={
@@ -199,11 +150,6 @@ function connect(){
   if(document.querySelector('.lock-wrap,.gate')){
     document.querySelectorAll('dialog.ki-sheet[open]').forEach(el=>el.close());
   }
-  const next=document.querySelector('main.main > .content');
-  if(next===content)return;
-  mainObserver.disconnect();content=next;
-  if(content)mainObserver.observe(content,{childList:true});
-  mainScreen();
 }
 if(location.pathname.startsWith('/1502/')){
   new MutationObserver(connect).observe(document.body,{childList:true});

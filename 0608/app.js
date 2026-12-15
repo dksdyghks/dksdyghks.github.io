@@ -17,7 +17,7 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=024c2d496d';
+import * as kciq from './kciq.js?v=524fa87a88';
 import * as pfind from './pfind.js?v=cd99e312a5';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
@@ -710,8 +710,9 @@ function setMarkFilter(v) {
 }
 const inSubtree = (fid, root) => { if (!root) return true; let f = folderById(fid), g = 0; while (f && g++ < 60) { if (f.id === root) return true; f = folderById(f.parent); } return false; };
 function mfHtml() {
-  const on = markFilter;
-  const n = (k) => liveFiles().filter(MFS[k].test).length;
+  const on = markFilter, live = liveFiles();
+  const counts = new Map(Object.entries(MFS).map(([k, m]) => [k, live.filter(m.test).length]));
+  const n = (k) => counts.get(k);
   return `<div class="pp-sort mk-f" role="group" aria-label="표지로 거르기" style="margin:-1px 0 -1px auto"><button type="button" data-mf="" class="${on ? '' : 'on'}" aria-pressed="${on ? 'false' : 'true'}">전체</button>${Object.entries(MFS).map(([k, m]) => (n(k) ? `<button type="button" data-mf="${k}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k ? 'true' : 'false'}" title="${esc(m.name())} · ${n(k)}편">${m.glyph}<small style="margin-left:3px;font-weight:500">${n(k)}</small></button>` : '')).join('')}</div>`;
 }
 
@@ -1255,7 +1256,16 @@ function readingWidget(container, show) {
   const populate = async () => {
     if (!container.open || links.childElementCount) return;
     const ticket=++version;
-    if (id && (!both || (id!==pair.a.id && id!==pair.b.id))) add('최근 논문 · '+pageLabel(id,pos[id].page||0),title(id),()=>openFile(id));
+    // A comparison keeps its own two places. Don't let it hide later solo reading
+    // of either paper. Ignore sub-percent differences from fitting the same page.
+    const paired = both && [pair.a,pair.b].find(item=>item.id===id);
+    const recent = pos[id];
+    if (id && (!paired || recent.page!==paired.page ||
+        (Number.isFinite(recent.y) && Number.isFinite(paired.y) && Math.abs(recent.y-paired.y)>=.01))) {
+      const page = recent.page||0, label = pageLabel(id,page);
+      const pdf = paired && Number.isInteger(recent.o) && recent.o!==0 ? ' (PDF '+(page+1)+'쪽)' : '';
+      add('최근 논문 · '+label+pdf,title(id),()=>openFile(id));
+    }
     if (both) {
       const group=el('div','resume-pair');
       for (const item of [pair.a,pair.b]) {
@@ -1267,7 +1277,8 @@ function readingWidget(container, show) {
         group.append(line);
       }
       const reopen=el('button','resume-both','두 편 함께 열기 ↗');reopen.type='button';
-      group.append(reopen);links.prepend(group);
+      group.append(reopen);
+      if (paired) links.append(group); else links.prepend(group);
       reopen.onclick=async()=>{
         if (![pair.a,pair.b].every(p=>liveFiles().some(f=>f.id===p.id))) return;
         const rd = await openFile(pair.a.id,{page:pair.a.page,y:pair.a.y,zoom:pair.a.zoom,resume:true});
@@ -1298,8 +1309,8 @@ function libFrame(c) {
   return (c._lib = { head: c.firstElementChild, resume:c.firstElementChild.nextElementSibling, list: c.lastElementChild });
 }
 function renderFolder(c, folder) {
-  const folders = childFolders(folder);
-  const files = sorted(liveFiles().filter((f) => (f.folder ?? null) === (folder ?? null)));
+  const folders = childFolders(folder), live = liveFiles();
+  const files = sorted(live.filter((f) => (f.folder ?? null) === (folder ?? null)));
   if (!folders.length && !files.length && !S.indexKnown && !folder) {   // (the shelf not known yet: its shape, in grey)
     const fr = libFrame(c);
     paint(fr.head, listHeadInner('전체').replace('data-selall', 'disabled aria-hidden="true" tabindex="-1"'));   // (its place, not yet its use)
@@ -1323,18 +1334,18 @@ function renderFolder(c, folder) {
   const mf = mfOn();
   readingWidget(fr.resume,!folder && !mf && !S.select);
   if (mf) {
-    const hits = sorted(liveFiles().filter((f) => mf.test(f) && inSubtree(f.folder, folder)));
+    const hits = sorted(live.filter((f) => mf.test(f) && inSubtree(f.folder, folder)));
     const label = `${mf.glyph} ${mf.name()} · ${hits.length}편`;
     paint(fr.head, narrow() && !S.select ? `<h2 class="sec-h">${esc(label)}</h2><button type="button" class="link mk-all" data-mf="">모두 보기</button>` : listHeadInner(label));
     if (fr.head.hidden) fr.head.hidden = false;
-    patchList(fr.list, hits.length ? hits.map((f) => ({ f })) : [{ none: 1 }], (x) => (x.f ? 'f:' + x.f.id : 'mf:none'), (x) => (x.f ? fileRow(x.f) : `<p class="none">${esc(mf.name())} 표지를 단 논문이 ${folder ? '이 폴더에 ' : ''}없습니다</p>`));
+    patchList(fr.list, hits.length ? hits.map((f) => ({ f })) : [{ none: 1 }], (x) => (x.f ? 'f:' + x.f.id : 'mf:none'), (x) => (x.f ? fileRow(x.f, '', true) : `<p class="none">${esc(mf.name())} 표지를 단 논문이 ${folder ? '이 폴더에 ' : ''}없습니다</p>`));
     return;
   }
   paint(fr.head, listHeadInner(folder ? `${folders.length + files.length}개` : files.length ? '전체' : '폴더'));
   // (a phone keeps its first rows high: the heading and 전체 선택 show only while picking)
   const hideHead = narrow() && !S.select;
   if (fr.head.hidden !== hideHead) fr.head.hidden = hideHead;
-  patchList(fr.list, [...folders.map((f) => ({ d: f })), ...files.map((f) => ({ f }))], (x) => (x.d ? 'd:' + x.d.id : 'f:' + x.f.id), (x) => (x.d ? folderRow(x.d) : fileRow(x.f)));
+  patchShelfRows(fr.list, folders, files, live);
 }
 
 const boxes = () => !S.q && S.view.kind !== 'trash';   // rows carry a checkbox here
@@ -1351,16 +1362,25 @@ function pickAll() {   // everything in this list, or nothing if it already was
   render();
 }
 const ckBox = (on) => `<button type="button" class="ck" data-ck aria-label="선택" aria-pressed="${on ? 'true' : 'false'}">${I.check}</button>`;
-function folderRow(f) {
-  const n = liveFiles().filter((x) => x.folder === f.id).length + childFolders(f.id).length;
+function patchShelfRows(list, folders, files, live) {
+  // Count direct children once per draw. A search still shows the full size of each matching folder.
+  const counts = new Map();
+  if (folders.length) {
+    const add = id => counts.set(id, (counts.get(id) || 0) + 1);
+    for (const f of live) add(f.folder);
+    for (const d of S.index.folders) if (!d.trashed) add(d.parent);
+  }
+  patchList(list, [...folders.map((d) => ({ d })), ...files.map((f) => ({ f }))], (x) => (x.d ? 'd:' + x.d.id : 'f:' + x.f.id), (x) => (x.d ? folderRow(x.d, counts.get(x.d.id) || 0) : fileRow(x.f)));
+}
+function folderRow(f, n) {
   const sel = S.select && S.select.folders.has(f.id);
   return `<div class="row folder ${sel ? 'sel' : ''}" data-fid="${f.id}"><span class="ficon">${I.folder}${boxes() ? ckBox(sel) : ''}</span><span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(f.name)}</b><span class="sub">${n ? n + '개' : '비어 있음'}</span></span>${S.select ? '' : `<button class="ib more" data-fmenu="${f.id}" aria-label="폴더 메뉴">${I.more}</button>`}</div>`;
 }
 
-function fileRow(f, extra = '') {
+function fileRow(f, extra = '', showFolder = !!S.q) {
   const s = S.state.files[f.id];
   const sel = S.select && S.select.files.has(f.id);
-  const where = (S.q || mfOn()) && f.folder ? esc((folderById(f.folder) || {}).name || '') : '';
+  const where = showFolder && f.folder ? esc((folderById(f.folder) || {}).name || '') : '';
   return `<div class="row file ${sel ? 'sel' : ''} ${f.stars === -1 ? 'dim' : ''}" data-file="${f.id}">
     <span class="thumb" data-thumb="${f.thumb ? f.id : ''}">${coverMark(f.stars, drawNow(f))}${readBar(f, s)}${boxes() ? ckBox(sel) : ''}</span>
     <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${nameHtml(f)}</b><span class="sub">${f.stars === -3 ? `<span class="mk-done">${gradeSVG(-3)}${esc(markName(-3))}</span>` : ''}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
@@ -1494,23 +1514,39 @@ function renderSearch(c) {
   const caseNo = cases.caseQuery(q), courtNo = !caseNo && laws.courtQuery(q), artQ = !caseNo && !courtNo && laws.articleQuery(q);
   root.innerHTML = `${caseNo ? '<div class="case-sec"></div>' : courtNo ? '<div class="court-sec"></div>' : artQ ? '<div class="art-sec slot-art"></div>' : ''}<h2 class="sec-h">이름</h2><div class="list name-hits"></div><p class="none name-none" hidden>이름이 맞는 파일이 없습니다</p>
     <div class="mark-sec" hidden><h2 class="sec-h">내 표시 <span class="sec-n mark-n"></span></h2><div class="list mark-list"></div></div>
-    <h2 class="sec-h">본문 <span class="sec-n text-n"></span></h2><div class="list text-hits"></div><p class="none text-none" hidden></p>`;
-  const sv = { sig, gen, root, hits: null, marks: null, committed: false };
+    <h2 class="sec-h">본문 <span class="sec-n text-n"></span></h2><div class="list text-hits"></div>
+    <div class="law-list"><button type="button" class="more text-more" hidden></button></div><p class="none text-none" hidden></p>`;
+  const batch = 80, more = $('.text-more', root);
+  const sv = { sig, gen, root, hits: null, marks: null, committed: false,
+    query: k2.plain, limit: old?.query === k2.plain ? old.limit : batch };
   const nameList = $('.name-hits', root), box = $('.text-hits', root), n = $('.text-n', root), none = $('.text-none', root);
   const named = (name) => { const f = findForm(name); return f.flat.includes(keyFor(k2, f)); };
   const names = () => {
-    const nameHits = sorted(liveFiles().filter((f) => named(f.name))), folderHits = S.index.folders.filter((f) => !f.trashed && !folderTrashed(f.id) && named(f.name));
-    patchList(nameList, [...folderHits.map((d) => ({ d })), ...nameHits.map((f) => ({ f }))], (x) => (x.d ? 'd:' + x.d.id : 'f:' + x.f.id), (x) => (x.d ? folderRow(x.d) : fileRow(x.f)));
+    const activeFiles = liveFiles();
+    sv.fileCount = activeFiles.length;
+    const nameHits = sorted(activeFiles.filter((f) => named(f.name))), folderHits = S.index.folders.filter((f) => !f.trashed && !folderTrashed(f.id) && named(f.name));
+    patchShelfRows(nameList, folderHits, nameHits, activeFiles);
     const any = !!(nameHits.length || folderHits.length);
     if ($('.name-none', root).hidden !== any) $('.name-none', root).hidden = any;
   };
   const drawHits = () => {
     if (!sv.hits) return;
-    const { results, done, all } = sv.hits;
-    patchList(box, results.slice(0, 80), (r) => r.f.id, (r) => fileRow(r.f, snipsHtml(r, q)));
-    const nt = done === all && !results.length ? '본문에서 찾지 못했습니다' : '';
+    const { results, done, all, unread } = sv.hits;
+    patchList(box, results.slice(0, sv.limit), (r) => r.f.id, (r) => fileRow(r.f, snipsHtml(r, q)));
+    more.hidden = results.length <= sv.limit;
+    if (!more.hidden) setText(more, `더 보기 · ${sv.limit} / ${results.length}편`);
+    const missed = Math.max(0, sv.fileCount - all) + unread;
+    const nt = done < all || results.length ? '' : !missed ? '본문에서 찾지 못했습니다' :
+      missed < sv.fileCount ? '확인한 본문에서 찾지 못했습니다' : '검색할 본문을 읽지 못했습니다';
     setText(none, nt); if (none.hidden !== !nt) none.hidden = !nt;
-    setText(n, done < all ? `찾는 중 ${done}/${all}` : (results.length ? `${results.length}개 파일` : ''));
+    setText(n, done < all ? `찾는 중 ${done}/${all}` : [results.length && `${results.length}개 파일`, missed && `${missed}편 미확인`].filter(Boolean).join(' · '));
+  };
+  more.onclick = () => {
+    if (!live() || more.hidden || !sv.committed) return;
+    const first = sv.limit, focused = document.activeElement === more;
+    sv.limit += batch;
+    drawHits(); lazyThumbs();
+    if (focused) box.children[first]?.querySelector('.meta')?.focus({ preventScroll: true });
   };
   const drawMarks = () => {
     if (!sv.marks) return;
@@ -1550,8 +1586,8 @@ function renderSearch(c) {
   fillMarks();
   fetchAllMarks().then((changed) => { if (changed && searchGen === gen && S.q) fillMarks(); });
   // (an article: where the papers cite it, however they write it — articleFinder)
-  pageHits([key], () => searchGen === gen && !!S.q && root.isConnected, (results, done, all) => {
-    sv.hits = { results, done, all };
+  pageHits([key], live, (results, done, all, unread) => {
+    sv.hits = { results, done, all, unread };
     // (every paper read — a moment when their texts are on this device — or the 350 ms are up: the first few found a frame
     // before the rest are never shown on their own, else the old answer would drop to them and the screen grow back)
     if (!sv.committed && done === all) commit();
@@ -1618,9 +1654,9 @@ async function pageHits(keys, live, onUpdate, art = null, citations = false) {
   // all in a few answers (bundleTexts) rather than one request a paper
   const results = [], queue = withText.filter((f) => texted.has(f.id)).concat(withText.filter((f) => !texted.has(f.id)));
   if (queue.some((f) => !texted.has(f.id))) bundleTexts();
-  let done = 0;
+  let done = 0, unread = 0, nextPaint = 0, announcedHit = false;
   // (while the pages are read the papers stay in the order they were found; in order of how often, once all are read)
-  const update = (end) => { if (live()) onUpdate(end ? results.sort((a, b) => b.n - a.n) : results, done, withText.length); };
+  const update = (end) => { if (live()) onUpdate(end ? results.sort((a, b) => b.n - a.n) : results, done, withText.length, unread); };
   update();
   // Share one time budget across the six I/O workers so a long shelf scan
   // leaves time for pen input and ends promptly when the sheet closes.
@@ -1632,8 +1668,8 @@ async function pageHits(keys, live, onUpdate, art = null, citations = false) {
       if (bundling && !texted.has(f.id)) await bundling;   // (coming in the bundle: read from this device once it is here)
       if (!live()) break;
       const t = await textOf(f).catch(() => null);
-      done++;
-      if (t && t.pages) {
+      if (!Array.isArray(t?.pages) || !t.pages.some(Boolean) || (f.ocr && t.ocr !== f.ocr)) unread++;
+      if (Array.isArray(t?.pages)) {
         const snips = [], passages = citations ? [] : null; let count = 0;
         for (let page=0;page<t.pages.length;page++) {
           if (page % 8 === 0 && performance.now() >= deadline) {
@@ -1663,7 +1699,14 @@ async function pageHits(keys, live, onUpdate, art = null, citations = false) {
         }
         if (count) results.push({ f, n: count, snips, passages, o: t.labels && t.labels.confident && t.labels.offset != null ? t.labels.offset : null });
       }
-      if (done % 4 === 0 && done < withText.length) update();
+      done++;
+      // Show the first match immediately. Group later progress updates so a
+      // fast local scan doesn't rebuild dozens of rows every four papers.
+      if (done < withText.length && ((!announcedHit && results.length) || performance.now() >= nextPaint)) {
+        announcedHit ||= results.length > 0;
+        update();
+        nextPaint = performance.now() + 60;
+      }
     }
   };
   await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);   // six at a time: a new device fetches every paper's texts

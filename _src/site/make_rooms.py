@@ -172,6 +172,7 @@ def make_room(r):
             js, n = shared_reads(p.name, p.read_text())
             if p.name == 'app.js':
                 js = re.sub(r'  // LOG1502-BEGIN.*?  // LOG1502-END\n', '', js, flags=re.S)
+                js = re.sub(r'  // LOCAL-KCI-BEGIN.*?  // LOCAL-KCI-END\n', '', js, flags=re.S)
             rewired += n
             dst.write_text(stamp_imports(js, ver))
         else:
