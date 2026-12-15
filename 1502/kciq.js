@@ -137,21 +137,43 @@ export async function article(id) {
   const row = await rowOf(v,ix);
   return row?.id === id ? row : null;
 }
+// Fold printing variants only for identifiers. Do not turn a whole
+// paragraph or multiple citations into one exact lookup.
+function printedId(text) {
+  return String(text || '').trim()
+    .replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/^(?:\d{1,3}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\])\s*/, '')
+    .replace(/\s+참조[.。]?$/, '');
+}
+function docketInput(q) {
+  const raw = String(q).normalize('NFKC').replace(/\s+/g,'');
+  if (/^(?:\d{2}|\d{4})[가-힣]{1,3}\d{1,7}$/.test(raw)) return raw;
+  // refs is indexed by docket only. Keep other constraints such as a date,
+  // a second case or a research topic in the ordinary keyword query.
+  const t = printedId(q).replace(/\s+/g,'').replace(/[.。]$/, '');
+  const cc = /^(?:헌재|헌법재판소)?((?:\d{2}|\d{4})헌[가나다라마바사아]\d{1,4})(?:결정)?$/.exec(t);
+  if (cc) return cc[1];
+  const court = /^(?:대법원|대법|대판)?((?:\d{2}|\d{4})(?:다|두|도|므|마|모|무|스|후|추|수|재다|재두|재도)\d{1,7})(?:판결|결정)?$/.exec(t);
+  return court ? court[1] : '';
+}
 const asked = new Map();   // a question's papers (their numbers in the index), while the app is open
 async function matches(q) {
   const v = await version();
   if (!v) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
-  const no = String(q).normalize('NFKC').replace(/\s+/g,'');
-  if (v.refs && /^(?:\d{2}|\d{4})[가-힣]{1,3}\d{1,7}$/.test(no)) {
+  const no = v.refs && docketInput(q);
+  if (no) {
     const hits = (await part(v,'refs',r=>r.json()))[no] || [];
     return {v,ids:Uint32Array.from(hits,p=>p[0]),lvl:Uint8Array.from(hits,p=>p[1]),common:false,left:[]};
   }
-  const key = words(q).join(' ');
+  const tokens = words(q), key = tokens.join(' ');
   if (asked.has(key)) return { v, ...asked.get(key) };
-  const ws = words(q).map((w) => ({ w, ps: piecesOf(bare(w)).filter((p) => !v.stopSet.has(p)) }));
+  const ws = tokens.map((w) => ({ w, ps: piecesOf(bare(w)).filter((p) => !v.stopSet.has(p)) }));
   const used = ws.filter((x) => x.ps.length);
   if (!used.length) { const r = { ids: new Uint32Array(0), lvl: new Uint8Array(0), common: ws.length > 0, left: [] }; asked.set(key, r); return { v, ...r }; }
-  const lists = await Promise.all(used.flatMap((x) => x.ps).map(async (p) => {
+  // Repeated words in a pasted excerpt share the same postings. Decode each
+  // piece once, even if it occurs in several different words.
+  const pieces = [...new Set(used.flatMap((x) => x.ps))];
+  const lists = await Promise.all(pieces.map(async (p) => {
     const buf = await part(v, `p/${shardOf(p, v.shards)}.bin`, (r) => r.arrayBuffer());
     const e = dirOf(buf).get(p);
     return e ? heldBy(buf, e) : { ids: new Uint32Array(0), lvl: new Uint8Array(0) };
@@ -186,6 +208,7 @@ async function rowOf(v, id) {
 export function doiInput(input) {
   let q = String(input || '').trim();
   if (q.length > 1024) return '';
+  q = printedId(q).replace(/[\u200b\u00ad]/g, '');
   // Strip paired citation wrappers, keeping punctuation inside the pair.
   const pairs = {'(':')','[':']','<':'>','「':'」','“':'”','‘':'’','"':'"',"'":"'","【":"】"};
   for (let i=0; i<4; i++) {
@@ -199,6 +222,10 @@ export function doiInput(input) {
   if (link) {
     try { q = decodeURIComponent(link[1]); } catch { return ''; }
   }
+  // A soft line break after a separator is common in a PDF. Only
+  // rejoin a single split when the result has a journal's numeric tail.
+  const wrap = /^(10\.\d{4,9}\/(?:[\w.\/-]*[.\/-])?)\s+([\w-][\w.\/-]*)$/i.exec(q);
+  if (wrap && !/^10\.\d{4,9}\//.test(wrap[2]) && /[.\/](?:(?:19|20)\d{2}[.\/]\d{1,3}[.\/]\d{1,3}|(?:19|20)\d{2}\.\.\d{1,4}|\d{1,4}[.\/](?:19|20)\d{2}(?:0[1-9]|1[0-2]))[.\/]\d{1,5}\.?$/.test(wrap[1] + wrap[2])) q = wrap[1] + wrap[2];
   if (/[;,，、]10\.\d{4,9}\//.test(q) || /https?:\/\//i.test(q)) return '';
   return /^10\.\d{4,9}\/[^\s?#\\\x00-\x1f\x7f]+$/i.test(q) && !/[\uD800-\uDFFF]/u.test(q) && !/(?:^|\/)\.{1,2}(?:\/|$)/.test(q) ? q : '';
 }

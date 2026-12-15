@@ -63,8 +63,16 @@ self.addEventListener('install', (event) => {
     const entry=(html.match(/data-entry-v="([a-z0-9]+)"/i)||[])[1];
     if(stamped && entry && entry!==VER) for(const m of ['reader','pfind','kciq','store']) files.add(m+'.js?v='+entry);
     if (stamped && VER !== shared) for (const name of ['store.js','kciq.js']) files.add(name+'?v='+shared);
-    // Prepare lazy PDF export offline without loading the PDF writer at startup.
-    if (stamped && VER !== shared) files.add('annot.js?v=' + appVer);
+    // A lazy module can have its own version without a modulepreload.
+    // Cache only known local scripts in the room's import map.
+    if (stamped) {
+      const map = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
+      const imports = map ? JSON.parse(map[1]).imports || {} : {};
+      for (const target of Object.values(imports)) {
+        const m = /^\.\/([\w-]+\.js)\?v=[a-z0-9]+$/.exec(target);
+        if (m && MODULES.includes(m[1])) files.add(target.slice(2));
+      }
+    }
     for (const m of html.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
       const u = m[1];
       if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#|\/)/i.test(u)) continue;

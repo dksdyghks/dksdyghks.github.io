@@ -119,8 +119,11 @@ function cleanRects(rects) {
 // Rects of one mark that sit on the same line and touch (or nearly) become one; lines and columns stay apart.
 // Only boxes of horizontal text are joined (a box at least half as wide as it is tall): the boxes of text that runs
 // up or down the screen are tall and narrow, and side by side they are separate lines, not pieces of one.
-const across = (r) => r[2] >= 0.5 * r[3];
-function mergeLine(rects) {
+function mergeLine(rects, geo) {
+  // X and Y are fractions of different lengths. Compare widths and gaps
+  // to line heights in displayed points after cropping and page rotation.
+  const aspect = geo.width / geo.height;
+  const across = (r) => r[2] * aspect >= 0.5 * r[3];
   const rs = rects.map((r) => r.slice()).sort((p, q) => (p[1] + p[3] / 2) - (q[1] + q[3] / 2) || p[0] - q[0]);
   const out = [];
   for (const r of rs) {
@@ -130,7 +133,7 @@ function mergeLine(rects) {
       if (hMin / hMax < 0.6) return false;
       if (Math.abs((o[1] + o[3] / 2) - (r[1] + r[3] / 2)) > 0.35 * hMin) return false;
       const gap = Math.max(o[0], r[0]) - Math.min(o[0] + o[2], r[0] + r[2]);
-      return gap <= 0.5 * hMax;
+      return gap * aspect <= 0.5 * hMax;
     });
     if (!m) { out.push(r); continue; }
     const x1 = Math.min(m[0], r[0]), y1 = Math.min(m[1], r[1]);
@@ -152,8 +155,12 @@ function textOf(obj) {
   try { return obj instanceof PDFString || obj instanceof PDFHexString ? obj.decodeText() : ''; } catch (e) { return ''; }
 }
 function removeReplaced(page, replacements) {
-  const leaf = page.node, arr = leaf.lookup(N('Annots'));
-  if (!(arr instanceof PDFArray)) return;
+  const leaf = page.node, original = leaf.lookup(N('Annots'));
+  if (!(original instanceof PDFArray)) return;
+  // A PDF can share an indirect /Annots array across pages. Detach
+  // this page before either removing replacements or appending marks.
+  const arr = original.clone();
+  leaf.set(N('Annots'), arr);
   for (let i = arr.size() - 1; i >= 0; i--) {
     const dict = leaf.context.lookup(arr.get(i));
     if (!(dict instanceof PDFDict) || !replacements.has(textOf(dict.lookup(N('NM'))))) continue;
@@ -248,7 +255,7 @@ export async function buildAnnotatedPdf(originalBytes, marks, opts = {}) {
     const byPage = new Map();
     for (const mark of Array.isArray(marks) ? marks : []) {
       if (!mark || mark.del || !Number.isInteger(mark.p) || mark.p < 0 || mark.p >= pageCount) continue;
-      const rects = mergeLine(cleanRects(mark.rects));
+      const rects = cleanRects(mark.rects);
       if (!rects.length) continue;
       if (!byPage.has(mark.p)) byPage.set(mark.p, new Map());
       // Unnamed marks can be drawn but cannot safely replace anything.
@@ -258,7 +265,7 @@ export async function buildAnnotatedPdf(originalBytes, marks, opts = {}) {
     for (const [p, replacements] of byPage) {
       const page = pages[p], geo = viewport(viewOf(page.node), rotationOf(page.node));
       removeReplaced(page, replacements);
-      for (const { mark, rects } of replacements.values()) addMark(doc, page, geo, mark, rects, now, opacity);
+      for (const { mark, rects } of replacements.values()) addMark(doc, page, geo, mark, mergeLine(rects, geo), now, opacity);
     }
   } catch (e) {
     throw fail('invalid', 'The marks could not be written into this PDF', e);

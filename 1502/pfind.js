@@ -3,8 +3,8 @@
 //   KCI (its own Open API)   every paper KCI holds, of every year, with its abstract and how often it is cited
 //   ScienceON (KISTI)        Korean papers from 1940, with abstracts
 //   KCI 색인 (kciq.js)       the law papers KCI registered lately, on this device: instant, and there offline
-// All are asked together; their rows become one paper each (the same title, with or without its subtitle, a year apart at
-// most, the same first author — or the same KCI id or DOI), each keeping what any of them knows of it, and are ordered by one
+// All are asked together; their rows become one paper each (the same title, with or without its subtitle, the same year and
+// first author — or the same KCI id or DOI), each keeping what any of them knows of it, and are ordered by one
 // score of our own, in groups that never mix: a journal's papers (a person's own first, when a person is asked), then
 // magazine pieces (잡지·기사), then an issue's front matter (발간사·권두언 …). A source that cannot be asked (its key not set
 // yet, or refused) is simply left out (api.js remembers it).
@@ -174,7 +174,7 @@ function mainOf(t) {
 }
 const subOf = (t) => { const full = norm(t), main = norm(mainOf(t)); return full.startsWith(main) ? full.slice(main.length) : ''; };
 // the same paper: one KCI id (two different ones never are), or one DOI, or the same title — the whole of it, or without its
-// subtitle — a year apart at most and the same first author; where both give a subtitle, its start agrees too (a paper's
+// subtitle — the same publication year and first author; where both give a subtitle, its start agrees too (a paper's
 // 제1부 and 제2부 stay two)
 function serialNumber(value) {
   const m = /^제?\s*(\d+)\s*[권집호]?$/.exec(String(value || '').trim());
@@ -187,26 +187,42 @@ function same(r, p, ambiguousDoi = false) {
     const ids = r.parts.nanet.raw?.ids;
     if (ids && Object.entries(p.raw?.ids || {}).some(([name, id]) => id && ids[name] && ids[name] !== id)) return false;
   }
+  if (r.so?.cn && p.so?.cn && r.so.cn !== p.so.cn) return false;
+  const yearGap = r.y && p.y ? Math.abs(Number(r.y) - Number(p.y)) : 0;
+  let linked = false;
   if (r.doi && p.doi) {
     const a = papers.doiKey(r.doi), b = papers.doiKey(p.doi);
     if (a && b && a !== b) return false;
-    if (a && a === b && !ambiguousDoi) return true;
+    linked = !!a && a === b && !ambiguousDoi;
+  }
+  // A repeated DOI can be a catalogue error. Do not let one attach
+  // a different issue's PDF, even before both KCI records arrive.
+  if (yearGap > (linked ? 1 : 0)) return false;
+  for (const field of ['v', 'i', 'fp', 'lp']) {
+    const a = serialNumber(r[field]), b = serialNumber(p[field]);
+    if (a && b && a !== b) return false;
+  }
+  if (r.journal && p.journal && r.publisher && p.publisher &&
+      jkey(r.journal) === jkey(p.journal) &&
+      papers.journalConflict(norm(r.publisher).replace('대학교', '대'), norm(p.publisher).replace('대학교', '대'))) return false;
+  if (linked) {
+    // Translated titles can differ. Two unrelated Korean titles with
+    // conflicting Korean authors are not evidence for the same full text.
+    const a = akey(r.a[0]), b = akey(p.a && p.a[0]);
+    if (a && b && a !== b && !r.tks.has(p.tk) &&
+        [a, b, r.tk, p.tk].every(t => /[가-힣]/.test(t))) return false;
+    return true;
   }
   const whole = !!p.fk && p.fk.length >= 4 && r.fks.has(p.fk);
   if (!whole && (!p.tk || p.tk.length < 4 || !r.tks.has(p.tk))) return false;
-  if (r.y && p.y && Math.abs(Number(r.y) - Number(p.y)) > 1) return false;
   const ra = akey(r.a[0]), pa = akey(p.a && p.a[0]);
   if (ra && pa && ra !== pa) return false;
   // Never borrow another article's PDF or combine the first page of
   // one contribution with the last page of a same-title contribution.
   if (r.journal && p.journal && r.journal !== p.journal && papers.journalConflict(r.journal, p.journal)) return false;
-  for (const field of ['v', 'i', 'fp']) {
-    const a = serialNumber(r[field]), b = serialNumber(p[field]);
-    if (a && b && a !== b) return false;
-  }
   if (whole) return true;
   const sa = r.sub, sb = subOf(p.t);
-  return !(sa && sb) || sa.slice(0, 4) === sb.slice(0, 4);
+  return !(sa && sb) || sa.startsWith(sb) || sb.startsWith(sa);
 }
 const RANK = { kci: 0, idx: 1, so: 2, nanet: 3 };   // whose word stands for the bibliographic fields: KCI's own first
 // Identical journal names are used by different publishers. Only share a
@@ -240,7 +256,11 @@ function enrich(r, p, seq) {
   if (p.affs && p.affs.length && !(r.affs && r.affs.length)) r.affs = p.affs;
   if (p.affOf) r.affOf = { ...p.affOf, ...(r.affOf || {}) };
   if (p.kw && p.kw.length) r.kw = papers.koFirst([...new Set([...(r.kw || []), ...p.kw])]);
-  if (p.so && !r.so) r.so = p.so;
+  // The same ScienceON hit in a later response can supply a missing full text.
+  if (p.so) {
+    if (!r.so) r.so = { ...p.so };
+    else for (const key of ['cn', 'page', 'full']) if (!r.so[key] && p.so[key]) r.so[key] = p.so[key];
+  }
   if (p.at && !r.at) r.at = p.at;
   r.tk = norm(mainOf(r.t)); r.fk = norm(r.t); r.sub = subOf(r.t);
   for (const k of [r.tk, p.tk]) if (k) r.tks.add(k);
@@ -253,6 +273,9 @@ function enrich(r, p, seq) {
 export function gradeOf(r) {
   return r.grade ? gradeLabel(r.grade) : GRADE.get(gradeKey(r)) || '';
 }
+function emptyRecord(n) {
+  return { n, srcs: new Set(), parts: {}, from: {}, a: [], t: '', c: null, open: false, tks: new Set(), fks: new Set() };
+}
 class Pool {
   constructor(match = same) { this.match = match; this.recs = []; this.byT = new Map(); this.byId = new Map(); }
   add(p, seq) {
@@ -261,15 +284,42 @@ class Pool {
     const byDoi = doi ? this.byId.get('d:' + doi) : undefined;
     let r = (p.kci && this.byId.get('k:' + p.kci)) || byDoi || null;
     if (r && !this.match(r, p, byDoi === null)) r = null;
-    if (!r) for (const c of [...(this.byT.get(p.tk) || []), ...(this.byT.get(p.fk) || [])]) if (this.match(c, p, byDoi === null)) { r = c; break; }
+    if (!r) {
+      // Missing author or pages can leave multiple eligible hits. Keep
+      // the source separate instead of routing a PDF to the first one.
+      const candidates = new Set(this.byT.get(p.tk));
+      if (p.fk !== p.tk) for (const c of this.byT.get(p.fk) || []) candidates.add(c);
+      let count = 0;
+      for (const c of candidates) if (this.match(c, p, byDoi === null)) {
+        if (p.so?.cn && p.so.cn === c.so?.cn) { r = c; break; }
+        r = ++count === 1 ? c : null;
+      }
+    }
     const fresh = !r;
-    if (fresh) { r = { n: this.recs.length, srcs: new Set(), parts: {}, from: {}, a: [], t: '', c: null, open: false, tks: new Set(), fks: new Set() }; this.recs.push(r); }
+    if (fresh) { r = emptyRecord(this.recs.length); this.recs.push(r); }
     enrich(r, p, seq);
     if (r.kci) this.byId.set('k:' + r.kci, r);
     // Once two distinct records claim one DOI, that DOI alone cannot select either.
     if (doi) this.byId.set('d:' + doi, byDoi === undefined || byDoi === r ? r : null);
     // (found again by any form of its title a source gave: whole, or without its subtitle)
     for (const k of new Set([...r.tks, ...r.fks])) { const l = this.byT.get(k) || []; if (!l.includes(r)) { l.push(r); this.byT.set(k, l); } }
+    // ScienceON may have arrived first. A newly discovered namesake can
+    // invalidate a previously unique link. Keep both existing result IDs
+    // stable and give the ambiguous full text its own row.
+    if (fresh && r.kci) for (const c of this.byT.get(p.tk) || []) {
+      const source = c.parts.so;
+      if (c === r || !c.kci || !source || !c.so || !(c.so.full || c.so.page)) continue;
+      if (source.doi || !this.match(r, source, true) || !this.match(c, source, true)) continue;
+      const detached = { ...source, so: c.so };
+      // Reconstruct the bibliographic row without the detached source's
+      // abstract, pages, author or keywords. Keep the result object itself.
+      const restored = emptyRecord(c.n);
+      restored.ver = c.ver;
+      for (const part of Object.values(c.parts)) if (part !== source) enrich(restored, part, c.pos);
+      for (const k of Object.keys(c)) if (!(k in restored)) delete c[k];
+      Object.assign(c, restored);
+      this.add(detached, seq);
+    }
     return fresh;
   }
 }
@@ -388,29 +438,50 @@ const LAWJ = /법|판례|헌법|공법|행정|입법|선거|정당|사법|법조
 export function widerQuestions(q) {
   const raw = [...new Set(kciq.words(q).map(kciq.bare).filter((w) => w.length >= 2))];
   if (raw.length < 2) return { nanet: [], singles: [], idx: [] };
-  const forms = raw.map((w) => [...new Set([w, ...terms.expand(w)].map((x) => String(x).trim()).filter(Boolean))]);
-  const whole = norm(raw.join(''));
-  const asks = [];
-  const push = (ws) => { const t = ws.join(' '), k = norm(t); if (k && k !== whole && !asks.some((x) => norm(x) === k)) asks.push(t); };
+  // The index consumes only the first twelve unique suggestions. In a
+  // pasted passage the "drop one" step often fills all slots by itself.
+  const limit = 12, asks = [], seen = new Set([norm(raw.join(''))]);
+  const push = (ws) => {
+    const t = ws.join(' '), k = norm(t);
+    if (k && !seen.has(k)) { seen.add(k); asks.push(t); }
+  };
+  const forms = [];
+  const variants = i => (forms[i] ||= [...new Set([raw[i], ...terms.expand(raw[i])].map((x) => String(x).trim()).filter(Boolean))]);
   const byLen = raw.map((w, i) => i).sort((a, b) => raw[b].length - raw[a].length);
   // (two words: each in its other forms, the other as typed; more: one word fewer first, as a question of many words
   // finds nothing mostly for one too many)
-  const synonyms = () => { for (let i = 0; i < raw.length; i++) for (const f of forms[i].slice(1)) push(raw.map((w, k) => (k === i ? f : w))); };
-  if (raw.length > 2) for (const drop of byLen.slice().reverse()) push(raw.filter((w, k) => k !== drop));
-  synonyms();
-  for (let a = 0; a < byLen.length; a++) for (let b = a + 1; b < byLen.length; b++) {
-    const i = byLen[a], j = byLen[b];
-    for (const fi of forms[i]) for (const fj of forms[j]) if (raw.length > 2 || fi !== raw[i] || fj !== raw[j]) push(i < j ? [fi, fj] : [fj, fi]);
+  if (raw.length > 2) for (const drop of byLen.slice().reverse()) {
+    push(raw.filter((w, k) => k !== drop));
+    if (asks.length === limit) break;
   }
-  const pairs = asks.slice();
+  if (asks.length < limit) synonyms: for (let i = 0; i < raw.length; i++) {
+    for (const f of variants(i).slice(1)) {
+      push(raw.map((w, k) => (k === i ? f : w)));
+      if (asks.length === limit) break synonyms;
+    }
+  }
+  if (asks.length < limit) pairs: for (let a = 0; a < byLen.length; a++) for (let b = a + 1; b < byLen.length; b++) {
+    const i = byLen[a], j = byLen[b];
+    for (const fi of variants(i)) for (const fj of variants(j)) if (raw.length > 2 || fi !== raw[i] || fj !== raw[j]) {
+      push(i < j ? [fi, fj] : [fj, fi]);
+      if (asks.length === limit) break pairs;
+    }
+  }
+  const nanet = asks.slice(0, 3);
   // (a word alone only when it says something by itself: three letters or more, not a common word of the law (요건 · 선거 ·
   // 남용) nor a common word of any title (위원회 · 독립성 · 방안: GENERIC) — asked alone, those bring papers on anything that
   // has them; a word with other names (선관위, 과잉금지원칙) is a notion of its own)
-  const alone = byLen.filter((i) => raw[i].length >= 3 && !generic(raw[i]));
-  for (const i of alone) for (const f of forms[i]) push([f]);
-  // (a word alone, the longest first: asked of 국회도서관 only when the others bring too few — a second round, two at most)
-  const singles = alone.map((i) => raw[i]).slice(0, 2);
-  return { nanet: pairs.slice(0, 3), singles, idx: asks.slice(0, 12) };
+  const singles = [];
+  for (const i of byLen) {
+    if (raw[i].length < 3 || generic(raw[i])) continue;
+    if (singles.length < 2) singles.push(raw[i]);
+    if (asks.length < limit) for (const f of variants(i)) {
+      push([f]);
+      if (asks.length === limit) break;
+    }
+    if (singles.length === 2 && asks.length === limit) break;
+  }
+  return { nanet, singles, idx: asks };
 }
 const rx = (s) => !!(s && s.opts && s.opts.relax);
 // 을/를, 이/가 … by the word's last letter

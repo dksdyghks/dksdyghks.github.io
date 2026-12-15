@@ -15,7 +15,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   const url = file => new URL(dir+'/'+file+'.js',import.meta.url);
   const source = file => readFileSync(url(file),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'');
   const naming = await import(url('naming'));
-  const loadPapers = Function('api','naming',source('papers')+';return {search,researcher,norm,clean,tidyTitle,mainTitle,koFirst}');
+  const loadPapers = Function('api','naming',source('papers')+';return {search,researcher,norm,clean,tidyTitle,mainTitle,koFirst,journalConflict}');
   const loadWorks = Function('papers','naming','kciq',source('pfind')+';return researcherWorks');
   function fixture(catalog,index) {
     const api = {async nanet(op,p) {

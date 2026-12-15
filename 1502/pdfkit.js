@@ -34,12 +34,29 @@ export async function openUrl(url, headers) {
   return pdfjs.getDocument({ ...OPTS(), url, httpHeaders: headers, withCredentials: false, rangeChunkSize: 262144, disableAutoFetch: false }).promise;
 }
 
+// Column fitting, heading detection, search and selection can request the
+// same page at once. Share the PDF.js read, not a caller's mutable geometry.
+// Keep only modest opening samples. A weak page key cannot mix two editions
+// with the same fingerprint or keep a closed document alive.
+const textReads = new WeakMap();
+function pageTextContent(pg, n) {
+  const pending = textReads.get(pg);
+  if (pending) return pending;
+  const read = pg.getTextContent().then(tc => {
+    if (n >= 8 || !tc.items.length || tc.items.length > 640 ||
+        tc.items.reduce((sum, it) => sum + (it.str?.length || 0), 0) > 24000) textReads.delete(pg);
+    return tc;
+  }, error => { textReads.delete(pg); throw error; });
+  textReads.set(pg, read);
+  return read;
+}
+
 // A page's text items in the shape analyze.js expects
 export async function pageItems(doc, n, page) {
   const pdfjs = await lib();
   const pg = page || await doc.getPage(n + 1);
   const vp = pg.getViewport({ scale: 1 });
-  const tc = await pg.getTextContent();
+  const tc = await pageTextContent(pg, n);
   const items = [];
   for (const it of tc.items) {
     if (!('str' in it)) continue;

@@ -766,13 +766,18 @@ export function outline(pages, stats) {
 }
 
 // ---------------------------------------------------------------- page text
-function joinLines(lines) {
+// Keep lookup text and the PDF positions used to paint its hits in lockstep.
+// A line-final hyphen in a DOI or URL is part of the source identifier.
+const SEARCH_GAP = /[\u00ad\u200b\u2060]/g;
+function joinLines(lines, dropped) {
   let out = '';
   for (let i = 0; i < lines.length; i++) {
     const t = lines[i].text;
     if (!out) { out = t; continue; }
     if (/[A-Za-z]-$/.test(out) && /^[A-Za-z0-9]/.test(t)) {
-      out = /^[a-z]/.test(t) && !KEEP_HYPHEN.test(out) ? out.slice(0, -1) + t : out + t;
+      const drop = /^[a-z]/.test(t) && !KEEP_HYPHEN.test(out) && !COPY_ID.test(out);
+      if (drop && dropped) dropped.add(i - 1);
+      out = drop ? out.slice(0, -1) + t : out + t;
       continue;
     }
     out += ' ' + t;
@@ -810,7 +815,7 @@ export function pageText(page, stats) {
         if (cur.length) noteParts.push(joinLines(cur));
       }
     }
-    return parts.join('\n') + (noteParts.length ? '\n\n' + noteParts.join('\n') : '');
+    return (parts.join('\n') + (noteParts.length ? '\n\n' + noteParts.join('\n') : '')).replace(SEARCH_GAP, '');
   } catch (e) {
     return '';
   }
@@ -827,15 +832,26 @@ export function pageTextParts(page, stats) {
     const push = (to, lines) => {
       let para = [];
       const flush = () => {
+        const dropped = new Set();
+        if (para.length > 1 && para.some(L => /[A-Za-z]-$/.test(L.text))) joinLines(para, dropped);
         para.forEach((L, i) => {
           const segs = L.items.filter((it) => it.s.trim()).map((it) => [it.k, 0, it.s.length]);
-          const next = para[i + 1];
           // (joinLines: 'consti-' + 'tution' → 'constitution' — the hyphen at the end of this line dropped)
-          if (next && segs.length && /[A-Za-z]-$/.test(L.text) && /^[a-z]/.test(next.text) && !KEEP_HYPHEN.test(L.text)) {
+          if (dropped.has(i) && segs.length) {
             const last = segs[segs.length - 1], s = page.items[last[0]].s, j = s.trimEnd().length - 1;
             if (s[j] === '-') { segs.pop(); if (j > 0) segs.push([last[0], 0, j]); if (j + 1 < s.length) segs.push([last[0], j + 1, s.length]); }
           }
-          to.push(...segs);
+          // Ignore discretionary breaks without changing any UTF-16 offsets.
+          for (const [k, a, b] of segs) {
+            const s = page.items[k].s;
+            let from = a, gap;
+            SEARCH_GAP.lastIndex = a;
+            while ((gap = SEARCH_GAP.exec(s)) && gap.index < b) {
+              if (gap.index > from) to.push([k, from, gap.index]);
+              from = gap.index + 1;
+            }
+            if (from < b) to.push([k, from, b]);
+          }
         });
         para = [];
       };
