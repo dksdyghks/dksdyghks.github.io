@@ -113,12 +113,36 @@ function scholarTitle(title) {
   return (pair ? [pair[1], pair[2]] : [original]).filter(Boolean).map(s => '"' + s + '"').join(' ');
 }
 
+// Catalogue DOI fields can be labels or resolver URLs. Unlike a footnote,
+// terminal punctuation in a bare field can be part of the registered name.
+function catalogueDoi(value) {
+  let id = String(value || '').trim();
+  if (!id || id.length > 1024) return '';
+  for (let i = 0; i < 3; i++) {
+    id = id.replace(/^doi(?:\s*[:：]\s*|\s+)/i, '');
+    const end = ({'(':')','[':']','<':'>','【':'】'})[id[0]];
+    if (!end) break;
+    const wrap = id.replace(/[.,;。，]+$/, '');
+    if (!wrap.endsWith(end)) return '';
+    id = wrap.slice(1, -1).trim();
+  }
+  const url = /^(?:https?:\/\/)?(?:dx\.)?doi\.org\/([^?#]*)/i.exec(id);
+  if (!url && /[?#]/.test(id)) return '';
+  // Preserve existing escapes when a catalogue supplies just the URL path.
+  if (url || /%[0-9a-f]{2}/i.test(id)) {
+    try { id = decodeURIComponent(url ? url[1] : id); } catch { return ''; }
+  }
+  if (!/^10\.\d{4,9}\/[^\s\\\x00-\x1f\x7f]+$/.test(id) || /[\uD800-\uDFFF]/u.test(id) ||
+      /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)|[;,，、]10\.\d{4,9}\/|https?:\/\//i.test(id)) return '';
+  return 'https://doi.org/' + id.split('/').map(encodeURIComponent).join('/');
+}
+
 // the same paper looked up elsewhere (each opens in a new tab)
 export function elsewhere(p) {
-  const t = mainTitle(p.title), query = scholarTitle(p.title);
+  const t = mainTitle(p.title), query = scholarTitle(p.title), doi = catalogueDoi(p.doi);
   return [
     p.page && ['국회전자도서관', p.page],
-    p.doi && ['DOI', 'https://doi.org/' + p.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, '')],
+    doi && ['DOI', doi],
     query && ['구글 학술검색 · PDF 찾기', 'https://scholar.google.com/scholar?hl=ko&q=' + encodeURIComponent(query)],
     ['RISS', 'https://www.riss.kr/search/Search.do?isDetailSearch=N&searchGubun=true&viewYn=OP&query=' + encodeURIComponent(t)],
   ].filter(Boolean);

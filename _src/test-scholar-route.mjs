@@ -36,3 +36,27 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(new URL(rows[3][1]).searchParams.get('query'), p.title);
   });
 }
+
+for (const dir of ['site/shelf', '../1502', '../0608']) {
+  const { elsewhere } = await import(new URL(dir + '/papers.js', import.meta.url));
+  const links = doi => elsewhere({title:'행정법 연구', doi});
+  const resolver = doi => links(doi).find(([label]) => label === 'DOI')?.[1];
+
+  test(dir + ' catalogue DOI links retain case and punctuation without resolver parameters', () => {
+    const id = '10.18018/HYLR.2015.32.1.233';
+    for (const value of [id, 'doi: '+id, 'DOI：'+id, '(https://doi.org/'+id+').', 'doi.org/'+id,
+      'http://dx.doi.org/'+id.replace('/', '%2F')+'?ref=catalogue#page']) {
+      assert.equal(resolver(value), 'https://doi.org/'+id);
+    }
+    assert.equal(resolver('10.1234/A%23B'), 'https://doi.org/10.1234/A%23B');
+    assert.equal(resolver('10.1234/Law(2).'), 'https://doi.org/10.1234/Law(2).');
+    assert.equal(resolver('https://doi.org/10.1234/A%23B%3Fx?x=1'), 'https://doi.org/10.1234/A%23B%3Fx');
+  });
+  test(dir + ' ambiguous catalogue identifiers leave the other lookup routes intact', () => {
+    for (const doi of ['N/A', '10.1234/', '10.1234/../b', '10.1234/a/%2e%2e/b',
+      '10.1234/A?x', '10.1234/a#frag', '10.1234/a;10.1234/b', '10.1234/a 10.1234/b',
+      'https://doi.org.invalid/10.1234/A', 'https://doi.org/10.1234/%xx', 'https://doi.org/10.1234/%2e%2e/b']) {
+      assert.deepEqual(links(doi), links(''), doi);
+    }
+  });
+}
