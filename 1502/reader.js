@@ -541,7 +541,9 @@ export class Reader {
     const bt = v.t - room < cut.t - 1 ? Math.max(0, v.t - room) : null, bb = v.b + room > cut.b + 1 ? Math.min(p.h, v.b + room) : null;   // (a point over: the paper's own rounding)
     if (bt == null && bb == null) return;
     p.bt = bt; p.bb = bb;
-    if (this.fitOn()) this.keepPlace(() => this.layout());
+    if (!this.fitOn()) return;
+    if (this.press || this.drag || this.two) this.fitPending = true;
+    else this.keepPlace(() => this.layout());
   }
   // 여백 맞춤 turned on or off: kept for the next paper too, and the pages fitted again, once, where the reader is. A paper
   // with no sure column (a scan, an odd layout) says so and stays whole; the choice kept as it was, the box left unticked.
@@ -585,11 +587,17 @@ export class Reader {
   pad() { return this.scroller.clientWidth > 700 ? 28 : this.fitOn() ? FIT_GUTTER : 10; }
   refreshFit() {
     clearTimeout(this.pairTimer);
+    if (this.dead || !this.scale) return;
+    if (this.press || this.drag || this.two || !this.scroller.clientWidth) { this.fitPending = true; return; }
     this.fitPending = false;
-    if (this.dead || !this.scale || !this.scroller.clientWidth) return;
-    if (this.press || this.drag || this.two) { this.fitPending = true; return; }
     this.lastW = this.scroller.clientWidth;
-    this.keepPlace(() => this.relayout());
+    this.keepPlace(() => {
+      if (this.pendingSizes) {
+        for (const [p, size] of this.pendingSizes) if (!p.sized) Object.assign(p, size);
+        this.pendingSizes = null;
+      }
+      this.relayout();
+    });
     this.update();
   }
   // A missed lift can leave a gesture open indefinitely. Wait for its actual
@@ -716,9 +724,9 @@ export class Reader {
   async ensureSize(p) {
     if (p.sized) return;
     p.pdfPage = p.pdfPage || await this.doc.getPage(p.n + 1);
+    if (this.dead || p.sized) return;
     const vp = p.pdfPage.getViewport({ scale: 1 });
-    p.sized = true;
-    if (Math.abs(vp.width - p.w) > 0.5 || Math.abs(vp.height - p.h) > 0.5) this.keepPlace(() => { p.w = vp.width; p.h = vp.height; this.relayout(); });
+    this.applySizes([[p, vp.width, vp.height]]);
   }
   // Every page's own size, asked for as soon as the paper is open (a cover is often larger than the pages after it), so the
   // column is laid out once and does not move under the reader's eyes later.
@@ -735,11 +743,27 @@ export class Reader {
       }
     } catch (e) { /* the pages are sized as they are reached */ }
     if (this.dead || !sizes.length) return;
-    const moved = sizes.filter(([p, w, h]) => !p.sized && (Math.abs(w - p.w) > 0.5 || Math.abs(h - p.h) > 0.5));
-    const apply = () => { for (const [p, w, h] of sizes) { if (p.sized) continue; p.w = w; p.h = h; p.sized = true; } };
-    if (!moved.length) { apply(); return; }
-    this.keepPlace(() => { apply(); this.relayout(); });
-    this.update();
+    if (this.applySizes(sizes)) this.update();
+  }
+  // A wider page found by either PDF.js path can shrink the page under the pen.
+  // Park only changed sizes; ordinary pages stay paintable during the gesture.
+  applySizes(sizes) {
+    const moved = [];
+    for (const [p, w, h] of sizes) {
+      if (p.sized || this.pendingSizes?.has(p)) continue;
+      if (Math.abs(w - p.w) <= 0.5 && Math.abs(h - p.h) <= 0.5) {
+        p.w = w; p.h = h; p.sized = true;
+      } else if (this.press || this.drag || this.two) {
+        (this.pendingSizes ??= new Map()).set(p, { w, h, sized:true });
+        this.fitPending = true;
+      } else moved.push([p, w, h]);
+    }
+    if (!moved.length) return false;
+    this.keepPlace(() => {
+      for (const [p, w, h] of moved) { p.w = w; p.h = h; p.sized = true; }
+      this.relayout();
+    });
+    return true;
   }
   // a change of layout that leaves the reader where they were: the same spot of the same page stays at the top of the screen
   keepPlace(fn) {
@@ -898,6 +922,7 @@ export class Reader {
     let best = null, bd = Infinity;
     for (let i = lo; i <= hi; i++) {
       const p = this.pages[i];
+      if (this.pendingSizes?.has(p)) continue;   // draw only at the corrected size, without spinning the pump
       if (p.cScale === this.scale || (p.failed === this.scale && Date.now() - p.failedAt < 4000)) continue;   // a failure is tried again after a pause
       if (p.busy) { if (p.ptask) { try { p.ptask.cancel(); } catch (e) { /* ignore */ } } continue; }   // its small picture is being made: stopped, and the page drawn after
       const d = i >= a && i <= b ? Math.abs(p.top + p.ch / 2 - mid) : 1e7 + Math.abs(p.top + p.ch / 2 - mid);
@@ -949,7 +974,7 @@ export class Reader {
       const generation = p.paintGeneration || 0;
       const live = () => !this.dead && (p.paintGeneration || 0) === generation;
       await this.ensureSize(p);
-      if (!live()) return;
+      if (!live() || this.pendingSizes?.has(p)) return;
       const scale = this.scale, sc = scale * (p.k || 1);   // (p.k: a page of another size under 여백 맞춤, drawn smaller)
       p.pdfPage = p.pdfPage || await this.doc.getPage(p.n + 1);
       if (!live()) return;
@@ -2454,7 +2479,7 @@ export class Reader {
       }
       if (!this.pages.length || !this.scale) return;
       const w = s.clientWidth;
-      if (w !== this.lastW && w > 0) { this.refreshFit(); return; }
+      if (w > 0 && (w !== this.lastW || this.fitPending)) { this.refreshFit(); return; }
       this.update();
     });
     this.ro.observe(s);
@@ -3288,17 +3313,38 @@ export class Reader {
     const passage=this.passage(mark.text,mark.p);
     const where=this.citationPage(mark.p).where;
     const n=this.$('.rd-note');
-    this.noteView={kind:'mark'};
+    // Pair only a deliberately opened primary mark. A nearby mark, cursor
+    // position or a previous comparison is never evidence of that choice.
+    const main=this.peer, selected=main?.openMark;
+    const present=(rd,m)=>!rd.dead && rd.allMarks.includes(m) && !m.del &&
+      Number.isInteger(m.p) && rd.pages[m.p] && typeof m.text==='string' && m.text.trim();
+    const current=()=>selected && main===this.peer && main.peer===this &&
+      main.markPair===this.pairKey && main.popKind==='mark' && main.openMark===selected && !main.$('.rd-pop').hidden &&
+      present(main,selected) && present(this,mark);
+    const first=current() ? main.passage(selected.text,selected.p,selected.p,'서지 미확인') : null;
+    const quote=p=>p.text+'\n— '+p.source;
+    const pair=first ? '[본문] '+quote(first)+'\n\n[비교] '+quote(passage) : '';
+    const pages=pair && [selected.p,mark.p];
+    const view=this.noteView={kind:'mark'};
     this.noteFrom={x:this.root.clientWidth/2,y:this.root.clientHeight/2}; this.noteSide=null; this.noteTrail=[];
     n.classList.add('case','foot-view');
     n.innerHTML=`<div class="note-h"><b></b><button class="ib" data-act="x" type="button" aria-label="닫기">${ICON.close}</button></div>
-      <div class="note-t"></div><button type="button" class="note-return" data-act="copy">인용 문장과 출처 복사</button>`;
+      <div class="note-t"></div><button type="button" class="note-return" data-act="copy">${pair?'비교 논문만 복사':'인용 문장과 출처 복사'}</button>
+      ${pair?'<button type="button" class="note-return" data-act="pair">두 근거 함께 복사</button>':''}`;
     n.querySelector('.note-h b').textContent='저장된 표시 · '+where;
-    n.querySelector('.note-t').textContent=passage.text+'\n\n'+passage.source;
+    n.querySelector('.note-t').textContent=pair || passage.text+'\n\n'+passage.source;
     n.onclick=e=>{
       const act=e.target.closest('[data-act]')?.dataset.act;
       if (act==='x') this.hideNote(true);
-      else if (act==='copy') this.copy(passage.text+'\n— '+passage.source,passage.printed?'출처 포함':'출처 포함 · PDF 기준 쪽수');
+      else if (act==='copy') this.copy(quote(passage),passage.printed?'출처 포함':'출처 포함 · PDF 기준 쪽수');
+      else if (act==='pair' && pair && this.noteView===view) {
+        if (!current() || selected.p!==pages[0] || mark.p!==pages[1] || selected.text.trim()!==first.text || mark.text.trim()!==passage.text) {
+          this.hideNote(true);
+          this.o.toast?.('표시가 바뀌었습니다. 두 문장을 다시 선택해 주세요.');
+          return;
+        }
+        this.copy(pair,first.printed && passage.printed?'두 근거와 출처':'두 근거와 출처 · PDF 기준 쪽수 포함');
+      }
     };
     this.notePlace();
     return true;
@@ -3320,7 +3366,18 @@ export class Reader {
       p.tc ||= r.textContent;
       p.pdfPage ||= r.pdfPage;
     }
+    const before=this.footRequest;
     this.footTap(p,fx,fy,x,y,type);
+    // Numeric references keep priority. Only open an unambiguous hit on
+    // this page, never a neighbouring mark or an excluded annotation.
+    if (this.footRequest!==before || type==='pen' || !this.refMarkList?.length) return;
+    const hits=(this.byPage?.get(p.n)||[]).filter(m=>m.rects?.some(([x,y,w,h])=>
+      fx>=x && fx<=x+w && fy>=y && fy<=y+h));
+    if (hits.length!==1) return;
+    const i=this.refMarkList.indexOf(hits[0]);
+    if (i<0 || !this.referenceMark(hits[0])) return;
+    this.refMarkAnchor={i,top:this.scroller.scrollTop,scale:this.scale};
+    this.refMarkPaint();
   }
   cancelFoot() {
     this.footRequest = null;
@@ -3573,6 +3630,8 @@ export class Reader {
   }
 
   markPop(m, x, y, colours = false) {
+    this.openMark = colours ? null : m;
+    this.markPair = this.peer && !colours ? (this.peer.pairKey ||= Symbol()) : null;
     const pop = this.$('.rd-pop');
     const list = m.kind === 'ul' ? UL : HL;
     const names = m.kind === 'ul' ? UL_NAMES : HL_NAMES;
@@ -4094,7 +4153,7 @@ export class Reader {
     pop.classList.remove('in'); void pop.offsetWidth; pop.classList.add('in');
     this.hideNote();
   }
-  hidePop() { const pop = this.$('.rd-pop'); if (pop) { pop.hidden = true; pop.classList.remove('slim', 'in', 'below'); } this.popKind = null; this.hideNote(); }
+  hidePop() { const pop = this.$('.rd-pop'); if (pop) { pop.hidden = true; pop.classList.remove('slim', 'in', 'below'); } this.popKind = null; this.openMark = null; this.markPair = null; this.hideNote(); }
   // note: what the copied text leaves unsaid, said with it ('판례집 상·하 권은 확인하지 못했습니다')
   // A reading note, not an inferred citation. Unverified pagination stays explicitly PDF-relative.
   citationPage(first, last = first) {
@@ -4105,10 +4164,10 @@ export class Reader {
     const where = (printed ? '' : 'PDF ') + range + '쪽';
     return {where, printed};
   }
-  passage(text, first, last = first) {
+  passage(text, first, last = first, fallback = '') {
     const {where, printed} = this.citationPage(first, last);
     const source = this.o.sourceLine ? this.o.sourceLine() : '';
-    const line = [this.o.title, source, where].filter(Boolean).join(' · ');
+    const line = [this.o.title, source || fallback, where].filter(Boolean).join(' · ');
     return {text:text.trim(), source:line, printed};
   }
   copyQuote(text, first, last = first) {

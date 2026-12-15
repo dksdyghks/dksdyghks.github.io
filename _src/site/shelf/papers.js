@@ -102,14 +102,25 @@ export async function detail(row) {
   return out;
 }
 
+// Only the public catalogue title goes into this manual search. Keep the
+// subtitle (often the case number), but don't require a translated parallel
+// title or an exact author spelling as additional terms.
+function scholarTitle(title) {
+  const text = clean(title).replace(/"/g, '').replace(/\s+/g, ' ').trim();
+  const parallel = /^([^=]*[가-힣][^=]*)\s+=\s+[A-Za-z]+\s+[A-Za-z][^가-힣=]*$/.exec(text);
+  const original = parallel ? parallel[1].trim() : text;
+  const pair = /^(.+?)(?:\s+[-―—–]|\s*:\s+)\s*(.+?)\s*[-―—–]?$/.exec(original);
+  return (pair ? [pair[1], pair[2]] : [original]).filter(Boolean).map(s => '"' + s + '"').join(' ');
+}
+
 // the same paper looked up elsewhere (each opens in a new tab)
 export function elsewhere(p) {
-  const t = mainTitle(p.title);
+  const t = mainTitle(p.title), query = scholarTitle(p.title);
   return [
     p.page && ['국회전자도서관', p.page],
     p.doi && ['DOI', 'https://doi.org/' + p.doi.replace(/^https?:\/\/(dx\.)?doi\.org\//i, '')],
+    query && ['구글 학술검색 · PDF 찾기', 'https://scholar.google.com/scholar?hl=ko&q=' + encodeURIComponent(query)],
     ['RISS', 'https://www.riss.kr/search/Search.do?isDetailSearch=N&searchGubun=true&viewYn=OP&query=' + encodeURIComponent(t)],
-    ['구글 학술검색', 'https://scholar.google.com/scholar?q=' + encodeURIComponent('"' + t + '"' + (p.authors[0] ? ' ' + p.authors[0] : ''))],
   ].filter(Boolean);
 }
 // the query is a person: some paper found by it was written by someone of exactly that name (선거 never is; 임지봉 is)
