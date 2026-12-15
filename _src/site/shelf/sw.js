@@ -100,11 +100,23 @@ async function installDirectory(app, url) {
   }
 }
 
+// Only check the two app launch routes. A captive portal, the other room's
+// HTML and a response cut off after the headers must not replace the shell.
+function isShell(html) {
+  const number = /^\/(\d+)\/$/.exec(new URL(ROOT).pathname)?.[1];
+  const titleRoom = /<title>[^<]*연구실\s*(\d+)호/.exec(html)?.[1];
+  const version = /<html\b[^>]*\bdata-v="([\w-]+)"/.exec(html)?.[1];
+  const entry = /<script\b[^>]*\bsrc="app\.js\?v=([\w-]+)"/.exec(html)?.[1];
+  return (!number || !titleRoom || Number(titleRoom) === Number(number)) &&
+    version && version === entry && /<\/html>\s*$/i.test(html);
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const page = await fetch(ROOT, { cache: 'no-store' });
-    if (!page.ok) throw new Error('page ' + page.status);
+    if (page.status !== 200) throw new Error('page ' + page.status);
     const html = await page.clone().text();
+    if (!isShell(html)) throw new Error('incomplete launch page');
     // (a page of another version — a deploy landed meanwhile — is not saved as this one's: the next registration does it)
     const appVer = (html.match(/data-v="([a-z0-9]+)"/i) || [])[1];
     const release = (html.match(/data-reader-v="([a-z0-9]+)"/i) || [])[1] || appVer;
@@ -179,12 +191,47 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('shelf-app-') && k !== APP) await caches.delete(k);
+    // Keep at most one complete prior release while a tab may still lazy-load
+    // its exact module URLs. A failed installation has no page at ROOT.
+    const tabs = await self.clients.matchAll?.({type:'window',includeUncontrolled:true}).catch(()=>[]);
+    let preserve = tabs?.some(tab => tab.url.startsWith(ROOT));
+    for (const k of (await caches.keys()).reverse()) {
+      if (!k.startsWith('shelf-app-') || k === APP) continue;
+      if (preserve && await caches.match(ROOT,{cacheName:k})) { preserve=false; continue; }
+      await caches.delete(k);
+    }
     await self.clients.claim();
   })());
 });
 
 function timeout(ms) { return new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms)); }
+
+async function launch(req) {
+  const ordinary = req.cache !== 'reload' && req.cache !== 'no-cache';
+  const installed = () => caches.match(ROOT,{cacheName:APP}).catch(()=>null);
+  if (ordinary && self.navigator?.onLine === false) {
+    const copy = await installed();
+    if (copy) return copy;
+  }
+  // Bound the body read as well as the wait for headers. Only shorten
+  // the wait if this installation has its own complete offline page.
+  const network = fetch(req,{cache:'no-cache'}).then(async r=>{
+    if (r.status !== 200 || !isShell(await r.clone().text())) throw new Error('invalid launch');
+    return r;
+  });
+  const pending = Promise.race([network,timeout(WAIT)]);
+  try {
+    if (ordinary) {
+      const ready = await Promise.race([pending, timeout(1250).catch(()=>null)]);
+      if (ready) return ready;
+      const copy = await installed();
+      if (copy) return copy;
+    }
+    return await pending;
+  } catch {
+    return (await installed()) || Response.error();
+  }
+}
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -235,21 +282,26 @@ self.addEventListener('fetch', (event) => {
   // the page fetched afresh by index.html's 다시 불러오기 goes to the network only (a saved copy would pass for an answer)
   const pageURL = url.origin + url.pathname;
   if (req.cache === 'reload' && req.mode !== 'navigate' && (pageURL === ROOT || pageURL === ROOT + 'index.html')) return;
+  if (req.mode === 'navigate' && (pageURL === ROOT || pageURL === ROOT+'index.html')) {
+    event.respondWith(launch(req));
+    return;
+  }
   const v = req.mode !== 'navigate' && url.searchParams.get('v');
   if (v) {   // one version's file: that version's copy, else the network (a ?v= address never changes, so no timeout race)
     event.respondWith((async () => {
-      const own = 'shelf-app-' + v;
-      if (await caches.has(own)) { const hit = await (await caches.open(own)).match(req.url); if (hit) return hit; }
-      if (v !== VER) {
-        const sharedHit = await (await caches.open(APP)).match(req.url);
-        if (sharedHit) return sharedHit;
+      const hit = await caches.match(req.url,{cacheName:APP}).catch(()=>null);
+      if (hit) return hit;
+      if (v !== VER && /\.(?:js|css)$/.test(url.pathname)) {
+        for (const k of await caches.keys()) if (k !== APP && k.startsWith('shelf-app-')) {
+          const older = await caches.match(req.url,{cacheName:k});
+          if (older) return older;
+        }
       }
       try {
         const r = await fetch(req);
         if (r.ok && v === VER && (!url.pathname.endsWith('.js') || validScript(r))) { const c = r.clone(); caches.open(APP).then((a) => a.put(req.url, c)).catch(() => {}); }
         return r;
       } catch (e) {
-        for (const k of await caches.keys()) if (k.startsWith('shelf-app-')) { const h = await (await caches.open(k)).match(req.url); if (h) return h; }   // the same address only
         return Response.error();
       }
     })());
@@ -264,13 +316,6 @@ self.addEventListener('fetch', (event) => {
       const saved = await caches.match(key, { cacheName: APP }).catch(() => null);
       if (saved?.status === 200) return saved;
     }
-    // Only a normal offline launch may skip the network. A stale offline
-    // signal must not block an explicit refresh or recovery after cache eviction.
-    if (isPage && (pageURL === ROOT || pageURL === ROOT + 'index.html') &&
-        self.navigator?.onLine === false && req.cache !== 'reload' && req.cache !== 'no-cache') {
-      const saved = await caches.match(ROOT, { cacheName: APP }).catch(() => null);
-      if (saved) return saved;
-    }
     try {
       const r = await Promise.race([fetch(req, { cache: 'no-cache' }), timeout(WAIT)]);
       if (r.ok || r.status === 304) return r;
@@ -281,7 +326,6 @@ self.addEventListener('fetch', (event) => {
         const hit = (await app.match(key)) || (await app.match(key, { ignoreSearch: true }));
         if (hit) return hit;
       }
-      for (const k of await caches.keys()) if (k.startsWith('shelf-app-')) { const h = await (await caches.open(k)).match(key, { ignoreSearch: true }); if (h) return h; }
       return Response.error();
     }
   })());

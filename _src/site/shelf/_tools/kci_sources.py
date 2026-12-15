@@ -10,6 +10,7 @@ import re
 import time
 import unicodedata
 from urllib import parse, request, robotparser
+from urllib.error import HTTPError
 
 KOAJ = {'토지공법연구':'toji', '법이론실무연구':'kltp', '동아법학':'dongalaw'}
 JAMS = {'헌법학연구':('k-cla','한국헌법학회'), '형사법연구':('kcla','한국형사법학회'),
@@ -73,11 +74,15 @@ def public_getter():
 def normal(s):
     return re.sub(r'[\W_]+','',unicodedata.normalize('NFKC',s)).lower()
 
+def visible_markup(html):
+    return re.sub(r'<!--.*?-->|<(script|style|template)\b[^>]*>.*?</\1\s*>','',html,flags=re.I|re.S)
+
 def match_jams(row, html):
     # Public result links identify the edition as well as the article.
     site = jams_source(row)
     if not site or not row.get('a') or not row.get('fp') or not row.get('y'):
         return
+    html = visible_markup(html)
     parts = re.split(r"""fncGoList\(\s*['"](INS\d{9})['"]\s*,\s*['"](SJ\d{10})['"]\s*,\s*['"](SER\d{9})['"]\s*,\s*['"](\d{1,3})['"]\s*\)""",unescape(html))
     hits=set()
     for i in range(1,len(parts),5):
@@ -88,10 +93,17 @@ def match_jams(row, html):
         if not label or normal(label)!=normal(row['t']):
             continue
         text = ' '.join(re.sub(r'<[^>]*>',' ',meta[:7000]).split())
-        if not re.search(r'(?<!\w)'+re.escape(row['a'][0])+r'(?!\w)',text) or row['j'] not in text:
-            continue
-        if not re.search(r'\b'+re.escape(str(row['y']))+r'[.\s]',text): continue
-        if not re.search(r'pp?\.\s*'+re.escape(str(row['fp']))+r'\s*[~–-]',text): continue
+        if not re.search(r'(?<!\w)'+re.escape(row['a'][0])+r'(?!\w)',text): continue
+        if not re.search(r'(?<!\w)'+re.escape(row['j'])+r'(?=제?\d|\W|$)',text): continue
+        year=re.escape(str(row['y']))
+        if not re.search(r'\b'+year+r'(?=[.\s년/-]|$)',text): continue
+        # A journal may repeat the same title and author. Reject explicit
+        # edition conflicts even if volume and opening page happen to match.
+        months=re.findall(r'\b'+year+r'\s*[./년-]\s*(\d{1,2})(?!\d)',text)
+        if row.get('m') and months and str(row['m']).lstrip('0') not in {v.lstrip('0') for v in months}: continue
+        pages=re.findall(r'\bpp?\.\s*(\d+)\s*[~–—-]\s*(\d+)',text,re.I)
+        if not any(first==str(row['fp']) and (not row.get('lp') or last==str(row['lp']))
+                   for first,last in pages): continue
         if any(row.get(k) and not re.search(r'(?<!\d)'+re.escape(str(row[k]))+r'\s*'+unit,text)
                for k,unit in [('v','권'),('i','호')]): continue
         hits.add((site,ins,art,journal,count,''))
@@ -117,15 +129,21 @@ def file_label(row, record, get):
         return ''
     fields=parse.urlencode(dict(soceId=ins,artiId=art,sereId=journal,submCnt=count))
     html=get('https://'+site+'.jams.or.kr/po/volisse/sjPubsArtiPopView.kci?'+fields,480000).decode('utf-8','replace')
+    html=visible_markup(html)
     title=normal(row['t'])
-    if not title or title not in normal(unescape(re.sub(r'<[^>]*>',' ',html))): return ''
+    if not title or title not in normal(plain(html)): return ''
+    formats=set()
     for link in re.findall(r'<a\b[^>]*fncFileIframe[^>]*>(.*?)</a>',html,re.S|re.I):
-        label=unescape(re.sub(r'<[^>]*>',' ',link))
-        m=re.search(r'KCI_FI(\d{9})',label)
-        if m and 'ART'+m[1]!=row['id']: continue
-        if re.search(r'\.pdf\b',label,re.I): return 'pdf'
-        if re.search(r'\.hwpx?\b',label,re.I): return 'hwp'
-    return ''
+        label=plain(link)
+        # An explicit preview, a double extension or a different KCI file
+        # number cannot establish an article download. Keep the source page.
+        if any(word in normal(label) for word in ('미리보기','preview','초록','요약본')): continue
+        identifiers=re.findall(r'KCI_FI(\d*)',label,re.I)
+        if any('ART'+v!=row['id'] for v in identifiers): continue
+        ext=re.search(r'\.(pdf|hwpx?)(?=\s|$|\(|\[)',label,re.I)
+        if ext and not label[ext.end():].lstrip().startswith('.'):
+            formats.add('pdf' if ext[1].lower()=='pdf' else 'hwp')
+    return 'pdf' if 'pdf' in formats else 'hwp' if 'hwp' in formats else ''
 
 # Public tables of contents. Inspect one outstanding issue at a time. Pass only
 # numeric issue coordinates to fixed hosts, never a reader's search or document.
@@ -525,6 +543,15 @@ def refresh(src, docs, get=None, today=None):
             art=r['id']
             try:
                 result=lookup(r,get)
+            except HTTPError as error:
+                # A missing article on a public journal is not a host outage.
+                # Keep the per-journal cap and the normal retry interval.
+                if j in KOAJ and error.code in (404,410):
+                    attempted[art]=str(day)
+                    continue
+                failures+=1
+                attempted[art]=str(day-datetime.timedelta(days=6))
+                break
             except Exception:
                 failures+=1
                 # Recheck the failed entry tomorrow, after untouched rows.
