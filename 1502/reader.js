@@ -917,7 +917,7 @@ export class Reader {
     this.retFit();
     // A pan within the same painted pages never needs a walk through a long
     // judgment. Still track page numbers, return position and sharp crops.
-    const visible = this.inView(), [a,b] = visible, last = this.visibleRange;
+    const visible = this.paintWindow(), [a,b] = visible, last = this.visibleRange;
     if (scrolling && !this.drag && !this.sel && last && last[0] === a && last[1] === b &&
         last[2] === this.scrollDir && this.pages.slice(a,b+1).every(p => p.canvas && p.cScale === this.scale)) {
       this.updateInd();
@@ -978,10 +978,21 @@ export class Reader {
     const s = this.scroller;
     return [this.pageAtY(Math.max(0, s.scrollTop - 10)), this.pageAtY(s.scrollTop + s.clientHeight + 10)];
   }
+  // Give the next page a head start only during continuous comparison
+  // scrolling. Keep selection, sharp crops and reading positions tied to
+  // the actual viewport and drop the head start as soon as scrolling ends.
+  paintWindow() {
+    const range = this.inView(), s = this.scroller;
+    if (!this.peer || !this.approach || this.zoom < 1.75 || this.drag || this.press || this.two) return range;
+    const ahead = s.clientHeight * .85;
+    if (this.approach > 0) range[1] = this.pageAtY(s.scrollTop + s.clientHeight + ahead);
+    else range[0] = this.pageAtY(Math.max(0, s.scrollTop - ahead));
+    return range;
+  }
   // pages are drawn one at a time, the one in the middle of the screen first, then its neighbours (one before, one after):
   // a page scrolled to is never kept waiting behind pages already scrolled past
   nextToRender() {
-    const [a, b] = this.inView(), [lo, hi] = this.keepRange([a,b]), s = this.scroller, mid = s.scrollTop + s.clientHeight / 2;
+    const [a, b] = this.paintWindow(), [lo, hi] = this.keepRange([a,b]), s = this.scroller, mid = s.scrollTop + s.clientHeight / 2;
     let best = null, bd = Infinity;
     for (let i = lo; i <= hi; i++) {
       const p = this.pages[i];
@@ -2616,9 +2627,19 @@ export class Reader {
     s.addEventListener('scroll', () => {
       if (this.paneSize?.w === s.clientWidth) this.paneSize.left = s.scrollLeft;
       this.lastScroll = Date.now();
+      const step = s.scrollTop - this.lastTop;
+      this.approach = this.peer && this.zoom >= 1.75 && Math.abs(step) <= s.clientHeight * .5 ? step : 0;
       if (s.scrollTop !== this.lastTop) { this.scrollDir = s.scrollTop < (this.lastTop || 0) ? -1 : 1; this.lastTop = s.scrollTop; }
       this.root.classList.add('scrolling');
-      clearTimeout(this.fadeT); this.fadeT = setTimeout(() => { this.root.classList.remove('scrolling'); this.markHere(); }, 650);
+      clearTimeout(this.fadeT);
+      this.fadeT = setTimeout(() => {
+        this.root.classList.remove('scrolling');
+        this.markHere();
+        if (this.approach) {
+          this.approach = 0;
+          if (this.peer && !this.dead) this.update();
+        }
+      }, 650);
       if (this.resting || this.peer?.resting) this.stopBackground();
       if (!raf) raf = requestAnimationFrame(() => { raf = 0; this.update(true); });
       if (this.o?.comparison) return;

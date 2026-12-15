@@ -24,6 +24,26 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     return {rd,p,texts,renders,canvases,document};
   }
   const ready=async a=>{for(let n=0;n<25&&!a.length;n++)await Promise.resolve();assert.ok(a.length)};
+  test(dir+' overscan follows comparison scroll without moving the visible range or competing with a gesture',()=>{
+    const {rd}=fixture();
+    Object.assign(rd,{peer:{},zoom:2.5,scroller:{scrollTop:2500,clientHeight:1000},
+      pageAtY:y=>Math.floor(y/2000),approach:80});
+    assert.deepEqual(rd.paintWindow(),[1,2]);
+    assert.deepEqual(rd.inView(),[1,1]);
+    rd.approach=-80;
+    assert.deepEqual(rd.paintWindow(),[0,1]);
+    for (const flag of ['press','drag','two']) {
+      rd[flag]=true;
+      assert.deepEqual(rd.paintWindow(),[1,1]);
+      rd[flag]=false;
+    }
+    rd.approach=0;
+    assert.deepEqual(rd.paintWindow(),[1,1]);
+    rd.approach=80; rd.zoom=1;
+    assert.deepEqual(rd.paintWindow(),[1,1]);
+    rd.zoom=2.5; rd.peer=null;
+    assert.deepEqual(rd.paintWindow(),[1,1]);
+  });
   test(dir+' a slow page request cannot block the next destination or attach stale results',async()=>{
     const {rd,p}=fixture(), gate=deferred(), visits=[];
     Object.assign(p,{pdfPage:null,sized:false,cScale:0});
