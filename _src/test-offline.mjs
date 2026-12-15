@@ -60,9 +60,9 @@ for(const room of ['1502','0608']){
       assert.equal((await sw.open(worker+'?v=cache')).p,room+'/vendor/pdfjs-4.10.38/pdf.worker.min.js');
     }
   });
-  test(room+' downloaded Korean CID papers have UCS2 and UTF16 maps on first offline open',async()=>{
+  test(room+' downloaded Korean CID papers have Unicode, UHC and EUC maps on first offline open',async()=>{
     const sw=setup(release);await sw.install();
-    for(const name of ['UniKS-UCS2-H','UniKS-UTF16-H','Adobe-Korea1-UCS2']){
+    for(const name of ['UniKS-UCS2-H','UniKS-UTF16-H','KSCms-UHC-H','KSC-EUC-H','Adobe-Korea1-UCS2']){
       const path='vendor/pdfjs-4.10.38/cmaps/'+name+'.bcmap';
       const response=await sw.open(base+path);
       assert.deepEqual(Buffer.from(await response.clone().arrayBuffer()),readFileSync(new URL('../'+room+'/'+path,import.meta.url)));

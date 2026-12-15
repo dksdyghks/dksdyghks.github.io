@@ -59,7 +59,11 @@ self.addEventListener('install', (event) => {
     // A downloaded Korean CID paper may be opened offline before PDF.js
     // has ever asked for its encoding or the CID-to-Unicode text mapping.
     // These immutable maps are optional. A slow mirror must not block install.
-    const maps = [['UniKS-UCS2-H', 25783], ['UniKS-UTF16-H', 26327], ['Adobe-Korea1-UCS2', 23293]];
+    const maps = [
+      ['UniKS-UCS2-H', 25783], ['UniKS-UTF16-H', 26327], ['Adobe-Korea1-UCS2', 23293],
+      // Older Korean papers may use UHC or EUC without a ToUnicode table.
+      ['KSCms-UHC-H', 2787], ['KSC-EUC-H', 1848],
+    ];
     const warmMaps = maps.map(async ([name, size]) => {
       const url = new URL('vendor/pdfjs-4.10.38/cmaps/' + name + '.bcmap', ROOT).href;
       const valid = async r => r?.status === 200 && (await r.clone().arrayBuffer()).byteLength === size;
