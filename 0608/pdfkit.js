@@ -120,21 +120,28 @@ export async function picturePages(doc, texts) {
   }
   if (!empty.length) return broken;
   const pdfjs = await lib();
+  // Mixed documents need a second pass. Reuse only successful sample decisions,
+  // never the image data or a failed probe. The map holds at most twelve booleans.
+  const sampled = new Map();
   const pictured = async (i) => {
     let pg = null;
     try { pg = await doc.getPage(i + 1); return imageShare(await pg.getOperatorList(), pdfjs.OPS, pg.view) >= PICTURE; }
-    catch (e) { return false; /* an unreadable page */ } finally { if (pg) pg.cleanup(); }
+    catch (e) { return null; /* an unreadable page */ } finally { if (pg) pg.cleanup(); }
   };
   if (empty.length + broken.length >= doc.numPages * 0.5) {
     const n = Math.min(empty.length, 12), sample = Array.from({ length: n }, (_, k) => empty[Math.floor((k * empty.length) / n)]);
     let pics = 0;
-    for (const i of sample) if (await pictured(i)) pics++;
+    for (const i of sample) {
+      const picture = await pictured(i);
+      if (picture != null) sampled.set(i, picture);
+      if (picture) pics++;
+    }
     // (a paper whose text layer is mostly gone: its pages that kept only punctuation are gone too)
     if (pics >= sample.length * 0.75) return [...empty, ...broken, ...hollow].sort((a, b) => a - b);
     if (!pics) return broken;
   }
   const out = [];
-  for (const i of empty) if (await pictured(i)) out.push(i);
+  for (const i of empty) if (sampled.get(i) ?? await pictured(i)) out.push(i);
   return [...out, ...broken].sort((a, b) => a - b);
 }
 // How much of a page its images cover (0..1, summed over them): the unit square an image is painted into, under the transform
@@ -168,10 +175,10 @@ function hollowText(t) {
   const hollow = (t.match(/‘’|“”|\(\)|「」|『』|<>/g) || []).length + (t.match(/[,.](?=[,.])(?!\.\.)/g) || []).length;
   return hollow * 100 / t.length >= 3;
 }
-// text that is mostly not letters a Korean or English paper uses: a font whose characters map to nothing sensible
+// text that is mostly not letters a Korean, Japanese or English paper uses: a font whose characters map to nothing sensible
 function garbled(t) {
   if (t.length < 40) return false;
-  const ok = (t.match(/[가-힣ㄱ-ㅎA-Za-z0-9\u3400-\u9FFF.,()·:;'"“”‘’\-–—「」『』｢｣<>%/~\[\]①-⑳ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]/g) || []).length;
+  const ok = (t.match(/[가-힣ㄱ-ㅎA-Za-z0-9\u3041-\u3096\u309D-\u309F\u30A1-\u30FA\u30FC-\u30FF\u3400-\u9FFF.,()·:;'"“”‘’\-–—「」『』｢｣<>%/~\[\]①-⑳ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]/g) || []).length;
   return ok / t.length < 0.5;
 }
 

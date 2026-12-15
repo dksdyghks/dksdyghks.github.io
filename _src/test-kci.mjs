@@ -99,8 +99,15 @@ for (const room of ['1502','0608']) {
   });
   test(room+' ignores cross-release rows and retries after a transient mismatch',async()=>{
     let count=0; const {search}=load(u=>u.pathname.endsWith('m0.json')&&!count++);
-    await assert.rejects(search('',{size:1}));
-    assert.ok((await search('',{size:1})).rows[0].t);
+    const recovered=await search('',{size:1});
+    assert.equal(count,2);
+    assert.deepEqual(recovered,await load().search('',{size:1}));
+    assert.deepEqual(await search('',{size:1}),recovered);
+    assert.equal(count,2);
+    let attempts=0;
+    const stuck=load(u=>u.pathname.endsWith('m0.json') && ++attempts);
+    await assert.rejects(stuck.search('',{size:1}),{changed:true});
+    assert.equal(attempts,2);
   });
 }
 test('a sparse KCI title response gets one independent keyword query and merges duplicate article IDs',async()=>{

@@ -66,13 +66,17 @@ async function part(v, name, read) {
   return p;
 }
 // f.bin: for every paper, journalIdx, ym (year*13+month, month 0 when unknown), cites, flags (bit0 원문 공개)
-let fP = null;
+const fieldTables = new WeakMap();
 function fields(v) {
-  return (fP ||= part(v, 'f.bin', (r) => r.arrayBuffer()).then((buf) => {
+  if (fieldTables.has(v)) return fieldTables.get(v);
+  const pending = part(v, 'f.bin', (r) => r.arrayBuffer()).then((buf) => {
     const dv = new DataView(buf), n = v.n, j = new Uint16Array(n), ym = new Uint16Array(n), c = new Uint16Array(n), fl = new Uint8Array(n);
     for (let i = 0; i < n; i++) { const o = i * 7; j[i] = dv.getUint16(o, true); ym[i] = dv.getUint16(o + 2, true); c[i] = dv.getUint16(o + 4, true); fl[i] = dv.getUint8(o + 6); }
     return { j, ym, c, fl };
-  }).catch(e=>{fP=null; throw e;}));
+  });
+  fieldTables.set(v,pending);
+  pending.catch(()=>fieldTables.delete(v));
+  return pending;
 }
 // one shard: its pieces and where each one's two lists are (title, abstract)
 const dirs = new WeakMap();
@@ -126,10 +130,81 @@ function intersect(lists) {
   }
   return { ids, lvl };
 }
+// A row number belongs to one index generation. Retry the whole operation
+// once after a version conflict, never combine postings from two editions.
+async function withIndex(read) {
+  for (let pass = 0; ; pass++) {
+    const pending = version();
+    const v = await pending;
+    try { return await read(v); }
+    catch (e) {
+      if (!e?.changed) throw e;
+      if (pending === verP) verP = null;
+      if (pass) throw e;
+    }
+  }
+}
+
+// Numbers are absent from the word index. For a direct statute citation,
+// verify the whole reference in one field. A title must never supply the law
+// for an unrelated article number in its abstract.
+function provision(q) {
+  const text = String(q || '').normalize('NFKC').trim();
+  if (text.length > 140 || !/\d\s*조/.test(text)) return null;
+  const clean = text.replace(/[「」『』]/g, '').replace(/\s+/g,'').replace(/[.。]$/, '');
+  const m = /^([가-힣]{1,55}(?:법률|법|시행령|시행규칙|조례|규칙))?제?(\d{1,4})조(?:의(\d{1,3}))?(?:제?(\d{1,3})항)?(?:제?(\d{1,3})호)?$/.exec(clean);
+  if (!m || (!m[1] && !clean.startsWith('제'))) return null;
+  const [,law,article,branch,para,item] = m;
+  const prefix = law ? '(?:^|[^가-힣])(?:구|현행|개정|신|대한민국)?' + [...law].join('\\s*') + '\\s*[」』)]?\\s*[(]?\\s*' : '(?:^|[^0-9])';
+  const number = (law ? '제?' : '제') + '\\s*' + article + '\\s*조';
+  const tail = (branch ? '\\s*의\\s*'+branch+'(?!\\d)' : '(?!\\s*의\\s*\\d)') +
+    (para ? '\\s*제?\\s*'+para+'\\s*항' : '') +
+    (item ? '\\s*제?\\s*'+item+'\\s*호(?!\\s*의\\s*\\d)' : '');
+  // Carry the name only through explicit lists, e.g. 헌법 제12조 제3항, 제16조.
+  const prior = law ? String.raw`(?:제\s*\d{1,4}\s*조(?:\s*의\s*\d{1,3})?(?:\s*제\s*\d{1,3}\s*항)?(?:\s*제\s*\d{1,3}\s*호)?\s*(?:,|·|및|와|과)\s*){0,5}` : '';
+  const re = new RegExp(prefix+prior+number+tail);
+  return value => re.test(value);
+}
+
+const provisions = new WeakMap();
+async function provisionRows(v) {
+  const entries = [], count = Math.ceil(v.n / v.block);
+  // Same public row blocks as a DOI search. Bound concurrent transfers.
+  if (!Number.isInteger(count) || count < 1 || count > 60) throw Object.assign(new Error('index size'),{code:'unavailable'});
+  for (let start=0; start<count; start+=5) {
+    const batch = await Promise.all(Array.from({length:Math.min(5,count-start)},(_,i)=>blockLines(v,start+i)));
+    for (const [i,lines] of batch.entries()) {
+      const offset = (start+i)*v.block;
+      for (let k=0; k<v.block && offset+k<v.n; k++) {
+        const row = lines[k]?.split('\t');
+        if (!row || row.length < 13) throw Object.assign(new Error('incomplete index'),{code:'unavailable'});
+        const title = row[12].normalize('NFKC'), abstract = (row[13] || '').normalize('NFKC');
+        if (/\d\s*조/.test(title) || /\d\s*조/.test(abstract)) entries.push([offset+k,title,abstract]);
+      }
+    }
+  }
+  return entries;
+}
+async function provisionHits(v, check) {
+  if (!provisions.has(v)) {
+    const pending = provisionRows(v);
+    provisions.set(v,pending);
+    pending.catch(()=>provisions.delete(v));
+  }
+  const ids = [], lvl = [];
+  for (const [id,title,abstract] of await provisions.get(v)) {
+    const level = check(title) ? 0 : check(abstract) ? 1 : -1;
+    if (level >= 0) { ids.push(id); lvl.push(level); }
+  }
+  return {ids,lvl,common:false,left:[]};
+}
+
 // Exact lookups only fetch one directory and its matching row blocks.
 export async function article(id) {
   if (!/^ART\d{6,12}$/.test(id)) return null;
-  const v = await version();
+  return withIndex(v=>articleAt(v,id));
+}
+async function articleAt(v,id) {
   if (!v?.refs) return null;
   const entries = await part(v,'articles',r=>r.json());
   const ix = entries[id];
@@ -157,15 +232,14 @@ function docketInput(q) {
   return court ? court[1] : '';
 }
 const asked = new Map();   // a question's papers (their numbers in the index), while the app is open
-async function matches(q) {
-  const v = await version();
+async function matches(v,q) {
   if (!v) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
   const no = v.refs && docketInput(q);
   if (no) {
     const hits = (await part(v,'refs',r=>r.json()))[no] || [];
     return {v,ids:Uint32Array.from(hits,p=>p[0]),lvl:Uint8Array.from(hits,p=>p[1]),common:false,left:[]};
   }
-  const tokens = words(q), key = tokens.join(' ');
+  const tokens = words(q), key = v.v + ':' + tokens.join(' ');
   if (asked.has(key)) return { v, ...asked.get(key) };
   const ws = tokens.map((w) => ({ w, ps: piecesOf(bare(w)).filter((p) => !v.stopSet.has(p)) }));
   const used = ws.filter((x) => x.ps.length);
@@ -274,7 +348,9 @@ async function doiIndex(v,doi) {
 export async function doiArticle(input) {
   const doi = doiInput(input);
   if (!doi) return null;
-  const v = await version();
+  return withIndex(v=>doiAt(v,doi));
+}
+async function doiAt(v,doi) {
   if (!v) throw new Error('DOI index unavailable');
   const id = await doiIndex(v,doi);
   return id == null ? null : rowOf(v,id);
@@ -288,12 +364,15 @@ const asc = (a, b) => a - b;
 //   sort      'rel' (title first, then abstract, each newest), 'new' (newest), 'cited' (most cited), 'issue' (a journal:
 //             newest issue first) — 'rel' needs q; without q it falls back to 'new'
 //   → { total, rows: [{…, at: 'title'|'abstract'}], common, left, journals: v.journals, n: v.n }
-export async function search(q, { journal = -1, y0 = 0, y1 = 9999, sort = 'rel', page = 1, size = 20, facets = false } = {}) {
-  const v = await version();
+export async function search(q, options) {
+  return withIndex(v=>searchAt(v,q,options));
+}
+async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, sort = 'rel', page = 1, size = 20, facets = false } = {}) {
   if (!v) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
   const hasQ = words(q).length > 0;
   const doi = doiInput(q);
-  const query = doi ? doiIndex(v,doi).then(i=>({ids:i==null?[]:[i],lvl:[0],left:[],common:false})) : hasQ ? matches(q) : null;
+  const check = !doi && provision(q);
+  const query = doi ? doiIndex(v,doi).then(i=>({ids:i==null?[]:[i],lvl:[0],left:[],common:false})) : check ? provisionHits(v,check) : hasQ ? matches(v,q) : null;
   const [f, match] = await Promise.all([fields(v),query]);
   let ids, lvl = null, left = [], common = false;
   if (hasQ) { const m = match; ids = Array.from(m.ids); lvl = new Map(); for (let k = 0; k < m.ids.length; k++) lvl.set(m.ids[k], m.lvl[k]); left = m.left; common = m.common; }
