@@ -10,9 +10,11 @@ for(const room of ['0608','1502']){
  const slice=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
  function fixture(catalogue=data,files=[]){
    const elements={},slots=[],uploads=[],alerts=[],links=[],api={paperPdf:async()=>null};
+   let now=Date.now();
+   class TestDate extends Date { static now(){return now;} }
    const el=()=>({dataset:{},isConnected:true,append(){},remove(){},click(){links.push(this)},replaceChildren(){}});
    const $=s=>elements[s]??=el();
-   const ctx={api,el,$,liveFiles:()=>files,toast:s=>alerts.push(s),upload:(fs,original)=>{uploads.push(...fs);uploads.original=original},closeSheet(){},
+   const ctx={Date:TestDate,api,el,$,liveFiles:()=>files,toast:s=>alerts.push(s),upload:(fs,original)=>{uploads.push(...fs);uploads.original=original},closeSheet(){},
      document:{querySelectorAll:()=>slots,body:{appendChild(){}}},
      fetch:async()=>({ok:true,json:async()=>catalogue}),papers:{mainTitle:t=>t,norm:s=>s},unbidi:s=>s,
      kci:{artiIdOf:Function('return '+read('../'+room+'/kci.js').split('export const artiIdOf = ')[1].split('\n')[0])()},
@@ -20,7 +22,7 @@ for(const room of ['0608','1502']){
    const code=slice('const kciJn =','function kciRow(')+slice('const societySites =','function paperSources(')+slice('function savedKciId(','function paperRow(');
    const methods=Function(...Object.keys(ctx),code.replaceAll('import.meta.url',"'https://0128.kr/"+room+"/app.js'")+
      ';return {publisherRoute,paperLinks,paperShortcut,paperActions,paperFileError,matchingFile,shelfTitles}')(...Object.values(ctx));
-   return {...methods,slots,api,uploads,links,alerts,$};
+   return {...methods,slots,api,uploads,links,alerts,$,advance:ms=>{now+=ms}};
  }
  test(room+' official routes keep search, HWP, PDF and unconfirmed sources distinct',async()=>{
    const {publisherRoute:route,paperLinks,paperShortcut:action}=fixture();
@@ -62,7 +64,7 @@ for(const room of ['0608','1502']){
    assert.match(slots[2].innerHTML,/KCI 원문/);
    assert.match(action({...issue,open:true}),/kci\.go\.kr/);
    assert.match(action({...visible,kci:visible.id,id:'merged',journal:visible.j,publisher:visible.p}),/>PDF</);
-   assert.match(action({...visible,open:true}),/KCI 원문/);
+   assert.match(action({...visible,open:true}),/download_pdf/);
    assert.match(action(visible,{id:'saved'}),/data-open="saved"/);
    assert.equal(route({...visible,p:'다른 기관'}),undefined);
    assert.equal(route({...visible,j:'형사정책연구',p:''}).type,'search');
@@ -86,7 +88,7 @@ for(const room of ['0608','1502']){
    assert.match($('.cs-source-note').textContent,/인쇄면 3쪽/);
    assert.doesNotMatch($('.cs-probe').textContent,/찾지 못/);
  });
- test(room+' KCI wins over a volume, publisher PDF and search, offline and after a late response',async()=>{
+ test(room+' KCI wins over a volume, alternate-pagination PDF and search, offline and after a late response',async()=>{
    const {paperLinks,paperShortcut:action,paperActions,$,slots,uploads,alerts}=fixture();
    const nr=['04','08'].flatMap(m=>JSON.parse(read('../1502/kci/law/2026-'+m+'.json'))).filter(x=>x.j==='입법과 정책');
    assert.equal(nr.length,30);
@@ -130,6 +132,71 @@ for(const room of ['0608','1502']){
    await tick();
    updated({id:'ART000000009',open:true});assert.match(late.paperShortcut(x),/KCI 확인/);
    updated({id:x.id,open:true});assert.match(late.paperShortcut(x),/KCI 원문/);
+ });
+ test(room+' exact publisher PDF shortcut replaces the KCI catalogue hop but preserves every KCI fallback',async()=>{
+   const catalogue={...data,official:{...data.official},kci:{...data.kci},kciPreview:{...data.kciPreview}};
+   const f=fixture(catalogue);
+   const rows=new Map(readdirSync(new URL('../1502/kci/law/',import.meta.url))
+     .filter(n=>/^\d{4}-\d{2}\.json$/.test(n))
+     .flatMap(n=>JSON.parse(read('../1502/kci/law/'+n))).map(x=>[x.id,x]));
+   const x=rows.get('ART003399671'); // exact print pagination (303-328)
+   const before=f.paperShortcut(x);
+   assert.match(before,/학회 검색/);
+   const box={isConnected:true};
+   const onDetail=f.paperActions(box,{...x,open:true});
+   assert.match(f.$('.cs-kci').innerHTML,/class="btn small"/);
+   const slot={dataset:{article:x.id,journal:x.j,pub:x.p,opened:'1',searchTitle:x.t},innerHTML:''};
+   f.slots.push(slot);
+   await f.paperLinks();await tick();
+   const official=f.publisherRoute(x);
+   assert.equal(official.directFirst,true);
+   assert.match(f.paperShortcut(x),/pid=lj-95-0-303/);
+   assert.match(f.paperShortcut(x),/직접 내려받기/);
+   assert.match(slot.innerHTML,/pid=lj-95-0-303/);
+   assert.match(f.$('.cs-kci').innerHTML,/class="btn ghost small"/);
+   assert.match(f.$('.cs-kci').innerHTML,/KCI 공개 원문/);
+   assert.match(f.$('.cs-society').innerHTML,/class="btn small"/);
+   assert.match(f.$('.cs-society').innerHTML,/법학논고 PDF/);
+   onDetail({id:x.id,open:true});await tick();
+   assert.match(f.$('.cs-kci').innerHTML,/class="btn ghost small"/);
+   assert.match(f.$('.cs-society').innerHTML,/class="btn small"/);
+   // Every live KNU individual route uses direct; all remaining sources keep
+   // KCI priority if open (a whole issue, re-numbered copy, attachment).
+   let n=0;
+   for(const [id,record] of Object.entries(catalogue.official)){
+     const r=rows.get(id);if(!r)continue;
+     const action=f.paperShortcut({...r,open:true});
+     if(record[0]==='knu'){assert.match(action,/download_pdf/);n++;}
+     else assert.match(action,/KCI 원문/);
+   }
+   assert.ok(n>0);
+   const alternate=rows.get('ART003345480');
+   assert.equal(f.publisherRoute(alternate).citationVariant,true);
+   const archive={...x,j:'토지공법연구',p:'다른 기관'};
+   catalogue.pdf={...catalogue.pdf,[x.id]:['toji','2026-12-14']};
+   const d=f.publisherRoute(archive,catalogue,Date.parse('2026-12-15'));
+   assert.equal(d.directFirst,true);assert.equal(d.type,'pdf');
+   assert.equal(f.publisherRoute(archive,catalogue,Date.parse('2027-02-01')),undefined);
+   // Simulate a normal one-hour refresh withdrawing the direct link; it must
+   // neither remain visible nor quietly point to an unrelated article.
+   const slot2={dataset:{article:x.id,journal:x.j,pub:x.p,opened:'',searchTitle:x.t},innerHTML:slot.innerHTML};
+   const slot3={dataset:{article:x.id,journal:x.j,pub:x.p,opened:''},innerHTML:slot.innerHTML}; // old DOM without title
+   f.slots.push(slot2,slot3);
+   assert.match(f.paperShortcut(x),/data-search-title=/);
+   delete catalogue.official[x.id]; delete catalogue.kci[x.id];
+   delete catalogue.pdf[x.id]; f.advance(3600001);
+   await f.paperLinks();
+   assert.match(slot.innerHTML,/KCI 원문/); // known open even after direct file was withdrawn
+   // confirmedKci may still know this ID after the detail response; use a
+   // second fixture without a detail response to test the withdrawn route.
+   const independentCatalog={...data,official:{...data.official},kci:{},kciPreview:{}};
+   const g=fixture(independentCatalog);await g.paperLinks();
+   assert.match(g.paperShortcut(x),/data-search-title=/);
+   g.slots.push(slot2,slot3);
+   delete independentCatalog.official[x.id]; g.advance(3600001);
+   await g.paperLinks();
+   assert.match(slot2.innerHTML,/학회 검색/);assert.doesNotMatch(slot2.innerHTML,/download_pdf/);
+   assert.equal(slot3.innerHTML,'');
  });
  test(room+' KCI file numbers survive renaming and cannot match a different or ambiguous paper',()=>{
    const x={id:'ART003372164',t:'논문',a:['연구자']};
