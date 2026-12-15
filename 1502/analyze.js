@@ -143,23 +143,7 @@ function layout(page, stats) {
   const cols = groups.map((g) => buildLines(g));
   const all = [].concat(...cols);
   // running head and foot: the first/last lines of the page, near the edge and set off from the text
-  const byBase = all.slice().sort((a, b) => a.base - b.base);
-  const lead = (stats && stats.lineGap) || body * 1.6;
-  const head = new Set(), foot = new Set();
-  for (let i = 0; i < Math.min(2, byBase.length); i++) {
-    const L = byBase[i], next = byBase[i + 1];
-    const gapNext = next ? next.top - L.bot : Infinity;
-    // a running head is set off from the text and is either a page number, set smaller than the text,
-    // or a short line followed by a wide gap (a body line that merely opens the page is none of these)
-    const isHead = L.base < H * 0.14 && L.text.length < 90 && (isPageNo(L.text)
-      || (L.h < body * 0.97 && gapNext > lead * 0.5)
-      || (gapNext > lead * 1.6 && L.text.length < 50 && L.h <= body * 1.02));
-    if (isHead) head.add(L); else break;
-  }
-  for (let i = byBase.length - 1; i >= Math.max(0, byBase.length - 2); i--) {
-    const L = byBase[i], prev = byBase[i - 1];
-    if (L.base > H * 0.86 && L.text.length < 90 && (isPageNo(L.text) || (!prev || L.top - prev.bot > lead * 0.9) && L.h <= body * 1.05)) foot.add(L); else break;
-  }
+  const { head, foot } = headFoot(all, H, body, (stats && stats.lineGap) || body * 1.6);
   for (const L of all) { L.head = head.has(L); L.foot = foot.has(L); }
   return { cols, all, body, gutter, W, H };
 }
@@ -252,23 +236,63 @@ export function textBounds(page, stats) {
 }
 
 // ---------------------------------------------------------------- footnotes
-// A note starts with "12)" / "12." / "12 " or a raised small "12"; returns { no, rest } or null.
+// Fold marker punctuation only; keep the original note text and PDF offsets.
+function markerText(s) {
+  return s.replace(/[０-９（）［］]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+}
+
+// Four digits inside paired brackets usually identify a citation year.
+function raisedNumber(s) {
+  const m = /^(?:(\d{1,4})\s*\)?|\(\s*(\d{1,3})\s*\)|\[\s*(\d{1,3})\s*\])$/.exec(markerText(s.trim()));
+  return m ? Number(m[1] || m[2] || m[3]) : null;
+}
+
 function noteStart(L, body) {
   const toks = supTokens(L);
   const first = L.items[0];
-  if (toks.length && toks[0].x <= first.x + 0.5 && /^\d{1,4}\)?$/.test(toks[0].s.trim())) {
-    return { no: parseInt(toks[0].s, 10), kind: 'sup', x: toks[0].x };
+  if (toks.length && toks[0].x <= first.x + 0.5) {
+    const no = raisedNumber(toks[0].s);
+    if (no) return { no, kind: 'sup', x: toks[0].x };
   }
-  const t = L.text;
-  let m = /^(\d{1,4})\)\s*(\S.*)$/.exec(t);
-  if (m) return { no: parseInt(m[1], 10), kind: 'paren', x: first.x };
+  const t = markerText(L.text);
+  let m = /^(?:(\d{1,4})\s*\)|\(\s*(\d{1,3})\s*\)|\[\s*(\d{1,3})\s*\])\s*(?=\S)/.exec(t);
+  if (m) return { no: Number(m[1] || m[2] || m[3]), kind: m[3] ? 'bracket' : m[2] ? 'paired' : 'paren', x: first.x, prefix: m[0].length };
   // "12. text": the period marks a note number even when it shares a run with the text
   m = /^(\d{1,3})\.\s+(\S.*)$/.exec(t);
-  if (m) return { no: parseInt(m[1], 10), kind: 'plain', x: first.x };
+  if (m) return { no: parseInt(m[1], 10), kind: 'plain', x: first.x, prefix: t.length - m[2].length };
   // "12 text": only when the number is its own piece of text (not "12 U.S.C. § 1983" or "45면" in one run)
   m = /^(\d{1,3})\s+(\S.*)$/.exec(t);
-  if (m && /^\d{1,3}$/.test(first.s.trim())) return { no: parseInt(m[1], 10), kind: 'plain', x: first.x };
+  if (m && /^\d{1,3}$/.test(first.s.trim())) return { no: parseInt(m[1], 10), kind: 'plain', x: first.x, prefix: t.length - m[2].length };
   return null;
+}
+
+// A short isolated note can sit in the same band as a running footer.
+// Require a raised body reference and an explicit note marker, never a bare folio.
+function referencedNote(L, lines, body, head) {
+  if (L.h > body * 0.92 || L.h < body * 0.45) return false;
+  const start = noteStart(L, body);
+  if (!start || (start.kind === 'plain' && !/^\d{1,3}\./.test(markerText(L.text)))) return false;
+  return lines.some(row => row.base < L.top && !head?.has(row) && !row.head && row.h > body * 0.92 &&
+    row.sups.length && supTokens(row).some(t => raisedNumber(t.s) === start.no));
+}
+
+// An indented legal locator continues the numbered note above it. An independent
+// symbol note (author credit, dedication, etc.) still ends that citation.
+function noteStarts(block, body, lines) {
+  let x = null;
+  return block.map(L => {
+    if (SYMBOL_START.test(L.text)) {
+      if (x != null && L.x0 > x + 2 && /^(?:§§?|¶¶?)\s*\d/.test(L.text)) return null;
+      x = null;
+      return { symbol: true, no: null };
+    }
+    const start = noteStart(L, body);
+    // An indented judgment paragraph can itself begin with [13] or (13).
+    if (x != null && start && start.x > x + body * 0.6 &&
+        (start.kind === 'bracket' || start.kind === 'paired') && !referencedNote(L, lines, body)) return null;
+    if (start) x = start.x;
+    return start;
+  });
 }
 
 // The block of small-type lines at the bottom of a column, above the running foot.
@@ -300,7 +324,7 @@ export function footnotes(page, stats, ctx) {
     for (const col of lay.cols) {
       const block = noteBlock(col, body);
       if (!block) continue;
-      const starts = block.map((L) => (SYMBOL_START.test(L.text) ? { symbol: true } : noteStart(L, body)));
+      const starts = noteStarts(block, body, col);
       // the longest run of consecutive numbers, in order
       let best = null;
       for (let i = 0; i < starts.length; i++) {
@@ -316,13 +340,13 @@ export function footnotes(page, stats, ctx) {
       const kind = [...kinds][0];
       const xs = best.map((i) => starts[i].x);
       if (Math.max(...xs) - Math.min(...xs) > body * 0.6) continue;
-      const claimed = new Set(best);
+      const claimed = new Set(best), numbers = new Set(best.map(i => starts[i].no));
       let dup = false;
       for (let i = 0; i < starts.length; i++) {
         if (claimed.has(i) || !starts[i] || starts[i].symbol) continue;
         // a line outside the run that looks exactly like a note start of the same style, aligned with the others
         // (a note whose number was lost, a duplicate, a gap in the numbering): ambiguous, so this column says nothing
-        if (starts[i].kind === kind && Math.abs(starts[i].x - xs[0]) < 1) dup = true;
+        if (numbers.has(starts[i].no) || (starts[i].kind === kind && Math.abs(starts[i].x - xs[0]) < 1)) dup = true;
       }
       if (dup) continue;
       const startX = xs[0];
@@ -352,8 +376,7 @@ export function footnotes(page, stats, ctx) {
         const ls = [];
         for (let j = a; j < b; j++) { if (starts[j] && starts[j].symbol) break; ls.push(block[j]); }
         let text = ls.map((L) => L.text).join(' ');
-        if (kind === 'sup') text = text.replace(/^\s*/, '');
-        else text = text.replace(/^(\d{1,4})(\)|\.)?\s*/, '');
+        if (starts[a].prefix) text = text.slice(starts[a].prefix);
         colNotes.push({ no: starts[a].no, text: text.trim(), y0: ls[0].top, y1: ls[ls.length - 1].bot });
       }
       // markers in the body of this column
@@ -364,9 +387,7 @@ export function footnotes(page, stats, ctx) {
         if (L.head || L.foot || L.base >= blockTop) continue;
         if (L.h < body * 0.9) continue;
         for (const t of supTokens(L)) {
-          const m = /^(\d{1,4})\)?$/.exec(t.s.trim());
-          if (!m) continue;
-          const no = parseInt(m[1], 10);
+          const no = raisedNumber(t.s);
           if (!nos.has(no)) continue;
           colRefs.push({ no, x: t.x, y: t.y - t.h * 0.9, w: t.w, h: t.h * 1.15 });
         }
@@ -781,8 +802,9 @@ export function pageText(page, stats) {
       flush();
       if (block) {
         let cur = [];
-        for (const L of block) {
-          if (cur.length && (noteStart(L, body) || SYMBOL_START.test(L.text))) { noteParts.push(joinLines(cur)); cur = []; }
+        const starts = noteStarts(block, body, lines);
+        for (const [i, L] of block.entries()) {
+          if (cur.length && starts[i]) { noteParts.push(joinLines(cur)); cur = []; }
           cur.push(L);
         }
         if (cur.length) noteParts.push(joinLines(cur));
@@ -834,8 +856,9 @@ export function pageTextParts(page, stats) {
       P.flush();
       if (block) {
         let N = push(notes, block), n = 0;
-        for (const L of block) {
-          if (n && (noteStart(L, body) || SYMBOL_START.test(L.text))) { N.flush(); N = push(notes, block); n = 0; }
+        const starts = noteStarts(block, body, lines);
+        for (const [i, L] of block.entries()) {
+          if (n && starts[i]) { N.flush(); N = push(notes, block); n = 0; }
           N.add(L); n++;
         }
         N.flush();
@@ -946,7 +969,10 @@ function headFoot(all, H, body, lead) {
   for (let i = byBase.length - 1; i >= Math.max(0, byBase.length - 2); i--) {
     const L = byBase[i], prev = byBase[i - 1];
     if (head.has(L)) break;
-    if (L.base > H * 0.86 && L.text.length < 90 && (isPageNo(L.text) || (!prev || L.top - prev.bot > lead * 0.9) && L.h <= body * 1.05)) foot.add(L); else break;
+    if (L.base <= H * 0.86 || L.text.length >= 90) break;
+    if (!isPageNo(L.text) && ((prev && L.top - prev.bot <= lead * 0.9) ||
+        L.h > body * 1.05 || referencedNote(L, byBase, body, head))) break;
+    foot.add(L);
   }
   return { head, foot };
 }
@@ -987,7 +1013,8 @@ function noteTail(lines, body) {
   if (i >= lines.length) return null;
   const block = lines.slice(i);
   // (a note's number on a line of its own, '10)', the note's words on the next: a start too)
-  const starts = block.map((L) => (SYMBOL_START.test(L.text) ? { symbol: true, no: null } : noteStart(L, body) || (/^\d{1,4}\)$/.test(L.text.trim()) ? { no: parseInt(L.text, 10), kind: 'alone' } : null)));
+  const starts = noteStarts(block, body, lines).map((start, j) => start ||
+    (/^\d{1,4}\)$/.test(block[j].text.trim()) ? { no: parseInt(block[j].text, 10), kind: 'alone' } : null));
   const first = starts.findIndex(Boolean);
   if (first < 0) return null;
   return { at: i, block, starts, first };
@@ -1120,7 +1147,10 @@ function flowPage(page, st) {
   const refs = new Set(), given = new Set();
   for (const b of out.blocks) {
     if (b.t === 'note') { if (b.no != null) given.add(b.no); continue; }
-    for (const ln of b.lines) for (const r of ln) if (r[4] === 's') { const m = /^(\d{1,4})\)?$/.exec(page.items[r[0]].s.slice(r[1], r[2]).trim()); if (m) refs.add(+m[1]); }
+    for (const ln of b.lines) for (const r of ln) if (r[4] === 's') {
+      const no = raisedNumber(page.items[r[0]].s.slice(r[1], r[2]));
+      if (no) refs.add(no);
+    }
   }
   out.refs = refs.size; out.notes = given.size;
   if (given.size || refs.size) {
