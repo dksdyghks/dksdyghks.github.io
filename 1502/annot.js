@@ -103,15 +103,26 @@ function viewport(view, rotation) {
 }
 
 /* ---------- marks ---------- */
-function cleanRects(rects) {
+function cleanRects(rects, geo) {
   const out = [];
   for (const r of Array.isArray(rects) ? rects : []) {
     if (!Array.isArray(r) || r.length < 4) continue;
-    let [x, y, w, h] = r.map(Number);
+    // Number(null), Number(false) and Number('') silently move the
+    // replacement to an edge. Retain valid legacy numeric strings.
+    const raw = r.slice(0, 4);
+    if (!raw.every(v => typeof v === 'number' || (typeof v === 'string' && v.trim()))) continue;
+    let [x, y, w, h] = raw.map(Number);
     if (![x, y, w, h].every(Number.isFinite)) continue;
     const x2 = Math.min(1, x + w), y2 = Math.min(1, y + h);
     x = Math.max(0, x); y = Math.max(0, y);
     if (x2 - x <= 0 || y2 - y <= 0) continue;
+    // Clipping can leave a sliver whose corners coincide when serialized.
+    // It must not displace a visible mark with an invisible replacement.
+    if ((x2 - x) * geo.width <= .001 || (y2 - y) * geo.height <= .001) {
+      const a = geo.toUser(x * geo.width, y * geo.height);
+      const b = geo.toUser(x2 * geo.width, y2 * geo.height);
+      if (r3(a[0]) === r3(b[0]) || r3(a[1]) === r3(b[1])) continue;
+    }
     out.push([x, y, x2 - x, y2 - y]);
   }
   return out;
@@ -255,15 +266,20 @@ export async function buildAnnotatedPdf(originalBytes, marks, opts = {}) {
     const byPage = new Map();
     for (const mark of Array.isArray(marks) ? marks : []) {
       if (!mark || mark.del || !Number.isInteger(mark.p) || mark.p < 0 || mark.p >= pageCount) continue;
-      const rects = cleanRects(mark.rects);
+      if (!byPage.has(mark.p)) {
+        const leaf = pages[mark.p].node;
+        byPage.set(mark.p, { geo: viewport(viewOf(leaf), rotationOf(leaf)), replacements: new Map() });
+      }
+      const { geo, replacements } = byPage.get(mark.p);
+      const rects = cleanRects(mark.rects, geo);
       if (!rects.length) continue;
-      if (!byPage.has(mark.p)) byPage.set(mark.p, new Map());
       // Unnamed marks can be drawn but cannot safely replace anything.
       const key = mark.id == null || mark.id === '' ? Symbol() : 'seojae:' + mark.id;
-      byPage.get(mark.p).set(key, { mark, rects });
+      replacements.set(key, { mark, rects });
     }
-    for (const [p, replacements] of byPage) {
-      const page = pages[p], geo = viewport(viewOf(page.node), rotationOf(page.node));
+    for (const [p, { geo, replacements }] of byPage) {
+      if (!replacements.size) continue;
+      const page = pages[p];
       removeReplaced(page, replacements);
       for (const { mark, rects } of replacements.values()) addMark(doc, page, geo, mark, mergeLine(rects, geo), now, opacity);
     }

@@ -1460,6 +1460,10 @@ const CTRY = '일본|日本|독일|獨逸|미국|美國|프랑스|佛蘭西|영�
   '|싱가포르|스웨덴|노르웨이|덴마크|아이슬란드|폴란드|헝가리|체코|그리스|포르투갈|아일랜드|스코틀랜드|룩셈부르크|이스라엘|튀르키예|터키|멕시코|아르헨티나|칠레|콜롬비아|필리핀|인도네시아|태국|베트남|말레이시아|홍콩|몽골|이집트|남아프리카공화국|남아공|우크라이나' +
   '|파나마|라이베리아|마셜제도|마샬군도|바하마|몰타|키프로스|사이프러스|케이맨|버뮤다|캘리포니아|뉴욕|델라웨어|텍사스|플로리다|일리노이|하와이|뉴저지|네바다|온타리오|퀘벡';   // (ships' flags; states and provinces)
 const GOVERNS = new RegExp(`(?:${CTRY})(?:국|주|(?:연방)?공화국)?(?:의)?\\s*(?:(?:1[89]|20)\\d{2}\\s*년\\s*|연방\\s*|구\\s*)?$`);
+// A local qualifier (현행/舊) or a republic number does not override an
+// explicit jurisdiction. Keep these narrow cues out of section-wide matching.
+const EXPLICIT_JURISDICTION = new RegExp(String.raw`(?:${CTRY}|북한|조선민주주의인민공화국|중화인민공화국)(?:국|주)?(?:의)?\s*(?:(?:현행|구(?:\s*\(舊\))?|舊|사회주의|제\s*[1-6]\s*(?:공화국(?:의)?)?)\s*)?$`);
+const QUOTED_JURISDICTION = new RegExp(String.raw`^(?:${CTRY}|북한|조선민주주의인민공화국|중화인민공화국)(?:국|주)?(?:의)?(?:구|현행|사회주의|연방)?(?:헌법|기본법|민법|형법|행정절차법|행정소송법|형사소송법|선거법)$`);
 const GLUED_FOREIGN = /(?:수정|연방)\s*$/;
 const KOREAN_ANCHOR = /(?:우리|우리나라|한국|대한민국|현행|국내)\s*(?:의\s*)?$/;
 const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1471,6 +1475,8 @@ export const corners = (s) => String(s || '').replace(/[｢｣뺷뺸\u0002\u0003
 // what the clause says of the law named at `at`: 'f' foreign, 'k' Korean (우리 민법, 현행헌법, 대한민국 헌법), '' neither
 function foreignLaw(text, at, law) {
   const near = unwrap(text.slice(Math.max(0, at - 30), at));   // ('앞의 일⏎본 헌법 제33조' is Japan's)
+  if (EXPLICIT_JURISDICTION.test(near) && !text.startsWith('대한민국', at)) return 'f';
+  if (text[at] === '「' && QUOTED_JURISDICTION.test(NAME_NORM(law))) return 'f';
   if (KOREAN_ANCHOR.test(near) || /^(?:현행|대한민국)/.test(text.slice(at, at + 4))) return 'k';
   if (GOVERNS.test(near) || GLUED_FOREIGN.test(text.slice(Math.max(0, at - 7), at))) return 'f';
   if (/\(\s*$/.test(near)) {   // "(형사소송법 제199조" after "일본 형사소송법 … 정하고 있다"
@@ -1725,8 +1731,15 @@ export function articleScope(textIn, scope = null) { return scan(textIn, scope, 
 const VER_WORDS = /개정|신설|전의\s*것|된\s*것|법률\s*제\s*\d+\s*호|대통령령\s*제\s*\d+\s*호|시행|폐지|제정|이전의/;
 const OLD_NOTE = /전의\s*것|되기\s*전|개정\s*전|이전의|폐지/;   // (a note that says the text cited was before some change)
 const parenOf = (seg) => { const o = seg.lastIndexOf('('), c = seg.lastIndexOf(')'); return o >= 0 && c > o && /\)\s*$/.test(seg) ? seg.slice(o + 1, c) : ''; };
+// Keep the actual character before 구 even with extra spaces or a PDF line wrap.
+function oldPrefix(text, at) {
+  while (at && /\s/.test(text[at - 1])) at--;
+  return /(?:^|[^가-힣])(?:구(?:\s*\(舊\))?|舊)$/.test(text.slice(Math.max(0, at - 12), at));
+}
 function verNote(t) {
   if (!t || !VER_WORDS.test(t)) return '';
+  t = t.replace(/((?:19|20)\d{2})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/g, '$1. $2. $3.')
+    .replace(/((?:19|20)\d{2})-(\d{1,2})-(\d{1,2})(?!\d)/g, '$1. $2. $3.');
   const dates = [...t.matchAll(/((?:19|20)\d{2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?/g)].map((d) => ({ i: d.index, s: `${d[1]}. ${Number(d[2])}. ${Number(d[3])}.` }));
   const at = (re) => { const m = re.exec(t); if (!m) return ''; const b = dates.filter((d) => d.i < m.index); return b.length && courtDate(b[b.length - 1].s) ? b[b.length - 1].s : ''; };
   let d;
@@ -1841,7 +1854,7 @@ function scan(textIn, scope, wantScope, all = false) {
     prev = nm;
     let art = Number(m[1]), sub = m[2] ? Number(m[2]) : 0;
     // (구 as a word of its own — "구 민간투자법", "(구 형법" — not the end of another: "선행연구 공직선거법")
-    const note = parenOf(textIn.slice(nm.start, m.index)), gu = /(?:^|[^가-힣])구\s*$/.test(textIn.slice(Math.max(0, nm.start - 3), nm.start));
+    const note = parenOf(textIn.slice(nm.start, m.index)), gu = oldPrefix(textIn, nm.start);
     // (an old text's citation says so, with the date its note gives — or the note before it on the same law, or just '구':
     // the article opened from it is today's, and the reader is told. Only 구 or a note that says the text was before some
     // change ("…개정되기 전의 것", "개정 전", "폐지") is old; "…개정된 것" names its version, which the reader is told as
@@ -1892,7 +1905,7 @@ function scan(textIn, scope, wantScope, all = false) {
   JEONMUN.lastIndex = 0; let j;   // 헌법 전문 (and the articles after it in "헌법 전문, 제1조 …" belong to 헌법)
   while ((j = JEONMUN.exec(textIn))) {
     if (foreignLaw(textIn, j.index, '헌법') === 'f' || /^fa?$/.test(sec.said('헌법', j.index, j.index + j[0].length, '전문', 0))) continue;
-    if (oldCon(textIn, { law: '헌법', start: j.index }, /^\s*구\s*$|[^가-힣]구\s*$/.test(textIn.slice(Math.max(0, j.index - 3), j.index)) ? '구' : '') || /(?:건국|제헌|유신|공화국|[^가-힣]구)\s*$/.test(textIn.slice(Math.max(0, j.index - 8), j.index))) continue;   // (1972년 헌법 전문: not today's)
+    if (oldCon(textIn, { law: '헌법', start: j.index }, oldPrefix(textIn, j.index) ? '구' : '') || /(?:건국|제헌|유신|공화국|[^가-힣]구)\s*$/.test(textIn.slice(Math.max(0, j.index - 8), j.index))) continue;   // (1972년 헌법 전문: not today's)
     out.push({ law: '헌법', art: '전문', sub: 0, para: 0, i: j.index, len: j[0].length });
     let at = j.index + j[0].length, a;
     for (;;) { ART_MORE.lastIndex = at; a = ART_MORE.exec(textIn); if (!a) break; const k = a[0].search(/제/); out.push({ law: '헌법', art: Number(a[1]), sub: a[2] ? Number(a[2]) : 0, para: a[3] ? Number(a[3]) : circ(a[4]), i: a.index + k, len: a[0].length - k }); at = ART_MORE.lastIndex; }

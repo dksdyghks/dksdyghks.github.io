@@ -121,6 +121,10 @@ def lookup(row, get):
     result=get('https://'+site+'.jams.or.kr/po/search/poArtiSearList.kci',480000,form)
     return match_jams(row,result.decode('utf-8','replace'))
 
+def partial_file(label):
+    name = normal(label)
+    return any(word in name for word in ('미리보기','preview','초록','요약본'))
+
 def file_label(row, record, get):
     """Describe only the link text on the article page. Never run its JS."""
     site,ins,art,journal,count,_=record
@@ -137,7 +141,7 @@ def file_label(row, record, get):
         label=plain(link)
         # An explicit preview, a double extension or a different KCI file
         # number cannot establish an article download. Keep the source page.
-        if any(word in normal(label) for word in ('미리보기','preview','초록','요약본')): continue
+        if partial_file(label): continue
         identifiers=re.findall(r'KCI_FI(\d*)',label,re.I)
         if any('ART'+v!=row['id'] for v in identifiers): continue
         ext=re.search(r'\.(pdf|hwpx?)(?=\s|$|\(|\[)',label,re.I)
@@ -156,6 +160,7 @@ def plain(html):
     return ' '.join(unescape(re.sub(r'<[^>]*>', ' ', html)).split())
 
 def anchors(html, path):
+    html=visible_markup(html)
     for attr, body in re.findall(r'<a\b([^>]*)>(.*?)</a\s*>',html,re.I|re.S):
         m=re.search(r"""(?:^|\s)href\s*=\s*['"]([^'"]+)['"]""",attr,re.I)
         if not m: continue
@@ -177,6 +182,7 @@ def exact_title(text, title):
         and t==normal(re.split(r'\s*[-–—:]\s*',title,1)[0])))
 
 def knu_record(row,html):
+    html=visible_markup(html)
     issue=row['i']
     # The article title and explicit PDF button must share the publisher's pid.
     for part in re.split(r'list_article_text_wrapper',html,flags=re.I):
@@ -199,13 +205,14 @@ def kicj_issue(row,html):
         and normal(t).startswith(wanted) and row['y']+'년' in normal(t))
 
 def kicj_record(row,key,html):
+    html=visible_markup(html)
     results=set()
     for tr in re.findall(r'<tr\b[^>]*>(.*?)</tr\s*>',html,re.S|re.I):
         cells=[plain(t) for t in re.findall(r'<td\b[^>]*>(.*?)</td\s*>',tr,re.S|re.I)]
         if len(cells)<3 or not exact_title(cells[0],row['t']): continue
         if normal(re.split('[·,ㆍ]',cells[1])[0])!=normal(row['a'][0]): continue
         for q,label in anchors(tr,'boardDownload.es'):
-            if (one(q,'bid')=='0003' and one(q,'list_no')==key and '다운로드' in label
+            if (one(q,'bid')=='0003' and one(q,'list_no')==key and '다운로드' in label and not partial_file(label)
                 and re.fullmatch(r'[1-9]\d?',one(q,'seq'))):
                 results.add(one(q,'seq'))
     seq=unique(results)
@@ -217,11 +224,11 @@ def moleg_record(row,html,read):
         and re.fullmatch(r'[1-9]\d{5}',one(q,'mpb_leg_pst_seq')))
     if not key: return
     url=MOLEG+'/mpbleg/mpblegInfo.mo?mid=a10402020000&mpb_leg_pst_seq='+key+'&yr='+row['y']+'&mn='+row['m']
-    detail=read(url)
+    detail=visible_markup(read(url))
     if not re.search('저자'+re.escape(normal(row['a'][0])),normal(plain(detail))): return
     files=[label for q,label in anchors(detail,'boardDownload.es') if one(q,'bid')=='mpblegpst'
         and one(q,'list_key')==key and one(q,'seq')=='1']
-    if any(re.search(r'\.pdf$',v,re.I) for v in files): return ['moleg',key,'1']
+    if any(re.search(r'\.pdf$',v,re.I) and not partial_file(v) for v in files): return ['moleg',key,'1']
 
 KPLA='https://www.kpla.or.kr/publication'
 # The public board's unfiltered listing. Rebuild the URL from a bounded
@@ -423,6 +430,45 @@ class IssueLinks(HTMLParser):
                     if title and art in self.rows and title==normal(self.rows[art]['t']):
                         self.found.add(art)
 
+class AccessLabels(HTMLParser):
+    """Read the individual controls even when their list item also contains help."""
+    void = set('area base br col embed hr img input link meta param source track wbr'.split())
+    def __init__(self):
+        super().__init__()
+        self.stack=[]
+        self.labels=set()
+
+    def handle_starttag(self,tag,attrs):
+        if tag in self.void: return
+        a=dict(attrs)
+        inactive=bool(self.stack and self.stack[-1][1]) or 'disabled' in a or 'hidden' in a or any(
+            (a.get(k) or '').lower()=='true' for k in ('aria-hidden','aria-disabled'))
+        leaf=tag in ('a','button','li')
+        # A container with nested controls is not itself an access label.
+        if leaf:
+            for frame in reversed(self.stack):
+                if frame[0]=='li':
+                    frame[2]=None
+                    break
+        self.stack.append([tag,inactive,[] if leaf and not inactive else None])
+
+    def handle_data(self,text):
+        if not self.stack or self.stack[-1][1]: return
+        for _,_,parts in reversed(self.stack):
+            if parts is not None:
+                parts.append(text)
+                break
+
+    def handle_endtag(self,tag):
+        if tag in self.void: return
+        for i in range(len(self.stack)-1,-1,-1):
+            if self.stack[i][0]!=tag: continue
+            parts=self.stack[i][2]
+            if parts is not None:
+                self.labels.add(normal(''.join(parts)))
+            del self.stack[i:]
+            break
+
 # A PDF icon in an issue must not override a preview shown on the paper
 # itself. Revisit a few article pages at a time, including delayed releases.
 def article_access(row,get):
@@ -430,10 +476,13 @@ def article_access(row,get):
     if not re.fullmatch(r'ART\d{9}',art): return
     url='https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId='+art
     html=get(url,1000000).decode('utf-8','replace')
-    html=re.sub(r'<!--.*?-->|<(script|style|template)\b[^>]*>.*?</\1\s*>','',html,flags=re.I|re.S)
-    title=re.search(r'<title\b[^>]*>(.*?)</title>',html,re.I|re.S)
-    if not title or not normal(row['t']) or normal(plain(title[1]))!=normal(row['t']): return
-    labels={normal(plain(t)) for _,t in re.findall(r'<(a|button|li)\b[^>]*>(.*?)</\1\s*>',html,re.I|re.S)}
+    html=visible_markup(html)
+    titles=re.findall(r'<title\b[^>]*>(.*?)</title\s*>',html,re.I|re.S)
+    if len(titles)!=1 or not normal(row['t']) or normal(plain(titles[0]))!=normal(row['t']): return
+    parser=AccessLabels()
+    parser.feed(html)
+    parser.close()
+    labels=parser.labels
     full=normal('KCI 원문 내려받기') in labels
     preview=normal('KCI 원문 미리보기') in labels
     if full!=preview: return 'full' if full else 'preview'
@@ -529,6 +578,7 @@ def refresh(src, docs, get=None, today=None):
         except Exception:
             failures+=1
     # Rotate through hosts to avoid repeatedly spending the budget on the first.
+    discovered=set()
     journals=[*JAMS,*KOAJ]
     first=day.toordinal()%len(journals)
     for j in journals[first:]+journals[:first]:
@@ -561,19 +611,28 @@ def refresh(src, docs, get=None, today=None):
             if j in KOAJ:
                 if result: data['pdf'][art]=[KOAJ[j],str(day)]
                 else: data['pdf'].pop(art,None)
-            elif result: data['jams'][art]=result
+            elif result:
+                data['jams'][art]=result
+                # This was a catalogue lookup, not an attachment check.
+                # Let the next scheduled pass inspect the new article.
+                discovered.add(art)
+                attempted.pop(art,None)
     # Check a few article labels too. Attachments may arrive after the issue.
     by_id={r['id']:r for r in docs if r.get('j') in JAMS}
-    due=[art for art,v in data['jams'].items() if art in by_id and not v[5]
+    due=[art for art,v in data['jams'].items() if art in by_id and art not in discovered and not v[5]
          and attempted.get(art,'')<=str(day-datetime.timedelta(days=7))]
+    deferred=set()
     for art in sorted(due,key=lambda k:attempted.get(k,''))[:3]:
         if time.monotonic()-start>55: break
+        site=jams_source(by_id[art])
+        if site in deferred: continue
         try:
             data['jams'][art][5]=file_label(by_id[art],data['jams'][art],get)
             attempted[art]=str(day)
         except Exception:
             failures+=1
-            break
+            deferred.add(site)
+            attempted[art]=str(day)
     data['day']=str(day)
     tmp=path.with_suffix('.tmp')
     try:

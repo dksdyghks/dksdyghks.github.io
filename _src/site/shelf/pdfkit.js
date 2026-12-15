@@ -94,6 +94,46 @@ export async function thumbnail(doc, width = 240, n = 0) {
 export async function textIndex(doc, A, onProgress, signal) {
   const pages = [];
   const n = doc.numPages;
+  // Sample the same fourteen pages used by docStats first. Keep their geometry
+  // only until each page's turn; the rest of the book is processed one at a time.
+  if (n >= 40 && A.indexCollector && A.statsIndices) {
+    const sample = new Map(), texts = new Array(n);
+    let read = 0, last = Date.now();
+    const check = () => { if (signal?.aborted) throw new DOMException('aborted', 'AbortError'); };
+    const extract = async i => {
+      check();
+      const pg = await doc.getPage(i + 1);
+      try {
+        check();
+        const { page } = await pageItems(doc, i, pg);
+        check();
+        return page;
+      } finally { pg.cleanup(); }
+    };
+    const tick = async () => {
+      if (onProgress && (read % 5 === 0 || read === n)) onProgress(read / n);
+      if (Date.now() - last >= 16) {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        last = Date.now();
+      }
+      check();
+    };
+    for (const i of A.statsIndices(n)) {
+      sample.set(i, await extract(i));
+      read++;
+      await tick();
+    }
+    const scan = A.indexCollector([...sample.values()]);
+    for (let i = 0; i < n; i++) {
+      const sampled = sample.has(i);
+      const page = sampled ? sample.get(i) : await extract(i);
+      sample.delete(i);
+      texts[i] = scan.add(page);
+      if (!sampled) { read++; await tick(); }
+    }
+    check();
+    return { v: 1, pages: texts, ...scan.finish(), chars: texts.reduce((s, t) => s + t.length, 0) };
+  }
   for (let i = 0; i < n; i++) {
     if (signal && signal.aborted) throw new DOMException('aborted', 'AbortError');
     const { page, pdfPage } = await pageItems(doc, i);

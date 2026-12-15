@@ -173,9 +173,13 @@ function layout(page, stats) {
 function isPageNo(t) { return /^[-–—\s]*\d{1,4}[-–—\s]*$/.test(t) || /^(p\.?|page)\s*\d{1,4}$/i.test(t.trim()); }
 
 // ---------------------------------------------------------------- docStats
+// Keep sampling identical whether the caller already holds the pages or streams them.
+export function statsIndices(n) {
+  return Array.from({ length: Math.min(14, n) }, (_, i) => n <= 14 ? i : Math.floor((i + 0.5) * n / 14));
+}
 export function docStats(pages) {
   const ps = (pages || []).filter((p) => p && p.items);
-  const pick = ps.length <= 14 ? ps : Array.from({ length: 14 }, (_, i) => ps[Math.floor((i + 0.5) * ps.length / 14)]);
+  const pick = statsIndices(ps.length).map(i => ps[i]);
   const items = [].concat(...pick.map((p) => usable(p.items)));
   const bodySize = dominantSize(items) || 10;
   const fontCount = new Map();
@@ -477,14 +481,16 @@ function marginNumbers(page) {
 }
 
 export function pageLabels(pages) {
+  return labelsFrom((pages || []).filter(p => p && p.items), marginNumbers);
+}
+function labelsFrom(ps, read) {
   const none = { offset: null, confident: false, scheme: null };
   try {
-    const ps = (pages || []).filter((p) => p && p.items);
     if (ps.length < 3) return none;
     const counts = new Map(), bands = new Map(), folios = [], prelim = [];
     let withCand = 0;
     for (const p of ps) {
-      const positions = marginNumbers(p);
+      const positions = read(p);
       const cands = positions.filter(c => !c.roman);
       if (!cands.length && positions.some(c => c.roman)) prelim.push(p.n);
       if (!cands.length) continue;
@@ -727,77 +733,125 @@ export function outline(pages, stats, onText) {
     const ps = (pages || []).filter((p) => p && p.items);
     if (!ps.length) return [];
     const st = stats && stats.bodySize ? stats : docStats(ps);
-    const body = st.bodySize, gap = st.lineGap || body * 1.6;
-    // how many of the paper's characters are set in each size (to a tenth of a point): a size much of the text is in is the
-    // text's (a paper whose notes outweigh it: the notes' size is the commonest, its text a size above), not its headings'
-    const sizes = new Map();
-    let chars = 0;
-    for (const p of ps) for (const it of usable(p.items)) { const k = Math.round(it.h * 10); sizes.set(k, (sizes.get(k) || 0) + it.s.length); chars += it.s.length; }
-    const shareAt = (h) => { let c = 0; for (const [k, n] of sizes) if (Math.abs(k / 10 - h) <= h * 0.03) c += n; return chars ? c / chars : 1; };
-    const cands = [];
-    for (const p of ps) {
-      const lay = layout(p, st);
-      // The indexer can consume this page immediately. Do not retain a
-      // second copy of every line and its coordinates for a long paper.
-      if (onText) onText(p.n, pageText(p, st, lay));
-      for (const col of lay.cols) {
-        const block = noteBlock(col, body);
-        const blockTop = block ? block[0].top : Infinity;
-        const lines = col.filter((L) => !L.head && !L.foot && L.base < blockTop);
-        const colW = Math.max(1, Math.max(...lines.map((L) => L.x1)) - Math.min(...lines.map((L) => L.x0)));
-        const left = Math.min(...lines.map((L) => L.x0));
-        for (let i = 0; i < lines.length; i++) {
-          const L = lines[i];
-          const kind = headingKind(L.text);
-          if (!kind) continue;
-          const t = L.text;
-          const ko = HANGUL.test(t);
-          if (/다\.$|[,;]$/.test(t)) continue;
-          if (L.h < body * 0.95) continue;
-          const bigger = L.h >= body * 1.04;
-          const bold = st.bodyFont && L.font && L.font !== st.bodyFont && Math.abs(L.h - body) < body * 0.1;
-          // a long numbered line (one naming a decision, a law or a foreign act: 1. 대법원 2019. 3. 28. 선고 2016두43176 판결의
-          // 사실관계 및 경과) counts only when the whole of it is set larger — not a heading run into the next column's text,
-          // not a body line that starts '다. ' after a line break — in a size few of the paper's characters are in (not its
-          // text's, a size above its notes'), and in a font's size: a scan reader's line (ocrPageItems: f 'ocr', one item a
-          // line) is as tall as its letters make its box, so its height tells no heading from the text
-          const len = (xs) => xs.reduce((n, it) => n + it.s.length, 0);
-          const allBig = bigger && len(L.items.filter((it) => it.h >= body * 1.04)) >= 0.9 * len(L.items)
-            && !L.items.some((it) => it.f === 'ocr') && shareAt(L.h) < 0.12;
-          if (t.length > (ko ? (allBig ? 70 : 40) : 90)) continue;
-          const prev = lines[i - 1];
-          const spaced = !prev || (L.top - prev.bot) >= gap * 0.75;
-          const short = (L.x1 - L.x0) < colW * 0.75;
-          const centered = Math.abs((L.x0 + L.x1) / 2 - (left + colW / 2)) < body && (L.x0 - left) > body * 2;
-          if (!(bigger || bold || (spaced && short && (L.x0 - left < body * 2.5 || centered)))) continue;
-          if (kind === 'special' && !(bigger || bold || spaced)) continue;
-          cands.push({ title: t, kind, page: p.n, y: L.top });
-        }
-      }
-    }
-    if (cands.length < 2) return [];
-    // levels: roman/chapter/special = 1; the other families by the order they first appear (in a book or a thesis, under
-    // 제N장 and 제N절, Ⅰ. Ⅱ. are a lower family — when its chapters are its frame: two of them at least, the first before any
-    // Ⅰ.; one law's chapter quoted in a paper's text, 제2장 선거관리위원회, is no frame of the paper)
-    const chap = cands.filter((c) => c.kind === 'chapter'), roman = cands.findIndex((c) => c.kind === 'roman');
-    const framed = chap.length >= 2 && (roman < 0 || cands.indexOf(chap[0]) < roman);
-    const top = framed ? ['chapter', 'special'] : ['roman', 'chapter', 'special'];
-    const order = [];
-    for (const c of cands) if (!top.includes(c.kind) && !order.includes(c.kind)) order.push(c.kind);
-    const fixed = { section: 2 };
-    let out = cands.map((c) => {
-      let level = 1;
-      if (!top.includes(c.kind)) level = Math.min(3, (fixed[c.kind] || 0) || 2 + order.indexOf(c.kind));
-      return { title: c.title, level, page: c.page, y: Math.round(c.y * 10) / 10 };
-    });
-    out = tidyOutline(out);
-    // a long one (a book, a thesis) keeps its upper levels; it is never left with none for being long
-    if (out.length > 120) out = out.filter((o) => o.level <= 2);
-    if (out.length > 400) out = out.filter((o) => o.level <= 1);
-    return out;
+    const scan = headingScan(st, onText);
+    for (const p of ps) scan.add(p);
+    return scan.finish();
   } catch (e) {
     return [];
   }
+}
+
+// Carry only small per-page evidence forward. Never retain the layouts of two books.
+export function indexCollector(sample) {
+  const stats = docStats(sample), margins = [];
+  let current, labelsFailed = false, outlineFailed = false;
+  const scan = headingScan(stats, (_, text) => { current = text; });
+  return {
+    add(page) {
+      if (!labelsFailed) {
+        try { margins.push({ n: page.n, positions: marginNumbers(page) }); }
+        catch { labelsFailed = true; }
+      }
+      current = undefined;
+      if (!outlineFailed) {
+        try { scan.add(page); } catch { outlineFailed = true; }
+      }
+      return current ?? pageText(page, stats);
+    },
+    finish() {
+      const labels = labelsFrom(labelsFailed ? [] : margins, p => p.positions);
+      let outline = [];
+      if (!outlineFailed) {
+        try { outline = scan.finish(); } catch { /* no headings */ }
+      }
+      return { labels, outline };
+    }
+  };
+}
+
+function headingScan(st, onText) {
+  const body = st.bodySize, gap = st.lineGap || body * 1.6;
+  // how many of the paper's characters are set in each size (to a tenth of a point): a size much of the text is in is the
+  // text's (a paper whose notes outweigh it: the notes' size is the commonest, its text a size above), not its headings'
+  const sizes = new Map();
+  let chars = 0;
+  const shareAt = (h) => { let c = 0; for (const [k, n] of sizes) if (Math.abs(k / 10 - h) <= h * 0.03) c += n; return chars ? c / chars : 1; };
+  const candidates = [];
+  function add(p) {
+    for (const it of usable(p.items)) {
+      const k = Math.round(it.h * 10);
+      sizes.set(k, (sizes.get(k) || 0) + it.s.length);
+      chars += it.s.length;
+    }
+    const lay = layout(p, st);
+    // The indexer can consume this page immediately. Do not retain a
+    // second copy of every line and its coordinates for a long paper.
+    if (onText) onText(p.n, pageText(p, st, lay));
+    for (const col of lay.cols) {
+      const block = noteBlock(col, body);
+      const blockTop = block ? block[0].top : Infinity;
+      const lines = col.filter((L) => !L.head && !L.foot && L.base < blockTop);
+      const colW = Math.max(1, Math.max(...lines.map((L) => L.x1)) - Math.min(...lines.map((L) => L.x0)));
+      const left = Math.min(...lines.map((L) => L.x0));
+      for (let i = 0; i < lines.length; i++) {
+        const L = lines[i];
+        const kind = headingKind(L.text);
+        if (!kind) continue;
+        const t = L.text;
+        const ko = HANGUL.test(t);
+        if (/다\.$|[,;]$/.test(t)) continue;
+        if (L.h < body * 0.95) continue;
+        const bigger = L.h >= body * 1.04;
+        const bold = st.bodyFont && L.font && L.font !== st.bodyFont && Math.abs(L.h - body) < body * 0.1;
+        // a long numbered line (one naming a decision, a law or a foreign act: 1. 대법원 2019. 3. 28. 선고 2016두43176 판결의
+        // 사실관계 및 경과) counts only when the whole of it is set larger — not a heading run into the next column's text,
+        // not a body line that starts '다. ' after a line break — in a size few of the paper's characters are in (not its
+        // text's, a size above its notes'), and in a font's size: a scan reader's line (ocrPageItems: f 'ocr', one item a
+        // line) is as tall as its letters make its box, so its height tells no heading from the text
+        const len = (xs) => xs.reduce((n, it) => n + it.s.length, 0);
+        const allBig = bigger && len(L.items.filter((it) => it.h >= body * 1.04)) >= 0.9 * len(L.items)
+          && !L.items.some((it) => it.f === 'ocr');
+        if (t.length > (ko ? (allBig ? 70 : 40) : 90)) continue;
+        const prev = lines[i - 1];
+        const spaced = !prev || (L.top - prev.bot) >= gap * 0.75;
+        const short = (L.x1 - L.x0) < colW * 0.75;
+        const centered = Math.abs((L.x0 + L.x1) / 2 - (left + colW / 2)) < body && (L.x0 - left) > body * 2;
+        if (!(bigger || bold || (spaced && short && (L.x0 - left < body * 2.5 || centered)))) continue;
+        if (kind === 'special' && !(bigger || bold || spaced)) continue;
+        candidates.push({ title: t, kind, page: p.n, y: L.top, checkSize: ko && t.length > 40 ? L.h : null });
+      }
+    }
+  }
+
+  function finish() {
+    // A long heading is credible only if the font is rare over the entire paper.
+    const cands = candidates.filter(c => c.checkSize === null || shareAt(c.checkSize) < 0.12);
+    return rankHeadings(cands);
+  }
+  return { add, finish };
+}
+
+function rankHeadings(cands) {
+  if (cands.length < 2) return [];
+  // levels: roman/chapter/special = 1; the other families by the order they first appear (in a book or a thesis, under
+  // 제N장 and 제N절, Ⅰ. Ⅱ. are a lower family — when its chapters are its frame: two of them at least, the first before any
+  // Ⅰ.; one law's chapter quoted in a paper's text, 제2장 선거관리위원회, is no frame of the paper)
+  const chap = cands.filter((c) => c.kind === 'chapter'), roman = cands.findIndex((c) => c.kind === 'roman');
+  const framed = chap.length >= 2 && (roman < 0 || cands.indexOf(chap[0]) < roman);
+  const top = framed ? ['chapter', 'special'] : ['roman', 'chapter', 'special'];
+  const order = [];
+  for (const c of cands) if (!top.includes(c.kind) && !order.includes(c.kind)) order.push(c.kind);
+  const fixed = { section: 2 };
+  let out = cands.map((c) => {
+    let level = 1;
+    if (!top.includes(c.kind)) level = Math.min(3, (fixed[c.kind] || 0) || 2 + order.indexOf(c.kind));
+    return { title: c.title, level, page: c.page, y: Math.round(c.y * 10) / 10 };
+  });
+  out = tidyOutline(out);
+  // a long one (a book, a thesis) keeps its upper levels; it is never left with none for being long
+  if (out.length > 120) out = out.filter((o) => o.level <= 2);
+  if (out.length > 400) out = out.filter((o) => o.level <= 1);
+  return out;
 }
 
 // ---------------------------------------------------------------- page text

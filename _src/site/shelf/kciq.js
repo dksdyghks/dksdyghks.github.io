@@ -194,18 +194,28 @@ export function paperFilter(input) {
     terms.push({negative,test});
     if (!negative) remote.push(s);
   }
-  // Bind the qualifier before looking for the topic. Do not take article
-  // numbers from another field or silently reduce a docket to its letters.
-  const lead = /^([「『]?[가-힣]{1,49}(?:법률|법|시행령|시행규칙|조례|규칙)[」』]?\s*제?\s*\d{1,4}\s*조(?:\s*의\s*\d{1,3})?(?:\s*제?\s*\d{1,3}\s*항)?(?:\s*제?\s*\d{1,3}\s*호)?|제\s*\d{1,4}\s*조(?:의\d+)?(?:\s*제?\d+항)?(?:\s*제?\d+호)?|(?:\d{4}|\d{2})(?:헌[가나다라마바사아]|두|다|도|구합|구단|누|고합|고단|수|추|마|모|후)\d{1,7})\s+(.+)$/u.exec(q);
-  if (lead && !provision(q) && (provision(lead[1]) || docketInput(lead[1]))) {
-    explicit=true;
-    add(lead[1]);
-  }
-  const rest = explicit ? lead[2] : q;
-  if (!explicit && !/(?:^|\s)-[^\s-]|(?:^|\s)"[^"]+"(?:\s|$)|\sAND\s/.test(rest)) return null;
-  for (const m of rest.matchAll(/(?:^|\s)(-?)"([^"]+)"(?=\s|$)|(?:^|\s)(\S+)/g)) {
+  // Read legal references as a unit wherever they occur. Never drop the
+  // article/paragraph numbers when the research topic precedes the law.
+  if (docketInput(q)) return null;
+  const wholeLaw = provision(q);
+  const refs = /(?:^|\s)(-?)"([^"]+)"(?=\s|$)|(?:^|\s)(-?)((?:(?:(?:(?:대한민국|미국|일본국?|독일|영국|프랑스|캐나다|호주|북한|중국|대만|유럽연합)(?:의)?\s+)?(?:[「『][가-힣 ]{1,55}[」』]|[가-힣]{1,49}(?:법률|법|시행령|시행규칙|조례|규칙)))\s*제?\s*|제\s*)\d{1,4}\s*조(?:\s*의\s*\d{1,3})?(?:\s*제?\s*\d{1,3}\s*항)?(?:\s*제?\s*\d{1,3}\s*호)?|(?:(?:헌재|헌법재판소)\s*)?(?:\d{4}|\d{2})\s*헌[가나다라마바사아]\s*\d{1,4}(?:\s*결정)?|(?:\d{4}|\d{2})\s*(?:두|다|도|구합|구단|누|고합|고단|수흐|재수|수|추|마|모|후|재다|재두|재도)\s*\d{1,7})(?=\s|$)|(?:^|\s)(\S+)/gu;
+  if (!/\d\s*조|\d\s*[가-힣]|(?:^|\s)-[^\s-]|(?:^|\s)"[^"]+"(?:\s|$)|\sAND\s/.test(q)) return null;
+  for (const m of q.matchAll(refs)) {
     if (m[2]) { explicit=true; add(m[2],!!m[1]); continue; }
-    const token=m[3];
+    const token=m[5] || m[3]+m[4];
+    if (m[4] && (provision(m[4]) || docketInput(m[4]))) {
+      if (m[4] === q) return null;
+      if (wholeLaw) {
+        // Keep multiword statute names together. Disambiguate only a known
+        // short statute or an explicitly delimited name after a keyword.
+        const prefix = q.slice(0,m.index).trim();
+        if (!/^(?:[「『]|(?:헌법|공직선거법|선거관리위원회법|국민투표법|정당법|정치자금법|군형법|형법|민법|형사소송법|민사소송법|행정절차법|행정소송법|행정기본법|헌법재판소법|개인정보보호법|국가공무원법|국회법|지방자치법)(?:\s|제|\d))/.test(m[4]) ||
+            /(?:^|\s)(?:구|신|개정|현행|군|대한민국|일본|미국|독일|프랑스|중국|북한)$/.test(prefix)) return null;
+      }
+      explicit=true;
+      add(m[4],!!m[3]);
+      continue;
+    }
     if (token==='AND' && remote.length) { explicit=true; continue; }
     const exclude = /^-[^-]/.test(token) && remote.length>0 && !token.endsWith('-');
     if (exclude) explicit=true;
@@ -457,8 +467,8 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, sort = 'rel', p
   if (!v) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
   const hasQ = words(q).length > 0;
   const doi = doiInput(q);
-  const check = !doi && provision(q);
-  const strict = !doi && !check && paperFilter(q);
+  const strict = !doi && paperFilter(q);
+  const check = !doi && !strict && provision(q);
   const query = doi ? doiIndex(v,doi).then(i=>({ids:i==null?[]:[i],lvl:[0],left:[],common:false})) : check ? provisionHits(v,check) : strict ? filtered(v,strict) : hasQ ? matches(v,q) : null;
   const [f, match] = await Promise.all([fields(v),query]);
   let ids, lvl = null, left = [], common = false;
