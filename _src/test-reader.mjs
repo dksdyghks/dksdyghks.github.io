@@ -490,12 +490,13 @@ function referenceFixture(){
   const body={scrollTop:180,querySelector:()=>null,querySelectorAll:q=>q.startsWith('.op-pair')?[pane]:[],
     getBoundingClientRect:()=>({top:50})};
   const button={setAttribute(k,v){this[k]=v}};
-  const n={childNodes:[button,body],querySelector:q=>q==='.note-t'?body:button,
+  const classes=new Set();
+  const n={classList:{toggle:(k,on)=>on?classes.add(k):classes.delete(k),contains:k=>classes.has(k)},childNodes:[button,body],querySelector:q=>q==='.note-t'?body:button,
     onclick:()=>42,replaceChildren(...nodes){this.childNodes=nodes}};
   const initial=r.noteView={kind:'court',no:'A',copy:'판결 A'};
   let docked=false,offset=260,calls=0,focused=false;
   const link={isConnected:true,getBoundingClientRect:()=>({top:offset-body.scrollTop}),focus(opts){focused=opts.preventScroll}};
-  r.noteTrail=[];r.$=()=>n;r.root={classList:{contains:()=>docked,remove(){docked=false}}};
+  r.o={};r.noteTrail=[];r.$=()=>n;r.root={classList:{contains:()=>docked,remove(){docked=false}}};
   r.notePlace=()=>{n.hidden=false};
   r.noteShow=next=>{calls++;r.noteView=next;n.childNodes=[];n.onclick=null;body.scrollTop=0;pane.scrollTop=0;pane.scrollLeft=0};
   return {r,body,pane,n,button,link,initial,calls:()=>calls,focused:()=>focused,resize(){docked=true;offset+=76}};
@@ -901,5 +902,20 @@ test('refitting a legal passage keeps the second occurrence and a cross-page end
     const final=layer(['취소한다']);assert.ok(r.moveSelection(last,final));
     assert.equal(r.sel.b.node,final.point(0).node); assert.equal(r.sel.b.offset,3);
     assert.equal(r.moveSelection(old,next),false); assert.ok(r.sel);
+  }
+});
+
+
+test('footnote trail preserves source and text even after the oldest cached view is evicted',()=>{
+  for(const depth of [1,5]){
+    const {r,n,link,initial,body}=referenceFixture();
+    Object.assign(initial,{kind:'footnote',no:7,text:'헌재 2024헌나8 결정',page:3,y:.74,copy:'헌재 2024헌나8 결정'});
+    // Mimic a source button rather than the legal dock in this view.
+    const get=n.querySelector;n.querySelector=q=>r.noteView.kind==='footnote'&&q.includes('dock')?null:get(q);
+    for(let i=0;i<depth;i++)r.noteForward({kind:'court',no:'A'+i},link);
+    for(let i=0;i<depth;i++)r.noteBack();
+    assert.equal(r.noteView.kind,'footnote');assert.equal(r.noteView.no,7);
+    assert.equal(r.noteView.text,initial.text);assert.equal(r.noteView.page,3);assert.equal(r.noteView.y,.74);
+    if(depth===1)assert.ok(n.classList.contains('foot-view'));
   }
 });

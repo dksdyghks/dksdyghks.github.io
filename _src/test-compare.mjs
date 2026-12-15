@@ -62,8 +62,8 @@ function setup({remote,column=col(11,400)}={}){
   const env={document,window,upright:(_,r)=>r.page,lib:async()=>({AnnotationMode:{ENABLE:1}}),
     ResizeObserver:class {constructor(f){this.fire=f}observe(){}disconnect(){this.done=true}},
     requestAnimationFrame:f=>setTimeout(f,0),localStorage:{getItem:()=>JSON.stringify(column)},
-    pageItems:async()=>({page:{},textContent:{}})};
-  const code=src.slice(src.indexOf('export const HL'),src.indexOf('\n}',src.indexOf('export class Reader'))+2).replace(/^export /gm,'');
+    pageItems:async()=>({page:{},textContent:{}}),linkCases:t=>t};
+  const code=src.slice(src.indexOf('export function readOrder'),src.indexOf('\n}',src.indexOf('export class Reader'))+2).replace(/^export /gm,'');
   const {Reader,el}=Function(...Object.keys(env),code+'\nreturn {Reader,el}')( ...Object.values(env));
   Reader.prototype.snapshot=()=>{};
   const main=Object.assign(Object.create(Reader.prototype),{
@@ -348,7 +348,8 @@ test('reference footnote opens locally, returns to the same position and dismiss
   const e={isPrimary:true,pointerId:1,button:0,pointerType:'touch',clientX:890,clientY:420,target:{closest:()=>node}};
   const tap=()=>{s.emit('pointerdown',e);s.emit('pointerup',e);};
   tap();await new Promise(r=>setTimeout(r,380));
-  assert.equal(other.noteView?.text,'비교 문서 각주');assert.equal(n.hidden,false);
+  assert.equal(other.noteView?.text,'비교 문서 각주');
+  assert.equal(n.querySelector('.note-t').innerHTML,'비교 문서 각주');assert.equal(n.hidden,false);
   assert.equal(n.classList.contains('foot-view'),true);
   assert.equal(main.noteView,undefined);assert.equal(main.scroller.scrollTop,left);assert.equal(s.scrollTop,top);
   other.hideNote(true);other.jumpFoot({page:5,y:.7});assert.ok(other.ret.foot);other.goBack();
@@ -451,4 +452,54 @@ test('rotating a comparison at a footnote preserves the return until three manua
       }
     }
   } finally { main.endCompare(); }
+});
+
+
+test('comparison reuses only public citation lookups and closes without dock side effects',async()=>{
+  const {main,open}=setup();
+  const decision=()=>{},article=()=>{},courtCase=()=>{};
+  Object.assign(main.o,{decision,article,courtCase,onPolish:()=>{},onRelated:()=>{}});
+  await open('other');await tick();
+  try {
+    const ref=main.peer;
+    assert.equal(ref.o.decision,decision);
+    assert.equal(ref.o.article,article);
+    assert.equal(ref.o.courtCase,courtCase);
+    assert.equal(ref.o.onPolish,undefined);assert.equal(ref.o.onRelated,undefined);
+    // Closing while a case reached from a footnote is visible must re-enable
+    // normal single-reader docking, without deleting that citation.
+    const old=main.$,dock={hidden:true};
+    main.$=q=>q==='.rd-note [data-act="dock"]'?dock:old(q);
+    main.noteView={kind:'footnote'};
+    main.noteView={kind:'case',no:'2024헌나8'};
+    main.endCompare();
+    assert.equal(dock.hidden,false);
+    assert.equal(main.noteView.no,'2024헌나8');
+    assert.equal(main.endCompare,null);
+  } finally { main.endCompare?.(); }
+});
+
+test('comparison mark navigation walks same-line siblings, excludes light orange and keeps the reading place',async()=>{
+  const {main,open,errors}=setup();
+  await open('other',0);await tick();assert.deepEqual(errors,[]);
+  const ref=main.peer, root=ref.root, original=main.scroller.scrollTop;
+  ref.allMarks=[
+    {id:'m1',p:3,kind:'hl',color:'#FFE461',rects:[[.1,.35,.2,.02]],text:'First'},
+    {id:'m2',p:3,kind:'ul',color:'#AAAAAA',rects:[[.4,.35,.2,.02]],text:'Second'},
+    {id:'m3',p:5,kind:'hl',color:'#FFE461',rects:[[.1,.35,.2,.02]],text:'Third'},
+    {id:'m4',p:5,kind:'hl',color:'#FFC78E',rects:[[.1,.4,.2,.02]],text:'Not included'},
+    {id:'m5',p:6,kind:'hl',color:'#FFE461',rects:[[.1,.35,.2,.02]],text:'Removed',del:true}
+  ];
+  const flashed=[];ref.flash=id=>flashed.push(id);
+  ref.wireReferenceMarks();ref.refMarkPaint();
+  const box=root.querySelector('.cmp-marknav'), prev=box.querySelector('[data-markstep="prev"]'), next=box.querySelector('[data-markstep="next"]'), quote=box.querySelector('[data-markstep="quote"]');
+  assert.ok(prev.disabled);assert.ok(!next.disabled);assert.ok(quote.disabled);const first=ref.scroller.scrollTop;
+  for(const [i,page] of [[0,3],[1,3],[2,5]]){ref.refMarkGo('next');assert.equal(ref.refMarkTargets().i,i);assert.equal(ref.current().page,page);}
+  assert.ok(next.disabled);
+  assert.deepEqual(flashed,['m1','m2','m3']);
+  ref.refMarkGo('prev');assert.equal(ref.refMarkTargets().i,1);
+  assert.equal(quote.textContent,'인용 2/3');
+  assert.equal(main.scroller.scrollTop,original);
+  assert.equal(ref.retTop(),first);
+  main.endCompare();
 });

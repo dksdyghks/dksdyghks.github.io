@@ -2331,6 +2331,10 @@ sup.rv-ref, .rv-sheet sup { font-size: .68em; line-height: 0; vertical-align: .5
 .rd-compare [role=status] { position:absolute; inset:40px 12px auto; text-align:center; color:var(--muted); pointer-events:none; }
 .rd-compare .cmp-zoom { display:flex; bottom:calc(var(--safe-b) + 14px); }
 .cmp-zoom[hidden] { display:none; }
+.rd-compare .cmp-marknav:not([hidden]) { display:flex; right:auto; left:8px; bottom:calc(var(--safe-b) + 14px); }
+.rd-compare .cmp-marknav[hidden] { display:none; }
+.cmp-marknav .ib { width:44px; height:44px; font-size:23px; }
+.cmp-marknav .cmp-quote { width:56px; height:44px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; text-align:center; font-size:12px; font-weight:650; font-variant-numeric:tabular-nums; }
 .cmp-zoom .ib { font-size:20px; width:36px; height:36px; }
 .cmp-zoom .rd-pg { min-width:60px; padding-inline:6px; font-variant-numeric:tabular-nums; }
 .rd-paired .rd-panel { position:absolute; inset:0 0 0 auto; width:min(360px,90%); z-index:9; box-shadow:-20px 0 50px -20px #0f1a2b88; }
@@ -2430,12 +2434,12 @@ sup.rv-ref, .rv-sheet sup { font-size: .68em; line-height: 0; vertical-align: .5
 .resume-links .resume-mark { justify-content:center; background:transparent; }
 .resume-links .resume-mark span { text-overflow:clip; white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; line-height:1.7; padding-inline-start:12px; border-inline-start:2px solid #d9a650; }
 .resume-mark small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-/* A footnote opens in its own pane without changing either PDF's zoom or position. */
-:is(.rd-paired,.rd-compare) .rd-note.case.foot-view:not([hidden]) {
+/* Footnotes and cited decisions open in their own pane without changing either PDF. */
+:is(.rd-paired,.rd-compare) .rd-note.case:not([hidden]) {
   top:auto!important; bottom:calc(8px + var(--safe-b))!important; left:8px!important; width:calc(100% - 16px)!important;
   max-height:min(56%,460px)!important; border:1px solid var(--rule); box-shadow:0 4px 24px #0d24371a;
 }
 .rd-note.foot-view .note-t { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.76; font-size:16px; }
 .rd-note .note-return { min-height:44px; flex:none; padding:8px 0; text-align:left; color:var(--accent); font-size:13px; font-weight:650; }
 .rd-compare .rd-ret { bottom:calc(66px + var(--safe-b)); }
-@media(max-height:560px){ :is(.rd-paired,.rd-compare) .rd-note.case.foot-view:not([hidden]) { max-height:70%!important; } }
+@media(max-height:560px){ :is(.rd-paired,.rd-compare) .rd-note.case:not([hidden]) { max-height:70%!important; } }

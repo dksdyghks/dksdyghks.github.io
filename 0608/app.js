@@ -17,7 +17,7 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=6af2f555be';
+import * as kciq from './kciq.js?v=5ddd885efd';
 import * as pfind from './pfind.js?v=cd99e312a5';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
@@ -5781,6 +5781,8 @@ async function compareFile(id, start, restore) {
     <button class="ib" aria-label="비교 닫기">${I.close}</button>
     </header><div class="rd-body"><div class="rd-scroll" tabindex="0" aria-label="비교 논문 본문"><div class="rd-pages"></div></div>
     <p role="status">여는 중…</p></div>
+    <div class="rd-ind cmp-marknav" hidden><button type="button" class="ib" data-markstep="prev" aria-label="비교 논문 이전 표시">‹</button>
+    <button type="button" class="cmp-quote" data-markstep="quote" aria-label="현재 표시 인용" disabled>표시</button><button type="button" class="ib" data-markstep="next" aria-label="비교 논문 다음 표시">›</button></div>
     <div class="rd-ind cmp-zoom" hidden><button class="ib" aria-label="비교 논문 작게">−</button>
     <button class="rd-pg" aria-label="비교 논문 기본 배율로">100%</button>
     <button class="ib" aria-label="비교 논문 크게">+</button></div>
@@ -5819,6 +5821,8 @@ async function compareFile(id, start, restore) {
     rd.endCompare = null;
     rd.cancelFoot();
     if (rd.noteView?.kind==='footnote') rd.hideNote(true);
+    const dock = rd.noteView && rd.$('.rd-note [data-act="dock"]');
+    if (dock) dock.hidden = false;
     rd.root.classList.remove('rd-paired');
     if (ref) { rd.peer = null; ref.peer = null; ref.destroy(); }
     panel.remove();
@@ -5843,6 +5847,8 @@ async function compareFile(id, start, restore) {
     ref.update();
   }
   try {
+    // Labels are useful for quotations, but opening the second file must not wait on its text index.
+    const labels = store.get('texts',id).catch(() => null);
     const [cached,saved] = await Promise.all([store.get('files',id),store.get('marks',id).catch(() => null)]);
     if (gone) return;
     const bytes = cached && await cached.arrayBuffer();
@@ -5852,7 +5858,19 @@ async function compareFile(id, start, restore) {
     const loc = S.state.files[id];
     const at = start != null ? {page:start,y:restore?.y || 0} : {page:loc?.page || 0,y:loc?.y || 0};
     ref = new Reader(panel, { id,doc,at,analyze:A,marks:saved?.marks,comparison:rd,onPage,toast,
+      decision:rd.o.decision, article:rd.o.article, courtCase:rd.o.courtCase,
+      title:stem(f.name) || '제목 미확인',
+      sourceLine:()=>{
+        const file=fileById(id)||f, info=infoOf(file);
+        if (!info || (!locked(file) && refuted(id,info))) return '서지 미확인';
+        const line=paperLineText(file);
+        return line ? (naming.issuePartial(info) ? line+' (권호 확인 필요)' : line) : '서지 미확인';
+      },
       prefs:{paper:rd.paper,contrast:rd.contrast,fitText:rd.fitText} });
+    labels.then(index=>{
+      // Only this file's cached index, tied to the PDF's current page count.
+      if (!gone && index?.labels?.confident && index.pages?.length===doc.numPages) ref.labels=index.labels;
+    });
     $('form span',panel).textContent = '/ '+doc.numPages;
     await ref.start();
     if (gone) return;

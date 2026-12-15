@@ -743,6 +743,8 @@ export class Reader {
   keepPlace(fn) {
     const s = this.scroller;
     if (!this.pages.length) { fn(); return; }
+    const a = this.o?.comparison && this.refMarkAnchor;
+    const markAnchor = a && a.scale === this.scale && Math.abs(s.scrollTop-a.top)<=2 ? a : null;
     // (the page at the top of the screen, past the gap above it: at a page's top, that page — not the cut-off foot of the one before)
     const i = this.pageAtY(s.scrollTop + GAP + 1), p = this.pages[i], rel = (s.scrollTop - p.top) / (p.ch || 1);
     const relX = s.scrollWidth > s.clientWidth ? (s.scrollLeft + s.clientWidth / 2) / (s.scrollWidth || 1) : null;
@@ -751,6 +753,7 @@ export class Reader {
     fn();
     s.scrollTop = Math.max(0, above != null ? p.top + (p.c0 || 0) - above * p.ch : p.top + rel * p.ch);
     if (relX != null) s.scrollLeft = Math.max(0, relX * s.scrollWidth - s.clientWidth / 2);
+    if (markAnchor) this.refMarkAnchor = { ...markAnchor, top:s.scrollTop, scale:this.scale };
   }
   // laid out again; pages already drawn are drawn again only when their size on screen changed (until then the old drawing
   // stays, stretched, so nothing goes blank)
@@ -2331,6 +2334,7 @@ export class Reader {
     if (this.o?.comparison) {
       this.wireZoom();
       this.wireReferenceNotes();
+      this.wireReferenceMarks();
       this.onBlur = () => { this.cancelFoot(); this.noteTouch=null; if (this.two) this.twoEnd({ touches: [] }); };
       this.onReaderHidden = () => { if (document.hidden) this.onBlur(); };
       document.addEventListener('visibilitychange', this.onReaderHidden);
@@ -3052,6 +3056,68 @@ export class Reader {
     if (d) { try { this.scroller.releasePointerCapture(d.pid); } catch {} }
   }
 
+  // Compare a saved passage in one tap without disturbing the primary paper.
+  // Keep an explicit last mark index for multiple highlights on the same line
+  // or near the end of a PDF, where distinct marks may share the scroll limit.
+  wireReferenceMarks() {
+    const box=this.$('.cmp-marknav');
+    if (!box) return;
+    this.refMarkList=this.listMarks().filter(m=>Number.isInteger(m.p) && m.p>=0 && m.p<this.N &&
+      m.rects?.[0]?.length===4 && Number.isFinite(m.rects[0][1]) && m.rects[0][1]>=0 && m.rects[0][1]<=1).sort(readOrder);
+    if (!this.refMarkList.length) return;
+    box.onclick=e=>{
+      const step=e.target.closest('[data-markstep]')?.dataset.markstep;
+      if (step==='prev'||step==='next') this.refMarkGo(step);
+      if (step==='quote') {
+        const mark=this.refMarkList[this.refMarkTargets().i];
+        if (typeof mark?.text==='string' && mark.text.trim()) this.referenceMark(mark);
+      }
+    };
+  }
+  refMarkTargets() {
+    const ms=this.refMarkList||[], a=this.refMarkAnchor;
+    if (a && a.scale===this.scale && Math.abs(this.scroller.scrollTop-a.top)<=2) return {i:a.i,prev:a.i-1,next:a.i+1};
+    this.refMarkAnchor=null;
+    const {page,f}=this.readingAt();
+    const atTop=this.scroller.scrollTop<=1;
+    const after=m=>m.p>page || (m.p===page && (atTop || m.rects[0][1]>f+.002));
+    const before=m=>m.p<page || (m.p===page && !atTop && m.rects[0][1]<f-.002);
+    // Marks are sorted by page, not strictly by y for words on the same line.
+    // Skip every other page by binary search, then inspect only this page.
+    let lo=0, hi=ms.length;
+    while (lo<hi) { const mid=(lo+hi)>>>1; if (ms[mid].p<page) lo=mid+1; else hi=mid; }
+    let prev=lo-1, next=-1, end=lo;
+    for (;end<ms.length && ms[end].p===page;end++) {
+      if (before(ms[end])) prev=end;
+      if (next<0 && after(ms[end])) next=end;
+    }
+    if (next<0 && end<ms.length) next=end;
+    return {i:-1,prev,next};
+  }
+  refMarkPaint() {
+    const box=this.$('.cmp-marknav'), ms=this.refMarkList;
+    if (!box || !ms?.length || !this.pages.length || !this.scale) return;
+    const t=this.refMarkTargets(), prev=box.querySelector('[data-markstep="prev"]'), next=box.querySelector('[data-markstep="next"]');
+    box.hidden=false;
+    prev.disabled=t.prev<0;
+    next.disabled=t.next<0 || t.next>=ms.length;
+    const count=box.querySelector('[data-markstep="quote"]');
+    count.disabled=!(t.i>=0 && typeof ms[t.i]?.text==='string' && ms[t.i].text.trim());
+    const value=t.i<0 ? '표시 '+ms.length : '인용 '+(t.i+1)+'/'+ms.length;
+    if (count.textContent!==value) count.textContent=value;
+  }
+  refMarkGo(step) {
+    if (this.dead || !this.scale || !this.pages.length) return;
+    const i=this.refMarkTargets()[step], m=this.refMarkList?.[i];
+    if (!m) return;
+    this.cancelFoot(); this.noteTouch=null;
+    this.hideNote(true);
+    this.leave(); if (this.ret) this.ret.foot=true;
+    this.scrollToPage(m.p,m.rects[0][1],false);
+    this.refMarkAnchor={i,top:this.scroller.scrollTop,scale:this.scale};
+    this.update(); this.flash(m.id);
+  }
+
   // A read-only comparison never installs editing or document selection handlers.
   wireReferenceNotes() {
     const s=this.scroller;
@@ -3084,15 +3150,46 @@ export class Reader {
       this.referenceFoot(p,fx,fy,e.clientX,e.clientY,e.pointerType);
     });
   }
+  // A stored mark in the comparison is evidence to read and copy, never to edit.
+  referenceMark(mark) {
+    if (!mark || mark.del || typeof mark.text!=='string' || !mark.text.trim() ||
+        !Number.isInteger(mark.p) || !this.pages[mark.p]) return false;
+    this.cancelFoot();
+    this.hideNote(true);
+    const passage=this.passage(mark.text,mark.p);
+    const where=this.citationPage(mark.p).where;
+    const n=this.$('.rd-note');
+    this.noteView={kind:'mark'};
+    this.noteFrom={x:this.root.clientWidth/2,y:this.root.clientHeight/2}; this.noteSide=null; this.noteTrail=[];
+    n.classList.add('case','foot-view');
+    n.innerHTML=`<div class="note-h"><b></b><button class="ib" data-act="x" type="button" aria-label="닫기">${ICON.close}</button></div>
+      <div class="note-t"></div><button type="button" class="note-return" data-act="copy">인용 문장과 출처 복사</button>`;
+    n.querySelector('.note-h b').textContent='저장된 표시 · '+where;
+    n.querySelector('.note-t').textContent=passage.text+'\n\n'+passage.source;
+    n.onclick=e=>{
+      const act=e.target.closest('[data-act]')?.dataset.act;
+      if (act==='x') this.hideNote(true);
+      else if (act==='copy') this.copy(passage.text+'\n— '+passage.source,passage.printed?'출처 포함':'출처 포함 · PDF 기준 쪽수');
+    };
+    this.notePlace();
+    return true;
+  }
   async referenceFoot(p,fx,fy,x,y,type) {
     // The other pane normally has no text layer. Read only the tapped page.
     if (!p.items) {
       const token=this.footRequest={},s=this.scroller,top=s.scrollTop,left=s.scrollLeft,scale=this.scale;
+      // A second tap on the page can arrive before its first text read
+      // completes. Share that read; only the live tap may open a note.
+      const pending=p.footItems ||= pageItems(this.doc,p.n,p.pdfPage);
       let r;
-      try {r=await pageItems(this.doc,p.n,p.pdfPage);} catch {return;}
+      try {r=await pending;} catch {return;}
+      finally {if (p.footItems===pending) p.footItems=null;}
       if (this.dead || !r?.page || this.footRequest!==token || this.two || document.hidden ||
           this.pages[p.n]!==p || scale!==this.scale || top!==s.scrollTop || left!==s.scrollLeft) return;
-      p.items=r.page;
+      // pageItems may itself have obtained the page during a pending render.
+      p.items ||= r.page;
+      p.tc ||= r.textContent;
+      p.pdfPage ||= r.pdfPage;
     }
     this.footTap(p,fx,fy,x,y,type);
   }
@@ -3375,7 +3472,9 @@ export class Reader {
   }
   noteForward(to, link) {
     const n = this.$('.rd-note'), body = n.querySelector('.note-t'), v = this.noteView;
-    const entry = { ref:{ kind:v.kind, no:v.no, ref:v.ref, review:v.review } };
+    const ref = v.kind === 'footnote' ? { kind:v.kind, no:v.no, text:v.text, page:v.page, y:v.y } :
+      { kind:v.kind, no:v.no, ref:v.ref, review:v.review };
+    const entry = { ref };
     // Preserve form choices, expanded opinions and the exact scroll position.
     // An unfinished lookup needs a fresh view if its response arrives offscreen.
     const busy = v.pending || body.querySelector('[aria-busy="true"],button:disabled') ||
@@ -3401,9 +3500,13 @@ export class Reader {
     const n = this.$('.rd-note'), f = entry.frame;
     this.noteView = f.view;
     n.replaceChildren(...f.nodes); n.onclick = f.click;
+    n.classList.toggle('foot-view',f.view.kind === 'footnote');
     const dock = this.root.classList.contains('legal-side'), button = n.querySelector('[data-act="dock"]');
-    button.setAttribute('aria-pressed',String(dock));
-    button.textContent = dock ? '띄우기' : '나란히';
+    if (button) {
+      button.hidden = !!(this.o.comparison || this.endCompare);
+      button.setAttribute('aria-pressed',String(dock));
+      button.textContent = dock ? '띄우기' : '나란히';
+    }
     this.notePlace();
     for (const [p,y,x] of f.panes) { p.scrollTop = y; p.scrollLeft = x; }
     f.body.scrollTop = f.y;
@@ -3423,7 +3526,9 @@ export class Reader {
     const head = n.querySelector('.note-h b'), body = n.querySelector('.note-t');
     if (v.kind === 'footnote') {
       head.textContent='각주 '+v.no; v.copy=v.text;
-      body.textContent=v.text;
+      // Citations in a local footnote open in the same pane. Keep the
+      // original text for copying, including its historic qualifiers.
+      body.innerHTML=linkCases(v.text,'paper');
       if (this.o.comparison || this.endCompare) {
         const close=el('button','note-return'); close.type='button';
         close.textContent='본문으로 돌아가기';close.dataset.act='x';n.append(close);
@@ -3435,6 +3540,8 @@ export class Reader {
     else if (v.kind === 'court') { head.textContent = v.no; v.copy = v.no; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.courtFill(v, head, body); }
     // (an old constitution's article is headed as the paper names it: 1972년 헌법 제40조)
     else { const w = v.ref.oldcon ? null : wholeOld(v.ref); const t = `${v.ref.oldcon ? v.ref.oldcon.replace(/\(.*$/, '') : w ? '구 ' + w.name : v.ref.law} ${artLabel(v.ref)}${v.ref.para ? ` 제${v.ref.para}항` : ''}`; head.textContent = t; v.copy = t; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.artFill(v, head, body); }
+    const dock = n.querySelector('[data-act="dock"]');
+    if (dock && (this.o.comparison || this.endCompare)) dock.hidden = true;
     if (this.o.onCiting && (v.kind === 'case' || v.kind === 'court')) {
       const citing = el('button','note-citing');
       citing.type = 'button';
@@ -3455,7 +3562,8 @@ export class Reader {
       const b = e.target.closest('[data-act]'); if (!b) return;
       if (b.dataset.act === 'source' && v.kind === 'footnote') { this.hideNote(true); this.jumpFoot(v); return; }
       if (b.dataset.act === 'dock') {
-        this.endCompare?.();
+        // A citation in a comparison must not close the other paper.
+        if (this.o.comparison || this.endCompare) return;
         const dock = this.root.classList.toggle('legal-side');
         b.setAttribute('aria-pressed',String(dock)); b.textContent=dock ? '띄우기' : '나란히';
         this.notePlace(); return;
@@ -3816,7 +3924,7 @@ export class Reader {
     if (!force && this.root.classList.contains('legal-side')) return;
     const n = this.$('.rd-note');
     this.root.classList.remove('legal-side'); n.hidden = true;
-    if (this.noteView?.kind==='footnote') n.classList.remove('foot-view');
+    if (this.noteView?.kind==='footnote' || this.noteView?.kind==='mark') n.classList.remove('foot-view');
     if (this.noteView) { n.onclick = null; n.replaceChildren(); }
     this.noteView = null; this.noteTrail = [];
   }
@@ -3901,7 +4009,7 @@ export class Reader {
       if (!resized && this.ret && this.lastPage != null && performance.now() - (this.jumpT || 0) > 1200 && ++this.retWalk >= 3) this.dropRet();
       this.lastPage = c;
     }
-    if (this.o.comparison) { this.o.onPage(c); return; }
+    if (this.o.comparison) { this.o.onPage(c); this.refMarkPaint(); return; }
     const b = this.$('.rd-pg');
     const txt = `${this.label(c)} / ${this.label(this.N - 1)}${this.unit()}`;
     if (b.textContent !== txt) b.textContent = txt;
