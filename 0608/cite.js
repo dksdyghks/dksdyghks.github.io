@@ -145,8 +145,8 @@ function dateIn(s0, splitOk) {
 }
 function pagesIn(s0) {
   const s = stripLinks(s0);
-  const m = /\bpp?\.?\s*(\d{1,5})\s*[~∼～\-–—]\s*(\d{1,5})/i.exec(s) || /(\d{1,5})\s*[~∼～\-–—]\s*(\d{1,5})\s*(?:면|쪽)/.exec(s);
-  if (m && +m[2] >= +m[1]) return { fp: String(+m[1]), lp: String(+m[2]) };
+  const m = /\bpp?\.?\s*(\d{1,5})\s*[~∼～\-–—]\s*(\d{1,5})(?!\d)/i.exec(s) || /(?:^|[^0-9])(\d{1,5})\s*[~∼～\-–—]\s*(\d{1,5})\s*(?:면|쪽)/.exec(s);
+  if (m && +m[1] > 0 && +m[2] >= +m[1]) return { fp: String(+m[1]), lp: String(+m[2]) };
   return null;
 }
 // a KCI DOI's tail: 2021.13.1.003 · 2025.24.1.19 (year, volume, issue, page or number) · 31.3.202512.007 · ..513.202305.013
@@ -232,7 +232,7 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
     let run = 0;   // (a numbered or quoting footnote's next lines, up to three, until one ends a sentence)
     ls.forEach((line, li) => {
       const prev = li ? ls[li - 1] : '';
-      const starts = !!line && (/^\s*\d{1,3}\)\s*\S/.test(line) || /[“”"]/.test(line));
+      const starts = !!line && (NOTE_LINE.test(line) || /[“”"]/.test(line));
       run = starts ? 3 : run > 0 && !!prev && !/[.!?」』]\s*$/.test(prev) ? run - 1 : 0;
       fnAt[li] = !!line && (footnoteish(line) || (!starts && run > 0 && run < 3) || starts);
     });
@@ -265,16 +265,26 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
         const fn = footnote || (from === 'above' && footnoteish(ls[li - 1] || '')) || /^[\s,.()]*(?:(?:[가-힣A-Za-z·\s]+(?:학회|협회|연구원|연구소|조사처|대학교|재단))?\s*,\s*(?:19|20)\d{2}\s*[,.)]|[가-힣A-Za-z·\s]+(?:학회|협회|연구원|연구소|조사처|대학교|재단)\s*\(\s*(?:19|20)\d{2}\s*\))/.test(line.slice(g.end));   // …), 국회입법조사처(2022). · …, 한국항공우주정책·법학회, 2011, 3-12면.
         const kn = known ? known.has(nameKey(name)) : false;
         if (!kn && LAWNAME.test(name.replace(/\s/g, '')) && (/[「『]/.test(line) || !bracket)) continue;   // 산업안전보건법, 「개식용종식법」: a law
-        const after = line.slice(g.end) + ' ' + (ls[li + 1] || '') + ' ' + (ls[li + 2] || '');
+        // Stop at a different issue, a numbered note, or body prose. A short
+        // following line can carry the date and/or pagination of this issue.
+        const nextG = groups(line).find(x => x.at > g.at);
+        const tail = line.slice(g.end, nextG?.at);
         const beforeDate = dateIn(notPubDates(line.slice(0, g.at)), false);
         // a line that is a header's (a date, a publisher, pages), not the text: little Hangul is left once those are taken out
         const headerish = (x) => !!x && (notPubDates(stripLinks(x)).replace(/(?:19|20)\d{2}\s*[.년]\s*\d{0,2}\s*[.월]?\s*(?:\d{1,2}\s*[.일]?)?/g, '').replace(/[가-힣A-Za-z·]+(?:학회|협회|연구원|연구소|조사처|위원회|법원|재판소)|발행|발간|pp?\.?|면|쪽/g, '').match(/[가-힣]/g) || []).length <= 12;
-        const block = [line.slice(g.end), headerish(ls[li + 1]) ? ls[li + 1] : '', headerish(ls[li + 1]) && headerish(ls[li + 2]) ? ls[li + 2] : ''].map(notPubDates).join(' ');
+        const parts = [tail];
+        const pageLine = /^(?:(?:19|20)\d{2}\s*[.년]\s*\d{1,2}\s*[.월](?:\s*\d{1,2}\s*[.일])?\s*(?:발행)?[, ]*)?(?:pp?\.?\s*)?\d{1,5}\s*[~∼～\-–—]\s*\d{1,5}\s*(?:면|쪽)?\.?$/i;
+        for (let i = li+1; !nextG && i <= li+2; i++) {
+          const t = ls[i];
+          if (!headerish(t) || NOTE_LINE.test(t) || groups(t).length ||
+              (fnAt[i] && !pageLine.test(t))) break;
+          parts.push(t);
+        }
+        const block = parts.map(notPubDates).join(' ');
         const splitOk = /년\s*월\s*일/.test(ls.slice(Math.max(0, li - 3), li + 6).join(' '));
         const prevSame = li > 0 && ls[li - 1] && nameKey(ls[li - 1]).includes(nameKey(name)) && headerish(ls[li - 1]) ? dateIn(notPubDates(ls[li - 1]), false) : null;
-        const date = dateIn(block, splitOk) || (beforeDate ? beforeDate : null) || prevSame;
-        const nextG = groups(line).find((x) => x.at > g.at && ((x.vol && g.vol && x.vol !== g.vol) || (x.no && g.no && x.no !== g.no)));   // another issue laid over this one
-        const pages = g.fp ? { fp: g.fp, lp: g.lp } : pagesIn(nextG ? line.slice(g.end, nextG.at) : after);
+        const date = dateIn(block.replace(/\d{1,5}\s*[~∼～\-–—]\s*\d{1,5}\s*(?:면|쪽)/g, ' '), splitOk) || (beforeDate ? beforeDate : null) || prevSame;
+        const pages = g.fp ? (+g.fp > 0 && +g.lp >= +g.fp ? { fp:g.fp, lp:g.lp } : null) : pagesIn(block);
         const score = zone + (kn ? 3 : 0) + (bracket ? 1 : 0) + (date ? 1 : 0) + (pages ? 1 : 0) + (/[가-힣]/.test(name) ? 1 : 0) - (fn ? 12 : 0);
         cands.push({ name, from, bracket, known: kn, page: pi + 1, line: li, zone, footnote: fn, vol: g.vol, unit: g.unit, no: g.no, lone: !!g.lone, ser: g.ser, date, pages, score, text: line });
       }
@@ -300,7 +310,10 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
   for (const c of cands) if (c !== best && c.date && best.date && Math.abs(+c.date.y - +best.date.y) > 1) c.footnote = true;
   if (best.score < 3) return { found: false, why: 'only weak mentions', cands: cands.slice(0, 3), doi };
   // what the other mentions of the same journal add (통권 printed on page 1, the date in a running head …)
-  const same = cands.filter((c) => nameKey(c.name) === nameKey(best.name) && !c.footnote);
+  // Even a matching journal name is insufficient when the issue differs.
+  const same = cands.filter(c => nameKey(c.name) === nameKey(best.name) && !c.footnote &&
+    ['vol','no','ser'].every(k => !c[k] || !best[k] || c[k] === best[k]) &&
+    (!c.date || !best.date || c.date.y === best.date.y));
   const asPrinted = same.find((c) => c.from !== 'colon' && c.zone) || same.find((c) => c.from !== 'colon') || best;
   const pick = (k) => best[k] || (same.find((c) => c[k] && (k !== 'vol' || !best.no || c.no === best.no)) || {})[k] || '';
   const out = { found: true, journal: asPrinted.name, vol: best.vol || (best.no ? pick('vol') : ''), unit: best.unit || pick('unit'), no: best.no || pick('no'), lone: !best.vol && !!best.lone, ser: pick('ser'),
@@ -314,12 +327,13 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
     // backs up a printed date: doiDate)
     out.doiAgrees = agree;
     if (agree && d.y) out.doiDate = { y: d.y, m: d.m || '' };
-    if (agree && !out.pages && d.tail && !/^0/.test(d.tail) && +d.tail > 0) out.pages = { fp: String(+d.tail), lp: '' };
   }
-  // page 1's own printed page number (- 19 -, －39－) when no range was printed, and over a range that disagrees with it
-  const pn = firstPageNo(P);
-  if (!out.pages && pn) out.pages = { fp: pn, lp: '' };
-  else if (out.pages && pn && out.pages.fp !== pn && Math.abs(+out.pages.fp - +pn) > 1) { out.evidence.push(`printed range ${out.pages.fp}-${out.pages.lp} disagrees with the page numbers (${pn})`); out.pages = { fp: pn, lp: '' }; }
+  // The final DOI component may be an article sequence. A PDF-local
+  // counter or inferred second-page folio cannot replace a printed span.
+  if (!out.pages) {
+    const pn = firstPageNo(P, out.journal);
+    if (pn) out.pages = { fp:pn, lp:'' };
+  }
   out.cite = citeText(out);
   out.from = `p${best.page}: ${best.text}`;
   // every other place the paper prints this journal (not a footnote's): a running head or foot that names it again, with the
@@ -329,12 +343,20 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
   out.cands = cands.slice(0, 6).map((c) => `${c.score}: p${c.page} "${c.name}" ${c.vol}${c.unit} ${c.no}호${c.ser ? ' 통권' + c.ser : ''} date=${c.date ? c.date.y + '-' + c.date.m : '-'}${c.footnote ? ' (footnote)' : ''}`);
   return out;
 }
-function firstPageNo(P) {
+function firstPageNo(P, journal) {
   const ls = (P[0] || []).filter(Boolean);
-  for (const line of [...ls.slice(0, 3), ...ls.slice(-3)]) { const m = /^\s*-\s*(\d{1,4})\s*-\s*$/.exec(line) || /^\s*(\d{1,4})\s*$/.exec(line); if (m) return String(+m[1]); }
-  // the running head of page 2 carries its number: page 1 is one less
+  for (const line of [...ls.slice(0, 3), ...ls.slice(-3)]) { const m = /^\s*-\s*(\d{1,4})\s*-\s*$/.exec(line) || /^\s*(\d{1,4})\s*$/.exec(line); if (m && +m[1] > 0 && !/^(?:19|20)\d{2}$/.test(m[1])) return String(+m[1]); }
+  // An edge number can also be a case or footnote. Only infer a start
+  // from page 2 when the rest of the line names this journal alone.
+  const key = nameKey(journal);
+  if (!key) return '';
   const l2 = (P[1] || []).filter(Boolean);
-  for (const line of [...l2.slice(0, 2), ...l2.slice(-2)]) { const m = /^\s*-?\s*(\d{1,4})\s*-?\s+\S|\S\s+(\d{1,4})\s*$/.exec(line); if (m && +(m[1] || m[2]) > 1) return String(+(m[1] || m[2]) - 1); }
+  for (const line of [...l2.slice(0, 2), ...l2.slice(-2)]) {
+    const m = /^(\d{1,4})[\s|│┃·–—-]+(.+)$/.exec(line) || /^(.+?)[\s|│┃·–—-]+(\d{1,4})$/.exec(line);
+    if (!m) continue;
+    const [n, title] = /^\d+$/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]];
+    if (+n > 1 && !/^(?:19|20)\d{2}$/.test(n) && nameKey(title) === key) return String(+n - 1);
+  }
   return '';
 }
 // journals that print no volume or issue, known by their running heads (법제: "Ministry of Government Legislation", 법제논단)

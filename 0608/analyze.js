@@ -460,17 +460,20 @@ function marginNumbers(page) {
       if (v) out.push({ v, band, explicit: true });
       return;
     }
+    // Reporter citations can advance on either edge (e.g. 410 U.S. 113).
+    // A separate, explicitly divided folio on the same line still counts.
+    if (/^\d{1,4}\s+(?:U\.\s*S\.|S\.\s*Ct\.|F\.\s*(?:[234]d|Supp\.(?:\s*[23]d)?))\s+\d{1,4}\b/i.test(line) && !/[|│┃❙∣]/.test(line)) return;
     const left = /^(\d{1,4})(\s*[|│┃❙∣]\s*|\s+)(.+)$/.exec(line);
     if (left && Number(left[1]) && !/^[)）.,:;]|^(?:조|항|호|면|쪽|년)(?:[을를의에과와은는]|\s|$)/.test(left[3])) {
-      out.push({ v: Number(left[1]), band, explicit: !!left[2].trim() });
+      out.push({ v: Number(left[1]), band, explicit: !!left[2].trim(), head: 'L' + left[3] });
     }
     const right = /^(.+?)(\s*[|│┃❙∣]\s*|\s+)(\d{1,4})$/.exec(line);
     if (!right || !Number(right[3])) return;
-    const citation = /(?:[§¶,./:]|(?:^|\s)(?:제|주)|각주|주석|각주\s*번호|사건\s*번호|문단|\b(?:article|art|section|sec|para|paragraph|rule|vol|no|note|at))$/i;
-    const docket = /\d{2,4}\s*(?:헌[가나다라마바사아자]|두|누|구합|구단|다|나|도|노|마|무|카합|가합|가단)$/;
+    const citation = /(?:[§¶,./:]|(?:^|\s)(?:제|주)|각주|주석|주해|판례|註|前揭論文|前揭書|각주\s*번호|사건\s*번호|문단|\b(?:article|art|section|sec|para|paragraph|rule|vol|no|note|footnote|chapter|at))$/i;
+    const docket = /\d{2,4}\s*(?:헌[가나다라마바사아자]|두|누|구합|구단|다|나|도|노|마|무|카합|가합|가단|수|수흐|재수|추|후|재두|재다|재도)$/;
     const explicit = !!right[2].trim();
     if (explicit || (!citation.test(right[1]) && !docket.test(right[1]))) {
-      out.push({ v: Number(right[3]), band, explicit });
+      out.push({ v: Number(right[3]), band, explicit, head: 'R' + right[1] });
     }
   };
   const top = lines.filter((L) => L.base < H * 0.14).slice(0, 2);
@@ -488,6 +491,7 @@ function labelsFrom(ps, read) {
   try {
     if (ps.length < 3) return none;
     const counts = new Map(), bands = new Map(), folios = [], prelim = [];
+    const running = new Map();
     let withCand = 0;
     for (const p of ps) {
       const positions = read(p);
@@ -498,6 +502,11 @@ function labelsFrom(ps, read) {
       const seen = new Set();
       for (const c of cands) {
         const off = c.v - (p.n + 1);
+        if (c.head) {
+          const key = c.band + c.head.replace(/\s+/g, ' ');
+          if (!running.has(key)) running.set(key, []);
+          running.get(key).push({ off, seen });
+        }
         if (seen.has(off)) continue;
         seen.add(off);
         counts.set(off, (counts.get(off) || 0) + 1);
@@ -511,6 +520,12 @@ function labelsFrom(ps, read) {
     // One offset cannot describe a compilation with restarted numbering.
     // A blank cover supplies no contrary evidence.
     if (folios.some(offsets => !offsets.has(best))) return none;
+    // A repeated running title and side can reveal a restart even without a
+    // printed divider. Ignore unrelated numbers if this page has a good folio.
+    for (const group of running.values()) {
+      if (group.length >= 3 && group.filter(c => c.off === best).length >= 2 &&
+          group.some(c => !c.seen.has(best))) return none;
+    }
     if (prelim.length >= 2 && prelim.some(n => n + 1 + best > 0)) return none;
     // the runner-up must be far behind (a margin full of numbers gives many offsets the same support)
     for (const [off, c] of counts) if (off !== best && c > bc * 0.5) return none;
