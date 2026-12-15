@@ -174,8 +174,16 @@ export function paperFilter(input) {
   if (!q || q.length > 400) return null;
   // A pasted title often ends in a spaced Korean subtitle enclosed in dashes.
   if (/\s-[^-\s][^-]*[^-\s]-[.。]?$/.test(q) && !q.includes('"') && !q.includes(' AND ')) return null;
+  // A publication year belongs to the bibliographic record, not to the
+  // wording of the abstract. Leave dates inside titles and case numbers alone.
+  const tail = /\s+(?:(연도|발행연도|year)\s*:\s*)?\(?((?:18|19|20)\d{2})년?\)?[.。]?$/i.exec(q);
+  const stem = tail && q.slice(0,tail.index).trim();
+  const title = stem && /(?:^|\s)"([^"]{6,})"(?=\s|$)/.exec(stem);
+  const journal = stem && /(?:^|\s)["『「]?(?:[가-힣]+(?:법학|법연구|법학연구|법논집|법학논총)|법학연구|법학논총|법학논고|법조|사법|형사정책|저스티스)["』」]?[,.]?(?=\s|$)/.test(stem);
+  const year = tail && (tail[1] || title || (journal && /\s/.test(stem))) ? tail[2] : '';
+  const query = year ? stem : q;
   const terms = [], remote = [];
-  let explicit = false;
+  let explicit = !!year;
   function add(s, negative = false) {
     const w = words(s).join(' ');
     if (!w) return;
@@ -186,7 +194,9 @@ export function paperFilter(input) {
     const literal = compact(w);
     const phrase = /^[a-z0-9 ]+$/.test(w) ? new RegExp('(?:^| )'+w+'(?: |$)') : null;
     const test = statute || (caseNumber
-      ? text => caseNumber.test(text.replace(/\s+/g,''))
+      // Preserve the boundary of adjacent docket numbers before joining
+      // line breaks inside each one (2024헌나8 2024헌나9).
+      ? text => caseNumber.test(text.replace(/(\d)\s+(?=\d{2}(?:\d{2})?\s*(?:헌[가나다라마바사아]|두|다|도|구합|구단|누|고합|고단|수흐|재수|수|추|마|모|후|재다|재두|재도)\s*\d)/g,'$1,').replace(/\s+/g,''))
       : text => {
           const field = words(text).join(' ');
           return phrase ? phrase.test(field) : compact(field).includes(literal);
@@ -197,15 +207,15 @@ export function paperFilter(input) {
   // Read legal references as a unit wherever they occur. Never drop the
   // article/paragraph numbers when the research topic precedes the law.
   if (docketInput(q)) return null;
-  const wholeLaw = provision(q);
+  const wholeLaw = provision(query);
   const refs = /(?:^|\s)(-?)"([^"]+)"(?=\s|$)|(?:^|\s)(-?)((?:(?:(?:(?:대한민국|미국|일본국?|독일|영국|프랑스|캐나다|호주|북한|중국|대만|유럽연합)(?:의)?\s+)?(?:[「『][가-힣 ]{1,55}[」』]|[가-힣]{1,49}(?:법률|법|시행령|시행규칙|조례|규칙)))\s*제?\s*|제\s*)\d{1,4}\s*조(?:\s*의\s*\d{1,3})?(?:\s*제?\s*\d{1,3}\s*항)?(?:\s*제?\s*\d{1,3}\s*호)?|(?:(?:헌재|헌법재판소)\s*)?(?:\d{4}|\d{2})\s*헌[가나다라마바사아]\s*\d{1,4}(?:\s*결정)?|(?:\d{4}|\d{2})\s*(?:두|다|도|구합|구단|누|고합|고단|수흐|재수|수|추|마|모|후|재다|재두|재도)\s*\d{1,7})(?=\s|$)|(?:^|\s)(\S+)/gu;
-  if (!/\d\s*조|\d\s*[가-힣]|(?:^|\s)-[^\s-]|(?:^|\s)"[^"]+"(?:\s|$)|\sAND\s/.test(q)) return null;
-  for (const m of q.matchAll(refs)) {
+  if (!year && !/\d\s*조|\d\s*[가-힣]|(?:^|\s)-[^\s-]|(?:^|\s)"[^"]+"(?:\s|$)|\sAND\s/.test(q)) return null;
+  for (const m of query.matchAll(refs)) {
     if (m[2]) { explicit=true; add(m[2],!!m[1]); continue; }
     const token=m[5] || m[3]+m[4];
     if (m[4] && (provision(m[4]) || docketInput(m[4]))) {
-      if (m[4] === q) return null;
-      if (wholeLaw) {
+      if (m[4] === query && !year) return null;
+      if (wholeLaw && m[4] !== query) {
         // Keep multiword statute names together. Disambiguate only a known
         // short statute or an explicitly delimited name after a keyword.
         const prefix = q.slice(0,m.index).trim();
@@ -222,7 +232,13 @@ export function paperFilter(input) {
     add(exclude ? token.slice(1) : token,exclude);
   }
   if (!explicit || !remote.length || terms.length>24) return null;
+  // A pasted subtitle can begin with a hyphen touching its first word.
+  // Require the complete printed title, including the hyphen, for this exception.
+  const printed = t => String(t || '').normalize('NFKC').replace(/[“”]/g,'"').replace(/\s+/g,' ').trim();
+  const subtitle = q.length >= 16 && /\s-\S/.test(q) && !/\sAND\s/.test(q) ? printed(q) : '';
   const match = row => {
+    if (subtitle && printed(row.t) === subtitle) return 0;
+    if (year && String(row.y) !== year) return -1;
     const front = [row.t, ...(Array.isArray(row.a) ? row.a : [row.a]), row.journal, ...(Array.isArray(row.kw) ? row.kw : [row.kw])].filter(Boolean).map(x=>String(x).normalize('NFKC'));
     const abstract = String(row.ab || '').normalize('NFKC');
     let level = 0;
@@ -233,7 +249,7 @@ export function paperFilter(input) {
     }
     return level;
   };
-  return {key:q, remote:remote.join(' '), match};
+  return {key:q, remote:year && title ? title[1] : remote.join(' '), match};
 }
 
 const filterResults = new WeakMap();
@@ -251,7 +267,7 @@ async function filtered(v, filter) {
       for(let k=0;k<v.block && offset+k<v.n;k++) {
         const row=lines[k]?.split('\t');
         if(!row || row.length<13) throw Object.assign(new Error('incomplete index'),{code:'unavailable'});
-        const level=filter.match({t:row[12],a:row[11].split('·'),journal:v.journals[Number(row[2])]?.[0],ab:row[13]});
+        const level=filter.match({t:row[12],y:row[3].slice(0,4),a:row[11].split('·'),journal:v.journals[Number(row[2])]?.[0],ab:row[13]});
         if(level>=0){ids.push(offset+k);lvl.push(level);}
       }
     }
@@ -389,6 +405,8 @@ export function doiInput(input) {
     q = (outer.endsWith(close) ? outer.slice(1,-1) : q.slice(1)).trim();
   }
   const link = /^(?:https?:\/\/)?(?:dx\.)?doi\.org\/([^?#]*)/i.exec(q);
+  // A second citation after a resolver query or fragment is still part of the paste.
+  if (link && /\s|[;,，、；](?:https?:\/\/|(?:dx\.)?doi\.org\/|doi[:：]|10\.\d{4,9}(?:\/|%2f)|ART\d{9}\b)/i.test(q.slice(link[0].length))) return '';
   if (link) {
     try { q = decodeURIComponent(link[1]); } catch { return ''; }
   }
@@ -396,7 +414,7 @@ export function doiInput(input) {
   // rejoin a single split when the result has a journal's numeric tail.
   const wrap = /^(10\.\d{4,9}\/(?:[\w.\/-]*[.\/-])?)\s+([\w-][\w.\/-]*)$/i.exec(q);
   if (wrap && !/^10\.\d{4,9}\//.test(wrap[2]) && /[.\/](?:(?:19|20)\d{2}[.\/]\d{1,3}[.\/]\d{1,3}|(?:19|20)\d{2}\.\.\d{1,4}|\d{1,4}[.\/](?:19|20)\d{2}(?:0[1-9]|1[0-2]))[.\/]\d{1,5}\.?$/.test(wrap[1] + wrap[2])) q = wrap[1] + wrap[2];
-  if (/[;,，、]10\.\d{4,9}\//.test(q) || /https?:\/\//i.test(q)) return '';
+  if (/[;,，、；](?:doi[:：]|(?:dx\.)?doi\.org\/)?10\.\d{4,9}\//i.test(q) || /https?:\/\//i.test(q)) return '';
   return /^10\.\d{4,9}\/[^\s?#\\\x00-\x1f\x7f]+$/i.test(q) && !/[\uD800-\uDFFF]/u.test(q) && !/(?:^|\/)\.{1,2}(?:\/|$)/.test(q) ? q : '';
 }
 

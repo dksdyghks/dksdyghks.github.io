@@ -127,13 +127,15 @@ function catalogueDoi(value) {
     id = wrap.slice(1, -1).trim();
   }
   const url = /^(?:https?:\/\/)?(?:dx\.)?doi\.org\/([^?#]*)/i.exec(id);
+  // A second citation after a resolver query or fragment is still part of the paste.
+  if (url && /\s|[;,，、；](?:https?:\/\/|(?:dx\.)?doi\.org\/|doi[:：]|10\.\d{4,9}(?:\/|%2f)|ART\d{9}\b)/i.test(id.slice(url[0].length))) return '';
   if (!url && /[?#]/.test(id)) return '';
   // Preserve existing escapes when a catalogue supplies just the URL path.
   if (url || /%[0-9a-f]{2}/i.test(id)) {
     try { id = decodeURIComponent(url ? url[1] : id); } catch { return ''; }
   }
   if (!/^10\.\d{4,9}\/[^\s\\\x00-\x1f\x7f]+$/.test(id) || /[\uD800-\uDFFF]/u.test(id) ||
-      /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)|[;,，、]10\.\d{4,9}\/|https?:\/\//i.test(id)) return '';
+      /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)|[;,，、；](?:doi[:：]|(?:dx\.)?doi\.org\/)?10\.\d{4,9}\/|https?:\/\//i.test(id)) return '';
   return 'https://doi.org/' + id.split('/').map(encodeURIComponent).join('/');
 }
 

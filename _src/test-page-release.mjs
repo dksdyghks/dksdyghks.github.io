@@ -24,6 +24,33 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     return {rd,p,texts,renders,canvases,document};
   }
   const ready=async a=>{for(let n=0;n<25&&!a.length;n++)await Promise.resolve();assert.ok(a.length)};
+  test(dir+' a slow page request cannot block the next destination or attach stale results',async()=>{
+    const {rd,p}=fixture(), gate=deferred(), visits=[];
+    Object.assign(p,{pdfPage:null,sized:false,cScale:0});
+    Object.assign(rd,{pumping:false,restSoon(){},nextToRender(){return [p,{n:90}][visits.length]},
+      doc:{getPage:()=>gate.promise},applySizes(){assert.fail('released page changed the layout')}});
+    const draw=rd.draw.bind(rd);
+    rd.draw=async page=>{visits.push(page.n);if(page===p)await draw(page)};
+    const run=rd.pump();
+    rd.release(p,90);
+    await new Promise(r=>setImmediate(r));
+    const order=visits.slice();
+    gate.resolve({getViewport:()=>({width:600,height:800})});
+    await run;
+    await new Promise(r=>setImmediate(r));
+    assert.equal(p.pdfPage,null);
+    assert.deepEqual(order,[0,90]);
+    assert.equal(p.busy,false);
+    assert.equal(p.failed,undefined);
+  });
+  test(dir+' charge comparison pages against the pixel budget before measurement',()=>{
+    const {rd}=fixture();
+    const keep=Function('window','MAX_PIXELS','BUDGET','KEEP','return '+cls)({devicePixelRatio:2},12e6,40e6,1).prototype.keepRange;
+    Object.assign(rd,{o:{comparison:true},scroller:{clientWidth:680,clientHeight:980},pages:[{},{sized:true},{}],visBox:()=>({x0:0,y0:0,x1:1700,y1:2300})});
+    assert.deepEqual(keep.call(rd,[1,1]),[1,1]);
+    rd.visBox=()=>({x0:0,y0:0,x1:620,y1:825});
+    assert.deepEqual(keep.call(rd,[1,1]),[0,2]);
+  });
   test(dir+' releases detached span references but preserves extracted evidence',()=>{
     const {rd,p}=fixture();p.tl={remove(){}};p.spans=Array.from({length:500},()=>({}));p.items={items:['source']};p.tc={items:['source']};
     const {items,tc}=p;rd.release(p,99);

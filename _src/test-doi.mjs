@@ -63,3 +63,31 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.doesNotMatch(box.innerHTML,/key=test/);
   });
 }
+
+for(const dir of ['site/shelf','../1502','../0608']) {
+  test(dir+' DOI resolver parameters cannot hide the next citation',async()=>{
+    const {elsewhere}=await import(new URL(dir+'/papers.js',import.meta.url));
+    const resolver=doi=>elsewhere({title:'행정법 연구',doi}).find(([label])=>label==='DOI')?.[1];
+    const file=new URL(dir+'/kciq.js',import.meta.url);
+    const js=readFileSync(file,'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
+      .replaceAll('import.meta.url', JSON.stringify(file.href));
+    const {doiInput,doiArticle}=Function('fetch',js+';return {doiInput,doiArticle}')(()=>assert.fail('unnecessary fetch'));
+    const doi='10.29305/tj.2026.11.215.38', u='https://doi.org/'+doi, other='10.29305/tj.2026.11.215.200';
+    for (const tail of ['?ref=catalogue; https://doi.org/'+other,'#p1,'+other,'?copy=1;https://doi.org/'+other,
+      '#page=2 ART003403105','?ref=1\n12) '+other,'#p3、doi:'+other,'?r=1;'+other.replace('/','%2F')]) {
+      assert.equal(doiInput(u+tail),'',tail);
+      assert.equal(await doiArticle(u+tail),null,tail);
+      assert.equal(resolver(u+tail),undefined,tail);
+    }
+    for (const sep of [';DOI:',',doi.org/','；','、dx.doi.org/']) {
+      const q=doi+sep+other;
+      assert.equal(doiInput(q),'',q);
+      assert.equal(await doiArticle(q),null,q);
+      assert.equal(resolver(q),undefined,q);
+    }
+    for(const q of ['(doi: '+u+'?ref=law%20review#page=4).',u+'?src=test;a=b#footnote',u+'#:~:text=public%20law']) {
+      assert.equal(doiInput(q),doi);
+      assert.equal(resolver(q),u);
+    }
+  });
+}
