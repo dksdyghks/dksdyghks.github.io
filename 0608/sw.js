@@ -42,7 +42,15 @@ const extraMaps = [
   ['UniJIS-UTF16-H', 39443, 'f6a89c5688978548c83fcee990e205bc63c74274d5c69b49032a3bd4c49a05ee'],
   ['90ms-RKSJ-H', 721, 'c13e043e85ff715b75bb03801e8fd0fb8f3a75e4a48496faa6baaf92b5b48ba1'],
 ];
-const TEXT_MAPS = new Map([...primaryMaps, ...extraMaps].map(([name, size, hash]) => [new URL('vendor/pdfjs-4.10.38/cmaps/' + name + '.bcmap', ROOT).href, {size, hash}]));
+// These two built-in PDF fonts carry check marks and mathematical symbols.
+// They are optional, share the existing warm-up budget and respect Save-Data.
+const symbols = [
+  ['FoxitSymbol.pfb', 16729, '47967d055530e7357088a08403115425643ec2cdfd6201ba8af0fbd7116c1539'],
+  ['FoxitDingbats.pfb', 29513, '845c752392b6c914fb989c75a08b7792b88f542d2499042ef2889f8c814a16ed'],
+];
+const pdfAsset = name => new URL('vendor/pdfjs-4.10.38/' +
+  (name.endsWith('.pfb') ? 'standard_fonts/'+name : 'cmaps/'+name+'.bcmap'), ROOT).href;
+const TEXT_MAPS = new Map([...primaryMaps, ...extraMaps, ...symbols].map(([name,size,hash]) => [pdfAsset(name),{size,hash}]));
 
 async function validMap(r, expected) {
   if (r?.status !== 200) return false;
@@ -58,6 +66,17 @@ async function validMap(r, expected) {
 function validScript(r) {
   return r?.status === 200 && r.headers.get('content-length') !== '0' &&
     /^(?:application|text)\/(?:x-)?(?:java|ecma)script(?:\s*;|$)/i.test(r.headers.get('content-type') || '');
+}
+
+async function unchangedModule(app, url) {
+  const tag = /\.js\?v=([a-f0-9]{10})$/.exec(url)?.[1];
+  if (!tag) return false;
+  try {
+    const r = await app.match(url);
+    if (!validScript(r)) return false;
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await r.arrayBuffer()));
+    return Array.from(hash.subarray(0,5), b => b.toString(16).padStart(2,'0')).join('') === tag;
+  } catch { return false; }
 }
 
 // Optional name lists are not statutes or article data. Never replace a usable
@@ -101,6 +120,7 @@ self.addEventListener('install', (event) => {
     const entry=(html.match(/data-entry-v="([a-z0-9]+)"/i)||[])[1];
     if(stamped && entry && entry!==VER) for(const m of ['reader','pfind','kciq','store']) files.add(m+'.js?v='+entry);
     if (stamped && VER !== shared) for (const name of ['store.js','kciq.js']) files.add(name+'?v='+shared);
+    const mapped = new Set();
     // A lazy module can have its own version without a modulepreload.
     // Cache only known local scripts in the room's import map.
     if (stamped) {
@@ -108,7 +128,10 @@ self.addEventListener('install', (event) => {
       const imports = map ? JSON.parse(map[1]).imports || {} : {};
       for (const target of Object.values(imports)) {
         const m = /^\.\/([\w-]+\.js)\?v=[a-z0-9]+$/.exec(target);
-        if (m && MODULES.includes(m[1])) files.add(target.slice(2));
+        if (m && MODULES.includes(m[1])) {
+          files.add(target.slice(2));
+          mapped.add(target.slice(2));
+        }
       }
     }
     for (const m of html.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
@@ -119,6 +142,9 @@ self.addEventListener('install', (event) => {
     const app = await caches.open(APP);
     await Promise.all([...files].map(async (f) => {
       const url = new URL(f, ROOT).href;
+      // Only reuse an exact local import if its bytes still match the
+      // content-derived address. Ordinary release IDs are not content hashes.
+      if (mapped.has(f) && await unchangedModule(app,url)) return;
       if (url === ROOT + 'kci-journals.json' || url === new URL('../1502/lawidx.json', ROOT).href) {
         return installDirectory(app, url).catch(() => {});
       }
@@ -132,14 +158,14 @@ self.addEventListener('install', (event) => {
     // has ever asked for its encoding or the CID-to-Unicode text mapping.
     // These immutable maps are optional. A slow mirror must not block install.
     const warm = maps => Promise.allSettled(maps.map(async ([name]) => {
-      const url = new URL('vendor/pdfjs-4.10.38/cmaps/' + name + '.bcmap', ROOT).href;
+      const url = pdfAsset(name);
       const expected = TEXT_MAPS.get(url);
       if (await validMap(await vendor.match(url), expected)) return;
       const r = await fetch(url, { cache: 'reload' });
       if (await validMap(r, expected)) await vendor.put(url, r);
     }));
     const mapsReady = Promise.race([warm(primaryMaps).then(() => {
-      if (!self.navigator?.connection?.saveData) return warm(extraMaps);
+      if (!self.navigator?.connection?.saveData) return warm([...extraMaps,...symbols]);
     }), timeout(1500)]).catch(() => {});
     await Promise.all(VENDOR_CORE.map(async (f) => {
       const url = new URL(f, ROOT).href;

@@ -18,7 +18,7 @@ for(const room of ['1502','0608']){
       let p=new URL(input.url||input).pathname.slice(1);if(p.endsWith('/'))p+='index.html';
       assert.ok(existsSync(new URL('../'+p,import.meta.url)),p);
       if(p.endsWith('kci-journals.json') || p.endsWith('lawidx.json')) return Object.assign(new Response(read(p)),{p});
-      if(p.endsWith('.bcmap')){
+      if(p.endsWith('.bcmap') || p.endsWith('.pfb')){
         if(options.badMap && (!options.once || options.requests.length===1))return options.badMap.clone();
         if(options.noMaps)throw Error('optional CMap unavailable');
         const data=readFileSync(new URL('../'+p,import.meta.url));
@@ -41,6 +41,29 @@ for(const room of ['1502','0608']){
       }
     };
   }
+  test(room+' symbols survive offline restart without waiting for first use',async()=>{
+    const sw=setup(release);
+    await sw.install();
+    for (const name of ['FoxitSymbol','FoxitDingbats']) {
+      const path='vendor/pdfjs-4.10.38/standard_fonts/'+name+'.pfb';
+      const result=await sw.open(base+path);
+      assert.deepEqual(Buffer.from(await result.clone().arrayBuffer()),readFileSync(new URL('../'+room+'/'+path,import.meta.url)));
+    }
+  });
+  test(room+' update reuses only intact versioned imports and repairs partial ones',async()=>{
+    const requests=[], sw=setup(release,{requests});
+    const map=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports;
+    const current=new Map(), key=prefix+'-app-'+release;
+    sw.stores.set(key,current);
+    const names=['pdfkit','kciq','cite','laws'];
+    const urls=names.map(n=>new URL(Object.values(map).find(x=>x.startsWith('./'+n+'.js?v=')),base).href);
+    for(const [i,url] of urls.entries()) {
+      const bytes=read(room+'/'+names[i]+'.js');
+      current.set(url,new Response(i===1?bytes.slice(0,100):bytes,{headers:{'content-type':i===2?'text/html':'application/javascript'}}));
+    }
+    await sw.install();
+    assert.deepEqual(urls.map(x=>requests.some(y=>y.url===x)),[false,true,true,false]);
+  });
   test(room+' refuses a different page version during install',async()=>{
     if (release !== v) {
       assert.ok(html.includes("getAttribute('data-reader-v') || document.documentElement.getAttribute('data-v')"));
@@ -138,6 +161,7 @@ for(const room of ['1502','0608']){
     await sw.install();
     const maps=requests.filter(x=>x.url.endsWith('.bcmap'));
     assert.equal(maps.length,5);
+    assert.ok(!requests.some(x=>x.url.endsWith('.pfb')));
     assert.ok(maps.some(x=>x.url.endsWith('/Adobe-Korea1-UCS2.bcmap')));
   });
   test(room+' a network-only retry from a bookmarked URL cannot mistake cached HTML for connectivity',async()=>{
