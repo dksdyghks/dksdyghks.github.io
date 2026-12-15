@@ -41,7 +41,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.equal(recent.children[0].textContent,'최근 논문 · 127쪽 (PDF 27쪽)');
     await recent.onclick();
     await pair.children[2].onclick();
-    assert.deepEqual(opened, [['a'],['a',{page:17,y:.12,zoom:1.2,resume:true}],['b',6,{id:'b',page:6,y:.4,zoom:1.5}]]);
+    assert.deepEqual(opened, [['a'],['a',{page:17,y:.12,zoom:1.2,resume:true}],['b',6,{id:'b',page:6,y:.4,zoom:1.5},{id:'a',page:17,y:.12,zoom:1.2}]]);
   });
   test(dir+' distinguishes a later line on the same reference page without duplicating tiny fit changes',async()=>{
     const { show, opened, files } = shelf(dir);

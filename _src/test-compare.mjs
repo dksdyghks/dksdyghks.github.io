@@ -366,7 +366,7 @@ test('resume shows the two independent pages, excludes removed marks and reopens
   }
   const c=el('details');c.open=true;
   const files=[{id:'a',name:'가',pages:42},{id:'b',name:'나',pages:30}];
-  const a={id:'a',page:17,y:.12,zoom:1.2}, b={id:'b',page:6,y:.4,zoom:1.5};
+  const a={id:'a',page:17,y:.12,zoom:1.2,x:.61}, b={id:'b',page:6,y:.4,zoom:1.5};
   const S={state:{files:{a:{page:17,at:4}}},lastPair:{a,b}};
   const calls=[];
   const env={el,S,liveFiles:()=>files,stem:s=>s,pageLabel:(_,n)=>n+1+'쪽',
@@ -380,7 +380,7 @@ test('resume shows the two independent pages, excludes removed marks and reopens
   assert.equal(pair.children[0].children[1].textContent,'18 / 42');
   assert.equal(pair.children[1].children[1].textContent,'7 / 30');
   assert.equal(mark.children[1].textContent,'최근 구절');
-  await pair.children[2].onclick();assert.deepEqual(calls,[['a',{page:17,y:.12,zoom:1.2,resume:true}],['b',6,b]]);
+  await pair.children[2].onclick();assert.deepEqual(calls,[['a',{page:17,y:.12,zoom:1.2,x:.61,resume:true}],['b',6,b,a]]);
   widget(c,false);assert.equal(c.childElementCount,0);
 });
 
@@ -502,4 +502,60 @@ test('comparison mark navigation walks same-line siblings, excludes light orange
   assert.equal(main.scroller.scrollTop,original);
   assert.equal(ref.retTop(),first);
   main.endCompare();
+});
+
+test('split panes keep the reading line and page-relative column across rotation and browser clamping',async()=>{
+  const {main,open,window,S}=setup();
+  await open('other');await tick();
+  try {
+    const ref=main.peer;
+    for (const r of [main,ref]) {
+      const s=r.scroller;
+      Object.defineProperty(s,'scrollWidth',{get:()=>Math.max(s.clientWidth,parseFloat(r.pagesEl.style.width))});
+      r.setZoom(r===main?2:3);
+      r.scrollToPage(4,.71,false);
+      r.restoreColumn(4,.58);
+    }
+    const before=[main.localPlace(),ref.localPlace()];
+    for (const [w,h] of [[390,1090],[590,720]]) {
+      for (const r of [main,ref]) Object.assign(r.scroller,{clientWidth:w,clientHeight:h});
+      main.refreshPair();
+      window.emit('pagehide');
+      for (const [i,pos] of [S.lastPair.a,S.lastPair.b].entries()) {
+        assert.equal(pos.page,4);
+        assert.equal(pos.zoom,2+i);
+        assert.ok(Math.abs(pos.y-before[i].y)<.002);
+        assert.ok(Math.abs(pos.x-.58)<.002);
+      }
+    }
+    const s=ref.scroller;
+    await main.setFitText(false);
+    ref.setZoom(3);ref.scrollToPage(4,.71,false);
+    ref.restoreColumn(4,.99);
+    const x=ref.localPlace().x;
+    s.clientWidth=805;
+    s.scrollLeft=s.scrollWidth-s.clientWidth;
+    ref.refreshFit();
+    assert.ok(Math.abs(ref.localPlace().x-x)<.01);
+    const left=s.scrollLeft;
+    for(const bad of [-.3,2,NaN,undefined]) ref.restoreColumn(4,bad);
+    assert.equal(s.scrollLeft,left);
+  } finally { main.endCompare(); }
+});
+
+test('a tab snapshot preserves the body column through a footnote without changing synced position fields',()=>{
+  const {main}=setup(), s=main.scroller;
+  main.setZoom(2);
+  s.scrollWidth=parseFloat(main.pagesEl.style.width);
+  main.scrollToPage(2,.58,false);
+  main.restoreColumn(2,.6);
+  const body=main.localPlace();
+  main.leave();main.ret.foot=true;
+  main.scrollToPage(6,.4,false);s.scrollLeft=0;
+  const saved=main.localPlace();
+  assert.equal(saved.page,2);
+  assert.ok(Math.abs(body.x-saved.x)<.001 && Math.abs(saved.y-body.y)<.001);
+  assert.ok(!('x' in main.place()));
+  main.ret=null;s.scrollWidth=s.clientWidth;
+  assert.ok(!('x' in main.localPlace()));
 });

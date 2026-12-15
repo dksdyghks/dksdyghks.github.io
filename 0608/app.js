@@ -17,7 +17,7 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=6c3d319229';
+import * as kciq from './kciq.js?v=ea04fe1fb6';
 import * as pfind from './pfind.js?v=cd99e312a5';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
@@ -1071,7 +1071,8 @@ function tabInfo() { return S.tabs.map((t) => ({ id: t.id, title: stem((fileById
 function rememberTab() {
   if (!S.reader || !S.readerId) return;
   const t = S.tabs.find((x) => x.id === S.readerId); if (!t) return;
-  const c = S.reader.current(); t.page = c.page; t.y = c.y; t.zoom = S.reader.zoom; t.at = Date.now();
+  const c = S.reader.localPlace(); t.page = c.page; t.y = c.y; t.zoom = S.reader.zoom; t.at = Date.now();
+  if (c.x == null) delete t.x; else t.x = c.x;
   saveTabs();
 }
 function addTab(id) {
@@ -1273,7 +1274,7 @@ function readingWidget(container, show) {
         const t=el('span');t.textContent=title(item.id);
         const num=el('small');num.textContent=((Number(item.page)||0)+1)+(files.get(item.id).pages?' / '+files.get(item.id).pages:'쪽');
         line.append(t,num);
-        line.onclick=()=>openFile(item.id,{page:item.page,y:item.y,zoom:item.zoom,resume:true});
+        line.onclick=()=>openFile(item.id,{page:item.page,y:item.y,zoom:item.zoom,...(Number.isFinite(item.x)?{x:item.x}:{}),resume:true});
         group.append(line);
       }
       const reopen=el('button','resume-both','두 편 함께 열기 ↗');reopen.type='button';
@@ -1281,8 +1282,8 @@ function readingWidget(container, show) {
       if (paired) links.append(group); else links.prepend(group);
       reopen.onclick=async()=>{
         if (![pair.a,pair.b].every(p=>liveFiles().some(f=>f.id===p.id))) return;
-        const rd = await openFile(pair.a.id,{page:pair.a.page,y:pair.a.y,zoom:pair.a.zoom,resume:true});
-        if (rd && !rd.dead && S.reader===rd) await compareFile(pair.b.id,pair.b.page,pair.b);
+        const rd = await openFile(pair.a.id,{page:pair.a.page,y:pair.a.y,zoom:pair.a.zoom,...(Number.isFinite(pair.a.x)?{x:pair.a.x}:{}),resume:true});
+        if (rd && !rd.dead && S.reader===rd) await compareFile(pair.b.id,pair.b.page,pair.b,pair.a);
       };
     }
     let last;
@@ -5879,7 +5880,7 @@ function readerAdmin(body,law,a) {
 
 // Consult a second document without changing its saved position or annotations.
 // The two roots are siblings: transforms, popovers and input stay in their pane.
-async function compareFile(id, start, restore) {
+async function compareFile(id, start, restore, primaryAt) {
   const rd = S.reader, f = fileById(id);
   if (!rd || rd.dead || !f || id === S.readerId) return;
   closeSheet(); rd.endCompare?.(); rd.hideNote(true); rd.setPanel(false);
@@ -5902,6 +5903,12 @@ async function compareFile(id, start, restore) {
   panel.classList.toggle('paper', rd.paper);
   rd.root.classList.add('rd-paired');
   rd.host.append(panel);
+  // A full-width tab can clamp the saved column. Restore it in the split
+  // pane before awaiting the other PDF, so later user scrolling wins.
+  if (primaryAt?.id === S.readerId && Number.isFinite(primaryAt?.x)) {
+    rd.refreshFit();
+    rd.restoreColumn(primaryAt.page,primaryAt.x);
+  }
   const input = $('input',panel), status = $('[role=status]',panel), zoom = $('.cmp-zoom',panel);
   const [prev,next] = panel.querySelectorAll('form button'), [minus,reset,plus] = zoom.querySelectorAll('button');
   let doc, ref, gone = false, page = 0, ready = false, saveTimer;
@@ -5909,10 +5916,7 @@ async function compareFile(id, start, restore) {
   function remember() {
     clearTimeout(saveTimer);
     if (!ready || gone || !ref?.scale || !rd.scale) return;
-    const point = (reader,id) => {
-      const {page,y} = reader.place();
-      return {id,page,y,zoom:reader.zoom};
-    };
+    const point = (reader,id) => ({id,...reader.localPlace(),zoom:reader.zoom});
     const pair = {a:point(rd,primary),b:point(ref,id)};
     S.lastPair = pair;
     store.put('kv','lastPair',pair).catch(()=>{});
@@ -5988,6 +5992,7 @@ async function compareFile(id, start, restore) {
       ref.setZoom(restore.zoom);
       ref.scrollToPage(at.page,at.y,false);
     }
+    ref.restoreColumn(at.page,restore?.x);
     ready = true;
     rd.scroller.addEventListener('scroll',later,{passive:true});
     ref.scroller.addEventListener('scroll',later,{passive:true});
@@ -6210,7 +6215,7 @@ async function openFile(id, at = {}) {
   }
   document.querySelectorAll('.reader-host.rh-next, .reader-host.rh-wait').forEach((h) => { if (h._reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });   // (an open still on its way: given up)
   const tab = addTab(id);
-  if (at.tab && tab.page != null) at = { ...at, page: tab.page, y: tab.y, zoom: tab.zoom, resume: true };
+  if (at.tab && tab.page != null) at = { ...at, page: tab.page, y: tab.y, x: tab.x, zoom: tab.zoom, resume: true };
   // (from a sheet that can be opened again from the history — a decision, a judgment: after it; another sheet: in its place)
   const hs = history.state;
   if (at.replace || (hs && hs.sheet && !hs.rec)) history.replaceState({ r: id }, '', '#r=' + id); else history.pushState({ r: id }, '', '#r=' + id);
@@ -6265,7 +6270,7 @@ async function openFile(id, at = {}) {
         const line = paperLineText(file);
         return line && naming.issuePartial(info) ? line + ' (권호 확인 필요)' : line;
       },
-      at: at.page != null ? { page: at.page, y: at.y || 0, query: at.query, mark: at.mark } : (s && !s.done ? { page: s.page, y: s.y } : {}),
+      at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, mark: at.mark } : (s && !s.done ? { page: s.page, y: s.y } : {}),
       zoom: at.zoom,
       id, tabs: tabInfo(),
       onTab: (t) => switchTab(t),

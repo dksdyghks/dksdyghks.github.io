@@ -369,6 +369,7 @@ export class Reader {
     if (!this.o.comparison) this.markCount();
     const to = this.o.at || {};
     this.scrollToPage(clamp(to.page || 0, 0, this.N - 1), to.y || 0, false);
+    this.restoreColumn(to.page, to.x);
     this.lastW = this.scroller.clientWidth;
     this.update();
     if (this.o.comparison) {
@@ -628,6 +629,7 @@ export class Reader {
     return Math.max(0.2, Math.min(cw, 980) / maxW);
   }
   layout() {
+    const {clientWidth:w, clientHeight:h} = this.scroller;
     this.base = this.fitScale();
     this.scale = this.base * this.zoom;
     for (const q of this.pages) if (q.detail && q.detail.scale !== this.scale) this.dropDetail(q);   // (laid at the old size)
@@ -694,7 +696,10 @@ export class Reader {
       y += END_TOP - GAP + coverH + 8 + END_GAP + END_ROW + END_FOOT;
     } else if (this.o.comparison) y += 76 - lastC1;
     this.pagesEl.style.height = y + 'px';
-    this.pagesEl.style.width = (fit ? inner : Math.max(...this.pages.map((p) => p.cw)) + 2 * pad) + 'px';
+    const full = fit ? inner : Math.max(...this.pages.map((p) => p.cw)) + 2 * pad;
+    this.pagesEl.style.width = full + 'px';
+    // ResizeObserver runs after the viewport changes and may already see a clamped scrollLeft.
+    this.paneSize = { w, h, full: Math.max(w,full) };
   }
   pageAtY(y) {
     let lo = 0, hi = this.N - 1;
@@ -765,15 +770,50 @@ export class Reader {
     }, true);
     return true;
   }
-  // a change of layout that leaves the reader where they were: the same spot of the same page stays at the top of the screen
+  // PDF coordinates are relative to the page, not the gutters or a cropped text column.
+  pageLeft(p, full) { return this.inner ? p.ml : (full - p.cw) / 2; }
+  restoreColumn(page, x) {
+    const p = this.pages[page], s = this.scroller;
+    if (!p || !Number.isFinite(x) || x < 0 || x > 1) return;
+    const full = s.scrollWidth, w = s.clientWidth;
+    if (full > w && w > 0) {
+      s.scrollLeft = clamp(this.pageLeft(p, full) + x * p.cw - w / 2, 0, full - w);
+      if (this.paneSize) this.paneSize.left = s.scrollLeft;
+    }
+  }
+  // Only tabs and local comparison snapshots need the horizontal coordinate.
+  localPlace() {
+    const {page, y} = this.place(), p = this.pages[page], s = this.scroller;
+    const full = s.scrollWidth, w = s.clientWidth;
+    if (!p?.cw || this.rv?.on || !(full > w && w > 0)) return {page,y};
+    const left = this.ret ? this.retLeft() : s.scrollLeft;
+    const x = (clamp(left ?? 0, 0, full - w) + w / 2 - this.pageLeft(p,full)) / p.cw;
+    return Number.isFinite(x) ? {page,y,x:clamp(x,0,1)} : {page,y};
+  }
   keepPlace(fn, sized = false) {
     const s = this.scroller;
     if (!this.pages.length) { fn(); return; }
     // Preserve the actual reading line through late page-size updates
     // during a footnote visit, including any manual movement since the jump.
-    const visit = sized && this.ret?.foot && s.scrollTop > 0 ? this.readingAt() : null;
+    let visit = sized && this.ret?.foot && s.scrollTop > 0 ? this.readingAt() : null;
     const a = this.o?.comparison && this.refMarkAnchor;
-    const markAnchor = a && a.scale === this.scale && Math.abs(s.scrollTop-a.top)<=2 ? a : null;
+    const old = this.paneSize, resize = old?.w > 0 && old.w !== s.clientWidth;
+    const start = resize && s.scrollTop <= 0;
+    // A taller viewport may already have clamped the old last-page position.
+    const end = resize && !start && Math.abs(s.scrollHeight - Math.max(old.h,s.clientHeight) - s.scrollTop) <= 2;
+    const held = a && (Math.abs(s.scrollTop-a.top)<=2 || (end && a.top >= s.scrollTop && old.h < s.clientHeight));
+    const markAnchor = held && a.scale === this.scale ? a : null;
+    let column;
+    if (resize && old.h > 0) {
+      const line = s.scrollTop + old.h * .3, page = this.pageAtY(line), q = this.pages[page];
+      const mark = markAnchor && this.refMarkList?.[markAnchor.i];
+      if (mark) visit = { page:mark.p, f:mark.rects[0][1] };
+      else if (!start && !this.ret?.foot) visit = { page, f:(line - q.top) / q.ch };
+      if (old.full > old.w && q.cw > 0) {
+        const left = old.left ?? s.scrollLeft;
+        column = {page, x:clamp((clamp(left,0,old.full-old.w) + old.w/2 - this.pageLeft(q,old.full)) / q.cw,0,1)};
+      }
+    }
     // (the page at the top of the screen, past the gap above it: at a page's top, that page — not the cut-off foot of the one before)
     const i = this.pageAtY(s.scrollTop + GAP + 1), p = this.pages[i], rel = (s.scrollTop - p.top) / (p.ch || 1);
     const relX = s.scrollWidth > s.clientWidth ? (s.scrollLeft + s.clientWidth / 2) / (s.scrollWidth || 1) : null;
@@ -781,9 +821,12 @@ export class Reader {
     const vt = p.top + (p.c0 || 0), above = s.scrollTop < vt ? (vt - s.scrollTop) / (p.ch || 1) : null;
     fn();
     const target = visit && visit.f > 0 && visit.f < 1 && this.pages[visit.page];
-    if (target) s.scrollTop = Math.max(0, target.top + visit.f * target.ch - s.clientHeight * 0.3);
+    if (end && !markAnchor) s.scrollTop = Math.max(0, s.scrollHeight - s.clientHeight);
+    else if (target) s.scrollTop = Math.max(0, target.top + visit.f * target.ch - s.clientHeight * 0.3);
+    else if (start) s.scrollTop = 0;
     else s.scrollTop = Math.max(0, above != null ? p.top + (p.c0 || 0) - above * p.ch : p.top + rel * p.ch);
-    if (relX != null) s.scrollLeft = Math.max(0, relX * s.scrollWidth - s.clientWidth / 2);
+    if (column) this.restoreColumn(column.page, column.x);
+    else if (relX != null) s.scrollLeft = Math.max(0, relX * s.scrollWidth - s.clientWidth / 2);
     if (markAnchor) this.refMarkAnchor = { ...markAnchor, top:s.scrollTop, scale:this.scale };
   }
   // laid out again; pages already drawn are drawn again only when their size on screen changed (until then the old drawing
@@ -2547,6 +2590,7 @@ export class Reader {
     const s = this.scroller;
     let raf = 0;
     s.addEventListener('scroll', () => {
+      if (this.paneSize?.w === s.clientWidth) this.paneSize.left = s.scrollLeft;
       this.lastScroll = Date.now();
       if (s.scrollTop !== this.lastTop) { this.scrollDir = s.scrollTop < (this.lastTop || 0) ? -1 : 1; this.lastTop = s.scrollTop; }
       this.root.classList.add('scrolling');
@@ -2576,6 +2620,7 @@ export class Reader {
       if (!this.pages.length || !this.scale) return;
       const w = s.clientWidth;
       if (w > 0 && (w !== this.lastW || this.fitPending)) { this.refreshFit(); return; }
+      if (w && this.paneSize && s.clientHeight) this.paneSize.h = s.clientHeight;
       this.update();
     });
     this.ro.observe(s);
