@@ -72,18 +72,22 @@ export async function pageItems(doc, n, page) {
 // notice or cover comes before it (naming.readFirstPages gives it as page), so such papers do not all look alike
 export async function thumbnail(doc, width = 240, n = 0) {
   const pg = await doc.getPage(Number.isInteger(n) && n > 0 && n < doc.numPages ? n + 1 : 1);
-  const vp1 = pg.getViewport({ scale: 1 });
-  const scale = width / vp1.width;
-  const vp = pg.getViewport({ scale });
-  const c = document.createElement('canvas');
-  c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-  const ctx = c.getContext('2d', { alpha: false });
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-  await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.78));
-  c.width = c.height = 0;
-  pg.cleanup();
-  return blob;
+  let c;
+  try {
+    const vp1 = pg.getViewport({ scale: 1 });
+    const scale = width / vp1.width;
+    const vp = pg.getViewport({ scale });
+    c = document.createElement('canvas');
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const ctx = c.getContext('2d', { alpha: false });
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.78));
+    return blob;
+  } finally {
+    if (c) c.width = c.height = 0;
+    pg.cleanup();
+  }
 }
 
 // Every page's text, plus the printed page numbering and headings, done once by the device that uploads the file
@@ -101,8 +105,14 @@ export async function textIndex(doc, A, onProgress, signal) {
   const stats = A.docStats(pages);
   let labels = { offset: null, confident: false }, outline = [];
   try { labels = A.pageLabels(pages); } catch (e) { /* no numbering */ }
-  try { outline = A.outline(pages, stats); } catch (e) { /* no headings */ }
-  const texts = pages.map((p) => { try { return A.pageText(p, stats); } catch (e) { return p.items.map((x) => x.s).join(' '); } });
+  const texts = new Array(n);
+  try { outline = A.outline(pages, stats, (i,text) => { texts[i] = text; }); } catch (e) { /* no headings */ }
+  // Older or interrupted outline passes may not have supplied all pages.
+  for (let i = 0; i < n; i++) {
+    if (texts[i] !== undefined) continue;
+    try { texts[i] = A.pageText(pages[i], stats); }
+    catch (e) { texts[i] = pages[i].items.map(x => x.s).join(' '); }
+  }
   return { v: 1, pages: texts, labels, outline, chars: texts.reduce((s, t) => s + t.length, 0) };
 }
 
@@ -205,35 +215,46 @@ export async function sha256id(buf) {
 export async function flattenWithMarks(bytes, marks, onProgress) {
   const PDFLib = await import('./vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js');
   const doc = await openBytes(bytes);
-  const out = await PDFLib.PDFDocument.create();
-  const byPage = new Map();
-  for (const m of marks) { if (!byPage.has(m.p)) byPage.set(m.p, []); byPage.get(m.p).push(m); }
-  for (let i = 0; i < doc.numPages; i++) {
-    const pg = await doc.getPage(i + 1);
-    const vp1 = pg.getViewport({ scale: 1 });
-    const scale = Math.min(200 / 72, 4000 / Math.max(vp1.width, vp1.height));   // about 200 dpi
-    const vp = pg.getViewport({ scale });
-    const c = document.createElement('canvas');
-    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-    const ctx = c.getContext('2d', { alpha: false });
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-    await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-    for (const m of byPage.get(i) || []) {
-      for (const r of m.rects) {
-        const x = r[0] * c.width, y = r[1] * c.height, w = r[2] * c.width, h = r[3] * c.height;
-        ctx.save();
-        if (m.kind === 'hl') { ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.45; ctx.fillStyle = m.color; ctx.fillRect(x, y - h * 0.06, w, h * 1.12); }
-        else { ctx.fillStyle = m.color; const t = Math.max(2, h * 0.08); ctx.fillRect(x, y + h - t, w, t); }
-        ctx.restore();
+  let out;
+  try {
+    out = await PDFLib.PDFDocument.create();
+    const byPage = new Map();
+    for (const m of marks) { if (!byPage.has(m.p)) byPage.set(m.p, []); byPage.get(m.p).push(m); }
+    for (let i = 0; i < doc.numPages; i++) {
+      const pg = await doc.getPage(i + 1);
+      let c, vp1, jpg;
+      try {
+        vp1 = pg.getViewport({ scale: 1 });
+        const scale = Math.min(200 / 72, 4000 / Math.max(vp1.width, vp1.height));   // about 200 dpi
+        const vp = pg.getViewport({ scale });
+        c = document.createElement('canvas');
+        c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        const ctx = c.getContext('2d', { alpha: false });
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+        for (const m of byPage.get(i) || []) {
+          for (const r of m.rects) {
+            const x = r[0] * c.width, y = r[1] * c.height, w = r[2] * c.width, h = r[3] * c.height;
+            ctx.save();
+            if (m.kind === 'hl') { ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = 0.45; ctx.fillStyle = m.color; ctx.fillRect(x, y - h * 0.06, w, h * 1.12); }
+            else { ctx.fillStyle = m.color; const t = Math.max(2, h * 0.08); ctx.fillRect(x, y + h - t, w, t); }
+            ctx.restore();
+          }
+        }
+        jpg = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.86));
+        if (!jpg) throw new Error('PDF page encoding failed');
+      } finally {
+        // Drop the large raster before the JPEG is embedded, including on errors.
+        if (c) c.width = c.height = 0;
+        pg.cleanup();
       }
+      const img = await out.embedJpg(new Uint8Array(await jpg.arrayBuffer()));
+      const page = out.addPage([vp1.width, vp1.height]);
+      page.drawImage(img, { x: 0, y: 0, width: vp1.width, height: vp1.height });
+      if (onProgress) onProgress((i + 1) / doc.numPages);
     }
-    const jpg = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.86));
-    const img = await out.embedJpg(new Uint8Array(await jpg.arrayBuffer()));
-    const page = out.addPage([vp1.width, vp1.height]);
-    page.drawImage(img, { x: 0, y: 0, width: vp1.width, height: vp1.height });
-    c.width = c.height = 0; pg.cleanup();
-    if (onProgress) onProgress((i + 1) / doc.numPages);
+  } finally {
+    await doc.destroy();
   }
-  doc.destroy();
   return out.save();
 }

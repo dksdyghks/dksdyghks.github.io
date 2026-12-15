@@ -690,7 +690,7 @@ export function tidyOutline(list, opts = {}) {
   return out.length >= 2 ? out : xs;
 }
 
-export function outline(pages, stats) {
+export function outline(pages, stats, onText) {
   try {
     const ps = (pages || []).filter((p) => p && p.items);
     if (!ps.length) return [];
@@ -705,6 +705,9 @@ export function outline(pages, stats) {
     const cands = [];
     for (const p of ps) {
       const lay = layout(p, st);
+      // The indexer can consume this page immediately. Do not retain a
+      // second copy of every line and its coordinates for a long paper.
+      if (onText) onText(p.n, pageText(p, st, lay));
       for (const col of lay.cols) {
         const block = noteBlock(col, body);
         const blockTop = block ? block[0].top : Infinity;
@@ -785,9 +788,9 @@ function joinLines(lines, dropped) {
   return out;
 }
 
-export function pageText(page, stats) {
+export function pageText(page, stats, prepared) {
   try {
-    const lay = layout(page, stats);
+    const lay = prepared || layout(page, stats);
     const body = lay.body;
     const parts = [], noteParts = [];
     for (const col of lay.cols) {
