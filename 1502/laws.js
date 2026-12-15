@@ -30,7 +30,9 @@ export function articleQuery(q) {
 }
 // a court's case number (대법원 2000두7735, 2019다12345, 2018고단1234): 헌재's own (헌가, 헌마 …) are not these
 export function courtQuery(q) {
-  const m = /^(대법원|대판|대법|[가-힣]{2,12}\s?(?:고등법원|지방법원|행정법원|가정법원|특허법원|회생법원|법원|고법|지법|행법|가법)(?:\s?\(?[가-힣]{2,4}(?:지원|재판부|부)?\)?)?)?\s*((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2})\s*(?:선고|자)?\s*)?((?:19|20)\d{2}|42\d{2}|\d{2})\s*([가-힣]{1,3})\s*(\d{1,7})(?:\s*(?:전원합의체\s*)?(?:판결|결정))?$/.exec(String(q || '').trim().replace(/\s+/g, ' '));
+  // Only explicit trailing pagination is stripped from an exact copied query.
+  const QUERY_PAGES = /[,，]\s*\d{1,7}(?:\s*[,，]\s*\d{1,7})*(?:\s*[-–—~∼～〜－]\s*\d{1,7})?\s*(?:쪽|면|페이지|p{1,2}\.|pages?)\s*(?:참조|이하|이상)?\s*\.?$/i;
+  const m = /^(대법원|대판|대법|[가-힣]{2,12}\s?(?:고등법원|지방법원|행정법원|가정법원|특허법원|회생법원|법원|고법|지법|행법|가법)(?:\s?\(?[가-힣]{2,4}(?:지원|재판부|부)?\)?)?)?\s*((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2})\s*(?:선고|자)?\s*)?((?:19|20)\d{2}|42\d{2}|\d{2})\s*([가-힣]{1,3})\s*(\d{1,7})(?:\s*(?:전원합의체\s*)?(?:판결|결정))?$/.exec(String(q || '').trim().replace(QUERY_PAGES, '').trim().replace(/\s+/g, ' '));
   if (!m || /^헌/.test(m[4])) return null;
   const date = courtDate((m[2] || '').replace(/(?:선고|자)\s*$/, ''));
   return { no: m[3] + m[4] + Number(m[5]), court: courtName(m[1] || ''), ...(date ? { date } : {}) };
@@ -1872,16 +1874,23 @@ const COURT_KINDS = ['다카', '재다카', '가합', '가단', '가소', '카�
   '느합', '느단', '감도', '재다', '재두', '재도', '재노', '재나', '재누', '민상', '형상', '행상', '드합', '드단',
   '가', '나', '다', '라', '마', '머', '두', '누', '구', '도', '노', '로', '모', '오', '보', '초', '수', '무', '므', '르', '드', '카', '브', '스', '으', '느',
   '후', '허', '추', '트', '러', '어', '저', '처', '커', '터', '퍼', '쿠', '주', '즈', '츠', '크', '티', '프', '흐', '그', '아', '부', '루'].join('|');
-const COURT_RE = new RegExp(`((?:19|20|42)\\d{2}|[4-9]\\d)\\s?(${COURT_KINDS})\\s?(\\d{1,7})(?!\\d)(?![,.]\\d)`, 'g');   // 42xx = 단기; not 1,234
+const COURT_RE = new RegExp(`((?:19|20|42)\\d{2}|[4-9]\\d)\\s?(${COURT_KINDS})\\s?(\\d{1,7})(?!\\d)(?![.]\\d)`, 'g');   // 42xx = 단기; check thousands separators below
 // a following bare number repeats year·kind (2009두23617, 23624) — not when it starts the next full number ("…, 2010두1234",
 // "…, 2004헌마554") or a date ("…, 2010. 1. 1. 선고")
-const CONT_NUM = /\s*[,·ㆍ]\s*(\d{1,7})(?!\d)(?![,.]\d)(?!\s?[가-힣]{1,3}\s?\d)(?!\s?\.\s?\d{1,2}\s?\.)/y;
+const CITE_SUFFIX = /^\s*(?:(?:페이지|쪽|면|년|월|일|권|호|집|조|항)(?=$|[^가-힣]|참조|이하|이상|까지|부터|에서|으로|[은는이가을를에의로도와과])|p{1,2}\.|pages?\b|[-–—~∼～〜－]\s*\d)/i;
+const CITE_PAGES = /^(?:\s*[,，·ㆍ]\s*\d{1,7})+\s*(?:(?:쪽|면|페이지)(?=$|[^가-힣]|참조|이하|이상|까지|부터|에서|으로|[은는이가을를에의로도와과])|p{1,2}\.|pages?\b|[-–—~∼～〜－]\s*\d)/i;
+const CONT_NUM = /\s*[,，·ㆍ]\s*(\d{1,7})(?!\d)(?!\.\d)(?!\s*[가-힣]{1,3}\s*\d)(?!\s*\.\s*\d{1,2}\s*\.)/y;
 export function scanCourtCases(textIn) {
   const out = [];
   if (!textIn) return out;
   COURT_RE.lastIndex = 0;
   let m;
   while ((m = COURT_RE.exec(textIn))) {
+    if (m.index && /\d/.test(textIn[m.index - 1])) continue;
+    const end = m.index + m[0].length, tail = textIn.slice(end);
+    // A compact thousands separator is not a docket. A number followed
+    // directly by explicit pagination, however, is a complete docket.
+    if (m[3].length <= 3 && /^,\d{3}(?!\d)/.test(tail) && !CITE_PAGES.test(tail)) continue;
     const before = textIn.slice(Math.max(0, m.index - 68), m.index), after = textIn.slice(m.index + m[0].length, m.index + m[0].length + 14);
     if (!/(?:법원|대판|선고|판결|결정)/.test(before + after)) continue;   // only where it is plainly a court's case
     if (/[가-힣]$/.test(textIn.slice(Math.max(0, m.index - 1), m.index)) && !/[원판]$/.test(before)) continue;
@@ -1892,7 +1901,14 @@ export function scanCourtCases(textIn) {
     const push = (digits, i, len) => { const no = yr + kind + Number(digits); out.push({ no, court, ...(date ? { date } : {}), ref: courtRef({ no, court, date }), i, len }); };
     push(m[3], m.index, m[0].length);
     let at = m.index + m[0].length, c; CONT_NUM.lastIndex = at;   // list continuation: same court·year·kind
-    while ((c = CONT_NUM.exec(textIn))) { const k = c[0].search(/\d/); push(c[1], c.index + k, c[0].length - k); at = CONT_NUM.lastIndex; }
+    while ((c = CONT_NUM.exec(textIn))) {
+      const tail = textIn.slice(CONT_NUM.lastIndex);
+      if (CITE_SUFFIX.test(tail) || (/^\s*[,，]/.test(c[0]) && CITE_PAGES.test(tail))) break;
+      // Don't split a formatted number into additional case IDs.
+      if (c[1].length <= 3 && /^,\d{3}(?!\d)/.test(tail)) break;
+      if (Number(c[1])) { const k = c[0].search(/\d/); push(c[1], c.index + k, c[0].length - k); }
+      at = CONT_NUM.lastIndex;
+    }
     COURT_RE.lastIndex = at;
   }
   return out;

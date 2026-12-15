@@ -12,7 +12,11 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const CASE_RE = /((?:19|20)\d{2}|[89]\d)\s?헌\s?([가나다라마바사아])\s?(\d{1,4})(?!\d)/g;
 // 2004헌마554·566(병합), 2004헌마554, 566 → the bare number repeats year·헌·kind. Not when that number is the start of the next
 // full one ("92헌마174, 93헌마186": 93 is a year) or a date ("…554, 2005. 2. 3.") — those are read as what they are.
-const CASE_CONT = /\s*[,·ㆍ]\s*(\d{1,4})(?!\d)(?!\s?[가-힣]{1,3}\s?\d)(?!\s?\.\s?\d{1,2}\s?\.)/y;
+const CITE_SUFFIX = /^\s*(?:(?:페이지|쪽|면|년|월|일|권|호|집|조|항)(?=$|[^가-힣]|참조|이하|이상|까지|부터|에서|으로|[은는이가을를에의로도와과])|p{1,2}\.|pages?\b|[-–—~∼～〜－]\s*\d)/i;
+const CITE_PAGES = /^(?:\s*[,，·ㆍ]\s*\d{1,7})+\s*(?:(?:쪽|면|페이지)(?=$|[^가-힣]|참조|이하|이상|까지|부터|에서|으로|[은는이가을를에의로도와과])|p{1,2}\.|pages?\b|[-–—~∼～〜－]\s*\d)/i;
+// Only explicit trailing pagination is stripped from an exact copied query.
+const QUERY_PAGES = /[,，]\s*\d{1,7}(?:\s*[,，]\s*\d{1,7})*(?:\s*[-–—~∼～〜－]\s*\d{1,7})?\s*(?:쪽|면|페이지|p{1,2}\.|pages?)\s*(?:참조|이하|이상)?\s*\.?$/i;
+const CASE_CONT = /\s*[,，·ㆍ]\s*(\d{1,4})(?!\d)(?!\s*[가-힣]{1,3}\s*\d)(?!\s*\.\s*\d{1,2}\s*\.)/y;
 export function scanCases(text) {
   const out = [];
   if (!text) return out;
@@ -20,6 +24,7 @@ export function scanCases(text) {
   CASE_RE.lastIndex = 0;
   let m;
   while ((m = CASE_RE.exec(text))) {
+    if (m.index && /\d/.test(text[m.index - 1])) continue;
     let y = Number(m[1]);
     if (m[1].length === 2) { if (y < 88) continue; }
     else if (y < 1988 || y > last) continue;
@@ -29,7 +34,15 @@ export function scanCases(text) {
     const kind = m[2];
     out.push({ no: `${y}헌${kind}${n}`, i: m.index, len: m[0].length });
     let at = m.index + m[0].length, c; CASE_CONT.lastIndex = at;
-    while ((c = CASE_CONT.exec(text))) { const num = Number(c[1]); if (num) { const k = c[0].search(/\d/); out.push({ no: `${y}헌${kind}${num}`, i: c.index + k, len: c[0].length - k }); } at = CASE_CONT.lastIndex; }
+    while ((c = CASE_CONT.exec(text))) {
+      const tail = text.slice(CASE_CONT.lastIndex);
+      // A comma-only sequence ending with a page unit is ambiguous. An
+      // explicit middle dot or a full case number remains a valid reference.
+      if (CITE_SUFFIX.test(tail) || (/^\s*[,，]/.test(c[0]) && CITE_PAGES.test(tail))) break;
+      const num = Number(c[1]);
+      if (num) { const k = c[0].search(/\d/); out.push({ no: `${y}헌${kind}${num}`, i: c.index + k, len: c[0].length - k }); }
+      at = CASE_CONT.lastIndex;
+    }
     CASE_RE.lastIndex = at;
   }
   return out;
@@ -38,13 +51,13 @@ export function scanCases(text) {
 // as papers write it — 2004헌마554·566(병합), 2004헌마554, 566, 2004헌마554, 2004헌마566(병합) — its first number, the one it is
 // decided under (asked as words, '2004헌마554·566' showed eleven judgments that merely hold the digits)
 // (and '… 결정' after it, '병합' with or without its brackets: '2004헌마554·566 결정', '2004헌마554ㆍ566 병합')
-const JOINED_TAIL = /^((?:[·ㆍ,](?:\d{2,4}헌[가나다라마바사아])?\d{1,4})*)등?(?:\(병합\)|병합)?(?:결정)?$/;
+const JOINED_TAIL = /^((?:[·ㆍ,，](?:\d{2,4}헌[가나다라마바사아])?\d{1,4})*)등?(?:\(병합\)|병합)?(?:결정)?$/;
 export function caseQuery(q) {
   // (as a citation gives it, too: 헌재 2004. 10. 21. 2004헌마554·566(병합), 판례집 16-2하, 1 — its day and its book aside)
-  const t = String(q || '').replace(/\s+/g, '').replace(/^(헌재)?(?:19|20)\d{2}\.\d{1,2}\.\d{1,2}\.(?:선고|자)?(?=\d{2,4}헌)/, '$1').replace(/,(?:판례집|공보|헌공)\d.*$/, '');
+  const t = String(q || '').trim().replace(QUERY_PAGES, '').replace(/\s+/g, '').replace(/^헌법재판소/, '헌재').replace(/^(헌재)?(?:19|20)\d{2}\.\d{1,2}\.\d{1,2}\.(?:선고|자)?(?=\d{2,4}헌)/, '$1').replace(/,(?:판례집|공보|헌공)\d.*$/, '');
   const j = /^(?:헌재)?(\d{2,4}헌[가나다라마바사아]\d{1,4})(.*)$/.exec(t);
-  if (j && j[2] && JOINED_TAIL.test(j[2]) && /[·ㆍ,(]|병합/.test(j[2])) { const c = scanCases(j[1])[0]; if (c && c.len === j[1].length) return c.no; }
-  const m = /^(?:헌재)?(\d{2,4}헌[가나다라마바사아]\d{1,4})등?$/.exec(t);
+  if (j && j[2] && JOINED_TAIL.test(j[2]) && /[·ㆍ,，(]|병합/.test(j[2]) && (!/[,，]\d{2,4}헌/.test(j[2]) || /병합|등/.test(j[2]))) { const c = scanCases(j[1])[0]; if (c && c.len === j[1].length) return c.no; }
+  const m = /^(?:헌재)?(\d{2,4}헌[가나다라마바사아]\d{1,4})등?(?:결정)?$/.exec(t);
   const c = m && scanCases(m[1])[0];
   return c && c.len === m[1].length ? c.no : null;
 }
@@ -692,11 +705,15 @@ export function citesIn(text) {
   CITED.lastIndex = 0;
   let m;
   while ((m = CITED.exec(s))) {
-    const rest = s.slice(CITED.lastIndex, CITED.lastIndex + 100), c = scanCases(rest)[0];
+    const rest = s.slice(CITED.lastIndex, CITED.lastIndex + 100), refs = scanCases(rest), c = refs[0];
     if (!c || c.i !== 0) continue;
-    const after = rest.slice(c.len), b = BOOK.exec(after);
+    const after = rest.slice(c.len), b = BOOK.exec(after), next = refs[1];
+    const adjacent = next && /^\s*[,，·ㆍ]\s*$/.test(rest.slice(c.len, next.i));
+    const joined = /^\s*(?:등|\(?병합\)?)/.test(after) ||
+      !!(adjacent && (/^\d+$/.test(rest.slice(next.i, next.i + next.len)) ||
+        /[·ㆍ]/.test(rest.slice(c.len, next.i)) || /^\s*(?:등|\(?병합\)?)/.test(rest.slice(next.i + next.len))));
     out.push({ no: c.no, date: `${m[1]}. ${Number(m[2])}. ${Number(m[3])}.`, day: m[1] + m[2].padStart(2, '0') + m[3].padStart(2, '0'),
-      joined: /^\s*(?:등|[,·ㆍ]\s*\d)/.test(after), book: b ? { vs: b[1] + (b[2] ? '-' + b[2] : ''), h: b[3] || '', p: Number(b[4]) } : null });
+      joined, book: b ? { vs: b[1] + (b[2] ? '-' + b[2] : ''), h: b[3] || '', p: Number(b[4]) } : null });
   }
   return out;
 }
