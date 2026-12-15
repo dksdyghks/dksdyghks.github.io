@@ -24,6 +24,30 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     return {rd,p,texts,renders,canvases,document};
   }
   const ready=async a=>{for(let n=0;n<25&&!a.length;n++)await Promise.resolve();assert.ok(a.length)};
+  test(dir+' small pans in a magnified comparison leave a backed neighbour at preview size until needed',()=>{
+    const {rd}=fixture();
+    Object.assign(rd,{peer:{},zoom:2.5,scroller:{scrollTop:2500,clientHeight:1000},pages:[{snap:'a'},{},{snap:'b'}],
+      pageAtY:y=>Math.floor(y/2000),approach:12});
+    for (const dir of [-1,1]) {
+      const p=rd.pages[1+dir], ahead=dir<0?[0,1]:[1,2];
+      rd.approach=12*dir;
+      assert.deepEqual(rd.paintWindow(),[1,1]);
+      rd.approach=270*dir;
+      assert.deepEqual(rd.paintWindow(),ahead);
+      rd.approach=12*dir;
+      rd.drawing=p;
+      assert.deepEqual(rd.paintWindow(),ahead);
+      rd.drawing=null;
+      p.canvas={};
+      assert.deepEqual(rd.paintWindow(),ahead);
+      p.canvas=p.snap=null;
+      assert.deepEqual(rd.paintWindow(),ahead);
+      p.snap='ready';
+      rd.scroller.scrollTop=2500+dir*350;
+      assert.deepEqual(rd.paintWindow(),ahead);
+      rd.scroller.scrollTop=2500;
+    }
+  });
   test(dir+' overscan follows comparison scroll without moving the visible range or competing with a gesture',()=>{
     const {rd}=fixture();
     Object.assign(rd,{peer:{},zoom:2.5,scroller:{scrollTop:2500,clientHeight:1000},

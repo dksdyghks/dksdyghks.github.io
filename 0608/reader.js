@@ -984,9 +984,17 @@ export class Reader {
   paintWindow() {
     const range = this.inView(), s = this.scroller;
     if (!this.peer || !this.approach || this.zoom < 1.75 || this.drag || this.press || this.two) return range;
-    const ahead = s.clientHeight * .85;
-    if (this.approach > 0) range[1] = this.pageAtY(s.scrollTop + s.clientHeight + ahead);
-    else range[0] = this.pageAtY(Math.max(0, s.scrollTop - ahead));
+    // A small correction within a page should not repaint the adjacent
+    // full-size canvas on every reversal. Only shorten the lead if a preview
+    // is ready. Keep the full runway for fast motion and an ongoing draw.
+    const ahead = s.clientHeight * .85, down = this.approach > 0;
+    const edge = down ? 1 : 0;
+    const at = distance => this.pageAtY(down ? s.scrollTop + s.clientHeight + distance : Math.max(0, s.scrollTop - distance));
+    const next = at(ahead);
+    if (next === range[edge]) return range;
+    const p = this.pages?.[next];
+    const lead = Math.max(10, s.clientHeight * .2, Math.abs(this.approach) * 10);
+    range[edge] = lead < ahead && p?.snap && !p.canvas && this.drawing !== p ? at(lead) : next;
     return range;
   }
   // pages are drawn one at a time, the one in the middle of the screen first, then its neighbours (one before, one after):

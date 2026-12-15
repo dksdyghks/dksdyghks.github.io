@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-v="9fd476e01c" data-reader-v="05fb09e954" data-shared-v="dc59c9b759" data-entry-v="cd99e312a5">
+<html lang="ko" data-v="9fd476e01c" data-reader-v="af2ef7992c" data-shared-v="dc59c9b759" data-entry-v="cd99e312a5">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -15,13 +15,13 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-<script type="importmap">{"imports":{"./reader.js?v=cd99e312a5":"./reader.js?v=05fb09e954","./pfind.js?v=cd99e312a5":"./pfind.js?v=95c7c7773d","./kciq.js?v=cd99e312a5":"./kciq.js?v=2f71d15eea","./store.js?v=cd99e312a5":"./store.js?v=9fd476e01c","./laws.js?v=dc59c9b759":"./laws.js?v=05aabeb9ba","./annot.js?v=dc59c9b759":"./annot.js?v=de3b0797e6","./papers.js?v=dc59c9b759":"./papers.js?v=3bec49efa4","./cases.js?v=dc59c9b759":"./cases.js?v=5b11eb4ce6","./analyze.js?v=dc59c9b759":"./analyze.js?v=e413cd76e4","./cite.js?v=dc59c9b759":"./cite.js?v=ef2c360820","./kciq.js?v=9fd476e01c":"./kciq.js?v=2f71d15eea","./kciq.js?v=dc59c9b759":"./kciq.js?v=2f71d15eea","./pdfkit.js?v=dc59c9b759":"./pdfkit.js?v=851eab9d78"}}</script>
+<script type="importmap">{"imports":{"./reader.js?v=cd99e312a5":"./reader.js?v=af2ef7992c","./pfind.js?v=cd99e312a5":"./pfind.js?v=95c7c7773d","./kciq.js?v=cd99e312a5":"./kciq.js?v=2f71d15eea","./store.js?v=cd99e312a5":"./store.js?v=9fd476e01c","./laws.js?v=dc59c9b759":"./laws.js?v=05aabeb9ba","./annot.js?v=dc59c9b759":"./annot.js?v=de3b0797e6","./papers.js?v=dc59c9b759":"./papers.js?v=3bec49efa4","./cases.js?v=dc59c9b759":"./cases.js?v=5b11eb4ce6","./analyze.js?v=dc59c9b759":"./analyze.js?v=e413cd76e4","./cite.js?v=dc59c9b759":"./cite.js?v=ef2c360820","./kciq.js?v=9fd476e01c":"./kciq.js?v=2f71d15eea","./kciq.js?v=dc59c9b759":"./kciq.js?v=2f71d15eea","./pdfkit.js?v=dc59c9b759":"./pdfkit.js?v=851eab9d78"}}</script>
 <link rel="modulepreload" href="cite.js?v=ef2c360820">
 <link rel="modulepreload" href="analyze.js?v=e413cd76e4">
 <link rel="modulepreload" href="app.js?v=9fd476e01c">
 <link rel="modulepreload" href="pfind.js?v=95c7c7773d">
 <link rel="modulepreload" href="store.js?v=9fd476e01c">
-<link rel="modulepreload" href="reader.js?v=05fb09e954">
+<link rel="modulepreload" href="reader.js?v=af2ef7992c">
 <link rel="modulepreload" href="laws.js?v=05aabeb9ba">
 <link rel="modulepreload" href="cases.js?v=5b11eb4ce6">
 <link rel="modulepreload" href="papers.js?v=3bec49efa4">
@@ -42,7 +42,7 @@ try { if (!localStorage.getItem('shelf.lastN')) document.documentElement.classLi
    afresh, without this device's saved copies of the app. Papers, marks and the sign-in are kept. */
 (function () {
   var v = document.documentElement.getAttribute('data-reader-v') || document.documentElement.getAttribute('data-v') || 'dev', up = false, shown = false;
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=' + encodeURIComponent(v) + '&modules=edf5a21cd5').catch(function () {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=' + encodeURIComponent(v) + '&modules=58e5fda053').catch(function () {});
   window.__shelfUp = function () { up = true; };
   function fresh() {
     // the page is fetched afresh first (past the service worker's copy: sw.js lets this one through), and only once it has
