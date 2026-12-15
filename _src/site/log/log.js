@@ -1199,6 +1199,30 @@ function viewerAgain() {
 function wireBack() { const b = app.querySelector('.back2'); if (b) b.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); back(); }); }
 
 let returning = false, shownId = '';   // (the post now on the page, if one is)
+// Keep a visible card anchored when the public list refreshes in the background.
+// Sample the visible card when the refreshed list arrives, never when a
+// request goes out. Preserve any newer scroll, and never grab keyboard focus.
+function refreshVisibleList() {
+  const y = window.scrollY, active = document.activeElement;
+  const links = [...app.querySelectorAll('.card > a')];
+  const focused = links.includes(active) ? active.dataset.id : null;
+  const start = Math.min(innerHeight / 3, Math.max(0, bar.getBoundingClientRect().bottom));
+  const visible = link => {
+    const r = link.getBoundingClientRect();
+    return r.bottom > start && r.top < innerHeight;
+  };
+  const first = y > 0 && (focused && visible(active) ? active : links.find(visible));
+  const pin = first && { id: first.dataset.id, top: first.getBoundingClientRect().top };
+  app.classList.add('again');
+  listPage();
+  const next = [...app.querySelectorAll('.card > a')];
+  const restored = pin && next.find(link=>link.dataset.id===pin.id);
+  window.scrollTo(0,restored ? window.scrollY + restored.getBoundingClientRect().top - pin.top : y);
+  if (focused && (document.activeElement===document.body || !document.activeElement)) {
+    next.find(link=>link.dataset.id===focused)?.focus({preventScroll:true});
+  }
+}
+
 async function route() {
   stopSection?.();
   reading?.release?.();
@@ -1226,7 +1250,7 @@ async function route() {
   // (a list shown from memory more than a minute after it was asked for: asked again behind it, drawn again only if changed)
   if (listAt && Date.now() - listAt > 60e3) {
     listAt = Date.now();
-    loadList().then((ch) => { if (ch && !params().p && !document.querySelector('.sheet')) { const y = window.scrollY; app.classList.add('again'); listPage(); window.scrollTo(0, y); } }).catch(() => {});
+    loadList().then((ch) => { if (ch && !params().p && !document.querySelector('.sheet')) refreshVisibleList(); }).catch(() => {});
   }
 }
 
@@ -2548,5 +2572,5 @@ window.addEventListener('popstate', () => {
   if (!shown) { await route(); viewerAgain(); return; }
   await shown;
   if (params().p) { if (shownId === params().p) refreshReadOn(); return; }
-  if (changed && !document.querySelector('.sheet')) { const y = window.scrollY; app.classList.add('again'); listPage(); window.scrollTo(0, y); }
+  if (changed && !document.querySelector('.sheet')) refreshVisibleList();
 })();
