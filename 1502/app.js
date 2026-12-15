@@ -17,7 +17,7 @@ import * as kci from './kci.js?v=617055b587';
 import * as moleg from './moleg.js?v=617055b587';
 import * as rules from './rules.js?v=617055b587';
 import * as precq from './precq.js?v=617055b587';
-import * as kciq from './kciq.js?v=ba5589ce3e';
+import * as kciq from './kciq.js?v=46b6e46e62';
 import * as pfind from './pfind.js?v=46c24a0940';
 import * as ccnews from './ccnews.js?v=617055b587';
 import * as verify from './verify.js?v=617055b587';
@@ -2945,7 +2945,7 @@ async function kciNewSec(sec, live) {
   const synced=kciHiddenReady().catch(()=>{});
   let topics = null;
   // LOCAL-KCI-BEGIN
-  topics = ROOM === '1502' ? import('./kci-view.js?v=ba5589ce3e').then(m=>m.topicSettings()).catch(()=>null) : null;
+  topics = ROOM === '1502' ? import('./kci-view.js?v=46b6e46e62').then(m=>m.topicSettings()).catch(()=>null) : null;
   // LOCAL-KCI-END
   const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local, kciExtraReady()]);
   const alive = () => live() && sec.isConnected;
@@ -7557,10 +7557,11 @@ function pageLabel(id, p, found) {   // printed page number when known, else the
 // PDF page p (0-based) by its printed number, o its offset; a page before the one printed 1 (a notice or a cover put before
 // the paper: the offset is below zero) has no number of its own — 표지, as the reader names it
 function printedPage(p, o) { const v = p + 1 + o; return v >= 1 ? v + '쪽' : '표지'; }
-async function printedOffsets(ids) {   // id -> how far the printed page numbers run ahead of the PDF's, as the page texts found it
+async function printedOffsets(ids, sizes) {   // id -> how far the printed page numbers run ahead of the PDF's, as the page texts found it
   const out = new Map();
   for (const id of ids) {
     const t = await store.get('texts', id).catch(() => null), L = t && t.labels;
+    if (sizes && (!Number.isInteger(sizes.get(id)) || sizes.get(id) !== t?.pages?.length)) continue;
     if (L && L.confident && Number.isInteger(L.offset)) out.set(id, L.offset);
   }
   return out;
@@ -7611,6 +7612,15 @@ async function restoreMarksTo(f, ts, offerUndo) {
 }
 
 /* ---------- all marks in one file, for keeping a copy yourself (readable, with the data inside) ---------- */
+// Preserve an unambiguous locator even on covers or when the cached reading position disagrees.
+function exportMarkPage(f, p, offset) {
+  if (!Number.isSafeInteger(p) || p < 0 || (Number.isInteger(f.pages) && f.pages > 0 && p >= f.pages)) return '쪽수 확인 필요';
+  const pdf = 'PDF ' + (p + 1) + '쪽';
+  const saved = S.state.files[f.id]?.o;
+  if (!Number.isSafeInteger(offset) || !offset || (Number.isInteger(saved) && saved !== offset)) return pdf;
+  const printed = p + 1 + offset;
+  return Number.isSafeInteger(printed) && printed > 0 ? pdf + '<br>인쇄 추정 ' + printed + '쪽' : pdf;
+}
 async function exportAllMarks() {
   toast('모으는 중…', 30000);
   await fetchAllMarks(true);
@@ -7624,12 +7634,13 @@ async function exportAllMarks() {
   if (!files.length && !kept) { toast('아직 표시가 없습니다'); return; }
   const day = new Date().toLocaleDateString('sv-SE');
   const n = files.reduce((s, f) => s + all.get(f.id).length, 0);
-  const offs = await printedOffsets(files.map((f) => f.id));
+  const sizes = new Map(files.map(f => [f.id, f.pages]));
+  const offs = await printedOffsets(sizes.keys(), sizes);
   const data = JSON.stringify({ app: APP_NAME, at: Date.now(), index: S.index, state: S.state, marks: full }).replace(/</g, '\\u003c');
   const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(APP_NAME)} 표시 ${day}</title>
-<style>body{margin:0 auto;max-width:760px;padding:28px 18px 60px;font:16px/1.7 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#1b2433;background:#fff}h1{font-size:22px;margin:0}p.s{color:#5a6578;margin:4px 0 26px}h2{font-size:17px;margin:30px 0 8px;padding-top:14px;border-top:1px solid #e3e7ee}p.j{margin:-6px 0 8px;color:#5a6578;font-size:14px}ol{list-style:none;margin:0;padding:0}li{display:flex;gap:12px;padding:7px 0}.pg{flex:none;width:52px;color:#7b8597;font-size:13px;padding-top:3px}.t{background:linear-gradient(transparent 55%,color-mix(in srgb,var(--c) 55%,transparent) 55%)}.t[data-k=ul]{background:none;text-decoration:underline;text-decoration-color:var(--c);text-decoration-thickness:2px;text-underline-offset:4px}@media print{h2{break-after:avoid}li{break-inside:avoid}}</style></head><body>
+<style>body{margin:0 auto;max-width:760px;padding:28px 18px 60px;font:16px/1.7 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#1b2433;background:#fff}h1{font-size:22px;margin:0}p.s{color:#5a6578;margin:4px 0 26px}h2{font-size:17px;margin:30px 0 8px;padding-top:14px;border-top:1px solid #e3e7ee}p.j{margin:-6px 0 8px;color:#5a6578;font-size:14px}ol{list-style:none;margin:0;padding:0}li{display:flex;gap:12px;padding:7px 0}.pg{flex:none;min-width:6em;white-space:nowrap;color:#536178;font-size:13px;padding-top:3px}.t{min-width:0;overflow-wrap:anywhere;background:linear-gradient(transparent 55%,color-mix(in srgb,var(--c) 55%,transparent) 55%)}.t[data-k=ul]{background:none;text-decoration:underline;text-decoration-color:var(--c);text-decoration-thickness:2px;text-underline-offset:4px}@media print{h2{break-after:avoid}li{break-inside:avoid}}</style></head><body>
 <h1>${esc(APP_NAME)} 표시</h1><p class="s">${day} · 논문 ${files.length}편 · 표시 ${n}개</p>
-${files.map((f) => `<h2>${esc(stem(f.name))}</h2>${paperLine(f) ? `<p class="j">${paperLine(f)}</p>` : ''}<ol>${all.get(f.id).map((m) => `<li><span class="pg">${pageLabel(f.id, m.p, offs.get(f.id))}</span><span class="t" data-k="${m.kind}" style="--c:${esc(m.color)}">${esc(m.text)}</span></li>`).join('')}</ol>`).join('\n')}
+${files.map((f) => `<h2>${esc(stem(f.name))}</h2>${paperLine(f) ? `<p class="j">${paperLine(f)}</p>` : ''}<ol>${all.get(f.id).map((m) => `<li><span class="pg">${exportMarkPage(f, m.p, offs.get(f.id))}</span><span class="t" data-k="${m.kind}" style="--c:${esc(m.color)}">${esc(m.text)}</span></li>`).join('')}</ol>`).join('\n')}
 <script type="application/json" id="shelf-backup">${data}</script></body></html>`;
   const file = new File([html], `${APP_NAME} 표시 ${day}.html`, { type: 'text/html' });
   hideToast();
