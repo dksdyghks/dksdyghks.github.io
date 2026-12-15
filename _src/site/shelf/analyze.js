@@ -394,11 +394,29 @@ function marginNumbers(page) {
   const out = [];
   const take = (L, band) => {
     if (L.text.length > 80) return;
-    const toks = L.text.match(/\d{1,4}/g) || [];
-    if (toks.length > 8) return;
-    for (const t of new Set(toks)) {
-      const v = parseInt(t, 10);
-      if (v > 0 && v < 10000) out.push({ v, band });
+    // Only a folio or a number at the edge of a running head can vote.
+    // Dockets, article numbers and footnote markers may also advance by one.
+    const line = L.text.replace(/[０-９]/g, d => String(d.charCodeAt(0) - 65296))
+      .replace(/^[\s|│┃❙∣·—–−－-]+|[\s|│┃❙∣·—–−－-]+$/g, '');
+    const single = /^(?:제\s*)?(\d{1,4})\s*(?:쪽|면)$|^(?:p\.?\s*|page\s+)?(\d{1,4})(?:\s*(?:\/|of)\s*\d{1,4})?$/i.exec(line);
+    const bracket = /^\[\s*(\d{1,4})\s*\]$|^【\s*(\d{1,4})\s*】$/.exec(line);
+    const label = single || bracket;
+    if (label) {
+      const v = Number(label[1] || label[2]);
+      if (v) out.push({ v, band, explicit: true });
+      return;
+    }
+    const left = /^(\d{1,4})(\s*[|│┃❙∣]\s*|\s+)(.+)$/.exec(line);
+    if (left && Number(left[1]) && !/^[)）.,:;]|^(?:조|항|호|면|쪽|년)(?:[을를의에과와은는]|\s|$)/.test(left[3])) {
+      out.push({ v: Number(left[1]), band, explicit: !!left[2].trim() });
+    }
+    const right = /^(.+?)(\s*[|│┃❙∣]\s*|\s+)(\d{1,4})$/.exec(line);
+    if (!right || !Number(right[3])) return;
+    const citation = /(?:[§¶,./:]|(?:^|\s)제|각주|주석|\b(?:article|art|section|sec|para|paragraph|rule|vol|no|note|at))$/i;
+    const docket = /\d{2,4}\s*(?:헌[가나다라마바사아자]|두|누|구합|구단|다|나|도|노|마|무|카합|가합|가단)$/;
+    const explicit = !!right[2].trim();
+    if (explicit || (!citation.test(right[1]) && !docket.test(right[1]))) {
+      out.push({ v: Number(right[3]), band, explicit });
     }
   };
   const top = lines.filter((L) => L.base < H * 0.14).slice(0, 2);
@@ -413,7 +431,7 @@ export function pageLabels(pages) {
   try {
     const ps = (pages || []).filter((p) => p && p.items);
     if (ps.length < 3) return none;
-    const counts = new Map(), bands = new Map();
+    const counts = new Map(), bands = new Map(), folios = [];
     let withCand = 0;
     for (const p of ps) {
       const cands = marginNumbers(p);
@@ -427,10 +445,14 @@ export function pageLabels(pages) {
         counts.set(off, (counts.get(off) || 0) + 1);
         const b = bands.get(off) || { header: 0, footer: 0 }; b[c.band]++; bands.set(off, b);
       }
+      if (cands.some(c => c.explicit)) folios.push(seen);
     }
     let best = null, bc = 0;
     for (const [off, c] of counts) if (c > bc) { bc = c; best = off; }
     if (best == null || bc < 3 || bc < withCand * 0.7) return none;
+    // One offset cannot describe a compilation with restarted numbering.
+    // A blank cover supplies no contrary evidence.
+    if (folios.some(offsets => !offsets.has(best))) return none;
     // the runner-up must be far behind (a margin full of numbers gives many offsets the same support)
     for (const [off, c] of counts) if (off !== best && c > bc * 0.5) return none;
     // numbers that start after the PDF's first page: a notice or a cover put before the paper (KJCI, earticle) moves them
