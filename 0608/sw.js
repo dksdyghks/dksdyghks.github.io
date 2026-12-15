@@ -21,14 +21,28 @@ const EXTRA = ['research.json', '../1502/lawidx.json', '../1502/rulesidx.json', 
 const VENDOR_CORE = ['vendor/pdfjs-4.10.38/pdf.min.js', 'vendor/pdfjs-4.10.38/pdf.worker.min.js', 'vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js'];
 
 // A single altered mapping can silently change the digits in a legal citation.
-// Pin only the five immutable Korean maps shipped with this PDF.js release.
-const KOREAN_MAPS = new Map([
+// Warm the common Korean maps first. Extra maps support vertical text, legacy Korean and Japanese PDFs.
+const primaryMaps = [
   ['UniKS-UCS2-H', 25783, 'a1081396ab4adb6f4a5b6c15f896963c244c1c9bcb65ce5616d06096a1b9811c'],
   ['UniKS-UTF16-H', 26327, '42d35b396286499dfae1737a07adb3a64500df37b426580bfb1d3ea872938519'],
   ['Adobe-Korea1-UCS2', 23293, '857b723088be97255053562bfa41bd1075a7f7910d3bab59a0645c8bbc7060ff'],
   ['KSCms-UHC-H', 2787, '5b70d8f6a4fa9e2283dc649f0ff95d906d56efbee50a20e8d2faec3a8fed078e'],
   ['KSC-EUC-H', 1848, '6784e16dbc5861c036c23d3e55f0d4ba0975a3e464da0ee8e49bcfff0be070c4'],
-].map(([name, size, hash]) => [new URL('vendor/pdfjs-4.10.38/cmaps/' + name + '.bcmap', ROOT).href, {size, hash}]));
+];
+const extraMaps = [
+  ['KSCms-UHC-V', 166, '1631b531c9a40c8cbe24c2317dba107362e49fa6e18af620414d627c111d570c'],
+  ['KSC-EUC-V', 164, 'fdb36bad85e9924823d49db374067988e024cf80fc894711f2c9178951cbbe95'],
+  ['UniKS-UTF16-V', 164, '5bdb7390c80dcc136cb47d41dc7460082560969c17322ee739fe3020fb642410'],
+  ['UniKS-UCS2-V', 178, '6cab547431958fbdc1d401d06ebd4dd61a73f5509a10f974df32bcbca11a2e43'],
+  ['KSCpc-EUC-H', 2024, '709480682c55cedbb0124b9960d78e28febeee0df2e34607d61aac6601647ec7'],
+  ['KSCms-UHC-HW-H', 2789, 'a5e6ba22aceb02fdedee11bfb9ed138463d89e85b87810b9f075b469d936f8ec'],
+  ['KSC-Johab-H', 16791, '939993d213f68db763bf156217c217ae23af082b91a0eacecf3d11eb4ff8ef8c'],
+  ['Adobe-Japan1-UCS2', 40951, '66c5d0dc4964f4093e77b194023f3a0f689324028ec8330e1e1d0570bcba7c2f'],
+  ['UniJIS-UCS2-H', 25439, 'ad2352f40870880fbf7f8ee5abadff743fbd025fbf9830b8ada472d1c5e4da0b'],
+  ['UniJIS-UTF16-H', 39443, 'f6a89c5688978548c83fcee990e205bc63c74274d5c69b49032a3bd4c49a05ee'],
+  ['90ms-RKSJ-H', 721, 'c13e043e85ff715b75bb03801e8fd0fb8f3a75e4a48496faa6baaf92b5b48ba1'],
+];
+const TEXT_MAPS = new Map([...primaryMaps, ...extraMaps].map(([name, size, hash]) => [new URL('vendor/pdfjs-4.10.38/cmaps/' + name + '.bcmap', ROOT).href, {size, hash}]));
 
 async function validMap(r, expected) {
   if (r?.status !== 200) return false;
@@ -90,12 +104,16 @@ self.addEventListener('install', (event) => {
     // A downloaded Korean CID paper may be opened offline before PDF.js
     // has ever asked for its encoding or the CID-to-Unicode text mapping.
     // These immutable maps are optional. A slow mirror must not block install.
-    const warmMaps = Array.from(KOREAN_MAPS, async ([url, expected]) => {
+    const warm = maps => Promise.allSettled(maps.map(async ([name]) => {
+      const url = new URL('vendor/pdfjs-4.10.38/cmaps/' + name + '.bcmap', ROOT).href;
+      const expected = TEXT_MAPS.get(url);
       if (await validMap(await vendor.match(url), expected)) return;
       const r = await fetch(url, { cache: 'reload' });
       if (await validMap(r, expected)) await vendor.put(url, r);
-    });
-    const mapsReady = Promise.race([Promise.allSettled(warmMaps), timeout(1500)]).catch(() => {});
+    }));
+    const mapsReady = Promise.race([warm(primaryMaps).then(() => {
+      if (!self.navigator?.connection?.saveData) return warm(extraMaps);
+    }), timeout(1500)]).catch(() => {});
     await Promise.all(VENDOR_CORE.map(async (f) => {
       const url = new URL(f, ROOT).href;
       if (validScript(await vendor.match(url))) return;
@@ -127,7 +145,7 @@ self.addEventListener('fetch', (event) => {
       const c = await caches.open(VENDOR);
       const script = url.pathname.endsWith('.js');
       const path = url.origin + url.pathname;
-      const expected = KOREAN_MAPS.get(path);
+      const expected = TEXT_MAPS.get(path);
       const key = script || expected ? path : req;
       const hit = await c.match(key, { ignoreSearch: !script && !expected });
       if (expected) {
@@ -190,6 +208,12 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     const isPage = req.mode === 'navigate';
     const key = isPage ? ROOT : req.url;
+    // Only the local name directories, never a statute, a paper or a forced refresh.
+    if (!isPage && req.cache === 'default' && self.navigator?.onLine === false &&
+        (key === ROOT + 'kci-journals.json' || key === new URL('../1502/lawidx.json', ROOT).href)) {
+      const saved = await caches.match(key, { cacheName: APP }).catch(() => null);
+      if (saved?.status === 200) return saved;
+    }
     // Only a normal offline launch may skip the network. A stale offline
     // signal must not block an explicit refresh or recovery after cache eviction.
     if (isPage && (pageURL === ROOT || pageURL === ROOT + 'index.html') &&

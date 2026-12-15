@@ -64,7 +64,8 @@ for(const room of ['1502','0608']){
   });
   test(room+' downloaded Korean CID papers have Unicode, UHC and EUC maps on first offline open',async()=>{
     const sw=setup(release);await sw.install();
-    for(const name of ['UniKS-UCS2-H','UniKS-UTF16-H','KSCms-UHC-H','KSC-EUC-H','Adobe-Korea1-UCS2']){
+    for(const name of ['UniKS-UCS2-H','UniKS-UTF16-H','KSCms-UHC-H','KSC-EUC-H','Adobe-Korea1-UCS2',
+        'KSCms-UHC-V','KSC-EUC-V','UniKS-UTF16-V','UniKS-UCS2-V','KSCpc-EUC-H','KSCms-UHC-HW-H','KSC-Johab-H','Adobe-Japan1-UCS2','UniJIS-UCS2-H','UniJIS-UTF16-H','90ms-RKSJ-H']){
       const path='vendor/pdfjs-4.10.38/cmaps/'+name+'.bcmap';
       const response=await sw.open(base+path);
       assert.deepEqual(Buffer.from(await response.clone().arrayBuffer()),readFileSync(new URL('../'+room+'/'+path,import.meta.url)));
@@ -111,6 +112,32 @@ for(const room of ['1502','0608']){
     await sw.open(base+'research.json');
     sw.self.navigator.onLine=true;await sw.open(base,'navigate');
     assert.equal(requests.length,4);
+  });
+  test(room+' offline name lookups use the exact installed copy and respect explicit refresh',async()=>{
+    const requests=[],sw=setup(release,{requests});sw.self.navigator={onLine:false};
+    const law='https://reader.test/1502/lawidx.json', journal=base+'kci-journals.json';
+    await sw.install();requests.length=0;
+    for(const url of [law,journal]) assert.equal((await sw.open(url)).p,new URL(url).pathname.slice(1));
+    assert.equal(requests.length,0);
+    for(const url of [law,journal]) {
+      await sw.open(url+'?other');
+      for(const cache of ['no-cache','reload','no-store']) await sw.open(url,'cors',cache);
+    }
+    await sw.open('https://reader.test/1502/rulesidx.json','cors','no-cache');
+    assert.equal(requests.length,9);
+    sw.self.navigator.onLine=true;await sw.open(law);await sw.open(journal);
+    assert.equal(requests.length,11);
+    sw.self.navigator.onLine=false;
+    sw.stores.get(prefix+'-app-'+release).delete(journal);
+    await sw.open(journal);
+    assert.equal(requests.length,12);
+  });
+  test(room+' extra maps do not cost an additional download in data saving mode',async()=>{
+    const requests=[],sw=setup(release,{requests});sw.self.navigator={connection:{saveData:true}};
+    await sw.install();
+    const maps=requests.filter(x=>x.url.endsWith('.bcmap'));
+    assert.equal(maps.length,5);
+    assert.ok(maps.some(x=>x.url.endsWith('/Adobe-Korea1-UCS2.bcmap')));
   });
   test(room+' a network-only retry from a bookmarked URL cannot mistake cached HTML for connectivity',async()=>{
     const sw=setup(release);await sw.install();
