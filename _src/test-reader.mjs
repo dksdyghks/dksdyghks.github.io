@@ -919,3 +919,29 @@ test('footnote trail preserves source and text even after the oldest cached view
     if(depth===1)assert.ok(n.classList.contains('foot-view'));
   }
 });
+
+test('only consecutive, completed contacts count for double-tap zoom',()=>{
+  for(const stop of ['none','other','blur','pagehide','cancel','touchcancel','duplicate','pinch']){
+    const {r,document,window,s,pointer,advance}=fixture();
+    let zooms=0;
+    delete r.tap;
+    document.elementsFromPoint=()=>[];
+    r.dblZoom=()=>zooms++;
+    const down=()=>pointer('down',36,'touch'), up=()=>pointer('up',36,'touch');
+    down();up();advance(30);
+    if(stop==='duplicate') up();
+    else {
+      if(stop==='other') pointer('cancel',36,'touch',44);
+      if(stop==='blur'||stop==='pagehide') window.emit(stop);
+      if(stop==='cancel'){down();pointer('cancel',36,'touch')}
+      if(stop==='touchcancel'){down();document.emit('touchcancel',{touches:[],changedTouches:[]});up()}
+      if(stop==='pinch'){
+        down();
+        s.emit('touchstart',{changedTouches:[],touches:[{clientX:36,clientY:50},{clientX:75,clientY:50}]});
+        s.emit('touchend',{changedTouches:[],touches:[]});
+      }
+      advance(45);down();up();
+    }
+    assert.equal(zooms,stop==='none'||stop==='other'?1:0,stop);
+  }
+});

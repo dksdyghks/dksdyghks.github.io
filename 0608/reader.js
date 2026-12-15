@@ -2789,6 +2789,7 @@ export class Reader {
     };
     for (const t of ['pointerup','pointercancel']) document.addEventListener(t, this.onLift, true);
     this.onBlur = () => {
+      this.lastTap = this.tapStart = null;
       this.cancelTabDrag?.(); this.cancelColorDrag?.();
       clearTimeout(this.hitTimer);
       this.cancelFoot();
@@ -2819,6 +2820,7 @@ export class Reader {
       const last = Array.from(e.changedTouches || []).find(t => active?.touchId != null
         ? sameContact(active, t) : d?.pointerType === 'pen' && t.touchType === 'stylus');
       if (e.touches?.length && !last) return;
+      if (e.type === 'touchcancel' && active) this.tapStart = null;
       this.endPress();
       if (!d) { this.loupeOff(); return; }
       if (e.type === 'touchcancel') { this.interruptDrag(); return; }
@@ -3014,7 +3016,10 @@ export class Reader {
     // previous selection's lens, page metrics or queued animation frame.
     if (this.drag || this.press || this.lp?.on) this.interruptDrag();
     if (e.pointerType !== 'mouse') this.stopBackground();
-    this.tapStart = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
+    // Only the next accepted contact may complete a double tap. A cancelled
+    // hold, a pinch or a new stroke must not pass that tap on to a third one.
+    this.tapStart = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, previous:this.lastTap };
+    this.lastTap = null;
     const capture = () => { try { this.scroller.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } };
     const hd = e.target.closest && e.target.closest('.sel-h');
     if (hd && this.sel) {
@@ -3331,7 +3336,8 @@ export class Reader {
         return;
       }
     }
-    if (isTap && !this.two) this.tap(e.clientX, e.clientY, e.pointerType);
+    if (ts?.id === e.pointerId) this.tapStart = null;
+    if (isTap && !this.two) this.tap(e.clientX, e.clientY, e.pointerType, ts.previous);
   }
   stopDragFrames() {
     if (this.drag?.quietTimer!=null) {
@@ -3627,7 +3633,7 @@ export class Reader {
     this.scrollToPage(to.page,to.y,false);
     this.retFit();
   }
-  tap(x, y, type) {
+  tap(x, y, type, previous = this.lastTap) {
     this.cancelFoot();
     if (this.sel) { this.clearSel(); this.hidePop(); this.lastTap = null; return; }   // a tap away from what is chosen lets it go
     const pgEl = document.elementsFromPoint(x, y).map((e) => e.closest && e.closest('.pg')).find(Boolean);
@@ -3636,7 +3642,7 @@ export class Reader {
     if (pgEl && p?.el !== pgEl) { this.lastTap = null; this.hidePop(); return; }
     // two quick taps of a finger in one place: closer (or back to the fitted size) — see dblZoom
     if (type === 'touch') {
-      const lt = this.lastTap, now = Date.now();
+      const lt = previous, now = Date.now();
       this.lastTap = { x, y, t: now };
       if (lt && now - lt.t < 330 && Math.hypot(x - lt.x, y - lt.y) < 32) { this.lastTap = null; this.hidePop(); this.dblZoom(x, y); return; }
     }
@@ -3696,8 +3702,13 @@ export class Reader {
     if (Math.abs(k - 1) > 0.06 || t.pinching) {
       t.pinching = true; t.k = clamp(k, 0.5 / this.zoom, 4 / this.zoom);
       const r = this.scroller.getBoundingClientRect();
-      this.pagesEl.style.transformOrigin = `${t.mx - r.left + this.scroller.scrollLeft}px ${t.my - r.top + this.scroller.scrollTop}px`;
-      this.pagesEl.style.transform = `translate(${mx - t.mx}px, ${my - t.my}px) scale(${t.k})`;
+      // Use one page point from first contact through release. The two fingers
+      // may already have scrolled before crossing the pinch threshold.
+      t.dx = mx - t.mx; t.dy = my - t.my;
+      const sx = this.scroller.scrollLeft, sy = this.scroller.scrollTop;
+      const inset = Math.max(0, (r.width - parseFloat(this.pagesEl.style.width || 0)) / 2);
+      this.pagesEl.style.transformOrigin = `${t.mx - r.left + t.left - inset}px ${t.my - r.top + t.top}px`;
+      this.pagesEl.style.transform = `translate(${t.dx + sx - t.left}px, ${t.dy + sy - t.top}px) scale(${t.k})`;
     } else {
       this.scroller.scrollTop = t.top - (my - t.my);
       this.scroller.scrollLeft = t.left - (mx - t.mx);
@@ -3708,11 +3719,11 @@ export class Reader {
     this.two = null; this.resumeFit();
     if (t.pinching) {
       this.pagesEl.style.transform = ''; this.pagesEl.style.transformOrigin = '';
-      this.zoomBy(t.k, t.mx, t.my);
+      this.zoomBy(t.k, t.mx, t.my, t);
     }
     if (this.sel && !this.drag) setTimeout(() => { if (this.sel && !this.drag && this.drawSel()) this.selPop(); }, 60);   // what is chosen, at the new size
   }
-  zoomBy(k, cx, cy) { this.setZoom(this.zoom * k, cx, cy); }
+  zoomBy(k, cx, cy, pinch) { this.setZoom(this.zoom * k, cx, cy, pinch); }
   // a double tap: zoomed in, back to the fitted size; at it, closer where tapped — on a page of two columns, the column
   // tapped across the screen (its half of the text, from its edge), on a page of one, up to half again as large; the body
   // text never past 24 px (an iPad's column across its screen would be 47 px type)
@@ -3763,19 +3774,26 @@ export class Reader {
     }
     return n >= 12 && across < n * 0.12;
   }
-  setZoom(z, cx, cy) {
+  setZoom(z, cx, cy, pinch) {
     if (this.dead || !this.scale || !this.pages.length) return;
     z = clamp(Math.round(z * 100) / 100, 0.5, 4);
-    if (Math.abs(z - this.zoom) < 0.005) return;
-    const s = this.scroller, r = s.getBoundingClientRect();
+    const s = this.scroller;
+    if (Math.abs(z - this.zoom) < 0.005) {
+      if (pinch) { s.scrollLeft = pinch.left - pinch.dx; s.scrollTop = pinch.top - pinch.dy; }
+      return;
+    }
+    const r = s.getBoundingClientRect();
     const px = (cx ?? r.left + r.width / 2) - r.left, py = (cy ?? r.top + r.height / 2) - r.top;
-    const docX = (s.scrollLeft + px) / this.scale, docY = (s.scrollTop + py);
+    const docX = (s.scrollLeft + px) / this.scale, docY = (pinch?.top ?? s.scrollTop) + py;
     const pi = this.pageAtY(docY), p = this.pages[pi], within = (docY - p.top) / p.ch;
+    // The gutters and cropped margins do not grow with the printed text.
+    const origin = () => this.pageLeft(p, s.scrollWidth) + (this.inner ? Math.max(0,(s.clientWidth-this.inner)/2) : 0);
+    const column = pinch && (pinch.left + px - origin()) / p.cw;
     this.zoom = z;
     this.layout();
     for (const q of this.pages) q.cScale = q.cScale ? -1 : 0;
-    s.scrollTop = p.top + within * p.ch - py;
-    s.scrollLeft = docX * this.scale - px;
+    s.scrollTop = p.top + within * p.ch - py - (pinch?.dy || 0);
+    s.scrollLeft = pinch ? origin() + column * p.cw - px - pinch.dx : docX * this.scale - px;
     this.update();
     this.updateInd();
   }

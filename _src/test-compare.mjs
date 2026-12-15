@@ -559,3 +559,26 @@ test('a tab snapshot preserves the body column through a footnote without changi
   main.ret=null;s.scrollWidth=s.clientWidth;
   assert.ok(!('x' in main.localPlace()));
 });
+
+test('releasing a translated pinch keeps the same PDF point under the fingers after an initial pan',async()=>{
+  for(const fit of [true,false]){
+    const {main}=setup();
+    if(!fit)await main.setFitText(false);
+    const s=main.scroller;
+    Object.defineProperty(s,'scrollWidth',{get:()=>Math.max(s.clientWidth,parseFloat(main.pagesEl.style.width))});
+    main.scrollToPage(4,.51,false);
+    const p=main.pages[4], top=s.scrollTop;
+    const center=()=>main.pageLeft(p,s.scrollWidth)+p.cw*.5-s.scrollLeft;
+    const x=center(), y=p.top+p.ch*.51-top;
+    const touch=(dx,dy,d)=>({preventDefault(){},touches:[-1,1].map(i=>({identifier:i+1,clientX:x+dx+i*d,clientY:y+dy}))});
+    main.twoStart(touch(0,0,100));
+    main.twoMove(touch(0,50,100));
+    assert.equal(s.scrollTop,top-50);
+    main.twoMove(touch(30,85,150));
+    assert.equal(main.pagesEl.style.transform,'translate(30px, 35px) scale(1.5)');
+    main.twoEnd({touches:[]});
+    assert.equal(main.zoom,1.5);
+    assert.ok(Math.abs(center()-x-30)<1);
+    assert.ok(Math.abs(p.top+p.ch*.51-s.scrollTop-y-85)<1);
+  }
+});
