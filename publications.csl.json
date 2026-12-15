@@ -1,0 +1,461 @@
+[
+  {
+    "id": "pub202605p65",
+    "type": "article-journal",
+    "title": "선거관리 주체의 독립성과 권한 통제에 관한 비교연구: 미국 및 캐나다 법제 사례를 중심으로",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "선거연구",
+    "issued": {
+      "date-parts": [
+        [
+          2026,
+          5,
+          31
+        ]
+      ]
+    },
+    "page": "65-85",
+    "URL": "https://doi.org/10.23018/nec.2026.1.24.003",
+    "DOI": "10.23018/nec.2026.1.24.003",
+    "issue": "24"
+  },
+  {
+    "id": "pub202604p129",
+    "type": "article-journal",
+    "title": "근우주 영역의 규범적 공백에 관한 일고찰 ―근우주식별구역의 제언―",
+    "author": [
+      {
+        "literal": "조정흠"
+      },
+      {
+        "literal": "이의섭"
+      },
+      {
+        "literal": "박세혁"
+      },
+      {
+        "literal": "최지웅"
+      },
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "항공우주정책·법학회지",
+    "issued": {
+      "date-parts": [
+        [
+          2026,
+          4,
+          30
+        ]
+      ]
+    },
+    "page": "129-149",
+    "URL": "https://doi.org/10.31691/KASL41.1.4.",
+    "DOI": "10.31691/KASL41.1.4.",
+    "volume": "41",
+    "issue": "1"
+  },
+  {
+    "id": "pub202512p39",
+    "type": "article-journal",
+    "title": "헌법적 관점에서 본 우주법상 전유화 금지 원칙과 우주사고 책임",
+    "author": [
+      {
+        "literal": "안요환"
+      },
+      {
+        "literal": "조원용"
+      }
+    ],
+    "container-title": "법과정책연구",
+    "issued": {
+      "date-parts": [
+        [
+          2025,
+          12,
+          31
+        ]
+      ]
+    },
+    "page": "39-65",
+    "URL": "https://doi.org/10.17926/kaolp.2025.25.4.39",
+    "DOI": "10.17926/kaolp.2025.25.4.39",
+    "volume": "25",
+    "issue": "4"
+  },
+  {
+    "id": "pub202512p37",
+    "type": "article-journal",
+    "title": "공범과 신분에 관한 규정의 개선방안 연구",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "군사과학논집",
+    "issued": {
+      "date-parts": [
+        [
+          2025,
+          12,
+          31
+        ]
+      ]
+    },
+    "page": "37-54",
+    "URL": "https://www.riss.kr/search/detail/DetailView.do?p_mat_type=1a0202e37d52c72d&control_no=a4dc7e3c0e39ae3ad18150b21a227875",
+    "volume": "76"
+  },
+  {
+    "id": "pub202512p181",
+    "type": "article-journal",
+    "title": "사이버안보 업무에 관한 헌법학적 연구 ―국가정보기관 직무로서의 문제를 중심으로―",
+    "author": [
+      {
+        "literal": "안요환"
+      },
+      {
+        "literal": "최은석"
+      }
+    ],
+    "container-title": "법과정책",
+    "issued": {
+      "date-parts": [
+        [
+          2025,
+          12,
+          30
+        ]
+      ]
+    },
+    "page": "181-208",
+    "URL": "https://doi.org/10.36727/jjlpr.31.3.202512.007",
+    "DOI": "10.36727/jjlpr.31.3.202512.007",
+    "volume": "31",
+    "issue": "3"
+  },
+  {
+    "id": "pub202511p61",
+    "type": "article-journal",
+    "title": "우리 헌법상 선거제도와 선거관리 일반론",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "선거연구",
+    "issued": {
+      "date-parts": [
+        [
+          2025,
+          11,
+          30
+        ]
+      ]
+    },
+    "page": "61-88",
+    "URL": "https://doi.org/10.23018/nec.2025.1.23.003",
+    "DOI": "10.23018/nec.2025.1.23.003",
+    "issue": "23"
+  },
+  {
+    "id": "pub202510p272",
+    "type": "article-journal",
+    "title": "민간투자법의 입법론적 개선 필요성에 관한 연구",
+    "author": [
+      {
+        "literal": "안요환"
+      },
+      {
+        "literal": "정도준"
+      }
+    ],
+    "container-title": "법조",
+    "issued": {
+      "date-parts": [
+        [
+          2025,
+          10,
+          28
+        ]
+      ]
+    },
+    "page": "272-293",
+    "URL": "https://doi.org/10.17007/klaj.2025.74.5.009",
+    "DOI": "10.17007/klaj.2025.74.5.009",
+    "issue": "773"
+  },
+  {
+    "id": "pub202509p259",
+    "type": "article-journal",
+    "title": "선거범죄 조사 관련 우리나라 헌법재판소의 해석과 일본 사례",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "법제",
+    "issued": {
+      "date-parts": [
+        [
+          2025,
+          9,
+          15
+        ]
+      ]
+    },
+    "page": "259-280",
+    "URL": "https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART003243892",
+    "issue": "710"
+  },
+  {
+    "id": "pub202507p19",
+    "type": "article-journal",
+    "title": "위헌법률심판에서 재판의 전제성과 예외로서 심판의 필요성",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "명지법학",
+    "issued": {
+      "date-parts": [
+        [
+          2025,
+          7,
+          31
+        ]
+      ]
+    },
+    "page": "19-37",
+    "URL": "https://doi.org/10.53066/mlr.2025.24.1.19",
+    "DOI": "10.53066/mlr.2025.24.1.19",
+    "volume": "24",
+    "issue": "1"
+  },
+  {
+    "id": "pub202412p139",
+    "type": "article-journal",
+    "title": "우리나라의 적극행정 법제에 관한 연구 ―제도의 모호성과 모순성 및 무가치성 문제를 중심으로―",
+    "author": [
+      {
+        "literal": "이유진"
+      },
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "법조",
+    "issued": {
+      "date-parts": [
+        [
+          2024,
+          12,
+          28
+        ]
+      ]
+    },
+    "page": "139-159",
+    "URL": "https://doi.org/10.17007/klaj.2024.73.6.005",
+    "DOI": "10.17007/klaj.2024.73.6.005",
+    "issue": "768"
+  },
+  {
+    "id": "pub202412p115",
+    "type": "article-journal",
+    "title": "선거 관련 법제에 관한 헌법학적 연구 ―선거범죄로 인한 당선무효를 중심으로―",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "법제",
+    "issued": {
+      "date-parts": [
+        [
+          2024,
+          12,
+          15
+        ]
+      ]
+    },
+    "page": "115-142",
+    "URL": "https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART003148455",
+    "issue": "707"
+  },
+  {
+    "id": "pub202404p122",
+    "type": "article-journal",
+    "title": "군형법상 상관모욕죄의 입법적 및 해석적 오류",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "법조",
+    "issued": {
+      "date-parts": [
+        [
+          2024,
+          4,
+          28
+        ]
+      ]
+    },
+    "page": "122-147",
+    "URL": "https://doi.org/10.17007/klaj.2024.73.2.004",
+    "DOI": "10.17007/klaj.2024.73.2.004",
+    "issue": "764"
+  },
+  {
+    "id": "pub202403p71",
+    "type": "article-journal",
+    "title": "부동산 담보신탁에서 완전한 소유권의 이전 필요성에 관한 검토",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "Ewha Law Review",
+    "issued": {
+      "date-parts": [
+        [
+          2024,
+          3,
+          31
+        ]
+      ]
+    },
+    "page": "71-88",
+    "URL": "https://www.riss.kr/search/detail/DetailView.do?p_mat_type=1a0202e37d52c72d&control_no=00f74ab16c5965fac85d2949c297615a",
+    "volume": "13"
+  },
+  {
+    "id": "pub202312p107",
+    "type": "article-journal",
+    "title": "제5기 헌법재판소 결정에 대한 성향분석 ―집회·결사의 자유를 중심으로―",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "군사과학논집",
+    "issued": {
+      "date-parts": [
+        [
+          2023,
+          12,
+          31
+        ]
+      ]
+    },
+    "page": "107-124",
+    "URL": "https://www.riss.kr/search/detail/DetailView.do?p_mat_type=1a0202e37d52c72d&control_no=45a7ec7c82856b0bc85d2949c297615a",
+    "volume": "74"
+  },
+  {
+    "id": "pub202208p159",
+    "type": "article-journal",
+    "title": "헌법상 영장주의에 관한 일고찰 ―적용범위의 현실화를 위한 개헌안을 중심으로―",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "입법학연구",
+    "issued": {
+      "date-parts": [
+        [
+          2022,
+          8,
+          31
+        ]
+      ]
+    },
+    "page": "159-184",
+    "URL": "https://doi.org/10.31536/jols.2022.19.2.007",
+    "DOI": "10.31536/jols.2022.19.2.007",
+    "volume": "19",
+    "issue": "2"
+  },
+  {
+    "id": "pub202208p31",
+    "type": "article-journal",
+    "title": "선거관리위원회 조사권에 관한 일고찰",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "입법과 정책",
+    "issued": {
+      "date-parts": [
+        [
+          2022,
+          8,
+          31
+        ]
+      ]
+    },
+    "page": "31-59",
+    "URL": "https://doi.org/10.22809/nars.2022.14.2.002",
+    "DOI": "10.22809/nars.2022.14.2.002",
+    "volume": "14",
+    "issue": "2"
+  },
+  {
+    "id": "pub202108p35",
+    "type": "article-journal",
+    "title": "불법원인급여에 대한 반환 금지 규정의 개선방안 연구",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "입법과 정책",
+    "issued": {
+      "date-parts": [
+        [
+          2021,
+          8,
+          31
+        ]
+      ]
+    },
+    "page": "35-58",
+    "URL": "https://doi.org/10.22809/nars.2021.13.2.002",
+    "DOI": "10.22809/nars.2021.13.2.002",
+    "volume": "13",
+    "issue": "2"
+  },
+  {
+    "id": "pub202104p63",
+    "type": "article-journal",
+    "title": "우리나라 중대재해처벌 관련 법제의 개선방안 연구:「중대재해처벌법」을 중심으로",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "입법과 정책",
+    "issued": {
+      "date-parts": [
+        [
+          2021,
+          4,
+          30
+        ]
+      ]
+    },
+    "page": "63-88",
+    "URL": "https://doi.org/10.22809/nars.2021.13.1.003",
+    "DOI": "10.22809/nars.2021.13.1.003",
+    "volume": "13",
+    "issue": "1"
+  }
+]
