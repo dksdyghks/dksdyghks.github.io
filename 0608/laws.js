@@ -30,10 +30,20 @@ export function articleQuery(q) {
 }
 // a court's case number (대법원 2000두7735, 2019다12345, 2018고단1234): 헌재's own (헌가, 헌마 …) are not these
 export function courtQuery(q) {
-  const m = /^(대법원|대판|[가-힣]{2,12}(?:법원|고법|지법|행법|가법)(?:\s?\(?[가-힣]{2,4}(?:지원|재판부|부)?\)?)?)?\s*((?:19|20)\d{2}|42\d{2}|\d{2})\s*([가-힣]{1,3})\s*(\d{1,7})$/.exec(String(q || '').trim().replace(/\s+/g, ' '));
-  if (!m || /^헌/.test(m[3])) return null;
-  return { no: m[2] + m[3] + Number(m[4]), court: courtName(m[1] || '') };
+  const m = /^(대법원|대판|대법|[가-힣]{2,12}\s?(?:고등법원|지방법원|행정법원|가정법원|특허법원|회생법원|법원|고법|지법|행법|가법)(?:\s?\(?[가-힣]{2,4}(?:지원|재판부|부)?\)?)?)?\s*((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2})\s*(?:선고|자)?\s*)?((?:19|20)\d{2}|42\d{2}|\d{2})\s*([가-힣]{1,3})\s*(\d{1,7})(?:\s*(?:전원합의체\s*)?(?:판결|결정))?$/.exec(String(q || '').trim().replace(/\s+/g, ' '));
+  if (!m || /^헌/.test(m[4])) return null;
+  const date = courtDate((m[2] || '').replace(/(?:선고|자)\s*$/, ''));
+  return { no: m[3] + m[4] + Number(m[5]), court: courtName(m[1] || ''), ...(date ? { date } : {}) };
 }
+// A citation's explicit date is an identity condition, not the filing year.
+// Never replace a dated citation with an undated result under the same no.
+export function courtDate(s) {
+  const t=String(s || '').trim();
+  const m=/^(\d{4})-?(\d{2})-?(\d{2})$/.exec(t) || /^(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?$/.exec(t);
+  return m && m[1] !== '0000' ? `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:'';
+}
+export const courtRef = q => [q.court, q.date, q.no].filter(Boolean).join(' ');
+
 
 // the 국가법령정보센터 pages (its documented links by name), for what this app cannot show itself yet. A name goes in as the
 // mirror's own 출처 links write it — no spaces, 헌법 by its full name; an article address only for a numbered article. These
@@ -962,32 +972,47 @@ function histIndex(again = false) {
 }
 const artKey = (a) => (a.sub ? `${a.art}-${a.sub}` : String(a.art));
 // one file of the record (the articles of a ten: 9.json holds 제90조 … 제99조), kept here for the record it came with.
-// strict: null when it cannot be had (for builtInForce, which must have every file); else an empty one
+// Unavailable and a different snapshot are not empty histories: that would invent a new or missing provision.
 // (its texts' 항 past ⑮ as the older versions write them: highParas — else a version would differ from the one before by that alone)
 const histHigh = (d) => {
   for (const k of Object.keys((d && d.arts) || {})) if (Array.isArray(d.arts[k])) d.arts[k] = d.arts[k].map((v) => (v && v.text && /<\d{1,2}>/.test(v.text) ? { ...v, text: highParas(v.text) } : v));
   return d;
 };
-async function histFile(dir, file, t, idx, strict = true) {
+const histAsking = new Map();
+function histFile(dir, file, t, idx) {
   const key = `lawhist:${dir}/${file}/${t}`;
-  const kept = await store.get('kv', key).catch(() => null);
-  if (kept && kept.built === idx.built && kept.d) return histHigh(kept.d);
-  try {
-    const r = await fetch(new URL(`../1502/lawhist/${encodeURIComponent(dir)}/${encodeURIComponent(file)}/${t}.json`, import.meta.url), { cache: 'no-cache' });
-    if (r.status === 404) return { arts: {} };   // (none: none of these ten articles was in the law when the record was made)
-    if (!r.ok) throw new Error(String(r.status));
-    const d = await r.json();
-    store.put('kv', key, { built: idx.built, d }).catch(() => {});
-    return histHigh(d);
-  } catch (err) { if (kept && kept.d) return histHigh(kept.d); if (strict) return null; return { arts: {} }; }
+  const id = `${key}@${idx.head || idx.built || ''}`;
+  if (histAsking.has(id)) return histAsking.get(id);
+  const run = (async () => {
+    const kept = await store.get('kv', key).catch(() => null);
+    const valid = (d) => !!(d && d.arts && !Array.isArray(d.arts) && typeof d.arts === 'object');
+    if (kept && kept.built === idx.built && (!kept.head || kept.head === idx.head) && valid(kept.d)) return histHigh(kept.d);
+    if (navigator.onLine === false) return null;
+    const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      // The service worker otherwise falls back to any older cached response for the same path.
+      // A snapshot-specific address takes its exact-version route; IDB holds the verified response.
+      const url = new URL(`../1502/lawhist/${encodeURIComponent(dir)}/${encodeURIComponent(file)}/${t}.json`, import.meta.url);
+      url.searchParams.set('v', 'law-history-' + (idx.head || idx.built || 'unknown'));
+      const r = await fetch(url, { cache: 'no-cache', signal: controller.signal });
+      if (!r.ok) return null;
+      const d = await r.json();
+      if (!valid(d)) return null;
+      await store.put('kv', key, { built: idx.built, head: idx.head, d }).catch(() => {});
+      return histHigh(d);
+    } catch (err) { return null; } finally { clearTimeout(timeout); }
+  })().finally(() => { histAsking.delete(id); });
+  histAsking.set(id, run);
+  return run;
 }
 async function builtHistory(dir, file, a, again = false) {
   const idx = await histIndex(again);
   const e = idx && idx.laws && idx.laws[dir];
   if (!e || (file && e[0] !== file)) return null;
-  const d = await histFile(dir, e[0], Math.floor(a.art / 10), idx, false);
+  const d = await histFile(dir, e[0], Math.floor(a.art / 10), idx);
+  if (!d) return null;
   const list = (d.arts && d.arts[artKey(a)]) || [];
-  return { list, type: d.type || '', n: e[1], from: e[2], last: e[3] || '', src: 'built', done: true };
+  return { list, type: d.type || '', n: e[1], from: e[2], last: e[3] || '', covered: ymdDash(idx.built) || e[3] || '', src: 'built', done: true };
 }
 // where the record begins later than the law: the mirror keeps a law under today's name only, so a law renamed keeps no
 // version from before its rename (공직선거법: 2005. 8. 4., its 1994–2005 versions as 공직선거및선거부정방지법 are not there);
@@ -1260,8 +1285,8 @@ async function loadDrf(name, asked) {
 const courtAsking = new Map();
 export function courtCase(ref) {
   const q = courtQuery(ref) || { no: String(ref || '').replace(/\s+/g, ''), court: '' };
-  const k = q.court ? `${q.no}@${q.court}` : q.no;
-  if (!courtAsking.has(k)) courtAsking.set(k, askCourt(q.no, q.court, k).then(enbanced).finally(() => courtAsking.delete(k)));
+  const k = (q.court ? `${q.no}@${q.court}` : q.no)+(q.date?'@'+q.date:'');
+  if (!courtAsking.has(k)) courtAsking.set(k, askCourt(q.no, q.court, k, q.date).then(enbanced).finally(() => courtAsking.delete(k)));
   return courtAsking.get(k);
 }
 // a court as papers write it: 대판 → 대법원, 서울고법 → 서울고등법원, 서울중앙지법 → 서울중앙지방법원, 서울행법 → 서울행정법원
@@ -1282,21 +1307,23 @@ function precIndex(no) {
 }
 const section = (body, name) => { const m = new RegExp(`^##\\s*${name}\\s*\\n([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, 'm').exec(body); return m ? m[1].trim() : ''; };
 const DECISION = /^(?:\d{2,4})(?:마|그|스|브|카|모|로|초|라|느|무|루|아|즈)/;   // 결정 by the kind of case, when the text does not say
-async function mirrorCourt(no, court) {
+async function mirrorCourt(no, court, date) {
   const idx = await precIndex(no);
   if (!idx) throw fail('unavailable');
   const all = idx[no];
   if (!all) return null;
   // (a third part names the folder when the mirror keeps the judgment under the other level's: a 고등법원 judgment under 대법원/)
-  const list = all.split(';').map((e) => { const [cat, stem, lv] = e.split('|'); const c = stem.split('_')[0]; return { cat, stem, court: c, sup: c === '대법원', lv }; });
+  const list = all.split(';').map((e) => { const [cat, stem, lv] = e.split('|'); const [c, day] = stem.split('_'); return { cat, stem, court: c, day, sup: c === '대법원', lv }; });
   const want = courtName(court);
-  const pick = want ? list.find(x => courtName(x.court) === want) : list[0];
+  const matches = list.filter(x => (!want || courtName(x.court) === want) && (!date || courtDate(x.day) === date));
+  const pick = date && matches.length !== 1 ? null : matches[0];
   if (!pick) return null;
   const r = await fetch(PREC + encodeURIComponent(pick.cat) + '/' + encodeURIComponent(pick.lv === '대법원' || pick.lv === '하급심' ? pick.lv : pick.sup ? '대법원' : '하급심') + '/' + encodeURIComponent(pick.stem) + '.md');
   if (r.status === 404) return null;
   if (!r.ok) throw fail('unavailable');
   const { head, body } = front(await r.text());
-  if (want && head['법원명'] && courtName(head['법원명']) !== want) return null;
+  if (head['법원명'] && courtName(head['법원명']) !== courtName(pick.court)) return null;
+  if (date && courtDate(head['선고일자']) !== date) return null;
   const plain = (t) => t.split('\n').map(mdLine).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   const reason = plain(section(body, '판례내용'));
   const said = /(?:주문과\s*같이|다음과\s*같이)\s*(판결|결정)한다/.exec(reason);
@@ -1308,33 +1335,35 @@ async function mirrorCourt(no, court) {
     url: /^https:\/\/www\.law\.go\.kr\//.test(head['출처'] || '') ? head['출처'] : '', others: list.filter((x) => x !== pick).map((x) => x.court), src: 'legalize-kr',
   };
 }
-async function askCourt(no, court, k) {
+async function askCourt(no, court, k, date) {
   const want = courtName(court);
   let kept = await store.get('kv', 'court:' + k).catch(() => null);
   // Bare numbers and explicit Supreme Court references used to share a key.
   // Keep correct offline copies, but never reuse a result for a different court.
-  if (!kept && want === '대법원') {
+  if (!kept && date) { const prior = await store.get('kv', 'court:' + (want ? no+'@'+want : no)).catch(() => null); if (prior?.d && courtDate(prior.d.date) === date) kept = prior; }
+  if (!kept && want === '대법원' && !date) {
     const legacy = await store.get('kv', 'court:' + no).catch(() => null);
     if (legacy?.d) kept = legacy;
   }
-  if (want && kept?.d && courtName(kept.d.courtName) !== want) kept = null;
+  if (kept?.d && ((want && courtName(kept.d.courtName) !== want) || (date && courtDate(kept.d.date) !== date))) kept = null;
   if (kept && (([3,4,5].includes(kept.v) && kept.d) ||
       ((kept.v === 5 || (!want && kept.v === 4)) && Date.now() - kept.at < 3 * 864e5))) return kept.d;
   if (!navigator.onLine) { if (kept && kept.d) return kept.d; throw fail('offline'); }
   let d;
-  try { d = await mirrorCourt(no, court); } catch (e) { if (kept && kept.d) return kept.d; throw e; }
-  if (d === null && drfReady()) d = await drfCourt(no, want).catch(() => null);   // not in the mirror: 국가법령정보, once it answers us
+  try { d = await mirrorCourt(no, court, date); } catch (e) { if (kept && kept.d) return kept.d; throw e; }
+  if (d === null && drfReady()) d = await drfCourt(no, want, date).catch(() => null);   // not in the mirror: 국가법령정보, once it answers us
   await store.put('kv', 'court:' + k, { v: 5, at: Date.now(), d }).catch(() => {});
   return d;
 }
-async function drfCourt(no, want) {
+async function drfCourt(no, want, date) {
   const s = await drf('search', { target: 'prec', nb: no, display: '20' });
   const sameNumber = v => norm(text(v)).split(',').includes(no);
-  const row = arr(s.PrecSearch && s.PrecSearch.prec).find(r =>
-    sameNumber(r.사건번호) && (!want || courtName(text(r.법원명)) === want));
+  const rows = arr(s.PrecSearch && s.PrecSearch.prec).filter(r =>
+    sameNumber(r.사건번호) && (!want || courtName(text(r.법원명)) === want) && (!date || courtDate(text(r.선고일자)) === date));
+  const row = date && rows.length !== 1 ? null : rows[0];
   if (!row) return null;
   const x = (await drf('item', { target: 'prec', ID: String(row.판례일련번호) })).PrecService || {};
-  if ((x.사건번호 && !sameNumber(x.사건번호)) || (want && x.법원명 && courtName(text(x.법원명)) !== want)) return null;
+  if ((x.사건번호 && !sameNumber(x.사건번호)) || (x.법원명 && courtName(text(x.법원명)) !== courtName(text(row.법원명))) || (date && courtDate(text(x.선고일자 || row.선고일자)) !== date)) return null;
   return {
     no, court: true, name: text(x.사건명 || row.사건명), date: ymd(x.선고일자 || row.선고일자), courtName: text(x.법원명 || row.법원명),
     kind: text(x.판결유형 || row.판결유형) || '판결', points: text(x.판시사항), summary: text(x.판결요지), laws: text(x.참조조문), cites: text(x.참조판례), reason: text(x.판례내용),
@@ -1853,12 +1882,14 @@ export function scanCourtCases(textIn) {
   COURT_RE.lastIndex = 0;
   let m;
   while ((m = COURT_RE.exec(textIn))) {
-    const before = textIn.slice(Math.max(0, m.index - 40), m.index), after = textIn.slice(m.index + m[0].length, m.index + m[0].length + 14);
+    const before = textIn.slice(Math.max(0, m.index - 68), m.index), after = textIn.slice(m.index + m[0].length, m.index + m[0].length + 14);
     if (!/(?:법원|대판|선고|판결|결정)/.test(before + after)) continue;   // only where it is plainly a court's case
     if (/[가-힣]$/.test(textIn.slice(Math.max(0, m.index - 1), m.index)) && !/[원판]$/.test(before)) continue;
-    const named = /(대법원|대판|[가-힣]{2,10}(?:고등법원|지방법원|행정법원|가정법원|회생법원|특허법원|고법|지법|행법|가법)(?:\s?[가-힣]{2,4}지원)?)[^가-힣\d]{0,4}(?:(?:19|20|42)\d{2}\s?\.\s?\d{1,2}\s?\.\s?\d{1,2}\s?\.?\s?(?:자|선고)?\s?)?$/.exec(before);
-    const court = named ? courtName(named[1]) : '', yr = m[1], kind = m[2];
-    const push = (digits, i, len) => { const no = yr + kind + Number(digits); out.push({ no, court, ref: court ? `${court} ${no}` : no, i, len }); };
+    const named = /(대법원|대판|대법|특허법원|[가-힣]{2,10}\s?(?:고등법원|지방법원|행정법원|가정법원|회생법원|고법|지법|행법|가법)(?:\s?[가-힣]{2,4}지원)?)[^가-힣\d]{0,4}(?:((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}))\s*(?:자|선고)?\s*)?$/.exec(before);
+    // A date without a named court is still explicit if marked as the ruling date.
+    const dated = named?.[2] || /((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}))\s*(?:자|선고)\s*$/.exec(before)?.[1];
+    const court = named ? courtName(named[1]) : '', date = courtDate(dated), yr = m[1], kind = m[2];
+    const push = (digits, i, len) => { const no = yr + kind + Number(digits); out.push({ no, court, ...(date ? { date } : {}), ref: courtRef({ no, court, date }), i, len }); };
     push(m[3], m.index, m[0].length);
     let at = m.index + m[0].length, c; CONT_NUM.lastIndex = at;   // list continuation: same court·year·kind
     while ((c = CONT_NUM.exec(textIn))) { const k = c[0].search(/\d/); push(c[1], c.index + k, c[0].length - k); at = CONT_NUM.lastIndex; }
@@ -2233,74 +2264,83 @@ async function readVersion(dir, file, sha) {
 }
 // the version of a file as it stood on a day (on or before it; before: strictly before), by the list made beforehand when the
 // day falls just before a 전부개정, else by the file's list of versions: { sha, d, kind, whole (a 전부개정 lies after it) }
-async function versionOn(dir, file, want, before, listOnly = false) {
+async function versionOn(dir, file, want, before, listOnly = false, latest = '') {
   const inDay = (d) => !!d && (before ? d < want : d <= want);
   const revs = await wholeRevisions(dir, file);
-  if (listOnly) return versionOnList(dir, file, revs, inDay);
+  if (listOnly) return versionOnList(dir, file, revs, inDay, want, latest);
   // (the nearest 전부개정 after the day — newest first, so the last of those after it — and the version just before it: the
   // one that stood on the day, when that version is not later than the day itself)
   const next = revs.filter((r) => !inDay(r.d)).pop();
   if (next && next.pre && (!next.preD || inDay(next.preD))) return { sha: next.pre, d: next.preD, kind: '', whole: true, ...(next.preD ? {} : { undated: true }) };
-  return versionOnList(dir, file, revs, inDay);
+  return versionOnList(dir, file, revs, inDay, want, latest);
 }
-async function versionOnList(dir, file, revs, inDay) {
+async function versionOnList(dir, file, revs, inDay, want, latest) {
   let vs = null;
-  try { vs = await versionList(dir, file); } catch (e) { vs = null; }
+  try { vs = await versionList(dir, file, { want: latest || want }); } catch (e) { vs = null; }
   if (!vs || !vs.length) return null;
+  // A stale list that omits a known newer promulgation does not cover the requested interval.
+  if (latest && vs[0].d < latest && want > vs[0].d) return null;
   const v = vs.find((x) => x.d > '1970-01-01' && inDay(x.d));
   if (!v) return null;
   return { sha: v.sha, d: v.d, kind: v.kind, whole: revs.some((r) => r.d > v.d && !inDay(r.d)) };
 }
-// an article as it stood on a day: the last version promulgated on or before it (opt.before: strictly before — for
-// "… 개정되기 전의 것"). From the record worked out beforehand while it reaches that day, else (opt.read, the default) the
-// mirror's version of that day, across a 전부개정 too. inForce: that version had taken effect by then (one promulgated but
-// coming later is still the one a judgment of that day names). null: no such article then, or the day is before what the
-// mirror keeps (공직선거법 before 2005. 8. 4.), or the law is not one the mirror keeps. Never rejects.
-//   → { law, art, sub, title, text, d, eff, no, kind, inForce, src, whole? }
+// Last text promulgated by a reference date, not the article legally applicable to a dispute.
+// 'inForce' is only the version's headline effective date (not an individual article or transitional rule).
+// Only a precomputed snapshot covering that date or an exact mirror version can answer.
+// null includes unavailable/unconfirmed history; it is not proof the article did not exist.
+//   → { law, art, sub, title, text, d, eff, no, kind, inForce, src, basis, effScope, asOf, cached?, whole? }
 export async function versionAt(lawName, art, date, sub = 0, opt = {}) {
   try {
     const want = dayOf(date), before = !!opt.before;
-    if (!want || typeof art !== 'number') return null;
+    if (!want || typeof art !== 'number' || new Date(want + 'T00:00:00Z').toISOString().slice(0, 10) !== want) return null;
     const inDay = (d) => !!d && (before ? d < want : d <= want);
     let law;
     try { law = await lawText(lawName); } catch (e) { return null; }
     const x = findArt(law, art, sub) || { art, sub, title: '', text: '' };
-    const out = (e, src, extra = {}) => ({ law: law.full || law.title || String(lawName), art, sub, title: e.title || '', text: e.text || '', d: e.d || '', eff: e.eff || '', no: e.no || '', kind: e.kind || '', inForce: !e.eff || e.eff <= want, src, ...extra });
+    const out = (e, src, extra = {}) => {
+      const eff = ymdDash(e.eff);
+      return { law: law.full || law.title || String(lawName), art, sub, title: e.title || '', text: e.text || '', d: e.d || '', eff, no: e.no || '', kind: e.kind || '', inForce: eff ? inDay(eff) : null, src, basis: 'promulgated', effScope: 'version', ...extra };
+    };
     const h = await artHistory(law, x).catch(() => null);
-    if (h && h.list && h.list.length) {
+    if (h && h.src === 'built' && h.covered && want <= h.covered && h.list && h.list.length) {
       for (const e of h.list) {   // (newest first)
         if (!inDay(e.d)) continue;
-        return e.gone ? null : out(e, h.src);
+        return e.gone ? null : out(e, h.src, { asOf: h.covered, ...(navigator.onLine === false ? { cached: true } : {}) });
       }
       const base = h.list[h.list.length - 1];
-      if (h.src === 'built' || h.done) {
-        if (base.how === 'new' || (base.how === 'whole' && base.kind === '제정')) return null;   // (the article did not exist yet)
-        if (base.how === 'start') return null;   // (the mirror has nothing older: its record starts here)
-      }
+      if (base.how === 'new' || (base.how === 'whole' && base.kind === '제정')) return null;
+      if (base.how === 'start') return null;   // (the mirror has nothing older: its record starts here)
     }
+    // Live history is an approximate display (A → B → A may be missed), even when its search ends.
     if (opt.read === false) return null;
     const own = LAWS[law.key];
     let dir = law.dir || '', file = law.file || '';
     if (!file) { const m = own ? await loadAny('mirror:' + law.key, own.full).catch(() => null) : await resolveLaw(law.full).catch(() => null); dir = (m && m.dir) || dir; file = (m && m.file) || ''; }
     if (!dir || !file) return null;
+    const latest = [ymdDash(law.promulgated), ymdDash(law.next && law.next.promulgated)].sort().pop() || '';
     const key = `lawat:${dir}/${file}|${want}${before ? '<' : ''}|${artKey({ art, sub })}`;
     const kept = await store.get('kv', key).catch(() => null);
-    if (kept && kept.v === 1) return kept.r;
-    let v = await versionOn(dir, file, want, before);
+    // Previous v1 records had no reference scope, expiry or verified effective date; don't reuse.
+    const saved = kept && kept.v === 2 && kept.r && kept.latest === latest && inDay(kept.r.d);
+    if (saved && (navigator.onLine === false || Date.now() - kept.at < 6 * 3600e3)) return { ...kept.r, cached: true };
+    if (navigator.onLine === false) return null;
+    let v = await versionOn(dir, file, want, before, false, latest);
     if (!v) return null;
     let g = await readVersion(dir, file, v.sha).catch(() => null);
     if (!g) return null;
-    // (the version before a 전부개정 whose day the list made beforehand does not know — 1970-01-01 in the mirror — may be
-    // later than the day asked: then that day's own version, by the file's list)
-    const vd = ymdDash(g.promulgated);
-    if (v.undated && vd && !inDay(vd)) {
-      v = await versionOn(dir, file, want, before, true);
+    // Validate the actual file against the requested date, including undated whole-revision records.
+    let vd = ymdDash(g.promulgated) || (!v.undated ? v.d : '');
+    if (!inDay(vd)) {
+      v = await versionOn(dir, file, want, before, true, latest);
       g = v ? await readVersion(dir, file, v.sha).catch(() => null) : null;
       if (!g) return null;
+      vd = ymdDash(g.promulgated) || (!v.undated ? v.d : '');
+      if (!inDay(vd)) return null;
     }
     const a = g.arts.find((y) => y.art === art && y.sub === sub);
-    const r = a ? out({ title: a.title, text: a.text, d: ymdDash(g.promulgated) || v.d, eff: ymdDash(g.rev), no: g.num, kind: v.kind }, 'mirror', v.whole ? { whole: true } : {}) : null;
-    store.put('kv', key, { v: 1, r }).catch(() => {});
+    const r = a ? out({ title: a.title, text: a.text, d: vd, eff: ymdDash(g.rev), no: g.num, kind: v.kind }, 'mirror', { asOf: ymdDash(today()), ...(v.whole ? { whole: true } : {}) }) : null;
+    // A failure or missing response must never be permanently remembered as no article.
+    if (r) store.put('kv', key, { v: 2, latest, at: Date.now(), r }).catch(() => {});
     return r;
   } catch (e) { return null; }
 }

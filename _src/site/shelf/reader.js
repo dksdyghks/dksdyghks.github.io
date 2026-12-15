@@ -7,7 +7,7 @@
 import { lib, pageItems } from './pdfkit.js';
 import { HAS_HAN, searchForm, hangulize, soft } from './naming.js';
 import * as casesMod from './cases.js';
-import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, citeCopy, missingView, missingCites, COPY_NO } from './cases.js';
+import { scanCases, linkCases, caseView, judgmentView, wireCase, cite, oldBand, caseLawNote, citeCopy, missingView, missingCites, COPY_NO } from './cases.js';
 import * as bills from './bills.js';
 import * as lawsMod from './laws.js';
 import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js';
@@ -3556,7 +3556,7 @@ export class Reader {
       const lc = e.target.closest('[data-court]');
       if (lc) { if (!(v.kind === 'court' && v.no === lc.dataset.court)) go({ kind: 'court', no: lc.dataset.court }); return; }
       const la = e.target.closest('[data-art]');
-      if (la) { const r = articleQuery(la.dataset.art); if (r) go({ kind: 'art', ref: { ...r, old: la.dataset.old || '', by: la.dataset.by || '' } }); return; }
+      if (la) { const r = articleQuery(la.dataset.art); if (r) go({ kind: 'art', ref: { ...r, old: la.dataset.old || '', by: la.dataset.by || '', caseDate: la.dataset.caseDate || '' } }); return; }
       // (the court's search: the number copied on the way, to paste there; the link opens as it is)
       const cn = e.target.closest('[data-copy-no]'); if (cn) { this.copy(cn.dataset.copyNo, COPY_NO); return; }
       const b = e.target.closest('[data-act]'); if (!b) return;
@@ -3608,7 +3608,7 @@ export class Reader {
       const why = unreached(e, '판결을') || '지금은 판결을 불러오지 못했습니다. 잠시 뒤 다시 눌러 보세요.';
       msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); return;
     }
-    if (!d) { msg(`<p class="cs-wait">법제처가 공개한 판결 가운데 이 사건이 없습니다. 공개되지 않은 판결이거나 번호가 다를 수 있습니다.</p><p>${out}</p>`); return; }
+    if (!d) { const why = courtQuery(v.no)?.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : '법제처가 공개한 판결 가운데 이 사건이 없습니다. 공개되지 않은 판결이거나 번호가 다를 수 있습니다.'; msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); return; }
     if (this.noteView !== v) return;
     head.textContent = courtCite(d); v.copy = courtCite(d);
     body.innerHTML = judgmentView(d); this.reasoningPanel(body,d); wireCase(body, d);
@@ -3657,20 +3657,27 @@ export class Reader {
     if (!a) { body.innerHTML = `<p class="cs-wait">${esc(law.full)}에 그 조문이 없습니다 · 마지막 조문은 ${artLabel(law.arts[law.arts.length - 1] || { art: 0 })}입니다.</p><p>${outTo(law)}</p>${reviewed}`; wire(); this.notePlace(); return; }
     const ps = paras(a), pick = r.para && ps[r.para - 1] ? r.para : 0;
     head.textContent = `${law.full} ${artLabel(a)}${pick ? ` 제${pick}항` : ''}`;
-    // (cited as it read before: what is copied says it is today's text, not the one the citation means)
-    v.copy = `${law.full} ${artLabel(a)}${pick ? ` 제${pick}항` : ''}${r.old ? ' (현행 조문)' : ''}\n${pick ? ps[pick - 1] : a.text}`;
-    const was = r.old ? `<p class="lc-ahead lc-old">${esc(oldBand(r.old, r.by || 'paper'))}</p>` : '';
+    // The copied text names its version independently of the citing judgment or decision.
+    const effective = law.rev ? dateText(String(law.rev).replace(/-/g,'')) : '';
+    const state = law.ahead ? `시행 예정 조문 · ${effective ? '판본 시행일 '+effective : '판본 시행일 미확인'}`
+      : [r.old || r.by === 'judgment' || r.by === 'decision' ? '현행 조회용 조문' : '', effective ? '판본 시행일 '+effective : '판본 시행일 미확인'].filter(Boolean).join(' · ');
+    v.copy = `${law.full} ${artLabel(a)}${pick ? ` 제${pick}항` : ''}${state ? ' ('+state+')' : ''}\n${pick ? ps[pick - 1] : a.text}`;
+    const was = r.old ? `<p class="lc-ahead lc-old">${esc(oldBand(r.old, r.by || 'paper',false,law.ahead?'upcoming':'current'))}</p>` : '';
+    const context = caseLawNote(r.by,r.caseDate);
+    const dateCompare = r.caseDate && typeof a.art === 'number' ? '<button type="button" class="btn ghost small" data-history-date>이 날짜의 공포문 비교</button>' : '';
+    const source = context ? `<p class="cs-meta">${esc(context)}${law.ahead ? '' : ' · 아래는 현행 조회용 조문(저장본일 수 있음)'} ${dateCompare}</p>` : '';
     // a coming amendment: the article as it will read (what changes marked), or that it stays; a text not yet in force says so
     const pend = pendingArt(law, a);
-    const coming = law.ahead ? `<p class="lc-ahead">${esc(dateText(law.rev))}부터 시행되는 조문입니다. 지금 시행 중인 조문은 국가법령정보센터에서 확인하세요.</p>`
+    const ahead = law.ahead ? `<p class="lc-ahead">시행 예정 조문 · ${esc(effective ? '판본 시행일 '+effective : '판본 시행일 미확인')}. 지금 시행 중인 조문은 국가법령정보센터에서 확인하세요.</p>` : '';
+    const coming = law.ahead ? ''
       : !law.next ? '' : !pend ? `<p class="lc-same">${esc(dateText(law.next.rev))} 시행 예정 개정이 있으나 이 조문은 그대로입니다.</p>`
       : !pend.art ? `<p class="lc-ahead">${esc(pend.date)}부터 이 조문은 없어집니다.</p>`
       : `<details class="lc-next" open><summary>${esc(pend.date)}부터 이렇게 바뀝니다</summary><div class="lc-t">${pendingParas(a, pend.art).map((p) => (p.diff ? `<p class="chg">${p.diff.map(([k, t]) => (k === '=' ? esc(t) : k === '+' ? `<ins>${esc(t)}</ins>` : `<del>${esc(t)}</del>`)).join('')}</p>` : `<p>${linkCases(p.text)}</p>`)).join('')}</div></details>`;
-    body.innerHTML = `${was}${a.title ? `<div class="cs-name">${artLabel(a)}(${esc(a.title)})</div>` : ''}<div class="cs-meta">${[a.chapter, law.title].filter(Boolean).map(esc).join(' · ')}</div>`
+    body.innerHTML = `${was}${source}${ahead}${a.title ? `<div class="cs-name">${artLabel(a)}(${esc(a.title)})</div>` : ''}<div class="cs-meta">${[a.chapter, law.title].filter(Boolean).map(esc).join(' · ')}</div>`
       + `<div class="lc-t">${ps.map((t, k) => `<p class="${pick === k + 1 ? 'on' : ''}">${linkCases(t)}</p>`).join('')}</div>${coming}<p>${outTo(law, a)}</p>${reviewed}`;
     wire();
     if (!r.old && !r.oldcon) this.articleBills(body, law, a);
-    this.historyPanel(body,law,a);
+    this.historyPanel(body,law,a,r);
     this.notePlace();
   }
   // Reuse the law shelf's per-law cache. Send only the statute name on explicit expansion.
@@ -3814,29 +3821,42 @@ export class Reader {
   // near where it was opened: below that point when there is room, else above. The side is chosen once, for the room the
   // box will want (a decision grows when its text arrives), and the edge by the tapped place stays put — the box grows away
   // from it instead of jumping over it.
-  historyPanel(body, law, a) {
+  historyPanel(body, law, a, ref = {}) {
     if (typeof a.art !== 'number') return;
     const fold = el('details','legal-tool');
-    fold.innerHTML = `<summary>날짜별 조문 비교</summary><p>공포일 기준 연혁입니다. 시행일과 부칙을 함께 확인하세요.</p>
+    fold.innerHTML = `<summary>날짜별 조문 비교</summary><p>공포일 기준 연혁입니다. 판례 날짜는 비교 기준일입니다. 적용 조문은 개별 시행일과 부칙을 확인해야 합니다.</p>
       <form><input type="date" required aria-label="연혁 기준일"> <button class="btn small ghost">비교</button></form>
       <div role="status"></div><p><a target="_blank" rel="noopener" href="${esc(lawGoKr.oldNew(law.full))}">신구법 비교</a> · <a target="_blank" rel="noopener" href="${esc(lawGoKr.compare3(law.full))}">법률·시행령·시행규칙</a></p>`;
     body.append(fold);
     const input = fold.querySelector('input'), out = fold.querySelector('[role=status]');
     const today = new Date();
     input.max = new Date(+today - today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(ref.caseDate || '') && ref.caseDate <= input.max) input.value = ref.caseDate;
     let request = 0;
     input.oninput = () => { request++; out.replaceChildren(); };
-    fold.querySelector('form').onsubmit = async (e) => {
-      e.preventDefault(); const key = ++request;
+    const lookup = async () => {
+      if (!input.value || !input.checkValidity()) { input.reportValidity(); return; }
+      const day = input.value.replace(/-/g,'');
+      const key = ++request;
       out.textContent = '연혁 조회 중…';
-      const old = await lawsMod.versionAt(law.full,a.art,input.value.replace(/-/g,''),a.sub || 0).catch(()=>null);
+      const old = await lawsMod.versionAt(law.full,a.art,day,a.sub || 0).catch(()=>null);
       if (!fold.isConnected || key !== request) return;
       if (!old?.text || !old.d) { out.textContent = '이 날짜의 조문을 확인할 수 없습니다. 아래 신구법 비교에서 확인하세요.'; return; }
       const diff = lawsMod.wordDiff(old.text,a.text);
-      const label = old.eff ? (old.inForce ? '시행일 ' : '기준일 당시 시행 전 · 시행일 ') + dateText(old.eff) : '시행일 미확인';
-      out.innerHTML = `<p>공포일 ${esc(dateText(old.d))} · ${esc(label)}</p><details><summary>당시 공포문</summary><div class="law-diff">${esc(old.text)}</div></details>
-        <p>${old.text === a.text ? '본문이 같습니다.' : '위 조문과 대조 · 취소선은 삭제, 밑줄은 추가'}</p>
-        <div class="law-diff">${old.text === a.text ? '' : diff.map(([k,t])=> k === '+' ? '<ins>'+esc(t)+'</ins>' : k === '-' ? '<del>'+esc(t)+'</del>' : esc(t)).join('')}</div>`;
+      const label = old.eff && old.inForce != null ? (old.inForce ? '판본 시행일 ' : '기준일 당시 판본 시행 전 · 판본 시행일 ') + dateText(String(old.eff).replace(/-/g,'')) : '판본 시행일 미확인';
+      const asOf = old.asOf && dateText(String(old.asOf).replace(/-/g,''));
+      const basis = [asOf ? (old.src === 'mirror' ? '조회 기준일 ' : '자료 기준일 ')+asOf : '', old.cached ? '저장된 자료' : ''].filter(Boolean).join(' · ');
+      out.innerHTML = `<p>비교일 ${esc(dateText(day))} · 공포일 ${esc(dateText(String(old.d).replace(/-/g,'')))} · ${esc(label)}</p>${basis ? `<p class="cs-meta">${esc(basis)}</p>` : ''}<details open><summary>당시 공포문</summary><div class="law-diff">${esc(old.text)}</div></details>
+        <p>${old.text === a.text ? '위에 표시된 본문과 같습니다.' : '위에 표시된 본문과 대조 · 취소선은 삭제, 밑줄은 추가'}</p>
+        ${old.text === a.text ? '' : `<div class="law-diff">${diff.map(([k,t])=> k === '+' ? '<ins>'+esc(t)+'</ins>' : k === '-' ? '<del>'+esc(t)+'</del>' : esc(t)).join('')}</div>`}`;
+    };
+    fold.querySelector('form').onsubmit = (e) => { e.preventDefault(); lookup(); };
+    const dateButton = body.querySelector('[data-history-date]');
+    if (dateButton) dateButton.onclick = () => {
+      input.value = ref.caseDate;
+      fold.open = true;
+      body.scrollTop += fold.getBoundingClientRect().top - body.getBoundingClientRect().top;
+      lookup();
     };
     this.o.onPrecedents?.(body,law,a);
     if (law.full !== '대한민국헌법' && law.full !== '헌법') this.o.onAdmin?.(body,law,a);
@@ -3884,8 +3904,8 @@ export class Reader {
         const label = /^(?:【|\[)?(?:원심판결|원심결정|제1심판결|제1심결정)/.test(row.trim()) ? '심급 표기' : /선례.*변경|판례.*변경|변경.*판례/.test(row) ? '변경 언급' : '원문 인용';
         for (const c of [...scanCases(row).map(x=>({...x,type:'case'})),...scanCourtCases(row).map(x=>({...x,type:'court'}))]) {
           // Two lower courts can use the same docket number.
-          if (c.no===d.no && (!ownCourt || !c.court || ownCourt===c.court)) continue;
-          const target = c.court ? c.court+' '+c.no : c.no;
+          if (c.no===d.no && (!ownCourt || !c.court || ownCourt===c.court) && (!c.date || c.date===lawsMod.courtDate(d.date))) continue;
+          const target = c.ref || c.no;
           if (!links.has(target)) links.set(target,{...c,label,row,target});
         }
       }

@@ -206,7 +206,7 @@ for(const room of ['1502','0608']){
    const title='김나루 & <연구> (２０２３ 헌라 ５) 및 대법원 2022. 5. 13. 선고 2017도3884 판결';
    const linked=render(title);
    assert.match(linked,/data-paper-ref="2023헌라5" data-judicial="case"/);
-   assert.match(linked,/data-paper-ref="대법원 2017도3884" data-judicial="court"/);
+   assert.match(linked,/data-paper-ref="대법원 2022-05-13 2017도3884" data-judicial="court"/);
    assert.equal(linked.replace(/<[^>]+>/g,''),title.replace('&','&amp;').replace('<연구>','&lt;연구&gt;'));
    assert.match(render('부산고등법원 2019나53658 판결'),/data-paper-ref="부산고등법원 2019나53658"/);
    assert.equal((render('2020헌마1743·1744 결정').match(/data-paper-ref/g)||[]).length,1);

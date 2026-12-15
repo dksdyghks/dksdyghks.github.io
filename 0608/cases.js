@@ -999,13 +999,29 @@ export function unwrap(s) {
 // before (구 …법, "(… 개정되기 전의 것)") carries what its note says (data-old) and whose text cites it (by: 'judgment',
 // 'decision'), so the article opened from it — today's — says so (oldBand)
 // vers: what the version notes elsewhere in the same decision or judgment say of each law (versOf), for "구 …법 제N조" here
-export function linkCases(text, by = '', vers = null) {
+// caseDate: the date of the court record itself, not the dates of the conduct, an amendment or the law the court applied.
+const isCaseSource = (by) => by === 'judgment' || by === 'decision';
+export function caseLawDay(date) {
+  const t = String(date || '').trim();
+  const m = /^((?:19|20)\d{2})-(\d{2})-(\d{2})$/.exec(t) || /^((?:19|20)\d{2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?$/.exec(t);
+  if (!m) return '';
+  const day = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  const d = new Date(day);
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === day ? day : '';
+}
+export function caseLawNote(by, date) {
+  if (!isCaseSource(by)) return '';
+  const day = caseLawDay(date), dt = day && day.split('-').map(Number);
+  return dt ? `판례 날짜 ${dt[0]}. ${dt[1]}. ${dt[2]}. (참고일) · 이 날짜만으로 적용 법령을 확정할 수 없습니다.`
+    : '판례에서 인용한 조문 · 적용 법령은 판례와 연혁에서 확인하세요.';
+}
+export function linkCases(text, by = '', vers = null, caseDate = '') {
   if (!text) return '';
-  const t = corners(text);
+  const t = corners(text), day = isCaseSource(by) ? caseLawDay(caseDate) : '';
   const refs = [
     ...scanCases(t).map((c) => ({ ...c, attr: `data-case="${esc(c.no)}"` })),
     ...scanCourtCases(t).map((c) => ({ ...c, attr: `data-court="${esc(c.ref)}"` })),
-    ...scanArticles(t, vers && vers.length ? { vers } : null).map((a) => ({ ...a, attr: `data-art="${esc(`${a.law} ${artLabel(a)}${a.para ? ` 제${a.para}항` : ''}`)}"${a.old ? ` data-old="${esc(a.old)}"${by ? ` data-by="${by}"` : ''}` : ''}` })),
+    ...scanArticles(t, vers && vers.length ? { vers } : null).map((a) => ({ ...a, attr: `data-art="${esc(`${a.law} ${artLabel(a)}${a.para ? ` 제${a.para}항` : ''}`)}"${a.old ? ` data-old="${esc(a.old)}"` : ''}${(a.old || isCaseSource(by)) && by ? ` data-by="${esc(by)}"` : ''}${day ? ` data-case-date="${day}"` : ''}` })),
   ].sort((a, b) => a.i - b.i);
   let out = '', last = 0;
   for (const r of refs) {
@@ -1042,9 +1058,9 @@ export function judgmentView(d) {
   const order = !d.points && !d.summary ? partOf(d.reason, '주문') : '';
   return `<div class="cs-name">${esc(d.name || d.no)}</div>`
     + `<div class="cs-meta">${d.enbanc ? '<b class="cs-res cs-eb">전원합의체</b> · ' : ''}${[d.courtName, d.date && d.date + (d.kind === '결정' ? '자' : ' 선고'), d.kind].filter(Boolean).map(esc).join(' · ')}</div>`
-    + sec('판시사항', linkCases(joinPoints(dropHead(d.points, '판시사항')), 'judgment', vs))
-    + sec(d.kind === '결정' ? '결정요지' : '판결요지', linkCases(unwrap(dropHead(d.summary, '판결요지', '결정요지')), 'judgment', vs))
-    + sec('주문', linkCases(order, 'judgment', vs))
+    + sec('판시사항', linkCases(joinPoints(dropHead(d.points, '판시사항')), 'judgment', vs, d.date))
+    + sec(d.kind === '결정' ? '결정요지' : '판결요지', linkCases(unwrap(dropHead(d.summary, '판결요지', '결정요지')), 'judgment', vs, d.date))
+    + sec('주문', linkCases(order, 'judgment', vs, d.date))
     + (!d.points && !d.summary && !d.reason ? '<p class="cs-wait">공개된 판결문에 아직 내용이 실리지 않았습니다.</p>' : '')
     + fold('참조판례', 'cites', citedCount(d.cites))
     + fold('참조조문', 'laws')
@@ -1155,12 +1171,12 @@ export function caseView(d) {
     + (d.filed ? `<p class="cs-wait">판례정보에는 함께 결정된 ${esc(d.filed)} 사건번호로 실려 있습니다.</p>` : '')
     + `<div class="cs-name">${esc(d.name || d.no)}</div>`
     + `<div class="cs-meta">${d.result ? `<b class="cs-res">${esc(d.result)}</b>` : ''}${meta.length ? (d.result ? ' · ' : '') + meta.join(' · ') : ''}</div>`
-    + sec('주문', linkCases(dropHead(d.order, '주문'), 'decision', vs))   // (a decision kept here before its heading was dropped: dropped here too)
-    + sec('판시사항', linkCases(joinPoints(dropHead(d.points, '판시사항')), 'decision', vs))
-    + sec('결정요지', paras(linkCases(unwrap(dropHead(d.summary, '결정요지')), 'decision', vs)), ' cs-sum')
+    + sec('주문', linkCases(dropHead(d.order, '주문'), 'decision', vs, d.date))   // (a decision kept here before its heading was dropped: dropped here too)
+    + sec('판시사항', linkCases(joinPoints(dropHead(d.points, '판시사항')), 'decision', vs, d.date))
+    + sec('결정요지', paras(linkCases(unwrap(dropHead(d.summary, '결정요지')), 'decision', vs, d.date)), ' cs-sum')
     + (noSum ? `<p class="cs-wait cs-nosum">이 결정의 결정요지는 공개 자료에 없습니다${d.reason ? ' · 아래 이유 전문에서 볼 수 있습니다' : ''}.</p>` : '')
     + bar
-    + (short ? sec('이유', paras(linkCases(unwrap(d.reason), 'decision', vs)), ' cs-reason') : '')
+    + (short ? sec('이유', paras(linkCases(unwrap(d.reason), 'decision', vs, d.date)), ' cs-reason') : '')
     + (d.pending ? '<p class="cs-wait">결정문을 불러오는 중…</p>' : !d.order && !d.summary && !d.reason ? '<p class="cs-wait">판례정보에 아직 결정문이 실리지 않았습니다.</p>' : '')
     + fold('참조판례', 'cites', citedCount(d.cites))
     + fold('참조조문', 'laws')
@@ -1206,7 +1222,7 @@ export function wireCase(box, d, opts) {
     if (!x.open || p.dataset.done) return;
     p.dataset.done = '1';
     const t = d[x.dataset.part] || '';
-    const html = linkCases(x.dataset.part === 'reason' ? unwrap(t) : t, d.court === true ? 'judgment' : 'decision', versOf(d));
+    const html = linkCases(x.dataset.part === 'reason' ? unwrap(t) : t, d.court === true ? 'judgment' : 'decision', versOf(d), d.date);
     p.innerHTML = x.dataset.part === 'reason' ? paras(html) : html;
   };
   box.querySelectorAll('details.cs-fold').forEach((x) => { x.addEventListener('toggle', () => fill(x)); fill(x); });
@@ -1236,9 +1252,9 @@ export function wireCase(box, d, opts) {
 // old: what the version note said ('2011. 3. 31. 개정 전', '2016. 1. 6. 개정된 것') or '구'; by: whose text cited it
 // gone: today's law has no article of that number (a 구법 article since deleted or renumbered) — said so instead of '아래는 현행
 // 조문', so the citation is not taken for a wrong one
-export function oldBand(old, by, gone = false) {
-  const who = by === 'judgment' ? '판결이 적용한' : by === 'decision' ? '결정이 다룬' : '본문이 인용한';
-  const o = String(old || '').trim(), now = gone ? '현행 법령에는 그 번호의 조문이 없습니다(삭제되었거나 번호가 바뀌었습니다)' : '아래는 현행 조문';
+export function oldBand(old, by, gone = false, shown = 'current') {
+  const who = by === 'judgment' ? '판결문이 인용한' : by === 'decision' ? '결정문이 인용한' : '본문이 인용한';
+  const o = String(old || '').trim(), now = gone ? '조회한 법령에는 그 번호의 조문이 없습니다(삭제되었거나 번호가 바뀌었을 수 있습니다)' : shown === 'upcoming' ? '아래는 시행 예정 조문' : '아래는 현행 조회용 조문(저장본일 수 있음)';
   // (a law cited by its old name — "공직선거및선거부정방지법: 2005. 8. 4. 이름 변경 전", laws.scan — is said renamed)
   const nm = /^([^:]+?):\s*(.*)$/.exec(o), ol = nm && oldLaw(nm[1]);
   if (ol && ol.now) {
