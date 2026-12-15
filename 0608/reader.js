@@ -1176,13 +1176,35 @@ export class Reader {
       spans = tl.textDivs && tl.textDivs.length === p.items.items.length ? tl.textDivs.slice() : null;   // (one for each of p.items)
     }
     if (this.dead || scale !== this.scale) return;
+    // Rendering is asynchronous. A new stroke may already be using the
+    // old layer even if the page was idle when this render began.
+    if (p.tl && (this.press || this.drag || this.two)) { this.textLayerSoon(p,scale); return; }
+    const moved = p.tl && this.sel && this.moveSelection(p.tl,div);
     if (p.tl) p.tl.remove();
     p.el.appendChild(div);
     p.tl = div; p.tlScale = scale; p.spans = spans || null; p.bodySz = null;
     if (p.spans) this.hideCut(p);
+    if (moved && this.drawSel() && this.popKind === 'sel' && !document.hidden) this.selPop(!!this.$('.rd-pop .pop-row.pal'));
     const src = lines && lines.length ? 'ocr' : 'pdf';
     if (p.casesSrc !== src) this.casesFor(p, src);
     if (this.findQ) this.paintHits(p);
+  }
+  // A resize or pinch replaces the text nodes under a finished selection.
+  // Match by position within this page, never by searching for a phrase
+  // that may also occur in a footnote or a second judgment.
+  moveSelection(old, next) {
+    const s = this.sel;
+    const points = [...new Set([s.a,s.b,s.word?.a,s.word?.b])].filter(c => c && old.contains(c.node));
+    if (!points.length) return false;
+    const before = old.querySelectorAll('span'), after = next.querySelectorAll('span');
+    const nodes = points.map(c => after[Array.prototype.indexOf.call(before,c.node.parentNode)]?.firstChild);
+    if (before.length !== after.length || old.textContent !== next.textContent ||
+        nodes.some((n,i) => n?.nodeType !== 3 || n.data !== points[i].node.data || n.length < points[i].offset)) {
+      this.clearSel();
+      return false;
+    }
+    points.forEach((c,i) => { c.node = nodes[i]; });
+    return true;
   }
   // invisible words over a scanned page, each stretched to its place on the picture, so selecting, marking and 찾기 work as on any page
   ocrLayer(p, lines) {
@@ -3169,13 +3191,22 @@ export class Reader {
 
   // (12.13) the fingers on the glass, not the Pencil: a palm resting while the Pencil writes is no pinch, and while the
   // Pencil marks no other touch is taken for one (it ended the stroke and scrolled the page under it)
-  fingers(e) {
+  // A palm must not replace one of the fingers that established the
+  // original distance and centre. TouchList order is not guaranteed.
+  fingers(e, pair = this.two) {
     return Array.from(e.touches || []).filter(t => t.touchType !== 'stylus' &&
+      (!pair?.ids || pair.ids.includes(t.identifier)) &&
       (!this.peer || !t.target?.closest || t.target.closest('.rd-scroll') === this.scroller));
   }
   twoStart(e) {
     if (this.o?.comparison && !this.scale) return;
     const f = this.fingers(e);
+    if (this.two) {
+      // Without reliable IDs, keep the last valid zoom rather than
+      // carrying a third contact into the next two-finger distance.
+      if (f.length !== 2) this.twoEnd({ touches: [] });
+      return;
+    }
     if (f.length !== 2 || (this.drag && (this.drag.mode === 'mark' || this.drag.pointerType === 'pen'))) return;
     clearTimeout(this.hitTimer);
     this.endPress(); this.loupeOff();
@@ -3183,11 +3214,12 @@ export class Reader {
     this.cancelDrag();
     const [a, b] = f;
     const two = this.two = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2, top: this.scroller.scrollTop, left: this.scroller.scrollLeft, k: 1 };
+    if (a.identifier != null && b.identifier != null && a.identifier !== b.identifier) two.ids = [a.identifier, b.identifier];
     // a finger's touchend goes to the element it came down on: one taken off the page meanwhile (its words laid again) tells
     // no one else, so it is told to end the two too (12.13)
     for (const t of new Set([a.target, b.target])) {
       if (!t || !t.addEventListener) continue;
-      const off = (ev) => { if (this.fingers(ev).length >= 2) return; t.removeEventListener('touchend', off); t.removeEventListener('touchcancel', off); if (this.two === two && !t.isConnected) this.twoEnd(ev); };
+      const off = (ev) => { if (this.two === two && this.fingers(ev,two).length >= 2) return; t.removeEventListener('touchend', off); t.removeEventListener('touchcancel', off); if (this.two === two && !t.isConnected) this.twoEnd(ev); };
       t.addEventListener('touchend', off); t.addEventListener('touchcancel', off);
     }
     e.preventDefault();

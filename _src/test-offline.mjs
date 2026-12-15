@@ -15,6 +15,11 @@ for(const room of ['1502','0608']){
       if(offline)throw Error('offline');
       let p=new URL(input.url||input).pathname.slice(1);if(p.endsWith('/'))p+='index.html';
       assert.ok(existsSync(new URL('../'+p,import.meta.url)),p);
+      if(p.endsWith('.bcmap')){
+        if(options.noMaps)throw Error('optional CMap unavailable');
+        const data=readFileSync(new URL('../'+p,import.meta.url));
+        return new Response(options.shortMap ? data.subarray(0,10) : data);
+      }
       if((input.url||input)===worker && options.failure)return options.failure;
       const headers=new Headers({'Content-Type':p.endsWith('.js')?'text/javascript; charset=utf-8':'text/html'});
       return {ok:true,status:200,headers,p,clone(){return this},text:async()=>html};
@@ -48,6 +53,19 @@ for(const room of ['1502','0608']){
       await sw.install();
       assert.ok(sw.self.ready);
       assert.equal((await sw.open(worker+'?v=cache')).p,room+'/vendor/pdfjs-4.10.38/pdf.worker.min.js');
+    }
+  });
+  test(room+' downloaded Korean CID papers have both maps on first offline open',async()=>{
+    const sw=setup(v);await sw.install();
+    for(const name of ['UniKS-UCS2-H','Adobe-Korea1-UCS2']){
+      const path='vendor/pdfjs-4.10.38/cmaps/'+name+'.bcmap';
+      const response=await sw.open(base+path);
+      assert.deepEqual(Buffer.from(await response.clone().arrayBuffer()),readFileSync(new URL('../'+room+'/'+path,import.meta.url)));
+    }
+    for(const options of [{noMaps:true},{shortMap:true}]){
+      const partial=setup(v,options);await partial.install();
+      assert.ok(partial.self.ready && (await partial.open(base,'navigate')).ok);
+      assert.ok(![...partial.stores.get(prefix+'-vendor').keys()].some(key=>key.endsWith('.bcmap')));
     }
   });
   test(room+' a network-only retry from a bookmarked URL cannot mistake cached HTML for connectivity',async()=>{

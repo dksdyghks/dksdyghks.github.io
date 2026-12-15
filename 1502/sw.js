@@ -54,6 +54,18 @@ self.addEventListener('install', (event) => {
     }));
     // Publish the offline page only after all three PDF dependencies are usable.
     const vendor = await caches.open(VENDOR);
+    // A downloaded Korean CID paper may be opened offline before PDF.js
+    // has ever asked for its encoding or the CID-to-Unicode text mapping.
+    // These immutable maps are optional. A slow mirror must not block install.
+    const maps = [['UniKS-UCS2-H', 25783], ['Adobe-Korea1-UCS2', 23293]];
+    const warmMaps = maps.map(async ([name, size]) => {
+      const url = new URL('vendor/pdfjs-4.10.38/cmaps/' + name + '.bcmap', ROOT).href;
+      const valid = async r => r?.status === 200 && (await r.clone().arrayBuffer()).byteLength === size;
+      if (await valid(await vendor.match(url))) return;
+      const r = await fetch(url, { cache: 'no-cache' });
+      if (await valid(r)) await vendor.put(url, r);
+    });
+    const mapsReady = Promise.race([Promise.allSettled(warmMaps), timeout(1500)]).catch(() => {});
     await Promise.all(VENDOR_CORE.map(async (f) => {
       const url = new URL(f, ROOT).href;
       if (validScript(await vendor.match(url))) return;
@@ -61,6 +73,7 @@ self.addEventListener('install', (event) => {
       if (!validScript(r)) throw new Error(f + ' ' + r.status);
       await vendor.put(url, r);
     }));
+    await mapsReady;
     await app.put(ROOT, page);
     self.skipWaiting();
   })());

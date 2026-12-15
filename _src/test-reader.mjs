@@ -52,7 +52,7 @@ function fixture(frameMs=16) {
   }
   const cancel = id => timers.delete(id);
   const env = {
-    document, window, navigator:{}, el:target, NEAR:1, Date:{now:()=>now}, performance:{now:()=>now},
+    document, window, navigator:{}, el:target, NEAR:1, clamp:(v,lo,hi)=>Math.min(hi,Math.max(lo,v)), Date:{now:()=>now}, performance:{now:()=>now},
     ResizeObserver:class { observe() {} disconnect() {} }, setTimeout:delay, clearTimeout:cancel,
     requestAnimationFrame:fn=>delay(fn,frameMs), cancelAnimationFrame:cancel
   };
@@ -841,5 +841,65 @@ for (const previous of ['pen','touch']) test('a new sole contact of the opposite
       assert.equal(r.drag,active,variant);assert.deepEqual(saved,[]);
       pointer('up',60,previous);advance(500);idle();assert.deepEqual(saved,pen?[60]:[]);
     }
+  }
+});
+
+test('a third contact never replaces an original pinch finger or blocks the next Pencil stroke',()=>{
+  for (const kind of ['replace','cancel','palmOff','anonymous','detached','normal']){
+    const {r,s,span,pointer,advance,idle,saved}=fixture(),zoom=[];
+    Object.assign(r,{zoom:1,pagesEl:target(),zoomBy:k=>zoom.push(k)});
+    const point=(x,id)=>({target:span,clientX:x,clientY:40,touchType:'direct',
+      identifier:kind==='anonymous'||kind==='normal'?undefined:id});
+    const a=point(10,0),b=point(90,1),v=point(130,1),p=point(480,3);
+    const emit=(type,touches,changedTouches)=>s.emit(type,{touches,changedTouches});
+    emit('touchstart',[a,b],[a,b]);
+    emit('touchmove',[v,a],[v]);
+    if (kind==='normal') emit('touchend',[a],[v]);
+    else {
+      emit('touchstart',[p,v,a],[p]);
+      if (kind==='palmOff'){
+        emit('touchend',[v,a],[p]);
+        assert.ok(r.two);assert.deepEqual(zoom,[]);
+        emit('touchmove',[a,point(150,1)],[point(150,1)]);
+        emit('touchend',[a],[point(150,1)]);
+      } else {
+        if (kind==='detached'){
+          span.isConnected=false;span.emit('touchend',{touches:[a,p],changedTouches:[v]});span.isConnected=true;
+        } else emit(kind==='cancel'?'touchcancel':'touchend',[a,p],[v]);
+        emit('touchmove',[p,point(11,0)],[point(11,0)]);
+      }
+    }
+    assert.ok(!r.two,kind);assert.equal(r.pagesEl.style.transform,'');
+    emit('touchend',[],[a,p]);
+    assert.deepEqual(zoom,[kind==='palmOff'?1.75:1.5],kind);
+    pointer('down',8);pointer('up',65);advance(50);idle();assert.deepEqual(saved,[65]);
+  }
+});
+
+test('refitting a legal passage keeps the second occurrence and a cross-page endpoint, never changed wording',()=>{
+  for (const variant of ['identical','different','fewer','wrongOffset','shifted']) {
+    const {r}=fixture();
+    const layer=words=>{
+      const spans=words.map(data=>{
+        const parentNode={};
+        parentNode.firstChild={nodeType:3,data,length:data.length,parentNode,isConnected:true};
+        return parentNode;
+      });
+      return {textContent:words.join(''),contains:n=>spans.some(s=>s.firstChild===n),querySelectorAll:()=>spans,
+        point:(i,offset)=>({node:spans[i].firstChild,offset})};
+    };
+    const words=['판결요지','비례원칙','주문','비례원칙'];
+    const old=layer(words), last=layer(['취소한다']);
+    const next=layer(variant==='different'?['결정요지',...words.slice(1)]:variant==='fewer'?words.slice(0,3)
+      :variant==='shifted'?[words[0],words[1],words[2]+'비','례원칙']:words);
+    const a=old.point(3,variant==='wrongOffset'?7:1), b=last.point(0,3), word={a,b:old.point(3,4)};
+    r.sel={a,b,word};
+    const moved=r.moveSelection(old,next);
+    if (variant!=='identical') { assert.equal(moved,false); assert.equal(r.sel,null); continue; }
+    assert.ok(moved); assert.equal(r.sel.a.node,next.point(3).node); assert.equal(r.sel.a.offset,1);
+    assert.equal(r.sel.word.b.node,next.point(3).node); assert.equal(r.sel.b.node,last.point(0).node);
+    const final=layer(['취소한다']);assert.ok(r.moveSelection(last,final));
+    assert.equal(r.sel.b.node,final.point(0).node); assert.equal(r.sel.b.offset,3);
+    assert.equal(r.moveSelection(old,next),false); assert.ok(r.sel);
   }
 });
