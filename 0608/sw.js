@@ -9,7 +9,10 @@
    - Requests to the 책장 server (another origin) are not touched here. */
 'use strict';
 const VER = new URL(self.location.href).searchParams.get('v') || 'dev';
-const APP = 'shelf0608-app-' + VER;
+// Module-only releases may keep the same reader version. A staging cache
+// must never overwrite the installed worker's aliases before it succeeds.
+const MODULE_TAG = new URL(self.location.href).searchParams.get('modules') || '';
+const APP = 'shelf0608-app-' + VER + (/^[a-f0-9]{10}$/.test(MODULE_TAG) ? '-' + MODULE_TAG : '');
 const VENDOR = 'shelf0608-vendor';
 const FONTS = 'shelf0608-fonts';
 const WAIT = 4000;
@@ -68,15 +71,28 @@ function validScript(r) {
     /^(?:application|text)\/(?:x-)?(?:java|ecma)script(?:\s*;|$)/i.test(r.headers.get('content-type') || '');
 }
 
-async function unchangedModule(app, url) {
+async function verifiedModule(r, url) {
   const tag = /\.js\?v=([a-f0-9]{10})$/.exec(url)?.[1];
   if (!tag) return false;
   try {
-    const r = await app.match(url);
     if (!validScript(r)) return false;
-    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await r.arrayBuffer()));
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer()));
     return Array.from(hash.subarray(0,5), b => b.toString(16).padStart(2,'0')).join('') === tag;
   } catch { return false; }
+}
+
+// Reuse only an intact, content-addressed file from our own full or
+// staging caches. A legacy group-versioned alias cannot be reused this way.
+async function unchangedModule(app, url, previous) {
+  if (await verifiedModule(await app.match(url), url)) return true;
+  for (const name of previous) {
+    const r = await caches.match(url, {cacheName:name}).catch(() => null);
+    if (await verifiedModule(r, url)) {
+      await app.put(url, r);
+      return true;
+    }
+  }
+  return false;
 }
 
 // Optional name lists are not statutes or article data. Never replace a usable
@@ -124,6 +140,7 @@ self.addEventListener('install', (event) => {
     const appVer = (html.match(/data-v="([a-z0-9]+)"/i) || [])[1];
     const release = (html.match(/data-reader-v="([a-z0-9]+)"/i) || [])[1] || appVer;
     if (VER !== 'dev' && (!appVer || release !== VER)) throw new Error('page of another version');
+    if (MODULE_TAG && html.match(/&modules=([a-f0-9]{10})['"]/i)?.[1] !== MODULE_TAG) throw new Error('page of another module version');
     const stamped = /^[0-9a-z]+$/i.test(VER) && VER !== 'dev';
     // A reader-only release may reuse the previous, byte-identical shared modules.
     const shared = (html.match(/data-shared-v="([a-z0-9]+)"/i) || [])[1] || appVer;
@@ -152,16 +169,21 @@ self.addEventListener('install', (event) => {
       if (u.includes('?v=')) files.add(u);
     }
     const app = await caches.open(APP);
+    const previous = MODULE_TAG ? (await caches.keys()).reverse().filter(k => k !== APP && k.startsWith('shelf0608-app-')) : [];
     await Promise.all([...files].map(async (f) => {
       const url = new URL(f, ROOT).href;
       // Only reuse an exact local import if its bytes still match the
       // content-derived address. Ordinary release IDs are not content hashes.
-      if (mapped.has(f) && await unchangedModule(app,url)) return;
+      if (mapped.has(f) && await unchangedModule(app,url,previous)) return;
       if (url === ROOT + 'kci-journals.json' || url === new URL('../1502/lawidx.json', ROOT).href) {
         return installDirectory(app, url).catch(() => {});
       }
       const r = await fetch(url, { cache: 'no-cache' });
       if (!r.ok || (new URL(url).pathname.endsWith('.js') && !validScript(r))) throw new Error(f + ' ' + r.status);
+      // Group identifiers (e.g. store.js?v=appVer) are not content hashes.
+      // Verified import-map targets cannot contain old or partial JS bytes.
+      const tag = new URL(url).searchParams.get('v');
+      if (MODULE_TAG && mapped.has(f) && ![appVer, shared, entry].includes(tag) && !await verifiedModule(r, url)) throw new Error(f + ' content mismatch');
       await app.put(url, r);
     }));
     // Publish the offline page only after all three PDF dependencies are usable.

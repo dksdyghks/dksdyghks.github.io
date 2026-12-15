@@ -1476,7 +1476,7 @@ const CTRY = '일본|日本|독일|獨逸|미국|美國|프랑스|佛蘭西|영�
 const GOVERNS = new RegExp(`(?:${CTRY})(?:국|주|(?:연방)?공화국)?(?:의)?\\s*(?:(?:1[89]|20)\\d{2}\\s*년\\s*|연방\\s*|구\\s*)?$`);
 // A local qualifier (현행/舊) or a republic number does not override an
 // explicit jurisdiction. Keep these narrow cues out of section-wide matching.
-const EXPLICIT_JURISDICTION = new RegExp(String.raw`(?:${CTRY}|북한|조선민주주의인민공화국|중화인민공화국|중화민국|소련)(?:국|주|\s*연방공화국)?(?:의)?\s*(?:(?:현행(?:\s*사회주의)?|개정(?:\s*전(?:의)?)?|구(?:\s*\(舊\))?|舊|사회주의|제\s*[1-6]\s*(?:공화국(?:의)?)?)\s*)?$`);
+const EXPLICIT_JURISDICTION = new RegExp(String.raw`(?:${CTRY}|북한|조선민주주의인민공화국|중화인민공화국|중화민국|소련)(?:국|주|\s*연방공화국)?(?:의)?\s*(?:(?:현행(?:\s*사회주의)?|개정(?:\s*[전후](?:의)?)?|구(?:\s*\(舊\))?|舊|사회주의|제\s*[1-6]\s*(?:공화국(?:의)?)?)\s*)?$`);
 const QUOTED_JURISDICTION = new RegExp(String.raw`^(?:${CTRY}|북한|조선민주주의인민공화국|중화인민공화국|중화민국|소련)(?:국|주)?(?:의)?(?:구|현행|사회주의|연방)?(?:헌법|기본법|민법|형법|행정절차법|행정소송법|형사소송법|선거법)$`);
 const GLUED_FOREIGN = /(?:수정|연방)\s*$/;
 const KOREAN_ANCHOR = /(?:우리|우리나라|한국|대한민국|현행|국내)\s*(?:의\s*)?$/;
@@ -1491,7 +1491,7 @@ function foreignLaw(text, at, law) {
   const near = unwrap(text.slice(Math.max(0, at - 30), at));   // ('앞의 일⏎본 헌법 제33조' is Japan's)
   // 호주, 인도 and 이란 are ambiguous elsewhere. Only recognize them as
   // jurisdictions immediately qualifying a constitution, never section-wide.
-  if ((law === '헌법' && /(?:^|[^가-힣])(?:호주|인도|이란)(?:의)?\s*(?:(?:현행|구|개정(?:\s*전(?:의)?)?)\s*)?$/.test(near)) ||
+  if ((law === '헌법' && /(?:^|[^가-힣])(?:호주(?:\s*연방)?|인도|이란)(?:의)?\s*(?:(?:현행|구|개정(?:\s*[전후](?:의)?)?)\s*)?$/.test(near)) ||
       /^(?:호주|인도|이란|중화민국|소련)(?:의)?(?:현행|구)?헌법$/.test(NAME_NORM(law))) return 'f';
   if (EXPLICIT_JURISDICTION.test(near) && !text.startsWith('대한민국', at)) return 'f';
   if (text[at] === '「' && QUOTED_JURISDICTION.test(NAME_NORM(law))) return 'f';

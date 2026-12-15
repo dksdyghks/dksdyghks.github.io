@@ -15,14 +15,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-<script type="importmap">{"imports":{"./reader.js?v=46c24a0940":"./reader.js?v=47f27222d6","./pfind.js?v=46c24a0940":"./pfind.js?v=b701ba082b","./kciq.js?v=46c24a0940":"./kciq.js?v=30b03a3b17","./store.js?v=46c24a0940":"./store.js?v=c797e095dd","./laws.js?v=617055b587":"./laws.js?v=ce173fe916","./annot.js?v=617055b587":"./annot.js?v=de3b0797e6","./papers.js?v=617055b587":"./papers.js?v=e6bd527ef7","./cases.js?v=617055b587":"./cases.js?v=0c0e3864b7","./analyze.js?v=617055b587":"./analyze.js?v=e413cd76e4","./cite.js?v=617055b587":"./cite.js?v=ef2c360820","./kciq.js?v=c797e095dd":"./kciq.js?v=30b03a3b17","./kciq.js?v=617055b587":"./kciq.js?v=30b03a3b17","./pdfkit.js?v=617055b587":"./pdfkit.js?v=851eab9d78"}}</script>
+<script type="importmap">{"imports":{"./reader.js?v=46c24a0940":"./reader.js?v=47f27222d6","./pfind.js?v=46c24a0940":"./pfind.js?v=b701ba082b","./kciq.js?v=46c24a0940":"./kciq.js?v=30b03a3b17","./store.js?v=46c24a0940":"./store.js?v=c797e095dd","./laws.js?v=617055b587":"./laws.js?v=2aca2ffa29","./annot.js?v=617055b587":"./annot.js?v=de3b0797e6","./papers.js?v=617055b587":"./papers.js?v=e6bd527ef7","./cases.js?v=617055b587":"./cases.js?v=0c0e3864b7","./analyze.js?v=617055b587":"./analyze.js?v=e413cd76e4","./cite.js?v=617055b587":"./cite.js?v=ef2c360820","./kciq.js?v=c797e095dd":"./kciq.js?v=30b03a3b17","./kciq.js?v=617055b587":"./kciq.js?v=30b03a3b17","./pdfkit.js?v=617055b587":"./pdfkit.js?v=851eab9d78"}}</script>
 <link rel="modulepreload" href="cite.js?v=ef2c360820">
 <link rel="modulepreload" href="analyze.js?v=e413cd76e4">
 <link rel="modulepreload" href="app.js?v=c797e095dd">
 <link rel="modulepreload" href="pfind.js?v=b701ba082b">
 <link rel="modulepreload" href="store.js?v=c797e095dd">
 <link rel="modulepreload" href="reader.js?v=47f27222d6">
-<link rel="modulepreload" href="laws.js?v=ce173fe916">
+<link rel="modulepreload" href="laws.js?v=2aca2ffa29">
 <link rel="modulepreload" href="cases.js?v=0c0e3864b7">
 <link rel="modulepreload" href="papers.js?v=e6bd527ef7">
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
@@ -42,7 +42,7 @@ try { if (!localStorage.getItem('shelf.lastN')) document.documentElement.classLi
    afresh, without this device's saved copies of the app. Papers, marks and the sign-in are kept. */
 (function () {
   var v = document.documentElement.getAttribute('data-reader-v') || document.documentElement.getAttribute('data-v') || 'dev', up = false, shown = false;
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=' + encodeURIComponent(v) + '&modules=435591336d').catch(function () {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=' + encodeURIComponent(v) + '&modules=66a092ebbb').catch(function () {});
   window.__shelfUp = function () { up = true; };
   function fresh() {
     // the page is fetched afresh first (past the service worker's copy: sw.js lets this one through), and only once it has
