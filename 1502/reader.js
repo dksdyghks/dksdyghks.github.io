@@ -820,7 +820,7 @@ export class Reader {
     const current = this.current().page;
     for (const p of this.pages) {
       if ((p.n >= lo && p.n <= hi) || held.has(p.n)) continue;
-      if (p.canvas || p.tl || p.task || p.tlT || p.detail || p.dtask || p.cScale) this.release(p, current);
+      if (p.canvas || p.tl || p.task || p.tlT || p.detail || p.dtask || p.cScale || this.drawing === p) this.release(p, current);
       else if (p.pdfPage && !p.cleaned && !p.busy && Math.abs(p.n - current) > 6) p.cleaned = p.pdfPage.cleanup();
     }
     this.pump();
@@ -920,10 +920,13 @@ export class Reader {
   }
   async draw(p) {
     {
+      const generation = p.paintGeneration || 0;
+      const live = () => !this.dead && (p.paintGeneration || 0) === generation;
       await this.ensureSize(p);
-      if (this.dead) return;
+      if (!live()) return;
       const scale = this.scale, sc = scale * (p.k || 1);   // (p.k: a page of another size under 여백 맞춤, drawn smaller)
       p.pdfPage = p.pdfPage || await this.doc.getPage(p.n + 1);
+      if (!live()) return;
       // only the part of the page that is seen (visBox: 여백 맞춤's cut top, bottom and sides are never drawn — half the
       // pixels of a page on a phone, the canvas memory an iPad's Safari runs short of)
       const b = this.visBox(p), x0 = Math.floor(b.x0), y0 = Math.floor(b.y0), x1 = Math.max(x0 + 1, Math.ceil(b.x1)), y1 = Math.max(y0 + 1, Math.ceil(b.y1));
@@ -941,13 +944,13 @@ export class Reader {
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       if (p.task) { try { p.task.cancel(); } catch (e) { /* ignore */ } }
       const pdfjs = await lib();
-      if (this.dead || scale !== this.scale) { c.width = c.height = 0; return; }
+      if (!live() || scale !== this.scale) { c.width = c.height = 0; return; }
       p.renderScale = scale;
       const task = p.task = p.pdfPage.render({ canvasContext: ctx, viewport: vp, transform: [1, 0, 0, 1, -x0 * ratio, -y0 * ratio], annotationMode: pdfjs.AnnotationMode.ENABLE });
       try { await task.promise; }
       catch (e) { c.width = c.height = 0; throw e; }
       finally { if (p.task === task) p.task = null; }
-      if (this.dead || scale !== this.scale) { c.width = c.height = 0; return; }
+      if (!live() || scale !== this.scale) { c.width = c.height = 0; return; }
       this.snapshot(p, c, box);   // (its small picture as drawn — the paper's own white: 종이색 lays its colour under it)
       this.ink(ctx, c.width, c.height);
       if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); }
@@ -1135,50 +1138,74 @@ export class Reader {
   }
   async picture(p) {   // (a page's small picture, made apart from drawing it; not preview(), the mark being dragged out)
     p.busy = true;
+    let c;
     try {
       p.pdfPage = p.pdfPage || await this.doc.getPage(p.n + 1);
       if (this.dead) return;
       const vp = p.pdfPage.getViewport({ scale: SNAP_W / p.pdfPage.getViewport({ scale: 1 }).width });
-      const c = document.createElement('canvas');
+      c = document.createElement('canvas');
       c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
       const ctx = c.getContext('2d', { alpha: false });
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       const pdfjs = await lib();
       if (this.dead || this.bgCut || this.drag || this.two || this.press || this.endCompare) {
-        c.width = c.height = 0; this.bgCut = true; return;
+        this.bgCut = true; return;
       }
       this.bgPage = p;
       p.ptask = p.pdfPage.render({ canvasContext: ctx, viewport: vp, annotationMode: pdfjs.AnnotationMode.ENABLE });
       await p.ptask.promise;
       p.ptask = null;
       if (!this.dead && !p.snap) this.snapshot(p, c, null);
-      setTimeout(() => { c.width = c.height = 0; }, 0);
       // (a page far from the one read lets go of what pdf.js kept to draw it: its fonts and drawing steps)
       if (!p.canvas && Math.abs(p.n - this.current().page) > 6) { try { p.pdfPage.cleanup(); } catch (e) { /* ignore */ } }
-    } catch (e) { p.ptask = null; } finally { this.bgPage = null; p.busy = false; if (!this.dead && !this.pumping && this.nextToRender()) this.pump(); }
+    } catch (e) { p.ptask = null; }
+    finally {
+      // A cancelled preview never reaches snapshot(). Release its raster too.
+      if (c) c.width = c.height = 0;
+      this.bgPage = null; p.busy = false;
+      if (!this.dead && !this.pumping && this.nextToRender()) this.pump();
+    }
   }
   isNear(p) {
     const s = this.scroller;
     return p.top < s.scrollTop + s.clientHeight * 2 && p.top + p.ch > s.scrollTop - s.clientHeight;
   }
+  cancelTextLayer(p) {
+    p.textGeneration = (p.textGeneration || 0) + 1;
+    const layer = p.pendingTextLayer;
+    p.pendingTextLayer = null;
+    if (layer) { try { layer.cancel(); } catch {} }
+  }
   async textLayer(p, scale) {
     if (this.o.comparison && (!this.fitOn() || p.cutChecked || !p.n)) return;
     if (p.tl && p.tlScale === scale) return;
+    const canvas = p.canvas;
+    if (!canvas || this.dead || p.cScale !== scale || scale !== this.scale) return;
+    // A released page may be reopened at the same zoom, with a different
+    // canvas. Only the current job can install its selection nodes.
+    this.cancelTextLayer(p);
+    const generation = p.textGeneration;
+    const live = () => !this.dead && p.textGeneration === generation &&
+      p.canvas === canvas && p.cScale === scale && this.scale === scale;
     const pdfjs = await lib();
+    if (!live()) return;
     if (!p.items) { const r = await pageItems(this.doc, p.n, p.pdfPage); p.items = r.page; p.tc = r.textContent; }
-    if (this.dead) return;
+    if (!live()) return;
     if (this.fitOn() && !(this.ocr && this.ocr[p.n])) this.checkCut(p, pdfjs);
-    if (this.o.comparison) return;
+    if (this.o.comparison || !live()) return;
     const lines = this.ocr && this.ocr[p.n];
     let div, spans = null;
     if (lines && lines.length) div = this.ocrLayer(p, lines);   // a scanned page: its read words, laid where they are on the picture
     else {
       div = el('div', 'textLayer');
       const tl = new pdfjs.TextLayer({ textContentSource: p.tc, container: div, viewport: p.pdfPage.getViewport({ scale: scale * (p.k || 1) }) });
-      await tl.render();
+      p.pendingTextLayer = tl;
+      try { await tl.render(); }
+      catch (e) { if (live()) throw e; return; }
+      finally { if (p.pendingTextLayer === tl) p.pendingTextLayer = null; }
       spans = tl.textDivs && tl.textDivs.length === p.items.items.length ? tl.textDivs.slice() : null;   // (one for each of p.items)
     }
-    if (this.dead || scale !== this.scale) return;
+    if (!live()) return;
     // Rendering is asynchronous. A new stroke may already be using the
     // old layer even if the page was idle when this render began.
     if (p.tl && (this.press || this.drag || this.two)) { this.textLayerSoon(p,scale); return; }
@@ -1244,11 +1271,16 @@ export class Reader {
     }
   }
   release(p, current) {
+    p.paintGeneration = (p.paintGeneration || 0) + 1;
+    this.cancelTextLayer(p);
     clearTimeout(p.tlT); p.tlT = null;
     if (p.task) { try { p.task.cancel(); } catch (e) { /* ignore */ } p.task = null; }
     if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); p.canvas = null; }
     this.dropDetail(p);
     if (p.tl) { p.tl.remove(); p.tl = null; p.tlScale = 0; }
+    // Keep searchable text/geometry, but not the detached PDF.js span
+    // nodes (their parents retain a whole removed text layer).
+    p.spans = null; p.bodySz = null;
     p.cScale = 0; p.el.classList.remove('ready');
     if (p.pdfPage && !p.busy && Math.abs(p.n - (current ?? this.current().page)) > 6) p.cleaned = p.pdfPage.cleanup();
   }
