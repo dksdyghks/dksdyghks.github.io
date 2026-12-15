@@ -9,17 +9,27 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 // 2004헌마554, 89헌가113; a page's text sometimes spaces them (2004 헌마 554) or breaks the line inside one.
 // The court numbers its cases by year from 88 (1988): two digits until 99, four from 2000.
-const CASE_RE = /((?:19|20)\d{2}|[89]\d)\s?헌\s?([가나다라마바사아])\s?(\d{1,4})(?!\d)/g;
+// Match a one-code-unit shadow so PDF text ranges still point into the
+// original string. NFKC on the whole page would move links after ligatures.
+const caseText = s => String(s || '').replace(/[０-９．，（）－［］]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+  .replace(/[\u200b\u00ad]/g, ' ').replace(/[․。]/g, '.');
+const CASE_RE = /((?:19|20)\d{2}|[89]\d)\s{0,3}헌\s{0,3}([가나다라마바사아])\s{0,3}(\d{1,4})(?!\d)/g;
 // 2004헌마554·566(병합), 2004헌마554, 566 → the bare number repeats year·헌·kind. Not when that number is the start of the next
 // full one ("92헌마174, 93헌마186": 93 is a year) or a date ("…554, 2005. 2. 3.") — those are read as what they are.
 const CITE_SUFFIX = /^\s*(?:(?:페이지|쪽|면|년|월|일|권|호|집|조|항)(?=$|[^가-힣]|참조|이하|이상|까지|부터|에서|으로|[은는이가을를에의로도와과])|p{1,2}\.|pages?\b|[-–—~∼～〜－]\s*\d)/i;
 const CITE_PAGES = /^(?:\s*[,，·ㆍ]\s*\d{1,7})+\s*(?:(?:쪽|면|페이지)(?=$|[^가-힣]|참조|이하|이상|까지|부터|에서|으로|[은는이가을를에의로도와과])|p{1,2}\.|pages?\b|[-–—~∼～〜－]\s*\d)/i;
 // Only explicit trailing pagination is stripped from an exact copied query.
 const QUERY_PAGES = /[,，]\s*\d{1,7}(?:\s*[,，]\s*\d{1,7})*(?:\s*[-–—~∼～〜－]\s*\d{1,7})?\s*(?:쪽|면|페이지|p{1,2}\.|pages?)\s*(?:참조|이하|이상)?\s*\.?$/i;
-const CASE_CONT = /\s*[,，·ㆍ]\s*(\d{1,4})(?!\d)(?!\s*[가-힣]{1,3}\s*\d)(?!\s*\.\s*\d{1,2}\s*\.)/y;
+const CASE_CONT = /\s*[,，·ㆍ]\s*(\d{1,4})(?!\d)(?!\s*헌\s*[가나다라마바사아])(?!\s*[가-힣]{1,3}\s*\d)(?!\s*\.\s*\d{1,2}\s*\.)/y;
+// A compact thousands separator can look like two joined cases. A page
+// unit or an explicit joinder resolves the ambiguity.
+function ambiguousSerial(text) {
+  return /헌\s*[가나다라마바사아]\s*\d{1,3},\d{3}(?!\d)(?!\s*(?:등|\(?병합|쪽|면|페이지|p{1,2}\.|헌))/.test(text);
+}
 export function scanCases(text) {
   const out = [];
   if (!text) return out;
+  text = caseText(text);
   const last = new Date().getFullYear() + 1;
   CASE_RE.lastIndex = 0;
   let m;
@@ -30,7 +40,8 @@ export function scanCases(text) {
     else if (y < 1988 || y > last) continue;
     else if (y < 2000) y -= 1900;
     const n = Number(m[3]);
-    if (!n) continue;
+    if (!n || (/^,\d{3}/.test(text.slice(CASE_RE.lastIndex, CASE_RE.lastIndex + 4)) &&
+        ambiguousSerial(text.slice(m.index, CASE_RE.lastIndex + 18)))) continue;
     const kind = m[2];
     out.push({ no: `${y}헌${kind}${n}`, i: m.index, len: m[0].length });
     let at = m.index + m[0].length, c; CASE_CONT.lastIndex = at;
@@ -54,7 +65,10 @@ export function scanCases(text) {
 const JOINED_TAIL = /^((?:[·ㆍ,，](?:\d{2,4}헌[가나다라마바사아])?\d{1,4})*)등?(?:\(병합\)|병합)?(?:결정)?$/;
 export function caseQuery(q) {
   // (as a citation gives it, too: 헌재 2004. 10. 21. 2004헌마554·566(병합), 판례집 16-2하, 1 — its day and its book aside)
-  const t = String(q || '').trim().replace(QUERY_PAGES, '').replace(/\s+/g, '').replace(/^헌법재판소/, '헌재').replace(/^(헌재)?(?:19|20)\d{2}\.\d{1,2}\.\d{1,2}\.(?:선고|자)?(?=\d{2,4}헌)/, '$1').replace(/,(?:판례집|공보|헌공)\d.*$/, '');
+  const raw = caseText(q).trim().replace(/^(?:\d{1,3}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\])\s*/, '').replace(/\s*참조[.。]?$/, '');
+  const dated = /^(?:헌재|헌법재판소)?\s*((?:19|20)\d{2}\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.)/.exec(raw);
+  if ((dated && !caseLawDay(dated[1])) || ambiguousSerial(raw)) return null;
+  const t = raw.replace(QUERY_PAGES, '').trim().replace(/\.$/, '').replace(/\s+/g, '').replace(/^헌법재판소/, '헌재').replace(/^(헌재)?(?:19|20)\d{2}\.\d{1,2}\.\d{1,2}\.(?:선고|자)?(?=\d{2,4}헌)/, '$1').replace(/,(?:판례집|공보|헌공)\d[\d상하,–~-]*$/, '');
   const j = /^(?:헌재)?(\d{2,4}헌[가나다라마바사아]\d{1,4})(.*)$/.exec(t);
   if (j && j[2] && JOINED_TAIL.test(j[2]) && /[·ㆍ,，(]|병합/.test(j[2]) && (!/[,，]\d{2,4}헌/.test(j[2]) || /병합|등/.test(j[2]))) { const c = scanCases(j[1])[0]; if (c && c.len === j[1].length) return c.no; }
   const m = /^(?:헌재)?(\d{2,4}헌[가나다라마바사아]\d{1,4})등?(?:결정)?$/.exec(t);
@@ -64,7 +78,7 @@ export function caseQuery(q) {
 // a search shaped like a case number that is none (2099헌마99999: a year to come, five digits): the number as typed, so the
 // screen says there is no such decision instead of searching its words (and showing judgments that merely share digits)
 export function caseShape(q) {
-  const t = String(q || '').replace(/\s+/g, '');
+  const t = caseText(q).replace(/\s+/g, '');
   const m = /^(?:헌재)?(\d{2,4}헌[가나다라마바사아]\d+)등?$/.exec(t);
   return m && !caseQuery(t) ? m[1] : null;
 }
@@ -698,13 +712,14 @@ function saveBooks() {
 }
 // the decisions a text cites with their day — '헌재 2004. 10. 21. 2004헌마554등, 판례집 16-2하, 1, 50' — and, where it says, the
 // book and first page they are printed at
-const CITED = /헌재\s*((?:19|20)\d{2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.\s*/g;
+const CITED = /(?:헌재|헌법재판소)\s*((?:19|20)\d{2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.\s*(?:선고\s*)?/g;
 const BOOK = /^[^,，;]{0,16}[,，]\s*판례집\s*(\d{1,2})(?:\s*-\s*(\d))?\s*(상|하)?\s*[,，]\s*(\d{1,4})/;
 export function citesIn(text) {
-  const s = String(text || ''), out = [];
+  const s = caseText(text), out = [];
   CITED.lastIndex = 0;
   let m;
   while ((m = CITED.exec(s))) {
+    if (!caseLawDay(m[1] + '.' + m[2] + '.' + m[3])) continue;
     const rest = s.slice(CITED.lastIndex, CITED.lastIndex + 100), refs = scanCases(rest), c = refs[0];
     if (!c || c.i !== 0) continue;
     const after = rest.slice(c.len), b = BOOK.exec(after), next = refs[1];
@@ -1047,9 +1062,10 @@ export function linkCases(text, by = '', vers = null, caseDate = '') {
     if (r.oldcon) { out += esc(text.slice(last, r.i)) + `<span class="case-oldc" title="${esc(r.oldcon)} · 현행 헌법 조문이 아닙니다">${esc(text.slice(r.i, r.i + r.len))}<small class="case-tag">옛 헌법</small></span>`; last = r.i + r.len; continue; }
     // (a note between the law's name and 제N조 — "(2011. 3. 31. … 개정되기 전의 것, 이하 ‘구 민간투자법’이라 한다)" — is read as
     // the text around it, the name and the article each a link: one button that long would stand as a block of its own)
-    const s = text.slice(r.i, r.i + r.len), o = r.attr.startsWith('data-art') ? s.indexOf('(') : -1, c = s.lastIndexOf(')');
+    const s = text.slice(r.i, r.i + r.len), printed = r.attr.startsWith('data-art') ? caseText(s) : '';
+    const o = printed.indexOf('('), c = printed.lastIndexOf(')');
     const btn = (x) => `<span class="case-ln" role="button" tabindex="0" ${r.attr}>${esc(x)}</span>`;
-    const split = o > 0 && c > o && /제\s*\d/.test(s.slice(c)), lead = split ? /^\s*/.exec(s.slice(c + 1))[0] : '';
+    const split = o > 0 && c > o && /제\s*\d/.test(printed.slice(c)), lead = split ? /^\s*/.exec(s.slice(c + 1))[0] : '';
     out += esc(text.slice(last, r.i)) + (split ? btn(s.slice(0, o)) + esc(s.slice(o, c + 1) + lead) + btn(s.slice(c + 1 + lead.length)) : btn(s));
     last = r.i + r.len;
   }

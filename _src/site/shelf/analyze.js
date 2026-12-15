@@ -1314,6 +1314,9 @@ export function flow(pages, stats) {
 // ---------------------------------------------------------------- clean copy
 const ABBR = /(^|[^A-Za-z])(vol|no|nos|pp|p|art|arts|para|paras|sec|secs|ch|chap|cl|fig|n|nn|ed|eds|v|vs|cf|id|ibid|op|cit|at|supra|infra|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec|st|mr|mrs|ms|dr|prof|u\.s|e\.g|i\.e)$/i;
 
+// Dots, digits and hyphens inside a DOI or URL belong to the source identifier.
+const COPY_ID = /(?:https?:\/\/|10\.\d{4,9}\/)\S*$/i;
+
 export function cleanCopy(str) {
   if (typeof str !== 'string') return '';
   let s = str.replace(/\r\n?/g, '\n').replace(/[   ]/g, ' ').replace(/­/g, '').replace(/[​﻿]/g, '');
@@ -1324,23 +1327,38 @@ export function cleanCopy(str) {
     let t = '';
     for (const l of lines) {
       if (!t) { t = l; continue; }
+      // Join a wrapped Korean journal DOI only if its numeric tail is complete.
+      if (/\b10\.\d{4,9}\/[^\s]*[.\/-]$|\b10\.\d{4,9}\/$/.test(t) &&
+          /^[A-Za-z0-9][\w.\/-]*$/.test(l) && /[.\/](?:19|20)\d{2}[.\/]\d{1,3}[.\/]\d{1,3}[.\/]\d{1,5}\.?$/.test(t + l)) {
+        t += l; continue;
+      }
       if (/[A-Za-z]-$/.test(t) && /^[A-Za-z0-9]/.test(l)) {
         // a word broken at the line end loses its hyphen; a compound ("self-executing", "Anglo-American") keeps it
-        t = /^[a-z]/.test(l) && !KEEP_HYPHEN.test(t) ? t.slice(0, -1) + l : t + l;
+        t = /^[a-z]/.test(l) && !KEEP_HYPHEN.test(t) && !COPY_ID.test(t) ? t.slice(0, -1) + l : t + l;
         continue;
       }
       t += ' ' + l;
     }
-    // footnote markers glued to the text: "없다.12) 이러한" / "이론12)은" -> marker removed
-    t = t.replace(/([가-힣A-Za-z.,;:!?"”’」』)\]])(\d{1,3})\)(?=[\s,.;:"”’」』)\]]|[가-힣]|$)/g, (m, a, d, off, all) => {
-      // keep "(12)" and list items "1)" at the start
-      return a === ')' && /\(\d{1,3}$/.test(all.slice(0, off + 1)) ? m : a;
+    // A closing parenthesis can end a case number, not a superscript.
+    // Preserve balanced citations and identifiers even if selection starts mid-citation.
+    let depth = 0, cursor = 0;
+    t = t.replace(/([가-힣A-Za-z.,;!?"”’」』)\]])(\d{1,3})\)(?=[\s,.;:"”’」』)\]]|[가-힣]|$)/g, (m, a, d, off, all) => {
+      const close = off + m.length - 1;
+      for (; cursor < close; cursor++) {
+        if (all[cursor] === '(') depth++;
+        else if (all[cursor] === ')' && depth) depth--;
+      }
+      if (depth) return m;
+      const left = all.slice(Math.max(0, off - 32), off + 1);
+      if (/(?:제|[조항호]의|[0-9０-９]{2,4}\s*[가-힣]{1,4}(?:[0-9０-９]{1,7}[,，])?)$/.test(left) || ABBR.test(left.slice(0, -1)) && a === '.') return m;
+      const token = all.slice(all.lastIndexOf(' ', off) + 1, off + 1);
+      return COPY_ID.test(token) ? m : a;
     });
     // superscript markers without ")" right after sentence punctuation: "constitution.12 The" / "없다.3 이러한"
-    t = t.replace(/(^|[\s(“"'‘])([^\s(“"'‘]*?)([가-힣]|[A-Za-z]{3,})([.,;:])(\d{1,3})(?=\s+[A-Z가-힣“"‘(]|\s*$)/g,
+    t = t.replace(/(^|[\s(“"'‘])([^\s(“"'‘]*?)([가-힣]|[A-Za-z]{3,})([.,;])(\d{1,3})(?=\s+[A-Z가-힣“"‘(]|\s*$)/g,
       (m, pre, word, last, punct, d) => {
         const w = word + last;
-        if (/^[A-Za-z]/.test(last) && ABBR.test(w)) return m;
+        if (COPY_ID.test(w) || (/^[A-Za-z]/.test(last) && ABBR.test(w))) return m;
         return pre + word + last + punct;
       });
     t = t.replace(/\s+([.,;:!?)\]」』”’])/g, '$1').replace(/([(\[「『“‘])\s+/g, '$1');

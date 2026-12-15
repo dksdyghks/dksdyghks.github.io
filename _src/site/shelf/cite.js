@@ -163,15 +163,56 @@ function footnoteish(line) {
   return /^\s*\d{1,3}\)\s*\S/.test(line) || /^\s*[*†‡]+\s*\S/.test(line) && /(?:교수|연구원|박사|학생|강사|변호사)/.test(line) || /[“”"]/.test(line)
     || /(?:면|쪽|pp?\.\s*\d+)\s*\.\s*$/.test(line) || /\)\s*\.\s*$/.test(line) || /(?:다|음|함|됨|임)\s*\.\s*$/.test(line) || /(?:참조|재인용|선고|판결|결정)/.test(line) || /,\s*(?:19|20)\d{2}\s*,\s*\d/.test(line);
 }
-const DOI_RE = /\b10\.\d{4,9}\/(?:(?!https?:)[^\s"'<>()（）])+/g;
-// the DOIs of a page's text, a footnote's left out (one starting "12) …" cites another paper)
-export function doisIn(text) {
-  const out = [];
-  for (const line of String(text || '').split('\n')) {
-    if (/^\s*\d{1,3}\)/.test(line)) continue;
-    for (const m of line.match(DOI_RE) || []) { const d = m.replace(/[.,;:]+$/, ''); if (!out.includes(d)) out.push(d); }
+const DOI_RE = /\b10\.\d{4,9}\/(?:(?!https?:)[^\s"'<>“”‘’「」『』【】?#])+/gi;
+const NOTE_LINE = /^\s*(?:\d{1,4}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\]|[*†‡※⁎∗])/;
+// Read the paper's own DOI. A numbered footnote is a citation to a different work.
+// Join narrow, well-formed journal identifiers before date detection too:
+// a detached numeric suffix such as 2025.04.12.001 is not an issue date.
+function doiLines(lines) {
+  const joined = [];
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i];
+    const prefix = /\b(10\.\d{4,9}\/(?:[-A-Za-z0-9.\/_]*[.\/-])?)\s*$/.exec(line);
+    if (prefix && lines[i + 1]) {
+      const suffix = /^\s*([A-Za-z0-9][-A-Za-z0-9.\/_]*)\s*$/.exec(lines[i + 1]);
+      if (suffix && doiParts(prefix[1] + suffix[1].replace(/\.$/, ''))) {
+        line = line.trimEnd() + suffix[1]; i++;
+      }
+    }
+    joined.push(line);
   }
-  return out;
+  return joined;
+}
+function pageDois(lines, firstLineOnly) {
+  const out = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i];
+    if (NOTE_LINE.test(line)) continue;
+    const prev = lines[i - 1] || '';
+    if (NOTE_LINE.test(prev) && /[,;:(–—-]\s*$/.test(prev) && !/\b10\.\d{4,9}\//.test(prev)) continue;
+    line = line.replace(/[,;](?=(?:https?:\/\/(?:dx\.)?doi\.org\/)?10\.\d{4,9}\/)/gi, ' ');
+    for (const raw of line.match(DOI_RE) || []) {
+      // Preserve a registered parenthesis, but discard surrounding punctuation.
+      const stack = [];
+      let end = raw.length;
+      for (let j = 0; j < raw.length; j++) {
+        const c = raw[j];
+        if (c === '(' || c === '[') stack.push(c);
+        else if (c === ')' || c === ']') {
+          if (!stack.length) { end = j; break; }
+          if (stack.pop() !== (c === ')' ? '(' : '[')) { end = 0; break; }
+        }
+      }
+      const d = raw.slice(0, end).replace(/[.,;:。]+$/, '');
+      if (!stack.length && /^10\.\d{4,9}\/\S/.test(d)) out.add(d);
+    }
+    if (firstLineOnly && out.size) break;
+  }
+  return [...out];
+}
+export function doisIn(text) {
+  const t = String(text || '').replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0)-0xFEE0));
+  return pageDois(doiLines(t.split(/\r?\n/)), false);
 }
 
 // ---------------------------------------------------------------- the whole
@@ -181,7 +222,7 @@ export function doisIn(text) {
 export function printedCitation(pages, { known = null, hangulize = null, signatures = SIGNATURES } = {}) {
   const han = hangulize || ((x) => x);
   // the first pages that carry text (a blank page, as a cover's back, is passed over: 법제's PDFs open with two)
-  const P = (pages || []).slice(0, 8).map((t) => normalize(t, han).split('\n').map((x) => x.trim())).filter((ls) => ls.some((x) => x.replace(/\s/g, '').length > 0)).slice(0, 5);
+  const P = (pages || []).slice(0, 8).map((t) => doiLines(normalize(t, han).split('\n').map((x) => x.trim()))).filter((ls) => ls.some((x) => x.replace(/\s/g, '').length > 0)).slice(0, 5);
   const cands = [];
   P.forEach((ls, pi) => {
     const nonEmpty = ls.map((x, i) => [x, i]).filter(([x]) => x);
@@ -240,10 +281,8 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
     });
   });
   // the DOI printed with page 1's head (not a footnote's)
-  let doi = null;
-  const dois = [];
-  for (const line of P[0] || []) { if (/^\s*\d{1,3}\)/.test(line)) continue; for (const m of line.match(DOI_RE) || []) dois.push(m.replace(/[.,;:]+$/, '')); if (dois.length) break; }
-  doi = dois[0] || null;
+  const dois = pageDois(P[0] || [], true);
+  let doi = dois[0] || null;
   const dp = doi ? doiParts(doi) : null;
   const strong = cands.some((c) => c.score >= 3);
   // (a journal named only in a running foot with the page's number: its volume and issue are not taken from the DOI — the

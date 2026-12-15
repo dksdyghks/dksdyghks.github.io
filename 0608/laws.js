@@ -15,10 +15,16 @@ export const lawKey = (name) => ALIAS[String(name || '').replace(/\s+/g, '')] ||
 
 /* ---------------- what a search asks for ---------------- */
 // 헌법 제37조 제2항 · 헌법 37조 2항 · 형법 제269조 제1항 · 헌재법 68조 · 국가공무원법 제66조의2
+// PDF and HWP full-width punctuation: one UTF-16 unit in, one out. Never
+// normalize the whole string (e.g. ⑩ or ligatures) before computing hit ranges.
+const articleText = s => corners(s).replace(/[０-９，（）．［］]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 const ART_RE = /^(.+?)\s*제?\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3}))?(?:\s*제?\s*(\d{1,3})\s*항)?(?:\s*제?\s*(\d{1,3})\s*호)?$/;
 // (a citation copied from a paper keeps its brackets — "｢행정기본법｣ 제27조", "「행정기본법」 제27조" — and is the same ask)
 export function articleQuery(q) {
-  const s = corners(q).replace(/[「」『』]/g, ' ').trim().replace(/\s+/g, ' ');
+  // Expand circled paragraphs only for an exact query, never in PDF offsets.
+  const s = articleText(q).trim().replace(/^(?:\d{1,3}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\])\s*/, '').replace(/\s*참조[.。]?$/, '').replace(/[.。]$/, '').replace(/[「」『』]/g, ' ').trim()
+    .replace(/(조(?:\s*의\s*\d{1,3})?)[ \t]*([①-⑳])(?=\s*(?:제\s*\d{1,3}\s*호)?$)/, (_, a, c) => a + ' 제' + circ(c) + '항')
+    .replace(/\s+/g, ' ');
   if (/^(?:대한민국\s?)?헌법\s?전문$/.test(s)) return { law: '헌법', art: '전문', sub: 0, para: 0, item: 0 };   // the preamble
   const m = ART_RE.exec(s);
   if (!m) return null;
@@ -32,17 +38,27 @@ export function articleQuery(q) {
 export function courtQuery(q) {
   // Only explicit trailing pagination is stripped from an exact copied query.
   const QUERY_PAGES = /[,，]\s*\d{1,7}(?:\s*[,，]\s*\d{1,7})*(?:\s*[-–—~∼～〜－]\s*\d{1,7})?\s*(?:쪽|면|페이지|p{1,2}\.|pages?)\s*(?:참조|이하|이상)?\s*\.?$/i;
-  const m = /^(대법원|대판|대법|[가-힣]{2,12}\s?(?:고등법원|지방법원|행정법원|가정법원|특허법원|회생법원|법원|고법|지법|행법|가법)(?:\s?\(?[가-힣]{2,4}(?:지원|재판부|부)?\)?)?)?\s*((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2})\s*(?:선고|자)?\s*)?((?:19|20)\d{2}|42\d{2}|\d{2})\s*([가-힣]{1,3})\s*(\d{1,7})(?:\s*(?:전원합의체\s*)?(?:판결|결정))?$/.exec(String(q || '').trim().replace(QUERY_PAGES, '').trim().replace(/\s+/g, ' '));
-  if (!m || /^헌/.test(m[4])) return null;
+  const m = /^(대법원|대판|대법|[가-힣]{2,12}\s?(?:고등법원|지방법원|행정법원|가정법원|특허법원|회생법원|법원|고법|지법|행법|가법)(?:\s?\(?[가-힣]{2,4}(?:지원|재판부|부)?\)?)?)?\s*((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2})\s*(?:선고|자)?\s*)?((?:19|20)\d{2}|42\d{2}|\d{2})\s*([가-힣]{1,3})\s*(\d{1,7})(?:\s*(?:전원합의체\s*)?(?:판결|결정))?$/.exec(courtPrint(q).trim().replace(/^(?:\d{1,3}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\])\s*/, '').replace(/\s*참조[.。]?$/, '').replace(QUERY_PAGES, '').trim().replace(/\.$/, '').trim().replace(/\s+/g, ' '));
+  if (!m || !Number(m[5]) || /^헌|^(?:년|월|일|조|항|호|쪽|면)$/.test(m[4])) return null;
   const date = courtDate((m[2] || '').replace(/(?:선고|자)\s*$/, ''));
+  if (m[2] && !date) return null;
   return { no: m[3] + m[4] + Number(m[5]), court: courtName(m[1] || ''), ...(date ? { date } : {}) };
+}
+// Match mixed-width PDF citations without changing UTF-16 offsets or the displayed text.
+// A fullwidth digit must not turn a complete docket into a different, shorter one.
+function courtPrint(value) {
+  return String(value || '').replace(/[０-９．，－（）［］]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/[․。]/g, '.');
 }
 // A citation's explicit date is an identity condition, not the filing year.
 // Never replace a dated citation with an undated result under the same no.
 export function courtDate(s) {
   const t=String(s || '').trim();
   const m=/^(\d{4})-?(\d{2})-?(\d{2})$/.exec(t) || /^(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?$/.exec(t);
-  return m && m[1] !== '0000' ? `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:'';
+  if (!m || m[1] === '0000') return '';
+  const day = m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+  const date = new Date(day);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? day : '';
 }
 export const courtRef = q => [q.court, q.date, q.no].filter(Boolean).join(' ');
 
@@ -1673,8 +1689,8 @@ const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
 const circ = (c) => (c ? CIRCLED.indexOf(c) + 1 : 0);
 // a circled number is a 항 only on the same line and not followed by digits: "제37조②", "제77조의2 ①과 동일" — not the
 // 판결요지집's "제53조②777면", nor "제54조⏎③ 원고는…" (the judgment's own list) or a quoted article's "⏎① 근로자가…"
-const ART_TAIL = /제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,2})(?!\d|,\s*\d))?(?:\s*제\s*(\d{1,3})\s*항|[ \t]*([①-⑳])(?![ \t]*\d))?/g;
-const ART_MORE = /\s*(?:,|·|ㆍ|및|와|과)\s*제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,2})(?!\d|,\s*\d))?(?:\s*제\s*(\d{1,3})\s*항|[ \t]*([①-⑳])(?![ \t]*\d))?/y;
+const ART_TAIL = /제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3})(?!\d|,\s*\d(?!\d*\s*(?:면|쪽|항|호)))|(?!\s*의\s*\d))(?:(?:\s*제\s*|[ \t]+)(\d{1,3})\s*항(?!목|공)|[ \t]*([①-⑳])(?![ \t]*\d))?/g;
+const ART_MORE = /\s*(?:,|·|ㆍ|및|와|과)\s*제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3})(?!\d|,\s*\d(?!\d*\s*(?:면|쪽|항|호)))|(?!\s*의\s*\d))(?:(?:\s*제\s*|[ \t]+)(\d{1,3})\s*항(?!목|공)|[ \t]*([①-⑳])(?![ \t]*\d))?/y;
 const HO_SKIP = /(?:\s*(?:,|·|ㆍ|및|와|과))?\s*제\s*\d{1,3}\s*호(?:\s*의\s*\d{1,2})?(?:\s*[가-하]\s*목)?/y;
 const PARA_MORE = /\s*(?:,|·|ㆍ|및|와|과)\s*(?:제\s*(\d{1,3})\s*항|([①-⑳])(?![ \t]*\d))/y;
 // 헌법 전문(前文), not 전문(專門): only before a standalone particle, a list or closing punctuation — "헌법 전문은", "헌법 전문과 제1조", "(헌법 전문)" —
@@ -1779,7 +1795,7 @@ function oldCon(text, nm, was) {
 function scan(textIn, scope, wantScope, all = false) {
   const out = [];
   if (!textIn) return wantScope ? (scope && scope.path ? scope : { path: [], named: [] }) : out;
-  textIn = corners(textIn);   // (one letter for one: the places found are the text's own)
+  textIn = articleText(textIn);   // one letter for one: the places found are the text's own
   // (what each law's last version note here said, by the law: "구 민간투자법 제4조" after "구 사회기반시설에 대한 민간투자법(2011. 3. 31.
   // … 개정되기 전의 것, 이하 ‘구 민간투자법’이라 한다)" is that same version; carried over from the page before too)
   const vers = new Map(scope && Array.isArray(scope.vers) ? scope.vers : []);
@@ -1879,10 +1895,11 @@ const COURT_RE = new RegExp(`((?:19|20|42)\\d{2}|[4-9]\\d)\\s?(${COURT_KINDS})\\
 // "…, 2004헌마554") or a date ("…, 2010. 1. 1. 선고")
 const CITE_SUFFIX = /^\s*(?:(?:페이지|쪽|면|년|월|일|권|호|집|조|항)(?=$|[^가-힣]|참조|이하|이상|까지|부터|에서|으로|[은는이가을를에의로도와과])|p{1,2}\.|pages?\b|[-–—~∼～〜－]\s*\d)/i;
 const CITE_PAGES = /^(?:\s*[,，·ㆍ]\s*\d{1,7})+\s*(?:(?:쪽|면|페이지)(?=$|[^가-힣]|참조|이하|이상|까지|부터|에서|으로|[은는이가을를에의로도와과])|p{1,2}\.|pages?\b|[-–—~∼～〜－]\s*\d)/i;
-const CONT_NUM = /\s*[,，·ㆍ]\s*(\d{1,7})(?!\d)(?!\.\d)(?!\s*[가-힣]{1,3}\s*\d)(?!\s*\.\s*\d{1,2}\s*\.)/y;
+const CONT_NUM = /\s*[,，·ㆍ]\s*(\d{1,7})(?!\d)(?!\.\d)(?!\s*헌\s*[가나다라마바사아])(?!\s*[가-힣]{1,3}\s*\d)(?!\s*\.\s*\d{1,2}\s*\.)/y;
 export function scanCourtCases(textIn) {
   const out = [];
   if (!textIn) return out;
+  textIn = courtPrint(textIn);
   COURT_RE.lastIndex = 0;
   let m;
   while ((m = COURT_RE.exec(textIn))) {
@@ -1893,11 +1910,12 @@ export function scanCourtCases(textIn) {
     if (m[3].length <= 3 && /^,\d{3}(?!\d)/.test(tail) && !CITE_PAGES.test(tail)) continue;
     const before = textIn.slice(Math.max(0, m.index - 68), m.index), after = textIn.slice(m.index + m[0].length, m.index + m[0].length + 14);
     if (!/(?:법원|대판|선고|판결|결정)/.test(before + after)) continue;   // only where it is plainly a court's case
-    if (/[가-힣]$/.test(textIn.slice(Math.max(0, m.index - 1), m.index)) && !/[원판]$/.test(before)) continue;
+    if (/[가-힣]$/.test(textIn.slice(Math.max(0, m.index - 1), m.index)) && !/(?:[원판]|선고|\d\s*\.?\s*자)$/.test(before)) continue;
     const named = /(대법원|대판|대법|특허법원|[가-힣]{2,10}\s?(?:고등법원|지방법원|행정법원|가정법원|회생법원|고법|지법|행법|가법)(?:\s?[가-힣]{2,4}지원)?)[^가-힣\d]{0,4}(?:((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}))\s*(?:자|선고)?\s*)?$/.exec(before);
     // A date without a named court is still explicit if marked as the ruling date.
     const dated = named?.[2] || /((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}))\s*(?:자|선고)\s*$/.exec(before)?.[1];
     const court = named ? courtName(named[1]) : '', date = courtDate(dated), yr = m[1], kind = m[2];
+    if (!Number(m[3]) || (dated && !date)) continue;
     const push = (digits, i, len) => { const no = yr + kind + Number(digits); out.push({ no, court, ...(date ? { date } : {}), ref: courtRef({ no, court, date }), i, len }); };
     push(m[3], m.index, m[0].length);
     let at = m.index + m[0].length, c; CONT_NUM.lastIndex = at;   // list continuation: same court·year·kind
