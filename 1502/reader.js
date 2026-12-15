@@ -90,6 +90,7 @@ const BUDGET = 40e6;       // … and all the canvases together, about: zoomed i
                            // small picture until it is turned to (at the fitted size all are kept as before: 4 MP a page)
 const SNAP_W = 520;        // a drawn page is also kept as a small picture this wide: shown at once when the page comes back
 const AHEAD = 4;           // while the reader rests, pages this far ahead and behind get that picture ready
+const SNAP_RADIUS = 24;   // long documents retain a small moving window, plus the first-page cover
 const AHEAD_ALL = 80;      // … and a paper of up to this many pages has them all made (then 20 each way): a quick fling
                            // never shows a blank page (each is small: a JPEG 520 px wide, some tens of KB)
 const FIT_GUTTER = 12;     // 여백 맞춤 on a phone: the room left beside the text column (8 put the letters against the glass)
@@ -264,6 +265,7 @@ export class Reader {
     });
     const queueFind = (e) => {
       this.resetFind();
+      if (this.$('.rd-find').hidden) { this.findPaused = !!fin.value.trim(); return; }
       if (!e.isComposing && fin.value.trim()) this.findT = setTimeout(() => {
         if (!this.dead && !this.$('.rd-find').hidden) this.find(fin.value);
       }, 350);
@@ -819,6 +821,7 @@ export class Reader {
     // cleanup and class mutations for every such page on each scroll event.
     const current = this.current().page;
     for (const p of this.pages) {
+      if (p.snap && !this.keepSnapshot(p, visible) && !held.has(p.n)) this.dropSnapshot(p);
       if ((p.n >= lo && p.n <= hi) || held.has(p.n)) continue;
       if (p.canvas || p.tl || p.task || p.tlT || p.detail || p.dtask || p.cScale || this.drawing === p) this.release(p, current);
       else if (p.pdfPage && !p.cleaned && !p.busy && Math.abs(p.n - current) > 6) p.cleaned = p.pdfPage.cleanup();
@@ -1003,6 +1006,18 @@ export class Reader {
   }
   // a small picture of a drawn page, kept as the page's background: when its drawing is let go (far from the screen) and the
   // page comes back, the picture is there at once and the sharp drawing replaces it — never a blank page
+  keepSnapshot(p, visible) {
+    if (!p.n || !(this.N > AHEAD_ALL)) return true;
+    const [a,b] = visible || this.inView();
+    return p.n >= a - SNAP_RADIUS && p.n <= b + SNAP_RADIUS;
+  }
+  dropSnapshot(p) {
+    if (!p.snap) return;
+    URL.revokeObjectURL(p.snap);
+    p.snap = p.snapBox = null;
+    p.el.style.backgroundImage = p.cover ? `url("${p.cover}")` : '';
+    p.el.style.backgroundSize = p.el.style.backgroundPosition = '';
+  }
   snapshot(p, c, box = null) {
     if (p.snap || p.snapping || !c.width) return;
     p.snapping = true;
@@ -1015,7 +1030,8 @@ export class Reader {
       x.drawImage(c, 0, 0, t.width, t.height);
       t.toBlob((blob) => {
         p.snapping = false; t.width = t.height = 0;
-        if (!blob || this.dead || p.snap) return;
+        // toBlob may finish after a fast jump. Do not re-add a distant page.
+        if (!blob || this.dead || p.snap || !this.keepSnapshot(p)) return;
         p.snap = URL.createObjectURL(blob); p.snapBox = box;
         p.el.style.backgroundImage = `url("${p.snap}")`;
         // (a picture of the part seen: laid on that part — as shares of the page, so it stays in place at any size)
@@ -1344,6 +1360,7 @@ export class Reader {
   renderTabs() {
     const box = this.$('.rd-title'), tabs = this.tabs;
     if (!box) return;
+    this.cancelTabDrag?.();   // a rebuilt strip must not retain an old hold
     this.tabsNarrow = this.root.clientWidth < 600;
     // a phone: the paper's name and the count of open papers, which opens their list — where each is closed (the small ×
     // beside the name is gone: '‹ 책장' is the way out, and a finger meant for the title no longer closes the paper)
@@ -1377,8 +1394,9 @@ export class Reader {
       if (!g) return;
       clearTimeout(g.timer);
       const d = g; g = null;
+      try { if (d.el.hasPointerCapture?.(d.pid)) d.el.releasePointerCapture(d.pid); } catch {}
       if (!d.on) return;
-      this.tabDragged = true; setTimeout(() => { this.tabDragged = false; }, 400);   // (only the click that comes with this lift)
+      if (drop) { this.tabDragged = true; setTimeout(() => { this.tabDragged = false; }, 400); }   // (only the click that comes with this lift)
       const st = strip(); if (st) st.classList.remove('dragging');
       if (!drop || d.to === d.from) { d.el.classList.remove('lift'); d.items.forEach((x) => { x.style.transform = ''; }); if (st) st.querySelectorAll('button').forEach((x) => x.classList.remove('shift')); return; }
       // it settles into its place, then the tabs are drawn anew in the new order
@@ -1388,6 +1406,7 @@ export class Reader {
       const slow = !matchMedia('(prefers-reduced-motion: reduce)').matches;
       setTimeout(() => this.moveTabs(ids), slow ? 150 : 0);
     };
+    this.cancelTabDrag = () => end(false);
     const noScroll = (e) => { if (g && g.on && e.cancelable) e.preventDefault(); };   // (a lifted tab: the finger no longer scrolls)
     box.addEventListener('touchmove', noScroll, { passive: false });
     const lift = () => {
@@ -1395,6 +1414,7 @@ export class Reader {
       g.on = true;
       g.items = [...st.querySelectorAll('button[data-doc]')];
       g.from = g.items.indexOf(g.el); g.to = g.from;
+      if (g.from < 0) { g.on = false; end(false); return; }
       const gap = parseFloat(getComputedStyle(st).columnGap) || 4;
       g.w = g.el.offsetWidth + gap; g.sl = st.scrollLeft; g.grab = g.x - g.el.getBoundingClientRect().left;
       g.mids = g.items.map((x) => x.offsetLeft + x.offsetWidth / 2);
@@ -1421,9 +1441,11 @@ export class Reader {
       g.items.forEach((el, i) => { if (i === g.from) return; const s = g.from < i && i <= to ? -g.w : to <= i && i < g.from ? g.w : 0; el.style.transform = s ? `translateX(${s}px)` : ''; });
     };
     box.addEventListener('pointerdown', (e) => {
+      if (g && e.isPrimary && e.pointerType === g.type) end(false);
       if (g || (e.pointerType === 'mouse' && e.button !== 0)) return;
       const el = e.target.closest('.rd-tabs button[data-doc]');
       if (!el || e.target.closest('[data-doc-x]') || this.tabs.length < 2) return;
+      this.tabDragged = false;
       g = { id: el.dataset.doc, el, pid: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, on: false };
       if (e.pointerType !== 'mouse') g.timer = setTimeout(lift, 350);
     });
@@ -1434,11 +1456,15 @@ export class Reader {
         if (g.type === 'mouse') { if (Math.abs(dx) > 5) lift(); else return; }
         else { if (Math.hypot(dx, dy) > 8) end(false); return; }   // (moved before the hold: a swipe, the strip's own)
       }
+      if (!g || !g.on) return;
       e.preventDefault();
       follow(e.clientX);
     });
     box.addEventListener('pointerup', (e) => { if (g && e.pointerId === g.pid) end(true); });
     box.addEventListener('pointercancel', (e) => { if (g && e.pointerId === g.pid) end(false); });
+    box.addEventListener('lostpointercapture', (e) => {
+      if (g && e.pointerId === g.pid && e.target === g.el && !g.el.hasPointerCapture?.(g.pid)) end(false);
+    });
     box.addEventListener('contextmenu', (e) => { if (e.target.closest('.rd-tabs button')) e.preventDefault(); });   // (a held finger: no menu)
     box.addEventListener('keydown', (e) => {
       if (!e.altKey || !e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
@@ -1637,6 +1663,7 @@ export class Reader {
     const cols = HL.filter((c) => by.has(c));
     const key = cols.map((c) => c + by.get(c)).join();
     if (key !== this.cjKey) {
+      this.cancelColorDrag?.();   // the former button is about to be removed
       this.cjKey = key;
       box.innerHTML = cols.map((c) => { const nm = `${HL_NAMES[HL.indexOf(c)]} 형광펜 ${by.get(c)}개`; return `<button type="button" class="cj-dot" data-c="${c}" style="--c:${c}" aria-label="${nm}: 위로 끌면 위, 아래로 끌면 다음" aria-keyshortcuts="ArrowUp ArrowDown" title="${nm} · 위로 끌면 위, 아래로 끌면 다음"><i></i></button>`; }).join('')
         + (cols.length ? `<button type="button" class="cj-fold" aria-label="색 점 접기" title="색 점 접기">${ICON.down}</button>` : '');
@@ -1683,12 +1710,20 @@ export class Reader {
     let g = null;
     const STEP = 10;
     const reset = (d) => { d.el.classList.remove('pull'); d.el.style.removeProperty('--st'); d.el.style.removeProperty('--sy'); };
+    this.cancelColorDrag = () => {
+      if (!g) return null;
+      const d = g; g = null; reset(d);
+      try { if (d.el.hasPointerCapture?.(d.pid)) d.el.releasePointerCapture(d.pid); } catch {}
+      return d;
+    };
     box.addEventListener('pointerdown', (e) => {
-      const el = e.target.closest('.cj-dot'); if (!el || g || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      const el = e.target.closest('.cj-dot');
+      if (g && e.isPrimary && e.pointerType === g.type) this.cancelColorDrag();
+      if (!el || g || (e.pointerType === 'mouse' && e.button !== 0)) return;
       e.preventDefault();   // (no text chosen, no focus ring from a finger; the page does not move: touch-action none)
       // (as far as it stretches: to the edge of its own row, at most 10 px each way)
       const most = Math.max(4, Math.min(10, (el.clientHeight - el.firstElementChild.offsetHeight) / 2));
-      g = { el, c: el.dataset.c, pid: e.pointerId, x: e.clientX, y: e.clientY, sl: box.scrollLeft, dir: 0, side: false, most };
+      g = { el, c: el.dataset.c, pid: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, sl: box.scrollLeft, dir: 0, side: false, most };
       try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     });
     box.addEventListener('pointermove', (e) => {
@@ -1705,12 +1740,17 @@ export class Reader {
     });
     const up = (e, cancel) => {
       if (!g || e.pointerId !== g.pid) return;
-      const d = g; g = null; reset(d);
+      const d = this.cancelColorDrag();
       if (cancel || d.side) return;
       this.cjGo(d.c, d.dir || 1);   // (a tap: the next)
     };
     box.addEventListener('pointerup', (e) => up(e, false));
     box.addEventListener('pointercancel', (e) => up(e, true));
+    // A transfer from a child to the button is normal; only the actual
+    // control's lost capture ends the interrupted gesture.
+    box.addEventListener('lostpointercapture', (e) => {
+      if (g && e.pointerId === g.pid && e.target === g.el && !g.el.hasPointerCapture?.(g.pid)) up(e, true);
+    });
     box.addEventListener('keydown', (e) => {
       const el = e.target.closest && e.target.closest('.cj-dot'); if (!el || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || e.altKey || e.metaKey || e.ctrlKey) return;
       e.preventDefault(); e.stopPropagation();
@@ -2387,7 +2427,7 @@ export class Reader {
       this.wireZoom();
       this.wireReferenceNotes();
       this.wireReferenceMarks();
-      this.onBlur = () => { this.cancelFoot(); this.noteTouch=null; if (this.two) this.twoEnd({ touches: [] }); };
+      this.onBlur = () => { this.cancelTabDrag?.(); this.cancelColorDrag?.(); this.cancelFoot(); this.noteTouch=null; if (this.two) this.twoEnd({ touches: [] }); };
       this.onReaderHidden = () => { if (document.hidden) this.onBlur(); };
       document.addEventListener('visibilitychange', this.onReaderHidden);
       for (const t of ['blur','pagehide']) window.addEventListener(t, this.onBlur);
@@ -2519,6 +2559,7 @@ export class Reader {
     };
     this.onReaderHidden = () => {
       if (!document.hidden) return;
+      this.cancelTabDrag?.(); this.cancelColorDrag?.();
       clearTimeout(this.hitTimer);
       this.cancelFoot();
       // iPadOS may suspend a pinch without touchend. Discard the temporary
@@ -2547,6 +2588,7 @@ export class Reader {
     };
     for (const t of ['pointerup','pointercancel']) document.addEventListener(t, this.onLift, true);
     this.onBlur = () => {
+      this.cancelTabDrag?.(); this.cancelColorDrag?.();
       clearTimeout(this.hitTimer);
       this.cancelFoot();
       if (this.two) this.twoEnd({ touches: [] });
@@ -4147,7 +4189,12 @@ export class Reader {
     // 읽기 화면: the paper's text set again for a screen (readview.js, loaded when first asked for)
     if (a === 'reading') { this.readView(); return; }
     if (a === 'search' && this.rv && this.rv.on) this.rv.close();   // (찾기 finds on the pages: back to them, at the same place)
-    if (a === 'search') { this.setPanel(false); const f = this.$('.rd-find'); f.hidden = false; const i = f.querySelector('input'); i.focus(); i.select(); return; }
+    if (a === 'search') {
+      this.setPanel(false); const f = this.$('.rd-find'); f.hidden = false;
+      const i = f.querySelector('input'); i.focus(); i.select();
+      if (this.findPaused) { this.findPaused = false; if (i.value.trim()) this.find(i.value); }
+      return;
+    }
     if (a === 'closefind') { this.$('.rd-find').hidden = true; this.resetFind(); return; }
     // the count of hits ('5 / 12') opens the list of them again — on a phone going to a hit puts the list away; open, it
     // shows the hit being looked at
@@ -4189,7 +4236,18 @@ export class Reader {
   setPanel(open) {
     const pn = this.$('.rd-panel');
     if (!pn || this.dead) return;
-    if (open && !this.$('.rd-find').hidden) this.$('.rd-find').hidden = true;
+    if (open && !this.$('.rd-find').hidden) {
+      const f = this.$('.rd-find'); f.hidden = true;
+      clearTimeout(this.findT); clearTimeout(this.hitTimer);
+      // A hidden search must not decode the rest of a long PDF or jump
+      // under the user's newly opened contents panel.
+      if (this.findRequest) {
+        this.resetFind();
+        this.findPaused = true;
+      } else if (!this.findQ && f.querySelector('input')?.value.trim()) {
+        this.findPaused = true;   // typing debounce had not started
+      }
+    }
     pn.hidden = !open;
     this.root.classList.toggle('with-panel', open); this.root.classList.toggle('panel-open', open);
     this.scrimFit();
@@ -4392,6 +4450,7 @@ export class Reader {
     return out;
   }
   resetFind() {
+    this.findPaused = false;
     clearTimeout(this.findT); clearTimeout(this.hitTimer);
     this.findRequest = null;
     if (this.findQ) this.root.querySelectorAll('.hit').forEach((x) => x.remove());
@@ -4572,6 +4631,7 @@ export class Reader {
   get stuckCount() { return stuck; }   // (the watchdog's count, wire(): no UI — window.rd?.stuckCount)
   destroy() {
     if (this.dead) return;
+    this.cancelTabDrag?.(); this.cancelColorDrag?.();
     this.cancelFoot();
     this.noteView = null; this.noteTrail = [];
     // Resolve a completed stroke before removing its PDF text layer. Do
