@@ -17,7 +17,7 @@ import * as kci from './kci.js?v=617055b587';
 import * as moleg from './moleg.js?v=617055b587';
 import * as rules from './rules.js?v=617055b587';
 import * as precq from './precq.js?v=617055b587';
-import * as kciq from './kciq.js?v=f3338599e6';
+import * as kciq from './kciq.js?v=ba75d55f4f';
 import * as pfind from './pfind.js?v=46c24a0940';
 import * as ccnews from './ccnews.js?v=617055b587';
 import * as verify from './verify.js?v=617055b587';
@@ -5325,7 +5325,6 @@ async function bylSheet(spec, old = '', judged = '') {
   if (!law || !n) return;
   // (the day the citation names; a bare 구 — '구 식품위생법 시행규칙 [별표 15]' — by the judgment's own day: the 별표 as it read then)
   const named = dotDayOf(old), day = named || (old ? dotDayOf(judged) : ''), before = !!named && / 전(?:의 것)?\s*$|전의\s*것|개정\s*전|되기\s*전/.test(old || '');
-  const dash = (t) => { const m = /(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})/.exec(t || ''); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
   // (from a decision's or a judgment's sheet: ‹ goes back to it, where it was)
   const st = history.state, from = !S.readerId && st && st.sheet && st.rec && document.querySelector('.sheet-wrap') ? { ...st.rec, scroll: (document.querySelector('.sheet-wrap .sheet') || {}).scrollTop || 0 } : null;
   const box = sheet(`<div class="cs-head">${from ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>[별표 ${esc(n)}]</h2></div><div class="cs-body"><p class="cs-meta">${esc(law)}</p><p class="cs-wait">별표를 찾는 중…</p></div>`);
@@ -5337,15 +5336,24 @@ async function bylSheet(spec, old = '', judged = '') {
   const search = (b && b.search) || laws.lawGoKr.law(law);
   if (b && b.title) h.textContent = b.title;
   const links = (b && b.links) || [];
-  const at = b && b.at ? `${histDate(b.at)} 공포된 판의 별표` : '';
-  // (a 구 별표 found as it read on its day, or — when that version is not in the record — today's, said to be today's)
-  const then = !!(old && day && b && b.at && b.at <= (dash(day) || '9'));
-  if (old && !then && b && b.title) h.textContent = `[별표 ${n}] (지금의 별표)`;
-  body.innerHTML = `<p class="cs-meta">${esc([(old ? '구 ' : '') + law, old && !then && b && b.at ? `지금의 판 (${histDate(b.at)} 공포)` : at].filter(Boolean).join(' · '))}</p>
-    ${old ? `<p class="lc-ahead lc-old">${then ? `인용된 것은 ${esc(day)} 무렵의 별표입니다 · 그때의 판을 보여 드립니다` : `인용된 것은 개정 전(구법)의 별표입니다 · 아래는 지금의 [별표 ${esc(n)}]${b && b.name ? `(${esc(b.name)})` : ''}로, 그때와 다른 표일 수 있습니다`}</p>` : ''}
+  const at = b && b.at ? `${histDate(b.at)} 공포된 판` : '';
+  // A date selects the latest text promulgated by then; it does not itself establish the law applicable to the dispute.
+  // Trust only the explicit basis from laws.byl, never infer a historical match from at <= day.
+  const then = !!(old && day && b && b.basis === 'promulgated' && !b.unavailable && !b.missing);
+  if (b && b.unavailable) h.textContent = `[별표 ${n}] (과거 원문 확인 필요)`;
+  else if (b && b.missing) h.textContent = `[별표 ${n}] (해당 판본에 없음)`;
+  if (old && !then && b && b.title && !b.unavailable && !b.missing) h.textContent = `[별표 ${n}] (지금의 별표)`;
+  const oldNote = !old ? '' : b && b.unavailable
+    ? `기준일(${esc(day)})까지 공포된 판본을 확인하지 못해 현행 별표로 대체하지 않았습니다`
+    : b && b.missing ? `기준일(${esc(day)})까지 공포된 확인 가능한 판본에는 [별표 ${esc(n)}]가 없습니다`
+    : then ? `기준일(${esc(day)})까지 공포된 판의 별표입니다 · 적용 여부는 시행일·부칙과 판결문을 확인하세요`
+    : `인용된 것은 개정 전(구법)의 별표입니다 · 아래는 지금의 [별표 ${esc(n)}]${b && b.name ? `(${esc(b.name)})` : ''}로, 그때와 다른 표일 수 있습니다`;
+  const basisMeta = b && b.unavailable ? `기준일 ${day} · 판본 미확인` : old && !then && b && !b.basis && b.at ? `지금의 판 (${histDate(b.at)} 공포)` : at;
+  body.innerHTML = `<p class="cs-meta">${esc([(old ? '구 ' : '') + law, basisMeta].filter(Boolean).join(' · '))}</p>
+    ${oldNote ? `<p class="lc-ahead lc-old">${oldNote}</p>` : ''}
     ${b && b.gone ? '<p class="cs-wait">이 판에서는 삭제된 별표입니다.</p>' : ''}
     ${links.length ? `<p class="cs-wait">별표는 표와 그림이 많아 국가법령정보센터의 원문(PDF·HWP)으로 봅니다</p><div class="cs-out byl-links">${links.map((x) => `<a class="btn ghost small" href="${safeHref(x.url)}" target="_blank" rel="noopener">원문 ${x.kind === 'pdf' ? 'PDF' : 'HWP'}</a>`).join('')}</div>`
-      : `<p class="cs-wait">이 별표의 원문 주소를 찾지 못했습니다 · 국가법령정보센터의 이 법령 화면에서 ‘별표·서식’을 보세요</p>`}
+      : `<p class="cs-wait">${b && b.unavailable ? '그 기준일의 별표 원문을 확인할 수 없습니다' : b && b.missing ? '확인한 과거 판본에는 이 번호의 별표가 없습니다' : '이 별표의 원문 주소를 찾지 못했습니다 · 국가법령정보센터의 이 법령 화면에서 ‘별표·서식’을 보세요'}</p>`}
     <p class="cs-out"><a class="btn ghost small" href="${safeHref(search)}" target="_blank" rel="noopener">국가법령정보센터에서 ${esc(law)} 보기</a>${old ? `<a class="btn ghost small" href="${laws.lawGoKr.oldNew(law)}" target="_blank" rel="noopener">신구법 비교</a>` : ''}</p>`;
 }
 document.addEventListener('click', (e) => {

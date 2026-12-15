@@ -2457,16 +2457,19 @@ export async function byl(law, n, opt = {}) {
   const name = String(law || '').trim(), no = String(n || '').trim(), want = bylNo(no);
   const out = { law: name, n: no, title: `[별표 ${no}]`, name: '', links: [], at: '', search: name ? lawGoKr.law(name) : lawGoKr.search('별표 ' + no) };
   if (!name || !want) return out;
+  const asked = String(opt.date || '').trim(), day = dayOf(asked), historical = !!asked;
+  const unavailable = () => ({ ...out, basis: 'unverified', requested: day || asked, unavailable: true });
+  if (historical && !day) return unavailable();
   try {
     const hit = await resolveLaw(name);
-    if (!hit || !hit.dir || !hit.file || hit.guess) return out;
+    if (!hit || !hit.dir || !hit.file || hit.guess) return historical ? unavailable() : out;
     out.search = lawGoKr.law(hit.name || name);
     let list = null, at = '';
-    const day = dayOf(opt.date);
     if (day) {
       const v = await versionOn(hit.dir, hit.file, day, !!opt.before);
       const g = v ? await readVersion(hit.dir, hit.file, v.sha) : null;
-      if (g) { list = g.byls; at = ymdDash(g.promulgated) || v.d; }
+      if (!g || !Array.isArray(g.byls)) return unavailable();
+      list = g.byls; at = ymdDash(g.promulgated) || v.d;
     }
     if (!list) {
       const lw = await lawText(hit.name || name).catch(() => null);
@@ -2479,10 +2482,10 @@ export async function byl(law, n, opt = {}) {
       }
     }
     const b = (list || []).find((x) => (x.k || '별표') === '별표' && x.n === want.n && x.s === want.s);
-    if (!b) return out;
+    if (!b) return historical ? { ...out, basis: 'promulgated', requested: day, at, missing: true } : out;
     const links = [b.p ? { kind: 'pdf', url: b.p } : null, b.f ? { kind: 'hwp', url: b.f } : null].filter(Boolean);
-    return { ...out, title: `[${bylLabel(b)}] ${b.t}`, name: b.t, links, at, ...(/^삭제/.test(b.t) ? { gone: true } : {}) };
-  } catch (e) { return out; }
+    return { ...out, title: `[${bylLabel(b)}] ${b.t}`, name: b.t, links, at, ...(historical ? { basis: 'promulgated', requested: day } : {}), ...(/^삭제/.test(b.t) ? { gone: true } : {}) };
+  } catch (e) { return historical ? unavailable() : out; }
 }
 // where a text cites a 별표: "[별표 23]", "별표 23과 같다", "같은 법 시행규칙 [별표 15]", "별표 5의2" — each with its law: the one
 // named just before it (a citation of an article of it, or its name), else the law the text is of (ctx.law: the article
