@@ -24,7 +24,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       ROOM:dir==='../0608'?'0608':'1502',window:{addEventListener(){}},
       document:{querySelector:()=>sec,querySelectorAll:()=>[]},
       matchMedia:()=>({matches:reduced}),publicLinks:{},I:{bookmark:'★'},
-      papers:{mainTitle:s=>s,norm:s=>s},store:{put:async()=>{}},
+      papers:{mainTitle:s=>s,norm:s=>s},store:{updateFavorites:async()=>{}},
       toast:(message,ms,action)=>{undo=action.fn},
       setTimeout:(fn,ms)=>{if(ms===230)folds.push(fn)},clearTimeout(){},
       esc:s=>s,shelfTitles:()=>new Map(),matchingFile:()=>null,
@@ -66,5 +66,32 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       await a;f.check([0]);
       f.undo();f.check([0,1]);
     }
+  });
+  test(dir+' never sends a failed bookmark or revives it after a failed undo',async()=>{
+    const writes=[],sent=[],messages=[];
+    const ctx={
+      window:{addEventListener(){}},navigator:{onLine:true},
+      api:{hasToken:()=>true,putFavs:async q=>{sent.push(q);return {fav:q}}},
+      store:{updateFavorites:()=>new Promise((resolve,reject)=>writes.push({resolve,reject}))},
+      papers:{mainTitle:s=>s,norm:s=>s},document:{querySelector:()=>null,querySelectorAll:()=>[]},
+      toast:text=>messages.push(text),clearTimeout(){},setTimeout(){}
+    };
+    const {FV,favSet,favPush}=Function(...Object.keys(ctx),code+';return {FV,favSet,favPush}')(...Object.values(ctx));
+    const k='k:ART003012345', x={kci:k.slice(2),t:'합성 논문'};
+    const first=favSet(k,true,x),second=favSet(k,false);
+    await favPush();
+    assert.equal(sent.length,0);
+    writes[0].reject(new Error('quota'));writes[1].reject(new Error('quota'));
+    assert.deepEqual(await Promise.all([first,second]),[false,false]);
+    await favPush();
+    assert.equal(sent.length,0);assert.ok(!FV.q[k] && !FV.map[k]);
+    assert.equal(messages.length,1);
+    const add=favSet(k,true,x),remove=favSet(k,false);
+    writes[2].resolve();writes[3].reject(new Error('quota'));
+    await Promise.all([add,remove]);
+    assert.equal(FV.map[k].on,true);
+    assert.equal(FV.q[k].on,true);
+    await favPush();
+    assert.equal(sent.length,1);assert.equal(sent[0][k].on,true);
   });
 }

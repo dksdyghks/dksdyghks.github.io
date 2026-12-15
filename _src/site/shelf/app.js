@@ -2607,7 +2607,7 @@ window.addEventListener('online', () => { if (Object.keys(KH.q).length) kciPush(
    A paper's key is the first of its ids there is — KCI's (k:ART…), 국회도서관's (n:id:kind), its DOI (d:…), its title and year
    (t:…|2024|first author, or t:…|2024 with none) — and a paper counts as bookmarked when any of its ids is one a bookmark has: the same paper may come back from
    another source the next time. (A bookmark, not ★: ★ is the shelf's own marks.) */
-const FV = { map: {}, q: {}, t: 0, alias: new Map(), all: false };
+const FV = { map: {}, q: {}, saving: new Map(), t: 0, alias: new Map(), all: false };
 const FAV_SHOW = 5, FAV_GONE = 180 * 86400e3;
 const cutS = (v, n) => (v == null ? '' : String(v)).slice(0, n);
 const cutL = (l, k) => (Array.isArray(l) ? l : []).filter(Boolean).slice(0, k).map((s) => cutS(s, 60));
@@ -2671,25 +2671,41 @@ async function favLoad() {
   for (const [k, v] of Object.entries(FV.map)) if (!v.on && v.at < Date.now() - FAV_GONE && !FV.q[k]) delete FV.map[k];   // (as the server forgets them)
   favIndex();
 }
-function favMerge(h) {
+function favMerge(h, sent) {
   if (!h || typeof h !== 'object') return;
-  let changed = false;
+  const changes = Object.create(null);
   for (const [k, v] of Object.entries(h)) {
     if (!v || !Number.isFinite(v.at) || (FV.map[k] && v.at <= FV.map[k].at) || (v.on && !(v.x && v.x.t))) continue;
     FV.map[k] = v.on ? { at: v.at, on: true, x: v.x } : { at: v.at, on: false };
-    changed = true;
+    changes[k] = FV.map[k];
   }
-  if (!changed) return;
-  store.put('kv', 'paperFav', FV.map).catch(() => {});
-  favIndex(); favShow(true);
+  const changed = Object.keys(changes).length > 0;
+  if (changed || sent) store.updateFavorites(changes,{sent}).catch(() => {});
+  if (changed) { favIndex(); favShow(true); }
 }
 function favSet(k, on, x) {
-  const at = Date.now(), e = on ? { at, on: true, x: { ...x, since: x.since || at } } : { at, on: false };   // (since: its place in the list, kept through 되돌리기)
-  FV.map[k] = e; FV.q[k] = e;
-  store.put('kv', 'paperFav', FV.map).catch(() => {});
-  store.put('kv', 'paperFavQ', FV.q).catch(() => {});
+  const at = Math.max(Date.now(),(FV.map[k]?.at || 0) + 1), e = on ? { at, on: true, x: { ...x, since: x.since || at } } : { at, on: false };   // (since: its place in the list, kept through 되돌리기)
+  // Only committed actions enter the outgoing queue. Rapid undo shares the
+  // most recent durable state, even if several consecutive writes fail.
+  const slot = FV.saving.get(k) || { committed:FV.map[k] };
+  slot.latest = e; FV.saving.set(k,slot);
+  FV.map[k] = e;
   favIndex();
-  clearTimeout(FV.t); FV.t = setTimeout(favPush, 800);
+  return store.updateFavorites({[k]:e},{local:true}).then(() => {
+    slot.committed = e; FV.q[k] = e;
+    if (slot.latest === e) FV.saving.delete(k);
+    clearTimeout(FV.t); FV.t = setTimeout(favPush, 800);
+    return FV.map[k] === e;
+  }, () => {
+    if (slot.latest !== e) return false;
+    FV.saving.delete(k);
+    if (FV.map[k] === e) {
+      if (slot.committed) FV.map[k] = slot.committed; else delete FV.map[k];
+      favIndex(); favShow();
+      toast('즐겨찾기 변경을 저장하지 못했습니다. 저장 공간과 다른 탭의 변경 사항을 확인해 주세요.', 6000);
+    }
+    return false;
+  });
 }
 async function favPush() {
   const ks = Object.keys(FV.q).slice(0, 100);   // (a long queue — a device long offline — goes in parts under the server's limit)
@@ -2698,9 +2714,8 @@ async function favPush() {
   try {
     const r = await api.putFavs(q);
     if (!r || !r.fav) return;   // (a server that does not keep them yet: they stay here, sent again later — never in a loop)
-    for (const k of ks) if (FV.q[k] && FV.q[k].at === q[k].at) delete FV.q[k];
-    store.put('kv', 'paperFavQ', FV.q).catch(() => {});
-    favMerge(r.fav);
+    for (const k of ks) if (FV.q[k] === q[k]) delete FV.q[k];
+    favMerge(r.fav, q);
     if (ks.length === 100 && Object.keys(FV.q).length) favPush();
   } catch (e) { /* kept: sent with the next change, or the next time 논문 is drawn */ }
 }
@@ -2715,9 +2730,9 @@ function favToggle(x) {
   }
   const k = favKey(x); if (!k) return null;
   if (FV.map[k]?.on) { toast('같은 제목의 다른 논문이 있어 추가하지 않았습니다.'); return null; }
-  favSet(k, true, x);
-  if (x.kci && kciHidden(x.kci)) kciSetHidden([x.kci], false);   // (a paper set aside as 관심 없음, bookmarked: no longer set aside)
-  return { on: true, key: k, x };
+  const saved = favSet(k, true, x);
+  if (x.kci && kciHidden(x.kci)) saved.then(ok => { if (ok) kciSetHidden([x.kci], false); });   // (a paper set aside as 관심 없음, bookmarked: no longer set aside)
+  return { on: true, key: k, x, saved };
 }
 // its button, wherever a paper is (a row of 논문 찾기, the list on 논문's first screen, a paper's sheet): one name, pressed or not
 const favTitle = (on) => (on ? '즐겨찾기에서 빼기' : '즐겨찾기에 넣기');
@@ -2735,8 +2750,8 @@ function favPress(btn, x) {
   const r = favToggle(x); if (!r) return;
   btn.dataset.fav = r.key;
   favShow();
-  if (r.on) toast('즐겨찾기에 넣었습니다');
-  else toast('즐겨찾기에서 뺐습니다', 5000, { label: '되돌리기', fn: () => { favSet(r.key, true, r.x); favShow(); } });
+  if (r.on) r.saved.then(ok => { if (ok) toast('즐겨찾기에 넣었습니다'); });
+  else toast('즐겨찾기 해제', 5000, { label: '되돌리기', fn: () => { favSet(r.key, true, r.x); favShow(); } });
 }
 // 논문's first screen: the papers bookmarked, the last one first — five, then 모두 보기 in place. Drawn with the screen from what
 // this device holds (what is under it never moves down when the server answers); drawn again only when that changes, and a
@@ -2826,7 +2841,7 @@ function favSec(sec) {
       const at = [...sec.querySelectorAll('.pp-favl > .kci-item')].indexOf(item), had = document.activeElement === fb;
       if (fold) sec._busy = (sec._busy || 0) + 1;   // (two taken away at once: the list waits for both folds)
       favShow();   // (any other button of the paper; this list waits for the fold)
-      toast('즐겨찾기에서 뺐습니다', 5000, { label: '되돌리기', fn: () => { favSet(r.key, true, r.x); favShow(); } });
+      toast('즐겨찾기 해제', 5000, { label: '되돌리기', fn: () => { favSet(r.key, true, r.x); favShow(); } });
       if (fold) {
         item.style.height = item.offsetHeight + 'px'; void item.offsetHeight;
         item.classList.add('gone'); item.style.height = '0px';

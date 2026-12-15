@@ -95,3 +95,40 @@ export async function updateMarks(key, change) {
     tx.onabort = () => reject(error || tx.error || new Error('저장 실패'));
   });
 }
+
+// Stale offline tabs must not replace another tab's bookmarks or unsent edits.
+// Both reads and both writes share the same IndexedDB transaction.
+export async function updateFavorites(changes, {local=false, sent={}}={}) {
+  const db = await open();
+  return new Promise((resolve,reject) => {
+    const t = db.transaction('kv','readwrite'), data = t.objectStore('kv');
+    const saved = data.get('paperFav'), pending = data.get('paperFavQ');
+    let error;
+    pending.onsuccess = () => {
+      try {
+        const map = saved.result || {}, queue = pending.result || {};
+        let edited = false, dirty = false;
+        for (const [k,v] of Object.entries(changes)) {
+          if (map[k]?.at > v.at || queue[k]?.at > v.at) {
+            if (local) throw new Error('newer bookmark');
+            continue;
+          }
+          if (!local && (map[k]?.at === v.at || queue[k]?.at === v.at)) continue;
+          map[k] = v; edited = true;
+          if (local) { queue[k] = v; dirty = true; }
+        }
+        for (const [k,v] of Object.entries(sent)) {
+          if (queue[k]?.at === v.at && queue[k].on === v.on) { delete queue[k]; dirty = true; }
+        }
+        if (edited) {
+          const cutoff = Date.now() - 180 * 86400e3;
+          for (const [k,v] of Object.entries(map)) if (v?.on === false && v.at < cutoff && !queue[k]) delete map[k];
+          data.put(map,'paperFav');
+        }
+        if (dirty) data.put(queue,'paperFavQ');
+      } catch (e) { error = e; t.abort(); }
+    };
+    t.oncomplete = () => resolve();
+    t.onabort = () => reject(error || t.error || new Error('즐겨찾기 저장 실패'));
+  });
+}
