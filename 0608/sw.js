@@ -60,6 +60,30 @@ function validScript(r) {
     /^(?:application|text)\/(?:x-)?(?:java|ecma)script(?:\s*;|$)/i.test(r.headers.get('content-type') || '');
 }
 
+// Optional name lists are not statutes or article data. Never replace a usable
+// list with an error document, or let one stalled list prevent offline startup.
+async function installDirectory(app, url) {
+  async function checked(r) {
+    if (r?.status !== 200) return null;
+    const rows = await r.clone().json();
+    if (url === ROOT + 'kci-journals.json') {
+      return Array.isArray(rows) && rows.length && rows.every(j => typeof j?.k === 'string' && j.k && typeof j.s === 'string' && j.s) ? r : null;
+    }
+    if (!rows || typeof rows !== 'object' || Array.isArray(rows)) return null;
+    const laws = Object.values(rows);
+    return laws.length && laws.every(l => Array.isArray(l) && typeof l[0] === 'string' && l[0] && typeof l[1] === 'string') ? r : null;
+  }
+  const fresh = await Promise.race([fetch(url, { cache: 'no-cache' }).then(checked), timeout(1500)]).catch(() => null);
+  if (fresh) return app.put(url, fresh);
+  if (await checked(await app.match(url)).catch(() => null)) return;
+  // Activation drops old app caches. Rescue only this exact URL from our room.
+  for (const name of (await caches.keys()).reverse()) {
+    if (name === APP || !name.startsWith('shelf0608-app-')) continue;
+    const prior = await checked(await caches.match(url, { cacheName: name })).catch(() => null);
+    if (prior) return app.put(url, prior);
+  }
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const page = await fetch(ROOT, { cache: 'no-store' });
@@ -95,6 +119,9 @@ self.addEventListener('install', (event) => {
     const app = await caches.open(APP);
     await Promise.all([...files].map(async (f) => {
       const url = new URL(f, ROOT).href;
+      if (url === ROOT + 'kci-journals.json' || url === new URL('../1502/lawidx.json', ROOT).href) {
+        return installDirectory(app, url).catch(() => {});
+      }
       const r = await fetch(url, { cache: 'no-cache' });
       if (!r.ok || (new URL(url).pathname.endsWith('.js') && !validScript(r))) throw new Error(f + ' ' + r.status);
       await app.put(url, r);

@@ -17,6 +17,7 @@ for(const room of ['1502','0608']){
       if(offline)throw Error('offline');
       let p=new URL(input.url||input).pathname.slice(1);if(p.endsWith('/'))p+='index.html';
       assert.ok(existsSync(new URL('../'+p,import.meta.url)),p);
+      if(p.endsWith('kci-journals.json') || p.endsWith('lawidx.json')) return Object.assign(new Response(read(p)),{p});
       if(p.endsWith('.bcmap')){
         if(options.badMap && (!options.once || options.requests.length===1))return options.badMap.clone();
         if(options.noMaps)throw Error('optional CMap unavailable');
