@@ -1331,22 +1331,31 @@ async function mirrorCourt(no, court, date) {
   let all = idx[no];
   // A joined docket may exist only in the lead case's filename. Only
   // consult this year's local index, with an explicit court and date.
-  const joined = !all && court && date;
+  // Another court can use a joined docket as its own lead number.
+  // Only a direct entry matching BOTH constraints takes precedence.
+  const want = courtName(court);
+  const joined = want && date && (!all || !all.split(';').some(entry => {
+    const [name, day] = entry.split('|')[1].split('_');
+    return courtName(name) === want && courtDate(day) === date;
+  }));
+  const leads = joined ? new Map() : null;
   if (joined) {
     const marker = '_' + no + '_병합';
     const entries = [];
     for (const key in idx) if (idx[key].includes(marker)) {
       for (const entry of idx[key].split(';')) {
         const fields = entry.split('|')[1].split('_');
-        if (fields.some((n, i) => i >= 3 && n === no && fields[i+1] === '병합')) entries.push(entry);
+        if (fields.some((n, i) => i >= 3 && n === no && fields[i+1] === '병합')) {
+          entries.push(entry);
+          leads.set(entry, key);
+        }
       }
     }
     all = entries.join(';');
   }
   if (!all) return null;
   // (a third part names the folder when the mirror keeps the judgment under the other level's: a 고등법원 judgment under 대법원/)
-  const list = all.split(';').map((e) => { const [cat, stem, lv] = e.split('|'); const [c, day] = stem.split('_'); return { cat, stem, court: c, day, sup: c === '대법원', lv }; });
-  const want = courtName(court);
+  const list = all.split(';').map((e) => { const [cat, stem, lv] = e.split('|'); const [c, day] = stem.split('_'); return { cat, stem, lead: leads?.get(e) || no, court: c, day, sup: c === '대법원', lv }; });
   const matches = list.filter(x => (!want || courtName(x.court) === want) && (!date || courtDate(x.day) === date));
   const pick = date && matches.length !== 1 ? null : matches[0];
   if (!pick) return null;
@@ -1354,7 +1363,12 @@ async function mirrorCourt(no, court, date) {
   if (r.status === 404) return null;
   if (!r.ok) throw fail('unavailable');
   const { head, body } = front(await r.text());
-  if (joined && (!head['법원명'] || !String(head['사건번호'] || '').replace(/\s+/g, '').split(/[,·ㆍ]/).includes(no + '(병합)'))) return null;
+  // A matching court and day alone do not identify a decision. Reject
+  // conflicting lead numbers even if the filename matches the index.
+  const numbers = String(head['사건번호'] || '').normalize('NFKC').replace(/\s+/g, '').split(/[,·ㆍᆞ]/);
+  const lead = pick.lead;
+  if (/^\d{2,4}[가-힣]+\d+$/.test(numbers[0]) && numbers[0] !== lead) return null;
+  if (joined && (!head['법원명'] || numbers[0] !== lead || !numbers.includes(no + '(병합)'))) return null;
   if (head['법원명'] && courtName(head['법원명']) !== courtName(pick.court)) return null;
   if (date && courtDate(head['선고일자']) !== date) return null;
   const plain = (t) => t.split('\n').map(mdLine).join('\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -1379,13 +1393,13 @@ async function askCourt(no, court, k, date) {
     if (legacy?.d) kept = legacy;
   }
   if (kept?.d && ((want && courtName(kept.d.courtName) !== want) || (date && courtDate(kept.d.date) !== date))) kept = null;
-  if (kept && (([3,4,5,6].includes(kept.v) && kept.d) ||
-      ((kept.v === 6 || (!(want && date) && kept.v === 5) || (!want && kept.v === 4)) && Date.now() - kept.at < 3 * 864e5))) return kept.d;
+  if (kept && (([3,4,5,6,7].includes(kept.v) && kept.d) ||
+      ((kept.v === 7 || (!(want && date) && [5,6].includes(kept.v)) || (!want && kept.v === 4)) && Date.now() - kept.at < 3 * 864e5))) return kept.d;
   if (!navigator.onLine) { if (kept && kept.d) return kept.d; throw fail('offline'); }
   let d;
   try { d = await mirrorCourt(no, court, date); } catch (e) { if (kept && kept.d) return kept.d; throw e; }
   if (d === null && drfReady()) d = await drfCourt(no, want, date).catch(() => null);   // not in the mirror: 국가법령정보, once it answers us
-  await store.put('kv', 'court:' + k, { v: 6, at: Date.now(), d }).catch(() => {});
+  await store.put('kv', 'court:' + k, { v: 7, at: Date.now(), d }).catch(() => {});
   return d;
 }
 async function drfCourt(no, want, date) {
@@ -1462,8 +1476,8 @@ const CTRY = '일본|日本|독일|獨逸|미국|美國|프랑스|佛蘭西|영�
 const GOVERNS = new RegExp(`(?:${CTRY})(?:국|주|(?:연방)?공화국)?(?:의)?\\s*(?:(?:1[89]|20)\\d{2}\\s*년\\s*|연방\\s*|구\\s*)?$`);
 // A local qualifier (현행/舊) or a republic number does not override an
 // explicit jurisdiction. Keep these narrow cues out of section-wide matching.
-const EXPLICIT_JURISDICTION = new RegExp(String.raw`(?:${CTRY}|북한|조선민주주의인민공화국|중화인민공화국)(?:국|주)?(?:의)?\s*(?:(?:현행|구(?:\s*\(舊\))?|舊|사회주의|제\s*[1-6]\s*(?:공화국(?:의)?)?)\s*)?$`);
-const QUOTED_JURISDICTION = new RegExp(String.raw`^(?:${CTRY}|북한|조선민주주의인민공화국|중화인민공화국)(?:국|주)?(?:의)?(?:구|현행|사회주의|연방)?(?:헌법|기본법|민법|형법|행정절차법|행정소송법|형사소송법|선거법)$`);
+const EXPLICIT_JURISDICTION = new RegExp(String.raw`(?:${CTRY}|북한|조선민주주의인민공화국|중화인민공화국|중화민국|소련)(?:국|주|\s*연방공화국)?(?:의)?\s*(?:(?:현행(?:\s*사회주의)?|개정(?:\s*전(?:의)?)?|구(?:\s*\(舊\))?|舊|사회주의|제\s*[1-6]\s*(?:공화국(?:의)?)?)\s*)?$`);
+const QUOTED_JURISDICTION = new RegExp(String.raw`^(?:${CTRY}|북한|조선민주주의인민공화국|중화인민공화국|중화민국|소련)(?:국|주)?(?:의)?(?:구|현행|사회주의|연방)?(?:헌법|기본법|민법|형법|행정절차법|행정소송법|형사소송법|선거법)$`);
 const GLUED_FOREIGN = /(?:수정|연방)\s*$/;
 const KOREAN_ANCHOR = /(?:우리|우리나라|한국|대한민국|현행|국내)\s*(?:의\s*)?$/;
 const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -1475,6 +1489,10 @@ export const corners = (s) => String(s || '').replace(/[｢｣뺷뺸\u0002\u0003
 // what the clause says of the law named at `at`: 'f' foreign, 'k' Korean (우리 민법, 현행헌법, 대한민국 헌법), '' neither
 function foreignLaw(text, at, law) {
   const near = unwrap(text.slice(Math.max(0, at - 30), at));   // ('앞의 일⏎본 헌법 제33조' is Japan's)
+  // 호주, 인도 and 이란 are ambiguous elsewhere. Only recognize them as
+  // jurisdictions immediately qualifying a constitution, never section-wide.
+  if ((law === '헌법' && /(?:^|[^가-힣])(?:호주|인도|이란)(?:의)?\s*(?:(?:현행|구|개정(?:\s*전(?:의)?)?)\s*)?$/.test(near)) ||
+      /^(?:호주|인도|이란|중화민국|소련)(?:의)?(?:현행|구)?헌법$/.test(NAME_NORM(law))) return 'f';
   if (EXPLICIT_JURISDICTION.test(near) && !text.startsWith('대한민국', at)) return 'f';
   if (text[at] === '「' && QUOTED_JURISDICTION.test(NAME_NORM(law))) return 'f';
   if (KOREAN_ANCHOR.test(near) || /^(?:현행|대한민국)/.test(text.slice(at, at + 4))) return 'k';
@@ -1732,6 +1750,9 @@ const VER_WORDS = /개정|신설|전의\s*것|된\s*것|법률\s*제\s*\d+\s*호
 const OLD_NOTE = /전의\s*것|되기\s*전|개정\s*전|이전의|폐지/;   // (a note that says the text cited was before some change)
 const parenOf = (seg) => { const o = seg.lastIndexOf('('), c = seg.lastIndexOf(')'); return o >= 0 && c > o && /\)\s*$/.test(seg) ? seg.slice(o + 1, c) : ''; };
 // Keep the actual character before 구 even with extra spaces or a PDF line wrap.
+// A prefix alone establishes no exact historical date. Do not borrow
+// the previous date remembered for a separate '구' citation.
+const beforeChange = (text, at) => /(?:^|[^가-힣])(?:(?:전부|일부)?개정|폐지)\s*전(?:의)?\s*$/.test(text.slice(Math.max(0, at - 24), at));
 function oldPrefix(text, at) {
   while (at && /\s/.test(text[at - 1])) at--;
   return /(?:^|[^가-힣])(?:구(?:\s*\(舊\))?|舊)$/.test(text.slice(Math.max(0, at - 12), at));
@@ -1863,8 +1884,9 @@ function scan(textIn, scope, wantScope, all = false) {
     let was = gu ? verNote(note) || vers.get(lawId(nm.law)) || '구' : OLD_NOTE.test(note) ? verNote(note) || '구' : verNote(note);
     // A direct continuation ("구 … 제1조, 같은 법 제2조") cites the same
     // version. Do not carry it across a new sentence, law or version note.
+    if (!was && beforeChange(textIn, nm.start)) was = '구';
     if (!was && !note && again?.old && nm.law === again.law &&
-        /^\s*(?:[,·ㆍ]|및|또는|과|와)\s*$/.test(textIn.slice(prevEnd, nm.start))) was = again.old;
+        /^\s*(?:[,·ㆍ]|및|또는|내지|과|와)\s*$/.test(textIn.slice(prevEnd, nm.start))) was = again.old;
     if (was) prev = { ...nm, old: was };
     if (/ 전$/.test(was)) vers.set(lawId(nm.law), was);   // (only a text before some change is "구 …" again later)
     const said = foreignLaw(textIn, nm.start, nm.law) || sec.said(namingKey(nm), nm.start, tailEnd, art, sub);
@@ -1905,7 +1927,7 @@ function scan(textIn, scope, wantScope, all = false) {
   JEONMUN.lastIndex = 0; let j;   // 헌법 전문 (and the articles after it in "헌법 전문, 제1조 …" belong to 헌법)
   while ((j = JEONMUN.exec(textIn))) {
     if (foreignLaw(textIn, j.index, '헌법') === 'f' || /^fa?$/.test(sec.said('헌법', j.index, j.index + j[0].length, '전문', 0))) continue;
-    if (oldCon(textIn, { law: '헌법', start: j.index }, oldPrefix(textIn, j.index) ? '구' : '') || /(?:건국|제헌|유신|공화국|[^가-힣]구)\s*$/.test(textIn.slice(Math.max(0, j.index - 8), j.index))) continue;   // (1972년 헌법 전문: not today's)
+    if (oldCon(textIn, { law: '헌법', start: j.index }, oldPrefix(textIn, j.index) || beforeChange(textIn, j.index) ? '구' : '') || /(?:건국|제헌|유신|공화국|[^가-힣]구)\s*$/.test(textIn.slice(Math.max(0, j.index - 8), j.index))) continue;   // (1972년 헌법 전문: not today's)
     out.push({ law: '헌법', art: '전문', sub: 0, para: 0, i: j.index, len: j[0].length });
     let at = j.index + j[0].length, a;
     for (;;) { ART_MORE.lastIndex = at; a = ART_MORE.exec(textIn); if (!a) break; const k = a[0].search(/제/); out.push({ law: '헌법', art: Number(a[1]), sub: a[2] ? Number(a[2]) : 0, para: a[3] ? Number(a[3]) : circ(a[4]), i: a.index + k, len: a[0].length - k }); at = ART_MORE.lastIndex; }

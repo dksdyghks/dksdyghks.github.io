@@ -54,6 +54,29 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       assert.equal(await harness(raw,mismatch).query(ref),null);
     assert.equal(await harness(raw,header,{...index,duplicate:index['2007구합42058']}).query(ref),null);
   });
+  test(dir+' a same-number lead judgment elsewhere does not hide an explicitly joined case',async()=>{
+    const idx=JSON.parse(read('../1502/prec/2012.json'));
+    const n='2012노504', lead='2012노208', c='부산고등법원', day='2013-01-17';
+    const ref=c+' '+day+' '+n;
+    const doc=['---','법원명: '+c,'선고일자: '+day,'사건번호: '+lead+', '+n+'(병합)','---',''].join('\n');
+    const run=harness(raw,doc,idx);
+    const [a,b]=laws.scanCourtCases('부산고법 2013. 1. 17. 선고 2012노208, 2012노504(병합) 판결');
+    assert.equal(a.no,lead);
+    assert.equal(b.ref,ref);
+    assert.equal((await run.query(ref))?.courtName,c);
+    assert.match(run.requests[1],/2012노208_2012노504_병합\.md$/);
+    const wrongLead=doc.replace(lead,lead+'9');
+    assert.equal(await harness(raw,wrongLead,idx).query(c+' '+day+' '+lead),null);
+    assert.equal((await harness(raw,doc.replace(',','，'),idx).query(ref))?.courtName,c);
+    for(const bad of [wrongLead,doc.replace(n,n+'0'),doc.replace('(병합)',''),doc.replace(c,'부산지방법원'),doc.replace(day,'2013-01-16')])
+      assert.equal(await harness(raw,bad,idx).query(ref),null);
+    for(const q of [c+' '+n,c+' 2013-01-16 '+n,day+' '+n,'부산지법 '+day+' '+n])
+      assert.equal(await harness(raw,doc,idx).query(q),null);
+    const other=doc.replace(c,'서울중앙지방법원').replace(day,'2012-05-04').replace(lead+', ','').replace('(병합)','');
+    const direct=harness(raw,other,idx);
+    assert.equal((await direct.query('서울중앙지법 2012-05-04 '+n))?.courtName,'서울중앙지방법원');
+    assert.match(direct.requests[1],/서울중앙지방법원_2012-05-04_2012노504\.md$/);
+  });
   test(dir+' public election, retrial and court abbreviations, preserving PDF offsets',()=>{
     const t='대법원 2023. 6. 29. 선고 2023\u200b수흐\n 501 판결';
     const [r]=laws.scanCourtCases(t);
