@@ -597,7 +597,7 @@ export class Reader {
         this.pendingSizes = null;
       }
       this.relayout();
-    });
+    }, !!this.pendingSizes);
     this.update();
   }
   // A missed lift can leave a gesture open indefinitely. Wait for its actual
@@ -762,13 +762,16 @@ export class Reader {
     this.keepPlace(() => {
       for (const [p, w, h] of moved) { p.w = w; p.h = h; p.sized = true; }
       this.relayout();
-    });
+    }, true);
     return true;
   }
   // a change of layout that leaves the reader where they were: the same spot of the same page stays at the top of the screen
-  keepPlace(fn) {
+  keepPlace(fn, sized = false) {
     const s = this.scroller;
     if (!this.pages.length) { fn(); return; }
+    // Preserve the actual reading line through late page-size updates
+    // during a footnote visit, including any manual movement since the jump.
+    const visit = sized && this.ret?.foot && s.scrollTop > 0 ? this.readingAt() : null;
     const a = this.o?.comparison && this.refMarkAnchor;
     const markAnchor = a && a.scale === this.scale && Math.abs(s.scrollTop-a.top)<=2 ? a : null;
     // (the page at the top of the screen, past the gap above it: at a page's top, that page — not the cut-off foot of the one before)
@@ -777,7 +780,9 @@ export class Reader {
     // (in the gap above that page's text — at its top: kept that far above its text, wherever its top is cut to now)
     const vt = p.top + (p.c0 || 0), above = s.scrollTop < vt ? (vt - s.scrollTop) / (p.ch || 1) : null;
     fn();
-    s.scrollTop = Math.max(0, above != null ? p.top + (p.c0 || 0) - above * p.ch : p.top + rel * p.ch);
+    const target = visit && visit.f > 0 && visit.f < 1 && this.pages[visit.page];
+    if (target) s.scrollTop = Math.max(0, target.top + visit.f * target.ch - s.clientHeight * 0.3);
+    else s.scrollTop = Math.max(0, above != null ? p.top + (p.c0 || 0) - above * p.ch : p.top + rel * p.ch);
     if (relX != null) s.scrollLeft = Math.max(0, relX * s.scrollWidth - s.clientWidth / 2);
     if (markAnchor) this.refMarkAnchor = { ...markAnchor, top:s.scrollTop, scale:this.scale };
   }
@@ -802,6 +807,10 @@ export class Reader {
     if (this.ret || !this.pages.length) return;
     const s = this.scroller, i = this.pageAtY(s.scrollTop), p = this.pages[i], r = this.readingAt();
     this.ret = { page: i, t: (s.scrollTop - p.top) / p.ch, rp: r.page, rf: r.f };
+    // A note may be read at a different scale. Keep the line in sight on
+    // return, except at the very start or when the line falls in a page gap.
+    if (s.scrollTop <= 0) this.ret.start = true;
+    else if (r.f > 0 && r.f < 1) this.ret.line = true;
     // Match keepPlace: remember the centre of the column in this pane.
     // Clamp elastic overscroll before converting it to a fraction.
     const w = s.clientWidth, full = s.scrollWidth;
@@ -810,12 +819,20 @@ export class Reader {
     }
   }
   retLeft() {
-    const x = this.ret?.x;
+    const x = this.ret?.x ?? (this.ret?.foot ? 0.5 : undefined);
     if (!Number.isFinite(x)) return;
     const {clientWidth:w, scrollWidth:full} = this.scroller;
     if (w > 0 && full > 0) return clamp(x * full - w / 2, 0, Math.max(0, full - w));
   }
-  retTop() { const r = this.ret, p = r && this.pages[r.page]; return p ? p.top + r.t * p.ch : 0; }
+  retTop() {
+    const r = this.ret, p = r && this.pages[r.page];
+    if (!p || (r.foot && r.start)) return 0;
+    if (r.foot && r.line && this.pages[r.rp]) {
+      const q = this.pages[r.rp];
+      return Math.max(0, q.top + r.rf * q.ch - this.scroller.clientHeight * 0.3);
+    }
+    return p.top + r.t * p.ch;
+  }
   // where the reading is, to keep (8차 계약's onPosition): while only looking elsewhere (a 목차 entry, a hit, the 참고문헌 on the
   // last page) the place left, so a glance at the end does not count as the paper read to its end
   // (in 읽기 화면 the reading goes on there — the pages behind it stand where they were left: its place is the place, so a
@@ -842,7 +859,7 @@ export class Reader {
     if (r && this.pages.length) {
       const s = this.scroller;
       away = Math.abs(s.scrollTop - this.retTop()) > (r.foot ? 3 : s.clientHeight * 0.6);
-      if (!away && r.x != null) {
+      if (!away && (r.x != null || r.foot)) {
         const left = this.retLeft();
         away = left != null && Math.abs(s.scrollLeft - left) > (r.foot ? 3 : s.clientWidth * 0.6);
       }

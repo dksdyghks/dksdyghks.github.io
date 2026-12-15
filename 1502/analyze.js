@@ -304,15 +304,28 @@ function referencedNote(L, lines, body, head) {
 
 // An indented legal locator continues the numbered note above it. An independent
 // symbol note (author credit, dedication, etc.) still ends that citation.
+// A day or month on the next line of a court citation can look like "13. …".
+function courtDateBreak(prev, line) {
+  const year = /(?:^|\D)(?:19|20)\d\d\.\s*(?:(0?[1-9]|1[0-2])\.\s*)?$/.exec(markerText(prev));
+  if (!year) return false;
+  const rest = markerText(line);
+  const date = year[1] ? /^(?:0?[1-9]|[12]\d|3[01])\.\s*/ : /^(?:0?[1-9]|1[0-2])\.\s*(?:0?[1-9]|[12]\d|3[01])\.\s*/;
+  const found = date.exec(rest);
+  return !!found && /^(?:(?:선고|자)\s*)?(?:\d{2}|\d{4})\s*(?:헌[가나다라마바사아자]|두|누|구합|구단|다|나|도|노|마|무|카합|가합|가단|수|수흐|재수|추|후|재두|재다|재도)\s*\d+/.test(rest.slice(found[0].length));
+}
 function noteStarts(block, body, lines) {
   let x = null;
-  return block.map(L => {
+  const markers = block.map(L => noteStart(L, body));
+  return block.map((L, i) => {
     if (SYMBOL_START.test(L.text)) {
       if (x != null && L.x0 > x + 2 && /^(?:§§?|¶¶?)\s*\d/.test(L.text)) return null;
       x = null;
       return { symbol: true, no: null };
     }
-    const start = noteStart(L, body);
+    const start = markers[i];
+    if (x != null && start?.kind === 'plain' && start.x > x + body * 0.6 &&
+        courtDateBreak(block[i-1].text, L.text) &&
+        (!referencedNote(L, lines, body) || markers.some(m => m?.no === start.no && Math.abs(m.x-x) <= body * 0.6))) return null;
     // An indented judgment paragraph can itself begin with [13] or (13).
     if (x != null && start && start.x > x + body * 0.6 &&
         (start.kind === 'bracket' || start.kind === 'paired') && !referencedNote(L, lines, body)) return null;
@@ -449,7 +462,11 @@ function marginNumbers(page) {
     // article starts at a high journal page number.
     if (/^[ⅰ-ⅻⅠ-ⅫivxIVX]{1,6}$/.test(line)) {
       const roman = line.normalize('NFKC').toUpperCase();
-      if (/^X{0,3}(?:IX|IV|V?I{0,3})$/.test(roman)) out.push({ roman, band });
+      if (/^X{0,3}(?:IX|IV|V?I{0,3})$/.test(roman)) out.push({ roman, band, first: page.n === 0 && /^(?:ⅰ|i)$/.test(line) });
+      return;
+    }
+    if (page.n === 0 && /^(?:표지|cover)$/i.test(line)) {
+      out.push({ cover:true, band });
       return;
     }
     const single = /^(?:제\s*)?(\d{1,4})\s*(?:쪽|면)$|^(?:p\.?\s*|page\s+)?(\d{1,4})(?:\s*(?:\/|of)\s*\d{1,4})?$/i.exec(line);
@@ -492,10 +509,11 @@ function labelsFrom(ps, read) {
     if (ps.length < 3) return none;
     const counts = new Map(), bands = new Map(), folios = [], prelim = [];
     const running = new Map();
-    let withCand = 0;
+    let withCand = 0, cover = false;
     for (const p of ps) {
       const positions = read(p);
-      const cands = positions.filter(c => !c.roman);
+      const cands = positions.filter(c => !c.roman && !c.cover);
+      if (!cands.length && positions.some(c => c.first || c.cover)) cover = true;
       if (!cands.length && positions.some(c => c.roman)) prelim.push(p.n);
       if (!cands.length) continue;
       withCand++;
@@ -505,7 +523,7 @@ function labelsFrom(ps, read) {
         if (c.head) {
           const key = c.band + c.head.replace(/\s+/g, ' ');
           if (!running.has(key)) running.set(key, []);
-          running.get(key).push({ off, seen });
+          running.get(key).push({ off, seen, n:p.n });
         }
         if (seen.has(off)) continue;
         seen.add(off);
@@ -519,10 +537,17 @@ function labelsFrom(ps, read) {
     if (best == null || bc < 3 || bc < withCand * 0.7) return none;
     // One offset cannot describe a compilation with restarted numbering.
     // A blank cover supplies no contrary evidence.
+    if (cover && best >= 0) return none;
     if (folios.some(offsets => !offsets.has(best))) return none;
     // A repeated running title and side can reveal a restart even without a
     // printed divider. Ignore unrelated numbers if this page has a good folio.
     for (const group of running.values()) {
+      // Another title starting from pages 1, 2 at the back of the PDF.
+      for (let i = 1; i < group.length; i++) {
+        const a = group[i-1], b = group[i];
+        if (a.n > 0 && a.off === -a.n && b.n === a.n + 1 && b.off === a.off &&
+            !a.seen.has(best) && !b.seen.has(best)) return none;
+      }
       if (group.length >= 3 && group.filter(c => c.off === best).length >= 2 &&
           group.some(c => !c.seen.has(best))) return none;
     }
