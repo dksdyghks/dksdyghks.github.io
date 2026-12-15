@@ -20,6 +20,26 @@ const MODULES = ['api.js', 'store.js', 'pdfkit.js', 'analyze.js', 'reader.js', '
 const EXTRA = ['research.json', '../1502/lawidx.json', '../1502/rulesidx.json', 'kci-journals.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-32.png'];
 const VENDOR_CORE = ['vendor/pdfjs-4.10.38/pdf.min.js', 'vendor/pdfjs-4.10.38/pdf.worker.min.js', 'vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js'];
 
+// A single altered mapping can silently change the digits in a legal citation.
+// Pin only the five immutable Korean maps shipped with this PDF.js release.
+const KOREAN_MAPS = new Map([
+  ['UniKS-UCS2-H', 25783, 'a1081396ab4adb6f4a5b6c15f896963c244c1c9bcb65ce5616d06096a1b9811c'],
+  ['UniKS-UTF16-H', 26327, '42d35b396286499dfae1737a07adb3a64500df37b426580bfb1d3ea872938519'],
+  ['Adobe-Korea1-UCS2', 23293, '857b723088be97255053562bfa41bd1075a7f7910d3bab59a0645c8bbc7060ff'],
+  ['KSCms-UHC-H', 2787, '5b70d8f6a4fa9e2283dc649f0ff95d906d56efbee50a20e8d2faec3a8fed078e'],
+  ['KSC-EUC-H', 1848, '6784e16dbc5861c036c23d3e55f0d4ba0975a3e464da0ee8e49bcfff0be070c4'],
+].map(([name, size, hash]) => [new URL('vendor/pdfjs-4.10.38/cmaps/' + name + '.bcmap', ROOT).href, {size, hash}]));
+
+async function validMap(r, expected) {
+  if (r?.status !== 200) return false;
+  try {
+    const data = await r.clone().arrayBuffer();
+    if (data.byteLength !== expected.size) return false;
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('') === expected.hash;
+  } catch { return false; }
+}
+
 // A successful status can still be an HTML error page or a partial download.
 function validScript(r) {
   return r?.status === 200 && r.headers.get('content-length') !== '0' &&
@@ -62,17 +82,10 @@ self.addEventListener('install', (event) => {
     // A downloaded Korean CID paper may be opened offline before PDF.js
     // has ever asked for its encoding or the CID-to-Unicode text mapping.
     // These immutable maps are optional. A slow mirror must not block install.
-    const maps = [
-      ['UniKS-UCS2-H', 25783], ['UniKS-UTF16-H', 26327], ['Adobe-Korea1-UCS2', 23293],
-      // Older Korean papers may use UHC or EUC without a ToUnicode table.
-      ['KSCms-UHC-H', 2787], ['KSC-EUC-H', 1848],
-    ];
-    const warmMaps = maps.map(async ([name, size]) => {
-      const url = new URL('vendor/pdfjs-4.10.38/cmaps/' + name + '.bcmap', ROOT).href;
-      const valid = async r => r?.status === 200 && (await r.clone().arrayBuffer()).byteLength === size;
-      if (await valid(await vendor.match(url))) return;
-      const r = await fetch(url, { cache: 'no-cache' });
-      if (await valid(r)) await vendor.put(url, r);
+    const warmMaps = Array.from(KOREAN_MAPS, async ([url, expected]) => {
+      if (await validMap(await vendor.match(url), expected)) return;
+      const r = await fetch(url, { cache: 'reload' });
+      if (await validMap(r, expected)) await vendor.put(url, r);
     });
     const mapsReady = Promise.race([Promise.allSettled(warmMaps), timeout(1500)]).catch(() => {});
     await Promise.all(VENDOR_CORE.map(async (f) => {
@@ -105,8 +118,24 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       const c = await caches.open(VENDOR);
       const script = url.pathname.endsWith('.js');
-      const key = script ? url.origin + url.pathname : req;
-      const hit = await c.match(key, { ignoreSearch: !script });
+      const path = url.origin + url.pathname;
+      const expected = KOREAN_MAPS.get(path);
+      const key = script || expected ? path : req;
+      const hit = await c.match(key, { ignoreSearch: !script && !expected });
+      if (expected) {
+        if (await validMap(hit, expected)) return hit;
+        // Retry only a corrupt 200 once, so a transient bad body need not
+        // interrupt this paper. Do not retry network or HTTP failures.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const r = await fetch(req, { cache: 'reload' });
+          if (r.status !== 200) return Response.error();
+          if (await validMap(r, expected)) {
+            await c.put(key, r.clone()).catch(() => {});
+            return r;
+          }
+        }
+        return Response.error();
+      }
       if (hit && (!script || validScript(hit))) return hit;
       const r = await fetch(req, hit ? { cache: 'reload' } : {});
       if (script && !validScript(r)) return Response.error();
@@ -153,6 +182,13 @@ self.addEventListener('fetch', (event) => {
   event.respondWith((async () => {
     const isPage = req.mode === 'navigate';
     const key = isPage ? ROOT : req.url;
+    // Only a normal offline launch may skip the network. A stale offline
+    // signal must not block an explicit refresh or recovery after cache eviction.
+    if (isPage && (pageURL === ROOT || pageURL === ROOT + 'index.html') &&
+        self.navigator?.onLine === false && req.cache !== 'reload' && req.cache !== 'no-cache') {
+      const saved = await caches.match(ROOT, { cacheName: APP }).catch(() => null);
+      if (saved) return saved;
+    }
     try {
       const r = await Promise.race([fetch(req, { cache: 'no-cache' }), timeout(WAIT)]);
       if (r.ok || r.status === 304) return r;

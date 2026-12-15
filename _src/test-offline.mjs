@@ -12,11 +12,13 @@ for(const room of ['1502','0608']){
     const listeners={},stores=new Map();
     const self={location:new URL(base+'sw.js?v='+version),addEventListener(t,fn){listeners[t]=fn},skipWaiting(){this.ready=true}};
     let offline=false;
-    async function fetch(input){
+    async function fetch(input,init){
+      options.requests?.push({url:input.url||input,cache:init?.cache});
       if(offline)throw Error('offline');
       let p=new URL(input.url||input).pathname.slice(1);if(p.endsWith('/'))p+='index.html';
       assert.ok(existsSync(new URL('../'+p,import.meta.url)),p);
       if(p.endsWith('.bcmap')){
+        if(options.badMap && (!options.once || options.requests.length===1))return options.badMap.clone();
         if(options.noMaps)throw Error('optional CMap unavailable');
         const data=readFileSync(new URL('../'+p,import.meta.url));
         return new Response(options.shortMap ? data.subarray(0,10) : data);
@@ -25,7 +27,7 @@ for(const room of ['1502','0608']){
       const headers=new Headers({'Content-Type':p.endsWith('.js')?'text/javascript; charset=utf-8':'text/html'});
       return {ok:true,status:200,headers,p,clone(){return this},text:async()=>html};
     }
-    const caches={keys:async()=>[...stores.keys()],has:async name=>stores.has(name),async open(name){
+    const caches={match:async (url,{cacheName})=>stores.get(cacheName)?.get(url),keys:async()=>[...stores.keys()],has:async name=>stores.has(name),async open(name){
       if(!stores.has(name))stores.set(name,new Map());
       const cache=stores.get(name);return {put:async (u,r)=>cache.set(u.url||u,r),match:async u=>cache.get(u.url||u)};
     }};
@@ -72,6 +74,43 @@ for(const room of ['1502','0608']){
       assert.ok(partial.self.ready && (await partial.open(base,'navigate')).ok);
       assert.ok(![...partial.stores.get(prefix+'-vendor').keys()].some(key=>key.endsWith('.bcmap')));
     }
+  });
+  test(room+' corrupt Korean maps cannot persist across reconnect or poison the next PDF',async()=>{
+    const path='vendor/pdfjs-4.10.38/cmaps/KSC-EUC-H.bcmap',url=base+path;
+    const bytes=readFileSync(new URL('../'+room+'/'+path,import.meta.url));
+    const damaged=Buffer.from(bytes);damaged[damaged.length-1]^=1;
+    for(const badMap of [new Response(damaged),new Response('error'),new Response(bytes,{status:206})]){
+      const options={badMap,requests:[]},sw=setup(release,options);
+      assert.equal((await sw.open(url)).ok,false);
+      const bank=sw.stores.get(prefix+'-vendor');
+      assert.ok(!bank.has(url));
+      // A bad entry left by an older worker must not win over the repaired file.
+      bank.set(url,badMap);options.badMap=null;
+      const recovered=await sw.open(url+'?source=pdf');
+      assert.equal(options.requests.at(-1).cache,'reload');
+      assert.deepEqual(Buffer.from(await recovered.arrayBuffer()),bytes);
+      assert.deepEqual(Buffer.from(await (await sw.open(url)).clone().arrayBuffer()),bytes);
+      assert.equal(options.requests.length,badMap.status===200?3:2);
+    }
+    const requests=[],transient=setup(release,{badMap:new Response(damaged),once:true,requests});
+    assert.deepEqual(Buffer.from(await (await transient.open(url)).arrayBuffer()),bytes);
+    assert.equal(requests.length,2);
+    const sw=setup(release,{badMap:new Response(damaged)});await sw.install();
+    assert.ok(sw.self.ready && !sw.stores.get(prefix+'-vendor').has(url));
+  });
+  test(room+' offline room navigation skips the network only with a current cached shell',async()=>{
+    const requests=[],sw=setup(release,{requests});sw.self.navigator={onLine:false};
+    assert.ok((await sw.open(base,'navigate')).ok);
+    assert.equal(requests.length,1);
+    await sw.install();requests.length=0;
+    for(const path of ['','index.html?ref=bookmark']){
+      assert.equal((await sw.open(base+path,'navigate')).p,room+'/index.html');
+    }
+    assert.equal(requests.length,0);
+    for(const cache of ['reload','no-cache'])await sw.open(base,'navigate',cache);
+    await sw.open(base+'research.json');
+    sw.self.navigator.onLine=true;await sw.open(base,'navigate');
+    assert.equal(requests.length,4);
   });
   test(room+' a network-only retry from a bookmarked URL cannot mistake cached HTML for connectivity',async()=>{
     const sw=setup(release);await sw.install();
