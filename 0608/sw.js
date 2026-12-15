@@ -32,17 +32,19 @@ self.addEventListener('install', (event) => {
     if (!page.ok) throw new Error('page ' + page.status);
     const html = await page.clone().text();
     // (a page of another version — a deploy landed meanwhile — is not saved as this one's: the next registration does it)
-    if (VER !== 'dev' && !html.includes('data-v="' + VER + '"')) throw new Error('page of another version');
+    const appVer = (html.match(/data-v="([a-z0-9]+)"/i) || [])[1];
+    const release = (html.match(/data-reader-v="([a-z0-9]+)"/i) || [])[1] || appVer;
+    if (VER !== 'dev' && (!appVer || release !== VER)) throw new Error('page of another version');
     const stamped = /^[0-9a-z]+$/i.test(VER) && VER !== 'dev';
     // A reader-only release may reuse the previous, byte-identical shared modules.
-    const shared = (html.match(/data-shared-v="([a-z0-9]+)"/i) || [])[1] || VER;
-    const files = new Set([...EXTRA, ...MODULES.map((m) => stamped ? m + '?v=' + (['reader.js','pfind.js','kciq.js','store.js'].includes(m) ? VER : shared) : m)]);
+    const shared = (html.match(/data-shared-v="([a-z0-9]+)"/i) || [])[1] || appVer;
+    const files = new Set([...EXTRA, ...MODULES.map((m) => stamped ? m + '?v=' + (m === 'reader.js' ? VER : ['pfind.js','kciq.js','store.js'].includes(m) ? appVer : shared) : m)]);
     // Cache the exact imports of an unchanged entry module for clients without import maps.
     const entry=(html.match(/data-entry-v="([a-z0-9]+)"/i)||[])[1];
     if(stamped && entry && entry!==VER) for(const m of ['reader','pfind','kciq','store']) files.add(m+'.js?v='+entry);
     if (stamped && VER !== shared) for (const name of ['store.js','kciq.js']) files.add(name+'?v='+shared);
     // Prepare lazy PDF export offline without loading the PDF writer at startup.
-    if (stamped && VER !== shared) files.add('annot.js?v=' + VER);
+    if (stamped && VER !== shared) files.add('annot.js?v=' + appVer);
     for (const m of html.matchAll(/\b(?:src|href)="([^"]+)"/g)) {
       const u = m[1];
       if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#|\/)/i.test(u)) continue;
@@ -60,7 +62,7 @@ self.addEventListener('install', (event) => {
     // A downloaded Korean CID paper may be opened offline before PDF.js
     // has ever asked for its encoding or the CID-to-Unicode text mapping.
     // These immutable maps are optional. A slow mirror must not block install.
-    const maps = [['UniKS-UCS2-H', 25783], ['Adobe-Korea1-UCS2', 23293]];
+    const maps = [['UniKS-UCS2-H', 25783], ['UniKS-UTF16-H', 26327], ['Adobe-Korea1-UCS2', 23293]];
     const warmMaps = maps.map(async ([name, size]) => {
       const url = new URL('vendor/pdfjs-4.10.38/cmaps/' + name + '.bcmap', ROOT).href;
       const valid = async r => r?.status === 200 && (await r.clone().arrayBuffer()).byteLength === size;

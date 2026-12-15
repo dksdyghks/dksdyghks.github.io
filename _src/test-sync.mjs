@@ -19,11 +19,12 @@ for (const room of ['0608','1502']) {
     const map=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)?.[1]||'{}').imports||{};
     const entry=html.match(/data-entry-v="(\w+)"/)?.[1]||v;
     for(const mod of ['app','reader','store']){
-      assert.ok(html.includes('href="'+mod+'.js?v='+v+'"'));
+      const version=mod==='reader' ? (html.match(/data-reader-v="(\w+)"/)?.[1]||v) : v;
+      assert.ok(html.includes('href="'+mod+'.js?v='+version+'"'));
       if(mod!=='app'){
         const spec='./'+mod+'.js?v='+entry;
         assert.ok(app.includes(spec));
-        assert.equal(map[spec]||spec,'./'+mod+'.js?v='+v);
+        assert.equal(map[spec]||spec,'./'+mod+'.js?v='+version);
       }
     }
     assert.ok(app.includes('./cases.js?v='+shared));

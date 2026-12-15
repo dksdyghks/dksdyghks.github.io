@@ -5,6 +5,7 @@ import {readFileSync,existsSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 for(const room of ['1502','0608']){
   const html=read(room+'/index.html'),base='https://reader.test/'+room+'/',v=html.match(/data-v="(\w+)"/)[1];
+  const release=html.match(/data-reader-v="(\w+)"/)?.[1]||v;
   const prefix=room==='0608'?'shelf0608':'shelf';
   const worker=base+'vendor/pdfjs-4.10.38/pdf.worker.min.js';
   function setup(version,options={}){
@@ -38,16 +39,20 @@ for(const room of ['1502','0608']){
     };
   }
   test(room+' refuses a different page version during install',async()=>{
+    if (release !== v) {
+      assert.ok(html.includes("getAttribute('data-reader-v') || document.documentElement.getAttribute('data-v')"));
+      await assert.rejects(setup(v).install(),/another version/);
+    }
     await assert.rejects(setup('wrong').install(),/another version/);
   });
   test(room+' failed PDF upgrade preserves previous shell and retries invalid cached scripts',async()=>{
     for(const status of [503,206,200]){
       const failure=new Response('error',{status,headers:{'content-type':status===200?'text/html':'application/javascript'}});
-      const options={failure},sw=setup(v,options);
+      const options={failure},sw=setup(release,options);
       sw.stores.set(prefix+'-app-old',new Map([[base,{p:'old'}]]));
       sw.stores.set(prefix+'-vendor',new Map([[worker,failure]]));
       await assert.rejects(sw.install(),/pdf\.worker/);
-      assert.ok(!sw.self.ready && !sw.stores.get(prefix+'-app-'+v)?.has(base));
+      assert.ok(!sw.self.ready && !sw.stores.get(prefix+'-app-'+release)?.has(base));
       assert.equal(sw.stores.get(prefix+'-app-old').get(base).p,'old');
       options.failure=null;
       await sw.install();
@@ -55,21 +60,21 @@ for(const room of ['1502','0608']){
       assert.equal((await sw.open(worker+'?v=cache')).p,room+'/vendor/pdfjs-4.10.38/pdf.worker.min.js');
     }
   });
-  test(room+' downloaded Korean CID papers have both maps on first offline open',async()=>{
-    const sw=setup(v);await sw.install();
-    for(const name of ['UniKS-UCS2-H','Adobe-Korea1-UCS2']){
+  test(room+' downloaded Korean CID papers have UCS2 and UTF16 maps on first offline open',async()=>{
+    const sw=setup(release);await sw.install();
+    for(const name of ['UniKS-UCS2-H','UniKS-UTF16-H','Adobe-Korea1-UCS2']){
       const path='vendor/pdfjs-4.10.38/cmaps/'+name+'.bcmap';
       const response=await sw.open(base+path);
       assert.deepEqual(Buffer.from(await response.clone().arrayBuffer()),readFileSync(new URL('../'+room+'/'+path,import.meta.url)));
     }
     for(const options of [{noMaps:true},{shortMap:true}]){
-      const partial=setup(v,options);await partial.install();
+      const partial=setup(release,options);await partial.install();
       assert.ok(partial.self.ready && (await partial.open(base,'navigate')).ok);
       assert.ok(![...partial.stores.get(prefix+'-vendor').keys()].some(key=>key.endsWith('.bcmap')));
     }
   });
   test(room+' a network-only retry from a bookmarked URL cannot mistake cached HTML for connectivity',async()=>{
-    const sw=setup(v);await sw.install();
+    const sw=setup(release);await sw.install();
     for(const path of ['','index.html']){
       const url=base+path+'?ref=bookmark#papers';
       assert.equal(await sw.open(url,'cors','reload'),undefined);
@@ -77,7 +82,7 @@ for(const room of ['1502','0608']){
     }
   });
   test(room+' offline restart covers every stamped module, PDF engine and split cache version',async()=>{
-    const sw=setup(v);await sw.install();
+    const sw=setup(release);await sw.install();
     assert.equal((await sw.open(base,'navigate')).p,room+'/index.html');
     const visited=new Set();
     const map=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)?.[1]||'{}').imports||{};
@@ -102,7 +107,7 @@ for(const room of ['1502','0608']){
       assert.ok(visited.has(base+'kci-insights.js?v='+v));
     } else assert.doesNotMatch(html,/kci-view|kci-insights/);
     assert.ok(visited.has(base+'annot.js?v='+v));
-    assert.ok(visited.has(base+'reader.js?v='+v));assert.ok(visited.size>10);
+    assert.ok(visited.has(base+'reader.js?v='+release));assert.ok(visited.size>10);
     for(const lib of ['pdf.min.js','pdf.worker.min.js'])assert.ok((await sw.open(base+'vendor/pdfjs-4.10.38/'+lib))?.ok);
     assert.equal((await sw.open(base+'reader.js?v=missing')).ok,false);
   });

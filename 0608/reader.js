@@ -1538,18 +1538,33 @@ export class Reader {
   listMarks() { return this.allMarks.filter(isMark); }
   // (12.13) each page's marks are drawn anew only when they changed (a stroke redrew every page's: ~600 marks, every mark's
   // boxes made again at each lift); what was drawn is noted on the layer itself (a page laid anew has a new one)
-  drawAllMarks() {
+  drawAllMarks(local = false) {
+    // Local edits replace mark objects. A fresh layout or remote list still
+    // checks every layer, including layers rebuilt while a document was open.
+    const previous = local && this.byPage;
     const by = this.byPage = new Map();
     for (const m of this.allMarks) { if (m.del) continue; const a = by.get(m.p); if (a) a.push(m); else by.set(m.p, [m]); }
-    for (const p of this.pages) {
-      const list = by.get(p.n) || [], layer = p.el.querySelector('.pg-marks');
+    const paint = (p, list) => {
+      const layer = p.el.querySelector('.pg-marks');
       const key = list.map((m) => `${m.id}:${m.t}:${m.kind}:${m.color}:${m.rects.length}`).join(' ');
-      if (layer._mk === key) continue;
-      this.drawMarks(p, list); layer._mk = key;
+      if (!previous && layer._mk === key) return;
+      this.drawMarks(p, list, layer); layer._mk = key;
+    };
+    if (!previous) {
+      for (const p of this.pages) paint(p, by.get(p.n) || []);
+      return;
+    }
+    for (const [n, list] of by) {
+      const old = previous.get(n);
+      if (old && list.length === old.length && list.every((m,i) => m === old[i])) continue;
+      if (Number.isInteger(n) && this.pages[n]?.n === n) paint(this.pages[n], list);
+    }
+    // A page that lost its last mark is absent from the new map.
+    for (const n of previous.keys()) {
+      if (Number.isInteger(n) && !by.has(n) && this.pages[n]?.n === n) paint(this.pages[n], []);
     }
   }
-  drawMarks(p, list) {
-    const layer = p.el.querySelector('.pg-marks');
+  drawMarks(p, list, layer = p.el.querySelector('.pg-marks')) {
     layer.querySelectorAll('.mk:not(.sel):not(.pre), .mk-g').forEach((x) => x.remove());   // (what is chosen stays)
     layer._mk = null;
     const groups = new Map();   // highlighter boxes of one colour share one translucent layer: strokes over strokes stay one coat
@@ -1568,7 +1583,7 @@ export class Reader {
   }
   changed() {
     this.walkRefresh();
-    this.drawAllMarks();
+    this.drawAllMarks(true);
     this.markCount();
     if (!this.$('.rd-panel').hidden && this.tab === 'marks') this.showTab('marks');
     this.o.onMarks && this.o.onMarks(this.allMarks.slice());
