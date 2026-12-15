@@ -778,6 +778,18 @@ export class Reader {
     if (this.ret || !this.pages.length) return;
     const s = this.scroller, i = this.pageAtY(s.scrollTop), p = this.pages[i], r = this.readingAt();
     this.ret = { page: i, t: (s.scrollTop - p.top) / p.ch, rp: r.page, rf: r.f };
+    // Match keepPlace: remember the centre of the column in this pane.
+    // Clamp elastic overscroll before converting it to a fraction.
+    const w = s.clientWidth, full = s.scrollWidth;
+    if (w > 0 && full > w && Number.isFinite(s.scrollLeft)) {
+      this.ret.x = (clamp(s.scrollLeft, 0, full - w) + w / 2) / full;
+    }
+  }
+  retLeft() {
+    const x = this.ret?.x;
+    if (!Number.isFinite(x)) return;
+    const {clientWidth:w, scrollWidth:full} = this.scroller;
+    if (w > 0 && full > 0) return clamp(x * full - w / 2, 0, Math.max(0, full - w));
   }
   retTop() { const r = this.ret, p = r && this.pages[r.page]; return p ? p.top + r.t * p.ch : 0; }
   // where the reading is, to keep (8차 계약's onPosition): while only looking elsewhere (a 목차 entry, a hit, the 참고문헌 on the
@@ -791,15 +803,26 @@ export class Reader {
   goBack() {
     if (!this.ret) return;
     clearTimeout(this.hitTimer); this.cancelFoot();
-    const top = this.retTop(); this.ret = null; this.retFit();
-    this.scroller.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+    this.clearFlash(); this.refMarkAnchor = null;
+    if (this.noteView) this.hideNote();   // keep a deliberately docked law
+    const top = this.retTop(), left = this.retLeft();
+    this.ret = null; this.retFit();
+    this.scroller.scrollTo({ top: Math.max(0, top), ...(left == null ? {} : { left }), behavior: 'auto' });
+    if (this.o?.comparison && this.refMarkList?.length) this.refMarkPaint();
   }
   dropRet() { this.ret = null; this.retFit(); }
   retFit() {   // shown while away from it (another page, or more than a screen off on the same one)
     const box = this.$('.rd-ret'); if (!box) return;
     const r = this.ret;
     let away = false;
-    if (r && this.pages.length) away = Math.abs(this.scroller.scrollTop - this.retTop()) > (r.foot ? 3 : this.scroller.clientHeight * 0.6);
+    if (r && this.pages.length) {
+      const s = this.scroller;
+      away = Math.abs(s.scrollTop - this.retTop()) > (r.foot ? 3 : s.clientHeight * 0.6);
+      if (!away && r.x != null) {
+        const left = this.retLeft();
+        away = left != null && Math.abs(s.scrollLeft - left) > (r.foot ? 3 : s.clientWidth * 0.6);
+      }
+    }
     if (away) { const nm = this.pageName(r.rp), t = `읽던 ${nm}${/쪽$/.test(nm) ? '으로' : '로'}`; const g = box.querySelector('.rt-go'); if (g.textContent !== t) g.textContent = t; }
     if (box.hidden === away) box.hidden = !away;
   }
@@ -1396,15 +1419,26 @@ export class Reader {
       const d = g; g = null;
       try { if (d.el.hasPointerCapture?.(d.pid)) d.el.releasePointerCapture(d.pid); } catch {}
       if (!d.on) return;
-      if (drop) { this.tabDragged = true; setTimeout(() => { this.tabDragged = false; }, 400); }   // (only the click that comes with this lift)
+      if (drop) {
+        this.tabDragged = true;
+        clearTimeout(this.tabClickTimer);
+        this.tabClickTimer = setTimeout(() => { this.tabDragged = false; }, 400);
+      }   // (only the click that comes with this lift)
       const st = strip(); if (st) st.classList.remove('dragging');
       if (!drop || d.to === d.from) { d.el.classList.remove('lift'); d.items.forEach((x) => { x.style.transform = ''; }); if (st) st.querySelectorAll('button').forEach((x) => x.classList.remove('shift')); return; }
-      // it settles into its place, then the tabs are drawn anew in the new order
-      const slot = d.items[d.to].offsetLeft - d.items[d.from].offsetLeft + (d.to > d.from ? d.items[d.to].offsetWidth - d.el.offsetWidth : 0);
-      d.el.style.transform = `translateX(${slot}px)`; d.el.classList.add('settle');
+      // Commit on release. Only the visual settling may outlive this event:
+      // a later open, close or new order must never receive a stale ID list.
+      const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const left = animate ? d.el.getBoundingClientRect().left : 0;
       const ids = this.tabs.map((t) => t.id), [id] = ids.splice(d.from, 1); ids.splice(d.to, 0, id);
-      const slow = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-      setTimeout(() => this.moveTabs(ids), slow ? 150 : 0);
+      this.moveTabs(ids);
+      if (animate && !this.dead) {
+        const tab = strip()?.querySelectorAll('button[data-doc]')[d.to];
+        if (tab?.dataset.doc === id && tab.animate) {
+          const dx = left - tab.getBoundingClientRect().left;
+          tab.animate([{transform:`translate(${dx}px,-1px)`},{transform:'none'}], {duration:150,easing:'ease'});
+        }
+      }
     };
     this.cancelTabDrag = () => end(false);
     const noScroll = (e) => { if (g && g.on && e.cancelable) e.preventDefault(); };   // (a lifted tab: the finger no longer scrolls)
@@ -1443,9 +1477,10 @@ export class Reader {
     box.addEventListener('pointerdown', (e) => {
       if (g && e.isPrimary && e.pointerType === g.type) end(false);
       if (g || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      // A new tap, including on Close or the tab menu, is not the drop click.
+      this.tabDragged = false; clearTimeout(this.tabClickTimer);
       const el = e.target.closest('.rd-tabs button[data-doc]');
       if (!el || e.target.closest('[data-doc-x]') || this.tabs.length < 2) return;
-      this.tabDragged = false;
       g = { id: el.dataset.doc, el, pid: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY, on: false };
       if (e.pointerType !== 'mouse') g.timer = setTimeout(lift, 350);
     });
@@ -4632,6 +4667,7 @@ export class Reader {
   destroy() {
     if (this.dead) return;
     this.cancelTabDrag?.(); this.cancelColorDrag?.();
+    clearTimeout(this.tabClickTimer);
     this.cancelFoot();
     this.noteView = null; this.noteTrail = [];
     // Resolve a completed stroke before removing its PDF text layer. Do
