@@ -314,7 +314,7 @@ const on =()=>{im.classList.add('on');if(im.closest('.a-body figure')&& !im.clos
 if(im.complete && im.naturalWidth){im.classList.add('here');on();}else{im.addEventListener('load',on);im.addEventListener('error',()=> im.classList.add('on'));}
 });
 }
-const mast =()=> `<h1 class="mast" id="title">로그</h1>`;
+const mast =()=> `<h1 class="mast" id="title" lang="en">Log</h1>`;
 const bar = document.getElementById('bar'),home = document.getElementById('home');
 function publishMeta(post){
 const entry = post && !post.private ? post : null;
@@ -616,28 +616,24 @@ publishMeta(null);reading = null;setBar(null);syncFind(f.q);shownId = '';
 const counts = new Map();
 for(const x of byQM)counts.set(x.cat,(counts.get(x.cat)|| 0)+ 1);
 const n =(c)=> c ? counts.get(c)|| 0 : byQM.length;
-const lead = view === 'album' && !filtered ? 1 : 0;
-const st = history.state ||{},step = STEP[view],lim = Math.max(step,+st.n || 0)+ lead;
-const list = shown.slice(0,lim);
-const folio = shown.every((x,i)=> i < lead || !x.cover)?(filtered ? ' folio' : ' folio entries'): '';
-const renderItem =(x,i)=> view === 'list' ? row(x,i,terms)
-: card(x,i +(filtered ? 1 : 0),filtered ? terms : undefined,!!folio && !filtered && i>0);
-let feed = '';
+const st = history.state || {}, step = STEP[view], lim = Math.max(step, +st.n || 0);
+  const list = shown.slice(0, lim);
+  const ordinals = new Map(), indices = new Map();
+  posts.forEach((x,index)=>{const ordinal = ordinals.get(x.cat)||0; ordinals.set(x.cat,ordinal+1); indices.set(x,{index,no:posts.length-index,ordinal});});
+  const renderItem = (x,i) => view === 'list' ? row(x,i,terms) : albumEntry(x,i,indices.get(x),terms);
+  let feed = '';
 if(!shown.length)feed = !loaded ? skList(): `<p class="empty">${f.q ? '찾는 글이 없어요' : filtered ? '이 달에는 글이 없어요' : '아직 글이 없어요.'}</p>`;
 else if(view === 'list')feed = `<ol class="feed rows${terms.length ? ' searching' : ''}">${list.map(renderItem).join('')}</ol>`;
-else if(filtered)feed = `<ol class="feed rest found${folio}">${list.map(renderItem).join('')}</ol>`;
-else feed = `<ol class="feed lead-feed">${card(list[0],0)}</ol>` +
-(shown.length > 1 ? `<div class="sec-h${folio ? " vh" : ""}"><h2>지난 글</h2><span class="sec-n">${shown.length - 1}</span></div><ol class="feed rest${folio}">${list.slice(1).map((x,i)=> renderItem(x,i + 1)).join('')}</ol>` : '');
-const blank = loaded && !posts.length && !filtered;
-if(blank)feed = `<p class="empty blank">아직 글이 없어요.</p>`;
-const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}<span class="dot" aria-hidden="true">·</span></span>` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
+else feed = `<ol class="feed rest editions">${list.map(renderItem).join('')}</ol>`;
+  if (loaded && !posts.length && !filtered) feed = quietShelf();
+  const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}<span class="dot" aria-hidden="true">·</span></span>` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
 (f.q ? `<p class="rh-note">제목과 카테고리, 본문 앞 140자에서 찾았어요</p>` : '')+ `</div>` +
 `<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '찾기 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
-app.innerHTML = `<div class="wrap">` + mast()+
+app.innerHTML = `<div class="wrap"><div class="ed-top">` + mast()+
 `<div class="tabs-bar">` +(cats.length ? `<div class="tabs-sc"><div class="tabs" role="group" aria-label="카테고리">${['',...cats].map((c)=> `<button class="tab" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? esc(c): '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '<span class="tabs-sp"></span>')+
 `<div class="ltools"><button class="chip${f.m ? ' on' : ''}" type="button" id="months" aria-haspopup="dialog">${ICON.cal}<span>${f.m ? ymLabel(f.m): '월별'}</span>${ICON.down}</button>` +
-`<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="앨범형">${ICON.grid}<span>앨범형</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록형">${ICON.rows}<span>목록형</span></button></div></div></div>` +
-head + feed +
+`<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="표지">${ICON.grid}<span>표지</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록">${ICON.rows}<span>목록</span></button></div></div></div>` +
+'</div>' + head + feed +
 (shown.length > lim ? `<div class="more-wrap"><button class="btn more-btn" type="button" id="more">더 보기<span class="mn">${lim} / ${shown.length}</span></button></div>` : '')+
 `<div class="tail">${noteCta('note-send')}<div class="tail-own"><button class="binlink" type="button" id="notes" aria-haspopup="dialog">${ICON_INBOX}쪽지함${noteBadge()}</button>` +
 `<button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div></div></div>`;
@@ -675,7 +671,7 @@ const titles = fragment.querySelectorAll('.ct'),links = fragment.querySelectorAl
 wireCards(fragment);
 fadeIn(fragment,'.pic img');
 count += fragment.childElementCount;
-history.replaceState({...(history.state ||{}),n: count - lead},'');
+history.replaceState({...(history.state ||{}),n: count},'');
 app.classList.add('again');
 first.classList.add('new');
 feed.append(fragment);
@@ -761,12 +757,46 @@ const meta = `<span class="meta">${x.cat ? `<span class="c">${foundText(x.cat,te
 const ex = compact ? '' : excerptLine(x,terms,lead || !x.cover);
 return `<span class="cap">${meta}<span class="ct">${phrases(x.title,terms)}</span>${ex}</span>`;
 }
-function card(x,i,terms,compact = false){
-const lead = i === 0;
-return `<li class="card${i === 0 ? ' lead' : ''}${x.cover ? '' : ' text'}" style="--i:${Math.min(i,12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}">` +
-(x.cover ? `<span class="pic">${cardImg(x.cover,lead ? 'lead' : 'rest',i <= 1 ||(i < 4 && wide()),lead)}</span>` : '')+
-caption(x,lead,terms,compact)+ `</a></li>`;
+function plateDrawing(n){
+ let s='',pi=Math.PI;
+ const path=d=>'<path d="'+d+'"/>',v=(x,y)=>[x.toFixed(2),y.toFixed(2)].join(' ');
+ if(n===0){for(let i=0;i<38;i++){let t=i/37;for(let side of [-1,1]){s+=path('M0 76 C'+v(side*(10+46*t),-69+85*t)+' '+v(side*(24+70*t),-82+123*t)+' '+v(side*(41+89*t),-86+133*t))}}}
+ if(n===1){for(let i=0;i<40;i++){let r=82-i*1.6;s+='<rect x="-'+r+'" y="-'+r+'" width="'+2*r+'" height="'+2*r+'" rx="2" transform="rotate('+(i*2.44+7)+')"/>'}}
+ if(n===2){for(let i=0;i<46;i++)s+='<ellipse rx="90" ry="39" cx="0" cy="-4" transform="rotate('+(i*180/46)+') translate(0 -5)"/>'}
+ if(n===3){for(let i=0;i<35;i++){let r=7+i*1.78;s+='<rect x="-'+r+'" y="-'+r+'" width="'+2*r+'" height="'+2*r+'" rx="3" transform="rotate('+(i*3.1)+')"/>'}}
+ if(n===4){for(let i=0;i<43;i++){let t=i/42;s+=path('M'+v(-126,84-122*t)+' C'+v(2,65-320*t)+' '+v(-2,-230+404*t)+' '+v(126,18+54*t))}}
+ if(n===5){for(let i=0;i<41;i++){let t=i/40;s+='<ellipse cx="0" cy="0" rx="'+(34+75*t)+'" ry="'+(92-62*t)+'" transform="rotate('+(68-135*t)+')"/>'}}
+ return `<svg viewBox="-140 -102 280 204" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="${n===0?1.05:.9}" stroke-linecap="round">${s}</svg>`
 }
+
+// 2A. Keep a volume's number and artwork stable when searching or filtering.
+const logPlates = new Map();
+function logArt(n) {
+ if (!logPlates.has(n)) logPlates.set(n, plateDrawing(n));
+ return logPlates.get(n);
+}
+function albumPlate(x, i, no, terms, ordinal=0) {
+ const cat = String(x.cat || '');
+ const group = /강의|수업|강좌/.test(cat)?0:/연구|논문|판례/.test(cat)?1:/리뷰|서평|독서/.test(cat)?2:-1;
+ const book = group<0 ? i%6 : [0,1,2,4,3,5][group + (ordinal%2)*3];
+ const label = ['Lecture','Research Note','Book Review'][group] || 'Log';
+ const title = String(x.title || '');
+ const artwork = x.cover ? cardImg(x.cover,i===0?'lead':'rest',i<3,i===0) : logArt(book);
+ return `<span class="edition ed-${book}" aria-hidden="${no?'false':'true'}">
+ <span class="ed-head" aria-hidden="true">${label}<i>№ ${String(no||i+1).padStart(2,'0')}</i></span>
+ <span class="ed-title${title.length>24?' long':''}${title.length>50?' extra':''}">${foundText(title,terms)}</span>
+ <span class="ed-art${x.cover?' image':''}">${artwork}</span>
+ <span class="ed-foot" aria-hidden="true">0128.<span>YOHAN AHN</span></span></span>`;
+}
+function albumEntry(x,i,number,terms){
+ const info = `<span class="ed-details"><b>${x.cat ? foundText(x.cat,terms) : 'Log'}</b><span>${showDate(x.date)}</span>${x.private?`<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>`:''}</span>`;
+ return `<li class="card volume" style="--i:${Math.min(i,12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}">${albumPlate(x,number.index,number.no,terms,number.ordinal)}${info}${excerptLine(x,terms,true)}</a></li>`;
+}
+function quietShelf(){
+ return '<div class="editions waiting" aria-hidden="true">'+['강의','연구노트','서평'].map((cat,i)=>'<div class="volume">'+albumPlate({title:cat,cat},i,0)+'</div>').join('')+'</div><p class="empty blank">아직 공개된 글이 없습니다.</p>';
+}
+
+
 const SK = '<span class="vh">불러오는 중</span>';
 function skList(){
 return `<div class="sk" aria-busy="true">${SK}<div class="sk-lead"><i class="sk-pic"></i><i class="sk-l w30"></i><i class="sk-l t w80"></i><i class="sk-l t w55"></i></div>` +
