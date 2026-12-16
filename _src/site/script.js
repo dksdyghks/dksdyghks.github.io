@@ -408,6 +408,7 @@
   function visibleView() { return views.ko.hidden ? views.en : views.ko; }
   function anchor(view) {
     var nav = view.querySelector('.nav'), line = ((nav && nav.offsetHeight) || 0) + 8;
+    if (nav && view.classList && view.classList.contains('nav-stuck') && nav.getBoundingClientRect) line = Math.max(line, nav.getBoundingClientRect().bottom + 8);
     var els = view.querySelectorAll(BLOCKS), at = { i: 0, top: els.length ? els[0].getBoundingClientRect().top : 0 };
     for (var i = 0; i < els.length; i++) {
       var t = els[i].getBoundingClientRect().top;
@@ -419,13 +420,13 @@
   function switchTo(lang) {
     var from = visibleView(), at = anchor(from), kb = document.activeElement && from.contains(document.activeElement) && document.activeElement.classList.contains('lang-btn');
     var blk = from.querySelectorAll(BLOCKS)[at.i], card = blk && blk.closest && blk.closest('.card');
-    var tid = card && card.id ? twinId(card.id, lang) : '';
+    var tid = blk && /^(en-)?paper-/.test(blk.id) ? twinId(blk.id, lang) : card && card.id ? twinId(card.id, lang) : '';
     setLang(lang, true, tid && document.getElementById(tid) ? tid : '');  // (the bucket list has no English twin)
     spies.forEach(function (s) { s.current = undefined; });
     var view = visibleView();
     // the other language's parts are shown at once (no rise), so the switch never lands on blank space
     if (io) view.querySelectorAll('.rv:not(.in)').forEach(function (r) { show(r, true); });
-    var blocks = view.querySelectorAll(BLOCKS), twin = blocks[at.i] || blocks[blocks.length - 1];  // (read past the English page's end: its last item)
+    var blocks = view.querySelectorAll(BLOCKS), twin = (/^(en-)?paper-/.test(tid) && document.getElementById(tid)) || blocks[at.i] || blocks[blocks.length - 1];  // (read past the English page's end: its last item)
     // (the lines of what will stand on the screen with the entry fitted now, before it is seen; the rest of the page
     // follows, a part at a time, what lies above keeping the entry in its place)
     if (twin) fitq.shown(twin, at.top);

@@ -401,6 +401,62 @@ align();
 };
 app.querySelector('.a-head').appendChild(resume);
 }
+// Public articles only. Never persist text, or the identifier of a private link.
+function readerPlace(link) {
+  if (!reading || reading.id !== shownId || !reading.body.isConnected || vw || history.state?.viewer) return null;
+  if (link?.matches?.('.readon a[data-go]') && innerHeight > 0) {
+    const rect = link.getBoundingClientRect();
+    const id = link.dataset.id;
+    if (rect.top >= bar.offsetHeight && rect.top < innerHeight &&
+        posts.some(p => p.id === id && !p.private)) {
+      return {post:shownId, kind:link.classList.contains('pn-a') ? 'pn-a' : 'ml-a', id, ratio:rect.top / innerHeight};
+    }
+  }
+  const body = reading.body, rect = body.getBoundingClientRect(), line = bar.offsetHeight + 12;
+  if (rect.top > line || rect.bottom <= line) return null;
+  const point = spotAt(body, line);
+  if (point.anchor == null || point.offset < 0 || point.offset > 1) return null;
+  const before = body.children[point.index - 1], after = body.children[point.index + 1];
+  return {post:shownId, ...point, before:before && spotKey(before), after:after && spotKey(after)};
+}
+function readerParagraph(body, saved) {
+  if (saved.anchor == null) return null;
+  const blocks = body.children;
+  let match = null, score = -1;
+  for (let i=0; i<blocks.length; i++) {
+    if (spotKey(blocks[i]) !== saved.anchor) continue;
+    let rank = 0;
+    if (saved.before != null && blocks[i-1] && spotKey(blocks[i-1]) === saved.before) rank++;
+    if (saved.after != null && blocks[i+1] && spotKey(blocks[i+1]) === saved.after) rank++;
+    if (rank > score) { match = blocks[i]; score = rank; }
+    else if (rank === score) match = null;  // ambiguous, keep the original scroll position
+  }
+  return match;
+}
+function restoreReader(place, y) {
+  if (place && place.post === shownId && reading && reading.id === shownId &&
+      reading.body.isConnected && !vw && !history.state?.viewer) {
+    if (place.kind && Number.isFinite(place.ratio)) {
+      const link = [...app.querySelectorAll('.readon a[data-go]')].find(a =>
+        a.dataset.id === place.id && a.classList.contains(place.kind));
+      if (link) {
+        const rect = link.getBoundingClientRect();
+        const target = Math.max(bar.offsetHeight + 4, Math.min(innerHeight - rect.height - 4, place.ratio * innerHeight));
+        window.scrollTo(0, window.scrollY + rect.top - target);
+        link.focus({preventScroll:true});
+        return;
+      }
+    } else if (Number.isFinite(place.offset)) {
+      const block = readerParagraph(reading.body, place);
+      if (block) {
+        const rect = block.getBoundingClientRect();
+        window.scrollTo(0, window.scrollY + rect.top + rect.height * place.offset - bar.offsetHeight - 12);
+        return;
+      }
+    }
+  }
+  window.scrollTo(0, y);
+}
 function saveSpot(){
 clearTimeout(spotTimer);
 if(!reading || !reading.body.isConnected || shownId !== reading.id || document.querySelector('.sheet'))return;
@@ -446,7 +502,7 @@ saveSpot();
 const st = history.state ||{},d = replace ?(st.d || 0): !params().p ? 1 : st.d ? st.d + 1 : 0;
 if(!replace){
 const anchor = cardLink && !params().p ?{id: cardLink.dataset.id,ratio: cardLink.getBoundingClientRect().top / innerHeight}: null;
-history.replaceState({...st,y: window.scrollY,anchor},'');
+history.replaceState({...st,y: window.scrollY,anchor,place:params().p ? readerPlace(cardLink) : null},'');
 }
 history[replace ? 'replaceState' : 'pushState']({log: 1,inner: !replace || !!st.inner,d},'',url);
 route();if(!replace)window.scrollTo(0,0);
@@ -717,10 +773,10 @@ return p ? keepPost(p): fetchPost(id);
 }): fetchPost(id)).then((p)=>{
 if(!p || token !== session || keptPost(id)!== p)return;
 if(shownId !== id || vw || document.querySelector('.sheet')|| JSON.stringify(p)=== had)return;
-const y = window.scrollY,f = app.contains(document.activeElement),align = !!stopSection ||(!y && !back);
+const y = window.scrollY,place = readerPlace(document.activeElement),f = app.contains(document.activeElement),align = !!stopSection ||(!y && !back);
 drawPost(p);
 if(align && toSection())return;
-if(f)focusTitle();window.scrollTo(0,y);
+if(f)focusTitle();restoreReader(place,y);
 },(e)=>{
 if(!e || e.status !== 404)return;
 dropPost(id);posts = posts.filter((x)=> x.id !== id);
@@ -1087,7 +1143,7 @@ const back = returning;returning = false;
 const{p}= params();
 if(p){
 publishMeta(null);await postPage(p,back);
-if(back && shownId === p && Number.isFinite(history.state?.y))window.scrollTo(0,history.state.y);
+if(back && shownId === p && params().p === p && !vw && Number.isFinite(history.state?.y))restoreReader(history.state.place,history.state.y);
 return;
 }
 if(listErr && !loaded)return loadFail();

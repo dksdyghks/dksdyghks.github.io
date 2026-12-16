@@ -508,6 +508,7 @@ button { font: inherit; }
 .rows > li:last-child { border-bottom: 0; padding-bottom: 0; }
 .rows > li > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .rows .when { padding-top: 2px; }
+.pubs > .pub[id] { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--nav-h) + 6px); }
 .pubs > li { padding-block: 18px; }
 
 /* Education */

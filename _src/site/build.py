@@ -387,6 +387,28 @@ DOC_DESC = {'ko':'안요환 — ' + SHARE_DESC['ko'], 'en':'Yohan Ahn — ' + SH
 
 
 
+# Stable bilingual fragments remain independent of publication dates, order and external URLs.
+PAPER_REFS = {
+    '선거관리 주체의 독립성과 권한 통제에 관한 비교연구:': 'election-bodies',
+    '근우주 영역의 규범적 공백에 관한 일고찰': 'near-space',
+    '헌법적 관점에서 본 우주법상 전유화 금지 원칙과 우주사고 책임': 'outer-space',
+    '공범과 신분에 관한 규정의 개선방안 연구': 'accomplice-status',
+    '사이버안보 업무에 관한 헌법학적 연구': 'cybersecurity',
+    '우리 헌법상 선거제도와 선거관리 일반론': 'electoral-system',
+    '민간투자법의 입법론적 개선 필요성에 관한 연구': 'private-infrastructure',
+    '선거범죄 조사 관련 우리나라 헌법재판소의 해석과 일본 사례': 'election-investigations',
+    '위헌법률심판에서 재판의 전제성과 예외로서 심판의 필요성': 'constitutional-review',
+    '우리나라의 적극행정 법제에 관한 연구': 'active-administration',
+    '선거 관련 법제에 관한 헌법학적 연구': 'election-convictions',
+    '군형법상 상관모욕죄의 입법적 및 해석적 오류': 'military-insult',
+    '부동산 담보신탁에서 완전한 소유권의 이전 필요성에 관한 검토': 'collateral-trust',
+    '제5기 헌법재판소 결정에 대한 성향분석': 'assembly-association',
+    '헌법상 영장주의에 관한 일고찰': 'warrants',
+    '선거관리위원회 조사권에 관한 일고찰': 'electoral-powers',
+    '불법원인급여에 대한 반환 금지 규정의 개선방안 연구:': 'illegal-cause',
+    '우리나라 중대재해처벌 관련 법제의 개선방안 연구:': 'severe-accidents',
+}
+
 def view(lang):
     L, P = LABELS[lang], PERSON[lang]
     ko = lang == 'ko'
@@ -660,6 +682,7 @@ def view(lang):
     # journal articles, newest first
     items = []
     for (date, kt, ks, et, kj, kv, ej, ev, pages, ka, ea, fund) in reversed(PAPERS):
+        slug = PAPER_REFS.get(kt)
         doi = DOI.get(kt)
         href = f'https://doi.org/{doi}' if doi else DIRECT.get(kt, (None, None))[1]
         if ko:
@@ -687,7 +710,14 @@ def view(lang):
         part = ({'sole': '단독저자', 'first': '주저자', 'corr': '교신저자'} if ko else
                 {'sole': 'Sole author', 'first': 'First author', 'corr': 'Corresponding author'})[role]
         by = f'{jv}<span class="ab"><span class="au" title="{e(full)}"><span class="vh">{e(full)}, </span>{part}</span>{extra}</span>'
-        items.append(f'<li class="pub"><span class="when">{ym(*date)}</span><div>'
+        when = ym(*date)
+        ref = ''
+        if slug:
+            fragment = sid('paper-' + slug)
+            ref = f' id="{fragment}"'
+            label = '이 논문의 고유 주소' if ko else 'Permalink to this publication'
+            when = f'<a href="#{fragment}" title="{label}" aria-label="{when} · {label}">{when}</a>'
+        items.append(f'<li class="pub"{ref}><span class="when">{when}</span><div>'
                      f'<h3 class="ttl">{title}</h3>'
                      f'<p class="by">{by}</p>'
                      '</div></li>')

@@ -7,6 +7,7 @@ const entries=['03','06'].flatMap(m=>JSON.parse(read('../1502/kci/law/2026-'+m+'
 const tick=()=>new Promise(r=>setImmediate(r));
 for(const room of ['0608','1502']){
  const src=read('../'+room+'/app.js');
+ const papers=await import(new URL('../'+room+'/papers.js',import.meta.url));
  const slice=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
  function fixture(catalogue=data,files=[]){
    const elements={},slots=[],uploads=[],alerts=[],links=[],api={paperPdf:async()=>null};
@@ -16,7 +17,7 @@ for(const room of ['0608','1502']){
    const $=s=>elements[s]??=el();
    const ctx={Date:TestDate,api,el,$,liveFiles:()=>files,toast:s=>alerts.push(s),upload:(fs,original)=>{uploads.push(...fs);uploads.original=original},closeSheet(){},
      document:{querySelectorAll:()=>slots,body:{appendChild(){}}},
-     fetch:async()=>({ok:true,json:async()=>catalogue}),papers:{mainTitle:t=>t,norm:s=>s},unbidi:s=>s,
+     fetch:async()=>({ok:true,json:async()=>catalogue}),papers:{mainTitle:t=>t,norm:s=>s,catalogueDoi:papers.catalogueDoi},unbidi:s=>s,
      kci:{artiIdOf:Function('return '+read('../'+room+'/kci.js').split('export const artiIdOf = ')[1].split('\n')[0])()},
      esc:s=>s,safeHref:s=>s,stem:s=>s.split('.')[0],hasAuthor:s=>s.includes('_'),setTimeout:()=>0};
    const code=slice('const kciJn =','function kciRow(')+slice('const societySites =','function paperSources(')+slice('function savedKciId(','function paperRow(');
@@ -261,7 +262,7 @@ for(const room of ['0608','1502']){
      const x={id,j:'공법연구',p:'한국공법학회',t:'자료',nanet:'https://example.org/library',...row};
      const links={insertAdjacentHTML(where,text){this.innerHTML+=text}};
      const box={isConnected:true,classList:{add(){}},addEventListener(){}};
-     const probes=[],ctx={
+     const probes=[],ctx={papers,
        sheet(html){links.innerHTML=html.match(/class="cs-links">([\s\S]*?)<\/div>/)[1];return box},
        $:s=>s.includes('.cs-links')?links:{},wirePaperCases(){},matchingFile(){},shelfTitles(){},
        paperActions:()=>r=>{if(r.doi&&!x.doi){probes.push(r.doi);x.doi=r.doi}},
@@ -275,6 +276,10 @@ for(const room of ['0608','1502']){
      assert.match(links.innerHTML,/example\.org\/library/);
      return {x,probes,html:links.innerHTML};
    }
+   const labelled=await open({},{id,doi:'DOI: '+url+'?ref=detail#pdf'});
+   assert.deepEqual(labelled.probes,[doi]);
+   assert.ok(labelled.html.includes('href="'+url+'"'));
+   assert.doesNotMatch(labelled.html,/ref=detail/);
    const hit=await open();
    assert.deepEqual(hit.probes,[doi]);
    assert.ok(hit.html.includes('href="'+url+'"'));
@@ -290,6 +295,15 @@ for(const room of ['0608','1502']){
    }
  });
 
+ test(room+' initial full text lookup sends the identifier without external query parameters',async()=>{
+   const {paperActions,api}=fixture();
+   const calls=[];
+   api.paperPdf=async req=>{calls.push(req.doi);return null};
+   for(const doi of ['https://doi.org/10.1234/Case(1)?ref=demo#page','10.1234/a/../b']){
+     paperActions({isConnected:true},{...entries[0],doi});await tick();
+   }
+   assert.deepEqual(calls,['10.1234/Case(1)','']);
+ });
  test(room+' late DOI restarts the lookup, and an earlier miss cannot overwrite success',async()=>{
    const {paperActions,api,$,uploads,links}=fixture();let resolve;
    const pdf=new Blob(['%PDF-1.7 test']);
