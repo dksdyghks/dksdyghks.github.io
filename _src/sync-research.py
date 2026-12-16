@@ -32,7 +32,7 @@ def outputs(room):
         source = room_app(source)
         if room_app(app) != app:
             raise ValueError('Unexpected 1502 controls in 0608')
-    # Preserve room-specific catalogues and reader releases outside the notebook.
+    # Preserve room-specific catalogues outside the notebook.
     app = app.replace(section(app), stamp_imports(section(source), shared))
     files = {name:(SOURCE / name).read_text() for name in ('app.css','store.js','sw.js')}
     for name in ('evidence.js','evidence-backup.js'):
@@ -47,13 +47,20 @@ def outputs(room):
     for name in ('app.js','kci-view.js'):
         if name in files:
             files[name] = files[name].replace(old,version)
+    # The reader has a separate release ID. Stamp all its dependencies
+    # with the shared ID, including the mapped storage module.
+    files['reader.js'] = stamp_imports((SOURCE / 'reader.js').read_text(), shared)
+    reader_version = digest(files['reader.js'])
     html = html.replace(old, version)
+    html = re.sub(r'data-reader-v="[a-f0-9]{10}"', f'data-reader-v="{reader_version}"', html)
+    html = re.sub(r'href="reader.js\?v=[a-f0-9]{10}"', f'href="reader.js?v={reader_version}"', html)
     raw = re.search(r'<script type="importmap">(.*?)</script>', html)[1]
     imports = json.loads(raw)['imports']
     imports['./store.js?v='+shared] = ''
+    imports['./reader.js?v='+version] = ''
     for alias in imports:
         name = alias[2:].split('?')[0]
-        if name in ('store.js','evidence.js','evidence-backup.js'):
+        if name in ('reader.js','store.js','evidence.js','evidence-backup.js'):
             imports[alias] = './'+name+'?v='+digest(files[name])
     mapping = json.dumps({'imports':imports}, separators=(',',':'))
     html = html.replace(raw,mapping)

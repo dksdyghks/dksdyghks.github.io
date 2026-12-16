@@ -43,6 +43,74 @@ def check_rollback(editor):
     assert result == [False, False, "old", ["1", "2"], True], result
 
 
+def exercise_interruptions(page):
+    # Model a browser which exposes the pen only as a PointerEvent. Real
+    # synthetic events cannot own capture, so stub just the capture API.
+    page.evaluate("""() => {
+      const s=reader.scroller;
+      const held=window.held=new Set();
+      s.setPointerCapture=id=>held.add(id);
+      s.hasPointerCapture=id=>held.has(id);
+      s.releasePointerCapture=id=>held.delete(id);
+      window.palm=type=>document.dispatchEvent(Object.assign(new Event(type),{
+        touches:[],changedTouches:[{identifier:18,touchType:'direct'}]
+      }));
+      sample('pointerdown','pen',2);
+      sample('pointermove','pen',8);
+      sample('pointerdown','touch',3);
+      palm('touchcancel');
+      palm('touchend');
+    }""")
+    page.wait_for_timeout(350)  # Include both the lift fallback and the watchdog.
+    assert page.evaluate("reader.drag?.pointerType==='pen' && !reader.drag.lifted && changes.length===1")
+    page.evaluate("""() => {
+      sample('pointercancel','pen',8);
+      sample('pointerdown','pen',16);
+      sample('pointermove','pen',21);
+      sample('pointermove','pen',27);
+      held.delete(11);  // no pointerup, no lostpointercapture
+      sample('pointerdown','touch',4);
+    }""")
+    assert page.evaluate("reader.press?.pointerType==='touch' && !reader.drag && changes.length===2")
+    page.wait_for_function("reader.drag?.mode==='touchsel' && reader.lp?.shown")
+    page.evaluate("""() => {
+      const r=reader.scroller.getBoundingClientRect();
+      reader.scroller.dispatchEvent(new PointerEvent('pointermove',{
+        pointerId:7,pointerType:'touch',buttons:1,clientX:r.left+r.width/2,clientY:r.bottom-3
+      }));
+      window.startY=reader.scroller.scrollTop;
+    }""")
+    page.wait_for_function("reader.scroller.scrollTop>startY && reader.asRaf!=null",timeout=2200)
+    page.evaluate("""() => {
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.stopY=reader.scroller.scrollTop;
+    }""")
+    page.wait_for_timeout(90)
+    assert page.evaluate("reader.scroller.scrollTop===stopY && !reader.drag && !reader.lp.on && reader.asRaf==null")
+    page.evaluate("""() => {
+      sample('pointerdown','touch',4);
+    }""")
+    page.wait_for_function("reader.drag?.mode==='touchsel' && reader.lp?.shown")
+    page.evaluate("held.clear()")
+    size = page.viewport_size
+    width = size["height"] if size["height"] != size["width"] else size["width"] + 40
+    page.set_viewport_size({"width": width, "height": size["width"]})
+    page.wait_for_function("!reader.drag && !reader.fitPending && reader.lastW===reader.scroller.clientWidth")
+    assert page.evaluate("!reader.lp.on && reader.asRaf==null && changes.length===2")
+    expect(page.locator(".pg .textLayer span").first).to_contain_text("Constitutional")
+    page.evaluate("""() => {
+      sample('pointerdown','pen',28);
+      sample('pointermove','pen',32);
+      sample('pointerup','pen',37);
+    }""")
+    assert page.evaluate("!reader.drag && !reader.lp.on && reader.asRaf==null && changes.length===3")
+    assert "revie" in page.evaluate("changes.at(-1).at(-1).text")
+    print("Pen/palm, silent capture loss, edge scroll, background and rotation passed")
+
+
 def exercise_reader(page, base):
     # The room's own import map, PDF.js worker and text layer run on a
     # generated two-page PDF. Pointer events are synthetic, not an iPad.
@@ -111,6 +179,7 @@ def exercise_reader(page, base):
     assert mark["kind"] == "hl" and mark["p"] == 0 and "law" in mark["text"], mark
     assert page.evaluate("!reader.drag && !reader.lp.on && reader.asRaf==null")
     expect(page.locator(".mk.hl").first).to_be_visible()
+    exercise_interruptions(page)
     page.evaluate("""async () => {
       reader.destroy();
       await reader.doc.destroy();

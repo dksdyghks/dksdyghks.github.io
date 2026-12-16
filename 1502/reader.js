@@ -13,7 +13,7 @@ import * as bills from './bills.js?v=617055b587';
 import * as lawsMod from './laws.js?v=617055b587';
 import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js?v=617055b587';
 
-import * as memoStore from './store.js?v=46c24a0940';
+import * as memoStore from './store.js?v=617055b587';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
@@ -2758,6 +2758,11 @@ export class Reader {
       }
       if (!this.pages.length || !this.scale) return;
       const w = s.clientWidth;
+      // Rotation can drop capture and both terminal events. Give a queued
+      // pointercancel priority before releasing the old layout.
+      const d=this.drag;
+      if (w > 0 && w !== this.lastW && d?.hadCapture && !s.hasPointerCapture(d.pid))
+        this.deferCaptureLoss(d);
       if (w > 0 && (w !== this.lastW || this.fitPending)) { this.refreshFit(); return; }
       if (w && this.paneSize && s.clientHeight) this.paneSize.h = s.clientHeight;
       this.update();
@@ -2784,15 +2789,11 @@ export class Reader {
     s.addEventListener('pointermove', (e) => this.queueMove(e));
     s.addEventListener('pointerup', (e) => this.up(e));
     const lostCapture = e => {
-      const d=this.drag, hold=this.press, contact=d || hold;
+      const contact=this.drag || this.press;
       if (!contact || contact.pid!==e.pointerId || this.dead || this.earlierContact(e)) return;
       // Touch can lose implicit capture during the 120 ms between showing
       // the lens and selecting a word. Do not promote a released hold.
-      setTimeout(()=>{
-        if (this.dead || (d ? this.drag!==d : this.press!==hold) || s.hasPointerCapture?.(contact.pid)) return;
-        this.tapStart=null;
-        if (d) this.finishLift(d); else this.endPress();
-      },0);
+      this.deferCaptureLoss(contact);
     };
     s.addEventListener('lostpointercapture', lostCapture);
     // A removed implicit capture target (e.g. a recycled text span)
@@ -2945,8 +2946,15 @@ export class Reader {
     };
     const sameContact = (active, t) => t.identifier === active.touchId &&
       (!t.touchType || (t.touchType === 'stylus') === (active.pointerType === 'pen'));
-    const otherContact = (active, e) => active?.touchId != null && e.changedTouches?.length &&
-      !Array.from(e.changedTouches).some(t => sameContact(active, t));
+    const otherContact = (active, e) => {
+      if (!active || !e.changedTouches?.length) return false;
+      const changed = Array.from(e.changedTouches);
+      if (active.touchId != null) return !changed.some(t => sameContact(active, t));
+      // Some tablets expose the pen only as a PointerEvent. The last
+      // finger lifting or being cancelled is not a release of that pen.
+      return active.pointerType === 'pen' && changed.every(t => t.touchType === 'direct') &&
+        s.hasPointerCapture?.(active.pid) === true;
+    };
     this.onTouchGone = (e) => {
       if (this.dead || this.earlierContact(e)) return;
       // (two fingers whose page's words were laid again mid-gesture: their touchend reaches no listener of the scroller, and
@@ -3134,7 +3142,14 @@ export class Reader {
     this.cancelFoot();
     if (e.target.closest && e.target.closest('.rd-end')) return;
     if (e.button && e.button !== 0) return;
-    if (this.drag?.lifted) this.finishLift(this.drag);
+    const prior = this.drag;
+    // A primary finger alone cannot distinguish a palm from a missed
+    // pen lift. Require capture that we actually held and have since lost.
+    if (prior?.lifted || (prior?.pointerType === 'pen' && prior.hadCapture &&
+        e.pointerType === 'touch' && e.isPrimary && !this.scroller.hasPointerCapture(prior.pid))) {
+      this.tapStart = null;
+      this.finishLift(prior);
+    }
     if (this.drag?.pointerType === 'pen') {
       if (e.pointerType !== 'pen') {
         if (e.isPrimary && e.pointerType === 'touch' && (this.drag.touchId != null || this.drag.capturedStylus)) {
@@ -3233,6 +3248,13 @@ export class Reader {
     if (navigator.vibrate) navigator.vibrate(8);
     this.loupeFollow(lp.cx, lp.cy);
   }
+  deferCaptureLoss(contact) {
+    setTimeout(() => {
+      if (this.dead || (this.drag || this.press) !== contact || this.scroller.hasPointerCapture?.(contact.pid)) return;
+      this.tapStart = null;
+      if (this.drag) this.finishLift(contact); else this.endPress();
+    }, 0);
+  }
   // A lost release must not scroll through the rest of a paper or pin
   // the magnifier to it. A stationary finger is also legitimate: pause
   // only the visual feedback, never commit or discard the selected range
@@ -3240,6 +3262,7 @@ export class Reader {
   watchContact() {
     const d = this.drag;
     if (!d || d.pointerType==='mouse') return;
+    if (d.hadCapture == null) d.hadCapture = this.scroller.hasPointerCapture?.(d.pid) === true;
     d.inputAt = performance.now();
     if (d.quietTimer != null) return;
     const pause = () => {
