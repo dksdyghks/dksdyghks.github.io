@@ -523,7 +523,7 @@ def view(lang):
     br = lambda t: e(t).replace('\n', '<br class="br-d">').replace('\r', '<br class="br-w">')
     preamble = PREAMBLE if ko else PREAMBLE_EN  # the Constitution's preamble behind the name, in the page's language
     # (the hero's backdrop, a winter forest, is drawn on its own layer, .hero-bg, in style.css; the preamble is no longer drawn)
-    w(f'<header class="hero" id="{sid("intro")}"><div class="hero-bg" aria-hidden="true"></div><div class="hero-glow" aria-hidden="true"></div>'
+    w(f'<header class="hero" id="{sid("intro")}"><div class="hero-bg" aria-hidden="true"></div>'
       '<div class="hero-in">')
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
     w('<div class="hero-top">' + switch('on-dark') + '</div>')  # (the email is at the foot of the page)

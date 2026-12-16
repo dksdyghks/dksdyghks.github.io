@@ -135,21 +135,6 @@ button { font: inherit; }
   :root[data-theme="dark"] .preamble:not(.near) { opacity: .09; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .preamble:not(.near) { opacity: .09; } }
 }
-/* With a mouse: a soft light follows the pointer over the hero, and the preamble brightens around it (never by the name) */
-.hero-glow { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .4s;
-  background: radial-gradient(340px circle at var(--mx, 70%) var(--my, 30%), #7FA8FF2E, #7FA8FF0D 45%, transparent 70%); }
-.preamble.near { display: none; }
-.glow .preamble.near {
-  display: block; opacity: 0; transition: opacity .4s;
-  -webkit-mask-image: radial-gradient(170px circle at var(--px, -999px) var(--py, -999px), #000 0%, #0009 45%, transparent 75%),
-    linear-gradient(90deg, transparent 0, #000 38%), linear-gradient(180deg, #000 55%, transparent 100%);
-  -webkit-mask-composite: source-in, source-in;
-  mask-image: radial-gradient(170px circle at var(--px, -999px) var(--py, -999px), #000 0%, #0009 45%, transparent 75%),
-    linear-gradient(90deg, transparent 0, #000 38%), linear-gradient(180deg, #000 55%, transparent 100%);
-  mask-composite: intersect, intersect;
-}
-.glow .hero.lit .hero-glow { opacity: 1; }
-.glow .hero.lit .preamble.near { opacity: .42; }
 .hero-in { position: relative; z-index: 1; max-width: var(--wrap); margin: 0 auto; padding-left: var(--gutter-l); padding-right: var(--gutter-r); padding-block: 24px 64px; }
 .hero-top { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-bottom: 30px; }
 /* Email: a quiet glass pill opposite the language button; the address stays visible so it can be copied */
@@ -184,7 +169,7 @@ button { font: inherit; }
   font-family: "Yohan Sign KO", "Nanum Brush Script", var(--f-sans); font-weight: 400; letter-spacing: 0.01em;
   font-size: clamp(4.25rem, 8vw, 6.25rem); line-height: 0.9; padding-right: 8px; color: var(--on-hero); width: fit-content;
 }
-/* Gold-foil signature: the brush name is gold foil; the light slides across it with the mouse, a finger on the hero,
+/* Gold-foil signature: the brush name is gold foil; on mobile the light follows a finger on the hero,
    the phone's tilt (where the browser allows it) or the scroll */
 .view .name {
   background-image: linear-gradient(105deg, #8C682A 0%, #C59B52 12%, #EED39A 22%, #FFF5D8 28%, #E3C27D 34%, #A88137 46%,
@@ -194,7 +179,6 @@ button { font: inherit; }
   filter: drop-shadow(0 1px 0 #00000059) drop-shadow(0 0 1px #00000026);
   transition: background-position .35s cubic-bezier(.2, .7, .2, 1);
 }
-/* Snow on the photo (over the frozen lake): while a mouse rests on it, or for a few seconds after a tap */
 .id { position: relative; }
 /* The walking cat (type 윤서, or press and hold the launcher on a phone): it hops in, stops to make a heart with its
    arms (hearts float up, a little "냥!"), then walks to the launcher, curls up and sleeps; a tap wakes it for another heart */
@@ -708,7 +692,7 @@ button { font: inherit; }
   @page { margin: 16mm 14mm; }
   :root { --bg: #FFFFFF; --card: #FFFFFF; --ink: #000000; --ink-2: #222222; --muted: #444444; --faint: #555555; --rule: #CCCCCC; --chip: #FFFFFF; }
   body { background: #FFFFFF; font-size: 10.5pt; }
-  .skip, .nav, .toc-col, .lang-btn, .fabs, .inst-logo, .preamble, .hero-glow, .catwalk, .peek, .ext, .hero::after, .hero::before { display: none !important; }
+  .skip, .nav, .toc-col, .lang-btn, .fabs, .inst-logo, .preamble, .catwalk, .peek, .ext, .hero::after, .hero::before { display: none !important; }
   .reveal .rv, .reveal .rv * { opacity: 1 !important; transform: none !important; scale: 1 !important; } .reveal .rv::before, .reveal .h-wrap.rv .h::after { scale: 1 1 !important; }
   .hero-top { display: none; }
   .mail { padding: 0; background: none; box-shadow: none; color: #000000; font-size: 10pt; }
@@ -1696,7 +1680,6 @@ html { overflow-x: clip; }
   .foot .mail-foot { background-color:#ffffff08; box-shadow:inset 0 0 0 1px #ffffff29,0 6px 14px -7px #02081599; }
 }
 @media screen and (hover:hover) and (pointer:fine) {
-  .hero .photo:hover::after { box-shadow: inset 0 0 0 1px #f2d7a68c; }
   .nav-links a:not(.on):hover { background:linear-gradient(0deg,color-mix(in srgb,var(--ink) 6%,transparent),transparent); color:var(--mark); }
   :is([id$="papers"],[id$="projects"],[id$="talks"],[id$="awards"]) .rows > li:hover::after { opacity:1; }
   :is([id$="papers"],[id$="projects"],[id$="talks"],[id$="awards"]) .rows > li:hover :is(.ttl,.ext), .ttl-link:hover { color:var(--mark); }
@@ -1753,14 +1736,7 @@ html { overflow-x: clip; }
     }
     @keyframes shore-depth { from { translate:0 0; } to { translate:0 min(9%,52px); } }
   }
-  @media (hover:hover) and (pointer:fine) {
-    .hero-bg::before { transition:transform .45s ease-out; }
-    .hero.lit .hero-bg::before { transform:translate3d(var(--forest-x,0px),var(--forest-y,0px),0); }
-    .hero-glow { inset:0 auto auto 0; width:600px; height:600px; border-radius:50%;
-      background:radial-gradient(circle,#fff2cb1a, #c8e0ff0d 45%, transparent 70%); }
-  }
 }
-@media (prefers-reduced-motion:reduce) { .hero .hero-glow { display:none; } }
 
 /* 12.13, the owner (sample 7): in the dark, the drift at the foot dimmer and the drawing's ground fading out at its sides */
 :root[data-theme="dark"] .foot::after { opacity: .55; }

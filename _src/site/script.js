@@ -480,38 +480,6 @@
     })();
   }
 
-  // One geometry read for the light, the distant forest and the lettering.
-  if (!calm && window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) {
-    root.classList.add('glow');
-    document.querySelectorAll('.hero').forEach(function (h) {
-      var bg = h.querySelector('.hero-bg'), glow = h.querySelector('.hero-glow'), name = h.querySelector('.name');
-      var frame = 0, x, y;
-      function paint() {
-        frame = 0;
-        var r = h.getBoundingClientRect();
-        if (!r.width || !r.height) return;
-        var dx = x - r.left, dy = y - r.top;
-        var u = Math.max(0, Math.min(1, dx / r.width)), v = Math.max(0, Math.min(1, dy / r.height));
-        glow.style.transform = 'translate3d(' + (dx - 300) + 'px,' + (dy - 300) + 'px,0)';
-        bg.style.setProperty('--forest-x', (0.5 - u) * 12 + 'px');
-        bg.style.setProperty('--forest-y', (0.5 - v) * 8 + 'px');
-        name.style.setProperty('--sheen', (1 - u) * 100 + '%');
-        h.classList.add('lit');
-      }
-      function reset() {
-        cancelAnimationFrame(frame); frame = 0; h.classList.remove('lit');
-        name.style.removeProperty('--sheen');
-      }
-      h.addEventListener('pointermove', function (e) {
-        if (e.pointerType !== 'mouse') return;
-        x = e.clientX; y = e.clientY;
-        if (!frame) frame = requestAnimationFrame(paint);
-      }, { passive:true });
-      h.addEventListener('pointerleave', reset);
-      h.addEventListener('pointercancel', reset);
-    });
-  }
-
   // The cat in the tab icon: from 11 pm to 5 am it wears a night cap; while the visitor is on another tab it falls
   // asleep, and it wakes when they come back
   var tab = { icons: Array.prototype.slice.call(document.querySelectorAll('link[rel="icon"][data-sleep]')), waving: false };
@@ -577,7 +545,7 @@
 
   // Courses: no rule under the bottom row, however many columns the list has
 
-  // Gold-foil signature: the light on the name follows the mouse over the hero; on a phone, a finger on the hero,
+  // Gold-foil signature: on a phone the light follows a finger on the hero,
   // the tilt of the phone (where the browser reports it without asking) or the scroll
   (function () {
     var names = document.querySelectorAll('.view .name');
