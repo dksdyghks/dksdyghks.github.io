@@ -70,6 +70,6 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       assert.equal(entry,'./'+file+'?v='+digest(read(file)));
       assert.ok(html.includes('href="'+entry.slice(2)+'"'));
     }
-    assert.ok(html.includes('&modules='+digest(str)));
+    assert.ok(html.includes('&modules='+digest(html.match(/data-v="([a-f0-9]{10})"/)[1]+str)));
   });
 }

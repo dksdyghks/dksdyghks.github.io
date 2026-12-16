@@ -42,9 +42,9 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const app=html.match(/data-v="([^"]+)"/)[1], entry=html.match(/data-entry-v="([^"]+)"/)[1];
     const reader=digest(read('reader.js')), imports=JSON.parse(raw).imports;
     assert.equal(imports['./reader.js?v='+entry],'./reader.js?v='+reader);
-    assert.equal(imports['./store.js?v='+entry],'./store.js?v='+app);
+    assert.equal(imports['./store.js?v='+entry],'./store.js?v='+digest(read('store.js')));
     assert.ok(html.includes('app.css?v='+app));
-    assert.ok(html.includes('&modules='+digest(raw)));
+    assert.ok(html.includes('&modules='+digest(app+raw)));
     assert.match(read('reader.js').toString(),/changeReadingMemo/);
   });
 }

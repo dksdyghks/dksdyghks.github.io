@@ -4031,9 +4031,25 @@ export class Reader {
 
   key(e) {
     if (!this.root.isConnected || this.memoDialog?.open || document.querySelector('.sheet-wrap')) return;
-    if (e.key==='Escape' && this.peer?.noteView && (this.peer.root.contains(e.target) || !this.noteView)) {this.peer.hideNote(true);return;}
-    if (e.key==='Escape' && !this.$('.rd-note').hidden) {this.hideNote(true);return;}
-    if (e.key==='Escape' && this.endCompare) {this.endCompare();return;}
+    // Only the primary reader registers a document key handler. Route
+    // shortcuts by the focused pane, including on a hardware iPad keyboard.
+    const peer=this.peer, ref=peer?.root.contains(e.target);
+    const field=e.target?.closest?.('input,textarea,select,[contenteditable=true]');
+    if (peer && (e.isComposing || e.defaultPrevented || field)) return;
+    if (e.key==='Escape') {
+      const side=ref ? peer : this;
+      if (side.noteView || !side.$('.rd-note').hidden) {side.hideNote(true);return;}
+      if (peer && (peer.noteView || this.noteView)) return;
+      if (this.endCompare) {this.endCompare();return;}
+    }
+    if (ref) {
+      if (e.target.closest('.rd-note') || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (!['=','+','-','0'].includes(e.key)) return;
+      e.preventDefault();
+      if (e.key==='0') peer.setZoom(1);
+      else peer.zoomBy(e.key==='-' ? 1/1.15 : 1.15);
+      return;
+    }
     if (e.target?.closest?.('select,.rd-compare,.rd-note')) return;
     const inField = e.target && e.target.closest && e.target.closest('input, textarea');
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); this.action('search'); return; }
