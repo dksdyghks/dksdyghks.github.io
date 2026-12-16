@@ -38,6 +38,18 @@ export function matchRows(index,issue,stage,query) {
     && (stage==='' || String(row.stage)===stage) && terms.every(term=>hay.includes(term))).map(x=>x.row);
 }
 
+// Only public citation text crosses the clipboard boundary.
+export function reviewedCitations(rows) {
+  const unique=new Map();
+  for (const row of rows) {
+    if (row.stage!==1 || typeof row.cite!=='string') continue;
+    const cite=clean(row.cite);
+    if (!cite || (row.file && cite.includes(row.file))) continue;
+    if (!unique.has(cite)) unique.set(cite,cite);
+  }
+  return [...unique.values()];
+}
+
 let lastIssue='';
 function link(row) {
   const url=sourceURL(row.url);
@@ -183,7 +195,7 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
       `<div class="ev-filter"><select name="issue" aria-label="쟁점 선택">${option('','전체 쟁점')+topics.map(x=>option(x)).join('')}</select>
       <select name="stage" aria-label="검토 상태">${option('','전체 상태')+stages.map((s,i)=>option(i,s)).join('')}</select>
       <input type="search" name="query" aria-label="근거 검색" placeholder="판례번호·조문·논문·개인 메모 검색" autocomplete="off"></div>
-      <div class="ev-summary"><span role="status"></span><button type="button" data-ev="undo" hidden>삭제 취소</button></div>
+      <div class="ev-summary"><span role="status"></span><button type="button" data-ev="batch" disabled>확인 출처 복사</button><button type="button" data-ev="undo" hidden>삭제 취소</button></div>
       ${message}<div class="ev-results"></div>
       <small>${privateNotice}</small>`;
     field('query').value=query;
@@ -195,6 +207,7 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
   function filter() {
     clearTimeout(timer);
     if (editing) return;
+    status('');
     issue=field('issue').value;
     stage=field('stage').value;
     query=field('query').value;
@@ -206,6 +219,10 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
     let ready=0;
     for (const row of found) if (row.stage===1) ready++;
     $('.ev-summary span').textContent=found.length+'건 중 '+ready+'건 확인 완료';
+    const batch=$('[data-ev=batch]');
+    const count=issue && ready ? reviewedCitations(found).length : 0;
+    batch.disabled=!count;
+    batch.textContent=issue ? '확인 출처 '+count+'건 복사' : '쟁점 선택 후 일괄 복사';
     $('.ev-results').replaceChildren();
     appendRows(0);
   }
@@ -241,6 +258,35 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
     if (editing) return;
     const row=found[Number(b.closest('article')?.dataset.row)];
     run(async()=>{
+      if (action==='batch') {
+        // Re-read after IME input and a possible review in a different tab.
+        clearTimeout(timer);
+        const scope=()=>['issue','stage','query'].map(k=>field(k).value);
+        const args=scope();
+        if (!args[0]) return status('먼저 쟁점을 선택하세요.',true);
+        const prior=reviewedCitations(matchRows(index,...args));
+        const fresh=indexRows(await store.evidenceRows(room));
+        if (!live() || !dialog.isConnected) return;
+        if (args.some((v,i)=>scope()[i]!==v)) return status('조건이 바뀌었습니다. 다시 눌러 주세요.',true);
+        index=fresh;
+        const next=reviewedCitations(matchRows(fresh,...args));
+        if (JSON.stringify(prior)!==JSON.stringify(next)) {
+          list();
+          return status('확인 출처가 변경되어 목록을 갱신했습니다. 검토 후 다시 눌러 주세요.',true);
+        }
+        if (!next.length) { filter(); return status('복사할 확인 완료 출처가 없습니다.',true); }
+        try {
+          await navigator.clipboard.writeText(next.join('\n'));
+          status('확인 완료 출처 '+next.length+'건을 복사했습니다. 중복과 개인 메모는 제외했습니다.');
+        } catch {
+          status('복사하지 못했습니다. 클립보드 권한을 확인하거나 아래 출처를 선택해 복사하세요.',true);
+          const area=document.createElement('textarea');
+          area.readOnly=true;area.value=next.join('\n');
+          area.setAttribute('aria-label','확인 완료 출처 '+next.length+'건');
+          area.style.width='100%';$('.ev-status').append(area);area.select();
+        }
+        return;
+      }
       if (action==='copy') {
         try {
           await navigator.clipboard.writeText(row.cite);
