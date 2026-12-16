@@ -68,12 +68,14 @@ def outputs(room):
         files[name] = stamp_imports(js,shared)
         html = re.sub(r'href="'+re.escape(name)+r'\?v=[a-f0-9]{10}"', 'href="'+name+'?v='+digest(files[name])+'"', html)
     reader_version = digest(files['reader.js'])
+    files['api.js'] = stamp_imports((SOURCE / 'api.js').read_text(), shared)
     files['pfind.js'] = stamp_imports((SOURCE / 'pfind.js').read_text(), shared)
     html = html.replace(old, version)
     html = re.sub(r'data-reader-v="[a-f0-9]{10}"', f'data-reader-v="{reader_version}"', html)
     html = re.sub(r'href="reader.js\?v=[a-f0-9]{10}"', f'href="reader.js?v={reader_version}"', html)
     raw = re.search(r'<script type="importmap">(.*?)</script>', html)[1]
     imports = json.loads(raw)['imports']
+    imports['./api.js?v='+shared] = './api.js?v='+digest(files['api.js'])
     imports['./store.js?v='+shared] = ''
     imports['./reader.js?v='+version] = ''
     for alias in imports:

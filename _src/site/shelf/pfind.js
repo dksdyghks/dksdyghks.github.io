@@ -616,6 +616,12 @@ let kciNoAuthor = false;
 const REFUSED = new Set(['no_key', 'kci_refused', 'scienceon', 'scienceon_token', 'auth', 'no_server', 'no_term', 'bad_service']);
 export const refused = (e) => !!e && REFUSED.has(e.code);
 
+function canRestart(s) {
+  if (!refused(s.err) || s.err?.code === 'kci_refused') return true;
+  if (s.base === 'so' && ['scienceon', 'scienceon_token', 'no_key'].includes(s.err?.code)) return !api.sourceDown('scienceon');
+  return s.base === 'kci' && s.err?.code === 'no_key' && !api.sourceDown('kci');
+}
+
 /* ---------- a question: its sources and the papers they gave ---------- */
 class Feed {
   constructor(q, kind) {
@@ -800,7 +806,7 @@ class View {
     this.add('kci:by:' + this.by + ':' + w, 'kci', { sort: this.by, author: w, topic });
     this.add('so:by:' + this.by + ':' + w, 'so', { sort: this.by, field: 'AU', term: w, topic });
     this.addedAt = Date.now();
-    for (const s of this.srcs) { if (s.state === 'err' && (!refused(s.err) || s.err?.code==='kci_refused' || (s.base==='kci' && s.err?.code==='no_key' && !api.sourceDown('kci')))) s.state = 'idle'; if (s.state === 'idle') this.f.pull(s); }   // (one that failed on the way, asked again)
+    for (const s of this.srcs) { if (s.state === 'err' && canRestart(s)) s.state = 'idle'; if (s.state === 'idle') this.f.pull(s); }   // (one that failed on the way, asked again)
   }
   // nothing found holds every word, and the first or last word could be a name: is it someone's? The KCI index on this device
   // is asked first (its authors are in it: no server asked); then 국회도서관 for that author's papers on the rest — its answer
@@ -920,7 +926,7 @@ class View {
   start() {
     this.f.cur = this;
     for (const s of this.srcs) {
-      if (s.state === 'err' && (!refused(s.err) || s.err?.code==='kci_refused' || (s.base==='kci' && s.err?.code==='no_key' && !api.sourceDown('kci')))) s.state = 'idle';
+      if (s.state === 'err' && canRestart(s)) s.state = 'idle';
       if (s.state === 'idle') this.f.pull(s);
     }
     this.person();

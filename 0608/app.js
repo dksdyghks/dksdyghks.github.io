@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=dc59c9b759';
 import * as api from './api.js?v=dc59c9b759';
-import * as store from './store.js?v=3c1353153c';
+import * as store from './store.js?v=8c619856a4';
 import * as pdfkit from './pdfkit.js?v=dc59c9b759';
 import * as A from './analyze.js?v=dc59c9b759';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=3c1353153c';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=8c619856a4';
 import * as naming from './naming.js?v=dc59c9b759';
 import * as cases from './cases.js?v=dc59c9b759';
 import * as laws from './laws.js?v=dc59c9b759';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=3c1353153c';
-import * as pfind from './pfind.js?v=3c1353153c';
+import * as kciq from './kciq.js?v=8c619856a4';
+import * as pfind from './pfind.js?v=8c619856a4';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
 import * as write from './write.js?v=dc59c9b759';
@@ -8314,6 +8314,33 @@ function diagHtml(d, keptAt) {
     + (d.acrc && d.acrc.want ? `<p class="kv-note">행정심판 재결례 ${d.acrc.want}개월 가운데 ${Math.min(d.acrc.months || 0, d.acrc.want)}개월을 모았습니다</p>` : '')
     + (keptAt ? `<p class="kv-note">지금은 새 결과를 받지 못해 ${esc(keptAt)}에 받은 결과를 보여 드립니다</p>` : '');
 }
+async function checkScienceOn(button, note) {
+  button.disabled = true;
+  note.textContent = '‘헌법’으로 논문을 검색하고 있습니다…';
+  try {
+    const data = await api.scienceon('search', { q: '헌법', field: 'BI', page: '1', rows: '1' }, { check: true });
+    note.textContent = '검색 성공 · ' + String(data.rows.find(r => r.Title).Title).slice(0, 90);
+  } catch (e) {
+    const code = e.srcCode;
+    const reason = {
+      CONFIG: '서버에 저장된 인증 정보 형식을 확인하세요.',
+      NETWORK: '서버에서 ScienceON에 연결하지 못했습니다.',
+      FORMAT: 'ScienceON 응답을 읽지 못했습니다.',
+      E4006: '인증 요청을 확인할 수 없습니다. 신청 정보와 허용 IP를 확인하세요.',
+      E4103: '접속 토큰이 유효하지 않습니다.',
+      E4104: 'API 이용 승인 상태를 확인하세요.',
+      E4105: 'Client ID를 확인하세요.',
+      E4106: '갱신 토큰이 유효하지 않습니다.',
+      E4107: '신청한 MAC 주소를 확인하세요.',
+      HTTP_429: '호출 한도에 도달했습니다. 잠시 후 다시 시도하세요.'
+    }[code];
+    note.textContent = reason ? reason + ' (' + code + ')' :
+      e.code === 'no_key' ? '서버에 ScienceON 인증 정보가 없습니다.' :
+      e.code === 'no_sample' ? '응답은 받았지만 논문을 확인하지 못했습니다.' :
+      e.code === 'scienceon_token' ? 'ScienceON 토큰을 받지 못했습니다.' :
+      e.code === 'offline' ? '인터넷 연결을 확인하세요.' : 'ScienceON 검색에 실패했습니다. 잠시 후 다시 시도하세요.';
+  } finally { button.disabled = false; }
+}
 async function diagSection(body) {
   try { const d = await diagLast(true); if (body.isConnected) body.innerHTML = diagHtml(d); }
   catch (e) {
@@ -8379,7 +8406,7 @@ async function settings() {
       ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(markName(g))}" placeholder="${esc(MARK_DEF[g])}" maxlength="12" enterkeyhint="done"></label>`).join('')}</section>
     <section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><p class="sheet-p small">Safari나 파일 앱의 공유 버튼에서 바로 책장에 넣습니다. 키를 한 번 만들어 단축어에 넣어 두면 됩니다.</p><button class="btn share-key">공유 키 만들기</button></section>
     <section><h3>백업</h3><p class="sheet-p small">표시와 폴더 정리는 날마다, 처음 바뀌기 전 상태가 서버에 60일 동안 남습니다. 표시를 잘못 지웠다면 그 논문의 ⋯ 메뉴에서 <b>예전 표시 되살리기</b>를 고르세요.</p><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
-    <section class="dg"><h3>점검 결과 <small>바깥 자료에 닿는지 · 최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div></section>
+    <section class="dg"><h3>점검 결과 <small>바깥 자료에 닿는지 · 최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div><button class="btn ghost so-check" type="button">ScienceON 검색 점검</button><p class="kv-note so-result" role="status"></p></section>
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
     <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
   $('.share-key', box).onclick = () => shareKeySheet();
@@ -8397,6 +8424,8 @@ async function settings() {
   };
   const ig = $('.install-go', box); if (ig) ig.onclick = () => installApp();
   diagSection($('.dg-body', box));
+  const checkSo = $('.so-check', box);
+  checkSo.onclick = () => checkScienceOn(checkSo, $('.so-result', box));
   $('.export-marks', box).onclick = () => { closeSheet(); exportAllMarks(); };
   $('.import-marks', box).onclick = () => $('.import-in', box).click();
   $('.import-in', box).onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) { closeSheet(); importMarks(f); } };

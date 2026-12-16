@@ -619,49 +619,118 @@ async function nanetApi(env, ctx, op, url) {
 // are kept in R2. Answers come as XML and are handed on as JSON: { total, rows: [{ CN, Title, Author, JournalName, … }] }.
 const SO = 'https://apigateway.kisti.re.kr';
 const SO_IV = 'jvHJ1EFA0IXBrxxz';   // given by the gateway's own sample code; the same for every user
-const soReady = (env) => env.SCIENCEON_CLIENT_ID && env.SCIENCEON_KEY && env.SCIENCEON_MAC;
-async function soAccounts(env) {
-  const kst = new Date(Date.now() + 9 * 3600e3).toISOString().replace(/\D/g, '').slice(0, 14);   // YYYYMMDDHHmmss, Korean time
-  const plain = JSON.stringify({ mac_address: env.SCIENCEON_MAC, datetime: kst });
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.SCIENCEON_KEY), { name: 'AES-CBC' }, false, ['encrypt']);
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-CBC', iv: new TextEncoder().encode(SO_IV) }, key, new TextEncoder().encode(plain)));
-  let bin = ''; for (const b of ct) bin += String.fromCharCode(b);
-  const b64 = btoa(bin);
-  return [b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), b64];   // as the gateway's sample sends it, and as its guide shows it
+const soReady = env => [env.SCIENCEON_CLIENT_ID, env.SCIENCEON_KEY, env.SCIENCEON_MAC].every(v => v?.trim());
+const SO_CACHE = 'auth/scienceon.json';
+function soFailure(stage, code, status = 502) {
+  return Object.assign(new Error(stage === 'token' ? 'scienceon_token' : 'scienceon'), { stage, code, status });
 }
-const soTime = (s) => { const t = Date.parse(String(s || '').replace(' ', 'T') + '+09:00'); return Number.isFinite(t) ? t : 0; };
-async function soToken(env, fresh) {
-  const kept = await env.BUCKET.get('auth/scienceon.json').then((o) => (o ? o.json() : null)).catch(() => null);
-  if (!fresh && kept && kept.access && kept.accessUntil - Date.now() > 5 * 60e3) return kept.access;
-  const ask = async (q) => {
-    const r = await fetch(`${SO}/tokenrequest.do?${new URLSearchParams({ ...q, client_id: env.SCIENCEON_CLIENT_ID })}`, { signal: AbortSignal.timeout(15000) });
-    const d = await r.json().catch(() => null);
-    return d && d.access_token ? d : null;
+function soConfig(env) {
+  const id = env.SCIENCEON_CLIENT_ID.trim(), key = env.SCIENCEON_KEY.trim();
+  const mac = env.SCIENCEON_MAC.trim().toUpperCase().replace(/:/g, '-');
+  if (!/^[\da-f]{64}$/i.test(id) || new TextEncoder().encode(key).length !== 32 || !/^[\dA-F]{2}(-[\dA-F]{2}){5}$/.test(mac))
+    throw soFailure('token', 'CONFIG');
+  return { id, key, mac };
+}
+async function soAccounts(config) {
+  const datetime = new Date(Date.now() + 9 * 3600e3).toISOString().replace(/\D/g, '').slice(0, 14);
+  const bytes = s => new TextEncoder().encode(s);
+  const plain = JSON.stringify({ datetime, mac_address: config.mac });
+  const key = await crypto.subtle.importKey('raw', bytes(config.key), 'AES-CBC', false, ['encrypt']);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-CBC', iv: bytes(SO_IV) }, key, bytes(plain));
+  // URL-safe Base64 retains padding. URLSearchParams encodes it exactly once.
+  return btoa(String.fromCharCode(...new Uint8Array(ct))).replace(/\+/g, '-').replace(/\//g, '_');
+}
+function soTime(value) {
+  let s = String(value || '').trim().replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3T$4:$5:$6').replace(' ', 'T');
+  if (!s) return 0;
+  return Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(s) ? s : s + '+09:00') || 0;
+}
+// Only a bounded service code may leave the Worker. The gateway echoes request parameters.
+async function soRequest(stage, params) {
+  const path = stage === 'token' ? 'tokenrequest' : 'openapicall';
+  let r, text;
+  try {
+    r = await fetch(SO + '/' + path + '.do?' + new URLSearchParams(params), {
+      signal: AbortSignal.timeout(stage === 'token' ? 15000 : 20000), redirect: 'error', cache: 'no-store'
+    });
+    text = (await r.text()).trim();
+  } catch {
+    throw soFailure(stage, 'NETWORK', 504);
+  }
+  let data;
+  if (text.startsWith('{')) { try { data = JSON.parse(text); } catch { /* malformed reply */ } }
+  const code = data?.errorCode || /<errorCode>\s*(?:<!\[CDATA\[)?(E\d{4})\b/i.exec(text)?.[1];
+  if (r.status === 429 || r.status >= 500) throw soFailure(stage, 'HTTP_' + r.status);
+  if (/^E\d{4}$/.test(code)) throw soFailure(stage, code);
+  if (!r.ok) throw soFailure(stage, 'HTTP_' + r.status);
+  if (stage === 'token') {
+    if (typeof data?.access_token !== 'string' || !data.access_token.trim()) throw soFailure(stage, 'FORMAT');
+    return data;
+  }
+  if (data) throw soFailure(stage, 'FORMAT');
+  return soParse(text);
+}
+async function soToken(env, config, rejected) {
+  const scope = await sha256hex(JSON.stringify(config));
+  const saved = await getJ(env, SO_CACHE);
+  const kept = saved?.scope === scope ? saved : null;
+  if (kept?.access && kept.access !== rejected && kept.accessUntil > Date.now() + 5 * 60e3) return kept.access;
+  const client_id = config.id;
+  let d, refreshed = false;
+  if (kept?.refresh && kept.refreshUntil > Date.now() + 60e3) {
+    try {
+      d = await soRequest('token', { client_id, refreshToken: kept.refresh });
+      refreshed = true;
+    } catch (e) {
+      if (!['E4106', 'E4103', 'E4002', 'HTTP_401', 'HTTP_400'].includes(e.code)) throw e;
+    }
+  }
+  if (!d) d = await soRequest('token', { client_id, accounts: await soAccounts(config) });
+  const keep = {
+    scope, access: d.access_token, accessUntil: soTime(d.access_token_expire) || Date.now() + 110 * 60e3,
+    refresh: d.refresh_token || (refreshed ? kept.refresh : null),
+    refreshUntil: soTime(d.refresh_token_expire) || (refreshed ? kept.refreshUntil : 0)
   };
-  let d = kept && kept.refresh && kept.refreshUntil - Date.now() > 60e3 ? await ask({ refresh_token: kept.refresh }) : null;
-  if (!d) { const [safe, plain] = await soAccounts(env); d = await ask({ accounts: safe }) || await ask({ accounts: plain }); }
-  if (!d) throw Object.assign(new Error('scienceon_token'), { status: 502 });
-  const keep = { access: d.access_token, accessUntil: soTime(d.access_token_expire) || Date.now() + 110 * 60e3, refresh: d.refresh_token || (kept && kept.refresh), refreshUntil: soTime(d.refresh_token_expire) || (kept && kept.refreshUntil) || 0 };
-  await env.BUCKET.put('auth/scienceon.json', JSON.stringify(keep), { httpMetadata: { contentType: 'application/json' } });
+  await putJ(env, SO_CACHE, keep);
   return keep.access;
 }
 const xmlText = (s) => String(s || '').replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, '$1').replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d))
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/\r/g, '').trim();
 function soParse(xml) {
-  const status = (/<statusCode>\s*(\d+)\s*<\/statusCode>/.exec(xml) || [])[1] || '';
-  const code = (/<errorCode>\s*([^<]+)<\/errorCode>/.exec(xml) || [])[1] || '';
+  const summary = /<resultSummary\b[^>]*>([\s\S]*?)<\/resultSummary>/i.exec(xml)?.[1] || xml;
+  const status = /<statusCode>\s*(\d{3})\s*<\/statusCode>/i.exec(summary)?.[1];
+  if (status && status !== '200') throw soFailure('search', 'HTTP_' + status);
+  const count = /<TotalCount>\s*(\d+)\s*<\/TotalCount>/i.exec(summary)?.[1];
+  const list = /<recordList\b[^>]*>([\s\S]*?)<\/recordList>/i.exec(xml)?.[1];
+  if (/<!doctype html|<html\b/i.test(xml) || (count == null && list == null)) throw soFailure('search', 'FORMAT');
   const rows = [];
-  for (const m of xml.matchAll(/<record\b[^>]*>([\s\S]*?)<\/record>/g)) {
+  for (const m of (list || '').matchAll(/<record\b[^>]*>([\s\S]*?)<\/record>/gi)) {
     const row = {};
-    for (const it of m[1].matchAll(/<item\s+metaCode="([A-Za-z0-9_]+)"[^>]*>([\s\S]*?)<\/item>/g)) row[it[1]] = xmlText(it[2]);
-    rows.push(row);
+    for (const it of m[1].matchAll(/<item\b[^>]*?\bmetaCode\s*=\s*["']([A-Za-z0-9_]+)["'][^>]*?(?:\/>|>([\s\S]*?)<\/item>)/gi)) {
+      if (it[1] !== '__proto__') row[it[1]] = xmlText((it[2] || '').trim());
+    }
+    if (row.CN || row.Title) rows.push(row);
   }
-  return { status, code, total: Number((/<TotalCount>\s*(\d+)\s*<\/TotalCount>/i.exec(xml) || [])[1]) || 0, rows };
+  if (!rows.length && count !== '0') throw soFailure('search', 'FORMAT');
+  return { total: Number(count) || rows.length, rows };
+}
+async function soQuery(env, q) {
+  const config = soConfig(env);
+  let rejected;
+  for (;;) {
+    const token = await soToken(env, config, rejected);
+    try {
+      return await soRequest('search', { client_id: config.id, token, version: '1.0', target: 'ARTI', ...q });
+    } catch (e) {
+      if (rejected || !['HTTP_401', 'E4103'].includes(e.code)) throw e;
+      rejected = token;
+    }
+  }
 }
 const SO_FIELDS = new Set(['BI', 'TI', 'AU', 'AB', 'KW', 'PB', 'SN', 'BN', 'PY', 'CN', 'DI']);
 async function scienceonApi(env, op, url) {
   if (!soReady(env)) return err('no_key', 503);
-  const q = { version: '1.0', target: 'ARTI' };
+  const q = {};
   if (op === 'search') {
     const field = SO_FIELDS.has(url.searchParams.get('field')) ? url.searchParams.get('field') : 'BI';
     const term = (url.searchParams.get('q') || '').trim().slice(0, 200);
@@ -673,15 +742,12 @@ async function scienceonApi(env, op, url) {
     if (!/^[A-Z]{4}\d{8,20}$/.test(cn)) return err('no_id', 400);
     Object.assign(q, { action: 'browse', cn });
   } else return err('bad_service', 400);
-  for (let round = 0; round < 2; round++) {
-    const token = await soToken(env, round > 0);
-    const r = await fetch(`${SO}/openapicall.do?${new URLSearchParams({ client_id: env.SCIENCEON_CLIENT_ID, token, ...q })}`, { signal: AbortSignal.timeout(20000) });
-    const d = soParse(await r.text());
-    if (d.status === '401' && round === 0) continue;   // the token ran out early: a new one, once
-    if (d.status && d.status !== '200') return json({ error: 'scienceon', status: d.status, code: d.code }, 502);
-    return json({ total: d.total, rows: d.rows });
+  try {
+    return json(await soQuery(env, q));
+  } catch (e) {
+    if (e.stage) return json({ error: e.message, code: e.code, stage: e.stage }, e.status);
+    return err('scienceon', 502);
   }
-  return err('scienceon_token', 502);
 }
 
 // A paper's openly-posted PDF, found through open-access indexes and fetched here so the app can put it straight on the
@@ -876,12 +942,24 @@ async function diagRun(env, cf, from, now = Date.now()) {
   const kciKey = kciKeyOf(env);
   tries.push(['kcisearch', kciKey && `https://open.kci.go.kr/po/openapi/openApiSearch.kci?${new URLSearchParams({ apiCode: 'articleSearch', key: kciKey, title: '관습헌법', displayCount: '2' })}`, { 'user-agent': UA }]);
   tries.push(['moleg', dataKey(env, ['1170000']) && `https://apis.data.go.kr/1170000/law/lawSearchList.do?${new URLSearchParams({ serviceKey: dataKey(env, ['1170000']), target: 'law', query: '공직선거법', numOfRows: '1', pageNo: '1' })}`]);
-  // ScienceON's token answer itself (what the gateway says when it gives no token), and the shape of what was pasted (never the
-  // values: lengths, and the MAC address's pattern with each letter or digit shown as one sign)
-  const mask = (v) => String(v || '').replace(/[0-9A-Za-z]/g, (c) => (/[0-9A-F]/.test(c) ? 'H' : /[a-f]/.test(c) ? 'h' : 'x'));
-  out.keys.SCIENCEON = soReady(env) ? { idLen: env.SCIENCEON_CLIENT_ID.length, idTrim: env.SCIENCEON_CLIENT_ID.trim().length, keyLen: env.SCIENCEON_KEY.length, keyTrim: env.SCIENCEON_KEY.trim().length, mac: mask(env.SCIENCEON_MAC) } : null;
-  tries.push(['scienceontoken', soReady(env) && (async () => { const [safe] = await soAccounts(env); return fetch(`${SO}/tokenrequest.do?${new URLSearchParams({ accounts: safe, client_id: env.SCIENCEON_CLIENT_ID })}`, { signal: AbortSignal.timeout(15000) }); })]);
-  tries.push(['scienceon', soReady(env) && (async () => { const t = await soToken(env); return fetch(`${SO}/openapicall.do?${new URLSearchParams({ client_id: env.SCIENCEON_CLIENT_ID, token: t, version: '1.0', action: 'search', target: 'ARTI', searchQuery: JSON.stringify({ BI: '관습헌법' }), rowCount: '1' })}`, { signal: AbortSignal.timeout(15000) }); })]);
+  // Exercise the same search and cached credentials as the reader. Never save a raw token reply.
+  const checkScience = async () => {
+    const results = out.results;
+    if (!soReady(env)) {
+      results.scienceontoken = results.scienceon = { status: 'no key' };
+      return;
+    }
+    try {
+      const d = await soQuery(env, { action: 'search', searchQuery: JSON.stringify({ BI: '관습헌법' }), curPage: '1', rowCount: '1' });
+      results.scienceontoken = { status: 200 };
+      results.scienceon = { status: 200, total: d.total };
+    } catch (e) {
+      const failure = { status: e.stage ? e.status : 502, error: e.stage ? e.code : 'UNAVAILABLE' };
+      results.scienceontoken = e.stage === 'search' ? { status: 200 } : failure;
+      results.scienceon = failure;
+    }
+  };
+  const science = checkScience();
   await Promise.all(tries.map(async ([k, u, headers]) => {
     if (!u) { out.results[k] = { status: 'no key' }; return; }
     try {
@@ -893,6 +971,7 @@ async function diagRun(env, cf, from, now = Date.now()) {
       out.results[k] = { status: r.status, head: t };
     } catch (e) { out.results[k] = { error: String((e && e.message) || e).slice(0, 200) }; }
   }));
+  await science;
   // the cron's check (made elsewhere) does not take the place of a fresh one made from Korea
   const last = from === 'cron' ? await getJ(env, 'diag/last.json') : null;
   if (!(last && last.country === 'KR' && now - last.at < 86400e3)) await env.BUCKET.put('diag/last.json', JSON.stringify(out), { httpMetadata: { contentType: 'application/json' } });

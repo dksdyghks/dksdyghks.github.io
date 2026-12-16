@@ -119,16 +119,20 @@ export const nanet = (op, params) => call('/nanet/' + op + '?' + new URLSearchPa
 // once one says so it is not asked again in this session (its reloads included) for a few hours, and then asked again, so a
 // key set meanwhile is found without anything to do. Nothing about keys is ever shown: such a source is simply left out.
 const DOWN_KEY = 'shelf:down';
-const DOWN_FOR = { no_key: 3 * 3600e3, kci_refused: 3 * 3600e3, scienceon_token: 3 * 3600e3, scienceon: 30 * 60e3 };
+const DOWN_FOR = { no_key: 3 * 3600e3, kci_refused: 3 * 3600e3, scienceon_token: 60e3, scienceon: 60e3 };
 let down = null;
 const downMap = () => { if (!down) { try { down = JSON.parse(sessionStorage.getItem(DOWN_KEY) || '{}') || {}; } catch (e) { down = {}; } } return down; };
-export const sourceDown = (name) => (downMap()[name] || 0) > Date.now();
+export const sourceDown = (name) => {
+  const left = (downMap()[name] || 0) - Date.now();
+  // Ignore stale three-hour ScienceON holds set by earlier clients.
+  return left > 0 && (name !== 'scienceon' || left <= 60e3);
+};
 // a refusal (no_key, kci_refused …) of this source: left alone for a while. The word made up here for a source already left
 // alone (quiet) is no new refusal: it never moves the time on, or a source asked about now and then would never be asked again
 export function markSource(name, e) {
   const ms = e && !e.quiet && DOWN_FOR[e.code];
   if (!ms) return false;
-  downMap()[name] = Date.now() + ms;
+  downMap()[name] = Date.now() + (name === 'scienceon' ? Math.min(ms, 60e3) : ms);
   try { sessionStorage.setItem(DOWN_KEY, JSON.stringify(down)); } catch (x) { /* this page only */ }
   return true;
 }
@@ -136,7 +140,15 @@ async function guarded(name, ask, mark = true) {
   if (sourceDown(name)) throw new ApiError('no_key', 503, { quiet: true });
   try { return await ask(); } catch (e) { if (mark) markSource(name, e); throw e; }
 }
-export const scienceon = (op, params) => guarded('scienceon', () => call('/scienceon/' + op + '?' + new URLSearchParams(params)));   // KISTI ScienceON 논문 (search: q, field, page; view: cn)
+export async function scienceon(op, params, { check = false } = {}) {
+  const ask = () => call('/scienceon/' + op + '?' + new URLSearchParams(params));
+  if (!check) return guarded('scienceon', ask);
+  const data = await ask();
+  if (!data?.rows?.some(row => row.Title)) throw new ApiError('no_sample', 502);
+  delete downMap().scienceon;
+  try { sessionStorage.setItem(DOWN_KEY, JSON.stringify(down)); } catch { /* memory only */ }
+  return data;
+}
 // KCI's own Open API (논문 검색: articleSearch by title and the like, articleDetail by id) — KCI's XML answer, the key taken out.
 // mark: false for a way of asking KCI may not take (by author alone): its refusal is not KCI's refusal of the key
 export const kciSearch = (params, { mark = true } = {}) => guarded('kci', () => call('/kci/search?' + new URLSearchParams(params), { raw: 'text' }), mark);
