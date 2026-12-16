@@ -87,6 +87,8 @@ export async function updateMarks(key, change) {
     let result, error;
     read.onsuccess = () => {
       try {
+        if (read.result!==undefined && !Array.isArray(read.result?.marks))
+          throw new Error('marks-storage-damaged');
         result = change(read.result);
         if (result) data.put(result, key);
       } catch (e) { error = e; tx.abort(); }
@@ -94,6 +96,19 @@ export async function updateMarks(key, change) {
     tx.oncomplete = () => resolve(result);
     tx.onabort = () => reject(error || tx.error || new Error('저장 실패'));
   });
+}
+
+// A malformed value is not an empty notebook. Leave it untouched for recovery.
+function existingMemos(value) {
+  if (value===undefined) return [];
+  const ids=new Set();
+  if (!Array.isArray(value)) throw new Error('memo-storage-damaged');
+  for (const m of value) {
+    if (!m || typeof m.id!=='string' || !m.id || ids.has(m.id) || typeof m.rev!=='string' || !m.rev)
+      throw new Error('memo-storage-damaged');
+    ids.add(m.id);
+  }
+  return value;
 }
 
 // An individual note changes atomically, never replacing another tab's notes.
@@ -106,7 +121,7 @@ export async function changeReadingMemo(key, id, item, expected) {
     let list,error;
     read.onsuccess=()=>{
       try{
-        list=Array.isArray(read.result) ? read.result.slice() : [];
+        list=existingMemos(read.result).slice();
         const at=list.findIndex(m=>m.id===id);
         if((at<0 ? null : list[at].rev)!==expected || (!item && at<0)) throw new Error('memo-conflict');
         if(item && at<0) list.push(item);
@@ -224,7 +239,7 @@ export function memoBackupParts(data,room,byteLimit=MEMO_BACKUP_BYTES) {
 // Compare the research content, not a generated local conflict-copy identity.
 const memoContent = m => JSON.stringify([m.p,m.end,m.y,m.rect||null,m.quote,m.body,m.category,memoTopics(m.topics||[])]);
 export function mergeMemoBackup(saved, incoming, makeId) {
-  const list=(Array.isArray(saved)?saved:[]).slice(), byId=new Map(), byOrigin=new Map();
+  const list=existingMemos(saved).slice(), byId=new Map(), byOrigin=new Map();
   let added=0, conflicts=0, skipped=0;
   const index=m=>{
     const raw=memoContent(m), origin=m.originId||m.id;

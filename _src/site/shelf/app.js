@@ -1068,6 +1068,12 @@ const notebookInfo=()=> notebookState?.enabled ? (notebookStatus||'동기화 대
 function notebookLabel(){
   const label=$('.mn-status'),btn=$('[data-mn="sync"]');
   if(label)label.textContent=notebookInfo();
+  const retry=$('[data-mn="retry-sync"]');
+  if(retry){
+    retry.hidden=!notebookState?.enabled || notebookStatus==='동기화 완료';
+    retry.disabled=notebookBusy;
+    retry.textContent=notebookBusy?'동기화 중…':'지금 다시 시도';
+  }
   for(const span of document.querySelectorAll('[data-notebook-status]'))span.textContent=notebookInfo();
   if(btn){btn.hidden=!notebookReady&&!notebookState?.enabled;btn.textContent=notebookState?.enabled?'동기화 끄기':'동기화 켜기';}
 }
@@ -1124,8 +1130,11 @@ async function notebookInit(){
 function queueNotebook(delay){
   if(!notebookState?.enabled)return;
   clearTimeout(notebookTimer);
+  if(delay<5000){
+    notebookStatus=navigator.onLine===false?'이 기기에 저장 · 연결되면 동기화':'동기화 대기 중';
+    notebookLabel();
+  }
   if(notebookBusy){notebookAgain=true;return;}
-  if(delay<5000){notebookStatus='동기화 대기 중';notebookLabel();}
   notebookTimer=setTimeout(syncNotebook,delay);
 }
 async function toggleNotebook(){
@@ -1146,7 +1155,7 @@ async function syncNotebook(){
   if(!notebookAllowed()||document.hidden){
     notebookStatus='이 기기에 저장 · 동기화 대기 중';notebookLabel();return;
   }
-  notebookBusy=true;notebookAgain=false;
+  notebookBusy=true;notebookAgain=false;notebookLabel();
   const epoch = notebookState.epoch;
   let wait = 120000;
   try {
@@ -1168,7 +1177,8 @@ async function syncNotebook(){
     }
   }catch(e){
     if(e.status===409)wait=3500;
-    notebookStatus=e.status===413?'동기화 용량 초과 · 백업 필요':'이 기기에 저장 · 동기화 대기 중';
+    notebookStatus=e.status===413?'동기화 용량 초과 · 백업 필요':
+      e.status===409?'다른 기기에서 변경됨 · 잠시 후 재시도':'동기화 미완료 · 2분 후 재시도';
   }finally{
     notebookBusy=false;notebookLabel();
     if(notebookState?.enabled&&api.hasToken()){
@@ -1242,7 +1252,7 @@ function renderMemoView(c) {
   const root=el('section','mn-view');
   c.replaceChildren(root);c._html=null;c._first=undefined;setAttr(c,'aria-busy',null);
   root.innerHTML=`<div class="mn-head"><h2>연구 메모</h2><div class="mn-transfer"><button class="btn ghost" data-mn="evidence">근거함</button><button class="btn ghost" data-mn="refresh" title="메모 새로 읽기">새로고침</button><button class="btn" data-mn="backup">백업</button><button class="btn" data-mn="restore">가져오기</button></div></div>
-    <p class="mn-help"><span class="mn-status" role="status">${esc(notebookInfo())}</span> <button type="button" class="link" data-mn="sync" hidden></button></p>
+    <p class="mn-help"><span class="mn-status" role="status">${esc(notebookInfo())}</span> <button type="button" class="link" data-mn="sync" hidden></button> <button type="button" class="link" data-mn="retry-sync" hidden>지금 다시 시도</button></p>
     <p class="mn-help">백업 파일에는 메모와 선택한 원문이 암호화 없이 포함됩니다.</p>
     <label class="mn-search">${I.search}<input type="search" aria-label="연구 메모 검색" placeholder="논문 제목·메모·원문·주제 검색" autocomplete="off"></label>
     <div class="mn-filters"><label>분류<select data-mfilt="category"><option value="">전체</option>${store.MEMO_CATEGORIES.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label><label>연구 주제<select data-mfilt="topic"><option value="">전체</option></select></label><label>정렬<select data-mfilt="sort"><option value="recent">최근 수정</option><option value="paper">논문·쪽 순</option></select></label></div>
@@ -1336,6 +1346,12 @@ function renderMemoView(c) {
       card?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
       card?.scrollIntoView({block:'nearest'});
       return;
+    }
+    if(op==='retry-sync'){
+      if(!notebookState?.enabled || notebookBusy)return;
+      clearTimeout(notebookTimer);
+      if(navigator.onLine===false){notebookStatus='이 기기에 저장 · 연결되면 동기화';notebookLabel();return;}
+      syncNotebook();return;
     }
     if(op==='sync'){toggleNotebook();return;}
     if(op==='refresh'){refresh();checkNotebook();queueNotebook(1);}
@@ -7164,6 +7180,12 @@ async function saveMarks(id, list) {
 }
 function pushMarks(id) {
   if (markUploads.has(id)) return markUploads.get(id);
+  // A failed acknowledgement leaves the local revision pending. Offer
+  // retry on the open document only, never once per file on reconnection.
+  const retry=()=>{
+    if (S.readerId===id && !lockShown && api.hasToken())
+      toast('표시 동기화 미완료 · 저장 상태를 확인하세요',7000,{label:'다시 시도',fn:()=>pushMarks(id)});
+  };
   const upload = (async () => {
     const rec = await store.get('marks', id);
     if (!rec?.pending || !navigator.onLine) return;
@@ -7176,7 +7198,7 @@ function pushMarks(id) {
     const ack = new Map(res.marks.map(m => [m.id,m.t]));
     const cutoff = Date.now() - 120 * 86400e3;
     if (rec.marks.some(m => !(m.del && m.t <= cutoff) && !(ack.get(m.id) >= m.t))) {
-      toast('일부 표시가 기기에만 저장되어 있습니다', 5000);
+      retry();
       return;
     }
     const result = await store.updateMarks(id, now => {
@@ -7190,7 +7212,7 @@ function pushMarks(id) {
     });
     marksCache = null;
     if (result?.pending) scheduleMarks(id, 100);
-  })().catch(() => { /* remains pending for syncMarksAll and next open */ })
+  })().catch(retry)
       .finally(() => markUploads.delete(id));
   markUploads.set(id, upload);
   return upload;

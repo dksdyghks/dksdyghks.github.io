@@ -30,7 +30,7 @@ for(const room of ['1502','0608']) {
     const expected = './notebook-sync.js?v='+digest(read('notebook-sync.js'));
     assert.equal(JSON.parse(map).imports[spec],expected);
     assert.ok(html.includes('href="'+expected.slice(2)+'"'));
-    assert.ok(html.includes('&modules='+digest(map)));
+    assert.ok(html.includes('&modules='+digest(html.match(/data-v="([a-f0-9]{10})"/)[1]+map)));
     assert.match(read('sw.js'),/const MODULES = \[.*'notebook-sync\.js'/);
     for(const file of ['notebook-sync.js','store.js']){
       assert.equal(read(file),text('site/shelf/'+file),file);

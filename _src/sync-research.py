@@ -35,7 +35,9 @@ def outputs(room):
     # Preserve room-specific catalogues outside the notebook.
     app = app.replace(section(app), stamp_imports(section(source), shared))
     # Shared search code, excluding the room-specific catalogue paths.
-    for start, end in [('function paperId(', 'let ppSeq'),
+    for start, end in [('let notebookBus=', 'const memoUi='),
+                       ('const markTimers =', 'async function syncMarksAll('),
+                       ('function paperId(', 'let ppSeq'),
                        ('function favKeys(', 'const favKey ='),
                        ('function favMains(', 'const favOf ='),
                        ('function sourceButton(', 'function societyButton('),
