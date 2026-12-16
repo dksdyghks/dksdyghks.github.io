@@ -1,0 +1,110 @@
+// Test the shipped source-capture handlers and the local notebook. No live data.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
+
+const noop=()=>{};
+function handler(js,name,env) {
+  const start=js.indexOf('function '+name+'(');
+  const end=js.indexOf('\n}',start);
+  assert.ok(start>=0 && end>start);
+  return Function(...Object.keys(env),(js.slice(start-6,start)==='async '?'async ':'')+js.slice(start,end+2)+'\nreturn '+name)(...Object.values(env));
+}
+
+for (const room of ['site/shelf','../1502','../0608']) {
+  const path=f=>new URL(room+'/'+f,import.meta.url);
+  const js=readFileSync(path('app.js'),'utf8');
+  const {entry,outline,indexRows,matchRows,sourceURL}=await import(path('evidence.js'));
+  const {compose,plain}=await import(path('manuscript-model.js'));
+  const {seal,unseal}=await import(path('evidence-backup.js'));
+  const review={...entry({kind:'판결',title:'검토 판결',cite:'시험 법원 2026가1'},' 행정  조사 '),
+    stage:1,at:10,rev:'private-token',memo:'내부 검토 전용'};
+  const rows=[review,{...review,stage:2,cite:'재검토 대상',at:30},
+    {...review,stage:0,cite:'미확인',at:20},{...review,issue:'다른 쟁점',cite:'다른 자료',at:12}];
+
+  test(room+' filters by Korean search, topic and reviewer status without exposing private text',()=>{
+    const index=indexRows([...rows]);
+    assert.equal(review.issue,'행정 조사');
+    assert.deepEqual(matchRows(index,'행정 조사','1','행정조사 내부'),[review]);
+    assert.equal(matchRows(index,'','2','').length,1);
+    assert.equal(matchRows(index,'','0','확인'.normalize('NFD')).length,1);
+    assert.throws(()=>entry({kind:'판결',cite:'  '},'쟁점'));
+    assert.throws(()=>entry(review,' '));
+    assert.equal(sourceURL('javascript:alert(1)'),'');
+    assert.equal(sourceURL('https://www.law.go.kr.example.org/a'),'');
+    assert.equal(sourceURL('https://user@www.law.go.kr/a'),'');
+    assert.ok(sourceURL('https://www.law.go.kr/법령/헌법'));
+  });
+
+  test(room+' all four outlines contain only confirmed citations for one issue',()=>{
+    for (const type of ['논문 개요','법률 검토서','사례형 답안','입법 검토보고서']) {
+      const template=outline(type,review.issue,rows);
+      const doc=compose({...template,style:{}});
+      assert.equal(doc.issue,'');
+      assert.deepEqual(doc.notes.map(n=>n.text),[review.cite]);
+      assert.equal(template.next,2);
+      assert.doesNotMatch(plain(doc),/내부 검토 전용|미확인|다른 자료|재검토 대상|private-token/);
+    }
+    assert.throws(()=>outline('법률 검토서','',rows));
+    assert.throws(()=>outline('법률 검토서',review.issue,rows.slice(1)));
+  });
+
+  test(room+' a large notebook keeps the latest results first and finds the oldest entry',()=>{
+    const all=Array.from({length:5000},(_,i)=>({...review,at:i,cite:'사건 '+i,memo:i?'':'첫 자료'}));
+    const index=indexRows(all);
+    assert.equal(matchRows(index,'','','')[0].at,4999);
+    assert.equal(matchRows(index,'','1','첫자료')[0].at,0);
+  });
+
+  test(room+' working judicial and bill capture uses existing citations, no case text or summary',async()=>{
+    const controls={}, $=k=>controls[k]??={};
+    const box={isConnected:true,classList:{add:noop},addEventListener:noop};
+    const captured=[];
+    const env={sheetRec:()=>box,sheet:()=>box,sheetLinks:noop,chainBack:noop,esc:String,$,
+      linkByl:noop,copyText:noop,appendShelfCites:noop,aboutSec:noop,showEvidence:x=>captured.push(x),
+      laws:{courtQuery:no=>({no}),courtCase:async()=>({name:'사건명',reason:'private'}),
+        courtCite:()=>'법원 1',lawGoKr:{case:()=>'/c',decision:()=>'/d'}},
+      cases:{judgmentView:noop,wireCase:noop,decision:async()=>({}),caseView:noop,cite:()=>'헌재',
+        citeCopy:()=>({text:'헌재 2'})},
+      bills:{byText:noop,stepText:noop,dateText:noop,likms:()=>'/bill',cite:()=>'의안 3',one:async()=>({summary:''})}};
+    for(const [fn,input] of [['courtSheet','1'],['caseSheet','2'],['billSheet',{name:'개정안'}]]) {
+      handler(js,fn,env)(input,fn==='billSheet'?{full:'법률'}:[]);
+      await new Promise(resolve=>setImmediate(resolve));
+      controls['.ev-add'].onclick();
+    }
+    assert.deepEqual(captured.map(x=>x.cite),['법원 1','헌재 2','의안 3']);
+    assert.ok(!JSON.stringify(captured).includes('private'));
+  });
+
+  test(room+' statute capture keeps the selected paragraph and version, without copying its full text',async()=>{
+    let captured;
+    const nodes={}, $=sel=>nodes[sel]??={};
+    const law={full:'시험법',arts:[{art:3,text:'조문 전문'}],rev:'2026-01-02'};
+    const laws={lawText:async()=>law,findArt:()=>law.arts[0],artLabel:()=>'제3조',
+      paras:()=>['첫째 항','둘째 항'],oldLaw:()=>null,lawGoKr:{article:()=>'/law'},dateText:()=> '2026. 1. 2.'};
+    const env={laws,cases:{linkCases:String},esc:String,$,renamedNote:()=>'',linkByl:noop,
+      watchBtn:noop,watchOf:noop,histSec:async()=>{},pendingNote:()=>'',showEvidence:x=>captured=x};
+    const box={classList:{contains:()=>true}};
+    await handler(js,'articleCard',env)(box,{law:'시험법',art:3,para:2},()=>true);
+    nodes['.ev-add'].onclick();
+    assert.match(captured.cite,/제3조 제2항 .*판본 시행일 2026/);
+    assert.doesNotMatch(captured.cite,/조문 전문|둘째 항/);
+  });
+
+  test(room+' encrypted backup is randomized, authenticated, room-bound and schema checked',async()=>{
+    const password='fixture-only';
+    const a=await seal(room,[review],password), b=await seal(room,[review],password);
+    const bytes=Buffer.from(await a.arrayBuffer());
+    assert.ok(!bytes.includes(Buffer.from(review.memo)));
+    assert.ok(!bytes.equals(Buffer.from(await b.arrayBuffer())));
+    const [saved]=await unseal(room,a,password);
+    assert.equal(saved.memo,review.memo);
+    assert.equal(saved.rev,undefined);
+    await assert.rejects(unseal('other-room',a,password));
+    await assert.rejects(unseal(room,a,'invalid'));
+    bytes[bytes.length-1]^=1;
+    await assert.rejects(unseal(room,new Blob([bytes]),password));
+    await assert.rejects(seal(room,[review,review],password));
+    await assert.rejects(seal(room,[{...review,stage:7}],password));
+  });
+}

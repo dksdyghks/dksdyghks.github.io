@@ -222,6 +222,110 @@ def exercise_manuscript(page, editor, room):
     print(f"{room} local drafting, copy on conflict, citation order and native HWPX notes passed")
 
 
+def exercise_evidence(page, editor, room):
+    def navigate(view):
+        page.evaluate("(name)=>document.querySelector('.views [data-view='+name+']').click()",view)
+
+    def fits(dialog):
+        return dialog.evaluate("d=>d.scrollWidth<=d.clientWidth+1 && d.getBoundingClientRect().right<=innerWidth")
+
+    dialog=page.locator("dialog.ev-dialog")
+    action=lambda name:dialog.locator(f'[data-ev="{name}"]')
+    field=lambda name:dialog.locator(f'[name="{name}"]')
+    capture=page.locator("[data-mn-save]").first
+    assert not page.evaluate("performance.getEntriesByType('resource').some(x=>x.name.includes('evidence.js'))")
+    capture.click()
+    expect(field("stage")).to_have_value("0")
+    assert fits(dialog)
+    field("issue").fill("  행정   조사  ")
+    field("memo").fill("비공개 검토 <script>")
+    dialog.locator("button[type=submit]").click()
+    expect(dialog).to_have_count(0)
+    capture.click()
+    expect(field("issue")).to_have_value("행정 조사")
+    dialog.locator("button[type=submit]").click()
+    expect(dialog.locator(".ev-status")).to_contain_text("이미")
+    action("close").click()
+    page.locator('[data-mn=evidence]').click()
+    expect(dialog.locator("article")).to_have_count(1)
+    assert not dialog.locator("script").count()
+    action("edit").click()
+    expect(field("memo")).to_have_value("비공개 검토 <script>")
+    field("stage").select_option("1")
+    dialog.locator("button[type=submit]").click()
+    expect(dialog.locator(".ev-meta em")).to_have_text("확인 완료")
+    action("remove").click()
+    expect(dialog.locator("article")).to_have_count(0)
+    action("undo").click()
+    expect(dialog.locator("article")).to_have_count(1)
+    assert not page.evaluate("performance.getEntriesByType('resource').some(x=>x.name.includes('evidence-backup.js'))")
+    action("backup").click()
+    field("secret").fill("test-only-secret")
+    field("again").fill("test-only-secret")
+    with page.expect_download() as event:
+        dialog.locator("button[type=submit]").click()
+    data=event.value.path().read_bytes()
+    assert data.startswith(b'0128-EV1') and "비공개 검토".encode() not in data
+    action("remove").click()
+    expect(dialog.locator("article")).to_have_count(0)
+    for password, expected in [("wrong","암호가 다르"),("test-only-secret","1건 추가"),("test-only-secret","0건 추가")]:
+        action("backup").click()
+        action("restore").click()
+        field("backup").set_input_files({"name":"backup.evault","mimeType":"application/octet-stream","buffer":data})
+        field("secret").fill(password)
+        dialog.locator("button[type=submit]").click()
+        expect(dialog.locator(".ev-status")).to_contain_text(expected)
+        if password=="wrong":
+            action("back").click()
+            expect(dialog.locator("article")).to_have_count(0)
+    expect(dialog.locator("article")).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    # An old tab cannot overwrite a newer review or erase it after recreation.
+    checks=editor.evaluate("""async () => {
+      const store=await import('./store.js'), room=SHELF_CONFIG.room;
+      const [original]=await store.evidenceRows(room);
+      const saved=await store.changeEvidence(room,{...original,stage:2});
+      let conflicts=0;
+      for(const remove of [true,false]) {
+        try {await store.changeEvidence(room,original,remove);} catch {conflicts++;}
+      }
+      await store.changeEvidence(room,{...saved,stage:1});
+      const peer=room==='1502'?'0608':'1502';
+      return [conflicts,(await store.evidenceRows(peer)).length];
+    }""")
+    assert checks==[2,0], checks
+    navigate("manuscript")
+    tool=page.locator('[data-do="evidence"]')
+    tool.click()
+    field("issue").select_option("행정 조사")
+    field("query").fill("행정조사 비공개")
+    expect(dialog.locator("article")).to_have_count(1)
+    field("stage").select_option("2")
+    expect(dialog.locator("article")).to_have_count(0)
+    field("stage").select_option("1")
+    expect(dialog.locator("article")).to_have_count(1)
+    assert fits(dialog)
+    field("type").select_option("법률 검토서")
+    action("create").click()
+    expect(dialog).to_have_count(0)
+    expect(page.locator('[data-ms="title"]')).to_have_value("행정 조사 · 법률 검토서")
+    expect(page.locator('[data-ms="list"] option')).to_have_count(3)
+    expect(page.locator('.ms-note textarea')).to_contain_text("PDF 1쪽")
+    body=page.locator('[data-ms="body"]').input_value()
+    assert "사실관계" in body and "〔주1〕" in body and "비공개 검토" not in body
+    tool.click()
+    action("insert").click()
+    expect(page.locator(".ms-note")).to_have_count(2)
+    page.locator('[data-do="save"]').click()
+    expect(page.locator('[data-ms="status"]')).to_contain_text("저장됨")
+    page.reload()
+    expect(page.locator(".ms-note")).to_have_count(2)
+    navigate("memos")
+    expect(page.locator('.mn-results')).to_contain_text("검증 메모")
+    print(f"{room} evidence capture, deduplication, concurrent review, undo, encrypted restore, isolation and private draft passed")
+
+
 def exercise(browser, room, width):
     ctx = browser.new_context(viewport={"width": width, "height": 820},
                               has_touch=width < 500, service_workers="block")
@@ -311,6 +415,7 @@ def exercise(browser, room, width):
         expect(page.locator(".mn-results")).to_contain_text("검증 메모 <script>")
         assert page.locator(".mn-results script").count() == 0
         exercise_manuscript(page, editor, room)
+        exercise_evidence(page, editor, room)
         sync = page.locator('[data-mn="sync"]')
         expect(sync).to_be_visible()
         assert not transfers, "a notebook transfer happened before consent"

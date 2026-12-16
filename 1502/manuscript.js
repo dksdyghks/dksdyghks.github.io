@@ -22,7 +22,7 @@ function layout(log) {
     </div>
     <div class="ms-tools">
       <button data-do="heading" title="현재 줄의 소제목 설정 또는 해제">소제목</button>
-      <button data-do="note" title="Ctrl+Alt+F">＋ 각주</button><button data-do="memo">메모 인용</button>
+      <button data-do="note" title="Ctrl+Alt+F">＋ 각주</button><button data-do="memo">메모 인용</button><button data-do="evidence">근거함</button>
       <button data-do="preview" aria-pressed="false">미리보기</button></div>
     <section class="ms-sources" hidden><input type="search" placeholder="제목·원문·내 메모 검색" aria-label="인용할 메모 검색"><div></div></section>
     <div class="ms-desk"><div class="ms-sheet">
@@ -77,7 +77,7 @@ async function download(doc) {
   setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 
-export async function mount(root, {room,store,toast,sources,send,initial}) {
+export async function mount(root, {room,store,toast,sources,send,initial,evidence}) {
   const stylesKey='manuscript-styles:'+room;
   let [index,custom] = await Promise.all([store.manuscriptList(room),store.get('kv',stylesKey)]);
   custom ||= [];
@@ -249,6 +249,18 @@ export async function mount(root, {room,store,toast,sources,send,initial}) {
     markDirty();
     if (!preview.hidden) edit(false);
   }
+  async function fromEvidence(template) {
+    if (!await save()) throw new Error('현재 원고를 먼저 저장해 주세요.');
+    if (!root.isConnected) throw new Error('원고를 다시 열어 주세요.');
+    const next={...blank(),...template,format:draft.format,style:{...draft.style}};
+    const result=await store.saveManuscript(room,next);
+    index=result.index;
+    draft={...next,rev:result.rev};
+    display();
+    body.setSelectionRange(body.value.indexOf('\n')+1,body.value.indexOf('\n')+1);
+    root.scrollIntoView({block:'start'});
+    toast('기존 원고를 유지하고 새 원고를 만들었습니다.');
+  }
   async function act(button) {
     const op=button.dataset.do, id=button.closest('.ms-note')?.dataset.id;
     if (op==='new' || op==='delete') return switchTo(op);
@@ -280,6 +292,11 @@ export async function mount(root, {room,store,toast,sources,send,initial}) {
       return;
     }
     if (op==='note') return addNote();
+    if (op==='evidence') return evidence(null,{
+      live:()=>root.isConnected,
+      insert:cite=>addNote(cite),
+      create:fromEvidence
+    });
     if (op==='memo') {
       chooser.hidden=!chooser.hidden;
       if (chooser.hidden) return;

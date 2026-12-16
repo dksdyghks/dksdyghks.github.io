@@ -85,6 +85,17 @@ for(const room of ['1502','0608']){
     await assert.rejects(installing.install(),/page of another module version/);
     assert.ok(!installing.self.ready);
   });
+  test(room+' fetches writing modules once but keeps both offline URLs intact',async()=>{
+    const installing=worker(init(),false);
+    await installing.install();await installing.activate();installing.offline();
+    for(const name of ['manuscript','manuscript-model','manuscript-hwpx','evidence','evidence-backup']){
+      const file=name+'.js';
+      const exact=imports(current).find(u=>u.startsWith(root+file+'?v='));
+      const alias=root+file+'?v='+shared;
+      assert.deepEqual(installing.requests.filter(u=>u.startsWith(root+file+'?v=')),[exact]);
+      for(const key of [alias,exact])assert.equal(await bodyHash(installing.open(key)),hash(read(room+'/'+file)));
+    }
+  });
   test(room+' complete update reuses intact addressed JS, keeps the older exact address and peer cache',async()=>{
     const {stores}=await previous();
     const installing=worker(stores,false);

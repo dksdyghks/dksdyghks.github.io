@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=617055b587';
 import * as api from './api.js?v=617055b587';
-import * as store from './store.js?v=fa45953f1e';
+import * as store from './store.js?v=0afb9a0f11';
 import * as pdfkit from './pdfkit.js?v=617055b587';
 import * as A from './analyze.js?v=617055b587';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=fa45953f1e';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=0afb9a0f11';
 import * as naming from './naming.js?v=617055b587';
 import * as cases from './cases.js?v=617055b587';
 import * as laws from './laws.js?v=617055b587';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=617055b587';
 import * as moleg from './moleg.js?v=617055b587';
 import * as rules from './rules.js?v=617055b587';
 import * as precq from './precq.js?v=617055b587';
-import * as kciq from './kciq.js?v=fa45953f1e';
-import * as pfind from './pfind.js?v=fa45953f1e';
+import * as kciq from './kciq.js?v=0afb9a0f11';
+import * as pfind from './pfind.js?v=0afb9a0f11';
 import * as ccnews from './ccnews.js?v=617055b587';
 import * as verify from './verify.js?v=617055b587';
 import * as write from './write.js?v=617055b587';
@@ -317,6 +317,8 @@ function showLock(opts = {}) {
   if (lockShown && !document.querySelector('.lock-wrap') && lockClose) lockClose();   // (gone with a redraw of the whole page: shown again)
   if (lockShown) { const m = document.querySelector('.lock-gate .gate-s'); if (m && opts.message && !m.classList.contains('err')) m.textContent = opts.message; return; }
   lockShown = true; booted();
+  const evidenceDialog = document.querySelector('.ev-dialog[open]');
+  evidenceDialog?.close();
   if (syncOn) { lockSync = true; syncOn = false; clearTimeout(pullT); pullT = null; }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   let pin = '', busy = false;
@@ -337,7 +339,7 @@ function showLock(opts = {}) {
     card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
     msg.classList.add('err'); msg.setAttribute('role', 'alert'); msg.textContent = text;
   };
-  lockClose = () => { lockShown = false; lockClose = null; window.removeEventListener('keydown', keys, true); w.remove(); under.forEach((x) => { x.inert = false; }); };
+  lockClose = () => { lockShown = false; lockClose = null; window.removeEventListener('keydown', keys, true); w.remove(); under.forEach((x) => { x.inert = false; }); if (evidenceDialog?.isConnected) evidenceDialog.showModal(); };
   const open = () => {
     hiddenAt = 0;
     lockClose();
@@ -1199,6 +1201,24 @@ function sendResearchDraft(passage,send,live) {
 }
 // LOG1502-END
 
+// Source capture is lazy. Keep PDF parsing, the search list and startup free
+// from evidence reads. Only the requested citation and locator are retained.
+async function showEvidence(source=null,desk=null) {
+  const live=()=>!lockShown && api.hasToken() && !!$('.app') && (!desk || desk.live());
+  if (!live()) return;
+  const openPDF=row=>{
+    if (!live() || !liveFiles().some(f=>f.id===row.file)) return toast('이 자료가 현재 책장에 없습니다.');
+    noteScroll();
+    openFile(row.file,{page:row.page});
+  };
+  try {
+    const {openEvidence}=await import('./evidence.js?v=617055b587');
+    await openEvidence({store,room:ROOM,live,toast,source,desk,openPDF});
+  } catch {
+    toast('근거함을 열지 못했습니다. 연결과 저장 공간을 확인해 주세요.');
+  }
+}
+
 let pendingCitation=null;
 
 function memoRows(docs) {
@@ -1239,7 +1259,7 @@ function renderManuscript(c) {
   const initial=pendingCitation;
   pendingCitation=null;
   const sources=async()=>memoRows(await store.readingMemoRecords(ROOM)).map(citationRow);
-  const options={room:ROOM,store,toast,sources,initial};
+  const options={room:ROOM,store,toast,sources,initial,evidence:showEvidence};
   // LOG1502-BEGIN
   if (location.pathname.startsWith('/1502/')) {
     options.send=(payload,b)=>sendResearchDraft(payload,b,()=>root.isConnected && !lockShown && api.hasToken());
@@ -1258,7 +1278,7 @@ function renderMemoView(c) {
   if(existing){if((memoSnapshotDirty||existing._index!==S.index)&&existing._reload)existing._reload();return;}
   const root=el('section','mn-view');
   c.replaceChildren(root);c._html=null;c._first=undefined;setAttr(c,'aria-busy',null);
-  root.innerHTML=`<div class="mn-head"><h2>연구 메모</h2><div class="mn-transfer"><button class="btn ghost" data-mn="refresh" title="메모 새로 읽기">새로고침</button><button class="btn" data-mn="backup">백업</button><button class="btn" data-mn="restore">가져오기</button></div></div>
+  root.innerHTML=`<div class="mn-head"><h2>연구 메모</h2><div class="mn-transfer"><button class="btn ghost" data-mn="evidence">근거함</button><button class="btn ghost" data-mn="refresh" title="메모 새로 읽기">새로고침</button><button class="btn" data-mn="backup">백업</button><button class="btn" data-mn="restore">가져오기</button></div></div>
     <p class="mn-help"><span class="mn-status" role="status">${esc(notebookInfo())}</span> <button type="button" class="link" data-mn="sync" hidden></button></p>
     <p class="mn-help">백업 파일에는 메모와 선택한 원문이 암호화 없이 포함됩니다.</p>
     <label class="mn-search">${I.search}<input type="search" aria-label="연구 메모 검색" placeholder="논문 제목·메모·원문·주제 검색" autocomplete="off"></label>
@@ -1284,7 +1304,7 @@ function renderMemoView(c) {
         <div class="mn-body">${esc(m.body)}</div>
         ${m.quote?`<details class="mn-quote"><summary>선택한 원문</summary><blockquote>${esc(m.quote)}</blockquote></details>`:''}
         ${store.memoTopics(m.topics||[]).length?`<div class="mn-tags">${store.memoTopics(m.topics||[]).map(x=>`<button type="button" data-mn-topic="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}
-        <div class="mn-actions"><button data-mn-cite="${i}">원고에 인용</button><button data-mn-copy="${i}">복사</button><button data-mn-edit="${i}" ${r.available?'':'disabled'}>원문·메모 보기</button></div></article>`;
+        <div class="mn-actions"><button data-mn-save="${i}">근거 담기</button><button data-mn-cite="${i}">원고에 인용</button><button data-mn-copy="${i}">복사</button><button data-mn-edit="${i}" ${r.available?'':'disabled'}>원문·메모 보기</button></div></article>`;
     }).join(''):`<p class="none">${rows.length?'조건에 맞는 메모가 없습니다.':'논문을 읽으며 저장한 메모가 이곳에 모입니다.'}</p>`;
   };
   const refresh=async()=>{
@@ -1326,6 +1346,14 @@ function renderMemoView(c) {
     if(b.dataset.mnTopic!==undefined){const t=Array.from(topic.options).find(o=>o.value.toLocaleLowerCase('ko')===b.dataset.mnTopic.toLocaleLowerCase('ko'));if(t){memoUi.topic=topic.value=t.value;memoUi.limit=40;reduce();}return;}
     if(b.dataset.mnOpen!==undefined){choose(filtered[Number(b.dataset.mnOpen)],false);return;}
     if(b.dataset.mnEdit!==undefined){choose(filtered[Number(b.dataset.mnEdit)],true);return;}
+    if (b.dataset.mn==='evidence') return showEvidence();
+    if (b.dataset.mnSave!==undefined) {
+      const row=filtered[Number(b.dataset.mnSave)];
+      if (!row) return;
+      const {title,citation,note}=citationRow(row);
+      return showEvidence({kind:'PDF',title,cite:citation,file:row.fileId,page:note.p,
+        identity:JSON.stringify([row.fileId,note.p,note.end]),issue:note.topics?.[0] || ''});
+    }
     if (b.dataset.mnCite!==undefined) {
       const row=filtered[Number(b.dataset.mnCite)];
       if (!row) return;
@@ -3289,7 +3317,7 @@ async function kciNewSec(sec, live) {
   const synced=kciHiddenReady().catch(()=>{});
   let topics = null;
   // LOCAL-KCI-BEGIN
-  topics = ROOM === '1502' ? import('./kci-view.js?v=fa45953f1e').then(m=>m.topicSettings()).catch(()=>null) : null;
+  topics = ROOM === '1502' ? import('./kci-view.js?v=0afb9a0f11').then(m=>m.topicSettings()).catch(()=>null) : null;
   // LOCAL-KCI-END
   const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local, kciExtraReady()]);
   const alive = () => live() && sec.isConnected;
@@ -3864,10 +3892,11 @@ function kciSheet(x, back) {
     <div class="cs-aff"${!tied && x.affs && x.affs.length ? '' : ' hidden'}>${esc((x.affs || []).join(' · '))}</div>
     ${kwHtml(x.kw)}
     <div class="cs-sec cs-src"><h4>다른 원문 경로</h4><div class="cs-links">${sources.filter(s=>s!==full).map(sourceLink).join('')}</div><p class="cs-search">찾아보기 ${searches.filter(([,u])=>u!==shortcut?.url).map(([t, u]) => `<a href="${safeHref(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(' · ')}</p></div>
-  </div><div class="row-btns"><button type="button" class="btn ghost cs-copy">인용 복사</button>${fk ? favBtn(favOf(fx) || fk, !!favOf(fx), ' btn ghost pp-favb', '<span>즐겨찾기</span>') : ''}</div>`);
+  </div><div class="row-btns"><button type="button" class="btn ghost cs-copy">인용 복사</button><button type="button" class="btn ghost ev-add">근거 담기</button>${fk ? favBtn(favOf(fx) || fk, !!favOf(fx), ' btn ghost pp-favb', '<span>즐겨찾기</span>') : ''}</div>`);
   box.classList.add('case-sheet', 'paper-sheet');
   wirePaperCases(box,()=>kciSheet(x,back));
   $('.cs-copy', box).onclick = () => copyText(kciCite(x));
+  $('.ev-add',box).onclick=()=>showEvidence({kind:'논문',title:x.t || x.title,cite:kciCite(x),url:paperArt(x)?kciRecordUrl(paperArt(x)):''});
   const fb = $('.pp-favb', box); if (fb) fb.onclick = () => favPress(fb, fx);
   $('.cs-select',box).onclick=()=>$('.cs-put input',box).click();
   const updateSource=paperActions(box,x,mine);
@@ -3976,7 +4005,7 @@ function paperSheet(row, back, fx = favXn(row)) {
       ${abs ? `<div class="cs-sec"><h4>초록</h4><p>${paperCaseText(abs)}</p></div>` : ''}
       ${p.toc ? `<details class="cs-fold"><summary>목차</summary><p>${esc(p.toc)}</p></details>` : ''}
       ${kwHtml(p.keywords)}
-      ${cite ? `<div class="cs-sec pp-cite"><h4>인용</h4><p>${esc(cite)}</p>${co.partial && !wait ? '<p class="law-note pp-partial">권호 미상 · 원문에서 권·호를 확인한 뒤 쓰세요</p>' : ''}<button type="button" class="btn ghost small" data-cite>인용 복사</button></div>` : ''}
+      ${cite ? `<div class="cs-sec pp-cite"><h4>인용</h4><p>${esc(cite)}</p>${co.partial && !wait ? '<p class="law-note pp-partial">권호 미상 · 원문에서 권·호를 확인한 뒤 쓰세요</p>' : ''}<button type="button" class="btn ghost small" data-cite>인용 복사</button><button type="button" class="btn ghost small" data-ev-paper>근거 담기</button></div>` : ''}
       ${wait ? '<p class="cs-wait">자세한 정보를 불러오는 중…</p>' : ''}
       <div class="cs-out pp-out">${societyButton({journal:p.journal,publisher:p.publisher})}${links.map(([t, u]) => `<a class="btn ghost small" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</div>
       ${p.uci || p.isbn ? `<p class="pp-id">${esc([p.uci ? 'UCI ' + p.uci : '', p.isbn ? 'ISBN ' + p.isbn : ''].filter(Boolean).join(' · '))}</p>` : ''}`;
@@ -4002,6 +4031,10 @@ function paperSheet(row, back, fx = favXn(row)) {
     const a = e.target.closest('[data-author]'); if (a) { researcherSheet(a.dataset.author, a.dataset.aid, again, { aff: a.dataset.aff || '', journals: shown.journal ? [shown.journal] : [] }); return; }
     const k = e.target.closest('[data-kw]'); if (k) { closeSheet(); paperGo(k.dataset.kw); return; }
     if (e.target.closest('[data-cite]')) { copyText(papers.cite(shown, so)); return; }
+    if (e.target.closest('[data-ev-paper]')) {
+      const doi=papers.elsewhere(shown).find(([,url])=>url?.startsWith('https://doi.org/'));
+      return showEvidence({kind:'논문',title:shown.title,cite:papers.cite(shown,so),url:doi?.[1] || so?.page});
+    }
     const o = e.target.closest('[data-open-file]'); if (o) { closeSheet(); openFile(o.dataset.openFile); }
   });
 }
@@ -5029,17 +5062,20 @@ async function articleCard(box, a, live, old = null) {
     ${band}<div class="lc-t">${ps.map((t, k) => `<p class="${pick === k + 1 ? 'on' : ''}">${cases.linkCases(t)}</p>`).join('')}</div>
     ${coming || law.ahead ? '' : pendingNote(law, x)}
     <div class="lc-hist-at"></div>
-    <div class="lc-acts">${prev ? go(prev, '‹ ' + laws.artLabel(prev)) : ''}<span class="sp"></span>${typeof x.art === 'number' && !coming ? '<button type="button" class="btn ghost small lc-watch" aria-pressed="false"></button>' : ''}<button type="button" class="btn ghost small lc-copy">복사</button><a class="btn ghost small" href="${laws.lawGoKr.article(law.full, x.art, x.sub)}" target="_blank" rel="noopener">국가법령정보센터</a><span class="sp"></span>${next ? go(next, laws.artLabel(next) + ' ›') : ''}</div>
+    <div class="lc-acts">${prev ? go(prev, '‹ ' + laws.artLabel(prev)) : ''}<span class="sp"></span>${typeof x.art === 'number' && !coming ? '<button type="button" class="btn ghost small lc-watch" aria-pressed="false"></button>' : ''}<button type="button" class="btn ghost small lc-copy">복사</button><button type="button" class="btn ghost ev-add">근거 담기</button><a class="btn ghost small" href="${laws.lawGoKr.article(law.full, x.art, x.sub)}" target="_blank" rel="noopener">국가법령정보센터</a><span class="sp"></span>${next ? go(next, laws.artLabel(next) + ' ›') : ''}</div>
   </div>`;
   linkByl($('.lc-t', box), law.full);   // ('별표 23과 같다': the card's own law's 별표)
   const wb = $('.lc-watch', box);
   if (wb) { const wa = { law: a.law, art: x.art, sub: x.sub || 0, para: a.para || 0 }; watchBtn(wb, !!watchOf(wa)); wb.onclick = () => watchToggle(wa, wb); }
-  $('.lc-copy', box).onclick = () => {
+  const articleCitation = () => {
     const effective = coming ? (typeof laws.comingDay === 'function' ? laws.comingDay(law,x) : laws.dateText(law.next.rev))
       : law.rev ? laws.dateText(String(law.rev).replace(/-/g,'')) : '';
     const state = [coming || law.ahead ? '시행 예정 조문' : old ? '현행 조회용 조문' : '', effective ? (coming ? '조문 시행일 ' : '판본 시행일 ')+effective : '판본 시행일 미확인'].filter(Boolean).join(' · ');
-    copyText(`${law.full} ${laws.artLabel(x)}${pick ? ` 제${pick}항` : ''} (${state})\n${pick ? ps[pick - 1] : x.text}`);
+    return `${law.full} ${laws.artLabel(x)}${pick ? ` 제${pick}항` : ''} (${state})`;
   };
+  $('.lc-copy', box).onclick=()=>copyText(`${articleCitation()}\n${pick ? ps[pick-1] : x.text}`);
+  $('.ev-add',box).onclick=()=>showEvidence({kind:'법령',title:name+' '+laws.artLabel(x),
+    cite:articleCitation(),url:laws.lawGoKr.article(law.full,x.art,x.sub)});
   const hp = histSec($('.lc-hist-at', box), law, x, live);
   if (old?.old || context) oldHist(box, old?.old || '');
   // (its 연혁 line comes with the card when it is found within a moment: what goes under the card is put there after it)
@@ -5078,9 +5114,10 @@ async function oldArticleCard(box, a, live, old, o) {
     <h4 class="lc-sub">이 조문을 이어받은 현행 조문${cands.some((c) => c.score >= 1) ? '' : '(후보)'}</h4>
     ${cands.length ? `<div class="list law-list lc-succs">${cands.map(cand).join('')}</div>` : '<p class="none">이어받은 현행 조문을 찾지 못했습니다 · 신구법 비교에서 확인해 보세요</p>'}
     ${same}
-    <div class="lc-acts">${cmp}<span class="sp"></span>${ps.length ? '<button type="button" class="btn ghost small lc-copy">복사</button>' : ''}</div>
+    <div class="lc-acts">${cmp}<span class="sp"></span>${ps.length ? '<button type="button" class="btn ghost small lc-copy">복사</button><button type="button" class="btn ghost ev-add">근거 담기</button>' : ''}</div>
   </div>`;
   const cp = $('.lc-copy', box);
+  if (cp) $('.ev-add',box).onclick=()=>showEvidence({kind:'법령',title:label,cite:label+' ('+what+')',url:now?laws.lawGoKr.oldNew(now):''});
   if (cp) cp.onclick = () => copyText(`${label} (${what})\n${pick ? ps[pick - 1] : ps.join('\n')}`);
   const det = $('.lc-cur', box);
   if (det) det.addEventListener('toggle', async () => {
@@ -5344,9 +5381,10 @@ function billSheet(x, law) {
     ${arts ? `<div class="bill-arts">${arts}</div>` : ''}
     <section class="cs-sec bill-sum"><p class="cs-wait">제안이유 및 주요내용을 불러오는 중…</p></section>
     <section class="cs-sec bill-min" hidden></section>
-  </div><div class="row-btns"><a class="btn ghost" href="${bills.likms(x)}" target="_blank" rel="noopener">${x.review ? '검토보고서 · 원문' : '원문'} (의안정보시스템)</a><button type="button" class="btn ghost cs-copy">인용 복사</button></div>`);
+  </div><div class="row-btns"><a class="btn ghost" href="${bills.likms(x)}" target="_blank" rel="noopener">${x.review ? '검토보고서 · 원문' : '원문'} (의안정보시스템)</a><button type="button" class="btn ghost cs-copy">인용 복사</button><button type="button" class="btn ghost ev-add">근거 담기</button></div>`);
   box.classList.add('case-sheet');
   $('.cs-copy', box).onclick = () => copyText(bills.cite(x));
+  $('.ev-add',box).onclick=()=>showEvidence({kind:'의안',title:x.name,cite:bills.cite(x),url:bills.likms(x)});
   const sum = $('.bill-sum', box), min = $('.bill-min', box);
   // the articles a bracket names ("(안 제24조제1항 및 제24조의2 신설)"), each one tap from its text in this law
   const linkArts = (t) => esc(t).replace(/\(\s*안\s*제[^()]*\)/g, (g) => g.replace(/제\s*(\d+)\s*조(?:\s*의\s*(\d+))?/g, (m, n, sub) => `<button type="button" class="case-ln" data-art="${esc(name)} 제${n}조${sub ? '의' + sub : ''}">${m}</button>`));
@@ -5574,7 +5612,7 @@ function aboutSec(box, no) {
   });
 }
 function courtSheet(no, trail = []) {
-  const box = sheetRec({ kind: 'court', no, trail }, `<div class="cs-head">${trail.length ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${esc(no)}</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><button class="btn ghost cs-copy" hidden>인용 복사</button></div>`);
+  const box = sheetRec({ kind: 'court', no, trail }, `<div class="cs-head">${trail.length ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${esc(no)}</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><button class="btn ghost cs-copy" hidden>인용 복사</button><button type="button" class="btn ghost ev-add" hidden>근거 담기</button></div>`);
   box.classList.add('case-sheet');
   const body = $('.cs-body', box), h = $('h2', box), cp = $('.cs-copy', box);
   const askedCourt = laws.courtQuery(no) || { no }, bare = askedCourt.no;
@@ -5591,6 +5629,9 @@ function courtSheet(no, trail = []) {
     h.textContent = laws.courtCite(d); body.innerHTML = cases.judgmentView(d); cases.wireCase(body, d);
     linkByl(body, '', d.date || '');
     cp.hidden = false; cp.onclick = () => copyText(laws.courtCite(d));
+    const add=$('.ev-add',box);
+    add.hidden=false;
+    add.onclick=()=>showEvidence({kind:'판결',title:d.name||no,cite:laws.courtCite(d),url:laws.lawGoKr.case(bare)});
     appendShelfCites(box, bare, '내 책장에서 이 판결을 인용한 곳', '이 판결을');
     aboutSec(box, bare);
   }, (e) => { if (box.isConnected) missing(lawErr(e)); });
@@ -5682,12 +5723,15 @@ function holdingSheet(seq, title, q, trail = []) {
 // a 헌재 decision. hint: what the line it was opened from knows of it (caseRow) — a second way to it, and what is shown when
 // the court's data has nothing. 인용 복사 copies the full form (판례집 or 공보 with it) once its book is read
 function caseSheet(no, trail = [], hint = {}) {
-  const box = sheetRec({ kind: 'case', no, trail, hint }, `<div class="cs-head">${trail.length ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>헌재 ${esc(no)}</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><button class="btn ghost cs-copy" hidden>인용 복사</button></div>`);
+  const box = sheetRec({ kind: 'case', no, trail, hint }, `<div class="cs-head">${trail.length ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>헌재 ${esc(no)}</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><button class="btn ghost cs-copy" hidden>인용 복사</button><button type="button" class="btn ghost ev-add" hidden>근거 담기</button></div>`);
   box.classList.add('case-sheet');
   const body = $('.cs-body', box), h = $('h2', box), cp = $('.cs-copy', box);
   const show = (d) => {
     if (!box.isConnected) return;
     h.textContent = cases.cite(d); body.innerHTML = cases.caseView(d); linkByl(body, '');
+    const add=$('.ev-add',box);
+    add.hidden=!!d.pending;
+    add.onclick=()=>showEvidence({kind:'헌재결정',title:cases.cite(d),cite:cases.citeCopy(d).text,url:laws.lawGoKr.decision(no)});
     cases.wireCase(body, d, { hint, copy: copyText, onBook: () => { cp.hidden = false; cp.onclick = () => { const c = typeof cases.citeCopy === 'function' ? cases.citeCopy(d) : { text: cases.citeFull(d), note: cases.citeNote(d) }; copyText(c.text, c.incomplete ? c.note || '판례집 권·쪽 없이 복사했습니다' : c.note); }; } });
     if (!d.pending) { appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no); }   // (after the preview: its body is replaced)
   };
@@ -8428,7 +8472,7 @@ async function settings() {
     await store.clear('files'); S.cached = new Set(); render(); closeSheet(); toast('비웠습니다');
   };
   $('.signout', box).onclick = async () => {
-    if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃합니다. 받아 둔 파일과 표시 사본, 이 기기에만 저장한 연구 메모도 지웁니다. 중요한 메모는 먼저 텍스트로 저장해 주세요.', '로그아웃', true))) return;
+    if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃합니다. 받아 둔 파일과 표시 사본, 이 기기에만 저장한 연구 메모, 근거함, 원고와 개인 서식도 지웁니다. 근거함은 백업·복원에서, 원고는 HWPX로 먼저 저장해 주세요.', '로그아웃', true))) return;
     clearTimeout(notebookTimer);notebookState=null;
     await syncMarksAll(); await pushState();
     await api.logout();
@@ -8533,7 +8577,7 @@ function closeSheet(keepFocus) {
 }
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 window.addEventListener('keydown', (e) => {
-  if (lockShown) return;   // (the lock takes every key)
+  if (lockShown || e.target?.closest?.('.ev-dialog')) return;   // the foreground dialog owns focus
   const ws = document.querySelectorAll('.sheet-wrap'); const w = ws[ws.length - 1];
   if (!w || document.querySelector('.menu-wrap')) return;   // (a menu over the sheet handles its own keys)
   const box = $('.sheet', w);

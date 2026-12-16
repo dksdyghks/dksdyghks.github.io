@@ -19,7 +19,7 @@ const WAIT = 4000;
 const ROOT = new URL('./', self.location.href).href;
 // the indexes 연구실 608호 reads from 연구실 1502호's folder (only these: the rest of /1502/ is never this worker's)
 const DATA = ["prec/", "precq/", "kci/", "kciq/", "lawhist/", "lawidx.json", "rulesidx.json"].map((p) => new URL('../1502/' + p, self.location.href).href);
-const MODULES = ['api.js', 'store.js', 'notebook-sync.js', 'manuscript.js', 'manuscript-model.js', 'manuscript-hwpx.js', 'reader-loupe.js', 'pdfkit.js', 'analyze.js', 'reader.js', 'readview.js', 'annot.js', 'naming.js', 'cite.js', 'hanja.js', 'ocr.js', 'cases.js', 'laws.js', 'papers.js', 'research.js', 'biblio.js', 'bills.js', 'kci.js', 'moleg.js', 'rules.js', 'precq.js', 'verify.js', 'kciq.js', 'pfind.js', 'write.js', 'ccnews.js', 'nars.js', 'adjud.js', 'terms.js', 'zipkit.js', 'bulksave.js'];
+const MODULES = ['api.js', 'store.js', 'notebook-sync.js', 'manuscript.js', 'evidence.js', 'evidence-backup.js', 'manuscript-model.js', 'manuscript-hwpx.js', 'reader-loupe.js', 'pdfkit.js', 'analyze.js', 'reader.js', 'readview.js', 'annot.js', 'naming.js', 'cite.js', 'hanja.js', 'ocr.js', 'cases.js', 'laws.js', 'papers.js', 'research.js', 'biblio.js', 'bills.js', 'kci.js', 'moleg.js', 'rules.js', 'precq.js', 'verify.js', 'kciq.js', 'pfind.js', 'write.js', 'ccnews.js', 'nars.js', 'adjud.js', 'terms.js', 'zipkit.js', 'bulksave.js'];
 const EXTRA = ['research.json', '../1502/lawidx.json', '../1502/rulesidx.json', 'kci-journals.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-32.png'];
 const VENDOR_CORE = ['vendor/pdfjs-4.10.38/pdf.min.js', 'vendor/pdfjs-4.10.38/pdf.worker.min.js', 'vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js'];
 
@@ -149,7 +149,7 @@ self.addEventListener('install', (event) => {
     const entry=(html.match(/data-entry-v="([a-z0-9]+)"/i)||[])[1];
     if(stamped && entry && entry!==VER) for(const m of ['reader','pfind','kciq','store']) files.add(m+'.js?v='+entry);
     if (stamped && VER !== shared) for (const name of ['store.js','kciq.js']) files.add(name+'?v='+shared);
-    const mapped = new Set();
+    const mapped = new Set(), deskAliases = new Map();
     // A lazy module can have its own version without a modulepreload.
     // Cache only known local scripts in the room's import map.
     if (stamped) {
@@ -160,6 +160,16 @@ self.addEventListener('install', (event) => {
       for (const spec of Object.keys(imports)) {
         const alias = /^\.\/([\w-]+\.js)\?v=[a-z0-9]{10}$/.exec(spec);
         if (alias && MODULES.includes(alias[1])) files.add(spec.slice(2));
+        // The writing tools have both a fallback and a hashed address. Reuse
+        // a verified response only for the same path and this release's alias.
+        const target = imports[spec];
+        if (MODULE_TAG && alias && MODULES.includes(alias[1]) &&
+            /^(?:manuscript|evidence)(?:-[a-z]+)?\.js$/.test(alias[1]) &&
+            spec === './'+alias[1]+'?v='+shared && typeof target === 'string' &&
+            target.startsWith('./'+alias[1]+'?v=') && /\?v=[a-f0-9]{10}$/.test(target) &&
+            ![appVer,shared,entry].includes(target.split('?v=')[1])) {
+          deskAliases.set(spec.slice(2),target.slice(2));
+        }
       }
       for (const target of Object.values(imports)) {
         const m = /^\.\/([\w-]+\.js)\?v=[a-z0-9]+$/.exec(target);
@@ -174,6 +184,7 @@ self.addEventListener('install', (event) => {
       if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#|\/)/i.test(u)) continue;
       if (u.includes('?v=')) files.add(u);
     }
+    for (const alias of deskAliases.keys()) files.delete(alias);
     const app = await caches.open(APP);
     const previous = MODULE_TAG ? (await caches.keys()).reverse().filter(k => k !== APP && k.startsWith('shelf0608-app-')) : [];
     await Promise.all([...files].map(async (f) => {
@@ -191,6 +202,12 @@ self.addEventListener('install', (event) => {
       const tag = new URL(url).searchParams.get('v');
       if (MODULE_TAG && mapped.has(f) && ![appVer, shared, entry].includes(tag) && !await verifiedModule(r, url)) throw new Error(f + ' content mismatch');
       await app.put(url, r);
+    }));
+    // Every target above has already passed the content hash check.
+    await Promise.all([...deskAliases].map(async ([alias,target])=>{
+      const response=await app.match(new URL(target,ROOT).href);
+      if (!response) throw new Error('missing writing module '+target);
+      await app.put(new URL(alias,ROOT).href,response);
     }));
     // Publish the offline page only after all three PDF dependencies are usable.
     const vendor = await caches.open(VENDOR);

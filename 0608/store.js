@@ -432,3 +432,63 @@ export async function saveManuscript(room, draft, remove=false) {
     tx.onabort = ()=>reject(failure || tx.error || new Error('원고 저장 실패'));
   });
 }
+
+// Evidence is outside the reading-memo sync keyspace. A unique row per
+// (room, issue, source) avoids rewriting whole projects on each review.
+const evidencePrefix = room => 'evidence:v1:' + JSON.stringify([room]).slice(0,-1) + ',';
+const evidenceKey = (room,row) => evidencePrefix(room) + JSON.stringify([row.issue,row.kind,row.identity]);
+export async function evidenceRows(room, keysOnly=false) {
+  const prefix = evidencePrefix(room);
+  const range = IDBKeyRange.bound(prefix,prefix+'\uffff');
+  const data=await tx('kv','readonly',s=>keysOnly ? s.getAllKeys(range) : s.getAll(range));
+  return keysOnly ? [...new Set(data.map(key=>JSON.parse(key.slice(prefix.length))[0]))] : data;
+}
+
+// Revision tokens also detect a delete followed by recreation in a second tab.
+export async function changeEvidence(room,row,remove=false) {
+  const key = evidenceKey(room,row);
+  const db = await open();
+  return new Promise((resolve,reject)=>{
+    const t=db.transaction('kv','readwrite'), kv=t.objectStore('kv');
+    const read=kv.get(key);
+    let result, error;
+    read.onsuccess=()=>{
+      try {
+        const current=read.result;
+        if (!row.rev && current) throw new Error('이 쟁점에 이미 담긴 자료입니다. 근거함에서 수정할 수 있습니다.');
+        if ((current?.rev || '') !== (row.rev || '') || (remove && !current))
+          throw new Error('다른 창에서 바뀐 자료입니다. 근거함을 다시 열어 주세요.');
+        if (remove) kv.delete(key);
+        else {
+          result={...row,rev:crypto.randomUUID(),at:Date.now()};
+          kv.put(result,key);
+        }
+      } catch(e) { error=e; t.abort(); }
+    };
+    t.oncomplete=()=>resolve(result);
+    t.onabort=()=>reject(error || new Error('저장 공간을 확인한 후 다시 시도해 주세요.'));
+  });
+}
+
+// A restore adds absent records in one transaction. No partial import or
+// overwrite of another tab's review, even on a late quota failure.
+export async function restoreEvidence(room,rows) {
+  const db=await open();
+  return new Promise((resolve,reject)=>{
+    const t=db.transaction('kv','readwrite'), kv=t.objectStore('kv');
+    let added=0;
+    for (const row of rows) {
+      const key=evidenceKey(room,row);
+      const check=kv.getKey(key);
+      check.onsuccess=()=>{
+        if (check.result!==undefined) return;
+        kv.add({...row,rev:crypto.randomUUID()},key);
+        added++;
+      };
+    }
+    t.oncomplete=()=>resolve(added);
+    t.onabort=()=>reject(new Error('복원을 취소했습니다. 저장 공간을 확인하세요.'));
+  });
+}
+
+export const evidenceByKey=(room,row)=>get('kv',evidenceKey(room,row));
