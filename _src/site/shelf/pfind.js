@@ -426,13 +426,34 @@ const formsOf = (q) => kciq.words(q).map(kciq.bare).filter((w) => w.length >= 2)
 const GENERIC = new Set(['위원회', '독립성', '필요성', '가능성', '문제점', '개선방안', '방안', '문제', '제도', '연구', '고찰', '검토', '쟁점', '과제', '현황',
   '역할', '기능', '의미', '효과', '영향', '관계', '기준', '한계', '비교', '분석', '방향', '개선', '현상', '특징', '중심', '사례', '실태', '이론', '논의']);
 const generic = (w) => { const k = norm(w); return GENERIC.has(k) || (terms.isLegalTerm(w) && !terms.groupOf(w).length); };
-function widerScorer(q) {
-  const groups = formsOf(q);
+// A known public-law concept may span spaces. Look for its complete related
+// expressions on this device only, never for generic pieces such as 이익 alone.
+function topicForms(q) {
+  if (q.length > 64 || !/^[가-힣0-9\s·ㆍ]+$/.test(q)) return null;
+  const group = terms.groupOf?.(q);
+  if (!group?.length) return null;
+  const forms = [...group];
+  const key = norm(q);
+  // Retain the distinctive head of these issues in related results only.
+  if (group.includes('재량통제')) forms.push('재량권');
+  if (key === '선거운동의자유') forms.push('선거운동');
+  if (key === '정치적표현의자유') forms.push('표현의 자유');
+  // The index tokenizes spaces and middle dots. Ask in the printed form
+  // (추가·변경), then compare compact text to reject partial matches.
+  const variants = new Map(forms.map(t => [wkey(t), t]));
+  variants.delete(wkey(q));
+  return { words: [...new Set(forms.map(norm).filter(Boolean))], queries: [...variants.values()] };
+}
+function widerScorer(q, concept) {
+  const groups = concept ? [concept.words] : formsOf(q);
   const best = (f, g) => { let b = 0; for (const w of g) b = Math.max(b, f.T.includes(w) || f.A.includes(w) ? 3 : f.K.includes(w) ? 2 : f.B.includes(w) ? 1 : halves(f.T, w) ? 2.2 : halves(f.K, w) ? 1.5 : 0); return b; };
   const score = (r) => {
     const f = fieldsOf(r);
     let sum = 0;
-    for (const g of groups) sum += best(f, g);
+    if (concept) {
+      for (const w of concept.words) sum = Math.max(sum, f.T.includes(w) ? 3 : f.K.includes(w) ? 2 : f.B.includes(w) ? 1 : 0);
+      if (!sum) return 0;
+    } else for (const g of groups) sum += best(f, g);
     const y = Number(r.y) || 0;
     // (a law journal's paper a little before another field's holding as many words: 재량권 in 토지공법연구 before 재량권 in 정부학연구)
     return sum + (LAWJ.test(naming.hangulize(papers.clean(r.journal || ''))) ? 0.8 : 0) + (y ? 0.4 * Math.min(1, Math.max(0, (y - 1980) / 46)) : 0);
@@ -440,7 +461,7 @@ function widerScorer(q) {
   // a similar paper holds at least one of the words that say something by themselves (not GENERIC, not a common word of
   // the law), when the question has one: '위원회' alone, of '선거구획정 위원회 독립성', makes nothing similar
   const telling = groups.map((g) => !generic(g[0]));
-  score.telling = (r) => { if (!telling.some(Boolean)) return true; const f = fieldsOf(r); return groups.some((g, k) => telling[k] && best(f, g) > 0); };
+  score.telling = (r) => { if (concept || !telling.some(Boolean)) return true; const f = fieldsOf(r); return groups.some((g, k) => telling[k] && best(f, g) > 0); };
   return score;
 }
 const LAWJ = /법|판례|헌법|공법|행정|입법|선거|정당|사법|법조|저스티스|인권|law/i;
@@ -682,7 +703,8 @@ class View {
   constructor(f, sort, journal, idxJournals) {
     Object.assign(this, { f, sort, j: journal ? jkey(journal) : '', jname: journal ? String(journal).split('\u0001')[0] : '', shown: [], set: new Set(), who: '', addedAt: 0 });
     const scoring = f.filter?.remote || f.q;
-    const sc = scorer(scoring), memo = new Map(), holds = holder(scoring), wide = widerScorer(scoring), wmemo = new Map();
+    this.concept = !f.filter && (f.kind === 'ARTICLE' || f.kind === '') ? topicForms(f.q) : null;
+    const sc = scorer(scoring), memo = new Map(), holds = holder(scoring), wide = widerScorer(scoring, this.concept), wmemo = new Map();
     this.holds = holds;
     this.score = (r) => { if (!memo.has(r) || memo.get(r)[1] !== r._n) { const v = sc(r); memo.set(r, [v, r._n]); } return memo.get(r)[0]; };
     this.wide = (r) => { if (!wmemo.has(r) || wmemo.get(r)[1] !== r._n) { const v = wide(r); wmemo.set(r, [v, r._n, wide.telling(r)]); } return wmemo.get(r)[0]; };
@@ -690,7 +712,13 @@ class View {
     const by0 = ORDER[sort](this.score);
     // the level of a paper: 0 the question's own (a journal's paper), 1 a similar paper (found only when the question was
     // widened, holding some of its words: View.relax), 2 another piece (그 밖의 글), 3 front matter
-    this.lv = (r) => { const v = venue(r); if (v === 2) return 3; if (this.relaxed && !r.exact && !holds(r)) return v === 0 ? 1 : 2; return v === 0 ? 0 : 2; };
+    const tokens = this.concept && wordsOf(f.q);
+    const direct = (r) => {
+      if (!tokens) return holds(r);
+      const {T,K,B} = fieldsOf(r);
+      return [T,K,B].some(text => tokens.every(t => text.includes(t)));
+    };
+    this.lv = (r) => { const v = venue(r); if (v === 2) return 3; if (this.relaxed && !r.exact && !direct(r)) return v === 0 ? 1 : 2; return v === 0 ? 0 : 2; };
     // the group: [level, not the person's own, said only in the abstract (최신) / no citation count (피인용)] as one number
     this.g = (r) => this.lv(r) * 4 + (this.who && !this.own(r) ? 2 : 0) + (sort === 'new' ? (holds(r) ? 0 : 1) : sort === 'cited' ? (r.c == null ? 1 : 0) : 0);
     // (a person's own papers newest first — but those on a topic asked with the name by how well they hold it; similar
@@ -714,6 +742,9 @@ class View {
   get srcs() { return this.ids.map((id) => this.f.srcs.get(id)); }
   keep(r) {
     if (this.f.filter && !this.f.accepts(r)) return false;
+    // Journal and sort views share the feed. A related record from the old
+    // view must not become an exact hit before this one has widened.
+    if (this.concept && !this.relaxed && !r.exact) return false;
     if (this.j && jkey(r.journal) !== this.j) return false;
     // (what only a widened ask found: a journal's paper holding some of the words in its title, subjects or abstract — one
     // that says something by itself among them — not a magazine's piece, nor one that has them only in its full text)
@@ -824,11 +855,13 @@ class View {
     if (this.f.filter) return false;
     if (this.j || !(this.f.kind === 'ARTICLE' || this.f.kind === '')) return false;
     if (this.relaxed) return this.relaxMore();
-    if (wordsOf(this.f.q).length < 2) return false;
+    if (!this.concept && (wordsOf(this.f.q).length < 2 || kciq.exactReference?.(this.f.q))) return false;
+    if (this.concept && this.srcs.some(s => s.base === 'idx' && !rx(s) && s.state !== 'ok')) return false;
     // (the library asked for the question itself has answered — the others may still come: what they bring joins the
     // question's own papers above)
     const lib = this.srcs.filter((s) => s.base === 'nanet' && !rx(s) && !(s.opts && (s.opts.author || s.opts.probe)));
-    if (!lib.length || lib.some((s) => s.state === 'busy' || s.state === 'idle')) return false;
+    // Whole concepts use the local index only. A slow library need not block them.
+    if (!this.concept && (!lib.length || lib.some((s) => s.state === 'busy' || s.state === 'idle'))) return false;
     const libOff = lib.every((s) => s.state === 'err');
     if (this.srcs.some((s) => s.opts && (s.opts.author || s.opts.probe) && (s.state === 'busy' || s.state === 'idle'))) return false;
     if (this.who && (!this.topic || this.f.pool.recs.some((r) => this.keep(r) && this.own(r)))) return false;
@@ -837,14 +870,16 @@ class View {
     // the papers holding the name or the topic alone)
     if (!this.who && !this.probed && this.mayBeName()) return false;
     if (this.f.pool.recs.filter((r) => this.keep(r) && r.exact && venue(r) === 0).length >= 10) return false;
-    const qs = widerQuestions(this.f.q);
+    const qs = this.concept
+      ? { idx: this.concept.queries, nanet: [], singles: [] }
+      : widerQuestions(this.f.q);
     if (!qs.nanet.length && !qs.singles.length && !qs.idx.length) return false;
     this.relaxed = 1;
     this.later = !libOff && qs.nanet.length ? qs.singles : [];
     if (!libOff) for (const q of qs.nanet.length ? qs.nanet : qs.singles) this.add('nanet:rx:' + q, 'nanet', { relax: true, rq: q, sort: 'rel' });
     for (const q of qs.idx) this.add('idx:rx:' + q, 'idx', { relax: true, rq: q, sort: 'rel' });
     this.addedAt = Date.now();
-    for (const s of this.srcs) if (s.state === 'idle') this.f.pull(s);
+    for (const s of this.srcs) if (s.state === 'idle' && (!this.concept || rx(s))) this.f.pull(s);
     return true;
   }
   // (the second round: the first widened asks all answered and brought fewer than ten similar papers — the longest words
@@ -922,7 +957,14 @@ class View {
   // what may be shown now: a held group only once no source can give more of the groups before it
   // (a source asked for the question itself, that is: what the widened asks bring holds nothing back — nor does a name's
   // probe that found no one of that name)
-  avail(hidden) { const l = this.left(hidden); return this.srcs.some((s) => this.live(s) && !rx(s) && !(s.opts && s.opts.probe && !s.seen)) ? l.filter((r) => !this.held(this.g(r))) : l; }
+  avail(hidden) {
+    const l = this.left(hidden);
+    // An offline first page is retryable but cannot supply a direct hit now.
+    // Preserve the direct-first order while another source is still responding.
+    const pending = this.srcs.some(s => this.live(s) && !rx(s) && !(s.opts?.probe && !s.seen)
+      && !(this.concept && s.state === 'err' && !s.page));
+    return pending ? l.filter(r => !this.held(this.g(r))) : l;
+  }
   next(n, hidden, all) {   // the next n papers in this view's order (shown from now on in this place)
     const out = (all ? this.left(hidden) : this.avail(hidden)).sort(this.cmp).slice(0, n);
     for (const r of out) { this.shown.push(r); this.set.add(r); }

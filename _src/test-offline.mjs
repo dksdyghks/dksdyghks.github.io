@@ -195,7 +195,9 @@ for(const room of ['1502','0608']){
     if(room==='1502'){
       for(const file of ['kci-view.css','kci-view.js'])assert.equal((await sw.open(base+file+'?v='+v))?.p,room+'/'+file);
       await visit(base+'kci-view.js?v='+v);
-      assert.ok(visited.has(base+'kci-insights.js?v='+v));
+      const insights='./kci-insights.js?v='+v;
+      assert.equal((await sw.open(new URL(insights,base).href))?.p,'1502/kci-insights.js');
+      assert.ok(visited.has(new URL(map[insights]||insights,base).href));
     } else assert.doesNotMatch(html,/kci-view|kci-insights/);
     const shared = html.match(/data-shared-v="(\w+)"/)?.[1] || v;
     const writer = map['./annot.js?v='+shared] || './annot.js?v='+shared;

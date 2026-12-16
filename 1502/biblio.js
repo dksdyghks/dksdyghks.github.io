@@ -51,7 +51,7 @@ const authorHas = (field, who) => {
 export function nanetOf(rows, title, author) {
   const want = norm(mainTitle(title));
   if (!author || want.length < 6) return [];
-  const same = (rows || []).filter((x) => norm(mainTitle(tidy(x.title).split(/\s=\s/)[0])) === want);
+  const same = (rows || []).filter((x) => norm(mainTitle(tidy(x.title).split(/\s=\s/)[0])) === want && compatibleParts(title, x.title));
   const mine = same.filter((x) => (x.authorList || []).some((a) => sameName(a && a.name, author)));
   return mine.map((x) => ({ journal: journalName(x.journal && x.journal.title), publisher: societyName(x.publisher), year: /^\d{4}/.test(String(x.pubYear || '')) ? String(x.pubYear).slice(0, 4) : '', kind: x.divFlag || '' }));
 }
@@ -60,7 +60,7 @@ export function nanetOf(rows, title, author) {
 export function nlOf(rows, title, author) {
   const want = norm(mainTitle(title)), who = norm(author);
   if (!who || want.length < 6) return [];
-  return (rows || []).filter((x) => /기사|논문/.test(x.typeName || '') && norm(mainTitle(tidy(x.titleInfo))) === want && authorHas(x.authorInfo, author))
+  return (rows || []).filter((x) => /기사|논문/.test(x.typeName || '') && norm(mainTitle(tidy(x.titleInfo))) === want && compatibleParts(title, x.titleInfo) && authorHas(x.authorInfo, author))
     .map((x) => ({ date: ymOf(x.pubYearInfo), society: societyName(x.pubInfo), print: /오프라인/.test(x.menuName || '') }));
 }
 
@@ -168,12 +168,25 @@ const F = (value, src = [], sure = false, against = []) => ({ value, src: [...ne
 const PRINTER = /^(?:박영사|법문사|관악사|피앤씨미디어|한국학술정보|경인문화사|세창출판사|진원사|삼영사|신영사|오래|도서출판\S*|\(주\)\S*|주식회사\S*)$/;
 const mainOf = (t) => { const s = tidy(t).replace(/\s=\s.*$/, '').replace(/\s:\S.*$/, ''); return mainTitle(s); };
 const tkey = (t) => norm(mainOf(t));
+// Catalogue searches can omit a subtitle. A second *printed* subtitle,
+// however, can identify another part of a series or a different decision.
+// Compare before KCI's shortened variant can discard that distinction.
+function compatibleParts(a, b) {
+  const original = t => tidy(t).normalize('NFKC').replace(/\s=\s.*$/, '');
+  const x = original(a), y = original(b);
+  const fullX = norm(x), fullY = norm(y);
+  if (fullX === fullY) return true;
+  const reply = /[」』”’》〉"]\s*에\s*(?:대하여|대한\s*(?:토론|논평|의견)|관한\s*(?:토론|논평))\s*\.?$/;
+  if (reply.test(x) !== reply.test(y)) return false;
+  const key = norm(mainOf(x));
+  return fullX === key || fullY === key || fullX === norm(mainOf(y));
+}
 // one title the same as another: the main titles alike, or one the other with more after it (a file name with its subtitle
 // run on: 프랑스법상 … 협약제도 계획계약을 중심으로), or cut short at its last letters (협약제도에 대한 연)
 function sameTitle(a, b, loose = false) {
   const x = tkey(a), y = tkey(b);
   if (x.length < 4 || y.length < 4) return false;
-  if (x === y) return true;
+  if (x === y) return compatibleParts(a, b);
   if (!loose) return false;
   const [s, l] = x.length <= y.length ? [x, y] : [y, x];
   return s.length >= 8 && l.startsWith(s) && (s.length / l.length >= 0.8 || loose === 'file');
@@ -211,7 +224,8 @@ function otherTitle(a, b) {
 // Korean or its English one; KCI runs a subtitle on after a dash with no space before it (… 위험책임론*- 우리나라와 …), cut there too
 const kciCut = (t) => { const m = /^(.{8,}?)\s*\*?\s*[-―—–:]\s*\S.*$/.exec(String(t || '')); return m ? m[1] : ''; };
 const kciTitles = (rec) => [rec.title, kciCut(rec.title), rec.titleEn, kciCut(rec.titleEn)].filter(Boolean);
-export const kciSame = (title, rec) => !!title && !!rec && kciTitles(rec).some((t) => sameTitle(title, t));
+export const kciSame = (title, rec) => !!title && !!rec && [rec.title, rec.titleEn].some(t =>
+  t && (sameTitle(title, t) || (sameTitle(title, kciCut(t)) && compatibleParts(title, t))));
 
 export function confirm(read, ctx = {}) {
   const r = read || {}, ev = r.ev || {};
@@ -310,8 +324,8 @@ export function confirm(read, ctx = {}) {
   const others = [], aAgainst = [];
   if (title && authors && tkey(title).length >= 10 && !nanet.length && !nl.length) {
     const see = (kind, names) => { const n = names.filter(Boolean); if (n.length && n.some((b) => authors.some((a) => near(a, b)))) { others.push(n); aAgainst.push(kind); } };
-    for (const x of ctx.nanet || []) if (x && tkey(x.title) === tkey(title)) see('nanet', (x.authorList || []).map((a) => naming.personName(tidy(a && a.name)) || tidy(a && a.name)));
-    for (const x of ctx.nl || []) if (x && /기사|논문/.test(x.typeName || '') && tkey(x.titleInfo) === tkey(title)) see('nl', tidy(x.authorInfo).split(/[\s;,，·・ㆍ/]+/).map((a) => naming.personName(a)));
+    for (const x of ctx.nanet || []) if (x && sameTitle(title, x.title)) see('nanet', (x.authorList || []).map((a) => naming.personName(tidy(a && a.name)) || tidy(a && a.name)));
+    for (const x of ctx.nl || []) if (x && /기사|논문/.test(x.typeName || '') && sameTitle(title, x.titleInfo)) see('nl', tidy(x.authorInfo).split(/[\s;,，·・ㆍ/]+/).map((a) => naming.personName(a)));
   }
   const otherNames = others.find((l) => l.every((a) => /^[가-힣]{2,5}$/.test(a))) || null;
   if (others.length) { why.push('저자 다름: ' + [...new Set(others.flat())].join('·') + ' (도서관 기록)'); for (const a of aOut) a.sure = false; }

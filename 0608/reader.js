@@ -387,7 +387,7 @@ export class Reader {
     this.stats = null;
     this.sampleStats();
     if (to.query) { this.action('search'); this.$('.rd-find input').value = to.query; this.find(to.query, to.page); }
-    if (to.mark) { const mk = this.allMarks.find((m) => m.id === to.mark && !m.del && m.rects); if (mk) { this.scrollToPage(mk.p, mk.rects[0][1], false); this.flash(mk.id); } }
+    if (to.mark) { const mk = this.allMarks.find((m) => m.id === to.mark && !m.del && m.rects); if (mk) { this.scrollToPage(mk.p, mk.rects[0][1], false, mk.rects[0]); this.flash(mk.id); } }
     this.loadOutline();
     // start() is done when the pages in view are drawn (each its canvas, or its picture): whoever shows the reader then —
     // a tab switch keeps the paper on screen until this — never shows an undrawn page (a slow one is not waited on long)
@@ -719,10 +719,21 @@ export class Reader {
     return { page: i, y, o: this.labelOff() };
   }
   labelOff() { return this.labels && this.labels.confident && this.labels.offset != null ? this.labels.offset : null; }
-  scrollToPage(n, y = 0, smooth = true) {
+  // Reveal the first line of a saved mark or search hit in this pane.
+  // Keep an already visible column, even for a passage wider than the pane.
+  columnForBox(x, width) {
+    const { clientWidth:w, scrollLeft:left, scrollWidth:full } = this.scroller;
+    if (!(full > w && w > 0 && Number.isFinite(x) && Number.isFinite(width) && width > 0)) return;
+    const pad = Math.min(16, w / 10);
+    if (x >= left && x + Math.min(width, w) <= left + w) return;
+    const start = width > w - 2 * pad ? x - pad : x + (width - w) / 2;
+    return clamp(start, 0, full - w);
+  }
+  scrollToPage(n, y = 0, smooth = true, rect) {
     const p = this.pages[n]; if (!p) return;
     const top = p.top + y * p.ch - (y ? this.scroller.clientHeight * 0.3 : GAP - (p.c0 || 0));   // (a page cut at the top: from its text)
-    this.scroller.scrollTo({ top: Math.max(0, top), behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
+    const left = rect && this.columnForBox(this.pageLeft(p, this.scroller.scrollWidth) + rect[0] * p.cw, rect[2] * p.cw);
+    this.scroller.scrollTo({ top: Math.max(0, top), ...(left == null ? {} : {left}), behavior: left == null && smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' });
     return clamp(top, 0, Math.max(0, this.scroller.scrollHeight - this.scroller.clientHeight));   // (where it comes to rest)
   }
 
@@ -1781,7 +1792,7 @@ export class Reader {
     const n = this.walkList.length; if (!n) return;
     this.walkI = clamp(i, 0, n - 1);
     const m = this.walkList[this.walkI];
-    if (move) { this.scrollToPage(m.p, m.rects[0][1], true); this.flash(m.id); }
+    if (move) { this.scrollToPage(m.p, m.rects[0][1], true, m.rects[0]); this.flash(m.id); }
     this.$('.rd-walk .wn').innerHTML = `<b>${this.walkI + 1} / ${n}</b><small>${esc(this.pageName(m.p))}</small>`;
     this.$('.rd-walk [data-w="prev"]').disabled = this.walkI === 0;
     this.$('.rd-walk [data-w="next"]').disabled = this.walkI === n - 1;
@@ -1975,7 +1986,7 @@ export class Reader {
     if (!this.pages.length) return;
     const m = this.cjFind(c, dir, this.cjFrom()); if (!m) return;
     this.$('.rd-erase').hidden = true; this.clearSel();
-    const rest = this.scrollToPage(m.p, m.rects[0][1], true); this.flash(m.id);
+    const rest = this.scrollToPage(m.p, m.rects[0][1], true, m.rects[0]); this.flash(m.id);
     // (going: still on the way there; the first scroll end that settles it checks it against where it came to rest)
     this.cjAnchor = { id: m.id, rest, ph: this.pagesEl.style.height, going: true };
     this.cjPaint();
@@ -3502,7 +3513,7 @@ export class Reader {
     this.cancelFoot(); this.noteTouch=null;
     this.hideNote(true);
     this.leave(); if (this.ret) this.ret.foot=true;
-    this.scrollToPage(m.p,m.rects[0][1],false);
+    this.scrollToPage(m.p,m.rects[0][1],false,m.rects[0]);
     this.refMarkAnchor={i,top:this.scroller.scrollTop,scale:this.scale};
     this.update(); this.flash(m.id);
   }
@@ -4779,7 +4790,7 @@ export class Reader {
     const m = e.target.closest('[data-mark]');
     if (m) {
       const mk = this.allMarks.find((x) => x.id === m.dataset.mark);
-      if (mk) { this.leave(); this.scrollToPage(mk.p, mk.rects[0][1]); this.flash(mk.id); if (this.panelOver()) this.setPanel(false); }
+      if (mk) { this.leave(); this.scrollToPage(mk.p, mk.rects[0][1], true, mk.rects[0]); this.flash(mk.id); if (this.panelOver()) this.setPanel(false); }
     }
   }
   clearFlash() {
@@ -4919,7 +4930,12 @@ export class Reader {
       if (this.dead || this.hits?.[i] !== h || this.hitI !== i || this.scale !== scale ||
           this.drag || this.press || this.two || Math.abs(sc.scrollTop - top) > 2 || Math.abs(sc.scrollLeft - left) > 2) return;
       const target = this.markCur(this.pages[h.page], i);
-      if (target) { const r = target.getBoundingClientRect(), s = this.scroller.getBoundingClientRect(); this.scroller.scrollTop += (r.top - s.top) - s.height * 0.35; }
+      if (target) {
+        const r = target.getBoundingClientRect(), s = sc.getBoundingClientRect();
+        const x = this.columnForBox(sc.scrollLeft + r.left - s.left, r.width);
+        if (x != null) sc.scrollLeft = x;
+        sc.scrollTop += (r.top - s.top) - s.height * 0.35;
+      }
     }, 300);
   }
   // a page's hits, as find() counts them: in the letters of pageText (analyze.pageTextParts — no running head or foot, no

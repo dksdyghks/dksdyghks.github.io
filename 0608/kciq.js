@@ -343,6 +343,10 @@ function docketInput(q) {
   const court = /^(?:대법원|대법|대판)?((?:\d{2}|\d{4})(?:다|두|도|므|마|모|무|스|후|추|수|재다|재두|재도)\d{1,7})(?:판결|결정)?$/.exec(t);
   return court ? court[1] : '';
 }
+// A citation is one constraint. A shared article number or court name alone is not a related source.
+export function exactReference(q) {
+  return !!(docketInput(q) || provision(q) || doiInput(q));
+}
 const asked = new Map();   // a question's papers (their numbers in the index), while the app is open
 async function matches(v,q) {
   if (!v) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
