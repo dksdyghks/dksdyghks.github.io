@@ -27,7 +27,9 @@ export function articleQuery(q) {
     .replace(/\s+/g, ' ');
   if (/^(?:대한민국\s?)?헌법\s?전문$/.test(s)) return { law: '헌법', art: '전문', sub: 0, para: 0, item: 0 };   // the preamble
   const m = ART_RE.exec(s);
-  if (!m) return null;
+  if (!m || m.slice(2).some(x=>x && !Number(x))) return null;
+  // A historical qualifier must never become part of a present-day law name.
+  if (/^(?:구\s+|구\(舊\)|舊|(?:개정|폐지)\s*전\s+)/.test(m[1])) return null;
   const law = m[1].replace(/\s+/g, '');
   if (!/^[가-힣ㆍ·]{2,60}$/.test(law) || !/(?:법|령|규칙|법률|규정)$/.test(law)) return null;
   // (a name lawyers use — 선거법 제93조 — keeps the name asked, with the law it stands for: full, via 'abbr')
@@ -38,7 +40,7 @@ export function articleQuery(q) {
 export function courtQuery(q) {
   // Only explicit trailing pagination is stripped from an exact copied query.
   const QUERY_PAGES = /[,，]\s*\d{1,7}(?:\s*[,，]\s*\d{1,7})*(?:\s*[-–—~∼～〜－]\s*\d{1,7})?\s*(?:쪽|면|페이지|p{1,2}\.|pages?)\s*(?:참조|이하|이상)?\s*\.?$/i;
-  const m = /^(대법원|대판|대법|[가-힣]{2,12}\s?(?:고등법원|지방법원|행정법원|가정법원|특허법원|회생법원|법원|고법|지법|행법|가법)(?:\s?\(?[가-힣]{2,4}(?:지원|재판부|부)?\)?)?)?\s*((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2})\s*(?:선고|자)?\s*)?((?:19|20)\d{2}|42\d{2}|\d{2})\s*([가-힣]{1,3})\s*(\d{1,7})(?:\s*(?:전원합의체\s*)?(?:판결|결정))?$/.exec(courtPrint(q).trim().replace(/^(?:\d{1,3}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\]|〔\s*\d{1,3}\s*〕|【\s*\d{1,3}\s*】)\s*/, '').replace(/\s*참조[.。]?$/, '').replace(QUERY_PAGES, '').trim().replace(/\.$/, '').trim().replace(/\s+/g, ' '));
+  const m = /^(대법원|대판|대법|[가-힣]{2,12}\s?(?:고등법원|지방법원|행정법원|가정법원|특허법원|회생법원|법원|고법|지법|행법|가법)(?:\s?\(?[가-힣]{2,4}(?:지원|재판부|부)?\)?)?)?\s*((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}|\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일)\s*(?:선고|자)?\s*)?((?:19|20)\d{2}|42\d{2}|\d{2})\s*([가-힣]{1,3})\s*(\d{1,7})(?:\s*(?:전원합의체\s*)?(?:판결|결정))?$/.exec(courtPrint(q).trim().replace(/^(?:\d{1,3}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\]|〔\s*\d{1,3}\s*〕|【\s*\d{1,3}\s*】)\s*/, '').replace(/\s*참조[.。]?$/, '').replace(QUERY_PAGES, '').trim().replace(/\.$/, '').trim().replace(/\s+/g, ' '));
   if (!m || !Number(m[5]) || /^헌|^(?:년|월|일|조|항|호|쪽|면)$/.test(m[4])) return null;
   const date = courtDate((m[2] || '').replace(/(?:선고|자)\s*$/, ''));
   if (m[2] && (!date || !courtFiledBy(m[3], date))) return null;
@@ -53,7 +55,7 @@ function courtPrint(value) {
 // A citation's explicit date is an identity condition, not the filing year.
 // Never replace a dated citation with an undated result under the same no.
 export function courtDate(s) {
-  const t=String(s || '').trim();
+  const t=String(s || '').trim().replace(/^(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일$/, '$1.$2.$3');
   const m=/^(\d{4})-?(\d{2})-?(\d{2})$/.exec(t) || /^(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?$/.exec(t);
   if (!m || m[1] === '0000') return '';
   const day = m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
@@ -170,6 +172,26 @@ export function paras(a) {
 // in their newer versions) → "⑯ 제2항에 따른 …", as the older versions of the same article read
 const circled = (n) => String.fromCharCode(n <= 20 ? 0x245f + n : n <= 35 ? 0x3250 + n - 20 : 0x32b0 + n - 35);
 export const highParas = (t) => String(t || '').replace(/(^|\n)(?:\*\*)?<([1-9]\d?)>(?:\*\*)?[ \t]*(?:<\2>[ \t]*)?/g, (m, b, n) => (Number(n) <= 50 ? `${b}${circled(Number(n))} ` : m));
+
+// Match printed paragraph and item labels, never their position in an array.
+export function citationPart(a,r) {
+  const ps=paras(a), labels=ps.map(t=>t.trimStart()[0]);
+  const indices=ps.map((_,i)=>i).filter(i=>!r.para || (r.para<=50 && labels[i]===circled(r.para)));
+  if (r.para && indices.length!==1) return null;
+  if (!r.item) return {pick:r.para ? indices[0]+1 : 0,text:r.para ? ps[indices[0]] : a.text};
+  const hits=[];
+  for (const i of indices) {
+    const lines=ps[i].split('\n');
+    for (let j=0;j<lines.length;j++) {
+      const m=/^\s*(\d{1,3})\.(?!\d)/.exec(lines[j]);
+      if (!m || Number(m[1])!==r.item) continue;
+      let end=j+1;
+      while (end<lines.length && !/^\s*\d+(?:의\d+)?\.(?!\d)/.test(lines[end])) end++;
+      hits.push({pick:i+1,text:lines.slice(j,end).join('\n')});
+    }
+  }
+  return hits.length===1 ? hits[0] : null;
+}
 
 /* ---------------- every other law: 법제처's text, kept in a public mirror ----------------
    국가법령정보 (law.go.kr) answers only servers it knows by a fixed address, which ours cannot have. The same texts — every
@@ -1362,7 +1384,8 @@ async function mirrorCourt(no, court, date) {
   // (a third part names the folder when the mirror keeps the judgment under the other level's: a 고등법원 judgment under 대법원/)
   const list = all.split(';').map((e) => { const [cat, stem, lv] = e.split('|'); const [c, day] = stem.split('_'); return { cat, stem, lead: leads?.get(e) || no, court: c, day, sup: c === '대법원', lv }; });
   const matches = list.filter(x => (!want || courtName(x.court) === want) && (!date || courtDate(x.day) === date));
-  const pick = date && matches.length !== 1 ? null : matches[0];
+  if (matches.length > 1) return undefined; // ambiguous: do not retry a partial secondary index
+  const pick = matches[0];
   if (!pick) return null;
   const r = await fetch(PREC + encodeURIComponent(pick.cat) + '/' + encodeURIComponent(pick.lv === '대법원' || pick.lv === '하급심' ? pick.lv : pick.sup ? '대법원' : '하급심') + '/' + encodeURIComponent(pick.stem) + '.md');
   if (r.status === 404) return null;
@@ -1398,13 +1421,17 @@ async function askCourt(no, court, k, date) {
     if (legacy?.d) kept = legacy;
   }
   if (kept?.d && ((want && courtName(kept.d.courtName) !== want) || (date && courtDate(kept.d.date) !== date))) kept = null;
+  // Before v8 an undated lookup could select the first of several courts.
+  if (kept && kept.v !== 8 && !date && (!want || kept.d?.others?.some(c=>courtName(c)===want))) kept=null;
+  if (kept?.v===8 && (kept.d || Date.now()-kept.at < 3*864e5)) return kept.d;
   if (kept && (([3,4,5,6,7].includes(kept.v) && kept.d) ||
       ((kept.v === 7 || (!(want && date) && [5,6].includes(kept.v)) || (!want && kept.v === 4)) && Date.now() - kept.at < 3 * 864e5))) return kept.d;
   if (!navigator.onLine) { if (kept && kept.d) return kept.d; throw fail('offline'); }
   let d;
   try { d = await mirrorCourt(no, court, date); } catch (e) { if (kept && kept.d) return kept.d; throw e; }
   if (d === null && drfReady()) d = await drfCourt(no, want, date).catch(() => null);   // not in the mirror: 국가법령정보, once it answers us
-  await store.put('kv', 'court:' + k, { v: 7, at: Date.now(), d }).catch(() => {});
+  if (d===undefined) return null;
+  await store.put('kv', 'court:' + k, { v: 8, at: Date.now(), d }).catch(() => {});
   return d;
 }
 async function drfCourt(no, want, date) {
@@ -1412,7 +1439,7 @@ async function drfCourt(no, want, date) {
   const sameNumber = v => String(text(v) || '').split(/[,，·ㆍ]/).some(part => { const n = norm(part); return n === no || (want && date && n === no + '(병합)'); });
   const rows = arr(s.PrecSearch && s.PrecSearch.prec).filter(r =>
     sameNumber(r.사건번호) && (!want || courtName(text(r.법원명)) === want) && (!date || courtDate(text(r.선고일자)) === date));
-  const row = date && rows.length !== 1 ? null : rows[0];
+  const row = rows.length === 1 && Number(s.PrecSearch?.totalCnt || 0) <= 20 ? rows[0] : null;
   if (!row) return null;
   const x = (await drf('item', { target: 'prec', ID: String(row.판례일련번호) })).PrecService || {};
   if ((x.사건번호 && !sameNumber(x.사건번호)) || (x.법원명 && courtName(text(x.법원명)) !== courtName(text(row.법원명))) || (date && courtDate(text(x.선고일자 || row.선고일자)) !== date)) return null;
@@ -1861,6 +1888,7 @@ function scan(textIn, scope, wantScope, all = false) {
   let prevEnd = 0;   // (where the last citation ended: a law named after it is what a 동법 means)
   while ((m = ART_TAIL.exec(textIn))) {
     const tailEnd = m.index + m[0].length;
+    if (m.slice(1,4).some(x=>x && !Number(x))) continue;
     let nm = lawBefore(textIn, m.index), again = null;
     if (!nm) {   // "동법 제13조": the law named last — cited before, or only named since
       // (and "같은 법 시행규칙(2009. 8. 6. … 개정되기 전의 것) 제53조": its version note stepped over, and read as the text's)
@@ -1918,14 +1946,25 @@ function scan(textIn, scope, wantScope, all = false) {
     else if (said) sec.note(namingKey(nm), nm.start, said);
     if (said === 'f' || said === 'fa') { if (all) out.push({ law: nm.law, art, sub, para: m[3] ? Number(m[3]) : circ(m[4]), i: nm.start, len: tailEnd - nm.start, foreign: true }); prev = { ...nm, foreign: true }; prevEnd = tailEnd; continue; }
     const keep = (a, s) => old || !beyond(nm.law, a, s);
+    const valid = match => !match.slice(1,4).some(x=>x && !Number(x));
     if (keep(art, sub)) out.push({ law, art, sub, para: m[3] ? Number(m[3]) : circ(m[4]), i: i0, len: tailEnd - i0, ...mark });
     let at = tailEnd;   // the same law's list: a new article, or another 항 of this article (of the same version)
     for (;;) {
-      HO_SKIP.lastIndex = at; if (HO_SKIP.exec(textIn)) { at = HO_SKIP.lastIndex; continue; }   // (제2호, 제3호 가목: within the article, no link of its own)
+      HO_SKIP.lastIndex = at;
+      const ho = HO_SKIP.exec(textIn);
+      if (ho) {
+        const hit=out.at(-1), item=/^\s*제\s*(\d{1,3})\s*호\s*$/.exec(ho[0]);
+        if (hit && hit.i+hit.len===at && !hit.item && /^\s*제/.test(ho[0])) {
+          // Do not shorten a subitem or 목 into a different, verified item.
+          if (!item || !Number(item[1])) out.pop();
+          else { hit.item=Number(item[1]); hit.len+=ho[0].length; }
+        }
+        at=HO_SKIP.lastIndex; continue;
+      }   // (제2호, 제3호 가목: within the article, no link of its own)
       PARA_MORE.lastIndex = at; const p = PARA_MORE.exec(textIn);
       ART_MORE.lastIndex = at; const a = ART_MORE.exec(textIn);
-      if (p && (!a || p.index <= a.index)) { const k = p[0].search(/[제①-⑳]/); if (keep(art, sub)) out.push({ law, art, sub, para: p[1] ? Number(p[1]) : circ(p[2]), i: p.index + k, len: p[0].length - k, ...mark }); at = PARA_MORE.lastIndex; }
-      else if (a) { art = Number(a[1]); sub = a[2] ? Number(a[2]) : 0; const k = a[0].search(/제/); if (keep(art, sub)) out.push({ law, art, sub, para: a[3] ? Number(a[3]) : circ(a[4]), i: a.index + k, len: a[0].length - k, ...mark }); at = ART_MORE.lastIndex; }
+      if (p && (!a || p.index <= a.index)) { const k = p[0].search(/[제①-⑳]/); if (art && (!p[1] || Number(p[1])) && keep(art, sub)) out.push({ law, art, sub, para: p[1] ? Number(p[1]) : circ(p[2]), i: p.index + k, len: p[0].length - k, ...mark }); at = PARA_MORE.lastIndex; }
+      else if (a) { art = Number(a[1]); sub = a[2] ? Number(a[2]) : 0; const k = a[0].search(/제/); if (!valid(a)) art=0; if (art && keep(art, sub)) out.push({ law, art, sub, para: a[3] ? Number(a[3]) : circ(a[4]), i: a.index + k, len: a[0].length - k, ...mark }); at = ART_MORE.lastIndex; }
       else break;
     }
     ART_TAIL.lastIndex = at; prevEnd = at;
@@ -1971,9 +2010,10 @@ export function scanCourtCases(textIn) {
     if (m[3].length <= 3 && /^,\d{3}(?!\d)/.test(tail) && !CITE_PAGES.test(tail)) continue;
     const before = textIn.slice(Math.max(0, m.index - 68), m.index), after = textIn.slice(m.index + m[0].length, m.index + m[0].length + 14);
     if (/[가-힣]$/.test(textIn.slice(Math.max(0, m.index - 1), m.index)) && !/(?:[원판]|선고|\d\s*\.?\s*자)$/.test(before)) continue;
-    const named = /(대법원|대판|대법|특허법원|[가-힣]{2,10}\s?(?:고등법원|지방법원|행정법원|가정법원|회생법원|고법|지법|행법|가법)(?:\s?[가-힣]{2,4}지원)?)[^가-힣\d]{0,4}(?:((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}))\s*(?:자|선고)?\s*)?$/.exec(before);
+    const named = /(대법원|대판|대법|특허법원|[가-힣]{2,10}\s?(?:고등법원|지방법원|행정법원|가정법원|회생법원|고법|지법|행법|가법)(?:\s?[가-힣]{2,4}지원)?)[^가-힣\d]{0,4}(?:((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}|\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일))\s*(?:자|선고)?\s*)?$/.exec(before);
     // A date without a named court is still explicit if marked as the ruling date.
-    const dated = named?.[2] || /((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}))\s*(?:자|선고)\s*$/.exec(before)?.[1];
+    const dated = named?.[2] || /((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}|\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일))\s*(?:자|선고)\s*$/.exec(before)?.[1];
+    if (!dated && /\d[\d.년월일\s/-]{3,28}(?:선고|자)\s*$/.test(before)) continue;
     const last = out[out.length - 1];
     const joined = !named && !dated && last?.court && last.date && /^\s*\(\s*병합\s*\)/.test(after) &&
       /^\s*(?:\(\s*병합\s*\)\s*)?[,·ㆍ]\s*$/.test(textIn.slice(last.i + last.len, m.index));

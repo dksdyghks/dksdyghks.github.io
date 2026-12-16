@@ -4090,7 +4090,7 @@ export class Reader {
   refPop(c, x, y) {
     this.noteTrail = []; this.noteFrom = { x, y }; this.noteSide = null;
     // (an article the paper cites as it read before — 구 …법, "(… 개정되기 전의 것)" — keeps that: the box says the text is today's)
-    this.noteShow(c.kind === 'art' ? { kind: 'art', ref: { law: c.law, art: c.art, sub: c.sub, para: c.para, old: c.old || '', oldcon: c.oldcon || '', ctx: c.ctx || '' } } : { kind: c.kind, no: c.kind === 'court' ? c.ref || c.no : c.no });
+    this.noteShow(c.kind === 'art' ? { kind: 'art', ref: { law: c.law, art: c.art, sub: c.sub, para: c.para, item: c.item || 0, old: c.old || '', oldcon: c.oldcon || '', ctx: c.ctx || '' } } : { kind: c.kind, no: c.kind === 'court' ? c.ref || c.no : c.no });
   }
   noteForward(to, link) {
     const n = this.$('.rd-note'), body = n.querySelector('.note-t'), v = this.noteView;
@@ -4161,7 +4161,7 @@ export class Reader {
     else if (v.kind === 'case') { head.textContent = '헌재 ' + v.no; v.copy = '헌재 ' + v.no; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.caseFill(v, head, body); }
     else if (v.kind === 'court') { head.textContent = v.no; v.copy = v.no; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.courtFill(v, head, body); }
     // (an old constitution's article is headed as the paper names it: 1972년 헌법 제40조)
-    else { const w = v.ref.oldcon ? null : wholeOld(v.ref); const t = `${v.ref.oldcon ? v.ref.oldcon.replace(/\(.*$/, '') : w ? '구 ' + w.name : v.ref.law} ${artLabel(v.ref)}${v.ref.para ? ` 제${v.ref.para}항` : ''}`; head.textContent = t; v.copy = t; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.artFill(v, head, body); }
+    else { const w = v.ref.oldcon ? null : wholeOld(v.ref); const t = `${v.ref.oldcon ? v.ref.oldcon.replace(/\(.*$/, '') : w ? '구 ' + w.name : (v.ref.old ? '구 ' : '') + v.ref.law} ${artLabel(v.ref)}${v.ref.para ? ` 제${v.ref.para}항` : ''}${v.ref.item ? ` 제${v.ref.item}호` : ''}`; head.textContent = t; v.copy = t; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.artFill(v, head, body); }
     const dock = n.querySelector('[data-act="dock"]');
     if (dock && (this.o.comparison || this.endCompare)) dock.hidden = true;
     if (this.o.onCiting && (v.kind === 'case' || v.kind === 'court')) {
@@ -4230,7 +4230,7 @@ export class Reader {
       const why = unreached(e, '판결을') || '지금은 판결을 불러오지 못했습니다. 잠시 뒤 다시 눌러 보세요.';
       msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); return;
     }
-    if (!d) { const why = courtQuery(v.no)?.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : '법제처가 공개한 판결 가운데 이 사건이 없습니다. 공개되지 않은 판결이거나 번호가 다를 수 있습니다.'; msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); return; }
+    if (!d) { const why = courtQuery(v.no)?.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : '판례 한 건을 특정하지 못했습니다. 법원·선고일·사건번호를 함께 확인하세요.'; msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); return; }
     if (this.noteView !== v) return;
     head.textContent = courtCite(d); v.copy = courtCite(d);
     body.innerHTML = judgmentView(d); this.reasoningPanel(body,d); wireCase(body, d);
@@ -4277,13 +4277,15 @@ export class Reader {
     // to the versions compared at 국가법령정보센터)
     if (!a && r.old) { body.innerHTML = `<p class="lc-ahead lc-old">${esc(oldBand(r.old, r.by || 'paper', true))}</p><p class="cs-wait">${esc(law.full)}의 마지막 조문은 ${artLabel(law.arts[law.arts.length - 1] || { art: 0 })}입니다.</p><p><a class="btn ghost small" href="${lawGoKr.oldNew(law.full)}" target="_blank" rel="noopener">국가법령정보센터 신구법 비교</a> ${outTo(law)}</p>${reviewed}`; wire(); this.notePlace(); return; }
     if (!a) { body.innerHTML = `<p class="cs-wait">${esc(law.full)}에 그 조문이 없습니다 · 마지막 조문은 ${artLabel(law.arts[law.arts.length - 1] || { art: 0 })}입니다.</p><p>${outTo(law)}</p>${reviewed}`; wire(); this.notePlace(); return; }
-    const ps = paras(a), pick = r.para && ps[r.para - 1] ? r.para : 0;
-    head.textContent = `${law.full} ${artLabel(a)}${pick ? ` 제${pick}항` : ''}`;
+    const ps=paras(a), part=lawsMod.citationPart(a,r), pick=part?.pick || 0;
+    const label=`${law.full} ${artLabel(a)}${r.para ? ` 제${r.para}항` : ''}${r.item ? ` 제${r.item}호` : ''}`;
+    head.textContent=label;
+    const warning=part ? '' : '<p role="status" class="lc-ahead">해당 항·호를 특정하지 못했습니다. 조문 전체를 표시하며 복사에는 인용 위치만 담습니다.</p>';
     // The copied text names its version independently of the citing judgment or decision.
-    const effective = law.rev ? dateText(String(law.rev).replace(/-/g,'')) : '';
+    const effective = lawsMod.courtDate(law.rev) ? dateText(lawsMod.courtDate(law.rev).replace(/-/g,'')) : '';
     const state = law.ahead ? `시행 예정 조문 · ${effective ? '판본 시행일 '+effective : '판본 시행일 미확인'}`
       : [r.old || r.by === 'judgment' || r.by === 'decision' ? '현행 조회용 조문' : '', effective ? '판본 시행일 '+effective : '판본 시행일 미확인'].filter(Boolean).join(' · ');
-    v.copy = `${law.full} ${artLabel(a)}${pick ? ` 제${pick}항` : ''}${state ? ' ('+state+')' : ''}\n${pick ? ps[pick - 1] : a.text}`;
+    v.copy = `${label} (${[r.old ? '구법 인용 · '+r.old : '',state,part ? '' : '항·호 미확인'].filter(Boolean).join(' · ')})${part ? '\n'+part.text : ''}`;
     const was = r.old ? `<p class="lc-ahead lc-old">${esc(oldBand(r.old, r.by || 'paper',false,law.ahead?'upcoming':'current'))}</p>` : '';
     const context = caseLawNote(r.by,r.caseDate);
     const dateCompare = r.caseDate && typeof a.art === 'number' ? '<button type="button" class="btn ghost small" data-history-date>이 날짜의 공포문 비교</button>' : '';
@@ -4295,7 +4297,7 @@ export class Reader {
       : !law.next ? '' : !pend ? `<p class="lc-same">${esc(dateText(law.next.rev))} 시행 예정 개정이 있으나 이 조문은 그대로입니다.</p>`
       : !pend.art ? `<p class="lc-ahead">${esc(pend.date)}부터 이 조문은 없어집니다.</p>`
       : `<details class="lc-next" open><summary>${esc(pend.date)}부터 이렇게 바뀝니다</summary><div class="lc-t">${pendingParas(a, pend.art).map((p) => (p.diff ? `<p class="chg">${p.diff.map(([k, t]) => (k === '=' ? esc(t) : k === '+' ? `<ins>${esc(t)}</ins>` : `<del>${esc(t)}</del>`)).join('')}</p>` : `<p>${linkCases(p.text)}</p>`)).join('')}</div></details>`;
-    body.innerHTML = `${was}${source}${ahead}${a.title ? `<div class="cs-name">${artLabel(a)}(${esc(a.title)})</div>` : ''}<div class="cs-meta">${[a.chapter, law.title].filter(Boolean).map(esc).join(' · ')}</div>`
+    body.innerHTML = `${was}${source}${ahead}${warning}${a.title ? `<div class="cs-name">${artLabel(a)}(${esc(a.title)})</div>` : ''}<div class="cs-meta">${[a.chapter, law.title].filter(Boolean).map(esc).join(' · ')}</div>`
       + `<div class="lc-t">${ps.map((t, k) => `<p class="${pick === k + 1 ? 'on' : ''}">${linkCases(t)}</p>`).join('')}</div>${coming}<p>${outTo(law, a)}</p>${reviewed}`;
     wire();
     if (!r.old && !r.oldcon) this.articleBills(body, law, a);
@@ -4417,7 +4419,7 @@ export class Reader {
   // and the articles of today's law that took its place (the 신구 대비 map first, then the likeliest by title and words, the
   // citing sentence's words among them), each opened with a tap; and the 헌재 decisions on it under its old name
   async artWhole(v, head, body, r, w, outTo) {
-    const lbl = `${artLabel(r)}${r.para ? ` 제${r.para}항` : ''}`;
+    const lbl = `${artLabel(r)}${r.para ? ` 제${r.para}항` : ''}${r.item ? ` 제${r.item}호` : ''}`;
     head.textContent = `구 ${w.name} ${lbl}`; v.copy = `구 ${w.name} ${lbl}${w.date ? ` (${w.date} 전부개정 전)` : ''}`;
     const words = citeWords(r.ctx, [w.name, r.law]);
     let suc = null;
@@ -4425,9 +4427,10 @@ export class Reader {
     if (this.noteView !== v) return;
     const band = `<p class="lc-ahead lc-old">${esc((suc && suc.note) || oldBand(r.old, r.by || 'paper'))}</p>`;
     const old = suc && suc.old && suc.old.text ? suc.old : null;
-    const then = old ? `<div class="cs-name">그때 조문 · ${artLabel(r)}${old.title ? `(${esc(old.title)})` : ''}</div>${old.d ? `<div class="cs-meta">${esc(dateText(String(old.d).replace(/-/g, '')))} 공포된 조문</div>` : ''}`
-      + `<div class="lc-t">${paras(old).map((t, k) => `<p class="${r.para === k + 1 ? 'on' : ''}">${linkCases(t)}</p>`).join('')}</div>` : '';
-    if (old) v.copy = `구 ${w.name} ${lbl}${w.date ? ` (${w.date} 전부개정 전)` : ''}\n${(r.para && paras(old)[r.para - 1]) || old.text}`;
+    const located = old && lawsMod.citationPart(old,r);
+    const then = old ? `${located ? "" : '<p role="status">해당 항·호를 특정하지 못했습니다.</p>'}<div class="cs-name">그때 조문 · ${artLabel(r)}${old.title ? `(${esc(old.title)})` : ''}</div>${old.d ? `<div class="cs-meta">${esc(dateText(String(old.d).replace(/-/g, '')))} 공포된 조문</div>` : ''}`
+      + `<div class="lc-t">${paras(old).map((t, k) => `<p class="${located?.pick === k + 1 ? 'on' : ''}">${linkCases(t)}</p>`).join('')}</div>` : '';
+    if (old) v.copy = `구 ${w.name} ${lbl}${w.date ? ` (${w.date} 전부개정 전)` : ''}\n${located?.text || '항·호 미확인'}`;
     const cs = (suc && suc.candidates) || [];
     const why = { map: '신구 대비', title: '제목이 같음', text: '내용이 비슷함', words: '본문 낱말', same: '같은 번호' };
     const succ = cs.length ? `<div class="cs-name">이어받은 현행 조문${cs.some((c) => c.why === 'map') ? '' : '(후보)'}</div><p class="lc-succ">${cs.map((c) => `<button type="button" class="case-ln" data-art="${esc(`${c.law} ${artLabel(c)}`)}">${esc(c.law)} ${artLabel(c)}</button>${c.title ? `(${esc(c.title)})` : ''}${why[c.why] ? ` · ${why[c.why]}` : ''}`).join('<br>')}</p>`

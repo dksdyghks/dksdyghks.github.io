@@ -9,7 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / '_src/site/shelf'
 sys.path.insert(0, str(SOURCE.parent))
-from make_rooms import room_app, room_worker, ROOMS, stamp_imports
+from make_rooms import room_app, room_worker, ROOMS, stamp_imports, shared_reads
 
 
 def digest(text):
@@ -58,6 +58,12 @@ def outputs(room):
     # The reader has a separate release ID. Stamp all its dependencies
     # with the shared ID, including the mapped storage module.
     files['reader.js'] = stamp_imports((SOURCE / 'reader.js').read_text(), shared)
+    for name in ('laws.js','cases.js'):
+        js = (SOURCE / name).read_text()
+        if room == '0608':
+            js = shared_reads(name,js)[0]
+        files[name] = stamp_imports(js,shared)
+        html = re.sub(r'href="'+re.escape(name)+r'\?v=[a-f0-9]{10}"', 'href="'+name+'?v='+digest(files[name])+'"', html)
     reader_version = digest(files['reader.js'])
     files['pfind.js'] = stamp_imports((SOURCE / 'pfind.js').read_text(), shared)
     html = html.replace(old, version)
@@ -69,7 +75,7 @@ def outputs(room):
     imports['./reader.js?v='+version] = ''
     for alias in imports:
         name = alias[2:].split('?')[0]
-        if name in ('reader.js','pfind.js','store.js','evidence.js','evidence-backup.js'):
+        if name in ('laws.js','cases.js','reader.js','pfind.js','store.js','evidence.js','evidence-backup.js'):
             imports[alias] = './'+name+'?v='+digest(files[name])
     mapping = json.dumps({'imports':imports}, separators=(',',':'))
     html = html.replace(raw,mapping)

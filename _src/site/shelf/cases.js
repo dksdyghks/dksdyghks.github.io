@@ -1084,7 +1084,7 @@ export function linkCases(text, by = '', vers = null, caseDate = '') {
   const refs = [
     ...scanCases(t).map((c) => ({ ...c, attr: `data-case="${esc(c.no)}"` })),
     ...scanCourtCases(t).map((c) => ({ ...c, attr: `data-court="${esc(c.ref)}"` })),
-    ...scanArticles(t, vers && vers.length ? { vers } : null).map((a) => ({ ...a, attr: `data-art="${esc(`${a.law} ${artLabel(a)}${a.para ? ` 제${a.para}항` : ''}`)}"${a.old ? ` data-old="${esc(a.old)}"` : ''}${(a.old || isCaseSource(by)) && by ? ` data-by="${esc(by)}"` : ''}${day ? ` data-case-date="${day}"` : ''}` })),
+    ...scanArticles(t, vers && vers.length ? { vers } : null).map((a) => ({ ...a, attr: `data-art="${esc(`${a.law} ${artLabel(a)}${a.para ? ` 제${a.para}항` : ''}${a.item ? ` 제${a.item}호` : ''}`)}"${a.old ? ` data-old="${esc(a.old)}"` : ''}${(a.old || isCaseSource(by)) && by ? ` data-by="${esc(by)}"` : ''}${day ? ` data-case-date="${day}"` : ''}` })),
   ].sort((a, b) => a.i - b.i);
   let out = '', last = 0;
   for (const r of refs) {
