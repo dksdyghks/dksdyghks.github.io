@@ -331,13 +331,14 @@ export class Reader {
     const first = await this.doc.getPage(1);
     if (this.dead) return;
     const vp = first.getViewport({ scale: 1 });
+    const fragment = document.createDocumentFragment();
     for (let i = 0; i < this.N; i++) {
       const p = { n: i, w: vp.width, h: vp.height, sized: i === 0, el: el('div', 'pg'), canvas: null, cScale: 0, task: null, tl: null, tlScale: 0, items: null, fn: null, pdfPage: i === 0 ? first : null };
       p.el.dataset.n = i;
-      p.el.innerHTML = '<div class="pg-marks"></div><div class="pg-hits"></div>';
-      this.pagesEl.appendChild(p.el);
+      fragment.appendChild(p.el);
       this.pages.push(p);
     }
+    this.pagesEl.appendChild(fragment);
     // the paper's saved cover (the shelf's thumbnail: o.cover, a Blob or an address) is the first page's picture until it is
     // drawn — a first open shows the paper at once, never a white page
     if (this.o.cover) {
@@ -368,7 +369,7 @@ export class Reader {
       this.peer.refreshFit();
     }
     this.layout();
-    this.drawAllMarks();
+    this.drawAllMarks(true);
     if (!this.o.comparison) this.markCount();
     const to = this.o.at || {};
     this.scrollToPage(clamp(to.page || 0, 0, this.N - 1), to.y || 0, false, to.memoRect);
@@ -429,13 +430,20 @@ export class Reader {
   }
 
   async sampleStats() {
+    if (!this.A?.docStats) return;
     try {
       const sample = [];
-      for (let i = 0; i < Math.min(this.N, 6); i++) sample.push((await pageItems(this.doc, i)).page);
+      for (let i = 0; i < Math.min(this.N, 6); i++) {
+        sample.push((await pageItems(this.doc, i)).page);
+        if (this.dead) return;
+      }
       this.stats = this.A.docStats(sample);
       if (!this.labels.confident && !this.o.index) {   // no stored numbering (older upload): read it from the first pages
         const more = sample.slice();
-        for (let i = more.length; i < Math.min(this.N, 14); i++) more.push((await pageItems(this.doc, i)).page);
+        for (let i = more.length; i < Math.min(this.N, 14); i++) {
+          more.push((await pageItems(this.doc, i)).page);
+          if (this.dead) return;
+        }
         const l = this.A.pageLabels(more);
         if (l && l.confident) { this.labels = l; this.updateInd(); }
       }
@@ -694,7 +702,7 @@ export class Reader {
     if (this.endEl) {
       // the small cover keeps the first page's shape (a tall page is made narrower, not taller)
       const p0 = this.pages[0];
-      let cw = this.scroller.clientWidth > 700 ? 150 : 128, coverH = Math.round(cw * p0.h / p0.w);
+      let cw = w > 700 ? 150 : 128, coverH = Math.round(cw * p0.h / p0.w);
       if (coverH > 230) { cw = Math.round(cw * 230 / coverH); coverH = 230; }
       this.endEl.style.setProperty('--cw', cw + 'px'); this.endEl.style.setProperty('--ch', coverH + 'px');
       this.endEl.style.marginTop = (END_TOP - lastC1) + 'px';   // (from the last page's text, as from a whole page)
@@ -1041,7 +1049,7 @@ export class Reader {
       const p = this.pages[i];
       if (this.pendingSizes?.has(p)) continue;   // draw only at the corrected size, without spinning the pump
       if (p.cScale === this.scale || (p.failed === this.scale && Date.now() - p.failedAt < 4000)) continue;   // a failure is tried again after a pause
-      if (p.busy) { if (p.ptask) { try { p.ptask.cancel(); } catch (e) { /* ignore */ } } continue; }   // its small picture is being made: stopped, and the page drawn after
+      if (p.busy) { this.stopPreview(p); continue; }
       const d = i >= a && i <= b ? Math.abs(p.top + p.ch / 2 - mid) : 1e7 + Math.abs(p.top + p.ch / 2 - mid);
       if (d < bd) { bd = d; best = p; }
     }
@@ -1421,13 +1429,26 @@ export class Reader {
       Promise.resolve().then(() => load(ref)).catch(() => this.warm.delete(key));
     }
   }
+  stopPreview(p) {
+    p.stopPreview?.();
+    try { p.ptask?.cancel(); } catch { /* Optional preview. */ }
+  }
   async picture(p, neighbour = false) {   // (a page's small picture, made apart from drawing it; not preview(), the mark being dragged out)
     p.busy = true;
     let c;
     try {
-      const page = p.pdfPage || await this.paintPage(p);
+      // A background range read can be pending before PDF.js supplies a
+      // render task. Let the foreground take over the shared page request
+      // without waiting for the thumbnail to release the busy flag.
+      if (!p.pdfPage) {
+        if (this.resting && !this.bgPage) this.bgPage = p;
+        const stopped = new Promise(resolve => { p.stopPreview = () => resolve(null); });
+        const page = await Promise.race([this.paintPage(p), stopped]);
+        p.stopPreview = null;
+        if (!page || this.dead || this.bgCut) return;
+        p.pdfPage = page;
+      }
       if (this.dead || this.bgCut) return;
-      p.pdfPage = page;
       const vp = p.pdfPage.getViewport({ scale: this.previewScale(p.pdfPage.getViewport({ scale: 1 })) });
       c = document.createElement('canvas');
       c.width = Math.max(1, Math.floor(vp.width)); c.height = Math.max(1, Math.floor(vp.height));
@@ -1445,6 +1466,7 @@ export class Reader {
       if (!p.canvas && Math.abs(p.n - this.current().page) > 6) { try { p.pdfPage.cleanup(); } catch (e) { /* ignore */ } }
     } catch { /* The preview is optional. */ }
     finally {
+      p.stopPreview = null;
       // A cancelled preview never reaches snapshot(). Release its raster too.
       if (c) c.width = c.height = 0;
       if (this.bgPage === p) this.bgPage = null;
@@ -1475,8 +1497,11 @@ export class Reader {
       p.canvas === canvas && p.cScale === scale && this.scale === scale;
     const pdfjs = await lib();
     if (!live()) return;
-    if (!p.items) { const r = await pageItems(this.doc, p.n, p.pdfPage); p.items = r.page; p.tc = r.textContent; }
-    if (!live()) return;
+    if (!p.items) {
+      const r = await pageItems(this.doc, p.n, p.pdfPage);
+      if (!live()) return;
+      p.items = r.page; p.tc = r.textContent;
+    }
     if (this.fitOn() && !(this.ocr && this.ocr[p.n])) this.checkCut(p, pdfjs);
     if (this.o.comparison || !live()) return;
     const lines = this.ocr && this.ocr[p.n];
@@ -1489,9 +1514,9 @@ export class Reader {
       try { await tl.render(); }
       catch (e) { if (live()) throw e; return; }
       finally { if (p.pendingTextLayer === tl) p.pendingTextLayer = null; }
+      if (!live()) return;
       spans = tl.textDivs && tl.textDivs.length === p.items.items.length ? tl.textDivs.slice() : null;   // (one for each of p.items)
     }
-    if (!live()) return;
     // Rendering is asynchronous. A new stroke may already be using the
     // old layer even if the page was idle when this render began.
     if (p.tl && (this.press || this.drag || this.two)) { this.textLayerSoon(p,scale); return; }
@@ -1557,15 +1582,20 @@ export class Reader {
     }
   }
   release(p, current) {
+    this.stopPreview(p);
     this.invalidatePaint(p);
     this.cancelTextLayer(p);
     clearTimeout(p.tlT); p.tlT = null;
     if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); p.canvas = null; }
     this.dropDetail(p);
     if (p.tl) { p.tl.remove(); p.tl = null; p.tlScale = 0; }
-    // Keep searchable text/geometry, but not the detached PDF.js span
-    // nodes (their parents retain a whole removed text layer).
-    p.spans = null; p.bodySz = null;
+    // Preserve searchable strings and annotations. A distant page in a
+    // long document can rebuild its glyph geometry when drawn again.
+    if (p.hitList || this.findQ) p.el.querySelector('.pg-hits')?.remove();
+    p.spans = null; p.bodySz = null; p.hitList = null;
+    if (this.dead || this.N > AHEAD_ALL) {
+      p.items = p.tc = p.twoC = p.footData = null;
+    }
     p.cScale = 0; p.el.classList.remove('ready');
     if (!this.dead && p.pdfPage && !p.busy && Math.abs(p.n - (current ?? this.current().page)) > 6) p.cleaned = p.pdfPage.cleanup();
   }
@@ -1575,8 +1605,8 @@ export class Reader {
   // underlined like a footnote marker
   casesFor(p, src) {
     p.casesSrc = src; p.cases = [];
-    const layer = p.el.querySelector('.pg-marks');
-    layer.querySelectorAll('.case-ref').forEach((x) => x.remove());
+    let layer = p.el.querySelector('.pg-marks');
+    layer?.querySelectorAll('.case-ref').forEach((x) => x.remove());
     if (!p.tl) return;
     let flat = ''; const map = [];
     const w = document.createTreeWalker(p.tl, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
@@ -1603,6 +1633,7 @@ export class Reader {
       const r = document.createRange(); r.setStart(map[a][0], map[a][1]); r.setEnd(map[b][0], map[b][1] + 1);
       const rects = this.rectsFor(r, p);
       if (!rects.length) continue;
+      layer ||= this.overlay(p,'pg-marks');
       p.cases.push({ ...c, rects, ...(c.kind === 'art' ? { ctx: flat.slice(Math.max(0, c.i - 160), c.i + c.len + 80) } : {}) });
       for (const q of rects) {
         const d = el('i', 'case-ref');
@@ -1891,11 +1922,12 @@ export class Reader {
   drawAllMarks(local = false) {
     // Local edits replace mark objects. A fresh layout or remote list still
     // checks every layer, including layers rebuilt while a document was open.
-    const previous = local && this.byPage;
+    const previous = local && (this.byPage || new Map());
     const by = this.byPage = new Map();
     for (const m of this.allMarks) { if (m.del) continue; const a = by.get(m.p); if (a) a.push(m); else by.set(m.p, [m]); }
     const paint = (p, list) => {
-      const layer = p.el.querySelector('.pg-marks');
+      const layer = list.length ? this.overlay(p,'pg-marks') : p.el.querySelector('.pg-marks');
+      if (!layer) return;
       const key = list.map((m) => `${m.id}:${m.t}:${m.kind}:${m.color}:${m.rects.length}`).join(' ');
       if (!previous && layer._mk === key) return;
       this.drawMarks(p, list, layer); layer._mk = key;
@@ -1917,7 +1949,12 @@ export class Reader {
       if (Number.isInteger(n) && !by.has(n) && this.pages[n]?.n === n) paint(this.pages[n], []);
     }
   }
-  drawMarks(p, list, layer = p.el.querySelector('.pg-marks')) {
+  // The page box reserves all layout space. Add absolute overlays only
+  // when there are marks, citations, a selection or search results.
+  overlay(p, name) {
+    return p.el.querySelector('.' + name) || p.el.appendChild(el('div', name));
+  }
+  drawMarks(p, list, layer = this.overlay(p,'pg-marks')) {
     layer.querySelectorAll('.mk:not(.sel):not(.pre), .mk-g').forEach((x) => x.remove());   // (what is chosen stays)
     layer._mk = null;
     const groups = new Map();   // highlighter boxes of one colour share one translucent layer: strokes over strokes stay one coat
@@ -2506,7 +2543,7 @@ export class Reader {
     s.range = range; range.loose = !!s.loose;   // (a finger's: kept to the lines between its ends, rangeParts)
     const list = this.marksFromRange(range, 'hl', '#2F6FEB', false);
     for (const m of list) {
-      const layer = this.pages[m.p].el.querySelector('.pg-marks');
+      const layer = this.overlay(this.pages[m.p], 'pg-marks');
       for (const r of m.rects) {
         const x = el('i', 'mk sel');
         x.style.left = (r[0] * 100) + '%'; x.style.top = (r[1] * 100) + '%'; x.style.width = (r[2] * 100) + '%'; x.style.height = (r[3] * 100) + '%';
@@ -3229,7 +3266,8 @@ export class Reader {
       if (!side?.resting) continue;
       side.bgCut = true;
       const p = side.bgPage;
-      try { p?.ptask?.cancel(); p?.dtask?.cancel(); } catch {}
+      if (p) side.stopPreview(p);
+      try { p?.dtask?.cancel(); } catch {}
     }
   }
   endPress() { clearTimeout(this.pressT); clearTimeout(this.loupeT); if (this.press && !this.drag) this.loupeOff(); this.press = null; this.resumeFit(); }
@@ -3383,7 +3421,7 @@ export class Reader {
     let count = 0;
     d.lastNode = d.cur.node; d.lastOffset = d.cur.offset;
     for (const m of marks) {
-      const layer = this.pages[m.p].el.querySelector('.pg-marks');
+      const layer = this.overlay(this.pages[m.p], 'pg-marks');
       for (const r of m.rects) {
         const x = nodes[count] || (nodes[count] = el('i', 'mk pre ' + d.kind));
         count++;
@@ -3787,7 +3825,7 @@ export class Reader {
     return true;
   }
   localFoot(p,x,y,pad) {
-    if (!this.A?.footnotes) return;
+    if (!this.A?.footnotes || !p.items) return;
     const {notes,refs} = p.footData ||= this.A.footnotes(p.items,this.stats || undefined);
     const hits = refs.filter(r=>x>=r.x-pad && x<=r.x+r.w+pad && y>=r.y-pad && y<=r.y+r.h+pad);
     if (hits.length!==1 || refs.filter(r=>r.no===hits[0].no).length!==1) return;
@@ -5057,14 +5095,18 @@ export class Reader {
     const bar = this.$('.rd-find-n');
     for (let i = 0; i < this.N; i++) {
       const p = this.pages[i];
-      if (!p.items) {
-        const r = await pageItems(this.doc, i);
+      let items = p.items;
+      if (!items) {
+        const r = await pageItems(this.doc, i, p.pdfPage);
         // A new search or a completed OCR index supersedes this page scan.
         if (this.dead || request !== this.findRequest) return [];
         if (this.texts) return this.texts;
-        p.items = r.page; p.tc = p.tc || r.textContent;
+        items = r.page;
+        // The search index needs strings only. Do not pin PDF.js text
+        // and a second copy of every glyph on hundreds of unseen pages.
+        if (this.N <= AHEAD_ALL && !p.items) { p.items = items; p.tc = r.textContent; }
       }
-      try { out.push(this.A.pageText(p.items, this.stats || undefined)); } catch (e) { out.push(p.items.items.map((x) => x.s).join(' ')); }
+      try { out.push(this.A.pageText(items, this.stats || undefined)); } catch (e) { out.push(items.items.map((x) => x.s).join(' ')); }
       if (i % 10 === 9) { bar.textContent = `읽는 중 ${Math.round(100 * (i + 1) / this.N)}%`; await new Promise((r) => setTimeout(r, 0)); }
       if (this.dead || request !== this.findRequest) return [];
       if (this.texts) return this.texts;
@@ -5187,7 +5229,7 @@ export class Reader {
     if (!this.findQ || !p.tl) return;
     const ph = this.pageHits(p);
     if (ph) {
-      const layer = p.el.querySelector('.pg-hits'), vb = this.visBox(p), pr = { w: p.cw || 1, h: p.ch || 1 };
+      const layer = this.overlay(p,'pg-hits'), vb = this.visBox(p), pr = { w: p.cw || 1, h: p.ch || 1 };
       ph.forEach((h, n) => {
         // (the hit's letters, span by span: one range for each run in one span)
         const runs = [];
@@ -5223,7 +5265,7 @@ export class Reader {
     while (w.nextNode()) { const t = w.currentNode; nodes.push(t); const s = t.data, src = HAS_HAN.test(s) ? (han = true, searchForm(s)) : s; for (let i = 0; i < s.length; i++) { if (!/\s/.test(s[i])) { flat += src[i].toLowerCase(); map.push([t, i]); } } }
     if (han) flat = soft(flat);   // a page with hanja: compared as naming.searchForm does
     const key = han ? soft(plain) : plain;
-    const layer = p.el.querySelector('.pg-hits');
+    const layer = this.overlay(p,'pg-hits');
     let i = flat.indexOf(key);
     while (i >= 0) {
       const [n0, o0] = map[i], [n1, o1] = map[i + key.length - 1];
@@ -5292,7 +5334,6 @@ export class Reader {
     if (this.lp?.cv) this.lp.cv.width = this.lp.cv.height = 0;
     for (const p of this.pages) {
       this.release(p);
-      if (p.ptask) { try { p.ptask.cancel(); } catch (e) { /* ignore */ } }
       if (p.snap) this.dropSnapshot(p);
       try { p.pdfPage && p.pdfPage.cleanup(); } catch (e) { /* ignore */ }
     }

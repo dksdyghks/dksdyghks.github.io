@@ -29,6 +29,36 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     }
   });
 
+  test(dir + ' suspending a thumbnail frees its slot without duplicating a pending page read', async () => {
+    const pending = Promise.withResolvers(), p = {n:88};
+    let reads = 0;
+    const r = reader({resting:true,pumping:true,doc:{getPage(){reads++;return pending.promise;}}});
+    const preview = r.picture(p);
+    assert.equal(p.busy,true);
+    r.stopBackground();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(p.busy,false);
+    assert.equal(r.bgPage,null);
+    const retry = r.paintPage(p), page = {};
+    pending.resolve(page);
+    assert.equal(await retry,page);
+    await preview;
+    assert.equal(reads,1);
+    assert.equal(p.pdfPage,undefined);
+  });
+
+  test(dir + ' evicting a distant page frees geometry and pixels but keeps the search index and marks', () => {
+    const canvas = {width:300,height:500,remove(){}}, items = {};
+    const p = {n:90,items,tc:{},twoC:{items},footData:{},hitList:[],spans:[],canvas,
+      el:{classList:{remove(){}},querySelector(){return null;}}};
+    const r = reader({N:360,texts:['sample'],allMarks:[{p:90}]});
+    r.release(p,1);
+    assert.equal(canvas.width*canvas.height,0);
+    for (const k of ['items','tc','twoC','footData','hitList','spans','canvas']) assert.equal(p[k],null,k);
+    assert.deepEqual(r.texts,['sample']);
+    assert.deepEqual(r.allMarks,[{p:90}]);
+  });
+
   test(dir + ' even a throwing cancel releases the backing store', async () => {
     const r = reader({}), page = {}, canvas = {width:1024,height:2048};
     const pending = Promise.withResolvers();
