@@ -2530,7 +2530,7 @@ export class Reader {
   loupeAt(x, y, tx = x, ty = y, end = null) {
     let L = this.lp;
     if (!L) {
-      L = this.lp = { el: el('div', 'rd-loupe'), cv: document.createElement('canvas'), raf: 0, on: false };
+      L = this.lp = { el: el('div', 'rd-loupe'), cv: document.createElement('canvas'), raf: null, on: false };
       L.el.setAttribute('aria-hidden', 'true');
       L.el.appendChild(el('div')).appendChild(L.cv);
       this.root.appendChild(L.el);
@@ -2551,7 +2551,7 @@ export class Reader {
       L.inset = top ? Math.max(0, parseFloat(getComputedStyle(top).paddingTop) - 6) : 0;   // a phone's status bar: not under it
     }
     L.x = x; L.y = y; L.tx = tx; L.ty = ty; L.end = end;
-    if (!L.raf) L.raf = requestAnimationFrame(() => { L.raf = 0; this.loupePaint(); });
+    if (L.raf == null) L.raf = requestAnimationFrame(() => { L.raf = null; this.loupePaint(); });
   }
   // the loupe for what the finger is doing: pressing (nothing chosen yet), taking in more after a long press, or moving a
   // handle (looked for at the handle's own distance from the finger, as move() does)
@@ -2566,11 +2566,14 @@ export class Reader {
     const L = this.lp;
     if (!L || !L.on) return;
     L.on = false;
-    if (L.raf) { cancelAnimationFrame(L.raf); L.raf = 0; }
+    if (L.raf != null) { cancelAnimationFrame(L.raf); L.raf = null; }
     L.el.classList.remove('on');
   }
   loupePaint() {
     const L = this.lp; if (!L || !L.on || this.dead) return;
+    // A recycled canvas should not pin the last lens image to the page.
+    // Hide only the visual feedback. The selection and pointer remain live.
+    if (L.ctx.isContextLost?.()) { this.loupeOff(); return; }
     // read: the screen, the end of what is chosen, the pages around the point
     const R = this.root.getBoundingClientRect(), P = this.pagesEl.getBoundingClientRect();
     const s = this.sel, e = s && s.ends && L.end ? s.ends[L.end] : null, er = e && this.pages[e.p] ? this.pages[e.p].el.getBoundingClientRect() : null;
@@ -2599,18 +2602,34 @@ export class Reader {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = L.desk; ctx.fillRect(0, 0, L.cv.width, L.cv.height);
     ctx.setTransform(z, 0, 0, z, -sx * z, -sy * z);   // screen points → the loupe's pixels
+    let painted = false;
     for (const [p, r] of near) {
       const x0 = Math.max(sx, r.left), x1 = Math.min(sx + sw, r.right), y0 = Math.max(sy, r.top), y1 = Math.min(sy + sh, r.bottom);
       ctx.fillStyle = this.paper ? PAPER : '#fff'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-      const c = p.canvas;   // (only the part shown is taken from the page's picture — the canvas holds the part seen: its own box)
-      if (c && c.width) {
-        const cr = c.getBoundingClientRect(), a0 = Math.max(x0, cr.left), a1 = Math.min(x1, cr.right), b0 = Math.max(y0, cr.top), b1 = Math.min(y1, cr.bottom);
-        if (a1 > a0 && b1 > b0 && cr.width && cr.height) { const kx = c.width / cr.width, ky = c.height / cr.height; ctx.drawImage(c, (a0 - cr.left) * kx, (b0 - cr.top) * ky, (a1 - a0) * kx, (b1 - b0) * ky, a0, b0, a1 - a0, b1 - b0); }
+      // Use the sharp crop already on screen if it covers this entire
+      // slice. Never stretch a partial crop across the edge of a column.
+      const detail = p.detail && p.detail.scale === this.scale && p.detail.el;
+      const dr = detail && detail.width && detail.height && detail.getBoundingClientRect();
+      const sharp = dr && dr.left <= x0 && dr.right >= x1 && dr.top <= y0 && dr.bottom >= y1;
+      const c = sharp ? detail : p.canvas;
+      if (c && c.width && c.height) {
+        const cr = sharp ? dr : c.getBoundingClientRect();
+        const a0 = Math.max(x0, cr.left), a1 = Math.min(x1, cr.right), b0 = Math.max(y0, cr.top), b1 = Math.min(y1, cr.bottom);
+        if (a1 > a0 && b1 > b0 && cr.width && cr.height) {
+          const kx = c.width / cr.width, ky = c.height / cr.height;
+          try {
+            ctx.drawImage(c, (a0 - cr.left) * kx, (b0 - cr.top) * ky, (a1 - a0) * kx, (b1 - b0) * ky, a0, b0, a1 - a0, b1 - b0);
+            painted = true;
+          } catch (err) {
+            if (err?.name !== 'InvalidStateError') throw err;
+          }
+        }
       }
       ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
       this.loupeMarks(ctx, p, r, [sx, sy, sw, sh]);
       ctx.restore();
     }
+    if (!painted) { this.loupeOff(); return; }
     if (caret) {   // the end being moved, as a caret of the handles' blue, the same weight at any magnification
       ctx.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
       const cx = (caret.x - sx) * L.k, y0 = (caret.y - sy) * L.k, y1 = y0 + caret.h * L.k;
@@ -2961,14 +2980,15 @@ export class Reader {
       this.nTouch = e.touches ? e.touches.length : 0;
       // A sole new contact on the other paper can also confirm a missed lift.
       // Require a previously identified touch, loss of capture and no palm or second finger.
-      const d = this.drag;
+      // A pending long press already owns the lens before a drag starts.
+      const d = this.drag || this.press;
       if (e.type !== 'touchstart' || this.nTouch !== 1 || e.changedTouches?.length !== 1 ||
           d?.touchId == null || !this.peer?.root?.contains(e.target) || s.hasPointerCapture?.(d.pid) !== false) return;
       const t = e.changedTouches[0];
       if (t.identifier !== e.touches[0].identifier || t.touchType !== e.touches[0].touchType ||
           t.touchType !== (d.pointerType === 'pen' ? 'direct' : 'stylus')) return;
       this.tapStart = this.lastTap = null;
-      if (d.lifted || d.pointerType === 'pen') this.finishLift(d);
+      if (this.drag && (d.lifted || d.pointerType === 'pen')) this.finishLift(d);
       else this.interruptDrag();
     };
     for (const t of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(t, this.onTouchCount, true);
@@ -3479,7 +3499,21 @@ export class Reader {
   }
   refMarkTargets() {
     const ms=this.refMarkList||[], a=this.refMarkAnchor;
-    if (a && a.scale===this.scale && Math.abs(this.scroller.scrollTop-a.top)<=2) return {i:a.i,prev:a.i-1,next:a.i+1};
+    if (a && a.scale===this.scale && Math.abs(this.scroller.scrollTop-a.top)<=2 && ms[a.i]) {
+      const m=ms[a.i], p=this.pages[m.p], s=this.scroller;
+      // A sideways pan can leave the same reading line but hide the
+      // selected passage. Offer a way back without quoting a hidden mark.
+      if (p?.cw && s.clientWidth>0 && s.scrollWidth>s.clientWidth) {
+        const edge=this.inner ? p.ml : (s.scrollWidth-p.cw)/2;
+        const x0=s.scrollLeft, x1=x0+s.clientWidth;
+        if (!m.rects.some(([x,y,w,h])=>edge+x*p.cw<x1 && edge+(x+w)*p.cw>x0 &&
+            p.top+(y+h)*p.ch>s.scrollTop && p.top+y*p.ch<s.scrollTop+s.clientHeight)) {
+          const i=edge+m.rects[0][0]*p.cw>=x1 ? a.i : a.i+1;
+          return {i:-1,prev:i-1,next:i};
+        }
+      }
+      return {i:a.i,prev:a.i-1,next:a.i+1};
+    }
     this.refMarkAnchor=null;
     const {page,f}=this.readingAt();
     const atTop=this.scroller.scrollTop<=1;
@@ -3694,7 +3728,8 @@ export class Reader {
       if (n) {
         this.hideNote(true);
         this.noteTrail=[]; this.noteFrom={x,y}; this.noteSide=null;
-        this.noteShow({kind:'footnote',no:n.no,text:n.text,page:p.n,y:n.y0/p.items.H});
+        const rect=Number.isFinite(n.x0) && n.x1>n.x0 ? [n.x0/p.items.W, n.y0/p.items.H, (n.x1-n.x0)/p.items.W] : null;
+        this.noteShow({kind:'footnote',no:n.no,text:n.text,page:p.n,y:n.y0/p.items.H,...(rect ? {rect} : {})});
         return;
       }
       let to;
@@ -3735,13 +3770,15 @@ export class Reader {
     if (!Number.isFinite(top)) return page===p.n ? null : {page,y:0};
     const target = await this.doc.getPage(page+1);
     const view=target.getViewport({scale:1});
-    const f=view.convertToViewportPoint(kind==='XYZ' && Number.isFinite(dest[2])?dest[2]:0,top)[1]/view.height;
-    if (Number.isFinite(f)) return {page,y:clamp(f,0,1)};
+    const hasX=(kind==='XYZ'||kind==='FitR') && Number.isFinite(dest[2]);
+    const [vx,vy]=view.convertToViewportPoint(hasX?dest[2]:0,top);
+    const f=vy/view.height, xf=vx/view.width;
+    if (Number.isFinite(f)) return {page,y:clamp(f,0,1),...(hasX && xf>=0 && xf<=1 ? {rect:[xf,f,1/view.width]} : {})};
   }
   jumpFoot(to) {
     this.leave();
     if (this.ret) this.ret.foot = true;
-    this.scrollToPage(to.page,to.y,false);
+    this.scrollToPage(to.page,to.y,false,to.rect);
     this.retFit();
   }
   tap(x, y, type, previous = this.lastTap) {
@@ -3974,7 +4011,7 @@ export class Reader {
   }
   noteForward(to, link) {
     const n = this.$('.rd-note'), body = n.querySelector('.note-t'), v = this.noteView;
-    const ref = v.kind === 'footnote' ? { kind:v.kind, no:v.no, text:v.text, page:v.page, y:v.y } :
+    const ref = v.kind === 'footnote' ? { kind:v.kind, no:v.no, text:v.text, page:v.page, y:v.y, ...(v.rect ? {rect:v.rect} : {}) } :
       { kind:v.kind, no:v.no, ref:v.ref, review:v.review };
     const entry = { ref };
     // Preserve form choices, expanded opinions and the exact scroll position.

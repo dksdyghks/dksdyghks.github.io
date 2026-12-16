@@ -15,7 +15,12 @@ const DAY = 864e5;
 // [{ s: its id, k: its name, e: its English name, p: its publisher }]
 let listP = null;
 export function journals() {
-  if (!listP) listP = fetch(new URL('./kci-journals.json', import.meta.url)).then((r) => (r.ok ? r.json() : [])).catch(() => { listP = null; return []; });
+  if (!listP) listP = fetch(new URL('./kci-journals.json', import.meta.url)).then(r => r.ok ? r.json() : null)
+    .then(rows => {
+      if (Array.isArray(rows) && rows.length) return rows;
+      listP = null;
+      return [];
+    }).catch(() => { listP = null; return []; });
   return listP;
 }
 // their names, as a paper's first pages are read against them (cite.js: a journal KCI lists is told from other words), or
@@ -44,15 +49,20 @@ export async function oaiRecord(o) {
   return kept('kci-rec:' + o, 30 * DAY, async () => {
     let xml = '';
     try { xml = await api.kciOai({ verb: 'GetRecord', metadataPrefix: 'oai_kci', identifier: 'oai:kci.go.kr:ARTI/' + o }); } catch (e) { return null; }
-    if (!/<record>/.test(xml)) return null;
+    // A response for another OAI number cannot furnish this paper's DOI.
+    const records = [...String(xml || '').matchAll(/<record\b[^>]*>([\s\S]*?)<\/record>/g)];
+    if (records.length !== 1) return null;
+    xml = records[0][1];
+    if (oaiText(xml, 'identifier') !== 'oai:kci.go.kr:ARTI/' + o) return null;
+    const id = /<articleInfo\b[^>]*\barticle-id=["'](ART\d{6,12})["']/.exec(xml)?.[1];
     const abs = [...xml.matchAll(/<abstract(?:\s+lang="(\w+)")?>([\s\S]*?)<\/abstract>/g)].map((m) => ({ lang: m[1] || 'original', t: unx(stripTags(m[2])) }));
     const ko = (abs.find((a) => a.lang === 'original') || abs[0] || {}).t || '';
     const en = (abs.find((a) => a.lang === 'english') || {}).t || '';
     const affs = [...xml.matchAll(/<affiliation>([\s\S]*?)<\/affiliation>/g)].map((m) => unx(stripTags(m[1]))).filter(Boolean);
     const doi = oaiText(xml, 'doi').replace(/^https?:\/\/(?:dx\.)?doi\.org\//, '');
     const cites = oaiText(xml, 'citation-count');
-    return { ab: ko, abEn: en, affs: [...new Set(affs)], doi: /^10\./.test(doi) ? doi : '', cites: /^\d+$/.test(cites) ? Number(cites) : null };
-  });
+    return { id, ab: ko, abEn: en, affs: [...new Set(affs)], doi: /^10\./.test(doi) ? doi : '', cites: /^\d+$/.test(cites) ? Number(cites) : null };
+  }, { keepNull: false });
 }
 
 const unx = (s) => String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
@@ -60,7 +70,7 @@ const items = (xml, fields) => [...String(xml || '').matchAll(/<item>([\s\S]*?)<
 // kept on this device for a while (a paper's record: a month); with keepNull false an answer of null (not reached) is not kept
 async function kept(k, ttl, make, { keepNull = true } = {}) {
   const c = await store.get('kv', k).catch(() => null);
-  if (c && c.v === 1 && Date.now() - c.at < ttl) return c.d;
+  if (c && c.v === 1 && (keepNull || c.d != null) && Date.now() - c.at < ttl) return c.d;
   const d = await make();
   if (d != null || keepNull) store.put('kv', k, { v: 1, at: Date.now(), d }).catch(() => {});
   return d;
@@ -77,7 +87,7 @@ async function arti(op, params) {
 const countOf = (xml) => Number((/<totalCount>\s*(\d+)/.exec(xml) || [])[1] || 0);
 // the paper's number from a KCI download's file name: KCI_FI002873432.pdf → ART002873432 (the only place it is to be had: the
 // PDF's text does not print it), or ''
-export const artiIdOf = (fileName) => { const m = /KCI_FI(\d{9})(?!\d)/.exec(String(fileName || '')); return m ? 'ART' + m[1] : ''; };
+export const artiIdOf = (fileName) => { const m = /KCI_FI(\d{9})(?!\d)/i.exec(String(fileName || '')); return m ? 'ART' + m[1] : ''; };
 // M310's and D311's answers → the record (pure; journals: kci-journals.json's list). The journal is the list's name of exactly
 // this SERE_ID — KCI writes it now as SER000002074, now as 000938, and the list keeps each as KCI does (000938 and SER000000938
 // are two different journals): no other form is tried, and a journal not in the list is left empty.
@@ -97,7 +107,8 @@ export async function record(artiId) {
   return kept('kci-arti:' + artiId, 30 * DAY, async () => {
     try {
       const [m310, d311] = await Promise.all([arti('openApiM310List', { artiId }), arti('openApiD311List', { artiId })]);
-      return recordOf(m310, d311, await journals());
+      const rec = recordOf(m310, d311, await journals());
+      return rec?.artiId === artiId ? rec : null;
     } catch (e) { return null; }
   }, { keepNull: false });
 }

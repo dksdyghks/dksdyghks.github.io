@@ -435,7 +435,7 @@ export function footnotes(page, stats, ctx) {
         for (let j = a; j < b; j++) { if (starts[j] && starts[j].symbol) break; ls.push(block[j]); }
         let text = joinLines(ls);
         if (starts[a].prefix) text = text.slice(starts[a].prefix);
-        colNotes.push({ no: starts[a].no, text: text.trim(), y0: ls[0].top, y1: ls[ls.length - 1].bot });
+        colNotes.push({ no: starts[a].no, text: text.trim(), x0: ls[0].x0, x1: ls[0].x1, y0: ls[0].top, y1: ls[ls.length - 1].bot });
       }
       // markers in the body of this column
       const nos = new Set(colNotes.filter((n) => n.no != null).map((n) => n.no));
@@ -1500,7 +1500,7 @@ export function cleanCopy(str) {
       if (!t) { t = l; continue; }
       // Join a wrapped Korean journal DOI only if its numeric tail is complete.
       if (/\b10\.\d{4,9}\/[^\s]*[.\/-]$|\b10\.\d{4,9}\/$/.test(t) &&
-          /^[A-Za-z0-9][\w.\/-]*$/.test(l) && /[.\/](?:19|20)\d{2}[.\/]\d{1,3}[.\/]\d{1,3}[.\/]\d{1,5}\.?$/.test(t + l)) {
+          !/^10\.\d{4,9}\//.test(l) && /^[A-Za-z0-9][\w.\/-]*$/.test(l) && /[.\/](?:19|20)\d{2}[.\/]\d{1,3}[.\/]\d{1,3}[.\/]\d{1,5}\.?$/.test(t + l)) {
         t += l; continue;
       }
       if (/[A-Za-z]-$/.test(t) && /^[A-Za-z0-9]/.test(l)) {

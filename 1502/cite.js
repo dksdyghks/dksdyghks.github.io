@@ -175,7 +175,7 @@ function doiLines(lines) {
     const prefix = /\b(10\.\d{4,9}\/(?:[-A-Za-z0-9.\/_]*[.\/-])?)\s*$/.exec(line);
     if (prefix && lines[i + 1]) {
       const suffix = /^\s*([A-Za-z0-9][-A-Za-z0-9.\/_]*)\s*$/.exec(lines[i + 1]);
-      if (suffix && doiParts(prefix[1] + suffix[1].replace(/\.$/, ''))) {
+      if (suffix && !/^10\.\d{4,9}\//.test(suffix[1]) && doiParts(prefix[1] + suffix[1].replace(/\.$/, ''))) {
         line = line.trimEnd() + suffix[1]; i++;
       }
     }
@@ -294,6 +294,9 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
   const dois = pageDois(P[0] || [], true);
   let doi = dois[0] || null;
   const dp = doi ? doiParts(doi) : null;
+  const consistent = (d, row) => d.no === row.no && (!row.vol || d.vol === row.vol)
+    && (!d.y || !row.date?.y || d.y === row.date.y)
+    && (!d.m || !row.date?.m || +d.m === +row.date.m);
   const strong = cands.some((c) => c.score >= 3);
   // (a journal named only in a running foot with the page's number: its volume and issue are not taken from the DOI — the
   // DOI backs up what is printed and never stands in for it)
@@ -302,10 +305,10 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
   const byName = new Map();
   for (const c of cands) { const k = nameKey(c.name); byName.set(k, (byName.get(k) || 0) + 1); }
   for (const c of cands) if (byName.get(nameKey(c.name)) >= 2) c.score += 2;
-  if (dp) for (const c of cands) if (c.no && c.no === dp.no && (!c.vol || c.vol === dp.vol || (!c.vol && dp.vol === '1'))) c.score += 2;
+  if (dp) for (const c of cands) if (c.no && consistent(dp, c)) c.score += 2;
   cands.sort((a, b) => b.score - a.score || a.page - b.page || a.line - b.line);
   const best = cands[0];
-  if (dois.length > 1) { const hit = dois.find((d) => { const x = doiParts(d); return x && x.no === best.no && (!best.vol || x.vol === best.vol); }); if (hit) { doi = hit; } }
+  if (dois.length > 1) { const hit = dois.find((d) => { const x = doiParts(d); return x && consistent(x, best); }); if (hit) { doi = hit; } }
   const dpBest = doi ? doiParts(doi) : null;
   for (const c of cands) if (c !== best && c.date && best.date && Math.abs(+c.date.y - +best.date.y) > 1) c.footnote = true;
   if (best.score < 3) return { found: false, why: 'only weak mentions', cands: cands.slice(0, 3), doi };
@@ -321,7 +324,7 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
   // the DOI agreeing with the printed issue; and then filling the year/month when nothing printed one
   if (dpBest) {
     const d = dpBest;
-    const agree = d.no === out.no && (!out.vol || d.vol === out.vol || (d.vol === '1' && !out.vol));
+    const agree = consistent(d, out);
     out.evidence.push(agree ? 'DOI agrees' : `DOI says ${d.vol || ''}/${d.no} (not used)`);
     // (its year and month are no date of their own — a DOI's digits are a code, read wrong as often as right — only what
     // backs up a printed date: doiDate)
@@ -331,7 +334,7 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
   // The final DOI component may be an article sequence. A PDF-local
   // counter or inferred second-page folio cannot replace a printed span.
   if (!out.pages) {
-    const pn = firstPageNo(P, out.journal);
+    const pn = firstPageNo(P, out.journal, out);
     if (pn) out.pages = { fp:pn, lp:'' };
   }
   out.cite = citeText(out);
@@ -343,7 +346,7 @@ export function printedCitation(pages, { known = null, hangulize = null, signatu
   out.cands = cands.slice(0, 6).map((c) => `${c.score}: p${c.page} "${c.name}" ${c.vol}${c.unit} ${c.no}호${c.ser ? ' 통권' + c.ser : ''} date=${c.date ? c.date.y + '-' + c.date.m : '-'}${c.footnote ? ' (footnote)' : ''}`);
   return out;
 }
-function firstPageNo(P, journal) {
+function firstPageNo(P, journal, issue) {
   const ls = (P[0] || []).filter(Boolean);
   for (const line of [...ls.slice(0, 3), ...ls.slice(-3)]) { const m = /^\s*-\s*(\d{1,4})\s*-\s*$/.exec(line) || /^\s*(\d{1,4})\s*$/.exec(line); if (m && +m[1] > 0 && !/^(?:19|20)\d{2}$/.test(m[1])) return String(+m[1]); }
   // An edge number can also be a case or footnote. Only infer a start
@@ -355,7 +358,10 @@ function firstPageNo(P, journal) {
     const m = /^(\d{1,4})[\s|│┃·–—-]+(.+)$/.exec(line) || /^(.+?)[\s|│┃·–—-]+(\d{1,4})$/.exec(line);
     if (!m) continue;
     const [n, title] = /^\d+$/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]];
-    if (+n > 1 && !/^(?:19|20)\d{2}$/.test(n) && nameKey(title) === key) return String(+n - 1);
+    const printed = /^(.+?)\s+제\s*(\d+)\s*권\s*제\s*(\d+)\s*호$/.exec(title);
+    const same = printed ? nameKey(printed[1]) === key && printed[2] === issue.vol && printed[3] === issue.no && issue.unit === '권'
+                         : nameKey(title) === key;
+    if (+n > 1 && !/^(?:19|20)\d{2}$/.test(n) && same) return String(+n - 1);
   }
   return '';
 }

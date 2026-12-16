@@ -945,3 +945,28 @@ test('only consecutive, completed contacts count for double-tap zoom',()=>{
     assert.equal(zooms,stop==='none'||stop==='other'?1:0,stop);
   }
 });
+
+test('a sole Pencil on the comparison paper interrupts a released pending finger before it can create a ghost selection',()=>{
+  for(const delay of [140,320]) for(const kind of ['released','both','captured','unknown','outside','earlier','unpaired']){
+    const {r,document,s,span,pointer,captures,advance,saved,idle}=fixture(),peer=target();
+    r.peer={root:{contains:n=>n===peer}};
+    pointer('down',7,'touch');
+    const prev={touchType:'direct',identifier:2,clientX:7,clientY:50};
+    if(kind!=='unpaired')s.emit('touchstart',{target:span,changedTouches:[prev],touches:[prev]});
+    r.press.started=100;
+    advance(delay);
+    if(kind!=='captured') captures.clear(); else captures.add(r.press.pid);
+    const incoming={touchType:kind==='unknown'?undefined:'stylus',identifier:3,clientX:144,clientY:70};
+    const node=kind==='outside'?target():peer,timeStamp=kind==='earlier'?60:delay+110;
+    document.emit('pointerdown',{target:node,pointerType:'pen',pointerId:2,clientX:144,clientY:70,isPrimary:true,button:0,timeStamp});
+    document.emit('touchstart',{target:node,timeStamp,changedTouches:[incoming],touches:kind==='both'?[prev,incoming]:[incoming]});
+    if(kind==='released'){
+      advance(500);idle();assert.ok(!r.sel);
+      pointer('down',25,'pen',3);pointer('up',58,'pen',3);idle();assert.deepEqual(saved,[58]);
+    }else{
+      assert.ok(r.press,kind);
+      advance(500);assert.ok(r.sel,kind);assert.ok(r.lp.on,kind);
+      pointer('up',43,'touch');idle();assert.deepEqual(saved,[]);
+    }
+  }
+});

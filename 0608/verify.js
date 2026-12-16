@@ -16,15 +16,27 @@ const squash = (s) => naming.hangulize(String(s || '')).replace(/\s+/g, '');
 const PRINTERS = /^(?:박영사|법문사|관악사|피앤씨미디어|한국학술정보|경인문화사|세창출판사|진원사|삼영사|신영사|오래|도서출판\s*\S+|\(주\)\s*\S+)$/;
 const SOCIETY = /(?:학회|연구회|협회|학술원|연구소|연구원|센터|재단|위원회|재판소|법원|법조협회)$/;
 
+// Match cite.js across PDF line breaks without flattening footnotes or
+// treating the detached numeric tail of a DOI as a publication date.
+const NOTE = /^\s*(?:\d{1,4}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\]|[*†‡※⁎∗])/;
+function printedLines(text) {
+  return glyphs(text).replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0)-0xFEE0))
+    .replace(/\b(10\.\d{4,9}\/(?:[-A-Za-z0-9.\/_]*[.\/-])?)[ \t]*\n[ \t]*([A-Za-z0-9][-A-Za-z0-9.\/_]*)[ \t]*$/gm,
+      (whole, a, b) => !/^10\.\d{4,9}\//.test(b) && doiParts(a + b.replace(/\.$/, '')) ? a + b : whole);
+}
+
 // the DOIs page 1 prints as its own (pdf.js can give the head's DOI last), and the issue each names. Never a note's, whatever
 // its mark (1), *, †) and its wrapped lines (…, 1-30면(\nhttps://doi.org/…)을 수정·보완한 것이다): a DOI in brackets, on a line
 // citing a work, or with the sentence going on after it cites another paper. Below the text (analyze.pageText sets the notes
 // and the foot after a blank line) only a DOI standing alone or with the foot's own words (DOI: …, Received, 투고일, ISSN, ©)
 function doisIn(p1) {
-  const t = glyphs(p1), at = t.indexOf('\n\n'), out = [];
-  t.split('\n').forEach((line, i, all) => {
-    const below = at >= 0 && all.slice(0, i).join('\n').length >= at;
-    if (/^\s*(?:\d{1,3}\s*\)|\(\d{1,3}\)|[*†‡※⁎∗])/.test(line)) return;
+  const t = printedLines(p1), out = [];
+  let below = false, previous = '';
+  t.split('\n').forEach(line => {
+    if (!line.trim()) { if (previous) below = true; return; }
+    const prev = previous;
+    previous = line;
+    if (NOTE.test(line) || (NOTE.test(prev) && /[,;:(–—-]\s*$/.test(prev) && !/\b10\.\d{4,9}\//.test(prev))) return;
     for (const doi of doisOfText(line)) {
       const k = line.indexOf(doi), before = k < 0 ? line : line.slice(0, k), after = k < 0 ? '' : line.slice(k + doi.length);
       if (/\(\s*(?:(?:https?:\/\/)?(?:dx\.)?doi\.org\/|doi\s*:?\s*)?$/i.test(before)) continue;
@@ -33,13 +45,12 @@ function doisIn(p1) {
       if (/[“”"]|[「『][^」』]*[」』][^「『]*[「『]|^\s*[가-힣]{2,4}\s*(?:외\s*)?,/.test(before)) continue;
       if (/^\s*\)|^\s*[을를에의]|^\s*(?:참조|등)/.test(after)) continue;
       // (a DOI that begins its line, after a line not ended: that note's wrapped line)
-      const prev = all.slice(0, i).reverse().find((l) => l.trim()) || '';
       if (below && /^\s*(?:(?:https?:\/\/)?(?:dx\.)?doi\.org\/)?$/i.test(before) && !/[.。]\s*$/.test(prev)) continue;
       if (below && !/^\s*[.,]?\s*(?:$|Received|Accepted|Available|Published|투고일|접수일|논문접수|심사|게재|ISSN|\d{4}-\d{3}[\dX]|©|Copyright)/i.test(after)) continue;
       if (!out.includes(doi)) out.push(doi);
     }
   });
-  return out.map((doi) => { const x = doiParts(doi) || {}; return { doi, y: x.y || '', vol: x.vol || '', no: x.no || '' }; });
+  return out.map((doi) => { const x = doiParts(doi) || {}; return { doi, y: x.y || '', ...(x.m ? { m: x.m } : {}), vol: x.vol || '', no: x.no || '' }; });
 }
 // "제26권 제1호", "제52집 제3호", "제 호2" (digits set apart), "第11卷 第3號" (hangulized first) → { vol, unit, no }
 function issueAt(s) {
@@ -55,6 +66,7 @@ function monthAt(s0) {
   // (the serial number and the English volume between them are passed over: (통권 제23호). (Vol. 12. No. 1). 2019. 5.)
   const s = s0.replace(/\(\s*통권[^)]*\)/g, ' ').replace(/통권\s*(?:제\s*)?\d+\s*호/g, ' ').replace(/\(?\s*Vol\.?\s*\d+\s*[.,]?\s*No\.?\s*\d+\s*\)?\s*\.?/gi, ' ');
   const m = /^[^가-힣]{0,40}?((?:19|20)\d{2})\s*(?:\.|년)\s*(\d{1,2})\s*(?:\.|월|\))/.exec(s) || /^.{0,60}?\(\s*((?:19|20)\d{2})\s*(?:\.|년)\s*(\d{1,2})\s*(?:\.|월)?\s*\)/.exec(s);
+  if (m && /^\s*\d{1,2}\s*(?:\.|일)\s*(?:선고|자\s*\d|결정|판결)/.test(s.slice(m[0].length))) return '';
   return m && +m[2] >= 1 && +m[2] <= 12 ? `${m[1]}-${String(+m[2]).padStart(2, '0')}` : '';
 }
 // every place where the journal's own name is followed by an issue and a month (the header, a footer, a running head — not
@@ -62,7 +74,7 @@ function monthAt(s0) {
 function printedIn(text, journal) {
   const j = squash(journal);
   if (j.length < 2) return [];
-  const flat = naming.hangulize(glyphs(text)).replace(/\s+/g, ' ');
+  const flat = naming.hangulize(printedLines(text).split('\n').filter(l => !NOTE.test(l)).join(' ')).replace(/\s+/g, ' ');
   const sq = [], map = [];   // the text without spaces, and where each letter was
   for (let i = 0; i < flat.length; i++) if (flat[i] !== ' ') { sq.push(flat[i]); map.push(i); }
   const s = sq.join(''), out = [];
@@ -89,8 +101,10 @@ export function check(line0, p1, p2, kciJournal, keep = {}) {
   const year = (/^(\d{4})/.exec(line.date || '') || [])[1] || '';
   // the DOIs on page 1, when they all name one issue: this paper's (only to tell which printed issue is this paper's)
   const ds = doisIn(p1).filter((d) => d.no);
-  const doi = ds.length && ds.every((d) => d.vol === ds[0].vol && d.no === ds[0].no) ? ds[0] : null;
-  const agrees = (x) => !!doi && doi.no === x.no && (!x.vol || doi.vol === x.vol);
+  // Repeated issue numbers across years are common. A conflicting DOI
+  // may not upgrade a tentative reading to a corroborated correction.
+  const agrees = x => ds.length > 0 && ds.every(d => d.vol === ds[0].vol && d.no === x.no && (!x.vol || d.vol === x.vol)
+    && (!d.y || x.ym.startsWith(d.y + '-')) && (!d.m || x.ym.endsWith('-' + d.m)));
   // 1. what is printed with the journal's own name, in the line's year (or the next): the one the DOI bears out, else the first
   const found = line.journal ? printedIn(`${p1 || ''}\n${p2 || ''}`, line.journal).filter((x) => !year || Math.abs(+x.ym.slice(0, 4) - +year) <= 1) : [];
   const pr = found.find(agrees) || found[0] || null;

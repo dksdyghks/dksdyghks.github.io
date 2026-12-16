@@ -38,7 +38,7 @@ const dlPage = (control) => (/^[A-Z]{2,6}\d{6,}$/.test(control) ? `https://dl.na
 const web = (u) => (/^https?:\/\/[^\s"'<>]+$/.test(String(u || '')) ? String(u).replace(/^http:\/\/dl\.nanet\.go\.kr\//, 'https://dl.nanet.go.kr/') : '');
 
 function shape(x) {
-  const title = tidyTitle(clean(x.title)), control = clean(x.controlNum);
+  const title = tidyTitle(catalogueTitle(x.title)), control = clean(x.controlNum);
   return {
     id: clean(x.lodID), kind: clean(x.divFlag), kindName: kindName(clean(x.divFlag)),
     title, reading: hanjaShare(title) >= 0.3 ? naming.hangulize(title) : '',   // a title in hanja, also in Hangul
@@ -86,7 +86,7 @@ export async function detail(row) {
   if (!v) return null;
   const out = {
     ...row,
-    title: tidyTitle(clean(v.title)) || row.title,
+    title: tidyTitle(catalogueTitle(v.title)) || row.title,
     authors: (v.author || []).map(person).filter(Boolean).length ? [...new Set((v.author || []).map(person).filter(Boolean))] : row.authors,
     journal: naming.hangulize(clean(v.journalName)) || row.journal,
     publisher: naming.hangulize(clean(v.orgName)) || row.publisher,
@@ -102,12 +102,17 @@ export async function detail(row) {
   return out;
 }
 
+function catalogueTitle(title) {
+  // Keep bracketed Korean book titles and court identifiers.
+  return clean(String(title || '').replace(/<([가-힣0-9][^<>]*)>/g, '$1'));
+}
+
 // Only the public catalogue title goes into this manual search. Keep the
 // subtitle (often the case number), but don't require a translated parallel
 // title or an exact author spelling as additional terms.
 function scholarTitle(title) {
   // A quoted phrase next to an English word must not fuse into it.
-  const text = clean(title).replace(/([A-Za-z])["“”]+(?=[A-Za-z])/g, '$1 ').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
+  const text = catalogueTitle(title).replace(/([A-Za-z])["“”]+(?=[A-Za-z])/g, '$1 ').replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
   const parallel = /^([^=＝]*[가-힣][^=＝]*)\s+[=＝]\s*([A-Za-z][A-Za-z.]*\s+[A-Za-z][^가-힣=＝]*)$/.exec(text);
   const original = parallel ? parallel[1].trim() : text;
   const pair = /^(.+?)(?:\s+[-―—–]|\s*[－―—]|\s*[:：]\s+)\s*(.+?)\s*[-―—–－]?$/.exec(original);
@@ -139,7 +144,7 @@ export function catalogueName(value) {
       /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)|[;,，、；](?:doi[:：]|(?:dx\.)?doi\.org\/)?10\.\d{4,9}\/|https?:\/\//i.test(id)) return '';
   return id;
 }
-function catalogueDoi(value) {
+export function catalogueDoi(value) {
   const id = catalogueName(value);
   return id ? 'https://doi.org/' + id.split('/').map(encodeURIComponent).join('/') : '';
 }
@@ -383,8 +388,10 @@ function printedPages(value) {
   return [+m[1], +m[2] >= +m[1] ? +m[2] : 0];
 }
 // what the outside records add to a paper, ScienceON first and Crossref where it is silent
-export async function extra(p) {
-  const [a, b] = await Promise.allSettled([scienceon(p), crossref(p)]);
+export async function extra(p, onFull) {
+  const source = scienceon(p);
+  if (onFull) source.then(hit => { if (hit?.full) onFull(hit.full); }).catch(() => {});
+  const [a, b] = await Promise.allSettled([source, crossref(p)]);
   const s = a.status === 'fulfilled' ? a.value : null;
   let c = b.status === 'fulfilled' ? b.value : null;
   if (s && c) {
