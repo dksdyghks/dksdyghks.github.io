@@ -309,8 +309,7 @@ export async function importMemoBackup(data,room) {
     t.onabort=()=>reject(err||t.error||new Error('메모 가져오기 실패'));
   });
 }
-// Use the same normalized matching for titles, own notes, quotes, category,
-// and research topics. Category and topic remain independent exact filters.
+// Search visible fields only. Legacy categories belong to backup and sync data.
 const memoTagKey = x => String(x||'').normalize('NFKC').toLocaleLowerCase('ko').trim().replace(/\s+/g,' ');
 const memoSearchKey = x => memoTagKey(x).replace(/\s+/g,'');
 
@@ -319,7 +318,7 @@ const memoSearchKey = x => memoTagKey(x).replace(/\s+/g,'');
 export function memoSearch(rows) {
   const entries = rows.map((row,i) => ({row, i, tags:memoTopics(row.note.topics || [])}));
   let order;
-  return ({query='',category='',topic='',sort='recent'}={}) => {
+  return ({query='',topic='',sort='recent'}={}) => {
     const terms=String(query).trim().split(/\s+/).map(memoSearchKey).filter(Boolean);
     const topicKey=memoTagKey(topic);
     if (sort!==order) {
@@ -332,10 +331,9 @@ export function memoSearch(rows) {
     const found=[];
     for (const item of entries) {
       const {row,tags}=item, m=row.note;
-      if (category && m.category!==category) continue;
       if (topicKey && !(item.keys ??= tags.map(memoTagKey)).includes(topicKey)) continue;
       if (terms.length) {
-        item.text ??= memoSearchKey([row.title,m.body,m.quote,m.category,...tags].join(' '));
+        item.text ??= memoSearchKey([row.title,m.body,m.quote,...tags].join(' '));
         if (!terms.every(term=>item.text.includes(term))) continue;
       }
       found.push(row);

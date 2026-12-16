@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=617055b587';
 import * as api from './api.js?v=617055b587';
-import * as store from './store.js?v=d6638708ce';
+import * as store from './store.js?v=e0fef95e59';
 import * as pdfkit from './pdfkit.js?v=617055b587';
 import * as A from './analyze.js?v=617055b587';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=d6638708ce';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=e0fef95e59';
 import * as naming from './naming.js?v=617055b587';
 import * as cases from './cases.js?v=617055b587';
 import * as laws from './laws.js?v=617055b587';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=617055b587';
 import * as moleg from './moleg.js?v=617055b587';
 import * as rules from './rules.js?v=617055b587';
 import * as precq from './precq.js?v=617055b587';
-import * as kciq from './kciq.js?v=d6638708ce';
-import * as pfind from './pfind.js?v=d6638708ce';
+import * as kciq from './kciq.js?v=e0fef95e59';
+import * as pfind from './pfind.js?v=e0fef95e59';
 import * as ccnews from './ccnews.js?v=617055b587';
 import * as verify from './verify.js?v=617055b587';
 import * as write from './write.js?v=617055b587';
@@ -1188,7 +1188,7 @@ async function syncNotebook(){
   }
 }
 
-const memoUi={query:'',category:'',topic:'',sort:'recent',limit:40};
+const memoUi={query:'',topic:'',sort:'recent',limit:40};
 // LOG1502-BEGIN
 function sendResearchDraft(passage,send,live) {
   if (!location.pathname.startsWith('/1502/') || !live()) return;
@@ -1255,12 +1255,12 @@ function renderMemoView(c) {
     <p class="mn-help"><span class="mn-status" role="status">${esc(notebookInfo())}</span> <button type="button" class="link" data-mn="sync" hidden></button> <button type="button" class="link" data-mn="retry-sync" hidden>지금 다시 시도</button></p>
     <p class="mn-help">백업 파일에는 메모와 선택한 원문이 암호화 없이 포함됩니다.</p>
     <label class="mn-search">${I.search}<input type="search" aria-label="연구 메모 검색" placeholder="논문 제목·메모·원문·주제 검색" autocomplete="off"></label>
-    <div class="mn-filters"><label>분류<select data-mfilt="category"><option value="">전체</option>${store.MEMO_CATEGORIES.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label><label>연구 주제<select data-mfilt="topic"><option value="">전체</option></select></label><label>정렬<select data-mfilt="sort"><option value="recent">최근 수정</option><option value="paper">논문·쪽 순</option></select></label></div>
+    <div class="mn-filters"><label>연구 주제<select data-mfilt="topic"><option value="">전체</option></select></label><label>정렬<select data-mfilt="sort"><option value="recent">최근 수정</option><option value="paper">논문·쪽 순</option></select></label></div>
     <div class="mn-resultbar"><span class="mn-count" aria-live="polite"></span><button class="btn ghost" data-mn="export" disabled>검색 결과 복사</button></div>
     <div class="mn-results"><p class="none">메모를 불러오는 중…</p></div><button class="btn mn-more" data-mn="more" hidden>더 보기</button>
     <input type="file" accept=".json,application/json" data-mn-file hidden>`;
-  const q=$('.mn-search input',root), cat=$('[data-mfilt=category]',root), topic=$('[data-mfilt=topic]',root), sort=$('[data-mfilt=sort]',root), result=$('.mn-results',root), count=$('.mn-count',root), more=$('.mn-more',root);
-  q.value=memoUi.query;cat.value=memoUi.category;sort.value=memoUi.sort;
+  const q=$('.mn-search input',root), topic=$('[data-mfilt=topic]',root), sort=$('[data-mfilt=sort]',root), result=$('.mn-results',root), count=$('.mn-count',root), more=$('.mn-more',root);
+  q.value=memoUi.query;sort.value=memoUi.sort;
   let search, rows=[], filtered=[], gen=0, loading=false, loaded=false, ime=false, timer;
   const live=()=>root.isConnected&&S.view.kind==='memos';
   const reduce=()=>{
@@ -1276,7 +1276,7 @@ function renderMemoView(c) {
     const html=filtered.length?filtered.slice(start,memoUi.limit).map((r,offset)=>{
       const i=start+offset;
       const m=r.note, page=memoPage(m), tags=store.memoTopics(m.topics||[]);
-      return `<article class="mn-card"><div class="mn-cardtop"><span class="mn-kind">${esc(m.category)}</span><span class="mn-page">${page}</span>${m.conflict?'<span class="mn-conflict">충돌 사본</span>':''}</div>
+      return `<article class="mn-card"><div class="mn-cardtop"><span class="mn-page">${page}</span>${m.conflict?'<span class="mn-conflict">충돌 사본</span>':''}</div>
         <button type="button" class="mn-title" data-mn-open="${i}" ${r.available?'':'disabled'}>${esc(r.title)}${r.available?' <span aria-hidden="true">›</span>':''}</button>
         ${!r.available?'<span class="mn-unavailable">책장에 없는 논문 · 메모는 보존됩니다</span>':''}
         <div class="mn-body">${esc(m.body)}</div>
@@ -1312,7 +1312,7 @@ function renderMemoView(c) {
   root.addEventListener('change',e=>{const k=e.target.dataset.mfilt;if(k){memoUi[k]=e.target.value;memoUi.limit=40;reduce();}});
   const memoPrint=r=>{
     const m=r.note,p=memoPage(m),src=memoSource(r);
-    return [r.title,p,...(src?[src]:[]),'분류: '+m.category,...(m.topics?.length?['주제: '+m.topics.join(', ')]:[]),'내 메모: '+m.body,...(m.quote?['원문: '+m.quote]:[])].join('\n');
+    return [r.title,p,...(src?[src]:[]),...(m.topics?.length?['주제: '+m.topics.join(', ')]:[]),'내 메모: '+m.body,...(m.quote?['원문: '+m.quote]:[])].join('\n');
   };
   const choose=async(r,show)=>{
     if(!r?.available)return;
@@ -3337,7 +3337,7 @@ async function kciNewSec(sec, live) {
   const synced=kciHiddenReady().catch(()=>{});
   let topics = null;
   // LOCAL-KCI-BEGIN
-  topics = ROOM === '1502' ? import('./kci-view.js?v=d6638708ce').then(m=>m.topicSettings()).catch(()=>null) : null;
+  topics = ROOM === '1502' ? import('./kci-view.js?v=e0fef95e59').then(m=>m.topicSettings()).catch(()=>null) : null;
   // LOCAL-KCI-END
   const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local, kciExtraReady()]);
   const alive = () => live() && sec.isConnected;

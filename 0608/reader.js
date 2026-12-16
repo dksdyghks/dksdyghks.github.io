@@ -4955,7 +4955,7 @@ export class Reader {
   }
   memoText(m) {
     const source = this.passage(m.quote || '',m.p,m.end).source;
-    return ['['+m.category+']', ...(m.topics?.length ? ['주제: '+m.topics.join(', ')] : []), '내 메모: '+m.body, ...(m.quote ? ['원문: '+m.quote] : []), '출처: '+source].join('\n');
+    return [...(m.topics?.length ? ['주제: '+m.topics.join(', ')] : []), '내 메모: '+m.body, ...(m.quote ? ['원문: '+m.quote] : []), '출처: '+source].join('\n');
   }
   renderMemos() {
     const box = this.$('.rd-panel-in');
@@ -4964,7 +4964,7 @@ export class Reader {
     box.innerHTML = `<div class="rm-head"><button type="button" class="btn primary" data-memo="new">+ 현재 위치 메모</button>
       <p><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span> · 로그아웃하면 이 기기의 메모가 지워집니다.</p></div>
       ${!this.memoReady ? (this.memoError ? '<p class="empty">메모를 불러오지 못했습니다.</p><button class="btn ghost" data-memo="retry">다시 불러오기</button>' : '<p class="empty">메모를 불러오는 중…</p>') : ms.length ? `<div class="rm-list">${ms.map(m=>`<article class="rm-card" data-mid="${esc(m.id)}">
-        <button type="button" class="rm-loc" data-memo="go" aria-label="원문 위치로 이동"><span>${esc(m.category)}</span><span>${esc(this.citationPage(m.p,m.end).where)} ↗</span></button>
+        <button type="button" class="rm-loc" data-memo="go" aria-label="원문 위치로 이동">${esc(this.citationPage(m.p,m.end).where)} ↗</button>
         ${m.conflict?'<span class="rm-tags">충돌 사본</span>':''}<div class="rm-body">${esc(m.body)}</div>
         ${m.topics?.length ? '<div class="rm-tags">'+m.topics.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>' : ''}
         ${m.quote ? `<blockquote class="rm-quote">${esc(m.quote)}</blockquote>` : ''}
@@ -5002,22 +5002,20 @@ export class Reader {
     this.clearSel(); this.hidePop();
     const d = this.memoDialog = el('dialog','rm-dialog');
     d.setAttribute('aria-label',old ? '연구 메모 수정' : '연구 메모 추가');
-    const kinds = memoStore.MEMO_CATEGORIES;
     d.innerHTML = `<form><div class="rm-dhead"><strong>${old?'메모 수정':'연구 메모'}</strong><span>${esc(this.citationPage(anchor.p,anchor.end).where)}</span></div>
       ${anchor.quote ? `<div class="rm-excerpt"><span>선택한 원문</span><blockquote>${esc(anchor.quote)}</blockquote></div>` : ''}
-      <label>분류<select name="category">${kinds.map(k=>`<option${old?.category===k?' selected':''}>${k}</option>`).join('')}</select></label>
       <label>연구 주제 (쉼표로 구분, 최대 5개)<input name="topics" maxlength="410" placeholder="예: 영장주의, 선거관리" autocomplete="off"></label>
       <label>내 메모<textarea name="body" rows="6" maxlength="4000" placeholder="논점, 반론, 확인할 근거…" required></textarea></label>
       <p class="rm-local"><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span> · 책장의 메모 메뉴에서 백업할 수 있습니다.</p>
       <p class="rm-error" role="alert" hidden></p><div class="rm-dfoot"><button type="button" class="btn ghost" data-cancel>취소</button><button class="btn primary" type="submit">저장</button></div></form>`;
     this.root.appendChild(d);
-    const form=d.querySelector('form'), body=form.elements.body, category=form.elements.category, topics=form.elements.topics, error=d.querySelector('.rm-error'), save=form.querySelector('[type="submit"]');
+    const form=d.querySelector('form'), body=form.elements.body, topics=form.elements.topics, error=d.querySelector('.rm-error'), save=form.querySelector('[type="submit"]');
     let asCopy=false;
     body.value=old?.body || '';
     topics.value=(old?.topics || []).join(', ');
     const discard = () => {
       if (save.disabled) return;
-      if ((body.value !== (old?.body || '') || category.value !== (old?.category || kinds[0]) || topics.value !== (old?.topics || []).join(', ')) && !confirm('저장하지 않은 메모를 버릴까요?')) return;
+      if ((body.value !== (old?.body || '') || topics.value !== (old?.topics || []).join(', ')) && !confirm('저장하지 않은 메모를 버릴까요?')) return;
       d.close();
     };
     d.querySelector('[data-cancel]').onclick=discard;
@@ -5028,7 +5026,8 @@ export class Reader {
       if(save.disabled || !body.value.trim()) return;
       error.hidden=true; save.disabled=true;
       const now=Date.now(), id=asCopy?uid():(old?.id || uid());
-      const item={...anchor,id,category:category.value,body:body.value.trim(),topics:memoStore.memoTopics(topics.value),fileTitle:String(this.o.title||old?.fileTitle||'').slice(0,500),created:old?.created || now,updated:Math.max(now,old?.updated||0),rev:uid()};
+      // Version 1 backups and notebook sync require a category. Retain legacy values on edit.
+      const item={...anchor,id,category:old?.category ?? memoStore.MEMO_CATEGORIES[0],body:body.value.trim(),topics:memoStore.memoTopics(topics.value),fileTitle:String(this.o.title||old?.fileTitle||'').slice(0,500),created:old?.created || now,updated:Math.max(now,old?.updated||0),rev:uid()};
       try {
         if(asCopy){item.originId=old.originId||old.id;item.conflict=true;item.created=now;}
         this.memos=await memoStore.changeReadingMemo(this.memoKey(),id,item,asCopy?null:(old?.rev || null));

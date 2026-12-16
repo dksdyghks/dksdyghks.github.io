@@ -31,7 +31,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   test(dir+' copied research notes distinguish author commentary, source text and pagination',()=>{
     const rd=Object.assign(Object.create(proto),{o:{title:'Paper',sourceLine:()=> 'Author · Journal'},labels:{offset:100,confident:true}});
     const m={category:'비판·반론',body:'My argument',quote:'Source passage',p:1,end:2};
-    assert.equal(rd.memoText(m),'[비판·반론]\n내 메모: My argument\n원문: Source passage\n출처: Paper · Author · Journal · 102–103쪽');
+    assert.equal(rd.memoText(m),'내 메모: My argument\n원문: Source passage\n출처: Paper · Author · Journal · 102–103쪽');
     rd.labels.confident=false;
     assert.match(rd.memoText(m),/PDF 2–3쪽/);
     assert.doesNotMatch(rd.memoText({...m,quote:''}),/원문:/);

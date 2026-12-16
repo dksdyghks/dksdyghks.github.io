@@ -15,6 +15,7 @@ for(const dir of ['site/shelf','../1502','../0608']){
     const old=note('a');delete old.topics;
     const parsed=s.parseMemoBackup(backup('1502',[old,note('b','내 기록',['논점 1'])]),'1502');
     assert.deepEqual(parsed[0].notes.map(m=>m.topics),[[],['논점 1']]);
+    assert.equal(parsed[0].notes[0].category,old.category);
     assert.equal(parsed[0].notes[0].fileTitle,'헌법 연구');
     assert.notEqual(s.readingMemoKey('1502','paper1'),s.readingMemoKey('0608','paper1'));
     assert.throws(()=>s.parseMemoBackup(backup('0608',[old]),'1502'));
@@ -39,7 +40,9 @@ for(const dir of ['site/shelf','../1502','../0608']){
     const rows=[{fileId:'p1',title:'선거관리의 독립성',note:note('a','헌법적 정당성',['선거관리','A B'])},
       {fileId:'p2',title:'행정쟁송',note:{...note('b','영장주의',['AB'],0),category:'핵심',quote:'선거관리 판례'}}];
     assert.deepEqual(s.filterMemoRows(rows,{query:'선거관리'}).map(x=>x.fileId),['p2','p1']);
-    assert.deepEqual(s.filterMemoRows(rows,{query:'선거 관리 영장',category:'핵심'}).map(x=>x.fileId),['p2']);
+    assert.deepEqual(s.filterMemoRows(rows,{query:'선거 관리 영장'}).map(x=>x.fileId),['p2']);
+    assert.deepEqual(s.filterMemoRows(rows,{query:'핵심'}),[]);
+    assert.deepEqual(s.filterMemoRows(rows,{query:'비판·반론'}),[]);
     assert.deepEqual(s.filterMemoRows(rows,{topic:'A B'}).map(x=>x.fileId),['p1']);
     assert.deepEqual(s.filterMemoRows(rows,{query:'원문'}).map(x=>x.fileId),['p1']);
   });
@@ -51,6 +54,9 @@ for(const dir of ['site/shelf','../1502','../0608']){
     assert.match(view,/store\.readingMemoRecords\(ROOM\)/);
     assert.match(view,/store\.importMemoBackup\(data,ROOM\)/);
     assert.match(view,/memoRect:m\.rect/);
+    assert.doesNotMatch(view,/data-mfilt="category"|mn-kind|m\.category/);
+    assert.match(view,/data-mfilt="topic"/);
+    assert.match(view,/data-mfilt="sort"/);
     assert.doesNotMatch(view,/api\.|fetch\(|store\.entries\(/);
   });
 }

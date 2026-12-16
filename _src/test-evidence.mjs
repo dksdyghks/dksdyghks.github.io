@@ -109,7 +109,7 @@ for (const room of ['site/shelf','../1502','../0608']) {
     assert.deepEqual(search({topic:'헌법'}),[b]);
     assert.equal(reads,0);
     assert.deepEqual(search({query:'행정조사 영장주의'}),[a]);
-    assert.deepEqual(search({query:'제１２조',category:'핵심'}),[b]);
+    assert.deepEqual(search({query:'제１２조'}),[b]);
     assert.deepEqual(search({query:'영장주의'}),[a,b]);
     assert.equal(reads,2);
     assert.deepEqual(items,[a,b]);
