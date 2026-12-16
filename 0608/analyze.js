@@ -269,7 +269,10 @@ function markerText(s) {
 
 // Four digits inside paired brackets usually identify a citation year.
 function raisedNumber(s) {
-  const m = /^(?:(\d{1,4})\s*\)?|\(\s*(\d{1,3})\s*\)|\[\s*(\d{1,3})\s*\])$/.exec(markerText(s.trim()));
+  // Require punctuation on Unicode superscripts. A bare ² can be an exponent.
+  const raw = markerText(s.trim());
+  const token = /[⁾)\]]$/.test(raw) ? raw.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁽⁾]/g, c => c.normalize('NFKC')) : raw;
+  const m = /^(?:(\d{1,4})\s*\)?|\(\s*(\d{1,3})\s*\)|\[\s*(\d{1,3})\s*\])$/.exec(token);
   return m ? Number(m[1] || m[2] || m[3]) : null;
 }
 

@@ -1729,9 +1729,10 @@ const circ = (c) => (c ? CIRCLED.indexOf(c) + 1 : 0);
 // a circled number is a 항 only on the same line and not followed by digits: "제37조②", "제77조의2 ①과 동일" — not the
 // 판결요지집's "제53조②777면", nor "제54조⏎③ 원고는…" (the judgment's own list) or a quoted article's "⏎① 근로자가…"
 const ART_TAIL = /제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3})(?!\d|,\s*\d(?!\d*\s*(?:면|쪽|항|호)))|(?!\s*의\s*\d))(?:(?:\s*제\s*|[ \t]+)(\d{1,3})\s*항(?!목|공)|[ \t]*([①-⑳])(?![ \t]*\d))?/g;
-const ART_MORE = /\s*(?:,|·|ㆍ|및|와|과)\s*제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3})(?!\d|,\s*\d(?!\d*\s*(?:면|쪽|항|호)))|(?!\s*의\s*\d))(?:(?:\s*제\s*|[ \t]+)(\d{1,3})\s*항(?!목|공)|[ \t]*([①-⑳])(?![ \t]*\d))?/y;
-const HO_SKIP = /(?:\s*(?:,|·|ㆍ|및|와|과))?\s*제\s*\d{1,3}\s*호(?:\s*의\s*\d{1,2})?(?:\s*[가-하]\s*목)?/y;
-const PARA_MORE = /\s*(?:,|·|ㆍ|및|와|과)\s*(?:제\s*(\d{1,3})\s*항|([①-⑳])(?![ \t]*\d))/y;
+// A range names its two endpoints only. Never infer intervening articles.
+const ART_MORE = /\s*(?:(?:까지\s*)?(?:,|·|ㆍ|및|와|과|또는|내지)|부터)\s*제\s*(\d{1,4})\s*조(?!직|사|정|항)(?:\s*의\s*(\d{1,3})(?!\d|,\s*\d(?!\d*\s*(?:면|쪽|항|호)))|(?!\s*의\s*\d))(?:(?:\s*제\s*|[ \t]+)(\d{1,3})\s*항(?!목|공)|[ \t]*([①-⑳])(?![ \t]*\d))?/y;
+const HO_SKIP = /(?:\s*(?:(?:까지\s*)?(?:,|·|ㆍ|및|와|과|또는|내지)|부터))?\s*제\s*\d{1,3}\s*호(?:\s*의\s*\d{1,2})?(?:\s*[가-하]\s*목)?/y;
+const PARA_MORE = /\s*(?:(?:까지\s*)?(?:,|·|ㆍ|및|와|과|또는|내지)|부터)(?:\s*제\s*(\d{1,3})\s*항(?!목|공)|[ \t]*([①-⑳])(?![ \t]*\d))/y;
 // 헌법 전문(前文), not 전문(專門): only before a standalone particle, a list or closing punctuation — "헌법 전문은", "헌법 전문과 제1조", "(헌법 전문)" —
 // never "헌법전문가", "헌법 전문성", "헌법소송을 전담할 헌법전문재판소"
 const JEONMUN = /(?:대한민국)?헌법\s*전문(?=[은는을를의과와](?![가-힣])|에|\s*(?:[,·ㆍ]|및|[)）.。"”’」]|$))/g;   // 전문과 제1조 ✓, 전문과정 ✗
@@ -1886,7 +1887,7 @@ function scan(textIn, scope, wantScope, all = false) {
     // version. Do not carry it across a new sentence, law or version note.
     if (!was && beforeChange(textIn, nm.start)) was = '구';
     if (!was && !note && again?.old && nm.law === again.law &&
-        /^\s*(?:[,·ㆍ]|및|또는|내지|과|와)\s*$/.test(textIn.slice(prevEnd, nm.start))) was = again.old;
+        /^\s*(?:(?:까지\s*)?(?:[,·ㆍ]|및|또는|내지|과|와)|부터)\s*$/.test(textIn.slice(prevEnd, nm.start))) was = again.old;
     if (was) prev = { ...nm, old: was };
     if (/ 전$/.test(was)) vers.set(lawId(nm.law), was);   // (only a text before some change is "구 …" again later)
     const said = foreignLaw(textIn, nm.start, nm.law) || sec.said(namingKey(nm), nm.start, tailEnd, art, sub);

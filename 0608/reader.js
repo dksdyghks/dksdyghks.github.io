@@ -726,10 +726,20 @@ export class Reader {
     return clamp(top, 0, Math.max(0, this.scroller.scrollHeight - this.scroller.clientHeight));   // (where it comes to rest)
   }
 
+  // A suspended neighbour may be selected for paint again before its
+  // range request resolves. Share that request, not the interrupted draw.
+  paintPage(p) {
+    if (!p.paintLoad) {
+      const load = p.paintLoad = Promise.resolve(this.doc.getPage(p.n + 1));
+      const clear = () => { if (p.paintLoad === load) p.paintLoad = null; };
+      load.then(clear, clear);
+    }
+    return p.paintLoad;
+  }
   async ensureSize(p) {
     if (p.sized) return;
     const generation = p.paintGeneration;
-    const pdfPage = p.pdfPage || await this.doc.getPage(p.n + 1);
+    const pdfPage = p.pdfPage || await this.paintPage(p);
     if (this.dead || p.sized || p.paintGeneration !== generation) return;
     p.pdfPage = pdfPage;
     const vp = p.pdfPage.getViewport({ scale: 1 });
@@ -1017,6 +1027,27 @@ export class Reader {
       // Superseded zoom levels should not hold up the newly visible text.
       const p = this.drawing;
       if (p?.task && p.renderScale !== this.scale) { try { p.task.cancel(); } catch {} }
+      // A slow page can remain inside KEEP even after the reader has moved
+      // on. Give ordinary paints time to finish. Only yield the queue when
+      // a visible page can actually take its place, never discard a canvas
+      // or a text layer just because it is one page away.
+      if (p?.stopPaint && p.yieldTimer == null) {
+        const [first,last] = this.inView();
+        if (p.n < first || p.n > last) {
+          const stop = p.stopPaint;
+          p.yieldTimer = setTimeout(() => {
+            p.yieldTimer = null;
+            if (this.dead || this.drawing !== p || p.stopPaint !== stop || this.drag || this.press || this.two) return;
+            const [a,b] = this.inView();
+            if (p.n >= a && p.n <= b) return;
+            const next = this.nextToRender();
+            if (!next || next.n < a || next.n > b) return;
+            p.paintGeneration = (p.paintGeneration || 0) + 1;
+            stop();
+            try { p.task?.cancel(); } catch {}
+          }, 90);
+        }
+      }
       return;
     }
     this.pumping = true;
@@ -1045,10 +1076,13 @@ export class Reader {
     try {
       await Promise.race([this.draw(p), stall]);
     } catch (e) {
-      if (timedOut || (e && e.name === 'Stalled')) { p.failed = this.scale; p.failedAt = Date.now(); }
+      if (timedOut || (e && e.name === 'Stalled')) { p.paintLoad = null; p.failed = this.scale; p.failedAt = Date.now(); }
       else if (!(e && e.name === 'RenderingCancelledException')) { console.warn('render', p.n, e); p.failed = this.scale; p.failedAt = Date.now(); }
       if (p.failed === this.scale) this.painted();   // (start() waits for no page that cannot be drawn now)
-    } finally { clearTimeout(guard); clearTimeout(giveUp); p.stopPaint = null; p.busy = false; }
+    } finally {
+      clearTimeout(guard); clearTimeout(giveUp); clearTimeout(p.yieldTimer);
+      p.yieldTimer = null; p.stopPaint = null; p.busy = false;
+    }
   }
   rasterScale(w,h,requested) {
     // Include rounding in Safari's per-canvas budget, even for tall scans.
@@ -1064,7 +1098,7 @@ export class Reader {
       if (!live() || this.pendingSizes?.has(p)) return;
       const scale = this.scale, sc = scale * (p.k || 1);   // (p.k: a page of another size under 여백 맞춤, drawn smaller)
       if (!p.pdfPage) {
-        const page = await this.doc.getPage(p.n + 1);
+        const page = await this.paintPage(p);
         if (!live()) return;
         p.pdfPage = page;
       }
@@ -1438,6 +1472,7 @@ export class Reader {
   }
   release(p, current) {
     p.paintGeneration = (p.paintGeneration || 0) + 1;
+    p.paintLoad = null;
     p.stopPaint?.();
     this.cancelTextLayer(p);
     clearTimeout(p.tlT); p.tlT = null;
@@ -3625,7 +3660,16 @@ export class Reader {
     if (!p?.items?.items || type === 'pen') return;
     const a = fx*p.items.W, b = fy*p.items.H;
     const pad = clamp(6 / (this.scale || 1), 2, 8);
-    if (!p.items.items.some(i=>/\d/.test(i.s) && a>=i.x-pad && a<=i.x+i.w+pad && b>=i.y-i.h-pad && b<=i.y+pad)) return;
+    // PDF.js may keep the raised numeral in full-width or superscript form,
+    // and a closing bracket can be its own font run. A bracket alone needs
+    // a unique local note, never a speculative PDF destination.
+    let bracket = false;
+    const numeral = p.items.items.some(i=>{
+      if (!(a>=i.x-pad && a<=i.x+i.w+pad && b>=i.y-i.h-pad && b<=i.y+pad)) return false;
+      if (/^\s*[()\[\]（）［］⁽⁾]\s*$/.test(i.s)) bracket = true;
+      return /[0-9０-９⁰¹²³⁴⁵⁶⁷⁸⁹]/.test(i.s);
+    });
+    if (!numeral && !(bracket && this.localFoot(p,a,b,pad))) return;
     const token = this.footRequest = {}, s = this.scroller;
     const top=s.scrollTop, left=s.scrollLeft, scale=this.scale;
     const live = () => this.footRequest === token && !this.dead && !document.hidden && !this.drag && !this.two && !this.sel && !this.press &&
