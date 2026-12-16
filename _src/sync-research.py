@@ -34,6 +34,14 @@ def outputs(room):
             raise ValueError('Unexpected 1502 controls in 0608')
     # Preserve room-specific catalogues outside the notebook.
     app = app.replace(section(app), stamp_imports(section(source), shared))
+    # Shared search code, excluding the room-specific catalogue paths.
+    for start, end in [('function paperId(', 'let ppSeq'),
+                       ('function favKeys(', 'const favKey ='),
+                       ('function favMains(', 'const favOf ='),
+                       ('function sourceButton(', 'function societyButton('),
+                       ('function matchingFile(', 'function shelfTitles(')]:
+        a, b = app.index(start), source.index(start)
+        app = app[:a] + source[b:source.index(end,b)] + app[app.index(end,a):]
     files = {name:(SOURCE / name).read_text() for name in ('app.css','store.js','sw.js')}
     for name in ('evidence.js','evidence-backup.js'):
         files[name] = stamp_imports((SOURCE / name).read_text(), shared)
@@ -51,6 +59,7 @@ def outputs(room):
     # with the shared ID, including the mapped storage module.
     files['reader.js'] = stamp_imports((SOURCE / 'reader.js').read_text(), shared)
     reader_version = digest(files['reader.js'])
+    files['pfind.js'] = stamp_imports((SOURCE / 'pfind.js').read_text(), shared)
     html = html.replace(old, version)
     html = re.sub(r'data-reader-v="[a-f0-9]{10}"', f'data-reader-v="{reader_version}"', html)
     html = re.sub(r'href="reader.js\?v=[a-f0-9]{10}"', f'href="reader.js?v={reader_version}"', html)
@@ -60,11 +69,12 @@ def outputs(room):
     imports['./reader.js?v='+version] = ''
     for alias in imports:
         name = alias[2:].split('?')[0]
-        if name in ('reader.js','store.js','evidence.js','evidence-backup.js'):
+        if name in ('reader.js','pfind.js','store.js','evidence.js','evidence-backup.js'):
             imports[alias] = './'+name+'?v='+digest(files[name])
     mapping = json.dumps({'imports':imports}, separators=(',',':'))
     html = html.replace(raw,mapping)
     html = re.sub(r'href="store.js\?v=[a-f0-9]{10}"', 'href="store.js?v='+digest(files['store.js'])+'"', html)
+    html = re.sub(r'href="pfind.js\?v=[a-f0-9]{10}"', 'href="pfind.js?v='+digest(files['pfind.js'])+'"', html)
     files['index.html'] = re.sub(r'&modules=[a-f0-9]{10}', '&modules='+digest(version+mapping), html)
     for name, content in files.items():
         if 'manuscript' in content.lower():

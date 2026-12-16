@@ -10,7 +10,7 @@
 // yet, or refused) is simply left out (api.js remembers it).
 import * as api from './api.js?v=dc59c9b759';
 import * as papers from './papers.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=cd99e312a5';
+import * as kciq from './kciq.js?v=dc59c9b759';
 import * as naming from './naming.js?v=dc59c9b759';
 import * as terms from './terms.js?v=dc59c9b759';
 
@@ -206,6 +206,11 @@ function same(r, p, ambiguousDoi = false) {
       jkey(r.journal) === jkey(p.journal) &&
       papers.journalConflict(norm(r.publisher).replace('대학교', '대'), norm(p.publisher).replace('대학교', '대'))) return false;
   if (linked) {
+    // A reused DOI must not transfer a file across conflicting Korean
+    // titles or subtitles. A translation or an omitted subtitle is fine.
+    if (/[가-힣]/.test(r.tk) && /[가-힣]/.test(p.tk) && !r.fks.has(p.fk)) {
+      if (!r.tks.has(p.tk) || (r.sub && subOf(p.t))) return false;
+    }
     // Translated titles can differ. Even identical Korean titles with
     // conflicting Korean authors are not evidence for the same full text.
     const a = akey(r.a[0]), b = akey(p.a && p.a[0]);

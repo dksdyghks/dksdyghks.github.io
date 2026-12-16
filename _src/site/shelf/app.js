@@ -2142,14 +2142,33 @@ function searchExamples(kind) {
 // Treat only an exact article ID, KCI download filename or KCI URL as
 // an identifier. Never pass query strings from a pasted address to libraries.
 function paperId(input) {
-  const q=String(input||'').trim();
+  let q=String(input||'').trim();
+  if (q.length>2048) return '';
+  const close=({'<':'>','(':')','[':']','「':'」','“':'”','"':'"'})[q[0]];
+  if (close) {
+    q=q.replace(/[.,;。，]+$/,'');
+    if (!q.endsWith(close)) return '';
+    q=q.slice(1,-1).trim();
+  }
   const m=/^(?:ART(\d{9})|KCI_FI(\d{9})(?:\.pdf)?)$/i.exec(q);
   if (m) return 'ART'+(m[1]||m[2]);
+  if (!/^(?:https?:\/\/)?(?:www\.)?kci\.go\.kr\//i.test(q) || /[\s\\]/.test(q)) return '';
   try {
-    const url=new URL(q);
-    if (!/^https?:$/.test(url.protocol) || !/^(?:www\.)?kci\.go\.kr$/i.test(url.hostname)) return '';
-    const id=url.searchParams.get('sereArticleSearchBean.artiId') || url.searchParams.get('artiId') || url.searchParams.get('arti_id');
-    return /^ART\d{9}$/i.test(id) ? id.toUpperCase() : '';
+    const url=new URL(/^https?:/i.test(q)?q:'https://'+q);
+    // A copied URL can carry the same field twice, or two different
+    // parameter names. Never choose the first of conflicting references.
+    const another=/ART\d{9}|KCI_FI\d{9}|https?:\/\/|10\.\d{4,9}\//i;
+    if (another.test(decodeURIComponent(url.hash))) return '';
+    let id='';
+    for (const [key,value] of url.searchParams) {
+      if (!/^(?:sereArticleSearchBean\.artiId|artiId|arti_id)$/i.test(key)) {
+        if (another.test(value)) return '';
+        continue;
+      }
+      if (!/^ART\d{9}$/i.test(value) || (id && id!==value.toUpperCase())) return '';
+      id=value.toUpperCase();
+    }
+    return id;
   } catch { return ''; }
 }
 async function exactPaper(c,id,live) {
@@ -2184,7 +2203,7 @@ async function exactPaper(c,id,live) {
   if (!current()) return;
   const msg=failed ? 'KCI에서 논문 정보를 확인하지 못했습니다.' : '해당 번호로 등록된 논문을 찾지 못했습니다.';
   box.innerHTML='<div class="list-h"><h2 class="sec-h">KCI · '+esc(id)+'</h2></div><div class="list law-list">'+
-    (row ? kciRow(row,shelfTitles(),{snip:true,jtap:true}) : '<p class="none" role="status">'+msg+'</p>'+
+    (row ? kciRow(row,shelfTitles(),{snip:true,jtap:true,exactId:true}) : '<p class="none" role="status">'+msg+'</p>'+
       (failed ? '<button type="button" class="more">다시 조회</button>' : '') +
       '<a class="more" href="https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId='+encodeURIComponent(id)+'" target="_blank" rel="noopener">KCI에서 확인 ↗</a>')+'</div>';
   const retry=$('button.more',box);
@@ -2205,16 +2224,18 @@ async function exactDoi(c,doi,live) {
     : ambiguous ? '같은 DOI가 여러 논문에 등록되어 있습니다. 제목으로 검색해 주세요.'
     : '공개 색인에 없는 DOI입니다. 발행처에서 확인하거나 제목으로 검색해 주세요.';
   const hint=!row && /[.,;:。]$/.test(doi) ? ' 링크가 열리지 않으면 끝의 문장부호를 확인해 주세요.' : '';
-  const url='https://doi.org/'+doi.split('/').map(encodeURIComponent).join('/');
+  // Use the matched identifier (a trailing citation mark may have been
+  // removed) and keep the publisher one tap away even on a preview hit.
+  const url='https://doi.org/'+(row?.doi || doi).split('/').map(encodeURIComponent).join('/');
   box.innerHTML='<div class="list-h"><h2 class="sec-h">DOI · '+esc(row?.doi || doi)+'</h2></div><div class="list law-list">'+
     (row ? kciRow(row,shelfTitles(),{snip:true,jtap:true,exactId:true}) : '<p class="none" role="status">'+msg+hint+'</p>'+
-      (failed ? '<button type="button" class="more">다시 조회</button>' : '')+
-      '<a class="more" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">DOI 페이지에서 확인 ↗</a>')+'</div>';
+      (failed ? '<button type="button" class="more">다시 조회</button>' : ''))+
+    '<a class="more" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">DOI 페이지에서 확인 ↗</a></div>';
   const retry=$('button.more',box);
   if (retry) retry.onclick=()=>{ if (current()) exactDoi(c,doi,live); };
 }
 // Malformed links and mixed citations should not be sent as keyword queries.
-const paperLinkText = q => /https?:\/\/|(?:^|[\s([<「“‘"'【])(?:doi\s*[:：]|(?:dx\.)?doi\.org\/|10\.\d{4,9}\/)/i.test(q);
+const paperLinkText = q => /https?:\/\/|\bkci\.go\.kr\/|(?:^|[\s([<「“‘"'【])(?:doi\s*[:：]|(?:dx\.)?doi\.org\/|10\.\d{4,9}\/)/i.test(q);
 function paperFrame(c) {
   if (c.querySelector(':scope > .pp-top')) return;
   c.innerHTML = `<div class="law-top pp-top">${srcSwitch('papers')}<div class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><input type="search" placeholder="제목 · 저자 · DOI · KCI" enterkeyhint="search" autocomplete="off" aria-label="논문 찾기"><button class="lf-ico" type="button" aria-label="검색">검색</button></div></div><div class="law-body pp-body"></div>`;
@@ -2241,7 +2262,7 @@ function paperFrame(c) {
   inp.addEventListener('input', (e) => {
     ppTyped = Date.now(); clearTimeout(S.pqT);
     if (composing || e.isComposing) return;
-    if (e.inputType === 'insertFromPaste' && kciq.doiInput(inp.value)) { ask('typing'); return; }
+    if (e.inputType === 'insertFromPaste' && (paperId(inp.value) || kciq.doiInput(inp.value))) { ask('typing'); return; }
     S.pqT = setTimeout(() => ask('typing'), inp.value.trim() ? 380 : 0);
   });
   inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { inp.value = ''; ask('typing'); } if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(); inp.blur(); } });
@@ -2947,8 +2968,8 @@ function favKeys(x) {
   const out = [];
   if (/^ART\d{6,12}$/.test(x.kci || '')) out.push('k:' + x.kci);
   if (x.na && x.na.id && x.na.kind) out.push(('n:' + `${x.na.id}:${x.na.kind}`.replace(/\s+/g, '')).slice(0, 202));
-  const doi = String(x.doi || '').trim().toLowerCase().replace(/^https?:\/\/(dx\.)?doi\.org\//, '').replace(/\s+/g, '');
-  if (doi) out.push('d:' + doi.slice(0, 200));
+  const doi = x.doi && papers.doiKey(x.doi);
+  if (doi && doi.length<=200) out.push('d:' + doi);
   const t = papers.norm(papers.mainTitle(x.t || '')).slice(0, 120), au = papers.norm((x.a && x.a[0]) || '').slice(0, 40);
   // (with its first author first: two papers of one title and year — '권두언', 2024 — are kept apart, and one's button is
   // never the other's; the bare title and year after it still finds a bookmark kept under it, or a row with no author)
@@ -2983,8 +3004,15 @@ function favMains(x) {
     const saved = FV.map[m].x;
     // Two KCI records remain separate even if a catalogue reused a DOI.
     if (x.kci && saved.kci && x.kci !== saved.kci) continue;
-    if (k[0] === 't') {
+    if (k[0] === 't' || k[0] === 'd') {
       if (x.kind && saved.kind && x.kind !== saved.kind) continue;
+      const left=papers.norm(x.t), right=papers.norm(saved.t);
+      if (left!==right && /[가-힣]/.test(left) && /[가-힣]/.test(right)) {
+        const main=papers.norm(papers.mainTitle(x.t));
+        if (main!==papers.norm(papers.mainTitle(saved.t)) || (left!==main && right!==main)) continue;
+      }
+    }
+    if (k[0] === 't') {
       if (au(x) && au(saved) && au(x) !== au(saved)) continue;
       // Use a title across catalogues only when their identifiers do not conflict.
       const other = favKeys(saved);
@@ -3583,7 +3611,7 @@ function paperLinks() {
 }
 function sourceButton(route) {
   const label=route.type==='pdf'?'PDF':route.type==='issue'?'권호 PDF':route.format==='hwp'?'학회 HWP':route.format==='pdf'?'학회 PDF':route.type==='article'?'학회 상세':route.open?'KCI 원문':route.preview?'KCI 미리보기':'KCI 확인';
-  const description=route.type==='pdf' && route.directFirst?route.label+' · 직접 내려받기':
+  const description=route.preview?'KCI 미리보기 · 논문 전문이 아님':route.type==='pdf' && route.directFirst?route.label+' · 직접 내려받기':
     route.type==='article' && (route.format==='pdf' || route.format==='hwp')?route.label+' · 첨부 페이지':route.label;
   return `<a href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer" title="${esc(description)}" aria-label="${esc(description)}">${label}</a>`;
 }
@@ -3593,7 +3621,10 @@ function societySearch(route,title) {
 function paperShortcut(x,mine) {
   if (mine) return `<button class="pp-direct" type="button" data-open="${esc(mine.id)}" aria-label="내 책장 파일 열기">열기</button>`;
   const id=paperArt(x), j=kciJn(x), route=publisherRoute(x);
-  if (!route && !id) return '';
+  if (!route && !id) {
+    const doi=x.doi && papers.catalogueDoi(x.doi);
+    return doi ? `<span class="pp-direct"><a href="${safeHref(doi)}" target="_blank" rel="noopener noreferrer" aria-label="DOI 페이지 열기 · 구독이 필요할 수 있음">DOI ↗</a></span>` : '';
+  }
   const target=quickRoute(x,route);
   // Keep the title even while the direct route exists: it is the safe
   // fallback if a later public catalogue refresh withdraws that route.
@@ -3929,7 +3960,15 @@ function matchingFile(shelf,x) {
   const f=k && !shelf.duplicates?.has(k) && shelf.get(k);
   if (!f || (id && savedKciId(f) && savedKciId(f)!==id)) return;
   const name=stem(f.name);
-  if (hasAuthor(f.name) && x.a?.length && !x.a.some(a=>papers.norm(name.split('_')[0])===papers.norm(a))) return;
+  const cut=hasAuthor(f.name)?name.indexOf('_'):-1;
+  if (cut>0 && x.a?.length && !x.a.some(a=>papers.norm(name.slice(0,cut))===papers.norm(a))) return;
+  const title=name.slice(cut+1);
+  // A main-title hit alone cannot distinguish separate parts of a series.
+  const saved=papers.norm(title);
+  if (saved!==k) {
+    const wanted=papers.norm(x.t);
+    if (wanted!==k && saved!==wanted) return;
+  }
   return f;
 }
 function shelfTitles() {   // the papers on this shelf by title (without the subtitle), to mark what is here already
