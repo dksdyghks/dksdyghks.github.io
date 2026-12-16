@@ -167,7 +167,7 @@ return inflight.get(id);
 const saveData =()=> !!(navigator.connection &&(navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || '')));
 const warmed = new Set();
 function warm(id,pic){
-if(!/^[a-z0-9]{10}$/.test(id || ''))return;
+if(saveData()|| !/^[a-z0-9]{10}$/.test(id || ''))return;
 const k = keptPost(id),pr = k ? Promise.resolve(k): fetchPost(id);
 if(pic && !warmed.has(id)){
 warmed.add(id);
@@ -182,18 +182,30 @@ const viewWarm = 'IntersectionObserver' in window ? new IntersectionObserver((es
 for(const e of es){
 const a = e.target;
 clearTimeout(a._wt);
-if(e.isIntersecting)a._wt = setTimeout(()=>{viewWarm.unobserve(a);warmQ.push(a.dataset.id);pump();},350);
+if(e.isIntersecting && a.isConnected)a._wt = setTimeout(()=>{
+viewWarm.unobserve(a);
+if(!a.isConnected || saveData()|| warmN + warmQ.length >= 12)return;
+warmQ.push(a);pump();
+},350);
 }
 },{rootMargin: '0px 0px 120px 0px',threshold: 0.5}): null;
 function pump(){
 if(warmBusy || !warmQ.length || warmN >= 12)return;
-const id = warmQ.shift();if(keptPost(id)|| inflight.has(id))return pump();
+const link = warmQ.shift(),id = link.dataset.id;
+if(!link.isConnected || saveData()|| keptPost(id)|| inflight.has(id))return pump();
 warmBusy = true;warmN++;
 fetchPost(id).catch(()=>{}).finally(()=>{warmBusy = false;pump();});
 }
+function releaseCards(){
+viewWarm?.disconnect();
+warmQ.length = 0;
+}
 function watchCards(root){
-if(!viewWarm || saveData())return;
-root.querySelectorAll('a[data-id]').forEach((a)=>{if(!keptPost(a.dataset.id))viewWarm.observe(a);});
+watchLinks(root.querySelectorAll('a[data-id]'));
+}
+function watchLinks(links){
+if(!viewWarm || saveData()|| warmN >= 12)return;
+links.forEach((a)=>{if(!keptPost(a.dataset.id))viewWarm.observe(a);});
 }
 {
 let hov = 0;
@@ -275,7 +287,10 @@ while(ps.length > 1){const z = ps[ps.length - 1];const w = z.trim().split(/\s+/)
 return ps.length > 1 ? ps.map((x)=> `<span class="ph">${foundText(x,terms)}</span>`).join(' '): foundText(t,terms);
 }
 function fitTitles(root){
-const els =[...(root || document).querySelectorAll('.ct, .a-title, .ml-t, .pn-t')].filter((el)=> el.querySelector('.ph'));
+fitTitleNodes((root || document).querySelectorAll('.ct, .a-title, .ml-t, .pn-t'));
+}
+function fitTitleNodes(nodes){
+const els =[...nodes].filter((el)=> el.querySelector('.ph'));
 if(!els.length)return;
 els.forEach((el)=> el.classList.remove('flat'));
 const m = els.map((el)=>{const lh = parseFloat(getComputedStyle(el).lineHeight)|| 30;return{h: el.getBoundingClientRect().height,wraps:[...el.querySelectorAll('.ph')].some((x)=> x.getBoundingClientRect().height > lh * 1.5)};});
@@ -321,6 +336,7 @@ document.querySelector('meta[property="og:' + key + '"]').content = value;
 }
 }
 function setBar(post){
+releaseCards();
 bar.classList.toggle('post',!!post);bar.classList.remove('scrolled');
 home.href = post ? './' : '/ko/';home.setAttribute('aria-label',post ? '로그 목록으로' : '안요환 홈으로');
 home.querySelector('span').textContent = post ? '로그' : '안요환';
@@ -604,12 +620,14 @@ const lead = view === 'album' && !filtered ? 1 : 0;
 const st = history.state ||{},step = STEP[view],lim = Math.max(step,+st.n || 0)+ lead;
 const list = shown.slice(0,lim);
 const folio = shown.every((x,i)=> i < lead || !x.cover)?(filtered ? ' folio' : ' folio entries'): '';
+const renderItem =(x,i)=> view === 'list' ? row(x,i,terms)
+: card(x,i +(filtered ? 1 : 0),filtered ? terms : undefined,!!folio && !filtered && i>0);
 let feed = '';
 if(!shown.length)feed = !loaded ? skList(): `<p class="empty">${f.q ? '찾는 글이 없어요' : filtered ? '이 달에는 글이 없어요' : '아직 글이 없어요.'}</p>`;
-else if(view === 'list')feed = `<ol class="feed rows${terms.length ? ' searching' : ''}">${list.map((x,i)=> row(x,i,terms)).join('')}</ol>`;
-else if(filtered)feed = `<ol class="feed rest found${folio}">${list.map((x,i)=> card(x,i + 1,terms)).join('')}</ol>`;
+else if(view === 'list')feed = `<ol class="feed rows${terms.length ? ' searching' : ''}">${list.map(renderItem).join('')}</ol>`;
+else if(filtered)feed = `<ol class="feed rest found${folio}">${list.map(renderItem).join('')}</ol>`;
 else feed = `<ol class="feed lead-feed">${card(list[0],0)}</ol>` +
-(shown.length > 1 ? `<div class="sec-h${folio ? " vh" : ""}"><h2>지난 글</h2><span class="sec-n">${shown.length - 1}</span></div><ol class="feed rest${folio}">${list.slice(1).map((x,i)=> card(x,i + 1,undefined,!!folio)).join('')}</ol>` : '');
+(shown.length > 1 ? `<div class="sec-h${folio ? " vh" : ""}"><h2>지난 글</h2><span class="sec-n">${shown.length - 1}</span></div><ol class="feed rest${folio}">${list.slice(1).map((x,i)=> renderItem(x,i + 1)).join('')}</ol>` : '');
 const blank = loaded && !posts.length && !filtered;
 if(blank)feed = `<p class="empty blank">아직 글이 없어요.</p>`;
 const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}<span class="dot" aria-hidden="true">·</span></span>` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
@@ -643,16 +661,39 @@ const nb = app.querySelector(`.seg [data-v="${view}"]`);if(nb)nb.focus({preventS
 }));
 document.getElementById('months').addEventListener('click',monthSheet);
 const more = document.getElementById('more');
-if(more)more.addEventListener('click',()=>{
-const was = app.querySelectorAll('.card').length;
-history.replaceState({...(history.state ||{}),n: lim - lead + step},'');app.classList.add('again');sayList = 'more';listPage();
-const a = app.querySelectorAll('.card > a')[was];if(a){a.closest('.card').classList.add('new');a.focus({preventScroll: true});}
+if(more){
+let count = list.length;
+const listToken = token;
+more.addEventListener('click',()=>{
+if(listToken !== token)return listPage();
+const feed = app.querySelector('.feed.rows, .feed.rest');
+if(!feed || count >= shown.length)return;
+const chunk = document.createElement('template');
+chunk.innerHTML = shown.slice(count,count+step).map((x,i)=>renderItem(x,count+i)).join('');
+const fragment = chunk.content,first = fragment.firstElementChild;
+const titles = fragment.querySelectorAll('.ct'),links = fragment.querySelectorAll('a[data-id]');
+wireCards(fragment);
+fadeIn(fragment,'.pic img');
+count += fragment.childElementCount;
+history.replaceState({...(history.state ||{}),n: count - lead},'');
+app.classList.add('again');
+first.classList.add('new');
+feed.append(fragment);
+fitTitleNodes(titles);
+watchLinks(links);
+if(count >= shown.length)more.closest('.more-wrap').remove();
+else more.querySelector('.mn').textContent = count + ' / ' + shown.length;
+const anchor = first.querySelector('a');
+anchor.focus({preventScroll:true});
+if(anchor.getBoundingClientRect().top >= innerHeight - 44)anchor.scrollIntoView({block:'start'});
+say(count + ' / ' + shown.length + '편');
 });
+}
 wireCards(app);
 fitTitles(app);fadeIn(app,'.pic img');watchCards(app);
 if(sayList){
 const what =[f.m ? ymLabel(f.m): '',f.q ? `‘${f.q}’` : '',cat ||(f.m || f.q ? '' : '전체')].filter(Boolean).join(' · ');
-say(sayList === 'more' ? `${Math.min(lim,shown.length)} / ${shown.length}편` : `${what ? what + ' ' : ''}${shown.length}편`);sayList = '';
+say(`${what ? what + ' ' : ''}${shown.length}편`);sayList = '';
 }
 document.getElementById('trash').addEventListener('click',async()=>{if(await askPass('휴지통'))trashSheet();});
 document.getElementById('note-send').addEventListener('click',()=> noteSheet(null));
@@ -936,6 +977,7 @@ const post = shownId && seen.get(shownId);if(!post)return;
 const html = readOn(post).trim(),old = app.querySelector('.readon');
 if(old && old.outerHTML.replace(/\s+/g,'')=== html.replace(/\s+/g,''))return;
 const t = document.createElement('div');t.innerHTML = html;const sec = t.firstElementChild;
+releaseCards();
 if(old){if(sec)old.replaceWith(sec);else old.remove();}else if(sec){const row = app.querySelector('.owner-row');if(!row)return;row.before(sec);}
 if(sec){fitTitles(sec);wireReadOn(sec);}
 }
