@@ -43,6 +43,82 @@ def check_rollback(editor):
     assert result == [False, False, "old", ["1", "2"], True], result
 
 
+def exercise_reader(page, base):
+    # The room's own import map, PDF.js worker and text layer run on a
+    # generated two-page PDF. Pointer events are synthetic, not an iPad.
+    page.goto(base + "reader-fixture")
+    page.evaluate("""async () => {
+      const {PDFDocument} = await import('./vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js');
+      const pdf = await PDFDocument.create();
+      for (let i=0; i<2; i++) {
+        const pg = pdf.addPage([600,800]);
+        pg.drawText('Constitutional law and judicial review', {x:70,y:610,size:22});
+        pg.drawText('A second line for comparison', {x:70,y:550,size:22});
+      }
+      const {openBytes} = await import('./pdfkit.js');
+      const doc = await openBytes(await pdf.save());
+      const {Reader} = await import('./reader.js?v=' + document.documentElement.dataset.entryV);
+      window.changes=[];
+      window.reader = new Reader(document.body, {
+        doc, title:'QA', id:'fixture', prefs:{fitText:false},
+        onMarks:list=>changes.push(list)
+      });
+      await reader.start();
+      window.sample = (type, device, offset) => {
+        const span = reader.pages[0].el.querySelector('.textLayer span');
+        const range = document.createRange();
+        range.setStart(span.firstChild,offset);
+        range.setEnd(span.firstChild,offset+1);
+        const r = range.getBoundingClientRect();
+        const down = type==='pointerdown' || type==='pointermove';
+        span.dispatchEvent(new PointerEvent(type, {
+          bubbles:true, cancelable:true, pointerType:device, pointerId:device==='pen'?11:7,
+          isPrimary:true, buttons:down?1:0, pressure:down ? .5 : 0,
+          clientX:r.left+r.width/2, clientY:r.top+r.height/2
+        }));
+      };
+    }""")
+    text = page.locator(".pg .textLayer span").first
+    expect(text).to_contain_text("Constitutional")
+    lens = page.locator(".rd-loupe.on")
+    page.evaluate("sample('pointerdown','touch',5)")
+    page.wait_for_function("reader.drag?.mode==='touchsel' && reader.lp?.shown")
+    expect(lens).to_be_visible()
+    # Simulate losing the canvas without another move event.
+    page.evaluate("reader.lp.cv.dispatchEvent(new Event('contextlost'))")
+    expect(lens).to_have_count(0)
+    assert page.evaluate("reader.drag.mode==='touchsel' && !!reader.sel")
+    page.evaluate("sample('pointermove','touch',17)")
+    expect(lens).to_be_visible()
+    size = page.viewport_size
+    page.set_viewport_size({"width": size["height"], "height": size["width"]})
+    if size["width"] != size["height"]:
+        page.wait_for_function("reader.fitPending")
+    page.evaluate("sample('pointercancel','touch',17)")
+    expect(lens).to_have_count(0)
+    page.wait_for_function("!reader.drag && !reader.fitPending && reader.lastW===reader.scroller.clientWidth")
+    expect(text).to_contain_text("Constitutional")
+    assert page.evaluate("changes.length===0 && reader.asRaf==null")
+    page.evaluate("""() => {
+      sample('pointerdown','pen',0);
+      sample('pointermove','pen',9);
+      sample('pointermove','pen',13);
+      sample('pointerup','pen',18);
+    }""")
+    marks = page.evaluate("changes")
+    assert len(marks) == 1 and len(marks[0]) == 1, marks
+    mark = marks[0][0]
+    assert mark["kind"] == "hl" and mark["p"] == 0 and "law" in mark["text"], mark
+    assert page.evaluate("!reader.drag && !reader.lp.on && reader.asRaf==null")
+    expect(page.locator(".mk.hl").first).to_be_visible()
+    page.evaluate("""async () => {
+      reader.destroy();
+      await reader.doc.destroy();
+    }""")
+    assert page.evaluate("reader.lp.cv.width===0 && reader.lp.cv.height===0")
+    expect(page.locator(".rd-loupe")).to_have_count(0)
+
+
 def exercise(browser, room, width):
     ctx = browser.new_context(viewport={"width": width, "height": 820},
                               has_touch=width < 500, service_workers="block")
@@ -73,6 +149,13 @@ def exercise(browser, room, width):
             return r.fulfill(json=remote)
         if url.path.startswith("/api/"):
             return r.fulfill(json={"/api/lib": library, "/api/state": {"files": {}}}.get(url.path, {}))
+        if url.path == f"/{room}/reader-fixture":
+            html = (folder / "index.html").read_text()
+            # Reuse the published document attributes, CSS and import map,
+            # omitting app startup and the real server configuration.
+            head = html.split('</script>', 1)[0] + '</script>'
+            return r.fulfill(body=head + '<link rel="stylesheet" href="app.css"></head><body></body>',
+                             content_type="text/html")
         if url.path == f"/{room}/fixture":
             return r.fulfill(body='<script src="config.js"></script>', content_type="text/html")
         if not url.path.startswith(f"/{room}/"):
@@ -137,8 +220,10 @@ def exercise(browser, room, width):
         page.locator(".sheet .ok").click()
         expect(sync).to_have_text("동기화 켜기")
         assert editor.evaluate("control()")["enabled"] is False
+        page.close()
+        exercise_reader(editor, base)
         assert not errors, errors
-        print(f"{room} ({width}px) rollback, corrupt data, consent, concurrent deletion, lost response, reload and opt-out passed")
+        print(f"{room} ({width}px) rollback, corrupt data, consent, concurrent deletion, lost response, reload, opt-out and PDF gestures passed")
     finally:
         ctx.close()
 

@@ -4,6 +4,7 @@
 //   The mouse drags over the text to choose it. Either way, two handles then set its ends exactly, and a small bar offers
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
+import { paintLoupe } from './reader-loupe.js?v=dc59c9b759';
 import { lib, pageItems } from './pdfkit.js?v=dc59c9b759';
 import { HAS_HAN, searchForm, hangulize, soft } from './naming.js?v=dc59c9b759';
 import * as casesMod from './cases.js?v=dc59c9b759';
@@ -1825,7 +1826,10 @@ export class Reader {
     }
     for (const [n, list] of by) {
       const old = previous.get(n);
-      if (old && list.length === old.length && list.every((m,i) => m === old[i])) continue;
+      if (old && list.length === old.length && list.every((m,i) => m === old[i])) {
+        by.set(n, old); // Keep the magnifier's index for an untouched page.
+        continue;
+      }
       if (Number.isInteger(n) && this.pages[n]?.n === n) paint(this.pages[n], list);
     }
     // A page that lost its last mark is absent from the new map.
@@ -2536,6 +2540,9 @@ export class Reader {
       this.root.appendChild(L.el);
       L.ctx = L.cv.getContext('2d', { alpha: false });
       if (!L.ctx) { L.el.remove(); this.lp = null; return; }
+      L.cv.addEventListener('contextlost', () => {
+        if (this.lp === L && L.on) this.loupeOff();
+      });
     }
     if (!L.on) {   // measured afresh each time it comes (a phone turned, an iPad split since the last time)
       L.on = true; L.shown = false; L.below = false;
@@ -2551,7 +2558,13 @@ export class Reader {
       L.inset = top ? Math.max(0, parseFloat(getComputedStyle(top).paddingTop) - 6) : 0;   // a phone's status bar: not under it
     }
     L.x = x; L.y = y; L.tx = tx; L.ty = ty; L.end = end;
-    if (L.raf == null) L.raf = requestAnimationFrame(() => { L.raf = null; this.loupePaint(); });
+    if (L.raf != null) return;
+    const frame = requestAnimationFrame(() => {
+      if (L.raf !== frame || this.lp !== L) return;
+      L.raf = null;
+      this.loupePaint();
+    });
+    L.raf = frame;
   }
   // the loupe for what the finger is doing: pressing (nothing chosen yet), taking in more after a long press, or moving a
   // handle (looked for at the handle's own distance from the finger, as move() does)
@@ -2570,101 +2583,26 @@ export class Reader {
     L.el.classList.remove('on');
   }
   loupePaint() {
-    const L = this.lp; if (!L || !L.on || this.dead) return;
-    // A recycled canvas should not pin the last lens image to the page.
-    // Hide only the visual feedback. The selection and pointer remain live.
-    if (L.ctx.isContextLost?.()) { this.loupeOff(); return; }
-    // read: the screen, the end of what is chosen, the pages around the point
-    const R = this.root.getBoundingClientRect(), P = this.pagesEl.getBoundingClientRect();
-    const s = this.sel, e = s && s.ends && L.end ? s.ends[L.end] : null, er = e && this.pages[e.p] ? this.pages[e.p].el.getBoundingClientRect() : null;
-    const caret = er ? { x: er.left + e.x * er.width, y: er.top + e.y * er.height, h: e.h * er.height } : null;
-    const sw = L.w / L.k, sh = L.h / L.k;
-    let sx = L.tx - sw / 2;   // the part of the screen magnified: across, where the finger is;
-    // up and down, the line of the end being moved while it is in view (it stays still as the finger slides along it, the
-    // finger's own wobble not shaking it), else the finger
-    const held = caret && Math.abs(caret.y + caret.h / 2 - L.ty) < sh / 2, mid = held ? caret.y + caret.h / 2 : L.ty, sy = mid - sh / 2;
-    // and across, while it holds that line, never so far from the end that the end is out of it (a finger run on past
-    // the end of a line would show only the blank margin): the end stays at least a few letters inside its edge
-    if (held) { const m = Math.min(sw * 0.2, 24); sx = clamp(sx, caret.x - sw + m, caret.x - m); }
-    const near = [], n = this.pageAtY(mid - P.top);
-    for (let i = Math.max(0, n - 1); i <= Math.min(this.N - 1, n + 1); i++) {
-      const p = this.pages[i], r = p.el.getBoundingClientRect();
-      if (r.right > sx && r.left < sx + sw && r.bottom > sy && r.top < sy + sh) near.push([p, r]);
+    const lens = this.lp;
+    if (!lens?.on || this.dead) return;
+    let position;
+    try {
+      position = paintLoupe(lens, {
+        root: this.root.getBoundingClientRect(), pagesTop: this.pagesEl.getBoundingClientRect().top,
+        pages: this.pages, pageAtY: y => this.pageAtY(y), scale: this.scale,
+        paper: this.paper ? PAPER : '#fff', marks: this.byPage, selection: this.sel
+      });
+    } catch (error) {
+      // A visual failure must not discard a valid text range. Make unexpected
+      // failures visible to diagnostics after removing the last painted frame.
+      this.loupeOff();
+      throw error;
     }
-    // where it goes: above the finger, clear of the fingertip and of the line being chosen; below it at the top of the
-    // screen (it stays below until there is room to spare above, so it does not flicker at the edge)
-    const gap = 30, top = R.top + L.inset + 4, up = Math.min(L.y, L.ty) - gap - L.h;
-    L.below = up < top + (L.below ? 14 : 0);
-    const lx = clamp(L.x - L.w / 2, R.left + 6, R.right - L.w - 6);
-    const ly = clamp(L.below ? Math.max(L.y, L.ty) + gap + 16 : up, top, R.bottom - L.h - 6);
-    // write: only the loupe's own picture and its place (a transform: nothing on the page is laid out again)
-    const ctx = L.ctx, z = L.k * L.dpr;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = L.desk; ctx.fillRect(0, 0, L.cv.width, L.cv.height);
-    ctx.setTransform(z, 0, 0, z, -sx * z, -sy * z);   // screen points → the loupe's pixels
-    let painted = false;
-    for (const [p, r] of near) {
-      const x0 = Math.max(sx, r.left), x1 = Math.min(sx + sw, r.right), y0 = Math.max(sy, r.top), y1 = Math.min(sy + sh, r.bottom);
-      ctx.fillStyle = this.paper ? PAPER : '#fff'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-      // Use the sharp crop already on screen if it covers this entire
-      // slice. Never stretch a partial crop across the edge of a column.
-      const detail = p.detail && p.detail.scale === this.scale && p.detail.el;
-      const dr = detail && detail.width && detail.height && detail.getBoundingClientRect();
-      const sharp = dr && dr.left <= x0 && dr.right >= x1 && dr.top <= y0 && dr.bottom >= y1;
-      const c = sharp ? detail : p.canvas;
-      if (c && c.width && c.height) {
-        const cr = sharp ? dr : c.getBoundingClientRect();
-        const a0 = Math.max(x0, cr.left), a1 = Math.min(x1, cr.right), b0 = Math.max(y0, cr.top), b1 = Math.min(y1, cr.bottom);
-        if (a1 > a0 && b1 > b0 && cr.width && cr.height) {
-          const kx = c.width / cr.width, ky = c.height / cr.height;
-          try {
-            ctx.drawImage(c, (a0 - cr.left) * kx, (b0 - cr.top) * ky, (a1 - a0) * kx, (b1 - b0) * ky, a0, b0, a1 - a0, b1 - b0);
-            painted = true;
-          } catch (err) {
-            if (err?.name !== 'InvalidStateError') throw err;
-          }
-        }
-      }
-      ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
-      this.loupeMarks(ctx, p, r, [sx, sy, sw, sh]);
-      ctx.restore();
-    }
-    if (!painted) { this.loupeOff(); return; }
-    if (caret) {   // the end being moved, as a caret of the handles' blue, the same weight at any magnification
-      ctx.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
-      const cx = (caret.x - sx) * L.k, y0 = (caret.y - sy) * L.k, y1 = y0 + caret.h * L.k;
-      ctx.fillStyle = '#2F6FEB';
-      ctx.fillRect(cx - 1, y0 - 1, 2, y1 - y0 + 2);
-      ctx.beginPath(); ctx.arc(cx, L.end === 'a' ? y0 - 4 : y1 + 4, 4, 0, 2 * Math.PI); ctx.fill();
-    }
-    L.el.style.transform = `translate3d(${Math.round(lx - R.left)}px, ${Math.round(ly - R.top)}px, 0)`;   // (whole pixels: a sharp picture)
-    L.el.classList.toggle('below', L.below);
-    if (!L.shown) { L.shown = true; L.el.classList.add('on'); }
-  }
-  // over a page in the loupe: its marks and what is chosen, as the page shows them — a highlighter's boxes of one colour as
-  // one coat, an underline's line, the chosen text's light blue — from their page-relative boxes (v: the part shown)
-  loupeMarks(ctx, p, r, v) {
-    const fit = (q) => { const x = r.left + q[0] * r.width, y = r.top + q[1] * r.height, w = q[2] * r.width, h = q[3] * r.height; return x < v[0] + v[2] && x + w > v[0] && y < v[1] + v[3] && y + h > v[1] ? [x, y, w, h] : null; };
-    const coat = (rects, color, alpha) => {
-      ctx.beginPath();
-      let any = false;
-      for (const q of rects) { const b = fit(q); if (b) { ctx.rect(b[0], b[1] - 1, b[2], b[3] + 2); any = true; } }
-      if (!any) return;
-      ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.fill();
-      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-    };
-    const hl = new Map(), ul = [];
-    for (const m of this.byPage?.get(p.n) || []) {
-      if (!m.rects) continue;
-      if (m.kind === 'hl') { if (!hl.has(m.color)) hl.set(m.color, []); hl.get(m.color).push(...m.rects); } else ul.push(m);
-    }
-    for (const [color, rects] of hl) coat(rects, color, 0.45);
-    for (const m of ul) {
-      ctx.fillStyle = m.color;
-      for (const q of m.rects) { const b = fit(q); if (b) { const t = Math.max(1.5, b[3] * 0.08); ctx.fillRect(b[0], b[1] + b[3] - t, b[2], t); } }
-    }
-    const s = this.sel;
-    if (s && s.boxes) for (const m of s.boxes) if (m.p === p.n) coat(m.rects, '#2F6FEB', 0.26);
+    if (!position) { this.loupeOff(); return; }
+    lens.below = position.below;
+    lens.el.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
+    lens.el.classList.toggle('below', lens.below);
+    if (!lens.shown) { lens.shown = true; lens.el.classList.add('on'); }
   }
 
   /* ---------------- input ---------------- */
@@ -3229,8 +3167,8 @@ export class Reader {
       if (this.drag!==d || d.lifted || this.dead) return;
       const remaining = 3000 - (performance.now()-d.inputAt);
       if (remaining>0) { d.quietTimer=setTimeout(pause,Math.ceil(remaining)); return; }
-      if (this.asRaf) cancelAnimationFrame(this.asRaf);
-      this.asRaf=0; d.asT=0;
+      if (this.asRaf != null) cancelAnimationFrame(this.asRaf);
+      this.asRaf=null; d.asT=0;
       this.loupeOff();
     };
     d.quietTimer=setTimeout(pause,3000);
@@ -3359,19 +3297,23 @@ export class Reader {
   }
   clearPreview() { if (this.previewNodes) { for (const x of this.previewNodes) x.remove(); this.previewNodes.length = 0; } }
   autoScroll() {
-    if (this.asRaf) return;
+    const d = this.drag;
+    if (!d || this.asRaf != null) return;
     let tick = performance.now(), carry = 0;
     const step = () => {
       const time = performance.now(), dt = Math.max(0,Math.min(1000/30,time-tick));
       tick = time;
-      const d = this.drag; if (this.dead || !d || !d.moved) { this.asRaf = 0; return; }
+      // A cancelled callback may already be in the browser's frame batch.
+      // It cannot own the scroll loop or coordinates of a subsequent drag.
+      if (this.drag !== d || this.asRaf == null) return;
+      if (this.dead || !d.moved || d.lifted) { this.asRaf = null; return; }
       // A finger choosing down to the last lines on the screen comes to rest near its edge to see where to stop: the
       // screen is carried on only once it has stayed there a while (0.45 s), slowly at first (a line or two), faster the
       // longer and the nearer the edge it stays, never racing (it chose the whole rest of a page before); the Pencil
       // likewise. The mouse goes on at once, as ever, but no faster than about 840 px a second.
       const touch = d.pointerType !== 'mouse', r = this.scroller.getBoundingClientRect(), edge = touch ? 40 : 56;
       if (this.peer && (d.lastX < r.left || d.lastX >= r.right || d.lastY < r.top || d.lastY >= r.bottom)) {
-        d.asT = 0; this.asRaf = 0; return;
+        d.asT = 0; this.asRaf = null; return;
       }
       const depth = d.lastY < r.top + edge ? -(r.top + edge - d.lastY) : d.lastY > r.bottom - edge ? d.lastY - (r.bottom - edge) : 0;
       let v = 0;
@@ -3395,7 +3337,7 @@ export class Reader {
         const before = this.scroller.scrollTop;
         this.scroller.scrollTop += pixels;
         // At either end, stop scheduling hit tests until the pointer moves again.
-        if (this.scroller.scrollTop === before) { this.asRaf = 0; return; }
+        if (this.scroller.scrollTop === before) { this.asRaf = null; return; }
         try {
           if (d.mode === 'mark') {
             const c = this.caretAt(d.lastX, d.lastY, { like: d.start });
@@ -3404,7 +3346,7 @@ export class Reader {
         } catch { this.abortSelection(); return; }
         this.asRaf = requestAnimationFrame(step);
       }
-      else this.asRaf = 0;
+      else this.asRaf = null;
     };
     this.asRaf = requestAnimationFrame(step);
   }
@@ -3466,8 +3408,8 @@ export class Reader {
       clearTimeout(this.drag.quietTimer);
       this.drag.quietTimer=null;
     }
-    if (this.asRaf) cancelAnimationFrame(this.asRaf);
-    this.asRaf = 0;
+    if (this.asRaf != null) cancelAnimationFrame(this.asRaf);
+    this.asRaf = null;
     if (this.drag && this.drag.frame != null) cancelAnimationFrame(this.drag.frame);
   }
   cancelDrag() {
@@ -5243,6 +5185,7 @@ export class Reader {
     for (const t of ['touchstart', 'touchend', 'touchcancel']) document.removeEventListener(t, this.onTouchCount, true);
     for (const t of ['touchend', 'touchcancel', 'pointerup']) document.removeEventListener(t, this.onAllUp, true);
     clearTimeout(this.restT); this.endPress(); this.loupeOff();
+    if (this.lp?.cv) this.lp.cv.width = this.lp.cv.height = 0;
     for (const p of this.pages) {
       this.release(p);
       if (p.ptask) { try { p.ptask.cancel(); } catch (e) { /* ignore */ } }
