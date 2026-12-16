@@ -78,6 +78,34 @@ export async function estimate() {
   return null;
 }
 
+// Called inside the marks write transaction. The server gives every
+// restored annotation a fresh timestamp, even when the PDF is old.
+// Carry forward only edits made after this restore started.
+export function mergeRestoredMarks(start,now,response) {
+  if (start?.pending || (start && !now) || !Array.isArray(response?.marks) ||
+      !Number.isFinite(response.updated) || (now?.restoredAt || 0)>=response.updated) return;
+  const original=new Map((start?.marks || []).map(m=>[m.id,m.t]));
+  const merged=new Map();
+  for (const m of response.marks) {
+    if (!m?.id || !Number.isFinite(m.t) || merged.has(m.id)) return;
+    merged.set(m.id,m);
+  }
+  let pending=false;
+  for (const m of now?.marks || []) {
+    if (!m?.id || !Number.isFinite(m.t)) return;
+    if (m.t <= (original.get(m.id) ?? -1)) continue;
+    const restored=merged.get(m.id);
+    if (restored?.t===m.t && JSON.stringify(m)===JSON.stringify(restored)) continue;
+    // A subsequent restore or refresh already applied in another tab
+    // must not be mistaken for a new local edit.
+    if (m.t===response.updated && !now.pending) continue;
+    merged.set(m.id,{...m,t:Math.max(m.t,(restored?.t || 0)+1)});
+    pending=true;
+  }
+  return {marks:[...merged.values()],tag:response.tag || '',pending,
+    revision:(now?.revision || 0)+1,restoredAt:response.updated};
+}
+
 // Serialize read/merge/write across tabs and resolve only after commit.
 export async function updateMarks(key, change) {
   const db = await open();

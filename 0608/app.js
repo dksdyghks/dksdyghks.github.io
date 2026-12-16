@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=dc59c9b759';
 import * as api from './api.js?v=dc59c9b759';
-import * as store from './store.js?v=a6756a03e9';
+import * as store from './store.js?v=3c1353153c';
 import * as pdfkit from './pdfkit.js?v=dc59c9b759';
 import * as A from './analyze.js?v=dc59c9b759';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=a6756a03e9';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=3c1353153c';
 import * as naming from './naming.js?v=dc59c9b759';
 import * as cases from './cases.js?v=dc59c9b759';
 import * as laws from './laws.js?v=dc59c9b759';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=a6756a03e9';
-import * as pfind from './pfind.js?v=a6756a03e9';
+import * as kciq from './kciq.js?v=3c1353153c';
+import * as pfind from './pfind.js?v=3c1353153c';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
 import * as write from './write.js?v=dc59c9b759';
@@ -7069,7 +7069,7 @@ async function saveMarks(id, list) {
   const snapshot = list.slice();
   await store.updateMarks(id, old => ({
     marks: mergeMarks(old?.marks || [], snapshot), pending:true,
-    tag: old?.tag || '', revision:(old?.revision || 0) + 1
+    tag: old?.tag || '', revision:(old?.revision || 0) + 1, restoredAt:old?.restoredAt || 0
   }));
   marksCache = null;
   scheduleMarks(id, 500);
@@ -7924,17 +7924,30 @@ async function marksBack(f) {
 }
 async function restoreMarksTo(f, ts, offerUndo) {
   try {
-    const before = ((await store.get('marks', f.id)) || { marks: [] }).marks.filter((m) => !m.del).length;
-    const r = await api.restoreMarks(f.id, ts);
-    await store.put('marks', f.id, { marks: r.marks, pending: false, tag: r.tag || '' }); marksCache = null;
-    if (S.reader && S.readerId === f.id) S.reader.setRemoteMarks(r.marks);
-    const n = r.marks.filter((m) => !m.del).length;
+    // A recovery snapshot only includes acknowledged work. Never apply
+    // it over a failed upload or replace edits made during the request.
+    const start=await store.get('marks',f.id);
+    if (start?.pending) {
+      toast('이 기기의 표시를 먼저 동기화한 뒤 다시 복원하세요.',8000,
+        {label:'동기화',fn:()=>pushMarks(f.id)});
+      return;
+    }
+    if (start!==undefined && !Array.isArray(start?.marks)) throw new Error('invalid marks');
+    const before=(start?.marks || []).filter(m=>!m.del).length;
+    const r=await api.restoreMarks(f.id,ts);
+    if (lockShown || !api.hasToken()) return;
+    const result=await store.updateMarks(f.id,now=>store.mergeRestoredMarks(start,now,r));
+    if (!result) {toast('복원 중 저장 상태가 바뀌었습니다. 표시를 다시 확인하세요.');return;}
+    marksCache=null;
+    if (result.pending) scheduleMarks(f.id,100);
+    if (S.reader && S.readerId===f.id) S.reader.setRemoteMarks(result.marks);
+    const n=result.marks.filter(m=>!m.del).length;
     const undo = offerUndo && before ? { label: '되돌리기', fn: async () => {   // what was there a moment ago was kept by the server
       const l = await api.marksHistory(f.id).catch(() => []);
       const back = l.find((h) => Math.abs(h.ts - r.updated) < 120e3);
       if (back) restoreMarksTo(f, back.ts, false); else toast('되돌리지 못했습니다');
     } } : undefined;
-    toast(`표시 ${n}개로 되살렸습니다`, 9000, undo);
+    toast(result.pending ? '복원 중 편집한 표시를 보존했습니다 · 동기화 대기 중' : `표시 ${n}개로 되살렸습니다`, 9000, undo);
   } catch (e) { toast(offline(e) ? unreached('할 수 있습니다') : '되살리지 못했습니다'); }
 }
 

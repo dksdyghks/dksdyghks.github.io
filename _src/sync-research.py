@@ -37,6 +37,7 @@ def outputs(room):
     # Shared search code, excluding the room-specific catalogue paths.
     for start, end in [('let notebookBus=', 'const memoUi='),
                        ('const markTimers =', 'async function syncMarksAll('),
+                       ('async function restoreMarksTo(', '/* ---------- all marks in one file'),
                        ('function paperId(', 'let ppSeq'),
                        ('function favKeys(', 'const favKey ='),
                        ('function favMains(', 'const favOf ='),
