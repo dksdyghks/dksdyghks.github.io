@@ -204,6 +204,9 @@ async function shelfRoute(req, env, ctx, url, p) {
         if (m === 'GET') return await getState(env);
         if (m === 'PUT') return await putState(req, env);
         break;
+      case 'memos':
+        if (p.length === 2 && (m === 'GET' || m === 'PUT')) return await notebookRoute(req,env,url);
+        break;
       case 'prefs':
         if (m === 'GET' && p.length === 2) return await getPrefs(env);
         if (m === 'PUT' && p.length === 2) return await putPrefs(req, env);
@@ -3275,6 +3278,54 @@ function favX(x) {
   if (x.so && typeof x.so === 'object') { const so = { full: web(x.so.full), page: web(x.so.page) }; if (so.full || so.page) out.so = so; }
   return out;
 }
+// Authenticated per-room research notebook. A stale device must fetch and
+// merge first. A room bucket prefixes the key before any reads or writes.
+async function notebookRoute(req, env, url) {
+  const key='notebook/v1.json', room=env.ROOM||'1502';
+  const meta={format:'0128-reading-memos',version:1,room};
+  if(req.method==='GET' && url.searchParams.get('check')==='1')return json({...meta,ready:true});
+  if(req.method==='GET' && url.searchParams.get('tag')){
+    const head=await env.BUCKET.head(key);
+    if(head&&head.etag===url.searchParams.get('tag'))return json({...meta,tag:head.etag,unchanged:true});
+  }
+  const o=await (req.method==='GET'?env.BUCKET.get(key):env.BUCKET.head(key));
+  const tag=o?.etag||'';
+  if(req.method==='GET'){
+    return json({...meta,tag,documents:o?(await o.json()).documents:[]});
+  }
+  const max=10*1024*1024;
+  const body=await readJSON(req,max);
+  if(body?.tag!==tag)return err('notebook_stale',409);
+  if(body.room!==room || body.format!==meta.format || body.version!==1 || !Array.isArray(body.documents) || body.documents.length>10000)return err('bad_notebook',400);
+  const ids=new Set(), str=(x,n)=>typeof x==='string'&&x.length<=n;
+  const rid=x=>str(x,100)&&/^[A-Za-z0-9_-]+$/.test(x);
+  const coord=x=>Number.isFinite(x)&&x>=0&&x<=1;
+  const fields=new Set(['id','rev','p','end','y','rect','quote','body','category','topics','created','updated','fileTitle','originId','conflict']);
+  const categories=['생각','핵심','비판·반론','추가 확인','인용 후보'];
+  let count=0;
+  for(const d of body.documents){
+    if(!d||!str(d.fileId,24)||!ID.test(d.fileId)||ids.has(d.fileId)||!Array.isArray(d.notes)||!d.notes.length||
+       Object.keys(d).some(k=>k!=='fileId'&&k!=='notes'))return err('bad_document',400);
+    ids.add(d.fileId);
+    const seen=new Set();
+    for(const n of d.notes){
+      if(++count>10000||!n||!rid(n.id)||!rid(n.rev)||seen.has(n.id)||Object.keys(n).some(k=>!fields.has(k))||
+         !Number.isInteger(n.p)||n.p<0||!Number.isInteger(n.end)||n.end<n.p||n.end>=1000000||!coord(n.y)||
+         (n.rect!==undefined&&(!Array.isArray(n.rect)||n.rect.length!==4||!n.rect.every(coord)))||
+         !str(n.body,4000)||!n.body.trim()||!str(n.quote,6000)||!categories.includes(n.category)||
+         !Number.isFinite(n.created)||n.created<0||!Number.isFinite(n.updated)||n.updated<0||
+         !Array.isArray(n.topics)||n.topics.length>5||n.topics.some(t=>!str(t,80))||
+         (n.originId!==undefined&&!rid(n.originId))||(n.conflict!==undefined&&typeof n.conflict!=='boolean')||
+         (n.fileTitle!==undefined&&!str(n.fileTitle,500)))return err('bad_note',400);
+      seen.add(n.id);
+    }
+  }
+  const data=JSON.stringify({...meta,documents:body.documents});
+  if(new TextEncoder().encode(data).length>max)return err('too_large',413);
+  const saved=await env.BUCKET.put(key,data,{httpMetadata:{contentType:'application/json'},onlyIf:logOnlyNew(o)});
+  return saved?json({...meta,tag:saved.etag}):err('notebook_stale',409);
+}
+
 async function getPrefs(env) {
   const o = await env.BUCKET.get('prefs.json');
   const d = o ? await o.json() : {};

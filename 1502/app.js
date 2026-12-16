@@ -17,7 +17,7 @@ import * as kci from './kci.js?v=617055b587';
 import * as moleg from './moleg.js?v=617055b587';
 import * as rules from './rules.js?v=617055b587';
 import * as precq from './precq.js?v=617055b587';
-import * as kciq from './kciq.js?v=5448cd76a4';
+import * as kciq from './kciq.js?v=9ffa1d1136';
 import * as pfind from './pfind.js?v=46c24a0940';
 import * as ccnews from './ccnews.js?v=617055b587';
 import * as verify from './verify.js?v=617055b587';
@@ -152,6 +152,7 @@ async function firstGate(message) {
   if (set) showLogin(message); else showPinSetup();
 }
 function showPinSetup() {
+  clearTimeout(notebookTimer);notebookState=null;notebookReady=false;
   syncOn = false; clearTimeout(pullT); pullT = null;
   if (lockClose) lockClose(); lockSync = false; heldPin = null;
   booted();
@@ -199,6 +200,7 @@ function showPinSetup() {
 
 /* ================= sign-in ================= */
 function showLogin(message) {
+  clearTimeout(notebookTimer);notebookState=null;notebookReady=false;
   syncOn = false; clearTimeout(pullT); pullT = null;   // nothing goes to the server until the PIN is in
   if (lockClose) lockClose(); lockSync = false; heldPin = null; if (message) dropVerifier();   // (signed out from elsewhere: nothing of the PIN stays)
   if (S.reader) { S.reader.destroy(); S.reader = null; }
@@ -338,6 +340,7 @@ function showLock(opts = {}) {
   const open = () => {
     hiddenAt = 0;
     lockClose();
+    queueNotebook(800);
     if (lockSync) { lockSync = false; syncOn = true; lastTouch = Date.now(); pullLoop(); flushOps(); pull(); }
     if (opts.onOpen) opts.onOpen();
   };
@@ -424,6 +427,7 @@ async function startLibrary() {
   await uiLoad();
   await favLoad();   // (논문's first screen lists the bookmarks from its first drawing)
   renderShell();
+  notebookInit();
   laws.lawIndex();   // the names of every filed law, so a citation in a paper links to its law from the first page read
   render();
   booted();
@@ -433,11 +437,11 @@ async function startLibrary() {
   pushState();
   if (!wired) {   // once per page, even after signing in again
     wired = true;
-    window.addEventListener('online', async () => { if (!syncOn) return; await flushOps(); refresh(); syncMarksAll(); pushState(); renderOffline(); });
+    window.addEventListener('online', async () => { if (!syncOn) return; queueNotebook(500); await flushOps(); refresh(); syncMarksAll(); pushState(); renderOffline(); });
     window.addEventListener('offline', () => { if (syncOn) renderOffline(); });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden || !syncOn) return;
-      lastTouch = Date.now(); if (!pullT) pullLoop();
+      queueNotebook(800);lastTouch = Date.now(); if (!pullT) pullLoop();
       flushOps(); syncMarksAll(); pushState(); pull();
       if (Date.now() - (UI.pulled || 0) > 10 * 60e3) { UI.pulled = Date.now(); uiPull(); }
     });
@@ -1052,6 +1056,141 @@ function render() {
 }
 
 /* ---------- 연구 메모: read only the current room's local notebook ---------- */
+// Cross-tab notifications carry no note text. The receiving tab rereads
+// IndexedDB. The remote protocol only runs after consent on this device.
+let notebookBus=null, notebookTimer, notebookBusy=false, notebookAgain=false, notebookState=null, notebookStatus='', notebookReady=false;
+const notebookAddr=()=>String(globalThis.SHELF_CONFIG?.api||'').replace(/\/+$/,'');
+const notebookAllowed=()=>!!ROOM&&!!notebookAddr()&&api.hasToken()&&!lockShown&&!!$('.app')&&api.base()===notebookAddr()&&navigator.onLine!==false;
+const notebookInfo=()=> notebookState?.enabled ? (notebookStatus||'동기화 대기 중') : '이 브라우저에만 저장';
+function notebookLabel(){
+  const label=$('.mn-status'),btn=$('[data-mn="sync"]');
+  if(label)label.textContent=notebookInfo();
+  for(const span of document.querySelectorAll('[data-notebook-status]'))span.textContent=notebookInfo();
+  if(btn){btn.hidden=!notebookReady&&!notebookState?.enabled;btn.textContent=notebookState?.enabled?'동기화 끄기':'동기화 켜기';}
+}
+function reloadNotebook(){
+  memoSnapshotDirty=true;
+  if(S.view.kind==='memos'&&!S.readerId) $('.mn-view')?._reload?.();
+  const rd=S.reader;
+  if(rd&&!rd.dead){
+    const read=()=>{if(rd.dead)return;rd.memoReady=false;if(rd.tab==='memos'&&!rd.$('.rd-panel').hidden)rd.loadMemos();};
+    if(rd.memoLoading)rd.memoLoading.then(read);else read();
+  }
+}
+function notifyNotebook(kind='change'){
+  try{notebookBus?.postMessage(kind);}catch{}
+  if(kind==='change')queueNotebook(900);
+}
+async function notebookRequest(path='',data){
+  if(!notebookAllowed())throw new Error('offline');
+  const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),30000);
+  try{
+    const response=await fetch(notebookAddr()+'/api/memos'+path,{method:data?'PUT':'GET',cache:'no-store',redirect:'error',signal:ctrl.signal,
+      headers:{...api.authHeader(),...(data?{'content-type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
+    if(!response.ok)throw Object.assign(new Error('notebook request'),{status:response.status});
+    const r=await response.json();
+    if(r?.format!=='0128-reading-memos'||r.room!==ROOM||r.version!==1)throw new Error('notebook version');
+    return r;
+  }finally{clearTimeout(timer);}
+}
+async function checkNotebook(){
+  if(!notebookReady&&notebookAllowed()){
+    try{notebookReady=(await notebookRequest('?check=1')).ready===true;}catch{}
+  }
+  notebookLabel();
+}
+async function notebookInit(){
+  if(!notebookBus&&typeof BroadcastChannel==='function'){
+    try{
+      notebookBus=new BroadcastChannel('reading-notebook-'+ROOM);
+      notebookBus.onmessage=async e=>{
+        if(!api.hasToken()||!$('.app'))return;
+        if(e.data==='settings'){
+          notebookState=await store.get('kv',store.notebookKey(ROOM)).catch(()=>null);
+          notebookStatus='';notebookLabel();queueNotebook(1000);
+        }else if(e.data==='change'||e.data==='merged'){
+          reloadNotebook();
+          if(e.data==='change')queueNotebook(1200);
+        }
+      };
+    }catch{}
+  }
+  notebookState=await store.get('kv',store.notebookKey(ROOM)).catch(()=>null);
+  notebookStatus='';notebookLabel();queueNotebook(2500);
+}
+function queueNotebook(delay){
+  if(!notebookState?.enabled)return;
+  clearTimeout(notebookTimer);
+  if(notebookBusy){notebookAgain=true;return;}
+  if(delay<5000){notebookStatus='동기화 대기 중';notebookLabel();}
+  notebookTimer=setTimeout(syncNotebook,delay);
+}
+async function toggleNotebook(){
+  const key=store.notebookKey(ROOM);
+  const on=!notebookState?.enabled;
+  if(on&&!notebookReady)return;
+  if(!await confirmBox(on?'이 기기에서 메모 동기화 켜기':'이 기기에서 메모 동기화 끄기',
+    on?'기존 메모와 선택한 원문, 논문 제목을 이 연구실 서버로 보냅니다. 같은 연구실에서 동기화를 켠 기기끼리 수정과 삭제도 공유합니다. 다른 수정본은 사본으로 남깁니다.':'이 기기의 자동 전송을 중지합니다. 서버와 이 기기에 저장된 메모는 유지됩니다.',on?'켜기':'끄기'))return;
+  if(!api.hasToken()||lockShown)return;
+  try{
+    const state={enabled:on,epoch:rid(18),tag:'',base:[]};
+    await store.put('kv',key,state);notebookState=state;notebookStatus='';clearTimeout(notebookTimer);
+    notebookLabel();notifyNotebook('settings');if(on)queueNotebook(1);
+  }catch{toast('동기화 설정을 저장하지 못했습니다');}
+}
+async function syncNotebook(){
+  if(!notebookState?.enabled||notebookBusy)return;
+  if(!notebookAllowed()||document.hidden){
+    notebookStatus='이 기기에 저장 · 동기화 대기 중';notebookLabel();return;
+  }
+  notebookBusy=true;notebookAgain=false;
+  const key=store.notebookKey(ROOM), epoch=notebookState.epoch;
+  const valid=()=>notebookAllowed()&&notebookState?.enabled&&notebookState.epoch===epoch;
+  let wait=120000;
+  try{
+    const state=await store.get('kv',key);
+    if(!state?.enabled||state.epoch!==epoch){notebookState=state;return;}
+    const before=await store.readingMemoRecords(ROOM);
+    const packet=documents=>({format:'0128-reading-memos',version:1,room:ROOM,documents});
+    const local=store.parseMemoBackup(packet(before),ROOM);
+    const dirty=JSON.stringify(store.notebookRevisions(local))!==JSON.stringify(state.base);
+    if(!valid())return;
+    const read=await notebookRequest(!dirty&&state.tag?'?tag='+encodeURIComponent(state.tag):'');
+    if(!valid())return;
+    if(typeof read.tag!=='string'||(state.tag&&!read.tag))throw new Error('notebook missing');
+    if(read.unchanged===true&&read.tag===state.tag&&!dirty){notebookStatus='동기화 완료';return;}
+    const remote=store.parseMemoBackup(read,ROOM);
+    const merged=store.reconcileNotebook(local,remote,state.base,()=> 'm'+rid(28));
+    const payload=packet(merged.documents);
+    store.parseMemoBackup(payload,ROOM);
+    let tag=read.tag;
+    if(JSON.stringify(merged.documents)!==JSON.stringify(remote)){
+      const latest=await store.get('kv',key);
+      if(!valid()||latest?.epoch!==epoch||latest.tag!==state.tag){notebookAgain=true;return;}
+      const result=await notebookRequest('',{...payload,tag});
+      if(!result.tag||typeof result.tag!=='string')throw new Error('missing revision');
+      tag=result.tag;
+    }
+    if(!valid())return;
+    if(!await store.installNotebook(ROOM,state,before,merged.documents,tag)){notebookAgain=true;return;}
+    if(!valid())return;
+    notebookStatus='동기화 완료';
+    if(JSON.stringify(local)!==JSON.stringify(merged.documents)){
+      reloadNotebook();notifyNotebook('merged');
+      if(merged.conflicts)toast('동시에 수정한 메모 '+merged.conflicts+'개를 사본으로 보존했습니다',6000);
+    }
+  }catch(e){
+    if(e.status===409)wait=3500;
+    notebookStatus=e.status===413?'동기화 용량 초과 · 백업 필요':'이 기기에 저장 · 동기화 대기 중';
+  }finally{
+    notebookBusy=false;notebookLabel();
+    if(notebookState?.enabled&&api.hasToken()){
+      if(notebookAgain)queueNotebook(1600);
+      else notebookTimer=setTimeout(syncNotebook,wait);
+    }
+  }
+}
+
 const memoUi={query:'',category:'',topic:'',sort:'recent',limit:40};
 let memoSnapshotDirty=true;
 function renderMemoView(c) {
@@ -1060,7 +1199,8 @@ function renderMemoView(c) {
   const root=el('section','mn-view');
   c.replaceChildren(root);c._html=null;c._first=undefined;setAttr(c,'aria-busy',null);
   root.innerHTML=`<div class="mn-head"><h2>연구 메모</h2><div class="mn-transfer"><button class="btn ghost" data-mn="refresh" title="메모 새로 읽기">새로고침</button><button class="btn" data-mn="backup">백업</button><button class="btn" data-mn="restore">가져오기</button></div></div>
-    <p class="mn-help">메모는 이 브라우저에만 저장됩니다. 백업 파일에 메모와 원문이 암호화 없이 포함됩니다.</p>
+    <p class="mn-help"><span class="mn-status" role="status">${esc(notebookInfo())}</span> <button type="button" class="link" data-mn="sync" hidden></button></p>
+    <p class="mn-help">백업 파일에는 메모와 선택한 원문이 암호화 없이 포함됩니다.</p>
     <label class="mn-search">${I.search}<input type="search" aria-label="연구 메모 검색" placeholder="논문 제목·메모·원문·주제 검색" autocomplete="off"></label>
     <div class="mn-filters"><label>분류<select data-mfilt="category"><option value="">전체</option>${store.MEMO_CATEGORIES.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label><label>연구 주제<select data-mfilt="topic"><option value="">전체</option></select></label><label>정렬<select data-mfilt="sort"><option value="recent">최근 수정</option><option value="paper">논문·쪽 순</option></select></label></div>
     <div class="mn-resultbar"><span class="mn-count" aria-live="polite"></span><button class="btn ghost" data-mn="export" disabled>검색 결과 복사</button></div>
@@ -1078,7 +1218,7 @@ function renderMemoView(c) {
     more.hidden=filtered.length<=memoUi.limit;more.textContent='더 보기 ('+Math.min(40,filtered.length-memoUi.limit)+'개)';
     result.innerHTML=filtered.length?filtered.slice(0,memoUi.limit).map((r,i)=>{
       const m=r.note, page='PDF '+(m.p+1)+(m.end!==m.p?'–'+(m.end+1):'')+'쪽';
-      return `<article class="mn-card"><div class="mn-cardtop"><span class="mn-kind">${esc(m.category)}</span><span class="mn-page">${page}</span>${m.conflict?'<span class="mn-conflict">가져온 사본</span>':''}</div>
+      return `<article class="mn-card"><div class="mn-cardtop"><span class="mn-kind">${esc(m.category)}</span><span class="mn-page">${page}</span>${m.conflict?'<span class="mn-conflict">충돌 사본</span>':''}</div>
         <button type="button" class="mn-title" data-mn-open="${i}" ${r.available?'':'disabled'}>${esc(r.title)}${r.available?' <span aria-hidden="true">›</span>':''}</button>
         ${!r.available?'<span class="mn-unavailable">책장에 없는 논문 · 메모는 보존됩니다</span>':''}
         <div class="mn-body">${esc(m.body)}</div>
@@ -1107,7 +1247,7 @@ function renderMemoView(c) {
     }catch(e){if(live()){result.innerHTML='<p class="none">메모를 불러오지 못했습니다. 새로고침을 눌러 주세요.</p>';count.textContent='';more.hidden=true;loaded=false;}}
     finally{loading=false;if(memoSnapshotDirty&&live())refresh();}
   };
-  root._reload=refresh;
+  root._reload=refresh;checkNotebook();
   const ask=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(ime||!live())return;memoUi.query=q.value;memoUi.limit=40;reduce();},150);};
   q.addEventListener('compositionstart',()=>{ime=true;clearTimeout(timer);});q.addEventListener('compositionend',()=>{ime=false;ask();});
   q.addEventListener('input',e=>{if(!e.isComposing)ask();});q.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing){q.value='';ask();}});
@@ -1133,7 +1273,8 @@ function renderMemoView(c) {
     if(b.dataset.mnCopy!==undefined){const r=filtered[Number(b.dataset.mnCopy)];if(r)copyText(memoPrint(r));return;}
     const op=b.dataset.mn;
     if(op==='more'){memoUi.limit+=40;reduce();}
-    if(op==='refresh')refresh();
+    if(op==='sync'){toggleNotebook();return;}
+    if(op==='refresh'){refresh();checkNotebook();queueNotebook(1);}
     if(op==='export'&&filtered.length)copyText(filtered.map(memoPrint).join('\n\n────────\n\n'),'연구 메모 '+filtered.length+'개');
     if(op==='restore')inp.click();
     if(op==='backup'){
@@ -1164,7 +1305,7 @@ function renderMemoView(c) {
       if(!n){toast('백업에 메모가 없습니다');return;}
       if(!live()||!await confirmBox('연구 메모 가져오기',n+'개 메모를 이 연구실에 추가합니다. 기존 메모를 덮어쓰지 않으며 다른 수정본은 사본으로 보존합니다.','가져오기'))return;
       if(!live())return;
-      const r=await store.importMemoBackup(data,ROOM);memoSnapshotDirty=true;await refresh();
+      const r=await store.importMemoBackup(data,ROOM);if(r.added)notifyNotebook();memoSnapshotDirty=true;await refresh();
       toast(r.added+'개 추가 · '+r.skipped+'개 중복 제외'+(r.conflicts?' · '+r.conflicts+'개 충돌 사본 보존':''),5000);
     }catch(e){toast('같은 연구실의 유효한 메모 백업 JSON 파일을 선택해 주세요',5500);}
   };
@@ -3085,7 +3226,7 @@ async function kciNewSec(sec, live) {
   const synced=kciHiddenReady().catch(()=>{});
   let topics = null;
   // LOCAL-KCI-BEGIN
-  topics = ROOM === '1502' ? import('./kci-view.js?v=5448cd76a4').then(m=>m.topicSettings()).catch(()=>null) : null;
+  topics = ROOM === '1502' ? import('./kci-view.js?v=9ffa1d1136').then(m=>m.topicSettings()).catch(()=>null) : null;
   // LOCAL-KCI-END
   const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local, kciExtraReady()]);
   const alive = () => live() && sec.isConnected;
@@ -6517,6 +6658,7 @@ async function openFile(id, at = {}) {
       onTabMove: (ids) => moveTabs(ids),
       prefs: S.prefs,
       onClose: () => history.back(),
+      onNotebookChange:notifyNotebook, notebookInfo,
       onMarks: (list) => {
         const persist = () => saveMarks(id, list).catch(() => toast('이 기기에 표시를 저장하지 못했습니다', 9000, { label:'다시 시도', fn:persist }));
         return persist();
@@ -8223,6 +8365,7 @@ async function settings() {
   };
   $('.signout', box).onclick = async () => {
     if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃합니다. 받아 둔 파일과 표시 사본, 이 기기에만 저장한 연구 메모도 지웁니다. 중요한 메모는 먼저 텍스트로 저장해 주세요.', '로그아웃', true))) return;
+    clearTimeout(notebookTimer);notebookState=null;
     await syncMarksAll(); await pushState();
     await api.logout();
     for (const s of ['files', 'thumbs', 'texts', 'marks', 'kv']) await store.clear(s).catch(() => {});

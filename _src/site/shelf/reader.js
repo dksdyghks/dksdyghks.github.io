@@ -4823,10 +4823,10 @@ export class Reader {
     if (!this.memoKey()) { box.innerHTML = '<p class="empty">이 문서에서는 메모를 사용할 수 없습니다.</p>'; return; }
     const ms = (this.memos || []).slice().sort((a,b)=>a.p-b.p || a.y-b.y || a.created-b.created);
     box.innerHTML = `<div class="rm-head"><button type="button" class="btn primary" data-memo="new">+ 현재 위치 메모</button>
-      <p>이 기기에만 저장 · 로그아웃 또는 브라우저 데이터 삭제 시 지워집니다.</p></div>
+      <p><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span> · 로그아웃하면 이 기기의 메모가 지워집니다.</p></div>
       ${!this.memoReady ? (this.memoError ? '<p class="empty">메모를 불러오지 못했습니다.</p><button class="btn ghost" data-memo="retry">다시 불러오기</button>' : '<p class="empty">메모를 불러오는 중…</p>') : ms.length ? `<div class="rm-list">${ms.map(m=>`<article class="rm-card" data-mid="${esc(m.id)}">
         <button type="button" class="rm-loc" data-memo="go" aria-label="원문 위치로 이동"><span>${esc(m.category)}</span><span>${esc(this.citationPage(m.p,m.end).where)} ↗</span></button>
-        <div class="rm-body">${esc(m.body)}</div>
+        ${m.conflict?'<span class="rm-tags">충돌 사본</span>':''}<div class="rm-body">${esc(m.body)}</div>
         ${m.topics?.length ? '<div class="rm-tags">'+m.topics.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>' : ''}
         ${m.quote ? `<blockquote class="rm-quote">${esc(m.quote)}</blockquote>` : ''}
         <div class="rm-actions"><button data-memo="edit">수정</button><button data-memo="copy">복사</button><button data-memo="delete">삭제</button></div></article>`).join('')}</div>
@@ -4852,6 +4852,7 @@ export class Reader {
     if (op === 'delete' && confirm('이 메모를 삭제할까요?')) {
       try {
         this.memos = await memoStore.changeReadingMemo(this.memoKey(),m.id,null,m.rev);
+        this.o.onNotebookChange?.();
         if (!this.dead) { this.refreshMemos(); this.o.toast?.('메모를 삭제했습니다'); }
       } catch(e) { this.memoReady=false; await this.loadMemos(); this.o.toast?.('삭제하지 못했습니다. 메모를 다시 확인해 주세요',5000); }
     }
@@ -4868,10 +4869,11 @@ export class Reader {
       <label>분류<select name="category">${kinds.map(k=>`<option${old?.category===k?' selected':''}>${k}</option>`).join('')}</select></label>
       <label>연구 주제 (쉼표로 구분, 최대 5개)<input name="topics" maxlength="410" placeholder="예: 영장주의, 선거관리" autocomplete="off"></label>
       <label>내 메모<textarea name="body" rows="6" maxlength="4000" placeholder="논점, 반론, 확인할 근거…" required></textarea></label>
-      <p class="rm-local">이 기기에만 저장됩니다. 책장의 메모 메뉴에서 전체 백업 파일을 저장할 수 있습니다.</p>
+      <p class="rm-local"><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span> · 책장의 메모 메뉴에서 백업할 수 있습니다.</p>
       <p class="rm-error" role="alert" hidden></p><div class="rm-dfoot"><button type="button" class="btn ghost" data-cancel>취소</button><button class="btn primary" type="submit">저장</button></div></form>`;
     this.root.appendChild(d);
     const form=d.querySelector('form'), body=form.elements.body, category=form.elements.category, topics=form.elements.topics, error=d.querySelector('.rm-error'), save=form.querySelector('[type="submit"]');
+    let asCopy=false;
     body.value=old?.body || '';
     topics.value=(old?.topics || []).join(', ');
     const discard = () => {
@@ -4886,14 +4888,17 @@ export class Reader {
       e.preventDefault();
       if(save.disabled || !body.value.trim()) return;
       error.hidden=true; save.disabled=true;
-      const now=Date.now(), id=old?.id || uid();
+      const now=Date.now(), id=asCopy?uid():(old?.id || uid());
       const item={...anchor,id,category:category.value,body:body.value.trim(),topics:memoStore.memoTopics(topics.value),fileTitle:String(this.o.title||old?.fileTitle||'').slice(0,500),created:old?.created || now,updated:Math.max(now,old?.updated||0),rev:uid()};
       try {
-        this.memos=await memoStore.changeReadingMemo(this.memoKey(),id,item,old?.rev || null);
+        if(asCopy){item.originId=old.originId||old.id;item.conflict=true;item.created=now;}
+        this.memos=await memoStore.changeReadingMemo(this.memoKey(),id,item,asCopy?null:(old?.rev || null));
+        this.o.onNotebookChange?.();
         this.memoReady=true;
         if(!this.dead){d.close();this.refreshMemos();this.o.toast?.('메모를 저장했습니다 · 이 기기');}
       } catch(e) {
-        error.textContent=e?.message==='memo-conflict'?'다른 탭에서 변경된 메모입니다. 내용을 복사한 뒤 다시 열어 주세요.':'저장하지 못했습니다. 입력 내용은 유지됩니다. 다시 시도해 주세요.';
+        if(e?.message==='memo-conflict'){this.memoReady=false;this.loadMemos();if(old){asCopy=true;save.textContent='사본으로 저장';}}
+        error.textContent=e?.message==='memo-conflict'?'원래 메모가 변경되었거나 삭제되었습니다. 작성 중인 내용은 사본으로 저장할 수 있습니다.':'저장하지 못했습니다. 입력 내용은 유지됩니다. 다시 시도해 주세요.';
         error.hidden=false; save.disabled=false;
       }
     };

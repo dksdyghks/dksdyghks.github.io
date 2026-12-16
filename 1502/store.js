@@ -312,3 +312,65 @@ export async function updateFavorites(changes, {local=false, sent={}}={}) {
     t.onabort = () => reject(error || t.error || new Error('즐겨찾기 저장 실패'));
   });
 }
+
+// An opt-in notebook uses revision ids, never the wall clocks of different
+// devices. Only documents previously seen in common can convey deletions.
+export const notebookKey=room=>'notebook-sync:'+room;
+export function notebookRevisions(docs) {
+  return docs.flatMap(d=>d.notes.map(n=>[d.fileId,n.id,n.rev])).sort();
+}
+export function reconcileNotebook(local,remote,base,makeId) {
+  const out=new Map(), revs=new Map(base.map(([f,id,rev])=>[f+':'+id,rev]));
+  const left=new Map(local.map(d=>[d.fileId,d.notes])), right=new Map(remote.map(d=>[d.fileId,d.notes]));
+  let conflicts=0;
+  for(const f of new Set([...right.keys(),...left.keys()])){
+    const l=new Map((left.get(f)||[]).map(n=>[n.id,n])),r=new Map((right.get(f)||[]).map(n=>[n.id,n]));
+    const result=[], extra=[], occupied=new Set([...r.keys(),...l.keys()]);
+    for(const id of occupied){
+      const a=l.get(id),b=r.get(id),prev=revs.get(f+':'+id);
+      let keep;
+      if(a&&b&&memoContent(a)===memoContent(b))keep=b;
+      else if(prev&&a?.rev===prev)keep=b;
+      else if(prev&&b?.rev===prev)keep=a;
+      else if(a&&b){keep=b;extra.push(a);}
+      else keep=a||b; // A changed version survives a simultaneous deletion.
+      if(keep)result.push(keep);
+    }
+    for(const a of extra){
+      const origin=a.originId||a.id;
+      if(result.some(n=>(n.originId||n.id)===origin&&memoContent(n)===memoContent(a)))continue;
+      let id=makeId();while(occupied.has(id))id=makeId();
+      occupied.add(id);result.push({...a,id,originId:origin,conflict:true});conflicts++;
+    }
+    if(result.length)out.set(f,result);
+  }
+  return {documents:[...out].map(([fileId,notes])=>({fileId,notes})),conflicts};
+}
+// Compare the original local snapshot again in the transaction. A change
+// made while waiting for the network must win over the delayed response.
+export async function installNotebook(room,state,before,after,tag) {
+  const db=await open(),key=notebookKey(room);
+  return new Promise((resolve,reject)=>{
+    const t=db.transaction('kv','readwrite'),s=t.objectStore('kv');
+    const a=new Map(before.map(d=>[d.fileId,d.notes])),b=new Map(after.map(d=>[d.fileId,d.notes]));
+    const ids=new Set([...a.keys(),...b.keys()]), stale=()=>{changed=true;t.abort();};
+    let changed=false;
+    const ctrl=s.get(key);
+    ctrl.onsuccess=()=>{
+      if(!ctrl.result?.enabled || ctrl.result.epoch!==state.epoch || ctrl.result.tag!==state.tag)return stale();
+      for(const id of ids){
+        const k=readingMemoKey(room,id), read=s.get(k);
+        read.onsuccess=()=>{
+          if(changed)return;
+          const old=JSON.stringify(a.get(id)||[]);
+          if(JSON.stringify(read.result||[])!==old)return stale();
+          if(JSON.stringify(b.get(id)||[])===old)return;
+          if(b.has(id))s.put(b.get(id),k);else s.delete(k);
+        };
+      }
+      s.put({...state,tag,base:notebookRevisions(after),at:Date.now()},key);
+    };
+    t.oncomplete=()=>resolve(true);
+    t.onabort=()=>changed?resolve(false):reject(t.error||new Error('notebook storage'));
+  });
+}
