@@ -1092,18 +1092,26 @@ function copySection(post,id) {
   if (post.private || post.id !== shownId || !sectionTarget('#'+id)) return;
   return copyAddress('https://0128.kr/log/?p=' + encodeURIComponent(post.id) + '#' + id);
 }
-async function copyAddress(url) {
-  let ok = false;
-  try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {
-    const t = document.createElement('textarea'); t.value = url; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0;top:0';
-    document.body.append(t); t.select(); try { ok = document.execCommand('copy'); } catch (e2) { ok = false; } t.remove();
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.readOnly = true;
+    field.style.cssText = 'position:fixed;top:0;opacity:0';
+    document.body.append(field);
+    field.select();
+    try { return document.execCommand('copy'); }
+    catch { return false; }
+    finally { field.remove(); }
   }
-  toast(ok ? '링크를 복사했어요' : '링크를 복사하지 못했어요');
+}
+async function copyAddress(url) {
+  toast(await copyText(url) ? '링크를 복사했어요' : '링크를 복사하지 못했어요');
 }
 
-// 사진 크게 보기 (A1): the post's pictures one at a time on the white page, n / N and 닫기 above, the caption under;
-// on a phone a swipe to the side for the next and a pull down to close; on a PC buttons and the arrow keys and Esc.
-// It is an entry in the history of its own, so going back closes it and stays on the post
 let vw = null;
 function wireViewer(post) {
   const imgs = [...app.querySelectorAll('.a-body figure img')];
@@ -1564,13 +1572,6 @@ function noteSheet(post) {
 // 쪽지함 (the owner's): newest first; a note opened is read; each deleted for good, or all the read ones at once
 const noteDay = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); if (!m) return ''; return (+m[1] !== new Date().getFullYear() ? `${+m[1]}년 ` : '') + `${+m[2]}월 ${+m[3]}일`; };
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-async function copyText(t) {
-  try { await navigator.clipboard.writeText(t); return true; } catch (e) {
-    const a = el('textarea'); a.value = t; a.setAttribute('readonly', ''); a.style.cssText = 'position:fixed;top:-100px;opacity:0'; document.body.append(a); a.select();
-    let ok = false; try { ok = document.execCommand('copy'); } catch (e2) { /* ignore */ } a.remove(); return ok;
-  }
-}
-// how to answer, as the sender wrote it: an e-mail address a mail link, a web address a link (that tells the site nothing), else words to copy
 function replyNode(v) {
   const wrap = el('div', 'nt-rp'); wrap.append(el('span', 'nt-k', '답장 받을 곳'));
   const val = el('span', 'nt-v');
@@ -1829,12 +1830,13 @@ async function researchImport() {
       channel.postMessage('ready');
     });
     if (!passage) return toast('연결이 만료됐어요. 1502호에서 다시 열어 주세요.');
-    const body = [passage.text.trim(), '— ' + passage.source].join('\n').split(/\r?\n/).map(x => '> ' + x).join('\n') + '\n\n';
+    const manuscript = passage.type === 'manuscript';
+    const body = manuscript ? passage.text : [passage.text.trim(), '— ' + passage.source].join('\n').split(/\r?\n/).map(x => '> ' + x).join('\n') + '\n\n';
     const key = match[1];
     document.documentElement.classList.add('own');
     sessionStorage.setItem('log:tools','1');
     sessionStorage.setItem('log:research',key);
-    const data = {cat:'연구노트', date:today(), private:true, body, title:'', saved:Date.now()};
+    const data = {cat:'연구노트', date:today(), private:true, body, title:manuscript ? String(passage.title || '') : '', saved:Date.now()};
     editor(null, key, data);
     channel.postMessage('received');
   } catch { toast('초안을 열지 못했어요. 연구실에서 다시 시도해 주세요.'); }
@@ -2480,6 +2482,7 @@ function editor(post, researchKey = '', incoming = null) {
     previewToc.hidden = true;
     if (view.hidden) return;
     view.dataset.format = postStyle($('f-cat').value);
+    window.dispatchEvent(new CustomEvent('log-preview',{detail:view}));
     const headings = [...view.querySelectorAll('h2.b-h')];
     const layout = contentsLayout(view.dataset.format,headings.length);
     if (!layout.show) return;

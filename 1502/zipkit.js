@@ -38,11 +38,14 @@ function unicodeExtra(name) {   // 0x7075: version 1, the CRC of the name field,
 /* const z = new ZipWriter(); parts.push(z.head('폴더/이름.pdf', blob.size, crc, f.added), blob, …, z.end());
    new Blob(parts) is the zip. head() throws a RangeError when the entry would take the zip past what 32 bits hold. */
 export class ZipWriter {
-  constructor() { this.at = 0; this.dir = []; }
+  constructor({asciiOnly=false}={}) { this.asciiOnly=asciiOnly; this.at = 0; this.dir = []; }
   get size() { return this.at; }
   get count() { return this.dir.length; }
   head(path, size, crc, when) {
-    const name = enc.encode(path), extra = unicodeExtra(name), [time, date] = dosTime(when);
+    // HWPX identifies mimetype at a fixed byte offset. Its ASCII paths
+    // require no Unicode path extension. Keep that extension for PDF bundles.
+    if (this.asciiOnly && /[^\x20-\x7e]/.test(path)) throw new Error('zip_path');
+    const name = enc.encode(path), extra = this.asciiOnly ? new Uint8Array(0) : unicodeExtra(name), [time, date] = dosTime(when);
     const len = 30 + name.length + extra.length;
     if (!(size >= 0) || this.at + len + size > 0xFFFFFFFE || this.dir.length >= 0xFFFF) throw new RangeError('zip_too_big');
     const h = new Uint8Array(len), v = new DataView(h.buffer);

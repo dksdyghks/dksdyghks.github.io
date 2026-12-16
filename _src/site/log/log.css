@@ -1158,3 +1158,10 @@ body:has(#app > .article > .a-body),body:has(#app > .article > .a-body) main,.ar
 .article .a-body blockquote{padding:8pt 13pt!important;margin:12pt 0!important;break-inside:avoid!important}
 .article .a-body a{font-size:10pt!important;overflow-wrap:anywhere}
 }
+
+/* Local citations preserve the current section URL and reading position. */
+.ref-jump { display:inline-block; border:0; border-radius:5px; color:#155178; background:none; font:inherit; line-height:1.3; padding:3px 4px; cursor:pointer; }
+.reference > .ref-jump { margin-left:6px; font-size:17px; }
+.ref-jump:hover,.ref-jump:focus-visible { background:#e4eef6; }
+.ref-jump:focus-visible,.reference:focus { outline:2px solid #35668c; outline-offset:2px; }
+@media print { .reference > .ref-jump { display:none; } }

@@ -394,3 +394,41 @@ export async function commitNotebook(room, expected, next, snapshot) {
     tx.onabort = () => stale ? resolve(false) : reject(tx.error || new Error('notebook-storage'));
   });
 }
+
+// Manuscripts are independent per room and never enter the memo sync packet.
+// Commit the summary and its revision in the same transaction as the text.
+// A stale tab saves a new copy instead of overwriting a newer draft.
+const manuscriptIndex = room => 'manuscripts:v1:' + room;
+const manuscriptKey = (room,id) => manuscriptIndex(room) + ':' + id;
+export const manuscriptList = async room => (await get('kv', manuscriptIndex(room))) || [];
+export const readManuscript = (room,id) => get('kv', manuscriptKey(room,id));
+export async function saveManuscript(room, draft, remove=false) {
+  const db = await open();
+  return new Promise((resolve,reject)=>{
+    const tx = db.transaction('kv','readwrite'), kv = tx.objectStore('kv');
+    const key = manuscriptIndex(room), read = kv.get(key);
+    let result, failure;
+    read.onsuccess = () => {
+      try {
+        const list = read.result || [];
+        const current = list.find(row=>row.id===draft.id);
+        const conflict = (current?.rev || 0)!==draft.rev;
+        if (remove && conflict) throw new Error('다른 탭에서 수정된 원고입니다. 다시 열어 확인하세요.');
+        const id = conflict ? crypto.randomUUID() : draft.id;
+        const rev = conflict ? 1 : draft.rev+1;
+        const title = conflict ? (draft.title || '제목 없는 원고')+' (사본)' : draft.title;
+        const index = list.filter(row=>row.id!==id);
+        if (remove) kv.delete(manuscriptKey(room,id));
+        else {
+          const summary = {id,title,rev,at:Date.now()};
+          index.unshift(summary);
+          kv.put({...draft,...summary},manuscriptKey(room,id));
+        }
+        kv.put(index,key);
+        result = {index,id,rev,title,conflict};
+      } catch (e) { failure=e; tx.abort(); }
+    };
+    tx.oncomplete = ()=>resolve(result);
+    tx.onabort = ()=>reject(failure || tx.error || new Error('원고 저장 실패'));
+  });
+}

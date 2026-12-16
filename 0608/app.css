@@ -2512,3 +2512,64 @@ sup.rv-ref, .rv-sheet sup { font-size: .68em; line-height: 0; vertical-align: .5
 .rm-dialog input[name=topics] { width:100%; border:1px solid var(--rule); border-radius:9px; background:var(--bg); color:var(--ink); font:inherit; font-size:16px; font-weight:400; padding:10px; }
 @media(max-width:699px){ .mn-view { padding-top:8px; } .mn-head h2 { font-size:20px; } .mn-head { gap:6px; } .mn-transfer .btn { padding:0 9px; min-height:40px; } .mn-filters { gap:6px; grid-template-columns:1fr 1.15fr 1fr; } .mn-filters select { font-size:13px; padding:0 4px; } .mn-card { padding:12px 12px 7px; } }
 @media(min-width:700px) and (max-width:899px){ .topnav button[data-view="memos"] { padding-inline:8px; } }
+
+/* Manuscript desk. Keep the writing column legible on a wide shelf. */
+.ms-view { max-width:1100px; margin:0 auto; padding-top:14px; font-size:14px; line-height:1.55; color:var(--ink); }
+.ms-view [hidden] { display:none!important; }
+.ms-top,.ms-format,.ms-tools,.ms-bottom,.ms-state { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.ms-view :is(button,input,select,textarea) { font:inherit; min-width:0; max-width:100%; background:var(--card); color:var(--ink); border:1px solid var(--rule); padding:7px 11px; border-radius:9px; }
+.ms-view :is(input,select,button) { min-height:40px; }
+.ms-view :is(button,select) { cursor:pointer; font-weight:600; }
+.ms-view button:is(:hover,:focus-visible,[aria-pressed="true"],[aria-expanded="true"]) { border-color:var(--accent); color:var(--accent); }
+.ms-view button:disabled { opacity:.45; cursor:default; }
+.ms-view :focus-visible { outline:2px solid var(--ring); outline-offset:1px; }
+.ms-view h2 { font-size:15px; margin:0; }
+.ms-top select { flex:1; max-width:420px; width:0; }
+.ms-view [data-do=delete],.ms-error { color:var(--danger); }
+.ms-state,.ms-help,.ms-settings small,.ms-view aside p { color:var(--muted); font-size:13px; margin:8px 0 14px; }
+.ms-state { justify-content:space-between; }
+.ms-format label { font-weight:600; }
+.ms-format a { color:var(--accent); font-size:13px; }
+.ms-settings { display:grid; grid-template-columns:repeat(auto-fit,minmax(136px,1fr)); align-items:end; gap:12px; padding:14px; border-radius:10px; margin:10px 0; background:var(--chip); }
+.ms-settings input { width:100%; display:block; margin-top:4px; }
+.ms-settings small { grid-column:1/-1; margin:0; }
+.ms-tools { padding:12px 0; }
+.ms-tools [data-do=preview] { margin-left:auto; }
+.ms-sources { margin:0 0 12px; }
+.ms-sources input,.ms-sources button { width:100%; text-align:left; }
+.ms-sources div { max-height:34vh; overflow-y:auto; }
+.ms-sources button { font-weight:400; overflow-wrap:anywhere; margin-top:4px; }
+.ms-sources span { display:block; color:var(--muted); }
+.ms-desk { display:grid; grid-template-columns:minmax(0,1fr) 286px; gap:16px; }
+.ms-sheet,.ms-preview,.ms-view aside { min-width:0; background:var(--card); box-shadow:var(--shadow); border-radius:14px; padding:clamp(14px,3vw,36px); }
+.ms-sheet { display:flex; flex-direction:column; }
+.ms-sheet :is(input,textarea) { width:100%; border:0; padding:8px 4px; border-radius:0; font-family:"함초롬바탕","Batang",serif; }
+.ms-sheet input { border-bottom:1px solid var(--rule); font-size:22px; font-weight:700; margin-bottom:12px; }
+.ms-sheet textarea { resize:vertical; line-height:1.95; min-height:45vh; flex:1; font-size:17px; }
+.ms-preview { min-height:48vh; overflow-wrap:anywhere; }
+.ms-view aside { padding:16px; max-height:65vh; overflow:auto; }
+.ms-view aside h3 { font-size:16px; margin:0; }
+.ms-note { border-top:1px solid var(--rule); padding:10px 0; }
+.ms-note button { border:0; padding:4px; color:var(--accent); font-size:13px; }
+.ms-note [data-do=remove] { float:right; color:var(--muted); }
+.ms-note textarea { background:var(--chip); resize:vertical; min-height:104px; width:100%; }
+.ms-bottom { padding:12px 0; background:var(--bg); justify-content:flex-end; }
+.ms-bottom .ms-primary,.ms-bottom .ms-primary:hover,.ms-bottom .ms-primary:focus-visible { background:var(--accent); color:var(--card); }
+.ms-help { text-align:right; margin-top:0; }
+@media(max-width:960px) {
+  .ms-desk { grid-template-columns:minmax(0,1fr); }
+  .ms-sheet textarea { min-height:32vh; }
+  .ms-view aside { max-height:none; }
+}
+@media(max-width:540px) {
+  .ms-view { font-size:13px; }
+  .ms-view :is(input,textarea,select) { font-size:16px; }
+  .ms-sheet input { font-size:19px; }
+  .ms-view :is(button,select) { padding:6px 8px; }
+  .ms-view h2 { font-size:14px; margin:0; }
+  .ms-top,.ms-tools,.ms-bottom { gap:5px; }
+  .ms-format label { display:flex; align-items:center; gap:6px; }
+  .ms-bottom { display:grid; grid-template-columns:auto 1fr 1fr; }
+  .ms-bottom:has([data-do=log]) { grid-template-columns:1fr 1fr; }
+  .ms-help { text-align:left; }
+}
