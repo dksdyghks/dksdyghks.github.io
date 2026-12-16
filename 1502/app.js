@@ -17,7 +17,7 @@ import * as kci from './kci.js?v=617055b587';
 import * as moleg from './moleg.js?v=617055b587';
 import * as rules from './rules.js?v=617055b587';
 import * as precq from './precq.js?v=617055b587';
-import * as kciq from './kciq.js?v=c797e095dd';
+import * as kciq from './kciq.js?v=31853a1513';
 import * as pfind from './pfind.js?v=46c24a0940';
 import * as ccnews from './ccnews.js?v=617055b587';
 import * as verify from './verify.js?v=617055b587';
@@ -2961,7 +2961,7 @@ async function kciNewSec(sec, live) {
   const synced=kciHiddenReady().catch(()=>{});
   let topics = null;
   // LOCAL-KCI-BEGIN
-  topics = ROOM === '1502' ? import('./kci-view.js?v=c797e095dd').then(m=>m.topicSettings()).catch(()=>null) : null;
+  topics = ROOM === '1502' ? import('./kci-view.js?v=31853a1513').then(m=>m.topicSettings()).catch(()=>null) : null;
   // LOCAL-KCI-END
   const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local, kciExtraReady()]);
   const alive = () => live() && sec.isConnected;
@@ -8098,7 +8098,7 @@ async function settings() {
     await store.clear('files'); S.cached = new Set(); render(); closeSheet(); toast('비웠습니다');
   };
   $('.signout', box).onclick = async () => {
-    if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃합니다. 받아 둔 파일과 표시 사본도 이 기기에서 지웁니다.', '로그아웃', true))) return;
+    if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃합니다. 받아 둔 파일과 표시 사본, 이 기기에만 저장한 연구 메모도 지웁니다. 중요한 메모는 먼저 텍스트로 저장해 주세요.', '로그아웃', true))) return;
     await syncMarksAll(); await pushState();
     await api.logout();
     for (const s of ['files', 'thumbs', 'texts', 'marks', 'kv']) await store.clear(s).catch(() => {});

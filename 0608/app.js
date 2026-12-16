@@ -17,7 +17,7 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=9fd476e01c';
+import * as kciq from './kciq.js?v=6d3da9595b';
 import * as pfind from './pfind.js?v=cd99e312a5';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
@@ -7999,7 +7999,7 @@ async function settings() {
     await store.clear('files'); S.cached = new Set(); render(); closeSheet(); toast('비웠습니다');
   };
   $('.signout', box).onclick = async () => {
-    if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃합니다. 받아 둔 파일과 표시 사본도 이 기기에서 지웁니다.', '로그아웃', true))) return;
+    if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃합니다. 받아 둔 파일과 표시 사본, 이 기기에만 저장한 연구 메모도 지웁니다. 중요한 메모는 먼저 텍스트로 저장해 주세요.', '로그아웃', true))) return;
     await syncMarksAll(); await pushState();
     await api.logout();
     for (const s of ['files', 'thumbs', 'texts', 'marks', 'kv']) await store.clear(s).catch(() => {});

@@ -8098,7 +8098,7 @@ async function settings() {
     await store.clear('files'); S.cached = new Set(); render(); closeSheet(); toast('비웠습니다');
   };
   $('.signout', box).onclick = async () => {
-    if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃합니다. 받아 둔 파일과 표시 사본도 이 기기에서 지웁니다.', '로그아웃', true))) return;
+    if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃합니다. 받아 둔 파일과 표시 사본, 이 기기에만 저장한 연구 메모도 지웁니다. 중요한 메모는 먼저 텍스트로 저장해 주세요.', '로그아웃', true))) return;
     await syncMarksAll(); await pushState();
     await api.logout();
     for (const s of ['files', 'thumbs', 'texts', 'marks', 'kv']) await store.clear(s).catch(() => {});

@@ -96,6 +96,30 @@ export async function updateMarks(key, change) {
   });
 }
 
+// An individual note changes atomically, never replacing another tab's notes.
+// A stale edit or deletion is rejected rather than silently losing research.
+export async function changeReadingMemo(key, id, item, expected) {
+  if (typeof key !== 'string' || !key.startsWith('reading-memos:') || !id || (item && item.id !== id)) throw new Error('invalid memo');
+  const db = await open();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('kv','readwrite'), data=tx.objectStore('kv'), read=data.get(key);
+    let list,error;
+    read.onsuccess=()=>{
+      try{
+        list=Array.isArray(read.result) ? read.result.slice() : [];
+        const at=list.findIndex(m=>m.id===id);
+        if((at<0 ? null : list[at].rev)!==expected || (!item && at<0)) throw new Error('memo-conflict');
+        if(item && at<0) list.push(item);
+        else if(item) list[at]=item;
+        else list.splice(at,1);
+        if(list.length) data.put(list,key); else data.delete(key);
+      }catch(e){error=e;tx.abort();}
+    };
+    tx.oncomplete=()=>resolve(list);
+    tx.onabort=()=>reject(error||tx.error||new Error('저장 실패'));
+  });
+}
+
 // Stale offline tabs must not replace another tab's bookmarks or unsent edits.
 // Both reads and both writes share the same IndexedDB transaction.
 export async function updateFavorites(changes, {local=false, sent={}}={}) {

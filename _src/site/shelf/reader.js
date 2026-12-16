@@ -12,6 +12,8 @@ import * as bills from './bills.js';
 import * as lawsMod from './laws.js';
 import { scanArticles, articleScope, scanCourtCases, articleQuery, courtQuery, artLabel, paras, lawGoKr, courtCite, pendingArt, pendingParas, dateText, corners } from './laws.js';
 
+import * as memoStore from './store.js';
+
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
 // the order marks are read in, the same wherever they are listed (표시 목록, 모두 복사, 넘겨 보기): page, then line, then
@@ -187,7 +189,7 @@ export class Reader {
         <div class="rd-acts">
           <!-- (읽기 화면's book button is taken away (12.12, the owner: the page numbers and such go missing there); readview.js stays, unreached) -->
           <button class="ib" data-a="search" aria-label="찾기">${ICON.search}</button>
-          <button class="ib" data-a="panel" aria-label="목차·표시·보기">${ICON.list}</button>
+          <button class="ib" data-a="panel" aria-label="목차·표시·메모·보기">${ICON.list}</button>
           <button class="ib" data-a="share" aria-label="내려받기와 인쇄">${ICON.share}</button>
         </div>
       </header>
@@ -203,7 +205,7 @@ export class Reader {
         <div class="rd-scroll" tabindex="0"><div class="rd-pages"></div></div>
         <div class="rd-scrim" hidden></div>
         <aside class="rd-panel" hidden>
-          <div class="seg"><button data-tab="toc" class="on">목차</button><button data-tab="marks">표시</button><button data-tab="view">보기</button></div>
+          <div class="seg"><button data-tab="toc" class="on">목차</button><button data-tab="marks">표시</button><button data-tab="memos">메모</button><button data-tab="view">보기</button></div>
           <div class="rd-panel-in"></div>
         </aside>
       </div>
@@ -2478,10 +2480,11 @@ export class Reader {
     pop.classList.add('slim');
     pop.innerHTML = colours
       ? `<div class="pop-row pal">${HL.map((c, i) => `<button data-mk="hl" data-c="${c}" class="pd ${c === this.hlColor ? 'on' : ''}" style="--c:${c}" aria-label="형광펜 ${HL_NAMES[i]}" title="형광펜 ${HL_NAMES[i]}"><i></i></button>`).join('')}<span class="sep"></span>${UL.map((c, i) => `<button data-mk="ul" data-c="${c}" class="pl ${c === this.ulColor ? 'on' : ''}" style="--c:${c}" aria-label="밑줄 ${UL_NAMES[i]}" title="밑줄 ${UL_NAMES[i]}"><i></i></button>`).join('')}</div>`
-      : `<div class="pop-row acts"><button data-mk="hl" data-c="${this.hlColor}"><i class="sa-dot" style="--c:${this.hlColor}"></i><span>형광펜</span></button><span class="sep"></span><button data-mk="ul" data-c="${this.ulColor}"><i class="sa-line" style="--c:${this.ulColor}"></i><span>밑줄</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button><span class="sep"></span><button data-act="related" aria-label="관련 자료 검색"><span>자료</span></button>${this.o.onPolish ? '<span class="sep"></span><button data-act="polish"><span>다듬기</span></button>' : ''}<span class="sep"></span><button data-act="pal" class="sa-more" aria-label="색 고르기" title="색 고르기"><i class="sa-pal"></i></button></div>`;
+      : `<div class="pop-row acts"><button data-mk="hl" data-c="${this.hlColor}"><i class="sa-dot" style="--c:${this.hlColor}"></i><span>형광펜</span></button><span class="sep"></span><button data-mk="ul" data-c="${this.ulColor}"><i class="sa-line" style="--c:${this.ulColor}"></i><span>밑줄</span></button><span class="sep"></span><button data-act="memo"><span>메모</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button><span class="sep"></span><button data-act="related" aria-label="관련 자료 검색"><span>자료</span></button>${this.o.onPolish ? '<span class="sep"></span><button data-act="polish"><span>다듬기</span></button>' : ''}<span class="sep"></span><button data-act="pal" class="sa-more" aria-label="색 고르기" title="색 고르기"><i class="sa-pal"></i></button></div>`;
     pop.onclick = (e) => {
       const b = e.target.closest('button'); if (!b || !this.sel) return;
       if (b.dataset.act === 'pal') { this.selPop(true); return; }
+      if (b.dataset.act === 'memo') { this.editMemo(this.memoAnchor(this.sel.range)); return; }
       if (b.dataset.mk) {
         const kind = b.dataset.mk, color = b.dataset.c;
         if (kind === 'ul') this.ulColor = color; else this.hlColor = color;
@@ -3907,7 +3910,7 @@ export class Reader {
   }
 
   key(e) {
-    if (!this.root.isConnected || document.querySelector('.sheet-wrap')) return;
+    if (!this.root.isConnected || this.memoDialog?.open || document.querySelector('.sheet-wrap')) return;
     if (e.key==='Escape' && this.peer?.noteView && (this.peer.root.contains(e.target) || !this.noteView)) {this.peer.hideNote(true);return;}
     if (e.key==='Escape' && !this.$('.rd-note').hidden) {this.hideNote(true);return;}
     if (e.key==='Escape' && this.endCompare) {this.endCompare();return;}
@@ -3945,10 +3948,11 @@ export class Reader {
     pop.classList.add('slim');
     pop.innerHTML = colours
       ? `<div class="pop-row pal">${list.map((c, i) => `<button data-c="${c}" class="${m.kind === 'ul' ? 'pl' : 'pd'} ${c === m.color ? 'on' : ''}" style="--c:${c}" aria-label="${names[i]}" title="${names[i]}"><i></i></button>`).join('')}</div>`
-      : `<div class="pop-row acts"><button data-act="pal"><i class="${m.kind === 'ul' ? 'sa-line' : 'sa-dot'}" style="--c:${m.color}"></i><span>색</span></button><span class="sep"></span><button data-act="swap"><span>${m.kind === 'ul' ? '형광펜으로' : '밑줄로'}</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button><span class="sep"></span><button data-act="related" aria-label="관련 자료 검색"><span>자료</span></button><span class="sep"></span><button data-act="del" class="danger"><span>지우기</span></button></div>`;
+      : `<div class="pop-row acts"><button data-act="pal"><i class="${m.kind === 'ul' ? 'sa-line' : 'sa-dot'}" style="--c:${m.color}"></i><span>색</span></button><span class="sep"></span><button data-act="swap"><span>${m.kind === 'ul' ? '형광펜으로' : '밑줄로'}</span></button><span class="sep"></span><button data-act="memo"><span>메모</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button><span class="sep"></span><button data-act="related" aria-label="관련 자료 검색"><span>자료</span></button><span class="sep"></span><button data-act="del" class="danger"><span>지우기</span></button></div>`;
     pop.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.act === 'pal') { this.markPop(m, x, y, true); return; }
+      if (b.dataset.act === 'memo') { this.editMemo({p:m.p,end:m.p,y:m.rects[0][1],rect:m.rects[0],quote:m.text || ''}); return; }
       if (b.dataset.c) this.setMark(m.id, { color: b.dataset.c });
       else if (b.dataset.act === 'swap') this.setMark(m.id, m.kind === 'ul' ? { kind: 'hl', color: this.hlColor } : { kind: 'ul', color: this.ulColor });
       else if (b.dataset.act === 'copy') this.copy(m.text);
@@ -4716,6 +4720,7 @@ export class Reader {
     this.tab = t;
     for (const b of this.root.querySelectorAll('.rd-panel .seg button')) b.classList.toggle('on', b.dataset.tab === t);
     const box = this.$('.rd-panel-in');
+    if (t === 'memos') { this.renderMemos(); this.loadMemos(); return; }
     if (t === 'toc') {
       const ol = this.outline || [];
       if (center) this.tocPin = null;
@@ -4770,7 +4775,131 @@ export class Reader {
     else if (k === 'paper') this.setPaper(b.checked);
     else if (k === 'contrast') this.setContrast(b.checked);
   }
+  // Personal research notes are separate from the synchronized PDF marks.
+  // Their room and file ID form an isolated, local-only IndexedDB key.
+  memoKey() {
+    const room = globalThis.SHELF_CONFIG?.room;
+    return !this.o.comparison && room && this.o.id != null ? 'reading-memos:' + JSON.stringify([String(room), String(this.o.id)]) : null;
+  }
+  async loadMemos() {
+    if (this.memoReady) return true;
+    if (this.memoLoading) return this.memoLoading;
+    const key = this.memoKey();
+    if (!key) return false;
+    this.memoLoading = (async () => {
+      try {
+        this.memos = (await memoStore.get('kv', key)) || [];
+        this.memoReady = true;
+        this.memoError = false;
+      } catch (e) { this.memoError = true; }
+      finally {
+        this.memoLoading = null;
+        if (!this.dead) this.refreshMemos();
+      }
+      return !!this.memoReady;
+    })();
+    return this.memoLoading;
+  }
+  refreshMemos() {
+    const tab = this.$('.rd-panel [data-tab="memos"]');
+    if (tab) tab.textContent = this.memos?.length ? '메모 ' + this.memos.length : '메모';
+    if (this.tab === 'memos' && !this.$('.rd-panel').hidden) this.renderMemos();
+  }
+  memoAnchor(range) {
+    if (!range) { const at = this.current(); return {p:at.page,end:at.page,y:at.y,quote:''}; }
+    const ms = this.marksFromRange(range, 'hl', '', false);
+    if (!ms.length) return null;
+    const quote = this.rangeCopy(range).trim();
+    if (!quote) return null;
+    if (quote.length > 6000) { this.o.toast?.('한 번에 6,000자 이내의 문장을 선택해 주세요'); return null; }
+    return {p:ms[0].p,end:ms[ms.length-1].p,y:ms[0].rects[0][1],rect:ms[0].rects[0],quote};
+  }
+  memoText(m) {
+    const source = this.passage(m.quote || '',m.p,m.end).source;
+    return ['['+m.category+']', '내 메모: '+m.body, ...(m.quote ? ['원문: '+m.quote] : []), '출처: '+source].join('\n');
+  }
+  renderMemos() {
+    const box = this.$('.rd-panel-in');
+    if (!this.memoKey()) { box.innerHTML = '<p class="empty">이 문서에서는 메모를 사용할 수 없습니다.</p>'; return; }
+    const ms = (this.memos || []).slice().sort((a,b)=>a.p-b.p || a.y-b.y || a.created-b.created);
+    box.innerHTML = `<div class="rm-head"><button type="button" class="btn primary" data-memo="new">+ 현재 위치 메모</button>
+      <p>이 기기에만 저장 · 로그아웃 또는 브라우저 데이터 삭제 시 지워집니다.</p></div>
+      ${!this.memoReady ? (this.memoError ? '<p class="empty">메모를 불러오지 못했습니다.</p><button class="btn ghost" data-memo="retry">다시 불러오기</button>' : '<p class="empty">메모를 불러오는 중…</p>') : ms.length ? `<div class="rm-list">${ms.map(m=>`<article class="rm-card" data-mid="${esc(m.id)}">
+        <button type="button" class="rm-loc" data-memo="go" aria-label="원문 위치로 이동"><span>${esc(m.category)}</span><span>${esc(this.citationPage(m.p,m.end).where)} ↗</span></button>
+        <div class="rm-body">${esc(m.body)}</div>
+        ${m.quote ? `<blockquote class="rm-quote">${esc(m.quote)}</blockquote>` : ''}
+        <div class="rm-actions"><button data-memo="edit">수정</button><button data-memo="copy">복사</button><button data-memo="delete">삭제</button></div></article>`).join('')}</div>
+        <div class="rm-foot"><button class="btn ghost" data-memo="copyall">모두 복사</button><button class="btn ghost" data-memo="export">텍스트 저장</button></div>` : '<p class="empty">문장을 선택해 메모를 남기거나 현재 위치에 메모를 추가하세요.</p>'}`;
+  }
+  async memoPanelClick(b) {
+    const op = b.dataset.memo;
+    if (op === 'retry') { this.memoError=false; this.renderMemos(); await this.loadMemos(); return; }
+    if (op === 'new') { this.editMemo(this.memoAnchor()); return; }
+    const m = this.memos?.find(x=>x.id===b.closest('[data-mid]')?.dataset.mid);
+    if (op === 'copyall' || op === 'export') {
+      const text = (this.memos || []).slice().sort((a,b)=>a.p-b.p || a.y-b.y).map(x=>this.memoText(x)).join('\n\n────────\n\n');
+      if (!text) return;
+      if (op === 'copyall') { this.copy(text); return; }
+      const a = el('a'), url = URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+      a.href=url; a.download=((this.o.title || '논문').replace(/[\\/:*?"<>|]/g,'_').slice(0,100))+'-연구메모.txt';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),30000); return;
+    }
+    if (!m) return;
+    if (op === 'go') { this.leave(); if (this.panelOver()) this.setPanel(false); this.scrollToPage(m.p,m.y,false,m.rect); return; }
+    if (op === 'copy') { this.copy(this.memoText(m)); return; }
+    if (op === 'edit') { this.editMemo(m); return; }
+    if (op === 'delete' && confirm('이 메모를 삭제할까요?')) {
+      try {
+        this.memos = await memoStore.changeReadingMemo(this.memoKey(),m.id,null,m.rev);
+        if (!this.dead) { this.refreshMemos(); this.o.toast?.('메모를 삭제했습니다'); }
+      } catch(e) { this.memoReady=false; await this.loadMemos(); this.o.toast?.('삭제하지 못했습니다. 메모를 다시 확인해 주세요',5000); }
+    }
+  }
+  async editMemo(anchor) {
+    if (!anchor || this.memoDialog || !this.memoKey()) return;
+    const old = anchor.id ? anchor : null;
+    this.clearSel(); this.hidePop();
+    const d = this.memoDialog = el('dialog','rm-dialog');
+    d.setAttribute('aria-label',old ? '연구 메모 수정' : '연구 메모 추가');
+    const kinds = ['생각','핵심','비판·반론','추가 확인','인용 후보'];
+    d.innerHTML = `<form><div class="rm-dhead"><strong>${old?'메모 수정':'연구 메모'}</strong><span>${esc(this.citationPage(anchor.p,anchor.end).where)}</span></div>
+      ${anchor.quote ? `<div class="rm-excerpt"><span>선택한 원문</span><blockquote>${esc(anchor.quote)}</blockquote></div>` : ''}
+      <label>분류<select name="category">${kinds.map(k=>`<option${old?.category===k?' selected':''}>${k}</option>`).join('')}</select></label>
+      <label>내 메모<textarea name="body" rows="6" maxlength="4000" placeholder="논점, 반론, 확인할 근거…" required></textarea></label>
+      <p class="rm-local">이 기기에만 저장됩니다. 중요한 메모는 복사 또는 텍스트 저장으로 백업하세요.</p>
+      <p class="rm-error" role="alert" hidden></p><div class="rm-dfoot"><button type="button" class="btn ghost" data-cancel>취소</button><button class="btn primary" type="submit">저장</button></div></form>`;
+    this.root.appendChild(d);
+    const form=d.querySelector('form'), body=form.elements.body, category=form.elements.category, error=d.querySelector('.rm-error'), save=form.querySelector('[type="submit"]');
+    body.value=old?.body || '';
+    const discard = () => {
+      if (save.disabled) return;
+      if ((body.value !== (old?.body || '') || category.value !== (old?.category || kinds[0])) && !confirm('저장하지 않은 메모를 버릴까요?')) return;
+      d.close();
+    };
+    d.querySelector('[data-cancel]').onclick=discard;
+    d.addEventListener('cancel',e=>{e.preventDefault();discard();});
+    d.addEventListener('close',()=>{d.remove(); if(this.memoDialog===d)this.memoDialog=null;},{once:true});
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(save.disabled || !body.value.trim()) return;
+      error.hidden=true; save.disabled=true;
+      const now=Date.now(), id=old?.id || uid();
+      const item={...anchor,id,category:category.value,body:body.value.trim(),created:old?.created || now,updated:now,rev:uid()};
+      try {
+        this.memos=await memoStore.changeReadingMemo(this.memoKey(),id,item,old?.rev || null);
+        this.memoReady=true;
+        if(!this.dead){d.close();this.refreshMemos();this.o.toast?.('메모를 저장했습니다 · 이 기기');}
+      } catch(e) {
+        error.textContent=e?.message==='memo-conflict'?'다른 탭에서 변경된 메모입니다. 내용을 복사한 뒤 다시 열어 주세요.':'저장하지 못했습니다. 입력 내용은 유지됩니다. 다시 시도해 주세요.';
+        error.hidden=false; save.disabled=false;
+      }
+    };
+    d.showModal();
+    body.focus();
+  }
+
   panelClick(e) {
+    const mb = e.target.closest('[data-memo]'); if (mb) { this.memoPanelClick(mb); return; }
     if (e.target.closest('[data-clear]')) { this.erase('all'); return; }
     if (e.target.closest('[data-copyall]')) {
       const ms = this.listMarks().sort(readOrder);
