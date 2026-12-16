@@ -1,11 +1,12 @@
 // 책장 — a private PDF library and reader for one owner, on every device.
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
+import { runNotebookSync } from './notebook-sync.js?v=617055b587';
 import * as api from './api.js?v=617055b587';
-import * as store from './store.js?v=46c24a0940';
+import * as store from './store.js?v=bc5729d435';
 import * as pdfkit from './pdfkit.js?v=617055b587';
 import * as A from './analyze.js?v=617055b587';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=46c24a0940';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=bc5729d435';
 import * as naming from './naming.js?v=617055b587';
 import * as cases from './cases.js?v=617055b587';
 import * as laws from './laws.js?v=617055b587';
@@ -17,8 +18,8 @@ import * as kci from './kci.js?v=617055b587';
 import * as moleg from './moleg.js?v=617055b587';
 import * as rules from './rules.js?v=617055b587';
 import * as precq from './precq.js?v=617055b587';
-import * as kciq from './kciq.js?v=881974ca28';
-import * as pfind from './pfind.js?v=46c24a0940';
+import * as kciq from './kciq.js?v=bc5729d435';
+import * as pfind from './pfind.js?v=bc5729d435';
 import * as ccnews from './ccnews.js?v=617055b587';
 import * as verify from './verify.js?v=617055b587';
 import * as write from './write.js?v=617055b587';
@@ -1144,40 +1145,24 @@ async function syncNotebook(){
     notebookStatus='이 기기에 저장 · 동기화 대기 중';notebookLabel();return;
   }
   notebookBusy=true;notebookAgain=false;
-  const key=store.notebookKey(ROOM), epoch=notebookState.epoch;
-  const valid=()=>notebookAllowed()&&notebookState?.enabled&&notebookState.epoch===epoch;
-  let wait=120000;
-  try{
-    const state=await store.get('kv',key);
-    if(!state?.enabled||state.epoch!==epoch){notebookState=state;return;}
-    const before=await store.readingMemoRecords(ROOM);
-    const packet=documents=>({format:'0128-reading-memos',version:1,room:ROOM,documents});
-    const local=store.parseMemoBackup(packet(before),ROOM);
-    const dirty=JSON.stringify(store.notebookRevisions(local))!==JSON.stringify(state.base);
-    if(!valid())return;
-    const read=await notebookRequest(!dirty&&state.tag?'?tag='+encodeURIComponent(state.tag):'');
-    if(!valid())return;
-    if(typeof read.tag!=='string'||(state.tag&&!read.tag))throw new Error('notebook missing');
-    if(read.unchanged===true&&read.tag===state.tag&&!dirty){notebookStatus='동기화 완료';return;}
-    const remote=store.parseMemoBackup(read,ROOM);
-    const merged=store.reconcileNotebook(local,remote,state.base,()=> 'm'+rid(28));
-    const payload=packet(merged.documents);
-    store.parseMemoBackup(payload,ROOM);
-    let tag=read.tag;
-    if(JSON.stringify(merged.documents)!==JSON.stringify(remote)){
-      const latest=await store.get('kv',key);
-      if(!valid()||latest?.epoch!==epoch||latest.tag!==state.tag){notebookAgain=true;return;}
-      const result=await notebookRequest('',{...payload,tag});
-      if(!result.tag||typeof result.tag!=='string')throw new Error('missing revision');
-      tag=result.tag;
-    }
-    if(!valid())return;
-    if(!await store.installNotebook(ROOM,state,before,merged.documents,tag)){notebookAgain=true;return;}
-    if(!valid())return;
-    notebookStatus='동기화 완료';
-    if(JSON.stringify(local)!==JSON.stringify(merged.documents)){
-      reloadNotebook();notifyNotebook('merged');
-      if(merged.conflicts)toast('동시에 수정한 메모 '+merged.conflicts+'개를 사본으로 보존했습니다',6000);
+  const epoch = notebookState.epoch;
+  let wait = 120000;
+  try {
+    const result = await runNotebookSync({
+      room: ROOM, epoch, store, request: notebookRequest,
+      active: () => notebookAllowed() && !document.hidden && notebookState?.enabled && notebookState.epoch === epoch,
+      makeId: () => 'm' + rid(28),
+      onMerge(conflicts) {
+        reloadNotebook();
+        notifyNotebook('merged');
+        if (conflicts) toast('동시에 수정한 메모 ' + conflicts + '개를 사본으로 보존했습니다', 6000);
+      }
+    });
+    if (result.status === 'retry') notebookAgain = true;
+    if (result.status === 'complete') notebookStatus = '동기화 완료';
+    if (result.status === 'stopped' && notebookState?.epoch === epoch) {
+      notebookState = await store.get('kv', store.notebookKey(ROOM));
+      notebookStatus = '동기화 대기 중';
     }
   }catch(e){
     if(e.status===409)wait=3500;
@@ -3226,7 +3211,7 @@ async function kciNewSec(sec, live) {
   const synced=kciHiddenReady().catch(()=>{});
   let topics = null;
   // LOCAL-KCI-BEGIN
-  topics = ROOM === '1502' ? import('./kci-view.js?v=881974ca28').then(m=>m.topicSettings()).catch(()=>null) : null;
+  topics = ROOM === '1502' ? import('./kci-view.js?v=bc5729d435').then(m=>m.topicSettings()).catch(()=>null) : null;
   // LOCAL-KCI-END
   const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local, kciExtraReady()]);
   const alive = () => live() && sec.isConnected;

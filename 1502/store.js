@@ -136,7 +136,7 @@ export function memoTopics(value) {
   return out;
 }
 export const readingMemoKey = (room,id) => 'reading-memos:' + JSON.stringify([String(room),String(id)]);
-export async function readingMemoRecords(room) {
+export async function readingMemoRecords(room, { strict = false } = {}) {
   if (!room) return [];
   const prefix = 'reading-memos:' + JSON.stringify([String(room)]).slice(0,-1) + ',';
   const db = await open();
@@ -150,7 +150,11 @@ export async function readingMemoRecords(room) {
         const [owner,id]=JSON.parse(c.key.slice('reading-memos:'.length));
         if(owner===String(room) && typeof id==='string' && Array.isArray(c.value) && c.value.length)
           rows.push({fileId:id,notes:c.value});
-      } catch(e) { /* not a valid reading memo key */ }
+        else if (strict) { t.abort(); return; }
+      } catch(e) {
+        // A damaged record must never be interpreted as an intentional deletion.
+        if (strict) { t.abort(); return; }
+      }
       c.continue();
     };
     t.oncomplete=()=>resolve(rows);
@@ -233,7 +237,9 @@ export function mergeMemoBackup(saved, incoming, makeId) {
     const origin=note.originId||note.id, raw=memoContent(note), versions=byOrigin.get(origin);
     if(byId.get(note.id)===raw || versions?.has(raw)){skipped++;continue;}
     let item=note;
-    if(byId.has(note.id)||versions?.size){
+    // A restored conflict copy already has an identity. Preserve it so
+    // another device with the same backup will recognize the same note.
+    if(byId.has(note.id)){
       let id=makeId();while(byId.has(id))id=makeId();
       item={...note,id,originId:origin,conflict:true};conflicts++;
     }
@@ -330,15 +336,20 @@ export function reconcileNotebook(local,remote,base,makeId) {
       const a=l.get(id),b=r.get(id),prev=revs.get(f+':'+id);
       let keep;
       if(a&&b&&memoContent(a)===memoContent(b))keep=b;
+      else if(a && b && a.rev === b.rev) { keep=b; extra.push(a); }
       else if(prev&&a?.rev===prev)keep=b;
       else if(prev&&b?.rev===prev)keep=a;
       else if(a&&b){keep=b;extra.push(a);}
       else keep=a||b; // A changed version survives a simultaneous deletion.
       if(keep)result.push(keep);
     }
+    // Index once per document instead of comparing every pair of conflicts.
+    const identity = note => (note.originId || note.id) + ':' + memoContent(note);
+    const seen = extra.length ? new Set(result.map(identity)) : null;
     for(const a of extra){
-      const origin=a.originId||a.id;
-      if(result.some(n=>(n.originId||n.id)===origin&&memoContent(n)===memoContent(a)))continue;
+      const origin=a.originId||a.id, key=identity(a);
+      if(seen.has(key))continue;
+      seen.add(key);
       let id=makeId();while(occupied.has(id))id=makeId();
       occupied.add(id);result.push({...a,id,originId:origin,conflict:true});conflicts++;
     }
@@ -346,31 +357,40 @@ export function reconcileNotebook(local,remote,base,makeId) {
   }
   return {documents:[...out].map(([fileId,notes])=>({fileId,notes})),conflicts};
 }
-// Compare the original local snapshot again in the transaction. A change
-// made while waiting for the network must win over the delayed response.
-export async function installNotebook(room,state,before,after,tag) {
-  const db=await open(),key=notebookKey(room);
-  return new Promise((resolve,reject)=>{
-    const t=db.transaction('kv','readwrite'),s=t.objectStore('kv');
-    const a=new Map(before.map(d=>[d.fileId,d.notes])),b=new Map(after.map(d=>[d.fileId,d.notes]));
-    const ids=new Set([...a.keys(),...b.keys()]), stale=()=>{changed=true;t.abort();};
-    let changed=false;
-    const ctrl=s.get(key);
-    ctrl.onsuccess=()=>{
-      if(!ctrl.result?.enabled || ctrl.result.epoch!==state.epoch || ctrl.result.tag!==state.tag)return stale();
-      for(const id of ids){
-        const k=readingMemoKey(room,id), read=s.get(k);
-        read.onsuccess=()=>{
-          if(changed)return;
-          const old=JSON.stringify(a.get(id)||[]);
-          if(JSON.stringify(read.result||[])!==old)return stale();
-          if(JSON.stringify(b.get(id)||[])===old)return;
-          if(b.has(id))s.put(b.get(id),k);else s.delete(k);
-        };
+// Compare consent and metadata in the same transaction as the optional
+// memo update. A generation distinguishes two tabs sharing one server tag.
+export async function commitNotebook(room, expected, next, snapshot) {
+  const db = await open();
+  const key = notebookKey(room);
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('kv', 'readwrite');
+    const kv = tx.objectStore('kv');
+    let stale = false;
+    const cancel = () => { stale = true; tx.abort(); };
+    const control = kv.get(key);
+    control.onsuccess = () => {
+      const current = control.result;
+      if (!current?.enabled || current.epoch !== expected.epoch ||
+          current.tag !== expected.tag || current.generation !== expected.generation) return cancel();
+      if (snapshot) {
+        const byFile = docs => new Map(docs.map(d => [d.fileId, d.notes]));
+        const before = byFile(snapshot.before), after = byFile(snapshot.after);
+        for (const id of new Set([...before.keys(), ...after.keys()])) {
+          const record = readingMemoKey(room, id);
+          const read = kv.get(record);
+          read.onsuccess = () => {
+            if (stale) return;
+            const original = JSON.stringify(before.get(id));
+            if (JSON.stringify(read.result) !== original) return cancel();
+            if (JSON.stringify(after.get(id)) === original) return;
+            if (after.has(id)) kv.put(after.get(id), record);
+            else kv.delete(record);
+          };
+        }
       }
-      s.put({...state,tag,base:notebookRevisions(after),at:Date.now()},key);
+      kv.put({ ...next, at: Date.now() }, key);
     };
-    t.oncomplete=()=>resolve(true);
-    t.onabort=()=>changed?resolve(false):reject(t.error||new Error('notebook storage'));
+    tx.oncomplete = () => resolve(true);
+    tx.onabort = () => stale ? resolve(false) : reject(tx.error || new Error('notebook-storage'));
   });
 }

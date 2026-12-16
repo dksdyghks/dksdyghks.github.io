@@ -19,7 +19,7 @@ const WAIT = 4000;
 const ROOT = new URL('./', self.location.href).href;
 // the indexes 연구실 608호 reads from 연구실 1502호's folder (only these: the rest of /1502/ is never this worker's)
 const DATA = ["prec/", "precq/", "kci/", "kciq/", "lawhist/", "lawidx.json", "rulesidx.json"].map((p) => new URL('../1502/' + p, self.location.href).href);
-const MODULES = ['api.js', 'store.js', 'pdfkit.js', 'analyze.js', 'reader.js', 'readview.js', 'annot.js', 'naming.js', 'cite.js', 'hanja.js', 'ocr.js', 'cases.js', 'laws.js', 'papers.js', 'research.js', 'biblio.js', 'bills.js', 'kci.js', 'moleg.js', 'rules.js', 'precq.js', 'verify.js', 'kciq.js', 'pfind.js', 'write.js', 'ccnews.js', 'nars.js', 'adjud.js', 'terms.js', 'zipkit.js', 'bulksave.js'];
+const MODULES = ['api.js', 'store.js', 'notebook-sync.js', 'pdfkit.js', 'analyze.js', 'reader.js', 'readview.js', 'annot.js', 'naming.js', 'cite.js', 'hanja.js', 'ocr.js', 'cases.js', 'laws.js', 'papers.js', 'research.js', 'biblio.js', 'bills.js', 'kci.js', 'moleg.js', 'rules.js', 'precq.js', 'verify.js', 'kciq.js', 'pfind.js', 'write.js', 'ccnews.js', 'nars.js', 'adjud.js', 'terms.js', 'zipkit.js', 'bulksave.js'];
 const EXTRA = ['research.json', '../1502/lawidx.json', '../1502/rulesidx.json', 'kci-journals.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-32.png'];
 const VENDOR_CORE = ['vendor/pdfjs-4.10.38/pdf.min.js', 'vendor/pdfjs-4.10.38/pdf.worker.min.js', 'vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js'];
 
@@ -155,6 +155,12 @@ self.addEventListener('install', (event) => {
     if (stamped) {
       const map = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
       const imports = map ? JSON.parse(map[1]).imports || {} : {};
+      // A cached reader can import a previous store URL even when the app
+      // entry has moved on. Keep exact local aliases for older browsers.
+      for (const spec of Object.keys(imports)) {
+        const alias = /^\.\/([\w-]+\.js)\?v=[a-z0-9]{10}$/.exec(spec);
+        if (alias && MODULES.includes(alias[1])) files.add(spec.slice(2));
+      }
       for (const target of Object.values(imports)) {
         const m = /^\.\/([\w-]+\.js)\?v=[a-z0-9]+$/.exec(target);
         if (m && MODULES.includes(m[1])) {
