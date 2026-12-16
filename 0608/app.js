@@ -17,7 +17,7 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=6d3da9595b';
+import * as kciq from './kciq.js?v=5f3bb7a549';
 import * as pfind from './pfind.js?v=cd99e312a5';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
@@ -52,6 +52,7 @@ const S = {
 const I = {
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   home: '<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>',
+  memo: '<svg viewBox="0 0 24 24"><path d="M5 4h14v12l-5 5H5zM14 21v-5h5M8 9h8M8 13h5"/></svg>',
   clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
   tabs: '<svg viewBox="0 0 24 24"><rect x="3.5" y="7" width="13" height="13" rx="2"/><path d="M7.5 4h11a2 2 0 0 1 2 2v11"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
@@ -95,13 +96,13 @@ const FIRST_PIN = !!(globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.firstPin
 // 다듬기 is put away (the owner's word, 2026. 12. 8.): its tab, its #write link and the reader's '다듬기' button are gone; its code
 // and the history kept on the server stay, so WRITE_ON brings it all back
 const WRITE_ON = false;
-const VIEWS = [['home', 'home', '책장'], ['papers', 'papers', '논문'], ['cases', 'gavel', '판례'], ['law', 'code', '법령'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
+const VIEWS = [['home', 'home', '책장'], ['papers', 'papers', '논문'], ['cases', 'gavel', '판례'], ['law', 'code', '법령'], ['memos','memo','메모'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
 // 자료 검색: 논문 · 판례 · 법령 under one menu at a phone's foot (책장 · 자료 검색), each screen as it was with a switch over
 // its search box (논문 | 판례 | 법령) that takes what is typed along; a wider screen keeps the three menus side by side.
 // The menu opens the one last used (kept in this browser), 논문 the first time.
 const SRC = [['papers', '논문'], ['cases', '판례'], ['law', '법령']];
 const isSrc = (k) => k === 'papers' || k === 'cases' || k === 'law';
-const TABS = [['home', 'home', '책장'], ['find', 'search', '자료 검색'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
+const TABS = [['home', 'home', '책장'], ['find', 'search', '자료 검색'], ['memos','memo','메모'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
 let srcLast = (() => { try { const k = localStorage.getItem('shelf.src'); return isSrc(k) ? k : 'papers'; } catch (e) { return 'papers'; } })();
 const noteSrc = (k) => { if (!isSrc(k) || k === srcLast) return; srcLast = k; try { localStorage.setItem('shelf.src', k); } catch (e) { /* this visit only */ } };
 const srcSwitch = (mode) => `<div class="src-sw" role="group" aria-label="자료 종류">${SRC.map(([k, t]) => `<button type="button" data-src="${k}"${k === mode ? ' class="on" aria-current="true"' : ''}>${t}</button>`).join('')}</div>`;
@@ -472,6 +473,7 @@ async function startLibrary() {
       render();
     }
     else if (f && folderById(f[1])) { S.view = { kind: 'home', folder: f[1] }; render(); }
+    else if (location.hash === '#memos') { S.view = { kind: 'memos', folder: null }; render(); }
     else if (location.hash === '#trash') { S.view = { kind: 'trash', folder: null }; render(); }
     else if (WRITE_ON && (location.hash === '#write' || location.hash === '#polish')) { S.view = { kind: 'write', folder: null }; render(); }   // (#polish: 다듬기 by its name)
     history.replaceState({ nav: navNow(), depth: 0 }, '', location.pathname + location.search + (navHash(navNow()) === '#' ? '' : navHash(navNow())));
@@ -877,7 +879,7 @@ function renderShell() {
   $('.file-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); closeRail(); };
   $('.dir-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); else toast('그 폴더에 PDF가 없습니다'); closeRail(); };
   // a menu (책장 · 논문 · 판례 · 법령 · 다듬기, or 휴지통): each comes back scrolled where it was left
-  const goView = (kind) => { noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
+  const goView = (kind) => { if(kind==='memos')memoSnapshotDirty=true; noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
   $('.views').onclick = $('.topnav').onclick = $('.tabbar').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) goView(b.dataset.view === 'find' ? srcLast : b.dataset.view); };
   $('.tree').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (!b) return; noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
   $('.settings-btn').onclick = () => { closeRail(); settings(); };
@@ -1039,6 +1041,7 @@ function render() {
   }
   if (c.classList.contains('picking') !== !!S.select) c.classList.toggle('picking', !!S.select);
   syncFind();
+  if (S.view.kind === 'memos') { renderMemoView(c); return; }
   if (S.q) { renderSearch(c); return; }
   if (lawView()) { const b = c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale):not([hidden])') || c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale)'); if (!b || b.dataset.law !== lawQ().trim() || b.dataset.mode !== S.view.kind || !b.querySelector('.law-home, .law-res')) renderLaw(c); return; }   // asked of servers: drawn again only for a new question
   if (S.view.kind === 'papers') { const b = c.querySelector(':scope > .pp-body'); if (!b || b.dataset.ppkey !== paperKey() || !b.querySelector('.pp-home, .pp-res, .pp-kci, .pp-jv')) renderPapers(c); return; }
@@ -1047,6 +1050,127 @@ function render() {
   else renderFolder(c, S.view.folder);
   lazyThumbs();
 }
+
+/* ---------- 연구 메모: read only the current room's local notebook ---------- */
+const memoUi={query:'',category:'',topic:'',sort:'recent',limit:40};
+let memoSnapshotDirty=true;
+function renderMemoView(c) {
+  const existing=c.querySelector(':scope > .mn-view');
+  if(existing){if((memoSnapshotDirty||existing._index!==S.index)&&existing._reload)existing._reload();return;}
+  const root=el('section','mn-view');
+  c.replaceChildren(root);c._html=null;c._first=undefined;setAttr(c,'aria-busy',null);
+  root.innerHTML=`<div class="mn-head"><h2>연구 메모</h2><div class="mn-transfer"><button class="btn ghost" data-mn="refresh" title="메모 새로 읽기">새로고침</button><button class="btn" data-mn="backup">백업</button><button class="btn" data-mn="restore">가져오기</button></div></div>
+    <p class="mn-help">메모는 이 브라우저에만 저장됩니다. 백업 파일에 메모와 원문이 암호화 없이 포함됩니다.</p>
+    <label class="mn-search">${I.search}<input type="search" aria-label="연구 메모 검색" placeholder="논문 제목·메모·원문·주제 검색" autocomplete="off"></label>
+    <div class="mn-filters"><label>분류<select data-mfilt="category"><option value="">전체</option>${store.MEMO_CATEGORIES.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label><label>연구 주제<select data-mfilt="topic"><option value="">전체</option></select></label><label>정렬<select data-mfilt="sort"><option value="recent">최근 수정</option><option value="paper">논문·쪽 순</option></select></label></div>
+    <div class="mn-resultbar"><span class="mn-count" aria-live="polite"></span><button class="btn ghost" data-mn="export" disabled>검색 결과 복사</button></div>
+    <div class="mn-results"><p class="none">메모를 불러오는 중…</p></div><button class="btn mn-more" data-mn="more" hidden>더 보기</button>
+    <input type="file" accept=".json,application/json" data-mn-file hidden>`;
+  const q=$('.mn-search input',root), cat=$('[data-mfilt=category]',root), topic=$('[data-mfilt=topic]',root), sort=$('[data-mfilt=sort]',root), result=$('.mn-results',root), count=$('.mn-count',root), more=$('.mn-more',root);
+  q.value=memoUi.query;cat.value=memoUi.category;sort.value=memoUi.sort;
+  let docs=[], rows=[], filtered=[], gen=0, loading=false, loaded=false, ime=false, timer;
+  const live=()=>root.isConnected&&S.view.kind==='memos';
+  const reduce=()=>{
+    if(!live()||!loaded)return;
+    filtered=store.filterMemoRows(rows,memoUi);
+    count.textContent=filtered.length+'개 메모 · '+new Set(filtered.map(r=>r.fileId)).size+'편';
+    $('[data-mn=export]',root).disabled=!filtered.length;
+    more.hidden=filtered.length<=memoUi.limit;more.textContent='더 보기 ('+Math.min(40,filtered.length-memoUi.limit)+'개)';
+    result.innerHTML=filtered.length?filtered.slice(0,memoUi.limit).map((r,i)=>{
+      const m=r.note, page='PDF '+(m.p+1)+(m.end!==m.p?'–'+(m.end+1):'')+'쪽';
+      return `<article class="mn-card"><div class="mn-cardtop"><span class="mn-kind">${esc(m.category)}</span><span class="mn-page">${page}</span>${m.conflict?'<span class="mn-conflict">가져온 사본</span>':''}</div>
+        <button type="button" class="mn-title" data-mn-open="${i}" ${r.available?'':'disabled'}>${esc(r.title)}${r.available?' <span aria-hidden="true">›</span>':''}</button>
+        ${!r.available?'<span class="mn-unavailable">책장에 없는 논문 · 메모는 보존됩니다</span>':''}
+        <div class="mn-body">${esc(m.body)}</div>
+        ${m.quote?`<details class="mn-quote"><summary>선택한 원문</summary><blockquote>${esc(m.quote)}</blockquote></details>`:''}
+        ${store.memoTopics(m.topics||[]).length?`<div class="mn-tags">${store.memoTopics(m.topics||[]).map(x=>`<button type="button" data-mn-topic="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}
+        <div class="mn-actions"><button data-mn-copy="${i}">복사</button><button data-mn-edit="${i}" ${r.available?'':'disabled'}>원문·메모 보기</button></div></article>`;
+    }).join(''):`<p class="none">${rows.length?'조건에 맞는 메모가 없습니다.':'논문을 읽으며 저장한 메모가 이곳에 모입니다.'}</p>`;
+  };
+  const refresh=async()=>{
+    if(loading){memoSnapshotDirty=true;return;}
+    loading=true;memoSnapshotDirty=false;root._index=S.index;const n=++gen;
+    if(!loaded)result.innerHTML='<p class="none">메모를 불러오는 중…</p>';
+    try{
+      const read=await store.readingMemoRecords(ROOM);
+      if(!live()||n!==gen){memoSnapshotDirty=true;return;}
+      docs=read;root._index=S.index;const byId=new Map(liveFiles().map(f=>[f.id,f]));
+      rows=docs.flatMap(d=>d.notes.map(note=>{
+        const f=byId.get(d.fileId),title=f?stem(f.name):note.fileTitle||'제목을 확인할 수 없는 논문';
+        return {fileId:d.fileId,note,title,available:!!f};
+      }));
+      const tags=[...new Map(rows.flatMap(r=>store.memoTopics(r.note.topics||[])).map(x=>[x.toLocaleLowerCase('ko'),x])).values()].sort((a,b)=>a.localeCompare(b,'ko'));
+      topic.innerHTML='<option value="">전체</option>'+tags.map(x=>`<option>${esc(x)}</option>`).join('');
+      const selected=tags.find(x=>x.toLocaleLowerCase('ko')===memoUi.topic.toLocaleLowerCase('ko'))||'';
+      memoUi.topic=topic.value=selected;
+      loaded=true;reduce();
+    }catch(e){if(live()){result.innerHTML='<p class="none">메모를 불러오지 못했습니다. 새로고침을 눌러 주세요.</p>';count.textContent='';more.hidden=true;loaded=false;}}
+    finally{loading=false;if(memoSnapshotDirty&&live())refresh();}
+  };
+  root._reload=refresh;
+  const ask=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(ime||!live())return;memoUi.query=q.value;memoUi.limit=40;reduce();},150);};
+  q.addEventListener('compositionstart',()=>{ime=true;clearTimeout(timer);});q.addEventListener('compositionend',()=>{ime=false;ask();});
+  q.addEventListener('input',e=>{if(!e.isComposing)ask();});q.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing){q.value='';ask();}});
+  root.addEventListener('change',e=>{const k=e.target.dataset.mfilt;if(k){memoUi[k]=e.target.value;memoUi.limit=40;reduce();}});
+  const memoPrint=r=>{
+    const m=r.note,p='PDF '+(m.p+1)+(m.end!==m.p?'–'+(m.end+1):'')+'쪽', f=fileById(r.fileId),info=f&&infoOf(f);
+    const src=f&&info&&(locked(f)||!refuted(r.fileId,info))?paperLineText(f):'';
+    return [r.title,p,...(src?[src]:[]),'분류: '+m.category,...(m.topics?.length?['주제: '+m.topics.join(', ')]:[]),'내 메모: '+m.body,...(m.quote?['원문: '+m.quote]:[])].join('\n');
+  };
+  const choose=async(r,show)=>{
+    if(!r?.available)return;
+    if(!liveFiles().some(f=>f.id===r.fileId)){toast('해당 논문이 현재 책장에 없습니다');return;}
+    noteScroll();
+    const m=r.note,rd=await openFile(r.fileId,{page:m.p,y:m.y,memoRect:m.rect});
+    if(rd&&!rd.dead&&S.reader===rd&&show){rd.tab='memos';rd.setPanel(true);}
+  };
+  const inp=$('[data-mn-file]',root);
+  root.onclick=async e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.mnTopic!==undefined){const t=Array.from(topic.options).find(o=>o.value.toLocaleLowerCase('ko')===b.dataset.mnTopic.toLocaleLowerCase('ko'));if(t){memoUi.topic=topic.value=t.value;memoUi.limit=40;reduce();}return;}
+    if(b.dataset.mnOpen!==undefined){choose(filtered[Number(b.dataset.mnOpen)],false);return;}
+    if(b.dataset.mnEdit!==undefined){choose(filtered[Number(b.dataset.mnEdit)],true);return;}
+    if(b.dataset.mnCopy!==undefined){const r=filtered[Number(b.dataset.mnCopy)];if(r)copyText(memoPrint(r));return;}
+    const op=b.dataset.mn;
+    if(op==='more'){memoUi.limit+=40;reduce();}
+    if(op==='refresh')refresh();
+    if(op==='export'&&filtered.length)copyText(filtered.map(memoPrint).join('\n\n────────\n\n'),'연구 메모 '+filtered.length+'개');
+    if(op==='restore')inp.click();
+    if(op==='backup'){
+      try {
+        const snapshot=await store.readingMemoRecords(ROOM); if(!live())return;
+        const titleMap=new Map(S.index.files.map(f=>[f.id,stem(f.name)]));
+        const data={format:'0128-reading-memos',version:1,room:ROOM,created:new Date().toISOString(),
+          documents:snapshot.map(d=>({fileId:d.fileId,title:titleMap.get(d.fileId)||d.notes[0]?.fileTitle||'',notes:d.notes}))};
+        // Round-trip validation before producing a file; never export other
+        // room data or settings. Backup is plain JSON, kept by the user.
+        const parts=store.memoBackupParts(data,ROOM);
+        if(!parts.length){toast('백업할 메모가 없습니다');return;}
+        const base=ROOM+'-연구메모-'+new Date().toISOString().slice(0,10);
+        const download=i=>saveFile(new File([parts[i]],base+(parts.length>1?'-'+(i+1)+'of'+parts.length:'')+'.json',{type:'application/json'}));
+        if(parts.length===1){download(0);return;}
+        const list=sheet('<h2>연구 메모 백업</h2><p>모든 파일을 각각 저장하고, 옮길 기기에서 하나씩 가져오세요.</p>'+
+          parts.map((part,i)=>`<button class="btn" data-part="${i}">${i+1} / ${parts.length} 저장 · ${size(part.size)}</button>`).join(' '));
+        list.addEventListener('click',e=>{const b=e.target.closest('[data-part]');if(b)download(Number(b.dataset.part));});
+      }catch(e){toast('백업 파일을 만들지 못했습니다. 메모를 확인해 주세요',5500);}
+    }
+  };
+  inp.onchange=async()=>{
+    const file=inp.files?.[0];inp.value='';if(!file)return;
+    try {
+      if(file.size>store.MEMO_BACKUP_BYTES){toast('10MB 이하의 연구 메모 백업 파일을 선택해 주세요');return;}
+      const data=JSON.parse(await file.text()),parsed=store.parseMemoBackup(data,ROOM);
+      const n=parsed.reduce((a,d)=>a+d.notes.length,0);
+      if(!n){toast('백업에 메모가 없습니다');return;}
+      if(!live()||!await confirmBox('연구 메모 가져오기',n+'개 메모를 이 연구실에 추가합니다. 기존 메모를 덮어쓰지 않으며 다른 수정본은 사본으로 보존합니다.','가져오기'))return;
+      if(!live())return;
+      const r=await store.importMemoBackup(data,ROOM);memoSnapshotDirty=true;await refresh();
+      toast(r.added+'개 추가 · '+r.skipped+'개 중복 제외'+(r.conflicts?' · '+r.conflicts+'개 충돌 사본 보존':''),5000);
+    }catch(e){toast('같은 연구실의 유효한 메모 백업 JSON 파일을 선택해 주세요',5500);}
+  };
+  refresh();
+}
+
 
 function renderTabsBtn() {
   pruneTabs();
@@ -1180,7 +1304,7 @@ function renderUsage() {
 
 function renderCrumbs() {
   const c = $('.crumbs');
-  const one = S.q ? '찾기' : lawView() ? (S.view.kind === 'cases' ? '판례' : '법령') : S.view.kind === 'papers' ? '논문' : S.view.kind === 'write' ? '다듬기' : S.view.kind === 'trash' ? '휴지통' : '';
+  const one = S.q ? '찾기' : lawView() ? (S.view.kind === 'cases' ? '판례' : '법령') : S.view.kind === 'papers' ? '논문' : S.view.kind === 'write' ? '다듬기' : S.view.kind === 'memos' ? '메모' : S.view.kind === 'trash' ? '휴지통' : '';
   if (one) { paint(c, `<b>${one}</b>`); return; }
   const path = folderPath(S.view.folder);
   const html = path.length ? [`<button data-folder="">책장</button>`, ...path.map((f, i) => i === path.length - 1 ? `<b>${esc(f.name)}</b>` : `<button data-folder="${f.id}">${esc(f.name)}</button>`)].join('<span class="sl">›</span>') : '<b>책장</b>';
@@ -1202,7 +1326,7 @@ function renderTools() {
     paint(t, `<span class="hint">휴지통의 파일은 7일 동안 보관된 뒤 자동으로 지워집니다</span>${any ? '<button class="btn danger" data-t="empty">휴지통 비우기</button>' : ''}`);
     return;
   }
-  if (lawView()) { paint(t, ''); return; }
+  if (lawView() || S.view.kind === 'memos') { paint(t, ''); return; }
   // a phone: one line — the search, then the order (an icon that says which) and ＋ (새 폴더 · 올리기 · 여러 개 고르기); the
   // same during a search, so the search box never jumps up when the first search runs
   if (narrow() && S.view.kind === 'home') {
@@ -1790,7 +1914,7 @@ const unhash = (s) => { try { return decodeURIComponent(s); } catch (e) { return
 function syncFind() {
   // (while 판례 or 법령 is made beside the screen shown, that screen keeps its own frame: changed when the new one is put in)
   const c = $('.content'); if (c && c._staged) return;
-  const main = $('.main'), on = lawView() || S.view.kind === 'papers' || S.view.kind === 'write';
+  const main = $('.main'), on = lawView() || S.view.kind === 'papers' || S.view.kind === 'write' || S.view.kind === 'memos';
   if (on && lawView() && c && c.children.length && !c.querySelector(':scope > .law-top:not(.pp-top):not([hidden]):not(.is-stale)')) return;   // (not on screen yet: swap sets it)
   if (main && main.classList.contains('law-mode') !== on) main.classList.toggle('law-mode', on);
 }
@@ -6285,7 +6409,7 @@ async function openFile(id, at = {}) {
         const line = paperLineText(file);
         return line && naming.issuePartial(info) ? line + ' (권호 확인 필요)' : line;
       },
-      at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, mark: at.mark } : (s && !s.done ? { page: s.page, y: s.y } : {}),
+      at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, mark: at.mark, memoRect:at.memoRect } : (s && !s.done ? { page: s.page, y: s.y } : {}),
       zoom: at.zoom,
       id, tabs: tabInfo(),
       onTab: (t) => switchTab(t),
@@ -6405,7 +6529,7 @@ function closeReader(silent, noRemember) {
   if (S.reader && !noRemember) rememberTab();
   if (S.reader) { const pos = S.reader.place(); savePosition(S.readerId, pos, S.reader.N, true); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
   document.querySelectorAll('.reader-host').forEach((h) => { if (h._reader && h._reader !== S.reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });
-  S.reader = null; S.readerId = null; letSleep();
+  S.reader = null; S.readerId = null; memoSnapshotDirty=true; letSleep();
   document.body.classList.remove('reading');
   if (watchList().some((w) => Date.now() - (w.chk || 0) > WATCH_DAY)) watchSoon(10000);   // (what waited while the paper was read)
   if (!silent) render();
@@ -6473,7 +6597,7 @@ const secKey = () => S.view.kind + ':' + (S.view.kind === 'home' ? S.view.folder
 // the screen one is on, as history keeps it
 const navNow = () => ({ kind: S.view.kind, folder: S.view.folder || null, lq: S.view.kind === 'law' ? S.lq || '' : '', cq: S.view.kind === 'cases' ? S.cq || '' : '', pq: S.view.kind === 'papers' ? S.pq || '' : '', pk: S.pk, ps: S.ps, pjv: S.pjv || '', pj: S.pj || '', ks: S.ks || '',
   lo: S.view.kind === 'law' && S.lold && S.lold.q === S.lq ? S.lold : null });   // (an article opened from a citation of its old text)
-const navHash = (n) => (n.kind === 'law' ? '#law' + (n.lq ? '=' + encodeURIComponent(n.lq) : '') : n.kind === 'cases' ? '#cases' + (n.cq ? '=' + encodeURIComponent(n.cq) : '') : n.kind === 'papers' ? '#papers' + (n.pq ? '=' + encodeURIComponent(n.pq) : '') : n.kind === 'trash' ? '#trash' : n.kind === 'write' ? '#write' : n.folder ? '#f=' + n.folder : '#');
+const navHash = (n) => (n.kind === 'law' ? '#law' + (n.lq ? '=' + encodeURIComponent(n.lq) : '') : n.kind === 'cases' ? '#cases' + (n.cq ? '=' + encodeURIComponent(n.cq) : '') : n.kind === 'papers' ? '#papers' + (n.pq ? '=' + encodeURIComponent(n.pq) : '') : n.kind === 'memos' ? '#memos' : n.kind === 'trash' ? '#trash' : n.kind === 'write' ? '#write' : n.folder ? '#f=' + n.folder : '#');
 const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '');
 // how: 'push' (a question asked, a view or folder opened: going back returns to the screen before) or 'typing' (what is
 // being typed: one passing place on top of the history, taken over by the question once it is asked — so going back never

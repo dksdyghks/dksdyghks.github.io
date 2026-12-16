@@ -370,7 +370,7 @@ export class Reader {
     this.drawAllMarks();
     if (!this.o.comparison) this.markCount();
     const to = this.o.at || {};
-    this.scrollToPage(clamp(to.page || 0, 0, this.N - 1), to.y || 0, false);
+    this.scrollToPage(clamp(to.page || 0, 0, this.N - 1), to.y || 0, false, to.memoRect);
     this.restoreColumn(to.page, to.x);
     this.lastW = this.scroller.clientWidth;
     this.update();
@@ -4779,7 +4779,7 @@ export class Reader {
   // Their room and file ID form an isolated, local-only IndexedDB key.
   memoKey() {
     const room = globalThis.SHELF_CONFIG?.room;
-    return !this.o.comparison && room && this.o.id != null ? 'reading-memos:' + JSON.stringify([String(room), String(this.o.id)]) : null;
+    return !this.o.comparison && room && this.o.id != null ? memoStore.readingMemoKey(room,this.o.id) : null;
   }
   async loadMemos() {
     if (this.memoReady) return true;
@@ -4816,7 +4816,7 @@ export class Reader {
   }
   memoText(m) {
     const source = this.passage(m.quote || '',m.p,m.end).source;
-    return ['['+m.category+']', '내 메모: '+m.body, ...(m.quote ? ['원문: '+m.quote] : []), '출처: '+source].join('\n');
+    return ['['+m.category+']', ...(m.topics?.length ? ['주제: '+m.topics.join(', ')] : []), '내 메모: '+m.body, ...(m.quote ? ['원문: '+m.quote] : []), '출처: '+source].join('\n');
   }
   renderMemos() {
     const box = this.$('.rd-panel-in');
@@ -4827,6 +4827,7 @@ export class Reader {
       ${!this.memoReady ? (this.memoError ? '<p class="empty">메모를 불러오지 못했습니다.</p><button class="btn ghost" data-memo="retry">다시 불러오기</button>' : '<p class="empty">메모를 불러오는 중…</p>') : ms.length ? `<div class="rm-list">${ms.map(m=>`<article class="rm-card" data-mid="${esc(m.id)}">
         <button type="button" class="rm-loc" data-memo="go" aria-label="원문 위치로 이동"><span>${esc(m.category)}</span><span>${esc(this.citationPage(m.p,m.end).where)} ↗</span></button>
         <div class="rm-body">${esc(m.body)}</div>
+        ${m.topics?.length ? '<div class="rm-tags">'+m.topics.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>' : ''}
         ${m.quote ? `<blockquote class="rm-quote">${esc(m.quote)}</blockquote>` : ''}
         <div class="rm-actions"><button data-memo="edit">수정</button><button data-memo="copy">복사</button><button data-memo="delete">삭제</button></div></article>`).join('')}</div>
         <div class="rm-foot"><button class="btn ghost" data-memo="copyall">모두 복사</button><button class="btn ghost" data-memo="export">텍스트 저장</button></div>` : '<p class="empty">문장을 선택해 메모를 남기거나 현재 위치에 메모를 추가하세요.</p>'}`;
@@ -4861,19 +4862,21 @@ export class Reader {
     this.clearSel(); this.hidePop();
     const d = this.memoDialog = el('dialog','rm-dialog');
     d.setAttribute('aria-label',old ? '연구 메모 수정' : '연구 메모 추가');
-    const kinds = ['생각','핵심','비판·반론','추가 확인','인용 후보'];
+    const kinds = memoStore.MEMO_CATEGORIES;
     d.innerHTML = `<form><div class="rm-dhead"><strong>${old?'메모 수정':'연구 메모'}</strong><span>${esc(this.citationPage(anchor.p,anchor.end).where)}</span></div>
       ${anchor.quote ? `<div class="rm-excerpt"><span>선택한 원문</span><blockquote>${esc(anchor.quote)}</blockquote></div>` : ''}
       <label>분류<select name="category">${kinds.map(k=>`<option${old?.category===k?' selected':''}>${k}</option>`).join('')}</select></label>
+      <label>연구 주제 (쉼표로 구분, 최대 5개)<input name="topics" maxlength="410" placeholder="예: 영장주의, 선거관리" autocomplete="off"></label>
       <label>내 메모<textarea name="body" rows="6" maxlength="4000" placeholder="논점, 반론, 확인할 근거…" required></textarea></label>
-      <p class="rm-local">이 기기에만 저장됩니다. 중요한 메모는 복사 또는 텍스트 저장으로 백업하세요.</p>
+      <p class="rm-local">이 기기에만 저장됩니다. 책장의 메모 메뉴에서 전체 백업 파일을 저장할 수 있습니다.</p>
       <p class="rm-error" role="alert" hidden></p><div class="rm-dfoot"><button type="button" class="btn ghost" data-cancel>취소</button><button class="btn primary" type="submit">저장</button></div></form>`;
     this.root.appendChild(d);
-    const form=d.querySelector('form'), body=form.elements.body, category=form.elements.category, error=d.querySelector('.rm-error'), save=form.querySelector('[type="submit"]');
+    const form=d.querySelector('form'), body=form.elements.body, category=form.elements.category, topics=form.elements.topics, error=d.querySelector('.rm-error'), save=form.querySelector('[type="submit"]');
     body.value=old?.body || '';
+    topics.value=(old?.topics || []).join(', ');
     const discard = () => {
       if (save.disabled) return;
-      if ((body.value !== (old?.body || '') || category.value !== (old?.category || kinds[0])) && !confirm('저장하지 않은 메모를 버릴까요?')) return;
+      if ((body.value !== (old?.body || '') || category.value !== (old?.category || kinds[0]) || topics.value !== (old?.topics || []).join(', ')) && !confirm('저장하지 않은 메모를 버릴까요?')) return;
       d.close();
     };
     d.querySelector('[data-cancel]').onclick=discard;
@@ -4884,7 +4887,7 @@ export class Reader {
       if(save.disabled || !body.value.trim()) return;
       error.hidden=true; save.disabled=true;
       const now=Date.now(), id=old?.id || uid();
-      const item={...anchor,id,category:category.value,body:body.value.trim(),created:old?.created || now,updated:now,rev:uid()};
+      const item={...anchor,id,category:category.value,body:body.value.trim(),topics:memoStore.memoTopics(topics.value),fileTitle:String(this.o.title||old?.fileTitle||'').slice(0,500),created:old?.created || now,updated:Math.max(now,old?.updated||0),rev:uid()};
       try {
         this.memos=await memoStore.changeReadingMemo(this.memoKey(),id,item,old?.rev || null);
         this.memoReady=true;

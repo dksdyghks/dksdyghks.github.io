@@ -120,6 +120,162 @@ export async function changeReadingMemo(key, id, item, expected) {
   });
 }
 
+// Research notebook records are room-scoped. A range scan never reads token,
+// preferences, the other room's notes, or PDF bytes.
+export const MEMO_CATEGORIES = ['생각','핵심','비판·반론','추가 확인','인용 후보'];
+export function memoTopics(value) {
+  const values = Array.isArray(value) ? value : String(value || '').split(/[,，\n]/);
+  const out = [], seen = new Set();
+  for (const t of values) {
+    if (typeof t !== 'string') continue;
+    const topic = t.normalize('NFKC').trim().replace(/\s+/g,' ').slice(0,80);
+    const key = topic.toLocaleLowerCase('ko');
+    if (topic && !seen.has(key)) { seen.add(key); out.push(topic); }
+    if (out.length === 5) break;
+  }
+  return out;
+}
+export const readingMemoKey = (room,id) => 'reading-memos:' + JSON.stringify([String(room),String(id)]);
+export async function readingMemoRecords(room) {
+  if (!room) return [];
+  const prefix = 'reading-memos:' + JSON.stringify([String(room)]).slice(0,-1) + ',';
+  const db = await open();
+  return new Promise((resolve,reject)=>{
+    const t=db.transaction('kv','readonly'), s=t.objectStore('kv'), rows=[];
+    const cur=s.openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));
+    cur.onsuccess=()=>{
+      const c=cur.result;
+      if (!c) return;
+      try {
+        const [owner,id]=JSON.parse(c.key.slice('reading-memos:'.length));
+        if(owner===String(room) && typeof id==='string' && Array.isArray(c.value) && c.value.length)
+          rows.push({fileId:id,notes:c.value});
+      } catch(e) { /* not a valid reading memo key */ }
+      c.continue();
+    };
+    t.oncomplete=()=>resolve(rows);
+    t.onabort=()=>reject(t.error || new Error('메모 읽기 실패'));
+    t.onerror=()=>reject(t.error || new Error('메모 읽기 실패'));
+  });
+}
+const memoString = (s,max) => typeof s==='string' && s.length<=max ? s : null;
+const memoAnchorOK = n => Number.isSafeInteger(n) && n>=0 && n<1000000;
+// Validate the entire transfer before beginning a transaction. Only known
+// fields can be imported; in particular, no arbitrary IndexedDB keys.
+export function parseMemoBackup(data, room) {
+  if (!data || data.format!=='0128-reading-memos' || data.version!==1 || data.room!==String(room) ||
+      !Array.isArray(data.documents) || data.documents.length>10000) throw new Error('memo-backup-format');
+  let total=0; const docs=[], keys=new Set();
+  for (const d of data.documents) {
+    if (!d || typeof d.fileId!=='string' || !/^[A-Za-z0-9_-]{1,100}$/.test(d.fileId) ||
+        keys.has(d.fileId) || !Array.isArray(d.notes)) throw new Error('memo-backup-document');
+    keys.add(d.fileId);
+    const ids=new Set(), notes=[];
+    for (const m of d.notes) {
+      if (++total>10000 || !m || typeof m.id!=='string' || !/^[A-Za-z0-9_-]{1,100}$/.test(m.id) ||
+          ids.has(m.id) || typeof m.rev!=='string' || !/^[A-Za-z0-9_-]{1,100}$/.test(m.rev) ||
+          !memoAnchorOK(m.p) || !memoAnchorOK(m.end) || m.end<m.p || !(Number.isFinite(m.y)&&m.y>=0&&m.y<=1) ||
+          !MEMO_CATEGORIES.includes(m.category) || !memoString(m.body,4000)?.trim() || memoString(m.quote,6000)===null ||
+          !Number.isFinite(m.created) || !Number.isFinite(m.updated) || m.created<0 || m.updated<0 ||
+          (m.rect!=null && !(Array.isArray(m.rect)&&m.rect.length===4&&m.rect.every(x=>Number.isFinite(x)&&x>=0&&x<=1))))
+        throw new Error('memo-backup-note');
+      ids.add(m.id);
+      const title = memoString(m.fileTitle,500) || memoString(d.title,500) || '';
+      const originId=typeof m.originId==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(m.originId)?m.originId:'';
+      notes.push({id:m.id,rev:m.rev,p:m.p,end:m.end,y:m.y, ...(m.rect ? {rect:m.rect.slice()} : {}),
+        quote:m.quote,body:m.body,category:m.category,topics:memoTopics(m.topics || []),created:m.created,updated:m.updated,
+        ...(title?{fileTitle:title}:{}), ...(originId?{originId}:{}), ...(m.conflict===true?{conflict:true}:{})});
+    }
+    if(notes.length)docs.push({fileId:d.fileId,notes});
+  }
+  return docs;
+}
+// Each output is independently importable. Split on note boundaries so a
+// long-running project can be restored even on devices with less memory.
+export const MEMO_BACKUP_BYTES=10*1024*1024;
+export function memoBackupParts(data,room,byteLimit=MEMO_BACKUP_BYTES) {
+  const rows=data.documents.flatMap(d=>d.notes.map(note=>[d,note]));
+  const parts=[];
+  function pack(start,end) {
+    const documents=[];
+    for(let i=start;i<end;i++){
+      const [d,m]=rows[i];
+      if(documents.at(-1)?.fileId!==d.fileId)documents.push({fileId:d.fileId,title:d.title,notes:[]});
+      documents.at(-1).notes.push(m);
+    }
+    const chunk={...data,documents};
+    const bytes=new Blob([JSON.stringify(chunk)],{type:'application/json'});
+    if(bytes.size>byteLimit) {
+      if(end-start<=1)throw new Error('memo-backup-size');
+      const mid=start+Math.floor((end-start)/2);
+      pack(start,mid);pack(mid,end);return;
+    }
+    parseMemoBackup(chunk,room);
+    parts.push(bytes);
+  }
+  for(let i=0;i<rows.length;i+=10000)pack(i,Math.min(i+10000,rows.length));
+  return parts;
+}
+
+// Compare the research content, not a generated local conflict-copy identity.
+const memoContent = m => JSON.stringify([m.p,m.end,m.y,m.rect||null,m.quote,m.body,m.category,memoTopics(m.topics||[])]);
+export function mergeMemoBackup(saved, incoming, makeId) {
+  const list=(Array.isArray(saved)?saved:[]).slice(), byId=new Map(), byOrigin=new Map();
+  let added=0, conflicts=0, skipped=0;
+  const index=m=>{
+    const raw=memoContent(m), origin=m.originId||m.id;
+    byId.set(m.id,raw);
+    if(!byOrigin.has(origin))byOrigin.set(origin,new Set());
+    byOrigin.get(origin).add(raw);
+  };
+  list.forEach(index);
+  for(const note of incoming){
+    const origin=note.originId||note.id, raw=memoContent(note), versions=byOrigin.get(origin);
+    if(byId.get(note.id)===raw || versions?.has(raw)){skipped++;continue;}
+    let item=note;
+    if(byId.has(note.id)||versions?.size){
+      let id=makeId();while(byId.has(id))id=makeId();
+      item={...note,id,originId:origin,conflict:true};conflicts++;
+    }
+    list.push(item);index(item);added++;
+  }
+  return {list,added,conflicts,skipped};
+}
+export async function importMemoBackup(data,room) {
+  const docs=parseMemoBackup(data,room), db=await open();
+  return new Promise((resolve,reject)=>{
+    const t=db.transaction('kv','readwrite'), s=t.objectStore('kv'), result={added:0,conflicts:0,skipped:0};
+    let err;
+    for(const d of docs){
+      const key=readingMemoKey(room,d.fileId), r=s.get(key);
+      r.onsuccess=()=>{
+        try{
+          const merged=mergeMemoBackup(r.result,d.notes,()=> 'm'+crypto.randomUUID().replace(/-/g,''));
+          if(merged.added) s.put(merged.list,key);
+          for(const k of Object.keys(result))result[k]+=merged[k];
+        }catch(e){err=e;t.abort();}
+      };
+    }
+    t.oncomplete=()=>resolve(result);
+    t.onabort=()=>reject(err||t.error||new Error('메모 가져오기 실패'));
+  });
+}
+// Use the same normalized matching for titles, own notes, quotes, category,
+// and research topics. Category and topic remain independent exact filters.
+export function filterMemoRows(rows,{query='',category='',topic='',sort='recent'}={}) {
+  const tagKey=x=>String(x||'').normalize('NFKC').toLocaleLowerCase('ko').trim().replace(/\s+/g,' ');
+  const norm=x=>tagKey(x).replace(/\s+/g,'');
+  const terms=String(query).trim().split(/\s+/).map(norm).filter(Boolean);
+  const found=rows.filter(r=>{
+    const m=r.note, tags=memoTopics(m.topics||[]);
+    if(category&&m.category!==category || topic&&!tags.some(x=>tagKey(x)===tagKey(topic)))return false;
+    if(!terms.length)return true;
+    const hay=norm([r.title,m.body,m.quote,m.category,tags.join(' ')].join(' '));
+    return terms.every(q=>hay.includes(q));
+  });
+  return found.sort(sort==='paper' ? (a,b)=>a.title.localeCompare(b.title,'ko')||a.note.p-b.note.p||a.note.y-b.note.y : (a,b)=>b.note.updated-a.note.updated||a.note.p-b.note.p);
+}
+
 // Stale offline tabs must not replace another tab's bookmarks or unsent edits.
 // Both reads and both writes share the same IndexedDB transaction.
 export async function updateFavorites(changes, {local=false, sent={}}={}) {
