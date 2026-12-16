@@ -385,7 +385,9 @@ export class Reader {
       await this.firstPaint();
       return;
     }
-    this.sizeAll();
+    // The fit calculation only samples the first pages. A long document
+    // should not trigger a PDF.js request for every page at opening.
+    this.sizeAll(this.N > AHEAD_ALL ? this.widthSample() : this.N);
     if (!matchMedia('(pointer: coarse)').matches) this.scroller.focus({ preventScroll: true });
     this.stats = null;
     this.sampleStats();
@@ -620,6 +622,7 @@ export class Reader {
         || !other.scroller.clientWidth) return own;
     return Math.min(own, other.ownFitScale() * other.col.body / this.col.body);
   }
+  widthSample() { return Math.min(20, this.pages.length); }
   ownFitScale() {
     const cw = this.scroller.clientWidth - 2 * this.pad();
     if (this.fitOn()) {   // the wider side's column across the width (and no wider than a page is ever drawn)
@@ -628,7 +631,7 @@ export class Reader {
       const cap = c.body > 0 ? FIT_PX / c.body : Infinity;
       return Math.max(0.2, Math.min(Math.min(cw, 980) / w, cap));
     }
-    const maxW = Math.max(...this.pages.slice(0, 20).map((p) => p.w));
+    const maxW = Math.max(...this.pages.slice(0, this.widthSample()).map((p) => p.w));
     return Math.max(0.2, Math.min(cw, 980) / maxW);
   }
   layout() {
@@ -759,22 +762,24 @@ export class Reader {
     const vp = p.pdfPage.getViewport({ scale: 1 });
     this.applySizes([[p, vp.width, vp.height]]);
   }
-  // Every page's own size, asked for as soon as the paper is open (a cover is often larger than the pages after it), so the
-  // column is laid out once and does not move under the reader's eyes later.
-  async sizeAll() {
+  // Measure short articles in one batch. Beyond the sample, ensureSize
+  // corrects the estimate at the destination before its first paint.
+  async sizeAll(limit = this.N) {
     const sizes = [];
-    try {
-      for (let i = 1; i < this.N; i++) {
+    for (let i = 1; i < limit; i++) {
+      if (this.dead) return;
+      const p = this.pages[i];
+      if (p.sized) continue;
+      try {
+        const page = p.pdfPage || await this.paintPage(p);
         if (this.dead) return;
-        const p = this.pages[i];
         if (p.sized) continue;
-        p.pdfPage = p.pdfPage || await this.doc.getPage(i + 1);
-        const vp = p.pdfPage.getViewport({ scale: 1 });
+        p.pdfPage = page;
+        const vp = page.getViewport({ scale: 1 });
         sizes.push([p, vp.width, vp.height]);
-      }
-    } catch (e) { /* the pages are sized as they are reached */ }
-    if (this.dead || !sizes.length) return;
-    if (this.applySizes(sizes)) this.update();
+      } catch { /* Retry this page on demand. */ }
+    }
+    if (!this.dead && sizes.length && this.applySizes(sizes)) this.update();
   }
   // A wider page found by either PDF.js path can shrink the page under the pen.
   // Park only changed sizes; ordinary pages stay paintable during the gesture.
@@ -819,9 +824,11 @@ export class Reader {
   keepPlace(fn, sized = false) {
     const s = this.scroller;
     if (!this.pages.length) { fn(); return; }
-    // Preserve the actual reading line through late page-size updates
-    // during a footnote visit, including any manual movement since the jump.
-    let visit = sized && this.ret?.foot && s.scrollTop > 0 ? this.readingAt() : null;
+    // A landscape appendix can change height just as a saved passage is
+    // reached. Preserve the reading line, including moves after a footnote.
+    const fixLine = sized && s.scrollTop > 0 &&
+      (this.ret?.foot || !this.pages[this.current().page]?.sized);
+    let visit = fixLine ? this.readingAt() : null;
     const a = this.o?.comparison && this.refMarkAnchor;
     const old = this.paneSize, resize = old?.w > 0 && old.w !== s.clientWidth;
     const start = resize && s.scrollTop <= 0;
@@ -953,7 +960,11 @@ export class Reader {
     // Most pages in a long article never had a canvas. Avoid repeated PDF
     // cleanup and class mutations for every such page on each scroll event.
     const current = this.current().page;
+    const [first, lastVisible] = this.peer ? this.inView() : visible;
     for (const p of this.pages) {
+      // A neighbouring base canvas may fit the budget, but its sharp crop
+      // is only budgeted for visible pages. Preserve the text and marks.
+      if ((p.detail || p.dtask) && (p.n < first || p.n > lastVisible)) this.dropDetail(p);
       if (p.snap && !this.keepSnapshot(p, visible) && !held.has(p.n)) this.dropSnapshot(p);
       if ((p.n >= lo && p.n <= hi) || held.has(p.n)) continue;
       if (p.canvas || p.tl || p.task || p.tlT || p.detail || p.dtask || p.cScale || this.drawing === p) this.release(p, current);
@@ -1073,29 +1084,44 @@ export class Reader {
     } finally { this.drawing = null; this.pumping = false; }
     if (!this.dead) this.restSoon();
   }
+  invalidatePaint(p) {
+    p.paintGeneration = (p.paintGeneration || 0) + 1;
+    p.paintLoad = null;
+    p.stopPaint?.();
+    const task = p.task;
+    p.task = null;
+    try { task?.cancel(); } catch {}
+  }
   async render(p) {
     if (p.cScale === this.scale || p.busy) return;
     p.cleaned = false;
     p.busy = true;
-    // a page whose drawing never ends is given up (and tried again later), so it never holds up the pages after it
-    let timedOut = false;
-    const guard = setTimeout(() => { timedOut = true; if (p.task) { try { p.task.cancel(); } catch (e) { /* ignore */ } } }, 25000);
-    // getPage may still be waiting for a range request before PDF.js has
-    // a render task to cancel. Free the queue as soon as the page is evicted.
-    let giveUp;
-    const stall = new Promise((resolve, reject) => {
+    const generation = p.paintGeneration;
+    const scale = this.scale;
+    // A page request can hang before there is a PDF.js task to cancel.
+    // Invalidate the entire attempt, including any late getPage result.
+    let timer;
+    const stalled = new Error('PDF page render timed out');
+    const stop = new Promise((resolve, reject) => {
       p.stopPaint = resolve;
-      giveUp = setTimeout(() => reject(Object.assign(new Error('stalled'), { name: 'Stalled' })), 26000);
+      timer = setTimeout(() => reject(stalled), 25000);
     });
     try {
-      await Promise.race([this.draw(p), stall]);
-    } catch (e) {
-      if (timedOut || (e && e.name === 'Stalled')) { p.paintLoad = null; p.failed = this.scale; p.failedAt = Date.now(); }
-      else if (!(e && e.name === 'RenderingCancelledException')) { console.warn('render', p.n, e); p.failed = this.scale; p.failedAt = Date.now(); }
-      if (p.failed === this.scale) this.painted();   // (start() waits for no page that cannot be drawn now)
+      await Promise.race([this.draw(p), stop]);
+    } catch (error) {
+      if (p.paintGeneration !== generation || this.dead) return;
+      if (error === stalled) this.invalidatePaint(p);
+      else if (error?.name === 'RenderingCancelledException') return;
+      else console.warn('render', p.n, error);
+      if (this.scale !== scale) return;
+      p.failed = scale;
+      p.failedAt = Date.now();
+      this.painted();
     } finally {
-      clearTimeout(guard); clearTimeout(giveUp); clearTimeout(p.yieldTimer);
-      p.yieldTimer = null; p.stopPaint = null; p.busy = false;
+      clearTimeout(timer);
+      clearTimeout(p.yieldTimer);
+      p.yieldTimer = p.stopPaint = null;
+      p.busy = false;
     }
   }
   rasterScale(w,h,requested) {
@@ -1104,52 +1130,93 @@ export class Reader {
     if (Math.round(w*k)*Math.round(h*k) <= MAX_PIXELS) return k;
     return Math.max(0, k - .5 / Math.min(w,h));
   }
-  async draw(p) {
-    {
-      const generation = p.paintGeneration || 0;
-      const live = () => !this.dead && (p.paintGeneration || 0) === generation;
-      await this.ensureSize(p);
-      if (!live() || this.pendingSizes?.has(p)) return;
-      const scale = this.scale, sc = scale * (p.k || 1);   // (p.k: a page of another size under 여백 맞춤, drawn smaller)
-      if (!p.pdfPage) {
-        const page = await this.paintPage(p);
-        if (!live()) return;
-        p.pdfPage = page;
+  // Do not wait for a cancelled PDF.js promise to settle before dropping its
+  // pixels. In particular, a blocked background crop must not hold up a
+  // future foreground paint. The owner may already have started another job.
+  async waitForRaster(owner, slot, canvas, task) {
+    let stop;
+    const cancelled = new Promise(resolve => { stop = resolve; });
+    const job = {
+      cancel() {
+        if (!stop) return;
+        stop();
+        stop = null;
+        try { task.cancel(); }
+        finally { canvas.width = canvas.height = 0; }
       }
-      // only the part of the page that is seen (visBox: 여백 맞춤's cut top, bottom and sides are never drawn — half the
-      // pixels of a page on a phone, the canvas memory an iPad's Safari runs short of)
-      const b = this.visBox(p), x0 = Math.floor(b.x0), y0 = Math.floor(b.y0), x1 = Math.max(x0 + 1, Math.ceil(b.x1)), y1 = Math.max(y0 + 1, Math.ceil(b.y1));
-      // the screen's own sharpness, up to 3 (a cap at 2 drew a Galaxy's 2.8 at seven tenths of its pixels: soft type, 12.11)
-      const ratio = this.rasterScale(x1-x0, y1-y0, Math.min(window.devicePixelRatio || 1, 3));
-      const vp = p.pdfPage.getViewport({ scale: sc * ratio });
-      const c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round((x1 - x0) * ratio)); c.height = Math.max(1, Math.round((y1 - y0) * ratio));
-      c.className = 'pg-canvas';
-      c.dataset.ratio = ratio;   // (below the screen's own when the page, zoomed in, is too large for one canvas: see detail())
-      // (placed as shares of the page: a page laid out larger keeps its old drawing in place, stretched, until drawn again)
-      const cw = p.cw || 1, ch = p.ch || 1, box = { x0: x0 / cw, y0: y0 / ch, x1: x1 / cw, y1: y1 / ch };
-      c.style.cssText = `left:${box.x0 * 100}%;top:${box.y0 * 100}%;width:${(box.x1 - box.x0) * 100}%;height:${(box.y1 - box.y0) * 100}%`;
-      const ctx = c.getContext('2d', { alpha: false });
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-      if (p.task) { try { p.task.cancel(); } catch (e) { /* ignore */ } }
-      const pdfjs = await lib();
-      if (!live() || scale !== this.scale) { c.width = c.height = 0; return; }
-      p.renderScale = scale;
-      const task = p.task = p.pdfPage.render({ canvasContext: ctx, viewport: vp, transform: [1, 0, 0, 1, -x0 * ratio, -y0 * ratio], annotationMode: pdfjs.AnnotationMode.ENABLE });
-      try { await task.promise; }
-      catch (e) { c.width = c.height = 0; throw e; }
-      finally { if (p.task === task) p.task = null; }
-      if (!live() || scale !== this.scale) { c.width = c.height = 0; return; }
-      this.snapshot(p, c, box);   // (its small picture as drawn — the paper's own white: 종이색 lays its colour under it)
-      this.ink(ctx, c.width, c.height);
-      if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); }
-      this.dropDetail(p);
-      p.el.insertBefore(c, p.el.firstChild);
-      p.canvas = c; p.cScale = scale; p.cbox = box; p.cInk = this.inkKey();
-      p.el.classList.add('ready');
-      this.painted();
-      this.textLayerSoon(p, scale);
+    };
+    owner[slot] = job;
+    try {
+      await Promise.race([task.promise, cancelled]);
+      return !!stop && owner[slot] === job;
+    } finally {
+      stop = null;
+      if (owner[slot] === job) owner[slot] = null;
     }
+  }
+  // Only a published image may outlive the job that allocates it. The page
+  // and its sharp crop share the same cancellation and cleanup rules.
+  async paintRaster(p, slot, spec, current, publish) {
+    const pdfjs = await lib();
+    if (!current()) return;
+    const { x0, y0, x1, y1, ratio, viewport, css } = spec;
+    const canvas = document.createElement('canvas');
+    try {
+      canvas.width = Math.max(1, Math.round((x1 - x0) * ratio));
+      canvas.height = Math.max(1, Math.round((y1 - y0) * ratio));
+      canvas.className = slot === 'task' ? 'pg-canvas' : 'pg-detail';
+      canvas.style.cssText = css;
+      const ctx = canvas.getContext('2d', { alpha: false });
+      if (!ctx) throw new Error('PDF canvas unavailable');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const task = p.pdfPage.render({
+        canvasContext: ctx, viewport,
+        transform: [1, 0, 0, 1, -x0 * ratio, -y0 * ratio],
+        annotationMode: pdfjs.AnnotationMode.ENABLE
+      });
+      if (!await this.waitForRaster(p, slot, canvas, task) || !current()) return;
+      publish(canvas, ctx);
+    } finally {
+      if (canvas !== p.canvas && canvas !== p.detail?.el) {
+        canvas.width = canvas.height = 0;
+      }
+    }
+  }
+  async draw(p) {
+    const generation = p.paintGeneration || 0;
+    const live = () => !this.dead && (p.paintGeneration || 0) === generation;
+    await this.ensureSize(p);
+    if (!live() || this.pendingSizes?.has(p)) return;
+    const scale = this.scale;
+    if (!p.pdfPage) {
+      const page = await this.paintPage(p);
+      if (!live() || scale !== this.scale) return;
+      p.pdfPage = page;
+    }
+    const b = this.visBox(p);
+    const x0 = Math.floor(b.x0), y0 = Math.floor(b.y0);
+    const x1 = Math.max(x0 + 1, Math.ceil(b.x1)), y1 = Math.max(y0 + 1, Math.ceil(b.y1));
+    const ratio = this.rasterScale(x1 - x0, y1 - y0, Math.min(window.devicePixelRatio || 1, 3));
+    const viewport = p.pdfPage.getViewport({ scale: scale * (p.k || 1) * ratio });
+    const cw = p.cw || 1, ch = p.ch || 1;
+    const box = { x0: x0 / cw, y0: y0 / ch, x1: x1 / cw, y1: y1 / ch };
+    // Keep the old picture correctly placed while the next zoom renders.
+    const css = `left:${box.x0 * 100}%;top:${box.y0 * 100}%;width:${(box.x1 - box.x0) * 100}%;height:${(box.y1 - box.y0) * 100}%`;
+    p.renderScale = scale;
+    await this.paintRaster(p, 'task', { x0, y0, x1, y1, ratio, viewport, css },
+      () => live() && scale === this.scale, (canvas, ctx) => {
+        canvas.dataset.ratio = ratio;
+        this.snapshot(p, canvas, box);
+        this.ink(ctx, canvas.width, canvas.height);
+        p.el.insertBefore(canvas, p.el.firstChild);
+        if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); }
+        this.dropDetail(p);
+        p.canvas = canvas; p.cScale = scale; p.cbox = box; p.cInk = this.inkKey();
+        p.el.classList.add('ready');
+        this.painted();
+        this.textLayerSoon(p, scale);
+      });
   }
   // 대비 and 종이색 on a drawn page (its canvas, or a detail of it): the page over itself in Multiply (the greys darker), then
   // the paper's colour in Multiply (white becomes the paper, black stays black)
@@ -1204,18 +1271,24 @@ export class Reader {
     p.el.style.backgroundImage = p.cover ? `url("${p.cover}")` : '';
     p.el.style.backgroundSize = p.el.style.backgroundPosition = '';
   }
+  previewScale({ width, height }) {
+    // An unusually tall scanned exhibit should not allocate a full-length
+    // image merely to make a thumbnail.
+    return Math.min(SNAP_W / width, 4 * SNAP_W / height);
+  }
   snapshot(p, c, box = null) {
     if (p.snap || p.snapping || !c.width) return;
     p.snapping = true;
+    let t;
     try {
-      const k = Math.min(1, SNAP_W / c.width);
-      const t = document.createElement('canvas');
+      const k = Math.min(1, this.previewScale(c));
+      t = document.createElement('canvas');
       t.width = Math.max(1, Math.round(c.width * k)); t.height = Math.max(1, Math.round(c.height * k));
       const x = t.getContext('2d', { alpha: false });
       x.imageSmoothingQuality = 'high';
       x.drawImage(c, 0, 0, t.width, t.height);
       t.toBlob((blob) => {
-        p.snapping = false; t.width = t.height = 0;
+        p.snapping = false;
         // toBlob may finish after a fast jump. Do not re-add a distant page.
         if (!blob || this.dead || p.snap || !this.keepSnapshot(p)) return;
         p.snap = URL.createObjectURL(blob); p.snapBox = box;
@@ -1227,6 +1300,9 @@ export class Reader {
         } else { p.el.style.backgroundSize = ''; p.el.style.backgroundPosition = ''; }
       }, 'image/jpeg', 0.75);
     } catch (e) { p.snapping = false; }
+    // toBlob snapshots the bitmap when called. Do not retain the temporary
+    // canvas for the duration of compression or after a failed allocation.
+    finally { if (t) t.width = t.height = 0; }
   }
   // while the reader rests on a page: the pictures of the pages around it are made ahead (small, quick), so turning to them
   // never shows a blank page; any scrolling stops this at once
@@ -1258,27 +1334,22 @@ export class Reader {
       x0 = Math.floor(x0); y0 = Math.floor(y0); x1 = Math.ceil(x1); y1 = Math.ceil(y1);
       const k = this.rasterScale(x1-x0, y1-y0, full);
       if (k <= drawn * 1.02) continue;
-      const scale = this.scale, sc = scale * (p.k || 1);
-      const vp = p.pdfPage.getViewport({ scale: sc * k });
-      const c = document.createElement('canvas');
-      c.width = Math.round((x1 - x0) * k); c.height = Math.round((y1 - y0) * k);
-      c.className = 'pg-detail';
-      c.style.cssText = `left:${x0}px;top:${y0}px;width:${x1 - x0}px;height:${y1 - y0}px`;
-      const ctx = c.getContext('2d', { alpha: false });
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-      const pdfjs = await lib();
-      if (this.dead || this.bgCut || scale !== this.scale || p.cScale !== scale) { c.width = c.height = 0; break; }
+      const base = p.canvas, scale = this.scale;
+      const viewport = p.pdfPage.getViewport({ scale: scale * (p.k || 1) * k });
+      const css = `left:${x0}px;top:${y0}px;width:${x1 - x0}px;height:${y1 - y0}px`;
+      const current = () => !this.dead && !this.bgCut && p.canvas === base &&
+        scale === this.scale && p.cScale === scale;
       this.bgPage = p;
       try {
-        p.dtask = p.pdfPage.render({ canvasContext: ctx, viewport: vp, transform: [1, 0, 0, 1, -x0 * k, -y0 * k], annotationMode: pdfjs.AnnotationMode.ENABLE });
-        await p.dtask.promise;
-      } catch (e) { c.width = c.height = 0; if (this.bgCut) break; continue; }
-      finally { this.bgPage = null; p.dtask = null; }
-      this.ink(ctx, c.width, c.height);
-      if (this.dead || scale !== this.scale || !p.canvas || p.cScale !== scale) { c.width = c.height = 0; continue; }
-      this.dropDetail(p);
-      p.canvas.after(c);
-      p.detail = { el: c, k, scale, x0, y0, x1, y1 };
+        await this.paintRaster(p, 'dtask', { x0, y0, x1, y1, ratio:k, viewport, css },
+          current, (canvas, ctx) => {
+            this.ink(ctx, canvas.width, canvas.height);
+            this.dropDetail(p);
+            base.after(canvas);
+            p.detail = { el: canvas, k, scale, x0, y0, x1, y1 };
+          });
+      } catch { /* The base page remains readable if an optional crop fails. */ }
+      finally { if (this.bgPage === p) this.bgPage = null; }
       if (this.bgCut) break;
     }
   }
@@ -1354,11 +1425,12 @@ export class Reader {
     p.busy = true;
     let c;
     try {
-      p.pdfPage = p.pdfPage || await this.doc.getPage(p.n + 1);
-      if (this.dead) return;
-      const vp = p.pdfPage.getViewport({ scale: SNAP_W / p.pdfPage.getViewport({ scale: 1 }).width });
+      const page = p.pdfPage || await this.paintPage(p);
+      if (this.dead || this.bgCut) return;
+      p.pdfPage = page;
+      const vp = p.pdfPage.getViewport({ scale: this.previewScale(p.pdfPage.getViewport({ scale: 1 })) });
       c = document.createElement('canvas');
-      c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+      c.width = Math.max(1, Math.floor(vp.width)); c.height = Math.max(1, Math.floor(vp.height));
       const ctx = c.getContext('2d', { alpha: false });
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       const pdfjs = await lib();
@@ -1366,17 +1438,17 @@ export class Reader {
         this.bgCut = true; return;
       }
       this.bgPage = p;
-      p.ptask = p.pdfPage.render({ canvasContext: ctx, viewport: vp, annotationMode: pdfjs.AnnotationMode.ENABLE });
-      await p.ptask.promise;
-      p.ptask = null;
-      if (!this.dead && !p.snap) this.snapshot(p, c, null);
+      const task = p.pdfPage.render({ canvasContext: ctx, viewport: vp, annotationMode: pdfjs.AnnotationMode.ENABLE });
+      if (!await this.waitForRaster(p, 'ptask', c, task)) return;
+      if (!this.dead && !this.bgCut && !p.snap) this.snapshot(p, c, null);
       // (a page far from the one read lets go of what pdf.js kept to draw it: its fonts and drawing steps)
       if (!p.canvas && Math.abs(p.n - this.current().page) > 6) { try { p.pdfPage.cleanup(); } catch (e) { /* ignore */ } }
-    } catch (e) { p.ptask = null; }
+    } catch { /* The preview is optional. */ }
     finally {
       // A cancelled preview never reaches snapshot(). Release its raster too.
       if (c) c.width = c.height = 0;
-      this.bgPage = null; p.busy = false;
+      if (this.bgPage === p) this.bgPage = null;
+      p.busy = false;
       if (!this.dead && !this.pumping && this.nextToRender()) this.pump();
     }
   }
@@ -1485,12 +1557,9 @@ export class Reader {
     }
   }
   release(p, current) {
-    p.paintGeneration = (p.paintGeneration || 0) + 1;
-    p.paintLoad = null;
-    p.stopPaint?.();
+    this.invalidatePaint(p);
     this.cancelTextLayer(p);
     clearTimeout(p.tlT); p.tlT = null;
-    if (p.task) { try { p.task.cancel(); } catch (e) { /* ignore */ } p.task = null; }
     if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); p.canvas = null; }
     this.dropDetail(p);
     if (p.tl) { p.tl.remove(); p.tl = null; p.tlScale = 0; }
@@ -1498,7 +1567,7 @@ export class Reader {
     // nodes (their parents retain a whole removed text layer).
     p.spans = null; p.bodySz = null;
     p.cScale = 0; p.el.classList.remove('ready');
-    if (p.pdfPage && !p.busy && Math.abs(p.n - (current ?? this.current().page)) > 6) p.cleaned = p.pdfPage.cleanup();
+    if (!this.dead && p.pdfPage && !p.busy && Math.abs(p.n - (current ?? this.current().page)) > 6) p.cleaned = p.pdfPage.cleanup();
   }
 
   // what this page cites — 헌재 decisions (2004헌마554), courts' judgments (대법원 … 2000두7735 판결) and articles of laws
@@ -1714,14 +1783,25 @@ export class Reader {
     let src = p.snap;
     const bx = p.snapBox;
     if (bx && (bx.x0 > 0 || bx.y0 > 0 || bx.x1 < 1 || bx.y1 < 1)) {   // (a picture of the part seen only: the whole page made for the cover)
+      let c;
       try {
-        const pg = p.pdfPage || await this.doc.getPage(1), vp = pg.getViewport({ scale: SNAP_W / pg.getViewport({ scale: 1 }).width });
-        const c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
-        const ctx = c.getContext('2d', { alpha: false }); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-        await pg.render({ canvasContext: ctx, viewport: vp }).promise;
-        const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.75)); c.width = c.height = 0;
+        const pg = p.pdfPage || await this.doc.getPage(1);
+        if (this.dead) return;
+        const vp = pg.getViewport({ scale: this.previewScale(pg.getViewport({ scale: 1 })) });
+        c = document.createElement('canvas');
+        c.width = Math.max(1, Math.floor(vp.width));
+        c.height = Math.max(1, Math.floor(vp.height));
+        const ctx = c.getContext('2d', { alpha: false });
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        const task = pg.render({ canvasContext: ctx, viewport: vp });
+        if (!await this.waitForRaster(this, 'coverTask', c, task) || this.dead) return;
+        const encoded = new Promise(resolve => c.toBlob(resolve, 'image/jpeg', 0.75));
+        c.width = c.height = 0;
+        const blob = await encoded;
         if (blob && !this.dead) src = this.endUrl = URL.createObjectURL(blob);
-      } catch (e) { /* the part, then */ }
+      } catch { /* Keep the existing cropped preview. */ }
+      finally { if (c) c.width = c.height = 0; }
     }
     if (this.dead) return;
     img.onload = () => { img.hidden = false; requestAnimationFrame(() => img.classList.add('in')); };
@@ -5176,6 +5256,7 @@ export class Reader {
     if (this.rv) this.rv.destroy();
     clearTimeout(this.findT); clearTimeout(this.hitTimer); this.findRequest = null;
     clearTimeout(this.posT); clearTimeout(this.fadeT); clearTimeout(this.cjT); clearTimeout(this.pairTimer);
+    try { this.coverTask?.cancel(); } catch {}
     if (this.endNear) this.endNear.disconnect();
     if (this.endSeen) this.endSeen.disconnect();
     if (this.ro) this.ro.disconnect();
@@ -5189,7 +5270,7 @@ export class Reader {
     for (const p of this.pages) {
       this.release(p);
       if (p.ptask) { try { p.ptask.cancel(); } catch (e) { /* ignore */ } }
-      if (p.snap) URL.revokeObjectURL(p.snap);
+      if (p.snap) this.dropSnapshot(p);
       try { p.pdfPage && p.pdfPage.cleanup(); } catch (e) { /* ignore */ }
     }
     if (this.coverUrl) URL.revokeObjectURL(this.coverUrl);

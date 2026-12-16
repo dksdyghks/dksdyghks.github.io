@@ -222,6 +222,12 @@ def exercise(browser, room, width):
         assert editor.evaluate("control()")["enabled"] is False
         page.close()
         exercise_reader(editor, base)
+        editor.set_viewport_size({"width": width, "height": 820})
+        editor.goto(base + "reader-fixture")
+        stress = (ROOT / "_src/qa-long-reader.js").read_text()
+        stats = editor.evaluate(stress, {"rounds": 2, "jumps": 8})
+        assert len(stats) == 2 and all(s["afterClose"] == 0 for s in stats)
+        print(f"{room} ({width}px) 360-page PDF runs {stats}")
         assert not errors, errors
         print(f"{room} ({width}px) rollback, corrupt data, consent, concurrent deletion, lost response, reload, opt-out and PDF gestures passed")
     finally:
