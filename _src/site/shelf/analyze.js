@@ -106,10 +106,25 @@ function findGutter(items, W, body) {
 // Lines of one column: items on the same baseline, plus raised small items (superscript markers) attached to the line.
 function buildLines(items) {
   const sorted = items.slice().sort((a, b) => b.h - a.h || a.y - b.y || a.x - b.x);
-  const lines = [];
+  const lines = [], bands = new Map();
+  // Heights are sorted descending: each existing line is at least as
+  // tall as the current run. Index its full candidate interval by
+  // baseline bands, preserving insertion order and the exact old tests.
+  // Dense character-by-character PDFs no longer scan unrelated rows.
+  const band = y => Math.floor(y / 16);
+  const addLine = L => {
+    lines.push(L);
+    const first = band(L.base - L.h), last = band(L.base + L.h);
+    for (let b = first; b <= last; b++) {
+      let list = bands.get(b);
+      if (!list) bands.set(b, list = []);
+      list.push(L);
+      if (b === last || b + 1 === b) break;
+    }
+  };
   for (const it of sorted) {
     let target = null, raised = false;
-    for (const L of lines) {
+    for (const L of bands.get(band(it.y)) || []) {
       if (Math.abs(L.base - it.y) > Math.max(L.h, it.h)) continue;
       const same = Math.abs(L.base - it.y) <= 0.22 * Math.min(L.h, it.h) + 0.3 && it.h >= 0.7 * L.h && it.h <= 1.45 * L.h;
       if (same) { target = L; raised = false; break; }
@@ -117,7 +132,7 @@ function buildLines(items) {
         && it.x >= L.x0 - 1.5 * L.h && it.x <= L.x1 + 1.5 * L.h;
       if (sup && !target) { target = L; raised = true; }
     }
-    if (!target) { lines.push({ base: it.y, h: it.h, items: [it], sups: [], x0: it.x, x1: it.x + it.w }); continue; }
+    if (!target) { addLine({ base: it.y, h: it.h, items: [it], sups: [], x0: it.x, x1: it.x + it.w }); continue; }
     if (raised) target.sups.push(it); else target.items.push(it);
     target.x0 = Math.min(target.x0, it.x); target.x1 = Math.max(target.x1, it.x + it.w);
   }
@@ -264,7 +279,8 @@ export function textBounds(page, stats) {
 // ---------------------------------------------------------------- footnotes
 // Fold marker punctuation only; keep the original note text and PDF offsets.
 function markerText(s) {
-  return s.replace(/[０-９（）［］]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  return s.replace(/[０-９（）［］]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/〔(\s*\d{1,3}\s*)〕|【(\s*\d{1,3}\s*)】/g, (_, a, b) => '[' + (a || b) + ']');
 }
 
 // Four digits inside paired brackets usually identify a citation year.

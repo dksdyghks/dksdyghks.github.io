@@ -73,10 +73,12 @@ const filedBy = (no, year) => {
 const decisionSuffix = /(?:전원재판부|(?:제?[1-3])?지정재판부)?결정(?:\((?:위헌|합헌|기각|각하|인용|헌법불합치|한정위헌|한정합헌|취소)\))?$/;
 export function caseQuery(q) {
   // (as a citation gives it, too: 헌재 2004. 10. 21. 2004헌마554·566(병합), 판례집 16-2하, 1 — its day and its book aside)
-  const raw = caseText(q).trim().replace(/^(?:\d{1,3}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\])\s*/, '').replace(/\s*참조[.。]?$/, '');
-  const dated = /^(?:헌재|헌법재판소)?\s*((?:19|20)\d{2}\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.)/.exec(raw);
+  const raw = caseText(q).trim().replace(/^(?:\d{1,3}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\]|〔\s*\d{1,3}\s*〕|【\s*\d{1,3}\s*】)\s*/, '').replace(/\s*참조[.。]?$/, '');
+  // A date can be copied from a database (ISO) or a paper (dotted,
+  // with or without its final period). Require a boundary before the docket.
+  const dated = /^(?:헌재|헌법재판소)?\s*((?:19|20)\d{2}(?:-\d{2}-\d{2}|\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}(?:\s*\.|(?=\s|선고|자))))\s*(?:선고|자)?\s*(?=\d{2,4}\s*헌)/.exec(raw);
   if ((dated && !caseLawDay(dated[1])) || ambiguousSerial(raw)) return null;
-  const t = raw.replace(QUERY_PAGES, '').trim().replace(/\.$/, '').replace(/\s+/g, '').replace(/^헌법재판소/, '헌재').replace(/^(헌재)?(?:19|20)\d{2}\.\d{1,2}\.\d{1,2}\.(?:선고|자)?(?=\d{2,4}헌)/, '$1').replace(/,(?:판례집|공보|헌공)\d(?:[\d상하,–~-]|\([상하]\))*$/, '').replace(decisionSuffix, '결정');
+  const t = (dated ? raw.slice(dated[0].length) : raw).replace(QUERY_PAGES, '').trim().replace(/\.$/, '').replace(/\s+/g, '').replace(/^헌법재판소/, '헌재').replace(/,(?:판례집|공보|헌공)\d(?:[\d상하,–—−~-]|\([상하]\))*$/, '').replace(decisionSuffix, '결정');
   const j = /^(?:헌재)?(\d{2,4}헌[가나다라마바사아]\d{1,4})(.*)$/.exec(t);
   const tail = j && JOINED_TAIL.exec(j[2]);
   if (!tail || (/,\d{2,4}헌/.test(j[2]) && !/병합|등/.test(j[2]))) return null;
@@ -726,16 +728,18 @@ function saveBooks() {
 }
 // the decisions a text cites with their day — '헌재 2004. 10. 21. 2004헌마554등, 판례집 16-2하, 1, 50' — and, where it says, the
 // book and first page they are printed at
-const CITED = /(?:헌재|헌법재판소)\s*((?:19|20)\d{2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.\s*(?:선고\s*)?/g;
-const BOOK = /^,\s*판례집\s*(\d{1,2})(?:\s*-\s*(\d))?\s*(?:([상하])|\(\s*([상하])\s*\))?\s*,\s*(\d{1,4})(?!\d)/;
+const CITED = /(?:헌재|헌법재판소)\s*((?:19|20)\d{2}(?:-\d{2}-\d{2}|\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}(?:\s*\.|(?=\s|선고|자))))\s*(?:(?:선고|자)\s*)?(?=\d{2,4}\s*헌)/g;
+const BOOK = /^,\s*판례집\s*(\d{1,2})(?:\s*[-–—−]\s*(\d))?\s*(?:([상하])|\(\s*([상하])\s*\))?\s*,\s*(\d{1,4})(?!\d)/;
 export function citesIn(text) {
   const s = caseText(text), out = [];
   CITED.lastIndex = 0;
   let m;
   while ((m = CITED.exec(s))) {
-    if (!caseLawDay(m[1] + '.' + m[2] + '.' + m[3])) continue;
+    const day = caseLawDay(m[1]);
+    if (!day) continue;
+    const [year, month, date] = day.split('-');
     const rest = s.slice(CITED.lastIndex, CITED.lastIndex + 100), refs = scanCases(rest), c = refs[0];
-    if (!c || c.i !== 0 || !filedBy(c.no, m[1])) continue;
+    if (!c || c.i !== 0 || !filedBy(c.no, year)) continue;
     // Walk only adjacent docket numbers. Commas between full dockets
     // require a joinder marker to attach the reporter to the lead case.
     let end = c.len, comma = false, shorthand = false, later = false;
@@ -744,7 +748,7 @@ export function citesIn(text) {
       if (!/^\s*[,·ㆍ]\s*$/.test(gap)) break;
       comma ||= gap.includes(',');
       if (end === c.len) shorthand = !comma || /^\d+$/.test(rest.slice(ref.i, ref.i + ref.len));
-      later ||= !filedBy(ref.no, m[1]);
+      later ||= !filedBy(ref.no, year);
       end = ref.i + ref.len;
     }
     const suffix = rest.slice(end), sep = suffix.indexOf(',');
@@ -754,7 +758,7 @@ export function citesIn(text) {
     if (joined && later) continue;
     const ready = /^(?:등)?(?:\(병합\)|병합)?(?:결정)?$/.test(tag.replace(decisionSuffix, '결정'));
     const b = ready && sep >= 0 && (!comma || marked) && BOOK.exec(suffix.slice(sep));
-    out.push({ no: c.no, date: `${m[1]}. ${Number(m[2])}. ${Number(m[3])}.`, day: m[1] + m[2].padStart(2, '0') + m[3].padStart(2, '0'),
+    out.push({ no: c.no, date: `${year}. ${Number(month)}. ${Number(date)}.`, day: day.replace(/-/g, ''),
       joined, book: b ? { vs: b[1] + (b[2] ? '-' + b[2] : ''), h: b[3] || b[4] || '', p: Number(b[5]) } : null });
   }
   return out;
