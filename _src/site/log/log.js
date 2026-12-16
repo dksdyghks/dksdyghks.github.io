@@ -425,9 +425,15 @@ function spotAt(body, top) {
   return { index:lo - 1, count:blocks.length, anchor:spotKey(blocks[lo-1]), offset:(top - block.top) / Math.max(1, block.height) };
 }
 let reading = null, spotTimer = 0, scrollFrame = 0;
-function setupReading(post) {
+function stopReading() {
+  clearTimeout(spotTimer);
+  cancelAnimationFrame(scrollFrame);
+  scrollFrame = 0;
   reading?.release?.();
   reading = null;
+}
+function setupReading(post) {
+  stopReading();
   if (post.private) return;
   const key = 'log:spot:' + post.id;
   let saved = null;
@@ -539,20 +545,22 @@ function saveSpot() {
 }
 addEventListener('pagehide', saveSpot);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveSpot(); });
+const progressBar = document.getElementById('bar-p');
 function onScroll() {
   if (!bar.classList.contains('post')) return;
   const body = app.querySelector('.a-body'), t = app.querySelector('.a-title');
   const rect = body && body.getBoundingClientRect(), top = bar.offsetHeight;
   const progress = !rect ? 0 : rect.bottom <= innerHeight ? 1 : Math.max(0, (top - rect.top) / Math.max(1, rect.height + top - innerHeight));
   const collapsed = !!t && t.getBoundingClientRect().bottom < top;
-  document.getElementById('bar-p').style.setProperty('--p', Math.min(1, progress));
+  const value = String(Math.min(1, progress));
+  if (progressBar.style.getPropertyValue('--p') !== value) progressBar.style.setProperty('--p', value);
   bar.classList.toggle('scrolled', collapsed);
 }
 function scheduleProgress() {
   if (!bar.classList.contains('post') || scrollFrame) return;
   scrollFrame = requestAnimationFrame(() => {
     scrollFrame = 0; onScroll();
-    clearTimeout(spotTimer); spotTimer = setTimeout(saveSpot, 250);
+    if (reading) { clearTimeout(spotTimer); spotTimer = setTimeout(saveSpot, 250); }
   });
 }
 addEventListener('scroll', scheduleProgress, { passive: true });
@@ -608,9 +616,16 @@ function findable(text, offsets = false) {
   if (map) for (let i=last; i<lower.length; i++) map.push(i);
   return {value:value+lower.slice(last), map};
 }
+// Keep only normalized list fields, for the lifetime of this post summary.
+const searchText = new WeakMap();
 function matches(x, terms) {
-  const hay = [x.title,x.cat,x.excerpt].map(t=>findable(t).value).join(' ');
-  return terms.every(w=>hay.includes(w));
+  let cached = searchText.get(x);
+  if (!cached || cached.title !== x.title || cached.cat !== x.cat || cached.excerpt !== x.excerpt) {
+    const {title,cat,excerpt} = x;
+    cached = {title,cat,excerpt, value:[title,cat,excerpt].map(t=>findable(t).value).join(' ')};
+    searchText.set(x,cached);
+  }
+  return terms.every(w=>cached.value.includes(w));
 }
 // Match literal terms on plain text only, before HTML escaping.
 function foundText(value, terms) {
@@ -1289,7 +1304,7 @@ function refreshVisibleList() {
 
 async function route() {
   stopSection?.();
-  reading?.release?.();
+  stopReading();
   clearTimeout(qT);
   const back = returning; returning = false;
   const { p } = params();
@@ -1824,19 +1839,18 @@ async function researchImport() {
     const passage = await new Promise((resolve) => {
       const t = setTimeout(() => resolve(null), 4500);
       channel.onmessage = ({data}) => {
-        if (typeof data?.text !== 'string' || typeof data.source !== 'string') return;
+        if (typeof data?.text !== 'string' || data.type != null || typeof data.source !== 'string') return;
         clearTimeout(t); resolve(data);
       };
       channel.postMessage('ready');
     });
     if (!passage) return toast('연결이 만료됐어요. 1502호에서 다시 열어 주세요.');
-    const manuscript = passage.type === 'manuscript';
-    const body = manuscript ? passage.text : [passage.text.trim(), '— ' + passage.source].join('\n').split(/\r?\n/).map(x => '> ' + x).join('\n') + '\n\n';
+    const body = [passage.text.trim(), '— ' + passage.source].join('\n').split(/\r?\n/).map(x => '> ' + x).join('\n') + '\n\n';
     const key = match[1];
     document.documentElement.classList.add('own');
     sessionStorage.setItem('log:tools','1');
     sessionStorage.setItem('log:research',key);
-    const data = {cat:'연구노트', date:today(), private:true, body, title:manuscript ? String(passage.title || '') : '', saved:Date.now()};
+    const data = {cat:'연구노트', date:today(), private:true, body, title:'', saved:Date.now()};
     editor(null, key, data);
     channel.postMessage('received');
   } catch { toast('초안을 열지 못했어요. 연구실에서 다시 시도해 주세요.'); }

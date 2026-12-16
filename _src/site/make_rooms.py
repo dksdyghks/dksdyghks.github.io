@@ -117,6 +117,36 @@ def storage_shim(room):
 """ % dict(room=room)
 
 
+def room_app(js):
+    # Markers may surround top-level functions as well as indented controls.
+    for name in ('LOG1502', 'LOCAL-KCI'):
+        js = re.sub(rf'^[ \t]*// {name}-BEGIN\n.*?^[ \t]*// {name}-END\n', '', js, flags=re.S|re.M)
+        if name+'-BEGIN' in js or name+'-END' in js:
+            raise ValueError(f'Unpaired {name} marker')
+    if any(x in js for x in ('/log/#research-', 'sendResearchDraft', './kci-view.js')):
+        raise ValueError('1502-only integration in another room')
+    return js
+
+
+def room_worker(source, r, ver):
+    room, name = r['room'], r['name']
+    t = source.replace("'kci-insights.js',", "")
+    for a in ('app-', 'vendor', 'fonts'):
+        t = sub_all(t, f"'shelf-{a}", f"'shelf{room}-{a}", 'sw.js cache name ' + a)
+    if 'shelf-app-' in t or "'shelf-vendor'" in t or "'shelf-fonts'" in t:
+        raise SystemExit('make_rooms: sw.js still names a cache of 1502')
+    # the indexes read from 1502/: saved at install like the app's own, and served from there without a connection
+    for f in SHARED_FILES:
+        t = sub_all(t, f"'{f}'", f"'../{MAIN}/{f}'", 'sw.js ' + f)
+    t = sub_all(t, "const ROOT = new URL('./', self.location.href).href;",
+                "const ROOT = new URL('./', self.location.href).href;\n"
+                f"// the indexes {name} reads from 연구실 {MAIN}호's folder (only these: the rest of /{MAIN}/ is never this worker's)\n"
+                f"const DATA = {json.dumps([d + '/' for d in SHARED_DIRS] + list(SHARED_FILES))}.map((p) => new URL('../{MAIN}/' + p, self.location.href).href);", 'sw.js ROOT')
+    t = sub_all(t, "if (url.origin !== self.location.origin || !url.href.startsWith(ROOT)) return;",
+                "if (url.origin !== self.location.origin || !(url.href.startsWith(ROOT) || DATA.some((d) => url.href.startsWith(d)))) return;", 'sw.js scope test')
+    return f'/* {name}: made by make_rooms.py from shelf/sw.js — its own cache names (shelf{room}-…). */\n' + stamp_imports(t, ver)
+
+
 def make_room(r):
     room, name, out = r['room'], r['name'], SITE / r['dir']
     files = sorted(p for p in SRC.iterdir() if p.is_file() and p.suffix in SUFFIXES and p.name not in SHARED_FILES
@@ -149,21 +179,7 @@ def make_room(r):
             t = sub_all(t, "'shelf-app-'", f"'shelf{room}-app-'", 'index.html cache name')
             dst.write_text(t)
         elif p.name == 'sw.js':
-            t = p.read_text().replace("'kci-insights.js',", "")
-            for a in ('app-', 'vendor', 'fonts'):
-                t = sub_all(t, f"'shelf-{a}", f"'shelf{room}-{a}", 'sw.js cache name ' + a)
-            if 'shelf-app-' in t or "'shelf-vendor'" in t or "'shelf-fonts'" in t:
-                raise SystemExit('make_rooms: sw.js still names a cache of 1502')
-            # the indexes read from 1502/: saved at install like the app's own, and served from there without a connection
-            for f in SHARED_FILES:
-                t = sub_all(t, f"'{f}'", f"'../{MAIN}/{f}'", 'sw.js ' + f)
-            t = sub_all(t, "const ROOT = new URL('./', self.location.href).href;",
-                        "const ROOT = new URL('./', self.location.href).href;\n"
-                        f"// the indexes {name} reads from 연구실 {MAIN}호's folder (only these: the rest of /{MAIN}/ is never this worker's)\n"
-                        f"const DATA = {json.dumps([d + '/' for d in SHARED_DIRS] + list(SHARED_FILES))}.map((p) => new URL('../{MAIN}/' + p, self.location.href).href);", 'sw.js ROOT')
-            t = sub_all(t, "if (url.origin !== self.location.origin || !url.href.startsWith(ROOT)) return;",
-                        "if (url.origin !== self.location.origin || !(url.href.startsWith(ROOT) || DATA.some((d) => url.href.startsWith(d)))) return;", 'sw.js scope test')
-            dst.write_text(f'/* {name}: made by make_rooms.py from shelf/sw.js — its own cache names (shelf{room}-…). */\n' + stamp_imports(t, ver))
+            dst.write_text(room_worker(p.read_text(), r, ver))
         elif p.name == 'manifest.webmanifest':
             m = json.loads(p.read_text())
             m.update(id=f"/{r['dir']}/", name=name, short_name=name, start_url=f"/{r['dir']}/", scope=f"/{r['dir']}/")
@@ -171,8 +187,7 @@ def make_room(r):
         elif p.suffix == '.js':
             js, n = shared_reads(p.name, p.read_text())
             if p.name == 'app.js':
-                js = re.sub(r'  // LOG1502-BEGIN.*?  // LOG1502-END\n', '', js, flags=re.S)
-                js = re.sub(r'  // LOCAL-KCI-BEGIN.*?  // LOCAL-KCI-END\n', '', js, flags=re.S)
+                js = room_app(js)
             rewired += n
             dst.write_text(stamp_imports(js, ver))
         else:

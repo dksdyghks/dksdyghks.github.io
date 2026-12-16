@@ -119,113 +119,7 @@ def exercise_reader(page, base):
     expect(page.locator(".rd-loupe")).to_have_count(0)
 
 
-def exercise_manuscript(page, editor, room):
-    from zipfile import ZipFile
-    from xml.etree import ElementTree as ET
-
-    page.locator('[data-mn-cite]').first.click()
-    desk = page.locator('.ms-view')
-    body = desk.locator('[data-ms=body]')
-    expect(body).to_have_value("〔주1〕")
-    assert desk.locator('[data-do=log]').count() == int(room == '1502')
-    assert desk.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
-    assert not page.evaluate("performance.getEntriesByType('resource').some(x=>x.name.includes('manuscript-hwpx'))")
-    first = desk.locator('[data-id="1"] textarea').input_value()
-    assert 'PDF 1쪽' in first and '검증 메모' not in first, first
-    title = desk.locator('[data-ms=title]')
-    title.fill("각주와 출처 <검증>")
-    body.fill("## 검토\n본문 & 비교〔주1〕")
-    body.press("Control+End")
-    desk.locator('[data-do=note]').click()
-    desk.locator('[data-id="2"] textarea').fill("두 번째 주석 & 의견")
-    desk.locator('[data-ms=format]').select_option("court")
-    desk.locator('[data-do=save]').click()
-    expect(desk.locator('[data-ms=status]')).to_contain_text("저장됨")
-    page.reload()
-    expect(body).to_have_value("## 검토\n본문 & 비교〔주1〕〔주2〕")
-    expect(title).to_have_value("각주와 출처 <검증>")
-    expect(desk.locator('[data-ms=format]')).to_have_value("court")
-    desk.locator('[data-do=preview]').click()
-    expect(desk.locator('.ms-preview sup')).to_have_count(2)
-    expect(desk.locator('.ms-preview')).to_contain_text("두 번째 주석 & 의견")
-    page.context.grant_permissions(["clipboard-read","clipboard-write"], origin=ORIGIN)
-    desk.locator('[data-do=copy]').click()
-    page.wait_for_function("""async () => {
-      const [item]=await navigator.clipboard.read();
-      return item?.types.includes('text/html') && (await navigator.clipboard.readText()).includes('[2]');
-    }""")
-    clip = page.evaluate("""async () => {
-      const [item]=await navigator.clipboard.read();
-      const read=async type=>(await item.getType(type)).text();
-      return {html:await read('text/html'),plain:await read('text/plain')};
-    }""")
-    assert "두 번째 주석 & 의견" in clip['plain'] and '[2]' in clip['plain']
-    assert '신명조' in clip['html'] and '11pt' in clip['html'] and '8pt' in clip['html']
-    assert '<sup>' in clip['html'] and '〔주' not in clip['html']
-    with page.expect_download() as event:
-        desk.locator('[data-do=download]').click()
-    with ZipFile(event.value.path()) as z:
-        assert z.testzip() is None and z.namelist()[0] == "mimetype"
-        for name in z.namelist():
-            if name.endswith((".xml", ".hpf")):
-                ET.fromstring(z.read(name))
-        root = ET.fromstring(z.read('Contents/section0.xml'))
-        notes = root.findall('.//{*}footNote')
-        assert len(notes) == 2 and first in ''.join(notes[0].itertext())
-        assert "두 번째 주석 & 의견" in ''.join(notes[1].itertext())
-        assert len(root.findall('.//{*}autoNum')) == 2
-    desk.locator('[data-do=preview]').click()
-    if room == "1502":
-        with page.context.expect_page() as opened:
-            desk.locator('[data-do=log]').click()
-        log = opened.value
-        log.set_default_timeout(6000)
-        log.locator("#pw").fill("fixture")
-        log.locator("#pw").press("Enter")
-        expect(log.locator("#f-title")).to_have_value("각주와 출처 <검증>")
-        expect(log.locator("#f-priv")).to_be_checked()
-        assert "#" not in log.url
-        log.locator("#f-prev").click()
-        expect(log.locator("#f-view sup .ref-jump")).to_have_count(2)
-        origin = log.locator("#f-view sup .ref-jump").last
-        origin.click()
-        expect(log.locator("#f-view .reference").last).to_be_focused()
-        log.locator("#f-view .reference .ref-jump").last.click()
-        expect(origin).to_be_focused()
-        log.close()
-    # Check validated custom formatting, then return to the same named preset.
-    desk.locator('[data-do=settings]').click()
-    desk.locator('[data-font=body]').fill("10.5")
-    desk.locator('[data-font=body]').press("Tab")
-    expect(desk.locator('[data-ms=format]')).to_have_value("custom")
-    page.once("dialog", lambda dialog: dialog.accept("시험용 원고"))
-    desk.locator('[data-do=saveStyle]').click()
-    expect(desk.locator('[data-ms=format] option:checked')).to_have_text("시험용 원고")
-    desk.locator('[data-ms=format]').select_option('court')
-    desk.locator('[data-do=save]').click()
-    expect(desk.locator('[data-ms=status]')).to_contain_text("저장됨")
-    # Simulate a stale tab and ensure it cannot replace the latest draft.
-    draft_count = editor.evaluate("""async () => {
-      const store=await import('./store.js'), room=SHELF_CONFIG.room;
-      const [row]=await store.manuscriptList(room);
-      const draft=await store.readManuscript(room,row.id);
-      await store.saveManuscript(room,{...draft,title:'다른 탭'});
-      return (await store.manuscriptList(room)).length;
-    }""")
-    assert draft_count == 1
-    title.fill("수정")
-    desk.locator('[data-do=save]').click()
-    expect(title).to_have_value("수정 (사본)")
-    expect(desk.locator('[data-ms=list] option')).to_have_count(2)
-    page.evaluate("document.querySelector('.views [data-view=memos]').click()")
-    expect(page.locator(".mn-results")).to_contain_text("검증 메모")
-    print(f"{room} local drafting, copy on conflict, citation order and native HWPX notes passed")
-
-
 def exercise_evidence(page, editor, room):
-    def navigate(view):
-        page.evaluate("(name)=>document.querySelector('.views [data-view='+name+']').click()",view)
-
     def fits(dialog):
         return dialog.evaluate("d=>d.scrollWidth<=d.clientWidth+1 && d.getBoundingClientRect().right<=innerWidth")
 
@@ -249,6 +143,13 @@ def exercise_evidence(page, editor, room):
     page.locator('[data-mn=evidence]').click()
     expect(dialog.locator("article")).to_have_count(1)
     assert not dialog.locator("script").count()
+    page.evaluate("""() => {
+      Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.copied=text}}});
+    }""")
+    action("copy").click()
+    expect(dialog.locator(".ev-status")).to_contain_text("복사했습니다")
+    assert page.evaluate("window.copied") == dialog.locator('article > p').inner_text()
+    assert "비공개" not in page.evaluate("window.copied")
     action("edit").click()
     expect(field("memo")).to_have_value("비공개 검토 <script>")
     field("stage").select_option("1")
@@ -295,9 +196,7 @@ def exercise_evidence(page, editor, room):
       return [conflicts,(await store.evidenceRows(peer)).length];
     }""")
     assert checks==[2,0], checks
-    navigate("manuscript")
-    tool=page.locator('[data-do="evidence"]')
-    tool.click()
+    page.locator('[data-mn=evidence]').click()
     field("issue").select_option("행정 조사")
     field("query").fill("행정조사 비공개")
     expect(dialog.locator("article")).to_have_count(1)
@@ -306,24 +205,30 @@ def exercise_evidence(page, editor, room):
     field("stage").select_option("1")
     expect(dialog.locator("article")).to_have_count(1)
     assert fits(dialog)
-    field("type").select_option("법률 검토서")
-    action("create").click()
-    expect(dialog).to_have_count(0)
-    expect(page.locator('[data-ms="title"]')).to_have_value("행정 조사 · 법률 검토서")
-    expect(page.locator('[data-ms="list"] option')).to_have_count(3)
-    expect(page.locator('.ms-note textarea')).to_contain_text("PDF 1쪽")
-    body=page.locator('[data-ms="body"]').input_value()
-    assert "사실관계" in body and "〔주1〕" in body and "비공개 검토" not in body
-    tool.click()
-    action("insert").click()
-    expect(page.locator(".ms-note")).to_have_count(2)
-    page.locator('[data-do="save"]').click()
-    expect(page.locator('[data-ms="status"]')).to_contain_text("저장됨")
-    page.reload()
-    expect(page.locator(".ms-note")).to_have_count(2)
-    navigate("memos")
+    expect(dialog.locator('[data-ev=create],[data-ev=insert]')).to_have_count(0)
+    action("close").click()
     expect(page.locator('.mn-results')).to_contain_text("검증 메모")
-    print(f"{room} evidence capture, deduplication, concurrent review, undo, encrypted restore, isolation and private draft passed")
+    print(f"{room} evidence capture, deduplication, concurrent review, undo, encrypted restore, isolation and filters passed")
+
+
+def exercise_log(page):
+    page.goto(ORIGIN + "/log/?q=행정조사")
+    link=page.locator(".feed a[data-id=aaaaabbbbb]")
+    expect(link).to_have_count(1)
+    expect(page.locator(".feed a[data-id=bbbbbccccc]")).to_have_count(0)
+    link.click()
+    expect(page.locator(".a-body p")).to_have_count(100)
+    page.evaluate("scrollTo(0,document.body.scrollHeight * .4)")
+    page.wait_for_function("sessionStorage.getItem('log:spot:aaaaabbbbb')")
+    position=page.evaluate("scrollY")
+    page.go_back()
+    expect(link).to_be_visible()
+    link.click()
+    page.locator(".read-spot").click()
+    page.wait_for_function("y=>Math.abs(scrollY-y)<4",arg=position)
+    assert "검증 문단" not in page.evaluate("sessionStorage.getItem('log:spot:aaaaabbbbb')")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    print("Log search, back navigation and resume passed")
 
 
 def exercise(browser, room, width):
@@ -340,6 +245,8 @@ def exercise(browser, room, width):
         url = urlsplit(req.url)
         if url.netloc != "localhost":
             return r.abort()
+        if url.path == "/1502/config.js" and room != "1502":
+            return r.fulfill(body="",content_type="text/javascript")
         if url.path in {"/log/", "/log/log.js", "/log/log.css", "/log/references.js"}:
             file = ROOT / url.path[1:]
             if file.is_dir():
@@ -350,7 +257,11 @@ def exercise(browser, room, width):
             return r.fulfill(json={"token":"fixture","ttl":600000})
         if url.path.startswith("/api/log"):
             assert req.method == "GET", "draft unexpectedly sent to Log"
-            return r.fulfill(json={"posts":[]})
+            post=dict(id="aaaaabbbbb",title="행정 조사 절차",date="2026-01-01",cat="연구노트",excerpt="검증용")
+            if url.path == "/api/log/p/aaaaabbbbb":
+                body="\n\n".join(f"검증 문단 {i}. 법령과 판례의 적용 범위." for i in range(100))
+                return r.fulfill(json={"post":dict(post,body=body)})
+            return r.fulfill(json={"posts":[post,dict(post,id="bbbbbccccc",title="선거관리")]})
         if url.path == "/api/memos":
             if url.query == "check=1":
                 return r.fulfill(json={**remote, "ready": True, "documents": []})
@@ -411,10 +322,15 @@ def exercise(browser, room, width):
           window.remove=()=>store.changeReadingMemo(key,'n',null,'v1');
           window.control=()=>store.get('kv',store.notebookKey(room));
         }""", FILE)
+        page.goto(base + "#manuscript")
+        page.wait_for_function("location.hash==='' && history.state?.nav?.kind==='home'")
         page.goto(base + "#memos")
+        page.reload()
         expect(page.locator(".mn-results")).to_contain_text("검증 메모 <script>")
         assert page.locator(".mn-results script").count() == 0
-        exercise_manuscript(page, editor, room)
+        expect(page.locator('[data-view=manuscript],[data-mn-cite],.ms-view')).to_have_count(0)
+        assert page.evaluate("""performance.getEntriesByType('resource').filter(
+          r=>new URL(r.name).pathname.endsWith('/store.js')).length""")==1
         exercise_evidence(page, editor, room)
         sync = page.locator('[data-mn="sync"]')
         expect(sync).to_be_visible()
@@ -441,6 +357,27 @@ def exercise(browser, room, width):
         page.locator(".sheet .ok").click()
         expect(sync).to_have_text("동기화 켜기")
         assert editor.evaluate("control()")["enabled"] is False
+        # Loading more notes must not collapse an open quote, or copy a stale search.
+        editor.evaluate("""async file => {
+          const store=await import('./store.js'), room=SHELF_CONFIG.room;
+          const sample=Array.from({length:45},(_,i)=>({id:String(i),rev:'v',p:i,end:i,y:.5,
+            quote:'선택 원문',category:'생각',topics:[],body:'행정조사 '+i,created:1,updated:i+1}));
+          await store.put('kv',store.readingMemoKey(room,file),sample);
+        }""", FILE)
+        page.locator('[data-mn=refresh]').click()
+        expect(page.locator(".mn-card")).to_have_count(40)
+        page.locator('.mn-quote summary').first.click()
+        page.locator('[data-mn=more]').click()
+        expect(page.locator(".mn-card")).to_have_count(45)
+        expect(page.locator(".mn-quote[open]")).to_have_count(1)
+        page.evaluate("""() => {
+          Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copied=text}}});
+          const input=document.querySelector('.mn-search input');
+          input.value='행정 조사 44';
+          input.dispatchEvent(new Event('input'));
+          document.querySelector('[data-mn=export]').click();
+        }""")
+        assert "행정조사 44" in page.evaluate("window.copied") and "행정조사 43" not in page.evaluate("window.copied")
         page.close()
         exercise_reader(editor, base)
         editor.set_viewport_size({"width": width, "height": 820})
@@ -449,6 +386,7 @@ def exercise(browser, room, width):
         stats = editor.evaluate(stress, {"rounds": 2, "jumps": 8})
         assert len(stats) == 2 and all(s["afterClose"] == 0 for s in stats)
         print(f"{room} ({width}px) 360-page PDF runs {stats}")
+        exercise_log(editor)
         assert not errors, errors
         print(f"{room} ({width}px) rollback, corrupt data, consent, concurrent deletion, lost response, reload, opt-out and PDF gestures passed")
     finally:
@@ -458,6 +396,7 @@ def exercise(browser, room, width):
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("QA requires Python assertions")
+    subprocess.run(["python3", "_src/sync-research.py"], cwd=ROOT, check=True)
     tests = sorted((ROOT / "_src").glob("test-*.mjs"))
     tests.append(ROOT / "_src/site/shelf-server/test-notebook.mjs")
     subprocess.run(["node", "--test", *tests], cwd=ROOT, check=True)

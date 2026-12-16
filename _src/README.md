@@ -62,7 +62,15 @@ sh /tmp/yohan-work/sg/serve.sh
 문항을 고치거나 더하면 `tools/psat/`의 검증을 모두 통과시킨 뒤 배포합니다. 예를 들어 `node /tmp/yohan-work/psat/bankcheck.js`, `python3 /tmp/yohan-work/psat/verify-new.py`가 있습니다.
 화면 테스트는 `node /tmp/yohan-work/sg/flow.js mobile`처럼 실행합니다.
 
-## 연구실 책장 (`shelf/`, 0128.kr/shelf/)
+## 연구실 두 곳의 공통 코드 수정
+
+공통 메모 화면은 `site/shelf/app.js`에서 수정합니다. 저장소, 근거함, 앱 스타일, 오프라인 캐시도 `site/shelf/`가 기준입니다. 아래 명령은 저장소 최상위 폴더에서 실행합니다.
+
+1. `python3 _src/sync-research.py`로 원본과 배포본 간 차이를 먼저 확인합니다. 이미 차이가 있으면 두 연구실에 따로 반영된 변경을 먼저 검토합니다.
+2. 원본을 수정한 뒤 `python3 _src/sync-research.py --write`로 두 연구실에 반영합니다. 이 명령은 기존 방별 논문 검색과 PDF 리더 버전을 유지하며 메모 화면, 공통 파일, 주소별 버전과 오프라인 목록을 갱신합니다. 전체 사이트를 다시 생성할 때 쓰는 명령과 범위가 다릅니다.
+3. `git diff --check`와 `python3 _src/qa-research.py`로 검사합니다. 배포 직전 기준 커밋이 바뀌었다면 새 변경과 통합하고 검사를 다시 실행합니다. 두 연구실과 로그의 저장 데이터는 테스트에 사용하지 않습니다.
+
+## 연구실 책장 (`shelf/`, 0128.kr/1502/ 및 0128.kr/0608/)
 
 논문·책 PDF를 올려 두고 어느 기기에서나 읽고 밑줄·형광펜을 긋는 개인 책장입니다.
 

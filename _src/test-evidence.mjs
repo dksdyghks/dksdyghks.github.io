@@ -14,8 +14,7 @@ function handler(js,name,env) {
 for (const room of ['site/shelf','../1502','../0608']) {
   const path=f=>new URL(room+'/'+f,import.meta.url);
   const js=readFileSync(path('app.js'),'utf8');
-  const {entry,outline,indexRows,matchRows,sourceURL}=await import(path('evidence.js'));
-  const {compose,plain}=await import(path('manuscript-model.js'));
+  const {entry,indexRows,matchRows,sourceURL}=await import(path('evidence.js'));
   const {seal,unseal}=await import(path('evidence-backup.js'));
   const review={...entry({kind:'판결',title:'검토 판결',cite:'시험 법원 2026가1'},' 행정  조사 '),
     stage:1,at:10,rev:'private-token',memo:'내부 검토 전용'};
@@ -34,19 +33,6 @@ for (const room of ['site/shelf','../1502','../0608']) {
     assert.equal(sourceURL('https://www.law.go.kr.example.org/a'),'');
     assert.equal(sourceURL('https://user@www.law.go.kr/a'),'');
     assert.ok(sourceURL('https://www.law.go.kr/법령/헌법'));
-  });
-
-  test(room+' all four outlines contain only confirmed citations for one issue',()=>{
-    for (const type of ['논문 개요','법률 검토서','사례형 답안','입법 검토보고서']) {
-      const template=outline(type,review.issue,rows);
-      const doc=compose({...template,style:{}});
-      assert.equal(doc.issue,'');
-      assert.deepEqual(doc.notes.map(n=>n.text),[review.cite]);
-      assert.equal(template.next,2);
-      assert.doesNotMatch(plain(doc),/내부 검토 전용|미확인|다른 자료|재검토 대상|private-token/);
-    }
-    assert.throws(()=>outline('법률 검토서','',rows));
-    assert.throws(()=>outline('법률 검토서',review.issue,rows.slice(1)));
   });
 
   test(room+' a large notebook keeps the latest results first and finds the oldest entry',()=>{
@@ -106,5 +92,27 @@ for (const room of ['site/shelf','../1502','../0608']) {
     await assert.rejects(unseal(room,new Blob([bytes]),password));
     await assert.rejects(seal(room,[review,review],password));
     await assert.rejects(seal(room,[{...review,stage:7}],password));
+  });
+}
+
+for (const room of ['site/shelf','../1502','../0608']) {
+  const {memoSearch}=await import('./'+room+'/store.js');
+  test(room+' memo snapshot indexes text on demand and preserves ties across sorts',()=>{
+    let reads=0;
+    const row=(title,topic,body)=>({title,note:{
+      updated:1,p:1,y:0,topics:[topic],category:'핵심',quote:'영장 주의',
+      get body(){reads++;return body;}
+    }});
+    const a=row('하','법학','행정 조사'), b=row('가','헌법','헌법 제12조');
+    const items=[a,b], search=memoSearch(items);
+    assert.deepEqual(search({sort:'paper'}),[b,a]);
+    assert.deepEqual(search({topic:'헌법'}),[b]);
+    assert.equal(reads,0);
+    assert.deepEqual(search({query:'행정조사 영장주의'}),[a]);
+    assert.deepEqual(search({query:'제１２조',category:'핵심'}),[b]);
+    assert.deepEqual(search({query:'영장주의'}),[a,b]);
+    assert.equal(reads,2);
+    assert.deepEqual(items,[a,b]);
+    assert.deepEqual(memoSearch([b])({query:'행정'}),[]);
   });
 }

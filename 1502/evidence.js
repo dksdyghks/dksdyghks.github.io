@@ -1,17 +1,11 @@
 // Local source notebook. Import on demand, with no requests for a linked document.
-import { escape, marker } from './manuscript-model.js?v=617055b587';
-
+const escape = value => String(value ?? '').replace(/[&<>"']/g,
+  c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
 const stages = ['미검토','확인 완료','재검토'];
-const outlines = {
-  '논문 개요':['문제 제기','선행연구와 쟁점','검토','결론'],
-  '법률 검토서':['검토 사항','사실관계','관련 법령과 판례','사안의 적용','의견'],
-  '사례형 답안':['쟁점','법리','사안의 포섭','결론'],
-  '입법 검토보고서':['제안 배경','현행 제도','주요 쟁점','대안과 영향','검토 의견']
-};
 const clean = text => String(text ?? '').normalize('NFC').replace(/\s+/g,' ').trim();
 const norm = text => clean(text).replace(/\s/g,'').toLowerCase();
 const option = (value,label=value) => '<option value="'+escape(value)+'">'+escape(label)+'</option>';
-const privateNotice = '이 브라우저에만 저장되며 로그아웃하면 삭제됩니다. 개인 메모는 인용에 포함되지 않습니다.';
+const privateNotice = '이 브라우저에만 저장되며 로그아웃하면 삭제됩니다.';
 const origins = new Set(['www.law.go.kr','likms.assembly.go.kr','www.kci.go.kr','doi.org','scienceon.kisti.re.kr']);
 
 export function sourceURL(value) {
@@ -44,24 +38,6 @@ export function matchRows(index,issue,stage,query) {
     && (stage==='' || String(row.stage)===stage) && terms.every(term=>hay.includes(term))).map(x=>x.row);
 }
 
-// Do not propagate the private review note, PDF id or a tracking URL.
-export function outline(type,issue,rows) {
-  if (!Object.hasOwn(outlines,type) || !issue) throw new Error('원고로 만들 쟁점을 선택하세요.');
-  const sources = rows.filter(x=>x.issue===issue && x.stage===1);
-  if (!sources.length) throw new Error('먼저 출처를 검토하고 확인 완료로 표시하세요.');
-  const title=issue+' · '+type;
-  const notes={};
-  const lines=outlines[type].map(label=>'## '+label+'\n\n');
-  lines.push('## 검토 근거');
-  for (const [i,row] of sources.entries()) {
-    const n=i+1;
-    notes[n]=row.cite;
-    const title=clean(row.title).replace(/〔주\d+〕/g,'').slice(0,120);
-    lines.push(n+'. '+title+marker(n));
-  }
-  return {title,body:lines.join('\n'),notes,next:sources.length+1};
-}
-
 let lastIssue='';
 function link(row) {
   const url=sourceURL(row.url);
@@ -71,7 +47,7 @@ function link(row) {
   return '<a href="'+escape(url)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>';
 }
 
-export async function openEvidence({room,store,toast,live,source,desk,openPDF}) {
+export async function openEvidence({room,store,toast,live,source,openPDF}) {
   if (!live() || document.querySelector('.ev-dialog')) return;
   const dialog=document.createElement('dialog');
   dialog.className='ev-dialog';
@@ -110,6 +86,7 @@ export async function openEvidence({room,store,toast,live,source,desk,openPDF}) 
     editing=true;
     dirty=false;
     clearTimeout(timer);
+    dialog.setAttribute('aria-label',row.rev?'근거 검토':'근거 담기');
     dialog.innerHTML=header(row.rev?'근거 검토':'근거 담기')+
       `<form><div class="ev-original"><strong>${escape(row.kind)}</strong>
         <p>${escape(row.cite)}</p>${link(row)}</div>
@@ -133,7 +110,7 @@ export async function openEvidence({room,store,toast,live,source,desk,openPDF}) 
         dirty=false;
         if (!row.rev) {
           close();
-          toast('‘'+saved.issue+'’에 담았습니다. 메모와 원고의 근거함에서 볼 수 있습니다.',4000);
+          toast('‘'+saved.issue+'’에 담았습니다. 연구 메모의 근거함에서 볼 수 있습니다.',4000);
         } else {
           index=[...indexRows([saved]),...index.filter(x=>x.row!==row)];
           list();
@@ -148,8 +125,9 @@ export async function openEvidence({room,store,toast,live,source,desk,openPDF}) 
   function backup(restore=false) {
     editing=true;
     clearTimeout(timer);
+    dialog.setAttribute('aria-label','근거함 백업·복원');
     dialog.innerHTML=header('근거함 백업·복원')+`
-      <form><small>근거함 전체와 개인 메모만 포함합니다. 원고와 PDF 파일은 제외됩니다. 암호를 잊으면 복원할 수 없습니다.</small>
+      <form><small>근거함 전체와 개인 메모만 포함합니다. PDF 파일은 제외됩니다. 암호를 잊으면 복원할 수 없습니다.</small>
       ${restore?'<label>백업 파일<input type="file" name="backup" accept=".evault" required></label>':''}
       <label>백업 암호<input type="password" name="secret" required autocomplete="new-password" maxlength="200"
         placeholder="${restore?'백업할 때 정한 암호':'로그인 번호와 다른 긴 암호를 권장합니다'}"></label>
@@ -200,13 +178,13 @@ export async function openEvidence({room,store,toast,live,source,desk,openPDF}) 
     dirty=false;
     const topics=[...new Set(index.map(x=>x.row.issue))];
     if (!topics.includes(issue)) issue='';
+    dialog.setAttribute('aria-label','근거함');
     dialog.innerHTML=header('근거함','<button type="button" data-ev="backup">백업·복원</button>')+
       `<div class="ev-filter"><select name="issue" aria-label="쟁점 선택">${option('','전체 쟁점')+topics.map(x=>option(x)).join('')}</select>
       <select name="stage" aria-label="검토 상태">${option('','전체 상태')+stages.map((s,i)=>option(i,s)).join('')}</select>
       <input type="search" name="query" aria-label="근거 검색" placeholder="판례번호·조문·논문·개인 메모 검색" autocomplete="off"></div>
       <div class="ev-summary"><span role="status"></span><button type="button" data-ev="undo" hidden>삭제 취소</button></div>
       ${message}<div class="ev-results"></div>
-      ${desk?'<div class="ev-start"><select name="type" aria-label="새 원고 유형">'+Object.keys(outlines).map(t=>option(t)).join('')+'</select><button class="ev-primary" type="button" data-ev="create">새 원고 만들기</button><small></small></div>':''}
       <small>${privateNotice}</small>`;
     field('query').value=query;
     field('issue').value=issue;
@@ -215,6 +193,7 @@ export async function openEvidence({room,store,toast,live,source,desk,openPDF}) 
     filter();
   }
   function filter() {
+    clearTimeout(timer);
     if (editing) return;
     issue=field('issue').value;
     stage=field('stage').value;
@@ -224,36 +203,34 @@ export async function openEvidence({room,store,toast,live,source,desk,openPDF}) 
     render();
   }
   function render() {
-    const ready=found.filter(x=>x.stage===1).length;
+    let ready=0;
+    for (const row of found) if (row.stage===1) ready++;
     $('.ev-summary span').textContent=found.length+'건 중 '+ready+'건 확인 완료';
-    if (desk) {
-      $('[data-ev=create]').disabled=!issue || !ready;
-      $('.ev-start small').textContent=!issue?'쟁점을 선택하면 확인한 근거로 새 원고를 만들 수 있습니다.':
-        ready?'현재 결과 중 확인한 '+ready+'건만 각주로 넣습니다. 기존 원고는 유지됩니다.':'자료의 검토 상태를 확인 완료로 바꾸면 각주로 넣을 수 있습니다.';
-    }
-    $('.ev-results').innerHTML=found.slice(0,limit).map((row,i)=>`
-      <article data-row="${i}"><div class="ev-meta"><b>${escape(row.kind)}</b>
+    $('.ev-results').replaceChildren();
+    appendRows(0);
+  }
+  function appendRows(start) {
+    const results=$('.ev-results');
+    results.querySelector('[data-ev=more]')?.remove();
+    const html=found.slice(start,limit).map((row,i)=>`
+      <article data-row="${start+i}"><div class="ev-meta"><b>${escape(row.kind)}</b>
         <span>${escape(row.issue)}</span><em data-stage="${row.stage}">${stages[row.stage]}</em></div>
         <p>${escape(row.cite)}</p>${row.memo?'<details><summary>개인 메모</summary><p>'+escape(row.memo)+'</p></details>':''}
         <div class="ev-actions">${link(row)}
           <button type="button" data-ev="remove">삭제</button>
+          <button type="button" data-ev="copy">출처 복사</button>
           <button type="button" data-ev="edit">검토</button>
-          ${desk && row.stage===1?'<button type="button" data-ev="insert" class="ev-primary">각주 삽입</button>':''}
         </div></article>`).join('') || '<p class="ev-empty">'+(index.length?'조건에 맞는 자료가 없습니다.':'판례·조문·논문·의안이나 연구 메모에서 ‘근거 담기’를 누르세요. 쟁점별로 모아 검토할 수 있습니다.')+'</p>';
-    if (found.length>limit) $('.ev-results').insertAdjacentHTML('beforeend','<button type="button" data-ev="more">더 보기</button>');
+    results.insertAdjacentHTML('beforeend',html);
+    if (found.length>limit) results.insertAdjacentHTML('beforeend','<button type="button" data-ev="more">더 보기</button>');
   }
   dialog.onchange=e=>{ if (!editing && ['issue','stage'].includes(e.target.name)) filter(); };
-  dialog.oninput=e=>{
+  dialog.oncompositionend=dialog.oninput=e=>{
     if (e.target.name!=='query') return;
     clearTimeout(timer);
+    if (e.isComposing) return;
     timer=setTimeout(filter,120);
   };
-  async function current(rows) {
-    const snapshot=rows.length===1?[await store.evidenceByKey(room,rows[0])]:await store.evidenceRows(room);
-    const latest=new Set(snapshot.filter(r=>r?.stage===1).map(r=>r.rev));
-    if (!rows.every(r=>latest.has(r.rev))) throw new Error('검토 상태가 바뀌었습니다. 근거함을 다시 열어 주세요.');
-    return live() && dialog.open;
-  }
   dialog.onclick=e=>{
     const b=e.target.closest('[data-ev]');
     if (!b || busy) return;
@@ -264,8 +241,15 @@ export async function openEvidence({room,store,toast,live,source,desk,openPDF}) 
     if (editing) return;
     const row=found[Number(b.closest('article')?.dataset.row)];
     run(async()=>{
+      if (action==='copy') {
+        try {
+          await navigator.clipboard.writeText(row.cite);
+          status('출처를 복사했습니다. 개인 메모는 제외했습니다.');
+        } catch { status('복사하지 못했습니다. 출처를 직접 선택해 복사해 주세요.',true); }
+        return;
+      }
       if (action==='edit') return editor(row,[]);
-      if (action==='more') { const first=limit; limit+=24;render(); $('[data-row="'+first+'"] [data-ev=edit]')?.focus();return; }
+      if (action==='more') { const first=limit; limit+=24;appendRows(first); $('[data-row="'+first+'"] [data-ev=edit]')?.focus();return; }
       if (action==='pdf') {close();openPDF(row);return;}
       if (action==='remove') {
         await store.changeEvidence(room,row,true);
@@ -282,16 +266,6 @@ export async function openEvidence({room,store,toast,live,source,desk,openPDF}) 
         list();
         status('근거를 복원했습니다.');
       }
-      if (action==='insert' && await current([row])) {close();desk.insert(row.cite);}
-      if (action==='create') {
-        clearTimeout(timer);
-        filter();
-        const refs=found.filter(x=>x.stage===1);
-        if (!await current(refs)) return;
-        const draft=outline(field('type').value,issue,refs);
-        await desk.create(draft);
-        close();
-      }
     });
   };
   try {
@@ -305,6 +279,7 @@ export async function openEvidence({room,store,toast,live,source,desk,openPDF}) 
     }
   } catch(e) {
     editing=false;
+    dialog.setAttribute('aria-label','근거함');
     dialog.innerHTML=header('근거함')+'<p role="alert">자료를 열 수 없습니다. 브라우저 저장 공간을 확인해 주세요.</p>';
   }
 }

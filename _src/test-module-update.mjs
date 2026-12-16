@@ -85,10 +85,17 @@ for(const room of ['1502','0608']){
     await assert.rejects(installing.install(),/page of another module version/);
     assert.ok(!installing.self.ready);
   });
-  test(room+' fetches writing modules once but keeps both offline URLs intact',async()=>{
+  test(room+' fetches storage and evidence once per module and retains offline aliases',async()=>{
     const installing=worker(init(),false);
     await installing.install();await installing.activate();installing.offline();
-    for(const name of ['manuscript','manuscript-model','manuscript-hwpx','evidence','evidence-backup']){
+    assert.ok(!installing.requests.some(u=>u.includes('/manuscript')));
+    assert.ok(!imports(current).some(u=>u.includes('/manuscript')));
+    const map=JSON.parse(current.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports;
+    const storage=Object.entries(map).filter(([key])=>key.startsWith('./store.js?'));
+    assert.ok(storage.length>=3);
+    assert.equal(new Set(storage.map(([,target])=>target)).size,1);
+    for(const [key] of storage) assert.equal(await bodyHash(installing.open(new URL(key,root).href)),hash(read(room+'/store.js')));
+    for(const name of ['store','evidence','evidence-backup']){
       const file=name+'.js';
       const exact=imports(current).find(u=>u.startsWith(root+file+'?v='));
       const alias=root+file+'?v='+shared;

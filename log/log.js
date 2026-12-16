@@ -358,9 +358,15 @@ const block = blocks[lo - 1].getBoundingClientRect();
 return{index:lo - 1,count:blocks.length,anchor:spotKey(blocks[lo-1]),offset:(top - block.top)/ Math.max(1,block.height)};
 }
 let reading = null,spotTimer = 0,scrollFrame = 0;
-function setupReading(post){
+function stopReading(){
+clearTimeout(spotTimer);
+cancelAnimationFrame(scrollFrame);
+scrollFrame = 0;
 reading?.release?.();
 reading = null;
+}
+function setupReading(post){
+stopReading();
 if(post.private)return;
 const key = 'log:spot:' + post.id;
 let saved = null;
@@ -401,61 +407,60 @@ align();
 };
 app.querySelector('.a-head').appendChild(resume);
 }
-// Public articles only. Never persist text, or the identifier of a private link.
-function readerPlace(link) {
-  if (!reading || reading.id !== shownId || !reading.body.isConnected || vw || history.state?.viewer) return null;
-  if (link?.matches?.('.readon a[data-go]') && innerHeight > 0) {
-    const rect = link.getBoundingClientRect();
-    const id = link.dataset.id;
-    if (rect.top >= bar.offsetHeight && rect.top < innerHeight &&
-        posts.some(p => p.id === id && !p.private)) {
-      return {post:shownId, kind:link.classList.contains('pn-a') ? 'pn-a' : 'ml-a', id, ratio:rect.top / innerHeight};
-    }
-  }
-  const body = reading.body, rect = body.getBoundingClientRect(), line = bar.offsetHeight + 12;
-  if (rect.top > line || rect.bottom <= line) return null;
-  const point = spotAt(body, line);
-  if (point.anchor == null || point.offset < 0 || point.offset > 1) return null;
-  const before = body.children[point.index - 1], after = body.children[point.index + 1];
-  return {post:shownId, ...point, before:before && spotKey(before), after:after && spotKey(after)};
+function readerPlace(link){
+if(!reading || reading.id !== shownId || !reading.body.isConnected || vw || history.state?.viewer)return null;
+if(link?.matches?.('.readon a[data-go]')&& innerHeight > 0){
+const rect = link.getBoundingClientRect();
+const id = link.dataset.id;
+if(rect.top >= bar.offsetHeight && rect.top < innerHeight &&
+posts.some(p => p.id === id && !p.private)){
+return{post:shownId,kind:link.classList.contains('pn-a')? 'pn-a' : 'ml-a',id,ratio:rect.top / innerHeight};
 }
-function readerParagraph(body, saved) {
-  if (saved.anchor == null) return null;
-  const blocks = body.children;
-  let match = null, score = -1;
-  for (let i=0; i<blocks.length; i++) {
-    if (spotKey(blocks[i]) !== saved.anchor) continue;
-    let rank = 0;
-    if (saved.before != null && blocks[i-1] && spotKey(blocks[i-1]) === saved.before) rank++;
-    if (saved.after != null && blocks[i+1] && spotKey(blocks[i+1]) === saved.after) rank++;
-    if (rank > score) { match = blocks[i]; score = rank; }
-    else if (rank === score) match = null;  // ambiguous, keep the original scroll position
-  }
-  return match;
 }
-function restoreReader(place, y) {
-  if (place && place.post === shownId && reading && reading.id === shownId &&
-      reading.body.isConnected && !vw && !history.state?.viewer) {
-    if (place.kind && Number.isFinite(place.ratio)) {
-      const link = [...app.querySelectorAll('.readon a[data-go]')].find(a =>
-        a.dataset.id === place.id && a.classList.contains(place.kind));
-      if (link) {
-        const rect = link.getBoundingClientRect();
-        const target = Math.max(bar.offsetHeight + 4, Math.min(innerHeight - rect.height - 4, place.ratio * innerHeight));
-        window.scrollTo(0, window.scrollY + rect.top - target);
-        link.focus({preventScroll:true});
-        return;
-      }
-    } else if (Number.isFinite(place.offset)) {
-      const block = readerParagraph(reading.body, place);
-      if (block) {
-        const rect = block.getBoundingClientRect();
-        window.scrollTo(0, window.scrollY + rect.top + rect.height * place.offset - bar.offsetHeight - 12);
-        return;
-      }
-    }
-  }
-  window.scrollTo(0, y);
+const body = reading.body,rect = body.getBoundingClientRect(),line = bar.offsetHeight + 12;
+if(rect.top > line || rect.bottom <= line)return null;
+const point = spotAt(body,line);
+if(point.anchor == null || point.offset < 0 || point.offset > 1)return null;
+const before = body.children[point.index - 1],after = body.children[point.index + 1];
+return{post:shownId,...point,before:before && spotKey(before),after:after && spotKey(after)};
+}
+function readerParagraph(body,saved){
+if(saved.anchor == null)return null;
+const blocks = body.children;
+let match = null,score = -1;
+for(let i=0;i<blocks.length;i++){
+if(spotKey(blocks[i])!== saved.anchor)continue;
+let rank = 0;
+if(saved.before != null && blocks[i-1]&& spotKey(blocks[i-1])=== saved.before)rank++;
+if(saved.after != null && blocks[i+1]&& spotKey(blocks[i+1])=== saved.after)rank++;
+if(rank > score){match = blocks[i];score = rank;}
+else if(rank === score)match = null;
+}
+return match;
+}
+function restoreReader(place,y){
+if(place && place.post === shownId && reading && reading.id === shownId &&
+reading.body.isConnected && !vw && !history.state?.viewer){
+if(place.kind && Number.isFinite(place.ratio)){
+const link =[...app.querySelectorAll('.readon a[data-go]')].find(a =>
+a.dataset.id === place.id && a.classList.contains(place.kind));
+if(link){
+const rect = link.getBoundingClientRect();
+const target = Math.max(bar.offsetHeight + 4,Math.min(innerHeight - rect.height - 4,place.ratio * innerHeight));
+window.scrollTo(0,window.scrollY + rect.top - target);
+link.focus({preventScroll:true});
+return;
+}
+}else if(Number.isFinite(place.offset)){
+const block = readerParagraph(reading.body,place);
+if(block){
+const rect = block.getBoundingClientRect();
+window.scrollTo(0,window.scrollY + rect.top + rect.height * place.offset - bar.offsetHeight - 12);
+return;
+}
+}
+}
+window.scrollTo(0,y);
 }
 function saveSpot(){
 clearTimeout(spotTimer);
@@ -472,20 +477,22 @@ fraction:y / rect.height,...spotAt(reading.body,bar.offsetHeight + 12)
 }
 addEventListener('pagehide',saveSpot);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveSpot();});
+const progressBar = document.getElementById('bar-p');
 function onScroll(){
 if(!bar.classList.contains('post'))return;
 const body = app.querySelector('.a-body'),t = app.querySelector('.a-title');
 const rect = body && body.getBoundingClientRect(),top = bar.offsetHeight;
 const progress = !rect ? 0 : rect.bottom <= innerHeight ? 1 : Math.max(0,(top - rect.top)/ Math.max(1,rect.height + top - innerHeight));
 const collapsed = !!t && t.getBoundingClientRect().bottom < top;
-document.getElementById('bar-p').style.setProperty('--p',Math.min(1,progress));
+const value = String(Math.min(1,progress));
+if(progressBar.style.getPropertyValue('--p')!== value)progressBar.style.setProperty('--p',value);
 bar.classList.toggle('scrolled',collapsed);
 }
 function scheduleProgress(){
 if(!bar.classList.contains('post')|| scrollFrame)return;
 scrollFrame = requestAnimationFrame(()=>{
 scrollFrame = 0;onScroll();
-clearTimeout(spotTimer);spotTimer = setTimeout(saveSpot,250);
+if(reading){clearTimeout(spotTimer);spotTimer = setTimeout(saveSpot,250);}
 });
 }
 addEventListener('scroll',scheduleProgress,{passive: true});
@@ -502,7 +509,7 @@ saveSpot();
 const st = history.state ||{},d = replace ?(st.d || 0): !params().p ? 1 : st.d ? st.d + 1 : 0;
 if(!replace){
 const anchor = cardLink && !params().p ?{id: cardLink.dataset.id,ratio: cardLink.getBoundingClientRect().top / innerHeight}: null;
-history.replaceState({...st,y: window.scrollY,anchor,place:params().p ? readerPlace(cardLink) : null},'');
+history.replaceState({...st,y: window.scrollY,anchor,place: params().p ? readerPlace(cardLink): null},'');
 }
 history[replace ? 'replaceState' : 'pushState']({log: 1,inner: !replace || !!st.inner,d},'',url);
 route();if(!replace)window.scrollTo(0,0);
@@ -532,9 +539,15 @@ last = m.index + m[0].length;
 if(map)for(let i=last;i<lower.length;i++)map.push(i);
 return{value:value+lower.slice(last),map};
 }
+const searchText = new WeakMap();
 function matches(x,terms){
-const hay =[x.title,x.cat,x.excerpt].map(t=>findable(t).value).join(' ');
-return terms.every(w=>hay.includes(w));
+let cached = searchText.get(x);
+if(!cached || cached.title !== x.title || cached.cat !== x.cat || cached.excerpt !== x.excerpt){
+const{title,cat,excerpt}= x;
+cached ={title,cat,excerpt,value:[title,cat,excerpt].map(t=>findable(t).value).join(' ')};
+searchText.set(x,cached);
+}
+return terms.every(w=>cached.value.includes(w));
 }
 function foundText(value,terms){
 if(!terms?.length)return esc(value);
@@ -970,26 +983,25 @@ function copySection(post,id){
 if(post.private || post.id !== shownId || !sectionTarget('#'+id))return;
 return copyAddress('https://0128.kr/log/?p=' + encodeURIComponent(post.id)+ '#' + id);
 }
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const field = document.createElement('textarea');
-    field.value = text;
-    field.readOnly = true;
-    field.style.cssText = 'position:fixed;top:0;opacity:0';
-    document.body.append(field);
-    field.select();
-    try { return document.execCommand('copy'); }
-    catch { return false; }
-    finally { field.remove(); }
-  }
+async function copyText(text){
+try{
+await navigator.clipboard.writeText(text);
+return true;
+}catch{
+const field = document.createElement('textarea');
+field.value = text;
+field.readOnly = true;
+field.style.cssText = 'position:fixed;top:0;opacity:0';
+document.body.append(field);
+field.select();
+try{return document.execCommand('copy');}
+catch{return false;}
+finally{field.remove();}
 }
-async function copyAddress(url) {
-  toast(await copyText(url) ? '링크를 복사했어요' : '링크를 복사하지 못했어요');
 }
-
+async function copyAddress(url){
+toast(await copyText(url)? '링크를 복사했어요' : '링크를 복사하지 못했어요');
+}
 let vw = null;
 function wireViewer(post){
 const imgs =[...app.querySelectorAll('.a-body figure img')];
@@ -1149,7 +1161,7 @@ next.find(link=>link.dataset.id===focused)?.focus({preventScroll:true});
 }
 async function route(){
 stopSection?.();
-reading?.release?.();
+stopReading();
 clearTimeout(qT);
 const back = returning;returning = false;
 const{p}= params();
@@ -1635,19 +1647,18 @@ if(!await askPass('1502호 · 비공개 연구노트')){channel.postMessage('can
 const passage = await new Promise((resolve)=>{
 const t = setTimeout(()=> resolve(null),4500);
 channel.onmessage =({data})=>{
-if(typeof data?.text !== 'string' || typeof data.source !== 'string')return;
+if(typeof data?.text !== 'string' || data.type != null || typeof data.source !== 'string')return;
 clearTimeout(t);resolve(data);
 };
 channel.postMessage('ready');
 });
 if(!passage)return toast('연결이 만료됐어요. 1502호에서 다시 열어 주세요.');
-const manuscript = passage.type === 'manuscript';
-    const body = manuscript ? passage.text : [passage.text.trim(),'— ' + passage.source].join('\n').split(/\r?\n/).map(x => '> ' + x).join('\n')+ '\n\n';
+const body =[passage.text.trim(),'— ' + passage.source].join('\n').split(/\r?\n/).map(x => '> ' + x).join('\n')+ '\n\n';
 const key = match[1];
 document.documentElement.classList.add('own');
 sessionStorage.setItem('log:tools','1');
 sessionStorage.setItem('log:research',key);
-const data ={cat:'연구노트',date:today(),private:true,body,title:manuscript ? String(passage.title || '') : '',saved:Date.now()};
+const data ={cat:'연구노트',date:today(),private:true,body,title:'',saved:Date.now()};
 editor(null,key,data);
 channel.postMessage('received');
 }catch{toast('초안을 열지 못했어요. 연구실에서 다시 시도해 주세요.');}
@@ -2249,7 +2260,7 @@ function previewFormat(){
 previewToc.hidden = true;
 if(view.hidden)return;
 view.dataset.format = postStyle($('f-cat').value);
-    window.dispatchEvent(new CustomEvent('log-preview',{detail:view}));
+window.dispatchEvent(new CustomEvent('log-preview',{detail:view}));
 const headings =[...view.querySelectorAll('h2.b-h')];
 const layout = contentsLayout(view.dataset.format,headings.length);
 if(!layout.show)return;

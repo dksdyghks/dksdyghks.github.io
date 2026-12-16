@@ -268,18 +268,40 @@ export async function importMemoBackup(data,room) {
 }
 // Use the same normalized matching for titles, own notes, quotes, category,
 // and research topics. Category and topic remain independent exact filters.
-export function filterMemoRows(rows,{query='',category='',topic='',sort='recent'}={}) {
-  const tagKey=x=>String(x||'').normalize('NFKC').toLocaleLowerCase('ko').trim().replace(/\s+/g,' ');
-  const norm=x=>tagKey(x).replace(/\s+/g,'');
-  const terms=String(query).trim().split(/\s+/).map(norm).filter(Boolean);
-  const found=rows.filter(r=>{
-    const m=r.note, tags=memoTopics(m.topics||[]);
-    if(category&&m.category!==category || topic&&!tags.some(x=>tagKey(x)===tagKey(topic)))return false;
-    if(!terms.length)return true;
-    const hay=norm([r.title,m.body,m.quote,m.category,tags.join(' ')].join(' '));
-    return terms.every(q=>hay.includes(q));
-  });
-  return found.sort(sort==='paper' ? (a,b)=>a.title.localeCompare(b.title,'ko')||a.note.p-b.note.p||a.note.y-b.note.y : (a,b)=>b.note.updated-a.note.updated||a.note.p-b.note.p);
+const memoTagKey = x => String(x||'').normalize('NFKC').toLocaleLowerCase('ko').trim().replace(/\s+/g,' ');
+const memoSearchKey = x => memoTagKey(x).replace(/\s+/g,'');
+
+// One immutable snapshot per open notebook. Discard the index on refresh,
+// including cross-tab edits. Only index text on the first actual search.
+export function memoSearch(rows) {
+  const entries = rows.map((row,i) => ({row, i, tags:memoTopics(row.note.topics || [])}));
+  let order;
+  return ({query='',category='',topic='',sort='recent'}={}) => {
+    const terms=String(query).trim().split(/\s+/).map(memoSearchKey).filter(Boolean);
+    const topicKey=memoTagKey(topic);
+    if (sort!==order) {
+      const compare=sort==='paper'
+        ? (a,b)=>a.title.localeCompare(b.title,'ko')||a.note.p-b.note.p||a.note.y-b.note.y
+        : (a,b)=>b.note.updated-a.note.updated||a.note.p-b.note.p;
+      entries.sort((a,b)=>compare(a.row,b.row)||a.i-b.i);
+      order=sort;
+    }
+    const found=[];
+    for (const item of entries) {
+      const {row,tags}=item, m=row.note;
+      if (category && m.category!==category) continue;
+      if (topicKey && !(item.keys ??= tags.map(memoTagKey)).includes(topicKey)) continue;
+      if (terms.length) {
+        item.text ??= memoSearchKey([row.title,m.body,m.quote,m.category,...tags].join(' '));
+        if (!terms.every(term=>item.text.includes(term))) continue;
+      }
+      found.push(row);
+    }
+    return found;
+  };
+}
+export function filterMemoRows(rows, options) {
+  return memoSearch(rows)(options);
 }
 
 // Stale offline tabs must not replace another tab's bookmarks or unsent edits.
@@ -395,44 +417,6 @@ export async function commitNotebook(room, expected, next, snapshot) {
   });
 }
 
-// Manuscripts are independent per room and never enter the memo sync packet.
-// Commit the summary and its revision in the same transaction as the text.
-// A stale tab saves a new copy instead of overwriting a newer draft.
-const manuscriptIndex = room => 'manuscripts:v1:' + room;
-const manuscriptKey = (room,id) => manuscriptIndex(room) + ':' + id;
-export const manuscriptList = async room => (await get('kv', manuscriptIndex(room))) || [];
-export const readManuscript = (room,id) => get('kv', manuscriptKey(room,id));
-export async function saveManuscript(room, draft, remove=false) {
-  const db = await open();
-  return new Promise((resolve,reject)=>{
-    const tx = db.transaction('kv','readwrite'), kv = tx.objectStore('kv');
-    const key = manuscriptIndex(room), read = kv.get(key);
-    let result, failure;
-    read.onsuccess = () => {
-      try {
-        const list = read.result || [];
-        const current = list.find(row=>row.id===draft.id);
-        const conflict = (current?.rev || 0)!==draft.rev;
-        if (remove && conflict) throw new Error('다른 탭에서 수정된 원고입니다. 다시 열어 확인하세요.');
-        const id = conflict ? crypto.randomUUID() : draft.id;
-        const rev = conflict ? 1 : draft.rev+1;
-        const title = conflict ? (draft.title || '제목 없는 원고')+' (사본)' : draft.title;
-        const index = list.filter(row=>row.id!==id);
-        if (remove) kv.delete(manuscriptKey(room,id));
-        else {
-          const summary = {id,title,rev,at:Date.now()};
-          index.unshift(summary);
-          kv.put({...draft,...summary},manuscriptKey(room,id));
-        }
-        kv.put(index,key);
-        result = {index,id,rev,title,conflict};
-      } catch (e) { failure=e; tx.abort(); }
-    };
-    tx.oncomplete = ()=>resolve(result);
-    tx.onabort = ()=>reject(failure || tx.error || new Error('원고 저장 실패'));
-  });
-}
-
 // Evidence is outside the reading-memo sync keyspace. A unique row per
 // (room, issue, source) avoids rewriting whole projects on each review.
 const evidencePrefix = room => 'evidence:v1:' + JSON.stringify([room]).slice(0,-1) + ',';
@@ -490,5 +474,3 @@ export async function restoreEvidence(room,rows) {
     t.onabort=()=>reject(new Error('복원을 취소했습니다. 저장 공간을 확인하세요.'));
   });
 }
-
-export const evidenceByKey=(room,row)=>get('kv',evidenceKey(room,row));

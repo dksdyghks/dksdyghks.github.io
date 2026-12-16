@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=617055b587';
 import * as api from './api.js?v=617055b587';
-import * as store from './store.js?v=0afb9a0f11';
+import * as store from './store.js?v=37f88a27c8';
 import * as pdfkit from './pdfkit.js?v=617055b587';
 import * as A from './analyze.js?v=617055b587';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=0afb9a0f11';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=37f88a27c8';
 import * as naming from './naming.js?v=617055b587';
 import * as cases from './cases.js?v=617055b587';
 import * as laws from './laws.js?v=617055b587';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=617055b587';
 import * as moleg from './moleg.js?v=617055b587';
 import * as rules from './rules.js?v=617055b587';
 import * as precq from './precq.js?v=617055b587';
-import * as kciq from './kciq.js?v=0afb9a0f11';
-import * as pfind from './pfind.js?v=0afb9a0f11';
+import * as kciq from './kciq.js?v=37f88a27c8';
+import * as pfind from './pfind.js?v=37f88a27c8';
 import * as ccnews from './ccnews.js?v=617055b587';
 import * as verify from './verify.js?v=617055b587';
 import * as write from './write.js?v=617055b587';
@@ -97,13 +97,13 @@ const FIRST_PIN = !!(globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.firstPin
 // 다듬기 is put away (the owner's word, 2026. 12. 8.): its tab, its #write link and the reader's '다듬기' button are gone; its code
 // and the history kept on the server stay, so WRITE_ON brings it all back
 const WRITE_ON = false;
-const VIEWS = [['home', 'home', '책장'], ['papers', 'papers', '논문'], ['cases', 'gavel', '판례'], ['law', 'code', '법령'], ['memos','memo','메모'], ['manuscript','polish','원고'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
+const VIEWS = [['home', 'home', '책장'], ['papers', 'papers', '논문'], ['cases', 'gavel', '판례'], ['law', 'code', '법령'], ['memos','memo','메모'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
 // 자료 검색: 논문 · 판례 · 법령 under one menu at a phone's foot (책장 · 자료 검색), each screen as it was with a switch over
 // its search box (논문 | 판례 | 법령) that takes what is typed along; a wider screen keeps the three menus side by side.
 // The menu opens the one last used (kept in this browser), 논문 the first time.
 const SRC = [['papers', '논문'], ['cases', '판례'], ['law', '법령']];
 const isSrc = (k) => k === 'papers' || k === 'cases' || k === 'law';
-const TABS = [['home', 'home', '책장'], ['find', 'search', '자료 검색'], ['memos','memo','메모'], ['manuscript','polish','원고'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
+const TABS = [['home', 'home', '책장'], ['find', 'search', '자료 검색'], ['memos','memo','메모'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
 let srcLast = (() => { try { const k = localStorage.getItem('shelf.src'); return isSrc(k) ? k : 'papers'; } catch (e) { return 'papers'; } })();
 const noteSrc = (k) => { if (!isSrc(k) || k === srcLast) return; srcLast = k; try { localStorage.setItem('shelf.src', k); } catch (e) { /* this visit only */ } };
 const srcSwitch = (mode) => `<div class="src-sw" role="group" aria-label="자료 종류">${SRC.map(([k, t]) => `<button type="button" data-src="${k}"${k === mode ? ' class="on" aria-current="true"' : ''}>${t}</button>`).join('')}</div>`;
@@ -481,7 +481,6 @@ async function startLibrary() {
     }
     else if (f && folderById(f[1])) { S.view = { kind: 'home', folder: f[1] }; render(); }
     else if (location.hash === '#memos') { S.view = { kind: 'memos', folder: null }; render(); }
-    else if (location.hash === '#manuscript') { S.view = { kind: 'manuscript', folder: null }; render(); }
     else if (location.hash === '#trash') { S.view = { kind: 'trash', folder: null }; render(); }
     else if (WRITE_ON && (location.hash === '#write' || location.hash === '#polish')) { S.view = { kind: 'write', folder: null }; render(); }   // (#polish: 다듬기 by its name)
     history.replaceState({ nav: navNow(), depth: 0 }, '', location.pathname + location.search + (navHash(navNow()) === '#' ? '' : navHash(navNow())));
@@ -1050,7 +1049,6 @@ function render() {
   if (c.classList.contains('picking') !== !!S.select) c.classList.toggle('picking', !!S.select);
   syncFind();
   if (S.view.kind === 'memos') { renderMemoView(c); return; }
-  if (S.view.kind === 'manuscript') { renderManuscript(c); return; }
   if (S.q) { renderSearch(c); return; }
   if (lawView()) { const b = c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale):not([hidden])') || c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale)'); if (!b || b.dataset.law !== lawQ().trim() || b.dataset.mode !== S.view.kind || !b.querySelector('.law-home, .law-res')) renderLaw(c); return; }   // asked of servers: drawn again only for a new question
   if (S.view.kind === 'papers') { const b = c.querySelector(':scope > .pp-body'); if (!b || b.dataset.ppkey !== paperKey() || !b.querySelector('.pp-home, .pp-res, .pp-kci, .pp-jv')) renderPapers(c); return; }
@@ -1203,8 +1201,8 @@ function sendResearchDraft(passage,send,live) {
 
 // Source capture is lazy. Keep PDF parsing, the search list and startup free
 // from evidence reads. Only the requested citation and locator are retained.
-async function showEvidence(source=null,desk=null) {
-  const live=()=>!lockShown && api.hasToken() && !!$('.app') && (!desk || desk.live());
+async function showEvidence(source=null) {
+  const live=()=>!lockShown && api.hasToken() && !!$('.app');
   if (!live()) return;
   const openPDF=row=>{
     if (!live() || !liveFiles().some(f=>f.id===row.file)) return toast('이 자료가 현재 책장에 없습니다.');
@@ -1213,13 +1211,11 @@ async function showEvidence(source=null,desk=null) {
   };
   try {
     const {openEvidence}=await import('./evidence.js?v=617055b587');
-    await openEvidence({store,room:ROOM,live,toast,source,desk,openPDF});
+    await openEvidence({store,room:ROOM,live,toast,source,openPDF});
   } catch {
     toast('근거함을 열지 못했습니다. 연결과 저장 공간을 확인해 주세요.');
   }
 }
-
-let pendingCitation=null;
 
 function memoRows(docs) {
   const files=new Map(liveFiles().map(f=>[f.id,f]));
@@ -1239,39 +1235,6 @@ function memoSource({file,fileId}) {
   const info=file && infoOf(file);
   return info && (locked(file)||!refuted(fileId,info)) ? paperLineText(file) : '';
 }
-function citationRow(row) {
-  const {note,title}=row;
-  const page=memoPage(note);
-  return {
-    note,title,page,
-    search:[title,note.quote,note.body].join(' ').toLocaleLowerCase('ko'),
-    get citation() { return [title,memoSource(row),page].filter(Boolean).join(', '); }
-  };
-}
-function renderManuscript(c) {
-  if (c.querySelector(':scope > .ms-view')) return;
-  const root=el('section','ms-view');
-  c.replaceChildren(root);
-  c._html=null;
-  c._first=undefined;
-  setAttr(c,'aria-busy',null);
-  root.textContent='원고를 여는 중…';
-  const initial=pendingCitation;
-  pendingCitation=null;
-  const sources=async()=>memoRows(await store.readingMemoRecords(ROOM)).map(citationRow);
-  const options={room:ROOM,store,toast,sources,initial,evidence:showEvidence};
-  // LOG1502-BEGIN
-  if (location.pathname.startsWith('/1502/')) {
-    options.send=(payload,b)=>sendResearchDraft(payload,b,()=>root.isConnected && !lockShown && api.hasToken());
-  }
-  // LOG1502-END
-  import('./manuscript.js?v=617055b587').then(module=>{
-    if (root.isConnected) return module.mount(root,options);
-  }).catch(()=>{
-    root.textContent='원고를 열 수 없습니다. 새로고침 후 다시 시도해 주세요.';
-  });
-}
-
 let memoSnapshotDirty=true;
 function renderMemoView(c) {
   const existing=c.querySelector(':scope > .mn-view');
@@ -1288,24 +1251,31 @@ function renderMemoView(c) {
     <input type="file" accept=".json,application/json" data-mn-file hidden>`;
   const q=$('.mn-search input',root), cat=$('[data-mfilt=category]',root), topic=$('[data-mfilt=topic]',root), sort=$('[data-mfilt=sort]',root), result=$('.mn-results',root), count=$('.mn-count',root), more=$('.mn-more',root);
   q.value=memoUi.query;cat.value=memoUi.category;sort.value=memoUi.sort;
-  let docs=[], rows=[], filtered=[], gen=0, loading=false, loaded=false, ime=false, timer;
+  let search, rows=[], filtered=[], gen=0, loading=false, loaded=false, ime=false, timer;
   const live=()=>root.isConnected&&S.view.kind==='memos';
   const reduce=()=>{
     if(!live()||!loaded)return;
-    filtered=store.filterMemoRows(rows,memoUi);
+    filtered=search(memoUi);
     count.textContent=filtered.length+'개 메모 · '+new Set(filtered.map(r=>r.fileId)).size+'편';
     $('[data-mn=export]',root).disabled=!filtered.length;
-    more.hidden=filtered.length<=memoUi.limit;more.textContent='더 보기 ('+Math.min(40,filtered.length-memoUi.limit)+'개)';
-    result.innerHTML=filtered.length?filtered.slice(0,memoUi.limit).map((r,i)=>{
-      const m=r.note, page=memoPage(m);
+    renderPage(0);
+  };
+  const renderPage=start=>{
+    more.hidden=filtered.length<=memoUi.limit;
+    if (!more.hidden) more.textContent='더 보기 ('+Math.min(40,filtered.length-memoUi.limit)+'개)';
+    const html=filtered.length?filtered.slice(start,memoUi.limit).map((r,offset)=>{
+      const i=start+offset;
+      const m=r.note, page=memoPage(m), tags=store.memoTopics(m.topics||[]);
       return `<article class="mn-card"><div class="mn-cardtop"><span class="mn-kind">${esc(m.category)}</span><span class="mn-page">${page}</span>${m.conflict?'<span class="mn-conflict">충돌 사본</span>':''}</div>
         <button type="button" class="mn-title" data-mn-open="${i}" ${r.available?'':'disabled'}>${esc(r.title)}${r.available?' <span aria-hidden="true">›</span>':''}</button>
         ${!r.available?'<span class="mn-unavailable">책장에 없는 논문 · 메모는 보존됩니다</span>':''}
         <div class="mn-body">${esc(m.body)}</div>
         ${m.quote?`<details class="mn-quote"><summary>선택한 원문</summary><blockquote>${esc(m.quote)}</blockquote></details>`:''}
-        ${store.memoTopics(m.topics||[]).length?`<div class="mn-tags">${store.memoTopics(m.topics||[]).map(x=>`<button type="button" data-mn-topic="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}
-        <div class="mn-actions"><button data-mn-save="${i}">근거 담기</button><button data-mn-cite="${i}">원고에 인용</button><button data-mn-copy="${i}">복사</button><button data-mn-edit="${i}" ${r.available?'':'disabled'}>원문·메모 보기</button></div></article>`;
+        ${tags.length?`<div class="mn-tags">${tags.map(x=>`<button type="button" data-mn-topic="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}
+        <div class="mn-actions"><button data-mn-save="${i}">근거 담기</button><button data-mn-copy="${i}">복사</button><button data-mn-edit="${i}" ${r.available?'':'disabled'}>원문·메모 보기</button></div></article>`;
     }).join(''):`<p class="none">${rows.length?'조건에 맞는 메모가 없습니다.':'논문을 읽으며 저장한 메모가 이곳에 모입니다.'}</p>`;
+    if (start) result.insertAdjacentHTML('beforeend',html);
+    else result.innerHTML=html;
   };
   const refresh=async()=>{
     if(loading){memoSnapshotDirty=true;return;}
@@ -1314,14 +1284,15 @@ function renderMemoView(c) {
     try{
       const read=await store.readingMemoRecords(ROOM);
       if(!live()||n!==gen){memoSnapshotDirty=true;return;}
-      docs=read;root._index=S.index;
-      rows=memoRows(docs);
+      root._index=S.index;
+      rows=memoRows(read);
+      search=store.memoSearch(rows);
       const tags=[...new Map(rows.flatMap(r=>store.memoTopics(r.note.topics||[])).map(x=>[x.toLocaleLowerCase('ko'),x])).values()].sort((a,b)=>a.localeCompare(b,'ko'));
       topic.innerHTML='<option value="">전체</option>'+tags.map(x=>`<option>${esc(x)}</option>`).join('');
       const selected=tags.find(x=>x.toLocaleLowerCase('ko')===memoUi.topic.toLocaleLowerCase('ko'))||'';
       memoUi.topic=topic.value=selected;
       loaded=true;reduce();
-    }catch(e){if(live()){result.innerHTML='<p class="none">메모를 불러오지 못했습니다. 새로고침을 눌러 주세요.</p>';count.textContent='';more.hidden=true;loaded=false;}}
+    }catch(e){if(live()){result.innerHTML='<p class="none">메모를 불러오지 못했습니다. 새로고침을 눌러 주세요.</p>';count.textContent='';more.hidden=true;loaded=false;filtered=[];$('[data-mn=export]',root).disabled=true;}}
     finally{loading=false;if(memoSnapshotDirty&&live())refresh();}
   };
   root._reload=refresh;checkNotebook();
@@ -1350,23 +1321,28 @@ function renderMemoView(c) {
     if (b.dataset.mnSave!==undefined) {
       const row=filtered[Number(b.dataset.mnSave)];
       if (!row) return;
-      const {title,citation,note}=citationRow(row);
+      const {title,note}=row;
+      const citation=[title,memoSource(row),memoPage(note)].filter(Boolean).join(', ');
       return showEvidence({kind:'PDF',title,cite:citation,file:row.fileId,page:note.p,
         identity:JSON.stringify([row.fileId,note.p,note.end]),issue:note.topics?.[0] || ''});
     }
-    if (b.dataset.mnCite!==undefined) {
-      const row=filtered[Number(b.dataset.mnCite)];
-      if (!row) return;
-      pendingCitation=citationRow(row);
-      $('.views [data-view="manuscript"]').click();
-      return;
-    }
     if(b.dataset.mnCopy!==undefined){const r=filtered[Number(b.dataset.mnCopy)];if(r)copyText(memoPrint(r));return;}
     const op=b.dataset.mn;
-    if(op==='more'){memoUi.limit+=40;reduce();}
+    if(op==='more'){
+      const start=memoUi.limit;
+      memoUi.limit+=40;
+      renderPage(start);
+      const card=result.children[start];
+      card?.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
+      card?.scrollIntoView({block:'nearest'});
+      return;
+    }
     if(op==='sync'){toggleNotebook();return;}
     if(op==='refresh'){refresh();checkNotebook();queueNotebook(1);}
-    if(op==='export'&&filtered.length)copyText(filtered.map(memoPrint).join('\n\n────────\n\n'),'연구 메모 '+filtered.length+'개');
+    if(op==='export' && !ime && q.value!==memoUi.query){
+      clearTimeout(timer);memoUi.query=q.value;memoUi.limit=40;reduce();
+    }
+    if(op==='export'&&!ime&&filtered.length)copyText(filtered.map(memoPrint).join('\n\n────────\n\n'),'연구 메모 '+filtered.length+'개');
     if(op==='restore')inp.click();
     if(op==='backup'){
       try {
@@ -1536,7 +1512,7 @@ function renderUsage() {
 
 function renderCrumbs() {
   const c = $('.crumbs');
-  const one = S.q ? '찾기' : lawView() ? (S.view.kind === 'cases' ? '판례' : '법령') : S.view.kind === 'papers' ? '논문' : S.view.kind === 'write' ? '다듬기' : S.view.kind === 'manuscript' ? '원고' : S.view.kind === 'memos' ? '메모' : S.view.kind === 'trash' ? '휴지통' : '';
+  const one = S.q ? '찾기' : lawView() ? (S.view.kind === 'cases' ? '판례' : '법령') : S.view.kind === 'papers' ? '논문' : S.view.kind === 'write' ? '다듬기' : S.view.kind === 'memos' ? '메모' : S.view.kind === 'trash' ? '휴지통' : '';
   if (one) { paint(c, `<b>${one}</b>`); return; }
   const path = folderPath(S.view.folder);
   const html = path.length ? [`<button data-folder="">책장</button>`, ...path.map((f, i) => i === path.length - 1 ? `<b>${esc(f.name)}</b>` : `<button data-folder="${f.id}">${esc(f.name)}</button>`)].join('<span class="sl">›</span>') : '<b>책장</b>';
@@ -1558,7 +1534,7 @@ function renderTools() {
     paint(t, `<span class="hint">휴지통의 파일은 7일 동안 보관된 뒤 자동으로 지워집니다</span>${any ? '<button class="btn danger" data-t="empty">휴지통 비우기</button>' : ''}`);
     return;
   }
-  if (lawView() || S.view.kind === 'memos' || S.view.kind === 'manuscript') { paint(t, ''); return; }
+  if (lawView() || S.view.kind === 'memos') { paint(t, ''); return; }
   // a phone: one line — the search, then the order (an icon that says which) and ＋ (새 폴더 · 올리기 · 여러 개 고르기); the
   // same during a search, so the search box never jumps up when the first search runs
   if (narrow() && S.view.kind === 'home') {
@@ -2146,7 +2122,7 @@ const unhash = (s) => { try { return decodeURIComponent(s); } catch (e) { return
 function syncFind() {
   // (while 판례 or 법령 is made beside the screen shown, that screen keeps its own frame: changed when the new one is put in)
   const c = $('.content'); if (c && c._staged) return;
-  const main = $('.main'), on = lawView() || S.view.kind === 'papers' || S.view.kind === 'write' || S.view.kind === 'memos' || S.view.kind === 'manuscript';
+  const main = $('.main'), on = lawView() || S.view.kind === 'papers' || S.view.kind === 'write' || S.view.kind === 'memos';
   if (on && lawView() && c && c.children.length && !c.querySelector(':scope > .law-top:not(.pp-top):not([hidden]):not(.is-stale)')) return;   // (not on screen yet: swap sets it)
   if (main && main.classList.contains('law-mode') !== on) main.classList.toggle('law-mode', on);
 }
@@ -3317,7 +3293,7 @@ async function kciNewSec(sec, live) {
   const synced=kciHiddenReady().catch(()=>{});
   let topics = null;
   // LOCAL-KCI-BEGIN
-  topics = ROOM === '1502' ? import('./kci-view.js?v=0afb9a0f11').then(m=>m.topicSettings()).catch(()=>null) : null;
+  topics = ROOM === '1502' ? import('./kci-view.js?v=37f88a27c8').then(m=>m.topicSettings()).catch(()=>null) : null;
   // LOCAL-KCI-END
   const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local, kciExtraReady()]);
   const alive = () => live() && sec.isConnected;
@@ -6911,7 +6887,7 @@ function onPop(e) {
 function applyNav(st) {
   const n = st.nav;
   const c0 = $('.content'); if (c0 && !S.q) secScroll.set(secKey(), c0.scrollTop);   // (the menu left by going back: where it was, for its next visit)
-  S.view = { kind: (n.kind === 'write' && !WRITE_ON ? '' : n.kind) || 'home', folder: n.folder || null }; S.q = ''; S.select = null;
+  S.view = { kind: n.kind === 'trash' || VIEWS.some(([kind]) => kind === n.kind) ? n.kind : 'home', folder: n.folder || null }; S.q = ''; S.select = null;
   S.lq = n.lq || ''; S.cq = n.cq || ''; S.pq = n.pq || ''; if (n.pk !== undefined) S.pk = n.pk; if (n.ps !== undefined) S.ps = n.ps; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || '';
   S.lold = n.lo || null;
   const fi = $('.find input'); if (fi) fi.value = '';
@@ -6946,7 +6922,7 @@ const secKey = () => S.view.kind + ':' + (S.view.kind === 'home' ? S.view.folder
 // the screen one is on, as history keeps it
 const navNow = () => ({ kind: S.view.kind, folder: S.view.folder || null, lq: S.view.kind === 'law' ? S.lq || '' : '', cq: S.view.kind === 'cases' ? S.cq || '' : '', pq: S.view.kind === 'papers' ? S.pq || '' : '', pk: S.pk, ps: S.ps, pjv: S.pjv || '', pj: S.pj || '', ks: S.ks || '',
   lo: S.view.kind === 'law' && S.lold && S.lold.q === S.lq ? S.lold : null });   // (an article opened from a citation of its old text)
-const navHash = (n) => (n.kind === 'law' ? '#law' + (n.lq ? '=' + encodeURIComponent(n.lq) : '') : n.kind === 'cases' ? '#cases' + (n.cq ? '=' + encodeURIComponent(n.cq) : '') : n.kind === 'papers' ? '#papers' + (n.pq ? '=' + encodeURIComponent(n.pq) : '') : n.kind === 'memos' ? '#memos' : n.kind === 'manuscript' ? '#manuscript' : n.kind === 'trash' ? '#trash' : n.kind === 'write' ? '#write' : n.folder ? '#f=' + n.folder : '#');
+const navHash = (n) => (n.kind === 'law' ? '#law' + (n.lq ? '=' + encodeURIComponent(n.lq) : '') : n.kind === 'cases' ? '#cases' + (n.cq ? '=' + encodeURIComponent(n.cq) : '') : n.kind === 'papers' ? '#papers' + (n.pq ? '=' + encodeURIComponent(n.pq) : '') : n.kind === 'memos' ? '#memos' : n.kind === 'trash' ? '#trash' : n.kind === 'write' ? '#write' : n.folder ? '#f=' + n.folder : '#');
 const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '');
 // how: 'push' (a question asked, a view or folder opened: going back returns to the screen before) or 'typing' (what is
 // being typed: one passing place on top of the history, taken over by the question once it is asked — so going back never
@@ -8472,7 +8448,7 @@ async function settings() {
     await store.clear('files'); S.cached = new Set(); render(); closeSheet(); toast('비웠습니다');
   };
   $('.signout', box).onclick = async () => {
-    if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃합니다. 받아 둔 파일과 표시 사본, 이 기기에만 저장한 연구 메모, 근거함, 원고와 개인 서식도 지웁니다. 근거함은 백업·복원에서, 원고는 HWPX로 먼저 저장해 주세요.', '로그아웃', true))) return;
+    if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃하면 받아 둔 파일과 표시 사본, 연구 메모, 근거함 등 이 기기의 연구실 데이터가 지워집니다. 필요한 메모와 근거함은 먼저 백업해 주세요.', '로그아웃', true))) return;
     clearTimeout(notebookTimer);notebookState=null;
     await syncMarksAll(); await pushState();
     await api.logout();
