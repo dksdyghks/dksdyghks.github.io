@@ -214,16 +214,16 @@ export function diffHtml(rows, heads = ['종전', '개정']) {
   return `<div class="lt-cmp" role="table" aria-label="신구조문 대비"><div class="lt-row lt-head" role="row"><div class="lt-a" role="columnheader">${esc(heads[0])}</div><div class="lt-b" role="columnheader">${esc(heads[1])}</div></div>${body}</div>`;
 }
 // 조문 연혁, as a line of time: one dot a version, by year, the one shown marked
-export function timelineHtml(list, on = -1) {
+export function timelineHtml(list, on = -1, width = 600) {   // width: the px it is drawn at, so its year labels keep their size
   const vs = versions(list).filter((v) => v.day);
   if (vs.length < 2) return '';
   const t = (d) => Date.parse(d + 'T00:00:00Z'), lo = Math.min(...vs.map((v) => t(v.day))), hi = Math.max(...vs.map((v) => t(v.day)), lo + 864e5);
-  const W = 600, x = (d) => 12 + ((t(d) - lo) / (hi - lo)) * (W - 24);
-  const y0 = new Date(lo).getUTCFullYear(), y1 = new Date(hi).getUTCFullYear(), step = Math.max(1, Math.ceil((y1 - y0) / 6));
+  const W = Math.max(260, Math.min(900, Math.round(width) || 600)), x = (d) => 12 + ((t(d) - lo) / (hi - lo)) * (W - 24);
+  const y0 = new Date(lo).getUTCFullYear(), y1 = new Date(hi).getUTCFullYear(), step = Math.max(1, Math.ceil((y1 - y0) / Math.max(2, Math.floor(W / 96))));
   let ticks = '';
   for (let y = y0 + 1; y <= y1; y += step) { const d = `${y}-01-01`; if (t(d) < lo || t(d) > hi) continue; ticks += `<line x1="${x(d).toFixed(1)}" x2="${x(d).toFixed(1)}" y1="16" y2="24" class="lt-tick"/><text x="${x(d).toFixed(1)}" y="38" text-anchor="middle" class="lt-yr">${y}</text>`; }
   const dotsSvg = vs.map((v) => `<circle cx="${x(v.day).toFixed(1)}" cy="20" r="${v.i === on ? 6 : 4}" class="lt-dot${v.i === on ? ' on' : ''}${v.gone ? ' gone' : ''}" data-i="${v.i}"><title>${esc(v.label)} ${v.by}${v.kind ? ' · ' + esc(v.kind) : ''}</title></circle>`).join('');
-  return `<svg class="lt-line" viewBox="0 0 ${W} 44" role="img" aria-label="조문 연혁 ${vs.length}개 판, ${esc(vs[vs.length - 1].label)}부터 ${esc(vs[0].label)}까지" preserveAspectRatio="xMidYMid meet"><line x1="12" x2="${W - 12}" y1="20" y2="20" class="lt-axis"/>${ticks}${dotsSvg}</svg>`;
+  return `<svg class="lt-line" viewBox="0 0 ${W} 44" role="img" aria-label="조문 연혁 ${vs.length}개 판, ${esc(vs[vs.length - 1].label)}부터 ${esc(vs[0].label)}까지" width="${W}" height="44" style="width:${W}px;height:44px;max-width:100%" preserveAspectRatio="xMidYMid meet"><line x1="12" x2="${W - 12}" y1="20" y2="20" class="lt-axis"/>${ticks}${dotsSvg}</svg>`;
 }
 
 const withTimeout = (p, ms) => new Promise((ok, no) => { const t = setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), ms); Promise.resolve(p).then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); no(e); }); });
@@ -304,13 +304,22 @@ export function mount(host, ctx) {
         + diffHtml(rows, mode === 'now' ? [`${dots(e.d)} 공포 판`, '현행'] : [`${dots(prevE.d)} 공포 판`, `${dots(e.d)} 공포 판`]);
     }
     view.hidden = false;
-    view.innerHTML = `${head}${timelineHtml(h.list, sel)}<div class="lt-tabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" class="lt-tab${mode === k ? ' on' : ''}" aria-selected="${mode === k}" data-mode="${k}">${t}</button>`).join('')}</div>
+    view.innerHTML = `${head}${timelineHtml(h.list, sel, (view.clientWidth || host.clientWidth || 600))}<div class="lt-tabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" class="lt-tab${mode === k ? ' on' : ''}" aria-selected="${mode === k}" data-mode="${k}">${t}</button>`).join('')}</div>
       <div class="lt-body">${body}</div>
       <p class="lt-note">공포된 판의 글입니다. 부칙에 따라 조문마다 시행일·적용례가 다를 수 있으니 적용 법조는 부칙과 판결문으로 확인하세요.${outLink}</p>
       <div class="lt-acts">${nextE ? `<button type="button" class="btn ghost small" data-act="cite">구법 인용 복사</button>` : ''}${e.gone ? '' : '<button type="button" class="btn ghost small" data-act="text">조문 복사</button>'}${ctx.evidence && !e.gone ? '<button type="button" class="btn ghost small" data-act="ev">근거 담기</button>' : ''}<button type="button" class="btn ghost small" data-act="now">현행으로</button></div>`;
     view.dataset.cite = cite;
   };
-  const draw = () => { if (dead || !alive()) return; drawSeg(); sayDay(); drawView(); };
+  // the line of time is drawn at the px it is shown at (a card drawn before it is laid out would shrink its years): fitted
+  // once it is, and again when the card changes width
+  const fitLine = () => {
+    if (dead || !alive()) { if (fitRo) fitRo.disconnect(); return; }
+    const svg = view.querySelector('.lt-line'), w = view.clientWidth;
+    if (svg && h && w && Math.abs(w - svg.width.baseVal.value) > 24) svg.outerHTML = timelineHtml(h.list, sel, w);
+  };
+  const fitRo = typeof ResizeObserver === 'function' ? new ResizeObserver(fitLine) : null;
+  if (fitRo) fitRo.observe(view);
+  const draw = () => { if (dead || !alive()) return; drawSeg(); sayDay(); drawView(); requestAnimationFrame(fitLine); };
   const pickDay = () => {
     if (!day || !h || h.idle || !(h.list || []).length) return;
     const r = asOf(h.list, day, { done: h.done });
@@ -353,5 +362,5 @@ export function mount(host, ctx) {
     pickDay(); draw();
   });
   load(false);
-  return { destroy() { dead = true; if (card) card.classList.remove('lt-old'); } };
+  return { destroy() { dead = true; if (fitRo) fitRo.disconnect(); if (card) card.classList.remove('lt-old'); } };
 }

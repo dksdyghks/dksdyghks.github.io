@@ -13,7 +13,7 @@ export function steps(f = {}) {
     { id: 'mark', label: '읽으며 표시하기', done: n(f.marked) > 0, said: n(f.marked) ? `${n(f.marked)}편에 표시` : '', help: '문헌을 열어 문장을 길게 눌러 형광펜·밑줄·메모를 남깁니다.', act: n(f.files) ? 'open' : '', go: '문헌 열기' },
     { id: 'evidence', label: '근거 담기', done: n(f.evidence) > 0, said: n(f.evidence) ? `${n(f.evidence)}건` : '', help: '판결·법령·논문 화면의 ‘근거 담기’로 쟁점별로 모읍니다.', act: 'evidence', go: '근거함' },
     { id: 'note', label: '원고에 각주 넣기', done: n(f.notes) > 0, said: n(f.notes) ? `각주 ${n(f.notes)}개` : '', help: '문헌을 연 화면의 ‘원고’에서 글을 쓰고 각주를 넣습니다.', act: n(f.files) ? 'open' : '', go: '문헌 열기' },
-    { id: 'export', label: '참고문헌 내보내기', done: !!f.exported, said: '', help: '근거함이나 원고에서 Word·한글·RIS·BibTeX 파일로 내보냅니다.', act: n(f.evidence) ? 'refs' : '', go: '내보내기' },
+    { id: 'export', label: '참고문헌 내보내기', done: !!f.exported, said: '', help: '근거함이나 원고에서 한글·Word·RIS·BibTeX 파일로 내보냅니다.', act: n(f.evidence) ? 'refs' : '', go: '내보내기' },
   ];
 }
 export const progress = (list) => ({ done: list.filter((s) => s.done).length, total: list.length, next: (list.find((s) => !s.done) || {}).id || '' });
@@ -41,10 +41,14 @@ export async function facts(env) {
   for (const m of await store.readingMemoRecords(room)) if (live.has(m.fileId)) seen.add(m.fileId);
   const marked = seen.size;
   evidence = (await store.evidenceRows(room, true)).length;
-  const { prefix, check, count } = await import('./draftmodel.js');
-  const p = prefix(room);
-  // (keys first: kv also holds texts of decisions and 근거함, which are not read for this)
-  for (const k of await store.keys('kv')) if (typeof k === 'string' && k.startsWith(p)) { const d = check(await store.get('kv', k)); if (d) notes += count(d).notes; }
+  // (keys first: kv also holds texts of decisions and 근거함, which are not read for this; and the draft model — with the
+  // citation rules it carries — is loaded only when this device keeps a draft at all)
+  const drafts = (await store.keys('kv')).filter((k) => typeof k === 'string' && k.startsWith('side-draft:'));
+  if (drafts.length) {
+    const { prefix, check, count } = await import('./draftmodel.js');
+    const p = prefix(room);
+    for (const k of drafts) if (k.startsWith(p)) { const d = check(await store.get('kv', k)); if (d) notes += count(d).notes; }
+  }
   let exported = false;
   try { exported = localStorage.getItem(DID_KEY(room)) === '1'; } catch (e) { /* private mode */ }
   return { files: files.length, marked, evidence, notes, exported };

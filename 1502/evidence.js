@@ -191,7 +191,7 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
     const topics=[...new Set(index.map(x=>x.row.issue))];
     if (!topics.includes(issue)) issue='';
     dialog.setAttribute('aria-label','근거함');
-    dialog.innerHTML=header('근거함','<button type="button" data-ev="backup">백업·복원</button>')+
+    dialog.innerHTML=header('근거함','<button type="button" data-ev="refs">참고문헌</button><button type="button" data-ev="backup">백업·복원</button>')+
       `<div class="ev-filter"><select name="issue" aria-label="쟁점 선택">${option('','전체 쟁점')+topics.map(x=>option(x)).join('')}</select>
       <select name="stage" aria-label="검토 상태">${option('','전체 상태')+stages.map((s,i)=>option(i,s)).join('')}</select>
       <input type="search" name="query" aria-label="근거 검색" placeholder="판례번호·조문·논문·개인 메모 검색" autocomplete="off"></div>
@@ -253,6 +253,7 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
     if (!b || busy) return;
     const action=b.dataset.ev;
     if (action==='close') return leave();
+    if (action==='refs') { if (dirty && !confirm('저장하지 않은 변경을 버릴까요?')) return; close(); return import('./labnext.js?v=617055b587').then(m=>m.refsDialog({room,store,toast,live})).catch(()=>toast('참고문헌 내보내기를 열지 못했습니다.')); }   // LABNEXT-HOOK (참고문헌 내보내기)
     if (action==='backup' || action==='restore') return backup(action==='restore');
     if (action==='back') { if (!dirty || confirm('저장하지 않은 변경을 버릴까요?')) list(); return; }
     if (editing) return;

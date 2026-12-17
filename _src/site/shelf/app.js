@@ -1041,9 +1041,6 @@ function patchList(list, items, keyFn, htmlFn) {
 const phoneMq = matchMedia('(max-width: 699px)');
 const narrow = () => phoneMq.matches;
 phoneMq.addEventListener && phoneMq.addEventListener('change', () => { if ($('.app') && !S.reader) render(); });
-/* LABNEXT-HOOK 0/5 — the one door to labnext.js (그때 조문 · 인용 관계 지도 · 내 원고 창 · 참고문헌 내보내기 · 시작하기): loaded when first used */
-const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, files: liveFiles, upload: uploadBox,
-  openFile: (id, at) => openFile(id, at || {}), live: () => !lockShown && api.hasToken() && !!$('.app') }, ...a)).catch(() => {});
 function render() {
   if (!$('.app')) return;
   if (S.view.kind === 'recent') S.view = { kind: 'home', folder: null };
@@ -1082,7 +1079,18 @@ function render() {
   if (S.view.kind === 'trash') { renderTrash(c); atticPaint(c); atticLoad(); }
   else renderFolder(c, S.view.folder);
   lazyThumbs();
-  if (S.view.kind === 'home' && !S.view.folder && S.indexKnown) labnext('home', c);   // LABNEXT-HOOK 1/5 (시작하기)
+  if (S.view.kind === 'home' && !S.view.folder && S.indexKnown) labStart(c);   // LABNEXT-HOOK 1/7 (시작하기)
+}
+/* LABNEXT-HOOK 0/7 — the one door to labnext.js (그때 조문 · 인용 관계 지도 · 내 원고 창 · 참고문헌 내보내기 · 시작하기): loaded when first used */
+const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, files: liveFiles, upload: uploadBox,
+  openFile: (id, at) => openFile(id, at || {}), live: () => !lockShown && api.hasToken() && !!$('.app') }, ...a)).catch(() => {});
+// (시작하기 never weighs on the way in: nothing is loaded for it when it is put away, and the first time only once the shelf has been drawn)
+let labStartT = 0, labStartOn = false;
+function labStart(c) {
+  try { if (localStorage.getItem('lab-start-hidden:' + ROOM) === '1') return; } catch (e) { return; }
+  if (labStartOn) { labnext('home', c); return; }
+  clearTimeout(labStartT);
+  labStartT = setTimeout(() => { const now = $('.content'); if (!now || S.view.kind !== 'home' || S.view.folder || S.q || S.reader) return; labStartOn = true; labnext('home', now); }, 1500);
 }
 
 /* ---------- 연구 메모: read only the current room's local notebook ---------- */
@@ -5180,7 +5188,7 @@ async function articleCard(box, a, live, old = null) {
   $('.ev-add',box).onclick=()=>showEvidence({kind:'법령',title:name+' '+laws.artLabel(x),
     cite:articleCitation(),url:laws.lawGoKr.article(law.full,x.art,x.sub)});
   const hp = histSec($('.lc-hist-at', box), law, x, live);
-  if (typeof labnext === 'function') labnext('lawCard', box, { law, x, old, live });   // LABNEXT-HOOK 2/5 (그때 조문 · 신구조문 대비)
+  if (typeof labnext === 'function') labnext('lawCard', box, { law, x, old, live });   // LABNEXT-HOOK 2/7 (그때 조문 · 신구조문 대비)
   if (old?.old || context) oldHist(box, old?.old || '');
   // (its 연혁 line comes with the card when it is found within a moment: what goes under the card is put there after it)
   await Promise.race([hp, new Promise((ok) => setTimeout(ok, 500))]);
@@ -5731,7 +5739,7 @@ function courtSheet(no, trail = []) {
     if (!box.isConnected) return;
     if (!d) { missing(askedCourt.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : COURT_NONE); return; }
     h.textContent = laws.courtCite(d); body.innerHTML = cases.judgmentView(d); cases.wireCase(body, d);
-    if (typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 3/5 (인용 관계 지도: 판결)
+    if (typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 3/7 (인용 관계 지도: 판결)
     linkByl(body, '', d.date || '');
     cp.hidden = false; cp.onclick = () => copyText(laws.courtCite(d));
     const add=$('.ev-add',box);
@@ -5838,7 +5846,7 @@ function caseSheet(no, trail = [], hint = {}) {
     add.hidden=!!d.pending;
     add.onclick=()=>showEvidence({kind:'헌재결정',title:cases.cite(d),cite:cases.citeCopy(d).text,url:laws.lawGoKr.decision(no)});
     cases.wireCase(body, d, { hint, copy: copyText, onBook: () => { cp.hidden = false; cp.onclick = () => { const c = typeof cases.citeCopy === 'function' ? cases.citeCopy(d) : { text: cases.citeFull(d), note: cases.citeNote(d) }; copyText(c.text, c.incomplete ? c.note || '판례집 권·쪽 없이 복사했습니다' : c.note); }; } });
-    if (!d.pending && typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 4/5 (인용 관계 지도: 헌재 결정)
+    if (!d.pending && typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 4/7 (인용 관계 지도: 헌재 결정)
     if (!d.pending) { appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no); }   // (after the preview: its body is replaced)
   };
   cases.decision(no, show, hint).then((d) => {
@@ -6900,7 +6908,7 @@ async function openFile(id, at = {}) {
     // drawn: shown in one frame, and what was on screen goes
     if (old) { try { old.reader.destroy(); } catch (e) { /* gone */ } if (old.reader.docRef) old.reader.docRef.destroy(); }
     S.reader = rd; S.readerId = id; readerTabsSig = JSON.stringify(tabInfo());
-    labnext('reader', rd, { id, title: stem(f.name) });   // LABNEXT-HOOK 5/5 (내 원고 창)
+    labnext('reader', rd, { id, title: stem(f.name) });   // LABNEXT-HOOK 5/7 (내 원고 창)
     host.classList.remove('rh-next'); host.style.visibility = ''; host._shown = true; host._reader = null;
     drop();
     document.querySelectorAll('.reader-host').forEach((h) => { if (h !== host) h.remove(); });
@@ -8621,11 +8629,13 @@ async function settings() {
     <section class="mk-names"><h3>표지 이름 <small>모든 기기에서 같습니다</small></h3><p class="sheet-p small">논문 메뉴의 ★ △ ✕ 아래에 보이는 이름입니다. 책장에서 표지별로 걸러 볼 때도 씁니다.</p>
       ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(markName(g))}" placeholder="${esc(MARK_DEF[g])}" maxlength="12" enterkeyhint="done"></label>`).join('')}</section>
     <section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><p class="sheet-p small">Safari나 파일 앱의 공유 버튼에서 바로 책장에 넣습니다. 키를 한 번 만들어 단축어에 넣어 두면 됩니다.</p><button class="btn share-key">공유 키 만들기</button></section>
+    <section><h3>시작하기 <small>책장 첫 화면의 안내</small></h3><p class="sheet-p small">접어 둔 시작하기 목록을 책장 첫 화면에 다시 보입니다.</p><button class="btn ghost ln-start">시작하기 다시 보기</button></section><!-- LABNEXT-HOOK 6/7 -->
     <section><h3>백업</h3><p class="sheet-p small">표시와 폴더 정리는 날마다, 처음 바뀌기 전 상태가 서버에 60일 동안 남습니다. 표시를 잘못 지웠다면 그 논문의 ⋯ 메뉴에서 <b>예전 표시 되살리기</b>를 고르세요.</p><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
     <section class="dg"><h3>점검 결과 <small>바깥 자료에 닿는지 · 최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div><p class="kv-note">위 표는 연구실 서버의 직접 연결 기록입니다. 이 PC의 ScienceON 연결은 아래 버튼으로 별도 확인합니다. 아래에서 공공데이터포털을 포함한 실제 검색을 확인할 수 있습니다.</p><button class="btn ghost law-check" type="button">법령 목록 점검</button><p class="kv-note law-result" role="status"></p><button class="btn ghost kci-check" type="button">KCI 제목 검색 점검</button><p class="kv-note kci-result" role="status"></p><button class="btn ghost so-check" type="button">ScienceON 검색 점검</button><p class="kv-note so-result" role="status"></p></section>
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
     <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
   $('.share-key', box).onclick = () => shareKeySheet();
+  $('.ln-start', box).onclick = () => { closeSheet(); labStartOn = true; labnext('startAgain'); };   // LABNEXT-HOOK 7/7 (시작하기 다시 보기)
   $('.lk', box).onchange = (e) => {
     if (e.target.name !== 'lockafter') return;
     const v = e.target.value, was = lockAfter();

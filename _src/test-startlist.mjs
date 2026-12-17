@@ -37,21 +37,37 @@ for (const dir of dirs) {
     const f = await m.facts({ store, room: '1502', files: () => [{ id: 'a' }, { id: 'b' }, { id: 'c' }] });
     delete globalThis.localStorage;
     assert.deepEqual(f, { files: 3, marked: 2, evidence: 2, notes: 1, exported: false });
+    // no draft on this device (the first visit): no draft is read, and the draft model is not loaded for it
+    let reads = 0;
+    const bare = { ...store, keys: async () => ['case:2018헌바357'], get: async () => { reads++; } };
+    globalThis.localStorage = { getItem: () => null };
+    const g = await m.facts({ store: bare, room: '1502', files: () => [] });
+    delete globalThis.localStorage;
+    assert.equal(g.notes, 0); assert.equal(reads, 0);
+    assert.match(read('startlist.js'), /if \(drafts\.length\) \{\s*const \{ prefix, check, count \} = await import\('\.\/draftmodel\.js/);
   });
   test(`${name}: the app's hooks are few, marked, and every new module is saved for use without a connection`, () => {
     const app = read('app.js'), sw = read('sw.js');
-    assert.equal((app.match(/LABNEXT-HOOK/g) || []).length, 6);
-    assert.equal((app.match(/labnext\('/g) || []).length, 5);
+    assert.equal((app.match(/LABNEXT-HOOK/g) || []).length, 8);
+    assert.deepEqual([...app.matchAll(/LABNEXT-HOOK (\d)\/7/g)].map((m) => m[1]).sort().join(''), '01234567');
+    assert.equal((app.match(/import\('\.\/labnext\.js(?:\?v=[a-f0-9]{10})?'\)/g) || []).length, 1, 'one door');
+    // nothing of labnext is asked for on the way in: 시작하기 waits for the drawn shelf, and not at all once put away
+    assert.match(app, /function labStart\(c\) \{\s*try \{ if \(localStorage\.getItem\('lab-start-hidden:' \+ ROOM\) === '1'\) return;/);
     assert.equal((read('evidence.js').match(/LABNEXT-HOOK/g) || []).length, 1);
-    assert.match(read('index.html'), /labnext\.css\?v=/);
+    assert.equal((read('index.html').match(/labnext\.css\?v=/g) || []).length, 1);
     const mine = ['labnext.js', 'lawtime.js', 'citemap.js', 'refs.js', 'refexport.js', 'docmodel.js', 'docxkit.js', 'hwpxkit.js', 'draftmodel.js', 'sidedraft.js', 'startlist.js'];
+    // 한글 first: the owner writes in 한글, so .hwpx leads both export lists and Word comes last
+    const order = (src, attr) => [...src.matchAll(new RegExp(attr + '="(\\w+)"', 'g'))].map((m) => m[1]).filter((k) => ['hwpx', 'txt', 'copy', 'ris', 'bib', 'docx'].includes(k));
+    assert.deepEqual(order(read('sidedraft.js'), 'data-out'), ['hwpx', 'txt', 'ris', 'bib', 'docx']);
+    assert.deepEqual(order(read('labnext.js'), 'data-rx'), ['hwpx', 'copy', 'ris', 'bib', 'docx']);
+    assert.ok(!/HWPX_EXPORT|hwpxOn/.test(read('docmodel.js') + read('sidedraft.js') + read('labnext.js')), 'no switch hides 한글');
     for (const f of mine) {
       assert.ok(sw.includes(`'${f}'`), f + ' in sw.js MODULES');
       const src = read(f);
       assert.ok(!/manuscript/i.test(src), f + ' passes the sync guard');
       assert.ok(!/\bAI\b|인공지능/.test(src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), f + ' carries no AI label');
       assert.ok(!/import\(\s*[^'")\s]/.test(src), f + ': every dynamic import is a literal the build can stamp');
-      for (const [, dep] of src.matchAll(/(?:from|import\()\s*'\.\/([\w-]+\.js)'/g)) assert.ok(fs.existsSync(path.join(dir, dep)), `${f} imports ${dep}`);
+      for (const [, dep] of src.matchAll(/(?:from|import\()\s*'\.\/([\w-]+\.js)(?:\?v=[a-f0-9]{10})?'/g)) assert.ok(fs.existsSync(path.join(dir, dep)), `${f} imports ${dep}`);
     }
     assert.ok(!/manuscript/i.test(read('labnext.css')));
   });

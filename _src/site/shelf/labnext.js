@@ -28,7 +28,7 @@ export async function lawCard(env, box, { law, x, old, live } = {}) {
       host.innerHTML = '';
       const inner = document.createElement('div');
       host.append(inner);
-      const m = T.mount(inner, { law, x, laws: env.laws, day: T.validDay(when) || '', dayWhat: when ? '결정일' : '', copy: env.copyText, evidence: env.showEvidence, live });
+      const m = T.mount(inner, { law, x, laws: env.laws, day: T.validDay(when) || '', dayWhat: when ? (old && old.by === 'judgment' ? '선고일' : '결정일') : '', copy: env.copyText, evidence: env.showEvidence, live });
       if (!m) host.remove();
     } catch (e) {
       if (host.isConnected) { host.innerHTML = '<button type="button" class="btn ghost small lt-open">그때 조문 · 신구조문 대비 다시 열기</button>'; host.firstChild.onclick = () => start(when); }
@@ -46,12 +46,33 @@ export async function caseSheet(env, box, d) {
   const M = await import('./citemap.js');
   if (!box.isConnected || box.querySelector('.cm')) return;
   const g = M.build(d, { scanCases: env.cases.scanCases, citesIn: env.cases.citesIn, scanCourtCases: env.laws.scanCourtCases }, []);
-  const html = g ? M.sectionHtml(g, { id: 'cm' + Math.random().toString(36).slice(2, 8) }) : '';
+  // drawn at the sheet's width (a narrow screen scrolls the map, not the page), and opened with the decision itself in view
+  const width = Math.max(560, Math.min(960, Math.round(body.clientWidth || 720)));
+  const html = g ? M.sectionHtml(g, { id: 'cm' + Math.random().toString(36).slice(2, 8), width }) : '';
   if (!html) return;   // nothing the decision cites: nothing is drawn
   body.insertAdjacentHTML('beforeend', html);
+  const sc = body.querySelector('.cm .cm-scroll'), self = sc && sc.querySelector('.cm-c rect');
+  if (sc && self && sc.scrollWidth > sc.clientWidth) {
+    const x = Number(self.getAttribute('x')) + Number(self.getAttribute('width')) / 2;
+    sc.scrollLeft = Math.max(0, Math.min(sc.scrollWidth - sc.clientWidth, x - sc.clientWidth / 2));
+  }
 }
 
 /* ---------- 내 원고 창: a button in the reader's head */
+// the pane open now, and the reader it sits beside: the app draws a new reader for another tab, or for the same paper once
+// its upload is done, and takes the old one's host away with the pane in it — the pane then moves to the new reader (what
+// is typed is kept: the old reader's end closed and saved it). Closing the reader (the page is no longer 'reading') leaves it put away.
+let paneNow = null, paneWatch = null;
+const watchReading = () => {
+  if (paneWatch || typeof MutationObserver !== 'function') return;
+  paneWatch = new MutationObserver(() => {
+    if (document.body.classList.contains('reading')) return;
+    paneWatch.disconnect(); paneWatch = null;
+    const was = paneNow; paneNow = null;
+    if (was && was.pane) { try { was.pane.close(); } catch (e) { /* already gone */ } }
+  });
+  paneWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+};
 export function reader(env, rd, info = {}) {
   const acts = rd && rd.root && rd.root.querySelector('.rd-top .rd-acts');
   if (!acts || acts.querySelector('.sd-open') || (rd.o && rd.o.comparison)) return;
@@ -60,10 +81,7 @@ export function reader(env, rd, info = {}) {
   b.innerHTML = '<span>원고</span>';
   acts.prepend(b);
   let pane = null, busy = false;
-  b.onclick = async (e) => {
-    e.stopPropagation();
-    if (busy) return;
-    if (pane) { pane.close(); return; }
+  const open = async () => {
     busy = true;
     try {
       const SD = await import('./sidedraft.js');
@@ -71,12 +89,24 @@ export function reader(env, rd, info = {}) {
         rd, room: env.room, store: env.store, toast: env.toast, live: env.live, fileId: info.id, title: info.title,
         sourceLine: () => (rd.o && rd.o.sourceLine ? rd.o.sourceLine() : ''),
         openFile: (id, page) => env.openFile && env.openFile(id, { page }),
-        onClose: () => { pane = null; b.setAttribute('aria-pressed', 'false'); },
+        // (closed by the reader's own end — another reader takes its place, or the reader is closed: kept to carry over)
+        onClose: () => { pane = null; b.setAttribute('aria-pressed', 'false'); if (paneNow && paneNow.rd === rd) paneNow = rd.dead ? { rd, carry: true } : null; },
       });
-      if (pane) b.setAttribute('aria-pressed', 'true');
+      if (pane) { b.setAttribute('aria-pressed', 'true'); paneNow = { rd, pane }; watchReading(); }
     } catch (err) { env.toast && env.toast('원고 창을 열지 못했습니다. 다시 시도해 주세요.'); }
     busy = false;
   };
+  b.onclick = (e) => {
+    e.stopPropagation();
+    if (busy) return;
+    if (pane) { pane.close(); return; }
+    open();
+  };
+  if (paneNow && paneNow.rd !== rd) {   // (open beside the reader this one took the place of)
+    const was = paneNow; paneNow = null;
+    if (was.pane) { try { was.pane.close(); } catch (e) { /* already gone */ } }
+    open();
+  }
 }
 
 /* ---------- 참고문헌 내보내기: 근거함's citations as a list of references, or as RIS · BibTeX records */
@@ -119,8 +149,8 @@ export async function refsDialog(env) {
         <label class="rx-check"><input type="checkbox" data-rx="cases"${cases ? ' checked' : ''}> 판례·법령도 목록에 넣기</label></div>
       <div class="rx-list" tabindex="0" aria-label="참고문헌 미리 보기">${groups.map((g) => `<h3>${esc(g.name)}</h3><ul>${g.items.map((it) => `<li>${esc(it.text)}</li>`).join('')}</ul>`).join('') || '<p class="rx-none">이 조건에 맞는 문헌이 없습니다.</p>'}</div>
       <p class="rx-note">근거함에 담긴 인용 문구를 읽어 정리했습니다. 권호·면수가 빠진 자료는 그대로 나오므로 내보낸 뒤 확인해 주세요.</p>
-      <div class="rx-acts"><button type="button" data-rx="docx"${n ? '' : ' disabled'}>Word (.docx)</button><button type="button" data-rx="hwpx"${n ? '' : ' disabled'}>한글 (.hwpx)</button>
-        <button type="button" data-rx="ris"${n ? '' : ' disabled'}>RIS</button><button type="button" data-rx="bib"${n ? '' : ' disabled'}>BibTeX</button><button type="button" data-rx="copy"${n ? '' : ' disabled'}>복사</button></div>`
+      <div class="rx-acts"><button type="button" data-rx="hwpx" class="rx-main"${n ? '' : ' disabled'}>한글 (.hwpx)</button><button type="button" data-rx="copy"${n ? '' : ' disabled'}>복사</button>
+        <button type="button" data-rx="ris"${n ? '' : ' disabled'}>RIS</button><button type="button" data-rx="bib"${n ? '' : ' disabled'}>BibTeX</button><button type="button" data-rx="docx"${n ? '' : ' disabled'}>Word (.docx)</button></div>`
     : '<p class="rx-none">근거함에 담은 자료가 없습니다. 판결·법령·논문 화면의 ‘근거 담기’로 담으면 여기서 목록으로 내보낼 수 있습니다.</p>'}
       <div class="rx-status" role="status" aria-live="polite"></div>`;
   };
@@ -154,13 +184,15 @@ export async function refsDialog(env) {
 }
 
 /* ---------- 시작하기: at the head of the shelf's first screen */
-let homeSeq = 0, homeFacts = null;
+let homeSeq = 0, homeFacts = null, homeLast = null;
 export async function home(env, c) {
   if (!c || !env.room) return;
   let hidden = false;
   try { hidden = localStorage.getItem('lab-start-hidden:' + env.room) === '1'; } catch (e) { /* */ }
   const old = c.querySelector(':scope > .st');
   if (hidden) { if (old) old.remove(); return; }
+  // (the shelf was redrawn: the list as last known goes back at once, in the same frame, and is corrected below if it changed)
+  if (!old && homeLast && homeLast.room === env.room) c.prepend(homeNode(env, homeLast.html));
   const seq = ++homeSeq;
   let ST, f;
   try {
@@ -175,23 +207,39 @@ export async function home(env, c) {
   const html = ST.html(ST.steps(f)), now = c.querySelector(':scope > .st');
   if (!html) {   // all done: put away for good, and the stores are not read for it again
     if (now) now.remove();
+    homeLast = null;
     try { localStorage.setItem('lab-start-hidden:' + env.room, '1'); } catch (e) { /* */ }
     return;
   }
+  homeLast = { room: env.room, html };
   if (now && now._html === html) return;
+  const node = homeNode(env, html);
+  if (now) now.replaceWith(node); else c.prepend(node);
+}
+function homeNode(env, html) {
   const t = document.createElement('template');
   t.innerHTML = html;
   const node = t.content.firstElementChild;
   node._html = html;
-  if (now) now.replaceWith(node); else c.prepend(node);
   node.onclick = (e) => {
     const b = e.target.closest('[data-st]');
     if (!b) return;
     const act = b.dataset.st;
-    if (act === 'hide') { try { localStorage.setItem('lab-start-hidden:' + env.room, '1'); } catch (err) { /* */ } node.remove(); env.toast && env.toast('시작하기를 접었습니다.'); }
+    if (act === 'hide') { try { localStorage.setItem('lab-start-hidden:' + env.room, '1'); } catch (err) { /* */ } node.remove(); homeLast = null; env.toast && env.toast('시작하기를 접었습니다. 설정에서 다시 볼 수 있습니다.', 4200); }
     else if (act === 'upload') env.upload && env.upload();
     else if (act === 'open') { const first = env.files && env.files()[0]; if (first && env.openFile) env.openFile(first.id, {}); }
     else if (act === 'evidence') env.showEvidence && env.showEvidence();
     else if (act === 'refs') refsDialog(env);
   };
+  return node;
+}
+/* 설정 → 시작하기 다시 보기: the list comes back on the shelf's first screen (unless every step is done: then it says so) */
+export async function startAgain(env) {
+  try { localStorage.removeItem('lab-start-hidden:' + env.room); } catch (e) { /* private mode */ }
+  homeFacts = null; homeLast = null;
+  let done = false;
+  try { const ST = await import('./startlist.js'); const p = ST.progress(ST.steps(await ST.facts(env))); done = p.done === p.total; } catch (e) { /* not known */ }
+  const c = document.querySelector('.app .content');
+  if (c && !done) await home(env, c);
+  env.toast && env.toast(done ? '시작하기의 다섯 단계를 모두 마쳤습니다.' : '책장 첫 화면에 시작하기를 다시 보입니다.');
 }
