@@ -15,8 +15,8 @@ const imgUrl = (key) => API + '/log/img/' + encodeURIComponent(key);
 // whole picture where there is none); the browser takes the whole one where the card is shown larger than that (sizes)
 const isGif = (key) => /\.gif$/.test(key);
 const smallUrl = (key) => (isGif(key) ? imgUrl(key) : imgUrl(key) + '/t');
-const SIZES = { lead: '(min-width: 960px) min(516px, calc(50vw - 64px)), (min-width: 640px) calc(100vw - 64px), calc(100vw - 48px)',
-  rest: '(min-width: 1024px) min(341px, calc(33vw - 46px)), (min-width: 640px) calc(50vw - 44px), calc(100vw - 48px)' };
+const SIZES = { lead: '(min-width: 980px) min(338px, calc(31vw - 32px)), (min-width: 700px) calc(46vw - 40px), calc(100vw - 52px)',
+  rest: '(min-width: 700px) min(168px, 13vw), 84px' };
 const cardImg = (key, kind, eager, high) => `<img src="${smallUrl(key)}"${isGif(key) ? '' : ` srcset="${smallUrl(key)} 1080w, ${imgUrl(key)} 1800w" sizes="${SIZES[kind]}"`} alt="" loading="${eager ? 'eager' : 'lazy'}"${high ? ' fetchpriority="high"' : ''} decoding="async">`;
 // a post's own pictures (12.12, speed) the same way — but only where the small one's own width is known (from one this page
 // has shown: a card's, 이어 읽기's, a post read before), so it is taken only where it is as sharp as the whole one would be
@@ -99,8 +99,9 @@ async function call(path, opt = {}) {
   if (token) h.authorization = 'Bearer ' + token;
   let body = opt.body;
   if (body && !(body instanceof Blob) && typeof body !== 'string') { body = JSON.stringify(body); h['content-type'] = 'application/json'; }
-  const ctrl = opt.timeout && typeof AbortController === 'function' ? new AbortController() : null;
-  const timer = ctrl && setTimeout(() => ctrl.abort(),opt.timeout);
+  const limit = opt.timeout || (body instanceof Blob ? 90000 : 20000);
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl && setTimeout(() => ctrl.abort(),limit);
   let r, data = null;
   try {
     r = await fetch(API + path, { method: opt.method || 'GET', headers: h, body, cache: 'no-store', signal:ctrl?.signal });
@@ -345,7 +346,15 @@ function phrases(t, terms) {
 function fitTitles(root) {
   fitTitleNodes((root || document).querySelectorAll('.ct, .a-title, .ml-t, .pn-t'));
 }
+// a title never ends on a short word alone: its last two words are kept together (in every browser, whatever it balances)
+function tieEnd(el) {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let last = null;
+  while (w.nextNode()) if (w.currentNode.data.trim()) last = w.currentNode;
+  const m = last && /^([\s\S]*\S) (\S{1,7})$/.exec(last.data.replace(/\s+$/, ''));
+  if (m && m[1].length > 5) last.data = m[1] + '\u00a0' + m[2];
+}
 function fitTitleNodes(nodes) {
+  nodes.forEach(tieEnd);
   // (all the titles measured together: the page laid out twice in all, not twice for each title — the same result)
   const els = [...nodes].filter((el) => el.querySelector('.ph'));
   if (!els.length) return;
@@ -376,7 +385,10 @@ function fadeIn(root, sel) {
 }
 
 // ---------- pages ----------
-const mast = () => `<h1 class="mast" id="title" lang="en">Log</h1>`;
+// the cat (cat-only line drawing: ink outline, white body, scarf): on the wordmark, on the 쪽지 tile, at the page's foot
+const CAT = (cls) => `<svg class="pal ${cls}" viewBox="26 14 150 164" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="f" d="M92 176c-26 0-40-16-40-40 0-30 18-54 44-58"/><path class="f" d="M96 176c30 0 46-18 46-44 0-24-12-44-30-52"/><path d="M52 176h92"/><path d="M138 164c26 6 40-10 30-30"/><path class="f" d="M66 58l-4-30 26 14M128 58l6-30-26 14"/><path class="f" d="M62 60c0-22 16-34 36-34s36 12 36 34-16 36-36 36-36-14-36-36z"/><path d="M84 58v6M112 58v6" stroke-width="4.5"/><path d="M94 70l4 4 4-4M98 74v5"/><path d="M40 62l18 4M40 76l18-3M156 62l-18 4M156 76l-18-3" stroke-width="2.2"/><path class="s" d="M68 92c20 10 40 10 60 0l3 12c-22 10-44 10-66 0z"/></svg>`;
+const ARROW = '<svg class="i ar" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg>';
+const mast = () => `<div class="lockup">${CAT('on-mark')}<h1 class="mast" id="title" lang="en">Log</h1></div>`;
 // the bar: on the list, the way home and 글쓰기 (for everyone: the owner signs in with it, each time); on a post, the way back to the list, the post's title (once its own has gone up) and how far one has read
 const bar = document.getElementById('bar'), home = document.getElementById('home');
 function publishMeta(post) {
@@ -571,6 +583,7 @@ function onScroll() {
   const value = String(Math.min(1, progress));
   if (progressBar.style.getPropertyValue('--p') !== value) progressBar.style.setProperty('--p', value);
   bar.classList.toggle('scrolled', collapsed);
+  markPart();
 }
 function scheduleProgress() {
   if (!bar.classList.contains('post') || scrollFrame) return;
@@ -580,6 +593,7 @@ function scheduleProgress() {
   });
 }
 addEventListener('scroll', scheduleProgress, { passive: true });
+addEventListener('scroll', () => bar.classList.toggle('moved', window.scrollY > 8), { passive: true });   // (the bar's hairline, once the page has moved under it)
 addEventListener('resize', scheduleProgress);
 document.getElementById('new').addEventListener('click', async () => { if (await askPass('글쓰기')) {
   let k = ''; try { k = sessionStorage.getItem('log:research') || ''; } catch {}
@@ -700,24 +714,33 @@ function listPage() {
   // (표지 unfound: the big first card and then the grid, 12 at a time, so the 2 and 3 columns end full)
   const st = history.state || {}, step = STEP[view], lim = Math.max(step, +st.n || 0);
   const list = shown.slice(0, lim);
-  const ordinals = new Map(), indices = new Map();
-  posts.forEach((x,index)=>{const ordinal = ordinals.get(x.cat)||0; ordinals.set(x.cat,ordinal+1); indices.set(x,{index,no:posts.length-index,ordinal});});
-  const renderItem = (x,i) => view === 'list' ? row(x,i,terms) : albumEntry(x,i,indices.get(x),terms);
+  // (a post's number is its place in the whole Log, the oldest 01: the same whatever is found or chosen)
+  const numbers = new Map(posts.map((x, index) => [x, posts.length - index]));
+  const dense = view === 'list';
+  const renderItem = (x, i) => row(x, i, terms, numbers.get(x), dense);
+  const none = loaded && !posts.length && !filtered;
+  // the first row: the newest post large, and beside it the one way to 쪽지 보내기 (the page's only one: where this row is
+  // not shown — 목록, words being found, a month with nothing — the way in stands at the list's foot instead)
+  const spread = !dense && !f.q && (shown.length > 0 || !loaded || none);
+  const tile = `<button class="tile ntile" type="button" id="note-send" aria-haspopup="dialog">${CAT('on-dark')}<span class="nt-w"><b>쪽지 보내기</b><small>안요환에게만 보여요</small></span><span class="go" aria-hidden="true">${ARROW}</span></button>`;
+  const rest = spread ? list.slice(1) : list;
   let feed = '';
-  if (!shown.length) feed = !loaded ? skList() : `<p class="empty">${f.q ? '찾는 글이 없어요' : filtered ? '이 달에는 글이 없어요' : '아직 글이 없어요.'}</p>`;
-  else if (view === 'list') feed = `<ol class="feed rows${terms.length ? ' searching' : ''}">${list.map(renderItem).join('')}</ol>`;
-  else feed = `<ol class="feed rest editions">${list.map(renderItem).join('')}</ol>`;
-  if (loaded && !posts.length && !filtered) feed = quietShelf();
+  if (!loaded && !shown.length) feed = skList(spread ? tile : '');
+  else if (none) feed = `<div class="toprow"><div class="tile etile"><span class="e-n" aria-hidden="true">00</span><p class="empty">아직 글이 없어요.</p></div>${tile}</div>` +
+    `<div class="tile idx ghost" aria-hidden="true">${[1, 2, 3].map((k) => `<div class="r"><span class="r-n">0${k}</span><i></i><i></i></div>`).join('')}</div>`;
+  else if (!shown.length) feed = `<div class="tile etile wide"><p class="empty">${f.q ? '찾는 글이 없어요' : '이 달에는 글이 없어요'}</p></div>`;
+  else feed = (spread ? `<div class="toprow"><ol class="feed lead-ol">${leadTile(list[0], terms, numbers.get(list[0]))}</ol>${tile}</div>` : '') +
+    (rest.length ? `<ol class="feed idx tile${dense ? ' dense' : ''}${terms.length ? ' searching' : ''}"><li class="mark" aria-hidden="true"></li>${rest.map((x, i) => renderItem(x, spread ? i + 1 : i)).join('')}</ol>` : '');
   const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}<span class="dot" aria-hidden="true">·</span></span>` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
     (f.q ? `<p class="rh-note">제목과 카테고리, 본문 앞 140자에서 찾았어요</p>` : '') + `</div>` +
     `<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '찾기 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
-  app.innerHTML = `<div class="wrap"><div class="ed-top">` + mast() +
-    `<div class="tabs-bar">` + (cats.length ? `<div class="tabs-sc"><div class="tabs" role="group" aria-label="카테고리">${['', ...cats].map((c) => `<button class="tab" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? esc(c) : '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '<span class="tabs-sp"></span>') +
+  app.innerHTML = `<div class="wrap"><div class="mh">` + mast() +
+    `<div class="mh-tools">` + (cats.length ? `<div class="tabs-sc"><div class="tabs" role="group" aria-label="카테고리">${['', ...cats].map((c) => `<button class="tab${c ? ' c-' + catKey(c) : ''}" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? '<i class="dot" aria-hidden="true"></i>' + esc(c) : '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '') +
     `<div class="ltools"><button class="chip${f.m ? ' on' : ''}" type="button" id="months" aria-haspopup="dialog">${ICON.cal}<span>${f.m ? ymLabel(f.m) : '월별'}</span>${ICON.down}</button>` +
     `<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="표지">${ICON.grid}<span>표지</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록">${ICON.rows}<span>목록</span></button></div></div></div>` +
     '</div>' + head + feed +
     (shown.length > lim ? `<div class="more-wrap"><button class="btn more-btn" type="button" id="more">더 보기<span class="mn">${lim} / ${shown.length}</span></button></div>` : '') +
-    `<div class="tail">${noteCta('note-send')}<div class="tail-own"><button class="binlink" type="button" id="notes" aria-haspopup="dialog">${ICON_INBOX}쪽지함${noteBadge()}</button>` +
+    `<div class="tail">${spread ? '' : noteCta('note-send')}<div class="tail-own"><button class="binlink" type="button" id="notes" aria-haspopup="dialog">${ICON_INBOX}쪽지함${noteBadge()}</button>` +
     `<button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div></div></div>`;
   const to = (g) => { sayList = 'f'; go(listUrl({ ...params(), ...g }), true); };
   const selected = app.querySelector('.tab[aria-pressed="true"]');
@@ -744,8 +767,9 @@ function listPage() {
     const listToken = token;
     more.addEventListener('click', () => {
       if (listToken !== token) return listPage();
-      const feed = app.querySelector('.feed.rows, .feed.rest');
-      if (!feed || count >= shown.length) return;
+      let feed = app.querySelector('.feed.idx');
+      if (count >= shown.length) return;
+      if (!feed) { feed = document.createElement('ol'); feed.className = 'feed idx tile'; feed.innerHTML = '<li class="mark" aria-hidden="true"></li>'; more.closest('.more-wrap').before(feed); }
       // Keep the original cards, loaded covers and scroll anchor in place.
       const chunk = document.createElement('template');
       chunk.innerHTML = shown.slice(count,count+step).map((x,i)=>renderItem(x,count+i)).join('');
@@ -778,14 +802,48 @@ function listPage() {
   document.getElementById('note-send').addEventListener('click', () => noteSheet(null));
   document.getElementById('notes').addEventListener('click', async () => { if (await askPass('쪽지함')) inboxSheet(); });
 }
+{
+  const at = (t) => { const li = t && t.closest && t.closest('.idx > .card'); return li && app.contains(li) ? li : null; };
+  const on = (li) => { const ix = li.parentNode; ix.style.setProperty('--mk', (li.offsetTop + li.offsetHeight / 2) + 'px'); ix.classList.add('hov'); };
+  const off = (e) => { const li = at(e.target); if (li && !at(e.relatedTarget)) li.parentNode.classList.remove('hov'); };
+  app.addEventListener('mouseover', (e) => { const li = at(e.target); if (li && matchMedia('(hover: hover)').matches) on(li); });
+  app.addEventListener('mouseout', off);
+  app.addEventListener('focusin', (e) => { const li = at(e.target); if (li && e.target.matches(':focus-visible')) on(li); });
+  app.addEventListener('focusout', off);
+}
 function wireCards(root) {
   root.querySelectorAll('.card > a, a[data-go]').forEach((a) => a.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go('?p=' + a.dataset.id, false, a); }));
 }
-// 목록 (A6): a title (two lines at most), the category and date under it, and a small square of the cover when there is one
-function row(x, i, terms) {
-  return `<li class="card row${x.cover ? '' : ' nopic'}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="cap"><span class="ct">${x.private ? `<span class="lk wide" aria-hidden="true">${ICON.lock}</span>` : ''}${phrases(x.title, terms)}</span>` +
-    `<span class="meta">${x.cat ? `<span class="c">${foundText(x.cat, terms)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span>${terms?.length ? excerptLine(x, terms, false) : ''}</span>` +
-    (x.cover ? `<span class="pic"><img src="${smallUrl(x.cover)}" alt="" loading="${i < 8 ? 'eager' : 'lazy'}" decoding="async"></span>` : '') + `</a></li>`;
+// the category's colour: the three the Log is written in, by their names; any other by its own letters (one name, one colour)
+function catKey(c) {
+  c = String(c || ''); if (!c) return 'none';
+  if (/강의|수업|강좌/.test(c)) return 'lec'; if (/연구|논문|판례/.test(c)) return 'res'; if (/리뷰|서평|독서/.test(c)) return 'rev';
+  let h = 0; for (const ch of c) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return ['day', 'sea', 'plum'][h % 3];
+}
+const num = (n) => String(n || 0).padStart(2, '0');
+const lockMark = (x) => (x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : '');
+// the index (표지 and 목록): a row for each post — its number, the category and date, the title (and, in 표지 or while
+// finding, its first words), a small picture when it has one
+function row(x, i, terms, no, dense) {
+  const ex = dense && !terms?.length ? '' : excerptLine(x, terms, !dense);
+  return `<li class="card r c-${catKey(x.cat)}${x.cover ? ' ph' : ''}" style="--i:${Math.min(i, 12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` +
+    `<span class="r-m">${x.cat ? `<span class="tg">${foundText(x.cat, terms)}</span>` : ''}<span class="dt">${showDate(x.date)}</span>${lockMark(x)}</span>` +
+    `<span class="r-t"><span class="ct">${phrases(x.title, terms)}</span>${ex}</span>` +
+    (x.cover ? `<span class="pic">${cardImg(x.cover, 'rest', i < 6, false)}</span>` : '') + `<span class="go" aria-hidden="true">${ARROW}</span></a></li>`;
+}
+// the post's own first sentence, where it is a short one that stands by itself (else nothing is quoted)
+function leadQuote(ex) {
+  const m = /^([^.!?…]{11,62}[가-힣a-z)’”][.!?…]["’”)]?)(?:\s|$)/i.exec(String(ex || '').normalize('NFC'));
+  return m ? m[1] : '';
+}
+// the newest post, large: with its picture; with none, its first sentence set as a quotation, or only its number
+function leadTile(x, terms, no) {
+  const q = x.cover ? '' : leadQuote(x.excerpt), left = q ? String(x.excerpt).normalize('NFC').slice(q.length).trim() : x.excerpt;
+  const side = x.cover ? `<span class="pic">${cardImg(x.cover, 'lead', true, true)}</span>` : q ? `<span class="lq">${esc(q)}</span>` : `<span class="lz" aria-hidden="true">${num(no)}</span>`;
+  return `<li class="card feat tile c-${catKey(x.cat)}${x.cover ? ' ph' : q ? ' qt' : ' bare'}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="la">${side}</span>` +
+    `<span class="lt"><span class="lh"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span><span class="lm">${x.cat ? `<span class="tg">${foundText(x.cat, terms)}</span>` : ''}<span class="dt">${showDate(x.date)}${lockMark(x)}</span></span></span>` +
+    `<span class="ct">${phrases(x.title, terms)}</span>${left ? excerptLine({ excerpt: left }, terms, true) : ''}<span class="go" aria-hidden="true">${ARROW}</span></span></a></li>`;
 }
 
 // 월별 (A7): the months that have posts (in the category chosen, among the words found), a year at a time
@@ -840,58 +898,11 @@ qin.addEventListener('input', queueFind);
 qin.addEventListener('keydown', (e) => { if (!e.isComposing && e.key === 'Escape') { e.preventDefault(); closeFind(); } });
 findbox.addEventListener('submit', (e) => { e.preventDefault(); applyFind(); qin.blur(); });
 
-// a card: the newest first and bigger (its first words under it); the rest a picture and the title, or, with no picture,
-// a title, category and date, with excerpts in search results
-const wide = () => innerWidth >= 640;   // (two or three cards a row: the first row is in view at once)
-function caption(x, lead, terms, compact = false) {
-  const meta = `<span class="meta">${x.cat ? `<span class="c">${foundText(x.cat, terms)}</span><span class="sep" aria-hidden="true"></span>` : ''}<span class="d">${showDate(x.date)}</span>${x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ''}</span>`;
-  const ex = compact ? '' : excerptLine(x, terms, lead || !x.cover);
-  return `<span class="cap">${meta}<span class="ct">${phrases(x.title, terms)}</span>${ex}</span>`;
-}
-function plateDrawing(n){
- let s='',pi=Math.PI;
- const path=d=>'<path d="'+d+'"/>',v=(x,y)=>[x.toFixed(2),y.toFixed(2)].join(' ');
- if(n===0){for(let i=0;i<38;i++){let t=i/37;for(let side of [-1,1]){s+=path('M0 76 C'+v(side*(10+46*t),-69+85*t)+' '+v(side*(24+70*t),-82+123*t)+' '+v(side*(41+89*t),-86+133*t))}}}
- if(n===1){for(let i=0;i<40;i++){let r=82-i*1.6;s+='<rect x="-'+r+'" y="-'+r+'" width="'+2*r+'" height="'+2*r+'" rx="2" transform="rotate('+(i*2.44+7)+')"/>'}}
- if(n===2){for(let i=0;i<46;i++)s+='<ellipse rx="90" ry="39" cx="0" cy="-4" transform="rotate('+(i*180/46)+') translate(0 -5)"/>'}
- if(n===3){for(let i=0;i<35;i++){let r=7+i*1.78;s+='<rect x="-'+r+'" y="-'+r+'" width="'+2*r+'" height="'+2*r+'" rx="3" transform="rotate('+(i*3.1)+')"/>'}}
- if(n===4){for(let i=0;i<43;i++){let t=i/42;s+=path('M'+v(-126,84-122*t)+' C'+v(2,65-320*t)+' '+v(-2,-230+404*t)+' '+v(126,18+54*t))}}
- if(n===5){for(let i=0;i<41;i++){let t=i/40;s+='<ellipse cx="0" cy="0" rx="'+(34+75*t)+'" ry="'+(92-62*t)+'" transform="rotate('+(68-135*t)+')"/>'}}
- return `<svg viewBox="-140 -102 280 204" aria-hidden="true" stroke="currentColor" fill="none" stroke-width="${n===0?1.05:.9}" stroke-linecap="round">${s}</svg>`
-}
-
-// 2A. Keep a volume's number and artwork stable when searching or filtering.
-const logPlates = new Map();
-function logArt(n) {
- if (!logPlates.has(n)) logPlates.set(n, plateDrawing(n));
- return logPlates.get(n);
-}
-function albumPlate(x, i, no, terms, ordinal=0) {
- const cat = String(x.cat || '');
- const group = /강의|수업|강좌/.test(cat)?0:/연구|논문|판례/.test(cat)?1:/리뷰|서평|독서/.test(cat)?2:-1;
- const book = group<0 ? i%6 : [0,1,2,4,3,5][group + (ordinal%2)*3];
- const label = ['Lecture','Research Note','Book Review'][group] || 'Log';
- const title = String(x.title || '');
- const artwork = x.cover ? cardImg(x.cover,i===0?'lead':'rest',i<3,i===0) : logArt(book);
- return `<span class="edition ed-${book}" aria-hidden="${no?'false':'true'}">
- <span class="ed-head" aria-hidden="true">${label}<i>№ ${String(no||i+1).padStart(2,'0')}</i></span>
- <span class="ed-title${title.length>24?' long':''}${title.length>50?' extra':''}">${foundText(title,terms)}</span>
- <span class="ed-art${x.cover?' image':''}">${artwork}</span>
- <span class="ed-foot" aria-hidden="true">0128.<span>YOHAN AHN</span></span></span>`;
-}
-function albumEntry(x,i,number,terms){
- const info = `<span class="ed-details"><b>${x.cat ? foundText(x.cat,terms) : 'Log'}</b><span>${showDate(x.date)}</span>${x.private?`<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>`:''}</span>`;
- return `<li class="card volume" style="--i:${Math.min(i,12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}">${albumPlate(x,number.index,number.no,terms,number.ordinal)}${info}${excerptLine(x,terms,true)}</a></li>`;
-}
-function quietShelf(){
- return '<div class="editions waiting" aria-hidden="true">'+['강의','연구노트','서평'].map((cat,i)=>'<div class="volume">'+albumPlate({title:cat,cat},i,0)+'</div>').join('')+'</div><p class="empty blank">아직 공개된 글이 없습니다.</p>';
-}
-
-
 const SK = '<span class="vh">불러오는 중</span>';
-function skList() {
-  return `<div class="sk" aria-busy="true">${SK}<div class="sk-lead"><i class="sk-pic"></i><i class="sk-l w30"></i><i class="sk-l t w80"></i><i class="sk-l t w55"></i></div>` +
-    `<div class="sk-grid">${'<div><i class="sk-pic"></i><i class="sk-l w30"></i><i class="sk-l t w70"></i></div>'.repeat(3)}</div></div>`;
+function skList(tile) {
+  return `<div class="toprow sk" aria-busy="true">${SK}<div class="tile feat sk-feat"><span class="la"></span><span class="lt"><i class="sk-l w30"></i><i class="sk-l t w80"></i><i class="sk-l t w55"></i><i class="sk-l w70"></i></span></div>` +
+    `${tile || ''}</div>` +
+    `<div class="tile idx sk sk-idx" aria-hidden="true">${'<div class="r"><i class="sk-l t w30"></i><i class="sk-l t w70"></i></div>'.repeat(3)}</div>`;
 }
 function skPost(e) {
   return `<article class="article sk-a" aria-busy="true">${SK}<header class="a-head">` +
@@ -901,15 +912,15 @@ function skPost(e) {
 }
 function notFound() {
   document.title = "로그 · 안요환"; publishMeta(null);
-  shownId = ''; app.innerHTML = `<article class="article"><p class="empty">글을 찾을 수 없어요.</p><div class="owner-row"><a class="back2" href="./">${ICON.back}로그</a></div></article>`; wireBack();
+  shownId = ''; app.innerHTML = `<article class="article lone"><div class="tile etile state"><p class="empty">글을 찾을 수 없어요.</p><div class="state-row"><a class="back2" href="./">${ICON.back}로그</a></div></div></article>`; wireBack();
 }
 // 불러오지 못했을 때 (12.13): the list or a post that did not come — the network, not a post that is gone (that alone is
 // "찾을 수 없어요") — said so, with 다시 시도; tried again by itself when the device comes back online
 let listErr = false;   // (the list never came: no list to show, and none kept)
 function loadFail() {
   document.title = '로그 · 안요환'; publishMeta(null); shownId = '';
-  const msg = `<p class="empty">불러오지 못했어요.</p><div class="again-row"><button class="btn" type="button" id="again">다시 시도</button></div>`;
-  app.innerHTML = params().p ? `<article class="article">${msg}<div class="owner-row"><a class="back2" href="./">${ICON.back}로그</a></div></article>` : `<div class="wrap">${mast()}${msg}</div>`;
+  const msg = (more) => `<div class="tile etile state"><p class="empty">불러오지 못했어요.</p><div class="state-row"><button class="btn" type="button" id="again"><span>다시 시도</span></button>${more}</div></div>`;
+  app.innerHTML = params().p ? `<article class="article lone">${msg(`<a class="back2" href="./">${ICON.back}로그</a>`)}</article>` : `<div class="wrap"><header class="mh">${mast()}</header>${msg('')}</div>`;
   wireBack(); document.getElementById('again').addEventListener('click', again);
 }
 async function again() {
@@ -1002,7 +1013,9 @@ function drawPost(post) {
   stopSection?.();
   document.title = post.title + ' · 로그';
   setBar(post); shownId = post.id;
-  app.innerHTML = `<article class="article">
+  const at = posts.findIndex((x) => x.id === post.id), no = at < 0 ? 0 : posts.length - at;
+  app.innerHTML = `<article class="article c-${catKey(post.cat)}">
+    <aside class="a-rail">${no ? `<span class="a-no${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` : ''}</aside>
     <header class="a-head">
       ${post.cat || post.private ? `<div class="a-meta">${post.cat ? `<span class="tag cat-t">${esc(post.cat)}</span>` : ''}${post.private ? `<span class="tag lock">${ICON.lock}비공개</span>` : ''}</div>` : ''}
       <h1 class="a-title">${phrases(post.title)}</h1>
@@ -1039,7 +1052,7 @@ function drawPost(post) {
       copy.onclick = () => copySection(post,h.id);
       row.append(a,copy); toc.append(row);
     }
-    app.querySelector('.a-body').before(toc);
+    app.querySelector('.a-body').before(toc); placeToc();
   }
   publishMeta(post); setupReading(post);
   app.querySelector('.a-body').addEventListener('load', scheduleProgress, true);
@@ -1112,6 +1125,23 @@ function wireReadOn(root) {
   sec.querySelectorAll('[data-allc]').forEach((a) => a.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); go(listUrl({ c: a.dataset.allc })); }));
 }
 // (the list came after the post: 이어 읽기 put in, or put right, where it stands)
+// on a wide screen the contents stand beside the words, in the rail under the post's number, open, and stay in view while
+// the post is read (the part being read marked: onScroll); on a narrow one they stay above the words, as before
+const railMq = matchMedia('(min-width: 1100px)');
+function placeToc() {
+  const toc = app.querySelector('.log-toc'), rail = app.querySelector('.a-rail'), body = app.querySelector('.a-body');
+  if (!toc || !rail || !body) return;
+  if (railMq.matches) { if (toc.parentNode !== rail) { toc.dataset.was = toc.open ? '1' : ''; rail.append(toc); } toc.open = true; }
+  else if (toc.parentNode === rail) { body.before(toc); toc.open = toc.dataset.was === '1'; }
+}
+if (railMq.addEventListener) railMq.addEventListener('change', placeToc);
+function markPart() {
+  const toc = app.querySelector('.a-rail > .log-toc'); if (!toc) return;
+  let k = -1; app.querySelectorAll('.a-body h2.b-h').forEach((h, i) => { if (h.getBoundingClientRect().top < innerHeight * 0.34) k = i; });
+  if (toc._k === k) return; toc._k = k;
+  toc.querySelectorAll('a').forEach((a, i) => { if (i === k) { a.setAttribute('aria-current', 'true'); toc.style.setProperty('--tk', (a.closest('.toc-row') || a).offsetTop + 'px'); } else a.removeAttribute('aria-current'); });
+  toc.classList.toggle('at', k >= 0);
+}
 function refreshReadOn() {
   const post = shownId && seen.get(shownId); if (!post) return;
   const html = readOn(post).trim(), old = app.querySelector('.readon');
@@ -1567,6 +1597,13 @@ const ICON_INBOX = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path 
 const ICON_PLANE = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5L3.6 10.4l6.5 2.9 2.9 6.6z"/><path d="M20.5 3.5L10.1 13.3"/></svg>';
 const ICON_COPY = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.2a1.7 1.7 0 0 0-1.7-1.7H6.2a1.7 1.7 0 0 0-1.7 1.7v7.6a1.7 1.7 0 0 0 1.7 1.7h2.3"/></svg>';
 // the way in: a card with the envelope, where a reader sees it (the list's foot, a post's end)
+const footEl = document.getElementById('foot');
+function footCat(on) { if (footEl) footEl.classList.toggle('has-note', !!on); }
+function askUnread() {
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null, t = ctrl && setTimeout(() => ctrl.abort(), 4000);
+  fetch(API + '/log/unread', { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.unread === true) footCat(true); })
+    .catch(() => {}).finally(() => { if (t) clearTimeout(t); });
+}
 const noteCta = (id) => `<button class="ncta" type="button" id="${id}" aria-haspopup="dialog"><span class="ncta-ic">${ICON_MAIL}</span><span class="ncta-t"><b>쪽지 보내기</b><span>안요환에게만 보여요</span></span>${ICON.chev}</button>`;
 const noteBadge = () => (noteUnread > 0 ? `<span class="nbadge" aria-hidden="true">${noteUnread > 99 ? '99+' : noteUnread}</span><span class="vh">, 안 읽은 쪽지 ${noteUnread}통</span>` : '');
 function syncNoteBadge() {
@@ -1578,8 +1615,7 @@ function noteDraftKeep(d) { try { if (d.body || d.name || d.reply) sessionStorag
 function noteErr(e) {
   const d = (e && e.data) || {};
   if (!e || !e.status) return '보내지 못했어요. 연결을 확인하고 다시 보내 주세요';
-  if (e.status === 429) return d.retry === 'day' ? '오늘은 쪽지를 더 받을 수 없어요. 내일 다시 보내 주세요' : '잠시 뒤에 다시 보내 주세요';
-  if (e.status === 503 && d.error === 'box_full') return '쪽지함이 가득 찼어요. 나중에 다시 보내 주세요';
+  if (e.status === 429) return '잠시 뒤에 다시 보내 주세요';
   if (e.status === 413) return '내용이 너무 길어요';
   if (e.status === 400 && d.error === 'too_long') return d.field === 'name' ? '이름이 너무 길어요' : d.field === 'reply' ? '답장 받을 곳이 너무 길어요' : '내용이 너무 길어요';
   if (e.status === 400 && d.error === 'no_body') return '내용을 적어 주세요';
@@ -1597,14 +1633,14 @@ function noteSheet(post) {
     <div class="ns-fields">
       <label class="field ns-f"><span class="ns-lab">내용<i class="ns-cnt" id="ns-cnt" aria-hidden="true">0 / ${NOTE_MAX}</i></span>
         <textarea class="in ns-body" id="ns-body" rows="5" required aria-describedby="ns-cnt-sr ns-err" placeholder="하고 싶은 말을 적어 주세요"></textarea><span class="vh" id="ns-cnt-sr" aria-live="polite"></span></label>
-      <div class="row2 ns-row"><label class="field"><span>이름 <em>(선택)</em></span><input class="in" id="ns-name" maxlength="80" autocomplete="name" enterkeyhint="next"></label>
-        <label class="field"><span>답장 받을 곳 <em>(선택)</em></span><input class="in" id="ns-reply" maxlength="200" autocomplete="off" placeholder="이메일이나 연락처" enterkeyhint="done"></label></div>
+      <div class="row2 ns-row"><label class="field"><span>이름 <em>(선택)</em></span><input class="in" id="ns-name" maxlength="40" autocomplete="name" enterkeyhint="next"></label>
+        <label class="field"><span>답장 받을 곳 <em>(선택)</em></span><input class="in" id="ns-reply" maxlength="120" autocomplete="off" placeholder="이메일이나 연락처" enterkeyhint="done"></label></div>
       <div class="hp" aria-hidden="true"><label>website<input type="text" name="website" id="ns-web" tabindex="-1" autocomplete="off"></label></div>
       <p class="ns-ip"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>보낸 곳(IP)은 3일 동안만 보관돼요</span></p>
     </div></div>
-    <div class="ns-foot"><p class="err ns-err" id="ns-err" aria-live="assertive"></p><button class="btn primary ns-go" type="submit" id="ns-go" disabled>${ICON_PLANE}보내기</button></div></form>`, 'bin note-s');
+    <div class="ns-foot"><p class="err ns-err" id="ns-err" aria-live="assertive"></p><button class="btn primary ns-go" type="submit" id="ns-go" disabled>${ICON_PLANE}<span class="ns-go-t">보내기</span></button></div></form>`, 'bin note-s');
   s.el.setAttribute('aria-labelledby', 'ns-h');
-  const $ = (id) => s.el.querySelector('#' + id), body = $('ns-body'), name = $('ns-name'), reply = $('ns-reply'), go = $('ns-go'), cnt = $('ns-cnt'), cntSr = $('ns-cnt-sr'), errEl = $('ns-err');
+  const $ = (id) => s.el.querySelector('#' + id), body = $('ns-body'), name = $('ns-name'), reply = $('ns-reply'), go = $('ns-go'), cnt = $('ns-cnt'), cntSr = $('ns-cnt-sr'), errEl = $('ns-err'), goT = go.querySelector('.ns-go-t');
   if (p) s.el.querySelector('.ns-from-t').textContent = `‘${p.title}’`;
   body.value = dr.body || ''; name.value = dr.name || ''; reply.value = dr.reply || '';
   let sending = false, srT = 0;
@@ -1628,18 +1664,20 @@ function noteSheet(post) {
     if (go.disabled || sending) return;
     if (cps(name.value.trim()) > 40) { errEl.dataset.k = 'send'; errEl.textContent = '이름은 40자까지 적을 수 있어요'; name.focus(); return; }
     if (cps(reply.value.trim()) > 120) { errEl.dataset.k = 'send'; errEl.textContent = '답장 받을 곳은 120자까지 적을 수 있어요'; reply.focus(); return; }
-    sending = true; sync(); go.classList.add('busy'); errEl.textContent = ''; errEl.dataset.k = ''; s.el.dataset.dirty = '1';
+    sending = true; sync(); go.classList.add('busy'); goT.textContent = '보내는 중'; errEl.textContent = ''; errEl.dataset.k = ''; s.el.dataset.dirty = '1';
     try {
       await call('/log/note', { method: 'POST', body: { body: body.value, name: name.value, reply: reply.value, website: $('ns-web').value, ...(p ? { p: p.id } : {}) } });
       noteDraftKeep({});
-      done();
+      go.classList.remove('busy'); go.classList.add('sent'); goT.textContent = '보냈어요'; footCat(true);
+      setTimeout(done, 520);
     } catch (e) {
-      sending = false; go.classList.remove('busy'); delete s.el.dataset.dirty; errEl.dataset.k = 'send'; errEl.textContent = noteErr(e); sync();
+      sending = false; go.classList.remove('busy'); goT.textContent = '보내기'; delete s.el.dataset.dirty; errEl.dataset.k = 'send'; errEl.textContent = noteErr(e); sync();
       if (e && e.status === 400 && e.data && e.data.field === 'name') name.focus(); else if (e && e.status === 400 && e.data && e.data.field === 'reply') reply.focus();
     }
   });
   // sent: the envelope's letter flies off as a paper plane, a word of thanks, and the sheet goes by itself
   function done() {
+    if (s.el.dataset.shut) return;
     delete s.el.dataset.dirty;
     const f = s.el.querySelector('form'); f.classList.add('sent');
     const ok = document.createElement('div'); ok.className = 'ns-done'; ok.setAttribute('role', 'status');
@@ -1694,7 +1732,7 @@ async function inboxSheet() {
   function head() {
     const n = notes.length, un = notes.filter((x) => !x.read).length;
     if (n !== shown) { art.innerHTML = envelope(n); if (shown >= 0) art.firstChild.classList.add('wob'); shown = n; }
-    noteUnread = un;
+    noteUnread = un; if (!un) footCat(false);
     say.innerHTML = n ? `<p><b>${n}통</b>이 와 있어요${un ? ` · 안 읽은 쪽지 <b>${un}통</b>` : ''}</p>` : '<p class="clean">아직 받은 쪽지가 없어요</p><p>누군가 쪽지를 보내면 여기에 모여요.</p>';
   }
   function item(x) {
@@ -1963,7 +2001,7 @@ function editor(post, researchKey = '', incoming = null) {
       <p class="note f-note" id="f-note" aria-live="polite"></p>
       <div class="field"><span class="vh" id="f-body-l">본문</span><div class="in ed" id="f-body" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="f-body-l" data-ph="쓰고 싶은 이야기를… 사진은 끌어다 놓거나 붙여 넣어도 돼요"></div></div>
       <details class="draft-card" id="f-card" hidden><summary>최신 글로 보일 때</summary>
-        <div class="card lead text"></div></details>
+        <ol class="feed lead-ol"></ol></details>
       <div class="preview a-body" id="f-view" hidden></div>
     </div>
     <div class="sh-foot"><label class="switch"><input type="checkbox" id="f-priv" ${base.private ? 'checked' : ''}>비공개</label><span class="sp"></span>
@@ -2553,7 +2591,7 @@ function editor(post, researchKey = '', incoming = null) {
   $('f-photo').addEventListener('click', () => $('f-file').click());
   $('f-file').addEventListener('change', async (ev) => { const files = [...ev.target.files]; ev.target.value = ''; addPhotos(files); });
   // The sample stays inside the editor. No links, list mutations, network requests or saved preview data.
-  const sample = $('f-card'), sampleBox = sample.querySelector('.card');
+  const sample = $('f-card'), sampleBox = sample.querySelector('.lead-ol');
   let sampleText = '';
   const previewHead = document.createElement('header');
   previewHead.hidden = true;
@@ -2590,8 +2628,10 @@ function editor(post, researchKey = '', incoming = null) {
       previewHead.querySelector('.a-by').textContent = ['안요환', showDate($('f-date').value)].filter(Boolean).join(' · ');
     }
     if (sample.hidden || !sample.open) return;
-    sampleBox.innerHTML = caption({ title: $('f-title').value.trim() || '제목 미정', date: $('f-date').value,
-      cat: $('f-cat').value.trim(), private: $('f-priv').checked, excerpt: sampleText }, true);
+    const at = post ? posts.findIndex((x) => x.id === post.id) : -1;
+    sampleBox.innerHTML = leadTile({ id: '', title: $('f-title').value.trim() || '제목 미정', date: $('f-date').value,
+      cat: $('f-cat').value.trim(), private: $('f-priv').checked, excerpt: sampleText, cover: '' }, null, at < 0 ? posts.length + 1 : posts.length - at);
+    const link = sampleBox.querySelector('a'); link.removeAttribute('href'); link.removeAttribute('data-id');   // (a picture of the card, not a way to it)
     fitTitles(sampleBox);
   }
   sample.addEventListener('toggle', showSample);
@@ -2696,7 +2736,7 @@ window.addEventListener('popstate', () => {
   returning = true; route();
 });
 (async () => {
-  loadToken(); draftSweep();
+  loadToken(); draftSweep(); askUnread();
   researchImport();
   // what was seen last time comes up at once (and a post linked to straight away, as soon as it comes, the list not waited
   // for), while the list is asked for again; then only what changed is drawn again, where it stands
