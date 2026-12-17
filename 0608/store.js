@@ -52,6 +52,13 @@ export async function entries(store) {   // [key, value] pairs, read in one tran
   });
 }
 
+// The device's own date (YYYY-MM-DD), for the name of a file saved now. toISOString() is UTC: from midnight to 9 a.m. in
+// Korea it names the day before (a backup made at 00:30 on the 18th was called …-12-17).
+export function localDay(d = new Date()) {
+  const two = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}
+
 // What this device has not yet got to the server: papers whose marks still wait (pending), and queued changes to the
 // shelf (a star given without a connection: kv pendingOps). Signing out wipes both, so the app asks first (signOutHere).
 export function unsentOf(markRows, ops) {

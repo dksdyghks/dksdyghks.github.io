@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=dc59c9b759';
 import * as api from './api.js?v=dc59c9b759';
-import * as store from './store.js?v=8bc2bb411e';
+import * as store from './store.js?v=18c448545a';
 import * as pdfkit from './pdfkit.js?v=dc59c9b759';
 import * as A from './analyze.js?v=dc59c9b759';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=8bc2bb411e';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=18c448545a';
 import * as naming from './naming.js?v=dc59c9b759';
 import * as cases from './cases.js?v=dc59c9b759';
 import * as laws from './laws.js?v=dc59c9b759';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=8bc2bb411e';
-import * as pfind from './pfind.js?v=8bc2bb411e';
+import * as kciq from './kciq.js?v=18c448545a';
+import * as pfind from './pfind.js?v=18c448545a';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
 import * as write from './write.js?v=dc59c9b759';
@@ -1402,7 +1402,7 @@ function renderMemoView(c) {
         // room data or settings. Backup is plain JSON, kept by the user.
         const parts=store.memoBackupParts(data,ROOM);
         if(!parts.length){toast('백업할 메모가 없습니다');return;}
-        const base=ROOM+'-연구메모-'+new Date().toISOString().slice(0,10);
+        const base=ROOM+'-연구메모-'+store.localDay();
         const download=i=>saveFile(new File([parts[i]],base+(parts.length>1?'-'+(i+1)+'of'+parts.length:'')+'.json',{type:'application/json'}));
         if(parts.length===1){download(0);return;}
         const list=sheet('<h2>연구 메모 백업</h2><p>모든 파일을 각각 저장하고, 옮길 기기에서 하나씩 가져오세요.</p>'+

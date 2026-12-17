@@ -173,7 +173,7 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
           if (!live() || !dialog.open) return;
           const a=document.createElement('a'), url=URL.createObjectURL(data);
           a.href=url;
-          a.download='근거함-'+new Date().toISOString().slice(0,10)+'.evault';
+          a.download='근거함-'+store.localDay()+'.evault';
           dialog.append(a);
           a.click();
           a.remove();

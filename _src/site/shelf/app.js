@@ -1421,7 +1421,7 @@ function renderMemoView(c) {
         // room data or settings. Backup is plain JSON, kept by the user.
         const parts=store.memoBackupParts(data,ROOM);
         if(!parts.length){toast('백업할 메모가 없습니다');return;}
-        const base=ROOM+'-연구메모-'+new Date().toISOString().slice(0,10);
+        const base=ROOM+'-연구메모-'+store.localDay();
         const download=i=>saveFile(new File([parts[i]],base+(parts.length>1?'-'+(i+1)+'of'+parts.length:'')+'.json',{type:'application/json'}));
         if(parts.length===1){download(0);return;}
         const list=sheet('<h2>연구 메모 백업</h2><p>모든 파일을 각각 저장하고, 옮길 기기에서 하나씩 가져오세요.</p>'+

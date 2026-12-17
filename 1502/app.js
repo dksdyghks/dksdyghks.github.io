@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=617055b587';
 import * as api from './api.js?v=617055b587';
-import * as store from './store.js?v=7ce408ffac';
+import * as store from './store.js?v=8f057adf96';
 import * as pdfkit from './pdfkit.js?v=617055b587';
 import * as A from './analyze.js?v=617055b587';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=7ce408ffac';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=8f057adf96';
 import * as naming from './naming.js?v=617055b587';
 import * as cases from './cases.js?v=617055b587';
 import * as laws from './laws.js?v=617055b587';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=617055b587';
 import * as moleg from './moleg.js?v=617055b587';
 import * as rules from './rules.js?v=617055b587';
 import * as precq from './precq.js?v=617055b587';
-import * as kciq from './kciq.js?v=7ce408ffac';
-import * as pfind from './pfind.js?v=7ce408ffac';
+import * as kciq from './kciq.js?v=8f057adf96';
+import * as pfind from './pfind.js?v=8f057adf96';
 import * as ccnews from './ccnews.js?v=617055b587';
 import * as verify from './verify.js?v=617055b587';
 import * as write from './write.js?v=617055b587';
@@ -1421,7 +1421,7 @@ function renderMemoView(c) {
         // room data or settings. Backup is plain JSON, kept by the user.
         const parts=store.memoBackupParts(data,ROOM);
         if(!parts.length){toast('백업할 메모가 없습니다');return;}
-        const base=ROOM+'-연구메모-'+new Date().toISOString().slice(0,10);
+        const base=ROOM+'-연구메모-'+store.localDay();
         const download=i=>saveFile(new File([parts[i]],base+(parts.length>1?'-'+(i+1)+'of'+parts.length:'')+'.json',{type:'application/json'}));
         if(parts.length===1){download(0);return;}
         const list=sheet('<h2>연구 메모 백업</h2><p>모든 파일을 각각 저장하고, 옮길 기기에서 하나씩 가져오세요.</p>'+
@@ -3407,7 +3407,7 @@ async function kciNewSec(sec, live) {
   const synced=kciHiddenReady().catch(()=>{});
   let topics = null;
   // LOCAL-KCI-BEGIN
-  topics = ROOM === '1502' ? import('./kci-view.js?v=7ce408ffac').then(m=>m.topicSettings()).catch(()=>null) : null;
+  topics = ROOM === '1502' ? import('./kci-view.js?v=8f057adf96').then(m=>m.topicSettings()).catch(()=>null) : null;
   // LOCAL-KCI-END
   const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local, kciExtraReady()]);
   const alive = () => live() && sec.isConnected;
