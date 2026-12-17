@@ -42,7 +42,8 @@ def outputs(room):
                        ('function favKeys(', 'const favKey ='),
                        ('function favMains(', 'const favOf ='),
                        ('function sourceButton(', 'function societyButton('),
-                       ('function matchingFile(', 'function shelfTitles(')]:
+                       ('function matchingFile(', 'function shelfTitles('),
+                       ('async function pageHits(', '/* ---------- 헌재 결정')]:
         a, b = app.index(start), source.index(start)
         app = app[:a] + source[b:source.index(end,b)] + app[app.index(end,a):]
     files = {name:(SOURCE / name).read_text() for name in ('app.css','store.js','sw.js')}

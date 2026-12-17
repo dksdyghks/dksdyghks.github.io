@@ -14,6 +14,7 @@ import * as kciq from './kciq.js?v=617055b587';
 import * as naming from './naming.js?v=617055b587';
 import * as terms from './terms.js?v=617055b587';
 
+export const SRC_WAIT = 15000;                            // a source not answered by then is taken for one that failed (Feed.pull)
 export const PAGE = 20;                                   // papers shown at a time
 const SIZE = { idx: 20, nanet: 20, kci: 10, so: 20 };     // Ten KCI records keep title lookups within the portal response window.
 export const NAMES = { nanet: '국회도서관', kci: 'KCI', so: 'ScienceON', idx: 'KCI 최근 법학 논문' };
@@ -644,10 +645,19 @@ class Feed {
   pull(s) {   // its next page
     if (s.state === 'busy') return s.p;
     if (!s.more || (s.state === 'err' && refused(s.err))) return Promise.resolve();
-    const page = s.page + 1;
+    const page = s.page + 1, gen = s.gen = (s.gen || 0) + 1;
     s.state = 'busy';
+    // A source that has not answered in SRC_WAIT is taken for one that failed (code 'timeout'): the list stops waiting for it
+    // and says so, instead of '찾는 중' for as long as the server keeps the request open. Its answer, if it comes later,
+    // still joins the papers (the request is not called off; an answer to an older ask of the source is dropped).
+    let timer = 0;
+    const cut = new Promise((ok) => { timer = setTimeout(() => {
+      if (s.gen === gen && s.state === 'busy') { s.state = 'err'; s.err = Object.assign(new Error('timeout'), { code: 'timeout' }); this.tell(s); }
+      ok();
+    }, SRC_WAIT); });
     const request = this.filter && s.base !== 'idx' ? this.filter.remote : this.q;
-    return (s.p = ASK[s.base]((s.opts && s.opts.rq) || request, { ...s.opts, kind: this.kind }, page).then((r) => {
+    const work = ASK[s.base]((s.opts && s.opts.rq) || request, { ...s.opts, kind: this.kind }, page).then((r) => {
+      if (s.gen !== gen) return;
       const rows = r.rows || [];
       // (r.kept: only some of what the source gave are this question's — a person's papers on a topic — so its count is of
       // those kept so far, and the source says itself whether it has more, and up to which page it read)
@@ -666,7 +676,8 @@ class Feed {
         if (alt.state==='idle') this.pull(alt);
       }
       this.tell(s);
-    }, (e) => { s.state = 'err'; s.err = e; this.tell(s); }));
+    }, (e) => { if (s.gen !== gen) return; s.state = 'err'; s.err = e; this.tell(s); }).finally(() => clearTimeout(timer));
+    return (s.p = Promise.race([work, cut]));
   }
   tell(s) { for (const fn of [...this.hear]) { try { fn(s); } catch (e) { /* a listener's own trouble */ } } }
 }

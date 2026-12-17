@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=dc59c9b759';
 import * as api from './api.js?v=dc59c9b759';
-import * as store from './store.js?v=be37c101b0';
+import * as store from './store.js?v=395e35360b';
 import * as pdfkit from './pdfkit.js?v=dc59c9b759';
 import * as A from './analyze.js?v=dc59c9b759';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=be37c101b0';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=395e35360b';
 import * as naming from './naming.js?v=dc59c9b759';
 import * as cases from './cases.js?v=dc59c9b759';
 import * as laws from './laws.js?v=dc59c9b759';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=be37c101b0';
-import * as pfind from './pfind.js?v=be37c101b0';
+import * as kciq from './kciq.js?v=395e35360b';
+import * as pfind from './pfind.js?v=395e35360b';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
 import * as write from './write.js?v=dc59c9b759';
@@ -1981,7 +1981,7 @@ async function pageHits(keys, live, onUpdate, art = null, citations = false) {
   const withText = liveFiles().filter((f) => f.text);
   // the papers whose texts are on this device first (their hits show at once), then the ones fetched — a new device takes them
   // all in a few answers (bundleTexts) rather than one request a paper
-  const results = [], queue = withText.filter((f) => texted.has(f.id)).concat(withText.filter((f) => !texted.has(f.id)));
+  const results = [], queue = withText.filter((f) => texted.has(f.id)).concat(withText.filter((f) => !texted.has(f.id)).sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)));   // (those still to come, in the order the bundle sends them)
   if (queue.some((f) => !texted.has(f.id))) bundleTexts();
   let done = 0, unread = 0, nextPaint = 0, announcedHit = false;
   // (while the pages are read the papers stay in the order they were found; in order of how often, once all are read)
@@ -1994,7 +1994,7 @@ async function pageHits(keys, live, onUpdate, art = null, citations = false) {
     while (queue.length && live()) {
       const f = queue.shift();
       fgUntil = Math.max(fgUntil, Date.now() + 1500);   // the background waits while 찾기 fetches
-      if (bundling && !texted.has(f.id)) await bundling;   // (coming in the bundle: read from this device once it is here)
+      if (bundling && !texted.has(f.id)) await bundleFor(f.id);   // (coming in the bundle: read from this device once it is here)
       if (!live()) break;
       const t = await textOf(f).catch(() => null);
       if (!Array.isArray(t?.pages) || !t.pages.some(Boolean) || (f.ocr && t.ocr !== f.ocr)) unread++;
@@ -2052,17 +2052,36 @@ function bundleTexts() {
   const want = new Map(liveFiles().filter((f) => f.text && !texted.has(f.id)).map((f) => [f.id, f]));
   if (want.size < BUNDLE_MIN) return Promise.resolve(false);
   const puts = [];
+  // (an answer that stops coming — nothing for BUNDLE_STALL — is let go: the papers not yet here are then read alone)
+  const stop = new AbortController();
+  let stall = 0;
+  const watch = () => { clearTimeout(stall); stall = setTimeout(() => stop.abort(), BUNDLE_STALL); };
+  watch();
   bundling = (async () => {
     const r = await api.textsBundle((d) => {
+      watch();
       const f = want.get(d.id), t = d && d.text;
       if (!f || !t || !Array.isArray(t.pages) || (f.ocr && t.ocr !== f.ocr) || texted.has(d.id)) return;
-      puts.push(store.put('texts', d.id, t).then(() => { texted.add(d.id); notePaper(d.id, t); }, () => {}));
-    });
+      puts.push(store.put('texts', d.id, t).then(() => { texted.add(d.id); notePaper(d.id, t); bundleTock(); }, () => {}));
+    }, { signal: stop.signal });
     await Promise.all(puts);
     if (r === null) bundleNo = true;
     return !!r;
-  })().catch(() => false).finally(() => { bundling = null; });
+  })().catch(() => false).finally(() => { clearTimeout(stall); bundling = null; bundleTock(); });
   return bundling;
+}
+// 찾기 waiting for one paper's texts from the bundle: until they are here (each paper is read as soon as its texts come, so
+// the count moves as the bundle comes in), the bundle is over, or nothing has come for a while — then it is read alone
+const BUNDLE_STALL = 20000, BUNDLE_WAIT = 8000;   // (the bundle let go after 20 s of nothing; 찾기 stops waiting for it after 8)
+let bundleTick = null, bundleTock = () => {};
+const nextTick = () => (bundleTick ||= new Promise((ok) => { bundleTock = () => { bundleTick = null; bundleTock = () => {}; ok(); }; }));
+async function bundleFor(id) {
+  while (bundling && !texted.has(id)) {
+    let t = 0;
+    const late = await Promise.race([nextTick().then(() => false), new Promise((ok) => { t = setTimeout(() => ok(true), BUNDLE_WAIT); })]);
+    clearTimeout(t);
+    if (late) return;
+  }
 }
 
 /* ---------- 헌재 결정: a card in 찾기, and the decision in a sheet ---------- */
