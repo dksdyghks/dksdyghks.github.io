@@ -188,7 +188,6 @@ export class Reader {
         <button class="ib rd-back" aria-label="책장으로">${ICON.back}<span>책장</span></button>
         <div class="rd-title"><b></b></div>
         <div class="rd-acts">
-          <!-- (읽기 화면's book button is taken away (12.12, the owner: the page numbers and such go missing there); readview.js stays, unreached) -->
           <button class="ib" data-a="search" aria-label="찾기">${ICON.search}</button>
           <button class="ib" data-a="panel" aria-label="목차·표시·메모·보기">${ICON.list}</button>
           <button class="ib" data-a="share" aria-label="내려받기와 인쇄">${ICON.share}</button>
@@ -827,7 +826,7 @@ export class Reader {
   localPlace() {
     const {page, y} = this.place(), p = this.pages[page], s = this.scroller;
     const full = s.scrollWidth, w = s.clientWidth;
-    if (!p?.cw || this.rv?.on || !(full > w && w > 0)) return {page,y};
+    if (!p?.cw || !(full > w && w > 0)) return {page,y};
     const left = this.ret ? this.retLeft() : s.scrollLeft;
     const x = (clamp(left ?? 0, 0, full - w) + w / 2 - this.pageLeft(p,full)) / p.cw;
     return Number.isFinite(x) ? {page,y,x:clamp(x,0,1)} : {page,y};
@@ -922,10 +921,7 @@ export class Reader {
   }
   // where the reading is, to keep (8차 계약's onPosition): while only looking elsewhere (a 목차 entry, a hit, the 참고문헌 on the
   // last page) the place left, so a glance at the end does not count as the paper read to its end
-  // (in 읽기 화면 the reading goes on there — the pages behind it stand where they were left: its place is the place, so a
-  // paper closed, a tab left or a phone put away from it comes back to what was read last)
   place() {
-    if (this.rv && this.rv.on && this.rv.blocks && this.rv.blocks.length) { const p = this.rv.place(); return { page: p.page, y: p.f, o: this.labelOff() }; }
     const c = this.current(); return this.ret ? { page: this.ret.rp, y: this.ret.rf, o: c.o } : c;
   }
   goBack() {
@@ -4068,10 +4064,6 @@ export class Reader {
     const inField = e.target && e.target.closest && e.target.closest('input, textarea');
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); this.action('search'); return; }
     if (inField) return;
-    if (this.rv && this.rv.on) {   // (읽기 화면 scrolls by itself; Escape closes the panel over it first, then it)
-      if (e.key === 'Escape' && this.root.classList.contains('panel-open') && this.panelOver()) this.setPanel(false); else this.rv.key(e);
-      return;
-    }
     if (this.walking && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); this.walkGo(this.walkI + 1); return; }
       if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); this.walkGo(this.walkI - 1); return; }
@@ -4747,9 +4739,6 @@ export class Reader {
   action(a, b) {
     // (찾기 and the 목차·표시 panel are never open together: the one opened puts the other away — 찾기's words and hits are kept
     // and come back with it)
-    // 읽기 화면: the paper's text set again for a screen (readview.js, loaded when first asked for)
-    if (a === 'reading') { this.readView(); return; }
-    if (a === 'search' && this.rv && this.rv.on) this.rv.close();   // (찾기 finds on the pages: back to them, at the same place)
     if (a === 'search') {
       this.setPanel(false); const f = this.$('.rd-find'); f.hidden = false;
       const i = f.querySelector('input'); i.focus(); i.select();
@@ -4779,19 +4768,6 @@ export class Reader {
     if (a === 'zout') this.zoomBy(1 / 1.2);
   }
 
-  async readView() {
-    if (this.rvLoading) return;
-    if (!this.rv) {
-      this.rvLoading = true;
-      try { const m = await import('./readview.js?v=dc59c9b759'); if (this.dead) return; this.rv = new m.ReadView(this); }
-      catch (e) { this.o.toast && this.o.toast(unreached({ code: navigator.onLine === false ? 'offline' : 'server' }, '읽기 화면을') || '읽기 화면을 열지 못했어요', 4200); return; }
-      finally { this.rvLoading = false; }
-    }
-    this.clearSel(); this.hidePop(); if (this.walking) this.walkStop();
-    if (!this.$('.rd-find').hidden) this.action('closefind');
-    if (this.panelOver()) this.setPanel(false);
-    this.rv.toggle();
-  }
   // the 목차·표시 panel opened or closed: .rd.panel-open (and with-panel, as before) while it is open — under 1100 px the shell
   // hides the floating tools and the page number then, and the scrim beside it closes it; 찾기 is put away while it is open
   setPanel(open) {
@@ -5068,13 +5044,6 @@ export class Reader {
       return;
     }
     const t = e.target.closest('[data-toc]');
-    // (in 읽기 화면, an entry or a mark chosen goes to its place there)
-    if (this.rv && this.rv.on && (t || e.target.closest('[data-mark]'))) {
-      const x = t ? this.outline[Number(t.dataset.toc)] : this.allMarks.find((m) => m.id === e.target.closest('[data-mark]').dataset.mark);
-      if (x) { const n = t ? x.page : x.p, f = t ? (x.yf != null ? x.yf : x.y && this.pages[x.page] ? x.y / this.pages[x.page].h : 0) : x.rects[0][1]; if (n != null) this.rv.goTo(n, f); }
-      if (this.panelOver()) this.setPanel(false);
-      return;
-    }
     if (t) { const i = Number(t.dataset.toc), x = this.outline[i]; this.leave(); const top = this.scrollToPage(x.page, x.yf != null ? x.yf : x.y && this.pages[x.page] ? x.y / this.pages[x.page].h : 0); this.markHere(i, top); if (this.panelOver()) this.setPanel(false); return; }
     const m = e.target.closest('[data-mark]');
     if (m) {
@@ -5350,7 +5319,6 @@ export class Reader {
     for (const t of ['pointerup','pointercancel']) document.removeEventListener(t, this.onLift, true);
     for (const t of ['blur','pagehide']) window.removeEventListener(t, this.onBlur);
     this.endCompare?.();
-    if (this.rv) this.rv.destroy();
     clearTimeout(this.findT); clearTimeout(this.hitTimer); this.findRequest = null;
     clearTimeout(this.posT); clearTimeout(this.fadeT); clearTimeout(this.cjT); clearTimeout(this.pairTimer);
     try { this.coverTask?.cancel(); } catch {}
