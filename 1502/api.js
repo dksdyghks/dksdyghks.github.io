@@ -56,18 +56,38 @@ const OPEN = new Set(['/login', '/room', '/setup']);   // asked before signing i
 // true or 'stream' — a file coming down, 모두 저장, the texts bundle) is bounded to its headers only, and a Blob going
 // up (no progress to watch) is not bounded unless the caller says so. LONG is above the server's own longest wait on an
 // outside source (58 s: KCI, 법령). Per call: { timeout: ms } — 0 for none.
+// Slow connections are not cut off: a JSON body going up gets extra time at a weak phone's pace (SLOW_UP bytes a ms, each
+// character counted as three bytes) on top of the wait for the headers, and an answer read here restarts the bound with
+// each piece that arrives — only an answer that stops coming ends the call (a big library or marks with pen strokes on a
+// slow line would otherwise time out, be asked again and time out again, for ever).
 export const TIMEOUT = { LONG: 65000, QUICK: 20000 };
+export const SLOW_UP = 8;
 async function call(path, { method = 'GET', body, headers = {}, raw = false, signal, timeout } = {}) {
   if (!base()) throw new ApiError('no_server', 0);
   const sent = token;
   if (!sent && !OPEN.has(path)) throw new ApiError('auth', 401);   // not signed in: nothing to ask the server yet
   const ms = timeout === undefined ? (body instanceof Blob ? 0 : TIMEOUT.LONG) : Math.max(0, Number(timeout) || 0);
+  const json = body === undefined || body instanceof Blob ? undefined : JSON.stringify(body);
   // one signal for the request: the caller's own (stopped by the caller: AbortError, as before) or the bound (timeout)
   const ctl = new AbortController();
   let late = false, timer = null;
   const stop = () => ctl.abort();
   if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener('abort', stop, { once: true }); }
-  if (ms > 0) timer = setTimeout(() => { late = true; ctl.abort(); }, ms);
+  const arm = (t) => { if (timer) clearTimeout(timer); timer = setTimeout(() => { late = true; ctl.abort(); }, t); };
+  if (ms > 0) arm(ms + (json ? Math.ceil(json.length * 3 / SLOW_UP) : 0));
+  // an answer's body read here, piece by piece: each piece restarts the bound (old engines without a stream: one bound)
+  const bodyText = async (r) => {
+    const rd = r.body && typeof r.body.getReader === 'function' ? r.body.getReader() : null;
+    if (!rd) return r.text();
+    const dec = new TextDecoder();
+    let out = '';
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) return out + dec.decode();
+      out += dec.decode(value, { stream: true });
+      if (ms > 0) arm(ms);
+    }
+  };
   const settle = () => { if (timer) { clearTimeout(timer); timer = null; } };   // (the caller's signal still stops a body being read)
   const tooLate = () => new ApiError('timeout', 0, { timeout: true, ms });
   try {
@@ -84,7 +104,7 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
     r = await fetch(base() + '/api' + path, {
       method, signal: ctl.signal, cache: 'no-store',
       headers: { ...authHeader(), ...(body !== undefined && !(body instanceof Blob) ? { 'content-type': 'application/json' } : {}), ...headers },
-      body: body === undefined ? undefined : (body instanceof Blob ? body : JSON.stringify(body)),
+      body: body === undefined ? undefined : (body instanceof Blob ? body : json),
     });
   } catch (e) {
     if (late) throw tooLate();   // (not "server down": the next call may well be answered)
@@ -93,6 +113,7 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
     throw new ApiError('offline', 0);
   }
   reached(true);
+  if (ms > 0) arm(ms);   // (the upload's extra time was for the way up: from here the answer's own pace counts)
   // (a wrong PIN to unlock is a 401 too, said as 'pin': not a signing out)
   if (r.status === 401 && path === '/unlock') { const d = await r.json().catch(() => null); if (d && d.error === 'pin') throw new ApiError('pin', 401, d); }
   if (r.status === 401 && !OPEN.has(path)) { await signedOut(sent); throw new ApiError('auth', 401); }
@@ -101,12 +122,12 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
   // raw 'stream': the answer itself, to be read as it comes, a refusal kept in the server's words too (다듬기)
   if (raw) {
     if (!r.ok) { const d = raw === 'text' || raw === 'stream' ? await r.json().catch(() => null) : null; throw new ApiError((d && d.error) || 'http_' + r.status, r.status, d || {}); }
-    if (raw === 'text') return await r.text();   // (read within the bound)
+    if (raw === 'text') return await bodyText(r);   // (read within the bound)
     settle();   // the caller reads the body: no bound on a long file, only the caller's own signal
     return r;
   }
   let data = null;
-  try { data = await r.json(); } catch (e) { if (late) throw tooLate(); /* not JSON */ }
+  try { data = JSON.parse(await bodyText(r)); } catch (e) { if (late) throw tooLate(); if (e && e.name === 'AbortError') throw e; /* not JSON */ }
   if (!r.ok) throw new ApiError((data && data.error) || 'http_' + r.status, r.status, data || {});
   return data;
   }

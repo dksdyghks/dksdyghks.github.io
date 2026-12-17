@@ -20,10 +20,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       const c = { url: String(url), init, aborted: false };
       const fail = () => { c.aborted = true; const e = new Error('aborted'); e.name = 'AbortError'; reject(e); c.bodyFail?.(e); };
       if (init.signal) { if (init.signal.aborted) return fail(); init.signal.addEventListener('abort', fail); }
-      c.head = (status = 200, body = '{}', { hangBody = false, type = 'application/json' } = {}) => {
+      c.head = (status = 200, body = '{}', { hangBody = false, type = 'application/json', stream = null } = {}) => {
         const gone = () => { const e = new Error('aborted'); e.name = 'AbortError'; return e; };
         const read = () => hangBody ? new Promise((_, rej) => { if (c.aborted) rej(gone()); else c.bodyFail = rej; }) : Promise.resolve(body);
-        resolve({ ok: status >= 200 && status < 300, status, headers: { get: (k) => (k === 'content-type' ? type : null) }, body: {},
+        resolve({ ok: status >= 200 && status < 300, status, headers: { get: (k) => (k === 'content-type' ? type : null) }, body: stream ? { getReader: () => stream.reader } : {},
           json: async () => JSON.parse(await read()), text: () => read(), blob: async () => ({ size: (await read()).length }) });
       };
       calls.push(c);
@@ -68,7 +68,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     try {
       for (const ask of [() => v.api.sync({ lib: '' }), () => v.api.me(), () => v.api.unlock('000000'), () => v.api.roomStatus(), () => v.api.login('000000', 'd')]) {
         const s = v.state(ask());
-        await v.advance(v.api.TIMEOUT.QUICK - 1); assert.equal(s.done, false);
+        // (a body going up adds its time at a slow line's pace: a few ms for a PIN)
+        const sent = v.calls.at(-1).init.body, bound = v.api.TIMEOUT.QUICK + (sent ? Math.ceil(sent.length * 3 / v.api.SLOW_UP) : 0);
+        assert.ok(bound < v.api.TIMEOUT.QUICK + 100);
+        await v.advance(bound - 1); assert.equal(s.done, false);
         await v.advance(1); assert.equal(s.error?.code, 'timeout');
       }
       const s = v.state(v.api.logout());
@@ -117,6 +120,54 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       // the slow open-access lookup has its own longer bound
       s = v.state(v.api.paperPdf({ doi: '10.1/x' })); await v.advance(v.api.TIMEOUT.LONG + 1); assert.equal(s.done, false);
       await v.advance(150000); assert.equal(s.error?.code, 'timeout');
+    } finally { v.restore(); }
+  });
+
+  test(dir + ' a slow line is not cut off: a long answer keeps the call while pieces keep coming, a big upload gets time to go up', async () => {
+    const v = await setup();
+    try {
+      // an answer whose body comes as a stream, a piece whenever the test sends one
+      const streamed = (c) => {
+        const pieces = [], waiting = [];
+        let ended = false;
+        const reader = { read: () => new Promise((ok, no) => {
+          if (c.aborted) { const e = new Error('aborted'); e.name = 'AbortError'; return no(e); }
+          if (pieces.length) return ok({ done: false, value: pieces.shift() });
+          if (ended) return ok({ done: true });
+          waiting.push({ ok, no }); c.bodyFail = (e) => { for (const w of waiting.splice(0)) w.no(e); };
+        }) };
+        const send = (text) => { const value = new TextEncoder().encode(text); const w = waiting.shift(); if (w) w.ok({ done: false, value }); else pieces.push(value); };
+        const end = () => { ended = true; const w = waiting.shift(); if (w) w.ok({ done: true }); };
+        return { reader, send, end };
+      };
+      // the sync loop's call (bounded at QUICK): a library in pieces that takes four times QUICK in all
+      let s = v.state(v.api.sync({ lib: '' }));
+      await v.advance(10);
+      let c = v.calls.at(-1), st = streamed(c);
+      c.head(200, '', { stream: st }); await v.advance(0);
+      for (const piece of ['{"lib":{"files":[', '{"id":"a"},', '{"id":"b"},', '{"id":"c"}', ']}}']) {
+        await v.advance(v.api.TIMEOUT.QUICK - 1000); assert.equal(s.done, false, 'cut off while pieces keep coming');
+        st.send(piece); await v.advance(0);
+      }
+      st.end(); await v.advance(0);
+      assert.deepEqual(s.value, { lib: { files: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] } });
+      assert.equal(v.timers.size, 0);
+      // … and one that stops coming still ends, QUICK after its last piece
+      s = v.state(v.api.sync({ lib: '' })); await v.advance(10);
+      c = v.calls.at(-1); st = streamed(c); c.head(200, '', { stream: st }); await v.advance(0);
+      st.send('{"lib":'); await v.advance(0); await v.advance(v.api.TIMEOUT.QUICK - 1); assert.equal(s.done, false);
+      await v.advance(1); assert.equal(s.error?.code, 'timeout'); assert.ok(c.aborted);
+      // a big JSON upload (marks with many pen strokes): the wait for the answer includes the time to send it at SLOW_UP
+      const marks = [{ id: 'm', pen: 'x'.repeat(400000) }];
+      const extra = Math.ceil(JSON.stringify({ marks }).length * 3 / v.api.SLOW_UP);
+      assert.ok(extra > 100000);
+      s = v.state(v.api.putMarks('p1', marks));
+      await v.advance(v.api.TIMEOUT.LONG + extra - 1); assert.equal(s.done, false, 'a big upload on a slow line is not cut off');
+      v.calls.at(-1).head(200, '{"tag":"t"}'); await v.advance(0); assert.deepEqual(s.value, { tag: 't' });
+      s = v.state(v.api.putMarks('p1', marks));
+      await v.advance(v.api.TIMEOUT.LONG + extra); assert.equal(s.error?.code, 'timeout');
+      // a small one keeps the plain bound
+      s = v.state(v.api.putMarks('p1', [])); await v.advance(v.api.TIMEOUT.LONG + 10); assert.equal(s.error?.code, 'timeout');
     } finally { v.restore(); }
   });
 
