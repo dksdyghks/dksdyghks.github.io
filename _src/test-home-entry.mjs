@@ -18,7 +18,8 @@ for(const file of ['index.html','ko/index.html','_src/site/doors.js']){
   test(file+' delegates to each app without storing or granting an authenticated session',()=>{
     assert.doesNotMatch(html,/\bsalt\s*:|\bsha256hex\b|askPin\(|door:songgong|\b[0-9a-f]{64}\b/i);
     const {moves,marks,handlers}=run();
-    const press=handlers['svg.flag'];
+    const press=handlers['.profile-logo'];   // (the profile logo is the 송공 door since the flag left the header)
+    assert.equal(typeof press,'function');
     press({});press({});assert.deepEqual(moves,[]);
     press({});assert.deepEqual(moves,['/psat/']);assert.deepEqual(marks,[]);
     const foot=handlers['.view .foot-art'];

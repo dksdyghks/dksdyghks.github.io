@@ -711,12 +711,18 @@ test('a confirmed stylus with an unpaired touch ID cannot block fingers after lo
     pointer('down',mode==='mismatched'?85:52,'touch',2);
     s.emit('touchstart',{target:span,touches:mode==='stillDown'?[pen,finger]:[finger],changedTouches:[finger]});
     advance(440);
-    if(mode==='lost'){
-      assert.deepEqual(saved,[42]);assert.ok(r.lp.on);assert.equal(r.drag.touchId,13);
-      pointer('up',66,'touch',2);assert.equal(r.sel.b.offset,66);
-    } else {
+    if(mode==='retained'){
+      // The Pencil still holds its capture: the new contact is a palm and the stroke goes on.
       assert.deepEqual(saved,[]);assert.equal(r.drag.mode,'mark');assert.ok(!r.lp.on);
       pointer('up',77);assert.deepEqual(saved,[77]);
+    } else {
+      // Capture that was held and is now gone means the Pencil's lift was missed (abcfdfef, 12.17): the stroke is
+      // kept once, at its last point, and the finger selects — whatever the touch list says about the stylus.
+      assert.deepEqual(saved,[42]);assert.ok(r.lp.on);assert.equal(r.drag.mode,'touchsel');assert.equal(r.drag.pointerType,'touch');
+      if(mode==='lost')assert.equal(r.drag.touchId,13);
+      pointer('up',77);assert.deepEqual(saved,[42]);   // (a late release of the Pencil adds nothing)
+      const at=mode==='mismatched'?99:66;
+      pointer('up',at,'touch',2);assert.equal(r.sel.b.offset,at);assert.deepEqual(saved,[42]);
     }
     idle();
   }

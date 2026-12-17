@@ -339,11 +339,15 @@ for(const room of ['0608','1502']){
 for (const path of ['site/log','../log'])test(path+' title-led entries preserve metadata, real covers and search excerpts',()=>{
  const src=read(path+'/log.js');
  const block=src.slice(src.indexOf('function caption('),src.indexOf('const SK ='));
- const card=Function('esc','showDate','foundText','phrases','excerptLine','ICON','cardImg',block+';return card')(String,String,String,String,()=>'<span class="ex">본문</span>',{lock:'lock'},()=>'<img>');
- const post={id:'example',cat:'강의',date:'2026-03-01',title:'제목'};
- assert.match(card(post,0),/본문/);assert.doesNotMatch(card(post,0),/bookplate/);
- const line=card({...post,private:true},1,null,true);
- for(const text of [post.title,post.date,post.cat,'비공개','?p=example'])assert.ok(line.includes(text));
- assert.doesNotMatch(line,/본문/);assert.match(card(post,1,['본문']),/본문/);
- assert.match(card({...post,cover:'img'},1),/<img>/);
+ // Each entry is one volume (albumEntry): the old title-led `card` was replaced by it.
+ const entry=Function('esc','showDate','foundText','phrases','excerptLine','ICON','cardImg',block+';return albumEntry')(String,String,String,String,(x,terms)=>'<span class="ex">'+(terms?terms.join():'본문')+'</span>',{lock:'lock'},()=>'<img>');
+ const post={id:'example',cat:'강의',date:'2026-03-01',title:'제목'},number={index:1,no:2,ordinal:0};
+ const line=entry({...post,private:true},1,number);
+ for(const text of [post.title,post.date,post.cat,'비공개','?p=example','№ 02'])assert.ok(line.includes(text),text);
+ assert.match(line,/본문/);assert.match(entry(post,1,number,['검색어']),/검색어/);
+ // A real cover replaces the drawn plate; with none, the drawing stands in (never a broken image).
+ const drawn=entry(post,1,number),covered=entry({...post,cover:'img'},1,number);
+ assert.match(covered,/class="ed-art image"><img>/);assert.doesNotMatch(covered,/<svg/);
+ assert.match(drawn,/class="ed-art"><svg/);assert.doesNotMatch(drawn,/<img>/);
+ assert.doesNotMatch(entry({...post,private:false},1,number),/비공개/);
 });

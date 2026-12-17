@@ -24,13 +24,22 @@ for(const path of ['site/shelf','../1502','../0608']){
   const laws=await import(new URL(path+'/laws.js',import.meta.url));
   const cases=await import(new URL(path+'/cases.js',import.meta.url));
   test(path+' search cards never substitute a lower court for an explicit Supreme Court query',async()=>{
+    // Two courts share this number (부산고등법원, 수원고등법원): a bare number names neither, so no card may pick one.
     const {query}=lookup(path);
+    const single=lookup(path,{idx:record.split(';').find(s=>s.includes(busan))}).query;
     const card=Function('laws','esc','courtMissHtml','courtDayLine','COURT_NONE','lawErr',
       part(app,'async function courtCard(','function lawLinkCard(')+';return courtCard')(
       {...laws,courtCase:query},s=>s,ref=>'missing '+ref,()=>{},'none',e=>{throw e});
     const box={};
     await card(box,laws.courtQuery(no),()=>true);
+    assert.equal(box.innerHTML,'missing '+no);
+    // … and when only one court has it, the bare number opens that judgment.
+    const lone=Function('laws','esc','courtMissHtml','courtDayLine','COURT_NONE','lawErr',
+      part(app,'async function courtCard(','function lawLinkCard(')+';return courtCard')(
+      {...laws,courtCase:single},s=>s,ref=>'missing '+ref,()=>{},'none',e=>{throw e});
+    await lone(box,laws.courtQuery(no),()=>true);
     assert.ok(box.innerHTML.includes('data-court-open="'+no+'"'));
+    assert.ok(box.innerHTML.includes(busan));
     await card(box,laws.courtQuery('대법원 '+no),()=>true);
     assert.equal(box.innerHTML,'missing 대법원 '+no);
     await card(box,laws.courtQuery('수원고법 '+no),()=>true);
@@ -74,9 +83,12 @@ for(const path of ['site/shelf','../1502','../0608']){
     assert.equal(await lookup(path,{header:seoul}).query('수원고법 '+no),null);
   });
   test(path+' explicit Supreme Court and bare numbers do not share a pending answer or a cache',async()=>{
-    const {query}=lookup(path);
+    const {query}=lookup(path,{idx:record.split(';').find(s=>s.includes(busan))});
     const [bare,supreme]=await Promise.all([query(no),query('대법원 '+no)]);
-    assert.ok([suwon,busan].includes(bare.courtName));assert.equal(supreme,null);
+    assert.equal(bare.courtName,busan);assert.equal(supreme,null);
+    // With two courts under the number, the bare number is ambiguous and answers with neither.
+    const both=lookup(path).query;
+    assert.deepEqual(await Promise.all([both(no),both('대법원 '+no)]),[null,null]);
     const cache={['court:'+no]:{v:4,d:{no,courtName:'대법원'}}};
     assert.equal((await lookup(path,{cache,online:false}).query('대법원 '+no)).courtName,'대법원');
   });

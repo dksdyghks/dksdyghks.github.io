@@ -1,5 +1,6 @@
 // Run with node --test _src/test-sync.mjs. No real browser, account or server.
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -18,14 +19,22 @@ for (const room of ['0608','1502']) {
     const v=html.match(/data-v="(\w+)"/)[1],shared=html.match(/data-shared-v="(\w+)"/)[1];
     const map=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)?.[1]||'{}').imports||{};
     const entry=html.match(/data-entry-v="(\w+)"/)?.[1]||v;
-    for(const mod of ['app','reader','store']){
-      const version=mod==='reader' ? (html.match(/data-reader-v="(\w+)"/)?.[1]||v) : v;
-      assert.ok(html.includes('href="'+mod+'.js?v='+version+'"'));
-      if(mod!=='app'){
-        const spec='./'+mod+'.js?v='+entry;
-        assert.ok(app.includes(spec));
-        assert.equal(map[spec]||spec,'./'+mod+'.js?v='+version);
-      }
+    // app.js is addressed by the release ID; every module it imports is addressed through the import map
+    // by the first ten hex digits of the SHA-256 of the file actually published (so a changed file is a new address).
+    const digest=n=>createHash('sha256').update(read(n)).digest('hex').slice(0,10);
+    assert.ok(html.includes('href="app.js?v='+v+'"'));
+    for(const mod of ['reader','store']){
+      const spec='./'+mod+'.js?v='+entry;
+      assert.ok(app.includes("'"+spec+"'"),spec);
+      const target=map[spec];
+      assert.equal(target,'./'+mod+'.js?v='+digest(mod+'.js'));
+      assert.ok(html.includes('href="'+target.slice(2)+'"'),target);
+    }
+    assert.equal(html.match(/data-reader-v="(\w+)"/)[1],digest('reader.js'));
+    // No import-map target may point at a file whose content has since changed.
+    for(const [spec,target] of Object.entries(map)){
+      const [,name,hash]=target.match(/^\.\/([\w.-]+)\?v=(\w+)$/);
+      assert.equal(hash,digest(name),spec+' → '+target);
     }
     assert.ok(app.includes('./cases.js?v='+shared));
     assert.ok(html.includes('src="app.js?v='+v+'"'));
@@ -47,11 +56,11 @@ function setup() {
     async keys(){return [...records.keys()];}
   };
   const env={
-    api:{putMarks:async(_,marks)=>({marks,tag:'ok'})}, store, S, navigator:{onLine:true},
+    api:{putMarks:async(_,marks)=>({marks,tag:'ok'}),hasToken:()=>true}, store, S, navigator:{onLine:true},
     setTimeout(fn){timers.set(++next,fn);return next;}, clearTimeout(id){timers.delete(id);},
     toast:t=>notices.push(t)
   };
-  const f=Function(...Object.keys(env),'let marksCache;'+code+';return {loadMarks,saveMarks,takeMarks,pushMarks,syncMarksAll}')( ...Object.values(env));
+  const f=Function(...Object.keys(env),'let marksCache, lockShown=false;'+code+';return {loadMarks,saveMarks,takeMarks,pushMarks,syncMarksAll,lock(v){lockShown=v}}')( ...Object.values(env));
   return {...f, ...env, notices, rec:()=>records.get('book'), run(){const todo=[...timers.values()];timers.clear();for(const fn of todo)fn();}};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -62,8 +71,14 @@ test('failed upload and offline edits stay pending until the server confirms',as
   await v.saveMarks('book',[mark('a')]); await v.syncMarksAll(); assert.ok(v.rec().pending);
   v.navigator.onLine=true;v.api.putMarks=async()=>{throw Error('busy');};
   await v.pushMarks('book');assert.ok(v.rec().pending);
-  v.api.putMarks=async()=>({marks:[]}); await v.pushMarks('book');assert.ok(v.rec().pending);
-  assert.equal(v.notices.length,1);
+  assert.equal(v.notices.length,1);   // (a failed upload on the open document offers one retry)
+  // An unacknowledged upload stays pending too, but says nothing over the lock screen or after sign-out.
+  v.api.putMarks=async()=>({marks:[]});
+  v.lock(true); await v.pushMarks('book');assert.ok(v.rec().pending);assert.equal(v.notices.length,1);
+  v.lock(false); v.api.hasToken=()=>false; await v.pushMarks('book');assert.equal(v.notices.length,1);
+  v.api.hasToken=()=>true; await v.pushMarks('book');assert.ok(v.rec().pending);
+  assert.equal(v.notices.length,2);
+  v.S.readerId='other'; await v.pushMarks('book');assert.equal(v.notices.length,2);v.S.readerId='book';
   v.api.putMarks=async(_,marks)=>({marks});await v.syncMarksAll();assert.equal(v.rec().pending,false);
 });
 test('a slow acknowledgment cannot clear new marks or resurrect a deletion',async()=>{

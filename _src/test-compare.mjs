@@ -54,7 +54,7 @@ function target(){
   };
 }
 function setup({remote,column=col(11,400)}={}){
-  const document=Object.assign(target(),{createElement:target}),window=target();
+  const document=Object.assign(target(),{createElement:target,createDocumentFragment:target}),window=target();
   const doc={numPages:8,closed:0,destroy(){this.closed++},async getPage(){
     return {getViewport:({scale})=>({width:600*scale,height:840*scale}),cleanup:()=>true,
       render:()=>({promise:Promise.resolve(),cancel(){}})};
@@ -224,7 +224,8 @@ test('repeated pans within one page avoid revisiting all 1,000 page objects',()=
 test('Pencil contact stops pending picture work in both panes and not the main canvas',()=>{
   const {main}=setup(),cancelled=[];
   main.resting=true;main.bgPage={ptask:{cancel:()=>cancelled.push('picture')}};
-  main.peer={resting:true,bgPage:{dtask:{cancel:()=>cancelled.push('detail')}}};
+  // The other pane is a Reader too: stopBackground asks each side to stop its own preview.
+  main.peer=Object.assign(Object.create(Object.getPrototypeOf(main)),{resting:true,bgPage:{dtask:{cancel:()=>cancelled.push('detail')}}});
   main.drawing={task:{cancel:()=>cancelled.push('foreground')}};
   main.stopBackground();
   assert.deepEqual(cancelled,['picture','detail']);assert.ok(main.bgCut && main.peer.bgCut);
@@ -303,7 +304,9 @@ test('reference footnotes preserve a brief detour but resume where sustained rea
 test('page-local footnotes need a unique reference, text and an unambiguous tap',()=>{
   const {main}=setup();
   const ref={x:27,y:40,w:5,h:8,no:9},note={no:9,text:'법학연구',y0:618};
-  const p={footData:{refs:[ref],notes:[note]}};
+  // A page whose text has been read (items) is the only kind that can answer a footnote tap.
+  const p={items:{},footData:{refs:[ref],notes:[note]}};
+  assert.equal(main.localFoot({footData:p.footData},30,42,2),undefined);
   main.A={footnotes(){}};
   assert.equal(main.localFoot(p,30,42,2),note);
   assert.equal(main.localFoot(p,50,42,2),undefined);

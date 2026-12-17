@@ -137,14 +137,15 @@ for(const lang of ['en','ko']){
     const frame=fn=>{raf=fn;return 1},window={addEventListener:on,matchMedia,innerWidth:900,innerHeight:500,scrollY:0,requestAnimationFrame:frame};
     const box={getBoundingClientRect(){reads++;return {top:0,bottom:250,left:0,right:15}}};
     const ctx={createRadialGradient:()=>({addColorStop(){}}),fillRect(){},setTransform(){},clearRect(){redraws++},drawImage(){}};
-    const view={querySelector:()=>box},document={visibilityState:'visible',getElementById:()=>box,body:{appendChild(){}},addEventListener:on,
+    const view={querySelector:s=>s==='.flurry'?null:box},document={visibilityState:'visible',querySelectorAll:()=>[],getElementById:()=>box,body:{appendChild(){}},addEventListener:on,
       createElement:()=>({getContext:()=>ctx,style:{},setAttribute(){}})};
-    run('snow',{window,document,root:{getAttribute(){}},views:{en:view,ko:{...view,hidden:true}},fitq:{after:f=>on('fitted',f)},
+    run('snow',{window,document,root:{getAttribute(){}},visibleView:()=>view,views:{en:view,ko:{...view,hidden:true}},fitq:{after:f=>on('fitted',f)},
       matchMedia,requestAnimationFrame:frame,cancelAnimationFrame(){raf=null}});
-    raf(100);assert.equal(reads,5);
+    // One geometry pass measures the four night bands: #intro, #en-intro and each language's footer.
+    raf(100);assert.equal(reads,4);
     for(let i=1;i<=100;i++){window.scrollY=i*8;callbacks.scroll?.();raf(100+i*50)}
-    assert.equal(reads,5);assert.equal(redraws,101);
-    callbacks.fitted();raf(5200);assert.equal(reads,10);
+    assert.equal(reads,4);assert.equal(redraws,101);
+    callbacks.fitted();raf(5200);assert.equal(reads,8);
     motion.matches=true;callbacks.change();assert.equal(raf,null);
     motion.matches=false;callbacks.change();assert.ok(raf);
     document.visibilityState='hidden';callbacks.visibilitychange();assert.equal(raf,null);

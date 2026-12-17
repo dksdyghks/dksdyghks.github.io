@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import {readerConstants} from './lib-reader-harness.mjs';
 for (const dir of ['site/shelf','../1502','../0608']) {
   const src=readFileSync(new URL(dir+'/reader.js',import.meta.url),'utf8');
   const i=src.indexOf('export class Reader {');
@@ -18,7 +19,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       render(){return this.wait.promise}
       cancel(){this.wait.reject(new Error('cancelled'))}
     }};
-    const Reader=Function('document','lib','el','pageItems','SNAP_W','return '+cls)(document,async()=>pdfjs,layer,async()=>({page:{items:[{},{}]},textContent:{items:[{},{}]}}),220);
+    const Reader=Function('document','lib','el','pageItems','SNAP_W',readerConstants(src,['SNAP_W'])+'return '+cls)(document,async()=>pdfjs,layer,async()=>({page:{items:[{},{}]},textContent:{items:[{},{}]}}),220);
     const p={n:0,el:{children:[],classList:{remove(){}},appendChild(x){this.children.push(x)}},pdfPage,cScale:1,canvas:document.createElement('canvas')};
     const rd=Object.assign(Object.create(Reader.prototype),{doc:{},o:{},scale:1,dead:false,fitOn:()=>false,dropDetail(){},casesFor(){this.scans=(this.scans||0)+1},hideCut(){},current(){return {page:0}},pumping:true,bgCut:false,snapshot(){}});
     return {rd,p,texts,renders,canvases,document};
@@ -89,7 +90,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   });
   test(dir+' charge comparison pages against the pixel budget before measurement',()=>{
     const {rd}=fixture();
-    const keep=Function('window','MAX_PIXELS','BUDGET','KEEP','return '+cls)({devicePixelRatio:2},12e6,40e6,1).prototype.keepRange;
+    const keep=Function('window','MAX_PIXELS','BUDGET','KEEP',readerConstants(src,['MAX_PIXELS','BUDGET','KEEP'])+'return '+cls)({devicePixelRatio:2},12e6,40e6,1).prototype.keepRange;
     Object.assign(rd,{o:{comparison:true},scroller:{clientWidth:680,clientHeight:980},pages:[{},{sized:true},{}],visBox:()=>({x0:0,y0:0,x1:1700,y1:2300})});
     assert.deepEqual(keep.call(rd,[1,1]),[1,1]);
     rd.visBox=()=>({x0:0,y0:0,x1:620,y1:825});

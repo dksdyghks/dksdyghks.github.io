@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
+import {readerConstants} from './lib-reader-harness.mjs';
 for (const dir of ['site/shelf','../1502','../0608']) {
   const src=readFileSync(new URL(dir+'/reader.js',import.meta.url),'utf8');
   const i=src.indexOf('export class Reader {');
@@ -15,7 +16,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       render(){painted.push(n);return {promise:Promise.resolve()}},
       cleanup(){return true}
     });
-    const Reader=Function('document','window','lib','const MAX_PIXELS=12e6; return '+cls)(document,{devicePixelRatio:2},async()=>({AnnotationMode:{ENABLE:1}}));
+    const Reader=Function('document','window','lib',readerConstants(src)+'return '+cls)(document,{devicePixelRatio:2},async()=>({AnnotationMode:{ENABLE:1}}));
     const pages=Array.from({length:360},(_,n)=>({n,top:n*800,ch:800,cw:600,sized:n!==0,
       el:{classList:{remove(){},add(){}},insertBefore(){}}}));
     const rd=Object.assign(Object.create(Reader.prototype),{

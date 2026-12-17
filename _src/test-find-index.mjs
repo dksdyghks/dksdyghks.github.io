@@ -2,6 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {readerConstants} from './lib-reader-harness.mjs';
 for (const dir of ['site/shelf','../1502','../0608']){
   const src=readFileSync(new URL(dir+'/reader.js',import.meta.url),'utf8');
   function fixture(){
@@ -14,7 +15,7 @@ for (const dir of ['site/shelf','../1502','../0608']){
     };
     const method=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
     const code=method('  async pageTexts(', '  resetFind(')+method('  setIndex(index)', '  async sampleStats(');
-    const reader=Function('pageItems','return class { '+code+' }')(pageItems);
+    const reader=Function('pageItems',readerConstants(src)+'return class { '+code+' }')(pageItems);
     const bar={textContent:'',hidden:true};
     const r=Object.assign(new reader(),{N:20,pages:Array.from({length:20},()=>({})),A:{pageText:p=>p.text},$:()=>bar,findRequest:{}});
     return {r,release,bar,reads:()=>reads};
