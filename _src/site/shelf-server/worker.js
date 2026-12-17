@@ -213,6 +213,10 @@ async function shelfRoute(req, env, ctx, url, p) {
         break;
       case 'law':
         if (m === 'GET' && (p[2] === 'search' || p[2] === 'item') && p.length === 3) return await lawApi(env, ctx, p[2], url);
+        if (m === 'GET' && p[2] === 'then' && p.length === 3) return await labLawThen(env, ctx, url);   // LABNEXT
+        break;
+      case 'cap':   // LABNEXT
+        if (m === 'GET' && p.length === 2) return await labCap(env);
         break;
       case 'assembly':
         if (m === 'GET' && p.length === 3) return await assemblyApi(env, ctx, p[2], url);
@@ -4088,3 +4092,48 @@ async function logRoute(req, env, ctx, p, m) {
   if (!(await devP)) return err('auth', 401);
   return err('not_found', 404);
 }
+
+/* ===== LABNEXT-BEGIN — routes prepared for the release after N1. Both need a signed-in device (they sit in the same switch
+   as /api/law/search). Nothing in the app depends on them answering: 그때 조문 reads the public mirror and the precomputed
+   records; these only tell the app what else may be offered, and pass on the official record where it can be reached.
+
+   GET /api/cap → { at, country, sources: { name: { key: bool, ok: true|false|null } }, features: { lawOfficial: bool } }
+     key: whether the owner's key for the source is set (never its value); ok: what the last self-check (/api/diag, kept in
+     diag/last.json) found — null when it has not run or had no key. lawOfficial is true only when 국가법령정보 (DRF) itself
+     answered the last check: from Cloudflare it normally does not (it answers registered addresses only).
+
+   GET /api/law/then?target=eflaw|oldAndNew|lsJoHstInf&… → the DRF answer as JSON, the key taken out; 503 no_key without
+     LAW_OC, 400 bad_target, 502 (law_refused | upstream_unreachable) when 국가법령정보 refuses or does not answer within 15 s (kept 6 h at the edge when real).
+     NOT verified against the live service (it could not be reached where this was written): the target names and parameters
+     are those of the 국가법령정보 공동활용 guide as recalled, to be checked with the owner's key before any screen uses it. */
+const LAB_LAW_TARGETS = new Set(['eflaw', 'oldAndNew', 'lsJoHstInf']);   // 시행일 법령, 신구법 비교, 조문별 변경 이력
+async function labLawThen(env, ctx, url) {
+  if (!env.LAW_OC) return err('no_key', 503);
+  const target = url.searchParams.get('target') || '';
+  if (!LAB_LAW_TARGETS.has(target)) return err('bad_target', 400);
+  const kind = url.searchParams.get('kind') === 'search' ? 'lawSearch' : 'lawService';
+  const q = new URLSearchParams({ OC: env.LAW_OC, target, type: 'JSON' });
+  for (const [k, v] of url.searchParams) if (LAW_PARAMS.has(k) && v.length <= 200) q.set(k, v);
+  const u = `https://www.law.go.kr/DRF/${kind}.do?${q}`;
+  const res = await kept(ctx, u, 21600, () => fetch(u, { headers: lawHeaders(env), redirect: 'manual', signal: AbortSignal.timeout(15000) }), realLaw);
+  if (res.ok && !realLaw(res.text)) return err('law_refused', 502);   // (its 200 with {"result": "…실패…"}: not an answer)
+  return passOn(res, env.LAW_OC);
+}
+async function labCap(env) {
+  const last = await getJ(env, 'diag/last.json');
+  const r = (last && last.results) || {};
+  const seen = (k, real) => (r[k] && r[k].status !== 'no key' ? r[k].status === 200 && (!real || real(String(r[k].head || ''))) : null);
+  const sources = {
+    drf: { key: !!env.LAW_OC, ok: seen('law', realLaw) },                                   // www.law.go.kr/DRF
+    portalLaw: { key: !!(env.DATA_GO_KR_KEY || env.MOLEG_KEY), ok: seen('moleg') },         // apis.data.go.kr/1170000 (법령 목록)
+    assembly: { key: !!env.ASSEMBLY_KEY, ok: seen('assembly') },
+    ccourt: { key: !!env.DATA_GO_KR_KEY, ok: seen('ccourt') },
+    kci: { key: !!(env.KCI_KEY || env.DATA_GO_KR_KEY), ok: seen('kcisearch') },
+    scienceon: { key: !!(env.SCIENCEON_CLIENT_ID && env.SCIENCEON_KEY), ok: seen('scienceon') },
+    nanet: { key: !!env.NANET_KEY, ok: seen('nanet') },
+    nl: { key: !!env.NL_KEY, ok: seen('nl') },
+  };
+  return json({ at: (last && last.at) || null, country: (last && last.country) || null, sources, features: { lawOfficial: sources.drf.ok === true } },
+    200, { 'cache-control': 'private, max-age=300' });
+}
+/* ===== LABNEXT-END ===== */

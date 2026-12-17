@@ -154,7 +154,7 @@ export async function refsDialog(env) {
 }
 
 /* ---------- 시작하기: at the head of the shelf's first screen */
-let homeSeq = 0;
+let homeSeq = 0, homeFacts = null;
 export async function home(env, c) {
   if (!c || !env.room) return;
   let hidden = false;
@@ -165,11 +165,19 @@ export async function home(env, c) {
   let ST, f;
   try {
     ST = await import('./startlist.js');
-    f = await Promise.race([ST.facts(env), new Promise((_, no) => setTimeout(() => no(new Error('t')), 6000))]);
-  } catch (e) { return; }   // not known: not shown
+    // the shelf is redrawn often: the device's stores are read at most once in ten seconds (and at once when the shelf's count changes)
+    const n = env.files ? env.files().length : 0;
+    if (!homeFacts || homeFacts.room !== env.room || homeFacts.n !== n || Date.now() - homeFacts.at > 10000)
+      homeFacts = { room: env.room, n, at: Date.now(), p: Promise.race([ST.facts(env), new Promise((_, no) => setTimeout(() => no(new Error('t')), 6000))]) };
+    f = await homeFacts.p;
+  } catch (e) { homeFacts = null; return; }   // not known: not shown
   if (seq !== homeSeq || !c.isConnected || (env.live && !env.live())) return;
   const html = ST.html(ST.steps(f)), now = c.querySelector(':scope > .st');
-  if (!html) { if (now) now.remove(); return; }
+  if (!html) {   // all done: put away for good, and the stores are not read for it again
+    if (now) now.remove();
+    try { localStorage.setItem('lab-start-hidden:' + env.room, '1'); } catch (e) { /* */ }
+    return;
+  }
   if (now && now._html === html) return;
   const t = document.createElement('template');
   t.innerHTML = html;

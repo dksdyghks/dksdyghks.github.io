@@ -31,7 +31,7 @@ for (const dir of dirs) {
     const store = {
       entries: async (s) => (s === 'marks' ? [['a', { marks: [{ id: 1 }] }], ['b', { marks: [{ id: 2, del: true }] }], ['gone', { marks: [{ id: 3 }] }]] : [...kv.entries()]),
       readingMemoRecords: async () => [{ fileId: 'a', notes: [{}] }, { fileId: 'c', notes: [{}] }],
-      evidenceRows: async () => ['k1', 'k2'], get: async () => null,
+      evidenceRows: async () => ['k1', 'k2'], get: async (st, k) => kv.get(k), keys: async () => [...kv.keys(), 'case:2018헌바357'],
     };
     globalThis.localStorage = { getItem: () => null };
     const f = await m.facts({ store, room: '1502', files: () => [{ id: 'a' }, { id: 'b' }, { id: 'c' }] });

@@ -43,7 +43,8 @@ export async function facts(env) {
   evidence = (await store.evidenceRows(room, true)).length;
   const { prefix, check, count } = await import('./draftmodel.js');
   const p = prefix(room);
-  for (const [k, v] of await store.entries('kv')) if (typeof k === 'string' && k.startsWith(p)) { const d = check(v); if (d) notes += count(d).notes; }
+  // (keys first: kv also holds texts of decisions and 근거함, which are not read for this)
+  for (const k of await store.keys('kv')) if (typeof k === 'string' && k.startsWith(p)) { const d = check(await store.get('kv', k)); if (d) notes += count(d).notes; }
   let exported = false;
   try { exported = localStorage.getItem(DID_KEY(room)) === '1'; } catch (e) { /* private mode */ }
   return { files: files.length, marked, evidence, notes, exported };
