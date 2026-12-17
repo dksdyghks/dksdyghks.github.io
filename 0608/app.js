@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=dc59c9b759';
 import * as api from './api.js?v=dc59c9b759';
-import * as store from './store.js?v=42723a0505';
+import * as store from './store.js?v=198517e340';
 import * as pdfkit from './pdfkit.js?v=dc59c9b759';
 import * as A from './analyze.js?v=dc59c9b759';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=42723a0505';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=198517e340';
 import * as naming from './naming.js?v=dc59c9b759';
 import * as cases from './cases.js?v=dc59c9b759';
 import * as laws from './laws.js?v=dc59c9b759';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=42723a0505';
-import * as pfind from './pfind.js?v=42723a0505';
+import * as kciq from './kciq.js?v=198517e340';
+import * as pfind from './pfind.js?v=198517e340';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
 import * as write from './write.js?v=dc59c9b759';
@@ -1224,6 +1224,7 @@ async function syncNotebook(){
 }
 
 const memoUi={query:'',topic:'',sort:'recent',limit:40};
+
 // Source capture is lazy. Keep PDF parsing, the search list and startup free
 // from evidence reads. Only the requested citation and locator are retained.
 async function showEvidence(source=null) {
@@ -2372,6 +2373,9 @@ const PP_SORTS = [['rel', '관련도'], ['new', '최신'], ['cited', '피인용'
 const ppSortsHtml = (sort, cites) => PP_SORTS.filter(([k]) => k !== 'cited' || cites || sort === 'cited').map(([k, t]) => `<button type="button" data-ks="${k}" class="${k === sort ? 'on' : ''}">${t}</button>`).join('');
 const ppKindsHtml = (kind) => papers.KINDS.map(([k, t]) => `<button type="button" data-pk="${k}" class="${k === kind ? 'on' : ''}">${t}</button>`).join('');
 const ppHidden = (r) => !!(r.kci && kciHidden(r.kci));   // 관심 없음 (KCI papers set aside), on every device
+// An explicit search in 1502 includes papers set aside on the home feed.
+// A submitted reader search follows the same rule as the paper search box.
+const ppSearchHidden = ROOM === '1502' ? () => false : ppHidden;
 // an order, a kind or a journal chosen above the list: shown at once, the answer follows — the same while the first answer
 // is still awaited (the frame drawn then has these buttons too)
 function ppPick(t, cIn) {
@@ -2420,7 +2424,7 @@ async function paperResults(cIn, c, q, live) {
   // nothing holds every word ('김대인 공법상 계약'): is a word someone's name? if so, their papers on the rest, waited for too
   if (live()) {
     const probe = v.probe();
-    if (!v.shown.length && !v.avail(ppHidden).length && await Promise.race([probe, new Promise((ok) => setTimeout(() => ok(false), 320))]) && live()) await v.settle(220, 1, 440);
+    if (!v.shown.length && !v.avail(ppSearchHidden).length && await Promise.race([probe, new Promise((ok) => setTimeout(() => ok(false), 320))]) && live()) await v.settle(220, 1, 440);
   }
   if (live()) ppPaint(cIn, c, q, f, v, jl, live);
 }
@@ -2592,10 +2596,10 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   res._token = token;
   res.classList.remove('pp-stale', 'is-stale');
   const kind = v.f.kind, sort = v.sort, art = kind === 'ARTICLE' || kind === '';
-  if (!f.facet && !v.j) f.facet = pfind.journalsOf(f, ppHidden);
+  if (!f.facet && !v.j) f.facet = pfind.journalsOf(f, ppSearchHidden);
   const facet = !art ? [] : f.facet && f.facet.length ? f.facet.slice(0, 8) : v.j ? [{ name: v.jname, n: 0 }] : [];
-  const rows = v.shown.filter((r) => !ppHidden(r));
-  if (rows.length < pfind.PAGE) rows.push(...v.next(pfind.PAGE - rows.length, ppHidden));
+  const rows = v.shown.filter((r) => !ppSearchHidden(r));
+  if (rows.length < pfind.PAGE) rows.push(...v.next(pfind.PAGE - rows.length, ppSearchHidden));
   const jOf = ppJournalOf(jl), trouble = ppTrouble(v);
   const waiting = () => v.srcs.some((s) => s.state === 'busy');
   const drawn = new Map();   // the papers on screen, each with what it knew when drawn (one that learns more is drawn again)
@@ -2614,22 +2618,22 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
     }).join('');
   };
   // ('1편 · 비슷한 논문 29편 · 그 밖의 글 1편': the question's own papers, the widened ones and the rest, said apart — v.countLine)
-  const countText = () => { const k = v.count(ppHidden); return k.n ? (typeof v.countLine === 'function' ? v.countLine(ppHidden) : `${k.n.toLocaleString()}편${k.more ? ' 이상' : ''}`) : waiting() ? '' : v.srcs.some(s=>s.state==='err') ? '일부 미확인' : '0편'; };
+  const countText = () => { const k = v.count(ppSearchHidden); return k.n ? (typeof v.countLine === 'function' ? v.countLine(ppSearchHidden) : `${k.n.toLocaleString()}편${k.more ? ' 이상' : ''}`) : waiting() ? '' : v.srcs.some(s=>s.state==='err') ? '일부 미확인' : '0편'; };
   const nameLine = () => { const nn = typeof v.nameNote === 'function' ? v.nameNote() : null; return nn ? `<p class="pp-split pp-nn">${esc(nn.text)} · <button type="button" class="law-eg" data-unsplit>${esc(nn.again)}</button></p>` : ''; };
   // (a person's papers are read newest first, a few pages at a time: while there are older ones, nothing found is not 'none')
-  const empty = () => (!v.srcs.some((s) => s.state === 'ok') && !waiting() ? '조회하지 못했습니다. 검색을 눌러 다시 시도하세요.' : trouble ? trouble.text : v.who && v.topic ? (v.hasMore(ppHidden) ? `${v.who}의 최근 글 가운데에는 ‘${v.topic}’에 관한 글이 없습니다 · 예전 글은 아래에서 더 찾아 보세요`
+  const empty = () => (!v.srcs.some((s) => s.state === 'ok') && !waiting() ? '조회하지 못했습니다. 검색을 눌러 다시 시도하세요.' : trouble ? trouble.text : v.who && v.topic ? (v.hasMore(ppSearchHidden) ? `${v.who}의 최근 글 가운데에는 ‘${v.topic}’에 관한 글이 없습니다 · 예전 글은 아래에서 더 찾아 보세요`
     : `${v.who}의 글 가운데 ‘${v.topic}’에 관한 글을 찾지 못했습니다 · 연구자 정보에서 모든 글을 볼 수 있습니다`)
     : v.srcs.some((s) => s.common) && !v.srcs.some((s) => s.total) ? '너무 흔한 낱말입니다 · 더 또렷한 말로 찾아 보세요' : '찾지 못했습니다 · 낱말을 줄이거나 다른 말로 찾아 보세요');
   // nothing found, and a word of the question could be a person's name not yet known for one: offered as that person's papers
   // on the rest ('김대인의 글에서 공법상 계약 찾기')
   const hintHtml = () => { const h = !trouble && v.hint(); return h ? `<p class="pp-split"><button type="button" class="law-eg" data-split="${esc(h.who)}">${esc(h.who)}의 글에서 ${esc(h.topic)} 찾기</button></p>` : ''; };
-  const shownN = () => v.shown.filter((r) => !ppHidden(r)).length;
+  const shownN = () => v.shown.filter((r) => !ppSearchHidden(r)).length;
   // (no count to give — a person's papers on a topic are picked from their list as it is read — is no '0 / 0')
-  const moreText = () => { const n = Math.max(v.count(ppHidden).n, shownN()); return !shownN() && v.who && v.topic ? `${v.who}의 예전 글에서 더 찾기` : n ? `더 보기 · ${shownN().toLocaleString()} / ${n.toLocaleString()}` : '더 보기'; };
-  const moreHtml = () => (v.hasMore(ppHidden) ? `<button type="button" class="more">${esc(moreText())}</button>` : '');
+  const moreText = () => { const n = Math.max(v.count(ppSearchHidden).n, shownN()); return !shownN() && v.who && v.topic ? `${v.who}의 예전 글에서 더 찾기` : n ? `더 보기 · ${shownN().toLocaleString()} / ${n.toLocaleString()}` : '더 보기'; };
+  const moreHtml = () => (v.hasMore(ppSearchHidden) ? `<button type="button" class="more">${esc(moreText())}</button>` : '');
   // none holding every word, the similar papers of a widened question shown: said above them — a person's papers on a topic,
   // none of theirs on it, as the empty screen says it; a name not yet known for a person's, with the offer of their papers
-  const noneAbove = () => (v.count(ppHidden).exact ? '' : v.who && v.topic ? empty() : !trouble && v.hint() ? '모든 낱말이 든 논문은 찾지 못했습니다' : '');
+  const noneAbove = () => (v.count(ppSearchHidden).exact ? '' : v.who && v.topic ? empty() : !trouble && v.hint() ? '모든 낱말이 든 논문은 찾지 못했습니다' : '');
   const aboveHtml = () => { const t = waiting() ? '' : noneAbove(); return t ? `<p class="none">${esc(t)}</p>${hintHtml()}` : ''; };
   const listHtml = rows.length ? aboveHtml() + rowsHtml(rows) : `<p class="none">${esc(waiting() ? '찾는 중…' : empty())}</p>${waiting() ? '' : hintHtml()}`;
   const none = !rows.length && !waiting();   // (nothing found: no orders to choose among)
@@ -2669,7 +2673,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
     }
     scope();
     if (facet.length) {
-      const m = pfind.journalCounts(f, ppHidden);
+      const m = pfind.journalCounts(f, ppSearchHidden);
       for (const b of res.querySelectorAll('.pp-fc[data-jpick]')) { const e = b.querySelector('em'), x = m.get(pfind.jkey(b.dataset.jpick)); if (e && x && x.n > Number(e.textContent)) e.textContent = x.n; }
     }
     const wm = $('.pp-who', res);
@@ -2681,7 +2685,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
     if (busy) return;
     // (a 더 보기 that comes only now is put below the rows while that place is out of sight: else it would push down what is
     // under the list as one reads it — the line above says what came, and 보기 draws it with its 더 보기)
-    const old = list.querySelector(':scope > .more'), has = v.hasMore(ppHidden);
+    const old = list.querySelector(':scope > .more'), has = v.hasMore(ppSearchHidden);
     if (old && has) old.textContent = moreText(); else if (old) old.remove(); else if (has && (!list.querySelector('.lrow') || !endSeen())) list.insertAdjacentHTML('beforeend', moreHtml());
   };
   const endSeen = () => list.getBoundingClientRect().bottom <= innerHeight;
@@ -2690,7 +2694,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
     const nn = list.querySelector(':scope > .none'); if (nn) { const t = waiting() ? '' : noneAbove(); if (t) nn.textContent = t; else nn.remove(); }
     // (the offer of a person's papers stays while none hold every word: the similar papers a widened question found come
     // under it — '오정민의 글에서 공법상 계약 찾기' is still the way to what was meant)
-    const sp = list.querySelector(':scope > .pp-split'); if (sp && (v.count(ppHidden).exact || !v.hint())) sp.remove();
+    const sp = list.querySelector(':scope > .pp-split'); if (sp && (v.count(ppSearchHidden).exact || !v.hint())) sp.remove();
     const at = list.querySelector(':scope > .more');
     const html = rowsHtml(add);
     if (at) at.insertAdjacentHTML('beforebegin', html); else list.insertAdjacentHTML('beforeend', html);
@@ -2712,13 +2716,13 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   // a short page): told on the line above, drawn in order only when 보기 is tapped
   const lateNote = () => {
     late = null;
-    const have = [...drawn.keys()].filter((r) => !ppHidden(r)), last = have[have.length - 1];
+    const have = [...drawn.keys()].filter((r) => !ppSearchHidden(r)), last = have[have.length - 1];
     if (busy || !last) return;
-    const next = v.peek(pfind.PAGE, ppHidden);
+    const next = v.peek(pfind.PAGE, ppSearchHidden);
     const above = next.filter((r) => v.cmp(r, last) < 0), fill = have.length < pfind.PAGE ? next.slice(0, pfind.PAGE - have.length) : [];
     const add = new Set([...above, ...fill]);
     if (!add.size) {   // (papers for after this page, and no 더 보기 under it that could be put there unseen)
-      const rest = v.left(ppHidden).length;
+      const rest = v.left(ppSearchHidden).length;
       if (rest && !list.querySelector(':scope > .more') && endSeen()) late = `논문 ${rest.toLocaleString()}편이 더 왔습니다`;
       return;
     }
@@ -2733,7 +2737,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
     if (busy) return;   // (더 보기 is under way: what came is drawn with it)
     repaint();
     if (!list.querySelector('.lrow')) {   // nothing on screen yet: the first papers are simply drawn
-      const add = v.next(pfind.PAGE, ppHidden);
+      const add = v.next(pfind.PAGE, ppSearchHidden);
       if (add.length) append(add);
       else {
         const nn = list.querySelector(':scope > .none');
@@ -2747,8 +2751,8 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
     } else {
       // a short page (the quick sources had few, the library answered later): what came is added under the rows there, so
       // the page fills — nothing above moves; papers that rank above the rows shown are still told on the line above
-      const have = [...drawn.keys()].filter((r) => !ppHidden(r)).length;
-      if (have < pfind.PAGE) { const add = v.next(pfind.PAGE - have, ppHidden); if (add.length) append(add); }
+      const have = [...drawn.keys()].filter((r) => !ppSearchHidden(r)).length;
+      if (have < pfind.PAGE) { const add = v.next(pfind.PAGE - have, ppSearchHidden); if (add.length) append(add); }
       lateNote();
     }
     // a note on what could not be asked, the person's card: below the list, and only while that is out of sight
@@ -2788,7 +2792,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
     if (mb) {
       if (busy) return;
       busy = true; mb.textContent = '불러오는 중…';
-      const add = await v.more(pfind.PAGE, ppHidden);
+      const add = await v.more(pfind.PAGE, ppSearchHidden);
       busy = false;
       if (res._token !== token || !live()) return;
       repaint(); append(add); lateNote(); refresh();
@@ -2805,7 +2809,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
 }
 // the line above a group: '잡지 · 기사 3편', '피인용 정보 없음 (국회도서관 · ScienceON)' …
 function ppGroupLine(v, g, lab) {
-  if (g >> 2) return `${lab} ${v.groupCount(g, ppHidden).toLocaleString()}편`;
+  if (g >> 2) return `${lab} ${v.groupCount(g, ppSearchHidden).toLocaleString()}편`;
   if (v.sort === 'cited' && (g & 1)) {
     const from = ['nanet', 'so'].filter((b) => v.srcs.some((s) => s.base === b && s.state === 'ok')).map((b) => pfind.NAMES[b]);
     return lab + (from.length ? ` (${from.join(' · ')})` : '');
@@ -3169,17 +3173,35 @@ function favRow({ k, x }, shelf) {
   const art = !x.kind || x.kind === 'ARTICLE';
   const where = art ? [x.journal || '', kciIssue(x)].filter(Boolean).join(' ') : [x.kindName || '', x.publisher || ''].filter(Boolean).join(' · ');
   const meta = [kciWho(x), where, kciWhen(x)].filter(Boolean).map(esc).join(' · ');
-  return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${esc(x.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}</b><span>${meta}</span></button>${art && x.kci?paperShortcut(x,mine):""}${favBtn(k, true)}</div>`;
+  return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${esc(x.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}</b><span>${meta}</span></button>${art && (x.kci || (ROOM === '1502' && mine)) ? paperShortcut(x,mine) : ""}${favBtn(k, true)}</div>`;
 }
-function favsHtml(list = favList()) {
+// Classify each saved article by its actual route before taking the first
+// page. A journal search, a landing page or a KCI preview has no file.
+function favReadable(x, shelf) {
+  if (x.kind && x.kind !== 'ARTICLE') return false;
+  if (matchingFile(shelf, x)) return true;
+  if (!paperArt(x)) return false;
+  if (kciAvailable(x)) return true;
+  const r = publisherRoute(x);
+  return !!r && (r.type === 'pdf' || r.type === 'issue' ||
+    (r.type === 'article' && (r.format === 'pdf' || r.format === 'hwp')));
+}
+function favsHtml(list = favList(), sec = {}) {
   if (!list.length) return '';
-  const shelf = shelfTitles(), show = FV.all ? list : list.slice(0, FAV_SHOW);
-  return `<div class="list-h"><h2 class="sec-h">즐겨찾기 <span class="sec-n">${list.length.toLocaleString()}편</span></h2></div><div class="list law-list kci-list pp-favl">${show.map((e) => favRow(e, shelf)).join('')}${list.length > show.length ? `<button type="button" class="more pp-favall">모두 보기 · ${list.length.toLocaleString()}편</button>` : ''}</div>`;
+  const shelf = shelfTitles(), filter = ROOM === '1502', only = filter && sec._fullText;
+  const rows = only ? list.filter(e => favReadable(e.x, shelf)) : list;
+  const expanded = only ? sec._fullAll : FV.all;
+  const show = expanded ? rows : rows.slice(0, FAV_SHOW);
+  const toggle = filter ? `<button type="button" class="ki-check" aria-pressed="${only ? 'true' : 'false'}">${only ? '모두 표시 · 원문 '+rows.length.toLocaleString()+'편' : '원문 모아보기'}</button>` : '';
+  const more = rows.length > show.length ? `<button type="button" class="more pp-favall">모두 보기 · ${rows.length.toLocaleString()}편</button>` : '';
+  const empty = publicLinks.jams ? '즐겨찾기에 확인된 원문이 없습니다.' : '학회와 KCI 원문 목록을 아직 확인하지 못했습니다.';
+  const body = show.length ? show.map(e => favRow(e, shelf)).join('') : `<p class="none ki-empty" role="status">${empty}</p>`;
+  return `<div class="list-h"><h2 class="sec-h">즐겨찾기 <span class="sec-n">${list.length.toLocaleString()}편</span></h2>${toggle}</div><div class="list law-list kci-list pp-favl">${body}${more}</div>`;
 }
 function favHomePaint(quiet) {
   const sec = document.querySelector('.pp-home > .pp-favs');
   if (!sec || sec._busy) return;
-  const h = favsHtml();
+  const h = favsHtml(favList(), sec);
   if (sec._h === h) return;
   // (bookmarks from another device, or an answer come after the KCI list is up: drawn at once while nothing is under the list
   // yet, or when it is scrolled past — the list kept in its place; in sight, they wait for the next visit — or a tap on it)
@@ -3189,7 +3211,9 @@ function favHomePaint(quiet) {
     y = under.getBoundingClientRect().top;
     if (y > c.getBoundingClientRect().top) return;
   }
+  const wasToggle = sec.contains(document.activeElement) && document.activeElement.matches('.ki-check');
   sec._h = h; sec.innerHTML = h; sec.hidden = !h;
+  if (wasToggle) sec.querySelector('.ki-check')?.focus({preventScroll:true});
   // (measured after: a browser that keeps the place itself (scroll anchoring) has already moved it, and nothing is added)
   if (y !== null) { const d = under.getBoundingClientRect().top - y; if (d) c.scrollTop += d; }
 }
@@ -3198,8 +3222,19 @@ function favSec(sec) {
   sec.hidden = !sec._h;
   sec.onclick = async (e) => {
     const t = e.target;
+    if (ROOM === '1502' && t.closest('.ki-check')) {
+      sec._fullText = !sec._fullText;
+      favHomePaint();
+      return;
+    }
     const all = t.closest('.pp-favall');
     if (all) {   // the rest under the five, in place (the five stay as they are)
+      if (sec._fullText) {
+        sec._fullAll = true;
+        favHomePaint();
+        sec.querySelectorAll('.pp-favl > .kci-item .lrow')[FAV_SHOW]?.focus({preventScroll:true});
+        return;
+      }
       const list = favList(), shelf = shelfTitles(), stale = sec._h !== favsHtml(list);
       FV.all = true;
       if (stale) { favHomePaint(); return; }   // (bookmarks from the server left for later: all of them drawn now, at the tap)
@@ -3284,7 +3319,7 @@ function kciLawRow(x, key) {
   const { raw, ...row } = x;
   return { ...row, j, p:x.publisher || '', pub:kciPreferred(j) ? 1 : 0 };
 }
-function kciMergeMonth(local, extra, preferred, hidden) {
+function kciMergeMonth(local, extra, preferred, hidden, match) {
   const unique = new Map();
   for (const x of [...local, ...extra]) {
     if (!x?.id || hidden(x.id)) continue;
@@ -3293,7 +3328,8 @@ function kciMergeMonth(local, extra, preferred, hidden) {
     else if (x.ab?.length > (old.ab?.length || 0)) unique.set(x.id, {...old, ab:x.ab});
   }
   const groups = new Map();
-  const ordered = [...unique.values()].filter(x=>!preferred || x.pub!==0).sort(kciOrder);
+  // A matching title can be published outside the usual journals.
+  const ordered = [...unique.values()].filter(x=>!preferred || (match ? match(x) : x.pub!==0)).sort(kciOrder);
   // Interleave journals within a month so one long issue cannot hide all
   // other publications. Preserve the page order of each individual issue.
   const rank = new Map();
@@ -3334,7 +3370,8 @@ function kciAddSaved(f,q) {
 async function kciNewSec(sec, live) {
   if (!sec) return;
   const synced=kciHiddenReady().catch(()=>{});
-  const [idx] = await Promise.all([kciIndex(), KH.local, kciExtraReady()]);
+  let topics = null;
+  const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local, kciExtraReady()]);
   const alive = () => live() && sec.isConnected;
   if (!alive()) return;
   const today = new Date(Date.now() + 9 * 3600000);
@@ -3343,20 +3380,25 @@ async function kciNewSec(sec, live) {
   const choices = [...new Set([...recent, ...months])].sort().reverse();
   const fallback = months.length || !navigator.onLine ? [] : await kciNew();
   if (!alive()) return;
-  let {preferred,filter,want} = kciExtras.view;
+  let {preferred,filter,want,span=1} = kciExtras.view;
+  const noTopics = ROOM === '1502' && !focus;
+  if (noTopics) preferred = false;
   if (!choices.includes(filter)) filter = '';
   let generation = 0, waiting = false;
   const {extra,state} = kciExtras, loaded = new Map();
-  const listOf = () => filter ? [filter] : [...new Set([...months,...extra.keys(),...fallback.map(kciMonthKey)])].sort().reverse();
-  const rows = key => kciMergeMonth(loaded.get(key)||[], extra.get(key)||[],preferred,kciHidden);
+  const listOf = () => filter ? [filter] : [...new Set([...months,...[...extra.keys()].filter(k=>extra.get(k)?.length),...fallback.map(kciMonthKey)])].sort().reverse();
+  const rows = key => kciMergeMonth(loaded.get(key)||[], extra.get(key)||[],preferred,kciHidden,focus?.match);
   const current = () => filter || recent[0];
   const expanded = key => state.get(key) || {term:0, page:1, msg:''};
   async function draw() {
     if (!alive()) return;
-    kciExtras.view={preferred,filter,want};
-    const gen = ++generation, keys = listOf(), visible = [], seen = new Set();
-    let more = false, failed = false;
+    if (!noTopics) kciExtras.view={preferred,filter,want,span};
+    const gen = ++generation, keys = listOf(), visible = [], seen = new Set(), byMonth = new Map();
+    const focused = preferred && focus;
+    let more = false, failed = false, older = '';
     for (const key of keys) {
+      // A rare term must never cause a silent scan of the entire archive.
+      if (focused && byMonth.size >= span) { older = key; more = true; break; }
       if (visible.length >= want) { more = true; break; }
       if (!loaded.has(key)) {
         const local = !months.length ? fallback.filter(x=>kciMonthKey(x)===key) : months.includes(key) ? await kciMonth(key,idx) : [];
@@ -3364,22 +3406,31 @@ async function kciNewSec(sec, live) {
         if (!local.length && idx?.months?.[key]) { failed = true; break; }
         loaded.set(key,local);
       }
-      for (const x of rows(key)) {
+      const candidates = rows(key);
+      byMonth.set(key,candidates);
+      for (const x of candidates) {
         if (seen.has(x.id)) continue;
         if (visible.length >= want) { more = true; break; }
         seen.add(x.id); visible.push({key,x});
       }
+      if (more) break;
     }
     if (!alive() || gen !== generation) return;
+    // Finishing a background lookup must not discard a topic edit or analysis.
+    const dialog = sec.querySelector('dialog[open]');
+    if (dialog) {
+      dialog.addEventListener('close', () => { if (gen === generation) draw(); }, {once:true});
+      return;
+    }
     const shelf = shelfTitles(), at = current(), st = expanded(at);
     const options = choices.map(k => '<option value="'+k+'"'+(k===filter?' selected':'')+'>'+monthName(k)+'</option>').join('');
-    const options2 = '<option value="fav">관심 분야</option><option value="all"'+(preferred?'':' selected')+'>법학 전 분야</option>';
+    const options2 = (noTopics?'':'<option value="fav">관심 분야</option>')+'<option value="all"'+(preferred?'':' selected')+'>법학 전 분야</option>';
     let html = '', last = '';
     for (const {key,x} of visible) {
       if (key !== last) {
-        const a = rows(key);
-        const full=kciMergeMonth(loaded.get(key)||[],extra.get(key)||[],false,kciHidden);
-        const count=preferred && a.length<full.length ? '관심 '+a.length+'편 / 수집 '+full.length+'편' : a.length+'편';
+        const a = byMonth.get(key);
+        const full=preferred && !focused ? kciMergeMonth(loaded.get(key)||[],extra.get(key)||[],false,kciHidden) : a;
+        const count=focused ? '관심 주제 '+a.length+'편' : a.length<full.length ? '관심 '+a.length+'편 / 수집 '+full.length+'편' : a.length+'편';
         html += '<div class="kci-month">'+monthName(key)+' · '+new Set(a.map(x=>[kciJn(x),kciPub(x)].join('|'))).size+'종 · '+count+'</div>'; last = key;
       }
       html += kciRow(x, shelf, {x:true,jtap:true});
@@ -3395,8 +3446,10 @@ async function kciNewSec(sec, live) {
       '<div class="list law-list kci-list">'+(html || '<p class="none">'+(failed?'목록을 불러오지 못했습니다':preferred?'이 범위에서 표시할 수집 논문이 없습니다':'이 기간에 표시할 수집 논문이 없습니다')+'</p>')+
       (more||failed||!idx?'<button type="button" class="more kci-more">'+(failed||!idx?'목록 다시 불러오기':'더 보기')+'</button>':'')+'</div>';
     const [month,field] = sec.querySelectorAll('select');
-    month.onchange = () => { filter = month.value; want = 20; draw(); };
-    field.onchange = () => { preferred = field.value === 'fav'; want = 20; draw(); };
+    const restart = () => { want = 20; span = 1; return draw(); };
+    month.onchange = () => { filter = month.value; return restart(); };
+    field.onchange = () => { preferred = field.value === 'fav'; return restart(); };
+    focus?.attach(sec, () => { preferred = true; return restart(); });
     const mb = $('.kci-more',sec);
     if (mb) mb.onclick = () => {
       mb.disabled = true;
@@ -3580,6 +3633,9 @@ function refreshShortcuts(id) {
       slot.innerHTML=html;
     }
   }
+  // A late result can belong to a row outside the first five, including
+  // one omitted from the DOM while the full-text filter is active.
+  if (document.querySelector?.('.pp-home > .pp-favs')?._fullText) favHomePaint();
 }
 function paperLinks() {
   if (linkRequest && Date.now()-linkTime<3600000) return linkRequest;
@@ -6583,9 +6639,9 @@ function relatedMatcher() {
 // mark is still in the local library cache. Nothing is written to storage.
 const relatedText = new WeakMap();
 // All sources share one relevance ordering, even if a slow API finishes last.
-function relatedPapers(pool, view, shelf, current) {
+function relatedPapers(pool, view, shelf, current, exclude = ppHidden) {
   const rows=[];
-  const candidates=pool.filter(r=>view.keep(r) && !ppHidden(r) && view.lv(r)===0).sort(view.cmp);
+  const candidates=pool.filter(r=>view.keep(r) && !exclude(r) && view.lv(r)===0).sort(view.cmp);
   for (const r of candidates) {
     const mine=matchingFile(shelf, r);
     if (mine && mine.id===current) continue;
@@ -6665,7 +6721,7 @@ function relatedSheet(text, again = false, passage = null) {
     function paint() {
       if (!active || !box.isConnected || rd !== S.reader || q !== clean(inp.value)) return;
       const pending = v.srcs.some(s => s.state === 'busy');
-      const top = relatedPapers(feed.pool.recs,v,shelf,S.readerId);
+      const top = relatedPapers(feed.pool.recs,v,shelf,S.readerId,ppSearchHidden);
       status.textContent = ppScope(v,new Set()) + (!pending && !top.length && v.srcs.some(s=>s.state==='ok') ? ' · 다른 일치 논문 없음' : '');
       if (!pending && v.srcs.some(s=>s.state==='err' && !pfind.refused(s.err))) {
         const retry=el('button','btn ghost small','다시 시도');
@@ -6694,6 +6750,14 @@ function relatedSheet(text, again = false, passage = null) {
       disconnect(); openPaper(rows[b.dataset.rel].r, () => { if (S.reader === rd) relatedSheet(q, true, passage); });
     };
     v.start(); feed.hear.add(paint); paint();
+    // A search started in the reader can precede the first visit to Papers.
+    // Include the same local KCI additions without delaying the first result.
+    if (ROOM === '1502') kciExtraReady().then(() => {
+      if (!active || !box.isConnected || rd !== S.reader || q !== clean(inp.value)) return;
+      const count = feed.pool.recs.length;
+      kciAddSaved(feed,q);
+      if (feed.pool.recs.length !== count) paint();
+    });
   };
   $('form',box).onsubmit = (e) => { e.preventDefault(); search(); };
   nearby(); if (again) search();
