@@ -734,9 +734,9 @@ def view(lang):
                 both = j in TEACH_EN
                 return (tag('KR', 'c-kr', 'Taught in Korean') + (tag('EN', 'c-en', 'Taught in English') if both else '')
                         + f'<span class="vh"> (taught in Korean{" and English" if both else ""})</span>')
-            # in 가나다 order of the Korean names, on both pages, so the two list the courses in one sequence (12.17, the owner;
-            # Hangul syllables sort in 가나다 order by code point). Each pill: the name, then its language marks at the pill's end
-            order = sorted(range(len(TEACHING['ko'])), key=lambda j: TEACHING['ko'][j])
+            # KO in 가나다 order of the Korean names, EN in alphabetical order of the English names (12.17, the owner; Hangul
+            # syllables sort in 가나다 order by code point). Each pill: the name, then its language marks at the pill's end
+            order = sorted(range(len(TEACHING[lang])), key=lambda j: TEACHING[lang][j].casefold())
             pills = ''.join(f'<li><span class="c-n">{e(TEACHING[lang][j])}</span>{f"<span class=\"c-lg\">{langs(j)}</span>" if langs(j) else ""}</li>' for j in order)
             # the post he teaches in, in the doctorate's gold: in Korean it stands alone where "강의" was ("조교수"; a screen
             # reader still hears "강의, 조교수"), in English beside the heading ("Teaching (Assistant Professor)")
