@@ -12,6 +12,35 @@ sys.path.insert(0, str(SOURCE.parent))
 from make_rooms import room_app, room_worker, ROOMS, stamp_imports, shared_reads
 
 
+# labnext (그때 조문 · 인용 관계 지도 · 내 원고 창 · 참고문헌 내보내기 · 시작하기): whole modules, each published under
+# its own content address through the room's import map, and one stylesheet. papers.js goes with them (its citation forms).
+LABNEXT = ('labnext.js','lawtime.js','citemap.js','refs.js','refexport.js','docmodel.js','docxkit.js','hwpxkit.js',
+           'draftmodel.js','sidedraft.js','startlist.js')
+HOOK = 'LABNEXT-HOOK'
+
+
+def carry_hooks(app, source):
+    """The few marked lines app.js carries outside the copied ranges: each replaces the room's line with the same mark
+    (LABNEXT-HOOK n/m), or else is put after the line it follows in the source."""
+    lines = source.split('\n')
+    for i, line in enumerate(lines):
+        if HOOK not in line or line in app:
+            continue
+        tag = re.search(HOOK+r' \d+/\d+', line)
+        if tag:
+            had = [old for old in app.split('\n') if tag[0] in old]
+            if len(had) > 1:
+                raise ValueError('Two labnext hooks marked '+tag[0])
+            if had:
+                app = app.replace(had[0]+'\n', line+'\n')
+                continue
+        before = lines[i-1]
+        if app.count(before+'\n') != 1:
+            raise ValueError('No single place for a labnext hook: '+line.strip()[:60])
+        app = app.replace(before+'\n', before+'\n'+line+'\n')
+    return app
+
+
 def digest(text):
     return hashlib.sha256(text.encode()).hexdigest()[:10]
 
@@ -49,7 +78,13 @@ def outputs(room):
                        ('async function pageHits(', '/* ---------- 헌재 결정')]:
         a, b = app.index(start), source.index(start)
         app = app[:a] + source[b:source.index(end,b)] + app[app.index(end,a):]
-    files = {name:(SOURCE / name).read_text() for name in ('app.css','store.js','sw.js')}
+    app = carry_hooks(app, source).replace("import('./labnext.js')", "import('./labnext.js?v="+shared+"')")
+    if app.count(HOOK) != source.count(HOOK):
+        raise ValueError('labnext hooks differ in '+room)
+    files = {name:(SOURCE / name).read_text() for name in ('app.css','store.js','sw.js','labnext.css')}
+    for name in LABNEXT + ('papers.js',):
+        js = (SOURCE / name).read_text()
+        files[name] = stamp_imports(shared_reads(name,js)[0] if room == '0608' else js, shared)
     for name in ('evidence.js','evidence-backup.js'):
         files[name] = stamp_imports((SOURCE / name).read_text(), shared)
     if room == '0608':
@@ -75,6 +110,12 @@ def outputs(room):
     files['api.js'] = stamp_imports((SOURCE / 'api.js').read_text(), shared)
     files['pfind.js'] = stamp_imports((SOURCE / 'pfind.js').read_text(), shared)
     html = html.replace(old, version)
+    html = re.sub(r'href="papers.js\?v=[a-f0-9]{10}"', 'href="papers.js?v='+digest(files['papers.js'])+'"', html)
+    if 'href="labnext.css?v=' not in html:
+        css = '<link rel="stylesheet" href="app.css?v='+version+'">'
+        if html.count(css) != 1:
+            raise ValueError('No place for labnext.css in '+room)
+        html = html.replace(css, css+'\n<link rel="stylesheet" href="labnext.css?v='+version+'">')
     html = re.sub(r'data-reader-v="[a-f0-9]{10}"', f'data-reader-v="{reader_version}"', html)
     html = re.sub(r'href="reader.js\?v=[a-f0-9]{10}"', f'href="reader.js?v={reader_version}"', html)
     raw = re.search(r'<script type="importmap">(.*?)</script>', html)[1]
@@ -82,9 +123,11 @@ def outputs(room):
     imports['./api.js?v='+shared] = './api.js?v='+digest(files['api.js'])
     imports['./store.js?v='+shared] = ''
     imports['./reader.js?v='+version] = ''
+    for name in LABNEXT:
+        imports['./'+name+'?v='+shared] = ''
     for alias in imports:
         name = alias[2:].split('?')[0]
-        if name in ('laws.js','cases.js','reader.js','pfind.js','store.js','evidence.js','evidence-backup.js'):
+        if name in ('laws.js','cases.js','reader.js','pfind.js','store.js','evidence.js','evidence-backup.js','papers.js') + LABNEXT:
             imports[alias] = './'+name+'?v='+digest(files[name])
     mapping = json.dumps({'imports':imports}, separators=(',',':'))
     html = html.replace(raw,mapping)
@@ -101,7 +144,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--write', action='store_true')
     args = parser.parse_args()
-    changes = [(p,text) for room in ('1502','0608') for p,text in outputs(room) if p.read_text()!=text]
+    changes = [(p,text) for room in ('1502','0608') for p,text in outputs(room) if not p.exists() or p.read_text()!=text]
     for path,text in changes:
         print(path.relative_to(ROOT))
         if args.write:
