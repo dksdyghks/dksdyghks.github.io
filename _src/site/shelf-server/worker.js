@@ -3700,7 +3700,8 @@ async function logUncache() { logMemo = null; }
 // sent at once are both kept). A note keeps its words, an optional name and a way to answer (both as the sender typed them),
 // the day it came (Korea; no time is kept), read or not, and the post it was sent from, if any — never the sender's address
 // (that is kept apart, 3 days only: below), browser or anything else about them. The words are kept as typed: the page must show them as text (never as HTML).
-// Kept until the owner deletes them; at LOG_NOTE_MAX the box is full and new notes are refused (none is pushed out unread).
+// Kept until the owner deletes them; at LOG_NOTE_MAX the box is full and new notes are refused (none is pushed out unread);
+// the sender is told only to try later (logNoteLater), as for the limits below.
 // Sending is limited without keeping addresses: an address (an IPv6 one by its /64) is known only as a keyed hash that changes
 // every day, counted in log/notes-rate.json for the hour (the counts are cleared each hour); and LOG_NOTE_DAY notes a day from
 // everyone together. A send is counted only once the box is known not to be full, and given back if the note was not kept.
@@ -3742,7 +3743,7 @@ async function logNotesChange(env, fn, first) {   // fn(notes) → the notes to 
     const { o, notes } = attempt === 0 && first ? await first : await logNotes(env);
     const next = await fn(notes);
     if (next instanceof Response) return next;
-    const put = await env.BUCKET.put('log/notes.json', JSON.stringify({ notes: next }), { httpMetadata: { contentType: 'application/json' }, customMetadata: { n: String(next.length) }, onlyIf: logOnlyNew(o) });
+    const put = await env.BUCKET.put('log/notes.json', JSON.stringify({ notes: next }), { httpMetadata: { contentType: 'application/json' }, customMetadata: { n: String(next.length), u: next.some((x) => !x.read) ? '1' : '0' }, onlyIf: logOnlyNew(o) });
     if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
     return next;
   }
@@ -3832,6 +3833,23 @@ async function logNoteRefund(env, who, now) {   // a note charged but not kept (
     await new Promise((res) => setTimeout(res, 30 + Math.random() * 90));
   }
 }
+// what a sender is told when a note cannot be taken now — the sender's own hour, everyone's day, or a full box: one answer
+// for all three (the same status and the same bytes), so nothing about how many notes have come can be read from it
+const logNoteLater = () => err('too_many', 429, { retry: 'hour' });
+// 안 읽은 쪽지가 있는지 (12.17, the owner: the second cat at the Log's foot): anyone may ask whether a note waits unread —
+// whether, never how many. Always 200 with exactly {"unread":true} or {"unread":false}, never kept by a cache; it reads only
+// the box's own label (customMetadata u, written with every change to the box), not the notes; a box last written before
+// the label existed is read once here until its next change. Anything going wrong reads as false
+async function logUnread(env) {
+  let unread = false;
+  try {
+    const h = await env.BUCKET.head('log/notes.json');
+    const u = h && h.customMetadata ? h.customMetadata.u : undefined;
+    if (u === '1' || u === '0') unread = u === '1';
+    else if (h) unread = (await logNotes(env)).notes.some((x) => !x.read);
+  } catch { unread = false; }
+  return json({ unread });
+}
 async function logNoteSend(req, env) {
   if (!(env.PEPPER || env.LOG_SALT)) return err('not_configured', 503);
   const type = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
@@ -3862,16 +3880,15 @@ async function logNoteSend(req, env) {
   const notesP = pre(logNotes(env)), ipP = pre(env.BUCKET.get('log/note-ip.json'));
   // a full box refuses before anything is counted (its size rides on the object, so this reads no notes)
   const box = await boxP;
-  if (box && Number(box.customMetadata?.n) >= LOG_NOTE_MAX) return err('box_full', 503);
+  if (box && Number(box.customMetadata?.n) >= LOG_NOTE_MAX) return logNoteLater();
   const now = Date.now(), who = await logNoteWho(env, req, now), rate = await logNoteRate(env, who, now, rateP);
-  if (rate === 'hour') return err('too_many', 429, { retry: 'hour' });
-  if (rate === 'day') return err('too_many', 429, { retry: 'day' });
+  if (rate === 'hour' || rate === 'day') return logNoteLater();
   if (rate !== 'ok') return err('busy', 409);
   let p = '';
   if (wantP) { const post = ((await idxP) || (await logIndex(env))).find((x) => x.id === b.p); if (post && !post.private) p = b.p; }
   const id = [...crypto.getRandomValues(new Uint8Array(10))].map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
   const note = { id, date: kstDay(now), body, name, reply, read: false, ...(p ? { p } : {}) };
-  const res = await logNotesChange(env, (notes) => (notes.length >= LOG_NOTE_MAX ? err('box_full', 503) : [note, ...notes]), notesP.then((v) => v || logNotes(env)));
+  const res = await logNotesChange(env, (notes) => (notes.length >= LOG_NOTE_MAX ? logNoteLater() : [note, ...notes]), notesP.then((v) => v || logNotes(env)));
   if (res instanceof Response) { await logNoteRefund(env, who, now).catch(() => {}); return res; }   // (not kept: not counted)
   // the address, for 3 days (after the note is kept, so none is kept for a note that is not); what is past its day goes with it
   const ip = logNoteIpOf(req);
@@ -3946,6 +3963,7 @@ async function logRoute(req, env, ctx, p, m) {
     return err('method', 405);
   }
   if (p[2] === 'note' && p.length === 3) return m === 'POST' ? await logNoteSend(req, env) : err('method', 405);   // 쪽지: anyone sends
+  if (p[2] === 'unread' && p.length === 3) return m === 'GET' || m === 'HEAD' ? await logUnread(env) : err('method', 405);   // whether a note waits unread: anyone asks
   const tok = logTokenOf(req);
   // reading: anyone
   if (m === 'GET' || m === 'HEAD') {
