@@ -1,0 +1,92 @@
+// 인용 관계 지도: only what the decision's own text names, read with the app's own readers; nothing when it names nothing
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { test } from 'node:test';
+const dirs = ['site/shelf', '../1502', '../0608'].filter((d) => fs.existsSync(new URL(d + '/citemap.js', import.meta.url)));
+for (const dir of dirs) {
+  const M = await import(new URL(dir + '/citemap.js', import.meta.url));
+  const L = await import(new URL(dir + '/laws.js', import.meta.url));
+  const C = await import(new URL(dir + '/cases.js', import.meta.url));
+  const read = { scanCases: C.scanCases, citesIn: C.citesIn, scanCourtCases: L.scanCourtCases };
+  const d = {
+    no: '2018헌바223', date: '2021. 2. 25.', court: '전원재판부',
+    cites: '헌재 2015. 7. 30. 2013헌바120, 판례집 27-2상, 195\n대법원 2011. 12. 22. 선고 2008도11847 판결',
+    reason: '헌법재판소는 2013헌바120 결정에서 … 판시하였다(헌재 2020. 5. 27. 2018헌마362 참조). 대법원 2019. 4. 25. 선고 2018도20001 판결, 서울고등법원 2019. 5. 30. 선고 2018노3606 판결도 같다. '
+      + '한편 2009헌마1 사건에서는 달리 보았다. 이 사건(2018헌바223)의 쟁점은 … 대법원 2022. 3. 17. 선고 2021도4472 전원합의체 판결은 이 결정 뒤의 것이다.',
+  };
+  test(dir + ' the decisions a decision names, each once, with the day its text gives', () => {
+    const g = M.build(d, read);
+    const by = Object.fromEntries(g.nodes.map((n) => [n.no, n]));
+    assert.deepEqual(Object.keys(by).sort(), ['2008도11847', '2009헌마1', '2013헌바120', '2018노3606', '2018도20001', '2018헌마362']);
+    assert.deepEqual([by['2013헌바120'].day, by['2013헌바120'].src, by['2013헌바120'].lane], ['2015-07-30', 'ref', 'cc']);
+    assert.deepEqual([by['2018헌마362'].day, by['2018헌마362'].src], ['2020-05-27', 'text']);
+    assert.deepEqual([by['2009헌마1'].day, by['2009헌마1'].src], ['', 'text']);                    // no day in the text: none is made up
+    assert.deepEqual([by['2018노3606'].lane, by['2018노3606'].court], ['lower', '서울고등법원']);
+    assert.equal(by['2018헌바223'], undefined, 'not itself');
+    assert.equal(by['2021도4472'], undefined, 'a judgment given after it is not one it cites');
+    assert.deepEqual(g.lanes.map((l) => l.key), ['cc', 'sc', 'lower']);
+    assert.ok(g.edges.every((e) => e.dir === 'out' && e.from === g.center.id));
+    assert.deepEqual([g.center.lane, g.center.day], ['cc', '2021-02-25']);
+  });
+  test(dir + ' nothing named, nothing drawn', () => {
+    assert.equal(M.build({ no: '2018헌바223', date: '2021. 2. 25.', reason: '청구를 기각한다. 이 사건(2018헌바223)의 청구는 이유 없다.' }, read), null);
+    assert.equal(M.build({ no: '2018헌바223' }, read), null);
+    assert.equal(M.build(null, read), null);
+    assert.equal(M.sectionHtml(null), '');
+  });
+  test(dir + ' those kept on this device that cite it come in; one decided before it cannot', () => {
+    const g = M.build(d, read, [{ no: '2021헌바97', court: '헌법재판소', date: '2023. 6. 29.' }, { no: '2021도4472', court: '대법원', date: '2022. 3. 17.' }, { no: '2000헌마1', court: '헌법재판소', date: '2001. 1. 1.' }]);
+    const inn = g.nodes.filter((n) => n.dir === 'in').map((n) => n.no).sort();
+    assert.deepEqual(inn, ['2021도4472', '2021헌바97']);
+    assert.ok(g.edges.filter((e) => e.dir === 'in').every((e) => e.to === g.center.id));
+  });
+  test(dir + ' a court\'s judgment is the centre of its own map', () => {
+    const j = { no: '2021도4472', court: true, courtName: '대법원', date: '2022. 3. 17.', cites: '대법원 2011. 12. 22. 선고 2008도11847 판결', reason: '헌재 2021. 2. 25. 2018헌바223 참조' };
+    const g = M.build(j, read);
+    assert.deepEqual([g.center.lane, g.nodes.map((n) => n.no).sort()], ['sc', ['2008도11847', '2018헌바223']]);
+  });
+  test(dir + ' more than can be read at once: 참조판례 first, the rest counted and listed', () => {
+    const many = { no: '2020헌바1', date: '2022. 1. 1.', cites: '헌재 2010. 1. 1. 2009헌바99', reason: Array.from({ length: 30 }, (_, i) => `대법원 ${2000 + (i % 20)}. 3. ${i % 27 + 1}. 선고 ${2000 + (i % 20)}도${100 + i} 판결`).join(', ') };
+    const g = M.build(many, read, [], { max: 10 });
+    assert.equal(g.nodes.length, 10); assert.equal(g.total, 31); assert.equal(g.dropped, 21);
+    assert.equal(g.nodes[0].no, '2009헌바99');
+    assert.equal((M.sectionHtml(g).match(/<li>/g) || []).length, 31);
+    assert.match(M.sectionHtml(g), /이 밖에 21건은 아래 목록에/);
+  });
+  test(dir + ' placing: by day, in its court\'s band, no two boxes over each other, all inside the picture', () => {
+    const g = M.build(d, read, [{ no: '2021헌바97', court: '헌법재판소', date: '2023. 6. 29.' }]);
+    for (const width of [720, 560]) {
+      const lay = M.layout(g, width);
+      const boxes = [...lay.boxes.entries()];
+      assert.equal(boxes.length, g.nodes.length + 1);
+      for (const [id, b] of boxes) {
+        assert.ok(b.x >= 0 && b.x + b.w <= width + 0.01, id + ' inside ' + width);
+        const lane = lay.lanes.find((l) => l.key === id.split(':')[0]);
+        assert.ok(b.y >= lane.y && b.y + b.h <= lane.y + lane.h, id + ' in its band');
+      }
+      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i][1], b = boxes[j][1];
+        assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${boxes[i][0]} and ${boxes[j][0]} overlap`);
+      }
+      const x = (no) => lay.boxes.get('cc:' + no).x;
+      assert.ok(x('2013헌바120') < x('2018헌마362') && x('2018헌마362') < x('2018헌바223') && x('2018헌바223') < x('2021헌바97'), 'older to the left');
+    }
+    assert.equal(M.filedYear('99헌마1'), 1999); assert.equal(M.filedYear('2018헌바223'), 2018); assert.equal(M.filedYear('4294형상1'), 1961); assert.equal(M.filedYear('2도1'), 0 || M.filedYear('2도1'));
+  });
+  test(dir + ' drawing: links the sheet answers, an undated one marked, text escaped', () => {
+    const g = M.build(d, read, [{ no: '2021헌바97', court: '헌법재판소', date: '2023. 6. 29.' }]);
+    const html = M.sectionHtml(g, { id: 'cmx' });
+    assert.equal((html.match(/<g class="cm-n/g) || []).length, g.nodes.length + 1);
+    assert.equal((html.match(/<path class="cm-e/g) || []).length, g.nodes.length);
+    assert.match(html, /data-case="2013헌바120"/);
+    assert.match(html, /data-court="대법원 2011\. 12\. 22\. 2008도11847"/);
+    assert.match(html, /cm-undated"[^>]*data-case="2009헌마1"/);
+    assert.match(html, /2009년 접수/);
+    assert.match(html, /id="cmx-out"/); assert.match(html, /url\(#cmx-in\)/);
+    assert.ok(!/NaN|undefined|Infinity/.test(html));
+    // the court reader reads back what a node's link says
+    for (const m of html.matchAll(/data-court="([^"]+)"/g)) assert.ok(L.courtQuery(m[1]), m[1]);
+    const x = M.svg({ ...g, center: { ...g.center, no: 'a<b>&"' } });
+    assert.ok(x.includes('a&lt;b&gt;&amp;&quot;') && !x.includes('a<b>'));
+  });
+}
