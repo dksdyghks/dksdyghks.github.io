@@ -890,14 +890,16 @@ body:has(#app > .article > .a-body),body:has(#app > .article > .a-body) main,.ar
 .ref-jump:hover,.ref-jump:focus-visible{ background:#e4eef6; }
 .ref-jump:focus-visible,.reference:focus{ outline:2px solid #35668c; outline-offset:2px; }
 @media print { .reference > .ref-jump{ display:none; } }
-@font-face{ font-family: "Log Display"; font-style: normal; font-weight: 900; font-display: swap; src: url(log-display.ed6c4ae1.woff2) format("woff2"); unicode-range: U+2E, U+30-39, U+4C, U+67, U+6F; }
+@font-face{ font-family: "Log Display"; font-style: normal; font-weight: 900; font-display: block; src: url(log-display.ed6c4ae1.woff2) format("woff2"); unicode-range: U+2E, U+30-39, U+4C, U+67, U+6F; }
+@font-face{ font-family: "Log Serif Fallback"; src: local("AppleMyungjo"), local("Apple Myungjo"), local("NanumMyeongjo"), local("Nanum Myeongjo"), local("Batang"), local("바탕"), local("Noto Serif CJK KR"), local("Noto Serif KR"), local("Georgia"), local("Times New Roman"), local("Noto Serif"), local("Liberation Serif"), local("DejaVu Serif");
+ascent-override: 115.1%; descent-override: 28.6%; line-gap-override: 0%; }
 :root{
 --bg: #F4F2ED; --panel: #FFFFFF; --ink: #14161C; --ink-2: #5A5E69; --ink-3: #5A5E69;
 --surface: #ECE9E2; --surface-2: #E1DDD3; --hair: rgba(20, 22, 28, .14);
 --accent: #1F4FD8; --vm: #C2452D; --vm-d: #96301D; --night: #171C2C;
 --r: 14px; --r1: 14px; --r2: 22px; --max: 1180px;
---serif: "Noto Serif KR", AppleMyungjo, "Nanum Myeongjo", Batang, Georgia, serif;
---disp: "Log Display", "Noto Serif KR", Georgia, "Times New Roman", serif;
+--serif: "Noto Serif KR", "Log Serif Fallback", AppleMyungjo, "Nanum Myeongjo", Batang, Georgia, serif;
+--disp: "Log Display", "Noto Serif KR", "Log Serif Fallback", Georgia, "Times New Roman", serif;
 --lift: inset 0 0 0 1px rgba(20, 22, 28, .05), 0 1px 2px rgba(20, 22, 28, .05), 0 14px 28px -18px rgba(20, 22, 28, .34);
 --lift2: inset 0 0 0 1px rgba(20, 22, 28, .05), 0 2px 4px rgba(20, 22, 28, .06), 0 30px 44px -22px rgba(20, 22, 28, .44);
 --out: cubic-bezier(.2, .8, .2, 1);
@@ -1265,3 +1267,4 @@ html.nbar .bar-note{ display: inline-flex; }
 .ns-done h2{ font: 700 24px/1.3 var(--serif); letter-spacing: -.03em; }
 .ns-plane{ background: var(--surface); }
 .note-s .pal .f{ fill: var(--panel); }
+body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
