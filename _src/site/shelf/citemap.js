@@ -126,7 +126,7 @@ export function svg(g, opt = {}) {
   const years = L.years.map((yv) => `<line class="cm-yl" x1="${yv.x.toFixed(1)}" x2="${yv.x.toFixed(1)}" y1="4" y2="${L.height - 16}"/><text class="cm-yr" x="${yv.x.toFixed(1)}" y="${L.height - 4}" text-anchor="middle">${yv.y}</text>`).join('');
   const head = (k) => `<marker id="${id}-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="cm-h cm-${k}"/></marker>`;
   const n = g.nodes.length;
-  return `<svg class="cm-svg" viewBox="0 0 ${L.width} ${L.height}" width="${L.width}" height="${L.height}" role="img" aria-label="인용 관계 지도: ${esc(g.center.no)}${n ? `와 결정·판결 ${n}건` : ''}"><defs>${head('out')}${head('in')}</defs>${lanes}${years}${g.edges.map(edge).join('')}${g.nodes.map((x) => node(x, false)).join('')}${node(g.center, true)}</svg>`;
+  return `<svg class="cm-svg" viewBox="0 0 ${L.width} ${L.height}" width="${L.width}" height="${L.height}" style="width:${L.width}px;height:${L.height}px" role="img" aria-label="인용 관계 지도: ${esc(g.center.no)}${n ? `와 결정·판결 ${n}건` : ''}"><defs>${head('out')}${head('in')}</defs>${lanes}${years}${g.edges.map(edge).join('')}${g.nodes.map((x) => node(x, false)).join('')}${node(g.center, true)}</svg>`;
 }
 // the same as a list (a small screen, a screen reader): each a link the sheet answers
 export function listHtml(g) {

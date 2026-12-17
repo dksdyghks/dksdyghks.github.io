@@ -245,11 +245,13 @@ export async function open(ctx) {
           const kit = await import(what === 'docx' ? './docxkit.js' : './hwpxkit.js');
           save(kit[what](M.toDoc(d)), fileName(d, what));
           toast(what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.', 4200);
+          try { localStorage.setItem('lab-did-export:' + room, '1'); } catch (err) { /* private mode */ }
         } else if (what === 'txt') {
           await navigator.clipboard.writeText(M.toText(d)); toast('복사했습니다');
         } else if (what === 'ris' || what === 'bib') {
           const x = await import('./refexport.js'), recs = M.works(d);
           save(new Blob([what === 'ris' ? x.ris(recs) : x.bibtex(recs)], { type: what === 'ris' ? 'application/x-research-info-systems' : 'application/x-bibtex' }), fileName(d, what));
+          try { localStorage.setItem('lab-did-export:' + room, '1'); } catch (err) { /* private mode */ }
         } else if (what === 'backup') {
           await flush();
           const all = await readAll(store, room);

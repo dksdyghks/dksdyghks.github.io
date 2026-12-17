@@ -1041,6 +1041,9 @@ function patchList(list, items, keyFn, htmlFn) {
 const phoneMq = matchMedia('(max-width: 699px)');
 const narrow = () => phoneMq.matches;
 phoneMq.addEventListener && phoneMq.addEventListener('change', () => { if ($('.app') && !S.reader) render(); });
+/* LABNEXT-HOOK 0/5 — the one door to labnext.js (그때 조문 · 인용 관계 지도 · 내 원고 창 · 참고문헌 내보내기 · 시작하기): loaded when first used */
+const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, files: liveFiles, upload: uploadBox,
+  openFile: (id, at) => openFile(id, at || {}), live: () => !lockShown && api.hasToken() && !!$('.app') }, ...a)).catch(() => {});
 function render() {
   if (!$('.app')) return;
   if (S.view.kind === 'recent') S.view = { kind: 'home', folder: null };
@@ -1079,6 +1082,7 @@ function render() {
   if (S.view.kind === 'trash') { renderTrash(c); atticPaint(c); atticLoad(); }
   else renderFolder(c, S.view.folder);
   lazyThumbs();
+  if (S.view.kind === 'home' && !S.view.folder && S.indexKnown) labnext('home', c);   // LABNEXT-HOOK 1/5 (시작하기)
 }
 
 /* ---------- 연구 메모: read only the current room's local notebook ---------- */
@@ -5176,6 +5180,7 @@ async function articleCard(box, a, live, old = null) {
   $('.ev-add',box).onclick=()=>showEvidence({kind:'법령',title:name+' '+laws.artLabel(x),
     cite:articleCitation(),url:laws.lawGoKr.article(law.full,x.art,x.sub)});
   const hp = histSec($('.lc-hist-at', box), law, x, live);
+  if (typeof labnext === 'function') labnext('lawCard', box, { law, x, old, live });   // LABNEXT-HOOK 2/5 (그때 조문 · 신구조문 대비)
   if (old?.old || context) oldHist(box, old?.old || '');
   // (its 연혁 line comes with the card when it is found within a moment: what goes under the card is put there after it)
   await Promise.race([hp, new Promise((ok) => setTimeout(ok, 500))]);
@@ -5726,6 +5731,7 @@ function courtSheet(no, trail = []) {
     if (!box.isConnected) return;
     if (!d) { missing(askedCourt.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : COURT_NONE); return; }
     h.textContent = laws.courtCite(d); body.innerHTML = cases.judgmentView(d); cases.wireCase(body, d);
+    if (typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 3/5 (인용 관계 지도: 판결)
     linkByl(body, '', d.date || '');
     cp.hidden = false; cp.onclick = () => copyText(laws.courtCite(d));
     const add=$('.ev-add',box);
@@ -5832,6 +5838,7 @@ function caseSheet(no, trail = [], hint = {}) {
     add.hidden=!!d.pending;
     add.onclick=()=>showEvidence({kind:'헌재결정',title:cases.cite(d),cite:cases.citeCopy(d).text,url:laws.lawGoKr.decision(no)});
     cases.wireCase(body, d, { hint, copy: copyText, onBook: () => { cp.hidden = false; cp.onclick = () => { const c = typeof cases.citeCopy === 'function' ? cases.citeCopy(d) : { text: cases.citeFull(d), note: cases.citeNote(d) }; copyText(c.text, c.incomplete ? c.note || '판례집 권·쪽 없이 복사했습니다' : c.note); }; } });
+    if (!d.pending && typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 4/5 (인용 관계 지도: 헌재 결정)
     if (!d.pending) { appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no); }   // (after the preview: its body is replaced)
   };
   cases.decision(no, show, hint).then((d) => {
@@ -6893,6 +6900,7 @@ async function openFile(id, at = {}) {
     // drawn: shown in one frame, and what was on screen goes
     if (old) { try { old.reader.destroy(); } catch (e) { /* gone */ } if (old.reader.docRef) old.reader.docRef.destroy(); }
     S.reader = rd; S.readerId = id; readerTabsSig = JSON.stringify(tabInfo());
+    labnext('reader', rd, { id, title: stem(f.name) });   // LABNEXT-HOOK 5/5 (내 원고 창)
     host.classList.remove('rh-next'); host.style.visibility = ''; host._shown = true; host._reader = null;
     drop();
     document.querySelectorAll('.reader-host').forEach((h) => { if (h !== host) h.remove(); });
