@@ -8731,7 +8731,9 @@ async function settings() {
     $('.devs', box).onclick = async (e) => {
       const b = e.target.closest('[data-drop]'); if (!b) return;
       if (!(await confirmBox('기기 로그아웃', '그 기기는 다시 비밀번호를 넣어야 책장을 열 수 있습니다.', '로그아웃시키기', true))) return;
-      await api.dropDevice(b.dataset.drop); b.closest('li').remove(); toast('로그아웃시켰습니다');
+      try { await api.dropDevice(b.dataset.drop); }
+      catch (e) { toast(offline(e) ? unreached('로그아웃시킬 수 있습니다') : '그 기기를 로그아웃시키지 못했습니다. 다시 해 주세요.', 4200); return; }
+      b.closest('li').remove(); toast('로그아웃시켰습니다');
     };
   } catch (e) { $('.devs', box).innerHTML = `<li class="none">${offline(e) ? unreached('볼 수 있습니다', '열어 보세요') : '지금은 기기 목록을 불러오지 못했습니다'}</li>`; }
 }
