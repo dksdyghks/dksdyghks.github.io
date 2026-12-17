@@ -1,1 +1,56 @@
-{"s": "photo-a75f94b3-s.webp", "m": "photo-371236ba-m.webp", "l": "photo-b3d8a444-l.webp"}
+{
+ "suit": {
+  "webp": [
+   [
+    "portrait-suit-320.d8b637f1.webp",
+    320
+   ],
+   [
+    "portrait-suit-480.21a9cdf3.webp",
+    480
+   ],
+   [
+    "portrait-suit-640.3e7a7ec6.webp",
+    640
+   ],
+   [
+    "portrait-suit-800.46175464.webp",
+    800
+   ],
+   [
+    "portrait-suit-960.7f9ccd67.webp",
+    960
+   ]
+  ],
+  "jpg": "portrait-suit-640.0547be79.jpg",
+  "ratio": [
+   3,
+   4
+  ]
+ },
+ "winter": {
+  "webp": [
+   [
+    "portrait-winter-320.5f301f26.webp",
+    320
+   ],
+   [
+    "portrait-winter-480.dadc4d7d.webp",
+    480
+   ],
+   [
+    "portrait-winter-640.0d3c5ba8.webp",
+    640
+   ],
+   [
+    "portrait-winter-800.f6515fa0.webp",
+    800
+   ]
+  ],
+  "jpg": "portrait-winter-640.a10cb7e9.jpg",
+  "ratio": [
+   3,
+   4
+  ]
+ }
+}
