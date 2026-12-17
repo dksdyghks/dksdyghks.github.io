@@ -1,0 +1,39 @@
+#!/bin/sh
+# 연구실 배포 전 점검 (한 번에). 저장소 최상위에서:  sh _src/predeploy.sh [기준 커밋]
+#   1. sync-research.py   원본(_src/site/shelf)과 두 연구실의 공통 파일·주소 표기가 맞는지 (고치지 않고 확인만)
+#   2. room-drift.py      그 밖의 파일과 구간이 원본에서 벗어나지 않았는지 (room-drift.json 에 적힌 차이는 통과)
+#   3. check-release.mjs  ?v= 주소가 실제 파일 내용과 맞는지, 설치 목록의 파일이 있는지, 내용이 바뀐 파일의 주소가 바뀌었는지
+#   4. git diff --check   공백 오류와 병합 흔적 (작업 폴더와 기준 커밋 이후의 커밋)
+#   5. node --test        _src/test-*.mjs 전부, 그리고 서버(_src/site/shelf-server/test*.mjs, 가짜 저장소와 임시 PIN)
+# 기준 커밋은 지금 배포되어 있는 커밋입니다(기본 origin/main). 하나라도 실패하면 rc 1 이고 배포하지 않습니다.
+# 브라우저 점검(python3 _src/qa-research.py, Playwright 필요)은 여기 넣지 않았습니다. 화면을 고친 뒤에는 따로 돌립니다.
+# 이 스크립트는 아무것도 고치거나 올리지 않습니다.
+cd "$(dirname "$0")/.." || exit 1
+BASE="${1:-origin/main}"
+git rev-parse --verify -q "$BASE" >/dev/null || BASE=HEAD
+fail=0
+summary=""
+step() {
+  name="$1"; shift
+  log="$(mktemp)"
+  if "$@" >"$log" 2>&1; then summary="$summary\n  통과  $name"; else summary="$summary\n  실패  $name"; fail=1; echo "──── 실패: $name"; tail -n 40 "$log"; fi
+  rm -f "$log"
+}
+tests() {
+  out="$(node --test _src/test-*.mjs 2>&1)"; rc=$?
+  echo "$out" | grep -E '^# (tests|pass|fail)'
+  [ $rc -eq 0 ] || { echo "$out" | grep -E '^not ok' | head -n 30; return 1; }
+}
+step "원본과 배포본 일치 (sync-research.py)"      python3 -B _src/sync-research.py
+step "방별 차이 (room-drift.py)"                  python3 -B _src/room-drift.py
+step "주소 표기 (check-release.mjs, 기준 $BASE)"  node _src/check-release.mjs "$BASE"
+step "공백·병합 흔적: 작업 폴더"                  git diff --check HEAD
+step "공백·병합 흔적: $BASE 이후 커밋"            git diff --check "$BASE" HEAD
+step "앱 테스트 (node --test _src/test-*.mjs)"    tests
+servers() {
+  for t in _src/site/shelf-server/test*.mjs; do node "$t" >/dev/null 2>&1 || { echo "실패: $t"; node "$t" 2>&1 | tail -n 15; return 1; }; done
+}
+step "서버 테스트 (shelf-server/test*.mjs 8개)"    servers
+printf "배포 전 점검 결과 (기준 %s)%b\n" "$BASE" "$summary"
+if [ $fail -ne 0 ]; then echo "→ 실패가 있습니다. 배포하지 마세요."; exit 1; fi
+echo "→ 모두 통과."
