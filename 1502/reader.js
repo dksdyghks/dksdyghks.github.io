@@ -1626,6 +1626,8 @@ export class Reader {
       ...scanArticles(flat, this.scopeAt(p.n)).map((c) => ({ ...c, kind: 'art' })),
     ].sort((x, y) => x.i - y.i);
     let end = 0;
+    // (every place is measured first and the underlines are added after, all at once: adding one between two measurements
+    // made the browser lay the page out again for each citation — most of a page's first paint on a phone)
     for (const c of found) {
       if (c.i < end) continue;
       end = c.i + c.len;
@@ -1636,14 +1638,17 @@ export class Reader {
       const r = document.createRange(); r.setStart(map[a][0], map[a][1]); r.setEnd(map[b][0], map[b][1] + 1);
       const rects = this.rectsFor(r, p);
       if (!rects.length) continue;
-      layer ||= this.overlay(p,'pg-marks');
       p.cases.push({ ...c, rects, ...(c.kind === 'art' ? { ctx: flat.slice(Math.max(0, c.i - 160), c.i + c.len + 80) } : {}) });
-      for (const q of rects) {
-        const d = el('i', 'case-ref');
-        d.style.left = (q[0] * 100) + '%'; d.style.top = ((q[1] + q[3]) * 100) + '%'; d.style.width = (q[2] * 100) + '%';
-        layer.appendChild(d);
-      }
     }
+    if (!p.cases.length) return;
+    layer ||= this.overlay(p,'pg-marks');
+    const lines = document.createDocumentFragment();
+    for (const c of p.cases) for (const q of c.rects) {
+      const d = el('i', 'case-ref');
+      d.style.left = (q[0] * 100) + '%'; d.style.top = ((q[1] + q[3]) * 100) + '%'; d.style.width = (q[2] * 100) + '%';
+      lines.appendChild(d);
+    }
+    layer.appendChild(lines);
   }
   // what the pages before page n leave for its citations — the headings above it, the foreign laws named in its section — read
   // from the document's page texts, page by page, once (null until those texts are here: each page is then read on its own)
