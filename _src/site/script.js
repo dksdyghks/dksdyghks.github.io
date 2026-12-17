@@ -78,7 +78,7 @@
     if (top0) window.scrollTo(0, 0);
     else if (twin) window.scrollTo(0, twin.getBoundingClientRect().top + window.pageYOffset - at.top);
     root.style.scrollBehavior = prev;
-    sync();
+    resync();
     if (kb) { var lb = v.querySelector('.lang-btn'); if (lb) { try { lb.focus({ preventScroll: true }); } catch (e) { lb.focus(); } } }
   }
   all('.lang-btn').forEach(function (b) { b.addEventListener('click', function () { switchTo(b.getAttribute('data-lang')); }); });
@@ -89,10 +89,15 @@
   })();
 
   // ---------- the menu: it draws in once the page has moved; a marker slides to the section in view ----------
+  // (while the page moves nothing is measured: where each section begins is read once the page is laid, in stack(), and the
+  // menu is touched only when the section in view changes)
+  var marks = [], spied = null;
   function spy(v) {
-    var y = window.innerHeight * 0.35, cur = '';
-    all('.anchor', v).forEach(function (a) { if (a.getBoundingClientRect().top < y) cur = a.id; });
-    var links = v.querySelector('.links'); if (!links) return;
+    var y = window.pageYOffset + window.innerHeight * 0.35, cur = '';
+    for (var i = 0; i < marks.length; i++) if (marks[i].y < y) cur = marks[i].id;
+    if (cur === spied) return false;
+    spied = cur;
+    var links = v.querySelector('.links'); if (!links) return false;
     all('a', links).forEach(function (a) {
       var on = cur !== '' && a.getAttribute('href') === '#' + cur;
       if (on !== a.classList.contains('on')) {
@@ -100,6 +105,7 @@
         if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
       }
     });
+    return true;
   }
   function mark(v) {
     var links = v.querySelector('.links'), ind = links && links.querySelector('.ind'); if (!ind) return;
@@ -111,13 +117,15 @@
     if (links.scrollLeft > L) links.scrollLeft = Math.max(0, L); else if (links.scrollLeft < R) links.scrollLeft = R;
   }
   var ticking = false;
-  function sync() {
+  function sync(all_) {
     ticking = false;
-    var v = view(), nav = v.querySelector('.nav');
-    if (nav) nav.classList.toggle('sm', window.pageYOffset > 56);
-    spy(v); mark(v); drift();
+    var v = view(), nav = v.querySelector('.nav'), sm = window.pageYOffset > 56;
+    if (nav && sm !== nav.classList.contains('sm')) nav.classList.toggle('sm', sm);
+    if (spy(v) || all_ === true) mark(v);
+    drift();
   }
   window.addEventListener('scroll', function () { if (!ticking) { ticking = true; raf(sync); } }, { passive: true });
+  function resync() { spied = null; sync(true); }
   all('.nav').forEach(function (n) { n.addEventListener('transitionend', function (e) { if (e.target === n.firstElementChild) mark(view()); }); });
 
   // ---------- the cover's planes drift a little apart as the page moves (transforms only, while the cover is in sight) ----------
@@ -136,14 +144,20 @@
   // through the clear lower half of the screen before anything covers it) ----------
   var sticky = window.CSS && CSS.supports && (CSS.supports('position', 'sticky') || CSS.supports('position', '-webkit-sticky'));
   function stack() {
-    if (!sticky) return;
+    if (!sticky) { where(); return; }
     var vh = window.innerHeight, cards = all('.card', view()).filter(seen);
     cards.forEach(function (c, i) {
-      var h = c.offsetHeight, rest = 72 + i * 8;
+      var h = c.offsetHeight, rest = 72 + i * 8, top = Math.round(h <= vh - rest - 24 ? rest : vh * 0.56 - h) + 'px';
       c.style.zIndex = i + 1;
-      c.style.top = Math.round(h <= vh - rest - 24 ? rest : vh * 0.56 - h) + 'px';
+      if (c.style.top !== top) c.style.top = top;
     });
     root.classList.add('stk');
+    where();
+  }
+  // where each section begins on the page (its mark stands in the flow before the sheet, so a sheet at rest does not move it)
+  function where() {
+    var y0 = window.pageYOffset;
+    marks = all('.anchor', view()).map(function (a) { return { id: a.id, y: a.getBoundingClientRect().top + y0 }; });
   }
 
   // ---------- line fitting ----------
@@ -256,9 +270,9 @@
     // (a phone's address bar sliding away changes the height a little: the sheets are not set again for that)
     var w = window.innerWidth, h = window.innerHeight;
     if (w === lastW && Math.abs(h - lastH) < 120) return;
-    lastW = w; lastH = h; layout(false); sync();
+    lastW = w; lastH = h; layout(false); resync();
   });
-  window.addEventListener('orientationchange', function () { setTimeout(function () { lastW = window.innerWidth; lastH = window.innerHeight; layout(true); sync(); }, 250); });
+  window.addEventListener('orientationchange', function () { setTimeout(function () { lastW = window.innerWidth; lastH = window.innerHeight; layout(true); resync(); }, 250); });
   // a link to a section or to one paper (#papers, #en-paper-…): the page is set there again once the fonts are in and
   // the sheets are laid, unless the reader has already moved it
   var moved = false;
@@ -270,20 +284,20 @@
     var prev = root.style.scrollBehavior; root.style.scrollBehavior = 'auto';
     t.scrollIntoView(); root.style.scrollBehavior = prev;
   }
-  function settle() { layout(true); toHash(); sync(); }
+  function settle() { layout(true); toHash(); resync(); }
   // (a link followed within the page to a part of the other language's view: that language is shown first)
   window.addEventListener('hashchange', function () {
     var t = null; try { t = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) { /* ignore */ }
     if (!t) return;
     var lang = views.ko.contains(t) ? 'ko' : views.en.contains(t) ? 'en' : '';
-    if (lang && views[lang].hidden) { setLang(lang, false); layout(true); moved = false; toHash(); sync(); }
+    if (lang && views[lang].hidden) { setLang(lang, false); layout(true); moved = false; toHash(); resync(); }
   });
   if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
     document.fonts.ready.then(settle);
     if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', settle);
   }
   window.addEventListener('load', settle);
-  window.addEventListener('pageshow', function (e) { if (e.persisted) { layout(true); sync(); } });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) { layout(true); resync(); } });
 
   // ---------- small motions ----------
   // each sheet's under-sheet fans out as the sheet arrives
@@ -431,5 +445,5 @@
     apply();
   })();
 
-  layout(true); sync();
+  layout(true); resync();
 })();
