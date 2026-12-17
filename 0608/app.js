@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=dc59c9b759';
 import * as api from './api.js?v=dc59c9b759';
-import * as store from './store.js?v=fc0c76ace7';
+import * as store from './store.js?v=5bc29cb36c';
 import * as pdfkit from './pdfkit.js?v=dc59c9b759';
 import * as A from './analyze.js?v=dc59c9b759';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=fc0c76ace7';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=5bc29cb36c';
 import * as naming from './naming.js?v=dc59c9b759';
 import * as cases from './cases.js?v=dc59c9b759';
 import * as laws from './laws.js?v=dc59c9b759';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=fc0c76ace7';
-import * as pfind from './pfind.js?v=fc0c76ace7';
+import * as kciq from './kciq.js?v=5bc29cb36c';
+import * as pfind from './pfind.js?v=5bc29cb36c';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
 import * as write from './write.js?v=dc59c9b759';
@@ -4634,6 +4634,10 @@ async function artInterps(sec, law, a, live) {
   more();
 }
 // words that are no law's name: the laws whose names hold them, each one tap away, and the same words in 판례
+function currentLawRows(d) {
+  const rows = d?.LawSearch?.law;
+  return (Array.isArray(rows) ? rows : rows ? [rows] : []).filter(x => typeof x?.법령명한글 === 'string' && x.법령명한글.trim() && x.현행연혁코드 !== '연혁');
+}
 async function lawNamesSec(box, q, live, close) {
   // (the dictionary's terms are asked at once with the names: those that come within 600 ms are drawn with the section, in
   // their place above it; a later answer goes under it, so nothing already on screen is pushed down)
@@ -4656,6 +4660,28 @@ async function lawNamesSec(box, q, live, close) {
     : close ? '' : `<p class="none">‘${esc(q)}’ — 이 낱말이 이름에 든 법령은 없습니다</p>`)
     + `<p class="law-note x-also"><button type="button" class="law-eg" data-cq="${esc(q)}">판례에서 ‘${esc(q)}’ 찾기</button></p>`;
   box.appendChild(sec);
+  if ((close || !names.length) && q.trim().length >= 2 && q.length <= 200 && navigator.onLine !== false) {
+    const official = el('div', 'law-note');
+    sec.appendChild(official);
+    const link = (name, url) => {
+      const a = document.createElement('a');
+      a.href = url; a.textContent = name; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.className = 'law-eg'; return a;
+    };
+    official.append(link('국가법령정보센터에서 검색', laws.lawGoKr.search(q)));
+    api.lawSearch({ target: 'law', query: q, display: '20' }).then(d => {
+      if (!live() || !official.isConnected) return;
+      const found = [...new Set(currentLawRows(d).map(x => x.법령명한글))];
+      if (!found.length) return;
+      sec.querySelector('.none')?.remove();
+      const list = el('div', 'list law-list');
+      for (const name of found) {
+        const a = link(name, laws.lawGoKr.law(name)); a.className = 'lrow';
+        list.appendChild(a);
+      }
+      official.before(el('h2','sec-h', '국가법령정보센터 원문'), list);
+    }).catch(() => {});
+  }
   // a term 법제처's dictionary of legal terms has (the words themselves, not a term that merely holds them): one quiet line
   // above, each opening its definitions at 국가법령정보센터
   const termLine = (ts) => {
@@ -8206,8 +8232,8 @@ function keepMode() {
 // Each day the server (its hourly cron, and a check from Korea when a device there signs in) asks every outside source once;
 // a source counts as working that day when any check found it working, and as failing when it did not work two days in a
 // row. 설정 shows the last 14 days; a screen whose source failed two days in a row says so in one quiet line under its box.
-const SRC_NAMES = { data: '헌재 판례정보', ccourt: '헌재 소식', acrc: '행정심판 재결례', law: '국가법령정보센터', moleg: '법제처 해석례·규칙',
-  assembly: '국회 의안정보', nars: '국회입법조사처', kci: 'KCI 논문 수집', kcisearch: 'KCI 논문 검색', nanet: '국회도서관', nl: '국립중앙도서관',
+const SRC_NAMES = { data: '헌재 판례정보', ccourt: '헌재 소식', acrc: '행정심판 재결례', law: '국가법령정보센터 직접 연결', moleg: '법제처 해석례·규칙',
+  assembly: '국회 의안정보', nars: '국회입법조사처', kci: 'KCI 논문 수집', kcisearch: 'KCI 논문 검색 전용 API', nanet: '국회도서관', nl: '국립중앙도서관',
   scienceontoken: 'ScienceON 접속', scienceon: 'ScienceON', ...(WRITE_ON ? { anthropic: '다듬기 (Claude)' } : {}) };
 const SCREEN_SRCS = { cases: ['data', 'ccourt', 'acrc', 'law', 'moleg'], law: ['law', 'moleg', 'assembly', 'nars'], papers: ['kci', 'kcisearch', 'nanet', 'scienceontoken', 'scienceon', 'nars'] };
 const kstDay = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -8269,7 +8295,7 @@ function downNote(cIn, screen) {
   if (diagMem) paint(diagMem.d);
   diagLast().then(paint, () => {});
 }
-const whyText = (w) => (!w ? '' : /^HTTP \d+$/.test(w) ? w : w === 'refused' ? '요청을 받지 않음' : /timeout|abort/i.test(w) ? '응답 없음' : '연결 안 됨');
+const whyText = (w) => (w === 'KCI_KEY_SHARED' ? 'KCI 전용 인증키 필요' : /^HTTP_\d{3}$/.test(w) ? w.replace('_',' ') : !w ? '' : /^HTTP \d+$/.test(w) ? w : w === 'refused' ? '요청을 받지 않음' : /timeout|abort/i.test(w) ? '응답 없음' : '연결 안 됨');
 function diagHtml(d, keptAt) {
   if (!d) return '<p class="kv-note">아직 점검한 기록이 없습니다 · 서버가 하루 한 번 점검합니다</p>';
   const now = Date.now(), cols = [];
@@ -8314,6 +8340,32 @@ function diagHtml(d, keptAt) {
     + (d.acrc && d.acrc.want ? `<p class="kv-note">행정심판 재결례 ${d.acrc.want}개월 가운데 ${Math.min(d.acrc.months || 0, d.acrc.want)}개월을 모았습니다</p>` : '')
     + (keptAt ? `<p class="kv-note">지금은 새 결과를 받지 못해 ${esc(keptAt)}에 받은 결과를 보여 드립니다</p>` : '');
 }
+async function checkResearchSource(kind, button, note) {
+  button.disabled = true;
+  const kci = kind === 'kci';
+  note.textContent = kci ? '‘관습헌법’ 논문을 조회하고 있습니다. 최대 1분이 걸릴 수 있습니다.' : '‘공직선거법’을 조회하고 있습니다…';
+  try {
+    if (kci) {
+      const xml = await api.kciSearch({ title: '관습헌법', page: '1', displayCount: '10' }, { mark: false });
+      const r = pfind.kciParse(xml);
+      if (!r.rows.some(x => x.id && x.t.includes('관습헌법'))) throw new Error('missing');
+      const src = xml.includes('source="data.go.kr/B552540"') ? '공공데이터포털' : 'KCI 전용 API';
+      note.textContent = src + ' · 총 ' + r.total + '건 중 ' + r.rows.length + '건 확인';
+    } else {
+      const d = await api.lawSearch({ target: 'law', query: '공직선거법', display: '20' });
+      const found = currentLawRows(d).find(x => x.법령명한글 === '공직선거법');
+      if (!found) throw new Error('missing');
+      const a = document.createElement('a');
+      a.href = laws.lawGoKr.law(found.법령명한글); a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.textContent = '공직선거법 원문 열기';
+      note.textContent = (d.source === 'data.go.kr/1170000' ? '공공데이터포털' : '국가법령정보센터 직접 연결') + ' · 법령 목록 확인 · ';
+      note.append(a);
+    }
+  } catch (e) {
+    note.textContent = e.code === 'offline' ? '인터넷 연결을 확인하세요.' : e.code === 'auth' ? '연구실에 다시 로그인하세요.' :
+      kci ? 'KCI에서 제목 검색 결과를 받지 못했습니다. 잠시 후 다시 시도하세요.' : '공직선거법 목록을 확인하지 못했습니다.';
+  } finally { button.disabled = false; }
+}
 async function checkScienceOn(button, note) {
   button.disabled = true;
   note.textContent = '‘헌법’으로 논문을 검색하고 있습니다…';
@@ -8334,6 +8386,10 @@ async function checkScienceOn(button, note) {
       E4107: '신청한 MAC 주소를 확인하세요.',
       HTTP_429: '호출 한도에 도달했습니다. 잠시 후 다시 시도하세요.'
     }[code];
+    if (code === 'HTTP_520') {
+      note.textContent = 'ScienceON ' + (e.stage === 'search' ? '논문 검색' : '토큰 발급') + ' 단계에서 서버가 정상 응답을 받지 못했습니다. (HTTP 520)';
+      return;
+    }
     note.textContent = reason ? reason + ' (' + code + ')' :
       e.code === 'no_key' ? '서버에 ScienceON 인증 정보가 없습니다.' :
       e.code === 'no_sample' ? '응답은 받았지만 논문을 확인하지 못했습니다.' :
@@ -8406,7 +8462,7 @@ async function settings() {
       ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(markName(g))}" placeholder="${esc(MARK_DEF[g])}" maxlength="12" enterkeyhint="done"></label>`).join('')}</section>
     <section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><p class="sheet-p small">Safari나 파일 앱의 공유 버튼에서 바로 책장에 넣습니다. 키를 한 번 만들어 단축어에 넣어 두면 됩니다.</p><button class="btn share-key">공유 키 만들기</button></section>
     <section><h3>백업</h3><p class="sheet-p small">표시와 폴더 정리는 날마다, 처음 바뀌기 전 상태가 서버에 60일 동안 남습니다. 표시를 잘못 지웠다면 그 논문의 ⋯ 메뉴에서 <b>예전 표시 되살리기</b>를 고르세요.</p><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
-    <section class="dg"><h3>점검 결과 <small>바깥 자료에 닿는지 · 최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div><button class="btn ghost so-check" type="button">ScienceON 검색 점검</button><p class="kv-note so-result" role="status"></p></section>
+    <section class="dg"><h3>점검 결과 <small>바깥 자료에 닿는지 · 최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div><p class="kv-note">위 표는 기관별 직접 연결 기록입니다. 아래에서 공공데이터포털을 포함한 실제 검색을 확인할 수 있습니다.</p><button class="btn ghost law-check" type="button">법령 목록 점검</button><p class="kv-note law-result" role="status"></p><button class="btn ghost kci-check" type="button">KCI 제목 검색 점검</button><p class="kv-note kci-result" role="status"></p><button class="btn ghost so-check" type="button">ScienceON 검색 점검</button><p class="kv-note so-result" role="status"></p></section>
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
     <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
   $('.share-key', box).onclick = () => shareKeySheet();
@@ -8424,6 +8480,10 @@ async function settings() {
   };
   const ig = $('.install-go', box); if (ig) ig.onclick = () => installApp();
   diagSection($('.dg-body', box));
+  for (const kind of ['law','kci']) {
+    const b = $('.' + kind + '-check', box);
+    b.onclick = () => checkResearchSource(kind, b, $('.' + kind + '-result', box));
+  }
   const checkSo = $('.so-check', box);
   checkSo.onclick = () => checkScienceOn(checkSo, $('.so-result', box));
   $('.export-marks', box).onclick = () => { closeSheet(); exportAllMarks(); };

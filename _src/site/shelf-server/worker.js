@@ -292,6 +292,64 @@ const UA = '0128-bookshelf/1.0 (+https://0128.kr/1502/)';
 const lawHeaders = (env) => ({ referer: env.LAW_DOMAIN || 'https://0128.kr/', 'user-agent': UA });
 // 국가법령정보 answers a refused or failed ask with 200 and {"result": "…실패…"}: such an answer is passed on, never kept
 const realLaw = (t) => /^\s*[{[]/.test(t) && !/^\s*\{\s*"result"\s*:/.test(t);   // JSON, and not its refusal ({"result": …})
+// Only plain title/ID and current-law name queries have equivalent portal parameters.
+const portalField = (xml, tag) => xmlText((new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>').exec(xml)?.[1] || '').trim());
+const portalEscape = v => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const sharedKciKey = env => !!kciKeyOf(env) && [env.DATA_GO_KR_KEY, env.MOLEG_KEY].some(k => k && k.trim() === kciKeyOf(env));
+async function portalLookup(env, ctx, path, params, valid) {
+  for (const key of dataKeys(env, path.split('/'))) {
+    const url = 'https://apis.data.go.kr/' + path + '?' + new URLSearchParams({ serviceKey: key, ...params });
+    const r = await kept(ctx, url, path.startsWith('1170000/') ? 3600 : 43200, () => fetch(url, {
+      headers: { 'user-agent': UA }, redirect: 'manual', signal: AbortSignal.timeout(params.artiNm ? 57000 : 12000)
+    }), valid);
+    if (notRegistered(r.text)) continue;
+    if (r.ok && valid(r.text) && r.text.length < 4194304) return r.text.split(key).join('');
+    break;
+  }
+  return '';
+}
+async function portalLaw(env, ctx, q) {
+  if (!q.get('query') || [...q.keys()].some(k => !['OC','type','target','query','page','display'].includes(k))) return null;
+  const pageNo = q.get('page') || '1', numOfRows = q.get('display') || '20';
+  if (!/^[1-9]\d{0,3}$/.test(pageNo) || !/^(?:[1-9]\d?|100)$/.test(numOfRows)) return null;
+  const xml = await portalLookup(env, ctx, '1170000/law/lawSearchList.do', { target: 'law', query: q.get('query'), pageNo, numOfRows },
+    t => /<LawSearch\b/.test(t) && portalField(t, 'resultCode') === '00' && /^\d+$/.test(portalField(t, 'totalCnt')));
+  if (!xml) return null;
+  const law = [];
+  for (const [block] of xml.matchAll(/<law\b[^>]*>[\s\S]*?<\/law>/g)) {
+    const row = {};
+    for (const field of ['법령일련번호','법령명한글','법령약칭명','현행연혁코드','법령ID','공포일자','공포번호','시행일자','제개정구분명','법령구분명','소관부처명']) row[field] = portalField(block,field);
+    if (!row.법령명한글 || !/^\d+$/.test(row.법령일련번호)) return null;
+    row.법령상세링크 = 'https://www.law.go.kr/법령/' + encodeURIComponent(row.법령명한글);
+    law.push(row);
+  }
+  const totalCnt = portalField(xml, 'totalCnt');
+  if (!law.length && +totalCnt > (+pageNo - 1) * +numOfRows) return null;
+  return json({ source: 'data.go.kr/1170000', LawSearch: { target: 'law', totalCnt, page: pageNo, numOfRows, law } });
+}
+async function portalKci(env, ctx, q) {
+  const artiId = q.get('id'), artiNm = q.get('title');
+  if (!artiId && (!artiNm || [...q.keys()].some(k => !['apiCode','key','title','displayCount','page'].includes(k)))) return null;
+  const pageNo = q.get('page') || '1', recordCnt = q.get('displayCount') || '1';
+  const xml = await portalLookup(env, ctx, 'B552540/KCIOpenApi/artiInfo/openApiM310List', { pageNo, recordCnt, ...(artiId ? { artiId } : { artiNm }) },
+    t => portalField(t,'resultCode') === '00' && /^\d+$/.test(portalField(t,'totalCount')));
+  if (!xml) return null;
+  const total = Number(portalField(xml,'totalCount')), rows = [];
+  for (const [block] of xml.matchAll(/<item\b[^>]*>[\s\S]*?<\/item>/g)) {
+    const f = k => portalEscape(portalField(block,k));
+    const id = f('ARTI_ID'), title = f('ARTI_KOR_TITL') || f('ARTI_ENG_TITL') || f('ARTI_FOLA_TITL');
+    if (!/^ART\d{6,12}$/.test(id) || !title || (artiId && id !== artiId)) return null;
+    const keys = portalField(block,'KOR_KEYW').split(/[,;|]/).map(x=>x.trim()).filter(Boolean);
+    rows.push('<record><articleInfo article-id="' + id + '"><article-title lang="original">' + title + '</article-title>' +
+      '<article-title lang="english">' + f('ARTI_ENG_TITL') + '</article-title><doi>' + f('DOI') + '</doi><uci>' + f('UCI') + '</uci>' +
+      '<fpage>' + f('FIRS_PG') + '</fpage><lpage>' + f('FINI_PG') + '</lpage>' +
+      '<abstract lang="original">' + (f('KOR_ABST') || f('ENG_ABST') || f('FOLA_ABST')) + '</abstract>' +
+      keys.map(k => '<keyword>' + portalEscape(k) + '</keyword>').join('') + '</articleInfo></record>');
+  }
+  if (rows.length !== Math.min(+recordCnt, Math.max(0, total - (+pageNo - 1) * +recordCnt))) return null;
+  const text = '<MetaData source="data.go.kr/B552540"><outputData><result><total>' + total + '</total></result>' + rows.join('') + '</outputData></MetaData>';
+  return passOn({ ok:true, type:'application/xml; charset=utf-8', text }, dataKeys(env,['B552540']));
+}
 async function lawApi(env, ctx, kind, url) {
   if (!env.LAW_OC) return err('no_key', 503);
   const target = url.searchParams.get('target') || 'law';
@@ -299,7 +357,12 @@ async function lawApi(env, ctx, kind, url) {
   const q = new URLSearchParams({ OC: env.LAW_OC, target, type: 'JSON' });
   for (const [k, v] of url.searchParams) if (LAW_PARAMS.has(k) && v.length <= 200) q.set(k, v);
   const u = `https://www.law.go.kr/DRF/${kind === 'item' ? 'lawService' : 'lawSearch'}.do?${q}`;
-  return passOn(await kept(ctx, u, 21600, () => fetch(u, { headers: lawHeaders(env), signal: AbortSignal.timeout(20000) }), realLaw), env.LAW_OC);
+  const primary = await kept(ctx, u, 21600, () => fetch(u, { headers: lawHeaders(env), redirect: 'manual', signal: AbortSignal.timeout(20000) }), realLaw);
+  if (kind === 'search' && target === 'law' && (!primary.ok || !realLaw(primary.text))) {
+    const alt = await portalLaw(env, ctx, q).catch(() => null);
+    if (alt) return alt;
+  }
+  return passOn(primary, env.LAW_OC);
 }
 
 // 열린국회정보 (open.assembly.go.kr): one service by its code, parameters passed on (KEY and Type are set here). It answers a
@@ -651,7 +714,7 @@ async function soRequest(stage, params) {
   let r, text;
   try {
     r = await fetch(SO + '/' + path + '.do?' + new URLSearchParams(params), {
-      signal: AbortSignal.timeout(stage === 'token' ? 15000 : 20000), redirect: 'error', cache: 'no-store'
+      signal: AbortSignal.timeout(stage === 'token' ? 15000 : 20000), redirect: 'manual', cache: 'no-store'
     });
     text = (await r.text()).trim();
   } catch {
@@ -742,9 +805,23 @@ async function scienceonApi(env, op, url) {
     if (!/^[A-Z]{4}\d{8,20}$/.test(cn)) return err('no_id', 400);
     Object.assign(q, { action: 'browse', cn });
   } else return err('bad_service', 400);
+  // Only the fixed Settings check updates the two daily status cells.
+  // Never persist search strings, titles, headers, tokens or raw provider responses.
+  const manual = op === 'search' && q.searchQuery === '{"BI":"헌법"}' && q.rowCount === '1' && q.curPage === '1';
+  const checked = async (failure) => {
+    if (!manual) return;
+    const ok = { status: 200 };
+    const code = failure?.stage ? failure.code : 'UNAVAILABLE';
+    const issue = { status: failure?.status || 502, error: String(code).replace(/^HTTP_(\d{3})$/, 'HTTP $1') };
+    const results = { scienceontoken: failure && failure.stage !== 'search' ? issue : ok, scienceon: failure ? issue : ok };
+    await diagDays(env, { at: Date.now(), results }, 'device').catch(() => {});
+  };
   try {
-    return json(await soQuery(env, q));
+    const result = await soQuery(env, q);
+    await checked(result.rows.some(row => row.Title) ? null : soFailure('search', 'NO_SAMPLE'));
+    return json(result);
   } catch (e) {
+    await checked(e);
     if (e.stage) return json({ error: e.message, code: e.code, stage: e.stage }, e.status);
     return err('scienceon', 502);
   }
@@ -877,11 +954,19 @@ async function kciSearch(env, ctx, url) {
     if (['title', 'author', 'pubiYr'].includes(sp.get('sortNm'))) q.set('sortNm', sp.get('sortNm'));
     if (['asc', 'desc'].includes(sp.get('sortDir'))) q.set('sortDir', sp.get('sortDir'));
   }
-  const u = `${KCI_API}?${q}`;
+  if (sharedKciKey(env)) {
+    const alt = await portalKci(env, ctx, q).catch(() => null);
+    return alt || err('kci_refused', 502, { msg: 'KCI 전용 인증키가 필요한 검색이거나 공공데이터 응답을 받지 못했습니다.' });
+  }
+  const u = KCI_API + '?' + q;
   const res = await kept(ctx, u, 12 * 3600, () => fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(20000) }), realKciApi);
   const drop = [key, String(env.KCI_KEY || '')];
   if (res.ok) {
     const msg = kciRefusal(res.text);
+    if (msg && /등록되지 않은|인증키/.test(msg)) {
+      const alt = await portalKci(env, ctx, q).catch(() => null);
+      if (alt) return alt;
+    }
     if (msg) { let m2 = msg; for (const k of drop) if (k) m2 = m2.split(k).join(''); return err('kci_refused', 502, { msg: m2.slice(0, 200) }); }
     if (!/<MetaData\b/i.test(res.text)) return err('kci_unexpected', 502);   // (a block or maintenance page, not KCI's answer)
   }
@@ -939,7 +1024,8 @@ async function diagRun(env, cf, from, now = Date.now()) {
   // KCI's own Open API (논문 검색): whether the owner's key is taken, and the shape of its answer (the key taken out)
   // the owner's Claude key: taken or not, and which models it may use (a list, no tokens spent)
   tries.push(['anthropic', env.ANTHROPIC_API_KEY && (() => fetch('https://api.anthropic.com/v1/models?limit=100', { headers: { 'x-api-key': env.ANTHROPIC_API_KEY.trim(), 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(12000) }))]);
-  const kciKey = kciKeyOf(env);
+  const kciKey = sharedKciKey(env) ? '' : kciKeyOf(env);
+  if (sharedKciKey(env)) out.results.kcisearch = { status: 502, error: 'KCI_KEY_SHARED' };
   tries.push(['kcisearch', kciKey && `https://open.kci.go.kr/po/openapi/openApiSearch.kci?${new URLSearchParams({ apiCode: 'articleSearch', key: kciKey, title: '관습헌법', displayCount: '2' })}`, { 'user-agent': UA }]);
   tries.push(['moleg', dataKey(env, ['1170000']) && `https://apis.data.go.kr/1170000/law/lawSearchList.do?${new URLSearchParams({ serviceKey: dataKey(env, ['1170000']), target: 'law', query: '공직선거법', numOfRows: '1', pageNo: '1' })}`]);
   // Exercise the same search and cached credentials as the reader. Never save a raw token reply.
@@ -961,7 +1047,7 @@ async function diagRun(env, cf, from, now = Date.now()) {
   };
   const science = checkScience();
   await Promise.all(tries.map(async ([k, u, headers]) => {
-    if (!u) { out.results[k] = { status: 'no key' }; return; }
+    if (!u) { out.results[k] ||= { status: 'no key' }; return; }
     try {
       const r = typeof u === 'function' ? await u() : await fetch(u, { headers: headers || {}, signal: AbortSignal.timeout(12000) });
       let t = (await r.text()).slice(0, k === 'kcisearch' ? 8000 : k === 'anthropic' ? 4000 : 400);   // (KCI's: one whole record, to read its shape)

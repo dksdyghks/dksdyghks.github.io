@@ -15,8 +15,7 @@ import * as naming from './naming.js';
 import * as terms from './terms.js';
 
 export const PAGE = 20;                                   // papers shown at a time
-const SIZE = { idx: 20, nanet: 20, kci: 50, so: 20 };     // asked of each source at a time (KCI has no order by relevance of its
-                                                          // own, so it is asked for more at once: the score below picks from them)
+const SIZE = { idx: 20, nanet: 20, kci: 10, so: 20 };     // Ten KCI records keep title lookups within the portal response window.
 export const NAMES = { nanet: '국회도서관', kci: 'KCI', so: 'ScienceON', idx: 'KCI 최근 법학 논문' };
 
 /* ---------- KCI's answer (articleSearch / articleDetail), read defensively: its element names come from a write-up of KCI's
