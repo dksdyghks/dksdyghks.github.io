@@ -85,16 +85,56 @@ test('unread: gone once the owner has read or deleted every note; the same answe
   } finally { t.done(); }
 });
 
-test('unread: a box written before the label existed is read once, and labelled by its next change', async () => {
+test('unread: a box written before the label existed is read once and labelled then; later questions read the label only', async () => {
   const t = fresh();
   try {
     const note = (read) => ({ id: 'abcdefghij', date: '2026-12-01', body: '예전 쪽지', name: '', reply: '', read });
-    await t.bucket.put('log/notes.json', JSON.stringify({ notes: [note(false)] }), { customMetadata: { n: '1' } });
+    const raw = JSON.stringify({ notes: [note(false)] });
+    await t.bucket.put('log/notes.json', raw, { customMetadata: { n: '1' } });
     assert.equal((await t.unread()).text, YES);
+    assert.equal((await t.bucket.head('log/notes.json')).customMetadata.u, '1', 'labelled by the first question');
+    assert.equal(await (await t.bucket.get('log/notes.json')).text(), raw, 'its notes kept byte for byte');
+    const got = []; const get = t.bucket.get.bind(t.bucket);
+    t.bucket.get = (k, o) => { got.push(k); return get(k, o); };
+    assert.equal((await t.unread()).text, YES); assert.deepEqual(got, [], 'the second question reads no notes');
+    t.bucket.get = get;
     await t.bucket.put('log/notes.json', JSON.stringify({ notes: [note(true)] }), { customMetadata: { n: '1' } });
     assert.equal((await t.unread()).text, NO);
+    assert.equal((await t.bucket.head('log/notes.json')).customMetadata.u, '0');
     await t.send('새 쪽지');
     assert.equal((await t.bucket.head('log/notes.json')).customMetadata.u, '1');
+    // a box that cannot be read: false, and left exactly as it is
+    await t.bucket.put('log/notes.json', '{"notes":[', { customMetadata: { n: '1' } });
+    assert.equal((await t.unread()).text, NO);
+    assert.equal(await (await t.bucket.get('log/notes.json')).text(), '{"notes":[');
+    assert.equal((await t.bucket.head('log/notes.json')).customMetadata.u, undefined);
+  } finally { t.done(); }
+});
+
+test('unread: the homepage\'s own request (its address, a plain GET, credentials omitted) is answered for both of the site\'s origins', async () => {
+  const src = fs.readFileSync(new URL('../script.js', import.meta.url), 'utf8');
+  const m = /'https:\/\/bookshelf\.yhahn0128\.workers\.dev(\/api\/log\/unread)'/.exec(src);
+  assert.ok(m, 'the homepage asks /api/log/unread on the worker');
+  assert.match(src, /fetch\(URL_, \{ cache: 'no-store', credentials: 'omit', mode: 'cors'/, 'a simple request: no headers of its own, so no preflight');
+  const t = fresh();
+  try {
+    await t.send('쪽지');
+    for (const origin of ['https://0128.kr', 'https://www.0128.kr']) {
+      const r = await t.call(m[1].slice(4), { headers: { origin } });
+      assert.equal(r.status, 200); assert.equal(await r.text(), YES);
+      assert.equal(r.headers.get('access-control-allow-origin'), origin);
+      assert.equal(r.headers.get('vary'), 'origin');
+      assert.equal(r.headers.get('cache-control'), 'no-store');
+      for (const h of ['etag', 'last-modified', 'x-count', 'access-control-allow-credentials', 'set-cookie']) assert.equal(r.headers.get(h), null, h);
+    }
+    const pre = await t.call('/log/unread', { method: 'OPTIONS', headers: { origin: 'https://0128.kr', 'access-control-request-method': 'GET' } });
+    assert.equal(pre.status, 204); assert.equal(pre.headers.get('access-control-allow-origin'), 'https://0128.kr');
+    // the same headers for yes and no: only the one word differs
+    const yes = await t.unread(), names = [...yes.r.headers.keys()].sort();
+    const auth = await t.owner();
+    for (const n of (await call(t, '/log/notes', 'GET', auth)).notes) await t.call('/log/notes/' + n.id, { method: 'DELETE', headers: auth });
+    const no = await t.unread(); assert.equal(no.text, NO);
+    assert.deepEqual([...no.r.headers.keys()].sort(), names);
   } finally { t.done(); }
 });
 

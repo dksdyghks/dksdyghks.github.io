@@ -3839,14 +3839,23 @@ const logNoteLater = () => err('too_many', 429, { retry: 'hour' });
 // 안 읽은 쪽지가 있는지 (12.17, the owner: the second cat at the Log's foot): anyone may ask whether a note waits unread —
 // whether, never how many. Always 200 with exactly {"unread":true} or {"unread":false}, never kept by a cache; it reads only
 // the box's own label (customMetadata u, written with every change to the box), not the notes; a box last written before
-// the label existed is read once here until its next change. Anything going wrong reads as false
-async function logUnread(env) {
+// the label existed is read once here and labelled then (written again as it is, only if nobody changed it meanwhile), so
+// every later question is the label's alone. Anything going wrong reads as false. (The homepage's foot asks this with a plain
+// GET, credentials omitted, no-store: the answer needs no cookie and no preflight, only the origin allowed, as every read.)
+async function logUnread(env, ctx) {
   let unread = false;
   try {
     const h = await env.BUCKET.head('log/notes.json');
     const u = h && h.customMetadata ? h.customMetadata.u : undefined;
     if (u === '1' || u === '0') unread = u === '1';
-    else if (h) unread = (await logNotes(env)).notes.some((x) => !x.read);
+    else if (h) {
+      const o = await env.BUCKET.get('log/notes.json'), text = o ? await o.text() : '';
+      let v = null; try { v = JSON.parse(text); } catch { v = null; }
+      const notes = v && Array.isArray(v.notes) ? v.notes : null;   // (a box that cannot be read is left exactly as it is)
+      unread = !!notes && notes.some((x) => !x.read);
+      const label = notes && env.BUCKET.put('log/notes.json', text, { httpMetadata: { contentType: 'application/json' }, customMetadata: { n: String(notes.length), u: unread ? '1' : '0' }, onlyIf: logOnlyNew(o) }).catch(() => null);
+      if (label && ctx && ctx.waitUntil) ctx.waitUntil(label);
+    }
   } catch { unread = false; }
   return json({ unread });
 }
@@ -3963,7 +3972,7 @@ async function logRoute(req, env, ctx, p, m) {
     return err('method', 405);
   }
   if (p[2] === 'note' && p.length === 3) return m === 'POST' ? await logNoteSend(req, env) : err('method', 405);   // 쪽지: anyone sends
-  if (p[2] === 'unread' && p.length === 3) return m === 'GET' || m === 'HEAD' ? await logUnread(env) : err('method', 405);   // whether a note waits unread: anyone asks
+  if (p[2] === 'unread' && p.length === 3) return m === 'GET' || m === 'HEAD' ? await logUnread(env, ctx) : err('method', 405);   // whether a note waits unread: anyone asks
   const tok = logTokenOf(req);
   // reading: anyone
   if (m === 'GET' || m === 'HEAD') {
