@@ -47,7 +47,7 @@ export function textDoc(title, blocks, style = {}) {
       notes.push(entry); runs.push(entry);
     }
     if (!runs.length) runs.push('');
-    paragraphs.push({ kind: b.kind === 'heading' ? 'heading' : 'body', runs });
+    paragraphs.push({ kind: b.kind === 'heading' || b.kind === 'ref' ? b.kind : 'body', runs });
   }
   return { title: safeText(title || ''), paragraphs, notes, style: styleOf(style) };
 }

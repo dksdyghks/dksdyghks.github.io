@@ -1,0 +1,145 @@
+// 내 원고 (draftmodel.js): links keep their place while the text is edited, footnotes are numbered through the text with
+// the app's own citation forms, a kept or imported draft of another shape is refused, and the exported files hold the notes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const dirs = ['site/shelf', '../1502', '../0608'].map((d) => path.join(here, d)).filter((d) => fs.existsSync(path.join(d, 'draftmodel.js')));
+const A = '김서연, "허위사실공표죄의 구성요건", 『형사법연구』 제37권 제2호, 한국형사법학회, 2025, 45-78면.';
+const B = '대법원 2021. 2. 25. 선고 2020도12927 판결';
+
+for (const dir of dirs) {
+  const name = path.relative(here, dir);
+  const load = (f) => import(pathToFileURL(path.join(dir, f)).href);
+
+  test(`${name}: a link keeps its place when the text before, after or around it changes`, async () => {
+    const m = await load('draftmodel.js');
+    const links = [{ id: 'a', at: 5 }, { id: 'b', at: 10 }];
+    assert.deepEqual(m.shiftLinks(links, '0123456789', 'xx0123456789').map((l) => l.at), [7, 12]);       // typed before both
+    assert.deepEqual(m.shiftLinks(links, '0123456789', '0123456789 뒤').map((l) => l.at), [5, 10]);       // typed after both
+    assert.deepEqual(m.shiftLinks(links, '0123456789', '01234가나다56789').map((l) => l.at), [5, 13]);    // typed at the first one: it stays before
+    assert.deepEqual(m.shiftLinks(links, '0123456789', '0189').map((l) => l.at), [2, 4]);                 // the words around the first were cut
+    assert.deepEqual(m.shiftLinks(links, '0123456789', '').map((l) => l.at), [0, 0]);
+    assert.equal(m.shiftLinks(links, 'same', 'same'), links);
+    let b = m.block('body', '선거의 공정은 헌법적 가치이다. 다음 문장.');
+    b = m.addLink(b, { cite: A, kind: '논문' }, 16);
+    assert.equal(b.links[0].at, 17, 'the mark stands after the full stop');
+    b = m.setText(b, '무릇 ' + b.text);
+    assert.equal(b.text.slice(0, b.links[0].at), '무릇 선거의 공정은 헌법적 가치이다.');
+    assert.equal(m.settle('헌법적 가치이다', 1), 3, 'never inside a word');
+    assert.equal(m.addLink(m.block('heading', '제목'), { cite: A }).links.length, 0, 'a heading holds no footnote');
+    assert.equal(m.addLink(b, { cite: '  ' }).links.length, 1, 'an empty citation is not a link');
+  });
+
+  test(`${name}: footnotes are numbered in reading order: full first, then 위의 글 and 앞의 글(주 N)`, async () => {
+    const m = await load('draftmodel.js');
+    const d = m.create('공직선거법 제250조 연구');
+    d.blocks[0] = m.setText(d.blocks[0], 'Ⅰ. 서론');
+    let p1 = m.setText(d.blocks[1], '첫 문장이다. 둘째 문장이다.');
+    p1 = m.addLink(p1, { cite: A, kind: '논문', pin: '52면' }, 7);
+    p1 = m.addLink(p1, { cite: A, kind: '논문', pin: '60면' }, p1.text.length);
+    let p2 = m.setText(m.block('body'), '판례도 같다. 학설은 나뉜다. 메모.');
+    p2 = m.addLink(p2, { cite: B, kind: '판결' }, 7);
+    p2 = m.addLink(p2, { cite: A, kind: '논문', pin: '70면' }, 16);
+    p2 = m.addLink(p2, { cite: '연구 노트 3쪽', kind: '' }, p2.text.length);
+    d.blocks = [d.blocks[0], p1, p2];
+    const n = m.notes(d);
+    assert.deepEqual(n.map((x) => x.n), [1, 2, 3, 4, 5]);
+    assert.match(n[0].text, /^김서연, "허위사실공표죄의 구성요건", 『형사법연구』 제37권 제2호, 한국형사법학회, 2025, 52면\.$/);
+    assert.equal(n[1].text, '위의 글, 60면.');
+    assert.match(n[2].text, /^대법원 2021\. 2\. 25\. 선고 2020도12927 판결\.?$/);
+    assert.equal(n[3].text, '김서연, 앞의 글(주 1), 70면.');
+    assert.equal(n[4].text, '연구 노트 3쪽.', 'a line that is no record is kept as written');
+    assert.equal(m.works(d).length, 3, 'each work once');
+    assert.deepEqual(m.count(d), { chars: 'Ⅰ.서론첫문장이다.둘째문장이다.판례도같다.학설은나뉜다.메모.'.length, notes: 5 });
+    const parts = m.pieces(p2, n);
+    assert.deepEqual(parts.map((x) => (typeof x === 'string' ? x : x.n)), ['판례도 같다.', 3, ' 학설은 나뉜다.', 4, ' 메모.', 5]);
+    const text = m.toText(d);
+    assert.match(text, /첫 문장이다\.\[1\] 둘째 문장이다\.\[2\]/);
+    assert.match(text, /4\) 김서연, 앞의 글\(주 1\), 70면\./);
+  });
+
+  test(`${name}: the Word and 한글 files of a draft carry its footnotes and the list of references`, async () => {
+    const m = await load('draftmodel.js');
+    const { docxParts } = await load('docxkit.js');
+    const { hwpxParts } = await load('hwpxkit.js');
+    const d = m.create('제목 <A&B>');
+    d.blocks[1] = m.addLink(m.setText(d.blocks[1], '본문 한 줄.'), { cite: A, kind: '논문', pin: '52면' });
+    d.blocks.push(m.addLink(m.setText(m.block('body'), '둘째 줄.'), { cite: B, kind: '판결' }));
+    const doc = m.toDoc(d);
+    const word = docxParts(doc);
+    assert.ok(word['word/footnotes.xml'].includes('허위사실공표죄의 구성요건'));
+    assert.equal((word['word/document.xml'].match(/<w:footnoteReference /g) || []).length, 2);
+    assert.ok(word['word/document.xml'].includes('참고문헌'));
+    assert.ok(word['word/document.xml'].includes('제목 &lt;A&amp;B&gt;'));
+    assert.ok(!word['word/document.xml'].includes('\n\n본문'));
+    const han = Object.values(hwpxParts(doc)).join('\n');
+    assert.equal((han.match(/<hp:footNote /g) || []).length, 2);
+    assert.ok(han.includes('2020도12927'));
+    assert.equal(doc.paragraphs.filter((p) => p.kind === 'ref').length, 2);
+    assert.equal(m.toDoc(d, { list: false }).paragraphs.some((p) => p.kind === 'ref'), false);
+  });
+
+  test(`${name}: a backup comes back whole, never overwrites, and a file of another shape is refused`, async () => {
+    const m = await load('draftmodel.js');
+    const d = m.create('가');
+    d.blocks[1] = m.addLink(m.setText(d.blocks[1], '본문.'), { cite: A, kind: '논문', from: { type: 'mark', file: 'f1', page: 3, ref: 'm9' } });
+    const file = m.exportFile([{ ...d, rev: 'r1', at: 5 }], '1502', 1);
+    const back = m.parseFile(file, '1502');
+    assert.equal(back.length, 1);
+    assert.deepEqual(back[0].blocks, d.blocks);
+    assert.equal(back[0].rev, '', 'a revision token belongs to the device that wrote it');
+    assert.deepEqual(back[0].blocks[1].links[0].from, { type: 'mark', file: 'f1', page: 3, ref: 'm9' });
+    assert.throws(() => m.parseFile(file, '0608'), /다른 연구실/);
+    assert.throws(() => m.parseFile('{"format":"0128-reading-memos","version":1}', '1502'), /원고 백업 파일이 아닙니다/);
+    assert.throws(() => m.parseFile('not json', '1502'), /원고 백업 파일이 아닙니다/);
+    const bad = JSON.parse(file); bad.drafts[0].blocks[0].kind = 'script';
+    assert.throws(() => m.parseFile(JSON.stringify(bad), '1502'), /읽을 수 없는/);
+    const long = JSON.parse(file); long.drafts[0].blocks[1].text = 'x'.repeat(m.LIMITS.text + 1);
+    assert.throws(() => m.parseFile(JSON.stringify(long), '1502'), /읽을 수 없는/);
+    assert.equal(m.check({ ...d, v: 2 }), null);
+    assert.equal(m.check(null), null);
+    const far = m.check({ ...d, blocks: [{ id: 'x', kind: 'body', text: '짧다', links: [{ cite: A, at: 99 }] }] });
+    assert.equal(far.blocks[0].links[0].at, 2, 'a mark past the end is brought to the end');
+    assert.equal(m.check({ ...d, blocks: [{ id: 'x', kind: 'body', text: '줄\n바꿈', links: [] }] }).blocks[0].text, '줄 바꿈');
+
+    assert.deepEqual(m.merge([d], back), [], 'the same draft is not added twice');
+    const other = { ...back[0], blocks: [m.setText(back[0].blocks[0], '다른 말'), back[0].blocks[1]] };
+    const add = m.merge([d], [other], () => 'new-id');
+    assert.equal(add.length, 1);
+    assert.equal(add[0].id, 'new-id');
+    assert.match(add[0].title, /\(가져옴\)$/);
+    assert.deepEqual(m.merge([d, add[0]], [other], () => 'again'), [], 'and not a second copy of the copy');
+    assert.equal(m.merge([], back).length, 1);
+    assert.notEqual(m.keyOf('1502', 'a'), m.keyOf('0608', 'a'));
+    assert.ok(m.keyOf('1502', 'a').startsWith(m.prefix('1502')));
+    assert.ok(!m.keyOf('15021', 'a').startsWith(m.prefix('1502')));
+  });
+
+  test(`${name}: a draft is kept per room, and a record another tab changed is not overwritten`, async () => {
+    const m = await load('draftmodel.js'), sd = await load('sidedraft.js');
+    const kv = new Map();
+    const store = { get: async (s, k) => kv.get(k), put: async (s, k, v) => { kv.set(k, structuredClone(v)); }, del: async (s, k) => { kv.delete(k); }, entries: async () => [...kv.entries()] };
+    kv.set('evidence:v1:["1502","x"]', { cite: 'other' });
+    kv.set(m.keyOf('1502', 'broken'), { v: 1, id: 'broken', blocks: 'no' });
+    const d = m.create('가');
+    const first = await sd.write(store, '1502', d, 10);
+    assert.ok(first.rev && first.at === 10);
+    await assert.rejects(sd.write(store, '1502', { ...d, title: '옛 창' }, 11), (e) => e.conflict === true && /다른 창/.test(e.message));
+    const second = await sd.write(store, '1502', { ...first, title: '나' }, 12);
+    assert.notEqual(second.rev, first.rev);
+    await sd.write(store, '0608', m.create('다른 방'), 13);
+    const all = await sd.readAll(store, '1502');
+    assert.deepEqual(all.map((x) => x.title), ['나'], 'only this room, and only records of the right shape');
+    assert.ok(kv.has(m.keyOf('1502', 'broken')), 'a damaged record is left as it is');
+    await sd.remove(store, '1502', d.id);
+    assert.equal((await sd.readAll(store, '1502')).length, 0);
+    assert.equal(sd.fileCite('김서연_허위사실공표죄의 구성요건', '형사법연구 37(2) · 한국형사법학회 · 2025'), '김서연, "허위사실공표죄의 구성요건", 형사법연구 37(2), 한국형사법학회, 2025');
+    assert.equal(sd.fileCite('제목만', ''), '제목만');
+    assert.match(sd.LOCAL_NOTICE, /이 브라우저에만 저장/);
+    for (const f of ['draftmodel.js', 'sidedraft.js']) assert.ok(!/manuscript/i.test(fs.readFileSync(path.join(dir, f), 'utf8')), f + ' must pass the sync guard');
+  });
+}
