@@ -1,9 +1,4 @@
-/* Hidden doors on the homepage. Three quick presses on the Taegukgi open 송공; three on the drawing at the foot of the page
-   (the snowman and the cat; 12.11, the owner: no longer the name) open 연구실 책장.
-   송공 asks a PIN here (stored only as an iterated, salted SHA-256 digest), then opens as its own page.
-   연구실 책장 opens at once: its PIN guards real files, so no trace of it is kept in this public page; the app asks for
-   it and only the 책장 server checks it (and locks after 8 wrong tries).
-   One or two presses do nothing at all, so a stray click never shows a password box. */
+/* Three taps on the bridge retain the existing shortcut. The footer shortcuts are unchanged. */
 (function () {
   'use strict';
   // Every app owns its own access checks. Never put a PIN verifier on the landing page.
@@ -38,7 +33,7 @@
     return r.width && (e.clientX - r.left) / r.width < 72 / 210 ? 'log' : 'shelf';
   }
   function wire() {
-    Array.prototype.forEach.call(document.querySelectorAll('svg.flag'), function (el) { door(el, 'songgong'); });
+    Array.prototype.forEach.call(document.querySelectorAll('.place-block'), function (el) { door(el, 'songgong'); });
     Array.prototype.forEach.call(document.querySelectorAll('.view .foot-art'), function (el) { door(el, footDoor); });
     var h = location.hash.slice(1);
     // an older bookmark or home-screen icon that points at the app on this page (#songgong) still leads into the app

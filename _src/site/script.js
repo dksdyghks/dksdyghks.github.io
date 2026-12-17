@@ -5,25 +5,61 @@
   // Share the choice across languages, without loading the winter photo on first paint.
   (function () {
     var portraits = document.querySelectorAll('button.photo'), winter = false;
+    var flip = null, swapTimer, requested = false;
+    var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)');
     function show(value) {
       winter = value;
       portraits.forEach(function (button) {
+        var ko = views.ko.contains(button);
+        var label = ko ? (value ? '정장 사진 보기' : '설경 사진 보기') : (value ? 'Show formal portrait' : 'Show winter portrait');
         button.setAttribute('aria-pressed', String(value));
-        if (!value || button.children.length > 1) return;
-        var img = new Image();
-        img.alt = '';
-        img.draggable = false;
-        img.onload = function () { img.classList.add('ready'); };
-        img.onerror = function () { img.remove(); show(false); };
-        img.sizes = button.firstElementChild.sizes;
-        img.srcset = '/img/photo-f24935c9-s.jpg 400w, /img/photo-4308e6a7-l.jpg 946w';
-        img.src = '/img/photo-f24935c9-s.jpg';
-        button.appendChild(img);
+        button.setAttribute('aria-label', label);
       });
     }
-    window.addEventListener("pageshow", function (event) { if (event.persisted) show(false); });
+    function finish() {
+      clearTimeout(swapTimer);
+      if (flip) { flip.cancel(); flip = null; }
+      show(requested);
+    }
+    function turn(button) {
+      if (winter === requested || !button.animate || (still && still.matches) || !button.offsetWidth) {
+        finish(); return;
+      }
+      var angle = requested ? 89 : -89;
+      flip = button.parentNode.animate([
+        {transform:'perspective(1000px) rotateY(0) translateY(0)'},
+        {transform:'perspective(1000px) rotateY(' + angle + 'deg) translateY(-6px)', offset:.5},
+        {transform:'perspective(1000px) rotateY(' + (-angle) + 'deg) translateY(-6px)', offset:.501},
+        {transform:'perspective(1000px) rotateY(0) translateY(0)'}
+      ], {duration:440, easing:'cubic-bezier(.35,0,.65,1)'});
+      swapTimer = setTimeout(function () { show(requested); }, 220);
+      flip.onfinish = finish;
+    }
+    function togglePortrait(button) {
+      if (flip) finish();
+      requested = !requested;
+      if (!requested || button.querySelector('img.ready')) { turn(button); return; }
+      // Keep the original portrait visible until the replacement is decoded.
+      var img = new Image();
+      img.alt = ''; img.draggable = false;
+      img.onload = function () {
+        if (!requested || button.children.length > 1) return;
+        img.classList.add('ready');
+        portraits.forEach(function (other) {
+          other.appendChild(other === button ? img : img.cloneNode());
+        });
+        turn(button);
+      };
+      img.onerror = function () { requested = false; finish(); };
+      img.sizes = button.firstElementChild.sizes;
+      img.srcset = '/img/photo-f24935c9-s.jpg 400w, /img/photo-4308e6a7-l.jpg 946w';
+      img.src = '/img/photo-f24935c9-s.jpg';
+    }
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted) { requested = false; finish(); }
+    });
     portraits.forEach(function (button) {
-      button.addEventListener('click', function () { show(!winter); });
+      button.addEventListener('click', function () { togglePortrait(button); });
       // (12.13: the winter photo was first asked for on the tap, so the first tap showed nothing until it came: it is asked for
       // when a finger or the pointer reaches the portrait, and a few seconds after the page settles unless data is to be saved)
       button.addEventListener('pointerdown', warm, { passive: true });
@@ -461,25 +497,6 @@
     });
   });
 
-  // Older browsers with translate but no scroll timelines.
-  if (!calm && window.CSS && CSS.supports('translate:0 1px') &&
-      !CSS.supports('(animation-timeline:view()) and (animation-range:exit 0% exit 100%)')) {
-    (function () {
-      var layers = document.querySelectorAll('.hero-bg'), frame = 0, previous = -1;
-      function sync() {
-        frame = 0;
-        var offset = Math.min(52, Math.round(Math.max(0, window.scrollY) * 0.085));
-        if (offset === previous) return;
-        previous = offset;
-        layers.forEach(function (el) { el.style.setProperty('--shore-y', offset + 'px'); });
-      }
-      window.addEventListener('scroll', function () {
-        if (!frame && (previous < 52 || window.scrollY < 620)) frame = requestAnimationFrame(sync);
-      }, { passive:true });
-      sync();
-    })();
-  }
-
   // The cat in the tab icon: from 11 pm to 5 am it wears a night cap; while the visitor is on another tab it falls
   // asleep, and it wakes when they come back
   var tab = { icons: Array.prototype.slice.call(document.querySelectorAll('link[rel="icon"][data-sleep]')), waving: false };
@@ -545,24 +562,6 @@
 
   // Courses: no rule under the bottom row, however many columns the list has
 
-  // Gold-foil signature: on a phone the light follows a finger on the hero,
-  // the tilt of the phone (where the browser reports it without asking) or the scroll
-  (function () {
-    var names = document.querySelectorAll('.view .name');
-    if (!names.length || calm) return;
-    var frame = 0, want = 30;
-    function paint() { frame = 0; names.forEach(function (n) { n.style.setProperty('--sheen', want + '%'); }); }
-    function set(p) { want = Math.max(0, Math.min(100, p)); if (!frame) frame = requestAnimationFrame(paint); }
-    var fine = window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches;
-    document.querySelectorAll('.hero').forEach(function (h) {
-      if (!fine) h.addEventListener('touchmove', function (e) { var r = h.getBoundingClientRect(), t = e.touches[0]; set(100 - (t.clientX - r.left) / r.width * 100); }, { passive: true });
-    });
-    if (!fine) {
-      window.addEventListener('scroll', function () { set(30 + Math.min(1, window.scrollY / 400) * 60); }, { passive: true });
-      window.addEventListener('deviceorientation', function (e) { if (e.gamma != null) set(50 - e.gamma * 1.4); }, { passive: true });
-    }
-  })();
-
   // Snow on the page (12.11, the owner: "seen, never in the way"; the Korean page too, the same day): a light fall over the whole page, in three depths,
   // the far flakes small, slow and faint, the near ones larger and rarer; a slow wind that comes and goes; a scroll moves the
   // near flakes more than the far, as depth does. White over the night of the hero and the foot; on a light page, a pale
@@ -575,6 +574,69 @@
     var ctx = cv.getContext('2d'), W = 0, H = 0, dpr = 1, flakes = [], run = false, last = 0, t = 0, sy = window.scrollY;
     if (!ctx) return;
     document.body.appendChild(cv);
+    // Use one animation clock for the page and the finer, slower snow behind the portrait.
+    var paused = !!(motion && motion.matches);
+    var toggles = document.querySelectorAll('.snow-toggle');
+    var sky, skyCtx, sw, sh, snowflakes = [];
+    function fitScene() {
+      var next = visibleView().querySelector('.flurry');
+      if (!next || !next.clientWidth || !next.clientHeight) return;
+      var w = next.clientWidth, h = next.clientHeight;
+      if (sky === next && sw === w && sh === h) return;
+      sky = next; sw = w; sh = h;
+      var scale = Math.min(2, window.devicePixelRatio || 1, 3000 / w);
+      sky.width = Math.round(w * scale); sky.height = Math.round(h * scale);
+      skyCtx = sky.getContext('2d');
+      if (!skyCtx) return;
+      skyCtx.setTransform(scale, 0, 0, scale, 0, 0);
+      var seed = 128;
+      function random() { seed = (Math.imul(seed,1664525) + 1013904223) >>> 0; return seed / 4294967296; }
+      snowflakes = [];
+      var count = Math.min(210, Math.max(52, Math.round(w <= 600 ? w / 6.1 : w / 7.76)));
+      for (var i = 0; i < count; i++) {
+        var near = i % 12 === 0, z = near ? 1 : .13 + .66 * random();
+        snowflakes.push({
+          x: w * random(), y: h * random(), v: 7 + z * 19 + 4 * random(),
+          r: near ? 1.5 + random() * 1.3 : .28 + z * 1.08,
+          a: near ? .25 + random() * .19 : .28 + random() * .56,
+          phase: 6.28 * random(), drift: .32 + random() * .72, near: near
+        });
+      }
+      paintScene();
+    }
+    function paintScene() {
+      if (!skyCtx) return;
+      skyCtx.clearRect(0, 0, sw, sh); skyCtx.fillStyle = '#fffefa';
+      for (var i = 0; i < snowflakes.length; i++) {
+        var f = snowflakes[i], tick = t * f.v + f.y, y = tick % (sh + 36) - 18;
+        var x = ((f.x - tick * .22 + Math.sin(f.phase + t * f.drift) * f.v * .32) % sw + sw) % sw;
+        var edge = Math.min(1, (y + 1) / 24, (sh - y) / 28);
+        if (edge <= 0) continue;
+        var behind = x / sw < (sw <= 600 ? .33 : .272) && y / sh > .18;
+        skyCtx.globalAlpha = f.a * edge * (behind ? .29 : 1) * (.88 + .12 * Math.sin(t * 1.2 + f.phase));
+        skyCtx.beginPath(); skyCtx.arc(x, y, f.r, 0, 6.284); skyCtx.fill();
+        if (!f.near) continue;
+        skyCtx.globalAlpha *= .29;
+        for (var j = 1; j <= 3; j++) {
+          skyCtx.beginPath(); skyCtx.arc(x, y, f.r * (1 + .27 * j), 0, 6.284);
+          skyCtx.fill(); skyCtx.globalAlpha *= .55;
+        }
+      }
+    }
+    function setPaused(value) {
+      paused = value;
+      toggles.forEach(function (button) {
+        var ko = views.ko.contains(button);
+        var label = ko ? (paused ? '눈 내리기' : '눈 멈춤') : (paused ? 'Resume snowfall' : 'Pause snowfall');
+        button.setAttribute('aria-pressed', String(paused));
+        button.setAttribute('aria-label', label); button.title = label;
+      });
+      toggle();
+    }
+    toggles.forEach(function (button) {
+      button.addEventListener('click', function () { setPaused(!paused); });
+    });
+
     // (a flake is a soft round of light, bright at its heart and gone at its edge: one drawn once, in white and in the pale
     // blue-grey of a light page, and set at each flake's size)
     function sprite(rgb) {
@@ -605,7 +667,7 @@
       flakes.length = n;
     }
     // Store document coordinates. Scrolling the page needs only its new offset.
-    var portrait, bands = null, stale = function () { bands = null; };
+    var bands = null, stale = function () { bands = null; };
     var frameId;
     function frame(now) {
       if (!run) return;
@@ -616,11 +678,8 @@
       var y = window.scrollY, dy = y - sy; sy = y; if (Math.abs(dy) > 400) dy = 0;
       if (!bands) {
         bands = nights.map(function (n) { var r = n.getBoundingClientRect(); return [r.top + y, r.bottom + y]; });
-        var photo = (views.en.hidden ? views.ko : views.en).querySelector('.photo');
-        var box = photo && photo.getBoundingClientRect();
-        portrait = box && { left: box.left, right: box.right, top: box.top + y, bottom: box.bottom + y };
       }
-
+      if (y < sh) paintScene();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       for (var i = 0; i < flakes.length; i++) {
         var f = flakes[i];
@@ -633,7 +692,7 @@
           if (py > bands[k][0] && py < bands[k][1]) { night = true; break; }
         }
         if (!night && f.z > 0.58) continue;
-        if (portrait && f.x > portrait.left - 3 && f.x < portrait.right + 3 && py > portrait.top - 3 && py < portrait.bottom + 3) continue;
+        if (py < Math.max(bands[0][1], bands[1][1])) continue;
         var d = f.r * 2.6;
         ctx.globalAlpha = night ? f.a : f.a * 0.42;
         ctx.drawImage(night || darkPaper ? WHITE : PALE, f.x - d / 2, f.y - d / 2, d, d);
@@ -642,15 +701,16 @@
       frameId = requestAnimationFrame(frame);
     }
     function toggle() {
-      var on = (!views.en.hidden || !views.ko.hidden) && document.visibilityState !== 'hidden' && !(motion && motion.matches);
+      fitScene();
+      var on = (!views.en.hidden || !views.ko.hidden) && document.visibilityState !== 'hidden' && !paused;
       cv.style.display = on ? '' : 'none';
       if (on && !run) {
         if (!WHITE) { WHITE = sprite('255,255,255'); PALE = sprite('140,160,190'); }
         run = true; size(); last = 0; sy = window.scrollY; bands = null; frameId = requestAnimationFrame(frame);
       } else if (!on) { run = false; cancelAnimationFrame(frameId); }
     }
-    window.addEventListener('resize', function () { size(); stale(); });
-    if (motion && motion.addEventListener) motion.addEventListener('change', toggle);
+    window.addEventListener('resize', function () { size(); fitScene(); stale(); });
+    if (motion && motion.addEventListener) motion.addEventListener('change', function () { setPaused(motion.matches); });
     document.addEventListener('visibilitychange', toggle);
     if (window.MutationObserver) {
       [views.en, views.ko].forEach(function (v) { new MutationObserver(function () { stale(); toggle(); }).observe(v, { attributes: true, attributeFilter: ['hidden'] }); });
@@ -659,7 +719,7 @@
     if (window.ResizeObserver) { var bro = new ResizeObserver(stale); [document.body].concat(nights).forEach(function (n) { bro.observe(n); }); }
     if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', stale);
     if (window.visualViewport) window.visualViewport.addEventListener('resize', stale);
-    toggle();
+    setPaused(paused);
   })();
 
   // Shooting stars in the night at the foot of the page (12.11, the owner: "many", only there, in the dark band at the bottom):
@@ -1574,11 +1634,10 @@
     function go() {
       if (started || !near || document.hidden || limited() || (wide && !wide.matches)) return;
       // The 2000 x 1334 background already covers most portrait tablets.
-      // The photo extends 16 CSS pixels beyond each edge for parallax.
       var w = window.innerWidth, h = w < 1024 ? 400 : 520;
       if (w && window.devicePixelRatio) {
         document.querySelectorAll('.hero-bg').forEach(function (el) { h = Math.max(h, el.offsetHeight); });
-        if (Math.max(w + 32, (h + 32) * 1.5) * window.devicePixelRatio <= 2000) return;
+        if (Math.max(w, h * 1.5) * window.devicePixelRatio <= 2000) return;
       }
       var cs = getComputedStyle(root), j = cs.getPropertyValue('--hero-x').trim().replace(/^["']|["']$/g, ''),
         a = cs.getPropertyValue('--hero-xa').trim().replace(/^["']|["']$/g, '');

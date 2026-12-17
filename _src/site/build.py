@@ -7,7 +7,6 @@ Outputs:
 """
 from html import escape as e
 import re
-import taegukgi
 from urllib.parse import quote
 from pathlib import Path
 
@@ -266,10 +265,10 @@ AUTHOR_ROLE = {'sole': ('단독', 'Sole author'), 'first': ('주저자', 'First 
 LABELS = {
     'ko': dict(intro='소개', teaching='강의', education='학력', affiliation='경력', theses='학위논문',
                papers='연구논문', projects='연구과제·보고서', talks='학술대회 발표·토론', awards='수상', other='Cleared Bucket List', nav_other='버킷리스트',
-               nav_talks='학술대회', nav_projects='연구과제', lang='언어', contents='목차', fields='관심 연구분야'),
+               nav_talks='학술대회', nav_projects='연구과제', lang='언어', contents='목차', fields='관심 연구 분야'),
     'en': dict(intro='Introduction', teaching='Teaching', education='Education', affiliation='Career', theses='Theses',
                papers='Publications', projects='Projects', talks='Talks', awards='Awards', other='Bucket List', nav_other='Bucket List',
-               nav_talks='Talks', nav_projects='Projects', lang='Language', contents='Contents', fields='Main Research Fields',
+               nav_talks='Talks', nav_projects='Projects', lang='Language', contents='Contents', fields='Research Interests',
                welcome='Welcome'),
 }
 
@@ -409,6 +408,81 @@ PAPER_REFS = {
     '우리나라 중대재해처벌 관련 법제의 개선방안 연구:': 'severe-accidents',
 }
 
+CRYSTAL = """<svg class="crystal" aria-hidden="true" viewBox="-23 -23 46 46" stroke="currentColor" stroke-width="1.44" fill="none" stroke-linejoin="round" stroke-linecap="round"><g transform="rotate(0)"><path d="M0-3V-20M-3.7-16.1 0-12.6 3.7-16.1 M-6.2-13 0-7.5 6.2-13 M-4.3-7.7 0-3.2 4.3-7.7"/><circle cy="-20" r="1.35" fill="currentColor" stroke="none"/></g><g transform="rotate(60)"><path d="M0-3V-20M-3.7-16.1 0-12.6 3.7-16.1 M-6.2-13 0-7.5 6.2-13 M-4.3-7.7 0-3.2 4.3-7.7"/><circle cy="-20" r="1.35" fill="currentColor" stroke="none"/></g><g transform="rotate(120)"><path d="M0-3V-20M-3.7-16.1 0-12.6 3.7-16.1 M-6.2-13 0-7.5 6.2-13 M-4.3-7.7 0-3.2 4.3-7.7"/><circle cy="-20" r="1.35" fill="currentColor" stroke="none"/></g><g transform="rotate(180)"><path d="M0-3V-20M-3.7-16.1 0-12.6 3.7-16.1 M-6.2-13 0-7.5 6.2-13 M-4.3-7.7 0-3.2 4.3-7.7"/><circle cy="-20" r="1.35" fill="currentColor" stroke="none"/></g><g transform="rotate(240)"><path d="M0-3V-20M-3.7-16.1 0-12.6 3.7-16.1 M-6.2-13 0-7.5 6.2-13 M-4.3-7.7 0-3.2 4.3-7.7"/><circle cy="-20" r="1.35" fill="currentColor" stroke="none"/></g><g transform="rotate(300)"><path d="M0-3V-20M-3.7-16.1 0-12.6 3.7-16.1 M-6.2-13 0-7.5 6.2-13 M-4.3-7.7 0-3.2 4.3-7.7"/><circle cy="-20" r="1.35" fill="currentColor" stroke="none"/></g><circle r="1.2" stroke="none" fill="currentColor"/></svg>"""
+BRIDGE = """<svg class="gwangandaegyo" viewBox="0 0 60 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 18Q9 14.8 15.5 4C22.8 17.5 37.2 17.5 44.5 4Q51 14.8 58 18" stroke-width="1.65"/>
+<path d="M15.5 2.8V22M44.5 2.8V22" stroke-width="2.1"/>
+<path d="M10.7 11v7.5m9.6-8.7v8.7m4.8-5.9v5.9m4.9-5v5m4.9-5.9v5.9m4.8-8.7v8.7m9.6-7.5v7.5" stroke-width="1.1"/>
+<path d="M1 18.9H59" stroke-width="1.85"/>
+<path d="M7 23H24M36 23H53M21 26h18" stroke-width="1.2" opacity=".76"/>
+</svg>"""
+CLIP = """<svg aria-hidden="true" class="brass" viewBox="0 0 36 84" fill="none">
+      <defs>
+        <linearGradient id="brass" x2=".69" y2="1" gradientUnits="objectBoundingBox">
+          <stop stop-color="#c1944e"/><stop offset=".13" stop-color="#fff0b8"/><stop offset=".19" stop-color="#c99754"/><stop offset=".36" stop-color="#be8d43"/><stop offset=".43" stop-color="#f8df9d"/><stop offset=".56" stop-color="#fff9dc"/><stop offset=".60" stop-color="#edca80"/><stop offset=".78" stop-color="#b07c38"/><stop offset=".90" stop-color="#fbce79"/><stop offset="1" stop-color="#fff6c4"/>
+        </linearGradient>
+        <path id="wire" d="M29 18V64C29 80 5 80 5 64V12C5 -1 24 -1 24 12V59C24 68 11 68 11 59V18"/>
+        <clipPath id="paper"><path d="M0 0H36V82H0V0ZM1 19L1 62L9 62L9 19Z" fill-rule="evenodd" clip-rule="evenodd"/></clipPath>
+      </defs>
+      <g stroke-linecap="round" clip-path="url(#paper)">
+        <use href="#wire" stroke="#3c2312" stroke-width="4.1" opacity=".6" transform="translate(1.2 1.6)"/>
+        <use href="#wire" stroke="#875c2f" stroke-width="3.9"/>
+        <use href="#wire" stroke="url(#brass)" stroke-width="3.3"/>
+        <use href="#wire" stroke="#fff7d5" stroke-width=".78" opacity=".85" transform="translate(-.6 -.65)"/>
+      </g>
+    </svg>"""
+
+def profile(lang, sid, switch):
+    """Bilingual winter cover. HTML stays legible when scripts and animation are off."""
+    ko = lang == 'ko'
+    alt = 'en' if ko else 'ko'
+    who = PERSON[lang]
+    label = '설경 사진 보기' if ko else 'Show winter portrait'
+    pause = '눈 멈춤' if ko else 'Pause snowfall'
+    city, country = ('부산', '대한민국') if ko else ('Busan', 'Korea')
+    name = e(who['name'])
+    heading = name if ko else name.replace(' ', '<br> ', 1)
+    # Scope each paint server and clip path to its own view. Hidden SVG defs fail in Safari.
+    brass = CLIP
+    for ident in ('brass', 'wire', 'paper'):
+        brass = brass.replace(f'id="{ident}"', f'id="{lang}-{ident}"').replace(f'#{ident}"', f'#{lang}-{ident}"').replace(f'#{ident})', f'#{lang}-{ident})')
+
+    def field(text):
+        # A space on the wide layout, a line break at the same point on small screens.
+        split = {'Election & Political Law': 'Election &', 'Legislative Policy': 'Legislative', 'Public Law': 'Public'}
+        if not ko and text in split:
+            lead = split[text]
+            return f'<li><span>{e(lead)}</span> <span>{e(text[len(lead)+1:])}</span></li>'
+        return f'<li>{e(text)}</li>'
+
+    return f"""<header class="hero" id="{sid('intro')}">
+<div class="profile-scene">
+  <div class="hero-bg" aria-hidden="true"></div>
+  <canvas class="flurry" aria-hidden="true"></canvas>
+  <div class="profile-inner">
+    <div class="hero-top"><span class="profile-logo">0128<span>.</span></span>{switch('on-dark')}</div>
+    <div class="identity">
+      <h1 class="name">{heading}</h1>
+      <p class="name-alt" lang="{alt}">{e(PERSON[alt]['name'])}</p>
+      <button class="snow-toggle" type="button" aria-label="{pause}" title="{pause}" aria-pressed="false">{CRYSTAL}</button>
+    </div>
+    <div class="portrait"><div class="print-layer">
+      <button class="photo" type="button" aria-label="{label}" aria-pressed="false">
+        <img src="/img/{PHOTO['s']}" srcset="/img/{PHOTO['s']} 400w, /img/{PHOTO['m']} 672w, /img/{PHOTO['l']} 960w" sizes="(max-width: 465px) 30vw, (max-width: 1000px) 155px, 196px" fetchpriority="high" alt="{name}" width="960" height="1280" draggable="false">
+      </button>{brass}
+    </div></div>
+  </div>
+</div>
+<div class="research">
+  <div class="band-top">
+    <h2 class="topic" id="{sid('fields')}">{e(LABELS[lang]['fields'])}</h2>
+    <div class="place-block">{BRIDGE}<strong>{city}</strong><span class="vh">, </span><span class="country">{country}</span></div>
+  </div>
+  <ul class="areas" aria-labelledby="{sid('fields')}">{''.join(field(t) for t in who['fields'])}</ul>
+</div>
+</header>"""
+
+
 def view(lang):
     L, P = LABELS[lang], PERSON[lang]
     ko = lang == 'ko'
@@ -518,43 +592,8 @@ def view(lang):
     switch = lambda cls: (f'<button type="button" class="lang-btn {cls}" data-lang="{target}" lang="{target}" aria-label="{taria}">'
                           f'{GLOBE}<span>{tlabel}</span></button>')
 
-    # hero
-    s1, s2a, s2b = STATEMENT[lang]
-    br = lambda t: e(t).replace('\n', '<br class="br-d">').replace('\r', '<br class="br-w">')
-    preamble = PREAMBLE if ko else PREAMBLE_EN  # the Constitution's preamble behind the name, in the page's language
-    # (the hero's backdrop, a winter forest, is drawn on its own layer, .hero-bg, in style.css; the preamble is no longer drawn)
-    w(f'<header class="hero" id="{sid("intro")}"><div class="hero-bg" aria-hidden="true"></div>'
-      '<div class="hero-in">')
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
-    w('<div class="hero-top">' + switch('on-dark') + '</div>')  # (the email is at the foot of the page)
-    flag = taegukgi.svg(30, '태극기' if ko else 'Flag of the Republic of Korea')  # a small emblem above the name
-    w('<div class="hero-grid"><div class="id">')
-    # (a file of its own, no longer written into the page: a sharp screen takes the crop at full size, 12.11)
-    label = '설경 사진 보기' if ko else 'Show winter portrait'
-    w(f'<button type="button" class="photo" aria-label="{label}" aria-pressed="false">'
-      f'<img src="/img/{PHOTO["s"]}" srcset="/img/{PHOTO["s"]} 400w, /img/{PHOTO["m"]} 672w, /img/{PHOTO["l"]} 960w" '
-      f'sizes="(max-width: 360px) 99px, (max-width: 520.98px) 114px, (max-width: 1023.98px) 198px, 303px" fetchpriority="high" '
-      f'alt="{e(P["name"])}" width="960" height="1280" draggable="false"></button>')
-    # the name in the other language, small and spaced beneath it, after a short gold rule (a quiet second line, not a subtitle)
-    alt = PERSON['en' if ko else 'ko']['name']
-    # the flag rides small at the head of that line, where the gold rule was: the name stands alone above it
-    alt_html = (f'<p class="name-alt">{flag}<span class="vh">{e("영문 이름 " if ko else "Korean name ")}</span>'
-                f'<span lang="{"en" if ko else "ko"}">{e(alt)}</span></p>')
-    fields = f'<ul class="fields" aria-labelledby="{sid("fields")}">' + ''.join(f'<li>{e(f)}</li>' for f in P['fields']) + '</ul>'
-    # beside the photo: the name and the other name; under them, the label and the fields on a line
-    # (부산, 대한민국 under the Korean name: taken out, 12.11, the owner's word; back the same day on the Korean page on a
-    # phone only, the owner's word: under the names, above the rule over the fields; style.css shows it there alone.
-    # 12.13: Busan, Korea on the English page too, the same way, once the introduction no longer says it)
-    home = ('<p class="home-line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/>'
-            '<circle cx="12" cy="10" r="2.3"/></svg>' + ('<span>부산, 대한민국</span>' if ko else '<span>Busan, Korea</span>') + '</p>')
-    block = f'<span class="fields-label" id="{sid("fields")}">{e(L["fields"])}</span>{fields}'
-    w(f'<div class="id-text"><h1 class="name">{e(P["name"])}</h1>{alt_html}{home}</div>'
-      f'<div class="fields-block">{block}</div>')
-    w('</div>')
-    s2 = f'<p class="s2">{e(s2a)}<br class="br-t"><strong>{e(s2b)}</strong></p>' if s2b else ''
-    if s1 or s2:
-        w(f'<div class="stmt">{f"<p class=\"s1\">{br(s1)}</p>" if s1 else ""}{s2}</div>')
-    w('</div></div><div class="hero-fade" aria-hidden="true"></div></header>')
+    w(profile(lang, sid, switch))
 
     # the menu: a row of tabs (data-t: the word again, for the width it takes when its tab is on; see style.css)
     # 로그 (0128.kr/log/, 12.11): a page of its own, not a part of this one: in the Korean menu only, last (script.js leaves it
