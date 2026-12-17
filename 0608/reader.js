@@ -251,7 +251,10 @@ export class Reader {
       if (t && t.dataset.doc !== this.o.id) { this.o.onTab && this.o.onTab(t.dataset.doc); return; }
       if (e.target.closest('.rd-tabcount')) this.o.onTabList && this.o.onTabList();
       const more = e.target.closest('.rd-tabmore'); if (more) this.o.onTabList && this.o.onTabList(more);   // (a menu under it)
+      if (e.target.closest('.rd-mode [data-mode="read"]') && this.endCompare) this.endCompare();
     });
+    // (the pair opened or closed: 읽기 | 나란히 says which, to a screen reader too)
+    new MutationObserver(() => { const on = r.classList.contains('rd-paired'); if (this.tabsNarrow && on !== this.pairedShown) { this.pairedShown = on; this.renderTabs(); return; } this.pairedShown = on; for (const m of r.querySelectorAll('.rd-mode button')) { const v = String(m.dataset.mode === 'read' ? !on : on); if (m.getAttribute('aria-pressed') !== v) m.setAttribute('aria-pressed', v); } }).observe(r, { attributes: true, attributeFilter: ['class'] });
     this.$('.rd-back').onclick = () => this.o.onClose && this.o.onClose();
     r.querySelector('.rd-acts').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) this.action(b.dataset.a, b); };
     r.querySelector('.rd-ind').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) this.action(b.dataset.a, b); };
@@ -1665,7 +1668,11 @@ export class Reader {
     // a phone: the paper's name and the count of open papers, which opens their list — where each is closed (the small ×
     // beside the name is gone: '‹ 책장' is the way out, and a finger meant for the title no longer closes the paper)
     if (this.tabsNarrow && this.o.onTabList) {
-      box.innerHTML = `<b>${esc(this.o.title || '')}</b><button type="button" class="rd-tabcount" aria-label="열린 문서 ${Math.max(1, tabs.length)}개 · 목록에서 닫기">${Math.max(1, tabs.length)}</button>`;
+      // (side by side in a narrow pane: 읽기 stays within reach, and the ▯▯ beside it opens the same list as the count)
+      const pairedN = tabs.length > 1 && this.root.classList.contains('rd-paired') && this.root.clientWidth >= 360 && !matchMedia('(max-width: 699px)').matches;
+      box.innerHTML = `<b>${esc(this.o.title || '')}</b>` + (pairedN
+        ? `<div class="rd-mode" role="group" aria-label="보는 방식"><button type="button" data-mode="read" aria-pressed="false">읽기</button><button type="button" class="rd-tabmore" aria-pressed="true" aria-label="열린 문서 ${tabs.length}개 · 나란히 비교" title="열린 문서 · 나란히 비교">${ICON.side}</button></div>`
+        : `<button type="button" class="rd-tabcount" aria-label="열린 문서 ${Math.max(1, tabs.length)}개 · 목록에서 닫기">${Math.max(1, tabs.length)}</button>`);
       box.classList.remove('one'); box.classList.add('has-tabs'); return;
     }
     if (tabs.length < 2) {   // one paper: its name, and the same × as a tab has (closes it and goes back to the shelf)
@@ -1679,7 +1686,9 @@ export class Reader {
     }
     // (12.13) after the tabs, a small ▯▯: the same list of open papers as a phone's count, with 비교 beside each (side by side) — an
     // iPad's or a PC's tabs had no way to it
-    const more = this.o.onTabList ? `<button type="button" class="rd-tabmore" aria-label="열린 문서 · 나란히 비교" title="열린 문서 · 나란히 비교">${ICON.side}</button>` : '';
+    // 읽기 | 나란히: the same list (with 비교 beside each paper) under 나란히; 읽기 closes the pair and is lit while reading one paper
+    const paired = this.root.classList.contains('rd-paired');
+    const more = this.o.onTabList ? `<div class="rd-mode" role="group" aria-label="보는 방식"><button type="button" data-mode="read" aria-pressed="${!paired}">읽기</button><button type="button" class="rd-tabmore" aria-pressed="${paired}" aria-label="열린 문서 · 나란히 비교" title="열린 문서 · 나란히 비교">${ICON.side}<span>나란히</span></button></div>` : '';
     box.innerHTML = `<div class="rd-tabs" role="tablist">${tabs.map((t) => `<button type="button" role="tab" data-doc="${t.id}" class="${t.id === this.o.id ? 'on' : ''}" aria-selected="${t.id === this.o.id}" title="${esc(t.title)}" aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"><span>${esc(t.title)}</span><i class="x" data-doc-x="${t.id}" role="button" aria-label="닫기">${ICON.close}</i></button>`).join('')}</div>${more}`;
     const on = box.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }

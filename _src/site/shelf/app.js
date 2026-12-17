@@ -849,10 +849,11 @@ function renderShell() {
   document.body.innerHTML = `
   <div class="app">
     <aside class="rail">
-      <div class="brand"><span class="brand-mark"></span><b>${esc(APP_NAME)}</b></div>
+      <div class="brand"><span class="brand-mark"></span><b>${esc(APP_NAME)}</b><button type="button" class="ib rail-fold" aria-label="메뉴 접기" title="메뉴 접기">${FOLD_ICO}</button></div>
       <button class="btn primary up-btn">${I.up}<span>PDF 올리기</span></button>
       <nav class="views" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `
-        <button data-view="${k}">${I[ico]}<span>${t}</span></button>`).join('')}
+        <button data-view="${k}">${I[ico]}<span>${t}</span>${k === 'home' ? '<em class="nv-c" aria-hidden="true"></em>' : ''}</button>`).join('')}
+        <button type="button" data-evidence>${EVID_ICO}<span>근거함</span></button>
       </nav>
       <div class="tree-h">폴더</div>
       <div class="tree"></div>
@@ -874,7 +875,7 @@ function renderShell() {
       <div class="offline" hidden>인터넷에 연결되어 있지 않습니다 · 이 기기에 받아 둔 파일만 열 수 있습니다</div>
       <section class="content"></section>
     </main>
-    <nav class="tabbar" aria-label="메뉴">${TABS.map(([k, ico, t]) => `<button type="button" data-view="${k}">${I[ico]}<span>${t}</span></button>`).join('')}</nav>
+    <nav class="tabbar" aria-label="메뉴">${TABS.map(([k, ico, t]) => `<button type="button" data-view="${k}">${I[ico]}<span>${t}</span></button>`).join('')}<button type="button" data-evidence>${EVID_ICO}<span>근거함</span></button></nav>
     <div class="uploads" hidden></div>
     <div class="bulk" hidden></div>
     <div class="toast" hidden></div>
@@ -887,13 +888,23 @@ function renderShell() {
   $('.dir-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); else toast('그 폴더에 PDF가 없습니다'); closeRail(); };
   // a menu (책장 · 논문 · 판례 · 법령 · 다듬기, or 휴지통): each comes back scrolled where it was left
   const goView = (kind) => { if(kind==='memos')memoSnapshotDirty=true; noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
-  $('.views').onclick = $('.topnav').onclick = $('.tabbar').onclick = (e) => { const b = e.target.closest('[data-view]'); if (b) goView(b.dataset.view === 'find' ? srcLast : b.dataset.view); };
+  // (근거함 is a window over whatever is shown, not a screen: the same one 연구 메모's 근거함 button opens)
+  $('.views').onclick = $('.topnav').onclick = $('.tabbar').onclick = (e) => { if (e.target.closest('[data-evidence]')) { closeRail(); showEvidence(); return; } const b = e.target.closest('[data-view]'); if (b) goView(b.dataset.view === 'find' ? srcLast : b.dataset.view); };
   $('.tree').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (!b) return; noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
   $('.settings-btn').onclick = () => { closeRail(); settings(); };
   $('.install-btn').onclick = () => { closeRail(); installApp(); };
   $('.tabs-btn').onclick = (e) => tabsPanel(e.currentTarget);
   $('.trash-btn').onclick = () => goView('trash');
   $('.menu-btn').onclick = () => app.classList.toggle('rail-open');
+  // the rail folded to its icons (.rail-mini, app.css): the owner's choice on a wide screen (kept on this device); between a
+  // phone and that it is folded already, and the same button brings it out over the page, as ≡ does on a phone
+  try { if (localStorage.getItem('shelf.railFold') === '1') app.classList.add('rail-folded'); } catch (e) {}
+  $('.rail .rail-fold').onclick = () => {
+    if (railWide.matches) { const on = !app.classList.contains('rail-folded'); app.classList.toggle('rail-folded', on); try { localStorage.setItem('shelf.railFold', on ? '1' : '0'); } catch (e) {} }
+    else app.classList.toggle('rail-open');
+  };
+  new MutationObserver(railSync).observe(app, { attributes: true, attributeFilter: ['class'] });
+  railSync();
   $('.scrim').onclick = closeRail;
   const fin = $('.find input');
   // 찾기 asks once the typing has stood 200 ms — never for a syllable still being put together (선ㄱ), and never again for
@@ -926,6 +937,17 @@ function renderShell() {
   for (const t of ['pointerup', 'pointercancel', 'pointermove']) $('.content').addEventListener(t, (e) => { if (lp && (t !== 'pointermove' || Math.abs(e.movementY) > 3)) { clearTimeout(lp); lp = null; } });
   $('.content').addEventListener('contextmenu', (e) => { const row = e.target.closest('.row[data-file], .row[data-fid]'); if (!row) return; e.preventDefault(); row.dataset.file ? fileMenu(row.dataset.file, e.clientX, e.clientY) : folderMenu(row.dataset.fid, e.clientX, e.clientY); });
 }
+const railWide = matchMedia('(min-width: 1181px)'), railMid = matchMedia('(min-width: 700px) and (max-width: 1180px)');
+function railSync() {
+  const app = $('.app'), b = app && $('.rail .rail-fold', app); if (!b) return;
+  const mini = railWide.matches ? app.classList.contains('rail-folded') : railMid.matches && !app.classList.contains('rail-open');
+  if (app.classList.contains('rail-mini') !== mini) app.classList.toggle('rail-mini', mini);
+  const t = mini ? '메뉴 펴기' : '메뉴 접기';
+  setAttr(b, 'aria-label', t); setAttr(b, 'title', t); setAttr(b, 'aria-expanded', String(!mini));
+}
+for (const mq of [railWide, railMid]) mq.addEventListener && mq.addEventListener('change', () => { closeRail(); railSync(); });
+const FOLD_ICO = '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M9.5 5v14"/></svg>';
+const EVID_ICO = '<svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>';
 function closeRail() { const a = $('.app'); if (a) a.classList.remove('rail-open'); }
 // a word being typed in Hangul whose syllables are whole (선거 — not 선ㄱ, a bare jamo): fit to be asked while its last
 // syllable is still open (a Mac's, an iPad's, an iPhone's Korean keyboard keeps it open until the next key)
@@ -1035,6 +1057,7 @@ function render() {
     setAttr(b, 'aria-current', on ? 'page' : null);
   }
   const app = $('.app');
+  setText($('.views .nv-c'), String(liveFiles().length || ''));
   setAttr(app, 'data-view', S.view.kind);
   if (app.classList.contains('phone') !== narrow()) app.classList.toggle('phone', narrow());
   const tb = $('.trash-btn'), tOn = !S.q && S.view.kind === 'trash';
@@ -8656,7 +8679,22 @@ async function settings() {
 
 /* ================= small UI parts ================= */
 let toastT = null;
+// a copy that went through is also said on the button that made it, for a moment: its colour (app.css .is-copied), and — a
+// button of plain words only — '복사했습니다' in place of its name, then the name again
+let lastPress = null, lastPressAt = 0;
+document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('button, a.btn'); if (b) { lastPress = b; lastPressAt = Date.now(); } }, { capture: true, passive: true });
+function copiedMark() {
+  const b = lastPress; lastPress = null;
+  if (!b || !b.isConnected || Date.now() - lastPressAt > 4000 || b.classList.contains('is-copied')) return;
+  // (the words are the button's own text, or its one <span> beside an icon; a button that does not say 복사 keeps its name)
+  const lab = b.childElementCount ? b.querySelector(':scope > span:last-of-type') : b;
+  const plain = !!lab && !lab.childElementCount && lab.textContent.trim().length <= 14 && /복사/.test(lab.textContent), was = plain ? lab.textContent : '', w = plain ? b.offsetWidth : 0;
+  b.classList.add('is-copied');
+  if (plain) { b.style.minWidth = w + 'px'; lab.textContent = '복사했습니다'; }
+  setTimeout(() => { b.classList.remove('is-copied'); if (plain) { if (lab.textContent === '복사했습니다') lab.textContent = was; b.style.minWidth = ''; } }, 1600);
+}
 function toast(msg, ms = 2600, action) {
+  if (!action && /^복사했습니다|를 복사했습니다$/.test(String(msg))) copiedMark();
   const t = $('.toast') || (() => { const x = el('div', 'toast'); document.body.appendChild(x); return x; })();
   t.textContent = '';
   const m = el('span', 'toast-m'); m.textContent = msg; t.appendChild(m);
