@@ -1179,6 +1179,24 @@ ko_page = page_raw.replace('<html lang="en">', '<html lang="ko">', 1).replace(HE
 _vk, _ve = f'<div class="view" id="view-ko" lang="ko" data-title="{e(DOC_TITLE["ko"])}" hidden>', f'<div class="view" id="view-en" lang="en" data-title="{e(DOC_TITLE["en"])}">'
 assert ko_page.count(_vk) == 1 and ko_page.count(_ve) == 1
 ko_page = ko_page.replace(_vk, _vk.replace(' hidden>', '>')).replace(_ve, _ve.replace('>', ' hidden>'))   # (Korean shown from the first paint)
+# (the Korean name is the largest text of the Korean first screen and is set in Pretendard, which comes in many small files
+# picked by letter: the ones holding the name's letters are asked for at once, not after the list of files has been read)
+def _pretendard_files(text):
+    base = REPO / 'fonts' / 'pretendard'
+    out = []
+    for blk in re.findall(r'@font-face\s*{(.*?)}', (base / 'pretendardvariable-dynamic-subset.css').read_text(), re.S):
+        url = re.search(r'url\(([^)]+)\)', blk).group(1).strip('\'"')
+        for part in re.search(r'unicode-range:\s*([^;]+)', blk).group(1).split(','):
+            lo, _, hi = part.strip()[2:].partition('-')
+            if any(int(lo, 16) <= ord(c) <= int(hi or lo, 16) for c in text):
+                f = '/fonts/pretendard/' + url.lstrip('./')
+                if f not in out: out.append(f)
+    return out
+_KO_NAME = re.sub(r'<[^>]+>', '', re.search(r'<div class="view" id="view-ko".*?<h1 class="name"[^>]*>(.*?)</h1>', page_raw, re.S).group(1))
+assert 0 < len(_KO_NAME) < 12, _KO_NAME
+_KO_PRELOAD = ''.join(f'<link rel="preload" href="{f}" as="font" type="font/woff2" crossorigin>\n' for f in _pretendard_files(_KO_NAME))
+assert ko_page.count(HOME_PRELOAD) == 1 and 0 < _KO_PRELOAD.count('<link') <= 3
+ko_page = ko_page.replace(HOME_PRELOAD, HOME_PRELOAD + _KO_PRELOAD, 1)
 ko_page = ABS(ko_page)
 (OUT / 'ko').mkdir(exist_ok=True)
 (OUT / 'ko' / 'index.html').write_text(ko_page)

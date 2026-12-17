@@ -37,6 +37,8 @@
 <meta name="twitter:image" content="https://0128.kr/img/share-card-ko.jpg?v=b8a830a3" data-other-lang="https://0128.kr/img/share-card-en.jpg?v=bcbdb042">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Person", "name": "안요환", "alternateName": "Yohan Ahn", "url": "https://0128.kr/", "email": "mailto:yhahn0128@sogang.ac.kr", "image": "https://0128.kr/img/portrait-suit-640.0547be79.jpg", "alumniOf": [{"@type": "CollegeOrUniversity", "name": "Sogang University"}, {"@type": "CollegeOrUniversity", "name": "The University of Queensland"}, {"@type": "CollegeOrUniversity", "name": "Yonsei University"}], "knowsAbout": ["입법정책", "정치관계법", "행정법", "헌법", "Legislative Policy", "Election and Political Law", "Public Law"]}</script>
 <link rel="preload" href="/fonts/home/display.3e5d3ab9.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/pretendard/woff2-dynamic-subset/PretendardVariable.subset.88.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/pretendard/woff2-dynamic-subset/PretendardVariable.subset.90.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
 <style>
 /* faces served from this site (SIL OFL 1.1; notices in /fonts/home/LICENSE.txt) */
@@ -80,9 +82,23 @@ button { font: inherit; color: inherit; }
 .skip { position: fixed; left: 12px; top: -80px; z-index: 99; background: #fff; color: #111; padding: 12px 16px; border-radius: var(--r-s); font: 600 14px var(--f); }
 .skip:focus { top: 12px; }
 .nav { position: fixed; top: 12px; left: 0; right: 0; z-index: 80; display: flex; justify-content: center; pointer-events: none; padding-top: env(safe-area-inset-top, 0px); }
-.nav-in { pointer-events: auto; display: flex; align-items: center; gap: 6px; width: min(1432px, calc(100% - 2 * var(--pad))); height: var(--nav-h); padding: 0 8px 0 22px; border-radius: 99px; background: var(--paper);
-box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(19, 18, 16, .08), var(--e2); transition: width .6s var(--ease), height .4s var(--ease), box-shadow .4s; }
-.nav.sm .nav-in { width: min(840px, calc(100% - 24px)); height: 50px; padding: 0 5px 0 18px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(19, 18, 16, .08), var(--e3); }
+.nav-in { pointer-events: auto; position: relative; display: flex; align-items: center; gap: 6px; width: min(1432px, calc(100% - 2 * var(--pad))); height: var(--nav-h); padding: 0 8px 0 22px; border-radius: 99px; background: var(--nav-bg, var(--paper));
+box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(19, 18, 16, .08), var(--e2); transition: box-shadow .4s; }
+.nav.sm .nav-in { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(19, 18, 16, .08), var(--e3); }
+@media (min-width: 721px) {
+@supports (clip-path: inset(0 1px round 9px)) {
+.nav-in { --d: max(0px, calc((min(1432px, 100vw - 2 * var(--pad)) - 840px) / 2)); pointer-events: none; background: none; box-shadow: none; filter: drop-shadow(3px 8px 10px rgba(19, 18, 16, .16)); transition: filter .4s; }
+.nav-in > * { pointer-events: auto; }
+.nav-in::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 99px; background: var(--nav-bg, var(--paper)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(19, 18, 16, .08);
+clip-path: inset(0 0 round 99px); transition: clip-path .6s var(--ease); }
+.nav.sm .nav-in { box-shadow: none; filter: drop-shadow(6px 16px 18px rgba(19, 18, 16, .3)); }
+.nav.sm .nav-in::before { clip-path: inset(3px var(--d) round 99px); }
+.wm, .nav-r { position: relative; transition: transform .6s var(--ease); }
+.nav.sm .wm { transform: translateX(calc(var(--d) - 4px)); }
+.nav.sm .wm:active { transform: translateX(calc(var(--d) - 4px)) scale(.96); }
+.nav.sm .nav-r { transform: translateX(calc(3px - var(--d))); }
+}
+}
 .wm { flex: 1 0 auto; display: inline-flex; align-items: center; min-height: 40px; min-width: 44px; font: 700 22px/1 var(--fd); letter-spacing: -.02em; text-decoration: none; color: var(--ink); -webkit-user-select: none; user-select: none; }
 .wm i { font-style: normal; color: #C98F12; }
 .wm:active { transform: scale(.96); }
@@ -326,7 +342,7 @@ box-shadow: inset 0 1px 0 #fff, 0 6px 0 #B9B09A, 4px 18px 26px -8px rgba(0, 0, 0
 @media (prefers-color-scheme: dark) {
 :root { --page: #0D0C0B; }
 .hero, .foot { background: #161512; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); }
-.nav-in { background: #F3EFE4; }
+.nav { --nav-bg: #F3EFE4; }
 .c-education { --bg: #F4F0E6; }
 .c-papers { --bg: #E9E3D1; }
 .edu-thesis { background: #FBF8F0; }

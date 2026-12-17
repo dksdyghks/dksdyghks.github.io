@@ -44,9 +44,25 @@ button { font: inherit; color: inherit; }
 
 /* ---------- the menu: a floating pill that draws in as the page is read ---------- */
 .nav { position: fixed; top: 12px; left: 0; right: 0; z-index: 80; display: flex; justify-content: center; pointer-events: none; padding-top: env(safe-area-inset-top, 0px); }
-.nav-in { pointer-events: auto; display: flex; align-items: center; gap: 6px; width: min(1432px, calc(100% - 2 * var(--pad))); height: var(--nav-h); padding: 0 8px 0 22px; border-radius: 99px; background: var(--paper);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(19, 18, 16, .08), var(--e2); transition: width .6s var(--ease), height .4s var(--ease), box-shadow .4s; }
-.nav.sm .nav-in { width: min(840px, calc(100% - 24px)); height: 50px; padding: 0 5px 0 18px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(19, 18, 16, .08), var(--e3); }
+.nav-in { pointer-events: auto; position: relative; display: flex; align-items: center; gap: 6px; width: min(1432px, calc(100% - 2 * var(--pad))); height: var(--nav-h); padding: 0 8px 0 22px; border-radius: 99px; background: var(--nav-bg, var(--paper));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(19, 18, 16, .08), var(--e2); transition: box-shadow .4s; }
+.nav.sm .nav-in { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(19, 18, 16, .08), var(--e3); }
+/* past the cover the bar draws in to a short pill. Nothing is laid out again for it: the paper is clipped and the two ends
+   slide inward, so the move costs no layout and shifts nothing */
+@media (min-width: 721px) {
+  @supports (clip-path: inset(0 1px round 9px)) {
+    .nav-in { --d: max(0px, calc((min(1432px, 100vw - 2 * var(--pad)) - 840px) / 2)); pointer-events: none; background: none; box-shadow: none; filter: drop-shadow(3px 8px 10px rgba(19, 18, 16, .16)); transition: filter .4s; }
+    .nav-in > * { pointer-events: auto; }
+    .nav-in::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 99px; background: var(--nav-bg, var(--paper)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(19, 18, 16, .08);
+      clip-path: inset(0 0 round 99px); transition: clip-path .6s var(--ease); }
+    .nav.sm .nav-in { box-shadow: none; filter: drop-shadow(6px 16px 18px rgba(19, 18, 16, .3)); }
+    .nav.sm .nav-in::before { clip-path: inset(3px var(--d) round 99px); }
+    .wm, .nav-r { position: relative; transition: transform .6s var(--ease); }
+    .nav.sm .wm { transform: translateX(calc(var(--d) - 4px)); }
+    .nav.sm .wm:active { transform: translateX(calc(var(--d) - 4px)) scale(.96); }
+    .nav.sm .nav-r { transform: translateX(calc(3px - var(--d))); }
+  }
+}
 .wm { flex: 1 0 auto; display: inline-flex; align-items: center; min-height: 40px; min-width: 44px; font: 700 22px/1 var(--fd); letter-spacing: -.02em; text-decoration: none; color: var(--ink); -webkit-user-select: none; user-select: none; }
 .wm i { font-style: normal; color: #C98F12; }
 .wm:active { transform: scale(.96); }
@@ -320,7 +336,7 @@ button { font: inherit; color: inherit; }
 @media (prefers-color-scheme: dark) {
   :root { --page: #0D0C0B; }
   .hero, .foot { background: #161512; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); }
-  .nav-in { background: #F3EFE4; }
+  .nav { --nav-bg: #F3EFE4; }
   .c-education { --bg: #F4F0E6; }
   .c-papers { --bg: #E9E3D1; }
   .edu-thesis { background: #FBF8F0; }
