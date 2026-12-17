@@ -1,4 +1,4 @@
-/* Three taps on the bridge retain the existing shortcut. The footer shortcuts are unchanged. */
+/* Three taps on the profile logo retain the existing shortcut. The footer shortcuts are unchanged. */
 (function () {
   'use strict';
   // Every app owns its own access checks. Never put a PIN verifier on the landing page.
@@ -33,7 +33,7 @@
     return r.width && (e.clientX - r.left) / r.width < 72 / 210 ? 'log' : 'shelf';
   }
   function wire() {
-    Array.prototype.forEach.call(document.querySelectorAll('.place-block'), function (el) { door(el, 'songgong'); });
+    Array.prototype.forEach.call(document.querySelectorAll('.profile-logo'), function (el) { door(el, 'songgong'); });
     Array.prototype.forEach.call(document.querySelectorAll('.view .foot-art'), function (el) { door(el, footDoor); });
     var h = location.hash.slice(1);
     // an older bookmark or home-screen icon that points at the app on this page (#songgong) still leads into the app
