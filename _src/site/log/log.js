@@ -351,7 +351,7 @@ function tieEnd(el) {
   const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let last = null;
   while (w.nextNode()) if (w.currentNode.data.trim()) last = w.currentNode;
   const m = last && /^([\s\S]*\S) (\S{1,7})$/.exec(last.data.replace(/\s+$/, ''));
-  if (m && m[1].length > 5) last.data = m[1] + '\u00a0' + m[2];
+  if (m && el.textContent.trim().length - m[2].length > 6) last.data = m[1] + '\u00a0' + m[2];
 }
 function fitTitleNodes(nodes) {
   nodes.forEach(tieEnd);
@@ -1537,6 +1537,11 @@ function leftPill(until) {
   return `<span class="dd ${cls}" title="${h > 24 ? Math.ceil(h / 24) + '일 뒤 지워져요' : '곧 지워져요'}"><svg viewBox="0 0 14 14" aria-hidden="true"><circle class="tr" cx="7" cy="7" r="5"/><circle class="ar" cx="7" cy="7" r="5" style="--f:${f}"/></svg>${label}</span>`;
 }
 const goneOn = (t) => { const d = new Date(t), n = new Date(); return d.toDateString() === n.toDateString() ? '오늘 지웠어요' : `${d.getMonth() + 1}월 ${d.getDate()}일에 지웠어요`; };
+// a box that did not open (휴지통, 쪽지함): said so, with 다시 시도 in the sheet itself
+function sayAgain(say, load) {
+  say.innerHTML = '<p>불러오지 못했어요.</p><p class="say-again"><button class="btn" type="button">다시 시도</button></p>';
+  say.querySelector('button').addEventListener('click', function () { if (this.disabled) return; this.disabled = true; load(); });
+}
 async function trashSheet() {
   const s = sheet(`<span class="grab" aria-hidden="true"></span><div class="bin-hero"><button class="xbtn" type="button" data-x aria-label="닫기">${ICON.x}</button>
     <span class="bin-art">${basket(0)}</span><h2>휴지통</h2><div class="bin-say"><p>불러오는 중…</p></div></div><div class="bin-body"></div>`, 'bin');
@@ -1544,7 +1549,7 @@ async function trashSheet() {
   const art = s.el.querySelector('.bin-art'), say = s.el.querySelector('.bin-say'), body = s.el.querySelector('.bin-body');
   let shown = -1;
   async function load() {
-    let d; try { d = await ownCall('휴지통', '/log/trash'); } catch (e) { say.innerHTML = '<p>불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>'; return; }
+    let d; try { d = await ownCall('휴지통', '/log/trash'); } catch (e) { sayAgain(say, load); return; }
     const list = d.posts.slice().sort((a, b) => a.until - b.until), n = list.length;
     if (n !== shown) { art.innerHTML = basket(n); if (shown >= 0) art.firstChild.classList.add('wob'); shown = n; }
     say.innerHTML = n ? `<p><b>${n}편</b>이 담겨 있어요.<br>3일이 지나면 조용히 비워져요.</p>` : '<p class="clean">깨끗하게 비어 있어요</p><p>지운 글은 3일 동안 여기서 기다려요.</p>';
@@ -1793,9 +1798,12 @@ async function inboxSheet() {
       return true;
     }));
   }
-  let d; try { d = await ownCall('쪽지함', '/log/notes'); } catch (e) { say.innerHTML = '<p>불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>'; return; }
-  notes = Array.isArray(d.notes) ? d.notes : []; head();
-  if (notes.length) { const ul = el('ul', 'nt-list'); ul.append(...notes.map(item)); body.replaceChildren(ul); clearBtn(); }
+  async function load() {
+    let d; try { d = await ownCall('쪽지함', '/log/notes'); } catch (e) { sayAgain(say, load); return; }
+    notes = Array.isArray(d.notes) ? d.notes : []; head();
+    if (notes.length) { const ul = el('ul', 'nt-list'); ul.append(...notes.map(item)); body.replaceChildren(ul); clearBtn(); }
+  }
+  await load();
 }
 
 // a picture made smaller here (the longer side 1800px), sent as WebP where the browser makes it, else JPEG; a GIF as it is.

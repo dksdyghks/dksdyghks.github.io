@@ -1426,3 +1426,5 @@ body:has(.sheet.on) .foot{ visibility: hidden; }
 .etile .state-row .btn, .etile .state-row .back2{ min-height: 44px; margin: 0; }
 .etile .state-row .btn[disabled]{ opacity: .55; }
 .article.lone{ display: block; max-width: 720px; }
+@media (min-width: 1100px) { .a-rail .log-toc > summary{ min-height: 40px; display: flex; align-items: center; } }
+.say-again{ margin-top: 12px; } .say-again .btn{ min-height: 44px; }
