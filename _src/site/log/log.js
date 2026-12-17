@@ -726,8 +726,7 @@ function listPage() {
   const rest = spread ? list.slice(1) : list;
   let feed = '';
   if (!loaded && !shown.length) feed = skList(spread ? tile : '');
-  else if (none) feed = `<div class="toprow"><div class="tile etile"><span class="e-n" aria-hidden="true">00</span><p class="empty">아직 글이 없어요.</p></div>${tile}</div>` +
-    `<div class="tile idx ghost" aria-hidden="true">${[1, 2, 3].map((k) => `<div class="r"><span class="r-n">0${k}</span><i></i><i></i></div>`).join('')}</div>`;
+  else if (none) feed = `<div class="toprow"><div class="tile etile"><span class="e-n" aria-hidden="true">00</span><p class="empty">아직 글이 없어요.</p></div>${tile}</div>`;
   else if (!shown.length) feed = `<div class="tile etile wide"><p class="empty">${f.q ? '찾는 글이 없어요' : '이 달에는 글이 없어요'}</p></div>`;
   else feed = (spread ? `<div class="toprow"><ol class="feed lead-ol">${leadTile(list[0], terms, numbers.get(list[0]))}</ol>${tile}</div>` : '') +
     (rest.length ? `<ol class="feed idx tile${dense ? ' dense' : ''}${terms.length ? ' searching' : ''}"><li class="mark" aria-hidden="true"></li>${rest.map((x, i) => renderItem(x, spread ? i + 1 : i)).join('')}</ol>` : '');
@@ -736,11 +735,11 @@ function listPage() {
     `<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '찾기 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
   app.innerHTML = `<div class="wrap"><div class="mh">` + mast() +
     `<div class="mh-tools">` + (cats.length ? `<div class="tabs-sc"><div class="tabs" role="group" aria-label="카테고리">${['', ...cats].map((c) => `<button class="tab${c ? ' c-' + catKey(c) : ''}" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? '<i class="dot" aria-hidden="true"></i>' + esc(c) : '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '') +
-    `<div class="ltools"><button class="chip${f.m ? ' on' : ''}" type="button" id="months" aria-haspopup="dialog">${ICON.cal}<span>${f.m ? ymLabel(f.m) : '월별'}</span>${ICON.down}</button>` +
-    `<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="표지">${ICON.grid}<span>표지</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록">${ICON.rows}<span>목록</span></button></div></div></div>` +
+    (none ? '' : `<div class="ltools"><button class="chip${f.m ? ' on' : ''}" type="button" id="months" aria-haspopup="dialog">${ICON.cal}<span>${f.m ? ymLabel(f.m) : '월별'}</span>${ICON.down}</button>` +
+    `<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="표지">${ICON.grid}<span>표지</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록">${ICON.rows}<span>목록</span></button></div></div>`) + `</div>` +
     '</div>' + head + feed +
     (shown.length > lim ? `<div class="more-wrap"><button class="btn more-btn" type="button" id="more">더 보기<span class="mn">${lim} / ${shown.length}</span></button></div>` : '') +
-    `<div class="tail">${spread ? '' : noteCta('note-send')}<div class="tail-own"><button class="binlink" type="button" id="notes" aria-haspopup="dialog">${ICON_INBOX}쪽지함${noteBadge()}</button>` +
+    `<div class="tail">${spread ? '' : noteCta('note-send')}<div class="tail-own"><button class="binlink" type="button" id="notes" aria-haspopup="dialog">${ICON_INBOX}쪽지함</button>` +
     `<button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div></div></div>`;
   const to = (g) => { sayList = 'f'; go(listUrl({ ...params(), ...g }), true); };
   const selected = app.querySelector('.tab[aria-pressed="true"]');
@@ -760,7 +759,7 @@ function listPage() {
     history.replaceState({ ...(history.state || {}), n: 0 }, ''); app.classList.add('again'); listPage();
     const nb = app.querySelector(`.seg [data-v="${view}"]`); if (nb) nb.focus({ preventScroll: true });
   }));
-  document.getElementById('months').addEventListener('click', monthSheet);
+  document.getElementById('months')?.addEventListener('click', monthSheet);
   const more = document.getElementById('more');
   if (more) {
     let count = list.length;
@@ -1023,7 +1022,6 @@ function drawPost(post) {
     </header>
     <div class="a-body" data-format="${postStyle(post.cat)}">${render(post.body, true)}</div>
     <div class="a-end" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="a-note">${noteCta('note-post')}</div>
     ${readOn(post)}
     <div class="owner-row"><a class="back2" href="./">${ICON.back}로그</a>
       <span class="acts"><button class="btn" type="button" id="edit">${ICON.pen}수정</button><button class="btn danger" type="button" id="del">삭제</button></span></div>
@@ -1058,7 +1056,6 @@ function drawPost(post) {
   app.querySelector('.a-body').addEventListener('load', scheduleProgress, true);
   fitTitles(app); wireBack(); fadeIn(app, '.a-body img'); onScroll(); wireViewer(post); wireReadOn(app);
   const sh = document.getElementById('share'); if (sh) sh.addEventListener('click', () => share(post));
-  document.getElementById('note-post').addEventListener('click', () => noteSheet(post));
   document.getElementById('edit').addEventListener('click', async () => { if (await askPass('수정')) editor(post); });
   document.getElementById('del').addEventListener('click', async () => {
     if (!(await askPass('삭제'))) return;
@@ -1604,17 +1601,23 @@ const ICON_COPY = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x
 // the way in: a card with the envelope, where a reader sees it (the list's foot, a post's end)
 const footEl = document.getElementById('foot');
 function footCat(on) { if (footEl) footEl.classList.toggle('has-note', !!on); }
+// 쪽지 보내기 in the bar: wherever the page has no way in of its own (a post, a post not found, what did not come); never
+// beside the list's tile or its card at the foot, so a screen always has exactly one. (On a link straight to a post the page
+// shows it from its first moment: index.html sets 'nbar' before any of this runs.)
+const noteBar = document.getElementById('note-bar');
+if (noteBar) {
+  const sync = () => document.documentElement.classList.toggle('nbar', !app.querySelector('#note-send, .sk-nt'));
+  if (typeof MutationObserver === 'function') new MutationObserver(sync).observe(app, { childList: true });
+  noteBar.addEventListener('click', () => noteSheet(shownId ? keptPost(shownId) : null));
+}
 function askUnread() {
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null, t = ctrl && setTimeout(() => ctrl.abort(), 4000);
   fetch(API + '/log/unread', { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.unread === true) footCat(true); })
     .catch(() => {}).finally(() => { if (t) clearTimeout(t); });
 }
 const noteCta = (id) => `<button class="ncta" type="button" id="${id}" aria-haspopup="dialog"><span class="ncta-ic">${ICON_MAIL}</span><span class="ncta-t"><b>쪽지 보내기</b><span>안요환에게만 보여요</span></span>${ICON.chev}</button>`;
-const noteBadge = () => (noteUnread > 0 ? `<span class="nbadge" aria-hidden="true">${noteUnread > 99 ? '99+' : noteUnread}</span><span class="vh">, 안 읽은 쪽지 ${noteUnread}통</span>` : '');
-function syncNoteBadge() {
-  const b = document.getElementById('notes'); if (!b) return;
-  b.querySelectorAll('.nbadge, .vh').forEach((x) => x.remove()); b.insertAdjacentHTML('beforeend', noteBadge());
-}
+// (no number of notes is ever shown, the owner's own door to 쪽지함 included: that one waits shows only as the second cat)
+function syncNoteBadge() { footCat(noteUnread > 0); }
 function noteDraft() { try { const d = JSON.parse(sessionStorage.getItem(NOTE_KEY) || 'null'); return d && typeof d === 'object' ? d : {}; } catch (e) { return {}; } }
 function noteDraftKeep(d) { try { if (d.body || d.name || d.reply) sessionStorage.setItem(NOTE_KEY, JSON.stringify(d)); else sessionStorage.removeItem(NOTE_KEY); } catch (e) { /* ignore */ } }
 function noteErr(e) {
@@ -1633,9 +1636,8 @@ function noteSheet(post) {
   const p = post && !post.private ? post : null, dr = noteDraft();
   const s = sheet(`<span class="grab" aria-hidden="true"></span><form class="nsend" novalidate>
     <div class="ns-scroll"><div class="ns-hero"><button class="xbtn" type="button" data-x aria-label="닫기">${ICON.x}</button>
-      <span class="ns-art">${envelope(0, 'send')}</span><h2 id="ns-h">쪽지 보내기</h2><p class="ns-sub">안요환에게만 보여요</p>
-      ${p ? `<p class="ns-from"><span class="ns-from-l">보내는 글</span><span class="ns-from-t"></span></p>` : ''}</div>
-    <div class="ns-fields">
+      <span class="ns-art">${CAT('ns-cat')}</span><span class="ns-tt"><h2 id="ns-h">쪽지 보내기</h2><p class="ns-sub">안요환에게만 보여요</p></span></div>
+    <div class="ns-fields">${p ? `<p class="ns-from"><span class="ns-from-l">보내는 글</span><span class="ns-from-t"></span></p>` : ''}
       <label class="field ns-f"><span class="ns-lab">내용<i class="ns-cnt" id="ns-cnt" aria-hidden="true">0 / ${NOTE_MAX}</i></span>
         <textarea class="in ns-body" id="ns-body" rows="5" required aria-describedby="ns-cnt-sr ns-err" placeholder="하고 싶은 말을 적어 주세요"></textarea><span class="vh" id="ns-cnt-sr" aria-live="polite"></span></label>
       <div class="row2 ns-row"><label class="field"><span>이름 <em>(선택)</em></span><input class="in" id="ns-name" maxlength="40" autocomplete="name" enterkeyhint="next"></label>
@@ -1736,9 +1738,10 @@ async function inboxSheet() {
   const lost = (e) => { toast(e && e.status === 401 ? '비밀번호 시간이 지났어요. 다시 열어 주세요' : '하지 못했어요. 잠시 뒤 다시 해 주세요'); };
   function head() {
     const n = notes.length, un = notes.filter((x) => !x.read).length;
-    if (n !== shown) { art.innerHTML = envelope(n); if (shown >= 0) art.firstChild.classList.add('wob'); shown = n; }
+    // (no number: the envelope holds letters or none; the words say only who may read them)
+    if (!!n !== shown) { art.innerHTML = envelope(n ? 3 : 0); if (shown !== -1) art.firstChild.classList.add('wob'); shown = !!n; }
     noteUnread = un; if (!un) footCat(false);
-    say.innerHTML = n ? `<p><b>${n}통</b>이 와 있어요${un ? ` · 안 읽은 쪽지 <b>${un}통</b>` : ''}</p>` : '<p class="clean">아직 받은 쪽지가 없어요</p><p>누군가 쪽지를 보내면 여기에 모여요.</p>';
+    say.innerHTML = n ? `<p class="nb-own">${ICON.lock}안요환만 볼 수 있어요</p>` : '<p class="clean">아직 받은 쪽지가 없어요</p><p>누군가 쪽지를 보내면 여기에 모여요.</p>';
   }
   function item(x) {
     const li = el('li', 'nt' + (x.read ? '' : ' unread')); li.dataset.id = x.id;
@@ -1788,8 +1791,8 @@ async function inboxSheet() {
     if (!rd) { if (foot) { foot.remove(); foot = null; } return; }
     if (foot && foot.querySelector('.nt-ask')) return;
     if (!foot) { foot = el('div', 'nt-clear'); body.append(foot); }
-    const b = el('button', 'linkbtn', `읽은 쪽지 모두 지우기 (${rd})`); b.type = 'button'; foot.replaceChildren(b);
-    b.addEventListener('click', () => confirmIn(b, `읽은 쪽지 ${rd}통을 지울까요?`, '모두 지우기', async () => {
+    const b = el('button', 'linkbtn', '읽은 쪽지 모두 지우기'); b.type = 'button'; foot.replaceChildren(b);
+    b.addEventListener('click', () => confirmIn(b, '읽은 쪽지를 모두 지울까요?', '모두 지우기', async () => {
       try { await ownCall('쪽지함', '/log/notes?read=1', { method: 'DELETE' }); } catch (e) { lost(e); return false; }
       const gone = new Set(notes.filter((x) => x.read).map((x) => x.id));
       body.querySelectorAll('.nt').forEach((li) => { if (gone.has(li.dataset.id)) li.classList.add('gone'); });

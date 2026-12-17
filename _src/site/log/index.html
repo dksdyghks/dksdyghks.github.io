@@ -32,7 +32,7 @@
   var j = function (u) { var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function () { c.abort(); }, 15000);
     return fetch(a + u, { headers: h, cache: 'no-store', signal: c ? c.signal : undefined }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (d) { if (t) clearTimeout(t); return d; }); };
   window.__LOG = { auth: !!h.authorization, list: j('/api/log') };
-  if (q) { window.__LOG.post = { id: q[1], auth: !!h.authorization, pr: j('/api/log/p/' + q[1]).then(function (d) { return d && d.post || null; }) }; document.documentElement.classList.add('lp'); }
+  if (q) { window.__LOG.post = { id: q[1], auth: !!h.authorization, pr: j('/api/log/p/' + q[1]).then(function (d) { return d && d.post || null; }) }; document.documentElement.classList.add('lp', 'nbar'); }
   /* the big first card's picture is asked for at once too — the very one of the two its card asks for (log.js: cardImg, 'lead') — from the list kept here last time (a reader's: public
      posts only; the owner's only in the owner's own tab, while its session lasts), and from the list as it comes, where its first is another */
   var pre = '', lead = function (ps) { try {
@@ -70,6 +70,7 @@
   <a class="back" id="home" href="/ko/" aria-label="안요환 홈으로"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>안요환</span></a>
   <span class="top-title" id="bar-title" aria-hidden="true"></span>
   <span class="top-acts"><button class="ibtn" type="button" id="find" aria-label="로그에서 찾기" aria-expanded="false" aria-controls="findbox"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
+  <button class="btn bar-note" type="button" id="note-bar" aria-haspopup="dialog"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7.5l7.5 5.5 7.5-5.5"/></svg>쪽지 보내기</button>
   <button class="btn primary bar-new" type="button" id="new"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>글쓰기</button></span>
   <span class="top-side" aria-hidden="true"></span>
 </div><form class="find" id="findbox" role="search" hidden><label class="find-f"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><input type="search" id="q" placeholder="로그에서 찾기" aria-label="로그에서 찾기" maxlength="80" autocomplete="off" enterkeyhint="search"></label><button class="find-x" type="button" id="find-x">닫기</button></form><span class="progress" aria-hidden="true"><i id="bar-p"></i></span></header>
