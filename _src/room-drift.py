@@ -6,8 +6,9 @@ sync-research.py 는 app.js 의 일부 구간과 몇몇 파일만 맞춥니다. 
 
     python3 -B _src/room-drift.py                 차이 확인. _src/room-drift.json 에 없는 차이가 있으면 rc 1
     python3 -B _src/room-drift.py --list          남은 차이를 원본(-)/배포본(+) 줄과 함께 출력
-    python3 -B _src/room-drift.py --take-source ID [ID …] | reconciled
-                                                  해당 차이를 원본 쪽 내용으로 맞춤 (reconciled: json 의 reconciled 전부)
+    python3 -B _src/room-drift.py --take-source ID [ID …] | reconciled | new
+                                                  해당 차이를 원본 쪽 내용으로 맞춤 (reconciled: json 의 reconciled 전부,
+                                                  new: visible 로 적어 둔 것만 빼고 전부. 원본 app.js 를 고친 뒤 두 방에 옮길 때)
 
 차이 하나의 ID 는 양쪽 줄 내용의 해시라서 줄 번호가 밀려도 같습니다. room-drift.json 의
   visible    화면이나 동작이 달라지는 차이: 소유자가 정할 때까지 그대로 둠 (설명 포함)
@@ -98,8 +99,15 @@ if __name__ == '__main__':
     args = ap.parse_args()
     known = json.loads(LIST.read_text()) if LIST.exists() else {}
     if args.take_source:
-        for path, entry in known.items():
-            ids = set(entry.get('reconciled', [])) if args.take_source == ['reconciled'] else set(args.take_source)
+        for path, hs in survey().items():
+            if isinstance(hs, str):
+                continue
+            if args.take_source == ['new']:   # every difference not listed as visible (after reading them with --list)
+                ids = {h['id'] for h in hs} - {v['id'] for v in known.get(path, {}).get('visible', [])}
+            elif args.take_source == ['reconciled']:
+                ids = set(known.get(path, {}).get('reconciled', []))
+            else:
+                ids = set(args.take_source)
             n = take_source(path, ids)
             if n:
                 print(f'{path}: {n}곳을 원본에 맞춤 (이어서 sync-research.py --write 로 주소 표기를 갱신하세요)')

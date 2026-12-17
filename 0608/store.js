@@ -52,6 +52,13 @@ export async function entries(store) {   // [key, value] pairs, read in one tran
   });
 }
 
+// What this device has not yet got to the server: papers whose marks still wait (pending), and queued changes to the
+// shelf (a star given without a connection: kv pendingOps). Signing out wipes both, so the app asks first (signOutHere).
+export function unsentOf(markRows, ops) {
+  return { marks: (markRows || []).filter((row) => row && row[1] && row[1].pending).length, ops: Array.isArray(ops) ? ops.length : 0 };
+}
+export async function unsent() { return unsentOf(await entries('marks'), await get('kv', 'pendingOps')); }
+
 export async function has(store, key) {
   return tx(store, 'readonly', (s) => s.count(key)).then((n) => n > 0);
 }

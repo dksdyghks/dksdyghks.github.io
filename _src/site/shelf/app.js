@@ -108,6 +108,22 @@ let srcLast = (() => { try { const k = localStorage.getItem('shelf.src'); return
 const noteSrc = (k) => { if (!isSrc(k) || k === srcLast) return; srcLast = k; try { localStorage.setItem('shelf.src', k); } catch (e) { /* this visit only */ } };
 const srcSwitch = (mode) => `<div class="src-sw" role="group" aria-label="자료 종류">${SRC.map(([k, t]) => `<button type="button" data-src="${k}"${k === mode ? ' class="on" aria-current="true"' : ''}>${t}</button>`).join('')}</div>`;
 
+// Signing out wipes what this device keeps. What has not reached the server yet is sent first; whatever still could
+// not go (no connection, a server not answering) is named before it is lost, and the sign-out can be put off.
+async function signOutHere() {
+  if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃하면 받아 둔 파일과 표시 사본, 연구 메모, 근거함 등 이 기기의 연구실 데이터가 지워집니다. 필요한 메모와 근거함은 먼저 백업해 주세요.', '로그아웃', true))) return;
+  await syncMarksAll(); await pushState(); await flushOps();
+  const left = await store.unsent().catch(() => ({ marks: 0, ops: 0 }));
+  if (left.marks || left.ops) {
+    const what = [left.marks ? `논문 ${left.marks}편의 표시` : '', left.ops ? `책장 변경 ${left.ops}건` : ''].filter(Boolean).join(', ');
+    if (!(await confirmBox('아직 올리지 못한 변경', `${what}: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다. 인터넷에 연결한 뒤 다시 로그아웃하면 먼저 올려 둡니다.`, '그래도 로그아웃', true))) return;
+  }
+  clearTimeout(notebookTimer);notebookState=null;
+  await api.logout();
+  for (const s of ['files', 'thumbs', 'texts', 'marks', 'kv']) await store.clear(s).catch(() => {});
+  location.reload();
+}
+
 /* ================= start ================= */
 // the first screen is up (sign-in, the shelf, or a notice): index.html's watchdog stands down (it offers a fresh load after 12 s)
 const booted = () => { try { if (window.__shelfUp) window.__shelfUp(); } catch (e) { /* no watchdog */ } };
@@ -8676,14 +8692,7 @@ async function settings() {
     if (!(await confirmBox('받아 둔 파일 비우기', '이 기기에 받아 둔 사본만 지웁니다. 책장 서버의 파일과 표시는 그대로입니다.', '비우기'))) return;
     await store.clear('files'); S.cached = new Set(); render(); closeSheet(); toast('비웠습니다');
   };
-  $('.signout', box).onclick = async () => {
-    if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃하면 받아 둔 파일과 표시 사본, 연구 메모, 근거함 등 이 기기의 연구실 데이터가 지워집니다. 필요한 메모와 근거함은 먼저 백업해 주세요.', '로그아웃', true))) return;
-    clearTimeout(notebookTimer);notebookState=null;
-    await syncMarksAll(); await pushState();
-    await api.logout();
-    for (const s of ['files', 'thumbs', 'texts', 'marks', 'kv']) await store.clear(s).catch(() => {});
-    location.reload();
-  };
+  $('.signout', box).onclick = signOutHere;
   try {
     const devs = await api.devices();
     $('.devs', box).innerHTML = devs.map((d) => `<li><span><b>${esc(d.name)}</b>${d.current ? ' <em>이 기기</em>' : ''}<small>${d.kind === 'inbox' ? (d.seen ? '마지막으로 넣은 때 ' + ago(d.seen) : '아직 쓰지 않음') : '마지막 사용 ' + ago(d.seen)}</small></span>${d.current ? '' : `<button class="btn small ghost" data-drop="${d.id}">로그아웃시키기</button>`}</li>`).join('');
