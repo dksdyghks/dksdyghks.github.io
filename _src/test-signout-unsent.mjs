@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
   const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
-  const { unsentOf } = await import(new URL(dir + '/store.js', import.meta.url));
+  const { unsentOf, wipeLocal, localKeys } = await import(new URL(dir + '/store.js', import.meta.url));
   const code = app.slice(app.indexOf('async function signOutHere()'), app.indexOf('/* ================= start ================= */'));
   function setup({ marks = [], ops = [], answers = [true, true], online = true } = {}) {
     const log = [], asked = [];
@@ -17,7 +17,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       syncMarksAll: async () => { log.push('marks'); if (online) for (const row of state.marks) row[1].pending = false; },
       pushState: async () => { log.push('state'); },
       flushOps: async () => { log.push('ops'); if (online) state.ops.length = 0; },
-      store: { unsent: async () => unsentOf(state.marks, state.ops), clear: async (s) => { log.push('clear:' + s); } },
+      store: { unsent: async () => unsentOf(state.marks, state.ops), clear: async (s) => { log.push('clear:' + s); }, wipeLocal: () => { log.push('web-storage'); } },
       api: { logout: async () => { log.push('logout'); } },
       location: { reload: () => log.push('reload') },
       clearTimeout: () => log.push('notebook-off'),
@@ -25,7 +25,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const run = Function(...Object.keys(env), 'let notebookTimer = 1, notebookState = {};' + code + ';return signOutHere')(...Object.values(env));
     return { run, log, asked };
   }
-  const WIPE = ['logout', 'clear:files', 'clear:thumbs', 'clear:texts', 'clear:marks', 'clear:kv', 'reload'];
+  const WIPE = ['logout', 'clear:files', 'clear:thumbs', 'clear:texts', 'clear:marks', 'clear:kv', 'web-storage', 'reload'];
 
   test(dir + ' unsentOf counts papers with waiting marks and queued shelf changes', () => {
     assert.deepEqual(unsentOf([['a', { pending: true }], ['b', { pending: false }], ['c', null], ['d', { marks: [] }]], [{ op: 'updateFile' }, { op: 'updateFile' }]), { marks: 1, ops: 2 });
@@ -53,5 +53,14 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     await go.run();
     assert.match(go.asked[1].text, /논문 1편의 표시/); assert.doesNotMatch(go.asked[1].text, /책장 변경/);
     assert.deepEqual(go.log.slice(3), ['notebook-off', ...WIPE]);
+  });
+  test(dir + ' signing out also forgets the app\'s localStorage and sessionStorage keys, and only those', () => {
+    const fake = (o) => ({ get length() { return Object.keys(o).length; }, key: (i) => Object.keys(o)[i] ?? null, removeItem: (k) => { delete o[k]; } });
+    const local = { 'shelf.src': 'cases', 'shelf:col2:abc': '{}', 'shelf:write:draft': 'x', 'shelf:api': 'http://dev', 'r0608:shelf.src': 'law', other: '1', shelfish: '1' };
+    const session = { 'shelf:down': '{}', keep: '1' };
+    assert.deepEqual(localKeys(fake(local)).sort(), ['shelf.src', 'shelf:col2:abc', 'shelf:write:draft']);
+    assert.equal(wipeLocal([() => fake(local), () => fake(session), () => { throw new Error('blocked'); }, () => null]), 4);
+    assert.deepEqual(Object.keys(local).sort(), ['other', 'r0608:shelf.src', 'shelf:api', 'shelfish']);
+    assert.deepEqual(Object.keys(session), ['keep']);
   });
 }

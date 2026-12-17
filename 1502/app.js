@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=617055b587';
 import * as api from './api.js?v=617055b587';
-import * as store from './store.js?v=8f057adf96';
+import * as store from './store.js?v=abc14d2f67';
 import * as pdfkit from './pdfkit.js?v=617055b587';
 import * as A from './analyze.js?v=617055b587';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=8f057adf96';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=abc14d2f67';
 import * as naming from './naming.js?v=617055b587';
 import * as cases from './cases.js?v=617055b587';
 import * as laws from './laws.js?v=617055b587';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=617055b587';
 import * as moleg from './moleg.js?v=617055b587';
 import * as rules from './rules.js?v=617055b587';
 import * as precq from './precq.js?v=617055b587';
-import * as kciq from './kciq.js?v=8f057adf96';
-import * as pfind from './pfind.js?v=8f057adf96';
+import * as kciq from './kciq.js?v=abc14d2f67';
+import * as pfind from './pfind.js?v=abc14d2f67';
 import * as ccnews from './ccnews.js?v=617055b587';
 import * as verify from './verify.js?v=617055b587';
 import * as write from './write.js?v=617055b587';
@@ -121,6 +121,7 @@ async function signOutHere() {
   clearTimeout(notebookTimer);notebookState=null;
   await api.logout();
   for (const s of ['files', 'thumbs', 'texts', 'marks', 'kv']) await store.clear(s).catch(() => {});
+  store.wipeLocal();
   location.reload();
 }
 
@@ -3407,7 +3408,7 @@ async function kciNewSec(sec, live) {
   const synced=kciHiddenReady().catch(()=>{});
   let topics = null;
   // LOCAL-KCI-BEGIN
-  topics = ROOM === '1502' ? import('./kci-view.js?v=8f057adf96').then(m=>m.topicSettings()).catch(()=>null) : null;
+  topics = ROOM === '1502' ? import('./kci-view.js?v=abc14d2f67').then(m=>m.topicSettings()).catch(()=>null) : null;
   // LOCAL-KCI-END
   const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local, kciExtraReady()]);
   const alive = () => live() && sec.isConnected;

@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=dc59c9b759';
 import * as api from './api.js?v=dc59c9b759';
-import * as store from './store.js?v=18c448545a';
+import * as store from './store.js?v=23fd05b92c';
 import * as pdfkit from './pdfkit.js?v=dc59c9b759';
 import * as A from './analyze.js?v=dc59c9b759';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=18c448545a';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=23fd05b92c';
 import * as naming from './naming.js?v=dc59c9b759';
 import * as cases from './cases.js?v=dc59c9b759';
 import * as laws from './laws.js?v=dc59c9b759';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=18c448545a';
-import * as pfind from './pfind.js?v=18c448545a';
+import * as kciq from './kciq.js?v=23fd05b92c';
+import * as pfind from './pfind.js?v=23fd05b92c';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
 import * as write from './write.js?v=dc59c9b759';
@@ -121,6 +121,7 @@ async function signOutHere() {
   clearTimeout(notebookTimer);notebookState=null;
   await api.logout();
   for (const s of ['files', 'thumbs', 'texts', 'marks', 'kv']) await store.clear(s).catch(() => {});
+  store.wipeLocal();
   location.reload();
 }
 

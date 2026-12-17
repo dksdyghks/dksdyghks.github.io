@@ -121,6 +121,7 @@ async function signOutHere() {
   clearTimeout(notebookTimer);notebookState=null;
   await api.logout();
   for (const s of ['files', 'thumbs', 'texts', 'marks', 'kv']) await store.clear(s).catch(() => {});
+  store.wipeLocal();
   location.reload();
 }
 

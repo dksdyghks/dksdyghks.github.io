@@ -66,6 +66,24 @@ export function unsentOf(markRows, ops) {
 }
 export async function unsent() { return unsentOf(await entries('marks'), await get('kv', 'pendingOps')); }
 
+// Signing out also forgets what the app kept outside the database (localStorage, sessionStorage): the filter and tab last
+// used, column layouts of papers read, a draft. 'shelf:api' (a developer's server address) is not the reader's data: kept.
+// (608호's storage shows only its own keys, without the room's prefix, so this never touches another room's.)
+export function localKeys(st) {
+  const out = [];
+  try { for (let i = 0; i < st.length; i++) { const k = st.key(i); if (k && /^shelf[:.]/.test(k) && k !== 'shelf:api') out.push(k); } } catch (e) { /* blocked storage */ }
+  return out;
+}
+export function wipeLocal(stores) {
+  let n = 0;
+  for (const get of (stores || [() => localStorage, () => sessionStorage])) {
+    let st; try { st = get(); } catch (e) { continue; }
+    if (!st) continue;
+    for (const k of localKeys(st)) { try { st.removeItem(k); n++; } catch (e) { /* stays */ } }
+  }
+  return n;
+}
+
 export async function has(store, key) {
   return tx(store, 'readonly', (s) => s.count(key)).then((n) => n > 0);
 }
