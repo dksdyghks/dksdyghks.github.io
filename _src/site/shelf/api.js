@@ -38,7 +38,10 @@ export class ApiError extends Error {
     this.code = code; this.status = status;
   }
 }
-export const isOffline = (e) => e && e.code === 'offline';
+// (no answer in time — a server that took the connection and then said nothing — is 'timeout': like 'offline' it means
+// "no answer yet", so whatever was to be sent stays pending and is tried again; isTimeout tells the two apart)
+export const isOffline = (e) => !!e && (e.code === 'offline' || e.code === 'timeout');
+export const isTimeout = (e) => !!e && e.code === 'timeout';
 // whether the server answered the last time it was asked: a call that got no answer while the device is online means the
 // server (not the internet) is down — the app says which (onReach is told each time this changes)
 let reach = true, onReach = () => {};
@@ -47,18 +50,44 @@ export function setReachHandler(fn) { onReach = fn; }
 function reached(ok) { if (ok === reach) return; reach = ok; try { onReach(ok); } catch (e) { /* the app's own */ } }
 
 const OPEN = new Set(['/login', '/room', '/setup']);   // asked before signing in (/room, /setup: a 연구실 whose first visitor sets its PIN)
-async function call(path, { method = 'GET', body, headers = {}, raw = false, signal } = {}) {
+// How long a call waits for the server (ms). A call had no bound at all: a server that accepted the connection and then
+// went quiet left the sync loop, a sign-in or a sign-out waiting for ever. The bound covers the wait for the answer's
+// headers and, for an answer read here (JSON, raw 'text'), its body; an answer handed on to be read by the caller (raw:
+// true or 'stream' — a file coming down, 모두 저장, the texts bundle) is bounded to its headers only, and a Blob going
+// up (no progress to watch) is not bounded unless the caller says so. LONG is above the server's own longest wait on an
+// outside source (58 s: KCI, 법령). Per call: { timeout: ms } — 0 for none.
+export const TIMEOUT = { LONG: 65000, QUICK: 20000 };
+async function call(path, { method = 'GET', body, headers = {}, raw = false, signal, timeout } = {}) {
   if (!base()) throw new ApiError('no_server', 0);
   const sent = token;
   if (!sent && !OPEN.has(path)) throw new ApiError('auth', 401);   // not signed in: nothing to ask the server yet
+  const ms = timeout === undefined ? (body instanceof Blob ? 0 : TIMEOUT.LONG) : Math.max(0, Number(timeout) || 0);
+  // one signal for the request: the caller's own (stopped by the caller: AbortError, as before) or the bound (timeout)
+  const ctl = new AbortController();
+  let late = false, timer = null;
+  const stop = () => ctl.abort();
+  if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener('abort', stop, { once: true }); }
+  if (ms > 0) timer = setTimeout(() => { late = true; ctl.abort(); }, ms);
+  const settle = () => { if (timer) { clearTimeout(timer); timer = null; } };   // (the caller's signal still stops a body being read)
+  const tooLate = () => new ApiError('timeout', 0, { timeout: true, ms });
+  try {
+    return await answer();
+  } catch (e) {
+    if (late && e && (e.name === 'AbortError' || e.code === 'offline')) throw tooLate();
+    throw e;
+  } finally {
+    settle();
+  }
+  async function answer() {
   let r;
   try {
     r = await fetch(base() + '/api' + path, {
-      method, signal, cache: 'no-store',
+      method, signal: ctl.signal, cache: 'no-store',
       headers: { ...authHeader(), ...(body !== undefined && !(body instanceof Blob) ? { 'content-type': 'application/json' } : {}), ...headers },
       body: body === undefined ? undefined : (body instanceof Blob ? body : JSON.stringify(body)),
     });
   } catch (e) {
+    if (late) throw tooLate();   // (not "server down": the next call may well be answered)
     if (e && e.name === 'AbortError') throw e;
     if (navigator.onLine !== false) reached(false);
     throw new ApiError('offline', 0);
@@ -72,36 +101,40 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
   // raw 'stream': the answer itself, to be read as it comes, a refusal kept in the server's words too (다듬기)
   if (raw) {
     if (!r.ok) { const d = raw === 'text' || raw === 'stream' ? await r.json().catch(() => null) : null; throw new ApiError((d && d.error) || 'http_' + r.status, r.status, d || {}); }
-    return raw === 'text' ? r.text() : r;
+    if (raw === 'text') return await r.text();   // (read within the bound)
+    settle();   // the caller reads the body: no bound on a long file, only the caller's own signal
+    return r;
   }
   let data = null;
-  try { data = await r.json(); } catch (e) { /* not JSON */ }
+  try { data = await r.json(); } catch (e) { if (late) throw tooLate(); /* not JSON */ }
   if (!r.ok) throw new ApiError((data && data.error) || 'http_' + r.status, r.status, data || {});
   return data;
+  }
 }
 
 export async function login(pin, device, lock = false) {
-  const d = await call('/login', { method: 'POST', body: { pin, device, ...(lock ? { lock: true } : {}) } });
+  const d = await call('/login', { method: 'POST', body: { pin, device, ...(lock ? { lock: true } : {}) }, timeout: TIMEOUT.QUICK });
   token = d.token;
   await store.put('kv', 'token', token);
   await store.put('kv', 'device', d.device);
   return d;
 }
 // a 연구실 whose first visitor sets its PIN: whether it is set yet, and setting it (only while none is: the server's word)
-export const roomStatus = () => call('/room');
+export const roomStatus = () => call('/room', { timeout: TIMEOUT.QUICK });
 export async function setupPin(pin, device, lock = false) {
-  const d = await call('/setup', { method: 'POST', body: { pin, device, ...(lock ? { lock: true } : {}) } });
+  const d = await call('/setup', { method: 'POST', body: { pin, device, ...(lock ? { lock: true } : {}) }, timeout: TIMEOUT.QUICK });
   token = d.token;
   await store.put('kv', 'token', token);
   await store.put('kv', 'device', d.device);
   return d;
 }
 export async function logout() {
-  try { await call('/logout', { method: 'POST' }); } catch (e) { /* signed out locally anyway */ }
+  // (a server that does not answer must not hold up the sign-out here, and what it wipes: eight seconds, then locally)
+  try { await call('/logout', { method: 'POST', timeout: 8000 }); } catch (e) { /* signed out locally anyway */ }
   token = null; await store.del('kv', 'token');
 }
-export const me = () => call('/me');
-export const unlock = (pin, lock = true, signal) => call('/unlock', { method: 'POST', body: { pin, lock }, signal });
+export const me = () => call('/me', { timeout: TIMEOUT.QUICK });
+export const unlock = (pin, lock = true, signal) => call('/unlock', { method: 'POST', body: { pin, lock }, signal, timeout: TIMEOUT.QUICK });
 export const lockOn = () => call('/lock', { method: 'POST' });
 export const devices = () => call('/devices').then((d) => d.devices);
 export const dropDevice = (id) => call('/devices/' + id, { method: 'DELETE' });
@@ -189,7 +222,8 @@ export const kciOai = (params) => call('/kci/oai?' + new URLSearchParams(params)
 // a paper's openly-posted PDF, found and fetched by the server: { blob, host }, or (asked with probe: true) { host } when
 // one is there — null when none is open
 export async function paperPdf(body) {
-  const r = await call('/paper/pdf', { method: 'POST', body, raw: true });
+  // (the server tries up to three indexes and six hosts in turn before its first word: well over a minute at worst)
+  const r = await call('/paper/pdf', { method: 'POST', body, raw: true, timeout: 150000 });
   const ct = r.headers.get('content-type') || '';
   if (ct.includes('pdf')) return { blob: await r.blob(), host: r.headers.get('x-pdf-source') || '' };   // (a server from before the probe sends it whole)
   const d = await r.json().catch(() => null);
@@ -208,7 +242,7 @@ export const writeAsk = (body, signal) => call('/write', { method: 'POST', body,
 // the latest answer as the server kept it (for an app that lost the connection), and 멈추기 told to the server
 export const writeLast = (id) => call('/write/last?id=' + encodeURIComponent(id));
 export const writeStop = (id) => call('/write/stop', { method: 'POST', body: { id } });
-export const bills = (law) => call('/bills?' + new URLSearchParams({ law }));   // 국회 계류 법안 of a law (the server reads more on each call)
+export const bills = (law) => call('/bills?' + new URLSearchParams({ law }), { timeout: 120000 });   // 국회 계류 법안 of a law (the server reads more on each call)
 export const bill = (no, id) => call('/bills/one?' + new URLSearchParams({ no, id }));   // one bill: 제안이유 및 주요내용, 회의록
 // (v: 2 on each paper's add and update: this app writes a name or a line only where two witnesses bear it out, and the server
 // keeps a file it has added or read from an older app's guesses — worker.js apply, f.v2)
@@ -224,7 +258,7 @@ export const marksTags = () => call('/marks').then((d) => (d && d.tags) || {}); 
 export const marksHistory = (id) => call('/marks/' + id + '/history').then((d) => (d && d.list) || []);
 export const restoreMarks = (id, ts) => call('/marks/' + id + '/restore', { method: 'POST', body: { ts } });
 export const getState = () => call('/state');
-export const sync = (q) => call('/sync?' + new URLSearchParams(q));
+export const sync = (q) => call('/sync?' + new URLSearchParams(q), { timeout: TIMEOUT.QUICK });   // (asked every few seconds: a silent server must not stall the loop)
 export const putState = (files) => call('/state', { method: 'PUT', body: { files } });
 export const getPrefs = () => call('/prefs');
 export const putPrefs = (hidden) => call('/prefs', { method: 'PUT', body: { hidden } });
