@@ -1139,7 +1139,7 @@ svg.ar{ width: 16px; height: 16px; stroke-width: 2; }
 .la{ position: relative; display: block; margin: 10px 10px 0; border-radius: 96px var(--r1) var(--r1) var(--r1); overflow: hidden; background: var(--t); }
 .feat.ph .la{ aspect-ratio: 4 / 3; }
 .feat .pic{ position: absolute; inset: 0; display: block; aspect-ratio: auto; border-radius: 0; background: none; transform: none; }
-.feat .pic img{ transition: opacity .6s ease, transform .8s var(--out); }
+.feat .pic img:not(.here){ transition: opacity .6s ease, transform .8s var(--out); }
 .lq{ display: block; padding: 34px 24px 26px 30px; font: 600 20px/1.62 var(--serif); letter-spacing: -.015em; color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; }
 .lq::before{ content: "“"; display: block; height: 30px; font: 900 64px/.7 var(--disp), Georgia, serif; color: var(--c); }
 .feat.qt .la{ border-radius: 64px var(--r1) var(--r1) var(--r1); }
@@ -1187,7 +1187,7 @@ svg.ar{ width: 16px; height: 16px; stroke-width: 2; }
 .idx .ct{ display: block; font: 600 18px/1.42 var(--serif); letter-spacing: -.02em; color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; transition: transform .35s var(--out); }
 .idx .ex{ margin-top: 4px; font-size: 14px; line-height: 1.6; color: var(--ink-2); -webkit-line-clamp: 2; }
 .idx .pic{ grid-column: 3; grid-row: 1 / span 2; align-self: center; width: 84px; height: 84px; aspect-ratio: auto; border-radius: 30px var(--r1) var(--r1) var(--r1); background: var(--t); transform: none; }
-.idx .pic img{ transition: opacity .6s ease, transform .6s var(--out); }
+.idx .pic img:not(.here){ transition: opacity .6s ease, transform .6s var(--out); }
 .idx .go{ display: none; }
 .idx mark, .feat mark, .rh-t mark{ background: linear-gradient(transparent 52%, #F6DDA8 52%, #F6DDA8 94%, transparent 94%); color: inherit; }
 .idx > .card > a:focus-visible{ outline-offset: -3px; border-radius: var(--r1); }
