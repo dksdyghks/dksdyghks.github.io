@@ -1,0 +1,164 @@
+// 참고문헌·각주: reading the app's own citation lines back, footnote forms, the 참고문헌 list, RIS and BibTeX round trips
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { test } from 'node:test';
+const dirs = ['site/shelf', '../1502', '../0608'].filter((d) => fs.existsSync(new URL(d + '/refs.js', import.meta.url)));
+for (const dir of dirs) {
+  const R = await import(new URL(dir + '/refs.js', import.meta.url));
+  const X = await import(new URL(dir + '/refexport.js', import.meta.url));
+  const LINES = {
+    article: '김서연·박민재, "허위사실공표죄에서 ‘사실’과 ‘의견’의 구별", 『헌법학연구』 제31권 제2호, 한국헌법학회, 2025, 133-160면.',
+    jip: '이공법, "행정조사의 한계 - 영장주의를 중심으로 -", 『공법연구』 제50집 제3호, 한국공법학회, 2022, 153-187면.',
+    issueOnly: '최행정, "처분사유의 추가·변경", 『행정법연구』 제68호, 행정법이론실무학회, 2022, 1-30면.',
+    noIssue: '정미상, "권호를 모르는 글", 『법학논총』, 어느대학교 법학연구소, 2019.',
+    book: '성낙인, 『헌법학』, 제24판, 법문사, 2024.',
+    thesis: '한박사, "선거범죄 조사권의 헌법적 한계", 서울대학교 박사학위논문, 2020.',
+    court: '대법원 2022. 3. 17. 선고 2021도4472 전원합의체 판결',
+    order: '대법원 2006. 3. 16.자 2005마1078 결정',
+    lower: '서울고등법원 2019. 5. 30. 선고 2018노3606 판결',
+    cc: '헌재 2021. 2. 25. 2018헌바223등, 판례집 33-1, 123',
+    ccBare: '헌재 2004. 10. 21. 2004헌마554',
+    law: '공직선거법 제250조 제1항 (판본 시행일 2026. 1. 1.)',
+    oldLaw: '구 공직선거법(2015. 12. 24. 법률 제13617호로 개정되기 전의 것) 제250조 제1항',
+    bill: '「공직선거법 일부개정법률안」(김영배 의원 대표발의, 의안번호 2222931, 2026. 11. 18.)',
+  };
+  const rec = Object.fromEntries(Object.entries(LINES).map(([k, v]) => [k, R.parse(v)]));
+
+  test(dir + ' reads the app\'s citation lines back into their parts', () => {
+    assert.deepEqual([rec.article.type, rec.article.authors, rec.article.journal, rec.article.volume, rec.article.issue, rec.article.publisher, rec.article.year, rec.article.pages],
+      ['article', ['김서연', '박민재'], '헌법학연구', '31', '2', '한국헌법학회', '2025', { first: 133, last: 160 }]);
+    assert.equal(rec.article.title, '허위사실공표죄에서 ‘사실’과 ‘의견’의 구별');
+    assert.deepEqual([rec.jip.volume, rec.jip.volWord, rec.jip.issue], ['50', '집', '3']);
+    assert.equal(rec.jip.title, '행정조사의 한계 - 영장주의를 중심으로 -');
+    assert.deepEqual([rec.issueOnly.volume, rec.issueOnly.issue], [undefined, '68']);
+    assert.deepEqual([rec.noIssue.type, rec.noIssue.journal, rec.noIssue.year], ['article', '법학논총', '2019']);
+    assert.deepEqual([rec.book.type, rec.book.title, rec.book.edition, rec.book.publisher, rec.book.year], ['book', '헌법학', '제24판', '법문사', '2024']);
+    assert.deepEqual([rec.thesis.type, rec.thesis.school, rec.thesis.degree], ['thesis', '서울대학교', '박사']);
+    assert.deepEqual([rec.court.type, rec.court.court, rec.court.date, rec.court.no, rec.court.enbanc, rec.court.kindWord], ['case', '대법원', '2022. 3. 17.', '2021도4472', true, '판결']);
+    assert.deepEqual([rec.order.kindWord, rec.order.by, rec.order.no], ['결정', '자', '2005마1078']);
+    assert.equal(rec.lower.court, '서울고등법원');
+    assert.deepEqual([rec.cc.type, rec.cc.date, rec.cc.no, rec.cc.joined, rec.cc.reporter], ['ccase', '2021. 2. 25.', '2018헌바223', true, '판례집 33-1, 123']);
+    assert.deepEqual([rec.ccBare.no, rec.ccBare.joined, rec.ccBare.reporter], ['2004헌마554', false, '']);
+    assert.deepEqual([rec.law.type, rec.law.law, rec.law.article, rec.law.old], ['statute', '공직선거법', '제250조 제1항', false]);
+    assert.deepEqual([rec.oldLaw.old, rec.oldLaw.oldNote, rec.oldLaw.article], [true, '2015. 12. 24. 법률 제13617호로 개정되기 전의 것', '제250조 제1항']);
+    assert.deepEqual([rec.bill.type, rec.bill.title, rec.bill.no, rec.bill.date, rec.bill.by], ['bill', '공직선거법 일부개정법률안', '2222931', '2026. 11. 18.', '김영배 의원 대표발의']);
+  });
+  test(dir + ' a line it cannot read stays whole, never half-read', () => {
+    for (const line of ['어느 PDF의 제목, 출처 미상, 12쪽', '관습헌법', '2021도4472', '']) {
+      const r = R.parse(line);
+      assert.equal(r.type, 'misc');
+      assert.equal(R.full(r), line);
+    }
+    // a thesis the older lines wrote in book brackets is still a thesis, and is written the usual way
+    const old = R.parse('한박사, 『선거범죄 조사권의 헌법적 한계』, 서울대학교 박사학위논문, 2020.');
+    assert.equal(old.type, 'thesis');
+    assert.equal(R.full(old), LINES.thesis);
+  });
+  test(dir + ' writes each back as it was (the law card\'s own note aside)', () => {
+    for (const k of ['article', 'jip', 'issueOnly', 'noIssue', 'book', 'thesis', 'court', 'order', 'lower', 'cc', 'ccBare', 'oldLaw', 'bill']) assert.equal(R.full(rec[k]), LINES[k], k);
+    assert.equal(R.full(rec.law), '공직선거법 제250조 제1항');
+  });
+  test(dir + ' a pinpoint replaces the span in a footnote; the list keeps the span', () => {
+    assert.equal(R.full(rec.article, { pin: '137' }), '김서연·박민재, "허위사실공표죄에서 ‘사실’과 ‘의견’의 구별", 『헌법학연구』 제31권 제2호, 한국헌법학회, 2025, 137면.');
+    assert.match(R.full(rec.article, { pin: '137-138', list: true }), /133-160면\.$/);
+    assert.equal(R.full(rec.book, { pin: '120' }), '성낙인, 『헌법학』, 제24판, 법문사, 2024, 120면.');
+    assert.equal(R.full(rec.cc, { pin: '130' }), '헌재 2021. 2. 25. 2018헌바223등, 판례집 33-1, 123, 130');
+    assert.equal(R.full(rec.article, { pin: '137', style: { journal: '「」', page: '쪽' } }), '김서연·박민재, "허위사실공표죄에서 ‘사실’과 ‘의견’의 구별", 「헌법학연구」 제31권 제2호, 한국헌법학회, 2025, 137쪽.');
+    assert.match(R.full(rec.article, { style: { journal: 'none', page: 'none' } }), /", 헌법학연구 제31권 제2호, 한국헌법학회, 2025, 133-160\.$/);
+  });
+  test(dir + ' double quotation marks inside a quoted title become single ones', () => {
+    const r = R.parse('김갑, ""공표"의 의미", 『법조』 제73권 제2호, 법조협회, 2024, 1-20면.');
+    assert.equal(R.full({ ...rec.article, title: '"공표"의 의미' }).includes('"‘공표’의 의미"'), true);
+    assert.equal(R.innerQuotes("''관습헌법''의 효력"), '‘관습헌법’의 효력');
+    assert.ok(r);
+  });
+  test(dir + ' later footnotes: 위의 글, 앞의 글(주 N), 앞의 책, and the year when one author has two works', () => {
+    const other = R.parse('김서연·박민재, "후보자 토론회 발언과 공표", 『공법연구』 제49집 제1호, 한국공법학회, 2020, 1-25면.');
+    const notes = R.footnotes([
+      { rec: rec.article, pin: '137' }, { rec: rec.article, pin: '140' }, { rec: rec.book, pin: '120' }, { rec: rec.article, pin: '141-142' },
+      { rec: rec.court }, { rec: rec.court }, { rec: rec.cc, pin: '130' }, { rec: rec.book }, { rec: rec.court, pin: '' }, { rec: rec.cc, pin: '131' }, { rec: rec.oldLaw }, { rec: rec.oldLaw },
+    ]);
+    assert.equal(notes[0], R.full(rec.article, { pin: '137' }));
+    assert.equal(notes[1], '위의 글, 140면.');
+    assert.equal(notes[3], '김서연·박민재, 앞의 글(주 1), 141-142면.');
+    assert.equal(notes[4], LINES.court);
+    assert.equal(notes[5], '위 2021도4472 전원합의체 판결');
+    assert.equal(notes[7], '성낙인, 앞의 책(주 3).');
+    assert.equal(notes[8], '대법원 2021도4472 전원합의체 판결');
+    assert.equal(notes[9], '헌재 2018헌바223등, 판례집 33-1, 123, 131');
+    assert.equal(notes[10], LINES.oldLaw); assert.equal(notes[11], LINES.oldLaw);   // (a statute is written again as it is)
+    const two = R.footnotes([{ rec: rec.article }, { rec: other }, { rec: rec.article, pin: '150' }, { rec: other, pin: '3' }]);
+    assert.equal(two[2], '김서연·박민재, 앞의 글(2025)(주 1), 150면.');
+    assert.equal(two[3], '김서연·박민재, 앞의 글(2020)(주 2), 3면.');
+    assert.equal(R.footnotes([{ rec: rec.article }, { rec: rec.article }], { start: 5 })[1], '위의 글.');
+    const west = R.parse('John Hart Ely, 『Democracy and Distrust』, Harvard University Press, 1980.');
+    assert.equal(R.short(west, { note: 2, pin: '73' }), 'Ely, 앞의 책(주 2), 73면.');
+  });
+  test(dir + ' 참고문헌: each once; books, then papers; 가나다 then alphabet; judgments only when asked', () => {
+    const west = R.parse('John Hart Ely, 『Democracy and Distrust』, Harvard University Press, 1980.');
+    const kang = R.parse('강헌법, 『헌법강의』, 박영사, 2023.');
+    const all = [rec.article, rec.court, rec.book, west, rec.jip, rec.article, kang, rec.cc, rec.thesis, rec.oldLaw];
+    const b = R.bibliography(all);
+    assert.deepEqual(b.map((g) => g.name), ['단행본', '논문']);
+    assert.deepEqual(b[0].items.map((x) => (x.rec.authors || [])[0]), ['강헌법', '성낙인', 'John Hart Ely']);
+    assert.deepEqual(b[1].items.map((x) => x.rec.authors[0]), ['김서연', '이공법', '한박사']);
+    assert.match(b[1].items[0].text, /133-160면\.$/);
+    const c = R.bibliography(all, { cases: true });
+    assert.deepEqual(c.map((g) => g.name), ['단행본', '논문', '판례', '법령']);
+    assert.deepEqual(c[2].items.map((x) => x.rec.type), ['ccase', 'case']);
+    assert.match(R.bibliographyText(all), /^\[단행본\]\n강헌법, 『헌법강의』/);
+  });
+  test(dir + ' 구법 인용: the amendment that replaced the text meant', () => {
+    assert.equal(R.oldLawCite('공직선거법', '제250조 제1항', { d: '2015-12-24', no: '13617', type: '법률', kind: '일부개정' }), LINES.oldLaw);
+    assert.equal(R.oldLawCite('식품위생법', '제58조', { d: '20090206', no: '09432', kind: '전부개정' }), '구 식품위생법(2009. 2. 6. 법률 제9432호로 전부 개정되기 전의 것) 제58조');
+    assert.equal(R.oldLawCite('공직선거법 시행령', '제2조', { d: '2020-01-01', no: '30000', type: '대통령령' }), '구 공직선거법 시행령(2020. 1. 1. 대통령령 제30000호로 개정되기 전의 것) 제2조');
+    assert.equal(R.oldLawCite('공직선거법', '제250조', { d: '2015-12-24' }), '구 공직선거법(2015. 12. 24. 개정되기 전의 것) 제250조');
+    assert.equal(R.oldLawCite('공직선거법', '제250조', null), '공직선거법 제250조');
+  });
+  test(dir + ' a catalogue record gives the same line the catalogue\'s own formatter writes', () => {
+    const p = { authors: ['김서연', '박민재'], title: '허위사실공표죄에서 ‘사실’과 ‘의견’의 구별', journal: '헌법학연구', publisher: '한국헌법학회', year: '2025', kind: 'ARTICLE', doi: '10.1234/abc' };
+    assert.equal(R.full(R.fromPaper(p, { volume: '31', issue: '2', pages: '133-160' })), LINES.article);
+    assert.equal(R.full(R.fromPaper({ ...p, kind: 'BOOK', title: '헌법학', authors: ['성낙인'], publisher: '법문사', year: '2024' })), '성낙인, 『헌법학』, 법문사, 2024.');
+  });
+
+  const strip = (r) => { const o = {}; for (const [k, v] of Object.entries(r)) if (k !== 'raw' && k !== 'appNote' && v !== '' && v != null && !(Array.isArray(v) && !v.length) && v !== false) o[k] = v; return o; };
+  const sample = Object.values(rec).filter((r) => r.type !== 'misc');
+  test(dir + ' RIS: every record comes back as it went out', () => {
+    const text = X.ris(sample);
+    assert.equal(text.charCodeAt(0), 0xfeff);
+    assert.equal((text.match(/^\ufeff?TY  - /gm) || []).length, sample.length);
+    assert.equal((text.match(/^ER  - $/gm) || []).length, sample.length);
+    assert.ok(text.split('\r\n').every((l) => l === '' || l === '\ufeffTY  - JOUR' || /^[A-Z][A-Z0-9]  - /.test(l)), 'every line is a tag line');
+    const back = X.risParse(text);
+    assert.deepEqual(back.map(strip), sample.map(strip));
+    assert.deepEqual(back.map((r) => R.full(r)), sample.map((r) => R.full(r)));
+    assert.match(text, /^TY  - CASE\r\n(?:.*\r\n)*?N1  - 대법원 2022\. 3\. 17\. 선고 2021도4472 전원합의체 판결\r\n/m);
+  });
+  test(dir + ' RIS from another tool is read (T1, A1, JF, a folded line, no BOM, LF)', () => {
+    const got = X.risParse('TY  - JOUR\nA1  - 홍길동\nT1  - 긴 제목의\n   둘째 줄\nJF  - 법조\nVL  - 73\nIS  - 2\nSP  - 122\nEP  - 147\nPY  - 2024/04/28/\nER  - \n');
+    assert.equal(R.full(got[0]), '홍길동, "긴 제목의 둘째 줄", 『법조』 제73권 제2호, 2024, 122-147면.');
+  });
+  test(dir + ' BibTeX: ASCII keys, escaped marks, and every record back as it went out', () => {
+    const odd = { type: 'article', authors: ['Doe, John', '김갑'], more: '', title: '50% of {law} & $order_#1 ~x^y \\z', journal: 'A_B', volume: '1', issue: '2', year: '2020', pages: { first: 1, last: 9 }, raw: '' };
+    const list = [...sample, odd, { ...rec.article, title: '같은 해의 다른 글' }];
+    const text = X.bibtex(list);
+    const keys = [...text.matchAll(/^@\w+\{([^,]+),/gm)].map((m) => m[1]);
+    assert.equal(keys.length, list.length);
+    assert.equal(new Set(keys).size, keys.length, 'keys are unique');
+    assert.ok(keys.every((k) => /^[a-z0-9]+$/.test(k)), 'keys are ASCII: ' + keys.join(' '));
+    assert.equal(keys[0], 'gimseoyeon2025');
+    assert.equal(keys[keys.length - 1], 'gimseoyeon2025a');
+    assert.match(text, /author = \{\{김서연\} and \{박민재\}\}/);
+    assert.match(text, /title = \{50\\% of \\\{law\\\} \\& \\\$order\\_\\#1 \\textasciitilde\{\}x\\textasciicircum\{\}y \\textbackslash\{\}z\}/);
+    let depth = 0; for (const ch of text.replace(/\\[{}]/g, '')) { if (ch === '{') depth++; if (ch === '}') depth--; assert.ok(depth >= 0); } assert.equal(depth, 0, 'braces balance');
+    const back = X.bibtexParse(text);
+    assert.deepEqual(back.map(strip), list.map(strip));
+    assert.equal(X.romanize('한국헌법학회'), 'hangukheonbeophakhoe');
+  });
+  test(dir + ' BibTeX from another tool is read ("…" values, bare numbers, name lists)', () => {
+    const got = X.bibtexParse('@Article{x1,\n author = "Hong, Gildong and Kim, Cheolsu",\n title = "A {B}ig Title",\n journal = {Law J.}, volume = 7, number = 1, pages = {10--20}, year = 2019 }\n@book{b, author={성낙인}, title={헌법학}, publisher={법문사}, year={2024}}');
+    assert.deepEqual(got[0].authors, ['Hong, Gildong', 'Kim, Cheolsu']);
+    assert.deepEqual([got[0].volume, got[0].issue, got[0].year, got[0].pages], ['7', '1', '2019', { first: 10, last: 20 }]);
+    assert.equal(R.full(got[1]), '성낙인, 『헌법학』, 법문사, 2024.');
+  });
+}

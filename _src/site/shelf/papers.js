@@ -233,12 +233,15 @@ export function citeOf(p, so) {
   const who = p.authors.length > 3 ? p.authors[0] + ' 외' : p.authors.join('·');
   let t = tidyTitle(p.title);
   if (/\s[-―—–]\s/.test(t) && !/\s[-―—–]$/.test(t)) t += ' -';
-  if (p.kind === 'THESIS') return { text: `${who}, 『${p.title}』, ${[p.school || p.publisher, p.degree ? p.degree + '학위논문' : '학위논문'].filter(Boolean).join(' ')}, ${p.year}.`, partial: false };
-  if (p.kind === 'BOOK') return { text: `${who}, 『${p.title}』, ${p.publisher}, ${p.year}.`, partial: false };
+  // (a title set inside "…" keeps no double quotation marks of its own: "‘공표’의 의미", never ""공표"의 의미")
+  const q = t.replace(/[“"]([^“”"]*)[”"]/g, '‘$1’');
+  // (an author, a publisher or a year not known leaves no empty ', ,' or ', .' behind)
+  const line = (parts) => parts.filter(Boolean).join(', ') + '.';
+  // (a thesis is cited as a paper is — its title in quotation marks; 『 』 is a book's)
+  if (p.kind === 'THESIS') return { text: line([who, `"${q}"`, [p.school || p.publisher, p.degree ? p.degree + '학위논문' : '학위논문'].filter(Boolean).join(' '), p.year]), partial: false };
+  if (p.kind === 'BOOK') return { text: line([who, `『${t}』`, p.publisher, p.year]), partial: false };
   const iss = so ? issueText({ journal: p.journal, v: so.volume, i: so.issue }) : '';
-  const pages = so && so.pages ? `, ${so.pages}면` : '';
-  // (a publisher or year not known leaves no empty ', ,' behind)
-  return { text: `${who}, "${t}", 『${p.journal}』${iss ? ' ' + iss : ''}${p.publisher ? ', ' + p.publisher : ''}${p.year ? ', ' + p.year : ''}${pages}.`, partial: !iss };
+  return { text: line([who, `"${q}"`, p.journal ? `『${p.journal}』${iss ? ' ' + iss : ''}` : '', p.publisher, p.year, so && so.pages ? `${so.pages}면` : '']), partial: !iss };
 }
 export const cite = (p, so) => citeOf(p, so).text;
 // the volume and issue for a paper's sheet, as its citation writes them ('제50집 제3호'), and its pages in the same unit ('153-187면')
