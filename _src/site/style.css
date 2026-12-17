@@ -130,16 +130,11 @@ button { font: inherit; color: inherit; }
 .shape .no { position: absolute; left: 7%; top: 6.4%; font: 600 12px/1 var(--fd); letter-spacing: .08em; color: var(--ink); }
 .shape .pt { position: absolute; right: 7%; top: 6.4%; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
 /* the portrait: an arch with a fine paper frame, standing in front of the card */
-.arch { left: 22%; width: 56%; bottom: 0; padding: 0; border: 0; margin: 0; border-radius: 999px 999px 14px 14px; overflow: hidden; background: #0E0D0C; cursor: pointer; -webkit-appearance: none; appearance: none;
-  box-shadow: 0 0 0 5px var(--paper), 0 0 0 6px rgba(19, 18, 16, .28), 10px 30px 44px -12px rgba(0, 0, 0, .7); transition: transform .5s var(--ease), box-shadow .5s var(--ease); }
+.arch { left: 22%; width: 56%; bottom: 0; border-radius: 999px 999px 14px 14px; overflow: hidden; background: #0E0D0C;
+  box-shadow: 0 0 0 5px var(--paper), 0 0 0 6px rgba(19, 18, 16, .28), 10px 30px 44px -12px rgba(0, 0, 0, .7); }
 .arch::before { content: ""; display: block; padding-bottom: 130%; }
 .arch img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; -webkit-user-drag: none; user-select: none; }
-.arch img.alt-ph { opacity: 0; transform: scale(1.04); transition: opacity .6s ease, transform .9s var(--ease); }
-.arch[aria-pressed=true] img.alt-ph { opacity: 1; transform: none; }
 .arch::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .5); pointer-events: none; }
-.arch:focus-visible { outline: 2.5px solid var(--gold); outline-offset: 9px; border-radius: 999px 999px 14px 14px; }
-.arch:active { transform: translateY(2px) scale(.985); }
-@media (hover: hover) { .arch:hover { transform: translateY(-4px); box-shadow: 0 0 0 5px var(--paper), 0 0 0 6px rgba(19, 18, 16, .28), 14px 40px 54px -14px rgba(0, 0, 0, .75); } .arch:hover:active { transform: translateY(1px) scale(.985); } }
 
 /* ---------- the sheets ---------- */
 .main { position: relative; z-index: 2; max-width: 1536px; margin: -30px auto 0; padding: 0 var(--pad); }

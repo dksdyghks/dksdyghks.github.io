@@ -1,4 +1,4 @@
-"""Cut the homepage's two portraits (the suit: shown first; the winter one: shown on a tap) for every screen.
+"""Cut the homepage's portrait (the suit; the only photograph on the page since 12.17) for every screen.
 
     python3 _src/site/make_photo.py [OUT]      OUT: the site's folder (default: this repository)
 
@@ -13,10 +13,9 @@ from PIL import Image, ImageFilter
 
 HERE = Path(__file__).resolve().parent
 SITE = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else HERE.parents[1]
-SOURCES = {'suit': HERE / 'photo-src.jpg', 'winter': HERE / 'photo-winter-src.jpg'}
-# (the suit is a dark studio picture: a high setting keeps its soft shadows free of bands and costs little; the snow is all
-# fine detail and takes a lower one)
-QUALITY = {'suit': (92, 90), 'winter': (80, 80)}
+SOURCES = {'suit': HERE / 'photo-src.jpg'}
+# (the suit is a dark studio picture: a high setting keeps its soft shadows free of bands and costs little)
+QUALITY = {'suit': (92, 90)}
 WIDTHS = [320, 480, 640, 800, 960]
 
 

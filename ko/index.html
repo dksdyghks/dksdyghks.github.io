@@ -154,16 +154,11 @@ clip-path: inset(0 0 round 99px); transition: clip-path .6s var(--ease); }
 .shape .sea::after { content: ""; position: absolute; left: 0; right: 0; top: 22%; height: 26%; background: #4E61B6; }
 .shape .no { position: absolute; left: 7%; top: 6.4%; font: 600 12px/1 var(--fd); letter-spacing: .08em; color: var(--ink); }
 .shape .pt { position: absolute; right: 7%; top: 6.4%; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
-.arch { left: 22%; width: 56%; bottom: 0; padding: 0; border: 0; margin: 0; border-radius: 999px 999px 14px 14px; overflow: hidden; background: #0E0D0C; cursor: pointer; -webkit-appearance: none; appearance: none;
-box-shadow: 0 0 0 5px var(--paper), 0 0 0 6px rgba(19, 18, 16, .28), 10px 30px 44px -12px rgba(0, 0, 0, .7); transition: transform .5s var(--ease), box-shadow .5s var(--ease); }
+.arch { left: 22%; width: 56%; bottom: 0; border-radius: 999px 999px 14px 14px; overflow: hidden; background: #0E0D0C;
+box-shadow: 0 0 0 5px var(--paper), 0 0 0 6px rgba(19, 18, 16, .28), 10px 30px 44px -12px rgba(0, 0, 0, .7); }
 .arch::before { content: ""; display: block; padding-bottom: 130%; }
 .arch img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; -webkit-user-drag: none; user-select: none; }
-.arch img.alt-ph { opacity: 0; transform: scale(1.04); transition: opacity .6s ease, transform .9s var(--ease); }
-.arch[aria-pressed=true] img.alt-ph { opacity: 1; transform: none; }
 .arch::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .5); pointer-events: none; }
-.arch:focus-visible { outline: 2.5px solid var(--gold); outline-offset: 9px; border-radius: 999px 999px 14px 14px; }
-.arch:active { transform: translateY(2px) scale(.985); }
-@media (hover: hover) { .arch:hover { transform: translateY(-4px); box-shadow: 0 0 0 5px var(--paper), 0 0 0 6px rgba(19, 18, 16, .28), 14px 40px 54px -14px rgba(0, 0, 0, .75); } .arch:hover:active { transform: translateY(1px) scale(.985); } }
 .main { position: relative; z-index: 2; max-width: 1536px; margin: -30px auto 0; padding: 0 var(--pad); }
 .anchor { display: block; height: 0; scroll-margin-top: 78px; }
 .card { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--g); row-gap: 22px; margin-bottom: clamp(18px, 2.2vw, 30px); padding: clamp(24px, 3.4vw, 48px) clamp(18px, 3.4vw, 48px) clamp(30px, 3.8vw, 56px); color: var(--ink); }
@@ -396,9 +391,9 @@ html { scroll-behavior: auto; }
   <div class="h-r"><div class="stage">
     <div class="pl pl-a" data-p="-.03" data-r="-6"></div>
     <div class="pl shape" data-p="-.06"><span class="sun"></span><span class="sea"></span><span class="no" aria-hidden="true">0128.</span><span class="pt"></span></div>
-    <button class="pl arch photo" type="button" aria-label="설경 사진 보기" aria-pressed="false" data-alt-src="/img/portrait-winter-640.a10cb7e9.jpg" data-alt-srcset="/img/portrait-winter-320.5f301f26.webp 320w, /img/portrait-winter-480.dadc4d7d.webp 480w, /img/portrait-winter-640.0d3c5ba8.webp 640w, /img/portrait-winter-800.f6515fa0.webp 800w">
+    <div class="pl arch photo">
       <picture><source type="image/webp" srcset="/img/portrait-suit-320.d8b637f1.webp 320w, /img/portrait-suit-480.21a9cdf3.webp 480w, /img/portrait-suit-640.3e7a7ec6.webp 640w, /img/portrait-suit-800.46175464.webp 800w, /img/portrait-suit-960.7f9ccd67.webp 960w" sizes="(max-width: 480px) 52vw, (max-width: 900px) 241px, (max-width: 965px) 157px, (max-width: 1517px) 16.3vw, 246px"><img src="/img/portrait-suit-640.0547be79.jpg" sizes="(max-width: 480px) 52vw, (max-width: 900px) 241px, (max-width: 965px) 157px, (max-width: 1517px) 16.3vw, 246px" fetchpriority="high" decoding="async" alt="안요환" width="960" height="1280" draggable="false"></picture>
-    </button>
+    </div>
   </div></div>
   <div class="ri">
     <h2 id="fields">관심 연구 분야</h2>
@@ -428,9 +423,9 @@ html { scroll-behavior: auto; }
   <div class="h-r"><div class="stage">
     <div class="pl pl-a" data-p="-.03" data-r="-6"></div>
     <div class="pl shape" data-p="-.06"><span class="sun"></span><span class="sea"></span><span class="no" aria-hidden="true">0128.</span><span class="pt"></span></div>
-    <button class="pl arch photo" type="button" aria-label="Show winter portrait" aria-pressed="false" data-alt-src="/img/portrait-winter-640.a10cb7e9.jpg" data-alt-srcset="/img/portrait-winter-320.5f301f26.webp 320w, /img/portrait-winter-480.dadc4d7d.webp 480w, /img/portrait-winter-640.0d3c5ba8.webp 640w, /img/portrait-winter-800.f6515fa0.webp 800w">
+    <div class="pl arch photo">
       <picture><source type="image/webp" srcset="/img/portrait-suit-320.d8b637f1.webp 320w, /img/portrait-suit-480.21a9cdf3.webp 480w, /img/portrait-suit-640.3e7a7ec6.webp 640w, /img/portrait-suit-800.46175464.webp 800w, /img/portrait-suit-960.7f9ccd67.webp 960w" sizes="(max-width: 480px) 52vw, (max-width: 900px) 241px, (max-width: 965px) 157px, (max-width: 1517px) 16.3vw, 246px"><img src="/img/portrait-suit-640.0547be79.jpg" sizes="(max-width: 480px) 52vw, (max-width: 900px) 241px, (max-width: 965px) 157px, (max-width: 1517px) 16.3vw, 246px" fetchpriority="high" decoding="async" alt="Yohan Ahn" width="960" height="1280" draggable="false"></picture>
-    </button>
+    </div>
   </div></div>
   <div class="ri">
     <h2 id="en-fields">Research Interests</h2>
@@ -765,44 +760,6 @@ document.addEventListener('pointerout', function (e) {
 var h = host(e.target);
 if (h && !h.contains(e.relatedTarget)) h.classList.remove('mk-on');
 });
-})();
-(function () {
-var btns = all('button.arch'), winter = false, ready = false;
-if (!btns.length) return;
-function label(b, on) {
-var ko = views.ko.contains(b);
-b.setAttribute('aria-pressed', String(on));
-b.setAttribute('aria-label', ko ? (on ? '정장 사진 보기' : '설경 사진 보기') : (on ? 'Show formal portrait' : 'Show winter portrait'));
-}
-function show(on) { winter = on; btns.forEach(function (b) { label(b, on); }); }
-var img = null, waiting = [];
-function load(then) {
-if (ready) { if (then) then(); return; }
-if (then) waiting.push(then);
-if (img) return;
-var b0 = btns[0];
-img = new Image();
-img.alt = ''; img.className = 'alt-ph'; img.draggable = false;
-img.onload = function () {
-if (ready) return; ready = true;
-btns.forEach(function (b, i) { b.appendChild(i ? img.cloneNode() : img); });
-void b0.offsetWidth;
-waiting.forEach(function (f) { f(); }); waiting = [];
-};
-img.onerror = function () { img = null; waiting = []; };
-img.sizes = b0.querySelector('img').sizes;
-img.srcset = b0.getAttribute('data-alt-srcset');
-img.src = b0.getAttribute('data-alt-src');
-}
-btns.forEach(function (b) {
-b.addEventListener('click', function () {
-if (winter) { show(false); return; }
-load(function () { raf(function () { show(true); }); });
-});
-b.addEventListener('pointerdown', function () { load(); }, { passive: true });
-b.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') load(); });
-});
-window.addEventListener('pageshow', function (e) { if (e.persisted) show(false); });
 })();
 all('.mail-foot').forEach(function (a) {
 var t = a.querySelector('.mf-t'); if (!t) return;

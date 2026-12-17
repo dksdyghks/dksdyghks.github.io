@@ -23,7 +23,7 @@ OUT = Path(sys.argv[sys.argv.index('--out') + 1]).resolve()
 if OUT == REPO:
     sys.exit('build into a folder of its own, then copy index.html, ko/index.html and fonts/home/ over')
 
-PHOTO = __import__('json').loads((Path(__file__).parent / 'photo.json').read_text())  # the profile photo's two cuts (make_photo.py)
+PHOTO = __import__('json').loads((Path(__file__).parent / 'photo.json').read_text())  # the profile photo's cuts (make_photo.py)
 EN_MONTH = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()
 
 def ko_ym(y, m, d=None): return f'{y}. {m}. {d}.' if d else f'{y}. {m}.'
@@ -456,7 +456,6 @@ def profile(lang, sid):
     ko = lang == 'ko'
     alt = 'en' if ko else 'ko'
     who = PERSON[lang]
-    label = '설경 사진 보기' if ko else 'Show winter portrait'
     name = e(who['name'])
     lines = [name] if ko else name.split(' ', 1)
     heading = ''.join(f'<span><b>{t}</b></span>' for t in lines)
@@ -470,9 +469,9 @@ def profile(lang, sid):
   <div class="h-r"><div class="stage">
     <div class="pl pl-a" data-p="-.03" data-r="-6"></div>
     <div class="pl shape" data-p="-.06"><span class="sun"></span><span class="sea"></span><span class="no" aria-hidden="true">0128.</span><span class="pt"></span></div>
-    <button class="pl arch photo" type="button" aria-label="{label}" aria-pressed="false" data-alt-src="/img/{PHOTO['winter']['jpg']}" data-alt-srcset="{_srcset('winter')}">
+    <div class="pl arch photo">
       <picture><source type="image/webp" srcset="{_srcset('suit')}" sizes="{PHOTO_SIZES}"><img src="/img/{PHOTO['suit']['jpg']}" sizes="{PHOTO_SIZES}" fetchpriority="high" decoding="async" alt="{name}" width="960" height="1280" draggable="false"></picture>
-    </button>
+    </div>
   </div></div>
   <div class="ri">
     <h2 id="{sid('fields')}">{e(LABELS[lang]['fields'])}</h2>

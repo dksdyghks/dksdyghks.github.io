@@ -363,47 +363,6 @@
     });
   })();
 
-  // ---------- the portrait: a tap shows the winter picture, another the suit again (both pages together) ----------
-  (function () {
-    var btns = all('button.arch'), winter = false, ready = false;
-    if (!btns.length) return;
-    function label(b, on) {
-      var ko = views.ko.contains(b);
-      b.setAttribute('aria-pressed', String(on));
-      b.setAttribute('aria-label', ko ? (on ? '정장 사진 보기' : '설경 사진 보기') : (on ? 'Show formal portrait' : 'Show winter portrait'));
-    }
-    function show(on) { winter = on; btns.forEach(function (b) { label(b, on); }); }
-    var img = null, waiting = [];
-    function load(then) {
-      if (ready) { if (then) then(); return; }
-      if (then) waiting.push(then);
-      if (img) return;
-      var b0 = btns[0];
-      img = new Image();
-      img.alt = ''; img.className = 'alt-ph'; img.draggable = false;
-      img.onload = function () {
-        if (ready) return; ready = true;
-        btns.forEach(function (b, i) { b.appendChild(i ? img.cloneNode() : img); });
-        void b0.offsetWidth;   // (the picture is in place, clear, before it is faded in)
-        waiting.forEach(function (f) { f(); }); waiting = [];
-      };
-      img.onerror = function () { img = null; waiting = []; };
-      img.sizes = b0.querySelector('img').sizes;
-      img.srcset = b0.getAttribute('data-alt-srcset');
-      img.src = b0.getAttribute('data-alt-src');
-    }
-    btns.forEach(function (b) {
-      b.addEventListener('click', function () {
-        if (winter) { show(false); return; }
-        load(function () { raf(function () { show(true); }); });   // (the suit stays until the winter picture has come)
-      });
-      // asked for as a finger or the pointer reaches the portrait, so the tap that follows shows it at once
-      b.addEventListener('pointerdown', function () { load(); }, { passive: true });
-      b.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') load(); });
-    });
-    window.addEventListener('pageshow', function (e) { if (e.persisted) show(false); });
-  })();
-
   // ---------- the foot's Contact: a first tap shows the address in its place; a tap on the address then writes to it
   // (the link's own address, so nothing is lost without the script) ----------
   all('.mail-foot').forEach(function (a) {

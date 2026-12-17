@@ -27,30 +27,5 @@
    3,
    4
   ]
- },
- "winter": {
-  "webp": [
-   [
-    "portrait-winter-320.5f301f26.webp",
-    320
-   ],
-   [
-    "portrait-winter-480.dadc4d7d.webp",
-    480
-   ],
-   [
-    "portrait-winter-640.0d3c5ba8.webp",
-    640
-   ],
-   [
-    "portrait-winter-800.f6515fa0.webp",
-    800
-   ]
-  ],
-  "jpg": "portrait-winter-640.a10cb7e9.jpg",
-  "ratio": [
-   3,
-   4
-  ]
  }
 }
