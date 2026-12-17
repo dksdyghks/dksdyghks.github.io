@@ -170,7 +170,15 @@ mask-image: linear-gradient(90deg, transparent 0, #000 38%), linear-gradient(180
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .preamble:not(.near) { opacity: .09; } }
 }
 .hero-in { position: relative; z-index: 1; max-width: var(--wrap); margin: 0 auto; padding-left: var(--gutter-l); padding-right: var(--gutter-r); padding-block: 24px 64px; }
-.hero-top { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-bottom: 30px; }
+.hero-top { display: flex; align-items: center; margin-bottom: 30px; }
+.hero-top::before {
+content: "0128"; content: "0128" / ""; order: -1; color: #fff;
+font: 900 clamp(25px, 2.15vw, 32px)/1 Arial, sans-serif; letter-spacing: -.085em;
+}
+.hero-top::after {
+content: ""; order: -1; width: clamp(6px, .49vw, 7px); aspect-ratio: 1; border-radius: 50%;
+background: #fbd7a6; margin: clamp(12px, 1.01vw, 15px) auto 0 .23vw;
+}
 .mail {
 display: inline-flex; align-items: center; gap: 8px; min-width: 0;
 font-size: 0.9375rem; font-weight: 500; letter-spacing: 0; line-height: 1; color: var(--on-hero-2);
