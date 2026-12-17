@@ -144,7 +144,7 @@ export async function refsDialog(env) {
         save(new Blob([what === 'ris' ? X.ris(list) : X.bibtex(list)], { type: what === 'ris' ? 'application/x-research-info-systems' : 'application/x-bibtex' }), name + '.' + what);
         status.textContent = (what === 'ris' ? 'RIS' : 'BibTeX') + ' 파일을 만들었습니다.';
       } else {
-        const [D, K] = await Promise.all([import('./docmodel.js'), import(what === 'docx' ? './docxkit.js' : './hwpxkit.js')]);
+        const [D, K] = await Promise.all([import('./docmodel.js'), (what === 'docx' ? import('./docxkit.js') : import('./hwpxkit.js'))]);
         save(K[what](D.listDoc('참고문헌', groups)), name + '.' + what);
         status.textContent = what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.';
       }

@@ -50,6 +50,7 @@ for (const dir of dirs) {
       const src = read(f);
       assert.ok(!/manuscript/i.test(src), f + ' passes the sync guard');
       assert.ok(!/\bAI\b|인공지능/.test(src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), f + ' carries no AI label');
+      assert.ok(!/import\(\s*[^'")\s]/.test(src), f + ': every dynamic import is a literal the build can stamp');
       for (const [, dep] of src.matchAll(/(?:from|import\()\s*'\.\/([\w-]+\.js)'/g)) assert.ok(fs.existsSync(path.join(dir, dep)), `${f} imports ${dep}`);
     }
     assert.ok(!/manuscript/i.test(read('labnext.css')));

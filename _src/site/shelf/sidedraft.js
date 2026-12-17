@@ -242,7 +242,7 @@ export async function open(ctx) {
       try {
         if (what === 'docx' || what === 'hwpx') {
           if (M.isEmpty(d)) return toast('내보낼 글이 없습니다.');
-          const kit = await import(what === 'docx' ? './docxkit.js' : './hwpxkit.js');
+          const kit = await (what === 'docx' ? import('./docxkit.js') : import('./hwpxkit.js'));   // (each a literal: the build stamps them)
           save(kit[what](M.toDoc(d)), fileName(d, what));
           toast(what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.', 4200);
           try { localStorage.setItem('lab-did-export:' + room, '1'); } catch (err) { /* private mode */ }
