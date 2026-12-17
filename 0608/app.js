@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=dc59c9b759';
 import * as api from './api.js?v=dc59c9b759';
-import * as store from './store.js?v=23fd05b92c';
+import * as store from './store.js?v=76eb65ecba';
 import * as pdfkit from './pdfkit.js?v=dc59c9b759';
 import * as A from './analyze.js?v=dc59c9b759';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=23fd05b92c';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=76eb65ecba';
 import * as naming from './naming.js?v=dc59c9b759';
 import * as cases from './cases.js?v=dc59c9b759';
 import * as laws from './laws.js?v=dc59c9b759';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=23fd05b92c';
-import * as pfind from './pfind.js?v=23fd05b92c';
+import * as kciq from './kciq.js?v=76eb65ecba';
+import * as pfind from './pfind.js?v=76eb65ecba';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
 import * as write from './write.js?v=dc59c9b759';
@@ -108,21 +108,52 @@ let srcLast = (() => { try { const k = localStorage.getItem('shelf.src'); return
 const noteSrc = (k) => { if (!isSrc(k) || k === srcLast) return; srcLast = k; try { localStorage.setItem('shelf.src', k); } catch (e) { /* this visit only */ } };
 const srcSwitch = (mode) => `<div class="src-sw" role="group" aria-label="자료 종류">${SRC.map(([k, t]) => `<button type="button" data-src="${k}"${k === mode ? ' class="on" aria-current="true"' : ''}>${t}</button>`).join('')}</div>`;
 
-// Signing out wipes what this device keeps. What has not reached the server yet is sent first; whatever still could
-// not go (no connection, a server not answering) is named before it is lost, and the sign-out can be put off.
-async function signOutHere() {
-  if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃하면 받아 둔 파일과 표시 사본, 연구 메모, 근거함 등 이 기기의 연구실 데이터가 지워집니다. 필요한 메모와 근거함은 먼저 백업해 주세요.', '로그아웃', true))) return;
-  await syncMarksAll(); await pushState(); await flushOps();
-  const left = await store.unsent().catch(() => ({ marks: 0, ops: 0 }));
-  if (left.marks || left.ops) {
-    const what = [left.marks ? `논문 ${left.marks}편의 표시` : '', left.ops ? `책장 변경 ${left.ops}건` : ''].filter(Boolean).join(', ');
-    if (!(await confirmBox('아직 올리지 못한 변경', `${what}: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다. 인터넷에 연결한 뒤 다시 로그아웃하면 먼저 올려 둡니다.`, '그래도 로그아웃', true))) return;
+// Signing out wipes what this device keeps. What has not reached the server yet is sent first (marks, reading places, shelf
+// changes, and the 연구 메모 when their sync is on); whatever still could not go (no connection, a server not answering) is
+// named before it is lost, and the sign-out can be put off. One sign-out at a time: a second tap while the first is sending
+// does nothing.
+let signingOut = false;
+// the 연구 메모 sync, when it is on here: one round to the end (a round already running is waited for). true: nothing left.
+async function notebookSettled() {
+  if (!notebookState?.enabled) return true;
+  for (let n = 0; n < 3; n++) {
+    for (let w = 0; notebookBusy && w < 200; w++) await new Promise((ok) => setTimeout(ok, 200));
+    if (notebookBusy) return false;
+    clearTimeout(notebookTimer);
+    notebookAgain = false; notebookStatus = '';
+    await syncNotebook();
+    if (!notebookAgain) return notebookStatus === '동기화 완료';
   }
-  clearTimeout(notebookTimer);notebookState=null;
-  await api.logout();
-  for (const s of ['files', 'thumbs', 'texts', 'marks', 'kv']) await store.clear(s).catch(() => {});
-  store.wipeLocal();
-  location.reload();
+  return false;
+}
+// what is still only here, in words ('' when nothing is); left === null: the count itself could not be read
+function unsentWords(left, places, memosSent) {
+  if (!left) return '';
+  return [left.marks ? `논문 ${left.marks}편의 표시` : '', places ? `읽던 위치 ${places}편` : '', left.ops ? `책장 변경 ${left.ops}건` : '', memosSent ? '' : '연구 메모 변경'].filter(Boolean).join(', ');
+}
+async function signOutHere() {
+  if (signingOut) return;
+  if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃하면 받아 둔 파일과 표시 사본, 연구 메모, 근거함 등 이 기기의 연구실 데이터가 지워집니다. 필요한 메모와 근거함은 먼저 백업해 주세요.', '로그아웃', true))) return;
+  if (signingOut) return;
+  signingOut = true;
+  try {
+    toast('로그아웃 전에 서버에 올리지 않은 변경을 올리는 중입니다…', 120000);
+    await syncMarksAll(); await pushState(); await flushOps();
+    const memosSent = await notebookSettled();
+    const left = await store.unsent().catch(() => null);
+    hideToast();
+    const what = unsentWords(left, stateDirty.size, memosSent);
+    if (!left || what) {
+      const text = left ? `${what}: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다. 인터넷에 연결한 뒤 다시 로그아웃하면 먼저 올려 둡니다.`
+        : '서버에 올리지 못한 변경이 있는지 확인하지 못했습니다. 지금 로그아웃하면 이 기기에만 있던 변경은 사라질 수 있습니다.';
+      if (!(await confirmBox('아직 올리지 못한 변경', text, '그래도 로그아웃', true))) return;
+    }
+    clearTimeout(notebookTimer);notebookState=null;
+    await api.logout();
+    for (const s of ['files', 'thumbs', 'texts', 'marks', 'kv']) await store.clear(s).catch(() => {});
+    store.wipeLocal();
+    location.reload();
+  } finally { signingOut = false; }
 }
 
 /* ================= start ================= */
@@ -8756,7 +8787,7 @@ function sheet(html) {
 }
 function closeSheet(keepFocus) {
   const had = document.querySelectorAll('.sheet-wrap');
-  had.forEach((w) => w.remove());
+  had.forEach((w) => { w.remove(); if (w._closed) w._closed(); });
   if (keepFocus || !had.length) return;
   // its place in the history goes too — unless the same moment opens another sheet, or goes on to another screen (nav: that
   // screen takes the place)
@@ -8862,9 +8893,11 @@ function pubEditSheet(f, prefill) {   // (prefill: an offered line, from 정보 
 function confirmBox(title, text, ok, danger) {
   return new Promise((resolve) => {
     const box = sheet(`<h2>${esc(title)}</h2><p class="sheet-p">${esc(text)}</p><div class="row-btns"><button class="btn ghost cancel">취소</button><button class="btn ${danger ? 'danger' : 'primary'} ok">${esc(ok)}</button></div>`);
-    $('.ok', box).onclick = () => { closeSheet(); resolve(true); };
-    $('.cancel', box).onclick = () => { closeSheet(); resolve(false); };
+    $('.ok', box).onclick = () => { resolve(true); closeSheet(); };
+    $('.cancel', box).onclick = () => { resolve(false); closeSheet(); };
     box.closest('.sheet-wrap').addEventListener('click', (e) => { if (e.target.classList.contains('sheet-wrap') || e.target.closest('.sheet-x')) resolve(false); });
+    // (closed any other way — the back gesture, another sheet over it: the answer is no, never a question left open for ever)
+    box.closest('.sheet-wrap')._closed = () => resolve(false);
   });
 }
 async function shareKeySheet() {
