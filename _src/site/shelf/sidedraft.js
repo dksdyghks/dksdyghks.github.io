@@ -4,6 +4,7 @@
    moment after each change and when the page is hidden; a record another tab changed meanwhile is never overwritten.
    Paragraphs are plain <textarea>s — the browser's own editing, so composing Korean, undo and selection behave as everywhere. */
 import * as M from './draftmodel.js';
+import { PRESETS } from './docmodel.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const LOCAL_NOTICE = '이 브라우저에만 저장되며 로그아웃하면 삭제됩니다. 백업 파일을 내보내 두세요.';
@@ -39,6 +40,18 @@ function save(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+// 복사: the formatted text and the plain lines together (한글 takes the first, a plain editor the second); where the browser
+// gives no ClipboardItem, the plain lines alone
+export async function copyBoth(text, html) {
+  if (globalThis.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+      return '서식과 각주 목록을 복사했습니다. 한글에서 원본 서식을 유지해 붙여 넣으세요.';
+    } catch (e) { /* the plain lines below */ }
+  }
+  try { await navigator.clipboard.writeText(text); } catch (e) { throw new Error('복사가 막혔습니다. 한글 파일(.hwpx)을 내려받아 주세요.'); }
+  return '글과 각주 목록을 복사했습니다.';
 }
 const fileName = (d, ext) => (d.title || '원고').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60) + '.' + ext;
 
@@ -116,7 +129,7 @@ export async function open(ctx) {
     pick.innerHTML = names.map((x) => `<option value="${esc(x.id)}"${x.id === d.id ? ' selected' : ''}>${esc(x.id === d.id ? (d.title || '제목 없는 글') : (x.title || '제목 없는 글'))}</option>`).join('');
     pick.hidden = names.length < 2;
   }
-  const grow = (t) => { t.style.height = 'auto'; t.style.height = Math.max(44, t.scrollHeight + 2) + 'px'; };
+  const grow = (t) => { t.style.height = 'auto'; t.style.height = Math.ceil(t.scrollHeight / 32) * 32 + 'px'; };   // (whole ruled lines: 32px each, labnext.css)
   function linksHtml(b, notes) {
     const mine = notes.filter((n) => n.block === b.id);
     return mine.map((n) => {
@@ -221,12 +234,16 @@ export async function open(ctx) {
   function outSheet() {
     closeSheet();
     const n = M.count(d).notes;
+    let type = 'basic';
+    try { type = localStorage.getItem('lab-draft-type:' + room) || 'basic'; } catch (e) { /* private mode */ }
+    if (!PRESETS[type]) type = 'basic';
     sheet.innerHTML = `<div class="sd-sh-head"><b>내보내기</b><button type="button" class="ib" data-sd="sheet-x" aria-label="닫기">✕</button></div><div class="sd-sh-body">
+      <label class="sd-type"><span>서식</span><select data-sd="type">${Object.entries(PRESETS).map(([k, p]) => `<option value="${k}"${k === type ? ' selected' : ''}>${esc(p.name)} · ${esc(p.font)} ${p.body}pt</option>`).join('')}</select></label>
       <h4>이 글</h4><ul>
-        <li><button type="button" data-out="docx"><b>Word 파일 (.docx)</b><span>본문 · 각주 ${n}개 · 참고문헌</span></button></li>
-        <li><button type="button" data-out="hwpx"><b>한글 파일 (.hwpx)</b><span>한글에서 열어 글꼴과 각주 모양을 확인한 뒤 쓰세요</span></button></li>
-        <li><button type="button" data-out="txt"><b>글 복사</b><span>각주 번호와 각주 목록을 함께</span></button></li>
-        ${n ? '<li><button type="button" data-out="ris"><b>참고문헌 RIS</b><span>EndNote · Zotero · RefWorks</span></button></li><li><button type="button" data-out="bib"><b>참고문헌 BibTeX</b><span>.bib</span></button></li>' : ''}</ul>
+        <li><button type="button" data-out="hwpx" class="sd-main-out"><b>한글 파일 (.hwpx)</b><span>본문 · 쪽 아래 각주 ${n}개 · 참고문헌</span></button></li>
+        <li><button type="button" data-out="txt"><b>복사</b><span>한글에 붙여 넣기 · 각주 번호와 글 끝의 각주 목록</span></button></li>
+        ${n ? '<li><button type="button" data-out="ris"><b>참고문헌 RIS</b><span>EndNote · Zotero · RefWorks</span></button></li><li><button type="button" data-out="bib"><b>참고문헌 BibTeX</b><span>.bib</span></button></li>' : ''}
+        <li><button type="button" data-out="docx"><b>Word 파일 (.docx)</b><span>본문 · 각주 ${n}개 · 참고문헌</span></button></li></ul>
       <h4>백업</h4><ul>
         <li><button type="button" data-out="backup"><b>모든 글 백업 파일</b><span>이 연구실의 글 ${Math.max(1, drafts.length)}편 · 암호화하지 않은 파일</span></button></li>
         <li><button type="button" data-out="restore"><b>백업 파일 가져오기</b><span>지금 있는 글은 바뀌지 않습니다</span></button></li>
@@ -234,6 +251,7 @@ export async function open(ctx) {
       <input type="file" accept=".json,application/json" hidden></div>`;
     sheet.hidden = false;
     const input = sheet.querySelector('input[type=file]');
+    sheet.querySelector('[data-sd="type"]').onchange = (e) => { type = PRESETS[e.target.value] ? e.target.value : 'basic'; try { localStorage.setItem('lab-draft-type:' + room, type); } catch (err) { /* private mode */ } };
     sheet.onclick = async (e) => {
       const t = e.target.closest('button');
       if (!t) return;
@@ -243,11 +261,12 @@ export async function open(ctx) {
         if (what === 'docx' || what === 'hwpx') {
           if (M.isEmpty(d)) return toast('내보낼 글이 없습니다.');
           const kit = await (what === 'docx' ? import('./docxkit.js') : import('./hwpxkit.js'));   // (each a literal: the build stamps them)
-          save(kit[what](M.toDoc(d)), fileName(d, what));
+          save(kit[what](M.toDoc(d, { type })), fileName(d, what));
           toast(what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.', 4200);
           try { localStorage.setItem('lab-did-export:' + room, '1'); } catch (err) { /* private mode */ }
         } else if (what === 'txt') {
-          await navigator.clipboard.writeText(M.toText(d)); toast('복사했습니다');
+          if (M.isEmpty(d)) return toast('복사할 글이 없습니다.');
+          toast(await copyBoth(M.toText(d, { type }), M.toHtml(d, { type })), 5200);
         } else if (what === 'ris' || what === 'bib') {
           const x = await import('./refexport.js'), recs = M.works(d);
           save(new Blob([what === 'ris' ? x.ris(recs) : x.bibtex(recs)], { type: what === 'ris' ? 'application/x-research-info-systems' : 'application/x-bibtex' }), fileName(d, what));

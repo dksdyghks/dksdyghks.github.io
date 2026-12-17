@@ -59,7 +59,14 @@ for (const dir of dirs) {
     assert.deepEqual(parts.map((x) => (typeof x === 'string' ? x : x.n)), ['판례도 같다.', 3, ' 학설은 나뉜다.', 4, ' 메모.', 5]);
     const text = m.toText(d);
     assert.match(text, /첫 문장이다\.\[1\] 둘째 문장이다\.\[2\]/);
-    assert.match(text, /4\) 김서연, 앞의 글\(주 1\), 70면\./);
+    assert.match(text, /\n\n각주\n\n\[1\] 김서연, "허위사실공표죄의 구성요건"/, '복사: the notes numbered at the end');
+    assert.match(text, /\n\[4\] 김서연, 앞의 글\(주 1\), 70면\./);
+    assert.ok(!/참고문헌/.test(text), '복사 is the text and its notes, without the list');
+    const html = m.toHtml(d);
+    assert.match(html, /<p style="font-family:'함초롬바탕',serif;font-size:10pt;font-weight:400;line-height:160%;text-indent:10pt;/, '기본 원고: 함초롬바탕 10pt, 160%');
+    assert.match(html, /<p style="font-family:'함초롬바탕',serif;font-size:9pt;font-weight:400;line-height:130%;[^"]*">\[1\] /, '각주 9pt');
+    assert.match(html, /<sup>\[1\]<\/sup>/);
+    assert.match(m.toHtml(d, { type: 'court' }), /font-family:'신명조',serif;font-size:11pt/, '헌법논총: 신명조 11pt');
   });
 
   test(`${name}: the Word and 한글 files of a draft carry its footnotes and the list of references`, async () => {

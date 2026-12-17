@@ -3,7 +3,7 @@
    reader's source line) and where it came from, so its footnote is written by the same formatter as everywhere else (refs.js).
    Nothing here touches the page or the store: sidedraft.js does. Kept on this device only — see KEY and the pane's notice. */
 import * as refs from './refs.js';
-import { textDoc } from './docmodel.js';
+import { textDoc, plainText, formattedHtml } from './docmodel.js';
 
 export const VERSION = 1;
 export const FORMAT = '0128-side-draft';
@@ -112,7 +112,8 @@ export function pieces(b, list) {
   if (from < b.text.length) out.push(b.text.slice(from));
   return out;
 }
-/* the document the file writers take (docmodel.textDoc): empty paragraphs are left out */
+/* the document the file writers take (docmodel.textDoc): empty paragraphs are left out. opt.type: the 서식 (a preset's
+   name, docmodel.PRESETS, or its values); opt.style: the citation style (refs.js) */
 export function toDoc(draft, opt = {}) {
   const list = notes(draft, opt);
   const blocks = [];
@@ -127,14 +128,16 @@ export function toDoc(draft, opt = {}) {
       for (const g of groups) for (const it of g.items) blocks.push({ kind: 'ref', parts: [it.text] });
     }
   }
-  return textDoc(draft.title || '제목 없는 글', blocks, opt.style);
+  return textDoc(draft.title || '제목 없는 글', blocks, opt.type);
 }
-export function toText(draft) {
-  const list = notes(draft);
-  const body = draft.blocks.filter((b) => b.text.trim() || b.links.length)
-    .map((b) => pieces(b, list).map((p) => (typeof p === 'string' ? p : `[${p.n}]`)).join('')).join('\n\n');
-  return [draft.title, body, list.map((n) => `${n.n}) ${n.text}`).join('\n')].filter(Boolean).join('\n\n');
-}
+/* 복사: the draft as plain lines for 한글 (each paragraph one line, a note's place as [n], the notes numbered at the end), and
+   the same with its type set as HTML, which 한글 keeps when the two are pasted together */
+const pasteDoc = (draft, opt) => {   // (an untitled draft is pasted without the file name's 제목 없는 글)
+  const doc = toDoc(draft, { ...opt, list: false });
+  return draft.title ? doc : { ...doc, paragraphs: doc.paragraphs.filter((p) => p.kind !== 'title') };
+};
+export const toText = (draft, opt = {}) => plainText(pasteDoc(draft, opt));
+export const toHtml = (draft, opt = {}) => formattedHtml(pasteDoc(draft, opt));
 export const count = (draft) => ({
   chars: draft.blocks.reduce((n, b) => n + b.text.replace(/\s/g, '').length, 0),
   notes: draft.blocks.reduce((n, b) => n + (b.kind === 'body' ? b.links.length : 0), 0),
