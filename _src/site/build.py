@@ -460,8 +460,7 @@ def profile(lang, sid):
     name = e(who['name'])
     lines = [name] if ko else name.split(' ', 1)
     heading = ''.join(f'<span><b>{t}</b></span>' for t in lines)
-    fields = [f'<li>{e(t)}</li>' for t in who['fields']]
-    if len(fields) == 4: fields.insert(2, '<li class="brk" aria-hidden="true"></li>')  # (a phone: two and two)
+    fields = [f'<li>{e(t)}</li>' for t in who['fields']]  # (one line at every width: style.css)
     return f"""<header class="hero" id="{sid('top')}">
 <div class="hero-in">
   <div class="h-l">
@@ -682,7 +681,7 @@ def view(lang):
             doc = t['ko_kind'] == '박사'
             label = f'{t["ko_kind"]}학위논문' if ko else ('Doctoral Dissertation' if doc else 'Master’s Thesis')
             # (the dot rides at the end of the label, so a narrow screen breaks after it, never before; script.js clears it there)
-            when = f'<span class="dot" aria-hidden="true">·</span> {ym(*t["date"])}' if t['date'] else ''
+            when = f'<span class="dot" aria-hidden="true">·</span> <span class="nw">{ym(*t["date"])}</span>' if t['date'] else ''
             ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']) if ko else None)  # (the English page links no Korean-language text)
             th += f'<div class="edu-thesis"><span class="edu-label">{label}{when}</span><span class="edu-ttl">{ttl}</span></div>'
         if th:
@@ -736,8 +735,10 @@ def view(lang):
                 both = j in TEACH_EN
                 return (tag('KR', 'c-kr', 'Taught in Korean') + (tag('EN', 'c-en', 'Taught in English') if both else '')
                         + f'<span class="vh"> (taught in Korean{" and English" if both else ""})</span>')
-            # in dictionary order: 가나다 in Korean, ABC in English (Hangul syllables sort in 가나다 order by code point)
-            pills = ''.join(f'<li>{e(t)}{langs(j)}</li>' for j, t in sorted(enumerate(TEACHING[lang]), key=lambda x: x[1].casefold()))
+            # in 가나다 order of the Korean names, on both pages, so the two list the courses in one sequence (12.17, the owner;
+            # Hangul syllables sort in 가나다 order by code point). Each pill: the name, then its language marks at the pill's end
+            order = sorted(range(len(TEACHING['ko'])), key=lambda j: TEACHING['ko'][j])
+            pills = ''.join(f'<li><span class="c-n">{e(TEACHING[lang][j])}</span>{f"<span class=\"c-lg\">{langs(j)}</span>" if langs(j) else ""}</li>' for j in order)
             # the post he teaches in, in the doctorate's gold: in Korean it stands alone where "강의" was ("조교수"; a screen
             # reader still hears "강의, 조교수"), in English beside the heading ("Teaching (Assistant Professor)")
             role = f'<span class="c-role">{"조교수" if ko else "Assistant Professor"}</span>'
@@ -768,10 +769,6 @@ def view(lang):
             title = linked(kt.rstrip(': ') if (ks and not shown) else kt, shown, href)
         else:
             title = linked(et, None, None)  # (the English page links no Korean-language text: every article is in Korean)
-            # Keep the final prepositional phrase together on wider layouts.
-            # This remains ordinary text on a phone, including the space before "of".
-            if et.endswith(' of Election Management Bodies'):
-                title = title.replace(' of Election Management Bodies', ' <span class="title-tail">of Election Management Bodies</span>')
         j, v = (kj, kv) if ko else (ej, ev)
         pg = pages if ko else 'pp. ' + pages.replace('-', '–')
         role = 'sole' if not ka else ('corr' if ka.endswith('안요환') else 'first')
@@ -779,8 +776,9 @@ def view(lang):
         kci = KCI_TXT[KCI.get(kj, 'listed')][0 if ko else 1]
         fund_txt = None  # (the funding is kept in PAPERS but no longer shown, on either page: role · KCI on one line)
         # under the title, two lines: the journal with its volume and pages, then the owner's part · KCI's grade
-        jv = f'<span class="jv"><span class="jr">{e(j)}</span> {glue(v, None, DOT)} <span class="nw pg">{e(pg)}</span></span>'
-        extra = (f'<span class="badge">{e(kci)}</span>' if kci else '') + (f'<span class="badge">{e(fund_txt)}</span>' if fund_txt else '')
+        jv = f'<span class="jv"><span class="jr u">{e(j)}</span> <span class="u">{glue(v, None, DOT)}</span> <span class="nw pg">{e(pg)}</span></span>'
+        grade = KCI.get(kj, 'listed')
+        extra = (f'<span class="badge kci{" kci-x" if grade == "excellent" else ""}">{e(kci)}</span>' if kci else '') + (f'<span class="badge">{e(fund_txt)}</span>' if fund_txt else '')
         # "선거연구 통권 제24호 · 65-85", then "단독저자 · KCI 등재" ("The Study of Election No. 24 · pp. 65–85", then "Sole
         # author · KCI Accredited"): the journal, the longer, above, the same two lines under every title on a phone; on a wider
         # screen one line where it fits ("… · 65-85 · 단독저자 · KCI 등재"), else those two.
@@ -812,8 +810,23 @@ def view(lang):
             return f'{y1}. {m1}.~{m2}.' if y1 == y2 else f'{y1}. {m1}.~{y2}. {m2}.'
         return f'{EN_MONTH[m1-1]} ~ {EN_MONTH[m2-1]} {y1}' if y1 == y2 else f'{EN_MONTH[m1-1]} {y1} ~ {EN_MONTH[m2-1]} {y2}'  # (a period takes ~ in English as in Korean: the owner's choice)
     kind = lambda ks: (('보고서', 'Report') if ks == '중앙선거관리위원회' else ('연구과제', 'Research project'))[0 if ko else 1]
+    def meta(text, badge):
+        """A sponsor or a meeting, then the owner's role. Each name in it is one piece (class "u": "Korean Society of Public
+        Contract Law", "한국헌법판례연구학회", "제149회 월례발표회"); script.js breaks inside a piece only where it is wider than
+        the line or where keeping it whole would cost a line. The role's badge may take the next line."""
+        text = text.rstrip().replace(' et al.', '\u00a0et\u00a0al.')
+        if ko:  # 「학회」 「제N회 행사」 「(주최)」
+            parts = re.split(r' (?=제\d)|(?=\()', text)
+        else:   # "11th Seminar," "Korean Society of Public Contract Law"
+            parts = re.split(r'(?<=,) ', text)
+        units = ''
+        for k, t in enumerate(parts):
+            if k:
+                units += '<wbr>' if t.startswith('(') else ' '
+            units += f'<span class="u">{e(t)}</span>'
+        return units + (f' <span class="badge">{e(badge)}</span>' if badge else '')
     items = ''.join(f'<li><span class="when">{period(y)}</span><div><p class="ttl sm">{e(nowidow(kt if ko else et))}</p>'
-                    f'<p class="sub-line">{glue(ks if ko else es, kind(ks))}</p></div></li>'
+                    f'<p class="sub-line">{meta(ks if ko else es, kind(ks))}</p></div></li>'
                     for y, kt, ks, et, es in PROJECTS)
     card('projects', f'<ol class="rows">{items}</ol>')
 
@@ -821,7 +834,7 @@ def view(lang):
     for y, m, d, kr, er, kt, kv, et, ev in TALKS:
         # (no '예정' mark for a talk still to come: the owner's decision — a row reads the same before and after its day)
         items.append(f'<li><span class="when">{ym(y, m, d)}</span><div><p class="ttl sm">{e(nowidow(kt if ko else et))}</p>'
-                     f'<p class="sub-line">{glue(kv if ko else ev, kr if ko else er)}</p></div></li>')
+                     f'<p class="sub-line">{meta(kv if ko else ev, kr if ko else er)}</p></div></li>')
     card('talks', f'<ol class="rows">{"".join(items)}</ol>')
 
     items = ''.join(f'<li><span class="when">{ym(*y) if isinstance(y, tuple) else y}</span><div><p class="ttl sm">{LAUREL}{e(nowidow(kt if ko else et))}</p>'
@@ -1063,10 +1076,9 @@ def keep_compounds(html):
     out = re.sub(r'>([^<>]+)<', lambda m: '>' + pair.sub('\\1\u00a0\\2', ordinal.sub('\\1\u00a0', month.sub('\\1\u00a0', word.sub(lambda w: f'<span class="nh">{w.group(0)}</span>', m.group(1))))) + '<', html)
     # (Korean) a statute in 「 」 keeps the particle that follows it: never "「중대재해처벌법」 | 을 중심으로"
     out = re.sub(r'>([^<>]+)<', lambda m: '>' + re.sub(r'「[^」]{1,24}」[가-힣]+', lambda w: f'<span class="nw">{w.group(0)}</span>', m.group(1)) + '<', out)
-    # (English page) the proper name of a body, a society or a statute is marked: script.js breaks a line inside one only where
-    # no other way fits in as many lines, or one more
-    names = re.compile('|'.join(n.replace(' ', '[ \u00a0]') for n in NAMES_EN))
-    return re.sub(r'>([^<>]+)<', lambda m: '>' + names.sub(lambda w: f'<span class="nm">{w.group(0)}</span>', m.group(1)) + '<', out) if 'id="view-en"' in html[:400] else out
+    # (a title fills each line before the next, a proper name in it included: 12.17, the owner. In the lines under a title
+    # the names of a journal, a body or a meeting are held whole instead: class "u", script.js)
+    return out
 
 
 BODY = keep_compounds(view('ko')) + '\n' + keep_compounds(view('en')) + f'\n<script>\n{JS}</script>\n'

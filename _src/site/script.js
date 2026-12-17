@@ -161,12 +161,18 @@
   }
 
   // ---------- line fitting ----------
-  // No title, heading or line of details ends on one word alone or on a short stub: where it would, the block is set a
-  // little narrower (by a right margin, never to more lines), so the line before gives up a word or two and the last
-  // line holds a phrase. The number of lines never changes, so nothing on the page moves.
+  // Every title, heading and line of details is set as it falls: each line as full as it will go before the next begins
+  // (12.17, the owner: a full first line, never a "balanced" short one). Three things only are mended:
+  //  - a name in the lines under a title (class "u": a journal, its volume, a body, a meeting) is held whole, unless it is
+  //    wider than the line or holding it whole would cost the block a line;
+  //  - a Korean "―부제―" that would begin at the end of the title's last line and run on begins a line of its own;
+  //  - a last line of one word alone: the block is set a hair tighter (at most .01em) where that takes the word up, else the
+  //    word before it goes down with it (the space between the two becomes a no-break space).
+  // Whatever was mended is undone before the block is set again (a new width, the fonts in).
   var FIT = '.h, .ttl, .edu-ttl, .edu-school, .sub-line, .by .jv, .courses-when, .edu-label';
   var rng = document.createRange ? document.createRange() : null;
-  // the words of a block as they are set: each with the line it stands on (a .vh part, read aloud only, is left out)
+  if (rng) root.classList.add('fx');
+  // the words of a block as they are set, gathered into lines (a .vh part, read aloud only, is left out)
   function measure(el) {
     var tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false), n, words = [], lines = [];
     while ((n = tw.nextNode())) {
@@ -176,69 +182,99 @@
         rng.setStart(n, m.index); rng.setEnd(n, m.index + m[0].length);
         var rs = rng.getClientRects(); if (!rs.length) continue;
         var r = rs[rs.length - 1]; if (r.width < 0.5) continue;
-        words.push({ t: m[0], mid: (r.top + r.bottom) / 2, h: r.height, l: rs[0].left, r: r.right });
+        words.push({ node: n, at: m.index, mid: (r.top + r.bottom) / 2, h: r.height, r: r.right });
       }
     }
     for (var i = 0; i < words.length; i++) {
       var w = words[i], last = lines[lines.length - 1];
-      if (last && Math.abs(last.mid - w.mid) < Math.max(6, last.h * 0.45)) { last.n++; last.end = w.t; last.l = Math.min(last.l, w.l); last.r = Math.max(last.r, w.r); }
-      else lines.push({ mid: w.mid, h: w.h, n: 1, end: w.t, l: w.l, r: w.r });
+      if (last && Math.abs(last.mid - w.mid) < Math.max(6, last.h * 0.45)) { last.n++; last.r = Math.max(last.r, w.r); }
+      else lines.push({ mid: w.mid, h: w.h, n: 1, first: w, r: w.r });
     }
     return lines;
   }
-  // a line above the last that ends on a little word, the words it belongs to gone down to the next line
-  var LITTLE = /^(of|for|on|in|at|to|by|with|from|under|into|and|or|the|a|an)$/i;
-  // how badly a block is set: more lines than need be, then a last line of one word or a short stub, then a little
-  // word alone on a line, then (an English title) a line that ends on a little word
-  function score(lines, w, base, title) {
-    var last = lines[lines.length - 1], s = (lines.length - base) * 1000, i;
-    if (last.n < 2 || last.r - last.l < w * 0.35) s += 100;
-    for (i = 0; i < lines.length - 1; i++) {
-      if (lines[i].n < 2) s += 30;
-      if (title && LITTLE.test(lines[i].end)) s += 4;
+  function lone(lines) { return lines.length > 1 && lines[lines.length - 1].n < 2; }
+  function within(lines, right) { for (var i = 0; i < lines.length; i++) if (lines[i].r > right + 1) return false; return true; }
+  // the breaking space just before a word (in its own text or at the end of the text before it), or null
+  function spaceBefore(el, word) {
+    if (word.at > 0) return word.node.data.charAt(word.at - 1) === ' ' ? { node: word.node, at: word.at - 1 } : null;
+    var tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false), n;
+    tw.currentNode = word.node;
+    while ((n = tw.previousNode())) {
+      if (n.parentNode.closest && n.parentNode.closest('.vh')) continue;
+      if (!n.data.length) continue;
+      return n.data.charAt(n.data.length - 1) === ' ' ? { node: n, at: n.data.length - 1 } : null;
     }
-    return s;
+    return null;
+  }
+  function undo(el) {
+    var f = el._fx; if (!f) return;
+    if (f.ls) el.style.letterSpacing = '';
+    for (var i = f.glue.length - 1; i >= 0; i--) f.glue[i].node.replaceData(f.glue[i].at, 1, ' ');
+    if (f.br && f.br.parentNode) f.br.parentNode.removeChild(f.br);
+    for (i = 0; i < f.free.length; i++) f.free[i].classList.remove('u-free');
+    el._fx = null;
   }
   function fitOne(el) {
-    if (el.style.paddingRight) el.style.paddingRight = '';
-    el.classList.remove('nm-free');
+    undo(el);
     if (!seen(el)) return;
-    var lines = measure(el); if (lines.length < 2) return;
-    var cs = getComputedStyle(el), w = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    var cs = getComputedStyle(el), padL = parseFloat(cs.paddingLeft), w = el.clientWidth - padL - parseFloat(cs.paddingRight);
     if (!(w > 40)) return;
-    var title = root.lang === 'en' && el.matches('.ttl, .edu-ttl, .edu-school'), names = !!el.querySelector('.nm');
-    var base = lines.length, best = { s: score(lines, w, base, title), pad: '', free: false };
-    if (names) {
-      // a proper name ("National Election Commission") is broken only where keeping it whole costs a line
-      el.classList.add('nm-free');
-      var lf = measure(el);
-      if (lf.length < base) { base = lf.length; best = { s: score(lf, w, base, title), pad: '', free: true }; }
-      else el.classList.remove('nm-free');
+    var f = { ls: false, glue: [], br: null, free: [] }, units = el.querySelectorAll('.u'), held = [], i;
+    el._fx = f;
+    for (i = 0; i < units.length; i++) {
+      if (units[i].getBoundingClientRect().width > w + 0.5) { units[i].classList.add('u-free'); f.free.push(units[i]); }
+      else held.push(units[i]);
     }
-    if (!best.s) return;
-    var modes = names && !best.free ? [false, true] : [best.free];
-    for (var m = 0; m < modes.length && best.s; m++) {
-      el.classList.toggle('nm-free', modes[m]);
-      for (var cut = m ? 0 : 0.04; cut <= 0.45; cut += 0.04) {
-        el.style.paddingRight = cut ? Math.round(w * cut) + 'px' : '';
-        var l2 = measure(el);
-        if (l2.length > base) break;
-        var sc = score(l2, w, base, title) + cut;   // (of two settings as good, the wider)
-        if (sc < best.s) best = { s: sc, pad: el.style.paddingRight, free: modes[m] };
-        if (sc < 1) break;
+    var lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3;
+    if (el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) < lh * 1.5) return;   // (one line)
+    var right = el.getBoundingClientRect().left + el.clientLeft + padL + w;
+    var lines = measure(el); if (lines.length < 2) return;
+    if (held.length) {   // a name held whole may not cost a line
+      for (i = 0; i < held.length; i++) held[i].classList.add('u-free');
+      var lf = measure(el);
+      if (lf.length < lines.length) { lines = lf; f.free = f.free.concat(held); }
+      else for (i = 0; i < held.length; i++) held[i].classList.remove('u-free');
+    }
+    var sub = el.querySelector('.sub.dash');
+    if (sub) {
+      var sr = sub.getClientRects();
+      if (sr.length > 1 && sr[0].left > right - w + 1) {
+        f.br = document.createElement('br'); f.br.className = 'fbr';
+        sub.parentNode.insertBefore(f.br, sub);
+        lines = measure(el);
       }
     }
-    el.style.paddingRight = best.pad; el.classList.toggle('nm-free', best.free);
+    if (!lone(lines)) return;
+    var base = lines.length, fs = parseFloat(cs.fontSize), ls0 = parseFloat(cs.letterSpacing) || 0;
+    for (var d = 0.005; d < 0.0101; d += 0.005) {   // a hair tighter
+      el.style.letterSpacing = (ls0 - d * fs).toFixed(3) + 'px';
+      var lt = measure(el);
+      if (lt.length < base && !lone(lt) && within(lt, right)) { f.ls = true; return; }
+    }
+    el.style.letterSpacing = '';
+    for (var k = 0; k < 2; k++) {   // the word before goes down with it
+      var g = spaceBefore(el, lines[lines.length - 1].first); if (!g) break;
+      g.node.replaceData(g.at, 1, '\u00a0'); f.glue.push(g);
+      lines = measure(el);
+      if (lines.length > base || !within(lines, right)) break;
+      if (!lone(lines)) return;
+    }
+    for (i = f.glue.length - 1; i >= 0; i--) f.glue[i].node.replaceData(f.glue[i].at, 1, ' ');
+    f.glue = [];
   }
   // a separator dot never ends a line: where the item after it has gone down to the next line, the dot is made clear
   // (it keeps its width, so nothing moves)
   function dots(v) {
     all('.dot', v).forEach(function (d) {
-      var a = d.parentNode, b = a.classList.contains('nw') ? a.nextElementSibling : d.nextSibling && d.nextSibling.nodeType === 1 ? d.nextSibling : null, off = false;
-      if (b && seen(a) && b.getClientRects().length) off = b.getClientRects()[0].top > d.getBoundingClientRect().top + 6;
-      else if (!b && d.nextSibling && d.nextSibling.nodeType === 3 && seen(d)) {
-        rng.setStart(d.nextSibling, 0); rng.setEnd(d.nextSibling, d.nextSibling.data.length);
-        var rs = rng.getClientRects(); off = rs.length > 0 && rs[0].top > d.getBoundingClientRect().top + 6;
+      var off = false, n = d, t = null;
+      if (seen(d)) {
+        // what follows the dot (out of the pieces it rides in), its first word or element
+        while (n && !n.nextSibling && n.parentNode && !n.parentNode.matches(FIT + ', .by')) n = n.parentNode;
+        for (t = n && n.nextSibling; t && (t.nodeType === 3 ? !/\S/.test(t.data) : t.nodeName === 'WBR'); t = t.nextSibling) { /* (a space) */ }
+        var rs = null;
+        if (t && t.nodeType === 1) rs = t.getClientRects();
+        else if (t && t.nodeType === 3) { rng.setStart(t, 0); rng.setEnd(t, t.data.length); rs = rng.getClientRects(); }
+        off = !!(rs && rs.length) && rs[0].top > d.getBoundingClientRect().top + 6;
       }
       if (off !== d.classList.contains('eol')) d.classList.toggle('eol', off);
     });
