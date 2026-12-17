@@ -379,11 +379,11 @@
     var URL_ = 'https://bookshelf.yhahn0128.workers.dev/api/log/unread', ctl = window.AbortController ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 4000);
     function arrive() {
-      var go = function () { cats.forEach(function (c) { c.classList.add('in'); }); };
+      var go = function () { cats.forEach(function (c) { c.classList.add('in'); }); all('.scene').forEach(function (s) { s.classList.add('visit'); }); };
       if (!('IntersectionObserver' in window)) { go(); return; }
       // it walks in when the shelf is in sight
       var io2 = new IntersectionObserver(function (es) {
-        es.forEach(function (x) { if (x.isIntersecting) { x.target.querySelector('.xcat').classList.add('in'); io2.unobserve(x.target); } });
+        es.forEach(function (x) { if (x.isIntersecting) { x.target.classList.add('visit'); x.target.querySelector('.xcat').classList.add('in'); io2.unobserve(x.target); } });
       }, { threshold: 0.35 });
       all('.scene').forEach(function (s) { io2.observe(s); });
     }

@@ -501,28 +501,28 @@ def foot_scene(ko):
         return f'<g{t}><rect x="{x}" y="{SH - h}" width="{w}" height="{h}" rx="3" fill="{c}"/>{b}</g>'
     def flat(x, y, w, h, c, page='#FFFDF8'):
         return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="3" fill="{c}"/><rect x="{x + w - 9}" y="{y + 3}" width="7" height="{h - 6}" rx="1" fill="{page}"/>'
-    k, k2 = .6, .54
+    k, k2 = .86, .78
     parts = [
         # far left (wide screens): a ball and two books
-        f'<circle cx="318" cy="{SH - 26}" r="26" fill="#F4C4AC"/>', book(356, 22, 98, '#D9E0FA', '#16224A'), book(380, 18, 78, '#E8B84A', '#16224A'),
+        f'<g class="out"><circle cx="262" cy="{SH - 26}" r="26" fill="#F4C4AC"/>' + book(300, 22, 98, '#D9E0FA', '#16224A') + book(324, 18, 78, '#E8B84A', '#16224A') + '</g>',
         # a pile of notebooks
-        flat(436, SH - 15, 84, 15, '#D9E0FA'), flat(444, SH - 29, 70, 14, '#24337A'), flat(438, SH - 43, 78, 14, '#E8B84A'),
+        '<g class="mid">' + flat(374, SH - 15, 84, 15, '#D9E0FA') + flat(382, SH - 29, 70, 14, '#24337A') + flat(376, SH - 43, 78, 14, '#E8B84A') + '</g>',
+        # a ball of yarn keeps the visitor's seat (the second cat sits down in front of it)
+        f'<g class="yarn"><circle cx="560" cy="{SH - 21}" r="21" fill="#8E9EE0"/><path d="M543 {SH - 30}q17 -9 34 3M541 {SH - 19}q19 -8 38 4M546 {SH - 8}q14 -7 29 2" fill="none" stroke="#24337A" stroke-width="2" stroke-linecap="round" opacity=".55"/></g>',
         # the second cat, then the cat
-        f'<g class="xcat"><g class="xbob"><g transform="translate({606 + 98 * k2:.1f} {SH - 176 * k2:.1f}) scale(-{k2} {k2})">{_cat("#E8896B")}</g></g></g>',
-        f'<g transform="translate({702 - 98 * k:.1f} {SH - 176 * k:.1f}) scale({k})">{_cat("#E8B84A")}</g>',
+        f'<g class="xcat"><g class="xbob"><g transform="translate({556 + 98 * k2:.1f} {SH - 176 * k2:.1f}) scale(-{k2} {k2})">{_cat("#E8896B")}</g></g></g>',
+        f'<g transform="translate({716 - 98 * k:.1f} {SH - 176 * k:.1f}) scale({k})">{_cat("#E8B84A")}</g>',
         # a small arched window: the cover's sea and sun again
-        f'<g><path d="M780 {SH}v-66a34 34 0 0 1 68 0v66z" fill="#FFFDF8"/><path d="M786 {SH - 6}v-60a28 28 0 0 1 56 0v60z" fill="#F6F1E4"/>'
-        f'<circle cx="792" cy="{SH - 30}" r="9" fill="#E8B84A"/><path d="M786 {SH - 30}h56v24h-56z" fill="#24337A"/><path d="M786 {SH - 30}h56v6h-56z" fill="#8E9EE0"/></g>',
+        f'<g><path d="M826 {SH}v-76a36 36 0 0 1 72 0v76z" fill="#FFFDF8"/><path d="M832 {SH - 6}v-70a30 30 0 0 1 60 0v70z" fill="#F6F1E4"/>'
+        f'<circle cx="840" cy="{SH - 34}" r="10" fill="#E8B84A"/><path d="M832 {SH - 34}h60v28h-60z" fill="#24337A"/><path d="M832 {SH - 34}h60v7h-60z" fill="#8E9EE0"/></g>',
         # books standing
-        book(862, 19, 104, '#16224A', '#E8B84A'), book(883, 24, 112, '#F1ECDD', '#1B1A17'), book(909, 17, 86, '#E8B84A', '#16224A'),
-        book(928, 20, 100, '#D9E0FA', '#16224A'), book(956, 18, 94, '#F4C4AC', '#1B1A17', lean=14),
+        book(914, 19, 104, '#16224A', '#E8B84A'), book(935, 24, 116, '#F1ECDD', '#1B1A17'), book(961, 18, 92, '#D9E0FA', '#16224A'),
+        '<g class="mid">' + book(984, 18, 96, '#F4C4AC', '#1B1A17', lean=14) + '</g>',
         # far right (wide screens)
-        book(1190, 22, 98, '#F4C4AC', '#1B1A17'), book(1214, 18, 80, '#16224A', '#E8B84A'), f'<rect x="1252" y="{SH - 62}" width="62" height="62" rx="14" fill="#E8B84A"/>',
-        # the shelf
-        f'<rect x="0" y="{SH}" width="1440" height="14" fill="#FFFDF8"/><rect x="0" y="{SH + 10}" width="1440" height="4" fill="#D8D0BC"/><rect x="0" y="{SH + 14}" width="1440" height="2.5" fill="#B9B09A"/>',
+        '<g class="out">' + book(1136, 22, 98, '#F4C4AC', '#1B1A17') + book(1160, 18, 80, '#16224A', '#E8B84A') + f'<rect x="1196" y="{SH - 62}" width="62" height="62" rx="14" fill="#E8B84A"/></g>',
     ]
     label = '책장 위에 앉은 고양이' if ko else 'A cat sitting on a bookshelf'
-    return (f'<svg class="sc" viewBox="0 0 1440 320" preserveAspectRatio="xMidYMax slice" role="img" aria-label="{label}" focusable="false">'
+    return (f'<svg class="sc" viewBox="10 0 1440 262" preserveAspectRatio="xMidYMax slice" role="img" aria-label="{label}" focusable="false">'
             + ''.join(parts) + '</svg>')
 
 

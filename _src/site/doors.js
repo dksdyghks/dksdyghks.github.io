@@ -31,8 +31,8 @@
   // the shelf at the foot (drawn 1440 wide, cut to the screen about its middle): the cats and what stands to their left
   // are the Log's door; the arched window and the books to the cats' right are 책장's
   function footDoor(e, el) {
-    var r = el.getBoundingClientRect(), k = Math.max(r.width / 1440, r.height / 320) || 1;
-    return (e.clientX - r.left - r.width / 2) / k + 720 < 764 ? 'log' : 'shelf';
+    var sc = el.querySelector('.sc') || el, r = sc.getBoundingClientRect(), k = Math.max(r.width / 1440, r.height / 262) || 1;
+    return (e.clientX - r.left - r.width / 2) / k + 730 < 815 ? 'log' : 'shelf';
   }
   function wire() {
     Array.prototype.forEach.call(document.querySelectorAll('.profile-logo'), function (el) { door(el, 'songgong'); });

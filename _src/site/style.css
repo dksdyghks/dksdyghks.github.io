@@ -267,18 +267,28 @@ button { font: inherit; color: inherit; }
 .mail-foot.shown .mf-t { animation: mf-in .42s ease-out both; }
 @keyframes mf-in { from { opacity: 0; transform: translateY(6px); } }
 @media (hover: hover) { .mail-foot:hover { background: var(--gold); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 6px 0 var(--gold-d), 4px 18px 26px -8px rgba(232, 184, 74, .45); } .mail-foot:hover:active { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 1px 0 var(--gold-d), 2px 4px 8px -4px rgba(0, 0, 0, .6); } }
-.scene { position: relative; height: 320px; height: max(320px, 22.2222vw); margin-top: clamp(26px, 5vw, 60px); -webkit-user-select: none; user-select: none; }
-.sc { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; overflow: hidden; }
-.ft-wm { position: absolute; left: 0; right: 0; bottom: 18.125%; font: 800 clamp(112px, 25vw, 372px)/.72 var(--fd); letter-spacing: -.05em; white-space: nowrap; color: #EDE7D8; pointer-events: none; }
+/* the shelf in two boards, at every width: the figures stand on the upper one, the cats and the books on the lower, against
+   the dark. The drawing keeps one scale (its height); a narrow screen sees its middle, a wide one has room either side */
+.scene { --wf: clamp(190px, 17vw, 240px); --sh: 236px; --up: 200px; position: relative; height: calc(var(--up) + 24px + var(--wf) * .74); margin-top: clamp(26px, 5vw, 60px); -webkit-user-select: none; user-select: none; }
+.scene::before, .scene::after { content: ""; position: absolute; left: 0; right: 0; height: 14px; background: linear-gradient(180deg, #FFFDF8, #E9E2D0); box-shadow: 0 2.5px 0 #B9B09A, 4px 22px 26px -6px rgba(0, 0, 0, .6); }
+.scene::before { bottom: var(--up); }
+.scene::after { bottom: 30px; }
+.sc { position: absolute; left: 50%; bottom: 44px; width: min(100%, calc(var(--sh) * 5.4962)); height: var(--sh); transform: translateX(-50%); overflow: hidden; }
+.ft-wm { position: absolute; left: 0; right: 0; bottom: calc(var(--up) + 14px); font: 800 var(--wf)/.72 var(--fd); letter-spacing: -.05em; white-space: nowrap; color: #EDE7D8; pointer-events: none; }
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
   .ft-wm { color: transparent; background: linear-gradient(180deg, #FFFDF8 45%, #CFC8B6 100%); -webkit-background-clip: text; background-clip: text; }
   .ft-wm i { background: linear-gradient(180deg, #F3CB6A, #B8861B); -webkit-background-clip: text; background-clip: text; }
 }
 .ft-wm i { font-style: normal; color: var(--gold); }
+/* (nothing on the shelf is cut by the screen's edge: what would be is left off at that width) */
+@media (max-width: 767px), (min-width: 901px) and (max-width: 979px) { .sc .out { display: none; } }
+@media (max-width: 560px) { .sc .mid { display: none; } }
 /* the cats (the Log's own drawing): the second one comes in only while a note waits unread */
 .cat-f { fill: #FFFDF8; }
 .xcat { opacity: 0; transform: translateX(-84px); transition: transform 2.8s cubic-bezier(.3, .1, .3, 1), opacity .45s; }
 .xcat.in { opacity: 1; transform: none; }
+.yarn { transition: opacity .5s 1.6s; }
+.visit .yarn { opacity: 0; }
 .xcat.in .xbob { animation: xbob .34s ease-in-out 8 alternate; }
 @keyframes xbob { to { transform: translateY(-3px); } }
 
@@ -296,10 +306,7 @@ button { font: inherit; color: inherit; }
   .c-b { grid-column: 1 / 13; }
   .h-en { margin-bottom: 7px; }
   .mkr { left: -12px; width: 4px; }
-  /* the shelf in two boards: the figures above, the cats and books below */
-  .scene { height: 350px; }
-  .ft-wm { bottom: 176px; font-size: min(41vw, 190px); }
-  .scene::before { content: ""; position: absolute; left: 0; right: 0; bottom: 162px; height: 14px; background: linear-gradient(180deg, #FFFDF8, #E9E2D0); box-shadow: 0 2.5px 0 #B9B09A, 4px 22px 26px -6px rgba(0, 0, 0, .6); }
+  .scene { --wf: min(41vw, 190px); --sh: 180px; --up: 162px; }
 }
 @media (max-width: 720px) {
   .nav-in { padding-left: 18px; }
@@ -310,6 +317,11 @@ button { font: inherit; color: inherit; }
   .nav.sm .nav-r { flex: none; }
   .nav.sm .lang-btn { padding: 0 13px; }
   .links a { padding: 0 13px; }
+}
+/* (the narrowest phones: an author's role and its badge may take two lines rather than run past the sheet) */
+@media (max-width: 350px) {
+  .by .ab { flex-wrap: wrap; gap: 4px 9px; }
+  .by .ab .badge { margin-left: 0; }
 }
 @media (max-width: 640px) {
   /* two rows of interests in both languages, so the cover is one height */
