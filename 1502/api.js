@@ -140,8 +140,40 @@ async function guarded(name, ask, mark = true) {
   if (sourceDown(name)) throw new ApiError('no_key', 503, { quiet: true });
   try { return await ask(); } catch (e) { if (mark) markSource(name, e); throw e; }
 }
+// Optional ScienceON connection on the registered PC. No site credentials leave
+// the research app and the browser extension only returns bibliographic fields.
+const SCIENCE_PC = 'mkjpdifeeiaepkjlknmmombhjnmbdjpd';
+async function scienceOnPC(params) {
+  const bridge = globalThis.chrome?.runtime;
+  if (!hasToken() || typeof bridge?.sendMessage !== 'function' ||
+      globalThis.location?.origin !== 'https://0128.kr') return null;
+  const send = (message, ms) => new Promise(resolve => {
+    const timeout = setTimeout(() => resolve(null), ms);
+    const finish = result => { clearTimeout(timeout); resolve(result); };
+    try {
+      bridge.sendMessage(SCIENCE_PC, message, x => finish(bridge.lastError ? null : x));
+    } catch { finish(null); }
+  });
+  const state = await send({type:'research.scienceon.status.v1'}, 1500);
+  if (!state?.enabled || !hasToken()) return null;
+  const { q, field, page, rows, sort } = params;
+  const d = await send({type:'research.scienceon.search.v1',params:{q,field,page,rows,sort}}, 48000);
+  if (d?.inactive) return null;
+  if (!hasToken()) throw new ApiError('auth',401);
+  if (d?.ok && Array.isArray(d.result?.rows))
+    return { total: Number(d.result.total) || d.result.rows.length, rows: d.result.rows, via:'pc' };
+  const stage = d?.stage === 'token' ? 'token' : 'search';
+  const code = /^(?:E[0-9]{4}|HTTP_[0-9]{3}|NETWORK|FORMAT|RECONNECT)$/.test(d?.code) ? d.code : 'NETWORK';
+  throw new ApiError(stage === 'token' ? 'scienceon_token' : 'scienceon',502,{stage,code,via:'pc'});
+}
 export async function scienceon(op, params, { check = false } = {}) {
-  const ask = () => call('/scienceon/' + op + '?' + new URLSearchParams(params));
+  const ask = async () => {
+    if (op === 'search') {
+      const pc = await scienceOnPC(params);
+      if (pc) return pc;
+    }
+    return call('/scienceon/' + op + '?' + new URLSearchParams(params));
+  };
   if (!check) return guarded('scienceon', ask);
   const data = await ask();
   if (!data?.rows?.some(row => row.Title)) throw new ApiError('no_sample', 502);

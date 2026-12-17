@@ -8475,9 +8475,15 @@ async function checkScienceOn(button, note) {
   note.textContent = '‘헌법’으로 논문을 검색하고 있습니다…';
   try {
     const data = await api.scienceon('search', { q: '헌법', field: 'BI', page: '1', rows: '1' }, { check: true });
-    note.textContent = '검색 성공 · ' + String(data.rows.find(r => r.Title).Title).slice(0, 90);
+    note.textContent = (data.via === 'pc' ? '이 PC에서 검색 성공 · ' : '검색 성공 · ') + String(data.rows.find(r => r.Title).Title).slice(0, 90);
   } catch (e) {
     const code = e.srcCode;
+    if (e.via === 'pc') {
+      const stage = e.stage === 'token' ? '토큰 발급' : '논문 검색';
+      note.textContent = '이 PC에서 ' + stage + ' 실패 (' + code + '). ' +
+        (['RECONNECT','E4103','E4106'].includes(code) ? '확장 프로그램에서 연결 정보를 지운 뒤 다시 연결하세요.' : 'ScienceON 연결 설정을 확인하세요.');
+      return;
+    }
     const reason = {
       CONFIG: '서버에 저장된 인증 정보 형식을 확인하세요.',
       NETWORK: '서버에서 ScienceON에 연결하지 못했습니다.',
@@ -8491,7 +8497,7 @@ async function checkScienceOn(button, note) {
       HTTP_429: '호출 한도에 도달했습니다. 잠시 후 다시 시도하세요.'
     }[code];
     if (code === 'HTTP_520') {
-      note.textContent = 'ScienceON ' + (e.stage === 'search' ? '논문 검색' : '토큰 발급') + ' 단계에서 서버가 정상 응답을 받지 못했습니다. (HTTP 520)';
+      note.textContent = '연구실 서버에서 ScienceON ' + (e.stage === 'search' ? '논문 검색' : '토큰 발급') + ' 실패 (HTTP 520). 등록한 PC의 크롬에서 ScienceON 연결을 켠 뒤 새로고침하세요.';
       return;
     }
     note.textContent = reason ? reason + ' (' + code + ')' :
@@ -8566,7 +8572,7 @@ async function settings() {
       ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(markName(g))}" placeholder="${esc(MARK_DEF[g])}" maxlength="12" enterkeyhint="done"></label>`).join('')}</section>
     <section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><p class="sheet-p small">Safari나 파일 앱의 공유 버튼에서 바로 책장에 넣습니다. 키를 한 번 만들어 단축어에 넣어 두면 됩니다.</p><button class="btn share-key">공유 키 만들기</button></section>
     <section><h3>백업</h3><p class="sheet-p small">표시와 폴더 정리는 날마다, 처음 바뀌기 전 상태가 서버에 60일 동안 남습니다. 표시를 잘못 지웠다면 그 논문의 ⋯ 메뉴에서 <b>예전 표시 되살리기</b>를 고르세요.</p><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
-    <section class="dg"><h3>점검 결과 <small>바깥 자료에 닿는지 · 최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div><p class="kv-note">위 표는 기관별 직접 연결 기록입니다. 아래에서 공공데이터포털을 포함한 실제 검색을 확인할 수 있습니다.</p><button class="btn ghost law-check" type="button">법령 목록 점검</button><p class="kv-note law-result" role="status"></p><button class="btn ghost kci-check" type="button">KCI 제목 검색 점검</button><p class="kv-note kci-result" role="status"></p><button class="btn ghost so-check" type="button">ScienceON 검색 점검</button><p class="kv-note so-result" role="status"></p></section>
+    <section class="dg"><h3>점검 결과 <small>바깥 자료에 닿는지 · 최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div><p class="kv-note">위 표는 연구실 서버의 직접 연결 기록입니다. 이 PC의 ScienceON 연결은 아래 버튼으로 별도 확인합니다. 아래에서 공공데이터포털을 포함한 실제 검색을 확인할 수 있습니다.</p><button class="btn ghost law-check" type="button">법령 목록 점검</button><p class="kv-note law-result" role="status"></p><button class="btn ghost kci-check" type="button">KCI 제목 검색 점검</button><p class="kv-note kci-result" role="status"></p><button class="btn ghost so-check" type="button">ScienceON 검색 점검</button><p class="kv-note so-result" role="status"></p></section>
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
     <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
   $('.share-key', box).onclick = () => shareKeySheet();
