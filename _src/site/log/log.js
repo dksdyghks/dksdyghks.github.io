@@ -344,7 +344,7 @@ function phrases(t, terms) {
 // the phrase breaks are kept only while every phrase fits on one line and they cost no extra line; otherwise the whole title
 // is balanced as one ('flat'). Measured after layout, again when the width changes or the fonts arrive
 function fitTitles(root) {
-  fitTitleNodes((root || document).querySelectorAll('.ct, .a-title, .ml-t, .pn-t'));
+  fitTitleNodes((root || document).querySelectorAll('.ct, .lq, .a-title, .ml-t, .pn-t'));
 }
 // a title never ends on a short word alone: its last two words are kept together (in every browser, whatever it balances)
 function tieEnd(el) {

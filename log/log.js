@@ -288,7 +288,7 @@ while(ps.length > 1){const z = ps[ps.length - 1];const w = z.trim().split(/\s+/)
 return ps.length > 1 ? ps.map((x)=> `<span class="ph">${foundText(x,terms)}</span>`).join(' '): foundText(t,terms);
 }
 function fitTitles(root){
-fitTitleNodes((root || document).querySelectorAll('.ct, .a-title, .ml-t, .pn-t'));
+fitTitleNodes((root || document).querySelectorAll('.ct, .lq, .a-title, .ml-t, .pn-t'));
 }
 function tieEnd(el){
 const w = document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let last = null;
