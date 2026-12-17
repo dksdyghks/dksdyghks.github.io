@@ -1,14 +1,27 @@
 #!/usr/bin/env python3
-"""Builds the profile page from the data below.
+"""Builds the homepage (0128.kr and 0128.kr/ko/) from the data below, style.css, script.js and doors.js.
 
-Outputs:
-  /home/user/yohan-ahn/index.html          (claude.ai artifact version, no document skeleton)
-  /home/user/dksdyghks.github.io/index.html (GitHub Pages version, full document)
+    python3 _src/site/build.py --out DIR
+
+writes DIR/index.html, DIR/ko/index.html and the page's own cut fonts (DIR/fonts/home/). Nothing is ever written
+anywhere else: to publish, build into an empty folder, look at it, and copy those files over the site's.
+(The portraits are cut by make_photo.py; the uncut fonts are found as home_fonts.py says.)
+
+The older steps below the homepage (404.html, the rooms, the Log) still name their old folders and are not run.
 """
+import sys
 from html import escape as e
 import re
 from urllib.parse import quote
 from pathlib import Path
+
+SRC = Path(__file__).resolve().parent      # _src/site
+REPO = SRC.parents[1]                      # the site, as committed (icons, logos: read only)
+if '--out' not in sys.argv:
+    sys.exit('usage: build.py --out DIR   (the homepage is written into DIR, never into the repository itself)')
+OUT = Path(sys.argv[sys.argv.index('--out') + 1]).resolve()
+if OUT == REPO:
+    sys.exit('build into a folder of its own, then copy index.html, ko/index.html and fonts/home/ over')
 
 PHOTO = __import__('json').loads((Path(__file__).parent / 'photo.json').read_text())  # the profile photo's two cuts (make_photo.py)
 EN_MONTH = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()
@@ -432,55 +445,85 @@ CLIP = """<svg aria-hidden="true" class="brass" viewBox="0 0 36 84" fill="none">
       </g>
     </svg>"""
 
-def profile(lang, sid, switch):
-    """Bilingual winter cover. HTML stays legible when scripts and animation are off."""
+GLYPH_EXT = ('<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4" fill="none" stroke="currentColor"'
+             ' stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+_P = lambda k: PHOTO[k]
+PHOTO_SIZES = '(max-width: 480px) 52vw, (max-width: 900px) 241px, (max-width: 965px) 157px, (max-width: 1517px) 16.3vw, 246px'
+def _srcset(k): return ', '.join(f'/img/{n} {w}w' for n, w in PHOTO[k]['webp'])
+def profile(lang, sid):
+    """The cover: the name, the card with the portrait, the research interests under the level line. Both languages are
+    set in boxes of one size, so nothing moves when the language changes."""
     ko = lang == 'ko'
     alt = 'en' if ko else 'ko'
     who = PERSON[lang]
     label = '설경 사진 보기' if ko else 'Show winter portrait'
-    pause = '눈 멈춤' if ko else 'Pause snowfall'
-    city, country = ('부산', '대한민국') if ko else ('Busan', 'Korea')
     name = e(who['name'])
-    heading = name if ko else name.replace(' ', '<br> ', 1)
-    # Scope each paint server and clip path to its own view. Hidden SVG defs fail in Safari.
-    brass = CLIP
-    for ident in ('brass', 'wire', 'paper'):
-        brass = brass.replace(f'id="{ident}"', f'id="{lang}-{ident}"').replace(f'#{ident}"', f'#{lang}-{ident}"').replace(f'#{ident})', f'#{lang}-{ident})')
-
-    def field(text):
-        # A space on the wide layout, a line break at the same point on small screens.
-        split = {'Election & Political Law': 'Election &', 'Legislative Policy': 'Legislative', 'Public Law': 'Public'}
-        if not ko and text in split:
-            lead = split[text]
-            return f'<li><span>{e(lead)}</span> <span>{e(text[len(lead)+1:])}</span></li>'
-        return f'<li>{e(text)}</li>'
-
-    return f"""<header class="hero" id="{sid('intro')}">
-<div class="profile-scene">
-  <div class="hero-bg" aria-hidden="true"></div>
-  <canvas class="flurry" aria-hidden="true"></canvas>
-  <div class="profile-inner">
-    <div class="hero-top"><span class="profile-logo">0128<span>.</span></span>{switch('on-dark')}</div>
-    <div class="identity">
-      <h1 class="name">{heading}</h1>
-      <p class="name-alt" lang="{alt}">{e(PERSON[alt]['name'])}</p>
-      <button class="snow-toggle" type="button" aria-label="{pause}" title="{pause}" aria-pressed="false">{CRYSTAL}</button>
-    </div>
-    <div class="portrait"><div class="print-layer">
-      <button class="photo" type="button" aria-label="{label}" aria-pressed="false">
-        <img src="/img/{PHOTO['s']}" srcset="/img/{PHOTO['s']} 400w, /img/{PHOTO['m']} 672w, /img/{PHOTO['l']} 960w" sizes="(max-width: 465px) 30vw, (max-width: 1000px) 155px, 196px" fetchpriority="high" alt="{name}" width="960" height="1280" draggable="false">
-      </button>{brass}
-    </div></div>
+    lines = [name] if ko else name.split(' ', 1)
+    heading = ''.join(f'<span><b>{t}</b></span>' for t in lines)
+    fields = [f'<li>{e(t)}</li>' for t in who['fields']]
+    if len(fields) == 4: fields.insert(2, '<li class="brk" aria-hidden="true"></li>')  # (a phone: two and two)
+    return f"""<header class="hero" id="{sid('top')}">
+<div class="hero-in">
+  <div class="h-l">
+    <p class="alt" lang="{alt}">{e(PERSON[alt]['name'])}</p>
+    <h1 class="name">{heading}</h1>
   </div>
-</div>
-<div class="research">
-  <div class="band-top">
-    <h2 class="topic" id="{sid('fields')}">{e(LABELS[lang]['fields'])}</h2>
-    <div class="place-block">{BRIDGE}<strong>{city}</strong><span class="vh">, </span><span class="country">{country}</span></div>
+  <div class="h-r"><div class="stage">
+    <div class="pl pl-a" data-p="-.03" data-r="-6"></div>
+    <div class="pl shape" data-p="-.06"><span class="sun"></span><span class="sea"></span><span class="no" aria-hidden="true">0128.</span><span class="pt"></span></div>
+    <button class="pl arch photo" type="button" aria-label="{label}" aria-pressed="false" data-alt-src="/img/{PHOTO['winter']['jpg']}" data-alt-srcset="{_srcset('winter')}">
+      <picture><source type="image/webp" srcset="{_srcset('suit')}" sizes="{PHOTO_SIZES}"><img src="/img/{PHOTO['suit']['jpg']}" sizes="{PHOTO_SIZES}" fetchpriority="high" decoding="async" alt="{name}" width="960" height="1280" draggable="false"></picture>
+    </button>
+  </div></div>
+  <div class="ri">
+    <h2 id="{sid('fields')}">{e(LABELS[lang]['fields'])}</h2>
+    <ul class="areas" aria-labelledby="{sid('fields')}">{''.join(fields)}</ul>
   </div>
-  <ul class="areas" aria-labelledby="{sid('fields')}">{''.join(field(t) for t in who['fields'])}</ul>
 </div>
 </header>"""
+
+
+# The shelf at the foot. The cat is the Log's own drawing (an ink line, a white body, a scarf), in this page's colours; the
+# second cat, the same drawing turned to face it with a scarf of another colour, walks in only while a note waits unread.
+def _cat(scarf):
+    return ('<g fill="none" stroke="#1B1A17" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">'
+            '<path d="M138 164c26 6 40-10 30-30" stroke-width="15"/><path d="M138 164c26 6 40-10 30-30" stroke="#FFFDF8" stroke-width="7"/>'
+            '<path class="cat-f" d="M92 176c-26 0-40-16-40-40 0-30 18-54 44-58"/><path class="cat-f" d="M96 176c30 0 46-18 46-44 0-24-12-44-30-52"/><path d="M52 176h92"/>'
+            '<path d="M40 62l18 4M40 76l18-3M156 62l-18 4M156 76l-18-3" stroke="#FFFDF8" stroke-width="5.4"/><path d="M40 62l18 4M40 76l18-3M156 62l-18 4M156 76l-18-3" stroke-width="2.2"/>'
+            '<path class="cat-f" d="M66 58l-4-30 26 14M128 58l6-30-26 14"/><path class="cat-f" d="M62 60c0-22 16-34 36-34s36 12 36 34-16 36-36 36-36-14-36-36z"/>'
+            '<path d="M84 58v6M112 58v6" stroke-width="5.2"/><path d="M94 70l4 4 4-4M98 74v5"/>'
+            f'<path d="M68 92c20 10 40 10 60 0l3 12c-22 10-44 10-66 0z" fill="{scarf}"/></g>')
+def foot_scene(ko):
+    SH = 262  # the shelf's top
+    def book(x, w, h, c, band=None, lean=0):
+        t = f' transform="rotate({lean} {x + w} {SH})"' if lean else ''
+        b = (f'<rect x="{x + 3}" y="{SH - h + 12}" width="{w - 6}" height="3" rx="1.5" fill="{band}"/><rect x="{x + 3}" y="{SH - h + 19}" width="{w - 6}" height="1.6" rx=".8" fill="{band}" opacity=".6"/>') if band else ''
+        return f'<g{t}><rect x="{x}" y="{SH - h}" width="{w}" height="{h}" rx="3" fill="{c}"/>{b}</g>'
+    def flat(x, y, w, h, c, page='#FFFDF8'):
+        return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="3" fill="{c}"/><rect x="{x + w - 9}" y="{y + 3}" width="7" height="{h - 6}" rx="1" fill="{page}"/>'
+    k, k2 = .6, .54
+    parts = [
+        # far left (wide screens): a ball and two books
+        f'<circle cx="318" cy="{SH - 26}" r="26" fill="#F4C4AC"/>', book(356, 22, 98, '#D9E0FA', '#16224A'), book(380, 18, 78, '#E8B84A', '#16224A'),
+        # a pile of notebooks
+        flat(436, SH - 15, 84, 15, '#D9E0FA'), flat(444, SH - 29, 70, 14, '#24337A'), flat(438, SH - 43, 78, 14, '#E8B84A'),
+        # the second cat, then the cat
+        f'<g class="xcat"><g class="xbob"><g transform="translate({606 + 98 * k2:.1f} {SH - 176 * k2:.1f}) scale(-{k2} {k2})">{_cat("#E8896B")}</g></g></g>',
+        f'<g transform="translate({702 - 98 * k:.1f} {SH - 176 * k:.1f}) scale({k})">{_cat("#E8B84A")}</g>',
+        # a small arched window: the cover's sea and sun again
+        f'<g><path d="M780 {SH}v-66a34 34 0 0 1 68 0v66z" fill="#FFFDF8"/><path d="M786 {SH - 6}v-60a28 28 0 0 1 56 0v60z" fill="#F6F1E4"/>'
+        f'<circle cx="792" cy="{SH - 30}" r="9" fill="#E8B84A"/><path d="M786 {SH - 30}h56v24h-56z" fill="#24337A"/><path d="M786 {SH - 30}h56v6h-56z" fill="#8E9EE0"/></g>',
+        # books standing
+        book(862, 19, 104, '#16224A', '#E8B84A'), book(883, 24, 112, '#F1ECDD', '#1B1A17'), book(909, 17, 86, '#E8B84A', '#16224A'),
+        book(928, 20, 100, '#D9E0FA', '#16224A'), book(956, 18, 94, '#F4C4AC', '#1B1A17', lean=14),
+        # far right (wide screens)
+        book(1190, 22, 98, '#F4C4AC', '#1B1A17'), book(1214, 18, 80, '#16224A', '#E8B84A'), f'<rect x="1252" y="{SH - 62}" width="62" height="62" rx="14" fill="#E8B84A"/>',
+        # the shelf
+        f'<rect x="0" y="{SH}" width="1440" height="14" fill="#FFFDF8"/><rect x="0" y="{SH + 10}" width="1440" height="4" fill="#D8D0BC"/><rect x="0" y="{SH + 14}" width="1440" height="2.5" fill="#B9B09A"/>',
+    ]
+    label = '책장 위에 앉은 고양이' if ko else 'A cat sitting on a bookshelf'
+    return (f'<svg class="sc" viewBox="0 0 1440 320" preserveAspectRatio="xMidYMax slice" role="img" aria-label="{label}" focusable="false">'
+            + ''.join(parts) + '</svg>')
 
 
 def view(lang):
@@ -589,36 +632,32 @@ def view(lang):
     w(f'<div class="view" id="view-{lang}" lang="{lang}" data-title="{e(DOC_TITLE[lang])}"{" hidden" if ko else ""}>')  # (the English page is the one shown first: 0128.kr is the English homepage, 12.11)
     w(f'<a class="skip" href="#{sid("main")}">{"본문 바로가기" if ko else "Skip to content"}</a>')
     target, tlabel, taria = ('en', 'English', 'View this page in English') if ko else ('ko', '한국어', '한국어로 보기')
-    switch = lambda cls: (f'<button type="button" class="lang-btn {cls}" data-lang="{target}" lang="{target}" aria-label="{taria}">'
-                          f'{GLOBE}<span>{tlabel}</span></button>')
+    switch = (f'<button type="button" class="lang-btn" data-lang="{target}" lang="{target}" aria-label="{taria}">'
+              f'{GLOBE}<span>{tlabel}</span></button>')
 
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
-    w(profile(lang, sid, switch))
+    # the menu: a pill that floats over the page. 로그 (0128.kr/log/): a page of its own, in the Korean menu only, last
+    LOG_TAB = f'<a class="nav-ext" href="/log/">로그{GLYPH_EXT}</a>' if ko else ''
+    w(f'<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#{sid("top")}" aria-label="0128">0128<i>.</i></a>'
+      f'<nav class="links" aria-label="{L["contents"]}"><span class="ind" aria-hidden="true"></span>' +
+      ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + f'</nav><div class="nav-r">{switch}</div></div></header>')
+    w(profile(lang, sid))
+    w(f'<main class="main" id="{sid("main")}">')
 
-    # the menu: a row of tabs (data-t: the word again, for the width it takes when its tab is on; see style.css)
-    # 로그 (0128.kr/log/, 12.11): a page of its own, not a part of this one: in the Korean menu only, last (script.js leaves it
-    # out of the section marking)
-    LOG_TAB = '<a class="nav-ext" href="/log/" data-t="로그">로그</a>' if ko else ''
-    w(f'<nav class="nav" aria-label="{L["contents"]}"><div class="nav-in"><div class="nav-links">' +
-      ''.join(f'<a href="#{sid(k)}" data-t="{e(t)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + '</div></div></nav>')
-
-    w(f'<main class="main" id="{sid("main")}"><div class="layout">')
-    w(f'<aside class="toc-col"><nav class="toc" aria-label="{L["contents"]}"><span class="toc-mark" aria-hidden="true"></span>' +
-      ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + '</nav></aside>')
-    w('<div class="stack">')
-
+    sheet = [0]
     def card(key, body, n=None, aside=''):
-        # how many: on the Korean page in the gold line over the heading, after its English name ("PUBLICATIONS · 18"),
-        # and said within the heading for a screen reader; the English page shows no count (12.11, the owner)
-        if not ko: n = None
+        # a sheet: its number (§1 …), its heading (on the Korean page the English name in small capitals over it), its list.
+        # No count is shown beside any heading. The section's address (#papers, #en-papers) is a mark of its own just
+        # before the sheet, because the sheet itself comes to rest as the page moves.
+        sheet[0] += 1
         over = ko and key in H_EN
-        cnt = (f'<span class="vh"> ({n}건)</span>' if over else f'<span class="h-n" aria-label="{n}건">{n}</span>') if n else ''
-        # (the count stays with the last word: a narrow title column breaks "JOURNAL / PUBLICATIONS · 18", never before "18")
-        head, _, last = H_EN.get(key, '').rpartition(' ')
-        tail = f'<span class="nw">{e(last)}<span class="h-en-n"> · {n}</span></span>' if n else e(last)
-        eyebrow = f'<span class="h-en" aria-hidden="true">{e(head) + " " if head else ""}{tail}</span>' if over else ''
-        title = e(L[key]) + cnt
-        w(f'<section class="card" id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="h-wrap">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{title}</h2>{aside}</div>{body}</section>')
+        eyebrow = f'<span class="h-en" aria-hidden="true">{e(H_EN[key])}</span>' if over else ''
+        title = e(L[key]).replace('·', '·<wbr>')
+        if key == 'affiliation': body = body.replace('<ol class="rows">', '<ol class="rows car">', 1)
+        w(f'<span class="anchor" id="{sid(key)}"></span>'
+          f'<section class="card c-{key}" data-id="{sid(key)}" aria-labelledby="{sid(key)}-h"><div class="c-h"><span class="ix" aria-hidden="true">§{sheet[0]}</span>'
+          f'<div class="c-t">{eyebrow}<h2 class="h" id="{sid(key)}-h"{' lang="en"' if ko and key == 'other' else ''}>{title}</h2>{aside}</div></div>'
+          f'<div class="c-b">{body}</div></section>')
 
     if not ko and SHOW_WELCOME:
         w('<section class="card" id="en-welcome" aria-label="About Yohan Ahn">'
@@ -811,32 +850,17 @@ def view(lang):
         items.append(f'<li>{CHECK}<div>{body}</div></li>')
     if ko and SHOW_BUCKET: card('other', f'<ul class="bucket">{"".join(items)}</ul>')
 
-    w('</div></div>')
-    # the page ends with the email address, quietly: Contact, which a first tap turns into the address (script.js); a tap on
-    # the address then writes to it
-    w(f'<footer class="foot">{FOOT_ART.replace("ft-", "ft-k" if ko else "ft-e")}<div class="foot-actions"><a class="mail-foot" data-mail="{MAIL}" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a></div></footer>')
     w('</main>')
-    top_lbl = '맨 위로' if ko else 'Back to top'
-    w(f'<div class="fabs"><button type="button" class="top-fab" aria-label="{top_lbl}" title="{top_lbl}">{ROCKET}</button></div>')  # only the launcher floats; the language switch stays at the top
+    # the page ends with the shelf: Contact, which a first tap turns into the address (script.js); a tap on the address
+    # then writes to it
+    w(f'<footer class="foot"><a class="mail-foot" data-mail="{MAIL}" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a>'
+      f'<div class="scene"><div class="ft-wm" aria-hidden="true">0128<i>.</i></div>{foot_scene(ko)}</div></footer>')
     w('</div>')
     return '\n'.join(out)
 
 
-CSS = Path('/home/user/yohan-ahn/style.css').read_text() + '\n' + Path('/home/user/yohan-ahn/doors.css').read_text()
-# the hero's backdrop photo (make_hero.py cuts it): the wide cut, and the small one for phones
-_HERO = __import__("json").loads(Path('/home/user/yohan-ahn/hero.json').read_text())
-def _hset(k):  # the AVIF where the browser reads it, the JPEG otherwise
-    return f'image-set(url("/img/{_HERO[k + "a"]}") type("image/avif"), url("/img/{_HERO[k]}") type("image/jpeg"))'
-_XQ = '(min-width: 761px) and (min-resolution: 1.5dppx), (min-width: 761px) and (-webkit-min-device-pixel-ratio: 1.5)'
-CSS += (f'\n:root {{ --hero-photo: url("/img/{_HERO["w"]}"); }}\n@media (max-width: 760.98px) {{ :root {{ --hero-photo: url("/img/{_HERO["s"]}"); }} }}\n'
-        f'@supports (background-image: image-set(url("a.avif") type("image/avif"))) {{ :root {{ --hero-photo: {_hset("w")}; }}\n'
-        f'  @media (max-width: 760.98px) {{ :root {{ --hero-photo: {_hset("s")}; }} }} }}\n'
-        # sharp wide screens (an iPad; a PC at 150 % or more) take the 3200 px cut, but only once it has come: the 2000 px cut
-        # paints the hero first, and script.js fetches the sharp one behind it and then sets .hero-x (12.11); every other
-        # screen never fetches it
-        f'@media {_XQ} {{ :root {{ --hero-x: "/img/{_HERO["x"]}"; --hero-xa: "/img/{_HERO["xa"]}"; }}\n'
-        f'  :root.hero-x {{ --hero-photo: url("/img/{_HERO["x"]}"); }} :root.hero-xa {{ --hero-photo: url("/img/{_HERO["xa"]}"); }} }}\n')
-JS = Path('/home/user/yohan-ahn/script.js').read_text() + '\n' + Path('/home/user/yohan-ahn/doors.js').read_text()
+CSS = (SRC / 'style.css').read_text()
+JS = (SRC / 'script.js').read_text() + '\n' + (SRC / 'doors.js').read_text()
 # ---- minify (comments and indentation out; every string, regular expression and line break kept)
 _JS_KW = {'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await'}
 def mini_js(src):
@@ -1027,9 +1051,6 @@ FONT_SERIF = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?fam
 # Pretendard is served from this site (fonts/pretendard, SIL OFL), so no third-party CDN can hold up the first paint
 FONT_PRETENDARD = '<link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">\n'
 FONT_FALLBACK = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap">\n'
-CATWALK = ('<div class="catwalk" aria-hidden="true">' + (Path(__file__).parent / 'catwalk.svg').read_text().strip()
-           + '<span class="cw-bubble"></span></div>')  # the walking cat (easter egg), drawn in catwalk.svg
-PEEK = '<div class="peek" aria-hidden="true">' + (Path(__file__).parent / 'catpeek.svg').read_text().strip() + '</div>'  # the cat with a magnifier (on zoom)
 NAMES_EN = ['National Election Commission', 'National Intelligence Service', 'Public Official Election Act', 'Outer Space Treaty',
             'Space Liability Act', 'Criminal Punishment Law', 'Criminal Act', 'Civil Act', 'Election Crime', 'Election Management', 'Military Justice']
 def keep_compounds(html):
@@ -1048,14 +1069,14 @@ def keep_compounds(html):
     return re.sub(r'>([^<>]+)<', lambda m: '>' + names.sub(lambda w: f'<span class="nm">{w.group(0)}</span>', m.group(1)) + '<', out) if 'id="view-en"' in html[:400] else out
 
 
-BODY = keep_compounds(view('ko')) + '\n' + keep_compounds(view('en')) + '\n' + CATWALK + PEEK + f'\n<script>\n{JS}</script>\n'
+BODY = keep_compounds(view('ko')) + '\n' + keep_compounds(view('en')) + f'\n<script>\n{JS}</script>\n'
 assert BODY.count(f'<script>\n{JS}</script>') == 1
 BODY_MIN = BODY.replace(f'<script>\n{JS}</script>', f'<script>\n{JS_MIN}</script>')
 
 import json as _json
 LD = {
     '@context': 'https://schema.org', '@type': 'Person',
-    'name': '안요환', 'alternateName': 'Yohan Ahn', 'url': SITE, 'email': 'mailto:' + MAIL, 'image': SITE + 'img/' + PHOTO['l'],
+    'name': '안요환', 'alternateName': 'Yohan Ahn', 'url': SITE, 'email': 'mailto:' + MAIL, 'image': SITE + 'img/' + PHOTO['suit']['jpg'],
     'alumniOf': [{'@type': 'CollegeOrUniversity', 'name': n} for n in ('Sogang University', 'The University of Queensland', 'Yonsei University')],
     'knowsAbout': ['입법정책', '정치관계법', '행정법', '헌법', 'Legislative Policy', 'Election and Political Law', 'Public Law'],
 }
@@ -1063,7 +1084,7 @@ def icon_url(name):
     """The icon's address with a short hash of its bytes, so a browser that cached an older icon picks up a new one at once
     (the share card too: KakaoTalk and the like keep a card by its address, so a new photo needs a new address)."""
     import hashlib
-    f = Path('/home/user/dksdyghks.github.io') / name
+    f = REPO / name
     return f'{name}?v={hashlib.sha256(f.read_bytes()).hexdigest()[:8]}' if f.exists() else name
 
 
@@ -1071,7 +1092,7 @@ HEAD_META = (
     f'<title>{DOC_TITLE["en"]}</title>\n'
     f'<meta name="description" content="{e(DOC_DESC["en"])}">\n'
     '<meta name="author" content="Yohan Ahn (안요환)">\n'
-    '<meta name="theme-color" content="#0A1426">\n'
+    '<meta name="theme-color" content="#131210">\n'
     '<meta name="color-scheme" content="light dark">\n'
     '<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">\n'
     f'<link rel="canonical" href="{SITE}">\n'
@@ -1102,31 +1123,15 @@ HEAD_META = (
     f'<script type="application/ld+json">{_json.dumps(LD, ensure_ascii=False)}</script>\n'
 )
 
-artifact = (f'<title>{DOC_TITLE["ko"]}</title>\n<meta name="claude:viewport-fit-sides" content="cover">\n'
-            + PRECONNECT + FONT_FALLBACK + FONT_SIG + FONT_SERIF + f'<style>\n{CSS}</style>\n' + BODY)
-Path('/home/user/yohan-ahn/index.html').write_text(artifact)
-
-try:  # the display faces, cut to the letters this page sets in them and served from this site (no third-party request)
-    import home_fonts
-    HOME_FONT_CSS, HOME_PRELOAD = home_fonts.build(BODY)
-    HEAD_FONTS = FONT_PRETENDARD + HOME_PRELOAD
-except ImportError as err:
-    print('WARNING: homepage fonts not cut (pip install fonttools brotli); falling back to Google Fonts:', err)
-    HOME_FONT_CSS, HEAD_FONTS = '', PRECONNECT + FONT_PRETENDARD + FONT_SIG + FONT_SERIF
-# The hero's photo is asked for at once, at high priority, before the style sheets are read (it is a CSS background, which a
-# browser otherwise finds only once it has laid the page out, and then fetches at low priority). The choice is the one the
-# style sheet makes, so no browser fetches a cut it will not paint: the AVIF only where `image-set()` with `type()` is read
-# (and then, by the <link>'s type, only by a browser that decodes AVIF; one that does not paints the JPEG, unfetched here),
-# else the JPEG the plain `url()` names (Safari 16.4-16.6 decodes AVIF but does not read `type()`, and paints the JPEG);
-# the phone's cut or the wide one by the same media query.
-HERO_PRELOAD = ('<script>(function(d){try{var a=window.CSS&&CSS.supports&&CSS.supports("background-image",\'image-set(url("a.avif") type("image/avif"))\');'
-                f'[["(max-width: 760.98px)",a?"/img/{_HERO["sa"]}":"/img/{_HERO["s"]}"],["not all and (max-width: 760.98px)",a?"/img/{_HERO["wa"]}":"/img/{_HERO["w"]}"]]'
-                '.forEach(function(x){var l=d.createElement("link");l.rel="preload";l.as="image";if(a)l.type="image/avif";l.media=x[0];'
-                'l.setAttribute("fetchpriority","high");l.href=x[1];d.head.appendChild(l)})}catch(e){}})(document)</script>\n')
+import home_fonts   # the page's own faces, cut to the letters it sets in them and served from this site
+HOME_FONT_CSS, HOME_PRELOAD, _FONT_FILES = home_fonts.build(BODY, OUT)
+HEAD_FONTS = HOME_PRELOAD + FONT_PRETENDARD
+# the portrait is the largest thing in the first screen: it is asked for at once, in the cut the screen will paint
+HERO_PRELOAD = f'<link rel="preload" as="image" type="image/webp" imagesrcset="{_srcset("suit")}" imagesizes="{PHOTO_SIZES}" fetchpriority="high">\n'
 page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
         + HERO_PRELOAD + HEAD_META + HEAD_FONTS +
-        f'<style>\n{HOME_FONT_CSS}{CSS_MIN}\nbody {{ margin: 0; }}\n[hidden] {{ display: none !important; }}\n</style>\n</head>\n<body>\n' + BODY_MIN + '</body>\n</html>\n')
+        f'<style>\n{HOME_FONT_CSS}{CSS_MIN}\n</style>\n</head>\n<body>\n' + BODY_MIN + '</body>\n</html>\n')
 # (its own addresses made absolute: the language switch moves the page between / and /ko/ without loading it again, and a
 # picture or icon fetched after that would otherwise be looked for under /ko/)
 ABS = lambda h: re.sub(r'\b(src|href|data-sleep|data-night|data-night-sleep|data-art|data-art-night)="(?![a-z][a-z0-9+.-]*:|/|#)([^"]+)"', r'\1="/\2"', h)
@@ -1168,14 +1173,18 @@ def _switch_values(head, alternate):
 assert page_raw.count(HEAD_META) == 1
 KO_META = _ko_head(HEAD_META)
 page = ABS(page_raw.replace(HEAD_META, _switch_values(HEAD_META, KO_META), 1))
-Path('/home/user/dksdyghks.github.io/index.html').write_text(page)
+OUT.mkdir(parents=True, exist_ok=True)
+(OUT / 'index.html').write_text(page)
 ko_page = page_raw.replace('<html lang="en">', '<html lang="ko">', 1).replace(HEAD_META, _switch_values(KO_META, HEAD_META), 1)
-_vk, _ve = '<div class="view" id="view-ko" lang="ko" data-title="0128" hidden>', '<div class="view" id="view-en" lang="en" data-title="0128">'
+_vk, _ve = f'<div class="view" id="view-ko" lang="ko" data-title="{e(DOC_TITLE["ko"])}" hidden>', f'<div class="view" id="view-en" lang="en" data-title="{e(DOC_TITLE["en"])}">'
 assert ko_page.count(_vk) == 1 and ko_page.count(_ve) == 1
 ko_page = ko_page.replace(_vk, _vk.replace(' hidden>', '>')).replace(_ve, _ve.replace('>', ' hidden>'))   # (Korean shown from the first paint)
 ko_page = ABS(ko_page)
-Path('/home/user/dksdyghks.github.io/ko').mkdir(exist_ok=True)
-Path('/home/user/dksdyghks.github.io/ko/index.html').write_text(ko_page)
+(OUT / 'ko').mkdir(exist_ok=True)
+(OUT / 'ko' / 'index.html').write_text(ko_page)
+print(f'homepage: {OUT}/index.html ({len(page.encode())} bytes), {OUT}/ko/index.html ({len(ko_page.encode())} bytes)')
+sys.exit(0)   # (what follows is the older build of the other pages; it is not run: see the top of this file)
+
 
 # a mistyped or outdated address gets the site's own page (GitHub Pages serves 404.html with status 404)
 NOT_FOUND = f"""<!doctype html>

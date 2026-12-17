@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""The homepage's display faces, served from this site and cut to the exact letters the page sets in them.
+"""The homepage's faces, served from this site and cut to the exact letters the page sets in them.
 
-  name        안요환 / Yohan Ahn          Noto Serif KR 300 / Cormorant Garamond 500
-  serif (ko)  the statement and headings  Noto Serif KR 400 · 600
-  serif (en)  the statement and headings  Source Serif 4 400 · 600 (static instances, optical size fixed)
-  reading     the English welcome letter  Roboto Serif 400 (Material's serif for reading; optical size 14–20 kept, so
-              it follows the type's size)
+  display     the name, headings, menu, dates   Outfit (variable, 400-800), Latin only
+  serif (ko)  the works' titles                 Noto Serif KR 400 / 600
+  serif (en)  the works' titles                 Source Serif 4 400 / 600 (static instances, optical size fixed)
+  text        everything else                   Pretendard (fonts/pretendard, its own dynamic subset)
 
-Before, these came from Google Fonts: two style sheets on another site had to arrive before the first paint, and
-the name stayed invisible until its font did. Now the rules are inlined in the page and the files sit next to it,
-each a few to a few dozen KB, so the hero paints as soon as the page and Pretendard arrive.
+The rules are inlined in the page and the files sit next to it, each a few to a few dozen KB, so nothing waits on
+another site. All are under the SIL Open Font License 1.1. A cut-down copy is a modified version, so the files carry
+their own family names where the original reserves its name (Yohan Display, Yohan Serif EN) while keeping the
+original copyright and license records; LICENSE.txt in fonts/home/ has the notices. Files are named by content hash.
 
-All four families are under the SIL Open Font License 1.1. A cut-down copy is a modified version, so the files
-here carry their own family names where the original reserves its name (Yohan Name KO/EN, Yohan Serif EN) while keeping the original copyright and license records; LICENSE.txt in
-fonts/home/ has the notices. Files are named by content hash, so no cache ever holds a stale cut.
+The uncut sources are not in this repository (two of them are 14 MB each): they are read from fonts-src/ beside this
+file if it exists, else from $HOME_FONTS_SRC, else from /home/user/yohan-ahn/fonts-src; one that is missing and has an
+address below is fetched once and kept there.
 """
 import hashlib
 import io
@@ -23,15 +23,14 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
-ROOT = Path('/home/user/yohan-ahn')
-SRC = ROOT / 'fonts-src'
-OUT = ROOT / 'fonts' / 'home'
+import os
+HERE = Path(__file__).resolve().parent
+SRC = HERE / 'fonts-src' if (HERE / 'fonts-src').exists() else Path(os.environ.get('HOME_FONTS_SRC', '/home/user/yohan-ahn/fonts-src'))
+OUT = HERE.parents[1] / 'fonts' / 'home'   # (build() is told where the site is being written)
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
-SOURCES = {  # what Google Fonts serves for these requests (fetched once, kept in fonts-src/)
-    'nanum-brush-sig.woff2': ('css', 'https://fonts.googleapis.com/css2?family=Nanum+Brush+Script&text=%EC%95%88%EC%9A%94%ED%99%98&display=block'),
-    'kaushan-sig.woff2': ('css', 'https://fonts.googleapis.com/css2?family=Kaushan+Script&text=Yohan%20Ahn&display=block'),
+SOURCES = {  # what Google Fonts serves for these requests (fetched once, kept in the sources' folder)
+    'outfit-latin.woff2': ('css', 'https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap'),
     'ss4-latin.woff2': ('url', 'https://fonts.gstatic.com/s/sourceserif4/v15/vEFI2_tTDB4M7-auWDN0ahZJW1gb8tc.woff2'),
-    'rs-latin.woff2': ('url', 'https://fonts.gstatic.com/s/robotoserif/v18/R707jywflP6FLr3gZx7K8UyuXDs9zVwDmXCb8lxYgmuimXPEWoRldX48gtLHywA.woff2'),
 }
 ASCII = ''.join(map(chr, range(0x20, 0x7F)))
 PUNCT = ' ‘’“”–—…·'
@@ -53,11 +52,10 @@ class _Text(HTMLParser):
             self.view = a['id'][5:]
         if tag in self.VOID:
             return
-        serif = {'stmt', 'h', 'ttl', 'edu-ttl', 'preamble', 'course-list', 'nav-links', 'areas', 'place-block'}  # statement, headings, work titles, preamble, courses
+        serif = {'ttl', 'edu-ttl'}  # the works' titles
         # the name (and the name in the other language beneath it) has faces of its own, cut to its letters; the English
         # welcome letter is set in the reading face
-        self.stack.append('name' if {'name', 'name-alt'} & set(cls) else 'serif' if serif & set(cls) else
-                          'read' if 'welcome' in cls else None)
+        self.stack.append('serif' if serif & set(cls) else None)
 
     def handle_endtag(self, tag):
         if tag not in self.VOID and self.stack:
@@ -76,7 +74,7 @@ def _fetch(name):
     kind, url = SOURCES[name]
     if kind == 'css':
         css = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': UA}), timeout=60).read().decode()
-        url = css.split('url(', 1)[1].split(')', 1)[0]
+        url = css.rsplit('url(', 1)[1].split(')', 1)[0]   # (the last block is the Latin one)
     data = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': UA}), timeout=120).read()
     SRC.mkdir(exist_ok=True)
     f.write_bytes(data)
@@ -144,44 +142,32 @@ def _cut(data, chars, family, style, instance=None, rename=True, keep_axis=False
     return buf.getvalue()
 
 
-def build(body_html):
-    """Cut the faces for this page body. Returns (inline @font-face rules, preload links). Rebuilds only on change."""
+def build(body_html, site=None):
+    """Cut the faces for this page body into <site>/fonts/home. Returns (inline @font-face rules, preload links)."""
+    global OUT
+    if site: OUT = Path(site) / 'fonts' / 'home'
     p = _Text()
     p.feed(body_html)
     txt = lambda view, role: p.out.get((view, role), '')
-    name = ''.join(txt('ko', 'name') + txt('en', 'name'))
     sets = {
-        'name-ko': ''.join(sorted({c for c in name if ord(c) > 0x2E80})),
-        'name-en': ''.join(sorted({c for c in name + name.upper() if c.isascii() and c.isalpha()} | {' '})),
+        'display': ASCII + PUNCT + '§~',
         'serif-ko': ''.join(sorted(set(txt('ko', 'serif') + ASCII + PUNCT) - set('\n\t'))),
         'serif-en': ''.join(sorted(set(txt('en', 'serif') + ASCII + PUNCT) - set('\n\t'))),
-        'read-en': ''.join(sorted(set(txt('en', 'read') + ASCII + PUNCT) - set('\n\t') - {c for c in txt('en', 'read') if ord(c) > 0x2E7F})),
+    }
+    jobs = {
+        'display': lambda: _cut(_fetch('outfit-latin.woff2'), sets['display'], 'Yohan Display', 'Variable'),
+        # Noto Serif KR keeps its name: its only reserved name is 'Source', which it does not use
+        'serif-ko-400': lambda: _cut((SRC / 'NotoSerifKR-400.ttf').read_bytes(), sets['serif-ko'], '', '', rename=False),
+        'serif-ko-600': lambda: _cut((SRC / 'NotoSerifKR-600.ttf').read_bytes(), sets['serif-ko'], '', '', rename=False),
+        'serif-en-400': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'Regular', {'wght': 400, 'opsz': 16}),
+        'serif-en-600': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'SemiBold', {'wght': 600, 'opsz': 20}),
     }
     key = hashlib.sha256((Path(__file__).read_text() + json.dumps(sets, ensure_ascii=False)).encode()).hexdigest()[:16]
     meta = OUT / 'build.json'
     if meta.exists() and json.loads(meta.read_text()).get('key') == key and all((OUT / f).exists() for f in json.loads(meta.read_text())['files'].values()):
         files = json.loads(meta.read_text())['files']
     else:
-        jobs = {
-            # the name: Noto Serif KR Light (in its own family name, so it never stands in for the text's weights) and
-            # Cormorant Garamond Medium
-            'name-ko': lambda: _cut(_gf('Noto+Serif+KR:wght@300', sets['name-ko']), sets['name-ko'], 'Yohan Name KO', 'Light'),
-            'name-en': lambda: _cut(_gf('Cormorant+Garamond:wght@500', sets['name-en']), sets['name-en'], 'Yohan Name EN', 'Medium'),
-            # Noto Serif KR keeps its name: its only reserved name is 'Source', which it does not use
-            'serif-ko-400': lambda: _cut((SRC / 'NotoSerifKR-400.ttf').read_bytes(), sets['serif-ko'], '', '', rename=False),
-            'serif-ko-600': lambda: _cut((SRC / 'NotoSerifKR-600.ttf').read_bytes(), sets['serif-ko'], '', '', rename=False),
-            'serif-en-400': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'Regular', {'wght': 400, 'opsz': 16}),
-            'serif-en-600': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'SemiBold', {'wght': 600, 'opsz': 20}),
-            # the reading face (the Welcome letter): Source Serif 4, the headings' own family, a little lighter than its Regular
-            # (360: the owner, 12.11, found Roboto Serif heavy and dense), its optical size kept from 14 to 20 (a phone's 15.5px
-            # and a wide screen's 17.4px each get the cut drawn for them)
-            'read-en-400': lambda: _cut(_fetch('ss4-latin.woff2'), sets['read-en'], 'Yohan Read EN', 'Regular', {'wght': 360, 'opsz': (14, 20)}, keep_axis=True),
-            # the Welcome heading, in a light hand (12.11, the owner): Sacramento, cut to the one word
-            'hand-en': lambda: _cut(_gf('Sacramento', HAND), HAND, 'Yohan Hand EN', 'Regular'),
-        }
         OUT.mkdir(parents=True, exist_ok=True)
-        for old in OUT.glob('*.woff2'):
-            old.unlink()
         files = {}
         for k, job in jobs.items():
             data = job()
@@ -192,45 +178,29 @@ def build(body_html):
     u = lambda k: f'/fonts/home/{files[k]}'
     face = lambda fam, k, w, disp: f'@font-face{{font-family:"{fam}";font-style:normal;font-weight:{w};font-display:{disp};src:url({u(k)}) format("woff2")}}'
     css = '\n'.join([
-        '/* display faces served from this site (SIL OFL 1.1; notices in /fonts/home/LICENSE.txt) */',
-        face('Yohan Name KO', 'name-ko', 300, 'swap'),
-        face('Yohan Name EN', 'name-en', 500, 'swap'),
+        '/* faces served from this site (SIL OFL 1.1; notices in /fonts/home/LICENSE.txt) */',
+        face('Yohan Display', 'display', '100 900', 'swap'),
         face('Noto Serif KR', 'serif-ko-400', 400, 'swap'),
         face('Noto Serif KR', 'serif-ko-600', 600, 'swap'),
         face('Yohan Serif EN', 'serif-en-400', 400, 'swap'),
         face('Yohan Serif EN', 'serif-en-600', 600, 'swap'),
-        face('Yohan Read EN', 'read-en-400', 400, 'swap'),
-        face('Yohan Hand EN', 'hand-en', 400, 'block'),
     ]) + '\n'
-    # the name's face is fetched with the page, so the name does not change face as it loads
-    preload = ''.join(f'<link rel="preload" href="{u(k)}" as="font" type="font/woff2" crossorigin>\n' for k in ('name-ko', 'name-en'))
-    return css, preload
+    # the display face sets the name, the first thing painted: it is fetched with the page
+    preload = f'<link rel="preload" href="{u("display")}" as="font" type="font/woff2" crossorigin>\n'
+    return css, preload, files
 
 
 def _license(files):
-    ofl = (ROOT / 'fonts' / 'pretendard' / 'LICENSE.txt').read_text()
+    ofl = (HERE.parents[1] / 'fonts' / 'pretendard' / 'LICENSE.txt').read_text()
     body = ofl[ofl.index('This Font Software is licensed'):]
     from fontTools.ttLib import TTFont
     rec = lambda src: TTFont(io.BytesIO(src))['name'].getDebugName(0)  # each font's own copyright record, verbatim
     notes = [
-        ('name-ko.*.woff2  (family "Yohan Name KO")', 'a cut of Noto Serif KR Light', rec((OUT / files['name-ko']).read_bytes())),
-        ('name-en.*.woff2  (family "Yohan Name EN")', 'a cut of Cormorant Garamond Medium', rec((OUT / files['name-en']).read_bytes())),
+        ('display.*.woff2  (family "Yohan Display")', 'a cut of Outfit', rec(_fetch('outfit-latin.woff2'))),
         ('serif-ko-*.woff2  (family "Noto Serif KR")', 'a cut of Noto Serif KR', rec((SRC / 'NotoSerifKR-400.ttf').read_bytes())),
         ('serif-en-*.woff2  (family "Yohan Serif EN")', 'a cut of Source Serif 4', rec(_fetch('ss4-latin.woff2'))),
-        ('read-en-*.woff2  (family "Yohan Read EN")', 'a cut of Source Serif 4', rec(_fetch('ss4-latin.woff2'))),
-        ('hand-en.*.woff2  (family "Yohan Hand EN")', 'a cut of Sacramento', rec(_gf('Sacramento', HAND))),
     ]
     head = ('The files in this folder are cut-down copies (only the letters the page uses) of the fonts below.\n'
             'Each is a Modified Version under the SIL Open Font License 1.1 and carries its own family name.\n\n')
     head += '\n'.join(f'{f}: {what}\n  {c}\n' for f, what, c in notes)
     (OUT / 'LICENSE.txt').write_text(head + '\n' + body)
-
-
-if __name__ == '__main__':
-    import sys
-    html = Path('/home/user/dksdyghks.github.io/index.html').read_text()
-    css, pre = build(html)
-    print(css + pre)
-    print(json.loads((OUT / 'build.json').read_text()))
-    for f in sorted(OUT.glob('*.woff2')):
-        print(f.name, f.stat().st_size)

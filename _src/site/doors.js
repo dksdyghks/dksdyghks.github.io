@@ -1,4 +1,5 @@
-/* Three taps on the profile logo retain the existing shortcut. The footer shortcuts are unchanged. */
+/* Three taps on the 0128. mark in the menu retain the existing shortcut. The foot's two doors keep their gestures (three
+   presses): the left part of the shelf opens the Log, the right part 책장. */
 (function () {
   'use strict';
   // Every app owns its own access checks. Never put a PIN verifier on the landing page.
@@ -27,14 +28,15 @@
       if (times.length >= 3) { times = []; openApp(n); }
     });
   }
-  // the drawing at the foot: the trees left of the cat (the left third of its 210-wide picture) are the Log's door, the rest 책장's
+  // the shelf at the foot (drawn 1440 wide, cut to the screen about its middle): the cats and what stands to their left
+  // are the Log's door; the arched window and the books to the cats' right are 책장's
   function footDoor(e, el) {
-    var r = el.getBoundingClientRect();
-    return r.width && (e.clientX - r.left) / r.width < 72 / 210 ? 'log' : 'shelf';
+    var r = el.getBoundingClientRect(), k = Math.max(r.width / 1440, r.height / 320) || 1;
+    return (e.clientX - r.left - r.width / 2) / k + 720 < 764 ? 'log' : 'shelf';
   }
   function wire() {
     Array.prototype.forEach.call(document.querySelectorAll('.profile-logo'), function (el) { door(el, 'songgong'); });
-    Array.prototype.forEach.call(document.querySelectorAll('.view .foot-art'), function (el) { door(el, footDoor); });
+    Array.prototype.forEach.call(document.querySelectorAll('.view .scene'), function (el) { door(el, footDoor); });
     var h = location.hash.slice(1);
     // an older bookmark or home-screen icon that points at the app on this page (#songgong) still leads into the app
     if (Object.prototype.hasOwnProperty.call(DOORS, h) && !DOORS[h].mark) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ } openApp(h); }
