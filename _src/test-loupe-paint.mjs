@@ -163,7 +163,7 @@ for (const room of ['1502','0608']) {
     const source = read('site/shelf/reader-loupe.js');
     assert.equal(read(path+'reader-loupe.js'),source);
     const html = read(path+'index.html');
-    const spec = read(path+'reader.js').match(/from '(\.\/reader-loupe\.js)'/)[1];
+    const spec = read(path+'reader-select.js').match(/from '(\.\/reader-loupe\.js)'/)[1];   // (the part of the reader that draws it)
     const map = JSON.parse(html.match(/type="importmap">([^<]+)<\/script>/)[1]);
     const hash = createHash('sha256').update(source).digest('hex').slice(0,10);
     assert.equal(map.imports[spec],'./reader-loupe.js?v='+hash);
