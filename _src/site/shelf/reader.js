@@ -5,7 +5,7 @@
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
 import { lib, pageItems } from './pdfkit.js';
-import { HAS_HAN, searchForm, hangulize, soft } from './naming.js';
+import { HAS_HAN, searchForm } from './naming.js';
 import { scanCases } from './cases.js';
 import * as lawsMod from './laws.js';
 import { scanArticles, articleScope, scanCourtCases, corners } from './laws.js';
@@ -15,6 +15,7 @@ import { ReaderSelect } from './reader-select.js';
 import { ReaderRefs } from './reader-refs.js';
 import { ReaderCite } from './reader-cite.js';
 import { ReaderPanel } from './reader-panel.js';
+import { ReaderFind } from './reader-find.js';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
@@ -2881,216 +2882,6 @@ export class Reader {
         !peer.$('.rd-note').hidden && peer.quoteLive(view.anchor)) peer.referenceMark(view.anchor.mark);
   }
 
-  /* ---------------- find in this document ---------------- */
-  async pageTexts(request) {
-    if (this.texts) return this.texts;
-    const out = [];
-    const bar = this.$('.rd-find-n');
-    for (let i = 0; i < this.N; i++) {
-      const p = this.pages[i];
-      let items = p.items;
-      if (!items) {
-        const r = await pageItems(this.doc, i, p.pdfPage);
-        // A new search or a completed OCR index supersedes this page scan.
-        if (this.dead || request !== this.findRequest) return [];
-        if (this.texts) return this.texts;
-        items = r.page;
-        // The search index needs strings only. Do not pin PDF.js text
-        // and a second copy of every glyph on hundreds of unseen pages.
-        if (this.N <= AHEAD_ALL && !p.items) { p.items = items; p.tc = r.textContent; }
-      }
-      try { out.push(this.A.pageText(items, this.stats || undefined)); } catch (e) { out.push(items.items.map((x) => x.s).join(' ')); }
-      if (i % 10 === 9) { bar.textContent = `읽는 중 ${Math.round(100 * (i + 1) / this.N)}%`; await new Promise((r) => setTimeout(r, 0)); }
-      if (this.dead || request !== this.findRequest) return [];
-      if (this.texts) return this.texts;
-    }
-    this.texts = out;
-    return out;
-  }
-  resetFind() {
-    this.findPaused = false;
-    clearTimeout(this.findT); clearTimeout(this.hitTimer);
-    this.findRequest = null;
-    if (this.findQ) this.root.querySelectorAll('.hit').forEach((x) => x.remove());
-    this.findQ = ''; this.hits = []; this.hitI = null;
-    this.$('.rd-find-list').hidden = true; this.$('.rd-find-n').textContent = '';
-    this.findN();
-  }
-  async find(q, preferPage) {
-    if (this.dead) return;
-    this.resetFind();
-    q = (q || '').trim();
-    if (!q) return;
-    this.findQ = q;
-    const list = this.$('.rd-find-list'), n = this.$('.rd-find-n');
-    const request = this.findRequest = {};
-    let texts;
-    try { texts = await this.pageTexts(request); }
-    catch {
-      if (!this.dead && request === this.findRequest) { this.findRequest = null; n.textContent = '검색 실패'; }
-      return;
-    }
-    if (this.dead || request !== this.findRequest) return;
-    this.findRequest = null;
-    if (this.$('.rd-find').hidden) { this.resetFind(); return; }
-    const plain = hangulize(q.replace(/\s+/g, '')).toLowerCase(), sk = soft(plain);   // hanja read in Hangul (see naming.searchForm)
-    const hits = []; let more = false;   // past FIND_MAX the count says so ('999곳 넘음') instead of stopping quietly
-    texts.forEach((t, page) => {
-      const { flat, map, han } = squeeze(t), key = han ? sk : plain;
-      let i = flat.indexOf(key);
-      while (i >= 0 && hits.length < FIND_MAX) {
-        const a = map[i], b = map[i + key.length - 1] + 1;
-        hits.push({ page, snip: t.slice(Math.max(0, a - 28), a), word: t.slice(a, b), after: t.slice(b, b + 40) });
-        i = flat.indexOf(key, i + key.length);
-      }
-      if (i >= 0) more = true;
-    });
-    this.hits = hits; this.hitsMore = more;
-    n.textContent = more ? `${FIND_MAX}곳 넘음` : hits.length ? `${hits.length}곳` : '없음';
-    list.innerHTML = hits.slice(0, 200).map((h, i) => `<button data-hit="${i}"><em>${this.pageName(h.page)}</em><span>…${esc(h.snip)}<mark>${esc(h.word)}</mark>${esc(h.after)}…</span></button>`).join('');
-    if (hits.length > 200) list.insertAdjacentHTML('beforeend', `<p class="rd-find-more" style="padding:10px 14px;font-size:13px;color:var(--faint)">${more ? `${FIND_MAX}곳이 넘어` : `${hits.length}곳 가운데`} 앞 200곳만 보입니다</p>`);
-    // An asynchronous scan can finish in the middle of a Pencil stroke.
-    // Keep the hits available without moving or covering the active page.
-    const editing = this.drag || this.press || this.two;
-    list.hidden = !hits.length || !!editing;
-    this.findN();
-    for (const p of this.pages) if (p.tl) this.paintHits(p);
-    if (hits.length && !editing) {
-      const start = preferPage != null ? Math.max(0, hits.findIndex((h) => h.page >= preferPage)) : Math.max(0, hits.findIndex((h) => h.page >= this.current().page));
-      this.gotoHit(start, true);
-    }
-  }
-  findN() {   // the count's name for a screen reader, and whether it can open the list
-    const n = this.$('.rd-find-n'), list = this.$('.rd-find-list'), k = (this.hits || []).length;
-    n.disabled = !k;
-    if (k) { n.setAttribute('aria-label', `검색 결과 ${this.hitsMore ? k + '곳 넘게' : k + '곳'} ${list.hidden ? '보기' : '닫기'}`); n.setAttribute('aria-expanded', String(!list.hidden)); }
-    else { n.removeAttribute('aria-label'); n.removeAttribute('aria-expanded'); }
-  }
-  gotoHit(i, keepList) {
-    const h = this.hits[i]; if (!h) return;
-    this.leave();
-    this.cancelFoot();
-    this.hitI = i;
-    this.$('.rd-find-n').textContent = `${i + 1} / ${this.hits.length}${this.hitsMore ? '+' : ''}`;
-    if (!keepList || innerWidth < 900) this.$('.rd-find-list').hidden = true;
-    this.$('.rd-find-list').querySelectorAll('[data-hit]').forEach((x) => { if (Number(x.dataset.hit) === i) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
-    this.findN();
-    this.scrollToPage(h.page, 0, false);
-    this.root.querySelectorAll('.hit.cur').forEach((x) => x.classList.remove('cur'));
-    const sc = this.scroller, top = sc.scrollTop, left = sc.scrollLeft, scale = this.scale;
-    // The text layer may paint late. Never recenter under a finger or a
-    // Pencil, after a manual pan, or once another jump has taken precedence.
-    this.hitTimer = setTimeout(() => {
-      if (this.dead || this.hits?.[i] !== h || this.hitI !== i || this.scale !== scale ||
-          this.drag || this.press || this.two || Math.abs(sc.scrollTop - top) > 2 || Math.abs(sc.scrollLeft - left) > 2) return;
-      const target = this.markCur(this.pages[h.page], i);
-      if (target) {
-        const r = target.getBoundingClientRect(), s = sc.getBoundingClientRect();
-        const x = this.columnForBox(sc.scrollLeft + r.left - s.left, r.width);
-        if (x != null) sc.scrollLeft = x;
-        sc.scrollTop += (r.top - s.top) - s.height * 0.35;
-      }
-    }, 300);
-  }
-  // a page's hits, as find() counts them: in the letters of pageText (analyze.pageTextParts — no running head or foot, no
-  // raised note marker), in its order; each hit's boxes carry its number on the page (data-h), and a box out of sight (cut
-  // off by 여백 맞춤) is not drawn. A scanned page's words (OCR) are searched as laid.
-  pageHits(p) {
-    if (!p.tl || !p.spans || !p.items || !this.A || !this.A.pageTextParts) return null;
-    const parts = this.A.pageTextParts(p.items, this.stats || undefined);
-    if (!parts) return null;
-    let T = ''; const at = [];
-    for (const [k, a, b] of parts) {
-      const s = p.items.items[k].s;
-      for (let j = a; j < b; j++) { T += s[j]; at.push(k, j); }
-      T += ' '; at.push(-1, -1);
-    }
-    const { flat, map, han } = squeeze(T);
-    const plain = hangulize(this.findQ.replace(/\s+/g, '')).toLowerCase(), key = han ? soft(plain) : plain;
-    const out = [];
-    if (!key) return out;
-    for (let i = flat.indexOf(key); i >= 0; i = flat.indexOf(key, i + key.length)) {
-      const a = map[i], b = map[i + key.length - 1];
-      out.push({ a, b, snip: T.slice(Math.max(0, a - 28), a), at });
-    }
-    out.T = T;
-    return out;
-  }
-  paintHits(p) {
-    p.el.querySelectorAll('.hit').forEach((x) => x.remove());
-    p.hitList = null;
-    if (!this.findQ || !p.tl) return;
-    const ph = this.pageHits(p);
-    if (ph) {
-      const layer = this.overlay(p,'pg-hits'), vb = this.visBox(p), pr = { w: p.cw || 1, h: p.ch || 1 };
-      ph.forEach((h, n) => {
-        // (the hit's letters, span by span: one range for each run in one span)
-        const runs = [];
-        for (let t = h.a; t <= h.b; t++) {
-          const k = h.at[2 * t], j = h.at[2 * t + 1]; if (k < 0) continue;
-          const last = runs[runs.length - 1];
-          if (last && last.k === k && last.j1 === j) last.j1 = j + 1; else runs.push({ k, j0: j, j1: j + 1 });
-        }
-        const rects = [];
-        for (const r of runs) {
-          const sp = p.spans[r.k], tn = sp && sp.firstChild;
-          if (!tn || tn.nodeType !== 3 || sp.cutOff || !sp.isConnected) continue;
-          const rg = document.createRange(); rg.setStart(tn, Math.min(r.j0, tn.length)); rg.setEnd(tn, Math.min(r.j1, tn.length));
-          rects.push(...rg.getClientRects());
-        }
-        for (const b of rects.length ? this.rectsFor(null, p, rects) : []) {
-          const cx = (b[0] + b[2] / 2) * pr.w, cy = (b[1] + b[3] / 2) * pr.h;
-          if (cx < vb.x0 || cx > vb.x1 || cy < vb.y0 || cy > vb.y1) continue;   // (never a box where the page is cut off)
-          const x = el('i', 'hit');
-          x.dataset.h = n;
-          x.style.left = (b[0] * 100) + '%'; x.style.top = (b[1] * 100) + '%'; x.style.width = (b[2] * 100) + '%'; x.style.height = (b[3] * 100) + '%';
-          layer.appendChild(x);
-        }
-      });
-      p.hitList = ph;
-      if (this.hits && this.hits[this.hitI] && this.hits[this.hitI].page === p.n) this.markCur(p, this.hitI);
-      return;
-    }
-    const plain = hangulize(this.findQ.replace(/\s+/g, '')).toLowerCase();
-    const nodes = []; let flat = ''; const map = []; let han = false;
-    const w = document.createTreeWalker(p.tl, NodeFilter.SHOW_TEXT);
-    let nth = 0;
-    while (w.nextNode()) { const t = w.currentNode; nodes.push(t); const s = t.data, src = HAS_HAN.test(s) ? (han = true, searchForm(s)) : s; for (let i = 0; i < s.length; i++) { if (!/\s/.test(s[i])) { flat += src[i].toLowerCase(); map.push([t, i]); } } }
-    if (han) flat = soft(flat);   // a page with hanja: compared as naming.searchForm does
-    const key = han ? soft(plain) : plain;
-    const layer = this.overlay(p,'pg-hits');
-    let i = flat.indexOf(key);
-    while (i >= 0) {
-      const [n0, o0] = map[i], [n1, o1] = map[i + key.length - 1];
-      const r = document.createRange(); r.setStart(n0, o0); r.setEnd(n1, o1 + 1);
-      for (const b of this.rectsFor(r, p)) {
-        const x = el('i', 'hit');
-        x.dataset.h = nth;
-        x.style.left = (b[0] * 100) + '%'; x.style.top = (b[1] * 100) + '%'; x.style.width = (b[2] * 100) + '%'; x.style.height = (b[3] * 100) + '%';
-        layer.appendChild(x);
-      }
-      i = flat.indexOf(key, i + key.length); nth++;
-    }
-  }
-  // the boxes of hit i (find()'s numbering) on its page: the hit with its place among the page's hits — or, should the
-  // page's letters not be quite those find() read (a paper's index made by an older reading), the one whose words before it
-  // are find()'s — marked as the current one; null when it has none on the page (out of sight)
-  markCur(p, i) {
-    const h = this.hits[i]; if (!h || !p) return null;
-    const nth = this.hits.slice(0, i).filter((x) => x.page === h.page).length, total = this.hits.filter((x) => x.page === h.page).length;
-    let want = nth;
-    const ph = p.hitList;
-    if (ph && ph.length !== total) {
-      const tail = (t) => squeeze(t).flat.slice(-12), mine = tail(h.snip);
-      let best = -1, bs = -1;
-      ph.forEach((x, n) => { const o = tail(x.snip); let k = 0; while (k < o.length && k < mine.length && o[o.length - 1 - k] === mine[mine.length - 1 - k]) k++; const sc = k * 100 - Math.abs(n - nth); if (sc > bs) { bs = sc; best = n; } });
-      if (best >= 0) want = best;
-    }
-    let target = null;
-    p.el.querySelectorAll('.hit').forEach((x) => { const on = Number(x.dataset.h) === want; x.classList.toggle('cur', on); if (on && !target) target = x; });
-    return target;
-  }
-
   get stuckCount() { return stuck; }   // (the watchdog's count, wire(): no UI — window.rd?.stuckCount)
   destroy() {
     if (this.dead) return;
@@ -3136,9 +2927,9 @@ export class Reader {
   }
 }
 // the parts of the Reader kept in files of their own (reader-*.js): their methods are the Reader's, as if written above
-for (const part of [ReaderMarks, ReaderSelect, ReaderRefs, ReaderCite, ReaderPanel]) for (const k of Object.getOwnPropertyNames(part.prototype)) if (k !== 'constructor') Object.defineProperty(Reader.prototype, k, Object.getOwnPropertyDescriptor(part.prototype, k));
+for (const part of [ReaderMarks, ReaderSelect, ReaderRefs, ReaderCite, ReaderPanel, ReaderFind]) for (const k of Object.getOwnPropertyNames(part.prototype)) if (k !== 'constructor') Object.defineProperty(Reader.prototype, k, Object.getOwnPropertyDescriptor(part.prototype, k));
 // (what the parts use of this file)
-export { HL_NAMES, ICON, UL_NAMES, clamp, covers, el, esc, LINE_END, joinLines, uid, unreached, wholeOld };
+export { HL_NAMES, ICON, UL_NAMES, clamp, covers, el, esc, LINE_END, joinLines, uid, unreached, wholeOld, AHEAD_ALL, FIND_MAX, squeeze };
 
 // a citation of an article as it read before a 전부개정: { name (the law then), date, now, kind: 'rename' | 'same' } or null.
 // ref.old is laws.scan's note: '정치자금에관한법률: 2005. 8. 4. 전부개정 전' (a name a 전부개정 replaced), or the paper's own

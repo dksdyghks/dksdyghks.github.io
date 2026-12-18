@@ -204,7 +204,7 @@ export function fakeBox() {
 }
 
 // The parts of the Reader kept in files of their own (reader-*.js: each a class whose methods reader.js puts on the Reader).
-export const READER_PARTS = ['reader-marks.js', 'reader-select.js', 'reader-refs.js', 'reader-cite.js', 'reader-panel.js'];
+export const READER_PARTS = ['reader-marks.js', 'reader-select.js', 'reader-refs.js', 'reader-cite.js', 'reader-panel.js', 'reader-find.js'];
 // The shipped Reader class (reader.js, loaded whole with its parts). `env` plays its collaborators: a name reader.js declares
 // itself (clamp, GAP, el, a tuning constant…) stands in for its own, any other for an import or a browser global.
 export async function readerWith(dir, env = {}) {
