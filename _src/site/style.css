@@ -10,7 +10,7 @@
   color-scheme: light dark;
   --bk: #11100E; --page: #F6F3EC; --ink: #171613; --mute: #5F5A50; --line: rgba(23, 22, 19, .12);
   --paper: #FFFDF8; --gold: #D9A845; --gold-l: #F1D08A; --gold-d: #8E6514; --peri: #DCE1EE; --navy: #121A36; --coral: #E9C7B3; --sea: #1C2A66;
-  --fd: "Yohan Display", "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Segoe UI", Roboto, system-ui, sans-serif;
+  --fd: "Yohan Display", "Yohan Text KO", "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Segoe UI", Roboto, system-ui, sans-serif;
   --f: var(--fd);
   --serif: "Yohan Serif EN", "Noto Serif KR", "Source Serif 4", Charter, Georgia, "Nanum Myeongjo", "AppleMyungjo", Batang, serif;
   /* type scale: one size to each role */

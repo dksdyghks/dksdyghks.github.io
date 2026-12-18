@@ -151,6 +151,9 @@ PAPERS = [
     ((2026, 5, 31), '선거관리 주체의 독립성과 권한 통제에 관한 비교연구:', '미국 및 캐나다 법제 사례를 중심으로',
      'Comparative Study on Independence and Authority Control of Election Management Bodies',
      SE[0], '통권 제24호', SE[1], 'No. 24', '65-85', None, None, None),
+    ((2026, 12, 15), '선거관리위원회법의 위헌적 요소', None,
+     'Constitutional Defects in Korea’s Election Commission Act',
+     BJ[0], '통권 제715호', BJ[1], 'No. 715', '231-261', None, None, None),
 ]
 PROJECTS = [  # newest first: (period, ko title, ko sponsor, en title, en sponsor); period = ((y,m),(y,m)) or year
     (((2026, 3), (2026, 11)), '북한 공무원·행정관료제도에 관한 법적 연구', '공군사관학교', 'DPRK’s Civil Service and Administrative Bureaucracy', 'Republic of Korea Air Force Academy'),
@@ -244,7 +247,8 @@ PROVISIONS = [
         ('대한민국헌법', 'Constitution of the Republic of Korea', '제12조 제3항 · 제16조', 'Art. 12(3) · Art. 16', '영장주의', 'Warrant requirement',
          ['헌법상 영장주의에 관한 일고찰', '선거관리위원회 조사권에 관한 일고찰', '선거범죄 조사 관련 헌법재판소의 해석과 일본 사례', '헌법상 영장주의와 선거관리위원회의 선거범죄 조사에 관한 연구']),
         ('대한민국헌법', 'Constitution of the Republic of Korea', '제114조', 'Art. 114', '선거관리위원회', 'Election commissions',
-         ['선거관리위원회의 독립성과 정치적 중립성에 관한 연구', '선거관리 주체의 독립성과 권한 통제에 관한 비교연구:', '우리 헌법상 선거제도와 선거관리 일반론']),
+         ['선거관리위원회의 독립성과 정치적 중립성에 관한 연구', '선거관리 주체의 독립성과 권한 통제에 관한 비교연구:', '우리 헌법상 선거제도와 선거관리 일반론',
+          '선거관리위원회법의 위헌적 요소']),
         ('대한민국헌법', 'Constitution of the Republic of Korea', '제107조 제1항', 'Art. 107(1)', '재판의 전제성', 'Relevance to the trial',
          ['재판의 전제성과 예외로서 심판의 필요성']),
         ('대한민국헌법', 'Constitution of the Republic of Korea', '제21조', 'Art. 21', '집회·결사의 자유', 'Freedom of assembly and association',
@@ -367,6 +371,7 @@ DOI = {
 DIRECT = {
     '선거 관련 법제에 관한 헌법학적 연구': ('KCI', 'https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART003148455'),
     '선거범죄 조사 관련 헌법재판소의 해석과 일본 사례': ('KCI', 'https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART003243892'),
+    '선거관리위원회법의 위헌적 요소': ('KCI', 'https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART003416346'),
     '제5기 헌법재판소 결정에 대한 성향분석': ('RISS', 'https://www.riss.kr/search/detail/DetailView.do?p_mat_type=1a0202e37d52c72d&control_no=45a7ec7c82856b0bc85d2949c297615a'),
     '공범과 신분에 관한 규정의 개선방안 연구': ('RISS', 'https://www.riss.kr/search/detail/DetailView.do?p_mat_type=1a0202e37d52c72d&control_no=a4dc7e3c0e39ae3ad18150b21a227875'),
     '부동산 담보신탁에서 완전한 소유권의 이전 필요성': ('RISS', 'https://www.riss.kr/search/detail/DetailView.do?p_mat_type=1a0202e37d52c72d&control_no=00f74ab16c5965fac85d2949c297615a'),
@@ -407,6 +412,7 @@ DOC_DESC = {'ko':'안요환 — ' + SHARE_DESC['ko'], 'en':'Yohan Ahn — ' + SH
 
 # Stable bilingual fragments remain independent of publication dates, order and external URLs.
 PAPER_REFS = {
+    '선거관리위원회법의 위헌적 요소': 'election-commission-act',
     '선거관리 주체의 독립성과 권한 통제에 관한 비교연구:': 'election-bodies',
     '근우주 영역의 규범적 공백에 관한 일고찰': 'near-space',
     '헌법적 관점에서 본 전유화 금지 원칙과 우주사고 책임': 'outer-space',
@@ -1301,8 +1307,9 @@ def _pretendard_files(text):
     return out
 _KO_NAME = re.sub(r'<[^>]+>', '', re.search(r'<div class="view" id="view-ko".*?<h1 class="name"[^>]*>(.*?)</h1>', page_raw, re.S).group(1))
 assert 0 < len(_KO_NAME) < 12, _KO_NAME
-_KO_PRELOAD = ''.join(f'<link rel="preload" href="{f}" as="font" type="font/woff2" crossorigin>\n' for f in _pretendard_files(_KO_NAME))
-assert ko_page.count(HOME_PRELOAD) == 1 and 0 < _KO_PRELOAD.count('<link') <= 3
+# (12.18) the page's Hangul is now one file of its own (home_fonts.py): that file is asked for with the page
+_KO_PRELOAD = f'<link rel="preload" href="/fonts/home/{_FONT_FILES["text-ko"]}" as="font" type="font/woff2" crossorigin>\n'
+assert ko_page.count(HOME_PRELOAD) == 1
 ko_page = ko_page.replace(HOME_PRELOAD, HOME_PRELOAD + _KO_PRELOAD, 1)
 ko_page = ABS(ko_page)
 (OUT / 'ko').mkdir(exist_ok=True)

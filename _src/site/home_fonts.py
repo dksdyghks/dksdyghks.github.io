@@ -4,6 +4,7 @@
   display     the name, headings, menu, dates   Outfit (variable, 400-800), Latin only
   serif (ko)  the works' titles                 Noto Serif KR 400 / 600
   serif (en)  the works' titles                 Source Serif 4 400 / 600 (static instances, optical size fixed)
+  text (ko)   the Korean page's Hangul          Pretendard Variable, one file cut to the letters the page sets
   text        everything else                   Pretendard (fonts/pretendard, its own dynamic subset)
 
 The rules are inlined in the page and the files sit next to it, each a few to a few dozen KB, so nothing waits on
@@ -18,6 +19,7 @@ address below is fetched once and kept there.
 import hashlib
 import io
 import json
+import re
 import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
@@ -31,7 +33,14 @@ UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 SOURCES = {  # what Google Fonts serves for these requests (fetched once, kept in the sources' folder)
     'outfit-latin.woff2': ('css', 'https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap'),
     'ss4-latin.woff2': ('url', 'https://fonts.gstatic.com/s/sourceserif4/v15/vEFI2_tTDB4M7-auWDN0ahZJW1gb8tc.woff2'),
+    # the same release as fonts/pretendard (1.3.9), from its npm package
+    'PretendardVariable.woff2': ('npm', 'https://registry.npmjs.org/pretendard/-/pretendard-1.3.9.tgz',
+                                 'package/dist/web/variable/woff2/PretendardVariable.woff2'),
 }
+# Hangul (syllables, jamo, compatibility jamo) and CJK punctuation: the Korean text face is asked for by these; a letter
+# in them that the cut does not hold is drawn by Pretendard's own files, letter by letter
+HANGUL_RANGE = 'U+1100-11FF,U+2015,U+3000-303F,U+3130-318F,U+AC00-D7A3'
+HANGUL = lambda c: 0x1100 <= ord(c) <= 0x11FF or ord(c) == 0x2015 or 0x3000 <= ord(c) <= 0x303F or 0x3130 <= ord(c) <= 0x318F or 0xAC00 <= ord(c) <= 0xD7A3
 ASCII = ''.join(map(chr, range(0x20, 0x7F)))
 PUNCT = ' ‘’“”–—…·'
 HAND = 'Welcome'  # the letters set in the hand
@@ -71,7 +80,14 @@ def _fetch(name):
     f = SRC / name
     if f.exists():
         return f.read_bytes()
-    kind, url = SOURCES[name]
+    kind, url, *member = SOURCES[name]
+    if kind == 'npm':
+        import tarfile
+        tgz = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': UA}), timeout=120).read()
+        data = tarfile.open(fileobj=io.BytesIO(tgz)).extractfile(member[0]).read()
+        SRC.mkdir(exist_ok=True)
+        f.write_bytes(data)
+        return data
     if kind == 'css':
         css = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': UA}), timeout=60).read().decode()
         url = css.rsplit('url(', 1)[1].split(')', 1)[0]   # (the last block is the Latin one)
@@ -142,6 +158,13 @@ def _cut(data, chars, family, style, instance=None, rename=True, keep_axis=False
     return buf.getvalue()
 
 
+def _views(html):
+    """The two views' markup only (not the script after them, whose strings are not set in this face)."""
+    i = html.index('id="view-ko"')
+    j = html.find('<script', i)
+    return html[i:j if j > 0 else len(html)]
+
+
 def build(body_html, site=None):
     """Cut the faces for this page body into <site>/fonts/home. Returns (inline @font-face rules, preload links)."""
     global OUT
@@ -153,6 +176,8 @@ def build(body_html, site=None):
         'display': ASCII + PUNCT + '§~',
         'serif-ko': ''.join(sorted(set(txt('ko', 'serif') + ASCII + PUNCT) - set('\n\t'))),
         'serif-en': ''.join(sorted(set(txt('en', 'serif') + ASCII + PUNCT) - set('\n\t'))),
+        # every Hangul letter either page shows (the English page has only its 한국어 button)
+        'text-ko': ''.join(sorted(c for c in set(re.sub(r'<[^>]+>', '', _views(body_html))) if HANGUL(c))),
     }
     jobs = {
         'display': lambda: _cut(_fetch('outfit-latin.woff2'), sets['display'], 'Yohan Display', 'Variable'),
@@ -161,6 +186,7 @@ def build(body_html, site=None):
         'serif-ko-600': lambda: _cut((SRC / 'NotoSerifKR-600.ttf').read_bytes(), sets['serif-ko'], '', '', rename=False),
         'serif-en-400': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'Regular', {'wght': 400, 'opsz': 16}),
         'serif-en-600': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'SemiBold', {'wght': 600, 'opsz': 20}),
+        'text-ko': lambda: _cut(_fetch('PretendardVariable.woff2'), sets['text-ko'], 'Yohan Text KO', 'Variable'),
     }
     key = hashlib.sha256((Path(__file__).read_text() + json.dumps(sets, ensure_ascii=False)).encode()).hexdigest()[:16]
     meta = OUT / 'build.json'
@@ -184,6 +210,7 @@ def build(body_html, site=None):
         face('Noto Serif KR', 'serif-ko-600', 600, 'swap'),
         face('Yohan Serif EN', 'serif-en-400', 400, 'swap'),
         face('Yohan Serif EN', 'serif-en-600', 600, 'swap'),
+        face('Yohan Text KO', 'text-ko', '45 920', 'swap')[:-1] + f';unicode-range:{HANGUL_RANGE}}}',
     ]) + '\n'
     # the display face sets the name, the first thing painted: it is fetched with the page
     preload = f'<link rel="preload" href="{u("display")}" as="font" type="font/woff2" crossorigin>\n'
@@ -199,6 +226,7 @@ def _license(files):
         ('display.*.woff2  (family "Yohan Display")', 'a cut of Outfit', rec(_fetch('outfit-latin.woff2'))),
         ('serif-ko-*.woff2  (family "Noto Serif KR")', 'a cut of Noto Serif KR', rec((SRC / 'NotoSerifKR-400.ttf').read_bytes())),
         ('serif-en-*.woff2  (family "Yohan Serif EN")', 'a cut of Source Serif 4', rec(_fetch('ss4-latin.woff2'))),
+        ('text-ko.*.woff2  (family "Yohan Text KO")', 'a cut of Pretendard Variable', rec(_fetch('PretendardVariable.woff2'))),
     ]
     head = ('The files in this folder are cut-down copies (only the letters the page uses) of the fonts below.\n'
             'Each is a Modified Version under the SIL Open Font License 1.1 and carries its own family name.\n\n')
