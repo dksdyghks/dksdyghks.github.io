@@ -245,13 +245,13 @@ button { font: inherit; color: inherit; }
 .dot { margin: 0 .38em; color: var(--mute); }
 .dot.eol { visibility: hidden; margin-right: 0; }
 .by .ab { display: inline-flex; align-items: baseline; margin-top: 3px; white-space: nowrap; }
+/* (12.18, the owner) KCI's grade in words before the journal, set off by a hairline; the owner's part beside the date on a phone */
+.by .kt { margin-right: 7px; padding-right: 7px; border-right: 1px solid rgba(22, 21, 18, .2); font-size: 12px; font-weight: 500; letter-spacing: .01em; color: var(--mute); white-space: nowrap; }
+.au.au-m { display: none; }
 /* (12.18, the owner) the author's role as a pill, an outline only: one step quieter than the KCI badge beside it */
 .au { display: inline-block; padding: 0 8px; border-radius: 99px; font: 500 12px/19px var(--f); letter-spacing: .01em; white-space: nowrap; color: var(--ink); box-shadow: inset 0 0 0 1px rgba(22, 21, 18, .2); }
 .badge { display: inline-block; margin-left: 9px; padding: 2px 10px; border-radius: 99px; font: 600 12px/1.5 var(--f); white-space: nowrap; background: var(--bk); color: #fff; vertical-align: 1px; }
 /* KCI's grade: a quiet tag in the sheet's own ink, a hairline round it; 우수등재 a shade firmer, with a small gold point */
-.badge.kci { margin-left: 8px; padding: 0 8px; font: 500 12px/19px var(--f); letter-spacing: .01em; color: #4C473D; background: rgba(22, 21, 18, .045); box-shadow: inset 0 0 0 1px rgba(22, 21, 18, .17); vertical-align: 0; }
-.badge.kci-x { color: #35312A; box-shadow: inset 0 0 0 1px rgba(22, 21, 18, .26); }
-.badge.kci-x::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 5px 0 -1px; border-radius: 50%; background: #B8861B; vertical-align: .16em; }
 /* a role (발표, Speaker, 연구과제): a small tag of the sheet's own ink, a hairline round it and a breath of light inside */
 .sub-line .badge { display: inline-block; margin-left: 4px; padding: 0 8px; font: 500 12px/19px var(--f); letter-spacing: .01em; vertical-align: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, .04)); color: var(--ink); box-shadow: inset 0 0 0 .75px currentColor; }
 /* (where the browser mixes colours: a soft glass pill, its rim a little of the ink, a hair of light along the top) */
@@ -388,6 +388,10 @@ button { font: inherit; color: inherit; }
 /* a phone: the bar is laid out once, the links in it from the start; over the cover the wordmark stands over them and they
    are clear, past it the two cross-fade. Only opacity changes as the page moves: nothing in the bar is laid out again */
 @media (max-width: 720px) {
+  .rows.pubs > li { grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; }
+  .rows.pubs > li > div { grid-column: 1 / -1; }
+  .pubs .au.au-m { display: inline-block; align-self: center; justify-self: start; }
+  .pubs .ab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
   /* (12.18, the owner) on a phone the volume and pages on their own line; wider, the journal's details stay on one line */
   [lang=en] .by .vp { display: block; }
   .nav-in { padding: 0 5px; }

@@ -842,10 +842,11 @@ def view(lang):
         fund_txt = None  # (the funding is kept in PAPERS but no longer shown, on either page: role · KCI on one line)
         # under the title, two lines: the journal with its volume and pages, then the owner's part · KCI's grade
         # (the volume and its pages go together: where the line is too short for all, the journal stands alone above them)
-        jv = f'<span class="jv"><span class="jr u">{e(j)}</span> <span class="vp"><span class="u">{glue(v, None, DOT)}</span>\u00a0<span class="nw pg">{e(pg)}</span></span></span>'
+        kt = f'<span class="kt">{e(kci)}</span>' if kci else ''   # (12.18, the owner) KCI's grade as words, before the journal
+        jv = f'<span class="jv">{kt}<span class="jr">{e(j if j.count(" ") < 2 else "\u00a0".join(j.rsplit(" ", 1)))}</span> <span class="vp"><span class="u">{glue(v, None, DOT)}</span>\u00a0<span class="nw pg">{e(pg)}</span></span></span>'
         # (12.18, the owner) on the English page the volume and its pages always stand on the line under the journal
         grade = KCI.get(kj, 'listed')
-        extra = (f'<span class="badge kci{" kci-x" if grade == "excellent" else ""}">{e(kci)}</span>' if kci else '') + (f'<span class="badge">{e(fund_txt)}</span>' if fund_txt else '')
+        extra = f'<span class="badge">{e(fund_txt)}</span>' if fund_txt else ''
         # "선거연구 통권 제24호 · 65-85", then "단독저자 · KCI 등재" ("The Study of Election No. 24 · pp. 65–85", then "Sole
         # author · KCI Accredited"): the journal, the longer, above, the same two lines under every title on a phone; on a wider
         # screen one line where it fits ("… · 65-85 · 단독저자 · KCI 등재"), else those two.
@@ -860,7 +861,7 @@ def view(lang):
             ref = f' id="{fragment}"'
             label = '이 논문의 고유 주소' if ko else 'Permalink to this publication'
             when = f'<a href="#{fragment}" title="{label}" aria-label="{when} · {label}">{when}</a>'
-        items.append(f'<li class="pub"{ref}><span class="when">{when}</span><div>'
+        items.append(f'<li class="pub"{ref}><span class="when">{when}</span><span class="au au-m" aria-hidden="true">{part}</span><div>'   # (on a phone the owner's part beside the date)
                      f'<h3 class="ttl{" jf" if "Judicial Inclination" in title else ""}{" tt" if "Insult" in title else ""}">{title}</h3>'   # (12.18, the owner) this one is always set justified; that one a hair tighter on a phone, so “in Korea’s Military” stays on line 1
                      f'<p class="by">{by}</p>'
                      '</div></li>')
