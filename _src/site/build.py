@@ -31,7 +31,7 @@ def en_ym(y, m, d=None): return f'{EN_MONTH[m-1]} {d}, {y}' if d else f'{EN_MONT
 
 # ---------------------------------------------------------------- data
 # phrases kept on one line in titles: terms and noun groups a line break would cut in two
-KEEP = []
+KEEP = ['Korea’s Interpretation', 'on Cybersecurity']   # words in a title that never part (the owner, 12.18)
 PERSON = {
     'ko': dict(name='안요환', role='공군사관학교 항공우주정책학과',
                fields=['입법정책', '정치관계법', '행정법', '헌법']),
@@ -571,6 +571,7 @@ def foot_scene(ko):
 
 # A long name of a body is set in its natural pieces (class "u"): on a narrow screen it breaks between them, never inside
 # one ("National Assembly / Research Service"), and script.js fills each line with whole pieces (12.18, the owner)
+OWN_LINE_SUB = {'A Constitutional Perspective'}   # English subtitles set on a line of their own
 NAME_UNITS = {
     'Republic of Korea Air Force Academy': ('Republic of Korea', 'Air Force Academy'),
     'National Assembly Research Service': ('National Assembly', 'Research Service'),
@@ -826,7 +827,9 @@ def view(lang):
             shown = None if (ks and CASE_NO.search(ks)) else ks  # e.g. "대법원 … 93다12947 판결을 기초로" is omitted
             title = linked(kt.rstrip(': ') if (ks and not shown) else kt, shown, href)
         else:
-            title = linked(et, None, None)  # (the English page links no Korean-language text: every article is in Korean)
+            # (a subtitle the owner wants on a line of its own, at every width: "…: / A Constitutional Perspective", 12.18)
+            hd, _, tl = et.rpartition(': ')
+            title = (linked(hd + ':', None, None) + f'<br><span class="nw">{e(tl)}</span>') if hd and tl in OWN_LINE_SUB else linked(et, None, None)  # (the English page links no Korean-language text: every article is in Korean)
         j, v = (kj, kv) if ko else (ej, ev)
         pg = pages if ko else 'pp. ' + pages.replace('-', '–')
         role = 'sole' if not ka else ('corr' if ka.endswith('안요환') else 'first')

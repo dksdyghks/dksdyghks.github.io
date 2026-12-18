@@ -427,7 +427,7 @@ button { font: inherit; color: inherit; }
 /* ---------- a phone's type: one step smaller throughout, so the lines fill well (12.18, the owner) ---------- */
 @media (max-width: 480px) {
   body { font-size: 15px; }
-  .ttl { font-size: 17px; line-height: 1.36; }
+  .ttl { font-size: 17px; line-height: 1.36; letter-spacing: -.016em; }   /* (a hair tighter: "…Study on Cybersecurity", "…of Korea’s Interpretation" make one line at 384, 12.18) */
   [lang=ko] .ttl { font-size: 16px; line-height: 1.55; }
   .edu-school, .inst-t .ttl { font-size: 16.5px; }
   [lang=ko] .edu-school, [lang=ko] .inst-t .ttl { font-size: 16px; }
