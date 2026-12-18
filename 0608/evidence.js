@@ -138,6 +138,13 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
     close();
   }
   dialog.oncancel=e=>{ e.preventDefault(); leave(); };
+  // (12.18, the owner) a press outside the window closes it, as 닫기 would; only a press that both starts and ends
+  // outside it (dragging a selection out of a field does not)
+  let downOut=false;
+  const outside=e=>{ if (e.target!==dialog) return false; const r=dialog.getBoundingClientRect();
+    return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom; };
+  dialog.addEventListener('pointerdown',e=>{ downOut=outside(e); });
+  dialog.addEventListener('click',e=>{ if (downOut&&outside(e)) leave(); downOut=false; });
   dialog.onkeydown=e=>e.stopPropagation();
   const header=(label,tools='')=>'<div class="ev-head"><h2>'+label+'</h2>'+tools+'<button type="button" data-ev="close">닫기</button></div>';
   const message='<div class="ev-status" role="status" aria-live="polite"></div>';
