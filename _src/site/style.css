@@ -180,6 +180,9 @@ button { font: inherit; color: inherit; }
 .anchor { display: block; height: 0; scroll-margin-top: 78px; }
 .card { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--g); row-gap: 22px; --gap: clamp(18px, 2.2vw, 30px); margin-bottom: var(--gap); padding: clamp(24px, 3.4vw, 48px) clamp(18px, 3.4vw, 48px) clamp(30px, 3.8vw, 56px); color: var(--ink); }
 .stk .card { position: -webkit-sticky; position: sticky; top: 0; }
+/* (12.18, the owner) a sheet under the next one dims a little (script.js sets how much) */
+.card > .shade { position: absolute; z-index: 9; inset: 0; border-radius: var(--r-l); background: #0E0D0B; opacity: 0; pointer-events: none; }
+.stk .card:not(:last-of-type) > .shade { bottom: calc(-1 * var(--gap) - 2 * var(--r-l)); }
 .card::before, .card::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r-l); }
 /* each sheet: its paper lit from the upper left (a soft sheen over its colour), a bright cut edge along the top, a hairline
    round it, and two shadows, one close and one long */
@@ -499,7 +502,7 @@ button { font: inherit; color: inherit; }
   .main { margin: 0; padding: 0; } .card, .stk .card { position: static; display: block; break-inside: auto; padding: 10pt 0; margin: 0; }
   .card::before, .card::after { display: none; } .stk .c-h { position: static; }
   .c-talks { --ink: #000; --mute: #444; --line: #ccc; }
-  .foot { background: none; color: #000; box-shadow: none; padding: 8pt 0; } .mail-foot { box-shadow: none; transform: none; padding: 0; height: auto; color: #000; background: none; border: 0; } .log-foot, .top-foot { display: none; }
+  .foot { background: none; color: #000; box-shadow: none; padding: 8pt 0; } .mail-foot { box-shadow: none; transform: none; padding: 0; height: auto; color: #000; background: none; border: 0; } .log-foot, .top-foot, .card > .shade { display: none; }
   .rows > li { break-inside: avoid; }
 }
 

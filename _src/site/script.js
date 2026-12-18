@@ -123,6 +123,7 @@
     if (nav && sm !== nav.classList.contains('sm')) nav.classList.toggle('sm', sm);
     if (spy(v) || all_ === true) mark(v);
     drift();
+    depth();
   }
   window.addEventListener('scroll', function () { if (!ticking) { ticking = true; raf(sync); } }, { passive: true });
   function resync() { spied = null; sync(true); }
@@ -150,9 +151,30 @@
       var h = c.offsetHeight, rest = 72 + i * 8, top = Math.round(h <= vh - rest - 24 ? rest : vh * 0.56 - h) + 'px';
       c.style.zIndex = i + 1;
       if (c.style.top !== top) c.style.top = top;
+      // (12.18, the owner: depth) the point a sheet sinks toward: its middle if it rests whole under the menu, else the
+      // middle of the part left in sight
+      c.style.transformOrigin = '50% ' + Math.round(h <= vh - rest - 24 ? h / 2 : h - vh * 0.28) + 'px';
+      if (!c.querySelector(':scope > .shade')) { var sh = document.createElement('i'); sh.className = 'shade'; sh.setAttribute('aria-hidden', 'true'); c.appendChild(sh); }
     });
+    sheets = cards;
     root.classList.add('stk');
     where();
+    depth();
+  }
+  // ---------- depth: as the next sheet slides over one, that one sinks back a little and dims, as paper under paper
+  // (transform and opacity only; read all, then write all) ----------
+  var sheets = [];
+  function depth() {
+    if (!sheets.length) return;
+    var vh = window.innerHeight, rs = sheets.map(function (c) { return c.getBoundingClientRect(); }), still = calm();
+    sheets.forEach(function (c, i) {
+      var p = 0, n = rs[i + 1];
+      if (n && !still) p = Math.max(0, Math.min(1, (rs[i].bottom - n.top) / Math.max(1, Math.min(vh * 0.5, rs[i].height))));
+      p = Math.round(p * 100) / 100;
+      if (c._dp === p) return; c._dp = p;
+      c.style.transform = p ? 'scale(' + (1 - 0.04 * p).toFixed(4) + ')' : '';
+      var sh = c.querySelector(':scope > .shade'); if (sh) sh.style.opacity = (0.26 * p).toFixed(3);
+    });
   }
   // where each section begins on the page (its mark stands in the flow before the sheet, so a sheet at rest does not move it)
   function where() {
