@@ -111,7 +111,7 @@ for(const room of ['0608','1502'])test(room+' ships the same citation scanner, c
  const app=load('../'+room);
  assert.equal(cites(app),cites(src));assert.equal(scan(app),scan(src));
  assert.ok(app.includes('onCiting: (kind,no)'));
- assert.ok(readFileSync(new URL('../'+room+'/reader.js',import.meta.url),'utf8').includes('this.o.onCiting(v.kind,v.no)'));
+ assert.ok(readFileSync(new URL('../'+room+'/reader-cite.js',import.meta.url),'utf8').includes('this.o.onCiting(v.kind,v.no)'));   // (the reader's citation box)
  assert.equal(readFileSync(new URL('../'+room+'/app.css',import.meta.url),'utf8'),readFileSync(new URL('site/shelf/app.css',import.meta.url),'utf8'));
 });
 // The citation scanner (app-search.js pageHits) and the cited-case panel (app-bills.js) as shipped; the shelf's papers are played.
