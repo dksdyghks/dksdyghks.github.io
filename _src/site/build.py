@@ -378,6 +378,7 @@ KCI_TXT = {'excellent': ('KCI 우수등재', 'KCI Excellent Accredited'), 'liste
 LINK_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>'
 
 MAIL = 'yhahn0128@sogang.ac.kr'
+LOG_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h11.5a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h11.5"/><path d="M9 8.5h6"/></svg>'
 MAIL_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>'
 ROCKET = ('<svg class="rocket" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor"'
           ' stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'  # the back-to-top button: a small launcher, in line
@@ -692,8 +693,8 @@ def view(lang):
               f'{GLOBE}<span>{tlabel}</span></button>')
 
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
-    # the menu: a pill that floats over the page. 로그 (0128.kr/log/): a page of its own, in the Korean menu only, last
-    LOG_TAB = f'<a class="nav-ext" href="/log/">로그{GLYPH_EXT}</a>' if ko else ''
+    # the menu: a pill that floats over the page. 로그 (0128.kr/log/): a page of its own, last in both menus
+    LOG_TAB = f'<a class="nav-ext" href="/log/">{"로그" if ko else "Log"}{GLYPH_EXT}</a>'
     w(f'<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#{sid("top")}" aria-label="0128">0128<i>.</i></a>'
       f'<nav class="links" aria-label="{L["contents"]}"><span class="ind" aria-hidden="true"></span>' +
       ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + f'</nav><div class="nav-r">{switch}</div></div></header>')
@@ -930,7 +931,9 @@ def view(lang):
     w('</main>')
     # the page ends with the shelf: Contact, which a first tap turns into the address (script.js); a tap on the address
     # then writes to it
-    w(f'<footer class="foot"><a class="mail-foot" data-mail="{MAIL}" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a>'
+    # and beside it the Log, a pill of the same glass
+    w(f'<footer class="foot"><div class="foot-acts"><a class="mail-foot" data-mail="{MAIL}" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a>'
+      f'<a class="log-foot" href="/log/" aria-label="{"로그" if ko else "Log"}">{LOG_ICON}<span>Log</span></a></div>'
       f'<div class="scene"><div class="ft-wm" aria-hidden="true">0128<i>.</i></div>{foot_scene(ko)}</div></footer>')
     w('</div>')
     return '\n'.join(out)

@@ -323,16 +323,19 @@ button { font: inherit; color: inherit; }
   background: radial-gradient(70% 60% at 50% 105%, rgba(226, 170, 72, .16), rgba(226, 170, 72, 0) 70%), linear-gradient(180deg, #171613, var(--bk)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 -22px 46px -24px rgba(19, 18, 16, .5); }
 .foot::before { content: ""; position: absolute; left: 50%; top: -30%; width: min(900px, 110%); padding-bottom: min(520px, 64%); transform: translateX(-50%); background: radial-gradient(closest-side, rgba(255, 236, 200, .07), rgba(255, 236, 200, 0)); pointer-events: none; }
 /* Contact: a pill of dark liquid glass in the dark, a rim of light round it and the lamp's warmth inside */
-.mail-foot { position: relative; z-index: 3; display: inline-flex; align-items: center; gap: 10px; height: 52px; max-width: calc(100% - 32px); padding: 0 28px; border-radius: 99px; font: 600 16.5px/1 var(--f); letter-spacing: -.005em; text-decoration: none; white-space: nowrap; overflow: hidden; color: #FBF8F0;
+/* Contact and the Log side by side, centred; where the address opens out, the Log steps down a line */
+.foot-acts { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 0 16px; }
+.foot-acts > a { max-width: 100%; }
+.mail-foot, .log-foot { position: relative; z-index: 3; display: inline-flex; align-items: center; gap: 10px; height: 52px; max-width: calc(100% - 32px); padding: 0 28px; border-radius: 99px; font: 600 16.5px/1 var(--f); letter-spacing: -.005em; text-decoration: none; white-space: nowrap; overflow: hidden; color: #FBF8F0;
   border: 1px solid transparent; background: radial-gradient(120% 140% at 50% 120%, rgba(241, 196, 110, .22), rgba(241, 196, 110, 0) 60%) padding-box, linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .04)) padding-box, linear-gradient(#191815, #191815) padding-box, linear-gradient(135deg, rgba(255, 255, 255, .7), rgba(255, 255, 255, .1) 40%, rgba(255, 255, 255, .06) 60%, rgba(241, 208, 138, .55)) border-box;
   box-shadow: inset 0 12px 16px -12px rgba(255, 255, 255, .35), 0 1px 0 rgba(0, 0, 0, .6), 4px 18px 34px -12px rgba(0, 0, 0, .9), 0 0 46px -8px rgba(255, 226, 170, .25); transform: translateY(-4px); transition: transform .16s var(--ease), box-shadow .2s, background .2s, color .2s; }
-.mail-foot svg { flex: none; }
-.mail-foot:active { transform: translateY(-2px); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .3), 1px 4px 10px -4px rgba(0, 0, 0, .7); }
-.mail-foot:focus-visible { outline-offset: 5px; border-radius: 99px; }
+.mail-foot svg, .log-foot svg { flex: none; }
+.mail-foot:active, .log-foot:active { transform: translateY(-2px); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .3), 1px 4px 10px -4px rgba(0, 0, 0, .7); }
+.mail-foot:focus-visible, .log-foot:focus-visible { outline-offset: 5px; border-radius: 99px; }
 .mail-foot.shown { font-size: clamp(13.5px, 4vw, 17px); padding: 0 clamp(18px, 5vw, 30px); }
 .mail-foot.shown .mf-t { animation: mf-in .42s ease-out both; }
 @keyframes mf-in { from { opacity: 0; transform: translateY(6px); } }
-@media (hover: hover) { .mail-foot:hover { color: var(--bk); background: linear-gradient(180deg, var(--gold-l), var(--gold)) padding-box, linear-gradient(135deg, #FFF3D0, var(--gold-d)) border-box; box-shadow: inset 0 12px 16px -12px rgba(255, 255, 255, .6), 0 1px 0 rgba(0, 0, 0, .6), 4px 18px 34px -12px rgba(0, 0, 0, .9), 0 0 50px -4px rgba(241, 196, 110, .5); } }
+@media (hover: hover) { .mail-foot:hover, .log-foot:hover { color: var(--bk); background: linear-gradient(180deg, var(--gold-l), var(--gold)) padding-box, linear-gradient(135deg, #FFF3D0, var(--gold-d)) border-box; box-shadow: inset 0 12px 16px -12px rgba(255, 255, 255, .6), 0 1px 0 rgba(0, 0, 0, .6), 4px 18px 34px -12px rgba(0, 0, 0, .9), 0 0 50px -4px rgba(241, 196, 110, .5); } }
 /* the shelf in two boards, at every width: the figures stand on the upper one, the cats and the books on the lower, against
    the dark. The drawing keeps one scale (its height); a narrow screen sees its middle, a wide one has room either side */
 .scene { --wf: clamp(170px, 15vw, 216px); --sh: 236px; --up: 200px; position: relative; height: calc(var(--up) + 24px + var(--wf) * .74); margin-top: clamp(26px, 5vw, 60px); -webkit-user-select: none; user-select: none; }
@@ -462,7 +465,7 @@ button { font: inherit; color: inherit; }
   .main { margin: 0; padding: 0; } .card, .stk .card { position: static; display: block; break-inside: auto; padding: 10pt 0; margin: 0; }
   .card::before, .card::after { display: none; } .stk .c-h { position: static; }
   .c-talks { --ink: #000; --mute: #444; --line: #ccc; }
-  .foot { background: none; color: #000; box-shadow: none; padding: 8pt 0; } .mail-foot { box-shadow: none; transform: none; padding: 0; height: auto; color: #000; background: none; border: 0; }
+  .foot { background: none; color: #000; box-shadow: none; padding: 8pt 0; } .mail-foot { box-shadow: none; transform: none; padding: 0; height: auto; color: #000; background: none; border: 0; } .log-foot { display: none; }
   .rows > li { break-inside: avoid; }
 }
 
