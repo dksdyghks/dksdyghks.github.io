@@ -174,7 +174,7 @@
   //  - (12.18, the owner) a name in the lines under a title of a meeting or a sponsor (.sub-line) is held whole even where
   //    that costs a line; it breaks only where it is wider than the line.
   // Whatever was mended is undone before the block is set again (a new width, the fonts in).
-  var FIT = '.h, .ttl, .ttl .tm, .ttl .sub, .edu-ttl, .edu-school, .sub-line, .by .jv, .courses-when, .edu-label';
+  var FIT = '.h, .ttl, .ttl .tm, .edu-ttl, .edu-school, .sub-line, .by .jv, .courses-when, .edu-label';
   var rng = document.createRange ? document.createRange() : null;
   if (rng) root.classList.add('fx');
   // the words of a block as they are set, gathered into lines (a .vh part, read aloud only, is left out)
@@ -247,15 +247,6 @@
     }
     // (12.18, the owner) a title, or a subtitle, that runs a little over its line is set a hair tighter (letters by at most
     // .025em, the size never changed: every title keeps one size), so it takes one line less (a subtitle: one line)
-    if (el.classList.contains('sub')) {   // (12.18, the owner) a subtitle is always one line: set smaller till it is (9px at least)
-      var fz = parseFloat(cs.fontSize);
-      for (var kz = 1; kz <= 45 && fz * (1 - kz / 100) >= 9; kz++) {
-        el.style.fontSize = (fz * (1 - kz / 100)).toFixed(2) + 'px';
-        var lz = measure(el);
-        if (lz.length === 1 && within(lz, right)) { f.fs = true; return; }
-      }
-      el.style.fontSize = ''; return;
-    }
     if (lines.length > 1 && el.matches('.ttl, .ttl .tm, .ttl .sub')) {
       var fs1 = parseFloat(cs.fontSize), ls1 = parseFloat(cs.letterSpacing) || 0, want = el.classList.contains('sub') ? 1 : lines.length - 1, lsh;
       for (var dd = 0.005; dd < 0.0251; dd += 0.005) {
@@ -336,11 +327,27 @@
     if (fitQueue.length) setTimeout(fitPump, 0);
     else { fitBusy = false; dots(view()); stack(); mark(view()); }
   }
+  // (12.18, the owner) every subtitle is one line, and all of a page's subtitles are one size: the largest at which the
+  // longest of them still fits its line (a step under the titles at most)
+  function subSize(v) {
+    v.style.removeProperty('--subk');
+    var subs = all('.ttl .sub', v).filter(function (s) { return s.clientWidth > 0; }), k = 1, r = document.createRange();
+    subs.forEach(function (s) { s.style.whiteSpace = 'nowrap'; });
+    subs.forEach(function (s) {
+      r.selectNodeContents(s);
+      var nat = r.getBoundingClientRect().width, cs = getComputedStyle(s);
+      var room = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      if (nat > 0 && room > 40) k = Math.min(k, (room - 1) / nat);
+    });
+    subs.forEach(function (s) { s.style.whiteSpace = ''; });
+    if (k < 1) v.style.setProperty('--subk', Math.max(k, 0.6).toFixed(4));
+  }
   function fit(force) {
     if (!rng) return;
     var v = view(), lang = v === views.ko ? 'ko' : 'en', w = v.clientWidth;
     if (!force && fitW[lang] === w) return;
     fitW[lang] = w;
+    subSize(v);
     // what is on the screen first, then the rest in order, a few milliseconds at a time (the page answers in between)
     var els = all(FIT, v), vh = window.innerHeight, near = [], far = [];
     els.forEach(function (el) { var r = el.getBoundingClientRect(); (r.bottom > -200 && r.top < vh + 200 ? near : far).push(el); });

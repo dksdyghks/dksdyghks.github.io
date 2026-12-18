@@ -234,7 +234,7 @@ button { font: inherit; color: inherit; }
 .ttl a:active { opacity: .7; }
 /* a subtitle always starts a line of its own; a Korean "―부제―" that runs on hangs its later lines past the 줄표 (12.18, the owner) */
 .ttl .tm, .ttl .sub { display: block; }
-.ttl .sub { font-size: .9em; }   /* (a subtitle a step under its title, and always one line: script.js) */
+.ttl .sub { font-size: calc(.9em * var(--subk, 1)); }   /* (a subtitle a step under its title, and always one line: script.js) */
 @media (hover: hover) { .ttl a:hover .tm, .ttl a:hover .sub { text-decoration: underline 1px; text-underline-offset: .22em; } }
 .sub-line { margin-top: 5px; font-size: var(--t-3); line-height: 1.5; color: var(--mute); }
 .by { margin-top: 7px; font-size: 14px; line-height: 1.55; color: var(--mute); font-variant-numeric: tabular-nums; }
@@ -430,6 +430,7 @@ button { font: inherit; color: inherit; }
 }
 /* ---------- a phone's type: one step smaller throughout, so the lines fill well (12.18, the owner) ---------- */
 @media (max-width: 480px) {
+  .ttl .sub { letter-spacing: -.02em; }   /* (a phone: subtitles a little closer, so one size of them fits a line a step larger) */
   body { font-size: 15px; }
   .ttl { font-size: clamp(13.5px, 3.9vw, 15px); line-height: 1.42; letter-spacing: -.012em; }   /* (one step smaller on a phone, every title alike, so the lines hold their phrases — 12.18, the owner) */
   [lang=ko] .ttl { font-size: clamp(13px, 3.65vw, 14px); line-height: 1.62; }
