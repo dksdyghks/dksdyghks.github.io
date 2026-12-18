@@ -198,6 +198,8 @@
     return lines;
   }
   function lone(lines) { return lines.length > 1 && lines[lines.length - 1].n < 2; }
+  // a last line under a third of the measure reads as a stray tail ("with Japan", "관한 연구"): it is mended like a lone word
+  function poor(lines, left, w) { return lone(lines) || (lines.length > 1 && lines[lines.length - 1].r - left < w / 3); }
   function within(lines, right) { for (var i = 0; i < lines.length; i++) if (lines[i].r > right + 1) return false; return true; }
   // the breaking space just before a word (in its own text or at the end of the text before it), or null
   function spaceBefore(el, word) {
@@ -235,7 +237,7 @@
     var lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.3;
     if (el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) < lh * 1.5) return;   // (one line)
     var right = el.getBoundingClientRect().left + el.clientLeft + padL + w;
-    var lines = measure(el); if (lines.length < 2) return;
+    var left = right - w, lines = measure(el); if (lines.length < 2) return;
     if (held.length && !el.classList.contains('sub-line')) {   // a name held whole may not cost a line (but a meeting's may)
       for (i = 0; i < held.length; i++) held[i].classList.add('u-free');
       var lf = measure(el);
@@ -251,27 +253,27 @@
         lines = measure(el);
       }
     }
-    if (!lone(lines)) return;
+    if (!poor(lines, left, w)) return;
     var base = lines.length, fs = parseFloat(cs.fontSize), ls0 = parseFloat(cs.letterSpacing) || 0, ws0 = parseFloat(cs.wordSpacing) || 0, d, lt;
     // a hair tighter or looser, the least change first: the letters, then the spaces between words
     for (d = 0.002; d < 0.0121; d += 0.002) {
       el.style.letterSpacing = (ls0 - d * fs).toFixed(3) + 'px';
       lt = measure(el);
-      if (lt.length <= base && !lone(lt) && within(lt, right)) { f.ls = true; return; }
+      if (lt.length <= base && !poor(lt, left, w) && within(lt, right)) { f.ls = true; return; }
       el.style.letterSpacing = (ls0 + d * fs).toFixed(3) + 'px';
       lt = measure(el);
-      if (lt.length === base && !lone(lt) && within(lt, right)) { f.ls = true; return; }
+      if (lt.length === base && !poor(lt, left, w) && within(lt, right)) { f.ls = true; return; }
     }
     el.style.letterSpacing = '';
     for (d = 0.02; d < 0.141; d += 0.02) {
       if (d < 0.041) {   // (the spaces close by at most .04em: a Korean line keeps its spaces open)
         el.style.wordSpacing = (ws0 - d * fs).toFixed(3) + 'px';
         lt = measure(el);
-        if (lt.length <= base && !lone(lt) && within(lt, right)) { f.ws = true; return; }
+        if (lt.length <= base && !poor(lt, left, w) && within(lt, right)) { f.ws = true; return; }
       }
       el.style.wordSpacing = (ws0 + d * fs).toFixed(3) + 'px';
       lt = measure(el);
-      if (lt.length === base && !lone(lt) && within(lt, right)) { f.ws = true; return; }
+      if (lt.length === base && !poor(lt, left, w) && within(lt, right)) { f.ws = true; return; }
     }
     el.style.wordSpacing = '';
     // then the block a hair smaller or larger (larger by at most 5%; smaller by at most 7%, 17px to 15.8px, and only where
@@ -283,17 +285,17 @@
         for (var t = 0; t <= 0.0061; t += 0.006) {
           el.style.letterSpacing = t ? (ls0 - t * fs).toFixed(3) + 'px' : '';
           lt = measure(el);
-          if ((sg < 0 ? (d < 0.051 ? lt.length <= base : lt.length < base) : lt.length === base) && !lone(lt) && within(lt, right)) { f.fs = true; f.ls = !!t; return; }
+          if ((sg < 0 ? (d < 0.051 ? lt.length <= base : lt.length < base) : lt.length === base) && !poor(lt, left, w) && within(lt, right)) { f.fs = true; f.ls = !!t; return; }
         }
       }
     }
     el.style.fontSize = fs0; el.style.letterSpacing = '';
-    for (var k = 0; k < 2; k++) {   // the word before goes down with it
+    for (var k = 0; k < 4; k++) {   // the word before goes down with it (up to four, while no line is added)
       var g = spaceBefore(el, lines[lines.length - 1].first); if (!g) break;
       g.node.replaceData(g.at, 1, '\u00a0'); f.glue.push(g);
       lines = measure(el);
       if (lines.length > base || !within(lines, right)) break;
-      if (!lone(lines)) return;
+      if (!poor(lines, left, w)) return;
     }
     for (i = f.glue.length - 1; i >= 0; i--) f.glue[i].node.replaceData(f.glue[i].at, 1, ' ');
     f.glue = [];

@@ -833,7 +833,8 @@ def view(lang):
         kci = KCI_TXT[KCI.get(kj, 'listed')][0 if ko else 1]
         fund_txt = None  # (the funding is kept in PAPERS but no longer shown, on either page: role · KCI on one line)
         # under the title, two lines: the journal with its volume and pages, then the owner's part · KCI's grade
-        jv = f'<span class="jv"><span class="jr u">{e(j)}</span> <span class="u">{glue(v, None, DOT)}</span> <span class="nw pg">{e(pg)}</span></span>'
+        # (the volume and its pages go together: where the line is too short for all, the journal stands alone above them)
+        jv = f'<span class="jv"><span class="jr u">{e(j)}</span> <span class="u">{glue(v, None, DOT)}</span>\u00a0<span class="nw pg">{e(pg)}</span></span>'
         grade = KCI.get(kj, 'listed')
         extra = (f'<span class="badge kci{" kci-x" if grade == "excellent" else ""}">{e(kci)}</span>' if kci else '') + (f'<span class="badge">{e(fund_txt)}</span>' if fund_txt else '')
         # "선거연구 통권 제24호 · 65-85", then "단독저자 · KCI 등재" ("The Study of Election No. 24 · pp. 65–85", then "Sole
