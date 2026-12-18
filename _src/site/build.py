@@ -483,41 +483,85 @@ def profile(lang, sid):
 
 # The shelf at the foot. The cat is the Log's own drawing (an ink line, a white body, a scarf), in this page's colours; the
 # second cat, the same drawing turned to face it with a scarf of another colour, walks in only while a note waits unread.
-def _cat(scarf):
+def _cat(scarf, g):
+    # (g: the view's own id prefix, so the two views' drawings never share a gradient: one of them is always hidden)
     return ('<g fill="none" stroke="#1B1A17" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round">'
             '<path d="M138 164c26 6 40-10 30-30" stroke-width="15"/><path d="M138 164c26 6 40-10 30-30" stroke="#FFFDF8" stroke-width="7"/>'
-            '<path class="cat-f" d="M92 176c-26 0-40-16-40-40 0-30 18-54 44-58"/><path class="cat-f" d="M96 176c30 0 46-18 46-44 0-24-12-44-30-52"/><path d="M52 176h92"/>'
+            f'<path class="cat-f" fill="url(#{g}fur)" d="M92 176c-26 0-40-16-40-40 0-30 18-54 44-58"/><path class="cat-f" fill="url(#{g}fur)" d="M96 176c30 0 46-18 46-44 0-24-12-44-30-52"/><path d="M52 176h92"/>'
             '<path d="M40 62l18 4M40 76l18-3M156 62l-18 4M156 76l-18-3" stroke="#FFFDF8" stroke-width="5.4"/><path d="M40 62l18 4M40 76l18-3M156 62l-18 4M156 76l-18-3" stroke-width="2.2"/>'
-            '<path class="cat-f" d="M66 58l-4-30 26 14M128 58l6-30-26 14"/><path class="cat-f" d="M62 60c0-22 16-34 36-34s36 12 36 34-16 36-36 36-36-14-36-36z"/>'
+            f'<path class="cat-f" fill="url(#{g}fur)" d="M66 58l-4-30 26 14M128 58l6-30-26 14"/><path class="cat-f" fill="url(#{g}fur)" d="M62 60c0-22 16-34 36-34s36 12 36 34-16 36-36 36-36-14-36-36z"/>'
             '<path d="M84 58v6M112 58v6" stroke-width="5.2"/><path d="M94 70l4 4 4-4M98 74v5"/>'
-            f'<path d="M68 92c20 10 40 10 60 0l3 12c-22 10-44 10-66 0z" fill="{scarf}"/></g>')
+            f'<path d="M68 92c20 10 40 10 60 0l3 12c-22 10-44 10-66 0z" fill="url(#{g}{scarf})"/><path d="M72 97c18 7 34 7 52 0" stroke="#FFF4D8" stroke-width="1.2" opacity=".55"/></g>')
 def foot_scene(ko):
+    """The shelf: the cats (the Log's own drawing) among things made of real stuff — cloth-bound books with gilt bands, a pile
+    of notebooks, a ball of wool, a small arched window onto the cover's dusk sea, a celadon vase. One light from the upper
+    left: each spine is lit on its left edge and falls into shade on its right; each thing casts a contact shadow on the board."""
     SH = 262  # the shelf's top
-    def book(x, w, h, c, band=None, lean=0):
+    g = 'ko-' if ko else 'en-'
+    def lin(i, stops, x2=0, y2=1):
+        return (f'<linearGradient id="{g}{i}" x1="0" y1="0" x2="{x2}" y2="{y2}">' +
+                ''.join(f'<stop offset="{o}" stop-color="{c}"/>' for o, c in stops) + '</linearGradient>')
+    defs = ('<defs>'
+            # the spine's light: a lit left edge, the round of the back, a shaded right edge (laid over the cloth's colour)
+            f'<linearGradient id="{g}spine" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset=".18" stop-color="#fff" stop-opacity=".1"/>'
+            '<stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".34"/></linearGradient>'
+            + lin('gilt', [(0, '#F7DD9C'), (.5, '#D3A247'), (1, '#8E6514')])
+            + lin('scarf-a', [(0, '#E9BD62'), (1, '#A97818')])
+            + lin('scarf-b', [(0, '#D88E74'), (1, '#9C5640')])
+            + f'<radialGradient id="{g}fur" cx=".38" cy=".3" r=".9"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".6" stop-color="#FBF7EE"/><stop offset="1" stop-color="#E3DBCA"/></radialGradient>'
+            + f'<radialGradient id="{g}wool" cx=".36" cy=".32" r=".8"><stop offset="0" stop-color="#C4CEEE"/><stop offset=".6" stop-color="#8592C6"/><stop offset="1" stop-color="#4A568E"/></radialGradient>'
+            + f'<radialGradient id="{g}globe" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#F7DCCB"/><stop offset=".55" stop-color="#D59A7E"/><stop offset="1" stop-color="#8E5640"/></radialGradient>'
+            + f'<radialGradient id="{g}vase" cx=".34" cy=".3" r=".9"><stop offset="0" stop-color="#E6EEE4"/><stop offset=".5" stop-color="#AFC2AE"/><stop offset="1" stop-color="#5F7660"/></radialGradient>'
+            + lin('sky', [(0, '#F7F2E6'), (.6, '#F1DFC4'), (1, '#E9C9A0')])
+            + lin('sea', [(0, '#6F7FBE'), (.25, '#3E4E98'), (1, '#141E4E')])
+            + f'<radialGradient id="{g}sun" cx=".42" cy=".38" r=".7"><stop offset="0" stop-color="#FFE7A6"/><stop offset=".6" stop-color="#F2B84E"/><stop offset="1" stop-color="#D98E2C"/></radialGradient>'
+            + f'<radialGradient id="{g}shade" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>'
+            + '</defs>')
+    def shade(cx, w):  # a thing's contact shadow on the board
+        return f'<ellipse cx="{cx}" cy="{SH}" rx="{w / 2}" ry="3.2" fill="url(#{g}shade)"/>'
+    def book(x, w, h, c, band=True, lean=0):
         t = f' transform="rotate({lean} {x + w} {SH})"' if lean else ''
-        b = (f'<rect x="{x + 3}" y="{SH - h + 12}" width="{w - 6}" height="3" rx="1.5" fill="{band}"/><rect x="{x + 3}" y="{SH - h + 19}" width="{w - 6}" height="1.6" rx=".8" fill="{band}" opacity=".6"/>') if band else ''
-        return f'<g{t}><rect x="{x}" y="{SH - h}" width="{w}" height="{h}" rx="3" fill="{c}"/>{b}</g>'
-    def flat(x, y, w, h, c, page='#FFFDF8'):
-        return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="3" fill="{c}"/><rect x="{x + w - 9}" y="{y + 3}" width="7" height="{h - 6}" rx="1" fill="{page}"/>'
+        b = ''
+        if band:
+            b = (f'<rect x="{x}" y="{SH - h + 12}" width="{w}" height="2.4" fill="url(#{g}gilt)"/>'
+                 f'<rect x="{x}" y="{SH - 17}" width="{w}" height="1" fill="url(#{g}gilt)" opacity=".7"/>'
+                 )
+        return (f'<g{t}><rect x="{x}" y="{SH - h}" width="{w}" height="{h}" rx="2" fill="{c}"/>{b}'
+                f'<rect x="{x}" y="{SH - h}" width="{w}" height="{h}" rx="2" fill="url(#{g}spine)"/></g>')
+    def flat(x, y, w, h, c, page='#F4EEDF'):
+        return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="2" fill="{c}"/>'
+                f'<rect x="{x + w - 8}" y="{y + 2.5}" width="6.5" height="{h - 5}" rx="1" fill="{page}"/><path d="M{x + w - 8} {y + 5}h6.5M{x + w - 8} {y + h / 2}h6.5M{x + w - 8} {y + h - 5}h6.5" stroke="#CFC6B2" stroke-width=".6"/>'
+                f'<rect x="{x}" y="{y}" width="{w}" height="1" fill="#fff" opacity=".3"/><rect x="{x}" y="{y + h - 1.5}" width="{w}" height="1.5" fill="#000" opacity=".25"/>')
     k, k2 = .86, .78
+    NAVY, CREAM, MIST, CLAY, OCHRE, INK = '#1F2A57', '#EFE7D6', '#C7CDDD', '#B97C64', '#C99536', '#2A2825'
     parts = [
-        # far left (wide screens): a ball and two books
-        f'<g class="out"><circle cx="262" cy="{SH - 26}" r="26" fill="#F4C4AC"/>' + book(300, 22, 98, '#D9E0FA', '#16224A') + book(324, 18, 78, '#E8B84A', '#16224A') + '</g>',
+        defs,
+        # far left (wide screens): a terracotta globe on a brass foot, and two books
+        f'<g class="out">{shade(262, 58)}<path d="M254 {SH}h16l-3-8h-10z" fill="url(#{g}gilt)"/><circle cx="262" cy="{SH - 34}" r="25" fill="url(#{g}globe)"/>'
+        f'<path d="M262 {SH - 59}a25 25 0 0 1 0 50M240 {SH - 40}q22 8 44 0" fill="none" stroke="#FFF1E4" stroke-width=".8" opacity=".5"/>'
+        + shade(321, 44) + book(300, 22, 98, MIST) + book(324, 18, 78, OCHRE) + '</g>',
         # a pile of notebooks
-        '<g class="mid">' + flat(374, SH - 15, 84, 15, '#D9E0FA') + flat(382, SH - 29, 70, 14, '#24337A') + flat(376, SH - 43, 78, 14, '#E8B84A') + '</g>',
-        # a ball of yarn keeps the visitor's seat (the second cat sits down in front of it)
-        f'<g class="yarn"><circle cx="560" cy="{SH - 21}" r="21" fill="#8E9EE0"/><path d="M543 {SH - 30}q17 -9 34 3M541 {SH - 19}q19 -8 38 4M546 {SH - 8}q14 -7 29 2" fill="none" stroke="#24337A" stroke-width="2" stroke-linecap="round" opacity=".55"/></g>',
-        # the second cat, then the cat
-        f'<g class="xcat"><g class="xbob"><g transform="translate({556 + 98 * k2:.1f} {SH - 176 * k2:.1f}) scale(-{k2} {k2})">{_cat("#E8896B")}</g></g></g>',
-        f'<g transform="translate({716 - 98 * k:.1f} {SH - 176 * k:.1f}) scale({k})">{_cat("#E8B84A")}</g>',
-        # a small arched window: the cover's sea and sun again
-        f'<g><path d="M826 {SH}v-76a36 36 0 0 1 72 0v76z" fill="#FFFDF8"/><path d="M832 {SH - 6}v-70a30 30 0 0 1 60 0v70z" fill="#F6F1E4"/>'
-        f'<circle cx="840" cy="{SH - 34}" r="10" fill="#E8B84A"/><path d="M832 {SH - 34}h60v28h-60z" fill="#24337A"/><path d="M832 {SH - 34}h60v7h-60z" fill="#8E9EE0"/></g>',
+        '<g class="mid">' + shade(416, 90) + flat(374, SH - 15, 84, 15, MIST) + flat(382, SH - 29, 70, 14, NAVY) + flat(376, SH - 43, 78, 14, OCHRE) + '</g>',
+        # a ball of wool keeps the visitor's seat (the second cat sits down in front of it)
+        f'<g class="yarn">{shade(560, 46)}<circle cx="560" cy="{SH - 21}" r="21" fill="url(#{g}wool)"/>'
+        f'<path d="M543 {SH - 30}q17 -9 34 3M541 {SH - 19}q19 -8 38 4M546 {SH - 8}q14 -7 29 2M552 {SH - 39}q-6 18 2 36M566 {SH - 41}q8 18 -2 39" fill="none" stroke="#E4E9FA" stroke-width="1.1" stroke-linecap="round" opacity=".55"/>'
+        f'<path d="M578 {SH - 12}q14 6 30 10" fill="none" stroke="#8592C6" stroke-width="1.4" stroke-linecap="round"/></g>',
+        # the second cat, then the cat (each with its shadow on the board)
+        f'<g class="xcat">{shade(556, 88)}<g class="xbob"><g transform="translate({556 + 98 * k2:.1f} {SH - 176 * k2:.1f}) scale(-{k2} {k2})">{_cat("scarf-b", g)}</g></g></g>',
+        f'{shade(716, 104)}<g transform="translate({716 - 98 * k:.1f} {SH - 176 * k:.1f}) scale({k})">{_cat("scarf-a", g)}</g>',
+        # a small arched window: the cover's dusk sea and sun again, in a frame of oak with a brass sill
+        f'<g>{shade(862, 84)}<path d="M826 {SH}v-76a36 36 0 0 1 72 0v76z" fill="#B48A55"/><path d="M826 {SH}v-76a36 36 0 0 1 72 0v76z" fill="url(#{g}spine)"/>'
+        f'<path d="M831 {SH - 4}v-72a31 31 0 0 1 62 0v72z" fill="url(#{g}sky)"/>'
+        f'<circle cx="845" cy="{SH - 34}" r="9" fill="url(#{g}sun)"/><path d="M831 {SH - 34}h62v30h-62z" fill="url(#{g}sea)"/>'
+        f'<path d="M843 {SH - 31}h4M842 {SH - 27}h6M843 {SH - 22}h4" stroke="#FFD68C" stroke-width="1.2" stroke-linecap="round" opacity=".8"/>'
+        f'<path d="M862 {SH - 106}v102M831 {SH - 62}h62" stroke="#B48A55" stroke-width="2.4"/><path d="M820 {SH - 4}h84v4h-84z" fill="url(#{g}gilt)"/></g>',
         # books standing
-        book(914, 19, 104, '#16224A', '#E8B84A'), book(935, 24, 116, '#F1ECDD', '#1B1A17'), book(961, 18, 92, '#D9E0FA', '#16224A'),
-        '<g class="mid">' + book(984, 18, 96, '#F4C4AC', '#1B1A17', lean=14) + '</g>',
-        # far right (wide screens)
-        '<g class="out">' + book(1136, 22, 98, '#F4C4AC', '#1B1A17') + book(1160, 18, 80, '#16224A', '#E8B84A') + f'<rect x="1196" y="{SH - 62}" width="62" height="62" rx="14" fill="#E8B84A"/></g>',
+        shade(948, 80) + book(914, 19, 104, NAVY) + book(935, 24, 116, CREAM) + book(961, 18, 92, MIST),
+        '<g class="mid">' + book(984, 18, 96, CLAY, lean=14) + '</g>',
+        # far right (wide screens): two books and a celadon vase with a sprig
+        '<g class="out">' + shade(1158, 50) + book(1136, 22, 98, CLAY) + book(1160, 18, 80, NAVY)
+        + f'{shade(1227, 50)}<path d="M1227 {SH - 58}c-8 -18 -2 -40 14 -52M1227 {SH - 58}c4 -16 16 -26 30 -30M1233 {SH - 82}q-12 -4 -18 -14M1238 {SH - 96}q8 -2 14 -10" fill="none" stroke="#7E9A6E" stroke-width="2" stroke-linecap="round"/>'
+        f'<path d="M1215 {SH - 62}h24c0 8 12 14 12 34s-10 28 -24 28 -24 -8 -24 -28 12 -26 12 -34z" fill="url(#{g}vase)"/><path d="M1213 {SH - 62}h28" stroke="#E6EEE4" stroke-width="2" stroke-linecap="round"/></g>',
     ]
     label = '책장 위에 앉은 고양이' if ko else 'A cat sitting on a bookshelf'
     return (f'<svg class="sc" viewBox="10 0 1440 262" preserveAspectRatio="xMidYMax slice" role="img" aria-label="{label}" focusable="false">'
