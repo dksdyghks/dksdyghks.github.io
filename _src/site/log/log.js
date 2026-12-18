@@ -722,7 +722,7 @@ function listPage() {
   // the first row: the newest post large, and beside it the one way to 쪽지 보내기 (the page's only one: where this row is
   // not shown — 목록, words being found, a month with nothing — the way in stands at the list's foot instead)
   const spread = !dense && !f.q && (shown.length > 0 || !loaded || none);
-  const tile = `<button class="tile ntile" type="button" id="note-send" aria-haspopup="dialog">${CAT('on-dark')}<span class="nt-w"><b>쪽지 보내기</b><small>안요환에게만 보여요</small></span><span class="go" aria-hidden="true">${ARROW}</span></button>`;
+  const tile = '';   // (12.18, the owner: 쪽지 is gone; a reader who would write sends a mail)
   const rest = spread ? list.slice(1) : list;
   let feed = '';
   if (!loaded && !shown.length) feed = skList(spread ? tile : '');
@@ -739,7 +739,7 @@ function listPage() {
     `<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="표지">${ICON.grid}<span>표지</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록">${ICON.rows}<span>목록</span></button></div></div>`) + `</div>` +
     '</div>' + head + feed +
     (shown.length > lim ? `<div class="more-wrap"><button class="btn more-btn" type="button" id="more">더 보기<span class="mn">${lim} / ${shown.length}</span></button></div>` : '') +
-    `<div class="tail">${spread ? '' : noteCta('note-send')}<div class="tail-own"><button class="binlink" type="button" id="notes" aria-haspopup="dialog">${ICON_INBOX}쪽지함</button>` +
+    `<div class="tail"><div class="tail-own">` +
     `<button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div></div></div>`;
   const to = (g) => { sayList = 'f'; go(listUrl({ ...params(), ...g }), true); };
   const selected = app.querySelector('.tab[aria-pressed="true"]');
@@ -798,8 +798,6 @@ function listPage() {
     say(`${what ? what + ' ' : ''}${shown.length}편`); sayList = '';
   }
   document.getElementById('trash').addEventListener('click', async () => { if (await askPass('휴지통')) trashSheet(); });
-  document.getElementById('note-send').addEventListener('click', () => noteSheet(null));
-  document.getElementById('notes').addEventListener('click', async () => { if (await askPass('쪽지함')) inboxSheet(); });
 }
 {
   const at = (t) => { const li = t && t.closest && t.closest('.idx > .card'); return li && app.contains(li) ? li : null; };
@@ -1600,7 +1598,7 @@ const ICON_PLANE = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path 
 const ICON_COPY = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.2a1.7 1.7 0 0 0-1.7-1.7H6.2a1.7 1.7 0 0 0-1.7 1.7v7.6a1.7 1.7 0 0 0 1.7 1.7h2.3"/></svg>';
 // the way in: a card with the envelope, where a reader sees it (the list's foot, a post's end)
 const footEl = document.getElementById('foot');
-function footCat(on) { if (footEl) footEl.classList.toggle('has-note', !!on); }
+function footCat() { if (footEl) footEl.classList.remove('has-note'); }   // (12.18: 쪽지 is gone, and the second cat with it)
 // 쪽지 보내기 in the bar: wherever the page has no way in of its own (a post, a post not found, what did not come); never
 // beside the list's tile or its card at the foot, so a screen always has exactly one. (On a link straight to a post the page
 // shows it from its first moment: index.html sets 'nbar' before any of this runs.)
@@ -1610,11 +1608,7 @@ if (noteBar) {
   if (typeof MutationObserver === 'function') new MutationObserver(sync).observe(app, { childList: true });
   noteBar.addEventListener('click', () => noteSheet(shownId ? keptPost(shownId) : null));
 }
-function askUnread() {
-  const ctrl = typeof AbortController === 'function' ? new AbortController() : null, t = ctrl && setTimeout(() => ctrl.abort(), 4000);
-  fetch(API + '/log/unread', { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined }).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.unread === true) footCat(true); })
-    .catch(() => {}).finally(() => { if (t) clearTimeout(t); });
-}
+function askUnread() { /* (12.18: 쪽지 is gone: nothing to ask) */ }
 const noteCta = (id) => `<button class="ncta" type="button" id="${id}" aria-haspopup="dialog"><span class="ncta-ic">${ICON_MAIL}</span><span class="ncta-t"><b>쪽지 보내기</b><span>안요환에게만 보여요</span></span>${ICON.chev}</button>`;
 // (no number of notes is ever shown, the owner's own door to 쪽지함 included: that one waits shows only as the second cat)
 function syncNoteBadge() { footCat(noteUnread > 0); }

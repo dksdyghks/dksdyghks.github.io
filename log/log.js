@@ -635,7 +635,7 @@ const dense = view === 'list';
 const renderItem =(x,i)=> row(x,i,terms,numbers.get(x),dense);
 const none = loaded && !posts.length && !filtered;
 const spread = !dense && !f.q &&(shown.length > 0 || !loaded || none);
-const tile = `<button class="tile ntile" type="button" id="note-send" aria-haspopup="dialog">${CAT('on-dark')}<span class="nt-w"><b>쪽지 보내기</b><small>안요환에게만 보여요</small></span><span class="go" aria-hidden="true">${ARROW}</span></button>`;
+const tile = '';
 const rest = spread ? list.slice(1): list;
 let feed = '';
 if(!loaded && !shown.length)feed = skList(spread ? tile : '');
@@ -652,7 +652,7 @@ app.innerHTML = `<div class="wrap"><div class="mh">` + mast()+
 `<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="표지">${ICON.grid}<span>표지</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록">${ICON.rows}<span>목록</span></button></div></div>`)+ `</div>` +
 '</div>' + head + feed +
 (shown.length > lim ? `<div class="more-wrap"><button class="btn more-btn" type="button" id="more">더 보기<span class="mn">${lim} / ${shown.length}</span></button></div>` : '')+
-`<div class="tail">${spread ? '' : noteCta('note-send')}<div class="tail-own"><button class="binlink" type="button" id="notes" aria-haspopup="dialog">${ICON_INBOX}쪽지함</button>` +
+`<div class="tail"><div class="tail-own">` +
 `<button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div></div></div>`;
 const to =(g)=>{sayList = 'f';go(listUrl({...params(),...g}),true);};
 const selected = app.querySelector('.tab[aria-pressed="true"]');
@@ -710,8 +710,6 @@ const what =[f.m ? ymLabel(f.m): '',f.q ? `‘${f.q}’` : '',cat ||(f.m || f.q 
 say(`${what ? what + ' ' : ''}${shown.length}편`);sayList = '';
 }
 document.getElementById('trash').addEventListener('click',async()=>{if(await askPass('휴지통'))trashSheet();});
-document.getElementById('note-send').addEventListener('click',()=> noteSheet(null));
-document.getElementById('notes').addEventListener('click',async()=>{if(await askPass('쪽지함'))inboxSheet();});
 }
 {
 const at =(t)=>{const li = t && t.closest && t.closest('.idx > .card');return li && app.contains(li)? li : null;};
@@ -1428,18 +1426,14 @@ const ICON_INBOX = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path 
 const ICON_PLANE = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5L3.6 10.4l6.5 2.9 2.9 6.6z"/><path d="M20.5 3.5L10.1 13.3"/></svg>';
 const ICON_COPY = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.2a1.7 1.7 0 0 0-1.7-1.7H6.2a1.7 1.7 0 0 0-1.7 1.7v7.6a1.7 1.7 0 0 0 1.7 1.7h2.3"/></svg>';
 const footEl = document.getElementById('foot');
-function footCat(on){if(footEl)footEl.classList.toggle('has-note',!!on);}
+function footCat(){if(footEl)footEl.classList.remove('has-note');}
 const noteBar = document.getElementById('note-bar');
 if(noteBar){
 const sync =()=> document.documentElement.classList.toggle('nbar',!app.querySelector('#note-send, .sk-nt'));
 if(typeof MutationObserver === 'function')new MutationObserver(sync).observe(app,{childList: true});
 noteBar.addEventListener('click',()=> noteSheet(shownId ? keptPost(shownId): null));
 }
-function askUnread(){
-const ctrl = typeof AbortController === 'function' ? new AbortController(): null,t = ctrl && setTimeout(()=> ctrl.abort(),4000);
-fetch(API + '/log/unread',{cache: 'no-store',signal: ctrl ? ctrl.signal : undefined}).then((r)=>(r.ok ? r.json(): null)).then((d)=>{if(d && d.unread === true)footCat(true);})
-.catch(()=>{}).finally(()=>{if(t)clearTimeout(t);});
-}
+function askUnread(){}
 const noteCta =(id)=> `<button class="ncta" type="button" id="${id}" aria-haspopup="dialog"><span class="ncta-ic">${ICON_MAIL}</span><span class="ncta-t"><b>쪽지 보내기</b><span>안요환에게만 보여요</span></span>${ICON.chev}</button>`;
 function syncNoteBadge(){footCat(noteUnread > 0);}
 function noteDraft(){try{const d = JSON.parse(sessionStorage.getItem(NOTE_KEY)|| 'null');return d && typeof d === 'object' ? d :{};}catch(e){return{};}}

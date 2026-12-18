@@ -111,31 +111,14 @@ test('unread: a box written before the label existed is read once and labelled t
   } finally { t.done(); }
 });
 
-test('unread: the homepage\'s own request (its address, a plain GET, credentials omitted) is answered for both of the site\'s origins', async () => {
-  const src = fs.readFileSync(new URL('../script.js', import.meta.url), 'utf8');
-  const m = /'https:\/\/bookshelf\.yhahn0128\.workers\.dev(\/api\/log\/unread)'/.exec(src);
-  assert.ok(m, 'the homepage asks /api/log/unread on the worker');
-  assert.match(src, /fetch\(URL_, \{ cache: 'no-store', credentials: 'omit', mode: 'cors'/, 'a simple request: no headers of its own, so no preflight');
-  const t = fresh();
-  try {
-    await t.send('쪽지');
-    for (const origin of ['https://0128.kr', 'https://www.0128.kr']) {
-      const r = await t.call(m[1].slice(4), { headers: { origin } });
-      assert.equal(r.status, 200); assert.equal(await r.text(), YES);
-      assert.equal(r.headers.get('access-control-allow-origin'), origin);
-      assert.equal(r.headers.get('vary'), 'origin');
-      assert.equal(r.headers.get('cache-control'), 'no-store');
-      for (const h of ['etag', 'last-modified', 'x-count', 'access-control-allow-credentials', 'set-cookie']) assert.equal(r.headers.get(h), null, h);
-    }
-    const pre = await t.call('/log/unread', { method: 'OPTIONS', headers: { origin: 'https://0128.kr', 'access-control-request-method': 'GET' } });
-    assert.equal(pre.status, 204); assert.equal(pre.headers.get('access-control-allow-origin'), 'https://0128.kr');
-    // the same headers for yes and no: only the one word differs
-    const yes = await t.unread(), names = [...yes.r.headers.keys()].sort();
-    const auth = await t.owner();
-    for (const n of (await call(t, '/log/notes', 'GET', auth)).notes) await t.call('/log/notes/' + n.id, { method: 'DELETE', headers: auth });
-    const no = await t.unread(); assert.equal(no.text, NO);
-    assert.deepEqual([...no.r.headers.keys()].sort(), names);
-  } finally { t.done(); }
+test('쪽지 is gone from the pages (12.18, the owner): neither the homepage nor the Log asks for unread notes or offers a way to send one', () => {
+  const home = fs.readFileSync(new URL('../script.js', import.meta.url), 'utf8');
+  const log = fs.readFileSync(new URL('../log/log.js', import.meta.url), 'utf8');
+  const html = fs.readFileSync(new URL('../log/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(home, /\/api\/log\/unread/);
+  assert.doesNotMatch(log, /fetch\(API \+ '\/log\/unread'/);
+  assert.doesNotMatch(log, /id="note-send"|id="notes"/);
+  assert.doesNotMatch(html, /id="note-bar"/);
 });
 
 test('a note not taken: the same answer for the sender\'s hour, everyone\'s day and a full box', async () => {

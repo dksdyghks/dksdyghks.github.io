@@ -905,28 +905,6 @@ setTimeout(function () { a.style.width = ''; a.style.transition = ''; }, 380);
 });
 });
 (function () {
-var cats = all('.xcat'); if (!cats.length || !window.fetch) return;
-var URL_ = 'https://bookshelf.yhahn0128.workers.dev/api/log/unread', ctl = window.AbortController ? new AbortController() : null;
-var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 4000);
-function arrive() {
-var go = function () { cats.forEach(function (c) { c.classList.add('in'); }); all('.scene').forEach(function (s) { s.classList.add('visit'); }); };
-if (!('IntersectionObserver' in window)) { go(); return; }
-var io2 = new IntersectionObserver(function (es) {
-es.forEach(function (x) { if (x.isIntersecting) { x.target.classList.add('visit'); x.target.querySelector('.xcat').classList.add('in'); io2.unobserve(x.target); } });
-}, { threshold: 0.35 });
-all('.scene').forEach(function (s) { io2.observe(s); });
-}
-function ask() {
-try {
-fetch(URL_, { cache: 'no-store', credentials: 'omit', mode: 'cors', signal: ctl ? ctl.signal : undefined })
-.then(function (r) { return r.ok ? r.json() : null; })
-.then(function (d) { clearTimeout(timer); if (d && d.unread === true) arrive(); })
-.catch(function () { clearTimeout(timer); });
-} catch (e) { clearTimeout(timer); }
-}
-if (document.readyState === 'complete') ask(); else window.addEventListener('load', ask, { once: true });
-})();
-(function () {
 var icons = all('link[rel="icon"][data-sleep]'), ready = false, warmed = {};
 if (!icons.length) return;
 function isNight() { var h = new Date().getHours(); return h >= 23 || h < 5; }

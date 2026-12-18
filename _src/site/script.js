@@ -457,32 +457,6 @@
     });
   });
 
-  // ---------- the second cat at the foot: it walks in only while a note in the Log waits unread (no count is ever
-  // shown). The question is asked once, quietly; no answer, a slow answer or an error all mean: no second cat. ----------
-  (function () {
-    var cats = all('.xcat'); if (!cats.length || !window.fetch) return;
-    var URL_ = 'https://bookshelf.yhahn0128.workers.dev/api/log/unread', ctl = window.AbortController ? new AbortController() : null;
-    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 4000);
-    function arrive() {
-      var go = function () { cats.forEach(function (c) { c.classList.add('in'); }); all('.scene').forEach(function (s) { s.classList.add('visit'); }); };
-      if (!('IntersectionObserver' in window)) { go(); return; }
-      // it walks in when the shelf is in sight
-      var io2 = new IntersectionObserver(function (es) {
-        es.forEach(function (x) { if (x.isIntersecting) { x.target.classList.add('visit'); x.target.querySelector('.xcat').classList.add('in'); io2.unobserve(x.target); } });
-      }, { threshold: 0.35 });
-      all('.scene').forEach(function (s) { io2.observe(s); });
-    }
-    function ask() {
-      try {
-        fetch(URL_, { cache: 'no-store', credentials: 'omit', mode: 'cors', signal: ctl ? ctl.signal : undefined })
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (d) { clearTimeout(timer); if (d && d.unread === true) arrive(); })
-          .catch(function () { clearTimeout(timer); });
-      } catch (e) { clearTimeout(timer); }
-    }
-    if (document.readyState === 'complete') ask(); else window.addEventListener('load', ask, { once: true });
-  })();
-
   // ---------- the window in the tab icon: from 11 pm to 5 am it is night in the window (the cat under the dark sky); while
   // the visitor is on another tab the cat leaves the sill (at night only the moon is left), and comes back with them ----------
   (function () {
