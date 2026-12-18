@@ -31,7 +31,7 @@ def en_ym(y, m, d=None): return f'{EN_MONTH[m-1]} {d}, {y}' if d else f'{EN_MONT
 
 # ---------------------------------------------------------------- data
 # phrases kept on one line in titles: terms and noun groups a line break would cut in two
-KEEP = ['Investigation in Comparative', '전유화 금지 원칙과', '관련 우리나라 헌법재판소의 해석과', '재판의 전제성과 예외로서']   # (12.18, the owner) these stay on one line
+KEEP = ['Independence and Authority', 'Investigation in Comparative', '전유화 금지 원칙과', '관련 우리나라 헌법재판소의 해석과', '재판의 전제성과 예외로서']   # (12.18, the owner) these stay on one line
 PERSON = {
     'ko': dict(name='안요환', role='공군사관학교 항공우주정책학과',
                fields=['입법정책', '정치관계법', '행정법', '헌법']),
@@ -101,7 +101,7 @@ PAPERS = [
      'A Study on the Improvements of National Election Commission’s Investigative Powers',
      LP[0], '제14권 제2호', LP[1], 'Vol. 14, No. 2', '31-59', None, None, None),
     ((2022, 8, 31), '헌법상 영장주의에 관한 일고찰', '- 적용범위의 현실화를 위한 개헌안을 중심으로 -',
-     'Scope of Korea’s Warrant Requirement for Administrative Institutions',
+     'Warrant Requirement for Administrative Institutions',
      '입법학연구', '제19집 제2호', 'Journal of Legislation Studies', 'Vol. 19, No. 2', '159-184', None, None, None),
     ((2023, 12, 31), '제5기 헌법재판소 결정에 대한 성향분석', '- 집회·결사의 자유를 중심으로 -',
      'Analysis on the Judicial Inclination of the Fifth Korean Constitutional Court Regarding Right to Freedom of Assembly and Association',
@@ -119,7 +119,7 @@ PAPERS = [
      'Korea’s Legislation for Active Administration',
      LJ[0], '통권 제768호', LJ[1], 'No. 768', '139-159', '이유진·안요환', 'Yu Jin Lee & Yohan Ahn', None),
     ((2025, 7, 31), '위헌법률심판에서 재판의 전제성과 예외로서 심판의 필요성', None,
-     'Determining Prerequisite for Constitutional Adjudication',
+     'Prerequisite for Constitutional Adjudication',
      '명지법학', '제24권 제1호', 'Myongji Law Review', 'Vol. 24, No. 1', '19-37', None, None, CFE),
     ((2025, 9, 15), '선거범죄 조사 관련 우리나라 헌법재판소의 해석과 일본 사례', None,
      'Constitutional Court of Korea’s Interpretation on Election Crime Investigation in Comparative Perspective with Japan',
@@ -149,9 +149,9 @@ PAPERS = [
      SE[0], '통권 제24호', SE[1], 'No. 24', '65-85', None, None, None),
 ]
 PROJECTS = [  # newest first: (period, ko title, ko sponsor, en title, en sponsor); period = ((y,m),(y,m)) or year
-    (((2026, 3), (2026, 11)), '북한 공무원·행정관료제도에 관한 법적 연구', '공군사관학교', 'A Legal Study on North Korea’s Civil Service and Administrative Bureaucracy', 'Republic of Korea Air Force Academy'),
+    (((2026, 3), (2026, 11)), '북한 공무원·행정관료제도에 관한 법적 연구', '공군사관학교', 'North Korea’s Civil Service and Administrative Bureaucracy', 'Republic of Korea Air Force Academy'),
     (((2025, 3), (2025, 11)), '사이버안보 업무에 관한 헌법학적 연구', '공군사관학교', 'A Constitutional Study on Cybersecurity Services', 'Republic of Korea Air Force Academy'),
-    (((2024, 3), (2025, 2)), '우리나라 공직선거법의 개선방안에 관한 헌법학적 연구', '서강대학교', 'A Constitutional Study on Improving Korea’s Public Official Election Act', 'Sogang University'),
+    (((2024, 3), (2025, 2)), '우리나라 공직선거법의 개선방안에 관한 헌법학적 연구', '서강대학교', 'Improving Korea’s Public Official Election Act', 'Sogang University'),
     ((2021, 8), '외국의 재선거와 보궐선거', '중앙선거관리위원회', 'Re-elections and By-elections in Foreign Countries', 'National Election Commission'),
 ]
 TALKS = [  # newest first: (y,m,d, ko role, en role, ko title, ko venue, en title, en venue)

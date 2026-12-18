@@ -326,7 +326,7 @@
     var t0 = Date.now();
     while (fitQueue.length && Date.now() - t0 < 8) fitOne(fitQueue.shift());
     if (fitQueue.length) setTimeout(fitPump, 0);
-    else { fitBusy = false; dots(view()); stack(); mark(view()); }
+    else { fitBusy = false; justify(view()); dots(view()); stack(); mark(view()); }
   }
   // (12.18, the owner) every subtitle is one line, and all of a page's subtitles are one size: the largest at which the
   // longest of them still fits its line (a step under the titles at most)
@@ -343,6 +343,23 @@
     subs.forEach(function (s) { s.style.whiteSpace = ''; });
     if (k < 1) v.style.setProperty('--subk', Math.max(k, 0.6).toFixed(4));
   }
+  // (12.18, the owner) titles are set flush at both sides, unless that would open wide gaps between the words of a line:
+  // such a title stays flush left
+  function justify(v) {
+    all('.ttl', v).forEach(function (t) {
+      var el = t.querySelector('.tm') || t;
+      el.classList.remove('rag');
+      if (!el.clientWidth) return;
+      el.style.textAlign = 'left';
+      var lines = measure(el), cs = getComputedStyle(el), fs = parseFloat(cs.fontSize);
+      var right = el.getBoundingClientRect().left + el.clientLeft + el.clientWidth - parseFloat(cs.paddingRight);
+      el.style.textAlign = '';
+      for (var i = 0; i < lines.length - 1; i++) {
+        var g = lines[i].n - 1;
+        if (g < 1 || (right - lines[i].r) / g > 0.3 * fs) { el.classList.add('rag'); return; }
+      }
+    });
+  }
   function fit(force) {
     if (!rng) return;
     var v = view(), lang = v === views.ko ? 'ko' : 'en', w = v.clientWidth;
@@ -353,6 +370,7 @@
     var els = all(FIT, v), vh = window.innerHeight, near = [], far = [];
     els.forEach(function (el) { var r = el.getBoundingClientRect(); (r.bottom > -200 && r.top < vh + 200 ? near : far).push(el); });
     near.forEach(fitOne);
+    justify(v);
     fitQueue = far;
     dots(v);
     if (!fitBusy && fitQueue.length) { fitBusy = true; setTimeout(fitPump, 0); }
