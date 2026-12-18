@@ -280,6 +280,7 @@
     }
     if (!poor(lines, left, w)) return;
     if (/[가-힣]\u00a0[가-힣]/.test(el.textContent)) return;   // (12.18, the owner) a title with words held on one line is left as it falls
+    if (el.classList.contains('tc')) return;   // (12.18, the owner) and this one, set by hand (style.css)
     var base = lines.length, fs = parseFloat(cs.fontSize), ls0 = parseFloat(cs.letterSpacing) || 0, ws0 = parseFloat(cs.wordSpacing) || 0, d, lt;
     // a hair tighter or looser, the least change first: the letters, then the spaces between words
     for (d = 0.002; d < 0.0121; d += 0.002) {

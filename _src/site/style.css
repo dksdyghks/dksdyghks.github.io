@@ -105,6 +105,8 @@ button { font: inherit; color: inherit; }
 .lang-btn { -webkit-appearance: none; appearance: none; border: 0; margin: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .8), rgba(255, 255, 255, .35)); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 99px; font: 500 14px/1 var(--f); color: var(--ink); box-shadow: inset 1px 1px 0 #fff, inset 0 0 0 .5px rgba(19, 18, 16, .2), 0 1px 2px rgba(19, 18, 16, .08); transition: background .2s, color .2s, transform .15s; }
 .lang-btn svg { flex: none; width: 15px; height: 15px; }
 .lang-btn:active { transform: scale(.95); }
+.log-btn { display: none; margin-right: 8px; text-decoration: none; }
+@media (max-width: 720px) { .nav:not(.sm) .log-btn { display: inline-flex; } }
 @media (hover: hover) {
   .links a:hover { background: rgba(19, 18, 16, .05); }
   .links a.on:hover { background: none; }
@@ -181,7 +183,8 @@ button { font: inherit; color: inherit; }
 .card { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--g); row-gap: 22px; --gap: clamp(18px, 2.2vw, 30px); margin-bottom: var(--gap); padding: clamp(24px, 3.4vw, 48px) clamp(18px, 3.4vw, 48px) clamp(30px, 3.8vw, 56px); color: var(--ink); }
 .stk .card { position: -webkit-sticky; position: sticky; top: 0; }
 /* (12.18, the owner) on a small computer screen, too, “in Korea’s Military” stays on the first line */
-@media (min-width: 721px) and (max-width: 1180px) { [lang=en] .pubs .ttl.tt { letter-spacing: -.025em; } }
+@media (min-width: 721px) and (max-width: 1180px) { [lang=en] .pubs .ttl.tt { letter-spacing: -.025em; } [lang=en] .pubs .ttl.tj { letter-spacing: -.024em !important; word-spacing: 0 !important; } }
+@media (min-width: 900px) and (max-width: 1180px) { [lang=en] .pubs .ttl.tcy > .tm { display: block; text-align: justify; text-align-last: justify; } }
 /* (12.18, the owner) a sheet under the next one dims a little (script.js sets how much) */
 .card > .shade { position: absolute; z-index: 9; inset: 0; border-radius: var(--r-l); background: #0E0D0B; opacity: 0; pointer-events: none; }
 .stk .card:not(:last-of-type) > .shade { bottom: calc(-1 * var(--gap) - 2 * var(--r-l)); }
@@ -268,6 +271,8 @@ button { font: inherit; color: inherit; }
 }
 @media (min-width: 1500px) {
   .rows > li { grid-template-columns: 250px minmax(0, 1fr); }
+  .rows.pubs > li { grid-template-columns: 226px minmax(0, 1fr); }
+  [lang=en] .pubs .ttl.tc { letter-spacing: -.022em !important; word-spacing: 0 !important; }
   .rows > li > .wh { flex-direction: row; flex-wrap: nowrap; align-items: center; column-gap: 10px; }
 }
 .rows > li > .aw { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
@@ -294,7 +299,8 @@ button { font: inherit; color: inherit; }
 .c-talks .mkr { background: var(--gold); }
 @media (hover: none) { .mkr { display: none; } }
 
-/* education and career: no date column; the years stand at the right, between the rows (no line under them: 12.18, the owner) */
+/* education and career: no date column; the years stand at the right on a dotted line, between the rows (the rule between
+   two rows stops short of the year: 12.18, the owner) */
 .edu, .car { position: relative; padding-bottom: 26px; }
 .edu > li, .car > li { position: relative; display: block; padding: 22px 0; border-top: 0; }
 .edu > li:first-child, .car > li:first-child { padding-top: 2px; }
@@ -303,6 +309,9 @@ button { font: inherit; color: inherit; }
 .tl-mark { position: absolute; z-index: 1; right: 0; top: 0; transform: translateY(-50%); padding-left: 10px; font: 500 12px/1.5 var(--fd); letter-spacing: .02em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--mute); }
 .tl-mark.tl-start { top: 10px; transform: none; background: none; }
 .tl-mark.tl-end { top: calc(100% + 8px); transform: none; background: none; }
+.edu > li::before, .car > li::before { content: ""; position: absolute; right: 13px; top: 13px; bottom: 13px; width: 2px; pointer-events: none; background: radial-gradient(circle, var(--mute) .7px, transparent 1px) 0 0 / 2px 5px repeat-y; opacity: .5; }
+.edu > li:first-child::before, .car > li:first-child::before { top: 33px; }
+.edu > li:last-child::before, .car > li:last-child::before { bottom: -5px; }
 .inst { display: flex; gap: 16px; align-items: flex-start; }
 /* each school's and post's mark: a small paper tile on the line that joins them; it opens the institution's site */
 .inst-logo { position: relative; z-index: 1; flex: none; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 11px; overflow: hidden; background: linear-gradient(180deg, #fff, #F3F0E9); box-shadow: inset 1px 1px 0 #fff, inset 0 -6px 10px -8px rgba(19, 18, 16, .14), var(--e1); transition: transform .25s var(--ease), box-shadow .25s; }
@@ -345,6 +354,11 @@ button { font: inherit; color: inherit; }
 .c-n { min-width: 0; }
 /* (12.18, the owner) each course's name and its language marks stand together in the middle of the pill */
 .c-lg { flex: none; display: flex; gap: 3px; }
+/* (12.18, the owner) on the Korean page a course with a language mark: its name in the middle, the mark at the right end
+   (an empty space as wide as the mark stands at the left; it gives way first where the pill is narrow) */
+[lang=ko] .course-list li:has(.c-lg) { padding: 0 8px; gap: 4px; }
+[lang=ko] .course-list li:has(.c-lg)::before { content: ""; flex: 0 1 22px; min-width: 0; }
+[lang=ko] .course-list li:has(.c-lg) > .c-n { margin: 0 auto; }
 .c-kr, .c-en { padding: 3px 4px 2px; border-radius: 4px; font: 600 9.5px/1 var(--fd); letter-spacing: .08em; color: #4A5272; box-shadow: inset 0 0 0 .75px rgba(61, 70, 112, .32); }
 .c-awards .ttl { font: 640 clamp(26px, 3vw, 42px)/1.08 var(--fd); letter-spacing: -.035em; }
 [lang=ko] .c-awards .ttl { font-weight: 760; font-size: clamp(24px, 2.7vw, 38px); line-height: 1.2; letter-spacing: -.04em; }

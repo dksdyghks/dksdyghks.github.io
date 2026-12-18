@@ -31,6 +31,10 @@ def en_ym(y, m, d=None): return f'{EN_MONTH[m-1]} {d}, {y}' if d else f'{EN_MONT
 
 # ---------------------------------------------------------------- data
 # phrases kept on one line in titles: terms and noun groups a line break would cut in two
+# (12.18, the owner) a few English titles set a hair tighter at one size of screen, so a named phrase stays on the line
+# above (style.css): on a full computer screen “National Election Commission’s”; on a smaller one “Judicial Inclination of
+# the Fifth Korean Constitutional”; and there the cybersecurity title's first line set flush at both sides
+TT_CLASS = {'National Election Commission': ' tc', 'Judicial Inclination': ' tj', 'Cybersecurity Services': ' tcy'}
 KEEP = ['Independence and Authority', 'Investigation in Comparative', 'Warrant Requirement and', 'in Korea’s Military', '전유화 금지 원칙과', '항공분야의 특수성과']   # (12.18, the owner) these stay on one line
 PERSON = {
     'ko': dict(name='안요환', role='공군사관학교 항공우주정책학과',
@@ -702,10 +706,12 @@ def view(lang):
 
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
     # the menu: a pill that floats over the page. 로그 (0128.kr/log/): a page of its own, last in both menus
+    # (12.18, the owner) and on a phone, at the top of the Korean page, a 로그 button beside English (the menu is hidden there)
+    LOG_BTN = f'<a class="lang-btn log-btn" href="/log/">{LOG_ICON}<span>로그</span></a>' if ko else ''
     LOG_TAB = f'<a class="nav-ext" href="/log/">로그{GLYPH_EXT}</a>' if ko else ''   # (12.18, the owner) not in the English menu; its footer has it
     w(f'<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#{sid("top")}" aria-label="0128">0128<i>.</i></a>'
       f'<nav class="links" aria-label="{L["contents"]}"><span class="ind" aria-hidden="true"></span>' +
-      ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + f'</nav><div class="nav-r">{switch}</div></div></header>')
+      ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + f'</nav><div class="nav-r">{LOG_BTN}{switch}</div></div></header>')
     w(profile(lang, sid))
     w(f'<main class="main" id="{sid("main")}">')
 
@@ -863,7 +869,7 @@ def view(lang):
             label = '이 논문의 고유 주소' if ko else 'Permalink to this publication'
             when = f'<a href="#{fragment}" title="{label}" aria-label="{when} · {label}">{when}</a>'
         items.append(f'<li class="pub"{ref}><span class="wh"><span class="when">{when}</span><span class="au au-m" aria-hidden="true">{part}</span></span><div>'   # (on a phone the owner's part beside the date)
-                     f'<h3 class="ttl{" tt" if "Insult" in title else ""}">{title}</h3>'   # (12.18, the owner) this one is always set justified; that one a hair tighter on a phone, so “in Korea’s Military” stays on line 1
+                     f'<h3 class="ttl{" tt" if "Insult" in title else ""}{TT_CLASS.get(next((k for k in TT_CLASS if k in title), ""), "")}">{title}</h3>'   # (12.18, the owner) this one is always set justified; that one a hair tighter on a phone, so “in Korea’s Military” stays on line 1
                      f'<p class="by">{by}</p>'
                      '</div></li>')
     card('papers', f'<ol class="rows pubs">{"".join(items)}</ol>', len(items))
@@ -1154,6 +1160,8 @@ def keep_compounds(html):
     ordinal = re.compile(r'\b(\d+(?:st|nd|rd|th)) (?=[A-Z])')  # "149th Monthly Meeting": an ordinal stays with what it counts
     pair = re.compile(r'\b(Air|Constitutional|National|Supreme|North) (Force|Court|Assembly|Korea)\b')  # a name's two halves stay together
     out = re.sub(r'>([^<>]+)<', lambda m: '>' + pair.sub('\\1\u00a0\\2', ordinal.sub('\\1\u00a0', month.sub('\\1\u00a0', word.sub(lambda w: f'<span class="nh">{w.group(0)}</span>', m.group(1))))) + '<', html)
+    # (12.18, the owner) this one title may break between the two: “…the Fifth Korean Constitutional | Court Regarding…”
+    out = out.replace('Fifth Korean Constitutional\u00a0Court', 'Fifth Korean Constitutional Court')
     # (Korean) a statute in 「 」 keeps the particle that follows it: never "「중대재해처벌법」 | 을 중심으로"
     out = re.sub(r'>([^<>]+)<', lambda m: '>' + re.sub(r'「[^」]{1,24}」[가-힣]+', lambda w: f'<span class="nw">{w.group(0)}</span>', m.group(1)) + '<', out)
     # (a title fills each line before the next, a proper name in it included: 12.17, the owner. In the lines under a title
