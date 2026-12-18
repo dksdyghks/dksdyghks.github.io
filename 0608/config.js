@@ -1,6 +1,7 @@
-/* 연구실 608호 (0128.kr/0608/): 연구실 1502호's app with its own data and PIN, on the same 책장 server (its room, /r/0608/).
-   Made by make_rooms.py from shelf/; firstPin: the first visitor sets the PIN. */
-window.SHELF_CONFIG = { api: "https://bookshelf.yhahn0128.workers.dev/r/0608", room: "0608", name: "연구실 608호", firstPin: true };
+/* 연구실 608호's settings, written by _src/sync-research.py from _src/rooms.json (change them there, not here).
+   api: where its 책장 server lives (a Cloudflare Worker); room: its number; name: its name when not '연구실 <room>호';
+   firstPin: its first visitor sets the PIN; kci: 1502호's own KCI view (its topics and filters). */
+window.SHELF_CONFIG = {"api": "https://bookshelf.yhahn0128.workers.dev/r/0608", "room": "0608", "name": "연구실 608호", "firstPin": true};
 
 /* This page's own storage: the site is one origin, so this 연구실 keeps every key and database under 'r0608:' and
    sees no other's (연구실 1502호's sign-in, papers, settings stay its own, and so do these). */

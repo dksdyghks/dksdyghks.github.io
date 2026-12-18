@@ -1,4 +1,6 @@
-"""Check the shared notebook, offline shell and room-only features. --write updates only those outputs."""
+"""Make each room's published app from the shared sources (_src/site/shelf) and its settings (_src/rooms.json): app.js whole
+(608호: the 1502-only blocks taken out, the shared indexes read from 1502/), config.js, and the shared modules with their
+addresses. Without --write it only checks that the published files are what it would write (rc 1 when not)."""
 import argparse
 import hashlib
 import json
@@ -9,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / '_src/site/shelf'
 sys.path.insert(0, str(SOURCE.parent))
-from make_rooms import room_app, room_worker, ROOMS, stamp_imports, shared_reads
+from make_rooms import room_app, room_worker, ROOMS, MAIN, ROOM_LIST, room_config, stamp_imports, shared_reads
 
 
 # labnext (그때 조문 · 인용 관계 지도 · 내 원고 창 · 참고문헌 내보내기 · 시작하기): whole modules, each published under
@@ -19,35 +21,22 @@ LABNEXT = ('labnext.js','lawtime.js','citemap.js','refs.js','refexport.js','docm
 HOOK = 'LABNEXT-HOOK'
 
 
-def carry_hooks(app, source):
-    """The few marked lines app.js carries outside the copied ranges: each replaces the room's line with the same mark
-    (LABNEXT-HOOK n/m), or else is put after the line it follows in the source."""
-    lines = source.split('\n')
-    for i, line in enumerate(lines):
-        if HOOK not in line or line in app:
-            continue
-        tag = re.search(HOOK+r' \d+/\d+', line)
-        if tag:
-            had = [old for old in app.split('\n') if tag[0] in old]
-            if len(had) > 1:
-                raise ValueError('Two labnext hooks marked '+tag[0])
-            if had:
-                app = app.replace(had[0]+'\n', line+'\n')
-                continue
-        before = lines[i-1]
-        if app.count(before+'\n') != 1:
-            raise ValueError('No single place for a labnext hook: '+line.strip()[:60])
-        app = app.replace(before+'\n', before+'\n'+line+'\n')
-    return app
-
-
 def digest(text):
     return hashlib.sha256(text.encode()).hexdigest()[:10]
 
 
-def section(text):
-    start = text.index('// Source capture is lazy.')
-    return text[start:text.index('function renderTabsBtn()', start)]
+# the modules app.js imports under the app's own release (the rest: under the shared one)
+ENTRY_STAMPED = ('reader.js', 'pfind.js', 'kciq.js', 'store.js', 'kci-view.js')
+
+
+def room_entry(room, source, old, shared):
+    """the room's app.js, all of it, from the source: its imports stamped as the published one's are"""
+    if room != MAIN:
+        source = room_app(shared_reads('app.js', source)[0])
+    js = stamp_imports(source, shared)
+    for name in ENTRY_STAMPED:
+        js = js.replace('./'+name+'?v='+shared, './'+name+'?v='+old)
+    return js
 
 
 def outputs(room):
@@ -56,39 +45,17 @@ def outputs(room):
     old = re.search(r'data-v="([a-f0-9]{10})"', html)[1]
     shared = re.search(r'data-shared-v="([a-f0-9]{10})"', html)[1]
     source = (SOURCE / 'app.js').read_text()
-    app = (folder / 'app.js').read_text()
-    if room == '0608':
-        source = room_app(source)
-        if room_app(app) != app:
-            raise ValueError('Unexpected 1502 controls in 0608')
-    # Preserve room-specific catalogues outside the notebook.
-    app = app.replace(section(app), stamp_imports(section(source), shared))
-    # Shared search code, excluding the room-specific catalogue paths.
-    for start, end in [('function renderShell()', 'function closeRail()'),
-                       ('function render() {', '/* ---------- 연구 메모: read only'),
-                       ('let toastT = null;', 'function hideToast()'),
-                       ('let notebookBus=', 'const memoUi='),
-                       ('const markTimers =', 'async function syncMarksAll('),
-                       ('async function restoreMarksTo(', '/* ---------- all marks in one file'),
-                       ('function paperId(', 'let ppSeq'),
-                       ('function favKeys(', 'const favKey ='),
-                       ('function favMains(', 'const favOf ='),
-                       ('function sourceButton(', 'function societyButton('),
-                       ('function matchingFile(', 'function shelfTitles('),
-                       ('async function pageHits(', '/* ---------- 헌재 결정')]:
-        a, b = app.index(start), source.index(start)
-        app = app[:a] + source[b:source.index(end,b)] + app[app.index(end,a):]
-    app = carry_hooks(app, source).replace("import('./labnext.js')", "import('./labnext.js?v="+shared+"')")
+    app = room_entry(room, source, old, shared)
     if app.count(HOOK) != source.count(HOOK):
         raise ValueError('labnext hooks differ in '+room)
     files = {name:(SOURCE / name).read_text() for name in ('app.css','store.js','sw.js','labnext.css')}
     for name in LABNEXT + ('papers.js',):
         js = (SOURCE / name).read_text()
-        files[name] = stamp_imports(shared_reads(name,js)[0] if room == '0608' else js, shared)
+        files[name] = stamp_imports(shared_reads(name,js)[0] if room != MAIN else js, shared)
     for name in ('evidence.js','evidence-backup.js'):
         files[name] = stamp_imports((SOURCE / name).read_text(), shared)
-    if room == '0608':
-        files['sw.js'] = room_worker(files['sw.js'], ROOMS[0], shared)
+    if room != MAIN:
+        files['sw.js'] = room_worker(files['sw.js'], next(r for r in ROOMS if r['dir'] == room), shared)
     else:
         files['kci-view.js'] = stamp_imports((SOURCE / 'kci-view.js').read_text(), old)
     files['app.js'] = app
@@ -102,7 +69,7 @@ def outputs(room):
     files['reader.js'] = stamp_imports((SOURCE / 'reader.js').read_text(), shared)
     for name in ('laws.js','cases.js'):
         js = (SOURCE / name).read_text()
-        if room == '0608':
+        if room != MAIN:
             js = shared_reads(name,js)[0]
         files[name] = stamp_imports(js,shared)
         html = re.sub(r'href="'+re.escape(name)+r'\?v=[a-f0-9]{10}"', 'href="'+name+'?v='+digest(files[name])+'"', html)
@@ -133,18 +100,23 @@ def outputs(room):
     html = html.replace(raw,mapping)
     html = re.sub(r'href="store.js\?v=[a-f0-9]{10}"', 'href="store.js?v='+digest(files['store.js'])+'"', html)
     html = re.sub(r'href="pfind.js\?v=[a-f0-9]{10}"', 'href="pfind.js?v='+digest(files['pfind.js'])+'"', html)
+    # config.js: from _src/rooms.json, under an address of its own content (a changed setting is fetched afresh)
+    files['config.js'] = room_config(next(r for r in ROOM_LIST['rooms'] if r['dir'] == room))
+    html = re.sub(r'src="config\.js\?v=[a-f0-9]{10}"', 'src="config.js?v='+digest(files['config.js'])+'"', html)
     files['index.html'] = re.sub(r'&modules=[a-f0-9]{10}', '&modules='+digest(version+mapping), html)
     for name, content in files.items():
         if 'manuscript' in content.lower():
             raise ValueError(f'Obsolete feature in {room}/{name}')
         yield folder/name, content
+    if room == MAIN:
+        yield SOURCE/'config.js', files['config.js']   # (the source's own copy: the main room's)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--write', action='store_true')
     args = parser.parse_args()
-    changes = [(p,text) for room in ('1502','0608') for p,text in outputs(room) if not p.exists() or p.read_text()!=text]
+    changes = [(p,text) for room in [r['dir'] for r in ROOM_LIST['rooms']] for p,text in outputs(room) if not p.exists() or p.read_text()!=text]
     for path,text in changes:
         print(path.relative_to(ROOT))
         if args.write:

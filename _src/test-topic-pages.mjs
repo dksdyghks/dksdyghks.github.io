@@ -17,7 +17,7 @@ async function open(dir, months, options={}) {
   const sec={isConnected:true,querySelectorAll:()=>[month,field],querySelector:()=>null};
   const settings={match:matcher(options.prefs),attach(_,fn){this.apply=fn}};
   const env={
-    ROOM:options.room||'1502', KH:{map:{}}, kciHiddenReady:async()=>{}, kciHidden:id=>hidden.has(id),
+    ROOM:options.room||'1502', LOCAL_KCI:(options.room||'1502')==='1502', KH:{map:{}}, kciHiddenReady:async()=>{}, kciHidden:id=>hidden.has(id),
     kciIndex:async()=>options.fallback ? null : {months:Object.fromEntries(Object.entries(months).map(([k,v])=>[k,v.length]))},
     kciExtraReady:async()=>{}, kciMonth:async k=>{requested.push(k);return options.failed===k?[]:months[k]},
     kciNew:async()=>options.fallback, navigator:{onLine:!!options.fallback},

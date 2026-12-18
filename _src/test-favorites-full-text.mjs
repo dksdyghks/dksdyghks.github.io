@@ -12,7 +12,7 @@ function setup(dir,room='1502') {
   const FAV_SHOW=5, FV={all:false,map:{}}, files=[];
   const sec={contains:()=>false,closest:()=>null,querySelectorAll:()=>[],_h:'',hidden:false};
   const document={querySelector:()=>sec,querySelectorAll:()=>[]};
-  const ctx={ROOM:room,FV,FAV_SHOW,document,esc:s=>s,safeHref:s=>s,favBtn:()=>'',liveFiles:()=>files,
+  const ctx={ROOM:room,LOCAL_KCI:room==='1502',FV,FAV_SHOW,document,esc:s=>s,safeHref:s=>s,favBtn:()=>'',liveFiles:()=>files,
     kci:{artiIdOf:x=>x?.match(/ART\d{9}/)?.[0]},papers:{norm:s=>s,mainTitle:s=>s},stem:s=>s.split('.')[0],hasAuthor:()=>false,
     fetch:()=>assert.fail('no network request for bookmarks')};
   const tools=Function(...Object.keys(ctx),code.replaceAll('import.meta.url',"'https://example.invalid/'")+

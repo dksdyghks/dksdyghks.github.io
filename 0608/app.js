@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=dc59c9b759';
 import * as api from './api.js?v=dc59c9b759';
-import * as store from './store.js?v=ee4fe2fc21';
+import * as store from './store.js?v=9cc35a43c9';
 import * as pdfkit from './pdfkit.js?v=dc59c9b759';
 import * as A from './analyze.js?v=dc59c9b759';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=ee4fe2fc21';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=9cc35a43c9';
 import * as naming from './naming.js?v=dc59c9b759';
 import * as cases from './cases.js?v=dc59c9b759';
 import * as laws from './laws.js?v=dc59c9b759';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=ee4fe2fc21';
-import * as pfind from './pfind.js?v=ee4fe2fc21';
+import * as kciq from './kciq.js?v=9cc35a43c9';
+import * as pfind from './pfind.js?v=9cc35a43c9';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
 import * as write from './write.js?v=dc59c9b759';
@@ -94,6 +94,9 @@ const ROOM = String((globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.room) ||
 const CONFIG_NAME = String((globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.name) || '').slice(0, 30);
 const APP_NAME = CONFIG_NAME || (ROOM ? `연구실 ${ROOM}호` : '연구실');
 const FIRST_PIN = !!(globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.firstPin);
+// (kci: this room has 1502호's own KCI view — its topics, the full-text filter of 즐겨찾기, papers set aside still found by a
+// search)
+const LOCAL_KCI = !!(globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.kci);
 // 다듬기 is put away (the owner's word, 2026. 12. 8.): its tab, its #write link and the reader's '다듬기' button are gone; its code
 // and the history kept on the server stay, so WRITE_ON brings it all back
 const WRITE_ON = false;
@@ -2423,7 +2426,7 @@ const ppKindsHtml = (kind) => papers.KINDS.map(([k, t]) => `<button type="button
 const ppHidden = (r) => !!(r.kci && kciHidden(r.kci));   // 관심 없음 (KCI papers set aside), on every device
 // An explicit search in 1502 includes papers set aside on the home feed.
 // A submitted reader search follows the same rule as the paper search box.
-const ppSearchHidden = ROOM === '1502' ? () => false : ppHidden;
+const ppSearchHidden = LOCAL_KCI ? () => false : ppHidden;
 // an order, a kind or a journal chosen above the list: shown at once, the answer follows — the same while the first answer
 // is still awaited (the frame drawn then has these buttons too)
 function ppPick(t, cIn) {
@@ -3221,7 +3224,7 @@ function favRow({ k, x }, shelf) {
   const art = !x.kind || x.kind === 'ARTICLE';
   const where = art ? [x.journal || '', kciIssue(x)].filter(Boolean).join(' ') : [x.kindName || '', x.publisher || ''].filter(Boolean).join(' · ');
   const meta = [kciWho(x), where, kciWhen(x)].filter(Boolean).map(esc).join(' · ');
-  return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${esc(x.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}</b><span>${meta}</span></button>${art && (x.kci || (ROOM === '1502' && mine)) ? paperShortcut(x,mine) : ""}${favBtn(k, true)}</div>`;
+  return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${esc(x.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}</b><span>${meta}</span></button>${art && (x.kci || (LOCAL_KCI && mine)) ? paperShortcut(x,mine) : ""}${favBtn(k, true)}</div>`;
 }
 // Classify each saved article by its actual route before taking the first
 // page. A journal search, a landing page or a KCI preview has no file.
@@ -3236,7 +3239,7 @@ function favReadable(x, shelf) {
 }
 function favsHtml(list = favList(), sec = {}) {
   if (!list.length) return '';
-  const shelf = shelfTitles(), filter = ROOM === '1502', only = filter && sec._fullText;
+  const shelf = shelfTitles(), filter = LOCAL_KCI, only = filter && sec._fullText;
   const rows = only ? list.filter(e => favReadable(e.x, shelf)) : list;
   const expanded = only ? sec._fullAll : FV.all;
   const show = expanded ? rows : rows.slice(0, FAV_SHOW);
@@ -3270,7 +3273,7 @@ function favSec(sec) {
   sec.hidden = !sec._h;
   sec.onclick = async (e) => {
     const t = e.target;
-    if (ROOM === '1502' && t.closest('.ki-check')) {
+    if (LOCAL_KCI && t.closest('.ki-check')) {
       sec._fullText = !sec._fullText;
       favHomePaint();
       return;
@@ -3429,7 +3432,7 @@ async function kciNewSec(sec, live) {
   const fallback = months.length || !navigator.onLine ? [] : await kciNew();
   if (!alive()) return;
   let {preferred,filter,want,span=1} = kciExtras.view;
-  const noTopics = ROOM === '1502' && !focus;
+  const noTopics = LOCAL_KCI && !focus;
   if (noTopics) preferred = false;
   if (!choices.includes(filter)) filter = '';
   let generation = 0, waiting = false;
@@ -6810,7 +6813,7 @@ function relatedSheet(text, again = false, passage = null) {
     v.start(); feed.hear.add(paint); paint();
     // A search started in the reader can precede the first visit to Papers.
     // Include the same local KCI additions without delaying the first result.
-    if (ROOM === '1502') kciExtraReady().then(() => {
+    if (LOCAL_KCI) kciExtraReady().then(() => {
       if (!active || !box.isConnected || rd !== S.reader || q !== clean(inp.value)) return;
       const count = feed.pool.recs.length;
       kciAddSaved(feed,q);

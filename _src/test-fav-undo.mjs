@@ -21,7 +21,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       get innerHTML(){return this.html}
     };
     const ctx={
-      ROOM:dir==='../0608'?'0608':'1502',window:{addEventListener(){}},
+      ROOM:dir==='../0608'?'0608':'1502',LOCAL_KCI:dir!=='../0608',window:{addEventListener(){}},
       document:{querySelector:()=>sec,querySelectorAll:()=>[]},
       matchMedia:()=>({matches:reduced}),publicLinks:{},I:{bookmark:'★'},
       papers:{mainTitle:s=>s,norm:s=>s},store:{updateFavorites:async()=>{}},

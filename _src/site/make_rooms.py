@@ -20,8 +20,10 @@ from pathlib import Path
 
 SRC = Path('/home/user/yohan-ahn/shelf')
 SITE = Path('/home/user/dksdyghks.github.io')
-MAIN = '1502'   # the folder the shared indexes are read from
-ROOMS = [dict(room='0608', name='연구실 608호', dir='0608')]
+# each room's own settings (its server, number, name, first PIN, storage prefix, local KCI view): _src/rooms.json, one place
+ROOM_LIST = json.loads((Path(__file__).resolve().parents[1] / 'rooms.json').read_text())
+MAIN = ROOM_LIST['main']   # the folder the shared indexes are read from
+ROOMS = [r for r in ROOM_LIST['rooms'] if r['room'] != MAIN]
 SHARED_DIRS = ('prec', 'precq', 'kci', 'kciq', 'lawhist')
 SHARED_FILES = ('lawidx.json', 'rulesidx.json')
 SUFFIXES = ('.js', '.css', '.html', '.svg', '.png', '.json', '.webmanifest', '.hwpx', '.txt')   # (as build.py)
@@ -54,15 +56,27 @@ def shared_reads(name, js):
     return js, n
 
 
-def storage_shim(room):
+def room_config(r):
+    """a room's config.js, from its entry in _src/rooms.json (and, with a storage prefix, the shim that keeps its storage apart)"""
+    keys = ('api', 'room', 'name', 'firstPin', 'kci')
+    cfg = {k: r[k] for k in keys if r.get(k) not in (None, False, '')}
+    name = r.get('name') or f"연구실 {r['room']}호"
+    return (f"/* {name}'s settings, written by _src/sync-research.py from _src/rooms.json (change them there, not here).\n"
+            "   api: where its 책장 server lives (a Cloudflare Worker); room: its number; name: its name when not '연구실 <room>호';\n"
+            "   firstPin: its first visitor sets the PIN; kci: 1502호's own KCI view (its topics and filters). */\n"
+            f"window.SHELF_CONFIG = {json.dumps(cfg, ensure_ascii=False, separators=(', ', ': '))};\n"
+            + (storage_shim(r['storage']) if r.get('storage') else ''))
+
+
+def storage_shim(prefix):
     # (plain ES5 but for Proxy, run before the page's own scripts: Storage's methods and length; window.localStorage and
     # sessionStorage seen through a Proxy, so Object.keys, for-in and storage.name list and touch only this room's keys;
     # IDBFactory.open/deleteDatabase/databases)
     return """
-/* This page's own storage: the site is one origin, so this 연구실 keeps every key and database under 'r%(room)s:' and
+/* This page's own storage: the site is one origin, so this 연구실 keeps every key and database under '%(prefix)s' and
    sees no other's (연구실 1502호's sign-in, papers, settings stay its own, and so do these). */
 (function () {
-  var P = 'r%(room)s:';
+  var P = '%(prefix)s';
   try {
     var S = Storage.prototype, get = S.getItem, set = S.setItem, rem = S.removeItem, key = S.key;
     var len = Object.getOwnPropertyDescriptor(S, 'length').get;
@@ -114,7 +128,7 @@ def storage_shim(room):
     }
   } catch (e) { /* no IndexedDB here */ }
 })();
-""" % dict(room=room)
+""" % dict(prefix=prefix)
 
 
 def room_app(js):
@@ -155,11 +169,6 @@ def make_room(r):
     me = Path(__file__).resolve()
     ver = hashlib.sha256(b''.join(p.read_bytes() for p in files + [f for f in shared if f.exists()] + [me])
                          + room.encode()).hexdigest()[:10]
-    cfg = SRC / 'config.js'
-    api = re.search(r"api:\s*'([^']+)'", cfg.read_text())
-    if not api:
-        raise SystemExit('make_rooms: shelf/config.js names no api')
-    api = api.group(1).rstrip('/') + '/r/' + room
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -167,11 +176,7 @@ def make_room(r):
     for p in files:
         dst = out / p.name
         if p.name == 'config.js':
-            dst.write_text(
-                f"/* {name} (0128.kr/{r['dir']}/): 연구실 {MAIN}호's app with its own data and PIN, on the same 책장 server (its room, /r/{room}/).\n"
-                f"   Made by make_rooms.py from shelf/; firstPin: the first visitor sets the PIN. */\n"
-                f"window.SHELF_CONFIG = {{ api: {json.dumps(api)}, room: {json.dumps(room)}, name: {json.dumps(name, ensure_ascii=False)}, firstPin: true }};\n"
-                + storage_shim(room))
+            dst.write_text(room_config(r))
         elif p.name == 'index.html':
             t = p.read_text().replace('__V__', ver)
             t = re.sub(r'<!-- LOCAL-KCI -->.*?<!-- END-LOCAL-KCI -->\n?', '', t, flags=re.S)

@@ -47,7 +47,7 @@ for(const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502',
   const local={id:row.kci,t:row.t,a:row.a,j:row.journal,y:row.y};
   const reader={},feed={pool:{recs:[row],byId:new Set(['k:'+row.kci]),add(r){this.recs.push(r);this.byId.add('k:'+r.kci)}},hear:new Set()},form={},list={children:[],insertBefore(b){this.children.push(b)}};
   let reads=0;
-  const env={ROOM:room,kciHidden:id=>hidden.has(id),inp:{value:q,blur(){}},clean:s=>s,disconnect:()=>{},
+  const env={ROOM:room,LOCAL_KCI:room==='1502',kciHidden:id=>hidden.has(id),inp:{value:q,blur(){}},clean:s=>s,disconnect:()=>{},
    pfind:{partOf:{idx:x=>({...x,kci:x.id})},feed:()=>feed,view:()=>({srcs:[{state:'ok'}],keep:()=>true,lv:()=>0,cmp:()=>0,start(){}})},
    kciExtraReady:async()=>{reads++},kciExtras:{extra:new Map([['2026-11',[local]]])},
    kciq:{words:q=>[q],bare:x=>x},papers:{norm:s=>s},

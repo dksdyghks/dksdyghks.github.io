@@ -16,7 +16,7 @@ for (const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502'
     const filter=part(src,'const ppHidden =','function ppPick');
     const results=part(src,'async function paperResults','const kciJournalUrl =');
     const used=results.match(/v\.avail\((\w+)\)/)[1];
-    const fn=Function('ROOM','kciHidden',filter+';return {exclude:'+used+',related:ppHidden}')(room,id=>hidden.has(id));
+    const fn=Function('ROOM','LOCAL_KCI','kciHidden',filter+';return {exclude:'+used+',related:ppHidden}')(room,room==='1502',id=>hidden.has(id));
     const {exclude,related}=fn;
     // All counts, journal facets, redisplay and pagination use the same rule.
     for(const m of results.matchAll(/\b(ppHidden|ppSearchHidden)\b/g)) assert.equal(m[1],used);
