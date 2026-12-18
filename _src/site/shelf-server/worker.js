@@ -4015,8 +4015,8 @@ async function logRoute(req, env, ctx, p, m) {
     if (m === 'DELETE') { const t = logTokenOf(req); if (t) await env.BUCKET.delete('log/sessions/' + (await sha256hex(t))); return json({ ok: true }); }   // (its key is known from the token: nothing to read first)
     return err('method', 405);
   }
-  if (p[2] === 'note' && p.length === 3) return m === 'POST' ? await logNoteSend(req, env) : err('method', 405);   // 쪽지: anyone sends
-  if (p[2] === 'unread' && p.length === 3) return m === 'GET' || m === 'HEAD' ? await logUnread(env, ctx) : err('method', 405);   // whether a note waits unread: anyone asks
+  if (p[2] === 'note' && p.length === 3) return err('gone', 410);   // (12.18, the owner: 쪽지 is closed; a reader who would write sends a mail)
+  if (p[2] === 'unread' && p.length === 3) return err('gone', 410);   // (closed with 쪽지; the notes already kept stay the owner's, in 쪽지함's routes)
   const tok = logTokenOf(req);
   // reading: anyone
   if (m === 'GET' || m === 'HEAD') {
