@@ -35,7 +35,7 @@ def en_ym(y, m, d=None): return f'{EN_MONTH[m-1]} {d}, {y}' if d else f'{EN_MONT
 # above (style.css): on a full computer screen “National Election Commission’s”; on a smaller one “Judicial Inclination of
 # the Fifth Korean Constitutional”; and there the cybersecurity title's first line set flush at both sides
 TT_CLASS = {'National Election Commission': ' tc', 'Judicial Inclination': ' tj', 'Cybersecurity Services': ' tcy'}
-KEEP = ['Independence and Authority', 'Investigation in Comparative', 'Warrant Requirement and', 'in Korea’s Military', '전유화 금지 원칙과', '항공분야의 특수성과']   # (12.18, the owner) these stay on one line
+KEEP = ['Independence and Authority', 'Investigation in Comparative', 'Warrant Requirement and', 'in Korea’s Military', 'Constitutional Defects in Korea’s Election', '전유화 금지 원칙과', '항공분야의 특수성과']   # (12.18, the owner) these stay on one line
 PERSON = {
     'ko': dict(name='안요환', role='공군사관학교 항공우주정책학과',
                fields=['입법정책', '정치관계법', '행정법', '헌법']),
