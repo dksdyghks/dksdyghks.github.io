@@ -1579,3 +1579,85 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
 .chip:not(.on), .share, .xbtn{ box-shadow: inset 0 1.5px 0 #fff, 0 0 0 .5px rgba(60, 44, 20, .12), 1px 2px 3px rgba(60, 44, 20, .08), 3px 8px 14px -6px var(--amb-warm); }
 /* the desk at the foot: warm, with the same band of light */
 .foot-in{ background: linear-gradient(180deg, rgba(255, 255, 255, .45) 0%, rgba(255, 255, 255, 0) 40%), linear-gradient(160deg, #EFE9DC 0%, #E6DECC 60%, #DDD3BE 100%); box-shadow: inset 0 1.5px 0 #fff, inset 0 -1.5px 0 rgba(96, 66, 30, .1), 0 0 0 .5px rgba(60, 44, 20, .1), 6px 20px 36px -20px var(--amb-warm); }
+
+/* ══ liquid glass, on the floating chrome only (the bar, the category pills, the owner's buttons, the sheets, the toast); never on the post's text or the cards.
+   One light from the upper left: a lit rim there and a fainter one at the lower right, a specular line along the top edge, a soft shade inside the bottom edge,
+   layered shadows under it. Blur only where the glass lies over moving content (the bar, the sheets, the editor's tool row, the toast): one or two layers at a time ══ */
+:root{
+  --gl-fill: rgba(252, 251, 248, .5);
+  --gl-sheen: linear-gradient(180deg, rgba(255, 255, 255, .36) 0%, rgba(255, 255, 255, .1) 42%, rgba(255, 255, 255, 0) 58%, rgba(255, 255, 255, .16) 100%);
+  --gl-lens: radial-gradient(120% 160% at 0% 0%, rgba(255, 255, 255, .42) 0%, rgba(255, 255, 255, 0) 42%);
+  --gl-spec: linear-gradient(90deg, rgba(255, 255, 255, 0) 4%, rgba(255, 255, 255, .95) 26%, rgba(255, 255, 255, .7) 62%, rgba(255, 255, 255, 0) 94%) top / 100% 1px no-repeat;
+  --gl-blur: blur(20px) saturate(200%) brightness(1.08);
+  --gl-edge: inset 1.5px 1.5px 0 -.5px #fff, inset -1px -1px 0 rgba(255, 255, 255, .6), inset 0 0 12px 1px rgba(255, 255, 255, .4), inset 0 -10px 16px -12px rgba(60, 40, 20, .24), 0 0 0 .5px rgba(20, 22, 28, .18);
+  --gl-float: 0 1px 2px rgba(20, 22, 28, .08), 0 8px 18px -8px rgba(40, 30, 20, .2), 0 26px 48px -26px rgba(40, 30, 20, .38);
+  --gl-float-s: 0 1px 1px rgba(20, 22, 28, .06), 0 4px 10px -4px rgba(40, 30, 20, .2), 0 12px 22px -14px rgba(40, 30, 20, .3);
+  /* the dark glass of the one key that acts (글쓰기, 확인, 올리기, the pressed category, the toast) */
+  --gk-fill: rgba(24, 26, 36, .86);
+  --gk-sheen: linear-gradient(180deg, rgba(255, 255, 255, .22) 0%, rgba(255, 255, 255, .07) 46%, rgba(255, 255, 255, 0) 54%, rgba(255, 255, 255, .05) 100%);
+  --gk-spec: linear-gradient(90deg, rgba(255, 255, 255, 0) 8%, rgba(255, 255, 255, .55) 32%, rgba(255, 255, 255, .3) 64%, rgba(255, 255, 255, 0) 92%) top / 100% 1px no-repeat;
+  --gk-edge: inset 1.5px 1.5px 0 -.5px rgba(255, 255, 255, .4), inset -1px -1px 0 rgba(255, 255, 255, .12), inset 0 -8px 12px -8px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(8, 10, 20, .55);
+}
+/* the bar: a floating capsule of glass, 6px under the top, 8px in from the sides (the bar's box keeps its height, so nothing below moves) */
+.top, .top.post, .top.moved{ background: none; border-bottom: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 0; }
+.top::before{ content: ""; position: absolute; z-index: -1; top: calc(6px + env(safe-area-inset-top, 0px)); bottom: 0; left: 8px; right: 8px; max-width: calc(var(--max) + 2 * var(--g) - 16px); margin: 0 auto; pointer-events: none;
+  border-radius: 26px; background: var(--gl-spec), var(--gl-lens), var(--gl-sheen), rgba(250, 249, 245, .5); -webkit-backdrop-filter: var(--gl-blur); backdrop-filter: var(--gl-blur);
+  box-shadow: var(--gl-edge), var(--gl-float); transition: box-shadow .3s var(--ease-q); }
+.top:not(.moved):not(.post)::before{ box-shadow: var(--gl-edge), var(--gl-float-s); }
+.top-in{ padding: 0 calc(var(--gr) - 8px) 0 calc(var(--gl) - 8px); }
+.find{ padding: 0 calc(var(--gr) - 8px) 10px calc(var(--gl) - 8px); }
+.top .back span, .top-title{ color: var(--ink); }
+.progress{ left: max(26px, calc(50% - (var(--max) + 2 * var(--g)) / 2 + 26px)); right: max(26px, calc(50% - (var(--max) + 2 * var(--g)) / 2 + 26px)); bottom: 0; height: 2.5px; border-radius: 2px; overflow: hidden; }
+.ibtn[aria-expanded="true"]{ background: rgba(255, 255, 255, .6); box-shadow: inset 1px 1px 0 #fff, 0 0 0 .5px rgba(20, 22, 28, .12); }
+@media (hover: hover) { .ibtn:hover{ background: rgba(255, 255, 255, .55); } }
+.find-f{ background: var(--gl-sheen), rgba(255, 255, 255, .62); box-shadow: inset 1px 1.5px 2px rgba(60, 40, 20, .12), inset -1px -1px 0 rgba(255, 255, 255, .8), 0 0 0 .5px rgba(20, 22, 28, .12); }
+.find-f:focus-within{ background: rgba(255, 255, 255, .86); box-shadow: inset 1px 1.5px 2px rgba(60, 40, 20, .1), 0 0 0 2.5px var(--accent); }
+
+/* the dark keys: 글쓰기 in the bar, the pressed category, the sheets' 확인 / 올리기 */
+.bar-new, .tab[aria-pressed="true"], .chip.on, .sheet .btn.primary:not([disabled]), .toast{
+  background: var(--gk-spec), var(--gk-sheen), var(--gk-fill); box-shadow: var(--gk-edge), 0 1px 2px rgba(10, 12, 24, .3), 0 8px 16px -8px rgba(20, 24, 60, .5), 0 18px 30px -18px rgba(20, 24, 60, .5); }
+.bar-new:active, .sheet .btn.primary:not([disabled]):active{ box-shadow: inset 0 2px 6px rgba(0, 0, 0, .55), inset 0 -1px 0 rgba(255, 255, 255, .1), 0 0 0 .5px rgba(8, 10, 20, .55); }
+@media (hover: hover) { .bar-new:hover, .sheet .btn.primary:not([disabled]):hover{ background: var(--gk-spec), var(--gk-sheen), rgba(10, 12, 18, .92); } }
+
+/* the category pills, 월별, the 휴지통 link and the sheets' plain keys: clear glass beads (no blur: they sit on the plain page) */
+.tab[aria-pressed="false"], .chip:not(.on), .tail-own .binlink, .sheet .btn:not(.primary), .xbtn, .tools .btn:not(.on):not([aria-pressed="true"]){
+  background: var(--gl-spec), var(--gl-lens), var(--gl-sheen), rgba(255, 255, 255, .5); color: var(--ink);
+  box-shadow: var(--gl-edge), 0 1px 2px rgba(20, 22, 28, .07), 0 6px 14px -6px rgba(40, 30, 20, .22), 0 14px 26px -16px rgba(40, 30, 20, .3); }
+.tab[aria-pressed="false"] .n, .chip:not(.on) svg.dn{ color: #4A4E58; }
+@media (hover: hover) { .tab[aria-pressed="false"]:hover, .chip:not(.on):hover, .tail-own .binlink:hover, .sheet .btn:not(.primary):hover, .xbtn:hover, .tools .btn:not(.on):not([aria-pressed="true"]):hover{
+  background: var(--gl-spec), var(--gl-lens), var(--gl-sheen), rgba(255, 255, 255, .78); box-shadow: var(--gl-edge), 0 1px 2px rgba(20, 22, 28, .08), 0 10px 20px -8px rgba(40, 30, 20, .26), 0 22px 36px -18px rgba(40, 30, 20, .34); } }
+.tab[aria-pressed="false"]:active, .chip:not(.on):active, .tail-own .binlink:active, .sheet .btn:not(.primary):active, .xbtn:active{ box-shadow: inset 1px 2px 4px rgba(60, 40, 20, .18), inset -1px -1px 0 rgba(255, 255, 255, .8), 0 0 0 .5px rgba(20, 22, 28, .14); }
+.tabs{ padding: 4px 4px 14px; }
+.tail-own .binlink{ color: var(--ink); }
+
+/* the sheets: glass panes that float clear of the edges; the editor keeps its solid paper (a long text) and gets a glass tool row */
+.sheet:not(:has(> .sh-head)){ --ink-2: #3D414B; --ink-3: #3D414B; --hair: rgba(20, 22, 28, .12);
+  background: var(--gl-spec), var(--gl-lens), var(--gl-sheen), rgba(251, 250, 247, .74); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: var(--gl-edge), 0 2px 4px rgba(20, 22, 28, .08), 0 18px 40px -16px rgba(20, 22, 28, .34), 0 44px 80px -36px rgba(20, 22, 28, .5); }
+@media (max-width: 760px) {
+  .sheet:not(:has(> .sh-head)){ width: calc(100% - 16px); bottom: calc(8px + env(safe-area-inset-bottom, 0px)); border-radius: 30px; max-height: calc(100dvh - 32px - env(safe-area-inset-bottom, 0px)); }
+  .sheet:not(:has(> .sh-head)) .pin{ padding-bottom: 22px; }
+}
+@media (min-width: 761px) { .sheet{ border-radius: 30px; } }
+.sheet:not(:has(> .sh-head)) .in{ background: rgba(255, 255, 255, .7); box-shadow: inset 1px 1.5px 3px rgba(60, 40, 20, .14), inset -1px -1px 0 #fff, 0 0 0 .5px rgba(20, 22, 28, .12); }
+.sheet:not(:has(> .sh-head)) .in:focus{ background: #fff; box-shadow: 0 0 0 3px rgba(31, 79, 216, .2); }
+.fbar{ background: var(--gl-spec), var(--gl-sheen), rgba(255, 255, 255, .62); -webkit-backdrop-filter: var(--gl-blur); backdrop-filter: var(--gl-blur); }
+.fbar.stuck{ box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .7), 0 0 0 .5px rgba(20, 22, 28, .1), 0 10px 22px -14px rgba(40, 30, 20, .35); }
+.toast{ color: #fff; -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%); }
+
+/* where glass can't be drawn, or the reader asked for less of it: the same shapes on solid tinted surfaces */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .top::before{ background: var(--gl-spec), var(--gl-sheen), #F8F6F1; }
+  .sheet:not(:has(> .sh-head)){ background: var(--gl-spec), var(--gl-sheen), #FBFAF7; }
+  .fbar{ background: #FBFAF7; }
+  .bar-new, .tab[aria-pressed="true"], .chip.on, .sheet .btn.primary:not([disabled]), .toast{ background: var(--gk-spec), var(--gk-sheen), #22242E; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .top::before, .sheet:not(:has(> .sh-head)), .fbar, .toast{ -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .top::before{ background: var(--gl-spec), var(--gl-sheen), #F8F6F1; }
+  .sheet:not(:has(> .sh-head)){ background: var(--gl-spec), var(--gl-sheen), #FBFAF7; }
+  .fbar{ background: #FBFAF7; }
+  .bar-new, .tab[aria-pressed="true"], .chip.on, .sheet .btn.primary:not([disabled]), .toast{ background: var(--gk-spec), var(--gk-sheen), #22242E; }
+  .tab[aria-pressed="false"], .chip:not(.on), .tail-own .binlink, .sheet .btn:not(.primary), .xbtn, .tools .btn:not(.on):not([aria-pressed="true"]){ background: var(--gl-spec), var(--gl-sheen), #FFFFFF; }
+}
+@media print { .top::before{ content: none; } }

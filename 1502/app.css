@@ -3168,3 +3168,145 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .rd-mode button[aria-pressed="true"]::before, .rd-panel .seg button.on::before { background: var(--r2b-band), var(--n-btn); box-shadow: var(--r2b-key); }
   @supports not (color: color-mix(in srgb, red 50%, blue)) { .gate, .gate:not(.boot), .boot-first .gate.boot { background: radial-gradient(620px 520px at 86% 6%, rgba(59,79,216,.3) 0, rgba(59,79,216,0) 70%), linear-gradient(var(--n-sf0), var(--n-bg)); } }
 }
+
+/* =====================================================================================================================
+   R3 · liquid glass (12.18, preview) — Collect UI's liquid glass taken further, on what floats only: the phone's tab bar
+   (now a capsule clear of the edges), the rail where it lies over the page, the reader's tools and its selection bar, the
+   search fields, menus, popovers, sheets, the uploads panel and the toast; the lock's card and keys deepened. One light
+   from the upper left: a lit rim there and a fainter one at the lower right, a specular line along the top edge, a soft
+   shade inside the bottom edge, layered shadows under it. Blur only where the glass lies over moving content, two layers
+   at most at a time; never on the paper, the list or a long text. Solid tinted surfaces where glass is not drawn or not
+   wanted (no backdrop-filter, reduced transparency, more contrast). Paint and the tab bar's place only: no words.
+   ===================================================================================================================== */
+@media screen {
+  :root {
+    --g3-fill: rgba(255,255,255,.7);
+    --g3-fill-m: rgba(255,255,255,.8);
+    --g3-thick: rgba(255,255,255,.86);
+    --g3-sheen: linear-gradient(180deg, rgba(255,255,255,.4) 0%, rgba(255,255,255,.1) 42%, rgba(255,255,255,0) 58%, rgba(255,255,255,.16) 100%);
+    --g3-lens: radial-gradient(120% 160% at 0% 0%, rgba(255,255,255,.45) 0%, rgba(255,255,255,0) 42%);
+    --g3-spec: linear-gradient(90deg, rgba(255,255,255,0) 4%, rgba(255,255,255,.95) 26%, rgba(255,255,255,.7) 62%, rgba(255,255,255,0) 94%) top / 100% 1px no-repeat;
+    --g3-blur: blur(22px) saturate(190%) brightness(1.06);
+    --g3-edge: inset 1.5px 1.5px 0 -.5px #fff, inset -1px -1px 0 rgba(255,255,255,.6), inset 0 0 12px 1px rgba(255,255,255,.38), inset 0 -10px 16px -12px rgba(30,36,90,.22), 0 0 0 .5px rgba(30,36,90,.18);
+    --g3-float: 0 1px 2px rgba(30,36,90,.08), 0 8px 18px -8px rgba(44,58,160,.22), 0 26px 48px -24px rgba(44,58,160,.36);
+    --g3-ink: #1d2030; --g3-ink2: #3d4152;
+    /* smoked glass: the reader's tools, its selection bar, the toast */
+    --g3-smoke: rgba(34,37,50,.84);
+    --g3-smoke-sheen: linear-gradient(180deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.05) 44%, rgba(255,255,255,0) 54%, rgba(255,255,255,.04) 100%);
+    --g3-smoke-spec: linear-gradient(90deg, rgba(255,255,255,0) 8%, rgba(255,255,255,.5) 30%, rgba(255,255,255,.28) 64%, rgba(255,255,255,0) 92%) top / 100% 1px no-repeat;
+    --g3-smoke-edge: inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.34), inset -1px -1px 0 rgba(255,255,255,.1), inset 0 0 10px rgba(255,255,255,.05), inset 0 -8px 12px -8px rgba(0,0,0,.5), 0 0 0 .5px rgba(0,0,0,.45);
+    --g3-smoke-float: 0 1px 2px rgba(10,12,30,.25), 0 8px 18px -8px rgba(20,24,70,.45), 0 24px 44px -20px rgba(30,40,120,.5);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --g3-fill: rgba(30,32,44,.84);
+      --g3-fill-m: rgba(30,32,44,.84);
+      --g3-thick: rgba(28,30,40,.9);
+      --g3-sheen: linear-gradient(180deg, rgba(255,255,255,.11) 0%, rgba(255,255,255,.03) 44%, rgba(255,255,255,0) 56%, rgba(255,255,255,.04) 100%);
+      --g3-lens: radial-gradient(120% 160% at 0% 0%, rgba(255,255,255,.09) 0%, rgba(255,255,255,0) 40%);
+      --g3-spec: linear-gradient(90deg, rgba(255,255,255,0) 6%, rgba(255,255,255,.42) 28%, rgba(255,255,255,.22) 64%, rgba(255,255,255,0) 94%) top / 100% 1px no-repeat;
+      --g3-blur: blur(22px) saturate(170%);
+      --g3-edge: inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.26), inset -1px -1px 0 rgba(255,255,255,.07), inset 0 0 12px 1px rgba(255,255,255,.035), inset 0 -10px 16px -12px rgba(0,0,0,.55), 0 0 0 .5px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.05);
+      --g3-float: 0 1px 2px rgba(0,0,0,.4), 0 8px 18px -8px rgba(0,0,0,.6), 0 26px 48px -22px rgba(6,8,30,.85);
+      --g3-ink: #f1f3f8; --g3-ink2: #cdd1dc;
+      --g3-smoke: rgba(40,43,58,.88);
+    }
+  }
+
+  /* the quieter words on glass: one step darker (lighter at night), so they keep 4.5:1 over whatever passes under */
+  .tabbar, .menu, .tabs-pop, .uploads, .bulk, .app.rail-open .rail, .gate-card { --n-mute: #454955; --muted: #454955; --faint: #454955; --n-red: #96291a; --danger: #96291a; }
+  @media (prefers-color-scheme: dark) { .tabbar, .menu, .tabs-pop, .uploads, .bulk, .app.rail-open .rail, .gate-card { --n-mute: #b8bcc8; --muted: #b8bcc8; --faint: #b8bcc8; --n-red: #f2877a; --danger: #f2877a; } }
+
+  /* the phone's tab bar: a capsule of glass 10px clear of the edges; the chosen place a lens inside it */
+  @media (max-width: 699px) {
+    :root:has(.tabbar:not([hidden])) { --tab-h: 72px; }
+    :root:has(body.reading), :root:has(.reader-host) { --tab-h: 0px; }
+    .tabbar { left: max(10px, env(safe-area-inset-left, 0px)); right: max(10px, env(safe-area-inset-right, 0px)); bottom: calc(var(--safe-b) + 10px); height: 62px; padding: 0 5px; border-radius: 31px;
+      background: var(--g3-spec), var(--g3-lens), var(--g3-sheen), var(--g3-fill); -webkit-backdrop-filter: var(--g3-blur); backdrop-filter: var(--g3-blur); box-shadow: var(--g3-edge), var(--g3-float); }
+    .tabbar button { height: 62px; padding-top: 10px; isolation: isolate; color: var(--g3-ink2); }
+    .tabbar button.on, .tabbar button[aria-current="page"] { color: var(--n-acc-ink); }
+    .tabbar button.on::after, .tabbar button[aria-current="page"]::after { z-index: -1; top: 5px; bottom: 5px; left: 1px; right: 1px; width: auto; height: auto; margin: 0; border-radius: 26px;
+      background: var(--g3-sheen), rgba(255,255,255,.62); box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 rgba(255,255,255,.5), inset 0 -6px 10px -6px rgba(44,58,160,.2), 0 0 0 .5px rgba(30,36,90,.14), 0 4px 10px -4px rgba(44,58,160,.3); }
+    .tabbar button:active { background: none; }
+    .tabbar button:focus-visible { border-radius: 26px; }
+  }
+  @media (max-width: 699px) and (prefers-color-scheme: dark) {
+    .tabbar button.on, .tabbar button[aria-current="page"] { color: #c9d0ff; }
+    .tabbar button.on::after, .tabbar button[aria-current="page"]::after { background: var(--g3-sheen), rgba(255,255,255,.07); box-shadow: inset 1px 1px 0 rgba(255,255,255,.2), inset -1px -1px 0 rgba(255,255,255,.05), inset 0 -6px 10px -6px rgba(0,0,0,.5), 0 0 0 .5px rgba(0,0,0,.5); }
+  }
+
+  /* the rail, where it lies over the page (a phone's ≡, a tablet's opened rail): a pane of thick glass, its far edge rounded */
+  @media (max-width: 1180px) {
+    .app.rail-open .rail { background: var(--g3-spec), var(--g3-lens), var(--g3-sheen), var(--g3-thick); -webkit-backdrop-filter: var(--g3-blur); backdrop-filter: var(--g3-blur); border-radius: 0 28px 28px 0; box-shadow: var(--g3-edge), var(--g3-float); }
+  }
+  .views button.on, .tree button.on, .trash-btn.on { background: var(--g3-spec), var(--g3-lens), var(--g3-sheen), rgba(255,255,255,.66); box-shadow: var(--g3-edge), 0 4px 10px -4px rgba(44,58,160,.28); }
+  @media (prefers-color-scheme: dark) { .views button.on, .tree button.on, .trash-btn.on { background: var(--g3-spec), var(--g3-lens), var(--g3-sheen), rgba(255,255,255,.08); box-shadow: var(--g3-edge), 0 4px 10px -4px rgba(0,0,0,.6); } }
+
+  /* the search fields: a clear well with a lit lower lip (no blur: they lie on the bar) */
+  .find, .boot-find, .mn-search, .law-top .law-find, .law-find, .main .law-top .law-find:not(:focus-within), .rd-find input { border-radius: 999px;
+    background: var(--g3-sheen), color-mix(in srgb, var(--n-sf0) 60%, transparent); box-shadow: inset 1px 1.5px 3px rgba(30,36,90,.14), inset -1px -1px 0 rgba(255,255,255,.85), inset 0 0 0 .5px rgba(30,36,90,.14), 0 1px 0 rgba(255,255,255,.7); }
+  .find:focus-within, .boot-find:focus-within, .mn-search:focus-within, .law-find:focus-within, .rd-find input:focus { background: var(--n-sf0); box-shadow: inset 1px 1.5px 3px rgba(30,36,90,.1), 0 0 0 2px var(--n-acc), 0 0 0 5px var(--n-acc-w); }
+  @media (prefers-color-scheme: dark) {
+    .find, .boot-find, .mn-search, .law-top .law-find, .law-find, .main .law-top .law-find:not(:focus-within), .rd-find input { box-shadow: inset 1px 1.5px 3px rgba(0,0,0,.5), inset -1px -1px 0 rgba(255,255,255,.06), inset 0 0 0 1px rgba(255,255,255,.07), 0 1px 0 rgba(255,255,255,.04); }
+  }
+
+  /* menus, popovers, the uploads panel: glass over what lies under them */
+  .menu, .tabs-pop, .uploads, .bulk { background: var(--g3-spec), var(--g3-lens), var(--g3-sheen), var(--g3-fill-m); -webkit-backdrop-filter: var(--g3-blur); backdrop-filter: var(--g3-blur); box-shadow: var(--g3-edge), var(--g3-float); color: var(--g3-ink); }
+  .menu { border-radius: 20px; }
+  .uploads, .bulk { border-radius: 24px; background: var(--g3-spec), var(--g3-lens), var(--g3-sheen), var(--g3-thick); }
+  .menu-wrap.as-sheet .menu { border-radius: 28px; background: var(--g3-spec), var(--g3-lens), var(--g3-sheen), var(--g3-thick); }
+  /* sheets and dialogs hold long text: thick glass, the same rim and light */
+  .sheet, .rm-dialog, .ev-dialog, .rx-dialog[open], .rd-note { background: var(--g3-spec), var(--g3-lens), var(--g3-sheen), var(--g3-thick); -webkit-backdrop-filter: var(--g3-blur); backdrop-filter: var(--g3-blur); box-shadow: var(--g3-edge), var(--g3-float); }
+  .sheet, .rm-dialog, .ev-dialog, .rx-dialog[open] { border-radius: 26px; }
+  .sh-a { background: var(--g3-sheen), color-mix(in srgb, var(--n-sf1) 70%, transparent); box-shadow: inset 1px 1px 0 rgba(255,255,255,.7), 0 0 0 .5px rgba(30,36,90,.12); }
+  @media (prefers-color-scheme: dark) { .sh-a { box-shadow: inset 1px 1px 0 rgba(255,255,255,.06), 0 0 0 1px rgba(255,255,255,.06); } }
+
+  /* smoked glass: the toast, the reader's tools afloat, its selection bar */
+  .toast, .rd-tools, .rd-walk, .rd-pop, .rd-pop.slim { background: var(--g3-smoke-spec), var(--g3-smoke-sheen), var(--g3-smoke); -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); box-shadow: var(--g3-smoke-edge), var(--g3-smoke-float); }
+  .toast { border-radius: 999px; }
+  .toast.has-act { padding-left: 18px; }
+  .toast-act { border-radius: 999px; }
+  .rd-tools, .rd-walk { border-radius: 22px; }
+  .rd-tools > button, .rd-walk button { border-radius: 18px; }
+  .rd-tools > button.on { background: linear-gradient(180deg, rgba(255,255,255,.5) 0%, rgba(255,255,255,0) 55%), var(--gold); box-shadow: inset 1px 1px 0 rgba(255,255,255,.7), inset 0 -4px 6px -4px rgba(120,80,0,.4), 0 1px 3px rgba(0,0,0,.35); }
+  .rd-pop { border-radius: 18px; } .rd-pop.slim { border-radius: 15px; }
+  .rd-pop.slim::after { background: rgba(38,41,54,.94); }
+  .rd-pop.slim .pop-row button { border-radius: 11px; }
+  /* the page key and the way back: glass keys (drawn without blur: never a third layer over the paper) */
+  .rd-ind, .rd-ret { background: var(--g3-spec), var(--g3-lens), var(--g3-sheen), color-mix(in srgb, var(--n-sf0) 92%, transparent); box-shadow: var(--g3-edge), var(--g3-float); border-radius: 18px; }
+  /* the reader's bar: a strip of the same glass, lit along its lower lip */
+  .rd-top { background: var(--g3-sheen), var(--n-strip); box-shadow: inset 0 -1px 0 var(--n-line), inset 0 -2px 0 rgba(255,255,255,.55), 0 6px 14px -10px rgba(30,36,90,.3); }
+  .rd-top .rd-acts .ib.on, .rd-top .rd-acts .ib[aria-pressed="true"] { background: var(--g3-spec), var(--g3-lens), var(--g3-sheen), rgba(255,255,255,.62); box-shadow: var(--g3-edge), 0 3px 8px -3px rgba(44,58,160,.3); }
+  @media (prefers-color-scheme: dark) {
+    .rd-top { box-shadow: inset 0 -1px 0 var(--n-line), inset 0 -2px 0 rgba(255,255,255,.03), 0 6px 14px -10px rgba(0,0,0,.7); }
+    .rd-top .rd-acts .ib.on, .rd-top .rd-acts .ib[aria-pressed="true"] { background: var(--g3-spec), var(--g3-lens), var(--g3-sheen), rgba(255,255,255,.08); box-shadow: var(--g3-edge); }
+  }
+
+  /* the lock: the card refracts the two glows behind it; the keys clear glass beads with a lens and a specular line */
+  .gate-card { -webkit-backdrop-filter: blur(26px) saturate(180%); backdrop-filter: blur(26px) saturate(180%); border-radius: 34px;
+    background: var(--g3-spec), linear-gradient(118deg, rgba(255,255,255,0) 24%, rgba(255,255,255,.36) 36%, rgba(255,255,255,0) 48%), var(--g3-lens), linear-gradient(160deg, rgba(255,255,255,.62) 0%, rgba(255,255,255,.28) 100%);
+    box-shadow: var(--g3-edge), 0 0 0 .5px rgba(40,50,130,.16), 0 2px 6px rgba(40,50,130,.08), 0 18px 40px -16px rgba(44,58,160,.36), 0 50px 90px -40px rgba(44,58,160,.5); }
+  .gate-card .pad button[data-d], .sheet .lk-pad button[data-d] { border-radius: 22px;
+    background: var(--g3-spec), radial-gradient(90% 120% at 18% 0%, rgba(255,255,255,.75) 0%, rgba(255,255,255,0) 55%), linear-gradient(170deg, rgba(255,255,255,.7) 0%, rgba(255,255,255,.28) 100%);
+    box-shadow: inset 1.5px 1.5px 0 -.5px #fff, inset -1px -1px 0 rgba(255,255,255,.6), inset 0 0 10px rgba(255,255,255,.35), inset 0 -10px 14px -10px rgba(40,50,130,.26), 0 0 0 .5px rgba(40,50,130,.18), 0 2px 3px rgba(40,50,130,.08), 0 10px 18px -8px rgba(44,58,160,.34); }
+  .gate-card .pad button[data-d]:active, .sheet .lk-pad button[data-d]:active { background: rgba(255,255,255,.34); box-shadow: inset 1px 2px 5px rgba(40,50,130,.24), inset -1px -1px 0 rgba(255,255,255,.6), 0 0 0 .5px rgba(40,50,130,.18); }
+  @media (prefers-color-scheme: dark) {
+    .gate-card { background: var(--g3-spec), linear-gradient(118deg, rgba(255,255,255,0) 26%, rgba(255,255,255,.07) 38%, rgba(255,255,255,0) 50%), var(--g3-lens), linear-gradient(160deg, rgba(44,48,70,.56) 0%, rgba(22,24,36,.44) 100%);
+      box-shadow: var(--g3-edge), 0 18px 40px -16px rgba(0,0,0,.6), 0 50px 90px -40px rgba(10,14,60,.85); }
+    .gate-card .pad button[data-d], .sheet .lk-pad button[data-d] { background: var(--g3-spec), radial-gradient(90% 120% at 18% 0%, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 55%), linear-gradient(170deg, rgba(255,255,255,.13) 0%, rgba(255,255,255,.04) 100%);
+      box-shadow: inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.28), inset -1px -1px 0 rgba(255,255,255,.07), inset 0 -10px 14px -10px rgba(0,0,0,.55), 0 0 0 .5px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.04), 0 10px 18px -8px rgba(0,0,0,.6); }
+    .gate-card .pad button[data-d]:active, .sheet .lk-pad button[data-d]:active { background: rgba(255,255,255,.04); box-shadow: inset 1px 2px 5px rgba(0,0,0,.55); }
+  }
+
+  /* where glass is not drawn, or not wanted: the same shapes on solid tinted surfaces */
+  @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    .tabbar, .app.rail-open .rail, .menu, .menu-wrap.as-sheet .menu, .tabs-pop, .uploads, .bulk, .sheet, .rm-dialog, .ev-dialog, .rx-dialog[open], .rd-note, .gate-card { background: var(--g3-spec), var(--g3-sheen), var(--n-sf0); }
+    .toast, .rd-tools, .rd-walk, .rd-pop, .rd-pop.slim { background: var(--g3-smoke-spec), var(--g3-smoke-sheen), #2a2d3a; }
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .tabbar, .app.rail-open .rail, .menu, .menu-wrap.as-sheet .menu, .tabs-pop, .uploads, .bulk, .sheet, .rm-dialog, .ev-dialog, .rx-dialog[open], .rd-note, .gate-card, .toast, .rd-tools, .rd-walk, .rd-pop, .rd-pop.slim { -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .tabbar, .app.rail-open .rail, .menu, .menu-wrap.as-sheet .menu, .tabs-pop, .uploads, .bulk, .sheet, .rm-dialog, .ev-dialog, .rx-dialog[open], .rd-note, .gate-card { background: var(--g3-spec), var(--g3-sheen), var(--n-sf0); }
+    .toast, .rd-tools, .rd-walk, .rd-pop, .rd-pop.slim { background: var(--g3-smoke-spec), var(--g3-smoke-sheen), #2a2d3a; }
+    .gate-card .pad button[data-d], .sheet .lk-pad button[data-d] { background: var(--g3-spec), var(--g3-sheen), var(--n-sf0); }
+  }
+}
