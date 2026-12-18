@@ -912,7 +912,8 @@ def view(lang):
                      f'<p class="sub-line">{meta(kv if ko else ev, kr if ko else er)}</p></div></li>')
     card('talks', f'<ol class="rows">{"".join(items)}</ol>')
 
-    items = ''.join(f'<li><span class="when">{ym(*y) if isinstance(y, tuple) else y}</span><div><p class="ttl sm">{LAUREL}{titled(kt if ko else et)}</p>'
+    # (12.18, the owner) the school beside the award, where the line has room for both (else under it, whole)
+    items = ''.join(f'<li><span class="when">{ym(*y) if isinstance(y, tuple) else y}</span><div class="aw"><p class="ttl sm">{LAUREL}{titled(kt if ko else et)}</p>'
                     f'<p class="sub-line">{e(ks if ko else es)}</p></div></li>' for y, kt, ks, et, es in AWARDS)
     card('awards', f'<ol class="rows">{items}</ol>')
 
