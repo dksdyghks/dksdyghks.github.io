@@ -524,6 +524,20 @@ def foot_scene(ko):
             + ''.join(parts) + '</svg>')
 
 
+# A long name of a body is set in its natural pieces (class "u"): on a narrow screen it breaks between them, never inside
+# one ("National Assembly / Research Service"), and script.js fills each line with whole pieces (12.18, the owner)
+NAME_UNITS = {
+    'Republic of Korea Air Force Academy': ('Republic of Korea', 'Air Force Academy'),
+    'National Assembly Research Service': ('National Assembly', 'Research Service'),
+    'National Assembly Budget Office': ('National Assembly', 'Budget Office'),
+    'Graduate study in International Relations': ('Graduate study in', 'International Relations'),
+    'The University of Queensland': ('The University', 'of Queensland'),
+}
+def named(t):
+    parts = NAME_UNITS.get(t)
+    return ' '.join(f'<span class="u">{e(p)}</span>' for p in parts) if parts else e(t)
+
+
 def view(lang):
     L, P = LABELS[lang], PERSON[lang]
     ko = lang == 'ko'
@@ -687,14 +701,14 @@ def view(lang):
             th = f'<div class="edu-theses">{th}</div>'
         dep = f' <span class="edu-dept">{e(dept)}</span>' if dept else ''  # Korean page only
         deg_line = '<span class="dot" aria-hidden="true"> · </span>'.join(
-            f'<span class="deg-top">{e(d)}</span>' if d in ('법학박사', 'Ph.D. in Law') else e(d) for d, _ in degs)  # the doctorate, in gold
+            f'<span class="deg-top">{e(d)}</span>' if d in ('법학박사', 'Ph.D. in Law') else named(d) for d, _ in degs)  # the doctorate, in gold
         mark = f'<span class="tl-mark">{EDU_MARKS[gi]}</span>' if gi < len(EDU_MARKS) and EDU_MARKS[gi] else ''
         if gi == 0 and EDU_TOP:
             mark += f'<span class="tl-mark tl-start" aria-hidden="true">{EDU_TOP}</span>'
         if gi == len(groups) - 1 and EDU_START:  # the earliest school's start year, under its row at the right, with no rule
             mark += f'<span class="tl-mark tl-end" aria-hidden="true">{EDU_START}</span>'
         items.append(f'<li{"" if th else " class=\"solo\""}>{mark}<div class="edu-main inst">{inst_logo(school, ko)}<div class="inst-t">'
-                     f'<span class="edu-school">{e(school)}{dep}</span><span class="sub-line">{deg_line}</span></div></div>{th}</li>')
+                     f'<span class="edu-school">{named(school)}{dep}</span><span class="sub-line">{deg_line}</span></div></div>{th}</li>')
     card('education', f'<ul class="edu">{"".join(items)}</ul>')
 
     # appointments, with the courses taught at the current post
@@ -702,14 +716,14 @@ def view(lang):
         if kor in AFFIL_GROUP:
             pk, pe, units = AFFIL_GROUP[kor]
             if pk is None or not inst_logo(pk, ko):  # (no logo for the parent yet: each post its own row with its own logo, as before)
-                return ''.join(f'<div class="inst inst-one">{inst_logo(fk, ko)}<div class="inst-t"><p class="ttl sm">{e(fk if ko else fe)}</p>{f"<p class=\"sub-line\">{e(b if ko else d)}</p>" if (b if ko else d) else ""}</div></div>'
+                return ''.join(f'<div class="inst inst-one">{inst_logo(fk, ko)}<div class="inst-t"><p class="ttl sm">{named(fk if ko else fe)}</p>{f"<p class=\"sub-line\">{named(b if ko else d)}</p>" if (b if ko else d) else ""}</div></div>'
                                for a, b, c, d, fk, fe in units)
             # the parent's logo and name, then under it, in the text column, each post with its own logo (the later one first)
-            rows = ''.join(f'<div class="inst inst-one">{inst_logo(fk, ko)}<div class="inst-t"><p class="ttl sm">{e(fk if ko else c)}</p><p class="sub-line">{e(b if ko else d)}</p></div></div>'
+            rows = ''.join(f'<div class="inst inst-one">{inst_logo(fk, ko)}<div class="inst-t"><p class="ttl sm">{named(fk if ko else c)}</p><p class="sub-line">{named(b if ko else d)}</p></div></div>'
                            for a, b, c, d, fk, fe in units)
-            return (f'<div class="inst">{inst_logo(pk, ko)}<div class="inst-t"><p class="ttl sm">{e(pk if ko else pe)}</p></div></div>'
+            return (f'<div class="inst">{inst_logo(pk, ko)}<div class="inst-t"><p class="ttl sm">{named(pk if ko else pe)}</p></div></div>'
                     f'<div class="units">{rows}</div>')
-        return f'<div class="inst">{inst_logo(kor, ko)}<div class="inst-t"><p class="ttl sm">{e(org)}</p><p class="sub-line">{e(dep)}</p></div></div>'
+        return f'<div class="inst">{inst_logo(kor, ko)}<div class="inst-t"><p class="ttl sm">{named(org)}</p><p class="sub-line">{named(dep)}</p></div></div>'
     items = []
     for i, ((sy, sm), end, kor, kdep, eor, edep) in enumerate(AFFILIATION):
         org, dep = (kor, kdep) if ko else (eor, edep)
@@ -822,8 +836,14 @@ def view(lang):
         for k, t in enumerate(parts):
             if k:
                 units += '<wbr>' if t.startswith('(') else ' '
-            units += f'<span class="u">{e(t)}</span>'
-        return units + (f' <span class="badge">{e(badge)}</span>' if badge else '')
+            # (a name longer than a phone's line, "Legislative Counsel Office of the National Assembly", breaks only before its
+            # "of the …")
+            k2 = t.find(' of the ') if not ko and len(t) > 40 else -1
+            inner = f'<span class="nw">{e(t[:k2])}</span> <span class="nw">{e(t[k2 + 1:])}</span>' if k2 > 0 else e(t)
+            units += f'<span class="u">{inner}</span>'
+        # (the role: at the end of the line on a wide screen; on a phone it stands at the right of the date line, so the names
+        # have the whole line to themselves: style.css)
+        return units + (f' <span class="badge aside">{e(badge)}</span>' if badge else '')
     items = ''.join(f'<li><span class="when">{period(y)}</span><div><p class="ttl sm">{e(nowidow(kt if ko else et))}</p>'
                     f'<p class="sub-line">{meta(ks if ko else es, kind(ks))}</p></div></li>'
                     for y, kt, ks, et, es in PROJECTS)

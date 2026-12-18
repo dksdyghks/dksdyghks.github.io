@@ -166,8 +166,12 @@
   //  - a name in the lines under a title (class "u": a journal, its volume, a body, a meeting) is held whole, unless it is
   //    wider than the line or holding it whole would cost the block a line;
   //  - a Korean "―부제―" that would begin at the end of the title's last line and run on begins a line of its own;
-  //  - a last line of one word alone: the block is set a hair tighter (at most .01em) where that takes the word up, else the
-  //    word before it goes down with it (the space between the two becomes a no-break space).
+  //  - a last line of one word alone: the block is set a hair tighter or a hair looser (letters by at most .012em, then the
+  //    spaces between words, closed by at most .04em or opened by at most .14em), whichever is the least change that takes the word up or brings a second word
+  //    down to it — every line is still filled as far as it will go; only where none does, the word before it goes down with
+  //    it (the space between the two becomes a no-break space).
+  //  - (12.18, the owner) a name in the lines under a title of a meeting or a sponsor (.sub-line) is held whole even where
+  //    that costs a line; it breaks only where it is wider than the line.
   // Whatever was mended is undone before the block is set again (a new width, the fonts in).
   var FIT = '.h, .ttl, .edu-ttl, .edu-school, .sub-line, .by .jv, .courses-when, .edu-label';
   var rng = document.createRange ? document.createRange() : null;
@@ -177,6 +181,7 @@
     var tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false), n, words = [], lines = [];
     while ((n = tw.nextNode())) {
       var pe = n.parentNode; if (pe.closest && pe.closest('.vh')) continue;
+      var bd = pe.closest && pe.closest('.badge.aside'); if (bd && getComputedStyle(bd).position === 'absolute') continue;   // (a role set beside the date)
       var re = /\S+/g, m;
       while ((m = re.exec(n.data))) {
         rng.setStart(n, m.index); rng.setEnd(n, m.index + m[0].length);
@@ -209,6 +214,8 @@
   function undo(el) {
     var f = el._fx; if (!f) return;
     if (f.ls) el.style.letterSpacing = '';
+    if (f.ws) el.style.wordSpacing = '';
+    if (f.fs) el.style.fontSize = '';
     for (var i = f.glue.length - 1; i >= 0; i--) f.glue[i].node.replaceData(f.glue[i].at, 1, ' ');
     if (f.br && f.br.parentNode) f.br.parentNode.removeChild(f.br);
     for (i = 0; i < f.free.length; i++) f.free[i].classList.remove('u-free');
@@ -219,7 +226,7 @@
     if (!seen(el)) return;
     var cs = getComputedStyle(el), padL = parseFloat(cs.paddingLeft), w = el.clientWidth - padL - parseFloat(cs.paddingRight);
     if (!(w > 40)) return;
-    var f = { ls: false, glue: [], br: null, free: [] }, units = el.querySelectorAll('.u'), held = [], i;
+    var f = { ls: false, ws: false, fs: false, glue: [], br: null, free: [] }, units = el.querySelectorAll('.u'), held = [], i;
     el._fx = f;
     for (i = 0; i < units.length; i++) {
       if (units[i].getBoundingClientRect().width > w + 0.5) { units[i].classList.add('u-free'); f.free.push(units[i]); }
@@ -229,7 +236,7 @@
     if (el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) < lh * 1.5) return;   // (one line)
     var right = el.getBoundingClientRect().left + el.clientLeft + padL + w;
     var lines = measure(el); if (lines.length < 2) return;
-    if (held.length) {   // a name held whole may not cost a line
+    if (held.length && !el.classList.contains('sub-line')) {   // a name held whole may not cost a line (but a meeting's may)
       for (i = 0; i < held.length; i++) held[i].classList.add('u-free');
       var lf = measure(el);
       if (lf.length < lines.length) { lines = lf; f.free = f.free.concat(held); }
@@ -245,13 +252,42 @@
       }
     }
     if (!lone(lines)) return;
-    var base = lines.length, fs = parseFloat(cs.fontSize), ls0 = parseFloat(cs.letterSpacing) || 0;
-    for (var d = 0.005; d < 0.0101; d += 0.005) {   // a hair tighter
+    var base = lines.length, fs = parseFloat(cs.fontSize), ls0 = parseFloat(cs.letterSpacing) || 0, ws0 = parseFloat(cs.wordSpacing) || 0, d, lt;
+    // a hair tighter or looser, the least change first: the letters, then the spaces between words
+    for (d = 0.002; d < 0.0121; d += 0.002) {
       el.style.letterSpacing = (ls0 - d * fs).toFixed(3) + 'px';
-      var lt = measure(el);
-      if (lt.length < base && !lone(lt) && within(lt, right)) { f.ls = true; return; }
+      lt = measure(el);
+      if (lt.length <= base && !lone(lt) && within(lt, right)) { f.ls = true; return; }
+      el.style.letterSpacing = (ls0 + d * fs).toFixed(3) + 'px';
+      lt = measure(el);
+      if (lt.length === base && !lone(lt) && within(lt, right)) { f.ls = true; return; }
     }
     el.style.letterSpacing = '';
+    for (d = 0.02; d < 0.141; d += 0.02) {
+      if (d < 0.041) {   // (the spaces close by at most .04em: a Korean line keeps its spaces open)
+        el.style.wordSpacing = (ws0 - d * fs).toFixed(3) + 'px';
+        lt = measure(el);
+        if (lt.length <= base && !lone(lt) && within(lt, right)) { f.ws = true; return; }
+      }
+      el.style.wordSpacing = (ws0 + d * fs).toFixed(3) + 'px';
+      lt = measure(el);
+      if (lt.length === base && !lone(lt) && within(lt, right)) { f.ws = true; return; }
+    }
+    el.style.wordSpacing = '';
+    // then the block a hair smaller or larger (larger by at most 5%; smaller by at most 7%, 17px to 15.8px, and only where
+    // that takes the word up), each size first as set, then a hair tighter
+    var fs0 = el.style.fontSize;
+    for (d = 0.01; d < 0.071; d += 0.01) {
+      for (var sg = -1; sg <= (d < 0.051 ? 1 : -1); sg += 2) {
+        el.style.fontSize = (fs * (1 + sg * d)).toFixed(2) + 'px';
+        for (var t = 0; t <= 0.0061; t += 0.006) {
+          el.style.letterSpacing = t ? (ls0 - t * fs).toFixed(3) + 'px' : '';
+          lt = measure(el);
+          if ((sg < 0 ? (d < 0.051 ? lt.length <= base : lt.length < base) : lt.length === base) && !lone(lt) && within(lt, right)) { f.fs = true; f.ls = !!t; return; }
+        }
+      }
+    }
+    el.style.fontSize = fs0; el.style.letterSpacing = '';
     for (var k = 0; k < 2; k++) {   // the word before goes down with it
       var g = spaceBefore(el, lines[lines.length - 1].first); if (!g) break;
       g.node.replaceData(g.at, 1, '\u00a0'); f.glue.push(g);
