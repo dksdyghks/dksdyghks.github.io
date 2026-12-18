@@ -271,7 +271,7 @@ button { font: inherit; color: inherit; }
 .c-talks .mkr { background: var(--gold); }
 @media (hover: none) { .mkr { display: none; } }
 
-/* education and career: no date column; the years stand at the right on a dotted line, between the rows */
+/* education and career: no date column; the years stand at the right, between the rows (no line under them: 12.18, the owner) */
 .edu, .car { position: relative; padding-bottom: 26px; }
 .edu > li, .car > li { position: relative; display: block; padding: 22px 0; border-top: 0; }
 .edu > li:first-child, .car > li:first-child { padding-top: 2px; }
@@ -280,9 +280,6 @@ button { font: inherit; color: inherit; }
 .tl-mark { position: absolute; z-index: 1; right: 0; top: 0; transform: translateY(-50%); padding-left: 10px; font: 500 12px/1.5 var(--fd); letter-spacing: .02em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--mute); background: var(--bg); }
 .tl-mark.tl-start { top: 10px; transform: none; background: none; }
 .tl-mark.tl-end { top: calc(100% + 8px); transform: none; background: none; }
-.edu > li::before, .car > li::before { content: ""; position: absolute; right: 13px; top: 13px; bottom: 13px; width: 2px; pointer-events: none; background: radial-gradient(circle, var(--mute) .7px, transparent 1px) 0 0 / 2px 5px repeat-y; opacity: .5; }
-.edu > li:first-child::before, .car > li:first-child::before { top: 33px; }
-.edu > li:last-child::before, .car > li:last-child::before { bottom: -5px; }
 .inst { display: flex; gap: 16px; align-items: flex-start; }
 /* each school's and post's mark: a small paper tile on the line that joins them; it opens the institution's site */
 .inst-logo { position: relative; z-index: 1; flex: none; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 11px; overflow: hidden; background: linear-gradient(180deg, #fff, #F3F0E9); box-shadow: inset 1px 1px 0 #fff, inset 0 -6px 10px -8px rgba(19, 18, 16, .14), var(--e1); transition: transform .25s var(--ease), box-shadow .25s; }
