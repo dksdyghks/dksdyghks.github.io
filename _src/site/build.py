@@ -702,7 +702,7 @@ def view(lang):
 
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
     # the menu: a pill that floats over the page. 로그 (0128.kr/log/): a page of its own, last in both menus
-    LOG_TAB = f'<a class="nav-ext" href="/log/">{"로그" if ko else "Log"}{GLYPH_EXT}</a>'
+    LOG_TAB = f'<a class="nav-ext" href="/log/">로그{GLYPH_EXT}</a>' if ko else ''   # (12.18, the owner) not in the English menu; its footer has it
     w(f'<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#{sid("top")}" aria-label="0128">0128<i>.</i></a>'
       f'<nav class="links" aria-label="{L["contents"]}"><span class="ind" aria-hidden="true"></span>' +
       ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + f'</nav><div class="nav-r">{switch}</div></div></header>')
@@ -862,7 +862,7 @@ def view(lang):
             ref = f' id="{fragment}"'
             label = '이 논문의 고유 주소' if ko else 'Permalink to this publication'
             when = f'<a href="#{fragment}" title="{label}" aria-label="{when} · {label}">{when}</a>'
-        items.append(f'<li class="pub"{ref}><span class="when">{when}</span><span class="au au-m" aria-hidden="true">{part}</span><div>'   # (on a phone the owner's part beside the date)
+        items.append(f'<li class="pub"{ref}><span class="wh"><span class="when">{when}</span><span class="au au-m" aria-hidden="true">{part}</span></span><div>'   # (on a phone the owner's part beside the date)
                      f'<h3 class="ttl{" tt" if "Insult" in title else ""}">{title}</h3>'   # (12.18, the owner) this one is always set justified; that one a hair tighter on a phone, so “in Korea’s Military” stays on line 1
                      f'<p class="by">{by}</p>'
                      '</div></li>')
@@ -901,7 +901,7 @@ def view(lang):
         return units + (f' <span class="badge aside">{e(badge)}</span>' if badge else '')
     def bm(badge):   # (12.18, the owner) on a phone the role's badge beside the date, as a paper's author pill
         return f'<span class="sub-line bm" aria-hidden="true"><span class="badge">{e(badge)}</span></span>' if badge else ''
-    items = ''.join(f'<li class="bd"><span class="when">{period(y)}</span>{bm(kind(ks))}<div><p class="ttl sm">{titled(kt if ko else et)}</p>'
+    items = ''.join(f'<li class="bd"><span class="wh"><span class="when">{period(y)}</span>{bm(kind(ks))}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
                     f'<p class="sub-line">{meta(ks if ko else es, kind(ks))}</p></div></li>'
                     for y, kt, ks, et, es in PROJECTS)
     card('projects', f'<ol class="rows">{items}</ol>')
@@ -909,7 +909,7 @@ def view(lang):
     items = []
     for y, m, d, kr, er, kt, kv, et, ev in TALKS:
         # (no '예정' mark for a talk still to come: the owner's decision — a row reads the same before and after its day)
-        items.append(f'<li class="bd"><span class="when">{ym(y, m, d)}</span>{bm(kr if ko else er)}<div><p class="ttl sm">{titled(kt if ko else et)}</p>'
+        items.append(f'<li class="bd"><span class="wh"><span class="when">{ym(y, m, d)}</span>{bm(kr if ko else er)}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
                      f'<p class="sub-line">{meta(kv if ko else ev, kr if ko else er)}</p></div></li>')
     card('talks', f'<ol class="rows">{"".join(items)}</ol>')
 
@@ -944,8 +944,8 @@ def view(lang):
     # the page ends with the shelf: Contact, which a first tap turns into the address (script.js); a tap on the address
     # then writes to it
     # and beside it the Log, a pill of the same glass
-    w(f'<footer class="foot"><div class="foot-acts"><a class="mail-foot" data-mail="{MAIL}" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a>'
-      f'<a class="log-foot" href="/log/" aria-label="{"로그" if ko else "Log"}">{LOG_ICON}<span>Log</span></a>'
+    w(f'<footer class="foot"><div class="foot-acts"><a class="log-foot" href="/log/" aria-label="{"로그" if ko else "Log"}">{LOG_ICON}<span>Log</span></a>'
+      f'<a class="mail-foot" data-mail="{MAIL}" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a>'
       f'<button class="top-foot" type="button" aria-label="{"맨 위로" if ko else "Back to top"}" title="{"맨 위로" if ko else "Back to top"}">{UP_ICON}</button></div>'
       f'<div class="scene"><div class="ft-wm" aria-hidden="true">0128<i>.</i></div>{foot_scene(ko)}</div></footer>')
     w('</div>')

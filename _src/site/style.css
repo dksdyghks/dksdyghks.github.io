@@ -233,7 +233,7 @@ button { font: inherit; color: inherit; }
 .ttl a:focus-visible { outline-offset: 4px; }
 @media (hover: hover) {
   .rows:not(.car) > li:hover > div { transform: translateX(4px); }
-  .rows > li:hover > .when { color: var(--ink); }
+  .rows > li:hover .when { color: var(--ink); }
   .ttl a:hover, .edu-ttl a:hover { background-size: 100% 1px; }
   a:hover > .nw > .ext, a:hover > .sub .ext, a:hover > .ext { opacity: 1; transform: translate(2px, -2px); }
   .when a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
@@ -247,15 +247,36 @@ button { font: inherit; color: inherit; }
 .by { margin-top: 7px; font-size: 14px; line-height: 1.55; color: var(--mute); font-variant-numeric: tabular-nums; }
 .by .jv { display: block; }
 /* (12.18) the title leads; the journal named plainly, not in bold */
-.by .jr { font-weight: 500; color: var(--ink); }
+.by .jr { font-weight: 400; color: var(--ink); color: color-mix(in srgb, var(--ink) 62%, var(--mute)); }
 .dot { margin: 0 .38em; color: var(--mute); }
 .dot.eol { visibility: hidden; margin-right: 0; }
 .by .ab { display: inline-flex; align-items: baseline; margin-top: 3px; white-space: nowrap; }
 /* (12.18, the owner) KCI's grade in words before the journal, set off by a hairline; the owner's part beside the date on a phone */
 .by .kt { margin-right: 7px; padding-right: 7px; border-right: 1px solid rgba(22, 21, 18, .2); font-size: 12px; font-weight: 500; letter-spacing: .01em; color: var(--mute); white-space: nowrap; }
 .au.au-m, .sub-line.bm { display: none; }
+/* the date and, beside it on a phone, the owner's part or role (a wrapper that lays out as its two children) */
+.wh { display: contents; }
+/* (12.18, the owner) on a computer (both pages): the part or role in the date column, beside the date on a full
+   screen and under it on a smaller one; the copy in the lines under the title is then left to be read aloud only */
+@media (min-width: 721px) {
+  .rows > li > .wh { display: flex; flex-direction: column; align-items: flex-start; align-self: start; gap: 8px; min-width: 0; }
+  .wh > .au.au-m { display: inline-block; margin: 0; }
+  .wh > .sub-line.bm { display: inline-block; margin: 0; line-height: 1; }
+  .wh > .sub-line.bm .badge { margin-left: 0; }
+  .pubs .ab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+  .rows > li.bd > div .badge.aside { display: none; }
+}
+@media (min-width: 1500px) {
+  .rows > li { grid-template-columns: 250px minmax(0, 1fr); }
+  .rows > li > .wh { flex-direction: row; flex-wrap: nowrap; align-items: center; column-gap: 10px; }
+}
 .rows > li > .aw { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
 .aw > .sub-line { margin-top: 0; }
+/* (12.18, the owner) the laurel hangs before the line, so a school set under the award stands under its first word */
+.rows > li > .aw { --lw: 26px; padding-left: var(--lw); }
+@media (min-width: 1400px) { .rows > li > .aw { --lw: 32px; } }
+.aw > .ttl { margin-left: calc(-1 * var(--lw)); }
+.aw > .ttl > .laurel { width: calc(var(--lw) - 6px); height: calc(var(--lw) - 6px); margin-right: 6px; }
 /* (12.18, the owner) the author's role as a pill, an outline only: one step quieter than the KCI badge beside it */
 .au { display: inline-block; padding: 0 8px; border-radius: 99px; font: 500 12px/19px var(--f); letter-spacing: .01em; white-space: nowrap; color: var(--ink); box-shadow: inset 0 0 0 1px rgba(22, 21, 18, .2); }
 .badge { display: inline-block; margin-left: 9px; padding: 2px 10px; border-radius: 99px; font: 600 12px/1.5 var(--f); white-space: nowrap; background: var(--bk); color: #fff; vertical-align: 1px; }
@@ -398,8 +419,8 @@ button { font: inherit; color: inherit; }
 @media (max-width: 720px) {
   .rows.pubs > li, .rows > li.bd { grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; }
   .rows.pubs > li > div, .rows > li.bd > div { grid-column: 1 / -1; }
-  .rows > li.bd > .sub-line.bm { display: inline-block; align-self: center; justify-self: start; margin: 0; line-height: 1; }
-  .rows > li.bd > .sub-line.bm .badge { margin-left: 0; }
+  .rows > li.bd .sub-line.bm { display: inline-block; align-self: center; justify-self: start; margin: 0; line-height: 1; }
+  .rows > li.bd .sub-line.bm .badge { margin-left: 0; }
   .rows > li.bd > div .badge.aside { display: none; }
   .pubs .au.au-m { display: inline-block; align-self: center; justify-self: start; }
   .pubs .ab { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
