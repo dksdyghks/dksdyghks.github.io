@@ -31,7 +31,7 @@ def en_ym(y, m, d=None): return f'{EN_MONTH[m-1]} {d}, {y}' if d else f'{EN_MONT
 
 # ---------------------------------------------------------------- data
 # phrases kept on one line in titles: terms and noun groups a line break would cut in two
-KEEP = []   # (12.18, the owner) no words are held together in a title: a title fills its lines, the fitter mends a lone word
+KEEP = ['Investigation in Comparative', '전유화 금지 원칙과', '관련 우리나라 헌법재판소의 해석과', '재판의 전제성과 예외로서']   # (12.18, the owner) these stay on one line
 PERSON = {
     'ko': dict(name='안요환', role='공군사관학교 항공우주정책학과',
                fields=['입법정책', '정치관계법', '행정법', '헌법']),
@@ -101,12 +101,12 @@ PAPERS = [
      'A Study on the Improvements of National Election Commission’s Investigative Powers',
      LP[0], '제14권 제2호', LP[1], 'Vol. 14, No. 2', '31-59', None, None, None),
     ((2022, 8, 31), '헌법상 영장주의에 관한 일고찰', '- 적용범위의 현실화를 위한 개헌안을 중심으로 -',
-     'Constitutional Study Regarding the Scope of Korea’s Warrant Requirement for Administrative Institutions',
+     'Scope of Korea’s Warrant Requirement for Administrative Institutions',
      '입법학연구', '제19집 제2호', 'Journal of Legislation Studies', 'Vol. 19, No. 2', '159-184', None, None, None),
     ((2023, 12, 31), '제5기 헌법재판소 결정에 대한 성향분석', '- 집회·결사의 자유를 중심으로 -',
      'Analysis on the Judicial Inclination of the Fifth Korean Constitutional Court Regarding Right to Freedom of Assembly and Association',
      MS[0], '제74집', MS[1], 'Vol. 74', '107-124', None, None, None),
-    ((2024, 3, 31), '부동산 담보신탁에서 완전한 소유권의 이전 필요성에 관한 검토', '- 대법원 2022. 5. 12. 선고 2017다278187 판결을 중심으로 -',
+    ((2024, 3, 31), '부동산 담보신탁에서 완전한 소유권의 이전 필요성', '- 대법원 2022. 5. 12. 선고 2017다278187 판결을 중심으로 -',
      'A Study Regarding the Necessity of Transferring Absolute Ownership in Collateral Trust',
      'Ewha Law Review', '제13권', 'Ewha Law Review', 'Vol. 13', '71-88', None, None, None),
     ((2024, 4, 28), '군형법상 상관모욕죄의 입법적 및 해석적 오류', None,
@@ -116,7 +116,7 @@ PAPERS = [
      'A Constitutional Study on Korea’s Election Law for Overturning of Election due to Election Crime',
      BJ[0], '통권 제707호', BJ[1], 'No. 707', '115-142', None, None, ('서강대학교 연구비\u00a0지원', 'Funded by Sogang University')),
     ((2024, 12, 28), '우리나라의 적극행정 법제에 관한 연구', '- 제도의 모호성과 모순성 및 무가치성 문제를 중심으로 -',
-     'A Study on Korea’s Legislation for Active Administration',
+     'Korea’s Legislation for Active Administration',
      LJ[0], '통권 제768호', LJ[1], 'No. 768', '139-159', '이유진·안요환', 'Yu Jin Lee & Yohan Ahn', None),
     ((2025, 7, 31), '위헌법률심판에서 재판의 전제성과 예외로서 심판의 필요성', None,
      'Determining Prerequisite for Constitutional Adjudication',
@@ -365,7 +365,7 @@ DIRECT = {
     '선거범죄 조사 관련 우리나라 헌법재판소의 해석과 일본 사례': ('KCI', 'https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART003243892'),
     '제5기 헌법재판소 결정에 대한 성향분석': ('RISS', 'https://www.riss.kr/search/detail/DetailView.do?p_mat_type=1a0202e37d52c72d&control_no=45a7ec7c82856b0bc85d2949c297615a'),
     '공범과 신분에 관한 규정의 개선방안 연구': ('RISS', 'https://www.riss.kr/search/detail/DetailView.do?p_mat_type=1a0202e37d52c72d&control_no=a4dc7e3c0e39ae3ad18150b21a227875'),
-    '부동산 담보신탁에서 완전한 소유권의 이전 필요성에 관한 검토': ('RISS', 'https://www.riss.kr/search/detail/DetailView.do?p_mat_type=1a0202e37d52c72d&control_no=00f74ab16c5965fac85d2949c297615a'),
+    '부동산 담보신탁에서 완전한 소유권의 이전 필요성': ('RISS', 'https://www.riss.kr/search/detail/DetailView.do?p_mat_type=1a0202e37d52c72d&control_no=00f74ab16c5965fac85d2949c297615a'),
 }
 THESIS_URL = {
     '헌법상 영장주의와 선거관리위원회의 선거범죄 조사에 관한 연구': 'https://www.riss.kr/search/detail/DetailView.do?p_mat_type=be54d9b8bc7cdb09&control_no=e502ac393cc5d3a1ffe0bdc3ef48d419',
@@ -414,7 +414,7 @@ PAPER_REFS = {
     '우리나라의 적극행정 법제에 관한 연구': 'active-administration',
     '선거 관련 법제에 관한 헌법학적 연구': 'election-convictions',
     '군형법상 상관모욕죄의 입법적 및 해석적 오류': 'military-insult',
-    '부동산 담보신탁에서 완전한 소유권의 이전 필요성에 관한 검토': 'collateral-trust',
+    '부동산 담보신탁에서 완전한 소유권의 이전 필요성': 'collateral-trust',
     '제5기 헌법재판소 결정에 대한 성향분석': 'assembly-association',
     '헌법상 영장주의에 관한 일고찰': 'warrants',
     '선거관리위원회 조사권에 관한 일고찰': 'electoral-powers',
@@ -620,8 +620,12 @@ def view(lang):
 
     def nowidow(t):
         """Titles fill each line before the next (style.css: text-wrap: pretty); a phrase in KEEP is never broken inside."""
-        for k in KEEP:
+        held = [k for k in KEEP if k in t]
+        for k in held:
             t = t.replace(k, k.replace(' ', '\u00a0'))
+        if held and ' ' in t:   # (and its last two words together: the line after the held words is never one word)
+            a, _, b = t.rpartition(' ')
+            t = a + '\u00a0' + b
         return t.replace('Public-Private', 'Public-\u2060Private')   # (no break after the hyphen: a word joiner, unseen)
 
     def titled(t):
@@ -749,7 +753,7 @@ def view(lang):
             th = f'<div class="edu-theses">{th}</div>'
         dep = f' <span class="edu-dept">{e(dept)}</span>' if dept else ''  # Korean page only
         deg_line = '<span class="dot" aria-hidden="true"> · </span>'.join(
-            f'<span class="deg-top">{e(d)}</span>' if d in ('법학박사', 'Ph.D. in Law') else named(d) for d, _ in degs)  # the doctorate, in gold
+            f'<span class="deg-top">{e(d)}</span>' if d in ('법학박사', 'Ph.D. in Law') else named(d) for d, _ in degs)  # the doctorate, in bold
         mark = f'<span class="tl-mark">{EDU_MARKS[gi]}</span>' if gi < len(EDU_MARKS) and EDU_MARKS[gi] else ''
         if gi == 0 and EDU_TOP:
             mark += f'<span class="tl-mark tl-start" aria-hidden="true">{EDU_TOP}</span>'
@@ -890,19 +894,18 @@ def view(lang):
             k2 = t.find(' of the ') if not ko and len(t) > 40 else -1
             inner = f'<span class="nw">{e(t[:k2])}</span> <span class="nw">{e(t[k2 + 1:])}</span>' if k2 > 0 else e(t)
             units += f'<span class="u">{inner}</span>'
-        return units
-    # (12.18, the owner) a row's kind, or the owner's role at a meeting, is a word beside its date (under it on a wide screen)
-    def kd(k): return f'<span class="kind">{e(k)}</span>' if k else ''
-    items = ''.join(f'<li><span class="when">{period(y)}{kd(kind(ks))}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
-                    f'<p class="sub-line">{meta(ks if ko else es, None)}</p></div></li>'
+        # (12.18, the owner) the role at the end of the line, a badge as a paper's KCI mark is
+        return units + (f' <span class="badge aside">{e(badge)}</span>' if badge else '')
+    items = ''.join(f'<li><span class="when">{period(y)}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
+                    f'<p class="sub-line">{meta(ks if ko else es, kind(ks))}</p></div></li>'
                     for y, kt, ks, et, es in PROJECTS)
     card('projects', f'<ol class="rows">{items}</ol>')
 
     items = []
     for y, m, d, kr, er, kt, kv, et, ev in TALKS:
         # (no '예정' mark for a talk still to come: the owner's decision — a row reads the same before and after its day)
-        items.append(f'<li><span class="when">{ym(y, m, d)}{kd(kr if ko else er)}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
-                     f'<p class="sub-line">{meta(kv if ko else ev, None)}</p></div></li>')
+        items.append(f'<li><span class="when">{ym(y, m, d)}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
+                     f'<p class="sub-line">{meta(kv if ko else ev, kr if ko else er)}</p></div></li>')
     card('talks', f'<ol class="rows">{"".join(items)}</ol>')
 
     items = ''.join(f'<li><span class="when">{ym(*y) if isinstance(y, tuple) else y}</span><div><p class="ttl sm">{LAUREL}{titled(kt if ko else et)}</p>'

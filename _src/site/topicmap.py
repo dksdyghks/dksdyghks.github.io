@@ -34,7 +34,7 @@ TAGS = {  # Korean title (as stored in build.py) -> topic keys
     '선거관리위원회 조사권에 관한 일고찰': ['elec_comm', 'elec_crime', 'warrant', 'adm_inv', 'delib', 'reform', 'comp'],
     '헌법상 영장주의에 관한 일고찰': ['warrant', 'adm_inv', 'comp', 'reform'],
     '제5기 헌법재판소 결정에 대한 성향분석': ['adjud', 'rights', 'case'],
-    '부동산 담보신탁에서 완전한 소유권의 이전 필요성에 관한 검토': ['civil', 'case'],
+    '부동산 담보신탁에서 완전한 소유권의 이전 필요성': ['civil', 'case'],
     '군형법상 상관모욕죄의 입법적 및 해석적 오류': ['crim', 'security', 'adjud', 'case', 'comp', 'reform'],
     '선거 관련 법제에 관한 헌법학적 연구': ['elec_crime', 'elec_sys', 'delib', 'reform', 'comp'],
     '우리나라의 적극행정 법제에 관한 연구': ['admin', 'reform'],

@@ -216,7 +216,6 @@ button { font: inherit; color: inherit; }
 .rows:not(.car) > li:last-child { border-bottom: 1px solid var(--line); }
 .rows > li > div { min-width: 0; transition: transform .35s var(--ease); }
 .when { padding-top: 4px; font: 500 var(--t-2)/1.5 var(--fd); font-variant-numeric: tabular-nums; color: var(--mute); white-space: nowrap; transition: color .2s; }
-.when .kind { display: block; margin-top: 3px; font-weight: 600; letter-spacing: .02em; }   /* a row's kind (연구과제, 발표): under its date */
 .when a { display: inline-block; margin: -11px -8px; padding: 11px 8px; text-decoration: none; border-radius: var(--r-s); }
 .ttl { font: 400 clamp(18.1px, 1.62vw, 22px)/1.3 var(--serif); letter-spacing: -.012em; }
 [lang=ko] .ttl { font-weight: 600; font-size: clamp(17px, 1.42vw, 19.5px); line-height: 1.5; letter-spacing: -.02em; }
@@ -251,7 +250,7 @@ button { font: inherit; color: inherit; }
 .badge.kci-x { color: #35312A; box-shadow: inset 0 0 0 1px rgba(22, 21, 18, .26); }
 .badge.kci-x::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 5px 0 -1px; border-radius: 50%; background: #B8861B; vertical-align: .16em; }
 /* a role (발표, Speaker, 연구과제): a small tag of the sheet's own ink, a hairline round it and a breath of light inside */
-.sub-line .badge { display: inline; padding: 1px 9px; font-weight: 550; letter-spacing: .01em; background: linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, .04)); color: var(--ink); box-shadow: inset 0 0 0 .75px currentColor; }
+.sub-line .badge { display: inline-block; margin-left: 4px; padding: 0 8px; font: 500 12px/19px var(--f); letter-spacing: .01em; vertical-align: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, .04)); color: var(--ink); box-shadow: inset 0 0 0 .75px currentColor; }
 /* (where the browser mixes colours: a soft glass pill, its rim a little of the ink, a hair of light along the top) */
 @supports (color: color-mix(in srgb, red, blue)) { .sub-line .badge { background: color-mix(in srgb, currentColor 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 38%, transparent), inset 0 1px 0 rgba(255, 255, 255, .35); } }
 .c-talks .sub-line .badge { color: #E9E3D3; background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .18); }
@@ -291,7 +290,7 @@ button { font: inherit; color: inherit; }
 .edu-school, .inst-t .ttl { display: block; font: 600 clamp(18px, 1.6vw, 21px)/1.3 var(--fd); letter-spacing: -.018em; }
 [lang=ko] .edu-school, [lang=ko] .inst-t .ttl { font-weight: 700; font-size: clamp(17px, 1.5vw, 20px); line-height: 1.4; letter-spacing: -.02em; }
 .inst-t .sub-line { display: block; margin-top: 2px; }
-.deg-top { font-weight: 500; color: var(--ink); }
+.deg-top { font-weight: 650; color: var(--ink); }   /* (12.18, the owner) only the doctorate in bold */
 .edu-theses { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 14px 34px 0 58px; }
 @media (min-width: 1400px) { .edu-theses { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 /* a dissertation: a leaf of laid paper on the sheet, its upper edge caught by the light */
@@ -303,7 +302,7 @@ button { font: inherit; color: inherit; }
 .courses { margin: 16px 34px 0 58px; padding: 17px 20px 19px; border-radius: var(--r-m); background: linear-gradient(180deg, rgba(255, 255, 255, .92), rgba(255, 255, 255, .7)); box-shadow: inset 0 1px 0 #fff, var(--e2); }
 .courses-top { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; padding-bottom: 12px; border-bottom: 1px solid rgba(22, 21, 18, .1); }
 .courses-head { font: 700 17px/1.4 var(--f); white-space: nowrap; }
-.c-role { font-weight: 500; font-size: var(--t-3); color: #8A6410; white-space: nowrap; }
+.c-role { font-weight: 500; font-size: var(--t-3); color: var(--ink); white-space: nowrap; }
 [lang=en] .c-role::before { content: "("; margin-left: 7px; }
 [lang=en] .c-role::after { content: ")"; }
 [lang=ko] .c-role { font-weight: 700; font-size: 17px; color: var(--ink); }
@@ -425,14 +424,12 @@ button { font: inherit; color: inherit; }
   .edu > li:first-child .inst-t, .car > li:first-child > div > .inst:first-child .inst-t { padding-right: 40px; }
   .edu > li:not(:last-child)::after, .car > li:not(:last-child)::after { left: 0; }
   .edu > li:not(:last-child) > .inst::before, .car > li:not(:last-child) > div > .inst:first-child::before { display: none; }
-  /* (a phone: the kind beside the date, after a hairline) */
-  .when .kind { display: inline; margin: 0 0 0 10px; padding-left: 10px; border-left: 1px solid currentColor; border-left-color: color-mix(in srgb, currentColor 35%, transparent); }
 }
 /* ---------- a phone's type: one step smaller throughout, so the lines fill well (12.18, the owner) ---------- */
 @media (max-width: 480px) {
   .ttl .sub { letter-spacing: -.02em; }   /* (a phone: subtitles a little closer, so one size of them fits a line a step larger) */
   body { font-size: 15px; }
-  .ttl { font-size: clamp(13.5px, 3.9vw, 15px); line-height: 1.42; letter-spacing: -.012em; }   /* (one step smaller on a phone, every title alike, so the lines hold their phrases — 12.18, the owner) */
+  .ttl { font-size: clamp(12.5px, 3.55vw, 14px); line-height: 1.42; letter-spacing: -.012em; }   /* (one step smaller on a phone, every title alike, so the lines hold their phrases — 12.18, the owner) */
   [lang=ko] .ttl { font-size: clamp(13px, 3.65vw, 14px); line-height: 1.62; }
   /* (a phone's line is narrow: the sheet's side margins, the logos and the gap to the dotted line give back 24px, and a body's
      name is set to the screen, so "National Assembly Research Service" stands on one line from 360px up — 12.18, the owner) */
