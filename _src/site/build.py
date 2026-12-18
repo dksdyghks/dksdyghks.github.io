@@ -890,19 +890,19 @@ def view(lang):
             k2 = t.find(' of the ') if not ko and len(t) > 40 else -1
             inner = f'<span class="nw">{e(t[:k2])}</span> <span class="nw">{e(t[k2 + 1:])}</span>' if k2 > 0 else e(t)
             units += f'<span class="u">{inner}</span>'
-        # (the role: at the end of the line on a wide screen; on a phone it stands at the right of the date line, so the names
-        # have the whole line to themselves: style.css)
-        return units + (f' <span class="badge aside">{e(badge)}</span>' if badge else '')
-    items = ''.join(f'<li><span class="when">{period(y)}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
-                    f'<p class="sub-line">{meta(ks if ko else es, kind(ks))}</p></div></li>'
+        return units
+    # (12.18, the owner) a row's kind, or the owner's role at a meeting, is a word beside its date (under it on a wide screen)
+    def kd(k): return f'<span class="kind">{e(k)}</span>' if k else ''
+    items = ''.join(f'<li><span class="when">{period(y)}{kd(kind(ks))}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
+                    f'<p class="sub-line">{meta(ks if ko else es, None)}</p></div></li>'
                     for y, kt, ks, et, es in PROJECTS)
     card('projects', f'<ol class="rows">{items}</ol>')
 
     items = []
     for y, m, d, kr, er, kt, kv, et, ev in TALKS:
         # (no '예정' mark for a talk still to come: the owner's decision — a row reads the same before and after its day)
-        items.append(f'<li><span class="when">{ym(y, m, d)}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
-                     f'<p class="sub-line">{meta(kv if ko else ev, kr if ko else er)}</p></div></li>')
+        items.append(f'<li><span class="when">{ym(y, m, d)}{kd(kr if ko else er)}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
+                     f'<p class="sub-line">{meta(kv if ko else ev, None)}</p></div></li>')
     card('talks', f'<ol class="rows">{"".join(items)}</ol>')
 
     items = ''.join(f'<li><span class="when">{ym(*y) if isinstance(y, tuple) else y}</span><div><p class="ttl sm">{LAUREL}{titled(kt if ko else et)}</p>'
