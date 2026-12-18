@@ -443,8 +443,8 @@
     if (document.readyState === 'complete') ask(); else window.addEventListener('load', ask, { once: true });
   })();
 
-  // ---------- the cat in the tab icon: from 11 pm to 5 am it wears a night cap; while the visitor is on another tab it
-  // falls asleep, and it wakes when they come back ----------
+  // ---------- the window in the tab icon: from 11 pm to 5 am it is night in the window (the cat under the dark sky); while
+  // the visitor is on another tab the cat leaves the sill (at night only the moon is left), and comes back with them ----------
   (function () {
     var icons = all('link[rel="icon"][data-sleep]'), ready = false, warmed = {};
     if (!icons.length) return;
