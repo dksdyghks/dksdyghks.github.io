@@ -21,7 +21,7 @@
 | `psat/` | 송공. `index.html`의 `__V__`는 빌드 때 버전으로 바뀜 |
 | `shelf/` | 연구실 책장 앱(아래 따로 설명) |
 | `shelf-server/` | 연구실 책장 서버(Cloudflare Worker)와 배포·시험 |
-| `shelf-icon/` | 연구실 책장 아이콘 그리기 |
+| `shelf-icon/` | (옛 연구실 책장 아이콘. 지금은 `tools/logo/`가 그림) |
 
 `tools/`: 검증과 테스트
 
@@ -29,7 +29,8 @@
 |---|---|
 | `psat/` | 문항 검증. `bankcheck.js`(정답·해설 일관성), `verify-new.py`·`verify-bank.py`(계산·논리 문항 전수 재풀이), `textverify.js`·`dataverify.js`(화면에 보이는 문장만 읽고 독립 재풀이), `particles.js`(조사), `lint.js`(띄어쓰기·중복), `levels.js`·`test-gen.js`(생성기가 난이도마다 정상 출제하는지) |
 | `sg/` | 화면 테스트(Playwright). `flow.js`(풀이 흐름), `set-test.js`·`set40.js`(실전 세트), `doors-test.js`(숨은 문), `bankall.js`·`chartclip.js`·`tablewide.js`(모든 문항 렌더링, 그래프 잘림, 표 넘침), `pwa-test.js`(오프라인과 새 버전 교체), `hero.js`·`edu.js`·`home.js`·`stmt-widths.js`·`nf.js`(홈페이지), `yoai-test*.js`(요AI, 가짜 API) |
-| `cat/` | 고양이 아이콘(`render.js`)과 송공 링크 미리보기 카드(`og-cat.js`) |
+| `cat/` | 고양이 그림(`cat.js`)과 송공 링크 미리보기 카드(`og-cat.js`). 홈페이지 탭 아이콘은 이제 `logo/`가 그림 |
+| `logo/` | 창 마크: 홈페이지(17:00 해 지는 바다와 고양이, 탭의 낮·자리 비움·밤·밤 자리 비움 네 가지)·연구실(21:00 불 켜진 한 칸)·로그(01:28 달 아래 고양이)의 모든 아이콘. `python3 tools/logo/make.py --out DIR`로 사이트와 같은 경로에 그려 비교한 뒤 옮김(연구실 아이콘은 1502/·0608/에도 같은 파일) |
 | `lh/` | GitHub Pages처럼 gzip으로 보내는 정적 서버(`gzserve.js`)와 Lighthouse |
 
 ## 다시 작업할 때
@@ -83,4 +84,4 @@ sh /tmp/yohan-work/sg/serve.sh
 - **코드만 다시 배포**: `python3 site/shelf-server/deploy.py` (저장된 비밀값은 그대로 둠)
 - **서버 시험**: `cd site/shelf-server && node test.mjs` (가짜 R2와 임시 PIN 123456. 진짜 PIN은 쓰지 않음)
 - **외부 코드**: `shelf/vendor/`의 pdf.js 4.10.38과 pdf-lib 1.17.1은 npm 패키지의 배포본 그대로입니다. 사이트에만 두고 `_src`에는 넣지 않습니다(`npm pack pdfjs-dist@4.10.38 pdf-lib@1.17.1`로 다시 받을 수 있음).
-- **아이콘**: `node site/shelf-icon/render.js` (Playwright)
+- **아이콘**: `python3 tools/logo/make.py --out DIR` (Playwright). `DIR/_src/site/shelf/`의 아이콘을 `site/shelf/`와 1502/·0608/에 같은 파일로 둠
