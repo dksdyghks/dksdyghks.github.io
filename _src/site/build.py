@@ -33,7 +33,7 @@ def en_ym(y, m, d=None): return f'{EN_MONTH[m-1]} {d}, {y}' if d else f'{EN_MONT
 # phrases kept on one line in titles: terms and noun groups a line break would cut in two
 KEEP = ['Constitutional Court of Korea’s', 'Supreme Court of Korea’s', 'on Cybersecurity', 'Near Space', 'the Fifth Korean',
         'Improvements of National', 'for Severe Accidents', 'North Korea’s Civil Service', 'and the Space',
-        '통제에 관한 비교연구:', '전유화 금지 원칙과', '우리나라 헌법재판소의 해석과', '재판의 전제성과 예외로서', '관련 법제의 개선방안 연구']   # words in a title that never part (the owner, 12.18)
+        '통제에 관한 비교연구:', '전유화 금지 원칙과', '우리나라 헌법재판소의 해석과', '예외로서 심판의 필요성', '관련 법제의 개선방안 연구']   # words in a title that never part (the owner, 12.18)
 PERSON = {
     'ko': dict(name='안요환', role='공군사관학교 항공우주정책학과',
                fields=['입법정책', '정치관계법', '행정법', '헌법']),
