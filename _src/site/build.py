@@ -31,7 +31,9 @@ def en_ym(y, m, d=None): return f'{EN_MONTH[m-1]} {d}, {y}' if d else f'{EN_MONT
 
 # ---------------------------------------------------------------- data
 # phrases kept on one line in titles: terms and noun groups a line break would cut in two
-KEEP = ['Korea’s Interpretation', 'on Cybersecurity', 'Near Space']   # words in a title that never part (the owner, 12.18)
+KEEP = ['Constitutional Court of Korea’s', 'Supreme Court of Korea’s', 'on Cybersecurity', 'Near Space', 'the Fifth Korean',
+        'Improvements of National', 'for Severe Accidents', 'North Korea’s Civil Service', 'and the Space',
+        '통제에 관한 비교연구:', '전유화 금지 원칙과', '우리나라 헌법재판소의 해석과', '재판의 전제성과 예외로서', '관련 법제의 개선방안 연구']   # words in a title that never part (the owner, 12.18)
 PERSON = {
     'ko': dict(name='안요환', role='공군사관학교 항공우주정책학과',
                fields=['입법정책', '정치관계법', '행정법', '헌법']),
@@ -571,7 +573,6 @@ def foot_scene(ko):
 
 # A long name of a body is set in its natural pieces (class "u"): on a narrow screen it breaks between them, never inside
 # one ("National Assembly / Research Service"), and script.js fills each line with whole pieces (12.18, the owner)
-OWN_LINE_SUB = {'A Constitutional Perspective'}   # English subtitles set on a line of their own
 NAME_UNITS = {
     'Republic of Korea Air Force Academy': ('Republic of Korea', 'Air Force Academy'),
     'National Assembly Research Service': ('National Assembly', 'Research Service'),
@@ -623,7 +624,12 @@ def view(lang):
         """Titles fill each line before the next (style.css: text-wrap: pretty); a phrase in KEEP is never broken inside."""
         for k in KEEP:
             t = t.replace(k, k.replace(' ', '\u00a0'))
-        return t
+        return t.replace('Public-Private', 'Public-\u2060Private')   # (no break after the hyphen: a word joiner, unseen)
+
+    def titled(t):
+        """A title with a subtitle after ": " sets the subtitle on a line of its own, at every width (12.18, the owner)."""
+        h, c, tl = nowidow(t).partition(': ')
+        return f'<span class="tm">{e(h)}:</span><span class="sub">{e(tl)}</span>' if c else e(h)
 
     def linked(main, sub=None, href=None):
         main, sub = nowidow(main), (nowidow(sub) if sub else sub)
@@ -631,7 +637,7 @@ def view(lang):
         - the link icon is glued to the last word, so it never wraps alone;
         - a Korean subtitle's opening "-" stays with the word after it, its closing "-" with the word before it;
         - a short last word (연구, 오류, 검토 …) is kept with the word before it, so it never sits alone on a line;
-        - the gap before a subtitle is an ordinary space, so a subtitle that starts a new line is not indented."""
+        - a subtitle is a line of its own (12.18, the owner)."""
         def split_last(t, short_widow=False):
             t = t.rstrip()
             i = t.rfind(' ')
@@ -672,13 +678,11 @@ def view(lang):
             cls = 'sub dash' if lead.startswith('<span class="nw">―') else 'sub'  # (a Korean "―부제―" subtitle: on a phone it starts its own line)
             return f'<span class="{cls}">{lead}{e(h)}<span class="nw">{e(l)}{tail_extra}</span></span>'
 
-        # (no space before a subtitle that opens with 「: the bracket's own side bearing already makes the gap)
-        sp = '' if (sub or '').startswith('「') else '<span class="sp"> </span>'
         if not href:
-            return e(main) + (sp + sub_html(sub) if sub else '')
+            return f'<span class="tm">{e(main)}</span>' + sub_html(sub) if sub else e(main)
         icon = f'<span class="ext" aria-hidden="true">{LINK_ICON}</span>'
         if sub:
-            inner = e(main) + sp + sub_html(sub, icon)
+            inner = f'<span class="tm">{e(main)}</span>' + sub_html(sub, icon)   # (each a block of its own, set by script.js on its own)
         else:
             h, l = split_last(main)
             inner = e(h) + f'<span class="nw">{e(l)}{icon}</span>'
@@ -827,10 +831,7 @@ def view(lang):
             shown = None if (ks and CASE_NO.search(ks)) else ks  # e.g. "대법원 … 93다12947 판결을 기초로" is omitted
             title = linked(kt.rstrip(': ') if (ks and not shown) else kt, shown, href)
         else:
-            # (a subtitle the owner wants on a line of its own, at every width: "…: / A Constitutional Perspective", 12.18)
-            hd, _, tl = et.rpartition(': ')
-            # (any other subtitle after ": " is a .sub of its own, which script.js sets on a new line where that costs no line)
-            title = (linked(hd + ':', None, None) + f'<br><span class="nw">{e(tl)}</span>') if hd and tl in OWN_LINE_SUB else (linked(hd + ':', tl, None) if hd else linked(et, None, None))  # (the English page links no Korean-language text: every article is in Korean)
+            title = titled(et)  # (the English page links no Korean-language text: every article is in Korean)
         j, v = (kj, kv) if ko else (ej, ev)
         pg = pages if ko else 'pp. ' + pages.replace('-', '–')
         role = 'sole' if not ka else ('corr' if ka.endswith('안요환') else 'first')
@@ -894,7 +895,7 @@ def view(lang):
         # (the role: at the end of the line on a wide screen; on a phone it stands at the right of the date line, so the names
         # have the whole line to themselves: style.css)
         return units + (f' <span class="badge aside">{e(badge)}</span>' if badge else '')
-    items = ''.join(f'<li><span class="when">{period(y)}</span><div><p class="ttl sm">{e(nowidow(kt if ko else et))}</p>'
+    items = ''.join(f'<li><span class="when">{period(y)}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
                     f'<p class="sub-line">{meta(ks if ko else es, kind(ks))}</p></div></li>'
                     for y, kt, ks, et, es in PROJECTS)
     card('projects', f'<ol class="rows">{items}</ol>')
@@ -902,11 +903,11 @@ def view(lang):
     items = []
     for y, m, d, kr, er, kt, kv, et, ev in TALKS:
         # (no '예정' mark for a talk still to come: the owner's decision — a row reads the same before and after its day)
-        items.append(f'<li><span class="when">{ym(y, m, d)}</span><div><p class="ttl sm">{e(nowidow(kt if ko else et))}</p>'
+        items.append(f'<li><span class="when">{ym(y, m, d)}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
                      f'<p class="sub-line">{meta(kv if ko else ev, kr if ko else er)}</p></div></li>')
     card('talks', f'<ol class="rows">{"".join(items)}</ol>')
 
-    items = ''.join(f'<li><span class="when">{ym(*y) if isinstance(y, tuple) else y}</span><div><p class="ttl sm">{LAUREL}{e(nowidow(kt if ko else et))}</p>'
+    items = ''.join(f'<li><span class="when">{ym(*y) if isinstance(y, tuple) else y}</span><div><p class="ttl sm">{LAUREL}{titled(kt if ko else et)}</p>'
                     f'<p class="sub-line">{e(ks if ko else es)}</p></div></li>' for y, kt, ks, et, es in AWARDS)
     card('awards', f'<ol class="rows">{items}</ol>')
 

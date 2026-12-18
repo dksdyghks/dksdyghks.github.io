@@ -165,7 +165,8 @@
   // (12.17, the owner: a full first line, never a "balanced" short one). Three things only are mended:
   //  - a name in the lines under a title (class "u": a journal, its volume, a body, a meeting) is held whole, unless it is
   //    wider than the line or holding it whole would cost the block a line;
-  //  - a Korean "―부제―" that would begin at the end of the title's last line and run on begins a line of its own;
+  //  - a subtitle is a line of its own (a block, set on its own); a title or subtitle a little over its line is set a hair
+  //    tighter (never smaller) where that saves the line;
   //  - a last line of one word alone: the block is set a hair tighter or a hair looser (letters by at most .012em, then the
   //    spaces between words, closed by at most .04em or opened by at most .14em), whichever is the least change that takes the word up or brings a second word
   //    down to it — every line is still filled as far as it will go; only where none does, the word before it goes down with
@@ -173,7 +174,7 @@
   //  - (12.18, the owner) a name in the lines under a title of a meeting or a sponsor (.sub-line) is held whole even where
   //    that costs a line; it breaks only where it is wider than the line.
   // Whatever was mended is undone before the block is set again (a new width, the fonts in).
-  var FIT = '.h, .ttl, .edu-ttl, .edu-school, .sub-line, .by .jv, .courses-when, .edu-label';
+  var FIT = '.h, .ttl, .ttl .tm, .ttl .sub, .edu-ttl, .edu-school, .sub-line, .by .jv, .courses-when, .edu-label';
   var rng = document.createRange ? document.createRange() : null;
   if (rng) root.classList.add('fx');
   // the words of a block as they are set, gathered into lines (a .vh part, read aloud only, is left out)
@@ -219,16 +220,16 @@
     if (f.ws) el.style.wordSpacing = '';
     if (f.fs) el.style.fontSize = '';
     for (var i = f.glue.length - 1; i >= 0; i--) f.glue[i].node.replaceData(f.glue[i].at, 1, ' ');
-    if (f.own) f.own.classList.remove('own');
     for (i = 0; i < f.free.length; i++) f.free[i].classList.remove('u-free');
     el._fx = null;
   }
   function fitOne(el) {
     undo(el);
     if (!seen(el)) return;
+    if (el.querySelector('.tm')) return;   // (a title with a subtitle: the title and the subtitle are each set on their own)
     var cs = getComputedStyle(el), padL = parseFloat(cs.paddingLeft), w = el.clientWidth - padL - parseFloat(cs.paddingRight);
     if (!(w > 40)) return;
-    var f = { ls: false, ws: false, fs: false, glue: [], own: null, free: [] }, units = el.querySelectorAll('.u'), held = [], i;
+    var f = { ls: false, ws: false, fs: false, glue: [], free: [] }, units = el.querySelectorAll('.u'), held = [], i;
     el._fx = f;
     for (i = 0; i < units.length; i++) {
       if (units[i].getBoundingClientRect().width > w + 0.5) { units[i].classList.add('u-free'); f.free.push(units[i]); }
@@ -244,17 +245,25 @@
       if (lf.length < lines.length) { lines = lf; f.free = f.free.concat(held); }
       else for (i = 0; i < held.length; i++) held[i].classList.remove('u-free');
     }
-    // a subtitle that runs on from the middle of a line starts a line of its own — a Korean "―부제―" always (it then hangs
-    // past its 줄표), any other where that costs no line and leaves no stray word at the end of the title (12.18, the owner)
-    var sub = el.querySelector('.sub');
-    if (sub) {
-      var sr = sub.getClientRects();
-      if (sr.length > 1 && (sr[0].left > left + 1 || sub.classList.contains('dash'))) {
-        sub.classList.add('own'); f.own = sub;
-        var lo = measure(el), top = sub.getClientRects()[0].top, head = lo.filter(function (l) { return l.mid < top; });
-        if (sub.classList.contains('dash') || (lo.length <= lines.length && !poor(head, left, w))) lines = lo;
-        else { sub.classList.remove('own'); f.own = null; }
+    // (12.18, the owner) a title, or a subtitle, that runs a little over its line is set a hair tighter (letters by at most
+    // .025em, the size never changed: every title keeps one size), so it takes one line less (a subtitle: one line)
+    if (el.classList.contains('sub')) {   // (12.18, the owner) a subtitle is always one line: set smaller till it is (9px at least)
+      var fz = parseFloat(cs.fontSize);
+      for (var kz = 1; kz <= 45 && fz * (1 - kz / 100) >= 9; kz++) {
+        el.style.fontSize = (fz * (1 - kz / 100)).toFixed(2) + 'px';
+        var lz = measure(el);
+        if (lz.length === 1 && within(lz, right)) { f.fs = true; return; }
       }
+      el.style.fontSize = ''; return;
+    }
+    if (lines.length > 1 && el.matches('.ttl, .ttl .tm, .ttl .sub')) {
+      var fs1 = parseFloat(cs.fontSize), ls1 = parseFloat(cs.letterSpacing) || 0, want = el.classList.contains('sub') ? 1 : lines.length - 1, lsh;
+      for (var dd = 0.005; dd < 0.0251; dd += 0.005) {
+        el.style.letterSpacing = (ls1 - dd * fs1).toFixed(3) + 'px';
+        lsh = measure(el);
+        if (lsh.length <= want && within(lsh, right) && !poor(lsh, left, w)) { f.ls = true; lines = lsh; break; }
+      }
+      if (!f.ls) el.style.letterSpacing = '';
     }
     if (!poor(lines, left, w)) return;
     var base = lines.length, fs = parseFloat(cs.fontSize), ls0 = parseFloat(cs.letterSpacing) || 0, ws0 = parseFloat(cs.wordSpacing) || 0, d, lt;
@@ -282,7 +291,7 @@
     // then the block a hair smaller or larger (larger by at most 5%; smaller by at most 7%, 17px to 15.8px, and only where
     // that takes the word up), each size first as set, then a hair tighter
     var fs0 = el.style.fontSize;
-    for (d = 0.01; d < 0.071; d += 0.01) {
+    for (d = 0.01; d < 0.071 && !el.matches('.ttl, .ttl .tm'); d += 0.01) {   // (never a title: every title keeps one size)
       for (var sg = -1; sg <= (d < 0.051 ? 1 : -1); sg += 2) {
         el.style.fontSize = (fs * (1 + sg * d)).toFixed(2) + 'px';
         for (var t = 0; t <= 0.0061; t += 0.006) {
