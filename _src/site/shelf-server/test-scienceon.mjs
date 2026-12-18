@@ -126,7 +126,7 @@ for (const dir of ['../shelf','../../../1502','../../../0608']) {
       assert.equal(api.sourceDown('scienceon'),false);
       api.markSource('scienceon',{code:'scienceon_token'});
       await assert.rejects(api.scienceon('search',{}),e=>e.quiet);
-      const app=read('app');
+      const app=read('app-settings');   // (설정's part of app.js: the check of ScienceON's token)
       const check=Function('api',app.slice(app.indexOf('async function checkScienceOn('),app.indexOf('async function diagSection('))+';return checkScienceOn')(api);
       const button={}, note={};
       await check(button,note);
