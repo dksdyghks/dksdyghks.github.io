@@ -451,6 +451,9 @@ CLIP = """<svg aria-hidden="true" class="brass" viewBox="0 0 36 84" fill="none">
       </g>
     </svg>"""
 
+# (12.18, the owner) on a Korean phone the Log is reached from the hero, at the right end of the name's English line
+ALT_LOG = ('<a class="alt-log" href="/log/" aria-label="로그">Log<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" '
+           'stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg></a>')
 GLYPH_EXT = ('<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4" fill="none" stroke="currentColor"'
              ' stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>')
 _P = lambda k: PHOTO[k]
@@ -469,7 +472,7 @@ def profile(lang, sid):
     return f"""<header class="hero" id="{sid('top')}">
 <div class="hero-in">
   <div class="h-l">
-    <p class="alt" lang="{alt}">{e(PERSON[alt]['name'])}</p>
+    <p class="alt" lang="{alt}">{e(PERSON[alt]['name'])}{ALT_LOG if lang == 'ko' else ''}</p>
     <h1 class="name">{heading}</h1>
   </div>
   <div class="h-r"><div class="stage">
@@ -708,11 +711,10 @@ def view(lang):
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
     # the menu: a pill that floats over the page. 로그 (0128.kr/log/): a page of its own, last in both menus
     # (12.18, the owner) and on a phone, at the top of the Korean page, a 로그 button beside English (the menu is hidden there)
-    LOG_BTN = f'<a class="lang-btn log-btn" href="/log/">{LOG_ICON}<span>로그</span></a>' if ko else ''
     LOG_TAB = f'<a class="nav-ext" href="/log/">로그{GLYPH_EXT}</a>' if ko else ''   # (12.18, the owner) not in the English menu; its footer has it
     w(f'<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#{sid("top")}" aria-label="0128">0128<i>.</i></a>'
       f'<nav class="links" aria-label="{L["contents"]}"><span class="ind" aria-hidden="true"></span>' +
-      ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + f'</nav><div class="nav-r">{LOG_BTN}{switch}</div></div></header>')
+      ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + f'</nav><div class="nav-r">{switch}</div></div></header>')
     w(profile(lang, sid))
     w(f'<main class="main" id="{sid("main")}">')
 

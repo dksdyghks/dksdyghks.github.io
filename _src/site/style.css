@@ -105,8 +105,6 @@ button { font: inherit; color: inherit; }
 .lang-btn { -webkit-appearance: none; appearance: none; border: 0; margin: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .8), rgba(255, 255, 255, .35)); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 99px; font: 500 14px/1 var(--f); color: var(--ink); box-shadow: inset 1px 1px 0 #fff, inset 0 0 0 .5px rgba(19, 18, 16, .2), 0 1px 2px rgba(19, 18, 16, .08); transition: background .2s, color .2s, transform .15s; }
 .lang-btn svg { flex: none; width: 15px; height: 15px; }
 .lang-btn:active { transform: scale(.95); }
-.log-btn { display: none; margin-right: 8px; text-decoration: none; }
-@media (max-width: 720px) { .nav:not(.sm) .log-btn { display: inline-flex; } }
 @media (hover: hover) {
   .links a:hover { background: rgba(19, 18, 16, .05); }
   .links a.on:hover { background: none; }
@@ -121,6 +119,12 @@ button { font: inherit; color: inherit; }
 .hero-in { display: grid; grid-template-columns: minmax(0, 1fr) var(--sw); grid-template-rows: auto auto; column-gap: var(--g); align-items: end; max-width: 1432px; margin: 0 auto; }
 .h-l { grid-column: 1; grid-row: 1; min-width: 0; }
 .alt { display: flex; align-items: center; gap: 12px; height: 20px; margin-bottom: clamp(10px, 1.5vw, 18px); font: 450 clamp(15px, 1.35vw, 18px)/20px var(--f); letter-spacing: .04em; color: #B3AD9F; white-space: nowrap; }
+.alt-log { display: none; }
+@media (max-width: 720px) {
+  .alt-log { display: inline-flex; align-items: center; gap: 5px; margin: -12px 1px -12px auto; padding: 12px 4px; font: 500 14px/1 var(--f); letter-spacing: 0; color: #D8CFBF; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  .alt-log svg { flex: none; color: var(--gold); }
+  .alt-log:active { color: #FBF8F0; }
+}
 .alt::before { content: ""; flex: none; width: 22px; height: 1px; background: linear-gradient(90deg, var(--gold-l), var(--gold)); box-shadow: 0 0 8px rgba(241, 208, 138, .5); }
 /* the name: a box two lines of the English name high, in both languages (the Korean name stands on its foot), so nothing
    below it moves when the language changes */

@@ -125,8 +125,6 @@ clip-path: inset(0 0 round 99px); transition: clip-path .6s var(--ease); }
 .lang-btn { -webkit-appearance: none; appearance: none; border: 0; margin: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .8), rgba(255, 255, 255, .35)); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 99px; font: 500 14px/1 var(--f); color: var(--ink); box-shadow: inset 1px 1px 0 #fff, inset 0 0 0 .5px rgba(19, 18, 16, .2), 0 1px 2px rgba(19, 18, 16, .08); transition: background .2s, color .2s, transform .15s; }
 .lang-btn svg { flex: none; width: 15px; height: 15px; }
 .lang-btn:active { transform: scale(.95); }
-.log-btn { display: none; margin-right: 8px; text-decoration: none; }
-@media (max-width: 720px) { .nav:not(.sm) .log-btn { display: inline-flex; } }
 @media (hover: hover) {
 .links a:hover { background: rgba(19, 18, 16, .05); }
 .links a.on:hover { background: none; }
@@ -138,6 +136,12 @@ background: radial-gradient(90% 70% at 8% 0%, rgba(255, 244, 222, .07), rgba(255
 .hero-in { display: grid; grid-template-columns: minmax(0, 1fr) var(--sw); grid-template-rows: auto auto; column-gap: var(--g); align-items: end; max-width: 1432px; margin: 0 auto; }
 .h-l { grid-column: 1; grid-row: 1; min-width: 0; }
 .alt { display: flex; align-items: center; gap: 12px; height: 20px; margin-bottom: clamp(10px, 1.5vw, 18px); font: 450 clamp(15px, 1.35vw, 18px)/20px var(--f); letter-spacing: .04em; color: #B3AD9F; white-space: nowrap; }
+.alt-log { display: none; }
+@media (max-width: 720px) {
+.alt-log { display: inline-flex; align-items: center; gap: 5px; margin: -12px 1px -12px auto; padding: 12px 4px; font: 500 14px/1 var(--f); letter-spacing: 0; color: #D8CFBF; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.alt-log svg { flex: none; color: var(--gold); }
+.alt-log:active { color: #FBF8F0; }
+}
 .alt::before { content: ""; flex: none; width: 22px; height: 1px; background: linear-gradient(90deg, var(--gold-l), var(--gold)); box-shadow: 0 0 8px rgba(241, 208, 138, .5); }
 .name { display: flex; flex-direction: column; justify-content: flex-end; height: calc(var(--nf) * 1.68); margin: 0 0 clamp(16px, 1.7vw, 26px) calc(var(--nf) * -.04); font: 640 var(--nf)/.86 var(--fd); letter-spacing: -.05em; white-space: nowrap; }
 .name > span { display: block; overflow: hidden; padding: .06em .06em .06em 0; margin: -.06em 0; }
@@ -490,11 +494,11 @@ html { scroll-behavior: auto; }
 <body>
 <div class="view" id="view-ko" lang="ko" data-title="0128" hidden>
 <a class="skip" href="#main">본문 바로가기</a>
-<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#top" aria-label="0128">0128<i>.</i></a><nav class="links" aria-label="목차"><span class="ind" aria-hidden="true"></span><a href="#education">학력</a><a href="#affiliation">경력</a><a href="#papers">연구논문</a><a href="#projects">연구과제</a><a href="#talks">학술대회</a><a href="#awards">수상</a><a class="nav-ext" href="/log/">로그<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></nav><div class="nav-r"><a class="lang-btn log-btn" href="/log/"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h11.5a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h11.5"/><path d="M9 8.5h6"/></svg><span>로그</span></a><button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="View this page in English"><svg class="globe" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg><span>English</span></button></div></div></header>
+<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#top" aria-label="0128">0128<i>.</i></a><nav class="links" aria-label="목차"><span class="ind" aria-hidden="true"></span><a href="#education">학력</a><a href="#affiliation">경력</a><a href="#papers">연구논문</a><a href="#projects">연구과제</a><a href="#talks">학술대회</a><a href="#awards">수상</a><a class="nav-ext" href="/log/">로그<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a></nav><div class="nav-r"><button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="View this page in English"><svg class="globe" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg><span>English</span></button></div></div></header>
 <header class="hero" id="top">
 <div class="hero-in">
   <div class="h-l">
-    <p class="alt" lang="en">Yohan Ahn</p>
+    <p class="alt" lang="en">Yohan Ahn<a class="alt-log" href="/log/" aria-label="로그">Log<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg></a></p>
     <h1 class="name"><span><b>안요환</b></span></h1>
   </div>
   <div class="h-r"><div class="stage">
