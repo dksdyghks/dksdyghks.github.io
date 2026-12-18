@@ -9,9 +9,10 @@ const sameSet = (a, b, what) => assert.deepEqual([...a].sort(), [...b].sort(), w
 
 test('the Log\'s cat and the homepage\'s cat are one drawing', () => {
   const build = read('./site/build.py');
-  const home = /def _cat\(scarf\):\n    return \(([\s\S]*?)\)\ndef /.exec(build);
+  const home = /def _cat\(scarf(?:, g)?\):\n(?:    #[^\n]*\n)*    return \(([\s\S]*?)\)\ndef /.exec(build);
   assert.ok(home, 'the homepage draws its cat in build.py _cat()');
-  const homeCat = paths(home[1]);
+  // the homepage may lay a faint light line along the scarf (a highlight, not part of the drawing); leave it out
+  const homeCat = paths(home[1].replace(/<path d="[^"]*" stroke="#FFF4D8"[^>]*\/>/g, ''));
   assert.equal(homeCat.size, 10);
   const js = read('./site/log/log.js');
   const cat = /const CAT = \(cls\) => `([^`]+)`;/.exec(js);
