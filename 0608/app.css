@@ -2983,3 +2983,185 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
   @media (prefers-contrast: more) { .app .row, .mn-card, .src-guide, .tabbar, .btn { outline: 1px solid var(--n-mute); outline-offset: -1px; } }
 }
+
+/* =====================================================================================================================
+   R2 · glass and material (12.18, preview) — the owner's references (Collect UI: liquid glass, app icon, logo) on N1's frame.
+   One light from the upper left: every raised key, card and sheet gets a lit rim on its upper-left edge and a soft shade on
+   the lower right, and its shadow in layers (contact, near, far); the floating dark tools become smoked glass; the lock card
+   and the room's icon get an icon's polish. Tokens first (so labnext.css follows), then a few surfaces. Paint only: no words,
+   no pictures, no layout. The one blur is the phone's tab bar (a 60px strip), with a solid fallback. The paper is untouched.
+   ===================================================================================================================== */
+@media screen {
+  :root {
+    --n-top: inset 1px 1px 0 rgba(255,255,255,.95), inset -1px -1px 0 rgba(20,22,35,.035);
+    --n-e1: 0 0 0 .5px rgba(20,22,35,.1), 0 0 0 1px rgba(20,22,35,.035), 1px 1px 1px rgba(20,22,35,.05), 2px 3px 6px -3px rgba(20,22,35,.12);
+    --n-e2: 0 0 0 .5px rgba(20,22,35,.11), 0 0 0 1px rgba(20,22,35,.035), 1px 2px 2px rgba(20,22,35,.05), 3px 6px 10px -5px rgba(20,22,35,.12), 6px 16px 28px -14px rgba(20,22,35,.26);
+    --n-e3: 0 0 0 .5px rgba(20,22,35,.12), 0 0 0 1px rgba(20,22,35,.04), 1px 2px 3px rgba(20,22,35,.06), 4px 10px 20px -10px rgba(20,22,35,.2), 10px 34px 64px -20px rgba(20,22,35,.38);
+    --n-btn: linear-gradient(160deg, #ffffff 0%, #fcfcfd 46%, #f0f0f4 100%);
+    --n-pri: linear-gradient(165deg, #6c7ef6 0%, #4c60e8 46%, #3447d0 100%);
+    --n-pri-e: inset 0 1px 0 rgba(255,255,255,.4), inset 1px 0 0 rgba(255,255,255,.12), inset 0 -1px 0 rgba(10,16,70,.22), 0 0 0 1px var(--n-acc-d), 1px 2px 3px rgba(20,22,35,.18), 3px 10px 20px -8px rgba(59,79,216,.62);
+    --n-glass: linear-gradient(160deg, rgba(255,255,255,.94), rgba(250,250,252,.82));
+    --n-glass-e: inset 1px 1px 0 #fff, inset 0 0 0 1px rgba(255,255,255,.55), 0 0 0 .5px rgba(20,22,35,.12), 1px 2px 3px rgba(20,22,35,.06), 6px 16px 32px -12px rgba(20,22,35,.3);
+    --r2-well: inset 1px 1px 2px rgba(20,22,35,.08), inset 0 0 0 1px var(--n-line), inset -1px -1px 0 rgba(255,255,255,.8);
+    --r2-card: linear-gradient(160deg, #ffffff 0%, #ffffff 45%, #fbfbfc 100%);
+    --r2-smoke: linear-gradient(165deg, #3a3d4a 0%, #1e2028 48%, #14151b 100%);
+    --r2-smoke-e: inset 1px 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.06), inset 0 -1px 0 rgba(0,0,0,.5), 0 0 0 .5px rgba(0,0,0,.4), 1px 2px 3px rgba(20,22,35,.18), 6px 18px 34px -12px rgba(20,22,35,.55);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --n-top: inset 1px 1px 0 rgba(255,255,255,.09), inset -1px -1px 0 rgba(0,0,0,.25);
+      --n-e1: 0 0 0 1px rgba(255,255,255,.065), 1px 1px 1px rgba(0,0,0,.35), 2px 3px 6px -3px rgba(0,0,0,.5);
+      --n-e2: 0 0 0 1px rgba(255,255,255,.08), 1px 2px 3px rgba(0,0,0,.35), 4px 10px 18px -8px rgba(0,0,0,.55), 8px 22px 36px -18px rgba(0,0,0,.6);
+      --n-e3: 0 0 0 1px rgba(255,255,255,.1), 1px 2px 4px rgba(0,0,0,.4), 6px 14px 28px -12px rgba(0,0,0,.6), 12px 40px 70px -24px rgba(0,0,0,.85);
+      --n-btn: linear-gradient(160deg, #2a2c37 0%, #22242d 50%, #1b1d25 100%);
+      --n-glass: linear-gradient(160deg, rgba(40,42,54,.95), rgba(26,28,36,.92));
+      --n-glass-e: inset 1px 1px 0 rgba(255,255,255,.1), 0 0 0 1px rgba(255,255,255,.08), 6px 16px 32px -12px rgba(0,0,0,.75);
+      --r2-well: inset 1px 1px 2px rgba(0,0,0,.45), inset 0 0 0 1px var(--n-line), inset -1px -1px 0 rgba(255,255,255,.04);
+      --r2-card: linear-gradient(160deg, #1e2029 0%, #191b22 50%, #16181e 100%);
+      --r2-smoke: linear-gradient(165deg, #3e4252 0%, #282b36 50%, #1e2029 100%);
+      --r2-smoke-e: inset 1px 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(255,255,255,.07), inset 0 -1px 0 rgba(0,0,0,.5), 0 0 0 .5px rgba(0,0,0,.6), 6px 18px 34px -12px rgba(0,0,0,.75);
+    }
+  }
+
+  /* cards and fields: a lit face, a set-in well */
+  .list, .boot-list, .src-guide, .pp-res .pp-klist, .lh, .law-card, .cn-card, .rd-ind, .mlist button, .rm-card { background-image: var(--r2-card); box-shadow: var(--n-e1), var(--n-top); }
+  .find, .boot-find, .field input, .mn-search, .law-top .law-find, .law-find, .rd-find input, .rm-dialog input[name=topics] { box-shadow: var(--r2-well); }
+  .main .law-top .law-find:not(:focus-within) { box-shadow: var(--r2-well); }
+
+  /* the rail: the chosen place a glass key; the room's icon with an icon's rim; the fold's edge lit */
+  .rail, .boot-rail { box-shadow: inset -1px 0 0 var(--n-line), inset -2px 0 0 rgba(255,255,255,.7), inset -10px 0 14px -12px rgba(20,22,35,.18); }
+  .views button.on, .tree button.on, .trash-btn.on { background: var(--n-btn); box-shadow: var(--n-e1), var(--n-top), 3px 6px 10px -7px rgba(20,22,35,.3); }
+  .brand-mark { box-shadow: inset 1px 1px 0 rgba(255,255,255,.4), inset -1px -1px 0 rgba(0,0,0,.25), 0 0 0 .5px rgba(20,22,35,.3), 1px 2px 2px rgba(20,22,35,.18), 3px 6px 10px -4px rgba(20,22,35,.38); }
+  @media (prefers-color-scheme: dark) {
+    .rail, .boot-rail { box-shadow: inset -1px 0 0 var(--n-line), inset -10px 0 14px -12px rgba(0,0,0,.6); }
+    .views button.on, .tree button.on, .trash-btn.on { box-shadow: var(--n-e1), var(--n-top), 3px 6px 10px -7px rgba(0,0,0,.7); }
+  }
+
+  /* the bar: a lit lower edge over the hairline */
+  .bar { box-shadow: inset 0 -1px 0 var(--n-line), 0 1px 0 rgba(255,255,255,.65); }
+  @media (prefers-color-scheme: dark) { .bar { box-shadow: inset 0 -1px 0 var(--n-line), 0 1px 0 rgba(255,255,255,.03); } }
+  /* tracks and their lit keys: a groove, a glass knob */
+  .pp-sort, .seg, .cn-tabs, .sh-seg, .src-sw, .topnav, .rd-mode { box-shadow: var(--r2-well); }
+  .pp-sort button.on, .seg button.on, .cn-tabs button[aria-selected="true"], .src-sw button.on, .topnav button.on { box-shadow: var(--n-e1), var(--n-top), 2px 4px 8px -4px rgba(20,22,35,.22); }
+  .rd-mode button[aria-pressed="true"]::before, .rd-panel .seg button.on::before { box-shadow: var(--n-e1), var(--n-top), 2px 4px 8px -4px rgba(20,22,35,.22); }
+  .ck { box-shadow: inset 0 0 0 1.5px #b9bcc8, inset 1px 1px 2px rgba(20,22,35,.12), 0 1px 0 rgba(255,255,255,.8); }
+
+  /* the lock: the card as glass over a two-light ground; the keys as glass keys; the room's icon polished */
+  .gate, .gate:not(.boot), .boot-first .gate.boot { background: radial-gradient(900px 460px at 82% 8%, color-mix(in srgb, var(--n-acc) 15%, transparent) 0, transparent 70%), radial-gradient(700px 420px at 8% 96%, color-mix(in srgb, #e0a85a 12%, transparent) 0, transparent 70%), linear-gradient(var(--n-sf0), var(--n-bg)); }
+  .gate-card { background: var(--n-glass); box-shadow: var(--n-glass-e), 10px 50px 80px -40px color-mix(in srgb, var(--n-acc) 45%, transparent); }
+  .gate-card::before { box-shadow: inset 1px 1px 0 rgba(255,255,255,.45), inset -1px -1px 0 rgba(0,0,0,.22), 0 0 0 .5px rgba(20,22,35,.3), 1px 2px 2px rgba(20,22,35,.2), 4px 12px 18px -8px rgba(20,22,35,.5); }
+  .dots i { box-shadow: inset 0 0 0 1.5px #b9bcc8, inset 1px 1px 2px rgba(20,22,35,.15); }
+  .dots i.on { background: var(--n-pri); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 0 0 1px var(--n-acc-d), 1px 2px 5px -1px var(--n-acc); }
+  .pad button:active { background: var(--n-hov); box-shadow: var(--r2-well); }
+  @media (prefers-color-scheme: dark) { .dots i { box-shadow: inset 0 0 0 1.5px #9a9fad, inset 1px 1px 2px rgba(0,0,0,.4); } }
+
+  /* the reader: tools afloat as smoked glass; the tab one is on lit at its top edge; the paper itself untouched */
+  .rd-tools, .rd-walk { background: var(--r2-smoke); box-shadow: var(--r2-smoke-e); }
+  .rd-tools > button.on { box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 1px 2px rgba(0,0,0,.3); }
+  .rd-ind { box-shadow: var(--n-e2), var(--n-top); }
+  .rd-tabs button.on, .rd-title.one b, .rd-title.has-tabs > b { box-shadow: 0 0 0 1px var(--n-line), inset 1px 1px 0 rgba(255,255,255,.85), 0 -6px 10px -8px rgba(20,22,35,.3); }
+  .rd-top .rd-acts .ib.on, .rd-top .rd-acts .ib[aria-pressed="true"] { background: var(--n-btn); box-shadow: var(--n-e1), var(--n-top); }
+  .rd-note, .tabs-pop, .rd-ret { box-shadow: var(--n-e2), var(--n-top); }
+  @media (prefers-color-scheme: dark) { .rd-tabs button.on, .rd-title.one b, .rd-title.has-tabs > b { box-shadow: 0 0 0 1px var(--n-line), inset 1px 1px 0 rgba(255,255,255,.06), 0 -6px 10px -8px rgba(0,0,0,.6); } }
+
+  /* what floats: sheets, menus, the toast — a lit rim, layered shade */
+  .sheet, .menu, .uploads, .bulk, .rm-dialog, .ev-dialog { box-shadow: var(--n-e3), var(--n-top); }
+  .toast { background: var(--r2-smoke); box-shadow: var(--r2-smoke-e); }
+  .sh-a .mi { box-shadow: var(--n-e1), var(--n-top); }
+
+  /* the phone's tab bar: glass over the list as it passes under (a 60px strip); a plain bar where glass is not drawn */
+  @media (max-width: 699px) {
+    .tabbar { background: linear-gradient(180deg, rgba(255,255,255,.9), rgba(250,250,252,.94)); box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 -.5px 0 rgba(20,22,35,.14), 0 -10px 24px -14px rgba(20,22,35,.25); }
+    @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+      .tabbar { background: linear-gradient(180deg, rgba(255,255,255,.72), rgba(248,248,250,.8)); -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px); }
+    }
+    @media (prefers-color-scheme: dark) {
+      .tabbar { background: linear-gradient(180deg, rgba(30,32,40,.96), rgba(22,24,30,.97)); box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 -1px 0 rgba(0,0,0,.6), 0 -10px 24px -14px rgba(0,0,0,.6); }
+      @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) { .tabbar { background: linear-gradient(180deg, rgba(30,32,40,.74), rgba(22,24,30,.82)); } }
+    }
+    @media (prefers-reduced-transparency: reduce) { .tabbar { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--n-sf0); } }
+    .tabbar button.on::after, .tabbar button[aria-current="page"]::after { background: var(--n-pri); box-shadow: 0 2px 6px -1px var(--n-acc); }
+  }
+  /* an engine without color-mix(): the gate's ground as N1 drew it there */
+  @supports not (color: color-mix(in srgb, red 50%, blue)) { .gate, .gate:not(.boot), .boot-first .gate.boot { background: linear-gradient(var(--n-sf0), var(--n-bg)); } .gate-card { box-shadow: var(--n-glass-e); } }
+  @media (prefers-contrast: more) { .tabbar { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--n-sf0); } }
+}
+
+/* =====================================================================================================================
+   R2b · bold (12.18, preview) — the r4 icons' material on the frame: light from the upper left, a satin face with a soft
+   lit band over its top half, a bevel (bright above, dark below), shadows tinted indigo instead of grey. The lock as
+   glass over two clear glows; glass keys with a rim and a refraction band; the room's icon with a sheen; the chosen rail
+   item a raised key; the reader's tools as glass; list cards lifted. Paint only, no new blur; the paper untouched.
+   ===================================================================================================================== */
+@media screen {
+  :root {
+    --r2b-amb: rgba(44, 58, 160, .2);
+    --r2b-band: linear-gradient(180deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,.12) 48%, rgba(255,255,255,0) 52%);
+    --r2b-key: inset 0 1.5px 0 #fff, inset 1px 0 0 rgba(255,255,255,.85), inset 0 -1.5px 0 rgba(30,36,90,.1), 0 0 0 .5px rgba(30,36,90,.16), 1px 2px 2px rgba(30,36,90,.08), 3px 7px 14px -6px var(--r2b-amb);
+    --n-e1: inset 0 1px 0 rgba(255,255,255,.9), 0 0 0 .5px rgba(30,36,90,.13), 0 0 0 1px rgba(30,36,90,.03), 1px 2px 2px rgba(30,36,90,.06), 3px 6px 12px -6px var(--r2b-amb);
+    --n-e2: inset 0 1px 0 rgba(255,255,255,.9), 0 0 0 .5px rgba(30,36,90,.14), 1px 2px 3px rgba(30,36,90,.07), 4px 10px 18px -8px rgba(44,58,160,.22), 8px 24px 40px -18px rgba(44,58,160,.3);
+    --n-e3: inset 0 1px 0 rgba(255,255,255,.9), 0 0 0 .5px rgba(30,36,90,.15), 1px 2px 4px rgba(30,36,90,.08), 6px 14px 28px -12px rgba(44,58,160,.26), 14px 44px 80px -24px rgba(44,58,160,.42);
+    --n-pri: linear-gradient(180deg, rgba(255,255,255,.2) 0%, rgba(255,255,255,.04) 48%, rgba(255,255,255,0) 52%), linear-gradient(165deg, #6577F2 0%, #3B4FD8 50%, #2C3CB4 100%);
+    --n-pri-e: inset 0 1.5px 0 rgba(255,255,255,.42), inset 1px 0 0 rgba(255,255,255,.14), inset 0 -2px 0 rgba(10,16,70,.32), 0 0 0 .5px #2236a8, 1px 2px 3px rgba(20,30,110,.25), 4px 12px 22px -8px rgba(59,79,216,.7);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --r2b-amb: rgba(0,0,0,.55);
+      --r2b-band: linear-gradient(180deg, rgba(255,255,255,.1) 0%, rgba(255,255,255,.03) 48%, rgba(255,255,255,0) 52%);
+      --r2b-key: inset 0 1.5px 0 rgba(255,255,255,.14), inset 1px 0 0 rgba(255,255,255,.06), inset 0 -1.5px 0 rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.07), 1px 2px 2px rgba(0,0,0,.4), 3px 8px 14px -6px rgba(0,0,0,.6);
+      --n-e1: inset 0 1px 0 rgba(255,255,255,.07), 0 0 0 1px rgba(255,255,255,.07), 1px 2px 2px rgba(0,0,0,.4), 3px 6px 12px -6px rgba(0,0,0,.55);
+      --n-e2: inset 0 1px 0 rgba(255,255,255,.08), 0 0 0 1px rgba(255,255,255,.08), 1px 2px 3px rgba(0,0,0,.4), 6px 14px 24px -10px rgba(0,0,0,.6), 10px 30px 50px -20px rgba(10,14,50,.7);
+      --n-e3: inset 0 1px 0 rgba(255,255,255,.09), 0 0 0 1px rgba(255,255,255,.1), 2px 4px 8px rgba(0,0,0,.45), 8px 20px 40px -14px rgba(0,0,0,.7), 16px 50px 90px -24px rgba(10,14,60,.85);
+    }
+  }
+
+  /* keys and buttons: satin face with the lit band, a bevel */
+  .btn:not(.primary, .danger, .ghost), .tabs-btn, .mn-filters select, .kci-sel select, .pp-kci select { background: var(--r2b-band), var(--n-btn); box-shadow: var(--r2b-key); }
+  @media (hover: hover) { .btn:not(.primary, .danger, .ghost, :disabled):hover, .tabs-btn:hover { box-shadow: var(--r2b-key), 6px 14px 24px -12px rgba(44,58,160,.3); } }
+
+  /* list cards: lifted, the top edge lit */
+  .list, .boot-list { box-shadow: inset 0 1.5px 0 #fff, 0 0 0 .5px rgba(30,36,90,.14), 1px 2px 3px rgba(30,36,90,.06), 4px 12px 22px -10px rgba(44,58,160,.2), 10px 30px 50px -24px rgba(44,58,160,.3); }
+  @media (prefers-color-scheme: dark) { .list, .boot-list { box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 0 0 1px rgba(255,255,255,.07), 2px 4px 6px rgba(0,0,0,.4), 8px 22px 40px -16px rgba(0,0,0,.75); } }
+
+  /* the rail: the chosen place a raised glass key with its lit band; the room's icon with a sheen */
+  .views button.on, .tree button.on, .trash-btn.on { background: var(--r2b-band), var(--n-btn); box-shadow: var(--r2b-key), 5px 12px 20px -10px rgba(44,58,160,.32); }
+  .views button.on svg, .tree button.on svg { filter: drop-shadow(0 1px 1px rgba(59,79,216,.3)); }
+  .brand-mark, .gate-card::before { background: linear-gradient(160deg, rgba(255,255,255,.3) 0%, rgba(255,255,255,.06) 40%, rgba(255,255,255,0) 52%, rgba(0,0,0,.16) 100%), url(icon-192.png) center / cover;
+    box-shadow: inset 0 1.5px 0 rgba(255,255,255,.5), inset 1px 0 0 rgba(255,255,255,.2), inset 0 -1.5px 0 rgba(0,0,0,.3), 0 0 0 .5px rgba(20,24,70,.35), 1px 2px 2px rgba(20,24,70,.2), 4px 10px 16px -6px rgba(44,58,160,.45); }
+  .gate-card::before { width: 56px; height: 56px; border-radius: 14px; box-shadow: inset 0 2px 0 rgba(255,255,255,.5), inset 1.5px 0 0 rgba(255,255,255,.2), inset 0 -2px 0 rgba(0,0,0,.3), 0 0 0 .5px rgba(20,24,70,.35), 2px 3px 4px rgba(20,24,70,.2), 6px 16px 26px -8px rgba(44,58,160,.55); }
+
+  /* the lock: glass over two clear glows — the card lets the colour through, a rim, a refraction band across it */
+  .gate, .gate:not(.boot), .boot-first .gate.boot { background:
+      radial-gradient(620px 520px at 86% 6%, rgba(59,79,216,.42) 0, rgba(59,79,216,0) 70%),
+      radial-gradient(560px 480px at 6% 98%, rgba(232,184,74,.4) 0, rgba(232,184,74,0) 70%),
+      radial-gradient(420px 360px at 40% 50%, rgba(120,136,240,.16) 0, rgba(120,136,240,0) 70%),
+      linear-gradient(165deg, #f1f1f8 0%, #eceaf2 100%); }
+  .gate-card { background: linear-gradient(118deg, rgba(255,255,255,0) 24%, rgba(255,255,255,.42) 36%, rgba(255,255,255,0) 48%), linear-gradient(160deg, rgba(255,255,255,.68) 0%, rgba(255,255,255,.34) 100%);
+    box-shadow: inset 0 1.5px 0 #fff, inset 1.5px 0 0 rgba(255,255,255,.9), inset 0 -1px 0 rgba(255,255,255,.4), inset -1px 0 0 rgba(255,255,255,.35), 0 0 0 .5px rgba(40,50,130,.14), 2px 4px 8px rgba(40,50,130,.08), 10px 30px 60px -20px rgba(44,58,160,.4); }
+  .gate-card .pad button[data-d], .sheet .lk-pad button[data-d] { background: linear-gradient(118deg, rgba(255,255,255,0) 28%, rgba(255,255,255,.8) 42%, rgba(255,255,255,0) 56%), linear-gradient(170deg, rgba(255,255,255,.86) 0%, rgba(255,255,255,.4) 100%);
+    box-shadow: inset 0 1.5px 0 #fff, inset 1px 0 0 rgba(255,255,255,.9), inset 0 -1.5px 0 rgba(40,50,130,.12), inset 0 -8px 12px -8px rgba(40,50,130,.16), 0 0 0 .5px rgba(40,50,130,.16), 1px 2px 3px rgba(40,50,130,.08), 3px 8px 14px -6px rgba(44,58,160,.28); }
+  .gate-card .pad button[data-d]:active, .sheet .lk-pad button[data-d]:active { background: rgba(255,255,255,.4); box-shadow: inset 1px 2px 4px rgba(40,50,130,.2), 0 0 0 .5px rgba(40,50,130,.16); }
+  @media (hover: hover) { .gate-card .pad button[data-d]:hover { box-shadow: inset 0 1.5px 0 #fff, inset 1px 0 0 rgba(255,255,255,.9), inset 0 -1.5px 0 rgba(40,50,130,.1), 0 0 0 .5px rgba(40,50,130,.18), 2px 4px 6px rgba(40,50,130,.1), 5px 14px 22px -8px rgba(44,58,160,.36); } }
+  @media (prefers-color-scheme: dark) {
+    .gate, .gate:not(.boot), .boot-first .gate.boot { background:
+        radial-gradient(620px 520px at 86% 6%, rgba(80,100,240,.42) 0, rgba(80,100,240,0) 70%),
+        radial-gradient(560px 480px at 6% 98%, rgba(232,184,74,.22) 0, rgba(232,184,74,0) 70%),
+        linear-gradient(165deg, #15172a 0%, #0d0e15 100%); }
+    .gate-card { background: linear-gradient(118deg, rgba(255,255,255,0) 26%, rgba(255,255,255,.06) 38%, rgba(255,255,255,0) 50%), linear-gradient(160deg, rgba(44,48,68,.72) 0%, rgba(24,26,38,.6) 100%);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,.18), inset 1.5px 0 0 rgba(255,255,255,.08), inset 0 -1px 0 rgba(0,0,0,.4), 0 0 0 1px rgba(255,255,255,.08), 10px 30px 60px -20px rgba(0,0,0,.7); }
+    .gate-card .pad button[data-d], .sheet .lk-pad button[data-d] { background: linear-gradient(118deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.07) 44%, rgba(255,255,255,0) 58%), linear-gradient(170deg, rgba(255,255,255,.12) 0%, rgba(255,255,255,.04) 100%);
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,.16), inset 1px 0 0 rgba(255,255,255,.06), inset 0 -1.5px 0 rgba(0,0,0,.35), 0 0 0 1px rgba(255,255,255,.06), 3px 8px 14px -6px rgba(0,0,0,.55); }
+    .gate-card .pad button[data-d]:active, .sheet .lk-pad button[data-d]:active { background: rgba(255,255,255,.03); box-shadow: inset 1px 2px 4px rgba(0,0,0,.5); }
+  }
+
+  /* the reader's tools: smoked glass — translucent, a rim all round, a refraction band, an indigo shadow */
+  .rd-tools, .rd-walk { background: linear-gradient(118deg, rgba(255,255,255,0) 22%, rgba(255,255,255,.1) 36%, rgba(255,255,255,0) 50%), linear-gradient(180deg, rgba(255,255,255,.12) 0%, rgba(255,255,255,0) 50%), linear-gradient(165deg, rgba(52,56,74,.9) 0%, rgba(26,28,38,.92) 100%);
+    box-shadow: inset 0 1.5px 0 rgba(255,255,255,.3), inset 1px 0 0 rgba(255,255,255,.12), inset 0 -1.5px 0 rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.08), 0 0 0 .5px rgba(0,0,0,.4), 2px 4px 6px rgba(20,24,60,.2), 8px 20px 36px -12px rgba(30,40,120,.5); }
+  .rd-ind { background: var(--r2b-band), var(--n-btn); box-shadow: var(--r2b-key), 6px 16px 28px -12px rgba(44,58,160,.3); }
+  @media (prefers-reduced-transparency: reduce) { .rd-tools, .rd-walk { background: var(--r2-smoke); } .gate-card { background: var(--n-sf0); } }
+
+  /* tracks: deeper groove, lit knob */
+  .pp-sort button.on, .seg button.on, .cn-tabs button[aria-selected="true"], .src-sw button.on, .topnav button.on { background: var(--r2b-band), var(--n-btn); box-shadow: var(--r2b-key); }
+  .rd-mode button[aria-pressed="true"]::before, .rd-panel .seg button.on::before { background: var(--r2b-band), var(--n-btn); box-shadow: var(--r2b-key); }
+  @supports not (color: color-mix(in srgb, red 50%, blue)) { .gate, .gate:not(.boot), .boot-first .gate.boot { background: radial-gradient(620px 520px at 86% 6%, rgba(59,79,216,.3) 0, rgba(59,79,216,0) 70%), linear-gradient(var(--n-sf0), var(--n-bg)); } }
+}
