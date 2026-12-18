@@ -1,14 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import { appText } from './lib-app-source.mjs';
+import { loadShelf } from './lib-module-harness.mjs';
 
 for (const room of ['../1502','../0608','./site/shelf']) {
-  const src=appText(new URL(room+'/app.js',import.meta.url));
-  const part=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
-  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
   const laws={dateText:s=>s, histText:t=>String(t||'')};
-  const histList=Function('laws','esc',part('const todayDash =','// why a search')+part('function histHead(','function histBody(')+part('function histList(','function histSec(')+';return histList')(laws,esc);
+  // histList as shipped (app-law-history.js, with app.js's own esc)
+  const {histList}=await loadShelf(new URL(room,import.meta.url),'app-law-history.js',{laws},{expose:['histList']});
   const entry=(text,d,eff,extra={})=>({text,d,eff,title:'조문 제목',...extra});
   test(room+' a deleted or uncertain history is never presented as the operative statute',()=>{
     const h={done:false,list:[entry('', '2026-06-01','2026-10-01',{gone:true}),entry('이전 내용','2024-01-01','2024-03-01'),entry('시행일 불명','2022-01-01','')]};

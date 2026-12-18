@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { loadPart } from './lib-module-harness.mjs';
 
 for (const room of ['1502','0608','_src/site/shelf']) {
   const path = new URL('../'+room+'/kciq.js',import.meta.url);
-  const code=readFileSync(path,'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
-    .replaceAll('import.meta.url',JSON.stringify(path.href));
-  function open(network={}, saved=new Map()) {
+  // (kciq.js as shipped, loaded afresh by each open: its store and the network are played)
+  async function open(network={}, saved=new Map()) {
     const store={get:async(_,k)=>structuredClone(saved.get(k)), put:async(_,k,v)=>saved.set(k,structuredClone(v)), keys:async()=>[]};
     const requests=[];
     const fetch=async u=>{
@@ -18,10 +18,11 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       if (network.stale && name==='v.json') {body.v='old';network.stale=false;}
       return {ok:true,json:async()=>body};
     };
-    return {requests,...Function('store','navigator','fetch',code+';return {search,article,doiArticle,provision}')(store,{onLine:!network.offline},fetch)};
+    const {search,article,doiArticle,provision}=await loadPart(new URL('./',path),'kciq.js',{store,fetch,navigator:{onLine:!network.offline}},{expose:['provision']});
+    return {requests,search,article,doiArticle,provision};
   }
   test(room+' match citations in a single field and preserve article, paragraph, item and branch boundaries',async()=>{
-    const saved=new Map(), {search,requests,provision}=open({},saved);
+    const saved=new Map(), {search,requests,provision}=await open({},saved);
     const has=async (q,id)=>assert.ok((await search(q)).rows.some(r=>r.id===id),q);
     const absent=async(q,id)=>assert.ok(!(await search(q)).rows.some(r=>r.id===id),q);
     for(const q of ['헌법 제37조 제2항','헌법제37조제2항','「헌법」 제 ３７ 조 제 ２ 항','헌법 37조 2항'])await has(q,'ART003408839');
@@ -45,12 +46,12 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     assert.equal(provision('헌법 제1조')('헌법 제1조의 위상'),true);
     assert.equal(provision('헌법 제37조 제2항과 기본권'),null);
     assert.equal(new Set(requests).size,requests.length);
-    assert.deepEqual(await open({offline:true},saved).search('헌법 제37조 제2항',{facets:true}),r);
+    assert.deepEqual(await (await open({offline:true},saved)).search('헌법 제37조 제2항',{facets:true}),r);
   });
   test(room+' one automatic retry after reindex without mixing generations',async()=>{
     for(const read of [s=>s.search('헌법'),s=>s.search('헌법 제37조 제2항'),s=>s.article('ART003408839'),s=>s.doiArticle('10.14443/kimlaw.2026.38.2.11')]){
-      const s=open({stale:true});
-      assert.deepEqual(await read(s),await read(open()));
+      const s=await open({stale:true});
+      assert.deepEqual(await read(s),await read(await open()));
       assert.equal(s.requests.filter(x=>x==='v.json').length,2);
     }
   });

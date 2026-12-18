@@ -1,13 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { loadPart } from './lib-module-harness.mjs';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
   const path = new URL(dir+'/kciq.js',import.meta.url);
-  const code = readFileSync(path,'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
-    .replaceAll('import.meta.url',JSON.stringify(path.href));
+  // (kciq.js as shipped; its store and the network are played, and its index lookups (heldBy) are counted)
   const meter = {count:0};
-  const indexed = code.replace('function heldBy(buf, lists) {','function heldBy(buf, lists) { meter.count++;');
   const store = {get:async()=>null,put:async()=>{},keys:async()=>[]};
   const root = new URL('../1502/kciq/fast/',import.meta.url);
   const fetch = async u=>{
@@ -15,8 +14,8 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.match(name,/^[a-z0-9]+\.json$/);
     return {ok:true,json:async()=>JSON.parse(readFileSync(new URL(name,root),'utf8'))};
   };
-  const {search,doiInput,doiArticle,docketInput}=Function('store','navigator','fetch','meter',indexed+
-    ';return {search,doiInput,doiArticle,docketInput}')(store,{onLine:true},fetch,meter);
+  const {search,doiInput,doiArticle,docketInput}=await loadPart(new URL('./',path),'kciq.js',{store,fetch,navigator:{onLine:true}},
+    {expose:['docketInput'],wrap:{heldBy:shipped=>(...args)=>{meter.count++;return shipped(...args)}}});
   test(dir+' match a single pasted court reference with the same KCI papers as its docket',async()=>{
     for(const [plain,copy] of [['2024헌나8','헌재 2024헌나8 결정'],['2024헌나8','［１２］ 헌법재판소 ２０２４ 헌 나 ８ 결정 참조.'],['2025두32972','대법원 2025두32972 판결']]){
       const expected=await search(plain);

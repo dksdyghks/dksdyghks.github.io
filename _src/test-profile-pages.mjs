@@ -1,11 +1,11 @@
 // Exercise the real profile sheet with a deferred response and a synthetic author.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {setImmediate as settle} from 'node:timers/promises';
-import { appText } from './lib-app-source.mjs';
+import { loadShelf } from './lib-module-harness.mjs';
 
-async function profile(source,initial) {
+// The researcher's sheet (app-paper-sheet.js researcherSheet) as shipped; the sheet, its list and the search are played here.
+async function profile(dir,initial) {
   const requests=[], buttons=[], visible=[], keys=[], opened=[];
   let click;
   const list={
@@ -29,7 +29,7 @@ async function profile(source,initial) {
       }]:[]})
     }))}
   };
-  Function(...Object.keys(env),source+';return researcherSheet')(...Object.values(env))('김연구','A1');
+  (await loadShelf(new URL(dir,import.meta.url),'app-paper-sheet.js',env)).researcherSheet('김연구','A1');
   await settle();
   requests[0].done(initial); await settle();
   function tap(){
@@ -41,10 +41,8 @@ async function profile(source,initial) {
 }
 
 for(const dir of ['site/shelf','../1502','../0608']){
-  const js=appText(new URL(dir+'/app.js',import.meta.url));
-  const source=js.slice(js.indexOf('function researcherSheet('),js.indexOf('function yearBars('));
   test(dir+' repeated taps during a pending profile request cannot skip page three',async()=>{
-    const {tap,requests,pages,buttons,visible}=await profile(source);
+    const {tap,requests,pages,buttons,visible}=await profile(dir);
     tap(); tap();
     assert.deepEqual(pages(),[1,2]);
     requests[1].done(); await settle();
@@ -54,7 +52,7 @@ for(const dir of ['site/shelf','../1502','../0608']){
     assert.equal(buttons.length,0);
   });
   test(dir+' failed profile pagination preserves existing rows and retries the same page',async()=>{
-    const {tap,requests,pages,buttons,visible}=await profile(source);
+    const {tap,requests,pages,buttons,visible}=await profile(dir);
     tap(); requests[1].fail(); await settle();
     assert.deepEqual(visible,['연구1']);
     assert.equal(buttons.length,1);
@@ -65,13 +63,13 @@ for(const dir of ['site/shelf','../1502','../0608']){
     assert.equal(buttons.length,1);
   });
   test(dir+' an empty first page clears its notice when a later page has works',async()=>{
-    const {tap,requests,list,visible}=await profile(source,[]);
+    const {tap,requests,list,visible}=await profile(dir,[]);
     tap(); requests[1].done(); await settle();
     assert.deepEqual(visible,['연구2']);
     assert.doesNotMatch(list.innerHTML,/찾지 못했/);
   });
   test(dir+' later namesake evidence removes the old row without changing another paper’s tap target',async()=>{
-    const {tap,requests,keys,select,opened,visible}=await profile(source,['동명이인','연구1']);
+    const {tap,requests,keys,select,opened,visible}=await profile(dir,['동명이인','연구1']);
     const [removed,kept]=keys;
     tap(); requests[1].done(['연구2'],x=>x.t==='동명이인'); await settle();
     assert.deepEqual(visible,['연구1','연구2']);

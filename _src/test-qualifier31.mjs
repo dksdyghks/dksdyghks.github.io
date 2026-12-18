@@ -1,18 +1,18 @@
 import {readFileSync} from 'node:fs';
+import { loadPart } from './lib-module-harness.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
 for (const room of ['1502','0608','_src/site/shelf']) {
   const file = new URL('../'+room+'/kciq.js',import.meta.url);
-  const code = readFileSync(file,'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
-    .replaceAll('import.meta.url',JSON.stringify(file.href));
+  // (kciq.js as shipped; its store and the network are played)
   const fetch = async url=>{
     const name=url.pathname.split('/').pop();
     assert.match(name,/^[a-z0-9]+\.json$/);
     return {ok:true,json:async()=>JSON.parse(readFileSync(new URL('../1502/kciq/fast/'+name,import.meta.url)))};
   };
   const store={get:async()=>null,keys:async()=>[],put:async()=>{}};
-  const {search,paperFilter}=Function('store','navigator','fetch',code+';return {search,paperFilter}')(store,{onLine:true},fetch);
+  const {search,paperFilter}=await loadPart(new URL('./',file),'kciq.js',{store,fetch,navigator:{onLine:true}});
   test(room+' changing keyword order must not lose the docket or article number',async()=>{
     const rows=async q=>(await search(q,{size:500,facets:true})).rows.map(x=>x.id);
     for(const [topic,key,id] of [['탄핵','2024헌나8','ART003402360'],['과잉금지','헌법 제37조 제2항','ART003408839'],['선거운동','공직선거법 제59조 제4호','ART003344590']]){

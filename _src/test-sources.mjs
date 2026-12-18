@@ -1,16 +1,17 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
-import { appText } from './lib-app-source.mjs';
+import { loadShelf } from './lib-module-harness.mjs';
 const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
 const data=JSON.parse(read('../1502/kci/sources.json'));
 const entries=['03','06'].flatMap(m=>JSON.parse(read('../1502/kci/law/2026-'+m+'.json'))).filter(x=>x.j==='헌법학연구');
 const tick=()=>new Promise(r=>setImmediate(r));
 for(const room of ['0608','1502']){
- const src=appText(new URL('../'+room+'/app.js',import.meta.url));
- const papers=await import(new URL('../'+room+'/papers.js',import.meta.url));
- const slice=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
- function fixture(catalogue=data,files=[]){
+ const dir=new URL('../'+room+'/',import.meta.url), src=read('../'+room+'/app-paper-sheet.js');
+ const papers=await import(new URL('papers.js',dir)), kci=await import(new URL('kci.js',dir));
+ // The paper sheet's sources and shelf matching (app-paper-sheet.js, with app-kci.js's kciJn) as shipped, each fixture with
+ // its own catalogue, clock and shelf.
+ async function fixture(catalogue=data,files=[]){
    const elements={},slots=[],uploads=[],alerts=[],links=[],api={paperPdf:async()=>null};
    let now=Date.now();
    class TestDate extends Date { static now(){return now;} }
@@ -19,15 +20,14 @@ for(const room of ['0608','1502']){
    const ctx={Date:TestDate,api,el,$,liveFiles:()=>files,toast:s=>alerts.push(s),upload:(fs,original)=>{uploads.push(...fs);uploads.original=original},closeSheet(){},
      document:{querySelectorAll:()=>slots,body:{appendChild(){}}},
      fetch:async()=>({ok:true,json:async()=>catalogue}),papers:{mainTitle:t=>t,norm:s=>s,catalogueDoi:papers.catalogueDoi},unbidi:s=>s,
-     kci:{artiIdOf:Function('return '+read('../'+room+'/kci.js').split('export const artiIdOf = ')[1].split('\n')[0])()},
+     kci,
      esc:s=>s,safeHref:s=>s,stem:s=>s.split('.')[0],hasAuthor:s=>s.includes('_'),setTimeout:()=>0};
-   const code=slice('const kciJn =','function kciRow(')+slice('const societySites =','function paperSources(')+slice('function savedKciId(','function paperRow(');
-   const methods=Function(...Object.keys(ctx),code.replaceAll('import.meta.url',"'https://0128.kr/"+room+"/app.js'")+
-     ';return {publisherRoute,paperLinks,paperShortcut,paperActions,paperFileError,matchingFile,shelfTitles}')(...Object.values(ctx));
+   const m=await loadShelf(dir,['app-paper-sheet.js','app-kci.js'],ctx,{expose:['paperActions','paperFileError']});
+   const methods=Object.fromEntries(['publisherRoute','paperLinks','paperShortcut','paperActions','paperFileError','matchingFile','shelfTitles'].map(k=>[k,m[k]]));
    return {...methods,slots,api,uploads,links,alerts,$,advance:ms=>{now+=ms}};
  }
  test(room+' official routes keep search, HWP, PDF and unconfirmed sources distinct',async()=>{
-   const {publisherRoute:route,paperLinks,paperShortcut:action}=fixture();
+   const {publisherRoute:route,paperLinks,paperShortcut:action}=await fixture();
    assert.ok(src.includes((room==='0608'?'../1502/':'./')+'kci/sources.json'));
    await paperLinks();
    assert.equal(entries.length,23);
@@ -50,7 +50,7 @@ for(const room of ['0608','1502']){
    assert.equal(route({...p,j:'미상'},d),undefined);
  });
  test(room+' public papers match the publisher, issue and file, also after the list loads',async()=>{
-   const {publisherRoute:route,paperLinks,paperShortcut:action,paperActions,$,slots}=fixture({...data,kci:{}});
+   const {publisherRoute:route,paperLinks,paperShortcut:action,paperActions,$,slots}=await fixture({...data,kci:{}});
    const ids=new Map();
    const files=new URL('../1502/kci/law/',import.meta.url);
    for(const name of readdirSync(files).filter(n=>/^\d{4}-\d{2}\.json$/.test(n))){
@@ -91,7 +91,7 @@ for(const room of ['0608','1502']){
    assert.doesNotMatch($('.cs-probe').textContent,/찾지 못/);
  });
  test(room+' KCI wins over a volume, alternate-pagination PDF and search, offline and after a late response',async()=>{
-   const {paperLinks,paperShortcut:action,paperActions,$,slots,uploads,alerts}=fixture();
+   const {paperLinks,paperShortcut:action,paperActions,$,slots,uploads,alerts}=await fixture();
    const nr=['04','08'].flatMap(m=>JSON.parse(read('../1502/kci/law/2026-'+m+'.json'))).filter(x=>x.j==='입법과 정책');
    assert.equal(nr.length,30);
    const x=nr.find(r=>r.id==='ART003372164');
@@ -123,21 +123,21 @@ for(const room of ['0608','1502']){
    assert.equal(uploads.length,1);assert.equal(uploads[0].type,'application/pdf');
    assert.equal(uploads.original,'KCI_FI003372164.pdf');
    const issue={id:'ART003348308',j:'헌법재판연구',p:'헌법재판연구원',fp:'3'};
-   const a=fixture();await a.paperLinks();
+   const a=await fixture();await a.paperLinks();
    assert.match(a.paperShortcut(issue),/>KCI 원문</);
    a.paperActions({isConnected:true},issue);await tick();
    assert.match(a.$('.cs-society').innerHTML,/제13권 제1호 전체 PDF/);
    const direct={id:'ART003345480',j:'법제',p:'법제처'};
    assert.match(a.paperShortcut(direct),/>KCI 원문</);
    assert.match(a.publisherRoute(direct).url,/list_key=134315/);
-   const late=fixture({pdf:{},jams:{}}),updated=late.paperActions({isConnected:true},x);
+   const late=await fixture({pdf:{},jams:{}}),updated=late.paperActions({isConnected:true},x);
    await tick();
    updated({id:'ART000000009',open:true});assert.match(late.paperShortcut(x),/KCI 확인/);
    updated({id:x.id,open:true});assert.match(late.paperShortcut(x),/KCI 원문/);
  });
  test(room+' exact publisher PDF shortcut replaces the KCI catalogue hop but preserves every KCI fallback',async()=>{
    const catalogue={...data,official:{...data.official},kci:{...data.kci},kciPreview:{...data.kciPreview}};
-   const f=fixture(catalogue);
+   const f=await fixture(catalogue);
    const rows=new Map(readdirSync(new URL('../1502/kci/law/',import.meta.url))
      .filter(n=>/^\d{4}-\d{2}\.json$/.test(n))
      .flatMap(n=>JSON.parse(read('../1502/kci/law/'+n))).map(x=>[x.id,x]));
@@ -192,7 +192,7 @@ for(const room of ['0608','1502']){
    // confirmedKci may still know this ID after the detail response; use a
    // second fixture without a detail response to test the withdrawn route.
    const independentCatalog={...data,official:{...data.official},kci:{},kciPreview:{}};
-   const g=fixture(independentCatalog);await g.paperLinks();
+   const g=await fixture(independentCatalog);await g.paperLinks();
    assert.match(g.paperShortcut(x),/data-search-title=/);
    g.slots.push(slot2,slot3);
    delete independentCatalog.official[x.id]; g.advance(3600001);
@@ -200,25 +200,25 @@ for(const room of ['0608','1502']){
    assert.match(slot2.innerHTML,/학회 검색/);assert.doesNotMatch(slot2.innerHTML,/download_pdf/);
    assert.equal(slot3.innerHTML,'');
  });
- test(room+' KCI file numbers survive renaming and cannot match a different or ambiguous paper',()=>{
+ test(room+' KCI file numbers survive renaming and cannot match a different or ambiguous paper',async()=>{
    const x={id:'ART003372164',t:'논문',a:['연구자']};
    const saved={name:'수정한 제목.pdf',orig:'KCI_FI003372164.pdf',id:'one'};
    const other={name:'연구자_논문.pdf',orig:'KCI_FI003372165.pdf',id:'two'};
-   const files=[saved,other], {matchingFile,shelfTitles}=fixture(data,files);
+   const files=[saved,other], {matchingFile,shelfTitles}=await fixture(data,files);
    assert.equal(matchingFile(shelfTitles(),x),saved);
    assert.equal(matchingFile(shelfTitles(),{...x,id:'ART003372166'}),undefined);
    files.push({...saved,id:'three'});
    assert.equal(matchingFile(shelfTitles(),x),undefined);
  });
  test(room+' KPLA PDF posts are distinct from both KCI and a generic society search',async()=>{
-   const {paperShortcut,paperLinks,publisherRoute}=fixture();
+   const {paperShortcut,paperLinks,publisherRoute}=await fixture();
    const x={id:'ART003058831',j:'공법연구',p:'한국공법학회',t:'공법'};
    assert.match(paperShortcut(x),/data-find-title/);
    await paperLinks();
    assert.match(paperShortcut(x),/bmode=view&idx=19671640/);
    assert.match(paperShortcut(x),/학회 PDF/);
    assert.match(paperShortcut({...x,open:true}),/학회 PDF/);
-   const released=fixture({...data,kciPreview:{}});await released.paperLinks();
+   const released=await fixture({...data,kciPreview:{}});await released.paperLinks();
    assert.match(released.paperShortcut({...x,open:true}),/KCI 원문/);
    assert.equal(publisherRoute({...x,p:'다른 학회'}),undefined);
    assert.equal(publisherRoute(x,{kpla:{[x.id]:'1&next=example'}}).type,'search');
@@ -229,7 +229,7 @@ for(const room of ['0608','1502']){
    const z={...x,id:'ART003394729',t:'민주주의와 헌법재판'};
    const sample={...data,kciPreview:{[x.id]:'2026-12-14',[y.id]:'2026-12-14',[z.id]:'2026-12-14'},
       kci:{[x.id]:'2026-12-14',[y.id]:'2026-12-13'}};
-   const f=fixture(sample);
+   const f=await fixture(sample);
    const slot={dataset:{article:z.id,journal:z.j,pub:z.p,opened:'1',searchTitle:z.t},innerHTML:''};
    f.slots.push(slot);
    const update=f.paperActions({isConnected:true},x);
@@ -247,7 +247,7 @@ for(const room of ['0608','1502']){
    f.paperActions({isConnected:true},y);await tick();
    assert.match(f.$('.cs-source-note').textContent,/HWP/);
    assert.doesNotMatch(f.$('.cs-probe').textContent,/찾지 못/);
-   const newFull=fixture({...sample,kci:{[x.id]:'2026-12-15'}});
+   const newFull=await fixture({...sample,kci:{[x.id]:'2026-12-15'}});
    await newFull.paperLinks();
    assert.match(newFull.paperShortcut({...x,open:false}),/>KCI 원문</);
    const unknown={...x,open:false,id:'ART000000008'};
@@ -257,7 +257,6 @@ for(const room of ['0608','1502']){
  });
 
  test(room+' a delayed DOI opens the publisher from the first sheet without overriding another source',async()=>{
-   const code=slice('const kciJn =','function kciRow(')+slice('function paperSources(', '// a paper\'s keywords:')+slice('function kciSheet(', 'function paperGo(');
    const id='ART003058840',doi='10.38176/PublicLaw.2024.2.52.3.287',url='https://doi.org/'+doi;
    async function open(row={},result={id,doi},closed=false){
      const x={id,j:'공법연구',p:'한국공법학회',t:'자료',nanet:'https://example.org/library',...row};
@@ -271,7 +270,8 @@ for(const room of ['0608','1502']){
        kciIssue:()=>'',kciWhen:()=>'',kciPg:()=>'',esc:String,paperArt:x=>x.id,safeHref:String,
        supplementKci:async()=>result
      };
-     Function(...Object.keys(ctx),code+';return kciSheet')(...Object.values(ctx))(x);
+     // (kciSheet as shipped; its own collaborators in app-paper-sheet.js — paperActions, supplementKci… — are played)
+     (await loadShelf(dir,['app-paper-sheet.js','app-kci.js'],ctx,{swapDeclared:true})).kciSheet(x);
      if(closed)box.isConnected=false;
      await tick();
      assert.match(links.innerHTML,/example\.org\/library/);
@@ -297,7 +297,7 @@ for(const room of ['0608','1502']){
  });
 
  test(room+' initial full text lookup sends the identifier without external query parameters',async()=>{
-   const {paperActions,api}=fixture();
+   const {paperActions,api}=await fixture();
    const calls=[];
    api.paperPdf=async req=>{calls.push(req.doi);return null};
    for(const doi of ['https://doi.org/10.1234/Case(1)?ref=demo#page','10.1234/a/../b']){
@@ -306,7 +306,7 @@ for(const room of ['0608','1502']){
    assert.deepEqual(calls,['10.1234/Case(1)','']);
  });
  test(room+' late DOI restarts the lookup, and an earlier miss cannot overwrite success',async()=>{
-   const {paperActions,api,$,uploads,links}=fixture();let resolve;
+   const {paperActions,api,$,uploads,links}=await fixture();let resolve;
    const pdf=new Blob(['%PDF-1.7 test']);
    api.paperPdf=({doi,probe})=>!doi?new Promise(r=>resolve=r):Promise.resolve(probe?{host:'example.org'}:{blob:pdf});
    const update=paperActions({isConnected:true},{...entries[0],id:'ART000000080',doi:''});
@@ -323,7 +323,7 @@ for(const room of ['0608','1502']){
    assert.equal(uploads[0].type,'application/pdf');URL.revokeObjectURL(links[0].href);
  });
  test(room+' bad, mismatched and stale PDFs stay out of the shelf',async()=>{
-   const {paperActions,$,alerts,uploads,matchingFile}=fixture();
+   const {paperActions,$,alerts,uploads,matchingFile}=await fixture();
    const box={isConnected:true},x=entries[0];
    paperActions(box,x);const inp=$('.cs-put input');
    async function pick(name,text){inp.files=[new File([text],name)];await inp.onchange();}

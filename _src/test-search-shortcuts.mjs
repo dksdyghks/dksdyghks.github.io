@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import { appText } from './lib-app-source.mjs';
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const origin='https://0128.kr';
 const menu=new Map([['papers','논문 찾기'],['cases','판례 찾기'],['law','법령 찾기']]);
@@ -9,9 +8,10 @@ for(const room of ['1502','0608']){
  const mf=room+'/manifest.webmanifest',html=read(room+'/index.html');
  const url=new URL(html.match(/<link rel="manifest" href="([^"]+)"/)[1],origin+'/'+room+'/');
  const data=JSON.parse(read(mf));
- const js=appText(new URL('../'+room+'/app.js',import.meta.url));
+ // (the opening route is a few lines inside startLibrary, app.js; navNow and navHash are app-ui.js's)
+ const js=read(room+'/app.js'), ui=read(room+'/app-ui.js');
  const code=js.slice(js.indexOf('const h = /^#(law|cases|papers)'),js.indexOf('else if (f && folderById'));
- const nav=js.slice(js.indexOf('const navNow ='),js.indexOf('const sameNav ='));
+ const nav=ui.slice(ui.indexOf('const navNow ='),ui.indexOf('const sameNav ='));
  const enter=Function('location','caseLike','render','const S={view:{kind:"home"},pq:"old",cq:"old",lq:"old"};const unhash=decodeURIComponent;'+nav+code+';return [S.view.kind,navHash(navNow())]');
  test(room+' shortcuts stay in their room and route to a fresh subject search',()=>{
    const path=origin+'/'+room+'/';

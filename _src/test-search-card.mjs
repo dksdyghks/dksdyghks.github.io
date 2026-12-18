@@ -1,14 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import { appText } from './lib-app-source.mjs';
+import { loadShelf } from './lib-module-harness.mjs';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
   const file = name => new URL(dir+'/'+name+'.js',import.meta.url);
   const {newPool,partOf} = await import(file('pfind'));
-  const app = appText(file('app'));
-  const start = app.indexOf('function ppWho(v)');
-  const ppWho = Function('esc',app.slice(start,app.indexOf('// the question is a journal',start))+'\nreturn ppWho;')(String);
+  // the researcher card as shipped (app-papers-find.js)
+  const {ppWho} = await loadShelf(new URL(dir,import.meta.url),'app-papers-find.js',{esc:String},{expose:['ppWho']});
   const who = '김연구';
   const record = (id,title) => partOf.nanet({id:'work-'+id+'-'+title,kind:'ARTICLE',title,
     authors:[who],ids:{[who]:id},year:'2026',journal:'공법연구',publisher:'한국공법학회'});

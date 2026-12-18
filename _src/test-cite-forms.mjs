@@ -1,13 +1,9 @@
 // 인용 복사 (papers.citeOf): the forms Korean law journals print, and no stray punctuation when a field is unknown
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { test } from 'node:test';
 for (const dir of ['site/shelf', '../1502', '../0608']) {
-  const code = fs.readFileSync(new URL(dir + '/papers.js', import.meta.url), 'utf8');
-  if (!code.includes("(a thesis is cited as a paper is")) continue;   // (a room not built from these sources yet)
-  const pick = (from, to) => code.slice(code.indexOf(from), code.indexOf(to, code.indexOf(from)));
-  const src = pick('export function tidyTitle', '// subjects in Korean first') + pick('export function issueText', '// a footnote citation') + pick('export function citeOf', 'export const cite =');
-  const { citeOf } = new Function('volWord', src.replace(/export /g, '') + '; return { citeOf };')((j) => (j === '공법연구' ? '집' : j === '행정법연구' ? '호' : '권'));
+  // citeOf as shipped (papers.js), with the journals' own units (naming.js: 공법연구 제…집, 행정법연구 제…호)
+  const { citeOf } = await import(new URL(dir + '/papers.js', import.meta.url));
   const R = await import(new URL(dir + '/refs.js', import.meta.url));
   const base = { authors: ['김서연'], title: '허위사실공표죄 :사실과 의견', journal: '헌법학연구', publisher: '한국헌법학회', year: '2025', kind: 'ARTICLE' };
   test(dir + ' 논문 · 단행본 · 학위논문', () => {

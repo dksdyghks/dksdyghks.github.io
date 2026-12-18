@@ -1,16 +1,15 @@
 // Synthetic pages. A magnified reader can show only one column of a paper.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import { readerWith } from './lib-module-harness.mjs';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
-  const js=readFileSync(new URL(dir+'/reader.js',import.meta.url),'utf8');
-  const i=js.indexOf('export class Reader {');
-  const src=js.slice(i+7,js.indexOf('\n}',i)+2);
+  let jobs=[];
+  // the shipped Reader (reader.js); its timers are held here and run by the test
+  const Reader=await readerWith(new URL(dir,import.meta.url),{matchMedia:()=>({matches:true}),innerWidth:1200,
+    setTimeout:fn=>jobs.push(fn),clearTimeout:()=>{},esc:String,GAP:14});
   function fixture(){
-    const jobs=[];
-    const Reader=Function('clamp','matchMedia','innerWidth','setTimeout','clearTimeout','esc','GAP','return '+src)(
-      (v,a,b)=>Math.max(a,Math.min(v,b)),()=>({matches:true}),1200,fn=>jobs.push(fn),()=>{},String,14);
+    jobs=[];
     const scroller={scrollLeft:80,scrollTop:125,clientWidth:500,clientHeight:800,scrollWidth:1600,scrollHeight:4000,
       scrollTo({top,left}){this.scrollTop=top;if(left!=null)this.scrollLeft=left},
       getBoundingClientRect(){return {top:30,left:60,height:800}}};

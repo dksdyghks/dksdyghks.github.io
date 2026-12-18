@@ -1,19 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import { readerWith } from './lib-module-harness.mjs';
 
 // Keep the delayed search correction under a deterministic clock, including
 // the case where a contact has already ended by the time the layer is ready.
 for (const dir of ['site/shelf','../1502','../0608']) {
-  const js=readFileSync(new URL(dir+'/reader.js',import.meta.url),'utf8');
-  const start=js.indexOf('export class Reader');
-  const code=js.slice(start+7,js.indexOf('\n}',start)+2);
-  function setup(){
+  async function setup(){
     const tasks=new Map(); let id=0;
     const document={addEventListener(){}},window={addEventListener(){}};
     const env={document,window,innerWidth:800,NEAR:1,ResizeObserver:class {observe(){}},
       setTimeout(fn,ms){tasks.set(++id,{fn,ms});return id},clearTimeout:k=>tasks.delete(k)};
-    const Reader=Function(...Object.keys(env),code+';return Reader')(...Object.values(env));
+    const Reader=await readerWith(new URL(dir,import.meta.url),env);   // (the shipped Reader, reader.js)
     const scroller={scrollTop:40,scrollLeft:0,addEventListener(){},scrollTo({top}){this.scrollTop=top},
       getBoundingClientRect:()=>({top:0,height:100})};
     const r=Object.assign(Object.create(Reader.prototype),{
@@ -27,17 +24,17 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const flush=()=>{for(const [k,t] of tasks)if(t.ms===300){tasks.delete(k);t.fn()}};
     return {r,scroller,flush,document};
   }
-  test(dir+' only the last search jump recenters, and returning dismisses the queued correction',()=>{
-    const {r,scroller,flush}=setup();
+  test(dir+' only the last search jump recenters, and returning dismisses the queued correction',async()=>{
+    const {r,scroller,flush}=await setup();
     r.retWalk=2;r.gotoHit(1);flush();
     assert.equal(scroller.scrollTop,155);
     assert.equal(r.retWalk,0);
     r.gotoHit(0);r.goBack();flush();
     assert.equal(scroller.scrollTop,40);
   });
-  test(dir+' search cannot move text under a Pencil, a finger or a pinch',()=>{
+  test(dir+' search cannot move text under a Pencil, a finger or a pinch',async()=>{
     for(const kind of ['pen','touch','tap','pinch']){
-      const {r,scroller,flush}=setup();
+      const {r,scroller,flush}=await setup();
       if(kind==='pinch'){
         r.twoStart({touches:[{clientX:10,clientY:20},{clientX:60,clientY:20}],preventDefault(){}});
         assert.ok(r.two);r.twoEnd({touches:[]});
@@ -50,9 +47,9 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       flush();assert.equal(scroller.scrollTop,100,kind);
     }
   });
-  test(dir+' a manual pan, zoom or app switch supersedes the delayed alignment',()=>{
+  test(dir+' a manual pan, zoom or app switch supersedes the delayed alignment',async()=>{
     for(const act of ['pan','horizontal','zoom','hidden','blur']){
-      const {r,scroller,flush,document}=setup();
+      const {r,scroller,flush,document}=await setup();
       if(act==='pan')scroller.scrollTop+=70;
       if(act==='horizontal')scroller.scrollLeft+=40;
       if(act==='zoom')r.scale=1.3;

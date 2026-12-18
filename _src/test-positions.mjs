@@ -2,14 +2,15 @@
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import { appText } from './lib-app-source.mjs';
-const contents=dir=>appText(new URL(dir+'/app.js',import.meta.url));
+import { loadShelf } from './lib-module-harness.mjs';
+const contents=(dir,f)=>readFileSync(new URL(dir+'/'+f,import.meta.url),'utf8').replace(/\?v=\w+/g,'');
 const part=(s,a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)));
-const code=dir=>part(contents(dir),'function mergeState(st)','const liveFiles =')+part(contents(dir),'/* ---------- reading positions','/* ---------- fetch new files ahead');
+const code=dir=>part(contents(dir,'app.js'),'function mergeState(st)','const liveFiles =')+contents(dir,'app-places.js');
 const src=code('site/shelf');
 for(const r of ['1502','0608'])test(r+' uses the tested reading-position handlers',()=>assert.ok(src===code('../'+r)));
 
-function session(db={}, online=true){
+// the reading positions as shipped: mergeState (app.js) and app-places.js, each session a fresh load of the app
+async function session(db={}, online=true){
   const S={state:structuredClone(db.saved || {files:{}})}, navigator={onLine:online};
   const writes=[], listeners={}, env={
     navigator,S,store:{async put(_,key,v){db.saved=structuredClone(v)}},
@@ -17,26 +18,27 @@ function session(db={}, online=true){
     window:{addEventListener(e,fn){listeners[e]=fn}},document:{hidden:false,addEventListener(e,fn){listeners[e]=fn}},
     toast(){},setTimeout(){},clearTimeout(){}
   };
-  const f=Function(...Object.keys(env),src+';if(typeof restorePositions==="function")restorePositions(); return {savePosition,pushState,mergeState};')(...Object.values(env));
+  const f=await loadShelf(new URL('site/shelf',import.meta.url),'app-places.js',env,{swapDeclared:true});
+  f.restorePositions();
   return {S,navigator,document:env.document,writes,listeners,...f,save:p=>f.savePosition('paper',{page:p,y:.35,o:10},50)};
 }
 const tick=()=>new Promise(r=>setImmediate(r));
 test('a slow acknowledgement cannot discard a newer page',async()=>{
-  const t=session();t.save(4);const first=t.pushState();await tick();
+  const t=await session();t.save(4);const first=t.pushState();await tick();
   t.save(12);t.writes[0].resolve({files:t.writes[0].files});await first;
   const next=t.pushState();await tick();assert.equal(t.writes[1]?.files.paper.page,12);
   t.writes[1].resolve({files:t.writes[1].files});await next;
   await t.pushState();assert.equal(t.writes.length,2);
 });
 test('offline page and print offset survive a restart and upload once',async()=>{
-  const db={},a=session(db,false);a.save(17);await a.pushState();assert.equal(a.writes.length,0);
-  const b=session(db),sent=b.pushState();b.pushState();await tick();
+  const db={},a=await session(db,false);a.save(17);await a.pushState();assert.equal(a.writes.length,0);
+  const b=await session(db),sent=b.pushState();b.pushState();await tick();
   assert.equal(b.writes.length,1);assert.equal(b.writes[0].files.paper.page,17);assert.equal(b.writes[0].files.paper.o,10);
   b.writes[0].resolve({files:b.writes[0].files});await sent;
-  const c=session(db);c.pushState();await tick();assert.equal(c.writes.length,0);
+  const c=await session(db);c.pushState();await tick();assert.equal(c.writes.length,0);
 });
 test('missing acknowledgement or failed request retains pending changes',async()=>{
-  const t=session();t.save(19);
+  const t=await session();t.save(19);
   for(const kind of ['error','missing','ok']){
     const p=t.pushState();await tick();const w=t.writes.shift();assert.equal(w?.files.paper.page,19);
     if(kind==='error')w.reject(Error('offline'));else w.resolve({files:kind==='missing'?{}:w.files});
@@ -44,8 +46,8 @@ test('missing acknowledgement or failed request retains pending changes',async()
   }
   t.pushState();await tick();assert.equal(t.writes.length,0);
 });
-test('backgrounding saves the current place before a delayed scroll callback',()=>{
-  const db={},t=session(db,false);t.S.readerId='paper';t.S.reader={N:40,place:()=>({page:26,y:.4,o:7})};
+test('backgrounding saves the current place before a delayed scroll callback',async()=>{
+  const db={},t=await session(db,false);t.S.readerId='paper';t.S.reader={N:40,place:()=>({page:26,y:.4,o:7})};
   t.document.hidden=true;t.listeners.visibilitychange?.();
   assert.equal(db.saved?.files?.paper?.page,26);assert.equal(db.saved.files.paper.o,7);
 });

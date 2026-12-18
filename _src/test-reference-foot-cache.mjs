@@ -1,18 +1,14 @@
 // A slow comparison pane must neither extract a page four times nor let an old tap open a note.
 // Real reader methods, controlled PDF text promises; this is not an iPad hardware test.
-import { readFileSync } from 'node:fs';
+import { readerWith } from './lib-module-harness.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-function fixture(room) {
-  const src = readFileSync(new URL(room+'/reader.js', import.meta.url), 'utf8');
-  const start = src.indexOf('export class Reader {');
-  assert.ok(start >= 0);
-  const cls = src.slice(start+'export '.length, src.indexOf('\n}',start)+2);
+async function fixture(room) {
   let loads = [], opened = [];
   const pageItems = (doc,n,pdfPage) => new Promise((resolve,reject)=>loads.push({ doc,n,pdfPage,resolve,reject }));
   const document = { hidden:false };
-  const Reader = Function('pageItems','document','return '+cls)(pageItems, document);
+  const Reader = await readerWith(new URL(room, import.meta.url), { pageItems, document });   // (the shipped Reader, reader.js)
   const p = { n:0 }, r = Object.assign(Object.create(Reader.prototype),{
     doc:{}, pages:[p], scroller:{scrollTop:0,scrollLeft:0}, scale:1,
     footTap(...a){ opened.push(a); }
@@ -24,7 +20,7 @@ function fixture(room) {
 
 for (const room of ['site/shelf','../1502','../0608']) {
   test(room+' shares a slow page read and opens only the latest tap',async()=>{
-    const f=fixture(room), {p,tap,loads,opened,data}=f;
+    const f=await fixture(room), {p,tap,loads,opened,data}=f;
     const taps=[0,1,2,3].map(tap);
     assert.equal(loads.length,1);
     loads[0].resolve(data); await Promise.all(taps);
@@ -38,7 +34,7 @@ for (const room of ['site/shelf','../1502','../0608']) {
     assert.equal(opened.length,2);
   });
   test(room+' preserves handles populated by a render during the read',async()=>{
-    const {p,tap,loads,opened,data}=fixture(room);
+    const {p,tap,loads,opened,data}=await fixture(room);
     const pending=tap(0);
     const existing={}; p.pdfPage=existing; p.items={}; p.tc={};
     const items=p.items, tc=p.tc;
@@ -47,7 +43,7 @@ for (const room of ['site/shelf','../1502','../0608']) {
     assert.equal(opened.length,1); assert.equal(p.footItems,null);
   });
   test(room+' clears rejected requests so the next tap retries once',async()=>{
-    const {p,tap,loads,opened,data}=fixture(room);
+    const {p,tap,loads,opened,data}=await fixture(room);
     const a=tap(0), b=tap(1); assert.equal(loads.length,1);
     loads[0].reject(new Error('text unavailable')); await Promise.all([a,b]);
     assert.equal(p.footItems,null); assert.equal(p.items,undefined); assert.equal(opened.length,0);
@@ -66,7 +62,7 @@ for (const room of ['site/shelf','../1502','../0608']) {
       ({r})=>r.dead=true,
     ];
     for(const invalidate of invalidations) {
-      const f=fixture(room), {p,tap,loads,opened,data}=f, a=tap(0), b=tap(1);
+      const f=await fixture(room), {p,tap,loads,opened,data}=f, a=tap(0), b=tap(1);
       assert.equal(loads.length,1);
       invalidate(f); loads[0].resolve(data); await Promise.all([a,b]);
       assert.equal(opened.length,0); assert.equal(p.footItems,null);

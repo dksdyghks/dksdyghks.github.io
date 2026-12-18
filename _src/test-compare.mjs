@@ -3,17 +3,19 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import { appText } from './lib-app-source.mjs';
+import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
+// The Reader (reader.js) and compareFile (app-reading.js) run as shipped from _src/site/shelf; the rooms are checked to
+// carry the same comparison code and styles.
+const shelf = new URL('site/shelf',import.meta.url);
 const read = file => readFileSync(new URL(file,import.meta.url),'utf8');
-const src = read('site/shelf/reader.js');
 const compare = js => js.slice(js.indexOf('async function compareFile('),js.indexOf('// Search the local library'));
-const action = compare(appText(new URL('site/shelf/app.js',import.meta.url)));
+const action = compare(read('site/shelf/app-reading.js'));
 const tick = () => new Promise(resolve=>setImmediate(resolve));
 const col = (body,w) => ({body,W:600,H:840,odd:{l:70,r:w+70},even:{l:60,r:w+60},t:54,b:780});
 for(const room of ['0608','1502']){
   test(room+' delivers the same split reader and matched halves',()=>{
-    assert.equal(compare(appText(new URL('../'+room+'/app.js',import.meta.url))),action);
+    assert.equal(compare(read('../'+room+'/app-reading.js')),action);
     const css=read('../'+room+'/app.css');
     assert.equal(css,read('site/shelf/app.css'));
     assert.match(css,/\.rd\.rd-paired \{ right:50%/);
@@ -35,7 +37,8 @@ function target(){
     addEventListener(k,f){if(!ev.has(k))ev.set(k,new Set());ev.get(k).add(f)},
     removeEventListener(k,f){ev.get(k)?.delete(f)},
     emit(k,e={}){for(const f of ev.get(k)||[]) f({preventDefault(){},target:this,type:k,...e})},
-    count(k){return ev.get(k)?.size||0},
+    count(k){return (ev.get(k)?.size||0)-(this.settled?.get(k)||0)},
+    settle(){this.settled=new Map([...ev].map(([k,v])=>[k,v.size]))},   // (what the modules themselves listen to, once loaded)
     classList:{add:s=>classes.add(s),remove:s=>classes.delete(s),contains:s=>classes.has(s),
       toggle:(s,on)=>on?classes.add(s):classes.delete(s)},
     querySelector(k){
@@ -54,18 +57,17 @@ function target(){
     }
   };
 }
-function setup({remote,column=col(11,400)}={}){
-  const document=Object.assign(target(),{createElement:target,createDocumentFragment:target}),window=target();
+async function setup({remote,column=col(11,400)}={}){
+  const document=Object.assign(target(),{createElement:target,createDocumentFragment:target,documentElement:target()}),window=target();
   const doc={numPages:8,closed:0,destroy(){this.closed++},async getPage(){
     return {getViewport:({scale})=>({width:600*scale,height:840*scale}),cleanup:()=>true,
       render:()=>({promise:Promise.resolve(),cancel(){}})};
   }};
-  const env={document,window,upright:(_,r)=>r.page,lib:async()=>({AnnotationMode:{ENABLE:1}}),
+  const env={document,window,lib:async()=>({AnnotationMode:{ENABLE:1}}),
     ResizeObserver:class {constructor(f){this.fire=f}observe(){}disconnect(){this.done=true}},
     requestAnimationFrame:f=>setTimeout(f,0),localStorage:{getItem:()=>JSON.stringify(column)},
     pageItems:async()=>({page:{},textContent:{}}),linkCases:t=>t};
-  const code=src.slice(src.indexOf('export function readOrder'),src.indexOf('\n}',src.indexOf('export class Reader'))+2).replace(/^export /gm,'');
-  const {Reader,el}=Function(...Object.keys(env),code+'\nreturn {Reader,el}')( ...Object.values(env));
+  const {Reader,el}=await loadPart(shelf,'reader.js',env,{expose:['el'],replace:{upright:(_,r)=>r.page}});
   Reader.prototype.snapshot=()=>{};
   const main=Object.assign(Object.create(Reader.prototype),{
     o:{},host:target(),root:target(),scroller:target(),pagesEl:target(),dead:false,fitText:true,paper:true,
@@ -77,12 +79,13 @@ function setup({remote,column=col(11,400)}={}){
   const ctx={S,Reader,el,document,closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,fileById:id=>({id,name:id}),
     $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):null},
     pdfkit:{openBytes:async()=>doc,openUrl:remote},api:{fileUrl(){},authHeader(){}},A:{},toast:x=>errors.push(x)};
-  const open=Function(...Object.keys(ctx),action+';return compareFile')(...Object.values(ctx));
+  const {compareFile:open}=await loadShelf(shelf,'app-reading.js',ctx);
+  window.settle();document.settle();
   return {main,doc,open,errors,document,window,S};
 }
 
 test('same type size, paper and contrast for different journal layouts, even after rotation',async()=>{
-  const {main,open,errors,doc,window,document}=setup();
+  const {main,open,errors,doc,window,document}=await setup();
   const before=main.current();
   await open('other');await tick();
   const ref=main.peer;
@@ -113,7 +116,7 @@ test('same type size, paper and contrast for different journal layouts, even aft
 });
 
 test('leaving an untouched page field after scrolling keeps the new reference page and resume position',async()=>{
-  const {main,open,document,S}=setup();
+  const {main,open,document,S}=await setup();
   await open('other');await tick();
   const ref=main.peer, input=ref.root.querySelector('input'), scroll=ref.scroller;
   input.select=()=>{};
@@ -140,7 +143,7 @@ test('leaving an untouched page field after scrolling keeps the new reference pa
 });
 
 test('reference jumps, continuous scrolling, zoom, pinch recovery and cancellation are isolated',async()=>{
-  const {main,open,errors,S,window,document}=setup();
+  const {main,open,errors,S,window,document}=await setup();
   await open('other',4);await tick();assert.deepEqual(errors,[]);
   const ref=main.peer,box=ref.root,scroll=ref.scroller,loc=main.scroller.scrollTop;
   assert.equal(ref.current().page,4);
@@ -165,7 +168,7 @@ test('reference jumps, continuous scrolling, zoom, pinch recovery and cancellati
 });
 
 test('unmeasured scans use whole pages and saved paper color without artificial cropping',async()=>{
-  const {main,open}=setup({column:null});main.zoom=1.3;main.refreshFit();
+  const {main,open}=await setup({column:null});main.zoom=1.3;main.refreshFit();
   await open('other');const ref=main.peer;
   assert.equal(ref.fitOn(),false);assert.equal(ref.zoom,1.3);assert.equal(ref.inkKey(),'p');
   assert.equal(ref.pages[2].c0,0);assert.equal(ref.pages[2].c1,0);
@@ -175,16 +178,16 @@ test('unmeasured scans use whole pages and saved paper color without artificial 
 
 test('closing a loading PDF or losing the connection leaves one usable reader',async()=>{
   let done;
-  const a=setup({remote:()=>new Promise(resolve=>{done=resolve})});
+  const a=await setup({remote:()=>new Promise(resolve=>{done=resolve})});
   const pending=a.open('slow');await tick();a.main.endCompare();done(a.doc);await pending;
   assert.equal(a.doc.closed,1);assert.equal(a.main.endCompare,null);assert.equal(a.errors.length,0);
-  const b=setup({remote:async()=>{throw Error('offline')}});
+  const b=await setup({remote:async()=>{throw Error('offline')}});
   await b.open('offline');assert.equal(b.errors.length,1);assert.equal(b.main.endCompare,null);
   assert.ok(!b.main.root.classList.contains('rd-paired'));assert.ok(!b.main.dead);
 });
 
 test('a burst of trackpad zoom events lays out the document once per animation frame',async()=>{
-  const {main,open}=setup();
+  const {main,open}=await setup();
   await open('other');const ref=main.peer;
   const original=ref.layout;let calls=0;
   ref.layout=function(){calls++;original.call(this)};
@@ -194,8 +197,8 @@ test('a burst of trackpad zoom events lays out the document once per animation f
   main.endCompare();
 });
 
-test('tiny footnote double tap stays anchored and goes back to fitted zoom',()=>{
-  const {main,document}=setup(), p=main.pages[3];
+test('tiny footnote double tap stays anchored and goes back to fitted zoom',async()=>{
+  const {main,document}=await setup(), p=main.pages[3];
   p.tl={};p.el.dataset.n=3;
   const small={getBoundingClientRect(){return {height:10}}};
   const hits={closest:q=>q==='.pg'?p.el:q==='.textLayer span'?small:null};
@@ -207,8 +210,8 @@ test('tiny footnote double tap stays anchored and goes back to fitted zoom',()=>
   assert.ok(main.zoom<=1.5);
 });
 
-test('repeated pans within one page avoid revisiting all 1,000 page objects',()=>{
-  const {main}=setup();delete main.update;
+test('repeated pans within one page avoid revisiting all 1,000 page objects',async()=>{
+  const {main}=await setup();delete main.update;
   main.N=1000;
   for(let i=8;i<main.N;i++)main.pages.push({el:target(),n:i,w:600,h:840});
   main.layout();main.scrollToPage(4,0,false);main.scroller.clientHeight=480;
@@ -222,8 +225,8 @@ test('repeated pans within one page avoid revisiting all 1,000 page objects',()=
   main.scrollToPage(57,0,false);visits=0;main.update(true);assert.ok(visits>=1000);
 });
 
-test('Pencil contact stops pending picture work in both panes and not the main canvas',()=>{
-  const {main}=setup(),cancelled=[];
+test('Pencil contact stops pending picture work in both panes and not the main canvas',async()=>{
+  const {main}=await setup(),cancelled=[];
   main.resting=true;main.bgPage={ptask:{cancel:()=>cancelled.push('picture')}};
   // The other pane is a Reader too: stopBackground asks each side to stop its own preview.
   main.peer=Object.assign(Object.create(Object.getPrototypeOf(main)),{resting:true,bgPage:{dtask:{cancel:()=>cancelled.push('detail')}}});
@@ -233,7 +236,7 @@ test('Pencil contact stops pending picture work in both panes and not the main c
 });
 
 test('large zoom sharpens the viewport at native density within the canvas budget',async()=>{
-  const {main,window}=setup();window.devicePixelRatio=2;
+  const {main,window}=await setup();window.devicePixelRatio=2;
   const s=main.scroller;
   s.clientWidth=1680;s.clientHeight=1350;
   s.getBoundingClientRect=()=>({left:0,right:1680,top:0,bottom:1350,width:1680,height:1350});
@@ -248,8 +251,8 @@ test('large zoom sharpens the viewport at native density within the canvas budge
   await main.details();assert.equal(renders,1);
 });
 
-test('a sparse page keeps top and bottom intact and longer footnotes extend the visible area',()=>{
-  const {main}=setup();
+test('a sparse page keeps top and bottom intact and longer footnotes extend the visible area',async()=>{
+  const {main}=await setup();
   const pages=main.pages.slice(1,3);
   main.A={textBounds:page=>page.bounds};
   pages.forEach((p,i)=>{
@@ -259,8 +262,8 @@ test('a sparse page keeps top and bottom intact and longer footnotes extend the 
   assert.equal(pages[0].c0+pages[0].c1,0);
   assert.ok(pages[1].ch-pages[1].c1>821*main.scale);
 });
-test('rounded device pixels stay within the 12 MP canvas limit',()=>{
-  const {main}=setup();
+test('rounded device pixels stay within the 12 MP canvas limit',async()=>{
+  const {main}=await setup();
   for(const w of [100,473,590,1024,1680,2033,2641,3003,4000])for(const h of [200,945,1800,3212,8319])
     for(const r of [1,1.25,2,2.625,3]){
       const k=main.rasterScale(w,h,r);
@@ -268,7 +271,7 @@ test('rounded device pixels stay within the 12 MP canvas limit',()=>{
     }
 });
 test('reopens the pair on the right page and saves final positions and scale without saving excerpts',async()=>{
-  const {main,open,S,window}=setup();
+  const {main,open,S,window}=await setup();
   await open('other',4,{page:4,y:.31,zoom:1.2});await tick();
   assert.equal(main.peer.current().page,4);assert.ok(Math.abs(main.peer.zoom-1.2)<.001);
   main.peer.scrollToPage(6,.36,false);main.scrollToPage(5,.38,false);
@@ -279,7 +282,7 @@ test('reopens the pair on the right page and saves final positions and scale wit
   assert.equal(window.count('pagehide'),0);
 });
 test('reference footnotes preserve a brief detour but resume where sustained reading continued',async()=>{
-  const {main,open,S,window}=setup();
+  const {main,open,S,window}=await setup();
   await open('other',1,{y:.48});await tick();
   const ref=main.peer,initial=ref.scroller.scrollTop,primary=main.current();
   const jump=()=>{ref.jumpFoot({page:3,y:.45});ref.updateInd();ref.jumpT=performance.now()-2000};
@@ -302,8 +305,8 @@ test('reference footnotes preserve a brief detour but resume where sustained rea
   assert.ok(Math.abs(main.peer.current().y-saved.y)<.001);
   main.endCompare();
 });
-test('page-local footnotes need a unique reference, text and an unambiguous tap',()=>{
-  const {main}=setup();
+test('page-local footnotes need a unique reference, text and an unambiguous tap',async()=>{
+  const {main}=await setup();
   const ref={x:27,y:40,w:5,h:8,no:9},note={no:9,text:'법학연구',y0:618};
   // A page whose text has been read (items) is the only kind that can answer a footnote tap.
   const p={items:{},footData:{refs:[ref],notes:[note]}};
@@ -315,7 +318,7 @@ test('page-local footnotes need a unique reference, text and an unambiguous tap'
   p.footData.notes.pop();p.footData.refs.push({...ref,x:38});assert.equal(main.localFoot(p,30,42,2),undefined);
 });
 test('numeric internal PDF links preserve the reading position, and external, stale and ambiguous links do nothing',async()=>{
-  const {main}=setup();main.$=()=>null;
+  const {main}=await setup();main.$=()=>null;
   const view={height:800,convertToViewportRectangle:a=>a,convertToViewportPoint:(x,y)=>[x,800-y]};
   const a={subtype:'Link',rect:[10,20,18,30],dest:'note'};
   const links=[a],pg={getViewport:()=>view,getAnnotations:async()=>links};
@@ -331,7 +334,7 @@ test('numeric internal PDF links preserve the reading position, and external, st
   a.dest=[8,{name:'FitH'},700];assert.equal(await go(),undefined);
 });
 test('new pointer or scrolling cancels a queued footnote before it can redirect the reader',async()=>{
-  const {main}=setup();const p=main.pages[3];
+  const {main}=await setup();const p=main.pages[3];
   p.items={W:600,H:840,items:[{s:'1',x:299,y:420,h:7,w:6}]};
   let calls=0;main.localFoot=()=>{calls++};main.linkedFoot=()=>{calls++};
   main.footTap(p,.5,.5,10,10,'touch');assert.ok(main.footRequest);main.cancelFoot();
@@ -340,7 +343,7 @@ test('new pointer or scrolling cancels a queued footnote before it can redirect 
 });
 
 test('reference footnote opens locally, returns to the same position and dismisses on closing the pair',async()=>{
-  const {main,open}=setup();
+  const {main,open}=await setup();
   await open('other');await tick();
   const other=main.peer,s=other.scroller, left=main.scroller.scrollTop, top=s.scrollTop;
   const p=other.pages[2],node=target();
@@ -377,8 +380,7 @@ test('resume shows the two independent pages, excludes removed marks and reopens
     allMarks:async()=>new Map([['a',[{id:1,text:'최근 구절',p:15,t:10}]],['removed',[{text:'제외',t:11}]]]),
     openFile:async(...args)=>{calls.push(args);return S.reader={}},
     compareFile:async(...args)=>calls.push(args)};
-  const app=appText(new URL('site/shelf/app.js',import.meta.url));
-  const widget=Function(...Object.keys(env),app.slice(app.indexOf('function readingWidget('),app.indexOf('function libFrame('))+';return readingWidget')(...Object.values(env));
+  const {readingWidget:widget}=await loadShelf(shelf,'app-shelf.js',env,{expose:['readingWidget']});
   widget(c,true);await tick();
   const [pair,mark]=c.children[1].children;
   assert.equal(pair.children[0].children[1].textContent,'18 / 42');
@@ -389,7 +391,7 @@ test('resume shows the two independent pages, excludes removed marks and reopens
 });
 
 test('a captured tap released across the split cannot open a main citation or complete a double tap',async()=>{
-  const {main,open,document}=setup();
+  const {main,open,document}=await setup();
   await open('other');await tick();
   try {
     const own=main.pages[2],other=main.peer.pages[2].el;
@@ -419,7 +421,7 @@ test('a captured tap released across the split cannot open a main citation or co
 });
 
 test('rotating a comparison at a footnote preserves the return until three manual page turns',async()=>{
-  const {main,open,S,window}=setup();
+  const {main,open,S,window}=await setup();
   await open('other',1,{y:.48});await tick();
   const ref=main.peer;
   const resize=(w,h)=>{
@@ -460,7 +462,7 @@ test('rotating a comparison at a footnote preserves the return until three manua
 
 
 test('comparison reuses only public citation lookups and closes without dock side effects',async()=>{
-  const {main,open}=setup();
+  const {main,open}=await setup();
   const decision=()=>{},article=()=>{},courtCase=()=>{};
   Object.assign(main.o,{decision,article,courtCase,onPolish:()=>{},onRelated:()=>{}});
   await open('other');await tick();
@@ -484,7 +486,7 @@ test('comparison reuses only public citation lookups and closes without dock sid
 });
 
 test('comparison mark navigation walks same-line siblings, excludes light orange and keeps the reading place',async()=>{
-  const {main,open,errors}=setup();
+  const {main,open,errors}=await setup();
   await open('other',0);await tick();assert.deepEqual(errors,[]);
   const ref=main.peer, root=ref.root, original=main.scroller.scrollTop;
   ref.allMarks=[
@@ -509,7 +511,7 @@ test('comparison mark navigation walks same-line siblings, excludes light orange
 });
 
 test('split panes keep the reading line and page-relative column across rotation and browser clamping',async()=>{
-  const {main,open,window,S}=setup();
+  const {main,open,window,S}=await setup();
   await open('other');await tick();
   try {
     const ref=main.peer;
@@ -547,8 +549,8 @@ test('split panes keep the reading line and page-relative column across rotation
   } finally { main.endCompare(); }
 });
 
-test('a tab snapshot preserves the body column through a footnote without changing synced position fields',()=>{
-  const {main}=setup(), s=main.scroller;
+test('a tab snapshot preserves the body column through a footnote without changing synced position fields',async()=>{
+  const {main}=await setup(), s=main.scroller;
   main.setZoom(2);
   s.scrollWidth=parseFloat(main.pagesEl.style.width);
   main.scrollToPage(2,.58,false);
@@ -566,7 +568,7 @@ test('a tab snapshot preserves the body column through a footnote without changi
 
 test('releasing a translated pinch keeps the same PDF point under the fingers after an initial pan',async()=>{
   for(const fit of [true,false]){
-    const {main}=setup();
+    const {main}=await setup();
     if(!fit)await main.setFitText(false);
     const s=main.scroller;
     Object.defineProperty(s,'scrollWidth',{get:()=>Math.max(s.clientWidth,parseFloat(main.pagesEl.style.width))});

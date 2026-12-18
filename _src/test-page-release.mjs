@@ -1,13 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import {readerConstants} from './lib-reader-harness.mjs';
+import { readerWith } from './lib-module-harness.mjs';
 for (const dir of ['site/shelf','../1502','../0608']) {
-  const src=readFileSync(new URL(dir+'/reader.js',import.meta.url),'utf8');
-  const i=src.indexOf('export class Reader {');
-  const cls=src.slice(i+7,src.indexOf('\n}',i)+2);
+  const at=new URL(dir,import.meta.url);   // (the shipped Reader, reader.js)
   const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
-  function fixture() {
+  async function fixture() {
     const canvases=[],renders=[],texts=[];
     const document={createElement(){const c={width:0,height:0,remove(){},getContext(){return {fillRect(){}}}};canvases.push(c);return c}};
     const pdfPage={getViewport({scale}){return {width:600*scale,height:800*scale}},
@@ -19,14 +16,14 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       render(){return this.wait.promise}
       cancel(){this.wait.reject(new Error('cancelled'))}
     }};
-    const Reader=Function('document','lib','el','pageItems','SNAP_W',readerConstants(src,['SNAP_W'])+'return '+cls)(document,async()=>pdfjs,layer,async()=>({page:{items:[{},{}]},textContent:{items:[{},{}]}}),220);
+    const Reader=await readerWith(at,{document,lib:async()=>pdfjs,el:layer,pageItems:async()=>({page:{items:[{},{}]},textContent:{items:[{},{}]}}),SNAP_W:220});
     const p={n:0,el:{children:[],classList:{remove(){}},appendChild(x){this.children.push(x)}},pdfPage,cScale:1,canvas:document.createElement('canvas')};
     const rd=Object.assign(Object.create(Reader.prototype),{doc:{},o:{},scale:1,dead:false,fitOn:()=>false,dropDetail(){},casesFor(){this.scans=(this.scans||0)+1},hideCut(){},current(){return {page:0}},pumping:true,bgCut:false,snapshot(){}});
     return {rd,p,texts,renders,canvases,document};
   }
   const ready=async a=>{for(let n=0;n<25&&!a.length;n++)await Promise.resolve();assert.ok(a.length)};
-  test(dir+' small pans in a magnified comparison leave a backed neighbour at preview size until needed',()=>{
-    const {rd}=fixture();
+  test(dir+' small pans in a magnified comparison leave a backed neighbour at preview size until needed',async()=>{
+    const {rd}=await fixture();
     Object.assign(rd,{peer:{},zoom:2.5,scroller:{scrollTop:2500,clientHeight:1000},pages:[{snap:'a'},{},{snap:'b'}],
       pageAtY:y=>Math.floor(y/2000),approach:12});
     for (const dir of [-1,1]) {
@@ -49,8 +46,8 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       rd.scroller.scrollTop=2500;
     }
   });
-  test(dir+' overscan follows comparison scroll without moving the visible range or competing with a gesture',()=>{
-    const {rd}=fixture();
+  test(dir+' overscan follows comparison scroll without moving the visible range or competing with a gesture',async()=>{
+    const {rd}=await fixture();
     Object.assign(rd,{peer:{},zoom:2.5,scroller:{scrollTop:2500,clientHeight:1000},
       pageAtY:y=>Math.floor(y/2000),approach:80});
     assert.deepEqual(rd.paintWindow(),[1,2]);
@@ -70,7 +67,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.deepEqual(rd.paintWindow(),[1,1]);
   });
   test(dir+' a slow page request cannot block the next destination or attach stale results',async()=>{
-    const {rd,p}=fixture(), gate=deferred(), visits=[];
+    const {rd,p}=await fixture(), gate=deferred(), visits=[];
     Object.assign(p,{pdfPage:null,sized:false,cScale:0});
     Object.assign(rd,{pumping:false,restSoon(){},nextToRender(){return [p,{n:90}][visits.length]},
       doc:{getPage:()=>gate.promise},applySizes(){assert.fail('released page changed the layout')}});
@@ -88,33 +85,33 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.equal(p.busy,false);
     assert.equal(p.failed,undefined);
   });
-  test(dir+' charge comparison pages against the pixel budget before measurement',()=>{
-    const {rd}=fixture();
-    const keep=Function('window','MAX_PIXELS','BUDGET','KEEP',readerConstants(src,['MAX_PIXELS','BUDGET','KEEP'])+'return '+cls)({devicePixelRatio:2},12e6,40e6,1).prototype.keepRange;
+  test(dir+' charge comparison pages against the pixel budget before measurement',async()=>{
+    const {rd}=await fixture();
+    const keep=(await readerWith(at,{window:{devicePixelRatio:2},MAX_PIXELS:12e6,BUDGET:40e6,KEEP:1})).prototype.keepRange;
     Object.assign(rd,{o:{comparison:true},scroller:{clientWidth:680,clientHeight:980},pages:[{},{sized:true},{}],visBox:()=>({x0:0,y0:0,x1:1700,y1:2300})});
     assert.deepEqual(keep.call(rd,[1,1]),[1,1]);
     rd.visBox=()=>({x0:0,y0:0,x1:620,y1:825});
     assert.deepEqual(keep.call(rd,[1,1]),[0,2]);
   });
-  test(dir+' releases detached span references but preserves extracted evidence',()=>{
-    const {rd,p}=fixture();p.tl={remove(){}};p.spans=Array.from({length:500},()=>({}));p.items={items:['source']};p.tc={items:['source']};
+  test(dir+' releases detached span references but preserves extracted evidence',async()=>{
+    const {rd,p}=await fixture();p.tl={remove(){}};p.spans=Array.from({length:500},()=>({}));p.items={items:['source']};p.tc={items:['source']};
     const {items,tc}=p;rd.release(p,99);
     assert.equal(p.spans,null);assert.equal(p.tl,null);assert.equal(p.items,items);assert.equal(p.tc,tc);
   });
   test(dir+' discards late text layer after leaving a page',async()=>{
-    const {rd,p,texts}=fixture();const first=rd.textLayer(p,1);await ready(texts);
+    const {rd,p,texts}=await fixture();const first=rd.textLayer(p,1);await ready(texts);
     rd.release(p,99);texts[0].wait.resolve();await first;
     assert.equal(p.el.children.length,0);assert.ok(!p.tl);assert.ok(!rd.scans);
   });
   test(dir+' reopening the same page accepts only the new canvas text layer',async()=>{
-    const {rd,p,texts,document}=fixture();const first=rd.textLayer(p,1);await ready(texts);
+    const {rd,p,texts,document}=await fixture();const first=rd.textLayer(p,1);await ready(texts);
     rd.release(p,99);p.cScale=1;p.canvas=document.createElement('canvas');
     const second=rd.textLayer(p,1);for(let n=0;n<25&&texts.length<2;n++)await Promise.resolve();assert.equal(texts.length,2);
     texts[1].wait.resolve();await second;texts[0].wait.resolve();await first;
     assert.equal(p.el.children.length,1);assert.equal(rd.scans,1);assert.ok(p.tl);
   });
   test(dir+' crop reflow waits for the replacement canvas text layer',async()=>{
-    const {rd,p,texts,document}=fixture();
+    const {rd,p,texts,document}=await fixture();
     rd.fitOn=()=>true;
     rd.checkCut=()=>{p.cScale=-1;};
     await rd.textLayer(p,1);
@@ -124,18 +121,18 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.equal(p.el.children.length,1);
   });
   test(dir+' jumping away during page preparation skips the stale raster',async()=>{
-    const {rd,p,canvases}=fixture();const gate=deferred();
+    const {rd,p,canvases}=await fixture();const gate=deferred();
     rd.ensureSize=()=>gate.promise;
     rd.visBox=()=>{throw new Error('stale raster preparation')};
     const count=canvases.length,run=rd.draw(p);rd.release(p,90);gate.resolve();await run;
     assert.equal(canvases.length,count);
   });
   test(dir+' cancelled PDF preview releases the temporary raster immediately',async()=>{
-    const {rd,p,renders,canvases}=fixture();const run=rd.picture(p);await ready(renders);const c=canvases.at(-1);assert.ok(c.width*c.height>0);
+    const {rd,p,renders,canvases}=await fixture();const run=rd.picture(p);await ready(renders);const c=canvases.at(-1);assert.ok(c.width*c.height>0);
     renders[0].cancel();await run;assert.equal(c.width*c.height,0);assert.equal(p.ptask,null);assert.equal(p.busy,false);
   });
   test(dir+' completed preview is available to snapshot before freeing its raster',async()=>{
-    const {rd,p,renders,canvases}=fixture();let copied=0;rd.snapshot=(_,c)=>copied=c.width*c.height;
+    const {rd,p,renders,canvases}=await fixture();let copied=0;rd.snapshot=(_,c)=>copied=c.width*c.height;
     const run=rd.picture(p);await ready(renders);renders[0].resolve();await run;
     assert.ok(copied>0);assert.equal(canvases.at(-1).width*canvases.at(-1).height,0);
   });

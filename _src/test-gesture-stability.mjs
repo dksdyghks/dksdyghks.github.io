@@ -1,19 +1,16 @@
 // Mixed-size PDF and a delayed PDF.js response. Exercise both room builds' real
 // geometry, scheduler and gesture completion paths, without iPad hardware.
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readerWith } from './lib-module-harness.mjs';
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
-  const source = readFileSync(new URL(dir + '/reader.js', import.meta.url), 'utf8');
-  const i = source.indexOf('export class Reader {');
-  const cls = source.slice(i+7, source.indexOf('\n}',i)+2);
+  // the shipped Reader (reader.js); its timers are held by each fixture
+  let jobs;
+  const Reader = await readerWith(new URL(dir, import.meta.url), { GAP:14, FIT_GUTTER:10, FIT_PX:24, upright:()=>({}),
+    setTimeout(fn){ jobs.add(fn); return fn; }, clearTimeout(fn){ jobs.delete(fn); } });
   function fixture(width = 750) {
-    const jobs = new Set();
-    const env = { GAP:14, FIT_GUTTER:10, FIT_PX:24, upright:()=>({}),
-      clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),
-      setTimeout(fn){ jobs.add(fn); return fn; }, clearTimeout(fn){ jobs.delete(fn); } };
-    const Reader = Function(...Object.keys(env),'return '+cls)(...Object.values(env));
+    jobs = new Set();
     let release;
     const wait = new Promise(resolve=>{release=()=>resolve({getViewport:()=>({width,height:800})});});
     const el = ()=>({style:{setProperty(){}},classList:{toggle(){}}});

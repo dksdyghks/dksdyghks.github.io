@@ -1,7 +1,7 @@
 // Exercise the profile selection and the catalogue's normal record parser with synthetic answers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import { loadPart } from './lib-module-harness.mjs';
 
 const who = '김연구', journal = '공법연구', publisher = '한국공법학회';
 const people = ['A1','B2'].map((lodID,i) => ({name_ko:who,lodID,orgName_ko:['갑대학교','을대학교'][i]}));
@@ -13,25 +13,24 @@ const rows = r => r.groups.flatMap(g => g.rows);
 
 for (const dir of ['site/shelf','../1502','../0608']) {
   const url = file => new URL(dir+'/'+file+'.js',import.meta.url);
-  const source = file => readFileSync(url(file),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'');
   const naming = await import(url('naming'));
-  const loadPapers = Function('api','naming',source('papers')+';return {search,researcher,norm,clean,tidyTitle,mainTitle,koFirst,journalConflict}');
-  const loadWorks = Function('papers','naming','kciq',source('pfind')+';return researcherWorks');
-  function fixture(catalog,index) {
+  // (papers.js and pfind.js as shipped, each fixture loading its own: the catalogue's answers and the KCI index are played)
+  const home = new URL(dir+'/',import.meta.url);
+  async function fixture(catalog,index) {
     const api = {async nanet(op,p) {
       if (op==='author') return {result:people.filter(c=>!p.lodID || c.lodID===p.lodID)};
       if (op!=='search') return {result:[]};
       const start = (+p.pageNo-1)*20;
       return {result:[{totalCount:catalog.length,searchList:catalog.slice(start,start+20)}]};
     }};
-    const papers = loadPapers(api,naming);
+    const papers = await loadPart(home,'papers.js',{api,naming});
     let calls = 0;
-    const works = loadWorks(papers,naming,{search:async()=>{calls++;return {rows:index}}});
+    const works = (await loadPart(home,'pfind.js',{papers,naming,kciq:{search:async()=>{calls++;return {rows:index}}}})).researcherWorks;
     return {papers,works,calls:()=>calls};
   }
   test(dir+' selected researcher excludes known namesakes from KCI, unrestricted name search retains them',async()=>{
     const own = '헌법재판의 한계', other = '행정법상 기속행위';
-    const {papers,works} = fixture([na(own,'A1'),na(other,'B2')],[ix(own,1),ix(other,2)]);
+    const {papers,works} = await fixture([na(own,'A1'),na(other,'B2')],[ix(own,1),ix(other,2)]);
     const choices = await papers.researcher(who,'',{aff:'갑대학교'});
     assert.deepEqual(choices.others.map(x=>x.id),['A1','B2']);
     for (const choice of choices.others) {
@@ -43,7 +42,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   test(dir+' later catalogue evidence identifies a KCI-only namesake without rejecting a confirmed work',async()=>{
     const own = '헌법재판의 한계', late = '행정지도의 한계', unknown = '조례의 제정권';
     const catalog = [na(own,'A1'),...Array.from({length:19},(_,i)=>na('다른 연구 '+i,'B2')),na(late,'B2'),na(own,'B2'),na(unknown,'')];
-    const {works,calls} = fixture(catalog,[ix(own,1),ix(late,2),ix(unknown,3)]);
+    const {works,calls} = await fixture(catalog,[ix(own,1),ix(late,2),ix(unknown,3)]);
     const first = await works(who,'A1'), next = await works(who,'A1',{page:2});
     assert.ok(first.more && !next.more);
     assert.equal(calls(),1);
@@ -56,7 +55,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const catalog = Array.from({length:41},(_,i)=>na('별도 연구 '+i,'B2'));
     catalog[20] = na(t,'A1');
     catalog[40] = na(t,'B2');
-    const {works} = fixture(catalog,[ix(t,1)]);
+    const {works} = await fixture(catalog,[ix(t,1)]);
     const first = rows(await works(who,'A1',{evidence}))[0];
     await works(who,'A1',{page:2,evidence});
     const third = await works(who,'A1',{page:3,evidence});
@@ -64,7 +63,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   });
   test(dir+' identically titled articles in distinct journals remain separate on the profile',async()=>{
     const t = '공법상 당사자소송';
-    const {works} = fixture([na(t,'A1')],[ix(t,1,{journal:'헌법학연구'})]);
+    const {works} = await fixture([na(t,'A1')],[ix(t,1,{journal:'헌법학연구'})]);
     assert.deepEqual(rows(await works(who,'A1')).map(r=>r.journal).sort(),[journal,'헌법학연구'].sort());
   });
   test(dir+' ambiguous catalogue evidence preserves KCI records',async()=>{
@@ -82,7 +81,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       ['Latin accent',[na(t,'B2',{authorList:[author(who,'B2'),author('José','C3')]})],{a:[who,'Jos']}],
       ['same-name coauthors',[na(t,'B2',{authorList:[author(who,'A1'),author(who,'B2')]})],{a:[who,who]}],
     ]) {
-      const {works} = fixture(catalog,[ix(t,1,fields)]);
+      const {works} = await fixture(catalog,[ix(t,1,fields)]);
       assert.ok(rows(await works(who,'A1')).some(r=>r.kci==='ART300000001'),label);
     }
   });

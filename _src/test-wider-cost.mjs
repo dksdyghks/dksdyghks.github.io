@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import { loadPart } from './lib-module-harness.mjs';
 for (const dir of ['site/shelf','../1502','../0608']) {
   const base=new URL(dir+'/',import.meta.url);
   const {widerQuestions}=await import(new URL('pfind.js',base));
@@ -14,12 +14,12 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     });
     assert.deepEqual(widerQuestions('선거운동 과잉금지').idx,['선거운동 과잉금지원칙','선거운동 과잉금지의 원칙','선거운동 비례원칙','선거운동 비례의 원칙','선거운동 비례성 원칙','선거운동','과잉금지','과잉금지원칙','과잉금지의 원칙','비례원칙','비례의 원칙','비례성 원칙']);
   });
-  test(dir+' long excerpts stop expanding once all twelve ordered questions are known', ()=>{
-    const src=readFileSync(new URL('pfind.js',base),'utf8');
+  test(dir+' long excerpts stop expanding once all twelve ordered questions are known', async()=>{
     let expansions=0, keys=0;
-    const run=Function('norm','terms','kciq','generic',src.slice(src.indexOf('export function widerQuestions'),src.indexOf('const rx = (s)')).replace('export function','function')+';return widerQuestions')(
-      s=>{keys++;return s.replaceAll(' ','');},{expand:()=>{expansions++;return [];}},
-      {words:q=>q.split(' '),bare:w=>w},()=>false);
+    // widerQuestions as shipped (pfind.js), its word keys, synonyms and word splitting counted here
+    const {widerQuestions:run}=await loadPart(base,'pfind.js',{papers:await import(new URL('papers.js',base)),naming:await import(new URL('naming.js',base)),
+      norm:s=>{keys++;return s.replaceAll(' ','');},terms:{expand:()=>{expansions++;return [];}},
+      kciq:{words:q=>q.split(' '),bare:w=>w},generic:()=>false},{swapDeclared:true});
     const words=Array.from({length:40},(_,i)=>'선거법'+String(i).padStart(2,'0'));
     const idx=Array.from({length:12},(_,i)=>words.filter((_,k)=>k!==39-i).join(' '));
     assert.deepEqual(run(words.join(' ')),{idx,nanet:idx.slice(0,3),singles:words.slice(0,2)});

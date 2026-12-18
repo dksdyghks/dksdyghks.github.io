@@ -1,11 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import { loadPart } from './lib-module-harness.mjs';
 
 for (const room of ['1502','0608','_src/site/shelf']) {
   const path = new URL('../'+room+'/kciq.js',import.meta.url);
-  const code = readFileSync(path,'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
-    .replaceAll('import.meta.url',JSON.stringify(path.href));
+  // (kciq.js as shipped; its store and the network are played)
   // The live catalogue rotates. Keep this test independent of its coverage.
   const title='감사원 내 기관의 권한과 의사결정절차', refs='정문식 공법연구';
   const papers=[
@@ -29,7 +28,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     return {ok:true,json:async()=>files[file]};
   };
   const store={get:async()=>null,keys:async()=>[],put:async()=>{}};
-  const {paperFilter,search}=Function('store','fetch','navigator',code+';return {paperFilter,search}')(store,fetch,{onLine:true});
+  const {paperFilter,search}=await loadPart(new URL('./',path),'kciq.js',{store,fetch,navigator:{onLine:true}});
   const p=await import(new URL('pfind.js',path));
   test(room+' match publication dates on metadata and count the filtered set before paging',async()=>{
     for(const q of [refs+' 2024',refs+' (2024)',refs+' AND 2024년','"'+title+'" '+refs+' 2024',title+' '+refs+' 연도:2024']){

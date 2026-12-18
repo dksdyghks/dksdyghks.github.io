@@ -2,10 +2,14 @@ import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import { appText } from './lib-app-source.mjs';
+import { loadShelf } from './lib-module-harness.mjs';
 const load=dir=>appText(new URL(dir+'/app.js',import.meta.url));
 const section=s=>s.slice(s.indexOf('function relatedMatcher'),s.indexOf('function relatedSheet'));
 const code=section(load('site/shelf'));
-const relatedMatcher=Function('infoOf','stem',code+';return relatedMatcher')(f=>f.paper,s=>s.replace(/\.pdf$/,''));
+// The reader's related papers (app-reading.js) as shipped; its paper descriptions (infoOf) and file stems are played here.
+const reading=(dir,env={})=>loadShelf(new URL(dir,import.meta.url),'app-reading.js',
+ {infoOf:f=>f.paper,stem:s=>s.replace(/\.pdf$/,''),...env},{expose:['relatedMatcher','relatedPapers']});
+const {relatedMatcher}=await reading('site/shelf');
 for(const room of ['0608','1502'])test(room+' keeps its own research-to-Log permission and matching logic',()=>{
  const s=load('../'+room);
  assert.equal(section(s).split('function relatedPapers')[0],code.split('function relatedPapers')[0]);
@@ -28,8 +32,8 @@ test('Korean whitespace, journal and date, case number boundaries and empty sear
  for(const q of ['2020두123','2020 두 123'])assert.deepEqual((await find(q,files,marks,'a')).map(x=>x.f.id),['x']);
  assert.deepEqual(await find('  ',files,marks,'a'),[]);
 });
-for(const dir of ['site/shelf','../1502','../0608'])test(dir+' late API results respect ranking, default exclusions and the eight-paper limit',()=>{
- const relatedPapers=Function('ppHidden','matchingFile',section(load(dir))+';return relatedPapers')(r=>r.hidden,(shelf,r)=>shelf.get(r.t));
+for(const dir of ['site/shelf','../1502','../0608'])test(dir+' late API results respect ranking, default exclusions and the eight-paper limit',async()=>{
+ const {relatedPapers}=await reading(dir,{ppHidden:r=>r.hidden,matchingFile:(shelf,r)=>shelf.get(r.t)});
  const pool=Array.from({length:10},(_,i)=>({t:String(i),rank:i+1})), shelf=new Map([['self',{id:'a'}]]);
  const v={keep:r=>!r.ignore,lv:r=>r.other?1:0,cmp:(a,b)=>a.rank-b.rank};
  const top=()=>relatedPapers(pool,v,shelf,'a').map(x=>x.r.t);
@@ -82,8 +86,7 @@ for(const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502',
 
 test('a superseded local query yields early, including inside one very long document',async()=>{
  let now=0,read=0,paused=false;
- const make=Function('infoOf','stem','performance','globalThis','setTimeout',code+';return relatedMatcher')(
-   ()=>null,x=>x,{now:()=>now+=6},{},resolve=>{paused=true;resolve()});
+ const {relatedMatcher:make}=await reading('site/shelf',{infoOf:()=>null,stem:x=>x,performance:{now:()=>now+=6},setTimeout:resolve=>{paused=true;resolve()}});
  const long=Array.from({length:1000},()=>({get text(){read++;return '문장'}}));
  const hits=await make()('없는 검색어',files,new Map([['a',long]]),'x',()=>!paused);
  assert.ok(paused);assert.ok(read>0&&read<200);assert.deepEqual(hits,[]);
@@ -111,11 +114,11 @@ for(const room of ['0608','1502'])test(room+' ships the same citation scanner, c
  assert.ok(readFileSync(new URL('../'+room+'/reader.js',import.meta.url),'utf8').includes('this.o.onCiting(v.kind,v.no)'));
  assert.equal(readFileSync(new URL('../'+room+'/app.css',import.meta.url),'utf8'),readFileSync(new URL('site/shelf/app.css',import.meta.url),'utf8'));
 });
-function citeHarness(papers,extra={}){
+// The citation scanner (app-search.js pageHits) and the cited-case panel (app-bills.js) as shipped; the shelf's papers are played.
+async function citeHarness(papers,extra={}){
  const env={naming:{HAS_HAN:/[一-龥]/,hangulize:s=>s,soft:s=>s,searchForm:s=>s},
-  liveFiles:()=>papers,texted:new Set(papers.map(x=>x.id)),textOf:async f=>f.text,articleFinder:()=>null,...extra};
- const f=new Function(...Object.keys(env),'let bundling=null;const shared={fgUntil:0};\n'+citeParts(src,'function findForm','/* 찾기 is drawn')+scan(src)+cites(src)+';return {pageHits,citedPair,citedPanel,citedPassage}');
- return f(...Object.values(env));
+  liveFiles:()=>papers,texted:new Set(papers.map(x=>x.id)),textOf:async f=>f.text,...extra};
+ return loadShelf(new URL('site/shelf',import.meta.url),['app-search.js','app-bills.js'],env,{expose:['citedPair','citedPanel']});
 }
 const paper=(id,...pages)=>({id,name:id+'.pdf',text:{pages,labels:{confident:true,offset:15}}});
 const samplePapers=[paper('가','판례 2022 헌마 12 등\n참조','개정 전 2022헌마12','2022헌마12'),
@@ -127,7 +130,7 @@ async function examples(h){
  assert.equal(updates.length,1);return updates[0];
 }
 test('case numbers are bounded on both ends and preserve the source, spacing, offset and PDF index',async()=>{
- const h=citeHarness(samplePapers);
+ const h=await citeHarness(samplePapers);
  const rs=await examples(h);
  assert.deepEqual(rs.map(r=>r.n),[3,2,1]);
  assert.equal(rs[0].passages[0].w,'2022 헌마 12');
@@ -138,7 +141,7 @@ test('case numbers are bounded on both ends and preserve the source, spacing, of
  assert.equal(s.a.length,191);assert.equal(s.b.length,191);assert.equal(s.w,'2022헌마12');
 });
 test('comparison requires distinct papers and keeps the two citation positions independent',async()=>{
- const h=citeHarness(samplePapers),rs=await examples(h);
+ const h=await citeHarness(samplePapers),rs=await examples(h);
  assert.equal(h.citedPair([rs[0],rs[0]]),null);
  const pair=h.citedPair(rs);
  pair.turn(0,1);pair.turn(1,1);pair.turn(1,1);pair.pick(0,1);
@@ -149,13 +152,13 @@ test('comparison requires distinct papers and keeps the two citation positions i
 });
 test('citation collection is bounded, text search stays unchanged and a closed sheet stops a long scan',async()=>{
  const many=paper('긴 논문',...Array(110).fill('2022헌마12'));
- const [r]=await examples(citeHarness([many]));
+ const [r]=await examples(await citeHarness([many]));
  assert.equal(r.n,110);assert.equal(r.snips.length,3);assert.equal(r.passages.length,40);
  let result;
- await citeHarness([many]).pageHits(['2022헌마12'],()=>true,rs=>{result=rs});
+ await (await citeHarness([many])).pageHits(['2022헌마12'],()=>true,rs=>{result=rs});
  assert.equal(result[0].passages,null);
  let time=0,active=true,count=0;
- const h=citeHarness([many],{performance:{now(){return time+=8}},setTimeout(cb){active=false;cb()}});
+ const h=await citeHarness([many],{performance:{now(){return time+=8}},setTimeout(cb){active=false;cb()}});
  await h.pageHits(['2022헌마12'],()=>active,()=>count++,null,true);
  assert.equal(active,false);assert.equal(count,1);
 });
@@ -174,7 +177,7 @@ test('opening both originals uses the chosen source pages and a superseding read
    }
    return n;
  };
- const h=citeHarness(samplePapers,{el,Option,S,$:(q,r)=>r.querySelector(q),esc:s=>s,stem:n=>n,
+ const h=await citeHarness(samplePapers,{el,Option,S,$:(q,r)=>r.querySelector(q),esc:s=>s,stem:n=>n,
   printedPage:(p,o)=>(p+1+o)+'쪽',nameHtml:f=>f.name,fileById:()=>true,leaveSheet(){},
   openFile:async(id,at)=>{calls.push([id,at.page,at.query]);return reader},compareFile:(id,p)=>calls.push([id,p])});
  let details;h.citedPanel({insertBefore(n){details=n},querySelector(){}},await examples(h),'2022헌마12');

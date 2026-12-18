@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { loadPart } from './lib-module-harness.mjs';
 
 for (const room of ['1502','0608','_src/site/shelf']) {
   const path=new URL('../'+room+'/kciq.js',import.meta.url);
-  const code=readFileSync(path,'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
-    .replaceAll('import.meta.url',JSON.stringify(path.href));
+  // (kciq.js as shipped; its store and the network are played)
   const p=await import(new URL('pfind.js',path));
   const requests=[];
   const fetch=async url=>{
@@ -15,7 +15,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     return {ok:true,json:async()=>JSON.parse(readFileSync(new URL('../1502/kciq/fast/'+file,import.meta.url)))};
   };
   const store={get:async()=>null,keys:async()=>[],put:async()=>{}};
-  const {paperFilter,search}=Function('store','fetch','navigator',code+';return {paperFilter,search}')(store,fetch,{onLine:true});
+  const {paperFilter,search}=await loadPart(new URL('./',path),'kciq.js',{store,fetch,navigator:{onLine:true}});
   test(room+' precise phrase, field boundaries and negative terms',()=>{
     const f=paperFilter('“기본권 제한” -형법');
     assert.equal(f.remote,'기본권 제한');

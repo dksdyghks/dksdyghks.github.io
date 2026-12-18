@@ -1,20 +1,18 @@
 // Test the shipped source-capture handlers and the local notebook. No live data.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {readFileSync} from 'node:fs';
-import { appText } from './lib-app-source.mjs';
+import { loadShelf } from './lib-module-harness.mjs';
 
 const noop=()=>{};
-function handler(js,name,env) {
-  const start=js.indexOf('function '+name+'(');
-  const end=js.indexOf('\n}',start);
-  assert.ok(start>=0 && end>start);
-  return Function(...Object.keys(env),(js.slice(start-6,start)==='async '?'async ':'')+js.slice(start,end+2)+'\nreturn '+name)(...Object.values(env));
+// a shipped sheet (app-bills.js: courtSheet, caseSheet, billSheet; app-law-screens.js: articleCard), its collaborators played by env
+async function handler(room,name,env) {
+  const parts=await loadShelf(new URL(room,import.meta.url),['app-bills.js','app-law-screens.js'],env,{swapDeclared:true});
+  assert.equal(typeof parts[name],'function',name);
+  return parts[name];
 }
 
 for (const room of ['site/shelf','../1502','../0608']) {
   const path=f=>new URL(room+'/'+f,import.meta.url);
-  const js=appText(path('app.js'));
   const {entry,indexRows,matchRows,sourceURL}=await import(path('evidence.js'));
   const {seal,unseal}=await import(path('evidence-backup.js'));
   const review={...entry({kind:'판결',title:'검토 판결',cite:'시험 법원 2026가1'},' 행정  조사 '),
@@ -55,7 +53,7 @@ for (const room of ['site/shelf','../1502','../0608']) {
         citeCopy:()=>({text:'헌재 2'})},
       bills:{byText:noop,stepText:noop,dateText:noop,likms:()=>'/bill',cite:()=>'의안 3',one:async()=>({summary:''})}};
     for(const [fn,input] of [['courtSheet','1'],['caseSheet','2'],['billSheet',{name:'개정안'}]]) {
-      handler(js,fn,env)(input,fn==='billSheet'?{full:'법률'}:[]);
+      (await handler(room,fn,env))(input,fn==='billSheet'?{full:'법률'}:[]);
       await new Promise(resolve=>setImmediate(resolve));
       controls['.ev-add'].onclick();
     }
@@ -72,7 +70,7 @@ for (const room of ['site/shelf','../1502','../0608']) {
     const env={laws,cases:{linkCases:String},esc:String,$,renamedNote:()=>'',linkByl:noop,
       watchBtn:noop,watchOf:noop,histSec:async()=>{},pendingNote:()=>'',showEvidence:x=>captured=x};
     const box={classList:{contains:()=>true}};
-    await handler(js,'articleCard',env)(box,{law:'시험법',art:3,para:2},()=>true);
+    await (await handler(room,'articleCard',env))(box,{law:'시험법',art:3,para:2},()=>true);
     nodes['.ev-add'].onclick();
     assert.match(captured.cite,/제3조 제2항 .*판본 시행일 2026/);
     assert.doesNotMatch(captured.cite,/조문 전문|둘째 항/);

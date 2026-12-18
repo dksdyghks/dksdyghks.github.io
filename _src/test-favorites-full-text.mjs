@@ -1,23 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import { appText } from './lib-app-source.mjs';
+import { loadPart } from './lib-module-harness.mjs';
 
-const read = file=>readFileSync(new URL(file,import.meta.url),'utf8');
-function setup(dir,room='1502') {
-  const src=appText(new URL(dir+'/app.js',import.meta.url));
-  const part=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
-  const code=part('const favList =','// a bookmarked paper opens')+
-      part('const kciIssue =','function kciRow(')+part('const societySites =','function societyButton(')+
-      part('function savedKciId(','function paperRow(');
-  const FAV_SHOW=5, FV={all:false,map:{}}, files=[];
+// 즐겨찾기 on 논문's first screen as shipped: app-favs.js with the KCI and paper-sheet parts it draws with (app-kci.js,
+// app-paper-sheet.js), linked as in the browser. The screen's section, the shelf's files and the catalogue are played here.
+async function setup(dir,room='1502') {
+  const files=[];
+  let catalogue=null;
   const sec={contains:()=>false,closest:()=>null,querySelectorAll:()=>[],_h:'',hidden:false};
   const document={querySelector:()=>sec,querySelectorAll:()=>[]};
-  const ctx={ROOM:room,LOCAL_KCI:room==='1502',FV,FAV_SHOW,document,esc:s=>s,safeHref:s=>s,favBtn:()=>'',liveFiles:()=>files,
+  const ctx={ROOM:room,LOCAL_KCI:room==='1502',document,I:{bookmark:'★'},esc:s=>s,safeHref:s=>s,liveFiles:()=>files,S:{index:{files}},
     kci:{artiIdOf:x=>x?.match(/ART\d{9}/)?.[0]},papers:{norm:s=>s,mainTitle:s=>s},stem:s=>s.split('.')[0],hasAuthor:()=>false,
-    fetch:()=>assert.fail('no network request for bookmarks')};
-  const tools=Function(...Object.keys(ctx),code.replaceAll('import.meta.url',"'https://example.invalid/'")+
-    ';return {favSec,paint:favHomePaint,load:catalogue=>{publicLinks=catalogue;refreshShortcuts()}}')(...Object.values(ctx));
+    // (the only request: the public catalogue of full texts, when the test hands it over)
+    fetch:async(url)=>{assert.ok(catalogue,'no network request for bookmarks');assert.match(String(url),/kci\/sources\.json$/);return {ok:true,json:async()=>catalogue};}};
+  const parts=await loadPart(new URL(dir,import.meta.url),['app-favs.js','app-kci.js','app-paper-sheet.js'],ctx);
+  const FV=parts.FV;
+  const tools={favSec:parts.favSec,paint:parts.favHomePaint,load:async c=>{catalogue={pdf:{},...c};await parts.paperLinks();}};
   function add(i,extra={}) {
     const k='x'+i;
     FV.map[k]={at:100-i,on:true,x:{kci:'ART'+(123456780+i),t:'논문'+i,a:[],kind:'ARTICLE',...extra}};
@@ -29,7 +27,7 @@ function setup(dir,room='1502') {
 }
 for(const dir of ['site/shelf','../1502']){
   test(dir+' full-text filter reaches beyond five without changing saved order or unfiltered expansion',async()=>{
-    const f=setup(dir);
+    const f=await setup(dir);
     for(let i=0;i<12;i++)f.add(i,{open:i>=5});
     const snapshot=JSON.stringify(f.FV);
     f.show();assert.deepEqual(f.ids(),['x0','x1','x2','x3','x4']);
@@ -43,14 +41,14 @@ for(const dir of ['site/shelf','../1502']){
     assert.equal(JSON.stringify(f.FV),snapshot);
   });
   test(dir+' late full text and local files appear without counting search, preview, or unidentified attachment',async()=>{
-    const f=setup(dir), paper={journal:'헌법학연구',publisher:'한국헌법학회'};
+    const f=await setup(dir), paper={journal:'헌법학연구',publisher:'한국헌법학회'};
     for(let i=0;i<5;i++)f.add(i,paper);
     const a=f.add(5,paper),b=f.add(6,paper),c=f.add(7,paper),d=f.add(8),e=f.add(9);
     f.add(10,{kci:'',t:'제목 일치'});
     f.show();await f.toggle();assert.deepEqual(f.ids(),[]);
     assert.match(f.sec.innerHTML,/aria-pressed="true"/);
     const rec=format=>['k-cla','INS000000900','SJ0000001781','SER000000003','2',format];
-    f.load({jams:{[a.kci]:rec('pdf'),[b.kci]:rec('hwp'),[c.kci]:rec('')},
+    await f.load({jams:{[a.kci]:rec('pdf'),[b.kci]:rec('hwp'),[c.kci]:rec('')},
       kciPreview:{[d.kci]:'2026-12-14'},kci:{[d.kci]:'2026-12-13',[e.kci]:'2026-12-14'}});
     assert.deepEqual(f.ids(),['x5','x6','x9']);
     f.files.push({name:'제목 일치.pdf',id:'local'});f.paint();
@@ -59,7 +57,7 @@ for(const dir of ['site/shelf','../1502']){
     assert.deepEqual(f.ids(),['x5','x6','x9']);
   });
 }
-test('shared template keeps the personal control out of 0608',()=>{
-  const f=setup('site/shelf','0608');f.add(0);f.show();
+test('shared template keeps the personal control out of 0608',async()=>{
+  const f=await setup('site/shelf','0608');f.add(0);f.show();
   assert.doesNotMatch(f.sec.innerHTML,/ki-check|원문 모아보기/);
 });

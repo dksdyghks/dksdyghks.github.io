@@ -1,11 +1,11 @@
 // Exercise the shelf's actual scanner and rendering callbacks without account or network access.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { appText } from './lib-app-source.mjs';
+import { loadShelf } from './lib-module-harness.mjs';
 
 const paper = i => ({ id:String(i), name:'연구 '+i, text:{pages:['비례원칙과 선거제도']} });
-function fixture(src, files) {
+// The shelf's 찾기 (app-search.js renderSearch and its scanner pageHits) as shipped; the shelf, its list and texts are played.
+async function fixture(dir, files) {
   const S = { index:{folders:[]}, q:'' }, document = {};
   let scans = 0, pending, focus;
   const paints = [];
@@ -22,33 +22,30 @@ function fixture(src, files) {
     naming:{HAS_HAN:/[一-龥]/,hangulize:s=>s,soft:s=>s},sorted:a=>a,liveFiles:()=>files,
     patchShelfRows(){},lazyThumbs(){},setAttr(){},setText:(el,s)=>el.textContent=s,
     markHits:async()=>[],printedOffsets:async()=>new Map(),fetchAllMarks:async()=>false,
-    articleFinder:()=>null, texted:new Set(files.map(f=>f.id)), bundleTexts(){},
+    texted:new Set(files.map(f=>f.id)), bundleTexts(){},
     textOf:async f=>{if(f.error) throw Error('unavailable'); return f.text},
-    performance:{now:()=>0},setTimeout(){},esc:s=>s,fileRow:(f,h)=>h,
+    performance:{now:()=>0},setTimeout(){},esc:s=>s,fileRow:(f,h)=>h,shared:{fgUntil:0},
     patchList(list,items,key,html){
       if (list===c._sv?.root.nodes['.text-hits']) paints.push(items.length);
       list.children=items.map(r=>({id:key(r),html:html(r),querySelector:()=>({focus:()=>{focus=key(r)}})}));
-    },
-    track:promise=>{scans++;pending=promise}};
-  const code = src.slice(src.indexOf('function findForm'),src.indexOf('/* An article asked'))
-    +src.slice(src.indexOf('async function pageHits'),src.indexOf('/* A new device\'s page texts'));
-  const render = Function(...Object.keys(env),'let bundling=null;const shared={fgUntil:0};\n'+code+
-    '\nconst scan=pageHits;pageHits=(...args)=>track(scan(...args));return renderSearch;')(...Object.values(env));
+    }};
+  // (each scan pageHits starts is counted, and awaited by search)
+  const track=scan=>(...args)=>{scans++;return pending=scan(...args)};
+  const render=(await loadShelf(new URL(dir,import.meta.url),'app-search.js',env,{swapDeclared:true,wrap:{pageHits:track}})).renderSearch;
   return {files,$,document,paints,rows:()=>$('.text-hits').children,focus:()=>focus,scans:()=>scans,
     async search(q){S.q=q; render(c); await pending}};
 }
 
 for (const dir of ['site/shelf','../1502','../0608']) {
-  const src=appText(new URL(dir+'/app.js',import.meta.url));
   test(dir+' cached matches publish the first hit immediately and coalesce same-frame progress',async()=>{
-    const h=fixture(src,Array.from({length:1200},(_,i)=>paper(i+1)));
+    const h=await fixture(dir,Array.from({length:1200},(_,i)=>paper(i+1)));
     await h.search('비례원칙');
     assert.deepEqual(h.paints,[0,1,80]);
     assert.match(h.$('.text-more').textContent,/80 \/ 1200/);
     assert.equal(h.scans(),1);
   });
   test(dir+' expanded results stay accessible on redraw, stop at the last row and reset for a new query',async()=>{
-    const h=fixture(src,Array.from({length:161},(_,i)=>paper(i+1)));
+    const h=await fixture(dir,Array.from({length:161},(_,i)=>paper(i+1)));
     await h.search('비례원칙');
     const more=h.$('.text-more');
     assert.equal(h.rows().length,80); assert.equal(more.hidden,false);
@@ -68,7 +65,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.equal(h.$('.text-none').textContent,'본문에서 찾지 못했습니다');
   });
   test(dir+' missing text is distinct from no match and a new search recovers',async()=>{
-    const h=fixture(src,[{...paper(1),error:true},{...paper(2),text:null},{...paper(3),text:{pages:[]}}]);
+    const h=await fixture(dir,[{...paper(1),error:true},{...paper(2),text:null},{...paper(3),text:{pages:[]}}]);
     await h.search('비례원칙');
     assert.match(h.$('.text-n').textContent,/3편 미확인/);
     assert.doesNotMatch(h.$('.text-none').textContent,/찾지 못/);

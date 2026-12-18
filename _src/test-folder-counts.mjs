@@ -1,19 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { appText } from './lib-app-source.mjs';
+import { loadShelf } from './lib-module-harness.mjs';
 
-// Use the actual per-draw list builder, substituting only the DOM patch and unrelated file controls.
-function shelf(dir) {
-  const src = appText(new URL(dir + '/app.js', import.meta.url));
-  const part = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
-  const code = part('const liveFiles =', 'function folderPath(') + part('function patchShelfRows(', 'function fileRow(');
+// Use the actual per-draw list builder (app-shelf.js, with app.js's liveFiles), substituting only the DOM patch and
+// unrelated file controls.
+async function shelf(dir) {
   const S = { index: { files: [], folders: [] }, view: { kind: 'home' }, select: null };
   const env = {
     S, esc: x => x, I: {}, boxes: () => false, fileRow: f => f.name,
     patchList: (list, items, key, html) => items.forEach(item => list.set(key(item), html(item)))
   };
-  const { liveFiles, patchShelfRows } = Function(...Object.keys(env), code + 'return {liveFiles, patchShelfRows};')(...Object.values(env));
+  const { liveFiles, patchShelfRows } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', env, { swapDeclared: true });
   const draw = (folders, matches = []) => {
     const list = new Map();
     patchShelfRows(list, folders, matches, liveFiles());
@@ -23,11 +20,7 @@ function shelf(dir) {
 }
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
-  test(dir + ' filtered rows retain the selected file, active filter and folder without a scan per result', () => {
-    const src = appText(new URL(dir + '/app.js', import.meta.url));
-    const part = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
-    const code = part('const liveFiles =', 'function folderPath(') + part('const MF =', "uiWhen('markNames'")
-      + part('function renderFolder(', 'const boxes =') + part('function fileRow(', '// the line under a paper');
+  test(dir + ' filtered rows retain the selected file, active filter and folder without a scan per result', async () => {
     let checks = 0;
     const files = Array.from({ length: 50 }, (_, i) => ({ id: String(i), name: '논문' + i, folder: 'law', stars: 1,
       get trashed() { checks++; return false; } }));
@@ -41,7 +34,8 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       drawNow() {}, coverMark: () => '', readBar: () => '', isScan: () => false,
       patchList: (list, items, key, html) => items.forEach(item => list.push(html(item)))
     };
-    const { renderFolder, mfHtml, fileRow } = Function(...Object.keys(env), code + 'return {renderFolder, mfHtml, fileRow};')(...Object.values(env));
+    // (renderFolder and fileRow from app-shelf.js, the mark filter from app-prefs.js, as shipped)
+    const { renderFolder, mfHtml, fileRow } = await loadShelf(new URL(dir, import.meta.url), ['app-shelf.js', 'app-prefs.js'], env, { swapDeclared: true });
     renderFolder({}, null);
     assert.equal(frame.list.length, 50);
     assert.match(frame.list[0], /row file sel/);
@@ -54,8 +48,8 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     S.q = '논문';
     assert.match(fileRow(files[0]), /공법/);
   });
-  test(dir + ' counts all direct items in a folder hit, including nonmatching files, and refreshes on move and restore', () => {
-    const { draw, index } = shelf(dir);
+  test(dir + ' counts all direct items in a folder hit, including nonmatching files, and refreshes on move and restore', async () => {
+    const { draw, index } = await shelf(dir);
     const a = { id: 'a', name: '헌법' }, b = { id: 'b', name: '행정법' };
     const child = { id: 'c', name: '각론', parent: 'a' };
     const trashed = { id: 'd', name: '이전', parent: 'a', trashed: true };
@@ -74,8 +68,8 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.match(next.get('d:b'), />1개</);
     assert.equal(draw([], [paper]).get('f:p'), '평등권');
   });
-  test(dir + ' folder counts do not rescan the library for every row', () => {
-    const { draw, index } = shelf(dir);
+  test(dir + ' folder counts do not rescan the library for every row', async () => {
+    const { draw, index } = await shelf(dir);
     let checks = 0;
     for (let i = 0; i < 100; i++) {
       index.folders.push({ id: String(i), name: '주제 ' + i });

@@ -3,10 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { appText } from './lib-app-source.mjs';
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
-  const app = appText(new URL(dir + '/app.js', import.meta.url));
+  // (signOutHere lives in app.js itself and reads and sets app.js's own notebook state — notebookState, notebookTimer… —
+  // which the module keeps to itself: it is run here from its shipped text, with that state played)
+  const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
   const { unsentOf, wipeLocal, localKeys } = await import(new URL(dir + '/store.js', import.meta.url));
   const code = app.slice(app.indexOf('let signingOut = false;'), app.indexOf('/* ================= start ================= */'));
   function setup({ marks = [], ops = [], answers = [true, true], online = true, places = 0, memoSync = false, memoRounds = ['complete'], unreadable = false } = {}) {

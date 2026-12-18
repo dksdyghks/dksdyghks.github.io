@@ -1,13 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import { appText } from './lib-app-source.mjs';
+import { loadPart } from './lib-module-harness.mjs';
 
-// Run the shipped favorite handlers. Only the fold timer, DOM and storage are simulated.
+// Run the shipped favorite handlers (app-favs.js, loaded as it is). Only the fold timer, DOM and storage are simulated.
 for (const dir of ['site/shelf','../1502','../0608']) {
-  const app=appText(new URL(dir+'/app.js',import.meta.url));
-  const code=app.slice(app.indexOf('const FV ='),app.indexOf('// a bookmarked paper opens'));
-  function setup(reduced=false) {
+  const load=(ctx)=>loadPart(new URL(dir,import.meta.url),'app-favs.js',ctx,{expose:['favSet']});
+  async function setup(reduced=false) {
     const rows=new Map(), folds=[];
     let undo, draws=0;
     const sec={
@@ -31,7 +29,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       esc:s=>s,shelfTitles:()=>new Map(),matchingFile:()=>null,
       kciWhen:()=>'',kciWho:()=>'',kciIssue:()=>'',paperShortcut:()=>''
     };
-    const {favSet,favSec,FV}=Function(...Object.keys(ctx),code+';return {favSet,favSec,FV}')(...Object.values(ctx));
+    const {favSet,favSec,FV}=await load(ctx);
     const keys=['k:ART003012345','k:ART003012346'];
     keys.forEach((key,i)=>favSet(key,true,{since:100-i,t:'논문'+i,a:['저자'],kind:'ARTICLE',kci:key.slice(2)}));
     favSec(sec);
@@ -49,12 +47,12 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     return {remove,check,undo:()=>undo(),finish:()=>folds.shift()(),draws:()=>draws};
   }
   test(dir+' undo during a bookmark fold restores the visible row in its original place',async()=>{
-    const f=setup(),removed=f.remove(0);
+    const f=await setup(),removed=f.remove(0);
     f.undo();f.finish();await removed;
     f.check([0,1]);
   });
   test(dir+' concurrent folds wait for both animations and honor the last undo',async()=>{
-    const f=setup(),a=f.remove(0),b=f.remove(1);
+    const f=await setup(),a=f.remove(0),b=f.remove(1);
     f.undo();f.finish();await a;
     assert.equal(f.draws(),1);
     f.finish();await b;
@@ -62,7 +60,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   });
   test(dir+' removal and later undo also work with reduced motion',async()=>{
     for(const reduced of [true,false]) {
-      const f=setup(reduced),a=f.remove(1);
+      const f=await setup(reduced),a=f.remove(1);
       if(!reduced)f.finish();
       await a;f.check([0]);
       f.undo();f.check([0,1]);
@@ -77,7 +75,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       papers:{mainTitle:s=>s,norm:s=>s},document:{querySelector:()=>null,querySelectorAll:()=>[]},
       toast:text=>messages.push(text),clearTimeout(){},setTimeout(){}
     };
-    const {FV,favSet,favPush}=Function(...Object.keys(ctx),code+';return {FV,favSet,favPush}')(...Object.values(ctx));
+    const {FV,favSet,favPush}=await load(ctx);
     const k='k:ART003012345', x={kci:k.slice(2),t:'합성 논문'};
     const first=favSet(k,true,x),second=favSet(k,false);
     await favPush();

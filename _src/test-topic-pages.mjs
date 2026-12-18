@@ -3,17 +3,17 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {matcher} from './site/shelf/kci-insights.js';
 import { appText } from './lib-app-source.mjs';
+import { loadShelf } from './lib-module-harness.mjs';
 
 const read = file => readFileSync(new URL(file,import.meta.url),'utf8');
-const cut = (src,a,b) => src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
 const papers = (n,m=11) => Array.from({length:n},(_,i)=>({
   id:'ART'+(100000000+m*1000+i), y:2026,m,j:'특허법연구',pub:0,fp:String(i+1),
   t:'선거의 자유 '+i
 }));
-// Exercise the shipped monthly list, including its callbacks, without a
-// connection, account, stored papers or access to device preferences.
+// Exercise the shipped monthly list (app-kci.js kciNewSec), including its callbacks, without a
+// connection, account, stored papers or access to device preferences: those of its collaborators are played here.
 async function open(dir, months, options={}) {
-  const app=read(dir+'/app-kci.js'), requested=[], hidden=options.hidden||new Set();
+  const requested=[], hidden=options.hidden||new Set();
   const month={},field={},more={},extra=new Map(options.extra||[]);
   const sec={isConnected:true,querySelectorAll:()=>[month,field],querySelector:()=>null};
   const settings={match:matcher(options.prefs),attach(_,fn){this.apply=fn}};
@@ -23,15 +23,13 @@ async function open(dir, months, options={}) {
     kciExtraReady:async()=>{}, kciMonth:async k=>{requested.push(k);return options.failed===k?[]:months[k]},
     kciNew:async()=>options.fallback, navigator:{onLine:!!options.fallback},
     kciExtras:{state:new Map(),extra,view:{preferred:true,filter:'',want:20}},
-    topicModule:async()=>{assert.equal(env.ROOM,'1502');return {topicSettings:async()=>settings}},
+    './kci-view.js':{topicSettings:async()=>{assert.equal(env.ROOM,'1502');return settings}},
     shelfTitles:()=>new Map(), kciRow:x=>'<b data-kci="'+x.id+'"></b>',
     kciJn:x=>x.j, kciPub:()=>'', esc:s=>s,
     $:sel=>sel==='.kci-more'&&sec.innerHTML.includes('kci-more')?Object.assign(more,{disabled:false}):null
   };
-  const src=cut(app,'const kciOrder =','const kciMonth =')+cut(app,'const monthName =','\n')+
-    cut(app,'const kciMonthKey =','const kciExtras =')+cut(app,'async function kciNewSec','\nexport {');
-  const run=Function(...Object.keys(env),src.replace(/import\('\.\/kci-view\.js[^']*'\)/,'topicModule()')+';return kciNewSec')(...Object.values(env));
-  await run(sec,()=>true);
+  const {kciNewSec}=await loadShelf(new URL(dir,import.meta.url),'app-kci.js',env,{swapDeclared:true});
+  await kciNewSec(sec,()=>true);
   return {sec,requested,settings,more,field,month,ids:()=>Array.from(sec.innerHTML.matchAll(/data-kci="(ART\d+)"/g),m=>m[1])};
 }
 

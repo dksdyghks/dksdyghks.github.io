@@ -1,18 +1,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import { appText } from './lib-app-source.mjs';
+import { loadShelf } from './lib-module-harness.mjs';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
   const file=name=>new URL(dir+'/'+name+'.js',import.meta.url);
-  const src=appText(file('app'));
-  const part=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
+  // each piece as shipped: app-papers-find.js (paperId, paperLinkText, exactDoi), app-paper-sheet.js (matchingFile,
+  // paperShortcut), app-favs.js; their collaborators played by each test
+  const at=new URL(dir,import.meta.url);
   const papers=await import(file('papers'));
   const {newPool,partOf}=await import(file('pfind'));
   const id='ART900000001', t='가상 행정절차의 검토', a=['김연구'], doi='10.1234/Fake(1).';
   const link='https://www.kci.go.kr/kciportal/landing/article.kci?arti_id='+id;
-  test(dir+' only a single unambiguous KCI target is eligible for lookup',()=>{
-    const {paperId,paperLinkText}=Function(part('function paperId(','function paperFrame(')+';return {paperId,paperLinkText}')();
+  test(dir+' only a single unambiguous KCI target is eligible for lookup',async()=>{
+    const {paperId,paperLinkText}=await loadShelf(at,'app-papers-find.js',{},{expose:['paperId','paperLinkText']});
     for (const q of [link+'&artiId=ART900000002',link+'&arti_id=bad',link+' '+link,link+'#ART900000002',link+'#10.1234%2Fsecond',
       link.replace('www.','abc@www.'),link.replace('https://','')+'&artiId=ART900000002']){
       assert.equal(paperId(q),'',q);
@@ -33,15 +33,14 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       }
     }
   });
-  test(dir+' title with a conflicting subtitle cannot open a namesake file',()=>{
-    const match=Function('papers','paperArt','hasAuthor','stem','savedKciId',part('function matchingFile(','function shelfTitles(')+';return matchingFile')(papers,()=>'',()=>true,n=>n.slice(0,-4),()=>'');
+  test(dir+' title with a conflicting subtitle cannot open a namesake file',async()=>{
+    const match=(await loadShelf(at,'app-paper-sheet.js',{papers,paperArt:()=>'',hasAuthor:()=>true,stem:n=>n.slice(0,-4),savedKciId:()=>''},{swapDeclared:true})).matchingFile;
     const saved={name:a[0]+'_'+t+' - 제1부 -.pdf'},shelf=new Map([[papers.norm(t),saved]]);
     assert.equal(match(shelf,{t:t+' : 제2부',a}),undefined);
     assert.equal(match(shelf,{t:t+' : 제1부',a}),saved);
   });
-  test(dir+' resolver tracking and labels do not create duplicate favorites',()=>{
-    const {FV,favKeys,favOf,favIndex}=Function('papers',part('const FV =','async function favLoad(')+
-      ';return {FV,favKeys,favOf,favIndex}')(papers);
+  test(dir+' resolver tracking and labels do not create duplicate favorites',async()=>{
+    const {FV,favKeys,favOf,favIndex}=await loadShelf(at,'app-favs.js',{papers},{expose:['favKeys','favOf','favIndex']});
     const saved={doi,t:t+' : 제1부',a};
     FV.map.legacy={on:true,x:saved};
     favIndex();
@@ -53,14 +52,13 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   });
   test(dir+' successful DOI query keeps a direct publisher link using the registered punctuation',async()=>{
     const box={isConnected:true}, c={dataset:{}};
-    const find=Function('$','kciq','esc','kciRow','shelfTitles',part('async function exactDoi(','function paperFrame(')+
-      ';return exactDoi')(q=>q==='.pp-res'?box:null,{doiArticle:async()=>({id,doi})},String,()=>'<b>결과</b>',()=>new Map());
+    const find=(await loadShelf(at,'app-papers-find.js',{$:q=>q==='.pp-res'?box:null,kciq:{doiArticle:async()=>({id,doi})},esc:String,kciRow:()=>'<b>결과</b>',shelfTitles:()=>new Map()},{expose:['exactDoi']})).exactDoi;
     await find(c,doi+',',()=>true);
     assert.ok(box.innerHTML.includes('href="https://doi.org/'+doi+'"'));
     assert.ok(box.innerHTML.includes('<b>결과</b>'));
   });
-  test(dir+' article with only a DOI gets a direct resolver, never a full text badge',()=>{
-    const html=Function('papers','paperArt','publisherRoute','kciJn','esc','safeHref',part('function paperShortcut(','function societyButton(')+';return paperShortcut')(papers,()=>'',()=>null,()=>'',String,String);
+  test(dir+' article with only a DOI gets a direct resolver, never a full text badge',async()=>{
+    const html=(await loadShelf(at,'app-paper-sheet.js',{papers,paperArt:()=>'',publisherRoute:()=>null,kciJn:()=>'',esc:String,safeHref:String},{swapDeclared:true})).paperShortcut;
     const result=html({doi:'https://doi.org/'+doi+'?ref=test'});
     assert.ok(result.includes('href="https://doi.org/'+doi+'"'));
     assert.doesNotMatch(result,/ref=test|공개 원문|PDF|미리보기/);

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {joinMonths,period,compare,mount,preferences,matcher} from './site/shelf/kci-insights.js';
+import { loadPart } from './lib-module-harness.mjs';
 const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
 const row=(i,t,extra={})=>({id:'ART'+String(i).padStart(9,'0'),y:2026,m:6,j:'법학연구',p:'법학회',t,...extra});
 const month=(rows,ids=[])=>joinMonths([['2026-06',rows]],id=>ids.includes(id));
@@ -97,20 +98,19 @@ test('only 1502 ships the topic controls and the versioned comparison module',()
   assert.doesNotMatch(local,/api\.|sendBeacon|https?:|XMLHttpRequest|WebSocket/);
 });
 test('a valid saved month stays offline, and an invalid month cannot make a request',async()=>{
-  const src=read('site/shelf/kci-view.js');
-  const code=src.slice(src.indexOf('const monthKey='),src.indexOf('async function compareHere'));
   const idx=JSON.parse(read('../1502/kci/law/index.json')), k='2026-11';
   const data=JSON.parse(read('../1502/kci/law/'+k+'.json'));
   const cache={rows:data,check:idx.checks[k]};
-  const query=Function('get','navigator','fetch',code+';return readMonth')(async()=>cache,{onLine:false},()=>assert.fail('network'));
+  // (kci-view.js as shipped: the device's store and the network are played)
+  const {readMonth:query}=await loadPart(new URL('site/shelf/',import.meta.url),'kci-view.js',
+    {get:async()=>cache,put:async()=>{},navigator:{onLine:false},fetch:()=>assert.fail('network')},{expose:['readMonth']});
   assert.equal((await query(k,idx)).length,idx.months[k]);
   assert.equal(await query('../' + k,idx),null);
   cache.rows=data.slice(1);
   assert.equal(await query(k,idx),null);
 });
-test('public society lookup distinguishes homonymous journals and ambiguous matches',()=>{
-  const src=read('site/shelf/kci-view.js'),part=src.slice(src.indexOf('const journals='),src.indexOf('let tables;'));
-  const find=Function(part+';return societyOf')();
+test('public society lookup distinguishes homonymous journals and ambiguous matches',async()=>{
+  const {societyOf:find}=await loadPart(new URL('site/shelf/',import.meta.url),'kci-view.js',{},{expose:['societyOf']});
   const id='ART003361447', a={sere:'002101',ids:[id],j:'법학연구'}, b={...a,sere:'001305'};
   assert.equal(find([a],id,a.j,'법학연구원').host,'ils');
   assert.equal(find([b],id,a.j,'한국법학회').host,'koreanlaw');

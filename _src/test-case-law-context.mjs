@@ -1,7 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import { appText } from './lib-app-source.mjs';
+import { loadShelf } from './lib-module-harness.mjs';
 
 // Local fixtures only: no authentication or law API requests. The two reference dates
 // are public, real decisions; their link text here is deliberately short.
@@ -23,10 +22,9 @@ const fold=part=> {
 };
 const targets=['site/shelf','../1502','../0608'];
 for (const dir of targets) {
-  const cases=await import('./'+dir+'/cases.js');
-  const app=appText(new URL('./'+dir+'/app.js',import.meta.url));
-  // Reuse the app's exact DOM->navigation data conversion, without starting its account UI.
-  const oldOf=Function('cases',app.slice(app.indexOf('const oldOf ='),app.indexOf('// a holding of the digest, by its heading and its own title',app.indexOf('const oldOf =')))+'\nreturn oldOf;')(cases);
+  const cases=await import('./'+dir+'/cases.js'), realLaws=await import('./'+dir+'/laws.js');
+  // The app's exact DOM->navigation data conversion (app-bills.js, as shipped), without starting its account UI.
+  const {oldOf}=await loadShelf(new URL(dir,import.meta.url),'app-bills.js',{cases});
   for (const d of fixtures) test(dir+' '+d.no+' retains source date separately from law version in open and folded text',()=>{
     const body=d.court===true?cases.judgmentView(d):cases.caseView(d);
     const links=dataArts(body);
@@ -64,21 +62,19 @@ for (const dir of targets) {
     assert.doesNotMatch(cases.oldBand('구','decision',false,'upcoming'),/아래는 현행/);
   });
   test(dir+' context-only app card shows a reference date but never guesses a historical law',async()=>{
-    const text=app.slice(app.indexOf('async function articleCard('),app.indexOf('/* An article of a law as it read before'));
     const law={full:'공직선거법',arts:[{art:93,sub:0,text:'현행 조문 내용'}]};
     const card={innerHTML:'',classList:{contains:()=>true}};
     let note;
     const nodes={};
     const $=sel=>nodes[sel]??={};
-    const laws={
+    const laws={...realLaws,unconstList:null,   // (no 위헌 list here: it would ask the network)
       lawText:async()=>law, findArt:(l,a)=>l.arts.find(x=>x.art===a), artLabel:a=>'제'+a.art+'조',
-      paras:a=>[a.text], oldLaw:()=>null, lawGoKr:{article:()=>'/public',oldNew:()=>'/public-history'},
+      paras:a=>[a.text], oldLaw:()=>null, lawGoKr:{...realLaws.lawGoKr,article:()=>'/public',oldNew:()=>'/public-history'},
       dateText:v=>v, comingDay:()=> '2026. 12. 16.'
     };
-    const args={laws,cases,esc:s=>String(s),$,renamedNote:()=>'',linkByl(){},copyText(){},watchBtn(){},
-      watchOf:()=>false,watchToggle(){},histSec(){return Promise.resolve();},oldHist(_,n){note=n;},
-      pendingNote:()=>'',aheadNote:()=>'<p>시행 예정</p>',lawLinkCard:()=>'',lawErr:()=>''};
-    const articleCard=Function(...Object.keys(args),text+'\nreturn articleCard;')(...Object.values(args));
+    // articleCard as shipped (app-law-screens.js); the history list it opens (oldHist) is caught here
+    const {articleCard}=await loadShelf(new URL(dir,import.meta.url),'app-law-screens.js',{laws,cases,$,linkByl(){},copyText(){},watchBtn(){},
+      watchOf:()=>false,watchToggle(){},histSec(){return Promise.resolve();},lawLinkCard:()=>''},{replace:{oldHist(_,n){note=n;}}});
     const ctx={old:'',by:'judgment',caseDate:'2024-07-11'};
     await articleCard(card,{law:law.full,art:93},()=>true,ctx);
     assert.match(card.innerHTML,/2024\. 7\. 11\. \(참고일\).*확정할 수 없습니다/);

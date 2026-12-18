@@ -1,13 +1,10 @@
 // The actual reader with synthetic page geometry, tab controls and a deterministic clock.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readerWith } from './lib-module-harness.mjs';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
-  const js=readFileSync(new URL(dir+'/reader.js',import.meta.url),'utf8');
-  const start=js.indexOf('export class Reader');
-  const code=js.slice(start+7,js.indexOf('\n}',start)+2);
-  function setup(reduce=false) {
+  async function setup(reduce=false) {
     const timers=new Map(), handlers={}, moves=[], paints=[];
     let id=0;
     const env={
@@ -15,7 +12,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       setTimeout:(fn,ms)=>{timers.set(++id,{fn,ms});return id}, clearTimeout:k=>timers.delete(k),
       matchMedia:()=>({matches:reduce}),getComputedStyle:()=>({columnGap:4})
     };
-    const Reader=Function(...Object.keys(env),code+';return Reader')(...Object.values(env));
+    const Reader=await readerWith(new URL(dir,import.meta.url),env);   // (the shipped Reader, reader.js)
     const scroller={scrollLeft:615,scrollTop:400,scrollWidth:2000,scrollHeight:3600,clientWidth:600,clientHeight:500,
       scrollTo({left,top}){if(left!=null)this.scrollLeft=left;this.scrollTop=top}};
     const button={hidden:true,querySelector:()=>({})}, note={classList:{remove(){}},replaceChildren(){}};
@@ -43,10 +40,10 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     function flush(){for(const [k,{fn}] of [...timers].sort((a,b)=>a[1].ms-b[1].ms))if(timers.delete(k))fn()}
     return {r,scroller,button,moves,paints,drag,emit,flush};
   }
-  test(dir+' returning through multiple references restores both axes in only the source pane',()=>{
+  test(dir+' returning through multiple references restores both axes in only the source pane',async()=>{
     for(const comparison of [true,false]){
-      const {r,scroller:s}=setup();r.o.comparison=comparison;
-      const other=setup().r;r.peer=other;other.scroller.scrollLeft=410;
+      const {r,scroller:s}=await setup();r.o.comparison=comparison;
+      const other=(await setup()).r;r.peer=other;other.scroller.scrollLeft=410;
       r.jumpFoot({page:1,y:.6});s.scrollLeft=40;
       r.jumpFoot({page:2,y:.4});s.scrollLeft=100;
       r.goBack();
@@ -54,46 +51,46 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       assert.equal(other.scroller.scrollLeft,410);assert.equal(r.ret,null);
     }
   });
-  test(dir+' single-page horizontal pan can expose the return control without vertical movement',()=>{
-    const {r,scroller:s,button}=setup();
+  test(dir+' single-page horizontal pan can expose the return control without vertical movement',async()=>{
+    const {r,scroller:s,button}=await setup();
     r.leave();r.ret.foot=true;
     s.scrollLeft+=2;r.retFit();assert.ok(button.hidden);
     s.scrollLeft=100;r.retFit();assert.equal(button.hidden,false);
     r.goBack();assert.equal(s.scrollLeft,615);assert.ok(button.hidden);
   });
-  test(dir+' rotation and changed zoom restore the stored column, bounded by page edges',()=>{
+  test(dir+' rotation and changed zoom restore the stored column, bounded by page edges',async()=>{
     for(const [width,view,x] of [[2200,400,806.5],[1400,600,340.5],[600,600,0],[720,710,0]]){
-      const {r,scroller:s}=setup();r.leave();
+      const {r,scroller:s}=await setup();r.leave();
       s.scrollWidth=width;s.clientWidth=view;s.scrollLeft=7;s.scrollTop=2300;r.pages[0].ch=900;
       r.goBack();assert.ok(Math.abs(s.scrollLeft-x)<.001);assert.equal(s.scrollTop,300);
     }
-    const {r,scroller:s}=setup();s.scrollLeft=1560;r.leave();s.scrollLeft=20;r.goBack();
+    const {r,scroller:s}=await setup();s.scrollLeft=1560;r.leave();s.scrollLeft=20;r.goBack();
     assert.equal(s.scrollLeft,1400);
   });
-  test(dir+' a return clears temporary citation state while a docked law stays open',()=>{
+  test(dir+' a return clears temporary citation state while a docked law stays open',async()=>{
     for (const pinned of [false,true]) {
-      const {r}=setup();r.leave();r.root.classList.contains=()=>pinned;
+      const {r}=await setup();r.leave();r.root.classList.contains=()=>pinned;
       r.noteView={kind:pinned?'art':'mark'};r.refMarkAnchor={i:1};r.flashTimer=110;
       r.goBack();assert.equal(!!r.noteView,pinned);assert.ok(!r.refMarkAnchor);assert.ok(!r.flashTimer);
     }
   });
-  test(dir+' a completed drop is committed once, even before a tab switch or reader close',()=>{
+  test(dir+' a completed drop is committed once, even before a tab switch or reader close',async()=>{
     for (const reduce of [false,true]){
-      const {r,drag,moves,flush,paints}=setup(reduce);
+      const {r,drag,moves,flush,paints}=await setup(reduce);
       drag();assert.deepEqual(moves,[['b','c','a']]);r.dead=true;flush();
       assert.equal(moves.length,1);if(reduce)assert.equal(paints.length,0);
     }
   });
-  test(dir+' a subsequent open, close or fresh order wins over the old drop animation',()=>{
+  test(dir+' a subsequent open, close or fresh order wins over the old drop animation',async()=>{
     for (const newer of ['bcad','ca','acb']) {
-      const {r,drag,moves,flush}=setup();
+      const {r,drag,moves,flush}=await setup();
       drag();r.setTabs([...newer].map(id=>({id})));
       const count=moves.length;flush();
       assert.equal(r.tabs.map(t=>t.id).join(''),newer);assert.equal(moves.length,count);
     }
   });
-  test(dir+' a second reorder starts from the visible order, and a new close tap is not swallowed',()=>{
-    const {r,drag,moves,flush,emit}=setup();
+  test(dir+' a second reorder starts from the visible order, and a new close tap is not swallowed',async()=>{
+    const {r,drag,moves,flush,emit}=await setup();
     drag();drag();emit('pointerdown',{closest:()=>null},50);
     assert.equal(r.tabDragged,false);flush();
     assert.deepEqual(moves,[['b','c','a'],['c','a','b']]);

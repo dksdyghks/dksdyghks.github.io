@@ -1,16 +1,13 @@
 // Local synthetic reader. Advance the grace period without depending on machine speed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import { readerWith } from './lib-module-harness.mjs';
 for (const dir of ['site/shelf','../1502','../0608']) {
-  const text=readFileSync(new URL(dir+'/reader.js',import.meta.url),'utf8');
-  const i=text.indexOf('export class Reader {');
-  const source=text.slice(i+7,text.indexOf('\n}',i)+2);
   const tick=()=>new Promise(r=>setImmediate(r));
-  function setup() {
+  async function setup() {
     const timers=new Map(),events=[];
-    const Reader=Function('setTimeout','clearTimeout','return '+source)(
-      (fn,delay)=>{timers.set(fn,delay);return fn},key=>timers.delete(key));
+    const Reader=await readerWith(new URL(dir,import.meta.url),{   // (the shipped Reader, reader.js)
+      setTimeout:(fn,delay)=>{timers.set(fn,delay);return fn},clearTimeout:key=>timers.delete(key)});
     let finish;
     const waiting=new Promise(resolve=>{finish=resolve});
     const p={n:1,cScale:0,canvas:{saved:true},tl:{saved:true}}, visible={n:2,cScale:0};
@@ -29,7 +26,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     return {r,p,visible,events,finish,go,timers};
   }
   test(dir+' a retained slow neighbour yields to the screen without erasing selected text',async()=>{
-    const {r,p,events,finish,go,timers}=setup();
+    const {r,p,events,finish,go,timers}=await setup();
     const end=r.pump();
     r.range=[2,2]; await r.pump(); await r.pump();
     assert.deepEqual(events,[1]);
@@ -44,7 +41,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   });
   test(dir+' do not interrupt a quick paint, an active gesture, a return pan or prefetch alone',async()=>{
     for (const mode of ['fast','press','two','drag','return','ready','dead']) {
-      const {r,p,visible,events,finish,go,timers}=setup();
+      const {r,p,visible,events,finish,go,timers}=await setup();
       const end=r.pump();r.range=[2,2];await r.pump();
       if(mode==='fast'){finish();await end}
       else if(mode==='return') r.range=[1,2];
@@ -57,7 +54,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     }
   });
   test(dir+' a pending page is shared and a rejected read is retryable',async()=>{
-    const {r,p}=setup();
+    const {r,p}=await setup();
     let attempts=0;
     r.doc={getPage(n){attempts++;assert.equal(n,2);return attempts===1?Promise.reject(new Error('offline')):Promise.resolve(n)}};
     const a=r.paintPage(p),b=r.paintPage(p);

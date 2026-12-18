@@ -4,7 +4,10 @@
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readerWith } from './lib-module-harness.mjs';
 
+// The Reader runs as shipped from _src/site/shelf (reader.js, loaded whole); the rooms are checked to ship the same class.
+const shelf = new URL('site/shelf', import.meta.url);
 function source(path) {
   const js = readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\.js\?v=[a-z0-9]+/g, '.js');
   const start = js.indexOf('export class Reader {');
@@ -35,7 +38,7 @@ function target() {
   };
 }
 
-function fixture(frameMs=16) {
+async function fixture(frameMs=16) {
   const document = target(), window = target(), s = target(), span = target();
   const saved = [], timers = new Map(), captures = new Set();
   let now = 0, seq = 0;
@@ -56,7 +59,7 @@ function fixture(frameMs=16) {
     ResizeObserver:class { observe() {} disconnect() {} }, setTimeout:delay, clearTimeout:cancel,
     requestAnimationFrame:fn=>delay(fn,frameMs), cancelAnimationFrame:cancel
   };
-  const Reader = Function(...Object.keys(env), 'let stuck=0; return ' + reader)(...Object.values(env));
+  const Reader = await readerWith(shelf, env);
   const overlay = target(), page = target();
   page.querySelector = () => overlay;
   s.contains = el => el === s || el === span;
@@ -88,8 +91,8 @@ function fixture(frameMs=16) {
   return {r, document,window,s,span,saved,advance,pointer,idle,captures};
 }
 
-test('Pencil commits the lift even before the first move or the next frame', () => {
-  const {pointer,advance,saved,idle} = fixture();
+test('Pencil commits the lift even before the first move or the next frame',async()=>{
+  const {pointer,advance,saved,idle} = await fixture();
   pointer('down',5); pointer('up',50);
   pointer('down',5); pointer('move',20); pointer('move',30); pointer('move',52); pointer('up',65);
   pointer('down',5); pointer('move',20); pointer('move',74); pointer('up',74);
@@ -97,8 +100,8 @@ test('Pencil commits the lift even before the first move or the next frame', () 
   advance(800); idle(); assert.deepEqual(saved,[50,65,74]);
 });
 
-test('lost capture flushes queued endpoint once, unrelated palm does not interrupt', () => {
-  const {r,s,pointer,advance,saved,idle,captures} = fixture();
+test('lost capture flushes queued endpoint once, unrelated palm does not interrupt',async()=>{
+  const {r,s,pointer,advance,saved,idle,captures} = await fixture();
   pointer('down',5); pointer('move',20); pointer('move',35);
   pointer('down',11,'touch',2); pointer('cancel',11,'touch',2);
   assert.equal(r.drag.pid,1);
@@ -106,21 +109,21 @@ test('lost capture flushes queued endpoint once, unrelated palm does not interru
   advance(1); pointer('up',35); advance(500); idle(); assert.deepEqual(saved,[35]);
 });
 
-test('a lift outside the scroller still ends a drag when capture failed', () => {
-  const {s,pointer,advance,saved,idle} = fixture();
+test('a lift outside the scroller still ends a drag when capture failed',async()=>{
+  const {s,pointer,advance,saved,idle} = await fixture();
   s.setPointerCapture = () => { throw Error('capture unavailable'); };
   pointer('down',5); pointer('move',20); pointer('up',48,'pen',1,target());
   advance(500); idle(); assert.deepEqual(saved,[48]);
 });
 
-test('finger lift during the loupe delay cannot start a ghost selection', () => {
-  const {r,document,pointer,advance,idle} = fixture();
+test('finger lift during the loupe delay cannot start a ghost selection',async()=>{
+  const {r,document,pointer,advance,idle} = await fixture();
   pointer('down',20,'touch'); advance(365); assert.ok(r.lp.on);
   document.emit('touchend',{touches:[]}); advance(800); idle(); assert.ok(!r.sel);
 });
 
-test('handle identity survives movement and touchend on a detached target ends the loupe', () => {
-  const {r,s,span,pointer,advance,idle} = fixture();
+test('handle identity survives movement and touchend on a detached target ends the loupe',async()=>{
+  const {r,s,span,pointer,advance,idle} = await fixture();
   pointer('down',10,'touch');
   s.emit('touchstart',{target:span,touches:[{}],changedTouches:[{}]});
   advance(430); assert.ok(r.lp.on);
@@ -132,9 +135,9 @@ test('handle identity survives movement and touchend on a detached target ends t
   advance(500); idle();
 });
 
-test('mouse, finger and handle commit their final selection boundary', () => {
+test('mouse, finger and handle commit their final selection boundary',async()=>{
   for (const kind of ['mouse','touch']) {
-    const {r,pointer,advance,idle} = fixture();
+    const {r,pointer,advance,idle} = await fixture();
     pointer('down',10,kind); if (kind === 'touch') advance(430);
     pointer('move',25,kind); pointer('move',35,kind); pointer('up',50,kind);
     idle(); assert.equal(r.sel.b.offset,50);
@@ -148,9 +151,9 @@ test('mouse, finger and handle commit their final selection boundary', () => {
 });
 
 for (const event of ['pointercancel','touchcancel','visibilitychange','blur','pagehide']) {
-  test(event + ' cancels without ink, hides loupe and allows the next stroke', () => {
+  test(event + ' cancels without ink, hides loupe and allows the next stroke',async()=>{
     for (const kind of ['pen','touch']) {
-      const {r,pointer,document,window,advance,idle,saved} = fixture();
+      const {r,pointer,document,window,advance,idle,saved} = await fixture();
       pointer('down',5,kind); if (kind === 'touch') advance(430);
       pointer('move',25,kind); pointer('move',36,kind);
       if (event === 'pointercancel') pointer('cancel',36,kind);
@@ -162,15 +165,15 @@ for (const event of ['pointercancel','touchcancel','visibilitychange','blur','pa
   });
 }
 
-test('discarded inner rectangles and page clipping preserve separate rows', () => {
-  const {r} = fixture();
+test('discarded inner rectangles and page clipping preserve separate rows',async()=>{
+  const {r} = await fixture();
   const box = (left,top,right,bottom) => ({left,top,right,bottom,width:right-left,height:bottom-top});
   assert.deepEqual(r.rectsFor(null,r.pages[0],[box(4,22,10,26),box(-1,20,32,31),box(12,49,110,67)]),
     [[0,.2,.32,.11],[.12,.49,.88,.18]]);
 });
 
-test('touch-only lift preserves queued stroke before another contact and ignores hover', () => {
-  const {pointer,document,advance,idle,saved} = fixture();
+test('touch-only lift preserves queued stroke before another contact and ignores hover',async()=>{
+  const {pointer,document,advance,idle,saved} = await fixture();
   pointer('down',8); pointer('move',24); pointer('move',39);
   document.emit('touchend',{touches:[]});
   pointer('move',99);
@@ -179,8 +182,8 @@ test('touch-only lift preserves queued stroke before another contact and ignores
   assert.deepEqual(saved,[39,67]);
 });
 
-test('deferred release cannot repaint a loupe or lose a real lift sample', () => {
-  const {r,pointer,document,advance,idle} = fixture();
+test('deferred release cannot repaint a loupe or lose a real lift sample',async()=>{
+  const {r,pointer,document,advance,idle} = await fixture();
   pointer('down',10,'touch'); advance(470);
   pointer('move',22,'touch'); pointer('move',38,'touch');
   document.emit('touchend',{touches:[]});
@@ -189,14 +192,14 @@ test('deferred release cannot repaint a loupe or lose a real lift sample', () =>
   assert.equal(r.sel.b.offset,46);
 });
 
-test('touch-only release completes with no subsequent pointer event', () => {
-  const {pointer,document,advance,idle,saved} = fixture();
+test('touch-only release completes with no subsequent pointer event',async()=>{
+  const {pointer,document,advance,idle,saved} = await fixture();
   pointer('down',5); pointer('move',15); pointer('move',27);
   document.emit('touchend',{touches:[]});
   advance(500); idle(); assert.deepEqual(saved,[27]);
 });
 
-function reviewed(ask, law='공직선거법') {
+async function reviewed(ask, law='공직선거법') {
   const create = () => Object.assign(target(), {
     setAttribute(){}, replaceChildren(...children){this.children=children;}, append(){}
   });
@@ -205,7 +208,7 @@ function reviewed(ask, law='공직선거법') {
     esc:s=>String(s).replace(/</g,'&lt;'), unreached:()=>'', navigator:{onLine:true},
     requestAnimationFrame:fn=>fn()
   };
-  const Reader = Function(...Object.keys(env),'return '+reader)(...Object.values(env));
+  const Reader = await readerWith(shelf, env);
   const p=create(), f=create(), body=create(), opened=[];
   f.querySelector=()=>p;body.querySelector=()=>f;
   const r=Object.assign(Object.create(Reader.prototype),{noteView:{},notePlace(){},o:{onHolding:(...args)=>opened.push(args)}});
@@ -217,7 +220,7 @@ function reviewed(ask, law='공직선거법') {
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 test('decisions are lazy, paged once and restored on back',async()=>{
   const pages=[];
-  const v=reviewed(async(l,a,p,n)=>{pages.push(n);return {total:2,rows:[{no:String(n)+'헌바1'}]};});
+  const v=await reviewed(async(l,a,p,n)=>{pages.push(n);return {total:2,rows:[{no:String(n)+'헌바1'}]};});
   assert.deepEqual(pages,[]);
   v.open(); v.open(); await tick(); assert.equal(v.more.hidden,false);
   v.more.emit('click'); v.more.emit('click'); await tick();
@@ -229,23 +232,23 @@ test('decisions are lazy, paged once and restored on back',async()=>{
 });
 test('failure on page two leaves page one and retry intact',async()=>{
   let calls=0;
-  const v=reviewed(async(l,a,p,n)=>{if(++calls===2)throw Error();return {total:2,rows:[{no:'n'+n}]};});
+  const v=await reviewed(async(l,a,p,n)=>{if(++calls===2)throw Error();return {total:2,rows:[{no:'n'+n}]};});
   v.open(); await tick();v.more.emit('click');await tick();
   assert.match(v.rows.innerHTML,/n1/);assert.equal(v.more.textContent,'다시 시도');
   v.more.emit('click');await tick();assert.match(v.rows.innerHTML,/n1.*n2/);
 });
 test('digest opens the exact heading for the cited paragraph',async()=>{
-  const v=reviewed(async(ref,n)=>({total:1,rows:[{seq:'45',title:'<판례>',q:ref}]}),'헌법');
+  const v=await reviewed(async(ref,n)=>({total:1,rows:[{seq:'45',title:'<판례>',q:ref}]}),'헌법');
   v.open();await tick();assert.match(v.rows.innerHTML,/&lt;판례/);
   v.rows.emit('click',{target:{closest:()=>({dataset:{digest:'0'}})}});
   assert.deepEqual(v.opened,[['45','<판례>','헌법 제37조 제2항']]);
 });
 test('a late API result cannot open an old note over the current one', async()=>{
-  const v=reviewed(async()=>({total:1,rows:[{no:'old'}]}));
+  const v=await reviewed(async()=>({total:1,rows:[{no:'old'}]}));
   v.open(); v.r.noteView={}; await tick(); assert.ok(!v.rows.innerHTML);
 });
 test('prefetch only distinct case references, not surrounding text or active gestures',async()=>{
-  const {r}=fixture(),asked=[];
+  const {r}=await fixture(),asked=[];
   r.pages[0].cases=[{kind:'court',ref:'대법원 1',ctx:'secret'},{kind:'court',ref:'대법원 1'},
     {kind:'art',law:'test'},{kind:'case',no:'A'},{kind:'case',no:'B'},{kind:'case',no:'C'}];
   r.current=()=>({page:0});r.o={decision:(...a)=>asked.push(a),courtCase:(...a)=>asked.push(a)};
@@ -254,8 +257,8 @@ test('prefetch only distinct case references, not surrounding text or active ges
   assert.deepEqual(asked,[['대법원 1'],['A'],['B']]);
 });
 
-test('Pencil ends with a palm still down and no last pointerup',()=>{
-  const {r,pointer,document,advance,idle,saved}=fixture();
+test('Pencil ends with a palm still down and no last pointerup',async()=>{
+  const {r,pointer,document,advance,idle,saved}=await fixture();
   pointer('down',7);pointer('move',19);pointer('move',39);
   document.emit('touchend',{touches:[{touchType:'stylus'}],changedTouches:[{touchType:'direct'}]});
   assert.ok(r.drag);
@@ -263,8 +266,8 @@ test('Pencil ends with a palm still down and no last pointerup',()=>{
   advance(100);idle();assert.deepEqual(saved,[39]);
 });
 
-test('single-page selections do not traverse the whole document',()=>{
-  const {r}=fixture();
+test('single-page selections do not traverse the whole document',async()=>{
+  const {r}=await fixture();
   const pages=Array.from({length:900},(_,n)=>({n,tl:{}}));
   r.pages=pages;
   let queried=[];
@@ -273,8 +276,8 @@ test('single-page selections do not traverse the whole document',()=>{
   assert.equal(queried.length,1);assert.equal(queried[0],pages[321].tl);
 });
 
-test('hover after a missed Pencil lift keeps the last contact, then accepts a finger',()=>{
-  const {r,pointer,s,saved,advance,idle}=fixture();
+test('hover after a missed Pencil lift keeps the last contact, then accepts a finger',async()=>{
+  const {r,pointer,s,saved,advance,idle}=await fixture();
   pointer('down',8); pointer('move',22); pointer('move',34);
   s.emit('pointermove',{pointerType:'pen',pointerId:1,clientX:95,clientY:50,buttons:0,pressure:0});
   advance(80);idle();assert.deepEqual(saved,[34]);
@@ -282,8 +285,8 @@ test('hover after a missed Pencil lift keeps the last contact, then accepts a fi
   pointer('up',30,'touch',2);idle();
 });
 
-test('a finger releases its loupe when an unrelated contact stays outside the page',()=>{
-  const {r,s,span,pointer,document,advance,idle}=fixture();
+test('a finger releases its loupe when an unrelated contact stays outside the page',async()=>{
+  const {r,s,span,pointer,document,advance,idle}=await fixture();
   const finger={identifier:7,touchType:'direct',clientX:14,clientY:50},other={identifier:8,touchType:'direct'};
   pointer('down',14,'touch');
   s.emit('touchstart',{target:span,touches:[finger],changedTouches:[finger]});
@@ -292,8 +295,8 @@ test('a finger releases its loupe when an unrelated contact stays outside the pa
   assert.ok(!r.lp.on);advance(45);idle();assert.equal(r.sel.b.offset,45);
 });
 
-test('stylus lift followed by palm cancellation preserves a stroke exactly once',()=>{
-  const {s,span,document,pointer,advance,idle,saved}=fixture();
+test('stylus lift followed by palm cancellation preserves a stroke exactly once',async()=>{
+  const {s,span,document,pointer,advance,idle,saved}=await fixture();
   const pen={identifier:5,touchType:'stylus',clientX:8,clientY:50},palm={identifier:9,touchType:'direct'};
   pointer('down',8);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
   pointer('move',21);pointer('move',29);
@@ -302,8 +305,8 @@ test('stylus lift followed by palm cancellation preserves a stroke exactly once'
   advance(410);idle();assert.deepEqual(saved,[48]);
 });
 
-test('a late release from the previous text span cannot finish the next Pencil stroke',()=>{
-  const {s,span,pointer,advance,idle,saved}=fixture();
+test('a late release from the previous text span cannot finish the next Pencil stroke',async()=>{
+  const {s,span,pointer,advance,idle,saved}=await fixture();
   const a={identifier:1,touchType:'stylus'},b={identifier:2,touchType:'stylus'};
   pointer('down',6);s.emit('touchstart',{target:span,touches:[a],changedTouches:[a]});
   pointer('up',21);
@@ -313,15 +316,15 @@ test('a late release from the previous text span cannot finish the next Pencil s
   advance(60);pointer('up',55,'pen',2);idle();assert.deepEqual(saved,[21,55]);
 });
 
-test('a release inside the reader that never bubbles still saves the final position',()=>{
-  const {document,pointer,span,advance,idle,saved}=fixture();
+test('a release inside the reader that never bubbles still saves the final position',async()=>{
+  const {document,pointer,span,advance,idle,saved}=await fixture();
   pointer('down',7);pointer('move',22);
   document.emit('pointerup',{target:span,pointerType:'pen',pointerId:1,clientX:39,clientY:50});
   advance(350);idle();assert.deepEqual(saved,[39]);
 });
 
-test('a long press reuses measured letters through movement and scroll, but not a new layer',()=>{
-  const {r,span,pointer,document,advance,idle}=fixture();
+test('a long press reuses measured letters through movement and scroll, but not a new layer',async()=>{
+  const {r,span,pointer,document,advance,idle}=await fixture();
   delete r.caretAt;
   const page=r.pages[0], parent=page.el;
   let scans=0,letters=0,dx=0,i=0;
@@ -342,8 +345,8 @@ test('a long press reuses measured letters through movement and scroll, but not 
   pointer('up',65,'touch');idle();
 });
 
-test('600 rapid Pencil contacts with delayed events, palm rejections and reused pointer IDs',()=>{
-  const {r,s,span,document,pointer,advance,idle,saved}=fixture(),expected=[];
+test('600 rapid Pencil contacts with delayed events, palm rejections and reused pointer IDs',async()=>{
+  const {r,s,span,document,pointer,advance,idle,saved}=await fixture(),expected=[];
   for(let i=0;i<600;i++){
     const end=40+i%55, pen={identifier:i%7,touchType:'stylus',clientX:7,clientY:50};
     const palm={identifier:10,touchType:'direct',clientX:20,clientY:56};
@@ -368,8 +371,8 @@ test('600 rapid Pencil contacts with delayed events, palm rejections and reused 
   advance(500);idle();assert.deepEqual(saved,expected);assert.equal(r.stuckCount,0);
 });
 
-test('a delayed touchend with a recycled identifier cannot finish a new drag',()=>{
-  const {s,span,pointer,advance,idle,saved}=fixture();
+test('a delayed touchend with a recycled identifier cannot finish a new drag',async()=>{
+  const {s,span,pointer,advance,idle,saved}=await fixture();
   const stylus={identifier:0,touchType:'stylus',clientX:6,clientY:50};
   pointer('down',6);s.emit('touchstart',{target:span,touches:[stylus],changedTouches:[stylus]});
   pointer('up',30);pointer('down',6);
@@ -379,8 +382,8 @@ test('a delayed touchend with a recycled identifier cannot finish a new drag',()
   advance(450);pointer('up',55);idle();assert.deepEqual(saved,[30,55]);
 });
 
-test('a sole finger after a completely missed Pencil release starts selecting on that very contact',()=>{
-  const {r,s,span,pointer,saved,advance,idle}=fixture();
+test('a sole finger after a completely missed Pencil release starts selecting on that very contact',async()=>{
+  const {r,s,span,pointer,saved,advance,idle}=await fixture();
   const pen={identifier:7,touchType:'stylus',clientX:5,clientY:50};
   const finger={identifier:9,touchType:'direct',clientX:44,clientY:50};
   pointer('down',5);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
@@ -392,8 +395,8 @@ test('a sole finger after a completely missed Pencil release starts selecting on
   pointer('up',54,'touch',2);idle();assert.equal(r.sel.b.offset,54);
 });
 
-test('a verified live stylus continues marking when the palm lands on the same text',()=>{
-  const {r,s,span,pointer,saved,advance,idle}=fixture();
+test('a verified live stylus continues marking when the palm lands on the same text',async()=>{
+  const {r,s,span,pointer,saved,advance,idle}=await fixture();
   const pen={identifier:7,touchType:'stylus',clientX:5,clientY:50};
   const palm={identifier:11,touchType:'direct',clientX:44,clientY:50};
   pointer('down',5);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
@@ -403,22 +406,22 @@ test('a verified live stylus continues marking when the palm lands on the same t
   pointer('up',56);idle();assert.deepEqual(saved,[56]);
 });
 
-test('a new primary Pencil stroke keeps the prior missing lift separate, even with reused pointer IDs',()=>{
-  const {pointer,saved,advance,idle}=fixture();
+test('a new primary Pencil stroke keeps the prior missing lift separate, even with reused pointer IDs',async()=>{
+  const {pointer,saved,advance,idle}=await fixture();
   pointer('down',5);pointer('move',20);pointer('move',32);
   pointer('down',48);pointer('move',66);pointer('up',77);
   advance(500);idle();assert.deepEqual(saved,[32,77]);
 });
 
-test('a lost mouse release does not drag a selection after the button is released',()=>{
-  const {pointer,r,s,advance,idle}=fixture();
+test('a lost mouse release does not drag a selection after the button is released',async()=>{
+  const {pointer,r,s,advance,idle}=await fixture();
   pointer('down',7,'mouse');pointer('move',20,'mouse');pointer('move',33,'mouse');
   s.emit('pointermove',{pointerType:'mouse',pointerId:1,clientX:84,clientY:50,buttons:0,pressure:0});
   advance(55);idle();assert.equal(r.sel.b.offset,33);
 });
 
-test('lifting a palm from the same text cannot remove the detached stylus release listener',()=>{
-  const {s,span,pointer,saved,advance,idle}=fixture();
+test('lifting a palm from the same text cannot remove the detached stylus release listener',async()=>{
+  const {s,span,pointer,saved,advance,idle}=await fixture();
   const pen={identifier:4,touchType:'stylus',clientX:8,clientY:50};
   const palm={identifier:6,touchType:'direct',clientX:11,clientY:50};
   pointer('down',8);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
@@ -429,8 +432,8 @@ test('lifting a palm from the same text cannot remove the detached stylus releas
   span.emit('touchend',{touches:[],changedTouches:[{...pen,clientX:45}]});
   advance(55);idle();assert.deepEqual(saved,[45]);
 });
-test('a recycled touch ID cannot let a delayed pen lift end the current finger selection',()=>{
-  const {r,s,span,document,pointer,saved,advance,idle}=fixture();
+test('a recycled touch ID cannot let a delayed pen lift end the current finger selection',async()=>{
+  const {r,s,span,document,pointer,saved,advance,idle}=await fixture();
   const pen={identifier:1,touchType:'stylus',clientX:5,clientY:50},finger={identifier:1,touchType:'direct',clientX:43,clientY:50};
   pointer('down',5);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
   pointer('move',22);pointer('up',26);
@@ -441,9 +444,9 @@ test('a recycled touch ID cannot let a delayed pen lift end the current finger s
   pointer('up',55,'touch',3);idle();assert.equal(r.sel.b.offset,55);assert.deepEqual(saved,[26]);
 });
 
-test('switching papers before the touch fallback timer fires saves a confirmed Pencil stroke exactly once',()=>{
+test('switching papers before the touch fallback timer fires saves a confirmed Pencil stroke exactly once',async()=>{
   for(const ms of [0,12,31,33]){
-    const {r,document,s,span,pointer,advance,saved,idle}=fixture();
+    const {r,document,s,span,pointer,advance,saved,idle}=await fixture();
     r.root=target();
     const pen={identifier:9,touchType:'stylus',clientX:8,clientY:50};
     pointer('down',8);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
@@ -454,9 +457,9 @@ test('switching papers before the touch fallback timer fires saves a confirmed P
   }
 });
 
-test('closing mid-gesture cancels the loupe, capture and pending preview without committing a partial stroke',()=>{
+test('closing mid-gesture cancels the loupe, capture and pending preview without committing a partial stroke',async()=>{
   for(const kind of ['pen','touch']){
-    const {r,pointer,saved,advance,idle}=fixture();
+    const {r,pointer,saved,advance,idle}=await fixture();
     r.root=target();pointer('down',10,kind);if(kind==='touch')advance(440);
     pointer('move',26,kind);pointer('move',37,kind);
     r.destroy();advance(500);idle();
@@ -464,8 +467,8 @@ test('closing mid-gesture cancels the loupe, capture and pending preview without
   }
 });
 
-test('a late pointer cancellation after a matching stylus touchend preserves the completed range',()=>{
-  const {s,span,pointer,saved,advance,document,idle}=fixture();
+test('a late pointer cancellation after a matching stylus touchend preserves the completed range',async()=>{
+  const {s,span,pointer,saved,advance,document,idle}=await fixture();
   const pen={identifier:2,touchType:'stylus',clientX:5,clientY:50};
   pointer('down',5);s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
   pointer('move',20);pointer('move',32);
@@ -473,8 +476,8 @@ test('a late pointer cancellation after a matching stylus touchend preserves the
   pointer('cancel',0);advance(200);idle();assert.deepEqual(saved,[42]);
 });
 
-test('an invalidated PDF range cannot leave reader listeners active when switching documents',()=>{
-  const {r,document,pointer,advance,idle}=fixture();
+test('an invalidated PDF range cannot leave reader listeners active when switching documents',async()=>{
+  const {r,document,pointer,advance,idle}=await fixture();
   let notices=0;r.root=target();r.o={toast(){notices++}};
   pointer('down',8);pointer('move',29);
   document.emit('touchend',{touches:[]});
@@ -485,8 +488,8 @@ test('an invalidated PDF range cannot leave reader listeners active when switchi
 });
 
 // A citation detour should not rerun the search or reset either opinion column.
-function referenceFixture(){
-  const {r}=fixture(),pane={scrollTop:252,scrollLeft:4};
+async function referenceFixture(){
+  const {r}=await fixture(),pane={scrollTop:252,scrollLeft:4};
   const body={scrollTop:180,querySelector:()=>null,querySelectorAll:q=>q.startsWith('.op-pair')?[pane]:[],
     getBoundingClientRect:()=>({top:50})};
   const button={setAttribute(k,v){this[k]=v}};
@@ -501,8 +504,8 @@ function referenceFixture(){
   r.noteShow=next=>{calls++;r.noteView=next;n.childNodes=[];n.onclick=null;body.scrollTop=0;pane.scrollTop=0;pane.scrollLeft=0};
   return {r,body,pane,n,button,link,initial,calls:()=>calls,focused:()=>focused,resize(){docked=true;offset+=76}};
 }
-test('cited judgment back restores the query, reading point, dock and opinion scroll without a second fetch',()=>{
-  const t=referenceFixture(),{r,n,link,initial,body,button,pane}=t;
+test('cited judgment back restores the query, reading point, dock and opinion scroll without a second fetch',async()=>{
+  const t=await referenceFixture(),{r,n,link,initial,body,button,pane}=t;
   body.query='비례 원칙';body.open=true;
   r.noteForward({kind:'case',no:'B'},link);assert.equal(r.noteView.no,'B');
   t.resize();r.noteBack();
@@ -513,19 +516,19 @@ test('cited judgment back restores the query, reading point, dock and opinion sc
   assert.equal(button['aria-pressed'],'true');assert.ok(t.focused());
   r.hideNote(true);assert.equal(n.onclick,null);assert.equal(n.childNodes.length,0);assert.equal(r.noteView,null);
 });
-test('a pending decision is refetched instead of restoring an incomplete view',()=>{
-  const t=referenceFixture();t.r.noteView.pending=true;
+test('a pending decision is refetched instead of restoring an incomplete view',async()=>{
+  const t=await referenceFixture();t.r.noteView.pending=true;
   t.r.noteForward({kind:'court',no:'B'},t.link);t.r.noteBack();
   assert.equal(t.calls(),2);assert.equal(t.r.noteView.no,'A');assert.notEqual(t.r.noteView,t.initial);
 });
-test('only the three latest citation views retain DOM nodes and closing clears the entire trail',()=>{
-  const {r,link}=referenceFixture();
+test('only the three latest citation views retain DOM nodes and closing clears the entire trail',async()=>{
+  const {r,link}=await referenceFixture();
   for(let i=0;i<12;i++)r.noteForward({kind:'case',no:String(i)},link);
   assert.equal(r.noteTrail.filter(x=>x.frame).length,3);
   assert.equal(r.noteTrail[0].ref.no,'A');r.hideNote(true);assert.deepEqual(r.noteTrail,[]);
 });
-test('delayed releases on a reused contact ID cannot steal a fresh Pencil stroke',()=>{
-  const {r,s,document,span,pointer,advance,saved,idle}=fixture();
+test('delayed releases on a reused contact ID cannot steal a fresh Pencil stroke',async()=>{
+  const {r,s,document,span,pointer,advance,saved,idle}=await fixture();
   const e={target:span,pointerId:1,pointerType:'pen',isPrimary:true,clientX:6,clientY:50,timeStamp:200};
   s.emit('pointerdown',e);
   pointer('move',22);
@@ -539,8 +542,8 @@ test('delayed releases on a reused contact ID cannot steal a fresh Pencil stroke
   assert.ok(next && next===r.drag);assert.deepEqual(saved,[]);
   pointer('up',52);advance(600);idle();assert.deepEqual(saved,[52]);
 });
-test('a replaced text layer at a deferred release cleans up the loupe and does not block the next stroke',()=>{
-  const {r,document,pointer,advance,saved,idle}=fixture();
+test('a replaced text layer at a deferred release cleans up the loupe and does not block the next stroke',async()=>{
+  const {r,document,pointer,advance,saved,idle}=await fixture();
   const marks=r.marksFromRange;let notices=0;
   r.o={toast(){notices++}};
   pointer('down',6);pointer('move',21);pointer('move',55);
@@ -550,8 +553,8 @@ test('a replaced text layer at a deferred release cleans up the loupe and does n
   r.marksFromRange=marks;
   pointer('down',8);pointer('up',44);idle();assert.deepEqual(saved,[44]);
 });
-test('dense two-column PDF hit testing matches exhaustive text-layer order at 1,200 positions',()=>{
-  const {r,document}=fixture();delete r.caretAt;
+test('dense two-column PDF hit testing matches exhaustive text-layer order at 1,200 positions',async()=>{
+  const {r,document}=await fixture();delete r.caretAt;
   const page=r.pages[0],parent=page.el;
   parent.dataset.n='0';parent.closest=()=>parent;document.elementsFromPoint=()=>[parent];
   const spans=Array.from({length:1440},(_,i)=>{
@@ -574,8 +577,8 @@ test('dense two-column PDF hit testing matches exhaustive text-layer order at 1,
     assert.equal(r.caretAt(x,y,{line,capture,near:200}).node.i,idx);
   }
 });
-test('a missing release pauses the magnifier without losing a deliberate held selection',()=>{
-  const {r,advance,pointer,idle}=fixture();
+test('a missing release pauses the magnifier without losing a deliberate held selection',async()=>{
+  const {r,advance,pointer,idle}=await fixture();
   pointer('down',12,'touch');advance(470);
   pointer('move',33,'touch');advance(1700);
   pointer('move',42,'touch');advance(1700);
@@ -584,9 +587,9 @@ test('a missing release pauses the magnifier without losing a deliberate held se
   pointer('move',63,'touch');advance(32);assert.ok(r.lp.on);
   pointer('up',66,'touch');advance(3100);idle();assert.equal(r.sel.b.offset,66);
 });
-test('60 Hz and 120 Hz edge scrolling agree, stop if no lift arrives, and resume without a jump',()=>{
-  function travel(hz){
-    const {r,s,span,advance,pointer,idle,saved}=fixture(1000/hz);
+test('60 Hz and 120 Hz edge scrolling agree, stop if no lift arrives, and resume without a jump',async()=>{
+  async function travel(hz){
+    const {r,s,span,advance,pointer,idle,saved}=await fixture(1000/hz);
     s.scrollTop=0;
     const move=x=>s.emit('pointermove',{pointerId:1,pointerType:'pen',clientX:x,clientY:97,target:span});
     pointer('down',6);move(36);advance(400);assert.equal(s.scrollTop,0);
@@ -598,11 +601,11 @@ test('60 Hz and 120 Hz edge scrolling agree, stop if no lift arrives, and resume
     pointer('up',61);advance(5000);idle();assert.deepEqual(saved,[61]);
     return halfway;
   }
-  const a=travel(60),b=travel(120);
+  const a=await travel(60),b=await travel(120);
   assert.ok(Math.abs(a-b)/a<.03,JSON.stringify([a,b]));
 });
-test('an invalidated range on pointerup cannot keep a preview or block a later Pencil release',()=>{
-  const {r,pointer,advance,idle,saved}=fixture();
+test('an invalidated range on pointerup cannot keep a preview or block a later Pencil release',async()=>{
+  const {r,pointer,advance,idle,saved}=await fixture();
   let n=0;const marks=r.marksFromRange;r.o={toast(){n++}};
   pointer('down',8);pointer('move',36);
   r.marksFromRange=()=>{throw Error('invalid range')};
@@ -611,32 +614,32 @@ test('an invalidated range on pointerup cannot keep a preview or block a later P
   pointer('down',9);pointer('up',70);idle();assert.deepEqual(saved,[70]);
 });
 
-test('losing implicit capture during the finger hold clears the loupe before it selects a word',()=>{
-  const {r,s,pointer,advance,idle,saved}=fixture();
+test('losing implicit capture during the finger hold clears the loupe before it selects a word',async()=>{
+  const {r,s,pointer,advance,idle,saved}=await fixture();
   pointer('down',13,'touch');advance(380);assert.ok(r.lp.on);
   s.emit('lostpointercapture',{pointerId:1,pointerType:'touch'});
   advance(100);idle();assert.equal(r.sel??null,null);
   pointer('down',5);pointer('up',40);idle();assert.deepEqual(saved,[40]);
 });
 
-test('a cancelled finger hold cannot clear a newer contact with the same pointer number',()=>{
-  const {r,s,pointer,advance,idle}=fixture();
+test('a cancelled finger hold cannot clear a newer contact with the same pointer number',async()=>{
+  const {r,s,pointer,advance,idle}=await fixture();
   pointer('down',13,'touch');advance(380);s.emit('lostpointercapture',{pointerId:1});
   pointer('down',20,'touch');advance(450);assert.ok(r.lp.on);assert.equal(r.drag.x,20);
   pointer('up',44,'touch');idle();
 });
 
-test('replacing the word layer between the lens and the selection does not strand the lens',()=>{
-  const {r,pointer,advance,idle,saved}=fixture();
+test('replacing the word layer between the lens and the selection does not strand the lens',async()=>{
+  const {r,pointer,advance,idle,saved}=await fixture();
   pointer('down',13,'touch');advance(380);assert.ok(r.lp.on);
   r.wordAt=()=>{throw Error('detached text')};
   advance(100);idle();
   pointer('down',5);pointer('up',31);idle();assert.deepEqual(saved,[31]);
 });
 
-test('invalidating an in-flight highlight stops its frame and permits the next stroke',()=>{
+test('invalidating an in-flight highlight stops its frame and permits the next stroke',async()=>{
  for(const immediate of [true,false]){
-  const {r,pointer,advance,idle,saved}=fixture(8);
+  const {r,pointer,advance,idle,saved}=await fixture(8);
   const move=r.move;
   pointer('down',5);if(!immediate)pointer('move',15);
   r.move=()=>{throw Error('stale range')};pointer('move',30);
@@ -645,9 +648,9 @@ test('invalidating an in-flight highlight stops its frame and permits the next s
  }
 });
 
-test('capture loss retargeted to the document releases a detached hold or drag',()=>{
+test('capture loss retargeted to the document releases a detached hold or drag',async()=>{
   for(const [type,ms] of [['touch',360],['touch',470],['pen',0]]){
-    const {r,document,span,pointer,captures,saved,advance,idle}=fixture();
+    const {r,document,span,pointer,captures,saved,advance,idle}=await fixture();
     pointer('down',10,type);advance(ms);
     if(type==='touch')assert.ok(r.lp.on);
     if(r.drag){pointer('move',21,type);pointer('move',33,type);}
@@ -661,8 +664,8 @@ test('capture loss retargeted to the document releases a detached hold or drag',
   }
 });
 
-test('document capture loss cannot finish a new or recaptured Pencil stroke',()=>{
-  const {r,document,pointer,captures,advance,idle,saved}=fixture();
+test('document capture loss cannot finish a new or recaptured Pencil stroke',async()=>{
+  const {r,document,pointer,captures,advance,idle,saved}=await fixture();
   const lost=()=>document.emit('lostpointercapture',{pointerId:1,pointerType:'pen'});
   pointer('down',7);pointer('move',28);lost();advance(10);
   assert.ok(r.drag);assert.deepEqual(saved,[]);
@@ -671,8 +674,8 @@ test('document capture loss cannot finish a new or recaptured Pencil stroke',()=
   pointer('up',78);advance(500);idle();assert.deepEqual(saved,[39,78]);
 });
 
-test('a stroke crossing the comparison divider keeps its last letter in the active PDF',()=>{
-  const {r,document,span,pointer,advance,idle,saved}=fixture();delete r.caretAt;
+test('a stroke crossing the comparison divider keeps its last letter in the active PDF',async()=>{
+  const {r,document,span,pointer,advance,idle,saved}=await fixture();delete r.caretAt;
   const page=r.pages[0],other=target();
   r.peer={pages:[{el:other}]};
   for(const el of [page.el,other]){el.dataset.n='0';el.closest=()=>el;}
@@ -687,8 +690,8 @@ test('a stroke crossing the comparison divider keeps its last letter in the acti
   advance(100);idle();assert.deepEqual(saved,[9]);
 });
 
-for(const [x,y] of [[161,98],[83,161]])test('holding the Pencil over the adjacent paper at '+x+','+y+' cannot scroll the original',()=>{
-  const {r,s,span,pointer,advance,idle}=fixture();
+for(const [x,y] of [[161,98],[83,161]])test('holding the Pencil over the adjacent paper at '+x+','+y+' cannot scroll the original',async()=>{
+  const {r,s,span,pointer,advance,idle}=await fixture();
   r.peer={};s.scrollTop=0;
   pointer('down',10);pointer('move',34);
   s.emit('pointermove',{pointerId:1,pointerType:'pen',clientX:x,clientY:y,target:span});
@@ -698,9 +701,9 @@ for(const [x,y] of [[161,98],[83,161]])test('holding the Pencil over the adjacen
   pointer('up',72);idle();
 });
 
-test('a confirmed stylus with an unpaired touch ID cannot block fingers after losing capture and all release events',()=>{
+test('a confirmed stylus with an unpaired touch ID cannot block fingers after losing capture and all release events',async()=>{
   for(const mode of ['lost','retained','stillDown','unknown','mismatched']){
-    const {r,s,span,pointer,captures,saved,advance,idle}=fixture();
+    const {r,s,span,pointer,captures,saved,advance,idle}=await fixture();
     const pen={identifier:8,touchType:'stylus',clientX:30,clientY:50};
     const finger={identifier:13,touchType:'direct',clientX:52,clientY:50};
     pointer('down',6);
@@ -728,8 +731,8 @@ test('a confirmed stylus with an unpaired touch ID cannot block fingers after lo
   }
 });
 
-function splitInput(){
-  const f=fixture(),peer=target();
+async function splitInput(){
+  const f=await fixture(),peer=target();
   f.r.peer={root:{contains:node=>node===peer}};
   f.peerDown=(pointerType,extra={})=>f.document.emit('pointerdown',{
     target:peer,pointerType,pointerId:2,clientX:161,clientY:50,isPrimary:true,button:0,timeStamp:500,...extra
@@ -737,9 +740,9 @@ function splitInput(){
   return f;
 }
 
-test('a new primary touch on the comparison page prevents a ghost lens and leaves an existing selection intact',()=>{
+test('a new primary touch on the comparison page prevents a ghost lens and leaves an existing selection intact',async()=>{
   for(const delay of [140,320,460]){
-    const {r,s,span,pointer,advance,captures,peerDown,idle}=splitInput();
+    const {r,s,span,pointer,advance,captures,peerDown,idle}=await splitInput();
     const t={touchType:'direct',identifier:7,clientX:12,clientY:50};
     pointer('down',12,'touch');s.emit('touchstart',{target:span,touches:[t],changedTouches:[t]});
     advance(delay);captures.clear();
@@ -751,9 +754,9 @@ test('a new primary touch on the comparison page prevents a ghost lens and leave
   }
 });
 
-test('a fresh comparison Pencil contact resolves the queued main endpoint only once, including a recycled ID',()=>{
+test('a fresh comparison Pencil contact resolves the queued main endpoint only once, including a recycled ID',async()=>{
   for(const pointerId of [1,2])for(const lifted of [false,true]){
-    const {document,pointer,advance,captures,peerDown,saved,idle}=splitInput();
+    const {document,pointer,advance,captures,peerDown,saved,idle}=await splitInput();
     pointer('down',6);pointer('move',19);pointer('move',43);
     if(lifted)document.emit('touchend',{touches:[],changedTouches:[{touchType:'stylus',identifier:7,clientX:51,clientY:50}]});
     captures.clear();peerDown('pen',{pointerId});
@@ -763,9 +766,9 @@ test('a fresh comparison Pencil contact resolves the queued main endpoint only o
   }
 });
 
-test('comparison input cannot interrupt live capture, palm rejection, a second finger or an unrelated contact',()=>{
+test('comparison input cannot interrupt live capture, palm rejection, a second finger or an unrelated contact',async()=>{
   for(const type of ['touch','pen']){
-    const {r,s,pointer,advance,captures,peerDown,saved,idle}=splitInput();
+    const {r,s,pointer,advance,captures,peerDown,saved,idle}=await splitInput();
     pointer('down',8,type);advance(460);pointer('move',26,type);
     const drag=r.drag;drag.started=300;
     peerDown(type);assert.equal(r.drag,drag);
@@ -780,8 +783,8 @@ test('comparison input cannot interrupt live capture, palm rejection, a second f
   }
 });
 
-function resizedGesture() {
-  const f=fixture(), {r,s}=f, widths=[];
+async function resizedGesture() {
+  const f=await fixture(), {r,s}=f, widths=[];
   let checks=0;
   Object.assign(r,{scale:1,lastW:590,keepPlace:fn=>fn(),update(){},relayout:()=>widths.push(s.clientWidth)});
   const fit=r.refreshFit.bind(r);
@@ -789,8 +792,8 @@ function resizedGesture() {
   s.clientWidth=410;
   return {...f,widths,checks:()=>checks};
 }
-test('a missing lift parks resize work until the next Pencil stroke finishes',()=>{
-  const {r,s,pointer,advance,saved,idle,widths,checks}=resizedGesture();
+test('a missing lift parks resize work until the next Pencil stroke finishes',async()=>{
+  const {r,s,pointer,advance,saved,idle,widths,checks}=await resizedGesture();
   pointer('down',5); pointer('move',37); r.refreshFit();
   advance(3350);
   assert.equal(checks(),1); assert.ok(r.drag); assert.deepEqual(saved,[]);
@@ -800,8 +803,8 @@ test('a missing lift parks resize work until the next Pencil stroke finishes',()
   pointer('up',88); advance(20); idle();
   assert.deepEqual(widths,[438]);assert.deepEqual(saved,[37,88]);
 });
-test('resizing during a pen stroke waits for its touchend and ignores the palm',()=>{
-  const {r,s,span,document,pointer,advance,saved,idle,widths}=resizedGesture();
+test('resizing during a pen stroke waits for its touchend and ignores the palm',async()=>{
+  const {r,s,span,document,pointer,advance,saved,idle,widths}=await resizedGesture();
   pointer('down',5);pointer('move',24);
   const pen={target:span,touchType:'stylus',identifier:42,clientX:5,clientY:50};
   s.emit('touchstart',{target:span,touches:[pen],changedTouches:[pen]});
@@ -811,9 +814,9 @@ test('resizing during a pen stroke waits for its touchend and ignores the palm',
   document.emit('touchend',{touches:[],changedTouches:[{...pen,clientX:68}]});
   advance(55);idle();assert.deepEqual(widths,[410]);assert.deepEqual(saved,[68]);
 });
-test('a pending fit resumes once on cancel, hold release, lost pinch or app suspension',()=>{
+test('a pending fit resumes once on cancel, hold release, lost pinch or app suspension',async()=>{
   for (const kind of ['cancel','hold','pinch','suspend']){
-    const {r,document,pointer,advance,saved,idle,widths}=resizedGesture();
+    const {r,document,pointer,advance,saved,idle,widths}=await resizedGesture();
     if (kind==='cancel') {pointer('down',8);pointer('move',44);}
     else if (kind==='hold') {pointer('down',10,'touch');advance(330);assert.ok(r.lp.on);}
     else r.two={pinching:false};
@@ -826,9 +829,9 @@ test('a pending fit resumes once on cancel, hold release, lost pinch or app susp
   }
 });
 
-for (const previous of ['pen','touch']) test('a new sole contact of the opposite type on the reference pane recovers a missed '+previous+' lift',()=>{
+for (const previous of ['pen','touch']) test('a new sole contact of the opposite type on the reference pane recovers a missed '+previous+' lift',async()=>{
   for(const variant of ['released','captured','both','anonymous','unpaired','outside','earlier','multiple']){
-    const {r,document,s,span,pointer,captures,advance,saved,idle}=fixture(),peer=target();
+    const {r,document,s,span,pointer,captures,advance,saved,idle}=await fixture(),peer=target();
     r.peer={root:{contains:n=>n===peer}};
     pointer('down',7,previous);
     const pen=previous==='pen',prev={touchType:pen?'stylus':'direct',identifier:2,clientX:7,clientY:50};
@@ -851,9 +854,9 @@ for (const previous of ['pen','touch']) test('a new sole contact of the opposite
   }
 });
 
-test('a third contact never replaces an original pinch finger or blocks the next Pencil stroke',()=>{
+test('a third contact never replaces an original pinch finger or blocks the next Pencil stroke',async()=>{
   for (const kind of ['replace','cancel','palmOff','anonymous','detached','normal']){
-    const {r,s,span,pointer,advance,idle,saved}=fixture(),zoom=[];
+    const {r,s,span,pointer,advance,idle,saved}=await fixture(),zoom=[];
     Object.assign(r,{zoom:1,pagesEl:target(),zoomBy:k=>zoom.push(k)});
     const point=(x,id)=>({target:span,clientX:x,clientY:40,touchType:'direct',
       identifier:kind==='anonymous'||kind==='normal'?undefined:id});
@@ -883,9 +886,9 @@ test('a third contact never replaces an original pinch finger or blocks the next
   }
 });
 
-test('refitting a legal passage keeps the second occurrence and a cross-page endpoint, never changed wording',()=>{
+test('refitting a legal passage keeps the second occurrence and a cross-page endpoint, never changed wording',async()=>{
   for (const variant of ['identical','different','fewer','wrongOffset','shifted']) {
-    const {r}=fixture();
+    const {r}=await fixture();
     const layer=words=>{
       const spans=words.map(data=>{
         const parentNode={};
@@ -912,9 +915,9 @@ test('refitting a legal passage keeps the second occurrence and a cross-page end
 });
 
 
-test('footnote trail preserves source and text even after the oldest cached view is evicted',()=>{
+test('footnote trail preserves source and text even after the oldest cached view is evicted',async()=>{
   for(const depth of [1,5]){
-    const {r,n,link,initial,body}=referenceFixture();
+    const {r,n,link,initial,body}=await referenceFixture();
     Object.assign(initial,{kind:'footnote',no:7,text:'헌재 2024헌나8 결정',page:3,y:.74,copy:'헌재 2024헌나8 결정'});
     // Mimic a source button rather than the legal dock in this view.
     const get=n.querySelector;n.querySelector=q=>r.noteView.kind==='footnote'&&q.includes('dock')?null:get(q);
@@ -926,9 +929,9 @@ test('footnote trail preserves source and text even after the oldest cached view
   }
 });
 
-test('only consecutive, completed contacts count for double-tap zoom',()=>{
+test('only consecutive, completed contacts count for double-tap zoom',async()=>{
   for(const stop of ['none','other','blur','pagehide','cancel','touchcancel','duplicate','pinch']){
-    const {r,document,window,s,pointer,advance}=fixture();
+    const {r,document,window,s,pointer,advance}=await fixture();
     let zooms=0;
     delete r.tap;
     document.elementsFromPoint=()=>[];
@@ -952,9 +955,9 @@ test('only consecutive, completed contacts count for double-tap zoom',()=>{
   }
 });
 
-test('a sole Pencil on the comparison paper interrupts a released pending finger before it can create a ghost selection',()=>{
+test('a sole Pencil on the comparison paper interrupts a released pending finger before it can create a ghost selection',async()=>{
   for(const delay of [140,320]) for(const kind of ['released','both','captured','unknown','outside','earlier','unpaired']){
-    const {r,document,s,span,pointer,captures,advance,saved,idle}=fixture(),peer=target();
+    const {r,document,s,span,pointer,captures,advance,saved,idle}=await fixture(),peer=target();
     r.peer={root:{contains:n=>n===peer}};
     pointer('down',7,'touch');
     const prev={touchType:'direct',identifier:2,clientX:7,clientY:50};

@@ -2,19 +2,15 @@
 // data that actually reaches the paper sheet, its links and the copy command.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import { appText } from './lib-app-source.mjs';
+import { loadShelf } from './lib-module-harness.mjs';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
   const file = name => new URL(dir+'/'+name+'.js',import.meta.url);
   const {newPool,partOf} = await import(file('pfind'));
   const papers = await import(file('papers'));
-  const app = appText(file('app'));
-  const part = (a,b) => app.slice(app.indexOf(a),app.indexOf(b,app.indexOf(a)));
-  const {ppKci,kciCite} = Function('papers','favX',[
-    part('const ppKci =','// back: where the sheet'),part('const kciIssue =','function kciRow('),
-    part('function kciCite(','// where a paper'), 'return {ppKci,kciCite};'
-  ].join('\n'))(papers,()=>null);
+  // ppKci (app-papers-find.js), kciIssue (app-kci.js) and kciCite (app-paper-sheet.js), as shipped
+  const {ppKci,kciCite} = await loadShelf(new URL(dir,import.meta.url),['app-papers-find.js','app-kci.js','app-paper-sheet.js'],{papers,favX:()=>null},
+    {expose:['ppKci','kciCite']});
 
   const title = '권력분립원리와 행정심판', author = '김연구', journal = '공법연구', publisher = '한국공법학회';
   const idx = fields => partOf.idx({id:'ART900000001',t:title,a:[author],journal,publisher,
@@ -85,8 +81,8 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.equal(pool.recs.length,2);
     assert.equal(pool.recs.find(r=>r.so).kci,'ART900000001');
   });
-  test(dir+' a journal link cannot lead to a different university with the same journal name',()=>{
-    const build=Function('papers','pfind',part('function ppJournalOf','// (a mouse can')+';return ppJournalOf;')(papers,{jkey:papers.norm});
+  test(dir+' a journal link cannot lead to a different university with the same journal name',async()=>{
+    const build=(await loadShelf(new URL(dir,import.meta.url),'app-papers-find.js',{papers,pfind:{jkey:papers.norm}},{expose:['ppJournalOf']})).ppJournalOf;
     const entry=['법학연구','가대학교 법학연구소'], lookup=build([entry]);
     assert.equal(lookup({journal:entry[0],publisher:'나대학교 법학연구소'}),null);
     assert.equal(lookup({journal:entry[0],publisher:'가대학교 법학연구소'}),entry);

@@ -1,14 +1,11 @@
 // A delayed PDF.js page must not hold up a jump to a different page.
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { readFileSync } from 'node:fs';
-import {readerConstants} from './lib-reader-harness.mjs';
+import { readerWith } from './lib-module-harness.mjs';
 for (const dir of ['site/shelf','../1502','../0608']) {
-  const src=readFileSync(new URL(dir+'/reader.js',import.meta.url),'utf8');
-  const i=src.indexOf('export class Reader {');
-  const cls=src.slice(i+7,src.indexOf('\n}',i)+2);
+  const at=new URL(dir,import.meta.url);   // (the shipped Reader, reader.js)
   const flush=()=>new Promise(resolve=>setImmediate(resolve));
-  function fixture(comparison) {
+  async function fixture(comparison) {
     const gate=Promise.withResolvers(), painted=[], sizes=[];
     const document={createElement(){return {dataset:{},style:{},remove(){},getContext(){return {fillRect(){}}}}}};
     const page=n=>({
@@ -16,7 +13,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       render(){painted.push(n);return {promise:Promise.resolve()}},
       cleanup(){return true}
     });
-    const Reader=Function('document','window','lib',readerConstants(src)+'return '+cls)(document,{devicePixelRatio:2},async()=>({AnnotationMode:{ENABLE:1}}));
+    const Reader=await readerWith(at,{document,window:{devicePixelRatio:2},lib:async()=>({AnnotationMode:{ENABLE:1}})});
     const pages=Array.from({length:360},(_,n)=>({n,top:n*800,ch:800,cw:600,sized:n!==0,
       el:{classList:{remove(){},add(){}},insertBefore(){}}}));
     const rd=Object.assign(Object.create(Reader.prototype),{
@@ -29,7 +26,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     return {rd,gate,page,painted,sizes};
   }
   for(const comparison of [false,true]) test(dir+' jump before page preparation completes, comparison='+comparison,async()=>{
-    const {rd,gate,page,painted,sizes}=fixture(comparison);
+    const {rd,gate,page,painted,sizes}=await fixture(comparison);
     rd.update(); await flush();
     assert.equal(rd.drawing.n,0);
     rd.which=359; rd.update(); await flush();
@@ -45,7 +42,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.deepEqual(sizes,[0]);
   });
   test(dir+' held selection retains the source page during preparation',async()=>{
-    const {rd,gate,page,painted}=fixture(false);
+    const {rd,gate,page,painted}=await fixture(false);
     rd.update(); await flush();
     rd.held=()=>new Set([0]);rd.which=359;rd.update();await flush();
     assert.equal(rd.pages[0].busy,true);
