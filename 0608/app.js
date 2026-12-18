@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=dc59c9b759';
 import * as api from './api.js?v=dc59c9b759';
-import * as store from './store.js?v=2c7b9b2136';
+import * as store from './store.js?v=ee4fe2fc21';
 import * as pdfkit from './pdfkit.js?v=dc59c9b759';
 import * as A from './analyze.js?v=dc59c9b759';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=2c7b9b2136';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=ee4fe2fc21';
 import * as naming from './naming.js?v=dc59c9b759';
 import * as cases from './cases.js?v=dc59c9b759';
 import * as laws from './laws.js?v=dc59c9b759';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=dc59c9b759';
 import * as moleg from './moleg.js?v=dc59c9b759';
 import * as rules from './rules.js?v=dc59c9b759';
 import * as precq from './precq.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=2c7b9b2136';
-import * as pfind from './pfind.js?v=2c7b9b2136';
+import * as kciq from './kciq.js?v=ee4fe2fc21';
+import * as pfind from './pfind.js?v=ee4fe2fc21';
 import * as ccnews from './ccnews.js?v=dc59c9b759';
 import * as verify from './verify.js?v=dc59c9b759';
 import * as write from './write.js?v=dc59c9b759';
@@ -3484,15 +3484,24 @@ async function kciNewSec(sec, live) {
       html += kciRow(x, shelf, {x:true,jtap:true});
     }
     const through = /^\d{4}-\d\d-\d\d$/.test(idx?.through) ? ' · '+idx.through+' 수집 기준' : '';
-    const status = waiting ? 'KCI 제목 조회 중…' : failed && !navigator.onLine ? '이 기기에 저장되지 않은 발행월입니다. 연결 후 다시 열어 주세요.' :
+    const status = waiting ? 'KCI 제목 조회 중…' : failed ? (navigator.onLine?'발행월 목록을 불러오지 못했습니다.':'이 기기에 저장되지 않은 발행월입니다. 연결 후 다시 열어 주세요.') :
+      noTopics ? '주제 설정을 불러오지 못해 법학 전 분야를 표시합니다.' :
       idx?.cached ? '기기에 저장된 수집분'+through : st.msg || (extra.get(at)?.length ? '수집분과 이 기기에서 추가 조회한 논문 · 발행량 일부' : '');
     const act = !navigator.onLine || st.term >= kciFields.length ? '' : '<button type="button" class="law-eg kci-live"'+(waiting?' disabled':'')+'>'+(!filter?Number(at.slice(5))+'월 ':'')+(st.term||st.page>1?'KCI 더 찾기':'KCI 추가 조회')+'</button>';
+    const lastKey = [...byMonth.keys()].at(-1);
+    const noMatch = focused && lastKey && !byMonth.get(lastKey).length &&
+      (loaded.get(lastKey)?.length || extra.get(lastKey)?.length);
+    const note = noMatch && html && !failed ? ' · '+monthName(lastKey)+'에 표시할 관심 논문이 없습니다' : '';
+    const empty = failed ? '목록을 불러오지 못했습니다' : noMatch ?
+      monthName(lastKey)+(byMonth.size>1?'까지':'에')+' 표시할 관심 논문이 없습니다. 법학 전 분야에서도 확인할 수 있습니다.' :
+      '이 기간에 표시할 수집 논문이 없습니다';
+    const moreLabel = failed || (!idx && !more) ? '목록 다시 불러오기' : older ? monthName(older)+' 더 보기' : '더 보기';
     sec.hidden = false;
     sec.innerHTML = '<div class="list-h"><h2 class="sec-h">KCI 법학 논문</h2></div>'+
       '<div class="kci-filter"><select aria-label="발행월"><option value="">최근 발행순</option>'+options+'</select><select aria-label="학술지 범위">'+options2+'</select>'+act+'</div>'+
-      '<p class="kci-foot" role="status">'+esc(status || (idx?'수집된 논문만 표시'+through:'수집 목록 연결 제한 · 월별 추가 조회 가능'))+'</p>'+
-      '<div class="list law-list kci-list">'+(html || '<p class="none">'+(failed?'목록을 불러오지 못했습니다':preferred?'이 범위에서 표시할 수집 논문이 없습니다':'이 기간에 표시할 수집 논문이 없습니다')+'</p>')+
-      (more||failed||!idx?'<button type="button" class="more kci-more">'+(failed||!idx?'목록 다시 불러오기':'더 보기')+'</button>':'')+'</div>';
+      '<p class="kci-foot" role="status">'+esc((status || (idx?'수집된 논문만 표시'+through:'수집 목록 연결 제한 · 월별 추가 조회 가능'))+note)+'</p>'+
+      '<div class="list law-list kci-list">'+(html || '<p class="none">'+esc(empty)+'</p>')+
+      (more||failed||!idx?'<button type="button" class="more kci-more">'+esc(moreLabel)+'</button>':'')+'</div>';
     const [month,field] = sec.querySelectorAll('select');
     const restart = () => { want = 20; span = 1; return draw(); };
     month.onchange = () => { filter = month.value; return restart(); };
@@ -3500,10 +3509,11 @@ async function kciNewSec(sec, live) {
     focus?.attach(sec, () => { preferred = true; return restart(); });
     const mb = $('.kci-more',sec);
     if (mb) mb.onclick = () => {
+      if (mb.disabled || gen !== generation || !alive()) return;
       mb.disabled = true;
-      if (!idx) { generation++; kciIdxP = null; kciNewP = null; return kciNewSec(sec,live); }
-      if (!failed) want += 20;
-      draw();
+      if (!idx && !more) { generation++; kciIdxP = null; kciNewP = null; return kciNewSec(sec,live); }
+      if (!failed) { want = visible.length + 20; if (older) span++; }
+      return draw();
     };
     const lookup = $('.kci-live',sec);
     if (lookup) lookup.onclick = async () => {
