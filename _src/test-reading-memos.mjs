@@ -39,12 +39,10 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   if(dir!=='site/shelf')test(dir+' new reader, note storage and stylesheet use fresh shell versions',()=>{
     const html=read('index.html').toString(), raw=html.match(/type="importmap">([^<]+)<\/script>/)[1];
     const digest=s=>createHash('sha256').update(s).digest('hex').slice(0,10);
-    const app=html.match(/data-v="([^"]+)"/)[1], entry=html.match(/data-entry-v="([^"]+)"/)[1];
     const reader=digest(read('reader.js')), imports=JSON.parse(raw).imports;
-    assert.equal(imports['./reader.js?v='+entry],'./reader.js?v='+reader);
-    assert.equal(imports['./store.js?v='+entry],'./store.js?v='+digest(read('store.js')));
-    assert.ok(html.includes('app.css?v='+app));
-    assert.ok(html.includes('&modules='+digest(app+raw)));
+    assert.equal(imports['./reader.js'],'./reader.js?v='+reader);
+    assert.equal(imports['./store.js'],'./store.js?v='+digest(read('store.js')));
+    assert.ok(html.includes('app.css?v='+digest(read('app.css'))));
     assert.match(read('reader.js').toString(),/changeReadingMemo/);
   });
 }

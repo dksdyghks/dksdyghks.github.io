@@ -8,11 +8,11 @@
 // score of our own, in groups that never mix: a journal's papers (a person's own first, when a person is asked), then
 // magazine pieces (잡지·기사), then an issue's front matter (발간사·권두언 …). A source that cannot be asked (its key not set
 // yet, or refused) is simply left out (api.js remembers it).
-import * as api from './api.js?v=617055b587';
-import * as papers from './papers.js?v=617055b587';
-import * as kciq from './kciq.js?v=617055b587';
-import * as naming from './naming.js?v=617055b587';
-import * as terms from './terms.js?v=617055b587';
+import * as api from './api.js';
+import * as papers from './papers.js';
+import * as kciq from './kciq.js';
+import * as naming from './naming.js';
+import * as terms from './terms.js';
 
 export const SRC_WAIT = 15000;                            // a source not answered by then is taken for one that failed (Feed.pull)
 export const PAGE = 20;                                   // papers shown at a time
@@ -1106,8 +1106,8 @@ export function journalCounts(f, hidden) {
    asked, so the papers never wait for it (and a device whose offline copy lacks the file still finds papers) ----------
    narsSection(sec, q, ui): sec an empty <section> (it stays hidden when nothing is found); ui { upload(files), toast(msg),
    mine?(title), live?() }. narsForLaw(name, { aliases }): the reports whose title names that law, for 법령. */
-export const narsSection = (sec, q, ui) => import('./nars.js?v=617055b587').then((m) => m.mount(sec, q, ui), () => 0);
-export const narsForLaw = (name, opts) => import('./nars.js?v=617055b587').then((m) => m.forLaw(name, opts));
+export const narsSection = (sec, q, ui) => import('./nars.js').then((m) => m.mount(sec, q, ui), () => 0);
+export const narsForLaw = (name, opts) => import('./nars.js').then((m) => m.forLaw(name, opts));
 
 /* ---------- 8차: papers about a case (평석) ----------
    aboutCase(no, { shelf }) → Promise<rows[]>: the papers that name the case number (2003두1684, 2007헌마1001) — 국회도서관

@@ -6,7 +6,7 @@
 // own tags; a judgment, a decision or a statute has no tag every manager agrees on, so besides the nearest type (CASE, STAT,
 // BILL) the whole Korean citation always goes in N1 — whatever a manager makes of the rest, the line to paste is there.
 // Fields RIS has no tag for (권/집, 통권, 전원합의체 …) ride in 'C1'–'C8' and come back from there.
-import { full, pagesOf } from './refs.js?v=617055b587';
+import { full, pagesOf } from './refs.js';
 
 const clean = (s) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/\s+/g, ' ').trim();
 const TYPE = { article: 'JOUR', chapter: 'CHAP', book: 'BOOK', thesis: 'THES', case: 'CASE', ccase: 'CASE', statute: 'STAT', bill: 'BILL', misc: 'GEN' };

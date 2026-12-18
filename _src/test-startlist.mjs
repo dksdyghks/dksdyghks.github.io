@@ -47,7 +47,7 @@ for (const dir of dirs) {
     assert.match(read('startlist.js'), /if \(drafts\.length\) \{\s*const \{ prefix, check, count \} = await import\('\.\/draftmodel\.js/);
   });
   test(`${name}: the app's hooks are few, marked, and every new module is saved for use without a connection`, () => {
-    const app = read('app.js'), sw = read('sw.js');
+    const app = read('app.js'), release = fs.existsSync(path.join(dir, 'release.json')) ? JSON.parse(read('release.json')).files : null;
     assert.equal((app.match(/LABNEXT-HOOK/g) || []).length, 8);
     assert.deepEqual([...app.matchAll(/LABNEXT-HOOK (\d)\/7/g)].map((m) => m[1]).sort().join(''), '01234567');
     assert.equal((app.match(/import\('\.\/labnext\.js(?:\?v=[a-f0-9]{10})?'\)/g) || []).length, 1, 'one door');
@@ -62,7 +62,7 @@ for (const dir of dirs) {
     assert.deepEqual(order(read('labnext.js'), 'data-rx'), ['hwpx', 'copy', 'ris', 'bib', 'docx']);
     assert.ok(!/HWPX_EXPORT|hwpxOn/.test(read('docmodel.js') + read('sidedraft.js') + read('labnext.js')), 'no switch hides 한글');
     for (const f of mine) {
-      assert.ok(sw.includes(`'${f}'`), f + ' in sw.js MODULES');
+      if (release) assert.ok(Object.keys(release).some((k) => k.startsWith(f + '?v=')), f + ' in release.json');
       const src = read(f);
       assert.ok(!/manuscript/i.test(src), f + ' passes the sync guard');
       assert.ok(!/\bAI\b|인공지능/.test(src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), f + ' carries no AI label');

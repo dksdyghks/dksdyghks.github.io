@@ -78,11 +78,13 @@ test('1502 topic filter uses titles across all journals, with editable literal t
   assert.deepEqual(preferences({labels:['unknown']}),preferences());
 });
 test('only 1502 ships the topic controls and the versioned comparison module',()=>{
-  const html=read('../1502/index.html'),v=html.match(/data-v="(\w+)"/)[1];
+  const html=read('../1502/index.html'),files=JSON.parse(read('../1502/release.json')).files;
   const js=read('../1502/kci-view.js');
-  assert.ok(html.includes('src="kci-view.js?v='+v+'"'));
-  assert.ok(js.includes("from './kci-insights.js?v="+v+"'"));
-  assert.ok(js.includes("from './store.js?v="+v+"'"));
+  const at=html.match(/src="(kci-view\.js\?v=\w+)"/)[1];
+  assert.ok(at in files);
+  assert.ok(js.includes("from './kci-insights.js'"));
+  assert.ok(js.includes("from './store.js'"));
+  assert.ok(Object.keys(files).some(k=>k.startsWith('kci-insights.js?v=')));
   assert.equal(read('../1502/kci-insights.js'),read('site/shelf/kci-insights.js'));
   assert.equal(read('../1502/kci-view.css'),read('site/shelf/kci-view.css'));
   assert.equal(js.replace(/\?v=[a-z0-9]+/g,''),read('site/shelf/kci-view.js'));

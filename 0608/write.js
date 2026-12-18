@@ -12,14 +12,14 @@
 // and keeps them verbatim with the server, which sends them with every request (no Claude call to make it).
 // Kept on this device: the draft, as typed, and where it came from; the last 20 answers (다듬은 기록), also kept with the
 // server and so on every device while '기기 사이에 맞추기' is on.
-import * as api from './api.js?v=dc59c9b759';
-import * as store from './store.js?v=dc59c9b759';
-import { ME } from './research.js?v=dc59c9b759';
-import { cleanCopy } from './analyze.js?v=dc59c9b759';
-import * as cases from './cases.js?v=dc59c9b759';
-import * as laws from './laws.js?v=dc59c9b759';
-import * as kciq from './kciq.js?v=dc59c9b759';
-import * as papers from './papers.js?v=dc59c9b759';
+import * as api from './api.js';
+import * as store from './store.js';
+import { ME } from './research.js';
+import { cleanCopy } from './analyze.js';
+import * as cases from './cases.js';
+import * as laws from './laws.js';
+import * as kciq from './kciq.js';
+import * as papers from './papers.js';
 
 const ACTS = {
   revise: { label: '내 문체로 다듬기', rewrite: true },   // the manuscript rewritten, then why (REVISE_MARK)

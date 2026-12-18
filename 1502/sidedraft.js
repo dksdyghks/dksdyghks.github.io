@@ -3,8 +3,8 @@
    one record per draft in the app's own kv store under a versioned, room-scoped key (draftmodel.keyOf). A draft is saved a
    moment after each change and when the page is hidden; a record another tab changed meanwhile is never overwritten.
    Paragraphs are plain <textarea>s — the browser's own editing, so composing Korean, undo and selection behave as everywhere. */
-import * as M from './draftmodel.js?v=617055b587';
-import { PRESETS } from './docmodel.js?v=617055b587';
+import * as M from './draftmodel.js';
+import { PRESETS } from './docmodel.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const LOCAL_NOTICE = '이 브라우저에만 저장되며 로그아웃하면 삭제됩니다. 백업 파일을 내보내 두세요.';
@@ -260,7 +260,7 @@ export async function open(ctx) {
       try {
         if (what === 'docx' || what === 'hwpx') {
           if (M.isEmpty(d)) return toast('내보낼 글이 없습니다.');
-          const kit = await (what === 'docx' ? import('./docxkit.js?v=617055b587') : import('./hwpxkit.js?v=617055b587'));   // (each a literal: the build stamps them)
+          const kit = await (what === 'docx' ? import('./docxkit.js') : import('./hwpxkit.js'));   // (each a literal: the build stamps them)
           save(kit[what](M.toDoc(d, { type })), fileName(d, what));
           toast(what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.', 4200);
           try { localStorage.setItem('lab-did-export:' + room, '1'); } catch (err) { /* private mode */ }
@@ -268,7 +268,7 @@ export async function open(ctx) {
           if (M.isEmpty(d)) return toast('복사할 글이 없습니다.');
           toast(await copyBoth(M.toText(d, { type }), M.toHtml(d, { type })), 5200);
         } else if (what === 'ris' || what === 'bib') {
-          const x = await import('./refexport.js?v=617055b587'), recs = M.works(d);
+          const x = await import('./refexport.js'), recs = M.works(d);
           save(new Blob([what === 'ris' ? x.ris(recs) : x.bibtex(recs)], { type: what === 'ris' ? 'application/x-research-info-systems' : 'application/x-bibtex' }), fileName(d, what));
           try { localStorage.setItem('lab-did-export:' + room, '1'); } catch (err) { /* private mode */ }
         } else if (what === 'backup') {

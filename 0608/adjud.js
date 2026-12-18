@@ -9,10 +9,10 @@
 //   find(q)                   → { rows, total, range, gathered } (rows: { no, date, cmt, clme, title, result, laws, field })
 //   open(no, ui, row?)        → the 재결's sheet
 //   ui: { sheet(html) → box, closeSheet(), lawGo(q, kind, old), caseSheet(no), courtSheet(ref), toast(msg) }
-import * as api from './api.js?v=dc59c9b759';
-import * as store from './store.js?v=dc59c9b759';
-import * as cases from './cases.js?v=dc59c9b759';
-import * as laws from './laws.js?v=dc59c9b759';
+import * as api from './api.js';
+import * as store from './store.js';
+import * as cases from './cases.js';
+import * as laws from './laws.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fail = (code, status = 0) => Object.assign(new Error(code), { code, status });

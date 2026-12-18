@@ -82,7 +82,7 @@ test('the room without local interests never loads a topic module',async()=>{
   }
 });
 test('1502 uses the same version of the controls on first load and on return',()=>{
-  const html=read('../1502/index.html'),v=html.match(/data-v="(\w+)"/)[1];
-  assert.ok(read('../1502/app.js').includes("import('./kci-view.js?v="+v+"')"));
-  assert.ok(html.includes('src="kci-view.js?v='+v+'"'));
+  const html=read('../1502/index.html'),map=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports;
+  assert.ok(read('../1502/app.js').includes("import('./kci-view.js')"));
+  assert.ok(html.includes('src="'+map['./kci-view.js'].slice(2)+'"'));
 });

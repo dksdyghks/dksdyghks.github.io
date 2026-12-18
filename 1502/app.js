@@ -1,9 +1,9 @@
 // 책장 — a private PDF library and reader for one owner, on every device.
 // The library lives on the owner's server (Cloudflare R2 behind a small Worker); this device keeps copies of what was
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
-import { runNotebookSync } from './notebook-sync.js?v=617055b587';
-import * as api from './api.js?v=617055b587';
-import * as store from './store.js?v=fd639ce25e';
+import { runNotebookSync } from './notebook-sync.js';
+import * as api from './api.js';
+import * as store from './store.js';
 // The lock screen and the sign-in need only this file and the three above. The rest of the app's modules are fetched when
 // the PIN is typed (loadRest, at its first digit) and taken in before the shelf is drawn (startLibrary waits for them), so a
 // device that opens locked fetches and compiles far less before the PIN. 다듬기's module (write.js) comes only while 다듬기
@@ -12,26 +12,26 @@ let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, namin
 let restP = null;
 function loadRest() {
   restP = restP || Promise.all([
-    import('./pdfkit.js?v=617055b587'),
-    import('./analyze.js?v=617055b587'),
-    import('./reader.js?v=fd639ce25e'),
-    import('./naming.js?v=617055b587'),
-    import('./cases.js?v=617055b587'),
-    import('./laws.js?v=617055b587'),
-    import('./papers.js?v=617055b587'),
-    import('./research.js?v=617055b587'),
-    import('./biblio.js?v=617055b587'),
-    import('./bills.js?v=617055b587'),
-    import('./kci.js?v=617055b587'),
-    import('./moleg.js?v=617055b587'),
-    import('./rules.js?v=617055b587'),
-    import('./precq.js?v=617055b587'),
-    import('./kciq.js?v=fd639ce25e'),
-    import('./pfind.js?v=fd639ce25e'),
-    import('./ccnews.js?v=617055b587'),
-    import('./verify.js?v=617055b587'),
-    import('./bulksave.js?v=617055b587'),
-    WRITE_ON ? import('./write.js?v=617055b587') : null,
+    import('./pdfkit.js'),
+    import('./analyze.js'),
+    import('./reader.js'),
+    import('./naming.js'),
+    import('./cases.js'),
+    import('./laws.js'),
+    import('./papers.js'),
+    import('./research.js'),
+    import('./biblio.js'),
+    import('./bills.js'),
+    import('./kci.js'),
+    import('./moleg.js'),
+    import('./rules.js'),
+    import('./precq.js'),
+    import('./kciq.js'),
+    import('./pfind.js'),
+    import('./ccnews.js'),
+    import('./verify.js'),
+    import('./bulksave.js'),
+    WRITE_ON ? import('./write.js') : null,
   ]).then((m) => {
     pdfkit = m[0];
     A = m[1];
@@ -1203,7 +1203,7 @@ function render() {
   if (S.view.kind === 'home' && !S.view.folder && S.indexKnown) labStart(c);   // LABNEXT-HOOK 1/7 (시작하기)
 }
 /* LABNEXT-HOOK 0/7 — the one door to labnext.js (그때 조문 · 인용 관계 지도 · 내 원고 창 · 참고문헌 내보내기 · 시작하기): loaded when first used */
-const labnext = (fn, ...a) => import('./labnext.js?v=617055b587').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, files: liveFiles, upload: uploadBox,
+const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, files: liveFiles, upload: uploadBox,
   openFile: (id, at) => openFile(id, at || {}), live: () => !lockShown && api.hasToken() && !!$('.app') }, ...a)).catch(() => {});
 // (시작하기 never weighs on the way in: nothing is loaded for it when it is put away, and the first time only once the shelf has been drawn)
 let labStartT = 0, labStartOn = false;
@@ -1382,7 +1382,7 @@ async function showEvidence(source=null) {
     openFile(row.file,{page:row.page});
   };
   try {
-    const {openEvidence}=await import('./evidence.js?v=617055b587');
+    const {openEvidence}=await import('./evidence.js');
     await openEvidence({store,room:ROOM,live,toast,source,openPDF});
   } catch {
     toast('근거함을 열지 못했습니다. 연결과 저장 공간을 확인해 주세요.');
@@ -1409,7 +1409,7 @@ async function syncEvidenceNow(){
   evidenceBusy=true;
   let wait=300000;
   try{
-    const {syncEvidence}=await import('./evidence.js?v=617055b587');
+    const {syncEvidence}=await import('./evidence.js');
     if((await syncEvidence({room:ROOM,store,request:evidenceRequest,active:live}))==='retry')wait=3000;
   }catch(e){
     // (409: written meanwhile elsewhere — again soon; 404: a server without the 근거함 yet — again in a while)
@@ -3549,7 +3549,7 @@ async function kciNewSec(sec, live) {
   const synced=kciHiddenReady().catch(()=>{});
   let topics = null;
   // LOCAL-KCI-BEGIN
-  topics = LOCAL_KCI ? import('./kci-view.js?v=fd639ce25e').then(m=>m.topicSettings()).catch(()=>null) : null;
+  topics = LOCAL_KCI ? import('./kci-view.js').then(m=>m.topicSettings()).catch(()=>null) : null;
   // LOCAL-KCI-END
   const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local, kciExtraReady()]);
   const alive = () => live() && sec.isConnected;
@@ -4807,7 +4807,7 @@ async function casesView(box, q, live, commit = () => {}) {
     courtSec.insertAdjacentHTML('afterend', lawSec('acrc', '행정심판 재결례 <small>국민권익위 온라인행정심판</small>').replace('<div class="list law-list"></div>', '<div class="aj-wrap" hidden><section data-sec="acrc-in"></section></div>'));
     st.left++;
     const slot = $('[data-sec="acrc"]', box), wrap = $('.aj-wrap', slot), inner = $('[data-sec="acrc-in"]', slot);
-    import('./adjud.js?v=617055b587').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
+    import('./adjud.js').then((m) => m.render(inner, q, () => live() && slot.isConnected, { sheet, closeSheet, lawGo, caseSheet, courtSheet, toast }), () => 0).then((n) => {
       n = Number(n) || 0;
       if (!live() || !slot.isConnected) { done(0); return; }
       const said = !inner.hidden && !!inner.textContent.trim();   // (rows, or the line on what it could not reach)
@@ -4889,7 +4889,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       casesLink($('.x-cases', box), key ? q : law.full, null, live, law);
       shown();
       // 국회입법조사처's reports that name this law in their titles (the law itself, not its 시행령 or 규칙)
-      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js?v=617055b587').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
+      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
       if (key !== '헌법') ruleSecs(box, law.full.replace(/\s*(?:시행령|시행규칙)$/, ''), live);
     });
     return;
@@ -6615,7 +6615,7 @@ function readerAdmin(body,law,a) {
     moleg.articleInterps(law.full,a.art,a.sub).then(r => {
       if (exp.isConnected) exp.innerHTML = r.rows.slice(0,8).map(lawRow.expc).join('') || '조회 범위에서 해석례 없음';
     }).catch(()=>{exp.textContent='해석례 연결 제한';});
-    import('./adjud.js?v=617055b587').then(m => m.render(aj,law.full+' '+laws.artLabel(a),()=>aj.isConnected,{sheet,closeSheet,lawGo,caseSheet,courtSheet,toast})).then(()=>{
+    import('./adjud.js').then(m => m.render(aj,law.full+' '+laws.artLabel(a),()=>aj.isConnected,{sheet,closeSheet,lawGo,caseSheet,courtSheet,toast})).then(()=>{
       if (aj.hidden || !aj.textContent.trim()) { aj.hidden=false; aj.textContent='표시할 재결례 없음 · 자료원 연결 여부에 따라 달라질 수 있습니다'; }
     }).catch(()=>{aj.textContent='재결례 연결 제한';});
   };
@@ -7273,7 +7273,7 @@ async function makePdf(f, withMarks) {
   if (withMarks) {
     const list = (await loadMarks(f.id)).filter((m) => !m.del);
     if (list.length) {
-      try { const { buildAnnotatedPdf } = await import('./annot.js?v=617055b587'); out = await buildAnnotatedPdf(out, list); }
+      try { const { buildAnnotatedPdf } = await import('./annot.js'); out = await buildAnnotatedPdf(out, list); }
       catch (e) {
         // a locked file cannot take annotations: draw its pages with the marks into a new PDF instead
         try { out = await pdfkit.flattenWithMarks(out, list); note = '잠긴 PDF라 쪽을 그림으로 바꿔 표시와 함께 만들었습니다'; }
@@ -7496,7 +7496,7 @@ async function nameFromBand(doc, p1, p2, first, fileName) {
   const band = naming.authorBand(p1); if (!band) return first;
   let mod = null, pg = null;
   try {
-    mod = await import('./ocr.js?v=617055b587');
+    mod = await import('./ocr.js');
     pg = await doc.getPage(1);
     const vp = pg.getViewport({ scale: 1 });
     const r = await mod.readPage(pg, 'kor');
@@ -7524,7 +7524,7 @@ function ocrQueue(only) {
       for (;;) {
         const f = only ? fileById(only) : liveFiles().find((x) => needsOcr(x) && x.scan <= OCR_AUTO_MAX && !ocrSkip.has(x.id));
         if (!needsOcr(f) || !syncOn || !navigator.onLine) break;
-        mod = mod || await import('./ocr.js?v=617055b587');
+        mod = mod || await import('./ocr.js');
         let r;
         try { r = await ocrFile(f, mod, !only); }
         catch (e) { if (only) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다'); break; }

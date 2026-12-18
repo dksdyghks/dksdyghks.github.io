@@ -26,12 +26,11 @@ for(const room of ['1502','0608']) {
     const read = name => text('../'+room+'/'+name);
     const html = read('index.html');
     const map = html.match(/<script type="importmap">([^<]+)<\/script>/)[1];
-    const spec = read('app.js').match(/from '(\.\/notebook-sync\.js\?v=\w+)'/)[1];
+    const spec = read('app.js').match(/from '(\.\/notebook-sync\.js)'/)[1];
     const expected = './notebook-sync.js?v='+digest(read('notebook-sync.js'));
     assert.equal(JSON.parse(map).imports[spec],expected);
     assert.ok(html.includes('href="'+expected.slice(2)+'"'));
-    assert.ok(html.includes('&modules='+digest(html.match(/data-v="([a-f0-9]{10})"/)[1]+map)));
-    assert.match(read('sw.js'),/const MODULES = \[.*'notebook-sync\.js'/);
+    assert.equal(JSON.parse(read('release.json')).files[expected.slice(2)],digest(read('notebook-sync.js')));
     for(const file of ['notebook-sync.js','store.js']){
       assert.equal(read(file),text('site/shelf/'+file),file);
     }

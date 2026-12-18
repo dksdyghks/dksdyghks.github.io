@@ -142,9 +142,9 @@ def room_app(js):
     return js
 
 
-def room_worker(source, r, ver):
+def room_worker(source, r, ver=None):
     room, name = r['room'], r['name']
-    t = source.replace("'kci-insights.js',", "")
+    t = source
     for a in ('app-', 'vendor', 'fonts'):
         t = sub_all(t, f"'shelf-{a}", f"'shelf{room}-{a}", 'sw.js cache name ' + a)
     if 'shelf-app-' in t or "'shelf-vendor'" in t or "'shelf-fonts'" in t:
@@ -158,7 +158,7 @@ def room_worker(source, r, ver):
                 f"const DATA = {json.dumps([d + '/' for d in SHARED_DIRS] + list(SHARED_FILES))}.map((p) => new URL('../{MAIN}/' + p, self.location.href).href);", 'sw.js ROOT')
     t = sub_all(t, "if (url.origin !== self.location.origin || !url.href.startsWith(ROOT)) return;",
                 "if (url.origin !== self.location.origin || !(url.href.startsWith(ROOT) || DATA.some((d) => url.href.startsWith(d)))) return;", 'sw.js scope test')
-    return f'/* {name}: made by make_rooms.py from shelf/sw.js — its own cache names (shelf{room}-…). */\n' + stamp_imports(t, ver)
+    return f'/* {name}: made by make_rooms.py from shelf/sw.js — its own cache names (shelf{room}-…). */\n' + t
 
 
 def make_room(r):

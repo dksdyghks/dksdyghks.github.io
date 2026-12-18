@@ -7,8 +7,8 @@
 // hold this one to it part by part). The one addition: a list of references (kind 'ref') gets a paragraph shape of its own,
 // 내어쓰기 as in a journal's 참고문헌, put after the others only when the document has such a list.
 // The mimetype part is first and stored, paths are ASCII, nothing is compressed (zipkit.js): what 한글 and its viewers expect.
-import { ZipWriter, crc32 } from './zipkit.js?v=617055b587';
-import { escapeXml, plainText, typography, styleOf } from './docmodel.js?v=617055b587';
+import { ZipWriter, crc32 } from './zipkit.js';
+import { escapeXml, plainText, typography, styleOf } from './docmodel.js';
 
 const xml = text => escapeXml(text).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'');
 const text = value => '<hp:t>'+xml(value).replace(/\r?\n/g,'<hp:lineBreak/>')+'</hp:t>';

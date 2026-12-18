@@ -23,7 +23,7 @@ export async function lawCard(env, box, { law, x, old, live } = {}) {
   const start = async (when) => {
     host.innerHTML = '<p class="lt-wait" role="status">여는 중…</p>';
     try {
-      const T = await import('./lawtime.js?v=dc59c9b759');
+      const T = await import('./lawtime.js');
       if (!host.isConnected) return;
       host.innerHTML = '';
       const inner = document.createElement('div');
@@ -43,7 +43,7 @@ export async function lawCard(env, box, { law, x, old, live } = {}) {
 export async function caseSheet(env, box, d) {
   if (!box || !d || d.pending || box.querySelector('.cm')) return;
   const body = box.querySelector('.cs-body') || box;
-  const M = await import('./citemap.js?v=dc59c9b759');
+  const M = await import('./citemap.js');
   if (!box.isConnected || box.querySelector('.cm')) return;
   const g = M.build(d, { scanCases: env.cases.scanCases, citesIn: env.cases.citesIn, scanCourtCases: env.laws.scanCourtCases }, []);
   // drawn at the sheet's width (a narrow screen scrolls the map, not the page), and opened with the decision itself in view
@@ -84,7 +84,7 @@ export function reader(env, rd, info = {}) {
   const open = async () => {
     busy = true;
     try {
-      const SD = await import('./sidedraft.js?v=dc59c9b759');
+      const SD = await import('./sidedraft.js');
       pane = await SD.open({
         rd, room: env.room, store: env.store, toast: env.toast, live: env.live, fileId: info.id, title: info.title,
         sourceLine: () => (rd.o && rd.o.sourceLine ? rd.o.sourceLine() : ''),
@@ -123,7 +123,7 @@ export async function refsDialog(env) {
   dialog.onkeydown = (e) => e.stopPropagation();
   let rows, R;
   try {
-    [rows, R] = await Promise.race([Promise.all([env.store.evidenceRows(env.room), import('./refs.js?v=dc59c9b759')]), new Promise((_, no) => setTimeout(() => no(new Error('t')), 8000))]);
+    [rows, R] = await Promise.race([Promise.all([env.store.evidenceRows(env.room), import('./refs.js')]), new Promise((_, no) => setTimeout(() => no(new Error('t')), 8000))]);
   } catch (e) {
     dialog.innerHTML = '<div class="rx-head"><h2>참고문헌 내보내기</h2><button type="button" data-rx="close">닫기</button></div><p class="rx-none">근거함을 읽지 못했습니다. 닫고 다시 열어 주세요.</p>';
     dialog.onclick = (ev) => { if (ev.target.closest('[data-rx="close"]')) close(); };
@@ -169,12 +169,12 @@ export async function refsDialog(env) {
     try {
       if (what === 'copy') { await navigator.clipboard.writeText(R.bibliographyText(recs, { cases })); status.textContent = '복사했습니다.'; }
       else if (what === 'ris' || what === 'bib') {
-        const X = await import('./refexport.js?v=dc59c9b759'), used = groups.flatMap((g) => g.items.map((it) => it.rec)).filter(Boolean);
+        const X = await import('./refexport.js'), used = groups.flatMap((g) => g.items.map((it) => it.rec)).filter(Boolean);
         const list = used.length ? used : recs;
         save(new Blob([what === 'ris' ? X.ris(list) : X.bibtex(list)], { type: what === 'ris' ? 'application/x-research-info-systems' : 'application/x-bibtex' }), name + '.' + what);
         status.textContent = (what === 'ris' ? 'RIS' : 'BibTeX') + ' 파일을 만들었습니다.';
       } else {
-        const [D, K] = await Promise.all([import('./docmodel.js?v=dc59c9b759'), (what === 'docx' ? import('./docxkit.js?v=dc59c9b759') : import('./hwpxkit.js?v=dc59c9b759'))]);
+        const [D, K] = await Promise.all([import('./docmodel.js'), (what === 'docx' ? import('./docxkit.js') : import('./hwpxkit.js'))]);
         save(K[what](D.listDoc('참고문헌', groups)), name + '.' + what);
         status.textContent = what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.';
       }
@@ -196,7 +196,7 @@ export async function home(env, c) {
   const seq = ++homeSeq;
   let ST, f;
   try {
-    ST = await import('./startlist.js?v=dc59c9b759');
+    ST = await import('./startlist.js');
     // the shelf is redrawn often: the device's stores are read at most once in ten seconds (and at once when the shelf's count changes)
     const n = env.files ? env.files().length : 0;
     if (!homeFacts || homeFacts.room !== env.room || homeFacts.n !== n || Date.now() - homeFacts.at > 10000)
@@ -238,7 +238,7 @@ export async function startAgain(env) {
   try { localStorage.removeItem('lab-start-hidden:' + env.room); } catch (e) { /* private mode */ }
   homeFacts = null; homeLast = null;
   let done = false;
-  try { const ST = await import('./startlist.js?v=dc59c9b759'); const p = ST.progress(ST.steps(await ST.facts(env))); done = p.done === p.total; } catch (e) { /* not known */ }
+  try { const ST = await import('./startlist.js'); const p = ST.progress(ST.steps(await ST.facts(env))); done = p.done === p.total; } catch (e) { /* not known */ }
   const c = document.querySelector('.app .content');
   if (c && !done) await home(env, c);
   env.toast && env.toast(done ? '시작하기의 다섯 단계를 모두 마쳤습니다.' : '책장 첫 화면에 시작하기를 다시 보입니다.');

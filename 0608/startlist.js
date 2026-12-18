@@ -45,7 +45,7 @@ export async function facts(env) {
   // citation rules it carries — is loaded only when this device keeps a draft at all)
   const drafts = (await store.keys('kv')).filter((k) => typeof k === 'string' && k.startsWith('side-draft:'));
   if (drafts.length) {
-    const { prefix, check, count } = await import('./draftmodel.js?v=dc59c9b759');
+    const { prefix, check, count } = await import('./draftmodel.js');
     const p = prefix(room);
     for (const k of drafts) if (k.startsWith(p)) { const d = check(await store.get('kv', k)); if (d) notes += count(d).notes; }
   }

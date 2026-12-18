@@ -16,28 +16,26 @@ for (const room of ['0608','1502']) {
     assert.ok(moduleParts('../'+room)===code);
     const read=n=>readFileSync(new URL('../'+room+'/'+n,import.meta.url),'utf8');
     const html=read('index.html'), app=read('app.js');
-    const v=html.match(/data-v="(\w+)"/)[1],shared=html.match(/data-shared-v="(\w+)"/)[1];
+    const v=html.match(/data-v="(\w+)"/)[1];
     const map=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)?.[1]||'{}').imports||{};
-    const entry=html.match(/data-entry-v="(\w+)"/)?.[1]||v;
     // app.js is addressed by the release ID; every module it imports is addressed through the import map
     // by the first ten hex digits of the SHA-256 of the file actually published (so a changed file is a new address).
     const digest=n=>createHash('sha256').update(read(n)).digest('hex').slice(0,10);
     assert.ok(html.includes('href="app.js?v='+v+'"'));
     for(const mod of ['reader','store']){
-      const spec='./'+mod+'.js?v='+entry;
+      const spec='./'+mod+'.js';
       assert.ok(app.includes("'"+spec+"'"),spec);
       const target=map[spec];
       assert.equal(target,'./'+mod+'.js?v='+digest(mod+'.js'));
       // (preloaded: store, which the lock screen needs; the reader comes once the PIN is typed)
       assert.equal(html.includes('href="'+target.slice(2)+'"'),mod==='store',target);
     }
-    assert.equal(html.match(/data-reader-v="(\w+)"/)[1],digest('reader.js'));
     // No import-map target may point at a file whose content has since changed.
     for(const [spec,target] of Object.entries(map)){
       const [,name,hash]=target.match(/^\.\/([\w.-]+)\?v=(\w+)$/);
       assert.equal(hash,digest(name),spec+' → '+target);
     }
-    assert.ok(app.includes('./cases.js?v='+shared));
+    assert.ok(app.includes("'./cases.js'") && map['./cases.js']==='./cases.js?v='+digest('cases.js'));
     assert.ok(html.includes('src="app.js?v='+v+'"'));
   });
 }

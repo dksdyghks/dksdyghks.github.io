@@ -213,7 +213,7 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
         if (!restore && password.trim().length<8) throw new Error('파일을 보호하기 위해 백업 암호를 8자 이상으로 정하세요.');
         const file=restore && field('backup').files[0];
         status(restore?'백업 파일을 확인하고 있습니다…':'백업 파일을 암호화하고 있습니다…');
-        const {seal,unseal}=await import('./evidence-backup.js?v=dc59c9b759');
+        const {seal,unseal}=await import('./evidence-backup.js');
         if (restore) {
           const rows=await unseal(room,file,password);
           if (!live() || !dialog.open) return;
@@ -308,7 +308,7 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
     if (!b || busy) return;
     const action=b.dataset.ev;
     if (action==='close') return leave();
-    if (action==='refs') { if (dirty && !confirm('저장하지 않은 변경을 버릴까요?')) return; close(); return import('./labnext.js?v=dc59c9b759').then(m=>m.refsDialog({room,store,toast,live})).catch(()=>toast('참고문헌 내보내기를 열지 못했습니다.')); }   // LABNEXT-HOOK (참고문헌 내보내기)
+    if (action==='refs') { if (dirty && !confirm('저장하지 않은 변경을 버릴까요?')) return; close(); return import('./labnext.js').then(m=>m.refsDialog({room,store,toast,live})).catch(()=>toast('참고문헌 내보내기를 열지 못했습니다.')); }   // LABNEXT-HOOK (참고문헌 내보내기)
     if (action==='backup' || action==='restore') return backup(action==='restore');
     if (action==='back') { if (!dirty || confirm('저장하지 않은 변경을 버릴까요?')) list(); return; }
     if (editing) return;

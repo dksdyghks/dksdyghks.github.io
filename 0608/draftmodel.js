@@ -2,8 +2,8 @@
    paragraph the places (links) where a source is cited. A link keeps the citation as the app wrote it (근거함's line, or the
    reader's source line) and where it came from, so its footnote is written by the same formatter as everywhere else (refs.js).
    Nothing here touches the page or the store: sidedraft.js does. Kept on this device only — see KEY and the pane's notice. */
-import * as refs from './refs.js?v=dc59c9b759';
-import { textDoc, plainText, formattedHtml } from './docmodel.js?v=dc59c9b759';
+import * as refs from './refs.js';
+import { textDoc, plainText, formattedHtml } from './docmodel.js';
 
 export const VERSION = 1;
 export const FORMAT = '0128-side-draft';

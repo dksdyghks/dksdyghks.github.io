@@ -68,10 +68,9 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     for(const file of ['cases.js','laws.js','analyze.js']){
       const entry=Object.values(imports).find(v=>v.startsWith('./'+file+'?v='));
       assert.equal(entry,'./'+file+'?v='+digest(read(file)));
-      // (not preloaded by the lock screen: imported once the PIN is typed, and installed for offline use from sw.js's list)
+      // (not preloaded by the lock screen: imported once the PIN is typed, and installed for offline use from the release)
       assert.ok(!html.includes('href="'+entry.slice(2)+'"'));
-      assert.match(read('sw.js').toString(),new RegExp("const MODULES = \\[.*'"+file.replace('.','\\.')+"'"));
+      assert.equal(JSON.parse(read('release.json')).files[entry.slice(2)],digest(read(file)));
     }
-    assert.ok(html.includes('&modules='+digest(html.match(/data-v="([a-f0-9]{10})"/)[1]+str)));
   });
 }
