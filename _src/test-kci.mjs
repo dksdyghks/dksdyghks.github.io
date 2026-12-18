@@ -254,14 +254,18 @@ for(const room of ['1502','0608']){
    assert.equal(wire.paperOrigins.has('1'),false);
    box.isConnected=false;click();assert.equal(n,11);
  });
- test(room+' preloaded reader and search modules have exactly the URLs imported by this build',()=>{
+ test(room+' preloaded modules have exactly the URLs imported by this build; reader and search come after the PIN',()=>{
     const head=read('../'+room+'/index.html');
-    for(const name of ['pfind','store','reader']) {
-      const url=head.split('href="'+name+'.js?v=')[1].split('"')[0];
-      const map=JSON.parse(head.match(/<script type="importmap">(.*?)<\/script>/)?.[1]||'{}').imports||{};
-      const spec=app.split("from './"+name+".js?v=")[1].split("'")[0];
-      const requested='./'+name+'.js?v='+spec;
-      assert.equal(map[requested]||requested,'./'+name+'.js?v='+url);
+    const map=JSON.parse(head.match(/<script type="importmap">(.*?)<\/script>/)?.[1]||'{}').imports||{};
+    const url=head.split('href="store.js?v=')[1].split('"')[0];
+    const spec=app.split("from './store.js?v=")[1].split("'")[0];
+    assert.equal(map['./store.js?v='+spec]||'./store.js?v='+spec,'./store.js?v='+url);
+    // (the lock screen fetches only the entry and its static imports: the rest is imported once the PIN is typed)
+    assert.deepEqual([...head.matchAll(/rel="modulepreload" href="([\w.-]+)\?/g)].map(m=>m[1]).sort(),['app.js','notebook-sync.js','store.js']);
+    for(const name of ['pfind','reader']) {
+      assert.ok(!app.includes("from './"+name+".js"),name+' is not a static import');
+      const spec=app.split("import('./"+name+".js?v=")[1].split("'")[0];
+      assert.match(map['./'+name+'.js?v='+spec]||'',new RegExp('^\\./'+name+'\\.js\\?v=[a-f0-9]{10}$'));
     }
  });
 }

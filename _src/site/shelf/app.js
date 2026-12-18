@@ -4,26 +4,58 @@
 import { runNotebookSync } from './notebook-sync.js';
 import * as api from './api.js';
 import * as store from './store.js';
-import * as pdfkit from './pdfkit.js';
-import * as A from './analyze.js';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js';
-import * as naming from './naming.js';
-import * as cases from './cases.js';
-import * as laws from './laws.js';
-import * as papers from './papers.js';
-import * as research from './research.js';
-import * as biblio from './biblio.js';
-import * as bills from './bills.js';
-import * as kci from './kci.js';
-import * as moleg from './moleg.js';
-import * as rules from './rules.js';
-import * as precq from './precq.js';
-import * as kciq from './kciq.js';
-import * as pfind from './pfind.js';
-import * as ccnews from './ccnews.js';
-import * as verify from './verify.js';
-import * as write from './write.js';
-import * as bulk from './bulksave.js';
+// The lock screen and the sign-in need only this file and the three above. The rest of the app's modules are fetched when
+// the PIN is typed (loadRest, at its first digit) and taken in before the shelf is drawn (startLibrary waits for them), so a
+// device that opens locked fetches and compiles far less before the PIN. 다듬기's module (write.js) comes only while 다듬기
+// is turned on (WRITE_ON): its saved drafts stay where they are either way.
+let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write;
+let restP = null;
+function loadRest() {
+  restP = restP || Promise.all([
+    import('./pdfkit.js'),
+    import('./analyze.js'),
+    import('./reader.js'),
+    import('./naming.js'),
+    import('./cases.js'),
+    import('./laws.js'),
+    import('./papers.js'),
+    import('./research.js'),
+    import('./biblio.js'),
+    import('./bills.js'),
+    import('./kci.js'),
+    import('./moleg.js'),
+    import('./rules.js'),
+    import('./precq.js'),
+    import('./kciq.js'),
+    import('./pfind.js'),
+    import('./ccnews.js'),
+    import('./verify.js'),
+    import('./bulksave.js'),
+    WRITE_ON ? import('./write.js') : null,
+  ]).then((m) => {
+    pdfkit = m[0];
+    A = m[1];
+    ({ Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } = m[2]);
+    naming = m[3];
+    cases = m[4];
+    laws = m[5];
+    papers = m[6];
+    research = m[7];
+    biblio = m[8];
+    bills = m[9];
+    kci = m[10];
+    moleg = m[11];
+    rules = m[12];
+    precq = m[13];
+    kciq = m[14];
+    pfind = m[15];
+    ccnews = m[16];
+    verify = m[17];
+    bulk = m[18];
+    write = m[19];
+  }).catch((e) => { restP = null; throw e; });
+  return restP;
+}
 
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
@@ -196,7 +228,6 @@ async function boot() {
   // at the next switch back to the app)
   api.setReachHandler((ok) => { renderOffline(); if (ok && syncOn) { flushOps(); syncMarksAll(); pushState(); } });
   S.prefs = (await store.get('kv', 'prefs').catch(() => null)) || {};
-  { const up = migratePrefs(S.prefs); if (up) { S.prefs = up; store.put('kv', 'prefs', S.prefs).catch(() => {}); } }   // (once: 여백 맞춤 on by default — reader.js)
   await api.loadToken();
   if (!api.base()) { showSetup(); return; }
   if (!api.hasToken()) { if (FIRST_PIN) await firstGate(); else showLogin(); return; }
@@ -252,6 +283,7 @@ function showPinSetup() {
   const again = (text) => { pin = ''; first = ''; busy = false; draw(); say(text, true); };
   const press = async (k) => {
     if (busy) return;
+    loadRest().catch(() => {});   // (the shelf's modules, fetched while the PIN is typed)
     if (k === 'del') pin = pin.slice(0, -1); else if (pin.length < 6) pin += k;
     if (msg.classList.contains('err') && pin.length === 1) msg.classList.remove('err');
     draw();
@@ -294,6 +326,7 @@ function showLogin(message) {
   const draw = () => document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
   const press = async (k) => {
     if (busy) return;
+    loadRest().catch(() => {});   // (the shelf's modules, fetched while the PIN is typed)
     if (k === 'del') pin = pin.slice(0, -1); else if (pin.length < 6) pin += k;
     if (msg.classList.contains('err') && pin.length === 1) { msg.classList.remove('err'); msg.removeAttribute('role'); }   // (typing again: the line goes back to its hint colour, its words stay)
     draw();
@@ -426,6 +459,7 @@ function showLock(opts = {}) {
   };
   const press = async (k) => {
     if (busy) return;
+    loadRest().catch(() => {});   // (the shelf's modules, fetched while the PIN is typed)
     if (k === 'del') pin = pin.slice(0, -1); else if (pin.length < 6) pin += k;
     if (msg.classList.contains('err') && pin.length === 1) { msg.classList.remove('err'); msg.removeAttribute('role'); }
     draw();
@@ -491,6 +525,8 @@ function lockOffSheet(done) {
 /* ================= library ================= */
 async function startLibrary() {
   document.onkeydown = null;
+  await loadRest();
+  { const up = migratePrefs(S.prefs); if (up) { S.prefs = up; store.put('kv', 'prefs', S.prefs).catch(() => {}); } }   // (once: 여백 맞춤 on by default — reader.js)
   store.persist();
   const kept = await store.get('kv', 'index').catch(() => null);
   S.index = kept || S.index;
@@ -856,7 +892,7 @@ const watchBtn = (b, on) => { if (!b) return; b.setAttribute('aria-pressed', on 
 // once a day, idle, no paper open: each watched article counted again (one at a time, a pause between)
 let watchBusy = false;
 async function watchCheck() {
-  if (watchBusy || S.reader || S.readerId || document.hidden || !navigator.onLine) return;
+  if (!laws || watchBusy || S.reader || S.readerId || document.hidden || !navigator.onLine) return;   // (!laws: still locked, the app's modules not in yet)
   const due = watchList().filter((w) => Date.now() - (w.chk || 0) > WATCH_DAY);
   if (!due.length) return;
   watchBusy = true;
@@ -8003,7 +8039,7 @@ async function rereadLines() {
    are the page's (biblio.confirm). What two witnesses then bear out is written; what one alone gives is offered (f.suggest).
    A catalogue that does not answer adds nothing (the paper is asked again later): it never makes a value sure. */
 let libAsked = null, libRunning = false;
-const libNorm = biblio.norm;
+const libNorm = (t) => biblio.norm(t);
 // (a database's word before the title — KBB_SCHOLAR_과실책임과 … — is no author: naming.downloadName; nor a label — 발표문_…)
 const hasAuthor = (name) => /^[^_]{2,20}_\S/.test(name) && naming.downloadName(stem(name)) === null && !naming.GENRE.test(stem(name).split('_')[0].trim());
 const mainTitle = (t) => { const m = /^(.{8,}?)\s+[-―—–]\s*\S.*$/.exec(t) || /^(.{8,}?)\s*:\s*\S.*$/.exec(t); return (m ? m[1] : t).trim(); };   // the subtitle off

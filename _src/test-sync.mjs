@@ -28,7 +28,8 @@ for (const room of ['0608','1502']) {
       assert.ok(app.includes("'"+spec+"'"),spec);
       const target=map[spec];
       assert.equal(target,'./'+mod+'.js?v='+digest(mod+'.js'));
-      assert.ok(html.includes('href="'+target.slice(2)+'"'),target);
+      // (preloaded: store, which the lock screen needs; the reader comes once the PIN is typed)
+      assert.equal(html.includes('href="'+target.slice(2)+'"'),mod==='store',target);
     }
     assert.equal(html.match(/data-reader-v="(\w+)"/)[1],digest('reader.js'));
     // No import-map target may point at a file whose content has since changed.

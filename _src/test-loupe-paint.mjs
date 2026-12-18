@@ -167,7 +167,7 @@ for (const room of ['1502','0608']) {
     const map = JSON.parse(html.match(/type="importmap">([^<]+)<\/script>/)[1]);
     const hash = createHash('sha256').update(source).digest('hex').slice(0,10);
     assert.equal(map.imports[spec],'./reader-loupe.js?v='+hash);
-    assert.ok(html.includes('href="reader-loupe.js?v='+hash+'"'));
+    assert.ok(!html.includes('href="reader-loupe.js?v='+hash+'"'));   // (comes with the reader, once the PIN is typed)
     assert.match(read(path+'sw.js'),/const MODULES = \[.*'reader-loupe\.js'/);
   });
 }

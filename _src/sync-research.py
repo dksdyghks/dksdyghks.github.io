@@ -25,6 +25,8 @@ def digest(text):
     return hashlib.sha256(text.encode()).hexdigest()[:10]
 
 
+# what the page preloads for the lock screen: the entry and its static imports
+BOOT_PRELOAD = ('notebook-sync.js', 'app.js', 'store.js')
 # the modules app.js imports under the app's own release (the rest: under the shared one)
 ENTRY_STAMPED = ('reader.js', 'pfind.js', 'kciq.js', 'store.js', 'kci-view.js')
 
@@ -77,6 +79,9 @@ def outputs(room):
     files['api.js'] = stamp_imports((SOURCE / 'api.js').read_text(), shared)
     files['pfind.js'] = stamp_imports((SOURCE / 'pfind.js').read_text(), shared)
     html = html.replace(old, version)
+    # the lock screen fetches only what it needs before the PIN: the page preloads the entry and its static imports, the
+    # rest (reader, laws, …) is imported by app.js once the PIN is typed (loadRest) and installed by sw.js from the import map
+    html = re.sub(r'<link rel="modulepreload" href="(?!(?:%s)\?)[\w.-]+\?v=[a-f0-9]{10}">\n' % '|'.join(re.escape(n) for n in BOOT_PRELOAD), '', html)
     html = re.sub(r'href="papers.js\?v=[a-f0-9]{10}"', 'href="papers.js?v='+digest(files['papers.js'])+'"', html)
     if 'href="labnext.css?v=' not in html:
         css = '<link rel="stylesheet" href="app.css?v='+version+'">'
