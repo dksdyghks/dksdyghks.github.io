@@ -349,14 +349,14 @@
     all('.ttl', v).forEach(function (t) {
       var el = t.querySelector('.tm') || t;
       el.classList.remove('rag');
-      if (!el.clientWidth) return;
+      if (!el.clientWidth || t.classList.contains('jf')) return;
       el.style.textAlign = 'left';
       var lines = measure(el), cs = getComputedStyle(el), fs = parseFloat(cs.fontSize);
       var right = el.getBoundingClientRect().left + el.clientLeft + el.clientWidth - parseFloat(cs.paddingRight);
       el.style.textAlign = '';
       for (var i = 0; i < lines.length - 1; i++) {
         var g = lines[i].n - 1;
-        if (g < 1 || (right - lines[i].r) / g > 0.3 * fs) { el.classList.add('rag'); return; }
+        if (g < 1 || (right - lines[i].r) / g > 0.45 * fs) { el.classList.add('rag'); return; }
       }
     });
   }

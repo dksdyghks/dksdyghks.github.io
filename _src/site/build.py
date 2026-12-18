@@ -31,7 +31,7 @@ def en_ym(y, m, d=None): return f'{EN_MONTH[m-1]} {d}, {y}' if d else f'{EN_MONT
 
 # ---------------------------------------------------------------- data
 # phrases kept on one line in titles: terms and noun groups a line break would cut in two
-KEEP = ['Independence and Authority', 'Investigation in Comparative', '전유화 금지 원칙과', '관련 우리나라 헌법재판소의 해석과', '재판의 전제성과 예외로서']   # (12.18, the owner) these stay on one line
+KEEP = ['Independence and Authority', 'Investigation in Comparative', 'Warrant Requirement and', 'in Korea’s Military', '전유화 금지 원칙과', '항공분야의 특수성과']   # (12.18, the owner) these stay on one line
 PERSON = {
     'ko': dict(name='안요환', role='공군사관학교 항공우주정책학과',
                fields=['입법정책', '정치관계법', '행정법', '헌법']),
@@ -118,14 +118,14 @@ PAPERS = [
     ((2024, 12, 28), '우리나라의 적극행정 법제에 관한 연구', '- 제도의 모호성과 모순성 및 무가치성 문제를 중심으로 -',
      'Korea’s Legislation for Active Administration',
      LJ[0], '통권 제768호', LJ[1], 'No. 768', '139-159', '이유진·안요환', 'Yu Jin Lee & Yohan Ahn', None),
-    ((2025, 7, 31), '위헌법률심판에서 재판의 전제성과 예외로서 심판의 필요성', None,
+    ((2025, 7, 31), '재판의 전제성과 예외로서 심판의 필요성', None,
      'Prerequisite for Constitutional Adjudication',
      '명지법학', '제24권 제1호', 'Myongji Law Review', 'Vol. 24, No. 1', '19-37', None, None, CFE),
-    ((2025, 9, 15), '선거범죄 조사 관련 우리나라 헌법재판소의 해석과 일본 사례', None,
+    ((2025, 9, 15), '선거범죄 조사 관련 헌법재판소의 해석과 일본 사례', None,
      'Constitutional Court of Korea’s Interpretation on Election Crime Investigation in Comparative Perspective with Japan',
      BJ[0], '통권 제710호', BJ[1], 'No. 710', '259-280', None, None, None),
     ((2025, 10, 28), '민간투자법의 입법론적 개선 필요성에 관한 연구', None,
-     'Supreme Court of Korea’s Interpretation on ‘Supervision and Order’ for Public-Private Partnership Project Matters',
+     'Interpretation on ‘Supervision and Order’ for Public-Private Partnership Project Matters',
      LJ[0], '통권 제773호', LJ[1], 'No. 773', '272-293', '안요환·정도준', 'Yohan Ahn & Do-june Jeong', CFE),
     ((2025, 11, 30), '우리 헌법상 선거제도와 선거관리 일반론', None,
      'Constitutional Framework of the Electoral System and Election Management in Korea',
@@ -137,7 +137,7 @@ PAPERS = [
     ((2025, 12, 31), '공범과 신분에 관한 규정의 개선방안 연구', None,
      'A Study on the Improvements of Korea’s Criminal Act Article Regarding ‘Complicity and Status’',
      MS[0], '제76집', MS[1], 'Vol. 76', '37-54', None, None, None),
-    ((2025, 12, 31), '헌법적 관점에서 본 우주법상 전유화 금지 원칙과 우주사고 책임', None,
+    ((2025, 12, 31), '헌법적 관점에서 본 전유화 금지 원칙과 우주사고 책임', None,
      'Issues on Outer Space Treaty’s Non-Appropriation Principle and Liability Regimes in Korea for Damage Caused by Space Objects: A Constitutional Perspective',
      '법과정책연구', '제25집 제4호', 'Journal of Law and Politics Research', 'Vol. 25, No. 4', '39-65', '안요환·조원용', 'Yohan Ahn & WonYong Cho', None),
     ((2026, 4, 30), '근우주 영역의 규범적 공백에 관한 일고찰', '- 근우주식별구역의 제언 -',
@@ -149,29 +149,29 @@ PAPERS = [
      SE[0], '통권 제24호', SE[1], 'No. 24', '65-85', None, None, None),
 ]
 PROJECTS = [  # newest first: (period, ko title, ko sponsor, en title, en sponsor); period = ((y,m),(y,m)) or year
-    (((2026, 3), (2026, 11)), '북한 공무원·행정관료제도에 관한 법적 연구', '공군사관학교', 'North Korea’s Civil Service and Administrative Bureaucracy', 'Republic of Korea Air Force Academy'),
+    (((2026, 3), (2026, 11)), '북한 공무원·행정관료제도에 관한 법적 연구', '공군사관학교', 'DPRK’s Civil Service and Administrative Bureaucracy', 'Republic of Korea Air Force Academy'),
     (((2025, 3), (2025, 11)), '사이버안보 업무에 관한 헌법학적 연구', '공군사관학교', 'A Constitutional Study on Cybersecurity Services', 'Republic of Korea Air Force Academy'),
     (((2024, 3), (2025, 2)), '우리나라 공직선거법의 개선방안에 관한 헌법학적 연구', '서강대학교', 'Improving Korea’s Public Official Election Act', 'Sogang University'),
     ((2021, 8), '외국의 재선거와 보궐선거', '중앙선거관리위원회', 'Re-elections and By-elections in Foreign Countries', 'National Election Commission'),
 ]
 TALKS = [  # newest first: (y,m,d, ko role, en role, ko title, ko venue, en title, en venue)
     (2026, 12, 14, '발표', 'Speaker', '위험책임의 법리와「우주손해배상법」', '국회 법제실 전문가 간담회',
-     'Risk–Liability Theory and the Space Liability Act', 'Expert Roundtable, Legislative Counsel Office of the National Assembly'),
+     'Risk–Liability Theory and the Space Liability Act', 'National Assembly (Legislative Counsel Office)'),
     (2026, 11, 20, '발표', 'Speaker', '민간투자법상 감독명령 관련 판례에 대한 고찰', '한국공공계약법학회 제11회 세미나',
-     'A Review of Case Law on Supervisory Orders under the Act on Public-Private Partnerships in Infrastructure',
-     '11th Seminar, Korean Society of Public Contract Law'),
+     'Case Law on Supervisory Orders under the Act on PPP in Infrastructure',
+     'Korean Society of Public Contract Law'),
     (2025, 8, 28, '발표', 'Speaker', '우주법제의 헌법적 쟁점',
      '제7회 한국헌법학자대회(한국헌법학회 et al.)',
      'Constitutional Issues in Space Legislation of Korea',
-     '7th Conference of Korean Constitutional Scholars, Korean Constitutional Law Association et al.'),
+     'Korean Constitutional Law Association et al.'),
     (2025, 4, 19, '발표', 'Speaker', '위헌법률심판의 적법요건 판단에 관한 일고찰', '한국헌법판례연구학회 제149회 월례발표회',
-     'Gatekeeping Constitutional Review: Admissibility in the Review of Statutes', '149th Monthly Meeting, Korean Society of Constitutional Case Law'),
+     'Gatekeeping Constitutional Review: Admissibility in the Review of Statutes', 'Korean Society of Constitutional Case Law'),
     (2024, 8, 30, '발표', 'Speaker', '선거범죄로 인한 당선무효의 존립방안', '제6회 한국헌법학자대회(한국헌법학회 et al.)',
-     'The Future of Invalidating Elected Candidates’ Seats for Electoral Crimes',
-     '6th Conference of Korean Constitutional Scholars, Korean Constitutional Law Association et al.'),
+     'Invalidating Elected Seats for Electoral Crimes',
+     'Korean Constitutional Law Association et al.'),
     (2023, 6, 16, '토론', 'Discussant', '중대재해처벌법의 적용에서 항공분야의 특수성과 관련 법적 쟁점', '한국항공우주정책·법학회 제70회 학술대회',
      'Aviation Under the Serious Accidents Punishment Act',
-     '70th Conference, Korean Society of Air & Space Law and Policy'),
+     'Korean Society of Air & Space Law and Policy'),
 ]
 # institutions: each one's logo stands beside its name under 학력 and 소속, and opens its website
 ORGS = [  # (logo file in logos/, ko name, en name, website)
@@ -238,21 +238,21 @@ BUCKET = [  # Cleared Bucket List (the Korean page only), newest clear first as 
 PROVISIONS = [
     ('헌법', 'Constitution', [
         ('대한민국헌법', 'Constitution of the Republic of Korea', '제12조 제3항 · 제16조', 'Art. 12(3) · Art. 16', '영장주의', 'Warrant requirement',
-         ['헌법상 영장주의에 관한 일고찰', '선거관리위원회 조사권에 관한 일고찰', '선거범죄 조사 관련 우리나라 헌법재판소의 해석과 일본 사례', '헌법상 영장주의와 선거관리위원회의 선거범죄 조사에 관한 연구']),
+         ['헌법상 영장주의에 관한 일고찰', '선거관리위원회 조사권에 관한 일고찰', '선거범죄 조사 관련 헌법재판소의 해석과 일본 사례', '헌법상 영장주의와 선거관리위원회의 선거범죄 조사에 관한 연구']),
         ('대한민국헌법', 'Constitution of the Republic of Korea', '제114조', 'Art. 114', '선거관리위원회', 'Election commissions',
          ['선거관리위원회의 독립성과 정치적 중립성에 관한 연구', '선거관리 주체의 독립성과 권한 통제에 관한 비교연구:', '우리 헌법상 선거제도와 선거관리 일반론']),
         ('대한민국헌법', 'Constitution of the Republic of Korea', '제107조 제1항', 'Art. 107(1)', '재판의 전제성', 'Relevance to the trial',
-         ['위헌법률심판에서 재판의 전제성과 예외로서 심판의 필요성']),
+         ['재판의 전제성과 예외로서 심판의 필요성']),
         ('대한민국헌법', 'Constitution of the Republic of Korea', '제21조', 'Art. 21', '집회·결사의 자유', 'Freedom of assembly and association',
          ['제5기 헌법재판소 결정에 대한 성향분석']),
         ('대한민국헌법', 'Constitution of the Republic of Korea', '제23조', 'Art. 23', '재산권', 'Property rights',
-         ['헌법적 관점에서 본 우주법상 전유화 금지 원칙과 우주사고 책임']),
+         ['헌법적 관점에서 본 전유화 금지 원칙과 우주사고 책임']),
     ]),
     ('선거법', 'Election law', [
         ('공직선거법', 'Public Official Election Act', '제264조 · 제265조', 'Arts. 264–265', '선거범죄로 인한 당선무효', 'Election annulled for election crimes',
          ['선거 관련 법제에 관한 헌법학적 연구']),
         ('공직선거법', 'Public Official Election Act', '제272조의2', 'Art. 272-2', '선거범죄의 조사', 'Investigation of election crimes',
-         ['선거관리위원회 조사권에 관한 일고찰', '선거범죄 조사 관련 우리나라 헌법재판소의 해석과 일본 사례']),
+         ['선거관리위원회 조사권에 관한 일고찰', '선거범죄 조사 관련 헌법재판소의 해석과 일본 사례']),
     ]),
     ('형사법', 'Criminal law', [
         ('형법', 'Criminal Act', '제33조', 'Art. 33', '공범과 신분', 'Complicity and status', ['공범과 신분에 관한 규정의 개선방안 연구']),
@@ -351,18 +351,18 @@ DOI = {
     '헌법상 영장주의에 관한 일고찰': '10.31536/jols.2022.19.2.007',
     '군형법상 상관모욕죄의 입법적 및 해석적 오류': '10.17007/klaj.2024.73.2.004',
     '우리나라의 적극행정 법제에 관한 연구': '10.17007/klaj.2024.73.6.005',
-    '위헌법률심판에서 재판의 전제성과 예외로서 심판의 필요성': '10.53066/mlr.2025.24.1.19',
+    '재판의 전제성과 예외로서 심판의 필요성': '10.53066/mlr.2025.24.1.19',
     '민간투자법의 입법론적 개선 필요성에 관한 연구': '10.17007/klaj.2025.74.5.009',
     '우리 헌법상 선거제도와 선거관리 일반론': '10.23018/nec.2025.1.23.003',
     '사이버안보 업무에 관한 헌법학적 연구': '10.36727/jjlpr.31.3.202512.007',
-    '헌법적 관점에서 본 우주법상 전유화 금지 원칙과 우주사고 책임': '10.17926/kaolp.2025.25.4.39',
+    '헌법적 관점에서 본 전유화 금지 원칙과 우주사고 책임': '10.17926/kaolp.2025.25.4.39',
     '근우주 영역의 규범적 공백에 관한 일고찰': '10.31691/KASL41.1.4.',
     '선거관리 주체의 독립성과 권한 통제에 관한 비교연구:': '10.23018/nec.2026.1.24.003',
 }
 # direct article pages for papers without a DOI (fill in RISS/KCI detail URLs as they are found)
 DIRECT = {
     '선거 관련 법제에 관한 헌법학적 연구': ('KCI', 'https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART003148455'),
-    '선거범죄 조사 관련 우리나라 헌법재판소의 해석과 일본 사례': ('KCI', 'https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART003243892'),
+    '선거범죄 조사 관련 헌법재판소의 해석과 일본 사례': ('KCI', 'https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART003243892'),
     '제5기 헌법재판소 결정에 대한 성향분석': ('RISS', 'https://www.riss.kr/search/detail/DetailView.do?p_mat_type=1a0202e37d52c72d&control_no=45a7ec7c82856b0bc85d2949c297615a'),
     '공범과 신분에 관한 규정의 개선방안 연구': ('RISS', 'https://www.riss.kr/search/detail/DetailView.do?p_mat_type=1a0202e37d52c72d&control_no=a4dc7e3c0e39ae3ad18150b21a227875'),
     '부동산 담보신탁에서 완전한 소유권의 이전 필요성': ('RISS', 'https://www.riss.kr/search/detail/DetailView.do?p_mat_type=1a0202e37d52c72d&control_no=00f74ab16c5965fac85d2949c297615a'),
@@ -404,13 +404,13 @@ DOC_DESC = {'ko':'안요환 — ' + SHARE_DESC['ko'], 'en':'Yohan Ahn — ' + SH
 PAPER_REFS = {
     '선거관리 주체의 독립성과 권한 통제에 관한 비교연구:': 'election-bodies',
     '근우주 영역의 규범적 공백에 관한 일고찰': 'near-space',
-    '헌법적 관점에서 본 우주법상 전유화 금지 원칙과 우주사고 책임': 'outer-space',
+    '헌법적 관점에서 본 전유화 금지 원칙과 우주사고 책임': 'outer-space',
     '공범과 신분에 관한 규정의 개선방안 연구': 'accomplice-status',
     '사이버안보 업무에 관한 헌법학적 연구': 'cybersecurity',
     '우리 헌법상 선거제도와 선거관리 일반론': 'electoral-system',
     '민간투자법의 입법론적 개선 필요성에 관한 연구': 'private-infrastructure',
-    '선거범죄 조사 관련 우리나라 헌법재판소의 해석과 일본 사례': 'election-investigations',
-    '위헌법률심판에서 재판의 전제성과 예외로서 심판의 필요성': 'constitutional-review',
+    '선거범죄 조사 관련 헌법재판소의 해석과 일본 사례': 'election-investigations',
+    '재판의 전제성과 예외로서 심판의 필요성': 'constitutional-review',
     '우리나라의 적극행정 법제에 관한 연구': 'active-administration',
     '선거 관련 법제에 관한 헌법학적 연구': 'election-convictions',
     '군형법상 상관모욕죄의 입법적 및 해석적 오류': 'military-insult',
@@ -842,7 +842,8 @@ def view(lang):
         fund_txt = None  # (the funding is kept in PAPERS but no longer shown, on either page: role · KCI on one line)
         # under the title, two lines: the journal with its volume and pages, then the owner's part · KCI's grade
         # (the volume and its pages go together: where the line is too short for all, the journal stands alone above them)
-        jv = f'<span class="jv"><span class="jr u">{e(j)}</span> <span class="u">{glue(v, None, DOT)}</span>\u00a0<span class="nw pg">{e(pg)}</span></span>'
+        jv = f'<span class="jv"><span class="jr u">{e(j)}</span> <span class="vp"><span class="u">{glue(v, None, DOT)}</span>\u00a0<span class="nw pg">{e(pg)}</span></span></span>'
+        # (12.18, the owner) on the English page the volume and its pages always stand on the line under the journal
         grade = KCI.get(kj, 'listed')
         extra = (f'<span class="badge kci{" kci-x" if grade == "excellent" else ""}">{e(kci)}</span>' if kci else '') + (f'<span class="badge">{e(fund_txt)}</span>' if fund_txt else '')
         # "선거연구 통권 제24호 · 65-85", then "단독저자 · KCI 등재" ("The Study of Election No. 24 · pp. 65–85", then "Sole
@@ -860,7 +861,7 @@ def view(lang):
             label = '이 논문의 고유 주소' if ko else 'Permalink to this publication'
             when = f'<a href="#{fragment}" title="{label}" aria-label="{when} · {label}">{when}</a>'
         items.append(f'<li class="pub"{ref}><span class="when">{when}</span><div>'
-                     f'<h3 class="ttl">{title}</h3>'
+                     f'<h3 class="ttl{" jf" if "Judicial Inclination" in title else ""}{" tt" if "Insult" in title else ""}">{title}</h3>'   # (12.18, the owner) this one is always set justified; that one a hair tighter on a phone, so “in Korea’s Military” stays on line 1
                      f'<p class="by">{by}</p>'
                      '</div></li>')
     card('papers', f'<ol class="rows pubs">{"".join(items)}</ol>', len(items))

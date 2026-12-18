@@ -242,6 +242,7 @@ button { font: inherit; color: inherit; }
 .by { margin-top: 7px; font-size: 14px; line-height: 1.55; color: var(--mute); font-variant-numeric: tabular-nums; }
 .by .jv { display: block; }
 .by .jr { font-weight: 600; color: var(--ink); }
+[lang=en] .by .vp { display: block; }
 .dot { margin: 0 .38em; color: var(--mute); }
 .dot.eol { visibility: hidden; margin-right: 0; }
 .by .ab { display: inline-flex; align-items: baseline; margin-top: 3px; white-space: nowrap; }
@@ -444,6 +445,9 @@ button { font: inherit; color: inherit; }
   .edu-school, .inst-t .ttl { font-size: clamp(14px, 3.95vw, 15.5px); letter-spacing: -.025em; }
   [lang=ko] .edu-school, [lang=ko] .inst-t .ttl { font-size: clamp(14px, 4.05vw, 16px); }
   .edu-ttl { font-size: 15px; }
+  /* (12.18) “A Study on Warrant Requirement and” holds line 1 at 384, and “…Error in Korea’s Military” its line 1 */
+  [lang=en] .edu-ttl { letter-spacing: -.025em; }
+  [lang=en] .pubs .ttl.tt { letter-spacing: -.03em; }
   [lang=ko] .edu-ttl { font-size: 14.5px; }
   .sub-line { font-size: 13px; }
   .inst-t .sub-line { letter-spacing: -.01em; }
