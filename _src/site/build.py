@@ -554,9 +554,10 @@ def foot_scene(ko):
         f'<path d="M578 {SH - 12}q14 6 30 10" fill="none" stroke="#8592C6" stroke-width="1.4" stroke-linecap="round"/></g>',
         # the second cat, then the cat (each with its shadow on the board)
         f'<g class="xcat">{shade(556, 88)}<g class="xbob"><g transform="translate({556 + 98 * k2:.1f} {SH - 176 * k2:.1f}) scale(-{k2} {k2})">{_cat("scarf-b", g)}</g></g></g>',
-        f'{shade(716, 104)}<g transform="translate({716 - 98 * k:.1f} {SH - 176 * k:.1f}) scale({k})">{_cat("scarf-a", g)}</g>',
+        # (the cat itself is the Log's door, and the window 책장's: three presses on either, nothing else on the shelf: doors.js)
+        f'{shade(716, 104)}<g class="d-log"><rect x="662" y="{SH - 132}" width="108" height="132" rx="40" fill="none" pointer-events="all"/><g transform="translate({716 - 98 * k:.1f} {SH - 176 * k:.1f}) scale({k})">{_cat("scarf-a", g)}</g></g>',
         # a small arched window: the cover's dusk sea and sun again, in a frame of oak with a brass sill
-        f'<g>{shade(862, 84)}<path d="M826 {SH}v-76a36 36 0 0 1 72 0v76z" fill="#B48A55"/><path d="M826 {SH}v-76a36 36 0 0 1 72 0v76z" fill="url(#{g}spine)"/>'
+        f'{shade(862, 84)}<g class="d-win"><path d="M826 {SH}v-76a36 36 0 0 1 72 0v76z" fill="#B48A55"/><path d="M826 {SH}v-76a36 36 0 0 1 72 0v76z" fill="url(#{g}spine)"/>'
         f'<path d="M831 {SH - 4}v-72a31 31 0 0 1 62 0v72z" fill="url(#{g}sky)"/>'
         f'<circle cx="845" cy="{SH - 34}" r="9" fill="url(#{g}sun)"/><path d="M831 {SH - 34}h62v30h-62z" fill="url(#{g}sea)"/>'
         f'<path d="M843 {SH - 31}h4M842 {SH - 27}h6M843 {SH - 22}h4" stroke="#FFD68C" stroke-width="1.2" stroke-linecap="round" opacity=".8"/>'
@@ -1162,6 +1163,10 @@ def keep_compounds(html):
     out = re.sub(r'>([^<>]+)<', lambda m: '>' + pair.sub('\\1\u00a0\\2', ordinal.sub('\\1\u00a0', month.sub('\\1\u00a0', word.sub(lambda w: f'<span class="nh">{w.group(0)}</span>', m.group(1))))) + '<', html)
     # (12.18, the owner) this one title may break between the two: “…the Fifth Korean Constitutional | Court Regarding…”
     out = out.replace('Fifth Korean Constitutional\u00a0Court', 'Fifth Korean Constitutional Court')
+    # (12.18, the owner) and on a small computer screen it is set in three lines: “…Fifth Korean Constitutional | Court Regarding
+    # Right to Freedom of Assembly | and Association” (the breaks show only there: style.css)
+    out = out.replace('Fifth Korean Constitutional Court Regarding Right to Freedom of Assembly and Association',
+                      'Fifth Korean Constitutional<br class="tjb"> Court Regarding Right to Freedom of\u00a0Assembly<br class="tjb"> and Association')
     # (Korean) a statute in 「 」 keeps the particle that follows it: never "「중대재해처벌법」 | 을 중심으로"
     out = re.sub(r'>([^<>]+)<', lambda m: '>' + re.sub(r'「[^」]{1,24}」[가-힣]+', lambda w: f'<span class="nw">{w.group(0)}</span>', m.group(1)) + '<', out)
     # (a title fills each line before the next, a proper name in it included: 12.17, the owner. In the lines under a title

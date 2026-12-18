@@ -183,7 +183,9 @@ button { font: inherit; color: inherit; }
 .card { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--g); row-gap: 22px; --gap: clamp(18px, 2.2vw, 30px); margin-bottom: var(--gap); padding: clamp(24px, 3.4vw, 48px) clamp(18px, 3.4vw, 48px) clamp(30px, 3.8vw, 56px); color: var(--ink); }
 .stk .card { position: -webkit-sticky; position: sticky; top: 0; }
 /* (12.18, the owner) on a small computer screen, too, “in Korea’s Military” stays on the first line */
+.tjb { display: none; }
 @media (min-width: 721px) and (max-width: 1180px) { [lang=en] .pubs .ttl.tt { letter-spacing: -.025em; } [lang=en] .pubs .ttl.tj { letter-spacing: -.024em !important; word-spacing: 0 !important; } }
+@media (min-width: 995px) and (max-width: 1180px) { [lang=en] .pubs .ttl.tj { letter-spacing: -.025em !important; word-spacing: -.06em !important; } [lang=en] .pubs .ttl.tj .tjb { display: inline; } }
 @media (min-width: 900px) and (max-width: 1180px) { [lang=en] .pubs .ttl.tcy > .tm { display: block; text-align: justify; text-align-last: justify; } }
 /* (12.18, the owner) a sheet under the next one dims a little (script.js sets how much) */
 .card > .shade { position: absolute; z-index: 9; inset: 0; border-radius: var(--r-l); background: #0E0D0B; opacity: 0; pointer-events: none; }

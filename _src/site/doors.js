@@ -23,16 +23,17 @@
     el.addEventListener('mousedown', function (e) { if (e.detail > 1) e.preventDefault(); });   // no text selection on a triple press
     el.addEventListener('click', function (e) {
       var now = Date.now(), n = typeof name === 'function' ? name(e, el) : name;
+      if (!n) { which = null; times = []; return; }   // (a press beside the doors starts the count again)
       if (n !== which) { which = n; times = []; }   // (three presses on the same door)
       times = times.filter(function (t) { return now - t < 1200; }); times.push(now);
       if (times.length >= 3) { times = []; openApp(n); }
     });
   }
-  // the shelf at the foot (drawn 1440 wide, cut to the screen about its middle): the cats and what stands to their left
-  // are the Log's door; the arched window and the books to the cats' right are 책장's
-  function footDoor(e, el) {
-    var sc = el.querySelector('.sc') || el, r = sc.getBoundingClientRect(), k = Math.max(r.width / 1440, r.height / 262) || 1;
-    return (e.clientX - r.left - r.width / 2) / k + 730 < 815 ? 'log' : 'shelf';
+  // the shelf at the foot: the cat is the Log's door and the arched window 책장's (only what is drawn there answers)
+  function footDoor(e) {
+    var t = e.target;
+    if (!t || !t.closest) return null;
+    return t.closest('.d-log') ? 'log' : t.closest('.d-win') ? 'shelf' : null;
   }
   function wire() {
     Array.prototype.forEach.call(document.querySelectorAll('.profile-logo'), function (el) { door(el, 'songgong'); });
