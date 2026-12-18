@@ -35,7 +35,7 @@ def expected(room, name):
     if name.endswith('.js'):
         if room != M.MAIN:
             text = M.shared_reads(name, text)[0]
-            if name == 'app.js':
+            if M.app_part(name):
                 text = M.room_app(text)
     return text
 

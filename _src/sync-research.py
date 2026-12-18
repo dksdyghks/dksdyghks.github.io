@@ -17,7 +17,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / '_src/site/shelf'
 sys.path.insert(0, str(SOURCE.parent))
-from make_rooms import room_app, room_worker, ROOMS, MAIN, ROOM_LIST, room_config, shared_reads
+from make_rooms import room_app, app_part, room_worker, ROOMS, MAIN, ROOM_LIST, room_config, shared_reads
 
 HOOK = 'LABNEXT-HOOK'
 ONLY_MAIN = ('kci-insights.js', 'kci-view.js', 'kci-view.css')
@@ -45,10 +45,10 @@ def outputs(room):
         text = p.read_text()
         if room != MAIN and p.suffix == '.js':
             text = shared_reads(p.name, text)[0]
-            if p.name == 'app.js':
+            if app_part(p.name):
                 text = room_app(text)
         files[p.name] = text
-    if files['app.js'].count(HOOK) != (SOURCE / 'app.js').read_text().count(HOOK):
+    if sum(files[n].count(HOOK) for n in files if app_part(n)) != sum((SOURCE / n).read_text().count(HOOK) for n in files if app_part(n)):
         raise ValueError('labnext hooks differ in '+room)
     sw = (SOURCE / 'sw.js').read_text()
     files['sw.js'] = sw if room == MAIN else room_worker(sw, next(x for x in ROOMS if x['dir'] == room))
@@ -61,7 +61,8 @@ def outputs(room):
 
     html = (folder / 'index.html').read_text()
     html = re.sub(r'<html lang="ko"[^>]*>', '<html lang="ko" data-v="%s">' % SPOT, html, count=1)
-    mapping = {'./'+n: './'+address(n) for n in names if n.endswith('.js') and n not in ('app.js', 'config.js')}
+    # (app.js too: its parts, app-*.js, import it, and the map gives them the entry's own address — one module, never two)
+    mapping = {'./'+n: './'+address(n) for n in names if n.endswith('.js') and n != 'config.js'}
     head = '<script type="importmap">%s</script>\n' % json.dumps({'imports': mapping}, separators=(',', ':'))
     head += ''.join('<link rel="modulepreload" href="%s">\n' % address(n) for n in BOOT_PRELOAD)
     html = re.sub(r'<script type="importmap">.*?</script>\n(?:<link rel="modulepreload" href="[^"]+">\n)*', lambda m: head,

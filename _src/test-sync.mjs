@@ -33,7 +33,7 @@ for (const room of ['0608','1502']) {
     // No import-map target may point at a file whose content has since changed.
     for(const [spec,target] of Object.entries(map)){
       const [,name,hash]=target.match(/^\.\/([\w.-]+)\?v=(\w+)$/);
-      assert.equal(hash,digest(name),spec+' → '+target);
+      assert.equal(hash,name==='app.js'?v:digest(name),spec+' → '+target);   // (app.js: the entry, by the release ID — its parts import it)
     }
     assert.ok(app.includes("'./cases.js'") && map['./cases.js']==='./cases.js?v='+digest('cases.js'));
     assert.ok(html.includes('src="app.js?v='+v+'"'));

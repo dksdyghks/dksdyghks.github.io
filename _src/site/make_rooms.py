@@ -131,6 +131,11 @@ def storage_shim(prefix):
 """ % dict(prefix=prefix)
 
 
+def app_part(name):
+    """app.js and its parts (app-*.js, the sections moved out of it): what room_app is applied to"""
+    return name == 'app.js' or (name.startswith('app-') and name.endswith('.js'))
+
+
 def room_app(js):
     # Markers may surround top-level functions as well as indented controls.
     for name in ('LOG1502', 'LOCAL-KCI'):
@@ -191,7 +196,7 @@ def make_room(r):
             dst.write_text(json.dumps(m, ensure_ascii=False, indent=2) + '\n')
         elif p.suffix == '.js':
             js, n = shared_reads(p.name, p.read_text())
-            if p.name == 'app.js':
+            if app_part(p.name):
                 js = room_app(js)
             rewired += n
             dst.write_text(stamp_imports(js, ver))
