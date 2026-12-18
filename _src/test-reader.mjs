@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readerWith } from './lib-module-harness.mjs';
+import { readerWith, READER_PARTS } from './lib-module-harness.mjs';
 
 // The Reader runs as shipped from _src/site/shelf (reader.js, loaded whole); the rooms are checked to ship the same class.
 const shelf = new URL('site/shelf', import.meta.url);
@@ -15,8 +15,13 @@ function source(path) {
   return js.slice(start + 'export '.length, js.indexOf('\n}', start) + 2);
 }
 const reader = source('site/shelf/reader.js');
+const whole = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 for (const room of ['1502','0608']) {
-  test(room + ' ships the current reader class', () => assert.ok(source('../' + room + '/reader.js') === reader));
+  test(room + ' ships the current reader class', () => {
+    assert.ok(source('../' + room + '/reader.js') === reader);
+    // (and the parts of it kept in files of their own, whole)
+    for (const part of READER_PARTS) assert.ok(whole('../' + room + '/' + part) === whole('site/shelf/' + part), part);
+  });
 }
 
 function target() {

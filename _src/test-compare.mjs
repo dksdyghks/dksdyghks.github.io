@@ -3,7 +3,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import { loadPart, loadShelf } from './lib-module-harness.mjs';
+import { loadPart, loadShelf, READER_PARTS } from './lib-module-harness.mjs';
 
 // The Reader (reader.js) and compareFile (app-reading.js) run as shipped from _src/site/shelf; the rooms are checked to
 // carry the same comparison code and styles.
@@ -67,7 +67,7 @@ async function setup({remote,column=col(11,400)}={}){
     ResizeObserver:class {constructor(f){this.fire=f}observe(){}disconnect(){this.done=true}},
     requestAnimationFrame:f=>setTimeout(f,0),localStorage:{getItem:()=>JSON.stringify(column)},
     pageItems:async()=>({page:{},textContent:{}}),linkCases:t=>t};
-  const {Reader,el}=await loadPart(shelf,'reader.js',env,{expose:['el'],replace:{upright:(_,r)=>r.page}});
+  const {Reader,el}=await loadPart(shelf,['reader.js',...READER_PARTS],env,{expose:['el'],replace:{upright:(_,r)=>r.page}});
   Reader.prototype.snapshot=()=>{};
   const main=Object.assign(Object.create(Reader.prototype),{
     o:{},host:target(),root:target(),scroller:target(),pagesEl:target(),dead:false,fitText:true,paper:true,

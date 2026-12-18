@@ -203,8 +203,10 @@ export function fakeBox() {
   return { box, $: (sel, root) => get(sel), els, get };
 }
 
-// The shipped Reader class (reader.js, loaded whole). `env` plays its collaborators: a name reader.js declares itself
-// (clamp, GAP, el, a tuning constant…) stands in for its own, any other for an import or a browser global.
+// The parts of the Reader kept in files of their own (reader-*.js: each a class whose methods reader.js puts on the Reader).
+export const READER_PARTS = ['reader-marks.js'];
+// The shipped Reader class (reader.js, loaded whole with its parts). `env` plays its collaborators: a name reader.js declares
+// itself (clamp, GAP, el, a tuning constant…) stands in for its own, any other for an import or a browser global.
 export async function readerWith(dir, env = {}) {
-  return (await loadPart(dir, 'reader.js', env, { swapDeclared: true })).Reader;
+  return (await loadPart(dir, ['reader.js', ...READER_PARTS], env, { swapDeclared: true })).Reader;
 }
