@@ -219,7 +219,7 @@
     if (f.ws) el.style.wordSpacing = '';
     if (f.fs) el.style.fontSize = '';
     for (var i = f.glue.length - 1; i >= 0; i--) f.glue[i].node.replaceData(f.glue[i].at, 1, ' ');
-    if (f.br && f.br.parentNode) f.br.parentNode.removeChild(f.br);
+    if (f.own) f.own.classList.remove('own');
     for (i = 0; i < f.free.length; i++) f.free[i].classList.remove('u-free');
     el._fx = null;
   }
@@ -228,7 +228,7 @@
     if (!seen(el)) return;
     var cs = getComputedStyle(el), padL = parseFloat(cs.paddingLeft), w = el.clientWidth - padL - parseFloat(cs.paddingRight);
     if (!(w > 40)) return;
-    var f = { ls: false, ws: false, fs: false, glue: [], br: null, free: [] }, units = el.querySelectorAll('.u'), held = [], i;
+    var f = { ls: false, ws: false, fs: false, glue: [], own: null, free: [] }, units = el.querySelectorAll('.u'), held = [], i;
     el._fx = f;
     for (i = 0; i < units.length; i++) {
       if (units[i].getBoundingClientRect().width > w + 0.5) { units[i].classList.add('u-free'); f.free.push(units[i]); }
@@ -244,13 +244,16 @@
       if (lf.length < lines.length) { lines = lf; f.free = f.free.concat(held); }
       else for (i = 0; i < held.length; i++) held[i].classList.remove('u-free');
     }
-    var sub = el.querySelector('.sub.dash');
+    // a subtitle that runs on from the middle of a line starts a line of its own — a Korean "―부제―" always (it then hangs
+    // past its 줄표), any other where that costs no line and leaves no stray word at the end of the title (12.18, the owner)
+    var sub = el.querySelector('.sub');
     if (sub) {
       var sr = sub.getClientRects();
-      if (sr.length > 1 && sr[0].left > right - w + 1) {
-        f.br = document.createElement('br'); f.br.className = 'fbr';
-        sub.parentNode.insertBefore(f.br, sub);
-        lines = measure(el);
+      if (sr.length > 1 && (sr[0].left > left + 1 || sub.classList.contains('dash'))) {
+        sub.classList.add('own'); f.own = sub;
+        var lo = measure(el), top = sub.getClientRects()[0].top, head = lo.filter(function (l) { return l.mid < top; });
+        if (sub.classList.contains('dash') || (lo.length <= lines.length && !poor(head, left, w))) lines = lo;
+        else { sub.classList.remove('own'); f.own = null; }
       }
     }
     if (!poor(lines, left, w)) return;

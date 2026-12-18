@@ -228,10 +228,13 @@ button { font: inherit; color: inherit; }
   .rows:not(.car) > li:hover > div { transform: translateX(4px); }
   .rows > li:hover > .when { color: var(--ink); }
   .ttl a:hover, .edu-ttl a:hover { background-size: 100% 1px; }
+  .ttl a:hover .sub.own { text-decoration: underline 1px; text-underline-offset: .22em; }
   a:hover > .nw > .ext, a:hover > .sub .ext, a:hover > .ext { opacity: 1; transform: translate(2px, -2px); }
   .when a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 }
 .ttl a:active { opacity: .7; }
+.ttl .sub.own { display: block; }   /* (script.js: a subtitle set on a line of its own) */
+.ttl .sub.dash.own { padding-left: 1em; text-indent: -1em; }   /* (a "―부제―" that runs on hangs past its 줄표) */
 .sub-line { margin-top: 5px; font-size: var(--t-3); line-height: 1.5; color: var(--mute); }
 .by { margin-top: 7px; font-size: 14px; line-height: 1.55; color: var(--mute); font-variant-numeric: tabular-nums; }
 .by .jv { display: block; }
@@ -429,8 +432,16 @@ button { font: inherit; color: inherit; }
   body { font-size: 15px; }
   .ttl { font-size: 17px; line-height: 1.36; letter-spacing: -.016em; }   /* (a hair tighter: "…Study on Cybersecurity", "…of Korea’s Interpretation" make one line at 384, 12.18) */
   [lang=ko] .ttl { font-size: 16px; line-height: 1.55; }
-  .edu-school, .inst-t .ttl { font-size: 16.5px; }
-  [lang=ko] .edu-school, [lang=ko] .inst-t .ttl { font-size: 16px; }
+  /* (a phone's line is narrow: the sheet's side margins, the logos and the gap to the dotted line give back 24px, and a body's
+     name is set to the screen, so "National Assembly Research Service" stands on one line from 360px up — 12.18, the owner) */
+  .card { padding-left: 18px; padding-right: 18px; }
+  .inst { gap: 10px; }
+  .inst-logo { width: 36px; height: 36px; border-radius: 10px; }
+  .inst-logo img { width: 26px; height: 26px; }
+  .inst-one:not(:last-child)::before { left: 17px; top: 36px; }
+  .inst-t { padding-right: 24px; }
+  .edu-school, .inst-t .ttl { font-size: clamp(14px, 3.95vw, 15.5px); letter-spacing: -.025em; }
+  [lang=ko] .edu-school, [lang=ko] .inst-t .ttl { font-size: clamp(14px, 4.05vw, 16px); }
   .edu-ttl { font-size: 15px; }
   [lang=ko] .edu-ttl { font-size: 14.5px; }
   .sub-line { font-size: 13px; }

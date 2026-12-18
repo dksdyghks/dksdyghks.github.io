@@ -31,7 +31,7 @@ def en_ym(y, m, d=None): return f'{EN_MONTH[m-1]} {d}, {y}' if d else f'{EN_MONT
 
 # ---------------------------------------------------------------- data
 # phrases kept on one line in titles: terms and noun groups a line break would cut in two
-KEEP = ['Korea’s Interpretation', 'on Cybersecurity']   # words in a title that never part (the owner, 12.18)
+KEEP = ['Korea’s Interpretation', 'on Cybersecurity', 'Near Space']   # words in a title that never part (the owner, 12.18)
 PERSON = {
     'ko': dict(name='안요환', role='공군사관학교 항공우주정책학과',
                fields=['입법정책', '정치관계법', '행정법', '헌법']),
@@ -829,7 +829,8 @@ def view(lang):
         else:
             # (a subtitle the owner wants on a line of its own, at every width: "…: / A Constitutional Perspective", 12.18)
             hd, _, tl = et.rpartition(': ')
-            title = (linked(hd + ':', None, None) + f'<br><span class="nw">{e(tl)}</span>') if hd and tl in OWN_LINE_SUB else linked(et, None, None)  # (the English page links no Korean-language text: every article is in Korean)
+            # (any other subtitle after ": " is a .sub of its own, which script.js sets on a new line where that costs no line)
+            title = (linked(hd + ':', None, None) + f'<br><span class="nw">{e(tl)}</span>') if hd and tl in OWN_LINE_SUB else (linked(hd + ':', tl, None) if hd else linked(et, None, None))  # (the English page links no Korean-language text: every article is in Korean)
         j, v = (kj, kv) if ko else (ej, ev)
         pg = pages if ko else 'pp. ' + pages.replace('-', '–')
         role = 'sole' if not ka else ('corr' if ka.endswith('안요환') else 'first')
