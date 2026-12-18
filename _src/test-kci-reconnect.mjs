@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 for(const dir of ['site/shelf','../1502','../0608']){
  const file=f=>readFileSync(new URL(dir+'/'+f+'.js',import.meta.url),'utf8');
  const src=file('kci').replace(/^import .*$/gm,'').replace(/^export /gm,'').replaceAll('import.meta.url',JSON.stringify(import.meta.url));
@@ -13,7 +14,7 @@ for(const dir of ['site/shelf','../1502','../0608']){
  }
  test(dir+' saved PDF matches its KCI article after a lowercase rename without a title match',()=>{
    const {k}=setup();
-   const app=file('app');
+   const app=appText(new URL(dir+'/app.js',import.meta.url));
    const helpers='const paperArt=x=>x.id;'+app.slice(app.indexOf('function savedKciId('),app.indexOf('function paperRow('));
    const f={id:'local',name:'수업용.pdf',orig:'kci_fi003172291 (1).pdf'};
    const m=Function('kci','liveFiles','stem','hasAuthor','papers',helpers+';return x=>matchingFile(shelfTitles(),x)')(k,()=>[f],n=>n.split('.')[0],()=>false,{norm:t=>t,mainTitle:t=>t});

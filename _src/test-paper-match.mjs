@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
   const path=file=>new URL(dir+'/'+file,import.meta.url);
-  const app=readFileSync(path('app.js'),'utf8');
+  const app=appText(path('app.js'));
   const part=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b,app.indexOf(a)+1));
   const lines=app.split('\n'), line=prefix=>lines.find(x=>x.startsWith(prefix));
   const [papers,naming,kci]=await Promise.all(['papers','naming','kci'].map(name=>import(path(name+'.js'))));

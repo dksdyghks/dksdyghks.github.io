@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 process.env.TZ = 'Asia/Seoul';
 for (const dir of ['site/shelf', '../1502', '../0608']) {
   const { localDay } = await import(new URL(dir + '/store.js', import.meta.url));
@@ -15,7 +16,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   });
   test(dir + ' the 근거함 and 연구 메모 backups are named with that day', () => {
     assert.match(read('evidence.js'), /a\.download='근거함-'\+store\.localDay\(\)\+'\.evault'/);
-    assert.match(read('app.js'), /ROOM\+'-연구메모-'\+store\.localDay\(\)/);
+    assert.match(appText(new URL(dir + '/app.js', import.meta.url)), /ROOM\+'-연구메모-'\+store\.localDay\(\)/);
     for (const file of ['evidence.js', 'evidence-backup.js', 'app.js']) {
       // no saved file's name is built from the UTC day
       assert.doesNotMatch(read(file), /(?:download|base|name)\s*=[^;\n]*toISOString\(\)\.slice\(0, ?10\)/, file);

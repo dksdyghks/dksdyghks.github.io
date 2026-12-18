@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {setImmediate as settle} from 'node:timers/promises';
+import { appText } from './lib-app-source.mjs';
 
 async function profile(source,initial) {
   const requests=[], buttons=[], visible=[], keys=[], opened=[];
@@ -40,7 +41,7 @@ async function profile(source,initial) {
 }
 
 for(const dir of ['site/shelf','../1502','../0608']){
-  const js=readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8');
+  const js=appText(new URL(dir+'/app.js',import.meta.url));
   const source=js.slice(js.indexOf('function researcherSheet('),js.indexOf('function yearBars('));
   test(dir+' repeated taps during a pending profile request cannot skip page three',async()=>{
     const {tap,requests,pages,buttons,visible}=await profile(source);

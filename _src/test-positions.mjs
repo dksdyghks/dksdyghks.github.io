@@ -2,7 +2,8 @@
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-const contents=dir=>readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8');
+import { appText } from './lib-app-source.mjs';
+const contents=dir=>appText(new URL(dir+'/app.js',import.meta.url));
 const part=(s,a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)));
 const code=dir=>part(contents(dir),'function mergeState(st)','const liveFiles =')+part(contents(dir),'/* ---------- reading positions','/* ---------- fetch new files ahead');
 const src=code('site/shelf');

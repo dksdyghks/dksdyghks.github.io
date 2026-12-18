@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 const paper = i => ({ id:String(i), name:'연구 '+i, text:{pages:['비례원칙과 선거제도']} });
 function fixture(src, files) {
@@ -31,14 +32,14 @@ function fixture(src, files) {
     track:promise=>{scans++;pending=promise}};
   const code = src.slice(src.indexOf('function findForm'),src.indexOf('/* An article asked'))
     +src.slice(src.indexOf('async function pageHits'),src.indexOf('/* A new device\'s page texts'));
-  const render = Function(...Object.keys(env),'let bundling=null,fgUntil=0;\n'+code+
+  const render = Function(...Object.keys(env),'let bundling=null;const shared={fgUntil:0};\n'+code+
     '\nconst scan=pageHits;pageHits=(...args)=>track(scan(...args));return renderSearch;')(...Object.values(env));
   return {files,$,document,paints,rows:()=>$('.text-hits').children,focus:()=>focus,scans:()=>scans,
     async search(q){S.q=q; render(c); await pending}};
 }
 
 for (const dir of ['site/shelf','../1502','../0608']) {
-  const src=readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8');
+  const src=appText(new URL(dir+'/app.js',import.meta.url));
   test(dir+' cached matches publish the first hit immediately and coalesce same-frame progress',async()=>{
     const h=fixture(src,Array.from({length:1200},(_,i)=>paper(i+1)));
     await h.search('비례원칙');

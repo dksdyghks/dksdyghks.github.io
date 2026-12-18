@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
   const file=name=>readFileSync(new URL(dir+'/'+name,import.meta.url),'utf8');
@@ -51,7 +52,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     await assert.rejects(fresh.open().doiArticle('10.1234/a'),{changed:true});
   });
   test(dir+' a stale DOI answer cannot replace a newer query or expose a resolver tracking parameter',async()=>{
-    const src=file('app.js');
+    const src=appText(new URL(dir+'/app.js',import.meta.url));
     const box={isConnected:true,innerHTML:''}, c={dataset:{}}, {doiInput}=fixture().open();
     const fn=Function('$','kciq','esc',src.slice(src.indexOf('async function exactDoi'),src.indexOf('function paperFrame(c)'))+';return exactDoi')(
       q=>q==='.pp-res'?box:null,{doiArticle:async()=>null},String);

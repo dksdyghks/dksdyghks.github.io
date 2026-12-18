@@ -2,9 +2,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
-  const src=readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8');
+  const src=appText(new URL(dir+'/app.js',import.meta.url));
   const part=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
   const code=part('function pageLabel(', 'async function markHits(')
     +part('/* ---------- all marks in one file','/* ---------- 백업 파일');

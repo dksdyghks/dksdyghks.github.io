@@ -1,12 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
 const data=JSON.parse(read('../1502/kci/sources.json'));
 const entries=['03','06'].flatMap(m=>JSON.parse(read('../1502/kci/law/2026-'+m+'.json'))).filter(x=>x.j==='헌법학연구');
 const tick=()=>new Promise(r=>setImmediate(r));
 for(const room of ['0608','1502']){
- const src=read('../'+room+'/app.js');
+ const src=appText(new URL('../'+room+'/app.js',import.meta.url));
  const papers=await import(new URL('../'+room+'/papers.js',import.meta.url));
  const slice=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
  function fixture(catalogue=data,files=[]){

@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-const load=dir=>readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8');
+import { appText } from './lib-app-source.mjs';
+const load=dir=>appText(new URL(dir+'/app.js',import.meta.url));
 const section=s=>s.slice(s.indexOf('function relatedMatcher'),s.indexOf('function relatedSheet'));
 const code=section(load('site/shelf'));
 const relatedMatcher=Function('infoOf','stem',code+';return relatedMatcher')(f=>f.paper,s=>s.replace(/\.pdf$/,''));
@@ -113,7 +114,7 @@ for(const room of ['0608','1502'])test(room+' ships the same citation scanner, c
 function citeHarness(papers,extra={}){
  const env={naming:{HAS_HAN:/[一-龥]/,hangulize:s=>s,soft:s=>s,searchForm:s=>s},
   liveFiles:()=>papers,texted:new Set(papers.map(x=>x.id)),textOf:async f=>f.text,articleFinder:()=>null,...extra};
- const f=new Function(...Object.keys(env),'let bundling=null,fgUntil=0;\n'+citeParts(src,'function findForm','/* 찾기 is drawn')+scan(src)+cites(src)+';return {pageHits,citedPair,citedPanel,citedPassage}');
+ const f=new Function(...Object.keys(env),'let bundling=null;const shared={fgUntil:0};\n'+citeParts(src,'function findForm','/* 찾기 is drawn')+scan(src)+cites(src)+';return {pageHits,citedPair,citedPanel,citedPassage}');
  return f(...Object.values(env));
 }
 const paper=(id,...pages)=>({id,name:id+'.pdf',text:{pages,labels:{confident:true,offset:15}}});

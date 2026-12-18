@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 const no='2021누10084';
 const seoul='서울고등법원', busan='부산고등법원', suwon='수원고등법원';
 const record=JSON.parse(readFileSync(new URL('../1502/prec/2021.json',import.meta.url),'utf8'))[no];
@@ -19,7 +20,7 @@ function lookup(path, {idx=record, cache={}, rows=[], detail={}, online=true, he
 }
 for(const path of ['site/shelf','../1502','../0608']){
   const read=file=>readFileSync(new URL(path+'/'+file,import.meta.url),'utf8');
-  const app=read('app.js'), reader=read('reader.js');
+  const app=appText(new URL(path+'/app.js',import.meta.url)), reader=read('reader.js');
   const part=(src,a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
   const laws=await import(new URL(path+'/laws.js',import.meta.url));
   const cases=await import(new URL(path+'/cases.js',import.meta.url));

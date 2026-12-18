@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { appText } from './lib-app-source.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = process.env.ROOT || path.join(here, '..');
@@ -69,7 +70,7 @@ for (const file of ['1502/laws.js', '0608/laws.js', '_src/site/shelf/laws.js']) 
     assert.equal(r.basis,'unverified'); assert.equal(r.unavailable,true);
   }
 
-  const app = fs.readFileSync(path.join(root, file.replace('laws.js','app.js')), 'utf8');
+  const app = appText(path.join(root, file.replace('laws.js','app.js')));
   assert.match(app,/b\.basis === 'promulgated'/);
   assert.match(app,/현행 별표로 대체하지 않았습니다/);
   assert.match(app,/과거 원문 확인 필요/);

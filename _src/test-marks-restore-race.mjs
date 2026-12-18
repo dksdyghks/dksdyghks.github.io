@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 for(const dir of ['./site/shelf','../1502','../0608']){
  const {mergeRestoredMarks}=await import(dir+'/store.js');
  const m=(id,t,del=false)=>({id,t,del});
@@ -18,7 +19,7 @@ for(const dir of ['./site/shelf','../1502','../0608']){
    assert.equal(mergeRestoredMarks(start,start,{...response,marks:[null]}),undefined);
  });
  test(dir+' pending annotations prevent the restore request itself',async()=>{
-   const s=readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8');
+   const s=appText(new URL(dir+'/app.js',import.meta.url));
    const fn=Function('store','api','toast',s.slice(s.indexOf('async function restoreMarksTo('),s.indexOf('/* ---------- all marks in one file'))+';return restoreMarksTo');
    let count=0,warning='';
    await fn({get:async()=>({...start,pending:true})},{restoreMarks(){count++}},s=>warning=s)({id:'paper'},1,true);

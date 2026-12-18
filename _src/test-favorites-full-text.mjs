@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 const read = file=>readFileSync(new URL(file,import.meta.url),'utf8');
 function setup(dir,room='1502') {
-  const src=read(dir+'/app.js');
+  const src=appText(new URL(dir+'/app.js',import.meta.url));
   const part=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
   const code=part('const favList =','// a bookmarked paper opens')+
       part('const kciIssue =','function kciRow(')+part('const societySites =','function societyButton(')+

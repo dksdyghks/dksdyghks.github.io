@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 const read = path => readFileSync(new URL(path, import.meta.url),'utf8');
 const part = (s,a,b) => s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)+1));
@@ -10,7 +11,7 @@ const fixture = Array.from({length:43},(_,n)=>({
 }));
 for (const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502','1502'],['../0608','0608']]) {
   test(dir+' '+room+' explicit search, multiple pages, filters and return preserve hidden preferences',async()=>{
-    const src=read(dir+'/app.js');
+    const src=appText(new URL(dir+'/app.js',import.meta.url));
     const hidden=new Set([fixture[0].id,fixture[19].id,fixture[42].id]);
     const before=[...hidden];
     const filter=part(src,'const ppHidden =','function ppPick');

@@ -3,9 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
-  const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
+  const app = appText(new URL(dir + '/app.js', import.meta.url));
   const { unsentOf, wipeLocal, localKeys } = await import(new URL(dir + '/store.js', import.meta.url));
   const code = app.slice(app.indexOf('let signingOut = false;'), app.indexOf('/* ================= start ================= */'));
   function setup({ marks = [], ops = [], answers = [true, true], online = true, places = 0, memoSync = false, memoRounds = ['complete'], unreadable = false } = {}) {
@@ -27,10 +28,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       setTimeout: (fn) => fn(),
     };
     // the 연구 메모 sync (syncNotebook's outcome: 'complete' → 동기화 완료, 'retry' → another round, else not sent)
-    const prelude = `let evidenceTimer = 2, notebookTimer = 1, notebookState = ${memoSync ? '{ enabled: true }' : '{}'}, notebookBusy = false, notebookAgain = false, notebookStatus = '';
+    const prelude = `let evidenceTimer = 2, notebookTimer = 1, notebookState = ${memoSync ? '{ enabled: true }' : '{}'}, notebookBusy = false, notebookAgain = false; const shared = { notebookStatus: '' };
       const clearTimeout = (t) => log.push(t === 2 ? 'evidence-off' : 'notebook-off');
       async function syncNotebook() { log.push('memos'); const r = memo.rounds.shift() || 'error';
-        if (r === 'retry') notebookAgain = true; notebookStatus = r === 'complete' ? '동기화 완료' : r === 'retry' ? '' : '동기화 미완료 · 2분 후 재시도'; }`;
+        if (r === 'retry') notebookAgain = true; shared.notebookStatus = r === 'complete' ? '동기화 완료' : r === 'retry' ? '' : '동기화 미완료 · 2분 후 재시도'; }`;
     const run = Function('log', 'memo', ...Object.keys(env), prelude + code + ';return signOutHere')(log, memo, ...Object.values(env));
     return { run, log, asked, toasts };
   }

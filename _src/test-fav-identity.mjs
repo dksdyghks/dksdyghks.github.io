@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
   const path=file=>new URL(dir+'/'+file,import.meta.url);
-  const app=readFileSync(path('app.js'),'utf8');
+  const app=appText(path('app.js'));
   const papers=await import(path('papers.js'));
   const part=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b,app.indexOf(a)+1));
   // Only the identity and toggle logic. Keep all changes in an isolated map.

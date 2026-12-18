@@ -1,10 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
   const file=name=>new URL(dir+'/'+name+'.js',import.meta.url);
-  const src=readFileSync(file('app'),'utf8');
+  const src=appText(file('app'));
   const part=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
   const papers=await import(file('papers'));
   const {newPool,partOf}=await import(file('pfind'));

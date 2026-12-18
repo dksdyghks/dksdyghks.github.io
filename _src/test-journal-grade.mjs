@@ -2,6 +2,7 @@ import {readFileSync} from 'node:fs';
 // Public journal titles and publishers, with synthetic registration answers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { appText } from './lib-app-source.mjs';
 for(const dir of ['site/shelf','../1502','../0608']){
   const load=key=>import(new URL(dir+'/pfind.js?grade='+key,import.meta.url));
   const row=(n,fields={})=>({id:'ART'+(300000000+n),t:'가상 논문 '+n,a:['김연구'],journal:'법학연구',publisher:'법학연구원',y:'2026',...fields});
@@ -32,7 +33,7 @@ for(const dir of ['site/shelf','../1502','../0608']){
 for(const dir of ['site/shelf','../1502','../0608']){
   test(dir+' late conflicting evidence removes an already displayed inferred grade',async()=>{
     const p=await import(new URL(dir+'/pfind.js?grade=late',import.meta.url));
-    const src=readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8');
+    const src=appText(new URL(dir+'/app.js',import.meta.url));
     const part=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
     const render=Function('pfind','list','v','ppRow','shelfTitles','jOf','kind',
       part('  const drawn = new Map();','  const onScreen =')+

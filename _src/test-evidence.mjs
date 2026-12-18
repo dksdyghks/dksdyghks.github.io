@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 const noop=()=>{};
 function handler(js,name,env) {
@@ -13,7 +14,7 @@ function handler(js,name,env) {
 
 for (const room of ['site/shelf','../1502','../0608']) {
   const path=f=>new URL(room+'/'+f,import.meta.url);
-  const js=readFileSync(path('app.js'),'utf8');
+  const js=appText(path('app.js'));
   const {entry,indexRows,matchRows,sourceURL}=await import(path('evidence.js'));
   const {seal,unseal}=await import(path('evidence-backup.js'));
   const review={...entry({kind:'판결',title:'검토 판결',cite:'시험 법원 2026가1'},' 행정  조사 '),

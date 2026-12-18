@@ -1,10 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 // Run the shipped favorite handlers. Only the fold timer, DOM and storage are simulated.
 for (const dir of ['site/shelf','../1502','../0608']) {
-  const app=readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8');
+  const app=appText(new URL(dir+'/app.js',import.meta.url));
   const code=app.slice(app.indexOf('const FV ='),app.indexOf('// a bookmarked paper opens'));
   function setup(reduced=false) {
     const rows=new Map(), folds=[];

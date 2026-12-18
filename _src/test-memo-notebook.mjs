@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 for(const dir of ['site/shelf','../1502','../0608']){
   const s=await import(new URL(dir+'/store.js',import.meta.url));
@@ -47,10 +48,11 @@ for(const dir of ['site/shelf','../1502','../0608']){
     assert.deepEqual(s.filterMemoRows(rows,{query:'원문'}).map(x=>x.fileId),['p1']);
   });
   test(dir+' global notebook has a normal navigation entry and only reads room-scoped memo records',()=>{
-    const app=readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8');
+    const app=appText(new URL(dir+'/app.js',import.meta.url));
     assert.match(app,/\['memos','memo','메모'\]/);
     assert.match(app,/n\.kind === 'memos' \? '#memos'/);
-    const view=app.slice(app.indexOf('function renderMemoView('),app.indexOf('function renderTabsBtn('));
+    const memos=readFileSync(new URL(dir+'/app-memos.js',import.meta.url),'utf8');
+    const view=memos.slice(memos.indexOf('function renderMemoView('),memos.indexOf('\nexport {'));
     assert.match(view,/store\.readingMemoRecords\(ROOM\)/);
     assert.match(view,/store\.importMemoBackup\(data,ROOM\)/);
     assert.match(view,/memoRect:m\.rect/);

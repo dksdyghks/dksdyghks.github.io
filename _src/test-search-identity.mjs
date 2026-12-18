@@ -3,12 +3,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
   const file = name => new URL(dir+'/'+name+'.js',import.meta.url);
   const {newPool,partOf} = await import(file('pfind'));
   const papers = await import(file('papers'));
-  const app = readFileSync(file('app'),'utf8');
+  const app = appText(file('app'));
   const part = (a,b) => app.slice(app.indexOf(a),app.indexOf(b,app.indexOf(a)));
   const {ppKci,kciCite} = Function('papers','favX',[
     part('const ppKci =','// back: where the sheet'),part('const kciIssue =','function kciRow('),

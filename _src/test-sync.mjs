@@ -5,10 +5,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 function moduleParts(dir) {
-  const src = readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8');
+  // (app.js's marks part: taking another device's marks in, and the marks of this device first, then the server)
+  const src = readFileSync(new URL(dir+'/app-marks.js',import.meta.url),'utf8');
   const section = (a,b) => src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
-  return section('function whenReaderIdle','let preparing =')+
-    section('function mergeMarks(a, b)','/* ---------- 스캔본');
+  return section('function whenReaderIdle','/* ---------- marks: this device first')+
+    section('function mergeMarks(a, b)',"/* ---------- every paper's marks kept");
 }
 const code = moduleParts('site/shelf');
 for (const room of ['0608','1502']) {

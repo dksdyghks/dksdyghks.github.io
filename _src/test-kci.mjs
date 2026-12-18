@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 const read=q=>readFileSync(new URL(q,import.meta.url),'utf8');
 const json=q=>JSON.parse(read('../1502/kci/'+q+'.json'));
 const idx=json('law/index'), records=Object.keys(idx.months).flatMap(k=>json('law/'+k));
-const source=read('site/shelf/app.js');
+const source=appText(new URL('site/shelf/app.js',import.meta.url));
 const cut=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)+1));
 const {merge,law,scope} = Function('pfind',cut('const kciOrder =','const kciMonth =')+cut('const kciMonthKey =','const kciExtras =')+cut('function ppScope','function ppTrouble')+';return {merge:kciMergeMonth,law:kciLawRow,scope:ppScope}')({NAMES:{nanet:'국회도서관'}});
 test('every dated article is counted once and introductory months contain more than one journal',()=>{
@@ -171,7 +171,7 @@ test('case lookup rejects neighbouring digits, merges catalogues, reports partia
 });
 for (const room of ['1502','0608']) {
   test(room+' monthly archive survives offline reload and rejects corrupt or older snapshots',async()=>{
-    const app=read('../'+room+'/app.js');
+    const app=appText(new URL('../'+room+'/app.js',import.meta.url));
     const logic=app.slice(app.indexOf('const kciUrl = (path)'),app.indexOf('const monthName ='))+
       app.slice(app.indexOf('const kciMonthKey ='),app.indexOf('const kciFields ='));
     const kv=new Map(),store={get:async(_,k)=>kv.get(k),put:async(_,k,v)=>kv.set(k,v)};
@@ -205,8 +205,9 @@ for (const room of ['1502','0608']) {
 
 import * as cases from './site/shelf/cases.js';
 import * as laws from './site/shelf/laws.js';
+import { appText } from './lib-app-source.mjs';
 for(const room of ['1502','0608']){
- const app=read('../'+room+'/app.js');
+ const app=appText(new URL('../'+room+'/app.js',import.meta.url));
  const pick=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b,app.indexOf(a)));
  const render=Function('cases','laws',pick('const unbidi','const safeHref')+pick('function paperCaseText','const paperOrigins')+';return paperCaseText')(cases,laws);
  test(room+' paper detail links complete decisions and court citations without modifying the text',()=>{

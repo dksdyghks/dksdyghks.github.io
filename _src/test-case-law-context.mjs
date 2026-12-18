@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 // Local fixtures only: no authentication or law API requests. The two reference dates
 // are public, real decisions; their link text here is deliberately short.
@@ -23,7 +24,7 @@ const fold=part=> {
 const targets=['site/shelf','../1502','../0608'];
 for (const dir of targets) {
   const cases=await import('./'+dir+'/cases.js');
-  const app=readFileSync(new URL('./'+dir+'/app.js',import.meta.url),'utf8');
+  const app=appText(new URL('./'+dir+'/app.js',import.meta.url));
   // Reuse the app's exact DOM->navigation data conversion, without starting its account UI.
   const oldOf=Function('cases',app.slice(app.indexOf('const oldOf ='),app.indexOf('// a holding of the digest, by its heading and its own title',app.indexOf('const oldOf =')))+'\nreturn oldOf;')(cases);
   for (const d of fixtures) test(dir+' '+d.no+' retains source date separately from law version in open and folded text',()=>{

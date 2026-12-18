@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+import { appText } from './lib-app-source.mjs';
 
 // Exercise the normal, one-paper position writer and the independent pair snapshot.
 function shelf(dir) {
-  const source = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
+  const source = appText(new URL(dir + '/app.js', import.meta.url));
   const part = (from, to) => source.slice(source.indexOf(from), source.indexOf(to, source.indexOf(from)));
   const code = part('function readingWidget(', 'function libFrame(')
     + part('function pageLabel(', 'async function printedOffsets(')

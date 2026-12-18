@@ -3,9 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
-  const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
+  const app = appText(new URL(dir + '/app.js', import.meta.url));
   const head = "$('.devs', box).onclick = async (e) => {";
   const from = app.indexOf(head);
   const to = app.indexOf('\n    };', from);

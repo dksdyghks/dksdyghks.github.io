@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 // Use the actual per-draw list builder, substituting only the DOM patch and unrelated file controls.
 function shelf(dir) {
-  const src = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
+  const src = appText(new URL(dir + '/app.js', import.meta.url));
   const part = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
   const code = part('const liveFiles =', 'function folderPath(') + part('function patchShelfRows(', 'function fileRow(');
   const S = { index: { files: [], folders: [] }, view: { kind: 'home' }, select: null };
@@ -23,7 +24,7 @@ function shelf(dir) {
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
   test(dir + ' filtered rows retain the selected file, active filter and folder without a scan per result', () => {
-    const src = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
+    const src = appText(new URL(dir + '/app.js', import.meta.url));
     const part = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
     const code = part('const liveFiles =', 'function folderPath(') + part('const MF =', "uiWhen('markNames'")
       + part('function renderFolder(', 'const boxes =') + part('function fileRow(', '// the line under a paper');

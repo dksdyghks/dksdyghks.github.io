@@ -2,9 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
-  const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
+  const app = appText(new URL(dir + '/app.js', import.meta.url));
   const a = app.indexOf("const ERR_KEY = 'shelf:errs'"), b = app.indexOf('\n', app.indexOf("window.addEventListener('unhandledrejection'", a));
   const code = app.slice(a, b);
   const view = app.slice(app.indexOf('const errWhen ='), app.indexOf('async function settings() {'));

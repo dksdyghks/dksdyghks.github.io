@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {matcher} from './site/shelf/kci-insights.js';
+import { appText } from './lib-app-source.mjs';
 
 const read = file => readFileSync(new URL(file,import.meta.url),'utf8');
 const cut = (src,a,b) => src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
@@ -12,7 +13,7 @@ const papers = (n,m=11) => Array.from({length:n},(_,i)=>({
 // Exercise the shipped monthly list, including its callbacks, without a
 // connection, account, stored papers or access to device preferences.
 async function open(dir, months, options={}) {
-  const app=read(dir+'/app.js'), requested=[], hidden=options.hidden||new Set();
+  const app=read(dir+'/app-kci.js'), requested=[], hidden=options.hidden||new Set();
   const month={},field={},more={},extra=new Map(options.extra||[]);
   const sec={isConnected:true,querySelectorAll:()=>[month,field],querySelector:()=>null};
   const settings={match:matcher(options.prefs),attach(_,fn){this.apply=fn}};
@@ -28,7 +29,7 @@ async function open(dir, months, options={}) {
     $:sel=>sel==='.kci-more'&&sec.innerHTML.includes('kci-more')?Object.assign(more,{disabled:false}):null
   };
   const src=cut(app,'const kciOrder =','const kciMonth =')+cut(app,'const monthName =','\n')+
-    cut(app,'const kciMonthKey =','const kciExtras =')+cut(app,'async function kciNewSec','// one KCI paper:');
+    cut(app,'const kciMonthKey =','const kciExtras =')+cut(app,'async function kciNewSec','\nexport {');
   const run=Function(...Object.keys(env),src.replace(/import\('\.\/kci-view\.js[^']*'\)/,'topicModule()')+';return kciNewSec')(...Object.values(env));
   await run(sec,()=>true);
   return {sec,requested,settings,more,field,month,ids:()=>Array.from(sec.innerHTML.matchAll(/data-kci="(ART\d+)"/g),m=>m[1])};
@@ -83,6 +84,6 @@ test('the room without local interests never loads a topic module',async()=>{
 });
 test('1502 uses the same version of the controls on first load and on return',()=>{
   const html=read('../1502/index.html'),map=JSON.parse(html.match(/<script type="importmap">(.*?)<\/script>/)[1]).imports;
-  assert.ok(read('../1502/app.js').includes("import('./kci-view.js')"));
+  assert.ok(appText(new URL('../1502/app.js',import.meta.url)).includes("import('./kci-view.js')"));
   assert.ok(html.includes('src="'+map['./kci-view.js'].slice(2)+'"'));
 });

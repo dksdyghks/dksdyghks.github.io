@@ -1,13 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
 const tick=()=>new Promise(fn=>setImmediate(fn));
 const make=(id,j,p,extra={})=>({id,j,p,t:'모의 공개 논문',a:['모의 저자'],...extra});
 const id='ART000000001',vol='ART000000002',attach='ART000000003',preview='ART000000004';
 const data={pdf:{},jams:{},official:{[id]:['knu','95','1'],[vol]:['cri','13','1']},kpla:{[attach]:'19671640'},kciPreview:{[attach]:'2026-12-14',[preview]:'2026-12-14'}};
 for(const room of ['1502','0608','_src/site/shelf']){
- const src=read(room.startsWith('_src')?'./site/shelf/app.js':'../'+room+'/app.js');
+ const src=appText(new URL(room.startsWith('_src')?'./site/shelf/app.js':'../'+room+'/app.js',import.meta.url));
  const part=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
  function fixture(catalogue=data,late=false){
    const elems=new Map(),uploads=[],alerts=[];

@@ -1,9 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 for (const room of ['../1502','../0608','./site/shelf']) {
-  const src=readFileSync(new URL(room+'/app.js',import.meta.url),'utf8');
+  const src=appText(new URL(room+'/app.js',import.meta.url));
   const part=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
   const laws={dateText:s=>s, histText:t=>String(t||'')};

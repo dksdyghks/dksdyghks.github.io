@@ -2,10 +2,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 for(const room of ['../1502','../0608','site/shelf']){
  const read=f=>readFileSync(new URL(room+'/'+f,import.meta.url),'utf8');
- const app=read('app.js'),papers=await import(new URL(room+'/papers.js',import.meta.url));
+ const app=appText(new URL(room+'/app.js',import.meta.url)),papers=await import(new URL(room+'/papers.js',import.meta.url));
  const part=(a,b)=>app.slice(app.indexOf(a),app.indexOf(b,app.indexOf(a)+1));
  const empty=()=>'', full='https://example.org/paper.pdf', title='선거의 완전성과 선거 행정 오류 대응에 관한 비교법적 연구 -미국과 호주의 사례를 중심으로-';
  const env={esc:String,safeHref:String,kwHtml:empty,wirePaperCases:empty,favOf:empty,favKey:empty,matchingFile:empty,shelfTitles:empty,paperCaseText:String};

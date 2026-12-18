@@ -3,16 +3,17 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { appText } from './lib-app-source.mjs';
 
 const read = file => readFileSync(new URL(file,import.meta.url),'utf8');
 const src = read('site/shelf/reader.js');
 const compare = js => js.slice(js.indexOf('async function compareFile('),js.indexOf('// Search the local library'));
-const action = compare(read('site/shelf/app.js'));
+const action = compare(appText(new URL('site/shelf/app.js',import.meta.url)));
 const tick = () => new Promise(resolve=>setImmediate(resolve));
 const col = (body,w) => ({body,W:600,H:840,odd:{l:70,r:w+70},even:{l:60,r:w+60},t:54,b:780});
 for(const room of ['0608','1502']){
   test(room+' delivers the same split reader and matched halves',()=>{
-    assert.equal(compare(read('../'+room+'/app.js')),action);
+    assert.equal(compare(appText(new URL('../'+room+'/app.js',import.meta.url))),action);
     const css=read('../'+room+'/app.css');
     assert.equal(css,read('site/shelf/app.css'));
     assert.match(css,/\.rd\.rd-paired \{ right:50%/);
@@ -376,7 +377,7 @@ test('resume shows the two independent pages, excludes removed marks and reopens
     allMarks:async()=>new Map([['a',[{id:1,text:'최근 구절',p:15,t:10}]],['removed',[{text:'제외',t:11}]]]),
     openFile:async(...args)=>{calls.push(args);return S.reader={}},
     compareFile:async(...args)=>calls.push(args)};
-  const app=read('site/shelf/app.js');
+  const app=appText(new URL('site/shelf/app.js',import.meta.url));
   const widget=Function(...Object.keys(env),app.slice(app.indexOf('function readingWidget('),app.indexOf('function libFrame('))+';return readingWidget')(...Object.values(env));
   widget(c,true);await tick();
   const [pair,mark]=c.children[1].children;
