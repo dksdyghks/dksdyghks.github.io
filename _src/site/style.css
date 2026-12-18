@@ -357,8 +357,9 @@ button { font: inherit; color: inherit; }
 /* (12.18, the owner) on the Korean page a course with a language mark: its name in the middle, the mark at the right end
    (an empty space as wide as the mark stands at the left; it gives way first where the pill is narrow) */
 [lang=ko] .course-list li:has(.c-lg) { padding: 0 8px; gap: 4px; }
-[lang=ko] .course-list li:has(.c-lg)::before { content: ""; flex: 0 1 22px; min-width: 0; }
-[lang=ko] .course-list li:has(.c-lg) > .c-n { margin: 0 auto; }
+[lang=ko] .course-list li:has(.c-lg)::before { content: ""; flex: 1 1 0; min-width: 0; }
+[lang=ko] .course-list li:has(.c-lg) > .c-n { flex: none; margin: 0; }
+[lang=ko] .course-list li:has(.c-lg) > .c-lg { flex: 1 1 0; justify-content: center; min-width: max-content; }
 .c-kr, .c-en { padding: 3px 4px 2px; border-radius: 4px; font: 600 9.5px/1 var(--fd); letter-spacing: .08em; color: #4A5272; box-shadow: inset 0 0 0 .75px rgba(61, 70, 112, .32); }
 .c-awards .ttl { font: 640 clamp(26px, 3vw, 42px)/1.08 var(--fd); letter-spacing: -.035em; }
 [lang=ko] .c-awards .ttl { font-weight: 760; font-size: clamp(24px, 2.7vw, 38px); line-height: 1.2; letter-spacing: -.04em; }
