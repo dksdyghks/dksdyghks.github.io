@@ -3,10 +3,10 @@
 // opened, so files open at once and without a connection. Marks and reading positions are saved here first and sent on.
 import { runNotebookSync } from './notebook-sync.js?v=617055b587';
 import * as api from './api.js?v=617055b587';
-import * as store from './store.js?v=52fd758990';
+import * as store from './store.js?v=703436b055';
 import * as pdfkit from './pdfkit.js?v=617055b587';
 import * as A from './analyze.js?v=617055b587';
-import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=52fd758990';
+import { Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } from './reader.js?v=703436b055';
 import * as naming from './naming.js?v=617055b587';
 import * as cases from './cases.js?v=617055b587';
 import * as laws from './laws.js?v=617055b587';
@@ -18,8 +18,8 @@ import * as kci from './kci.js?v=617055b587';
 import * as moleg from './moleg.js?v=617055b587';
 import * as rules from './rules.js?v=617055b587';
 import * as precq from './precq.js?v=617055b587';
-import * as kciq from './kciq.js?v=52fd758990';
-import * as pfind from './pfind.js?v=52fd758990';
+import * as kciq from './kciq.js?v=703436b055';
+import * as pfind from './pfind.js?v=703436b055';
 import * as ccnews from './ccnews.js?v=617055b587';
 import * as verify from './verify.js?v=617055b587';
 import * as write from './write.js?v=617055b587';
@@ -32,6 +32,32 @@ const esc = (s) => unbidi(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const safeHref = (u) => (/^https?:\/\//i.test(String(u || '')) ? esc(u) : '#');   // an address from outside: http(s) only, escaped
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const VERSION = (document.documentElement.dataset.v || 'dev');
+// 오류 기록: what escaped the app on this device (a page error, a promise no one waited for), the last ERR_MAX of them, with
+// the time, the place (file:line) and the version. Kept in this browser only ('shelf:errs': gone with the rest at sign-out),
+// never sent anywhere; 설정 › 오류 기록 shows them and copies them as text. (Errors a part of the app catches on purpose —
+// no connection, a server not answering — never reach here.)
+const ERR_KEY = 'shelf:errs', ERR_MAX = 50;
+const errList = () => { try { const l = JSON.parse(localStorage.getItem(ERR_KEY) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
+function errNote(kind, err, file, line, col) {
+  try {
+    const msg = String((err && (err.stack ? String(err.message || err) : err.message)) || err || '').slice(0, 300) || '(내용 없음)';
+    let at = String(file || '');
+    if (!at && err && err.stack) at = (/(https?:\/\/[^\s)]+?):(\d+):(\d+)/.exec(String(err.stack)) || [])[0] || '';
+    if (at && !file && /:(\d+):(\d+)$/.test(at)) { const m = /^(.*):(\d+):(\d+)$/.exec(at); at = m[1]; line = +m[2]; col = +m[3]; }
+    if (at && !at.startsWith(location.origin)) return;   // (a browser extension's script: not this app's)
+    at = at ? at.replace(/^.*\//, '').replace(/\?.*$/, '') + (line ? ':' + line + (col ? ':' + col : '') : '') : '';
+    const l = errList(), last = l[l.length - 1];
+    if (last && last.m === msg && last.at === at && last.k === kind) { last.n = (last.n || 1) + 1; last.t = Date.now(); }
+    else l.push({ t: Date.now(), k: kind, m: msg, at, v: VERSION });
+    localStorage.setItem(ERR_KEY, JSON.stringify(l.slice(-ERR_MAX)));
+  } catch (e) { /* storage full or blocked: not kept */ }
+}
+window.addEventListener('error', (e) => {
+  if (!e || (e.message && /^ResizeObserver loop/.test(e.message))) return;   // (the browser's note on a skipped layout: harmless)
+  if (!e.error && !e.message) return;   // (a missing image or script: the load error of an element, not the app's)
+  errNote('오류', e.error || e.message, e.filename, e.lineno, e.colno);
+});
+window.addEventListener('unhandledrejection', (e) => errNote('처리되지 않은 약속', e && e.reason));
 // no answer, said as it is (the same words everywhere): this device has no internet — '인터넷에 연결되면 …' — or it has, and
 // the 책장 server did not answer — '책장 서버에 닿지 않습니다 · 잠시 뒤 다시 …' (the line at the top says the same)
 const noNet = () => navigator.onLine === false;
@@ -3442,7 +3468,7 @@ async function kciNewSec(sec, live) {
   const synced=kciHiddenReady().catch(()=>{});
   let topics = null;
   // LOCAL-KCI-BEGIN
-  topics = LOCAL_KCI ? import('./kci-view.js?v=52fd758990').then(m=>m.topicSettings()).catch(()=>null) : null;
+  topics = LOCAL_KCI ? import('./kci-view.js?v=703436b055').then(m=>m.topicSettings()).catch(()=>null) : null;
   // LOCAL-KCI-END
   const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local, kciExtraReady()]);
   const alive = () => live() && sec.isConnected;
@@ -8662,6 +8688,15 @@ async function installApp() {
   $('.inst-copy', box).onclick = async () => { try { await navigator.clipboard.writeText(new URL('./', location.href).href); toast('주소를 복사했습니다'); } catch (e) { toast(new URL('./', location.href).href, 6000); } };
 }
 
+// 설정 › 오류 기록: the newest first; 복사 gives them all as plain text (to paste in a note or a message)
+const errWhen = (t) => { const d = new Date(t + 9 * 3600e3); return `${d.getUTCFullYear()}. ${d.getUTCMonth() + 1}. ${d.getUTCDate()}. ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+const errLine = (x) => [errWhen(x.t), x.k + (x.n > 1 ? ` ×${x.n}` : ''), x.at, x.v].filter(Boolean).join(' · ');
+function errHtml() {
+  const l = errList().reverse();
+  if (!l.length) return '<p class="kv-note">최근 오류 없음</p>';
+  return `<ol class="err-list">${l.map((x) => `<li><small>${esc(errLine(x))}</small><span>${esc(x.m)}</span></li>`).join('')}</ol><button class="btn ghost err-copy" type="button">복사</button>`;
+}
+const errText = () => errList().reverse().map((x) => errLine(x) + '\n' + x.m).join('\n\n');
 async function settings() {
   const used = S.index.files.reduce((s, f) => s + (f.size || 0), 0);
   const local = await store.filesSize().catch(() => 0);
@@ -8683,6 +8718,7 @@ async function settings() {
     <section><h3>시작하기 <small>책장 첫 화면의 안내</small></h3><p class="sheet-p small">접어 둔 시작하기 목록을 책장 첫 화면에 다시 보입니다.</p><button class="btn ghost ln-start">시작하기 다시 보기</button></section><!-- LABNEXT-HOOK 6/7 -->
     <section><h3>백업</h3><p class="sheet-p small">표시와 폴더 정리는 날마다, 처음 바뀌기 전 상태가 서버에 60일 동안 남습니다. 표시를 잘못 지웠다면 그 논문의 ⋯ 메뉴에서 <b>예전 표시 되살리기</b>를 고르세요.</p><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
     <section class="dg"><h3>점검 결과 <small>바깥 자료에 닿는지 · 최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div><p class="kv-note">위 표는 연구실 서버의 직접 연결 기록입니다. 이 PC의 ScienceON 연결은 아래 버튼으로 별도 확인합니다. 아래에서 공공데이터포털을 포함한 실제 검색을 확인할 수 있습니다.</p><button class="btn ghost law-check" type="button">법령 목록 점검</button><p class="kv-note law-result" role="status"></p><button class="btn ghost kci-check" type="button">KCI 제목 검색 점검</button><p class="kv-note kci-result" role="status"></p><button class="btn ghost so-check" type="button">ScienceON 검색 점검</button><p class="kv-note so-result" role="status"></p></section>
+    <section class="errs"><h3>오류 기록 <small>이 기기에만 · 최근 ${ERR_MAX}건</small></h3>${errHtml()}</section>
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
     <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
   $('.share-key', box).onclick = () => shareKeySheet();
@@ -8727,6 +8763,7 @@ async function settings() {
     if (!(await confirmBox('받아 둔 파일 비우기', '이 기기에 받아 둔 사본만 지웁니다. 책장 서버의 파일과 표시는 그대로입니다.', '비우기'))) return;
     await store.clear('files'); S.cached = new Set(); render(); closeSheet(); toast('비웠습니다');
   };
+  const ec = $('.err-copy', box); if (ec) ec.onclick = () => copyText(errText());
   $('.signout', box).onclick = signOutHere;
   try {
     const devs = await api.devices();

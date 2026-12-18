@@ -1,7 +1,7 @@
 // 1502 only. Observe the paper list, not the PDF viewer. The comparison
 // never sends article identifiers, selections or topic choices to a server.
-import {get,put} from './store.js?v=52fd758990';
-import {matcher,chooseTopics,mount} from './kci-insights.js?v=52fd758990';
+import {get,put} from './store.js?v=703436b055';
+import {matcher,chooseTopics,mount} from './kci-insights.js?v=703436b055';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const focusKey='kci:focus:1';

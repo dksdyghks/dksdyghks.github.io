@@ -1136,6 +1136,9 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .up-sum { margin: 0 0 6px; padding: 0 14px; font-size: 13px; color: var(--muted); }
 
 .kv-note { margin: -2px 0 8px; font-size: 12.5px; color: var(--muted); }
+.err-list { list-style: none; margin: 0 0 10px; padding: 0; max-height: 260px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--rule); }
+.err-list li { display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.err-list small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 
 /* ---------- my marks in 찾기 ---------- */
 .mark-snip { display: block; }
