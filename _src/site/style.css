@@ -66,10 +66,14 @@ button { font: inherit; color: inherit; }
     .nav-in > * { pointer-events: auto; }
     .nav-in::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 99px; background: var(--nav-bg, var(--glass)); -webkit-backdrop-filter: blur(20px) saturate(1.6) brightness(1.06); backdrop-filter: blur(20px) saturate(1.6) brightness(1.06); box-shadow: var(--glass-hi);
       clip-path: inset(0 0 round 99px); transition: clip-path .6s var(--ease); }
-    .nav-in::after { content: ""; position: absolute; z-index: -1; top: 10px; bottom: -6px; left: 14px; right: 14px; border-radius: 99px; background: rgba(19, 18, 16, .2); filter: blur(14px); pointer-events: none; transition: left .6s var(--ease), right .6s var(--ease), background .4s; }
+    /* (two shadows, the long bar's and the short pill's, cross-fade: only their opacity changes, so nothing moves) */
+    .nav-in::after, .nav::before { content: ""; position: absolute; z-index: -1; height: 52px; border-radius: 99px; background: rgba(19, 18, 16, .2); filter: blur(14px); pointer-events: none; transition: opacity .6s var(--ease); }
+    .nav-in::after { top: 10px; left: 14px; right: 14px; }
+    .nav::before { top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%; width: calc(min(840px, 1432px, 100vw - 2 * var(--pad)) - 28px); margin-left: calc((min(840px, 1432px, 100vw - 2 * var(--pad)) - 28px) / -2); background: rgba(19, 18, 16, .3); opacity: 0; }
     .nav.sm .nav-in { box-shadow: none; }
     .nav.sm .nav-in::before { clip-path: inset(3px var(--d) round 99px); }
-    .nav.sm .nav-in::after { left: calc(var(--d) + 14px); right: calc(var(--d) + 14px); background: rgba(19, 18, 16, .3); }
+    .nav.sm .nav-in::after { opacity: 0; }
+    .nav.sm::before { opacity: 1; }
     .wm, .nav-r { position: relative; transition: transform .6s var(--ease), color .3s; }
     .nav.sm .wm { transform: translateX(calc(var(--d) - 4px)); }
     .nav.sm .wm:active { transform: translateX(calc(var(--d) - 4px)) scale(.96); }
