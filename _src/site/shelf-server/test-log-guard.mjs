@@ -80,3 +80,40 @@ test('pictures no post or trashed post holds, put up more than a month ago, are 
     assert.ok(await t.bucket.head('log/img/' + orphan));
   } finally { t.done(); }
 });
+
+test('예약: a public post dated ahead is the owner\'s alone until its day; then everyone\'s', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), kst = (d) => new Date(Date.now() + 9 * 3600e3 + d * 86400e3).toISOString().slice(0, 10);
+    await t.call('/log/p/later00001', { method: 'PUT', headers: auth, body: post({ date: kst(3), title: '예약 글' }) });
+    await t.call('/log/p/today00001', { method: 'PUT', headers: auth, body: post({ date: kst(0), title: '오늘 글' }) });
+    const reader = await (await t.call('/log')).json();
+    assert.deepEqual(reader.posts.map((x) => x.id), ['today00001']);
+    assert.equal(reader.shareCards, true);
+    assert.equal((await t.call('/log/p/later00001')).status, 404);
+    const own = await (await t.call('/log', { headers: auth })).json();
+    assert.deepEqual(own.posts.map((x) => [x.id, !!x.ahead]), [['later00001', true], ['today00001', false]]);
+    assert.equal((await t.call('/log/p/later00001', { headers: auth })).status, 200);
+    const sh = await t.call('/log/share/later00001', { redirect: 'manual' });
+    assert.equal(sh.status, 302); assert.equal(sh.headers.get('location'), 'https://0128.kr/log/');
+  } finally { t.done(); }
+});
+
+test('공유 카드: a public post\'s share page carries its title, words and picture, escaped, and sends a person on to it', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), cover = 'f'.repeat(24) + '.jpg';
+    await t.call('/log/p/share00001', { method: 'PUT', headers: auth, body: post({ title: '<제목> & "따옴표"', body: '첫 문단입니다.\n![](img:' + cover + ')', cover }) });
+    const r = await t.call('/log/share/share00001');
+    assert.equal(r.status, 200); assert.match(r.headers.get('content-type'), /text\/html/);
+    const h = await r.text();
+    assert.match(h, /og:title" content="&lt;제목&gt; &amp; &quot;따옴표&quot;"/);
+    assert.match(h, /og:description" content="첫 문단입니다\."/);
+    assert.match(h, new RegExp('og:image" content="https://bookshelf\\.yhahn0128\\.workers\\.dev/api/log/img/' + cover));
+    assert.match(h, /og:url" content="https:\/\/0128\.kr\/log\/\?p=share00001"/);
+    assert.doesNotMatch(h, /<제목>/);
+    await t.call('/log/p/priv000001', { method: 'PUT', headers: auth, body: post({ private: true }) });
+    assert.equal((await t.call('/log/share/priv000001', { redirect: 'manual' })).status, 302);
+    assert.equal((await t.call('/log/share/nothere001', { redirect: 'manual' })).status, 302);
+  } finally { t.done(); }
+});

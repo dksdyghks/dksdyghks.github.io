@@ -341,8 +341,8 @@ for (const path of ['site/log','../log'])test(path+' index rows and the lead til
  const src=read(path+'/log.js');
  // N3: each post is a numbered row (row) and the newest is a large tile (leadTile); both live between catKey and monthSheet
  const block=src.slice(src.indexOf('function catKey('),src.indexOf('function monthSheet('));
- const make=Function('esc','showDate','foundText','phrases','excerptLine','ICON','cardImg','ARROW',block+';return {row,leadTile}');
- const {row,leadTile}=make(String,String,String,String,(x,terms)=>'<span class="ex">'+(terms?terms.join():'본문')+'</span>',{lock:'lock'},()=>'<img>','>');
+ const make=Function('esc','showDate','foundText','phrases','excerptLine','ICON','cardImg','ARROW','owner',block+';return {row,leadTile}');
+ const {row,leadTile}=make(String,String,String,String,(x,terms)=>'<span class="ex">'+(terms?terms.join():'본문')+'</span>',{lock:'lock'},()=>'<img>','>',false);
  const post={id:'example',cat:'강의',date:'2026-03-01',title:'제목',excerpt:'본문'};
  const line=row({...post,private:true},1,null,2,false);
  for(const text of [post.title,post.date,post.cat,'비공개','?p=example','>02<'])assert.ok(line.includes(text),text);

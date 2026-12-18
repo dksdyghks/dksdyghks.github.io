@@ -819,7 +819,10 @@ function catKey(c) {
   return ['day', 'sea', 'plum'][h % 3];
 }
 const num = (n) => String(n || 0).padStart(2, '0');
-const lockMark = (x) => (x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : '');
+// (12.18) 예약: a public post dated ahead is the owner's alone until its day (the server keeps it so); the owner sees it marked
+const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);   // (the day in Korea, as the server counts it)
+const ahead = (x) => owner && !x.private && typeof x.date === 'string' && x.date > kstToday();
+const lockMark = (x) => (x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ahead(x) ? '<span class="ahd">예약</span>' : '');
 // the index (표지 and 목록): a row for each post — its number, the category and date, the title (and, in 표지 or while
 // finding, its first words), a small picture when it has one
 function row(x, i, terms, no, dense) {
@@ -2716,7 +2719,7 @@ function editor(post, researchKey = '', incoming = null) {
       // (the post and its place in the list as the server keeps them: shown at once, without asking again; the list behind it)
       if (d && d.post && d.entry) { keepPost(d.post); placeEntry(plainPost(d.entry)); keepListO(); loadList().then((ch) => { if (ch && shownId === id) refreshReadOn(); }).catch(() => {}); }
       else { dropPost(id); await loadList(); }
-      s.close(); toast(isNew ? '올렸어요' : '저장했어요'); go('?p=' + id, !isNew);
+      s.close(); toast(!data.private && data.date > kstToday() ? '예약했어요. 그날 공개돼요' : isNew ? '올렸어요' : '저장했어요'); go('?p=' + id, !isNew);
     } catch (e) {
       saving = false; $('f-save').disabled = false; if (!done) keep(); fail(e, $('f-err'));
       // (the session lapsed: its key let go — kept, every 저장 after failed the same — the password asked again over what is

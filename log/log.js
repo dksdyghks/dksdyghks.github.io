@@ -730,7 +730,9 @@ let h = 0;for(const ch of c)h =(h * 31 + ch.codePointAt(0))>>> 0;
 return['day','sea','plum'][h % 3];
 }
 const num =(n)=> String(n || 0).padStart(2,'0');
-const lockMark =(x)=>(x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : '');
+const kstToday =()=> new Date(Date.now()+ 9 * 3600e3).toISOString().slice(0,10);
+const ahead =(x)=> owner && !x.private && typeof x.date === 'string' && x.date > kstToday();
+const lockMark =(x)=>(x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ahead(x)? '<span class="ahd">예약</span>' : '');
 function row(x,i,terms,no,dense){
 const ex = dense && !terms?.length ? '' : excerptLine(x,terms,!dense);
 return `<li class="card r c-${catKey(x.cat)}${x.cover ? ' ph' : ''}" style="--i:${Math.min(i,12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` +
@@ -2461,7 +2463,7 @@ return;
 done = true;clearTimeout(saveT);draftDrop(did);
 if(d && d.post && d.entry){keepPost(d.post);placeEntry(plainPost(d.entry));keepListO();loadList().then((ch)=>{if(ch && shownId === id)refreshReadOn();}).catch(()=>{});}
 else{dropPost(id);await loadList();}
-s.close();toast(isNew ? '올렸어요' : '저장했어요');go('?p=' + id,!isNew);
+s.close();toast(!data.private && data.date > kstToday()? '예약했어요. 그날 공개돼요' : isNew ? '올렸어요' : '저장했어요');go('?p=' + id,!isNew);
 }catch(e){
 saving = false;$('f-save').disabled = false;if(!done)keep();fail(e,$('f-err'));
 if(e && e.status === 401 && !done && await relogin()){$('f-err').textContent = '';return save();}

@@ -125,7 +125,7 @@ for (const path of ['site/log','../log']) {
     const code=js.slice(js.lastIndexOf("$('f-save').addEventListener",js.indexOf('async function save()'))).split(/if\s*\(incoming\)/)[0];
     const env={window,$,call,state,fail(){state.errors++},go(){},toast(){},keepPost(){},placeEntry(){},plainPost(p){return p},keepListO(){},loadList:async()=>false};
     const f=run(env,drafts+`
-      let did='',settled=true,done=false,saveT=0,saving=false,rev='',force=false;
+      let did='',settled=true,done=false,saveT=0,saving=false,rev='',force=false;const kstToday=()=>'2026-12-18';
       const id='abcdefghij',researchKey='',isNew=true,ups=new Set(),ed={querySelector:()=>null},base={};
       const s={close(){state.closed++}},text=()=>state.body,curCover=()=>'';
       const snap=()=>({date:$('f-date').value,title:$('f-title').value,cat:$('f-cat').value,body:text(),private:$('f-priv').checked,cover:'',saved:Date.now()});

@@ -3657,6 +3657,9 @@ function logTokenOf(req) {
 const logLater = (ctx, w) => { w = Promise.resolve(w).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(w); return w; };
 const logSort = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.made || 0) - (a.made || 0));
 // what a reader is sent of an entry: no times (the owner's date only)
+// (12.18) 예약: a post whose date (the owner's) is still ahead, in Korea, is the owner's alone until that day comes
+const logAhead = (x, now = Date.now()) => typeof x.date === 'string' && x.date > kstDay(now);
+const logHidden = (x, now) => !!x.private || logAhead(x, now);
 const logPublic = (x) => ({ id: x.id, date: x.date, title: x.title, cat: x.cat, cover: x.cover || '', excerpt: x.excerpt || '', ...(x.private ? { private: true } : {}) });
 // 글자 크기·색 (12.11): a run of words in a size, a colour or a highlight is kept in the body as "{{lg red hl-yellow|말}}"
 // (backslash before a backslash or a brace inside; "{{plain|" backslash "{}}" is a brace of plain words); the list's few words
@@ -4041,6 +4044,25 @@ async function logNotesRoute(req, env, p, m, devP) {
 // at log/thumb/<the picture's key> and asked for as /api/log/img/<key>/t. A picture that has none (one put up before this)
 // is sent whole there, kept by browsers an hour only (so a small one put up later is taken up soon)
 const LOG_THUMB_MAX = 1024 * 1024;
+// (12.18) 공유 카드: KakaoTalk and the like read a page's own tags and run none of its script, so a post's shared address is
+// this one: a small page with the post's title, its first words and its cover for them, that sends a person on to the post
+// itself at once. A private post, one not yet due, or one that is not there: only the Log's own address
+const logEsc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+async function logShare(env, id) {
+  const home = 'https://0128.kr/log/';
+  const o = LOG_ID.test(id) ? await env.BUCKET.get('log/posts/' + id + '.json') : null;
+  const post = o ? await o.json().catch(() => null) : null;
+  if (!post || logHidden(post)) return new Response(null, { status: 302, headers: { location: home, 'cache-control': 'no-store' } });
+  const link = home + '?p=' + id, desc = logExcerpt(post.body || '').slice(0, 120) || '안요환의 기록';
+  const img = LOG_IMG.test(post.cover || '') ? 'https://bookshelf.yhahn0128.workers.dev/api/log/img/' + post.cover : 'https://0128.kr/img/share-card-ko.jpg';
+  const t = logEsc(post.title), l = logEsc(link);
+  const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${t} · Log</title><meta name="viewport" content="width=device-width,initial-scale=1">`
+    + `<link rel="canonical" href="${l}"><meta property="og:type" content="article"><meta property="og:site_name" content="Log · 0128.kr">`
+    + `<meta property="og:title" content="${t}"><meta property="og:description" content="${logEsc(desc)}"><meta property="og:image" content="${logEsc(img)}">`
+    + `<meta property="og:url" content="${l}"><meta name="twitter:card" content="summary_large_image"><meta http-equiv="refresh" content="0; url=${l}">`
+    + `</head><body><script>location.replace(${JSON.stringify(link)})</script><p><a href="${l}">${t}</a></p></body></html>`;
+  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; img-src https:" } });
+}
 async function logRoute(req, env, ctx, p, m) {
   if (p[2] === 'session' && p.length === 3) {
     if (m === 'POST') return await logLogin(req, env, ctx);
@@ -4058,8 +4080,9 @@ async function logRoute(req, env, ctx, p, m) {
       // (the session, the index and — only where it may be the owner — the notes, read at once; a reader is told nothing of the notes)
       const [dev, idx, nb] = await Promise.all([tok ? logOwner(req, env) : null, logIndex(env), tok ? logNotes(env).catch(() => null) : null]);
       const owner = !!dev;
-      const posts = idx.filter((x) => owner || !x.private).sort(logSort).map(logPublic);
-      const out = { posts, owner, ...(owner ? { exp: dev.exp, notes: (nb || (await logNotes(env))).notes.filter((x) => !x.read).length } : {}) };
+      const now = Date.now();
+      const posts = idx.filter((x) => owner || !logHidden(x, now)).sort(logSort).map((x) => (owner && !x.private && logAhead(x, now) ? { ...logPublic(x), ahead: true } : logPublic(x)));
+      const out = { posts, owner, shareCards: true, ...(owner ? { exp: dev.exp, notes: (nb || (await logNotes(env))).notes.filter((x) => !x.read).length } : {}) };
       if (anon && !dev) logMemo = { t: Date.now(), out };
       return json(out);
     }
@@ -4069,10 +4092,11 @@ async function logRoute(req, env, ctx, p, m) {
       const [o, dev] = await Promise.all([env.BUCKET.get('log/posts/' + p[3] + '.json'), tok ? logOwner(req, env) : null]);
       if (!o) return err('not_found', 404);
       const post = await o.json();
-      if (post.private && !dev) return err('not_found', 404);
+      if (logHidden(post) && !dev) return err('not_found', 404);
       const { made, edited, ...rest } = post;
       return json({ post: { ...rest, rev: o.etag } });   // (rev: which save of it this is — no time in it; the editor sends it back)
     }
+    if (p[2] === 'share' && p.length === 4) return await logShare(env, p[3]);
     if (p[2] === 'img' && (p.length === 4 || (p.length === 5 && p[4] === 't'))) {
       if (!LOG_IMG.test(p[3])) return err('bad_id', 400);
       // a picture's key is the first 24 hex of the SHA-256 of its bytes: one key, one picture, never changed (kept a year as it is)
