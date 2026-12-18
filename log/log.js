@@ -1767,6 +1767,7 @@ finally{channel.close();}
 function editor(post,researchKey = '',incoming = null){
 const isNew = !post,cats =[...new Set([...posts.map((x)=> x.cat).filter(Boolean),'강의','서평','에세이','연구노트','일상'])];
 let did = post ? post.id : researchKey;
+let rev =(post && post.rev)|| '',force = false;
 const base ={date: post ? post.date : today(),title: post ? post.title : '',cat: post ? post.cat || '' : cat,body: post ? post.body || '' : '',private: !!(post && post.private)};
 base.cover = coverOf(base.body,post ? post.cover : '');
 const same =(d)=>['date','title','cat','body'].every((k)=>(d[k]|| '')===(base[k]|| ''))&& !!d.private === base.private &&(d.cover || '')=== base.cover;
@@ -2441,8 +2442,9 @@ const data ={date,title,cat: $('f-cat').value.trim(),body: bodyText,private: $('
 saving = true;$('f-save').disabled = true;$('f-err').textContent = '';
 keep();
 try{
-const d = await call('/log/p/' + id,{method: 'PUT',body: data,timeout:25000});
-saving = false;
+const d = await call('/log/p/' + id,{method: 'PUT',body:{...data,...(rev ?{base: rev}:{}),...(force ?{force: true}:{})},timeout:25000});
+saving = false;force = false;
+if(d?.post?.rev)rev = d.post.rev;
 if(done)return;
 const changed = draftChanged(data,snap())|| ups.size || ed.querySelector('.ed-fig.up, .ed-fig.failed');
 if(changed){
@@ -2463,6 +2465,11 @@ s.close();toast(isNew ? '올렸어요' : '저장했어요');go('?p=' + id,!isNew
 }catch(e){
 saving = false;$('f-save').disabled = false;if(!done)keep();fail(e,$('f-err'));
 if(e && e.status === 401 && !done && await relogin()){$('f-err').textContent = '';return save();}
+if(e && e.status === 409 && e.data && e.data.error === 'conflict' && !done){
+const ask = e.data.gone ? '다른 기기에서 이 글을 지웠어요. 지금 쓴 내용으로 다시 저장할까요?' : '다른 기기에서 이 글을 먼저 고쳤어요. 지금 쓴 내용으로 덮어쓸까요?';
+if(confirm(ask)){force = true;$('f-err').textContent = '';return save();}
+$('f-err').textContent = '저장하지 않았어요. 쓴 내용은 초안으로 남아 있어요.';
+}
 }
 });
 if(incoming){$('f-resume').click();keep();}

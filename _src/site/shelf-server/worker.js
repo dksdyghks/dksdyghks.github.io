@@ -99,6 +99,7 @@ export default {
   async scheduled(event, env, ctx) {
     await cronRun(env, ctx, Number(event && event.scheduledTime) || Date.now());
     await logPurge(env).catch(() => {});   // (the Log's trash: posts deleted more than three days ago)
+    if (new Date(Number(event && event.scheduledTime) || Date.now()).getUTCHours() === 18) await logImgSweep(env).catch(() => {});   // (once a day, 3 a.m. in Korea)
   },
 };
 
@@ -3704,6 +3705,37 @@ async function logPurge(env, now = Date.now(), items) {   // the trash: posts pa
   const old = (items || await logTrashList(env)).filter((x) => logTrashOld(x, now)).map((x) => x.key);
   if (old.length) await deleteMany(env, old);
 }
+// (12.18) pictures no post holds any more — its post cleared from the trash, or the picture taken out of a post — cleared away
+// once a day. Only those put up more than LOG_IMG_GRACE ago (a draft being written may hold a picture no post holds yet; the
+// same picture put up again is written again, so its time is new), and only when every post and every post in the trash was
+// read: one that could not be read stops it, nothing cleared
+const LOG_IMG_GRACE = 30 * 86400e3;
+const LOG_IMG_REF = /\(img:([0-9a-f]{24}\.(?:jpg|webp|png|gif))\)/g;
+function logImgRefs(post, into) {
+  if (post && typeof post.cover === 'string' && post.cover) into.add(post.cover);
+  for (const m of String((post && post.body) || '').matchAll(LOG_IMG_REF)) into.add(m[1]);
+}
+async function logListAll(env, prefix) {
+  const out = []; let cursor;
+  do { const l = await env.BUCKET.list({ prefix, cursor, limit: 1000 }); out.push(...l.objects); cursor = l.truncated ? l.cursor : null; } while (cursor);
+  return out;
+}
+async function logImgSweep(env, now = Date.now()) {
+  const old = (await logListAll(env, 'log/img/')).filter((o) => o.uploaded && now - new Date(o.uploaded).getTime() > LOG_IMG_GRACE);
+  if (!old.length) return 0;
+  const docs = [...await logListAll(env, 'log/posts/'), ...await logListAll(env, 'log/trash/')], held = new Set();
+  for (let i = 0; i < docs.length; i += 20) {
+    await Promise.all(docs.slice(i, i + 20).map(async (d) => {
+      const g = await env.BUCKET.get(d.key); if (!g) return;   // (gone meanwhile: it holds nothing)
+      const v = await g.json().catch(() => null);
+      if (!v) throw new Error('log post unreadable: ' + d.key);
+      logImgRefs(v, held);
+    }));
+  }
+  const gone = old.map((o) => o.key.slice('log/img/'.length)).filter((k) => LOG_IMG.test(k) && !held.has(k));
+  if (gone.length) await deleteMany(env, gone.flatMap((k) => ['log/img/' + k, 'log/thumb/' + k]));
+  return gone.length;
+}
 async function logOwner(req, env) {   // the session, or null for a reader (or a lapsed or ended session)
   const t = logTokenOf(req);
   if (!t) return null;
@@ -4039,7 +4071,7 @@ async function logRoute(req, env, ctx, p, m) {
       const post = await o.json();
       if (post.private && !dev) return err('not_found', 404);
       const { made, edited, ...rest } = post;
-      return json({ post: rest });
+      return json({ post: { ...rest, rev: o.etag } });   // (rev: which save of it this is — no time in it; the editor sends it back)
     }
     if (p[2] === 'img' && (p.length === 4 || (p.length === 5 && p[4] === 't'))) {
       if (!LOG_IMG.test(p[3])) return err('bad_id', 400);
@@ -4127,7 +4159,7 @@ async function logRoute(req, env, ctx, p, m) {
     if (m === 'PUT') {
       // (the post as it was and the index, read beside the session and the body: then the post and the index written at once)
       const bodyP = readJSON(req, 512 * 1024).then((v) => ({ v }), (e) => ({ e }));
-      const oldP = pre(env.BUCKET.get(key).then((o) => (o ? o.json() : null))), idxP = pre(logIndexObj(env));
+      const oldP = pre(env.BUCKET.get(key).then(async (o) => (o ? { o, v: await o.json() } : null))), idxP = pre(logIndexObj(env));
       if (!(await devP)) return err('auth', 401);
       const bb = await bodyP; if (bb.e) throw bb.e;
       const b = bb.v || {};
@@ -4135,16 +4167,21 @@ async function logRoute(req, env, ctx, p, m) {
       if (!title) return err('no_title', 400);
       if (!logDate(b.date)) return err('bad_date', 400);
       const cover = typeof b.cover === 'string' && LOG_IMG.test(b.cover) ? b.cover : '';
-      const prev = await oldP, now = Date.now();
+      const old = await oldP, prev = old && old.v, now = Date.now();
+      // (12.18) the post changed (or went) on another device since this editor opened it (base: the rev it was opened at): not
+      // written over unless the owner says so (force). The write itself is made only over what was read, so two at once cannot
+      // both pass
+      const base = typeof b.base === 'string' ? b.base.slice(0, 80) : '';
+      const guard = base && b.force !== true;
+      if (guard && (!old || old.o.etag !== base)) return err('conflict', 409, { gone: !old });
       const post = { id, date: b.date, title, cat, body, cover, private: b.private === true, made: (prev && prev.made) || now, edited: now };
       const entry = logEntry(post);
-      await Promise.all([
-        env.BUCKET.put(key, JSON.stringify(post), { httpMetadata: { contentType: 'application/json' } }),
-        logIndexChange(env, (idx) => [...idx.filter((x) => x.id !== id), entry].sort(logSort), idxP.then((v) => v || logIndexObj(env))),
-      ]);
+      const put = await env.BUCKET.put(key, JSON.stringify(post), { httpMetadata: { contentType: 'application/json' }, ...(guard ? { onlyIf: { etagMatches: base } } : {}) });
+      if (put === null) return err('conflict', 409, { gone: false });
+      await logIndexChange(env, (idx) => [...idx.filter((x) => x.id !== id), entry].sort(logSort), idxP.then((v) => v || logIndexObj(env)));
       await logUncache();
       const { made, edited, ...rest } = post;
-      return json({ ok: true, id, post: rest, entry: logPublic(entry) });   // (what the page shows at once, without asking again)
+      return json({ ok: true, id, post: { ...rest, rev: put.etag }, entry: logPublic(entry) });   // (what the page shows at once, without asking again)
     }
     if (m === 'DELETE') {
       const oP = pre(env.BUCKET.get(key)), idxP = pre(logIndexObj(env));
