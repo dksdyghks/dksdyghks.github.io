@@ -1,0 +1,436 @@
+// The reader's page number, jumps and side panel (part of the Reader, reader.js): the page shown and the way back, the tools'
+// actions, the 목차·표시 panel and where the reading is in it, the reading notes kept beside a paper, and a place flashed
+// when a jump lands on it.
+import { clamp, el, esc, readOrder, uid } from './reader.js';
+import * as memoStore from './store.js';
+
+export class ReaderPanel {
+  /* ---------------- page indicator and jumps ---------------- */
+  // (a page before the one printed 1 — a notice or a cover put before the paper — has no number of its own: 표지)
+  label(n) { const o = this.labelOff(), v = n + 1 + (o == null ? 0 : o); return v >= 1 ? String(v) : '표지'; }
+  unit() { return '쪽'; }   // printed or not, a page is 쪽, as in the shelf
+  pageName(n) { const l = this.label(n); return l === '표지' ? l : l + this.unit(); }   // a page by itself, as a mark or a hit names it (표지, not 표지쪽)
+  updateInd() {
+    if (!this.pages.length) return;
+    const c = this.current().page;
+    // Reflow can move the reading line across a page boundary without a page turn.
+    const {clientWidth, clientHeight} = this.scroller;
+    const resized = this.indW !== clientWidth || this.indH !== clientHeight || this.indScale !== this.scale;
+    this.indW = clientWidth; this.indH = clientHeight; this.indScale = this.scale;
+    if (c !== this.lastPage) {
+      if (!resized && this.ret && this.lastPage != null && performance.now() - (this.jumpT || 0) > 1200 && ++this.retWalk >= 3) this.dropRet();
+      this.lastPage = c;
+    }
+    if (this.o.comparison) { this.o.onPage(c); this.refMarkPaint(); return; }
+    const b = this.$('.rd-pg');
+    const txt = `${this.label(c)} / ${this.label(this.N - 1)}${this.unit()}`;
+    if (b.textContent !== txt) b.textContent = txt;
+    // the same number in the tools' pill on phones (one floating thing there, not two): the page drawn in a box as wide as
+    // the paper's longest, so the pill keeps its width from page to page
+    const tp = this.$('.rd-tpg'), last = this.label(this.N - 1);
+    const w = Math.max(last.length, this.label(0) === '표지' ? 4 : 0);
+    const html = `<b style="min-width:${w}ch">${esc(this.label(c))}</b> / ${esc(last)}${this.unit()}`;
+    if (tp && this.tpgHtml !== html) { this.tpgHtml = html; tp.innerHTML = html; }
+  }
+  jump() {   // a small sheet: type a page, or slide
+    const off = this.labelOff() || 0;
+    const unit = this.unit(), cur = this.current().page;
+    const box = el('div', 'rd-jump');
+    box.innerHTML = `<div class="jump-card"><p>${esc(this.label(0))}–${esc(this.label(this.N - 1))}${unit} 중</p>
+      <div class="jump-row"><input type="number" inputmode="numeric" value="${cur + 1 + off}" min="${1 + off}" max="${this.N + off}"><span>${unit}</span><button class="go">이동</button></div>
+      <p class="jump-err" role="alert" hidden></p>
+      <input type="range" min="0" max="${this.N - 1}" value="${cur}">${(this.outline || []).length ? '<div class="jump-at"></div>' : ''}
+      <label class="opt jump-fit"><input type="checkbox"${this.fitOn() ? ' checked' : ''}><span>여백 맞춤 <small>${this.fitText && !this.col ? '(이 문서는 쪽 전체로 보는 중)' : '(위아래·양옆 여백을 잘라 본문을 크게)'}</small></span></label></div>`;
+    this.root.appendChild(box);
+    const num = box.querySelector('input[type=number]'), rng = box.querySelector('input[type=range]');
+    box.querySelector('.jump-fit input').onchange = (e) => this.setFitText(e.target.checked, e.target);
+    // where the slider is, by the 목차: 'III. 공법상의 위험책임 · 346쪽' (the entry the reading line will be in once there;
+    // on opening, the one it is in now)
+    const at = box.querySelector('.jump-at');
+    let shown = '';
+    const sec = (idx, f) => {
+      if (!at) return;
+      const p = this.pages[idx], i = this.tocAt(idx, f != null ? f : p ? clamp(this.scroller.clientHeight * 0.3 / p.ch, 0, 1) : 0);
+      const html = (i >= 0 ? `<span>${esc(this.outline[i].title)}</span><em>&nbsp;· ` : '<em>') + `${esc(this.pageName(idx))}</em>`;
+      if (shown !== html) { shown = html; at.innerHTML = html; }
+    };
+    if (at) sec(cur, this.readingAt().f);
+    const go = (idx) => { this.leave(); this.scrollToPage(clamp(idx, 0, this.N - 1), 0, false); };
+    const err = box.querySelector('.jump-err');
+    const lo = Math.max(1, 1 + off), hi = this.N + off;   // (the printed numbers there are)
+    const wrong = () => {   // (a number out of range is said, and nothing moves: no quiet landing on the first or last page)
+      err.textContent = off ? `인쇄 ${lo}~${hi}쪽 또는 PDF 1~${this.N}번째로 입력해 주세요` : `1~${this.N}쪽 사이로 입력해 주세요`;
+      err.hidden = false; num.focus(); num.select();
+    };
+    num.addEventListener('input', () => { err.hidden = true; });
+    const close = () => box.remove();
+    num.focus(); num.select();
+    rng.oninput = () => { num.value = Number(rng.value) + 1 + off; sec(Number(rng.value)); go(Number(rng.value)); };
+    box.querySelector('.go').onclick = () => {
+      const n = parseInt(num.value, 10);
+      if (!Number.isFinite(n)) { wrong(); return; }
+      let idx = n - 1 - off, byPdf = false;
+      if (off && (idx < 0 || idx > this.N - 1) && n >= 1 && n <= this.N) { idx = n - 1; byPdf = true; }   // typed the PDF's own page number (e.g. 6 for "201–220쪽")
+      if (idx < 0 || idx > this.N - 1) { wrong(); return; }
+      go(idx);
+      if (byPdf && this.o.toast) this.o.toast(`PDF ${n}번째 장, 인쇄 ${this.pageName(idx)}으로 이동했습니다`, 3600);   // (taken, and said)
+      close();
+    };
+    num.onkeydown = (e) => { if (e.key === 'Enter') box.querySelector('.go').click(); if (e.key === 'Escape') close(); };
+    box.onclick = (e) => { if (e.target === box) close(); };
+  }
+
+  /* ---------------- actions ---------------- */
+  action(a, b) {
+    // (찾기 and the 목차·표시 panel are never open together: the one opened puts the other away — 찾기's words and hits are kept
+    // and come back with it)
+    if (a === 'search') {
+      this.setPanel(false); const f = this.$('.rd-find'); f.hidden = false;
+      const i = f.querySelector('input'); i.focus(); i.select();
+      if (this.findPaused) { this.findPaused = false; if (i.value.trim()) this.find(i.value); }
+      return;
+    }
+    if (a === 'closefind') { this.$('.rd-find').hidden = true; this.resetFind(); return; }
+    // the count of hits ('5 / 12') opens the list of them again — on a phone going to a hit puts the list away; open, it
+    // shows the hit being looked at
+    if (a === 'findlist') {
+      const list = this.$('.rd-find-list');
+      if (!this.hits || !this.hits.length) return;
+      list.hidden = !list.hidden; this.findN();
+      if (!list.hidden) { const cur = list.querySelector(`[data-hit="${this.hitI}"]`); if (cur) cur.scrollIntoView({ block: 'nearest' }); }
+      return;
+    }
+    if (a === 'next' || a === 'prev') {
+      const n = this.hits?.length, next = a === 'next';
+      if (n) this.gotoHit(((this.hitI ?? (next ? -1 : 0)) + (next ? 1 : -1) + n) % n);
+      return;
+    }
+    // (.rd.panel-open, 8차 계약: the 목차·표시 panel is open — the shell hides the tools and the page number under it)
+    if (a === 'panel') { this.setPanel(this.$('.rd-panel').hidden); return; }
+    if (a === 'share') { this.o.onShare && this.o.onShare(b); return; }
+    if (a === 'jump') { this.jump(); return; }
+    if (a === 'zin') this.zoomBy(1.2);
+    if (a === 'zout') this.zoomBy(1 / 1.2);
+  }
+
+  // the 목차·표시 panel opened or closed: .rd.panel-open (and with-panel, as before) while it is open — under 1100 px the shell
+  // hides the floating tools and the page number then, and the scrim beside it closes it; 찾기 is put away while it is open
+  setPanel(open) {
+    const pn = this.$('.rd-panel');
+    if (!pn || this.dead) return;
+    if (open && !this.$('.rd-find').hidden) {
+      const f = this.$('.rd-find'); f.hidden = true;
+      clearTimeout(this.findT); clearTimeout(this.hitTimer);
+      // A hidden search must not decode the rest of a long PDF or jump
+      // under the user's newly opened contents panel.
+      if (this.findRequest) {
+        this.resetFind();
+        this.findPaused = true;
+      } else if (!this.findQ && f.querySelector('input')?.value.trim()) {
+        this.findPaused = true;   // typing debounce had not started
+      }
+    }
+    pn.hidden = !open;
+    this.root.classList.toggle('with-panel', open); this.root.classList.toggle('panel-open', open);
+    this.scrimFit();
+    if (open) this.showTab(this.tab || 'toc', true);
+  }
+  // the panel lies over the pages (the CSS's own rule: max-width 1099 px) — then a 목차 or 표시 chosen in it closes it, and
+  // the scrim beside it does; beside the pages (1100 px and wider) it stays
+  panelOver() { return !!this.endCompare || matchMedia('(max-width: 1099px)').matches; }
+  scrimFit() {
+    const sc = this.$('.rd-scrim');
+    if (sc) sc.hidden = !(this.root.classList.contains('panel-open') && this.panelOver());
+  }
+  async loadOutline() {
+    try {
+      const ol = await this.doc.getOutline();
+      if (ol && ol.length) {
+        const flat = [];
+        const walk = async (items, level) => {
+          for (const it of items) {
+            if (flat.length > 300) return;
+            let page = null;
+            try {
+              let dest = it.dest;
+              if (typeof dest === 'string') dest = await this.doc.getDestination(dest);
+              if (Array.isArray(dest) && dest[0]) page = await this.doc.getPageIndex(dest[0]);
+            } catch (e) { /* unresolved */ }
+            flat.push({ title: it.title, level, page });
+            if (it.items && it.items.length && level < 3) await walk(it.items, level + 1);
+          }
+        };
+        await walk(ol, 1);
+        // the PDF's own bookmarks, when they are a real contents list (three or more, on more than one page); a file with one
+        // or two (its title, its journal) shows the list made from its headings instead
+        const real = flat.filter((x) => x.page != null);
+        if (real.length >= 3 && new Set(real.map((x) => x.page)).size >= 2) this.outline = real;
+      }
+    } catch (e) { /* none */ }
+    if (!this.outline) this.outline = this.outlineData || [];
+    if (!this.$('.rd-panel').hidden && this.tab === 'toc') this.showTab('toc');
+  }
+  readingAt() {   // the reading line, as current() takes it (30 % down): its page, and how far down that page it is
+    const s = this.scroller, c = this.current().page, p = this.pages[c];
+    return { page: c, f: p ? clamp((s.scrollTop + s.clientHeight * 0.3 - p.top) / p.ch, 0, 1) : 0 };
+  }
+  // the 목차 entry a place is in: the last one at or before page n, a fraction f of the way down it (an entry with no place on
+  // its page counts from the top); -1 before the first
+  tocAt(n, f = 0) {
+    const ol = this.outline || [];
+    let at = -1, best = -1;
+    for (let i = 0; i < ol.length; i++) {
+      const x = ol[i];
+      if (x.page == null) continue;
+      const yf = x.yf != null ? x.yf : x.y && this.pages[x.page] ? x.y / this.pages[x.page].h : 0;
+      const pos = x.page + clamp(yf, 0, 0.999);
+      if (pos <= n + f && pos >= best) { at = i; best = pos; }
+    }
+    return at;
+  }
+  // (center: the panel was just opened, or the tab chosen — the 지금 여기 entry is brought to the middle of the list, once,
+  // without a glide; a list redrawn under an open panel stays where it was)
+  showTab(t, center) {
+    this.tab = t;
+    for (const b of this.root.querySelectorAll('.rd-panel .seg button')) b.classList.toggle('on', b.dataset.tab === t);
+    const box = this.$('.rd-panel-in');
+    if (t === 'memos') { this.renderMemos(); this.loadMemos(); return; }
+    if (t === 'toc') {
+      const ol = this.outline || [];
+      if (center) this.tocPin = null;
+      // 지금 여기: the entry the reading line (as current() takes it, 30 % down) is in
+      let here = -1;
+      if (ol.length && this.pages.length) { const r = this.readingAt(); here = this.tocAt(r.page, r.f); }
+      box.innerHTML = ol.length ? '<ol class="toc">' + ol.map((x, i) => `<li class="lv${Math.min(3, x.level || 1)}"><button data-toc="${i}"${i === here ? ' aria-current="true"' : ''}><span>${esc(x.title)}</span><em>${this.label(x.page)}</em></button></li>`).join('') + '</ol>'
+        : '<p class="empty">이 문서에는 목차가 없습니다.</p>';
+      const hb = center && here >= 0 && box.querySelector(`[data-toc="${here}"]`);
+      if (hb) {   // (the list's own scroll only: scrollIntoView would move the reader's frames around it too)
+        const r = hb.getBoundingClientRect(), k = box.getBoundingClientRect();
+        box.scrollTop += r.top - k.top - (box.clientHeight - r.height) / 2;
+      }
+    } else if (t === 'view') {
+      // 보기: how the pages are shown, kept on this device (여백 맞춤 is in the page sheet too)
+      const opt = (k, on, name, note, dis) => `<label class="opt vopt"><input type="checkbox" data-view="${k}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}><span><b>${name}</b><small>${note}</small></span></label>`;
+      box.innerHTML = `<div class="vset" role="group" aria-label="보기">
+        ${opt('fit', this.fitOn(), '여백 맞춤', this.fitText && !this.col ? '이 문서는 본문 폭을 찾지 못해 쪽 전체로 봅니다' : '위아래·양옆 여백을 잘라 본문을 크게')}
+        ${opt('paper', this.paper, '종이색', '흰 바탕 대신 눈부심이 덜한 미색 종이로')}
+        ${opt('contrast', this.contrast, '대비', '흐린 회색 글자와 가는 획을 더 진하게')}
+      </div>`;
+    } else {
+      const ms = this.listMarks().sort(readOrder);
+      this.$('.rd-panel .seg [data-tab="marks"]').textContent = ms.length ? `표시 ${ms.length}` : '표시';
+      box.innerHTML = ms.length ? '<ul class="mlist">' + ms.map((m) => `<li><button data-mark="${m.id}"><i class="${m.kind === 'ul' ? 'uw' : 'sw'}" style="--c:${m.color}"></i><span>${esc(m.text)}</span><em>${this.pageName(m.p)}</em></button></li>`).join('') + '</ul>'
+        : `<p class="empty">아직 표시가 없습니다.<br>형광펜이나 밑줄을 켜고 글자 위를 드래그하세요.${this.marks().length ? '<br><small>주황 형광펜(가볍게)은 표시로 세지 않습니다.</small>' : ''}</p>`;
+      if (ms.length) box.insertAdjacentHTML('beforeend', '<div class="mfoot"><button type="button" class="btn ghost" data-copyall>모두 복사</button><span class="sp"></span><button type="button" class="btn ghost danger" data-clear>표시 모두 지우기</button></div>');
+    }
+  }
+  // 지금 여기 kept true while the 목차 stays open (beside the pages): moved when the reading rests, the list not drawn again (nothing
+  // in it moves; its own scroll only when the entry has left its view). An entry chosen is marked at once and held there until
+  // the reader is moved away from where that jump came to rest (the end of a paper may stop it short of the entry).
+  markHere(pin, top) {
+    const panel = this.$('.rd-panel');
+    if (!panel || panel.hidden || this.tab !== 'toc' || !(this.outline || []).length) return;
+    if (pin != null) this.tocPin = { i: pin, top: top == null ? this.scroller.scrollTop : top };
+    else if (this.tocPin && Math.abs(this.scroller.scrollTop - this.tocPin.top) > 4) this.tocPin = null;
+    let here = this.tocPin ? this.tocPin.i : -1;
+    if (!this.tocPin && this.pages.length) { const r = this.readingAt(); here = this.tocAt(r.page, r.f); }
+    const box = this.$('.rd-panel-in'), old = box.querySelector('.toc [aria-current]'), nb = here >= 0 ? box.querySelector(`.toc [data-toc="${here}"]`) : null;
+    if (old === nb) return;
+    if (old) old.removeAttribute('aria-current');
+    if (!nb) return;
+    nb.setAttribute('aria-current', 'true');
+    const r = nb.getBoundingClientRect(), k = box.getBoundingClientRect();
+    if (r.top < k.top) box.scrollTop += r.top - k.top - 8; else if (r.bottom > k.bottom) box.scrollTop += r.bottom - k.bottom + 8;
+  }
+  viewChange(e) {
+    const b = e.target.closest && e.target.closest('[data-view]'); if (!b) return;
+    const k = b.dataset.view;
+    if (k === 'fit') this.setFitText(b.checked, b);
+    else if (k === 'paper') this.setPaper(b.checked);
+    else if (k === 'contrast') this.setContrast(b.checked);
+  }
+  // Personal research notes are separate from the synchronized PDF marks.
+  // Their room and file ID form an isolated, local-only IndexedDB key.
+  memoKey() {
+    const room = globalThis.SHELF_CONFIG?.room;
+    return !this.o.comparison && room && this.o.id != null ? memoStore.readingMemoKey(room,this.o.id) : null;
+  }
+  async loadMemos() {
+    if (this.memoReady) return true;
+    if (this.memoLoading) return this.memoLoading;
+    const key = this.memoKey();
+    if (!key) return false;
+    this.memoLoading = (async () => {
+      try {
+        this.memos = (await memoStore.get('kv', key)) || [];
+        this.memoReady = true;
+        this.memoError = false;
+      } catch (e) { this.memoError = true; }
+      finally {
+        this.memoLoading = null;
+        if (!this.dead) this.refreshMemos();
+      }
+      return !!this.memoReady;
+    })();
+    return this.memoLoading;
+  }
+  refreshMemos() {
+    const tab = this.$('.rd-panel [data-tab="memos"]');
+    if (tab) tab.textContent = this.memos?.length ? '메모 ' + this.memos.length : '메모';
+    if (this.tab === 'memos' && !this.$('.rd-panel').hidden) this.renderMemos();
+  }
+  memoAnchor(range) {
+    if (!range) { const at = this.current(); return {p:at.page,end:at.page,y:at.y,quote:''}; }
+    const ms = this.marksFromRange(range, 'hl', '', false);
+    if (!ms.length) return null;
+    const quote = this.rangeCopy(range).trim();
+    if (!quote) return null;
+    if (quote.length > 6000) { this.o.toast?.('한 번에 6,000자 이내의 문장을 선택해 주세요'); return null; }
+    return {p:ms[0].p,end:ms[ms.length-1].p,y:ms[0].rects[0][1],rect:ms[0].rects[0],quote};
+  }
+  memoText(m) {
+    const source = this.passage(m.quote || '',m.p,m.end).source;
+    return [...(m.topics?.length ? ['주제: '+m.topics.join(', ')] : []), '내 메모: '+m.body, ...(m.quote ? ['원문: '+m.quote] : []), '출처: '+source].join('\n');
+  }
+  renderMemos() {
+    const box = this.$('.rd-panel-in');
+    if (!this.memoKey()) { box.innerHTML = '<p class="empty">이 문서에서는 메모를 사용할 수 없습니다.</p>'; return; }
+    const ms = (this.memos || []).slice().sort((a,b)=>a.p-b.p || a.y-b.y || a.created-b.created);
+    box.innerHTML = `<div class="rm-head"><button type="button" class="btn primary" data-memo="new">+ 현재 위치 메모</button>
+      <p><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span></p></div>
+      ${!this.memoReady ? (this.memoError ? '<p class="empty">메모를 불러오지 못했습니다.</p><button class="btn ghost" data-memo="retry">다시 불러오기</button>' : '<p class="empty">메모를 불러오는 중…</p>') : ms.length ? `<div class="rm-list">${ms.map(m=>`<article class="rm-card" data-mid="${esc(m.id)}">
+        <button type="button" class="rm-loc" data-memo="go" aria-label="원문 위치로 이동">${esc(this.citationPage(m.p,m.end).where)} ↗</button>
+        ${m.conflict?'<span class="rm-tags">충돌 사본</span>':''}<div class="rm-body">${esc(m.body)}</div>
+        ${m.topics?.length ? '<div class="rm-tags">'+m.topics.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>' : ''}
+        ${m.quote ? `<blockquote class="rm-quote">${esc(m.quote)}</blockquote>` : ''}
+        <div class="rm-actions"><button data-memo="edit">수정</button><button data-memo="copy">복사</button><button data-memo="delete">삭제</button></div></article>`).join('')}</div>
+        <div class="rm-foot"><button class="btn ghost" data-memo="copyall">모두 복사</button><button class="btn ghost" data-memo="export">텍스트 저장</button></div>` : '<p class="empty">문장을 선택해 메모를 남기거나 현재 위치에 메모를 추가하세요.</p>'}`;
+  }
+  async memoPanelClick(b) {
+    const op = b.dataset.memo;
+    if (op === 'retry') { this.memoError=false; this.renderMemos(); await this.loadMemos(); return; }
+    if (op === 'new') { this.editMemo(this.memoAnchor()); return; }
+    const m = this.memos?.find(x=>x.id===b.closest('[data-mid]')?.dataset.mid);
+    if (op === 'copyall' || op === 'export') {
+      const text = (this.memos || []).slice().sort((a,b)=>a.p-b.p || a.y-b.y).map(x=>this.memoText(x)).join('\n\n────────\n\n');
+      if (!text) return;
+      if (op === 'copyall') { this.copy(text); return; }
+      const a = el('a'), url = URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+      a.href=url; a.download=((this.o.title || '논문').replace(/[\\/:*?"<>|]/g,'_').slice(0,100))+'-연구메모.txt';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),30000); return;
+    }
+    if (!m) return;
+    if (op === 'go') { this.leave(); if (this.panelOver()) this.setPanel(false); this.scrollToPage(m.p,m.y,false,m.rect); return; }
+    if (op === 'copy') { this.copy(this.memoText(m)); return; }
+    if (op === 'edit') { this.editMemo(m); return; }
+    if (op === 'delete' && confirm('이 메모를 삭제할까요?')) {
+      try {
+        this.memos = await memoStore.changeReadingMemo(this.memoKey(),m.id,null,m.rev);
+        this.o.onNotebookChange?.();
+        if (!this.dead) { this.refreshMemos(); this.o.toast?.('메모를 삭제했습니다'); }
+      } catch(e) { this.memoReady=false; await this.loadMemos(); this.o.toast?.('삭제하지 못했습니다. 메모를 다시 확인해 주세요',5000); }
+    }
+  }
+  async editMemo(anchor) {
+    if (!anchor || this.memoDialog || !this.memoKey()) return;
+    const old = anchor.id ? anchor : null;
+    this.clearSel(); this.hidePop();
+    const d = this.memoDialog = el('dialog','rm-dialog');
+    d.setAttribute('aria-label',old ? '연구 메모 수정' : '연구 메모 추가');
+    d.innerHTML = `<form><div class="rm-dhead"><strong>${old?'메모 수정':'연구 메모'}</strong><span>${esc(this.citationPage(anchor.p,anchor.end).where)}</span></div>
+      ${anchor.quote ? `<div class="rm-excerpt"><span>선택한 원문</span><blockquote>${esc(anchor.quote)}</blockquote></div>` : ''}
+      <label>연구 주제 (쉼표로 구분, 최대 5개)<input name="topics" maxlength="410" placeholder="예: 영장주의, 선거관리" autocomplete="off"></label>
+      <label>내 메모<textarea name="body" rows="6" maxlength="4000" placeholder="논점, 반론, 확인할 근거…" required></textarea></label>
+      <p class="rm-local"><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span> · 책장의 메모 메뉴에서 백업할 수 있습니다.</p>
+      <p class="rm-error" role="alert" hidden></p><div class="rm-dfoot"><button type="button" class="btn ghost" data-cancel>취소</button><button class="btn primary" type="submit">저장</button></div></form>`;
+    this.root.appendChild(d);
+    const form=d.querySelector('form'), body=form.elements.body, topics=form.elements.topics, error=d.querySelector('.rm-error'), save=form.querySelector('[type="submit"]');
+    let asCopy=false;
+    body.value=old?.body || '';
+    topics.value=(old?.topics || []).join(', ');
+    const discard = () => {
+      if (save.disabled) return;
+      if ((body.value !== (old?.body || '') || topics.value !== (old?.topics || []).join(', ')) && !confirm('저장하지 않은 메모를 버릴까요?')) return;
+      d.close();
+    };
+    d.querySelector('[data-cancel]').onclick=discard;
+    d.addEventListener('cancel',e=>{e.preventDefault();discard();});
+    d.addEventListener('close',()=>{d.remove(); if(this.memoDialog===d)this.memoDialog=null;},{once:true});
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(save.disabled || !body.value.trim()) return;
+      error.hidden=true; save.disabled=true;
+      const now=Date.now(), id=asCopy?uid():(old?.id || uid());
+      // Version 1 backups and notebook sync require a category. Retain legacy values on edit.
+      const item={...anchor,id,category:old?.category ?? memoStore.MEMO_CATEGORIES[0],body:body.value.trim(),topics:memoStore.memoTopics(topics.value),fileTitle:String(this.o.title||old?.fileTitle||'').slice(0,500),created:old?.created || now,updated:Math.max(now,old?.updated||0),rev:uid()};
+      try {
+        if(asCopy){item.originId=old.originId||old.id;item.conflict=true;item.created=now;}
+        this.memos=await memoStore.changeReadingMemo(this.memoKey(),id,item,asCopy?null:(old?.rev || null));
+        this.o.onNotebookChange?.();
+        this.memoReady=true;
+        if(!this.dead){d.close();this.refreshMemos();this.o.toast?.('메모를 저장했습니다 · 이 기기');}
+      } catch(e) {
+        if(e?.message==='memo-conflict'){this.memoReady=false;this.loadMemos();if(old){asCopy=true;save.textContent='사본으로 저장';}}
+        error.textContent=e?.message==='memo-conflict'?'원래 메모가 변경되었거나 삭제되었습니다. 작성 중인 내용은 사본으로 저장할 수 있습니다.':'저장하지 못했습니다. 입력 내용은 유지됩니다. 다시 시도해 주세요.';
+        error.hidden=false; save.disabled=false;
+      }
+    };
+    d.showModal();
+    body.focus();
+  }
+
+  panelClick(e) {
+    const mb = e.target.closest('[data-memo]'); if (mb) { this.memoPanelClick(mb); return; }
+    if (e.target.closest('[data-clear]')) { this.erase('all'); return; }
+    if (e.target.closest('[data-copyall]')) {
+      const ms = this.listMarks().sort(readOrder);
+      const header = [this.o.title, this.o.sourceLine?.()].filter(Boolean).join(' · ');
+      this.copy([header, '', ...ms.map((m) => `${this.citationPage(m.p).where}  ${m.text}`)].join('\n'));
+      return;
+    }
+    const t = e.target.closest('[data-toc]');
+    if (t) { const i = Number(t.dataset.toc), x = this.outline[i]; this.leave(); const top = this.scrollToPage(x.page, x.yf != null ? x.yf : x.y && this.pages[x.page] ? x.y / this.pages[x.page].h : 0); this.markHere(i, top); if (this.panelOver()) this.setPanel(false); return; }
+    const m = e.target.closest('[data-mark]');
+    if (m) {
+      const mk = this.allMarks.find((x) => x.id === m.dataset.mark);
+      if (mk) { this.leave(); this.scrollToPage(mk.p, mk.rects[0][1], true, mk.rects[0]); this.flash(mk.id); if (this.panelOver()) this.setPanel(false); }
+    }
+  }
+  clearFlash() {
+    clearTimeout(this.flashTimer);
+    this.flashTimer = null;
+    for (const x of this.flashBoxes || []) x.classList.remove('flash');
+    for (const [x, shadow] of this.flashCues || []) x.style.boxShadow = shadow;
+    this.flashBoxes = this.flashCues = null;
+  }
+  flash(id) {
+    this.clearFlash();
+    if (this.dead) return;
+    const ids = new Set(id instanceof Set ? Array.from(id, String) : [String(id)]);
+    const quiet = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const show = () => {
+      // Scope the cue to this PDF, even when the other pane contains the same mark IDs.
+      const pages = new Set();
+      for (const m of this.allMarks) if (!m.del && ids.has(String(m.id))) pages.add(m.p);
+      this.flashBoxes = []; this.flashCues = [];
+      for (const n of pages) {
+        const page = this.pages[n]?.el;
+        if (!page) continue;
+        for (const x of page.querySelectorAll('.mk[data-id]')) {
+          if (!ids.has(x.dataset.id)) continue;
+          if (quiet) {
+            // One still tick at the start of the passage. The highlight group already dims it.
+            this.flashCues.push([x, x.style.boxShadow]);
+            x.style.boxShadow = '-3px 0 0 #000';
+            ids.delete(x.dataset.id);
+          } else {
+            x.classList.add('flash'); this.flashBoxes.push(x);
+          }
+        }
+      }
+      this.flashTimer = setTimeout(() => this.clearFlash(), 1300);
+    };
+    if (quiet) show();
+    else this.flashTimer = setTimeout(show, 350);
+  }
+}

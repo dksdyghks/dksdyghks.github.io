@@ -43,6 +43,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.equal(imports['./reader.js'],'./reader.js?v='+reader);
     assert.equal(imports['./store.js'],'./store.js?v='+digest(read('store.js')));
     assert.ok(html.includes('app.css?v='+digest(read('app.css'))));
-    assert.match(read('reader.js').toString(),/changeReadingMemo/);
+    assert.equal(imports['./reader-panel.js'],'./reader-panel.js?v='+digest(read('reader-panel.js')));   // (the reader's notes panel)
+    assert.match(read('reader-panel.js').toString(),/changeReadingMemo/);
   });
 }
