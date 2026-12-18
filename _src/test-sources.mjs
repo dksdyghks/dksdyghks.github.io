@@ -336,18 +336,24 @@ for(const room of ['0608','1502']){
    m.duplicates=new Set([x.t]);assert.ok(!matchingFile(m,x));
  });
 }
-for (const path of ['site/log','../log'])test(path+' title-led entries preserve metadata, real covers and search excerpts',()=>{
+for (const path of ['site/log','../log'])test(path+' index rows and the lead tile preserve metadata, real covers and search excerpts',()=>{
  const src=read(path+'/log.js');
- const block=src.slice(src.indexOf('function caption('),src.indexOf('const SK ='));
- // Each entry is one volume (albumEntry): the old title-led `card` was replaced by it.
- const entry=Function('esc','showDate','foundText','phrases','excerptLine','ICON','cardImg',block+';return albumEntry')(String,String,String,String,(x,terms)=>'<span class="ex">'+(terms?terms.join():'본문')+'</span>',{lock:'lock'},()=>'<img>');
- const post={id:'example',cat:'강의',date:'2026-03-01',title:'제목'},number={index:1,no:2,ordinal:0};
- const line=entry({...post,private:true},1,number);
- for(const text of [post.title,post.date,post.cat,'비공개','?p=example','№ 02'])assert.ok(line.includes(text),text);
- assert.match(line,/본문/);assert.match(entry(post,1,number,['검색어']),/검색어/);
- // A real cover replaces the drawn plate; with none, the drawing stands in (never a broken image).
- const drawn=entry(post,1,number),covered=entry({...post,cover:'img'},1,number);
- assert.match(covered,/class="ed-art image"><img>/);assert.doesNotMatch(covered,/<svg/);
- assert.match(drawn,/class="ed-art"><svg/);assert.doesNotMatch(drawn,/<img>/);
- assert.doesNotMatch(entry({...post,private:false},1,number),/비공개/);
+ // N3: each post is a numbered row (row) and the newest is a large tile (leadTile); both live between catKey and monthSheet
+ const block=src.slice(src.indexOf('function catKey('),src.indexOf('function monthSheet('));
+ const make=Function('esc','showDate','foundText','phrases','excerptLine','ICON','cardImg','ARROW',block+';return {row,leadTile}');
+ const {row,leadTile}=make(String,String,String,String,(x,terms)=>'<span class="ex">'+(terms?terms.join():'본문')+'</span>',{lock:'lock'},()=>'<img>','>');
+ const post={id:'example',cat:'강의',date:'2026-03-01',title:'제목',excerpt:'본문'};
+ const line=row({...post,private:true},1,null,2,false);
+ for(const text of [post.title,post.date,post.cat,'비공개','?p=example','>02<'])assert.ok(line.includes(text),text);
+ assert.match(line,/본문/);assert.match(row(post,1,['검색어'],2,false),/검색어/);
+ // dense rows (목록) show no excerpt unless something is being found
+ assert.doesNotMatch(row(post,1,null,2,true),/class="ex"/);assert.match(row(post,1,['검색어'],2,true),/검색어/);
+ // a real cover adds the picture; with none, no broken image
+ assert.match(row({...post,cover:'c'},1,null,2,false),/class="pic"><img>/);assert.doesNotMatch(row(post,1,null,2,false),/<img>/);
+ assert.doesNotMatch(row({...post,private:false},1,null,2,false),/비공개/);
+ // the lead tile: picture when there is one, else its first short sentence as a quotation, else its number
+ assert.match(leadTile({...post,cover:'c'},null,3),/class="pic"><img>/);
+ const q=leadTile({...post,excerpt:'첫 문장은 이렇게 끝난다. 그 다음 내용'},null,3);assert.match(q,/class="lq">첫 문장은 이렇게 끝난다\.</);
+ assert.match(leadTile({...post,excerpt:''},null,3),/class="lz"[^>]*>03</);
+ assert.ok(leadTile({...post,private:true},null,3).includes('비공개'));
 });
