@@ -165,7 +165,7 @@ TALKS = [  # newest first: (y,m,d, ko role, en role, ko title, ko venue, en titl
      'Constitutional Issues in Space Legislation of Korea',
      'Korean Constitutional Law Association'),
     (2025, 4, 19, '발표', 'Speaker', '위헌법률심판의 적법요건 판단에 관한 일고찰', '한국헌법판례연구학회 제149회 월례발표회',
-     'Gatekeeping Constitutional Review: Admissibility in the Review of Statutes', 'Korean Society of Constitutional Case Law'),
+     'Rethinking Admissibility in Constitutional Review', 'Korean Society of Constitutional Case Law'),
     (2024, 8, 30, '발표', 'Speaker', '선거범죄로 인한 당선무효의 존립방안', '제6회 한국헌법학자대회',
      'Invalidating Elected Seats for Electoral Crimes',
      'Korean Constitutional Law Association'),
@@ -379,6 +379,7 @@ LINK_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" 
 
 MAIL = 'yhahn0128@sogang.ac.kr'
 LOG_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h11.5a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h11.5"/><path d="M9 8.5h6"/></svg>'
+UP_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5.5 11.5 6.5-6.5 6.5 6.5"/></svg>'
 MAIL_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>'
 ROCKET = ('<svg class="rocket" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor"'
           ' stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'  # the back-to-top button: a small launcher, in line
@@ -944,7 +945,8 @@ def view(lang):
     # then writes to it
     # and beside it the Log, a pill of the same glass
     w(f'<footer class="foot"><div class="foot-acts"><a class="mail-foot" data-mail="{MAIL}" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a>'
-      f'<a class="log-foot" href="/log/" aria-label="{"로그" if ko else "Log"}">{LOG_ICON}<span>Log</span></a></div>'
+      f'<a class="log-foot" href="/log/" aria-label="{"로그" if ko else "Log"}">{LOG_ICON}<span>Log</span></a>'
+      f'<button class="top-foot" type="button" aria-label="{"맨 위로" if ko else "Back to top"}" title="{"맨 위로" if ko else "Back to top"}">{UP_ICON}</button></div>'
       f'<div class="scene"><div class="ft-wm" aria-hidden="true">0128<i>.</i></div>{foot_scene(ko)}</div></footer>')
     w('</div>')
     return '\n'.join(out)

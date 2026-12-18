@@ -411,6 +411,10 @@
   window.addEventListener('load', settle);
   window.addEventListener('pageshow', function (e) { if (e.persisted) { layout(true); resync(); } });
 
+  // back to the top (the footer's round button), smoothly unless the reader asked for less motion
+  all('.top-foot').forEach(function (b) {
+    b.addEventListener('click', function () { try { window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); } catch (e) { window.scrollTo(0, 0); } });
+  });
   // ---------- small motions ----------
   // each sheet's under-sheet fans out as the sheet arrives
   if (calm() || !('IntersectionObserver' in window)) all('.card').forEach(function (c) { c.classList.add('in'); });
