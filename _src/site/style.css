@@ -242,7 +242,6 @@ button { font: inherit; color: inherit; }
 .by { margin-top: 7px; font-size: 14px; line-height: 1.55; color: var(--mute); font-variant-numeric: tabular-nums; }
 .by .jv { display: block; }
 .by .jr { font-weight: 600; color: var(--ink); }
-[lang=en] .by .vp { display: block; }
 .dot { margin: 0 .38em; color: var(--mute); }
 .dot.eol { visibility: hidden; margin-right: 0; }
 .by .ab { display: inline-flex; align-items: baseline; margin-top: 3px; white-space: nowrap; }
@@ -389,6 +388,8 @@ button { font: inherit; color: inherit; }
 /* a phone: the bar is laid out once, the links in it from the start; over the cover the wordmark stands over them and they
    are clear, past it the two cross-fade. Only opacity changes as the page moves: nothing in the bar is laid out again */
 @media (max-width: 720px) {
+  /* (12.18, the owner) on a phone the volume and pages on their own line; wider, the journal's details stay on one line */
+  [lang=en] .by .vp { display: block; }
   .nav-in { padding: 0 5px; }
   .wm { position: absolute; z-index: 2; left: 18px; top: 50%; margin-top: -20px; transition: opacity .3s, visibility 0s; }
   .links { flex: 1 1 auto; opacity: 0; pointer-events: none; transition: opacity .3s; -webkit-mask: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
