@@ -104,7 +104,7 @@ PAPERS = [
      'Warrant Requirement for Administrative Institutions',
      '입법학연구', '제19집 제2호', 'Journal of Legislation Studies', 'Vol. 19, No. 2', '159-184', None, None, None),
     ((2023, 12, 31), '제5기 헌법재판소 결정에 대한 성향분석', '- 집회·결사의 자유를 중심으로 -',
-     'Analysis on the Judicial Inclination of the Fifth Korean Constitutional Court Regarding Right to Freedom of Assembly and Association',
+     'Judicial Inclination of the Fifth Korean Constitutional Court Regarding Right to Freedom of Assembly and Association',
      MS[0], '제74집', MS[1], 'Vol. 74', '107-124', None, None, None),
     ((2024, 3, 31), '부동산 담보신탁에서 완전한 소유권의 이전 필요성', '- 대법원 2022. 5. 12. 선고 2017다278187 판결을 중심으로 -',
      'A Study Regarding the Necessity of Transferring Absolute Ownership in Collateral Trust',
@@ -863,7 +863,7 @@ def view(lang):
             label = '이 논문의 고유 주소' if ko else 'Permalink to this publication'
             when = f'<a href="#{fragment}" title="{label}" aria-label="{when} · {label}">{when}</a>'
         items.append(f'<li class="pub"{ref}><span class="when">{when}</span><span class="au au-m" aria-hidden="true">{part}</span><div>'   # (on a phone the owner's part beside the date)
-                     f'<h3 class="ttl{" jf" if "Judicial Inclination" in title else ""}{" tt" if "Insult" in title else ""}">{title}</h3>'   # (12.18, the owner) this one is always set justified; that one a hair tighter on a phone, so “in Korea’s Military” stays on line 1
+                     f'<h3 class="ttl{" tt" if "Insult" in title else ""}">{title}</h3>'   # (12.18, the owner) this one is always set justified; that one a hair tighter on a phone, so “in Korea’s Military” stays on line 1
                      f'<p class="by">{by}</p>'
                      '</div></li>')
     card('papers', f'<ol class="rows pubs">{"".join(items)}</ol>', len(items))

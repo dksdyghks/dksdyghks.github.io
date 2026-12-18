@@ -180,6 +180,8 @@ button { font: inherit; color: inherit; }
 .anchor { display: block; height: 0; scroll-margin-top: 78px; }
 .card { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--g); row-gap: 22px; --gap: clamp(18px, 2.2vw, 30px); margin-bottom: var(--gap); padding: clamp(24px, 3.4vw, 48px) clamp(18px, 3.4vw, 48px) clamp(30px, 3.8vw, 56px); color: var(--ink); }
 .stk .card { position: -webkit-sticky; position: sticky; top: 0; }
+/* (12.18, the owner) on a small computer screen, too, “in Korea’s Military” stays on the first line */
+@media (min-width: 721px) and (max-width: 1180px) { [lang=en] .pubs .ttl.tt { letter-spacing: -.025em; } }
 /* (12.18, the owner) a sheet under the next one dims a little (script.js sets how much) */
 .card > .shade { position: absolute; z-index: 9; inset: 0; border-radius: var(--r-l); background: #0E0D0B; opacity: 0; pointer-events: none; }
 .stk .card:not(:last-of-type) > .shade { bottom: calc(-1 * var(--gap) - 2 * var(--r-l)); }
@@ -275,9 +277,9 @@ button { font: inherit; color: inherit; }
 .edu, .car { position: relative; padding-bottom: 26px; }
 .edu > li, .car > li { position: relative; display: block; padding: 22px 0; border-top: 0; }
 .edu > li:first-child, .car > li:first-child { padding-top: 2px; }
-.edu > li:not(:last-child)::after, .car > li:not(:last-child)::after { content: ""; position: absolute; left: 58px; right: 0; bottom: 0; height: 1px; background: var(--line); }
+.edu > li:not(:last-child)::after, .car > li:not(:last-child)::after { content: ""; position: absolute; left: 58px; right: 46px; bottom: 0; height: 1px; background: var(--line); }
 .car > li > .when { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); }
-.tl-mark { position: absolute; z-index: 1; right: 0; top: 0; transform: translateY(-50%); padding-left: 10px; font: 500 12px/1.5 var(--fd); letter-spacing: .02em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--mute); background: var(--bg); }
+.tl-mark { position: absolute; z-index: 1; right: 0; top: 0; transform: translateY(-50%); padding-left: 10px; font: 500 12px/1.5 var(--fd); letter-spacing: .02em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--mute); }
 .tl-mark.tl-start { top: 10px; transform: none; background: none; }
 .tl-mark.tl-end { top: calc(100% + 8px); transform: none; background: none; }
 .inst { display: flex; gap: 16px; align-items: flex-start; }
@@ -298,7 +300,6 @@ button { font: inherit; color: inherit; }
 .inst-t .sub-line { display: block; margin-top: 2px; }
 .deg-top { font-weight: 650; color: var(--ink); }   /* (12.18, the owner) only the doctorate in bold */
 .edu-theses { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 14px 34px 0 58px; }
-@media (min-width: 1400px) { .edu-theses { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 /* a dissertation: a leaf of laid paper on the sheet, its upper edge caught by the light */
 .edu-thesis { display: flex; flex-direction: column; gap: 6px; padding: 15px 18px 17px; border-radius: var(--r-m); background: linear-gradient(180deg, #FBF8F1, #F5F1E7); box-shadow: inset 0 1px 0 #fff, var(--e1); transition: transform .25s var(--ease), box-shadow .25s; }
 @media (hover: hover) { .edu-thesis:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 #fff, var(--e2); } }
