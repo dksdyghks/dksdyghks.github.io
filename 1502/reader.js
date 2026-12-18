@@ -4952,7 +4952,7 @@ export class Reader {
     if (!this.memoKey()) { box.innerHTML = '<p class="empty">이 문서에서는 메모를 사용할 수 없습니다.</p>'; return; }
     const ms = (this.memos || []).slice().sort((a,b)=>a.p-b.p || a.y-b.y || a.created-b.created);
     box.innerHTML = `<div class="rm-head"><button type="button" class="btn primary" data-memo="new">+ 현재 위치 메모</button>
-      <p><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span> · 로그아웃하면 이 기기의 메모가 지워집니다.</p></div>
+      <p><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span></p></div>
       ${!this.memoReady ? (this.memoError ? '<p class="empty">메모를 불러오지 못했습니다.</p><button class="btn ghost" data-memo="retry">다시 불러오기</button>' : '<p class="empty">메모를 불러오는 중…</p>') : ms.length ? `<div class="rm-list">${ms.map(m=>`<article class="rm-card" data-mid="${esc(m.id)}">
         <button type="button" class="rm-loc" data-memo="go" aria-label="원문 위치로 이동">${esc(this.citationPage(m.p,m.end).where)} ↗</button>
         ${m.conflict?'<span class="rm-tags">충돌 사본</span>':''}<div class="rm-body">${esc(m.body)}</div>

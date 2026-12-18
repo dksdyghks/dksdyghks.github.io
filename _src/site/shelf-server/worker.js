@@ -207,6 +207,9 @@ async function shelfRoute(req, env, ctx, url, p) {
       case 'memos':
         if (p.length === 2 && (m === 'GET' || m === 'PUT')) return await notebookRoute(req,env,url);
         break;
+      case 'evidence':
+        if (p.length === 2 && (m === 'GET' || m === 'PUT')) return await evidenceRoute(req,env,url);
+        break;
       case 'prefs':
         if (m === 'GET' && p.length === 2) return await getPrefs(env);
         if (m === 'PUT' && p.length === 2) return await putPrefs(req, env);
@@ -3493,6 +3496,47 @@ async function notebookRoute(req, env, url) {
   if(new TextEncoder().encode(data).length>max)return err('too_large',413);
   const saved=await env.BUCKET.put(key,data,{httpMetadata:{contentType:'application/json'},onlyIf:logOnlyNew(o)});
   return saved?json({...meta,tag:saved.etag}):err('notebook_stale',409);
+}
+
+// 근거함 (the evidence box) of a room: one document of rows, like the research notebook — read whole, replaced only over
+// the version read (its tag: a stale device fetches and merges first). A row's fields are checked, nothing else is kept.
+const EVIDENCE_FIELDS = new Set(['issue','kind','title','cite','identity','url','file','page','stage','memo','rev','at']);
+function evidenceRowOk(r) {
+  const str = (x, n, empty = true) => typeof x === 'string' && x.length <= n && (empty || !!x.trim());
+  return !!r && typeof r === 'object' && !Array.isArray(r) && Object.keys(r).every((k) => EVIDENCE_FIELDS.has(k)) &&
+    str(r.issue, 80, false) && str(r.kind, 40, false) && str(r.cite, 3000, false) && str(r.identity, 3000, false) &&
+    str(r.rev, 100, false) && /^[A-Za-z0-9_-]+$/.test(r.rev) && Number.isFinite(r.at) && r.at >= 0 &&
+    // (the rest as a row may have them: each checked when there)
+    (r.title === undefined || str(r.title, 3000)) && (r.memo === undefined || str(r.memo, 2000)) && (r.file === undefined || str(r.file, 100)) &&
+    (r.url === undefined || r.url === '' || (str(r.url, 2000) && /^https:\/\/[^\s"'<>]+$/.test(r.url))) &&
+    (r.page === undefined || (Number.isInteger(r.page) && r.page >= 0 && r.page < 1000000) || str(r.page, 40)) &&
+    (r.stage === undefined || [0, 1, 2].includes(r.stage));
+}
+async function evidenceRoute(req, env, url) {
+  const key = 'evidence/v1.json', room = env.ROOM || '1502';
+  const meta = { format: '0128-evidence', version: 1, room };
+  if (req.method === 'GET' && url.searchParams.get('tag')) {
+    const head = await env.BUCKET.head(key);
+    if (head && head.etag === url.searchParams.get('tag')) return json({ ...meta, tag: head.etag, unchanged: true });
+  }
+  const o = await (req.method === 'GET' ? env.BUCKET.get(key) : env.BUCKET.head(key));
+  const tag = o?.etag || '';
+  if (req.method === 'GET') return json({ ...meta, tag, rows: o ? (await o.json()).rows : [] });
+  const max = 10 * 1024 * 1024;
+  const body = await readJSON(req, max);
+  if (body?.tag !== tag) return err('evidence_stale', 409);
+  if (body.room !== room || body.format !== meta.format || body.version !== 1 || !Array.isArray(body.rows) || body.rows.length > 10000) return err('bad_evidence', 400);
+  const seen = new Set();
+  for (const r of body.rows) {
+    if (!evidenceRowOk(r)) return err('bad_row', 400);
+    const id = JSON.stringify([r.issue, r.kind, r.identity]);
+    if (seen.has(id)) return err('bad_row', 400);
+    seen.add(id);
+  }
+  const data = JSON.stringify({ ...meta, rows: body.rows });
+  if (new TextEncoder().encode(data).length > max) return err('too_large', 413);
+  const saved = await env.BUCKET.put(key, data, { httpMetadata: { contentType: 'application/json' }, onlyIf: logOnlyNew(o) });
+  return saved ? json({ ...meta, tag: saved.etag }) : err('evidence_stale', 409);
 }
 
 async function getPrefs(env) {

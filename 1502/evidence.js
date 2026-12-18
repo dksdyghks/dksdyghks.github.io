@@ -5,7 +5,7 @@ const stages = ['미검토','확인 완료','재검토'];
 const clean = text => String(text ?? '').normalize('NFC').replace(/\s+/g,' ').trim();
 const norm = text => clean(text).replace(/\s/g,'').toLowerCase();
 const option = (value,label=value) => '<option value="'+escape(value)+'">'+escape(label)+'</option>';
-const privateNotice = '이 브라우저에만 저장되며 로그아웃하면 삭제됩니다.';
+const privateNotice = '이 기기와 연구실 서버에 저장되며 로그아웃해도 지워지지 않습니다.';
 const origins = new Set(['www.law.go.kr','likms.assembly.go.kr','www.kci.go.kr','doi.org','scienceon.kisti.re.kr']);
 
 export function sourceURL(value) {
@@ -48,6 +48,61 @@ export function reviewedCitations(rows) {
     if (!unique.has(cite)) unique.set(cite,cite);
   }
   return [...unique.values()];
+}
+
+// 근거함 on the room's server (/api/evidence, one document of rows): a round reads it, merges it with this device's rows and
+// writes back only over the version it read (its tag). A row is the same on both sides when its rev is; base holds the revs
+// both sides had at the last round, so a row missing on one side was deleted there (its rev the agreed one) or is new on
+// the other. Two edits of one row since: the later one (at) stays. Rows go to the server with their own fields only.
+const SYNC_FIELDS = ['issue','kind','title','cite','identity','url','file','page','stage','memo','rev','at'];
+export const evidenceSyncKey = room => 'evidence-sync:' + room;
+const rowId = row => JSON.stringify([row.issue,row.kind,row.identity]);
+// the key store.js keeps a row under (evidenceKey there)
+const localKey = (room,row) => 'evidence:v1:' + JSON.stringify([room]).slice(0,-1) + ',' + rowId(row);
+const wire = row => Object.fromEntries(SYNC_FIELDS.filter(k=>row[k]!==undefined).map(k=>[k,row[k]]));
+export function mergeEvidence(local, remote, base={}) {
+  const L=new Map(local.map(r=>[rowId(r),r])), R=new Map(remote.map(r=>[rowId(r),r])), out=new Map();
+  for (const id of new Set([...L.keys(),...R.keys()])) {
+    const l=L.get(id), r=R.get(id), b=base[id];
+    if (l && r) out.set(id, l.rev===r.rev || b===r.rev ? l : b===l.rev ? r : (Number(r.at)||0) > (Number(l.at)||0) ? r : l);
+    else if (l) { if (b!==l.rev) out.set(id,l); }   // (gone from the server after this device had it: deleted elsewhere)
+    else if (b!==r.rev) out.set(id,r);               // (gone from here after the server had it: deleted here)
+  }
+  const rows=[...out.values()];
+  const revs=m=>JSON.stringify([...m].map(([id,r])=>[id,r.rev]).sort());
+  return { rows, local: revs(out)!==revs(L), upload: revs(out)!==revs(R), base: Object.fromEntries([...out].map(([id,r])=>[id,r.rev])) };
+}
+// One round. request(path, body) reads or writes the server's document; active() false: stop without writing anything.
+// Returns 'complete', 'stopped' or 'retry' (something changed here meanwhile, or the server's copy moved on).
+export async function syncEvidence({room, store, request, active}) {
+  if (!active()) return 'stopped';
+  const state=(await store.get('kv',evidenceSyncKey(room)).catch(()=>null)) || {tag:'',base:{}};
+  const before=await store.evidenceRows(room);
+  const read=await request('');
+  if (read.format!=='0128-evidence' || read.version!==1 || read.room!==room || typeof read.tag!=='string') throw new Error('evidence-response');
+  if (!active()) return 'stopped';
+  const remote=read.rows;
+  let tag=read.tag;
+  if (!Array.isArray(remote)) throw new Error('evidence-response');
+  const merged=mergeEvidence(before,remote,state.base);
+  if (merged.local) {
+    // each row put as merged, only where this device's copy is still the one read (an edit meanwhile: the next round)
+    const now=new Map((await store.evidenceRows(room)).map(r=>[rowId(r),r]));
+    const was=new Map(before.map(r=>[rowId(r),r]));
+    for (const id of new Set([...now.keys(),...was.keys()])) if (now.get(id)?.rev!==was.get(id)?.rev) return 'retry';
+    if (!active()) return 'stopped';
+    const keep=new Map(merged.rows.map(r=>[rowId(r),r]));
+    for (const [id,r] of was) if (!keep.has(id)) await store.del('kv',localKey(room,r));
+    for (const [id,r] of keep) if (was.get(id)?.rev!==r.rev) await store.put('kv',localKey(room,r),r);
+  }
+  if (merged.upload) {
+    if (!active()) return 'stopped';
+    const sent=await request('',{format:'0128-evidence',version:1,room,tag,rows:merged.rows.map(wire)});
+    if (sent.room!==room || typeof sent.tag!=='string' || !sent.tag) throw new Error('evidence-response');
+    tag=sent.tag;
+  }
+  await store.put('kv',evidenceSyncKey(room),{tag,base:merged.base});
+  return 'complete';
 }
 
 let lastIssue='';

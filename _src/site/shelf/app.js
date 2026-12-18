@@ -188,22 +188,25 @@ async function notebookSettled() {
   return false;
 }
 // what is still only here, in words ('' when nothing is); left === null: the count itself could not be read
-function unsentWords(left, places, memosSent) {
+function unsentWords(left, places) {
   if (!left) return '';
-  return [left.marks ? `논문 ${left.marks}편의 표시` : '', places ? `읽던 위치 ${places}편` : '', left.ops ? `책장 변경 ${left.ops}건` : '', memosSent ? '' : '연구 메모 변경'].filter(Boolean).join(', ');
+  return [left.marks ? `논문 ${left.marks}편의 표시` : '', places ? `읽던 위치 ${places}편` : '', left.ops ? `책장 변경 ${left.ops}건` : ''].filter(Boolean).join(', ');
 }
+// what a sign-out leaves on this device: the 연구 메모 and the 근거함, with where their sync stands (they are kept on the
+// room's server too, and come back with the next sign-in here — the owner's choice, 2026-12)
+const KEPT_AT_SIGNOUT = /^(?:reading-memos|notebook-sync|evidence:v1|evidence-sync):/;
 async function signOutHere() {
   if (signingOut) return;
-  if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃하면 받아 둔 파일과 표시 사본, 연구 메모, 근거함 등 이 기기의 연구실 데이터가 지워집니다. 필요한 메모와 근거함은 먼저 백업해 주세요.', '로그아웃', true))) return;
+  if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃하면 받아 둔 파일과 표시 사본 등 이 기기의 연구실 데이터가 지워집니다. 연구 메모와 근거함은 이 기기와 연구실 서버에 남습니다.', '로그아웃', true))) return;
   if (signingOut) return;
   signingOut = true;
   try {
     toast('로그아웃 전에 서버에 올리지 않은 변경을 올리는 중입니다…', 120000);
     await syncMarksAll(); await pushState(); await flushOps();
-    const memosSent = await notebookSettled();
+    await notebookSettled();   // (연구 메모: sent first when they can be; what is not stays here all the same)
     const left = await store.unsent().catch(() => null);
     hideToast();
-    const what = unsentWords(left, stateDirty.size, memosSent);
+    const what = unsentWords(left, stateDirty.size);
     if (!left || what) {
       const text = left ? `${what}: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다. 인터넷에 연결한 뒤 다시 로그아웃하면 먼저 올려 둡니다.`
         : '서버에 올리지 못한 변경이 있는지 확인하지 못했습니다. 지금 로그아웃하면 이 기기에만 있던 변경은 사라질 수 있습니다.';
@@ -211,7 +214,11 @@ async function signOutHere() {
     }
     clearTimeout(notebookTimer);notebookState=null;
     await api.logout();
-    for (const s of ['files', 'thumbs', 'texts', 'marks', 'kv']) await store.clear(s).catch(() => {});
+    clearTimeout(evidenceTimer);
+    for (const s of ['files', 'thumbs', 'texts', 'marks']) await store.clear(s).catch(() => {});
+    const kv = await store.keys('kv').catch(() => null);
+    if (kv) await Promise.all(kv.filter((k) => !KEPT_AT_SIGNOUT.test(String(k))).map((k) => store.del('kv', k).catch(() => {})));
+    else await store.clear('kv').catch(() => {});   // (the keys could not be read: everything, as before)
     store.wipeLocal();
     location.reload();
   } finally { signingOut = false; }
@@ -544,6 +551,7 @@ async function startLibrary() {
   await favLoad();   // (논문's first screen lists the bookmarks from its first drawing)
   renderShell();
   notebookInit();
+  queueEvidence(4000);
   laws.lawIndex();   // the names of every filed law, so a citation in a paper links to its law from the first page read
   render();
   booted();
@@ -1208,7 +1216,7 @@ function labStart(c) {
 
 /* ---------- 연구 메모: read only the current room's local notebook ---------- */
 // Cross-tab notifications carry no note text. The receiving tab rereads
-// IndexedDB. The remote protocol only runs after consent on this device.
+// IndexedDB. The remote protocol runs unless this device turned it off.
 let notebookBus=null, notebookTimer, notebookBusy=false, notebookAgain=false, notebookState=null, notebookStatus='', notebookReady=false;
 const notebookAddr=()=>String(globalThis.SHELF_CONFIG?.api||'').replace(/\/+$/,'');
 const notebookAllowed=()=>!!ROOM&&!!notebookAddr()&&api.hasToken()&&!lockShown&&!!$('.app')&&api.base()===notebookAddr()&&navigator.onLine!==false;
@@ -1273,6 +1281,12 @@ async function notebookInit(){
     }catch{}
   }
   notebookState=await store.get('kv',store.notebookKey(ROOM)).catch(()=>null);
+  // the 연구 메모 go to the room's server unless this device has turned that off (동기화 끄기): a device that never chose
+  // starts with it on (the owner's choice, 2026-12)
+  if(!notebookState&&api.hasToken()){
+    const state={enabled:true,epoch:rid(18),tag:'',base:[]};
+    try{await store.put('kv',store.notebookKey(ROOM),state);notebookState=state;notifyNotebook('settings');}catch{}
+  }
   notebookStatus='';notebookLabel();queueNotebook(2500);
 }
 function queueNotebook(delay){
@@ -1374,6 +1388,37 @@ async function showEvidence(source=null) {
     toast('근거함을 열지 못했습니다. 연결과 저장 공간을 확인해 주세요.');
   }
 }
+// 근거함 on the room's server too (evidence.js syncEvidence): a round a few seconds after the shelf opens, after the 근거함
+// is closed, when the app comes back or the connection does, and every 5 minutes; never while it is open or locked.
+let evidenceTimer=0, evidenceBusy=false;
+function queueEvidence(delay){ clearTimeout(evidenceTimer); if(api.hasToken()) evidenceTimer=setTimeout(syncEvidenceNow,delay); }
+async function evidenceRequest(path='',data){
+  if(!notebookAllowed())throw new Error('offline');
+  const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),30000);
+  try{
+    const response=await fetch(notebookAddr()+'/api/evidence'+path,{method:data?'PUT':'GET',cache:'no-store',redirect:'error',signal:ctrl.signal,
+      headers:{...api.authHeader(),...(data?{'content-type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
+    if(!response.ok)throw Object.assign(new Error('evidence request'),{status:response.status});
+    return await response.json();
+  }finally{clearTimeout(timer);}
+}
+async function syncEvidenceNow(){
+  const live=()=>notebookAllowed()&&!document.hidden&&!document.querySelector('.ev-dialog');
+  if(evidenceBusy||!api.hasToken())return;
+  if(!live()){queueEvidence(300000);return;}
+  evidenceBusy=true;
+  let wait=300000;
+  try{
+    const {syncEvidence}=await import('./evidence.js');
+    if((await syncEvidence({room:ROOM,store,request:evidenceRequest,active:live}))==='retry')wait=3000;
+  }catch(e){
+    // (409: written meanwhile elsewhere — again soon; 404: a server without the 근거함 yet — again in a while)
+    wait=e&&e.status===409?3500:e&&e.status===404?1800000:300000;
+  }finally{evidenceBusy=false;queueEvidence(wait);}
+}
+document.addEventListener('close',(e)=>{ if(e.target?.classList?.contains('ev-dialog'))queueEvidence(800); },true);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&$('.app'))queueEvidence(2000); });
+window.addEventListener('online',()=>{ if($('.app'))queueEvidence(2000); });
 
 function memoRows(docs) {
   const files=new Map(liveFiles().map(f=>[f.id,f]));

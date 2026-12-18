@@ -19,21 +19,24 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       pushState: async () => { log.push('state'); if (online) state.places.clear(); },
       flushOps: async () => { log.push('ops'); if (online) state.ops.length = 0; },
       stateDirty: state.places,
-      store: { unsent: async () => { if (unreadable) throw new Error('blocked'); return unsentOf(state.marks, state.ops); }, clear: async (s) => { log.push('clear:' + s); }, wipeLocal: () => { log.push('web-storage'); } },
+      store: { unsent: async () => { if (unreadable) throw new Error('blocked'); return unsentOf(state.marks, state.ops); }, clear: async (s) => { log.push('clear:' + s); }, wipeLocal: () => { log.push('web-storage'); },
+        keys: async (s) => (s === 'kv' ? [...KV] : []), del: async (s, k) => { log.push('del:' + k); } },
       api: { logout: async () => { log.push('logout'); } },
       location: { reload: () => log.push('reload') },
       toast: (m) => toasts.push(m), hideToast: () => toasts.push('-'),
       setTimeout: (fn) => fn(),
     };
     // the 연구 메모 sync (syncNotebook's outcome: 'complete' → 동기화 완료, 'retry' → another round, else not sent)
-    const prelude = `let notebookTimer = 1, notebookState = ${memoSync ? '{ enabled: true }' : '{}'}, notebookBusy = false, notebookAgain = false, notebookStatus = '';
-      const clearTimeout = () => log.push('notebook-off');
+    const prelude = `let evidenceTimer = 2, notebookTimer = 1, notebookState = ${memoSync ? '{ enabled: true }' : '{}'}, notebookBusy = false, notebookAgain = false, notebookStatus = '';
+      const clearTimeout = (t) => log.push(t === 2 ? 'evidence-off' : 'notebook-off');
       async function syncNotebook() { log.push('memos'); const r = memo.rounds.shift() || 'error';
         if (r === 'retry') notebookAgain = true; notebookStatus = r === 'complete' ? '동기화 완료' : r === 'retry' ? '' : '동기화 미완료 · 2분 후 재시도'; }`;
     const run = Function('log', 'memo', ...Object.keys(env), prelude + code + ';return signOutHere')(log, memo, ...Object.values(env));
     return { run, log, asked, toasts };
   }
-  const WIPE = ['logout', 'clear:files', 'clear:thumbs', 'clear:texts', 'clear:marks', 'clear:kv', 'web-storage', 'reload'];
+  // this device's keys in IndexedDB 'kv': a sign-out leaves the 연구 메모 and the 근거함 (and where their sync stands), the rest goes
+  const KV = ['prefs', 'index', 'reading-memos:["1502","a"]', 'notebook-sync:1502', 'evidence:v1:["1502","쟁점","판례","x"]', 'evidence-sync:1502', 'lockv'];
+  const WIPE = ['logout', 'evidence-off', 'clear:files', 'clear:thumbs', 'clear:texts', 'clear:marks', 'del:prefs', 'del:index', 'del:lockv', 'web-storage', 'reload'];
 
   test(dir + ' unsentOf counts papers with waiting marks and queued shelf changes', () => {
     assert.deepEqual(unsentOf([['a', { pending: true }], ['b', { pending: false }], ['c', null], ['d', { marks: [] }]], [{ op: 'updateFile' }, { op: 'updateFile' }]), { marks: 1, ops: 2 });
@@ -54,11 +57,11 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(v.log.filter((x) => x === 'marks').length, 1);
     assert.equal(v.log.filter((x) => x === 'logout').length, 1);
   });
-  test(dir + ' reading places and 연구 메모 still waiting are named too; with memo sync on, a round is run to the end first', async () => {
+  test(dir + ' reading places still waiting are named too; with memo sync on, a round is run to the end first', async () => {
     const v = setup({ places: 2, memoSync: true, memoRounds: ['retry', 'error'], answers: [true, false], online: false });
     await v.run();
     assert.deepEqual(v.log, ['marks', 'state', 'ops', 'notebook-off', 'memos', 'notebook-off', 'memos']);
-    assert.match(v.asked[1].text, /^읽던 위치 2편, 연구 메모 변경: 서버에 올라가지 않아 이 기기에만 있습니다/);
+    assert.match(v.asked[1].text, /^읽던 위치 2편: 서버에 올라가지 않아 이 기기에만 있습니다/);   // (연구 메모 are not named: they stay here)
     const ok = setup({ memoSync: true, memoRounds: ['complete'] });
     await ok.run();
     assert.equal(ok.asked.length, 1);
