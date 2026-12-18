@@ -221,7 +221,7 @@ button { font: inherit; color: inherit; }
 .ix { display: flex; align-items: center; gap: 12px; align-self: stretch; flex: none; height: 22px; font: 550 14px/1 var(--fd); letter-spacing: .08em; font-variant-numeric: tabular-nums; color: var(--mute); }
 .ix::after { content: ""; flex: 0 1 72px; height: 1px; background: linear-gradient(90deg, currentColor, transparent); opacity: .55; }
 .h-en { display: block; margin-bottom: 10px; font: 600 var(--t-1)/1 var(--fd); letter-spacing: .2em; text-transform: uppercase; color: var(--mute); }
-.h { font: 640 clamp(34px, 4vw, 60px)/.98 var(--fd); letter-spacing: -.04em; overflow-wrap: normal; }
+.h { font: 640 clamp(30px, 3.2vw, 48px)/.98 var(--fd); letter-spacing: -.04em; overflow-wrap: normal; }
 [lang=ko] .h { font-weight: 760; font-size: clamp(30px, 3.2vw, 48px); line-height: 1.14; letter-spacing: -.04em; }
 .c-b { grid-column: 5 / 13; min-width: 0; position: relative; }
 
