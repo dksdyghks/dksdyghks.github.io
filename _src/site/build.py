@@ -842,7 +842,7 @@ def view(lang):
         fund_txt = None  # (the funding is kept in PAPERS but no longer shown, on either page: role · KCI on one line)
         # under the title, two lines: the journal with its volume and pages, then the owner's part · KCI's grade
         # (the volume and its pages go together: where the line is too short for all, the journal stands alone above them)
-        kt = f'<span class="kt">{e(kci)}</span>' if kci else ''   # (12.18, the owner) KCI's grade as words, before the journal
+        kt = f'<span class="kt">{e(kci)}</span>' if kci and ko else ''   # (12.18, the owner) KCI's grade as words, before the journal; on the Korean page only (abroad few know it)
         jv = f'<span class="jv">{kt}<span class="jr">{e(j if j.count(" ") < 2 else "\u00a0".join(j.rsplit(" ", 1)))}</span> <span class="vp"><span class="u">{glue(v, None, DOT)}</span>\u00a0<span class="nw pg">{e(pg)}</span></span></span>'
         # (12.18, the owner) on the English page the volume and its pages always stand on the line under the journal
         grade = KCI.get(kj, 'listed')
@@ -898,7 +898,9 @@ def view(lang):
             units += f'<span class="u">{inner}</span>'
         # (12.18, the owner) the role at the end of the line, a badge as a paper's KCI mark is
         return units + (f' <span class="badge aside">{e(badge)}</span>' if badge else '')
-    items = ''.join(f'<li><span class="when">{period(y)}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
+    def bm(badge):   # (12.18, the owner) on a phone the role's badge beside the date, as a paper's author pill
+        return f'<span class="sub-line bm" aria-hidden="true"><span class="badge">{e(badge)}</span></span>' if badge else ''
+    items = ''.join(f'<li class="bd"><span class="when">{period(y)}</span>{bm(kind(ks))}<div><p class="ttl sm">{titled(kt if ko else et)}</p>'
                     f'<p class="sub-line">{meta(ks if ko else es, kind(ks))}</p></div></li>'
                     for y, kt, ks, et, es in PROJECTS)
     card('projects', f'<ol class="rows">{items}</ol>')
@@ -906,7 +908,7 @@ def view(lang):
     items = []
     for y, m, d, kr, er, kt, kv, et, ev in TALKS:
         # (no '예정' mark for a talk still to come: the owner's decision — a row reads the same before and after its day)
-        items.append(f'<li><span class="when">{ym(y, m, d)}</span><div><p class="ttl sm">{titled(kt if ko else et)}</p>'
+        items.append(f'<li class="bd"><span class="when">{ym(y, m, d)}</span>{bm(kr if ko else er)}<div><p class="ttl sm">{titled(kt if ko else et)}</p>'
                      f'<p class="sub-line">{meta(kv if ko else ev, kr if ko else er)}</p></div></li>')
     card('talks', f'<ol class="rows">{"".join(items)}</ol>')
 
