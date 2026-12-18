@@ -232,10 +232,6 @@ button { font: inherit; color: inherit; }
   .when a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 }
 .ttl a:active { opacity: .7; }
-/* a subtitle always starts a line of its own; a Korean "―부제―" that runs on hangs its later lines past the 줄표 (12.18, the owner) */
-.ttl .tm, .ttl .sub { display: block; }
-.ttl .sub.dash { padding-left: 1em; text-indent: -1em; }
-@media (hover: hover) { .ttl a:hover .tm, .ttl a:hover .sub { text-decoration: underline 1px; text-underline-offset: .22em; } }
 .sub-line { margin-top: 5px; font-size: var(--t-3); line-height: 1.5; color: var(--mute); }
 .by { margin-top: 7px; font-size: 14px; line-height: 1.55; color: var(--mute); font-variant-numeric: tabular-nums; }
 .by .jv { display: block; }

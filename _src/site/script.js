@@ -173,7 +173,7 @@
   //  - (12.18, the owner) a name in the lines under a title of a meeting or a sponsor (.sub-line) is held whole even where
   //    that costs a line; it breaks only where it is wider than the line.
   // Whatever was mended is undone before the block is set again (a new width, the fonts in).
-  var FIT = '.h, .ttl, .ttl .tm, .ttl .sub, .edu-ttl, .edu-school, .sub-line, .by .jv, .courses-when, .edu-label';
+  var FIT = '.h, .ttl, .edu-ttl, .edu-school, .sub-line, .by .jv, .courses-when, .edu-label';
   var rng = document.createRange ? document.createRange() : null;
   if (rng) root.classList.add('fx');
   // the words of a block as they are set, gathered into lines (a .vh part, read aloud only, is left out)
@@ -226,7 +226,6 @@
   function fitOne(el) {
     undo(el);
     if (!seen(el)) return;
-    if (el.querySelector('.tm')) return;   // (a title with a subtitle: the title and the subtitle are each set on their own)
     var cs = getComputedStyle(el), padL = parseFloat(cs.paddingLeft), w = el.clientWidth - padL - parseFloat(cs.paddingRight);
     if (!(w > 40)) return;
     var f = { ls: false, ws: false, fs: false, glue: [], br: null, free: [] }, units = el.querySelectorAll('.u'), held = [], i;
