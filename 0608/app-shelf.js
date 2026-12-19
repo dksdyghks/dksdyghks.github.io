@@ -267,7 +267,9 @@ function readingWidget(container, show) {
 
 function libFrame(c) {
   const f = c._lib;
-  if (f && f.head.parentNode === c && f.list.parentNode === c && c.firstElementChild === f.head && f.list.nextElementSibling === null) return f;
+  // (시작하기 may stand above the head: it is the frame's own, so the shelf is not torn down and drawn again under it)
+  const top = c.firstElementChild, lead = top && top.classList.contains('st') ? top.nextElementSibling : top;
+  if (f && f.head.parentNode === c && f.list.parentNode === c && lead === f.head && f.list.nextElementSibling === null) return f;
   c.innerHTML = '<div class="list-h"></div><details class="resume-read" hidden></details><div class="list"></div>';
   c._html = null; c._first = undefined;
   return (c._lib = { head: c.firstElementChild, resume:c.firstElementChild.nextElementSibling, list: c.lastElementChild });

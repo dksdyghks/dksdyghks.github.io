@@ -1399,3 +1399,4 @@ button { font: inherit; color: inherit; }
 
 /* (12.19) the language switch: the other view comes in settled, with nothing fading for that frame */
 .sw *, .sw *::before, .sw *::after { transition: none !important; }
+.sw .ix::after { background-size: max(var(--sp), var(--sp0, 0%)) 100%, auto; }

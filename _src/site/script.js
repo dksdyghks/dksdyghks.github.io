@@ -74,7 +74,12 @@
     // (12.19, the owner: the switch flashed) the other language comes in as it already stands, not as on a first visit:
     // no fades for that frame, its opening motions finished at once, the sheets above the fold already laid
     root.classList.add('sw');
+    // (the gold rule after each number is filled by the page's scroll, which the other view reads a frame late: it is
+    // handed the fill it stands at, so it does not go dark for a frame and light up again)
+    var was = all('.ix', from).map(function (x) { try { return getComputedStyle(x, '::after').getPropertyValue('--sp').trim(); } catch (e) { return ''; } });
     setLang(lang, true, !top0 && tid && document.getElementById(tid) ? tid : '');
+    var held = all('.ix', views[lang]);
+    held.forEach(function (x, i) { if (was[i]) x.style.setProperty('--sp0', was[i]); });
     var v = view(), blocks = v.querySelectorAll(BLOCKS), twin = blocks[at.i] || blocks[blocks.length - 1];
     layout(true);
     var prev = root.style.scrollBehavior; root.style.scrollBehavior = 'auto';
@@ -86,7 +91,7 @@
     if (v.getAnimations) v.getAnimations({ subtree: true }).forEach(function (a) {
       try { if (a.timeline === document.timeline && isFinite(a.effect.getComputedTiming().endTime)) a.finish(); } catch (e) { /* ignore */ }
     });
-    raf(function () { raf(function () { root.classList.remove('sw'); }); });
+    raf(function () { raf(function () { root.classList.remove('sw'); held.forEach(function (x) { x.style.removeProperty('--sp0'); }); }); });
     if (kb) { var lb = v.querySelector('.lang-btn'); if (lb) { try { lb.focus({ preventScroll: true }); } catch (e) { lb.focus(); } } }
   }
   all('.lang-btn').forEach(function (b) { b.addEventListener('click', function () { switchTo(b.getAttribute('data-lang')); }); });
