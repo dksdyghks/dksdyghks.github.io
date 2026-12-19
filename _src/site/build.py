@@ -747,8 +747,7 @@ def view(lang):
             # the post he teaches in, in the doctorate's gold: in Korean it stands alone where "강의" was ("조교수"; a screen
             # reader still hears "강의, 조교수"), in English beside the heading ("Teaching (Assistant Professor)")
             role = f'<span class="c-role">{"조교수" if ko else "Assistant Professor"}</span>'
-            # (12.19 late) both pages alike: the post alone, as its heading ("Teaching" is heard, not shown)
-            head = f'<span class="vh">{e(L["teaching"])}, </span>{role}'
+            head = f'<span class="vh">{e(L["teaching"])}, </span>{role}' if ko else f'{e(L["teaching"])}<span class="vh">, </span>{role}'   # (12.19 late, the owner: "Teaching" stays)
             courses = (f'<div class="courses"><div class="courses-top"><p class="courses-head">{head}</p>'
                        f'<p class="courses-when">{summary}</p></div>{chart}<ul class="course-list">{pills}</ul>'
                        '</div>')

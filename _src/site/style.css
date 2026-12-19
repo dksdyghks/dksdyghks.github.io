@@ -938,22 +938,21 @@ button { font: inherit; color: inherit; }
   .alt-log, .alt-name { top: 30px; }
 }
 
-/* ---------- (12.19 late, the owner: "a taller cover on a computer; the computer's cover on an iPad") ----------
-   From a tablet up the cover is the first screen, whole: the name and the print are sized by the screen's height as well
-   as its width, so on a half-width window, a full one, or a tall monitor the cover fills the screen, and the caption under
-   the print is never cut by the screen's foot. It stands a little above the middle; the first sheet waits below the fold */
+/* ---------- (12.19 late, the owner: "more room round the cover on a computer, as on a phone"; an iPad has the computer's
+   cover) ----------
+   From a tablet up the cover is the first screen, as on a phone: the name and the print keep their sizes and the white space
+   round them grows to fill the screen, the cover a little above its middle, the first sheet waiting below the fold. Only a
+   screen too short for that room makes the name and the print a little smaller, so they never crowd its edges */
 @media screen and (min-width: 561px) {
-  :root { --nf: clamp(88px, min(14.5vw, (90svh - var(--nav-h) - 118px) / 3.1), 220px); }
-  .hero { --pw: clamp(220px, calc(var(--nf) * 1.75), 380px); display: flex; flex-direction: column; justify-content: center;
+  :root { --nf: clamp(88px, min(12vw, (100svh - 260px) / 3.4), 196px); }
+  .hero { --pw: min(clamp(220px, 21vw, 320px), calc(var(--nf) * 1.8)); display: flex; flex-direction: column; justify-content: center;
     min-height: 100vh; min-height: 100svh; padding-top: calc(var(--nav-h) + 4svh + 24px); padding-bottom: calc(6svh + 40px); }
   .hero-in { width: 100%; }
 }
-/* a tablet held upright, or a narrow tall window: the name spans the width, as on a phone, and the print is the larger
-   for the height; the notes keep the computer's places and sizes. The cover is not stretched to the whole tall screen */
+/* a tablet held upright: the phone's proportions of name and print, in the computer's arrangement, with the phone's room */
 @media screen and (min-width: 561px) and (max-width: 1100px) and (orientation: portrait) {
-  :root { --nf: min((100vw - 2 * var(--pad)) / 5.3, 200px); }
-  .hero { --pw: clamp(200px, min(calc(var(--nf) * 2.25), 100vw - 2 * var(--pad) - 2 * clamp(24px, 4vw, 72px) - 340px), 420px);
-    min-height: min(82svh, 900px); }
+  :root { --nf: clamp(88px, 13vw, 150px); }
+  .hero { --pw: clamp(220px, 34vw, 340px); min-height: min(82svh, 820px); }
 }
 
 /* ---------- (12.19 late, the owner: "the theses and the courses look unfinished") ----------
@@ -970,8 +969,10 @@ button { font: inherit; color: inherit; }
 
   .courses { margin-top: 20px; margin-right: 46px; padding: 0; background: none; box-shadow: none; }
   .courses-top { padding: 0; border: 0; }
-  [lang=en] .c-role::before, [lang=en] .c-role::after { content: none; }
   .c-role, [lang=ko] .c-role { font: 650 15px/1.5 var(--fd); letter-spacing: -.01em; color: var(--ink); }
+  /* (English) "Teaching (Assistant Professor)": the post a step quieter than the heading */
+  [lang=en] .c-role { font-weight: 500; font-size: 14px; }
+  [lang=en] .courses-head { font-weight: 650; }
   [lang=ko] .c-role { font-weight: 700; letter-spacing: -.02em; }
   .courses-head { font-size: 15px; line-height: 1.5; }
   .courses-when { font-size: 12.5px; line-height: 1.5; }
@@ -988,6 +989,9 @@ button { font: inherit; color: inherit; }
     .edu-thesis .edu-label .dot, .courses-when .dot { display: none; }
     .edu-thesis .edu-label > .nw { display: block; }
     .courses-top { display: block; align-self: start; }
+    /* (English) in the label column "Teaching" over "Assistant Professor", with no brackets */
+    [lang=en] .c-role { display: block; }
+    [lang=en] .c-role::before, [lang=en] .c-role::after { content: none; }
     .courses-when { display: block; margin-top: 2px; }
     .courses-when .dot { display: inline; }
     .courses-when > .nw:first-child { display: block; }
