@@ -1129,3 +1129,26 @@ button { font: inherit; color: inherit; }
     box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(29, 27, 24, .07), 0 10px 28px -18px rgba(29, 27, 24, .35), 0 2px 6px -4px rgba(29, 27, 24, .12); }
   @media (max-width: 560px) { .view .courses { padding: 14px 16px 13px; } }
 }
+/* (12.19 night, the owner: "the marks should stand apart from the course names") each language a small tag in a hairline,
+   as the authorship tags of the papers are: KR on every course of the English page, EN beside it where also taught in
+   English */
+@media screen {
+  .view .courses .course-list li .c-lg { align-self: center; gap: 3px; margin-left: 8px; vertical-align: 0; }
+  .view .courses .c-kr, .view .courses .c-en { display: inline-block; padding: 3px 4px 2px; border-radius: 4px; font-size: 8.5px; letter-spacing: .08em;
+    box-shadow: inset 0 0 0 .75px rgba(22, 21, 18, .26); }
+  @media (max-width: 380px) { .view .courses { padding-left: 14px; padding-right: 12px; } .view .courses .course-list li .c-lg { margin-left: 7px; } }
+}
+/* the courses in two columns only where two columns fit the card: the card's own width decides, not the screen's
+   (English needs about 460px with its tags, Korean about 280px); elsewhere one column, read down */
+@media screen {
+  .view .courses .c-body { container: crs / inline-size; }
+  @media (min-width: 561px) {
+    .view .courses .course-list { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  }
+  @container crs (min-width: 280px) {
+    .view[lang=ko] .courses .course-list { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: max-content; grid-template-rows: repeat(3, auto); justify-content: start; column-gap: 44px; }
+  }
+  @container crs (min-width: 460px) {
+    .view[lang=en] .courses .course-list { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: max-content; grid-template-rows: repeat(3, auto); justify-content: start; column-gap: 44px; }
+  }
+}
