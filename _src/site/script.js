@@ -420,7 +420,14 @@
 
   // back to the top (the footer's round button), smoothly unless the reader asked for less motion
   all('.top-foot').forEach(function (b) {
-    b.addEventListener('click', function () { try { window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); } catch (e) { window.scrollTo(0, 0); } });
+    b.addEventListener('click', function () {
+      try { window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+      // (12.19) and the page is at its top for good: the address drops the section it held (a reload stays at the top),
+      // and the keyboard starts again from the name
+      if (location.hash && window.history && history.replaceState) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
+      var h = view().querySelector('h1.name');
+      if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+    });
   });
   // ---------- small motions ----------
   // each sheet's under-sheet fans out as the sheet arrives

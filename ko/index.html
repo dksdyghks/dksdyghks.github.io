@@ -928,6 +928,10 @@ box-shadow: inset 0 0 0 .75px rgba(22, 21, 18, .26); }
 .alt-log .log-pt { flex: none; display: inline-block; width: 4px; height: 4px; margin-left: -4px; border-radius: 50%; background: var(--gold); }
 @media (max-width: 560px) { .alt-log .log-pt { width: 3px; height: 3px; margin-left: -3px; } }
 }
+@media screen and (min-width: 901px) and (max-width: 1499px) {
+.rows > li.pub, .rows > li.bd { grid-template-columns: minmax(max-content, 2.9fr) minmax(0, 9fr); }
+}
+.name[tabindex="-1"]:focus { outline: none; }
 
 </style>
 </head>
@@ -1353,7 +1357,12 @@ if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdon
 window.addEventListener('load', settle);
 window.addEventListener('pageshow', function (e) { if (e.persisted) { layout(true); resync(); } });
 all('.top-foot').forEach(function (b) {
-b.addEventListener('click', function () { try { window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); } catch (e) { window.scrollTo(0, 0); } });
+b.addEventListener('click', function () {
+try { window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+if (location.hash && window.history && history.replaceState) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {   }
+var h = view().querySelector('h1.name');
+if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) {   } }
+});
 });
 if (calm() || !('IntersectionObserver' in window)) all('.card').forEach(function (c) { c.classList.add('in'); });
 else {
