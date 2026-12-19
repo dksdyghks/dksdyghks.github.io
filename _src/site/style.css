@@ -14,7 +14,7 @@
   --f: var(--fd);
   --serif: "Yohan Serif EN", "Noto Serif KR", "Source Serif 4", Charter, Georgia, "Nanum Myeongjo", "AppleMyungjo", Batang, serif;
   /* type scale: one size to each role */
-  --t-1: 12px; --t-2: 13.5px; --t-3: 14.5px; --t-4: 16px;
+  --t-1: 12px; --t-2: 13px; --t-3: 14px; --t-4: 16px;   /* (12.19) one scale: 12 · 13 · 14 · 16 · 20, no half steps */
   /* radii: sheet, panel, chip */
   --r-l: clamp(16px, 1.7vw, 24px); --r-m: 12px; --r-s: 8px;
   /* shadows: one light from the upper left; each a hairline contact shadow under a long soft one */
@@ -24,11 +24,11 @@
   /* glass: the menu, the interests, the Contact */
   /* (liquid glass: a rim of light round the edge, brightest at the upper left; a glow inside along the top; a hairline of
      shade at the foot) */
-  --glass: rgba(252, 250, 245, .86); --glass-hi: inset 1px 1px 0 rgba(255, 255, 255, .98), inset -1px -1px 0 rgba(255, 255, 255, .45), inset 0 0 0 .5px rgba(19, 18, 16, .14), inset 0 12px 18px -12px rgba(255, 255, 255, .95), inset 0 -10px 16px -12px rgba(19, 18, 16, .1);
+  --glass: rgba(252, 250, 245, .93); --glass-hi: inset 1px 1px 0 rgba(255, 255, 255, .98), inset -1px -1px 0 rgba(255, 255, 255, .45), inset 0 0 0 .5px rgba(19, 18, 16, .14), inset 0 12px 18px -12px rgba(255, 255, 255, .95), inset 0 -10px 16px -12px rgba(19, 18, 16, .1);
   --ease: cubic-bezier(.2, .8, .2, 1);
   --g: clamp(12px, 1.6vw, 24px); --pad: clamp(16px, 3.4vw, 52px);
   /* the portrait card's width; the name's size */
-  --sw: clamp(280px, 29vw, 440px);
+  --sw: clamp(210px, 18vw, 290px);
   --nf: clamp(70px, 10.6vw, 166px);
   --nav-h: 56px;
 }
@@ -55,7 +55,7 @@ button { font: inherit; color: inherit; }
 /* ---------- the menu: a floating pill that draws in as the page is read ---------- */
 .nav { position: fixed; top: 12px; left: 0; right: 0; z-index: 80; display: flex; justify-content: center; pointer-events: none; padding-top: env(safe-area-inset-top, 0px); }
 .nav-in { pointer-events: auto; position: relative; display: flex; align-items: center; gap: 6px; width: min(1432px, calc(100% - 2 * var(--pad))); height: var(--nav-h); padding: 0 8px 0 22px; border-radius: 99px; background: var(--nav-bg, var(--glass));
-  -webkit-backdrop-filter: blur(20px) saturate(1.6) brightness(1.06); backdrop-filter: blur(20px) saturate(1.6) brightness(1.06); box-shadow: var(--glass-hi), 2px 10px 28px -12px rgba(19, 18, 16, .35); transition: box-shadow .4s; }
+  -webkit-backdrop-filter: blur(28px) saturate(1.5) brightness(1.06); backdrop-filter: blur(28px) saturate(1.5) brightness(1.06); box-shadow: var(--glass-hi), 2px 10px 28px -12px rgba(19, 18, 16, .35); transition: box-shadow .4s; }
 .nav.sm .nav-in { box-shadow: var(--glass-hi), 4px 16px 34px -14px rgba(19, 18, 16, .42); }
 /* past the cover the bar draws in to a short pill. Nothing is laid out again for it: the paper is clipped and the two ends
    slide inward, so the move costs no layout and shifts nothing */
@@ -64,7 +64,7 @@ button { font: inherit; color: inherit; }
     /* (the glass is the ::before, clipped; its shadow is a blurred ::after under it that draws in with it) */
     .nav-in { --d: max(0px, calc((min(1432px, 100vw - 2 * var(--pad)) - 840px) / 2)); pointer-events: none; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
     .nav-in > * { pointer-events: auto; }
-    .nav-in::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 99px; background: var(--nav-bg, var(--glass)); -webkit-backdrop-filter: blur(20px) saturate(1.6) brightness(1.06); backdrop-filter: blur(20px) saturate(1.6) brightness(1.06); box-shadow: var(--glass-hi);
+    .nav-in::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 99px; background: var(--nav-bg, var(--glass)); -webkit-backdrop-filter: blur(28px) saturate(1.5) brightness(1.06); backdrop-filter: blur(28px) saturate(1.5) brightness(1.06); box-shadow: var(--glass-hi);
       clip-path: inset(0 0 round 99px); transition: clip-path .6s var(--ease); }
     /* (two shadows, the long bar's and the short pill's, cross-fade: only their opacity changes, so nothing moves) */
     .nav-in::after, .nav::before { content: ""; position: absolute; z-index: -1; height: 52px; border-radius: 99px; background: rgba(19, 18, 16, .2); filter: blur(14px); pointer-events: none; transition: opacity .6s var(--ease); }
@@ -131,17 +131,15 @@ button { font: inherit; color: inherit; }
 /* (the letters are lit from above: a white that warms toward their foot) */
 .name { display: flex; flex-direction: column; justify-content: flex-end; height: calc(var(--nf) * 1.68); margin: 0 0 clamp(16px, 1.7vw, 26px) calc(var(--nf) * -.04); font: 640 var(--nf)/.86 var(--fd); letter-spacing: -.05em; white-space: nowrap; }
 .name > span { display: block; overflow: hidden; padding: .06em .06em .06em 0; margin: -.06em 0; }
-.name b { display: block; font-weight: inherit; animation: rise 1.1s var(--ease) both; }
+.name b { display: block; font-weight: inherit; }
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  .name b { color: transparent; background: linear-gradient(180deg, #FFFFFF 30%, #E6DFCF 100%); -webkit-background-clip: text; background-clip: text; }
+  .name b { color: transparent; background: linear-gradient(180deg, #FFFFFF 40%, #E4E4E0 100%); -webkit-background-clip: text; background-clip: text; }
 }
-.name > span + span b { animation-delay: .08s; }
-@keyframes rise { from { transform: translateY(102%); } }
 [lang=ko] .name { font-weight: 760; font-size: calc(var(--nf) * 1.2); line-height: 1.1; letter-spacing: -.045em; }
 [lang=ko] .name > span { padding: .02em .04em .1em 0; margin: -.02em 0 -.1em; }
 [lang=ko] .name b { transform-origin: 0 100%; }
 /* research interests: under the level line, as high as the card's part under its horizon */
-.ri { grid-column: 1; grid-row: 2; align-self: start; min-width: 0; height: calc(var(--sw) * .3227); padding-top: clamp(14px, 1.5vw, 20px); }
+.ri { grid-column: 1; grid-row: 2; align-self: start; min-width: 0; height: 104px; padding-top: clamp(14px, 1.5vw, 20px); }
 .ri h2 { height: 20px; margin-bottom: 10px; font: 500 13px/20px var(--f); letter-spacing: .04em; color: #A9A396; white-space: nowrap; }
 .ri ul { display: flex; flex-wrap: nowrap; gap: 8px 10px; }
 /* each a chip of smoked glass, lit along its upper edge */
@@ -150,71 +148,38 @@ button { font: inherit; color: inherit; }
   background: linear-gradient(180deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .02)) padding-box, linear-gradient(#161512, #131210) padding-box, linear-gradient(135deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .08) 38%, rgba(255, 255, 255, .06) 62%, rgba(255, 255, 255, .3)) border-box;
   box-shadow: inset 0 10px 14px -12px rgba(255, 255, 255, .4), 0 8px 18px -12px rgba(0, 0, 0, .9); transition: background .25s, color .25s, box-shadow .25s; }
 @media (hover: hover) { .ri li:hover { background: linear-gradient(180deg, var(--gold-l), var(--gold)) padding-box, linear-gradient(135deg, #FFF3D0, var(--gold-d)) border-box; color: var(--bk); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 8px 20px -10px rgba(217, 168, 69, .6); } }
-.h-r { grid-column: 2; grid-row: 1 / 3; position: relative; width: var(--sw); justify-self: end; }
+.h-r { grid-column: 2; grid-row: 1 / 3; position: relative; width: var(--sw); justify-self: end; align-self: center; margin-right: clamp(0px, 3vw, 56px); }
 /* the level line: the card's horizon, run on across the whole cover */
-.h-r::before, .h-r::after { content: ""; position: absolute; z-index: -1; top: 69.56%; height: 1px; width: 100vw; pointer-events: none; }
-.h-r::before { right: 50%; background: linear-gradient(to left, rgba(255, 255, 255, .42), rgba(255, 255, 255, .06)); transform-origin: 100% 50%; animation: draw 1.6s .2s var(--ease) both; }
-.h-r::after { left: 50%; background: linear-gradient(to right, rgba(255, 255, 255, .42), rgba(255, 255, 255, .18)); }
-@keyframes draw { from { transform: scaleX(0); } }
-.stage { position: relative; padding-bottom: 106%; }
+.stage { position: relative; padding-bottom: 128%; }
 .pl { position: absolute; }
-/* a dark sheet behind, turned a little */
-/* a sheet of smoked glass behind, turned a little */
-.pl-a { top: 3%; right: 7%; bottom: 10%; left: -6%; border-radius: clamp(14px, 1.6vw, 20px); background: linear-gradient(155deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, .02) 55%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 .5px rgba(255, 255, 255, .12), 0 20px 40px -20px rgba(0, 0, 0, .7); transform: rotate(-5deg); }
-/* the card: a dusk sky of warm paper over a sea, the sun half sunk on the horizon and its light laid on the water */
-.shape { top: 0; right: 0; bottom: 6%; left: 0; border-radius: clamp(14px, 1.6vw, 20px); overflow: hidden;
-  background: radial-gradient(60% 46% at 22% 74%, rgba(242, 178, 92, .5), rgba(242, 178, 92, 0) 100%), linear-gradient(180deg, #F7F2E6 0%, #F3E7D2 55%, #EED6B6 74%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 0 0 .5px rgba(19, 18, 16, .12), 2px 3px 6px rgba(0, 0, 0, .25), 8px 30px 60px -24px rgba(0, 0, 0, .95); }
-.shape .sun { position: absolute; left: 9%; top: 74%; width: 15%; padding-bottom: 15%; border-radius: 50%; background: radial-gradient(circle at 42% 38%, #FFE7A6, #F2B84E 55%, #D98E2C); box-shadow: 0 0 22px 4px rgba(244, 176, 74, .45); transform: translateY(-50%); }
-.shape .sea { position: absolute; left: 0; right: 0; top: 74%; bottom: 0; overflow: hidden;
-  background: linear-gradient(180deg, #6F7FBE 0%, #3E4E98 18%, #24337A 46%, #141E4E 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55); }
-/* the sun's road on the water: broken strokes of light under it, and two fine swells across */
-.shape .sea::before { content: ""; position: absolute; left: 4%; width: 25%; top: 0; bottom: 0;
-  background: radial-gradient(50% 90% at 50% 0%, rgba(255, 206, 120, .55), rgba(255, 206, 120, .12) 55%, rgba(255, 206, 120, 0) 100%); }
-.shape .sea::after { content: ""; position: absolute; left: 0; right: 0; top: 30%; height: 1px; background: rgba(255, 255, 255, .22); box-shadow: 0 9px 0 rgba(255, 255, 255, .12), 0 19px 0 rgba(255, 255, 255, .07); }
-.shape .no { position: absolute; left: 7%; top: 6.4%; font: 600 12px/1 var(--fd); letter-spacing: .14em; color: rgba(23, 22, 19, .72); }
-.shape .pt { position: absolute; right: 7%; top: 6.4%; width: 7px; height: 7px; margin-top: 2px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #F6D48A, #B8861B); box-shadow: 0 0 0 3px rgba(184, 134, 27, .14); }
-/* the portrait: an arch with a fine paper mount and a hairline of brass, standing in front of the card */
-.arch { left: 22%; width: 56%; bottom: 0; border-radius: 999px 999px 10px 10px; overflow: hidden; background: #0E0D0C;
-  box-shadow: 0 0 0 4px #FBF7EE, 0 0 0 4.5px rgba(184, 134, 27, .55), 0 0 0 5px rgba(19, 18, 16, .3), 3px 6px 10px rgba(0, 0, 0, .3), 12px 34px 48px -14px rgba(0, 0, 0, .8); }
-.arch::before { content: ""; display: block; padding-bottom: 130%; }
-.arch img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; -webkit-user-drag: none; user-select: none; }
-.arch::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; background: linear-gradient(160deg, rgba(255, 255, 255, .1), rgba(255, 255, 255, 0) 40%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .45), inset 0 -30px 40px -30px rgba(0, 0, 0, .5); pointer-events: none; }
+/* (12.19) the portrait alone, in a frame of liquid glass: a pane of smoked glass round it, its rim lit at the upper left,
+   a glow inside along the top, and one long shadow down and to the right */
+.arch { top: 0; right: 0; bottom: 0; left: 0; padding: clamp(8px, .8vw, 11px); border-radius: clamp(22px, 2.2vw, 30px);
+  background: linear-gradient(160deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .05) 45%, rgba(255, 255, 255, .03));
+  -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .5), inset -1px -1px 0 rgba(255, 255, 255, .1), inset 0 0 0 .5px rgba(255, 255, 255, .16), inset 0 16px 24px -16px rgba(255, 255, 255, .3), 2px 4px 10px rgba(0, 0, 0, .3), 14px 40px 70px -24px rgba(0, 0, 0, .9); }
+.arch picture { position: absolute; top: clamp(8px, .8vw, 11px); right: clamp(8px, .8vw, 11px); bottom: clamp(8px, .8vw, 11px); left: clamp(8px, .8vw, 11px); overflow: hidden; border-radius: clamp(15px, 1.5vw, 20px); background: #0E0D0C; box-shadow: 0 0 0 .5px rgba(0, 0, 0, .6); }
+.arch img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 14%; -webkit-user-drag: none; user-select: none; }
+.arch picture::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: inherit; background: radial-gradient(70% 50% at var(--mx, 20%) var(--my, 10%), rgba(255, 255, 255, .16), rgba(255, 255, 255, 0) 70%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); pointer-events: none; }
 
 /* ---------- the sheets ---------- */
 .main { position: relative; z-index: 2; max-width: 1536px; margin: -30px auto 0; padding: 0 var(--pad); }
 .anchor { display: block; height: 0; scroll-margin-top: 78px; }
 .card { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--g); row-gap: 22px; --gap: clamp(18px, 2.2vw, 30px); margin-bottom: var(--gap); padding: clamp(24px, 3.4vw, 48px) clamp(18px, 3.4vw, 48px) clamp(30px, 3.8vw, 56px); color: var(--ink); }
-.stk .card { position: -webkit-sticky; position: sticky; top: 0; }
 /* (12.18, the owner) on a small computer screen, too, “in Korea’s Military” stays on the first line */
 .tjb { display: none; }
 @media (min-width: 721px) and (max-width: 1180px) { [lang=en] .pubs .ttl.tt { letter-spacing: -.025em; } [lang=en] .pubs .ttl.tj { letter-spacing: -.024em !important; word-spacing: 0 !important; } }
 @media (min-width: 995px) and (max-width: 1180px) { [lang=en] .pubs .ttl.tj { letter-spacing: -.025em !important; word-spacing: -.06em !important; } [lang=en] .pubs .ttl.tj .tjb { display: inline; } }
-@media (min-width: 900px) and (max-width: 1180px) { [lang=en] .pubs .ttl.tcy > .tm { display: block; text-align: justify; text-align-last: justify; } }
 /* (12.18, the owner) a sheet under the next one dims a little (script.js sets how much) */
-.card > .shade { position: absolute; z-index: 9; inset: 0; border-radius: var(--r-l); background: #0E0D0B; opacity: 0; pointer-events: none; }
-.stk .card:not(:last-of-type) > .shade { bottom: calc(-1 * var(--gap) - 2 * var(--r-l)); }
 .card::before, .card::after { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: var(--r-l); }
 /* each sheet: its paper lit from the upper left (a soft sheen over its colour), a bright cut edge along the top, a hairline
    round it, and two shadows, one close and one long */
 .card::after { z-index: -1; background: radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, var(--sheen, .5)), rgba(255, 255, 255, 0) 55%), var(--bg);
-  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .85), inset -1px 0 0 rgba(255, 255, 255, .3), inset 0 0 0 .5px rgba(19, 18, 16, .1), 0 1px 2px rgba(19, 18, 16, .08), -4px -18px 40px -26px rgba(19, 18, 16, .34), 6px 30px 56px -30px rgba(19, 18, 16, .4); }
-/* a second sheet under each, a shade deeper, standing a few pixels proud of its top edge once the sheet has arrived */
-.card::before { z-index: -2; bottom: auto; height: 120px; max-height: 100%; border-radius: var(--r-l) var(--r-l) 0 0; background: linear-gradient(180deg, var(--edge), rgba(0, 0, 0, 0)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 0 0 .5px rgba(19, 18, 16, .1); -webkit-mask: linear-gradient(#000 20%, transparent 80%); mask: linear-gradient(#000 20%, transparent 80%); transform: scaleX(.94); transition: transform 1.1s var(--ease); }
-.card.in::before { transform: translateY(-7px) scaleX(.965); }
-/* stacked, a sheet's paper runs on under the sheet after it (the space between the two, and that sheet's round corners):
-   while the two travel up the screen together the space shows the upper sheet's own paper, never a strip of a sheet
-   lying further down with its rows cut through. The last sheet has none after it and keeps its own foot. */
-.stk .card:not(:last-of-type)::after { bottom: calc(-1 * var(--gap) - 2 * var(--r-l)); }
-/* six papers: bright white, a mist blue, a parchment, a burnished ochre, a night navy and a dusk clay */
-.c-education { --bg: #FFFEFB; --edge: #DED8CA; }
-.c-affiliation { --bg: var(--peri); --edge: #B7BFD6; --mute: #555A6A; }
-.c-papers { --bg: #F0EADC; --edge: #D3CAB3; }
-.c-projects { --bg: radial-gradient(90% 70% at 100% 0%, rgba(255, 246, 220, .55), rgba(255, 246, 220, 0) 60%), linear-gradient(168deg, #EED7A2, #DDBB76 55%, #CDA55C); --edge: #BF9A55; --sheen: .45; --mute: #5A4520; --line: rgba(60, 42, 10, .16); }
-.c-talks { --bg: radial-gradient(80% 60% at 85% 0%, rgba(120, 140, 220, .16), rgba(120, 140, 220, 0) 70%), linear-gradient(180deg, #17214A, var(--navy) 40%); --edge: #0A1029; --sheen: .07; --ink: #F3F0E8; --mute: #A9B1CB; --line: rgba(255, 255, 255, .13); }
-.c-awards { --bg: linear-gradient(170deg, #EDCDBA, #E2B9A2); --edge: #CF9F87; --sheen: .4; --mute: #5E463B; --line: rgba(60, 30, 18, .14); }
-.c-talks::after { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 .5px rgba(255, 255, 255, .06), 0 1px 2px rgba(19, 18, 16, .2), -4px -18px 40px -26px rgba(19, 18, 16, .5), 6px 30px 56px -30px rgba(19, 18, 16, .55); }
-.c-talks::before { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .85), inset -1px 0 0 rgba(255, 255, 255, .3), inset 0 0 0 .5px rgba(19, 18, 16, .1), 0 1px 2px rgba(19, 18, 16, .08), 6px 30px 56px -30px rgba(19, 18, 16, .36); }
+/* (12.19) one paper for every sheet: a warm cream, lit from the upper left */
+.card::before { display: none; }
+.card { --bg: #FFFCF5; }
+.c-talks::after { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .85), inset 0 0 0 .5px rgba(19, 18, 16, .1), 0 1px 2px rgba(19, 18, 16, .08), 6px 30px 56px -30px rgba(19, 18, 16, .4); }
 /* the heading: the sheet's number, small, a fine rule run out from it, then the title */
 .c-h { grid-column: 1 / 5; display: flex; flex-direction: column; gap: 16px; align-self: start; min-width: 0; }
 .stk .c-h { position: -webkit-sticky; position: sticky; top: 96px; }
@@ -232,7 +197,7 @@ button { font: inherit; color: inherit; }
 .when { padding-top: 4px; font: 500 var(--t-2)/1.5 var(--fd); font-variant-numeric: tabular-nums; color: var(--mute); white-space: nowrap; transition: color .2s; }
 .when a { display: inline-block; margin: -11px -8px; padding: 11px 8px; text-decoration: none; border-radius: var(--r-s); }
 .ttl { font: 400 clamp(18.1px, 1.62vw, 22px)/1.3 var(--serif); letter-spacing: -.012em; }
-.ttl { text-align: justify; }   /* (12.18, the owner) titles set flush at both sides (not where the gaps would gape: script.js) */
+.ttl { text-align: left; }   /* (12.19) titles flush left: no line with its words pulled apart */
 .ttl.rag, .ttl .tm.rag { text-align: left; }
 [lang=ko] .ttl { font-weight: 600; font-size: clamp(17px, 1.42vw, 19.5px); line-height: 1.5; letter-spacing: -.02em; }
 /* (a title's link is a line of text: its box is padded above and below, which moves nothing, so a finger has 40px to land on) */
@@ -283,11 +248,6 @@ button { font: inherit; color: inherit; }
 }
 .rows > li > .aw { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
 .aw > .sub-line { margin-top: 0; }
-/* (12.18, the owner) the laurel hangs before the line, so a school set under the award stands under its first word */
-.rows > li > .aw { --lw: 26px; padding-left: var(--lw); }
-@media (min-width: 1400px) { .rows > li > .aw { --lw: 32px; } }
-.aw > .ttl { margin-left: calc(-1 * var(--lw)); }
-.aw > .ttl > .laurel { width: calc(var(--lw) - 6px); height: calc(var(--lw) - 6px); margin-right: 6px; }
 /* (12.18, the owner) the author's role as a pill, an outline only: one step quieter than the KCI badge beside it */
 .au { display: inline-block; padding: 0 8px; border-radius: 99px; font: 500 12px/19px var(--f); letter-spacing: .01em; white-space: nowrap; color: var(--ink); box-shadow: inset 0 0 0 1px rgba(22, 21, 18, .2); }
 .badge { display: inline-block; margin-left: 9px; padding: 2px 10px; border-radius: 99px; font: 600 12px/1.5 var(--f); white-space: nowrap; background: var(--bk); color: #fff; vertical-align: 1px; }
@@ -295,14 +255,13 @@ button { font: inherit; color: inherit; }
 /* a role (발표, Speaker, 연구과제): a small tag of the sheet's own ink, a hairline round it and a breath of light inside */
 .sub-line .badge { display: inline-block; margin-left: 4px; padding: 0 8px; font: 500 12px/19px var(--f); letter-spacing: .01em; vertical-align: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(255, 255, 255, .04)); color: var(--ink); box-shadow: inset 0 0 0 .75px currentColor; }
 /* (where the browser mixes colours: a soft glass pill, its rim a little of the ink, a hair of light along the top) */
-@supports (color: color-mix(in srgb, red, blue)) { .sub-line .badge { background: color-mix(in srgb, currentColor 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 38%, transparent), inset 0 1px 0 rgba(255, 255, 255, .35); } }
-.c-talks .sub-line .badge { color: #E9E3D3; background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .18); }
+/* (12.19) one pill on the whole page: a role is drawn as the author's pill is, an outline only, no fill */
+.sub-line .badge, .rows .sub-line .badge { background: none; box-shadow: inset 0 0 0 1px rgba(22, 21, 18, .2); }
 .note { color: var(--mute); }
 .laurel { display: inline-block; width: .8em; height: .8em; vertical-align: -.07em; margin-right: .2em; stroke-width: 1.5; }
 /* the marker that slides beside the row under the pointer (script) */
 .mkr { position: absolute; left: -16px; top: 0; width: 2px; height: 0; border-radius: 99px; background: var(--ink); pointer-events: none; opacity: 0; transition: transform .38s cubic-bezier(.2, .9, .2, 1), height .38s cubic-bezier(.2, .9, .2, 1), opacity .2s; }
 .mk-on > .mkr { opacity: 1; }
-.c-talks .mkr { background: var(--gold); }
 @media (hover: none) { .mkr { display: none; } }
 
 /* education and career: no date column; the years stand at the right on a dotted line, between the rows (the rule between
@@ -339,9 +298,9 @@ button { font: inherit; color: inherit; }
 /* a dissertation: a leaf of laid paper on the sheet, its upper edge caught by the light */
 .edu-thesis { display: flex; flex-direction: column; gap: 6px; padding: 15px 18px 17px; border-radius: var(--r-m); background: linear-gradient(180deg, #FBF8F1, #F5F1E7); box-shadow: inset 0 1px 0 #fff, var(--e1); transition: transform .25s var(--ease), box-shadow .25s; }
 @media (hover: hover) { .edu-thesis:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 #fff, var(--e2); } }
-.edu-label { font: 500 12.5px/1.4 var(--f); color: var(--mute); font-variant-numeric: tabular-nums; }
-.edu-ttl { font: 400 16.5px/1.34 var(--serif); letter-spacing: -.008em; }
-[lang=ko] .edu-ttl { font-weight: 600; font-size: 15.5px; line-height: 1.5; letter-spacing: -.02em; }
+.edu-label { font: 500 12px/1.4 var(--f); color: var(--mute); font-variant-numeric: tabular-nums; }
+.edu-ttl { font: 400 16px/1.34 var(--serif); letter-spacing: -.008em; }
+[lang=ko] .edu-ttl { font-weight: 600; font-size: 15px; line-height: 1.5; letter-spacing: -.02em; }
 .courses { margin: 16px 34px 0 58px; padding: 17px 20px 19px; border-radius: var(--r-m); background: linear-gradient(180deg, rgba(255, 255, 255, .92), rgba(255, 255, 255, .7)); box-shadow: inset 0 1px 0 #fff, var(--e2); }
 .courses-top { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; padding-bottom: 12px; border-bottom: 1px solid rgba(22, 21, 18, .1); }
 .courses-head { font: 700 17px/1.4 var(--f); white-space: nowrap; }
@@ -350,26 +309,13 @@ button { font: inherit; color: inherit; }
 [lang=en] .c-role::after { content: ")"; }
 [lang=ko] .c-role { font-weight: 700; font-size: 17px; color: var(--ink); }
 .courses-when { font-size: var(--t-2); color: var(--mute); font-variant-numeric: tabular-nums; }
-/* the courses: pills of one width in even columns (as many as the box holds: two Korean names, one English, to a phone's
-   row), in 가나다 order; each pill's language marks stand at its right end, so the marks line up down a column */
-.course-list { --cw: 118px; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--cw), 1fr)); gap: 6px; margin-top: 14px; }
-[lang=en] .course-list { --cw: 200px; }
-/* each course a pill of mist-blue glass, lit along its top */
-.course-list li { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 36px; padding: 0 12px; border-radius: 99px; font: 500 14px/1 var(--f); white-space: nowrap; color: #23283A;
-  background: linear-gradient(180deg, #EEF0F6, #E1E5EF); box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .95), inset -1px -1px 0 rgba(255, 255, 255, .4), inset 0 0 0 .5px rgba(40, 50, 90, .16), 0 1px 1px rgba(40, 50, 90, .06); }
+/* (12.19) the courses: a plain list, two to a row on a computer (one on a phone), each name with its language marks in small
+   type at the right and a hairline under it; in 가나다 / alphabetical order */
+.course-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(20px, 2.4vw, 36px); margin-top: 6px; }
+.course-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; padding: 11px 0 10px; border-bottom: 1px solid rgba(22, 21, 18, .08); font: 450 15px/1.35 var(--f); color: var(--ink); }
 .c-n { min-width: 0; }
-/* (12.18, the owner) each course's name and its language marks stand together in the middle of the pill */
-.c-lg { flex: none; display: flex; gap: 3px; }
-/* (12.18, the owner) on the Korean page a course with a language mark: its name in the middle, the mark at the right end
-   (an empty space as wide as the mark stands at the left; it gives way first where the pill is narrow) */
-[lang=ko] .course-list li:has(.c-lg) { padding: 0 8px; gap: 4px; }
-[lang=ko] .course-list li:has(.c-lg)::before { content: ""; flex: 1 1 0; min-width: 0; }
-[lang=ko] .course-list li:has(.c-lg) > .c-n { flex: none; margin: 0; }
-[lang=ko] .course-list li:has(.c-lg) > .c-lg { flex: 1 1 0; justify-content: center; min-width: max-content; }
-.c-kr, .c-en { padding: 3px 4px 2px; border-radius: 4px; font: 600 9.5px/1 var(--fd); letter-spacing: .08em; color: #4A5272; box-shadow: inset 0 0 0 .75px rgba(61, 70, 112, .32); }
-.c-awards .ttl { font: 640 clamp(26px, 3vw, 42px)/1.08 var(--fd); letter-spacing: -.035em; }
-[lang=ko] .c-awards .ttl { font-weight: 760; font-size: clamp(24px, 2.7vw, 38px); line-height: 1.2; letter-spacing: -.04em; }
-.c-awards .laurel { color: #8A5A2E; }
+.c-lg { flex: none; display: flex; gap: 6px; }
+.c-kr, .c-en { font: 600 10.5px/1 var(--fd); letter-spacing: .1em; color: var(--mute); }
 
 /* ---------- the foot: a shelf ---------- */
 /* the foot: a study at night, a lamp's warm light falling on the shelf from above */
@@ -397,15 +343,15 @@ button { font: inherit; color: inherit; }
 @media (hover: hover) { .mail-foot:hover, .log-foot:hover, .top-foot:hover { color: var(--bk); background: linear-gradient(180deg, var(--gold-l), var(--gold)) padding-box, linear-gradient(135deg, #FFF3D0, var(--gold-d)) border-box; box-shadow: inset 0 12px 16px -12px rgba(255, 255, 255, .6), 0 1px 0 rgba(0, 0, 0, .6), 4px 18px 34px -12px rgba(0, 0, 0, .9), 0 0 50px -4px rgba(241, 196, 110, .5); } }
 /* the shelf in two boards, at every width: the figures stand on the upper one, the cats and the books on the lower, against
    the dark. The drawing keeps one scale (its height); a narrow screen sees its middle, a wide one has room either side */
-.scene { --wf: clamp(170px, 15vw, 216px); --sh: 236px; --up: 200px; position: relative; height: calc(var(--up) + 24px + var(--wf) * .74); margin-top: clamp(26px, 5vw, 60px); -webkit-user-select: none; user-select: none; }
+.scene { --wf: clamp(120px, 10vw, 150px); --sh: 236px; --up: 200px; position: relative; height: calc(var(--up) + 24px + var(--wf) * .74); margin-top: clamp(26px, 5vw, 60px); -webkit-user-select: none; user-select: none; }
 /* the boards: oak, finished — a lit top edge, the face, a dark lip under it and the shadow cast on the wall */
 .scene::before, .scene::after { content: ""; position: absolute; left: 0; right: 0; height: 12px;
   background: linear-gradient(180deg, #E9D3AE 0, #E9D3AE 1px, #C9A26C 2px, #A87D47 55%, #7A5630 100%); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .35), 0 1px 0 rgba(0, 0, 0, .6), 0 18px 24px -10px rgba(0, 0, 0, .7), 0 -1px 18px rgba(255, 220, 160, .06); }
-.scene::before { bottom: var(--up); }
+.scene::before { display: none; }   /* (12.19) one board: the cat and the window on it */
 .scene::after { bottom: 30px; }
 .sc { position: absolute; left: 50%; bottom: 44px; width: min(100%, calc(var(--sh) * 5.4962)); height: var(--sh); transform: translateX(-50%); overflow: hidden; }
 /* the wordmark stands on the upper board like a row of cast letters, lit from above and fading into the board's shadow */
-.ft-wm { position: absolute; left: 0; right: 0; bottom: calc(var(--up) + 12px); font: 620 var(--wf)/.72 var(--fd); letter-spacing: -.05em; white-space: nowrap; color: #EDE7D8; pointer-events: none; }
+.ft-wm { position: absolute; left: 0; right: 0; bottom: calc(var(--up) - 8px); opacity: .55; font: 620 var(--wf)/.72 var(--fd); letter-spacing: -.05em; white-space: nowrap; color: #EDE7D8; pointer-events: none; }
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
   .ft-wm { color: transparent; background: linear-gradient(180deg, #FFFDF8 20%, #E4DCC9 70%, #A99F8B 100%); -webkit-background-clip: text; background-clip: text; }
   .ft-wm i { background: linear-gradient(180deg, #F7DA94, #D9A845 50%, #9A6F12); -webkit-background-clip: text; background-clip: text; }
@@ -424,9 +370,9 @@ button { font: inherit; color: inherit; }
 
 /* ---------- tablets and phones: one column ---------- */
 @media (max-width: 900px) {
-  :root { --sw: min(430px, calc(100vw - 2 * var(--pad) - 28px)); }
+  :root { --sw: min(250px, 58vw); }
   .hero-in { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; }
-  .h-r { grid-column: 1; grid-row: 2; justify-self: center; margin-top: 6px; }
+  .h-r { grid-column: 1; grid-row: 2; justify-self: start; margin: 8px 0 0 6px; }
   .ri { grid-row: 3; height: 98px; padding-top: 26px; }
   .name { margin-bottom: clamp(18px, 4vw, 28px); }
   .ri li { font-size: 15px; padding: 0 15px; }
@@ -435,7 +381,7 @@ button { font: inherit; color: inherit; }
   .c-b { grid-column: 1 / 13; }
   .h-en { margin-bottom: 7px; }
   .mkr { left: -12px; width: 4px; }
-  .scene { --wf: min(37vw, 172px); --sh: 180px; --up: 162px; }
+  .scene { --wf: min(28vw, 120px); --sh: 180px; --up: 162px; }
 }
 /* a phone: the bar is laid out once, the links in it from the start; over the cover the wordmark stands over them and they
    are clear, past it the two cross-fade. Only opacity changes as the page moves: nothing in the bar is laid out again */
@@ -451,12 +397,14 @@ button { font: inherit; color: inherit; }
   [lang=en] .by .vp { display: block; }
   .nav-in { padding: 0 5px; }
   .wm { position: absolute; z-index: 2; left: 18px; top: 50%; margin-top: -20px; transition: opacity .3s, visibility 0s; }
-  .links { flex: 1 1 auto; opacity: 0; pointer-events: none; transition: opacity .3s; -webkit-mask: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask: linear-gradient(90deg, #000 calc(100% - 22px), transparent); }
+  .links { flex: 1 1 auto; opacity: 0; pointer-events: none; transition: opacity .3s; --ml: 0px; --mr: 44px; -webkit-mask: linear-gradient(90deg, transparent, #000 var(--ml), #000 calc(100% - var(--mr)), transparent); mask: linear-gradient(90deg, transparent, #000 var(--ml), #000 calc(100% - var(--mr)), transparent); }
+  .links.l { --ml: 32px; }
+  .links.e { --mr: 0px; }
   .nav.sm .wm, .nav-in:has(.links a:focus-visible) .wm { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
   .nav.sm .links, .nav-in:has(.links a:focus-visible) .links { opacity: 1; pointer-events: auto; transition: opacity .3s .06s; }
   .nav-r { flex: none; }
   .lang-btn { padding: 0 13px; }
-  .links a { padding: 0 13px; }
+  .links a { padding: 0 12px; }
 }
 /* (the narrowest phones: an author's role and its badge may take two lines rather than run past the sheet) */
 @media (max-width: 350px) {
@@ -481,7 +429,7 @@ button { font: inherit; color: inherit; }
   .edu-theses { margin: 14px 30px 0 0; }
   .courses { margin: 16px 30px 0 0; padding: 15px 16px 17px; }
   .courses-top { display: block; }
-  .edu-ttl { font-size: 15.5px; }
+  .edu-ttl { font-size: 15px; }
   .inst { gap: 12px; }
   /* (the text runs to 13px short of the dotted line; beside the first row's year, as before) */
   .inst-t { padding-right: 28px; }
@@ -509,19 +457,18 @@ button { font: inherit; color: inherit; }
   /* (12.18) “A Study on Warrant Requirement and” holds line 1 at 384, and “…Error in Korea’s Military” its line 1 */
   [lang=en] .edu-ttl { letter-spacing: -.025em; }
   [lang=en] .pubs .ttl.tt { letter-spacing: -.03em; }
-  [lang=ko] .edu-ttl { font-size: 14.5px; }
+  [lang=ko] .edu-ttl { font-size: 14px; }
   .sub-line { font-size: 13px; }
   .inst-t .sub-line { letter-spacing: -.01em; }
   [lang=en] .rows .sub-line { letter-spacing: -.02em; }   /* (a meeting's or a sponsor's name and its badge on one line) */
   .rows .sub-line .badge { margin-left: 3px; padding: 0 6px; letter-spacing: 0; }
   .by { font-size: 13px; }
-  .when { font-size: 12.5px; }
+  .when { font-size: 12px; }
   .edu-label { font-size: 12px; }
   .courses-head { font-size: 16px; }
   [lang=ko] .c-role { font-size: 16px; }
-  .course-list li { font-size: 13.5px; }
-  .c-awards .ttl { font-size: 24px; }
-  [lang=ko] .c-awards .ttl { font-size: 23px; }
+  .course-list { grid-template-columns: minmax(0, 1fr); }
+  .course-list li { font-size: 14px; }
 }
 
 /* ---------- a dark screen: the room goes dark, the sheets stay paper ---------- */
@@ -529,26 +476,369 @@ button { font: inherit; color: inherit; }
   :root { --page: #0D0C0B; }
   .hero, .foot { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); }
   .nav { --nav-bg: rgba(243, 239, 228, .84); }
-  .c-education { --bg: #F6F2E8; }
-  .c-papers { --bg: #E9E3D1; }
+  .card { --bg: #F5F0E4; }
   .card::after { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 0 0 .5px rgba(0, 0, 0, .2), 0 1px 2px rgba(0, 0, 0, .4), -4px -18px 40px -24px rgba(0, 0, 0, .9), 6px 30px 56px -28px rgba(0, 0, 0, .9); }
-  .c-talks::after { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 .5px rgba(255, 255, 255, .1), -4px -18px 40px -24px rgba(0, 0, 0, .9), 6px 30px 56px -28px rgba(0, 0, 0, .9); }
 }
 
 /* ---------- print: the sheets as a plain list ---------- */
+
+/* ---------- (12.19) the cover, again: the name on one line; the interests as words with gold points, not chips (the bar
+   above is the page's one row of pills); on a tablet or phone the portrait stands at the right of the interests ---------- */
+.name { height: auto; }
+.name > span { white-space: nowrap; }
+.ri { height: auto; }
+.ri ul { gap: 0; flex-wrap: wrap; }
+.ri li, .ri li:hover { height: auto; padding: 0; border: 0; background: none; box-shadow: none; color: #F3EFE6; font: 450 clamp(15px, 1.35vw, 20px)/1.6 var(--f); letter-spacing: -.005em; }
+.ri li + li::before { content: "·"; margin: 0 .6em; color: var(--gold); }
+@media (max-width: 900px) {
+  :root { --sw: min(220px, 40vw); }
+  .hero-in { grid-template-columns: minmax(0, 1fr) var(--sw); grid-template-rows: auto auto; column-gap: clamp(16px, 4vw, 32px); align-items: end; }
+  .h-l { grid-column: 1 / 3; grid-row: 1; }
+  .h-r { grid-column: 2; grid-row: 2; justify-self: end; align-self: end; margin: 0; }
+  .ri { grid-column: 1; grid-row: 2; align-self: end; padding: 0 0 4px; }
+  .ri ul { flex-direction: column; flex-wrap: nowrap; gap: 2px; }
+  .ri li, .ri li:hover { font-size: clamp(15px, 4.1vw, 19px); line-height: 1.55; }
+  .ri li::before, .ri li + li::before { content: ""; display: inline-block; width: 12px; height: 1px; margin: 0 10px 0 0; vertical-align: middle; background: var(--gold); }
+  .name { margin-bottom: clamp(20px, 5vw, 32px); }
+}
+@media (max-width: 560px) {
+  [lang=en] .name { font-size: calc((100vw - 2 * var(--pad)) / 4.75); }
+}
+
+
+/* (12.19) the frame thinned to a hairline of glass, so the portrait reads as a photograph and not as a device's screen;
+   on a computer its foot stands on the interests' line */
+.arch { padding: 0; border-radius: clamp(16px, 1.5vw, 22px); background: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 0 0 5px rgba(255, 255, 255, .035), 2px 4px 10px rgba(0, 0, 0, .3), 14px 40px 70px -24px rgba(0, 0, 0, .9); }
+.arch picture { top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit; box-shadow: none; }
+.arch picture::after { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14); }
+@media (min-width: 901px) { .h-r { align-self: end; margin-bottom: 4px; } }
+@media (max-width: 900px) {
+  .name { margin-bottom: clamp(26px, 7vw, 40px); }
+  .hero { padding-bottom: calc(clamp(22px, 2.2vw, 30px) + 44px); }
+}
+
+
+/* ---------- (12.19) a modern finish: neutral greys for the cream and the brown, one quiet champagne for the gold, white
+   sheets, flat layers inside them (a hairline, no second card), Korean titles in the sans of the rest of the page ---------- */
+:root { --bk: #0C0C0E; --page: #F2F2F0; --ink: #111113; --mute: #6B6B70; --line: rgba(17, 17, 19, .1);
+  --gold: #C9A45C; --gold-l: #E3CC9A; --gold-d: #8C6C2E; }
+.card { --bg: #FFFFFF; }
+.hero { background: radial-gradient(80% 70% at 10% 0%, rgba(255, 255, 255, .05), rgba(255, 255, 255, 0) 60%), linear-gradient(180deg, #161618, var(--bk) 70%); }
+.hero::before { background: radial-gradient(closest-side, rgba(201, 164, 92, .1), rgba(201, 164, 92, .03) 55%, rgba(201, 164, 92, 0)); }
+.foot { background: radial-gradient(70% 60% at 50% 105%, rgba(201, 164, 92, .1), rgba(201, 164, 92, 0) 70%), linear-gradient(180deg, #161618, var(--bk)); }
+.edu-thesis { padding: 2px 0 2px 16px; border-radius: 0; background: none; box-shadow: inset 1.5px 0 0 var(--line); transition: box-shadow .25s var(--ease); }
+@media (hover: hover) { .edu-thesis:hover { transform: none; box-shadow: inset 1.5px 0 0 var(--gold); } }
+.courses { padding: 16px 0 4px; border-radius: 0; background: none; box-shadow: inset 0 1px 0 var(--line); }
+.courses-head { font-size: 16px; font-weight: 650; }
+.ri li, .ri li:hover { color: #EDEDEA; }
+@media (prefers-color-scheme: dark) { :root { --page: #0B0B0C; } .card { --bg: #F4F4F2; } }
+
+
+/* (12.19) a ripple under the finger or the click on every round button: it spreads from where it was pressed and fades,
+   slow out of the gate and soft to rest (the page's one easing) */
+.lang-btn, .mail-foot, .log-foot, .top-foot, .links a { overflow: hidden; isolation: isolate; }
+.rpl { position: absolute; z-index: -1; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(217, 180, 110, .45), rgba(217, 180, 110, 0)); transform: scale(0); animation: rpl .7s cubic-bezier(.2, .8, .2, 1) forwards; }
+@keyframes rpl { 60% { opacity: 1; } to { transform: scale(1); opacity: 0; } }
+
 @media print {
-  .nav, .foot .scene, .skip, .h-r::before, .h-r::after { display: none !important; }
+  .name b { background: none !important; color: #000 !important; animation: none !important; }
+  .hero::before, .hero::after { display: none !important; }
+  .nav, .foot .scene, .skip { display: none !important; }
   .hero { background: none; color: #000; padding: 0 0 12pt; border-radius: 0; }
   .alt, .ri h2 { color: #333; } .ri li { box-shadow: inset 0 0 0 1px #999; }
   .stage { display: none; } .hero-in { display: block; } .ri { height: auto; } .name { height: auto; }
   .main { margin: 0; padding: 0; } .card, .stk .card { position: static; display: block; break-inside: auto; padding: 10pt 0; margin: 0; }
   .card::before, .card::after { display: none; } .stk .c-h { position: static; }
-  .c-talks { --ink: #000; --mute: #444; --line: #ccc; }
   .foot { background: none; color: #000; box-shadow: none; padding: 8pt 0; } .mail-foot { box-shadow: none; transform: none; padding: 0; height: auto; color: #000; background: none; border: 0; } .log-foot, .top-foot, .card > .shade { display: none; }
   .rows > li { break-inside: avoid; }
+  .card, .h-l, .ri, .h-r { animation: none !important; transform: none !important; opacity: 1 !important; }
+}
+
+/* ---------- (12.19) motion bound to the scroll itself (where the browser runs it; nothing on the page waits for it) ----------
+   - the cover: as it is left, the name rises a little and the portrait, the nearer thing, rises faster and turns;
+   - each sheet comes up out of the page, tipped back a few degrees, and settles flat as it comes into full view;
+   - the fine rule after a sheet's number fills with gold as the sheet is read: where one is in it, at a glance. */
+@property --sp { syntax: "<percentage>"; inherits: false; initial-value: 0%; }
+.ix::after { background: linear-gradient(90deg, var(--gold-d), var(--gold)) 0 0 / var(--sp) 100% no-repeat, linear-gradient(90deg, currentColor, transparent); opacity: .8; }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .h-l, .ri { animation: lift-a linear both; animation-timeline: scroll(root); animation-range: 0 90vh; }
+    .h-r { animation: lift-b linear both; animation-timeline: scroll(root); animation-range: 0 90vh; }
+    .name { animation: name-thin linear both; animation-timeline: scroll(root); animation-range: 0 80vh; }
+    @keyframes name-thin { to { font-weight: 260; } }
+    @keyframes lift-a { to { transform: translateY(-9vh); opacity: .35; } }
+    @keyframes lift-b { to { transform: translateY(-16vh); } }
+    .card { view-timeline-name: --sec; transform-origin: 50% 0; animation: rise-in linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+    @keyframes rise-in { from { transform: perspective(1600px) translateY(70px) rotateX(-8deg) scale(.97); opacity: .25; } }
+    .ix::after { animation: fill-rule linear both; animation-timeline: --sec; animation-range: cover 18% exit 0%; }
+    @keyframes fill-rule { to { --sp: 100%; } }
+    /* (12.19) parallax in the ground itself: the gold glow behind the cover sinks slower than the page (it lies deeper),
+       and the footer's 0128 rises into its place as the last board comes into view */
+    .hero::before { animation: glow-sink linear both; animation-timeline: scroll(root); animation-range: 0 100vh; }
+    @keyframes glow-sink { to { transform: translateY(30vh) scale(1.18); opacity: .35; } }
+    .ft-wm { animation: wm-rise linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
+    @keyframes wm-rise { from { transform: translateY(22%); opacity: 0; } }
+    /* the cue: a gold thread at the foot of the cover with light running down it; it fades as soon as the page moves */
+    .hero::after { content: ""; position: absolute; left: 50%; bottom: calc(clamp(22px, 2.2vw, 30px) + 6px); width: 1px; height: 34px; margin-left: -.5px; pointer-events: none;
+      background: linear-gradient(180deg, rgba(217, 168, 69, 0), rgba(242, 207, 128, .95) 50%, rgba(217, 168, 69, 0)) 0 -34px / 1px 34px no-repeat, rgba(217, 168, 69, .22);
+      animation: cue-run 2.2s cubic-bezier(.5, 0, .3, 1) 1.2s infinite, cue-out linear both; animation-timeline: auto, scroll(root); animation-range: normal, 0 12vh; }
+    @keyframes cue-run { to { background-position: 0 34px, 0 0; } }
+    @keyframes cue-out { to { opacity: 0; } }
+}}
+/* the name: there at once; one sweep of light crosses it after the page has settled (where text can be clipped to a gradient) */
+@supports ((-webkit-background-clip: text) or (background-clip: text)) { @media (prefers-reduced-motion: no-preference) {
+  .name b { background: linear-gradient(100deg, rgba(255, 255, 255, 0) 42%, rgba(255, 246, 222, .95) 50%, rgba(255, 255, 255, 0) 58%) 130% 0 / 250% 100% no-repeat, linear-gradient(180deg, #FFFFFF 40%, #E4E4E0 100%);
+    -webkit-background-clip: text; background-clip: text; animation: name-sheen 1.6s cubic-bezier(.4, 0, .2, 1) .5s both, name-weigh 1.2s cubic-bezier(.2, .8, .2, 1) .05s both; }
+  .name .ch { transition: font-weight .5s var(--ease); }
+  /* kinetic type: the name draws itself from a hairline to its full weight (narrower, never wider, so nothing moves) */
+  @keyframes name-weigh { from { font-weight: 200; } }
+  @keyframes name-sheen { from { background-position: 130% 0, 0 0; } to { background-position: -30% 0, 0 0; } }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+
+/* ---------- (12.19) the maison: an ivory cover, the name set large in a display serif, the portrait cut out of its room and
+   standing in front of it; white sheets with fine hairlines; small capitals for the labels; the room always light.
+   (Van Cleef & Arpels' type and space, read for a scholar's page: a serif at its display size for what is named, a quiet
+   sans for what is read, wide margins, one champagne gold.) ---------- */
+@media screen {
+  :root { color-scheme: light; --page: #FAF8F4; --ink: #1D1B18; --mute: #75706A; --line: rgba(29, 27, 24, .11);
+    --gold: #B8955A; --gold-l: #DCC394; --gold-d: #8A6A33; --ivory: #F2ECE2;
+    --disp: "Yohan Serif Display", "Noto Serif KR", var(--serif);
+    --r-l: 6px; --sw: clamp(230px, 23vw, 360px); --nf: clamp(88px, 12vw, 196px); }
+  html, body { background: var(--page); }
+
+  /* the menu: pale glass in every light; the links in small capitals; the place marked by a hairline under the word */
+  .nav, .stk .nav:not(.sm) { --nav-bg: rgba(255, 255, 255, .66); --glass-hi: inset 0 0 0 .5px rgba(29, 27, 24, .1), inset 0 1px 0 rgba(255, 255, 255, .9); }
+  .stk .nav:not(.sm) .wm { color: var(--ink); }
+  .stk .nav:not(.sm) .wm i { color: var(--gold-d); }
+  .stk .nav:not(.sm) .links a { color: #57524A; }
+  .stk .nav:not(.sm) .lang-btn, .lang-btn { color: var(--ink); background: none; box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .22); }
+  .wm i { color: var(--gold-d); }
+  [lang=en] .links a, [lang=en] .lang-btn { font: 500 12px/1 var(--f); letter-spacing: .14em; text-transform: uppercase; }
+  .links a, .links a.on, .stk .nav:not(.sm) .links a.on { color: #57524A; }
+  .links a.on, .stk .nav:not(.sm) .links a.on { color: var(--ink); }
+  .links a.nav-ext, .stk .nav:not(.sm) .links a.nav-ext { color: var(--gold-d); }
+  @media (max-width: 1100px) { [lang=en] .links a { padding: 0 10px; font-size: 11.5px; letter-spacing: .1em; } }
+  @media (max-width: 780px) { [lang=en] .links a { padding: 0 8px; letter-spacing: .08em; } }
+  .ind { background: linear-gradient(var(--ink), var(--ink)) 50% 100% / calc(100% - 30px) 1px no-repeat !important; box-shadow: none !important; }
+  @media (hover: hover) { .links a:hover { background: none; color: var(--ink); } .lang-btn:hover { background: var(--ink); color: #fff; } }
+
+  /* the cover, as a gallery print (12.19, the owner): the name set large across the top, in English on both pages; under it
+     a framed print, a studio's warm paper behind the portrait, the name's lower part laid over the frame's top; the
+     interests at the print's left and the newest paper at its right, the same on a phone as on a desk */
+  .hero { --pw: clamp(220px, 21vw, 320px); --ov: calc(var(--nf) * .34); color: var(--ink); border-radius: 0; box-shadow: none; background: none;
+    padding: calc(var(--nav-h) + clamp(36px, 4.6vw, 76px)) var(--pad) calc(30px + clamp(56px, 6.4vw, 104px)); }
+  .hero::before, .hero::after { display: none !important; }
+  .hero-in { --cg: clamp(24px, 4vw, 72px); grid-template-columns: minmax(0, 1fr) var(--pw) minmax(0, 1fr); grid-template-rows: auto auto auto; column-gap: var(--cg); align-items: center; }
+  .h-l { display: contents; }
+  .name { grid-column: 1 / -1; grid-row: 1; position: relative; z-index: 3; justify-content: center; align-items: center; height: calc(var(--nf) * .96);
+    margin: 0 0 calc(-1 * var(--ov)); font: 400 var(--nf)/.96 var(--disp); letter-spacing: -.035em; color: var(--ink); }
+  [lang=ko] .name { font-weight: 400; font-size: var(--nf); line-height: .96; letter-spacing: -.035em; }
+  .name > span, [lang=ko] .name > span { padding: .02em .04em .14em; margin: -.02em 0 -.14em; }
+  .name b { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: inherit; }
+  .name .ch { color: color-mix(in oklab, var(--gold-d) calc(var(--k, 0) * 100%), var(--ink)); transition: color .5s var(--ease); }
+  /* the print */
+  .h-r { grid-column: 2; grid-row: 2; z-index: 1; width: var(--pw); margin: 0; justify-self: center; align-self: start; }
+  .stage { padding-bottom: 0; height: calc(var(--ov) + var(--pw) * 1.22); }
+  .arch { position: absolute; top: 0; right: 0; bottom: 0; left: 0; padding: 0; overflow: hidden; border-radius: 2px; -webkit-backdrop-filter: none; backdrop-filter: none;
+    background: radial-gradient(70% 58% at 46% 44%, #F3EEE5 0%, #E2D9CA 52%, #CDC1AE 100%);
+    box-shadow: 0 0 0 .5px rgba(29, 27, 24, .14), 0 2px 4px rgba(29, 27, 24, .05), 0 40px 70px -40px rgba(60, 44, 22, .45); }
+  .arch picture { top: 0; right: 0; bottom: 0; left: 0; border-radius: 0; background: none; box-shadow: none; overflow: hidden; }
+  /* the paper's grain over the print and the light falling off at its edges: one surface, not a cut-out laid on a colour */
+  .arch picture::after { display: block; content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 0; pointer-events: none; opacity: .5; mix-blend-mode: multiply;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .3 0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"),
+      radial-gradient(90% 80% at 50% 40%, rgba(0, 0, 0, 0) 55%, rgba(70, 52, 28, .22) 100%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+  /* the figure lower in the frame, the head just under the name with a little air above it; the frame's foot cuts it at the hips */
+  .arch img { left: 6%; width: 92%; height: auto; top: calc(var(--ov) + var(--pw) * (.06 - .073)); object-fit: fill;
+    filter: saturate(.92) contrast(1.03) drop-shadow(14px 10px 18px rgba(60, 44, 22, .26)); }
+  /* the caption */
+  .alt { grid-column: 2; grid-row: 3; position: relative; justify-content: center; height: 20px; margin: clamp(16px, 1.6vw, 22px) 0 0; font: 500 12px/20px var(--f); letter-spacing: .24em; text-transform: uppercase; color: var(--ink); }
+  .alt[lang=ko] { font-size: 13px; letter-spacing: .14em; }
+  .alt::before, .alt::after { content: ""; flex: none; width: 18px; height: 1px; background: var(--gold); box-shadow: none; }
+  .alt-log { position: absolute; right: 0; top: 50%; margin: -22px -4px 0 0; padding: 12px 4px; font: 500 12px/20px var(--f); letter-spacing: .16em; color: var(--gold-d); }
+  .alt-log svg { color: var(--gold-d); }
+  .alt-log:active { color: var(--ink); }
+  /* (12.19, the owner: the name once) no caption under the print: the Korean page keeps only its door to the Log, on a phone */
+  .alt { display: none; }
+  /* (12.19, the owner: an editorial cover) the two notes stagger: the interests by the face, flush to the print's left edge;
+     the newest paper at the print's foot, flush to its right edge. Big against small: the name at full size, the heads in
+     small sans capitals, the paper's title in the reading serif */
+  .ri, .lt { grid-row: 2; height: auto; margin: 0; padding: 0; }
+  .ri { grid-column: 1; align-self: start; justify-self: end; text-align: right; margin-top: calc(var(--ov) + var(--pw) * .1); }
+  .lt { grid-column: 3; align-self: end; justify-self: start; text-align: left; max-width: 210px; margin-bottom: 2px; }
+  /* each note hangs from the print by a hairline, as a caption is tied to its picture: the line starts at the print's edge
+     in the ink, a plain hairline to the note's edge (12.19, the owner: gold lines looked dated; gold is kept for the mark) */
+  .ri::before, .lt::before { content: ""; display: block; height: 1px; margin: 0 0 16px; }
+  .ri::before { margin-right: calc(-1 * var(--cg)); background: rgba(29, 27, 24, .24); }
+  .lt::before { margin-left: calc(-1 * var(--cg)); background: rgba(29, 27, 24, .24); }
+  .ri h2, .lt-h { height: auto; margin: 0 0 11px; font: 500 9.5px/14px var(--f); letter-spacing: .24em; text-transform: uppercase; color: var(--mute); }
+  [lang=ko] .ri h2, [lang=ko] .lt-h { font-size: 11px; letter-spacing: .06em; }
+  .ri ul { flex-direction: column; flex-wrap: nowrap; align-items: flex-end; gap: 0; }
+  /* one rule on both sides: a small sans capital names the note, the reading serif carries it */
+  .ri li, .ri li:hover { color: var(--ink); font: 400 14.5px/1.66 var(--serif); letter-spacing: -.006em; text-transform: none; }
+  [lang=ko] .ri li, [lang=ko] .ri li:hover { font: 400 14px/1.8 var(--serif); letter-spacing: -.01em; text-transform: none; }
+  .ri li::before, .ri li + li::before { content: none; }
+  .ri li { white-space: nowrap; }
+  .lt-t { display: block; font: 400 14.5px/1.45 var(--serif); letter-spacing: -.006em; text-transform: none; color: var(--ink); text-decoration: none; text-wrap: balance; transition: color .25s; }
+  [lang=ko] .lt-t { font: 400 14px/1.6 var(--serif); letter-spacing: -.01em; }
+  .lt-w { margin-top: 9px; font: 500 9.5px/14px var(--f); letter-spacing: .18em; text-transform: uppercase; color: var(--mute); }
+  [lang=ko] .lt-w { font-size: 11px; letter-spacing: .04em; }
+  /* the paper's title is a way down to the list: a fine arrow after it, in the ink of the line */
+  /* (the arrow takes no room in the line: it never carries the title's last word down a line with it) */
+  .lt-t::after { content: ""; display: inline-block; width: .9em; height: .55em; margin: 0 -1.3em 0 .4em; vertical-align: .08em; background: var(--mute);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 11'%3E%3Cpath d='M0 5.5h18.5M14 1l4.5 4.5L14 10' fill='none' stroke='%23000' stroke-width='1.2'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 11'%3E%3Cpath d='M0 5.5h18.5M14 1l4.5 4.5L14 10' fill='none' stroke='%23000' stroke-width='1.2'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: transform .35s var(--ease); }
+  @media (hover: hover) { .lt-t:hover::after { transform: translateX(3px); background: var(--ink); } }
+
+  /* the sheets: white, square-cut, a hairline and a long soft shadow; the headings in the display serif */
+  .card { --bg: #FFFFFF; }
+  .card::after { background: var(--bg); box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .09), 0 1px 2px rgba(29, 27, 24, .04), 0 34px 64px -40px rgba(70, 52, 24, .3); }
+  /* (12.19, the owner) no number over a sheet: its heading names it; only the fine rule stays, filling with the ink as the
+     sheet is read, the same hairline that ties each note in the cover to the print */
+  .ix { gap: 0; height: 12px; color: var(--mute); }
+  .ix::after { background: linear-gradient(var(--ink), var(--ink)) 0 0 / var(--sp) 100% no-repeat, linear-gradient(90deg, currentColor, transparent); opacity: .55; }
+  .ix::after { flex: 0 0 56px; }
+  .h { font: 400 clamp(34px, 3.1vw, 48px)/1.06 var(--disp); letter-spacing: -.025em; }
+  [lang=ko] .h { font: 400 clamp(30px, 2.8vw, 42px)/1.22 var(--disp); letter-spacing: -.045em; }
+  .h-en { letter-spacing: .22em; }
+
+  ::selection { background: rgba(184, 149, 90, .26); color: var(--ink); }
+  .h { font-size: clamp(34px, 3.3vw, 52px); }
+
+  /* the foot: the same ivory room, the shelf in daylight; the mark set in the display serif */
+  .foot { color: var(--ink); border-radius: 0; background: radial-gradient(60% 70% at 50% 0%, rgba(255, 255, 255, .8), rgba(255, 255, 255, 0) 70%), linear-gradient(180deg, #F6F2EB, var(--ivory));
+    box-shadow: inset 0 .5px 0 rgba(29, 27, 24, .12); }
+  .foot::before { display: none; }
+  .ft-wm, .ft-wm i { opacity: 1; font: 400 var(--wf)/.78 var(--disp); letter-spacing: -.03em; color: var(--ink); background: none; -webkit-background-clip: border-box; background-clip: border-box; }
+  .ft-wm i { color: var(--gold); }
+  .scene { height: auto; margin-top: clamp(30px, 4vw, 56px); padding-bottom: clamp(56px, 7vw, 104px); text-align: center; }
+  .scene::before, .scene::after { display: none; }
+  .ft-wm { position: relative; left: auto; right: auto; bottom: auto; display: inline-block; padding: 0 .06em .1em; pointer-events: auto; cursor: default; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  .mail-foot, .log-foot, .top-foot { color: var(--ink); border: 0; background: rgba(255, 255, 255, .7); box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .22), 0 10px 24px -16px rgba(70, 52, 24, .35); transform: none; }
+  /* (12.19) the same on both pages: Log and Contact are English words in the Korean page too */
+  .mail-foot:not(.shown), .log-foot { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
+  .mail-foot:active, .log-foot:active, .top-foot:active { transform: scale(.97); box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .3); }
+  @media (hover: hover) { .mail-foot:hover, .log-foot:hover, .top-foot:hover { color: #fff; background: var(--ink); box-shadow: inset 0 0 0 .5px var(--ink), 0 14px 28px -16px rgba(29, 27, 24, .5); } }
+  @media (max-width: 720px) { [lang=en] .links a { font-size: 11.5px; letter-spacing: .08em; } }
+  /* a tablet held upright and a phone: the same cover, smaller: a small print between two narrow notes (12.19, the owner) */
+  @media (max-width: 820px) {
+    /* the computer's proportions, scaled: the print 1.74 times the name's size, the notes a fifth of the print away */
+    .hero { --pw: max(calc(var(--nf) * 1.74), min(38vw, 300px)); padding-bottom: calc(30px + clamp(48px, 13vw, 80px)); }
+    /* (12.19, the owner: the computer's is the prettier) as on a computer, the first screen is the cover alone: the name and
+       the print stand in the screen's own space, a little above its middle, and the first sheet waits below the fold */
+    .hero { display: flex; flex-direction: column; justify-content: center; min-height: min(82vh, 740px); min-height: min(82svh, 740px); }
+    .hero-in { width: 100%; }
+    .hero-in { --cg: clamp(12px, 3.6vw, 40px); grid-template-columns: minmax(0, 1fr) var(--pw) minmax(0, 1fr); column-gap: var(--cg); }
+    /* both notes keep clear of the name: a note too tall for the print lengthens the row, it never climbs into the name */
+    .ri { margin-top: calc(var(--ov) + 4px); }
+    .lt { margin-top: calc(var(--ov) + 4px); }
+    .ri::before, .lt::before { margin-bottom: 10px; }
+    .ri h2, .lt-h { margin-bottom: 6px; font-size: 7.5px; line-height: 11px; letter-spacing: .22em; white-space: normal; text-wrap: balance; }
+    [lang=ko] .ri h2, [lang=ko] .lt-h { font-size: 9px; line-height: 13px; letter-spacing: .04em; }
+    .ri li, .ri li:hover { font-size: 11px; line-height: 1.3; padding-bottom: 0; }
+    .ri li + li { margin-top: 4px; }
+    [lang=ko] .ri li, [lang=ko] .ri li:hover { font-size: 11px; line-height: 1.65; padding-bottom: 0; }
+    [lang=ko] .ri li + li { margin-top: 0; }
+    .lt-t { font-size: 11px; line-height: 1.36; text-wrap: balance; }
+    [lang=ko] .lt-t { font-size: min(11px, 2.66vw); line-height: 1.6; }   /* ("선거관리위원회법의" is one word: it must fit the note's width) */
+    .lt-w { margin-top: 5px; font-size: 7.5px; line-height: 11px; letter-spacing: .16em; white-space: nowrap; }
+    [lang=ko] .lt-w { font-size: 9px; line-height: 13px; }
+    /* the Korean page's door to the Log, under the print; it takes no height (the two pages stay one height) */
+    .alt { display: block; grid-column: 2; grid-row: 3; position: relative; width: auto; height: 0; margin: 0; }
+    .alt::before, .alt::after { content: none; }
+    .alt-log { top: 10px; left: 50%; right: auto; margin: 0; transform: translateX(-50%); white-space: nowrap; font-size: 10px; letter-spacing: .22em; }
+    .alt-log svg { width: 9px; height: 9px; }
+  }
+  /* a tablet held upright has the room for the computer's note sizes */
+  @media (min-width: 561px) and (max-width: 820px) {
+    .ri::before, .lt::before { margin-bottom: 14px; }
+    .ri h2, .lt-h { margin-bottom: 10px; font-size: 9.5px; line-height: 14px; letter-spacing: .24em; }
+    [lang=ko] .ri h2, [lang=ko] .lt-h { font-size: 11px; line-height: 15px; }
+    .ri li, .ri li:hover { font-size: 14px; line-height: 1.5; }
+    [lang=ko] .ri li, [lang=ko] .ri li:hover { font-size: 14px; line-height: 1.7; }
+    .ri li + li { margin-top: 2px; }
+    .lt-t { font-size: 14px; line-height: 1.45; }
+    [lang=ko] .lt-t { font-size: 14px; line-height: 1.6; }
+    .lt-w { margin-top: 8px; font-size: 9.5px; line-height: 14px; letter-spacing: .18em; }
+    [lang=ko] .lt-w { font-size: 11px; line-height: 15px; }
+    .alt-log { font-size: 11px; }
+  }
+  @media (max-width: 560px) {
+    :root { --nf: calc((100vw - 2 * var(--pad)) / 5); }
+    /* a phone's note is too narrow for the arrow to hang after the title: it stands after the note's head, and the whole
+       note is the link */
+    .lt { position: relative; }
+    .lt-t::before { content: ""; position: absolute; top: -8px; right: -8px; bottom: -8px; left: -8px; }
+    .lt-t::after { display: none; }
+    .lt-h::after { content: ""; display: inline-block; width: 1.5em; height: .8em; margin-left: .5em; vertical-align: -.06em; background: var(--mute);
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 11'%3E%3Cpath d='M0 5.5h18.5M14 1l4.5 4.5L14 10' fill='none' stroke='%23000' stroke-width='1.2'/%3E%3C/svg%3E") center / contain no-repeat;
+              mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 11'%3E%3Cpath d='M0 5.5h18.5M14 1l4.5 4.5L14 10' fill='none' stroke='%23000' stroke-width='1.2'/%3E%3C/svg%3E") center / contain no-repeat; }
+    .name, [lang=en] .name, [lang=ko] .name { font-size: var(--nf); }
+  }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .name { animation: none; }
+  .name b { animation: name-in 1.3s var(--ease) .05s both; }
+  @keyframes name-in { from { transform: translateY(.5em); opacity: 0; } }
+}
+@supports (animation-timeline: view()) { @media screen and (prefers-reduced-motion: no-preference) {
+  /* leaving the cover, the figure drifts down inside its frame (it stands deeper than the frame's edge) */
+  .h-r { animation: none; }
+  .arch img { animation: fig-sink linear both; animation-timeline: scroll(root); animation-range: 0 90vh; }
+  @keyframes fig-sink { to { transform: translateY(9%); } }
+}}
+
+/* ---------- (12.19, the owner: "the whole page dated → refined") one continuous page, as a printed monograph is: no
+   floating sheets and no shadows under them; each part opens on a full-width hairline and is held by its white space
+   alone. The measures inside are untouched (the same padding as the sheets had), so no line breaks anywhere. Depth is
+   kept where it means something: the print in the cover. Gold is kept for the mark's point and the way to the Log. ---------- */
+@media screen {
+  .card { margin-bottom: 0; padding-top: clamp(44px, 5.2vw, 84px); padding-bottom: clamp(52px, 5.8vw, 92px); }
+  .card::after { background: none; border-radius: 0; box-shadow: inset 0 1px 0 rgba(29, 27, 24, .14); }
+  .main > .card:first-child::after, .main > :first-child.card::after { box-shadow: inset 0 1px 0 rgba(29, 27, 24, .14); }
+  /* the institutions' marks as small round seals: white, a hairline round them, flat (no tile, no lift) */
+  .inst-logo { border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .16); }
+  .inst-logo:active { transform: none; }
+  @media (hover: hover) { .inst-logo:hover { transform: none; box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .4); } }
+  /* the foot: the same paper as the page, under a hairline; the buttons flat */
+  .foot { background: none; box-shadow: inset 0 1px 0 rgba(29, 27, 24, .14); margin-top: 0; }
+  .mail-foot, .log-foot, .top-foot { background: transparent; box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .28); }
+  @media (hover: hover) { .mail-foot:hover, .log-foot:hover, .top-foot:hover { box-shadow: inset 0 0 0 .5px var(--ink); } }
+}
+/* each part comes in quietly: a short rise and a fade, no tilt */
+@supports (animation-timeline: view()) {
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .card { animation-name: rise-soft; }
+    @keyframes rise-soft { from { transform: translateY(28px); opacity: 0; } }
+  }
+}
+/* (12.19, the owner) the cover without the hairlines: each note is held to the print by white space alone, as on a page of a
+   catalogue. On a phone the computer's proportions themselves: the print 1.74 times the name's size and the notes a third of
+   the name away from it (a smaller print and a wider margin round it); the notes a size smaller, so the cover breathes as
+   the computer's does. */
+@media screen {
+  .ri::before, .lt::before { content: none; }
+  @media (max-width: 560px) {
+    .hero { --pw: calc(var(--nf) * 1.74); }
+    .hero-in { --cg: calc(var(--nf) * .33); }
+    .ri h2, .lt-h { margin-bottom: 7px; font-size: 7px; line-height: 10px; }
+    [lang=ko] .ri h2, [lang=ko] .lt-h { font-size: 8.5px; line-height: 12px; }
+    .ri li, .ri li:hover, [lang=ko] .ri li, [lang=ko] .ri li:hover { font-size: 10px; }
+    .lt-t, [lang=ko] .lt-t { font-size: 10px; }
+    .lt-w { font-size: 7px; line-height: 10px; }
+    [lang=ko] .lt-w { font-size: 8.5px; line-height: 12px; }
+    /* (12.19, the owner: too empty under the Log) the cover a shorter screen, its foot closer: the first part shows its
+       head at the bottom of the first screen */
+    .hero { min-height: min(70vh, 620px); min-height: min(70svh, 620px); padding-bottom: 44px; }
+    .card { padding-top: 40px; }
+  }
 }

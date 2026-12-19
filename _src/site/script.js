@@ -115,7 +115,15 @@
     // the section's link is kept in sight in a row that scrolls (a phone)
     var L = a.offsetLeft - 28, R = a.offsetLeft + a.offsetWidth + 28 - links.clientWidth;
     if (links.scrollLeft > L) links.scrollLeft = Math.max(0, L); else if (links.scrollLeft < R) links.scrollLeft = R;
+
+    ends(links);
   }
+  function ends(links) {
+    var l = links.scrollLeft > 2, e = links.scrollLeft + links.clientWidth >= links.scrollWidth - 2;
+    if (l !== links.classList.contains('l')) links.classList.toggle('l', l);
+    if (e !== links.classList.contains('e')) links.classList.toggle('e', e);
+  }
+  all('.links').forEach(function (n) { n.addEventListener('scroll', function () { ends(n); }, { passive: true }); });
   var ticking = false;
   function sync(all_) {
     ticking = false;
@@ -144,38 +152,13 @@
   // foot a little above the middle of the screen, and the next sheet slides over it from below (so every row passes
   // through the clear lower half of the screen before anything covers it) ----------
   var sticky = window.CSS && CSS.supports && (CSS.supports('position', 'sticky') || CSS.supports('position', '-webkit-sticky'));
+  // (12.19) the sheets lie one after another, none sliding over the last; the cover still marks the page for the menu's
+  // smoked glass
   function stack() {
-    if (!sticky) { where(); return; }
-    var vh = window.innerHeight, cards = all('.card', view()).filter(seen);
-    cards.forEach(function (c, i) {
-      var h = c.offsetHeight, rest = 72 + i * 8, top = Math.round(h <= vh - rest - 24 ? rest : vh * 0.56 - h) + 'px';
-      c.style.zIndex = i + 1;
-      if (c.style.top !== top) c.style.top = top;
-      // (12.18, the owner: depth) the point a sheet sinks toward: its middle if it rests whole under the menu, else the
-      // middle of the part left in sight
-      c.style.transformOrigin = '50% ' + Math.round(h <= vh - rest - 24 ? h / 2 : h - vh * 0.28) + 'px';
-      if (!c.querySelector(':scope > .shade')) { var sh = document.createElement('i'); sh.className = 'shade'; sh.setAttribute('aria-hidden', 'true'); c.appendChild(sh); }
-    });
-    sheets = cards;
     root.classList.add('stk');
     where();
-    depth();
   }
-  // ---------- depth: as the next sheet slides over one, that one sinks back a little and dims, as paper under paper
-  // (transform and opacity only; read all, then write all) ----------
-  var sheets = [];
-  function depth() {
-    if (!sheets.length) return;
-    var vh = window.innerHeight, rs = sheets.map(function (c) { return c.getBoundingClientRect(); }), still = calm();
-    sheets.forEach(function (c, i) {
-      var p = 0, n = rs[i + 1];
-      if (n && !still) p = Math.max(0, Math.min(1, (rs[i].bottom - n.top) / Math.max(1, Math.min(vh * 0.5, rs[i].height))));
-      p = Math.round(p * 100) / 100;
-      if (c._dp === p) return; c._dp = p;
-      c.style.transform = p ? 'scale(' + (1 - 0.04 * p).toFixed(4) + ')' : '';
-      var sh = c.querySelector(':scope > .shade'); if (sh) sh.style.opacity = (0.26 * p).toFixed(3);
-    });
-  }
+  function depth() {}
   // where each section begins on the page (its mark stands in the flow before the sheet, so a sheet at rest does not move it)
   function where() {
     var y0 = window.pageYOffset;
@@ -359,7 +342,8 @@
     subs.forEach(function (s) { s.style.whiteSpace = 'nowrap'; });
     subs.forEach(function (s) {
       r.selectNodeContents(s);
-      var nat = r.getBoundingClientRect().width, cs = getComputedStyle(s);
+      // (a sheet may be mid-way through its rise, drawn scaled and tipped: read the text's width in the box's own units)
+      var box = s.getBoundingClientRect().width, nat = r.getBoundingClientRect().width * (box > 0 ? s.clientWidth / box : 1), cs = getComputedStyle(s);
       var room = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       if (nat > 0 && room > 40) k = Math.min(k, (room - 1) / nat);
     });
@@ -447,6 +431,52 @@
     }, { rootMargin: '0px 0px -14% 0px' });
     all('.card').forEach(function (c) { io.observe(c); });
   }
+  // (12.19) the light on the portrait's glass follows the pointer (a mouse or a pen only)
+  (function () {
+    var hero = document.querySelectorAll('.hero');
+    if (calm() || !window.PointerEvent || !(window.matchMedia && matchMedia('(hover: hover)').matches)) return;
+    Array.prototype.forEach.call(hero, function (h) {
+      var a = h.querySelector('.arch'); if (!a) return;
+      var f = 0, ev = null;
+      function go() { f = 0; var r = a.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+        a.style.setProperty('--mx', Math.round(Math.max(0, Math.min(1, x)) * 100) + '%'); a.style.setProperty('--my', Math.round(Math.max(0, Math.min(1, y)) * 100) + '%'); }
+      h.addEventListener('pointermove', function (e) { if (e.pointerType === 'touch') return; ev = e; if (!f) f = raf(go); }, { passive: true });
+      h.addEventListener('pointerleave', function () { ['--mx', '--my'].forEach(function (k) { a.style.removeProperty(k); }); });
+    });
+  })();
+  // (12.19) kinetic type: on a computer the name's letters answer the pointer: those under it take the gold, by distance, and
+  // settle back when it leaves (the letters are wrapped only when the pointer first comes; the name stays one text)
+  (function () {
+    if (calm() || !(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches)) return;
+    all('.hero').forEach(function (h) {
+      var name = h.querySelector('.name'); if (!name) return;
+      var chs = null, f = 0, ev = null;
+      function wrap() {
+        chs = [];
+        all('b', name).forEach(function (b) {
+          var t = b.textContent; b.textContent = '';
+          Array.prototype.forEach.call(t, function (c) { var s = document.createElement('span'); s.className = 'ch'; s.textContent = c; s.setAttribute('aria-hidden', 'true'); b.appendChild(s); chs.push(s); });
+          var vh = document.createElement('span'); vh.className = 'vh'; vh.textContent = t; b.appendChild(vh);
+        });
+      }
+      function go() { f = 0;
+        var sz = parseFloat(getComputedStyle(name).fontSize) || 100;
+        chs.forEach(function (s) { var r = s.getBoundingClientRect(), dx = ev.clientX - (r.left + r.width / 2), dy = ev.clientY - (r.top + r.height / 2);
+          s.style.setProperty('--k', Math.exp(-(dx * dx + dy * dy) / (2 * sz * sz * .5)).toFixed(3)); });
+      }
+      name.addEventListener('pointerenter', function () { if (!chs) wrap(); });
+      name.addEventListener('pointermove', function (e) { if (!chs) wrap(); ev = e; if (!f) f = raf(go); }, { passive: true });
+      name.addEventListener('pointerleave', function () { if (chs) chs.forEach(function (s) { s.style.removeProperty('--k'); }); });
+    });
+  })();
+  // (12.19) the ripple: one short-lived circle under the press on a round button
+  if (!calm()) document.addEventListener('pointerdown', function (e) {
+    var b = e.target.closest && e.target.closest('.lang-btn, .mail-foot, .log-foot, .top-foot, .links a'); if (!b) return;
+    var r = b.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2, s = document.createElement('span');
+    s.className = 'rpl'; s.setAttribute('aria-hidden', 'true');
+    s.style.width = s.style.height = d + 'px'; s.style.left = (e.clientX - r.left - d / 2) + 'px'; s.style.top = (e.clientY - r.top - d / 2) + 'px';
+    b.appendChild(s); setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 800);
+  }, { passive: true });
   // a marker slides beside the dated row under the pointer (a mouse or a pen; not a finger)
   (function () {
     if (!window.PointerEvent) return;

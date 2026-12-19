@@ -1,11 +1,10 @@
-/* Three taps on the 0128. mark in the menu retain the existing shortcut. The foot's two doors keep their gestures (three
-   presses): the left part of the shelf opens the Log, the right part 책장. */
+/* Three taps on the 0128. mark in the menu retain the existing shortcut. (12.19, the owner) three presses on the large
+   0128. at the foot open the Log's own tools; 책장 has no door on this page (its address opens it). */
 (function () {
   'use strict';
   // Every app owns its own access checks. Never put a PIN verifier on the landing page.
   var DOORS = {
     songgong: { path: '/psat/' },
-    shelf: { path: '/1502/' },
     log: { path: '/log/', mark: 'log:tools' }
   };
   var ORIGIN = 'https://0128.kr';
@@ -29,11 +28,10 @@
       if (times.length >= 3) { times = []; openApp(n); }
     });
   }
-  // the shelf at the foot: the cat is the Log's door and the arched window 책장's (only what is drawn there answers)
+  // the foot: only the mark itself answers
   function footDoor(e) {
     var t = e.target;
-    if (!t || !t.closest) return null;
-    return t.closest('.d-log') ? 'log' : t.closest('.d-win') ? 'shelf' : null;
+    return t && t.closest && t.closest('.ft-wm') ? 'log' : null;
   }
   function wire() {
     Array.prototype.forEach.call(document.querySelectorAll('.profile-logo'), function (el) { door(el, 'songgong'); });

@@ -64,7 +64,9 @@ class _Text(HTMLParser):
         serif = {'ttl', 'edu-ttl'}  # the works' titles
         # the name (and the name in the other language beneath it) has faces of its own, cut to its letters; the English
         # welcome letter is set in the reading face
-        self.stack.append('serif' if serif & set(cls) else None)
+        # (12.19) the name and the sheets' headings: a display cut of the serif (its largest optical size)
+        disp = {'name', 'h'}
+        self.stack.append('disp' if disp & set(cls) else 'serif' if serif & set(cls) else None)
 
     def handle_endtag(self, tag):
         if tag not in self.VOID and self.stack:
@@ -174,7 +176,8 @@ def build(body_html, site=None):
     txt = lambda view, role: p.out.get((view, role), '')
     sets = {
         'display': ASCII + PUNCT + '§~',
-        'serif-ko': ''.join(sorted(set(txt('ko', 'serif') + ASCII + PUNCT) - set('\n\t'))),
+        'serif-ko': ''.join(sorted(set(txt('ko', 'serif') + txt('ko', 'disp') + ASCII + PUNCT) - set('\n\t'))),
+        'serif-disp': ''.join(sorted(set(txt('en', 'disp') + txt('ko', 'disp') + ASCII) - set('\n\t'))),
         'serif-en': ''.join(sorted(set(txt('en', 'serif') + ASCII + PUNCT) - set('\n\t'))),
         # every Hangul letter either page shows (the English page has only its 한국어 button)
         'text-ko': ''.join(sorted(c for c in set(re.sub(r'<[^>]+>', '', _views(body_html))) if HANGUL(c))),
@@ -186,6 +189,7 @@ def build(body_html, site=None):
         'serif-ko-600': lambda: _cut((SRC / 'NotoSerifKR-600.ttf').read_bytes(), sets['serif-ko'], '', '', rename=False),
         'serif-en-400': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'Regular', {'wght': 400, 'opsz': 16}),
         'serif-en-600': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'SemiBold', {'wght': 600, 'opsz': 20}),
+        'serif-disp': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-disp'], 'Yohan Serif Display', 'Regular', {'wght': 400, 'opsz': 60}),
         'text-ko': lambda: _cut(_fetch('PretendardVariable.woff2'), sets['text-ko'], 'Yohan Text KO', 'Variable'),
     }
     key = hashlib.sha256((Path(__file__).read_text() + json.dumps(sets, ensure_ascii=False)).encode()).hexdigest()[:16]
@@ -210,6 +214,7 @@ def build(body_html, site=None):
         face('Noto Serif KR', 'serif-ko-600', 600, 'swap'),
         face('Yohan Serif EN', 'serif-en-400', 400, 'swap'),
         face('Yohan Serif EN', 'serif-en-600', 600, 'swap'),
+        face('Yohan Serif Display', 'serif-disp', 400, 'swap'),
         face('Yohan Text KO', 'text-ko', '45 920', 'swap')[:-1] + f';unicode-range:{HANGUL_RANGE}}}',
     ]) + '\n'
     # the display face sets the name, the first thing painted: it is fetched with the page
@@ -226,6 +231,7 @@ def _license(files):
         ('display.*.woff2  (family "Yohan Display")', 'a cut of Outfit', rec(_fetch('outfit-latin.woff2'))),
         ('serif-ko-*.woff2  (family "Noto Serif KR")', 'a cut of Noto Serif KR', rec((SRC / 'NotoSerifKR-400.ttf').read_bytes())),
         ('serif-en-*.woff2  (family "Yohan Serif EN")', 'a cut of Source Serif 4', rec(_fetch('ss4-latin.woff2'))),
+        ('serif-disp.*.woff2  (family "Yohan Serif Display")', 'a cut of Source Serif 4 (optical size 60)', rec(_fetch('ss4-latin.woff2'))),
         ('text-ko.*.woff2  (family "Yohan Text KO")', 'a cut of Pretendard Variable', rec(_fetch('PretendardVariable.woff2'))),
     ]
     head = ('The files in this folder are cut-down copies (only the letters the page uses) of the fonts below.\n'
