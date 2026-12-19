@@ -40,7 +40,7 @@ async function uiPush() {
   if (!ks.length || !navigator.onLine || !api.base() || !api.hasToken()) return;
   const ui = {}; for (const k of ks) ui[k] = { at: UI.at[k], v: UI.v[k] };
   try {
-    const r = await fetch(api.base() + '/api/prefs', { method: 'PUT', cache: 'no-store', headers: { 'content-type': 'application/json', ...api.authHeader() }, body: JSON.stringify({ hidden: {}, ui }) });
+    const r = await fetch(api.base() + '/api/prefs', { method: 'PUT', cache: 'no-store', headers: { 'content-type': 'application/json', ...api.authHeader() }, body: JSON.stringify({ hidden: {}, ui }), ...(typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(20000) } : {}) });
     if (!r.ok) return;
     const d = await r.json().catch(() => null);
     if (d && d.ui && typeof d.ui === 'object') {   // (kept there: what was sent is sent no more)

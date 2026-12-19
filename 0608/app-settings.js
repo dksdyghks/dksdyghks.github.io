@@ -31,7 +31,7 @@ async function diagLast(force) {
   if (navigator.onLine === false) throw fail('offline');
   diagAsk = diagAsk || (async () => {
     let r;
-    try { r = await fetch(api.base() + '/api/diag/last', { headers: api.authHeader(), cache: 'no-store' }); } catch (e) { throw fail(navigator.onLine === false ? 'offline' : 'server'); }
+    try { r = await fetch(api.base() + '/api/diag/last', { headers: api.authHeader(), cache: 'no-store', ...(typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(20000) } : {}) }); } catch (e) { throw fail(navigator.onLine === false ? 'offline' : 'server'); }
     const d = await r.json().catch(() => null);
     if (r.status === 404) return null;   // (no check made yet)
     if (!r.ok || !d) throw fail((d && d.error) || 'http_' + r.status);

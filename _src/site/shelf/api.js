@@ -321,8 +321,16 @@ function xhrPut(url, blob, onProgress, contentType) {
       if (x.status === 423) { lockedNow(); reject(new ApiError('app_locked', 423)); return; }
       if (x.status >= 200 && x.status < 300) resolve(d || {}); else reject(new ApiError((d && d.error) || 'http_' + x.status, x.status));
     };
+    // (12.19) an upload that stops moving is ended, not left at 올리는 중 for good: 60 s with no byte sent (or no answer
+    // once all were sent) aborts it, and the caller is told as if the connection had dropped
+    let last = Date.now();
+    const watch = setInterval(() => { if (Date.now() - last > 60000) { clearInterval(watch); x.abort(); } }, 5000);
+    const prog = x.upload.onprogress;
+    x.upload.onprogress = (e) => { last = Date.now(); prog(e); };
+    x.onloadend = () => clearInterval(watch);
     x.onerror = () => reject(new ApiError('offline', 0));
     x.ontimeout = () => reject(new ApiError('offline', 0));
+    x.onabort = () => reject(new ApiError('offline', 0));
     x.send(blob);
   });
 }

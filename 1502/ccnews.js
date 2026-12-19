@@ -52,7 +52,7 @@ async function fetchJson(op, params) {
   if (!base || !api.hasToken()) throw fail('auth', 401);
   const qs = new URLSearchParams(params).toString();
   let r;
-  try { r = await fetch(`${base}/api/ccourt/${op}${qs ? '?' + qs : ''}`, { headers: api.authHeader(), cache: 'no-store' }); }
+  try { r = await fetch(`${base}/api/ccourt/${op}${qs ? '?' + qs : ''}`, { headers: api.authHeader(), cache: 'no-store', ...(typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(20000) } : {}) }); }   // (12.19: a server that does not answer ends the wait)
   catch (e) { throw fail(navigator.onLine === false ? 'offline' : 'server'); }
   const d = await r.json().catch(() => null);
   if (!r.ok || !d) throw fail((d && d.error) || 'http_' + r.status, r.status);
