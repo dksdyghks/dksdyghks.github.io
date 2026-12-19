@@ -866,6 +866,7 @@ function ownPapers() {
     if (picked.length) return picked.map((f) => ({ f, title: titleOf(f), picked: true }));
   }
   const by = (f) => stem(f.name).split('_')[0];
+  if (!ME) return [];   // (a room with no owner's profile: no paper is known as its reader's own)
   const alone = files.filter((f) => by(f) === ME);
   const withOthers = files.filter((f) => by(f) !== ME && by(f).split(/[·,ㆍ]/).map((s) => s.trim()).includes(ME));
   return (alone.length >= 3 ? alone : [...alone, ...withOthers]).map((f) => ({ f, title: titleOf(f) }));
@@ -875,7 +876,7 @@ const MODEL_BY = ['김대인', '조원용'];
 function modelPapers() {
   const all = (W.ctx && W.ctx.files && W.ctx.files()) || [];
   const by = (f) => stem(f.name).split('_')[0].split(/[·,ㆍ]/).map((x) => x.trim());
-  return all.filter((f) => f && f.text && by(f).some((n) => MODEL_BY.includes(n)) && !by(f).includes(ME)).map((f) => ({ f, title: titleOf(f) }));
+  return all.filter((f) => f && f.text && by(f).some((n) => MODEL_BY.includes(n)) && !(ME && by(f).includes(ME))).map((f) => ({ f, title: titleOf(f) }));
 }
 // how much of each goes with every request: the owner's paragraphs (the voice) and the model papers' (the form)
 const EX_OWN = { target: 300, most: 100000, deep: true }, EX_MODEL = { target: 150, most: 40000, deep: true };
@@ -933,7 +934,7 @@ async function styleAct(k) {
 // 내 논문 고르기: every paper on the shelf, ticked or not (those whose page texts the server has: the others cannot be read)
 function pickHtml(L) {
   const all = ((W.ctx && W.ctx.files && W.ctx.files()) || []).filter(Boolean);
-  const mineFirst = (f) => (L.sel.has(f.id) ? 0 : stem(f.name).split('_')[0].split(/[·,ㆍ]/).map((s) => s.trim()).includes(ME) ? 1 : 2);
+  const mineFirst = (f) => (L.sel.has(f.id) ? 0 : stem(f.name).split('_')[0].split(/[·,ㆍ]/).map((s) => s.trim()).includes(ME || '\u0000') ? 1 : 2);
   const list = all.slice().sort((a, b) => mineFirst(a) - mineFirst(b) || stem(a.name).localeCompare(stem(b.name), 'ko'));
   const n = [...L.sel].filter((id) => all.some((f) => f.id === id && f.text)).length;
   return `<div class="wr-pick"><p class="wr-p">본보기로 쓸 내 논문을 고르세요.</p>
@@ -1493,7 +1494,7 @@ function goodPara(s) {
   if ((s.match(/[가-힣][.?!]["”’」』)]*(?=\s|$)/g) || []).length < 2) return false;   // at least two sentences
   if (!ENDS.test(s)) return false;                                             // a whole paragraph
   if (/^(?:<\s*(?:표|그림)|\[\s*(?:표|그림)|(?:표|그림)\s*\d)/.test(s)) return false;
-  if (s.includes(ME) || /@|https?:|www\./.test(s)) return false;               // a name or an address
+  if ((ME && s.includes(ME)) || /@|https?:|www\./.test(s)) return false;               // a name or an address
   if ((s.match(/\d{4}\.\s*[“"「『]/g) || []).length >= 2) return false;          // reference entries run together
   if (/주제어|Key\s*words|국가과학기술표준분류|논문접수일|게재확정일/i.test(s)) return false;
   return true;

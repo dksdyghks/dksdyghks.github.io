@@ -220,7 +220,7 @@ function lawHome(mine) {
     ${searchExamples('law')}
     <div class="lw-watch">${watchRowHtml()}</div>
     ${mineRows ? `<h2 class="sec-h">내 연구 조문 · 조문 보기</h2><div class="lh">${mineRows}</div>` : ''}
-    <h2 class="sec-h">내 연구 분야 법령</h2><div class="lh">${fields}</div>
+    <h2 class="sec-h">${research.OWN ? '내 연구 분야 법령' : '분야별 법령'}</h2><div class="lh">${fields}</div>
     ${recentRow(lawRecent, 'data-lq')}
   </div>`;
 }

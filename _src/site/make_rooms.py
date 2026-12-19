@@ -58,12 +58,13 @@ def shared_reads(name, js):
 
 def room_config(r):
     """a room's config.js, from its entry in _src/rooms.json (and, with a storage prefix, the shim that keeps its storage apart)"""
-    keys = ('api', 'room', 'name', 'firstPin', 'kci')
+    keys = ('api', 'room', 'name', 'firstPin', 'kci', 'research')
     cfg = {k: r[k] for k in keys if r.get(k) not in (None, False, '')}
     name = r.get('name') or f"연구실 {r['room']}호"
     return (f"/* {name}'s settings, written by _src/sync-research.py from _src/rooms.json (change them there, not here).\n"
             "   api: where its 책장 server lives (a Cloudflare Worker); room: its number; name: its name when not '연구실 <room>호';\n"
-            "   firstPin: its first visitor sets the PIN; kci: 1502호's own KCI view (its topics and filters). */\n"
+            "   firstPin: its first visitor sets the PIN; kci: 1502호's own KCI view (its topics and filters);\n"
+            "   research: its first screens are made for its owner's research (내 논문, the provisions and topics). */\n"
             f"window.SHELF_CONFIG = {json.dumps(cfg, ensure_ascii=False, separators=(', ', ': '))};\n"
             + (storage_shim(r['storage']) if r.get('storage') else ''))
 

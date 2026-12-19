@@ -2,7 +2,11 @@
 // 행정법·헌법). The provisions examined in the research and the cases a work names come from the homepage itself
 // (build.py writes research.json from its own lists), so a new paper there is here too; the laws of each field below, and
 // the topics 논문 찾기 starts from, are this app's own.
-export const ME = '안요환';
+// (only the room made for this research says so in its settings — rooms.json "research": 1502호; another room is its own
+// reader's, and its screens start with none of this: no 내 논문, no provisions or topics of the owner's)
+const CFG = typeof globalThis !== 'undefined' ? globalThis.SHELF_CONFIG : null;
+export const OWN = !CFG || !!CFG.research;
+export const ME = OWN ? '안요환' : '';
 
 // 판례·법령: each field's laws, as a lawyer names them (the second, when given, is the law's own name)
 export const FIELDS = [
@@ -18,12 +22,13 @@ export const FIELDS = [
 export const PREFER = FIELDS.flatMap((f) => f.laws.map(([label, name]) => name || label));
 
 // 논문 찾기: the research topics, as words a catalogue finds them by
-export const TOPICS = ['선거관리위원회 독립성', '선거범죄 조사', '당선무효', '영장주의', '재판의 전제성', '집회의 자유', '적극행정',
+export const TOPICS = !OWN ? [] : ['선거관리위원회 독립성', '선거범죄 조사', '당선무효', '영장주의', '재판의 전제성', '집회의 자유', '적극행정',
   '민간투자법', '상관모욕죄', '공범과 신분', '불법원인급여', '중대재해처벌법', '사이버안보', '우주법', '근우주'];
 
 // the homepage's lists (research.json, beside this file): asked once; none when it cannot be read (the screens do without)
 let asked = null;
 export function mine() {
+  if (!OWN) return Promise.resolve(null);
   if (!asked) asked = fetch(new URL('./research.json', import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((d) => (d && Array.isArray(d.provisions) ? d : null)).catch(() => { asked = null; return null; });
   return asked;
 }

@@ -1,7 +1,7 @@
 {
  "main": "1502",
  "rooms": [
-  {"room": "1502", "dir": "1502", "api": "https://bookshelf.yhahn0128.workers.dev", "kci": true},
+  {"room": "1502", "dir": "1502", "api": "https://bookshelf.yhahn0128.workers.dev", "kci": true, "research": true},
   {"room": "0608", "dir": "0608", "api": "https://bookshelf.yhahn0128.workers.dev/r/0608", "name": "연구실 608호", "firstPin": true, "storage": "r0608:"}
  ]
 }

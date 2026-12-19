@@ -174,7 +174,7 @@ async function renderPapers(cIn) {
   if (!q) {
     if (!live()) return;
     // (what the box searches, said once under it: every year, not only the recent KCI papers listed below)
-    c.innerHTML = `<div class="pp-home">${searchExamples('papers')}<h2 class="sec-h">내 논문</h2><div class="law-ex"><button type="button" data-pq="${esc(research.ME)}"><span>${esc(research.ME)}</span><small>내가 쓴 글 · 연구자 정보</small></button></div>
+    c.innerHTML = `<div class="pp-home">${searchExamples('papers')}${research.ME ? `<h2 class="sec-h">내 논문</h2><div class="law-ex"><button type="button" data-pq="${esc(research.ME)}"><span>${esc(research.ME)}</span><small>내가 쓴 글 · 연구자 정보</small></button></div>` : ''}
       <section class="pp-favs" hidden></section><section class="kci-new" hidden></section></div>`;
     favSec($('.pp-favs', c));   // (drawn now from this device's bookmarks: the KCI list under it comes later and never pushes it)
     store.del('kv', 'paperRecent').catch(() => {});
@@ -266,7 +266,7 @@ async function paperResults(cIn, c, q, live) {
 }
 // the people this app knows by name: the owner, and the authors its shelf's papers are named by (저자_제목: 홍길동·김철수_…)
 function ppPeople() {
-  const out = new Set([research.ME]);
+  const out = new Set(research.ME ? [research.ME] : []);
   for (const f of liveFiles()) {
     if (!hasAuthor(f.name)) continue;
     for (const p of stem(f.name).split('_')[0].split(/[\s·ㆍ,]+/)) { const n = p !== '외' && naming.personName(p); if (n) out.add(n); }
