@@ -2979,7 +2979,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 /* (12.19) the KCI list's two choosers in the same dress as the other lists' (they had been left as the system's grey boxes),
    and every chooser with one quiet chevron of its own */
 .kci-filter select { border: 0; border-radius: var(--n-r2, 10px); background-color: var(--n-sf0, var(--card)); box-shadow: var(--n-e1, 0 1px 2px rgba(29,27,24,.06)), var(--n-top, 0 0 #0000); color: var(--n-ink, var(--ink)); }
-.kci-filter select, .mn-filters select, .pp-kci select, .kci-sel select {
+.kci-filter select, .mn-filters select, .pp-kci select, .kci-sel select, .ev-dialog select {
   -webkit-appearance: none; appearance: none; padding-left: 12px; padding-right: 30px; cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%237A746A' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 10px center; background-size: 12px; }
@@ -2988,4 +2988,45 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 @media (hover: none) {
   button.link, .pp-jn { position: relative; }
   button.link::after, .pp-jn::after { content: ""; position: absolute; inset: -11px 0; }
+}
+
+/* =====================================================================================================================
+   (12.20) 0128.kr과 한 집 — the homepage's materials on the 연구실 (the light room; the dark one keeps its own).
+   Its paper and ink; one light from the upper left (each shadow a hairline of contact under a long soft one, falling down
+   and to the right); warm black for what acts, lit along its upper edge like the homepage menu's marker; the serif for
+   names — the room's, the page's, a card's; the small labels set as the homepage's (a short gilt hairline over a quiet
+   word); gilt only where something fills. The pages of a paper are not touched.
+   ===================================================================================================================== */
+@media screen and (prefers-color-scheme: light) {
+  :root {
+    --n-bg: #F6F3EC; --n-sf0: #FFFDF8; --n-sf1: #FBF9F4; --n-desk: #E9E5DD; --n-side-a: #F1EDE5; --n-side-b: #F1EDE5; --n-strip: #EDE9E1;
+    --n-line: #E4DFD5; --n-line2: #EDE9E1; --n-hov: #EEEAE2; --n-rowh: #F9F7F2; --n-trk: #ECE8E0;
+    --n-ink: #171613; --n-ink2: #3F3B35; --n-mute: #5F5A50;
+    --n-acc: #23211D; --n-acc-hi: #36322C; --n-acc-d: #11100E; --n-acc-w: #EFEBE3; --n-acc-ink: #23211D; --n-gilt: #8E6514;
+    --n-e1: 0 0 0 .5px rgba(19,18,16,.12), 0 1px 1px rgba(19,18,16,.05), 1px 3px 8px -2px rgba(19,18,16,.08);
+    --n-e2: 0 0 0 .5px rgba(19,18,16,.1), 0 1px 2px rgba(19,18,16,.06), 3px 12px 26px -10px rgba(19,18,16,.22);
+    --n-e3: 0 0 0 .5px rgba(19,18,16,.08), 0 2px 4px rgba(19,18,16,.06), 6px 26px 50px -18px rgba(19,18,16,.34);
+    --n-top: inset 0 1px 0 rgba(255,255,255,.9);
+    --n-pri: linear-gradient(180deg, #3A362F, #161411 72%);
+    --n-pri-e: inset 1px 1px 0 rgba(255,255,255,.24), inset 0 8px 12px -8px rgba(255,255,255,.16), 1px 4px 10px -4px rgba(19,18,16,.5);
+    --n-head: "Noto Serif KR", var(--n-serif);
+  }
+  /* names in the serif: the room, the page, a card's title */
+  .brand b, .crumbs b, .st-head h2, .src-guide > strong, .mn-head > h2, .ev-head > h2, .sheet > h2 { font-family: var(--n-head); font-weight: 600; letter-spacing: -.015em; }
+  .mn-head > h2, .ev-head > h2 { font-size: 20px; }
+  .gate-card .brand-big { font-family: var(--n-head); font-weight: 600; letter-spacing: -.01em; }
+  .brand b { font-size: 16px; }
+  .crumbs b { font-size: 19px; }
+  .st-head h2, .src-guide > strong { font-size: 17px; }
+  /* the small labels: a short gilt hairline over a quiet word, as the homepage's sections are headed */
+  .sec-h { color: var(--n-mute); font-weight: 600; letter-spacing: .04em; }
+  .pp-home > .sec-h::before, .list-h > .sec-h::before, .law-home .sec-h::before, .case-sec > .sec-h::before, .mine-sec > .sec-h::before {
+    content: ""; display: block; width: 32px; height: 1px; margin-bottom: 9px; background: linear-gradient(90deg, #8E6514, rgba(217, 168, 69, .45) 70%, rgba(217, 168, 69, 0)); }
+  /* what fills, in gilt: 시작하기's progress, the room's storage */
+  .st-bar i, .usage-bar i { background: linear-gradient(90deg, #8E6514, #D9A845) !important; }
+  /* what acts: warm black, lit along its edge (the 검색 button, a primary button, a chosen mark) */
+  /* a box being typed in: a fine ink edge and a faint gilt halo (not a heavy frame) */
+  .find:focus-within, .main :is(.find, .mn-search, .law-top .law-find):focus-within, .law-find:focus-within {
+    box-shadow: inset 0 0 0 1px rgba(23, 22, 19, .5), 0 0 0 4px rgba(217, 168, 69, .16), var(--n-e1) !important; border-color: transparent !important; }
+  .lf-ico, .btn.primary, .st-go.next, .st li.next .st-go { background: var(--n-pri) !important; color: #FFFDF8 !important; box-shadow: var(--n-pri-e) !important; border: 0 !important; }
 }
