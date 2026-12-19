@@ -203,7 +203,7 @@ def inst_logo(name, ko):
         if name in (k, en) or name == k.replace('The ', ''):
             nm = k if ko else en
             lbl = f'{nm} {"홈페이지" if ko else "website"}'
-            return (f'<a class="inst-logo" href="{u}" target="_blank" rel="noopener" title="{e(nm)}" aria-label="{e(lbl)}">'
+            return (f'<a class="inst-logo" href="{u}" target="_blank" rel="noopener" aria-label="{e(lbl)}">'
                     f'<img src="{logo_url(f)}" alt="" width="40" height="40" loading="lazy" decoding="async"'
                     + (f' style="transform:scale({LOGO_SCALE[f]})"' if f in LOGO_SCALE else '') + '></a>')
     return ''
@@ -627,10 +627,10 @@ def view(lang):
         else:
             h, l = split_last(main)
             inner = e(h) + f'<span class="nw">{e(l)}{icon}</span>'
-        return f'<a class="ttl-link" href="{e(href)}" target="_blank" rel="noopener" title="{open_lbl}">{inner}</a>'
+        return f'<a class="ttl-link" href="{e(href)}" target="_blank" rel="noopener">{inner}</a>'
 
     def ext(href):
-        return f'<a class="ext" href="{e(href)}" target="_blank" rel="noopener" aria-label="{open_lbl}" title="{open_lbl}">{LINK_ICON}</a>'
+        return f'<a class="ext" href="{e(href)}" target="_blank" rel="noopener" aria-label="{open_lbl}">{LINK_ICON}</a>'
 
     w(f'<div class="view" id="view-{lang}" lang="{lang}" data-title="{e(DOC_TITLE[lang])}"{" hidden" if ko else ""}>')  # (the English page is the one shown first: 0128.kr is the English homepage, 12.11)
     w(f'<a class="skip" href="#{sid("main")}">{"본문 바로가기" if ko else "Skip to content"}</a>')
@@ -724,7 +724,8 @@ def view(lang):
             # the language a course is taught in, after its name in small quiet text: no mark to decode, no note below. In
             # Korean only the course also taught in English says so (EN); in English every course says it is taught in Korean
             # (KR), and that one in English too (KR EN)
-            tag = lambda c, k, full: f'<abbr class="{k}" title="{e(full)}" aria-hidden="true">{c}</abbr>'
+            tag = lambda c, k, full: f'<abbr class="{k}" aria-hidden="true">{c}</abbr>'
+            # (12.19 night: no browser tooltips anywhere; what they said is printed beside them or read aloud from aria-label)
             # (12.19 night, the owner) the English page too marks only the course also taught in English: no KR on every row
             def langs(j):
                 if j not in TEACH_EN:
@@ -792,7 +793,7 @@ def view(lang):
         # The owner's part alone: every author is on the article's own page behind the link, and a screen reader still hears them
         part = ({'sole': '단독저자', 'first': '주저자', 'corr': '교신저자'} if ko else
                 {'sole': 'Sole author', 'first': 'First author', 'corr': 'Corresponding author'})[role]
-        by = f'{jv}<span class="ab"><span class="au" title="{e(full)}"><span class="vh">{e(full)}, </span>{part}</span>{extra}</span>'
+        by = f'{jv}<span class="ab"><span class="au"><span class="vh">{e(full)}, </span>{part}</span>{extra}</span>'
         when = ym(*date)
         ref = ''
         if slug:
@@ -883,8 +884,8 @@ def view(lang):
     # then writes to it
     # and beside it the Log, a pill of the same glass
     w(f'<footer class="foot"><div class="foot-acts"><a class="log-foot" href="/log/" aria-label="{"로그" if ko else "Log"}">{LOG_ICON}<span>Log</span></a>'
-      f'<a class="mail-foot" data-mail="{MAIL}" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}" title="{MAIL}">{MAIL_ICON}<span class="mf-t">Contact</span></a>'
-      f'<button class="top-foot" type="button" aria-label="{"맨 위로" if ko else "Back to top"}" title="{"맨 위로" if ko else "Back to top"}">{UP_ICON}</button></div>'
+      f'<a class="mail-foot" data-mail="{MAIL}" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}">{MAIL_ICON}<span class="mf-t">Contact</span></a>'
+      f'<button class="top-foot" type="button" aria-label="{"맨 위로" if ko else "Back to top"}">{UP_ICON}</button></div>'
       f'<div class="scene"><div class="ft-wm" aria-hidden="true">0128<i>.</i></div></div></footer>')   # (12.19, the owner) the shelf's drawing gone: the mark alone
     w('</div>')
     return '\n'.join(out)

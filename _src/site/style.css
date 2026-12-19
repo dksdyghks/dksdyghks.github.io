@@ -207,7 +207,6 @@ button { font: inherit; color: inherit; }
 .ttl a:focus-visible { outline-offset: 4px; }
 @media (hover: hover) {
   .rows:not(.car) > li:hover > div { transform: translateX(4px); }
-  .rows > li:hover .when { color: var(--ink); }
   .ttl a:hover, .edu-ttl a:hover { background-size: 100% 1px; }
   a:hover > .nw > .ext, a:hover > .sub .ext, a:hover > .ext { opacity: 1; transform: translate(2px, -2px); }
   .when a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
@@ -1080,3 +1079,37 @@ button { font: inherit; color: inherit; }
    as the research interests begin below the name: a tenth of the print's width, so the two notes mirror each other across it
    (on a phone they already do, each at the print's edge) */
 @media screen and (min-width: 561px) { .lt { margin-bottom: calc(var(--pw) * .1); } }
+/* (12.19 night, the owner: "the courses' type is too big") a course is a list's line, not a work's title: a step under the
+   thesis titles beside it */
+@media screen {
+  .course-list, .course-list li, [lang=ko] .course-list, [lang=ko] .course-list li { font-size: 14px; }
+  @media (max-width: 560px) { .course-list, .course-list li, [lang=ko] .course-list, [lang=ko] .course-list li { font-size: 13px; } }
+}
+/* (12.19 night, the owner: "the lines under the logos aren't consistent") every line under a logo starts 6px under it and
+   stops 6px above the next logo, in every row and between the posts under one parent: the row's top padding (--lp) and
+   the logo's size (--lh) give both ends */
+@media screen {
+  .edu > li, .car > li { --lh: 42px; --lp: 22px; }
+  @media (max-width: 560px) { .car > li { --lp: 21px; } }
+  @media (max-width: 480px) { .edu > li, .car > li { --lh: 36px; } }
+  @media (min-width: 900px) { .edu > li, .car > li { --lp: 26px; } }
+  @media (min-width: 1200px) { .edu > li, .car > li { --lp: 28px; } }
+  .edu > li:not(:last-child) > .inst::before, .car > li:not(:last-child) > div > .inst:first-child::before { top: calc(var(--lp) + var(--lh) + 6px); bottom: calc(6px - var(--lp)); }
+  .edu > li:first-child > .inst::before, .car > li:first-child > div > .inst:first-child::before { top: calc(2px + var(--lh) + 6px); }
+  .inst-one:not(:last-child)::before { top: calc(var(--lh) + 6px); bottom: -12px; }
+}
+/* (12.19 night, the owner: "the courses still want design") the courses as a short numbered list, both pages: a small gold
+   figure before each name (01–05, the gold of the page's other accents), the names in the serif a step under the theses;
+   from a tablet up in two columns read down, on a phone one under another. (Replaces the run with dots and the clipping
+   that hid a dot at a line's start) */
+@media screen {
+  .view .courses .c-body { overflow: visible; padding-left: 0; margin-left: 0; }
+  .view .courses .course-list { display: grid; grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: 3px; margin: 0; counter-reset: crs; }
+  .view .courses .course-list li { display: flex; align-items: baseline; justify-content: flex-start; gap: 0; padding: 0; border: 0; white-space: nowrap; counter-increment: crs; }
+  .view .courses .course-list .c-n { flex: none; text-align: left; }
+  .view .courses .course-list li::after { content: none; }
+  .view .courses .course-list li::before { content: counter(crs, decimal-leading-zero); position: static; flex: none; width: 2.2em; text-align: left; font: 500 11px/1 var(--f); letter-spacing: .06em; font-variant-numeric: tabular-nums; color: var(--gold-d); }
+  @media (min-width: 561px) {
+    .view .courses .course-list { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: max-content; grid-template-rows: repeat(3, auto); justify-content: start; column-gap: clamp(36px, 3.6vw, 52px); }
+  }
+}
