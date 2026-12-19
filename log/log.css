@@ -1430,7 +1430,7 @@ box-shadow: var(--gl-edge), 0 2px 4px rgba(20, 22, 28, .08), 0 18px 40px -16px r
 .feat .r-n{ text-shadow: 0 1px 0 rgba(255, 255, 255, .7), 0 10px 22px rgba(29, 27, 24, .14); }
 .mh{ border-bottom: 1px solid var(--ink); }
 .tg, .article .a-meta .cat-t, .a-head .tag.cat-t{ background: none; color: var(--ink-2); -webkit-clip-path: none; clip-path: none; padding: 0; height: auto; border-radius: 0;
-font: 600 12.5px/22px var(--font); letter-spacing: .01em; text-shadow: none; }
+font: 600 13px/22px var(--font); letter-spacing: 0; text-shadow: none; }
 .tg::before, .article .a-meta .cat-t::before, .a-head .tag.cat-t::before{ content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%;
 background: var(--c, var(--ink)); vertical-align: 1px; }
 .article .a-meta .cat-t{ display: inline-block; }
@@ -1483,7 +1483,7 @@ translate: 0 14px; opacity: 0; transition: translate .45s var(--spring), opacity
 .write .wr-top{ flex: none; gap: 10px; min-height: 56px; padding: calc(8px + env(safe-area-inset-top, 0px)) max(14px, calc((100% - 1120px) / 2)) 8px; border-bottom: 1px solid var(--hair); }
 .write .wr-top h2{ font-size: 14px; font-weight: 600; letter-spacing: -.01em; color: var(--ink-2); white-space: nowrap; }
 .write .wr-top .sp{ flex: 1; }
-.write .wr-top #f-status, .write .wr-top .err{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.write .wr-top #f-status, .write .wr-top .err{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .write .wr-top #f-status{ color: var(--ink-3); }
 .write .wr-top:has(#f-err:not(:empty)) #f-status{ display: none; }
 .write .wr-top :is(.wr-x, .switch, #f-save){ flex-shrink: 0; }

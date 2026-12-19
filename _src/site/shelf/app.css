@@ -2970,3 +2970,16 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 /* (12.19, the owner: "논문·판례·법령 화면") on a wide screen the search column (860) stands in the middle of the page, not
    against the rail with an empty field to its right */
 @media (min-width: 1200px) { .main.law-mode > .content { padding-left: max(20px, calc((100% - 860px) / 2)); padding-right: max(20px, calc((100% - 860px) / 2)); } }
+/* (12.19) a folder's mark of choice stands in the same column as a document's: the folder tile sits in by its margin, so its
+   mark reaches out by as much */
+.row .ficon > .ck { left: -12px; }
+@media (max-width: 600px) { .row .ficon > .ck { left: -9px; } }
+@media (hover: none) { .content:not(.picking) .row .ficon > .ck { left: -11px; } }
+@media (hover: none) and (max-width: 600px) { .content:not(.picking) .row .ficon > .ck { left: -8px; } }
+/* (12.19) the KCI list's two choosers in the same dress as the other lists' (they had been left as the system's grey boxes),
+   and every chooser with one quiet chevron of its own */
+.kci-filter select { border: 0; border-radius: var(--n-r2, 10px); background-color: var(--n-sf0, var(--card)); box-shadow: var(--n-e1, 0 1px 2px rgba(29,27,24,.06)), var(--n-top, 0 0 #0000); color: var(--n-ink, var(--ink)); }
+.kci-filter select, .mn-filters select, .pp-kci select, .kci-sel select {
+  -webkit-appearance: none; appearance: none; padding-left: 12px; padding-right: 30px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%237A746A' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 12px; }

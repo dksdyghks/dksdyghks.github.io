@@ -56,7 +56,7 @@ function renderMemoView(c) {
   if(existing){if((shared.memoSnapshotDirty||existing._index!==S.index)&&existing._reload)existing._reload();return;}
   const root=el('section','mn-view');
   c.replaceChildren(root);c._html=null;c._first=undefined;setAttr(c,'aria-busy',null);
-  root.innerHTML=`<div class="mn-head"><h2>연구 메모</h2><div class="mn-transfer"><button class="btn ghost" data-mn="evidence">근거함</button><button class="btn ghost" data-mn="refresh" title="메모 새로 읽기">새로고침</button><button class="btn" data-mn="backup" title="메모와 선택한 원문이 암호화 없이 담깁니다">백업</button><button class="btn" data-mn="restore">가져오기</button></div></div>
+  root.innerHTML=`<div class="mn-head"><h2>연구 메모</h2><div class="mn-transfer"><button class="btn" data-mn="evidence">근거함</button><button class="btn" data-mn="refresh" title="메모 새로 읽기">새로고침</button><button class="btn" data-mn="backup" title="메모와 선택한 원문이 암호화 없이 담깁니다">백업</button><button class="btn" data-mn="restore">가져오기</button></div></div>
     <p class="mn-help"><span class="mn-status" role="status">${esc(notebookInfo())}</span> <button type="button" class="link" data-mn="sync" hidden></button> <button type="button" class="link" data-mn="retry-sync" hidden>지금 다시 시도</button></p>
     <label class="mn-search">${I.search}<input type="search" aria-label="연구 메모 검색" placeholder="논문 제목·메모·원문·주제 검색" autocomplete="off"></label>
     <div class="mn-filters"><label>연구 주제<select data-mfilt="topic"><option value="">전체</option></select></label><label>정렬<select data-mfilt="sort"><option value="recent">최근 수정</option><option value="paper">논문·쪽 순</option></select></label></div>
