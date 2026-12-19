@@ -100,6 +100,32 @@ function loadRest() {
   return restP;
 }
 
+// While the PIN screen waits, the browser fetches and compiles the shelf's modules without running them (modulepreload, the
+// addresses the import map gives): typing the PIN then waits for little more than the server's answer. Only once per page,
+// never with Data Saver on; loadRest itself is unchanged and takes them from the browser's module map.
+let warmed = false;
+function warmRest() {
+  if (warmed || restP || !import.meta.resolve) return;
+  warmed = true;
+  try { if (navigator.connection && navigator.connection.saveData) return; } catch (e) { /* no such API */ }
+  const go = () => {
+    if (restP) return;
+    // (every module of this release the shelf may run: what loadRest takes in and what those take in themselves)
+    let map = {};
+    try { map = JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports || {}; } catch (e) { return; }
+    const have = new Set([...document.querySelectorAll('link[rel="modulepreload"], script[type="module"][src]')].map((x) => x.href || x.src));
+    for (const name of Object.keys(map)) {
+      if (!name.endsWith('.js') || (name === './write.js' && !WRITE_ON)) continue;
+      const href = import.meta.resolve(name);
+      if (have.has(href)) continue;
+      const l = document.createElement('link');
+      l.rel = 'modulepreload'; l.href = href;
+      document.head.appendChild(l);
+    }
+  };
+  if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 1200 }); else setTimeout(go, 300);
+}
+
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
 const unbidi = (s) => String(s ?? '').replace(/[\u202A-\u202E\u2066-\u2069]/g, '');
@@ -323,6 +349,7 @@ function showPinSetup() {
     <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>
     <p class="gate-note gate-keep">이 비밀번호는 다시 찾을 수 없습니다</p></div></div>`;
+  warmRest();
   const msg = $('.gate-s'), card = $('.gate-card');
   const draw = () => document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
   const say = (text, bad) => {
@@ -371,6 +398,7 @@ function showLogin(message) {
     <p class="gate-s">${esc(message || '비밀번호 6자리를 넣어 주세요')}</p>
     <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div></div></div>`;
+  warmRest();
   const msg = $('.gate-s'), card = $('.gate-card');
   const draw = () => document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
   const press = async (k) => {
