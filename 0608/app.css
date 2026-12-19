@@ -2769,7 +2769,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .rd-title.one { align-items: stretch; }
   .rd-title.one b, .rd-title.has-tabs > b { display: flex; align-items: center; height: 44px; max-width: 420px; padding: 0 4px 0 14px; border-radius: 10px 10px 0 0; font-size: 13px; font-weight: 600; color: var(--n-ink);
     background: var(--n-bg); box-shadow: 0 0 0 1px var(--n-line), 0 -6px 10px -8px rgba(29,27,24,.3); clip-path: inset(-12px -2px 0 -2px); }
-  .rd-title.one b { display: block; line-height: 44px; }
+  .rd-title.one b, .rd-title.has-tabs > b { display: block; line-height: 44px; }   /* (a block, so a long title ends in … rather than being cut) */
   .rd-title.one .rd-close1 { align-self: center; width: 32px; height: 32px; margin-left: -34px; position: relative; z-index: 1; color: var(--n-mute); }
   .rd-title.one b { padding-right: 40px; }
   .rd-tabs { gap: 2px; padding: 0 2px; align-items: flex-end; align-self: flex-end; }
