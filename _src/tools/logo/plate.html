@@ -1,0 +1,33 @@
+<!doctype html><meta charset=utf-8><style>
+@font-face{font-family:SS;src:url(ss4-latin.woff2) format('woff2');font-weight:200 900}
+html,body{margin:0;background:transparent}
+.t{position:relative;width:512px;height:512px;overflow:hidden;font-family:SS;background:linear-gradient(165deg,#2E2B25 0%,#1A1915 55%,#121110 100%)}
+.t.r{border-radius:114px;box-shadow:inset 0 3px 0 rgba(255,255,255,.09),inset 0 -8px 0 rgba(0,0,0,.4)}
+.t.fr::after{content:"";position:absolute;inset:26px;border-radius:92px;border:3px solid rgba(201,166,107,.55)}
+.t.sq.fr::after{border-radius:70px}
+.n{position:absolute;left:0;top:0;right:0;bottom:0;display:flex;flex-direction:column;justify-content:center;align-items:center;color:#F3ECDF;font-feature-settings:'lnum' 1,'tnum' 1}
+.n b{display:block;font-weight:inherit;line-height:.84}
+.p{position:absolute;border-radius:50%;background:radial-gradient(circle at 34% 30%,#EBD3A3,#C2A067 55%,#8E6E3C)}
+.flat .p{background:#CDA96B}
+</style><div id=x></div><script>
+const q=new URLSearchParams(location.search),a=q.get('a')||'01',c=q.get('b')||'28',v=q.get('v')||'L';
+const one=c==='-';const V0={ // size, weight, opsz, tracking, point diameter, point dx, shift
+ L:{fs:232,w:560,o:36,ls:-.035,pd:40,frame:1,round:1},
+ Q:{fs:214,w:560,o:36,ls:-.035,pd:36,frame:1,round:0},
+ M:{fs:250,w:640,o:16,ls:-.04,pd:44,frame:0,round:1},
+ K:{fs:168,w:560,o:36,ls:-.035,pd:30,frame:0,round:0},
+ S:{fs:262,w:720,o:8,ls:-.045,pd:56,frame:0,round:1}}[v];// one line (a room's number, "608", "1502"): the longer the number, the smaller, so it keeps clear of the frame
+const k=one?Math.min(1,3/[...a].length):1;
+const V=Object.assign({},V0,one?{fs:Math.round(V0.fs*(v=='S'?1.02:v=='M'?.98:.9)*k),pd:Math.round(V0.pd*1.05*Math.max(k,.85))}:{});
+x.innerHTML=`<div class="t ${V.round?'r':'sq'} ${V.frame?'fr':''} ${v=='S'||v=='M'?'flat':''}" id=T><div class=n style="font-size:${V.fs}px;font-weight:${V.w};font-variation-settings:'opsz' ${V.o};letter-spacing:${V.ls}em">${one?`<b id=B>${a}</b>`:`<b>${a}</b><b id=B>${c}</b>`}</div><i class=p id=P></i></div>`;
+document.fonts.ready.then(()=>{const B=document.getElementById('B'),T=document.getElementById('T').getBoundingClientRect();
+ const r=document.createRange();r.selectNodeContents(B);const R=r.getBoundingClientRect();
+ // the point sits on the baseline of 28, just after it (baseline ~ .79 of the line box for this face)
+ const P=document.getElementById('P');P.style.width=P.style.height=V.pd+'px';
+ const base=R.top+R.height*0.80; P.style.left=(R.right-T.left+V.pd*0.12)+'px';P.style.top=(base-T.top-V.pd)+'px';
+ // optical centring: the digits and the point together, measured from the ink
+ const N=document.querySelector('.n'),A=N.firstElementChild;const ra=document.createRange();ra.selectNodeContents(A);const RA=ra.getBoundingClientRect();
+ const left=Math.min(RA.left,R.left),right=P.getBoundingClientRect().right,dx=(T.left+T.width/2)-(left+right)/2;
+ N.style.transform=`translate(${dx}px,0)`;P.style.left=(parseFloat(P.style.left)+dx)+'px';
+ document.body.dataset.ok=1;});
+</script>

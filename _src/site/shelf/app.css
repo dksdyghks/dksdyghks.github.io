@@ -64,7 +64,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
   padding: calc(var(--safe-t) + 18px) 14px calc(var(--safe-b) + 14px); gap: 6px; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 14px; color: #F7F9FC; }
 .brand b { font-size: 19px; font-weight: 800; letter-spacing: 0.04em; }
-/* the 연구실 mark: the window at 21:00, seen from outside — one lit pane, the cat in it (icon-192.png, from _src/tools/logo/make.py) */
+/* the 연구실 mark: the room's number as on its door, in the site's serif with the gold point of 0128. (icon-192.png, each room its own, from _src/tools/logo/plates.cjs) */
 .brand-mark { width: 34px; height: 34px; background: url(icon-192.png) center / cover; flex: none; }
 .up-btn { justify-content: center; height: 44px; margin: 0 2px 10px; background: var(--gold) !important; color: var(--navy) !important; box-shadow: 0 8px 20px -10px #000 !important; }
 .views, .tree { display: flex; flex-direction: column; gap: 2px; }

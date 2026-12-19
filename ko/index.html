@@ -14,10 +14,11 @@
 <link rel="alternate" hreflang="ko" href="https://0128.kr/ko/">
 <link rel="alternate" hreflang="en" href="https://0128.kr/">
 <link rel="alternate" hreflang="x-default" href="https://0128.kr/">
-<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=d87f08ca" data-sleep="/favicon-32-sleep.png?v=0b2ace14" data-night="/favicon-32-night.png?v=49e61126" data-night-sleep="/favicon-32-night-sleep.png?v=cde5ec21" data-art="/favicon-art.png?v=722de28b" data-art-night="/favicon-art-night.png?v=de466b2c">
-<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=82f1a669" data-sleep="/favicon-16-sleep.png?v=c28b14ca" data-night="/favicon-16-night.png?v=b95251a9" data-night-sleep="/favicon-16-night-sleep.png?v=edfafe94">
-<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=beee076e">
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=a3c2a5a1">
+<link rel="icon" href="/favicon.ico?v=e421e56d" sizes="48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=4f32dfac">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=9cde38a5">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=a554aeb2">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=664d30aa">
 <meta property="og:type" content="profile">
 <meta property="og:url" content="https://0128.kr/ko/" data-other-lang="https://0128.kr/">
 <meta property="og:site_name" content="Yohan Ahn 안요환">
@@ -1068,6 +1069,12 @@ margin: 0 0 3pt !important; font: 400 10pt "Noto Serif KR", serif; letter-spacin
 .view[lang=ko] .courses .c-label.c-one > .c-tally { display: inline; margin: 0; font-size: 13px; }
 }
 @media print { [lang=ko] .courses .c-label.c-one > .c-tally { margin-left: .6em; } }
+@media screen {
+.view .courses .course-list li { align-items: center; }
+.view .courses .course-list li::before { content: ""; width: 5px; height: 5px; margin: 0 12px 0 1px; border-radius: 50%; background: #B8955A; font: inherit; }
+@media (max-width: 560px) { .view .courses .course-list li::before { width: 4px; height: 4px; margin-right: 11px; } }
+}
+@media screen and (max-width: 1199px) { .view[lang=en] .courses .c-body { padding-left: 18px; } }
 
 </style>
 </head>
@@ -1566,36 +1573,6 @@ a.style.transition = 'width .32s cubic-bezier(.2, .7, .2, 1)'; a.style.width = w
 setTimeout(function () { a.style.width = ''; a.style.transition = ''; }, 380);
 });
 });
-(function () {
-var icons = all('link[rel="icon"][data-sleep]'), ready = false, warmed = {};
-if (!icons.length) return;
-function isNight() { var h = new Date().getHours(); return h >= 23 || h < 5; }
-function set(each) {
-icons = icons.map(function (l) {
-var want = each(l);
-if (!want || l.getAttribute('href') === want) return l;
-var n = l.cloneNode(false); n.setAttribute('href', want); l.parentNode.replaceChild(n, l); return n;
-});
-}
-function warm() {
-if (!ready) return;
-['data-sleep'].concat(isNight() ? ['data-night', 'data-night-sleep'] : []).forEach(function (a) {
-if (warmed[a]) return; warmed[a] = true;
-icons.forEach(function (l) { if (l.getAttribute(a)) (new Image()).src = l.getAttribute(a); });
-});
-}
-function apply() {
-warm();
-var away = document.hidden, key = isNight() ? (away ? 'data-night-sleep' : 'data-night') : (away ? 'data-sleep' : 'data-day');
-set(function (l) { return l.getAttribute(key) || l.getAttribute('data-day'); });
-}
-icons.forEach(function (l) { l.setAttribute('data-day', l.getAttribute('href')); });
-var idle = function () { setTimeout(function () { var go = function () { ready = true; warm(); }; if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else go(); }, 1500); };
-if (document.readyState === 'complete') idle(); else window.addEventListener('load', idle, { once: true });
-document.addEventListener('visibilitychange', apply);
-setInterval(apply, 60000);
-apply();
-})();
 layout(true); resync();
 })();
 (function () {

@@ -504,38 +504,5 @@
     });
   });
 
-  // ---------- the window in the tab icon: from 11 pm to 5 am it is night in the window (the cat under the dark sky); while
-  // the visitor is on another tab the cat leaves the sill (at night only the moon is left), and comes back with them ----------
-  (function () {
-    var icons = all('link[rel="icon"][data-sleep]'), ready = false, warmed = {};
-    if (!icons.length) return;
-    function isNight() { var h = new Date().getHours(); return h >= 23 || h < 5; }
-    function set(each) {  // a fresh <link> makes every browser repaint the tab icon
-      icons = icons.map(function (l) {
-        var want = each(l);
-        if (!want || l.getAttribute('href') === want) return l;
-        var n = l.cloneNode(false); n.setAttribute('href', want); l.parentNode.replaceChild(n, l); return n;
-      });
-    }
-    function warm() {
-      if (!ready) return;
-      ['data-sleep'].concat(isNight() ? ['data-night', 'data-night-sleep'] : []).forEach(function (a) {
-        if (warmed[a]) return; warmed[a] = true;
-        icons.forEach(function (l) { if (l.getAttribute(a)) (new Image()).src = l.getAttribute(a); });
-      });
-    }
-    function apply() {
-      warm();
-      var away = document.hidden, key = isNight() ? (away ? 'data-night-sleep' : 'data-night') : (away ? 'data-sleep' : 'data-day');
-      set(function (l) { return l.getAttribute(key) || l.getAttribute('data-day'); });
-    }
-    icons.forEach(function (l) { l.setAttribute('data-day', l.getAttribute('href')); });
-    var idle = function () { setTimeout(function () { var go = function () { ready = true; warm(); }; if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 3000 }); else go(); }, 1500); };
-    if (document.readyState === 'complete') idle(); else window.addEventListener('load', idle, { once: true });
-    document.addEventListener('visibilitychange', apply);
-    setInterval(apply, 60000);
-    apply();
-  })();
-
   layout(true); resync();
 })();

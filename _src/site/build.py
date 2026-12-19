@@ -1150,11 +1150,9 @@ HEAD_META = (
     f'<link rel="alternate" hreflang="ko" href="{SITE}ko/">\n'
     f'<link rel="alternate" hreflang="en" href="{SITE}">\n'
     f'<link rel="alternate" hreflang="x-default" href="{SITE}">\n'
-    f'<link rel="icon" type="image/png" sizes="32x32" href="{icon_url("favicon-32.png")}" data-sleep="{icon_url("favicon-32-sleep.png")}"'
-    f' data-night="{icon_url("favicon-32-night.png")}" data-night-sleep="{icon_url("favicon-32-night-sleep.png")}"'
-    f' data-art="{icon_url("favicon-art.png")}" data-art-night="{icon_url("favicon-art-night.png")}">\n'
-    f'<link rel="icon" type="image/png" sizes="16x16" href="{icon_url("favicon-16.png")}" data-sleep="{icon_url("favicon-16-sleep.png")}"'
-    f' data-night="{icon_url("favicon-16-night.png")}" data-night-sleep="{icon_url("favicon-16-night-sleep.png")}">\n'
+    f'<link rel="icon" href="{icon_url("favicon.ico")}" sizes="48x48">\n'
+    f'<link rel="icon" type="image/png" sizes="32x32" href="{icon_url("favicon-32.png")}">\n'
+    f'<link rel="icon" type="image/png" sizes="16x16" href="{icon_url("favicon-16.png")}">\n'
     f'<link rel="icon" type="image/png" sizes="192x192" href="{icon_url("icon-192.png")}">\n'
     f'<link rel="apple-touch-icon" sizes="180x180" href="{icon_url("apple-touch-icon.png")}">\n'
     '<meta property="og:type" content="profile">\n'
@@ -1185,7 +1183,7 @@ page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         f'<style>\n{HOME_FONT_CSS}{CSS_MIN}\n</style>\n</head>\n<body>\n' + BODY_MIN + '</body>\n</html>\n')
 # (its own addresses made absolute: the language switch moves the page between / and /ko/ without loading it again, and a
 # picture or icon fetched after that would otherwise be looked for under /ko/)
-ABS = lambda h: re.sub(r'\b(src|href|data-sleep|data-night|data-night-sleep|data-art|data-art-night)="(?![a-z][a-z0-9+.-]*:|/|#)([^"]+)"', r'\1="/\2"', h)
+ABS = lambda h: re.sub(r'\b(src|href)="(?![a-z][a-z0-9+.-]*:|/|#)([^"]+)"', r'\1="/\2"', h)
 page_raw = page
 
 # the Korean page at its own address, 0128.kr/ko/ (12.11, the owner): the same page, opening in Korean, its title, description

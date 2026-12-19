@@ -1335,3 +1335,13 @@ button { font: inherit; color: inherit; }
   .view[lang=ko] .courses .c-label.c-one > .c-tally { display: inline; margin: 0; font-size: 13px; }
 }
 @media print { [lang=ko] .courses .c-label.c-one > .c-tally { margin-left: .6em; } }
+/* (12.19, the owner: "not 01 02 03, a dot or something cleaner") each course is marked by a small gold point, the same
+   point as the one in 0128. */
+@media screen {
+  .view .courses .course-list li { align-items: center; }
+  .view .courses .course-list li::before { content: ""; width: 5px; height: 5px; margin: 0 12px 0 1px; border-radius: 50%; background: #B8955A; font: inherit; }
+  @media (max-width: 560px) { .view .courses .course-list li::before { width: 4px; height: 4px; margin-right: 11px; } }
+}
+/* (12.19, the owner: the courses under the post are set in, not flush with it) where the English list falls under its
+   label (up to 1199px) it is set in by the same 18px as the Korean one on a phone, so the post reads as the heading */
+@media screen and (max-width: 1199px) { .view[lang=en] .courses .c-body { padding-left: 18px; } }
