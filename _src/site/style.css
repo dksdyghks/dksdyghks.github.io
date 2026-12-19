@@ -1113,3 +1113,5 @@ button { font: inherit; color: inherit; }
     .view .courses .course-list { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: max-content; grid-template-rows: repeat(3, auto); justify-content: start; column-gap: clamp(36px, 3.6vw, 52px); }
   }
 }
+/* (12.19 night, the owner) Korean: 조교수(8개 학기 · 총 69학점), one line at every width, the brackets in the quiet colour */
+@media screen { .c-label.c-one { white-space: nowrap; } .c-label .c-tally { color: var(--mute); font-weight: 500; } }

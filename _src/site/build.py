@@ -748,7 +748,9 @@ def view(lang):
             total = sum(c for _, c in TERMS)
             sep = '<span class="tsep" aria-hidden="true">·</span><span class="vh">, </span>'
             tally = (f'{len(TERMS)}개 학기{sep}총 {total}학점' if ko else f'{len(TERMS)} semesters{sep}{total} credits')
-            label = (f'<span class="edu-label c-label"><span class="c-kind">{kind}</span><span class="dot" aria-hidden="true">·</span> '
+            # (12.19 night, the owner) in Korean the count rides in brackets after the post, on one line: 조교수(8개 학기 · 총 69학점)
+            label = (f'<span class="edu-label c-label c-one"><span class="c-kind">{kind}</span><span class="c-tally">({tally})</span></span>' if ko else
+                     f'<span class="edu-label c-label"><span class="c-kind">{kind}</span><span class="dot" aria-hidden="true">·</span> '
                      f'<span class="nw">{tally}</span></span>')
             courses = (f'<div class="courses">{label}<div class="c-body"><ul class="course-list">{pills}</ul></div></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
