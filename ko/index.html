@@ -249,9 +249,6 @@ a:hover > .nw > .ext, a:hover > .sub .ext, a:hover > .ext { opacity: 1; transfor
 .sub-line .badge, .rows .sub-line .badge { background: none; box-shadow: inset 0 0 0 1px rgba(22, 21, 18, .2); }
 .note { color: var(--mute); }
 .laurel { display: inline-block; width: .8em; height: .8em; vertical-align: -.07em; margin-right: .2em; stroke-width: 1.5; }
-.mkr { position: absolute; left: -16px; top: 0; width: 2px; height: 0; border-radius: 99px; background: var(--ink); pointer-events: none; opacity: 0; transition: transform .38s cubic-bezier(.2, .9, .2, 1), height .38s cubic-bezier(.2, .9, .2, 1), opacity .2s; }
-.mk-on > .mkr { opacity: 1; }
-@media (hover: none) { .mkr { display: none; } }
 .edu, .car { position: relative; padding-bottom: 26px; }
 .edu > li, .car > li { position: relative; display: block; padding: 22px 0; border-top: 0; }
 .edu > li:first-child, .car > li:first-child { padding-top: 2px; }
@@ -346,7 +343,6 @@ background: linear-gradient(180deg, #E9D3AE 0, #E9D3AE 1px, #C9A26C 2px, #A87D47
 .stk .c-h { position: static; }
 .c-b { grid-column: 1 / 13; }
 .h-en { margin-bottom: 7px; }
-.mkr { left: -12px; width: 4px; }
 .scene { --wf: min(28vw, 120px); --sh: 180px; --up: 162px; }
 }
 @media (max-width: 720px) {
@@ -1340,23 +1336,6 @@ s.className = 'rpl'; s.setAttribute('aria-hidden', 'true');
 s.style.width = s.style.height = d + 'px'; s.style.left = (e.clientX - r.left - d / 2) + 'px'; s.style.top = (e.clientY - r.top - d / 2) + 'px';
 b.appendChild(s); setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 800);
 }, { passive: true });
-(function () {
-if (!window.PointerEvent) return;
-function host(el) { return el && el.closest ? el.closest('.c-b') : null; }
-document.addEventListener('pointerover', function (e) {
-if (e.pointerType === 'touch') return;
-var row = e.target.closest ? e.target.closest('.rows:not(.car) > li') : null, h = host(row); if (!h) return;
-var m = h.querySelector('.mkr');
-if (!m) { m = document.createElement('i'); m.className = 'mkr'; m.setAttribute('aria-hidden', 'true'); h.appendChild(m); }
-var a = row.getBoundingClientRect(), b = h.getBoundingClientRect();
-m.style.transform = 'translateY(' + (a.top - b.top + 16) + 'px)'; m.style.height = Math.max(0, a.height - 32) + 'px';
-h.classList.add('mk-on');
-});
-document.addEventListener('pointerout', function (e) {
-var h = host(e.target);
-if (h && !h.contains(e.relatedTarget)) h.classList.remove('mk-on');
-});
-})();
 all('.mail-foot').forEach(function (a) {
 var t = a.querySelector('.mf-t'); if (!t) return;
 a.addEventListener('click', function (ev) {

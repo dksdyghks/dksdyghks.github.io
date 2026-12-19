@@ -477,24 +477,7 @@
     s.style.width = s.style.height = d + 'px'; s.style.left = (e.clientX - r.left - d / 2) + 'px'; s.style.top = (e.clientY - r.top - d / 2) + 'px';
     b.appendChild(s); setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 800);
   }, { passive: true });
-  // a marker slides beside the dated row under the pointer (a mouse or a pen; not a finger)
-  (function () {
-    if (!window.PointerEvent) return;
-    function host(el) { return el && el.closest ? el.closest('.c-b') : null; }
-    document.addEventListener('pointerover', function (e) {
-      if (e.pointerType === 'touch') return;
-      var row = e.target.closest ? e.target.closest('.rows:not(.car) > li') : null, h = host(row); if (!h) return;
-      var m = h.querySelector('.mkr');
-      if (!m) { m = document.createElement('i'); m.className = 'mkr'; m.setAttribute('aria-hidden', 'true'); h.appendChild(m); }
-      var a = row.getBoundingClientRect(), b = h.getBoundingClientRect();
-      m.style.transform = 'translateY(' + (a.top - b.top + 16) + 'px)'; m.style.height = Math.max(0, a.height - 32) + 'px';
-      h.classList.add('mk-on');
-    });
-    document.addEventListener('pointerout', function (e) {
-      var h = host(e.target);
-      if (h && !h.contains(e.relatedTarget)) h.classList.remove('mk-on');
-    });
-  })();
+  // (12.19 late: no marker beside the row under the pointer; the title's own gold is the one sign)
 
   // ---------- the foot's Contact: a first tap shows the address in its place; a tap on the address then writes to it
   // (the link's own address, so nothing is lost without the script) ----------

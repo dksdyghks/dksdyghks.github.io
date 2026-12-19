@@ -259,11 +259,6 @@ button { font: inherit; color: inherit; }
 .sub-line .badge, .rows .sub-line .badge { background: none; box-shadow: inset 0 0 0 1px rgba(22, 21, 18, .2); }
 .note { color: var(--mute); }
 .laurel { display: inline-block; width: .8em; height: .8em; vertical-align: -.07em; margin-right: .2em; stroke-width: 1.5; }
-/* the marker that slides beside the row under the pointer (script) */
-.mkr { position: absolute; left: -16px; top: 0; width: 2px; height: 0; border-radius: 99px; background: var(--ink); pointer-events: none; opacity: 0; transition: transform .38s cubic-bezier(.2, .9, .2, 1), height .38s cubic-bezier(.2, .9, .2, 1), opacity .2s; }
-.mk-on > .mkr { opacity: 1; }
-@media (hover: none) { .mkr { display: none; } }
-
 /* education and career: no date column; the years stand at the right on a dotted line, between the rows (the rule between
    two rows stops short of the year: 12.18, the owner) */
 .edu, .car { position: relative; padding-bottom: 26px; }
@@ -380,7 +375,6 @@ button { font: inherit; color: inherit; }
   .stk .c-h { position: static; }
   .c-b { grid-column: 1 / 13; }
   .h-en { margin-bottom: 7px; }
-  .mkr { left: -12px; width: 4px; }
   .scene { --wf: min(28vw, 120px); --sh: 180px; --up: 162px; }
 }
 /* a phone: the bar is laid out once, the links in it from the start; over the cover the wordmark stands over them and they
