@@ -1108,6 +1108,11 @@ margin: 0 0 3pt !important; font: 400 10pt "Noto Serif KR", serif; letter-spacin
 @media screen and (min-width: 1300px) { [lang=en] .tl-mark.tl-start { translate: 0 2px; } }
 @media screen { .alt-name { top: clamp(16px, 1.45vw, 22px); } }
 @media screen and (max-width: 560px) { .alt-name { top: 20px; } }
+@media screen { .by .jr, [lang] .by .jr { color: var(--ink); } }
+@media screen and (max-width: 560px) {
+.card::after, .main > .card:first-child::after, .main > :first-child.card::after { box-shadow: none; }
+.card { padding-top: 56px; padding-bottom: 56px; }
+}
 
 </style>
 </head>
@@ -1277,8 +1282,13 @@ var links = v.querySelector('.links'), ind = links && links.querySelector('.ind'
 var a = links.querySelector('a.on');
 if (!a || !seen(a)) { ind.style.opacity = 0; return; }
 ind.style.opacity = 1; ind.style.width = a.offsetWidth + 'px'; ind.style.transform = 'translateX(' + a.offsetLeft + 'px)';
-var L = a.offsetLeft - 28, R = a.offsetLeft + a.offsetWidth + 28 - links.clientWidth;
-if (links.scrollLeft > L) links.scrollLeft = Math.max(0, L); else if (links.scrollLeft < R) links.scrollLeft = R;
+if (links.scrollWidth > links.clientWidth + 1 && links._on !== a) {
+links._on = a;
+var x = Math.max(0, Math.min(links.scrollWidth - links.clientWidth, a.offsetLeft + a.offsetWidth / 2 - links.clientWidth / 2));
+if (Math.abs(links.scrollLeft - x) > 1) {
+if (links.scrollTo && !matchMedia('(prefers-reduced-motion: reduce)').matches) links.scrollTo({ left: x, behavior: 'smooth' }); else links.scrollLeft = x;
+}
+}
 ends(links);
 }
 function ends(links) {

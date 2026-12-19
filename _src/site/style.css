@@ -1394,3 +1394,11 @@ button { font: inherit; color: inherit; }
 /* (12.19, the owner: 안요환 a little up) the name under the photo nearer it, a caption to its picture */
 @media screen { .alt-name { top: clamp(16px, 1.45vw, 22px); } }
 @media screen and (max-width: 560px) { .alt-name { top: 20px; } }
+/* (12.19, the owner) a paper's journal in the words' own ink, the rest of its line (grade, volume, pages, part) quiet */
+@media screen { .by .jr, [lang] .by .jr { color: var(--ink); } }
+/* (12.19, the owner) on a phone one mark between the parts, not two: the short rule over each heading stays, the full-width
+   hairline goes; the white space it held is shared evenly, 56px above and below */
+@media screen and (max-width: 560px) {
+  .card::after, .main > .card:first-child::after, .main > :first-child.card::after { box-shadow: none; }
+  .card { padding-top: 56px; padding-bottom: 56px; }
+}
