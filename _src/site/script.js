@@ -99,7 +99,14 @@
   function warm() {
     if (!document.fonts || !document.fonts.forEach) return;
     try { if (navigator.connection && navigator.connection.saveData) return; } catch (e) { /* ignore */ }
-    document.fonts.forEach(function (f) { if (f.status === 'unloaded') f.load().catch(function () { /* ignore */ }); });
+    // only what the other language actually sets: each font it uses, for the characters it shows (so a few subsets, not all of them)
+    var other = views[root.lang === 'ko' ? 'en' : 'ko'], want = {}, w = document.createTreeWalker(other, NodeFilter.SHOW_TEXT), t;
+    while ((t = w.nextNode())) {
+      var s = t.nodeValue.trim(); if (!s || !t.parentElement) continue;
+      var cs = getComputedStyle(t.parentElement), k = cs.fontStyle + ' ' + cs.fontWeight + ' 16px ' + cs.fontFamily;
+      want[k] = (want[k] || '') + s;
+    }
+    Object.keys(want).forEach(function (k) { document.fonts.load(k, want[k]).catch(function () { /* ignore */ }); });
   }
   function later() { if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 3000 }); else setTimeout(warm, 1200); }
   if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
