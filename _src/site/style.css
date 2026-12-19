@@ -1063,3 +1063,16 @@ button { font: inherit; color: inherit; }
 /* (12.19 late) the part or role beside a date stands in one column: every date takes the room of the widest day
    ("2025. 12. 31.", "May 31, 2026"); a longer span (a project's months) simply runs past it */
 @media screen { .wh > .when { min-width: 6.2em; } }
+/* (12.19 night, the owner) the courses' label: the post in the sheet's own ink, a step firmer than a thesis's kind (it heads
+   a list, not a title), the count quiet after it or under it. In English the courses are a list, one under another; from a
+   tablet up in two columns, read down (no dots between) */
+@media screen {
+  .c-label .c-kind { color: var(--ink); font-weight: 600; }
+  .c-label .tsep { margin: 0 .42em; }
+  [lang=en] .course-list { margin-left: 0; }
+  [lang=en] .course-list li { display: block; padding-left: 0; }
+  [lang=en] .course-list li::before { content: none; }
+  @media (min-width: 561px) {
+    [lang=en] .course-list { display: grid; grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: max-content; grid-template-rows: repeat(3, auto); justify-content: start; column-gap: clamp(36px, 4vw, 56px); }
+  }
+}

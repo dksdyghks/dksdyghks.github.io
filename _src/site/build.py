@@ -77,11 +77,11 @@ AFFIL_GROUP = {'국회입법조사처': (None, None, [  # (no parent row: the tw
     ('입법조사처', '기획법무담당관실', 'Research Service', 'Planning and Legal Affairs Division', '국회입법조사처', 'National Assembly Research Service'),
     ('예산정책처', '총무담당관실', 'Budget Office', 'General Affairs Division', '국회예산정책처', 'National Assembly Budget Office')])}
 THESES = [  # newest first
-    dict(date=(2026, 8), ko_kind='박사', en_kind='Ph.D.',
+    dict(date=(2026, 8, 18), ko_kind='박사', en_kind='Ph.D.',
          ko='선거관리위원회의 독립성과 정치적 중립성에 관한 연구',
          en='The Independence and Political Neutrality of Korea’s National Election Commission',
          ko_note='박사학위논문, 서강대학교', en_note='Doctoral dissertation, Sogang University'),
-    dict(date=(2022, 8), ko_kind='석사', en_kind='Master’s',
+    dict(date=(2022, 8, 19), ko_kind='석사', en_kind='Master’s',
          ko='헌법상 영장주의와 선거관리위원회의 선거범죄 조사에 관한 연구',
          en='A Study on Warrant Requirement and Investigations Conducted by the National Election Commission',
          ko_note='석사학위논문, 서강대학교', en_note='Master’s thesis, Sogang University'),
@@ -742,8 +742,13 @@ def view(lang):
             # (12.19 late, the owner: the years are on the timeline beside it; the label is the post alone)
             kind = (f'<span class="vh">{e(L["teaching"])}, </span>조교수' if ko else
                     f'{e(L["teaching"])} <span class="c-role">(Assistant Professor)</span>')
-            label = f'<span class="edu-label c-label"><span class="c-kind">{kind}</span></span>'
-            # (12.19 late, the owner: the line "8개 학기 · 총 69학점" under the courses jarred; the courses stand alone)
+            # (12.19 night, the owner: the count is worth having after all) how much was taught stands where a thesis has its
+            # date: after the post on a phone, under it in the label column on a full screen
+            total = sum(c for _, c in TERMS)
+            sep = '<span class="tsep" aria-hidden="true">·</span><span class="vh">, </span>'
+            tally = (f'{len(TERMS)}개 학기{sep}총 {total}학점' if ko else f'{len(TERMS)} semesters{sep}{total} credits')
+            label = (f'<span class="edu-label c-label"><span class="c-kind">{kind}</span><span class="dot" aria-hidden="true">·</span> '
+                     f'<span class="nw">{tally}</span></span>')
             courses = (f'<div class="courses">{label}<div class="c-body"><ul class="course-list">{pills}</ul></div></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
         # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.
