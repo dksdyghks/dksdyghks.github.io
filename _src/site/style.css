@@ -1076,3 +1076,7 @@ button { font: inherit; color: inherit; }
     [lang=en] .course-list { display: grid; grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: max-content; grid-template-rows: repeat(3, auto); justify-content: start; column-gap: clamp(36px, 4vw, 56px); }
   }
 }
+/* (12.19 night, the owner: "the words right of the print a little higher") the latest work ends as far above the print's foot
+   as the research interests begin below the name: a tenth of the print's width, so the two notes mirror each other across it
+   (on a phone they already do, each at the print's edge) */
+@media screen and (min-width: 561px) { .lt { margin-bottom: calc(var(--pw) * .1); } }

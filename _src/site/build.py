@@ -725,12 +725,12 @@ def view(lang):
             # Korean only the course also taught in English says so (EN); in English every course says it is taught in Korean
             # (KR), and that one in English too (KR EN)
             tag = lambda c, k, full: f'<abbr class="{k}" title="{e(full)}" aria-hidden="true">{c}</abbr>'
+            # (12.19 night, the owner) the English page too marks only the course also taught in English: no KR on every row
             def langs(j):
-                if ko:
-                    return (tag('EN', 'c-en', '영어강의') + '<span class="vh"> (영어강의)</span>') if j in TEACH_EN else ''
-                both = j in TEACH_EN
-                return (tag('KR', 'c-kr', 'Taught in Korean') + (tag('EN', 'c-en', 'Taught in English') if both else '')
-                        + f'<span class="vh"> (taught in Korean{" and English" if both else ""})</span>')
+                if j not in TEACH_EN:
+                    return ''
+                return (tag('EN', 'c-en', '영어강의') + '<span class="vh"> (영어강의)</span>' if ko else
+                        tag('EN', 'c-en', 'Also taught in English') + '<span class="vh"> (also taught in English)</span>')
             # KO in 가나다 order of the Korean names, EN in alphabetical order of the English names (12.17, the owner; Hangul
             # syllables sort in 가나다 order by code point). Each pill: the name, then its language marks at the pill's end
             order = sorted(range(len(TEACHING[lang])), key=lambda j: TEACHING[lang][j].casefold())
