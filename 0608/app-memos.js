@@ -5,6 +5,7 @@ import { shared, $, esc, el, S, I, ROOM, lockShown, liveFiles, notebookTimer, no
 import { setAttr } from './app-draw.js';
 import { copyText } from './app-tables.js';
 import { openFile } from './app-reading.js';
+import { printedOffsets } from './app-marks.js';
 import { saveFile } from './app-share.js';
 import { refuted, locked, infoOf, paperLineText } from './app-paper-info.js';
 import { noteScroll, toast, sheet, confirmBox, size, stem } from './app-ui.js';
@@ -39,8 +40,12 @@ function memoRows(docs) {
     }));
   });
 }
-function memoPage(m) {
-  return 'PDF '+(m.p+1)+(m.end!==m.p?'–'+(m.end+1):'')+'쪽';
+// the page as the reader names and cites it (citationPage): printed (201쪽) once the paper's numbering is known — the saved
+// place's, else the page texts' — for a citation must give the printed page; PDF-relative (PDF 1쪽) only while it is not
+function memoPage({note:m,fileId},found) {
+  const o=S.state.files[fileId]?.o, off=Number.isInteger(o)?o:found?.get(fileId);
+  const printed=Number.isInteger(off)&&m.p+1+off>0, n=p=>p+1+(printed?off:0);
+  return (printed?'':'PDF ')+n(m.p)+(m.end!==m.p?'–'+n(m.end):'')+'쪽';
 }
 function memoSource({file,fileId}) {
   const info=file && infoOf(file);
@@ -60,7 +65,7 @@ function renderMemoView(c) {
     <input type="file" accept=".json,application/json" data-mn-file hidden>`;
   const q=$('.mn-search input',root), topic=$('[data-mfilt=topic]',root), sort=$('[data-mfilt=sort]',root), result=$('.mn-results',root), count=$('.mn-count',root), more=$('.mn-more',root);
   q.value=memoUi.query;sort.value=memoUi.sort;
-  let search, rows=[], filtered=[], gen=0, loading=false, loaded=false, ime=false, timer;
+  let search, rows=[], filtered=[], gen=0, loading=false, loaded=false, ime=false, timer, offs=new Map();
   const live=()=>root.isConnected&&S.view.kind==='memos';
   const reduce=()=>{
     if(!live()||!loaded)return;
@@ -74,7 +79,7 @@ function renderMemoView(c) {
     if (!more.hidden) more.textContent='더 보기 ('+Math.min(40,filtered.length-memoUi.limit)+'개)';
     const html=filtered.length?filtered.slice(start,memoUi.limit).map((r,offset)=>{
       const i=start+offset;
-      const m=r.note, page=memoPage(m), tags=store.memoTopics(m.topics||[]);
+      const m=r.note, page=memoPage(r,offs), tags=store.memoTopics(m.topics||[]);
       return `<article class="mn-card"><div class="mn-cardtop"><span class="mn-page">${page}</span>${m.conflict?'<span class="mn-conflict">충돌 사본</span>':''}</div>
         <button type="button" class="mn-title" data-mn-open="${i}" ${r.available?'':'disabled'}>${esc(r.title)}${r.available?' <span aria-hidden="true">›</span>':''}</button>
         ${!r.available?'<span class="mn-unavailable">책장에 없는 논문 · 메모는 보존됩니다</span>':''}
@@ -95,6 +100,10 @@ function renderMemoView(c) {
       if(!live()||n!==gen){shared.memoSnapshotDirty=true;return;}
       root._index=S.index;
       rows=memoRows(read);
+      // (the printed numbering of papers not opened since it was found: from their page texts, as 내 표시 찾기 does)
+      const found=await printedOffsets([...new Set(rows.map(r=>r.fileId))].filter(id=>!Number.isInteger(S.state.files[id]?.o))).catch(()=>new Map());
+      if(!live()||n!==gen){shared.memoSnapshotDirty=true;return;}
+      offs=found;
       search=store.memoSearch(rows);
       const tags=[...new Map(rows.flatMap(r=>store.memoTopics(r.note.topics||[])).map(x=>[x.toLocaleLowerCase('ko'),x])).values()].sort((a,b)=>a.localeCompare(b,'ko'));
       topic.innerHTML='<option value="">전체</option>'+tags.map(x=>`<option>${esc(x)}</option>`).join('');
@@ -110,7 +119,7 @@ function renderMemoView(c) {
   q.addEventListener('input',e=>{if(!e.isComposing)ask();});q.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing){q.value='';ask();}});
   root.addEventListener('change',e=>{const k=e.target.dataset.mfilt;if(k){memoUi[k]=e.target.value;memoUi.limit=40;reduce();}});
   const memoPrint=r=>{
-    const m=r.note,p=memoPage(m),src=memoSource(r);
+    const m=r.note,p=memoPage(r,offs),src=memoSource(r);
     return [r.title,p,...(src?[src]:[]),...(m.topics?.length?['주제: '+m.topics.join(', ')]:[]),'내 메모: '+m.body,...(m.quote?['원문: '+m.quote]:[])].join('\n');
   };
   const choose=async(r,show)=>{
@@ -131,7 +140,7 @@ function renderMemoView(c) {
       const row=filtered[Number(b.dataset.mnSave)];
       if (!row) return;
       const {title,note}=row;
-      const citation=[title,memoSource(row),memoPage(note)].filter(Boolean).join(', ');
+      const citation=[title,memoSource(row),memoPage(row,offs)].filter(Boolean).join(', ');
       return showEvidence({kind:'PDF',title,cite:citation,file:row.fileId,page:note.p,
         identity:JSON.stringify([row.fileId,note.p,note.end]),issue:note.topics?.[0] || ''});
     }

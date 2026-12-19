@@ -257,13 +257,17 @@ export class Reader {
     // (the pair opened or closed: 읽기 | 나란히 says which, to a screen reader too)
     new MutationObserver(() => { const on = r.classList.contains('rd-paired'); if (this.tabsNarrow && on !== this.pairedShown) { this.pairedShown = on; this.renderTabs(); return; } this.pairedShown = on; for (const m of r.querySelectorAll('.rd-mode button')) { const v = String(m.dataset.mode === 'read' ? !on : on); if (m.getAttribute('aria-pressed') !== v) m.setAttribute('aria-pressed', v); } }).observe(r, { attributes: true, attributeFilter: ['class'] });
     this.$('.rd-back').onclick = () => this.o.onClose && this.o.onClose();
-    r.querySelector('.rd-acts').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) this.action(b.dataset.a, b); };
-    r.querySelector('.rd-ind').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) this.action(b.dataset.a, b); };
-    r.querySelector('.rd-find').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) this.action(b.dataset.a, b); const it = e.target.closest('[data-hit]'); if (it) this.gotoHit(Number(it.dataset.hit)); };
+    // (a button clicked with the mouse keeps the focus, and the reading keys with it: given back to the pages unless the button
+    // put it somewhere itself — 찾기's field, the 쪽 이동 box. Not after Enter or Space, so the toolbar can still be walked by Tab)
+    const act = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; this.action(b.dataset.a, b); if (e.detail && document.activeElement === b) this.focusPages(); };
+    r.querySelector('.rd-acts').onclick = act;
+    r.querySelector('.rd-ind').onclick = act;
+    // (찾기 put away, by its ✕ or Escape: the focus it held, gone with it, goes back to the pages)
+    r.querySelector('.rd-find').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { this.action(b.dataset.a, b); if (b.dataset.a === 'closefind') this.focusPages(); } const it = e.target.closest('[data-hit]'); if (it) this.gotoHit(Number(it.dataset.hit)); };
     const fin = this.$('.rd-find input');
     fin.addEventListener('keydown', (e) => {
       if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'Escape') { e.stopPropagation(); this.action('closefind'); }
+      if (e.key === 'Escape') { e.stopPropagation(); this.action('closefind'); this.focusPages(); }
       if (e.key !== 'Enter') return;
       e.preventDefault();
       clearTimeout(this.findT);
@@ -829,7 +833,7 @@ export class Reader {
     const {page, y} = this.place(), p = this.pages[page], s = this.scroller;
     const full = s.scrollWidth, w = s.clientWidth;
     if (!p?.cw || !(full > w && w > 0)) return {page,y};
-    const left = this.ret ? this.retLeft() : s.scrollLeft;
+    const left = this.ret?.foot ? this.retLeft() : s.scrollLeft;   // (as place(): only a footnote's glance keeps the place left)
     const x = (clamp(left ?? 0, 0, full - w) + w / 2 - this.pageLeft(p,full)) / p.cw;
     return Number.isFinite(x) ? {page,y,x:clamp(x,0,1)} : {page,y};
   }
@@ -921,10 +925,12 @@ export class Reader {
     }
     return p.top + r.t * p.ch;
   }
-  // where the reading is, to keep (8차 계약's onPosition): while only looking elsewhere (a 목차 entry, a hit, the 참고문헌 on the
-  // last page) the place left, so a glance at the end does not count as the paper read to its end
+  // where the reading is, to keep (8차 계약's onPosition): where the pages are now. A jump the reader chose (쪽 이동, 목차, a
+  // hit, a mark) is where they went on to read; keeping the place left there reopened the paper before the jump (often its
+  // first page) though they had read on from where it landed. Only a footnote's glance keeps the place left, so a look at the
+  // 참고문헌 on the last page does not count as the paper read to its end; the way back (돌아가기) is this.ret either way
   place() {
-    const c = this.current(); return this.ret ? { page: this.ret.rp, y: this.ret.rf, o: c.o } : c;
+    const c = this.current(); return this.ret?.foot ? { page: this.ret.rp, y: this.ret.rf, o: c.o } : c;
   }
   goBack() {
     if (!this.ret) return;
@@ -1830,11 +1836,15 @@ export class Reader {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       const batch = this.wheelZoom ||= { factor:1 };
-      batch.factor *= Math.exp(-e.deltaY * .01);
+      // a mouse wheel's notch (counted in lines or pages, as Firefox does, or 100 px and so at once) is one step of 10 %; only a
+      // trackpad's pinch, many small deltas, follows its size — the same curve on a notch made one tick 272 %. And a frame moves
+      // at most a quarter either way, however many notches a flick sends
+      const notch = e.deltaMode > 0 || Math.abs(e.deltaY) >= 50;
+      batch.factor *= notch ? (e.deltaY < 0 ? 1.1 : e.deltaY > 0 ? 1 / 1.1 : 1) : Math.exp(-e.deltaY * .01);
       batch.x = e.clientX; batch.y = e.clientY;
       if (batch.frame == null) batch.frame = requestAnimationFrame(() => {
         this.wheelZoom = null;
-        if (!this.dead) this.zoomBy(batch.factor, batch.x, batch.y);
+        if (!this.dead) this.zoomBy(clamp(batch.factor, .8, 1.25), batch.x, batch.y);
       });
     }, { passive: false });
   }
@@ -2812,6 +2822,26 @@ export class Reader {
     this.updateInd();
   }
 
+  // the pages take the reading keys (PageDown, Space, the arrows, Home, End) on a desktop: once shown (a host still hidden takes
+  // no focus, so the focus at opening stayed on the shelf's row under the pages) and when a bar or box that held it goes. Not
+  // on a touch screen, and never away from a field being typed in or a box over the pages
+  focusPages() {
+    if (this.dead || !this.root.isConnected) return;
+    const a = document.activeElement;   // (one in a bar just hidden — 찾기's field — still holds it until the next frame: not in use)
+    // (on a touch screen the shelf's row under the pages only lets go: a tablet's keyboard then reaches navKey, not that row's Space)
+    if (matchMedia('(pointer: coarse)').matches) { if (a && a !== document.body && a.closest('.app')) a.blur(); return; }
+    if (a && a !== document.body && !a.closest('[hidden]') && (a.closest('.sheet-wrap,dialog,.rd-jump') || (this.root.contains(a) && a.closest('input,textarea,select,[contenteditable=true]')))) return;
+    this.scroller.focus({ preventScroll: true });
+  }
+  // the reading keys when nothing has the focus (a hardware keyboard on a tablet, the focus left on the shelf): what the
+  // pages would do with them focused
+  navKey(e) {
+    const s = this.scroller, h = s.clientHeight * .875, k = e.key;
+    const dy = k === 'PageDown' || (k === ' ' && !e.shiftKey) ? h : k === 'PageUp' || k === ' ' ? -h : k === 'ArrowDown' ? 40 : k === 'ArrowUp' ? -40
+      : k === 'Home' ? -s.scrollTop : k === 'End' ? s.scrollHeight : 0;
+    if (!dy || getComputedStyle(this.root).visibility !== 'visible') return false;
+    s.scrollBy({ top: dy, behavior: 'auto' }); return true;
+  }
   key(e) {
     if (!this.root.isConnected || this.memoDialog?.open || document.querySelector('.sheet-wrap')) return;
     // Only the primary reader registers a document key handler. Route
@@ -2851,6 +2881,10 @@ export class Reader {
     if ((e.metaKey || e.ctrlKey) && (e.key === '=' || e.key === '+')) { e.preventDefault(); this.zoomBy(1.15); }
     else if ((e.metaKey || e.ctrlKey) && e.key === '-') { e.preventDefault(); this.zoomBy(1 / 1.15); }
     else if ((e.metaKey || e.ctrlKey) && e.key === '0') { e.preventDefault(); this.setZoom(1); }
+    else if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.defaultPrevented) {
+      const t = e.target, idle = !t || t === document.body || t === document.documentElement || (!!t.closest?.('.app') && !this.root.contains(t));
+      if (idle && this.navKey(e)) e.preventDefault();
+    }
   }
 
   markPop(m, x, y, colours = false) {

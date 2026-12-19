@@ -19,7 +19,7 @@ import { rate, clearAllMarks } from './app-list.js';
 import { shareSheet } from './app-share.js';
 import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLabel } from './app-marks.js';
 import { ocrData } from './app-ocr.js';
-import { refuted, locked, infoOf, paperLineText, fillPaperInfo } from './app-paper-info.js';
+import { refuted, locked, infoOf, paperLineText, fillPaperInfo, upSay } from './app-paper-info.js';
 import { savePosition } from './app-places.js';
 import { navNow, navHash, paintBack, toast, sheet, closeSheet, confirmBox, stem } from './app-ui.js';
 /* ================= reading ================= */
@@ -528,6 +528,7 @@ async function openFile(id, at = {}) {
     S.reader = rd; S.readerId = id; shared.readerTabsSig = JSON.stringify(tabInfo());
     labnext('reader', rd, { id, title: stem(f.name) });   // LABNEXT-HOOK 5/7 (내 원고 창)
     host.classList.remove('rh-next'); host.style.visibility = ''; host._shown = true; host._reader = null;
+    rd.focusPages();   // (only now: the reader's own focus at start fell on a hidden host)
     drop();
     document.querySelectorAll('.reader-host').forEach((h) => { if (h !== host) h.remove(); });
     noteGone(true);
@@ -613,6 +614,7 @@ function closeReader(silent, noRemember) {
   document.querySelectorAll('.reader-host').forEach((h) => { if (h._reader && h._reader !== S.reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });
   S.reader = null; S.readerId = null; shared.memoSnapshotDirty=true; letSleep();
   document.body.classList.remove('reading');
+  upSay();   // (the word on new papers that waited while this one was read)
   if (watchList().some((w) => Date.now() - (w.chk || 0) > WATCH_DAY)) watchSoon(10000);   // (what waited while the paper was read)
   if (!silent) render();
 }

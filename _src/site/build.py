@@ -687,7 +687,7 @@ def view(lang):
             label = f'{t["ko_kind"]}학위논문' if ko else ('Doctoral Dissertation' if doc else 'Master’s Thesis')
             # (the dot rides at the end of the label, so a narrow screen breaks after it, never before; script.js clears it there)
             when = f'<span class="dot" aria-hidden="true">·</span> <span class="nw">{ym(*t["date"])}</span>' if t['date'] else ''
-            ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']) if ko else None)  # (the English page links no Korean-language text)
+            ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']))  # (12.19 night: both pages link each published work, the same way)
             th += f'<div class="edu-thesis"><span class="edu-label">{label}{when}</span><span class="edu-ttl">{ttl}</span></div>'
         if th:
             th = f'<div class="edu-theses">{th}</div>'
@@ -773,7 +773,10 @@ def view(lang):
             shown = None if (ks and CASE_NO.search(ks)) else ks  # e.g. "대법원 … 93다12947 판결을 기초로" is omitted
             title = linked(kt.rstrip(': ') if (ks and not shown) else kt, shown, href)
         else:
-            title = titled(et)  # (the English page links no Korean-language text: every article is in Korean)
+            # (12.19 night) every published work is linked on both pages, with the same mark: an article's page carries its
+            # English title and abstract too. A subtitle after ": " keeps its own line, as titled() sets it
+            h_, c_, tl_ = et.partition(': ')
+            title = linked(h_ + ':', tl_, href) if (c_ and href) else (linked(et, None, href) if href else titled(et))
         j, v = (kj, kv) if ko else (ej, ev)
         pg = pages if ko else 'pp. ' + pages.replace('-', '–')
         role = 'sole' if not ka else ('corr' if ka.endswith('안요환') else 'first')
@@ -1097,8 +1100,9 @@ def keep_compounds(html):
     out = out.replace('Fifth Korean Constitutional\u00a0Court', 'Fifth Korean Constitutional Court')
     # (12.18, the owner) and on a small computer screen it is set in three lines: “…Fifth Korean Constitutional | Court Regarding
     # Right to Freedom of Assembly | and Association” (the breaks show only there: style.css)
-    out = out.replace('Fifth Korean Constitutional Court Regarding Right to Freedom of Assembly and Association',
-                      'Fifth Korean Constitutional<br class="tjb"> Court Regarding Right to Freedom of\u00a0Assembly<br class="tjb"> and Association')
+    _t = 'Fifth Korean Constitutional Court Regarding Right to Freedom of Assembly and '   # (linked: the last word sits in its link span)
+    assert out.count(_t) == ('id="view-en"' in out), 'the Fifth Court title has moved'
+    out = out.replace(_t, 'Fifth Korean Constitutional<br class="tjb"> Court Regarding Right to Freedom of\u00a0Assembly<br class="tjb"> and ')
     # (Korean) a statute in 「 」 keeps the particle that follows it: never "「중대재해처벌법」 | 을 중심으로"
     out = re.sub(r'>([^<>]+)<', lambda m: '>' + re.sub(r'「[^」]{1,24}」[가-힣]+', lambda w: f'<span class="nw">{w.group(0)}</span>', m.group(1)) + '<', out)
     # (a title fills each line before the next, a proper name in it included: 12.17, the owner. In the lines under a title

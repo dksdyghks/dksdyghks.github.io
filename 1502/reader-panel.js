@@ -63,7 +63,7 @@ export class ReaderPanel {
       err.hidden = false; num.focus(); num.select();
     };
     num.addEventListener('input', () => { err.hidden = true; });
-    const close = () => box.remove();
+    const close = () => { const had = box.contains(document.activeElement); box.remove(); if (had) this.focusPages(); };
     num.focus(); num.select();
     rng.oninput = () => { num.value = Number(rng.value) + 1 + off; sec(Number(rng.value)); go(Number(rng.value)); };
     box.querySelector('.go').onclick = () => {

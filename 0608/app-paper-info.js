@@ -279,9 +279,18 @@ function upCheck(force) {
   if (!force && confQ && [...upNew].some((id) => confQ[id] && !confQ[id].tried)) return;   // (not yet looked up)
   const ids = [...upNew].filter((id) => offerOf(fileById(id)));
   upNew.clear(); clearTimeout(upCheck.t);
-  // (the toast leads to the first of them; the panel's rows show which, each with its own way in)
-  if (ids.length) toast(`${ids.length}편은 정보 확인이 필요합니다`, 6000, { label: '보기', fn: () => checkSheet(ids[0]) });
+  if (ids.length) upSay(ids);
   renderUploads();
+}
+// (the toast leads to the first of them; the panel's rows show which, each with its own way in.) Not over a paper being read —
+// on a phone it sat on the middle of the text for its six seconds: kept until the shelf is back (closeReader), and said then
+// of those still wanting a look
+let upHeld = null;
+function upSay(ids) {
+  if (ids) upHeld = ids;
+  if (!upHeld || document.querySelector('.reader-host')) return;
+  const now = upHeld.filter((id) => offerOf(fileById(id))); upHeld = null;
+  if (now.length) toast(`${now.length}편은 정보 확인이 필요합니다`, 6000, { label: '보기', fn: () => checkSheet(now[0]) });
 }
 // the sheet: each value offered with what bore it out; 맞음 takes them all (and locks them: the owner's now), 이것만 one part,
 // 고치기 opens the name or the line to be written by hand, 그대로 두기 keeps what is there (also the owner's now)
@@ -573,4 +582,4 @@ async function libraryInfo() {
   }
 }
 
-export { notePaper, paperOf, refuted, locked, infoOf, seedPapers, pubText, paperLine, paperBits, paperLineText, stampPaper, stamped, readings, nameFree, confirmOf, offerOf, suggestLess, confirmLater, upNew, upCheck, checkSheet, renameFile, askedInfo, fillPaperInfo, hasAuthor, libSoon };
+export { notePaper, paperOf, refuted, locked, infoOf, seedPapers, pubText, paperLine, paperBits, paperLineText, stampPaper, stamped, readings, nameFree, confirmOf, offerOf, suggestLess, confirmLater, upNew, upCheck, upSay, checkSheet, renameFile, askedInfo, fillPaperInfo, hasAuthor, libSoon };

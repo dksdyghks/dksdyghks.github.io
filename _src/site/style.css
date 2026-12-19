@@ -931,3 +931,22 @@ button { font: inherit; color: inherit; }
     }
   }
 }
+
+/* ---------- (12.19 late, the owner) ---------- */
+/* a title under the pointer turns gold, slowly, as a whole, and its link mark lifts toward its corner: no rule drawn across
+   it, no row sliding sideways. (gold-d on paper: 5.1:1, readable text) */
+.ttl a, .edu-ttl a { background: none; transition: color .35s var(--ease); }
+@media (hover: hover) {
+  .rows:not(.car) > li:hover > div { transform: none; }
+  .ttl a:hover, .edu-ttl a:hover { color: var(--gold-d); }
+  .ttl a:hover .tm, .ttl a:hover .sub { text-decoration: none; }
+  a:hover > .nw > .ext, a:hover > .sub .ext, a:hover > .ext { opacity: .9; }
+}
+@media screen and (min-width: 821px) {
+  /* the English latest title in two lines, not three: its note a little wider */
+  [lang=en] .lt { max-width: 262px; }
+}
+@media screen and (max-width: 560px) {
+  /* on a phone the line under the print sits a little lower, clear of it */
+  .alt-log, .alt-name { top: 30px; }
+}
