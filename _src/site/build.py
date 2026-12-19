@@ -641,7 +641,7 @@ def view(lang):
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
     # the menu: a pill that floats over the page. 로그 (0128.kr/log/): a page of its own, last in both menus
     # (12.18, the owner) and on a phone, at the top of the Korean page, a 로그 button beside English (the menu is hidden there)
-    LOG_TAB = f'<a class="nav-ext" href="/log/">로그{GLYPH_EXT}</a>' if ko else ''   # (12.18, the owner) not in the English menu; its footer has it
+    LOG_TAB = f'<a class="nav-ext" href="/log/" aria-label="로그" lang="en">Log{GLYPH_EXT}</a>' if ko else ''   # (12.19 night, the owner) set as LOG   # (12.18, the owner) not in the English menu; its footer has it
     w(f'<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#{sid("top")}" aria-label="0128">0128<i>.</i></a>'
       f'<nav class="links" aria-label="{L["contents"]}"><span class="ind" aria-hidden="true"></span>' +
       ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + f'</nav><div class="nav-r">{switch}</div></div></header>')

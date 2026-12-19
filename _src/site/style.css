@@ -886,7 +886,9 @@ button { font: inherit; color: inherit; }
   .alt-log, .alt-name { position: absolute; top: clamp(20px, 2.2vw, 30px); left: 50%; right: auto; margin: 0; transform: translateX(-50%); white-space: nowrap;
     font: 500 12px/20px var(--f); letter-spacing: .16em; }
   .alt-log { display: inline-flex; align-items: center; gap: 5px; padding: 12px 4px; margin-top: -12px; color: var(--gold-d); text-decoration: none; }
-  .alt-name { padding: 12px 0; margin-top: -12px; letter-spacing: .5em; margin-right: -.25em; color: var(--mute); }
+  .alt-name { padding: 12px 0; margin-top: -12px; letter-spacing: .5em; margin-right: -.25em; color: var(--ink); }
+  /* (the Korean menu's way to the Log, in the English menu's capitals: small, spaced, the Hangul's optical size) */
+  [lang=ko] .links a.nav-ext { font-size: var(--t-1); letter-spacing: .14em; text-transform: uppercase; }
   @media (max-width: 560px) {
     .alt-log, .alt-name { top: 20px; font-size: 11px; }
     .alt-name { font-size: 11px; }
@@ -908,5 +910,24 @@ button { font: inherit; color: inherit; }
     .edu-theses { margin-right: 24px; }
     .edu-thesis { padding-left: 12px; }
     [lang=en] .edu-ttl { font-size: 14px; }
+  }
+}
+/* ---------- (12.19 night, the owner: "a fine scroll effect") the cover in three planes. The name, laid over the print's
+   top, is the front sheet: leaving the cover it lifts off the print the fastest and fades; the print keeps the page's pace
+   (its figure sinking inside the frame, as before); the two notes beside it, the back sheet, stay behind a little and fade.
+   The planes part as they go, so nothing crosses: transform and opacity alone (no layout, no script). A browser without
+   scroll timelines, and a reader who asks for less motion, keep the still cover. ---------- */
+@supports (animation-timeline: scroll()) {
+  @media screen and (prefers-reduced-motion: no-preference) {
+    .name { animation: cover-front linear both; animation-timeline: scroll(root); animation-range: 0 70vh; }
+    .ri, .lt { animation: cover-back linear both; animation-timeline: scroll(root); animation-range: 0 60vh; }
+    @keyframes cover-front { to { transform: translateY(-14vh); opacity: .08; } }
+    @keyframes cover-back { to { transform: translateY(8vh); opacity: 0; } }
+    @media (max-width: 560px) {
+      .name { animation-range: 0 55vh; }
+      .ri, .lt { animation-range: 0 45vh; }
+      @keyframes cover-front { to { transform: translateY(-8vh); opacity: .08; } }
+      @keyframes cover-back { to { transform: translateY(5vh); opacity: 0; } }
+    }
   }
 }
