@@ -1378,11 +1378,13 @@ button { font: inherit; color: inherit; }
    a thesis's kind and day, the courses' count. The English post over the courses a step firmer, as the Korean one is */
 @media screen {
   .edu-label { font-size: 13px; }
-  .view[lang=en] .courses .c-label .c-kind { font-size: 14px; }
+  .view[lang=en] .courses .c-label .c-kind { font-size: 13.5px; }
+  .view[lang=ko] .courses .c-label .c-kind { font-size: 15px; }   /* (12.19, the owner: a little smaller) */
 }
 @media screen and (max-width: 560px) {
   .edu-label { font-size: 12px; }
   .view[lang=en] .courses .c-label .c-kind { font-size: 13px; }
+  .view[lang=ko] .courses .c-label .c-kind { font-size: 14px; }
 }
 /* the first year beside an English name, now that the names are in the serif: on its line again on a wide screen */
 @media screen and (min-width: 1300px) { [lang=en] .tl-mark.tl-start { translate: 0 2px; } }
