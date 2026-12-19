@@ -1262,7 +1262,7 @@ button { font: inherit; color: inherit; }
   .wm { font: 500 25px/1 "Yohan Serif Mark", var(--disp); letter-spacing: -.025em; }
   .wm i, .stk .nav:not(.sm) .wm i { color: var(--gold); margin-left: .02em; }
   /* the Korean menu's way to the Log: "LOG", its capitals at the height of the Hangul links beside it */
-  [lang=ko] .links a.nav-ext { font-size: 13px; letter-spacing: .1em; text-transform: none; }
+  [lang=ko] .links a.nav-ext { font-family: "Yohan Text KO", var(--fd); font-size: 14px; letter-spacing: .03em; text-transform: none; }
 }
 @media print { [lang=ko] .alt { display: none !important; } }
 
@@ -1278,3 +1278,60 @@ button { font: inherit; color: inherit; }
     .view[lang=ko] .courses .course-list { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(3, minmax(max-content, 1fr)); grid-auto-columns: auto; column-gap: 32px; row-gap: 8px; }
   }
 }
+
+/* (12.19, the owner: "every width as the full screen") Korean, from a tablet up: the post over its tally on the left,
+   the courses on the right read across (01 02 03 / 04 05), as many columns as the card holds; on a phone, where the two
+   cannot stand side by side, the post over the courses with the list indented under it */
+@media screen and (min-width: 561px) {
+  .view[lang=ko] .courses { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); column-gap: 28px; align-items: start; }
+  .view[lang=ko] .courses .c-label.c-one > .c-tally { display: block; margin-top: 3px; font-size: 13px; }
+}
+@media screen {
+  @container crs (min-width: 250px) {
+    .view[lang=ko] .courses .course-list { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(2, max-content); grid-auto-columns: auto; column-gap: clamp(24px, 9cqi, 40px); row-gap: 8px; }
+  }
+  @container crs (min-width: 500px) {
+    .view[lang=ko] .courses .course-list { grid-template-columns: repeat(3, minmax(max-content, 1fr)); column-gap: 32px; }
+  }
+}
+@media screen and (max-width: 560px) {
+  .view[lang=ko] .courses .c-body { padding-left: 18px; }
+}
+/* (12.19, the owner) the post a little larger, the count without brackets under it; beside the courses the two lines
+   centred, on their column and against the courses' rows */
+@media screen {
+  .view[lang=ko] .courses .c-label .c-kind { font-size: 16px; }
+  .view[lang=ko] .courses .c-label.c-one > .c-tally { display: block; margin-top: 3px; font-size: 13px; }
+}
+@media screen and (min-width: 561px) {
+  .view[lang=ko] .courses .c-label { align-self: center; text-align: center; }
+}
+@media screen and (max-width: 560px) {
+  .view[lang=ko] .courses .c-label .c-kind { font-size: 15px; }
+  .view[lang=ko] .courses .c-label.c-one > .c-tally { margin: 1px 0 6px; font-size: 12.5px; }
+}
+/* (12.19, the owner) the name under the photo set as a name, not spaced out letter by letter: a breath of tracking only */
+@media screen { .alt-name { letter-spacing: .06em; margin-right: 0; font-size: 13px; } }
+@media screen and (max-width: 560px) { .alt-name { font-size: 12px; } }
+/* (12.19, the owner: "the course names at the size of the cover's latest paper") the hero's title's face, size and
+   weight (serif 14px, regular); and in two rows (three columns) wherever the card holds three */
+@media screen and (min-width: 561px) {
+  .view[lang=ko] .courses .course-list li { font-weight: 400; font-size: 14px; letter-spacing: -.01em; }
+}
+@media screen and (max-width: 560px) {
+  .view[lang=ko] .courses .course-list li { font-weight: 400; }
+}
+@media screen {
+  @container crs (min-width: 340px) {
+    .view[lang=ko] .courses .course-list { grid-template-columns: repeat(3, max-content); column-gap: clamp(20px, 7cqi, 32px); }
+  }
+  @container crs (min-width: 500px) {
+    .view[lang=ko] .courses .course-list { grid-template-columns: repeat(3, minmax(max-content, 1fr)); column-gap: 32px; }
+  }
+}
+/* (12.19, the owner: on the phone the list runs down one column, so the tally sits beside the rank, not under it) */
+@media screen and (max-width: 560px) {
+  .view[lang=ko] .courses .c-label.c-one { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 10px; margin-bottom: 8px; }
+  .view[lang=ko] .courses .c-label.c-one > .c-tally { display: inline; margin: 0; font-size: 13px; }
+}
+@media print { [lang=ko] .courses .c-label.c-one > .c-tally { margin-left: .6em; } }

@@ -180,7 +180,7 @@ def build(body_html, site=None):
         'serif-disp': ''.join(sorted(set(txt('en', 'disp') + txt('ko', 'disp') + ASCII) - set('\n\t'))),
         'serif-en': ''.join(sorted(set(txt('en', 'serif') + ASCII + PUNCT) - set('\n\t'))),
         # every Hangul letter either page shows (the English page has only its 한국어 button)
-        'text-ko': ''.join(sorted(c for c in set(re.sub(r'<[^>]+>', '', _views(body_html))) if HANGUL(c))),
+        'text-ko': ''.join(sorted(c for c in set(re.sub(r'<[^>]+>', '', _views(body_html))) if HANGUL(c))) + 'GLO',  # (+ the Korean menu's LOG, in this face as its neighbours)
     }
     jobs = {
         'display': lambda: _cut(_fetch('outfit-latin.woff2'), sets['display'], 'Yohan Display', 'Variable'),
@@ -218,7 +218,7 @@ def build(body_html, site=None):
         face('Yohan Serif EN', 'serif-en-600', 600, 'swap'),
         face('Yohan Serif Display', 'serif-disp', 400, 'swap'),
         face('Yohan Serif Mark', 'serif-mark', 500, 'block'),
-        face('Yohan Text KO', 'text-ko', '45 920', 'swap')[:-1] + f';unicode-range:{HANGUL_RANGE}}}',
+        face('Yohan Text KO', 'text-ko', '45 920', 'swap')[:-1] + f';unicode-range:{HANGUL_RANGE},U+47,U+4C,U+4F}}',
     ]) + '\n'
     # the display face sets the name, the first thing painted: it is fetched with the page
     preload = (f'<link rel="preload" href="{u("display")}" as="font" type="font/woff2" crossorigin>\n'

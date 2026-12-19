@@ -760,7 +760,9 @@ def view(lang):
             # (12.19 night, the owner) in Korean the count rides in brackets after the post, on one line: 조교수(8개 학기 · 총 69학점)
             # (and in English the same: Assistant Professor (8 semesters · 69 credits), one line where it fits, else broken
             # before the bracket)
-            label = f'<span class="edu-label c-label c-one"><span class="c-kind">{kind}</span>{"" if ko else " "}<span class="c-tally">({tally})</span></span>'
+            # (12.19, the owner) Korean: the count without its brackets, on its own line under the post
+            label = (f'<span class="edu-label c-label c-one"><span class="c-kind">{kind}</span><span class="vh">, </span><span class="c-tally">{tally}</span></span>' if ko else
+                     f'<span class="edu-label c-label c-one"><span class="c-kind">{kind}</span> <span class="c-tally">({tally})</span></span>')
             courses = (f'<div class="courses">{label}<div class="c-body"><ul class="course-list">{pills}</ul></div></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
         # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.
