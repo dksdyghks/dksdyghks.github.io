@@ -1049,3 +1049,23 @@ button { font: inherit; color: inherit; }
 /* (the label column one width on both pages: a title stands at the same place in Korean and in English, so turning the
    page from one language to the other moves nothing) */
 @media screen and (min-width: 1200px) { .edu-thesis, .courses, [lang=en] .edu-thesis, [lang=en] .courses { --lab: 11rem; } }
+/* ---------- (12.19 late, the owner) ---------- */
+/* the courses set as the theses' titles are, in the reading serif: the thing itself in one face under each school */
+@media screen {
+  .course-list, .course-list li { font: 400 16px/1.6 var(--serif); letter-spacing: -.008em; }
+  [lang=ko] .course-list, [lang=ko] .course-list li { font-weight: 600; font-size: 15px; letter-spacing: -.02em; }
+  .c-lg { margin-left: 5px; }
+  @media (max-width: 560px) {
+    .course-list, .course-list li { font-size: 15px; }
+    [lang=ko] .course-list, [lang=ko] .course-list li { font-size: 14px; }
+  }
+}
+/* the cover's print a size smaller: the name leads, and a screen of a computer's half or a short one keeps white space round
+   the print and the notes (the cover still one screen) */
+@media screen and (min-width: 561px) { .hero { --pw: min(clamp(180px, 18.5vw, 300px), calc(var(--nf) * 1.6)); } }
+@media screen and (min-width: 561px) and (max-width: 1100px) and (orientation: portrait) { .hero { --pw: clamp(200px, 30vw, 300px); } }
+/* the menu over the page on a phone: a little more paper in its glass, so the lines passing under it stay out of its words */
+@media screen and (max-width: 560px) { .nav, .stk .nav:not(.sm) { --nav-bg: rgba(255, 255, 255, .84); } }
+/* (12.19 late) the part or role beside a date stands in one column: every date takes the room of the widest day
+   ("2025. 12. 31.", "May 31, 2026"); a longer span (a project's months) simply runs past it */
+@media screen { .wh > .when { min-width: 6.2em; } }

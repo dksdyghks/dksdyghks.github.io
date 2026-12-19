@@ -721,13 +721,6 @@ def view(lang):
         org, dep = (kor, kdep) if ko else (eor, edep)
         courses = ''
         if i == 0:
-            term_name = (lambda y, t: f'{y}학년도 {t}학기') if ko else (lambda y, t: f'{"Spring" if t == 1 else "Fall"} {y}')
-            total, top = sum(c for _, c in TERMS), max(c for _, c in TERMS)
-            nw = lambda t: f'<span class="nw">{e(t)}</span>'
-            # the dot rides at the end of the piece before it, so a line can break after a dot but never start with one
-            parts = ((f'{TERMS[0][0][0]}~{TERMS[-1][0][0]}학년도', f'{len(TERMS)}개 학기', f'총 {total}학점') if ko else
-                     (f'{TERMS[0][0][0]} ~ {TERMS[-1][0][0]}', f'{len(TERMS)} semesters', f'{total} credits'))
-            dot = '<span class="dot" aria-hidden="true">·</span>'
             # the language a course is taught in, after its name in small quiet text: no mark to decode, no note below. In
             # Korean only the course also taught in English says so (EN); in English every course says it is taught in Korean
             # (KR), and that one in English too (KR EN)
@@ -746,14 +739,12 @@ def view(lang):
             # the post and its years ("조교수 · 2023~2026학년도", "Teaching (Assistant Professor) · 2023 ~ 2026"; a screen reader
             # hears "강의, 조교수" in Korean), then the
             # thing itself, the courses in one run separated by dots, and under them, quietly, how much was taught
-            years, rest = parts[0], parts[1:]
+            # (12.19 late, the owner: the years are on the timeline beside it; the label is the post alone)
             kind = (f'<span class="vh">{e(L["teaching"])}, </span>조교수' if ko else
                     f'{e(L["teaching"])} <span class="c-role">(Assistant Professor)</span>')
-            label = (f'<span class="edu-label c-label"><span class="c-kind">{kind}</span><span class="dot" aria-hidden="true">·</span> '
-                     f'<span class="nw">{e(years)}</span></span>')
-            sum_ = ' '.join(f'<span class="nw">{e(t)}{dot if k < len(rest) - 1 else ""}</span>' for k, t in enumerate(rest))
-            courses = (f'<div class="courses">{label}<div class="c-body"><ul class="course-list">{pills}</ul>'
-                       f'<p class="c-sum">{sum_}</p></div></div>')
+            label = f'<span class="edu-label c-label"><span class="c-kind">{kind}</span></span>'
+            # (12.19 late, the owner: the line "8개 학기 · 총 69학점" under the courses jarred; the courses stand alone)
+            courses = (f'<div class="courses">{label}<div class="c-body"><ul class="course-list">{pills}</ul></div></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
         # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.
         # The whole period stays in the row for a screen reader: .when, not shown)
