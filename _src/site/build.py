@@ -728,8 +728,6 @@ def view(lang):
             parts = ((f'{TERMS[0][0][0]}~{TERMS[-1][0][0]}학년도', f'{len(TERMS)}개 학기', f'총 {total}학점') if ko else
                      (f'{TERMS[0][0][0]} ~ {TERMS[-1][0][0]}', f'{len(TERMS)} semesters', f'{total} credits'))
             dot = '<span class="dot" aria-hidden="true">·</span>'
-            summary = ' '.join(f'<span class="nw">{e(t)}{dot if k < len(parts) - 1 else ""}</span>' for k, t in enumerate(parts))
-            chart = ''
             # the language a course is taught in, after its name in small quiet text: no mark to decode, no note below. In
             # Korean only the course also taught in English says so (EN); in English every course says it is taught in Korean
             # (KR), and that one in English too (KR EN)
@@ -744,13 +742,18 @@ def view(lang):
             # syllables sort in 가나다 order by code point). Each pill: the name, then its language marks at the pill's end
             order = sorted(range(len(TEACHING[lang])), key=lambda j: TEACHING[lang][j].casefold())
             pills = ''.join(f'<li><span class="c-n">{e(TEACHING[lang][j])}</span>{f"<span class=\"c-lg\">{langs(j)}</span>" if langs(j) else ""}</li>' for j in order)
-            # the post he teaches in, in the doctorate's gold: in Korean it stands alone where "강의" was ("조교수"; a screen
-            # reader still hears "강의, 조교수"), in English beside the heading ("Teaching (Assistant Professor)")
-            role = f'<span class="c-role">{"조교수" if ko else "Assistant Professor"}</span>'
-            head = f'<span class="vh">{e(L["teaching"])}, </span>{role}' if ko else f'{e(L["teaching"])}<span class="vh">, </span>{role}'   # (12.19 late, the owner: "Teaching" stays)
-            courses = (f'<div class="courses"><div class="courses-top"><p class="courses-head">{head}</p>'
-                       f'<p class="courses-when">{summary}</p></div>{chart}<ul class="course-list">{pills}</ul>'
-                       '</div>')
+            # (12.19 late, the owner: "think the courses again") the same form as a thesis under its school: a small label,
+            # the post and its years ("조교수 · 2023~2026학년도", "Teaching (Assistant Professor) · 2023 ~ 2026"; a screen reader
+            # hears "강의, 조교수" in Korean), then the
+            # thing itself, the courses in one run separated by dots, and under them, quietly, how much was taught
+            years, rest = parts[0], parts[1:]
+            kind = (f'<span class="vh">{e(L["teaching"])}, </span>조교수' if ko else
+                    f'{e(L["teaching"])} <span class="c-role">(Assistant Professor)</span>')
+            label = (f'<span class="edu-label c-label"><span class="c-kind">{kind}</span><span class="dot" aria-hidden="true">·</span> '
+                     f'<span class="nw">{e(years)}</span></span>')
+            sum_ = ' '.join(f'<span class="nw">{e(t)}{dot if k < len(rest) - 1 else ""}</span>' for k, t in enumerate(rest))
+            courses = (f'<div class="courses">{label}<div class="c-body"><ul class="course-list">{pills}</ul>'
+                       f'<p class="c-sum">{sum_}</p></div></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
         # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.
         # The whole period stays in the row for a screen reader: .when, not shown)

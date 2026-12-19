@@ -955,62 +955,46 @@ button { font: inherit; color: inherit; }
   .hero { --pw: clamp(220px, 34vw, 340px); min-height: min(82svh, 820px); }
 }
 
-/* ---------- (12.19 late, the owner: "the theses and the courses look unfinished") ----------
-   Both are the same kind of thing, a detail under an institution, so they take one form: a small label (what it is, and
-   when) and the thing itself, with no box, no rule beside it and no rule under each line. On a wide screen the label
-   stands in a column of its own at the left, as the dates stand beside the papers; on a narrower one it sits over it */
+/* ---------- (12.19 late, the owner: "the theses and the courses look unfinished"; "think the courses again") ----------
+   The theses under a school and the courses under a post are the same kind of thing, a detail of its row, so they take
+   one form: a small label (what it is · when), then the thing itself. No box, no rule beside it, no rule under each line.
+   On a wide screen the label stands in a column of its own at the left, as the dates stand beside the papers; on a
+   narrower one it sits over it. The courses run on in one line, dot between them, as a CV lists them; under them, quietly,
+   how much was taught */
 @media screen {
   .edu-theses { gap: 18px; margin-top: 18px; margin-right: 46px; }
-  .edu-thesis { display: flex; flex-direction: column; gap: 5px; padding: 0; background: none; box-shadow: none; }
+  .edu-thesis, .courses { display: flex; flex-direction: column; gap: 5px; padding: 0; background: none; box-shadow: none; }
   @media (hover: hover) { .edu-thesis:hover { box-shadow: none; } }
-  .edu-label { font: 500 12.5px/1.5 var(--f); color: var(--mute); }
+  .edu-label { font: 500 12.5px/1.5 var(--f); color: #57524A; font-variant-numeric: tabular-nums; }
   .edu-label > .nw { color: var(--mute); }
-  .edu-thesis .edu-label { color: #57524A; }
 
-  .courses { margin-top: 20px; margin-right: 46px; padding: 0; background: none; box-shadow: none; }
-  .courses-top { padding: 0; border: 0; }
-  .c-role, [lang=ko] .c-role { font: 650 15px/1.5 var(--fd); letter-spacing: -.01em; color: var(--ink); }
-  /* (English) "Teaching (Assistant Professor)": the post a step quieter than the heading */
-  [lang=en] .c-role { font-weight: 500; font-size: 14px; }
-  [lang=en] .courses-head { font-weight: 650; }
-  [lang=ko] .c-role { font-weight: 700; letter-spacing: -.02em; }
-  .courses-head { font-size: 15px; line-height: 1.5; }
-  .courses-when { font-size: 12.5px; line-height: 1.5; }
-  .courses-top > * { top: 0; }
-  .course-list { column-gap: 32px; row-gap: 9px; margin-top: 14px; }
-  @media (min-width: 561px) { .course-list { grid-template-columns: repeat(2, max-content); column-gap: 64px; } }
-  .course-list li { justify-content: flex-start; gap: 8px; padding: 0; border: 0; font: 450 15px/1.5 var(--f); }
-  .c-lg { gap: 5px; }
-  .c-kr, .c-en { font-size: 10px; letter-spacing: .12em; }
+  .courses { margin-top: 18px; margin-right: 46px; }
+  /* (Korean, from a tablet up) a name with its degree or department beside it is one line: it stands at the middle of the
+     round mark beside it, not at the mark's top */
+  @media (min-width: 561px) { [lang=ko] .inst { align-items: center; } }
+  .c-role, [lang=ko] .c-role { display: inline; font: inherit; letter-spacing: inherit; color: inherit; white-space: nowrap; }
+  .c-role::before, .c-role::after, [lang=en] .c-role::before, [lang=en] .c-role::after { content: none; }
+  .course-list { display: block; margin: 0; }
+  .course-list li { display: inline-block; padding: 0; border: 0; white-space: nowrap; font: 450 15px/1.6 var(--f); letter-spacing: -.005em; color: var(--ink); }
+  [lang=ko] .course-list li { letter-spacing: -.01em; }
+  /* the dot after each course but the last: a line may end on a dot, never start with one */
+  .course-list li:not(:last-child)::after { content: "\00B7"; display: inline-block; margin: 0 .62em 0 .55em; color: var(--mute); }
+  .c-lg { display: inline-flex; gap: 4px; margin-left: 6px; vertical-align: 1px; }
+  .c-kr, .c-en { font: 600 9.5px/1 var(--fd); letter-spacing: .12em; color: var(--mute); }
+  .c-sum { margin-top: 1px; font: 400 12.5px/1.5 var(--f); color: var(--mute); font-variant-numeric: tabular-nums; }
+  .c-sum .dot { margin: 0 .12em 0 .36em; }
 
   @media (min-width: 1200px) {
     .edu-thesis, .courses { display: grid; grid-template-columns: var(--lab, 8.5rem) minmax(0, 1fr); column-gap: 28px; align-items: baseline; }
-    [lang=en] .edu-thesis, [lang=en] .courses { --lab: 11rem; }
-    .edu-thesis .edu-label .dot, .courses-when .dot { display: none; }
-    .edu-thesis .edu-label > .nw { display: block; }
-    .courses-top { display: block; align-self: start; }
-    /* (English) in the label column "Teaching" over "Assistant Professor", with no brackets */
-    [lang=en] .c-role { display: block; }
-    [lang=en] .c-role::before, [lang=en] .c-role::after { content: none; }
-    .courses-when { display: block; margin-top: 2px; }
-    .courses-when .dot { display: inline; }
-    .courses-when > .nw:first-child { display: block; }
-    .courses-when > .nw:first-child .dot { display: none; }
-    /* the courses in two columns as wide as their names, not spread across the line */
-    .course-list { margin-top: 0; grid-template-columns: repeat(2, max-content); column-gap: 64px; }
-    /* the education's and the career's rows a little more apart on a computer */
-    .edu > li, .car > li { padding-top: 28px; padding-bottom: 28px; }
-    .edu > li:first-child, .car > li:first-child { padding-top: 2px; }
+    [lang=en] .edu-thesis, [lang=en] .courses { --lab: 11rem; }   /* ("Teaching" over "(Assistant Professor)") */
+    .edu-label .dot { display: none; }
+    .edu-label > .nw { display: block; margin-top: 1px; }
   }
   @media (max-width: 560px) {
-    .edu-thesis { padding-left: 0; }
     .edu-theses { margin-right: 24px; gap: 16px; }
-    .courses { margin-right: 24px; margin-top: 18px; }
-    .courses-top { display: block; }
-    .courses-when { margin-top: 1px; }
-    .course-list { margin-top: 12px; row-gap: 8px; }
+    .edu-thesis { padding-left: 0; }
+    .courses { margin-right: 24px; margin-top: 16px; }
     .course-list li { font-size: 14px; }
-    [lang=ko] .course-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
   }
 }
 /* a computer's page breathes a little more: each entry a little more apart (no line moves), and on a full-width screen
@@ -1024,6 +1008,44 @@ button { font: inherit; color: inherit; }
   .edu > li, .car > li { padding-top: 28px; padding-bottom: 28px; }
   .edu > li:first-child, .car > li:first-child { padding-top: 2px; }
 }
+/* the last row stays close to the year that closes the dotted line, as before the rows were set apart */
+@media screen and (min-width: 900px) { .edu > li:last-child, .car > li:last-child { padding-bottom: 10px; } }
 @media screen and (min-width: 1400px) {
   .card { padding-left: clamp(48px, 4vw, 60px); padding-right: clamp(48px, 4vw, 60px); }
 }
+/* ---------- (12.19 late, the owner: "scrolling sometimes looks broken") ----------
+   The parts of the page no longer rise and fade in as they are scrolled to: what is being read stays still and solid.
+   (A part half-faded in the middle of a scroll, its letters drawn again as it settles, reads as a glitch, most of all on a
+   screen set to 125%.) The cover keeps its motion, and the fine rule under each heading still fills as the part is read. */
+@media screen { .card { animation: none; } }
+/* the year that closes the dotted line stands level with the last line of the last row, as the year that opens it stands
+   level with the first: the line runs from the one to the other, and nothing hangs below the list */
+@media screen {
+  .edu > li:last-child, .car > li:last-child { --eo: 10px; padding-bottom: 10px; }
+  .tl-mark.tl-end { top: auto; bottom: calc(10px + var(--eo)); transform: translateY(50%); }
+  .edu > li:last-child::before, .car > li:last-child::before { bottom: calc(10px + var(--eo) + 15px); }
+  .edu, .car { padding-bottom: 0; }
+  /* (a Korean name beside its degree is one line, centred on its seal) */
+  @media (min-width: 561px) { [lang=ko] .edu > li:last-child, [lang=ko] .car > li:last-child { --eo: 20px; } }
+}
+/* (and the year that opens it level with the first line: 12.19 late) */
+@media screen {
+  .edu > li:first-child, .car > li:first-child { --st: 5px; }
+  .tl-mark.tl-start { top: var(--st); }
+  .edu > li:first-child::before, .car > li:first-child::before { top: calc(var(--st) + 24px); }
+  @media (min-width: 561px) { [lang=ko] .edu > li:first-child { --st: 14px; } }
+}
+/* the courses: a middle dot between two courses on a line, never one left hanging at a line's end (a narrow screen sets
+   them a line each). Each course carries the dot before it; the list stands a dot's width out to the left, and what stands
+   out is cut away, so a course that opens a line opens it clean. */
+@media screen {
+  .c-body { overflow: hidden; padding-left: 3px; margin-left: -3px; }   /* (room for a letter's overhang) */
+  .course-list { margin-left: -1.5em; font-size: 15px; }   /* (the list's em is its courses' em) */
+  @media (max-width: 560px) { .course-list { font-size: 14px; } }
+  .course-list li { position: relative; padding-left: 1.5em; }
+  .course-list li:not(:last-child)::after { content: none; }
+  .course-list li::before { content: "\00B7"; position: absolute; left: 0; width: 1.5em; text-align: center; color: var(--mute); }
+}
+/* (the label column one width on both pages: a title stands at the same place in Korean and in English, so turning the
+   page from one language to the other moves nothing) */
+@media screen and (min-width: 1200px) { .edu-thesis, .courses, [lang=en] .edu-thesis, [lang=en] .courses { --lab: 11rem; } }
