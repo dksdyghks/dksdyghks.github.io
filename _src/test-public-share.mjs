@@ -9,7 +9,7 @@ const origin = 'https://0128.kr';
 const pages = [
   {path:'/', lang:'en', title:'0128', card:'Yohan Ahn · 0128'},
   {path:'/ko/', lang:'ko', title:'0128', card:'안요환 · 0128'},
-  {path:'/log/', lang:'ko', title:'로그 · 안요환', card:'로그 · 안요환'},
+  {path:'/log/', lang:'ko', title:'안요환의 LOG', card:'안요환의 LOG'},
 ];
 function imageSize(bytes) {
   assert.equal(bytes.readUInt16BE(0),0xffd8);
@@ -90,17 +90,17 @@ test('log preview resets its URL, image size, title and excerpt after reading a 
   assert.equal(get('og:type'),'article');
   assert.equal(get('og:url'),origin+'/log/?p=abc1234567');
   assert.equal(nodes.get('canonical').href,get('og:url'));
-  assert.equal(get('og:title'),'수업 안내 · 안요환의 로그');
+  assert.equal(get('og:title'),'수업 안내 · 안요환의 LOG');
   assert.equal(get('og:description'),'첫 문단 예시');
   assert.equal(get('og:image'),imgUrl(example.cover));
   assert.equal(get('og:image:width'),undefined);
   for(const entry of [{...example,private:true},null]){
     publish(entry);
     assert.equal(get('og:type'),'website');
-    assert.equal(get('og:title'),'로그 · 안요환');
+    assert.equal(get('og:title'),'안요환의 LOG');
     assert.equal(get('og:url'),origin+'/log/');
     assert.equal(nodes.get('canonical').href,get('og:url'));
-    assert.equal(get('og:description'),'안요환의 로그');
+    assert.equal(get('og:description'),'안요환의 LOG');
     assert.equal(new URL(get('og:image')).pathname,'/img/share-card-ko.jpg');
     assert.deepEqual([get('og:image:width'),get('og:image:height')],['1200','630']);
     for(const name of ['title','description','image','image:alt'])assert.equal(get('twitter:'+name),get('og:'+name));

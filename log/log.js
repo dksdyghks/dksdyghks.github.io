@@ -252,7 +252,7 @@ let tail = '';
 const q = u.search(/&(?:quot|#39|lt|gt);/);
 if(q >= 0){tail = u.slice(q);u = u.slice(0,q);}
 for(;;){
-const c = u.slice(-1),open =(u.match(/\(/g)|| []).length,shut =(u.match(/\)/g)|| []).length;
+const c = u.slice(-1),open =(u.match(/\(/g)||[]).length,shut =(u.match(/\)/g)||[]).length;
 if(!/[.,;:!?*\]]/.test(c)&& !(c === ')' && shut > open))break;
 tail = c + tail;u = u.slice(0,-1);
 }
@@ -337,12 +337,12 @@ if(im.complete && im.naturalWidth){im.classList.add('here');on();}else{im.addEve
 }
 const CAT =(cls)=> `<svg class="pal ${cls}" viewBox="26 14 150 164" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="f" d="M92 176c-26 0-40-16-40-40 0-30 18-54 44-58"/><path class="f" d="M96 176c30 0 46-18 46-44 0-24-12-44-30-52"/><path d="M52 176h92"/><path d="M138 164c26 6 40-10 30-30"/><path class="f" d="M66 58l-4-30 26 14M128 58l6-30-26 14"/><path class="f" d="M62 60c0-22 16-34 36-34s36 12 36 34-16 36-36 36-36-14-36-36z"/><path d="M84 58v6M112 58v6" stroke-width="4.5"/><path d="M94 70l4 4 4-4M98 74v5"/><path d="M40 62l18 4M40 76l18-3M156 62l-18 4M156 76l-18-3" stroke-width="2.2"/><path class="s" d="M68 92c20 10 40 10 60 0l3 12c-22 10-44 10-66 0z"/></svg>`;
 const ARROW = '<svg class="i ar" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg>';
-const mast =()=> `<div class="lockup">${CAT('on-mark')}<h1 class="mast" id="title" lang="en">Log</h1></div>`;
+const mast =()=> `<div class="lockup"><h1 class="mast" id="title"><span class="mk">안요환의 </span>L<span class="mo">O${CAT('on-mark')}</span>G</h1></div>`;
 const bar = document.getElementById('bar'),home = document.getElementById('home');
 function publishMeta(post){
 const entry = post && !post.private ? post : null;
-const title = entry ? entry.title + ' · 안요환의 로그' : '로그 · 안요환';
-const summary = entry ?(app.querySelector('.a-body p')?.textContent || entry.title).replace(/\s+/g,' ').trim().slice(0,140): '안요환의 로그';
+const title = entry ? entry.title + ' · 안요환의 LOG' : '안요환의 LOG';
+const summary = entry ?(app.querySelector('.a-body p')?.textContent || entry.title).replace(/\s+/g,' ').trim().slice(0,140): '안요환의 LOG';
 const link = 'https://0128.kr/log/' +(entry ? '?p=' + encodeURIComponent(entry.id): '');
 document.querySelector('meta[name="description"]').content = summary;
 document.querySelector('link[rel="canonical"]').href = link;
@@ -362,7 +362,7 @@ function setBar(post){
 releaseCards();
 bar.classList.toggle('post',!!post);bar.classList.remove('scrolled');
 home.href = post ? './' : '/ko/';home.setAttribute('aria-label',post ? '로그 목록으로' : '안요환 홈으로');
-home.querySelector('span').textContent = post ? '로그' : '안요환';
+home.querySelector('span').textContent = post ? 'LOG' : '안요환';
 document.getElementById('bar-title').textContent = post ? post.title : '';
 onScroll();
 }
@@ -636,7 +636,7 @@ const terms = searchWords(f.q);
 const byQM = posts.filter((x)=>(!f.m ||(x.date || '').startsWith(f.m))&&(!terms.length || matches(x,terms)));
 const shown = byQM.filter((x)=> !cat || x.cat === cat);
 const filtered = !!(f.q || f.m);
-document.title =(f.q ? `‘${f.q}’ 찾기 · ` : '')+ '로그 · 안요환';
+document.title =(f.q ? `‘${f.q}’ 찾기 · ` : '')+ '안요환의 LOG';
 publishMeta(null);reading = null;setBar(null);syncFind(f.q);shownId = '';
 const counts = new Map();
 for(const x of byQM)counts.set(x.cat,(counts.get(x.cat)|| 0)+ 1);
@@ -825,14 +825,14 @@ return `<article class="article sk-a" aria-busy="true">${SK}<header class="a-hea
 `</header><div class="sk-body">${e && e.cover ? '<i class="sk-pic"></i>' : ''}<i class="sk-l"></i><i class="sk-l"></i><i class="sk-l w80"></i><i class="sk-l gap"></i><i class="sk-l"></i><i class="sk-l w60"></i></div></article>`;
 }
 function notFound(){
-document.title = "로그 · 안요환";publishMeta(null);
-shownId = '';app.innerHTML = `<article class="article lone"><div class="tile etile state"><p class="empty">글을 찾을 수 없어요.</p><div class="state-row"><a class="back2" href="./">${ICON.back}로그</a></div></div></article>`;wireBack();
+document.title = "안요환의 LOG";publishMeta(null);
+shownId = '';app.innerHTML = `<article class="article lone"><div class="tile etile state"><p class="empty">글을 찾을 수 없어요.</p><div class="state-row"><a class="back2" href="./">${ICON.back}LOG</a></div></div></article>`;wireBack();
 }
 let listErr = false;
 function loadFail(){
-document.title = '로그 · 안요환';publishMeta(null);shownId = '';
+document.title = '안요환의 LOG';publishMeta(null);shownId = '';
 const msg =(more)=> `<div class="tile etile state"><p class="empty">불러오지 못했어요.</p><div class="state-row"><button class="btn" type="button" id="again"><span>다시 시도</span></button>${more}</div></div>`;
-app.innerHTML = params().p ? `<article class="article lone">${msg(`<a class="back2" href="./">${ICON.back}로그</a>`)}</article>` : `<div class="wrap"><header class="mh">${mast()}</header>${msg('')}</div>`;
+app.innerHTML = params().p ? `<article class="article lone">${msg(`<a class="back2" href="./">${ICON.back}LOG</a>`)}</article>` : `<div class="wrap"><header class="mh">${mast()}</header>${msg('')}</div>`;
 wireBack();document.getElementById('again').addEventListener('click',again);
 }
 async function again(){
@@ -917,7 +917,7 @@ return h && h.matches('.a-body h2.b-h')? h : null;
 let stopSection = null;
 function drawPost(post){
 stopSection?.();
-document.title = post.title + ' · 로그';
+document.title = post.title + ' · 안요환의 LOG';
 setBar(post);shownId = post.id;
 const at = posts.findIndex((x)=> x.id === post.id),no = at < 0 ? 0 : posts.length - at;
 app.innerHTML = `<article class="article c-${catKey(post.cat)}">
@@ -930,7 +930,7 @@ app.innerHTML = `<article class="article c-${catKey(post.cat)}">
     <div class="a-body" data-format="${postStyle(post.cat)}">${render(post.body,true)}</div>
     <div class="a-end" aria-hidden="true"><i></i><i></i><i></i></div>
     ${readOn(post)}
-    <div class="owner-row"><a class="back2" href="./">${ICON.back}로그</a>
+    <div class="owner-row"><a class="back2" href="./">${ICON.back}LOG</a>
       <span class="acts"><button class="btn" type="button" id="edit">${ICON.pen}수정</button><button class="btn danger" type="button" id="del">삭제</button></span></div>
   </article>`;
 const headings =[...app.querySelectorAll('.a-body h2.b-h')];
@@ -1354,7 +1354,8 @@ ev.preventDefault();
 const b = f.querySelector('[type=submit]');b.disabled = true;perr.textContent = '';
 try{
 const d = await call('/log/session',{method: 'POST',body:{password: pw.value}});
-setToken(d.token);ownerExp = Number(d.ttl)> 0 ? Date.now()+ Number(d.ttl): 0;owner = true;end(true);setTimeout(() => loadList().then((ch) => { if (ch && !params().p && !document.querySelector('.sheet')) refreshVisibleList(); }).catch(() => {}), 450);
+setToken(d.token);ownerExp = Number(d.ttl)> 0 ? Date.now()+ Number(d.ttl): 0;owner = true;end(true);
+setTimeout(()=> loadList().then((ch)=>{if(ch && !params().p && !document.querySelector('.sheet'))refreshVisibleList();}).catch(()=>{}),450);
 }catch(e){
 const d = e.data ||{};
 pw.value = '';pw.focus();f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake');
@@ -2335,7 +2336,8 @@ if(s.el.dataset.dirty && !confirm('지금 입력한 내용을 이전 초안으�
 const d = draft;
 if(/^\d{4}-\d{2}-\d{2}$/.test(d.date || ''))$('f-date').value = d.date;
 $('f-title').value = d.title || '';$('f-cat').value = d.cat || '';$('f-priv').checked = !!d.private;
-if(post && typeof d.rev === 'string')rev = d.rev;coverKey = d.cover || '';fill(d.body || '');settle();dirty();
+if(post && typeof d.rev === 'string')rev = d.rev;
+coverKey = d.cover || '';fill(d.body || '');settle();dirty();
 ed.focus({preventScroll: true});caretIn(ed.lastChild,true);toast('쓰던 글을 불러왔어요');
 });
 $('f-drop').addEventListener('click',()=>{draftDrop(did);settle();(isNew ? $('f-title'): ed).focus({preventScroll: true});});
@@ -2491,7 +2493,7 @@ if(incoming){$('f-resume').click();keep();}
 setTimeout(()=>(draft ? $('f-resume'): isNew ? $('f-title'): ed).focus({preventScroll: true}),350);
 }
 async function fail(e,where,what){
-const msg = e && e.status === 401 ? '비밀번호 시간이 지났어요. 다시 눌러 주세요' : e && e.status === 413 ? '사진이 너무 커요' : (what || '저장하지')+ ' 못했어요. 잠시 뒤 다시 해 주세요';
+const msg = e && e.status === 401 ? '비밀번호 시간이 지났어요. 다시 눌러 주세요' : e && e.status === 413 ? '사진이 너무 커요' :(what || '저장하지')+ ' 못했어요. 잠시 뒤 다시 해 주세요';
 if(where)where.textContent = msg;else toast(msg);
 }
 let tt = 0;

@@ -894,7 +894,7 @@ body:has(#app > .article > .a-body),body:has(#app > .article > .a-body) main,.ar
 .ref-jump:hover,.ref-jump:focus-visible{ background:#e4eef6; }
 .ref-jump:focus-visible,.reference:focus{ outline:2px solid #35668c; outline-offset:2px; }
 @media print { .reference > .ref-jump{ display:none; } }
-@font-face{ font-family: "Log Display"; font-style: normal; font-weight: 900; font-display: block; src: url(log-display.ed6c4ae1.woff2) format("woff2"); unicode-range: U+2E, U+30-39, U+4C, U+67, U+6F; }
+@font-face{ font-family: "Log Display"; font-style: normal; font-weight: 900; font-display: block; src: url(log-display.a2e84d71.woff2) format("woff2"); unicode-range: U+2E, U+30-39, U+47, U+4C, U+4F, U+67, U+6F, U+C548, U+C694, U+C758, U+D658; }
 @font-face{ font-family: "Log Serif Fallback"; src: local("AppleMyungjo"), local("Apple Myungjo"), local("NanumMyeongjo"), local("Nanum Myeongjo"), local("Batang"), local("바탕"), local("Noto Serif CJK KR"), local("Noto Serif KR"), local("Georgia"), local("Times New Roman"), local("Noto Serif"), local("Liberation Serif"), local("DejaVu Serif");
 ascent-override: 115.1%; descent-override: 28.6%; line-gap-override: 0%; }
 :root{
@@ -1419,33 +1419,27 @@ box-shadow: var(--gl-edge), 0 2px 4px rgba(20, 22, 28, .08), 0 18px 40px -16px r
 .tab[aria-pressed="false"], .chip:not(.on), .tail-own .binlink, .sheet .btn:not(.primary), .xbtn, .tools .btn:not(.on):not([aria-pressed="true"]){ background: var(--gl-spec), var(--gl-sheen), #FFFFFF; }
 }
 @media print { .top::before{ content: none; } }
-
-/* (12.19) details: a link in a post reads as ink over a vermilion rule, the Log's own colours rather than a browser blue;
-   the third ink one step lighter than the second, so counts and dates sit behind the words they belong to (4.7:1 still) */
 :root{ --ink-3: #686B74; }
 .a-body a{ color: var(--ink); text-decoration-color: rgba(194, 69, 45, .55); text-decoration-thickness: 1.5px; text-underline-offset: 4px; transition: color .2s, text-decoration-color .2s; }
 @media (hover: hover) { .a-body a:hover{ color: var(--vm-d); text-decoration-color: var(--vm); } }
-
-/* ───── (12.19) the refined layer: what read as dated is set quietly, in the homepage's manner ─────
-   The wordmark and the lead number keep their face, size and place (the cat keeps its seat on the o), but their depth is
-   a soft shadow under ink, not a coloured block extruded behind; a category is a coloured dot and a word, not a glossy flag;
-   the chosen pill is plain ink without a varnish; the masthead closes on one rule, not a double one; the cards rest on
-   a lighter shadow. The glass of the pills is kept as it was. */
 :root{
-  --lift: 0 0 0 1px rgba(29, 27, 24, .06), 0 1px 2px rgba(29, 27, 24, .04), 0 20px 36px -26px rgba(29, 27, 24, .3);
-  --lift2: 0 0 0 1px rgba(29, 27, 24, .07), 0 2px 4px rgba(29, 27, 24, .05), 0 30px 48px -28px rgba(29, 27, 24, .36);
+--lift: 0 0 0 1px rgba(29, 27, 24, .06), 0 1px 2px rgba(29, 27, 24, .04), 0 20px 36px -26px rgba(29, 27, 24, .3);
+--lift2: 0 0 0 1px rgba(29, 27, 24, .07), 0 2px 4px rgba(29, 27, 24, .05), 0 30px 48px -28px rgba(29, 27, 24, .36);
 }
 .lockup .mast, .wrap .mast{ text-shadow: 0 1px 0 rgba(255, 255, 255, .75), 0 3px 6px rgba(29, 27, 24, .08), 0 16px 30px rgba(29, 27, 24, .16); }
 .feat .r-n{ text-shadow: 0 1px 0 rgba(255, 255, 255, .7), 0 10px 22px rgba(29, 27, 24, .14); }
 .mh{ border-bottom: 1px solid var(--ink); }
 .tg, .article .a-meta .cat-t, .a-head .tag.cat-t{ background: none; color: var(--ink-2); -webkit-clip-path: none; clip-path: none; padding: 0; height: auto; border-radius: 0;
-  font: 600 12.5px/22px var(--font); letter-spacing: .01em; text-shadow: none; }
+font: 600 12.5px/22px var(--font); letter-spacing: .01em; text-shadow: none; }
 .tg::before, .article .a-meta .cat-t::before, .a-head .tag.cat-t::before{ content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%;
-  background: var(--c, var(--ink)); vertical-align: 1px; }
+background: var(--c, var(--ink)); vertical-align: 1px; }
 .article .a-meta .cat-t{ display: inline-block; }
 .tab[aria-pressed="true"], .chip.on, .btn.primary:not([disabled]), .bar-note, .go{ background: var(--ink); box-shadow: 0 1px 2px rgba(29, 27, 24, .2), 0 10px 20px -12px rgba(29, 27, 24, .5); }
 .tab .dot{ background: var(--c); box-shadow: none; }
 .tab[aria-pressed="true"] .dot{ background: #fff; box-shadow: none; }
 .article .a-by{ border-bottom: 1px solid var(--ink); }
-/* the footer's shelf on a plain warm paper, one hairline round it and a low shadow, not a varnished gradient box */
 .foot-in{ background: #EEEAE1; box-shadow: inset 0 0 0 1px rgba(29, 27, 24, .07), 0 18px 36px -30px rgba(29, 27, 24, .35); }
+.lockup .mast .mk{ font-size: .3em; letter-spacing: -.04em; }
+.lockup .mast .mo{ position: relative; display: inline-block; }
+.lockup .mast .mo .pal{ left: 50%; top: -.36em; width: .5em; transform: translateX(-46%); }
+.lockup .mast, .wrap .mast{ padding-bottom: .22em; }
