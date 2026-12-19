@@ -1152,3 +1152,10 @@ button { font: inherit; color: inherit; }
     .view[lang=en] .courses .course-list { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: max-content; grid-template-rows: repeat(3, auto); justify-content: start; column-gap: 44px; }
   }
 }
+/* (12.19 night, the owner) the way to the Log ends on a gold point, as the 0128. mark does, in place of the arrow: a round
+   point sitting on the word's baseline, at the word's own spacing from its last letter */
+@media screen {
+  .alt-log { align-items: baseline; }
+  .alt-log .log-pt { flex: none; display: inline-block; width: 4px; height: 4px; margin-left: -4px; border-radius: 50%; background: var(--gold); }
+  @media (max-width: 560px) { .alt-log .log-pt { width: 3px; height: 3px; margin-left: -3px; } }
+}

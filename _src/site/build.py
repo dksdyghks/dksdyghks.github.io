@@ -458,8 +458,8 @@ CLIP = """<svg aria-hidden="true" class="brass" viewBox="0 0 36 84" fill="none">
     </svg>"""
 
 # (12.18, the owner) on a Korean phone the Log is reached from the hero, at the right end of the name's English line
-ALT_LOG = ('<a class="alt-log" href="/log/" aria-label="안요환의 로그">안요환의 Log<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" '
-           'stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg></a>')
+ALT_LOG = ('<a class="alt-log" href="/log/" aria-label="안요환의 로그">안요환의 Log<span class="log-pt" aria-hidden="true"></span></a>')
+# (12.19 night, the owner: "something other than the arrow beside LOG") a gold point after the word, the point of the 0128. mark
 GLYPH_EXT = ('<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4" fill="none" stroke="currentColor"'
              ' stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>')
 _P = lambda k: PHOTO[k]
@@ -641,7 +641,8 @@ def view(lang):
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
     # the menu: a pill that floats over the page. 로그 (0128.kr/log/): a page of its own, last in both menus
     # (12.18, the owner) and on a phone, at the top of the Korean page, a 로그 button beside English (the menu is hidden there)
-    LOG_TAB = f'<a class="nav-ext" href="/log/" aria-label="로그" lang="en">Log{GLYPH_EXT}</a>' if ko else ''   # (12.19 night, the owner) set as LOG   # (12.18, the owner) not in the English menu; its footer has it
+    # (12.19 night, the owner: "the top menu needs no LOG") as in English: the Log is reached from the cover and the foot
+    LOG_TAB = ''
     w(f'<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#{sid("top")}" aria-label="0128">0128<i>.</i></a>'
       f'<nav class="links" aria-label="{L["contents"]}"><span class="ind" aria-hidden="true"></span>' +
       ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + f'</nav><div class="nav-r">{switch}</div></div></header>')
