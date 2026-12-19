@@ -1,0 +1,733 @@
+// 책장 (app.js's part): 논문 찾기 (국회도서관 국가학술정보), DOI, a journal's papers
+import * as api from './api.js';
+import * as store from './store.js';
+import { shared, naming, papers, research, kci, kciq, pfind, $, esc, el, unreached, S, I, LOCAL_KCI, isSrc, srcSwitch, liveFiles } from './app.js';
+import { pressedAt } from './app-shell.js';
+import { KH, kciHiddenReady, kciHidden, kciIssue, kciWhen, kciRow, kciExtras, kciExtraReady, kciAddSaved, kciNewSec } from './app-kci.js';
+import { favKey, favX, favOf, favBtn, favPress, favSec } from './app-favs.js';
+import { paperLinks, paperShortcut, kciSheet, elsewhereRow, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
+import { mineSec } from './app-law-screens.js';
+import { srcGo } from './app-bills.js';
+import { lazyThumbs } from './app-list.js';
+import { upload } from './app-upload.js';
+import { hasAuthor } from './app-paper-info.js';
+import { downNote } from './app-settings.js';
+import { nav, noteScroll, paintBack, toast, stem } from './app-ui.js';
+/* ---------- 논문 찾기: 국회도서관 국가학술정보 (학술논문·학위논문·단행본) ----------
+   Asked through the shelf's server (which holds the key). A paper already on this shelf is marked; a paper opens a sheet with its
+   abstract, contents and keywords, and the ways to its full text (국회전자도서관) and to other catalogues (RISS, 구글 학술검색). */
+const ppRows = new Map();   // the papers on screen, for their sheets
+const paperKey = () => [(S.pq || '').trim(), S.pjv || '', S.pj || '', S.ks || 'rel', S.pk ?? 'ARTICLE', S.ps || ''].join('|');
+function searchExamples(kind) {
+  const [label, words, attr] = {
+    papers: ['논문 찾기', ['공직선거법', '영장주의', '적극행정'], 'pq'],
+    cases: ['판례 찾기', ['2013헌다1', '공직선거법 제250조', '집회의 자유'], 'cq'],
+    law: ['법령 찾기', ['헌법 제11조', '공직선거법 제250조', '행정기본법'], 'lq']
+  }[kind];
+  return `<section class="src-guide" aria-label="${label} 예시"><strong>${label}</strong><div>${words.map((w) => `<button type="button" data-${attr}="${w}">${w}</button>`).join('')}</div></section>`;
+}
+// Treat only an exact article ID, KCI download filename or KCI URL as
+// an identifier. Never pass query strings from a pasted address to libraries.
+function paperId(input) {
+  let q=String(input||'').trim();
+  if (q.length>2048) return '';
+  const close=({'<':'>','(':')','[':']','「':'」','“':'”','"':'"'})[q[0]];
+  if (close) {
+    q=q.replace(/[.,;。，]+$/,'');
+    if (!q.endsWith(close)) return '';
+    q=q.slice(1,-1).trim();
+  }
+  const m=/^(?:ART(\d{9})|KCI_FI(\d{9})(?:\.pdf)?)$/i.exec(q);
+  if (m) return 'ART'+(m[1]||m[2]);
+  if (!/^(?:https?:\/\/)?(?:www\.)?kci\.go\.kr\//i.test(q) || /[\s\\]/.test(q)) return '';
+  try {
+    const url=new URL(/^https?:/i.test(q)?q:'https://'+q);
+    // A copied URL can carry the same field twice, or two different
+    // parameter names. Never choose the first of conflicting references.
+    const another=/ART\d{9}|KCI_FI\d{9}|https?:\/\/|10\.\d{4,9}\//i;
+    if (another.test(decodeURIComponent(url.hash))) return '';
+    let id='';
+    for (const [key,value] of url.searchParams) {
+      if (!/^(?:sereArticleSearchBean\.artiId|artiId|arti_id)$/i.test(key)) {
+        if (another.test(value)) return '';
+        continue;
+      }
+      if (!/^ART\d{9}$/i.test(value) || (id && id!==value.toUpperCase())) return '';
+      id=value.toUpperCase();
+    }
+    return id;
+  } catch { return ''; }
+}
+async function exactPaper(c,id,live) {
+  c.dataset.kq='';
+  c.innerHTML='<section class="pp-res"><p class="none" role="status">KCI 논문 확인 중…</p></section>';
+  const box=$('.pp-res',c);
+  const current=()=>live() && box.isConnected;
+  let row=await kciq.article(id).catch(()=>null), failed=false;
+  if (!current()) return;
+  if (!row) {
+    await kciExtraReady();
+    for (const rows of kciExtras.extra.values()) {
+      row=rows.find(x=>x.id===id);
+      if (row) break;
+    }
+  }
+  if (!row && current()) {
+    try {
+      const saved=await store.get('kv','kci:lookup:'+id).catch(()=>null);
+      if (saved?.row?.id===id && Date.now()-saved.at<7*86400000) row=saved.row;
+      else {
+        const result=pfind.kciParse(await api.kciSearch({id},{mark:false}));
+        row=result.rows.find(r=>r.id===id);
+        if (result.total && !row) failed=true;
+        if (row) {
+          const {raw,...brief}=row;
+          store.put('kv','kci:lookup:'+id,{at:Date.now(),row:brief}).catch(()=>{});
+        }
+      }
+    } catch { failed=true; }
+  }
+  if (!current()) return;
+  const msg=failed ? 'KCI에서 논문 정보를 확인하지 못했습니다.' : '해당 번호로 등록된 논문을 찾지 못했습니다.';
+  box.innerHTML='<div class="list-h"><h2 class="sec-h">KCI · '+esc(id)+'</h2></div><div class="list law-list">'+
+    (row ? kciRow(row,shelfTitles(),{snip:true,jtap:true,exactId:true}) : '<p class="none" role="status">'+msg+'</p>'+
+      (failed ? '<button type="button" class="more">다시 조회</button>' : '') +
+      '<a class="more" href="https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId='+encodeURIComponent(id)+'" target="_blank" rel="noopener">KCI에서 확인 ↗</a>')+'</div>';
+  const retry=$('button.more',box);
+  if (retry) retry.onclick=()=>{ if (current()) exactPaper(c,id,live); };
+}
+// Keep DOI searches local. Only the reader can choose to open the resolver.
+async function exactDoi(c,doi,live) {
+  c.dataset.kq='';
+  c.innerHTML='<section class="pp-res"><p class="none" role="status">DOI로 논문 확인 중…</p></section>';
+  const box=$('.pp-res',c);
+  const current=()=>live() && box.isConnected;
+  let row, failed, ambiguous, changed;
+  try { row=await kciq.doiArticle(doi); }
+  catch (e) { ambiguous=e.code==='ambiguous'; changed=e.changed; failed=!ambiguous && !changed; }
+  if (!current()) return;
+  const msg=changed ? '색인이 갱신됐습니다. 연구실을 다시 열어 주세요.'
+    : failed ? '논문 색인을 불러오지 못했습니다. 연결 상태를 확인해 주세요.'
+    : ambiguous ? '같은 DOI가 여러 논문에 등록되어 있습니다. 제목으로 검색해 주세요.'
+    : '공개 색인에 없는 DOI입니다. 발행처에서 확인하거나 제목으로 검색해 주세요.';
+  const hint=!row && /[.,;:。]$/.test(doi) ? ' 링크가 열리지 않으면 끝의 문장부호를 확인해 주세요.' : '';
+  // Use the matched identifier (a trailing citation mark may have been
+  // removed) and keep the publisher one tap away even on a preview hit.
+  const url='https://doi.org/'+(row?.doi || doi).split('/').map(encodeURIComponent).join('/');
+  box.innerHTML='<div class="list-h"><h2 class="sec-h">DOI · '+esc(row?.doi || doi)+'</h2></div><div class="list law-list">'+
+    (row ? kciRow(row,shelfTitles(),{snip:true,jtap:true,exactId:true}) : '<p class="none" role="status">'+msg+hint+'</p>'+
+      (failed ? '<button type="button" class="more">다시 조회</button>' : ''))+
+    '<a class="more" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">DOI 페이지에서 확인 ↗</a></div>';
+  const retry=$('button.more',box);
+  if (retry) retry.onclick=()=>{ if (current()) exactDoi(c,doi,live); };
+}
+// Malformed links and mixed citations should not be sent as keyword queries.
+const paperLinkText = q => /https?:\/\/|\bkci\.go\.kr\/|(?:^|[\s([<「“‘"'【])(?:doi\s*[:：]|(?:dx\.)?doi\.org\/|10\.\d{4,9}\/)/i.test(q);
+function paperFrame(c) {
+  if (c.querySelector(':scope > .pp-top')) return;
+  c.innerHTML = `<div class="law-top pp-top">${srcSwitch('papers')}<div class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><input type="search" placeholder="제목 · 저자 · DOI · KCI" enterkeyhint="search" autocomplete="off" aria-label="논문 찾기"><button class="lf-ico" type="button" aria-label="검색">검색</button></div></div><div class="law-body pp-body"></div>`;
+  const inp = $('.law-find input', c);
+  inp.value = S.pq || '';
+  const ask = (how = 'push') => {
+    clearTimeout(S.pqT);
+    if (!inp.isConnected) return;   // (this box was put away: 판례 or 법령 opened over it)
+    if (S.view.kind !== 'papers') {   // (the box still shown, dimmed, while the screen asked for comes: what is asked in it goes there)
+      if (how !== 'typing' && isSrc(S.view.kind) && inp.closest('.is-stale')) srcGo(S.view.kind, paperLinkText(inp.value) ? '' : inp.value);
+      return;
+    }
+    // (typing that leaves the question as it is on screen — a space after it, a letter typed and taken back — asks nothing
+    // and leaves the list as it is: it is not drawn again in another order)
+    if (how === 'typing' && inp.value.trim() === (S.pq || '').trim() && !S.pjv) return;
+    const art = paperId(inp.value) || kciq.doiInput(inp.value);
+    if (art && inp.value.trim() !== art) inp.value = art;
+    noteScroll(); S.pq = art || inp.value.trim(); S.pjv = ''; S.pj = ''; ppHow = how; renderPapers(c); ppHow = ''; nav(how);
+  };
+  $('.lf-ico', c).onclick = () => { if (!inp.value.trim()) { inp.focus(); return; } ask(); inp.blur(); };
+  let composing = false;
+  inp.addEventListener('compositionstart', () => { composing = true; clearTimeout(S.pqT); });
+  inp.addEventListener('compositionend', () => { composing = false; inp.dispatchEvent(new Event('input')); });
+  inp.addEventListener('input', (e) => {
+    ppTyped = Date.now(); clearTimeout(S.pqT);
+    if (composing || e.isComposing) return;
+    if (e.inputType === 'insertFromPaste' && (paperId(inp.value) || kciq.doiInput(inp.value))) { ask('typing'); return; }
+    S.pqT = setTimeout(() => ask('typing'), inp.value.trim() ? 380 : 0);
+  });
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { inp.value = ''; ask('typing'); } if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(); inp.blur(); } });
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches && !S.pq) setTimeout(() => inp.focus(), 0);
+  $('.nav-back', c).onclick = () => history.back();
+  // (against the screen asked for, not this frame's own: on the dimmed frame left while another comes, its own kind takes it back)
+  $('.src-sw', c).onclick = (e) => { const b = e.target.closest('[data-src]'); if (b && b.dataset.src !== S.view.kind) { clearTimeout(S.pqT); inp.blur(); srcGo(b.dataset.src, paperLinkText(inp.value) ? '' : inp.value, b); } };
+  paintBack();
+}
+let ppSeq = 0;   // each drawing of 논문 찾기 (an older one still waiting for its answer gives way to the newer)
+async function renderPapers(cIn) {
+  paperLinks();
+  const q = (S.pq || '').trim(), key = paperKey(), seq = ++ppSeq;
+  paperFrame(cIn);
+  downNote(cIn, 'papers');
+  const inp = $('.law-find input', cIn);
+  if (inp && inp.value.trim() !== q && document.activeElement !== inp) inp.value = q;
+  const c = $('.pp-body', cIn);
+  c.dataset.ppkey = key;
+  const live = () => S.view.kind === 'papers' && !S.q && paperKey() === key && seq === ppSeq;
+  if (S.pjv) { journalView(c, live); return; }
+  if (!q) {
+    if (!live()) return;
+    // (what the box searches, said once under it: every year, not only the recent KCI papers listed below)
+    c.innerHTML = `<div class="pp-home">${searchExamples('papers')}${research.ME ? `<h2 class="sec-h">내 논문</h2><div class="law-ex"><button type="button" data-pq="${esc(research.ME)}"><span>${esc(research.ME)}</span><small>내가 쓴 글 · 연구자 정보</small></button></div>` : ''}
+      <section class="pp-favs" hidden></section><section class="kci-new" hidden></section></div>`;
+    favSec($('.pp-favs', c));   // (drawn now from this device's bookmarks: the KCI list under it comes later and never pushes it)
+    store.del('kv', 'paperRecent').catch(() => {});
+    kciNewSec($('.kci-new', c), live);
+    return;
+  }
+  const art=paperId(q);
+  if (art) return exactPaper(c,art,live);
+  const doi=kciq.doiInput(q);
+  if (doi) return exactDoi(c,doi,live);
+  if (paperLinkText(q)) {
+    c.dataset.kq='';
+    c.innerHTML='<p class="none">DOI, KCI 논문 주소 또는 논문 제목으로 검색해 주세요.</p>';
+    return;
+  }
+  // the words are looked for everywhere at once: 국회도서관, KCI, ScienceON and this device's KCI index, as one list
+  paperResults(cIn, c, q, live);
+}
+/* 논문 찾기's answer: every source the server reaches asked together (pfind.js) and made one list of papers — each paper once,
+   with what any source knows of it — under one short line naming the sources that answered (all years, not only the KCI
+   papers gathered here). The list is drawn once the quick sources have answered or PP_WAIT has passed, and no row moves after
+   that unless asked: a paper a slower source adds to one already drawn is drawn again in its place (KCI's 권호, 피인용 …); papers
+   it brings that this page would show are announced on the line above the list ('KCI에서 관련 높은 논문 2편이 더 왔습니다 ·
+   보기'), and drawn, in order, only when that is tapped; the rest wait for 더 보기. Drawing each answer as it came would put
+   the best papers first, but would move the rows one is reading or about to tap — and what is below the list with them;
+   waiting for the slowest would leave the screen empty when one source is slow. The row of journals is made once too. */
+const PP_WAIT = 410;    // how long the first drawing waits for the slower sources
+const PP_STAND = 620;   // while typing, how long the words must stand after the last letter before the servers are asked
+let ppHow = '';          // how the question was asked: 'push' (Enter), 'typing', or '' (going back, a sort, a journal …)
+let ppTyped = 0;         // when the last letter was typed in the box
+const PP_SORTS = [['rel', '관련도'], ['new', '최신'], ['cited', '피인용']];
+const ppSortsHtml = (sort, cites) => PP_SORTS.filter(([k]) => k !== 'cited' || cites || sort === 'cited').map(([k, t]) => `<button type="button" data-ks="${k}" class="${k === sort ? 'on' : ''}">${t}</button>`).join('');
+const ppKindsHtml = (kind) => papers.KINDS.map(([k, t]) => `<button type="button" data-pk="${k}" class="${k === kind ? 'on' : ''}">${t}</button>`).join('');
+const ppHidden = (r) => !!(r.kci && kciHidden(r.kci));   // 관심 없음 (KCI papers set aside), on every device
+// An explicit search in 1502 includes papers set aside on the home feed.
+// A submitted reader search follows the same rule as the paper search box.
+const ppSearchHidden = LOCAL_KCI ? () => false : ppHidden;
+// an order, a kind or a journal chosen above the list: shown at once, the answer follows — the same while the first answer
+// is still awaited (the frame drawn then has these buttons too)
+function ppPick(t, cIn) {
+  const res = t.closest('.pp-res');
+  const pick = (sel, b) => { if (res) for (const x of res.querySelectorAll(sel)) x.classList.toggle('on', x === b); };
+  const sort = ['new', 'cited'].includes(S.ks) ? S.ks : 'rel', kind = S.pk ?? 'ARTICLE';
+  const go = () => { noteScroll(); renderPapers(cIn); nav('typing'); };
+  const ks = t.closest('[data-ks]'); if (ks) { if (ks.dataset.ks !== sort) { pick('[data-ks]', ks); S.ks = ks.dataset.ks; go(); } return true; }
+  const pk = t.closest('[data-pk]'); if (pk) { if (pk.dataset.pk !== kind) { pick('[data-pk]', pk); S.pk = pk.dataset.pk; S.pj = ''; go(); } return true; }
+  const jp = t.closest('[data-jpick]'); if (jp) { if (pfind.jkey(jp.dataset.jpick) !== pfind.jkey(S.pj || '')) { pick('[data-jpick]', jp); S.pj = jp.dataset.jpick; go(); } return true; }
+  return false;
+}
+async function paperResults(cIn, c, q, live) {
+  const how = ppHow, kind = S.pk ?? 'ARTICLE', sort = ['new', 'cited'].includes(S.ks) ? S.ks : 'rel';
+  // what is there stays, faded, until the answer is drawn (a new question too: never a frame of an empty list between two)
+  const was = c.querySelector(':scope > .pp-res');
+  if (was) {
+    was.classList.add('pp-stale', 'is-stale');
+    if (c.dataset.kq !== q) { c.dataset.kq = ''; for (const x of c.children) x.classList.add('is-stale'); }
+  }
+  else {
+    c.dataset.kq = '';
+    c.innerHTML = `<section class="pp-res pp-kci"><div class="pp-kh"><h2 class="sec-h">논문 <span class="sec-n"></span></h2><div class="pp-sort" role="group" aria-label="순서">${ppSortsHtml(sort, false)}</div></div>
+      <p class="pp-scope"><span class="pp-src">찾는 중…</span></p><div class="pp-opts" role="group" aria-label="자료 종류">${ppKindsHtml(kind)}</div><div class="list law-list kci-list pp-klist"><p class="none">찾는 중…</p></div></section>`;
+    $(':scope > .pp-res', c).onclick = (e) => { ppPick(e.target, cIn); };
+  }
+  kci.journals().then(pfind.setJournals, () => {});   // (KCI's journals: a journal it lists is never taken for a magazine)
+  // still typing: the servers are asked only once the words have stood PP_STAND since the last letter (Enter asks at once),
+  // and only if the box still says them
+  if (how === 'typing' && navigator.onLine) {
+    for (;;) { const wait = ppTyped + PP_STAND - Date.now(); if (wait <= 0) break; await new Promise((ok) => setTimeout(ok, wait)); if (!live()) return; }
+    const inp = $('.law-find input', cIn); if (inp && inp.value.trim() !== q) return;
+  }
+  // Start direct searches as soon as device preferences are ready.
+  const directory = kciq.journals().catch(() => []);
+  kciHiddenReady().catch(()=>{});
+  const [jl] = await Promise.all([S.pj ? directory : Promise.race([directory, new Promise((ok) => setTimeout(() => ok([]), 120))]), KH.local, kciExtraReady()]);
+  if (!live()) return;
+  pfind.setPeople(ppPeople());   // (a name among the words is taken for a person's when the app knows it for one)
+  const f = pfind.feed(q, kind), v = pfind.view(f, sort, S.pj || '', jl);
+  kciAddSaved(f,q);
+  if (how === 'push' || how === 'typing') { v.reset(); if (!v.j) f.facet = null; }   // asked anew: drawn anew (going back shows it as it was left)
+  v.start();
+  shared.fgUntil = Math.max(shared.fgUntil, Date.now() + 4000);   // (the shelf's own lookups in the background wait while this is answered)
+  await v.settle(PP_WAIT, 1, 850);
+  // nothing holds every word ('김대인 공법상 계약'): is a word someone's name? if so, their papers on the rest, waited for too
+  if (live()) {
+    const probe = v.probe();
+    if (!v.shown.length && !v.avail(ppSearchHidden).length && await Promise.race([probe, new Promise((ok) => setTimeout(() => ok(false), 320))]) && live()) await v.settle(220, 1, 440);
+  }
+  if (live()) ppPaint(cIn, c, q, f, v, jl, live);
+}
+// the people this app knows by name: the owner, and the authors its shelf's papers are named by (저자_제목: 홍길동·김철수_…)
+function ppPeople() {
+  const out = new Set(research.ME ? [research.ME] : []);
+  for (const f of liveFiles()) {
+    if (!hasAuthor(f.name)) continue;
+    for (const p of stem(f.name).split('_')[0].split(/[\s·ㆍ,]+/)) { const n = p !== '외' && naming.personName(p); if (n) out.add(n); }
+  }
+  return [...out];
+}
+// the index's journals by name, for a tap on a paper's journal (its own list, by issue): only when the name tells which one
+function ppJournalOf(jl) {
+  const m = new Map();
+  for (const j of jl || []) { const k = pfind.jkey(j[0]); if (k) m.set(k, [...(m.get(k) || []), j]); }
+  return (r) => {
+    const l = m.get(pfind.jkey(r.journal));
+    if (!l) return null;
+    if (l.length === 1) {
+      // A sole local issue list need not be this university's namesake journal.
+      const university = name => papers.norm(name || '').match(/^(.+?)대학교/)?.[1];
+      const a = university(r.publisher), b = university(l[0][1]);
+      return a && b && a !== b ? null : l[0];
+    }
+    const p = papers.norm(r.publisher), hit = p ? l.filter((j) => papers.norm(j[1]) === p) : [];
+    return hit.length === 1 ? hit[0] : null;
+  };
+}
+// (a mouse can point at a journal's name in a row; on a touch screen the name is plain text, and the paper's sheet has the
+// button to the journal's list — a tap meant for the paper never lands on a name 15 px tall)
+const finePointer = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+function paperExcerpt(text, query) {
+  const words = String(query).split(/\s+/).filter((x) => x.length > 1).slice(0, 6);
+  const lower = text.toLowerCase();
+  const positions = words.map((w) => lower.indexOf(w.toLowerCase())).filter((i) => i >= 0);
+  const start = positions.length ? Math.max(0, Math.min(...positions) - 23) : 0;
+  const part = text.slice(start, start + 118);
+  const hit = positions.length ? Math.min(...positions) - start : -1;
+  const word = hit < 0 ? '' : words.find((w) => part.toLowerCase().startsWith(w.toLowerCase(), hit));
+  const html = !word ? esc(part) : esc(part.slice(0, hit)) + '<mark>' + esc(part.slice(hit, hit + word.length)) + '</mark>' + esc(part.slice(hit + word.length));
+  return (start ? '…' : '') + html + (text.length > start + 118 ? '…' : '');
+}
+function ppRow(r, shelf, jOf, kind) {
+  const mine = matchingFile(shelf,r);
+  const who = r.a.length > 3 ? r.a.slice(0, 3).join('·') + ' 외' : r.a.join('·');
+  const x = { journal: r.journal, v: r.v, i: r.i, y: r.y, m: r.m }, iss = kciIssue(x), when = kciWhen(x);
+  const art = !r.kind || r.kind === 'ARTICLE', jj = art && r.journal && finePointer() ? jOf(r) : null;
+  const jn = !art || !r.journal ? '' : jj ? `<i class="pp-jn" role="link" tabindex="0" data-jn="${esc(jj[0])}" data-jp="${esc(jj[1] || '')}">${esc(r.journal)}</i>` : esc(r.journal);
+  const where = art ? [jn + (iss ? (jn ? ' ' : '') + esc(iss) : '')] : [kind === '' ? esc(r.kindName || '') : '', esc(r.publisher || '')];
+  const meta = [who ? esc(who) : '', ...where, when ? esc(when) : ''].filter(Boolean).join(' · ');
+  // (KCI 등재 · 등재후보 only where an answer said so of the journal: a bare 'KCI' would read as that standing, and it only
+  // meant that KCI's record had come back)
+  const grade = art ? pfind.gradeOf(r) : '', mag = art && pfind.venue(r) === 1;
+  const badges = `${grade ? ` <em class="pp-kcib">${esc(grade)}</em>` : ''}${mag ? ' <em class="pp-mag">잡지</em>' : ''}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${r.c ? ` <em class="pp-cited">피인용 ${r.c}</em>` : ''}`;
+  const ab = r.ab ? `<span class="pp-ab">${paperExcerpt(r.ab, S.pq)}</span>` : '';
+  // (즐겨찾기 beside the row, worked out here: a row drawn again — repaint — keeps it as it stands)
+  const fx = favX(r), fk = favOf(fx), key = fk || favKey(fx);
+  return `<div class="kci-item${key ? '' : ' no-x'}" data-row="${r.n}"><button type="button" class="lrow pp-row" data-pr="${r.n}"><b>${esc(r.t)}${badges}</b>${r.reading ? `<span class="pp-read">${esc(r.reading)}</span>` : ''}<span>${meta}</span>${ab}</button>${paperShortcut(r,mine)}${key ? favBtn(key, !!fk) : ''}</div>`;
+}
+// Identify the partial archive independently of the title API, even
+// when other sources filled the first screen before the latter answered.
+function ppScope(v, onScreen) {
+  const ok = b => v.state(b)?.state === 'ok';
+  const a = ['nanet','so'].filter(b => ok(b) && (!onScreen.size || onScreen.has(b))).map(b => pfind.NAMES[b]);
+  const k = v.state('kci'), wait = v.srcs.some(s=>s.state==='busy');
+  if (ok('idx') && (!onScreen.size || onScreen.has('idx'))) a.push('법학 수집분');
+  if (ok('kci')) {
+    const direct=v.srcs.filter(s=>s.base==='kci');
+    const found=direct.some(s=>s.state==='ok' && s.total>0);
+    const partial=direct.some(s=>s.state==='err' && s.opts?.keyword);
+    a.push(partial?'KCI 제목만 조회':found||wait||k.total>0?'KCI 직접 조회':'KCI 직접 조회 0건');
+  }
+  else if (k?.state==='err') a.push(k.err?.code==='busy'?'KCI 한도 도달':k.err?.code==='kci_refused'?'KCI 요청 거절':k.err?.code==='no_key'?'KCI 연결 제한':'KCI 조회 실패');
+  if (wait) a.push('더 찾는 중');
+  return a.join(' · ') || '자료원에 연결하지 못했습니다';
+}
+function ppTrouble(v) {
+  const na = v.state('nanet'), e = na && na.state === 'err' ? na.err : null;
+  if (!navigator.onLine || (e && api.isOffline(e))) {
+    const ok = (b) => { const s = v.state(b); return !!s && s.state === 'ok'; };
+    const why = navigator.onLine ? '서버에 닿지 않' : '인터넷에 연결되지 않';
+    return { offline: true, text: ['nanet', 'kci', 'so'].some(ok) ? `${why}습니다 · 앞서 찾아 둔 것만 보여 드립니다` : ok('idx') ? `${why}아 이 기기에 받아 둔 KCI 최근 법학 논문에서만 찾았습니다` : unreached('찾을 수 있습니다', '찾아 보세요') };
+  }
+  const kc = v.state('kci');
+  if (kc?.state === 'err') return {text:'KCI 직접 조회가 완료되지 않았습니다. 연결된 자료원에서만 찾은 결과입니다.'};
+  if (e && e.code === 'busy') return { text: '오늘은 국회도서관의 이용량이 다 차서 국회도서관 없이 찾았습니다 · 자정이 지나면 다시 함께 찾습니다' };
+  if (e && !pfind.refused(e)) return { text: '지금은 국회도서관에 닿지 않아 국회도서관 없이 찾았습니다 · 잠시 뒤 다시 찾아 보세요' };
+  return null;
+}
+// the question is a person (a paper here was written by someone of exactly that name, pfind's view.who): a card to the
+// researcher's page, with where they are and how many papers KCI holds by them once KCI has said
+function ppWho(v) {
+  const who = v.who;
+  if (!who) return '';
+  const card = ppWhoInfo(v);
+  return `<div class="pp-wholine"><button type="button" class="pp-who pp-card" data-who="${esc(who)}" data-aid="${esc(card.id)}"><b>${esc(who)}</b><span class="pp-cardm">${esc(card.meta)}</span><span class="pp-cardgo">연구자 정보 ›</span></button></div>`;
+}
+function ppWhoInfo(v) {
+  const ids = new Set(), affiliations = new Set();
+  for (const r of v.f.pool.recs) {
+    const id = r.parts.nanet?.raw?.ids?.[v.who], aff = r.affOf?.[v.who];
+    if (id) ids.add(id);
+    if (aff) affiliations.add(aff);
+  }
+  // When a later source reveals namesakes, use the existing author picker.
+  if (ids.size > 1) return { id: '', meta: '동명이인 · 연구자 선택' };
+  if (affiliations.size > 1) return { id: '', meta: '' };
+  const au = v.srcs.find((s) => /^kci:au:/.test(s.id) && s.page > 0);
+  const meta = [[...affiliations][0], au?.total ? 'KCI 논문 ' + au.total.toLocaleString() + '편' : ''].filter(Boolean).join(' · ');
+  return { id: [...ids][0] || '', meta };
+}
+// the question is a journal's very name (one this device's index knows, and only one of that name): a card to its own list,
+// issue by issue, above its papers
+function ppJournalCard(q, jl, v) {
+  const k = papers.norm(q);
+  if (v.j || v.who || k.length < 2) return '';
+  const hit = (jl || []).filter((j) => pfind.jkey(j[0]) === k);
+  if (hit.length !== 1) return '';
+  const [name, pub] = hit[0];
+  return `<div class="pp-wholine"><button type="button" class="pp-card pp-jcard" data-jn="${esc(name)}" data-jp="${esc(pub || '')}"><b>${esc(name)}</b><span class="pp-cardm">${esc(pub || '')}</span><span class="pp-cardgo">호별로 보기 ›</span></button></div>`;
+}
+// a paper opens the richest sheet there is: KCI's when its KCI id is known, else 국회도서관's, else ScienceON's record as one
+// (with what the others know of it: 국회도서관's keywords and its record's page, each author's affiliation as KCI gave it)
+const ppKci = (r) => ({ id: r.kci || '', o: r.o || '', t: r.t, a: r.a || [], journal: r.journal || '', publisher: r.publisher || '', y: r.y || '', m: r.m || '', v: r.v || '', i: r.i || '', fp: r.fp || '', lp: r.lp || '',
+  open: !!(r.open && r.kci), c: r.c || 0, doi: r.doi || '', ab: r.ab || '', affs: r.affs || [], affOf: r.affOf || null, kw: r.kw || [],
+  nanet: (r.parts.nanet && r.parts.nanet.raw && r.parts.nanet.raw.page) || '',
+  links: r.so ? [r.so.full && ['ScienceON 원문', r.so.full], r.so.page && ['ScienceON', r.so.page]].filter(Boolean) : [], fx: favX(r) });
+// back: where the sheet was opened from (a researcher's page) — its ‹ goes there again
+function openPaper(r, back) {
+  const na = r.parts.nanet && r.parts.nanet.raw;
+  if (!r.kci && na) { ppRows.set(na.id + ':' + na.kind, na); paperSheet(na, back, favX(r)); return; }
+  kciSheet(ppKci(r), back);
+}
+function ppPaint(cIn, c, q, f, v, jl, live) {
+  if (c.dataset.kq !== q) {   // 내 책장에서 and 다른 곳에서: once per question (a sort, a kind or a journal leaves them as they are)
+    c.dataset.kq = q;
+    // (the list is drawn now; the last question's 내 책장에서 and 국회입법조사처 stay, faded, until this question's are ready —
+    // read from the stored texts, a moment — so the screen never drops to the list alone and grows back under the reader)
+    const oldTail = [...c.children].filter((x) => !x.matches('.pp-res'));
+    const fresh = document.createRange().createContextualFragment(`<section class="pp-res pp-kci"></section><section class="pp-mine-sec"></section><section class="nr-sec" hidden></section>${elsewhereRow(q)}`);
+    const nres = fresh.firstElementChild, mine = $('.pp-mine-sec', fresh), nr = $('.nr-sec', fresh);
+    const oldRes = c.querySelector(':scope > .pp-res');
+    if (oldRes) oldRes.replaceWith(nres); else c.prepend(nres);
+    const tail = [...fresh.childNodes];
+    let swapped = false;
+    const swap = () => {
+      if (swapped) return; swapped = true;
+      if (!nres.isConnected) return;
+      for (const x of oldTail) x.remove();
+      nres.after(...tail);
+      lazyThumbs();
+    };
+    if (!oldTail.length) swap();
+    // 국회입법조사처's reports whose titles hold the words (nars.js, loaded on first use; nothing found: nothing shown)
+    pfind.narsSection(nr, q, { upload, toast, live, mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) });
+    let read = null;
+    if (q.replace(/\s+/g, '').length >= 2) read = mineSec(mine, [q.replace(/\s+/g, '')], q, live, null, '편 본문에', null, true);
+    if (!swapped) {
+      const t0 = Date.now();
+      // (ready: every stored text read — a moment; a device still fetching texts swaps at 1.2 s and the section fills in place)
+      const look = () => { if (swapped || !live()) return; if (!read || Date.now() - t0 > 1200) swap(); else requestAnimationFrame(look); };
+      if (read) read.then(swap, swap);
+      requestAnimationFrame(look);
+    }
+  }
+  const res = $(':scope > .pp-res', c), token = {};
+  if (res._unhear) res._unhear();
+  res._token = token;
+  res.classList.remove('pp-stale', 'is-stale');
+  const kind = v.f.kind, sort = v.sort, art = kind === 'ARTICLE' || kind === '';
+  if (!f.facet && !v.j) f.facet = pfind.journalsOf(f, ppSearchHidden);
+  const facet = !art ? [] : f.facet && f.facet.length ? f.facet.slice(0, 8) : v.j ? [{ name: v.jname, n: 0 }] : [];
+  const rows = v.shown.filter((r) => !ppSearchHidden(r));
+  if (rows.length < pfind.PAGE) rows.push(...v.next(pfind.PAGE - rows.length, ppSearchHidden));
+  const jOf = ppJournalOf(jl), trouble = ppTrouble(v);
+  const waiting = () => v.srcs.some((s) => s.state === 'busy');
+  const drawn = new Map();   // the papers on screen, each with what it knew when drawn (one that learns more is drawn again)
+  const onScreen = () => { const s = new Set(); for (const r of drawn.keys()) for (const b of r.srcs) s.add(b); return s; };
+  const atPaint = new Set(v.srcs.filter((s) => s.state === 'ok').map((s) => s.id)), lateFrom = new Set();
+  let lastG = null, late = null, busy = false;
+  // rows in the view's order, a line above each group after the first (잡지 · 기사 3편 …)
+  const rowsHtml = (list) => {
+    const shelf = shelfTitles();
+    return list.map((r) => {
+      const g = v.g(r), prev = lastG === null ? '' : v.label(lastG);
+      let lab = v.label(g);
+      if (!lab && prev) lab = v.who ? `${v.who}의 글` : '논문';   // (back to the first group after a later one, as a late answer may bring)
+      drawn.set(r, {ver:r.ver, grade:pfind.gradeOf(r)}); lastG = g;
+      return (lab && lab !== prev ? `<div class="pp-div">${esc(ppGroupLine(v, g, lab))}</div>` : '') + ppRow(r, shelf, jOf, kind);
+    }).join('');
+  };
+  // ('1편 · 비슷한 논문 29편 · 그 밖의 글 1편': the question's own papers, the widened ones and the rest, said apart — v.countLine)
+  const countText = () => { const k = v.count(ppSearchHidden); return k.n ? (typeof v.countLine === 'function' ? v.countLine(ppSearchHidden) : `${k.n.toLocaleString()}편${k.more ? ' 이상' : ''}`) : waiting() ? '' : v.srcs.some(s=>s.state==='err') ? '일부 미확인' : '0편'; };
+  const nameLine = () => { const nn = typeof v.nameNote === 'function' ? v.nameNote() : null; return nn ? `<p class="pp-split pp-nn">${esc(nn.text)} · <button type="button" class="law-eg" data-unsplit>${esc(nn.again)}</button></p>` : ''; };
+  // (a person's papers are read newest first, a few pages at a time: while there are older ones, nothing found is not 'none')
+  const empty = () => (!v.srcs.some((s) => s.state === 'ok') && !waiting() ? '조회하지 못했습니다. 검색을 눌러 다시 시도하세요.' : trouble ? trouble.text : v.who && v.topic ? (v.hasMore(ppSearchHidden) ? `${v.who}의 최근 글 가운데에는 ‘${v.topic}’에 관한 글이 없습니다 · 예전 글은 아래에서 더 찾아 보세요`
+    : `${v.who}의 글 가운데 ‘${v.topic}’에 관한 글을 찾지 못했습니다`)
+    : v.srcs.some((s) => s.common) && !v.srcs.some((s) => s.total) ? '너무 흔한 낱말입니다' : '찾지 못했습니다');
+  // nothing found, and a word of the question could be a person's name not yet known for one: offered as that person's papers
+  // on the rest ('김대인의 글에서 공법상 계약 찾기')
+  const hintHtml = () => { const h = !trouble && v.hint(); return h ? `<p class="pp-split"><button type="button" class="law-eg" data-split="${esc(h.who)}">${esc(h.who)}의 글에서 ${esc(h.topic)} 찾기</button></p>` : ''; };
+  const shownN = () => v.shown.filter((r) => !ppSearchHidden(r)).length;
+  // (no count to give — a person's papers on a topic are picked from their list as it is read — is no '0 / 0')
+  const moreText = () => { const n = Math.max(v.count(ppSearchHidden).n, shownN()); return !shownN() && v.who && v.topic ? `${v.who}의 예전 글에서 더 찾기` : n ? `더 보기 · ${shownN().toLocaleString()} / ${n.toLocaleString()}` : '더 보기'; };
+  const moreHtml = () => (v.hasMore(ppSearchHidden) ? `<button type="button" class="more">${esc(moreText())}</button>` : '');
+  // none holding every word, the similar papers of a widened question shown: said above them — a person's papers on a topic,
+  // none of theirs on it, as the empty screen says it; a name not yet known for a person's, with the offer of their papers
+  const noneAbove = () => (v.count(ppSearchHidden).exact ? '' : v.who && v.topic ? empty() : !trouble && v.hint() ? '모든 낱말이 든 논문은 찾지 못했습니다' : '');
+  const aboveHtml = () => { const t = waiting() ? '' : noneAbove(); return t ? `<p class="none">${esc(t)}</p>${hintHtml()}` : ''; };
+  const listHtml = rows.length ? aboveHtml() + rowsHtml(rows) : `<p class="none">${esc(waiting() ? '찾는 중…' : empty())}</p>${waiting() ? '' : hintHtml()}`;
+  const none = !rows.length && !waiting();   // (nothing found: no orders to choose among)
+  res.innerHTML = `<div class="pp-kh"><h2 class="sec-h">논문 <span class="sec-n">${countText()}</span></h2><div class="pp-sort" role="group" aria-label="순서"${none ? ' hidden' : ''}>${ppSortsHtml(sort, v.hasCites())}</div></div>
+    <p class="pp-scope"><span class="pp-src">${esc(ppScope(v, onScreen()))}</span></p>
+    <div class="pp-opts" role="group" aria-label="자료 종류">${ppKindsHtml(kind)}</div>
+    ${facet.length ? `<div class="pp-facet"><button type="button" class="pp-fc ${v.j ? '' : 'on'}" data-jpick="">전체</button>${facet.map((j) => `<button type="button" class="pp-fc ${pfind.jkey(j.name) === v.j ? 'on' : ''}" data-jpick="${esc(j.name)}">${esc(j.name)}${j.n ? ` <em>${j.n}</em>` : ''}</button>`).join('')}</div>` : ''}
+    ${trouble && rows.length ? `<p class="pp-note">${esc(trouble.text)}</p>` : ''}${ppWho(v)}${nameLine()}${ppJournalCard(q, jl, v)}
+    <div class="list law-list kci-list pp-klist">${listHtml}${moreHtml()}</div>
+    <div class="pp-foot"></div>`;
+  const list = $('.pp-klist', res);
+  // (a tall screen sees what is under the list — 내 책장에서, 다른 곳에서 — while the answers are on their way: the list keeps
+  // the rest of the screen until it has a page of papers, so those come in above the fold instead of pushing it down. The
+  // room is kept under a short final list until the next question: given back, it would pull up what is under it)
+  const hold = () => {
+    if (!waiting()) { list.style.minHeight = ''; return; }
+    if (!list.isConnected || list.querySelectorAll('.lrow').length >= pfind.PAGE) return;
+    const want = Math.round(innerHeight - list.getBoundingClientRect().top + 24);
+    if (want > list.offsetHeight) list.style.minHeight = want + 'px';
+  };
+  hold();
+  // the row of journals scrolls sideways: it fades at the right edge while there are more to the right
+  const fc = $('.pp-facet', res);
+  if (fc) { const fz = () => fc.classList.toggle('pp-fade', fc.scrollLeft + fc.clientWidth < fc.scrollWidth - 2); fc.addEventListener('scroll', fz, { passive: true }); requestAnimationFrame(fz); }
+  // the line above the list: the sources whose papers are on screen — or, when papers came late that this page would show,
+  // how many and from where, with 보기 (one line either way: what is below it does not move)
+  const scope = () => {
+    const sc = $('.pp-scope', res); if (!sc) return;
+    sc.innerHTML = late ? `<span class="pp-src">${esc(late)}</span><button type="button" class="pp-lateb">보기</button>` : `<span class="pp-src">${esc(ppScope(v, onScreen()))}</span>`;
+  };
+  const refresh = () => {   // what may change in place without moving a row: the count, the orders, the line above, the journals' numbers, 더 보기
+    const n = $('.pp-kh .sec-n', res); if (n) n.textContent = countText();
+    const sg = $('.pp-sort', res);
+    if (sg) {
+      sg.hidden = !list.querySelector('.lrow') && !waiting();
+      if (v.hasCites() && !sg.querySelector('[data-ks="cited"]')) sg.insertAdjacentHTML('beforeend', '<button type="button" data-ks="cited">피인용</button>');   // (citation counts came late)
+    }
+    scope();
+    if (facet.length) {
+      const m = pfind.journalCounts(f, ppSearchHidden);
+      for (const b of res.querySelectorAll('.pp-fc[data-jpick]')) { const e = b.querySelector('em'), x = m.get(pfind.jkey(b.dataset.jpick)); if (e && x && x.n > Number(e.textContent)) e.textContent = x.n; }
+    }
+    const wm = $('.pp-who', res);
+    if (wm) {
+      const card = ppWhoInfo(v);
+      wm.dataset.aid = card.id;
+      wm.querySelector('.pp-cardm').textContent = card.meta;
+    }
+    if (busy) return;
+    // (a 더 보기 that comes only now is put below the rows while that place is out of sight: else it would push down what is
+    // under the list as one reads it — the line above says what came, and 보기 draws it with its 더 보기)
+    const old = list.querySelector(':scope > .more'), has = v.hasMore(ppSearchHidden);
+    if (old && has) old.textContent = moreText(); else if (old) old.remove(); else if (has && (!list.querySelector('.lrow') || !endSeen())) list.insertAdjacentHTML('beforeend', moreHtml());
+  };
+  const endSeen = () => list.getBoundingClientRect().bottom <= innerHeight;
+  const append = (add) => {
+    if (!add.length) return;
+    const nn = list.querySelector(':scope > .none'); if (nn) { const t = waiting() ? '' : noneAbove(); if (t) nn.textContent = t; else nn.remove(); }
+    // (the offer of a person's papers stays while none hold every word: the similar papers a widened question found come
+    // under it — '오정민의 글에서 공법상 계약 찾기' is still the way to what was meant)
+    const sp = list.querySelector(':scope > .pp-split'); if (sp && (v.count(ppSearchHidden).exact || !v.hint())) sp.remove();
+    const at = list.querySelector(':scope > .more');
+    const html = rowsHtml(add);
+    if (at) at.insertAdjacentHTML('beforebegin', html); else list.insertAdjacentHTML('beforeend', html);
+  };
+  // a paper on screen that a later answer told more of (KCI's 권호, month, 피인용, its title as KCI writes it): drawn again in
+  // its place
+  const repaint = () => {
+    const shelf = shelfTitles();
+    for (const [r, prior] of drawn) {
+      // Another result may confirm or contradict this journal's inferred standing.
+      const grade = pfind.gradeOf(r);
+      if (r.ver === prior.ver && grade === prior.grade) continue;
+      drawn.set(r, {ver:r.ver, grade});
+      const el = list.querySelector(`:scope > .kci-item[data-row="${r.n}"]`);
+      if (el) el.outerHTML = ppRow(r, shelf, jOf, kind);
+    }
+  };
+  // papers that came after the drawing and that a drawing made now would put on this page (above its last row, or filling
+  // a short page): told on the line above, drawn in order only when 보기 is tapped
+  const lateNote = () => {
+    late = null;
+    const have = [...drawn.keys()].filter((r) => !ppSearchHidden(r)), last = have[have.length - 1];
+    if (busy || !last) return;
+    const next = v.peek(pfind.PAGE, ppSearchHidden);
+    const above = next.filter((r) => v.cmp(r, last) < 0), fill = have.length < pfind.PAGE ? next.slice(0, pfind.PAGE - have.length) : [];
+    const add = new Set([...above, ...fill]);
+    if (!add.size) {   // (papers for after this page, and no 더 보기 under it that could be put there unseen)
+      const rest = v.left(ppSearchHidden).length;
+      if (rest && !list.querySelector(':scope > .more') && endSeen()) late = `논문 ${rest.toLocaleString()}편이 더 왔습니다`;
+      return;
+    }
+    const from = ['kci', 'so', 'nanet', 'idx'].filter((b) => lateFrom.has(b) && [...add].some((r) => r.srcs.has(b))).map((b) => (b === 'idx' ? 'KCI 최근 법학 논문' : pfind.NAMES[b]));
+    const what = above.length ? { rel: '관련 높은 ', new: '더 최근 ', cited: '더 많이 인용된 ' }[sort] : '';
+    late = `${from.length ? from.join(' · ') + '에서 ' : ''}${what}논문 ${add.size}편이 더 왔습니다`;
+  };
+  const hear = (s) => {
+    if (res._token !== token || !res.isConnected || !live()) { f.hear.delete(hear); return; }
+    if (!v.ids.includes(s.id)) return;
+    if (s.state === 'ok' && !atPaint.has(s.id)) lateFrom.add(s.base);
+    if (busy) return;   // (더 보기 is under way: what came is drawn with it)
+    repaint();
+    if (!list.querySelector('.lrow')) {   // nothing on screen yet: the first papers are simply drawn
+      const add = v.next(pfind.PAGE, ppSearchHidden);
+      if (add.length) append(add);
+      else {
+        const nn = list.querySelector(':scope > .none');
+        if (nn && !waiting()) {
+          const t = ppTrouble(v); nn.textContent = t ? t.text : empty();
+          const sp = list.querySelector(':scope > .pp-split'); if (sp) sp.remove();
+          if (!t) nn.insertAdjacentHTML('afterend', hintHtml());
+          if (v.who && !res.querySelector('.pp-wholine')) list.insertAdjacentHTML('beforebegin', ppWho(v));   // (a name found on the way: its card)
+        }
+      }
+    } else {
+      // a short page (the quick sources had few, the library answered later): what came is added under the rows there, so
+      // the page fills — nothing above moves; papers that rank above the rows shown are still told on the line above
+      const have = [...drawn.keys()].filter((r) => !ppSearchHidden(r)).length;
+      if (have < pfind.PAGE) { const add = v.next(pfind.PAGE - have, ppSearchHidden); if (add.length) append(add); }
+      lateNote();
+    }
+    // a note on what could not be asked, the person's card: below the list, and only while that is out of sight
+    const foot = $('.pp-foot', res), t = ppTrouble(v), unseen = foot && foot.getBoundingClientRect().top > innerHeight;
+    if (unseen && t && list.querySelector('.lrow') && !res.querySelector('.pp-note') && !foot.textContent) foot.innerHTML = `<p class="pp-note">${esc(t.text)}</p>`;
+    if (unseen && !res.querySelector('.pp-who')) { const w = ppWho(v); if (w) foot.insertAdjacentHTML('beforeend', w); }
+    refresh();
+    hold();
+  };
+  f.hear.add(hear);
+  res._unhear = () => f.hear.delete(hear);
+  res.onclick = async (e) => {
+    const t = e.target;
+    if (ppPick(t, cIn)) return;
+    const fb = t.closest('[data-fav]');
+    if (fb) { const it = fb.closest('[data-row]'), r = it && f.pool.recs[Number(it.dataset.row)]; if (r) favPress(fb, favX(r)); return; }   // (its row stays as it is)
+    if (t.closest('.pp-lateb')) { late = null; v.reset(); ppPaint(cIn, c, q, f, v, jl, live); return; }   // (the late papers in their places: drawn anew)
+    const us = t.closest('[data-unsplit]');
+    if (us && typeof v.unsplit === 'function') {   // a word read as a person's name, taken back: the words alone, widened, drawn anew once answered
+      us.disabled = true; us.textContent = '찾는 중…';
+      v.unsplit(); v.start();
+      await v.settle(PP_WAIT);
+      if (res._token === token && live()) { v.reset(); ppPaint(cIn, c, q, f, v, jl, live); }
+      return;
+    }
+    const sp = t.closest('[data-split]');
+    if (sp) {   // the offer taken: that person's papers on the rest, asked now and drawn anew once they have answered
+      sp.disabled = true; sp.textContent = '찾는 중…';
+      v.force(sp.dataset.split);
+      await v.settle(PP_WAIT);
+      if (res._token === token && live()) { v.reset(); ppPaint(cIn, c, q, f, v, jl, live); }
+      return;
+    }
+    const jc = t.closest('.pp-jcard'); if (jc) { openJournal(jc.dataset.jn, jc.dataset.jp); return; }
+    if (t.closest('.pp-jn')) return;   // (a journal's name: its own list, opened by the content's click)
+    const mb = t.closest('.pp-klist > .more');
+    if (mb) {
+      if (busy) return;
+      busy = true; mb.textContent = '불러오는 중…';
+      const add = await v.more(pfind.PAGE, ppSearchHidden);
+      busy = false;
+      if (res._token !== token || !live()) return;
+      repaint(); append(add); lateNote(); refresh();
+      if (!add.length && v.failed) {   // (a page that could not be had: said, and asked again on the next tap)
+        const msg = navigator.onLine ? '불러오지 못했습니다 · 다시 누르기' : '인터넷에 연결되면 더 볼 수 있습니다 · 다시 누르기';
+        const b = list.querySelector(':scope > .more');
+        if (b) b.textContent = msg; else list.insertAdjacentHTML('beforeend', `<button type="button" class="more">${esc(msg)}</button>`);
+      }
+      return;
+    }
+    const pr = t.closest('[data-pr]');
+    if (pr && Date.now() - pressedAt >= 800) { const r = f.pool.recs[Number(pr.dataset.pr)]; if (r) openPaper(r); }
+  };
+}
+// the line above a group: '잡지 · 기사 3편', '피인용 정보 없음 (국회도서관 · ScienceON)' …
+function ppGroupLine(v, g, lab) {
+  if (g >> 2) return `${lab} ${v.groupCount(g, ppSearchHidden).toLocaleString()}편`;
+  if (v.sort === 'cited' && (g & 1)) {
+    const from = ['nanet', 'so'].filter((b) => v.srcs.some((s) => s.base === b && s.state === 'ok')).map((b) => pfind.NAMES[b]);
+    return lab + (from.length ? ` (${from.join(' · ')})` : '');
+  }
+  return lab;
+}
+/* a journal's papers, newest issue first (reached by tapping a journal's name), under a head for each issue — '제23권 제3호 ·
+   2026. 10. · 13편' — and, above them, how much of the journal the shelf's index holds: '책장이 모은 호 2개 (2024. 2. – 2026. 10.)'
+   with the way to the rest at KCI. Where two issues shown are not one after the other, a quiet line says the issues between
+   are not gathered yet (kciq.issues: gapAfter) — never read as a journal that published nothing. The heads, the line on what
+   is held and the first rows come in one frame. */
+const kciJournalUrl = (name) => `https://www.kci.go.kr/kciportal/po/search/poTotalSearList.kci?sereArticleSearchBean.keyword=${encodeURIComponent(name)}`;
+async function journalView(c, live) {
+  const [name, pub] = String(S.pjv).split('\u0001');
+  const journalKey=S.pjv;
+  const direct=kci.journalOf(name,pub).catch(()=>null);
+  await kciq.ready();
+  if (!live()) return;
+  if (!c.querySelector('.pp-jv')) c.innerHTML = `<section class="pp-jv"><div class="list-h pp-jvh"><h2 class="sec-h">${esc(name)}${pub ? ` <span class="sec-n">${esc(pub)}</span>` : ''}</h2></div><p class="law-note pp-jcov">&nbsp;</p><div class="list law-list kci-list pp-jlist"><p class="none">불러오는 중…</p></div></section>`;
+  const list = $('.pp-jlist', c), cov = $('.pp-jcov', c);
+  const iss = typeof kciq.issues === 'function' ? await kciq.issues(journalKey).catch(() => null) : null;
+  if (!live()) return;
+  const byKey = new Map(((iss && iss.issues) || []).map((g, i) => [g.key, { ...g, i }]));
+  const keyOf = (x) => (typeof kciq.issueKey === 'function' ? kciq.issueKey(x) : [x.v || '', x.i || '', x.y || ''].join('|'));
+  const headOf = (g, x) => [g ? kciIssue({ journal: name, v: g.vol, i: g.no }) : kciIssue({ ...x, journal: name }), g ? g.date : kciWhen(x), g && g.n ? `${g.n}편` : ''].filter(Boolean).join(' · ') || '권호 미상';
+  let address=kciJournalUrl(name);
+  direct.then(j=>{
+    if (j && /^(?:SER)?\d{6,12}$/.test(j.s)) address='https://www.kci.go.kr/kciportal/po/search/poArtiSearList.kci?sereId='+encodeURIComponent(j.s);
+    if (live()) for (const link of c.querySelectorAll('a.pp-kcilink')) link.href=address;
+  });
+  const link = () => `<a class="pp-kcilink" href="${esc(address)}" target="_blank" rel="noopener">KCI에서 보기</a>`;
+  let page = 1, busy = false, lastKey = null;
+  const seenKeys = new Set();
+  const draw = async (append) => {
+    const next=append?page+1:1;
+    const r = await kciq.search('', { sort: 'new', journal: journalKey, page:next, size:24 }).catch(() => null);
+    if (!live() || !list.isConnected) return;
+    if (!r) {
+      if (!append) { list.innerHTML = '<p class="none">목록을 불러오지 못했습니다</p>'; cov.innerHTML=link(); }
+      let retry=list.querySelector('button.more');
+      if (!retry) { retry=el('button','more'); retry.type='button'; list.appendChild(retry); }
+      retry.textContent='다시 불러오기';
+      retry.onclick=async()=>{ if(busy || !live())return; busy=true;try{ await draw(append); }finally{busy=false;} };
+      return;
+    }
+    page=next;
+    const kciLink=link();
+    if (!append) {
+      list.innerHTML = '';
+      if (!$('.pp-jvh .sec-cnt', c)) $('.pp-jvh', c).insertAdjacentHTML('beforeend', `<span class="sec-cnt">${r.total.toLocaleString()}편</span>`);
+      const n = iss ? iss.issues.length : 0;
+      cov.innerHTML = n ? `책장이 모은 호 ${n}개${iss.from && iss.to ? ` (${esc(iss.from === iss.to ? iss.to : `${iss.from} – ${iss.to}`)})` : ''} · 빠진 호는 ${kciLink}` : `책장의 KCI 색인에 있는 논문입니다 · 다른 호는 ${kciLink}`;
+    }
+    const old = list.querySelector('.more'); if (old) old.remove();
+    const shelf = shelfTitles();
+    let html = '';
+    for (const x of r.rows) {
+      const k = keyOf(x);
+      if (k !== lastKey && !seenKeys.has(k)) {
+        const g = byKey.get(k), pg = lastKey != null ? byKey.get(lastKey) : null;
+        // (the issue before it in the list is not the one before it in the journal: the issues between are not here)
+        if (pg && pg.gapAfter && g && g.i === pg.i + 1) html += `<p class="none pp-gap">이 사이 호는 아직 모으지 못했습니다 · ${kciLink}</p>`;
+        html += `<div class="kci-month pp-iss" data-iss="${esc(k)}">${esc(headOf(g, x))}${g?.kciUrl ? ' · <a href="'+esc(g.kciUrl)+'" target="_blank" rel="noopener" aria-label="'+esc(name+' '+headOf(g,x)+' KCI 목차 확인')+'">KCI 목차 대조 완료 ↗</a>' : ''}</div>`;
+        seenKeys.add(k);
+      }
+      lastKey = k;
+      html += kciRow(x, shelf, { snip: false, jtap: false });
+    }
+    list.insertAdjacentHTML('beforeend', html);
+    if (!r.total) list.innerHTML='<p class="none">아직 이 학술지에서 수집한 논문이 없습니다</p>';
+    const shown = list.querySelectorAll('.lrow').length;
+    if (shown < r.total && r.rows.length) {
+      list.insertAdjacentHTML('beforeend', `<button type="button" class="more">더 보기 · ${shown.toLocaleString()} / ${r.total.toLocaleString()}</button>`);
+      list.lastElementChild.onclick = async (e) => { if (busy) return; busy = true; e.currentTarget.textContent = '불러오는 중…'; try { await draw(true); } finally { busy=false; } };
+    }
+  };
+  await draw(false);
+}
+function openJournal(name, pub) {   // to a journal's own list of papers, by issue
+  noteScroll();
+  S.pjv = name + '\u0001' + (pub || '');
+  const cIn = ($('.pp-body') && $('.pp-body').parentElement) || $('.content');
+  if (cIn) { renderPapers(cIn); nav(); }
+}
+export { ppRows, paperKey, searchExamples, renderPapers, ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper, openJournal };

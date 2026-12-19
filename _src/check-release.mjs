@@ -21,7 +21,7 @@ const problems = [], notes = [];
 let checked = 0;
 const ok = (cond, msg) => { checked++; if (!cond) problems.push(msg); };
 
-for (const room of ['1502', '0608']) {
+for (const room of JSON.parse(readFileSync(path.join(ROOT, '_src', 'rooms.json'), 'utf8')).rooms.map((r) => r.dir)) {
   const at = (n) => path.join(ROOT, room, n);
   const read = (n) => readFileSync(at(n));
   if (!existsSync(at('release.json'))) { ok(false, `${room}: release.json 이 없음`); continue; }

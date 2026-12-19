@@ -1882,7 +1882,7 @@ async function dropDevice(env, id, me) {
    so of two first visitors at once only one sets it); kept as rooms/<room>/auth/pin.json, a salted digest with the server's
    pepper (never the PIN). GET /r/<room>/api/room says only whether it is set. 1502's own PIN (env.PIN_HASH) opens no room,
    a room's opens nothing but that room (its devices are listed under that room only). */
-const ROOMS = new Set(['0608']);
+const ROOMS = new Set(['0608', '0224']);
 const ROOM_SHARED = /^(?:ccourt|acrc|bills|cache|diag|cron)\/|^auth\/scienceon\.json$/;
 const ROOM_CAP = 3 * 1024 ** 3;   // a room's PDFs (its trash included): 3GB (12.12, the owner), and never past what 1502 leaves of the bucket's cap
 const ROOM_ATTIC = 256 * 1024 ** 2;

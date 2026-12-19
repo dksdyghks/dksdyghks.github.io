@@ -1,0 +1,50 @@
+{
+  "id": "/0224/",
+  "name": "연구실 224호",
+  "short_name": "연구실 224호",
+  "description": "논문과 책을 올려 두고, 어느 기기에서나 읽고 밑줄 긋는 개인 책장",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "/0224/",
+  "scope": "/0224/",
+  "display": "standalone",
+  "background_color": "#F2F4F7",
+  "theme_color": "#F2F4F7",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "논문 찾기",
+      "url": "./#papers",
+      "description": "논문명, 저자 또는 DOI로 논문 찾기"
+    },
+    {
+      "name": "판례 찾기",
+      "url": "./#cases",
+      "description": "사건번호나 조문으로 판례 찾기"
+    },
+    {
+      "name": "법령 찾기",
+      "url": "./#law",
+      "description": "법령명과 조문 번호로 법령 찾기"
+    }
+  ]
+}

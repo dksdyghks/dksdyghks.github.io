@@ -1,0 +1,451 @@
+// 책장 (app.js's part): going back (the history), small UI parts (toast, sheet, menus) and formats
+import * as api from './api.js';
+import { shared, gradeSVG, naming, $, unbidi, esc, el, unreached, offline, S, I, VIEWS, isSrc, lockShown, fileById, folderById, childFolders } from './app.js';
+import { markName } from './app-prefs.js';
+import { closeRail } from './app-shell.js';
+import { renderBg, narrow, render } from './app-draw.js';
+import { paperOrigins } from './app-paper-sheet.js';
+import { courtSheet, ruleSheet, holdingSheet, caseSheet } from './app-bills.js';
+import { doOps } from './app-list.js';
+import { openFile, closeReader } from './app-reading.js';
+import { locked, infoOf, pubText, suggestLess, askedInfo, fillPaperInfo, hasAuthor } from './app-paper-info.js';
+function onPop(e) {
+  if (sheetBack) { sheetBack = false; shared.lastDepth = (history.state && history.state.depth) || 0; paintBack(); return; }   // (a sheet closed by its ✕, Esc or a button took its own place in the history away)
+  const st = e && e.state;
+  shared.lastDepth = (st && st.depth) || 0;
+  if (S.readerId && !/#r=/.test(location.hash)) {
+    // (the screen under the paper is the one the history goes back to — after 다듬기로 보내기 it was not the one left)
+    if (st && st.nav && !sameNav(st.nav, navNow())) { closeReader(true); applyNav(st); } else closeReader();
+    if (st && st.sheet && st.rec) reopenSheet(st.rec);
+    return;
+  }
+  // a paper's place reached by going back (from 다듬기, where its passage was sent): the paper again, at the page it was left
+  if (!S.readerId && st && st.r && !st.nav && fileById(st.r)) { document.querySelectorAll('.sheet-wrap').forEach((w) => w.remove()); openFile(st.r, { tab: true, replace: true }); return; }
+  if (S.readerId || !st || !st.nav) return;
+  // a sheet open now closes (as its ✕ does: whoever waits on it hears 'no') — the history is already where it should be
+  const open = document.querySelector('.sheet-wrap .sheet-x');
+  sheetQuiet = true;
+  try { if (open) open.click(); else closeSheet(); } finally { sheetQuiet = false; }
+  document.querySelectorAll('.menu-wrap').forEach((m) => m.remove());
+  // a place a sheet had that cannot be made again (a menu's question, settings …): passed over, never an empty stop
+  if (st.sheet && (!st.rec || (st.rec.kind==='paper' && !paperOrigins.has(st.rec.key)))) { sheetBack = true; history.back(); return; }
+  if (!sameNav(st.nav, navNow())) applyNav(st);
+  else { closeRail(); paintBack(); }   // back from a sheet: the screen under it stays as it was
+  if (st.sheet && st.rec) reopenSheet(st.rec);   // a decision's sheet, where it was left
+}
+// the screen a place in the history keeps, put back as it was left (its question, its scroll)
+function applyNav(st) {
+  const n = st.nav;
+  const c0 = $('.content'); if (c0 && !S.q) secScroll.set(secKey(), c0.scrollTop);   // (the menu left by going back: where it was, for its next visit)
+  S.view = { kind: n.kind === 'trash' || VIEWS.some(([kind]) => kind === n.kind) ? n.kind : 'home', folder: n.folder || null }; S.q = ''; S.select = null;
+  S.lq = n.lq || ''; S.cq = n.cq || ''; S.pq = n.pq || ''; if (n.pk !== undefined) S.pk = n.pk; if (n.ps !== undefined) S.ps = n.ps; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || '';
+  S.lold = n.lo || null;
+  const fi = $('.find input'); if (fi) fi.value = '';
+  render(); closeRail();
+  scrollBackTo(st.scroll || 0);
+}
+// back to y on the screen now shown: the answers come a moment later, so once the screen is long enough again (for up to 3 s);
+// given up when another screen comes first
+let scrollSeq = 0;
+function scrollBackTo(y) {
+  const c = $('.content'); if (!c) return;
+  const my = ++scrollSeq, key = history.state && history.state.key;
+  const busy = () => c.getAttribute('aria-busy') === 'true' && !!c._staged;   // (the screen still on its way: the last one stays where it is)
+  if (!busy()) c.scrollTop = 0;
+  const t0 = Date.now();
+  let reset = !busy();
+  const tick = () => {
+    if (my !== scrollSeq || !c.isConnected || (history.state && history.state.key) !== key) return;
+    if (busy() && Date.now() - t0 < 3000) { setTimeout(tick, 30); return; }
+    if (!reset) { reset = true; c.scrollTop = 0; }
+    if (!(y > 0)) return;
+    const max = c.scrollHeight - c.clientHeight;
+    if (max >= y - 2 || Date.now() - t0 > 3000) { c.scrollTop = Math.min(y, max); return; }
+    setTimeout(tick, 90);
+  };
+  if (reset && !(y > 0)) return;
+  setTimeout(tick, reset ? 60 : 30);
+}
+// how far each menu's screen was scrolled when it was left (책장 and each folder on its own), for coming back to it
+const secScroll = new Map();
+const secKey = () => S.view.kind + ':' + (S.view.kind === 'home' ? S.view.folder || '' : '');
+// the screen one is on, as history keeps it
+const navNow = () => ({ kind: S.view.kind, folder: S.view.folder || null, lq: S.view.kind === 'law' ? S.lq || '' : '', cq: S.view.kind === 'cases' ? S.cq || '' : '', pq: S.view.kind === 'papers' ? S.pq || '' : '', pk: S.pk, ps: S.ps, pjv: S.pjv || '', pj: S.pj || '', ks: S.ks || '',
+  lo: S.view.kind === 'law' && S.lold && S.lold.q === S.lq ? S.lold : null });   // (an article opened from a citation of its old text)
+const navHash = (n) => (n.kind === 'law' ? '#law' + (n.lq ? '=' + encodeURIComponent(n.lq) : '') : n.kind === 'cases' ? '#cases' + (n.cq ? '=' + encodeURIComponent(n.cq) : '') : n.kind === 'papers' ? '#papers' + (n.pq ? '=' + encodeURIComponent(n.pq) : '') : n.kind === 'memos' ? '#memos' : n.kind === 'trash' ? '#trash' : n.kind === 'write' ? '#write' : n.folder ? '#f=' + n.folder : '#');
+const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '');
+// how: 'push' (a question asked, a view or folder opened: going back returns to the screen before) or 'typing' (what is
+// being typed: one passing place on top of the history, taken over by the question once it is asked — so going back never
+// stops at half a word)
+function nav(how = 'push') {
+  if (S.readerId) return;
+  const n = navNow(), st = history.state || {}, cur = st.nav;
+  const url = location.pathname + location.search + (navHash(n) === '#' ? '' : navHash(n));
+  const key = Math.random().toString(36).slice(2);
+  // (from: the menu of the place before this one — the ‹ in a search box goes back only within its own menu)
+  const push = (typed) => history.pushState({ nav: n, depth: (st.depth || 0) + 1, typed, key, from: cur.kind || '' }, '', url);
+  const put = (typed) => history.replaceState({ nav: n, depth: st.depth || 0, typed, key, from: st.from || '' }, '', url);
+  if (!cur) history.replaceState({ nav: n, depth: 0, typed: how === 'typing', key, from: st.from || '' }, '', url);
+  else if (st.sheet && st.rec) push(how === 'typing');   // from a decision's sheet: it keeps its place, to come back to
+  else if (st.sheet) { if (!sameNav(cur, n)) put(how === 'typing'); }   // from another sheet: its place is taken
+  else if (st.typed) {
+    // the tip is a half-typed, passing entry. A deliberate move into a sub-screen (a journal's own list) keeps it, so going
+    // back returns to the search; more typing, or finishing the same search box (Enter, a facet, a sort), takes its place.
+    if (how !== 'typing' && (n.pjv || '')) push(false);
+    else put(how === 'typing');
+  } else if (!sameNav(cur, n)) push(how === 'typing');
+  shared.lastDepth = (history.state && history.state.depth) || 0;
+  paintBack();
+}
+// before a screen is changed: how far it is scrolled, kept with it (so going back returns there)
+function noteScroll() {
+  const st = history.state, c = $('.content');
+  if (c && !S.q && !S.readerId) secScroll.set(secKey(), c.scrollTop);
+  if (st && st.nav && !st.typed && !st.sheet && c) {
+    // (a whole law's chapters opened, kept with the place too: back from an article, they are open again where they were)
+    const folds = S.view.kind === 'law' ? [...c.querySelectorAll('.law-whole .lw-fold')].map((d, i) => (d.open ? i : -1)).filter((i) => i >= 0) : null;
+    history.replaceState({ ...st, scroll: c.scrollTop, ...(folds ? { folds } : {}) }, '');
+  }
+}
+// ‹ beside the search box, when the screen to go back to is of this same menu (an app on the home screen has no back button
+// of its own): 판례 → 판례's earlier question, never 판례 → 다듬기 from a ‹ that reads as 'back in this search'. The magnifier
+// stays — it says what the box is
+function paintBack() {
+  const st = history.state;
+  // (논문 · 판례 · 법령 are one menu, 자료 검색: ‹ goes back across the switch between them too)
+  const can = !!(st && st.depth > 0 && st.nav && st.from && (st.from === st.nav.kind || (isSrc(st.from) && isSrc(st.nav.kind))));
+  document.querySelectorAll('.law-top .nav-back').forEach((b) => { if (b.hidden !== !can) b.hidden = !can; const ico = b.parentElement && b.parentElement.querySelector('.lf-ico'); if (ico && ico.hidden) ico.hidden = false; });
+}
+
+/* ================= small UI parts ================= */
+let toastT = null;
+// a copy that went through is also said on the button that made it, for a moment: its colour (app.css .is-copied), and — a
+// button of plain words only — '복사했습니다' in place of its name, then the name again
+let lastPress = null, lastPressAt = 0;
+document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('button, a.btn'); if (b) { lastPress = b; lastPressAt = Date.now(); } }, { capture: true, passive: true });
+function copiedMark() {
+  const b = lastPress; lastPress = null;
+  if (!b || !b.isConnected || Date.now() - lastPressAt > 4000 || b.classList.contains('is-copied')) return;
+  // (the words are the button's own text, or its one <span> beside an icon; a button that does not say 복사 keeps its name)
+  const lab = b.childElementCount ? b.querySelector(':scope > span:last-of-type') : b;
+  const plain = !!lab && !lab.childElementCount && lab.textContent.trim().length <= 14 && /복사/.test(lab.textContent), was = plain ? lab.textContent : '', w = plain ? b.offsetWidth : 0;
+  b.classList.add('is-copied');
+  if (plain) { b.style.minWidth = w + 'px'; lab.textContent = '복사했습니다'; }
+  setTimeout(() => { b.classList.remove('is-copied'); if (plain) { if (lab.textContent === '복사했습니다') lab.textContent = was; b.style.minWidth = ''; } }, 1600);
+}
+function toast(msg, ms = 2600, action) {
+  if (!action && /^복사했습니다|를 복사했습니다$/.test(String(msg))) copiedMark();
+  const t = $('.toast') || (() => { const x = el('div', 'toast'); document.body.appendChild(x); return x; })();
+  t.textContent = '';
+  const m = el('span', 'toast-m'); m.textContent = msg; t.appendChild(m);
+  t.hidden = false; t.classList.add('in');
+  t.classList.toggle('has-act', !!action);
+  t.classList.toggle('over-tools', !!document.querySelector('.reader-host'));
+  t.classList.toggle('over-up', narrow() && !document.querySelector('.reader-host') && !!document.querySelector('.uploads:not([hidden])'));   // (a phone: above the upload panel, not over its rows)
+  t.setAttribute('role', 'status');
+  if (action) { const b = el('button', 'toast-act'); b.type = 'button'; b.textContent = action.label; b.onclick = () => { hideToast(); action.fn(); }; t.appendChild(b); }
+  clearTimeout(toastT); toastT = setTimeout(hideToast, ms);
+}
+function hideToast() { const t = $('.toast'); if (t) { t.classList.remove('in'); t.hidden = true; } }
+
+// A sheet takes the focus (Tab stays in it), Escape closes it as ✕ does, and the focus goes back to what opened it. A sheet
+// that replaces another gives the focus back to what opened the first.
+// Over the library a sheet has its own place in the history, so the back button (or a swipe back) closes the sheet alone and
+// the screen under it — its search, its answers, how far it was scrolled — stays; a sheet that replaces another shares it.
+let sheetFrom = null, sheetBack = false, sheetQuiet = false, sheetChain = false;
+/* A decision's, a judgment's or a holding's sheet keeps what it is in its place in the history (and '&open=' in the address):
+   going on from it to an article (or a paper that cites it) leaves it there, so Back opens it again where it was scrolled;
+   so does Forward after it was closed. A link to it (#cases=2007헌마1001&open=2007헌마1001) opens it too. */
+/* Going on from a decision's sheet to one it cites (its trail grows) takes a place of its own in the history: Back (the phone's
+   swipe, the ‹ in its head) returns to the decision it came from, where it was scrolled; ✕ closes the whole chain at once. */
+function sheetRec(rec, html) {
+  const st0 = history.state;
+  sheetChain = !S.readerId && !!(st0 && st0.nav && st0.sheet && st0.rec && document.querySelector('.sheet-wrap'))
+    && (rec.trail || []).length > (st0.rec.trail || []).length;
+  let box;
+  try { box = sheet(html); } finally { sheetChain = false; }
+  const st = history.state;
+  if (!S.readerId && st && st.sheet && st.nav) {
+    const h = navHash(st.nav), open = rec.no && /^#(?:cases|law)/.test(h) ? '&open=' + encodeURIComponent(rec.no) : '';
+    history.replaceState({ ...st, rec: { ...rec, trail: (rec.trail || []).slice(-6) } }, '', location.pathname + location.search + (h === '#' ? '' : h) + open);
+  }
+  return box;
+}
+// leaving a sheet for a screen it links to: the sheet's place stays in the history (with how far it was scrolled)
+function leaveSheet() {
+  const st = history.state, box = document.querySelector('.sheet-wrap .sheet');
+  if (!S.readerId && st && st.sheet && st.rec && box) history.replaceState({ ...st, rec: { ...st.rec, scroll: box.scrollTop } }, '');
+  if (!(st && st.sheet && st.rec)) { closeSheet(); return; }
+  closeSheet(true); sheetFrom = null;
+}
+function reopenSheet(rec) {
+  const go = { paper: paperOrigins.get(rec.key), case: () => caseSheet(rec.no, rec.trail || [], rec.hint || {}), court: () => courtSheet(rec.no, rec.trail || []), holding: () => holdingSheet(rec.seq, rec.title, rec.q || '', rec.trail || []), rule: () => rec.row && ruleSheet(rec.t, rec.row) }[rec.kind];
+  if (!go) return false;
+  go();
+  const box = document.querySelector('.sheet-wrap .sheet'), y = rec.scroll || 0;
+  if (box && y > 0) {   // (its text comes a moment later: back to where it was once it is long enough, for up to 4 s)
+    const t0 = Date.now();
+    const tick = () => { if (!box.isConnected) return; if (box.scrollHeight - box.clientHeight >= y - 2 || Date.now() - t0 > 4000) { box.scrollTop = y; return; } setTimeout(tick, 80); };
+    setTimeout(tick, 60);
+  }
+  return true;
+}
+function sheet(html) {
+  const from = document.querySelector('.sheet-wrap') ? sheetFrom : document.activeElement;
+  if (sheetChain) { const b0 = document.querySelector('.sheet-wrap .sheet'), s0 = history.state; if (b0 && s0 && s0.rec) history.replaceState({ ...s0, rec: { ...s0.rec, scroll: b0.scrollTop } }, ''); }
+  closeSheet(true);
+  sheetFrom = from;
+  const st = history.state;
+  if (!S.readerId && st && st.nav && (!st.sheet || sheetChain)) { if (!st.sheet) noteScroll(); history.pushState({ ...history.state, sheet: true, rec: null, typed: false, depth: (st.depth || 0) + 1, chain: st.sheet ? (st.chain || 0) + 1 : 0, key: Math.random().toString(36).slice(2) }, '', location.href); shared.lastDepth = history.state.depth; paintBack(); }
+  const w = el('div', 'sheet-wrap', `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><button class="ib sheet-x" aria-label="닫기">${I.close}</button>${html}</div>`);
+  document.body.appendChild(w);
+  const box = $('.sheet', w), h = $('h2, h3', box);
+  if (h) { h.id = h.id || 'sh-' + rid(6); box.setAttribute('aria-labelledby', h.id); }
+  requestAnimationFrame(() => w.classList.add('in'));
+  box.focus({ preventScroll: true });
+  w.addEventListener('click', (e) => { if (e.target === w || e.target.closest('.sheet-x')) closeSheet(); });
+  return box;
+}
+function closeSheet(keepFocus) {
+  const had = document.querySelectorAll('.sheet-wrap');
+  had.forEach((w) => { w.remove(); if (w._closed) w._closed(); });
+  if (keepFocus || !had.length) return;
+  // its place in the history goes too — unless the same moment opens another sheet, or goes on to another screen (nav: that
+  // screen takes the place)
+  if (sheetQuiet) return;   // (closed by the history itself: it is already where it should be)
+  setTimeout(() => { if (!document.querySelector('.sheet-wrap') && !S.readerId && history.state && history.state.sheet) { sheetBack = true; history.go(-1 - (history.state.chain || 0)); } }, 0);
+  const f = sheetFrom; sheetFrom = null;
+  if (f && f.isConnected && f.focus) f.focus({ preventScroll: true });
+}
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+window.addEventListener('keydown', (e) => {
+  if (lockShown || e.target?.closest?.('.ev-dialog')) return;   // the foreground dialog owns focus
+  const ws = document.querySelectorAll('.sheet-wrap'); const w = ws[ws.length - 1];
+  if (!w || document.querySelector('.menu-wrap')) return;   // (a menu over the sheet handles its own keys)
+  const box = $('.sheet', w);
+  if (e.key === 'Escape' && (e.isComposing || e.keyCode === 229)) return;   // (a word still being put together — 한글 입력 — takes its Esc itself; Tab is still kept in the sheet)
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const x = $('.sheet-x', box); if (x) x.click(); else closeSheet(); return; }
+  if (e.key !== 'Tab') return;
+  const fs = [...box.querySelectorAll(FOCUSABLE)].filter((x) => x.offsetParent !== null || x === document.activeElement);
+  if (!fs.length) { e.preventDefault(); box.focus(); return; }
+  const first = fs[0], last = fs[fs.length - 1], at = document.activeElement;
+  if (!box.contains(at)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  else if (e.shiftKey && (at === first || at === box)) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+}, true);
+
+// Esc also ends picking (as 선택 끝 does) when nothing is open over the list
+window.addEventListener('keydown', (e) => {
+  if (lockShown) return;
+  if (e.key !== 'Escape' || e.isComposing || !S.select || S.readerId || e.defaultPrevented || document.querySelector('.sheet-wrap, .menu-wrap')) return;
+  if (e.target && e.target.closest && e.target.closest('input, textarea, [contenteditable="true"]')) return;
+  S.select = null; render();
+});
+
+function promptBox(title, label, value, ok, orig) {
+  return new Promise((resolve) => {
+    const box = sheet(`<h2>${esc(title)}</h2><label class="field"><span>${esc(label)}</span><input type="text" value="${esc(value)}" maxlength="200"></label>${orig ? `<p class="orig-name">처음 이름 · <span>${esc(orig)}</span> <button class="link restore" type="button">되돌리기</button></p>` : ''}<div class="row-btns"><button class="btn ghost cancel">취소</button><button class="btn primary ok">${esc(ok)}</button></div>`);
+    const inp = $('input', box);
+    if (orig) $('.restore', box).onclick = () => { inp.value = orig; inp.focus(); };
+    setTimeout(() => { inp.focus(); inp.select(); }, 60);
+    const done = (v) => { closeSheet(); resolve(v); };
+    $('.ok', box).onclick = () => { const v = inp.value.trim(); if (v) done(v); else inp.focus(); };
+    $('.cancel', box).onclick = () => done(null);
+    // (Enter's own keypress must not reach the button the focus goes back to — 새 폴더 — and open this box again)
+    inp.onkeydown = (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') { e.preventDefault(); $('.ok', box).click(); } if (e.key === 'Escape') { e.preventDefault(); done(null); } };
+    box.closest('.sheet-wrap').addEventListener('click', (e) => { if (e.target.classList.contains('sheet-wrap') || e.target.closest('.sheet-x')) resolve(null); });
+  });
+}
+// 게재 정보 고치기: the paper's journal, 권호, date and society as the owner sets them — kept (paperLock) so that no reading or
+// library record changes them later; all left empty: no line at all (a draft, a talk). 자동으로 다시 읽기 gives the line back
+// to the automatic reading. A date as written anywhere — 2023. 2., 2023-02, 2023.02.15, 2023년 2월 — is kept as 2023-02.
+const dateIn = (v) => {
+  const m = /^\s*((?:19|20)\d{2})(?:\s*[.\-/년]\s*(\d{1,2})(?:\s*[.\-/월]\s*(\d{1,2}))?)?\s*[.월일]?\s*$/.exec(String(v || ''));
+  if (!m) return null;
+  const mo = m[2] ? +m[2] : 0, d = m[3] ? +m[3] : 0;
+  if (m[2] && !(mo >= 1 && mo <= 12)) return null;
+  if (m[3] && !(d >= 1 && d <= new Date(+m[1], mo, 0).getDate())) return null;
+  return m[1] + (mo ? '-' + String(mo).padStart(2, '0') + (d ? '-' + String(d).padStart(2, '0') : '') : '');
+};
+function pubEditSheet(f, prefill) {   // (prefill: an offered line, from 정보 확인's 고치기)
+  const i = prefill || infoOf(f) || {};
+  const fld = (k, label, v, ph) => `<label class="field"><span>${esc(label)}</span><input type="text" name="${k}" value="${esc(v || '')}" maxlength="120" placeholder="${esc(ph)}"></label>`;
+  const box = sheet(`<h2>학술지 정보 수정</h2><p class="sheet-p small">${esc(stem(f.name))}</p>`
+    + fld('journal', '학술지', i.journal, '예: 공법연구') + fld('issue', '권호', i.issue, '예: 제51집 제3호')
+    + fld('date', '발간일', i.date ? pubText(i.date) : '', '예: 2023. 2.') + fld('society', '학회·발행처', i.society, '예: 한국공법학회')
+    + `<div class="row-btns">${locked(f) ? '<button class="btn ghost auto">자동으로 다시 읽기</button>' : ''}<button class="btn ghost cancel">취소</button><button class="btn primary ok">저장</button></div>`);
+  const inp = (k) => $(`input[name="${k}"]`, box);
+  setTimeout(() => inp('journal').focus(), 60);
+  $('.cancel', box).onclick = () => closeSheet();
+  // Keep changes in the dialog until the server accepts them, including a reset.
+  async function saveLine(set, message) {
+    const controls = box.querySelectorAll('input, .ok, .auto');
+    controls.forEach((c) => { c.disabled = true; });
+    box.setAttribute('aria-busy', 'true');
+    try {
+      const r = await doOps([{ op: 'updateFile', id: f.id, set }], message);
+      if (!r || (r.results || []).some((x) => !x.ok)) return;
+      if (set.paperLock) S.info[f.id] = set.paper;
+      else {
+        askedInfo.delete(f.id); delete S.info[f.id];
+        setTimeout(() => fillPaperInfo().catch(() => {}), 1500);
+      }
+      if (box.isConnected) closeSheet();
+      if (!S.reader) renderBg();
+    } finally {
+      controls.forEach((c) => { c.disabled = false; });
+      box.removeAttribute('aria-busy');
+    }
+  }
+  if (locked(f)) $('.auto', box).onclick = () => saveLine({ paper: null, paperLock: false }, '자동으로 읽은 정보로 돌아갑니다');
+  $('.ok', box).onclick = async () => {
+    const v = (k) => inp(k).value.replace(/\s+/g, ' ').trim();
+    const date = v('date') ? dateIn(v('date')) : '';
+    if (date === null) { toast('발간일은 2023. 2. 처럼 적어 주세요'); inp('date').focus(); return; }
+    const p = { journal: v('journal'), society: v('society'), issue: v('issue'), date };
+    if (!p.journal && (p.issue || p.society)) { toast('학술지 이름을 적어 주세요'); inp('journal').focus(); return; }
+    const paper = p.journal || p.date ? p : null;
+    const now = fileById(f.id) || f, sg = now.suggest && (now.suggest.paper || now.suggest.drop) ? { suggest: suggestLess(now, ['paper']) } : {};
+    await saveLine({ paper, paperLock: true, ...sg }, '학술지 정보를 저장했습니다');
+  };
+  box.addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $('.ok', box).click(); } });
+}
+function confirmBox(title, text, ok, danger) {
+  return new Promise((resolve) => {
+    const box = sheet(`<h2>${esc(title)}</h2><p class="sheet-p">${esc(text)}</p><div class="row-btns"><button class="btn ghost cancel">취소</button><button class="btn ${danger ? 'danger' : 'primary'} ok">${esc(ok)}</button></div>`);
+    $('.ok', box).onclick = () => { resolve(true); closeSheet(); };
+    $('.cancel', box).onclick = () => { resolve(false); closeSheet(); };
+    box.closest('.sheet-wrap').addEventListener('click', (e) => { if (e.target.classList.contains('sheet-wrap') || e.target.closest('.sheet-x')) resolve(false); });
+    // (closed any other way — the back gesture, another sheet over it: the answer is no, never a question left open for ever)
+    box.closest('.sheet-wrap')._closed = () => resolve(false);
+  });
+}
+async function shareKeySheet() {
+  let d;
+  try { d = await api.makeShareKey(/iPhone/.test(navigator.userAgent) ? '아이폰' : '아이패드'); }
+  catch (e) { toast(offline(e) ? unreached('만들 수 있습니다') : '만들지 못했습니다'); return; }
+  const url = api.base() + '/api/inbox';
+  const box = sheet(`<h2>공유 키</h2>
+    <p class="sheet-p small">이 화면을 닫으면 키를 다시 볼 수 없습니다.</p>
+    <div class="key-row"><code class="key">Bearer ${esc(d.token)}</code><button class="btn small copy-key">복사</button></div>
+    <ol class="steps">
+      <li><b>단축어</b> 앱에서 <b>＋</b>를 눌러 새 단축어를 만들고, 이름을 <b>책장에 넣기</b>로 바꿉니다.</li>
+      <li>아래쪽 <b>ⓘ</b>를 눌러 <b>공유 시트에서 보기</b>를 켭니다. 맨 위 입력 종류는 <b>PDF</b>만 남깁니다.</li>
+      <li>동작 추가에서 <b>URL의 콘텐츠 가져오기</b>를 고르고, URL 자리에 아래 주소를 붙여 넣습니다.<div class="key-row"><code>${esc(url)}</code><button class="btn small copy-url">복사</button></div></li>
+      <li>그 동작을 펼쳐 <b>방법</b>은 <b>POST</b>, <b>헤더</b>를 하나 추가해 키는 <b>Authorization</b>, 값은 위의 <b>Bearer …</b> 전체를 붙여 넣습니다.</li>
+      <li><b>요청 본문</b>은 <b>파일</b>로 바꾸고, 파일 자리에 <b>단축어 입력</b>을 넣습니다.</li>
+      <li>PDF에서 <b>공유</b> → <b>책장에 넣기</b>.</li>
+    </ol>`);
+  const copy = async (t, b) => { try { await navigator.clipboard.writeText(t); b.textContent = '복사됨'; setTimeout(() => { b.textContent = '복사'; }, 1600); } catch (e) { toast('길게 눌러 직접 복사해 주세요'); } };
+  $('.copy-key', box).onclick = (e) => copy('Bearer ' + d.token, e.currentTarget);
+  $('.copy-url', box).onclick = (e) => copy(url, e.currentTarget);
+}
+function pickFolder(title, avoid = new Set()) {
+  return new Promise((resolve) => {
+    const banned = new Set(); for (const id of avoid) { banned.add(id); for (const f of S.index.folders) { let p = f, g = 0; while (p && g++ < 50) { if (p.id === id) banned.add(f.id); p = folderById(p.parent); } } }
+    const walk = (parent, depth) => childFolders(parent).filter((f) => !banned.has(f.id)).map((f) => `<button data-to="${f.id}" style="--d:${depth}">${I.folder}<span>${esc(f.name)}</span></button>` + walk(f.id, depth + 1)).join('');
+    const box = sheet(`<h2>${esc(title)}</h2><div class="pick"><button data-to="" style="--d:0">${I.home}<span>책장 (맨 위)</span></button>${walk(null, 1)}</div><div class="row-btns"><button class="btn ghost newf">${I.newfolder}<span>새 폴더</span></button><span class="sp"></span><button class="btn ghost cancel">취소</button></div>`);
+    $('.pick', box).onclick = (e) => { const b = e.target.closest('[data-to]'); if (!b) return; closeSheet(); resolve(b.dataset.to || null); };
+    $('.cancel', box).onclick = () => { closeSheet(); resolve(undefined); };
+    $('.newf', box).onclick = async () => {
+      closeSheet();
+      const name = await promptBox('새 폴더', '폴더 이름', '', '만들기');
+      if (!name) { resolve(undefined); return; }
+      const id = 'f_' + rid(10);
+      const r = await doOps([{ op: 'addFolder', folder: { id, name, parent: null } }]);
+      resolve(r ? id : undefined);
+    };
+    box.closest('.sheet-wrap').addEventListener('click', (e) => { if (e.target.classList.contains('sheet-wrap') || e.target.closest('.sheet-x')) resolve(undefined); });
+  });
+}
+function marksRow(v) {
+  // (each glyph with the owner's name for it under it — ★ 인용 후보, △ 보류 … — not a rating of 1 to 3 stars)
+  const b = (g, on, label) => `<button data-k="g:${g}" class="${on ? 'on' : ''}" aria-label="${label} · ${esc(markName(g))}" title="${esc(markName(g))}">${gradeSVG(g > 0 ? 1 : g)}<span class="mark-lbl">${esc(markName(g))}</span></button>`;
+  return `<div class="menu-marks" role="group" aria-label="표지">${b(1, v >= 1, '별 1개')}${b(2, v >= 2, '별 2개')}${b(3, v >= 3, '별 3개')}<span class="sep"></span>${b(-3, v === -3, '체크')}${b(-2, v === -2, '세모')}${b(-1, v === -1, '엑스')}${v ? '<button data-k="g:0" class="grade-none">표지 떼기</button>' : ''}</div><hr>`;   // 표지 떼기 takes the mark off
+}
+const MI = {
+  rename: '<svg viewBox="0 0 24 24"><path d="M4 20h4.5L19 9.5 14.5 5 4 15.5z"/><path d="M12.5 7l4.5 4.5"/></svg>',
+  move: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M10 13h6M13.5 10.5L16 13l-2.5 2.5"/></svg>',
+  print: '<svg viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M7 14h10v6H7z"/></svg>',
+  orig: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M12 15V4M8 7.5L12 4l4 3.5"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>',
+  send: '<svg viewBox="0 0 24 24"><path d="M20.5 3.5L10 14"/><path d="M20.5 3.5l-6.5 17-4-6.5-6.5-4z"/></svg>',
+  ocr: '<svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 4.5v4h4"/><path d="M12 8v4.5l3 1.8"/></svg>',
+  clear: '<svg viewBox="0 0 24 24"><path d="M15.6 4.4l4 4a1.5 1.5 0 0 1 0 2.1L11 19H6.5l-3-3a1.5 1.5 0 0 1 0-2.1l10-9.5a1.5 1.5 0 0 1 2.1 0z"/><path d="M10 8.5l5.5 5.5M11 19h9"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  newfolder: I.newfolder, upload: I.up, select: I.select,   // (a phone's ＋)
+};
+MI.save = MI.saveall = MI.orig;   // 모두 저장 (a folder's ⋯, the tool bar, a phone's ＋, the choice's line)
+function menu(rect, items, current, head) {
+  return new Promise((resolve) => {
+    document.querySelectorAll('.menu-wrap').forEach((m) => m.remove());
+    const from = document.activeElement;
+    const sheetLike = innerWidth < 600 && matchMedia('(pointer: coarse)').matches;
+    const isOn = (k) => (Array.isArray(current) ? current.includes(k) : k === current);   // (an order and a view: both said)
+    const row = ([k, label, cls]) => (k === '-' ? '<hr>' : k === 'marks' ? marksRow(label)
+      : `<button type="button" data-k="${k}" class="mi-b ${cls || ''} ${isOn(k) ? 'on' : ''}" role="menuitem">${MI[k] ? `<i class="mi">${MI[k]}</i>` : ''}<span>${esc(label)}</span>${isOn(k) ? `<i class="mi-on">${I.check}</i>` : ''}</button>`);
+    const w = el('div', 'menu-wrap' + (sheetLike ? ' as-sheet' : ''), `<div class="menu" role="menu" tabindex="-1">${head ? `<div class="menu-h"><b>${esc(head.title)}</b>${head.sub ? `<span>${esc(head.sub)}</span>` : ''}</div>` : ''}${items.map(row).join('')}</div>`);
+    document.body.appendChild(w);
+    const m = $('.menu', w);
+    if (!sheetLike) {
+      const W = innerWidth, H = innerHeight, mw = m.offsetWidth, mh = m.offsetHeight;
+      const left = Math.max(8, Math.min(W - mw - 8, rect.right - mw));
+      const below = rect.bottom + mh + 8 < H;
+      m.style.left = left + 'px';
+      m.style.top = (below ? rect.bottom + 6 : Math.max(8, rect.top - mh - 6)) + 'px';
+      m.style.transformOrigin = `${Math.round(Math.min(mw, Math.max(0, rect.right - left)))}px ${below ? 0 : mh}px`;   // it grows out of the button
+    }
+    requestAnimationFrame(() => w.classList.add('in'));
+    const done = (v) => {
+      document.removeEventListener('keydown', onKey, true);
+      w.classList.remove('in'); w.classList.add('out');
+      setTimeout(() => w.remove(), 140);
+      const at = document.activeElement;
+      if (from && from !== document.body && from.isConnected && (!at || at === document.body || w.contains(at))) from.focus({ preventScroll: true });
+      resolve(v);
+    };
+    const btns = () => [...m.querySelectorAll('.mi-b:not([disabled])')];
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); done(null); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const bs = btns(), i = bs.indexOf(document.activeElement);
+        const n = e.key === 'ArrowDown' ? (i + 1) % bs.length : (i <= 0 ? bs.length - 1 : i - 1);
+        if (bs[n]) bs[n].focus();
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    m.focus({ preventScroll: true });
+    w.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b || !e.target.closest('.menu')) done(b ? b.dataset.k : null); });
+  });
+}
+
+/* ================= formats ================= */
+function size(b) { if (!b) return '0MB'; if (b < 1024 * 1024) return Math.max(1, Math.round(b / 1024)) + 'KB'; if (b < 1024 ** 3) return (b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0) + 'MB'; return (b / 1024 ** 3).toFixed(1) + 'GB'; }
+function date(t) { if (!t) return ''; const d = new Date(t), n = new Date(); return d.getFullYear() === n.getFullYear() ? `${d.getMonth() + 1}월 ${d.getDate()}일` : `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`; }
+function keepLeft(t) { const d = Math.ceil((t + 7 * 86400e3 - Date.now()) / 86400e3); return d > 1 ? `${d}일 뒤 완전히 지워짐` : '곧 완전히 지워짐'; }   // the server keeps the trash for 7 days
+function pageOf(s, pages) { const o = Number.isInteger(s.o) ? s.o : null; return o == null ? `${s.page + 1} / ${pages}쪽` : `${s.page + 1 + o >= 1 ? s.page + 1 + o : '표지'} / ${pages + o}쪽`; }   // same numbers as the reader (표지: before the page printed 1)
+function ago(t) { if (!t) return ''; const s = (Date.now() - t) / 1000; if (s < 90) return '방금'; if (s < 3600) return Math.round(s / 60) + '분 전'; if (s < 86400) return Math.round(s / 3600) + '시간 전'; if (s < 86400 * 7) return Math.round(s / 86400) + '일 전'; return date(t); }
+function stem(n) { return unbidi(n || '').replace(/\.pdf$/i, ''); }
+// a name kept as 저자_제목 (naming.js), as a row shows it: the author a small muted word before the title, the underscore gone.
+// Only when hasAuthor says so and every name before the _ reads as a person's (홍길동, 홍길동·김철수, 홍길동 외); else null and
+// the name is shown as it is. The stored name is never changed. A subject or a document named by hand (민법_총칙, 강의안_민법,
+// 기말고사_자료, 한국_법제) is no person: 3 syllables (4 with a two-syllable surname), never ending as a subject's or a document's
+// word. A name it is unsure of is shown as it is.
+const NOT_PERSON = /(법|론|학|안|사|어|례|집|권|편|과|약|가|고사|각론|총칙|강의|자료|정리|판례|연구|메모|발제|개관|요약|문제|답안|과제|노트|필기|시험|기출|논문|조문|원문|본문|문헌|보고서)$/;
+// (and the words of the law that read like a 3-syllable name: a party's role, a subject — 채무자_회생법, 공무원_연금법, 임대차_보호)
+const NOT_PERSON_WORD = /^(채무자|채권자|소비자|근로자|노동자|사업자|사용자|이용자|피해자|가해자|소유자|보호자|보험자|수급자|수급인|도급인|임차인|임대인|상속인|피상속인|피고인|피의자|변호인|대리인|신청인|청구인|수형자|장애인|공무원|정당성|임대차|하도급|한중일|남북한|정부안|소수자|이주민|부동산|국회법|선거법)$/;
+const personLike = (n) => !!n && naming.isSurnameStart(n) && (n.length === 3 || (n.length === 4 && /^(남궁|제갈|선우|독고|황보|사공|서문|동방)/.test(n))) && !NOT_PERSON.test(n) && !NOT_PERSON_WORD.test(n);
+function displayName(f) {
+  const name = stem(f && f.name);
+  if (!hasAuthor(name)) return null;
+  const cut = name.indexOf('_'), au = name.slice(0, cut).trim(), title = name.slice(cut + 1).trim();
+  const parts = au.split(/[\s·ㆍ,]+/).filter((p) => p && p !== '외' && !/^\d+인$/.test(p));
+  if (!title || !parts.length || naming.GENRE.test(au) || !parts.every((p) => personLike(naming.personName(p)))) return null;   // (발표문_…: a label, no author)
+  return { au, title };
+}
+const nameHtml = (f) => { const d = displayName(f); return d ? `<span class="au">${esc(d.au)}</span> ${esc(d.title)}` : esc(stem(f.name)); };   // (inside the row's <b>)
+function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
+
+export { onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, leaveSheet, reopenSheet, sheet, closeSheet, promptBox, pubEditSheet, confirmBox, shareKeySheet, pickFolder, MI, menu, size, date, keepLeft, pageOf, ago, stem, nameHtml, rid };

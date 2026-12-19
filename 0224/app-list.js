@@ -1,0 +1,300 @@
+// 책장 (app.js's part): thumbnails, clicks in the list, ★ △ ✕ on the cover, the shelf's changes (ops)
+import * as api from './api.js';
+import * as store from './store.js';
+import { shared, cases, bulk, $, noNet, unreached, offline, S, syncTags, noteGone, readerSync, liveFiles, fileById, folderById, childFolders, folderPath } from './app.js';
+import { markName, MFS, markFilter, anyMarked, setMarkFilter } from './app-prefs.js';
+import { pressedAt } from './app-shell.js';
+import { renderBg, narrow, render } from './app-draw.js';
+import { renderUsage, SORTS, pickAll, atticBack } from './app-shelf.js';
+import { ppRows, openJournal } from './app-papers-find.js';
+import { kciRows } from './app-kci.js';
+import { kciSheet, paperGo, paperSheet, researcherSheet } from './app-paper-sheet.js';
+import { forgetRecent, tlGo, ruleRows, hintOf } from './app-law-screens.js';
+import { billRows, billSheet, courtSheet, ruleSheet, lawGo, oldOf, holdingSheet, caseSheet } from './app-bills.js';
+import { copyText, fgWait } from './app-tables.js';
+import { uploadBox } from './app-upload.js';
+import { openFile } from './app-reading.js';
+import { shareSheet } from './app-share.js';
+import { mergeMarks, loadMarks, saveMarks, marksBack } from './app-marks.js';
+import { OCR, ocrRun, needsOcr, isScan, ocrQueue } from './app-ocr.js';
+import { paperLineText, offerOf, checkSheet, renameFile } from './app-paper-info.js';
+import { scrollBackTo, secScroll, secKey, nav, noteScroll, toast, hideToast, promptBox, pubEditSheet, confirmBox, pickFolder, menu, stem, rid } from './app-ui.js';
+// the mark just given is drawn by the pen on its cover in the list, once (the next drawing of the list puts it in place)
+let justRated = null;
+const drawNow = (f) => { if (!justRated || justRated.id !== f.id) return false; const fresh = Date.now() - justRated.at < 1500; justRated = null; return fresh; };
+/* ---------- thumbnails: from this device, else fetched once ---------- */
+let thumbIO = null;
+function lazyThumbs() {
+  if (!thumbIO) thumbIO = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { thumbIO.unobserve(e.target); loadThumb(e.target); } }, { rootMargin: '300px' });
+  document.querySelectorAll('[data-thumb]:not([data-done])').forEach((t) => {
+    t.dataset.done = '1';
+    const id = t.dataset.thumb; if (!id) return;
+    const url = thumbUrls.get(id);
+    if (url) { t.style.backgroundImage = `url("${url}")`; t.classList.add('has'); return; }   // held already: drawn at once, so a list drawn again does not blink
+    thumbIO.observe(t);
+  });
+}
+const thumbUrls = new Map();
+async function loadThumb(span) {
+  const id = span.dataset.thumb;
+  try {
+    let url = thumbUrls.get(id);
+    if (!url) {
+      let b = await store.get('thumbs', id);
+      if (!b) { if (!navigator.onLine) return; await fgWait(); b = await api.getMeta(id, 'thumb'); await store.put('thumbs', id, b); }
+      url = URL.createObjectURL(b); thumbUrls.set(id, url);
+    }
+    span.style.backgroundImage = `url("${url}")`; span.classList.add('has');
+  } catch (e) { /* plain placeholder */ }
+}
+
+/* ---------- clicks in the list ---------- */
+function onContentClick(e) {
+  if (Date.now() - pressedAt < 800) return;   // the tap that ended a long press
+  const t = e.target;
+  const findTitle=t.closest('[data-find-title]');
+  if (findTitle) {copyText(findTitle.dataset.findTitle,'학회 검색창에 붙여넣으세요');return;}
+  const co = t.closest('[data-case-open]'); if (co) { caseSheet(co.dataset.caseOpen, [], hintOf(co)); return; }
+  const cc = t.closest('[data-court-open]'); if (cc) { courtSheet(cc.dataset.courtOpen); return; }
+  const ru = t.closest('[data-rule]'); if (ru) { const r = ruleRows.get(ru.dataset.rule); if (r) ruleSheet(ru.dataset.rule.split(':')[0], r); return; }
+  const il = t.closest('.case-ln');   // a citation inside an article's text: the decision, the judgment, or that article
+  if (il) { if (il.dataset.case) caseSheet(il.dataset.case); else if (il.dataset.court) courtSheet(il.dataset.court); else if (il.dataset.art) lawGo(il.dataset.art, 'law', oldOf(il)); return; }
+  const ty = t.closest('[data-tly]'); if (ty) { tlGo(ty); return; }
+  const cno = t.closest('[data-copy-no]'); if (cno) { copyText(cno.dataset.copyNo, cases.COPY_NO || '검색 창에 사건번호를 붙여 넣으세요'); return; }   // (and the link opens)
+  const example = t.closest('.src-guide [data-pq]');
+  if (example) { S.pj = ''; S.pjv = ''; S.pk = 'ARTICLE'; S.ks = 'rel'; paperGo(example.dataset.pq); return; }
+  const pq = t.closest('[data-pq]'); if (pq) { paperGo(pq.dataset.pq); return; }
+  const pw = t.closest('[data-who]'); if (pw) { researcherSheet(pw.dataset.who, pw.dataset.aid); return; }
+  const pp = t.closest('[data-paper]'); if (pp) { const row = ppRows.get(pp.dataset.paper); if (row) paperSheet(row); return; }
+  const rcd = t.closest('[data-rc-del], [data-rc-clear]');
+  if (rcd) { if (rcd.dataset.rcClear) forgetRecent(rcd.dataset.rcClear, null, rcd); else forgetRecent(rcd.dataset.rcDel, rcd.dataset.rcQ, rcd); return; }
+  const lq = t.closest('[data-lq], [data-cq]'); if (lq) { if (lq.dataset.cq !== undefined) lawGo(lq.dataset.cq, 'cases'); else lawGo(lq.dataset.lq); return; }   // a law (법령) or its cases (판례)
+  const ho = t.closest('[data-holding]'); if (ho) { holdingSheet(ho.dataset.holding, ho.dataset.title, ho.dataset.q); return; }
+  const bl = t.closest('[data-bill]'); if (bl) { const b = billRows.get(bl.dataset.bill); if (b) billSheet(b.x, b.law); return; }
+  const jn = t.closest('.pp-jn'); if (jn) { openJournal(jn.dataset.jn, jn.dataset.jp); return; }
+  const kc = t.closest('[data-kci]'); if (kc) { const x = kciRows.get(kc.dataset.kci); if (x) kciSheet(x); return; }
+  if (t.closest('[data-selall]')) { pickAll(); return; }
+  const mfb = t.closest('[data-mf]'); if (mfb) { setMarkFilter(mfb.dataset.mf); return; }
+  if (t.closest('[data-go-trash]')) { $('.trash-btn').click(); return; }
+  const ck = t.closest('[data-ck]');
+  if (ck) { const row = ck.closest('.row'); if (row) { pick(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); } return; }
+  const up = t.closest('[data-t="upload"]'); if (up) { uploadBox(); return; }
+  const ab = t.closest('[data-attic-back]'); if (ab) { atticBack(ab.dataset.atticBack); return; }
+  const r = t.closest('[data-restore]'); if (r) { doOps([{ op: 'restoreFile', id: r.dataset.restore }], '되살렸습니다'); return; }
+  const rf = t.closest('[data-restore-folder]'); if (rf) { doOps([{ op: 'restoreFolder', id: rf.dataset.restoreFolder }], '되살렸습니다'); return; }
+  const p = t.closest('[data-purge]'); if (p) { confirmBox('영구 삭제', '이 파일과 표시를 휴지통에서 지웁니다. 60일 동안은 보관고에서 되살릴 수 있습니다.', '영구 삭제', true).then((ok) => ok && doOps([{ op: 'purgeFile', id: p.dataset.purge }], '지웠습니다')); return; }
+  const pf = t.closest('[data-purge-folder]'); if (pf) { confirmBox('영구 삭제', '이 폴더와 안의 파일을 휴지통에서 지웁니다. 파일은 60일 동안 보관고에서 되살릴 수 있습니다.', '영구 삭제', true).then((ok) => ok && doOps([{ op: 'purgeFolder', id: pf.dataset.purgeFolder }], '지웠습니다')); return; }
+  const edit = t.closest('[data-edit-pub]');
+  if (edit && !S.select && S.view.kind !== 'trash') {
+    const f = fileById(edit.dataset.editPub);
+    if (f) pubEditSheet(f);
+    return;
+  }
+  const mm = t.closest('[data-menu]'); if (mm) { const b = mm.getBoundingClientRect(); fileMenu(mm.dataset.menu, b.right, b.bottom); return; }
+  const chk = t.closest('[data-chk]'); if (chk && !S.select) { checkSheet(chk.dataset.chk); return; }   // (확인 필요 on a row)
+  // (확인 필요 is a small chip: a finger's tap just beside it — within 12px above or below, 8px to a side — is a tap on it, not on
+  // the row that opens the reader; its look stays as it is, only where it answers grows)
+  if (!S.select && e.detail > 0) {
+    const rw = t.closest('.row'), c = rw && rw.querySelector('.sub-chk[data-chk]');
+    const b = c && c.getBoundingClientRect();
+    if (b && b.width && e.clientX >= b.left - 8 && e.clientX <= b.right + 8 && e.clientY >= b.top - 12 && e.clientY <= b.bottom + 12) { checkSheet(c.dataset.chk); return; }
+  }
+  const fm = t.closest('[data-fmenu]'); if (fm) { const b = fm.getBoundingClientRect(); folderMenu(fm.dataset.fmenu, b.right, b.bottom); return; }
+  const sn = t.closest('[data-open]'); if (sn) { openFile(sn.dataset.open, sn.dataset.mark ? { page: Number(sn.dataset.page), mark: sn.dataset.mark } : sn.dataset.page != null ? { page: Number(sn.dataset.page), query: sn.dataset.q } : {}); return; }
+  const row = t.closest('.row');
+  if (!row) return;
+  if (S.select) { pick(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); return; }
+  // (a folder opens at one click or tap, with any pointer: the double click once asked of a mouse is gone (12.11, the owner:
+  // an iPad would not open folders))
+  if (row.dataset.fid) { noteScroll(); S.view = { kind: 'home', folder: row.dataset.fid }; S.q = ''; $('.find input').value = ''; render(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); return; }
+  if (row.dataset.file && S.view.kind !== 'trash') openFile(row.dataset.file);
+}
+function toggleSet(set, v) { if (set.has(v)) set.delete(v); else set.add(v); }
+function pick(it) {   // tick or untick one row; with nothing ticked the selection ends
+  if (!S.select) S.select = { files: new Set(), folders: new Set() };
+  if (it.file) toggleSet(S.select.files, it.file); else if (it.folder) toggleSet(S.select.folders, it.folder);
+  if (!S.select.files.size && !S.select.folders.size) S.select = null;
+  render();
+}
+function startSelect(first) {
+  S.select = { files: new Set(), folders: new Set() };
+  if (first && first.file) S.select.files.add(first.file);
+  if (first && first.folder) S.select.folders.add(first.folder);
+  if (navigator.vibrate) navigator.vibrate(10);
+  render();
+}
+
+function onTools(e) { const b = e.target.closest('[data-t]'); if (b) toolDo(b.dataset.t, b); }
+async function toolDo(t, b) {
+  if (t === 'upload') uploadBox();
+  else if (t === 'newfolder') {
+    const name = await promptBox('새 폴더', '폴더 이름', '', '만들기');
+    if (name) doOps([{ op: 'addFolder', folder: { id: 'f_' + rid(10), name, parent: S.view.folder || null } }]);
+  } else if (t === 'add') {   // (a phone's ＋: what the wide bar shows as buttons)
+    const k = await menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', 'PDF 올리기'], ...(S.view.folder ? [['saveall', '이 폴더 모두 저장']] : []), ['-'], ['select', '여러 개 고르기']], null);
+    if (k) toolDo(k, b);
+  } else if (t === 'sort') {
+    // (a phone: the marks to see by are here too — its list has no heading line to hold them)
+    const mfs = narrow() && anyMarked() ? [['-'], ['mf:', '모든 논문 보기'], ...Object.entries(MFS).map(([k, m]) => ['mf:' + k, `${m.glyph} ${m.name()}만 보기`])] : [];
+    const k = await menu(b.getBoundingClientRect(), [...SORTS, ...mfs], [S.sort, 'mf:' + markFilter]);
+    if (k && k.startsWith('mf:')) setMarkFilter(k.slice(3));
+    else if (k) { S.sort = k; render(); }
+  } else if (t === 'saveall') bulk.save(S.view.folder ? { folder: S.view.folder } : {});
+  else if (t === 'save' && S.select) {
+    const sel = { files: [...S.select.files], folders: [...S.select.folders] };
+    bulk.save(sel, () => { S.select = null; render(); });   // (picking ends once the saving starts; 취소 keeps it)
+  } else if (t === 'select') startSelect();
+  else if (t === 'endsel') { S.select = null; render(); }
+  else if (t === 'selall') pickAll();
+  else if (t === 'trash' && S.select) {
+    const files = [...S.select.files], folders = [...S.select.folders];
+    toTrash(files, folders, () => { S.select = null; });   // (picking ends once they go; Esc or 취소 on the question keeps it)
+  } else if (t === 'move' && S.select) {
+    const avoid = new Set(S.select.folders);
+    const to = await pickFolder('옮길 곳', avoid);
+    if (to === undefined) return;
+    const ops = [...S.select.files].map((id) => ({ op: 'updateFile', id, set: { folder: to } })).concat([...S.select.folders].filter((id) => id !== to).map((id) => ({ op: 'moveFolder', id, parent: to })));
+    S.select = null; doOps(ops, '옮겼습니다');
+  } else if (t === 'empty') {
+    if (await confirmBox('휴지통 비우기', '휴지통의 모든 파일과 폴더를 지웁니다. 파일은 60일 동안 보관고에서 되살릴 수 있습니다.', '모두 지우기', true)) doOps([{ op: 'emptyTrash' }], '휴지통을 비웠습니다');
+  }
+}
+
+async function fileMenu(id, x, y) {
+  const f = fileById(id); if (!f) return;
+  const k = await menu({ left: x, right: x, top: y, bottom: y }, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ['share', '공유하기'], ['paper', '학술지 정보 수정'], ['-'], ...(needsOcr(f) && isScan(f) ? [['ocr', OCR.id === f.id ? '글자 읽는 중…' : '글자 읽기 (스캔본)']] : []), ['back', '예전 표시 되살리기'], ['clear', '표시 모두 지우기', 'danger'], ['trash', '휴지통으로', 'danger']], null, { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') });
+  if (k && k.startsWith('g:')) { const g = Number(k.slice(2)); rate(id, g === (f.stars || 0) ? 0 : g); return; }
+  if (k === 'rename') renameFile(id);
+  else if (k === 'check') checkSheet(id);
+  else if (k === 'move') { const to = await pickFolder('옮길 곳'); if (to !== undefined) doOps([{ op: 'updateFile', id, set: { folder: to } }], '옮겼습니다'); }
+  else if (k === 'share') shareSheet(f);
+  else if (k === 'paper') pubEditSheet(f);
+  else if (k === 'clear') clearAllMarks(f);
+  else if (k === 'back') marksBack(f);
+  else if (k === 'ocr') { if (OCR.id === f.id) return; if (ocrRun) { toast('다른 스캔본을 읽는 중입니다. 끝나면 이어서 읽습니다'); return; } toast('글자를 읽기 시작했습니다'); ocrQueue(f.id); }
+  else if (k === 'trash') toTrash([id], []);
+}
+// to the trash: many at once, or a folder with something in it, asked first (Esc or 취소 keeps them); then 되돌리기 on the
+// toast for a few seconds puts them back where they were
+async function toTrash(files, folders, going = () => {}) {
+  const n = files.length + folders.length; if (!n) return false;
+  const inner = folders.length ? liveFiles().filter((f) => f.folder && folderPath(f.folder).some((x) => folders.includes(x.id))).length : 0;
+  const full = folders.some((id) => childFolders(id).length) || inner > 0;
+  if (n >= 5 || full) {
+    const what = [files.length ? `파일 ${files.length}개` : '', folders.length ? `폴더 ${folders.length}개${inner ? `(안의 파일 ${inner}개 포함)` : ''}` : ''].filter(Boolean).join('와 ');
+    if (!await confirmBox('휴지통으로 옮기기', `${what}를 휴지통으로 옮깁니다. 7일 안에는 휴지통에서 되살릴 수 있습니다.`, '휴지통으로', true)) return false;
+  }
+  going();
+  const r = await doOps(files.map((id) => ({ op: 'trashFile', id })).concat(folders.map((id) => ({ op: 'trashFolder', id }))));
+  if (!r) return false;
+  if ((r.results || []).some((x) => !x.ok)) return true;   // (doOps said what went wrong)
+  const back = folders.map((id) => ({ op: 'restoreFolder', id })).concat(files.map((id) => ({ op: 'restoreFile', id })));   // (folders first: a file goes back into its folder)
+  toast(n > 1 ? `${n}개를 휴지통으로 옮겼습니다` : '휴지통으로 옮겼습니다', 8000, { label: '되돌리기', fn: () => doOps(back, '되돌렸습니다') });
+  return true;
+}
+
+/* ---------- ★ △ ✕ on the cover (works offline too: kept here and sent when the internet is back) ---------- */
+async function rate(id, n) {
+  const f = fileById(id); if (!f) return;
+  const at = Date.now();   // when it was given: the server keeps the newer of this and another device's (a ✕ given later elsewhere wins)
+  const op = { op: 'updateFile', id, set: { stars: n }, at };
+  const was = f.stars || 0;
+  f.stars = n; f.rated = n ? at : null; f.starsAt = at;   // shown at once
+  justRated = n ? { id, at } : null;
+  if (S.reader && S.readerId === id) S.reader.setStars(n);
+  render();
+  if (n === -3 && was !== -3) toast(`‘${markName(-3)}’으로 표시했습니다`, 5000, { label: '되돌리기', fn: () => rate(id, was) });
+  const q = ((await store.get('kv', 'pendingOps')) || []).filter((x) => !(x.op === 'updateFile' && x.id === id && 'stars' in x.set));
+  q.push(op); await store.put('kv', 'pendingOps', q); await store.put('kv', 'index', S.index);
+  flushOps();
+}
+let flushing = null;
+async function flushOps() {   // changes made without internet, in order, each with its time: the server keeps whichever is newer
+  if (flushing || !navigator.onLine) return flushing;
+  flushing = (async () => {
+    let left = [];
+    try {
+      const q = (await store.get('kv', 'pendingOps')) || [];
+      if (!q.length) return;
+      // (each with when it is sent, by this device's clock as its at is: the server takes the mark's age from the two, so a
+      // device clock running slow or fast does not matter)
+      const sent = Date.now();
+      const r = await api.ops(q.map((o) => (o.at ? { ...o, sent } : o)));
+      // (what the server adds to this device's times: it wrote these at index.updated and took each mark as given at
+      // index.updated − (sent − at), i.e. at + this. applyPending sets a mark still queued beside the server's so, and a
+      // mark given just after another one on its way is not taken for the older)
+      if (r.index && Number.isFinite(r.index.updated)) clockSkew = r.index.updated - sent;
+      // what was sent goes from the queue, and only that: a mark given meanwhile took its file's earlier one's place in the
+      // queue (rate), so the queue is not just longer — counting off q.length lost that newer mark
+      const gone = q.map((o) => JSON.stringify(o));
+      left = ((await store.get('kv', 'pendingOps')) || []).filter((o) => { const i = gone.indexOf(JSON.stringify(o)); if (i < 0) return true; gone.splice(i, 1); return false; });
+      await store.put('kv', 'pendingOps', left);
+      S.index = r.index; applyPending(left); await store.put('kv', 'index', S.index); syncTags.lib = ''; noteGone();
+      if (S.reader) { renderUsage(); readerSync(); } else renderBg();
+    } catch (e) { left = []; /* kept; sent later */ } finally { flushing = null; }
+    if (left.length) flushOps();   // (given while these were on their way: sent now, not at the next return to the app)
+  })();
+  return flushing;
+}
+let clockSkew = 0;
+function applyPending(q) {   // (a mark another device gave after this one was queued stays: the server keeps it too)
+  for (const o of q || []) if (o.op === 'updateFile') { const f = fileById(o.id); if (f && 'stars' in o.set && !(o.at && (f.starsAt || f.rated || 0) > o.at + clockSkew)) f.stars = o.set.stars; }
+}
+
+/* ---------- clear every mark in a file (the PDF itself is untouched); undo from the toast ---------- */
+async function clearAllMarks(f) {
+  const all = await loadMarks(f.id);
+  const live = all.filter((m) => !m.del);
+  if (!live.length) { toast('지울 표시가 없습니다'); return; }
+  if (!await confirmBox('표시 모두 지우기', `「${stem(f.name)}」의 표시(밑줄·형광펜) ${live.length}개를 모두 지웁니다. PDF 원본은 그대로입니다.`, '모두 지우기', true)) return;
+  const t = Date.now();
+  const next = all.map((m) => (m.del ? m : { id: m.id, del: true, t }));
+  await saveMarks(f.id, next);
+  if (S.reader && S.readerId === f.id) S.reader.setRemoteMarks(next);
+  toast(`표시 ${live.length}개를 지웠습니다`, 9000, { label: '되돌리기', fn: async () => {
+    const rec = await store.get('marks', f.id);
+    const back = mergeMarks(rec ? rec.marks : next, live.map((m) => ({ ...m, t: Date.now() })));
+    await saveMarks(f.id, back);
+    if (S.reader && S.readerId === f.id) S.reader.setRemoteMarks(back);
+    toast('되돌렸습니다');
+  } });
+}
+async function folderMenu(id, x, y) {
+  const f = folderById(id); if (!f) return;
+  const k = await menu({ left: x, right: x, top: y, bottom: y }, [['rename', '이름 바꾸기'], ['move', '옮기기'], ['save', bulk.onPC() ? 'PC에 모두 저장' : '모두 저장'], ['-'], ['trash', '휴지통으로', 'danger']], null, { title: f.name, sub: '폴더' });
+  if (k === 'rename') { const n = await promptBox('폴더 이름 바꾸기', '폴더 이름', f.name, '바꾸기'); if (n) doOps([{ op: 'renameFolder', id, name: n }]); }
+  else if (k === 'move') { const to = await pickFolder('옮길 곳', new Set([id])); if (to !== undefined && to !== id) doOps([{ op: 'moveFolder', id, parent: to }], '옮겼습니다'); }
+  else if (k === 'save') bulk.save({ folder: id });
+  else if (k === 'trash') toTrash([], [id]);
+}
+
+// (a change the server is slow to take says so after half a second — '저장하는 중…' — and the same change pressed again while
+// the first is on its way is not sent twice: two folders of one name from one impatient tap)
+const opsBusy = new Set();
+async function doOps(ops, done) {
+  if (noNet()) { toast(unreached('할 수 있습니다')); return false; }
+  const key = JSON.stringify(ops);
+  if (opsBusy.has(key)) return false;
+  opsBusy.add(key);
+  let slowShown = false;
+  const slow = setTimeout(() => { slowShown = true; toast('저장하는 중…', 20000); }, 500);
+  const settle = () => { clearTimeout(slow); opsBusy.delete(key); };
+  try {
+    let r;
+    try { r = await api.ops(ops); } finally { settle(); }
+    if (slowShown && !done) hideToast();
+    S.index = r.index; await store.put('kv', 'index', r.index); noteGone(true);
+    if (ops.some((o) => /^purge|^emptyTrash$/.test(o.op))) shared.atticAt = 0;   // (the attic has them now: asked again as the trash is drawn)
+    const bad = (r.results || []).find((x) => !x.ok);
+    if (S.reader) readerSync();
+    render();
+    if (bad) toast(bad.error === 'cycle' ? '폴더를 그 안의 폴더로 옮길 수는 없습니다' : bad.error === 'no_folder' ? '그 폴더가 더 이상 없습니다' : '일부를 처리하지 못했습니다');
+    else if (done) toast(done);
+    return r;
+  } catch (e) {
+    toast(offline(e) ? (noNet() ? unreached('할 수 있습니다') : '서버에 닿지 않아 하지 못했습니다 · 잠시 뒤 다시 해 주세요') : '처리하지 못했습니다. 다시 해 주세요.', 4200);
+    return false;
+  }
+}
+
+export { drawNow, lazyThumbs, onContentClick, startSelect, onTools, fileMenu, rate, flushOps, applyPending, clearAllMarks, folderMenu, doOps };
