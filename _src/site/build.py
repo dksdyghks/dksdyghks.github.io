@@ -504,6 +504,7 @@ def profile(lang, sid):
     <ul class="areas" aria-labelledby="{sid('fields')}">{''.join(fields)}</ul>
   </div>
   {latest(lang, sid)}
+  <p class="pr-only pr-contact">0128.kr<span class="dot" aria-hidden="true"> · </span>{MAIL}</p>
 </div>
 </header>"""
 
@@ -700,6 +701,10 @@ def view(lang):
             mark += f'<span class="tl-mark tl-start" aria-hidden="true">{EDU_TOP}</span>'
         if gi == len(groups) - 1 and EDU_START:  # the earliest school's start year, under its row at the right, with no rule
             mark += f'<span class="tl-mark tl-end" aria-hidden="true">{EDU_START}</span>'
+        y1 = EDU_TOP if gi == 0 else (EDU_MARKS[gi] if gi < len(EDU_MARKS) else None)
+        y0 = EDU_MARKS[gi + 1] if gi + 1 < len(EDU_MARKS) and EDU_MARKS[gi + 1] else (EDU_START if gi == len(groups) - 1 else None)
+        if y0 and y1:  # (12.19) on paper, where the timeline is not drawn, each school's years stand in the date column
+            mark += f'<span class="pr-only when pr-yr" aria-hidden="true">{y0}{"~" if ko else " ~ "}{y1}</span>'
         items.append(f'<li{"" if th else " class=\"solo\""}>{mark}<div class="edu-main inst">{inst_logo(school, ko)}<div class="inst-t">'
                      f'<span class="edu-school">{named(school)}{dep}</span><span class="sub-line">{deg_line}</span></div></div>{th}</li>')
     card('education', f'<ul class="edu">{"".join(items)}</ul>')
