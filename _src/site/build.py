@@ -799,8 +799,8 @@ def view(lang):
         if slug:
             fragment = sid('paper-' + slug)
             ref = f' id="{fragment}"'
-            label = '이 논문의 고유 주소' if ko else 'Permalink to this publication'
-            when = f'<a href="#{fragment}" title="{label}" aria-label="{when} · {label}">{when}</a>'
+            # (12.19 late, the owner) the date is not a link: pressing it moved the page. The paper keeps its address (id), so
+            # a link to it still opens there
         items.append(f'<li class="pub"{ref}><span class="wh"><span class="when">{when}</span><span class="au au-m" aria-hidden="true">{part}</span></span><div>'   # (on a phone the owner's part beside the date)
                      f'<h3 class="ttl{" tt" if "Insult" in title else ""}{TT_CLASS.get(next((k for k in TT_CLASS if k in title), ""), "")}">{title}</h3>'   # (12.18, the owner) this one is always set justified; that one a hair tighter on a phone, so “in Korea’s Military” stays on line 1
                      f'<p class="by">{by}</p>'
