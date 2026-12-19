@@ -1345,3 +1345,44 @@ button { font: inherit; color: inherit; }
 /* (12.19, the owner: the courses under the post are set in, not flush with it) where the English list falls under its
    label (up to 1199px) it is set in by the same 18px as the Korean one on a phone, so the post reads as the heading */
 @media screen and (max-width: 1199px) { .view[lang=en] .courses .c-body { padding-left: 18px; } }
+/* (12.19, the owner: "on the PC's smaller screens, the Korean courses as on the phone") below the full screen (561-1199px)
+   the post and its tally share one line and the courses run down one column under them, set in 18px; 1200px up keeps the
+   post beside its courses */
+@media screen and (min-width: 561px) and (max-width: 1199px) {
+  .view[lang=ko] .courses { display: block; }
+  .view[lang=ko] .courses .c-label.c-one { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 10px; margin-bottom: 10px; text-align: left; align-self: auto; }
+  .view[lang=ko] .courses .c-label.c-one > .c-tally { display: inline; margin: 0; font-size: 13px; }
+  .view[lang=ko] .courses .c-body { padding-left: 18px; }
+  .view[lang=ko] .courses .course-list { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: 6px; }
+}
+/* (12.19, the owner) English, full screen: the post and its tally stand in the middle of their column, top to bottom and
+   side to side, as the Korean one does */
+@media screen and (min-width: 1200px) {
+  .view[lang=en] .courses .c-label { align-self: center; text-align: center; }
+}
+/* the Korean list below the full screen: the phone's close rhythm, a step more air for the PC's larger type */
+@media screen and (min-width: 561px) and (max-width: 1199px) { .view[lang=ko] .courses .course-list { row-gap: 4px; } }
+/* (12.19, the owner: "the institutions' names sit badly with the page") the schools and the posts are named in the site's
+   serif, as the works and the courses are, the degree or the office beneath them staying in the sans: a serif name over
+   sans particulars, throughout. A serif reads a little smaller than the geometric sans at one size, so a half step up */
+@media screen {
+  .edu-school, .inst-t .ttl { font: 600 clamp(19px, 1.66vw, 22px)/1.3 var(--serif); letter-spacing: -.012em; }
+  [lang=ko] .edu-school, [lang=ko] .inst-t .ttl { font-weight: 600; font-size: clamp(18px, 1.58vw, 21px); line-height: 1.4; letter-spacing: -.025em; }
+}
+@media screen and (max-width: 560px) {
+  .edu-school, .inst-t .ttl { font-size: clamp(14.5px, 4.1vw, 16px); letter-spacing: -.015em; }
+  [lang=ko] .edu-school, [lang=ko] .inst-t .ttl { font-size: clamp(14.5px, 4.15vw, 16.5px); letter-spacing: -.03em; }
+}
+@media print { .inst-t .ttl.sm, .edu-school, [lang=en] .inst-t .ttl.sm, [lang=en] .edu-school { font: 600 9.5pt/1.4 "Yohan Serif EN", "Noto Serif KR", serif !important; } }
+/* (12.19, the final pass) the small labels beside a work take one size with the dates beside the papers (13, on a phone 12):
+   a thesis's kind and day, the courses' count. The English post over the courses a step firmer, as the Korean one is */
+@media screen {
+  .edu-label { font-size: 13px; }
+  .view[lang=en] .courses .c-label .c-kind { font-size: 14px; }
+}
+@media screen and (max-width: 560px) {
+  .edu-label { font-size: 12px; }
+  .view[lang=en] .courses .c-label .c-kind { font-size: 13px; }
+}
+/* the first year beside an English name, now that the names are in the serif: on its line again on a wide screen */
+@media screen and (min-width: 1300px) { [lang=en] .tl-mark.tl-start { translate: 0 2px; } }

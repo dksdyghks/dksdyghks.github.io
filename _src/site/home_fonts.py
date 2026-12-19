@@ -61,7 +61,7 @@ class _Text(HTMLParser):
             self.view = a['id'][5:]
         if tag in self.VOID:
             return
-        serif = {'ttl', 'edu-ttl', 'course-list'}  # the works' titles (and the courses, set as they are: 12.19 late)
+        serif = {'ttl', 'edu-ttl', 'course-list', 'edu-school'}  # the works' titles, the courses and (12.19) the schools' names
         # the name (and the name in the other language beneath it) has faces of its own, cut to its letters; the English
         # welcome letter is set in the reading face
         # (12.19) the name and the sheets' headings: a display cut of the serif (its largest optical size)
