@@ -932,6 +932,10 @@ box-shadow: inset 0 0 0 .75px rgba(22, 21, 18, .26); }
 .rows > li.pub, .rows > li.bd { grid-template-columns: minmax(max-content, 2.9fr) minmax(0, 9fr); }
 }
 .name[tabindex="-1"]:focus { outline: none; }
+@media screen { .card { padding-top: clamp(50px, 6vw, 96px); padding-bottom: clamp(58px, 6.6vw, 104px); }
+.rows:not(.car) > li { padding-top: 22px; padding-bottom: 22px; } }
+@media screen and (min-width: 900px) { .rows:not(.car) > li { padding-top: 26px; padding-bottom: 26px; } }
+@media screen and (max-width: 560px) { .card { padding-top: 48px; padding-bottom: 60px; } .rows:not(.car) > li { padding-top: 23px; padding-bottom: 23px; } }
 
 </style>
 </head>
