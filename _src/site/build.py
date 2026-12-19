@@ -642,8 +642,8 @@ def view(lang):
     # the menu: a pill that floats over the page. 로그 (0128.kr/log/): a page of its own, last in both menus
     # (12.18, the owner) and on a phone, at the top of the Korean page, a 로그 button beside English (the menu is hidden there)
     # (12.19 night, the owner: "the top menu needs no LOG") as in English: the Log is reached from the cover and the foot
-    # (12.19, the owner) back in the Korean menu as "안요환의 LOG"; under the photo, the name alone on both pages
-    LOG_TAB = '<a class="nav-ext" href="/log/">안요환의 <span lang="en">LOG</span></a>' if ko else ''
+    # (12.19, the owner) back in the Korean menu, as "LOG" at the other links' size; under the photo, the name alone on both pages
+    LOG_TAB = '<a class="nav-ext" href="/log/" lang="en">LOG</a>' if ko else ''
     w(f'<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#{sid("top")}" aria-label="0128">0128<i>.</i></a>'
       f'<nav class="links" aria-label="{L["contents"]}"><span class="ind" aria-hidden="true"></span>' +
       ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + f'</nav><div class="nav-r">{switch}</div></div></header>')

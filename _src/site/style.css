@@ -1261,9 +1261,8 @@ button { font: inherit; color: inherit; }
 @media screen {
   .wm { font: 500 25px/1 "Yohan Serif Mark", var(--disp); letter-spacing: -.025em; }
   .wm i, .stk .nav:not(.sm) .wm i { color: var(--gold); margin-left: .02em; }
-  /* the Korean menu's way to the Log: "안요환의 LOG", the Hangul as the other links, the Latin in the menu's capitals */
-  [lang=ko] .links a.nav-ext { font-size: inherit; letter-spacing: 0; text-transform: none; }
-  .links a.nav-ext > span[lang=en] { margin-left: .08em; font-size: .92em; letter-spacing: .1em; }
+  /* the Korean menu's way to the Log: "LOG", its capitals at the height of the Hangul links beside it */
+  [lang=ko] .links a.nav-ext { font-size: 13px; letter-spacing: .1em; text-transform: none; }
 }
 @media print { [lang=ko] .alt { display: none !important; } }
 
