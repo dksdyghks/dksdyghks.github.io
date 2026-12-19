@@ -6,12 +6,12 @@
 .lt-host, .cm, .sd, .rx-dialog, .st {
   --ln-bg: var(--n-bg, #f4f4f6); --ln-card: var(--n-sf0, #fff); --ln-sf1: var(--n-sf1, #fafafb); --ln-ink: var(--n-ink, #1a1b20); --ln-ink2: var(--n-ink2, #494c57);
   --ln-muted: var(--n-mute, #6a6e7b); --ln-rule: var(--n-line, #e2e2e7); --ln-rule2: var(--n-line2, #eeeef1); --ln-chip: var(--n-hov, #ececf0);
-  --ln-accent: var(--n-acc-ink, #2c3cae); --ln-acc: var(--n-acc, #3b4fd8); --ln-acc-w: var(--n-acc-w, #eef0fd);
+  --ln-accent: var(--n-acc-ink, #1C3254); --ln-acc: var(--n-acc, #2A4670); --ln-acc-w: var(--n-acc-w, #EDF1F7);
   --ln-danger: var(--n-red, #a8321f); --ln-del-bg: var(--n-red-w, #fbe9e6); --ln-add: var(--n-ok, #19794d); --ln-add-bg: var(--n-ok-w, #e6f4ec);
   --ln-e1: var(--n-e1, 0 0 0 1px rgba(20,22,35,.075), 0 1px 2px rgba(20,22,35,.06)); --ln-e2: var(--n-e2, 0 0 0 1px rgba(20,22,35,.075), 0 12px 24px -10px rgba(20,22,35,.2));
   --ln-e3: var(--n-e3, 0 0 0 1px rgba(20,22,35,.09), 0 30px 60px -16px rgba(20,22,35,.36)); --ln-top: var(--n-top, inset 0 1px 0 rgba(255,255,255,.9));
-  --ln-btn: var(--n-btn, linear-gradient(#fff, #f9f9fa)); --ln-pri: var(--n-pri, linear-gradient(#5265ec, #3b4fd8));
-  --ln-pri-e: var(--n-pri-e, 0 0 0 1px #2c3cae, 0 1px 2px rgba(0,0,0,.2));
+  --ln-btn: var(--n-btn, linear-gradient(#fff, #f9f9fa)); --ln-pri: var(--n-pri, linear-gradient(#3A5A88, #2A4670));
+  --ln-pri-e: var(--n-pri-e, 0 0 0 1px #1C3254, 0 1px 2px rgba(0,0,0,.2));
   --ln-r1: var(--n-r1, 6px); --ln-r2: var(--n-r2, 9px); --ln-r3: var(--n-r3, 13px); --ln-r4: var(--n-r4, 16px);
   --ln-mono: var(--n-mono, ui-monospace, Menlo, Consolas, monospace); --ln-serif: var(--n-serif, "Noto Serif KR", AppleMyungjo, Batang, serif);
   --ln-paper: #fffefa; --ln-paper-ink: #1b1a17; --ln-paper-rule: #e9e6dc; --ln-paper-margin: #eeb4a8; --ln-paper-mute: #6b675e;
@@ -78,7 +78,7 @@
 .lt-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .lt-acts .btn { min-height: 40px; height: auto; }
 /* the card's own text is the law as it stands now: said so while an older version is shown under it */
-.law-card.lt-old .lc-t::before { content: "현행 조문"; display: block; width: max-content; margin-bottom: 4px; padding: 0 8px; border-radius: 999px; background: var(--n-acc-w, #eef0fd); color: var(--n-acc-ink, #2c3cae); font-size: 12px; font-weight: 600; line-height: 20px; }
+.law-card.lt-old .lc-t::before { content: "현행 조문"; display: block; width: max-content; margin-bottom: 4px; padding: 0 8px; border-radius: 999px; background: var(--n-acc-w, #EDF1F7); color: var(--n-acc-ink, #1C3254); font-size: 12px; font-weight: 600; line-height: 20px; }
 @media (max-width: 620px) {   /* one column on a phone: each unit once, with what was cut and put in */
   .lt-row { display: block; }
   .lt-row > .lt-a, .lt-row > .lt-b { display: none; }
@@ -124,7 +124,7 @@
 /* ---------- 내 원고 창 (beside the reader: the comparison pane's place) */
 .rd-acts .sd-open { width: auto; min-width: 44px; padding: 0 10px; font-size: 13px; font-weight: 600; }
 .rd-acts .sd-open span { white-space: nowrap; }
-.rd-acts .sd-open[aria-pressed="true"] { background: var(--n-acc-w, #eef0fd); color: var(--n-acc-ink, #2c3cae); }
+.rd-acts .sd-open[aria-pressed="true"] { background: var(--n-acc-w, #EDF1F7); color: var(--n-acc-ink, #1C3254); }
 .rd.sd { display: flex; flex-direction: column; background: var(--ln-bg); color: var(--ln-ink); font-family: var(--f, system-ui, sans-serif); }
 .sd-head { display: flex; align-items: center; gap: 6px; padding-inline: 14px 6px; }
 .sd-head > b { flex: none; font-size: 15px; letter-spacing: -.01em; }
@@ -152,10 +152,10 @@
 .sd-b.sd-h textarea { min-height: 32px; font-size: 17px; font-weight: 700; }
 .sd-links { margin: 0; padding: 0; list-style: none; }
 .sd-links li { display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: 12.5px; color: var(--ln-paper-mute); }
-.sd-links b { flex: none; min-width: 22px; height: 22px; border-radius: 11px; background: #eef0fd; color: #2c3cae; text-align: center; font: 600 12px/22px var(--ln-mono); }
+.sd-links b { flex: none; min-width: 22px; height: 22px; border-radius: 11px; background: #EDF1F7; color: #1C3254; text-align: center; font: 600 12px/22px var(--ln-mono); }
 .sd-cite { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sd-pin { flex: none; width: 76px; min-height: 36px; padding: 0 8px; border: 0; border-radius: 8px; background: #fff; box-shadow: inset 0 0 0 1px #dcd8cc; color: var(--ln-paper-ink); font: inherit; font-size: 13px; }
-.sd-pin:focus { outline: 0; box-shadow: inset 0 0 0 1.5px #3b4fd8, 0 0 0 4px #eef0fd; }
+.sd-pin:focus { outline: 0; box-shadow: inset 0 0 0 1.5px #2A4670, 0 0 0 4px #EDF1F7; }
 .sd-tools { display: none; flex-wrap: wrap; gap: 2px; padding: 2px 0 6px; }
 .sd-b:focus-within .sd-tools { display: flex; }
 .sd-mini { flex: none; min-width: 40px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ln-paper-mute); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap; }
@@ -165,7 +165,7 @@
 .sd-addrow .sd-btn { background: #fff; color: #494c57; box-shadow: 0 0 0 1px rgba(20,22,35,.09), 0 1px 2px rgba(20,22,35,.06); }
 .sd-r { margin: 0; font-family: var(--ln-serif); font-size: 16px; line-height: 32px; word-break: keep-all; overflow-wrap: anywhere; }
 p.sd-r { text-indent: 1em; } h4.sd-r { margin-top: 32px; font-size: 17px; }
-.sd-r sup { color: #2c3cae; font: 600 12px/1 var(--ln-mono); margin-left: 1px; }
+.sd-r sup { color: #1C3254; font: 600 12px/1 var(--ln-mono); margin-left: 1px; }
 .sd-none { margin: 6px 0; font-size: 13px; line-height: 1.6; color: var(--ln-muted); word-break: keep-all; }
 .sd-main .sd-none { color: var(--ln-paper-mute); }
 .sd-notes { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ln-paper-rule); }

@@ -28,8 +28,8 @@
   "app-tables.js?v=66169d1974": "66169d1974",
   "app-ui.js?v=aad101d570": "aad101d570",
   "app-upload.js?v=6da28c2d15": "6da28c2d15",
-  "app.css?v=ca72a2d792": "ca72a2d792",
-  "app.js?v=b960f0ee42": "747701c10c",
+  "app.css?v=ef3a2932ab": "ef3a2932ab",
+  "app.js?v=a824d4f8d8": "747701c10c",
   "apple-touch-icon.png": "e1b882ff75",
   "biblio.js?v=343588df6d": "343588df6d",
   "bills.js?v=bd747131b5": "bd747131b5",
@@ -54,7 +54,7 @@
   "kci-journals.json": "f413e38400",
   "kci.js?v=730caeebdf": "730caeebdf",
   "kciq.js?v=ac2d18a691": "ac2d18a691",
-  "labnext.css?v=5de4f5f906": "5de4f5f906",
+  "labnext.css?v=468fca1365": "468fca1365",
   "labnext.js?v=2410322865": "2410322865",
   "laws.js?v=ef991fc07d": "ef991fc07d",
   "lawtime.js?v=d4f7f32fc4": "d4f7f32fc4",
@@ -89,5 +89,5 @@
   "write.js?v=161b42e8d9": "161b42e8d9",
   "zipkit.js?v=1ad998af31": "1ad998af31"
  },
- "v": "b960f0ee42"
+ "v": "a824d4f8d8"
 }
