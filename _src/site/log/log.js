@@ -2006,13 +2006,16 @@ function editor(post, researchKey = '', incoming = null) {
   // (a new post's id, made once as the editor opens: 올리기 pressed again after an answer that never came puts the same post
   // again, PUT being the same each time, instead of a second copy of it) (12.13)
   const id = post ? post.id : Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
-  const s = sheet(`<div class="sh-head"><h2>${researchKey ? '1502호 · 연구노트' : isNew ? '글쓰기' : '글 수정'}</h2><button class="btn" type="button" data-x>닫기</button></div>
+  // (12.19, the owner: the writing window felt cramped) 집필 모드: the whole screen; one thin bar at the top (닫기 · what is
+  // kept · 비공개 · 올리기), the date and the category on one line, the title and the words in the post's own type
+  const s = sheet(`<div class="sh-head wr-top"><button class="btn wr-x" type="button" data-x>닫기</button><h2>${researchKey ? '1502호 · 연구노트' : isNew ? '글쓰기' : '글 수정'}</h2><span class="sp"></span>
+      <span role="status" id="f-status"></span><span class="err" id="f-err"></span><label class="switch"><input type="checkbox" id="f-priv" ${base.private ? 'checked' : ''}>비공개</label><button class="btn primary" type="button" id="f-save">${isNew ? '올리기' : '저장'}</button></div>
     <div class="sh-body">
       ${draft ? `<div class="draft" id="f-draft" role="group" aria-label="임시저장"><p class="dr-t">이 기기에 쓰던 글이 있어요<span class="dr-d"><span aria-hidden="true"> · </span>${mdLabel(draft.saved)}</span></p>
         <div class="dr-acts"><button class="btn sm primary" type="button" id="f-resume">이어 쓰기</button><button class="btn sm" type="button" id="f-drop">버리기</button></div></div>` : ''}
-      <div class="row2"><label class="field"><span>날짜</span><input class="in" type="date" id="f-date" required value="${esc(base.date)}"></label>
-      <label class="field"><span>카테고리</span><input class="in" id="f-cat" list="f-cats" maxlength="30" placeholder="강의, 서평 등 직접 입력" value="${esc(base.cat)}"><datalist id="f-cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label></div>
-      <label class="field"><span>제목</span><input class="in big" id="f-title" maxlength="200" value="${esc(base.title)}"></label>
+      <div class="row2 wr-meta"><label class="wm-date"><span class="vh">날짜</span><input class="in" type="date" id="f-date" required value="${esc(base.date)}"></label>
+        <div class="wm-cats" role="group" aria-label="카테고리">${cats.map((c) => `<button type="button" class="wm-chip" data-cat="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join('')}<input class="in wm-cat" id="f-cat" list="f-cats" maxlength="30" placeholder="직접 입력" aria-label="카테고리 직접 입력" value="${esc(base.cat)}"><datalist id="f-cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></div></div>
+      <label class="vh" for="f-title">제목</label><textarea class="wr-title" id="f-title" rows="1" maxlength="200" placeholder="제목" enterkeyhint="next">${esc(base.title)}</textarea>
       <div class="fbar" id="f-bar"><div class="tools" role="group" aria-label="글 도구"><button class="btn" type="button" id="f-photo">${ICON.photo}사진 넣기</button><input type="file" id="f-file" accept="image/*" multiple hidden>
         <span class="tsep" aria-hidden="true"></span>
         <button class="btn fmt" type="button" data-f="h" aria-pressed="false">${ICON.head}소제목</button>
@@ -2034,8 +2037,7 @@ function editor(post, researchKey = '', incoming = null) {
         <ol class="feed lead-ol"></ol></details>
       <div class="preview a-body" id="f-view" hidden></div>
     </div>
-    <div class="sh-foot"><label class="switch"><input type="checkbox" id="f-priv" ${base.private ? 'checked' : ''}>비공개</label><span class="sp"></span>
-      <span role="status" id="f-status"></span><span class="err" id="f-err"></span><button class="btn primary" type="button" id="f-save">${isNew ? '올리기' : '저장'}</button></div>`);
+  `, 'write');
   const $ = (id) => s.el.querySelector('#' + id);
   const ed = $('f-body'), note = $('f-note'), view = $('f-view');
   // (while a draft waits for 이어 쓰기 or 버리기 nothing is kept over it)
@@ -2692,6 +2694,60 @@ function editor(post, researchKey = '', incoming = null) {
     } else { sampleBox.replaceChildren(); sampleText = ''; syncFmt(); }
     previewFormat();
   });
+  // ── 집필 모드 (12.19) ──
+  // the title: one line of words that grows as it wraps; Enter goes on to the words (a title has no second paragraph)
+  const tEl = $('f-title'), catIn = $('f-cat');
+  const growT = () => { tEl.style.height = 'auto'; tEl.style.height = tEl.scrollHeight + 'px'; };
+  tEl.addEventListener('input', () => {
+    if (/[\r\n]/.test(tEl.value)) { const at = tEl.selectionStart; tEl.value = tEl.value.replace(/[\r\n]+/g, ' '); tEl.setSelectionRange(at, at); }
+    growT();
+  });
+  tEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.metaKey || e.ctrlKey) return;
+    e.preventDefault(); ed.focus({ preventScroll: true }); caretIn(ed.firstChild || ed, false); onSel(); inSight();
+  });
+  requestAnimationFrame(growT); if (document.fonts) document.fonts.ready.then(growT);
+  if (window.ResizeObserver) { let w0 = 0; new ResizeObserver(([en]) => { const w = Math.round(en.contentRect.width); if (w !== w0) { w0 = w; growT(); } }).observe(shb); }
+  // the category: the ones used before as chips, one chosen at a time (the same pressed again lets it go); another typed in
+  const chips = [...s.el.querySelectorAll('.wm-chip')];
+  const syncChips = () => { const v = catIn.value.trim(); chips.forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.cat === v))); };
+  chips.forEach((c) => c.addEventListener('click', () => { catIn.value = catIn.value.trim() === c.dataset.cat ? '' : c.dataset.cat; catIn.dispatchEvent(new Event('input', { bubbles: true })); }));
+  catIn.addEventListener('input', syncChips); syncChips();
+  if (draft) $('f-resume').addEventListener('click', () => { syncChips(); growT(); });
+  // keys: Ctrl/⌘+Enter 올리기 (저장); Ctrl/⌘+S keeps what is written on this device now (never the browser's own 저장)
+  s.el.addEventListener('keydown', (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.isComposing) return;
+    if (e.key === 'Enter') { e.preventDefault(); if (!$('f-save').disabled) $('f-save').click(); }
+    else if (e.key.toLowerCase() === 's') { e.preventDefault(); if (keep()) toast('이 기기에 임시저장했어요'); }
+  });
+  // as one writes: "## " (or "# ") at a line's head makes it a subheading, "> " a quote; "---" and Enter a divider
+  const plainLine = (n) => { while (n && n.parentNode !== ed) n = n.parentNode; return n && n.nodeType === 1 && n.tagName === 'DIV' && !n.dataset.k ? n : null; };
+  ed.addEventListener('input', (e) => {
+    if (e.inputType !== 'insertText' || !/^[ \u00a0]$/.test(e.data || '') || e.isComposing) return;
+    const sl = getSelection(); if (!sl.rangeCount || !sl.isCollapsed) return;
+    const ln = plainLine(sl.anchorNode); if (!ln) return;
+    const r = document.createRange(); r.setStart(ln, 0); r.setEnd(sl.anchorNode, sl.anchorOffset);
+    const m = /^(#{1,3}|>)[ \u00a0]$/.exec(r.toString()); if (!m) return;
+    const rest = ln.textContent.slice(m[0].length);
+    ln.replaceChildren(); putInline(ln, rest); ln.dataset.k = m[1] === '>' ? 'q' : 'h';
+    caretIn(ln, false); dirty(); onSel();
+  });
+  ed.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || e.metaKey || e.ctrlKey) return;
+    const sl = getSelection(); if (!sl.rangeCount || !sl.isCollapsed) return;
+    let ln = sl.anchorNode; while (ln && ln.parentNode !== ed) ln = ln.parentNode;   // (a divider also ends a quote)
+    if (!ln || ln.nodeType !== 1 || ln.tagName !== 'DIV' || ln.dataset.k === 'h' || ln.dataset.k === 'hr' || !/^(-{3,}|\*{3,}|—-*|_{3,})$/.test(ln.textContent.trim())) return;
+    e.preventDefault();
+    const d = rule(); ln.replaceWith(d);
+    let nx = d.nextSibling; if (!nx || kind(nx)) { nx = line(''); d.after(nx); }
+    caretIn(nx, false); dirty(); onSel(); inSight();
+  });
+  // (on a phone the screen is the part the keyboard leaves: the bar and the tools stay in sight over it)
+  const vv = window.visualViewport;
+  if (vv && matchMedia('(pointer: coarse)').matches) {
+    const fit = () => { if (!s.el.isConnected) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); return; } s.el.style.height = vv.height + 'px'; s.el.style.top = vv.offsetTop + 'px'; };
+    vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
+  }
   $('f-save').addEventListener('click', async function save() {
     if (saving || done) return;
     if (!settled) {

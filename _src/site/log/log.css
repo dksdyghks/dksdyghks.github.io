@@ -1746,3 +1746,68 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
 .lockup .mast .mo .pal{ top: -.29em; width: .42em; transform: translateX(-46%); stroke-width: 3.4; }
 .lockup .pal .s{ fill: var(--mark-gold); stroke: var(--mark-gold); }
 .lockup .mast .pt{ display: inline-block; width: .08em; height: .08em; margin-left: .03em; border-radius: 50%; background: var(--mark-gold); text-shadow: none; }
+
+/* ── 집필 모드 (12.19, the owner: the writing window felt cramped): the editor takes the whole screen. One thin bar at the
+   top, then a column of the post's own measure (720): the date and the category on one line, the title in the post's serif,
+   the words at the post's size. The tools stay under the bar while a long post scrolls ── */
+.sheet.write{ inset: 0; left: 0; top: 0; bottom: auto; width: 100%; height: 100dvh; max-height: none; border-radius: 0; box-shadow: none; background: var(--bg);
+  translate: 0 14px; opacity: 0; transition: translate .45s var(--spring), opacity .25s; }
+.sheet.write.on{ translate: 0 0; opacity: 1; }
+@media (min-width: 761px){ .sheet.write{ top: 0; border-radius: 0; box-shadow: none; translate: 0 14px; } .sheet.write.on{ translate: 0 0; } }
+.write .wr-top{ flex: none; gap: 10px; min-height: 56px; padding: calc(8px + env(safe-area-inset-top, 0px)) max(14px, calc((100% - 1120px) / 2)) 8px; border-bottom: 1px solid var(--hair); }
+.write .wr-top h2{ font-size: 14px; font-weight: 600; letter-spacing: -.01em; color: var(--ink-2); white-space: nowrap; }
+.write .wr-top .sp{ flex: 1; }
+.write .wr-top #f-status, .write .wr-top .err{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.write .wr-top #f-status{ color: var(--ink-3); }
+.write .wr-top:has(#f-err:not(:empty)) #f-status{ display: none; }
+.write .wr-top :is(.wr-x, .switch, #f-save){ flex-shrink: 0; }
+.write .wr-top .switch{ gap: 8px; font-size: 14px; font-weight: 600; }
+.write .wr-top .switch input{ width: 38px; height: 22px; }
+.write .wr-top .switch input::after{ width: 16px; height: 16px; }
+.write .wr-top .switch input:checked::after{ translate: 16px 0; }
+.write .sh-body{ --wp: max(22px, calc((100% - 720px) / 2)); flex: 1; padding: 30px var(--wp) 34vh; }
+.write .fbar{ top: -30px; margin: 4px calc(-1 * var(--wp)) 6px; padding: 8px var(--wp) 10px; }
+.write .tools{ margin: -4px calc(-1 * var(--wp)) 0; padding: 2px var(--wp); }
+.write .wr-meta{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 22px; }
+.write .wm-date .in{ width: auto; height: 34px; padding: 0 10px; border: 1px solid var(--hair); border-radius: 10px; background: transparent; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.write .wm-cats{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.write .wm-chip{ height: 32px; padding: 0 13px; border: 1px solid var(--hair); border-radius: 999px; background: transparent; font: 500 13.5px/1 var(--font); color: var(--ink-2); cursor: pointer; transition: background-color .15s, color .15s, border-color .15s; }
+@media (hover: hover){ .write .wm-chip:hover{ border-color: var(--ink-3); color: var(--ink); } }
+.write .wm-chip[aria-pressed="true"]{ border-color: var(--ink); background: var(--ink); color: #fff; }
+.write .wm-chip:focus-visible{ outline: 2px solid var(--accent); outline-offset: 2px; }
+.write .wm-cat{ width: 7.5em; height: 32px; padding: 0 12px; border: 1px dashed var(--hair); border-radius: 999px; background: transparent; font-size: 13.5px; }
+.write .wm-date .in:focus, .write .wm-cat:focus{ border-style: solid; }
+.write .wr-title{ display: block; width: 100%; margin: 0 0 6px; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: transparent; box-shadow: none;
+  font: 600 clamp(28px, 3.3vw, 40px)/1.42 var(--serif); letter-spacing: -.04em; color: var(--print-ink, var(--ink)); word-break: keep-all; overflow-wrap: anywhere; }
+.write .wr-title::placeholder{ color: var(--ink-3); opacity: .55; }
+.write .field:has(> .ed){ margin: 0; }
+.write .in.ed, .write .in.ed:focus{ min-height: 46vh; padding: 4px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 18px; line-height: 1.8; }
+.write .in.ed.drop{ outline: 2px dashed var(--accent); outline-offset: 6px; }
+.write .ed > div[data-k="h"]{ margin: 1.1em 0 .3em; font: 700 1.2em/1.45 var(--serif); letter-spacing: -.02em; }
+.write .ed > div[data-k="q"]{ color: #35495A; }
+.write .ed-fig:not([data-s]){ width: 100%; margin-left: 0; margin-right: 0; }
+@media (max-width: 560px){
+  .write .wr-top{ gap: 8px; min-height: 52px; }
+  .write .wr-top h2{ display: none; }
+  .write .sh-body{ padding-top: 22px; }
+  .write .fbar{ top: -22px; }
+  .write .in.ed, .write .in.ed:focus{ font-size: 17px; }
+  .write .wm-cat{ width: 6.5em; }
+}
+/* (the tools on the paper of the page, a veil of it under them as the words pass; on a phone still two rows, every tool in
+   sight, only smaller) */
+.write .fbar, .write .fbar.stuck{ background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+.write .fbar.stuck{ box-shadow: 0 1px 0 var(--hair); }
+@media (min-width: 601px){ .write .tools{ flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .write .tools > *{ flex: none; } }
+@media (max-width: 600px){ .write .tools{ margin: -4px 0 0; padding: 2px 0; gap: 6px; } }
+.write .in.ed:focus, .write .in.ed:focus-visible, .write .wr-title:focus-visible{ outline: none; }
+.write .ed > div[data-k="q"]{ border-left-color: #35495A; }
+@media (max-width: 560px){
+  .write .wr-top .wr-x, .write .wr-top #f-save{ height: 38px; min-height: 38px; padding: 0 14px; font-size: 14.5px; }
+  .write .wr-top .switch{ font-size: 13.5px; gap: 6px; }
+  .write .wr-top #f-status, .write .wr-top .err{ font-size: 12px; letter-spacing: -.02em; }
+  .write .wr-meta{ flex-wrap: nowrap; gap: 8px; margin: 0 calc(-1 * var(--wp)) 18px; padding: 2px var(--wp); overflow-x: auto; scrollbar-width: none; }
+  .write .wr-meta::-webkit-scrollbar{ display: none; }
+  .write .wr-meta > *, .write .wm-cats{ flex: none; flex-wrap: nowrap; }
+  .write .tools .btn{ height: 38px; min-height: 38px; padding: 0 13px; font-size: 13.5px; }
+}
