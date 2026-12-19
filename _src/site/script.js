@@ -71,6 +71,9 @@
     var at = anchorOf(from), act = document.activeElement, kb = act && from.contains(act) && act.classList.contains('lang-btn');
     var blk = from.querySelectorAll(BLOCKS)[at.i], card = blk && blk.closest ? blk.closest('.card') : null, top0 = window.pageYOffset < 8;
     var tid = blk && /^(en-)?paper-/.test(blk.id) ? twinId(blk.id, lang) : card && card.getAttribute('data-id') ? twinId(card.getAttribute('data-id'), lang) : '';
+    // (12.19, the owner: the switch flashed) the other language comes in as it already stands, not as on a first visit:
+    // no fades for that frame, its opening motions finished at once, the sheets above the fold already laid
+    root.classList.add('sw');
     setLang(lang, true, !top0 && tid && document.getElementById(tid) ? tid : '');
     var v = view(), blocks = v.querySelectorAll(BLOCKS), twin = blocks[at.i] || blocks[blocks.length - 1];
     layout(true);
@@ -79,9 +82,22 @@
     else if (twin) window.scrollTo(0, twin.getBoundingClientRect().top + window.pageYOffset - at.top);
     root.style.scrollBehavior = prev;
     resync();
+    all('.card', v).forEach(function (c) { if (c.getBoundingClientRect().top < window.innerHeight) c.classList.add('in'); });
+    if (v.getAnimations) v.getAnimations({ subtree: true }).forEach(function (a) {
+      try { if (a.timeline === document.timeline && isFinite(a.effect.getComputedTiming().endTime)) a.finish(); } catch (e) { /* ignore */ }
+    });
+    raf(function () { raf(function () { root.classList.remove('sw'); }); });
     if (kb) { var lb = v.querySelector('.lang-btn'); if (lb) { try { lb.focus({ preventScroll: true }); } catch (e) { lb.focus(); } } }
   }
   all('.lang-btn').forEach(function (b) { b.addEventListener('click', function () { switchTo(b.getAttribute('data-lang')); }); });
+  // (12.19) the other language's type is fetched once the page is quiet, so a switch never redraws its words in a late face
+  function warm() {
+    if (!document.fonts || !document.fonts.forEach) return;
+    try { if (navigator.connection && navigator.connection.saveData) return; } catch (e) { /* ignore */ }
+    document.fonts.forEach(function (f) { if (f.status === 'unloaded') f.load().catch(function () { /* ignore */ }); });
+  }
+  function later() { if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 3000 }); else setTimeout(warm, 1200); }
+  if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
   (function () {
     var want = initialLang();
     if (views[want].hidden) setLang(want, false);

@@ -1396,3 +1396,6 @@ button { font: inherit; color: inherit; }
 @media screen and (max-width: 560px) { .alt-name { top: 20px; } }
 /* (12.19, the owner) a paper's journal in the words' own ink, the rest of its line (grade, volume, pages, part) quiet */
 @media screen { .by .jr, [lang] .by .jr { color: var(--ink); } }
+
+/* (12.19) the language switch: the other view comes in settled, with nothing fading for that frame */
+.sw *, .sw *::before, .sw *::after { transition: none !important; }
