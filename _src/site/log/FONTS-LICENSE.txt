@@ -1,0 +1,9 @@
+The three log-*.woff2 files beside this note are cut-down copies (only the letters the Log's name and mark use) of:
+
+log-mark.*.woff2  (family "Yohan Serif Mark"): a cut of Source Serif 4 (weight 500, optical size 30; the letters 0128.)
+log-word.*.woff2  (family "Yohan Serif Display"): a cut of Source Serif 4 (weight 400, optical size 60; the letters LOG)
+  © 2014 - 2021 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name ‘Source’.
+log-name.*.woff2  (family "Noto Serif KR"): a cut of Noto Serif KR SemiBold (the letters 안요환의)
+  (c) 2017-2024 Adobe (http://www.adobe.com/).
+
+Each is a Modified Version under the SIL Open Font License 1.1; the full licence is at /fonts/home/LICENSE.txt.

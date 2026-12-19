@@ -13,6 +13,9 @@ serif-en-*.woff2  (family "Yohan Serif EN"): a cut of Source Serif 4
 serif-disp.*.woff2  (family "Yohan Serif Display"): a cut of Source Serif 4 (optical size 60)
   © 2014 - 2021 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name ‘Source’.
 
+serif-mark.*.woff2  (family "Yohan Serif Mark"): a cut of Source Serif 4 (weight 500, optical size 30; the letters 0128.)
+  © 2014 - 2021 Adobe Systems Incorporated (http://www.adobe.com/), with Reserved Font Name ‘Source’.
+
 text-ko.*.woff2  (family "Yohan Text KO"): a cut of Pretendard Variable
   Copyright © 2023 Kil Hyung-jin
 

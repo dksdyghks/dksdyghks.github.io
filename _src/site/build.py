@@ -458,7 +458,6 @@ CLIP = """<svg aria-hidden="true" class="brass" viewBox="0 0 36 84" fill="none">
     </svg>"""
 
 # (12.18, the owner) on a Korean phone the Log is reached from the hero, at the right end of the name's English line
-ALT_LOG = ('<a class="alt-log" href="/log/" aria-label="안요환의 로그">안요환의 Log<span class="log-pt" aria-hidden="true"></span></a>')
 # (12.19 night, the owner: "something other than the arrow beside LOG") a gold point after the word, the point of the 0128. mark
 GLYPH_EXT = ('<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4" fill="none" stroke="currentColor"'
              ' stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>')
@@ -491,7 +490,7 @@ def profile(lang, sid):
     return f"""<header class="hero" id="{sid('top')}">
 <div class="hero-in">
   <div class="h-l">
-    {f'<p class="alt">{ALT_LOG}</p>' if lang == 'ko' else '<p class="alt"><span class="alt-name" lang="ko">안요환</span></p>'}
+    <p class="alt"><span class="alt-name" lang="ko"{' aria-hidden="true"' if lang == 'ko' else ''}>안요환</span></p>
     <h1 class="name">{heading}</h1>
   </div>
   <div class="h-r"><div class="stage">
@@ -643,7 +642,8 @@ def view(lang):
     # the menu: a pill that floats over the page. 로그 (0128.kr/log/): a page of its own, last in both menus
     # (12.18, the owner) and on a phone, at the top of the Korean page, a 로그 button beside English (the menu is hidden there)
     # (12.19 night, the owner: "the top menu needs no LOG") as in English: the Log is reached from the cover and the foot
-    LOG_TAB = ''
+    # (12.19, the owner) back in the Korean menu as "안요환의 LOG"; under the photo, the name alone on both pages
+    LOG_TAB = '<a class="nav-ext" href="/log/">안요환의 <span lang="en">LOG</span></a>' if ko else ''
     w(f'<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#{sid("top")}" aria-label="0128">0128<i>.</i></a>'
       f'<nav class="links" aria-label="{L["contents"]}"><span class="ind" aria-hidden="true"></span>' +
       ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + f'</nav><div class="nav-r">{switch}</div></div></header>')

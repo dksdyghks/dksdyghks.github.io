@@ -1255,3 +1255,27 @@ button { font: inherit; color: inherit; }
   .courses .c-lg { display: inline-flex !important; gap: 2pt; margin: 0 !important; }
   .courses .c-kr, .courses .c-en { display: inline-block !important; padding: .5pt 2pt 0 !important; border: .4pt solid #A8A196 !important; border-radius: 2pt !important; background: none !important; font: 500 5.5pt/1.2 var(--fd) !important; letter-spacing: .06em !important; color: #57524A !important; text-decoration: none; }
 }
+
+/* (12.19, the owner: logo direction 1) "0128." in the menu set in the site's serif, the same face as the name and the
+   foot's mark; its point in the one gold every "0128." on the site wears (the Log's too) */
+@media screen {
+  .wm { font: 500 25px/1 "Yohan Serif Mark", var(--disp); letter-spacing: -.025em; }
+  .wm i, .stk .nav:not(.sm) .wm i { color: var(--gold); margin-left: .02em; }
+  /* the Korean menu's way to the Log: "안요환의 LOG", the Hangul as the other links, the Latin in the menu's capitals */
+  [lang=ko] .links a.nav-ext { font-size: inherit; letter-spacing: 0; text-transform: none; }
+  .links a.nav-ext > span[lang=en] { margin-left: .08em; font-size: .92em; letter-spacing: .1em; }
+}
+@media print { [lang=ko] .alt { display: none !important; } }
+
+/* (12.19, the owner: "한글 PC 강의과목명 개선") a wide card, Korean: the post over its tally in the label's column, a
+   hairline, then the five courses in three even columns read across (01 02 03 / 04 05), so the card is filled, not
+   left half empty */
+@media screen and (min-width: 1200px) {
+  .view[lang=ko] .courses { --lab: 8.5rem; align-items: start; }
+  .view[lang=ko] .courses .c-label.c-one > .c-tally { display: block; margin-top: 3px; font-size: 13px; }
+}
+@media screen {
+  @container crs (min-width: 500px) {
+    .view[lang=ko] .courses .course-list { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(3, minmax(max-content, 1fr)); grid-auto-columns: auto; column-gap: 32px; row-gap: 8px; }
+  }
+}

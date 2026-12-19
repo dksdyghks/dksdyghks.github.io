@@ -1700,3 +1700,49 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
 .lockup .mast .mo .pal{ left: 50%; top: -.36em; width: .5em; transform: translateX(-46%); }
 /* (no descender under LOG, as there was under the g: the rule comes a little closer) */
 .lockup .mast, .wrap .mast{ padding-bottom: .22em; }
+
+/* ---------- (12.19, the owner: logo direction 1; "the Log's menu as the homepage's, one look"; "the 0128. point in one
+   colour") the bar is the homepage's pill: the same height, width, glass and shadow, "0128." in the same serif with the
+   same gold point; the title "LOG" in the serif of "Yohan Ahn", the name small before it, the cat's scarf and a point
+   after it in that gold. The faces are cut to these letters (notices: FONTS-LICENSE.txt) ---------- */
+@font-face{ font-family: "Yohan Serif Mark"; font-style: normal; font-weight: 500; font-display: block; src: url(log-mark.dae0f53b.woff2) format("woff2"); }
+@font-face{ font-family: "Yohan Serif Display"; font-style: normal; font-weight: 400; font-display: block; src: url(log-word.4c2a5838.woff2) format("woff2"); }
+@font-face{ font-family: "Log Name"; font-style: normal; font-weight: 600; font-display: block; src: url(log-name.24c238b9.woff2) format("woff2"); }
+:root{ --mark-gold: #B8955A; --hpad: clamp(16px, 3.4vw, 52px); --hbar: min(1432px, calc(100vw - 2 * var(--hpad))); }
+
+.top, .top.post, .top.moved{ padding: calc(12px + env(safe-area-inset-top, 0px)) 0 0; }
+.top-in{ width: var(--hbar); max-width: none; height: 56px; padding: 0 8px 0 22px; }
+.find{ width: var(--hbar); max-width: none; margin: 0 auto; padding: 0 12px 10px 16px; }
+.progress i{ background: var(--mark-gold); }
+.top::before{ top: calc(12px + env(safe-area-inset-top, 0px)); left: 50%; right: auto; width: var(--hbar); max-width: none; margin: 0; transform: translateX(-50%);
+  border-radius: 28px; background: rgba(255, 255, 255, .66); -webkit-backdrop-filter: blur(28px) saturate(1.5) brightness(1.06); backdrop-filter: blur(28px) saturate(1.5) brightness(1.06);
+  box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .1), inset 0 1px 0 rgba(255, 255, 255, .9); }
+.top:not(.moved):not(.post)::before{ box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .1), inset 0 1px 0 rgba(255, 255, 255, .9); }
+.top::after{ content: ""; position: absolute; z-index: -2; top: calc(22px + env(safe-area-inset-top, 0px)); bottom: -6px; left: 50%; width: calc(var(--hbar) - 28px); transform: translateX(-50%);
+  border-radius: 28px; background: rgba(19, 18, 16, .2); filter: blur(14px); pointer-events: none; }
+.progress{ left: calc(50% - var(--hbar) / 2 + 26px); right: calc(50% - var(--hbar) / 2 + 26px); }
+
+/* "0128." then 안요환, as a link of the homepage's menu */
+.top:not(.post) .back{ gap: 0; padding: 0 8px 0 0; }
+.top:not(.post) .back::before{ content: "0128"; order: 0; font: 500 25px/1 "Yohan Serif Mark", var(--disp); letter-spacing: -.025em; color: var(--ink); }
+.top:not(.post) .back::after{ content: "."; order: 1; width: auto; height: auto; margin: 0 0 0 .02em; border-radius: 0; background: none;
+  font: 500 25px/1 "Yohan Serif Mark", var(--disp); color: var(--mark-gold); }
+.top:not(.post) .back span{ order: 2; margin-left: 18px; font: 500 14px/1 var(--font); letter-spacing: -.005em; color: #57524A; }
+@media (hover: hover) { .top:not(.post) .back:hover span{ color: var(--ink); } }
+/* the round keys in the bar wear the homepage's hairline ring */
+.top .ibtn{ box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .22); }
+.top .ibtn[aria-expanded="true"]{ background: rgba(255, 255, 255, .7); }
+@media (hover: hover) { .top .ibtn:hover{ background: var(--ink); color: #fff; } }
+@media (max-width: 560px) { .top-in{ padding: 0 8px 0 18px; } }
+
+/* the foot's mark: the same serif and gold */
+.foot-home{ font: 500 21px/1 "Yohan Serif Mark", var(--disp); letter-spacing: -.025em; }
+.foot-home i{ color: var(--mark-gold); margin-left: .02em; }
+
+/* the title: LOG in the light display serif, 안요환의 small and firm before it, a gold point after it */
+.lockup .mast, .wrap .mast{ font: 400 var(--lg)/.8 "Yohan Serif Display", var(--disp); letter-spacing: -.045em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, .8), 0 14px 28px rgba(29, 27, 24, .1); }
+.lockup .mast .mk{ font: 600 .19em/1 "Log Name", "Noto Serif KR", var(--disp); letter-spacing: .04em; color: #3A3630; margin-right: .3em; vertical-align: .12em; text-shadow: none; }
+.lockup .mast .mo .pal{ top: -.29em; width: .42em; transform: translateX(-46%); stroke-width: 3.4; }
+.lockup .pal .s{ fill: var(--mark-gold); stroke: var(--mark-gold); }
+.lockup .mast .pt{ display: inline-block; width: .08em; height: .08em; margin-left: .03em; border-radius: 50%; background: var(--mark-gold); text-shadow: none; }

@@ -13,7 +13,8 @@ test('the Log\'s cats are one drawing, and the homepage draws none', () => {
   const cat = /const CAT = \(cls\) => `([^`]+)`;/.exec(js);
   assert.ok(cat, 'the Log draws its cat in log.js CAT');
   const drawing = paths(cat[1]);
-  assert.equal(drawing.size, 10);
+  // (12.19, the owner) the body one closed shape: its two halves met with a sliver between them, which read as a mark
+  assert.equal(drawing.size, 9);
   // the cats at the Log's foot (the one always there and the one that comes for an unread note)
   const html = read('./site/log/index.html');
   const foot = /<footer[\s\S]*?<\/footer>/.exec(html)[0];

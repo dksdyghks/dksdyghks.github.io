@@ -190,6 +190,8 @@ def build(body_html, site=None):
         'serif-en-400': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'Regular', {'wght': 400, 'opsz': 16}),
         'serif-en-600': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-en'], 'Yohan Serif EN', 'SemiBold', {'wght': 600, 'opsz': 20}),
         'serif-disp': lambda: _cut(_fetch('ss4-latin.woff2'), sets['serif-disp'], 'Yohan Serif Display', 'Regular', {'wght': 400, 'opsz': 60}),
+        # the mark in the menu, "0128.": the same serif at a size between the two, a touch firmer (12.19, logo direction 1)
+        'serif-mark': lambda: _cut(_fetch('ss4-latin.woff2'), '0128.', 'Yohan Serif Mark', 'Medium', {'wght': 500, 'opsz': 30}),
         'text-ko': lambda: _cut(_fetch('PretendardVariable.woff2'), sets['text-ko'], 'Yohan Text KO', 'Variable'),
     }
     key = hashlib.sha256((Path(__file__).read_text() + json.dumps(sets, ensure_ascii=False)).encode()).hexdigest()[:16]
@@ -215,10 +217,12 @@ def build(body_html, site=None):
         face('Yohan Serif EN', 'serif-en-400', 400, 'swap'),
         face('Yohan Serif EN', 'serif-en-600', 600, 'swap'),
         face('Yohan Serif Display', 'serif-disp', 400, 'swap'),
+        face('Yohan Serif Mark', 'serif-mark', 500, 'block'),
         face('Yohan Text KO', 'text-ko', '45 920', 'swap')[:-1] + f';unicode-range:{HANGUL_RANGE}}}',
     ]) + '\n'
     # the display face sets the name, the first thing painted: it is fetched with the page
-    preload = f'<link rel="preload" href="{u("display")}" as="font" type="font/woff2" crossorigin>\n'
+    preload = (f'<link rel="preload" href="{u("display")}" as="font" type="font/woff2" crossorigin>\n'
+               f'<link rel="preload" href="{u("serif-mark")}" as="font" type="font/woff2" crossorigin>\n')
     return css, preload, files
 
 
@@ -232,6 +236,7 @@ def _license(files):
         ('serif-ko-*.woff2  (family "Noto Serif KR")', 'a cut of Noto Serif KR', rec((SRC / 'NotoSerifKR-400.ttf').read_bytes())),
         ('serif-en-*.woff2  (family "Yohan Serif EN")', 'a cut of Source Serif 4', rec(_fetch('ss4-latin.woff2'))),
         ('serif-disp.*.woff2  (family "Yohan Serif Display")', 'a cut of Source Serif 4 (optical size 60)', rec(_fetch('ss4-latin.woff2'))),
+        ('serif-mark.*.woff2  (family "Yohan Serif Mark")', 'a cut of Source Serif 4 (weight 500, optical size 30; the letters 0128.)', rec(_fetch('ss4-latin.woff2'))),
         ('text-ko.*.woff2  (family "Yohan Text KO")', 'a cut of Pretendard Variable', rec(_fetch('PretendardVariable.woff2'))),
     ]
     head = ('The files in this folder are cut-down copies (only the letters the page uses) of the fonts below.\n'

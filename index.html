@@ -37,6 +37,7 @@
 <meta name="twitter:image" content="https://0128.kr/img/share-card-en.jpg?v=92d2b201" data-other-lang="https://0128.kr/img/share-card-ko.jpg?v=086c87dc">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Person", "name": "안요환", "alternateName": "Yohan Ahn", "url": "https://0128.kr/", "email": "mailto:yhahn0128@sogang.ac.kr", "image": "https://0128.kr/img/portrait-suit-640.0547be79.jpg", "alumniOf": [{"@type": "CollegeOrUniversity", "name": "Sogang University"}, {"@type": "CollegeOrUniversity", "name": "The University of Queensland"}, {"@type": "CollegeOrUniversity", "name": "Yonsei University"}], "knowsAbout": ["공법학", "입법정책", "Legislative Policy", "Public Law"]}</script>
 <link rel="preload" href="/fonts/home/display.3e5d3ab9.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/home/serif-mark.dae0f53b.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
 <style>
 /* faces served from this site (SIL OFL 1.1; notices in /fonts/home/LICENSE.txt) */
@@ -46,6 +47,7 @@
 @font-face{font-family:"Yohan Serif EN";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/home/serif-en-400.124f260e.woff2) format("woff2")}
 @font-face{font-family:"Yohan Serif EN";font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/home/serif-en-600.6d48d822.woff2) format("woff2")}
 @font-face{font-family:"Yohan Serif Display";font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/home/serif-disp.4bc516e5.woff2) format("woff2")}
+@font-face{font-family:"Yohan Serif Mark";font-style:normal;font-weight:500;font-display:block;src:url(/fonts/home/serif-mark.dae0f53b.woff2) format("woff2")}
 @font-face{font-family:"Yohan Text KO";font-style:normal;font-weight:45 920;font-display:swap;src:url(/fonts/home/text-ko.a9e3ad59.woff2) format("woff2");unicode-range:U+1100-11FF,U+2015,U+3000-303F,U+3130-318F,U+AC00-D7A3}
 :root {
 color-scheme: light dark;
@@ -1003,17 +1005,33 @@ margin: 0 0 3pt !important; font: 400 10pt "Noto Serif KR", serif; letter-spacin
 .courses .c-lg { display: inline-flex !important; gap: 2pt; margin: 0 !important; }
 .courses .c-kr, .courses .c-en { display: inline-block !important; padding: .5pt 2pt 0 !important; border: .4pt solid #A8A196 !important; border-radius: 2pt !important; background: none !important; font: 500 5.5pt/1.2 var(--fd) !important; letter-spacing: .06em !important; color: #57524A !important; text-decoration: none; }
 }
+@media screen {
+.wm { font: 500 25px/1 "Yohan Serif Mark", var(--disp); letter-spacing: -.025em; }
+.wm i, .stk .nav:not(.sm) .wm i { color: var(--gold); margin-left: .02em; }
+[lang=ko] .links a.nav-ext { font-size: inherit; letter-spacing: 0; text-transform: none; }
+.links a.nav-ext > span[lang=en] { margin-left: .08em; font-size: .92em; letter-spacing: .1em; }
+}
+@media print { [lang=ko] .alt { display: none !important; } }
+@media screen and (min-width: 1200px) {
+.view[lang=ko] .courses { --lab: 8.5rem; align-items: start; }
+.view[lang=ko] .courses .c-label.c-one > .c-tally { display: block; margin-top: 3px; font-size: 13px; }
+}
+@media screen {
+@container crs (min-width: 500px) {
+.view[lang=ko] .courses .course-list { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(3, minmax(max-content, 1fr)); grid-auto-columns: auto; column-gap: 32px; row-gap: 8px; }
+}
+}
 
 </style>
 </head>
 <body>
 <div class="view" id="view-ko" lang="ko" data-title="0128" hidden>
 <a class="skip" href="#main">본문 바로가기</a>
-<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#top" aria-label="0128">0128<i>.</i></a><nav class="links" aria-label="목차"><span class="ind" aria-hidden="true"></span><a href="#education">학력</a><a href="#affiliation">경력</a><a href="#papers">연구논문</a><a href="#projects">연구과제</a><a href="#talks">발표·토론</a><a href="#awards">수상</a></nav><div class="nav-r"><button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="View this page in English"><svg class="globe" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg><span>English</span></button></div></div></header>
+<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#top" aria-label="0128">0128<i>.</i></a><nav class="links" aria-label="목차"><span class="ind" aria-hidden="true"></span><a href="#education">학력</a><a href="#affiliation">경력</a><a href="#papers">연구논문</a><a href="#projects">연구과제</a><a href="#talks">발표·토론</a><a href="#awards">수상</a><a class="nav-ext" href="/log/">안요환의 <span lang="en">LOG</span></a></nav><div class="nav-r"><button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="View this page in English"><svg class="globe" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg><span>English</span></button></div></div></header>
 <header class="hero" id="top">
 <div class="hero-in">
   <div class="h-l">
-    <p class="alt"><a class="alt-log" href="/log/" aria-label="안요환의 로그">안요환의 Log<span class="log-pt" aria-hidden="true"></span></a></p>
+    <p class="alt"><span class="alt-name" lang="ko" aria-hidden="true">안요환</span></p>
     <h1 class="name"><span><b lang="en">Yohan Ahn</b></span><span class="vh">안요환</span></h1>
   </div>
   <div class="h-r"><div class="stage">
