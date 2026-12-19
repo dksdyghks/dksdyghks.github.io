@@ -741,17 +741,18 @@ def view(lang):
             # hears "강의, 조교수" in Korean), then the
             # thing itself, the courses in one run separated by dots, and under them, quietly, how much was taught
             # (12.19 late, the owner: the years are on the timeline beside it; the label is the post alone)
+            # (12.19 night, the owner: "drop Teaching") the post alone; "Teaching" is left for a screen reader
             kind = (f'<span class="vh">{e(L["teaching"])}, </span>조교수' if ko else
-                    f'{e(L["teaching"])} <span class="c-role">(Assistant Professor)</span>')
+                    f'<span class="vh">{e(L["teaching"])}, </span>Assistant Professor')
             # (12.19 night, the owner: the count is worth having after all) how much was taught stands where a thesis has its
             # date: after the post on a phone, under it in the label column on a full screen
             total = sum(c for _, c in TERMS)
             sep = '<span class="tsep" aria-hidden="true">·</span><span class="vh">, </span>'
-            tally = (f'{len(TERMS)}개 학기{sep}총 {total}학점' if ko else f'{len(TERMS)} semesters{sep}{total} credits')
+            tally = (f'{len(TERMS)}학기{sep}총 {total}학점' if ko else f'{len(TERMS)} semesters{sep}{total} credits')
             # (12.19 night, the owner) in Korean the count rides in brackets after the post, on one line: 조교수(8개 학기 · 총 69학점)
-            label = (f'<span class="edu-label c-label c-one"><span class="c-kind">{kind}</span><span class="c-tally">({tally})</span></span>' if ko else
-                     f'<span class="edu-label c-label"><span class="c-kind">{kind}</span><span class="dot" aria-hidden="true">·</span> '
-                     f'<span class="nw">{tally}</span></span>')
+            # (and in English the same: Assistant Professor (8 semesters · 69 credits), one line where it fits, else broken
+            # before the bracket)
+            label = f'<span class="edu-label c-label c-one"><span class="c-kind">{kind}</span>{"" if ko else " "}<span class="c-tally">({tally})</span></span>'
             courses = (f'<div class="courses">{label}<div class="c-body"><ul class="course-list">{pills}</ul></div></div>')
         until = ym(*end) if end else ('현재' if ko else 'Present')
         # (where one post began, at the right end of the rule above the row after it; the current post's end has no mark.

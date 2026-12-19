@@ -1115,3 +1115,17 @@ button { font: inherit; color: inherit; }
 }
 /* (12.19 night, the owner) Korean: 조교수(8개 학기 · 총 69학점), one line at every width, the brackets in the quiet colour */
 @media screen { .c-label.c-one { white-space: nowrap; } .c-label .c-tally { color: var(--mute); font-weight: 500; } }
+/* (12.19 night) the post and its count: each piece kept whole, a line may break only between them (before the bracket);
+   in English the label a hair tighter on a phone so it stays one line from 384px */
+@media screen {
+  .c-label.c-one { white-space: normal; }
+  .c-label.c-one > .c-kind, .c-label.c-one > .c-tally { white-space: nowrap; }
+}
+/* (12.19 night, the owner: "the courses look flat, a box perhaps") the teaching sits on one card, of the same white,
+   lifted paper as the logo tiles: the post and its tally, then the courses, numbered. The card keeps the right margin
+   the theses keep, so it never reaches the dates' column */
+@media screen {
+  .view .courses { padding: 18px 22px 17px; border-radius: 16px; background: linear-gradient(180deg, #FFFFFF, #FAF8F3);
+    box-shadow: inset 0 1px 0 #fff, 0 0 0 1px rgba(29, 27, 24, .07), 0 10px 28px -18px rgba(29, 27, 24, .35), 0 2px 6px -4px rgba(29, 27, 24, .12); }
+  @media (max-width: 560px) { .view .courses { padding: 14px 16px 13px; } }
+}
