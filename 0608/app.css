@@ -1012,7 +1012,6 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 /* ---------- keep on this device ---------- */
 .keep { margin: 10px 0 8px; }
 .keep-h { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
-.keep-h small { font-weight: 400; color: var(--muted); margin-left: 6px; }
 .keep .opt { margin: 6px 0; }
 .keep-n { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
 
@@ -1947,10 +1946,7 @@ a[data-byl] { color: var(--accent); font-weight: 600; text-decoration: underline
 :root:not(.boot-first) .gate.boot:has(.gate-retry)::after { content: ""; position: fixed; inset: 0; z-index: 4; background: #05091240; }
 
 /* ---------- B9 · 다듬기 ---------- */
-.wr-head { margin: 2px 2px 14px; }
 .wr-title { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.3; color: var(--ink); }
-.wr-sub { margin: 4px 0 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
-.wr-head .wr-title + .wr-sub { margin-top: 4px; }
 /* the note on where the text goes: one quiet line, opened on a tap */
 details.wr-privacy { margin: 9px 4px 14px; font-size: 12.5px; line-height: 1.55; color: var(--faint); }
 details.wr-privacy > summary { display: flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; list-style: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2156,8 +2152,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .law-find button.lf-ico { flex: none; align-items: center; justify-content: center; background: var(--navy); color: #fff; height: 40px; min-width: 58px; font-size: 14px; font-weight: 650; }
 .src-guide { padding: 19px 20px; border: 1px solid var(--rule); margin: 12px 0 22px; }
 .src-guide strong { font-size: 17px; letter-spacing: -.03em; }
-.src-guide p { color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; margin: 5px 0 12px; }
-.src-guide > div { display: flex; flex-wrap: wrap; gap: 7px; }
+.src-guide > div { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
 .src-guide button { color: var(--accent); font-weight: 600; font-size: 13.5px; background: var(--chip); border-radius: 9px; min-height: 39px; padding: 7px 12px; }
 .src-guide button:is(:hover,:focus-visible) { box-shadow: inset 0 0 0 1px var(--accent); }
 .pp-res .pp-klist { box-shadow: none; border: 1px solid var(--rule); }

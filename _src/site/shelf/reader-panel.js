@@ -210,17 +210,17 @@ export class ReaderPanel {
       }
     } else if (t === 'view') {
       // 보기: how the pages are shown, kept on this device (여백 맞춤 is in the page sheet too)
-      const opt = (k, on, name, note, dis) => `<label class="opt vopt"><input type="checkbox" data-view="${k}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}><span><b>${name}</b><small>${note}</small></span></label>`;
+      const opt = (k, on, name, note, dis) => `<label class="opt vopt"><input type="checkbox" data-view="${k}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}><span><b>${name}</b>${note ? `<small>${note}</small>` : ''}</span></label>`;
       box.innerHTML = `<div class="vset" role="group" aria-label="보기">
-        ${opt('fit', this.fitOn(), '여백 맞춤', this.fitText && !this.col ? '이 문서는 본문 폭을 찾지 못해 쪽 전체로 봅니다' : '위아래·양옆 여백을 잘라 본문을 크게')}
-        ${opt('paper', this.paper, '종이색', '흰 바탕 대신 눈부심이 덜한 미색 종이로')}
-        ${opt('contrast', this.contrast, '대비', '흐린 회색 글자와 가는 획을 더 진하게')}
+        ${opt('fit', this.fitOn(), '여백 맞춤', this.fitText && !this.col ? '이 문서는 본문 폭을 찾지 못해 쪽 전체로 봅니다' : '')}
+        ${opt('paper', this.paper, '종이색', '')}
+        ${opt('contrast', this.contrast, '대비', '')}
       </div>`;
     } else {
       const ms = this.listMarks().sort(readOrder);
       this.$('.rd-panel .seg [data-tab="marks"]').textContent = ms.length ? `표시 ${ms.length}` : '표시';
       box.innerHTML = ms.length ? '<ul class="mlist">' + ms.map((m) => `<li><button data-mark="${m.id}"><i class="${m.kind === 'ul' ? 'uw' : 'sw'}" style="--c:${m.color}"></i><span>${esc(m.text)}</span><em>${this.pageName(m.p)}</em></button></li>`).join('') + '</ul>'
-        : `<p class="empty">아직 표시가 없습니다.<br>형광펜이나 밑줄을 켜고 글자 위를 드래그하세요.${this.marks().length ? '<br><small>주황 형광펜(가볍게)은 표시로 세지 않습니다.</small>' : ''}</p>`;
+        : `<p class="empty">아직 표시가 없습니다.${this.marks().length ? '<br><small>주황 형광펜(가볍게)은 표시로 세지 않습니다.</small>' : ''}</p>`;
       if (ms.length) box.insertAdjacentHTML('beforeend', '<div class="mfoot"><button type="button" class="btn ghost" data-copyall>모두 복사</button><span class="sp"></span><button type="button" class="btn ghost danger" data-clear>표시 모두 지우기</button></div>');
     }
   }
@@ -304,7 +304,7 @@ export class ReaderPanel {
         ${m.topics?.length ? '<div class="rm-tags">'+m.topics.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>' : ''}
         ${m.quote ? `<blockquote class="rm-quote">${esc(m.quote)}</blockquote>` : ''}
         <div class="rm-actions"><button data-memo="edit">수정</button><button data-memo="copy">복사</button><button data-memo="delete">삭제</button></div></article>`).join('')}</div>
-        <div class="rm-foot"><button class="btn ghost" data-memo="copyall">모두 복사</button><button class="btn ghost" data-memo="export">텍스트 저장</button></div>` : '<p class="empty">문장을 선택해 메모를 남기거나 현재 위치에 메모를 추가하세요.</p>'}`;
+        <div class="rm-foot"><button class="btn ghost" data-memo="copyall">모두 복사</button><button class="btn ghost" data-memo="export">텍스트 저장</button></div>` : '<p class="empty">아직 메모가 없습니다.</p>'}`;
   }
   async memoPanelClick(b) {
     const op = b.dataset.memo;
@@ -341,7 +341,7 @@ export class ReaderPanel {
       ${anchor.quote ? `<div class="rm-excerpt"><span>선택한 원문</span><blockquote>${esc(anchor.quote)}</blockquote></div>` : ''}
       <label>연구 주제 (쉼표로 구분, 최대 5개)<input name="topics" maxlength="410" placeholder="예: 영장주의, 선거관리" autocomplete="off"></label>
       <label>내 메모<textarea name="body" rows="6" maxlength="4000" placeholder="논점, 반론, 확인할 근거…" required></textarea></label>
-      <p class="rm-local"><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span> · 책장의 메모 메뉴에서 백업할 수 있습니다.</p>
+      <p class="rm-local"><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span></p>
       <p class="rm-error" role="alert" hidden></p><div class="rm-dfoot"><button type="button" class="btn ghost" data-cancel>취소</button><button class="btn primary" type="submit">저장</button></div></form>`;
     this.root.appendChild(d);
     const form=d.querySelector('form'), body=form.elements.body, topics=form.elements.topics, error=d.querySelector('.rm-error'), save=form.querySelector('[type="submit"]');

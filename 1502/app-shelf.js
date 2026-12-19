@@ -162,7 +162,7 @@ function renderTools() {
   }
   if (S.view.kind === 'trash' && !S.q) {
     const any = S.index.files.some((f) => f.trashed) || S.index.folders.some((f) => f.trashed);
-    paint(t, `<span class="hint">휴지통의 파일은 7일 동안 보관된 뒤 자동으로 지워집니다</span>${any ? '<button class="btn danger" data-t="empty">휴지통 비우기</button>' : ''}`);
+    paint(t, `<span class="hint">7일 뒤 자동 삭제</span>${any ? '<button class="btn danger" data-t="empty">휴지통 비우기</button>' : ''}`);
     return;
   }
   if (lawView() || S.view.kind === 'memos') { paint(t, ''); return; }
@@ -290,7 +290,7 @@ function renderFolder(c, folder) {
     const binned = !folder && (S.index.files.some((f) => f.trashed) || S.index.folders.some((f) => f.trashed));   // (all of it put in the trash: said where it is)
     // (a shelf the server has not told of — no answer on a new device — is not called empty)
     const unknown = !folder && S.indexSrc !== 'server' && S.indexSrc !== 'store';
-    const html = `<div class="empty-big">${I.pdf}<p>${folder ? '이 폴더는 비어 있습니다' : binned ? '책장이 비어 있습니다' : unknown ? '책장을 아직 불러오지 못했습니다' : '아직 올린 PDF가 없습니다'}</p>${unknown ? `<p class="sub">${navigator.onLine ? '책장 서버에 닿으면 바로 보여 드립니다.' : '인터넷에 연결되면 바로 보여 드립니다.'}</p>` : `${binned ? '<p class="sub">버린 파일은 <button class="link" data-go-trash>휴지통</button>에서 7일 동안 되살릴 수 있습니다.</p>' : ''}<p class="sub">PDF를 여기로 끌어다 놓거나 <button class="link" data-t="upload">올리기</button>를 누르세요.</p>`}</div>`;
+    const html = `<div class="empty-big">${I.pdf}<p>${folder ? '이 폴더는 비어 있습니다' : binned ? '책장이 비어 있습니다' : unknown ? '책장을 아직 불러오지 못했습니다' : '아직 올린 PDF가 없습니다'}</p>${unknown ? '' : `${binned ? '<p class="sub"><button class="link" data-go-trash>휴지통 열기</button></p>' : ''}<p class="sub"><button class="link" data-t="upload">PDF 올리기</button></p>`}</div>`;
     paint(c, html); return;
   }
   const fr = libFrame(c);

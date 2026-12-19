@@ -106,7 +106,7 @@ function renderSearch(c) {
   if (caseNo) caseCard($('.case-sec', root), caseNo, live);
   else if (courtNo) courtCard($('.court-sec', root), courtNo, live);
   else if (artQ) articleCard($('.art-sec', root), artQ, live);
-  if (key.length < 2) { none.textContent = '두 글자 이상 넣으면 표시와 본문에서도 찾습니다'; none.hidden = false; commit(); return; }
+  if (key.length < 2) { none.textContent = '본문·표시는 두 글자부터 찾습니다'; none.hidden = false; commit(); return; }
   // my own marks: what I already found worth marking
   const fillMarks = async () => {
     const hits = await markHits(key);

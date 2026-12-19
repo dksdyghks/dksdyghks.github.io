@@ -222,7 +222,6 @@ function lawHome(mine) {
     ${mineRows ? `<h2 class="sec-h">내 연구 조문 · 조문 보기</h2><div class="lh">${mineRows}</div>` : ''}
     <h2 class="sec-h">내 연구 분야 법령</h2><div class="lh">${fields}</div>
     ${recentRow(lawRecent, 'data-lq')}
-    <p class="law-note">법제처가 공개한 모든 법률·시행령·규칙의 현행 조문을 법령 이름이나 조문으로 찾습니다. 조문의 연혁과 법령해석례, 시행 예정인 개정이 있으면 바뀌는 내용, 국회에 계류 중인 개정안이 있으면 그 법안도 함께 보여 드리고, 행정규칙·자치법규도 이름으로 찾습니다 — ${egs(['헌법 제37조 제2항', '정보공개법', '공직선거법 제93조'], 'data-lq')}</p>
   </div>`;
 }
 function caseHome(mine) {
@@ -234,7 +233,6 @@ function caseHome(mine) {
     ${papers || cited ? `<h2 class="sec-h">내 연구 판례</h2><div class="lh">${papers}${cited}</div>` : ''}
     ${mineRows ? `<h2 class="sec-h">내 연구 조문 · 이 조문의 판례 찾기</h2><div class="lh">${mineRows}</div>` : ''}
     ${recentRow(caseRecent, 'data-cq')}
-    <p class="law-note">헌법재판소 결정과 대법원·각급 법원 판결을 사건번호, 사건명·판시사항의 낱말, 조문으로 찾습니다. 낱말이나 법령 이름으로는 법제처의 법령해석례도 함께 찾습니다 — ${egs(['2004헌마554', '대법원 2000두7735', '관습헌법', '헌법 제37조 제2항'], 'data-cq')}</p>
   </div>`;
 }
 async function renderLaw(cIn, force = false) {
@@ -440,7 +438,7 @@ async function casesView(box, q, live, commit = () => {}) {
       ['court', '법원 판결 <small>대법원 · 하급심</small>', (pg) => precq.search(name, pg).then(named ? exactOnly : (x) => x)], ['panel', '헌재 지정재판부 결정 <small>사건명 · 각하 등</small>', (pg) => cases.byName(q, pg, '지정재판부')]];
     if (lawLike && key !== '헌법') secs.unshift(['law', '이 법률을 심판한 헌재 결정', (pg) => cases.byLaw(named ? named.name : q.replace(/\s+/g, ''), 0, 0, pg)]);
     // and after the courts, 법제처's interpretations whose 안건명 holds the words or the law's name (each opens at 국가법령정보센터)
-    if (key !== '헌법') secs.push(['expc', '법령해석례 <small>법제처 · 국가법령정보센터에서 열립니다</small>', (pg) => moleg.interps(name, pg)]);
+    if (key !== '헌법') secs.push(['expc', '법령해석례 <small>법제처</small>', (pg) => moleg.interps(name, pg)]);
     if (named) { head = xHead(name, '법령 보기', 'data-lq', key ? q : name); none = '이 법령을 다룬 판례를 찾지 못했습니다'; }
   }
   /* Every section keeps its place from the start (fixed order, a one-line head that is never taken away): '찾는 중', then its
@@ -448,7 +446,7 @@ async function casesView(box, q, live, commit = () => {}) {
      question is drawn at once (a moment longer while nothing has rows yet); a section that answers after that, with any
      section below it, comes in folded ('12건 ›', a tap opens it): nothing on screen is pushed down by a late answer. */
   box.innerHTML = head + secs.map(([k, t]) => lawSec(k, t)).join('') + `<p class="none law-empty" hidden>${none}</p>`
-    + (art ? '' : '<p class="law-note faint cs-scope">헌법재판소 결정은 사건명·판례요지집·주요 결정에서, 법원 판결은 사건명·판시사항·판결요지에서, 법령해석례는 안건명에서, 행정심판 재결례는 사건명·피청구인·관련 법령에서 찾습니다 (결정문·판결문 전문은 찾지 않습니다)</p>');
+    + (art ? '' : '<p class="law-note faint cs-scope">결정문·판결문 전문은 찾지 않습니다</p>');
   // (drawn when every section has answered; or, from 600 ms on, once the first section — the one read first — has; at
   // 1.5 s whatever has come: the sections that answer later come folded, so the top ones are seldom folded)
   const st = { shown: false, t0: Date.now(), left: 0, any: false };
@@ -528,7 +526,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       if (num) billLine($('.bill-at', box), law, art, live);
       casesLink($('.x-cases', box), q, art, live);
       if (num && laws.lawKey(law.full) !== '헌법') {
-        box.insertAdjacentHTML('beforeend', `<section class="law-sec slot mo-sec is-wait" data-sec="artexpc"><h2 class="sec-h slot-h">이 조문 관련 법령해석례 <small>법제처 · 국가법령정보센터에서 열립니다</small> <span class="sec-n"></span><span class="slot-st">찾는 중</span></h2><div class="list law-list"></div></section>`);
+        box.insertAdjacentHTML('beforeend', `<section class="law-sec slot mo-sec is-wait" data-sec="artexpc"><h2 class="sec-h slot-h">이 조문 관련 법령해석례 <small>법제처</small> <span class="sec-n"></span><span class="slot-st">찾는 중</span></h2><div class="list law-list"></div></section>`);
       }
       const tail = art.art === '전문' ? '전문' : `제${art.art}조${art.sub ? '의' + art.sub : ''}${art.para ? `제${art.para}항` : ''}`;
       const names = art.law === '헌법' ? ['헌법', '대한민국헌법'] : [art.law.replace(/\s+/g, '')];

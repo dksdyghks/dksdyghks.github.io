@@ -94,9 +94,8 @@ export function show(c, ctx) {
   try { W.sync = localStorage.getItem(SYNC_LS) !== '0'; } catch (e) { /* kept on */ }
   if (!W.info) W.info = infoSeen();
   c.innerHTML = `<div class="wr">
-    <header class="wr-head"><p class="wr-sub">내 논문의 문체와 내 글쓰기 원칙에 맞춰 원고를 고쳐 쓰고, 고친 이유를 함께 보여 줍니다</p></header>
     <p class="wr-from" hidden></p>
-    <div class="wr-edit"><textarea class="wr-in" placeholder="다듬을 글을 붙여 넣거나 여기에 쓰세요" aria-label="다듬을 글" spellcheck="false"></textarea>
+    <div class="wr-edit"><textarea class="wr-in" placeholder="다듬을 글" aria-label="다듬을 글" spellcheck="false"></textarea>
       <div class="wr-foot"><span class="wr-n" aria-live="polite"></span><span class="sp"></span><button type="button" class="wr-clear">지우기</button></div></div>
     <section class="wr-notes" aria-label="근거 메모" hidden></section>
     <details class="wr-privacy"><summary><span>${esc(NOTICE)}</span></summary><p>${esc(NOTICE_FULL)}</p></details>
@@ -278,7 +277,7 @@ function paintActs() {
   const st = $('.wr-status');
   st.classList.remove('warn');
   if (W.info && !W.info.key) { st.classList.add('warn'); st.textContent = '다듬기를 쓰려면 서버에 본인의 Claude(Anthropic) API 키를 넣어 두어야 합니다.'; return; }
-  if (!W.info) { st.textContent = W.infoErr === 'offline' ? '인터넷에 연결되면 쓸 수 있습니다.' : W.infoErr ? '책장 서버에 연결하지 못했습니다. 잠시 뒤에 다시 열어 주세요.' : ''; return; }
+  if (!W.info) { st.textContent = W.infoErr === 'offline' ? '인터넷에 연결되면 쓸 수 있습니다.' : W.infoErr ? '서버에 연결하지 못했습니다. 잠시 뒤에 다시 열어 주세요.' : ''; return; }
   if (full) { st.classList.add('warn'); st.textContent = W.info.cap && W.info.used >= W.info.cap ? capText(W.info) : budgetText(W.info); return; }
   // no day's limit on the server (the owner's limit is the Anthropic account's own): just what today has used
   const spend = W.info.budget ? ` · 약 ${usd(W.info.spent)} / ${usd(W.info.budget)}` : Number(W.info.spent) > 0 ? ` · 약 ${usd(W.info.spent)}` : '';
@@ -937,7 +936,7 @@ function pickHtml(L) {
   const mineFirst = (f) => (L.sel.has(f.id) ? 0 : stem(f.name).split('_')[0].split(/[·,ㆍ]/).map((s) => s.trim()).includes(ME) ? 1 : 2);
   const list = all.slice().sort((a, b) => mineFirst(a) - mineFirst(b) || stem(a.name).localeCompare(stem(b.name), 'ko'));
   const n = [...L.sel].filter((id) => all.some((f) => f.id === id && f.text)).length;
-  return `<div class="wr-pick"><p class="wr-p">본보기로 쓸 내 논문을 고르세요. 고른 논문의 서론·본론·결론에서만 문단을 고릅니다.</p>
+  return `<div class="wr-pick"><p class="wr-p">본보기로 쓸 내 논문을 고르세요.</p>
     <input type="search" class="wr-pq" placeholder="파일 이름으로 거르기" aria-label="파일 이름으로 거르기" autocomplete="off">
     <div class="wr-pl" role="group" aria-label="책장의 논문">${list.map((f) => `<label class="wr-pi" data-k="${esc(stem(f.name).toLowerCase())}"><input type="checkbox" value="${esc(f.id)}"${L.sel.has(f.id) ? ' checked' : ''}${f.text ? '' : ' disabled'}><span>${esc(stem(f.name))}</span>${f.text ? '' : '<small>본문 글자 없음</small>'}</label>`).join('') || '<p class="wr-p">책장에 논문이 없습니다.</p>'}</div>
     <div class="wr-sa"><span class="wr-sm wr-pn">${nf(n)}편 골랐습니다</span><span class="sp"></span><button type="button" class="btn small ghost" data-s="cancel">취소</button><button type="button" class="btn small primary" data-s="picked"${n ? '' : ' disabled'}>이 ${nf(n)}편으로</button></div></div>`;
@@ -963,7 +962,7 @@ function paintSty() {
   const meta = x ? `<span class="wr-sm">${esc(date(x.at))} · ${nf(x.chars)}자</span>` : '';
   const own = W.ctx ? ownPapers() : [], picked = own.some((p) => p.picked);
   const models = W.ctx ? modelPapers() : [];
-  const what = `다듬을 때마다 내 논문의 문단을 원문 그대로 함께 보내 말투와 어휘를 따르게 하고, ${MODEL_BY.join('·')} 교수 논문의 문단을 형식 본보기로 보내 논리 전개와 구성을 참고하게 합니다.`;
+  const what = '다듬을 때마다 내 논문과 형식 본보기의 문단을 원문 그대로 함께 보냅니다.';
   let card;
   if (L && L.phase === 'pick') card = pickHtml(L);
   else if (L && L.phase === 'reading') card = `<p class="wr-p">논문을 읽는 중입니다 · ${nf(L.done)} / ${nf(L.total)}편</p>`;
@@ -971,7 +970,7 @@ function paintSty() {
   else if (L && L.phase === 'few') card = `<p class="wr-p">내 논문 ${nf(L.papers)}편에서 쓸 만한 문단을 ${nf(L.n)}개밖에 찾지 못했습니다(5개 이상 필요). 본문 글자를 읽을 수 있는 내 논문이 더 있어야 합니다.</p><div class="wr-sa"><button type="button" class="btn small ghost" data-s="cancel">닫기</button><button type="button" class="btn small" data-s="pick">내 논문 고르기</button></div>`;
   else if (L && (L.phase === 'picked' || L.phase === 'saving')) {
     const a = L.own, b = L.model;
-    card = `<p class="wr-p">내 논문 ${nf(a.papers)}편에서 문단 ${nf(a.list.length)}개(${nf(a.chars)}자), ${b.list.length ? `형식 본보기 ${nf(b.papers)}편에서 문단 ${nf(b.list.length)}개(${nf(b.chars)}자)` : `형식 본보기는 없음(책장에서 ${esc(MODEL_BY.join('·'))} 교수 논문을 ${L.modelFound ? '읽지 못했습니다' : '찾지 못했습니다'})`}를 골랐습니다. 각주, 표, 참고문헌은 뺐습니다. 요약하지 않고 원문 그대로 서버에 저장합니다(Claude를 부르지 않습니다).</p>
+    card = `<p class="wr-p">내 논문 ${nf(a.papers)}편에서 문단 ${nf(a.list.length)}개(${nf(a.chars)}자), ${b.list.length ? `형식 본보기 ${nf(b.papers)}편에서 문단 ${nf(b.list.length)}개(${nf(b.chars)}자)` : `형식 본보기는 없음(책장에서 ${esc(MODEL_BY.join('·'))} 교수 논문을 ${L.modelFound ? '읽지 못했습니다' : '찾지 못했습니다'})`}를 골랐습니다. 원문 그대로 서버에 저장합니다.</p>
       <p class="wr-sm wr-srcs">${a.sources.map((s) => `${esc(s.title)} ${nf(s.n)}`).join(' · ')}${b.sources.length ? `<br>형식 본보기: ${b.sources.map((s) => `${esc(s.title)} ${nf(s.n)}`).join(' · ')}` : ''}</p>
       ${L.err ? `<p class="wr-msg err">${esc(L.err)}</p>` : ''}
       <div class="wr-sa"><button type="button" class="btn small ghost" data-s="cancel"${L.phase === 'saving' ? ' disabled' : ''}>취소</button><button type="button" class="btn small primary" data-s="go"${L.phase === 'saving' ? ' disabled' : ''}>${L.phase === 'saving' ? '저장하는 중' : '이대로 저장'}</button></div>`;
@@ -984,7 +983,7 @@ function paintSty() {
     card = `<p class="wr-p">${what} 책장에서 ‘${esc(ME)}_’로 시작하는 내 논문을 찾지 못했습니다(0편). 내 논문을 직접 고르세요.</p>
       <div class="wr-sa"><button type="button" class="btn small primary" data-s="pick">내 논문 고르기</button></div>`;
   } else {
-    card = `<p class="wr-p">${what} 아직 만들지 않았습니다. ${picked ? '직접 고른' : `책장의 내 논문(‘${esc(ME)}_’로 시작하는 파일)`} ${nf(own.length)}편${models.length ? `과 형식 본보기 ${nf(models.length)}편` : ''}에서 서론·본론·결론의 문단을 고릅니다.</p>
+    card = `<p class="wr-p">${what} 아직 만들지 않았습니다 · ${picked ? '직접 고른' : `‘${esc(ME)}_’로 시작하는`} 내 논문 ${nf(own.length)}편${models.length ? ` · 형식 본보기 ${nf(models.length)}편` : ''}</p>
       <div class="wr-sa"><button type="button" class="btn small ghost" data-s="pick">${picked ? '다시 고르기' : '직접 고르기'}</button><button type="button" class="btn small primary" data-s="learn">본보기 만들기</button></div>`;
   }
   setHtml(box, `<div class="list-h"><h2 class="sec-h">본보기 글</h2>${meta}</div><div class="wr-card wr-sc">${card}</div>`);

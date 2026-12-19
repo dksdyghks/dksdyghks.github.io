@@ -19,12 +19,12 @@ import { nav, noteScroll, paintBack, toast, stem } from './app-ui.js';
 const ppRows = new Map();   // the papers on screen, for their sheets
 const paperKey = () => [(S.pq || '').trim(), S.pjv || '', S.pj || '', S.ks || 'rel', S.pk ?? 'ARTICLE', S.ps || ''].join('|');
 function searchExamples(kind) {
-  const [label, help, words, attr] = {
-    papers: ['논문 찾기', '주제어나 저자를 검색하거나 각주의 DOI를 붙여 넣으세요. 제목을 누르면 초록과 원문 링크가 열립니다.', ['공직선거법', '영장주의', '적극행정'], 'pq'],
-    cases: ['판례 찾기', '사건번호로 결정을 열거나 조문으로 관련 판례를 찾아보세요.', ['2013헌다1', '공직선거법 제250조', '집회의 자유'], 'cq'],
-    law: ['법령 찾기', '법령명 뒤에 조문 번호를 붙이면 해당 조문으로 바로 이동합니다.', ['헌법 제11조', '공직선거법 제250조', '행정기본법'], 'lq']
+  const [label, words, attr] = {
+    papers: ['논문 찾기', ['공직선거법', '영장주의', '적극행정'], 'pq'],
+    cases: ['판례 찾기', ['2013헌다1', '공직선거법 제250조', '집회의 자유'], 'cq'],
+    law: ['법령 찾기', ['헌법 제11조', '공직선거법 제250조', '행정기본법'], 'lq']
   }[kind];
-  return `<section class="src-guide" aria-label="${label} 예시"><strong>${label}</strong><p>${help}</p><div>${words.map((w) => `<button type="button" data-${attr}="${w}">${w}</button>`).join('')}</div></section>`;
+  return `<section class="src-guide" aria-label="${label} 예시"><strong>${label}</strong><div>${words.map((w) => `<button type="button" data-${attr}="${w}">${w}</button>`).join('')}</div></section>`;
 }
 // Treat only an exact article ID, KCI download filename or KCI URL as
 // an identifier. Never pass query strings from a pasted address to libraries.
@@ -342,7 +342,7 @@ function ppTrouble(v) {
   const na = v.state('nanet'), e = na && na.state === 'err' ? na.err : null;
   if (!navigator.onLine || (e && api.isOffline(e))) {
     const ok = (b) => { const s = v.state(b); return !!s && s.state === 'ok'; };
-    const why = navigator.onLine ? '책장 서버에 닿지 않' : '인터넷에 연결되지 않';
+    const why = navigator.onLine ? '서버에 닿지 않' : '인터넷에 연결되지 않';
     return { offline: true, text: ['nanet', 'kci', 'so'].some(ok) ? `${why}습니다 · 앞서 찾아 둔 것만 보여 드립니다` : ok('idx') ? `${why}아 이 기기에 받아 둔 KCI 최근 법학 논문에서만 찾았습니다` : unreached('찾을 수 있습니다', '찾아 보세요') };
   }
   const kc = v.state('kci');
@@ -458,8 +458,8 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   const nameLine = () => { const nn = typeof v.nameNote === 'function' ? v.nameNote() : null; return nn ? `<p class="pp-split pp-nn">${esc(nn.text)} · <button type="button" class="law-eg" data-unsplit>${esc(nn.again)}</button></p>` : ''; };
   // (a person's papers are read newest first, a few pages at a time: while there are older ones, nothing found is not 'none')
   const empty = () => (!v.srcs.some((s) => s.state === 'ok') && !waiting() ? '조회하지 못했습니다. 검색을 눌러 다시 시도하세요.' : trouble ? trouble.text : v.who && v.topic ? (v.hasMore(ppSearchHidden) ? `${v.who}의 최근 글 가운데에는 ‘${v.topic}’에 관한 글이 없습니다 · 예전 글은 아래에서 더 찾아 보세요`
-    : `${v.who}의 글 가운데 ‘${v.topic}’에 관한 글을 찾지 못했습니다 · 연구자 정보에서 모든 글을 볼 수 있습니다`)
-    : v.srcs.some((s) => s.common) && !v.srcs.some((s) => s.total) ? '너무 흔한 낱말입니다 · 더 또렷한 말로 찾아 보세요' : '찾지 못했습니다 · 낱말을 줄이거나 다른 말로 찾아 보세요');
+    : `${v.who}의 글 가운데 ‘${v.topic}’에 관한 글을 찾지 못했습니다`)
+    : v.srcs.some((s) => s.common) && !v.srcs.some((s) => s.total) ? '너무 흔한 낱말입니다' : '찾지 못했습니다');
   // nothing found, and a word of the question could be a person's name not yet known for one: offered as that person's papers
   // on the rest ('김대인의 글에서 공법상 계약 찾기')
   const hintHtml = () => { const h = !trouble && v.hint(); return h ? `<p class="pp-split"><button type="button" class="law-eg" data-split="${esc(h.who)}">${esc(h.who)}의 글에서 ${esc(h.topic)} 찾기</button></p>` : ''; };

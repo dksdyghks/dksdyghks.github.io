@@ -267,7 +267,7 @@ function finish(st) {
   else if (user) bits.push('ZIP 파일은 만들지 않았습니다');
   if (st.skipped) bits.push(`이미 있던 ${st.skipped}편은 건너뛰었습니다`);
   if (st.off) bits.push(`이 기기에 없는 ${st.off}편은 저장하지 못했습니다 · ${A.unreached('다시 저장해 주세요', '저장해 주세요')}`);
-  if (st.gone) bits.push(`책장 서버에 없는 ${st.gone}편은 저장하지 못했습니다`);
+  if (st.gone) bits.push(`서버에 없는 ${st.gone}편은 저장하지 못했습니다`);
   if (st.failed) bits.push(`${st.failed}편은 저장하지 못했습니다`);
   if (st.stop === 'auth') bits.push('로그인이 풀려 멈췄습니다 · 다시 로그인한 뒤 저장해 주세요');
   else if (st.stop === 'full') bits.push('저장할 곳의 공간이 모자라 멈췄습니다');

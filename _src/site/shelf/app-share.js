@@ -63,7 +63,7 @@ async function shareSheet(f) {
     } catch (err) {
       if (win) win.close();
       delete made[v];
-      toast(offline(err) ? (noNet() ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 할 수 있습니다.' : '이 파일은 아직 이 기기에 없고, 책장 서버에 닿지 않습니다 · 잠시 뒤 다시 해 주세요') : 'PDF를 만들지 못했습니다');
+      toast(offline(err) ? (noNet() ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 할 수 있습니다.' : '이 파일은 아직 이 기기에 없고, 서버에 닿지 않습니다 · 잠시 뒤 다시 해 주세요') : 'PDF를 만들지 못했습니다');
       return;
     } finally { delete box.dataset.busy; b.classList.remove('busy'); }
     const { file, note } = got;

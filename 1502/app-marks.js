@@ -182,8 +182,8 @@ async function marksBack(f) {
   let list;
   try { await pushMarks(f.id); list = await api.marksHistory(f.id); }
   catch (e) { toast(offline(e) ? unreached('할 수 있습니다') : '불러오지 못했습니다'); return; }
-  if (!list.length) { toast('되살릴 예전 표시가 없습니다. 표시를 바꾸면, 그날 처음 바꾸기 전 상태가 60일 동안 남습니다.', 6000); return; }
-  const box = sheet(`<h2>예전 표시 되살리기</h2><p class="sheet-p small">「${esc(stem(f.name))}」의 표시를 고른 때의 상태로 되돌립니다. 지금 표시도 남겨 두므로 다시 되돌릴 수 있습니다.</p>
+  if (!list.length) { toast('되살릴 예전 표시가 없습니다'); return; }
+  const box = sheet(`<h2>예전 표시 되살리기</h2><p class="sheet-p small">「${esc(stem(f.name))}」</p>
     <ul class="hist">${list.map((h) => `<li><button class="hist-b" data-ts="${h.ts}"><b>${esc(when(h.updated || h.ts))}</b><span>표시 ${h.n}개</span></button></li>`).join('')}</ul>`);
   $('.hist', box).onclick = (e) => { const b = e.target.closest('[data-ts]'); if (!b) return; closeSheet(); restoreMarksTo(f, Number(b.dataset.ts), true); };
 }

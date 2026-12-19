@@ -119,7 +119,7 @@ async function watchToggle(a, btn) {
   }
   const w = { k, law: a.law, art: a.art, sub: a.sub || 0, para: a.para || 0, label: watchLabel(a), seen: null, now: null, chk: 0, at: Date.now() };
   watchSave([w, ...list]); watchBtn(btn, true); paintWatch();
-  toast('이 조문을 지켜봅니다 · 새 결정·판결·법안이 나오면 법령 첫 화면에 표시합니다', 4200);
+  toast('이 조문을 지켜봅니다');
   const c = await watchCounts(a).catch(() => null);
   if (c) watchSeen(a, c);
 }

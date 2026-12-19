@@ -208,7 +208,7 @@ export async function open(ctx) {
     if (here && marks.length) html += `<h4>이 문헌에 표시한 곳 ${marks.length}</h4><ul>${marks.map((m) => add(m.text.trim().slice(0, 90), page(m.p), { cite: here, kind: 'PDF', pin: page(m.p), quote: m.text, from: { type: 'mark', file: ctx.fileId, page: m.p, ref: m.id } })).join('')}</ul>`;
     html += '<h4>근거함</h4>' + (rows === null ? '<p class="sd-none">근거함을 읽지 못했습니다. 잠시 후 다시 열어 주세요.</p>'
       : rows.length ? `<ul>${rows.slice(0, 300).map((r) => add(r.cite, [r.kind, r.issue].filter(Boolean).join(' · '), { cite: r.cite, kind: r.kind, from: { type: 'evidence', file: r.file || '', page: r.file ? r.page : null, ref: r.identity } })).join('')}</ul>`
-        : '<p class="sd-none">근거함에 담은 자료가 없습니다. 판결·법령·논문 화면의 ‘근거 담기’로 담을 수 있습니다.</p>');
+        : '<p class="sd-none">근거함에 담은 자료가 없습니다.</p>');
     html += `<h4>직접 쓰기</h4><form class="sd-own"><input type="text" maxlength="600" placeholder='예) 홍길동, "논문 제목", 『학술지』 제1권 제1호, 학회, 2024, 15면' aria-label="인용 직접 쓰기" autocomplete="off"><button type="submit" class="sd-btn">넣기</button></form></div>`;
     sheet.innerHTML = html; sheet.hidden = false;
     const put = (source) => {
@@ -246,7 +246,7 @@ export async function open(ctx) {
         <li><button type="button" data-out="docx"><b>Word 파일 (.docx)</b><span>본문 · 각주 ${n}개 · 참고문헌</span></button></li></ul>
       <h4>백업</h4><ul>
         <li><button type="button" data-out="backup"><b>모든 글 백업 파일</b><span>이 연구실의 글 ${Math.max(1, drafts.length)}편 · 암호화하지 않은 파일</span></button></li>
-        <li><button type="button" data-out="restore"><b>백업 파일 가져오기</b><span>지금 있는 글은 바뀌지 않습니다</span></button></li>
+        <li><button type="button" data-out="restore"><b>백업 파일 가져오기</b></button></li>
         <li><button type="button" data-out="delete" class="sd-danger"><b>이 글 지우기</b><span>되돌릴 수 없습니다</span></button></li></ul>
       <input type="file" accept=".json,application/json" hidden></div>`;
     sheet.hidden = false;

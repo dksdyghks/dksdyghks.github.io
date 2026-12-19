@@ -171,7 +171,7 @@ async function fileMenu(id, x, y) {
   else if (k === 'paper') pubEditSheet(f);
   else if (k === 'clear') clearAllMarks(f);
   else if (k === 'back') marksBack(f);
-  else if (k === 'ocr') { if (OCR.id === f.id) return; if (ocrRun) { toast('다른 스캔본을 읽는 중입니다. 끝나면 이어서 읽습니다'); return; } toast('글자를 읽기 시작했습니다. 쪽마다 몇 초씩 걸립니다', 4000); ocrQueue(f.id); }
+  else if (k === 'ocr') { if (OCR.id === f.id) return; if (ocrRun) { toast('다른 스캔본을 읽는 중입니다. 끝나면 이어서 읽습니다'); return; } toast('글자를 읽기 시작했습니다'); ocrQueue(f.id); }
   else if (k === 'trash') toTrash([id], []);
 }
 // to the trash: many at once, or a folder with something in it, asked first (Esc or 취소 keeps them); then 되돌리기 on the
@@ -292,7 +292,7 @@ async function doOps(ops, done) {
     else if (done) toast(done);
     return r;
   } catch (e) {
-    toast(offline(e) ? (noNet() ? unreached('할 수 있습니다') : '책장 서버에 닿지 않아 하지 못했습니다 · 잠시 뒤 다시 해 주세요') : '처리하지 못했습니다. 다시 해 주세요.', 4200);
+    toast(offline(e) ? (noNet() ? unreached('할 수 있습니다') : '서버에 닿지 않아 하지 못했습니다 · 잠시 뒤 다시 해 주세요') : '처리하지 못했습니다. 다시 해 주세요.', 4200);
     return false;
   }
 }

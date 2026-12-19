@@ -74,7 +74,7 @@ async function bylSheet(spec, old = '', judged = '') {
   body.innerHTML = `<p class="cs-meta">${esc([(old ? '구 ' : '') + law, basisMeta].filter(Boolean).join(' · '))}</p>
     ${oldNote ? `<p class="lc-ahead lc-old">${oldNote}</p>` : ''}
     ${b && b.gone ? '<p class="cs-wait">이 판에서는 삭제된 별표입니다.</p>' : ''}
-    ${links.length ? `<p class="cs-wait">별표는 표와 그림이 많아 국가법령정보센터의 원문(PDF·HWP)으로 봅니다</p><div class="cs-out byl-links">${links.map((x) => `<a class="btn ghost small" href="${safeHref(x.url)}" target="_blank" rel="noopener">원문 ${x.kind === 'pdf' ? 'PDF' : 'HWP'}</a>`).join('')}</div>`
+    ${links.length ? `<div class="cs-out byl-links">${links.map((x) => `<a class="btn ghost small" href="${safeHref(x.url)}" target="_blank" rel="noopener">원문 ${x.kind === 'pdf' ? 'PDF' : 'HWP'}</a>`).join('')}</div>`
       : `<p class="cs-wait">${b && b.unavailable ? '그 기준일의 별표 원문을 확인할 수 없습니다' : b && b.missing ? '확인한 과거 판본에는 이 번호의 별표가 없습니다' : '이 별표의 원문 주소를 찾지 못했습니다 · 국가법령정보센터의 이 법령 화면에서 ‘별표·서식’을 보세요'}</p>`}
     <p class="cs-out"><a class="btn ghost small" href="${safeHref(search)}" target="_blank" rel="noopener">국가법령정보센터에서 ${esc(law)} 보기</a>${old ? `<a class="btn ghost small" href="${laws.lawGoKr.oldNew(law)}" target="_blank" rel="noopener">신구법 비교</a>` : ''}</p>`;
 }

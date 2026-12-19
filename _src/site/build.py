@@ -458,7 +458,7 @@ CLIP = """<svg aria-hidden="true" class="brass" viewBox="0 0 36 84" fill="none">
     </svg>"""
 
 # (12.18, the owner) on a Korean phone the Log is reached from the hero, at the right end of the name's English line
-ALT_LOG = ('<a class="alt-log" href="/log/" aria-label="로그">Log<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" '
+ALT_LOG = ('<a class="alt-log" href="/log/" aria-label="안요환의 로그">안요환의 Log<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" '
            'stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg></a>')
 GLYPH_EXT = ('<svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4" fill="none" stroke="currentColor"'
              ' stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>')
@@ -491,7 +491,7 @@ def profile(lang, sid):
     return f"""<header class="hero" id="{sid('top')}">
 <div class="hero-in">
   <div class="h-l">
-    {f'<p class="alt">{ALT_LOG}</p>' if lang == 'ko' else ''}
+    {f'<p class="alt">{ALT_LOG}</p>' if lang == 'ko' else '<p class="alt"><span class="alt-name" lang="ko">안요환</span></p>'}
     <h1 class="name">{heading}</h1>
   </div>
   <div class="h-r"><div class="stage">

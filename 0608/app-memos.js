@@ -51,9 +51,8 @@ function renderMemoView(c) {
   if(existing){if((shared.memoSnapshotDirty||existing._index!==S.index)&&existing._reload)existing._reload();return;}
   const root=el('section','mn-view');
   c.replaceChildren(root);c._html=null;c._first=undefined;setAttr(c,'aria-busy',null);
-  root.innerHTML=`<div class="mn-head"><h2>연구 메모</h2><div class="mn-transfer"><button class="btn ghost" data-mn="evidence">근거함</button><button class="btn ghost" data-mn="refresh" title="메모 새로 읽기">새로고침</button><button class="btn" data-mn="backup">백업</button><button class="btn" data-mn="restore">가져오기</button></div></div>
+  root.innerHTML=`<div class="mn-head"><h2>연구 메모</h2><div class="mn-transfer"><button class="btn ghost" data-mn="evidence">근거함</button><button class="btn ghost" data-mn="refresh" title="메모 새로 읽기">새로고침</button><button class="btn" data-mn="backup" title="메모와 선택한 원문이 암호화 없이 담깁니다">백업</button><button class="btn" data-mn="restore">가져오기</button></div></div>
     <p class="mn-help"><span class="mn-status" role="status">${esc(notebookInfo())}</span> <button type="button" class="link" data-mn="sync" hidden></button> <button type="button" class="link" data-mn="retry-sync" hidden>지금 다시 시도</button></p>
-    <p class="mn-help">백업 파일에는 메모와 선택한 원문이 암호화 없이 포함됩니다.</p>
     <label class="mn-search">${I.search}<input type="search" aria-label="연구 메모 검색" placeholder="논문 제목·메모·원문·주제 검색" autocomplete="off"></label>
     <div class="mn-filters"><label>연구 주제<select data-mfilt="topic"><option value="">전체</option></select></label><label>정렬<select data-mfilt="sort"><option value="recent">최근 수정</option><option value="paper">논문·쪽 순</option></select></label></div>
     <div class="mn-resultbar"><span class="mn-count" aria-live="polite"></span><button class="btn ghost" data-mn="export" disabled>검색 결과 복사</button></div>
@@ -83,7 +82,7 @@ function renderMemoView(c) {
         ${m.quote?`<details class="mn-quote"><summary>선택한 원문</summary><blockquote>${esc(m.quote)}</blockquote></details>`:''}
         ${tags.length?`<div class="mn-tags">${tags.map(x=>`<button type="button" data-mn-topic="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}
         <div class="mn-actions"><button data-mn-save="${i}">근거 담기</button><button data-mn-copy="${i}">복사</button><button data-mn-edit="${i}" ${r.available?'':'disabled'}>원문·메모 보기</button></div></article>`;
-    }).join(''):`<p class="none">${rows.length?'조건에 맞는 메모가 없습니다.':'논문을 읽으며 저장한 메모가 이곳에 모입니다.'}</p>`;
+    }).join(''):`<p class="none">${rows.length?'조건에 맞는 메모가 없습니다.':'메모가 없습니다.'}</p>`;
     if (start) result.insertAdjacentHTML('beforeend',html);
     else result.innerHTML=html;
   };
@@ -173,7 +172,7 @@ function renderMemoView(c) {
         const base=ROOM+'-연구메모-'+store.localDay();
         const download=i=>saveFile(new File([parts[i]],base+(parts.length>1?'-'+(i+1)+'of'+parts.length:'')+'.json',{type:'application/json'}));
         if(parts.length===1){download(0);return;}
-        const list=sheet('<h2>연구 메모 백업</h2><p>모든 파일을 각각 저장하고, 옮길 기기에서 하나씩 가져오세요.</p>'+
+        const list=sheet('<h2>연구 메모 백업</h2>'+
           parts.map((part,i)=>`<button class="btn" data-part="${i}">${i+1} / ${parts.length} 저장 · ${size(part.size)}</button>`).join(' '));
         list.addEventListener('click',e=>{const b=e.target.closest('[data-part]');if(b)download(Number(b.dataset.part));});
       }catch(e){toast('백업 파일을 만들지 못했습니다. 메모를 확인해 주세요',5500);}
@@ -186,7 +185,7 @@ function renderMemoView(c) {
       const data=JSON.parse(await file.text()),parsed=store.parseMemoBackup(data,ROOM);
       const n=parsed.reduce((a,d)=>a+d.notes.length,0);
       if(!n){toast('백업에 메모가 없습니다');return;}
-      if(!live()||!await confirmBox('연구 메모 가져오기',n+'개 메모를 이 연구실에 추가합니다. 기존 메모를 덮어쓰지 않으며 다른 수정본은 사본으로 보존합니다.','가져오기'))return;
+      if(!live()||!await confirmBox('연구 메모 가져오기',n+'개 메모를 추가합니다. 기존 메모는 덮어쓰지 않습니다.','가져오기'))return;
       if(!live())return;
       const r=await store.importMemoBackup(data,ROOM);if(r.added)notifyNotebook();shared.memoSnapshotDirty=true;await refresh();
       toast(r.added+'개 추가 · '+r.skipped+'개 중복 제외'+(r.conflicts?' · '+r.conflicts+'개 충돌 사본 보존':''),5000);

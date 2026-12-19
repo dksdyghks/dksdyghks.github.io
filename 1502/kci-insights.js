@@ -61,10 +61,9 @@ export function matcher(value) {
 export function chooseTopics(value,{sheet,esc,apply}) {
   const {labels,terms}=preferences(value);
   const box=sheet('<div class="cs-head"><h2>관심 주제</h2></div><div class="ki-body">'+
-    '<p class="ki-note">관심 분야 목록에서 선택한 주제나 추가 단어가 제목에 있는 글만 봅니다. 전체 목록은 법학 전 분야를 선택하세요.</p>'+
     '<label>추가 단어<input class="ki-terms" type="text" maxlength="180" placeholder="쉼표로 구분" value="'+esc(terms)+'"></label>'+
     '<div class="ki-choices">'+focusTopics.map(([k])=>'<label><input type="checkbox" value="'+k+'"'+(labels.includes(k)?' checked':'')+'>'+k+'</label>').join('')+'</div>'+
-    '<p class="ki-note" role="status">이 기기의 1502호에만 저장됩니다.</p></div>'+
+    '<p class="ki-note" role="status"></p></div>'+
     '<div class="row-btns"><button type="button" class="btn ghost ki-reset">기본값</button><button type="button" class="btn ki-save">적용</button></div>');
   box.classList.add('case-sheet','ki-sheet');
   const boxes=[...box.querySelectorAll('.ki-choices input')], words=box.querySelector('.ki-terms');
@@ -196,7 +195,7 @@ export function mount(root,{keys,today,load,hidden,esc,cached}) {
     if(!rows.length) {out.textContent='이 기간에 대조할 논문이 없습니다.';return;}
     const stats=compare(rows),{h,total}=stats;
     const counts=`<div class="ki-total" role="status"><span>${num(total)}편 중 <strong>${num(h)}편 숨김</strong></span><b>${percent(h/total)}</b></div>`;
-    const qualifier=`<p class="ki-note">${cached?'이 기기에 저장된 수집분입니다. ':''}현재 목록과 대조할 수 있는 논문만 셉니다. 남아 있는 글에는 아직 안 본 글도 포함될 수 있습니다.</p>`;
+    const qualifier=`<p class="ki-note">${cached?'이 기기에 저장된 수집분 · ':''}현재 목록과 대조할 수 있는 논문만 셉니다.</p>`;
     if(!h) {out.innerHTML=counts+'<p>선택한 기간의 자료와 일치하는 숨김 기록이 없습니다.</p>'+qualifier;return;}
     const tabs=['주제','연구 방식','제목 단어','학술지'];
     out.innerHTML=counts+`<div class="ki-tabs" role="group" aria-label="비교 기준">${tabs.map(t=>`<button type="button">${t}</button>`).join('')}</div>

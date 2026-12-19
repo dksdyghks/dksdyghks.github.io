@@ -76,7 +76,7 @@ function readerAdmin(body,law,a) {
       if (exp.isConnected) exp.innerHTML = r.rows.slice(0,8).map(lawRow.expc).join('') || '조회 범위에서 해석례 없음';
     }).catch(()=>{exp.textContent='해석례 연결 제한';});
     import('./adjud.js').then(m => m.render(aj,law.full+' '+laws.artLabel(a),()=>aj.isConnected,{sheet,closeSheet,lawGo,caseSheet,courtSheet,toast})).then(()=>{
-      if (aj.hidden || !aj.textContent.trim()) { aj.hidden=false; aj.textContent='표시할 재결례 없음 · 자료원 연결 여부에 따라 달라질 수 있습니다'; }
+      if (aj.hidden || !aj.textContent.trim()) { aj.hidden=false; aj.textContent='표시할 재결례 없음'; }
     }).catch(()=>{aj.textContent='재결례 연결 제한';});
   };
 }
@@ -331,7 +331,7 @@ function relatedSheet(text, again = false, passage = null) {
   async function nearby() {
     const turn = ++seq, q = clean(inp.value);
     ref.replaceChildren(); local.replaceChildren();
-    if (!q) { local.innerHTML = '<p class="cs-wait">찾고 싶은 핵심어를 입력하세요.</p>'; return; }
+    if (!q) return;
     const cite = citedCase(q), cc = cases.caseQuery(q) || cite?.cno, court = laws.courtQuery(q) || cite?.court;
     const art = laws.articleQuery(q);
     const target = cc ? {kind:'case', no:cc} : court ? {kind:'court', no:court.no, ref:laws.courtRef(court)} : art && art.art ? {...art, kind:'art'} : null;
@@ -553,7 +553,7 @@ async function openFile(id, at = {}) {
       if (location.hash.startsWith('#r=')) history.replaceState(null, '', location.pathname);
     }
     toast(e.code === 'offline' ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : e.name === 'PasswordException' ? '암호가 걸린 PDF입니다'
-      : api.serverDown() && !S.cached.has(id) ? '책장 서버에 연결할 수 없어 열지 못했습니다. 이 기기에 받아 둔 논문은 열 수 있습니다.' : '파일을 열지 못했습니다');
+      : api.serverDown() && !S.cached.has(id) ? '서버에 연결할 수 없어 열지 못했습니다. 이 기기에 받아 둔 논문은 열 수 있습니다.' : '파일을 열지 못했습니다');
   }
 }
 let wake = null, wakeT = null;

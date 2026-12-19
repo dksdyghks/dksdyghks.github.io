@@ -871,7 +871,42 @@ button { font: inherit; color: inherit; }
     /* the Korean page's door to the Log a little lower under the print */
     .alt-log { top: 20px; }
     .hero { padding-bottom: 54px; }
-    /* (Korean) 조교수 and its years on one line */
-    [lang=ko] .courses-top { display: flex; }
+  }
+}
+/* ---------- (12.19 night, the owner) ---------- */
+@media screen {
+  /* the degrees in one voice: the doctorate leads by its place, not by a heavier, darker word */
+  .deg-top { font-weight: inherit; color: inherit; }
+  /* the name stands still: no rise on arrival */
+  .name b { animation: none; }
+  /* under the print, at every width and taking no height: on the English page the name in Hangul, as a plate's caption;
+     on the Korean page the door to the Log, “안요환의 Log” */
+  .alt { display: block; grid-column: 2; grid-row: 3; position: relative; width: auto; height: 0; margin: 0; }
+  .alt::before, .alt::after { content: none; }
+  .alt-log, .alt-name { position: absolute; top: clamp(20px, 2.2vw, 30px); left: 50%; right: auto; margin: 0; transform: translateX(-50%); white-space: nowrap;
+    font: 500 12px/20px var(--f); letter-spacing: .16em; }
+  .alt-log { display: inline-flex; align-items: center; gap: 5px; padding: 12px 4px; margin-top: -12px; color: var(--gold-d); text-decoration: none; }
+  .alt-name { padding: 12px 0; margin-top: -12px; letter-spacing: .5em; margin-right: -.25em; color: var(--mute); }
+  @media (max-width: 560px) {
+    .alt-log, .alt-name { top: 20px; font-size: 11px; }
+    .alt-name { font-size: 11px; }
+  }
+  /* a phone: the theses and the courses stand in the names' column, as on a computer, so the line can join the marks */
+  @media (max-width: 560px) {
+    .edu-theses, .courses { margin-left: 54px; }
+    .edu > li:not(:last-child)::after, .car > li:not(:last-child)::after { left: 54px; }
+    .edu > li:not(:last-child) > .inst::before, .car > li:not(:last-child) > div > .inst:first-child::before { display: block; }
+    .courses { padding-left: 0; padding-right: 0; }
+  }
+  @media (max-width: 480px) {
+    .edu-theses, .courses { margin-left: 46px; }
+    .edu > li:not(:last-child)::after, .car > li:not(:last-child)::after { left: 46px; }
+    .edu > li:not(:last-child) > .inst::before, .car > li:not(:last-child) > div > .inst:first-child::before { left: 17px; top: 62px; }
+    .edu > li:first-child > .inst::before, .car > li:first-child > div > .inst:first-child::before { top: 42px; }
+    /* the narrower measure given back where it can be: the theses run to the names' right edge, their rule a little closer,
+       and the English titles at the publications' size (14px, as the Korean ones) */
+    .edu-theses { margin-right: 24px; }
+    .edu-thesis { padding-left: 12px; }
+    [lang=en] .edu-ttl { font-size: 14px; }
   }
 }

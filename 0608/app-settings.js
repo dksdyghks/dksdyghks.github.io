@@ -79,7 +79,7 @@ function downNote(cIn, screen) {
 }
 const whyText = (w) => (w === 'KCI_KEY_SHARED' ? 'KCI 전용 인증키 필요' : /^HTTP_\d{3}$/.test(w) ? w.replace('_',' ') : !w ? '' : /^HTTP \d+$/.test(w) ? w : w === 'refused' ? '요청을 받지 않음' : /timeout|abort/i.test(w) ? '응답 없음' : '연결 안 됨');
 function diagHtml(d, keptAt) {
-  if (!d) return '<p class="kv-note">아직 점검한 기록이 없습니다 · 서버가 하루 한 번 점검합니다</p>';
+  if (!d) return '<p class="kv-note">점검 기록 없음</p>';
   const now = Date.now(), cols = [];
   for (let i = 13; i >= 0; i--) cols.push(kstDay(now - i * 864e5));
   const byDay = new Map((d.days || []).map((x) => [x.day, x]));
@@ -112,7 +112,7 @@ function diagHtml(d, keptAt) {
   const head = cols.map((day) => `<th scope="col" title="${dayDot(day, true)}"${day === cols[cols.length - 1] ? ' class="dg-today"' : ''}>${+day.slice(8)}</th>`).join('');
   const rows = srcs.map((k) => `<tr${failing.includes(k) ? ' class="dg-bad"' : ''}><th scope="row" title="${esc(name(k))}">${esc(name(k))}</th>${cols.map((day) => cell(day, k)).join('')}</tr>`).join('');
   const lastLine = `<p class="kv"><span>마지막 점검</span><b>${esc([when, where].filter(Boolean).join(' · ') || '—')}</b></p>`;
-  if (!srcs.length) return lastLine + '<p class="kv-note">날짜별 점검 기록은 아직 없습니다 · 서버가 하루 한 번 점검합니다</p>';
+  if (!srcs.length) return lastLine + '<p class="kv-note">날짜별 점검 기록 없음</p>';
   return lastLine
     + (failing.length ? `<p class="dg-sum dg-warn">${stale ? dayDot(lastDay) + ' 점검에서 ' : ''}이틀 연속 안 된 곳 · ${failing.map((k) => esc(name(k))).join(', ')}</p>` : '<p class="dg-sum">이틀 연속 안 된 곳은 없습니다</p>')
     + (stale ? `<p class="kv-note">${dayDot(lastDay)} 뒤로는 점검한 기록이 없습니다</p>` : '')
@@ -190,7 +190,7 @@ async function diagSection(body) {
   catch (e) {
     if (!body.isConnected) return;
     if (diagMem) { const t = new Date(diagMem.got + 9 * 3600e3); body.innerHTML = diagHtml(diagMem.d, `${t.getUTCMonth() + 1}. ${t.getUTCDate()}. ${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}`); return; }
-    body.innerHTML = `<p class="kv-note">${e && e.code === 'offline' ? unreached('볼 수 있습니다', '열어 보세요') : e && e.code === 'server' ? '책장 서버에 닿지 않습니다 · 잠시 뒤 다시 열어 보세요' : '지금은 점검 결과를 불러오지 못했습니다'}</p>`;
+    body.innerHTML = `<p class="kv-note">${e && e.code === 'offline' ? unreached('볼 수 있습니다', '열어 보세요') : e && e.code === 'server' ? '서버에 닿지 않습니다 · 잠시 뒤 다시 열어 보세요' : '지금은 점검 결과를 불러오지 못했습니다'}</p>`;
   }
 }
 
@@ -201,7 +201,7 @@ const isApp = () => { try { return matchMedia('(display-mode: standalone)').matc
 const INSTALL_ICO = '<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7.5v7M9 11.8l3 3 3-3M10.5 18.5h3"/></svg>';
 const paintInstall = () => document.querySelectorAll('.install-btn').forEach((b) => { b.hidden = isApp(); });
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; paintInstall(); });
-addEventListener('appinstalled', () => { installEvt = null; paintInstall(); if (document.querySelector('.app')) toast('설치했습니다 · 이제 홈 화면이나 앱 목록에서 여세요', 6000); });
+addEventListener('appinstalled', () => { installEvt = null; paintInstall(); if (document.querySelector('.app')) toast('설치했습니다'); });
 async function installApp() {
   if (isApp()) { toast('이미 앱으로 열려 있습니다'); return; }
   if (installEvt) {
@@ -218,12 +218,12 @@ async function installApp() {
   const SHARE = '<svg class="inl" viewBox="0 0 24 24" aria-label="공유"><path d="M12 15V4M8 7.5L12 4l4 3.5"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>';
   let steps;
   if (ios) steps = [`Safari에서 ${pad ? '주소창 오른쪽' : '아래쪽 주소창 옆'}의 <b>공유</b> ${SHARE} 버튼을 누릅니다. <small>(안 보이면 주소창의 <b>⋯</b>를 먼저 누릅니다)</small>`,
-    '목록을 올려 <b>홈 화면에 추가</b>를 누릅니다.', '<b>웹 앱으로 열기</b>가 켜져 있는지 보고 <b>추가</b>를 누릅니다.', `홈 화면의 ${esc(APP_NAME)} 아이콘으로 엽니다. 처음 한 번 비밀번호를 넣습니다.`];
+    '목록을 올려 <b>홈 화면에 추가</b>를 누릅니다.', '<b>웹 앱으로 열기</b>가 켜져 있는지 보고 <b>추가</b>를 누릅니다.', `홈 화면의 ${esc(APP_NAME)} 아이콘으로 엽니다.`];
   else if (android) steps = ['오른쪽 위 <b>⋮</b> 메뉴를 누릅니다.', '<b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누릅니다.', `홈 화면의 ${esc(APP_NAME)} 아이콘으로 엽니다.`];
-  else if (safari) steps = ['위쪽 메뉴 막대의 <b>파일</b> 메뉴(또는 공유 버튼)에서 <b>Dock에 추가…</b>를 누릅니다.', '<b>추가</b>를 누르면 Dock과 응용 프로그램 폴더에 생깁니다.'];
+  else if (safari) steps = ['위쪽 메뉴 막대의 <b>파일</b> 메뉴(또는 공유 버튼)에서 <b>Dock에 추가…</b>를 누릅니다.', '<b>추가</b>를 누릅니다.'];
   else if (firefox) steps = ['Firefox는 컴퓨터에서 앱 설치를 지원하지 않습니다.', '<b>Chrome</b>이나 <b>Edge</b>, Mac이라면 <b>Safari</b>로 이 주소를 열고 다시 <b>앱으로 설치</b>를 누르세요.'];
-  else steps = ['주소창 오른쪽 끝의 <b>설치</b> 아이콘을 누릅니다. <small>(없으면 <b>⋮</b> 메뉴 → <b>전송, 저장, 공유</b> → <b>페이지를 앱으로 설치</b>)</small>', '<b>설치</b>를 누르면 바탕화면·작업 표시줄에서 앱처럼 열 수 있습니다.'];
-  const box = sheet(`<h2>앱으로 설치</h2><p class="sheet-p">${ios ? (pad ? '아이패드' : '아이폰') : android ? '이 휴대폰' : '이 컴퓨터'}에 ${esc(APP_NAME)}를 앱처럼 둡니다. 따로 내려받는 파일은 없고, 새 버전은 저절로 들어옵니다.</p>
+  else steps = ['주소창 오른쪽 끝의 <b>설치</b> 아이콘을 누릅니다. <small>(없으면 <b>⋮</b> 메뉴 → <b>전송, 저장, 공유</b> → <b>페이지를 앱으로 설치</b>)</small>', '<b>설치</b>를 누릅니다.'];
+  const box = sheet(`<h2>앱으로 설치</h2>
     <ol class="steps">${steps.map((t) => `<li>${t}</li>`).join('')}</ol>
     ${ios && !safari ? '<p class="sheet-p small">지금 브라우저에 <b>홈 화면에 추가</b>가 없으면 Safari로 이 주소를 열어 주세요.</p>' : ''}
     <div class="row-btns"><button class="btn ghost inst-copy">주소 복사</button><button class="btn primary inst-ok">확인</button></div>`);
@@ -245,23 +245,23 @@ async function settings() {
   const local = await store.filesSize().catch(() => 0);
   const est = await store.estimate();
   const box = sheet(`<h2>설정</h2>
-    <section><h3>저장 공간</h3><p class="kv"><span>책장 서버</span><b>${size(used)} / 9GB</b></p><p class="kv-note">무료 한도(10GB) 안에서만 쓰도록 9GB까지만 올립니다. 휴지통에 있는 것도 비우기 전까지는 자리를 차지합니다.</p><p class="kv"><span>이 기기에 받아 둔 파일</span><b>${size(local)}</b></p>
+    <section><h3>저장 공간</h3><p class="kv"><span>올린 파일</span><b>${size(used)} / 9GB</b></p><p class="kv"><span>이 기기에 받아 둔 파일</span><b>${size(local)}</b></p>
       ${est && est.quota ? `<p class="kv"><span>이 기기에서 쓸 수 있는 공간</span><b>약 ${size(est.quota)}</b></p>` : ''}
-      <div class="keep" role="radiogroup" aria-label="이 기기에 받아 두기"><p class="keep-h">이 기기에 받아 두기 <small>인터넷 없이도 읽을 수 있습니다</small></p>
+      <div class="keep" role="radiogroup" aria-label="이 기기에 받아 두기"><p class="keep-h">이 기기에 받아 두기</p>
         ${[['all', '모든 논문'], ['recent', '최근 30일'], ['opened', '열어 본 것만']].map(([k, t]) => `<label class="opt"><input type="radio" name="keep" value="${k}" ${keepMode() === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}
         <p class="keep-n">${S.cached.size} / ${liveFiles().length}편 받아 둠</p></div>
       <button class="btn ghost clear-local">이 기기에 받아 둔 파일 비우기</button></section>
-    ${isApp() ? '' : `<section class="inst"><h3>앱으로 설치</h3><p class="sheet-p small">홈 화면(컴퓨터는 Dock·작업 표시줄)에 ${esc(APP_NAME)} 아이콘이 생기고, 주소창 없이 앱처럼 열립니다. 인터넷 없이도 받아 둔 논문을 읽을 수 있습니다.</p><button class="btn primary install-go">앱으로 설치</button></section>`}
-    <section class="lk"><h3>비밀번호 잠금 <small>이 기기</small></h3><p class="sheet-p small">앱을 열 때, 그리고 다른 앱이나 화면에 갔다가 이만큼 지나 돌아올 때 비밀번호를 묻습니다.</p>
-      <div class="keep" role="radiogroup" aria-label="돌아올 때 비밀번호 묻기">${LOCK_OPTS.map(([k, t]) => `<label class="opt"><input type="radio" name="lockafter" value="${k}" ${lockAfter() === k ? 'checked' : ''}><span>${k === '0' ? '바로 (다른 앱에 다녀올 때마다)' : k === 'off' ? '묻지 않음' : t + ' 넘게 떠나 있었을 때'}</span></label>`).join('')}</div></section>
-    <section><h3>올리기</h3><label class="opt"><input type="checkbox" class="an" ${S.prefs.autoName === false ? '' : 'checked'}><span>이름을 ‘저자_제목’으로 정리 <small>(부제 생략, 확실할 때만)</small></span></label></section>
-    <section class="mk-names"><h3>표지 이름 <small>모든 기기에서 같습니다</small></h3><p class="sheet-p small">논문 메뉴의 ★ △ ✕ 아래에 보이는 이름입니다. 책장에서 표지별로 걸러 볼 때도 씁니다.</p>
+    ${isApp() ? '' : `<section class="inst"><h3>앱으로 설치</h3><button class="btn primary install-go">앱으로 설치</button></section>`}
+    <section class="lk"><h3>비밀번호 잠금 <small>이 기기</small></h3>
+      <div class="keep" role="radiogroup" aria-label="돌아올 때 비밀번호 묻기">${LOCK_OPTS.map(([k, t]) => `<label class="opt"><input type="radio" name="lockafter" value="${k}" ${lockAfter() === k ? 'checked' : ''}><span>${k === '0' || k === 'off' ? t : t + ' 뒤'}</span></label>`).join('')}</div></section>
+    <section><h3>올리기</h3><label class="opt"><input type="checkbox" class="an" ${S.prefs.autoName === false ? '' : 'checked'}><span>이름을 ‘저자_제목’으로 정리</span></label></section>
+    <section class="mk-names"><h3>표지 이름</h3>
       ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(markName(g))}" placeholder="${esc(MARK_DEF[g])}" maxlength="12" enterkeyhint="done"></label>`).join('')}</section>
-    <section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><p class="sheet-p small">Safari나 파일 앱의 공유 버튼에서 바로 책장에 넣습니다. 키를 한 번 만들어 단축어에 넣어 두면 됩니다.</p><button class="btn share-key">공유 키 만들기</button></section>
-    <section><h3>시작하기 <small>책장 첫 화면의 안내</small></h3><p class="sheet-p small">접어 둔 시작하기 목록을 책장 첫 화면에 다시 보입니다.</p><button class="btn ghost ln-start">시작하기 다시 보기</button></section><!-- LABNEXT-HOOK 6/7 -->
-    <section><h3>백업</h3><p class="sheet-p small">표시와 폴더 정리는 날마다, 처음 바뀌기 전 상태가 서버에 60일 동안 남습니다. 표시를 잘못 지웠다면 그 논문의 ⋯ 메뉴에서 <b>예전 표시 되살리기</b>를 고르세요.</p><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
-    <section class="dg"><h3>점검 결과 <small>바깥 자료에 닿는지 · 최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div><p class="kv-note">위 표는 연구실 서버의 직접 연결 기록입니다. 이 PC의 ScienceON 연결은 아래 버튼으로 별도 확인합니다. 아래에서 공공데이터포털을 포함한 실제 검색을 확인할 수 있습니다.</p><button class="btn ghost law-check" type="button">법령 목록 점검</button><p class="kv-note law-result" role="status"></p><button class="btn ghost kci-check" type="button">KCI 제목 검색 점검</button><p class="kv-note kci-result" role="status"></p><button class="btn ghost so-check" type="button">ScienceON 검색 점검</button><p class="kv-note so-result" role="status"></p></section>
-    <section class="errs"><h3>오류 기록 <small>이 기기에만 · 최근 ${ERR_MAX}건</small></h3>${errHtml()}</section>
+    <section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><button class="btn share-key">공유 키 만들기</button></section>
+    <section><h3>시작하기</h3><button class="btn ghost ln-start">시작하기 다시 보기</button></section><!-- LABNEXT-HOOK 6/7 -->
+    <section><h3>백업</h3><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
+    <section class="dg"><h3>점검 결과 <small>최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div><button class="btn ghost law-check" type="button">법령 목록 점검</button><p class="kv-note law-result" role="status"></p><button class="btn ghost kci-check" type="button">KCI 제목 검색 점검</button><p class="kv-note kci-result" role="status"></p><button class="btn ghost so-check" type="button">ScienceON 검색 점검</button><p class="kv-note so-result" role="status"></p></section>
+    <section class="errs"><h3>오류 기록 <small>최근 ${ERR_MAX}건</small></h3>${errHtml()}</section>
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
     <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
   $('.share-key', box).onclick = () => shareKeySheet();
@@ -303,7 +303,7 @@ async function settings() {
   $('.mk-names', box).addEventListener('compositionend', (e) => { if (e.target.dataset.mk) e.target.dispatchEvent(new Event('input', { bubbles: true })); });
   $('.keep', box).onchange = (e) => { if (e.target.name !== 'keep') return; S.prefs.keep = e.target.value; store.put('kv', 'prefs', S.prefs); prefetch(); };
   $('.clear-local', box).onclick = async () => {
-    if (!(await confirmBox('받아 둔 파일 비우기', '이 기기에 받아 둔 사본만 지웁니다. 책장 서버의 파일과 표시는 그대로입니다.', '비우기'))) return;
+    if (!(await confirmBox('받아 둔 파일 비우기', '이 기기의 사본만 지웁니다. 올린 파일과 표시는 그대로입니다.', '비우기'))) return;
     await store.clear('files'); S.cached = new Set(); render(); closeSheet(); toast('비웠습니다');
   };
   const ec = $('.err-copy', box); if (ec) ec.onclick = () => copyText(errText());

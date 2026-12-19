@@ -148,10 +148,10 @@ export async function refsDialog(env) {
       ${rows.length ? `<div class="rx-opts"><label>쟁점<select data-rx="issue"><option value="">전체 (${rows.length}건)</option>${issues.map((x) => `<option${x === issue ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
         <label class="rx-check"><input type="checkbox" data-rx="cases"${cases ? ' checked' : ''}> 판례·법령도 목록에 넣기</label></div>
       <div class="rx-list" tabindex="0" aria-label="참고문헌 미리 보기">${groups.map((g) => `<h3>${esc(g.name)}</h3><ul>${g.items.map((it) => `<li>${esc(it.text)}</li>`).join('')}</ul>`).join('') || '<p class="rx-none">이 조건에 맞는 문헌이 없습니다.</p>'}</div>
-      <p class="rx-note">근거함에 담긴 인용 문구를 읽어 정리했습니다. 권호·면수가 빠진 자료는 그대로 나오므로 내보낸 뒤 확인해 주세요.</p>
+      <p class="rx-note">권호·면수가 빠진 자료는 내보낸 뒤 확인해 주세요.</p>
       <div class="rx-acts"><button type="button" data-rx="hwpx" class="rx-main"${n ? '' : ' disabled'}>한글 (.hwpx)</button><button type="button" data-rx="copy"${n ? '' : ' disabled'}>복사</button>
         <button type="button" data-rx="ris"${n ? '' : ' disabled'}>RIS</button><button type="button" data-rx="bib"${n ? '' : ' disabled'}>BibTeX</button><button type="button" data-rx="docx"${n ? '' : ' disabled'}>Word (.docx)</button></div>`
-    : '<p class="rx-none">근거함에 담은 자료가 없습니다. 판결·법령·논문 화면의 ‘근거 담기’로 담으면 여기서 목록으로 내보낼 수 있습니다.</p>'}
+    : '<p class="rx-none">근거함에 담은 자료가 없습니다.</p>'}
       <div class="rx-status" role="status" aria-live="polite"></div>`;
   };
   draw();
@@ -225,7 +225,7 @@ function homeNode(env, html) {
     const b = e.target.closest('[data-st]');
     if (!b) return;
     const act = b.dataset.st;
-    if (act === 'hide') { try { localStorage.setItem('lab-start-hidden:' + env.room, '1'); } catch (err) { /* */ } node.remove(); homeLast = null; env.toast && env.toast('시작하기를 접었습니다. 설정에서 다시 볼 수 있습니다.', 4200); }
+    if (act === 'hide') { try { localStorage.setItem('lab-start-hidden:' + env.room, '1'); } catch (err) { /* */ } node.remove(); homeLast = null; env.toast && env.toast('시작하기를 접었습니다'); }
     else if (act === 'upload') env.upload && env.upload();
     else if (act === 'open') { const first = env.files && env.files()[0]; if (first && env.openFile) env.openFile(first.id, {}); }
     else if (act === 'evidence') env.showEvidence && env.showEvidence();
@@ -241,5 +241,5 @@ export async function startAgain(env) {
   try { const ST = await import('./startlist.js'); const p = ST.progress(ST.steps(await ST.facts(env))); done = p.done === p.total; } catch (e) { /* not known */ }
   const c = document.querySelector('.app .content');
   if (c && !done) await home(env, c);
-  env.toast && env.toast(done ? '시작하기의 다섯 단계를 모두 마쳤습니다.' : '책장 첫 화면에 시작하기를 다시 보입니다.');
+  env.toast && env.toast(done ? '시작하기의 다섯 단계를 모두 마쳤습니다.' : '시작하기를 다시 보입니다.');
 }

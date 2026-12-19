@@ -136,7 +136,7 @@ window.addEventListener('unhandledrejection', (e) => errNote('처리되지 않�
 // no answer, said as it is (the same words everywhere): this device has no internet — '인터넷에 연결되면 …' — or it has, and
 // the 책장 server did not answer — '책장 서버에 닿지 않습니다 · 잠시 뒤 다시 …' (the line at the top says the same)
 const noNet = () => navigator.onLine === false;
-const unreached = (then, again = '해 주세요') => (noNet() ? `인터넷에 연결되면 ${then}` : `책장 서버에 닿지 않습니다 · 잠시 뒤 다시 ${again}`);
+const unreached = (then, again = '해 주세요') => (noNet() ? `인터넷에 연결되면 ${then}` : `서버에 닿지 않습니다 · 잠시 뒤 다시 ${again}`);
 const offline = (e) => !!e && (e.code === 'offline' || api.isOffline(e));
 
 const S = {
@@ -240,7 +240,7 @@ function unsentWords(left, places) {
 const KEPT_AT_SIGNOUT = /^(?:reading-memos|notebook-sync|evidence:v1|evidence-sync):/;
 async function signOutHere() {
   if (signingOut) return;
-  if (!(await confirmBox('로그아웃', '이 기기에서 로그아웃하면 받아 둔 파일과 표시 사본 등 이 기기의 연구실 데이터가 지워집니다. 연구 메모와 근거함은 이 기기와 연구실 서버에 남습니다.', '로그아웃', true))) return;
+  if (!(await confirmBox('로그아웃', '이 기기에 받아 둔 파일과 표시 사본이 지워집니다. 연구 메모와 근거함은 남습니다.', '로그아웃', true))) return;
   if (signingOut) return;
   signingOut = true;
   try {
@@ -251,8 +251,8 @@ async function signOutHere() {
     hideToast();
     const what = unsentWords(left, stateDirty.size);
     if (!left || what) {
-      const text = left ? `${what}: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다. 인터넷에 연결한 뒤 다시 로그아웃하면 먼저 올려 둡니다.`
-        : '서버에 올리지 못한 변경이 있는지 확인하지 못했습니다. 지금 로그아웃하면 이 기기에만 있던 변경은 사라질 수 있습니다.';
+      const text = left ? `${what}: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다. 인터넷에 연결한 뒤 다시 로그아웃하세요.`
+        : '올리지 못한 변경이 있는지 확인하지 못했습니다. 지금 로그아웃하면 이 기기에만 있던 변경은 사라질 수 있습니다.';
       if (!(await confirmBox('아직 올리지 못한 변경', text, '그래도 로그아웃', true))) return;
     }
     clearTimeout(notebookTimer);notebookState=null;
@@ -298,7 +298,7 @@ function deviceName() {
 
 function showSetup() {
   booted();
-  document.body.innerHTML = `<div class="gate"><div class="gate-card"><h1 class="brand-big">${esc(APP_NAME)}</h1><p class="gate-s">책장 서버를 준비하고 있습니다.<br>준비가 끝나면 이 화면에서 바로 쓸 수 있습니다.</p></div></div>`;
+  document.body.innerHTML = `<div class="gate"><div class="gate-card"><h1 class="brand-big">${esc(APP_NAME)}</h1><p class="gate-s">준비 중입니다</p></div></div>`;
 }
 
 /* ================= a 연구실 whose first visitor sets its PIN (config firstPin) =================
@@ -322,7 +322,7 @@ function showPinSetup() {
     <p class="gate-s" role="status">비밀번호로 쓸 숫자 6자리를 넣어 주세요</p>
     <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
     <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>
-    <p class="gate-note gate-keep">이 비밀번호는 여기서 다시 찾을 수 없습니다. 잊지 않도록 안전한 곳에 적어 두세요.</p></div></div>`;
+    <p class="gate-note gate-keep">이 비밀번호는 다시 찾을 수 없습니다</p></div></div>`;
   const msg = $('.gate-s'), card = $('.gate-card');
   const draw = () => document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
   const say = (text, bad) => {
@@ -350,7 +350,7 @@ function showPinSetup() {
       if (e.code === 'weak_pin') again('누구나 짐작할 수 있는 번호입니다 · 다른 6자리로 정해 주세요');
       else if (e.code === 'bad_pin') again('숫자 6자리로 정해 주세요');
       else if (e.code === 'pin_set') { busy = false; showLogin('방금 다른 곳에서 비밀번호가 정해졌습니다. 그 비밀번호를 넣어 주세요.'); }
-      else if (api.isOffline(e)) again(navigator.onLine ? '책장 서버에 아직 연결할 수 없습니다 · 잠시 뒤에 다시 해 주세요' : '인터넷에 연결되어 있지 않습니다');
+      else if (api.isOffline(e)) again(navigator.onLine ? '서버에 연결할 수 없습니다 · 잠시 뒤에 다시 해 주세요' : '인터넷에 연결되어 있지 않습니다');
       else again('지금은 정할 수 없습니다 · 잠시 뒤에 다시 해 주세요');
     }
   };
@@ -370,8 +370,7 @@ function showLogin(message) {
     <h1 class="brand-big">${esc(APP_NAME)}</h1>
     <p class="gate-s">${esc(message || '비밀번호 6자리를 넣어 주세요')}</p>
     <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
-    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>
-    <p class="gate-note gate-keep">앱을 열 때마다 비밀번호를 묻습니다 · 설정에서 바꿀 수 있습니다</p></div></div>`;
+    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div></div></div>`;
   const msg = $('.gate-s'), card = $('.gate-card');
   const draw = () => document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
   const press = async (k) => {
@@ -396,7 +395,7 @@ function showLogin(message) {
       else if (e.code === 'locked' && e.slow) msg.textContent = '시도가 많습니다 · 1분 뒤 다시 넣어 주세요';
       else if (e.code === 'locked') msg.textContent = `여러 번 틀렸습니다 · ${wait()} 뒤 다시 넣어 주세요`;
       else if (e.code === 'no_pin' && FIRST_PIN) { showPinSetup(); return; }   // (no PIN set yet: the first visitor sets it)
-      else if (api.isOffline(e)) msg.textContent = navigator.onLine ? '책장 서버에 아직 연결할 수 없습니다. 잠시 뒤에 다시 해 주세요.' : '인터넷에 연결되어 있지 않습니다';
+      else if (api.isOffline(e)) msg.textContent = navigator.onLine ? '서버에 연결할 수 없습니다. 잠시 뒤에 다시 해 주세요.' : '인터넷에 연결되어 있지 않습니다';
       else msg.textContent = '지금은 로그인할 수 없습니다. 잠시 뒤에 다시 해 주세요.';
     }
   };
@@ -540,7 +539,7 @@ function showLock(opts = {}) {
       // the lock, and the PIN goes to the server once it answers (a wrong one locks it again then); after a digest was
       // dropped for wrong PINs (had: a mark of it is kept), only online
       if (!had && !(await store.get('kv', 'lockvGone').catch(() => null))) { heldPin = pin; open(); return; }
-      fail(navigator.onLine ? '책장 서버에 연결할 수 없습니다 · 잠시 뒤 다시 넣어 주세요' : '인터넷에 연결되어 있지 않습니다 · 인터넷에 연결되어야 열 수 있습니다');
+      fail(navigator.onLine ? '서버에 연결할 수 없습니다 · 잠시 뒤 다시 넣어 주세요' : '인터넷에 연결되어 있지 않습니다 · 인터넷에 연결되어야 열 수 있습니다');
     } finally { clearTimeout(timer); }
   };
   $('.pad', w).onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) press(b.dataset.d); };
@@ -550,7 +549,7 @@ function showLock(opts = {}) {
 // 설정: 잠금 끄기 asks the PIN (the server turns the mode off only with it); anything else is this device's own setting
 function lockOffSheet(done) {
   let pin = '', busy = false;
-  const box = sheet(`<h2>잠금 끄기</h2><p class="sheet-p">이 기기에서 더는 비밀번호를 묻지 않습니다. 확인을 위해 비밀번호를 넣어 주세요.</p>
+  const box = sheet(`<h2>잠금 끄기</h2><p class="sheet-p">비밀번호를 넣어 주세요</p>
     <p class="gate-s lk-msg"></p><div class="dots lk-dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
     <div class="pad lk-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>`);
   const msg = $('.lk-msg', box);
@@ -800,7 +799,7 @@ function renderOffline() {
   const o = $('.offline'); if (!o) return;
   const down = navigator.onLine && api.serverDown();
   o.hidden = navigator.onLine && !down;
-  o.textContent = down ? '책장 서버에 연결할 수 없습니다 · 이 기기에 받아 둔 논문은 읽을 수 있습니다' : '인터넷에 연결되어 있지 않습니다 · 이 기기에 받아 둔 파일만 열 수 있습니다';
+  o.textContent = down ? '서버에 연결할 수 없습니다 · 이 기기에 받아 둔 논문만 열 수 있습니다' : '인터넷에 연결되어 있지 않습니다 · 이 기기에 받아 둔 파일만 열 수 있습니다';
 }
 
 /* ---------- 연구 메모: read only the current room's local notebook ---------- */
@@ -893,7 +892,7 @@ async function toggleNotebook(){
   const on=!notebookState?.enabled;
   if(on&&!notebookReady)return;
   if(!await confirmBox(on?'이 기기에서 메모 동기화 켜기':'이 기기에서 메모 동기화 끄기',
-    on?'기존 메모와 선택한 원문, 논문 제목을 이 연구실 서버로 보냅니다. 같은 연구실에서 동기화를 켠 기기끼리 수정과 삭제도 공유합니다. 다른 수정본은 사본으로 남깁니다.':'이 기기의 자동 전송을 중지합니다. 서버와 이 기기에 저장된 메모는 유지됩니다.',on?'켜기':'끄기'))return;
+    on?'메모와 선택한 원문, 논문 제목을 서버에 올려 동기화를 켠 기기끼리 맞춥니다.':'올려 둔 메모와 이 기기의 메모는 그대로 남습니다.',on?'켜기':'끄기'))return;
   if(!api.hasToken()||lockShown)return;
   try{
     const state={enabled:on,epoch:rid(18),tag:'',base:[]};

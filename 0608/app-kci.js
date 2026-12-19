@@ -278,7 +278,7 @@ async function kciNewSec(sec, live) {
       (loaded.get(lastKey)?.length || extra.get(lastKey)?.length);
     const note = noMatch && html && !failed ? ' · '+monthName(lastKey)+'에 표시할 관심 논문이 없습니다' : '';
     const empty = failed ? '목록을 불러오지 못했습니다' : noMatch ?
-      monthName(lastKey)+(byMonth.size>1?'까지':'에')+' 표시할 관심 논문이 없습니다. 법학 전 분야에서도 확인할 수 있습니다.' :
+      monthName(lastKey)+(byMonth.size>1?'까지':'에')+' 표시할 관심 논문이 없습니다' :
       '이 기간에 표시할 수집 논문이 없습니다';
     const moreLabel = failed || (!idx && !more) ? '목록 다시 불러오기' : older ? monthName(older)+' 더 보기' : '더 보기';
     sec.hidden = false;

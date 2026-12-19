@@ -201,11 +201,11 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
     clearTimeout(timer);
     dialog.setAttribute('aria-label','근거함 백업·복원');
     dialog.innerHTML=header('근거함 백업·복원')+`
-      <form><small>근거함 전체와 개인 메모만 포함합니다. PDF 파일은 제외됩니다. 암호를 잊으면 복원할 수 없습니다.</small>
+      <form><small>암호를 잊으면 복원할 수 없습니다.</small>
       ${restore?'<label>백업 파일<input type="file" name="backup" accept=".evault" required></label>':''}
       <label>백업 암호<input type="password" name="secret" required autocomplete="new-password" maxlength="200"
-        placeholder="${restore?'백업할 때 정한 암호':'로그인 번호와 다른 긴 암호를 권장합니다'}"></label>
-      ${restore?'<small>같은 연구실에서 백업한 자료만 추가합니다. 이미 담긴 자료는 그대로 유지합니다.</small>':
+        placeholder="${restore?'백업할 때 정한 암호':'새 암호'}"></label>
+      ${restore?'':
         '<label>암호 확인<input type="password" name="again" required autocomplete="new-password" maxlength="200"></label>'}
       ${message}
       <div class="ev-actions"><button type="button" data-ev="back">목록</button>
@@ -299,7 +299,7 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
           <button type="button" data-ev="remove">삭제</button>
           <button type="button" data-ev="copy">출처 복사</button>
           <button type="button" data-ev="edit">검토</button>
-        </div></article>`).join('') || '<p class="ev-empty">'+(index.length?'조건에 맞는 자료가 없습니다.':'판례·조문·논문·의안이나 연구 메모에서 ‘근거 담기’를 누르세요. 쟁점별로 모아 검토할 수 있습니다.')+'</p>';
+        </div></article>`).join('') || '<p class="ev-empty">'+(index.length?'조건에 맞는 자료가 없습니다.':'담은 자료가 없습니다.')+'</p>';
     results.insertAdjacentHTML('beforeend',html);
     if (found.length>limit) results.insertAdjacentHTML('beforeend','<button type="button" data-ev="more">더 보기</button>');
   }
