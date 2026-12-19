@@ -2481,7 +2481,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
     /* radius · space · type */
     --n-r1: 6px; --n-r2: 10px; --n-r3: 14px; --n-r4: 20px;
     --n-s1: 4px; --n-s2: 8px; --n-s3: 12px; --n-s4: 20px;
-    --n-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+    --n-mono: var(--f);   /* (12.19) the counts in the room's own sans, numerals even (a monospace's wide space stretched "53편 이상") */
     --n-serif: "Noto Serif KR", "Nanum Myeongjo", AppleMyungjo, Batang, serif;
     --sw: 236px;   /* the rail's width (61px folded) */
   }
@@ -2963,3 +2963,10 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 
 /* (12.19) the lock screen's note breaks between words, in two even lines: never "바꿀 | 수 있습니다" */
 .gate-note{ word-break: keep-all; text-wrap: balance; }
+
+/* (12.19) the small counts: even numerals, no tracking, in the room's sans */
+.views .nv-c, .usage-t, .sel-n b, .tabs-btn em, .sec-n, .rd-tabcount, .rd-find-n, .rd-pg, .toc em, .mlist em, .rm-loc, .mn-cardtop { font-variant-numeric: tabular-nums; }
+.sec-n, .rd-find-n, .mn-cardtop { letter-spacing: 0; }
+/* (12.19, the owner: "논문·판례·법령 화면") on a wide screen the search column (860) stands in the middle of the page, not
+   against the rail with an empty field to its right */
+@media (min-width: 1200px) { .main.law-mode > .content { padding-left: max(20px, calc((100% - 860px) / 2)); padding-right: max(20px, calc((100% - 860px) / 2)); } }
