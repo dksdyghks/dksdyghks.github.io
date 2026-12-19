@@ -66,6 +66,7 @@ try{token = sessionStorage.getItem('log:token');}catch(e){token = null;}
 }
 function setToken(t){
 if(t !== token){
+try{if(token)fetch(API + '/log/session',{method: 'DELETE',headers:{authorization: 'Bearer ' + token},keepalive: true}).catch(()=>{});}catch(e){}
 ++listSequence;
 inflight.clear();
 ownerExp = 0;
@@ -245,8 +246,20 @@ if(i < t.length)out.push({t: t.slice(i),st: null});
 return out;
 }
 const stClass =(st)=>[st.sz && 't-' + st.sz,st.c && 'c-' + st.c,st.m && 'm-' + st.m].filter(Boolean).join(' ');
+const URL_IN = /\bhttps?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&()*+,;=%]+/g;
+function linkOut(u){
+let tail = '';
+const q = u.search(/&(?:quot|#39|lt|gt);/);
+if(q >= 0){tail = u.slice(q);u = u.slice(0,q);}
+for(;;){
+const c = u.slice(-1),open =(u.match(/\(/g)|| []).length,shut =(u.match(/\)/g)|| []).length;
+if(!/[.,;:!?*\]]/.test(c)&& !(c === ')' && shut > open))break;
+tail = c + tail;u = u.slice(0,-1);
+}
+return /^https?:\/\/[^/?#&]/.test(u)? `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>${tail}` : u + tail;
+}
 function inlinePlain(t){
-return esc(t).replace(BOLD,'<b>$1</b>').replace(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)\]'"*]/g,(u)=> `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>`);
+return esc(t).replace(BOLD,'<b>$1</b>').replace(URL_IN,linkOut);
 }
 function inline(t){
 const cs = chunks(t);
@@ -732,7 +745,7 @@ return['day','sea','plum'][h % 3];
 const num =(n)=> String(n || 0).padStart(2,'0');
 const kstToday =()=> new Date(Date.now()+ 9 * 3600e3).toISOString().slice(0,10);
 const ahead =(x)=> owner && !x.private && typeof x.date === 'string' && x.date > kstToday();
-const lockMark =(x)=>(x.private ? `<span class="lk" title="비공개" aria-label="비공개">${ICON.lock}</span>` : ahead(x)? '<span class="ahd">예약</span>' : '');
+const lockMark =(x)=>(x.private ? `<span class="lk" title="비공개">${ICON.lock}<span class="vh">비공개</span></span>` : ahead(x)? '<span class="ahd">예약</span>' : '');
 function row(x,i,terms,no,dense){
 const ex = dense && !terms?.length ? '' : excerptLine(x,terms,!dense);
 return `<li class="card r c-${catKey(x.cat)}${x.cover ? ' ph' : ''}" style="--i:${Math.min(i,12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` +
@@ -959,7 +972,7 @@ try{
 await ownCall('삭제','/log/p/' + post.id +(how === 'purge' ? '?purge=1' : ''),{method: 'DELETE'});
 posts = posts.filter((x)=> x.id !== post.id);dropPost(post.id);draftDrop(post.id);keepListO();
 toast(how === 'purge' ? '영구 삭제했어요' : '휴지통에 넣었어요 · 3일 뒤 사라져요');go('./',true);
-}catch(e){fail(e);}
+}catch(e){fail(e,null,'지우지');}
 });
 }
 function focusTitle(){
@@ -1050,7 +1063,7 @@ const item =(x)=>{
 const me = x.id === post.id;
 const k = x.cover,mine = k &&(had.has(imgUrl(k))? 'had' : String(post.body || '').includes('img:' + k)? 'body' : '');
 const inner = `<span class="ml-pic${k ? '' : ' none'}">${k ? `<img ${mine === 'had' ? `src="${imgUrl(k)}"` : mine ? `data-k="${esc(k)}"` : `src="${smallUrl(k)}"`} alt="" loading="lazy" decoding="async">` : ICON.text}</span>` +
-`<span class="ml-tx"><span class="ml-t">${phrases(x.title)}</span><span class="ml-m">${me ? '<span class="now">지금 읽는 글</span>' : ''}<span>${showDate(x.date)}</span>${x.private ? `<span class="lk" aria-label="비공개">${ICON.lock}</span>` : ''}</span></span>`;
+`<span class="ml-tx"><span class="ml-t">${phrases(x.title)}</span><span class="ml-m">${me ? '<span class="now">지금 읽는 글</span>' : ''}<span>${showDate(x.date)}</span>${x.private ? `<span class="lk">${ICON.lock}<span class="vh">비공개</span></span>` : ''}</span></span>`;
 return `<li>${me ? `<span class="ml-a me" aria-current="page">${inner}</span>` : `<a class="ml-a" href="?p=${esc(x.id)}" data-go data-id="${esc(x.id)}">${inner}</a>`}</li>`;
 };
 const older = posts[i + 1],newer = posts[i - 1];
@@ -1341,7 +1354,7 @@ ev.preventDefault();
 const b = f.querySelector('[type=submit]');b.disabled = true;perr.textContent = '';
 try{
 const d = await call('/log/session',{method: 'POST',body:{password: pw.value}});
-setToken(d.token);ownerExp = Number(d.ttl)> 0 ? Date.now()+ Number(d.ttl): 0;owner = true;end(true);
+setToken(d.token);ownerExp = Number(d.ttl)> 0 ? Date.now()+ Number(d.ttl): 0;owner = true;end(true);setTimeout(() => loadList().then((ch) => { if (ch && !params().p && !document.querySelector('.sheet')) refreshVisibleList(); }).catch(() => {}), 450);
 }catch(e){
 const d = e.data ||{};
 pw.value = '';pw.focus();f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake');
@@ -1386,7 +1399,7 @@ let d;try{d = await ownCall('휴지통','/log/trash');}catch(e){sayAgain(say,loa
 const list = d.posts.slice().sort((a,b)=> a.until - b.until),n = list.length;
 if(n !== shown){art.innerHTML = basket(n);if(shown >= 0)art.firstChild.classList.add('wob');shown = n;}
 say.innerHTML = n ? `<p><b>${n}편</b>이 담겨 있어요.<br>3일이 지나면 조용히 비워져요.</p>` : '<p class="clean">깨끗하게 비어 있어요</p><p>지운 글은 3일 동안 여기서 기다려요.</p>';
-body.innerHTML = n ? `<ul class="bin-list">${list.map((x)=> `<li class="bin-it" data-id="${x.id}"><div class="bin-top"><div class="bin-tt"><b>${esc(x.title)}</b><span>${goneOn(x.gone)}</span></div>${leftPill(x.until)}</div>
+body.innerHTML = n ? `<ul class="bin-list">${list.map((x)=> `<li class="bin-it" data-id="${esc(x.id)}"><div class="bin-top"><div class="bin-tt"><b>${esc(x.title)}</b><span>${goneOn(x.gone)}</span></div>${leftPill(x.until)}</div>
       <div class="bin-acts"><button class="btn quiet" type="button" data-d>영구 삭제</button><button class="btn soft" type="button" data-r>${ICON.undo}되살리기</button></div></li>`).join('')}</ul>` : '';
 body.querySelectorAll('.bin-it').forEach((li)=>{
 const id = li.dataset.id,busy =(on)=> li.querySelectorAll('button').forEach((b)=>{b.disabled = on;});
@@ -1397,13 +1410,13 @@ const d = await ownCall('휴지통','/log/trash/' + id + '/restore',{method: 'PO
 if(d && d.entry){placeEntry(plainPost(d.entry));keepListO();loadList().catch(()=>{});}else await loadList();
 if(!params().p){app.classList.add('again');listPage();}toast('되살렸어요');setTimeout(load,380);
 }
-catch(e){busy(false);fail(e);}
+catch(e){busy(false);if(e && e.status === 409)toast('같은 글이 이미 목록에 있어요');else fail(e,null,'되살리지');}
 });
 li.querySelector('[data-d]').addEventListener('click',async()=>{
 if(!confirm('영구 삭제할까요? 되돌릴 수 없어요.'))return;
 busy(true);
 try{await ownCall('휴지통','/log/trash/' + id,{method: 'DELETE'});li.classList.add('gone');toast('영구 삭제했어요');setTimeout(load,380);}
-catch(e){busy(false);fail(e);}
+catch(e){busy(false);fail(e,null,'지우지');}
 });
 });
 }
@@ -1810,7 +1823,7 @@ const s = sheet(`<div class="sh-head"><h2>${researchKey ? '1502호 · 연구노�
 const $ =(id)=> s.el.querySelector('#' + id);
 const ed = $('f-body'),note = $('f-note'),view = $('f-view');
 let settled = !draft,done = false,saveT = 0,saving = false;
-const snap =()=>({date: $('f-date').value,title: $('f-title').value,cat: $('f-cat').value,body: text(),private: $('f-priv').checked,cover: curCover(),saved: Date.now()});
+const snap =()=>({date: $('f-date').value,title: $('f-title').value,cat: $('f-cat').value,body: text(),private: $('f-priv').checked,cover: curCover(),rev,saved: Date.now()});
 const status = $('f-status');
 if(researchKey){
 const label = $('f-priv').closest('label');
@@ -2322,7 +2335,7 @@ if(s.el.dataset.dirty && !confirm('지금 입력한 내용을 이전 초안으�
 const d = draft;
 if(/^\d{4}-\d{2}-\d{2}$/.test(d.date || ''))$('f-date').value = d.date;
 $('f-title').value = d.title || '';$('f-cat').value = d.cat || '';$('f-priv').checked = !!d.private;
-coverKey = d.cover || '';fill(d.body || '');settle();dirty();
+if(post && typeof d.rev === 'string')rev = d.rev;coverKey = d.cover || '';fill(d.body || '');settle();dirty();
 ed.focus({preventScroll: true});caretIn(ed.lastChild,true);toast('쓰던 글을 불러왔어요');
 });
 $('f-drop').addEventListener('click',()=>{draftDrop(did);settle();(isNew ? $('f-title'): ed).focus({preventScroll: true});});
@@ -2477,8 +2490,8 @@ $('f-err').textContent = '저장하지 않았어요. 쓴 내용은 초안으로 
 if(incoming){$('f-resume').click();keep();}
 setTimeout(()=>(draft ? $('f-resume'): isNew ? $('f-title'): ed).focus({preventScroll: true}),350);
 }
-async function fail(e,where){
-const msg = e && e.status === 401 ? '비밀번호 시간이 지났어요. 다시 눌러 주세요' : e && e.status === 413 ? '사진이 너무 커요' : '저장하지 못했어요. 잠시 뒤 다시 해 주세요';
+async function fail(e,where,what){
+const msg = e && e.status === 401 ? '비밀번호 시간이 지났어요. 다시 눌러 주세요' : e && e.status === 413 ? '사진이 너무 커요' : (what || '저장하지')+ ' 못했어요. 잠시 뒤 다시 해 주세요';
 if(where)where.textContent = msg;else toast(msg);
 }
 let tt = 0;

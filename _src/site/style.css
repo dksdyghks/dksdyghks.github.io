@@ -842,3 +842,36 @@ button { font: inherit; color: inherit; }
     .card { padding-top: 40px; }
   }
 }
+/* ---------- (12.19, the owner's list, settled by eye) ---------- */
+@media screen {
+  /* the interests a little lower against the print (their head no longer near the name's foot) */
+  .ri { margin-top: calc(var(--ov) + var(--pw) * .16); }
+  /* the years: a size smaller, and out at the sheet's right edge (the dotted line goes with them) */
+  .tl-mark { right: -16px; font-size: 11px; letter-spacing: .03em; }
+  .edu > li::before, .car > li::before { right: -3px; }
+  /* the last row closer to the year that ends the line */
+  .edu > li:last-child, .car > li:last-child { padding-bottom: 10px; }
+  .edu, .car { padding-bottom: 22px; }
+  /* a paper's title leads; the journal, the volume and the pages all in the quiet line under it */
+  .by .jr { color: var(--mute); }
+  /* (KO) the school beside its degrees, the academy beside its department: one line, as 수상 sets an award beside its giver.
+     A phone keeps them stacked: there "University of Queensland" alone fills the line, and the group stays one shape */
+  @media (min-width: 561px) {
+    [lang=ko] .inst-t { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; }
+    [lang=ko] .inst-t .sub-line { margin-top: 0; }
+  }
+  /* the summary under 조교수: the middle dots evenly spaced (the space after each is already a gap), and the line set at
+     the optical middle of its two rules rather than 2px low */
+  .courses-when .dot { margin: 0 .12em 0 .36em; }
+  .courses-top > * { position: relative; top: -2px; }
+  @media (max-width: 560px) {
+    .ri { margin-top: calc(var(--ov) + var(--pw) * .08); }
+    .tl-mark { right: -10px; }
+    .edu > li::before, .car > li::before { right: 3px; }
+    /* the Korean page's door to the Log a little lower under the print */
+    .alt-log { top: 20px; }
+    .hero { padding-bottom: 54px; }
+    /* (Korean) 조교수 and its years on one line */
+    [lang=ko] .courses-top { display: flex; }
+  }
+}

@@ -467,7 +467,7 @@ PHOTO_SIZES = '(max-width: 480px) 52vw, (max-width: 900px) 241px, (max-width: 96
 # (12.19) the cover: the portrait cut out of its room, standing in front of the name
 CUT_SIZES = '(max-width: 820px) min(212px, 26vw), min(296px, 20vw)'  # (the print: a small one between the two notes on a phone; the computer's narrow column)
 def _srcset(k): return ', '.join(f'/img/{n} {w}w' for n, w in PHOTO[k]['webp'])
-LATEST = {'ko': '최신 논문', 'en': 'Latest'}
+LATEST = {'ko': '최신 연구 논문', 'en': 'Latest'}
 def latest(lang, sid):
     """(12.19) the newest paper beside the portrait, as a gallery's caption: its title and its journal and year."""
     p = max(PAPERS, key=lambda r: r[0])

@@ -3625,7 +3625,13 @@ const LOG_ID = /^[a-z0-9]{10}$/;
 const LOG_IMG = /^[0-9a-f]{24}\.(jpg|webp|png|gif)$/;
 const LOG_TYPES = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/png': 'png', 'image/gif': 'gif' };
 const LOG_IMG_MAX = 8 * 1024 * 1024;
-const logDate = (d) => typeof d === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d);
+// (12.19) a day that is on the calendar (no 2월 31일), from 1900 to two years ahead: a mistyped year would otherwise keep a
+// post 예약, hidden from readers, for good
+const logDate = (d) => {
+  if (typeof d !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d)) return false;
+  const [y, mo, da] = d.split('-').map(Number), t = new Date(Date.UTC(y, mo - 1, da));
+  return t.getUTCDate() === da && y >= 1900 && y <= new Date().getUTCFullYear() + 2;
+};
 const logText = (v, max) => String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, max);
 
 async function logIndexObj(env) {   // the index and the object it came from (its etag: a change is written only over it)
@@ -4061,7 +4067,7 @@ async function logShare(env, id) {
     + `<meta property="og:title" content="${t}"><meta property="og:description" content="${logEsc(desc)}"><meta property="og:image" content="${logEsc(img)}">`
     + `<meta property="og:url" content="${l}"><meta name="twitter:card" content="summary_large_image"><meta http-equiv="refresh" content="0; url=${l}">`
     + `</head><body><script>location.replace(${JSON.stringify(link)})</script><p><a href="${l}">${t}</a></p></body></html>`;
-  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; img-src https:" } });
+  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; img-src https:" } });
 }
 async function logRoute(req, env, ctx, p, m) {
   if (p[2] === 'session' && p.length === 3) {
@@ -4133,6 +4139,8 @@ async function logRoute(req, env, ctx, p, m) {
       if (!g) return err('not_found', 404);
       const { gone, ...post } = await g.json();
       if (!(Date.now() - (gone || 0) < LOG_KEEP)) { await env.BUCKET.delete(tk); return err('not_found', 404); }   // (past its three days: gone)
+      // (a post saved again under the same id since it was deleted is not written over: the trash keeps its copy)
+      if (await env.BUCKET.head('log/posts/' + post.id + '.json')) return err('exists', 409);
       const entry = logEntry(post);
       await Promise.all([
         env.BUCKET.put('log/posts/' + post.id + '.json', JSON.stringify(post), { httpMetadata: { contentType: 'application/json' } }),

@@ -194,6 +194,10 @@ display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overf
 .card.lead.text .cap { padding: 44px 48px 46px; gap: 14px; }
 .card.lead.text .ct { max-width: 20em; }
 }
+.rest > li.text:last-child .ct, .rest > li.text:last-child .ex{ max-width: 680px; }
+@media (prefers-reduced-motion: no-preference) {
+.card{ animation: rise .24s var(--spring) both; animation-delay: min(90ms, calc(var(--i) * 18ms)); }
+@keyframes rise { from { opacity: 0; translate: 0 5px; } }
 .again .card{ animation: none; }
 .again .card.new, .again .card.new ~ .card{ animation: rise .24s var(--spring) both; animation-delay: 0s; }
 .feed .card.text{ animation-duration: .35s; animation-delay: calc(min(var(--i, 0), 3) * 25ms); }
@@ -1415,3 +1419,33 @@ box-shadow: var(--gl-edge), 0 2px 4px rgba(20, 22, 28, .08), 0 18px 40px -16px r
 .tab[aria-pressed="false"], .chip:not(.on), .tail-own .binlink, .sheet .btn:not(.primary), .xbtn, .tools .btn:not(.on):not([aria-pressed="true"]){ background: var(--gl-spec), var(--gl-sheen), #FFFFFF; }
 }
 @media print { .top::before{ content: none; } }
+
+/* (12.19) details: a link in a post reads as ink over a vermilion rule, the Log's own colours rather than a browser blue;
+   the third ink one step lighter than the second, so counts and dates sit behind the words they belong to (4.7:1 still) */
+:root{ --ink-3: #686B74; }
+.a-body a{ color: var(--ink); text-decoration-color: rgba(194, 69, 45, .55); text-decoration-thickness: 1.5px; text-underline-offset: 4px; transition: color .2s, text-decoration-color .2s; }
+@media (hover: hover) { .a-body a:hover{ color: var(--vm-d); text-decoration-color: var(--vm); } }
+
+/* ───── (12.19) the refined layer: what read as dated is set quietly, in the homepage's manner ─────
+   The wordmark and the lead number keep their face, size and place (the cat keeps its seat on the o), but their depth is
+   a soft shadow under ink, not a coloured block extruded behind; a category is a coloured dot and a word, not a glossy flag;
+   the chosen pill is plain ink without a varnish; the masthead closes on one rule, not a double one; the cards rest on
+   a lighter shadow. The glass of the pills is kept as it was. */
+:root{
+  --lift: 0 0 0 1px rgba(29, 27, 24, .06), 0 1px 2px rgba(29, 27, 24, .04), 0 20px 36px -26px rgba(29, 27, 24, .3);
+  --lift2: 0 0 0 1px rgba(29, 27, 24, .07), 0 2px 4px rgba(29, 27, 24, .05), 0 30px 48px -28px rgba(29, 27, 24, .36);
+}
+.lockup .mast, .wrap .mast{ text-shadow: 0 1px 0 rgba(255, 255, 255, .75), 0 3px 6px rgba(29, 27, 24, .08), 0 16px 30px rgba(29, 27, 24, .16); }
+.feat .r-n{ text-shadow: 0 1px 0 rgba(255, 255, 255, .7), 0 10px 22px rgba(29, 27, 24, .14); }
+.mh{ border-bottom: 1px solid var(--ink); }
+.tg, .article .a-meta .cat-t, .a-head .tag.cat-t{ background: none; color: var(--ink-2); -webkit-clip-path: none; clip-path: none; padding: 0; height: auto; border-radius: 0;
+  font: 600 12.5px/22px var(--font); letter-spacing: .01em; text-shadow: none; }
+.tg::before, .article .a-meta .cat-t::before, .a-head .tag.cat-t::before{ content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%;
+  background: var(--c, var(--ink)); vertical-align: 1px; }
+.article .a-meta .cat-t{ display: inline-block; }
+.tab[aria-pressed="true"], .chip.on, .btn.primary:not([disabled]), .bar-note, .go{ background: var(--ink); box-shadow: 0 1px 2px rgba(29, 27, 24, .2), 0 10px 20px -12px rgba(29, 27, 24, .5); }
+.tab .dot{ background: var(--c); box-shadow: none; }
+.tab[aria-pressed="true"] .dot{ background: #fff; box-shadow: none; }
+.article .a-by{ border-bottom: 1px solid var(--ink); }
+/* the footer's shelf on a plain warm paper, one hairline round it and a low shadow, not a varnished gradient box */
+.foot-in{ background: #EEEAE1; box-shadow: inset 0 0 0 1px rgba(29, 27, 24, .07), 0 18px 36px -30px rgba(29, 27, 24, .35); }
