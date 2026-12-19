@@ -1391,3 +1391,6 @@ button { font: inherit; color: inherit; }
 }
 /* the first year beside an English name, now that the names are in the serif: on its line again on a wide screen */
 @media screen and (min-width: 1300px) { [lang=en] .tl-mark.tl-start { translate: 0 2px; } }
+/* (12.19, the owner: 안요환 a little up) the name under the photo nearer it, a caption to its picture */
+@media screen { .alt-name { top: clamp(16px, 1.45vw, 22px); } }
+@media screen and (max-width: 560px) { .alt-name { top: 20px; } }
