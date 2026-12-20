@@ -28,7 +28,9 @@ jobs:
           python-version: '3.12'
       - name: Where the gathering stands
         id: before
-        run: echo "back=$(python3 -c "import json;print(json.load(open('1502/kci/state.json')).get('back',''))" 2>/dev/null)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "back=$(python3 -c "import json;print(json.load(open('1502/kci/state.json')).get('back',''))" 2>/dev/null)" >> "$GITHUB_OUTPUT"
+          echo "at=$(python3 -c "import json;d=json.load(open('1502/kci/state.json'));p=d.get('part') or {};print(d.get('back',''),p.get('day',''),p.get('n',''),sep='/')" 2>/dev/null)" >> "$GITHUB_OUTPUT"
       - name: The days before (KCI OAI-PMH)
         timeout-minutes: 52
         continue-on-error: true
@@ -59,7 +61,12 @@ jobs:
           now=$(python3 -c "import json;print(json.load(open('1502/kci/state.json')).get('back',''))" 2>/dev/null)
           goal="2013-03-21"   # (as kci_oai.py: KCI OAI's earliest day, so every paper KCI holds)
           echo "back: $before -> $now (goal $goal)"
-          if [ -z "$now" ] || [ "$now" = "$before" ]; then echo "no step back this time: the schedule takes it up"; exit 0; fi
+          # (12.20) a day KCI re-stamped tens of thousands of records on takes several runs: reading further into that day is
+          # a step too, so the next run is asked for whenever the day or the place within it moved
+          at_before='${{ steps.before.outputs.at }}'
+          at_now=$(python3 -c "import json;d=json.load(open('1502/kci/state.json'));p=d.get('part') or {};print(d.get('back',''),p.get('day',''),p.get('n',''),sep='/')" 2>/dev/null)
+          echo "at: $at_before -> $at_now"
+          if [ -z "$now" ] || [ "$at_now" = "$at_before" ]; then echo "no step back this time: the schedule takes it up"; exit 0; fi
           if [[ "$now" < "$goal" || "$now" = "$goal" ]]; then echo "all of KCI in: done"; exit 0; fi
           curl -s -o /dev/null -w 'next run asked: %{http_code}\n' -X POST -H "Authorization: Bearer ${{ github.token }}" \
             -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${{ github.repository }}/actions/workflows/kci-back.yml/dispatches" \
