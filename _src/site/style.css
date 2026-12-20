@@ -1067,8 +1067,8 @@ button { font: inherit; color: inherit; }
 }
 /* (12.19 night, the owner: "the words right of the print a little higher") the latest work ends as far above the print's foot
    as the research interests begin below the name: a tenth of the print's width, so the two notes mirror each other across it
-   (on a phone they already do, each at the print's edge) */
-@media screen and (min-width: 561px) { .lt { margin-bottom: calc(var(--pw) * .1); } }
+   (12.20, the owner: "on a phone too": the same tenth, at every width) */
+@media screen { .lt { margin-bottom: calc(var(--pw) * .1); } }
 /* (12.19 night, the owner: "the courses' type is too big") a course is a list's line, not a work's title: a step under the
    thesis titles beside it */
 @media screen {
