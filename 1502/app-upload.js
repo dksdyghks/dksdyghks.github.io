@@ -90,6 +90,11 @@ function titleOn(pages, title) {
   const text = bare(pages.filter(Boolean).map((p) => (p.items || []).map((i) => i.s).join('')).join(''));
   return text.includes(t.slice(0, 30));
 }
+const nums = (v) => (String(v || '').match(/\d+/g) || []).map(Number);
+function sameIssue(rec, read) {   // the record's 권호, or the paper's printing of it (every number of the record in it)
+  const r = nums(rec), p = nums(read);
+  return p.length && (!r.length || r.every((n) => p.includes(n))) ? String(read).trim() : rec;
+}
 async function uploadOne(u) {
   const set = (status, extra = {}) => { Object.assign(u, { status }, extra); renderUploads(); };
   try {
@@ -115,7 +120,14 @@ async function uploadOne(u) {
       first = await nameFromBand(doc, p1, p2, naming.withFileName(naming.readFirstPages(p1, p2, await morePages(doc), await kci.names()), u.orig || u.name), u.orig || u.name);
       c = await confirmOf({ orig: u.orig, name: u.name, folder: u.folder }, first);
       u.sure = !!u.known && (u.kciOk || titleOn([p1, p2], u.known.title));
-      if (u.sure) { u.name = u.known.name; renderUploads(); }
+      if (u.sure) {
+        u.name = u.known.name;
+        // (the record has only numbers — 51, 3 — and a journal's unit is guessed until learnt: 권 for 집, no 통권; the paper's own
+        // 권호 as it prints it, when it bears the same numbers, is the one kept)
+        const rd = [c && c.line, c && c.suggest && c.suggest.line].find((l) => l && l.issue);
+        if (rd) u.known = { ...u.known, line: { ...u.known.line, issue: sameIssue(u.known.line.issue, rd.issue) } };
+        renderUploads();
+      }
       else if (S.prefs.autoName !== false && c && c.name) { u.name = c.name + '.pdf'; renderUploads(); }
     } catch (e) { /* keeps the file's own name */ }
     let thumb = null;
