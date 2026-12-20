@@ -224,6 +224,8 @@ export const learnVolWord = (journal, issue) => naming.learnIssueUnit(journal, i
 export function issueText(x) {
   const v = String((x && x.v) || '').trim(), i = String((x && x.i) || '').trim(), w = volWord(x && x.journal);
   if (w === '호') { const n = i || v; return n ? `제${n}호` : ''; }
+  // (a number alone, and one no volume reaches — 715: a journal numbered by issue, which KCI keeps as its volume)
+  if (v && !i && !naming.issueUnit(x && x.journal) && /^\d+$/.test(v) && +v >= 150) return `제${v}호`;
   return v && i ? `제${v}${w} 제${i}호` : i ? `제${i}호` : v ? `제${v}${w}` : '';
 }
 // a footnote citation as Korean law journals write it: 저자, "제목", 『학술지』 제N권(집) 제N호, 발행기관, 연도, 쪽면.
