@@ -360,28 +360,30 @@ async function portalKci(env, ctx, q) {
   const got = kciPortalRows(xml, pageNo, recordCnt, artiId);
   return got && kciPortalText(env, got.total, got.rows);
 }
-// (12.20) the portal answers a title of one word in some twenty seconds and one of several words not at all (it gives up
-// past a minute): several words are asked one by one (the longest three, at once), the word the fewest papers have is read
-// to its end (up to five hundred papers), and the papers whose title holds every word are the answer
+// (12.20) the portal often gives up on a title of several words (past a minute) and answers one word in seconds to tens of
+// seconds, unevenly: several words are asked one word at a time, the longest first and the next only if that one is not
+// answered or is on too many titles; that word's papers are read to the end (up to five hundred) and those whose title
+// holds every word are the answer
 const kciNorm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const kciTitleWords = (t) => [...new Set(String(t || '').split(/\s+/).map(kciNorm).filter((w) => w.length >= 2))].slice(0, 6);
 async function portalKciWords(env, ctx, words, pageNo, recordCnt) {
   const SIZE = 100, MAX = 5;
   const ask = (w, p) => portalLookup(env, ctx, KCI_PATH, { pageNo: String(p), recordCnt: String(SIZE), artiNm: w }, kciOk).then((x) => (x ? kciPortalRows(x, p, SIZE) : null), () => null);
-  const asked = [...words].sort((a, b) => b.length - a.length).slice(0, 3);
-  const first = await Promise.all(asked.map((w) => ask(w, 1)));
-  let best = -1;
-  first.forEach((r, i) => { if (r && (best < 0 || r.total < first[best].total)) best = i; });
-  if (best < 0) return null;
-  const pages = Math.min(MAX, Math.ceil(first[best].total / SIZE));
-  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, k) => ask(asked[best], k + 2)));
+  const asked = [...words].sort((a, b) => b.length - a.length).slice(0, 2);
+  let w = '', first = null;
+  for (const x of asked) {
+    const r = await ask(x, 1);
+    if (r && r.total <= SIZE * MAX) { w = x; first = r; break; }
+  }
+  if (!first) return null;
+  const pages = Math.ceil(first.total / SIZE);
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, k) => ask(w, k + 2)));
   if (rest.some((r) => !r)) return null;
   const seen = new Set(), hold = [];
-  for (const r of [first[best], ...rest]) for (const row of r.rows) {
+  for (const r of [first, ...rest]) for (const row of r.rows) {
     const t = kciNorm(row.title);
     if (!seen.has(row.id) && words.every((w) => t.includes(w))) { seen.add(row.id); hold.push(row); }
   }
-  // (a word on more than five hundred titles: the papers of its first five hundred only — said by a total that is a floor)
   return kciPortalText(env, hold.length, hold.slice((pageNo - 1) * recordCnt, pageNo * recordCnt));
 }
 async function lawApi(env, ctx, kind, url) {

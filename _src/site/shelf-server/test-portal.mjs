@@ -27,7 +27,7 @@ globalThis.fetch = async u => {
   calls++;
   if(q.get('artiNm')==='timeout') throw new Error('network');
   if(q.get('artiNm')==='partial') return new Response('<resultCode>00</resultCode><totalCount>10</totalCount>');
-  if(['선거운동','제한','기간'].includes(q.get('artiNm'))) {
+  if(['선거운동','제한','기간','제한제한'].includes(q.get('artiNm'))) {
     // 선거운동: 150 papers over two pages; 제한 and 기간: many more, so 선거운동 is the one read
     const word=q.get('artiNm'), n=word==='선거운동'?150:9000, page=+q.get('pageNo'), size=+q.get('recordCnt');
     if(word==='기간') return new Response('<resultCode>99</resultCode>');
@@ -73,7 +73,12 @@ test('a title of several words: asked word by word, the rarest read whole, only 
   assert.deepEqual(ids,['ART100000000','ART100000050','ART100000100']);
   assert(!xml.includes(env.DATA_GO_KR_KEY));
   for(const room of ['0608','1502']) assert.equal(parse(room)(xml).rows.length,3);
-  assert.equal(calls-before,4);   // 선거운동 · 기간 · 제한 page 1, then 선거운동 page 2 (기간 refused: the others still answer)
+  assert.equal(calls-before,2);   // 선거운동 (the longest word) page 1 and page 2: the shorter words are not asked
   const p2=await (await kci('title='+encodeURIComponent('선거운동 기간 제한')+'&page=2&displayCount=2')).text();
   assert.deepEqual([...p2.matchAll(/article-id="(ART\d+)"/g)].map(m=>m[1]),['ART100000100']);
+});
+
+test('a longest word on too many titles: the next word is asked instead',async()=>{
+  const xml=await (await kci('title='+encodeURIComponent('제한제한 선거운동')+'&page=1&displayCount=10')).text();
+  assert.match(xml,/<total>0<\/total>/);
 });
