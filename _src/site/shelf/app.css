@@ -2138,11 +2138,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .gate-k + .gate-s { margin-top: 4px; }
 .gate-keep { line-height: 1.55; word-break: keep-all; text-wrap: pretty; }
 
-.row .pub-edit { flex: none; width: 44px; height: 44px; margin-inline: -5px; color: var(--muted); }
-.row .pub-edit svg { width: 18px; height: 18px; }
-.row .pub-edit:is(:hover,:focus-visible) { color: var(--ink); background: var(--surface-2, #8882); }
 @media (max-width: 540px) {
-  .row .pub-edit { margin-inline: -7px -4px; }
   .row .here:not(.on) { display: none; }
 }
 

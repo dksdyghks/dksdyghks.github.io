@@ -84,12 +84,6 @@ function onContentClick(e) {
   const rf = t.closest('[data-restore-folder]'); if (rf) { doOps([{ op: 'restoreFolder', id: rf.dataset.restoreFolder }], '되살렸습니다'); return; }
   const p = t.closest('[data-purge]'); if (p) { confirmBox('영구 삭제', '이 파일과 표시를 휴지통에서 지웁니다. 60일 동안은 보관고에서 되살릴 수 있습니다.', '영구 삭제', true).then((ok) => ok && doOps([{ op: 'purgeFile', id: p.dataset.purge }], '지웠습니다')); return; }
   const pf = t.closest('[data-purge-folder]'); if (pf) { confirmBox('영구 삭제', '이 폴더와 안의 파일을 휴지통에서 지웁니다. 파일은 60일 동안 보관고에서 되살릴 수 있습니다.', '영구 삭제', true).then((ok) => ok && doOps([{ op: 'purgeFolder', id: pf.dataset.purgeFolder }], '지웠습니다')); return; }
-  const edit = t.closest('[data-edit-pub]');
-  if (edit && !S.select && S.view.kind !== 'trash') {
-    const f = fileById(edit.dataset.editPub);
-    if (f) pubEditSheet(f);
-    return;
-  }
   const mm = t.closest('[data-menu]'); if (mm) { const b = mm.getBoundingClientRect(); fileMenu(mm.dataset.menu, b.right, b.bottom); return; }
   const chk = t.closest('[data-chk]'); if (chk && !S.select) { checkSheet(chk.dataset.chk); return; }   // (확인 필요 on a row)
   // (확인 필요 is a small chip: a finger's tap just beside it — within 12px above or below, 8px to a side — is a tap on it, not on

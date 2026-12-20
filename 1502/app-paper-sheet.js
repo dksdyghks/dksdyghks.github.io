@@ -222,6 +222,8 @@ function paperActions(box,x,mine) {
   showSource();
   paperLinks().then(()=>{if(live()) showSource();});
   source.onclick=e=>{if(e.target.closest('[data-title-copy]')) copyText(papers.mainTitle(x.t),'학회 검색창에 붙여넣으세요');};
+  // (the record's line, as a row of the shelf keeps it: 2023-06, 제51집 제3호)
+  const knownOf=(x,name)=>{const j=kciJn(x); if(!j||!x.t) return null; const mo=Number(x.m); return {name,title:papers.mainTitle(x.t),line:{journal:j,society:kciPub(x),issue:kciIssue(x),date:x.y?String(x.y)+(mo>=1&&mo<=12?'-'+String(mo).padStart(2,'0'):''):''}};};
   const name=unbidi(((x.a?.[0]?x.a[0]+'_':'')+papers.mainTitle(x.t)).replace(/[\\/:*?"<>|]/g,' ')).slice(0,120)+'.pdf';
   let busy=false, generation=0, tried='';
   async function take(blob,save,wholeIssue=false) {
@@ -236,7 +238,7 @@ function paperActions(box,x,mine) {
       setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     } else {
       const original=id && kci.artiIdOf((blob.name||'').replace(/kci_fi/i,'KCI_FI'))===id?'KCI_FI'+id.slice(3)+'.pdf':'';
-      upload([new File([blob],name,{type:'application/pdf'})],original);closeSheet();
+      upload([new File([blob],name,{type:'application/pdf'})],original,knownOf(x,name));closeSheet();
     }
   }
   putBtn.onchange=async()=>{

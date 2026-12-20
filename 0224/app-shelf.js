@@ -351,7 +351,6 @@ function fileRow(f, extra = '', showFolder = !!S.q) {
     <span class="thumb" data-thumb="${f.thumb ? f.id : ''}">${coverMark(f.stars, drawNow(f))}${readBar(f, s)}${boxes() ? ckBox(sel) : ''}</span>
     <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${nameHtml(f)}</b><span class="sub">${f.stars === -3 ? `<span class="mk-done">${gradeSVG(-3)}${esc(markName(-3))}</span>` : ''}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
     <span class="here ${S.cached.has(f.id) ? 'on' : ''}" title="${S.cached.has(f.id) ? '이 기기에 받아 둠' : ''}">${S.cached.has(f.id) ? I.device : ''}</span>
-    ${S.select || S.view.kind === 'trash' ? '' : `<button type="button" class="ib pub-edit" data-edit-pub="${f.id}" aria-label="${esc(stem(f.name))} 학술지 정보 수정" title="학술지 정보 수정">${MI.rename}</button>`}
     ${S.select ? '' : `<button class="ib more" data-menu="${f.id}" aria-label="파일 메뉴">${I.more}</button>`}</div>`;
 }
 

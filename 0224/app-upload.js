@@ -59,7 +59,9 @@ async function takeShared() {
     if (files.length) upload(files);
   } catch (e) { /* left in the inbox: taken in the next time the shelf opens */ }
 }
-async function upload(fileList,kciOriginal='') {
+// known: a paper put in from its own sheet (a catalogue's record the owner chose) — { name, title, line }: when the PDF is
+// that paper (KCI's own file of it, or its first pages bear the title), its name and line are written as the record has them
+async function upload(fileList,kciOriginal='',known=null) {
   const pdfs = fileList.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
   const skipped = fileList.length - pdfs.length;
   if (skipped) toast(`PDF가 아닌 파일 ${skipped}개는 건너뛰었습니다`);
@@ -67,7 +69,8 @@ async function upload(fileList,kciOriginal='') {
   const folder = S.view.kind === 'home' ? (S.view.folder || null) : null;
   // Keep the KCI identifier for bibliography checks even with a readable display name.
   const orig=pdfs.length===1 && /^KCI_FI\d{9}\.pdf$/.test(kciOriginal)?kciOriginal:'';
-  for (const file of pdfs) S.uploads.push({ key: rid(8), file, name: file.name, orig, size: file.size, folder, status: 'wait', p: 0 });
+  const kn = pdfs.length === 1 && known && known.line ? known : null;
+  for (const file of pdfs) S.uploads.push({ key: rid(8), file, name: file.name, orig, kciOk: !!orig, known: kn, size: file.size, folder, status: 'wait', p: 0 });
   renderUploads();
   pumpUploads();
 }
@@ -79,6 +82,13 @@ function pumpUploads() {
     running++;
     uploadOne(u).finally(() => { running--; renderUploads(); pumpUploads(); });
   }
+}
+// a paper's title on its first pages (letters and digits only: a line break, a 〈〉 or a ･ is no difference)
+const bare = (v) => String(v || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+function titleOn(pages, title) {
+  const t = bare(title); if (t.length < 4) return false;
+  const text = bare(pages.filter(Boolean).map((p) => (p.items || []).map((i) => i.s).join('')).join(''));
+  return text.includes(t.slice(0, 30));
 }
 async function uploadOne(u) {
   const set = (status, extra = {}) => { Object.assign(u, { status }, extra); renderUploads(); };
@@ -104,7 +114,9 @@ async function uploadOne(u) {
       const p2 = pages > 1 ? (await pdfkit.pageItems(doc, 1)).page : null;
       first = await nameFromBand(doc, p1, p2, naming.withFileName(naming.readFirstPages(p1, p2, await morePages(doc), await kci.names()), u.orig || u.name), u.orig || u.name);
       c = await confirmOf({ orig: u.orig, name: u.name, folder: u.folder }, first);
-      if (S.prefs.autoName !== false && c && c.name) { u.name = c.name + '.pdf'; renderUploads(); }
+      u.sure = !!u.known && (u.kciOk || titleOn([p1, p2], u.known.title));
+      if (u.sure) { u.name = u.known.name; renderUploads(); }
+      else if (S.prefs.autoName !== false && c && c.name) { u.name = c.name + '.pdf'; renderUploads(); }
     } catch (e) { /* keeps the file's own name */ }
     let thumb = null;
     try { thumb = await pdfkit.thumbnail(doc); } catch (e) { /* no picture */ }
@@ -115,13 +127,17 @@ async function uploadOne(u) {
     const res = r.results[0];
     if (!res.ok && res.error === 'no_folder') await api.ops([{ op: 'addFile', file: { id, name: u.name, orig: u.orig, folder: null, size: buf.byteLength, pages, thumb: !!thumb, text: false } }]);
     S.index = r.index;
+    if (u.sure) {   // (the record's line, as the owner's: nothing read or looked up later is laid over it, nothing offered)
+      try { const r3 = await api.ops([{ op: 'updateFile', id, set: { paper: u.known.line, paperLock: true, nameLock: true, suggest: null } }]); S.index = r3.index; S.info[id] = u.known.line; }
+      catch (e) { u.sure = false; }
+    }
     await store.put('files', id, new Blob([buf], { type: 'application/pdf' })); S.cached.add(id);
     renderBg();
     set('index', { p: 0 });
     // page texts for search: after the file is safely stored, so a failure here never loses the upload
     try {
       const t = await pdfkit.textIndex(doc, A, (p) => { u.p = p; renderUploads(); });
-      stampPaper(t, paperOf(c && c.line));
+      stampPaper(t, u.sure ? u.known.line : paperOf(c && c.line));
       notePaper(id, t);
       const gz = await pdfkit.gzipJSON(t);
       await api.putMeta(id, 'text', gz, 'application/gzip');
@@ -133,7 +149,7 @@ async function uploadOne(u) {
     } catch (e) { /* search will not include this file */ }
     doc.destroy();
     await store.put('kv', 'index', S.index);
-    readings.set(id, first); await confirmLater(id); upNew.add(id);
+    readings.set(id, first); if (!u.sure) { await confirmLater(id); upNew.add(id); }
     set('done');
     renderBg();
     libSoon();   // what its first page did not say: asked of the libraries now, not at the next start
