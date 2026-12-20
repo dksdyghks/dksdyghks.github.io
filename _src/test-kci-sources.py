@@ -2,7 +2,7 @@
 import datetime, json, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent/'site'/'shelf'/'_tools'))
-from kci_sources import match_jams, refresh, lookup, file_label, knu_record, kicj_record, kicj_issue, moleg_record
+from kci_sources import match_jams, refresh, lookup, file_label, knu_record, kicj_record, kicj_issue, moleg_record, inha_candidate, inha_issue, inha_record, refresh_inha
 
 DAY=datetime.date(2026,12,14)
 PAPER=dict(id='ART000000001',j='헌법학연구',p='한국헌법학회',a=['홍길동'],y='2026',
@@ -171,6 +171,46 @@ class SourceTests(unittest.TestCase):
                 refresh(path,[row,dict(row,id='ART000000002',i='1&x=2')],get,DAY+datetime.timedelta(days=delta))
             self.assertEqual(calls,['https://www.knulaw.org/archive/list_article?issue=&volume=95']*2)
             self.assertEqual(json.loads(index.read_text())['official'],dict(existing,ART000000001=['knu','95','9']))
+
+    def test_inha_issue_files(self):
+        row=dict(id='ART000000011',t='AI 시대 환경영향평가 법리의 재구성',a=['남상택'],j='법학연구',p='법학연구소',
+                 y='2026',m='09',v='29',i='3')
+        self.assertTrue(inha_candidate(row))
+        for k,v in [('v','28'),('p','법학연구원'),('j','법학논총'),('i','5'),('v','029'),('y','2013')]:
+            self.assertFalse(inha_candidate(dict(row,**{k:v,'v':'16' if k=='y' else row['v'] if k!='v' else v})))
+        listing="""<a href="/bbs/ils/3464/192500/artclView.do" class="artclLinkView"><strong>법학연구 제29집 제3호</strong></a>
+        <a href="/bbs/ils/3464/192499/artclView.do">법학연구 제29집 제3호 - 1</a>
+        <a href="/bbs/ils/3464/192498/artclView.do">IP &amp; Data 法 제29집 제3호</a>"""
+        self.assertEqual(inha_issue(row,listing),'192500')
+        self.assertIsNone(inha_issue(row,listing+listing.replace('192500','192501')))
+        self.assertIsNone(inha_issue(dict(row,i='2'),listing))
+        view="""<h2 class="artclViewTitle">법학연구 제29집 제3호</h2><dd class="artclInsert"><ul>
+        <li><a href="/bbs/ils/3464/187052/download.do"> 권두언.pdf </a></li>
+        <li><a href="/bbs/ils/3464/187056/download.do"> 일반1-남상택-AI 시대 환경영향평가 법리의 재구성.pdf </a></li>
+        <li><a href="/bbs/ils/3464/187062/download.do">일반9-원혜욱박인숙-촉법소년 상한 연령 하향에 대한 검토 및 소년법 개정 방향.pdf</a></li>
+        <li><a href="/bbs/ils/3464/187065/download.do">일반10-최한균 외2인-AI 활용 연구의 신뢰성 평가 모델에 관한 연구.pdf</a></li>
+        </ul></dd>"""
+        self.assertEqual(inha_record(row,'192500',view),['inha','192500','187056'])
+        two=dict(row,t='촉법소년 상한 연령 하향에 대한 검토 및 소년법 개정 방향 - 비교법적 고찰',a=['원혜욱','박인숙'])
+        self.assertEqual(inha_record(two,'192500',view),['inha','192500','187062'])
+        self.assertEqual(inha_record(dict(row,t='AI 활용 연구의 신뢰성 평가 모델에 관한 연구',a=['최한균']),'192500',view),
+                         ['inha','192500','187065'])
+        for old,new in [('남상택-','김상택-'),('재구성.pdf','재구성.hwp'),('제29집 제3호</h2>','제29집 제2호</h2>'),
+                        ('환경영향평가','환경평가'),('일반1-','')]:
+            self.assertIsNone(inha_record(row,'192500',view.replace(old,new)))
+        self.assertIsNone(inha_record(row,'192500',view.replace('</ul>','<li><a href="/bbs/ils/3464/187099/download.do">일반1-남상택-AI 시대 환경영향평가 법리의 재구성.pdf</a></li></ul>')))
+        self.assertIsNone(inha_record(dict(row,a=['Nam']),'192500',view))
+        calls=[]
+        def get(url,size):
+            calls.append(url)
+            return (listing if 'artclList' in url else view).encode()
+        data={'checked':{}}
+        refresh_inha([row,dict(row,id='ART000000012',v='28',y='2025')],data,DAY,get,__import__('time').monotonic())
+        self.assertEqual(data['official'],{'ART000000011':['inha','192500','187056']})
+        self.assertEqual(calls,['https://ils.inha.ac.kr/bbs/ils/3464/artclList.do?srchColumn=sj&srchWrd=%EB%B2%95%ED%95%99%EC%97%B0%EA%B5%AC+%EC%A0%9C29%EC%A7%91+%EC%A0%9C3%ED%98%B8',
+                                'https://ils.inha.ac.kr/bbs/ils/3464/192500/artclView.do'])
+        refresh_inha([row],data,DAY+datetime.timedelta(days=3),get,__import__('time').monotonic())
+        self.assertEqual(len(calls),2)
 
     def test_public_file_label(self):
         record=match_jams(PAPER,HTML)

@@ -76,12 +76,22 @@ for(const room of ['0608','1502']){
    assert.match(route(ids.get('ART003172291')).url,/lj-88-0-303$/);
    assert.match(route(ids.get('ART003394506')).url,/bid=0003&list_no=18885&seq=1$/);
    assert.match(route(ids.get('ART003345480')).url,/bid=mpblegpst&list_key=134315&seq=1$/);
+   // 인하대 법학연구: KCI lists it as 법학연구 · 법학연구소, the same as other journals.
+   // Only the verified record links it, never the society entry for 한국법학회's 법학연구.
+   const inha={...visible,id:'ART003185516',j:'법학연구',p:'법학연구소'};
+   const inhaRoute=route(inha,{official:{[inha.id]:['inha','192500','187056']}});
+   assert.equal(inhaRoute.type,'pdf');assert.equal(inhaRoute.url,'https://ils.inha.ac.kr/bbs/ils/3464/187056/download.do');
+   assert.equal(route(inha,{official:{}}),undefined);
+   for(const bad of [['inha','192500','12'],['inha','192500','1/x'],['knu','192500','187056']])
+     assert.equal(route(inha,{official:{[inha.id]:bad}}),undefined);
+   assert.equal(route({...inha,p:'법학연구원'},{official:{[inha.id]:['inha','192500','187056']}}),undefined);
+   assert.equal(route({...inha,j:'법학논총'},{official:{[inha.id]:['inha','192500','187056']}}),undefined);
    const pdf=new Set();
    for(const [id,[host]] of Object.entries(data.official)){
      const x=ids.get(id);
      if(!x) continue; // the rolling catalogue can age out an older paper
      const out=route(x),url=new URL(out.url);
-     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr'].includes(url.host));
+     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr'].includes(url.host));
      assert.equal(out.type,host==='cri'?'issue':'pdf');
      if(host!=='cri'){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
    }

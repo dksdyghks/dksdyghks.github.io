@@ -72,6 +72,8 @@ function officialRoute(j, record) {
     const host=key==='18478'?'kicj.re.kr':'www.kicj.re.kr';
     return {type:'pdf',label:'형사정책연구 PDF',url:`https://${host}/boardDownload.es?bid=0003&list_no=${key}&seq=${part}`};
   }
+  if (j==='법학연구' && source==='inha' && key.length>=4 && part.length>=4)
+    return {type:'pdf',label:'인하대학교 법학연구소 PDF',url:`https://ils.inha.ac.kr/bbs/ils/3464/${part}/download.do`};
   if (j==='헌법재판연구' && source==='cri' && key==='13' && part==='1')
     return {type:'issue',label:'제13권 제1호 전체 PDF',url:'https://ri.ccourt.go.kr/common/board/Download.do?bcIdx=4266764&cbIdx=1508&streFileNm=5e9517e1-1b40-4080-af3a-0c2b3b2c757c.pdf'};
 }
@@ -81,6 +83,9 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
   if (id && Array.isArray(pdf) && Object.hasOwn(journalPdfs,j) && pdf[0]===journalPdfs[j] &&
       Math.abs(now-Date.parse(pdf[1])) < 35*86400000)
     return {url:`https://journal.kci.go.kr/${pdf[0]}/archive/articlePdf?artiId=${id}`,type:'pdf',directFirst:true,label:'학술지 PDF'};
+  // 인하대 법학연구 shares its KCI name with 한국법학회's journal, so it has no
+  // society entry. Its verified record checks the publisher itself.
+  if (id && data.official?.[id]?.[0]==='inha') return pub==='법학연구소' ? officialRoute(j,data.official[id]) : undefined;
   if (!site || (pub && site[0] && pub!==site[0])) return;
   const post=data.kpla?.[id];
   if (id && j==='공법연구' && typeof post==='string' && /^[1-9]\d{6,8}$/.test(post))

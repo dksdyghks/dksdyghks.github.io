@@ -230,6 +230,64 @@ def moleg_record(row,html,read):
         and one(q,'list_key')==key and one(q,'seq')=='1']
     if any(re.search(r'\.pdf$',v,re.I) and not partial_file(v) for v in files): return ['moleg',key,'1']
 
+INHA='https://ils.inha.ac.kr'
+INHA_BOARD='/bbs/ils/3464/'
+
+def inha_candidate(r):
+    """인하대 법학연구 (제N집 = 발행연도-1997, 연 4회). The file match below decides."""
+    try: v,i,y=int(r.get('v','')),int(r.get('i','')),int(r.get('y',''))
+    except (TypeError,ValueError): return False
+    return (r.get('j')=='법학연구' and r.get('p')=='법학연구소' and 2014<=y<=2099 and v==y-1997
+        and 1<=i<=4 and str(r.get('v'))==str(v) and str(r.get('i'))==str(i) and r.get('t') and r.get('a')
+        and normal(r['a'][0]) and re.fullmatch(r'ART\d{9}',r.get('id','')))
+
+def inha_issue(row,html):
+    """The single board post for exactly this issue, never a split or sibling title."""
+    wanted=normal('법학연구 제'+row['v']+'집 제'+row['i']+'호')
+    return unique(m[1] for m in re.finditer(
+        r'<a\b[^>]*href\s*=\s*["\']'+re.escape(INHA_BOARD)+r'([1-9]\d{3,7})/artclView\.do["\'][^>]*>(.*?)</a\s*>',
+        visible_markup(html),re.S|re.I) if normal(plain(m[2]))==wanted)
+
+def inha_record(row,key,html):
+    """One PDF per article, named {section}{n}-{authors}-{title}.pdf. No page numbers,
+    so require the exact title and the first author's name."""
+    html=visible_markup(html)
+    title=re.search(r'<h2\b[^>]*artclViewTitle[^>]*>(.*?)</h2\s*>',html,re.S|re.I)
+    if not title or normal(plain(title[1]))!=normal('법학연구 제'+row['v']+'집 제'+row['i']+'호'): return
+    kt,author=normal(row['t']),normal(row['a'][0])
+    hits=set()
+    for m in re.finditer(r'<a\b[^>]*href\s*=\s*["\']'+re.escape(INHA_BOARD)+r'([1-9]\d{3,7})/download\.do["\'][^>]*>(.*?)</a\s*>',html,re.S|re.I):
+        label=unicodedata.normalize('NFC',plain(m[2]))
+        if not re.search(r'\.pdf$',label,re.I) or partial_file(label): continue
+        parts=label[:-4].split('-',2)
+        if len(parts)!=3 or not re.fullmatch(r'[^\W\d_]{0,6}\d{1,2}',parts[0].strip()): continue
+        ft=normal(parts[2])
+        if normal(parts[1]).startswith(author) and (exact_title(parts[2],row['t']) or (len(kt)>=10 and ft.startswith(kt))):
+            hits.add(m[1])
+    seq=unique(hits)
+    if seq: return ['inha',key,seq]
+
+def refresh_inha(docs,data,day,get,start):
+    official=data.setdefault('official',{})
+    checked=data['checked']
+    week=str(day-datetime.timedelta(days=7))
+    pending=sorted((r for r in docs if inha_candidate(r) and r['id'] not in official
+        and checked.get(r['id'],'')<=week),key=lambda r:checked.get(r['id'],''))
+    if not pending: return
+    v,i=pending[0]['v'],pending[0]['i']
+    rows=[r for r in pending if (r['v'],r['i'])==(v,i)]
+    for r in rows: checked[r['id']]=str(day)
+    def read(url):
+        if time.monotonic()-start>55: raise TimeoutError()
+        return get(url,480000).decode('utf-8','replace')
+    query=parse.urlencode({'srchColumn':'sj','srchWrd':'법학연구 제'+v+'집 제'+i+'호'})
+    key=inha_issue(rows[0],read(INHA+INHA_BOARD+'artclList.do?'+query))
+    if not key: return
+    html=read(INHA+INHA_BOARD+key+'/artclView.do')
+    for row in rows:
+        rec=inha_record(row,key,html)
+        if rec and rec not in official.values(): official[row['id']]=rec
+
 KPLA='https://www.kpla.or.kr/publication'
 # The public board's unfiltered listing. Rebuild the URL from a bounded
 # page number, never from a search string or an arbitrary href in the HTML.
@@ -575,6 +633,11 @@ def refresh(src, docs, get=None, today=None):
     if time.monotonic()-start<55:
         try:
             refresh_official(docs,data,day,get,start)
+        except Exception:
+            failures+=1
+    if time.monotonic()-start<55:
+        try:
+            refresh_inha(docs,data,day,get,start)
         except Exception:
             failures+=1
     # Rotate through hosts to avoid repeatedly spending the budget on the first.
