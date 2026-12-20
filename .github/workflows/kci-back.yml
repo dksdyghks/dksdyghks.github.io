@@ -13,15 +13,20 @@ permissions:
   pages: write
   actions: write   # to ask for the next run
 concurrency:
-  group: shelf-indexes
+  group: kci-back  # collapse duplicate hourly and self-triggered requests here, before the shared writer queue
   cancel-in-progress: false
 jobs:
   back:
+    concurrency:
+      group: shelf-indexes
+      queue: max  # a waiting sweep merge must survive the next hourly run
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main  # the previous writer may have advanced main while this job was waiting
           fetch-depth: 1
       - uses: actions/setup-python@v5
         with:

@@ -50,6 +50,7 @@ jobs:
     timeout-minutes: 60
     concurrency:
       group: shelf-indexes   # (the hourly gathering and the weekly refresh write the same files: never at the same time)
+      queue: max  # keep waiting writers when the four readers finish
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
