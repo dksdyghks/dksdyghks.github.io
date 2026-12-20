@@ -23,10 +23,10 @@ DROP = re.compile(
     r'조세|세무|지방세논|관세|'                                 # tax
     r'민사|재산법|가족법|친족|상속|부동산경영|부동산연구|감정평가|'  # civil / property (not 부동산법학/토지법)
     r'상사|상법|기업법|경영법|회사|금융법|증권|보험법|회생|도산|경쟁법|법경제|선진상사|'  # commercial / finance
-    r'지식재산|산업재산|저작권|특허|지적재산|엔터테인먼트|스포츠|문화미디어|정보법|콘텐츠|'  # IP / media
+    r'지식재산|산업재산|저작권|특허|지적재산|엔터테인먼트|스포츠|문화미디어|정보법|IT와법|콘텐츠|'  # IP / media
     r'과학기술|의생명|'                                        # sci-tech
     r'의료|보건|약사|'                                         # medical
-    r'소비자|동물법|건설법무|건설법|해사|선박|'                 # misc single private fields
+    r'소비자|동물법|건설법무|건설법|집합건물|해사|선박|'        # misc single private fields
     r'국제거래|국제사법|국제경제|통상법|비교사법')              # private international / trade
 
 
