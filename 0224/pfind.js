@@ -14,6 +14,9 @@ import * as naming from './naming.js';
 import * as terms from './terms.js';
 
 export const SRC_WAIT = 15000;                            // a source not answered by then is taken for one that failed (Feed.pull)
+// (12.20) KCI's portal takes some twenty seconds a word, and a question of several words is asked word by word on the server:
+// it is waited for longer, while the other sources' papers are already listed
+export const KCI_WAIT = 75000;
 export const PAGE = 20;                                   // papers shown at a time
 const SIZE = { idx: 20, nanet: 20, kci: 10 };     // Ten KCI records keep title lookups within the portal response window.
 export const NAMES = { nanet: '국회도서관', kci: 'KCI', idx: 'KCI 최근 법학 논문' };
@@ -606,7 +609,7 @@ class Feed {
     const cut = new Promise((ok) => { timer = setTimeout(() => {
       if (s.gen === gen && s.state === 'busy') { s.state = 'err'; s.err = Object.assign(new Error('timeout'), { code: 'timeout' }); this.tell(s); }
       ok();
-    }, SRC_WAIT); });
+    }, s.base === 'kci' ? KCI_WAIT : SRC_WAIT); });
     const request = this.filter && s.base !== 'idx' ? this.filter.remote : this.q;
     const work = ASK[s.base]((s.opts && s.opts.rq) || request, { ...s.opts, kind: this.kind }, page).then((r) => {
       if (s.gen !== gen) return;

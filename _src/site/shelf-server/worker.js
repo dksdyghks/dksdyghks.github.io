@@ -329,28 +329,60 @@ async function portalLaw(env, ctx, q) {
   if (!law.length && +totalCnt > (+pageNo - 1) * +numOfRows) return null;
   return json({ source: 'data.go.kr/1170000', LawSearch: { target: 'law', totalCnt, page: pageNo, numOfRows, law } });
 }
-async function portalKci(env, ctx, q) {
-  const artiId = q.get('id'), artiNm = q.get('title');
-  if (!artiId && (!artiNm || [...q.keys()].some(k => !['apiCode','key','title','displayCount','page'].includes(k)))) return null;
-  const pageNo = q.get('page') || '1', recordCnt = q.get('displayCount') || '1';
-  const xml = await portalLookup(env, ctx, 'B552540/KCIOpenApi/artiInfo/openApiM310List', { pageNo, recordCnt, ...(artiId ? { artiId } : { artiNm }) },
-    t => portalField(t,'resultCode') === '00' && /^\d+$/.test(portalField(t,'totalCount')));
-  if (!xml) return null;
+const KCI_PATH = 'B552540/KCIOpenApi/artiInfo/openApiM310List';
+const kciOk = (t) => portalField(t,'resultCode') === '00' && /^\d+$/.test(portalField(t,'totalCount'));
+// one page of the portal's answer as our records ({id, title, xml}); null when it is not whole or not what was asked
+function kciPortalRows(xml, pageNo, recordCnt, artiId) {
   const total = Number(portalField(xml,'totalCount')), rows = [];
   for (const [block] of xml.matchAll(/<item\b[^>]*>[\s\S]*?<\/item>/g)) {
     const f = k => portalEscape(portalField(block,k));
     const id = f('ARTI_ID'), title = f('ARTI_KOR_TITL') || f('ARTI_ENG_TITL') || f('ARTI_FOLA_TITL');
     if (!/^ART\d{6,12}$/.test(id) || !title || (artiId && id !== artiId)) return null;
     const keys = portalField(block,'KOR_KEYW').split(/[,;|]/).map(x=>x.trim()).filter(Boolean);
-    rows.push('<record><articleInfo article-id="' + id + '"><article-title lang="original">' + title + '</article-title>' +
+    rows.push({ id, title: portalField(block,'ARTI_KOR_TITL') + ' ' + portalField(block,'ARTI_ENG_TITL'), xml: '<record><articleInfo article-id="' + id + '"><article-title lang="original">' + title + '</article-title>' +
       '<article-title lang="english">' + f('ARTI_ENG_TITL') + '</article-title><doi>' + f('DOI') + '</doi><uci>' + f('UCI') + '</uci>' +
       '<fpage>' + f('FIRS_PG') + '</fpage><lpage>' + f('FINI_PG') + '</lpage>' +
       '<abstract lang="original">' + (f('KOR_ABST') || f('ENG_ABST') || f('FOLA_ABST')) + '</abstract>' +
-      keys.map(k => '<keyword>' + portalEscape(k) + '</keyword>').join('') + '</articleInfo></record>');
+      keys.map(k => '<keyword>' + portalEscape(k) + '</keyword>').join('') + '</articleInfo></record>' });
   }
   if (rows.length !== Math.min(+recordCnt, Math.max(0, total - (+pageNo - 1) * +recordCnt))) return null;
-  const text = '<MetaData source="data.go.kr/B552540"><outputData><result><total>' + total + '</total></result>' + rows.join('') + '</outputData></MetaData>';
-  return passOn({ ok:true, type:'application/xml; charset=utf-8', text }, dataKeys(env,['B552540']));
+  return { total, rows };
+}
+const kciPortalText = (env, total, rows) => passOn({ ok:true, type:'application/xml; charset=utf-8',
+  text: '<MetaData source="data.go.kr/B552540"><outputData><result><total>' + total + '</total></result>' + rows.map(r => r.xml).join('') + '</outputData></MetaData>' }, dataKeys(env,['B552540']));
+async function portalKci(env, ctx, q) {
+  const artiId = q.get('id'), artiNm = q.get('title');
+  if (!artiId && (!artiNm || [...q.keys()].some(k => !['apiCode','key','title','displayCount','page'].includes(k)))) return null;
+  const pageNo = q.get('page') || '1', recordCnt = q.get('displayCount') || '1';
+  if (!artiId) { const words = kciTitleWords(artiNm); if (words.length >= 2) return portalKciWords(env, ctx, words, +pageNo, +recordCnt); }
+  const xml = await portalLookup(env, ctx, KCI_PATH, { pageNo, recordCnt, ...(artiId ? { artiId } : { artiNm }) }, kciOk);
+  if (!xml) return null;
+  const got = kciPortalRows(xml, pageNo, recordCnt, artiId);
+  return got && kciPortalText(env, got.total, got.rows);
+}
+// (12.20) the portal answers a title of one word in some twenty seconds and one of several words not at all (it gives up
+// past a minute): several words are asked one by one (the longest three, at once), the word the fewest papers have is read
+// to its end (up to five hundred papers), and the papers whose title holds every word are the answer
+const kciNorm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const kciTitleWords = (t) => [...new Set(String(t || '').split(/\s+/).map(kciNorm).filter((w) => w.length >= 2))].slice(0, 6);
+async function portalKciWords(env, ctx, words, pageNo, recordCnt) {
+  const SIZE = 100, MAX = 5;
+  const ask = (w, p) => portalLookup(env, ctx, KCI_PATH, { pageNo: String(p), recordCnt: String(SIZE), artiNm: w }, kciOk).then((x) => (x ? kciPortalRows(x, p, SIZE) : null), () => null);
+  const asked = [...words].sort((a, b) => b.length - a.length).slice(0, 3);
+  const first = await Promise.all(asked.map((w) => ask(w, 1)));
+  let best = -1;
+  first.forEach((r, i) => { if (r && (best < 0 || r.total < first[best].total)) best = i; });
+  if (best < 0) return null;
+  const pages = Math.min(MAX, Math.ceil(first[best].total / SIZE));
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, k) => ask(asked[best], k + 2)));
+  if (rest.some((r) => !r)) return null;
+  const seen = new Set(), hold = [];
+  for (const r of [first[best], ...rest]) for (const row of r.rows) {
+    const t = kciNorm(row.title);
+    if (!seen.has(row.id) && words.every((w) => t.includes(w))) { seen.add(row.id); hold.push(row); }
+  }
+  // (a word on more than five hundred titles: the papers of its first five hundred only — said by a total that is a floor)
+  return kciPortalText(env, hold.length, hold.slice((pageNo - 1) * recordCnt, pageNo * recordCnt));
 }
 async function lawApi(env, ctx, kind, url) {
   if (!env.LAW_OC) return err('no_key', 503);
