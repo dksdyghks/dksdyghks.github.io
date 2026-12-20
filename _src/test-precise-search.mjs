@@ -236,6 +236,15 @@ for (const room of ['1502','0608','_src/site/shelf']) {
         assert.equal(checkedPdf(result,{kci:{[id]:'2026-12-20'}}),undefined,id);
       }
     }
+    const env2024=(await search('환경법과정책',{size:1000})).rows.filter(row=>
+      row.y==='2024' && row.journal==='환경법과 정책' && row.v==='32' && checkedPapers[row.id]);
+    assert.deepEqual(['1','2','3'].map(no=>env2024.filter(row=>row.i===no).length),[5,7,4]);
+    for(const row of env2024) {
+      const pool=p.newPool();pool.add(p.partOf.idx(row),0);
+      const result=pool.recs[0];
+      assert.equal(checkedPdf(result,data)?.url,'https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+row.id.slice(3));
+      assert.equal(checkedPdf({...result,y:'2025'},data),undefined);
+    }
     for (const [year,vol,no,n] of [["2023", "29", "3", 1], ["2024", "30", "1", 10], ["2026", "32", "1", 16], ["2026", "32", "3", 18]]) {
       const ids=Object.keys(checkedPapers).filter(id=>{
         const ref=checkedPapers[id];

@@ -1,6 +1,6 @@
 # 법학 학술지 57종의 무료 원문 확인 기록
 
-2026-12-20 한국시간 기준으로 32종을 조사하고 기존 22곳과 학교별 3종을 다시 대조했다. **26종 224편**을 연구실의 검색 결과 제목과 PDF 버튼에 연결했다. 학회·학교가 공개한 파일과 학회 공식 화면에서 제공한 교보 스콜라 자료를 포함한다. 파일은 저장소에 올리지 않았다. 미확인 목록에서 15종 119편, 기존 목록에서 11종 105편이다. 이 수치는 직접 연결한 논문 수이며 검색 색인 증가분과는 별개다. 기존 168편에 환경법과 정책 11편과 헌법학연구 45편을 추가했다.
+2026-12-20 한국시간 기준으로 32종을 조사하고 기존 22곳과 학교별 3종을 다시 대조했다. **26종 240편**을 연구실의 검색 결과 제목과 PDF 버튼에 연결했다. 학회·학교가 공개한 파일과 학회 공식 화면에서 제공한 교보 스콜라 자료를 포함한다. 파일은 저장소에 올리지 않았다. 미확인 목록에서 15종 135편, 기존 목록에서 11종 105편이다. 이 수치는 직접 연결한 논문 수이며 검색 색인 증가분과는 별개다. 기존 168편에 환경법과 정책 2026년 11편과 헌법학연구 45편을 추가한 뒤 환경법과 정책 2024년 16편을 더했다.
 
 22시 31분 운영 자료의 57종별 집계는 [누적 집계표](#22시-31분-운영-월별-자료-57종)에서 확인한다. 최초 조사 표본과 섞지 않는다.
 
@@ -53,10 +53,16 @@
 
 추가 11편은 [연구용 브랜치 f5bedee](https://github.com/dksdyghks/dksdyghks.github.io/commit/f5bedee4780b8411bc8152b477f9229b98eb26d8)에서 검증한 뒤 운영 목록에 반영했다. 다섯 가지 화면 폭에서 로컬 Chromium으로 논문을 선택했을 때 열린 주소와 인용 복사를 확인했다.
 
+### 12월 20일 23시 환경법과 정책 제32권 1~3호
+
+- 2024년 1호 5편, 2호 7편, 3호 4편은 월별 자료에서 모두 비공개(`open: false`)다. 아래 논문별 표의 16개 번호를 각각 KCI 상세에서 조회했다. 제목·저자·권호·시작과 끝 쪽이 일치했고 모두 ‘원문 미리보기’만 표시됐다. 이 관찰은 최초 2026년 표본 및 기존 KCI 표시 집계에 합산하지 않았다.
+- 강원대 비교법학연구소의 JAMS에서 로그인 없이 개별 PDF 16편을 받아 제목·저자와 본문에 인쇄된 학술지명·권호·쪽을 해당 호 목차와 대조했다. 제목 검색과 개별 주소 규칙은 아래 JAMS 항목과 같다. 확인하지 않은 호의 공개 여부는 추정하지 않는다.
+- ART003101706은 인쇄면 127~162쪽이 두 쪽씩 18장에 배치돼 첫 장의 제목과 박태현 저자 표기, 이어지는 인쇄면 전체를 확인했다. ART003101733은 제2호 203~232쪽 토론문 한 편으로, 논문번호 하나에 해당하는 30쪽 파일에서 토론자 5명을 각각 확인했다.
+
 ### 12월 20일 환경법과 정책 2025년 표본 보류
 
 - 2025년 제33권 제1호 51~71면의 「국제플라스틱협약 논의상 플라스틱 대안재에 관한 연구」는 월별 자료의 ART003182108이 비공개였고, 해당 번호의 KCI 상세 조회는 논문이 존재하지 않는다고 안내했다. 이 번호의 학회 주소는 PDF를 반환하지 않았다. [강원대 비교법학연구소 논문검색](https://cls.kangwon.ac.kr/homepage/static/journal2)은 DBpia 화면을 제공한다.
-- 권호 목차 VOL000181368의 같은 표제·면수에는 ART003183287이 있다. KCI 상세의 저자는 최영진·이석원, 2025년 제33권 제1호, DOI 10.18215/elvlp.33.1..202502.51이며 KCI 표시는 미리보기다. 학회 JAMS에서 현 번호로 받은 21쪽짜리 PDF의 제목과 두 저자는 일치했으나 인쇄면 52쪽에는 제32권 1호로 표기됐다. 권호가 달라 직접 연결하지 않는다. 확인한 224편에도 포함하지 않았다.
+- 권호 목차 VOL000181368의 같은 표제·면수에는 ART003183287이 있다. KCI 상세의 저자는 최영진·이석원, 2025년 제33권 제1호, DOI 10.18215/elvlp.33.1..202502.51이며 KCI 표시는 미리보기다. 학회 JAMS에서 현 번호로 받은 21쪽짜리 PDF의 제목과 두 저자는 일치했으나 인쇄면 52쪽에는 제32권 1호로 표기됐다. 권호가 달라 직접 연결하지 않는다. 직접 연결 수에 포함하지 않았다.
 
 ## 12월 20일 헌법학연구의 추가 개별 PDF 45편
 
@@ -170,7 +176,7 @@
 
 ## 논문별 URL을 구성하는 방식
 
-- JAMS 100편은 학회별 호스트의 /co/download/popup/poDownload.kci?orteFileId=KCI_FI 뒤에 해당 논문번호의 숫자 9자리가 붙는다. 학회별 공개 설정이 달라 검증한 번호만 허용한다. 도메인은 학회별 jams.or.kr이다.
+- JAMS 116편은 학회별 호스트의 /co/download/popup/poDownload.kci?orteFileId=KCI_FI 뒤에 해당 논문번호의 숫자 9자리가 붙는다. 학회별 공개 설정이 달라 검증한 번호만 허용한다. 도메인은 학회별 jams.or.kr이다.
 - 교보 96편은 학회가 제공하는 권호 목록에서 얻은 두 식별자 schlrCmdtcode와 artlNum을 /file/view에 지정한다. 논문번호에서 두 값을 계산하지 않는다. 행정법학 제26호 표본은 학회 화면의 원문저장 파일과 직접 받은 파일이 바이트 단위로 같았다.
 - 인하대 15편은 /bbs/ils/3464/첨부번호/download.do, 전남대 12편은 /bbs/lawschool/1401/첨부번호/download.do다. 경상국립대 1편은 게시물의 /common/nttFileDownload.do?fileKey=첨부식별자다. 게시물 번호와 파일 번호를 혼용하지 않는다.
 - 인권법평론 중 9편과 경상국립대 1편은 연도별 색인에 논문번호가 없어 저자·연도·권호·제목·시작 쪽을 함께 검사한다. 경상국립대는 끝 쪽도 확인한다. 인권법평론 일부는 다음 논문 시작 쪽과 색인의 끝 쪽이 겹쳐 마지막 면을 인용할 때 PDF를 대조해야 한다.
@@ -207,7 +213,7 @@
 | 한양법학 | 001896 | 0 / 23 / 0 | 0 / 0 | [보류 PDF](https://hylaw.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003414883) · `https://hylaw.jams.or.kr/mobile/co/main/jmMain.kci` | 불필요 · PDF · 2026 | JAMS · JAMS | 표제·저자 일치. PDF 19쪽과 서지 17쪽이 다르고 37권 4호 독립 확인 불가 |
 | 항공우주정책·법학회지 | 001781 | 0 / 0 / 5 | 0 / 5 | [보류 PDF](https://koreascience.kr/article/JAKO201823954940684.pdf) | 불필요 · PDF · 2018 | 논문번호 · 논문번호 | 학술대회 링크 제외. 학술지 33권 1호는 열리지만 연구실 색인과 일치하는 기록 없음 |
 | 형사소송 이론과 실무 | SER000004012 | 0 / 4 / 0 | 0 / 0 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010047545756&artlNum=14249531&mmbrId=external&termlDvsnCode=P) · [목록](https://www.kcpli.org/subList/32000000859) | 불필요 · PDF · 2023 | 제목·권호 · JAMS·교보 | 4편 |
-| 환경법과 정책 | SER000001109 | 0 / 0 / 12 | 0 / 12 | [표본 PDF](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003362683) · [목록](https://cls.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 12편 |
+| 환경법과 정책 | SER000001109 | 0 / 0 / 12 | 0 / 12 | [표본 PDF](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003362683) · [목록](https://cls.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2024·2026 | 제목 검색 · JAMS | 28편 |
 | 교육법학연구 | 001288 | 0 / 0 / 21 | 21 / 0 | `https://ksel.jams.or.kr/` | 미확인 | JAMS · 미확인 | 외부 개별 파일 미검증 |
 | 국제법학회논총 | 000369 | 0 / 3 / 0 | 0 / 0 | `https://ksil.or.kr/front/publish/ilr` | 미확인 | 학회 목록 · 미확인 | 학회 목록에서 DBpia로 이동. 공개 파일 미확인 |
 | 노동법학 | 000659 | 0 / 20 / 0 | 0 / 0 | [표본 PDF](https://ksll.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003415100) · [목록](https://ksll.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
@@ -248,7 +254,7 @@
 | 법학논총(한양대) | 001798 | 0 / 0 / 21 | 21 / 0 | `http://hylaw.hanyang.ac.kr/html/03-education/1_data/?tb_name=law_collection` | 미확인 | 학술지 자료실 · 미확인 | 학교별 수치로 정정. 외부 게시판만 확인 |
 | 법학논총(국민대) | SER000013588 | 0 / 0 / 0 | 0 / 0 | `http://legalri.kookmin.ac.kr/homepage/custom/p1` | 미확인 | 논문검색 · 미확인 | 학교별 월별 자료 부족. 이전 표본으로 전체 공개 여부 판정 불가 |
 
-## 실제로 연결한 224편
+## 실제로 연결한 240편
 
 각 제목은 학회나 발행기관이 제공한 PDF로 연결된다. 기존 148편은 14,542편과 14,583편 색인에서 각각 대조했다. 이후 21,113편의 운영 색인과 37,201편의 통합 시험 색인에서 검색 결과로부터 얻은 168개 개별 주소가 모두 아래 표와 일치했다. 12월 20일 추가한 20편은 세계헌법연구 11편과 미국헌법연구 9편이다. 권호와 쪽은 연구실 서지의 값이며, 쪽은 시작 쪽이다. 논문번호가 없는 행은 해당 호의 저자와 표제까지 대조했다.
 
@@ -360,6 +366,22 @@
 | 형사소송 이론과 실무 | 2023 | 제15권 제2호 | 165 | ART002981682 | [피의자신문조서의 탄핵증거로의 사용 가능성 - 종전 모순 진술에 관한 미국 연방증거법 제613조 규정과의 비교를 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010047545756&artlNum=14249531&mmbrId=external&termlDvsnCode=P) |
 | 형사소송 이론과 실무 | 2023 | 제15권 제2호 | 217 | ART002981680 | [영상녹화조사물의 지위 회복을 위한 소고](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010047545763&artlNum=14249532&mmbrId=external&termlDvsnCode=P) |
 | 형사소송 이론과 실무 | 2023 | 제15권 제2호 | 281 | ART002981679 | [리걸테크의 도입과 형사전자소송의 가능성 및 한계](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010047545770&artlNum=14249533&mmbrId=external&termlDvsnCode=P) |
+| 환경법과 정책 | 2024 | 제32권 제1호 | 1 | ART003059544 | [제6조 시장메카니즘에 관한 파리이행규칙의 평가와 시사점](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003059544) |
+| 환경법과 정책 | 2024 | 제32권 제1호 | 41 | ART003059545 | [에너지 전환을 위한 전력부문의 성과기반규제에 관한 연구: 미국 하와이 사례를 중심으로](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003059545) |
+| 환경법과 정책 | 2024 | 제32권 제1호 | 77 | ART003059547 | [연안해운 부문 연료유 사용량 보고제도 도입에 관한 연구](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003059547) |
+| 환경법과 정책 | 2024 | 제32권 제1호 | 121 | ART003059549 | [기후 변화 위기와 법정책의 현재, 그리고 우리의 선택](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003059549) |
+| 환경법과 정책 | 2024 | 제32권 제1호 | 195 | ART003059551 | [해양미세플라스틱 오염 대응에 대한 법적 쟁점과 환경적응 방안](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003059551) |
+| 환경법과 정책 | 2024 | 제32권 제2호 | 1 | ART003101703 | [환경권 보호의무 위반 여부의 심사척도와 심사강도- 기후위기 헌법소송에의 적용 -](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003101703) |
+| 환경법과 정책 | 2024 | 제32권 제2호 | 69 | ART003101704 | [세대간 정의와 평등심사 - 기후소송의 평등이론적 함의 고찰을 겸하여 -](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003101704) |
+| 환경법과 정책 | 2024 | 제32권 제2호 | 99 | ART003101705 | [원인자책임의 원칙에 기초한 국가기후위기 대응정책의 평가와 과제](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003101705) |
+| 환경법과 정책 | 2024 | 제32권 제2호 | 127 | ART003101706 | [기후환경권과 국가 온실가스 감축목표의 헌법 합치성 검토: 탄소예산 접근법의 적용](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003101706) |
+| 환경법과 정책 | 2024 | 제32권 제2호 | 163 | ART003101709 | [공동의 그러나 차별화된 책임 원칙에 기초한 우리나라 감축 목표의 적절성 판단](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003101709) |
+| 환경법과 정책 | 2024 | 제32권 제2호 | 203 | ART003101733 | [「한국의 기후 헌법 소송」 공동학술대회(2024.05.29.) 토론문](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003101733) |
+| 환경법과 정책 | 2024 | 제32권 제2호 | 233 | ART003101710 | [그린뉴딜로서 CCUS 규제의 과거와 현재 및 미래](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003101710) |
+| 환경법과 정책 | 2024 | 제32권 제3호 | 1 | ART003136220 | [쿤밍-몬트리올 글로벌 생물다양성 프레임워크에 담긴 해양보호지역과 그 국내이행상의 고려사항](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003136220) |
+| 환경법과 정책 | 2024 | 제32권 제3호 | 35 | ART003136221 | [협치 기반 해양보호구역 관리와 OECM 확대방안](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003136221) |
+| 환경법과 정책 | 2024 | 제32권 제3호 | 59 | ART003136222 | [우리나라 해양보호구역 관련 연구개발 과제의 동향: 미국과의 비교를 통한 함의](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003136222) |
+| 환경법과 정책 | 2024 | 제32권 제3호 | 91 | ART003136223 | [태양반사광으로 인한 손해배상청구에 대한 최근 대법원판결의 분석](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003136223) |
 | 환경법과 정책 | 2026 | 제34권 제1호 | 1 | ART003315564 | [생태대를 향한 지구 입헌주의 서론 - 지구법학 관점에서 서구의 근대입헌주의 비판 -](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003315564) |
 | 환경법과 정책 | 2026 | 제34권 제1호 | 25 | ART003315565 | [기후·생태 헌법으로의 개정을 위한 현행헌법의 생태적 재해석 - 존엄성, 환경국가원리, 문화국가원리를 중심으로 -](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003315565) |
 | 환경법과 정책 | 2026 | 제34권 제1호 | 57 | ART003315567 | [자연의 권리와 In Dubio Pro Natura 원칙: 시론적 연구](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003315567) |
