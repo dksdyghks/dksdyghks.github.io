@@ -11,8 +11,8 @@ shelf/kci/state.json — { "through": the last day gathered going forward, "back
 KCI's records come by the day they were last changed (a journal's new issue comes in as one batch; OAI has no search), a
 hundred to a page and some seconds a page: the days since the last run are read one page at a time with a pause between
 pages, at most MAX_DAYS days a run and within a time budget; incomplete days remain pending while newer dates can be read
-independently. Going back (--back), the days before the earliest one read are read the same way, newest first, until YEARS years
-are covered — a little every hour, so KCI is never asked much at once. Law papers are told by KCI's subject (법학) or, when
+independently. Going back (--back), the days before the earliest one read are read the same way, newest first, until KCI's
+earliest day is read (every paper KCI holds) — a little every hour, so KCI is never asked much at once. Law papers are told by KCI's subject (법학) or, when
 a record has none, by the journal's name.
 
   python3 kci_oai.py ../kci            (the weekly refresh runs it)
@@ -25,9 +25,12 @@ import xml.etree.ElementTree as ET
 
 BASE = 'https://open.kci.go.kr/oai/request'
 UA = '0128-bookshelf/1.0 (+https://0128.kr/shelf/)'
-KEEP_DAYS, MAX_DAYS, YEARS = 56, 21, 3
+KEEP_DAYS, MAX_DAYS = 56, 21
+EARLIEST = datetime.date(2013, 3, 21)   # KCI OAI's earliestDatestamp (Identify): every record carries a later day
 BUDGET = int(os.environ.get('KCI_BUDGET', 25 * 60))   # seconds a run may take (a long gathering elsewhere may give more)
 LAWISH = re.compile(r'법|입법|헌정|선거|의정|인권|정치|규제|행정')
+# Journals law scholars publish in that KCI files under another subject (정치학 등): taken whatever their category.
+ALSO = {'선거연구', '입법과정책', '의정연구', '의정논총'}
 
 
 def load_json(path):
@@ -74,7 +77,7 @@ def records(xml):
             continue
         cat = ' '.join(text(x) for x in nodes(r, 'article-categories'))
         journal = tag(r, 'journal-name')
-        if not ('법' in cat or (not cat and LAWISH.search(journal))):
+        if not ('법' in cat or (not cat and LAWISH.search(journal)) or re.sub(r'\s+', '', journal) in ALSO):
             continue
         title = original(r, 'article-title')
         if not title:
@@ -228,7 +231,7 @@ def monthly_digests(law, idx):
 def archive(dst, recs, through=None, back=None):
     """the papers into their months (a paper read again replaces the one kept). Every year is kept: KCI's days carry papers of
     every year (a record changed lately comes again with that day), and a search must find the older literature too —
-    YEARS only bounds how far back the days are read"""
+    EARLIEST only bounds how far back the days are read"""
     law = os.path.join(dst, 'law')
     os.makedirs(law, exist_ok=True)
     by_month = {}
@@ -276,11 +279,11 @@ def archive(dst, recs, through=None, back=None):
 
 
 def go_back(dst):
-    """the days before the earliest one read, newest first, within the time budget, until YEARS years are covered"""
+    """the days before the earliest one read, newest first, within the time budget, until KCI's earliest day is read"""
     state_f = os.path.join(dst, 'state.json')
     state = load_json(state_f) if os.path.exists(state_f) else {}
     today = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=9)).date()
-    goal = today.replace(year=today.year - YEARS, month=1, day=1)
+    goal = EARLIEST
     if os.environ.get('KCI_UNTIL'):   # (a gathering of one stretch of the years before, alongside the main one)
         goal = max(goal, datetime.date.fromisoformat(os.environ['KCI_UNTIL']))
     first = state.get('back') or state.get('first') or state.get('through')

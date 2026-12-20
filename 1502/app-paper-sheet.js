@@ -98,7 +98,7 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
     return {url:`https://${host}.jams.or.kr/po/volisse/sjPubsArtiPopView.kci?soceId=${d[1]}&artiId=${d[2]}&sereId=${d[3]}&submCnt=${d[4]}`,
       type:'article',label:name+(d[5]==='pdf'?' · PDF':d[5]==='hwp'?' · HWP':' · 원문 확인'),format:d[5]};
   }
-  if (free) return {type:'search',free:true,label:(name||kciJn(x))+' 무료 원문',url};
+  if (free) return {type:'search',free:true,label:(name||kciJn(x))+' 원문 공개 사이트',url};
   return {type:'search',label:name+' 검색',url:url || `https://${host}.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000`};
 }
 // Issue imports without orte-open-yn are unknown. Use only an exact match
@@ -169,7 +169,7 @@ function sourceButton(route) {
   return `<a href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer" title="${esc(description)}" aria-label="${esc(description)}">${label}</a>`;
 }
 function societySearch(route,title) {
-  return `<a href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer" aria-label="제목 복사 · ${esc(route.label)}" title="제목 복사 · ${esc(route.label)}" data-find-title="${esc(title)}">${route.free?'학회 원문':'학회 검색'}</a>`;
+  return `<a href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer" aria-label="제목 복사 · ${esc(route.label)}" title="제목 복사 · ${esc(route.label)}" data-find-title="${esc(title)}">${route.free?'학회에서 찾기':'학회 검색'}</a>`;
 }
 function paperShortcut(x,mine) {
   if (mine) return `<button class="pp-direct" type="button" data-open="${esc(mine.id)}" aria-label="내 책장 파일 열기">열기</button>`;
@@ -226,7 +226,7 @@ function paperActions(box,x,mine) {
     if (route?.citationVariant) notes.push('발행처 PDF의 인쇄면은 KCI 서지와 다를 수 있습니다. 인용 쪽수는 원문에서 확인하세요.');
     if (entry?.preview) notes.push('KCI 미리보기는 논문 전문이 아닙니다.');
     if (route?.type==='issue') notes.push(`발행처의 전체 PDF는 한 권 전체입니다.${first}`);
-    else if (route?.free && !open) notes.push('학회 사이트에서 무료로 받을 수 있습니다. 버튼을 누르면 제목이 복사됩니다. 최신호는 늦게 올라올 수 있습니다.');
+    else if (route?.free && !open) notes.push('이 학회는 원문을 사이트에 무료로 올립니다. 다만 최신호나 일부 논문은 없을 수 있습니다. 버튼을 누르면 제목이 복사되니 검색창에 붙여 넣으세요.');
     else if (route?.type==='search' && !open) notes.push('발행처에서 제목으로 찾아보세요. 최신호는 늦게 올라올 수 있습니다.');
     else if (route?.format==='hwp') notes.push('학회 원문은 HWP입니다. PDF로 저장한 후 책장에 넣을 수 있습니다.');
     else if (route?.format==='pdf') notes.push('학회 상세 페이지에서 첨부 PDF를 내려받으세요.');

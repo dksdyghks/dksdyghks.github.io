@@ -236,13 +236,13 @@ for(const room of ['0608','1502']){
  test(room+' a society that posts every paper free is offered as its full text, not as no full text',async()=>{
    const f=await fixture();
    const x={id:'ART003414303',j:'연세법학',p:'연세법학회',t:'가상의 연구',open:false};
-   assert.match(f.paperShortcut(x),/>학회 원문</);
+   assert.match(f.paperShortcut(x),/>학회에서 찾기</);
    f.paperActions({isConnected:true},x);await f.paperLinks();await tick();
    assert.match(f.$('.cs-society').innerHTML,/yonseilaw\.org/);
-   assert.match(f.$('.cs-society').innerHTML,/무료 원문/);
+   assert.match(f.$('.cs-society').innerHTML,/원문 공개 사이트/);
    assert.match(f.$('.cs-society').innerHTML,/class="btn small"/);
    // (a same-named journal of another publisher is not sent there)
-   assert.doesNotMatch(f.paperShortcut({...x,p:'다른학회'}),/학회 원문/);
+   assert.doesNotMatch(f.paperShortcut({...x,p:'다른학회'}),/학회에서 찾기/);
    // (a journal not on the list keeps the search wording)
    assert.match(f.paperShortcut({id:'ART003394729',j:'헌법학연구',p:'한국헌법학회',t:'민주주의와 헌법재판'}),/>학회 검색</);
  });

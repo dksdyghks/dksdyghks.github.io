@@ -26,6 +26,14 @@ class TestKCI(unittest.TestCase):
         a=self.read(page(1,'a&amp;b',2),page(2,'',2))
         self.assertEqual([x['id'] for x in a],['ART123456781','ART123456782'])
         self.assertEqual(a[0]['t'],'행정법 연구');self.assertEqual(a[0]['a'],['가나다'])
+    def test_journals_filed_under_politics(self):
+        def one(j,cat):
+            return o.records(page().replace('<a:journal-name>행정법연구</a:journal-name><a:article-categories>법학</a:article-categories>',
+                '<a:journal-name>'+j+'</a:journal-name><a:article-categories>'+cat+'</a:article-categories>'))
+        self.assertEqual(one('선거연구','정치외교학')[0]['j'],'선거연구')
+        self.assertEqual(len(one('입법과 정책','정치외교학')),1)
+        self.assertEqual(one('한국정치학회보','정치외교학'),[])
+
     def test_no_records(self):
         self.assertEqual(self.read('<OAI-PMH><error code="noRecordsMatch"/></OAI-PMH>'),[])
     def test_invalid_or_incomplete(self):

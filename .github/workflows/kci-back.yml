@@ -1,6 +1,6 @@
-# 연구실 책장: KCI's law papers of the last three years, gathered going back from the first day the weekly refresh read
+# 연구실 책장: every law paper KCI holds, gathered going back from the first day the weekly refresh read
 # (1502/kci/law/, by the month each paper came out), a little at a time — about twenty minutes of KCI's OAI-PMH, one page
-# at a time with a pause — until three years are covered; after that each run only finds it is done.
+# at a time with a pause — until KCI's earliest day (2013-03-21, every record) is read; after that each run only finds it is done.
 # GitHub's hourly schedule is best effort (it may not come for hours), so a run that went further back and is not done asks
 # for the next one itself; a run that got nowhere (KCI not answering) does not, and the schedule or a hand takes it up.
 name: 연구실 책장 KCI 지난 논문 모으기
@@ -52,15 +52,15 @@ jobs:
           for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 10; done
           curl -s -o /dev/null -w 'pages build: %{http_code}\n' -X POST -H "Authorization: Bearer ${{ github.token }}" \
             -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${{ github.repository }}/pages/builds" || true
-      - name: The next run, while three years are not yet in
+      - name: The next run, while KCI's earliest day is not yet read
         if: always()
         run: |
           before='${{ steps.before.outputs.back }}'
           now=$(python3 -c "import json;print(json.load(open('1502/kci/state.json')).get('back',''))" 2>/dev/null)
-          goal="$(( $(date -u +%Y) - 3 ))-01-01"   # (as kci_oai.py: 1 January three years before)
+          goal="2013-03-21"   # (as kci_oai.py: KCI OAI's earliest day, so every paper KCI holds)
           echo "back: $before -> $now (goal $goal)"
           if [ -z "$now" ] || [ "$now" = "$before" ]; then echo "no step back this time: the schedule takes it up"; exit 0; fi
-          if [[ "$now" < "$goal" || "$now" = "$goal" ]]; then echo "three years in: done"; exit 0; fi
+          if [[ "$now" < "$goal" || "$now" = "$goal" ]]; then echo "all of KCI in: done"; exit 0; fi
           curl -s -o /dev/null -w 'next run asked: %{http_code}\n' -X POST -H "Authorization: Bearer ${{ github.token }}" \
             -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${{ github.repository }}/actions/workflows/kci-back.yml/dispatches" \
             -d '{"ref":"main"}' || true
