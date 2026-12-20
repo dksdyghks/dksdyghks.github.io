@@ -108,7 +108,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     }
   });
   if (room==='1502')test('verified PDFs require the exact journal, full title, issue and article',async()=>{
-    const {checkedPdf,checkedPapers,humanRightsPapers}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{},{expose:['checkedPapers','humanRightsPapers']});
+    const {checkedPdf,checkedPapers,humanRightsPapers,publisherRoute}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{},{expose:['checkedPapers','humanRightsPapers']});
     const dir=new URL('../1502/kci/',import.meta.url),read=k=>JSON.parse(readFileSync(new URL(k,dir)));
     const data=read('sources.json'), seen=new Set();
     const pubs=Object.keys(read('law/index.json').months).flatMap(m=>read('law/'+m+'.json'));
@@ -122,7 +122,10 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       for(const mismatch of [{sere:'009999'},{p:'다른기관'},{j:'다른학술지'},{i:'999'},{v:'777'},{t:a.t+' 후속 연구'},{open:true},{fp:'99999'}])
         assert.equal(checkedPdf({...a,...mismatch},data),undefined,id);
       assert.equal(checkedPdf(a,{...data,kci:{[id]:'2026-12-20'}}),undefined);
-      if(ref[8])assert.equal(checkedPdf(a,{official:{}}),undefined);
+      if(ref[8]) {
+        assert.equal(checkedPdf(a,{official:{[id]:['invalid']}}),undefined);
+        if (data.official[id]) assert.equal(checkedPdf(a,{official:{}}),undefined);
+      }
     }
     const fromIndex=(await search('인권법평론',{size:500})).rows;
     assert.equal(humanRightsPapers.length,12);
@@ -136,6 +139,26 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       for(const bad of [{i:'37'},{sere:'000000'},{a:['동명이인']},{t:a.t+' 정오표'},{fp:'999'},{y:2024},{v:1},{open:true}])
         assert.equal(checkedPdf({...a,...bad},data),undefined);
     }
-    assert.ok(seen.size>=81);
+    const gnu=(await search('인공지능기본법의 제정에 따른',{size:500})).rows.find(r=>r.fp==='167');
+    assert.ok(gnu);
+    const pool=p.newPool();pool.add(p.partOf.idx(gnu),0);
+    for(const x of [gnu,pool.recs[0]]){
+      const url=checkedPdf(x,data)?.url;
+      assert.match(url,/^https:\/\/www\.gnu\.ac\.kr\/common\/nttFileDownload\.do\?fileKey=84525f0dbe6d92300db101e59d7796b2$/);
+      assert.equal(checkedPdf(x,{kci:{ART003203036:'2026-12-20'}}),undefined);
+      for(const bad of [{publisher:'인하대학교 법학연구소'},{sere:'001866'},{sere:'001305'},{a:['다른저자']},{lp:207},{v:'32'},{i:3},{t:x.t+' 2'},{open:true},{kci:'ART000000001'}])
+        assert.equal(checkedPdf({...x,...bad},data),undefined);
+    }
+    const replies=pubs.filter(x=>['ART003071201','ART003071202'].includes(x.id));
+    assert.equal(replies.length,2);
+    assert.notEqual(checkedPdf(replies[0],data).url,checkedPdf(replies[1],data).url);
+    for (const [x,y] of [replies,replies.slice().reverse()]){
+      assert.equal(checkedPdf({...x,a:y.a},data),undefined);
+      assert.equal(checkedPdf({...x,fp:y.fp},data),undefined);
+      assert.equal(publisherRoute({...x,a:y.a},data).type,'search');
+    }
+    const law=pubs.find(x=>x.id==='ART003071182');
+    assert.equal(publisherRoute({...law,i:'99'},data).type,'search');
+    assert.ok(seen.size>=147);
   });
 }
