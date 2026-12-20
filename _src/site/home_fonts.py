@@ -208,21 +208,25 @@ def build(body_html, site=None):
         meta.write_text(json.dumps({'key': key, 'files': files, 'chars': {k: len(v) for k, v in sets.items()}}, ensure_ascii=False) + '\n')
         _license(files)
     u = lambda k: f'/fonts/home/{files[k]}'
+    # (12.20) block, not swap: GitHub Pages lets a file be reused for 10 minutes only, so a later visit asks again,
+    # and with swap the system faces (Batang, Georgia, Malgun Gothic) showed for that moment. With block the
+    # text waits for its own face instead; every face seen on first opening is preloaded so the wait stays short.
     face = lambda fam, k, w, disp: f'@font-face{{font-family:"{fam}";font-style:normal;font-weight:{w};font-display:{disp};src:url({u(k)}) format("woff2")}}'
     css = '\n'.join([
         '/* faces served from this site (SIL OFL 1.1; notices in /fonts/home/LICENSE.txt) */',
-        face('Yohan Display', 'display', '100 900', 'swap'),
-        face('Noto Serif KR', 'serif-ko-400', 400, 'swap'),
-        face('Noto Serif KR', 'serif-ko-600', 600, 'swap'),
-        face('Yohan Serif EN', 'serif-en-400', 400, 'swap'),
-        face('Yohan Serif EN', 'serif-en-600', 600, 'swap'),
-        face('Yohan Serif Display', 'serif-disp', 400, 'swap'),
+        face('Yohan Display', 'display', '100 900', 'block'),
+        face('Noto Serif KR', 'serif-ko-400', 400, 'block'),
+        face('Noto Serif KR', 'serif-ko-600', 600, 'block'),
+        face('Yohan Serif EN', 'serif-en-400', 400, 'block'),
+        face('Yohan Serif EN', 'serif-en-600', 600, 'block'),
+        face('Yohan Serif Display', 'serif-disp', 400, 'block'),
         face('Yohan Serif Mark', 'serif-mark', 500, 'block'),
-        face('Yohan Text KO', 'text-ko', '45 920', 'swap')[:-1] + f';unicode-range:{HANGUL_RANGE},U+47,U+4C,U+4F}}',
+        face('Yohan Text KO', 'text-ko', '45 920', 'block')[:-1] + f';unicode-range:{HANGUL_RANGE},U+47,U+4C,U+4F}}',
     ]) + '\n'
-    # the display face sets the name, the first thing painted: it is fetched with the page
-    preload = (f'<link rel="preload" href="{u("display")}" as="font" type="font/woff2" crossorigin>\n'
-               f'<link rel="preload" href="{u("serif-mark")}" as="font" type="font/woff2" crossorigin>\n')
+    # every face set on the first screen (both pages, phone to wide desktop) is fetched with the page;
+    # the Korean serif cuts, seen first only on /ko/, are added there by build.py
+    preload = ''.join(f'<link rel="preload" href="{u(k)}" as="font" type="font/woff2" crossorigin>\n'
+                      for k in ('display', 'serif-mark', 'serif-disp', 'serif-en-400', 'text-ko'))
     return css, preload, files
 
 

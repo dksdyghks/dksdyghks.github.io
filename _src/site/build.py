@@ -1244,8 +1244,9 @@ def _pretendard_files(text):
     return out
 _KO_NAME = re.sub(r'<span class="vh">.*?</span>|<[^>]+>', '', re.search(r'<div class="view" id="view-ko".*?<h1 class="name"[^>]*>(.*?)</h1>', page_raw, re.S).group(1))
 assert _KO_NAME == PERSON['en']['name'], _KO_NAME   # (12.19) the Korean page sets the name in English
-# (12.18) the page's Hangul is now one file of its own (home_fonts.py): that file is asked for with the page
-_KO_PRELOAD = f'<link rel="preload" href="/fonts/home/{_FONT_FILES["text-ko"]}" as="font" type="font/woff2" crossorigin>\n'
+# (12.20) the Korean serif cuts are on the first screen of /ko/ only (the Hangul text face is preloaded on both pages)
+_KO_PRELOAD = ''.join(f'<link rel="preload" href="/fonts/home/{_FONT_FILES[k]}" as="font" type="font/woff2" crossorigin>\n'
+                      for k in ('serif-ko-400', 'serif-ko-600'))
 assert ko_page.count(HOME_PRELOAD) == 1
 ko_page = ko_page.replace(HOME_PRELOAD, HOME_PRELOAD + _KO_PRELOAD, 1)
 ko_page = ABS(ko_page)
