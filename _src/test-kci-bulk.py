@@ -1,9 +1,9 @@
-"""KCI's yearly list (kci_bulk.py), its papers in the word index (kci_index.py), and the side-by-side OAI reading
-(kci_sweep.py) — all offline, with made-up papers."""
+"""KCI's yearly list (kci_bulk.py), each law journal's list (kci_jlist.py), their papers in the word index (kci_index.py),
+and the side-by-side OAI reading (kci_sweep.py) — all offline, with made-up papers."""
 import csv, json, os, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent / 'site' / 'shelf' / '_tools'))
-import kci_bulk, kci_index, kci_sweep
+import kci_bulk, kci_index, kci_jlist, kci_sweep
 
 COLS = list(kci_bulk.COLS) + ['논문명(외국어)', '학술지명(외국어)', '발행기관명(영문)', '등재구분', '해외 등재 구분', '키워드(외국어)', '키워드(영문)']
 
@@ -93,6 +93,51 @@ class BulkTests(unittest.TestCase):
             fh.write('a,b\n1,2\n')
         with self.assertRaises(SystemExit):
             kci_bulk.main(bad, self.kci)
+
+
+def item(aid, vol, title, sere='001309', theme='', kw='', open_='N'):
+    return {'ARTI_ID': aid, 'VOL_ISSE_ID': vol, 'SERE_ID': sere, 'ARTI_KOR_TITL': title, 'FIRS_PG': '1', 'FINI_PG': '20',
+            'KOR_KEYW': kw, 'ORTE_YN': open_, 'KCI_THEMEID_TMPL': theme}
+
+
+class JournalListTests(BulkTests):
+    def test_rows(self):
+        self.assertEqual(kci_jlist.row(item('ART000000003', 'VOL000000002', ' 옛  논문 ', theme='001309200406010', kw='가, 나,', open_='Y')),
+                         ['ART000000003', 'VOL000000002', '옛 논문', '1', '20', '가, 나', 1, '200406'])
+        self.assertEqual(kci_jlist.row(item('ART000000004', 'VOL000000003', '새 논문', theme='001309'))[7], '')
+        self.assertEqual(kci_jlist.row(item('ART000000005', 'x', '연월 없는', theme='002000200406010'))[1:8:6], ['', ''])
+        self.assertIsNone(kci_jlist.row(item('12', 'VOL000000001', '번호 없는')))
+        self.assertIsNone(kci_jlist.row(item('ART000000006', 'VOL000000001', '')))
+
+    def test_listed_papers_dated_and_in_the_index(self):
+        kci_bulk.main(self.csv, self.kci)
+        harvest = os.path.join(self.tmp.name, 'harvest')
+        os.makedirs(harvest)
+        pages = {'1': [item('ART000000001', 'VOL000000001', '이미 모은 논문'),
+                       item('ART000000002', 'VOL000000001', '헌법재판의 기능', kw='헌법재판'),   # its issue gathered; authors from the yearly list
+                       item('ART000000003', 'VOL000000002', '옛 논문', theme='001309200406010', open_='Y'),   # dated by the theme number
+                       item('ART000000004', 'VOL000000003', '날짜 모를 논문'),                              # nothing dates it
+                       item('ART000000009', 'VOL000000009', '다른 학술지', sere='000436'),
+                       item('ART000000002', 'VOL000000001', '헌법재판의 기능')]}
+        with open(os.path.join(harvest, '001309.json'), 'w', encoding='utf-8') as fh:
+            json.dump({'total': 6, 'pages': pages}, fh, ensure_ascii=False)
+        kci_jlist.pack(harvest, self.kci)
+        self.assertEqual([r['id'] for r in kci_jlist.load(self.kci)['001309']['rows']],
+                         ['ART000000001', 'ART000000002', 'ART000000003', 'ART000000004'])
+        papers = {'ART000000001': json.load(open(os.path.join(self.kci, 'law', '2025-06.json'), encoding='utf-8'))[0]}
+        got = {r['id']: r for r in kci_index.jlist_papers(self.kci, papers)}
+        self.assertEqual(sorted(got), ['ART000000002', 'ART000000003'])
+        self.assertEqual({k: got['ART000000002'].get(k) for k in ('j', 'p', 'y', 'm', 'v', 'i', 'a', 'ab')},
+                         {'j': '헌법학연구', 'p': '한국헌법학회', 'y': '2025', 'm': '06', 'v': '10', 'i': '2', 'a': ['기'], 'ab': '주제어: 헌법재판'})
+        self.assertEqual((got['ART000000003']['y'], got['ART000000003']['m'], got['ART000000003'].get('open')), ('2004', '06', True))
+        out = os.path.join(self.tmp.name, 'kciq')
+        kci_index.main(self.kci, out)
+        lines = open(os.path.join(out, 'm', '0.tsv'), encoding='utf-8').read().splitlines()
+        titles = [x.split('\t')[12] for x in lines]
+        self.assertEqual(titles.count('헌법재판의 기능'), 1)   # (the yearly list's row of it is not added again)
+        self.assertEqual(len(lines), 5)
+        arts = json.load(open(os.path.join(out, 'fast', 'articles.json'), encoding='utf-8'))['data']
+        self.assertEqual(sorted(arts), ['ART000000001', 'ART000000002', 'ART000000003'])
 
 
 class SweepTests(unittest.TestCase):

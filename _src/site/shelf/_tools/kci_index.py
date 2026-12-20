@@ -1,8 +1,10 @@
 """The KCI law papers found by their words: shelf/kciq/, an index of the law papers gathered into shelf/kci/law/ (by
 kci_oai.py from KCI's OAI-PMH), built from each paper's title, authors, journal and the start of its abstract, so that
 논문 찾기 finds a law paper by what it is about — on this device, offline, with no daily limit.
-Also the law papers of KCI's yearly list (shelf/kci/bulk/, kci_bulk.py) the gathering has not yet brought: these have no
-id (an empty first column), no month and, in the abstract's place, their keywords ('주제어: …').
+Also the papers of each law journal's list (shelf/kci/jlist/, kci_jlist.py) the gathering has not yet brought, where they
+can be dated (their authors, volume and issue where KCI's yearly list or the same issue tells them), and the law papers of
+KCI's yearly list (shelf/kci/bulk/, kci_bulk.py) neither has: these have no id (an empty first column), no month and, in the
+abstract's place, their keywords ('주제어: …'); a journal list's paper has its keywords there too.
 
   shelf/kciq/v.json       { v, n, shards, block, journals:[[name, publisher, count], …], ymMin, ymMax, stop, built }
   shelf/kciq/f.bin        for each paper, in the index's order (newest first): u16 journalIdx, u16 ym (year*13+month,
@@ -24,6 +26,7 @@ v.json. Shard file: the same shape as shelf/precq/p, but each piece has two list
   python3 kci_index.py <shelf/kci> <shelf/kciq> [commit]
 """
 import base64, collections, datetime, hashlib, json, os, re, struct, sys, unicodedata
+import kci_jlist
 
 SHARDS, BLOCK, NAME, LEAD = 256, 512, 300, 320   # (blocks of 512: a page of 20 rows reads small files as the index grows)
 STOP_FRAC, STOP_FLOOR = 0.5, 64   # a piece in half the papers or more (and at least STOP_FLOOR of them) is left out of a search
@@ -99,6 +102,75 @@ def bulk_papers(src, gathered):
     return out
 
 
+def tkey(t):
+    return re.sub(r'[^0-9a-z가-힣]', '', unicodedata.normalize('NFKC', str(t or '')).lower())
+
+
+def jlist_papers(src, papers):
+    """the papers of shelf/kci/jlist (each law journal's list, by KCI number) that the OAI gathering (papers: {id: row})
+    has not brought, as index rows. Each is dated by, in turn: its issue (VOL…) through a gathered paper of the same issue,
+    the same title in the same journal in KCI's yearly list (which brings the authors, volume and issue too), or the
+    year and month KCI's theme number gives; one that none dates is left out (it comes with the gathering)."""
+    lists = kci_jlist.load(src)
+    if not lists:
+        return []
+    names = {}   # sere → (journal, publisher) as the gathering names it, else KCI's registry, else the app's journal list
+    reg = os.path.join(src, 'journals.json')
+    if os.path.exists(reg):
+        for k, v in json.load(open(reg, encoding='utf-8')).get('sere', {}).items():
+            if v.get('j'):
+                names[k] = (v['j'], v.get('p', ''))
+    app = os.path.join(os.path.dirname(os.path.abspath(src)), 'kci-journals.json')
+    if os.path.exists(app):
+        for v in json.load(open(app, encoding='utf-8')):
+            names.setdefault(v['s'], (v['k'], v.get('p', '')))
+    issue, seen = {}, collections.defaultdict(collections.Counter)
+    for sere, d in lists.items():
+        for r in d['rows']:
+            g = papers.get(r['id'])
+            if g:
+                seen[sere][(g.get('j', ''), g.get('p', ''))] += 1
+                if r['vol'] and g.get('y'):
+                    issue.setdefault((sere, r['vol']), {k: g.get(k, '') for k in ('y', 'm', 'v', 'i')})
+    for sere, c in seen.items():
+        names[sere] = c.most_common(1)[0][0]
+    yearly = collections.defaultdict(list)
+    d = os.path.join(src, 'bulk')
+    for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if re.fullmatch(r'\d{4}\.json', name):
+            for r in json.load(open(os.path.join(d, name), encoding='utf-8')):
+                yearly[(tkey(r.get('t')), tkey(r.get('j')))].append(r)
+    out = []
+    for sere, d in sorted(lists.items()):
+        if sere not in names:
+            continue
+        j, p = names[sere]
+        for r in d['rows']:
+            if r['id'] in papers:
+                continue
+            row = {'id': r['id'], 't': r['t'], 'j': j, 'p': p}
+            when = issue.get((sere, r['vol']))
+            same = yearly.get((tkey(r['t']), tkey(j)), [])
+            if when:
+                row.update({k: v for k, v in when.items() if v})
+                same = [x for x in same if str(x.get('y')) == when['y']]
+            elif len(same) == 1:
+                row.update({k: same[0][k] for k in ('y', 'v', 'i') if same[0].get(k)})
+            elif r['ym']:
+                row['y'], row['m'] = r['ym'][:4], r['ym'][4:] if r['ym'][4:] != '00' else ''
+            else:
+                continue
+            if len(same) == 1:   # (the yearly list's authors, and its volume and issue where the issue left them out)
+                row.update({k: same[0][k] for k in ('a', 'v', 'i') if same[0].get(k) and not row.get(k)})
+            row.update({k: r[k] for k in ('fp', 'lp') if r[k]})
+            if r['open']:
+                row['open'] = True
+            if r['kw']:
+                row['ab'] = '주제어: ' + r['kw']
+            out.append({k: v for k, v in row.items() if v not in ('', None)})
+    return out
+
+
 def main(src, dst, commit=''):
     law = os.path.join(src, 'law')
     papers = {}
@@ -108,6 +180,7 @@ def main(src, dst, commit=''):
                 if r.get('id'):
                     papers[r['id']] = r   # (a paper kept under two months: the later file wins, as the list is sorted)
     docs = list(papers.values())
+    docs += jlist_papers(src, papers)
     docs += bulk_papers(src, docs)
     if not docs:
         sys.exit('no law papers to index')
