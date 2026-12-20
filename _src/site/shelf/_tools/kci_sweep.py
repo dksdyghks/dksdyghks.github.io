@@ -62,31 +62,43 @@ def run(kci, k, n, out, seconds):
 
 def merge(kci, out):
     recs, done, parts = [], [], {}
+    sweep_f, state_f = os.path.join(kci, 'sweep.json'), os.path.join(kci, 'state.json')
+    sweep, state = load(sweep_f, {}), load(state_f, {})
+    pending = state.get('part') or {}
+    matched = False
     for f in sorted(glob.glob(os.path.join(out, '**', '*.json'), recursive=True)):
         name = os.path.basename(f)[:-5]
         data = load(f, None)
-        if re.fullmatch(r'\d{4}-\d{2}-\d{2}', name) and isinstance(data, list):
-            recs += [r for r in data if isinstance(r, dict) and re.fullmatch(r'ART\d+', str(r.get('id', '')))]
+        if re.fullmatch(r'\d{4}-\d{2}-\d{2}', name):
+            if not isinstance(data, list) or not all(isinstance(r, dict) and re.fullmatch(r'ART\d+', str(r.get('id', ''))) for r in data):
+                raise ValueError('invalid daily archive ' + name)
+            if pending.get('day') == name:
+                # The hourly job may have started this day while the four
+                # readers ran. Never discard a checkpoint on a count alone.
+                complete = {r['id'] for r in data}
+                prior = pending.get('got')
+                matched = isinstance(prior, list) and all(isinstance(r, dict) and r.get('id') in complete for r in prior)
+            recs += data
             done.append(name)
         elif name.startswith('part-') and isinstance(data, dict) and data.get('token'):
             parts[name[5:]] = data
-    sweep_f, state_f = os.path.join(kci, 'sweep.json'), os.path.join(kci, 'state.json')
-    sweep, state = load(sweep_f, {}), load(state_f, {})
-    if recs:
-        kci_oai.archive(kci, recs)
     all_done = set(sweep.get('done') or []) | set(done)
-    old_parts = {k: v for k, v in (sweep.get('parts') or {}).items() if k not in all_done}
-    old_parts.update(parts)
     # the hourly gathering moved past the days read here, as far as they run on without a gap
     back = state.get('back')
-    if re.fullmatch(r'\d{4}-\d{2}-\d{2}', back or '') and not (state.get('part') or {}).get('token'):
+    if re.fullmatch(r'\d{4}-\d{2}-\d{2}', back or ''):
         d = datetime.date.fromisoformat(back)
-        while (d - datetime.timedelta(1)).isoformat() in all_done:
+        if matched and pending.get('day') == (d - datetime.timedelta(1)).isoformat():
+            state.pop('part', None)
+        while not state.get('part') and (d - datetime.timedelta(1)).isoformat() in all_done:
             d -= datetime.timedelta(1)
-        if d.isoformat() != back:
-            state['back'] = d.isoformat()
-            with open(state_f, 'w', encoding='utf-8') as fh:
-                json.dump(state, fh, ensure_ascii=False)
+        state['back'] = d.isoformat()
+    if recs or state.get('back') != back:
+        kci_oai.archive(kci, recs, back=state.get('back'))
+    if state.get('back') != back:
+        with open(state_f, 'w', encoding='utf-8') as fh:
+            json.dump(state, fh, ensure_ascii=False)
+    old_parts = {k: v for k, v in {**(sweep.get('parts') or {}), **parts}.items()
+                 if k not in all_done and k < state.get('back', '9999')}
     all_done = {x for x in all_done if x < state.get('back', '9999')}
     with open(sweep_f, 'w', encoding='utf-8') as fh:
         json.dump({'done': sorted(all_done), 'parts': old_parts}, fh, ensure_ascii=False, separators=(',', ':'))

@@ -47,7 +47,9 @@ def nodes(root, name):
 
 
 def text(x):
-    return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', html.unescape(''.join(x.itertext())))).strip()
+    # A Korean book title in angle brackets is text, not an HTML element.
+    raw = html.unescape(''.join(x.itertext()))
+    return re.sub(r'\s+', ' ', re.sub(r'<(?![가-힣])[^>]+>', ' ', raw)).strip()
 
 
 def tag(root, name):
@@ -288,6 +290,19 @@ def archive(dst, recs, through=None, back=None):
         f = os.path.join(law, key + '.json')
         have = {r['id']: r for r in (load_json(f) if os.path.exists(f) else [])}
         for r in rs:
+            old = have.get(r['id'])
+            # OAI may supply the ISSN and abstract but omit a known journal
+            # number. Reuse it only within the same bibliographic record.
+            if (old and r.get('j') and r.get('p') and r.get('fp')
+                    and all(old.get(k, '') == r.get(k, '') for k in ('j', 'p', 'y', 'v', 'i', 'fp', 'lp'))
+                    and not (old.get('sn') and r.get('sn') and old['sn'] != r['sn'])
+                    and not (old.get('sere') and r.get('sere') and old['sere'] != r['sere'])):
+                if old.get('sere') and not r.get('sere'):
+                    r = dict(r, sere=old['sere'])
+                # Earlier exports stripped Korean book titles along with HTML.
+                title = old.get('t', '')
+                if ('<' in title and re.sub(r'\s+', ' ', re.sub(r'<[가-힣][^<>]+>', ' ', title)).strip() == r.get('t')):
+                    r = dict(r, t=title)
             have[r['id']] = r
         out = sorted((x for x in have.values() if move.get(x["id"], key) == key), key=lambda r: (r.get('m', ''), r.get('v', '').zfill(4), r.get('i', '').zfill(4), r.get('fp', '').zfill(5), r['id']), reverse=True)
         with open(f, 'w', encoding='utf-8') as fh:
@@ -340,7 +355,17 @@ def go_back(dst):
         with open(state_f, 'w', encoding='utf-8') as fh:
             json.dump(state, fh)
     part = dict(state.get('part') or {})   # (a long day left part-read by the run before)
+    swept_f = os.path.join(dst, 'sweep.json')
+    swept = set(load_json(swept_f).get('done', [])) if os.path.exists(swept_f) else set()
+    skipped = 0
     while d >= goal:
+        # After filling a gap we may reach another complete stretch. A
+        # pending day is always resumed unless merge has reconciled it.
+        if d.isoformat() in swept and not part:
+            state['back'] = d.isoformat()
+            skipped += 1
+            d -= datetime.timedelta(days=1)
+            continue
         recs = day(d.isoformat(), started, part)
         if recs is None and time.time() - started < BUDGET - 120:   # once more, a minute later (a server busy for a moment)
             time.sleep(60)
@@ -361,6 +386,8 @@ def go_back(dst):
             save()
             got = []
     save()
+    if skipped:
+        print('already archived by the sweep:', skipped, 'days')
     print(total, 'law papers in', days, 'days; gathered back to', state.get('back'))
 
 

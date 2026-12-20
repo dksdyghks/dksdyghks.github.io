@@ -278,6 +278,30 @@ class SweepTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_sweep_reconciles_only_a_fully_covered_hourly_checkpoint(self):
+        base = Path(self.kci)
+        out = Path(self.tmp.name, 'out')
+        out.mkdir()
+        full = dict(id='ART000000009', t='샘플', j='법학', y='2013', m='03')
+        pending = dict(day='2013-03-24', got=[full], n=1)
+        state = dict(back='2013-03-25', part=pending)
+        (base / 'state.json').write_text(json.dumps(state))
+        (out / '2013-03-23.json').write_text('[]')
+        target = out / '2013-03-24.json'
+        target.write_text('[{}]')
+        with self.assertRaises(ValueError):
+            kci_sweep.merge(base, out)
+        self.assertFalse((base / 'sweep.json').exists())
+        target.write_text(json.dumps([dict(full,id='ART000000008')]))
+        kci_sweep.merge(base, out)
+        self.assertEqual(json.loads((base / 'state.json').read_text()), state)
+        target.write_text(json.dumps([full]))
+        kci_sweep.merge(base, out)
+        self.assertEqual(json.loads((base / 'state.json').read_text()), dict(back='2013-03-23'))
+        self.assertEqual(json.loads((base / 'law/index.json').read_text())['back'],'2013-03-23')
+        self.assertEqual(kci_sweep.todo(base)[0],['2013-03-22','2013-03-21'])
+        self.assertEqual(len(json.loads((base / 'law/2013-03.json').read_text())),2)
+
     def test_days_left_and_the_gathering_moved_past_them(self):
         days, _ = kci_sweep.todo(self.kci)
         self.assertEqual(days, ['2013-03-24', '2013-03-23', '2013-03-22', '2013-03-21'])

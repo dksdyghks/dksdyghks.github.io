@@ -43,6 +43,20 @@ class TestKCI(unittest.TestCase):
                 o.archive(d,[dict(older,fp='162')])
                 self.assertCountEqual(ids(),[older['id'],listed['id']])
 
+    def test_book_title_and_existing_journal_number_survive_enrichment(self):
+        title = '서평 <헌법의 이해> 연구'
+        row = o.records(page().replace('행정법 연구','서평 <헌법의 이해> <i>연구</i>'))[0]
+        self.assertEqual(row['t'], title)
+        row.update(p='학회', fp='3', lp='19')
+        for change in ({}, {'p':'다른 학회'}, {'i':'4'}, {'sn':'1234-5678'}, {'sere':'000002'}):
+            with tempfile.TemporaryDirectory() as d:
+                o.archive(d,[dict(row, sere='000001', sn='2222-2222')])
+                o.archive(d,[dict(row, t='서평 연구', ab='새 초록', **change)])
+                stored=json.loads(Path(d,'law','2026-11.json').read_text())[0]
+                self.assertEqual(stored['ab'],'새 초록')
+                self.assertEqual(stored['t'],'서평 연구' if change else title)
+                self.assertEqual(stored.get('sere'),change.get('sere') if change else '000001')
+
     def test_only_explicit_oai_access_flags_count(self):
         self.assertNotIn('open', o.records(page())[0])
         for flag, want in [('Y', True), ('N', False), ('', None), ('?', None)]:
@@ -118,6 +132,17 @@ class TestKCI(unittest.TestCase):
                 o.go_back(d)
             self.assertEqual(poll.call_args_list[0].args[2]['token'],'t9')
             st=json.loads(f.read_text());self.assertEqual(st['back'],'2026-06-17');self.assertNotIn('part',st)
+    def test_hourly_skips_completed_days_only_after_the_gap_is_filled(self):
+        with tempfile.TemporaryDirectory() as d:
+            f=Path(d,'state.json')
+            f.write_text(json.dumps({'back':'2026-06-20'}))
+            Path(d,'sweep.json').write_text(json.dumps({'done':['2026-06-18','2026-06-17','2026-06-15']}))
+            with patch.object(o,'day',side_effect=[[],None,None]) as poll, patch.object(o.time,'sleep'):
+                o.go_back(d)
+            self.assertEqual([c.args[0] for c in poll.call_args_list],['2026-06-19','2026-06-16','2026-06-16'])
+            self.assertEqual(json.loads(f.read_text())['back'],'2026-06-17')
+            self.assertEqual(json.loads(Path(d,'law','index.json').read_text())['back'],'2026-06-17')
+
     def test_month_correction(self):
         with tempfile.TemporaryDirectory() as d:
             r=o.records(page())[0];o.archive(d,[r]);o.archive(d,[{**r,'m':'10'}])
