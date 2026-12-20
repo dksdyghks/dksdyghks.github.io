@@ -73,6 +73,20 @@ class BulkTests(unittest.TestCase):
         arts = json.load(open(os.path.join(out, 'fast', 'articles.json'), encoding='utf-8'))['data']
         self.assertEqual(list(arts), ['ART000000001'])
 
+    def test_pages_read_through_the_api(self):
+        with open(self.csv, encoding='utf-8-sig', newline='') as fh:
+            data = list(csv.DictReader(fh))
+        pages = os.path.join(self.tmp.name, 'pages.json')
+        with open(pages, 'w', encoding='utf-8') as fh:
+            json.dump([{k: x[k] for k in kci_bulk.COLS} for x in data], fh, ensure_ascii=False)
+        kci_bulk.main(pages, self.kci)
+        with open(os.path.join(self.kci, 'bulk', '2025.json'), encoding='utf-8') as fh:
+            self.assertEqual(len(json.load(fh)), 4)
+        with open(pages, 'w', encoding='utf-8') as fh:
+            json.dump([{'제목': 'x'}], fh, ensure_ascii=False)
+        with self.assertRaises(SystemExit):
+            kci_bulk.main(pages, self.kci)
+
     def test_not_the_list(self):
         bad = os.path.join(self.tmp.name, 'bad.csv')
         with open(bad, 'w', encoding='utf-8') as fh:

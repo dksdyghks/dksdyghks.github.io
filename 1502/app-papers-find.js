@@ -674,7 +674,7 @@ async function journalView(c, live) {
   const headOf = (g, x) => [g ? kciIssue({ journal: name, v: g.vol, i: g.no }) : kciIssue({ ...x, journal: name }), g ? g.date : kciWhen(x), g && g.n ? `${g.n}편` : ''].filter(Boolean).join(' · ') || '권호 미상';
   let address=kciJournalUrl(name);
   direct.then(j=>{
-    if (j && /^(?:SER)?\d{6,12}$/.test(j.s)) address='https://www.kci.go.kr/kciportal/po/search/poArtiSearList.kci?sereId='+encodeURIComponent(j.s);
+    if (j && /^(?:SER|[A-Z])?\d{5,12}$/.test(j.s)) address='https://www.kci.go.kr/kciportal/po/search/poArtiSearList.kci?sereId='+encodeURIComponent(j.s);
     if (live()) for (const link of c.querySelectorAll('a.pp-kcilink')) link.href=address;
   });
   const link = () => `<a class="pp-kcilink" href="${esc(address)}" target="_blank" rel="noopener">KCI에서 보기</a>`;

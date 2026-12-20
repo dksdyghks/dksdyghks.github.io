@@ -41,7 +41,8 @@ def record(xml, n):
         return None
     if '<GetRecord>' not in xml or '<error' in xml:
         raise ValueError('JOUR/%d: no record' % n)
-    m = re.search(r'sereId=((?:SER)?\d{6,12})\b', field(xml, 'url'))
+    # (KCI writes its numbers 001866, SER000013737 and, for some journals of before 2000, B00167)
+    m = re.search(r'sereId=((?:SER|[A-Z])?\d{5,12})\b', field(xml, 'url'))
     title = field(xml, 'title', 'original')   # (never the English title in its place)
     if not m or not title:
         raise ValueError('JOUR/%d: no journal number or title' % n)

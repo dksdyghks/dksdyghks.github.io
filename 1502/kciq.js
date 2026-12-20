@@ -551,7 +551,7 @@ export async function issues(journal) {
   const ji=v.journals.findIndex(j=>j[0]===first.journal && j[1]===first.publisher);
   for (const g of at.values()) {
     const [sere,vol,n]=v.checked?.[ji+'|'+g.key] || [];
-    if (g.n===n && /^(?:SER)?\d{6,12}$/.test(sere) && /^VOL\d{6,12}$/.test(vol))
+    if (g.n===n && /^(?:SER|[A-Z])?\d{5,12}$/.test(sere) && /^VOL\d{6,12}$/.test(vol))
       g.kciUrl='https://www.kci.go.kr/kciportal/po/search/poSereArtiList.kci?sereId='+sere+'&volIsseId='+vol;
   }
   const list = [...at.values()].sort((a, b) => b.ym - a.ym || (Number(b.vol) || 0) - (Number(a.vol) || 0) || (Number(b.no) || 0) - (Number(a.no) || 0));

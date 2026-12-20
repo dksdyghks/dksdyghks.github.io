@@ -12,7 +12,7 @@ already brought the same paper (the same title in the same year). Its keywords s
 A paper is taken as law by KCI's subject (…> 법학 …, 과학기술과법), by the journal (선거연구, 입법과정책, 의정연구,
 의정논총, as kci_oai.py), or because the OAI gathering already holds law papers of that journal.
 
-  python3 kci_bulk.py <file.csv> <shelf/kci>
+  python3 kci_bulk.py <file.csv | pages.json> <shelf/kci>
 """
 import csv, json, os, re, sys
 
@@ -45,27 +45,41 @@ def law_journals(kci):
     return out
 
 
-def rows(path, known):
+def listed(path):
+    """the list's rows: its CSV file, or the pages of it read through the API (/api/kci/yearly: a JSON list of rows)"""
+    if path.endswith('.json'):
+        with open(path, encoding='utf-8') as fh:
+            data = json.load(fh)
+        names = set(data[0]) if isinstance(data, list) and data and isinstance(data[0], dict) else set()
+        yield [c for c in COLS if c not in names]
+        yield from (x for x in data if isinstance(x, dict))
+        return
     with open(path, encoding='utf-8-sig', newline='') as fh:
         reader = csv.DictReader(fh)
-        missing = [c for c in COLS if c not in (reader.fieldnames or [])]
-        if missing:
-            raise SystemExit('not the KCI 논문정보 list: no ' + ', '.join(missing))
-        for x in reader:
-            j, p, subject = clean(x['학술지명(국문)']), clean(x['발행기관명(국문)']), clean(x['주제분야'])
-            if not ('법' in subject or re.sub(r'\s+', '', j) in ALSO or (j, p) in known):
-                continue
-            t = clean(x['논문명(국문)']) or clean(x['논문명(영어)'])
-            y = clean(x['발행년'])
-            if not t or not j or not re.fullmatch(r'(19|20)\d{2}', y):
-                continue
-            names = [clean(n) for n in re.split(r'[,;]', clean(x['저자']) + ',' + clean(x['공동저자']))]
-            sn = re.sub(r'[^0-9X]', '', clean(x['국제표준연속간행물']).upper())
-            rec = dict(t=t, a=[n for n in dict.fromkeys(names) if n][:6], j=j, p=p,
-                       sn=sn[:4] + '-' + sn[4:] if re.fullmatch(r'\d{7}[\dX]', sn) else '',
-                       y=y, v=number(x['권']), i=number(x['호']), fp=number(x['시작페이지']), lp=number(x['끝페이지']),
-                       kw=', '.join(k for k in (clean(k) for k in clean(x['키워드(국문)']).split(',')) if k)[:200])
-            yield {k: v for k, v in rec.items() if v not in ('', [])}, clean(x['데이터기준일'])
+        yield [c for c in COLS if c not in (reader.fieldnames or [])]
+        yield from reader
+
+
+def rows(path, known):
+    it = listed(path)
+    missing = next(it)
+    if missing:
+        raise SystemExit('not the KCI 논문정보 list: no ' + ', '.join(missing))
+    for x in it:
+        j, p, subject = clean(x['학술지명(국문)']), clean(x['발행기관명(국문)']), clean(x['주제분야'])
+        if not ('법' in subject or re.sub(r'\s+', '', j) in ALSO or (j, p) in known):
+            continue
+        t = clean(x['논문명(국문)']) or clean(x['논문명(영어)'])
+        y = clean(x['발행년'])
+        if not t or not j or not re.fullmatch(r'(19|20)\d{2}', y):
+            continue
+        names = [clean(n) for n in re.split(r'[,;]', clean(x['저자']) + ',' + clean(x['공동저자']))]
+        sn = re.sub(r'[^0-9X]', '', clean(x['국제표준연속간행물']).upper())
+        rec = dict(t=t, a=[n for n in dict.fromkeys(names) if n][:6], j=j, p=p,
+                   sn=sn[:4] + '-' + sn[4:] if re.fullmatch(r'\d{7}[\dX]', sn) else '',
+                   y=y, v=number(x['권']), i=number(x['호']), fp=number(x['시작페이지']), lp=number(x['끝페이지']),
+                   kw=', '.join(k for k in (clean(k) for k in clean(x['키워드(국문)']).split(',')) if k)[:200])
+        yield {k: v for k, v in rec.items() if v not in ('', [])}, clean(x['데이터기준일'])
 
 
 def main(path, kci):

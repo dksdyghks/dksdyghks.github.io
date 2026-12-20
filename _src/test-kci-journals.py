@@ -18,6 +18,7 @@ class Journals(unittest.TestCase):
             'f': '법학', 'site': 'https://ils.inha.ac.kr/', 'oai': 7}})
         self.assertEqual(k.record(rec(8, 'SER000013737', en='법학연구', site='javascript:x'), 8)['SER000013737'],
                          {'j': '법학연구', 'p': '법학연구소', 'f': '법학', 'oai': 8})
+        self.assertEqual(list(k.record(rec(169, 'B00167'), 169)), ['B00167'])   # (a journal of before 2000)
         self.assertIsNone(k.record(MISSING, 9))
         for bad in ['<OAI-PMH><error code="badArgument"/></OAI-PMH>', rec(1, 'x12'), rec(1, '001866', title='')]:
             with self.assertRaises(ValueError):
