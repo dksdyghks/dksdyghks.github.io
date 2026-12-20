@@ -13,6 +13,20 @@ def page(i=1,token='',total=1):
     <a:pub-year>2026</a:pub-year><a:pub-mon>11</a:pub-mon><a:author-name><a:name>가나다</a:name></a:author-name>
     </a:article></metadata></record><resumptionToken completeListSize="{total}">{token}</resumptionToken></ListRecords></OAI-PMH>'''
 class TestKCI(unittest.TestCase):
+    def test_retired_number_needs_exact_replacement(self):
+        old = dict(id='ART003337150', t='인공지능의 자동화된 의사결정에 대한 인간의 개입',
+                   j='유럽헌법연구', y='2026', m='05', i='50', fp='161', lp='187', a=['정애령'])
+        new = dict(old, id='ART003337578', m='04')
+        for case in (None, dict(new, fp='1'), new):
+            with tempfile.TemporaryDirectory() as d:
+                if case:
+                    o.archive(d, [case])
+                o.archive(d, [old])
+                ids = [r['id'] for f in Path(d, 'law').glob('????-??.json') for r in json.loads(f.read_text())]
+                self.assertEqual(old['id'] in ids, case != new)
+                self.assertEqual(new['id'] in ids, bool(case))
+
+
     def test_only_explicit_oai_access_flags_count(self):
         self.assertNotIn('open', o.records(page())[0])
         for flag, want in [('Y', True), ('N', False), ('', None), ('?', None)]:

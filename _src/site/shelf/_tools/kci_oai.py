@@ -240,7 +240,18 @@ def archive(dst, recs, through=None, back=None):
     law = os.path.join(dst, 'law')
     os.makedirs(law, exist_ok=True)
     by_month = {}
+    # 2026-12-20: KCI reports ART003337150 as nonexistent. The official
+    # VOL000196256 contents and article detail identify ART003337578 instead.
+    # Keep the source if the replacement is absent or the citation differs.
+    def corrected(x):
+        return (x.get('j'), x.get('y'), x.get('i'), x.get('fp'), x.get('lp'), x.get('t'), x.get('a')) == (
+            '유럽헌법연구', '2026', '50', '161', '187', '인공지능의 자동화된 의사결정에 대한 인간의 개입', ['정애령'])
+    current = os.path.join(law, '2026-04.json')
+    replacement = (os.path.exists(current) and
+                   any(x.get('id') == 'ART003337578' and corrected(x) for x in load_json(current)))
     for r in recs:
+        if replacement and r.get('id') == 'ART003337150' and corrected(r):
+            continue
         y = r.get('y', '')
         if not (y.isdigit() and 1900 <= int(y) <= datetime.date.today().year + 1):
             continue

@@ -131,19 +131,88 @@ def compatible(a, b):
     return True
 
 
+def citation_key(r):
+    """Only complete page ranges in a numbered issue are usable as independent evidence."""
+    fields = tuple(str(r.get(k) or '').strip() for k in ('j', 'y', 'v', 'i', 'fp', 'lp'))
+    if fields[0] and fields[1] and any(fields[2:4]) and all(x.isdigit() for x in fields[4:]):
+        return fields[:2] + tuple(str(int(k)) if k.isascii() and k.isdigit() else k for k in fields[2:])
+
+
+def same_printed_work(a, b):
+    """Compare an annual CSV row with a numbered paper at the exact same citation."""
+    if not citation_key(a) or citation_key(a) != citation_key(b):
+        return False
+    if a.get('sere') and b.get('sere') and a['sere'] != b['sere']:
+        return False
+    pa, pb = (tkey(x.get('p')) for x in (a, b))
+    if not pa or not pb:
+        return False
+    if pa != pb:
+        short, long = sorted((pa, pb), key=len)
+        if short not in ('법학연구소', '부설법학연구소', '법학연구원') or not long.endswith(short):
+            return False
+    # Some annual files lose non-Korean characters. Require the surviving
+    # characters, in order, in both the author and the title of the numbered paper.
+    def remains(x, y, least):
+        stream = iter(y)
+        return len(x) >= least and len(x) < len(y) and all(ch in stream for ch in x)
+    ta, tb = (tkey(x.get('t')) for x in (a, b))
+    aa, ab = (tkey((x.get('a') or [''])[0]) for x in (a, b))
+    if not aa or not ab or not ta or not tb:
+        return False
+    if aa == ab:
+        # KCI annual lists sometimes strip a Latin accent or Simplified Chinese
+        # characters in a parenthetical. Do not use this outside an exact citation.
+        def plain(t):
+            return ''.join(ch for ch in unicodedata.normalize('NFD', t) if not unicodedata.combining(ch))
+        def omit_han(t):
+            return re.sub(r'[一-龥]', '', t)
+        if len(ta) >= 12 and (plain(ta) == plain(tb) or
+                (len(omit_han(ta)) >= 12 and omit_han(ta) == omit_han(tb) and remains(ta, tb, 12))):
+            return True
+        if ta == tb:
+            return True
+        if (len(ta) >= 8 and len(tb) == len(ta) + 1 and
+                ('？' in a['t'] or 'ー' in b['t']) and remains(ta, tb, 8)):
+            return True
+        # The portal may omit the subtitle or strip an angle-bracketed film title.
+        def main(t):
+            return tkey(re.split(r'\s+[-–—―:]\s*', re.sub(r'<[^<>]+>', '', t), maxsplit=1)[0])
+        first, second = (main(x['t']) for x in (a, b))
+        if first == second and len(first) >= 8 and (first in (ta, tb) or
+                tkey(re.sub(r'<[^<>]+>', '', a['t'])) == tkey(re.sub(r'<[^<>]+>', '', b['t']))):
+            return True
+    if not re.search(r'[가-힣]', ta + tb) and re.search(r'[一-龥ぁ-ヿ]', ta):
+        return (aa == ab or ('？' in a['a'][0] and remains(aa, ab, 1))) and remains(ta, tb, 4)
+    return False
+
+
 def bulk_papers(src, gathered):
     """the papers of shelf/kci/bulk/ (kci_bulk.py: KCI's yearly list, no article number) that the OAI gathering has not
     brought (the same title in the same year): no id, no month, their keywords where the abstract would be"""
     d = os.path.join(src, 'bulk')
     key = lambda r: (tkey(r.get('t')), str(r.get('y', '')))
     have, out = collections.defaultdict(list), []
+    printed = collections.defaultdict(list)
     for r in gathered:
         have[key(r)].append(r)
+        if r.get('id') and citation_key(r):
+            printed[citation_key(r)].append(r)
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if re.fullmatch(r'\d{4}\.json', name):
             for r in json.load(open(os.path.join(d, name), encoding='utf-8')):
                 r = identify(r)
-                if r.get('t') and r.get('j') and not any(compatible(x, r) for x in have[key(r)]):
+                if r.get('t') and r.get('j'):
+                    exact = [x for x in have[key(r)] if compatible(x, r)]
+                    matches = exact or [x for x in printed.get(citation_key(r), []) if same_printed_work(r, x)]
+                    if exact or len(matches) == 1:
+                        # Preserve annual keywords even when an OAI abstract supersedes
+                        # the older metadata. Never overwrite the abstract or infer access.
+                        if len(matches) == 1 and r.get('kw') and matches[0].get('id'):
+                            hit = matches[0]
+                            if not hit.get('ab', '').startswith('주제어: ') and citation_key(r) and citation_key(hit) == citation_key(r):
+                                hit['annual_kw'] = ' '.join(r['kw'].split())[:LEAD]
+                        continue
                     have[key(r)].append(r)
                     row = {k: r[k] for k in ('t', 'a', 'j', 'p', 'y', 'v', 'i', 'fp', 'lp') if r.get(k)}
                     if r.get('kw'):
@@ -335,9 +404,18 @@ def main(src, dst, commit=''):
             if len(ids) == len(ambiguous[key]) == 1:
                 r = ambiguous[key][0]
                 papers[r['id']] = identify(r, next(iter(ids)))
+    # Use the verified parallel titles also when full OAI records replace the contents-only rows.
+    parallel = {}
+    for aid, (english, korean, fp, lp) in JCJ_TRANSLATIONS.items():
+        item = papers.get(aid)
+        if item and item['t'] == english and citation_key(item) == ('헌법재판연구', '2021', '8', '1', fp, lp):
+            papers[aid] = dict(item, t=korean)
+            parallel[aid] = english
     docs = list(papers.values())
     docs += jlist_papers(src, papers)
     docs += bulk_papers(src, docs)
+    for aid, english in parallel.items():
+        papers[aid]['t'] += ' = ' + english
     if not docs:
         sys.exit('no law papers to index')
     # newest first: year, then month, then journal, then volume and issue descending, then first page
@@ -357,7 +435,7 @@ def main(src, dst, commit=''):
     for r in docs:
         head = ' '.join([r.get('t', ''), ' '.join(r.get('a', [])), r.get('j', '')])
         pn = pieces(head)
-        pa = pieces(r.get('ab', '')) - pn
+        pa = (pieces(r.get('ab', '')) | pieces(r.get('annual_kw', ''))) - pn
         title_pieces.append(pn)
         ab_pieces.append(pa)
     df = collections.Counter()
@@ -400,7 +478,8 @@ def main(src, dst, commit=''):
                 fh.write('\t'.join(str(x) for x in [r.get('id', ''), r.get('o', ''), jidx[(r.get('j', ''), r.get('p', ''))],
                          ('%04d%02d' % (num(r.get('y')), num(r.get('m')))) if num(r.get('y')) else '',
                          num(r.get('v')) or '', num(r.get('i')) or '', num(r.get('fp')) or '', num(r.get('lp')) or '',
-                         1 if r.get('open') else 0, num(r.get('c')) or '', r.get('doi', ''), au, t, ab]) + '\n')
+                         1 if r.get('open') else 0, num(r.get('c')) or '', r.get('doi', ''), au, t, ab]) +
+                         ('\t' + r['annual_kw'] if r.get('annual_kw') else '') + '\n')
 
     # the piece shards, the same shape as precq/p (two lists per piece)
     by_shard = collections.defaultdict(list)
@@ -476,10 +555,10 @@ def main(src, dst, commit=''):
     # references with the document IDs of this release, ordered by date.
     refs = collections.defaultdict(list)
     for i, doc in enumerate(docs):
-        for k in ('t','ab'):
+        for k in ('t','ab','annual_kw'):
             for key in case_refs(doc.get(k,'')):
                 if not refs[key] or refs[key][-1][0] != i:
-                    refs[key].append([i, int(k=='ab')])
+                    refs[key].append([i, int(k!='t')])
     put('refs', dict(refs))
     put('articles', {doc['id']:i for i, doc in enumerate(docs) if doc.get('id')})
     with open(os.path.join(fast, 'v.json'), 'w', encoding='utf-8') as fh:

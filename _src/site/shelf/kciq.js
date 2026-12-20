@@ -268,7 +268,7 @@ async function filtered(v, filter) {
       for(let k=0;k<v.block && offset+k<v.n;k++) {
         const row=lines[k]?.split('\t');
         if(!row || row.length<13) throw Object.assign(new Error('incomplete index'),{code:'unavailable'});
-        const level=filter.match({t:row[12],y:row[3].slice(0,4),a:row[11].split('·'),journal:v.journals[Number(row[2])]?.[0],ab:row[13]});
+        const level=filter.match({t:row[12],y:row[3].slice(0,4),a:row[11].split('·'),journal:v.journals[Number(row[2])]?.[0],ab:row[13],kw:row[14]});
         if(level>=0){ids.push(offset+k);lvl.push(level);}
       }
     }
@@ -291,7 +291,7 @@ async function provisionRows(v) {
       for (let k=0; k<v.block && offset+k<v.n; k++) {
         const row = lines[k]?.split('\t');
         if (!row || row.length < 13) throw Object.assign(new Error('incomplete index'),{code:'unavailable'});
-        const title = row[12].normalize('NFKC'), abstract = (row[13] || '').normalize('NFKC');
+        const title = row[12].normalize('NFKC'), abstract = [row[13],row[14]].filter(Boolean).join(' ').normalize('NFKC');
         if (/\d\s*조/.test(title) || /\d\s*조/.test(abstract)) entries.push([offset+k,title,abstract]);
       }
     }
@@ -388,13 +388,14 @@ async function rowOf(v, id) {
   const b = Math.floor(id / v.block), lines = await blockLines(v,b);
   const row = (lines[id - b * v.block] || '').split('\t');
   if (!row[0] && !row[12]) return null;   // (a paper of KCI's yearly list has no id: kci_bulk.py)
-  const [kid, o, j, ym, vol, iss, fp, lp, open, cites, doi, authors, title, ab] = row;
+  const [kid, o, j, ym, vol, iss, fp, lp, open, cites, doi, authors, title, ab, annual] = row;
   const jn = v.journals[Number(j)] || ['', '', 0];
   // (a paper of KCI's yearly list: no month, and its keywords where the abstract would be — kept as keywords, not shown as one)
-  const kw = /^주제어: /.test(ab || '') ? ab.slice(5).split(/,\s*/).filter(Boolean) : [];
+  const keywordOnly = /^주제어: /.test(ab || '');
+  const kw = (keywordOnly ? ab.slice(5) : annual || '').split(/,\s*/).filter(Boolean);
   return { id: kid, o, journal: jn[0], publisher: jn[1], ...(jn[3] ? {sere:jn[3]} : {}), y: ym ? ym.slice(0, 4) : '', m: ym && Number(ym.slice(4, 6)) ? String(Number(ym.slice(4, 6))) : '',
     v: vol || '', i: iss || '', fp: fp || '', lp: lp || '', open: open === '1', c: Number(cites) || 0, doi: doi || '',
-    a: authors ? authors.split('·') : [], t: title || '', ab: kw.length ? '' : ab || '', kw };
+    a: authors ? authors.split('·') : [], t: title || '', ab: keywordOnly ? '' : ab || '', kw };
 }
 // A DOI is an identifier, not a bag of words. Keep punctuation (even a
 // terminal period can be registered) until after the exact lookup.

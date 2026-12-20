@@ -101,6 +101,27 @@ def item(aid, vol, title, sere='001309', theme='', kw='', open_='N'):
 
 
 class JournalListTests(BulkTests):
+    def test_annual_citation_needs_an_unambiguous_print_match(self):
+        annual = dict(t='지방자치제와 조례의 효력', j='법학연구', p='법학연구소', a=['갑'],
+                      y='2022', v='68', i='', fp='33', lp='63')
+        numbered = dict(annual, id='ART000000081', fp='033', lp='063', p='전남대학교 법학연구소')
+        self.assertTrue(kci_index.same_printed_work(annual, numbered))
+        for diff in ({'v': '69'}, {'lp': '70'}, {'lp': ''}, {'a': ['을']}, {'t': '법률의 효력과 한계'}):
+            self.assertFalse(kci_index.same_printed_work(annual, dict(numbered, **diff)))
+        self.assertFalse(kci_index.same_printed_work(dict(annual, p='인하대학교 법학연구소'), numbered))
+        dest = Path(self.kci, 'bulk')
+        dest.mkdir()
+        annual['kw'] = '키워드, 강의자료'
+        (dest / '2022.json').write_text(json.dumps([annual]))
+        numbered['ab'] = '논문의 실제 초록'
+        self.assertEqual(kci_index.bulk_papers(self.kci, [numbered]), [])
+        self.assertEqual(numbered['ab'], '논문의 실제 초록')
+        self.assertEqual(numbered['annual_kw'], '키워드, 강의자료')
+        self.assertNotIn('open', numbered)
+        other = dict(numbered, id='ART000000082', p='인하대학교 법학연구소')
+        self.assertEqual(len(kci_index.bulk_papers(self.kci, [numbered, other])), 1)
+
+
     def test_catalog_uses_both_keys_and_never_infers_access(self):
         vid = 'VOL000000111'
         dates = {'001309': {vid: ['2010', '13', '1']}, '000436': {vid: ['2023', '', '6']}}
