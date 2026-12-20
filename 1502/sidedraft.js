@@ -36,6 +36,17 @@ export function fileCite(title, line) {
   return [head, ...String(line || '').split(' · ').map((x) => x.trim())].filter(Boolean).join(', ');
 }
 
+// The preview belongs to the picker. Only bibliographic data and a location may enter the draft.
+export function memoCitations(rd, file, cite) {
+  if (!rd.memoReady || !file || !cite || !Number.isInteger(rd.N)) return [];
+  return (rd.memos || []).filter(m => m && Number.isInteger(m.p) && m.p >= 0 &&
+      Number.isInteger(m.end) && m.end >= m.p && m.end < rd.N && typeof m.body === 'string' && m.body.trim())
+    .sort((a,b) => a.p-b.p || a.y-b.y).map(m => ({
+      label: m.body.trim().slice(0,100),
+      source: { cite, kind: 'PDF', pin: rd.citationPage(m.p, m.end).where, from: { type: 'file', file, page: m.p } }
+    }));
+}
+
 function save(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
@@ -205,6 +216,11 @@ export async function open(ctx) {
     const nowPage = Number.isInteger(rd.page) ? rd.page : null;
     let html = `<div class="sd-sh-head"><b>각주 넣기</b><button type="button" class="ib" data-sd="sheet-x" aria-label="닫기">✕</button></div><div class="sd-sh-body">`;
     if (here) html += `<h4>지금 읽는 문헌</h4><ul>${add(here, nowPage != null ? '보고 있는 쪽 · ' + page(nowPage) : '', { cite: here, kind: 'PDF', pin: nowPage != null ? page(nowPage) : '', from: { type: 'file', file: ctx.fileId, page: nowPage } })}</ul>`;
+    const notes = memoCitations(rd, ctx.fileId, here);
+    if (notes.length) {
+      html += '<h4>이 논문에 쓴 메모</h4><p class="sd-none">메모를 고르면 출처와 쪽수만 각주에 들어갑니다.</p><ul>' +
+        notes.map(({label, source}) => add(label, source.pin, source)).join('') + '</ul>';
+    }
     if (here && marks.length) html += `<h4>이 문헌에 표시한 곳 ${marks.length}</h4><ul>${marks.map((m) => add(m.text.trim().slice(0, 90), page(m.p), { cite: here, kind: 'PDF', pin: page(m.p), quote: m.text, from: { type: 'mark', file: ctx.fileId, page: m.p, ref: m.id } })).join('')}</ul>`;
     html += '<h4>근거함</h4>' + (rows === null ? '<p class="sd-none">근거함을 읽지 못했습니다. 잠시 후 다시 열어 주세요.</p>'
       : rows.length ? `<ul>${rows.slice(0, 300).map((r) => add(r.cite, [r.kind, r.issue].filter(Boolean).join(' · '), { cite: r.cite, kind: r.kind, from: { type: 'evidence', file: r.file || '', page: r.file ? r.page : null, ref: r.identity } })).join('')}</ul>`

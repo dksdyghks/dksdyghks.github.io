@@ -213,6 +213,10 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       for(const mismatch of [{sere:'009999'},{p:'다른기관'},{j:'다른학술지'},{i:'999'},{v:'777'},{t:a.t+' 후속 연구'},{open:true},{fp:'99999'}])
         assert.equal(checkedPdf({...a,...mismatch},data),undefined,id);
       assert.equal(checkedPdf(a,{...data,kci:{[id]:'2026-12-20'}}),undefined);
+      if(ref[9]) {
+        assert.equal(checkedPdf({...a,a:['다른 저자']},data),undefined,id);
+        assert.equal(checkedPdf({...a,lp:'0'},data),undefined,id);
+      }
       if(ref[8]) {
         assert.equal(checkedPdf(a,{official:{[id]:['invalid']}}),undefined);
         if (data.official[id]) assert.equal(checkedPdf(a,{official:{}}),undefined);
@@ -236,8 +240,18 @@ for (const room of ['1502','0608','_src/site/shelf']) {
         assert.equal(checkedPdf(result,{kci:{[id]:'2026-12-20'}}),undefined,id);
       }
     }
+    // Compare every issue in four complete publication years with the journal's own list of article IDs.
+    const contents=read('contents.json'), years=read('issue-years.json');
+    for(const [sid,year,total] of [['001436','2024',20],['001290','2024',27],['001309','2024',45],['001309','2025',43]]) {
+      const ids=Object.entries(years[sid]).filter(([,row])=>row[0]===year).flatMap(([vol])=>Object.keys(contents[sid][vol]));
+      assert.equal(ids.length,total);
+      for(const id of ids){
+        assert.equal(checkedPapers[id]?.[0],sid,id);
+        assert.equal(pubs.find(x=>x.id===id)?.open,false,id);
+      }
+    }
     const world=(await search('세계헌법연구',{size:1500})).rows;
-    for (const id of ['ART003163743','ART003163747','ART003163749']) {
+    for (const id of ['ART003163743','ART003163747','ART003163749','ART003163750','ART003163753','ART003163757','ART003163760']) {
       const x=world.find(x=>x.id===id);
       assert.ok(x && data.kciPreview[id] && !data.kci[id]);
       assert.equal(checkedPdf(x,data)?.url,'https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+id.slice(3));

@@ -12,6 +12,37 @@ import { lazyThumbs } from './app-list.js';
 import { uploadBox } from './app-upload.js';
 import { openFile, openFrom } from './app-reading.js';
 import { toast } from './app-ui.js';
+// Keep the original controls and listeners. Arrange only the toolbar, once per mounted view.
+function layoutMemoTools(c) {
+  const view=c.querySelector(':scope > .mn-view');
+  if (!view || view.querySelector('.mn-controls')) return;
+  const head=view.querySelector('.mn-head'), bar=head.querySelector('.mn-transfer');
+  const manage=document.createElement('button'), tools=document.createElement('div');
+  manage.type='button';
+  manage.className='btn';
+  manage.textContent='관리';
+  manage.setAttribute('aria-expanded','false');
+  manage.setAttribute('aria-controls','mn-tools');
+  tools.className='mn-transfer mn-tools';
+  tools.id='mn-tools';
+  tools.hidden=true;
+  tools.append(...bar.querySelectorAll('[data-mn=refresh],[data-mn=backup],[data-mn=restore]'));
+  head.after(tools);
+  bar.append(manage);
+  manage.onclick=()=>{
+    tools.hidden=!tools.hidden;
+    manage.setAttribute('aria-expanded',String(!tools.hidden));
+  };
+  const controls=document.createElement('div'), search=view.querySelector('.mn-search');
+  controls.className='mn-controls';
+  search.before(controls);
+  controls.append(search,view.querySelector('.mn-filters'));
+  const help=document.createElement('p');
+  help.className='mn-guide';
+  help.textContent='논문에서 문장을 선택하고 ‘메모’를 누르면 원문과 쪽수가 함께 남습니다.';
+  view.querySelector('.mn-results').after(help);
+}
+
 /* ---------- the stable-drawing contract ----------
    1. Only what changed is drawn: every region goes through paint (the same HTML again changes nothing), every list through
       patchList (a row whose HTML is the same stays the very node it was: its cover is not decoded again, the focus in it
@@ -121,7 +152,7 @@ function render() {
   }
   if (c.classList.contains('picking') !== !!S.select) c.classList.toggle('picking', !!S.select);
   syncFind();
-  if (S.view.kind === 'memos') { renderMemoView(c); return; }
+  if (S.view.kind === 'memos') { renderMemoView(c); layoutMemoTools(c); return; }
   if (S.q) { renderSearch(c); return; }
   if (lawView()) { const b = c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale):not([hidden])') || c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale)'); if (!b || b.dataset.law !== lawQ().trim() || b.dataset.mode !== S.view.kind || !b.querySelector('.law-home, .law-res')) renderLaw(c); return; }   // asked of servers: drawn again only for a new question
   if (S.view.kind === 'papers') {

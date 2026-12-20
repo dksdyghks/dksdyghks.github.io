@@ -192,6 +192,8 @@ export class ReaderPanel {
   // without a glide; a list redrawn under an open panel stays where it was)
   showTab(t, center) {
     this.tab = t;
+    const draft = this.$('.rd-panel > .sd-open');
+    if (draft) draft.hidden = t !== 'memos';
     for (const b of this.root.querySelectorAll('.rd-panel .seg button')) b.classList.toggle('on', b.dataset.tab === t);
     const box = this.$('.rd-panel-in');
     if (t === 'memos') { this.renderMemos(); this.loadMemos(); return; }
@@ -339,8 +341,8 @@ export class ReaderPanel {
     d.setAttribute('aria-label',old ? '연구 메모 수정' : '연구 메모 추가');
     d.innerHTML = `<form><div class="rm-dhead"><strong>${old?'메모 수정':'연구 메모'}</strong><span>${esc(this.citationPage(anchor.p,anchor.end).where)}</span></div>
       ${anchor.quote ? `<div class="rm-excerpt"><span>선택한 원문</span><blockquote>${esc(anchor.quote)}</blockquote></div>` : ''}
-      <label>연구 주제 (쉼표로 구분, 최대 5개)<input name="topics" maxlength="410" placeholder="예: 영장주의, 선거관리" autocomplete="off"></label>
       <label>내 메모<textarea name="body" rows="6" maxlength="4000" placeholder="논점, 반론, 확인할 근거…" required></textarea></label>
+      <label>연구 주제 (쉼표로 구분, 최대 5개)<input name="topics" maxlength="410" placeholder="예: 영장주의, 선거관리" autocomplete="off"></label>
       <p class="rm-local"><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span></p>
       <p class="rm-error" role="alert" hidden></p><div class="rm-dfoot"><button type="button" class="btn ghost" data-cancel>취소</button><button class="btn primary" type="submit">저장</button></div></form>`;
     this.root.appendChild(d);

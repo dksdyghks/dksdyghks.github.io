@@ -58,7 +58,7 @@ export async function caseSheet(env, box, d) {
   }
 }
 
-/* ---------- 내 원고 창: a button in the reader's head */
+/* ---------- 내 원고 창: a secondary action in the reader's memo panel */
 // the pane open now, and the reader it sits beside: the app draws a new reader for another tab, or for the same paper once
 // its upload is done, and takes the old one's host away with the pane in it — the pane then moves to the new reader (what
 // is typed is kept: the old reader's end closed and saved it). Closing the reader (the page is no longer 'reading') leaves it put away.
@@ -74,12 +74,13 @@ const watchReading = () => {
   paneWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
 };
 export function reader(env, rd, info = {}) {
-  const acts = rd && rd.root && rd.root.querySelector('.rd-top .rd-acts');
+  const acts = rd && rd.root && rd.root.querySelector('.rd-panel');
   if (!acts || acts.querySelector('.sd-open') || (rd.o && rd.o.comparison)) return;
   const b = document.createElement('button');
-  b.type = 'button'; b.className = 'ib sd-open'; b.setAttribute('aria-label', '내 원고 나란히 열기'); b.setAttribute('aria-pressed', 'false');
-  b.innerHTML = '<span>원고</span>';
-  acts.prepend(b);
+  b.type = 'button'; b.className = 'btn ghost sd-open'; b.setAttribute('aria-pressed', 'false');
+  b.textContent = '논문 보며 글쓰기';
+  b.hidden = rd.tab !== 'memos';
+  acts.append(b);
   let pane = null, busy = false;
   const open = async () => {
     busy = true;
@@ -90,9 +91,9 @@ export function reader(env, rd, info = {}) {
         sourceLine: () => (rd.o && rd.o.sourceLine ? rd.o.sourceLine() : ''),
         openFile: (id, page) => env.openFile && env.openFile(id, { page }),
         // (closed by the reader's own end — another reader takes its place, or the reader is closed: kept to carry over)
-        onClose: () => { pane = null; b.setAttribute('aria-pressed', 'false'); if (paneNow && paneNow.rd === rd) paneNow = rd.dead ? { rd, carry: true } : null; },
+        onClose: () => { pane = null; b.textContent = '논문 보며 글쓰기'; b.setAttribute('aria-pressed', 'false'); if (paneNow && paneNow.rd === rd) paneNow = rd.dead ? { rd, carry: true } : null; },
       });
-      if (pane) { b.setAttribute('aria-pressed', 'true'); paneNow = { rd, pane }; watchReading(); }
+      if (pane) { b.textContent = '원고 창 닫기'; b.setAttribute('aria-pressed', 'true'); paneNow = { rd, pane }; watchReading(); }
     } catch (err) { env.toast && env.toast('원고 창을 열지 못했습니다. 다시 시도해 주세요.'); }
     busy = false;
   };

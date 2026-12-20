@@ -15,6 +15,23 @@ for (const dir of dirs) {
   const name = path.relative(here, dir);
   const load = (f) => import(pathToFileURL(path.join(dir, f)).href);
 
+  test(`${name}: a memo contributes its printed range and source, never its text or a stale page`, async () => {
+    const {memoCitations} = await load('sidedraft.js'), m = await load('draftmodel.js');
+    const memo = {body:'개인 메모', quote:'선택한 문장', p:3, end:5, y:.3};
+    const rd = {N:9, memoReady:true, memos:[memo, {...memo,p:-1}, {...memo,end:9}, {...memo,end:2}],
+      citationPage:(start,end)=>({where:(start+100)+'–'+(end+100)+'쪽'})};
+    const found=memoCitations(rd,'paper',A);
+    assert.equal(found.length,1);
+    assert.equal(found[0].label,memo.body);
+    const body=m.addLink(m.block('body','논점'),found[0].source,2);
+    assert.equal(body.links[0].pin,'103–105쪽');
+    assert.equal(body.links[0].from.page,3);
+    assert.equal(body.links[0].from.file,'paper');
+    assert.doesNotMatch(JSON.stringify(body),/개인 메모|선택한 문장/);
+    assert.deepEqual(memoCitations({...rd,memoReady:false},'paper',A),[]);
+    assert.deepEqual(memoCitations(rd,'',A),[]);
+  });
+
   test(`${name}: a link keeps its place when the text before, after or around it changes`, async () => {
     const m = await load('draftmodel.js');
     const links = [{ id: 'a', at: 5 }, { id: 'b', at: 10 }];
