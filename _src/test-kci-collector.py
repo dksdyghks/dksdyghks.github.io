@@ -13,6 +13,14 @@ def page(i=1,token='',total=1):
     <a:pub-year>2026</a:pub-year><a:pub-mon>11</a:pub-mon><a:author-name><a:name>가나다</a:name></a:author-name>
     </a:article></metadata></record><resumptionToken completeListSize="{total}">{token}</resumptionToken></ListRecords></OAI-PMH>'''
 class TestKCI(unittest.TestCase):
+    def test_only_explicit_oai_access_flags_count(self):
+        self.assertNotIn('open', o.records(page())[0])
+        for flag, want in [('Y', True), ('N', False), ('', None), ('?', None)]:
+            xml = page().replace('</a:article>', f'<a:orte-open-yn>{flag}</a:orte-open-yn></a:article>')
+            rec = o.records(xml)[0]
+            self.assertIs(rec.get('open'), want)
+            self.assertEqual('open' in rec, want is not None)
+
     def read(self,*pages):
         with patch.object(o,'ask',side_effect=pages) as ask, patch.object(o.time,'sleep'):
             ret=o.day('2026-12-01',time.time())

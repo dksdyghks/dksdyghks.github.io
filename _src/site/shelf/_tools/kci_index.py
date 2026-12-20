@@ -153,7 +153,12 @@ def bulk_papers(src, gathered):
 
 
 def tkey(t):
-    return ''.join(c for c in unicodedata.normalize('NFKC', str(t or '')).casefold() if c.isalnum())
+    text = unicodedata.normalize('NFKC', str(t or '')).casefold()
+    # In 법조 the OAI feed uses the modifier letters ʻ…ʼ as quotation marks.
+    # In the yearly CSV these same pairs can appear as ？…？. Keep standalone
+    # modifier letters (e.g. in names) and the quoted text itself.
+    text = re.sub(r'ʻ([^ʻʼ]*[가-힣][^ʻʼ]*)ʼ', r'\1', text)
+    return ''.join(c for c in text if c.isalnum())
 
 
 def jlist_papers(src, papers):
@@ -218,8 +223,8 @@ def jlist_papers(src, papers):
             if len(same) == 1:   # (the yearly list's authors, and its volume and issue where the issue left them out)
                 row.update({k: same[0][k] for k in ('a', 'v', 'i') if same[0].get(k) and not row.get(k)})
             row.update({k: r[k] for k in ('fp', 'lp') if r[k]})
-            if r['open']:
-                row['open'] = True
+            # M310 ORTE_YN=Y includes previews (e.g. ART003336296). The reader
+            # checks sources.json by article id for an actual download.
             if r['kw']:
                 row['ab'] = '주제어: ' + r['kw']
             accepted.add(row['id'])
