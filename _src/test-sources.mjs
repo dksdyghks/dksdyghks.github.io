@@ -33,15 +33,21 @@ for(const room of ['0608','1502']){
    assert.equal(entries.length,23);
    assert.equal(new Set(entries.map(x=>route(x).url)).size,23);
    for(const x of entries) {
-     const verified=data.jams[x.id]?.[5]==='pdf';
-     assert.equal(route(x).type,verified?'pdf':'article');
-     if(verified)assert.equal(route(x).url,'https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+x.id.slice(3));
+     // The society's article page still advertises its original attachment.
+     // All 23 papers now have an independently verified individual PDF.
+     assert.equal(route(x).type,'pdf');
+     assert.equal(route(x).url,'https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+x.id.slice(3));
+     const noIssue={...x,i:''};
+     assert.equal(route(noIssue).type,'article');
+     assert.equal(route(noIssue).format,data.jams[x.id][5]);
+     assert.doesNotMatch(action(noIssue),/poDownload/);
    }
    const a=entries.find(x=>x.id==='ART003360103'),b=entries.find(x=>x.id==='ART003326842');
    assert.match(route(a).url,/KCI_FI003360103$/);
    assert.match(route({...a,i:'3'}).url,/SJ0000001807.*submCnt=1$/);
    assert.notEqual(route({...a,t:'같은 호의 다른 논문'}).type,'pdf');
-   assert.match(action(a),/학회 PDF/);assert.match(action(b),/HWP/);
+   assert.match(action(a),/학회 PDF/);assert.match(action(b),/KCI_FI003326842/);
+   assert.match(action({...b,i:''}),/학회 HWP/);
    assert.match(action(a,{id:'file'}),/data-open="file"/);
    const q={...a,id:'ART003394729'};
    assert.equal(route(q,{jams:{}}).type,'search');

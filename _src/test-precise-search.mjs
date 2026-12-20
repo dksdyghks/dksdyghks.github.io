@@ -44,6 +44,25 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     const key=x=>x.id||x.t+'|'+x.y+'|'+x.journal;   // (a paper of KCI's yearly list has no id)
     assert.ok(!excluded.rows.some(x=>included.rows.some(y=>key(x)===key(y))));
   });
+  test(room+' exact compact journal names include all issues without overriding publisher and year filters',async()=>{
+    const {journals}=await search('',{size:0});
+    for(const q of ['환경법과정책','입법과정책','항공우주정책법학회지','법학연구']) {
+      const matching=journals.filter(([j])=>j.replace(/[\s·⋅ㆍ・]/gu,'')===q);
+      assert.ok(matching.length,q);
+      const {jFacet,total}=await search(q,{facets:true,size:0});
+      assert.equal(jFacet.reduce((n,[,count])=>n+count,0),total);
+      for (const j of matching) {
+        const journal=journals.indexOf(j);
+        assert.equal(new Map(jFacet).get(journal),j[2],j[0]);
+        const options={journal,y0:2026,y1:2026,size:300,sort:'new'};
+        const ids=async query=>(await search(query,options)).rows.map(x=>[x.id,x.t,x.publisher,x.y]);
+        assert.deepEqual(await ids(q),await ids(''));
+      }
+    }
+    const j=journals.findIndex(([name])=>name==='환경법과 정책');
+    assert.equal((await search('환경법과정책 AND 희귀조건없는낱말',{journal:j})).total,0);
+    assert.equal((await search('환경법과정책',{journal:'환경법과 정책\u0001다른기관'})).total,0);
+  });
   test(room+' unified feed does not widen constrained questions or reuse unrestricted answers',()=>{
     const f=p.feed('행정 -형법','ARTICLE');
     assert.notEqual(f,p.feed('행정 형법','ARTICLE'));
@@ -178,7 +197,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       }
     }
     // Check the actual result object as well as the full monthly record.
-    for(const [journal,host,vol,count] of [['세계헌법연구','kaiacl','32',12],['미국헌법연구','acla','37',10]]) {
+    for(const [journal,host,vol,count] of [['세계헌법연구','kaiacl','32',12],['미국헌법연구','acla','37',10],['환경법과정책','cls','34',12]]) {
       const rows=(await search(journal,{size:1000})).rows;
       const ids=Object.keys(checkedPapers).filter(id=>checkedPapers[id][1]===journal &&
         checkedPapers[id][4]==='2026' && checkedPapers[id][5]===vol && ['1','2'].includes(checkedPapers[id][6]));
@@ -193,6 +212,19 @@ for (const room of ['1502','0608','_src/site/shelf']) {
         assert.equal(checkedPdf({...result,i:row.i==='1'?'2':'1'},data),undefined,id);
         assert.equal(checkedPdf({...result,t:row.t+' 정정'},data),undefined,id);
         assert.equal(checkedPdf(result,{kci:{[id]:'2026-12-20'}}),undefined,id);
+      }
+    }
+    for (const [year,vol,no,n] of [["2023", "29", "3", 1], ["2024", "30", "1", 10], ["2026", "32", "1", 16], ["2026", "32", "3", 18]]) {
+      const ids=Object.keys(checkedPapers).filter(id=>{
+        const ref=checkedPapers[id];
+        return ref[0]==='001309' && ref[4]===year && ref[5]===vol && ref[6]===no;
+      });
+      assert.equal(ids.length,n);
+      for (const id of ids) {
+        const a=pubs.find(x=>x.id===id);
+        assert.equal(checkedPdf(a,data)?.url,'https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+id.slice(3));
+        assert.equal(checkedPdf({...a,y:'1999'},data),undefined);
+        assert.equal(checkedPdf({...a,sere:'001290'},data),undefined);
       }
     }
     const fromIndex=(await search('인권법평론',{size:500})).rows;

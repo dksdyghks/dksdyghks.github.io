@@ -489,6 +489,24 @@ const asc = (a, b) => a - b;
 export async function search(q, options) {
   return withIndex(v=>searchAt(v,q,options));
 }
+// The word index has no bigram across the space in "환경법과 정책".
+// Supplement a whole journal name only, keeping title and abstract matches.
+const compactJournals = new WeakMap();
+function exactJournalNames(v, q) {
+  const compact = s => s.replace(/[\s·⋅ㆍ・]/gu, '').normalize('NFKC');
+  const key = compact(String(q));
+  if (!/^[가-힣]{3,}$/.test(key)) return;
+  if (!compactJournals.has(v)) {
+    const byName = new Map();
+    v.journals.forEach(([name], index) => {
+      const k = compact(name);
+      if (!byName.has(k)) byName.set(k, new Set());
+      byName.get(k).add(index);
+    });
+    compactJournals.set(v, byName);
+  }
+  return compactJournals.get(v).get(key);
+}
 async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, sort = 'rel', page = 1, size = 20, facets = false } = {}) {
   if (!v) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
   const hasQ = words(q).length > 0;
@@ -500,6 +518,14 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, sort = 'rel', p
   let ids, lvl = null, left = [], common = false;
   if (hasQ) { const m = match; ids = Array.from(m.ids); lvl = new Map(); for (let k = 0; k < m.ids.length; k++) lvl.set(m.ids[k], m.lvl[k]); left = m.left; common = m.common; }
   else { ids = Array.from({ length: v.n }, (_, i) => i); }
+  const venues = hasQ && !doi && !strict && !check && exactJournalNames(v, q);
+  if (venues) {
+    for (let i = 0; i < v.n; i++) if (venues.has(f.j[i])) {
+      if (!lvl.has(i)) ids.push(i);
+      lvl.set(i, 0);
+    }
+    common = false;
+  }
   const lvlOf = (id) => (lvl ? lvl.get(id) : 0);
   const lo = y0 * 13, hi = y1 * 13 + 12;   // ym = year*13 + month (0 when the month is unknown), so Dec and an unknown month of the next year never collide
   ids = ids.filter((i) => !f.ym[i] || (f.ym[i] >= lo && f.ym[i] <= hi));   // the year first, so the journal tally covers the whole answer
