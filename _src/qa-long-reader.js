@@ -3,7 +3,7 @@ async ({rounds, jumps}) => {
   // active JPEG URLs, never to total browser memory or server bandwidth.
   const { PDFDocument } = await import('./vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js');
   const { openBytes } = await import('./pdfkit.js');
-  const { Reader } = await import('./reader.js?v=' + document.documentElement.dataset.entryV);
+  const { Reader } = await import('./reader.js');
   const analyze = await import('./analyze.js');
   const pdf = await PDFDocument.create();
   for (let n=0; n<360; n++) {

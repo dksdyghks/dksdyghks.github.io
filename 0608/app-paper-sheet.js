@@ -30,6 +30,19 @@ function kciCite(x) {   // 저자, "제목", 『학술지』 제N권 제N호, �
 // Public routes only. A society record may contain HWP or no attachment at all.
 // Never infer a downloadable file from its journal or from a KCI "open" bit.
 const societySites = {
+  '세계헌법연구':["세계헌법학회한국학회","kaiacl"],
+  '미국헌법연구':["미국헌법학회","acla"],
+  '법학연구@001305':["한국법학회","koreanlaw"],
+  '기업법연구':["한국기업법학회","kbla"],
+  '법과사회':["법과사회이론학회","klsa"],
+  '부동산경영':["한국부동산경영학회","krebs"],
+  '사회보장법연구':["서울대사회보장법연구회","sssl"],
+  '집합건물법학':["한국집합건물법학회","kabl"],
+  '환경법과정책':["비교법학연구소","cls"],
+  '노동법학':["한국노동법학회","ksll"],
+  '법학연구@002101':["연세대학교법학연구원","ils"],
+  '법학연구@SER000012159':["인하대학교법학연구소",""],
+  '법이론실무연구':["사단법인한국법이론실무학회","kltp"],
   '헌법학연구':['한국헌법학회','k-cla'],
   '공법연구':['한국공법학회','','https://www.kpla.or.kr/article-search'],
   '공법학연구':['한국비교공법학회','kcpla','https://kcpla.or.kr/homepage/custom/search',1],
@@ -43,15 +56,13 @@ const societySites = {
   '헌법재판연구':['헌법재판연구원','','https://ri.ccourt.go.kr/site/cri/ex/bbs/List.do?cbIdx=1508'],
   // (1: the society posts every paper's PDF free; its search takes the copied title. A society left '' is not checked
   // against KCI's publisher: the journal's name is its own)
-  '연세법학':['연세법학회','','http://www.yonseilaw.org/index.php?hCode=SUBMISSION_02_03',1],
-  '입법학연구':['한국입법학회','','http://www.kolex.or.kr/html/sub0301.html?journal=2',1],
-  '강원법학':['비교법학연구소','','https://cls.kangwon.ac.kr/homepage/static/journal1',1],
-  '동아법학':['법학연구소','','https://dongalaw.jams.or.kr/co/com/EgovMenu.kci?s_url=/sj/search/sjSereClasList.kci&s_MenuId=MENU-000000000053000&accnId=null',1],
-  '조세법연구':['한국세법학회','','https://tax-asso.or.kr/library/tax-research',1],
+  '강원법학':['비교법학연구소','cls','https://cls.kangwon.ac.kr/homepage/static/journal1',1],
+  '동아법학':['법학연구소','dongalaw','https://dongalaw.jams.or.kr/co/com/EgovMenu.kci?s_url=/sj/search/sjSereClasList.kci&s_MenuId=MENU-000000000053000&accnId=null',1],
+  '조세법연구':['한국세법학회','','https://tax-asso.or.kr/library/tax-research'],
   '명지법학':['','','https://www.mjulaw.ac.kr/subList/32000001963',1],
   '고려법학':['','','https://kulri.korea.ac.kr/kulri/materials/KoreaPaper.do',1],
-  '홍익법학':['','','https://hongiklawcenter.kr/journal/search',1],
-  '원광법학':['','','https://reslaw.wku.ac.kr/?page_id=1311',1],
+  '홍익법학':['','','https://hongiklawcenter.kr/journal/search'],
+  '원광법학':['','','https://reslaw.wku.ac.kr/?page_id=1311'],
   '경희법학':['','','https://scholar.kyobobook.co.kr/article/external/list/dt04MoYirS2m0IlWacqydBUGypa6u4rBRQ',1]
 };
 const journalPdfs = {'토지공법연구':'toji','법이론실무연구':'kltp','동아법학':'dongalaw'};
@@ -85,20 +96,139 @@ function officialRoute(j, record) {
   if (j==='헌법재판연구' && source==='cri' && key==='13' && part==='1')
     return {type:'issue',label:'제13권 제1호 전체 PDF',url:'https://ri.ccourt.go.kr/common/board/Download.do?bcIdx=4266764&cbIdx=1508&streFileNm=5e9517e1-1b40-4080-af3a-0c2b3b2c757c.pdf'};
 }
+// Public, signed-out PDF checks on 2026-12-20. No file is hosted here.
+// Article → KCI journal ID, journal, publisher, full title, year, volume,
+// issue, start page, optional publisher file identifiers. Never guess IDs.
+const checkedPapers = {
+  ART003380500:["001436","세계헌법연구","세계헌법학회한국학회","미국 헌법상 평등권 수정안의 의미와 필요성","2026","32","2","245"],
+  ART003379533:["001290","미국헌법연구","미국헌법학회","기술 발전에 따른 민주주의의 위기와 대응 방안 ― 헌법 정책적ㆍ비교법적 접근을 중심으로 ―","2026","37","2","143"],
+  ART003389534:["001305","법학연구","한국법학회","수사목적의 데이터 자동 분석시스템 개발의 허용성과 위험성 -독일 연방헌법재판소의 소위 팔란티어 사건 판결의 시사점을 중심으로-","2026","26","3","265"],
+  ART003223118:["001299","기업법연구","한국기업법학회","벤처기업의 주주 간 계약에 관한 연구","2025","39","2","147"],
+  ART003360771:["001292","법과사회","법과사회이론학회","교사교육으로서 헌법교육의 필요성과 방향 : 초등교원 양성 과정을 중심으로","2026","","82","83"],
+  ART003213534:["SER000003900","부동산경영","한국부동산경영학회","중소형 빌딩의 특성이 토지가치에 미치는 영향 분석 - 서울시 강남구 사례를 중심으로 -","2025","","31","323"],
+  ART003040672:["SER000006094","사회보장법연구","서울대사회보장법연구회","예방접종 피해보상 인과관계 범위에 대한 법리적 검토 - 판례의 인과관계 추단 법리를 중심으로 -","2023","12","2","199"],
+  ART003051945:["SER000002777","집합건물법학","한국집합건물법학회","생성형 인공지능 챗GPT의 활용과 규제에 대한 법제검토 -저작권법과 개인정보보호 법제를 중심으로-","2024","49","","263"],
+  ART003362683:["SER000001109","환경법과정책","비교법학연구소","탄소중립 달성을 위한 기후변화영향평가 개선방안 - 대형 에너지 사업을 중심으로","2026","34","2","139"],
+  ART003415100:["000659","노동법학","한국노동법학회","노동조합 설립신고제도의 법제사적 검토","2026","","100","351"],
+  ART003416389:["001418","공법학연구","한국비교공법학회","재외동포의 사회통합에 관한 공법적 고찰 - 지방자치단체 조례의 특징과 규범적 함의를 중심으로 -","2026","27","4","254"],
+  ART003414957:["001312","행정법연구","행정법이론실무학회","토지보상법상 환매권 발생 요건의 재구성 — 후행 개발사업이 시행되는 경우의 판단기준을 중심으로 —","2026","","81","185"],
+  ART003394274:["002101","법학연구","연세대학교법학연구원","중재법 제35조 단서의 해석에 관한 연구","2026","36","3","685"],
+  ART003415456:["SER000010754","강원법학","비교법학연구소","장기요양기관에서의 간호인력 배치에 관한 소고","2026","85","","461"],
+  ART003413282:["002078","동아법학","법학연구소","국제법상 역사적 권원(Historic Title)의 의의와 한계 - 주요 판례에 나타난 법리 전개 양상을 중심으로 -","2026","","113","337"],
+  ART003173756:["SER000003515","명지법학","법학연구소","무력 사용 금지 원칙과 무기 수출의 법적 책임 -국제사법재판소 판례 분석을 중심으로-","2025","23","2","377",["kyobo","4010070433224","16453562"]],
+  ART003173752:["SER000003515","명지법학","법학연구소","미국 변호사시험 출제‧평가 방식의 변화 및 시사점 - 차세대 변호사시험 도입 논의를 중심으로 -","2025","23","2","349",["kyobo","4010070433217","16453561"]],
+  ART003173749:["SER000003515","명지법학","법학연구소","CISG 제39조 관련 최근 CLOUT 판례의 검토","2025","23","2","321",["kyobo","4010070433200","16453560"]],
+  ART003173747:["SER000003515","명지법학","법학연구소","러시아연방의 소송시효제도에 관한 검토","2025","23","2","281",["kyobo","4010070433196","16453559"]],
+  ART003173746:["SER000003515","명지법학","법학연구소","근저당권에 의한 경매와 확인의 소의 보충성","2025","23","2","259",["kyobo","4010070433189","16453558"]],
+  ART003173744:["SER000003515","명지법학","법학연구소","계쟁물 승계인과 기판력의 주관적 범위","2025","23","2","241",["kyobo","4010070433172","16453557"]],
+  ART003173743:["SER000003515","명지법학","법학연구소","경제력집중의 한 유형으로서 소유집중에 관한 고찰","2025","23","2","221",["kyobo","4010070433165","16453556"]],
+  ART003173742:["SER000003515","명지법학","법학연구소","블록체인 기반 가상자산의 私法적 성질에 관한 소고 -Unidroit 「디지털 자산과 사법 원칙」에 관한 비판적 소개를 중심으로-","2025","23","2","195",["kyobo","4010070433158","16453555"]],
+  ART003173740:["SER000003515","명지법학","법학연구소","인터넷 방송인 노동 권리 보호 연구","2025","23","2","157",["kyobo","4010070433134","16453553"]],
+  ART003173738:["SER000003515","명지법학","법학연구소","의료형사책임에서의 양형기준에 관한 고찰","2025","23","2","131",["kyobo","4010070433127","16453552"]],
+  ART003173736:["SER000003515","명지법학","법학연구소","성폭력처벌법상 제3조 제1항(주거침입 등 강간 등 죄) 구성요건의 올바른 해석과 입법적 제언","2025","23","2","107",["kyobo","4010070433110","16453551"]],
+  ART003173733:["SER000003515","명지법학","법학연구소","독일 규제법상 공법상 계약의 허용성과 한계 - 통신·에너지·철도 분야의 최근 판례를 중심으로 -","2025","23","2","83",["kyobo","4010070433103","16453550"]],
+  ART003173731:["SER000003515","명지법학","법학연구소","국가연구개발혁신법상 연구개발성과의 실시‧소유‧활용에 관한 검토","2025","23","2","55",["kyobo","4010070433099","16453549"]],
+  ART003173729:["SER000003515","명지법학","법학연구소","선거운동 연령 제한에 대한 연구 - 헌재 2024. 5. 30. 2020헌마1743 결정에 대한 평석을 중심으로 -","2025","23","2","33",["kyobo","4010070433082","16453548"]],
+  ART003173727:["SER000003515","명지법학","법학연구소","日本におけるデジタル証拠の捜索と押収","2025","23","2","17",["kyobo","4010070433075","16453547"]],
+  ART003051091:["SER000003515","명지법학","법학연구소","저작물의 새로운 이용 방법과 저작권의 귀속 -NFT 사례를 중심으로-","2024","22","2","469",["kyobo","4010068638194","16284784"]],
+  ART003051090:["SER000003515","명지법학","법학연구소","라이프니츠(GottfriedWilhelmLeibniz)의 법사상","2024","22","2","449",["kyobo","4010068638187","16284783"]],
+  ART003051089:["SER000003515","명지법학","법학연구소","행정구역 획정원리로서의 공유수면 매립지 경계획정 원리에 관한 일고찰 -헌재 2019.4.11. 2015헌라2에 대한 평석을 겸하여-","2024","22","2","421",["kyobo","4010068638170","16284782"]],
+  ART003051088:["SER000003515","명지법학","법학연구소","조달계약과 불공정 조달행위로 인한 부당이득 환수","2024","22","2","393",["kyobo","4010068638163","16284781"]],
+  ART003051087:["SER000003515","명지법학","법학연구소","CPTPP投资准入自由化条款研究","2024","22","2","379",["kyobo","4010068638156","16284780"]],
+  ART003051085:["SER000003515","명지법학","법학연구소","점유취득시효가 완성된 부동산을 제3자에게 처분한 경우 점유취득시효 완성자와 원소유자의 법률관계","2024","22","2","323",["kyobo","4010068638132","16284778"]],
+  ART003051084:["SER000003515","명지법학","법학연구소","투표보조인제도의 법적 쟁점과 개선 방안","2024","22","2","297",["kyobo","4010068638125","16284777"]],
+  ART003051083:["SER000003515","명지법학","법학연구소","Borderlines of Home Privacy Against Warrantless Home Entries under the United States Criminal Procedure","2024","22","2","269",["kyobo","4010068638118","16284776"]],
+  ART003051081:["SER000003515","명지법학","법학연구소","변호사법 제31조 제1항 제1호 위반 소송행위의 효력 및 배제방법","2024","22","2","229",["kyobo","4010068638097","16284774"]],
+  ART003051080:["SER000003515","명지법학","법학연구소","이스포츠 선수의 권리 강화를 위한 법제도적 방안 연구","2024","22","2","211",["kyobo","4010068638080","16284773"]],
+  ART003051079:["SER000003515","명지법학","법학연구소","민법상 조건과 불확정기한의 구별기준 -대법원 2023. 9. 21. 선고 2019다246016 판결(미간행)의 검토-","2024","22","2","175",["kyobo","4010068638073","16284772"]],
+  ART003051078:["SER000003515","명지법학","법학연구소","백지문서와 민사소송법 제358조 추정","2024","22","2","157",["kyobo","4010068638066","16284771"]],
+  ART003051074:["SER000003515","명지법학","법학연구소","디지털 시대 프라이버시권의 주요 쟁점에 대한 고찰","2024","22","2","45",["kyobo","4010068638028","16284767"]],
+  ART003051073:["SER000003515","명지법학","법학연구소","A Short Examination of the Measures to Protect a Commercial Building Lessee’s De Facto-Marriage Spouse After His or Her Death","2024","22","2","23",["kyobo","4010068638011","16284766"]],
+  ART003051071:["SER000003515","명지법학","법학연구소","독일에서 직무발명 보상의 산정 및 그 기준","2024","22","2","1",["kyobo","4010068638004","16284762"]],
+  ART003185707:["SER000012159","법학연구","인하대학교법학연구소","교제폭력처벌법의 도입에서 개념 정의의 문제와 극복 방안 모색- 비교법적 시사점에 대한 고찰을 중심으로 -","2025","28","1","509",["inha","150625","150963"]],
+  ART003185702:["SER000012159","법학연구","인하대학교법학연구소","갱생보호의 시간적 적용범위 확장의 필요성과 효용","2025","28","1","479",["inha","150625","150962"]],
+  ART003185696:["SER000012159","법학연구","인하대학교법학연구소","플라스틱오염에 관한 국제 다자조약의 내용과 시사점","2025","28","1","427",["inha","150625","150961"]],
+  ART003185605:["SER000012159","법학연구","인하대학교법학연구소","How to Prove Relationships’ Influence on Import Prices in Customs Valuation: Implications from Transfer Pricing and Korean Court Cases","2025","28","1","377",["inha","150625","150960"]],
+  ART003185581:["SER000012159","법학연구","인하대학교법학연구소","계좌명의인에 대한 보이스피싱 피해자의 부당이득반환 청구","2025","28","1","339",["inha","150625","150959"]],
+  ART003185572:["SER000012159","법학연구","인하대학교법학연구소","국경간 지급결제 및 송금 관련 주요국 자금세탁 규제의 비교 연구","2025","28","1","297",["inha","150625","150958"]],
+  ART003185552:["SER000012159","법학연구","인하대학교법학연구소","상속세 및 증여세법상 유사매매사례가액의 문제점과 개선방안","2025","28","1","261",["inha","150625","150957"]],
+  ART003185546:["SER000012159","법학연구","인하대학교법학연구소","개정 일본 민법상 조합의 이해- 시사점을 포함하여 -","2025","28","1","225",["inha","150625","150956"]],
+  ART003185541:["SER000012159","법학연구","인하대학교법학연구소","프랑스의 도시계획에서 행정기관의 책임에 관한 연구","2025","28","1","197",["inha","150625","150955"]],
+  ART003185538:["SER000012159","법학연구","인하대학교법학연구소","하도급법상 부당특약과 사법상 효력","2025","28","1","171",["inha","150625","150954"]],
+  ART003185536:["SER000012159","법학연구","인하대학교법학연구소","복수의 피압류채권과 압류범위의 특정성에 관한 소고-대법원 2014. 5. 16. 선고 2013다52547 판결을 중심으로-","2025","28","1","139",["inha","150625","150953"]],
+  ART003185530:["SER000012159","법학연구","인하대학교법학연구소","플라톤 자연법 이론의 근거 문제","2025","28","1","105",["inha","150625","150912"]],
+  ART003185529:["SER000012159","법학연구","인하대학교법학연구소","인공지능기본법 주요 내용의 검토와 향후 과제","2025","28","1","71",["inha","150625","150908"]],
+  ART003185520:["SER000012159","법학연구","인하대학교법학연구소","고령운전자의 교통사고 예방을 위한 법적 소고- 이동권리의 보장과 인공지능(AI)기술의 활용을 중심으로 -","2025","28","1","33",["inha","150625","150906"]],
+  ART003185516:["SER000012159","법학연구","인하대학교법학연구소","딥페이크 성폭력 처벌법의 형법적 과제","2025","28","1","1",["inha","150625","150901"]],
+  ART003005618:["001917","경희법학","법학연구소","『특정경제범죄가중처벌 등에 관한 법률』제3조 제1항의 ‘이득액’ 개념의 합리적 해석","2023","58","3","35",["kyobo","4010067732943","16248270"]],
+  ART003360103:["001309","헌법학연구","한국헌법학회","2026년 국민투표법 전부개정의 함의 연구","2026","32","2","249"],
+  ART003360101:["001309","헌법학연구","한국헌법학회","제10차 개헌의 방향과 주요 내용에 관한 연구","2026","32","2","193"],
+  ART003360095:["001309","헌법학연구","한국헌법학회","헌법소원에서 공권력의 행사인 행정처분으로서 고시 – 헌법재판소 주요 결정을 중심으로 –","2026","32","2","155"],
+  ART003360092:["001309","헌법학연구","한국헌법학회","학교폭력 조치사항 대입 반영 의무화에 대한 헌법적 고찰","2026","32","2","119"],
+  ART003360090:["001309","헌법학연구","한국헌법학회","통신비밀의 헌법적 재구성 – 대화적 인격권ㆍ흐름의 자유ㆍ감청의 삼중구조를 통한 정보기본권의 구조적 해석론 –","2026","32","2","83"],
+  ART003360078:["001309","헌법학연구","한국헌법학회","허위조작정보 규제에 관한 헌법적 연구 – 개정 정보통신망법(2026.1.6.개정, 법률 제21305호)을 중심으로 –","2026","32","2","49"],
+  ART003360076:["001309","헌법학연구","한국헌법학회","AI 전환에 대한 헌법적 대응체계 – 기술봉건주의로부터의 시사점을 중심으로 –","2026","32","2","1"],
+  ART003415678:["SER000004255","법이론실무연구","사단법인한국법이론실무학회","직장 내 성희롱 사건처리에서 사용자의 2차 피해 방지의무 - 보호의무의 단계별 구체화와 구제절차의 정비 -","2026","14","4","935"],
+};
+const pdfTitle = t => String(t || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+function checkedPdf(x, data=publicLinks) {
+  const id=paperArt(x), ref=checkedPapers[id];
+  if (!ref || x.open || confirmedKci.has(id) || data.kci?.[id]) return;
+  const [sid,j,pub,title,y,v,i,fp,record]=ref;
+  if (x.sere && x.sere!==sid) return;
+  const publisher=kciPub(x).replace(/\s/g,'');
+  if (!publisher || (publisher!==pub && !(j==='법학연구' && (
+      (sid==='002101' && publisher==='법학연구원') ||
+      (sid==='SER000012159' && publisher==='법학연구소'))))) return;
+  if (kciJn(x).replace(/\s/g,'')!==j || pdfTitle(x.t)!==pdfTitle(title) ||
+      String(x.y||'')!==y || String(x.v||'')!==v || String(x.i||'')!==i || String(x.fp||'')!==fp) return;
+  if (record) {
+    // An updated catalogue may withdraw or change the file. Check again
+    // before sending the reader to a replacement.
+    if (data.official && JSON.stringify(data.official[id])!==JSON.stringify(record)) return;
+    const link=officialRoute(j,record);
+    return link?.type==='pdf' ? {...link,directFirst:true,verified:true} : undefined;
+  }
+  const site=societySites[j==='법학연구'?j+'@'+sid:j];
+  if (!site?.[1] || site[0]!==pub) return;
+  return {type:'pdf',verified:true,directFirst:true,label:'학회 PDF',
+    url:'https://'+site[1]+'.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+id.slice(3)};
+}
+// Open synchronously in the original tap. Keep the normal paper sheet in
+// this tab, including the citation, and as a fallback if a popup is blocked.
+function openCheckedPdf(x,button) {
+  if (navigator.onLine===false || button?.closest('.kci-item')?.querySelector('[data-open]')) return;
+  const link=checkedPdf(x);
+  if (link) {
+    try { window.open(link.url,'_blank','noopener,noreferrer'); }
+    catch { /* The detail sheet still has a normal download link. */ }
+  }
+}
 function publisherRoute(x, data=publicLinks, now=Date.now()) {
+  const verified=checkedPdf(x,data);
+  if (verified) return verified;
   const j=String(kciJn(x)).replace(/\s/g,''), pub=String(kciPub(x)).replace(/\s/g,''), id=paperArt(x);
-  const pdf=data.pdf?.[id], site=Object.hasOwn(societySites,j) && societySites[j];
+  const key=j==='법학연구' && x.sere==='002101' ? j+'@002101' : j;
+  const pdf=data.pdf?.[id], site=Object.hasOwn(societySites,key) && societySites[key];
   if (id && Array.isArray(pdf) && Object.hasOwn(journalPdfs,j) && pdf[0]===journalPdfs[j] &&
       Math.abs(now-Date.parse(pdf[1])) < 35*86400000)
     return {url:`https://journal.kci.go.kr/${pdf[0]}/archive/articlePdf?artiId=${id}`,type:'pdf',directFirst:true,label:'학술지 PDF'};
   // 인하대·경상국립대 법학연구 share their KCI name with 한국법학회's journal, so they
   // have no society entry. Their verified records check the publisher themselves.
-  if (id && ['inha','gnu'].includes(data.official?.[id]?.[0])) return pub==='법학연구소' ? officialRoute(j,data.official[id]) : undefined;
+  if (id && ['inha','gnu'].includes(data.official?.[id]?.[0])) {
+    if (checkedPapers[id]) return;
+    const [owner,sere]=data.official[id][0]==='inha' ? ['인하대학교법학연구소','SER000012159'] : ['경상국립대학교법학연구소','SER000000706'];
+    if ((x.sere && x.sere!==sere) || (pub!=='법학연구소' && pub!==owner)) return;
+    return officialRoute(j,data.official[id]);
+  }
   if (!site || (pub && site[0] && pub!==site[0])) return;
+  // Only offer journal searches actually seen to list articles. A publisher
+  // with just one verified attachment is not a promise about its other files.
+  if (['미국헌법연구','부동산경영','사회보장법연구','법과사회','법이론실무연구'].includes(j)) return;
   const post=data.kpla?.[id];
   if (id && j==='공법연구' && typeof post==='string' && /^[1-9]\d{6,8}$/.test(post))
     return {type:'article',format:'pdf',label:'한국공법학회 · PDF 첨부',url:'https://www.kpla.or.kr/publication/?bmode=view&idx='+post};
-  const direct=id && officialRoute(j,data.official?.[id]);
+  const direct=id && !checkedPapers[id] && officialRoute(j,data.official?.[id]);
   if (direct) return direct;
   const [name,host,url,free]=site, d=data.jams?.[id];
   if (id && host && Array.isArray(d) && d[0]===host && /^INS\d{9}$/.test(d[1]) && /^SJ\d{10}$/.test(d[2]) &&
@@ -143,7 +273,9 @@ function refreshShortcuts(id) {
   for (const slot of document.querySelectorAll('.pp-direct[data-article]')) {
     const d=slot.dataset;
     if (id && d.article!==id) continue;
-    const x={id:d.article,j:d.journal,p:d.pub,open:d.opened==='1'};
+    const x={id:d.article,j:d.journal,p:d.pub,sere:d.sere,open:d.opened==='1'};
+    const ref=d.verified==='1' && checkedPapers[d.article];
+    if (ref) Object.assign(x,{t:ref[3],y:ref[4],v:ref[5],i:ref[6],fp:ref[7]});
     const route=publisherRoute(x),target=quickRoute(x,route);
     const html=target?sourceButton(target):route?.type==='search' && d.searchTitle?societySearch(route,d.searchTitle):'';
     // A refreshed catalogue can withdraw a previous file link. Do not leave
@@ -191,7 +323,7 @@ function paperShortcut(x,mine) {
   // fallback if a later public catalogue refresh withdraws that route.
   const title=x.t ? papers.mainTitle(x.t) : '';
   const find=!target && route?.type==='search' && title ? societySearch(route,title) : '';
-  return `<span class="pp-direct" data-opened="${x.open===true?'1':''}" data-article="${id}" data-journal="${esc(j)}" data-pub="${esc(kciPub(x))}"${title?' data-search-title="'+esc(title)+'"':''}>${target?sourceButton(target):find}</span>`;
+  return `<span class="pp-direct" data-opened="${x.open===true?'1':''}" data-article="${id}" data-sere="${esc(x.sere||'')}" data-verified="${route?.verified?'1':'0'}" data-journal="${esc(j)}" data-pub="${esc(kciPub(x))}"${title?' data-search-title="'+esc(title)+'"':''}>${target?sourceButton(target):find}</span>`;
 }
 function societyButton(x) {
   const route=publisherRoute(x);
@@ -526,6 +658,7 @@ async function supplementKci(x,hasFullText=x.open) {
 }
 function kciSheet(x, back) {
   const j = kciJn(x), pub = kciPub(x), fx = favXk(x), fk = favKey(fx);
+  const named = ['법학연구','법학논총'].includes(j) && pub && !/^(?:부설)?법학연구[원소]$/.test(pub);
   const mine=matchingFile(shelfTitles(),x);
   const sources = paperSources(x), sourceLink = (s) => `<a class="cs-link" href="${safeHref(s.url)}" target="_blank" rel="noopener">${esc(s.label)}${s.note ? ` <em>${esc(s.note)}</em>` : ''}</a>`;
   // Pick once, before painting. A late catalogue update must not move a link under a finger.
@@ -534,7 +667,7 @@ function kciSheet(x, back) {
   const affOf = x.affOf || {}, tied = (x.a || []).some((a) => affOf[a]);
   const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${paperCaseText(x.t)}</h2></div><div class="cs-body">
     ${(x.a || []).length ? `<div class="pp-by">${x.a.map((a) => `<button type="button" class="pp-au" data-pq="${esc(a)}" title="${esc(a)}의 글 찾기">${esc(a)}${affOf[a] ? ` <small class="pp-aff">${esc(affOf[a])}</small>` : ''}</button>`).join('')}</div>` : ''}
-    <p class="pp-meta">${j ? `<button type="button" class="pp-jn cs-jn" data-jn="${esc(j)}" data-jp="${esc(pub)}">${esc(j)}</button>` : ''}${esc([kciIssue(x), pub, kciWhen(x), kciPg(x), x.c ? `피인용 ${x.c}` : ''].filter(Boolean).join(' · '))}</p>
+    <p class="pp-meta">${j ? `<button type="button" class="pp-jn cs-jn" data-jn="${esc(j)}" data-jp="${esc(pub)}">${esc(named ? j+' · '+pub : j)}</button>` : ''}${esc([kciIssue(x), named ? '' : pub, kciWhen(x), kciPg(x), x.c ? `피인용 ${x.c}` : ''].filter(Boolean).join(' · '))}</p>
     <div class="cs-access">
       ${closedHtml(x)}
       <div class="cs-open"><span class="cs-kci"></span><span class="cs-society"></span>
@@ -827,4 +960,4 @@ function yearBars(years) {
   return `<div class="pp-years" role="img" aria-label="${from}년부터 ${to}년까지 해마다 쓴 글, 가장 많은 해는 ${top[0]}년 ${max}편">${all.map(([y, n]) => `<i style="height:${Math.max(n ? 6 : 1, Math.round(100 * n / max))}%" title="${y}년 ${n}편"></i>`).join('')}</div><div class="pp-axis"><span>${from}</span><span>가장 많은 해 ${top[0]}년 · ${max}편</span><span>${to}</span></div>`;
 }
 
-export { campusSec, paperArt, publicLinks, publisherRoute, kciAvailable, paperLinks, paperShortcut, paperOrigins, returnFromCitation, kciSheet, paperGo, elsewhereRow, matchingFile, shelfTitles, paperSheet, researcherSheet };
+export { openCheckedPdf, checkedPdf, campusSec, paperArt, publicLinks, publisherRoute, kciAvailable, paperLinks, paperShortcut, paperOrigins, returnFromCitation, kciSheet, paperGo, elsewhereRow, matchingFile, shelfTitles, paperSheet, researcherSheet };

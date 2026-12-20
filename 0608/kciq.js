@@ -392,7 +392,7 @@ async function rowOf(v, id) {
   const jn = v.journals[Number(j)] || ['', '', 0];
   // (a paper of KCI's yearly list: no month, and its keywords where the abstract would be — kept as keywords, not shown as one)
   const kw = /^주제어: /.test(ab || '') ? ab.slice(5).split(/,\s*/).filter(Boolean) : [];
-  return { id: kid, o, journal: jn[0], publisher: jn[1], y: ym ? ym.slice(0, 4) : '', m: ym && Number(ym.slice(4, 6)) ? String(Number(ym.slice(4, 6))) : '',
+  return { id: kid, o, journal: jn[0], publisher: jn[1], ...(jn[3] ? {sere:jn[3]} : {}), y: ym ? ym.slice(0, 4) : '', m: ym && Number(ym.slice(4, 6)) ? String(Number(ym.slice(4, 6))) : '',
     v: vol || '', i: iss || '', fp: fp || '', lp: lp || '', open: open === '1', c: Number(cites) || 0, doi: doi || '',
     a: authors ? authors.split('·') : [], t: title || '', ab: kw.length ? '' : ab || '', kw };
 }

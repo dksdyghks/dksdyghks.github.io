@@ -94,10 +94,16 @@ for (const room of ['1502','0608']) {
     assert.ok(!Object.keys(refs).some(k=>/^\d+(?:년|조|월|일)/.test(k)));
   });
   test(room+' each verified issue shows its exact KCI table of contents and paper count',async()=>{
-    const {issues}=await load(),cache=new Map();
+    const {issues,journals,article}=await load(),cache=new Map();
+    const directory=await journals();
     for(const issue of json('issues')){
       const first=records.find(x=>x.id===issue.ids[0]);
-      const key=issue.j+'\u0001'+first.p;
+      const venue=directory.find(j=>j[3]===issue.sere);
+      if (venue) {
+        assert.equal(venue[0],issue.j);
+        assert.equal((await article(first.id)).publisher,venue[1]);
+      }
+      const key=issue.j+'\u0001'+(venue?venue[1]:first.p);
       if(!cache.has(key))cache.set(key,await issues(key));
       const item=cache.get(key).issues.find(x=>x.key===[issue.v,issue.i,issue.y].join('|'));
       assert.equal(item?.n,issue.ids.length,key);

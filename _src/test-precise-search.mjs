@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import { loadPart } from './lib-module-harness.mjs';
+import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
 for (const room of ['1502','0608','_src/site/shelf']) {
   const path=new URL('../'+room+'/kciq.js',import.meta.url);
@@ -62,5 +62,68 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     for(const a of [['김가나','이나다'],['이나다','김가나'],['정연구']])
       pool.add(p.partOf.idx({...row,a}),1);
     assert.equal(pool.recs.length,2);
+  });
+
+  test(room+' series numbers, abbreviated publishers, and different law institutes',()=>{
+    const common={t:'헌법재판과 사법권에 관한 연구',journal:'법학연구',a:['김연구'],y:'2025'};
+    const a={...common,publisher:'부산대학교 법학연구소',sere:'001866'};
+    const b={...common,publisher:'인하대학교 법학연구소',sere:'SER000012159'};
+    for (const order of [[a,b],[b,a]]) {
+      const f=p.feed('동명대학'+order[0].sere,'ARTICLE');
+      for (const x of order) f.pool.add(p.partOf.idx(x),1);
+      const view=p.view(f,'rel','법학연구\u0001부산대학교 법학연구소',[]);
+      assert.deepEqual(f.pool.recs.filter(x=>view.keep(x)).map(x=>x.sere),['001866']);
+    }
+    for (const order of [[a,{...common,id:'ART800000001',publisher:'법학연구소'}],[{...common,id:'ART800000001',publisher:'법학연구소'},a]]) {
+      const pool=p.newPool();
+      for (const x of order) pool.add(p.partOf.idx(x),1);
+      assert.equal(pool.recs.length,1);
+      assert.equal(pool.recs[0].publisher,a.publisher);
+    }
+    const pool=p.newPool();
+    for (const n of [1,10]) pool.add(p.partOf.idx({...common,t:common.t+' - 판례 검토 제'+n}),1);
+    assert.equal(pool.recs.length,2);
+  });
+  test(room+' election period does not become a person while the catalogue is busy',()=>{
+    const v=p.view(p.feed('선거운동 기간','ARTICLE'),'rel','',[]);
+    assert.equal(v.mayBeName(),false);
+    v.relaxed=1;
+    for(const s of v.srcs) {s.state=s.base==='idx'?'ok':'busy';s.total=0;s.more=s.base!=='idx';}
+    v.f.pool.add({...p.partOf.idx({t:'선거운동 금지규정의 위헌성에 관한 검토',journal:'헌법학연구'}),relax:true},1);
+    assert.equal(v.avail().length,1);
+    assert.equal(v.lv(v.avail()[0]),1);
+  });
+  if(room==='1502')test('all local matches in 27 public law queries retain their identities',async()=>{
+    for(const q of '헌법재판 선거운동 정당해산 입법절차 관습헌법 공직선거법 선거관리위원회 선거범죄 당선무효 공무담임권 위헌법률심판 영장주의 위헌심사 헌법소원 기본권 행정조사 행정심판 적극행정 재량권 비례원칙 과잉금지 평등원칙 법률유보 군형법 우주법 법학연구 법학논총'.split(' ')){
+      const {rows,total}=await search(q,{size:150000});
+      assert.equal(rows.length,total,q);
+      const pool=p.newPool(), ids=new Set();
+      for(const [i,x] of rows.entries()){
+        const key=x.id||[x.t,x.journal,x.publisher,x.y,x.v,x.i,x.fp].join('|');
+        assert.ok(!ids.has(key),q+' '+key);
+        ids.add(key);
+        pool.add(p.partOf.idx(x),i);
+      }
+      assert.equal(pool.recs.length,rows.length,q);
+    }
+  });
+  if (room==='1502')test('verified PDFs require the exact journal, full title, issue and article',async()=>{
+    const {checkedPdf,checkedPapers}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{},{expose:['checkedPapers']});
+    const dir=new URL('../1502/kci/',import.meta.url),read=k=>JSON.parse(readFileSync(new URL(k,dir)));
+    const data=read('sources.json'), seen=new Set();
+    const pubs=Object.keys(read('law/index.json').months).flatMap(m=>read('law/'+m+'.json'));
+    for(const [id,ref] of Object.entries(checkedPapers)) {
+      const a=pubs.find(x=>x.id===id);
+      assert.ok(a,id);
+      const url=checkedPdf(a,data)?.url;
+      assert.ok(url,id);
+      assert.ok(!seen.has(url));seen.add(url);
+      assert.match(url,/^https:\/\/(?:[a-z-]+\.jams\.or\.kr|ils\.inha\.ac\.kr|scholar\.kyobobook\.co\.kr)\//);
+      for(const mismatch of [{sere:'009999'},{p:'다른기관'},{j:'다른학술지'},{i:'999'},{v:'777'},{t:a.t+' 후속 연구'},{open:true},{fp:'99999'}])
+        assert.equal(checkedPdf({...a,...mismatch},data),undefined,id);
+      assert.equal(checkedPdf(a,{...data,kci:{[id]:'2026-12-20'}}),undefined);
+      if(ref[8])assert.equal(checkedPdf(a,{official:{}}),undefined);
+    }
+    assert.ok(seen.size>=69);
   });
 }

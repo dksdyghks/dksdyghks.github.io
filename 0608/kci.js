@@ -32,10 +32,12 @@ export function names() {
 }
 const key = (s) => String(s || '').normalize('NFKC').replace(/[\s·ㆍ・‧∙.,:;'"「」『』〈〉《》()[\]{}<>\-–—―~!?]/g, '').toLowerCase();
 // the journal of this name (its society telling apart two of one name); none when it is not there or cannot be told apart
-export async function journalOf(name, society) {
+export async function journalOf(name, society, sere) {
   const k = key(name);
   if (k.length < 2) return null;
   let c = (await journals()).filter((j) => key(j.k) === k || (j.e && key(j.e) === k));
+  if (sere) return c.find(j=>j.s===sere) || null;
+  if (c.length === 1 && society && c[0].p && key(c[0].p)!==key(society)) return null;
   if (c.length > 1 && society) { const s = key(society); c = c.filter((j) => key(j.p) === s); }
   return c.length === 1 ? c[0] : null;
 }

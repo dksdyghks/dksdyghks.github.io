@@ -8,7 +8,7 @@ import { renderBg, narrow, render } from './app-draw.js';
 import { renderUsage, SORTS, pickAll, atticBack } from './app-shelf.js';
 import { ppRows, openJournal } from './app-papers-find.js';
 import { kciRows } from './app-kci.js';
-import { kciSheet, paperGo, paperSheet, researcherSheet } from './app-paper-sheet.js';
+import { openCheckedPdf, kciSheet, paperGo, paperSheet, researcherSheet } from './app-paper-sheet.js';
 import { forgetRecent, tlGo, ruleRows, hintOf } from './app-law-screens.js';
 import { billRows, billSheet, courtSheet, ruleSheet, lawGo, oldOf, holdingSheet, caseSheet } from './app-bills.js';
 import { copyText, fgWait } from './app-tables.js';
@@ -72,7 +72,7 @@ function onContentClick(e) {
   const ho = t.closest('[data-holding]'); if (ho) { holdingSheet(ho.dataset.holding, ho.dataset.title, ho.dataset.q); return; }
   const bl = t.closest('[data-bill]'); if (bl) { const b = billRows.get(bl.dataset.bill); if (b) billSheet(b.x, b.law); return; }
   const jn = t.closest('.pp-jn'); if (jn) { openJournal(jn.dataset.jn, jn.dataset.jp); return; }
-  const kc = t.closest('[data-kci]'); if (kc) { const x = kciRows.get(kc.dataset.kci); if (x) kciSheet(x); return; }
+  const kc = t.closest('[data-kci]'); if (kc) { const x = kciRows.get(kc.dataset.kci); if (x) { openCheckedPdf(x,kc); kciSheet(x); } return; }
   if (t.closest('[data-selall]')) { pickAll(); return; }
   const mfb = t.closest('[data-mf]'); if (mfb) { setMarkFilter(mfb.dataset.mf); return; }
   if (t.closest('[data-go-trash]')) { $('.trash-btn').click(); return; }

@@ -101,6 +101,22 @@ def item(aid, vol, title, sere='001309', theme='', kw='', open_='N'):
 
 
 class JournalListTests(BulkTests):
+    def test_identity_across_lists_and_scripts(self):
+        self.assertNotEqual(kci_index.tkey('民法'), kci_index.tkey('刑法'))
+        self.assertEqual(kci_index.tkey('헌법 – 재판'), kci_index.tkey('헌법재판'))
+        self.assertFalse(kci_index.compatible(dict(j='공법연구'), dict(j='공법학연구')))
+        self.assertFalse(kci_index.compatible(dict(fp='3'), dict(fp='33')))
+        article = {'j': '법학연구', 'p': '법학연구소', 'sn': '1225-2689'}
+        self.assertEqual(kci_index.identify(article)['p'], '부산대학교 법학연구소')
+        self.assertEqual(kci_index.identify(article, 'SER000012159'), article)
+        self.assertEqual(kci_index.identify({'j': '법학연구', 'p': '법학연구소'})['p'], '법학연구소')
+        path = Path(self.kci) / 'jlist'
+        path.mkdir()
+        for sid in ['SER000005605', 'SER000005295']:
+            body = dict(sere=sid, n=1, rows=[['ART900000001', '', '같은 논문', '1', '22', '', 0, '202403']])
+            (path / (sid + '.json')).write_text(json.dumps(body))
+        self.assertEqual(len(kci_index.jlist_papers(self.kci, {})), 1)
+
     def test_rows(self):
         self.assertEqual(kci_jlist.row(item('ART000000003', 'VOL000000002', ' 옛  논문 ', theme='001309200406010', kw='가, 나,', open_='Y')),
                          ['ART000000003', 'VOL000000002', '옛 논문', '1', '20', '가, 나', 1, '200406'])

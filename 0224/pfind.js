@@ -112,8 +112,8 @@ const AB_LABEL = /^\s*[[(〈<【]?\s*(?:국문\s*초록|국문\s*요약|한글\s
 const tidyAb = (s) => String(s || '').replace(AB_LABEL, '');
 // (a paper of KCI's yearly list, no id: its publisher is KCI's short form, '부설법학연구소', which would keep it apart from the same
 // paper found elsewhere under the full name — left out)
-const fromIdx = (x) => ({ src: 'idx', t: tidyTitle(x.t), a: x.a || [], journal: x.journal, publisher: x.id ? x.publisher : '', y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doi, ab: tidyAb(x.ab), c: Number.isFinite(x.c) ? x.c : null, open: !!x.open, kci: x.id, o: x.o, kw: x.kw || [], kind: 'ARTICLE', raw: x });
-const fromKci = (x) => ({ src: 'kci', t: tidyTitle(x.t), a: x.a, journal: x.journal, publisher: x.publisher, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doiField || x.doi, ab: tidyAb(x.ab), c: x.c, open: x.open, kci: x.id, url: x.url, affs: x.affs, affOf: x.affOf, grade: x.grade, kw: x.kw, kind: 'ARTICLE', raw: x });
+const fromIdx = (x) => ({ src: 'idx', t: tidyTitle(x.t), a: x.a || [], journal: x.journal, publisher: x.id || x.sere ? x.publisher : '', sere:x.sere, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doi, ab: tidyAb(x.ab), c: Number.isFinite(x.c) ? x.c : null, open: !!x.open, kci: x.id, o: x.o, kw: x.kw || [], kind: 'ARTICLE', raw: x });
+const fromKci = (x) => ({ src: 'kci', sere:x.sere || x.sereId, t: tidyTitle(x.t), a: x.a, journal: x.journal, publisher: x.publisher, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doiField || x.doi, ab: tidyAb(x.ab), c: x.c, open: x.open, kci: x.id, url: x.url, affs: x.affs, affOf: x.affOf, grade: x.grade, kw: x.kw, kind: 'ARTICLE', raw: x });
 const fromNanet = (x) => ({ src: 'nanet', t: tidyTitle(x.title), reading: x.reading, a: x.authors || [], journal: x.kind === 'ARTICLE' ? x.journal : '', publisher: x.publisher, y: x.year, kw: x.keywords || [], kind: x.kind, kindName: x.kindName, raw: x });
 
 /* ---------- what kind of piece: a journal's paper, another piece (그 밖의 글: a magazine's, a newspaper's, a forum's), or an
@@ -160,6 +160,17 @@ const akey = (a) => norm(String(a || '').replace(/\(.*$/, ''));   // a person's 
 export const jkey = (j) => norm(String(j || '').split('\u0001')[0]);
 // the title without its subtitle: papers.mainTitle's (' - …', ' : …', ' = …') and the other ways the sources write one —
 // '본제-부제-' with no space, '본제 (부제)', '본제 ─부제─', '본제 ~부제~'
+const homonym = j => ['법학연구','법학논총'].includes(jkey(j));
+const pubKey = pub => norm(pub || '').replace('대학교','대');
+const shortPublisher = p => /^(?:부설)?법학연구[소원]$/.test(pubKey(p));
+export function facetKey(value) {
+  const [name, pub] = String(value || '').split('\u0001');
+  return jkey(name) + (pub ? '\u0001' + pubKey(pub) : '');
+}
+function facetName(name, pub) {
+  if (!homonym(name)) return name;
+  return !pub || shortPublisher(pub) ? '' : name + '\u0001' + pub;
+}
 function mainOf(t) {
   const c = papers.clean(t), m = papers.mainTitle(c);
   if (m !== c) return m;
@@ -177,6 +188,7 @@ function serialNumber(value) {
 function same(r, p, ambiguousDoi = false) {
   if (r.kind && p.kind && r.kind !== p.kind) return false;   // (a thesis and the article made of it are two works)
   if (r.kci && p.kci) return r.kci === p.kci;
+  if (r.sere && p.sere && r.sere !== p.sere) return false;
   if (p.src === 'nanet' && r.parts.nanet) {
     const ids = r.parts.nanet.raw?.ids;
     if (ids && Object.entries(p.raw?.ids || {}).some(([name, id]) => id && ids[name] && ids[name] !== id)) return false;
@@ -194,9 +206,13 @@ function same(r, p, ambiguousDoi = false) {
     const a = serialNumber(r[field]), b = serialNumber(p[field]);
     if (a && b && a !== b) return false;
   }
-  if (r.journal && p.journal && r.publisher && p.publisher &&
-      jkey(r.journal) === jkey(p.journal) &&
-      papers.journalConflict(norm(r.publisher).replace('대학교', '대'), norm(p.publisher).replace('대학교', '대'))) return false;
+  if (r.journal && p.journal && r.publisher && p.publisher && jkey(r.journal) === jkey(p.journal)) {
+    const a = pubKey(r.publisher), b = pubKey(p.publisher);
+    // A short imprint is weak evidence. Never use it to link two universities.
+    const abbreviated = (shortPublisher(a) && b.endsWith(a)) || (shortPublisher(b) && a.endsWith(b));
+    if (papers.journalConflict(a,b) && !(abbreviated && (linked || (r.y && p.y && akey(r.a[0]) &&
+        akey(r.a[0]) === akey(p.a?.[0]) && r.fks.has(p.fk) && p.fk.length >= 8)))) return false;
+  }
   if (linked) {
     // A reused DOI must not transfer a file across conflicting Korean
     // titles or subtitles. A translation or an omitted subtitle is fine.
@@ -222,6 +238,8 @@ function same(r, p, ambiguousDoi = false) {
   if (r.journal && p.journal && r.journal !== p.journal && papers.journalConflict(r.journal, p.journal)) return false;
   if (whole) return true;
   const sa = r.sub, sb = subOf(p.t);
+  // A series number at the end of a subtitle is significant (제1 vs 제10).
+  if (sa && sb && sa !== sb && /\d$/.test(sa) && /\d$/.test(sb)) return false;
   return !(sa && sb) || sa.startsWith(sb) || sb.startsWith(sa);
 }
 const RANK = { kci: 0, idx: 1, nanet: 2 };   // whose word stands for the bibliographic fields: KCI's own first
@@ -242,8 +260,11 @@ function enrich(r, p, seq) {
   if (!p.relax) r.exact = true;   // (a paper the question itself found, not only one of its words: see View.relax)
   if (!r.parts[p.src]) r.parts[p.src] = p;
   const rk = RANK[p.src];
+  if (p.sere && !r.sere) r.sere=p.sere;
+  const precisePub = [r.publisher,p.publisher].find(x=>x && !shortPublisher(x));
   for (const k of ['t', 'journal', 'publisher', 'y', 'm', 'v', 'i', 'fp', 'lp']) if (p[k] && (!r[k] || rk < (r.from[k] ?? 9))) { r[k] = String(p[k]); r.from[k] = rk; }
   if (p.a && p.a.length && (!r.a.length || rk < (r.from.a ?? 9))) { r.a = p.a.slice(); r.from.a = rk; }
+  if (homonym(r.journal) && precisePub && shortPublisher(r.publisher)) r.publisher=precisePub;
   // Keep a malformed field distinct from an absent DOI. The paper sheet
   // encodes the bare identifier once, including literal %, ? and #.
   if (!r.doiField && p.doi) {
@@ -521,7 +542,7 @@ const ASK = {
     if (!(await kciq.ready())) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
     const r = await kciq.search(q, { sort: o.sort, journal: o.journal ?? -1, page, size: SIZE.idx, facets: page === 1 && !o.journal && !o.relax });
     // (with the first page, how many of the whole answer each journal holds: the index knows it without reading a row)
-    const jf = r.jFacet && r.jFacet.length ? r.jFacet.map(([ji, n]) => [(r.journals[ji] || [''])[0], n]).filter((x) => x[0]) : null;
+    const jf = r.jFacet && r.jFacet.length ? r.jFacet.map(([ji, n]) => { const [name,pub] = r.journals[ji] || ['']; return [facetName(name,pub), n]; }).filter((x) => x[0]) : null;
     return { total: r.total, rows: r.rows.map(fromIdx), common: r.common, jf };
   }),
   // (o.author: a person's papers on o.topic — see nanetBy)
@@ -611,7 +632,7 @@ class Feed {
     const cut = new Promise((ok) => { timer = setTimeout(() => {
       if (s.gen === gen && s.state === 'busy') { s.state = 'err'; s.err = Object.assign(new Error('timeout'), { code: 'timeout' }); this.tell(s); }
       ok();
-    }, s.base === 'kci' ? KCI_WAIT : SRC_WAIT); });
+    }, s.base === 'kci' ? (/\S\s+\S/.test(this.q) ? 8000 : KCI_WAIT) : SRC_WAIT); });
     const request = this.filter && s.base !== 'idx' ? this.filter.remote : this.q;
     const work = ASK[s.base]((s.opts && s.opts.rq) || request, { ...s.opts, kind: this.kind }, page).then((r) => {
       if (s.gen !== gen) return;
@@ -671,7 +692,7 @@ const PERSON = /^[가-힣]{2,5}$/;
 // (never a word of the law: 남용, 일탈, 처분, 재량 … — terms.isLegalTerm — are words, whatever surname they begin with)
 // Don't send ordinary research concepts as author probes. Known authors still
 // match through person() and named() when the catalogue confirms their name.
-const CONCEPT = /^(?:독립성|중립성|공정성|정당성|합법성|합헌성|위헌성|필요성|타당성|적법성|책임성|투명성|비례성|선거권|기본권|위헌|선거|공무원|공공성|정치적|법적|한계|개선|방안|연구|검토|판례|적용|해석|조사|분석|비교|보장|보호|침해|제한|원칙|제도|입법|개정|요건|효력|쟁점|문제|과제|관한|대한)$/;
+const CONCEPT = /^(?:독립성|중립성|공정성|정당성|합법성|합헌성|위헌성|필요성|타당성|적법성|책임성|투명성|비례성|선거권|기본권|위헌|선거|공무원|공공성|정치적|법적|한계|개선|방안|연구|검토|판례|적용|해석|조사|분석|비교|보장|보호|침해|제한|원칙|제도|입법|개정|요건|기간|효력|쟁점|문제|과제|관한|대한)$/;
 const NAMELIKE = (w) => !CONCEPT.test(w) && /^[가-힣]{2,4}$/.test(w) && !terms.isLegalTerm(w) && (w.length === 4 ? /^(?:남궁|선우|독고|제갈|황보|사공|서문|동방|어금|망절)/.test(w) : naming.isSurnameStart(w));
 const WORDLIKE = (w) => w.length === 2 || /[법론적의권률령칙학]$/.test(w);
 // the names the app knows for people's (the owner's, the shelf's authors): setPeople, from the screen
@@ -680,6 +701,8 @@ export function setPeople(names) { for (const n of names || []) { const k = Stri
 class View {
   constructor(f, sort, journal, idxJournals) {
     Object.assign(this, { f, sort, j: journal ? jkey(journal) : '', jname: journal ? String(journal).split('\u0001')[0] : '', shown: [], set: new Set(), who: '', addedAt: 0 });
+    this.publisher = String(journal || '').split('\u0001')[1] || '';
+    this.facetKey = facetKey(journal);
     const scoring = f.filter?.remote || f.q;
     this.concept = !f.filter && (f.kind === 'ARTICLE' || f.kind === '') ? topicForms(f.q) : null;
     const sc = scorer(scoring), memo = new Map(), holds = holder(scoring), wide = widerScorer(scoring, this.concept), wmemo = new Map();
@@ -710,8 +733,8 @@ class View {
     this.add('nanet:' + by, 'nanet', { sort: by });
     if (art) this.add('kci:' + by, 'kci', { sort: by });
     if (this.j && art) {   // one journal: asked of KCI and the index for that journal alone, so its list is whole there
-      this.add('kci:' + by + ':j:' + this.j, 'kci', { sort: by, journal: this.jname });
-      for (const [nm, pb] of idxJournals || []) if (jkey(nm) === this.j) this.add('idx:' + by + ':j:' + nm + '\u0001' + pb, 'idx', { sort: by, journal: nm + '\u0001' + (pb || '') });
+      if (!this.publisher) this.add('kci:' + by + ':j:' + this.j, 'kci', { sort: by, journal: this.jname });
+      for (const [nm, pb] of idxJournals || []) if (jkey(nm) === this.j && (!this.publisher || pubKey(pb) === pubKey(this.publisher))) this.add('idx:' + by + ':j:' + nm + '\u0001' + pb, 'idx', { sort: by, journal: nm + '\u0001' + (pb || '') });
     }
     f.hear.add(() => { if (f.cur === this) { this.person(); this.relax(); } });   // (before the screen hears of an answer: see person())
   }
@@ -723,6 +746,7 @@ class View {
     // view must not become an exact hit before this one has widened.
     if (this.concept && !this.relaxed && !r.exact) return false;
     if (this.j && jkey(r.journal) !== this.j) return false;
+    if (this.publisher && pubKey(r.publisher) !== pubKey(this.publisher)) return false;
     // (what only a widened ask found: a journal's paper holding some of the words in its title, subjects or abstract — one
     // that says something by itself among them — not a magazine's piece, nor one that has them only in its full text)
     if (this.relaxed && !r.exact && (venue(r) !== 0 || this.wide(r) < 1 || !this.wideHeld(r))) return false;
@@ -836,8 +860,10 @@ class View {
     // question's own papers above)
     const lib = this.srcs.filter((s) => s.base === 'nanet' && !rx(s) && !(s.opts && (s.opts.author || s.opts.probe)));
     // Whole concepts use the local index only. A slow library need not block them.
-    if (!this.concept && (!lib.length || lib.some((s) => s.state === 'busy' || s.state === 'idle'))) return false;
-    const libOff = lib.every((s) => s.state === 'err');
+    const waiting = lib.some(s => s.state === 'busy' || s.state === 'idle');
+    const localOnly = waiting && this.srcs.some(s => s.base === 'idx' && !rx(s) && s.state === 'ok' && !s.total);
+    if (!this.concept && (!lib.length || (waiting && !localOnly))) return false;
+    const libOff = localOnly || lib.every(s => s.state === 'err');
     if (this.srcs.some((s) => s.opts && (s.opts.author || s.opts.probe) && (s.state === 'busy' || s.state === 'idle'))) return false;
     if (this.who && (!this.topic || this.f.pool.recs.some((r) => this.keep(r) && this.own(r)))) return false;
     // (a word that may be a name, nothing holding every word, and the name not asked about yet — '김대인 공법상 계약': the
@@ -903,7 +929,14 @@ class View {
     for (;;) {
       const until = Math.min(t0 + cap, Math.max(t0 + ms, this.addedAt ? this.addedAt + ms : 0)), p = pend(), wait = until - Date.now();
       if (!p.length || wait <= 0) break;
-      await Promise.race([Promise.allSettled(p), new Promise((ok) => setTimeout(ok, wait))]);
+      // Do not hold local results for an external catalogue. Only the first
+      // paint asks for one hit. Pagination still waits for its normal batch.
+      if (fill === 1 && this.avail().length) return;
+      let timer;
+      try {
+        await Promise.race([...(fill === 1 ? p : [Promise.allSettled(p)]),
+          new Promise(ok=>{timer=setTimeout(ok, wait);})]);
+      } finally { clearTimeout(timer); }
     }
     // A late source still reaches the screen via Feed.tell; never block on a stalled endpoint.
     while (!this.srcs.some((s) => s.state === 'ok') && pend().length) {
@@ -917,7 +950,10 @@ class View {
     for (;;) {
       const wait = t0 + cap - Date.now(), p = lib();
       if (!p.length || wait <= 0 || this.avail().length >= fill) break;
-      await Promise.race([Promise.allSettled(p), new Promise((ok) => setTimeout(ok, wait))]);
+      const pending = fill === 1 ? pend() : [Promise.allSettled(p)];
+      let timer;
+      try { await Promise.race([...pending, new Promise(ok=>{timer=setTimeout(ok, wait);})]); }
+      finally { clearTimeout(timer); }
     }
   }
   // a source paged on in this view: every one, or in one journal's view those asked for that journal, and 국회도서관 (asked
@@ -937,8 +973,15 @@ class View {
     // An offline first page is retryable but cannot supply a direct hit now.
     // Preserve the direct-first order while another source is still responding.
     const pending = this.srcs.some(s => this.live(s) && !rx(s) && !(s.opts?.probe && !s.seen)
-      && !(this.concept && s.state === 'err' && !s.page));
-    return pending ? l.filter(r => !this.held(this.g(r))) : l;
+      && !(s.state === 'err' && !s.page));
+    if (!pending) return l;
+    const direct = l.filter(r => !this.held(this.g(r)));
+    // Local related papers have their own heading. Don't leave a blank page
+    // when the local index has already answered and the library is slow.
+    if (!direct.length && this.relaxed && !this.concept && !this.shown.length && !l.some(r => r.exact)
+        && this.srcs.some(s => s.base === 'idx' && !rx(s) && s.state === 'ok' && !s.total))
+      return l.filter(r => this.lv(r) === 1);
+    return direct;
   }
   next(n, hidden, all) {   // the next n papers in this view's order (shown from now on in this place)
     const out = (all ? this.left(hidden) : this.avail(hidden)).sort(this.cmp).slice(0, n);
@@ -1018,7 +1061,7 @@ class View {
   }
 }
 export function view(f, sort, journal, idxJournals) {
-  const key = sort + '\u0001' + jkey(journal || '');
+  const key = sort + '\u0001' + facetKey(journal);
   if (!f.views.has(key)) f.views.set(key, new View(f, sort, journal, idxJournals));
   return f.views.get(key);
 }
@@ -1032,7 +1075,7 @@ export function journalsOf(f, hidden) {
 export function journalCounts(f, hidden) {
   const t = new Map();
   const note = (name, n) => {
-    const k = jkey(name); if (!k) return null;
+    const k = facetKey(name); if (!k) return null;
     const e = t.get(k) || { n: 0, idx: 0, names: new Map() };
     e.names.set(name, (e.names.get(name) || 0) + n);
     t.set(k, e);
@@ -1040,7 +1083,7 @@ export function journalCounts(f, hidden) {
   };
   for (const r of f.pool.recs) {
     if ((f.filter && !f.accepts(r)) || !r.journal || !r.exact || (hidden && hidden(r)) || (r.kind && r.kind !== 'ARTICLE')) continue;
-    const e = note(r.journal, 1); if (e) e.n++;
+    const e = note(facetName(r.journal,r.publisher), 1); if (e) e.n++;
   }
   for (const s of f.srcs.values()) if (s.base === 'idx' && s.jf && !/:j:/.test(s.id) && !rx(s)) {
     // Each index answer partitions papers by publisher. The filter groups them by

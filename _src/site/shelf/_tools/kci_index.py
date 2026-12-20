@@ -84,17 +84,67 @@ def num(x):
         return 0
 
 
+# KCI journal pages, poCitaView.kci?sereId=<id>, checked 2026-12-20.
+# A publisher reduced to "법학연구소" is not a journal identifier.
+VENUES = {
+    '001866': ('법학연구', '부산대학교 법학연구소', '1225-2689 2671-6216'),
+    '001305': ('법학연구', '한국법학회', '1229-3113 2951-5165'),
+    '002101': ('법학연구', '연세대학교 법학연구원', '1226-8879'),
+    'SER000000706': ('법학연구', '경상국립대학교 법학연구소', '1975-2784'),
+    'SER000002238': ('법학연구', '전북대학교 부설법학연구소', '1598-8937'),
+    'SER000011700': ('법학연구', '충남대학교 법학연구소', '1229-2699 2671-8553'),
+    'SER000011770': ('법학연구', '충북대학교 법학연구소', '1225-2832 2671-5988'),
+    'SER000012159': ('법학연구', '인하대학교 법학연구소', '1229-6910 2765-5474'),
+    '001798': ('법학논총', '한양대학교 법학연구소', '1225-228X 2713-6140'),
+    '002100': ('법학논총', '전남대학교 법학연구소', '1738-6233'),
+    'SER000000827': ('법학논총', '조선대학교 법학연구원', '1738-1363 2671-6690'),
+    'SER000013588': ('법학논총', '국민대학교 법학연구소', '1225-9969'),
+    'SER000013737': ('법학논총', '단국대학교 법학연구소', '1738-3242'),
+    'SER000014369': ('법학논총', '숭실대학교 법학연구소', '1975-0005 2671-7557'),
+    'SER000005295': ('Korea Legislation Research Institute Journal of Law and Legislation', '한국법제연구원', '2234-7526'),
+    'SER000005605': ('인권법평론', '전남대학교 공익인권법센터', '1976-6238'),
+    'SER000009107': ('연세법학', '연세법학회', '1226-8887'),
+    'SER000004602': ('입법학연구', '한국입법학회', '1229-9251'),
+}
+BY_SN = {sn: k for k, (_, _, sns) in VENUES.items() for sn in sns.split()}
+BY_VENUE = {(j, p): k for k, (j, p, _) in VENUES.items()}
+
+
+def identify(r, sere=''):
+    sid, sn = r.get('sere') or sere, BY_SN.get(r.get('sn'))
+    if sid and sn and sid != sn:
+        return r
+    key = sid or sn
+    if key in VENUES:
+        j, pub, _ = VENUES[key]
+        if j == r.get('j') and r.get('p', '') in ('', pub, '법학연구소', '부설법학연구소', '법학연구원'):
+            return dict(r, p=pub, sere=key)
+    return r
+
+
+def compatible(a, b):
+    for k in ('j', 'y', 'fp', 'sere'):
+        if a.get(k) and b.get(k) and str(a[k]) != str(b[k]):
+            return False
+    if a.get('j') in ('법학연구', '법학논총') and a.get('p') and b.get('p') and a['p'] != b['p']:
+        return False
+    return True
+
+
 def bulk_papers(src, gathered):
     """the papers of shelf/kci/bulk/ (kci_bulk.py: KCI's yearly list, no article number) that the OAI gathering has not
     brought (the same title in the same year): no id, no month, their keywords where the abstract would be"""
     d = os.path.join(src, 'bulk')
-    key = lambda r: (re.sub(r'[^0-9a-z가-힣]', '', r.get('t', '').lower()), str(r.get('y', '')))
-    have, out = {key(r) for r in gathered}, []
+    key = lambda r: (tkey(r.get('t')), str(r.get('y', '')))
+    have, out = collections.defaultdict(list), []
+    for r in gathered:
+        have[key(r)].append(r)
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if re.fullmatch(r'\d{4}\.json', name):
             for r in json.load(open(os.path.join(d, name), encoding='utf-8')):
-                if r.get('t') and r.get('j') and key(r) not in have:
-                    have.add(key(r))
+                r = identify(r)
+                if r.get('t') and r.get('j') and not any(compatible(x, r) for x in have[key(r)]):
+                    have[key(r)].append(r)
                     row = {k: r[k] for k in ('t', 'a', 'j', 'p', 'y', 'v', 'i', 'fp', 'lp') if r.get(k)}
                     if r.get('kw'):
                         row['ab'] = '주제어: ' + r['kw']
@@ -103,7 +153,7 @@ def bulk_papers(src, gathered):
 
 
 def tkey(t):
-    return re.sub(r'[^0-9a-z가-힣]', '', unicodedata.normalize('NFKC', str(t or '')).lower())
+    return ''.join(c for c in unicodedata.normalize('NFKC', str(t or '')).casefold() if c.isalnum())
 
 
 def jlist_papers(src, papers):
@@ -124,6 +174,8 @@ def jlist_papers(src, papers):
     if os.path.exists(app):
         for v in json.load(open(app, encoding='utf-8')):
             names.setdefault(v['s'], (v['k'], v.get('p', '')))
+    for sid, (j, pub, _) in VENUES.items():
+        names.setdefault(sid, (j, pub))
     issue, seen = {}, collections.defaultdict(collections.Counter)
     for sere, d in lists.items():
         for r in d['rows']:
@@ -139,18 +191,21 @@ def jlist_papers(src, papers):
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if re.fullmatch(r'\d{4}\.json', name):
             for r in json.load(open(os.path.join(d, name), encoding='utf-8')):
-                yearly[(tkey(r.get('t')), tkey(r.get('j')))].append(r)
-    out = []
+                yearly[(tkey(r.get('t')), tkey(r.get('j')))].append(identify(r))
+    out, accepted = [], set(papers)
     for sere, d in sorted(lists.items()):
         if sere not in names:
             continue
         j, p = names[sere]
         for r in d['rows']:
-            if r['id'] in papers:
+            if r['id'] in accepted:
                 continue
-            row = {'id': r['id'], 't': r['t'], 'j': j, 'p': p}
+            row = identify({'id': r['id'], 't': r['t'], 'j': j, 'p': p}, sere)
             when = issue.get((sere, r['vol']))
-            same = yearly.get((tkey(r['t']), tkey(j)), [])
+            known = dict(row, fp=r.get('fp'), lp=r.get('lp'), y=(when or {}).get('y') or r.get('ym', '')[:4])
+            same = [x for x in yearly.get((tkey(r['t']), tkey(j)), []) if compatible(known, x)]
+            if j in ('법학연구', '법학논총') and not row.get('sere'):
+                same = []
             if when:
                 row.update({k: v for k, v in when.items() if v})
                 same = [x for x in same if str(x.get('y')) == when['y']]
@@ -167,6 +222,7 @@ def jlist_papers(src, papers):
                 row['open'] = True
             if r['kw']:
                 row['ab'] = '주제어: ' + r['kw']
+            accepted.add(row['id'])
             out.append({k: v for k, v in row.items() if v not in ('', None)})
     return out
 
@@ -179,6 +235,42 @@ def main(src, dst, commit=''):
             for r in json.load(open(os.path.join(law, name), encoding='utf-8')):
                 if r.get('id'):
                     papers[r['id']] = r   # (a paper kept under two months: the later file wins, as the list is sorted)
+    # Recover SERE_ID from an exact article match when an OAI row lacks it.
+    for sid, data in kci_jlist.load(src).items():
+        if sid in VENUES:
+            for x in data['rows']:
+                if x['id'] in papers:
+                    papers[x['id']] = identify(papers[x['id']], sid)
+    manifest = os.path.join(src, 'issues.json')
+    if os.path.exists(manifest):
+        with open(manifest, encoding='utf-8') as fd:
+            for issue in json.load(fd):
+                for art in issue['ids']:
+                    if art in papers:
+                        papers[art] = identify(papers[art], issue['sere'])
+    papers = {k: identify(r) for k, r in papers.items()}
+    # Match an abbreviated OAI publisher only when title, journal, year,
+    # pagination and the yearly file's identifier point to one institution.
+    ambiguous = collections.defaultdict(list)
+    for r in papers.values():
+        if r.get('j') in ('법학연구', '법학논총') and not r.get('sere') and r.get('fp') and r.get('lp'):
+            ambiguous[(tkey(r['t']), r['j'], r['y'], r['fp'], r['lp'])].append(r)
+    if ambiguous:
+        candidates = collections.defaultdict(set)
+        yearly_dir = os.path.join(src, 'bulk')
+        for name in sorted(os.listdir(yearly_dir)) if os.path.isdir(yearly_dir) else []:
+            if not re.fullmatch(r'\d{4}\.json', name):
+                continue
+            with open(os.path.join(yearly_dir, name), encoding='utf-8') as fd:
+                for x in json.load(fd):
+                    if x.get('sn') in BY_SN:
+                        key = (tkey(x.get('t')), x.get('j'), x.get('y'), x.get('fp'), x.get('lp'))
+                        if key in ambiguous:
+                            candidates[key].add(BY_SN[x['sn']])
+        for key, ids in candidates.items():
+            if len(ids) == len(ambiguous[key]) == 1:
+                r = ambiguous[key][0]
+                papers[r['id']] = identify(r, next(iter(ids)))
     docs = list(papers.values())
     docs += jlist_papers(src, papers)
     docs += bulk_papers(src, docs)
@@ -192,8 +284,8 @@ def main(src, dst, commit=''):
 
     # the journals, most papers first
     jc = collections.Counter((r.get('j', ''), r.get('p', '')) for r in docs)
-    journals = [list(k) + [c] for k, c in jc.most_common()]
-    jidx = {(name, pub): i for i, (name, pub, _) in enumerate(journals)}
+    journals = [list(k) + [c] + ([BY_VENUE[k]] if k in BY_VENUE else []) for k, c in jc.most_common()]
+    jidx = {(name, pub): i for i, (name, pub, *_) in enumerate(journals)}
 
     # the pieces: a paper's title, authors and journal (list 0), and the start of its abstract (list 1, what is not already
     # in list 0)
@@ -292,7 +384,7 @@ def main(src, dst, commit=''):
                 key = (ji,issue['v'],issue['i'],issue['y'])
                 if groups.get(key)==set(ids) and all(num(papers[k].get('m'))==num(issue['m']) for k in ids):
                     checked['|'.join(map(str,key))] = [issue['sere'],issue['vol'],len(ids)]
-    digest = hashlib.sha256(json.dumps([docs,checked,3], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+    digest = hashlib.sha256(json.dumps([docs,checked,journals,4], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
     meta = dict(v='law-' + digest, n=len(docs), shards=SHARDS, block=BLOCK,
                 journals=journals, ymMin=min(yms) if yms else 0, ymMax=max(yms) if yms else 0, stop=stop,
                 built=datetime.date.today().isoformat(), src=commit)

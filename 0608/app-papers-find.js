@@ -5,7 +5,7 @@ import { shared, naming, papers, research, kci, kciq, pfind, $, esc, el, unreach
 import { pressedAt } from './app-shell.js';
 import { KH, kciHiddenReady, kciHidden, kciIssue, kciWhen, kciRow, kciExtras, kciExtraReady, kciAddSaved, kciNewSec } from './app-kci.js';
 import { favKey, favX, favOf, favBtn, favPress, favSec } from './app-favs.js';
-import { campusSec, paperLinks, paperShortcut, kciSheet, elsewhereRow, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
+import { openCheckedPdf, campusSec, paperLinks, paperShortcut, kciSheet, elsewhereRow, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
 import { mineSec } from './app-law-screens.js';
 import { srcGo } from './app-bills.js';
 import { lazyThumbs } from './app-list.js';
@@ -222,7 +222,7 @@ function ppPick(t, cIn) {
   const go = () => { noteScroll(); renderPapers(cIn); nav('typing'); };
   const ks = t.closest('[data-ks]'); if (ks) { if (ks.dataset.ks !== sort) { pick('[data-ks]', ks); S.ks = ks.dataset.ks; go(); } return true; }
   const pk = t.closest('[data-pk]'); if (pk) { if (pk.dataset.pk !== kind) { pick('[data-pk]', pk); S.pk = pk.dataset.pk; S.pj = ''; go(); } return true; }
-  const jp = t.closest('[data-jpick]'); if (jp) { if (pfind.jkey(jp.dataset.jpick) !== pfind.jkey(S.pj || '')) { pick('[data-jpick]', jp); S.pj = jp.dataset.jpick; go(); } return true; }
+  const jp = t.closest('[data-jpick]'); if (jp) { if (pfind.facetKey(jp.dataset.jpick) !== pfind.facetKey(S.pj || '')) { pick('[data-jpick]', jp); S.pj = jp.dataset.jpick; go(); } return true; }
   return false;
 }
 async function paperResults(cIn, c, q, live) {
@@ -281,6 +281,11 @@ function ppJournalOf(jl) {
   return (r) => {
     const l = m.get(pfind.jkey(r.journal));
     if (!l) return null;
+    if (['법학연구','법학논총'].includes(pfind.jkey(r.journal))) {
+      const exact = l.filter(j => r.sere && j[3] ? j[3] === r.sere
+        : r.publisher && !/^(?:부설)?법학연구[소원]$/.test(r.publisher) && j[1] === r.publisher);
+      return exact.length===1 ? exact[0] : null;
+    }
     if (l.length === 1) {
       // A sole local issue list need not be this university's namesake journal.
       const university = name => papers.norm(name || '').match(/^(.+?)대학교/)?.[1];
@@ -311,7 +316,8 @@ function ppRow(r, shelf, jOf, kind) {
   const x = { journal: r.journal, v: r.v, i: r.i, y: r.y, m: r.m }, iss = kciIssue(x), when = kciWhen(x);
   const art = !r.kind || r.kind === 'ARTICLE', jj = art && r.journal && finePointer() ? jOf(r) : null;
   const jn = !art || !r.journal ? '' : jj ? `<i class="pp-jn" role="link" tabindex="0" data-jn="${esc(jj[0])}" data-jp="${esc(jj[1] || '')}">${esc(r.journal)}</i>` : esc(r.journal);
-  const where = art ? [jn + (iss ? (jn ? ' ' : '') + esc(iss) : '')] : [kind === '' ? esc(r.kindName || '') : '', esc(r.publisher || '')];
+  const namedPub = ['법학연구','법학논총'].includes(pfind.jkey(r.journal)) && r.publisher && !/^(?:부설)?법학연구[원소]$/.test(r.publisher);
+  const where = art ? [jn + (namedPub ? ' · ' + esc(r.publisher) : '') + (iss ? (jn ? ' ' : '') + esc(iss) : '')] : [kind === '' ? esc(r.kindName || '') : '', esc(r.publisher || '')];
   const meta = [who ? esc(who) : '', ...where, when ? esc(when) : ''].filter(Boolean).join(' · ');
   // (KCI 등재 · 등재후보 only where an answer said so of the journal: a bare 'KCI' would read as that standing, and it only
   // meant that KCI's record had come back)
@@ -386,7 +392,7 @@ function ppJournalCard(q, jl, v) {
 }
 // a paper opens the richest sheet there is: KCI's when its KCI id is known, else 국회도서관's record as one
 // (with what the others know of it: 국회도서관's keywords and its record's page, each author's affiliation as KCI gave it)
-const ppKci = (r) => ({ id: r.kci || '', o: r.o || '', t: r.t, a: r.a || [], journal: r.journal || '', publisher: r.publisher || '', y: r.y || '', m: r.m || '', v: r.v || '', i: r.i || '', fp: r.fp || '', lp: r.lp || '',
+const ppKci = (r) => ({ id: r.kci || '', o: r.o || '', t: r.t, a: r.a || [], journal: r.journal || '', publisher: r.publisher || '', sere:r.sere || '', y: r.y || '', m: r.m || '', v: r.v || '', i: r.i || '', fp: r.fp || '', lp: r.lp || '',
   open: !!(r.open && r.kci), c: r.c || 0, doi: r.doi || '', ab: r.ab || '', affs: r.affs || [], affOf: r.affOf || null, kw: r.kw || [],
   nanet: (r.parts.nanet && r.parts.nanet.raw && r.parts.nanet.raw.page) || '',
   links: [], fx: favX(r) });
@@ -433,8 +439,8 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   res._token = token;
   res.classList.remove('pp-stale', 'is-stale');
   const kind = v.f.kind, sort = v.sort, art = kind === 'ARTICLE' || kind === '';
-  if (!f.facet && !v.j) f.facet = pfind.journalsOf(f, ppSearchHidden);
-  const facet = !art ? [] : f.facet && f.facet.length ? f.facet.slice(0, 8) : v.j ? [{ name: v.jname, n: 0 }] : [];
+  if (!v.j && !f.facet?.length) f.facet = pfind.journalsOf(f, ppSearchHidden);
+  const facet = !art ? [] : f.facet && f.facet.length ? f.facet.filter((e,i) => i < 8 || e.name.includes('\u0001')) : v.j ? [{ name: S.pj, n: 0 }] : [];
   const rows = v.shown.filter((r) => !ppSearchHidden(r));
   if (rows.length < pfind.PAGE) rows.push(...v.next(pfind.PAGE - rows.length, ppSearchHidden));
   const jOf = ppJournalOf(jl), trouble = ppTrouble(v);
@@ -477,7 +483,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   res.innerHTML = `<div class="pp-kh"><h2 class="sec-h">논문 <span class="sec-n">${countText()}</span></h2><div class="pp-sort" role="group" aria-label="순서"${none ? ' hidden' : ''}>${ppSortsHtml(sort, v.hasCites())}</div></div>
     <p class="pp-scope"><span class="pp-src">${esc(ppScope(v, onScreen()))}</span></p>
     <div class="pp-opts" role="group" aria-label="자료 종류">${ppKindsHtml(kind)}</div>
-    ${facet.length ? `<div class="pp-facet"><button type="button" class="pp-fc ${v.j ? '' : 'on'}" data-jpick="">전체</button>${facet.map((j) => `<button type="button" class="pp-fc ${pfind.jkey(j.name) === v.j ? 'on' : ''}" data-jpick="${esc(j.name)}">${esc(j.name)}${j.n ? ` <em>${j.n}</em>` : ''}</button>`).join('')}</div>` : ''}
+    ${facet.length ? `<div class="pp-facet"><button type="button" class="pp-fc ${v.j ? '' : 'on'}" data-jpick="">전체</button>${facet.map((j) => `<button type="button" class="pp-fc ${pfind.facetKey(j.name) === v.facetKey ? 'on' : ''}" data-jpick="${esc(j.name)}">${esc(j.name.replace('\u0001',' · '))}${j.n ? ` <em>${j.n}</em>` : ''}</button>`).join('')}</div>` : ''}
     ${trouble && rows.length ? `<p class="pp-note">${esc(trouble.text)}</p>` : ''}${ppWho(v)}${nameLine()}${ppJournalCard(q, jl, v)}
     <div class="list law-list kci-list pp-klist">${listHtml}${moreHtml()}</div>
     <div class="pp-foot"></div>`;
@@ -494,7 +500,16 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   hold();
   // the row of journals scrolls sideways: it fades at the right edge while there are more to the right
   const fc = $('.pp-facet', res);
-  if (fc) { const fz = () => fc.classList.toggle('pp-fade', fc.scrollLeft + fc.clientWidth < fc.scrollWidth - 2); fc.addEventListener('scroll', fz, { passive: true }); requestAnimationFrame(fz); }
+  if (fc) { const fz = () => fc.classList.toggle('pp-fade', fc.scrollLeft + fc.clientWidth < fc.scrollWidth - 2); fc.addEventListener('scroll', fz, { passive: true });
+    requestAnimationFrame(() => {
+      const active=fc.querySelector('.pp-fc.on');
+      if (v.j && active) {
+        const x=active.getBoundingClientRect(), box=fc.getBoundingClientRect();
+        if (x.right > box.right - 20 || x.left < box.left)
+          fc.scrollLeft += x.left - box.left - Math.max(0,(box.width-x.width)/2);
+      }
+      fz();
+    }); }
   // the line above the list: the sources whose papers are on screen — or, when papers came late that this page would show,
   // how many and from where, with 보기 (one line either way: what is below it does not move)
   const scope = () => {
@@ -511,7 +526,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
     scope();
     if (facet.length) {
       const m = pfind.journalCounts(f, ppSearchHidden);
-      for (const b of res.querySelectorAll('.pp-fc[data-jpick]')) { const e = b.querySelector('em'), x = m.get(pfind.jkey(b.dataset.jpick)); if (e && x && x.n > Number(e.textContent)) e.textContent = x.n; }
+      for (const b of res.querySelectorAll('.pp-fc[data-jpick]')) { const e = b.querySelector('em'), x = m.get(pfind.facetKey(b.dataset.jpick)); if (e && x && x.n > Number(e.textContent)) e.textContent = x.n; }
     }
     const wm = $('.pp-who', res);
     if (wm) {
@@ -641,7 +656,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
       return;
     }
     const pr = t.closest('[data-pr]');
-    if (pr && Date.now() - pressedAt >= 800) { const r = f.pool.recs[Number(pr.dataset.pr)]; if (r) openPaper(r); }
+    if (pr && Date.now() - pressedAt >= 800) { const r = f.pool.recs[Number(pr.dataset.pr)]; if (r) { openCheckedPdf(r,pr); openPaper(r); } }
   };
 }
 // the line above a group: '잡지 · 기사 3편', '피인용 정보 없음 (국회도서관)' …
@@ -662,7 +677,8 @@ const kciJournalUrl = (name) => `https://www.kci.go.kr/kciportal/po/search/poTot
 async function journalView(c, live) {
   const [name, pub] = String(S.pjv).split('\u0001');
   const journalKey=S.pjv;
-  const direct=kci.journalOf(name,pub).catch(()=>null);
+  const direct=kciq.journals().then(rows=>kci.journalOf(name,pub,
+    rows.find(j=>j[0]===name && j[1]===pub)?.[3])).catch(()=>null);
   await kciq.ready();
   if (!live()) return;
   if (!c.querySelector('.pp-jv')) c.innerHTML = `<section class="pp-jv"><div class="list-h pp-jvh"><h2 class="sec-h">${esc(name)}${pub ? ` <span class="sec-n">${esc(pub)}</span>` : ''}</h2></div><p class="law-note pp-jcov">&nbsp;</p><div class="list law-list kci-list pp-jlist"><p class="none">불러오는 중…</p></div></section>`;

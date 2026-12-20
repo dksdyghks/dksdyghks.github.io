@@ -32,9 +32,15 @@ for(const room of ['0608','1502']){
    await paperLinks();
    assert.equal(entries.length,23);
    assert.equal(new Set(entries.map(x=>route(x).url)).size,23);
-   for(const x of entries)assert.equal(route(x).type,'article');
+   for(const x of entries) {
+     const verified=data.jams[x.id]?.[5]==='pdf';
+     assert.equal(route(x).type,verified?'pdf':'article');
+     if(verified)assert.equal(route(x).url,'https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+x.id.slice(3));
+   }
    const a=entries.find(x=>x.id==='ART003360103'),b=entries.find(x=>x.id==='ART003326842');
-   assert.match(route(a).url,/SJ0000001807.*submCnt=1$/);
+   assert.match(route(a).url,/KCI_FI003360103$/);
+   assert.match(route({...a,i:'3'}).url,/SJ0000001807.*submCnt=1$/);
+   assert.notEqual(route({...a,t:'같은 호의 다른 논문'}).type,'pdf');
    assert.match(action(a),/학회 PDF/);assert.match(action(b),/HWP/);
    assert.match(action(a,{id:'file'}),/data-open="file"/);
    const q={...a,id:'ART003394729'};
@@ -78,20 +84,21 @@ for(const room of ['0608','1502']){
    assert.match(route(ids.get('ART003345480')).url,/bid=mpblegpst&list_key=134315&seq=1$/);
    // 인하대 법학연구: KCI lists it as 법학연구 · 법학연구소, the same as other journals.
    // Only the verified record links it, never the society entry for 한국법학회's 법학연구.
-   const inha={...visible,id:'ART003185516',j:'법학연구',p:'법학연구소'};
+   const inha={...visible,sere:'SER000012159',id:'ART000000034',j:'법학연구',p:'법학연구소'};
    const inhaRoute=route(inha,{official:{[inha.id]:['inha','192500','187056']}});
    assert.equal(inhaRoute.type,'pdf');assert.equal(inhaRoute.url,'https://ils.inha.ac.kr/bbs/ils/3464/187056/download.do');
    assert.equal(route(inha,{official:{}}),undefined);
    for(const bad of [['inha','192500','12'],['inha','192500','1/x'],['knu','192500','187056']])
      assert.equal(route(inha,{official:{[inha.id]:bad}}),undefined);
    assert.equal(route({...inha,p:'법학연구원'},{official:{[inha.id]:['inha','192500','187056']}}),undefined);
-   const gnu={...inha,id:'ART000000031'};
+   assert.equal(route({...inha,sere:'001866'},{official:{[inha.id]:['inha','192500','187056']}}),undefined);
+   const gnu={...inha,sere:'SER000000706',id:'ART000000031'};
    assert.equal(route(gnu,{official:{[gnu.id]:['gnu','6013608','17ead746a58eea194410aece0031eabd']}}).url,
      'https://www.gnu.ac.kr/common/nttFileDownload.do?fileKey=17ead746a58eea194410aece0031eabd');
    for(const bad of [['gnu','6013608','17EAD746'],['gnu','6013608','17ead746a58eea194410aece0031eabd&x'],['gnu','x','17ead746a58eea194410aece0031eabd']])
      assert.equal(route(gnu,{official:{[gnu.id]:bad}}),undefined);
    assert.equal(route({...gnu,p:'한국법학회'},{official:{[gnu.id]:['gnu','6013608','17ead746a58eea194410aece0031eabd']}}),undefined);
-   const myongji={...visible,id:'ART003173729',j:'명지법학',p:'법학연구소'};
+   const myongji={...visible,id:'ART000000035',j:'명지법학',p:'법학연구소'};
    assert.equal(route(myongji,{official:{[myongji.id]:['kyobo','4010070433082','16453548']}}).url,
      'https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433082&artlNum=16453548&mmbrId=external&termlDvsnCode=P');
    for(const bad of [['kyobo','5010070433082','16453548'],['kyobo','4010070433082','12'],['kyobo','4010070433082','1/2']])
@@ -253,10 +260,12 @@ for(const room of ['0608','1502']){
  });
  test(room+' a society that posts every paper free is offered as its full text, not as no full text',async()=>{
    const f=await fixture();
-   const x={id:'ART003414303',j:'연세법학',p:'연세법학회',t:'가상의 연구',open:false};
+   for (const [j,p] of [['연세법학','연세법학회'],['입법학연구','한국입법학회']])
+     assert.equal(f.publisherRoute({j,p,t:'가상의 연구',open:false}),undefined);
+   const x={id:'ART000000036',j:'공법학연구',p:'한국비교공법학회',t:'가상의 연구',open:false};
    assert.match(f.paperShortcut(x),/>학회에서 찾기</);
    f.paperActions({isConnected:true},x);await f.paperLinks();await tick();
-   assert.match(f.$('.cs-society').innerHTML,/yonseilaw\.org/);
+   assert.match(f.$('.cs-society').innerHTML,/kcpla\.or\.kr/);
    assert.match(f.$('.cs-society').innerHTML,/원문 공개 사이트/);
    assert.match(f.$('.cs-society').innerHTML,/class="btn small"/);
    // (a same-named journal of another publisher is not sent there)

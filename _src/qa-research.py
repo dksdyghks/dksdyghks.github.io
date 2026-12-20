@@ -100,7 +100,12 @@ def exercise_interruptions(page):
     page.set_viewport_size({"width": width, "height": size["width"]})
     page.wait_for_function("!reader.drag && !reader.fitPending && reader.lastW===reader.scroller.clientWidth")
     assert page.evaluate("!reader.lp.on && reader.asRaf==null && changes.length===2")
-    expect(page.locator(".pg .textLayer span").first).to_contain_text("Constitutional")
+    # Rotating a wide screen after edge-scrolling may put the sample line
+    # outside the viewport. A real pen cannot target an off-screen glyph.
+    line = page.locator(".pg .textLayer span").first
+    expect(line).to_contain_text("Constitutional")
+    line.scroll_into_view_if_needed()
+    page.wait_for_function("!reader.fitPending && !reader.pumping")
     page.evaluate("""() => {
       sample('pointerdown','pen',28);
       sample('pointermove','pen',32);
@@ -125,7 +130,7 @@ def exercise_reader(page, base):
       }
       const {openBytes} = await import('./pdfkit.js');
       const doc = await openBytes(await pdf.save());
-      const {Reader} = await import('./reader.js?v=' + document.documentElement.dataset.entryV);
+      const {Reader} = await import('./reader.js');
       window.changes=[];
       window.reader = new Reader(document.body, {
         doc, title:'QA', id:'fixture', prefs:{fitText:false},
@@ -381,6 +386,8 @@ def exercise(browser, room, width):
         editor.evaluate("""async file => {
           const store=await import('./store.js'), room=SHELF_CONFIG.room;
           const key=store.readingMemoKey(room,file);
+          // Exercise an opted-out device. New installations now sync by default.
+          await store.put('kv',store.notebookKey(room),{enabled:false,epoch:'off',tag:'',base:[]});
           await store.put('kv','token','fixture');
           await store.put('kv','prefs',{lockAfter:'off'});
           await store.put('kv','index',{folders:[],files:[]});
@@ -406,7 +413,7 @@ def exercise(browser, room, width):
         assert not transfers, "a notebook transfer happened before consent"
         sync.click()
         page.locator(".sheet .cancel").click()
-        assert not transfers and not editor.evaluate("control()")
+        assert not transfers and editor.evaluate("control()")["enabled"] is False
         sync.click()
         with page.expect_request(lambda r: r.method == "PUT" and r.url.endswith("/api/memos")):
             page.locator(".sheet .ok").click()
@@ -417,7 +424,7 @@ def exercise(browser, room, width):
         assert editor.evaluate("control()")["pending"] == [[FILE, "n", "v1"]]
         editor.evaluate("remove()")
         pending.pop().abort()
-        expect(page.locator(".mn-status")).to_contain_text("이 기기에 저장")
+        expect(page.locator(".mn-status")).to_contain_text("동기화 미완료")
         page.reload()
         expect(page.locator(".mn-status")).to_have_text("동기화 완료", timeout=10000)
         assert editor.evaluate("read()") is None
