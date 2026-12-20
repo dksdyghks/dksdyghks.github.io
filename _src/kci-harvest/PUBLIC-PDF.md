@@ -1,6 +1,6 @@
 # 법학 학술지 57종의 무료 원문 확인 기록
 
-2026-12-20 한국시간 기준으로 32종을 조사하고 기존 22곳과 학교별 3종을 다시 대조했다. **27종 490편**을 연구실의 검색 결과 제목과 PDF 버튼에 연결했다. 학회·학교가 공개한 파일과 학회 공식 화면에서 제공한 교보 스콜라 자료를 포함한다. 파일은 저장소에 올리지 않았다. 미확인 목록에서 16종 190편, 기존 목록에서 11종 300편이다. 이 수치는 직접 연결한 논문 수이며 검색 색인 증가분과는 별개다. 기존 168편에 환경법과 정책 2026년 11편과 헌법학연구 45편을 추가한 뒤 환경법과 정책 2024년 16편을 더했다. 이후 서강법률논총 제15권 제1호 8편을 확인했다. 12월 20일 밤에 받은 세계헌법연구 제30권 제3호 중 KCI 상세 화면까지 대조한 3편을 더했고, 헌법학연구 2022년 47편을 추가했다.
+2026-12-20 한국시간 기준으로 32종을 조사하고 기존 22곳과 학교별 3종을 다시 대조했다. **27종 498편**을 연구실의 검색 결과 제목과 PDF 버튼에 연결했다. 학회·학교가 공개한 파일과 학회 공식 화면에서 제공한 교보 스콜라 자료를 포함한다. 파일은 저장소에 올리지 않았다. 미확인 목록에서 16종 190편, 기존 목록에서 11종 300편이다. 이 수치는 직접 연결한 논문 수이며 검색 색인 증가분과는 별개다. 기존 168편에 환경법과 정책 2026년 11편과 헌법학연구 45편을 추가한 뒤 환경법과 정책 2024년 16편을 더했다. 이후 서강법률논총 제15권 제1호 8편을 확인했다. 12월 20일 밤에 받은 세계헌법연구 제30권 제3호 중 KCI 상세 화면까지 대조한 3편을 더했고, 헌법학연구 2022년 47편을 추가했다.
 
 22시 31분 운영 자료의 57종별 집계는 [누적 집계표](#22시-31분-운영-월별-자료-57종)에서 확인한다. 최초 조사 표본과 섞지 않는다.
 
@@ -265,7 +265,7 @@
 | 법학연구(부산대) | 001866 | 0 / 0 / 32 | 32 / 0 | `https://lawstudy.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/prePrinting.kci&s_MenuId=MENU-000000000052000&accnId=null` | 미확인 | 선출판 · 미확인 | 투고 전 원고를 최종본으로 연결하지 않음 |
 | 법학연구(경상국립대) | SER000000706 | 0 / 0 / 0 | 0 / 0 | [표본 PDF](https://www.gnu.ac.kr/common/nttFileDownload.do?fileKey=84525f0dbe6d92300db101e59d7796b2) · [목록](https://www.gnu.ac.kr/ilaw/na/ntt/selectNttList.do?mi=13467&bbsId=4144) | 불필요 · PDF · 2025 | 제목·게시판 첨부 · 경상국립대 | 1편 (게시물 2278452). 기존 KCI 표본은 미리보기 |
 | 법학연구(인하대) | SER000012159 | 0 / 0 / 0 | 0 / 0 | [표본 PDF](https://ils.inha.ac.kr/bbs/ils/3464/150963/download.do) · [목록](https://ils.inha.ac.kr/ils/14084/subview.do) | 불필요 · PDF · 2025 | 호별 게시물 첨부 · 인하대 | 15편 |
-| 경희법학 | 001917 | 0 / 2 / 0 | 0 / 0 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010067732943&artlNum=16248270&mmbrId=external&termlDvsnCode=P) · [목록](https://scholar.kyobobook.co.kr/article/external/list/dt04MoYirS2m0IlWacqydBUGypa6u4rBRQ) | 불필요 · PDF · 2023 | 권호·제목 · 교보 | 1편 |
+| 경희법학 | 001917 | 0 / 2 / 0 | 0 / 0 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010067732943&artlNum=16248270&mmbrId=external&termlDvsnCode=P) · [목록](https://scholar.kyobobook.co.kr/article/external/list/dt04MoYirS2m0IlWacqydBUGypa6u4rBRQ) | 불필요 · PDF · 2023·2026 | 권호·제목 · 교보 | 9편 |
 | 헌법학연구 | 001309 | 0 / 11 / 41 | 0 / 52 | [표본 PDF](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360103) · [목록](https://k-cla.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2023·2024·2025·2026 | 제목 검색 · JAMS | 182편 |
 | 공법연구 | 000436 | 0 / 11 / 50 | 0 / 61 | `https://www.kpla.or.kr/article-search` | 미확인 | 제목 검색 · 미확인 | 한국공법학회 접근 제한. 자동 수집·우회 없이 중단 |
 | 토지공법연구 | 000326 | 0 / 1 / 55 | 0 / 20 | `https://toji.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000` | 미확인 | 제목 검색 · 미확인 | ART003409473에서 200 응답이지만 세션 안내 HTML. PDF 아님 |
@@ -675,6 +675,14 @@
 | 법학연구(인하대) | 2025 | 제28집 제1호 | 479 | ART003185702 | [갱생보호의 시간적 적용범위 확장의 필요성과 효용](https://ils.inha.ac.kr/bbs/ils/3464/150962/download.do) |
 | 법학연구(인하대) | 2025 | 제28집 제1호 | 509 | ART003185707 | [교제폭력처벌법의 도입에서 개념 정의의 문제와 극복 방안 모색- 비교법적 시사점에 대한 고찰을 중심으로 -](https://ils.inha.ac.kr/bbs/ils/3464/150963/download.do) |
 | 경희법학 | 2023 | 제58권 제3호 | 35 | ART003005618 | [『특정경제범죄가중처벌 등에 관한 법률』제3조 제1항의 ‘이득액’ 개념의 합리적 해석](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010067732943&artlNum=16248270&mmbrId=external&termlDvsnCode=P) |
+| 경희법학 | 2026 | 제61권 제1호 | 3 | ART003327056 | [디지털 증거의 복합적 법적 성격에 관한 고찰](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072007632&artlNum=16611416&mmbrId=external&termlDvsnCode=P) |
+| 경희법학 | 2026 | 제61권 제1호 | 41 | ART003327058 | [공유수면 매립지의 관할 결정과 지방자치권 보장을 위한 헌법적 과제](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072007649&artlNum=16611417&mmbrId=external&termlDvsnCode=P) |
+| 경희법학 | 2026 | 제61권 제1호 | 77 | ART003327059 | [「스마트도시법」과 개인정보처리기준에 대한 고찰](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072007656&artlNum=16611418&mmbrId=external&termlDvsnCode=P) |
+| 경희법학 | 2026 | 제61권 제1호 | 111 | ART003327062 | [입법작용에 대한 국가배상책임](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072007663&artlNum=16611419&mmbrId=external&termlDvsnCode=P) |
+| 경희법학 | 2026 | 제61권 제1호 | 159 | ART003327090 | [세법상 추계과세와 입증책임에 관한 소고](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072007670&artlNum=16611420&mmbrId=external&termlDvsnCode=P) |
+| 경희법학 | 2026 | 제61권 제1호 | 199 | ART003327091 | [최소보장임대료 약정이 있는 임대차계약에서 차임증감청구권의 인정 여부](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072007687&artlNum=16611421&mmbrId=external&termlDvsnCode=P) |
+| 경희법학 | 2026 | 제61권 제1호 | 239 | ART003327093 | [중국의 고령 근로자에 대한 산재보험 보장과 시사점](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072007694&artlNum=16611422&mmbrId=external&termlDvsnCode=P) |
+| 경희법학 | 2026 | 제61권 제1호 | 271 | ART003327096 | [상표권 침해와 권리소진의 재구성](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072007708&artlNum=16611423&mmbrId=external&termlDvsnCode=P) |
 | 헌법학연구 | 2023 | 제29권 제1호 | 1 | ART002949166 | [헌법재판과 사법적극주의](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949166) |
 | 헌법학연구 | 2023 | 제29권 제1호 | 43 | ART002949167 | [5년단임 대통령제의 명암과 정부형태 개헌의 방향](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949167) |
 | 헌법학연구 | 2023 | 제29권 제1호 | 91 | ART002949168 | [보호감호집행의 합헌성 기준](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949168) |
