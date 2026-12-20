@@ -1,6 +1,6 @@
 # 법학 학술지 57종의 무료 원문 확인 기록
 
-2026-12-20 한국시간 기준으로 32종을 조사하고 기존 22곳과 학교별 3종을 다시 대조했다. **27종 391편**을 연구실의 검색 결과 제목과 PDF 버튼에 연결했다. 학회·학교가 공개한 파일과 학회 공식 화면에서 제공한 교보 스콜라 자료를 포함한다. 파일은 저장소에 올리지 않았다. 미확인 목록에서 16종 190편, 기존 목록에서 11종 201편이다. 이 수치는 직접 연결한 논문 수이며 검색 색인 증가분과는 별개다. 기존 168편에 환경법과 정책 2026년 11편과 헌법학연구 45편을 추가한 뒤 환경법과 정책 2024년 16편을 더했다. 이후 서강법률논총 제15권 제1호 8편을 확인했다. 12월 20일 밤에 받은 세계헌법연구 제30권 제3호 중 KCI 상세 화면까지 대조한 3편을 더했다.
+2026-12-20 한국시간 기준으로 32종을 조사하고 기존 22곳과 학교별 3종을 다시 대조했다. **27종 443편**을 연구실의 검색 결과 제목과 PDF 버튼에 연결했다. 학회·학교가 공개한 파일과 학회 공식 화면에서 제공한 교보 스콜라 자료를 포함한다. 파일은 저장소에 올리지 않았다. 미확인 목록에서 16종 190편, 기존 목록에서 11종 253편이다. 이 수치는 직접 연결한 논문 수이며 검색 색인 증가분과는 별개다. 기존 168편에 환경법과 정책 2026년 11편과 헌법학연구 45편을 추가한 뒤 환경법과 정책 2024년 16편을 더했다. 이후 서강법률논총 제15권 제1호 8편을 확인했다. 12월 20일 밤에 받은 세계헌법연구 제30권 제3호 중 KCI 상세 화면까지 대조한 3편을 더했다.
 
 22시 31분 운영 자료의 57종별 집계는 [누적 집계표](#22시-31분-운영-월별-자료-57종)에서 확인한다. 최초 조사 표본과 섞지 않는다.
 
@@ -40,6 +40,10 @@
 
 - [국회입법조사처 「입법과 정책」](https://www.nars.go.kr/report/list.do?cmsCode=CM0007) 제18권 1호(398쪽)와 2호(614쪽) 합본을 로그인 없이 받아 13편과 17편의 표제·권호·시작 쪽을 대조했다. 기존 주소의 자료는 NARS info 제82호로 확인되어 교체했다. 합본은 개별 PDF로 연결하지 않았다.
 - [대한변호사협회 「인권과 정의」 개별 원문 70편](KBA-2026.md)은 536~541호의 첨부 파일을 로그인 없이 받아 확인했다. 발행기관의 확인 결과와 KCI의 내려받기 표시를 구별했다. 기존 KCI 연결을 유지한다. 1502호는 기존 ‘PDF 책장에 넣기’ 경로로 70편의 발행기관 파일을 확인한다. 12월 20일 두 편에서 저장 버튼을 확인하고 한 편을 저장 후 다시 열었다. 이 묶음은 아래 직접 연결 수에 포함하지 않았다.
+
+## 12월 21일 헌법학연구 2023년 52편 추가
+
+한국헌법학회(001309) JAMS에서 별도 로그인 없이 PDF 52편을 받았다. 논문번호·제목·저자·제29권 권호·둘째 인쇄면과 쪽수를 목차 및 월별 자료와 교차 확인했다. 모두 월별 비공개이며 별도 내려받기 표시가 없다. KCI 상세 페이지 확인과 구분했다. 해당 연도 기존 1편을 포함해 1호 12편, 2호 14편, 3호 14편, 4호 13편으로 총 53편이다. 제4호 목차의 ART003045139는 월별 서지에서 찾을 수 없어 보류했다. 나머지 연도와 합한 직접 연결은 391편에서 443편이 됐다.
 
 ## 12월 21일 공법 분야 학회 PDF 일괄 대조
 
@@ -258,7 +262,7 @@
 | 법학연구(경상국립대) | SER000000706 | 0 / 0 / 0 | 0 / 0 | [표본 PDF](https://www.gnu.ac.kr/common/nttFileDownload.do?fileKey=84525f0dbe6d92300db101e59d7796b2) · [목록](https://www.gnu.ac.kr/ilaw/na/ntt/selectNttList.do?mi=13467&bbsId=4144) | 불필요 · PDF · 2025 | 제목·게시판 첨부 · 경상국립대 | 1편 (게시물 2278452). 기존 KCI 표본은 미리보기 |
 | 법학연구(인하대) | SER000012159 | 0 / 0 / 0 | 0 / 0 | [표본 PDF](https://ils.inha.ac.kr/bbs/ils/3464/150963/download.do) · [목록](https://ils.inha.ac.kr/ils/14084/subview.do) | 불필요 · PDF · 2025 | 호별 게시물 첨부 · 인하대 | 15편 |
 | 경희법학 | 001917 | 0 / 2 / 0 | 0 / 0 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010067732943&artlNum=16248270&mmbrId=external&termlDvsnCode=P) · [목록](https://scholar.kyobobook.co.kr/article/external/list/dt04MoYirS2m0IlWacqydBUGypa6u4rBRQ) | 불필요 · PDF · 2023 | 권호·제목 · 교보 | 1편 |
-| 헌법학연구 | 001309 | 0 / 11 / 41 | 0 / 52 | [표본 PDF](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360103) · [목록](https://k-cla.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2023·2024·2025·2026 | 제목 검색 · JAMS | 130편 |
+| 헌법학연구 | 001309 | 0 / 11 / 41 | 0 / 52 | [표본 PDF](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360103) · [목록](https://k-cla.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2023·2024·2025·2026 | 제목 검색 · JAMS | 182편 |
 | 공법연구 | 000436 | 0 / 11 / 50 | 0 / 61 | `https://www.kpla.or.kr/article-search` | 미확인 | 제목 검색 · 미확인 | 한국공법학회 접근 제한. 자동 수집·우회 없이 중단 |
 | 토지공법연구 | 000326 | 0 / 1 / 55 | 0 / 20 | `https://toji.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000` | 미확인 | 제목 검색 · 미확인 | ART003409473에서 200 응답이지만 세션 안내 HTML. PDF 아님 |
 | 법이론실무연구 | SER000004255 | 0 / 101 / 41 | 0 / 0 | [표본 PDF](https://kltp.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003415678) · [목록](https://kltp.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
@@ -276,7 +280,7 @@
 | 법학논총(한양대) | 001798 | 0 / 0 / 21 | 21 / 0 | `http://hylaw.hanyang.ac.kr/html/03-education/1_data/?tb_name=law_collection` | 미확인 | 학술지 자료실 · 미확인 | 학교별 수치로 정정. 외부 게시판만 확인 |
 | 법학논총(국민대) | SER000013588 | 0 / 0 / 0 | 0 / 0 | `http://legalri.kookmin.ac.kr/homepage/custom/p1` | 미확인 | 논문검색 · 미확인 | 학교별 월별 자료 부족. 이전 표본으로 전체 공개 여부 판정 불가 |
 
-## 실제로 연결한 391편
+## 실제로 연결한 443편
 
 각 제목은 학회나 발행기관이 제공한 PDF로 연결된다. 기존 148편은 14,542편과 14,583편 색인에서 각각 대조했다. 이후 21,113편의 운영 색인과 37,201편의 통합 시험 색인에서 검색 결과로부터 얻은 168개 개별 주소가 모두 아래 표와 일치했다. 12월 20일 추가한 20편은 세계헌법연구 11편과 미국헌법연구 9편이다. 권호와 쪽은 연구실 서지의 값이며, 쪽은 시작 쪽이다. 논문번호가 없는 행은 해당 호의 저자와 표제까지 대조했다.
 
@@ -620,6 +624,58 @@
 | 법학연구(인하대) | 2025 | 제28집 제1호 | 479 | ART003185702 | [갱생보호의 시간적 적용범위 확장의 필요성과 효용](https://ils.inha.ac.kr/bbs/ils/3464/150962/download.do) |
 | 법학연구(인하대) | 2025 | 제28집 제1호 | 509 | ART003185707 | [교제폭력처벌법의 도입에서 개념 정의의 문제와 극복 방안 모색- 비교법적 시사점에 대한 고찰을 중심으로 -](https://ils.inha.ac.kr/bbs/ils/3464/150963/download.do) |
 | 경희법학 | 2023 | 제58권 제3호 | 35 | ART003005618 | [『특정경제범죄가중처벌 등에 관한 법률』제3조 제1항의 ‘이득액’ 개념의 합리적 해석](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010067732943&artlNum=16248270&mmbrId=external&termlDvsnCode=P) |
+| 헌법학연구 | 2023 | 제29권 제1호 | 1 | ART002949166 | [헌법재판과 사법적극주의](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949166) |
+| 헌법학연구 | 2023 | 제29권 제1호 | 43 | ART002949167 | [5년단임 대통령제의 명암과 정부형태 개헌의 방향](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949167) |
+| 헌법학연구 | 2023 | 제29권 제1호 | 91 | ART002949168 | [보호감호집행의 합헌성 기준](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949168) |
+| 헌법학연구 | 2023 | 제29권 제1호 | 117 | ART002949169 | [외국인의 인권 – 2001년 이후 헌법재판소 결정의 비판적 분석 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949169) |
+| 헌법학연구 | 2023 | 제29권 제1호 | 149 | ART002949171 | [정보통신망법상 권리침해･불법정보의 범위 확대와 자율규제 가능성 – 제21대 국회 정보통신망법 개정법률안을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949171) |
+| 헌법학연구 | 2023 | 제29권 제1호 | 187 | ART002949172 | [정보통신서비스 제공자가 보관하는 전자정보에 대한 수사기관의 압수･수색의 적법 요건 검토 – 통신의 비밀과 자유의 관점에서 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949172) |
+| 헌법학연구 | 2023 | 제29권 제1호 | 215 | ART002949173 | [언론의 공익목적 개인정보 사용에 대한 개인정보 보호법 적용제외 연구](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949173) |
+| 헌법학연구 | 2023 | 제29권 제1호 | 255 | ART002949174 | [이른바 ‘노란 봉투 법’과 기본권충돌 – 노동3권의 확대와 손해배상청구권의 축소를 담은 법률안에 대한 헌법적 평가 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949174) |
+| 헌법학연구 | 2023 | 제29권 제1호 | 297 | ART002949175 | [한국 대통령제에서 포퓰리스트 리더십과 정당법제의 상호형성](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949175) |
+| 헌법학연구 | 2023 | 제29권 제1호 | 329 | ART002949177 | [중앙선거관리위원회 독립성 강화를 위한 새로운 헌법학적 제안 – 중앙선거관리위원에 대한 국회의 (초)가중다수결 동의 도입을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949177) |
+| 헌법학연구 | 2023 | 제29권 제1호 | 367 | ART002949178 | [1962년 헌법 제111조의 형성과 의미](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949178) |
+| 헌법학연구 | 2023 | 제29권 제1호 | 397 | ART002949179 | [헌법학에서 이론의 의미와 역할 – 독일의 논의를 소재로 하여 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002949179) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 1 | ART002979018 | [헌법상 국민 개념의 형성 과정과 영향](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979018) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 35 | ART002979020 | [헌법제정권력: 갱신(更新) 중의 개념](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979020) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 91 | ART002979023 | [사회국가원리의 이론적 형성과 법적 구현과정 과정에 대한 검토 – 독일에서의 논의를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979023) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 149 | ART002979025 | [과학기술의 발전에 따른 형사절차상 변화와 헌법적 쟁점](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979025) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 179 | ART002979026 | [지방자치법 제28조 제1항 단서 위헌 논증](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979026) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 221 | ART002979027 | [헌법적 관점에서 살펴본 독일의 코로나 19 팬데믹 대응 법제의 내용과 한계](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979027) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 265 | ART002979029 | [재정준칙의 규범적 수용에 대한 공법적 고찰](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979029) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 291 | ART002979032 | [구체적･개별적 자기결정권의 헌법적 근거에 대한 고찰 – 헌법재판소 결정에 대한 검토를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979032) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 335 | ART002979037 | [재판소원의 금지와 원처분주의](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979037) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 373 | ART002979042 | [입법자의 이유제시의무](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979042) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 397 | ART002979044 | [알고리즘 기반 추천과 플랫폼의 기본권 제한에 관한 비교법적 연구](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979044) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 445 | ART002979045 | [선거운동에 관한 내용 중립적 규제의 위헌심사강도 세분화 가능성 – 헌재 2022. 7. 21. 2017헌바100등 결정 등을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979045) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 483 | ART002979049 | [국경간(國境間) 표현의 자유에 관한 비교법적 연구](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979049) |
+| 헌법학연구 | 2023 | 제29권 제2호 | 525 | ART002979050 | [[번역] 독일 국법에 있어서의 시민과 부르주아](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002979050) |
+| 헌법학연구 | 2023 | 제29권 제3호 | 1 | ART003006041 | [[서평] 헌법을 말한다 금랑 김철수 선생 90세 기념 및 추모논문집](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006041) |
+| 헌법학연구 | 2023 | 제29권 제3호 | 7 | ART003006043 | [문화다양성법에 대한 입법평가 – 헌법상 문화국가원리 실현과 문화다양성 보호 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006043) |
+| 헌법학연구 | 2023 | 제29권 제3호 | 41 | ART003006044 | [온라인 수색과 헌법상 기본권](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006044) |
+| 헌법학연구 | 2023 | 제29권 제3호 | 125 | ART003006047 | [지능정보사회에서 사회보장 영역의 정보화와 기본권 보호 – 네덜란드 SyRI 판결에 대한 분석과 평가 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006047) |
+| 헌법학연구 | 2023 | 제29권 제3호 | 165 | ART003006049 | [실종 대응 통합플랫폼 구축 및 운영에 관한 헌법적 쟁점과 과제](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006049) |
+| 헌법학연구 | 2023 | 제29권 제3호 | 205 | ART003006050 | [피성년후견을 공무원의 당연퇴직사유로 정한 것은 위헌인가? – 헌재 2022. 12. 22. 2020헌가8 결정에 대한 평석 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006050) |
+| 헌법학연구 | 2023 | 제29권 제3호 | 237 | ART003006052 | [위헌심사를 통한 사회적 기본권의 실현 방안](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006052) |
+| 헌법학연구 | 2023 | 제29권 제3호 | 273 | ART003006054 | [최근 혼인과 가족생활의 변화에 대한 헌법적 대응과 보장](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006054) |
+| 헌법학연구 | 2023 | 제29권 제3호 | 313 | ART003006056 | [기후변화와 인권 – 기후인권의 헌법적 보장에 대한 시론적 고찰 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006056) |
+| 헌법학연구 | 2023 | 제29권 제3호 | 347 | ART003006057 | [감사원의 독립성과 정치적 중립성](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006057) |
+| 헌법학연구 | 2023 | 제29권 제3호 | 377 | ART003006058 | [재판소원에 있어 한국과 독일의 비교연구 – 특히 재판소원의 부인으로 인한 부작용과 그 해소를 위한 노력을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006058) |
+| 헌법학연구 | 2023 | 제29권 제3호 | 411 | ART003006060 | [87년 헌법 개정론의 의의와 한계 – 순차적ㆍ부분개헌의 모색 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006060) |
+| 헌법학연구 | 2023 | 제29권 제3호 | 451 | ART003006061 | [[번역] 나치 독일 하의 유대인 법률가 – 박해와 말살을 위한 권리박탈에 대해서 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006061) |
+| 헌법학연구 | 2023 | 제29권 제4호 | 1 | ART003043741 | [사회변동과 입헌주의](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003043741) |
+| 헌법학연구 | 2023 | 제29권 제4호 | 59 | ART003043743 | [정당의 자유를 제한하는 전국정당요건의 위헌성 – 헌재 2023.9.26. 2021헌가23등 결정 평석 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003043743) |
+| 헌법학연구 | 2023 | 제29권 제4호 | 93 | ART003043747 | [평등심사의 구조와 단계 – 성차별 관련 헌법재판소 결정에 대한 분석을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003043747) |
+| 헌법학연구 | 2023 | 제29권 제4호 | 131 | ART003043749 | [신체의 자유에 대한 기본권 체계와 신체를 훼손당하지 않을 권리](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003043749) |
+| 헌법학연구 | 2023 | 제29권 제4호 | 173 | ART003043751 | [감염자 접촉추적 시스템 구축에 따른 프라이버시 침해 문제 및 법적 대응방안 – 코로나19 사태로 불거진 감염자 접촉추적 기술을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003043751) |
+| 헌법학연구 | 2023 | 제29권 제4호 | 217 | ART003043752 | [‘정보적 침해’에 대한 독일 연방헌법재판소의 위헌심사기준 – 비례성원칙과 절차보장을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003043752) |
+| 헌법학연구 | 2023 | 제29권 제4호 | 255 | ART003043756 | [사회변화와 사회적 기본권 – 사회적 기본권의 적극적 보장방안을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003043756) |
+| 헌법학연구 | 2023 | 제29권 제4호 | 295 | ART003043757 | [다문화사회에서 외국인 사회보장의 헌법적 쟁점, 현황 및 과제](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003043757) |
+| 헌법학연구 | 2023 | 제29권 제4호 | 327 | ART003043760 | [홈스쿨링의 헌법적 허용성 검토](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003043760) |
+| 헌법학연구 | 2023 | 제29권 제4호 | 353 | ART003043763 | [법률의 위헌결정의 기속력에 관한 헌법재판소와 대법원의 이해에 관한 비판적 고찰](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003043763) |
+| 헌법학연구 | 2023 | 제29권 제4호 | 397 | ART003043766 | [지방교육자치발전을 위한 교육감선출제도의 발전적 모색](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003043766) |
+| 헌법학연구 | 2023 | 제29권 제4호 | 441 | ART003043767 | [스위스의 헌법개정절차와 사례에 대한 연구 – 국민발안 및 국민투표를 포함하여 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003043767) |
+| 헌법학연구 | 2023 | 제29권 제4호 | 475 | ART003043769 | [헌법상 ‘동물 보호’ 규정의 필요성](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003043769) |
 | 헌법학연구 | 2023 | 제29권 제3호 | 81 | ART003006046 | [독일의 온라인 수색과 IT 기본권](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003006046) |
 | 헌법학연구 | 2024 | 제30권 제1호 | 1 | ART003069087 | [국가과제와 입법, 그리고 법치국가](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003069087) |
 | 헌법학연구 | 2024 | 제30권 제1호 | 41 | ART003069088 | [안정과 변동 – 개헌절차와 그 방식에 관한 개헌론 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003069088) |

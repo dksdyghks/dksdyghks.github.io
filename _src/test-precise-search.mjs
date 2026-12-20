@@ -292,7 +292,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       assert.equal(checkedPdf(result,data)?.url,'https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+row.id.slice(3));
       assert.equal(checkedPdf({...result,y:'2025'},data),undefined);
     }
-    for (const [year,vol,no,n] of [["2023", "29", "3", 1], ["2024", "30", "1", 10], ["2026", "32", "1", 16], ["2026", "32", "3", 18]]) {
+    for (const [year,vol,no,n] of [["2023", "29", "1", 12], ["2023", "29", "2", 14], ["2023", "29", "3", 14], ["2023", "29", "4", 13], ["2024", "30", "1", 10], ["2026", "32", "1", 16], ["2026", "32", "3", 18]]) {
       const ids=Object.keys(checkedPapers).filter(id=>{
         const ref=checkedPapers[id];
         return ref[0]==='001309' && ref[4]===year && ref[5]===vol && ref[6]===no;

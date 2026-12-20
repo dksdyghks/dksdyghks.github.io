@@ -68,15 +68,22 @@ def candidates():
 def compare(x, first, second, pages):
     v, i, y = x['v'], x['i'], x['y']
     p = int(x['fp']) + 1
-    headers = {
-        '세계헌법연구': rf'世界憲法硏究\(第{v}卷{i}號\){p}(?![0-9])',
-        '미국헌법연구': rf'｢미국헌법연구｣제{v}권제{i}호\({y}\.[0-9]+\){p}(?![0-9])',
-        '헌법학연구': rf'헌법학연구제{v}권제{i}호\({y}\.[0-9]+\){p}(?![0-9])',
+    # Keep a boundary after the printed page even if the paragraph starts with a year.
+    heads = {
+        '세계헌법연구': rf'世界憲法硏究\(第{v}卷{i}號\)',
+        '미국헌법연구': rf'｢미국헌법연구｣제{v}권제{i}호\({y}\.[0-9]+\)',
+        '헌법학연구': rf'헌법학연구제{v}권제{i}호\({y}\.[0-9]+\)',
         '공법학연구': rf'{p}公法學硏究第{v}卷第{i}號',
     }
+    header = heads[x['j']]
+    if x['j'] == '공법학연구':
+        issue_ok = re.match(header, ''.join(second.split()))
+    else:
+        start, sep, tail = second.partition(')')
+        issue_ok = sep and re.fullmatch(header, ''.join(start.split()) + sep) and re.match(rf'{p}(?![0-9])', tail.lstrip())
     text = norm(first)
     return dict(title=norm(x['t']) in text, author=all(norm(a) and norm(a) in text for a in x['a']),
-                issue=bool(re.match(headers[x['j']], ''.join(second.split()))),
+                issue=bool(issue_ok),
                 pages=pages == int(x['lp']) - int(x['fp']) + 1)
 
 
