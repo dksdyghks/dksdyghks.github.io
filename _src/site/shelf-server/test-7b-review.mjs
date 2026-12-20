@@ -28,6 +28,8 @@ globalThis.fetch = async (input, init) => {
   const u = String(typeof input === 'string' ? input : input.url);
   if (u.startsWith('http://127.0.0.1')) return realFetch(input, init);
   if (kciUp && u.startsWith('https://open.kci.go.kr/oai/')) return new Response('<?xml version="1.0"?><OAI-PMH><Identify><repositoryName>KCI</repositoryName></Identify></OAI-PMH>', { headers: { 'content-type': 'text/xml' } });
+  // (KCI 논문정보서비스 through data.go.kr: answers the cron, unlike KCI's own site)
+  if (u.startsWith('https://apis.data.go.kr/B552540/')) return new Response('<?xml version="1.0"?><MetaData><outputData><result><total>1</total></result><record><articleInfo article-id="ART000000001"><article-title>관습헌법</article-title></articleInfo></record></outputData></MetaData>', { headers: { 'content-type': 'text/xml' } });
   const f = fake(input, init);
   if (!f) return new Response('offline in test', { status: 503 });
   const r = await f;

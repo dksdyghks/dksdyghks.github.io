@@ -327,7 +327,6 @@ function paperSources(x) {
   if (doi) out.push({ label: 'DOI 페이지', note: '구독일 수 있음', url: doi });
   if (!paperArt(x) && /^ART\d+$/.test(x.id || '')) out.push({ label: 'KCI 논문 정보', url: kciUrl });
   if (/^https:\/\/[^\s"'<>]+$/.test(x.nanet || '')) out.push({ label: '국회전자도서관', url: x.nanet });   // (국회도서관 knows it too: its record)
-  for (const [label, url] of x.links || []) if (/^https:\/\//.test(url)) out.push({ label, url });   // (a paper known from ScienceON: its own pages)
   return out;
 }
 // the catalogues that may hold it, searched by its title (each says it is a search)
@@ -341,7 +340,6 @@ const nanetSearch = (x) => `https://dl.nanet.go.kr/search/searchInnerList.do?que
 const dbpiaSearch = (x) => `https://www.dbpia.co.kr/search/topSearch?searchOption=all&query=${encodeURIComponent(papers.mainTitle(x.t || ''))}`;
 function closedHtml(x) {
   if (!paperArt(x) && !/^ART\d+$/.test(x.id || '')) return '';
-  if ((x.links || []).some(([l]) => l === 'ScienceON 원문')) return '';   // (its full text is offered above)
   const on = !!campusOf(x);
   return `<div class="cs-closed" hidden><p class="cs-closed-h"><b>무료 원문 없음</b><span>국회도서관이나 구독 데이터베이스에서 볼 수 있습니다.</span></p>
     <div class="cs-open"><a class="btn ghost small cs-nanet" href="${safeHref(/^https:\/\/dl\.nanet\.go\.kr\//.test(x.nanet || '') ? x.nanet : nanetSearch(x))}" target="_blank" rel="noopener noreferrer">국회도서관</a><a class="btn ghost small" href="${safeHref(dbpiaSearch(x))}" target="_blank" rel="noopener noreferrer">DBpia</a><a class="btn ghost small cs-kiss" href="https://kiss.kstudy.com/" target="_blank" rel="noopener noreferrer" title="제목 복사 · KISS">KISS</a><button type="button" class="btn ghost small cs-campus" aria-pressed="${on}">${on ? '학교 목록에 담김' : '학교에서 받기'}</button></div></div>`;
@@ -505,10 +503,6 @@ function kciSheet(x, back) {
   const sources = paperSources(x), sourceLink = (s) => `<a class="cs-link" href="${safeHref(s.url)}" target="_blank" rel="noopener">${esc(s.label)}${s.note ? ` <em>${esc(s.note)}</em>` : ''}</a>`;
   // Pick once, before painting. A late catalogue update must not move a link under a finger.
   const searches = paperSearches(x);
-  const full = sources.find(s=>s.label==='ScienceON 원문');
-  const scholar = searches.find(([,url])=>url.startsWith('https://scholar.google.com/'));
-  const shortcut = full || null;
-  const access = shortcut ? `<a class="btn ghost small" href="${safeHref(shortcut.url)}" target="_blank" rel="noopener noreferrer">${esc(shortcut.label)}</a>` : '';
   // (each author with where they are, as KCI gave it; only when KCI gave none so tied does the list of affiliations stand apart)
   const affOf = x.affOf || {}, tied = (x.a || []).some((a) => affOf[a]);
   const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${paperCaseText(x.t)}</h2></div><div class="cs-body">
@@ -516,14 +510,14 @@ function kciSheet(x, back) {
     <p class="pp-meta">${j ? `<button type="button" class="pp-jn cs-jn" data-jn="${esc(j)}" data-jp="${esc(pub)}">${esc(j)}</button>` : ''}${esc([kciIssue(x), pub, kciWhen(x), kciPg(x), x.c ? `피인용 ${x.c}` : ''].filter(Boolean).join(' · '))}</p>
     <div class="cs-access">
       ${closedHtml(x)}
-      <div class="cs-open"><span class="cs-kci"></span><span class="cs-society"></span>${access}
+      <div class="cs-open"><span class="cs-kci"></span><span class="cs-society"></span>
       <button type="button" class="btn ghost small cs-select">받은 PDF 책장에 넣기</button><button type="button" class="btn ghost small cs-select-issue" hidden>권호 전체 넣기</button><span class="cs-put"><input type="file" accept="application/pdf,.pdf" hidden><input type="file" data-issue accept="application/pdf,.pdf" hidden></span></div>
       <p class="cs-probe cs-source-note" hidden></p>
       <div class="cs-get-at"><p class="cs-probe" role="status"></p></div></div>
     ${x.ab ? `<div class="cs-sec cs-abs"><h4>초록</h4><p class="cs-ab">${paperCaseText(x.ab)}</p></div>` : '<div class="cs-sec cs-abs" hidden><h4>초록</h4><p class="cs-ab"></p></div>'}
     <div class="cs-aff"${!tied && x.affs && x.affs.length ? '' : ' hidden'}>${esc((x.affs || []).join(' · '))}</div>
     ${kwHtml(x.kw)}
-    <div class="cs-sec cs-src"><h4>다른 원문 경로</h4><div class="cs-links">${sources.filter(s=>s!==full).map(sourceLink).join('')}</div><p class="cs-search">찾아보기 ${searches.filter(([,u])=>u!==shortcut?.url).map(([t, u]) => `<a href="${safeHref(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(' · ')}</p></div>
+    <div class="cs-sec cs-src"><h4>다른 원문 경로</h4><div class="cs-links">${sources.map(sourceLink).join('')}</div><p class="cs-search">찾아보기 ${searches.map(([t, u]) => `<a href="${safeHref(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(' · ')}</p></div>
   </div><div class="row-btns"><button type="button" class="btn ghost cs-copy">인용 복사</button><button type="button" class="btn ghost ev-add">근거 담기</button>${fk ? favBtn(favOf(fx) || fk, !!favOf(fx), ' btn ghost pp-favb', '<span>즐겨찾기</span>') : ''}</div>`);
   box.classList.add('case-sheet', 'paper-sheet');
   wirePaperCases(box,()=>kciSheet(x,back));
@@ -641,7 +635,6 @@ function paperSheet(row, back, fx = favXn(row)) {
     const where = p.kind === 'THESIS' ? [p.school || p.publisher, p.degree ? p.degree + '학위논문' : '학위논문', p.major].filter(Boolean).join(' ') : [p.kind === 'ARTICLE' ? [p.journal, vol].filter(Boolean).join(' ') : '', p.publisher].filter(Boolean).join(' · ');
     const abs = p.abstract || (so && so.abstract) || '';
     const links = papers.elsewhere({ ...p, doi: p.doi || (so && so.doi) || '' });
-    if (so && so.page) links.push(['ScienceON', so.page]);
     const co = p.kind ? (typeof papers.citeOf === 'function' ? papers.citeOf(p, so) : { text: papers.cite(p, so), partial: false }) : null, cite = co ? co.text : '';
     // (the title as the lists and the citation write it: ' :부제' as ' - 부제 -')
     h.innerHTML = paperCaseText(typeof papers.tidyTitle === 'function' ? papers.tidyTitle(p.title) : p.title);
@@ -662,12 +655,7 @@ function paperSheet(row, back, fx = favXn(row)) {
   papers.detail(row).then((d) => d || row, () => row).then((d) => {
     draw(d, d.kind === 'ARTICLE');
     if (d.kind !== 'ARTICLE') return;
-    // Keep the original link in place when the remaining metadata arrives.
-    const showFull = url => {
-      if (!url || !box.isConnected || $('.pp-science-full',box)) return;
-      body.insertAdjacentHTML('beforebegin', `<div class="cs-open pp-science-full"><a class="btn small" href="${safeHref(url)}" target="_blank" rel="noopener noreferrer">ScienceON 원문</a></div>`);
-    };
-    papers.extra(d,showFull).then((x) => { so = x; showFull(x?.full); draw(d, false); }, () => draw(d, false));   // 권호·쪽·DOI (ScienceON, Crossref), 초록·원문 (ScienceON)
+    papers.extra(d).then((x) => { so = x; draw(d, false); }, () => draw(d, false));   // 권호·쪽·DOI (Crossref)
   });
   wirePaperCases(box,()=>paperSheet(shown,back,fx));
   box.addEventListener('click',e=>{if(e.target.closest('[data-title-copy]'))copyText(papers.mainTitle(row.title),'학회 검색창에 붙여넣으세요');});

@@ -27,7 +27,7 @@ async function signedOut(sent) {
   onSignedOut();
 }
 
-// (the server's answer comes along as extra: its own `code` and `status` — ScienceON's error code, its status line — are kept
+// (the server's answer comes along as extra: its own `code` and `status` — are kept
 // as srcCode and srcStatus, never in place of the server's word for the trouble and the HTTP status)
 export class ApiError extends Error {
   constructor(code, status, extra = {}) {
@@ -169,71 +169,28 @@ export const lawSearch = (params) => call('/law/search?' + new URLSearchParams(p
 export const lawItem = (params) => call('/law/item?' + new URLSearchParams(params));       // … and one law or one judgment in full
 export const nlib = (op, params) => call('/nl/' + op + '?' + new URLSearchParams(params));   // 국립중앙도서관 (소장자료 검색 …)
 export const nanet = (op, params) => call('/nanet/' + op + '?' + new URLSearchParams(params));   // 국회도서관 국가학술정보 클라우드 (통합검색 search, 상세보기 view)
-// The outside sources the server may not be able to ask yet — its key not set, or the source refusing it (KCI, ScienceON):
+// The outside sources the server may not be able to ask yet — its key not set, or the source refusing it (KCI):
 // once one says so it is not asked again in this session (its reloads included) for a few hours, and then asked again, so a
 // key set meanwhile is found without anything to do. Nothing about keys is ever shown: such a source is simply left out.
 const DOWN_KEY = 'shelf:down';
-const DOWN_FOR = { no_key: 3 * 3600e3, kci_refused: 3 * 3600e3, scienceon_token: 60e3, scienceon: 60e3 };
+const DOWN_FOR = { no_key: 3 * 3600e3, kci_refused: 3 * 3600e3 };
 let down = null;
 const downMap = () => { if (!down) { try { down = JSON.parse(sessionStorage.getItem(DOWN_KEY) || '{}') || {}; } catch (e) { down = {}; } } return down; };
 export const sourceDown = (name) => {
-  const left = (downMap()[name] || 0) - Date.now();
-  // Ignore stale three-hour ScienceON holds set by earlier clients.
-  return left > 0 && (name !== 'scienceon' || left <= 60e3);
+  return (downMap()[name] || 0) > Date.now();
 };
 // a refusal (no_key, kci_refused …) of this source: left alone for a while. The word made up here for a source already left
 // alone (quiet) is no new refusal: it never moves the time on, or a source asked about now and then would never be asked again
 export function markSource(name, e) {
   const ms = e && !e.quiet && DOWN_FOR[e.code];
   if (!ms) return false;
-  downMap()[name] = Date.now() + (name === 'scienceon' ? Math.min(ms, 60e3) : ms);
+  downMap()[name] = Date.now() + ms;
   try { sessionStorage.setItem(DOWN_KEY, JSON.stringify(down)); } catch (x) { /* this page only */ }
   return true;
 }
 async function guarded(name, ask, mark = true) {
   if (sourceDown(name)) throw new ApiError('no_key', 503, { quiet: true });
   try { return await ask(); } catch (e) { if (mark) markSource(name, e); throw e; }
-}
-// Optional ScienceON connection on the registered PC. No site credentials leave
-// the research app and the browser extension only returns bibliographic fields.
-const SCIENCE_PC = 'mkjpdifeeiaepkjlknmmombhjnmbdjpd';
-async function scienceOnPC(params) {
-  const bridge = globalThis.chrome?.runtime;
-  if (!hasToken() || typeof bridge?.sendMessage !== 'function' ||
-      globalThis.location?.origin !== 'https://0128.kr') return null;
-  const send = (message, ms) => new Promise(resolve => {
-    const timeout = setTimeout(() => resolve(null), ms);
-    const finish = result => { clearTimeout(timeout); resolve(result); };
-    try {
-      bridge.sendMessage(SCIENCE_PC, message, x => finish(bridge.lastError ? null : x));
-    } catch { finish(null); }
-  });
-  const state = await send({type:'research.scienceon.status.v1'}, 1500);
-  if (!state?.enabled || !hasToken()) return null;
-  const { q, field, page, rows, sort } = params;
-  const d = await send({type:'research.scienceon.search.v1',params:{q,field,page,rows,sort}}, 48000);
-  if (d?.inactive) return null;
-  if (!hasToken()) throw new ApiError('auth',401);
-  if (d?.ok && Array.isArray(d.result?.rows))
-    return { total: Number(d.result.total) || d.result.rows.length, rows: d.result.rows, via:'pc' };
-  const stage = d?.stage === 'token' ? 'token' : 'search';
-  const code = /^(?:E[0-9]{4}|HTTP_[0-9]{3}|NETWORK|FORMAT|RECONNECT)$/.test(d?.code) ? d.code : 'NETWORK';
-  throw new ApiError(stage === 'token' ? 'scienceon_token' : 'scienceon',502,{stage,code,via:'pc'});
-}
-export async function scienceon(op, params, { check = false } = {}) {
-  const ask = async () => {
-    if (op === 'search') {
-      const pc = await scienceOnPC(params);
-      if (pc) return pc;
-    }
-    return call('/scienceon/' + op + '?' + new URLSearchParams(params));
-  };
-  if (!check) return guarded('scienceon', ask);
-  const data = await ask();
-  if (!data?.rows?.some(row => row.Title)) throw new ApiError('no_sample', 502);
-  delete downMap().scienceon;
-  try { sessionStorage.setItem(DOWN_KEY, JSON.stringify(down)); } catch { /* memory only */ }
-  return data;
 }
 // KCI's own Open API (논문 검색: articleSearch by title and the like, articleDetail by id) — KCI's XML answer, the key taken out.
 // mark: false for a way of asking KCI may not take (by author alone): its refusal is not KCI's refusal of the key

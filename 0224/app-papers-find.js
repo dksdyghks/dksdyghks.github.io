@@ -191,7 +191,7 @@ async function renderPapers(cIn) {
     c.innerHTML='<p class="none">DOI, KCI 논문 주소 또는 논문 제목으로 검색해 주세요.</p>';
     return;
   }
-  // the words are looked for everywhere at once: 국회도서관, KCI, ScienceON and this device's KCI index, as one list
+  // the words are looked for everywhere at once: 국회도서관, KCI and this device's KCI index, as one list
   paperResults(cIn, c, q, live);
 }
 /* 논문 찾기's answer: every source the server reaches asked together (pfind.js) and made one list of papers — each paper once,
@@ -326,7 +326,7 @@ function ppRow(r, shelf, jOf, kind) {
 // when other sources filled the first screen before the latter answered.
 function ppScope(v, onScreen) {
   const ok = b => v.state(b)?.state === 'ok';
-  const a = ['nanet','so'].filter(b => ok(b) && (!onScreen.size || onScreen.has(b))).map(b => pfind.NAMES[b]);
+  const a = ['nanet'].filter(b => ok(b) && (!onScreen.size || onScreen.has(b))).map(b => pfind.NAMES[b]);
   const k = v.state('kci'), wait = v.srcs.some(s=>s.state==='busy');
   if (ok('idx') && (!onScreen.size || onScreen.has('idx'))) a.push('법학 수집분');
   if (ok('kci')) {
@@ -344,7 +344,7 @@ function ppTrouble(v) {
   if (!navigator.onLine || (e && api.isOffline(e))) {
     const ok = (b) => { const s = v.state(b); return !!s && s.state === 'ok'; };
     const why = navigator.onLine ? '서버에 닿지 않' : '인터넷에 연결되지 않';
-    return { offline: true, text: ['nanet', 'kci', 'so'].some(ok) ? `${why}습니다 · 앞서 찾아 둔 것만 보여 드립니다` : ok('idx') ? `${why}아 이 기기에 받아 둔 KCI 최근 법학 논문에서만 찾았습니다` : unreached('찾을 수 있습니다', '찾아 보세요') };
+    return { offline: true, text: ['nanet', 'kci'].some(ok) ? `${why}습니다 · 앞서 찾아 둔 것만 보여 드립니다` : ok('idx') ? `${why}아 이 기기에 받아 둔 KCI 최근 법학 논문에서만 찾았습니다` : unreached('찾을 수 있습니다', '찾아 보세요') };
   }
   const kc = v.state('kci');
   if (kc?.state === 'err') return {text:'KCI 직접 조회가 완료되지 않았습니다. 연결된 자료원에서만 찾은 결과입니다.'};
@@ -384,12 +384,12 @@ function ppJournalCard(q, jl, v) {
   const [name, pub] = hit[0];
   return `<div class="pp-wholine"><button type="button" class="pp-card pp-jcard" data-jn="${esc(name)}" data-jp="${esc(pub || '')}"><b>${esc(name)}</b><span class="pp-cardm">${esc(pub || '')}</span><span class="pp-cardgo">호별로 보기 ›</span></button></div>`;
 }
-// a paper opens the richest sheet there is: KCI's when its KCI id is known, else 국회도서관's, else ScienceON's record as one
+// a paper opens the richest sheet there is: KCI's when its KCI id is known, else 국회도서관's record as one
 // (with what the others know of it: 국회도서관's keywords and its record's page, each author's affiliation as KCI gave it)
 const ppKci = (r) => ({ id: r.kci || '', o: r.o || '', t: r.t, a: r.a || [], journal: r.journal || '', publisher: r.publisher || '', y: r.y || '', m: r.m || '', v: r.v || '', i: r.i || '', fp: r.fp || '', lp: r.lp || '',
   open: !!(r.open && r.kci), c: r.c || 0, doi: r.doi || '', ab: r.ab || '', affs: r.affs || [], affOf: r.affOf || null, kw: r.kw || [],
   nanet: (r.parts.nanet && r.parts.nanet.raw && r.parts.nanet.raw.page) || '',
-  links: r.so ? [r.so.full && ['ScienceON 원문', r.so.full], r.so.page && ['ScienceON', r.so.page]].filter(Boolean) : [], fx: favX(r) });
+  links: [], fx: favX(r) });
 // back: where the sheet was opened from (a researcher's page) — its ‹ goes there again
 function openPaper(r, back) {
   const na = r.parts.nanet && r.parts.nanet.raw;
@@ -563,7 +563,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
       if (rest && !list.querySelector(':scope > .more') && endSeen()) late = `논문 ${rest.toLocaleString()}편이 더 왔습니다`;
       return;
     }
-    const from = ['kci', 'so', 'nanet', 'idx'].filter((b) => lateFrom.has(b) && [...add].some((r) => r.srcs.has(b))).map((b) => (b === 'idx' ? 'KCI 최근 법학 논문' : pfind.NAMES[b]));
+    const from = ['kci', 'nanet', 'idx'].filter((b) => lateFrom.has(b) && [...add].some((r) => r.srcs.has(b))).map((b) => (b === 'idx' ? 'KCI 최근 법학 논문' : pfind.NAMES[b]));
     const what = above.length ? { rel: '관련 높은 ', new: '더 최근 ', cited: '더 많이 인용된 ' }[sort] : '';
     late = `${from.length ? from.join(' · ') + '에서 ' : ''}${what}논문 ${add.size}편이 더 왔습니다`;
   };
@@ -644,11 +644,11 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
     if (pr && Date.now() - pressedAt >= 800) { const r = f.pool.recs[Number(pr.dataset.pr)]; if (r) openPaper(r); }
   };
 }
-// the line above a group: '잡지 · 기사 3편', '피인용 정보 없음 (국회도서관 · ScienceON)' …
+// the line above a group: '잡지 · 기사 3편', '피인용 정보 없음 (국회도서관)' …
 function ppGroupLine(v, g, lab) {
   if (g >> 2) return `${lab} ${v.groupCount(g, ppSearchHidden).toLocaleString()}편`;
   if (v.sort === 'cited' && (g & 1)) {
-    const from = ['nanet', 'so'].filter((b) => v.srcs.some((s) => s.base === b && s.state === 'ok')).map((b) => pfind.NAMES[b]);
+    const from = ['nanet'].filter((b) => v.srcs.some((s) => s.base === b && s.state === 'ok')).map((b) => pfind.NAMES[b]);
     return lab + (from.length ? ` (${from.join(' · ')})` : '');
   }
   return lab;

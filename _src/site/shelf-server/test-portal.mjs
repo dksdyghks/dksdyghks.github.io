@@ -6,7 +6,7 @@ import './mock.mjs';
 const src = readFileSync(new URL('./worker.js',import.meta.url),'utf8');
 const {lawApi,kciSearch} = Function(src.replace('export default {','const worker = {')+';return {lawApi,kciSearch}')();
 const ctx = {waitUntil(){}};
-const env = {DATA_GO_KR_KEY:'portal-test',KCI_KEY:'portal-test',MOLEG_KEY:'ministry-test',LAW_OC:'oc-test'};
+const env = {DATA_GO_KR_KEY:'portal-test',MOLEG_KEY:'ministry-test',LAW_OC:'oc-test'};
 const query = s => new URL('https://example.org/?'+s);
 const kci = s => kciSearch(env, ctx,query(s));
 const id = 'ART002873432';
@@ -31,7 +31,7 @@ globalThis.fetch = async u => {
 };
 test('KCI fallback: both rooms can parse the same record, no duplicate or key echo',async()=>{
   const xml = await (await kci('title=관습헌법')).text();
-  assert(!xml.includes(env.KCI_KEY));
+  assert(!xml.includes(env.DATA_GO_KR_KEY));
   for(const room of ['0608','1502']) {
     const r = parse(room)(xml);
     assert.equal(r.rows.length,1); assert.equal(r.rows[0].id,id);

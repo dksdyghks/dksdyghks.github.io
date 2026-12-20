@@ -15,9 +15,9 @@ import { toast, sheet, closeSheet, confirmBox, shareKeySheet, size, ago } from '
 // a source counts as working that day when any check found it working, and as failing when it did not work two days in a
 // row. 설정 shows the last 14 days; a screen whose source failed two days in a row says so in one quiet line under its box.
 const SRC_NAMES = { data: '헌재 판례정보', ccourt: '헌재 소식', acrc: '행정심판 재결례', law: '국가법령정보센터 직접 연결', moleg: '법제처 해석례·규칙',
-  assembly: '국회 의안정보', nars: '국회입법조사처', kci: 'KCI 논문 수집', kcisearch: 'KCI 논문 검색 전용 API', nanet: '국회도서관', nl: '국립중앙도서관',
-  scienceontoken: 'ScienceON 접속', scienceon: 'ScienceON', ...(WRITE_ON ? { anthropic: '다듬기 (Claude)' } : {}) };
-const SCREEN_SRCS = { cases: ['data', 'ccourt', 'acrc', 'law', 'moleg'], law: ['law', 'moleg', 'assembly', 'nars'], papers: ['kci', 'kcisearch', 'nanet', 'scienceontoken', 'scienceon', 'nars'] };
+  assembly: '국회 의안정보', nars: '국회입법조사처', kci: 'KCI 논문 수집', kcisearch: 'KCI 논문 검색', nanet: '국회도서관', nl: '국립중앙도서관',
+  ...(WRITE_ON ? { anthropic: '다듬기 (Claude)' } : {}) };
+const SCREEN_SRCS = { cases: ['data', 'ccourt', 'acrc', 'law', 'moleg'], law: ['law', 'moleg', 'assembly', 'nars'], papers: ['kci', 'kcisearch', 'nanet', 'nars'] };
 const kstDay = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const dayDot = (day, year) => { const [y, m, d] = day.split('-'); return `${year ? y + '. ' : ''}${+m}. ${+d}.`; };
 const DIAG_FRESH = 3 * 3600e3;
@@ -42,8 +42,8 @@ async function diagLast(force) {
 }
 // the sources of this screen that failed two days in a row (an old record — the last check more than a day ago — says nothing)
 // a source the screen only falls back on (or adds to) is not news while the one it stands beside works: 국가법령정보센터's own
-// service backs up 법제처's, KCI's search and ScienceON add to the KCI index and 국회도서관 (설정 '점검 결과' still lists them all)
-const SRC_BESIDE = { law: 'moleg', kcisearch: 'kci', scienceontoken: 'nanet', scienceon: 'nanet' };
+// service backs up 법제처's, KCI's search adds to the KCI index (설정 '점검 결과' still lists them all)
+const SRC_BESIDE = { law: 'moleg', kcisearch: 'kci' };
 const downKeys = (d, screen) => (!d || !d.days || !d.days.length || !d.failing || !d.failing.length || d.days[d.days.length - 1].day < kstDay(Date.now() - 864e5)
   ? [] : (SCREEN_SRCS[screen] || []).filter((k) => d.failing.includes(k) && !(SRC_BESIDE[k] && !d.failing.includes(SRC_BESIDE[k]))));
 function downFor(d, screen) { return [...new Set(downKeys(d, screen).map((k) => SRC_NAMES[k].replace(/ 접속$/, '')))]; }
@@ -77,7 +77,7 @@ function downNote(cIn, screen) {
   if (diagMem) paint(diagMem.d);
   diagLast().then(paint, () => {});
 }
-const whyText = (w) => (w === 'KCI_KEY_SHARED' ? 'KCI 전용 인증키 필요' : /^HTTP_\d{3}$/.test(w) ? w.replace('_',' ') : !w ? '' : /^HTTP \d+$/.test(w) ? w : w === 'refused' ? '요청을 받지 않음' : /timeout|abort/i.test(w) ? '응답 없음' : '연결 안 됨');
+const whyText = (w) => (/^HTTP_\d{3}$/.test(w) ? w.replace('_',' ') : !w ? '' : /^HTTP \d+$/.test(w) ? w : w === 'refused' ? '요청을 받지 않음' : /timeout|abort/i.test(w) ? '응답 없음' : '연결 안 됨');
 function diagHtml(d, keptAt) {
   if (!d) return '<p class="kv-note">점검 기록 없음</p>';
   const now = Date.now(), cols = [];
@@ -131,8 +131,7 @@ async function checkResearchSource(kind, button, note) {
       const xml = await api.kciSearch({ title: '관습헌법', page: '1', displayCount: '10' }, { mark: false });
       const r = pfind.kciParse(xml);
       if (!r.rows.some(x => x.id && x.t.includes('관습헌법'))) throw new Error('missing');
-      const src = xml.includes('source="data.go.kr/B552540"') ? '공공데이터포털' : 'KCI 전용 API';
-      note.textContent = src + ' · 총 ' + r.total + '건 중 ' + r.rows.length + '건 확인';
+      note.textContent = '공공데이터포털 · 총 ' + r.total + '건 중 ' + r.rows.length + '건 확인';
     } else {
       const d = await api.lawSearch({ target: 'law', query: '공직선거법', display: '20' });
       const found = currentLawRows(d).find(x => x.법령명한글 === '공직선거법');
@@ -146,43 +145,6 @@ async function checkResearchSource(kind, button, note) {
   } catch (e) {
     note.textContent = e.code === 'offline' ? '인터넷 연결을 확인하세요.' : e.code === 'auth' ? '연구실에 다시 로그인하세요.' :
       kci ? 'KCI에서 제목 검색 결과를 받지 못했습니다. 잠시 후 다시 시도하세요.' : '공직선거법 목록을 확인하지 못했습니다.';
-  } finally { button.disabled = false; }
-}
-async function checkScienceOn(button, note) {
-  button.disabled = true;
-  note.textContent = '‘헌법’으로 논문을 검색하고 있습니다…';
-  try {
-    const data = await api.scienceon('search', { q: '헌법', field: 'BI', page: '1', rows: '1' }, { check: true });
-    note.textContent = (data.via === 'pc' ? '이 PC에서 검색 성공 · ' : '검색 성공 · ') + String(data.rows.find(r => r.Title).Title).slice(0, 90);
-  } catch (e) {
-    const code = e.srcCode;
-    if (e.via === 'pc') {
-      const stage = e.stage === 'token' ? '토큰 발급' : '논문 검색';
-      note.textContent = '이 PC에서 ' + stage + ' 실패 (' + code + '). ' +
-        (['RECONNECT','E4103','E4106'].includes(code) ? '확장 프로그램에서 연결 정보를 지운 뒤 다시 연결하세요.' : 'ScienceON 연결 설정을 확인하세요.');
-      return;
-    }
-    const reason = {
-      CONFIG: '서버에 저장된 인증 정보 형식을 확인하세요.',
-      NETWORK: '서버에서 ScienceON에 연결하지 못했습니다.',
-      FORMAT: 'ScienceON 응답을 읽지 못했습니다.',
-      E4006: '인증 요청을 확인할 수 없습니다. 신청 정보와 허용 IP를 확인하세요.',
-      E4103: '접속 토큰이 유효하지 않습니다.',
-      E4104: 'API 이용 승인 상태를 확인하세요.',
-      E4105: 'Client ID를 확인하세요.',
-      E4106: '갱신 토큰이 유효하지 않습니다.',
-      E4107: '신청한 MAC 주소를 확인하세요.',
-      HTTP_429: '호출 한도에 도달했습니다. 잠시 후 다시 시도하세요.'
-    }[code];
-    if (code === 'HTTP_520') {
-      note.textContent = '연구실 서버에서 ScienceON ' + (e.stage === 'search' ? '논문 검색' : '토큰 발급') + ' 실패 (HTTP 520). 등록한 PC의 크롬에서 ScienceON 연결을 켠 뒤 새로고침하세요.';
-      return;
-    }
-    note.textContent = reason ? reason + ' (' + code + ')' :
-      e.code === 'no_key' ? '서버에 ScienceON 인증 정보가 없습니다.' :
-      e.code === 'no_sample' ? '응답은 받았지만 논문을 확인하지 못했습니다.' :
-      e.code === 'scienceon_token' ? 'ScienceON 토큰을 받지 못했습니다.' :
-      e.code === 'offline' ? '인터넷 연결을 확인하세요.' : 'ScienceON 검색에 실패했습니다. 잠시 후 다시 시도하세요.';
   } finally { button.disabled = false; }
 }
 async function diagSection(body) {
@@ -260,7 +222,7 @@ async function settings() {
     <section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><button class="btn share-key">공유 키 만들기</button></section>
     <section><h3>시작하기</h3><button class="btn ghost ln-start">시작하기 다시 보기</button></section><!-- LABNEXT-HOOK 6/7 -->
     <section><h3>백업</h3><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
-    <section class="dg"><h3>점검 결과 <small>최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div><button class="btn ghost law-check" type="button">법령 목록 점검</button><p class="kv-note law-result" role="status"></p><button class="btn ghost kci-check" type="button">KCI 제목 검색 점검</button><p class="kv-note kci-result" role="status"></p><button class="btn ghost so-check" type="button">ScienceON 검색 점검</button><p class="kv-note so-result" role="status"></p></section>
+    <section class="dg"><h3>점검 결과 <small>최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div><button class="btn ghost law-check" type="button">법령 목록 점검</button><p class="kv-note law-result" role="status"></p><button class="btn ghost kci-check" type="button">KCI 제목 검색 점검</button><p class="kv-note kci-result" role="status"></p></section>
     <section class="errs"><h3>오류 기록 <small>최근 ${ERR_MAX}건</small></h3>${errHtml()}</section>
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
     <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
@@ -284,8 +246,6 @@ async function settings() {
     const b = $('.' + kind + '-check', box);
     b.onclick = () => checkResearchSource(kind, b, $('.' + kind + '-result', box));
   }
-  const checkSo = $('.so-check', box);
-  checkSo.onclick = () => checkScienceOn(checkSo, $('.so-result', box));
   $('.export-marks', box).onclick = () => { closeSheet(); exportAllMarks(); };
   $('.import-marks', box).onclick = () => $('.import-in', box).click();
   $('.import-in', box).onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) { closeSheet(); importMarks(f); } };

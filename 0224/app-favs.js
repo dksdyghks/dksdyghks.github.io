@@ -36,7 +36,7 @@ function favX(r) {
   const na = r.parts && r.parts.nanet && r.parts.nanet.raw;
   return { t: cutS(r.t, 300), a: cutL(r.a, 6), kind: r.kind || '', kindName: r.kindName || '', journal: cutS(r.journal, 200), publisher: cutS(r.publisher, 200),
     y: cutS(r.y, 8), m: cutS(r.m, 4), v: cutS(r.v, 20), i: cutS(r.i, 20), fp: cutS(r.fp, 12), lp: cutS(r.lp, 12), kci: r.kci || '', o: cutS(r.o, 60), doi: cutS(r.doi, 200), open: !!(r.open && r.kci),
-    na: na && na.id ? { id: na.id, kind: na.kind || '', page: na.page || '' } : null, so: r.so && (r.so.full || r.so.page) ? { full: r.so.full || '', page: r.so.page || '' } : null,
+    na: na && na.id ? { id: na.id, kind: na.kind || '', page: na.page || '' } : null,
     kw: cutL(r.kw, 12), ab: cutS(r.ab, 300) };
 }
 // … from a KCI sheet's paper (kciRow's: the index's short names j and p) …
@@ -272,7 +272,7 @@ function favSec(sec) {
   };
 }
 // a bookmarked paper opens the sheet it opened from 논문 찾기: KCI's when its KCI id is known, else 국회도서관's, else one made
-// of what was kept (its DOI's page, ScienceON's) — each filling in from its source when online, and as kept when not
+// of what was kept (its DOI's page) — each filling in from its source when online, and as kept when not
 function favOpen(k) {
   const e = FV.map[k], x = e && e.x && { ...e.x, since: e.x.since || e.at }; if (!x) return;   // (taken away and put back in the sheet: its place kept)
   if (!x.kci && x.na && x.na.id) {
@@ -281,9 +281,8 @@ function favOpen(k) {
     paperSheet(row, null, x);
     return;
   }
-  const so = x.so || null;
   kciSheet({ id: x.kci || '', o: x.o || '', t: x.t, a: x.a || [], journal: x.journal || '', publisher: x.publisher || '', y: x.y || '', m: x.m || '', v: x.v || '', i: x.i || '', fp: x.fp || '', lp: x.lp || '',
     open: !!x.open, c: 0, doi: x.doi || '', ab: x.ab || '', affs: [], affOf: null, kw: x.kw || [], nanet: (x.na && x.na.page) || '',
-    links: so ? [so.full && ['ScienceON 원문', so.full], so.page && ['ScienceON', so.page]].filter(Boolean) : [], fx: x });
+    links: [], fx: x });
 }
 export { FV, favKey, favX, favXk, favXn, favOf, favLoad, favMerge, favPush, favBtn, favPress, favHomePaint, favSec };

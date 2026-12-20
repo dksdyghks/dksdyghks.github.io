@@ -182,7 +182,7 @@ function thesis(r, rest, th, pages) {
   return out;
 }
 
-/* ---------------- a record from the catalogues' own fields (papers.js's p and ScienceON's so) ---------------- */
+/* ---------------- a record from the catalogues' own fields (papers.js's p) ---------------- */
 export function fromPaper(p, so = null) {
   const authors = (p.authors || []).map(clean).filter(Boolean);
   const title = clean(p.title);

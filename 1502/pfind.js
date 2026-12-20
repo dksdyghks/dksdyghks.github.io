@@ -1,7 +1,6 @@
 // 책장 — 논문 찾기 over every source the server reaches, as one list of papers.
 //   국회도서관 (papers.js)   journal papers, theses and books of every year
 //   KCI (its own Open API)   every paper KCI holds, of every year, with its abstract and how often it is cited
-//   ScienceON (KISTI)        Korean papers from 1940, with abstracts
 //   KCI 색인 (kciq.js)       the law papers KCI registered lately, on this device: instant, and there offline
 // All are asked together; their rows become one paper each (the same title, with or without its subtitle, the same year and
 // first author — or the same KCI id or DOI), each keeping what any of them knows of it, and are ordered by one
@@ -16,8 +15,8 @@ import * as terms from './terms.js';
 
 export const SRC_WAIT = 15000;                            // a source not answered by then is taken for one that failed (Feed.pull)
 export const PAGE = 20;                                   // papers shown at a time
-const SIZE = { idx: 20, nanet: 20, kci: 10, so: 20 };     // Ten KCI records keep title lookups within the portal response window.
-export const NAMES = { nanet: '국회도서관', kci: 'KCI', so: 'ScienceON', idx: 'KCI 최근 법학 논문' };
+const SIZE = { idx: 20, nanet: 20, kci: 10 };     // Ten KCI records keep title lookups within the portal response window.
+export const NAMES = { nanet: '국회도서관', kci: 'KCI', idx: 'KCI 최근 법학 논문' };
 
 /* ---------- KCI's answer (articleSearch / articleDetail), read defensively: its element names come from a write-up of KCI's
    guide and have not all been seen live, so each is looked for under the names it may carry; the record's XML is kept ---------- */
@@ -111,17 +110,6 @@ const tidyAb = (s) => String(s || '').replace(AB_LABEL, '');
 const fromIdx = (x) => ({ src: 'idx', t: tidyTitle(x.t), a: x.a || [], journal: x.journal, publisher: x.publisher, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doi, ab: tidyAb(x.ab), c: Number.isFinite(x.c) ? x.c : null, open: !!x.open, kci: x.id, o: x.o, kind: 'ARTICLE', raw: x });
 const fromKci = (x) => ({ src: 'kci', t: tidyTitle(x.t), a: x.a, journal: x.journal, publisher: x.publisher, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doiField || x.doi, ab: tidyAb(x.ab), c: x.c, open: x.open, kci: x.id, url: x.url, affs: x.affs, affOf: x.affOf, grade: x.grade, kw: x.kw, kind: 'ARTICLE', raw: x });
 const fromNanet = (x) => ({ src: 'nanet', t: tidyTitle(x.title), reading: x.reading, a: x.authors || [], journal: x.kind === 'ARTICLE' ? x.journal : '', publisher: x.publisher, y: x.year, kw: x.keywords || [], kind: x.kind, kindName: x.kindName, raw: x });
-function fromSo(x) {
-  const pg = /(\d+)\s*[-~–]\s*(\d+)/.exec(papers.clean(x.PageInfo)) || [], py = papers.clean(x.Pubyear).replace(/\D/g, '');
-  const web = (u) => (/^https?:\/\/[^\s"'<>]+$/.test(papers.clean(u)) ? papers.clean(u) : '');
-  return {
-    src: 'so', t: tidyTitle(papers.clean(x.Title)), a: [...new Set(papers.clean(x.Author).split(/\s*[;,]\s*/).map((s) => person(s.trim())).filter(Boolean))],
-    journal: naming.hangulize(papers.clean(x.JournalName)), publisher: papers.clean(x.Publisher), y: py.slice(0, 4), m: py.length >= 6 && +py.slice(4, 6) ? String(+py.slice(4, 6)) : '',
-    v: papers.clean(x.VolNo1), i: papers.clean(x.VolNo2), fp: pg[1] || '', lp: pg[2] || '', doi: papers.clean(x.DOI),
-    ab: tidyAb(papers.clean(x.Abstract)), kw: papers.clean(x.Keyword).split(/\s*[;,]\s*/).filter(Boolean), kind: 'ARTICLE',
-    so: { cn: papers.clean(x.CN), full: web(x.FulltextURL), page: web(x.ContentURL) }, raw: x,
-  };
-}
 
 /* ---------- what kind of piece: a journal's paper, another piece (그 밖의 글: a magazine's, a newspaper's, a forum's), or an
    issue's front matter ----------
@@ -188,7 +176,6 @@ function same(r, p, ambiguousDoi = false) {
     const ids = r.parts.nanet.raw?.ids;
     if (ids && Object.entries(p.raw?.ids || {}).some(([name, id]) => id && ids[name] && ids[name] !== id)) return false;
   }
-  if (r.so?.cn && p.so?.cn && r.so.cn !== p.so.cn) return false;
   const yearGap = r.y && p.y ? Math.abs(Number(r.y) - Number(p.y)) : 0;
   let linked = false;
   if (r.doiField && p.doi) {
@@ -232,7 +219,7 @@ function same(r, p, ambiguousDoi = false) {
   const sa = r.sub, sb = subOf(p.t);
   return !(sa && sb) || sa.startsWith(sb) || sb.startsWith(sa);
 }
-const RANK = { kci: 0, idx: 1, so: 2, nanet: 3 };   // whose word stands for the bibliographic fields: KCI's own first
+const RANK = { kci: 0, idx: 1, nanet: 2 };   // whose word stands for the bibliographic fields: KCI's own first
 // Identical journal names are used by different publishers. Only share a
 // standing within a known publisher and year, and never after a conflict.
 const GRADE = new Map();
@@ -270,11 +257,6 @@ function enrich(r, p, seq) {
   if (p.affs && p.affs.length && !(r.affs && r.affs.length)) r.affs = p.affs;
   if (p.affOf) r.affOf = { ...p.affOf, ...(r.affOf || {}) };
   if (p.kw && p.kw.length) r.kw = papers.koFirst([...new Set([...(r.kw || []), ...p.kw])]);
-  // The same ScienceON hit in a later response can supply a missing full text.
-  if (p.so) {
-    if (!r.so) r.so = { ...p.so };
-    else for (const key of ['cn', 'page', 'full']) if (!r.so[key] && p.so[key]) r.so[key] = p.so[key];
-  }
   if (p.at && !r.at) r.at = p.at;
   r.tk = norm(mainOf(r.t)); r.fk = norm(r.t); r.sub = subOf(r.t);
   for (const k of [r.tk, p.tk]) if (k) r.tks.add(k);
@@ -305,7 +287,6 @@ class Pool {
       if (p.fk !== p.tk) for (const c of this.byT.get(p.fk) || []) candidates.add(c);
       let count = 0;
       for (const c of candidates) if (this.match(c, p, byDoi === null)) {
-        if (p.so?.cn && p.so.cn === c.so?.cn) { r = c; break; }
         r = ++count === 1 ? c : null;
       }
     }
@@ -317,35 +298,16 @@ class Pool {
     if (doi) this.byId.set('d:' + doi, byDoi === undefined || byDoi === r ? r : null);
     // (found again by any form of its title a source gave: whole, or without its subtitle)
     for (const k of new Set([...r.tks, ...r.fks])) { const l = this.byT.get(k) || []; if (!l.includes(r)) { l.push(r); this.byT.set(k, l); } }
-    // ScienceON may have arrived first. A newly discovered namesake can
-    // invalidate a previously unique link. Keep both existing result IDs
-    // stable and give the ambiguous full text its own row.
-    if (fresh && r.kci) for (const c of this.byT.get(p.tk) || []) {
-      const source = c.parts.so;
-      if (c === r || !c.kci || !source || !c.so || !(c.so.full || c.so.page)) continue;
-      // A late second KCI record can also disqualify an otherwise valid DOI.
-      if (source.doi && this.byId.get('d:' + papers.doiKey(source.doi)) !== null) continue;
-      if (!this.match(r, source, true) || !this.match(c, source, true)) continue;
-      const detached = { ...source, so: c.so };
-      // Reconstruct the bibliographic row without the detached source's
-      // abstract, pages, author or keywords. Keep the result object itself.
-      const restored = emptyRecord(c.n);
-      restored.ver = c.ver;
-      for (const part of Object.values(c.parts)) if (part !== source) enrich(restored, part, c.pos);
-      for (const k of Object.keys(c)) if (!(k in restored)) delete c[k];
-      Object.assign(c, restored);
-      this.add(detached, seq);
-    }
     return fresh;
   }
 }
 
 // (for the checks: a pool of its own, and each source's rows as parts)
 export const newPool = () => new Pool();
-export const partOf = { idx: fromIdx, kci: fromKci, nanet: fromNanet, so: fromSo };
+export const partOf = { idx: fromIdx, kci: fromKci, nanet: fromNanet };
 
 /* ---------- one score of our own ----------
-   The sources' own orders cannot be compared (국회도서관 ranks by its own accuracy, KCI by none, ScienceON by its own, the index
+   The sources' own orders cannot be compared (국회도서관 ranks by its own accuracy, KCI by none, the index
    by where the words stand), so every paper is scored the same way from what it says: each word asked counts once, where it
    says most — as an author's name 3, in the title 3, among the keywords 2, in the journal's name 1.5, in the abstract 1 (a
    long word not there whole, 정당해산, a little less for its two halves: 정당의 해산) — averaged over the words, so a paper
@@ -577,15 +539,6 @@ const ASK = {
     }
     return { total: r.total, rows: r.rows.map(fromKci) };
   }),
-  // (o.term: asked for that instead of the question — an author's name, field AU; with o.topic, only that author's papers
-  // holding the topic's words are kept)
-  so: (q, o, page) => once(['so', wkey(q), page, o.sort, o.field || '', o.term || '', o.topic || ''].join('\u0001'), async () => {
-    const d = await api.scienceon('search', { q: String(o.term || q).trim().slice(0, 200), field: o.field || 'BI', page: String(page), rows: String(SIZE.so), ...(o.sort === 'new' ? { sort: 'pubyear' } : {}) });
-    const all = ((d && d.rows) || []).map(fromSo).filter((x) => x.t), total = Number(d && d.total) || 0;
-    if (!o.topic) return { total, rows: all };
-    const rows = all.filter((x) => (!o.term || x.a.some((a) => akey(a) === o.term)) && topicHolds(x, o.topic));
-    return { rows, kept: true, more: all.length > 0 && page * SIZE.so < total };
-  }),
 };
 // a paper (one source's row) that holds every word of a topic — in its title, keywords, abstract, authors or journal, or a
 // long word by its two halves in its title or keywords ('공법상 계약' in 「공법상계약의 해지」)
@@ -613,12 +566,11 @@ async function nanetBy(o, page) {
 }
 let kciNoAuthor = false;
 // a refusal (no key yet, the source says no) or a question it will not take: not asked again for this question
-const REFUSED = new Set(['no_key', 'kci_refused', 'scienceon', 'scienceon_token', 'auth', 'no_server', 'no_term', 'bad_service']);
+const REFUSED = new Set(['no_key', 'kci_refused', 'auth', 'no_server', 'no_term', 'bad_service']);
 export const refused = (e) => !!e && REFUSED.has(e.code);
 
 function canRestart(s) {
   if (!refused(s.err) || s.err?.code === 'kci_refused') return true;
-  if (s.base === 'so' && ['scienceon', 'scienceon_token', 'no_key'].includes(s.err?.code)) return !api.sourceDown('scienceon');
   return s.base === 'kci' && s.err?.code === 'no_key' && !api.sourceDown('kci');
 }
 
@@ -697,7 +649,7 @@ export function feed(q, kind) {
    first, when the question is that person), then magazine pieces, then front matter — and in 최신, the papers that say the
    words only in their abstract or text after those that say them in the title or keywords. A later group is held back while
    a source may still give papers of an earlier one (its next page), so 더 보기 never puts a journal's paper below a magazine's;
-   in 피인용, the papers whose citations no source counts (국회도서관's, ScienceON's) come after the counted ones. */
+   in 피인용, the papers whose citations no source counts (국회도서관's) come after the counted ones. */
 const ORDER = {
   rel: (sc) => (a, b) => sc(b) - sc(a),
   new: (sc) => (a, b) => ym(b) - ym(a) || sc(b) - sc(a),
@@ -752,7 +704,6 @@ class View {
     if (art && sort === 'cited') this.add('idx:cited', 'idx', { sort: 'cited' });   // (the index knows the most cited of its own at once)
     this.add('nanet:' + by, 'nanet', { sort: by });
     if (art) this.add('kci:' + by, 'kci', { sort: by });
-    if (art) this.add('so:' + by, 'so', { sort: by });
     if (this.j && art) {   // one journal: asked of KCI and the index for that journal alone, so its list is whole there
       this.add('kci:' + by + ':j:' + this.j, 'kci', { sort: by, journal: this.jname });
       for (const [nm, pb] of idxJournals || []) if (jkey(nm) === this.j) this.add('idx:' + by + ':j:' + nm + '\u0001' + pb, 'idx', { sort: by, journal: nm + '\u0001' + (pb || '') });
@@ -777,7 +728,7 @@ class View {
   }
   own(r) { return !!this.who && (r.a || []).some((a) => akey(a) === this.who); }
   // a person asked: some paper here was written by someone of exactly that name (선거 never is; 임지봉 is). Their own papers
-  // come first from then on, and KCI and ScienceON are asked for that author too (asked by title, they give the interviews
+  // come first from then on, and KCI is asked for that author too (asked by title, they give the interviews
   // and reports with the name in it). The view hears of each answer before the screen does, so these are asked at once.
   person() {
     if (this.f.filter) return '';
@@ -790,7 +741,6 @@ class View {
     this.who = w;
     if ((this.f.kind === 'ARTICLE' || this.f.kind === '') && !this.j) {
       this.add('kci:au:' + this.by, 'kci', { sort: this.by, author: w });
-      this.add('so:au:' + this.by, 'so', { sort: this.by, field: 'AU' });
       this.addedAt = Date.now();
       for (const s of this.srcs) if (s.state === 'idle') this.f.pull(s);
     }
@@ -814,7 +764,6 @@ class View {
     this.who = w; this.topic = topic;
     this.add('nanet:by:' + w, 'nanet', { author: w, topic });
     this.add('kci:by:' + this.by + ':' + w, 'kci', { sort: this.by, author: w, topic });
-    this.add('so:by:' + this.by + ':' + w, 'so', { sort: this.by, field: 'AU', term: w, topic });
     this.addedAt = Date.now();
     for (const s of this.srcs) { if (s.state === 'err' && canRestart(s)) s.state = 'idle'; if (s.state === 'idle') this.f.pull(s); }   // (one that failed on the way, asked again)
   }
@@ -1125,7 +1074,7 @@ export async function caseResults(no, { shelf = null } = {}) {
   if (!re) return {rows:[],failed:0,limited:true};
   if (!about.has(key)) {
     const p = (async () => {
-      const sources = [ASK.idx, ASK.kci, ASK.nanet, ASK.so];
+      const sources = [ASK.idx, ASK.kci, ASK.nanet];
       const opt = {kind:'ARTICLE', sort:'rel'};
       const replies = await Promise.allSettled(sources.map(async fn => {
         let timer;

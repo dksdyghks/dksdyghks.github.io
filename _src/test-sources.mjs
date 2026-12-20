@@ -287,7 +287,7 @@ for(const room of ['0608','1502']){
    assert.match(hit.html,/구독일 수 있음/);
    const existing=await open({doi},{id,doi:'10.1234/different'});
    assert.equal(existing.x.doi,doi);assert.deepEqual(existing.probes,[]);
-   for(const r of [hit,existing,await open({links:[['ScienceON',url]]})]){
+   for(const r of [hit,existing]){
      assert.equal(r.html.split(url).length,2);
    }
    for(const miss of [await open({},undefined,true),await open({},{id:'ART003058841',doi}),await open({},{id,doi:'unrelated'})]){

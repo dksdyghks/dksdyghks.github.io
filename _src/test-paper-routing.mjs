@@ -22,17 +22,6 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       assert.equal(paperId(q),id,q);
     assert.equal(paperLinkText(t),false);
   });
-  test(dir+' repeated DOI cannot transfer another Korean article or part to the PDF',()=>{
-    const idx=partOf.idx({id,t:t+' : 제1부',a,doi,y:'2026'});
-    for (const [title,count] of [[t+' - 제1부 -',1],[t+' : 제2부',2],['가상 심판절차의 검토',2],['A synthetic translation',1]]) {
-      const so=partOf.so({Title:title,Author:a[0],Pubyear:'2026',DOI:'https://doi.org/'+doi+'?src=test',FulltextURL:'https://example.invalid/a.pdf'});
-      for(const pair of [[so,idx],[idx,so]]){
-        const pool=newPool();pair.forEach((p,n)=>pool.add({...p},n));
-        assert.equal(pool.recs.length,count,title);
-        assert.equal(!!pool.recs.find(r=>r.kci===id).so,count===1);
-      }
-    }
-  });
   test(dir+' title with a conflicting subtitle cannot open a namesake file',async()=>{
     const match=(await loadShelf(at,'app-paper-sheet.js',{papers,paperArt:()=>'',hasAuthor:()=>true,stem:n=>n.slice(0,-4),savedKciId:()=>''},{swapDeclared:true})).matchingFile;
     const saved={name:a[0]+'_'+t+' - 제1부 -.pdf'},shelf=new Map([[papers.norm(t),saved]]);

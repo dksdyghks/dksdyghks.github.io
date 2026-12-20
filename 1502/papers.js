@@ -170,8 +170,6 @@ export function authorAsked(q, rows) {
   return /^[가-힣]{2,5}$/.test(t) && (rows || []).some((x) => x.authors.includes(t));
 }
 
-// KISTI ScienceON: the same paper (title and first author agreeing), for what the 국회도서관 record leaves out — the volume
-// and issue, the pages, the abstract, the DOI and the full text — so it can be cited exactly. null when it is not there.
 export const doiKey = value => catalogueName(value).toLowerCase();
 // One journal can be named in Korean by one provider and English by another.
 export function journalConflict(a, b) {
@@ -179,39 +177,6 @@ export function journalConflict(a, b) {
   const x = norm(a), y = norm(b);
   if (!x || !y || x === y) return false;
   return /[가-힣]/.test(x) === /[가-힣]/.test(y);
-}
-const soSeen = new Map();
-export async function scienceon(p) {
-  const q = mainTitle(p.title).slice(0, 100), want = norm(mainTitle(p.title));
-  if (!want) return null;
-  // Cache the response only. Which hit qualifies depends on the selected paper.
-  let rows = soSeen.get(q);
-  if (!rows) {
-    const d = await api.scienceon('search', { q, field: 'TI', rows: '10' });
-    rows = d?.rows || [];
-    if (soSeen.size >= 64) soSeen.delete(soSeen.keys().next().value);
-    soSeen.set(q, rows);
-  }
-  const doi = doiKey(p.doi), who = p.authors?.[0];
-  let matches = rows.filter(r => norm(mainTitle(r.Title)) === want);
-  const byDoi = doi ? matches.filter(r => doiKey(r.DOI) === doi) : [];
-  if (byDoi.length) matches = byDoi;
-  else matches = matches.filter(r => {
-    if (p.doi && clean(r.DOI)) return false;
-    if (journalConflict(p.journal, r.JournalName)) return false;
-    const year = clean(r.Pubyear).slice(0, 4);
-    if (Number(p.year) && Number(year) && Number(p.year) !== Number(year)) return false;
-    if (norm(p.title) !== want && norm(r.Title) !== want && norm(p.title) !== norm(r.Title)) return false;
-    return !who || clean(r.Author).split(/[;,]/).some(a => person(a.trim()) === who);
-  });
-  const hit = matches.length === 1 ? matches[0] : null;
-  const rawDoi = clean(hit?.DOI), id = citationId(rawDoi);
-  const out = hit ? {
-    volume: clean(hit.VolNo1), issue: clean(hit.VolNo2), pages: clean(hit.PageInfo).replace(/\s*[-~]\s*/, '-'),
-    abstract: block(hit.Abstract), doi: id, unresolvedDoi: !id && !!rawDoi, full: web(hit.FulltextURL), page: web(hit.ContentURL),
-    journal: clean(hit.JournalName), publisher: clean(hit.Publisher), year: clean(hit.Pubyear).slice(0, 4),
-  } : null;
-  return out;
 }
 // a journal's volume, as the journal itself numbers it: 집 (공법연구 제50집 제3호), 권 (헌법학연구 제30권 제1호), or an issue
 // alone (행정법연구 제68호) — from the journals known here, and from what the shelf's own papers print (learnVolWord, given by
@@ -384,29 +349,8 @@ export async function crossref(p) {
   const out = hit ? { volume: n ? v : '', issue: n || v, pages: clean(hit.page).replace(/\s*[-–~]+\s*/, '-'), doi: citationId(clean(hit.DOI)), date } : null;
   return out;
 }
-// When the two records lack a shared identifier, don't attach a DOI
-// for a different contribution in the same issue. Compare printed numbers
-// only, leaving article IDs, Roman numerals and shortened ends unresolved.
-function printedPages(value) {
-  const m = /^(?:pp?\.?\s*)?(\d+)(?:\s*[-–—~]\s*(\d+))?\s*(?:쪽|면)?$/i.exec(value || '');
-  if (!m) return [];
-  return [+m[1], +m[2] >= +m[1] ? +m[2] : 0];
-}
-// what the outside records add to a paper, ScienceON first and Crossref where it is silent
-export async function extra(p, onFull) {
-  const source = scienceon(p);
-  if (onFull) source.then(hit => { if (hit?.full) onFull(hit.full); }).catch(() => {});
-  const [a, b] = await Promise.allSettled([source, crossref(p)]);
-  const s = a.status === 'fulfilled' ? a.value : null;
-  let c = b.status === 'fulfilled' ? b.value : null;
-  if (s && c) {
-    const ds = doiKey(s.doi), dc = doiKey(c.doi);
-    const conflict = k => Number(s[k]) > 0 && Number(c[k]) > 0 && Number(s[k]) !== Number(c[k]);
-    const [first, last] = printedPages(s.pages), [start, end] = printedPages(c.pages);
-    const differentPages = (first && start && first !== start) || (last && end && last !== end);
-    if (s.unresolvedDoi || (ds && dc ? ds !== dc : conflict('volume') || conflict('issue') || differentPages)) c = null;
-  }
-  if (!s && !c) return null;
-  const pick = (k) => (s && s[k]) || (c && c[k]) || '';
-  return { volume: pick('volume'), issue: pick('issue'), pages: pick('pages'), doi: pick('doi'), abstract: (s && s.abstract) || '', full: (s && s.full) || '', page: (s && s.page) || '' };
+// what the outside records add to a paper (Crossref: 권호·쪽·DOI)
+export async function extra(p) {
+  const c = await crossref(p).catch(() => null);
+  return c ? { volume: c.volume || '', issue: c.issue || '', pages: c.pages || '', doi: c.doi || '', abstract: '', full: '', page: '' } : null;
 }

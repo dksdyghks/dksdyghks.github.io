@@ -6,7 +6,7 @@ const clean = text => String(text ?? '').normalize('NFC').replace(/\s+/g,' ').tr
 const norm = text => clean(text).replace(/\s/g,'').toLowerCase();
 const option = (value,label=value) => '<option value="'+escape(value)+'">'+escape(label)+'</option>';
 const privateNotice = '이 기기와 연구실 서버에 저장되며 로그아웃해도 지워지지 않습니다.';
-const origins = new Set(['www.law.go.kr','likms.assembly.go.kr','www.kci.go.kr','doi.org','scienceon.kisti.re.kr']);
+const origins = new Set(['www.law.go.kr','likms.assembly.go.kr','www.kci.go.kr','doi.org']);
 
 export function sourceURL(value) {
   if (!value) return '';

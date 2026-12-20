@@ -22,14 +22,12 @@ for(const room of ['../1502','../0608','site/shelf']){
    return html;
  }
  test(room+' preview, publisher and full text each keep a single stable manual Scholar route',async()=>{
-   for(const row of [{},{open:true},{links:[['ScienceON 원문',full]]}]){
+   for(const row of [{},{open:true}]){
      const html=await open(row), top=html.split('공개 초록')[0];
      assert.equal(html.split('scholar.google.com/').length,2);
-     // (a paper with no free full text: the box saying so, with 국회도서관·DBpia·KISS, in the Scholar shortcut's place; Scholar stays among the searches)
+     // (a paper with no free full text: the box saying so, with 국회도서관·DBpia·KISS; Scholar stays among the searches)
      assert.equal(top.includes('scholar.google.com/'),false);
-     assert.equal(top.includes('무료 원문 없음'),!row.links);
-     assert.equal(top.includes(full),!!row.links);
-     assert.equal(html.split(full).length,row.links?2:1);
+     assert.equal(top.includes('무료 원문 없음'),true);
      assert.equal(new URL(html.match(/href="(https:\/\/scholar.google.com[^"]+)/)[1].replaceAll('&amp;','&')).searchParams.get('q'),
        '"선거의 완전성과 선거 행정 오류 대응에 관한 비교법적 연구" "미국과 호주의 사례를 중심으로"');
    }
@@ -37,31 +35,12 @@ for(const room of ['../1502','../0608','site/shelf']){
    assert.ok((await open({doi:'DOI: https://doi.org/10.1234/A?tracking=1'})).includes('href="https://doi.org/10.1234/A"'));
    assert.ok(!(await open({doi:'10.1234/A/../b'})).includes('doi.org'));
  });
- test(room+' matched full text is available before slow citation metadata, without replacing the link',async()=>{
-   for(const closed of [false,true]){
-     let html='',writes=0, resolve;
-     const box={isConnected:true,classList:{add(){}},addEventListener(){}};
-     const body={insertAdjacentHTML(where,text){assert.equal(where,'beforebegin');writes++;html=text}};
-     const {paperSheet}=await loadShelf(dir,'app-paper-sheet.js',{...env,sheet:()=>box,
-       $:s=>s==='h2'?{}:s==='.pp-science-full'?html:body,
-       papers:{...papers,detail:async p=>p,extra:(p,notify)=>new Promise(done=>{resolve=()=>{notify(full);done({full})}})}});
-     paperSheet({title,authors:[],kind:'ARTICLE'},null,{});
-     await tick();box.isConnected=!closed;resolve();
-     assert.equal(writes,closed?0:1);await tick();
-     assert.equal(writes,closed?0:1);
-     assert.equal(html.includes(full),!closed);
-     assert.ok(!body.innerHTML.includes(full));
-   }
- });
- test(room+' article retrieval does not wait for Crossref or perform a duplicate lookup',async()=>{
-   const gate=Promise.withResolvers(), calls=[],seen=[];
-   // (papers.js as shipped: ScienceON through the server's api, Crossref through fetch, each played here)
-   const {extra}=await loadPart(dir,'papers.js',{naming,
-     api:{scienceon:async()=>{calls.push('so');return {rows:[{Title:title,FulltextURL:full,DOI:'10.1234/match'}]}}},
-     fetch:()=>{calls.push('cr');return gate.promise}});
-   const promise=extra({title,authors:[]},url=>seen.push(url));
-   await tick();assert.deepEqual(seen,[full]);assert.deepEqual(calls,['so','cr']);
-   gate.resolve({ok:true,status:200,json:async()=>({message:{items:[{DOI:'10.1234/other',title:[title],page:'1-31'}]}})});
-   const final=await promise;assert.equal(final.full,full);assert.equal(final.pages,'');
+ test(room+' citation metadata comes from one Crossref lookup and never claims full text',async()=>{
+   const calls=[];
+   const {extra}=await loadPart(dir,'papers.js',{naming,api:{},
+     fetch:async()=>{calls.push('cr');return {ok:true,status:200,json:async()=>({message:{items:[{DOI:'10.1234/match',title:[title],page:'1-31'}]}})}}});
+   const final=await extra({title,authors:[]});
+   assert.deepEqual(calls,['cr']);
+   assert.equal(final&&final.full||'', '');
  });
 }

@@ -54,11 +54,9 @@
 //   /api/bills/one?no=&id=  one bill's 제안이유 및 주요내용 and the meetings that took it up (회의록)
 //   /api/data/<기관>/<서비스>[/<기능>] 공공데이터포털 (헌법재판소·국회입법조사처·법제처): env.DATA_GO_KR_KEY (법제처 1170000: env.MOLEG_KEY)
 //   /api/kci/oai            KCI OAI-PMH (no key)
-//   /api/kci/search         KCI Open API 논문 검색 (articleSearch by words; articleDetail by id): env.KCI_KEY
+//   /api/kci/search         KCI 논문 (제목으로, 또는 KCI 번호로): 공공데이터포털 한국연구재단 KCI 논문정보서비스, env.DATA_GO_KR_KEY
 //   /api/nl/<op>            국립중앙도서관 (소장자료·KOLIS-NET·ISBN 서지): env.NL_KEY
 //   /api/nanet/<op>          국회도서관 국가학술정보 클라우드 (통합검색·상세보기·연구자·주제어·연관 연구자/학술지/발행기관/주제어·추이): env.NANET_KEY
-//   /api/scienceon/search|view  KISTI ScienceON 논문 (권호·쪽·초록·DOI·원문): env.SCIENCEON_CLIENT_ID, SCIENCEON_KEY, SCIENCEON_MAC
-//                           (its access token, issued with those, is kept in R2 at auth/scienceon.json and renewed when it runs out)
 //   /api/foreign/<id>       비교법 원문: a few foreign election laws from their official sources, by name only (FOREIGN)
 //   /api/diag               which of these answer, asked from where the device is (Cloudflare runs us near it); kept in diag/last.json
 //   /api/write              다듬기 도우미: Anthropic's Messages API (Claude), the answer streamed on: env.ANTHROPIC_API_KEY
@@ -147,7 +145,7 @@ async function shelfRoute(req, env, ctx, url, p) {
     if (!dev) return err('auth', 401);
     if (p[1] === 'unlock' && m === 'POST' && dev.kind !== 'inbox') return await unlock(req, env, ctx, dev);
     if (isLocked(dev) && !(p[1] === 'logout' && m === 'POST')) return err('app_locked', 423);
-    // the outside sources' check, once from Korea after one ran elsewhere: KISTI ScienceON and some public sites answer Korean
+    // the outside sources' check, once from Korea after one ran elsewhere: some public sites answer Korean
     // addresses only, so a check made abroad says little; it runs beside the owner's own request and never delays it
     // (the owner's own: never from a room, which has no part in the check or its keys)
     if (!env.ROOM && dev.kind !== 'inbox' && req.cf && req.cf.country === 'KR') ctx.waitUntil(diagFromKorea(req, env).catch(() => {}));
@@ -248,9 +246,6 @@ async function shelfRoute(req, env, ctx, url, p) {
       case 'nanet':
         if (m === 'GET' && p.length === 3) return await nanetApi(env, ctx, p[2], url);
         break;
-      case 'scienceon':
-        if (m === 'GET' && p.length === 3) return await scienceonApi(env, p[2], url);
-        break;
       case 'embed':
         if (m === 'POST' && p.length === 2) return await embed(req, env);
         break;
@@ -303,7 +298,6 @@ const realLaw = (t) => /^\s*[{[]/.test(t) && !/^\s*\{\s*"result"\s*:/.test(t);  
 // Only plain title/ID and current-law name queries have equivalent portal parameters.
 const portalField = (xml, tag) => xmlText((new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>').exec(xml)?.[1] || '').trim());
 const portalEscape = v => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const sharedKciKey = env => !!kciKeyOf(env) && [env.DATA_GO_KR_KEY, env.MOLEG_KEY].some(k => k && k.trim() === kciKeyOf(env));
 async function portalLookup(env, ctx, path, params, valid) {
   for (const key of dataKeys(env, path.split('/'))) {
     const url = 'https://apis.data.go.kr/' + path + '?' + new URLSearchParams({ serviceKey: key, ...params });
@@ -685,156 +679,8 @@ async function nanetApi(env, ctx, op, url) {
   return passOn(await kept(ctx, 'nanet:' + svc[0] + ':' + JSON.stringify(Object.entries(params).sort()), ttl, () => nanetAsk(env, svc[0], params), realNanet), env.NANET_KEY);
 }
 
-// KISTI ScienceON API Gateway: a token is asked for with the owner's client id and, encrypted with the owner's key (AES-256-CBC,
-// the gateway's fixed IV), the MAC address the owner registered and the time; the token (2 hours) and its refresh token (2 weeks)
-// are kept in R2. Answers come as XML and are handed on as JSON: { total, rows: [{ CN, Title, Author, JournalName, … }] }.
-const SO = 'https://apigateway.kisti.re.kr';
-const SO_IV = 'jvHJ1EFA0IXBrxxz';   // given by the gateway's own sample code; the same for every user
-const soReady = env => [env.SCIENCEON_CLIENT_ID, env.SCIENCEON_KEY, env.SCIENCEON_MAC].every(v => v?.trim());
-const SO_CACHE = 'auth/scienceon.json';
-function soFailure(stage, code, status = 502) {
-  return Object.assign(new Error(stage === 'token' ? 'scienceon_token' : 'scienceon'), { stage, code, status });
-}
-function soConfig(env) {
-  const id = env.SCIENCEON_CLIENT_ID.trim(), key = env.SCIENCEON_KEY.trim();
-  const mac = env.SCIENCEON_MAC.trim().toUpperCase().replace(/:/g, '-');
-  if (!/^[\da-f]{64}$/i.test(id) || new TextEncoder().encode(key).length !== 32 || !/^[\dA-F]{2}(-[\dA-F]{2}){5}$/.test(mac))
-    throw soFailure('token', 'CONFIG');
-  return { id, key, mac };
-}
-async function soAccounts(config) {
-  const datetime = new Date(Date.now() + 9 * 3600e3).toISOString().replace(/\D/g, '').slice(0, 14);
-  const bytes = s => new TextEncoder().encode(s);
-  const plain = JSON.stringify({ datetime, mac_address: config.mac });
-  const key = await crypto.subtle.importKey('raw', bytes(config.key), 'AES-CBC', false, ['encrypt']);
-  const ct = await crypto.subtle.encrypt({ name: 'AES-CBC', iv: bytes(SO_IV) }, key, bytes(plain));
-  // URL-safe Base64 retains padding. URLSearchParams encodes it exactly once.
-  return btoa(String.fromCharCode(...new Uint8Array(ct))).replace(/\+/g, '-').replace(/\//g, '_');
-}
-function soTime(value) {
-  let s = String(value || '').trim().replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3T$4:$5:$6').replace(' ', 'T');
-  if (!s) return 0;
-  return Date.parse(/(?:Z|[+-]\d\d:?\d\d)$/i.test(s) ? s : s + '+09:00') || 0;
-}
-// Only a bounded service code may leave the Worker. The gateway echoes request parameters.
-async function soRequest(stage, params) {
-  const path = stage === 'token' ? 'tokenrequest' : 'openapicall';
-  let r, text;
-  try {
-    r = await fetch(SO + '/' + path + '.do?' + new URLSearchParams(params), {
-      signal: AbortSignal.timeout(stage === 'token' ? 15000 : 20000), redirect: 'manual', cache: 'no-store'
-    });
-    text = (await r.text()).trim();
-  } catch {
-    throw soFailure(stage, 'NETWORK', 504);
-  }
-  let data;
-  if (text.startsWith('{')) { try { data = JSON.parse(text); } catch { /* malformed reply */ } }
-  const code = data?.errorCode || /<errorCode>\s*(?:<!\[CDATA\[)?(E\d{4})\b/i.exec(text)?.[1];
-  if (r.status === 429 || r.status >= 500) throw soFailure(stage, 'HTTP_' + r.status);
-  if (/^E\d{4}$/.test(code)) throw soFailure(stage, code);
-  if (!r.ok) throw soFailure(stage, 'HTTP_' + r.status);
-  if (stage === 'token') {
-    if (typeof data?.access_token !== 'string' || !data.access_token.trim()) throw soFailure(stage, 'FORMAT');
-    return data;
-  }
-  if (data) throw soFailure(stage, 'FORMAT');
-  return soParse(text);
-}
-async function soToken(env, config, rejected) {
-  const scope = await sha256hex(JSON.stringify(config));
-  const saved = await getJ(env, SO_CACHE);
-  const kept = saved?.scope === scope ? saved : null;
-  if (kept?.access && kept.access !== rejected && kept.accessUntil > Date.now() + 5 * 60e3) return kept.access;
-  const client_id = config.id;
-  let d, refreshed = false;
-  if (kept?.refresh && kept.refreshUntil > Date.now() + 60e3) {
-    try {
-      d = await soRequest('token', { client_id, refreshToken: kept.refresh });
-      refreshed = true;
-    } catch (e) {
-      if (!['E4106', 'E4103', 'E4002', 'HTTP_401', 'HTTP_400'].includes(e.code)) throw e;
-    }
-  }
-  if (!d) d = await soRequest('token', { client_id, accounts: await soAccounts(config) });
-  const keep = {
-    scope, access: d.access_token, accessUntil: soTime(d.access_token_expire) || Date.now() + 110 * 60e3,
-    refresh: d.refresh_token || (refreshed ? kept.refresh : null),
-    refreshUntil: soTime(d.refresh_token_expire) || (refreshed ? kept.refreshUntil : 0)
-  };
-  await putJ(env, SO_CACHE, keep);
-  return keep.access;
-}
 const xmlText = (s) => String(s || '').replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, '$1').replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d))
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/\r/g, '').trim();
-function soParse(xml) {
-  const summary = /<resultSummary\b[^>]*>([\s\S]*?)<\/resultSummary>/i.exec(xml)?.[1] || xml;
-  const status = /<statusCode>\s*(\d{3})\s*<\/statusCode>/i.exec(summary)?.[1];
-  if (status && status !== '200') throw soFailure('search', 'HTTP_' + status);
-  const count = /<TotalCount>\s*(\d+)\s*<\/TotalCount>/i.exec(summary)?.[1];
-  const list = /<recordList\b[^>]*>([\s\S]*?)<\/recordList>/i.exec(xml)?.[1];
-  if (/<!doctype html|<html\b/i.test(xml) || (count == null && list == null)) throw soFailure('search', 'FORMAT');
-  const rows = [];
-  for (const m of (list || '').matchAll(/<record\b[^>]*>([\s\S]*?)<\/record>/gi)) {
-    const row = {};
-    for (const it of m[1].matchAll(/<item\b[^>]*?\bmetaCode\s*=\s*["']([A-Za-z0-9_]+)["'][^>]*?(?:\/>|>([\s\S]*?)<\/item>)/gi)) {
-      if (it[1] !== '__proto__') row[it[1]] = xmlText((it[2] || '').trim());
-    }
-    if (row.CN || row.Title) rows.push(row);
-  }
-  if (!rows.length && count !== '0') throw soFailure('search', 'FORMAT');
-  return { total: Number(count) || rows.length, rows };
-}
-async function soQuery(env, q) {
-  const config = soConfig(env);
-  let rejected;
-  for (;;) {
-    const token = await soToken(env, config, rejected);
-    try {
-      return await soRequest('search', { client_id: config.id, token, version: '1.0', target: 'ARTI', ...q });
-    } catch (e) {
-      if (rejected || !['HTTP_401', 'E4103'].includes(e.code)) throw e;
-      rejected = token;
-    }
-  }
-}
-const SO_FIELDS = new Set(['BI', 'TI', 'AU', 'AB', 'KW', 'PB', 'SN', 'BN', 'PY', 'CN', 'DI']);
-async function scienceonApi(env, op, url) {
-  if (!soReady(env)) return err('no_key', 503);
-  const q = {};
-  if (op === 'search') {
-    const field = SO_FIELDS.has(url.searchParams.get('field')) ? url.searchParams.get('field') : 'BI';
-    const term = (url.searchParams.get('q') || '').trim().slice(0, 200);
-    if (!term) return err('no_term', 400);
-    Object.assign(q, { action: 'search', searchQuery: JSON.stringify({ [field]: term }), curPage: String(Math.max(1, Math.min(99, Number(url.searchParams.get('page')) || 1))), rowCount: String(Math.max(1, Math.min(50, Number(url.searchParams.get('rows')) || 20))) });
-    const sort = url.searchParams.get('sort'); if (['pubyear', 'title', 'jtitle'].includes(sort)) q.sortField = sort;
-  } else if (op === 'view') {
-    const cn = url.searchParams.get('cn') || '';
-    if (!/^[A-Z]{4}\d{8,20}$/.test(cn)) return err('no_id', 400);
-    Object.assign(q, { action: 'browse', cn });
-  } else return err('bad_service', 400);
-  // Only the fixed Settings check updates the two daily status cells.
-  // Never persist search strings, titles, headers, tokens or raw provider responses.
-  const manual = op === 'search' && q.searchQuery === '{"BI":"헌법"}' && q.rowCount === '1' && q.curPage === '1';
-  const checked = async (failure) => {
-    if (!manual) return;
-    const ok = { status: 200 };
-    const code = failure?.stage ? failure.code : 'UNAVAILABLE';
-    const issue = { status: failure?.status || 502, error: String(code).replace(/^HTTP_(\d{3})$/, 'HTTP $1') };
-    const results = { scienceontoken: failure && failure.stage !== 'search' ? issue : ok, scienceon: failure ? issue : ok };
-    await diagDays(env, { at: Date.now(), results }, 'device').catch(() => {});
-  };
-  try {
-    const result = await soQuery(env, q);
-    await checked(result.rows.some(row => row.Title) ? null : soFailure('search', 'NO_SAMPLE'));
-    return json(result);
-  } catch (e) {
-    await checked(e);
-    if (e.stage) return json({ error: e.message, code: e.code, stage: e.stage }, e.status);
-    return err('scienceon', 502);
-  }
-}
-
 // A paper's openly-posted PDF, found through open-access indexes and fetched here so the app can put it straight on the
 // shelf. Only openly-licensed copies are taken: the candidate URLs come from the indexes (OpenAlex, and Unpaywall/CORE when
 // their keys are set), never from the caller; KCI's own host is never fetched (it serves downloads only to a browser
@@ -932,53 +778,28 @@ async function kciOai(ctx, url) {
   return passOn(await kept(ctx, u, 86400, () => fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(30000) }), realKci), '');
 }
 
-// KCI's own Open API (open.kci.go.kr, 논문 검색): every paper KCI holds, of every year — articleSearch by the words of a title
-// (title is the search; keyword, author, journal and the rest narrow it, as KCI ANDs them), or one paper whole (articleDetail,
-// by its id). Asked with the owner's key (KCI_KEY); only the parameters KCI takes are passed on, and the key and the kind of
-// question are ours. KCI answers a refusal (a key it does not know, no title) with 200 and outputData/result/resultMsg and no
-// records: that is never kept, and the app is told kci_refused (it then stops asking for a while). KCI writes the key back
-// into every answer (inputData): the whole inputData is taken out, and the key wherever else it may stand.
-const KCI_API = 'https://open.kci.go.kr/po/openapi/openApiSearch.kci';
 const KCI_TEXT = ['title', 'keyword', 'author', 'journal', 'institution', 'affiliation', 'doi'];
-const kciRefusal = (t) => (/<record\b/i.test(t) ? '' : xmlText((/<resultMsg>([\s\S]*?)<\/resultMsg>/i.exec(t) || [])[1] || ''));
-const realKciApi = (t) => /<MetaData\b/i.test(t) && /<outputData\b/i.test(t) && !kciRefusal(t) && (/<record\b/i.test(t) || /<total>\s*\d+\s*<\/total>/i.test(t));
+// KCI's own Open API is not given to a person: its papers are asked of 공공데이터포털 (한국연구재단 KCI 논문정보서비스), which
+// takes a title or a KCI number. Asked otherwise (an author, a keyword alone), it answers kci_refused, and the app asks another way.
 async function kciSearch(env, ctx, url) {
-  const key = kciKeyOf(env);
-  if (!key) return err('no_key', 503);
+  if (!env.DATA_GO_KR_KEY && !env.MOLEG_KEY) return err('no_key', 503);
   const sp = url.searchParams, q = new URLSearchParams();
   const id = (sp.get('id') || '').trim();
   if (id) {
     if (!/^ART\d{6,12}$/.test(id)) return err('no_id', 400);
-    q.set('apiCode', 'articleDetail'); q.set('key', key); q.set('id', id);
+    q.set('id', id);
   } else {
-    q.set('apiCode', 'articleSearch'); q.set('key', key);
     for (const k of KCI_TEXT) { const v = (sp.get(k) || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim(); if (v && v.length <= 200) q.set(k, v); }
-    // (KCI's guide wants a title; a keyword alone it also takes. An author alone is passed on for a person's own papers: if
-    // KCI will not take it, its refusal is not kept and the app stops asking that way — never KCI's other questions)
     if (!q.get('title') && !q.get('keyword') && !q.get('author')) return err('no_term', 400);
-    for (const k of ['dateFrom', 'dateTo']) if (/^\d{6}$/.test(sp.get(k) || '')) q.set(k, sp.get(k));   // YYYYMM, the month it came out
     const num = (k, lo, hi, d) => { const n = Math.floor(Number(sp.get(k))); return String(sp.get(k) && Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d); };
-    q.set('page', num('page', 1, 1000, 1)); q.set('displayCount', num('displayCount', 1, 100, 10));   // (KCI gives at most 100 a page)
+    // (a date range or an order the portal cannot honour is passed on, so the portal refuses rather than answer another question)
+    for (const k of ['dateFrom', 'dateTo']) if (/^\d{6}$/.test(sp.get(k) || '')) q.set(k, sp.get(k));
     if (['title', 'author', 'pubiYr'].includes(sp.get('sortNm'))) q.set('sortNm', sp.get('sortNm'));
     if (['asc', 'desc'].includes(sp.get('sortDir'))) q.set('sortDir', sp.get('sortDir'));
+    q.set('page', num('page', 1, 1000, 1)); q.set('displayCount', num('displayCount', 1, 100, 10));
   }
-  if (sharedKciKey(env)) {
-    const alt = await portalKci(env, ctx, q).catch(() => null);
-    return alt || err('kci_refused', 502, { msg: 'KCI 전용 인증키가 필요한 검색이거나 공공데이터 응답을 받지 못했습니다.' });
-  }
-  const u = KCI_API + '?' + q;
-  const res = await kept(ctx, u, 12 * 3600, () => fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(20000) }), realKciApi);
-  const drop = [key, String(env.KCI_KEY || '')];
-  if (res.ok) {
-    const msg = kciRefusal(res.text);
-    if (msg && /등록되지 않은|인증키/.test(msg)) {
-      const alt = await portalKci(env, ctx, q).catch(() => null);
-      if (alt) return alt;
-    }
-    if (msg) { let m2 = msg; for (const k of drop) if (k) m2 = m2.split(k).join(''); return err('kci_refused', 502, { msg: m2.slice(0, 200) }); }
-    if (!/<MetaData\b/i.test(res.text)) return err('kci_unexpected', 502);   // (a block or maintenance page, not KCI's answer)
-  }
-  return passOn({ ...res, text: res.text.replace(/<inputData\b[\s\S]*?<\/inputData>/gi, '') }, drop);
+  const alt = await portalKci(env, ctx, q).catch(() => null);
+  return alt || err('kci_refused', 502, { msg: 'KCI 논문은 제목이나 KCI 번호로만 찾을 수 있습니다.' });
 }
 
 // which outside sources answer, asked from where we run now (near the device that asked); the answer is kept for reading later
@@ -1004,8 +825,6 @@ async function embed(req, env) {
     return json({ model, shape: r.shape, data: r.data });
   } catch (e) { return json({ error: 'ai', message: String((e && e.message) || e).slice(0, 300) }, 502); }
 }
-// KCI's key as the owner pasted it, without the spaces or quotes a paste can bring along
-const kciKeyOf = (env) => String(env.KCI_KEY || '').trim().replace(/^["'“‘]+|["'”’]+$/g, '').trim();
 async function diag(req, env) { return json(await diagRun(env, req.cf, 'device')); }
 // from: 'device' (asked by the app, or once from Korea) or 'cron' (the daily check); every run is also added to the day's record
 async function diagRun(env, cf, from, now = Date.now()) {
@@ -1022,50 +841,26 @@ async function diagRun(env, cf, from, now = Date.now()) {
     ['nars', dk && `https://apis.data.go.kr/9735000/PublicationService/getResearchReportList?${new URLSearchParams({ serviceKey: dk, pageNo: '1', numOfRows: '1', resultType: 'json' })}`],
     ['acrc', dk && `https://apis.data.go.kr/${ACRC}adjdctexeList?${new URLSearchParams({ serviceKey: dk, pageNo: '1', numOfRows: '1', ...lastMonth })}`],
   ];
-  const keys = [env.LAW_OC, env.ASSEMBLY_KEY, env.DATA_GO_KR_KEY, env.MOLEG_KEY, env.NL_KEY, env.NANET_KEY, env.SCIENCEON_CLIENT_ID, env.SCIENCEON_KEY, env.SCIENCEON_MAC, env.KCI_KEY, kciKeyOf(env), env.ANTHROPIC_API_KEY].filter(Boolean);
+  const keys = [env.LAW_OC, env.ASSEMBLY_KEY, env.DATA_GO_KR_KEY, env.MOLEG_KEY, env.NL_KEY, env.NANET_KEY, env.ANTHROPIC_API_KEY].filter(Boolean);
   // the shape of each data.go.kr key (never its value): a 64-letter hex key is the portal's newer '일반 인증키'
   const shape = (k) => (k ? { len: k.length, hex: /^[0-9a-f]+$/i.test(k) } : null);
-  // KCI's key as pasted (never its value): its length, and whether spaces, quotes or other letters came with it
-  const kshape = (k) => (k ? { len: k.length, trimmed: k.trim().length, digits: /^\d+$/.test(k.trim()), alnum: /^[0-9A-Za-z]+$/.test(k.trim()), quoted: /^["'“‘]|["'”’]$/.test(k.trim()), inner: /\s/.test(k.trim()), hex: /^[0-9a-f]+$/i.test(k.trim()), sameAsDataKey: [env.DATA_GO_KR_KEY, env.MOLEG_KEY].some((d) => d && d.trim() === k.trim()) } : null);
-  const out = { at: now, from, colo: cf && cf.colo, country: cf && cf.country, keys: { DATA_GO_KR_KEY: shape(env.DATA_GO_KR_KEY), MOLEG_KEY: shape(env.MOLEG_KEY), KCI_KEY: kshape(env.KCI_KEY) }, results: {} };
+  const out = { at: now, from, colo: cf && cf.colo, country: cf && cf.country, keys: { DATA_GO_KR_KEY: shape(env.DATA_GO_KR_KEY), MOLEG_KEY: shape(env.MOLEG_KEY) }, results: {} };
   tries.push(['nanet', env.NANET_KEY && (() => nanetAsk(env, 'searchTotal', { searchTerm: '관습헌법', printRowCnt: '1' }))]);
-  // KCI's own Open API (논문 검색): whether the owner's key is taken, and the shape of its answer (the key taken out)
   // the owner's Claude key: taken or not, and which models it may use (a list, no tokens spent)
   tries.push(['anthropic', env.ANTHROPIC_API_KEY && (() => fetch('https://api.anthropic.com/v1/models?limit=100', { headers: { 'x-api-key': env.ANTHROPIC_API_KEY.trim(), 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(12000) }))]);
-  const kciKey = sharedKciKey(env) ? '' : kciKeyOf(env);
-  if (sharedKciKey(env)) out.results.kcisearch = { status: 502, error: 'KCI_KEY_SHARED' };
-  tries.push(['kcisearch', kciKey && `https://open.kci.go.kr/po/openapi/openApiSearch.kci?${new URLSearchParams({ apiCode: 'articleSearch', key: kciKey, title: '관습헌법', displayCount: '2' })}`, { 'user-agent': UA }]);
+  // KCI 논문 (공공데이터포털, 한국연구재단): the search the app's papers ask (by title)
+  tries.push(['kcisearch', dataKey(env, ['B552540']) && `https://apis.data.go.kr/B552540/KCIOpenApi/artiInfo/openApiM310List?${new URLSearchParams({ serviceKey: dataKey(env, ['B552540']), pageNo: '1', recordCnt: '1', artiNm: '관습헌법' })}`]);
   tries.push(['moleg', dataKey(env, ['1170000']) && `https://apis.data.go.kr/1170000/law/lawSearchList.do?${new URLSearchParams({ serviceKey: dataKey(env, ['1170000']), target: 'law', query: '공직선거법', numOfRows: '1', pageNo: '1' })}`]);
-  // Exercise the same search and cached credentials as the reader. Never save a raw token reply.
-  const checkScience = async () => {
-    const results = out.results;
-    if (!soReady(env)) {
-      results.scienceontoken = results.scienceon = { status: 'no key' };
-      return;
-    }
-    try {
-      const d = await soQuery(env, { action: 'search', searchQuery: JSON.stringify({ BI: '관습헌법' }), curPage: '1', rowCount: '1' });
-      results.scienceontoken = { status: 200 };
-      results.scienceon = { status: 200, total: d.total };
-    } catch (e) {
-      const failure = { status: e.stage ? e.status : 502, error: e.stage ? e.code : 'UNAVAILABLE' };
-      results.scienceontoken = e.stage === 'search' ? { status: 200 } : failure;
-      results.scienceon = failure;
-    }
-  };
-  const science = checkScience();
   await Promise.all(tries.map(async ([k, u, headers]) => {
     if (!u) { out.results[k] ||= { status: 'no key' }; return; }
     try {
       const r = typeof u === 'function' ? await u() : await fetch(u, { headers: headers || {}, signal: AbortSignal.timeout(12000) });
-      let t = (await r.text()).slice(0, k === 'kcisearch' ? 8000 : k === 'anthropic' ? 4000 : 400);   // (KCI's: one whole record, to read its shape)
+      let t = (await r.text()).slice(0, k === 'anthropic' ? 4000 : 400);
       for (const key of keys) t = t.split(key).join('');
       t = t.replace(/\b[0-9A-Fa-f]{64}\b/g, '…');   // a token the answer repeats
-      t = t.replace(/("(?:access|refresh)_token"\s*:\s*")[^"]*/g, '$1…');   // ScienceON's tokens, when it gives them
       out.results[k] = { status: r.status, head: t };
     } catch (e) { out.results[k] = { error: String((e && e.message) || e).slice(0, 200) }; }
   }));
-  await science;
   // the cron's check (made elsewhere) does not take the place of a fresh one made from Korea
   const last = from === 'cron' ? await getJ(env, 'diag/last.json') : null;
   if (!(last && last.country === 'KR' && now - last.at < 86400e3)) await env.BUCKET.put('diag/last.json', JSON.stringify(out), { httpMetadata: { contentType: 'application/json' } });
@@ -1643,7 +1438,7 @@ async function diagDays(env, out, from) {
   days.sort((a, b) => a.day.localeCompare(b.day));
   await putJ(env, 'diag/days.json', days.slice(-DIAG_DAYS));
 }
-// A source that answers Korean addresses only (ScienceON, some public sites) fails every check of the cron, which runs
+// A source that answers Korean addresses only (some public sites) fails every check of the cron, which runs
 // elsewhere: one that has worked from a device and never from the cron (in the days kept) is failing only when a device's
 // check found it not working on both days — two days the owner did not open the app say nothing of it.
 function diagFailing(days) {
@@ -1883,7 +1678,7 @@ async function dropDevice(env, id, me) {
    pepper (never the PIN). GET /r/<room>/api/room says only whether it is set. 1502's own PIN (env.PIN_HASH) opens no room,
    a room's opens nothing but that room (its devices are listed under that room only). */
 const ROOMS = new Set(['0608', '0224']);
-const ROOM_SHARED = /^(?:ccourt|acrc|bills|cache|diag|cron)\/|^auth\/scienceon\.json$/;
+const ROOM_SHARED = /^(?:ccourt|acrc|bills|cache|diag|cron)\//;
 const ROOM_CAP = 3 * 1024 ** 3;   // a room's PDFs (its trash included): 3GB (12.12, the owner), and never past what 1502 leaves of the bucket's cap
 const ROOM_ATTIC = 256 * 1024 ** 2;
 const PIN_KEY = 'auth/pin.json';
@@ -4268,8 +4063,7 @@ async function labCap(env) {
     portalLaw: { key: !!(env.DATA_GO_KR_KEY || env.MOLEG_KEY), ok: seen('moleg') },         // apis.data.go.kr/1170000 (법령 목록)
     assembly: { key: !!env.ASSEMBLY_KEY, ok: seen('assembly') },
     ccourt: { key: !!env.DATA_GO_KR_KEY, ok: seen('ccourt') },
-    kci: { key: !!(env.KCI_KEY || env.DATA_GO_KR_KEY), ok: seen('kcisearch') },
-    scienceon: { key: !!(env.SCIENCEON_CLIENT_ID && env.SCIENCEON_KEY), ok: seen('scienceon') },
+    kci: { key: !!(env.DATA_GO_KR_KEY || env.MOLEG_KEY), ok: seen('kcisearch') },
     nanet: { key: !!env.NANET_KEY, ok: seen('nanet') },
     nl: { key: !!env.NL_KEY, ok: seen('nl') },
   };
