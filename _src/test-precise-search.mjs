@@ -250,6 +250,13 @@ for (const room of ['1502','0608','_src/site/shelf']) {
         assert.equal(pubs.find(x=>x.id===id)?.open,false,id);
       }
     }
+    for(const [issue,total,linked] of [['1',16,4],['2',12,12],['3',10,10],['4',22,21]]) {
+      const ids=Object.entries(years['001309']).filter(([,row])=>row[0]==='2022'&&row[2]===issue).flatMap(([vol])=>Object.keys(contents['001309'][vol]));
+      assert.equal(ids.length,total,'헌법학연구 2022 제28권 제'+issue+'호 목차');
+      assert.equal(ids.filter(id=>checkedPapers[id]).length,linked,'헌법학연구 2022 제28권 제'+issue+'호 연결');
+      for(const id of ids.filter(id=>checkedPapers[id])) assert.equal(pubs.find(x=>x.id===id)?.open,false,id);
+      if(issue==='4') assert.deepEqual(ids.filter(id=>!checkedPapers[id]),['ART002924688']);
+    }
     const world=(await search('세계헌법연구',{size:1500})).rows;
     for (const id of ['ART003163743','ART003163747','ART003163749','ART003163750','ART003163753','ART003163757','ART003163760']) {
       const x=world.find(x=>x.id===id);

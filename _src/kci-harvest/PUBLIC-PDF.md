@@ -1,6 +1,6 @@
 # 법학 학술지 57종의 무료 원문 확인 기록
 
-2026-12-20 한국시간 기준으로 32종을 조사하고 기존 22곳과 학교별 3종을 다시 대조했다. **27종 443편**을 연구실의 검색 결과 제목과 PDF 버튼에 연결했다. 학회·학교가 공개한 파일과 학회 공식 화면에서 제공한 교보 스콜라 자료를 포함한다. 파일은 저장소에 올리지 않았다. 미확인 목록에서 16종 190편, 기존 목록에서 11종 253편이다. 이 수치는 직접 연결한 논문 수이며 검색 색인 증가분과는 별개다. 기존 168편에 환경법과 정책 2026년 11편과 헌법학연구 45편을 추가한 뒤 환경법과 정책 2024년 16편을 더했다. 이후 서강법률논총 제15권 제1호 8편을 확인했다. 12월 20일 밤에 받은 세계헌법연구 제30권 제3호 중 KCI 상세 화면까지 대조한 3편을 더했다.
+2026-12-20 한국시간 기준으로 32종을 조사하고 기존 22곳과 학교별 3종을 다시 대조했다. **27종 490편**을 연구실의 검색 결과 제목과 PDF 버튼에 연결했다. 학회·학교가 공개한 파일과 학회 공식 화면에서 제공한 교보 스콜라 자료를 포함한다. 파일은 저장소에 올리지 않았다. 미확인 목록에서 16종 190편, 기존 목록에서 11종 300편이다. 이 수치는 직접 연결한 논문 수이며 검색 색인 증가분과는 별개다. 기존 168편에 환경법과 정책 2026년 11편과 헌법학연구 45편을 추가한 뒤 환경법과 정책 2024년 16편을 더했다. 이후 서강법률논총 제15권 제1호 8편을 확인했다. 12월 20일 밤에 받은 세계헌법연구 제30권 제3호 중 KCI 상세 화면까지 대조한 3편을 더했고, 헌법학연구 2022년 47편을 추가했다.
 
 22시 31분 운영 자료의 57종별 집계는 [누적 집계표](#22시-31분-운영-월별-자료-57종)에서 확인한다. 최초 조사 표본과 섞지 않는다.
 
@@ -40,6 +40,10 @@
 
 - [국회입법조사처 「입법과 정책」](https://www.nars.go.kr/report/list.do?cmsCode=CM0007) 제18권 1호(398쪽)와 2호(614쪽) 합본을 로그인 없이 받아 13편과 17편의 표제·권호·시작 쪽을 대조했다. 기존 주소의 자료는 NARS info 제82호로 확인되어 교체했다. 합본은 개별 PDF로 연결하지 않았다.
 - [대한변호사협회 「인권과 정의」 개별 원문 70편](KBA-2026.md)은 536~541호의 첨부 파일을 로그인 없이 받아 확인했다. 발행기관의 확인 결과와 KCI의 내려받기 표시를 구별했다. 기존 KCI 연결을 유지한다. 1502호는 기존 ‘PDF 책장에 넣기’ 경로로 70편의 발행기관 파일을 확인한다. 12월 20일 두 편에서 저장 버튼을 확인하고 한 편을 저장 후 다시 열었다. 이 묶음은 아래 직접 연결 수에 포함하지 않았다.
+
+## 12월 21일 헌법학연구 2022년 47편 추가
+
+한국헌법학회(001309) JAMS에서 제28권 제1호 4편, 제2호 12편, 제3호 10편, 제4호 21편을 로그인 없이 받아 추가했다. 47편 모두 첫 면의 제목·저자, 둘째 인쇄면의 학술지명·권호·쪽, 전체 쪽수를 월별 자료와 권호 목차에 대조했고 `open: false`였다. 제4호 ART002924688은 PDF 제목·권호·쪽수는 맞지만 월별 저자 정보와 일치하지 않아 직접 연결에서 제외했다. KCI 상세 화면을 확인한 것으로 세지 않으며, 파일은 저장소에 보관하지 않았다.
 
 ## 12월 21일 헌법학연구 2023년 52편 추가
 
@@ -280,7 +284,7 @@
 | 법학논총(한양대) | 001798 | 0 / 0 / 21 | 21 / 0 | `http://hylaw.hanyang.ac.kr/html/03-education/1_data/?tb_name=law_collection` | 미확인 | 학술지 자료실 · 미확인 | 학교별 수치로 정정. 외부 게시판만 확인 |
 | 법학논총(국민대) | SER000013588 | 0 / 0 / 0 | 0 / 0 | `http://legalri.kookmin.ac.kr/homepage/custom/p1` | 미확인 | 논문검색 · 미확인 | 학교별 월별 자료 부족. 이전 표본으로 전체 공개 여부 판정 불가 |
 
-## 실제로 연결한 443편
+## 실제로 연결한 490편
 
 각 제목은 학회나 발행기관이 제공한 PDF로 연결된다. 기존 148편은 14,542편과 14,583편 색인에서 각각 대조했다. 이후 21,113편의 운영 색인과 37,201편의 통합 시험 색인에서 검색 결과로부터 얻은 168개 개별 주소가 모두 아래 표와 일치했다. 12월 20일 추가한 20편은 세계헌법연구 11편과 미국헌법연구 9편이다. 권호와 쪽은 연구실 서지의 값이며, 쪽은 시작 쪽이다. 논문번호가 없는 행은 해당 호의 저자와 표제까지 대조했다.
 
@@ -426,6 +430,53 @@
 | 헌법학연구 | 2025 | 제31권 제4호 | 97 | ART003296795 | [지역의사제 법률안에 대한 헌법적 고찰](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003296795) |
 | 헌법학연구 | 2025 | 제31권 제4호 | 137 | ART003296796 | [헌법적 대화로서 상호 수정적 절충 – 헌법재판소와 의회 간의 더 대화적인 관계를 위한 모색 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003296796) |
 | 헌법학연구 | 2025 | 제31권 제4호 | 185 | ART003296798 | [올바른 이성으로서의 법과 헌법재판의 개선방향 – 쿠크의 법 관념에 대한 키케로의 영향을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003296798) |
+| 헌법학연구 | 2022 | 제28권 제2호 | 299 | ART002860628 | [권한쟁의심판과 당사자에 관한 小考 – 지방자치단체의 기관에 대한 당사자능력의 인정 여부를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002860628) |
+| 헌법학연구 | 2022 | 제28권 제2호 | 347 | ART002860630 | [인공지능과 헌법 – 인공지능의 위험에 대한 헌법적 권리 차원의 대응 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002860630) |
+| 헌법학연구 | 2022 | 제28권 제2호 | 385 | ART002860631 | [온실가스감축 인지 예산제도에 대한 공법적 소고](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002860631) |
+| 헌법학연구 | 2022 | 제28권 제2호 | 441 | ART002860633 | [미국 수정헌법 제2조의 무기소지권과 총기규제](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002860633) |
+| 헌법학연구 | 2022 | 제28권 제2호 | 469 | ART002860634 | [프랑스의 정치자금기부법제 – 법인･단체의 정치자금 기부금지를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002860634) |
+| 헌법학연구 | 2022 | 제28권 제1호 | 1 | ART002829286 | [뉴 노멀 시대와 새로운 인권 – ‘새로운 취약계층의 생존과 안전을 위한 권리’를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002829286) |
+| 헌법학연구 | 2022 | 제28권 제1호 | 279 | ART002829295 | [정보주체의 동의 없는 개인정보 활용의 위법성 판단 방법 – 기본권 충돌의 관점에서 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002829295) |
+| 헌법학연구 | 2022 | 제28권 제1호 | 391 | ART002829299 | [헌법상 재판청구권의 한계에 관한 연구 – 헌법개정과 법적구제를 받을 권리를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002829299) |
+| 헌법학연구 | 2022 | 제28권 제1호 | 489 | ART002829306 | [헌법상 근로의 의무에 관한 연구 – 업무개시명령 제도를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002829306) |
+| 헌법학연구 | 2022 | 제28권 제2호 | 1 | ART002860618 | [정치적･사회적 갈등의 통합을 위한 권력구조 및 선거제도 개선방안 – 제20대 대통령선거를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002860618) |
+| 헌법학연구 | 2022 | 제28권 제2호 | 57 | ART002860619 | [선거의 공정성과 언론의 역할 – 선거보도 심의제를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002860619) |
+| 헌법학연구 | 2022 | 제28권 제2호 | 89 | ART002860621 | [자유권에 대한 제한과 정당화 방식의 재구성](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002860621) |
+| 헌법학연구 | 2022 | 제28권 제2호 | 139 | ART002860622 | [헌법 제10조 인간의 존엄과 가치의 성격에 대한 고찰 – 헌법재판소의 관련 결정에 대한 검토를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002860622) |
+| 헌법학연구 | 2022 | 제28권 제2호 | 183 | ART002860625 | [인간의 존엄한 삶과 죽음에 관한 헌법적 검토 – 고독사 예방 및 관리에 관한 법률을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002860625) |
+| 헌법학연구 | 2022 | 제28권 제2호 | 219 | ART002860626 | [지방선거에서의 정당공천제도 – 비판적 검토와 대안을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002860626) |
+| 헌법학연구 | 2022 | 제28권 제2호 | 265 | ART002860627 | [사전선거운동 제한은 위헌인가? – 헌재 2022. 02. 24. 2018헌바146 결정에 대한 평석 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002860627) |
+| 헌법학연구 | 2022 | 제28권 제3호 | 1 | ART002886686 | [5･18의 헌정사적･헌법적 가치와 헌법전문](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002886686) |
+| 헌법학연구 | 2022 | 제28권 제3호 | 29 | ART002886687 | [헌법 전제로서의 자유의 문화 – 인간상을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002886687) |
+| 헌법학연구 | 2022 | 제28권 제3호 | 61 | ART002886689 | [대통령 선거 직후 국민통합의 기준과 방법 – 법치주의에 기반한 TFT(Tit-for-Tat) 전략을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002886689) |
+| 헌법학연구 | 2022 | 제28권 제3호 | 97 | ART002886691 | [헌법재판소의 국제인권규범 활용에 대한 검토](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002886691) |
+| 헌법학연구 | 2022 | 제28권 제3호 | 145 | ART002886692 | [헌법 제12조 제1항 후문 후단과 같은 조 제3항 본문의 ‘적법한 절차’의 의미](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002886692) |
+| 헌법학연구 | 2022 | 제28권 제3호 | 191 | ART002886693 | [헌법합치적 소년사법제도에 대한 구상](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002886693) |
+| 헌법학연구 | 2022 | 제28권 제3호 | 237 | ART002886695 | [‘양심에 따른 거부’의 쟁점 – 양심의 주관성과 진정성 문제를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002886695) |
+| 헌법학연구 | 2022 | 제28권 제3호 | 271 | ART002886697 | [감염병과 집회의 자유 – 집회에 관한 감염병예방법의 개정 논의를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002886697) |
+| 헌법학연구 | 2022 | 제28권 제3호 | 313 | ART002886698 | [헌법 제31조 제1항의 교육 영역에서 평등의 의미](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002886698) |
+| 헌법학연구 | 2022 | 제28권 제3호 | 345 | ART002887091 | [사회보험과 사회적 취약계층에 관한 헌법적 고찰 – 추상적 기회의 보장 및 구체적 보장의 가능성과 한계를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002887091) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 1 | ART002924674 | [현대사회의 변화와 헌법학의 전개와 과제](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924674) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 39 | ART002924675 | [선거소송에 관한 헌법적 고찰 – 담당 기관의 조정을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924675) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 73 | ART002924676 | [공직선거법상 허위사실공표죄와 표현의 자유](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924676) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 117 | ART002924677 | [제4차 산업혁명시대 사회･경제구조의 변화와 소득 불평등 완화 방안](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924677) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 145 | ART002924678 | [소외집단의 문화접근권 및 문화향유권의 보호](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924678) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 179 | ART002924679 | [사회통합의 관점에서 다문화가족지원법에 대한 입법평가](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924679) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 211 | ART002924680 | [개별기본권으로서 자기결정권의 개념과 보호영역에 대한 고찰 – 헌법재판소의 관련 결정에 대한 검토를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924680) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 263 | ART002924681 | [현행법상 혐오표현에 대한 사법적 대응](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924681) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 307 | ART002924682 | [디지털과 바이오 융합기술에서 새로운 인권의 형성](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924682) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 367 | ART002924684 | [인터넷상의 악성댓글과 관련한 대응방안에 대한 고찰 – 일본의 ｢서비스 제공자 책임제한법｣을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924684) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 401 | ART002924685 | [메타버스 시대와 온라인 플랫폼 자율규제](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924685) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 431 | ART002924686 | [현행 ｢집회 및 시위에 관한 법률｣상의 옥외집회 금지장소에 대한 헌법적 고찰 – 대통령 관저와 대통령 집무실의 해석을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924686) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 465 | ART002924687 | [적법한 집회･시위에 대한 경찰권 행사에 관한 연구 – 미국의 사례와 이론을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924687) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 535 | ART002924690 | [안면인식기술의 발전에 따른 개인정보자기결정권 보호에 관한 고찰](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924690) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 583 | ART002924691 | [대학의 자치와 대학교 총장 선출방식에 대한 헌법적 고찰 – 미국 주립대학교 거버넌스와 총장 선출 방식 및 절차를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924691) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 615 | ART002924692 | [대통령의 정치적 중립의무](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924692) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 657 | ART002924693 | [사법개혁과 개헌 방향에 대한 헌법적 관견](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924693) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 689 | ART002924695 | [법원의 인권합치적 법해석에 관하여 – 대법원 2022. 4. 21. 선고 2019도3047 전원합의체 판결을 소재로 삼아 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924695) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 737 | ART002924696 | [독일 연방헌법재판소의 사건부담 경감을 위한 1997년 Benda 위원회 개혁안에 관한 소논문](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924696) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 775 | ART002924698 | [기초지방자치단체가 광역지방자치단체의 위법한 처분의 취소를 구하는 권한쟁의심판청구의 적법성 – 권한쟁의심판과 행정소송법상 항고소송과의 관할 경합의 문제를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924698) |
+| 헌법학연구 | 2022 | 제28권 제4호 | 815 | ART002924699 | [법관에 대한 탄핵심판 – 헌재 2021. 10. 28. 2021헌나1 결정에 관한 비판적 검토를 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002924699) |
 | 세계헌법연구 | 2024 | 제30권 제3호 | 1 | ART003163743 | [제21대 국회의 입법과 제22대 국회의 비전](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003163743) |
 | 세계헌법연구 | 2024 | 제30권 제3호 | 25 | ART003163747 | [칼 슈미트의 『헌법론』에 나타나는 국가개념에 대한 비판적 검토](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003163747) |
 | 세계헌법연구 | 2024 | 제30권 제3호 | 55 | ART003163749 | [‘1946년 프랑스 제4공화국 헌법 전문’의 현대적 의미 — ‘현대에 특히 필요한 정치적, 경제적 및 사회적 원칙’을 중심으로 —](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003163749) |

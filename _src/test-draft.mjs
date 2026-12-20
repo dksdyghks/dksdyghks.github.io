@@ -10,6 +10,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const dirs = ['site/shelf', '../1502', '../0608'].map((d) => path.join(here, d)).filter((d) => fs.existsSync(path.join(d, 'draftmodel.js')));
 const A = '김서연, "허위사실공표죄의 구성요건", 『형사법연구』 제37권 제2호, 한국형사법학회, 2025, 45-78면.';
 const B = '대법원 2021. 2. 25. 선고 2020도12927 판결';
+const LEGAL_PAPERS = [A,
+  '안요환, "선거관리위원회의 독립성과 정치적 중립성", 『공법연구』 제54집 제1호, 한국공법학회, 2025, 1-35면.',
+  '임지봉, "헌법재판과 민주주의", 『헌법학연구』 제31권 제1호, 한국헌법학회, 2025, 41-72면.',
+  '김철수, "행정입법의 통제", 『행정법연구』 제75호, 행정법이론실무학회, 2024, 101-134면.',
+  '박영도, "입법절차의 헌법적 한계", 『입법학연구』 제21집 제2호, 한국입법학회, 2024, 55-88면.'];
 
 for (const dir of dirs) {
   const name = path.relative(here, dir);
@@ -105,6 +110,22 @@ for (const dir of dirs) {
     assert.ok(han.includes('2020도12927'));
     assert.equal(doc.paragraphs.filter((p) => p.kind === 'ref').length, 2);
     assert.equal(m.toDoc(d, { list: false }).paragraphs.some((p) => p.kind === 'ref'), false);
+  });
+
+  test(`${name}: five legal papers keep native page-bottom footnotes, pinpoints and repeated citations in 한글`, async () => {
+    const m = await load('draftmodel.js'), { hwpxParts } = await load('hwpxkit.js');
+    const d = m.create('법학 원고 각주 점검');
+    d.blocks = LEGAL_PAPERS.map((cite, i) => m.addLink(m.block('body', `논증 ${i + 1}.`), { cite, kind: '논문', pin: `${51 + i * 3}면` }));
+    d.blocks.push(m.addLink(m.block('body', '첫 논문을 다시 인용한다.'), { cite: LEGAL_PAPERS[0], kind: '논문', pin: '77면' }));
+    const doc = m.toDoc(d), parts = hwpxParts(doc), sec = parts['Contents/section0.xml'];
+    assert.equal(doc.notes.length, 6);
+    assert.deepEqual(doc.notes.map((n) => n.number), [1, 2, 3, 4, 5, 6]);
+    assert.match(doc.notes[5].text, /^김서연, 앞의 글\(주 1\), 77면\.$/);
+    assert.equal((sec.match(/<hp:footNote number="\d+"/g) || []).length, 6);
+    assert.deepEqual([...sec.matchAll(/<hp:autoNum num="(\d+)" numType="FOOTNOTE">/g)].map((x) => Number(x[1])), [1, 2, 3, 4, 5, 6]);
+    assert.match(sec, /<hp:placement place="EACH_COLUMN" beneathText="0"\/>/);
+    for (const pin of ['51면', '54면', '57면', '60면', '63면', '77면']) assert.ok(sec.includes(pin), pin);
+    assert.equal(doc.paragraphs.filter((p) => p.kind === 'ref').length, 5, '참고문헌은 같은 논문을 한 번만 싣는다');
   });
 
   test(`${name}: a backup comes back whole, never overwrites, and a file of another shape is refused`, async () => {
