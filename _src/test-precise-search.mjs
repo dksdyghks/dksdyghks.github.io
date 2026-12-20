@@ -141,6 +141,28 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       assert.equal(pool.recs.length,2,title);
     }
   });
+  if(room==='1502')test('the plastics paper has one current KCI ID and the verified coauthor after the issue import',async()=>{
+    const journal='환경법과 정책', id='ART003183287';
+    const [t,fp,lp]=JSON.parse(readFileSync(new URL('../1502/kci/contents.json',import.meta.url))).SER000001109.VOL000181368[id];
+    const listed={id,t,fp,lp,j:journal,p:'비교법학연구소',v:'33',i:'1',y:'2025'};
+    const old={...listed,id:'ART003182108',a:['최영진'],m:'02'};
+    const fix=docs=>JSON.parse(execFileSync('python3',['-I','-B','-c',
+      'import json,sys; sys.path.insert(0,"."); import kci_index; print(json.dumps(kci_index.reconcile_environmental_law(json.load(sys.stdin))))'],
+      {cwd:new URL('site/shelf/_tools/',import.meta.url),input:JSON.stringify(docs),encoding:'utf8'}));
+    assert.deepEqual(fix([old,listed]).map(x=>[x.id,x.a]),[[id,['최영진','이석원']]]);
+    assert.equal(fix([old,{...listed,v:'32'}]).length,2);
+    const {checkedPdf}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js']);
+    assert.equal(checkedPdf(listed,{}),undefined);
+    const hits=(await search('국제플라스틱협약',{size:500})).rows.filter(x=>x.t===t && x.journal===journal);
+    assert.equal(hits.length,1);
+    // Before the next scheduled rebuild, the previous release only has the old monthly record.
+    const refs=JSON.parse(readFileSync(new URL('../1502/kciq/fast/articles.json',import.meta.url))).data;
+    if(Object.hasOwn(refs,id)){
+      assert.equal(hits[0].id,id);
+      assert.deepEqual(hits[0].a,['최영진','이석원']);
+      assert.ok(!Object.hasOwn(refs,old.id));
+    }
+  });
   if(room==='1502')test('a corrected issue and shortened annual titles keep their numbered records',async()=>{
     const euro=await search('인공지능의 자동화된 의사결정에 대한 인간의 개입',{size:1000});
     const exact=euro.rows.filter(x=>x.t==='인공지능의 자동화된 의사결정에 대한 인간의 개입' &&

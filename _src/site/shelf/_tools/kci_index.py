@@ -398,6 +398,30 @@ def jlist_papers(src, papers):
     return out
 
 
+def reconcile_environmental_law(docs):
+    """KCI VOL000181368 and the replacement record agree on both authors and the citation.
+    The endpoint for the earlier single-author ID reports a nonexistent paper (2026-12-20).
+    Leave the raw OAI archive intact. Never transfer access flags or an OAI ID to another record.
+    """
+    old_id, live_id = 'ART003182108', 'ART003183287'
+    pair = {r.get('id'): r for r in docs if r.get('id') in (old_id, live_id)}
+    if live_id not in pair:
+        return docs
+    title = '국제플라스틱협약 논의상 플라스틱 대안재에 관한 연구 -환경부 고시(EL724) 개선 필요성을 중심으로-'
+    doi = '10.18215/elvlp.33.1..202502.51'
+    authors = ['최영진', '이석원']
+    for aid, row in pair.items():
+        if (row.get('t') != title or row.get('p') not in ('비교법학연구소', '강원대학교 비교법학연구소')
+                or citation_key(row) != ('환경법과 정책', '2025', '33', '1', '51', '71')
+                or row.get('sere', 'SER000001109') != 'SER000001109'
+                or row.get('sn', '1976-3743') != '1976-3743'
+                or row.get('m', '02') != '02' or row.get('doi', doi) != doi
+                or row.get('a', []) not in ([authors[:1]] if aid == old_id else [[], authors])):
+            return docs
+    live = dict(pair[live_id], a=authors, m='02', doi=doi)
+    return [live if r.get('id') == live_id else r for r in docs if r.get('id') != old_id]
+
+
 def main(src, dst, commit=''):
     law = os.path.join(src, 'law')
     papers = {}
@@ -451,6 +475,7 @@ def main(src, dst, commit=''):
             parallel[aid] = english
     docs = list(papers.values())
     docs += jlist_papers(src, papers)
+    docs = reconcile_environmental_law(docs)
     docs += bulk_papers(src, docs)
     for aid, english in parallel.items():
         papers[aid]['t'] += ' = ' + english

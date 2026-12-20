@@ -157,6 +157,27 @@ class JournalListTests(BulkTests):
             kci_contents.volumes(page, '001309')
 
 
+    def test_replaced_plastics_paper_needs_exact_print_metadata(self):
+        old = dict(id='ART003182108', t='국제플라스틱협약 논의상 플라스틱 대안재에 관한 연구 -환경부 고시(EL724) 개선 필요성을 중심으로-',
+                   a=['최영진'], y='2025', m='02', v='33', i='1', fp='51', lp='71',
+                   j='환경법과 정책', p='비교법학연구소', sn='1976-3743', o='old', open=True)
+        current = {k: v for k, v in old.items() if k not in ('m', 'a', 'o', 'open')}
+        current['id'] = 'ART003183287'
+        fix = kci_index.reconcile_environmental_law
+        self.assertEqual(fix([old]), [old])
+        merged = fix([old, current])
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0], dict(current, a=['최영진', '이석원'], m='02', doi='10.18215/elvlp.33.1..202502.51'))
+        self.assertEqual(fix(merged), merged)
+        self.assertEqual(fix([dict(merged[0], ab='주제어'), old])[0]['ab'], '주제어')
+        for change in (dict(v='32'), dict(i='2'), dict(fp='52'), dict(lp='72'), dict(y='2026'),
+                       dict(p='다른 기관'), dict(j='다른 논문집'), dict(sere='000120'), dict(t=old['t'] + ' 수정'),
+                       dict(a=['다른 저자']), dict(sn='1111-1111'), dict(doi='10.18215/other')):
+            pair = [old, dict(current, **change)]
+            self.assertEqual(fix(pair), pair)
+            pair = [dict(old, **change), current]
+            self.assertEqual(fix(pair), pair)
+
     def test_arti_info_unreported_access(self):
         for flag, expected in [('Y', 1), ('N', 0), ('', None), ('?', None), (None, None)]:
             data = item('ART000000003', 'VOL000000002', '공개 여부', open_=flag)

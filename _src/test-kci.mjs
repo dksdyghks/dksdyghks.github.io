@@ -61,6 +61,20 @@ for (const room of ['1502','0608']) {
     // every gathered paper by its id; then the papers of each journal's list (kci_jlist.py) the gathering has not brought,
     // by their KCI number too, each with a year; the rest are KCI's yearly list (kci_bulk.py): no id, but a title and a year
     const ids=new Set(all.rows.filter(x=>x.id).map(x=>x.id)),gathered=new Set(records.map(x=>x.id));
+    // The OAI archive retains the withdrawn single-author ID. Only the confirmed
+    // replacement from the same issue can satisfy its coverage check.
+    if(gathered.has('ART003182108') && ids.has('ART003183287')){
+      const old=records.find(x=>x.id==='ART003182108');
+      const live=all.rows.find(x=>x.id==='ART003183287');
+      const [title,fp,lp]=json('contents').SER000001109.VOL000181368[live.id];
+      assert.deepEqual([old.t,old.j,old.y,old.v,old.i,old.fp,old.lp,old.a],
+        [title,'환경법과 정책','2025','33','1',fp,lp,['최영진']]);
+      assert.deepEqual([live.t,live.journal,live.y,live.v,live.i,live.fp,live.lp,live.a],
+        [title,'환경법과 정책','2025','33','1',fp,lp,['최영진','이석원']]);
+      assert.ok(!ids.has(old.id));
+      gathered.delete(old.id);
+      gathered.add(live.id);
+    }
     assert.ok([...gathered].every(id=>ids.has(id)));
     const listed=new Set();
     for(const f of readdirSync(new URL('../1502/kci/jlist/',import.meta.url))) for(const r of JSON.parse(read('../1502/kci/jlist/'+f)).rows) listed.add(r[0]);
@@ -77,7 +91,7 @@ for (const room of ['1502','0608']) {
     const extra=all.rows.filter(x=>x.id&&!gathered.has(x.id));
     assert.ok(extra.every(x=>listed.has(x.id)&&/^\d{4}$/.test(x.y)&&x.t));
     const bulk=all.rows.filter(x=>!x.id);
-    assert.equal(bulk.length,v.n-records.length-extra.length);
+    assert.equal(bulk.length,v.n-gathered.size-extra.length);
     assert.ok(bulk.every(x=>x.t&&/^\d{4}$/.test(x.y)&&x.m===''&&!/^주제어/.test(x.ab)));
     const r=await search('처분의 일부취소');
     assert.ok(r.rows.some(x=>x.id==='ART003414947'));
