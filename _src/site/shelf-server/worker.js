@@ -54,6 +54,7 @@
 //   /api/bills/one?no=&id=  one bill's 제안이유 및 주요내용 and the meetings that took it up (회의록)
 //   /api/data/<기관>/<서비스>[/<기능>] 공공데이터포털 (헌법재판소·국회입법조사처·법제처): env.DATA_GO_KR_KEY (법제처 1170000: env.MOLEG_KEY)
 //   /api/kci/oai            KCI OAI-PMH (no key)
+//   /api/kci/yearly         KCI 논문정보 (공공데이터포털 15083283): a page of KCI's yearly list of every paper (the owner's own room only)
 //   /api/kci/search         KCI 논문 (제목으로, 또는 KCI 번호로): 공공데이터포털 한국연구재단 KCI 논문정보서비스, env.DATA_GO_KR_KEY
 //   /api/nl/<op>            국립중앙도서관 (소장자료·KOLIS-NET·ISBN 서지): env.NL_KEY
 //   /api/nanet/<op>          국회도서관 국가학술정보 클라우드 (통합검색·상세보기·연구자·주제어·연관 연구자/학술지/발행기관/주제어·추이): env.NANET_KEY
@@ -239,6 +240,7 @@ async function shelfRoute(req, env, ctx, url, p) {
       case 'kci':
         if (m === 'GET' && p[2] === 'oai' && p.length === 3) return await kciOai(ctx, url);
         if (m === 'GET' && p[2] === 'search' && p.length === 3) return await kciSearch(env, ctx, url);
+        if (m === 'GET' && p[2] === 'yearly' && p.length === 3 && !env.ROOM) return await kciYearly(env, url);
         break;
       case 'paper':
         if (m === 'POST' && p[2] === 'pdf' && p.length === 3) return await paperPdf(req, env, ctx);
@@ -815,6 +817,38 @@ async function kciOai(ctx, url) {
 const KCI_TEXT = ['title', 'keyword', 'author', 'journal', 'institution', 'affiliation', 'doi'];
 // KCI's own Open API is not given to a person: its papers are asked of 공공데이터포털 (한국연구재단 KCI 논문정보서비스), which
 // takes a title or a KCI number. Asked otherwise (an author, a keyword alone), it answers kci_refused, and the app asks another way.
+// KCI 논문정보 (공공데이터포털 15083283, odcloud): KCI's yearly list of every paper, one page of a year's list as it comes
+// (the columns kci_bulk.py reads, nothing else), for the owner's own gathering of the law papers of the years before
+const KCI_YEARLY_COLS = ['논문명(국문)', '논문명(영어)', '저자', '공동저자', '학술지명(국문)', '발행기관명(국문)', '발행년', '권', '호',
+  '시작페이지', '끝페이지', '키워드(국문)', '주제분야', '국제표준연속간행물', '데이터기준일'];
+async function kciYearly(env, url) {
+  if (!env.DATA_GO_KR_KEY && !env.MOLEG_KEY) return err('no_key', 503);
+  const snap = url.searchParams.get('snap') || '', page = url.searchParams.get('page') || '';
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(snap) || !/^[1-9]\d{0,3}$/.test(page)) return err('bad_request', 400);
+  // (the owner's keys, each as given and decoded, in the query and then in the header odcloud also takes: a key
+  // registered for this dataset answers; any other is told 'not registered' (-4) and the next is tried)
+  const keys = [...new Set(dataKeys(env, ['15083283']).flatMap((k) => { let d = k; try { d = decodeURIComponent(k); } catch (e) { /* as given */ } return [k, d]; }))];
+  const base = `https://api.odcloud.kr/api/15083283/v1/uddi:${snap}?` + new URLSearchParams({ page, perPage: '1000', returnType: 'JSON' });
+  let r, text = '';
+  for (const key of keys) {
+    for (const how of ['query', 'header']) {
+      const u = how === 'query' ? base + '&' + new URLSearchParams({ serviceKey: key }) : base;
+      try {
+        r = await fetch(u, { headers: { 'user-agent': UA, accept: 'application/json', ...(how === 'header' ? { authorization: 'Infuser ' + key } : {}) }, redirect: 'manual', signal: AbortSignal.timeout(50000) });
+        text = await r.text();
+      } catch (e) { return err('unreachable', 502); }
+      if (!(r.status === 401 && /"code"\s*:\s*-4/.test(text))) break;
+    }
+    if (!(r.status === 401 && /"code"\s*:\s*-4/.test(text))) break;
+  }
+  const head = keys.reduce((t, k) => t.split(k).join(''), text).slice(0, 300);
+  let d;
+  try { d = JSON.parse(text); } catch (e) { return err('upstream', 502, { status: r.status, head }); }
+  if (!r.ok || !d || !Array.isArray(d.data)) return err('upstream', 502, { status: r.status, head });
+  const rows = d.data.map((x) => Object.fromEntries(KCI_YEARLY_COLS.map((k) => [k, x[k] == null ? '' : String(x[k])])));
+  return json({ total: Number(d.totalCount) || 0, page: Number(d.page) || Number(page), rows });
+}
+
 async function kciSearch(env, ctx, url) {
   if (!env.DATA_GO_KR_KEY && !env.MOLEG_KEY) return err('no_key', 503);
   const sp = url.searchParams, q = new URLSearchParams();
