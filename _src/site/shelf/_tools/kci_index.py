@@ -131,6 +131,32 @@ def compatible(a, b):
     return True
 
 
+# Errata in the annual export, checked against the issue contents and
+# individual bibliographic records on 2026-12-20. Only correct these exact
+# source rows. Never relax page matching or infer access to a PDF.
+ANNUAL_PAGES = {
+    # ART002867943, ART003055488, ART003109025
+    ('토지공법연구', '1226-251X', '2022', '99', '', '161', '278', ('임숙녀',),
+     '가로주택정비사업 시행절차의 문제점 및 개선방안 - 조합설립 인가를 중심으로 -'): ('261', '278'),
+    ('토지공법연구', '1226-251X', '2024', '105', '', '135', '187', ('신연수', '이재란', '조계표'),
+     '주취자 보호조치에 관한 법적 고찰과 정책적 제언'): ('155', '187'),
+    ('토지공법연구', '1226-251X', '2024', '107', '', '357', '428', ('이재란', '신연수', '조계표'),
+     '수도권 인구집중과 지방소멸에 대한 정책적 고찰'): ('397', '428'),
+    # ART002946073
+    ('중앙법학', '1598-558X', '2023', '25', '1', '141', '164', ('방철',),
+     '심리생리검사 결과의 증거능력에 관한 소고'): ('147', '170'),
+}
+
+
+def annual_record(r):
+    key = (r.get('j'), r.get('sn'), r.get('y'), r.get('v'), r.get('i', ''),
+           r.get('fp'), r.get('lp'), tuple(r.get('a') or ()), r.get('t'))
+    pages = ANNUAL_PAGES.get(key)
+    if pages and not r.get('id'):
+        r = dict(r, fp=pages[0], lp=pages[1])
+    return identify(r)
+
+
 def citation_key(r):
     """Only complete page ranges in a numbered issue are usable as independent evidence."""
     fields = tuple(str(r.get(k) or '').strip() for k in ('j', 'y', 'v', 'i', 'fp', 'lp'))
@@ -143,6 +169,8 @@ def same_printed_work(a, b):
     if not citation_key(a) or citation_key(a) != citation_key(b):
         return False
     if a.get('sere') and b.get('sere') and a['sere'] != b['sere']:
+        return False
+    if a.get('sn') and b.get('sn') and a['sn'] != b['sn']:
         return False
     pa, pb = (tkey(x.get('p')) for x in (a, b))
     if not pa or not pb:
@@ -160,6 +188,16 @@ def same_printed_work(a, b):
     aa, ab = (tkey((x.get('a') or [''])[0]) for x in (a, b))
     if not aa or not ab or not ta or not tb:
         return False
+    # Check all contributors. Reproduce the CSV's exact character loss
+    # instead of treating a missing character in a name as a wildcard.
+    def legacy(s):
+        return s.encode('cp949', 'replace').decode('cp949').replace('?', '？')
+    if a['a'] != b['a']:
+        encoded = [legacy(s) for s in b['a']]
+        if b.get('id') == 'ART002739993' and b['a'] == ['周玲艳', '郭谊', '제혜금']:
+            encoded[-1] = '？慧琴'
+        if encoded != a['a']:
+            return False
     if aa == ab:
         # KCI annual lists sometimes strip a Latin accent or Simplified Chinese
         # characters in a parenthetical. Do not use this outside an exact citation.
@@ -183,7 +221,7 @@ def same_printed_work(a, b):
                 tkey(re.sub(r'<[^<>]+>', '', a['t'])) == tkey(re.sub(r'<[^<>]+>', '', b['t']))):
             return True
     if not re.search(r'[가-힣]', ta + tb) and re.search(r'[一-龥ぁ-ヿ]', ta):
-        return (aa == ab or ('？' in a['a'][0] and remains(aa, ab, 1))) and remains(ta, tb, 4)
+        return len(ta) >= 4 and ta == tkey(legacy(b['t']))
     return False
 
 
@@ -201,7 +239,7 @@ def bulk_papers(src, gathered):
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if re.fullmatch(r'\d{4}\.json', name):
             for r in json.load(open(os.path.join(d, name), encoding='utf-8')):
-                r = identify(r)
+                r = annual_record(r)
                 if r.get('t') and r.get('j'):
                     exact = [x for x in have[key(r)] if compatible(x, r)]
                     matches = exact or [x for x in printed.get(citation_key(r), []) if same_printed_work(r, x)]
@@ -305,7 +343,7 @@ def jlist_papers(src, papers):
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if re.fullmatch(r'\d{4}\.json', name):
             for r in json.load(open(os.path.join(d, name), encoding='utf-8')):
-                yearly[(tkey(r.get('t')), tkey(r.get('j')))].append(identify(r))
+                yearly[(tkey(r.get('t')), tkey(r.get('j')))].append(annual_record(r))
     out, accepted = [], set(papers)
     for sere, d in sorted(lists.items()):
         if sere not in names:

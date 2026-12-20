@@ -1,15 +1,20 @@
 // Tests for worker.js through the mock runtime. Uses a throwaway PIN (never the real one).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { MockR2, serve, fakeData } from './mock.mjs';
 import worker from './worker.js';
-const PORT = Number(process.env.PORT) || 8791, BASE = `http://127.0.0.1:${PORT}/api`, ORIGIN = 'http://127.0.0.1:8770';
+const ORIGIN = 'http://127.0.0.1:8770';
 const PEPPER = 'test-pepper', PIN = '123456';
-const dir = '/tmp/claude-0/-home-user/32c96ca5-ace8-5bfb-8ce5-1b09a2bc0eb1/scratchpad/seojae-mock-test';
-fs.rmSync(dir, { recursive: true, force: true });
+// Independent test runs may overlap during an index refresh.
+const scratch = fs.mkdtempSync(join(tmpdir(), 'seojae-mock-'));
+process.once('exit', () => fs.rmSync(scratch, { recursive: true, force: true }));
+const dir = join(scratch, 'bucket');
 const bucket = new MockR2(dir);
 const env = { BUCKET: bucket, ALLOWED_ORIGINS: ORIGIN, WRITE_DAY_CAP: '150', WRITE_DAY_USD: '40', PEPPER, PIN_HASH: crypto.createHash('sha256').update(PEPPER + ':' + PIN).digest('hex') };
-const server = await serve(PORT, env);
+const server = await serve(Number(process.env.PORT) || 0, env);
+const BASE = `http://127.0.0.1:${server.address().port}/api`;
 let failures = 0;
 // the attic keeps each purge of a paper in its own folder, attic/<id>/<purgedAt>/: any purge's copy of an object (atHas), or the
 // key of the listed purge's copy (ak: the newest still listed, else the newest there)
@@ -1174,7 +1179,6 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   ok(listAsks().slice(before).some((u) => /20261201/.test(u)) && as.months['2026-12'].n === inMonth('2026-12', 3) && !as.skip, 'a day later asked again, and taken');
   // a service that gives fewer a page than asked (50 of 100), seen on the first page: asked page by page at that size
   {
-    fs.rmSync(dir + '-acrc-cap', { recursive: true, force: true });
     const b2 = new MockR2(dir + '-acrc-cap'), env2 = { ...env, BUCKET: b2 };
     fopts.acrcCap = 50; counts['2026-12'] = 120;
     const a0 = asked.length;

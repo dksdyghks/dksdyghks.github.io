@@ -246,12 +246,7 @@ def archive(dst, recs, through=None, back=None):
     def corrected(x):
         return (x.get('j'), x.get('y'), x.get('i'), x.get('fp'), x.get('lp'), x.get('t'), x.get('a')) == (
             '유럽헌법연구', '2026', '50', '161', '187', '인공지능의 자동화된 의사결정에 대한 인간의 개입', ['정애령'])
-    current = os.path.join(law, '2026-04.json')
-    replacement = (os.path.exists(current) and
-                   any(x.get('id') == 'ART003337578' and corrected(x) for x in load_json(current)))
     for r in recs:
-        if replacement and r.get('id') == 'ART003337150' and corrected(r):
-            continue
         y = r.get('y', '')
         if not (y.isdigit() and 1900 <= int(y) <= datetime.date.today().year + 1):
             continue
@@ -267,6 +262,20 @@ def archive(dst, recs, through=None, back=None):
     idx = load_json(idx_f) if os.path.exists(idx_f) else {'months': {}}
     # Corrections can move an article to a different issue or month.
     move = {x['id']: key for key, rs in by_month.items() for x in rs}
+    # The correction and the superseded record can arrive in either order,
+    # including together in a single sweep. Check the final state of both.
+    def present(aid, month):
+        key = '2026-' + month
+        if move.get(aid, key) != key:
+            return False
+        row = next((x for x in reversed(by_month.get(key, [])) if x['id'] == aid), None)
+        path = os.path.join(law, key + '.json')
+        if not row and os.path.exists(path):
+            row = next((x for x in load_json(path) if x.get('id') == aid), None)
+        return (row and row.get('m') == month and corrected(row)
+                and row.get('sn', '1976-4383') == '1976-4383' and row.get('p', '유럽헌법학회') == '유럽헌법학회')
+    if present('ART003337578', '04') and present('ART003337150', '05'):
+        move['ART003337150'] = None
     if move:
         for key in list(idx['months']):
             if not re.fullmatch(r'\d{4}-\d{2}', key):

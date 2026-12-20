@@ -27,6 +27,22 @@ class TestKCI(unittest.TestCase):
                 self.assertEqual(new['id'] in ids, bool(case))
 
 
+    def test_european_constitutional_law_issue_50(self):
+        r = dict(j='유럽헌법연구', p='유럽헌법학회', sn='1976-4383', y='2026', i='50',
+                 fp='161', lp='187', a=['정애령'], t='인공지능의 자동화된 의사결정에 대한 인간의 개입')
+        listed = dict(r, id='ART003337578', m='04')
+        older = dict(r, id='ART003337150', m='05')
+        for order in [[older, listed], [listed, older]]:
+            with tempfile.TemporaryDirectory() as d:
+                def ids():
+                    return [x['id'] for f in Path(d,'law').glob('2026-*.json') for x in json.loads(f.read_text())]
+                o.archive(d,order[:1])
+                self.assertEqual(ids(),[order[0]['id']])
+                o.archive(d,order[1:])
+                self.assertEqual(ids(),[listed['id']])
+                o.archive(d,[dict(older,fp='162')])
+                self.assertCountEqual(ids(),[older['id'],listed['id']])
+
     def test_only_explicit_oai_access_flags_count(self):
         self.assertNotIn('open', o.records(page())[0])
         for flag, want in [('Y', True), ('N', False), ('', None), ('?', None)]:

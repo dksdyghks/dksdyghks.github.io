@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
 for (const room of ['1502','0608','_src/site/shelf']) {
@@ -92,6 +93,55 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     v.f.pool.add({...p.partOf.idx({t:'선거운동 금지규정의 위헌성에 관한 검토',journal:'헌법학연구'}),relax:true},1);
     assert.equal(v.avail().length,1);
     assert.equal(v.lv(v.avail()[0]),1);
+  });
+  if(room==='1502')test('corrected yearly pages give one result per verified article and never merge a different page',()=>{
+    // Exercise the annual importer even between scheduled index rebuilds.
+    const cases=[
+      ['ART002867943','2022','가로주택정비사업 시행절차의 문제점 및 개선방안 - 조합설립 인가를 중심으로 -','261','278'],
+      ['ART003055488','2024','주취자 보호조치에 관한 법적 고찰과 정책적 제언','155','187'],
+      ['ART003109025','2024','수도권 인구집중과 지방소멸에 대한 정책적 고찰','397','428'],
+      ['ART002946073','2023','심리생리검사 결과의 증거능력에 관한 소고','147','170'],
+    ];
+    const rows=cases.map(([,year,title])=>{
+      const hits=JSON.parse(readFileSync(new URL('../1502/kci/bulk/'+year+'.json',import.meta.url))).filter(x=>x.t===title);
+      assert.equal(hits.length,1,title);
+      return hits[0];
+    });
+    const fixed=JSON.parse(execFileSync('python3',['-I','-B','-c',
+      'import json,sys; sys.path.insert(0,"."); import kci_index; print(json.dumps([kci_index.annual_record(x) for x in json.load(sys.stdin)]))'],
+      {cwd:new URL('site/shelf/_tools/',import.meta.url),input:JSON.stringify(rows),encoding:'utf8'}));
+    for(const [n,[id,,title,fp,lp]] of cases.entries()){
+      const x=fixed[n], row={...x,journal:x.j,publisher:x.p};
+      assert.deepEqual([x.fp,x.lp,x.a],[fp,lp,rows[n].a],title);
+      const pool=p.newPool();
+      pool.add(p.partOf.idx(row),0);
+      pool.add(p.partOf.kci({...row,id,fp,lp}),1);
+      assert.equal(pool.recs.length,1,title);
+      assert.equal(pool.recs[0].kci,id);
+      pool.add(p.partOf.idx({...row,fp:String(Number(fp)+1)}),2);
+      assert.equal(pool.recs.length,2,title);
+    }
+  });
+  if(room==='1502')test('a corrected issue and shortened annual titles keep their numbered records',async()=>{
+    const euro=await search('인공지능의 자동화된 의사결정에 대한 인간의 개입',{size:1000});
+    const exact=euro.rows.filter(x=>x.t==='인공지능의 자동화된 의사결정에 대한 인간의 개입' &&
+        x.journal==='유럽헌법연구' && x.y==='2026' && x.i==='50' && x.fp==='161');
+    assert.deepEqual(exact.map(x=>[x.id,Number(x.m),x.lp]),[['ART003337578',4,'187']]);
+    const annual=[
+      ['ART002729282','법학논총','사실적시 명예훼손죄를 통한 명예보호의 문제점','221','260'],
+      ['ART002725386','법학연구','법계 비교와 우리 법제 및 행정사례에 대한 구체적 검토','79','100'],
+      ['ART002694559','공법학연구','헌법 안과 밖의 사회적 기본권, 그리고 사회국가원리','209','232'],
+      ['ART002848214','법학연구','사법적 판단의 오류에 관한 고찰','65','86'],
+      ['ART002805676','법학논총','校园贷法律风险防范教育探究','287','306'],
+    ];
+    const all=(await search('',{size:150000})).rows;
+    for(const [id,j,t,fp,lp] of annual){
+      const full=all.find(x=>x.id===id);
+      if(!full)continue; // The hourly archive can still be on a pre-sweep release.
+      assert.ok(full.t.startsWith(t),id);
+      assert.equal(all.filter(x=>x.journal===j && x.y===full.y && x.v===full.v && x.i===full.i &&
+        x.fp===fp && x.lp===lp && (x.t.startsWith(t)||x.t==='校？？法律？？防范？育探究')).length,1,id);
+    }
   });
   if(room==='1502')test('all local matches in 27 public law queries retain their identities',async()=>{
     for(const q of '헌법재판 선거운동 정당해산 입법절차 관습헌법 공직선거법 선거관리위원회 선거범죄 당선무효 공무담임권 위헌법률심판 영장주의 위헌심사 헌법소원 기본권 행정조사 행정심판 적극행정 재량권 비례원칙 과잉금지 평등원칙 법률유보 군형법 우주법 법학연구 법학논총'.split(' ')){

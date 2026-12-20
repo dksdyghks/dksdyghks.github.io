@@ -183,6 +183,46 @@ class JournalListTests(BulkTests):
             (path / (sid + '.json')).write_text(json.dumps(body))
         self.assertEqual(len(kci_index.jlist_papers(self.kci, {})), 1)
 
+    def test_annual_page_errata_only_match_the_exact_export(self):
+        x = dict(j='중앙법학', sn='1598-558X', y='2023', v='25', i='1', fp='141',
+                 lp='164', a=['방철'], t='심리생리검사 결과의 증거능력에 관한 소고')
+        corrected = dict(x, fp='147', lp='170')
+        self.assertEqual(kci_index.annual_record(x), corrected)
+        self.assertEqual(x['fp'], '141')
+        for k in ('j', 'sn', 'y', 'v', 'i', 'fp', 'lp', 'a', 't', 'id'):
+            other = dict(x, **{k: ['다른 저자'] if k == 'a' else '9'})
+            self.assertEqual(kci_index.annual_record(other), other, k)
+        d = Path(self.kci) / 'bulk'
+        d.mkdir(exist_ok=True)
+        (d / '2023.json').write_text(json.dumps([x]), encoding='utf-8')
+        self.assertEqual(kci_index.bulk_papers(self.kci, [dict(corrected, id='ART002946073')]), [])
+        self.assertEqual(len(kci_index.bulk_papers(self.kci, [dict(corrected, fp='148')])), 1)
+
+    def test_annual_variants_need_unique_pages_and_authors(self):
+        base = dict(j='법학논총', p='법학연구소', y='2021', v='34', i='1', fp='221', lp='260',
+                    t='사실적시 명예훼손죄를 통한 명예보호의 문제점 - 헌법재판소 2017헌마1113 등 결정을 중심으로 -',
+                    a=['이원상'], kw='표현의 자유')
+        full = dict(base, id='ART002729282', sere='SER000013588', p='국민대학교 법학연구소', sn='1225-9969')
+        d = Path(self.kci) / 'bulk'
+        d.mkdir(exist_ok=True)
+        (d / '2021.json').write_text(json.dumps([base]), encoding='utf-8')
+        self.assertEqual(kci_index.bulk_papers(self.kci, [full]), [])
+        self.assertIn('표현', full['annual_kw'])
+        other = dict(full, id='ART000000100', sere='001798', p='한양대학교 법학연구소', sn='1225-228X')
+        for candidates in [[full, other], [dict(full, fp='222')], [dict(full, i='2')],
+                           [dict(full, a=['동명이인'])], [dict(full, a=['이원상','하나더'])], [dict(full, t=full['t'] + ' 제2부')]]:
+            self.assertEqual(len(kci_index.bulk_papers(self.kci, candidates)), 1)
+        def variant(record, annual):
+            return kci_index.same_printed_work(annual, record)
+        self.assertFalse(variant(full, dict(base, sn='1225-228X')))
+        self.assertTrue(variant(full, dict(base, t=base['t'].split(' -')[0])))
+        self.assertTrue(variant(dict(full, t='프랑스의 과 을 중심으로 한 사법적 판단'),
+                        dict(base, t='프랑스의 <칼라스 사건>과 <드레퓌스 사건>을 중심으로 한 사법적 판단')))
+        chinese = dict(full, t='校园贷法律风险防范教育探究', a=['刘慧慧', '李资丰'])
+        legacy = dict(base, t='校？？法律？？防范？育探究', a=['？慧慧', '李？？'])
+        self.assertTrue(variant(chinese, legacy))
+        self.assertFalse(variant(chinese, dict(legacy, t='校？？法律？？防范？育研究')))
+
     def test_rows(self):
         self.assertEqual(kci_jlist.row(item('ART000000003', 'VOL000000002', ' 옛  논문 ', theme='001309200406010', kw='가, 나,', open_='Y')),
                          ['ART000000003', 'VOL000000002', '옛 논문', '1', '20', '가, 나', 1, '200406'])
