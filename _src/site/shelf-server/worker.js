@@ -755,6 +755,121 @@ async function openPdfUrls(body, env) {
   }
   return [...new Set(out)].slice(0, 6);
 }
+// 대한변호사협회, 인권과 정의. KBA-2026.md records the title, issue and page checks.
+// ART -> [main title as sent by the app, issue, first page, last page, file seq, size, SHA-256].
+// The client cannot choose the host, file number or fingerprint. Never cache the document.
+const BAR_2026 = {
+  ART003310115: ["2025년 민법총칙 및 물권법 중요판례평석","536","6","30",15184,445613,"933908ef7a597ac27ac5b7dcc6e1f73bd24277ae5f49bac4a5295fc5f56f5811"],
+  ART003310118: ["2025년 채권법 중요판례평석","536","31","58",15185,553138,"077ea327ce884424dfeba7c40e0141ddceab95b29b19f146cbfccdc668d487c6"],
+  ART003310121: ["2025년 가족법 중요판례평석","536","59","81",15186,444442,"26e86a0b59a3bb4c808dc18c080d5c9429f5ef6deb367577a1b9edc4a882bb17"],
+  ART003310123: ["2025년 형법 중요판례평석","536","82","111",15187,7531564,"7707ae49e2b83773c5bd04aa9b2fcaad54bdee381efcc17f6dcb256c88c4f421"],
+  ART003310127: ["2025년 행정법(I) 중요판례평석","536","112","146",15188,543983,"6b5267260a0c752d957706d58a23696295b372c07e97ab4f6b212c2ac087354f"],
+  ART003310130: ["2025년 회사법 중요판례평석","536","147","183",15189,587443,"5ec59bfc58e8d5f6ab4cc2bbffef7b7aff5aa83406f80d4423131641640dcbe4"],
+  ART003310134: ["2025년 금융법 중요판례평석","536","184","214",15190,578225,"554b52469bd161a2a7eb3978d71c20924371ba383683faa68b11a90d1e4758a8"],
+  ART003310152: ["2025년 민사소송법 중요판례평석","536","215","245",15191,494647,"3525c4547e66977165231fe4b4750a577b20e52acc207fcbe05734fba93cf8f5"],
+  ART003310156: ["자본시장법상 부정거래행위 처벌규정에 관한 소고","536","246","271",15192,576576,"592fcdd513b55f253c5df9835299febeaa1d90c385563c613e9904e2433fd95c"],
+  ART003310157: ["정신건강 영역에서 생성형 AI 규제에 관한 연구","536","272","289",15193,466548,"8192d3e1145666c126ecc0b2939141be8f5408c15823e1422a7fd23f0dab3f60"],
+  ART003310159: ["한국 민사소송의 구술변론권 입법변천","536","290","318",15194,772430,"a58343cdd4763a3634e970481340dfe6f6a776d9fd12462734f63430bfd385a5"],
+  ART003310161: ["신인(信忍)의무 견지에서 본 공정대표의무 위반의 판단기준에 관한 연구","536","319","354",15195,605977,"d94e3bfb532c14ba0ad21bacc94fb235e85c560704c396aeac86cbab2350bfad"],
+  ART003310162: ["외교공관지역의 불가침성과 관할권 면제의 한계","536","355","372",15196,428637,"163b7c467823c3fdc142dba691bd1c69ef4e67a9192fe4f3857f4c002c75ae55"],
+  ART003333551: ["2025년 헌법 중요판례평석","537","8","38",15323,520164,"466bb0cb737c2f2aa66b7ac29d80ee9ca37bb13f95fb53f4c53f4e8c12b965a5"],
+  ART003333553: ["2025년 행정법(Ⅱ) 중요판례평석","537","39","74",15324,600001,"b1632e846deb53583981bd5c4fb9ee919ed247b5e8bf1c459cab5b9f047d524d"],
+  ART003333554: ["2025년 형사소송법 중요판례평석","537","75","104",15325,539298,"f189c6b29591af19d463a663a411efd9be7942caccc2b4b25b47e28ac781d0e6"],
+  ART003333556: ["2025년 노동법 중요판례평석","537","105","137",15326,489528,"545d07e7b4131ca91dfeb61dbe86ad3d84c269c58abe7f16202479cbc1ce3bf8"],
+  ART003333558: ["2025년 조세법 중요판례평석","537","138","173",15327,536897,"4cbc2daf87289888ad3b4618d69496136520d47e9462792962f3ba13b327afd6"],
+  ART003333560: ["2025년 지적재산법 중요판례평석","537","174","210",15328,581637,"5898a5568aa018677d67b77946e359aeb05b9fbd5c4dd13122512b61ae51e2d0"],
+  ART003333562: ["2025년 국제법 중요판례평석","537","211","229",15329,457276,"14eceb9890b24336b205ca14743e3566c51e6295fd33e3b6772506e5a689d7b1"],
+  ART003333565: ["2025년 국제거래법 중요판례평석","537","230","264",15330,522026,"e7ace1b6ea81a077b7b554933a1c4721c13186041ffc9e7f503ad9c63b23d45c"],
+  ART003333568: ["2025년 경쟁법 중요판례평석","537","265","289",15331,542493,"1b4dfbfd4b71234c84fc55f25b3fa1a85577e62bdda9e768d8e713263aff5ad8"],
+  ART003333618: ["2025년 의료법 중요판례평석","537","290","312",15332,465531,"9189973a8f9d5c1de510e42b2ec02d1b1607272dd0cab78afb7809b75b416348"],
+  ART003333622: ["2025년 민사집행법 중요판례평석","537","313","332",15333,446226,"0ed1a22188e0ce9dcb91352606e6bdb490886fc2ee527377917335398806ae44"],
+  ART003333625: ["2025년 도산법 중요판례평석","537","333","353",15334,434721,"8724a17a1cea2c39865742f77ec72f63718675a6a1f7826ed573fcb5017f50a4"],
+  ART003333630: ["2025년 가상자산 중요판례평석","537","354","375",15335,465285,"93a5a71c5e16ac9e87af1cffc2c58e5f11de143fb703c400e10b5a90c3c4b464"],
+  ART003333632: ["국제적 특허침해소송에서 속지주의의 제한과 특허법의 역외적용","537","376","403",15336,592147,"b97bd5c5fc50b5d5d82262e024503f0239f65381bf144c1b149131c9ddce18c1"],
+  ART003341645: ["미얀마 헌법의 특성과 체계","538","10","31",15375,477185,"833c938a895e722f8f3369c6e2fc0bd70298624f79cc1b9620b43968c5b88f16"],
+  ART003341646: ["잠정 적용 헌법불합치결정의 소급효","538","32","58",15376,489152,"28169204529833140f5c22d7d259fb0822ec21a789a43ecc2584c96830127504"],
+  ART003341648: ["배심재판을 받을 권리의 헌법적 근거","538","59","100",15377,803965,"b7a249ea0491cee221ce3caeb9e0d7471ecf118496e291b9ae8384c4c84a01e9"],
+  ART003341651: ["채권자대위권의 준거법","538","101","115",15378,377403,"4375fc7aa1b738eda5cecabd322ab303cf677d29d0d927b48524f0343fd4563b"],
+  ART003341653: ["부정거래행위에 따른 손해배상책임에 관한 고찰","538","116","142",15379,576582,"8c2c86e6ec9fc1f8db45b4db7eb8272bea17da189a39526c27667790e7b79668"],
+  ART003341658: ["아동학대에서 아동의 진술 확보","538","143","173",15380,558610,"7708259ac3d52a97b6028ba17da8b35fba9e89ce593722b1e85b617033a34b96"],
+  ART003341662: ["부가가치세법 제29조 제4항의 적용 요건에 관한 소고","538","174","192",15381,499638,"e88e15dae33f687be4f251183e9773db48a493e36ca7fd55c424ea5bd90ff3cf"],
+  ART003341666: ["유사법조직역 종사자를 위한 과도기적 온라인·야간 로스쿨 도입 방안","538","193","214",15382,497017,"609962849a7ac6ad2a80294f7de0da18e5581604baeed37fc6473ea83cd04c62"],
+  ART003341687: ["법학전문대학원 입학전형 다양화 방안에 관한 연구","538","215","226",15383,391728,"8c8ca775df5e03696451913572f1e8ecfa9c30685f5ee561ea282fd2d56bb886"],
+  ART003366841: ["시효완성 후 일부 변제와 시효이익의 포기","539","6","25",15477,444382,"1806b8b44f02c32e37184293acd7133fdadfcfd95da0f14ec3a7708ded2b2e08"],
+  ART003366849: ["개정 변호사법의 비밀유지권 관련 민법 쟁점 검토와 개선방안","539","26","52",15478,473959,"e9708f948ac19d3ab39881a8d8d5879de80a040e5b62491a0bd4398ff4454b33"],
+  ART003366869: ["변호사법상 비밀유지권에 관한 연구","539","53","77",15479,505168,"71d5a92c2c519c1b6606432bffcea5965815a2cc853ca176741781d09b340351"],
+  ART003366873: ["권리행사방해죄에 있어 ‘자기의 물건’에 관한 고찰","539","78","95",15480,445938,"4b4c9fc04e9576159f6a77d1d90e50617cfff7a25d5f0e80276f8c1018e2d5e2"],
+  ART003366877: ["공법상 원상회복청구소송과 행정소송법 제10조 관련청구소송의 병합에 관한 검토","539","96","118",15481,493458,"968e6113122b902e48453cfc49448503e9a99d85674429ed8c6cadcf29b9bbe3"],
+  ART003366881: ["인공지능 생성 증거의 증거능력","539","119","136",15482,450820,"54a1efb69769661a3a8aaf32f96084876cddb8718b3c2c722af95b679fa434fb"],
+  ART003366886: ["한국 인공지능기본법의 규제 대상 불일치와 규제 최소화의 역설","539","137","156",15483,480387,"3d610fc9781321fb64f2af2947c0101da7104928d242ed87198a4f1471c0af7a"],
+  ART003366890: ["사립대학 경영자에 적용되는 교원노조법의 문제점","539","157","179",15484,506709,"142f8baa077bece5bc09ca5ecf61169a1bb7e1f80811cd9c6ebdae79a9c111a8"],
+  ART003366891: ["플랫폼 거래에서 할인액의 부가가치세 과세표준 산정에 관한 판례평석","539","180","193",15485,392803,"373ffd47a8f1dd62d6d20436738728b7460d554de903cff2ccd0fea819b8b9e0"],
+  ART003376070: ["한국 헌법에서 말하는 민주주의의 일관된 해석","540","8","34",15527,513788,"99b41c1e0f92bb480f9b226e1015b4e275bd2456bf6f0f06747f22825fdbd521"],
+  ART003376081: ["한국 헌법소송의 구술변론권","540","35","74",15528,843959,"fb8e784df132e988e016a7bcfb2555bcb8d10eb58728538f3a7b3a99d1ebdaf5"],
+  ART003376099: ["중대재해처벌법 해석 관련 형사법적 주요쟁점에 관한 하급심 판결 분석","540","75","111",15529,506133,"fcdb8590e7ea3f9ef1011d33fe0a36193671c4ed120318f66eb5d8141fab7fe7"],
+  ART003376120: ["미국 영장주의의 기원과 디지털 성채(digital castle)의 보호","540","112","128",15530,454422,"3d43d120c045ffdfabbce3c7c47b09d533f8e74ad11099b75446a1d6aef3e725"],
+  ART003376135: ["대한변호사협회의 광고규제 및 징계권 행사와 공정거래법 적용의 한계","540","129","141",15531,396653,"2d1e22217e8abf08c44ad240d7b6f2328784ee4d6da875a4ff99a30c7a6a2ccf"],
+  ART003376162: ["회사의 임직원에 대한 변호사 비용지출의 적법성","540","142","159",15532,492541,"afc5e5f112d4777765ff8dab823edf08bf0c870439ece632b8b92fa744c1bcd7"],
+  ART003376170: ["우리나라 비례대표 선거제도의 문제점과 개선방안","540","160","182",15533,550891,"edb90e6047903f17842aa8d1fcc2e0dcd59a514a6a21558cf88ba1b86a3649fd"],
+  ART003376182: ["포괄임금약정의 증명책임 및 근로기준법 제48조와의 관계 검토","540","183","202",15534,469930,"8876fc9f192f0404f29aecf4d0ea7e6d446c5dd25e5c392871c2ab10a50a6b1f"],
+  ART003376198: ["국세환급금 충당의 요건과 효과에 관한 판례평석","540","203","216",15535,385830,"854f0a6ffccf0fd9664122f9017daff5eed0e0f2e44d0e21aa1807c596bb0cf8"],
+  ART003376207: ["외교관계에 관한 비엔나협약상 가족의 범위에 관한 연구","540","217","235",15536,453249,"3b2be61fd03abaea1dc64481bda75de965d53faeda75792ad13174ec77630398"],
+  ART003376219: ["우리 사법통역 및 난민통역 운영에 관한 고찰","540","236","262",15537,596294,"716a59f9458b5e7a3953032514c6bc54ce0ab4101c0758a819d6b972e0534f73"],
+  ART003400940: ["공동상속에 따른 채무의 법적 성질","541","10","43",15600,561628,"8eedfec9b3b016ba45d2b97e0fa502ea04170a3b86e2207798e11c5d8465b1c2"],
+  ART003400941: ["생부에 의한 출생신고 문제의 재검토","541","44","64",15601,471685,"617dea02931ae6909ff2a5dbc07fc2b3f387658ee51fe5215adb2883c38b842f"],
+  ART003400942: ["의료분쟁 조정·중재제도의 법적 쟁점과 입법적 개선과제","541","65","104",15603,1003340,"d0eca97abb6a6ca4ee466f8a66e3cb85932d4b0190451847ab000ab50ee5d538"],
+  ART003400944: ["영국법상 海事債權의 執行節次에 관한 소고","541","105","135",15604,556693,"1925816ddede1e7402aa577c1e98cc48b66e263199593d66e14721ad755458e1"],
+  ART003400947: ["환송 후 원심에서 양적으로 파기·환송된 부분을 초과하는 청구가 선택적 병합된 경우의 법률문제","541","136","154",15605,448876,"bea6294b4270beaf96444032769b3963102749eeb0a4cdf8f95c2adf3b009c8a"],
+  ART003400949: ["국제기구의 국제법상의 주체성에 관한 연구","541","155","173",15606,539183,"78b6f83ce75af1d5e627c8183c3a0ac3354555f67e8aa51b93e31ecf0cd2ec5b"],
+  ART003400952: ["연명의료에서 아동의 최선의 이익","541","174","193",15607,454553,"014b39d63eabcc1238888417130edb2c86000a2d95cd449db87b7afcbd13290d"],
+  ART003400970: ["건강권 보호를 위한 국민건강증진법상 담배 개념 해석론과 입법론 소고","541","194","211",15608,513414,"a126ad220b002316bc4d016682bb78464fdcb38dc19414dbaa2e8a516e800c45"],
+  ART003400977: ["일본의 2025년 조기사업재생법(早期事業再生法)의 개요","541","213","217",15609,568179,"a54970105090a4e9e549dce2e7edcbb338b0a0a8d60421fd6d15e1b591ee1072"],
+  ART003400989: ["사적재생절차에서 다수결원리의 법제화","541","220","231",15611,488503,"298380ee46776555db46a19ceefaa4e06a39d5f553190ae1f3fa6a1db92ff2d7"],
+  ART003400995: ["「사적재생절차에서 다수결원리의 법제화","541","232","237",15612,407808,"83ec73f8bc5edbaaff16b110efe54505e07fc8b824ee9443e5d0a9a3bb32cabe"],
+  ART003401000: ["영국의 법제도와 일본의 조기사업재생법(早期事業再生法)의 비교","541","239","244",15613,602641,"c783b5e8018ed7cd2bd924d4b9ac3c2e58a5e4de56290f2a5f13de01d767aa6d"],
+  ART003401011: ["독일의 법제도와 일본의 조기사업재생법의 비교","541","248","254",15615,495698,"4f2d33bc0373a00a827663c5cae40aa22c485603e32d6ca42230b7facea6eb9a"],
+  ART003401019: ["한국형 기업 구조조정 제도의 도약과 과제","541","255","261",15616,2663836,"263c940cd7655846c58efeea1e2e55ffae4c58c9ade2a342e2ac2928a159b897"],
+};
+
+async function verifiedBarPaper(body, entry, probe) {
+  const [title, issue, first, last, seq, size, sha] = entry;
+  const absent = () => json({ found: false });
+  if (body.journal !== '인권과 정의' || String(body.year) !== '2026' || body.title !== title) return absent();
+  for (const [key, expected] of [['i', issue], ['fp', first], ['lp', last]]) {
+    if (body[key] != null && String(body[key]) !== expected) return absent();
+  }
+  const host = 'www.koreanbar.or.kr';
+  const url = 'https://' + host + '/pages/common/fileDown.asp?types=1&seq=' + seq;
+  let rd;
+  try {
+    const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/pdf,application/octet-stream',
+      ...(probe ? { range: 'bytes=0-4095' } : {}) }, redirect: 'error', signal: AbortSignal.timeout(20000) });
+    if (!r.body) return absent();
+    rd = r.body.getReader();
+    if (r.redirected || (r.url && r.url !== url) || !/^application\/(?:pdf|octet-stream)(?:;|$)/i.test(r.headers.get('content-type') || '')) return absent();
+    if (probe && r.status === 206) {
+      if (r.headers.get('content-range') !== 'bytes 0-4095/' + size) return absent();
+    } else if (r.status !== 200 || Number(r.headers.get('content-length')) !== size) return absent();
+    // This host may send the whole file even on a range request. Bound both reads.
+    const bytes = new Uint8Array(probe ? 5 : size);
+    let n = 0;
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      if (!probe && n + value.length > size) return absent();
+      const chunk = value.subarray(0, bytes.length - n);
+      bytes.set(chunk, n);
+      n += chunk.length;
+      if (probe && n === 5) break;
+    }
+    if (n !== bytes.length || String.fromCharCode(...bytes.subarray(0, 5)) !== '%PDF-') return absent();
+    if (probe) return json({ found: true, host });
+    if (await sha256hex(bytes) !== sha) return absent();
+    return new Response(bytes, { headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store', 'x-pdf-source': host } });
+  } catch { return absent(); }
+  finally { if (rd) rd.cancel().catch(() => {}); }
+}
+
 // probe: true asks only whether there is one — the start of each candidate is read (a range; a server that ignores it is
 // cut off after the first bytes) — so the app offers its button only for a paper whose original is really there
 // A 국회입법조사처 report (nars: its PDF_FILE_URL from /api/nars/reports) is fetched from that one host only (narsPdfUrls).
@@ -763,6 +878,9 @@ async function paperPdf(req, env, ctx) {
   const probe = body.probe === true;
   const nars = body.nars ? narsPdfUrls(body.nars) : null;
   if (nars && !nars.length) return err('bad_url', 400);
+  if (!env.ROOM && !nars && typeof body.art === 'string' && Object.hasOwn(BAR_2026, body.art)) {
+    return verifiedBarPaper(body, BAR_2026[body.art], probe);
+  }
   const pkey = new Request('https://kept.bookshelf.invalid/pdfprobe/' + (await sha256hex(JSON.stringify([String(body.doi || ''), String(body.title || '').slice(0, 300), String(body.art || ''), ...(nars ? [nars[0]] : [])]))));
   if (probe) {
     const hit = await caches.default.match(pkey).catch(() => null);

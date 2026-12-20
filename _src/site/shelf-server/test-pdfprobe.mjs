@@ -14,6 +14,7 @@ const ok = (c, m) => { if (!c) { failures++; console.log('FAIL', m); } else cons
 // the world outside, as this test plays it
 const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(60000, 32)]);
 const asked = [];
+let sample = 'ok';
 let where = 'pdf';   // what the candidate host answers: 'pdf', 'html', 'tiny', 'ignores-range'
 const realFetch = globalThis.fetch;
 // (a Response made here has no url; a fetched one carries where it ended up, which the worker checks)
@@ -27,6 +28,16 @@ globalThis.fetch = async (input, init = {}) => {
 async function played(url, init) {
   const h = new Headers(init.headers || {});
   asked.push(url.hostname + (h.get('range') ? ' (range)' : ''));
+  if (url.hostname === 'www.koreanbar.or.kr') {
+    if (url.href !== 'https://www.koreanbar.or.kr/pages/common/fileDown.asp?types=1&seq=15196' || init.redirect !== 'error') throw Error('unexpected destination');
+    if (sample === 'redirect') return new Response(null, { status: 302, headers: { location: 'https://wrong.example.org/' } });
+    const data = Buffer.alloc(428637);
+    data.write(sample === 'html' ? '<html>' : '%PDF-1.7');
+    if (sample === 'range') return new Response(data.subarray(0, 4096), { status: 206, headers: {
+      'content-type': 'application/pdf', 'content-range': 'bytes 0-4095/428637' } });
+    return new Response(sample === 'short' ? data.subarray(0, 2048) : data, { headers: {
+      'content-type': 'application/octet-stream; Charset=UTF-8', 'content-length': String(data.length) } });
+  }
   if (url.hostname === 'api.core.ac.uk') {   // two papers by title search: only the one with the same title, year and author is taken
     if (/doi:/.test(url.searchParams.get('q') || '')) return new Response(JSON.stringify({ results: [] }), { headers: { 'content-type': 'application/json' } });
     return new Response(JSON.stringify({ results: [
@@ -81,6 +92,22 @@ ok(d.found === true && !asked.includes('wrong.example.org (range)') && asked.inc
 asked.length = 0;
 d = await (await ask({ title: '아무도 쓰지 않은 제목', probe: true })).json();
 ok(d.found === false && !asked.some((h) => /example\.org/.test(h)), 'CORE by title: an unlike title takes nothing');
+
+// KCI ID alone never authorizes a user-selected URL. A PDF signature alone cannot pass the download check.
+const bar = { art: 'ART003310162', year: '2026', journal: '인권과 정의',
+  title: '외교공관지역의 불가침성과 관할권 면제의 한계', i: '536', fp: '355', lp: '372', probe: true };
+asked.length = 0;
+for (const change of [{ year: '2024' }, { title: bar.title + '2' }, { i: '537' }, { journal: '다른 학술지' }, { fp: '3' }]) {
+  ok((await (await ask({ ...bar, ...change })).json()).found === false && !asked.length, 'mismatched citation rejected before fetch');
+}
+for (sample of ['ok', 'range', 'html', 'redirect']) {
+  const result = await (await ask({ ...bar, url: 'https://wrong.example.org/', seq: 100 })).json();
+  ok(result.found === ['ok', 'range'].includes(sample) && !asked.some(h => h.includes('wrong.example.org')), 'Bar probe: ' + sample);
+}
+for (sample of ['ok', 'short', 'range', 'html', 'redirect']) {
+  const result = await ask({ ...bar, probe: false });
+  ok((await result.json()).found === false, 'no bytes returned for changed content or partial file: ' + sample);
+}
 
 server.close();
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');
