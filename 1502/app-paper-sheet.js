@@ -30,6 +30,7 @@ function kciCite(x) {   // 저자, "제목", 『학술지』 제N권 제N호, �
 // Public routes only. A society record may contain HWP or no attachment at all.
 // Never infer a downloadable file from its journal or from a KCI "open" bit.
 const societySites = {
+  '인권법평론':['공익인권법센터','','https://lawschool.jnu.ac.kr/bbs/lawschool/1401/artclList.do'],
   '세계헌법연구':["세계헌법학회한국학회","kaiacl"],
   '미국헌법연구':["미국헌법학회","acla"],
   '법학연구@001305':["한국법학회","koreanlaw"],
@@ -171,9 +172,37 @@ const checkedPapers = {
   ART003415678:["SER000004255","법이론실무연구","사단법인한국법이론실무학회","직장 내 성희롱 사건처리에서 사용자의 2차 피해 방지의무 - 보호의무의 단계별 구체화와 구제절차의 정비 -","2026","14","4","935"],
 };
 const pdfTitle = t => String(t || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+// The yearly file lacks article IDs. For this journal the issue, page,
+// authors AND full title must match the law school's own attachment.
+const humanRightsPapers = [
+  ["ART003177369","34","247","이한주·엄주희","AI시대에 디지털 의료기기의 법적 문제 ― 디지털의료제품법을 중심으로 ―","797166"],
+  ["ART003177370","34","281","홍석한","인공지능 활용에 따른 기본권 침해 위험과 규범적 대응― 사법작용에서의 인공지능 활용과 재판청구권 보장을 중심으로 ―","797167"],
+  ["ART003177371","34","329","이현정·전형준","집단추방 예외의 확장과 난민 보호― 유럽인권재판소 판결의 쟁점과 한계 ―","797168"],
+  ["","35","3","송지우","기후 비상 사태의 국제인권: 국제사법재판소와 미주인권재판소의 기후변화 권고적 의견 고찰","820437"],
+  ["","35","49","이은진","돌봄권에 관한 헌법적 고찰: 새로운 이해를 위한 시론","820438"],
+  ["","35","93","정소영","위계공무집행방해 및 출입국관리법위반과 난민협약 제31조 제1항의 형의 면제: 대법원 2023.3.13.선고 2021도3652 판결","820439"],
+  ["","34","3","공수진","‘모든 형태의 인종차별 철폐에 관한 국제협약’상 국가간 통보의 실행에 관한 비판적 고찰 ― 팔레스타인과 이스라엘 사이의 국가간 통보에서 인종차별철폐위원회의 결정을 중심으로 ―","797160"],
+  ["","34","43","김상걸","라파엘 렘킨의 그 단어 ‘제노사이드’","797161"],
+  ["","34","69","민병로","5･18민주화운동 정신적 손해배상소송 -평가와 과제-","797162"],
+  ["","34","111","박지용","기능적 관점에서 본 인간 존엄성의 개념사","797163"],
+  ["","34","157","안동규·조재현","제어국가에서의 공공기관 인권경영 규제전략 수립","797164"],
+  ["","34","209","이지원","범죄를 저지른 외국인의 강제추방에대한 연구― 유럽인권재판소 판례를 중심으로 ―","797165"]
+];
+function humanRightsPdf(x, id) {
+  if (x.sere && x.sere!=='SER000005605') return;
+  if (String(x.y)!=='2025' || x.v || !['공익인권법센터','전남대학교 공익인권법센터'].includes(kciPub(x))) return;
+  const hits=humanRightsPapers.filter(([art,issue,fp,authors,title]) =>
+    (!art || !id || id===art) && String(x.i)===issue && String(x.fp)===fp &&
+    (x.a||[]).join('·')===authors && pdfTitle(x.t)===pdfTitle(title));
+  if (hits.length!==1) return;
+  return {type:'pdf',verified:true,directFirst:true,label:'PDF',
+    url:'https://lawschool.jnu.ac.kr/bbs/lawschool/1401/'+hits[0][5]+'/download.do'};
+}
 function checkedPdf(x, data=publicLinks) {
   const id=paperArt(x), ref=checkedPapers[id];
-  if (!ref || x.open || confirmedKci.has(id) || data.kci?.[id]) return;
+  if (x.open || confirmedKci.has(id) || data.kci?.[id]) return;
+  if (kciJn(x)==='인권법평론') return humanRightsPdf(x,id);
+  if (!ref) return;
   const [sid,j,pub,title,y,v,i,fp,record]=ref;
   if (x.sere && x.sere!==sid) return;
   const publisher=kciPub(x).replace(/\s/g,'');
@@ -222,6 +251,7 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
     return officialRoute(j,data.official[id]);
   }
   if (!site || (pub && site[0] && pub!==site[0])) return;
+  if (j==='인권법평론' && x.sere && x.sere!=='SER000005605') return;
   // Only offer journal searches actually seen to list articles. A publisher
   // with just one verified attachment is not a promise about its other files.
   if (['미국헌법연구','부동산경영','사회보장법연구','법과사회','법이론실무연구'].includes(j)) return;
@@ -273,6 +303,7 @@ function refreshShortcuts(id) {
   for (const slot of document.querySelectorAll('.pp-direct[data-article]')) {
     const d=slot.dataset;
     if (id && d.article!==id) continue;
+    if (d.verified==='1' && d.journal==='인권법평론' && !kciAvailable({id:d.article})) continue;
     const x={id:d.article,j:d.journal,p:d.pub,sere:d.sere,open:d.opened==='1'};
     const ref=d.verified==='1' && checkedPapers[d.article];
     if (ref) Object.assign(x,{t:ref[3],y:ref[4],v:ref[5],i:ref[6],fp:ref[7]});

@@ -108,7 +108,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     }
   });
   if (room==='1502')test('verified PDFs require the exact journal, full title, issue and article',async()=>{
-    const {checkedPdf,checkedPapers}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{},{expose:['checkedPapers']});
+    const {checkedPdf,checkedPapers,humanRightsPapers}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{},{expose:['checkedPapers','humanRightsPapers']});
     const dir=new URL('../1502/kci/',import.meta.url),read=k=>JSON.parse(readFileSync(new URL(k,dir)));
     const data=read('sources.json'), seen=new Set();
     const pubs=Object.keys(read('law/index.json').months).flatMap(m=>read('law/'+m+'.json'));
@@ -118,12 +118,24 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       const url=checkedPdf(a,data)?.url;
       assert.ok(url,id);
       assert.ok(!seen.has(url));seen.add(url);
-      assert.match(url,/^https:\/\/(?:[a-z-]+\.jams\.or\.kr|ils\.inha\.ac\.kr|scholar\.kyobobook\.co\.kr)\//);
+      assert.match(url,/^https:\/\/(?:[a-z-]+\.jams\.or\.kr|ils\.inha\.ac\.kr|lawschool\.jnu\.ac\.kr|scholar\.kyobobook\.co\.kr)\//);
       for(const mismatch of [{sere:'009999'},{p:'다른기관'},{j:'다른학술지'},{i:'999'},{v:'777'},{t:a.t+' 후속 연구'},{open:true},{fp:'99999'}])
         assert.equal(checkedPdf({...a,...mismatch},data),undefined,id);
       assert.equal(checkedPdf(a,{...data,kci:{[id]:'2026-12-20'}}),undefined);
       if(ref[8])assert.equal(checkedPdf(a,{official:{}}),undefined);
     }
-    assert.ok(seen.size>=69);
+    const fromIndex=(await search('인권법평론',{size:500})).rows;
+    assert.equal(humanRightsPapers.length,12);
+    for(const [,i,fp,,,attachment] of humanRightsPapers) {
+      const a=fromIndex.find(r=>r.journal==='인권법평론' && r.i===i && r.fp===fp && r.y==='2025');
+      const pool=p.newPool();pool.add(p.partOf.idx(a),0);
+      const url='https://lawschool.jnu.ac.kr/bbs/lawschool/1401/'+attachment+'/download.do';
+      assert.equal(checkedPdf(a,data)?.url,url);
+      assert.equal(checkedPdf(pool.recs[0],data)?.url,url);
+      assert.ok(!seen.has(url));seen.add(url);
+      for(const bad of [{i:'37'},{sere:'000000'},{a:['동명이인']},{t:a.t+' 정오표'},{fp:'999'},{y:2024},{v:1},{open:true}])
+        assert.equal(checkedPdf({...a,...bad},data),undefined);
+    }
+    assert.ok(seen.size>=81);
   });
 }

@@ -124,7 +124,9 @@ const kciWhen = (x) => (x.y ? `${x.y}.${x.m ? ` ${Number(x.m)}.` : ''}` : '');
 const kciJn = (x) => x.journal || x.j || '';
 const kciPub = (x) => x.publisher || x.p || '';
 function kciRow(x, shelf, opts = {}) {
-  kciRows.set(x.id, x);
+  // Annual records need distinct buttons even when the article ID is absent.
+  const rowKey=x.id || JSON.stringify([kciJn(x),kciPub(x),x.y,x.v,x.i,x.fp,x.t,x.a]);
+  kciRows.set(rowKey,x);
   const mine = opts.exactId ? shelf.articles?.get(x.id) : matchingFile(shelf,x);
   const j = kciJn(x), iss = kciIssue(x), when = kciWhen(x), who = kciWho(x), cites = x.c || 0;
   const jn = opts.jtap && j ? `<i class="pp-jn" role="link" tabindex="0" data-jn="${esc(j)}" data-jp="${esc(kciPub(x))}">${esc(j)}</i>` : esc(j);
@@ -133,7 +135,7 @@ function kciRow(x, shelf, opts = {}) {
   const ab = opts.snip && x.ab ? `<span class="pp-ab">${esc(x.ab.length > 118 ? x.ab.slice(0, 117) + '…' : x.ab)}</span>` : '';
   // (관심 없음: an eye shut — set aside, not deleted; ✕ means 닫기 everywhere else)
   const xBtn = opts.x ? `<button type="button" class="kci-x" data-kci-x="${esc(x.id)}" aria-label="관심 없음 · 숨기기" title="관심 없음 · 숨기기">${I.eyeOff}</button>` : '';
-  return `<div class="kci-item${opts.x ? '' : ' no-x'}"><button type="button" class="lrow pp-row" data-kci="${esc(x.id)}"><b>${esc(x.t)}${badges}</b><span>${meta}</span>${ab}</button>${paperShortcut(x,mine)}${xBtn}</div>`;
+  return `<div class="kci-item${opts.x ? '' : ' no-x'}"><button type="button" class="lrow pp-row" data-kci="${esc(rowKey)}"><b>${esc(x.t)}${badges}</b><span>${meta}</span>${ab}</button>${paperShortcut(x,mine)}${xBtn}</div>`;
 }
 // OAI is a change feed, not an issue catalogue. Keep archive coverage separate
 // from searches of article titles by publication month.
