@@ -22,14 +22,18 @@ globalThis.fetch = async (input, init = {}) => {
   const url = new URL(typeof input === 'string' ? input : input.url);
   if (url.hostname === '127.0.0.1') return realFetch(input, init);
   const r = await played(url, init);
-  Object.defineProperty(r, 'url', { value: url.href });
+  const barHost = url.hostname === 'www.koreanbar.or.kr';
+  Object.defineProperty(r, 'url', { value: barHost && sample === 'missing-url' ? '' :
+    barHost && sample === 'changed-url' ? url.href + '1' : url.href });
+  if (barHost && sample === 'followed') Object.defineProperty(r, 'redirected', { value: true });
   return r;
 };
 async function played(url, init) {
   const h = new Headers(init.headers || {});
   asked.push(url.hostname + (h.get('range') ? ' (range)' : ''));
   if (url.hostname === 'www.koreanbar.or.kr') {
-    if (url.href !== 'https://www.koreanbar.or.kr/pages/common/fileDown.asp?types=1&seq=15196' || init.redirect !== 'error') throw Error('unexpected destination');
+    // The deployed Workers runtime rejects redirect: 'error' before making a request.
+    if (url.href !== 'https://www.koreanbar.or.kr/pages/common/fileDown.asp?types=1&seq=15196' || init.redirect !== 'manual') throw Error('unexpected destination');
     if (sample === 'redirect') return new Response(null, { status: 302, headers: { location: 'https://wrong.example.org/' } });
     const data = Buffer.alloc(428637);
     data.write(sample === 'html' ? '<html>' : '%PDF-1.7');
@@ -100,11 +104,11 @@ asked.length = 0;
 for (const change of [{ fullTitle: undefined }, { fullTitle: bar.title+' - 다른 부제' }, { i: undefined }, { fp: undefined }, { lp: undefined }, { lp: '373' }, { year: '2024' }, { title: bar.title + '2' }, { i: '537' }, { journal: '다른 학술지' }, { fp: '3' }]) {
   ok((await (await ask({ ...bar, ...change })).json()).found === false && !asked.length, 'mismatched citation rejected before fetch');
 }
-for (sample of ['ok', 'range', 'html', 'redirect']) {
+for (sample of ['ok', 'range', 'html', 'redirect', 'missing-url', 'changed-url', 'followed']) {
   const result = await (await ask({ ...bar, url: 'https://wrong.example.org/', seq: 100 })).json();
   ok(result.found === ['ok', 'range'].includes(sample) && !asked.some(h => h.includes('wrong.example.org')), 'Bar probe: ' + sample);
 }
-for (sample of ['ok', 'short', 'range', 'html', 'redirect']) {
+for (sample of ['ok', 'short', 'range', 'html', 'redirect', 'missing-url', 'changed-url', 'followed']) {
   const result = await ask({ ...bar, probe: false });
   ok((await result.json()).found === false, 'no bytes returned for changed content or partial file: ' + sample);
 }

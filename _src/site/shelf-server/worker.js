@@ -843,10 +843,10 @@ async function verifiedBarPaper(body, entry, probe) {
   let rd;
   try {
     const r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/pdf,application/octet-stream',
-      ...(probe ? { range: 'bytes=0-4095' } : {}) }, redirect: 'error', signal: AbortSignal.timeout(20000) });
+      ...(probe ? { range: 'bytes=0-4095' } : {}) }, redirect: 'manual', signal: AbortSignal.timeout(20000) });
     if (!r.body) return absent();
     rd = r.body.getReader();
-    if (r.redirected || (r.url && r.url !== url) || !/^application\/(?:pdf|octet-stream)(?:;|$)/i.test(r.headers.get('content-type') || '')) return absent();
+    if ((r.status !== 200 && r.status !== 206) || r.redirected || r.url !== url || !/^application\/(?:pdf|octet-stream)(?:;|$)/i.test(r.headers.get('content-type') || '')) return absent();
     if (probe && r.status === 206) {
       if (r.headers.get('content-range') !== 'bytes 0-4095/' + size) return absent();
     } else if (r.status !== 200 || Number(r.headers.get('content-length')) !== size) return absent();
