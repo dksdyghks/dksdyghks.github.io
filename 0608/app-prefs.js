@@ -200,4 +200,4 @@ function citedRowHtml() {
   return lhRow('내 책장이 많이 인용한 결정', l.map((x) => `<button type="button" data-case-open="${esc(x.no)}"><span>${esc(x.no)}</span><small>${x.n}편</small></button>`).join(''));
 }
 
-export { UI, uiLoad, uiGet, uiSet, uiMerge, uiPull, MARKS, MARK_DEF, markName, MFS, markFilter, anyMarked, mfOn, setMarkFilter, inSubtree, mfHtml, WATCH_DAY, watchList, watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchSoon, watchRowHtml, citedLoad, citedScan, citedRowHtml };
+export { UI, uiLoad, uiGet, uiSet, uiWhen, uiMerge, uiPull, MARKS, MARK_DEF, markName, MFS, markFilter, anyMarked, mfOn, setMarkFilter, inSubtree, mfHtml, WATCH_DAY, watchList, watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchSoon, watchRowHtml, citedLoad, citedScan, citedRowHtml };

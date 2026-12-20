@@ -5,7 +5,7 @@ import { shared, naming, papers, research, kci, kciq, pfind, $, esc, el, unreach
 import { pressedAt } from './app-shell.js';
 import { KH, kciHiddenReady, kciHidden, kciIssue, kciWhen, kciRow, kciExtras, kciExtraReady, kciAddSaved, kciNewSec } from './app-kci.js';
 import { favKey, favX, favOf, favBtn, favPress, favSec } from './app-favs.js';
-import { paperLinks, paperShortcut, kciSheet, elsewhereRow, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
+import { campusSec, paperLinks, paperShortcut, kciSheet, elsewhereRow, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
 import { mineSec } from './app-law-screens.js';
 import { srcGo } from './app-bills.js';
 import { lazyThumbs } from './app-list.js';
@@ -175,7 +175,8 @@ async function renderPapers(cIn) {
     if (!live()) return;
     // (what the box searches, said once under it: every year, not only the recent KCI papers listed below)
     c.innerHTML = `<div class="pp-home">${searchExamples('papers')}${research.ME ? `<h2 class="sec-h">내 논문</h2><div class="law-ex"><button type="button" data-pq="${esc(research.ME)}"><span>${esc(research.ME)}</span><small>내가 쓴 글 · 연구자 정보</small></button></div>` : ''}
-      <section class="pp-favs" hidden></section><section class="kci-new" hidden></section></div>`;
+      <section class="pp-campus" hidden></section><section class="pp-favs" hidden></section><section class="kci-new" hidden></section></div>`;
+    campusSec($('.pp-campus', c));   // (학교에서 받을 논문: what the owner set aside to download on campus)
     favSec($('.pp-favs', c));   // (drawn now from this device's bookmarks: the KCI list under it comes later and never pushes it)
     store.del('kv', 'paperRecent').catch(() => {});
     kciNewSec($('.kci-new', c), live);

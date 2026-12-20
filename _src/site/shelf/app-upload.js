@@ -42,6 +42,23 @@ function uploadBox() {
   $('.pick-dir', box).onclick = () => { closeSheet(); $('.dir-in').click(); };
 }
 const FULL_MSG = '자리가 없습니다';   // the panel says once, above the rows, what to do
+// the PDFs shared to 연구실 from another app (sw.js keeps them in this folder's inbox): into the shelf as a drop would put them,
+// a KCI download (KCI_FI….pdf) finding its paper by its name
+async function takeShared() {
+  if (/[?&]shared=1/.test(location.search)) history.replaceState(history.state, '', location.pathname + location.hash);
+  const name = 'shelf-inbox:' + new URL('./', location.href).href;
+  try {
+    if (!window.caches || !navigator.onLine || !(await caches.has(name))) return;   // (offline: kept for when the shelf opens online)
+    const c = await caches.open(name), files = [];
+    for (const req of await c.keys()) {
+      const r = await c.match(req);
+      if (r) files.push(new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || '') || '공유한 PDF.pdf', { type: 'application/pdf' }));
+      await c.delete(req);
+    }
+    await caches.delete(name);
+    if (files.length) upload(files);
+  } catch (e) { /* left in the inbox: taken in the next time the shelf opens */ }
+}
 async function upload(fileList,kciOriginal='') {
   const pdfs = fileList.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
   const skipped = fileList.length - pdfs.length;
@@ -157,4 +174,4 @@ function renderUploads() {
   };
 }
 
-export { filesFromDrop, uploadBox, upload, renderUploads };
+export { filesFromDrop, uploadBox, upload, renderUploads, takeShared };

@@ -12,7 +12,7 @@ for(const room of ['../1502','../0608','site/shelf']){
  const empty=()=>'', full='https://example.org/paper.pdf', title='선거의 완전성과 선거 행정 오류 대응에 관한 비교법적 연구 -미국과 호주의 사례를 중심으로-';
  const env={favOf:empty,favKey:empty,favXn:()=>({}),favXk:empty,kciJn:empty,kciPub:empty,kciIssue:empty,kciWhen:empty,
    S:{index:{files:[]}},liveFiles:()=>[],kci:{artiIdOf:()=>'',oaiRecord:async()=>null},I:{},store:{get:async()=>null,put:async()=>{}},
-   pfind:{kciParse:()=>({rows:[]})},api:{kciSearch:async()=>({})},copyText:empty,rid:()=>'r'};
+   pfind:{kciParse:()=>({rows:[]})},api:{kciSearch:async()=>({})},copyText:empty,rid:()=>'r',uiGet:(k,d)=>d,uiSet:()=>{},uiWhen:()=>{}};
  async function open(row){
    let html='';
    const {box,$}=fakeBox();
@@ -25,7 +25,9 @@ for(const room of ['../1502','../0608','site/shelf']){
    for(const row of [{},{open:true},{links:[['ScienceON 원문',full]]}]){
      const html=await open(row), top=html.split('공개 초록')[0];
      assert.equal(html.split('scholar.google.com/').length,2);
-     assert.equal(top.includes('scholar.google.com/'),!row.open&&!row.links);
+     // (a paper with no free full text: the box saying so, with 국회도서관·DBpia·KISS, in the Scholar shortcut's place; Scholar stays among the searches)
+     assert.equal(top.includes('scholar.google.com/'),false);
+     assert.equal(top.includes('무료 원문 없음'),!row.links);
      assert.equal(top.includes(full),!!row.links);
      assert.equal(html.split(full).length,row.links?2:1);
      assert.equal(new URL(html.match(/href="(https:\/\/scholar.google.com[^"]+)/)[1].replaceAll('&amp;','&')).searchParams.get('q'),

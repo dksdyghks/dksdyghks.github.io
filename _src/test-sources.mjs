@@ -262,7 +262,7 @@ for(const room of ['0608','1502']){
      const x={id,j:'공법연구',p:'한국공법학회',t:'자료',nanet:'https://example.org/library',...row};
      const links={insertAdjacentHTML(where,text){this.innerHTML+=text}};
      const box={isConnected:true,classList:{add(){}},addEventListener(){}};
-     const probes=[],ctx={papers,
+     const probes=[],ctx={papers,uiGet:(k,d)=>d,uiSet(){},uiWhen(){},
        sheet(html){links.innerHTML=html.match(/class="cs-links">([\s\S]*?)<\/div>/)[1];return box},
        $:s=>s.includes('.cs-links')?links:{},wirePaperCases(){},matchingFile(){},shelfTitles(){},
        paperActions:()=>r=>{if(r.doi&&!x.doi){probes.push(r.doi);x.doi=r.doi}},

@@ -10,6 +10,12 @@
   "display": "standalone",
   "background_color": "#F2F4F7",
   "theme_color": "#F2F4F7",
+  "share_target": {
+    "action": "./share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {"files": [{"name": "pdf", "accept": ["application/pdf", ".pdf"]}]}
+  },
   "shortcuts": [
     {"name": "논문 찾기", "url": "./#papers", "description": "논문명, 저자 또는 DOI로 논문 찾기"},
     {"name": "판례 찾기", "url": "./#cases", "description": "사건번호나 조문으로 판례 찾기"},

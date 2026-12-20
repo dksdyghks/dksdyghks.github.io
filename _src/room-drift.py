@@ -25,6 +25,8 @@ sys.path.insert(0, str(SOURCE.parent))
 import make_rooms as M
 
 PER_ROOM = {'config.js', 'index.html', 'manifest.webmanifest', 'sw.js', 'lawidx.json', 'rulesidx.json'}
+# each room's own icons: its number on the plate (_src/tools/logo/plates.py writes them)
+PER_ROOM |= {'apple-touch-icon.png', 'favicon-32.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'}
 ONLY_1502 = {'kci-insights.js', 'kci-view.js', 'kci-view.css'}
 TEXT = {'.js', '.css', '.html', '.json', '.webmanifest', '.svg', '.txt'}
 STAMP = re.compile(r'\?v=[a-f0-9]{10}')

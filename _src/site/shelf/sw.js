@@ -225,8 +225,25 @@ async function engine(req, url) {
   return r;
 }
 
+// A PDF shared to 연구실 from another app (the manifest's share_target: Android's 공유 → 연구실) comes as a form posted to
+// ./share, which no server answers: the files wait in this folder's own inbox and the shelf takes them in when it opens
+// (app-upload.js takeShared), as if they were dropped on it.
+const INBOX = 'shelf-inbox:' + ROOT;
+async function shared(req) {
+  try {
+    const form = await req.formData(), c = await caches.open(INBOX);
+    let n = 0;
+    for (const f of form.getAll('pdf')) {
+      if (!f || typeof f === 'string' || !f.size) continue;
+      await c.put(ROOT + 'inbox/' + Date.now() + '-' + n++, new Response(f, { headers: { 'content-type': 'application/pdf', 'x-name': encodeURIComponent(f.name || '공유한 PDF.pdf') } }));
+    }
+  } catch (e) { /* nothing kept: the shelf opens as usual */ }
+  return Response.redirect(ROOT + '?shared=1', 303);
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
+  if (req.method === 'POST' && req.url.split(/[?#]/)[0] === ROOT + 'share') return event.respondWith(shared(req));
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === self.location.origin && url.pathname.includes('/vendor/')) return event.respondWith(engine(req, url));
