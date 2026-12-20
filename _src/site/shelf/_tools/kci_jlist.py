@@ -1,7 +1,7 @@
 """Every paper of each law journal, as KCI's 논문정보 service (공공데이터포털, artiInfo openApiM310List) lists it by journal:
 shelf/kci/jlist/<sereId>.json — { "sere", "n": the papers KCI counts, "rows": [[id, vol, title, fp, lp, keywords, open, yyyymm]] }
   (KCI's article number, its issue number VOL…, the Korean title (else the other), first and last page, the Korean
-  keywords, whether KCI shows the full text, and the issue's year and month where KCI's theme number carries it (older
+  keywords, ORTE_YN (1/0/unknown, may refer to a preview), and the issue's year and month where KCI's theme number carries it (older
   issues), else '').
 
 The list has no authors, no volume and issue, and for newer issues no date. kci_index.py takes a listed paper only where it
@@ -33,7 +33,7 @@ def row(x):
     pg = lambda k: x.get(k, '') if re.fullmatch(r'\d{1,5}', x.get(k, '')) else ''
     kw = ', '.join(k.strip() for k in re.split(r'[,;]', x.get('KOR_KEYW', '')) if k.strip())
     return [aid, vol if re.fullmatch(r'VOL\d{6,12}', vol) else '', title, pg('FIRS_PG'), pg('FINI_PG'), kw[:200],
-            1 if x.get('ORTE_YN') == 'Y' else 0, ym]
+            {'Y': 1, 'N': 0}.get(x.get('ORTE_YN')), ym]
 
 
 def pack(src, dst):

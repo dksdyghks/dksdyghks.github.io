@@ -101,7 +101,17 @@ def item(aid, vol, title, sere='001309', theme='', kw='', open_='N'):
 
 
 class JournalListTests(BulkTests):
+    def test_arti_info_unreported_access(self):
+        for flag, expected in [('Y', 1), ('N', 0), ('', None), ('?', None), (None, None)]:
+            data = item('ART000000003', 'VOL000000002', '공개 여부', open_=flag)
+            if flag is None:
+                del data['ORTE_YN']
+            self.assertEqual(kci_jlist.row(data)[6], expected)
+
     def test_identity_across_lists_and_scripts(self):
+        self.assertEqual(kci_index.tkey('기본권의 ʻ제한ʼ'), kci_index.tkey('기본권의 ？제한？'))
+        self.assertNotEqual(kci_index.tkey('ʻ제한ʼ의 범위'), kci_index.tkey('ʻ보장ʼ의 범위'))
+        self.assertNotEqual(kci_index.tkey('Hawaiʻi'), kci_index.tkey('Hawaii'))
         self.assertNotEqual(kci_index.tkey('民法'), kci_index.tkey('刑法'))
         self.assertEqual(kci_index.tkey('헌법 – 재판'), kci_index.tkey('헌법재판'))
         self.assertFalse(kci_index.compatible(dict(j='공법연구'), dict(j='공법학연구')))
@@ -145,13 +155,16 @@ class JournalListTests(BulkTests):
         self.assertEqual(sorted(got), ['ART000000002', 'ART000000003'])
         self.assertEqual({k: got['ART000000002'].get(k) for k in ('j', 'p', 'y', 'm', 'v', 'i', 'a', 'ab')},
                          {'j': '헌법학연구', 'p': '한국헌법학회', 'y': '2025', 'm': '06', 'v': '10', 'i': '2', 'a': ['기'], 'ab': '주제어: 헌법재판'})
-        self.assertEqual((got['ART000000003']['y'], got['ART000000003']['m'], got['ART000000003'].get('open')), ('2004', '06', True))
+        self.assertEqual((got['ART000000003']['y'], got['ART000000003']['m']), ('2004', '06'))
+        self.assertNotIn('open', got['ART000000003'])  # ORTE_YN=Y also covers previews
+        self.assertEqual(kci_jlist.load(self.kci)['001309']['rows'][2]['open'], 1)
         out = os.path.join(self.tmp.name, 'kciq')
         kci_index.main(self.kci, out)
         lines = open(os.path.join(out, 'm', '0.tsv'), encoding='utf-8').read().splitlines()
         titles = [x.split('\t')[12] for x in lines]
         self.assertEqual(titles.count('헌법재판의 기능'), 1)   # (the yearly list's row of it is not added again)
         self.assertEqual(len(lines), 5)
+        self.assertEqual(next(x.split('\t')[8] for x in lines if x.startswith('ART000000003\t')), '0')
         arts = json.load(open(os.path.join(out, 'fast', 'articles.json'), encoding='utf-8'))['data']
         self.assertEqual(sorted(arts), ['ART000000001', 'ART000000002', 'ART000000003'])
 
