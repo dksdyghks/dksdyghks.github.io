@@ -56,8 +56,13 @@ for (const room of ['1502','0608']) {
   }
   test(room+' uses the shipped index for every archive ID, including missing journals and search terms',async()=>{
     const {search,journals}=await load();
-    const all=await search('',{size:records.length+1});
-    assert.deepEqual(new Set(all.rows.map(x=>x.id)),new Set(records.map(x=>x.id)));
+    const v=JSON.parse(readFileSync(new URL('../1502/kciq/fast/v.json',import.meta.url),'utf8'));
+    const all=await search('',{size:v.n+1});
+    // every gathered paper by its id; the rest are KCI's yearly list (kci_bulk.py): no id, but a title and a year
+    assert.deepEqual(new Set(all.rows.filter(x=>x.id).map(x=>x.id)),new Set(records.map(x=>x.id)));
+    const bulk=all.rows.filter(x=>!x.id);
+    assert.equal(bulk.length,v.n-records.length);
+    assert.ok(bulk.every(x=>x.t&&/^\d{4}$/.test(x.y)&&x.m===''&&!/^주제어/.test(x.ab)));
     const r=await search('처분의 일부취소');
     assert.ok(r.rows.some(x=>x.id==='ART003414947'));
     const js=await journals();

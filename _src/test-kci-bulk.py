@@ -1,0 +1,120 @@
+"""KCI's yearly list (kci_bulk.py), its papers in the word index (kci_index.py), and the side-by-side OAI reading
+(kci_sweep.py) — all offline, with made-up papers."""
+import csv, json, os, sys, tempfile, unittest
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent / 'site' / 'shelf' / '_tools'))
+import kci_bulk, kci_index, kci_sweep
+
+COLS = list(kci_bulk.COLS) + ['논문명(외국어)', '학술지명(외국어)', '발행기관명(영문)', '등재구분', '해외 등재 구분', '키워드(외국어)', '키워드(영문)']
+
+
+def row(**kw):
+    base = {c: '' for c in COLS}
+    base.update({'발행년': '2025', '데이터기준일': '2026-09-15', '권': '10', '호': '2', '시작페이지': '1', '끝페이지': '30'})
+    base.update(kw)
+    return base
+
+
+class BulkTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.kci = os.path.join(self.tmp.name, 'kci')
+        os.makedirs(os.path.join(self.kci, 'law'))
+        gathered = [dict(id='ART000000001', t='이미 모은 논문', a=['갑'], j='헌법학연구', p='한국헌법학회', y='2025', m='06')]
+        with open(os.path.join(self.kci, 'law', '2025-06.json'), 'w', encoding='utf-8') as fh:
+            json.dump(gathered, fh, ensure_ascii=False)
+        with open(os.path.join(self.kci, 'law', 'index.json'), 'w', encoding='utf-8') as fh:
+            json.dump({'months': {'2025-06': 1}}, fh)
+        self.csv = os.path.join(self.tmp.name, 'list.csv')
+        rows = [
+            row(**{'논문명(국문)': '선거운동 기간의 제한', '저자': '을', '공동저자': '병, 을', '학술지명(국문)': '공법연구',
+                   '발행기관명(국문)': '한국공법학회', '주제분야': '사회과학 > 법학 > 공법 > 헌법', '키워드(국문)': '선거운동, 기간 ',
+                   '국제표준연속간행물': '12250775'}),
+            row(**{'논문명(국문)': '선거운동 기간의 제한', '저자': '을', '학술지명(국문)': '공법연구', '발행기관명(국문)': '한국공법학회',
+                   '주제분야': '사회과학 > 법학'}),                                                         # the same paper again
+            row(**{'논문명(국문)': '학교 교육과정', '저자': '정', '학술지명(국문)': '교육방법연구', '주제분야': '사회과학 > 교육학'}),  # not law
+            row(**{'논문명(국문)': '정당 지지의 변화', '저자': '무', '학술지명(국문)': '선거연구', '주제분야': '사회과학 > 정치외교학'}),  # 선거연구
+            row(**{'논문명(국문)': '헌법재판의 기능', '저자': '기', '학술지명(국문)': '헌법학연구', '발행기관명(국문)': '한국헌법학회',
+                   '주제분야': '복합학 > 학제간연구'}),                                                   # a journal already gathered
+            row(**{'논문명(국문)': '이미 모은 논문', '저자': '갑', '학술지명(국문)': '헌법학연구', '발행기관명(국문)': '한국헌법학회',
+                   '주제분야': '사회과학 > 법학'}),                                                     # brought by OAI already
+        ]
+        with open(self.csv, 'w', encoding='utf-8-sig', newline='') as fh:
+            w = csv.DictWriter(fh, fieldnames=COLS)
+            w.writeheader()
+            w.writerows(rows)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_law_papers_of_the_list(self):
+        kci_bulk.main(self.csv, self.kci)
+        got = json.load(open(os.path.join(self.kci, 'bulk', '2025.json'), encoding='utf-8'))
+        self.assertEqual(sorted(r['t'] for r in got), ['선거운동 기간의 제한', '이미 모은 논문', '정당 지지의 변화', '헌법재판의 기능'])
+        first = next(r for r in got if r['t'] == '선거운동 기간의 제한')
+        self.assertEqual(first['a'], ['을', '병'])
+        self.assertEqual(first['sn'], '1225-0775')
+        self.assertEqual(first['kw'], '선거운동, 기간')
+        self.assertNotIn('id', first)
+        self.assertEqual(json.load(open(os.path.join(self.kci, 'bulk', 'index.json')))['years'], {'2025': 4})
+
+    def test_index_takes_only_what_oai_has_not_brought(self):
+        kci_bulk.main(self.csv, self.kci)
+        extra = kci_index.bulk_papers(self.kci, [dict(t='이미 모은 논문', y='2025')])
+        self.assertEqual(len(extra), 3)
+        self.assertTrue(all('id' not in r and 'm' not in r for r in extra))
+        self.assertEqual(next(r for r in extra if r['t'] == '선거운동 기간의 제한')['ab'], '주제어: 선거운동, 기간')
+        out = os.path.join(self.tmp.name, 'kciq')
+        kci_index.main(self.kci, out)
+        v = json.load(open(os.path.join(out, 'v.json'), encoding='utf-8'))
+        self.assertEqual(v['n'], 4)
+        lines = open(os.path.join(out, 'm', '0.tsv'), encoding='utf-8').read().splitlines()
+        self.assertEqual(sum(1 for x in lines if x.startswith('ART')), 1)
+        arts = json.load(open(os.path.join(out, 'fast', 'articles.json'), encoding='utf-8'))['data']
+        self.assertEqual(list(arts), ['ART000000001'])
+
+    def test_not_the_list(self):
+        bad = os.path.join(self.tmp.name, 'bad.csv')
+        with open(bad, 'w', encoding='utf-8') as fh:
+            fh.write('a,b\n1,2\n')
+        with self.assertRaises(SystemExit):
+            kci_bulk.main(bad, self.kci)
+
+
+class SweepTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.kci = os.path.join(self.tmp.name, 'kci')
+        os.makedirs(os.path.join(self.kci, 'law'))
+        with open(os.path.join(self.kci, 'law', 'index.json'), 'w') as fh:
+            json.dump({'months': {}}, fh)
+        with open(os.path.join(self.kci, 'state.json'), 'w') as fh:
+            json.dump({'back': '2013-03-25', 'through': '2026-12-19'}, fh)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_days_left_and_the_gathering_moved_past_them(self):
+        days, _ = kci_sweep.todo(self.kci)
+        self.assertEqual(days, ['2013-03-24', '2013-03-23', '2013-03-22', '2013-03-21'])
+        out = os.path.join(self.tmp.name, 'out', 'sweep-0')
+        os.makedirs(out)
+        paper = dict(id='ART000000009', t='가상', a=['갑'], j='헌법학연구', p='한국헌법학회', y='2013', m='03')
+        for d, recs in (('2013-03-24', [paper]), ('2013-03-23', []), ('2013-03-21', [])):
+            with open(os.path.join(out, d + '.json'), 'w', encoding='utf-8') as fh:
+                json.dump(recs, fh, ensure_ascii=False)
+        with open(os.path.join(out, 'part-2013-03-22.json'), 'w') as fh:
+            json.dump({'day': '2013-03-22', 'token': 't', 'n': 100, 'got': []}, fh)
+        left, read = kci_sweep.merge(self.kci, os.path.join(self.tmp.name, 'out'))
+        self.assertEqual((left, read), (1, 4))
+        state = json.load(open(os.path.join(self.kci, 'state.json')))
+        self.assertEqual(state['back'], '2013-03-23')   # (as far as the days read run on without a gap)
+        sweep = json.load(open(os.path.join(self.kci, 'sweep.json')))
+        self.assertEqual(sweep['done'], ['2013-03-21'])
+        self.assertEqual(list(sweep['parts']), ['2013-03-22'])
+        self.assertEqual(json.load(open(os.path.join(self.kci, 'law', '2013-03.json'), encoding='utf-8'))[0]['id'], 'ART000000009')
+        self.assertEqual(kci_sweep.todo(self.kci)[0], ['2013-03-22'])
+
+
+if __name__ == '__main__':
+    unittest.main()

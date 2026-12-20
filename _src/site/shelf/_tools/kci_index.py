@@ -1,6 +1,8 @@
 """The KCI law papers found by their words: shelf/kciq/, an index of the law papers gathered into shelf/kci/law/ (by
 kci_oai.py from KCI's OAI-PMH), built from each paper's title, authors, journal and the start of its abstract, so that
 논문 찾기 finds a law paper by what it is about — on this device, offline, with no daily limit.
+Also the law papers of KCI's yearly list (shelf/kci/bulk/, kci_bulk.py) the gathering has not yet brought: these have no
+id (an empty first column), no month and, in the abstract's place, their keywords ('주제어: …').
 
   shelf/kciq/v.json       { v, n, shards, block, journals:[[name, publisher, count], …], ymMin, ymMax, stop, built }
   shelf/kciq/f.bin        for each paper, in the index's order (newest first): u16 journalIdx, u16 ym (year*13+month,
@@ -79,6 +81,24 @@ def num(x):
         return 0
 
 
+def bulk_papers(src, gathered):
+    """the papers of shelf/kci/bulk/ (kci_bulk.py: KCI's yearly list, no article number) that the OAI gathering has not
+    brought (the same title in the same year): no id, no month, their keywords where the abstract would be"""
+    d = os.path.join(src, 'bulk')
+    key = lambda r: (re.sub(r'[^0-9a-z가-힣]', '', r.get('t', '').lower()), str(r.get('y', '')))
+    have, out = {key(r) for r in gathered}, []
+    for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if re.fullmatch(r'\d{4}\.json', name):
+            for r in json.load(open(os.path.join(d, name), encoding='utf-8')):
+                if r.get('t') and r.get('j') and key(r) not in have:
+                    have.add(key(r))
+                    row = {k: r[k] for k in ('t', 'a', 'j', 'p', 'y', 'v', 'i', 'fp', 'lp') if r.get(k)}
+                    if r.get('kw'):
+                        row['ab'] = '주제어: ' + r['kw']
+                    out.append(row)
+    return out
+
+
 def main(src, dst, commit=''):
     law = os.path.join(src, 'law')
     papers = {}
@@ -88,13 +108,14 @@ def main(src, dst, commit=''):
                 if r.get('id'):
                     papers[r['id']] = r   # (a paper kept under two months: the later file wins, as the list is sorted)
     docs = list(papers.values())
+    docs += bulk_papers(src, docs)
     if not docs:
         sys.exit('no law papers to index')
     # newest first: year, then month, then journal, then volume and issue descending, then first page
     def ym(r):
         y, m = num(r.get('y')), num(r.get('m'))
         return y * 13 + (m if 1 <= m <= 12 else 0) if y else 0   # month 0..12 (0 = unknown); *13 so Dec-Y and unknown-month-(Y+1) never collide
-    docs.sort(key=lambda r: (-ym(r), r.get('j', ''), -num(r.get('v')), -num(r.get('i')), num(r.get('fp')), r['id']))
+    docs.sort(key=lambda r: (-ym(r), r.get('j', ''), -num(r.get('v')), -num(r.get('i')), num(r.get('fp')), r.get('id', ''), r.get('t', '')))
 
     # the journals, most papers first
     jc = collections.Counter((r.get('j', ''), r.get('p', '')) for r in docs)
@@ -147,7 +168,7 @@ def main(src, dst, commit=''):
                     t = t[:NAME - 1] + '…'
                 ab = re.sub(r'\s+', ' ', r.get('ab', '')).replace('\t', ' ')[:LEAD]
                 au = '·'.join(r.get('a', []))[:120].replace('\t', ' ')
-                fh.write('\t'.join(str(x) for x in [r['id'], r.get('o', ''), jidx[(r.get('j', ''), r.get('p', ''))],
+                fh.write('\t'.join(str(x) for x in [r.get('id', ''), r.get('o', ''), jidx[(r.get('j', ''), r.get('p', ''))],
                          ('%04d%02d' % (num(r.get('y')), num(r.get('m')))) if num(r.get('y')) else '',
                          num(r.get('v')) or '', num(r.get('i')) or '', num(r.get('fp')) or '', num(r.get('lp')) or '',
                          1 if r.get('open') else 0, num(r.get('c')) or '', r.get('doi', ''), au, t, ab]) + '\n')
@@ -184,6 +205,8 @@ def main(src, dst, commit=''):
     if os.path.exists(manifest):
         groups = collections.defaultdict(set)
         for r in docs:
+            if not r.get('id'):
+                continue
             ji = jidx[(r.get('j',''),r.get('p',''))]
             groups[(ji,r.get('v',''),r.get('i',''),r.get('y',''))].add(r['id'])
         with open(manifest, encoding='utf-8') as fd:
@@ -229,7 +252,7 @@ def main(src, dst, commit=''):
                 if not refs[key] or refs[key][-1][0] != i:
                     refs[key].append([i, int(k=='ab')])
     put('refs', dict(refs))
-    put('articles', {doc['id']:i for i, doc in enumerate(docs)})
+    put('articles', {doc['id']:i for i, doc in enumerate(docs) if doc.get('id')})
     with open(os.path.join(fast, 'v.json'), 'w', encoding='utf-8') as fh:
         json.dump(dict(meta, group=group, refs=1, checked=checked), fh, ensure_ascii=False, separators=(',', ':'))
     print(len(docs), 'papers,', len(journals), 'journals,', len(lists), 'pieces,',
@@ -241,7 +264,7 @@ def main(src, dst, commit=''):
             and os.getenv('GITHUB_WORKFLOW_REF','').endswith(('/kci-back.yml@refs/heads/main','/shelf-indexes.yml@refs/heads/main'))):
         try:
             from kci_sources import refresh
-            refresh(src, docs)
+            refresh(src, [d for d in docs if d.get('id')])
         except Exception as e:
             print('Publisher links deferred:',type(e).__name__)
 

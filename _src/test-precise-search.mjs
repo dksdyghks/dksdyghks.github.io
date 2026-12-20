@@ -40,7 +40,8 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     const included=await search('공직선거법 AND 선거운동',{size:500});
     assert.ok(included.rows.some(x=>x.id==='ART003344590'));
     const excluded=await search('"선거운동" -공직선거법',{size:500});
-    assert.ok(!excluded.rows.some(x=>included.rows.some(y=>x.id===y.id)));
+    const key=x=>x.id||x.t+'|'+x.y+'|'+x.journal;   // (a paper of KCI's yearly list has no id)
+    assert.ok(!excluded.rows.some(x=>included.rows.some(y=>key(x)===key(y))));
   });
   test(room+' unified feed does not widen constrained questions or reuse unrestricted answers',()=>{
     const f=p.feed('행정 -형법','ARTICLE');

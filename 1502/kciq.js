@@ -9,6 +9,7 @@
 import * as store from './store.js';
 
 const BASE = new URL('./kciq/', import.meta.url);
+const MAX_BLOCKS = 250;   // (rows in blocks of 512: up to 128,000 papers, every law paper KCI holds)
 const LETTERS = /[^0-9A-Za-zㄱ-ㆎ가-힣㐀-䶿一-鿿豈-﫿]+/g;
 export const words = (q) => String(q || '').normalize('NFKC').replace(LETTERS, ' ').toLowerCase().split(' ').filter(Boolean);
 // a word's ending particle, as typed ('직업의 자유', '헌법재판소의 결정'), is not asked for: '업의' would leave out every title
@@ -259,7 +260,7 @@ async function filtered(v, filter) {
   if (cache.has(filter.key)) return cache.get(filter.key);
   const ids=[],lvl=[];
   const count=Math.ceil(v.n/v.block);
-  if (!Number.isInteger(count) || count<1 || count>60) throw Object.assign(new Error('index size'),{code:'unavailable'});
+  if (!Number.isInteger(count) || count<1 || count>MAX_BLOCKS) throw Object.assign(new Error('index size'),{code:'unavailable'});
   for (let start=0;start<count;start+=5) {
     const batch=await Promise.all(Array.from({length:Math.min(5,count-start)},(_,i)=>blockLines(v,start+i)));
     for (const [i,lines] of batch.entries()) {
@@ -282,7 +283,7 @@ const provisions = new WeakMap();
 async function provisionRows(v) {
   const entries = [], count = Math.ceil(v.n / v.block);
   // Same public row blocks as a DOI search. Bound concurrent transfers.
-  if (!Number.isInteger(count) || count < 1 || count > 60) throw Object.assign(new Error('index size'),{code:'unavailable'});
+  if (!Number.isInteger(count) || count < 1 || count > MAX_BLOCKS) throw Object.assign(new Error('index size'),{code:'unavailable'});
   for (let start=0; start<count; start+=5) {
     const batch = await Promise.all(Array.from({length:Math.min(5,count-start)},(_,i)=>blockLines(v,start+i)));
     for (const [i,lines] of batch.entries()) {
@@ -386,12 +387,14 @@ async function blockLines(v,b) {
 async function rowOf(v, id) {
   const b = Math.floor(id / v.block), lines = await blockLines(v,b);
   const row = (lines[id - b * v.block] || '').split('\t');
-  if (!row[0]) return null;
+  if (!row[0] && !row[12]) return null;   // (a paper of KCI's yearly list has no id: kci_bulk.py)
   const [kid, o, j, ym, vol, iss, fp, lp, open, cites, doi, authors, title, ab] = row;
   const jn = v.journals[Number(j)] || ['', '', 0];
-  return { id: kid, o, journal: jn[0], publisher: jn[1], y: ym ? ym.slice(0, 4) : '', m: ym ? String(Number(ym.slice(4, 6))) : '',
+  // (a paper of KCI's yearly list: no month, and its keywords where the abstract would be — kept as keywords, not shown as one)
+  const kw = /^주제어: /.test(ab || '') ? ab.slice(5).split(/,\s*/).filter(Boolean) : [];
+  return { id: kid, o, journal: jn[0], publisher: jn[1], y: ym ? ym.slice(0, 4) : '', m: ym && Number(ym.slice(4, 6)) ? String(Number(ym.slice(4, 6))) : '',
     v: vol || '', i: iss || '', fp: fp || '', lp: lp || '', open: open === '1', c: Number(cites) || 0, doi: doi || '',
-    a: authors ? authors.split('·') : [], t: title || '', ab: ab || '' };
+    a: authors ? authors.split('·') : [], t: title || '', ab: kw.length ? '' : ab || '', kw };
 }
 // A DOI is an identifier, not a bag of words. Keep punctuation (even a
 // terminal period can be registered) until after the exact lookup.
@@ -429,14 +432,14 @@ async function doiTable(v) {
   if (doiTables.has(v)) return doiTables.get(v);
   const pending = (async () => {
     const table = new Map(), count = Math.ceil(v.n / v.block);
-    if (!Number.isInteger(count) || count < 1 || count > 60) throw new Error('DOI index unavailable');
+    if (!Number.isInteger(count) || count < 1 || count > MAX_BLOCKS) throw new Error('DOI index unavailable');
     for (let start = 0; start < count; start += 6) {
       const batch = Array.from({length: Math.min(count - start, 6)}, (_,i) => start + i);
       await Promise.all(batch.map(async b => {
         const lines = await blockLines(v,b);
         for (let k=0; k<v.block && b*v.block+k<v.n; k++) {
           const row = lines[k]?.split('\t',11);
-          if (!row || row.length < 11 || !/^ART\d+$/.test(row[0])) throw new Error('Incomplete DOI index');
+          if (!row || row.length < 11 || !/^(?:ART\d+)?$/.test(row[0])) throw new Error('Incomplete DOI index');
           if (!row[10]) continue;
           const key = row[10].trim().toLowerCase();
           table.set(key, table.has(key) ? -1 : b*v.block+k);

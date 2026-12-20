@@ -1,0 +1,93 @@
+# 연구실 책장: every law paper KCI holds, read at once (12.20, the owner's request) — the days the hourly gathering
+# (kci-back.yml) has not yet reached are split among four jobs that read KCI's OAI-PMH side by side, each about five hours,
+# one page at a time with a pause; the law papers they bring go into 1502/kci/law/ and the word index is made again. While
+# days are left, the next run is asked for; the hourly gathering is moved past the days read this way.
+name: 연구실 책장 KCI 법학 논문 한꺼번에 모으기
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  actions: write   # to ask for the next run
+concurrency:
+  group: kci-sweep
+  cancel-in-progress: false
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        k: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          sparse-checkout: |
+            1502/kci
+            _src/site/shelf/_tools
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: This job's days (KCI OAI-PMH)
+        continue-on-error: true
+        run: |
+          cd _src/site/shelf/_tools
+          python3 kci_sweep.py run "$GITHUB_WORKSPACE/1502/kci" ${{ matrix.k }} 4 "$RUNNER_TEMP/sweep" 18600
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sweep-${{ matrix.k }}
+          path: ${{ runner.temp }}/sweep
+          if-no-files-found: ignore
+          retention-days: 3
+  merge:
+    needs: read
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: shelf-indexes   # (the hourly gathering and the weekly refresh write the same files: never at the same time)
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sweep-*
+          path: ${{ runner.temp }}/sweep
+      - name: The days read, into 1502/kci/law/
+        id: merge
+        run: |
+          mkdir -p "$RUNNER_TEMP/sweep"
+          cd _src/site/shelf/_tools
+          python3 kci_sweep.py merge "$GITHUB_WORKSPACE/1502/kci" "$RUNNER_TEMP/sweep"
+      - name: Build the KCI law-paper word index
+        run: |
+          python3 _src/site/shelf/_tools/kci_backfill_pub.py 1502/kci
+          python3 _src/site/shelf/_tools/kci_index.py 1502/kci 1502/kciq
+      - name: Publish
+        run: |
+          if git diff --quiet -- 1502/kci 1502/kciq && [ -z "$(git ls-files --others --exclude-standard 1502/kci 1502/kciq)" ]; then
+            echo "no change"; exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A 1502/kci 1502/kciq
+          git commit -q -m '연구실 책장: KCI 법학 논문 한꺼번에 모으기'
+          for i in 1 2 3 4; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 15; done
+          curl -s -o /dev/null -w 'pages build: %{http_code}\n' -X POST -H "Authorization: Bearer ${{ github.token }}" \
+            -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${{ github.repository }}/pages/builds" || true
+      - name: The next run, while days are left
+        if: steps.merge.outputs.left != '0' && steps.merge.outputs.read != '0'   # (a run that read nothing, KCI not answering, does not ask again)
+        run: |
+          curl -s -o /dev/null -w 'next run asked: %{http_code}\n' -X POST -H "Authorization: Bearer ${{ github.token }}" \
+            -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${{ github.repository }}/actions/workflows/kci-sweep.yml/dispatches" \
+            -d '{"ref":"main"}' || true
