@@ -26,6 +26,13 @@ class TestKCI(unittest.TestCase):
         a=self.read(page(1,'a&amp;b',2),page(2,'',2))
         self.assertEqual([x['id'] for x in a],['ART123456781','ART123456782'])
         self.assertEqual(a[0]['t'],'행정법 연구');self.assertEqual(a[0]['a'],['가나다'])
+    def test_journal_numbers(self):
+        r=o.records(page().replace('<a:journal-name>','<a:pissn>1229-3555</a:pissn><a:journal-name>').replace(
+            '<a:article-categories>','<a:uci>G704-002101.2026.36.4.001</a:uci><a:article-categories>'))[0]
+        self.assertEqual((r['sn'],r['sere']),('1229-3555','002101'))
+        r=o.records(page())[0]
+        self.assertNotIn('sn',r);self.assertNotIn('sere',r)
+
     def test_journals_filed_under_politics(self):
         def one(j,cat):
             return o.records(page().replace('<a:journal-name>행정법연구</a:journal-name><a:article-categories>법학</a:article-categories>',

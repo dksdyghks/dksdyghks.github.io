@@ -89,13 +89,15 @@ def records(xml):
         oai = re.fullmatch(r'oai:kci\.go\.kr:ARTI/(\d+)', tag(r, 'identifier'))
         cites = tag(r, 'citation-count')
         doi = re.sub(r'^https?://(?:dx\.)?doi\.org/', '', tag(r, 'doi'))
+        uci = re.match(r'G704-(\d{6})\.', tag(r, 'uci'))   # KCI's own journal number (sereId), the same for every issue
+        issn = next((x for x in (tag(r, 'pissn'), tag(r, 'eissn')) if re.fullmatch(r'\d{4}-\d{3}[\dX]', x)), '')   # tells same-named journals apart
         rec = dict(id=arti, t=re.sub(r'\s+', ' ', title), a=[n for n in names if n][:6], j=journal, p=tag(r, 'publisher-name'),
                    y=tag(r, 'pub-year'), m=tag(r, 'pub-mon'), v=tag(r, 'volume'), i=tag(r, 'issue'), s=tag(r, 'serno'),
                    fp=tag(r, 'fpage'), lp=tag(r, 'lpage'), open=tag(r, 'orte-open-yn') == 'Y',
                    ab=(ab[:158] + '…') if len(ab) > 160 else ab, d=tag(r, 'datestamp'),
                    o=oai.group(1) if oai else '',                      # KCI's OAI number: the whole record (full abstract) on demand
                    c=int(cites) if cites.isdigit() and int(cites) > 0 else None,   # times cited, as KCI counts
-                   doi=doi if doi.startswith('10.') else '')
+                   doi=doi if doi.startswith('10.') else '', sn=issn, sere=uci.group(1) if uci else '')
         if not kci_scope.in_field(journal):   # a journal entirely of another field (조세·민사·지재 …): kept, but out of the feed
             rec['pub'] = 0
         out.append({k: v for k, v in rec.items() if v not in ('', [], None, False) or k in ('open', 'pub')})

@@ -1,0 +1,40 @@
+# 연구실 책장: KCI's journal registry (1502/kci/journals.json) from its OAI-PMH set JOUR — each journal's KCI number,
+# Korean and English titles, publisher, subject and own site. KCI answers JOUR one record at a time, so a run reads for
+# about forty minutes with a pause between records and the next run resumes; once the end is reached it rests ninety days.
+name: 연구실 책장 KCI 학술지 목록
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: kci-journals
+  cancel-in-progress: false
+jobs:
+  journals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: KCI journals (OAI-PMH JOUR)
+        timeout-minutes: 45
+        continue-on-error: true
+        env:
+          KCI_BUDGET: '2400'
+        run: python3 _src/site/shelf/_tools/kci_journals.py 1502/kci
+      - name: Publish when changed
+        run: |
+          if git diff --quiet -- 1502/kci/journals.json && [ -z "$(git ls-files --others --exclude-standard 1502/kci/journals.json)" ]; then
+            echo "no change"; exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add 1502/kci/journals.json
+          git commit -q -m '연구실 책장: KCI 학술지 목록'
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 10; done
