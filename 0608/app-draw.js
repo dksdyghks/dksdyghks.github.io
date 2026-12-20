@@ -124,7 +124,12 @@ function render() {
   if (S.view.kind === 'memos') { renderMemoView(c); return; }
   if (S.q) { renderSearch(c); return; }
   if (lawView()) { const b = c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale):not([hidden])') || c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale)'); if (!b || b.dataset.law !== lawQ().trim() || b.dataset.mode !== S.view.kind || !b.querySelector('.law-home, .law-res')) renderLaw(c); return; }   // asked of servers: drawn again only for a new question
-  if (S.view.kind === 'papers') { const b = c.querySelector(':scope > .pp-body'); if (!b || b.dataset.ppkey !== paperKey() || !b.querySelector('.pp-home, .pp-res, .pp-kci, .pp-jv')) renderPapers(c); return; }
+  if (S.view.kind === 'papers') {
+    const b = c.querySelector(':scope > .pp-body');
+    if (!b || b.dataset.ppkey !== paperKey() || !b.querySelector('.pp-home, .pp-res, .pp-kci, .pp-jv')) renderPapers(c);
+    else b.querySelector(':scope > .pp-res')?._refreshShelf?.();
+    return;
+  }
   if (S.view.kind === 'write') { write.show(c, { files: liveFiles, textOf, toast, openFrom }); return; }   // (drawn once: kept as typed while the app redraws)
   if (S.view.kind === 'trash') { renderTrash(c); atticPaint(c); atticLoad(); }
   else renderFolder(c, S.view.folder);

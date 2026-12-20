@@ -236,6 +236,13 @@ for (const room of ['1502','0608','_src/site/shelf']) {
         assert.equal(checkedPdf(result,{kci:{[id]:'2026-12-20'}}),undefined,id);
       }
     }
+    const world=(await search('세계헌법연구',{size:1500})).rows;
+    for (const id of ['ART003163743','ART003163747','ART003163749']) {
+      const x=world.find(x=>x.id===id);
+      assert.ok(x && data.kciPreview[id] && !data.kci[id]);
+      assert.equal(checkedPdf(x,data)?.url,'https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+id.slice(3));
+      for (const diff of [{lp:'0'},{a:['다른 저자']},{v:'32'},{i:'2'}]) assert.equal(checkedPdf({...x,...diff},data),undefined);
+    }
     for (const id of ['ART003302336','ART003360771']) {
       const source=pubs.find(x=>x.id===id);
       const result={...source,t:p.tidyTitle(source.t)};
@@ -317,5 +324,37 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     const law=pubs.find(x=>x.id==='ART003071182');
     assert.equal(publisherRoute({...law,i:'99'},data).type,'search');
     assert.ok(seen.size>=167);
+  });
+}
+
+for (const room of ['1502','0608','0224']) {
+  test(room+' refreshes the visible shelf shortcut without a new search or a false title match',async()=>{
+    const dir=new URL('../'+room+'/',import.meta.url);
+    const papers=await import(new URL('papers.js',dir)), kci=await import(new URL('kci.js',dir));
+    const x={kci:'ART003310162',t:'외교공관지역의 불가침성과 관할권 면제의 한계',a:['임석원']};
+    let files=[],badge=null,shortcut=null,focus=false,changes=0;
+    const title={append(e){badge=e}};
+    const button={
+      querySelector:s=>s==='b'?title:badge,focus(){focus=true},
+      insertAdjacentHTML(pos,html){
+        assert.equal(pos,'afterend'); changes++;
+        const id=html.match(/data-open="([^"]+)"/)?.[1];
+        shortcut={dataset:{open:id},contains:()=>!!id,remove(){shortcut=null}};
+      }
+    };
+    const row={dataset:{row:'0'},querySelector:s=>s.startsWith('[data-open]')?null:s.includes('.pp-direct')?shortcut:button};
+    const list={querySelectorAll:()=>[row]};
+    const {syncPaperShelf}=await loadShelf(dir,['app-papers-find.js','app-paper-sheet.js'],{
+      papers,kci,liveFiles:()=>files,stem:s=>s.replace(/\.pdf$/,''),hasAuthor:s=>s.includes('_'),
+      document:{activeElement:null},el:(tag,cls,msg)=>({msg,remove(){badge=null}})
+    },{expose:['syncPaperShelf'],replace:{paperShortcut:(_,f)=>f?'<button data-open="'+f.id+'"></button>':''}});
+    const file={id:'one',name:'임석원_'+x.t+'.pdf',orig:''};
+    const redraw=()=>syncPaperShelf(list,[x]);
+    files=[{...file,orig:'KCI_FI003310115.pdf'}];redraw();assert.equal(changes,0);
+    files=[file];redraw();redraw();
+    assert.equal(changes,1);assert.equal(badge.msg,'내 책장');assert.equal(shortcut.dataset.open,'one');
+    files=[file,{...file,id:'two'}];redraw();
+    assert.equal(changes,2);assert.equal(badge,null);assert.equal(shortcut.dataset.open,undefined);
+    assert.equal(focus,true);
   });
 }

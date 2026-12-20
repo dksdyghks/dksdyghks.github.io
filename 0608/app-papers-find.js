@@ -328,6 +328,26 @@ function ppRow(r, shelf, jOf, kind) {
   const fx = favX(r), fk = favOf(fx), key = fk || favKey(fx);
   return `<div class="kci-item${key ? '' : ' no-x'}" data-row="${r.n}"><button type="button" class="lrow pp-row" data-pr="${r.n}"><b>${esc(r.t)}${badges}</b>${r.reading ? `<span class="pp-read">${esc(r.reading)}</span>` : ''}<span>${meta}</span>${ab}</button>${paperShortcut(r,mine)}${key ? favBtn(key, !!fk) : ''}</div>`;
 }
+// An upload changes shelf membership without changing the query or record version.
+// Preserve the result, its focus and the favourite button while replacing just the shortcut.
+function syncPaperShelf(list, records) {
+  const shelf = shelfTitles();
+  for (const row of list.querySelectorAll(':scope > .kci-item[data-row]')) {
+    const r = records[Number(row.dataset.row)];
+    if (!r) continue;
+    const mine = matchingFile(shelf, r), old = row.querySelector(':scope > .pp-direct');
+    if (old?.dataset.open === mine?.id) continue;
+    const button = row.querySelector(':scope > [data-pr]');
+    if (!button) continue;
+    const badge = button.querySelector('.pp-mine');
+    if (mine && !badge) button.querySelector('b').append(el('em', 'pp-mine', '내 책장'));
+    if (!mine) badge?.remove();
+    const focused = old?.contains(document.activeElement);
+    old?.remove();
+    button.insertAdjacentHTML('afterend', paperShortcut(r, mine));
+    if (focused) (row.querySelector('[data-open], .pp-direct a') || button).focus({preventScroll:true});
+  }
+}
 // Identify the partial archive independently of the title API, even
 // when other sources filled the first screen before the latter answered.
 function ppScope(v, onScreen) {
@@ -623,6 +643,12 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   };
   f.hear.add(hear);
   res._unhear = () => f.hear.delete(hear);
+  let files = S.index.files;
+  res._refreshShelf = () => {
+    if (files === S.index.files || res._token !== token || !live()) return;
+    syncPaperShelf(list, f.pool.recs);
+    files = S.index.files;
+  };
   res.onclick = async (e) => {
     const t = e.target;
     if (ppPick(t, cIn)) return;
