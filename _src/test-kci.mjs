@@ -64,6 +64,16 @@ for (const room of ['1502','0608']) {
     assert.ok([...gathered].every(id=>ids.has(id)));
     const listed=new Set();
     for(const f of readdirSync(new URL('../1502/kci/jlist/',import.meta.url))) for(const r of JSON.parse(read('../1502/kci/jlist/'+f)).rows) listed.add(r[0]);
+    const toc=json('contents'), dates=json('issue-years');
+    for(const [sid,issues] of Object.entries(toc)) for(const [vol,entries] of Object.entries(issues)) {
+      assert.match(dates[sid][vol][0], /^\d{4}$/);
+      for(const [id,[title]] of Object.entries(entries)) {
+        assert.match(id,/^ART\d{6,12}$/);
+        assert.ok(title);
+        listed.add(id);
+      }
+    }
+    assert.equal(ids.size,all.rows.filter(x=>x.id).length);
     const extra=all.rows.filter(x=>x.id&&!gathered.has(x.id));
     assert.ok(extra.every(x=>listed.has(x.id)&&/^\d{4}$/.test(x.y)&&x.t));
     const bulk=all.rows.filter(x=>!x.id);

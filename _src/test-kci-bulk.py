@@ -34,7 +34,7 @@ class BulkTests(unittest.TestCase):
                    '주제분야': '사회과학 > 법학'}),                                                         # the same paper again
             row(**{'논문명(국문)': '학교 교육과정', '저자': '정', '학술지명(국문)': '교육방법연구', '주제분야': '사회과학 > 교육학'}),  # not law
             row(**{'논문명(국문)': '정당 지지의 변화', '저자': '무', '학술지명(국문)': '선거연구', '주제분야': '사회과학 > 정치외교학'}),  # 선거연구
-            row(**{'논문명(국문)': '헌법재판의 기능', '저자': '기', '학술지명(국문)': '헌법학연구', '발행기관명(국문)': '한국헌법학회',
+            row(**{'논문명(국문)': '헌법재판의 기능', '저자': '기', '키워드(국문)': '권력분립', '학술지명(국문)': '헌법학연구', '발행기관명(국문)': '한국헌법학회',
                    '주제분야': '복합학 > 학제간연구'}),                                                   # a journal already gathered
             row(**{'논문명(국문)': '이미 모은 논문', '저자': '갑', '학술지명(국문)': '헌법학연구', '발행기관명(국문)': '한국헌법학회',
                    '주제분야': '사회과학 > 법학'}),                                                     # brought by OAI already
@@ -101,6 +101,41 @@ def item(aid, vol, title, sere='001309', theme='', kw='', open_='N'):
 
 
 class JournalListTests(BulkTests):
+    def test_catalog_uses_both_keys_and_never_infers_access(self):
+        vid = 'VOL000000111'
+        dates = {'001309': {vid: ['2010', '13', '1']}, '000436': {vid: ['2023', '', '6']}}
+        records = {'001309': {vid: {'ART000000001': ['이미 수집', '1', '10'],
+                                    'ART000000002': ['공개 미상', '11', '20']},
+                              'VOL000000222': {'ART000000003': ['호 불명', '21', '30']}},
+                   '000436': {vid: {'ART000000004': ['같은 번호 다른 학술지', '21', '30']}}}
+        for name, obj in [('issue-years', dates), ('contents', records)]:
+            Path(self.kci, name + '.json').write_text(json.dumps(obj), encoding='utf-8')
+        Path(self.tmp.name, 'kci-journals.json').write_text(json.dumps([
+            {'s': '001309', 'k': '헌법학연구'}, {'s': '000436', 'k': '공법연구'}]), encoding='utf-8')
+        rows = kci_index.jlist_papers(self.kci, {'ART000000001': {'j': '헌법학연구'}})
+        got = {x['id']: x for x in rows}
+        self.assertEqual(sorted(got), ['ART000000002', 'ART000000004'])
+        self.assertEqual((got['ART000000002']['y'], got['ART000000004']['y']), ('2010', '2023'))
+        self.assertTrue(all('open' not in x and 'm' not in x for x in rows))
+
+    def test_contents_rejects_wrong_issue(self):
+        sys.path.insert(0, str(Path(__file__).parent / 'kci-harvest'))
+        import kci_contents
+        page = """<input name="sereId" value="000436"><input name="volIsseId" value="VOL000000001"><input name="yr" value="2024">
+        <a onclick="fncList('2024','VOL000000001')">12권 1호</a>
+        <table><caption>논문 목록</caption><tr><td>1</td><td>
+        <a href="ciSereArtiView.kci?sereArticleSearchBean.artiId=ART000000001">헌법 &amp; 행정</a>
+        </td><td>갑</td><td>1 ~ 20</td><td></td></tr></table>"""
+        catalog = kci_contents.volumes(page, '000436')
+        self.assertEqual(catalog, {'VOL000000001': ['2024', '12', '1']})
+        self.assertEqual(kci_contents.contents(page, '000436', 'VOL000000001', catalog),
+                         {'ART000000001': ['헌법 & 행정', '1', '20']})
+        with self.assertRaises(ValueError):
+            kci_contents.contents(page, '000436', 'VOL000000002', catalog)
+        with self.assertRaises(ValueError):
+            kci_contents.volumes(page, '001309')
+
+
     def test_arti_info_unreported_access(self):
         for flag, expected in [('Y', 1), ('N', 0), ('', None), ('?', None), (None, None)]:
             data = item('ART000000003', 'VOL000000002', '공개 여부', open_=flag)
@@ -154,7 +189,7 @@ class JournalListTests(BulkTests):
         got = {r['id']: r for r in kci_index.jlist_papers(self.kci, papers)}
         self.assertEqual(sorted(got), ['ART000000002', 'ART000000003'])
         self.assertEqual({k: got['ART000000002'].get(k) for k in ('j', 'p', 'y', 'm', 'v', 'i', 'a', 'ab')},
-                         {'j': '헌법학연구', 'p': '한국헌법학회', 'y': '2025', 'm': '06', 'v': '10', 'i': '2', 'a': ['기'], 'ab': '주제어: 헌법재판'})
+                         {'j': '헌법학연구', 'p': '한국헌법학회', 'y': '2025', 'm': '06', 'v': '10', 'i': '2', 'a': ['기'], 'ab': '주제어: 권력분립, 헌법재판'})
         self.assertEqual((got['ART000000003']['y'], got['ART000000003']['m']), ('2004', '06'))
         self.assertNotIn('open', got['ART000000003'])  # ORTE_YN=Y also covers previews
         self.assertEqual(kci_jlist.load(self.kci)['001309']['rows'][2]['open'], 1)

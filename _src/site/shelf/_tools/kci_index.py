@@ -161,12 +161,48 @@ def tkey(t):
     return ''.join(c for c in text if c.isalnum())
 
 
+def issue_lists(src, lists):
+    """Read KCI's issue menu and individual contents. VOL numbers repeat across journals."""
+    def read(filename):
+        path = os.path.join(src, filename)
+        if not os.path.isfile(path):
+            return {}
+        with open(path, encoding='utf-8') as fh:
+            return json.load(fh)
+    catalog = {}
+    for sid, issues in read('issue-years.json').items():
+        for vid, (y, v, i) in issues.items():
+            if re.fullmatch(r'VOL[0-9]{6,12}', vid) and re.fullmatch(r'(?:18|19|20)[0-9]{2}', y):
+                catalog[sid, vid] = {'y': y, 'v': v, 'i': i}
+    for sid, issues in read('contents.json').items():
+        rows = lists.setdefault(sid, {'rows': []})['rows']
+        known = {r['id']: r for r in rows}
+        for vid, entries in issues.items():
+            if (sid, vid) not in catalog:
+                continue
+            for aid, (title, fp, lp) in entries.items():
+                if not re.fullmatch(r'ART[0-9]{6,12}', aid) or not title:
+                    continue
+                if aid not in known:
+                    row = dict(id=aid, t=title, vol=vid, fp=fp, lp=lp, kw='', ym='', toc=True)
+                    rows.append(row)
+                    known[aid] = row
+    return catalog
+
+
+# KCI article detail provides these parallel titles. Require the exact issue and pages too.
+# Do not merge arbitrary titles purely on the basis of shared pagination.
+JCJ_TRANSLATIONS = {
+    'ART002735363': ('The Right to Privacy and the Australian Constitution', '호주의 헌법과 프라이버시권', '155', '186'),
+    'ART002735369': ('State examinations in the living room -The legal and ethical limits of AI supported online proctoring systems-',
+                     '거실에서 실시하는 국가시험-인공지능 기반 온라인 시험 감독의 법적, 윤리적 한계-', '187', '220'),
+}
+
+
 def jlist_papers(src, papers):
-    """the papers of shelf/kci/jlist (each law journal's list, by KCI number) that the OAI gathering (papers: {id: row})
-    has not brought, as index rows. Each is dated by, in turn: its issue (VOL…) through a gathered paper of the same issue,
-    the same title in the same journal in KCI's yearly list (which brings the authors, volume and issue too), or the
-    year and month KCI's theme number gives; one that none dates is left out (it comes with the gathering)."""
+    """Merge the journal list with dated contents. A full OAI record always wins."""
     lists = kci_jlist.load(src)
+    catalog = issue_lists(src, lists)
     if not lists:
         return []
     names = {}   # sere → (journal, publisher) as the gathering names it, else KCI's registry, else the app's journal list
@@ -175,12 +211,16 @@ def jlist_papers(src, papers):
         for k, v in json.load(open(reg, encoding='utf-8')).get('sere', {}).items():
             if v.get('j'):
                 names[k] = (v['j'], v.get('p', ''))
+    current_titles = {}
     app = os.path.join(os.path.dirname(os.path.abspath(src)), 'kci-journals.json')
     if os.path.exists(app):
         for v in json.load(open(app, encoding='utf-8')):
             names.setdefault(v['s'], (v['k'], v.get('p', '')))
+            current_titles[v['s']] = (v['k'], v.get('p', ''))
     for sid, (j, pub, _) in VENUES.items():
         names.setdefault(sid, (j, pub))
+    names.setdefault('SER000003515', ('명지법학', '법학연구소'))
+    names.setdefault('SER000005834', ('행정법학', '한국행정법학회'))
     issue, seen = {}, collections.defaultdict(collections.Counter)
     for sere, d in lists.items():
         for r in d['rows']:
@@ -201,14 +241,30 @@ def jlist_papers(src, papers):
     for sere, d in sorted(lists.items()):
         if sere not in names:
             continue
-        j, p = names[sere]
         for r in d['rows']:
             if r['id'] in accepted:
                 continue
+            # Journals change names. Only apply confirmed current names to these 2026 issues.
+            listed = catalog.get((sere, r['vol']))
+            recent = r.get('toc') and listed and listed['y'] == '2026' and sere in ('000776', '001781', '001293', 'SER000002272')
+            j, p = current_titles.get(sere, names[sere]) if recent else names[sere]
             row = identify({'id': r['id'], 't': r['t'], 'j': j, 'p': p}, sere)
             when = issue.get((sere, r['vol']))
+            # Year is reliable even when the issue has no publication month.
+            if not when and listed and not r.get('ym'):
+                when = listed
             known = dict(row, fp=r.get('fp'), lp=r.get('lp'), y=(when or {}).get('y') or r.get('ym', '')[:4])
             same = [x for x in yearly.get((tkey(r['t']), tkey(j)), []) if compatible(known, x)]
+            parallel = JCJ_TRANSLATIONS.get(r['id'])
+            if parallel and sere == 'SER000004149' and when and not same:
+                en, ko, fp, lp = parallel
+                if (r['t'], r['fp'], r['lp']) == (en, fp, lp) and tuple(when.get(k) for k in ('y', 'v', 'i')) == ('2021', '8', '1'):
+                    pairs = [x for x in yearly.get((tkey(ko), tkey(j)), [])
+                             if tuple(x.get(k) for k in ('y', 'v', 'i', 'fp', 'lp')) == ('2021', '8', '1', fp, lp)]
+                    if len(pairs) == 1:
+                        same = pairs
+                        row['t'] = pairs[0]['t']
+                        row['ab'] = '주제어: ' + en
             if j in ('법학연구', '법학논총') and not row.get('sere'):
                 same = []
             if when:
@@ -225,8 +281,11 @@ def jlist_papers(src, papers):
             row.update({k: r[k] for k in ('fp', 'lp') if r[k]})
             # M310 ORTE_YN=Y includes previews (e.g. ART003336296). The reader
             # checks sources.json by article id for an actual download.
-            if r['kw']:
-                row['ab'] = '주제어: ' + r['kw']
+            # Adding an article ID must not drop words that made a yearly record searchable.
+            keywords = [same[0].get('kw')] if len(same) == 1 else []
+            words = list(dict.fromkeys(x.strip() for kw in keywords + [r['kw']] if kw for x in kw.split(',') if x.strip()))
+            if words:
+                row['ab'] = (row['ab'] + ', ' if row.get('ab') else '주제어: ') + ', '.join(words)
             accepted.add(row['id'])
             out.append({k: v for k, v in row.items() if v not in ('', None)})
     return out
