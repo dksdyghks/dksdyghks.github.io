@@ -1,0 +1,247 @@
+# 법학 학술지 57종의 무료 원문 확인 기록
+
+2026-12-20 한국시간 기준으로 32종을 조사하고 기존 22곳과 학교별 3종을 다시 대조했다. **26종 148편**을 연구실의 검색 결과 제목과 PDF 버튼에 연결했다. 학회·학교가 공개한 파일과 학회 공식 화면에서 제공한 교보 스콜라 자료를 포함한다. 파일은 저장소에 올리지 않았다. 미확인 목록에서 15종 88편, 기존 목록에서 11종 60편이다. 이 수치는 직접 연결한 논문 수이며 검색 색인 증가분과는 별개다.
+
+## 표를 읽는 법
+
+- 아래 표의 확인일은 모두 **2026-12-20**이다. 로그인 없이 새 요청으로 PDF 본문을 받고 파일 시작 표시와 페이지 수를 검사했다. 표제·발행지·권호를 본문, 인쇄면, DOI 또는 발행기관의 해당 호와 대조했다. 권호가 불분명하거나 합본이면 직접 열지 않는다.
+- KCI 열은 연구실 자료에서 **전문 공개로 표시된 편수 / 해당 학술지로 분류한 논문번호 보유 표본**이다. 확인된 미리보기는 공개에서 뺐다. 분모에는 공개 정보가 비어 있는 건도 들어 있다. 0은 공개로 확인한 건이 없다는 뜻이다. 각 학술지의 전체 공개율을 뜻하지 않는다. 동일 제목의 행정법학 토론문 ART003071201과 ART003071202는 조순열(403쪽)과 이상덕(413쪽)으로 구분한다. 학교 구별에는 재구성한 색인의 학술지 번호와 ISSN을 썼다. KCI에서 공개로 확인한 학술지에는 새 외부 바로가기를 추가하지 않았다.
+- 연도는 실제 받은 PDF의 발행연도만 기록했다. 창간호부터 지금까지 전부 열리는지는 확인하지 못했다. 미확인은 로그인 필요 여부·형식·연도·개별 주소 규칙 중 확인되지 않은 항목을 뜻한다. HTML, HWP, 로그인 안내문을 PDF로 세지 않았다.
+- 논문 제목을 누르면 확인한 PDF를 새 탭에 요청하고 기존 탭에 서지 정보를 남긴다. 본인 책장에 있는 파일이 우선한다. 제목·권호가 다르면 자동으로 열지 않는다. 확인된 검색 화면이 있을 때 해당 사이트에서 다시 찾을 수 있다. 다운로드 처리나 새 탭 허용 여부는 브라우저 설정을 따른다.
+- 갤럭시 폭 384, iPad 폭 820·1180, PC 폭 1020·1536에서 로컬 Chromium으로 검색 결과와 논문 창을 2배 해상도로 촬영했다. 이 검사는 클릭한 주소와 화면을 점검한 것이다. 실제 갤럭시 Chrome, iPad Safari, Windows Chrome에서의 내장 PDF 뷰어와 다운로드는 세 환경 모두 미검증이다.
+- 연세법학과 입법학연구의 HTTP 주소는 별도 HTTP 요청에서 목록이 열렸지만 Chromium 384·820·1536에서 ERR_EMPTY_RESPONSE가 나왔다. 네트워크 제약 가능성이 있어 브라우저 원인으로 단정하지 않았다. 실패·보류한 주소는 재확인용 일반 텍스트로만 남겼다.
+
+## 논문별 URL을 구성하는 방식
+
+- JAMS 24편은 학회별 호스트의 /co/download/popup/poDownload.kci?orteFileId=KCI_FI 뒤에 해당 논문번호의 숫자 9자리가 붙는다. 학회별 공개 설정이 달라 검증한 번호만 허용한다. 도메인은 학회별 jams.or.kr이다.
+- 교보 96편은 학회가 제공하는 권호 목록에서 얻은 두 식별자 schlrCmdtcode와 artlNum을 /file/view에 지정한다. 논문번호에서 두 값을 계산하지 않는다. 행정법학 제26호 표본은 학회 화면의 원문저장 파일과 직접 받은 파일이 바이트 단위로 같았다.
+- 인하대 15편은 /bbs/ils/3464/첨부번호/download.do, 전남대 12편은 /bbs/lawschool/1401/첨부번호/download.do다. 경상국립대 1편은 게시물의 /common/nttFileDownload.do?fileKey=첨부식별자다. 게시물 번호와 파일 번호를 혼용하지 않는다.
+- 인권법평론 중 9편과 경상국립대 1편은 연도별 색인에 논문번호가 없어 저자·연도·권호·제목·시작 쪽을 함께 검사한다. 경상국립대는 끝 쪽도 확인한다. 인권법평론 일부는 다음 논문 시작 쪽과 색인의 끝 쪽이 겹쳐 마지막 면을 인용할 때 PDF를 대조해야 한다.
+- 보류한 파일 중 항공우주정책·법학회지는 /article/논문번호.pdf, 법학논고는 /download/download_pdf?pid=논문식별자다. 헌법재판연구는 게시물·첨부 식별자, 고려법학은 articleNo와 attachNo로 호 전체를 받는다.
+
+## 찾아본 학술지 32종
+
+| 학술지 | KCI 학술지 번호 | KCI | 원문·조사 주소 | 로그인 · 형식 · 확인 연도 | 찾는 방법 · PDF 규칙 | 직접 연결 또는 보류 사유 |
+|---|---|---|---|---|---|---|
+| 세계헌법연구 | 001436 | 0/12 | [표본 PDF](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003380500) · [목록](https://kaiacl.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
+| 미국헌법연구 | 001290 | 0/10 | [표본 PDF](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003379533) · `https://acla.jams.or.kr/co/com/EgovMenu.kci?accnId=&s_MenuId=MENU-000000000051000&s_url=%2Fpo%2Fsearch%2FpoArtiSear.kci` | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
+| 국가법연구 | SER000004619 | 0/38 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072064989&artlNum=16617058&mmbrId=external&termlDvsnCode=P) · [목록](https://nplak.org/subList/32000002016) | 불필요 · PDF · 2024·2025·2026 | 제목·권호 · 교보 | 38편 (20집 1호·21집 1호·22집 1~2호) |
+| 행정법학 | SER000005834 | 0/18 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074580&artlNum=16317726&mmbrId=external&termlDvsnCode=P) · [목록](https://scholar.kyobobook.co.kr/article/external/list/3lQR_kh0cx0Ngk_x981iw_T9LOB8Ze3riw) | 불필요 · PDF · 2024 | 권호·제목 · 교보 | 18편 (제26호) |
+| 입법과 정책 | SER000003935 | 30/30 | `https://www.nars.go.kr/report/view.do?brdSeq=47522&cmsCode=CM0190` | 미확인 | 발간자료 · 미확인 | KCI 공개 표본. 입법조사처 화면만 확인 |
+| 인권과 정의 | 002125 | 70/70 | `https://www.koreanbar.or.kr/pages/board/list.asp?teamcode=519&types=11` | 미확인 | 게시판 · 미확인 | KCI 공개 표본. 대한변협 게시판의 개별 PDF 미확인 |
+| 저스티스 | 001304 | 0/32 | `https://lawsociety.or.kr/homepage/custom/publicationIntro` | 미확인 | 기관 연혁 · 미확인 | 한국법학원 50년사 페이지. 저스티스 논문은 확인하지 못함 |
+| 법학연구(한국법학회) | 001305 | 0/32 | [표본 PDF](https://koreanlaw.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003389534) · [목록](https://koreanlaw.jams.or.kr/co/main/jmMain.kci) | 불필요 · PDF · 2026 | 논문검색 · JAMS | 1편 |
+| Journal of East Asia and International Law | SER000001675 | 0/12 | `https://journal.yiil.org/home/` | 미확인 | 학술지 사이트 · 미확인 | 목록과 표본 파일 모두 503 응답 |
+| 국제법평론 | 002130 | 0/5 | `https://krintlaw.com/bbs/board.php?bo_table=b21&wr_id=98` | 미확인 | 공지 · 미확인 | 국제법평론회 공지 첨부가 오류 안내로 이동 |
+| 금융법연구 | SER000010575 | 0/5 | `http://www.kfla.or.kr/home/law/law.php` | 미확인 | 학회지 검색 · 미확인 | 학회지 검색이 KISS로 이동. 무로그인 PDF 미확인 |
+| 기업법연구 | 001299 | 0/13 | [표본 PDF](https://kbla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003223118) · [목록](https://bla.re.kr/homepage/custom/paperSearch) | 불필요 · PDF · 2025 | 제목 · JAMS | 1편 |
+| 문화미디어엔터테인먼트법 | SER000002296 | 0/3 | 찾지 못함 | 미확인 | 미확인 · 미확인 | 학술지 전용 공개 원문 페이지 미확인 |
+| 민사법학 | 001300,SER000009152 | 0/19 | 찾지 못함 | 미확인 | 미확인 · 미확인 | 두 번호 모두 해당 논문을 받을 공식 페이지 미확인 |
+| 민사소송 | 001301 | 0/6 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068923546&artlNum=16302642&mmbrId=external&termlDvsnCode=P) · [목록](https://www.kalcp.org/subList/32000001853) | 불필요 · PDF · 2024 | 제목·권호 · 교보 | 6편 |
+| 법과사회 | 001292 | 0/8 | [표본 PDF](https://klsa.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360771) | 불필요 · PDF · 2026 | 확인한 개별 파일 · JAMS | 1편 |
+| 법과정책연구 | 001579 | 39/39 | `https://kalpjournal.jams.or.kr` | 미확인 | JAMS · 미확인 | KCI 공개 표본. JAMS 개별 파일 미검증 |
+| 법제연구 | 001428 | 12/12 | `https://repository.klri.re.kr` | 미확인 | 저장소 · 미확인 | KCI 공개 표본. 저장소 요청은 503 |
+| 부동산경영 | SER000003900 | 0/8 | [표본 PDF](https://krebs.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003213534) | 불필요 · PDF · 2025 | 확인한 개별 파일 · JAMS | 1편 |
+| 사회보장법연구 | SER000006094 | 0/24 | [표본 PDF](https://sssl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003040672) · `https://www.sssl.or.kr/%ED%95%99%EC%88%A0%EC%A7%80` | 불필요 · PDF · 2023 | 학술지 · JAMS | 1편 |
+| 서강법률논총 | SER000003478 | 0/4 | 찾지 못함 | 미확인 | 미확인 · 미확인 | 서강대 학회·연구소의 해당 논문 첨부 미확인 |
+| 외법논집 | 001711 | 26/26 | `https://lawri.jams.or.kr/co/main/jmMain.kci` | 미확인 | JAMS · 미확인 | KCI 공개 표본. 외부 개별 파일 미검증 |
+| 인권법평론 | SER000005605 | 0/3 | [표본 PDF](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797166/download.do) · [목록](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/artclList.do) | 불필요 · PDF · 2025 | 호별 게시물 첨부 · 전남대 | 12편 (34·35호) |
+| 집합건물법학 | SER000002777 | 0/9 | [표본 PDF](https://kabl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003051945) · [목록](https://kabl.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2024 | 제목 검색 · JAMS | 1편 |
+| 한양법학 | 001896 | 0/23 | [보류 PDF](https://hylaw.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003414883) · `https://hylaw.jams.or.kr/mobile/co/main/jmMain.kci` | 불필요 · PDF · 2026 | JAMS · JAMS | 표제·저자 일치. PDF 19쪽과 서지 17쪽이 다르고 37권 4호 독립 확인 불가 |
+| 항공우주정책·법학회지 | 001781 | 0/5 | [보류 PDF](https://koreascience.kr/article/JAKO201823954940684.pdf) | 불필요 · PDF · 2018 | 논문번호 · 논문번호 | 학술대회 링크 제외. 학술지 33권 1호는 열리지만 연구실 색인과 일치하는 기록 없음 |
+| 형사소송 이론과 실무 | SER000004012 | 0/4 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010047545756&artlNum=14249531&mmbrId=external&termlDvsnCode=P) · [목록](https://www.kcpli.org/subList/32000000859) | 불필요 · PDF · 2023 | 제목·권호 · JAMS·교보 | 4편 |
+| 환경법과 정책 | SER000001109 | 0/12 | [표본 PDF](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003362683) · [목록](https://cls.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
+| 교육법학연구 | 001288 | 21/21 | `https://ksel.jams.or.kr/` | 미확인 | JAMS · 미확인 | KCI 공개 표본. 외부 개별 파일 미검증 |
+| 국제법학회논총 | 000369 | 0/3 | `https://ksil.or.kr/front/publish/ilr` | 미확인 | 학회 목록 · 미확인 | 학회 목록에서 DBpia로 이동. 공개 파일 미확인 |
+| 노동법학 | 000659 | 0/14 | [표본 PDF](https://ksll.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003415100) · [목록](https://ksll.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
+| 비교형사법연구 | 000892 | 31/31 | `https://kaccl.jams.or.kr/mobile/co/main/jmMain.kci` | 미확인 | JAMS · 미확인 | KCI 공개 표본. 외부 개별 파일 미검증 |
+
+## 기존 주소 22개 재점검
+
+| 학술지 | KCI 학술지 번호 | KCI | 원문·조사 주소 | 로그인 · 형식 · 확인 연도 | 찾는 방법 · PDF 규칙 | 직접 연결 또는 보류 사유 |
+|---|---|---|---|---|---|---|
+| 공법학연구 | 001418 | 0/59 | [표본 PDF](https://kcpla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003416389) · [목록](https://kcpla.or.kr/homepage/custom/search) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
+| 행정법연구 | 001312 | 0/26 | [표본 PDF](https://kalpa.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003414957) · [목록](https://kalpa.or.kr/homepage/custom/search) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
+| 연세법학 | SER000009107 | 0/56 | `http://www.yonseilaw.org/index.php?hCode=SUBMISSION_02_03` | 미확인 | 논문검색 · 미확인 | HTTP 목록에서 KISS 경유. HTTPS 503, 개별 파일 미확인 |
+| 법학연구(연세대) | 002101 | 0/38 | [표본 PDF](https://ils.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003394274) · [목록](https://ils.yonsei.ac.kr/ils/journal/law_journal.do) | 불필요 · PDF · 2026 | 호별 목록 · JAMS | 1편 |
+| 입법학연구 | SER000004602 | 0/23 | `http://www.kolex.or.kr/html/sub0301.html?journal=2` | 미확인 | 호별 목록 · 미확인 | HTTP 목록 및 외부 서비스 경유. 첨부 시간 초과, HTTPS 503 |
+| 강원법학 | SER000010754 | 0/34 | [표본 PDF](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003415456) · [목록](https://cls.kangwon.ac.kr/homepage/static/journal1) | 불필요 · PDF · 2026 | 간행물 검색 · JAMS | 1편 |
+| 동아법학 | 002078 | 0/23 | [표본 PDF](https://dongalaw.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003413282) · [목록](https://dongalaw.jams.or.kr/co/com/EgovMenu.kci?s_url=/sj/search/sjSereClasList.kci&s_MenuId=MENU-000000000053000&accnId=null) | 불필요 · PDF · 2026 | 호별 목록 · JAMS | 1편 |
+| 명지법학 | SER000003515 | 0/34 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433224&artlNum=16453562&mmbrId=external&termlDvsnCode=P) · [목록](https://www.mjulaw.ac.kr/subList/32000001963) | 불필요 · PDF · 2024·2025 | 논문검색 · 교보 | 30편 |
+| 조세법연구 | 001306 | 0/10 | `https://tax-asso.or.kr/library/tax-research` | 미확인 | 자료실 · 미확인 | 학회 목록에서 DBpia 경유. 무료 파일 미확인 |
+| 법학연구(부산대) | 001866 | 33/33 | `https://lawstudy.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/prePrinting.kci&s_MenuId=MENU-000000000052000&accnId=null` | 미확인 | 선출판 · 미확인 | 부산대 식별 표본은 KCI 공개. 투고 전 원고 화면은 최종본으로 사용하지 않음 |
+| 법학연구(경상국립대) | SER000000706 | 미리보기 1편 | [표본 PDF](https://www.gnu.ac.kr/common/nttFileDownload.do?fileKey=84525f0dbe6d92300db101e59d7796b2) · [목록](https://www.gnu.ac.kr/ilaw/na/ntt/selectNttList.do?mi=13467&bbsId=4144) | 불필요 · PDF · 2025 | 제목·게시판 첨부 · 경상국립대 | 1편 (게시물 2278452) |
+| 법학연구(인하대) | SER000012159 | 0/15 | [표본 PDF](https://ils.inha.ac.kr/bbs/ils/3464/150963/download.do) · [목록](https://ils.inha.ac.kr/ils/14084/subview.do) | 불필요 · PDF · 2025 | 호별 게시물 첨부 · 인하대 | 15편 |
+| 경희법학 | 001917 | 0/2 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010067732943&artlNum=16248270&mmbrId=external&termlDvsnCode=P) · [목록](https://scholar.kyobobook.co.kr/article/external/list/dt04MoYirS2m0IlWacqydBUGypa6u4rBRQ) | 불필요 · PDF · 2023 | 권호·제목 · 교보 | 1편 |
+| 헌법학연구 | 001309 | 0/52 | [표본 PDF](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360103) · [목록](https://k-cla.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 7편 |
+| 공법연구 | 000436 | 0/61 | `https://www.kpla.or.kr/article-search` | 미확인 | 제목 검색 · 미확인 | 한국공법학회 접근 제한. 자동 수집·우회 없이 중단 |
+| 토지공법연구 | 000326 | 0/56 | `https://toji.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000` | 미확인 | 제목 검색 · 미확인 | ART003409473에서 200 응답이지만 세션 안내 HTML. PDF 아님 |
+| 법이론실무연구 | SER000004255 | 0/142 | [표본 PDF](https://kltp.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003415678) · [목록](https://kltp.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
+| 행정판례연구 | 001580 | 7/7 | `https://kpacsa.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000` | 미확인 | 제목 검색 · 미확인 | KCI 공개 표본. JAMS 개별 첨부 미검증 |
+| 헌법재판연구 | SER000004149 | 6/6 | [보류 PDF](https://ri.ccourt.go.kr/common/board/Download.do?bcIdx=4266764&cbIdx=1508&streFileNm=5e9517e1-1b40-4080-af3a-0c2b3b2c757c.pdf) · `https://ri.ccourt.go.kr/site/cri/ex/bbs/List.do?cbIdx=1508` | 불필요 · 합본 PDF · 2026 | 호별 목록 · 첨부 식별자 | KCI 공개 표본. 13권 1호 합본 239쪽 |
+| 고려법학 | 001888 | 22/22 | [보류 PDF](https://kulri.korea.ac.kr/kulri/materials/KoreaPaper.do?mode=download&articleNo=1588621&attachNo=325522) · `https://kulri.korea.ac.kr/kulri/materials/KoreaPaper.do` | 불필요 · 합본 PDF · 2026 | 게시판 · 첨부 식별자 | KCI 공개 표본. 제121호 합본 401쪽 |
+| 홍익법학 | SER000014896 | 70/70 | `https://hongiklawcenter.kr/journal/search` | 미확인 | 논문검색 · 미확인 | KCI 공개 표본. 외부 검색창만 확인 |
+| 법학논고 | SER000010839 | 85/85 | [보류 PDF](https://www.knulaw.org/download/download_pdf?pid=lj-95-0-329) · `https://www.knulaw.org/` | 불필요 · PDF · 2026 | 호별 목록 · pid | KCI 공개 표본. 제95집 개별 PDF 34쪽 |
+
+## 원광대·한양대·국민대 구분
+
+| 학술지 | KCI 학술지 번호 | KCI | 원문·조사 주소 | 로그인 · 형식 · 확인 연도 | 찾는 방법 · PDF 규칙 | 직접 연결 또는 보류 사유 |
+|---|---|---|---|---|---|---|
+| 원광법학 | 001920 | 공개 표시 2편 | `https://reslaw.wku.ac.kr/?page_id=1311` | 미확인 | 학회지 목록 · 미확인 | 2023년 ART002979003, 2026년 ART003359905에 KCI 원문 내려받기 표시. 외부 첨부 미검증 |
+| 법학논총(한양대) | 001798 | 21/21 | `http://hylaw.hanyang.ac.kr/html/03-education/1_data/?tb_name=law_collection` | 미확인 | 학술지 자료실 · 미확인 | 학교별 KCI 공개 표본. 외부 게시판만 확인 |
+| 법학논총(국민대) | SER000013588 | 1/1 | `http://legalri.kookmin.ac.kr/homepage/custom/p1` | 미확인 | 논문검색 · 미확인 | 학교별 KCI 공개 표본 1편. 전체 공개로 단정할 수 없음 |
+
+## 실제로 연결한 148편
+
+각 제목은 학회나 발행기관이 제공한 PDF로 연결된다. 배포 색인 14,542편과 다음 빌드용 14,583편 두 환경에서 각각 148편을 검색해 앱이 선택한 주소와 아래 PDF 주소가 모두 일치함을 확인했다. 권호와 쪽은 연구실 서지의 값이며, 쪽은 시작 쪽이다. 논문번호가 없는 행은 해당 호의 저자와 표제까지 대조했다.
+
+| 학술지 | 연도 | 권호 | 쪽 | 논문번호 | 원문 PDF |
+|---|---|---|---:|---|---|
+| 세계헌법연구 | 2026 | 제32권 제2호 | 245 | ART003380500 | [미국 헌법상 평등권 수정안의 의미와 필요성](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003380500) |
+| 미국헌법연구 | 2026 | 제37권 제2호 | 143 | ART003379533 | [기술 발전에 따른 민주주의의 위기와 대응 방안 ― 헌법 정책적ㆍ비교법적 접근을 중심으로 ―](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003379533) |
+| 국가법연구 | 2024 | 제20집 제1호 | 1 | ART003054550 | [인구소멸 위기에 대응하기 위한 헌법적 소고 - 가족공동체의 다양성과 아동의 기본권을 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068716041&artlNum=16285895&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2024 | 제20집 제1호 | 35 | ART003054554 | [인공지능의 쟁점과 규범적 대응](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068716058&artlNum=16285896&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2024 | 제20집 제1호 | 73 | ART003054555 | [인공지능에 의한 자동화된 행정결정과 적법절차](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068716065&artlNum=16285897&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2024 | 제20집 제1호 | 105 | ART003054558 | [공무원의 정치적 기본권 보장을 위한 실효적 제도화 방안 고찰 - 일본, 영국, 대만의 사례를 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068716072&artlNum=16285898&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2024 | 제20집 제1호 | 135 | ART003054560 | [합의제 행정기관의 의사결정에 대한 기관구성원 개인의 법적 책임](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068716089&artlNum=16285899&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2024 | 제20집 제1호 | 163 | ART003054576 | [풍력발전 터빈의 폐블레이드 재활용에 관한 자원순환법상 입법정책적 연구 - 폐블레이드 도입의 편익과 리스크 등 필요성에 관한 외국상황의 검토를 포함하여 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068716096&artlNum=16285900&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2025 | 제21집 제1호 | 1 | ART003178450 | [디지털 심화기의 기본권 보호를 위한 입법론 - 보건의료영역을 중심으로-](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070532428&artlNum=16463514&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2025 | 제21집 제1호 | 27 | ART003178460 | [국가긴급권으로서 12·3 비상계엄의 위헌성과 위법성 검토](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070532435&artlNum=16463515&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2025 | 제21집 제1호 | 51 | ART003178473 | [건전한 지방재정 육성을 위한 법적 해결방안](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070532442&artlNum=16463516&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2025 | 제21집 제1호 | 87 | ART003178506 | [AI기반 의료산업의 규제 동향과 법적 과제](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070532459&artlNum=16463517&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2025 | 제21집 제1호 | 121 | ART003178517 | [해양레저스포츠 규제에 관한 소고 - 허가·등록 및 해양관리계획 등 행정법적 문제를 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070532466&artlNum=16463518&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2025 | 제21집 제1호 | 155 | ART003178530 | [집행정지 요건의 해석에 대한 고찰 - 법경제학적 분석을 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070532473&artlNum=16463519&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2025 | 제21집 제1호 | 177 | ART003178559 | [미국 헌법상 형사배심재판의 의미와 그 변화 - 한국의 국민참여재판과 관련하여 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070532480&artlNum=16463520&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2025 | 제21집 제1호 | 205 | ART003178568 | [여성의 정치적 대표성 제고를 위한 유럽연합과 그 회원국의 법제 연구](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070532497&artlNum=16463521&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 1 | ART003312341 | [정보왜곡과 편향적 보도의 개선을 위한 미디어의 역할* -정치적 다원주의와 헌법적 한계-](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071922886&artlNum=16601122&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 33 | ART003312347 | [이태원 참사에 대한 공법적 책임-손해전보를 중심으로*](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071922893&artlNum=16601123&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 59 | ART003312349 | [항공사고 조사에 관한 공법적 고찰* -사실관계 규명을 통한 참사의 예방과 안전 확보를 중심으로-](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071922907&artlNum=16601124&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 103 | ART003312352 | [기본권으로서 자기결정권의 헌법적 근거와 현대적 전개](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071922914&artlNum=16601125&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 131 | ART003312370 | [민주주의 실현, 참정권 보장의 토대로서 민주시민교육의 필요성과 제도화 방안에 대한 검토*](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071922938&artlNum=16601127&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 167 | ART003312373 | [시민불복종의 정당화에 관한 비교법적 고찰* -긴급피난과 저항권을 중심으로-](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071922945&artlNum=16601128&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 199 | ART003312374 | [차별금지법과 표현·종교의 자유의 접점 - 미국 마스터피스 케이크 사건의 법리적 분석과 적용 가능성 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071922952&artlNum=16601129&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 225 | ART003312395 | [팬데믹 이후 종교적 집회의 자유 재구성 - 미국 연방대법원 판례를 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071922969&artlNum=16601130&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 255 | ART003312396 | [프리츠 베르너(Fritz Werner)의 “구체화된 헌법으로서 행정법”* - 그 내용과 현대적 함의 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071922976&artlNum=16601131&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 283 | ART003312397 | [AI 기반 환경영향평가의 도입에 따른 알고리즘적 투명성 확보와 행정절차법적 통제 방안](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071922990&artlNum=16601133&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 313 | ART003312398 | [포괄적 차별금지법(안)에 대한 입법평가와 전망*](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071923001&artlNum=16601134&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 361 | ART003312399 | [지방의회법 제정을 위한 입법동향 및 쟁점 고찰](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071923018&artlNum=16601135&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 389 | ART003312400 | [판결의 기속력의 한계 -지방의회 일사부재의의 원칙을 중심으로-](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071923025&artlNum=16601136&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 415 | ART003312401 | [청렴교육지원법안의 실행 가능성에 관한 실증적 연구 -전문가 델파이 조사와 FGI 분석을 중심으로-](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071923032&artlNum=16601137&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 447 | ART003312402 | [국가 탄소중립 의무의 이행구조와 지방자치단체의 지위에 대한 법적 연구 -탄소중립기본법상 계획·조례·재정책임의 연계를 중심으로-](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071923049&artlNum=16601138&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제1호 | 479 | ART003312403 | [국민의 소송참여 확대와 남소(濫訴, frivolous lawsuit) 방지를 위한 공법적 통제방안 연구* - 미국의 이른바 ‘국민소송’에 관한 남소방지제도 논의를 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010071923063&artlNum=16601140&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제2호 | 1 | ART003343207 | [지방소멸위험에 대응한 광역통합과 국가법학* -발전행정모델의 재등장과 민주적 발전행정모델로의 진화-](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072064989&artlNum=16617058&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제2호 | 35 | ART003343208 | [전남광주통합특별법에 관한 법적 쟁점과 과제 – 인구감소와 지방소멸 방지를 중심으로](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072064996&artlNum=16617059&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제2호 | 67 | ART003343209 | [지방소멸시대에 있어서 사회보장제도의 한계와 개선 방향 - 사회기반시설 공급을 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072065007&artlNum=16617060&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제2호 | 93 | ART003343210 | [기후변화 적응법 제정 필요성과 입법 방향 - 독일 연방기후적응법과의 비교를 중심으로](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072065014&artlNum=16617061&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제2호 | 131 | ART003343211 | [이산화탄소저장활용법 총칙규정의 규범적 성격과 입법론적 과제](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072065021&artlNum=16617062&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제2호 | 163 | ART003343212 | [초·중등교육법상 영상정보처리기기 설치 의무화 입법에 대한 헌법적 고찰](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072065038&artlNum=16617063&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제2호 | 203 | ART003343214 | [부동산경매와 대출규제에 대한 공법적 평가 – 재산권 보장의 관점에서](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072065045&artlNum=16617064&mmbrId=external&termlDvsnCode=P) |
+| 국가법연구 | 2026 | 제22집 제2호 | 235 | ART003343215 | [공법상 계약의 이행에 관한 제3자의 소송 유형과 법원의 심리 - 프랑스 행정판례의 변천을 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072065052&artlNum=16617065&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 1 | ART003071182 | [‘행정소송규칙’에 관한 현황 및 법적 과제](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074580&artlNum=16317726&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 33 | ART003071183 | [독일의 재량행위에서 완전자동화, 인공지능(AI) 논의](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074597&artlNum=16317727&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 59 | ART003071185 | [행정절차법상 ‘위반사실 등의 공표’에 관한 소고 ― 당사자 보호를 중심으로 ―](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074601&artlNum=16317728&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 87 | ART003071186 | [대행 관련 법제도 분석 및 개선방안](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074618&artlNum=16317729&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 113 | ART003071187 | [러시아연방의 공무원 제도](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074625&artlNum=16317730&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 169 | ART003071188 | [세대간 단절에 대응한 장기재정계획 법제화 연구](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074632&artlNum=16317731&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 227 | ART003071190 | [행정계획 법제의 현황에 따른 입법모델의 모색](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074649&artlNum=16317732&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 263 | ART003071192 | [대한민국 행정의 기능부전과 국가의 책임](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074656&artlNum=16317733&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 297 | ART003071195 | [토론문 『대한민국 행정의 기능부전과 국가의 책임』에 대하여](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074663&artlNum=16317734&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 301 | ART003071197 | [절차적 하자의 독자적 위법성에 관한 재검토](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074670&artlNum=16317735&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 343 | ART003071198 | [토론문 『절차적 하자의 독자적 위법성에 관한 재검토』에 대하여](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074687&artlNum=16317736&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 349 | ART003071199 | [공정거래사건 집행 관련 쟁점과 개선방안](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074694&artlNum=16317737&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 403 | ART003071201 | [토론문 『공정거래사건 집행 관련 쟁점과 개선방안』에 대하여](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074708&artlNum=16317738&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 413 | ART003071202 | [토론문 『공정거래사건 집행 관련 쟁점과 개선방안』에 대하여](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074715&artlNum=16317739&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 425 | ART003071204 | [적극행정의 일환으로서 이해관계자의 사전컨설팅 신청에 대한 법적 고찰](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074722&artlNum=16317740&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 483 | ART003071207 | [재정건전성의 법적 함의와 규율](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074746&artlNum=16317742&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 515 | ART003071209 | [중앙노동위원회의 재심판정에 대한 취소소송의 가구제](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074753&artlNum=16317743&mmbrId=external&termlDvsnCode=P) |
+| 행정법학 | 2024 | 제26호 | 549 | ART003071210 | [［서평］ Craig/Hofmann/Schneider/Ziller(ed.), ReNEUAL Model Rules on EU Administrative Procedure (Oxford University Press, 2017)](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074760&artlNum=16317744&mmbrId=external&termlDvsnCode=P) |
+| 법학연구(한국법학회) | 2026 | 제26권 제3호 | 265 | ART003389534 | [수사목적의 데이터 자동 분석시스템 개발의 허용성과 위험성 -독일 연방헌법재판소의 소위 팔란티어 사건 판결의 시사점을 중심으로-](https://koreanlaw.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003389534) |
+| 기업법연구 | 2025 | 제39권 제2호 | 147 | ART003223118 | [벤처기업의 주주 간 계약에 관한 연구](https://kbla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003223118) |
+| 민사소송 | 2024 | 제28권 제1호 | 1 | ART003059482 | [확인소송원형관의 현대적 변용](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068923546&artlNum=16302642&mmbrId=external&termlDvsnCode=P) |
+| 민사소송 | 2024 | 제28권 제1호 | 63 | ART003059483 | [쟁점정리를 위한 변론준비기일의 운영과 현행 민사소송법 규정의 문제점](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068923553&artlNum=16302643&mmbrId=external&termlDvsnCode=P) |
+| 민사소송 | 2024 | 제28권 제1호 | 125 | ART003059485 | [전자소송의 일반화와 증거법의 미래](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068923560&artlNum=16302644&mmbrId=external&termlDvsnCode=P) |
+| 민사소송 | 2024 | 제28권 제1호 | 165 | ART003059484 | [미국 연방 법제상 디스커버리 의무 위반에 대한 변호사 제재에 관한 연구](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068923577&artlNum=16302645&mmbrId=external&termlDvsnCode=P) |
+| 민사소송 | 2024 | 제28권 제1호 | 223 | ART003059486 | [소의 교환적 변경과 자백의 효력 - 대법원 1997. 4. 22. 선고 95다10204 판결을 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068923584&artlNum=16302646&mmbrId=external&termlDvsnCode=P) |
+| 민사소송 | 2024 | 제28권 제1호 | 261 | ART003059487 | [중재판정의 기판력의 범위 - 국제중재규칙 개정논의를 계기로 한 비교법적 검토 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068923591&artlNum=16302647&mmbrId=external&termlDvsnCode=P) |
+| 법과사회 | 2026 | 제82호 | 83 | ART003360771 | [교사교육으로서 헌법교육의 필요성과 방향 : 초등교원 양성 과정을 중심으로](https://klsa.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360771) |
+| 부동산경영 | 2025 | 제31호 | 323 | ART003213534 | [중소형 빌딩의 특성이 토지가치에 미치는 영향 분석 - 서울시 강남구 사례를 중심으로 -](https://krebs.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003213534) |
+| 사회보장법연구 | 2023 | 제12권 제2호 | 199 | ART003040672 | [예방접종 피해보상 인과관계 범위에 대한 법리적 검토 - 판례의 인과관계 추단 법리를 중심으로 -](https://sssl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003040672) |
+| 인권법평론 | 2025 | 제34호 | 3 | 연도별 목록 | [‘모든 형태의 인종차별 철폐에 관한 국제협약’상 국가간 통보의 실행에 관한 비판적 고찰 ― 팔레스타인과 이스라엘 사이의 국가간 통보에서 인종차별철폐위원회의 결정을 중심으로 ―](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797160/download.do) |
+| 인권법평론 | 2025 | 제34호 | 43 | 연도별 목록 | [라파엘 렘킨의 그 단어 ‘제노사이드’](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797161/download.do) |
+| 인권법평론 | 2025 | 제34호 | 69 | 연도별 목록 | [5･18민주화운동 정신적 손해배상소송 -평가와 과제-](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797162/download.do) |
+| 인권법평론 | 2025 | 제34호 | 111 | 연도별 목록 | [기능적 관점에서 본 인간 존엄성의 개념사](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797163/download.do) |
+| 인권법평론 | 2025 | 제34호 | 157 | 연도별 목록 | [제어국가에서의 공공기관 인권경영 규제전략 수립](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797164/download.do) |
+| 인권법평론 | 2025 | 제34호 | 209 | 연도별 목록 | [범죄를 저지른 외국인의 강제추방에대한 연구― 유럽인권재판소 판례를 중심으로 ―](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797165/download.do) |
+| 인권법평론 | 2025 | 제34호 | 247 | ART003177369 | [AI시대에 디지털 의료기기의 법적 문제 ― 디지털의료제품법을 중심으로 ―](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797166/download.do) |
+| 인권법평론 | 2025 | 제34호 | 281 | ART003177370 | [인공지능 활용에 따른 기본권 침해 위험과 규범적 대응― 사법작용에서의 인공지능 활용과 재판청구권 보장을 중심으로 ―](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797167/download.do) |
+| 인권법평론 | 2025 | 제34호 | 329 | ART003177371 | [집단추방 예외의 확장과 난민 보호― 유럽인권재판소 판결의 쟁점과 한계 ―](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797168/download.do) |
+| 인권법평론 | 2025 | 제35호 | 3 | 연도별 목록 | [기후 비상 사태의 국제인권: 국제사법재판소와 미주인권재판소의 기후변화 권고적 의견 고찰](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/820437/download.do) |
+| 인권법평론 | 2025 | 제35호 | 49 | 연도별 목록 | [돌봄권에 관한 헌법적 고찰: 새로운 이해를 위한 시론](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/820438/download.do) |
+| 인권법평론 | 2025 | 제35호 | 93 | 연도별 목록 | [위계공무집행방해 및 출입국관리법위반과 난민협약 제31조 제1항의 형의 면제: 대법원 2023.3.13.선고 2021도3652 판결](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/820439/download.do) |
+| 집합건물법학 | 2024 | 제49집 | 263 | ART003051945 | [생성형 인공지능 챗GPT의 활용과 규제에 대한 법제검토 -저작권법과 개인정보보호 법제를 중심으로-](https://kabl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003051945) |
+| 형사소송 이론과 실무 | 2023 | 제15권 제2호 | 117 | ART002981677 | [영업비밀 침해 사건 피해자의 형사공판절차 참여권 확대 방안 검토](https://kcpli.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI002981677) |
+| 형사소송 이론과 실무 | 2023 | 제15권 제2호 | 165 | ART002981682 | [피의자신문조서의 탄핵증거로의 사용 가능성 - 종전 모순 진술에 관한 미국 연방증거법 제613조 규정과의 비교를 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010047545756&artlNum=14249531&mmbrId=external&termlDvsnCode=P) |
+| 형사소송 이론과 실무 | 2023 | 제15권 제2호 | 217 | ART002981680 | [영상녹화조사물의 지위 회복을 위한 소고](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010047545763&artlNum=14249532&mmbrId=external&termlDvsnCode=P) |
+| 형사소송 이론과 실무 | 2023 | 제15권 제2호 | 281 | ART002981679 | [리걸테크의 도입과 형사전자소송의 가능성 및 한계](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010047545770&artlNum=14249533&mmbrId=external&termlDvsnCode=P) |
+| 환경법과 정책 | 2026 | 제34권 제2호 | 139 | ART003362683 | [탄소중립 달성을 위한 기후변화영향평가 개선방안 - 대형 에너지 사업을 중심으로](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003362683) |
+| 노동법학 | 2026 | 제100호 | 351 | ART003415100 | [노동조합 설립신고제도의 법제사적 검토](https://ksll.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003415100) |
+| 공법학연구 | 2026 | 제27권 제4호 | 254 | ART003416389 | [재외동포의 사회통합에 관한 공법적 고찰 - 지방자치단체 조례의 특징과 규범적 함의를 중심으로 -](https://kcpla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003416389) |
+| 행정법연구 | 2026 | 제81호 | 185 | ART003414957 | [토지보상법상 환매권 발생 요건의 재구성 — 후행 개발사업이 시행되는 경우의 판단기준을 중심으로 —](https://kalpa.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003414957) |
+| 법학연구(연세대) | 2026 | 제36권 제3호 | 685 | ART003394274 | [중재법 제35조 단서의 해석에 관한 연구](https://ils.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003394274) |
+| 강원법학 | 2026 | 제85권 | 461 | ART003415456 | [장기요양기관에서의 간호인력 배치에 관한 소고](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003415456) |
+| 동아법학 | 2026 | 제113호 | 337 | ART003413282 | [국제법상 역사적 권원(Historic Title)의 의의와 한계 - 주요 판례에 나타난 법리 전개 양상을 중심으로 -](https://dongalaw.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003413282) |
+| 명지법학 | 2024 | 제22권 제2호 | 1 | ART003051071 | [독일에서 직무발명 보상의 산정 및 그 기준](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638004&artlNum=16284762&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 23 | ART003051073 | [A Short Examination of the Measures to Protect a Commercial Building Lessee’s De Facto-Marriage Spouse After His or Her Death](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638011&artlNum=16284766&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 45 | ART003051074 | [디지털 시대 프라이버시권의 주요 쟁점에 대한 고찰](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638028&artlNum=16284767&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 157 | ART003051078 | [백지문서와 민사소송법 제358조 추정](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638066&artlNum=16284771&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 175 | ART003051079 | [민법상 조건과 불확정기한의 구별기준 -대법원 2023. 9. 21. 선고 2019다246016 판결(미간행)의 검토-](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638073&artlNum=16284772&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 211 | ART003051080 | [이스포츠 선수의 권리 강화를 위한 법제도적 방안 연구](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638080&artlNum=16284773&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 229 | ART003051081 | [변호사법 제31조 제1항 제1호 위반 소송행위의 효력 및 배제방법](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638097&artlNum=16284774&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 269 | ART003051083 | [Borderlines of Home Privacy Against Warrantless Home Entries under the United States Criminal Procedure](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638118&artlNum=16284776&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 297 | ART003051084 | [투표보조인제도의 법적 쟁점과 개선 방안](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638125&artlNum=16284777&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 323 | ART003051085 | [점유취득시효가 완성된 부동산을 제3자에게 처분한 경우 점유취득시효 완성자와 원소유자의 법률관계](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638132&artlNum=16284778&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 379 | ART003051087 | [CPTPP投资准入自由化条款研究](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638156&artlNum=16284780&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 393 | ART003051088 | [조달계약과 불공정 조달행위로 인한 부당이득 환수](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638163&artlNum=16284781&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 421 | ART003051089 | [행정구역 획정원리로서의 공유수면 매립지 경계획정 원리에 관한 일고찰 -헌재 2019.4.11. 2015헌라2에 대한 평석을 겸하여-](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638170&artlNum=16284782&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 449 | ART003051090 | [라이프니츠(GottfriedWilhelmLeibniz)의 법사상](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638187&artlNum=16284783&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2024 | 제22권 제2호 | 469 | ART003051091 | [저작물의 새로운 이용 방법과 저작권의 귀속 -NFT 사례를 중심으로-](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068638194&artlNum=16284784&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 17 | ART003173727 | [日本におけるデジタル証拠の捜索と押収](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433075&artlNum=16453547&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 33 | ART003173729 | [선거운동 연령 제한에 대한 연구 - 헌재 2024. 5. 30. 2020헌마1743 결정에 대한 평석을 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433082&artlNum=16453548&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 55 | ART003173731 | [국가연구개발혁신법상 연구개발성과의 실시‧소유‧활용에 관한 검토](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433099&artlNum=16453549&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 83 | ART003173733 | [독일 규제법상 공법상 계약의 허용성과 한계 - 통신·에너지·철도 분야의 최근 판례를 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433103&artlNum=16453550&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 107 | ART003173736 | [성폭력처벌법상 제3조 제1항(주거침입 등 강간 등 죄) 구성요건의 올바른 해석과 입법적 제언](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433110&artlNum=16453551&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 131 | ART003173738 | [의료형사책임에서의 양형기준에 관한 고찰](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433127&artlNum=16453552&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 157 | ART003173740 | [인터넷 방송인 노동 권리 보호 연구](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433134&artlNum=16453553&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 195 | ART003173742 | [블록체인 기반 가상자산의 私法적 성질에 관한 소고 -Unidroit 「디지털 자산과 사법 원칙」에 관한 비판적 소개를 중심으로-](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433158&artlNum=16453555&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 221 | ART003173743 | [경제력집중의 한 유형으로서 소유집중에 관한 고찰](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433165&artlNum=16453556&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 241 | ART003173744 | [계쟁물 승계인과 기판력의 주관적 범위](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433172&artlNum=16453557&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 259 | ART003173746 | [근저당권에 의한 경매와 확인의 소의 보충성](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433189&artlNum=16453558&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 281 | ART003173747 | [러시아연방의 소송시효제도에 관한 검토](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433196&artlNum=16453559&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 321 | ART003173749 | [CISG 제39조 관련 최근 CLOUT 판례의 검토](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433200&artlNum=16453560&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 349 | ART003173752 | [미국 변호사시험 출제‧평가 방식의 변화 및 시사점 - 차세대 변호사시험 도입 논의를 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433217&artlNum=16453561&mmbrId=external&termlDvsnCode=P) |
+| 명지법학 | 2025 | 제23권 제2호 | 377 | ART003173756 | [무력 사용 금지 원칙과 무기 수출의 법적 책임 -국제사법재판소 판례 분석을 중심으로-](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433224&artlNum=16453562&mmbrId=external&termlDvsnCode=P) |
+| 법학연구(경상국립대) | 2025 | 제33권 제2호 | 167 | ART003203036 | [인공지능기본법의 제정에 따른 개인정보보호법과의 관계에 대한 공법적 고찰](https://www.gnu.ac.kr/common/nttFileDownload.do?fileKey=84525f0dbe6d92300db101e59d7796b2) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 1 | ART003185516 | [딥페이크 성폭력 처벌법의 형법적 과제](https://ils.inha.ac.kr/bbs/ils/3464/150901/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 33 | ART003185520 | [고령운전자의 교통사고 예방을 위한 법적 소고- 이동권리의 보장과 인공지능(AI)기술의 활용을 중심으로 -](https://ils.inha.ac.kr/bbs/ils/3464/150906/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 71 | ART003185529 | [인공지능기본법 주요 내용의 검토와 향후 과제](https://ils.inha.ac.kr/bbs/ils/3464/150908/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 105 | ART003185530 | [플라톤 자연법 이론의 근거 문제](https://ils.inha.ac.kr/bbs/ils/3464/150912/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 139 | ART003185536 | [복수의 피압류채권과 압류범위의 특정성에 관한 소고-대법원 2014. 5. 16. 선고 2013다52547 판결을 중심으로-](https://ils.inha.ac.kr/bbs/ils/3464/150953/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 171 | ART003185538 | [하도급법상 부당특약과 사법상 효력](https://ils.inha.ac.kr/bbs/ils/3464/150954/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 197 | ART003185541 | [프랑스의 도시계획에서 행정기관의 책임에 관한 연구](https://ils.inha.ac.kr/bbs/ils/3464/150955/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 225 | ART003185546 | [개정 일본 민법상 조합의 이해- 시사점을 포함하여 -](https://ils.inha.ac.kr/bbs/ils/3464/150956/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 261 | ART003185552 | [상속세 및 증여세법상 유사매매사례가액의 문제점과 개선방안](https://ils.inha.ac.kr/bbs/ils/3464/150957/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 297 | ART003185572 | [국경간 지급결제 및 송금 관련 주요국 자금세탁 규제의 비교 연구](https://ils.inha.ac.kr/bbs/ils/3464/150958/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 339 | ART003185581 | [계좌명의인에 대한 보이스피싱 피해자의 부당이득반환 청구](https://ils.inha.ac.kr/bbs/ils/3464/150959/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 377 | ART003185605 | [How to Prove Relationships’ Influence on Import Prices in Customs Valuation: Implications from Transfer Pricing and Korean Court Cases](https://ils.inha.ac.kr/bbs/ils/3464/150960/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 427 | ART003185696 | [플라스틱오염에 관한 국제 다자조약의 내용과 시사점](https://ils.inha.ac.kr/bbs/ils/3464/150961/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 479 | ART003185702 | [갱생보호의 시간적 적용범위 확장의 필요성과 효용](https://ils.inha.ac.kr/bbs/ils/3464/150962/download.do) |
+| 법학연구(인하대) | 2025 | 제28집 제1호 | 509 | ART003185707 | [교제폭력처벌법의 도입에서 개념 정의의 문제와 극복 방안 모색- 비교법적 시사점에 대한 고찰을 중심으로 -](https://ils.inha.ac.kr/bbs/ils/3464/150963/download.do) |
+| 경희법학 | 2023 | 제58권 제3호 | 35 | ART003005618 | [『특정경제범죄가중처벌 등에 관한 법률』제3조 제1항의 ‘이득액’ 개념의 합리적 해석](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010067732943&artlNum=16248270&mmbrId=external&termlDvsnCode=P) |
+| 헌법학연구 | 2026 | 제32권 제2호 | 1 | ART003360076 | [AI 전환에 대한 헌법적 대응체계 – 기술봉건주의로부터의 시사점을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360076) |
+| 헌법학연구 | 2026 | 제32권 제2호 | 49 | ART003360078 | [허위조작정보 규제에 관한 헌법적 연구 – 개정 정보통신망법(2026.1.6.개정, 법률 제21305호)을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360078) |
+| 헌법학연구 | 2026 | 제32권 제2호 | 83 | ART003360090 | [통신비밀의 헌법적 재구성 – 대화적 인격권ㆍ흐름의 자유ㆍ감청의 삼중구조를 통한 정보기본권의 구조적 해석론 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360090) |
+| 헌법학연구 | 2026 | 제32권 제2호 | 119 | ART003360092 | [학교폭력 조치사항 대입 반영 의무화에 대한 헌법적 고찰](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360092) |
+| 헌법학연구 | 2026 | 제32권 제2호 | 155 | ART003360095 | [헌법소원에서 공권력의 행사인 행정처분으로서 고시 – 헌법재판소 주요 결정을 중심으로 –](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360095) |
+| 헌법학연구 | 2026 | 제32권 제2호 | 193 | ART003360101 | [제10차 개헌의 방향과 주요 내용에 관한 연구](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360101) |
+| 헌법학연구 | 2026 | 제32권 제2호 | 249 | ART003360103 | [2026년 국민투표법 전부개정의 함의 연구](https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360103) |
+| 법이론실무연구 | 2026 | 제14권 제4호 | 935 | ART003415678 | [직장 내 성희롱 사건처리에서 사용자의 2차 피해 방지의무 - 보호의무의 단계별 구체화와 구제절차의 정비 -](https://kltp.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003415678) |
