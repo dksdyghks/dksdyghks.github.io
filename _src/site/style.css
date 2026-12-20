@@ -531,6 +531,9 @@ button { font: inherit; color: inherit; }
 /* (12.19) a ripple under the finger or the click on every round button: it spreads from where it was pressed and fades,
    slow out of the gate and soft to rest (the page's one easing) */
 .lang-btn, .mail-foot, .log-foot, .top-foot, .links a { overflow: hidden; isolation: isolate; }
+/* (12.20, the owner: a gold light at the upper left on a switch) the language button holds its own ripple: without a
+   place of its own the circle was drawn from the bar's corner */
+.lang-btn { position: relative; }
 .rpl { position: absolute; z-index: -1; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(217, 180, 110, .45), rgba(217, 180, 110, 0)); transform: scale(0); animation: rpl .7s cubic-bezier(.2, .8, .2, 1) forwards; }
 @keyframes rpl { 60% { opacity: 1; } to { transform: scale(1); opacity: 0; } }
 

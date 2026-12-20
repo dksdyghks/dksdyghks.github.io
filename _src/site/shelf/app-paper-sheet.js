@@ -80,6 +80,8 @@ function officialRoute(j, record) {
     return {type:'pdf',label:'인하대학교 법학연구소 PDF',url:`https://ils.inha.ac.kr/bbs/ils/3464/${part}/download.do`};
   if (Object.hasOwn(kyoboFree,j) && source==='kyobo' && /^40\d{11}$/.test(key) && part.length>=6 && part.length<=10)
     return {type:'pdf',label:j+' PDF · 교보 스콜라',url:`https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=${key}&artlNum=${part}&mmbrId=external&termlDvsnCode=P`};
+  if (j==='고려법학' && source==='kulri' && key.length>=4 && key.length<=9 && part.length>=3 && part.length<=9)
+    return {type:'issue',label:'고려법학 해당 호 전체 PDF',url:`https://kulri.korea.ac.kr/kulri/materials/KoreaPaper.do?mode=download&articleNo=${key}&attachNo=${part}`};
   if (j==='헌법재판연구' && source==='cri' && key==='13' && part==='1')
     return {type:'issue',label:'제13권 제1호 전체 PDF',url:'https://ri.ccourt.go.kr/common/board/Download.do?bcIdx=4266764&cbIdx=1508&streFileNm=5e9517e1-1b40-4080-af3a-0c2b3b2c757c.pdf'};
 }

@@ -2,7 +2,7 @@
 import datetime, json, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent/'site'/'shelf'/'_tools'))
-from kci_sources import match_jams, refresh, lookup, file_label, knu_record, kicj_record, kicj_issue, moleg_record, inha_candidate, inha_issue, inha_record, refresh_inha, kyobo_record, kyobo_query, refresh_kyobo, gnu_candidate, gnu_post, gnu_file
+from kci_sources import match_jams, refresh, lookup, file_label, knu_record, kicj_record, kicj_issue, moleg_record, inha_candidate, inha_issue, inha_record, refresh_inha, kyobo_record, kyobo_query, refresh_kyobo, gnu_candidate, gnu_post, gnu_file, kulri_issue, kulri_file
 
 DAY=datetime.date(2026,12,14)
 PAPER=dict(id='ART000000001',j='헌법학연구',p='한국헌법학회',a=['홍길동'],y='2026',
@@ -254,6 +254,21 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(gnu_file(detail),'17ead746a58eea194410aece0031eabd')
         self.assertIsNone(gnu_file(detail.replace('.pdf','.hwp')))
         self.assertIsNone(gnu_file(detail+detail.replace('17ead','27ead')))
+
+    def test_kulri_issue_pdf(self):
+        board='''<a href="?mode=view&amp;articleNo=1588621&amp;article.offset=0">[고려법학 제121호]</a>
+          <a href="?mode=view&amp;articleNo=1588618">[고려법학 제120호]</a><a href="?mode=view&amp;articleNo=320156">[고려법학 108호]</a>'''
+        self.assertEqual(kulri_issue('121',board),'1588621')
+        self.assertEqual(kulri_issue('108',board),'320156')
+        self.assertIsNone(kulri_issue('12',board))
+        self.assertIsNone(kulri_issue('121',board+board.replace('1588621','1588622')))
+        post='''<a href="?mode=download&amp;articleNo=347465&amp;attachNo=251769">제112호 표지.pdf</a>
+          <a href="?mode=download&amp;articleNo=347465&amp;attachNo=251770">제112호 본문.pdf</a>'''
+        self.assertEqual(kulri_file('112','347465',post),'251770')
+        self.assertEqual(kulri_file('112','347465',post.replace('제112호 본문','고려법학 제112호 본문')),'251770')
+        self.assertIsNone(kulri_file('11','347465',post))
+        self.assertIsNone(kulri_file('112','347466',post))
+        self.assertIsNone(kulri_file('112','347465',post.replace('본문.pdf','본문.hwp')))
 
     def test_public_file_label(self):
         record=match_jams(PAPER,HTML)

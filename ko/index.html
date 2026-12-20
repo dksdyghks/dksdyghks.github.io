@@ -472,6 +472,7 @@ box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 0 0 5px rgba(255, 255, 255, .03
 .ri li, .ri li:hover { color: #EDEDEA; }
 @media (prefers-color-scheme: dark) { :root { --page: #0B0B0C; } .card { --bg: #F4F4F2; } }
 .lang-btn, .mail-foot, .log-foot, .top-foot, .links a { overflow: hidden; isolation: isolate; }
+.lang-btn { position: relative; }
 .rpl { position: absolute; z-index: -1; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(217, 180, 110, .45), rgba(217, 180, 110, 0)); transform: scale(0); animation: rpl .7s cubic-bezier(.2, .8, .2, 1) forwards; }
 @keyframes rpl { 60% { opacity: 1; } to { transform: scale(1); opacity: 0; } }
 @property --sp { syntax: "<percentage>"; inherits: false; initial-value: 0%; }

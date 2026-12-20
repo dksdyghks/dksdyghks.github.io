@@ -290,6 +290,50 @@ def refresh_inha(docs,data,day,get,start):
         rec=inha_record(row,key,html)
         if rec and rec not in official.values(): official[row['id']]=rec
 
+KULRI='https://kulri.korea.ac.kr/kulri/materials/KoreaPaper.do'
+
+def kulri_issue(i,html):
+    """The board post '[고려법학 제N호]' (older posts '[고려법학 N호]')."""
+    wanted={normal('고려법학 제'+i+'호'),normal('고려법학 '+i+'호')}
+    return unique(one(q,'articleNo') for q,label in anchors(html,'')
+        if one(q,'mode')=='view' and re.fullmatch(r'[1-9]\d{3,8}',one(q,'articleNo'))
+        and normal(label.strip('[] ')) in wanted)
+
+def kulri_file(i,key,html):
+    """The issue's body PDF ('고려법학 제N호 본문.pdf'), never its cover."""
+    files=[(one(q,'attachNo'),normal(label)) for q,label in anchors(html,'')
+        if one(q,'mode')=='download' and one(q,'articleNo')==key and re.fullmatch(r'[1-9]\d{2,8}',one(q,'attachNo'))
+        and re.fullmatch(r'(?:고려법학)?제?'+i+r'호.*pdf',normal(label)) and '표지' not in normal(label)]
+    body=[a for a,label in files if '본문' in label]
+    return unique(body) if body else unique(a for a,_ in files)
+
+def refresh_kulri(docs,data,day,get,start):
+    """Whole issues: one PDF per issue on the institute's board. Every paper of the issue shares it."""
+    official=data.setdefault('official',{})
+    issues=data.setdefault('kulri',{})
+    checked=data['checked']
+    week=str(day-datetime.timedelta(days=7))
+    rows=[r for r in docs if r.get('j')=='고려법학' and r.get('p')=='법학연구원' and re.fullmatch(r'ART\d{9}',r.get('id',''))
+          and re.fullmatch(r'[1-9]\d{1,2}',str(r.get('i',''))) and r['id'] not in official]
+    for r in rows:
+        if r['i'] in issues: official[r['id']]=['kulri',*issues[r['i']]]
+    due=sorted({r['i'] for r in rows if r['i'] not in issues and checked.get('kulri:'+r['i'],'')<=week},key=int,reverse=True)
+    if not due: return
+    def read(url):
+        if time.monotonic()-start>55: raise TimeoutError()
+        return get(url,480000).decode('utf-8','replace')
+    i=due[0]
+    checked['kulri:'+i]=str(day)
+    for offset in range(0,90,10):
+        key=kulri_issue(i,read(KULRI+'?mode=list&articleLimit=10&article.offset='+str(offset)))
+        if key: break
+    else: return
+    att=kulri_file(i,key,read(KULRI+'?mode=view&articleNo='+key+'&article.offset=0&articleLimit=10'))
+    if not att: return
+    issues[i]=[key,att]
+    for r in rows:
+        if r['i']==i: official[r['id']]=['kulri',key,att]
+
 GNU='https://www.gnu.ac.kr'
 GNU_BOARD='/ilaw/na/ntt/'
 
@@ -743,6 +787,11 @@ def refresh(src, docs, get=None, today=None):
     if time.monotonic()-start<55:
         try:
             refresh_gnu(docs,data,day,get,start)
+        except Exception:
+            failures+=1
+    if time.monotonic()-start<55:
+        try:
+            refresh_kulri(docs,data,day,get,start)
         except Exception:
             failures+=1
     # Rotate through hosts to avoid repeatedly spending the budget on the first.
