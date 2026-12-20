@@ -186,7 +186,7 @@ function favReadable(x, shelf) {
   if (!paperArt(x)) return false;
   if (kciAvailable(x)) return true;
   const r = publisherRoute(x);
-  return !!r && (r.type === 'pdf' || r.type === 'issue' ||
+  return !!r && (r.free || r.type === 'pdf' || r.type === 'issue' ||
     (r.type === 'article' && (r.format === 'pdf' || r.format === 'hwp')));
 }
 function favsHtml(list = favList(), sec = {}) {
