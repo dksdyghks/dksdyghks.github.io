@@ -95,6 +95,13 @@ class TestKCI(unittest.TestCase):
 
     def test_no_records(self):
         self.assertEqual(self.read('<OAI-PMH><error code="noRecordsMatch"/></OAI-PMH>'),[])
+    def test_kci_delete_marker_is_a_deleted_record(self):
+        deleted='''<record><header status="{status}"><identifier>oai:kci.go.kr:ARTI/6277403</identifier>
+        <datestamp>2026-12-01</datestamp></header></record>'''
+        for status in ('delete','deleted'):
+            xml=page(total=2).replace('<resumptionToken',deleted.format(status=status)+'<resumptionToken')
+            rows=self.read(xml)
+            self.assertEqual([x['id'] for x in rows],['ART123456781'])
     def test_invalid_or_incomplete(self):
         for xml in [page(total=8),page()[:-16],'<OAI-PMH><error code="badArgument"/></OAI-PMH>',None,'<html/>']:
             self.assertIsNone(self.read(xml))
@@ -251,3 +258,4 @@ class TestKCI(unittest.TestCase):
         self.assertIn('duplicate record',str(out.call_args))
         self.assertNotIn('a&b',str(out.call_args))
 unittest.main()
+

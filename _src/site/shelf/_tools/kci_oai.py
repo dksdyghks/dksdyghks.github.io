@@ -68,11 +68,16 @@ def article_id(record):
     return next((x.get('article-id') for x in record.iter() if x.get('article-id')), '') or tag(record, 'article-id')
 
 
+def deleted(record):
+    # KCI emits both the OAI-PMH spelling "deleted" and its own "delete".
+    return any((h.get('status') or '').lower() in ('delete', 'deleted') for h in nodes(record, 'header'))
+
+
 def records(xml):
     root = ET.fromstring(xml) if isinstance(xml, str) else xml
     out = []
     for r in nodes(root, 'record'):
-        if any(h.get('status') == 'deleted' for h in nodes(r, 'header')):
+        if deleted(r):
             continue
         arti = article_id(r)
         if not re.fullmatch(r'ART\d+', arti):
@@ -195,7 +200,7 @@ def day(d, started, part=None):
         if not page:
             return incomplete('empty page')
         for r in page:
-            if not any(h.get('status') == 'deleted' for h in nodes(r,'header')):
+            if not deleted(r):
                 if not nodes(r,'metadata'):
                     return incomplete('missing metadata')
                 if not nodes(r,'article-title'):
@@ -478,3 +483,4 @@ if __name__ == '__main__':
             go_back(dest)
     else:
         main(sys.argv[1])
+
