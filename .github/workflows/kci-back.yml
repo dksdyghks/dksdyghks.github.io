@@ -18,7 +18,7 @@ concurrency:
 jobs:
   back:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,8 +30,10 @@ jobs:
         id: before
         run: echo "back=$(python3 -c "import json;print(json.load(open('1502/kci/state.json')).get('back',''))" 2>/dev/null)" >> "$GITHUB_OUTPUT"
       - name: The days before (KCI OAI-PMH)
-        timeout-minutes: 30
+        timeout-minutes: 52
         continue-on-error: true
+        env:
+          KCI_BUDGET: '2820'   # (47 minutes: a day KCI changed tens of thousands of records on is taken up run after run)
         run: python3 _src/site/shelf/_tools/kci_oai.py 1502/kci --back
       - name: Build the KCI law-paper word index
         continue-on-error: true

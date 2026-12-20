@@ -139,15 +139,26 @@ def list_page(d, token):
     return ask(params)
 
 
-def day(d, started):
-    """Only advance a date after a complete, non-repeating OAI list."""
-    got, seen, tokens, token, expected = {}, set(), set(), None, None
+def day(d, started, part=None):
+    """Only advance a date after a complete, non-repeating OAI list.
+    A day too long for one run (KCI once re-stamped some 30,000 records on one day) is kept in `part` where it stopped (its
+    continuation and the law papers read so far) and taken up there by the next run; should KCI no longer take that
+    continuation, the day is read again from its start."""
+    got, seen, tokens, token, expected, base = {}, set(), set(), None, None, 0
+    if part is not None and part.get('day') == d and part.get('token'):
+        token, base = part['token'], int(part.get('n') or 0)
+        got = {r['id']: r for r in part.get('got') or [] if isinstance(r, dict) and r.get('id')}
+        print(f'KCI {d}: taken up after {base} records', flush=True)
+    resumed = token is not None
     def incomplete(reason):
         # Keep the failure visible even when other days or the index build succeed.
-        print(f'::warning::KCI {d} page {len(tokens)+1}, {len(seen)} records: {reason}', flush=True)
+        print(f'::warning::KCI {d} page {len(tokens)+1}, {base+len(seen)} records: {reason}', flush=True)
         return None
     while True:
         if time.time() - started > BUDGET:
+            if part is not None and token:
+                part.clear()
+                part.update(day=d, token=token, n=base + len(seen), got=list(got.values()))
             return incomplete('time budget exhausted')
         xml = list_page(d, token)
         if not xml:
@@ -160,6 +171,11 @@ def day(d, started):
         if errors:
             if not token and len(errors) == 1 and errors[0].get('code') == 'noRecordsMatch':
                 return []
+            if resumed and not seen and errors[0].get('code') == 'badResumptionToken':
+                print(f'KCI {d}: the kept continuation is no longer taken; read again from the start', flush=True)
+                got, token, base, resumed = {}, None, 0, False
+                if part is not None: part.clear()
+                continue
             code = errors[0].get('code','')
             return incomplete(code if re.fullmatch('[a-zA-Z]{1,40}',code) else 'OAI error')
         lists = nodes(root, 'ListRecords')
@@ -190,7 +206,7 @@ def day(d, started):
             expected = size
         token = text(t) if t is not None else ''
         if not token:
-            if expected is not None and len(seen) != expected:
+            if expected is not None and base + len(seen) != expected:
                 return incomplete(f'expected {expected} records')
             return list(got.values())
         if token in tokens:
@@ -295,14 +311,18 @@ def go_back(dst):
         archive(dst, fresh, back=state.get('back'))
         with open(state_f, 'w', encoding='utf-8') as fh:
             json.dump(state, fh)
+    part = dict(state.get('part') or {})   # (a long day left part-read by the run before)
     while d >= goal:
-        recs = day(d.isoformat(), started)
+        recs = day(d.isoformat(), started, part)
         if recs is None and time.time() - started < BUDGET - 120:   # once more, a minute later (a server busy for a moment)
             time.sleep(60)
-            recs = day(d.isoformat(), started)
+            recs = day(d.isoformat(), started, part)
         if recs is None:
+            if part.get('day') == d.isoformat(): state['part'] = part
             print('stopped at', d, '(not answered, or out of time)')
             break
+        state.pop('part', None)
+        part = {}
         got += recs
         total += len(recs)
         state['back'] = d.isoformat()

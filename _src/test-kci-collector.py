@@ -34,6 +34,37 @@ class TestKCI(unittest.TestCase):
     def test_breaks_in_pagination(self):
         for end in [None,page(1),page(2,'a&amp;b',4),'<OAI-PMH><error code="noRecordsMatch"/></OAI-PMH>']:
             self.assertIsNone(self.read(page(1,'a&amp;b',2),end))
+    def test_a_day_too_long_for_one_run_is_taken_up_where_it_stopped(self):
+        part={}
+        clock=iter([0,10**6])   # (the first page is read; the budget runs out before the second)
+        with patch.object(o,'ask',side_effect=[page(1,'t2',2)]), patch.object(o.time,'sleep'), patch.object(o.time,'time',side_effect=lambda:next(clock)):
+            self.assertIsNone(o.day('2026-06-17',0,part))
+        self.assertEqual(part['day'],'2026-06-17');self.assertEqual(part['token'],'t2');self.assertEqual(part['n'],1)
+        self.assertEqual([x['id'] for x in part['got']],['ART123456781'])
+        part=json.loads(json.dumps(part))   # (as kept in state.json between runs)
+        with patch.object(o,'ask',side_effect=[page(2,'',2)]) as ask, patch.object(o.time,'sleep'):
+            a=o.day('2026-06-17',time.time(),part)
+        self.assertEqual(ask.call_args_list[0].args[0]['resumptionToken'],'t2')
+        self.assertEqual(sorted(x['id'] for x in a),['ART123456781','ART123456782'])
+        # another day, or a continuation KCI no longer takes: read from the start
+        with patch.object(o,'ask',side_effect=[page(3,'')]) as ask, patch.object(o.time,'sleep'):
+            self.assertEqual(len(o.day('2026-06-16',time.time(),{'day':'2026-06-17','token':'t2','got':[],'n':1})),1)
+        self.assertNotIn('resumptionToken',ask.call_args_list[0].args[0])
+        with patch.object(o,'ask',side_effect=['<OAI-PMH><error code="badResumptionToken"/></OAI-PMH>',page(3,'')]) as ask, patch.object(o.time,'sleep'):
+            a=o.day('2026-06-17',time.time(),dict(part))
+        self.assertEqual([x['id'] for x in a],['ART123456783'])
+    def test_backfill_keeps_and_clears_the_part_read_day(self):
+        with tempfile.TemporaryDirectory() as d:
+            f=Path(d)/'state.json'; f.write_text('{"through":"2026-06-20","back":"2026-06-18"}')
+            def stop(day,started,part):
+                part.update(day=day,token='t9',n=5,got=[]);return None
+            with patch.object(o,'day',side_effect=stop),patch.object(o.time,'sleep'):
+                o.go_back(d)
+            st=json.loads(f.read_text());self.assertEqual(st['back'],'2026-06-18');self.assertEqual(st['part']['token'],'t9')
+            with patch.object(o,'day',side_effect=[[],None,None]) as poll,patch.object(o.time,'sleep'):
+                o.go_back(d)
+            self.assertEqual(poll.call_args_list[0].args[2]['token'],'t9')
+            st=json.loads(f.read_text());self.assertEqual(st['back'],'2026-06-17');self.assertNotIn('part',st)
     def test_month_correction(self):
         with tempfile.TemporaryDirectory() as d:
             r=o.records(page())[0];o.archive(d,[r]);o.archive(d,[{**r,'m':'10'}])
