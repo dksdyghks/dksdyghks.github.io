@@ -684,6 +684,9 @@ function paperActions(box,x,mine) {
     tried=key;
     const ticket=++generation;
     const want={doi,title:papers.mainTitle(x.t),authors:x.a || [],art:id,journal:kciJn(x),year:x.y || ''};
+    if (id && want.journal==='인권과 정의' && String(want.year)==='2026') {
+      Object.assign(want,{fullTitle:papers.tidyTitle(x.t),i:String(x.i||''),fp:String(x.fp||''),lp:String(x.lp||'')});
+    }
     status.textContent=available(publisherRoute(x))?'':'공개 PDF 확인 중…';
     api.paperPdf({...want,probe:true}).then(r=>{
       if (!live() || ticket!==generation) return;

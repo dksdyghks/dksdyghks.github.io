@@ -1,8 +1,6 @@
-# Deploys the 연구실 책장 server to the owner's Cloudflare account (run from the Claude session; the API token is added
-# by the session's network proxy, never stored here). First run: creates the R2 bucket and the Worker with its secrets.
-# Later runs: updates the Worker code and keeps the stored secrets. The PIN is never written anywhere: on the first run
-# it is read from the environment variable SHELF_PIN for that one command only and only its peppered hash is uploaded.
-import json, os, secrets, hashlib, sys, urllib.request, uuid
+# Use the deployment environment's Cloudflare authorization or the existing
+# authenticated proxy. Never save credentials or print request/response bodies.
+import json, os, re, secrets, hashlib, sys, urllib.request, uuid
 
 API = 'https://api.cloudflare.com/client/v4'
 BUCKET = 'bookshelf'
@@ -13,24 +11,71 @@ ORIGINS = 'https://0128.kr,https://www.0128.kr'
 CRONS = ['17 * * * *']
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def codes(reply):
+    return [e['code'] for e in reply.get('errors') or [] if isinstance(e, dict) and isinstance(e.get('code'), int)]
+
+
 def call(method, path, body=None, headers=None, raw=None):
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
     h = {'content-type': 'application/json'} if raw is None and body is not None else {}
     h.update(headers or {})
     req = urllib.request.Request(API + path, data=data, method=method, headers=h)
+    credential = os.environ.get('CLOUDFLARE_API_TOKEN', '').strip()
+    if credential:
+        if not re.fullmatch(r'[!-~]+', credential):
+            sys.exit('Invalid Cloudflare authorization format.')
+        req.add_unredirected_header('Authorization', 'Bearer ' + credential)
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.build_opener(NoRedirect).open(req, timeout=60) as r:
             return json.loads(r.read().decode() or '{}')
     except urllib.error.HTTPError as e:
-        try: return json.loads(e.read().decode())
-        except Exception: return {'success': False, 'errors': [{'code': e.code, 'message': str(e)}]}
+        try:
+            reply = json.loads(e.read().decode())
+            if isinstance(reply, dict) and codes(reply):
+                return {'success': False, 'errors': [{'code': c} for c in codes(reply)]}
+        except (UnicodeError, ValueError):
+            pass
+        return {'success': False, 'errors': [{'code': e.code}]}
+    except (OSError, ValueError):
+        sys.exit('Cloudflare request failed. Check the deployment network.')
+
 
 def account():
-    d = call('GET', '/accounts?per_page=5')
-    return d['result'][0]['id']
+    acc = os.environ.get('CLOUDFLARE_ACCOUNT_ID', '').strip()
+    if not acc:
+        d = call('GET', '/accounts?per_page=5')
+        if not d.get('success'):
+            sys.exit(f'Cloudflare authorization unavailable {codes(d)}. No deployment.')
+        accounts = d.get('result') or []
+        if len(accounts) != 1 or (d.get('result_info') or {}).get('total_count', 1) != 1:
+            sys.exit('Set CLOUDFLARE_ACCOUNT_ID for the target account. No deployment.')
+        acc = accounts[0].get('id')
+    if not isinstance(acc, str) or not re.fullmatch(r'[a-fA-F0-9]{32}', acc):
+        sys.exit('Invalid Cloudflare account ID. No deployment.')
+    return acc
 
-def main(first):
+
+def check_target(acc):
+    d = call('GET', f'/accounts/{acc}/workers/scripts/{SCRIPT}/settings')
+    if not d.get('success'):
+        sys.exit(f'Cloudflare Worker settings unavailable {codes(d)}. No deployment.')
+    bindings = (d.get('result') or {}).get('bindings') or []
+    if not any(b.get('name') == 'BUCKET' and b.get('type') == 'r2_bucket' and b.get('bucket_name') == BUCKET for b in bindings):
+        sys.exit('Unexpected Worker storage binding. No deployment.')
+
+
+def main(first, check=False):
     acc = account()
+    if check or not first:
+        check_target(acc)
+    if check:
+        print('Worker and storage binding verified. Read-only check.')
+        return
     # 1. the bucket (Asia-Pacific): only made on the first run (an update needs no storage permission)
     b = call('GET', f'/accounts/{acc}/r2/buckets/{BUCKET}') if first else {'success': True}
     if not b.get('success'):
@@ -59,15 +104,19 @@ def main(first):
         ]
     else:
         meta['keep_bindings'] = ['secret_text', 'plain_text']   # keys the owner set in the dashboard (secret or text) stay
-    code = open(os.path.join(HERE, 'worker.js'), 'rb').read()
+    with open(os.path.join(HERE, 'worker.js'), 'rb') as worker:
+        code = worker.read()
     boundary = '----shelf' + uuid.uuid4().hex
     parts = []
     parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="metadata"; filename="metadata.json"\r\nContent-Type: application/json\r\n\r\n'.encode() + json.dumps(meta).encode() + b'\r\n')
     parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="worker.js"; filename="worker.js"\r\nContent-Type: application/javascript+module\r\n\r\n'.encode() + code + b'\r\n')
     parts.append(f'--{boundary}--\r\n'.encode())
     up = call('PUT', f'/accounts/{acc}/workers/scripts/{SCRIPT}', raw=b''.join(parts), headers={'content-type': f'multipart/form-data; boundary={boundary}'})
-    print('worker:', up.get('success'), up.get('errors'))
+    print('worker:', up.get('success'), codes(up))
     if not up.get('success'): sys.exit(1)
+    # A code update must leave existing routes and schedules alone.
+    if not first:
+        return
     # 3. reachable at <script>.<subdomain>.workers.dev
     s = call('POST', f'/accounts/{acc}/workers/scripts/{SCRIPT}/subdomain', {'enabled': True, 'previews_enabled': False})
     print('workers.dev route:', s.get('success'), s.get('errors'))
@@ -94,5 +143,6 @@ def log_pass():
         if not r.get('success'): sys.exit(1)
 
 if __name__ == '__main__':
-    if '--log-pass' in sys.argv: log_pass()
+    if '--check' in sys.argv: main(False, check=True)
+    elif '--log-pass' in sys.argv: log_pass()
     else: main('--first' in sys.argv)

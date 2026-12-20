@@ -19,7 +19,7 @@ for(const room of ['0608','1502']){
    const $=s=>elements[s]??=el();
    const ctx={Date:TestDate,api,el,$,liveFiles:()=>files,toast:s=>alerts.push(s),upload:(fs,original)=>{uploads.push(...fs);uploads.original=original},closeSheet(){},
      document:{querySelectorAll:()=>slots,body:{appendChild(){}}},
-     fetch:async()=>({ok:true,json:async()=>catalogue}),papers:{mainTitle:t=>t,norm:s=>s,catalogueDoi:papers.catalogueDoi},unbidi:s=>s,
+     fetch:async()=>({ok:true,json:async()=>catalogue}),papers:{mainTitle:t=>t,tidyTitle:papers.tidyTitle,norm:s=>s,catalogueDoi:papers.catalogueDoi},unbidi:s=>s,
      kci,
      esc:s=>s,safeHref:s=>s,stem:s=>s.split('.')[0],hasAuthor:s=>s.includes('_'),setTimeout:()=>0};
    const m=await loadShelf(dir,['app-paper-sheet.js','app-kci.js'],ctx,{expose:['paperActions','paperFileError']});
@@ -352,6 +352,25 @@ for(const room of ['0608','1502']){
    }
  });
 
+ test(room+' a publisher PDF probe and shelf save use the same complete citation',async()=>{
+   const {paperActions,api,$,uploads}=await fixture();
+   const calls=[];
+   api.paperPdf=async req=>{
+     calls.push(req);
+     return req.probe?{host:'www.koreanbar.or.kr'}:{blob:new Blob(['%PDF-1.7 test'])};
+   };
+   const x={id:'ART003310162',j:'인권과 정의',y:'2026',i:'536',fp:'355',lp:'372',t:'외교공관지역의 불가침성과 관할권 면제의 한계'};
+   paperActions({isConnected:true},x);
+   await tick();
+   const at=$('.cs-get-at');
+   const b={dataset:{pdf:'shelf'}};
+   await at.onclick({target:{closest:()=>b}});
+   assert.equal(calls.length,2);
+   assert.equal(uploads.length,1);
+   assert.deepEqual(calls[0],{...calls[1],probe:true});
+   const {art,fullTitle,i,fp,lp}=calls[1];
+   assert.deepEqual([art,fullTitle,i,fp,lp],[x.id,x.t,x.i,x.fp,x.lp]);
+ });
  test(room+' initial full text lookup sends the identifier without external query parameters',async()=>{
    const {paperActions,api}=await fixture();
    const calls=[];
