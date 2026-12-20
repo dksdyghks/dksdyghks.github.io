@@ -127,6 +127,24 @@ for (const room of ['1502','0608','_src/site/shelf']) {
         if (data.official[id]) assert.equal(checkedPdf(a,{official:{}}),undefined);
       }
     }
+    // Check the actual result object as well as the full monthly record.
+    for(const [journal,host,vol,count] of [['세계헌법연구','kaiacl','32',12],['미국헌법연구','acla','37',10]]) {
+      const rows=(await search(journal,{size:1000})).rows;
+      const ids=Object.keys(checkedPapers).filter(id=>checkedPapers[id][1]===journal &&
+        checkedPapers[id][4]==='2026' && checkedPapers[id][5]===vol && ['1','2'].includes(checkedPapers[id][6]));
+      assert.equal(ids.length,count,journal);
+      for(const id of ids) {
+        const row=rows.find(x=>x.id===id);
+        assert.ok(row,id);
+        const pool=p.newPool();pool.add(p.partOf.idx(row),0);
+        const result=pool.recs[0];
+        const expected='https://'+host+'.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+id.slice(3);
+        assert.equal(checkedPdf(result,data)?.url,expected,id);
+        assert.equal(checkedPdf({...result,i:row.i==='1'?'2':'1'},data),undefined,id);
+        assert.equal(checkedPdf({...result,t:row.t+' 정정'},data),undefined,id);
+        assert.equal(checkedPdf(result,{kci:{[id]:'2026-12-20'}}),undefined,id);
+      }
+    }
     const fromIndex=(await search('인권법평론',{size:500})).rows;
     assert.equal(humanRightsPapers.length,12);
     for(const [,i,fp,,,attachment] of humanRightsPapers) {
@@ -159,6 +177,6 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     }
     const law=pubs.find(x=>x.id==='ART003071182');
     assert.equal(publisherRoute({...law,i:'99'},data).type,'search');
-    assert.ok(seen.size>=147);
+    assert.ok(seen.size>=167);
   });
 }

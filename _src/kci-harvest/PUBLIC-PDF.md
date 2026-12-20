@@ -1,6 +1,6 @@
 # 법학 학술지 57종의 무료 원문 확인 기록
 
-2026-12-20 한국시간 기준으로 32종을 조사하고 기존 22곳과 학교별 3종을 다시 대조했다. **26종 148편**을 연구실의 검색 결과 제목과 PDF 버튼에 연결했다. 학회·학교가 공개한 파일과 학회 공식 화면에서 제공한 교보 스콜라 자료를 포함한다. 파일은 저장소에 올리지 않았다. 미확인 목록에서 15종 88편, 기존 목록에서 11종 60편이다. 이 수치는 직접 연결한 논문 수이며 검색 색인 증가분과는 별개다.
+2026-12-20 한국시간 기준으로 32종을 조사하고 기존 22곳과 학교별 3종을 다시 대조했다. **26종 168편**을 연구실의 검색 결과 제목과 PDF 버튼에 연결했다. 학회·학교가 공개한 파일과 학회 공식 화면에서 제공한 교보 스콜라 자료를 포함한다. 파일은 저장소에 올리지 않았다. 미확인 목록에서 15종 108편, 기존 목록에서 11종 60편이다. 이 수치는 직접 연결한 논문 수이며 검색 색인 증가분과는 별개다.
 
 ## 표를 읽는 법
 
@@ -39,9 +39,15 @@
 - [국회입법조사처 「입법과 정책」](https://www.nars.go.kr/report/list.do?cmsCode=CM0007) 제18권 1호(398쪽)와 2호(614쪽) 합본을 로그인 없이 받아 13편과 17편의 표제·권호·시작 쪽을 대조했다. 기존 주소의 자료는 NARS info 제82호로 확인되어 교체했다. 합본은 개별 PDF로 연결하지 않았다.
 - [대한변호사협회 「인권과 정의」 개별 원문 70편](KBA-2026.md)은 536~541호의 첨부 파일을 로그인 없이 받아 확인했다. 발행기관의 확인 결과와 KCI의 내려받기 표시를 구별했다. 기존 KCI 연결을 유지해 별도 앱 버튼은 추가하지 않았다.
 
+## 12월 20일 세계헌법연구·미국헌법연구 2026년 제1·2호 확인
+
+세계헌법연구 제32권 1·2호 12편과 미국헌법연구 제37권 1·2호 10편의 학회 JAMS PDF를 새 요청으로 각각 받았다. 로그인 없이 22편 모두 첫 면에서 제목·저자를, 다음 면에서 학술지명·권호와 인쇄 쪽을 확인했다. 파일 쪽수도 서지의 시작 쪽부터 끝 쪽까지와 일치했다. 아래 논문별 표에 기존 2편을 포함했다. 다른 호·다른 논문에는 이 규칙을 확대 적용하지 않는다.
+
+월별 공개 여부는 22편 모두 모름이다. 별도 목록의 미리보기 17편과 미국헌법연구 제37권 1호에서 상세 화면의 미리보기만 확인한 5편(ART003334472, ART003334474, ART003334476, ART003334478, ART003334479)을 구별했다. 후자 5편은 아래 별도 목록 수치에 더하지 않았다. KCI가 내려받기를 제공하면 학회 파일을 자동으로 열지 않는다.
+
 ## 논문별 URL을 구성하는 방식
 
-- JAMS 24편은 학회별 호스트의 /co/download/popup/poDownload.kci?orteFileId=KCI_FI 뒤에 해당 논문번호의 숫자 9자리가 붙는다. 학회별 공개 설정이 달라 검증한 번호만 허용한다. 도메인은 학회별 jams.or.kr이다.
+- JAMS 44편은 학회별 호스트의 /co/download/popup/poDownload.kci?orteFileId=KCI_FI 뒤에 해당 논문번호의 숫자 9자리가 붙는다. 학회별 공개 설정이 달라 검증한 번호만 허용한다. 도메인은 학회별 jams.or.kr이다.
 - 교보 96편은 학회가 제공하는 권호 목록에서 얻은 두 식별자 schlrCmdtcode와 artlNum을 /file/view에 지정한다. 논문번호에서 두 값을 계산하지 않는다. 행정법학 제26호 표본은 학회 화면의 원문저장 파일과 직접 받은 파일이 바이트 단위로 같았다.
 - 인하대 15편은 /bbs/ils/3464/첨부번호/download.do, 전남대 12편은 /bbs/lawschool/1401/첨부번호/download.do다. 경상국립대 1편은 게시물의 /common/nttFileDownload.do?fileKey=첨부식별자다. 게시물 번호와 파일 번호를 혼용하지 않는다.
 - 인권법평론 중 9편과 경상국립대 1편은 연도별 색인에 논문번호가 없어 저자·연도·권호·제목·시작 쪽을 함께 검사한다. 경상국립대는 끝 쪽도 확인한다. 인권법평론 일부는 다음 논문 시작 쪽과 색인의 끝 쪽이 겹쳐 마지막 면을 인용할 때 PDF를 대조해야 한다.
@@ -51,8 +57,8 @@
 
 | 학술지 | KCI 학술지 번호 | 공개 / 비공개 / 모름 | 내려받기 / 미리보기 | 원문·조사 주소 | 로그인 · 형식 · 확인 연도 | 찾는 방법 · PDF 규칙 | 직접 연결 또는 보류 사유 |
 |---|---|---|---|---|---|---|---|
-| 세계헌법연구 | 001436 | 0 / 0 / 12 | 0 / 12 | [표본 PDF](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003380500) · [목록](https://kaiacl.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
-| 미국헌법연구 | 001290 | 0 / 0 / 10 | 0 / 5 | [표본 PDF](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003379533) · `https://acla.jams.or.kr/co/com/EgovMenu.kci?accnId=&s_MenuId=MENU-000000000051000&s_url=%2Fpo%2Fsearch%2FpoArtiSear.kci` | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
+| 세계헌법연구 | 001436 | 0 / 0 / 12 | 0 / 12 | [표본 PDF](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003380500) · [목록](https://kaiacl.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 12편 |
+| 미국헌법연구 | 001290 | 0 / 0 / 10 | 0 / 5 | [표본 PDF](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003379533) · `https://acla.jams.or.kr/co/com/EgovMenu.kci?accnId=&s_MenuId=MENU-000000000051000&s_url=%2Fpo%2Fsearch%2FpoArtiSear.kci` | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 10편 |
 | 국가법연구 | SER000004619 | 0 / 14 / 24 | 0 / 0 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010072064989&artlNum=16617058&mmbrId=external&termlDvsnCode=P) · [목록](https://nplak.org/subList/32000002016) | 불필요 · PDF · 2024·2025·2026 | 제목·권호 · 교보 | 38편 (20집 1호·21집 1호·22집 1~2호) |
 | 행정법학 | SER000005834 | 0 / 18 / 0 | 0 / 0 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010069074580&artlNum=16317726&mmbrId=external&termlDvsnCode=P) · [목록](https://scholar.kyobobook.co.kr/article/external/list/3lQR_kh0cx0Ngk_x981iw_T9LOB8Ze3riw) | 불필요 · PDF · 2024 | 권호·제목 · 교보 | 18편 (제26호) |
 | 입법과 정책 | SER000003935 | 0 / 0 / 30 | 30 / 0 | [국회입법조사처](https://www.nars.go.kr/report/list.do?cmsCode=CM0007) | 불필요 · 합본 PDF · 2026 | 권호 목록 · 호별 다운로드 | 제18권 1·2호 합본에서 30편 일치. 개별 파일 미확인 |
@@ -119,13 +125,33 @@
 | 법학논총(한양대) | 001798 | 0 / 0 / 21 | 21 / 0 | `http://hylaw.hanyang.ac.kr/html/03-education/1_data/?tb_name=law_collection` | 미확인 | 학술지 자료실 · 미확인 | 학교별 수치로 정정. 외부 게시판만 확인 |
 | 법학논총(국민대) | SER000013588 | 0 / 0 / 0 | 0 / 0 | `http://legalri.kookmin.ac.kr/homepage/custom/p1` | 미확인 | 논문검색 · 미확인 | 학교별 월별 자료 부족. 이전 표본으로 전체 공개 여부 판정 불가 |
 
-## 실제로 연결한 148편
+## 실제로 연결한 168편
 
-각 제목은 학회나 발행기관이 제공한 PDF로 연결된다. 배포 색인 14,542편과 다음 빌드용 14,583편 두 환경에서 각각 148편을 검색해 앱이 선택한 주소와 아래 PDF 주소가 모두 일치함을 확인했다. 권호와 쪽은 연구실 서지의 값이며, 쪽은 시작 쪽이다. 논문번호가 없는 행은 해당 호의 저자와 표제까지 대조했다.
+각 제목은 학회나 발행기관이 제공한 PDF로 연결된다. 기존 148편은 14,542편과 14,583편 색인에서 각각 대조했다. 이후 21,113편의 운영 색인과 37,201편의 통합 시험 색인에서 검색 결과로부터 얻은 168개 개별 주소가 모두 아래 표와 일치했다. 12월 20일 추가한 20편은 세계헌법연구 11편과 미국헌법연구 9편이다. 권호와 쪽은 연구실 서지의 값이며, 쪽은 시작 쪽이다. 논문번호가 없는 행은 해당 호의 저자와 표제까지 대조했다.
 
 | 학술지 | 연도 | 권호 | 쪽 | 논문번호 | 원문 PDF |
 |---|---|---|---:|---|---|
+| 세계헌법연구 | 2026 | 제32권 제1호 | 1 | ART003336296 | [헌법상 장애인 접근권의 발전과 과제 — 무인정보단말기 관련 규제를 중심으로 —](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003336296) |
+| 세계헌법연구 | 2026 | 제32권 제1호 | 33 | ART003336360 | [재판소원 남용 통제 방안 — 사전 선별과 사후 책임귀속의 이원구조 —](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003336360) |
+| 세계헌법연구 | 2026 | 제32권 제1호 | 59 | ART003336361 | [제헌헌법에 반영된 주권과 기본권 그리고 민주주의](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003336361) |
+| 세계헌법연구 | 2026 | 제32권 제1호 | 83 | ART003336363 | [한국과 일본의 비교헌법학 연구의 전개와 의의](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003336363) |
+| 세계헌법연구 | 2026 | 제32권 제2호 | 1 | ART003380486 | [법익균형성 심사의 구조와 필수 고려사항 — 국회의원의 연임제한을 구체적 사례로 —](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003380486) |
+| 세계헌법연구 | 2026 | 제32권 제2호 | 33 | ART003380488 | [기후와 헌법상 권리](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003380488) |
+| 세계헌법연구 | 2026 | 제32권 제2호 | 69 | ART003380490 | [공익신고자 보호법상 공익침해행위 범위 확대의 헌법적 쟁점과 입법 방향](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003380490) |
+| 세계헌법연구 | 2026 | 제32권 제2호 | 99 | ART003380491 | [선거일 선거운동 금지규정의 위헌성에 관한 검토 — 헌재 2021. 12. 23. 2018헌바152 결정에 대한 평석을 중심으로 —](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003380491) |
+| 세계헌법연구 | 2026 | 제32권 제2호 | 133 | ART003380495 | [대통령 권한대행에 대한 탄핵심판에 관한 연구 — 헌재 2025. 3. 24. 2024헌나9 결정에 대한 평석 —](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003380495) |
+| 세계헌법연구 | 2026 | 제32권 제2호 | 171 | ART003380497 | [탈진실 시대의 헌법재판 — 진실 발견의 촉진자로서 헌법재판소 —](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003380497) |
+| 세계헌법연구 | 2026 | 제32권 제2호 | 203 | ART003380499 | [기본권 보장의무에 기초한 헌법합치적 조약 해석 — 한일청구권협정 관련 헌법재판소와 대법원 유권해석을 중심으로 —](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003380499) |
 | 세계헌법연구 | 2026 | 제32권 제2호 | 245 | ART003380500 | [미국 헌법상 평등권 수정안의 의미와 필요성](https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003380500) |
+| 미국헌법연구 | 2026 | 제37권 제1호 | 1 | ART003334472 | [가족법의 글로벌 스탠다드를 위한 헌법적 검토](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003334472) |
+| 미국헌법연구 | 2026 | 제37권 제1호 | 53 | ART003334474 | [개인정보보호법상 집단분쟁조정제도에 관한 비교법적 검토](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003334474) |
+| 미국헌법연구 | 2026 | 제37권 제1호 | 83 | ART003334476 | [자연법에 관한 인식 변화 과정 ― 비토리아, 수아레스, 그로티우스 ―](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003334476) |
+| 미국헌법연구 | 2026 | 제37권 제1호 | 119 | ART003334478 | [｢사이버안보 업무규정｣의 법치주의적 한계와 행정법적 쟁점](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003334478) |
+| 미국헌법연구 | 2026 | 제37권 제1호 | 153 | ART003334479 | [미국 연방대법원의 절차적 적법절차원칙 판단기준에 대한 검토 ― Mathews v. Eldridge 판결을 중심으로 ―](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003334479) |
+| 미국헌법연구 | 2026 | 제37권 제2호 | 1 | ART003379527 | [미국 인공지능(AI) 데이터센터 대통령 행정명령의 검토](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003379527) |
+| 미국헌법연구 | 2026 | 제37권 제2호 | 35 | ART003379529 | [트럼프 행정부의 전쟁권 행사의 헌법적 정당성 연구](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003379529) |
+| 미국헌법연구 | 2026 | 제37권 제2호 | 79 | ART003379530 | [좋은 죽음이란 무엇인가 ― 재택사에 관한 권리 ―](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003379530) |
+| 미국헌법연구 | 2026 | 제37권 제2호 | 113 | ART003379532 | [교수의 자유의 헌법적 의미와 보장방향에 관한 고찰](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003379532) |
 | 미국헌법연구 | 2026 | 제37권 제2호 | 143 | ART003379533 | [기술 발전에 따른 민주주의의 위기와 대응 방안 ― 헌법 정책적ㆍ비교법적 접근을 중심으로 ―](https://acla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003379533) |
 | 국가법연구 | 2024 | 제20집 제1호 | 1 | ART003054550 | [인구소멸 위기에 대응하기 위한 헌법적 소고 - 가족공동체의 다양성과 아동의 기본권을 중심으로 -](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068716041&artlNum=16285895&mmbrId=external&termlDvsnCode=P) |
 | 국가법연구 | 2024 | 제20집 제1호 | 35 | ART003054554 | [인공지능의 쟁점과 규범적 대응](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010068716058&artlNum=16285896&mmbrId=external&termlDvsnCode=P) |
