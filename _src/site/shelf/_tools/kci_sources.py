@@ -60,6 +60,8 @@ def public_getter():
         if host in recent:
             time.sleep(max(0, recent[host]+delay-time.monotonic()))
         headers = {'User-Agent':AGENT}
+        if data is not None:
+            headers['Content-Type']='application/json; charset=UTF-8'
         if size==1024:
             headers['Range']='bytes=0-1023'
         recent[host] = time.monotonic()
@@ -286,6 +288,99 @@ def refresh_inha(docs,data,day,get,start):
     html=read(INHA+INHA_BOARD+key+'/artclView.do')
     for row in rows:
         rec=inha_record(row,key,html)
+        if rec and rec not in official.values(): official[row['id']]=rec
+
+GNU='https://www.gnu.ac.kr'
+GNU_BOARD='/ilaw/na/ntt/'
+
+def gnu_candidate(r):
+    """경상국립대 법학연구 (제N권 = 발행연도-1992, 1·4·7·10월). The board post decides."""
+    try: v,i,y=int(r.get('v','')),int(r.get('i','')),int(r.get('y',''))
+    except (TypeError,ValueError): return False
+    return (r.get('j')=='법학연구' and r.get('p')=='법학연구소' and 2008<=y<=2099 and v==y-1992 and 1<=i<=4
+        and str(r.get('v'))==str(v) and str(r.get('i'))==str(i) and r.get('t') and r.get('a') and normal(r['a'][0])
+        and re.fullmatch(r'ART\d{9}',r.get('id','')))
+
+def gnu_post(row,html):
+    """'제목 / 저자 / 법학연구 제 N권 제M호 (YYYY.MM.)' with the exact title, first author, volume and issue."""
+    wanted=normal('법학연구 제'+row['v']+'권 제'+row['i']+'호')
+    found=set()
+    for m in re.finditer(r'<a\b[^>]*data-id\s*=\s*["\']([1-9]\d{3,9})["\'][^>]*class\s*=\s*["\'][^"\']*nttInfoBtn[^>]*>(.*?)</a\s*>',
+                         visible_markup(html),re.S|re.I):
+        parts=[x.strip() for x in plain(m[2]).split(' / ')]
+        if len(parts)<3 or not exact_title(parts[0],row['t']): continue
+        if not normal(parts[1]).startswith(normal(row['a'][0])): continue
+        if not normal(parts[-1]).startswith(wanted): continue
+        found.add(m[1])
+    return unique(found)
+
+def gnu_file(html):
+    html=visible_markup(html)
+    keys={m[1] for m in re.finditer(r'<a\b[^>]*href\s*=\s*["\']/common/nttFileDownload\.do\?fileKey=([0-9a-f]{32})["\'][^>]*>(.*?)</a\s*>',html,re.S|re.I)
+          if re.search(r'\.pdf$',plain(m[2]).replace('\xa0',' ').split('(다운로드')[0].strip(),re.I)}
+    return unique(keys)
+
+def refresh_gnu(docs,data,day,get,start):
+    official=data.setdefault('official',{})
+    checked=data['checked']
+    week=str(day-datetime.timedelta(days=7))
+    pending=sorted((r for r in docs if gnu_candidate(r) and r['id'] not in official and checked.get(r['id'],'')<=week),
+                   key=lambda r:checked.get(r['id'],''))
+    def read(url):
+        if time.monotonic()-start>55: raise TimeoutError()
+        return get(url,480000).decode('utf-8','replace')
+    for row in pending[:6]:
+        if time.monotonic()-start>55: break
+        checked[row['id']]=str(day)
+        main=re.split(r'\s+[-–—:]\s*|\s*[-–—]\s+',row['t'],1)[0].strip()[:30]
+        q=parse.urlencode({'mi':'13467','bbsId':'4144','searchType':'sj','searchValue':main})
+        sn=gnu_post(row,read(GNU+GNU_BOARD+'selectNttList.do?'+q))
+        if not sn: continue
+        key=gnu_file(read(GNU+GNU_BOARD+'selectNttInfo.do?mi=13467&bbsId=4144&nttSn='+sn))
+        rec=key and ['gnu',sn,key]
+        if rec and rec not in official.values(): official[row['id']]=rec
+
+KYOBO='https://scholar.kyobobook.co.kr'
+# Societies that give every paper free through their own 교보 스콜라 page (external members).
+# Never any other publisher on the same platform.
+KYOBO_FREE={'경희법학':'20481','명지법학':'20807','원광법학':'20135'}
+
+def kyobo_query(row):
+    main=re.split(r'\s+[-–—:]\s*|\s*[-–—]\s+',row['t'],1)[0].strip()
+    return json.dumps({'page':1,'pageRowCount':10,'keyword':KYOBO_FREE[row['j']],'searchTarget':'academyCd',
+        'section':'008','sqnc':'startNo','pubcVlmNumbNum':'all','reSrchYsno':'Y','reSearchTerm':main[:60],
+        'reSrchTrgtCode':'productNm','reSrchQry':''},ensure_ascii=False).encode()
+
+def kyobo_record(row,payload):
+    """The one search hit with the society's number, the exact title, the first author, volume, issue and first page."""
+    try: hits=json.loads(payload)['data']['resultList'] or []
+    except (ValueError,KeyError,TypeError): return
+    found=set()
+    for h in hits:
+        if not isinstance(h,dict) or str(h.get('SCHLR_POI_NUM'))!=KYOBO_FREE[row['j']]: continue
+        code,num=str(h.get('SCHLR_CMDTCODE','')),str(h.get('ARTL_NUM',''))
+        if not (re.fullmatch(r'40\d{11}',code) and re.fullmatch(r'[1-9]\d{5,9}',num)): continue
+        if not exact_title(plain(str(h.get('ARTL_NAME',''))),row['t']): continue
+        names=[n for n in re.split(r'[;,]',str(h.get('ARTL_AUTR_HNGL_NAME',''))) if normal(n)]
+        if not names or normal(names[0])!=normal(row['a'][0]): continue
+        if normal(str(h.get('VLM_NUMB_NAME','')))!=normal('제'+row['v']+'권제'+row['i']+'호'): continue
+        if str(h.get('ARTL_STTG_PAGE_NUM'))!=str(row.get('fp')): continue
+        found.add((code,num))
+    hit=unique(found)
+    if hit: return ['kyobo',*hit]
+
+def refresh_kyobo(docs,data,day,get,start):
+    official=data.setdefault('official',{})
+    checked=data['checked']
+    week=str(day-datetime.timedelta(days=7))
+    pending=sorted((r for r in docs if r.get('j') in KYOBO_FREE and re.fullmatch(r'ART\d{9}',r.get('id',''))
+        and r.get('t') and r.get('a') and normal(r['a'][0]) and re.fullmatch(r'[1-9]\d{0,3}',str(r.get('fp','')))
+        and re.fullmatch(r'[1-9]\d{0,2}',str(r.get('v',''))) and re.fullmatch(r'[1-9]\d?',str(r.get('i','')))
+        and r['id'] not in official and checked.get(r['id'],'')<=week),key=lambda r:checked.get(r['id'],''))
+    for row in pending[:12]:
+        if time.monotonic()-start>55: break
+        checked[row['id']]=str(day)
+        rec=kyobo_record(row,get(KYOBO+'/external/scholarMainSearchAjax',480000,kyobo_query(row)).decode('utf-8','replace'))
         if rec and rec not in official.values(): official[row['id']]=rec
 
 KPLA='https://www.kpla.or.kr/publication'
@@ -638,6 +733,16 @@ def refresh(src, docs, get=None, today=None):
     if time.monotonic()-start<55:
         try:
             refresh_inha(docs,data,day,get,start)
+        except Exception:
+            failures+=1
+    if time.monotonic()-start<55:
+        try:
+            refresh_kyobo(docs,data,day,get,start)
+        except Exception:
+            failures+=1
+    if time.monotonic()-start<55:
+        try:
+            refresh_gnu(docs,data,day,get,start)
         except Exception:
             failures+=1
     # Rotate through hosts to avoid repeatedly spending the budget on the first.

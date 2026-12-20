@@ -85,13 +85,25 @@ for(const room of ['0608','1502']){
    for(const bad of [['inha','192500','12'],['inha','192500','1/x'],['knu','192500','187056']])
      assert.equal(route(inha,{official:{[inha.id]:bad}}),undefined);
    assert.equal(route({...inha,p:'법학연구원'},{official:{[inha.id]:['inha','192500','187056']}}),undefined);
+   const gnu={...inha,id:'ART000000031'};
+   assert.equal(route(gnu,{official:{[gnu.id]:['gnu','6013608','17ead746a58eea194410aece0031eabd']}}).url,
+     'https://www.gnu.ac.kr/common/nttFileDownload.do?fileKey=17ead746a58eea194410aece0031eabd');
+   for(const bad of [['gnu','6013608','17EAD746'],['gnu','6013608','17ead746a58eea194410aece0031eabd&x'],['gnu','x','17ead746a58eea194410aece0031eabd']])
+     assert.equal(route(gnu,{official:{[gnu.id]:bad}}),undefined);
+   assert.equal(route({...gnu,p:'한국법학회'},{official:{[gnu.id]:['gnu','6013608','17ead746a58eea194410aece0031eabd']}}),undefined);
+   const myongji={...visible,id:'ART003173729',j:'명지법학',p:'법학연구소'};
+   assert.equal(route(myongji,{official:{[myongji.id]:['kyobo','4010070433082','16453548']}}).url,
+     'https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433082&artlNum=16453548&mmbrId=external&termlDvsnCode=P');
+   for(const bad of [['kyobo','5010070433082','16453548'],['kyobo','4010070433082','12'],['kyobo','4010070433082','1/2']])
+     assert.notEqual(route(myongji,{official:{[myongji.id]:bad}}).type,'pdf');
+   assert.notEqual(route({...myongji,j:'고려법학'},{official:{[myongji.id]:['kyobo','4010070433082','16453548']}})?.type,'pdf');
    assert.equal(route({...inha,j:'법학논총'},{official:{[inha.id]:['inha','192500','187056']}}),undefined);
    const pdf=new Set();
    for(const [id,[host]] of Object.entries(data.official)){
      const x=ids.get(id);
      if(!x) continue; // the rolling catalogue can age out an older paper
      const out=route(x),url=new URL(out.url);
-     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr'].includes(url.host));
+     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr'].includes(url.host));
      assert.equal(out.type,host==='cri'?'issue':'pdf');
      if(host!=='cri'){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
    }

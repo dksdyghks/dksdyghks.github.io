@@ -2,7 +2,7 @@
 import datetime, json, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent/'site'/'shelf'/'_tools'))
-from kci_sources import match_jams, refresh, lookup, file_label, knu_record, kicj_record, kicj_issue, moleg_record, inha_candidate, inha_issue, inha_record, refresh_inha
+from kci_sources import match_jams, refresh, lookup, file_label, knu_record, kicj_record, kicj_issue, moleg_record, inha_candidate, inha_issue, inha_record, refresh_inha, kyobo_record, kyobo_query, refresh_kyobo, gnu_candidate, gnu_post, gnu_file
 
 DAY=datetime.date(2026,12,14)
 PAPER=dict(id='ART000000001',j='헌법학연구',p='한국헌법학회',a=['홍길동'],y='2026',
@@ -211,6 +211,49 @@ class SourceTests(unittest.TestCase):
                                 'https://ils.inha.ac.kr/bbs/ils/3464/192500/artclView.do'])
         refresh_inha([row],data,DAY+datetime.timedelta(days=3),get,__import__('time').monotonic())
         self.assertEqual(len(calls),2)
+
+    def test_kyobo_free_societies(self):
+        row=dict(id='ART000000021',t='선거운동 연령 제한에 대한 연구 - 헌재 2024. 5. 30. 결정을 중심으로',a=['기현석'],
+                 j='명지법학',p='법학연구소',y='2025',v='23',i='2',fp='33',lp='54')
+        hit=dict(SCHLR_POI_NUM=20807,SCHLR_CMDTCODE='4010070433082',ARTL_NUM=16453548,
+                 ARTL_NAME="<span class='pt'>선거운동</span> 연령 제한에 대한 연구 - 헌재 2024. 5. 30. 결정을 중심으로",
+                 ARTL_AUTR_HNGL_NAME='기현석',VLM_NUMB_NAME='제23권 제2호',ARTL_STTG_PAGE_NUM=33,ARTL_END_PAGE_NUM=53)
+        page=lambda *hs: json.dumps({'data':{'resultList':list(hs)}})
+        self.assertEqual(kyobo_record(row,page(hit)),['kyobo','4010070433082','16453548'])
+        for k,v in [('SCHLR_POI_NUM',20481),('ARTL_AUTR_HNGL_NAME','김현석'),('VLM_NUMB_NAME','제23권 제1호'),
+                    ('ARTL_STTG_PAGE_NUM',35),('ARTL_NAME','선거운동 연령'),('SCHLR_CMDTCODE','../1'),('ARTL_NUM','1&x')]:
+            self.assertIsNone(kyobo_record(row,page(dict(hit,**{k:v}))))
+        self.assertIsNone(kyobo_record(row,page(hit,dict(hit,ARTL_NUM=16453549))))
+        self.assertIsNone(kyobo_record(row,'<html>'))
+        q=json.loads(kyobo_query(row))
+        self.assertEqual((q['keyword'],q['reSearchTerm'],q['searchTarget']),('20807','선거운동 연령 제한에 대한 연구','academyCd'))
+        calls=[]
+        def get(url,size,data=None):
+            calls.append((url,json.loads(data)['keyword']))
+            return page(hit).encode()
+        data={'checked':{}}
+        refresh_kyobo([row,dict(row,id='ART000000022',j='고려법학')],data,DAY,get,__import__('time').monotonic())
+        self.assertEqual(data['official'],{'ART000000021':['kyobo','4010070433082','16453548']})
+        self.assertEqual(calls,[('https://scholar.kyobobook.co.kr/external/scholarMainSearchAjax','20807')])
+
+    def test_gnu_board(self):
+        row=dict(id='ART000000031',t='새로운 전문법원의 설치 가능성에 관한 연구',a=['조성제'],j='법학연구',p='법학연구소',
+                 y='2026',m='01',v='34',i='1')
+        self.assertTrue(gnu_candidate(row))
+        self.assertFalse(gnu_candidate(dict(row,v='29')))
+        self.assertFalse(gnu_candidate(dict(row,p='법학연구원')))
+        listing="""<td class="ta_l"><a href="javascript:" data-id="6013608" class="nttInfoBtn">
+          새로운 전문법원의 설치 가능성에 관한 연구 / 조성제 / 법학연구 제34권 제1호 (2026.01.) </a></td>"""
+        self.assertEqual(gnu_post(row,listing),'6013608')
+        self.assertEqual(gnu_post(dict(row,t='새로운전문법원의설치가능성에관한연구'),listing),'6013608')
+        for old,new in [('조성제','김성제'),('제1호','제2호'),('제34권','제33권'),('설치 가능성','설치')]:
+            self.assertIsNone(gnu_post(row,listing.replace(old,new)))
+        self.assertIsNone(gnu_post(row,listing+listing.replace('6013608','6013609')))
+        detail="""<ul class="file"><li><a href="/common/nttFileDownload.do?fileKey=17ead746a58eea194410aece0031eabd">
+          01조성제.pdf&nbsp;<strong>&nbsp;(다운로드 : 23회)</strong></a></li></ul>"""
+        self.assertEqual(gnu_file(detail),'17ead746a58eea194410aece0031eabd')
+        self.assertIsNone(gnu_file(detail.replace('.pdf','.hwp')))
+        self.assertIsNone(gnu_file(detail+detail.replace('17ead','27ead')))
 
     def test_public_file_label(self):
         record=match_jams(PAPER,HTML)

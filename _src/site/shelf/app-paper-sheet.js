@@ -60,10 +60,14 @@ const kciRecordUrl = id => 'https://www.kci.go.kr/kciportal/ci/sereArticleSearch
 let publicLinks = {}, linkRequest, linkTime = 0;
 // Public publisher links are keyed by the paper's KCI ID. Never construct a
 // file from KCI pagination alone. Even the first page can differ by one.
+// The societies that give their papers free through their own 교보 스콜라 page.
+const kyoboFree={'경희법학':1,'명지법학':1,'원광법학':1};
 function officialRoute(j, record) {
   if (!Array.isArray(record) || record.length!==3) return;
   const [source,key,part]=record;
-  if (![key,part].every(v=>typeof v==='string' && /^[1-9]\d{0,6}$/.test(v))) return;
+  if (j==='법학연구' && source==='gnu' && typeof key==='string' && /^[1-9]\d{3,9}$/.test(key) && typeof part==='string' && /^[0-9a-f]{32}$/.test(part))
+    return {type:'pdf',label:'경상국립대학교 법학연구소 PDF',url:'https://www.gnu.ac.kr/common/nttFileDownload.do?fileKey='+part};
+  if (![key,part].every(v=>typeof v==='string' && /^[1-9]\d{0,12}$/.test(v))) return;
   if (j==='법학논고' && source==='knu' && key.length<=3 && part.length<=4)
     return {type:'pdf',directFirst:true,label:'법학논고 PDF',url:`https://www.knulaw.org/download/download_pdf?pid=lj-${key}-0-${part}`};
   if (j==='법제' && source==='moleg' && key.length===6 && part==='1')
@@ -72,8 +76,10 @@ function officialRoute(j, record) {
     const host=key==='18478'?'kicj.re.kr':'www.kicj.re.kr';
     return {type:'pdf',label:'형사정책연구 PDF',url:`https://${host}/boardDownload.es?bid=0003&list_no=${key}&seq=${part}`};
   }
-  if (j==='법학연구' && source==='inha' && key.length>=4 && part.length>=4)
+  if (j==='법학연구' && source==='inha' && key.length>=4 && key.length<=8 && part.length>=4 && part.length<=8)
     return {type:'pdf',label:'인하대학교 법학연구소 PDF',url:`https://ils.inha.ac.kr/bbs/ils/3464/${part}/download.do`};
+  if (Object.hasOwn(kyoboFree,j) && source==='kyobo' && /^40\d{11}$/.test(key) && part.length>=6 && part.length<=10)
+    return {type:'pdf',label:j+' PDF · 교보 스콜라',url:`https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=${key}&artlNum=${part}&mmbrId=external&termlDvsnCode=P`};
   if (j==='헌법재판연구' && source==='cri' && key==='13' && part==='1')
     return {type:'issue',label:'제13권 제1호 전체 PDF',url:'https://ri.ccourt.go.kr/common/board/Download.do?bcIdx=4266764&cbIdx=1508&streFileNm=5e9517e1-1b40-4080-af3a-0c2b3b2c757c.pdf'};
 }
@@ -83,9 +89,9 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
   if (id && Array.isArray(pdf) && Object.hasOwn(journalPdfs,j) && pdf[0]===journalPdfs[j] &&
       Math.abs(now-Date.parse(pdf[1])) < 35*86400000)
     return {url:`https://journal.kci.go.kr/${pdf[0]}/archive/articlePdf?artiId=${id}`,type:'pdf',directFirst:true,label:'학술지 PDF'};
-  // 인하대 법학연구 shares its KCI name with 한국법학회's journal, so it has no
-  // society entry. Its verified record checks the publisher itself.
-  if (id && data.official?.[id]?.[0]==='inha') return pub==='법학연구소' ? officialRoute(j,data.official[id]) : undefined;
+  // 인하대·경상국립대 법학연구 share their KCI name with 한국법학회's journal, so they
+  // have no society entry. Their verified records check the publisher themselves.
+  if (id && ['inha','gnu'].includes(data.official?.[id]?.[0])) return pub==='법학연구소' ? officialRoute(j,data.official[id]) : undefined;
   if (!site || (pub && site[0] && pub!==site[0])) return;
   const post=data.kpla?.[id];
   if (id && j==='공법연구' && typeof post==='string' && /^[1-9]\d{6,8}$/.test(post))
