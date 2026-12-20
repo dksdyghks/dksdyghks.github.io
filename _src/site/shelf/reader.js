@@ -402,6 +402,12 @@ export class Reader {
     this.sampleStats();
     if (to.query) { this.action('search'); this.$('.rd-find input').value = to.query; this.find(to.query, to.page); }
     if (to.mark) { const mk = this.allMarks.find((m) => m.id === to.mark && !m.del && m.rects); if (mk) { this.scrollToPage(mk.p, mk.rects[0][1], false, mk.rects[0]); this.flash(mk.id); } }
+    // (a memo's place, from 메모 or 근거함: the highlight it was written on, if one is there, shown as a mark's is)
+    else if (Array.isArray(to.memoRect)) {
+      const r = to.memoRect, near = (q) => Array.isArray(q) && q.length === 4 && q.every((v, i) => Math.abs(v - r[i]) < 0.004);
+      const mk = this.allMarks.find((m) => m.p === to.page && !m.del && Array.isArray(m.rects) && m.rects.some(near));
+      if (mk) this.flash(mk.id);
+    }
     this.loadOutline();
     // start() is done when the pages in view are drawn (each its canvas, or its picture): whoever shows the reader then —
     // a tab switch keeps the paper on screen until this — never shows an undrawn page (a slow one is not waited on long)

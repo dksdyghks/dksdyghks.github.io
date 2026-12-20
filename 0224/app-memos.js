@@ -16,10 +16,21 @@ const memoUi={query:'',topic:'',sort:'recent',limit:40};
 async function showEvidence(source=null) {
   const live=()=>!lockShown && api.hasToken() && !!$('.app');
   if (!live()) return;
-  const openPDF=row=>{
+  // a source saved from a memo (identity: [file, from page, to page]) opens at the memo's own place, its highlight shown
+  const openPDF=async row=>{
     if (!live() || !liveFiles().some(f=>f.id===row.file)) return toast('이 자료가 현재 책장에 없습니다.');
+    let at={page:row.page};
+    try {
+      const id=JSON.parse(row.identity||'null');
+      if (Array.isArray(id) && id[0]===row.file) {
+        const doc=(await store.readingMemoRecords(ROOM)).find(d=>d.fileId===row.file);
+        const m=doc && doc.notes.find(n=>n.p===id[1] && n.end===id[2]);
+        if (m) at={page:m.p,y:m.y,memoRect:m.rect};
+      }
+    } catch { /* the page alone */ }
+    if (!live()) return;
     noteScroll();
-    openFile(row.file,{page:row.page});
+    openFile(row.file,at);
   };
   try {
     const {openEvidence}=await import('./evidence.js');
