@@ -294,3 +294,43 @@ for(const room of ['1502','0608']){
     }
  });
 }
+
+test('a delayed KCI request is not a failed page, and its late answer remains usable',async()=>{
+  const timers=[], requests=[];
+  const api={kciSearch:()=>new Promise((resolve,reject)=>requests.push({resolve,reject}))};
+  const clean=x=>String(x||''), papers={clean,mainTitle:clean,tidyTitle:clean,norm:clean};
+  const {Feed}=await loadPart(shelf,'pfind.js',{
+    papers,api,naming:{personName:clean,hangulize:clean},kciq:{words:s=>s.split(' ')},terms:{},
+    setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length},clearTimeout:()=>{}
+  },{expose:['Feed']});
+  const make=(q)=>{
+    const f=new Feed(q,'ARTICLE'),s=f.source('kci:rel','kci',{sort:'rel'});
+    const idx={base:'idx',state:'ok'};
+    const label=()=>scope({srcs:[idx,s],state:k=>k==='kci'?s:k==='idx'?idx:null},new Set());
+    return {f,s,label};
+  };
+  const {f,s,label}=make('선거일 선거운동');
+  const first=f.pull(s);
+  assert.equal(timers[0].ms,8000);
+  assert.match(label(),/더 찾는 중/);
+  timers[0].fn();
+  await first;
+  assert.equal(s.err,null);
+  assert.equal(label(),'법학 수집분 · KCI 응답 지연');
+  await f.pull(s);
+  assert.equal(requests.length,1);
+  requests[0].resolve('<MetaData><outputData><result><total>1</total></result><record><journalInfo><journal-name>공법연구</journal-name></journalInfo><articleInfo article-id="ART001234567"><article-title lang="original">선거일 선거운동</article-title></articleInfo></record></outputData></MetaData>');
+  await new Promise(setImmediate);
+  assert.equal(f.pool.recs.length,1);
+  assert.equal(label(),'법학 수집분 · KCI 직접 조회');
+  const other=make('위헌법률심판 전제성');
+  const second=other.f.pull(other.s);timers[1].fn();await second;
+  requests[1].reject(Object.assign(new Error('timeout'),{code:'timeout'}));
+  await new Promise(setImmediate);
+  assert.equal(other.label(),'법학 수집분 · KCI 조회 실패');
+  const retry=other.f.pull(other.s);
+  assert.equal(requests.length,3);
+  requests[2].resolve('<MetaData><outputData><result><total>0</total></result></outputData></MetaData>');
+  await retry;
+  assert.equal(other.label(),'법학 수집분 · KCI 직접 조회 0건');
+});

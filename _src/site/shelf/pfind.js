@@ -14,9 +14,9 @@ import * as naming from './naming.js';
 import * as terms from './terms.js';
 
 export const SRC_WAIT = 15000;                            // a source not answered by then is taken for one that failed (Feed.pull)
-// (12.20) KCI's portal takes some twenty seconds a word, and a question of several words is asked word by word on the server:
-// it is waited for longer, while the other sources' papers are already listed
+// These are display deadlines. The server request can still deliver a page.
 export const KCI_WAIT = 75000;
+const KCI_WORDS_WAIT = 8000;
 export const PAGE = 20;                                   // papers shown at a time
 const SIZE = { idx: 20, nanet: 20, kci: 10 };     // Ten KCI records keep title lookups within the portal response window.
 export const NAMES = { nanet: '국회도서관', kci: 'KCI', idx: 'KCI 최근 법학 논문' };
@@ -621,18 +621,22 @@ class Feed {
     return this.srcs.get(id);
   }
   pull(s) {   // its next page
-    if (s.state === 'busy') return s.p;
+    if (s.state === 'busy' || s.state === 'delayed') return s.p;
     if (!s.more || (s.state === 'err' && refused(s.err))) return Promise.resolve();
     const page = s.page + 1, gen = s.gen = (s.gen || 0) + 1;
     s.state = 'busy';
-    // A source that has not answered in SRC_WAIT is taken for one that failed (code 'timeout'): the list stops waiting for it
-    // and says so, instead of '찾는 중' for as long as the server keeps the request open. Its answer, if it comes later,
-    // still joins the papers (the request is not called off; an answer to an older ask of the source is dropped).
+    // A slow KCI request keeps its generation and may still add papers.
+    // Only the request itself can report a failure, including an API timeout.
+    const wait = s.base === 'kci' ? (/\S\s+\S/.test(this.q) ? KCI_WORDS_WAIT : KCI_WAIT) : SRC_WAIT;
     let timer = 0;
     const cut = new Promise((ok) => { timer = setTimeout(() => {
-      if (s.gen === gen && s.state === 'busy') { s.state = 'err'; s.err = Object.assign(new Error('timeout'), { code: 'timeout' }); this.tell(s); }
+      if (s.gen === gen && s.state === 'busy') {
+        s.state = s.base === 'kci' ? 'delayed' : 'err';
+        s.err = s.state === 'delayed' ? null : Object.assign(new Error('timeout'), { code: 'timeout' });
+        this.tell(s);
+      }
       ok();
-    }, s.base === 'kci' ? (/\S\s+\S/.test(this.q) ? 8000 : KCI_WAIT) : SRC_WAIT); });
+    }, wait); });
     const request = this.filter && s.base !== 'idx' ? this.filter.remote : this.q;
     const work = ASK[s.base]((s.opts && s.opts.rq) || request, { ...s.opts, kind: this.kind }, page).then((r) => {
       if (s.gen !== gen) return;
@@ -962,7 +966,7 @@ class View {
     if (!this.j || /:j:/.test(s.id)) return true;
     return s.base === 'nanet' || (s.base === 'idx' && !this.ids.some((id) => id.startsWith('idx:') && /:j:/.test(id)));
   }
-  live(s) { return this.pageable(s) && s.more && !(s.state === 'err' && refused(s.err)); }   // may still give papers
+  live(s) { return this.pageable(s) && s.more && s.state !== 'delayed' && !(s.state === 'err' && refused(s.err)); }   // may request another page
   held(g) { return g >= 2 || (this.sort === 'new' && g % 2 === 1); }   // a group kept for after the ones before it
   left(hidden) { return this.f.pool.recs.filter((r) => !this.set.has(r) && this.keep(r) && !(hidden && hidden(r))); }
   // what may be shown now: a held group only once no source can give more of the groups before it

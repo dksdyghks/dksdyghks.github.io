@@ -335,7 +335,8 @@ function ppScope(v, onScreen) {
   const a = ['nanet'].filter(b => ok(b) && (!onScreen.size || onScreen.has(b))).map(b => pfind.NAMES[b]);
   const k = v.state('kci'), wait = v.srcs.some(s=>s.state==='busy');
   if (ok('idx') && (!onScreen.size || onScreen.has('idx'))) a.push('법학 수집분');
-  if (ok('kci')) {
+  if (v.srcs.some(s=>s.base==='kci' && s.state==='delayed')) a.push('KCI 응답 지연');
+  else if (ok('kci')) {
     const direct=v.srcs.filter(s=>s.base==='kci');
     const found=direct.some(s=>s.state==='ok' && s.total>0);
     const partial=direct.some(s=>s.state==='err' && s.opts?.keyword);
@@ -443,8 +444,10 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   const facet = !art ? [] : f.facet && f.facet.length ? f.facet.filter((e,i) => i < 8 || e.name.includes('\u0001')) : v.j ? [{ name: S.pj, n: 0 }] : [];
   const rows = v.shown.filter((r) => !ppSearchHidden(r));
   if (rows.length < pfind.PAGE) rows.push(...v.next(pfind.PAGE - rows.length, ppSearchHidden));
-  const jOf = ppJournalOf(jl), trouble = ppTrouble(v);
+  const jOf = ppJournalOf(jl);
+  let trouble = ppTrouble(v);
   const waiting = () => v.srcs.some((s) => s.state === 'busy');
+  const delayed = () => v.srcs.some((s) => s.state === 'delayed');
   const drawn = new Map();   // the papers on screen, each with what it knew when drawn (one that learns more is drawn again)
   const onScreen = () => { const s = new Set(); for (const r of drawn.keys()) for (const b of r.srcs) s.add(b); return s; };
   const atPaint = new Set(v.srcs.filter((s) => s.state === 'ok').map((s) => s.id)), lateFrom = new Set();
@@ -461,15 +464,15 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
     }).join('');
   };
   // ('1편 · 비슷한 논문 29편 · 그 밖의 글 1편': the question's own papers, the widened ones and the rest, said apart — v.countLine)
-  const countText = () => { const k = v.count(ppSearchHidden); return k.n ? (typeof v.countLine === 'function' ? v.countLine(ppSearchHidden) : `${k.n.toLocaleString()}편${k.more ? ' 이상' : ''}`) : waiting() ? '' : v.srcs.some(s=>s.state==='err') ? '일부 미확인' : '0편'; };
+  const countText = () => { const k = v.count(ppSearchHidden); return k.n ? (typeof v.countLine === 'function' ? v.countLine(ppSearchHidden) : `${k.n.toLocaleString()}편${k.more ? ' 이상' : ''}`) : waiting() || delayed() ? '' : v.srcs.some(s=>s.state==='err') ? '일부 미확인' : '0편'; };
   const nameLine = () => { const nn = typeof v.nameNote === 'function' ? v.nameNote() : null; return nn ? `<p class="pp-split pp-nn">${esc(nn.text)} · <button type="button" class="law-eg" data-unsplit>${esc(nn.again)}</button></p>` : ''; };
   // (a person's papers are read newest first, a few pages at a time: while there are older ones, nothing found is not 'none')
-  const empty = () => (!v.srcs.some((s) => s.state === 'ok') && !waiting() ? '조회하지 못했습니다. 검색을 눌러 다시 시도하세요.' : trouble ? trouble.text : v.who && v.topic ? (v.hasMore(ppSearchHidden) ? `${v.who}의 최근 글 가운데에는 ‘${v.topic}’에 관한 글이 없습니다 · 예전 글은 아래에서 더 찾아 보세요`
+  const empty = () => (delayed() ? 'KCI 응답이 늦어지고 있습니다.' : !v.srcs.some((s) => s.state === 'ok') && !waiting() ? '조회하지 못했습니다. 검색을 눌러 다시 시도하세요.' : trouble ? trouble.text : v.who && v.topic ? (v.hasMore(ppSearchHidden) ? `${v.who}의 최근 글 가운데에는 ‘${v.topic}’에 관한 글이 없습니다 · 예전 글은 아래에서 더 찾아 보세요`
     : `${v.who}의 글 가운데 ‘${v.topic}’에 관한 글을 찾지 못했습니다`)
     : v.srcs.some((s) => s.common) && !v.srcs.some((s) => s.total) ? '너무 흔한 낱말입니다' : '찾지 못했습니다');
   // nothing found, and a word of the question could be a person's name not yet known for one: offered as that person's papers
   // on the rest ('김대인의 글에서 공법상 계약 찾기')
-  const hintHtml = () => { const h = !trouble && v.hint(); return h ? `<p class="pp-split"><button type="button" class="law-eg" data-split="${esc(h.who)}">${esc(h.who)}의 글에서 ${esc(h.topic)} 찾기</button></p>` : ''; };
+  const hintHtml = () => { const h = !trouble && !delayed() && v.hint(); return h ? `<p class="pp-split"><button type="button" class="law-eg" data-split="${esc(h.who)}">${esc(h.who)}의 글에서 ${esc(h.topic)} 찾기</button></p>` : ''; };
   const shownN = () => v.shown.filter((r) => !ppSearchHidden(r)).length;
   // (no count to give — a person's papers on a topic are picked from their list as it is read — is no '0 / 0')
   const moreText = () => { const n = Math.max(v.count(ppSearchHidden).n, shownN()); return !shownN() && v.who && v.topic ? `${v.who}의 예전 글에서 더 찾기` : n ? `더 보기 · ${shownN().toLocaleString()} / ${n.toLocaleString()}` : '더 보기'; };
@@ -517,6 +520,10 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
     sc.innerHTML = late ? `<span class="pp-src">${esc(late)}</span><button type="button" class="pp-lateb">보기</button>` : `<span class="pp-src">${esc(ppScope(v, onScreen()))}</span>`;
   };
   const refresh = () => {   // what may change in place without moving a row: the count, the orders, the line above, the journals' numbers, 더 보기
+    trouble = ppTrouble(v);
+    const note = res.querySelector('.pp-note');
+    if (note && !trouble) note.remove();
+    else if (note && note.textContent !== trouble.text) note.textContent = trouble.text;
     const n = $('.pp-kh .sec-n', res); if (n) n.textContent = countText();
     const sg = $('.pp-sort', res);
     if (sg) {
@@ -594,9 +601,9 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
       else {
         const nn = list.querySelector(':scope > .none');
         if (nn && !waiting()) {
-          const t = ppTrouble(v); nn.textContent = t ? t.text : empty();
+          trouble = ppTrouble(v); nn.textContent = empty();
           const sp = list.querySelector(':scope > .pp-split'); if (sp) sp.remove();
-          if (!t) nn.insertAdjacentHTML('afterend', hintHtml());
+          nn.insertAdjacentHTML('afterend', hintHtml());
           if (v.who && !res.querySelector('.pp-wholine')) list.insertAdjacentHTML('beforebegin', ppWho(v));   // (a name found on the way: its card)
         }
       }

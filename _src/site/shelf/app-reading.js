@@ -378,7 +378,7 @@ function relatedSheet(text, again = false, passage = null) {
     let active = true;
     function paint() {
       if (!active || !box.isConnected || rd !== S.reader || q !== clean(inp.value)) return;
-      const pending = v.srcs.some(s => s.state === 'busy');
+      const pending = v.srcs.some(s => s.state === 'busy' || s.state === 'delayed');
       const top = relatedPapers(feed.pool.recs,v,shelf,S.readerId,ppSearchHidden);
       status.textContent = ppScope(v,new Set()) + (!pending && !top.length && v.srcs.some(s=>s.state==='ok') ? ' · 다른 일치 논문 없음' : '');
       if (!pending && v.srcs.some(s=>s.state==='err' && !pfind.refused(s.err))) {
