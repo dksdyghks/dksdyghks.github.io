@@ -199,7 +199,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     }
   });
   if (room==='1502')test('verified PDFs require the exact journal, full title, issue and article',async()=>{
-    const {checkedPdf,checkedPapers,humanRightsPapers,publisherRoute}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{},{expose:['checkedPapers','humanRightsPapers']});
+    const {checkedPdf,checkedPapers,humanRightsPapers,publisherRoute,kciCite}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{papers:await import(new URL('papers.js',path))},{expose:['checkedPapers','humanRightsPapers','kciCite']});
     const dir=new URL('../1502/kci/',import.meta.url),read=k=>JSON.parse(readFileSync(new URL(k,dir)));
     const data=read('sources.json'), seen=new Set();
     const pubs=Object.keys(read('law/index.json').months).flatMap(m=>read('law/'+m+'.json'));
@@ -209,7 +209,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       const url=checkedPdf(a,data)?.url;
       assert.ok(url,id);
       assert.ok(!seen.has(url));seen.add(url);
-      assert.match(url,/^https:\/\/(?:[a-z-]+\.jams\.or\.kr|ils\.inha\.ac\.kr|lawschool\.jnu\.ac\.kr|scholar\.kyobobook\.co\.kr)\//);
+      assert.match(url,/^https:\/\/(?:[a-z-]+\.jams\.or\.kr|ils\.inha\.ac\.kr|lawschool\.jnu\.ac\.kr|scc\.sogang\.ac\.kr|scholar\.kyobobook\.co\.kr)\//);
       for(const mismatch of [{sere:'009999'},{p:'다른기관'},{j:'다른학술지'},{i:'999'},{v:'777'},{t:a.t+' 후속 연구'},{open:true},{fp:'99999'}])
         assert.equal(checkedPdf({...a,...mismatch},data),undefined,id);
       assert.equal(checkedPdf(a,{...data,kci:{[id]:'2026-12-20'}}),undefined);
@@ -236,6 +236,32 @@ for (const room of ['1502','0608','_src/site/shelf']) {
         assert.equal(checkedPdf(result,{kci:{[id]:'2026-12-20'}}),undefined,id);
       }
     }
+    for (const id of ['ART003302336','ART003360771']) {
+      const source=pubs.find(x=>x.id===id);
+      const result={...source,t:p.tidyTitle(source.t)};
+      assert.notEqual(result.t,source.t);
+      assert.ok(kciCite(result).includes('"'+source.t+'"'));
+      assert.ok(kciCite({...result,i:'999'}).includes('"'+result.t+'"'));
+    }
+    const sogang=(await search('서강법률논총',{size:1000})).rows.filter(x=>x.y==='2026' && x.i==='1' && x.journal==='서강법률논총');
+    assert.equal(sogang.filter(x=>checkedPapers[x.id]).length,8);
+    const sgLinks=new Set();
+    for(const row of sogang) {
+      const pool=p.newPool();pool.add(p.partOf.idx(row),0);
+      const result=pool.recs[0],route=publisherRoute(result,data);
+      if (!checkedPapers[row.id]) {
+        assert.equal(route,undefined);
+        continue;
+      }
+      const url=new URL(route.url);
+      assert.equal(url.origin+url.pathname,'https://scc.sogang.ac.kr/Download');
+      assert.equal(url.searchParams.get('gubun'),'board');
+      assert.ok(url.searchParams.get('fileName').normalize('NFC').includes(row.a[0]));
+      sgLinks.add(url.searchParams.get('pathStr'));
+      for (const diff of [{i:'2'},{a:['다른 저자']},{lp:'9999'},{t:result.t+' 후속'},{sere:'001866'}])
+        assert.equal(publisherRoute({...result,...diff},data),undefined);
+    }
+    assert.equal(sgLinks.size,8);
     const env2024=(await search('환경법과정책',{size:1000})).rows.filter(row=>
       row.y==='2024' && row.journal==='환경법과 정책' && row.v==='32' && checkedPapers[row.id]);
     assert.deepEqual(['1','2','3'].map(no=>env2024.filter(row=>row.i===no).length),[5,7,4]);

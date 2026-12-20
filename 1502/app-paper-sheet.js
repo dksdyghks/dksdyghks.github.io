@@ -20,9 +20,13 @@ import { nav, noteScroll, toast, reopenSheet, sheet, closeSheet, stem, rid } fro
 const kciPg = (x) => (x.fp ? `${x.fp}${x.lp ? '–' + x.lp : ''}면` : '');   // (in 면, as the copied citation writes it: kciCite)
 function kciCite(x) {   // 저자, "제목", 『학술지』 제N권 제N호, 발행기관, 연도, 시작-끝면.
   const au = (x.a || []).join('·');
+  // Keep the verified subtitle punctuation instead of the search engine's
+  // dashes, only when that title normalizes to this exact result.
+  const original=checkedPapers[paperArt(x)]?.[3];
+  const title=original?.includes(' : ') && papers.tidyTitle(original)===x.t && checkedPdf(x) ? original : x.t;
   const ji = [kciJn(x), kciIssue(x)].filter(Boolean).join(' ');
   const pg = x.fp ? `${x.fp}${x.lp ? '-' + x.lp : ''}면` : '';
-  return `${au ? au + ', ' : ''}"${x.t}"${ji ? `, 『${kciJn(x)}』${kciIssue(x) ? ' ' + kciIssue(x) : ''}` : ''}${kciPub(x) ? ', ' + kciPub(x) : ''}${x.y ? ', ' + x.y : ''}${pg ? ', ' + pg : ''}.`;
+  return `${au ? au + ', ' : ''}"${title}"${ji ? `, 『${kciJn(x)}』${kciIssue(x) ? ' ' + kciIssue(x) : ''}` : ''}${kciPub(x) ? ', ' + kciPub(x) : ''}${x.y ? ', ' + x.y : ''}${pg ? ', ' + pg : ''}.`;
 }
 // where a paper's original can be read: the pages that hold it (KCI's own download when it is 원문 공개, a public repository
 // for the few journals that have one, the publisher's page by DOI) — and, apart, the catalogues where it can be looked for.
@@ -30,6 +34,7 @@ function kciCite(x) {   // 저자, "제목", 『학술지』 제N권 제N호, �
 // Public routes only. A society record may contain HWP or no attachment at all.
 // Never infer a downloadable file from its journal or from a KCI "open" bit.
 const societySites = {
+  '서강법률논총':['법학연구소','','https://scc.sogang.ac.kr/Download'],
   '국가법연구':["사단법인한국국가법학회","","https://nplak.org/subList/32000002016"],
   '행정법학':["한국행정법학회","","https://scholar.kyobobook.co.kr/article/external/list/3lQR_kh0cx0Ngk_x981iw_T9LOB8Ze3riw"],
   '민사소송':["한국민사소송법학회","","https://www.kalcp.org/subList/32000001853"],
@@ -84,6 +89,12 @@ const kyoboFree={'경희법학':1,'명지법학':1,'원광법학':1};
 function officialRoute(j, record, checked=false) {
   if (!Array.isArray(record) || record.length!==3) return;
   const [source,key,part]=record;
+  // Only the exact filename and attachment path on the checked publisher post.
+  if (checked && j==='서강법률논총' && source==='sogang' &&
+      typeof key==='string' && /^(?:[A-Za-z0-9._+-]|%[0-9A-F]{2}){1,240}\.pdf$/.test(key) &&
+      typeof part==='string' && /^(?:[A-Za-z0-9]|%2B|%2F){50,512}(?:%3D){0,2}$/.test(part))
+    return {type:'pdf',label:'서강대학교 법학연구소 PDF',
+      url:societySites[j][2]+'?fileName='+key+'&gubun=board&pathStr='+part};
   if (j==='법학연구' && source==='gnu' && typeof key==='string' && /^[1-9]\d{3,9}$/.test(key) && typeof part==='string' && /^[0-9a-f]{32}$/.test(part))
     return {type:'pdf',label:'경상국립대학교 법학연구소 PDF',url:'https://www.gnu.ac.kr/common/nttFileDownload.do?fileKey='+part};
   if (![key,part].every(v=>typeof v==='string' && /^[1-9]\d{0,12}$/.test(v))) return;
@@ -108,6 +119,14 @@ function officialRoute(j, record, checked=false) {
 // Article → KCI journal ID, journal, publisher, full title, year, volume,
 // issue, start page, optional publisher file identifiers. Never guess IDs.
 const checkedPapers = {
+  ART003302334:["SER000003478","서강법률논총","법학연구소","온라인 플랫폼의 알고리즘 조작에 대한위계에 의한 고객유인 적용 검토 – 쿠팡의 알고리즘 조작 사건을 중심으로 –","2026","15","1","49",["sogang","02.+%EA%B9%80%EC%86%8C%EC%A0%95_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1NiMjNTAjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["김소정"],"84"],
+  ART003302336:["SER000003478","서강법률논총","법학연구소","조례 위임의 다층적 제약 구조 : 특별자치도 입법 분석을 위한 이론적 틀","2026","15","1","85",["sogang","03.+%EA%B9%80%EC%9C%A0%EB%82%98_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1NyMjNTAjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["김유나"],"134"],
+  ART003302337:["SER000003478","서강법률논총","법학연구소","일본 공정M&A지침(2019) 운용 현황과이사 행위규범·충실의무 가이드라인에 대한 시사점","2026","15","1","135",["sogang","04.+%EA%B9%80%EC%A7%80%EC%95%88_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM0OCMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["김지안"],"189"],
+  ART003302339:["SER000003478","서강법률논총","법학연구소","인공지능(AI) 양형과 법관의 양심","2026","15","1","191",["sogang","05.+%EC%9D%B4%EB%B2%94%EC%A4%80_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM0OSMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["이범준"],"221"],
+  ART003302340:["SER000003478","서강법률논총","법학연구소","상호금융기관 지배구조 개선방안","2026","15","1","223",["sogang","06+%EC%9D%B4%EC%83%81%EB%B3%B5_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1MCMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["이상복"],"249"],
+  ART003302341:["SER000003478","서강법률논총","법학연구소","대통령직 인수위원회 법제의 현황과 개선과제 – 권력이양기 헌정질서의 연속성 확보를 중심으로 –","2026","15","1","251",["sogang","07+%E1%84%8C%E1%85%A5%E1%86%BC%E1%84%85%E1%85%A1%E1%86%AB_%E1%84%8E%E1%85%AC%E1%84%8C%E1%85%A9%E1%86%BC.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1MSMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["정란"],"289"],
+  ART003302342:["SER000003478","서강법률논총","법학연구소","기후변화 시대 유전공학법의 규제완화 – 독일 최근 논의 동향 및 시사점을 중심으로 –","2026","15","1","291",["sogang","08+%EC%A1%B0%EC%9D%B8%EC%84%B1_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1MiMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["조인성"],"316"],
+  ART003302343:["SER000003478","서강법률논총","법학연구소","탈중앙화 자율조직(DAO)의 단체법적 지위와 책임 구조 – 미국 연방지방법원의 주요 판례를 중심으로 –","2026","15","1","317",["sogang","09.+%EC%B5%9C%EC%9E%90%EC%9C%A0_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1MyMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["최자유"],"355"],
   ART003343207:["SER000004619","국가법연구","사단법인한국국가법학회","지방소멸위험에 대응한 광역통합과 국가법학* -발전행정모델의 재등장과 민주적 발전행정모델로의 진화-","2026","22","2","1",["kyobo","4010072064989","16617058"]],
   ART003343208:["SER000004619","국가법연구","사단법인한국국가법학회","전남광주통합특별법에 관한 법적 쟁점과 과제 – 인구감소와 지방소멸 방지를 중심으로","2026","22","2","35",["kyobo","4010072064996","16617059"]],
   ART003343209:["SER000004619","국가법연구","사단법인한국국가법학회","지방소멸시대에 있어서 사회보장제도의 한계와 개선 방향 - 사회기반시설 공급을 중심으로 -","2026","22","2","67",["kyobo","4010072065007","16617060"]],
@@ -386,7 +405,8 @@ function checkedPdf(x, data=publicLinks) {
   // Two responses share the same title and issue. Their authors differ.
   const author=discussionAuthors[id];
   if (author && (x.a||[]).join('·')!==author) return;
-  const [sid,j,pub,title,y,v,i,fp,record]=ref;
+  const [sid,j,pub,title,y,v,i,fp,record,authors,lp]=ref;
+  if (authors && ((x.a||[]).join('·')!==authors.join('·') || String(x.lp||'')!==lp)) return;
   if (x.sere && x.sere!==sid) return;
   const publisher=kciPub(x).replace(/\s/g,'');
   if (!publisher || (publisher!==pub && !(j==='법학연구' && (
@@ -397,7 +417,8 @@ function checkedPdf(x, data=publicLinks) {
   if (record) {
     // An updated catalogue may withdraw or change the file. Check again
     // before sending the reader to a replacement.
-    if (data.official && (!publisherArchives.has(j) || data.official[id]) &&
+    const embedded=publisherArchives.has(j) || j==='서강법률논총';
+    if (data.official && (!embedded || data.official[id]) &&
         JSON.stringify(data.official[id])!==JSON.stringify(record)) return;
     const link=officialRoute(j,record,true);
     return link?.type==='pdf' ? {...link,directFirst:true,verified:true} : undefined;
@@ -433,7 +454,8 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
     if ((x.sere && x.sere!==sere) || (pub!=='법학연구소' && pub!==owner)) return;
     return officialRoute(j,data.official[id]);
   }
-  if (!site || (pub && site[0] && pub!==site[0])) return;
+  // This is a download endpoint only. It cannot be used for a title search.
+  if (!site || j==='서강법률논총' || (pub && site[0] && pub!==site[0])) return;
   if (j==='법학연구' && !pub) return;
   if (publisherArchives.has(j) || (j==='법학연구' && x.sere!=='002101')) {
     if (kciAvailable(x) || data.kci?.[id]) return;
@@ -496,7 +518,7 @@ function refreshShortcuts(id) {
         !kciAvailable({id:d.article})) continue;
     const x={id:d.article,j:d.journal,p:d.pub,sere:d.sere,open:d.opened==='1'};
     const ref=d.verified==='1' && checkedPapers[d.article];
-    if (ref) Object.assign(x,{a:[discussionAuthors[d.article]],t:ref[3],y:ref[4],v:ref[5],i:ref[6],fp:ref[7]});
+    if (ref) Object.assign(x,{a:ref[9]||[discussionAuthors[d.article]],t:ref[3],y:ref[4],v:ref[5],i:ref[6],fp:ref[7],lp:ref[10]});
     const route=publisherRoute(x),target=quickRoute(x,route);
     const html=target?sourceButton(target):route?.type==='search' && d.searchTitle?societySearch(route,d.searchTitle):'';
     // A refreshed catalogue can withdraw a previous file link. Do not leave

@@ -1,6 +1,6 @@
 # 법학 학술지 57종의 무료 원문 확인 기록
 
-2026-12-20 한국시간 기준으로 32종을 조사하고 기존 22곳과 학교별 3종을 다시 대조했다. **26종 240편**을 연구실의 검색 결과 제목과 PDF 버튼에 연결했다. 학회·학교가 공개한 파일과 학회 공식 화면에서 제공한 교보 스콜라 자료를 포함한다. 파일은 저장소에 올리지 않았다. 미확인 목록에서 15종 135편, 기존 목록에서 11종 105편이다. 이 수치는 직접 연결한 논문 수이며 검색 색인 증가분과는 별개다. 기존 168편에 환경법과 정책 2026년 11편과 헌법학연구 45편을 추가한 뒤 환경법과 정책 2024년 16편을 더했다.
+2026-12-20 한국시간 기준으로 32종을 조사하고 기존 22곳과 학교별 3종을 다시 대조했다. **27종 248편**을 연구실의 검색 결과 제목과 PDF 버튼에 연결했다. 학회·학교가 공개한 파일과 학회 공식 화면에서 제공한 교보 스콜라 자료를 포함한다. 파일은 저장소에 올리지 않았다. 미확인 목록에서 16종 143편, 기존 목록에서 11종 105편이다. 이 수치는 직접 연결한 논문 수이며 검색 색인 증가분과는 별개다. 기존 168편에 환경법과 정책 2026년 11편과 헌법학연구 45편을 추가한 뒤 환경법과 정책 2024년 16편을 더했다. 이후 서강법률논총 제15권 제1호 8편을 확인했다.
 
 22시 31분 운영 자료의 57종별 집계는 [누적 집계표](#22시-31분-운영-월별-자료-57종)에서 확인한다. 최초 조사 표본과 섞지 않는다.
 
@@ -174,7 +174,13 @@
 | 법학논총(한양대) | 2편 | 0편 | 21편 | 21편 | 0편 |
 | 법학논총(국민대) | 154편 | 1편 | 0편 | 0편 | 0편 |
 
+### 12월 20일 23시 서강법률논총
+
+서강대 법학연구소 게시판에서 제15권 제1호의 첨부 주소를 확인했다. 게시물 자체는 일부 접속 환경에서 403 응답이어서 검색 링크로 쓰지 않았다. 아래 8개 개별 첨부는 HTTPS로 로그인 없이 내려받아 첫 쪽의 논문 제목·저자·학술지·권호·DOI와 총 쪽수를 대조했다. 같은 번호의 KCI 상세 화면에서 제목·저자·권호·시작과 끝 쪽이 일치했고 미리보기만 표시됐다. 월별 자료에서 해당 호 9편은 모두 비공개이며, 운영 누적은 공개 0편·비공개 94편·모름 0편이다. 확인하지 못한 게시물의 주소는 추정하지 않는다.
+
 ## 논문별 URL을 구성하는 방식
+
+- 서강법률논총은 `scc.sogang.ac.kr/Download`에 게시물 첨부의 `fileName`, `gubun=board`, `pathStr`을 그대로 사용한다. 논문번호로 주소를 생성하지 않는다.
 
 - JAMS 116편은 학회별 호스트의 /co/download/popup/poDownload.kci?orteFileId=KCI_FI 뒤에 해당 논문번호의 숫자 9자리가 붙는다. 학회별 공개 설정이 달라 검증한 번호만 허용한다. 도메인은 학회별 jams.or.kr이다.
 - 교보 96편은 학회가 제공하는 권호 목록에서 얻은 두 식별자 schlrCmdtcode와 artlNum을 /file/view에 지정한다. 논문번호에서 두 값을 계산하지 않는다. 행정법학 제26호 표본은 학회 화면의 원문저장 파일과 직접 받은 파일이 바이트 단위로 같았다.
@@ -206,7 +212,7 @@
 | 법제연구 | 001428 | 506 / 0 / 12 | 12 / 0 | `https://repository.klri.re.kr` | 미확인 | 저장소 · 미확인 | 누적 공개 506편. 2026년 12편은 모름. 연구원 저장소는 503 |
 | 부동산경영 | SER000003900 | 0 / 8 / 0 | 0 / 0 | [표본 PDF](https://krebs.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003213534) | 불필요 · PDF · 2025 | 확인한 개별 파일 · JAMS | 1편 |
 | 사회보장법연구 | SER000006094 | 0 / 32 / 0 | 0 / 0 | [표본 PDF](https://sssl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003040672) · `https://www.sssl.or.kr/%ED%95%99%EC%88%A0%EC%A7%80` | 불필요 · PDF · 2023 | 학술지 · JAMS | 1편 |
-| 서강법률논총 | SER000003478 | 0 / 9 / 0 | 0 / 0 | 찾지 못함 | 미확인 | 미확인 · 미확인 | 서강대 학회·연구소의 해당 논문 첨부 미확인 |
+| 서강법률논총 | SER000003478 | 0 / 9 / 0 | 0 / 0 | [표본 PDF](https://scc.sogang.ac.kr/Download?fileName=03.+%EA%B9%80%EC%9C%A0%EB%82%98_%EC%B5%9C%EC%A2%85.pdf&gubun=board&pathStr=NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1NyMjNTAjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D) · [법학연구소 게시물](https://scc.sogang.ac.kr/front/cmsboardview.do?bbsConfigFK=426&pkid=932129&searchLowItem=ALL&siteId=lawinst) | 불필요 · PDF · 2026 | 제목 검색 · 게시물 첨부 | 제15권 1호 8편 |
 | 외법논집 | 001711 | 0 / 0 / 26 | 26 / 0 | `https://lawri.jams.or.kr/co/main/jmMain.kci` | 미확인 | JAMS · 미확인 | JAMS 표본은 방화벽 안내문을 반환해 보류 |
 | 인권법평론 | SER000005605 | 0 / 3 / 0 | 0 / 0 | [표본 PDF](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797166/download.do) · [목록](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/artclList.do) | 불필요 · PDF · 2025 | 호별 게시물 첨부 · 전남대 | 12편 (34·35호) |
 | 집합건물법학 | SER000002777 | 0 / 16 / 0 | 0 / 0 | [표본 PDF](https://kabl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003051945) · [목록](https://kabl.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2024 | 제목 검색 · JAMS | 1편 |
@@ -254,7 +260,7 @@
 | 법학논총(한양대) | 001798 | 0 / 0 / 21 | 21 / 0 | `http://hylaw.hanyang.ac.kr/html/03-education/1_data/?tb_name=law_collection` | 미확인 | 학술지 자료실 · 미확인 | 학교별 수치로 정정. 외부 게시판만 확인 |
 | 법학논총(국민대) | SER000013588 | 0 / 0 / 0 | 0 / 0 | `http://legalri.kookmin.ac.kr/homepage/custom/p1` | 미확인 | 논문검색 · 미확인 | 학교별 월별 자료 부족. 이전 표본으로 전체 공개 여부 판정 불가 |
 
-## 실제로 연결한 240편
+## 실제로 연결한 248편
 
 각 제목은 학회나 발행기관이 제공한 PDF로 연결된다. 기존 148편은 14,542편과 14,583편 색인에서 각각 대조했다. 이후 21,113편의 운영 색인과 37,201편의 통합 시험 색인에서 검색 결과로부터 얻은 168개 개별 주소가 모두 아래 표와 일치했다. 12월 20일 추가한 20편은 세계헌법연구 11편과 미국헌법연구 9편이다. 권호와 쪽은 연구실 서지의 값이며, 쪽은 시작 쪽이다. 논문번호가 없는 행은 해당 호의 저자와 표제까지 대조했다.
 
@@ -349,6 +355,14 @@
 | 법과사회 | 2026 | 제82호 | 83 | ART003360771 | [교사교육으로서 헌법교육의 필요성과 방향 : 초등교원 양성 과정을 중심으로](https://klsa.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003360771) |
 | 부동산경영 | 2025 | 제31호 | 323 | ART003213534 | [중소형 빌딩의 특성이 토지가치에 미치는 영향 분석 - 서울시 강남구 사례를 중심으로 -](https://krebs.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003213534) |
 | 사회보장법연구 | 2023 | 제12권 제2호 | 199 | ART003040672 | [예방접종 피해보상 인과관계 범위에 대한 법리적 검토 - 판례의 인과관계 추단 법리를 중심으로 -](https://sssl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003040672) |
+| 서강법률논총 | 2026 | 제15권 제1호 | 49 | ART003302334 | [온라인 플랫폼의 알고리즘 조작에 대한위계에 의한 고객유인 적용 검토 – 쿠팡의 알고리즘 조작 사건을 중심으로 –](https://scc.sogang.ac.kr/Download?fileName=02.+%EA%B9%80%EC%86%8C%EC%A0%95_%EC%B5%9C%EC%A2%85.pdf&gubun=board&pathStr=NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1NiMjNTAjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D) |
+| 서강법률논총 | 2026 | 제15권 제1호 | 85 | ART003302336 | [조례 위임의 다층적 제약 구조 : 특별자치도 입법 분석을 위한 이론적 틀](https://scc.sogang.ac.kr/Download?fileName=03.+%EA%B9%80%EC%9C%A0%EB%82%98_%EC%B5%9C%EC%A2%85.pdf&gubun=board&pathStr=NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1NyMjNTAjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D) |
+| 서강법률논총 | 2026 | 제15권 제1호 | 135 | ART003302337 | [일본 공정M&A지침(2019) 운용 현황과이사 행위규범·충실의무 가이드라인에 대한 시사점](https://scc.sogang.ac.kr/Download?fileName=04.+%EA%B9%80%EC%A7%80%EC%95%88_%EC%B5%9C%EC%A2%85.pdf&gubun=board&pathStr=NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM0OCMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D) |
+| 서강법률논총 | 2026 | 제15권 제1호 | 191 | ART003302339 | [인공지능(AI) 양형과 법관의 양심](https://scc.sogang.ac.kr/Download?fileName=05.+%EC%9D%B4%EB%B2%94%EC%A4%80_%EC%B5%9C%EC%A2%85.pdf&gubun=board&pathStr=NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM0OSMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D) |
+| 서강법률논총 | 2026 | 제15권 제1호 | 223 | ART003302340 | [상호금융기관 지배구조 개선방안](https://scc.sogang.ac.kr/Download?fileName=06+%EC%9D%B4%EC%83%81%EB%B3%B5_%EC%B5%9C%EC%A2%85.pdf&gubun=board&pathStr=NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1MCMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D) |
+| 서강법률논총 | 2026 | 제15권 제1호 | 251 | ART003302341 | [대통령직 인수위원회 법제의 현황과 개선과제 – 권력이양기 헌정질서의 연속성 확보를 중심으로 –](https://scc.sogang.ac.kr/Download?fileName=07+%E1%84%8C%E1%85%A5%E1%86%BC%E1%84%85%E1%85%A1%E1%86%AB_%E1%84%8E%E1%85%AC%E1%84%8C%E1%85%A9%E1%86%BC.pdf&gubun=board&pathStr=NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1MSMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D) |
+| 서강법률논총 | 2026 | 제15권 제1호 | 291 | ART003302342 | [기후변화 시대 유전공학법의 규제완화 – 독일 최근 논의 동향 및 시사점을 중심으로 –](https://scc.sogang.ac.kr/Download?fileName=08+%EC%A1%B0%EC%9D%B8%EC%84%B1_%EC%B5%9C%EC%A2%85.pdf&gubun=board&pathStr=NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1MiMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D) |
+| 서강법률논총 | 2026 | 제15권 제1호 | 317 | ART003302343 | [탈중앙화 자율조직(DAO)의 단체법적 지위와 책임 구조 – 미국 연방지방법원의 주요 판례를 중심으로 –](https://scc.sogang.ac.kr/Download?fileName=09.+%EC%B5%9C%EC%9E%90%EC%9C%A0_%EC%B5%9C%EC%A2%85.pdf&gubun=board&pathStr=NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1MyMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D) |
 | 인권법평론 | 2025 | 제34호 | 3 | 연도별 목록 | [‘모든 형태의 인종차별 철폐에 관한 국제협약’상 국가간 통보의 실행에 관한 비판적 고찰 ― 팔레스타인과 이스라엘 사이의 국가간 통보에서 인종차별철폐위원회의 결정을 중심으로 ―](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797160/download.do) |
 | 인권법평론 | 2025 | 제34호 | 43 | 연도별 목록 | [라파엘 렘킨의 그 단어 ‘제노사이드’](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797161/download.do) |
 | 인권법평론 | 2025 | 제34호 | 69 | 연도별 목록 | [5･18민주화운동 정신적 손해배상소송 -평가와 과제-](https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797162/download.do) |
