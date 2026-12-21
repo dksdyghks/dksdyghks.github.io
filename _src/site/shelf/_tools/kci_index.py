@@ -450,6 +450,88 @@ def reconcile_environmental_law(docs):
     return [live if r.get('id') == live_id else r for r in docs if r.get('id') != old_id]
 
 
+def annual_fingerprint(row):
+    """A change to any bibliographic field invalidates the reviewed ID binding."""
+    values = [row.get(k, '') for k in ('j','p','y','v','i','fp','lp','t','a')]
+    return hashlib.sha256(json.dumps(values, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()[:32]
+
+
+def apply_catalog(docs, folder):
+    """Supplement only. The current OAI and issue archives always own their IDs."""
+    used = {r['id'] for r in docs if r.get('id')}
+    annual = collections.defaultdict(list)
+    titles = set()
+    for row in docs:
+        if not row.get('id'):
+            annual[annual_fingerprint(row)].append(row)
+        titles.add((tkey(row.get('j')), row.get('y'), tkey(row.get('t'))))
+    seen = set()
+
+    def check(aid):
+        if not re.fullmatch(r'ART[0-9]{9}', aid) or aid in seen:
+            raise ValueError('Invalid or repeated catalogue ID: ' + aid)
+        seen.add(aid)
+
+    for line in (folder / 'annual.jsonl').read_text(encoding='utf-8').splitlines():
+        signature, aid, *edits = json.loads(line)
+        check(aid)
+        matches = annual.get(signature, ())
+        if aid in used or len(matches) != 1 or matches[0].get('id'):
+            continue
+        row = matches[0]
+        if edits:
+            patch, = edits
+            if set(patch) - {'t','a','sere'}:
+                raise ValueError('Invalid catalogue correction for ' + aid)
+            if 'sere' in patch:
+                sid = patch['sere']
+                if sid not in VENUES or VENUES[sid][0] != row['j']:
+                    raise ValueError('Invalid catalogue venue for ' + aid)
+                row.update(identify(row, sid))
+            for key in ('t', 'a'):
+                if patch.get(key):
+                    row[key] = patch[key]
+        row['id'] = aid
+        used.add(aid)
+
+    for name in ('1974-2012', '2013-2017', '2018-2024', '2025-2026'):
+        for line in (folder / (name + '.jsonl')).read_text(encoding='utf-8').splitlines():
+            row = json.loads(line)
+            aid = row['id']
+            check(aid)
+            if set(row) - {'id','t','a','j','p','y','v','i','fp','lp','annual_kw','doi'}:
+                raise ValueError('Non-bibliographic catalogue field for ' + aid)
+            if not citation_key(row) or not row.get('a') or not row.get('t') or not row.get('p'):
+                raise ValueError('Incomplete catalogue row for ' + aid)
+            key = (tkey(row['j']), row['y'], tkey(row['t']))
+            if aid in used or key in titles:
+                continue
+            docs.append(row)
+            used.add(aid)
+    return len(seen)
+
+
+def apply_catalog_keywords(docs, path):
+    """Bind each export's extra search terms to an ID and its reviewed bibliography."""
+    terms = {}
+    for line in path.read_text(encoding='utf-8').splitlines():
+        aid, signature, kw = line.split('\t')
+        if (not re.fullmatch(r'ART[0-9]{9}', aid) or aid in terms or
+                not re.fullmatch(r'[0-9a-f]{32}', signature) or not kw.strip() or len(kw) > LEAD):
+            raise ValueError('Invalid catalogue keywords for ' + aid)
+        terms[aid] = signature, kw
+    for row in docs:
+        item = terms.get(row.get('id'))
+        if not item or annual_fingerprint(row) != item[0]:
+            continue
+        old = row.get('annual_kw', '')
+        seen = {word.strip() for word in old.split(',')}
+        extra = [word for word in item[1].split(', ') if word not in seen]
+        combined = ', '.join(filter(None, [old, *extra]))
+        if len(combined) <= LEAD:
+            row['annual_kw'] = combined
+
+
 def write_changed(path, content):
     """Avoid dirtying unchanged blocks, including date-stable manifests."""
     path = Path(path)
@@ -529,6 +611,12 @@ def main(src, dst, commit=''):
         r['p'] = canonical_publisher(r.get('j'), r.get('p'))
     for aid, english in parallel.items():
         papers[aid]['t'] += ' = ' + english
+    # Keep the source outside the rooms. Fixture and standalone builds do not
+    # implicitly import the production catalogue.
+    catalog = Path(src).resolve().parents[1] / '_src' / 'kci-harvest' / 'catalog-20261221'
+    if catalog.is_dir():
+        apply_catalog(docs, catalog)
+        apply_catalog_keywords(docs, catalog / "keywords-2026.tsv")
     if not docs:
         sys.exit('no law papers to index')
     # newest first: year, then month, then journal, then volume and issue descending, then first page

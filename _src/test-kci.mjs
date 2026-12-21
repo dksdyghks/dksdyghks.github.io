@@ -87,6 +87,24 @@ for (const room of ['1502','0608']) {
         listed.add(id);
       }
     }
+    // Source and generated index ship separately. The next scheduled batch
+    // must bring in the complete reviewed delta once any of it is present.
+    const folder='kci-harvest/catalog-20261221/';
+    const catalogue=new Set();
+    for(const name of readdirSync(new URL(folder,import.meta.url)).filter(f=>f.endsWith('.jsonl'))){
+      for(const line of read(folder+name).trim().split('\n')){
+        const entry=JSON.parse(line), id=Array.isArray(entry)?entry[1]:entry.id;
+        assert.match(id,/^ART[0-9]{9}$/);
+        assert.ok(!catalogue.has(id),id);
+        catalogue.add(id);
+      }
+    }
+    assert.equal(catalogue.size,6534);
+    const included=[...catalogue].filter(id=>ids.has(id));
+    if(included.length || v.v!=='law-78dddf46121c541f'){
+      assert.equal(included.length,catalogue.size);
+      for(const id of included)listed.add(id);
+    }
     assert.equal(ids.size,all.rows.filter(x=>x.id).length);
     const extra=all.rows.filter(x=>x.id&&!gathered.has(x.id));
     assert.ok(extra.every(x=>listed.has(x.id)&&/^\d{4}$/.test(x.y)&&x.t));

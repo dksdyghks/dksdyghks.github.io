@@ -200,6 +200,23 @@ for (const room of ['1502','0608','_src/site/shelf']) {
         x.fp===fp && x.lp===lp && (x.t.startsWith(t)||x.t==='校？？法律？？防范？育探究')).length,1,id);
     }
   });
+  if(room==='1502')test('law catalogue retains the title and keyword matches from the KCI export',async()=>{
+    const version=JSON.parse(readFileSync(new URL('../1502/kciq/fast/v.json',import.meta.url))).v;
+    const {rows}=await search('중대범죄수사청',{size:2000});
+    const ids=rows.map(r=>r.id).filter(Boolean);
+    assert.equal(ids.length,new Set(ids).size);
+    // Four matches already in the archive but outside the export's title/keyword hits.
+    for(const id of ['ART003367448','ART003313629','ART003297771','ART002862103'])assert.ok(ids.includes(id),id);
+    if(version==='law-78dddf46121c541f')return; // The last index before the daily rebuild.
+    const required=[
+      'ART002737812','ART002870847','ART002911822','ART003250151','ART003252666',
+      'ART003266129','ART003289958','ART003296911','ART003304216','ART003304219',
+      'ART003308233','ART003343037','ART003345498','ART003361383','ART003361485',
+      'ART003362903','ART003389510','ART003393034','ART003395135','ART003401414',
+      'ART003412499',
+    ];
+    for(const id of required)assert.ok(ids.includes(id),id);
+  });
   if(room==='1502')test('all local matches retain identities except an exact numbered and yearly copy',async()=>{
     for(const q of '헌법재판 선거운동 정당해산 입법절차 관습헌법 공직선거법 선거관리위원회 선거범죄 당선무효 공무담임권 위헌법률심판 영장주의 위헌심사 헌법소원 기본권 행정조사 행정심판 적극행정 재량권 비례원칙 과잉금지 평등원칙 법률유보 군형법 우주법 법학연구 법학논총'.split(' ')){
       const {rows,total}=await search(q,{size:150000});
