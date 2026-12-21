@@ -1,5 +1,5 @@
 name: 연구실 정확검색 일회 동기화
-# 재실행: 국회목록 공동저자 정규화 범위 축소·양쪽 서지 식별
+# 재실행: 공동저자 정규화·KCI 저자 띄어쓰기 중복 정정
 
 on:
   push:
@@ -31,6 +31,11 @@ jobs:
         run: |
           python3 -B _src/sync-research.py --write
           python3 -B _src/sync-research.py
+      - name: KCI 색인 중복 정정
+        run: |
+          python3 -B _src/site/shelf/_tools/kci_index.py 1502/kci 1502/kciq
+          python3 -B _src/test-kci-bulk.py
+          node --test _src/test-kci.mjs
       - name: 정확검색 재현시험
         run: node --test _src/test-precise-search.mjs
       - name: 배포 전 전체 점검
