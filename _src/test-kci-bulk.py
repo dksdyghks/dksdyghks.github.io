@@ -106,6 +106,11 @@ class JournalListTests(BulkTests):
                       y='2022', v='68', i='', fp='33', lp='63')
         numbered = dict(annual, id='ART000000081', fp='033', lp='063', p='전남대학교 법학연구소')
         self.assertTrue(kci_index.same_printed_work(annual, numbered))
+        spaced = dict(annual, t='실무적 시각에서 본 정관상 초다수결의제의 효력과 적법성에 관한 고찰',
+                      a=['최 용'], y='2021', v='31', i='1', fp='621', lp='666', p='법학연구원')
+        closed = dict(spaced, id='ART002697662', a=['최용'], p='연세대학교 법학연구원')
+        self.assertTrue(kci_index.same_printed_work(spaced, closed))
+        self.assertFalse(kci_index.same_printed_work(spaced, dict(closed, a=['최우'])) )
         for diff in ({'v': '69'}, {'lp': '70'}, {'lp': ''}, {'a': ['을']}, {'t': '법률의 효력과 한계'}):
             self.assertFalse(kci_index.same_printed_work(annual, dict(numbered, **diff)))
         self.assertFalse(kci_index.same_printed_work(dict(annual, p='인하대학교 법학연구소'), numbered))
