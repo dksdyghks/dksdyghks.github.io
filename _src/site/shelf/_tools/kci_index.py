@@ -11,7 +11,7 @@ abstract's place, their keywords ('주제어: …'); a journal list's paper has 
                           month 0 when unknown), u16 cites (capped 65535), u8 flags (bit0 원문 공개) — so the whole set can be
                           filtered (by journal, by year) and sorted (by date, by times cited) without the rows
   shelf/kciq/m/<b>.tsv    the papers b*block … , one a line (for showing a page of results):
-                          id \t o \t journalIdx \t yyyymm \t vol \t iss \t fp \t lp \t open \t cites \t doi \t authors \t title \t abLead
+                          id \t o \t journalIdx \t yyyymm \t vol \t iss \t fp \t lp \t open \t cites \t doi \t authors \t title \t abLead [\t keywords]
   shelf/kciq/p/<k>.bin    the two-letter pieces whose hash is k, each with the papers that hold it — in their title (with
                           the authors and the journal), else only in the start of their abstract (two lists, so a search
                           can put first the papers whose title says what was asked)
@@ -26,6 +26,8 @@ v.json. Shard file: the same shape as shelf/precq/p, but each piece has two list
   python3 kci_index.py <shelf/kci> <shelf/kciq> [commit]
 """
 import base64, collections, datetime, hashlib, json, os, re, struct, sys, unicodedata
+import io
+from pathlib import Path
 import kci_jlist
 
 SHARDS, BLOCK, NAME, LEAD = 256, 512, 300, 320   # (blocks of 512: a page of 20 rows reads small files as the index grows)
@@ -448,12 +450,23 @@ def reconcile_environmental_law(docs):
     return [live if r.get('id') == live_id else r for r in docs if r.get('id') != old_id]
 
 
+def write_changed(path, content):
+    """Avoid dirtying unchanged blocks, including date-stable manifests."""
+    path = Path(path)
+    if not path.is_file() or path.read_bytes() != content:
+        path.write_bytes(content)
+
+
+def write_json(path, obj):
+    write_changed(path, json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+
+
 def main(src, dst, commit=''):
     law = os.path.join(src, 'law')
     papers = {}
     for name in sorted(os.listdir(law)) if os.path.isdir(law) else []:
         if name.endswith('.json') and name != 'index.json':
-            for r in json.load(open(os.path.join(law, name), encoding='utf-8')):
+            for r in json.loads(Path(law, name).read_text(encoding='utf-8')):
                 if r.get('id'):
                     papers[r['id']] = r   # (a paper kept under two months: the later file wins, as the list is sorted)
     # Recover SERE_ID from an exact article match when an OAI row lacks it.
@@ -555,20 +568,17 @@ def main(src, dst, commit=''):
     for sub in ('m', 'p'):
         d = os.path.join(dst, sub)
         os.makedirs(d, exist_ok=True)
-        for f in os.listdir(d):
-            os.remove(os.path.join(d, f))
 
     # f.bin: journalIdx, ym, cites, flags for every paper
     fb = bytearray()
     for r in docs:
         fl = 1 if r.get('open') else 0
         fb += struct.pack('<HHHB', jidx[(r.get('j', ''), r.get('p', ''))], min(ym(r), 65535), min(num(r.get('c')), 65535), fl)
-    with open(os.path.join(dst, 'f.bin'), 'wb') as fh:
-        fh.write(fb)
+    write_changed(Path(dst, 'f.bin'), fb)
 
     # the rows, for showing a page of results
     for b in range(0, len(docs), BLOCK):
-        with open(os.path.join(dst, 'm', '%d.tsv' % (b // BLOCK)), 'w', encoding='utf-8') as fh:
+        with io.StringIO() as fh:
             for r in docs[b:b + BLOCK]:
                 t = re.sub(r'\s+', ' ', r.get('t', '')).replace('\t', ' ')
                 if len(t) > NAME:
@@ -580,6 +590,8 @@ def main(src, dst, commit=''):
                          num(r.get('v')) or '', num(r.get('i')) or '', num(r.get('fp')) or '', num(r.get('lp')) or '',
                          1 if r.get('open') else 0, num(r.get('c')) or '', r.get('doi', ''), au, t, ab]) +
                          ('\t' + r['annual_kw'] if r.get('annual_kw') else '') + '\n')
+
+            write_changed(Path(dst, 'm', '%d.tsv' % (b // BLOCK)), fh.getvalue().encode('utf-8'))
 
     # the piece shards, the same shape as precq/p (two lists per piece)
     by_shard = collections.defaultdict(list)
@@ -599,8 +611,7 @@ def main(src, dst, commit=''):
                     last = i
                 head += struct.pack('<II', len(blob), len(ids))
                 data += blob
-        with open(os.path.join(dst, 'p', '%d.bin' % k), 'wb') as fh:
-            fh.write(head + data)
+        write_changed(Path(dst, 'p', '%d.bin' % k), head + data)
         total += len(head) + len(data)
 
     yms = [ym(r) for r in docs if ym(r)]
@@ -640,15 +651,13 @@ def main(src, dst, commit=''):
             meta['built'] = datetime.date.fromisoformat(str(old['built'])).isoformat()
     except (FileNotFoundError, ValueError):
         pass  # a missing or malformed manifest is rebuilt
-    with open(previous, 'w', encoding='utf-8') as fh:
-        json.dump(meta, fh, ensure_ascii=False, separators=(',', ':'))
+    write_json(previous, meta)
     # Fewer requests for multi-word Korean queries. Each small bundle is
     # stamped so a refresh cannot silently return rows for another paper.
     fast = os.path.join(dst, 'fast')
     os.makedirs(fast, exist_ok=True)
     def put(name, data):
-        with open(os.path.join(fast, name+'.json'), 'w', encoding='utf-8') as fh:
-            json.dump(dict(v=meta['v'], data=data), fh, ensure_ascii=False, separators=(',', ':'))
+        write_json(Path(fast, name+'.json'), dict(v=meta['v'], data=data))
     group = 8 if total < 2000000 else 2 if total < 8000000 else 1
     for base in range(0, SHARDS, group):
         pack = {}
@@ -670,8 +679,16 @@ def main(src, dst, commit=''):
                     refs[key].append([i, int(k!='t')])
     put('refs', dict(refs))
     put('articles', {doc['id']:i for i, doc in enumerate(docs) if doc.get('id')})
-    with open(os.path.join(fast, 'v.json'), 'w', encoding='utf-8') as fh:
-        json.dump(dict(meta, group=group, refs=1, checked=checked), fh, ensure_ascii=False, separators=(',', ':'))
+    # Prune only obsolete numbered blocks, including fast bundles after regrouping.
+    blocks = (len(docs) + BLOCK - 1) // BLOCK
+    for folder, prefix, suffix, limit in (
+            ('m', '', '.tsv', blocks), ('p', '', '.bin', SHARDS),
+            ('fast', 'm', '.json', blocks), ('fast', 'p', '.json', (SHARDS + group - 1) // group)):
+        for path in Path(dst, folder).glob(prefix + '*' + suffix):
+            number = path.stem[len(prefix):]
+            if re.fullmatch('0|[1-9][0-9]*', number) and int(number) >= limit and path.is_file():
+                path.unlink()
+    write_json(Path(fast, 'v.json'), dict(meta, group=group, refs=1, checked=checked))
     print(len(docs), 'papers,', len(journals), 'journals,', len(lists), 'pieces,',
           sum(len(a) + len(b) for a, b in lists.values()), 'entries,', total, 'bytes of pieces')
 

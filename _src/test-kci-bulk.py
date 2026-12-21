@@ -72,9 +72,21 @@ class BulkTests(unittest.TestCase):
         for path in (Path(out, 'v.json'), Path(out, 'fast', 'v.json')):
             path.write_text(path.read_text().replace(v['built'], '2001-01-01'))
         snapshot = lambda: {p: p.read_bytes() for p in Path(out).rglob('*') if p.is_file()}
+        Path(out, 'm', 'notes.txt').write_text('keep')
         before = snapshot()
+        for path in before:
+            os.utime(path, (1000000000, 1000000000))
+        times = {p: p.stat().st_mtime_ns for p in before}
         kci_index.main(self.kci, out)
         self.assertEqual(snapshot(), before)
+        self.assertEqual(times, {p: p.stat().st_mtime_ns for p in before})
+        damaged = Path(out, 'fast', 'm0.json')
+        damaged.write_text('broken')
+        for extra in ('m/1.tsv', 'p/256.bin', 'fast/m1.json', 'fast/p256.json'):
+            Path(out, extra).write_text('stale')
+        kci_index.main(self.kci, out)
+        self.assertEqual(snapshot(), before)
+        self.assertEqual([p for p in before if p.stat().st_mtime_ns != times[p]], [damaged])
         lines = open(os.path.join(out, 'm', '0.tsv'), encoding='utf-8').read().splitlines()
         self.assertEqual(sum(1 for x in lines if x.startswith('ART')), 1)
         arts = json.load(open(os.path.join(out, 'fast', 'articles.json'), encoding='utf-8'))['data']
