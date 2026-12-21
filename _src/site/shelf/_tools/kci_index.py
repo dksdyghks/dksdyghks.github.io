@@ -197,7 +197,12 @@ def same_printed_work(a, b):
         if b.get('id') == 'ART002739993' and b['a'] == ['周玲艳', '郭谊', '제혜금']:
             encoded[-1] = '？慧琴'
         if encoded != a['a']:
-            return False
+            # The yearly CSV occasionally inserts spaces inside a Korean name
+            # (최 용) while the numbered record writes the same name closed (최용).
+            # This is safe only at the exact citation already required above.
+            compact = lambda names: [re.sub(r'\\s+', '', name) for name in names]
+            if compact(a['a']) != compact(b['a']):
+                return False
     if aa == ab:
         # KCI annual lists sometimes strip a Latin accent or Simplified Chinese
         # characters in a parenthetical. Do not use this outside an exact citation.
