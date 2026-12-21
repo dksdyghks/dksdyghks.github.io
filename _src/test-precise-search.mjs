@@ -83,6 +83,19 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       pool.add(p.partOf.idx({...row,a}),1);
     assert.equal(pool.recs.length,2);
   });
+  test(room+' a catalogue-combined coauthor line merges with the indexed authors',()=>{
+    const title='선거범죄에 대한 특별 형사소송절차의 실효성 확보 방안';
+    const idx=p.partOf.idx({id:'ART002668081',t:title,a:['최형보','강동욱'],journal:'비교법연구',
+      publisher:'동국대학교 비교법문화연구원',y:'2020',v:'20',i:'3',fp:'1'});
+    const nanet=p.partOf.nanet({title,authors:['최형보·강동욱'],journal:'비교법연구',
+      publisher:'동국대학교 비교법문화연구원',year:'2020',kind:'ARTICLE'});
+    for(const order of [[idx,nanet],[nanet,idx]]) {
+      const pool=p.newPool();
+      for(const row of order) pool.add(row,1);
+      assert.equal(pool.recs.length,1);
+      assert.equal(pool.recs[0].kci,'ART002668081');
+    }
+  });
 
   test(room+' series numbers, abbreviated publishers, and different law institutes',()=>{
     const common={t:'헌법재판과 사법권에 관한 연구',journal:'법학연구',a:['김연구'],y:'2025'};
