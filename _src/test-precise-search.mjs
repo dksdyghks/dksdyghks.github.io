@@ -229,6 +229,53 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       assert.equal(pool.recs.length,rows.length-merged,q);
     }
   });
+  if (room==='1502') test('Myongji verified editions resolve once with the printed citation and exact publisher PDF',async()=>{
+    const {publisherRoute,kciCite,quickRoute}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],
+      {papers:await import(new URL('papers.js',path))},{expose:['kciCite','quickRoute']});
+    const data=JSON.parse(readFileSync(new URL('../1502/kci/sources.json',import.meta.url)));
+    const {rows}=await search('명지법학',{size:2000});
+    // Printed editions checked against the publisher on 2026-12-21.
+    const editions=[
+      ["ART003303528", "4010071873009", "16596161", "2026", "24", "2", "1", "22", "김종구", "대마초 처벌의 위헌성에 관한 각국 헌법 판결과 시사점"],
+      ["ART003303531", "4010071873016", "16596162", "2026", "24", "2", "23", "48", "이유경·강동욱", "국내 마약범죄 현황과 대응 방안에 관한 연구 - 해양 마약범죄를 중심으로 -"],
+      ["ART003303533", "4010071873023", "16596163", "2026", "24", "2", "49", "72", "김혜미", "가정폭력처벌법상 의무체포제 도입 관련 문제점과 대안 모색 - 피해자 보호를 위한 형사정책의 타당성과 쟁점 분석 -"],
+      ["ART003303535", "4010071873030", "16596164", "2026", "24", "2", "73", "106", "차성안", "독일 사회부조법상 개별성 원칙과 필요보장 원칙의 교착 - 한국의 공공부조법에 주는 시사점을 중심으로 -"],
+      ["ART003303548", "4010071873047", "16596165", "2026", "24", "2", "107", "122", "髙良幸哉", "日本における生成AIと法についての現状 - 著作権法を中心に-"],
+      ["ART003303549", "4010071873054", "16596166", "2026", "24", "2", "123", "136", "冨川雅満", "知的財産侵害に関する刑法的課題: 日本の裁判例に見る著作権法学と刑事法学との交錯"],
+      ["ART003303550", "4010071873061", "16596167", "2026", "24", "2", "137", "158", "신상훈", "프롬프트에 의한 AI 발명의 명세서 기재에 관한 고찰"],
+      ["ART003173741", "4010070433141", "16453554", "2025", "23", "2", "177", "194", "안란", "중국 회사법상 주주권 출자 하의 지배권 이전 규제에 대한 고찰"],
+      ["ART003231744", "4010071476479", "16556860", "2025", "24", "1", "19", "37", "안요환", "위헌법률심판에서 재판의 전제성과 예외로서 심판의 필요성"],
+      ["ART003107292", "4010069702531", "16380312", "2024", "23", "1", "1", "22", "이윤제", "법무부장관의 검찰총장에 대한 구체적 수사지휘권"],
+      ["ART003107297", "4010069702555", "16380314", "2024", "23", "1", "49", "72", "박영규", "독일 영업비밀보호법의 주요 내용과 그 시사점"],
+      ["ART003107299", "4010069702579", "16380316", "2024", "23", "1", "101", "122", "이정념", "스코틀랜드의 혐오범죄 규율을 위한 새로운 법적 근거"],
+      ["ART003107300", "4010069702586", "16380317", "2024", "23", "1", "123", "142", "리우지아신·김희준", "중국 정부조달 중 행정적 독점에 관한 법적 검토"],
+      ["ART003107301", "4010069702593", "16380318", "2024", "23", "1", "143", "160", "전한덕", "일본뇌염 진단과 상해사고 인정에 관한 연구 -금융분쟁조정결정(조정번호: 제2023-2호)을 중심으로-"],
+      ["ART003107304", "4010069702614", "16380320", "2024", "23", "1", "187", "214", "신동현", "미성년 자녀의 불법행위와 비양육친의 감독의무"],
+      ["ART003107306", "4010069702621", "16380321", "2024", "23", "1", "215", "238", "박보영", "적극행정 제도의 실효적 운용을 위한 연구 - 성실 의무와의 관계를 중심으로 -"],
+      ["ART003107313", "4010069702676", "16380326", "2024", "23", "1", "321", "338", "방정미", "국가사이버안보 강화를 위한 사이버 취약점 규제 개선방안 –미국의 사이버 취약점 규제를 중심으로-"],
+      ["ART003107315", "4010069702683", "16380327", "2024", "23", "1", "339", "364", "박진아", "국제보건규칙 개정의 내용과 함의"],
+    ];
+    const urls=new Set();
+    for (const [id,code,num,y,v,i,fp,lp,author,title] of editions) {
+      const hits=rows.filter(x=>x.id===id);
+      assert.equal(hits.length,1,id);
+      const raw=hits[0];
+      assert.deepEqual([raw.journal,raw.y,raw.v,raw.i,raw.fp,raw.lp,raw.a.join('·'),raw.t],
+        ['명지법학',y,v,i,fp,lp,author,title],id);
+      const pool=p.newPool();
+      pool.add(p.partOf.idx(raw),0);
+      const item=pool.recs[0],route=publisherRoute(item,data);
+      const url='https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode='+code+'&artlNum='+num+'&mmbrId=external&termlDvsnCode=P';
+      assert.equal(route?.url,url,id);
+      assert.equal(route.type,'pdf');
+      assert.equal(quickRoute(item,route)?.url,url);
+      assert.equal(quickRoute({...item,open:true},route)?.type,'kci');
+      assert.notEqual(publisherRoute(item,{official:{}})?.type,'pdf');
+      assert.equal(kciCite(raw),author+', "'+title+'", 『명지법학』 제'+v+'권 제'+i+'호, 법학연구소, '+y+', '+fp+'-'+lp+'면.',id);
+      urls.add(route.url);
+    }
+    assert.equal(urls.size,18);
+  });
   if (room==='1502')test('verified PDFs require the exact journal, full title, issue and article',async()=>{
     const {checkedPdf,checkedPapers,humanRightsPapers,publisherRoute,kciCite}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{papers:await import(new URL('papers.js',path))},{expose:['checkedPapers','humanRightsPapers','kciCite']});
     const dir=new URL('../1502/kci/',import.meta.url),read=k=>JSON.parse(readFileSync(new URL(k,dir)));
