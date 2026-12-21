@@ -114,7 +114,7 @@ const tidyAb = (s) => String(s || '').replace(AB_LABEL, '');
 // paper found elsewhere under the full name — left out)
 const fromIdx = (x) => ({ src: 'idx', t: tidyTitle(x.t), a: x.a || [], journal: x.journal, publisher: x.id || x.sere || x.journal==='인권법평론' || x.journal==='법학연구' ? x.publisher : '', sere:x.sere, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doi, ab: tidyAb(x.ab), c: Number.isFinite(x.c) ? x.c : null, open: !!x.open, kci: x.id, o: x.o, kw: x.kw || [], kind: 'ARTICLE', raw: x });
 const fromKci = (x) => ({ src: 'kci', sere:x.sere || x.sereId, t: tidyTitle(x.t), a: x.a, journal: x.journal, publisher: x.publisher, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doiField || x.doi, ab: tidyAb(x.ab), c: x.c, open: x.open, kci: x.id, url: x.url, affs: x.affs, affOf: x.affOf, grade: x.grade, kw: x.kw, kind: 'ARTICLE', raw: x });
-const fromNanet = (x) => ({ src: 'nanet', t: tidyTitle(x.title), reading: x.reading, a: x.authors || [], journal: x.kind === 'ARTICLE' ? x.journal : '', publisher: x.publisher, y: x.year, kw: x.keywords || [], kind: x.kind, kindName: x.kindName, raw: x });
+const nanetAuthors = (list) => (list || []).flatMap((a) => {\n  const s = String(a || '').trim();\n  return /^[가-힣]{2,5}(?:\\s*[·⋅ㆍ・]\\s*[가-힣]{2,5})+$/.test(s) ? s.split(/\\s*[·⋅ㆍ・]\\s*/) : [a];\n});\nconst fromNanet = (x) => ({ src: 'nanet', t: tidyTitle(x.title), reading: x.reading, a: nanetAuthors(x.authors), journal: x.kind === 'ARTICLE' ? x.journal : '', publisher: x.publisher, y: x.year, kw: x.keywords || [], kind: x.kind, kindName: x.kindName, raw: x });
 
 /* ---------- what kind of piece: a journal's paper, another piece (그 밖의 글: a magazine's, a newspaper's, a forum's), or an
    issue's front matter ----------
@@ -156,7 +156,7 @@ export function venue(r) {
 
 /* ---------- one paper from many rows ---------- */
 const norm = papers.norm;   // letters and digits only, hanja read as Hangul, lower case
-const akey = (a) => norm(String(a || '').replace(/\(.*$/, '').split(/[·⋅ㆍ・]/, 1)[0]);   // first author; some catalogues join every author with a middle dot
+const akey = (a) => norm(String(a || '').replace(/\(.*$/, ''));   // a person's name, an affiliation written after it left off
 export const jkey = (j) => norm(String(j || '').split('\u0001')[0]);
 // the title without its subtitle: papers.mainTitle's (' - …', ' : …', ' = …') and the other ways the sources write one —
 // '본제-부제-' with no space, '본제 (부제)', '본제 ─부제─', '본제 ~부제~'
