@@ -210,7 +210,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
         const part=p.partOf.idx(x), before=pool.recs.filter(r=>r.t===part.t);
         if(!pool.add(part,i)) {
           merged++;
-          const compact=s=>String(s||'').replace(/\\s/g,'');
+          const compact=s=>String(s||'').replace(/\s/g,'');
           const exact=before.filter(r=>!part.kci&&r.kci&&r.journal===part.journal&&r.y===part.y&&
             r.v===part.v&&r.i===part.i&&r.fp===part.fp&&r.lp===part.lp&&compact(r.a[0])===compact(part.a[0]));
           assert.equal(exact.length,1,q+' false merge '+JSON.stringify(x));
