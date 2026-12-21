@@ -202,6 +202,17 @@
 
 서강대 법학연구소 게시판에서 제15권 제1호의 첨부 주소를 확인했다. 게시물 자체는 일부 접속 환경에서 403 응답이어서 검색 링크로 쓰지 않았다. 아래 8개 개별 첨부는 HTTPS로 로그인 없이 내려받아 첫 쪽의 논문 제목·저자·학술지·권호·DOI와 총 쪽수를 대조했다. 같은 번호의 KCI 상세 화면에서 제목·저자·권호·시작과 끝 쪽이 일치했고 미리보기만 표시됐다. 월별 자료에서 해당 호 9편은 모두 비공개이며, 운영 누적은 공개 0편·비공개 94편·모름 0편이다. 확인하지 못한 게시물의 주소는 추정하지 않는다.
 
+## 12월 21일 교육법학연구·연세법학·입법학연구 학회 원문 재확인
+
+**정정** — `b094122`의 교육법학연구 ‘개별 파일 없음’ 판정을 철회한다. JAMS 상세 두 곳(ART003332263·ART003374073)에 첨부가 없었지만, 대한교육법학회 홈페이지의 학회지검색에서 두 편을 포함한 개별 PDF가 제공된다. 학회 경로에서 로그인 없이 받은 PDF는 아래 3종 37편이다. 연구실 신규 연결은 0편이며 기존 27종 498편은 그대로다.
+
+- **교육법학연구 001288** — 대한교육법학회 학회지검색 → 내장 KISS → 교육법학연구(2124) → 연도·권호 선택 또는 제목 검색 → 논문별 PDF. 목록에는 1988~2026년이 나오며 PDF 확인 범위는 2022년 1편과 2026년 21편이다. 2026년 제38권 1호 9편(ART003332263~ART003332271), 2호 12편(ART003374073~ART003374084) 모두 학회와 KCI 양쪽에서 별도로 원문을 받았다. 각 파일의 제목·저자·권호 또는 권호가 포함된 DOI·총 면수가 월별 서지와 일치했다. 양쪽 각각 625쪽이다. 월별 `open`은 21편 모두 누락으로 유지한다. 별도 KCI 실제 수신 결과는 공개 21편이다. 1502호에서 각 호 첫 논문의 ‘KCI 공개 원문 · 원문 내려받기’ 표시도 확인했다.
+- 2022년 제34권 1호 길성용·강태수 「헌법상 교육의 정치적 중립성 보장에 관한 해석론」(ART002835053, 1~28쪽)은 두 경로 모두 28쪽이다. 글자가 추출되지 않아 첫 면을 각각 이미지로 읽고 제목·저자·권호·DOI를 대조했다. ‘2022년부터 KCI 원문 전무’로 분류할 수 없다. 나머지 과거 권호의 공개율은 미확인이다.
+- **연세법학 SER000009107** — 연세법학회 논문검색 → 내장 KISS → 연세법학(30285) → 2026년 제52호. 동명지와 연세법학연구를 구별했다. ART003414290~ART003414303 총 14편(535쪽)의 제목·저자·권호·면수를 대조했다. 첫 논문은 홍복기 「인공지능 시대, 로스쿨의 병폐와 법학의 대응」 1~46쪽이다. 이 호의 월별 `open`은 14편 모두 false다.
+- **입법학연구 SER000004602** — 한국입법학회 논문검색 → 2026년 제23집 2호 → 논문별 다운로드 → eArticle. 안정빈 「특수교육 관련 안전사고에서의 주체별 형사책임에 관한 연구」(부제 포함 대조, ART003361930, DOI 10.31536/jols.2026.23.2.001) 첫 면과 5~30쪽 총 26쪽을 확인했다.
+- KISS 두 곳은 학회 화면이 생성하는 `jurpdf.kstudy.com/File/JournalDown`, 입법학연구는 학회 `journals_page/download.php`를 거친다. 생성된 주소를 고정 링크로 쓰지 않는다. 교육법학연구는 KCI 실제 원문이 확인됐다. 나머지 두 학술지에도 기존 월별 KCI 공개 기록이 있다. 세 곳 모두 외부 신규 연결에서 제외한다. HTTP 목록과 파일은 프로그램으로 받았다. 교육법학연구의 클라우드 Chrome에서는 ERR_HTTP2_PROTOCOL_ERROR가 났다. 다른 두 곳의 이전 브라우저 오류도 해소됐다고 볼 수 없다. 갤럭시·iPad·Windows PC 실기기 미확인.
+- **남은 학술지 조사 원칙** — JAMS 첨부 유무는 해당 상세 화면에서만 판단한다. 발행기관 홈페이지의 학회지·자료실·논문검색과 그 안의 외부 제공 화면까지 따라가서 로그인 없이 PDF 본문을 확인한다. 다른 경로를 확인하지 못하면 ‘미확인’으로 기록한다.
+
 ## 12월 21일 홍익법학 2026년 44편 재점검
 
 - `1502/kci/law/2026-02.json`, `2026-06.json`, `2026-09.json`의 홍익법학 제27권 제1~3호는 44편이다. 월별 `open`은 `true` 19편, 누락 25편이며 `false`는 0편이다.
@@ -251,7 +262,7 @@
 | 항공우주정책·법학회지 | 001781 | 0 / 0 / 5 | 0 / 5 | [보류 PDF](https://koreascience.kr/article/JAKO201823954940684.pdf) | 불필요 · PDF · 2018 | 논문번호 · 논문번호 | 학술대회 링크 제외. 학술지 33권 1호는 열리지만 연구실 색인과 일치하는 기록 없음 |
 | 형사소송 이론과 실무 | SER000004012 | 0 / 4 / 0 | 0 / 0 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010047545756&artlNum=14249531&mmbrId=external&termlDvsnCode=P) · [목록](https://www.kcpli.org/subList/32000000859) | 불필요 · PDF · 2023 | 제목·권호 · JAMS·교보 | 4편 |
 | 환경법과 정책 | SER000001109 | 0 / 0 / 12 | 0 / 12 | [표본 PDF](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003362683) · [목록](https://cls.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2024·2026 | 제목 검색 · JAMS | 28편 |
-| 교육법학연구 | 001288 | 0 / 0 / 21 | 21 / 0 | [학회 논문검색](https://ksel.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · 첨부 없음 · 2026 | 제목 검색 · 개별 파일 없음 | 2026-12-21 제38권 1호 ART003332263·2호 ART003374073의 제목·저자·권호를 맞춰 상세까지 확인. 두 편 모두 PDF·HWP 링크가 없어 직접 연결 제외 |
+| 교육법학연구 | 001288 | 0 / 0 / 21 | 21 / 0 | `http://www.ksel.or.kr/html/sub03_01.asp` | 불필요 · PDF · 2022·2026 | 학회지검색 · 제목·권호 · KISS | 2026-12-21 학회와 KCI 양쪽에서 22편 확인. KCI 제공으로 외부 신규 연결 제외 |
 | 국제법학회논총 | 000369 | 0 / 3 / 0 | 0 / 0 | `https://ksil.or.kr/front/publish/ilr` | 미확인 | 학회 목록 · 미확인 | 학회 목록에서 DBpia로 이동. 공개 파일 미확인 |
 | 노동법학 | 000659 | 0 / 20 / 0 | 0 / 0 | [표본 PDF](https://ksll.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003415100) · [목록](https://ksll.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
 | 비교형사법연구 | 000892 | 0 / 0 / 31 | 31 / 0 | `https://kaccl.jams.or.kr/mobile/co/main/jmMain.kci` | 미확인 | JAMS · 미확인 | 외부 개별 파일 미검증 |
@@ -262,9 +273,9 @@
 |---|---|---|---|---|---|---|---|
 | 공법학연구 | 001418 | 0 / 20 / 39 | 0 / 16 | [표본 PDF](https://kcpla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003416389) · [목록](https://kcpla.or.kr/homepage/custom/search) | 불필요 · PDF · 2024·2025·2026 | 제목 검색 · JAMS | 19편 |
 | 행정법연구 | 001312 | 0 / 8 / 18 | 0 / 12 | [표본 PDF](https://kalpa.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003414957) · [목록](https://kalpa.or.kr/homepage/custom/search) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
-| 연세법학 | SER000009107 | 1 / 257 / 0 | 0 / 0 | `http://www.yonseilaw.org/index.php?hCode=SUBMISSION_02_03` | 미확인 | 논문검색 · 미확인 | HTTP 목록에서 KISS 경유. HTTPS 503, 개별 파일 미확인 |
+| 연세법학 | SER000009107 | 1 / 257 / 0 | 0 / 0 | `http://www.yonseilaw.org/index.php?hCode=SUBMISSION_02_03` | 불필요 · PDF · 2026 | 논문검색 · 권호 · KISS | 2026-12-21 제52호 14편 확인. 이전 HTTPS 503, 실기기 미확인 |
 | 법학연구(연세대) | 002101 | 0 / 0 / 38 | 0 / 29 | [표본 PDF](https://ils.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003394274) · [목록](https://ils.yonsei.ac.kr/ils/journal/law_journal.do) | 불필요 · PDF · 2026 | 호별 목록 · JAMS | 1편 |
-| 입법학연구 | SER000004602 | 0 / 23 / 0 | 0 / 0 | `http://www.kolex.or.kr/html/sub0301.html?journal=2` | 미확인 | 호별 목록 · 미확인 | HTTP 목록 및 외부 서비스 경유. 첨부 시간 초과, HTTPS 503 |
+| 입법학연구 | SER000004602 | 0 / 23 / 0 | 0 / 0 | `http://www.kolex.or.kr/html/sub0301.html?journal=2` | 불필요 · PDF · 2026 | 호별 목록 · eArticle | 2026-12-21 제23집 2호 1편 확인. 이전 HTTPS 503, 실기기 미확인 |
 | 강원법학 | SER000010754 | 0 / 13 / 21 | 0 / 0 | [표본 PDF](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003415456) · [목록](https://cls.kangwon.ac.kr/homepage/static/journal1) | 불필요 · PDF · 2026 | 간행물 검색 · JAMS | 1편 |
 | 동아법학 | 002078 | 0 / 48 / 0 | 0 / 0 | [표본 PDF](https://dongalaw.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003413282) · [목록](https://dongalaw.jams.or.kr/co/com/EgovMenu.kci?s_url=/sj/search/sjSereClasList.kci&s_MenuId=MENU-000000000053000&accnId=null) | 불필요 · PDF · 2026 | 호별 목록 · JAMS | 1편 |
 | 명지법학 | SER000003515 | 0 / 34 / 0 | 0 / 0 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433224&artlNum=16453562&mmbrId=external&termlDvsnCode=P) · [목록](https://www.mjulaw.ac.kr/subList/32000001963) | 불필요 · PDF · 2024·2025 | 논문검색 · 교보 | 30편 |
