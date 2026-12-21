@@ -206,7 +206,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
         const key=x.id||[x.t,x.journal,x.publisher,x.y,x.v,x.i,x.fp].join('|');
         assert.ok(!ids.has(key),q+' '+key);
         ids.add(key);
-        pool.add(p.partOf.idx(x),i);
+        assert.ok(pool.add(p.partOf.idx(x),i),q+' unexpectedly merged '+key);
       }
       assert.equal(pool.recs.length,rows.length,q);
     }
