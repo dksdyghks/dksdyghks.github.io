@@ -109,6 +109,19 @@ VENUES = {
 BY_SN = {sn: k for k, (_, _, sns) in VENUES.items() for sn in sns.split()}
 BY_VENUE = {(j, p): k for k, (j, p, _) in VENUES.items()}
 
+# KCI's OAI archive has used both the short Korean publisher and the same
+# name with its Hanja in parentheses. They are one society, not two journal
+# filters. Keep this exact and conservative; same-title journals from
+# different institutions must remain separate.
+PUBLISHER_ALIASES = {
+    ('행정법연구', '행정법이론실무학회(行政法理論實務學會)'): '행정법이론실무학회',
+}
+
+
+def canonical_publisher(journal, publisher):
+    return PUBLISHER_ALIASES.get((journal or '', publisher or ''), publisher or '')
+
+
 
 def identify(r, sere=''):
     sid, sn = r.get('sere') or sere, BY_SN.get(r.get('sn'))
@@ -482,6 +495,8 @@ def main(src, dst, commit=''):
     docs += jlist_papers(src, papers)
     docs = reconcile_environmental_law(docs)
     docs += bulk_papers(src, docs)
+    for r in docs:
+        r['p'] = canonical_publisher(r.get('j'), r.get('p'))
     for aid, english in parallel.items():
         papers[aid]['t'] += ' = ' + english
     if not docs:
