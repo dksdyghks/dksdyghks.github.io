@@ -156,7 +156,7 @@ export function venue(r) {
 
 /* ---------- one paper from many rows ---------- */
 const norm = papers.norm;   // letters and digits only, hanja read as Hangul, lower case
-const akey = (a) => norm(String(a || '').replace(/\(.*$/, ''));   // a person's name, an affiliation written after it left off
+const akey = (a) => norm(String(a || '').replace(/\(.*$/, '').split(/[·⋅ㆍ・]/, 1)[0]);   // first author; some catalogues join every author with a middle dot
 export const jkey = (j) => norm(String(j || '').split('\u0001')[0]);
 // the title without its subtitle: papers.mainTitle's (' - …', ' : …', ' = …') and the other ways the sources write one —
 // '본제-부제-' with no space, '본제 (부제)', '본제 ─부제─', '본제 ~부제~'
