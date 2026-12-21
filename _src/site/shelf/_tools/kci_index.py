@@ -200,7 +200,7 @@ def same_printed_work(a, b):
             # The yearly CSV occasionally inserts spaces inside a Korean name
             # (최 용) while the numbered record writes the same name closed (최용).
             # This is safe only at the exact citation already required above.
-            compact = lambda names: [re.sub(r'\\s+', '', name) for name in names]
+            compact = lambda names: [re.sub(r'\s+', '', name) for name in names]
             if compact(a['a']) != compact(b['a']):
                 return False
     if aa == ab:
