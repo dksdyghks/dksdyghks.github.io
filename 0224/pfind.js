@@ -112,11 +112,11 @@ const AB_LABEL = /^\s*[[(〈<【]?\s*(?:국문\s*초록|국문\s*요약|한글\s
 const tidyAb = (s) => String(s || '').replace(AB_LABEL, '');
 // (a paper of KCI's yearly list, no id: its publisher is KCI's short form, '부설법학연구소', which would keep it apart from the same
 // paper found elsewhere under the full name — left out)
-const fromIdx = (x) => ({ src: 'idx', t: tidyTitle(x.t), a: x.a || [], journal: x.journal, publisher: x.id || x.sere || x.journal==='인권법평론' || x.journal==='법학연구' ? x.publisher : '', sere:x.sere, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doi, ab: tidyAb(x.ab), c: Number.isFinite(x.c) ? x.c : null, open: !!x.open, kci: x.id, o: x.o, kw: x.kw || [], kind: 'ARTICLE', raw: x });
 const splitCombinedAuthors = (list) => (list || []).flatMap((a) => {
   const s = String(a || '').trim();
   return /^[가-힣]{2,5}(?:\s*[·⋅ㆍ・]\s*[가-힣]{2,5})+$/.test(s) ? s.split(/\s*[·⋅ㆍ・]\s*/) : [a];
 });
+const fromIdx = (x) => ({ src: 'idx', t: tidyTitle(x.t), a: splitCombinedAuthors(x.a), journal: x.journal, publisher: x.id || x.sere || x.journal==='인권법평론' || x.journal==='법학연구' ? x.publisher : '', sere:x.sere, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doi, ab: tidyAb(x.ab), c: Number.isFinite(x.c) ? x.c : null, open: !!x.open, kci: x.id, o: x.o, kw: x.kw || [], kind: 'ARTICLE', raw: x });
 const fromKci = (x) => ({ src: 'kci', sere:x.sere || x.sereId, t: tidyTitle(x.t), a: splitCombinedAuthors(x.a), journal: x.journal, publisher: x.publisher, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doiField || x.doi, ab: tidyAb(x.ab), c: x.c, open: x.open, kci: x.id, url: x.url, affs: x.affs, affOf: x.affOf, grade: x.grade, kw: x.kw, kind: 'ARTICLE', raw: x });
 const fromNanet = (x) => ({ src: 'nanet', t: tidyTitle(x.title), reading: x.reading, a: splitCombinedAuthors(x.authors), journal: x.kind === 'ARTICLE' ? x.journal : '', publisher: x.publisher, y: x.year, kw: x.keywords || [], kind: x.kind, kindName: x.kindName, raw: x });
 
