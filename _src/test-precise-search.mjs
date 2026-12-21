@@ -264,6 +264,16 @@ for (const room of ['1502','0608','_src/site/shelf']) {
         assert.equal(checkedPdf(result,{kci:{[id]:'2026-12-20'}}),undefined,id);
       }
     }
+    const social=(await search('사회보장법연구',{size:500})).rows;
+    for (const id of ['ART003290341','ART003290796','ART003290806','ART003290820']) {
+      const row=social.find(x=>x.id===id);
+      assert.ok(row,id);
+      const pool=p.newPool();pool.add(p.partOf.idx(row),0);
+      const result=pool.recs[0];
+      assert.equal(checkedPdf(result,data)?.url,'https://sssl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+id.slice(3),id);
+      assert.equal(checkedPdf({...result,i:'1'},data),undefined,id);
+    }
+    assert.equal(checkedPapers.ART003290829,undefined);
     // Compare every issue in four complete publication years with the journal's own list of article IDs.
     const contents=read('contents.json'), years=read('issue-years.json');
     for(const [sid,year,total] of [['001436','2024',20],['001290','2024',27],['001309','2024',45],['001309','2025',43]]) {

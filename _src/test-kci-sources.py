@@ -11,6 +11,27 @@ HTML="""<a href="javascript:fncGoList('INS000000900','SJ0000000001','SER00000000
   <span>1.</span> 가상 논문 ― 기초 </a><div>홍길동 (법학과)</div>
   헌법학연구 32 권 2 호 pp.9~48 2026.06"""
 class SourceTests(unittest.TestCase):
+    def test_jams_incomplete_metadata_does_not_stop_following_papers(self):
+        import runpy
+        mod=runpy.run_path(str(Path(__file__).parent/'kci-harvest'/'check_jams.py'))
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/'_src/site/shelf').mkdir(parents=True)
+            (root/'_src/site/shelf/app-paper-sheet.js').write_text('')
+            law=root/'law'
+            law.mkdir()
+            rows=[dict(PAPER,lp='48',open=False,id=f'ART{k:09d}') for k in range(1,8)]
+            for row,key in zip(rows,('v','i','fp','lp','t','y')):
+                del row[key]
+            (law/'2026-06.json').write_text(json.dumps(rows))
+            (root/'sources.json').write_text('{"kci":{}}')
+            (root/'issue-years.json').write_text(json.dumps({'001309':{'VOL000123456':['2026','32','2']}}))
+            refs={r['id']:[PAPER['t'],'9','48'] for r in rows}
+            (root/'contents.json').write_text(json.dumps({'001309':{'VOL000123456':refs}}))
+            candidates=mod['candidates']
+            candidates.__globals__.update(ROOT=root,DATA=root,SITES={'001309':mod['SITES']['001309']})
+            self.assertEqual([r['id'] for _,r,_ in candidates()['001309']],['ART000000007'])
+
     def test_public_law_attachment_must_match_the_paper(self):
         from kci_sources import kpla_key,kpla_attachment,kpla_posts
         row=dict(PAPER,j='공법연구',p='한국공법학회',v='55',i='1')

@@ -53,7 +53,11 @@ def candidates():
                     continue
                 if (x['j'], x['p']) != (journal, publisher):
                     continue
-                if years[sid][issue] != [x['y'], x['v'], x['i']] or not x['v'] or not x['i']:
+                # Some OAI records give only a serial number, or omit page fields.
+                # An incomplete citation cannot establish an exact match.
+                if not all(x.get(k) for k in ('y', 'v', 'i', 'fp', 'lp', 't')):
+                    continue
+                if years.get(sid, {}).get(issue) != [x['y'], x['v'], x['i']]:
                     continue
                 if record[1:] != [x['fp'], x['lp']] or not (x['fp'].isdigit() and x['lp'].isdigit()):
                     continue
