@@ -197,19 +197,26 @@ for (const room of ['1502','0608','_src/site/shelf']) {
         x.fp===fp && x.lp===lp && (x.t.startsWith(t)||x.t==='校？？法律？？防范？育探究')).length,1,id);
     }
   });
-  if(room==='1502')test('all local matches in 27 public law queries retain their identities',async()=>{
+  if(room==='1502')test('all local matches retain identities except an exact numbered and yearly copy',async()=>{
     for(const q of '헌법재판 선거운동 정당해산 입법절차 관습헌법 공직선거법 선거관리위원회 선거범죄 당선무효 공무담임권 위헌법률심판 영장주의 위헌심사 헌법소원 기본권 행정조사 행정심판 적극행정 재량권 비례원칙 과잉금지 평등원칙 법률유보 군형법 우주법 법학연구 법학논총'.split(' ')){
       const {rows,total}=await search(q,{size:150000});
       assert.equal(rows.length,total,q);
       const pool=p.newPool(), ids=new Set();
+      let merged=0;
       for(const [i,x] of rows.entries()){
         const key=x.id||[x.t,x.journal,x.publisher,x.y,x.v,x.i,x.fp].join('|');
         assert.ok(!ids.has(key),q+' '+key);
         ids.add(key);
-        const part=p.partOf.idx(x), before=pool.recs.filter(r=>r.t===part.t).map(r=>({kci:r.kci,a:r.a,j:r.journal,p:r.publisher,y:r.y,v:r.v,i:r.i,fp:r.fp,lp:r.lp}));
-        assert.ok(pool.add(part,i),q+' unexpectedly merged '+JSON.stringify({x,before}));
+        const part=p.partOf.idx(x), before=pool.recs.filter(r=>r.t===part.t);
+        if(!pool.add(part,i)) {
+          merged++;
+          const compact=s=>String(s||'').replace(/\\s/g,'');
+          const exact=before.filter(r=>!part.kci&&r.kci&&r.journal===part.journal&&r.y===part.y&&
+            r.v===part.v&&r.i===part.i&&r.fp===part.fp&&r.lp===part.lp&&compact(r.a[0])===compact(part.a[0]));
+          assert.equal(exact.length,1,q+' false merge '+JSON.stringify(x));
+        }
       }
-      assert.equal(pool.recs.length,rows.length,q);
+      assert.equal(pool.recs.length,rows.length-merged,q);
     }
   });
   if (room==='1502')test('verified PDFs require the exact journal, full title, issue and article',async()=>{
