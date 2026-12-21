@@ -1,5 +1,5 @@
 name: 연구실 정확검색 일회 동기화
-# 재실행: 공동저자 정규화·KCI 중복 생성기와 실패목록 최종검증
+# 재실행: 동명 학술지 발행기관 통합 후 색인·정확검색 최종검증
 
 on:
   push:
@@ -31,8 +31,11 @@ jobs:
         run: |
           python3 -B _src/sync-research.py --write
           python3 -B _src/sync-research.py
-      - name: KCI 중복 생성기 시험
-        run: python3 -B _src/test-kci-bulk.py
+      - name: KCI 색인 재생성과 시험
+        run: |
+          python3 -B _src/site/shelf/_tools/kci_index.py 1502/kci 1502/kciq
+          python3 -B _src/test-kci-bulk.py
+          node --test _src/test-kci.mjs
       - name: 정확검색 재현시험
         run: node --test _src/test-precise-search.mjs
       - name: 배포 전 전체 점검
