@@ -251,7 +251,7 @@
 | 항공우주정책·법학회지 | 001781 | 0 / 0 / 5 | 0 / 5 | [보류 PDF](https://koreascience.kr/article/JAKO201823954940684.pdf) | 불필요 · PDF · 2018 | 논문번호 · 논문번호 | 학술대회 링크 제외. 학술지 33권 1호는 열리지만 연구실 색인과 일치하는 기록 없음 |
 | 형사소송 이론과 실무 | SER000004012 | 0 / 4 / 0 | 0 / 0 | [표본 PDF](https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010047545756&artlNum=14249531&mmbrId=external&termlDvsnCode=P) · [목록](https://www.kcpli.org/subList/32000000859) | 불필요 · PDF · 2023 | 제목·권호 · JAMS·교보 | 4편 |
 | 환경법과 정책 | SER000001109 | 0 / 0 / 12 | 0 / 12 | [표본 PDF](https://cls.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003362683) · [목록](https://cls.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2024·2026 | 제목 검색 · JAMS | 28편 |
-| 교육법학연구 | 001288 | 0 / 0 / 21 | 21 / 0 | `https://ksel.jams.or.kr/` | 미확인 | JAMS · 미확인 | 외부 개별 파일 미검증 |
+| 교육법학연구 | 001288 | 0 / 0 / 21 | 21 / 0 | [학회 논문검색](https://ksel.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · 첨부 없음 · 2026 | 제목 검색 · 개별 파일 없음 | 2026-12-21 제38권 1호 ART003332263·2호 ART003374073의 제목·저자·권호를 맞춰 상세까지 확인. 두 편 모두 PDF·HWP 링크가 없어 직접 연결 제외 |
 | 국제법학회논총 | 000369 | 0 / 3 / 0 | 0 / 0 | `https://ksil.or.kr/front/publish/ilr` | 미확인 | 학회 목록 · 미확인 | 학회 목록에서 DBpia로 이동. 공개 파일 미확인 |
 | 노동법학 | 000659 | 0 / 20 / 0 | 0 / 0 | [표본 PDF](https://ksll.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003415100) · [목록](https://ksll.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000) | 불필요 · PDF · 2026 | 제목 검색 · JAMS | 1편 |
 | 비교형사법연구 | 000892 | 0 / 0 / 31 | 31 / 0 | `https://kaccl.jams.or.kr/mobile/co/main/jmMain.kci` | 미확인 | JAMS · 미확인 | 외부 개별 파일 미검증 |
