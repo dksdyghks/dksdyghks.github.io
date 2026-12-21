@@ -86,7 +86,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
   test(room+' a catalogue-combined coauthor line merges with the indexed authors',()=>{
     const title='선거범죄에 대한 특별 형사소송절차의 실효성 확보 방안';
     const idx=p.partOf.idx({id:'ART002668081',t:title,a:['최형보·강동욱'],journal:'비교법연구',
-      publisher:'동국대학교 비교법문화연구원',y:'2020',v:'20',i:'3',fp:'1'});
+      publisher:'비교법문화연구소',y:'2020',v:'20',i:'3',fp:'1'});
     const nanet=p.partOf.nanet({title,authors:['최형보·강동욱'],journal:'비교법연구',
       publisher:'동국대학교 비교법문화연구원',year:'2020',kind:'ARTICLE'});
     const kci=p.partOf.kci({id:'ART002668081',t:title,a:['최형보·강동욱'],journal:'비교법연구',
