@@ -68,6 +68,13 @@ class BulkTests(unittest.TestCase):
         kci_index.main(self.kci, out)
         v = json.load(open(os.path.join(out, 'v.json'), encoding='utf-8'))
         self.assertEqual(v['n'], 4)
+        # Re-running tomorrow must not create a date-only Git commit.
+        for path in (Path(out, 'v.json'), Path(out, 'fast', 'v.json')):
+            path.write_text(path.read_text().replace(v['built'], '2001-01-01'))
+        snapshot = lambda: {p: p.read_bytes() for p in Path(out).rglob('*') if p.is_file()}
+        before = snapshot()
+        kci_index.main(self.kci, out)
+        self.assertEqual(snapshot(), before)
         lines = open(os.path.join(out, 'm', '0.tsv'), encoding='utf-8').read().splitlines()
         self.assertEqual(sum(1 for x in lines if x.startswith('ART')), 1)
         arts = json.load(open(os.path.join(out, 'fast', 'articles.json'), encoding='utf-8'))['data']
@@ -258,6 +265,22 @@ class JournalListTests(BulkTests):
         self.assertEqual(kci_jlist.row(item('ART000000005', 'x', '연월 없는', theme='002000200406010'))[1:8:6], ['', ''])
         self.assertIsNone(kci_jlist.row(item('12', 'VOL000000001', '번호 없는')))
         self.assertIsNone(kci_jlist.row(item('ART000000006', 'VOL000000001', '')))
+
+    def test_list_keywords_survive_an_oai_abstract_only_for_matching_papers(self):
+        path = Path(self.kci, 'law', '2025-06.json')
+        full = dict(json.loads(path.read_text())[0], fp='1', lp='20', ab='원 논문의 초록')
+        harvest = Path(self.tmp.name, 'harvest')
+        harvest.mkdir()
+        record = item(full['id'], 'VOL000000001', full['t'], kw='절차, 권리, 절차')
+        (harvest / '001309.json').write_text(json.dumps({'total': 1, 'pages': {'1': [record]}}))
+        kci_jlist.pack(str(harvest), self.kci)
+        out = Path(self.tmp.name, 'kciq')
+        for changes in ({}, {'lp': '22'}, {'t': '별개의 논문'}):
+            path.write_text(json.dumps([dict(full, **changes)]))
+            kci_index.main(self.kci, str(out))
+            fields = (out / 'm' / '0.tsv').read_text().rstrip('\n').split('\t')
+            self.assertEqual(fields[13], full['ab'])
+            self.assertEqual(fields[14:], [] if changes else ['절차, 권리'])
 
     def test_listed_papers_dated_and_in_the_index(self):
         kci_bulk.main(self.csv, self.kci)

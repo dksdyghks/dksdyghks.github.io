@@ -204,6 +204,13 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     for(const q of '헌법재판 선거운동 정당해산 입법절차 관습헌법 공직선거법 선거관리위원회 선거범죄 당선무효 공무담임권 위헌법률심판 영장주의 위헌심사 헌법소원 기본권 행정조사 행정심판 적극행정 재량권 비례원칙 과잉금지 평등원칙 법률유보 군형법 우주법 법학연구 법학논총'.split(' ')){
       const {rows,total}=await search(q,{size:150000});
       assert.equal(rows.length,total,q);
+      if(q==='법학연구'){
+        // The numbered and yearly rows used to differ only in the author's spacing.
+        // Check identity independently of the growing number of keyword matches.
+        const copies=rows.filter(x=>x.journal===q && x.y==='2021' && x.v==='31' && x.i==='1' &&
+          x.fp==='621' && x.lp==='666' && x.t.startsWith('실무적 시각에서 본 정관상 초다수결의제'));
+        assert.deepEqual(copies.map(x=>[x.id,x.a[0].replace(/\s/g,'')]),[['ART002697662','최용']]);
+      }
       const pool=p.newPool(), ids=new Set();
       let merged=0;
       for(const [i,x] of rows.entries()){

@@ -1,28 +1,21 @@
-# 연구실 책장: every law paper KCI holds, gathered going back from the first day the weekly refresh read
-# (1502/kci/law/, by the month each paper came out), a little at a time — about twenty minutes of KCI's OAI-PMH, one page
-# at a time with a pause — until KCI's earliest day (2013-03-21, every record) is read; after that each run only finds it is done.
-# GitHub's hourly schedule is best effort (it may not come for hours), so a run that went further back and is not done asks
-# for the next one itself; a run that got nowhere (KCI not answering) does not, and the schedule or a hand takes it up.
+# Daily 20:41 KST. Collect both sources before building the dated index once.
+# A partial day resumes from its saved cursor at the next batch.
 name: 연구실 책장 KCI 지난 논문 모으기
 on:
   schedule:
-    - cron: '41 * * * *'
+    - cron: '41 11 * * *'
   workflow_dispatch:
 permissions:
   contents: write
   pages: write
-  actions: write   # to ask for the next run
 concurrency:
-  group: kci-back  # collapse duplicate hourly and self-triggered requests here, before the shared writer queue
+  group: shelf-indexes
+  queue: max
   cancel-in-progress: false
 jobs:
   back:
-    concurrency:
-      group: shelf-indexes
-      queue: max  # a waiting sweep merge must survive the next hourly run
-      cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,48 +24,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Where the gathering stands
-        id: before
-        run: |
-          echo "back=$(python3 -c "import json;print(json.load(open('1502/kci/state.json')).get('back',''))" 2>/dev/null)" >> "$GITHUB_OUTPUT"
-          echo "at=$(python3 -c "import json;d=json.load(open('1502/kci/state.json'));p=d.get('part') or {};print(d.get('back',''),p.get('day',''),p.get('n',''),sep='/')" 2>/dev/null)" >> "$GITHUB_OUTPUT"
+      - name: KCI journals (OAI-PMH JOUR)
+        timeout-minutes: 45
+        env:
+          KCI_BUDGET: '2400'
+        run: python3 _src/site/shelf/_tools/kci_journals.py 1502/kci
       - name: The days before (KCI OAI-PMH)
         timeout-minutes: 52
-        continue-on-error: true
         env:
           KCI_BUDGET: '2820'   # (47 minutes: a day KCI changed tens of thousands of records on is taken up run after run)
         run: python3 _src/site/shelf/_tools/kci_oai.py 1502/kci --back
       - name: Build the KCI law-paper word index
-        continue-on-error: true
         run: |
           python3 _src/site/shelf/_tools/kci_backfill_pub.py 1502/kci
           python3 _src/site/shelf/_tools/kci_index.py 1502/kci 1502/kciq
-      - name: Publish when changed
-        run: |
-          if git diff --quiet -- 1502/kci 1502/kciq && [ -z "$(git ls-files --others --exclude-standard 1502/kci 1502/kciq)" ]; then
-            echo "no change"; exit 0
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -A 1502/kci 1502/kciq
-          git commit -q -m '연구실 책장: KCI 지난 법학 논문 모으기'
-          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 10; done
-          curl -s -o /dev/null -w 'pages build: %{http_code}\n' -X POST -H "Authorization: Bearer ${{ github.token }}" \
-            -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${{ github.repository }}/pages/builds" || true
-      - name: The next run, while KCI's earliest day is not yet read
-        if: always()
-        run: |
-          before='${{ steps.before.outputs.back }}'
-          now=$(python3 -c "import json;print(json.load(open('1502/kci/state.json')).get('back',''))" 2>/dev/null)
-          goal="2013-03-21"   # (as kci_oai.py: KCI OAI's earliest day, so every paper KCI holds)
-          echo "back: $before -> $now (goal $goal)"
-          # (12.20) a day KCI re-stamped tens of thousands of records on takes several runs: reading further into that day is
-          # a step too, so the next run is asked for whenever the day or the place within it moved
-          at_before='${{ steps.before.outputs.at }}'
-          at_now=$(python3 -c "import json;d=json.load(open('1502/kci/state.json'));p=d.get('part') or {};print(d.get('back',''),p.get('day',''),p.get('n',''),sep='/')" 2>/dev/null)
-          echo "at: $at_before -> $at_now"
-          if [ -z "$now" ] || [ "$at_now" = "$at_before" ]; then echo "no step back this time: the schedule takes it up"; exit 0; fi
-          if [[ "$now" < "$goal" || "$now" = "$goal" ]]; then echo "all of KCI in: done"; exit 0; fi
-          curl -s -o /dev/null -w 'next run asked: %{http_code}\n' -X POST -H "Authorization: Bearer ${{ github.token }}" \
-            -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/${{ github.repository }}/actions/workflows/kci-back.yml/dispatches" \
-            -d '{"ref":"main"}' || true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify the staged collection
+        id: checks
+        run: bash _src/kci-harvest/check-index.sh 1502/kci 1502/kciq
+      - name: Publish one verified batch
+        if: steps.checks.outputs.changed == 'true'
+        env:
+          CHECKED_TREE: ${{ steps.checks.outputs.tree }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash _src/kci-harvest/publish-index.sh "KCI 일괄 갱신 · 학술지와 법학 논문"

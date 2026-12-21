@@ -1,40 +1,38 @@
-# 연구실 책장: KCI's journal registry (1502/kci/journals.json) from its OAI-PMH set JOUR — each journal's KCI number,
-# Korean and English titles, publisher, subject and own site. KCI answers JOUR one record at a time, so a run reads for
-# about forty minutes with a pause between records and the next run resumes; once the end is reached it rests ninety days.
+# Manual registry checkpoint only. Scheduled refresh runs inside kci-back.
 name: 연구실 책장 KCI 학술지 목록
 on:
-  schedule:
-    - cron: '17 * * * *'
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
-  group: kci-journals
+  group: shelf-indexes
+  queue: max
   cancel-in-progress: false
 jobs:
   journals:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main  # the previous writer may have advanced main while this job was waiting
           fetch-depth: 1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - name: KCI journals (OAI-PMH JOUR)
         timeout-minutes: 45
-        continue-on-error: true
         env:
           KCI_BUDGET: '2400'
         run: python3 _src/site/shelf/_tools/kci_journals.py 1502/kci
-      - name: Publish when changed
-        run: |
-          if git diff --quiet -- 1502/kci/journals.json && [ -z "$(git ls-files --others --exclude-standard 1502/kci/journals.json)" ]; then
-            echo "no change"; exit 0
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add 1502/kci/journals.json
-          git commit -q -m '연구실 책장: KCI 학술지 목록'
-          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 10; done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify the staged collection
+        id: checks
+        run: bash _src/kci-harvest/check-index.sh 1502/kci/journals.json
+      - name: Publish one verified batch
+        if: steps.checks.outputs.changed == 'true'
+        env:
+          CHECKED_TREE: ${{ steps.checks.outputs.tree }}
+        run: bash _src/kci-harvest/publish-index.sh "KCI 학술지 목록 수동 복구" --metadata-only

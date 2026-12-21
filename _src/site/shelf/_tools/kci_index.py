@@ -351,6 +351,14 @@ def jlist_papers(src, papers):
         for r in d['rows']:
             g = papers.get(r['id'])
             if g:
+                # The full record replaces the list entry, but OAI need not
+                # supply the journal's keywords. Keep them separate from the abstract.
+                if (r.get('kw') and tkey(r['t']) and tkey(g.get('t')) == tkey(r['t'])
+                        and r.get('fp') and g.get('fp') == r['fp']
+                        and (g.get('lp') or '') == (r.get('lp') or '')
+                        and (r.get('lp') or (len(r.get('ym', '')) == 6
+                             and r['ym'] == str(g.get('y', '')) + str(g.get('m', '')).zfill(2)))):
+                    g.setdefault('_listed_kw', []).append(r['kw'])
                 seen[sere][(g.get('j', ''), g.get('p', ''))] += 1
                 if r['vol'] and g.get('y'):
                     issue.setdefault((sere, r['vol']), {k: g.get(k, '') for k in ('y', 'm', 'v', 'i')})
@@ -496,6 +504,15 @@ def main(src, dst, commit=''):
     docs = reconcile_environmental_law(docs)
     docs += bulk_papers(src, docs)
     for r in docs:
+        listed = r.pop('_listed_kw', [])
+        if listed:
+            # Keep the original annual text byte-for-byte, including punctuation.
+            annual = r.get('annual_kw', '')
+            seen = {w.strip() for w in annual.split(',')}
+            words = dict.fromkeys(' '.join(w.split()) for value in listed for w in value.split(',') if w.strip())
+            extra = [w for w in words if w not in seen]
+            if extra:
+                r['annual_kw'] = ', '.join(filter(None, [annual, *extra]))[:LEAD]
         r['p'] = canonical_publisher(r.get('j'), r.get('p'))
     for aid, english in parallel.items():
         papers[aid]['t'] += ' = ' + english
@@ -614,7 +631,16 @@ def main(src, dst, commit=''):
     meta = dict(v='law-' + digest, n=len(docs), shards=SHARDS, block=BLOCK,
                 journals=journals, ymMin=min(yms) if yms else 0, ymMax=max(yms) if yms else 0, stop=stop,
                 built=datetime.date.today().isoformat(), src=commit)
-    with open(os.path.join(dst, 'v.json'), 'w', encoding='utf-8') as fh:
+    # Keep the release date stable on a repeat build of the same index.
+    previous = os.path.join(dst, 'v.json')
+    try:
+        with open(previous, encoding='utf-8') as fh:
+            old = json.load(fh)
+        if isinstance(old, dict) and old.get('built') and dict(old, built=meta['built']) == meta:
+            meta['built'] = datetime.date.fromisoformat(str(old['built'])).isoformat()
+    except (FileNotFoundError, ValueError):
+        pass  # a missing or malformed manifest is rebuilt
+    with open(previous, 'w', encoding='utf-8') as fh:
         json.dump(meta, fh, ensure_ascii=False, separators=(',', ':'))
     # Fewer requests for multi-word Korean queries. Each small bundle is
     # stamped so a refresh cannot silently return rows for another paper.
