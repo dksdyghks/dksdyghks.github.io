@@ -1,7 +1,7 @@
 // 책장 (app.js's part): where a paper was published, its name, the catalogues' records
 import * as api from './api.js';
 import * as store from './store.js';
-import { pdfkit, naming, papers, research, biblio, kci, verify, $, esc, S, syncTags, syncOn, liveFiles, fileById, folderPath, texted, citedY, infoAsked } from './app.js';
+import { pdfkit, naming, papers, research, biblio, kci, kciq, LOCAL_KCI, verify, $, esc, S, syncTags, syncOn, liveFiles, fileById, folderPath, texted, citedY, infoAsked } from './app.js';
 import { renderBg } from './app-draw.js';
 import { fgWait } from './app-tables.js';
 import { applyPending, doOps } from './app-list.js';
@@ -135,7 +135,80 @@ async function confirmCtx(f, more = {}) {
   return { fileName: f.orig || f.name || '', folder: f.folder ? folderPath(f.folder).map((x) => x.name).join(' / ') : '', texts: t && Array.isArray(t.pages) ? t.pages : [],
     own: await ownWorks(), kciJournals: await kci.journals().catch(() => []), ...more };
 }
-const confirmOf = async (f, read, more) => { try { return biblio.confirm(read, await confirmCtx(f, more)); } catch (e) { return null; } };
+// Use the small search postings, not the DOI lookup that loads every metadata block.
+// Never send the PDF or its text to a catalogue here. A search hit alone is not proof.
+async function indexedByline(read, ctx) {
+  const ev = read?.ev, title = ev?.page?.title;
+  if (!title || read.misread || read.titleFromFile || ev.page.rival) return;
+  const key = s => String(s || '').normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+  const t = key(title), id = kci.artiIdOf(ctx.fileName) || /^(ART\d{9})(?:\s*\(\d+\))?\.pdf$/i.exec(ctx.fileName)?.[1].toUpperCase();
+  if (t.length < (id ? 5 : 10) || !/[가-힣]/.test(t)) return;
+  const doi = ev.printed?.doi?.toLowerCase();
+  const text = (ev.texts?.[ev.page0 || 0] || '').slice(0, 1200);
+  let rows;
+  if (id) {
+    const row = await kciq.article(id);
+    if (!row || row.id !== id) return;
+    rows = [row];
+  } else {
+    const words = (title.match(/[가-힣]{2,}/g) || []).sort((a,b) => b.length-a.length);
+    if (!words.length) return;
+    const result = await kciq.search(words.slice(0,3).map(w=>w.slice(0,5)).join(' '), {size:8});
+    if (result.total !== result.rows.length) return;
+    rows = result.rows;
+  }
+  const matches = rows.filter(x => x.id && (key(x.t) === t || key(papers.mainTitle(x.t)) === t) &&
+    !(doi && x.doi && doi !== x.doi.toLowerCase()));
+  if (matches.length !== 1) {
+    if (id || matches.length > 1 || (doi && rows.some(x => key(x.t)===t && x.doi))) return { conflict: true };
+    return;
+  }
+  const row = matches[0], authors = row.a;
+  if (!authors?.length || !authors.every(a => /^[가-힣]{2,5}$/.test(a)) ||
+      new Set(authors).size !== authors.length || naming.bylineDoubt(text, authors)) return;
+  const printed = ev.page.authors || [];
+  if (printed.some(a => !authors.includes(a))) return { conflict: true };
+  // Require either an exact byline already read or every name printed together
+  // right after the title. A note citing this paper later in the PDF is insufficient.
+  const flat = key(text.replace(/\d{1,2}\s*\)/g,''));
+  const at = flat.indexOf(t);
+  const together = at >= 0 && at < 550 && flat.slice(at+t.length, at+t.length+180)
+    .split(/논문요지|국문초록|국문요약|목차|요약|주제어/)[0].includes(authors.join(''));
+  if (!together && !(printed.length === authors.length && printed.every((a,i)=>a===authors[i]))) return;
+  if (!id && !(doi && row.doi?.toLowerCase() === doi) && key(row.t) !== t) return;
+  const file = naming.nameParts(ctx.fileName);
+  if (file.authors?.some(a=>!authors.includes(a))) return { conflict: true };
+  return { row, authors };
+}
+async function confirmOf(f, read, more) {
+  try {
+    const ctx = await confirmCtx(f, more);
+    let conflict = false;
+    if (LOCAL_KCI && nameFree(f) && read?.ev?.page) {
+      let timer;
+      try {
+        const hit = await Promise.race([indexedByline(read, ctx), new Promise(resolve => { timer=setTimeout(resolve, 1800); })]);
+        if (hit?.conflict) conflict = true;
+        else if (hit && (!ctx.kci || (biblio.kciSame(hit.row.t, ctx.kci) && !hit.authors.some(a=>ctx.kci.authorOk?.[a]===false)))) {
+          const { row, authors } = hit;
+          const page = { ...read.ev.page, authors };
+          read = { ...read, authors, ev: { ...read.ev, page } };
+          ctx.kci = { ...ctx.kci, title: row.t, authorOk: Object.fromEntries(authors.map(a => [a,true])) };
+        }
+      } catch { /* offline or incomplete index: keep the ordinary confirmation path */ }
+      finally { clearTimeout(timer); }
+    }
+    const c = biblio.confirm(read, ctx);
+    const by = naming.nameParts(ctx.fileName).authors;
+    const authors = c.authors.value || [];
+    if (conflict || (authors.length && by?.some(a=>!authors.includes(a))) ||
+        authors.some(a=>ctx.kci?.authorOk?.[a]===false) || c.title.against.includes('kci')) {
+      c.suggest.name = null;
+      c.name = null;
+    }
+    return c;
+  } catch { return null; }
+}
 // the catalogues asked about a paper: 국회도서관 and 국립중앙도서관 by its title, Crossref by the DOI its first page prints, and
 // KCI by the number of a KCI download's own name (KCI_FI002873432.pdf: its record, and whether each name read is its author's).
 // st: how each went — 'ok', 'none' (no record), 'fail' (not reached: nothing is taken from it, the paper is asked again later)

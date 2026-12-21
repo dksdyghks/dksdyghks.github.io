@@ -352,6 +352,16 @@ function authorsOf(raw) {   // the names on an author line, or null
     .replace(/\s+(?:외|外)(?:\s*\d+\s*(?:인|명))?\s*$/, () => { etal = true; return ''; })
     .replace(/,?\s+(Jr|Sr)\.?(?=\s*$|\s*[,*†])/gi, ' $1.')
     .replace(/^\s*([A-Z][A-Za-z]+)\s*,\s*([A-Z][A-Za-z]*-[A-Za-z]+)\s*([*†‡\d]*)\s*$/, '$2 $1$3');   // Hong, Gil-Dong: the surname first
+  // Footnote numbers may be detached and interleaved with spaced Korean bylines.
+  s = s.replace(/(\d{1,2})\s+\)/g, '$1)');
+  if (/^[가-힣\s*†‡\d)]+$/.test(s)) {
+    const by = s.replace(/\d{1,2}\)|[*†‡]/g, ' ').trim().replace(/\s+/g, ' ');
+    const syllables = by.split(' ');
+    if ([6,9,12].includes(syllables.length) && syllables.every(w => /^[가-힣]$/.test(w))) {
+      const names = by.replace(/ /g, '').match(/.{3}/g);
+      if (names.every(koreanName)) s = names.join('·');
+    }
+  }
   if (affiliationLine(s)) {   // 이화여자대학교 법학전문대학원 교수 金 大 仁 / 홍길동 서울대학교 교수
     const toks = s.trim().split(/\s+/);
     const aff = toks.map((t) => ROLE.test(t) || AFFIL.test(t));
@@ -930,6 +940,7 @@ export function tidyFileName(name) {
 // that is a person's own
 export function downloadName(name) {
   const s = String(name || '').normalize('NFC').replace(/(?:\.pdf)+$/i, '').trim();
+  if (/^(?:KCI_FI|ART)\d{9}(?:\s*\(\d+\))?$/i.test(s)) return '';
   if (/^KBB_SCHOLAR_/i.test(s)) return s.replace(/^KBB_SCHOLAR_/i, '').replace(/^\d{1,2}\s*\.\s*(?=\S)/, '').trim();
   if (/^(?:KCI_FI\d+|EBSCO-FullText-[\d_]+|ProQuestDocuments-[\d-]+|[a-z]{2,6}\d{2,4}|1-s2\.0-S[\dX]+-main|s\d{5}-\d{3}-\d{4,5}-[\dA-Za-z]|\d+-\d+-\d+-[A-Z]{2}|[A-Za-z]+(?:-[A-Za-z]+)?-\d{4}|\d{8,}|[A-Z0-9_]{6,}|document\s*\(\d+\)|download(?:\s*\(\d+\))?|fulltext\d*|article\d*)$/i.test(s)) return '';
   return null;

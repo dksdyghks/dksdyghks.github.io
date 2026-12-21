@@ -1,7 +1,7 @@
 // 책장 (app.js's part): upload
 import * as api from './api.js';
 import * as store from './store.js';
-import { pdfkit, A, naming, kci, $, esc, noNet, offline, S, I, folderTrashed, fileById, folderById, folderPath } from './app.js';
+import { pdfkit, A, naming, papers, kci, $, esc, noNet, offline, S, I, folderTrashed, fileById, folderById, folderPath } from './app.js';
 import { renderBg, paint, patchList } from './app-draw.js';
 import { CAP } from './app-shelf.js';
 import { openFile } from './app-reading.js';
@@ -59,8 +59,8 @@ async function takeShared() {
     if (files.length) upload(files);
   } catch (e) { /* left in the inbox: taken in the next time the shelf opens */ }
 }
-// known: a paper put in from its own sheet (a catalogue's record the owner chose) — { name, title, line }: when the PDF is
-// that paper (KCI's own file of it, or its first pages bear the title), its name and line are written as the record has them
+// known: a paper put in from its own sheet (a catalogue's record the owner chose) — { name, title, authors, doi, line }: when the PDF is
+// that paper (KCI's own file of it, or its first pages bear the title and authors), its name and line are written as the record has them
 async function upload(fileList,kciOriginal='',known=null) {
   const pdfs = fileList.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
   const skipped = fileList.length - pdfs.length;
@@ -85,10 +85,23 @@ function pumpUploads() {
 }
 // a paper's title on its first pages (letters and digits only: a line break, a 〈〉 or a ･ is no difference)
 const bare = (v) => String(v || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-function titleOn(pages, title) {
+function knownConflict(record, read) {
+  if (!record) return false;
+  const { authors, title } = read?.ev?.page || {};
+  const doi = read?.ev?.printed?.doi;
+  if (doi && record.doi && doi.toLowerCase() !== record.doi.toLowerCase()) return true;
+  if (authors?.length && record.authors?.length && authors.some(a=>!record.authors.includes(a))) return true;
+  return !!title && bare(record.title) !== bare(title) && bare(papers.mainTitle(record.title)) !== bare(title);
+}
+function titleOn(pages, title, authors = []) {
   const t = bare(title); if (t.length < 4) return false;
-  const text = bare(pages.filter(Boolean).map((p) => (p.items || []).map((i) => i.s).join('')).join(''));
-  return text.includes(t.slice(0, 30));
+  return pages.filter(Boolean).some(p => {
+    const text = bare((p.items || []).map(i => i.s).join('')).slice(0, 1200);
+    const at = text.indexOf(t);
+    if (at < 0 || at > 550) return false;
+    const by = text.slice(Math.max(0, at - 100), at) + ' ' + text.slice(at + t.length, at + t.length + 220).split(/논문요지|국문초록|국문요약|목차|요약|주제어/)[0];
+    return authors.length > 0 && authors.every(a => bare(a) && by.includes(bare(a)));
+  });
 }
 const nums = (v) => (String(v || '').match(/\d+/g) || []).map(Number);
 function sameIssue(rec, read) {   // the record's 권호, or the paper's printing of it (every number of the record in it)
@@ -111,6 +124,7 @@ async function uploadOne(u) {
     catch (e) { set('error', { msg: e && e.name === 'PasswordException' ? '암호가 걸린 PDF는 올릴 수 없습니다' : '열 수 없는 PDF입니다', bad: true }); return; }   // (bad: the file itself — 다시 could only fail the same way, so its row offers 닫기)
     const pages = doc.numPages;
     if (!u.orig) u.orig = u.name = naming.tidyFileName(u.name);   // (….pdf.pdf, a stray ` at the end: the file's own name, tidied)
+    if (u.kciOk && u.known) u.name = u.orig;   // keep the download name on a read failure or conflict
     // what the first page says: "저자_제목" and where it was published — written only where it is sure (biblio.confirm: two
     // witnesses); what is not is looked up in the catalogues next (libraryInfo), and offered if they do not bear it out
     let first = null, c = null;
@@ -119,7 +133,8 @@ async function uploadOne(u) {
       const p2 = pages > 1 ? (await pdfkit.pageItems(doc, 1)).page : null;
       first = await nameFromBand(doc, p1, p2, naming.withFileName(naming.readFirstPages(p1, p2, await morePages(doc), await kci.names()), u.orig || u.name), u.orig || u.name);
       c = await confirmOf({ orig: u.orig, name: u.name, folder: u.folder }, first);
-      u.sure = !!u.known && (u.kciOk || titleOn([p1, p2], u.known.title));
+      const conflict = knownConflict(u.known, first);
+      u.sure = !!u.known && !conflict && (u.kciOk || titleOn([p1, p2], u.known.title, u.known.authors));
       if (u.sure) {
         u.name = u.known.name;
         // (the record has only numbers — 51, 3 — and a journal's unit is guessed until learnt: 권 for 집, no 통권; the paper's own
@@ -128,7 +143,7 @@ async function uploadOne(u) {
         if (rd) u.known = { ...u.known, line: { ...u.known.line, issue: sameIssue(u.known.line.issue, rd.issue) } };
         renderUploads();
       }
-      else if (S.prefs.autoName !== false && c && c.name) { u.name = c.name + '.pdf'; renderUploads(); }
+      else if (!conflict && S.prefs.autoName !== false && c && c.name) { u.name = c.name + '.pdf'; renderUploads(); }
     } catch (e) { /* keeps the file's own name */ }
     let thumb = null;
     try { thumb = await pdfkit.thumbnail(doc); } catch (e) { /* no picture */ }

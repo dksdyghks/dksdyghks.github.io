@@ -1,7 +1,7 @@
 // 책장 (app.js's part): one paper's sheet — its links, the ways to its full text, a researcher's papers
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, papers, kci, pfind, $, unbidi, esc, safeHref, el, S, I, liveFiles } from './app.js';
+import { cases, laws, papers, naming, kci, pfind, $, unbidi, esc, safeHref, el, S, I, liveFiles } from './app.js';
 import { closeRail } from './app-shell.js';
 import { setText, patchList, render } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
@@ -879,8 +879,10 @@ function paperActions(box,x,mine) {
   paperLinks().then(()=>{if(live()) showSource();});
   source.onclick=e=>{if(e.target.closest('[data-title-copy]')) copyText(papers.mainTitle(x.t),'학회 검색창에 붙여넣으세요');};
   // (the record's line, as a row of the shelf keeps it: 2023-06, 제51집 제3호)
-  const knownOf=(x,name)=>{const j=kciJn(x); if(!j||!x.t) return null; const mo=Number(x.m); return {name,title:papers.mainTitle(x.t),line:{journal:j,society:kciPub(x),issue:kciIssue(x),date:x.y?String(x.y)+(mo>=1&&mo<=12?'-'+String(mo).padStart(2,'0'):''):''}};};
-  const name=unbidi(((x.a?.[0]?x.a[0]+'_':'')+papers.mainTitle(x.t)).replace(/[\\/:*?"<>|]/g,' ')).slice(0,120)+'.pdf';
+  const knownOf=(x,name)=>{const j=kciJn(x); if(!j||!x.t) return null; const mo=Number(x.m); return {name,title:x.t,authors:x.a || [],doi:x.doi || '',line:{journal:j,society:kciPub(x),issue:kciIssue(x),date:x.y?String(x.y)+(mo>=1&&mo<=12?'-'+String(mo).padStart(2,'0'):''):''}};};
+  const authors=(x.a||[]).map(a=>a.trim()).filter(Boolean);
+  const prefix=authors.length ? naming.authorText(authors)+'_' : '';
+  const name=unbidi((prefix+papers.mainTitle(x.t)).replace(/[\\/:*?"<>|]+/g,' ')).replace(/\s+/g,' ').trim().slice(0,150)+'.pdf';
   let busy=false, generation=0, tried='';
   async function take(blob,save,wholeIssue=false) {
     const bytes=new Uint8Array(await blob.slice(0,1024).arrayBuffer());
@@ -894,7 +896,8 @@ function paperActions(box,x,mine) {
       setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     } else {
       const original=id && kci.artiIdOf((blob.name||'').replace(/kci_fi/i,'KCI_FI'))===id?'KCI_FI'+id.slice(3)+'.pdf':'';
-      upload([new File([blob],name,{type:'application/pdf'})],original,knownOf(x,name));closeSheet();
+      // A file picked by hand must supply its own evidence until it matches the selected paper.
+      upload([new File([blob],original ? name : (blob.name || name),{type:'application/pdf'})],original,knownOf(x,name));closeSheet();
     }
   }
   putBtn.onchange=async()=>{
@@ -1248,7 +1251,12 @@ function matchingFile(shelf,x) {
   if (!f || (id && savedKciId(f) && savedKciId(f)!==id)) return;
   const name=stem(f.name);
   const cut=hasAuthor(f.name)?name.indexOf('_'):-1;
-  if (cut>0 && x.a?.length && !x.a.some(a=>papers.norm(name.slice(0,cut))===papers.norm(a))) return;
+  if (cut>0 && x.a?.length) {
+    const by=name.slice(0,cut).trim();
+    if (by.includes('·') || / 외$/.test(by)) {
+      if (by!==naming.authorText(x.a)) return;
+    } else if (!x.a.some(a=>papers.norm(by)===papers.norm(a))) return;
+  }
   const title=name.slice(cut+1);
   // A main-title hit alone cannot distinguish separate parts of a series.
   const saved=papers.norm(title);

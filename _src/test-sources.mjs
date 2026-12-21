@@ -17,7 +17,7 @@ for(const room of ['0608','1502']){
    class TestDate extends Date { static now(){return now;} }
    const el=()=>({dataset:{},isConnected:true,append(){},remove(){},click(){links.push(this)},replaceChildren(){}});
    const $=s=>elements[s]??=el();
-   const ctx={Date:TestDate,api,el,$,liveFiles:()=>files,toast:s=>alerts.push(s),upload:(fs,original)=>{uploads.push(...fs);uploads.original=original},closeSheet(){},
+   const ctx={naming:await import(new URL('naming.js',dir)),Date:TestDate,api,el,$,liveFiles:()=>files,toast:s=>alerts.push(s),upload:(fs,original)=>{uploads.push(...fs);uploads.original=original},closeSheet(){},
      document:{querySelectorAll:()=>slots,body:{appendChild(){}}},
      fetch:async()=>({ok:true,json:async()=>catalogue}),papers:{mainTitle:t=>t,tidyTitle:papers.tidyTitle,norm:s=>s,catalogueDoi:papers.catalogueDoi},unbidi:s=>s,
      kci,
@@ -397,6 +397,17 @@ for(const room of ['0608','1502']){
    }
    assert.equal(uploads[0].type,'application/pdf');URL.revokeObjectURL(links[0].href);
  });
+ test(room+' paper import keeps both authors and distinguishes another coauthor',async()=>{
+   const {paperActions,$,uploads,matchingFile}=await fixture();
+   const x={...entries[0],id:'ART003372164',t:'논문',a:['박호현','이동원']};
+   paperActions({isConnected:true},x);
+   const input=$('.cs-put input');
+   input.files=[new File(['%PDF-1.7'],'KCI_FI003372164 (1).pdf')];await input.onchange();
+   assert.equal(uploads[0].name,'박호현·이동원_논문.pdf');
+   const shelf=new Map([[x.t,{name:uploads[0].name}]]);
+   assert.ok(matchingFile(shelf,x));
+   assert.ok(!matchingFile(shelf,{...x,a:['박호현','김철수']}));
+ });
  test(room+' bad, mismatched and stale PDFs stay out of the shelf',async()=>{
    const {paperActions,$,alerts,uploads,matchingFile}=await fixture();
    const box={isConnected:true},x=entries[0];
@@ -406,6 +417,7 @@ for(const room of ['0608','1502']){
    await pick('KCI_FI000000001.pdf','%PDF-1.7');
    assert.equal(alerts.length,2);assert.equal(uploads.length,0);
    await pick('article.pdf','%PDF-1.7');assert.equal(uploads.length,1);
+   assert.equal(uploads[0].name,'article.pdf');
    box.isConnected=false;await pick('article.pdf','%PDF-1.7');assert.equal(uploads.length,1);
    const m=new Map([[x.t,{name:'다른저자_논문.pdf'}]]);assert.ok(!matchingFile(m,x));
    m.set(x.t,{name:x.a[0]+'_논문.pdf'});assert.ok(matchingFile(m,x));
