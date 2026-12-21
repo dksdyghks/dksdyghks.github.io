@@ -195,6 +195,8 @@ class JournalListTests(BulkTests):
         self.assertNotEqual(kci_index.tkey('ʻ제한ʼ의 범위'), kci_index.tkey('ʻ보장ʼ의 범위'))
         self.assertNotEqual(kci_index.tkey('Hawaiʻi'), kci_index.tkey('Hawaii'))
         self.assertNotEqual(kci_index.tkey('民法'), kci_index.tkey('刑法'))
+        self.assertEqual(kci_index.canonical_publisher('행정법연구', '행정법이론실무학회(行政法理論實務學會)'), '행정법이론실무학회')
+        self.assertEqual(kci_index.canonical_publisher('법학연구', '부산대학교 법학연구소'), '부산대학교 법학연구소')
         self.assertEqual(kci_index.tkey('헌법 – 재판'), kci_index.tkey('헌법재판'))
         self.assertFalse(kci_index.compatible(dict(j='공법연구'), dict(j='공법학연구')))
         self.assertFalse(kci_index.compatible(dict(fp='3'), dict(fp='33')))
