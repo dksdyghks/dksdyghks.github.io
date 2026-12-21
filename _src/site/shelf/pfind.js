@@ -165,7 +165,12 @@ export const jkey = (j) => norm(String(j || '').split('\u0001')[0]);
 // the title without its subtitle: papers.mainTitle's (' - …', ' : …', ' = …') and the other ways the sources write one —
 // '본제-부제-' with no space, '본제 (부제)', '본제 ─부제─', '본제 ~부제~'
 const homonym = j => ['법학연구','법학논총'].includes(jkey(j));
-const pubKey = pub => norm(pub || '').replace('대학교','대');
+const pubKey = pub => {
+  const key = norm(pub || '').replace('대학교','대');
+  // The same Dongguk institute appears under its former KCI imprint
+  // and its current university name in the National Assembly catalogue.
+  return key === '비교법문화연구소' ? '동국대비교법문화연구원' : key;
+};
 const shortPublisher = p => /^(?:부설)?법학연구[소원]$/.test(pubKey(p));
 export function facetKey(value) {
   const [name, pub] = String(value || '').split('\u0001');
