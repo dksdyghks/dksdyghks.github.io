@@ -1,7 +1,7 @@
 // 책장 (app.js's part): 설정 — 점검 결과, 앱으로 설치, 기기, 오류 기록
 import * as api from './api.js';
 import * as store from './store.js';
-import { $, esc, el, VERSION, ERR_MAX, errList, unreached, offline, S, APP_NAME, WRITE_ON, signOutHere, LOCK_OPTS, lockAfter, lockOffSheet, liveFiles } from './app.js';
+import { $, esc, el, VERSION, ERR_MAX, errList, unreached, offline, S, APP_NAME, WRITE_ON, signOutHere, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockOffSheet, liveFiles } from './app.js';
 import { uiGet, uiSet, MARKS, MARK_DEF, markName } from './app-prefs.js';
 import { render } from './app-draw.js';
 import { copyText } from './app-tables.js';
@@ -186,6 +186,8 @@ async function settings() {
         ${[['all', '모든 논문'], ['recent', '최근 30일'], ['opened', '열어 본 것만']].map(([k, t]) => `<label class="opt"><input type="radio" name="keep" value="${k}" ${keepMode() === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}
         <p class="keep-n">${S.cached.size} / ${liveFiles().length}편 받아 둠</p></div>
       <button class="btn ghost clear-local">이 기기에 받아 둔 파일 비우기</button></section>
+    <section class="tz"><h3>글 크기 <small>이 기기</small></h3>
+      <div class="tz-row" role="radiogroup" aria-label="글 크기">${SIZE_OPTS.map(([k, t]) => `<label class="tz-o tz-${k}"><input type="radio" name="textsize" value="${k}" ${textSize() === k ? 'checked' : ''}><span aria-hidden="true">가</span><b>${t}</b></label>`).join('')}</div></section>
     ${isApp() ? '' : `<section class="inst"><h3>앱으로 설치</h3><button class="btn primary install-go">앱으로 설치</button></section>`}
     <section class="lk"><h3>비밀번호 잠금 <small>이 기기</small></h3>
       <div class="keep" role="radiogroup" aria-label="돌아올 때 비밀번호 묻기">${LOCK_OPTS.map(([k, t]) => `<label class="opt"><input type="radio" name="lockafter" value="${k}" ${lockAfter() === k ? 'checked' : ''}><span>${k === '0' || k === 'off' ? t : t + ' 뒤'}</span></label>`).join('')}</div></section>
@@ -211,6 +213,7 @@ async function settings() {
     keep();
     if (was === 'off') api.lockOn().catch(() => {});
   };
+  $('.tz', box).onchange = (e) => { if (e.target.name !== 'textsize') return; S.prefs.textSize = e.target.value; store.put('kv', 'prefs', S.prefs); sizeText(); };
   const ig = $('.install-go', box); if (ig) ig.onclick = () => installApp();
   diagSection($('.dg-body', box));
   $('.export-marks', box).onclick = () => { closeSheet(); exportAllMarks(); };

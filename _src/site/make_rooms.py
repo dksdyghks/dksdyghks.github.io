@@ -56,6 +56,19 @@ def shared_reads(name, js):
     return js, n
 
 
+# 글 크기 (설정): the stylesheets are written in plain px; as they are published every text size is multiplied by --fs, which the
+# setting puts on <html> (app.js, sizeText). Small type (12px and under) and what is typed into (16px: iOS zooms a smaller box)
+# grow with it but never shrink. What a paper's own page holds is measured by its own scale (calc, em): left as it is.
+SIZE = re.compile(r'(font-size:\s*|font:\s*(?:(?:normal|italic|small-caps|bolder|lighter|bold|\d{3})\s+)*)([\d.]+)px(?=\s*[;}/!]|\s+(?:var|["\w]))')
+
+
+def text_size(css):
+    def put(m):
+        n = float(m[2]); px = 'calc(%spx * var(--fs, 1))' % m[2]
+        return m[1] + ('max(%spx, %s)' % (m[2], px) if n <= 12 or n == 16 else px)
+    return SIZE.sub(put, css)
+
+
 def room_config(r):
     """a room's config.js, from its entry in _src/rooms.json (and, with a storage prefix, the shim that keeps its storage apart)"""
     keys = ('api', 'room', 'name', 'firstPin', 'kci', 'research')

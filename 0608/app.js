@@ -305,6 +305,7 @@ async function boot() {
   // at the next switch back to the app)
   api.setReachHandler((ok) => { renderOffline(); if (ok && syncOn) { flushOps(); syncMarksAll(); pushState(); } });
   S.prefs = (await store.get('kv', 'prefs').catch(() => null)) || {};
+  sizeText();
   await api.loadToken();
   if (!api.base()) { showSetup(); return; }
   if (!api.hasToken()) { if (FIRST_PIN) await firstGate(); else showLogin(); return; }
@@ -443,6 +444,14 @@ function showLogin(message) {
    against someone who copies the device's storage and tries every PIN on it: that is the price of opening offline.) */
 const LOCK_OPTS = [['0', '바로'], ['1', '1분'], ['5', '5분'], ['30', '30분'], ['off', '묻지 않음']];
 const lockAfter = () => { const v = S.prefs && S.prefs.lockAfter; return LOCK_OPTS.some(([k]) => k === v) ? v : '1'; };
+// 글 크기 (설정, this device's own): every text of the app — never the page of a paper — times --fs (put into the stylesheets as they are published: text_size of the sync)
+const SIZE_OPTS = [['s', '작게', .93], ['m', '보통', 1], ['l', '크게', 1.1], ['x', '아주 크게', 1.2]];
+const textSize = () => { const v = S.prefs && S.prefs.textSize; return SIZE_OPTS.some(([k]) => k === v) ? v : 'm'; };
+let sized = false;
+function sizeText() {
+  const k = textSize(); if (k === 'm' && !sized) return;
+  sized = true; document.documentElement.style.setProperty('--fs', SIZE_OPTS.find(([x]) => x === k)[2]);
+}
 let lockShown = false, hiddenAt = 0, heldPin = null, lockWired = false, lockSync = false, lockClose = null, libStarting = false, heldSend = null, heldRetry = 0;
 const PBKDF2_IT = 310000, LOCAL_TRIES = 5;
 const dropVerifier = () => store.del('kv', 'lockv').catch(() => {});
@@ -1060,6 +1069,6 @@ window.addEventListener('online',()=>{ if($('.app'))queueDrafts(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, isSrc, srcLast, noteSrc, srcSwitch, signOutHere, LOCK_OPTS, lockAfter, lockShown, lockOffSheet, syncTags, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, folderOrder, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, syncEvidenceNow, queueDrafts };
+export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, isSrc, srcLast, noteSrc, srcSwitch, signOutHere, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, syncTags, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, folderOrder, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, syncEvidenceNow, queueDrafts };
 
 boot().catch(bootFail);

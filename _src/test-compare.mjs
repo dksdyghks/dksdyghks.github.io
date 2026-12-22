@@ -1,5 +1,6 @@
 // Exercise the shipped comparison and Reader with deterministic pages, DOM and
 // canvas calls. No library account, real papers, network, or device required.
+import { plainCss } from './plain-css.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -17,7 +18,7 @@ for(const room of ['0608','1502']){
   test(room+' delivers the same split reader and matched halves',()=>{
     assert.equal(compare(read('../'+room+'/app-reading.js')),action);
     const css=read('../'+room+'/app.css');
-    assert.equal(css,read('site/shelf/app.css'));
+    assert.equal(plainCss(css),read('site/shelf/app.css'));
     assert.match(css,/\.rd\.rd-paired \{ right:50%/);
     assert.match(css,/\.rd\.rd-compare \{ left:50%/);
     assert.match(css,/\.rd\.rd-compare \{ top:50%; left:0/);

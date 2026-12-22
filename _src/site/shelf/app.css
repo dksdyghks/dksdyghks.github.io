@@ -1006,6 +1006,16 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .keep-h { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
 .keep .opt { margin: 6px 0; }
 .keep-n { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+/* 설정 › 글 크기: four steps, each shown at its own size (the letter does not follow the choice: calc, not plain px) */
+.tz-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 10px; padding: 4px; border-radius: 14px; background: var(--chip); }
+.tz-o { position: relative; display: grid; grid-template-rows: 30px auto; justify-items: center; align-items: end; row-gap: 3px; min-height: 64px; padding: 6px 2px 9px; border-radius: 10px; color: var(--muted); cursor: pointer; }
+.tz-o input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tz-o span { font-family: var(--n-serif); font-size: calc(16px * 1); line-height: 1.2; }
+.tz-m span { font-size: calc(19px * 1); } .tz-l span { font-size: calc(22px * 1); } .tz-x span { font-size: calc(25px * 1); }
+.tz-o b { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.tz-o:has(:checked) { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px #0F1A2B1F; }
+.tz-o:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: hover) { .tz-o:hover { color: var(--ink); } }
 
 /* ---------- tabs: several papers open at once ---------- */
 .rd-title.has-tabs { display: flex; justify-content: center; align-items: center; gap: 8px; overflow: hidden; }

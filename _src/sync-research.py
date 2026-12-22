@@ -17,7 +17,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / '_src/site/shelf'
 sys.path.insert(0, str(SOURCE.parent))
-from make_rooms import room_app, app_part, room_worker, ROOMS, MAIN, ROOM_LIST, room_config, shared_reads
+from make_rooms import room_app, app_part, room_worker, ROOMS, MAIN, ROOM_LIST, room_config, shared_reads, text_size
 
 HOOK = 'LABNEXT-HOOK'
 ONLY_MAIN = ('kci-insights.js', 'kci-view.js', 'kci-view.css')
@@ -43,6 +43,8 @@ def outputs(room):
         if p.suffix not in ('.js', '.css') or p.name in ('sw.js', 'config.js') or (room != MAIN and p.name in ONLY_MAIN):
             continue
         text = p.read_text()
+        if p.suffix == '.css':
+            text = text_size(text)
         if room != MAIN and p.suffix == '.js':
             text = shared_reads(p.name, text)[0]
             if app_part(p.name):

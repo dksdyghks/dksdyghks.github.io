@@ -2,7 +2,7 @@
 
 sync-research.py 는 모듈과 스타일 전부, config.js, sw.js, index.html, release.json 을 만듭니다. 그 밖의 파일이 손으로 고쳐졌거나
 한쪽 방에만 반영된 채 남아 있어도 알려 주지 않습니다. 이 도구는 원본 파일 전부를 각 방의 규칙
-(주소 표기, 608호의 1502 전용 구간 제거, 공용 색인 경로)에 따라 바꾼 결과와 배포 파일을 줄 단위로 견줍니다.
+(주소 표기, 608호의 1502 전용 구간 제거, 공용 색인 경로, 스타일의 글 크기 배율)에 따라 바꾼 결과와 배포 파일을 줄 단위로 견줍니다.
 
     python3 -B _src/room-drift.py                 차이 확인. _src/room-drift.json 에 없는 차이가 있으면 rc 1
     python3 -B _src/room-drift.py --list          남은 차이를 원본(-)/배포본(+) 줄과 함께 출력
@@ -39,7 +39,7 @@ def expected(room, name):
             text = M.shared_reads(name, text)[0]
             if M.app_part(name):
                 text = M.room_app(text)
-    return text
+    return M.text_size(text) if name.endswith('.css') else text
 
 
 def hunks(room, name):

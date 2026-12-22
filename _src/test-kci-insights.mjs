@@ -1,3 +1,4 @@
+import { plainCss } from './plain-css.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -87,7 +88,7 @@ test('only 1502 ships the topic controls and the versioned comparison module',()
   assert.ok(js.includes("from './store.js'"));
   assert.ok(Object.keys(files).some(k=>k.startsWith('kci-insights.js?v=')));
   assert.equal(read('../1502/kci-insights.js'),read('site/shelf/kci-insights.js'));
-  assert.equal(read('../1502/kci-view.css'),read('site/shelf/kci-view.css'));
+  assert.equal(plainCss(read('../1502/kci-view.css')),read('site/shelf/kci-view.css'));
   assert.equal(js.replace(/\?v=[a-z0-9]+/g,''),read('site/shelf/kci-view.js'));
   for(const file of ['index.html','app.js','sw.js'])assert.doesNotMatch(read('../0608/'+file),/kci-insights|kci-view|kci:focus|숨김 분석/);
   const local=js.slice(0,js.indexOf('const journals='));
