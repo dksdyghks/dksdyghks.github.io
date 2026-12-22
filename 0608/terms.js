@@ -3,6 +3,7 @@
 // person's name. Pure: no DOM, no network, so it loads anywhere (offline too, and in node for the tests).
 //   expand(w)        → [w, ...the other ways of saying it]  (w itself first, as typed; [] for an empty w)
 //   isLegalTerm(w)   → true when w is a word of the law (a common one, or one of a group below)
+//   shortOf(w)       → its short and whole name (SHORT), [] when it has none
 //   groupOf(w)       → the group w is in ([] when none)
 //   concepts(words)  → the words of a question read as ideas: adjacent words that together are one term of a group
 //                      ('정당 보조금', '재량권 일탈 남용') are one idea, each other word an idea of its own:
@@ -43,6 +44,14 @@ const GROUPS = [
   ['정당보조금', '정당에 대한 보조금', '정당에 대한 국고보조금', '정당 국고보조금'],
   ['1인 1표', '1인1표제', '1인 1표제'],
 ];
+// a short name and the whole name of one institution or act, each a word that means nothing else: a question with either is
+// asked with both from the start (kciq.js), and the index lists the papers that write the short one (_tools/kci_words.py
+// reads this list; '헌재' and '정자법' are not in it: their letters stand in other words too often)
+export const SHORT = [
+  ['공수처', '고위공직자범죄수사처'], ['중수청', '중대범죄수사청'], ['선관위', '선거관리위원회'], ['국참재판', '국민참여재판'],
+  ['집시법', '집회 및 시위에 관한 법률'], ['형소법', '형사소송법'], ['민소법', '민사소송법'], ['행소법', '행정소송법'],
+  ['국보법', '국가보안법'], ['국배법', '국가배상법'], ['개보법', '개인정보보호법'], ['공선법', '공직선거법'], ['김영란법', '청탁금지법'],
+];
 // words of the law that are never a person's name (two to three letters mostly: the ones a name test could mistake — many
 // begin with a letter that is also a family name: 정당, 이익, 조례, 임용, 장관, 최저 …)
 const COMMON = ['남용', '일탈', '처분', '재량', '위법', '취소', '무효', '각하', '기각', '인용', '행정', '소송', '계획', '결정', '판결',
@@ -64,10 +73,13 @@ const AREAS = new Map([['처분성', ADMIN], ['원고적격', ADMIN], ['협의�
   ['선관위', ELECTION], ['중앙선관위', ELECTION], ['정당보조금', ELECTION], ['1인 1표', ELECTION]]);
 const byWord = new Map();   // tight form → the group it is in
 for (const g of GROUPS) for (const w of g) byWord.set(tight(w), g);
+const byShort = new Map();
+for (const p of SHORT) for (const w of p) byShort.set(tight(w), p);
 const common = new Set(COMMON.map(tight));
 const MAX_SPAN = Math.max(...GROUPS.flat().map((w) => w.split(/\s+/).length), 3);
 
 export function groupOf(w) { return byWord.get(tight(w)) || []; }
+export function shortOf(w) { return byShort.get(tight(w)) || []; }   // the pair of SHORT w is in ([] when none)
 export function areasOf(w) { const g = groupOf(w); return (g.length && AREAS.get(g[0])) || []; }
 export function expand(w) {
   const s = String(w ?? '').trim();
@@ -76,7 +88,7 @@ export function expand(w) {
   for (const x of groupOf(s)) { const k = tight(x); if (!seen.has(k)) { seen.add(k); out.push(x); } }
   return out;
 }
-export function isLegalTerm(w) { const k = tight(w); return !!k && (common.has(k) || byWord.has(k)); }
+export function isLegalTerm(w) { const k = tight(w); return !!k && (common.has(k) || byWord.has(k) || byShort.has(k)); }
 // adjacent words that are one term of a group, the longest first ('재량권 일탈 남용' is one idea, not three)
 export function concepts(words) {
   const ws = (words || []).map((w) => String(w || '').trim()).filter(Boolean), out = [];

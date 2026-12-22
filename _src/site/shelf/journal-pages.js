@@ -75,7 +75,7 @@ const PAGES = [
   ["성균관법학", "법학연구소", "", "https://sls.skku.edu/sls/research_glocal_pub.do", 1],
   ["스포츠엔터테인먼트와법", "한국스포츠엔터테인먼트법학회", "eArticle", "https://www.earticle.net/Public/Articles/5/1637/3036"],
   ["아주법학", "법학연구소", "eArticle", "https://www.earticle.net/Journal/Issues/733/36331"],
-  ["언론과법", "(사)한국언론법학회", "", "https://klep.jams.or.kr/co/main/jmMain.kci"],
+  ["언론과법", "(사)한국언론법학회", "", "https://klep.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
   ["외법논집", "법학연구소", "", "https://lawri.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
   ["유럽헌법연구", "유럽헌법학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/2169"],
   ["의료법학", "대한의료법학회", "", "https://koreascience.kr/journal/ORBHBM.pub?lang=ko&orgId=ksolm", 1],

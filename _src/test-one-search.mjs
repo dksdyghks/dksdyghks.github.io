@@ -58,10 +58,12 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.equal(late(0, 4, 140), true);     // below the view
   });
   test(dir + ' a source not reached is never said to have none', async () => {
-    const {ppWhyNone} = await loadShelf(at, 'app-papers-find.js', {});
-    const v = (...srcs) => ({srcs}), ok = {state: 'ok', total: 0}, err = {state: 'err', total: 0};
+    const navigator = {onLine: true}, pfind = await import('./site/shelf/pfind.js');
+    const {ppWhyNone} = await loadShelf(at, 'app-papers-find.js', {navigator, pfind, api: {isOffline: () => false}});
+    const v = (...srcs) => ({srcs, state: (b) => srcs.find((s) => s.base === b) || null}), ok = {state: 'ok', total: 0}, err = {state: 'err', total: 0};
     assert.equal(ppWhyNone(v(ok, ok)), ''); assert.equal(ppWhyNone(v(ok, err)), '일부 미확인'); assert.equal(ppWhyNone(v(ok, {state: 'delayed'})), '일부 미확인');
     assert.equal(ppWhyNone(v(err, {...ok, common: true})), '너무 흔한 낱말입니다'); assert.equal(ppWhyNone(v(err, err)), '지금은 논문 자료에 닿지 않습니다');
+    navigator.onLine = false; assert.match(ppWhyNone(v(err, err)), /인터넷에 연결되면 찾을 수 있습니다/);   // (as the other kinds say it)
   });
   test(dir + ' every screen has its own address, told apart in the history', async () => {
     const {S, navNow, navHash, sameNav} = await loadShelf(at, 'app-ui.js', {}, {expose: ['sameNav']});

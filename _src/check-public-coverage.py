@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import struct
+import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -35,6 +36,51 @@ def varints(data):
     return out
 
 
+def extra_files(files, base):
+    """x/ (what the word index cannot answer) against the rows it was made of."""
+    names = defaultdict(set)
+    for name in files:
+        m = re.fullmatch(r"x/([a-z])([0-9]+)\.bin", name)
+        if m:
+            names[m[1]].add(int(m[2]))
+    if not names:
+        return
+    if set(names) != set("hjld") or any(ks != set(range(len(ks))) for ks in names.values()):
+        raise ValueError("x/ is not whole")
+    dois, articles, years = set(), defaultdict(list), defaultdict(list)
+    for n, row in enumerate(base):
+        h = 0
+        for ch in row[10].strip().lower():
+            h = (h * 31 + ord(ch)) & 0xFFFFFFFF
+        if h:
+            dois.add((h, n))
+        for no in set(re.findall(r"([0-9]{1,4})\s*조", unicodedata.normalize("NFKC", " ".join(row[12:])))):
+            articles[no].append(n)
+        for y in set(re.findall(r"(?<![0-9])((?:19|20)[0-9]{2})(?![0-9]|\s*(?!년)[가-힣]{1,3}\s*[0-9])", unicodedata.normalize("NFKC", row[12]))):
+            years[y].append(n)
+    count = len(names["d"])
+    held = {pair: k for k in names["d"] for pair in struct.iter_unpack("<II", files["x/d%d.bin" % k])}
+    if set(held) != dois or any(h % count != k for (h, _), k in held.items()):
+        raise ValueError("x/ disagrees with the DOIs")
+    if json.loads(files["x/art.json"]) != articles:
+        raise ValueError("x/ disagrees with the article numbers")
+    if json.loads(files["x/year.json"]) != years:
+        raise ValueError("x/ disagrees with the years in the titles")
+    for letter in "hjl":
+        for k in names[letter]:
+            data = files["x/%s%d.bin" % (letter, k)]
+            (found,) = struct.unpack_from("<H", data)
+            at = 2 + found * 20
+            for i in range(found):
+                for size, held in struct.iter_unpack("<II", data[6 + i * 20:22 + i * 20]):
+                    steps = varints(data[at:at + size])
+                    at += size
+                    if len(steps) != held or sum(steps) >= max(len(base), 1) or 0 in steps[1:]:
+                        raise ValueError("x/ names rows that are not there")
+            if at != len(data):
+                raise ValueError("x/ is cut short")
+
+
 def standing_rows(root):
     """The papers' rows, newest first, and the bytes read: every file as the manifest has it, all in agreement."""
     meta = json.loads((root / "index.json").read_text(encoding="utf-8"))
@@ -58,10 +104,14 @@ def standing_rows(root):
         raise ValueError("f.bin disagrees with the rows")
     if files["ids.bin"] != struct.pack("<%dI" % len(base), *(int(r[0][3:] or 0) for r in base)):
         raise ValueError("ids.bin disagrees with the rows")
+    extra_files(files, base)
     standing = [rows[n] for n in order]
-    ids = [r[0] for r in standing if r[0]]
-    if len(ids) != len(set(ids)):
+    listed = [r[0] for r in standing if r[0]]
+    ids = set(listed)
+    if len(listed) != len(ids):
         raise ValueError("Repeated article")
+    if any(old in ids or new not in ids for old, new in meta.get("moved", {}).items()):
+        raise ValueError("A paper kept under a number that is not there")
     return standing, sum(map(len, files.values()))
 
 

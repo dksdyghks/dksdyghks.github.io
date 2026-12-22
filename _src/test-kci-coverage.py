@@ -62,7 +62,7 @@ class CatalogueChecks(unittest.TestCase):
         law = self.root / 'law'
         law.mkdir()
         out = self.root / 'index'
-        paper = dict(id='ART000000001', t='논문 제목', y='2025', m='09', j='학술지', p='발행처')
+        paper = dict(id='ART000000001', t='논문 제목', y='2025', m='09', j='학술지', p='발행처', doi='10.1000/a', ab='형법 제20조에 관한 글')
         for title in ('논문 제목', '고친 제목'):   # (the first row stays in the files, but no longer stands)
             (law / '2025-09.json').write_text(json.dumps([dict(paper, t=title)]))
             kci_index.main(str(self.root), str(out))
@@ -74,7 +74,10 @@ class CatalogueChecks(unittest.TestCase):
                 ('m/0.tsv', b'', 'Not the published file m/0.tsv'),
                 ('ids.bin', bytes(4), 'ids.bin disagrees'),
                 ('f.bin', bytes(7), 'f.bin disagrees'),
-                ('order.bin', bytes([1, 2]), 'Wrong order')):
+                ('order.bin', bytes([1, 2]), 'Wrong order'),
+                ('x/art.json', b'{}', 'article numbers'),
+                ('x/year.json', b'{"1987":[0]}', 'years in the titles'),
+                ('x/d0.bin', bytes(8), 'the DOIs')):
             original = (out / name).read_bytes()
             (out / name).write_bytes(bad)
             if error.startswith('Not'):
@@ -85,6 +88,13 @@ class CatalogueChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, error):
                 standing_rows(out)
             (out / name).write_bytes(original)
+        (out / 'index.json').write_text(json.dumps(dict(manifest, moved={'ART000000009': 'ART000000008'})))
+        with self.assertRaisesRegex(ValueError, 'a number that is not there'):
+            standing_rows(out)
+        missing = {k: v for k, v in manifest['files'].items() if k != 'x/h3.bin'}
+        (out / 'index.json').write_text(json.dumps(dict(manifest, files=missing)))
+        with self.assertRaisesRegex(ValueError, 'x/ is not whole'):
+            standing_rows(out)
 
 
 if __name__ == '__main__':

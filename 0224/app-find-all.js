@@ -1,5 +1,5 @@
 // 책장 (app.js's part): 자료 검색's 전체 — 논문, 판례 and 법령 asked at once, the best few of each
-import { laws, cases, research, $, el, S } from './app.js';
+import { laws, cases, research, $, esc, el, S } from './app.js';
 import { watchRowHtml } from './app-prefs.js';
 import { setText } from './app-draw.js';
 import { paperRef, paperLinkText, paperAddress, paperAsk, ppRow, ppPress, ppSearchHidden, ppWhyNone, syncPaperShelf } from './app-papers-find.js';
@@ -60,7 +60,8 @@ async function papersInto(at, q, { live, free, count }) {
   if (!best().length && busy()) await new Promise((ok) => { const h = () => { if (!live() || best().length || !busy()) { f.hear.delete(h); ok(); } }; f.hear.add(h); });
   const shown = new Map(), html = (r) => { shown.set(r, r.ver); return ppRow(r, shelfTitles(), () => null, 'ARTICLE', q); };
   at.classList.add('kci-list');
-  at.innerHTML = best().map(html).join('');
+  // (asked again as it was meant: said, as in 논문)
+  at.innerHTML = (v.fixed ? `<p class="pp-split pp-fix">${esc(v.fixed.text)}</p>` : '') + best().map(html).join('');
   at.onclick = (e) => { ppPress(e.target, f); };
   let files = S.index.files;
   at._refreshShelf = () => { if (files !== S.index.files) { files = S.index.files; syncPaperShelf(at, f.pool.recs); } };
@@ -120,7 +121,7 @@ async function allView(box, q, live, commit) {
   const into = { papers: papersInto, cases: casesInto, law: lawsInto }, c = $('.content');
   box.classList.add('of-res');
   box.innerHTML = kindsFor(q, named).map((k) => lawSec(k, TITLE[k])).join('');
-  box.addEventListener('click', (e) => { const b = e.target.closest('.of-all'); if (b) { if (b.dataset.of === 'papers') { S.pk = 'ARTICLE'; S.ks = 'rel'; } srcGo(b.dataset.of, q); } });   // (논문: the kind and the order shown here)
+  box.addEventListener('click', (e) => { const b = e.target.closest('.of-all'); if (b) { if (b.dataset.of === 'papers') { S.pk = 'ARTICLE'; S.ks = 'rel'; S.nar = null; } srcGo(b.dataset.of, q); } });   // (논문: the kind and the order shown here, all years)
   setTimeout(commit, HOLD + 100);
   const secs = [...box.children], drawn = new Set();
   const seen = (sec) => { const r = sec.getBoundingClientRect(), v = c.getBoundingClientRect(); return r.height > 0 && r.bottom > v.top && r.top < v.bottom; };

@@ -11,8 +11,9 @@ and order.bin says which rows stand and in what order. So a day's refresh adds a
 as they are: little for git to keep, little for a device to fetch. The published files are the only record of the numbers.
 
   shelf/kciq/index.json   { n, slots, base, shards, block, journals:[[name, publisher, count(, KCI number)], …], ymMin, ymMax,
-                          stop, checked, built, files:{ name: the first 10 hex digits of its SHA-256 } } — n papers in
-                          slots rows; a journal keeps its place in the list too
+                          stop, checked, moved, built, files:{ name: the first 10 hex digits of its SHA-256 } } — n papers in
+                          slots rows; a journal keeps its place in the list too;
+                          moved: { a KCI number: the number the same paper is kept under } (one_each)
   shelf/kciq/order.bin    the numbers of the papers, newest first, as runs of following numbers (varints: first, how many)
   shelf/kciq/m/<b>.tsv    the rows b*block …, one a line:
                           id \t o \t journalIdx \t yyyymm \t vol \t iss \t fp \t lp \t open \t cites \t doi \t authors \t title \t abLead [\t keywords]
@@ -26,6 +27,8 @@ more, base moves to the end:
   shelf/kciq/p/<k>.bin    the two-letter pieces whose hash is k, each with the rows that hold it — in their title (with
                           the authors and the journal), else only in the start of their abstract (two lists, so a search
                           can put first the papers whose title says what was asked)
+  shelf/kciq/x/           what p/ cannot answer: hanja read in Hangul, words across a space, Latin words by three letters, DOIs,
+                          article numbers, short names, spellings (kci_words.py). One more set of files: p/ does not know it
   (shelf/kciq/fast/       the layout before 2026-12-22, left as it was for an app not opened since; nothing here reads it)
 
 A piece is two letters next to each other within a word (letters: Hangul, Latin, digits, Hanja); a word of one letter has
@@ -36,7 +39,7 @@ index.json. Shard file: the same shape as shelf/precq/p, but each piece has two 
 """
 import collections, datetime, hashlib, json, os, re, struct, sys, unicodedata
 from pathlib import Path
-import kci_jlist
+import kci_jlist, kci_words
 
 SHARDS, BLOCK, LEAD = 256, 128, 320   # (a page of 20 rows is found in a dozen blocks or more: 24 KB each as sent)
 TAIL = 2048   # rows after `base` at most: what a device reads whole, and how seldom the shards are made again
@@ -648,6 +651,7 @@ def base_files(rows, journals):
                     last = i
                 head += struct.pack('<II', len(data) - start, len(held))
         files['p/%d.bin' % k] = bytes(head + data)
+    files.update(kci_words.more_files(rows, journals, words, pieces, varint))
     return files, stop
 
 
@@ -655,7 +659,48 @@ def dumped(obj):
     return json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
 
 
-def publish(docs, dst, issue_links):
+def one_each(docs):
+    """One row for a paper KCI registered twice, and none for a yearly list's copy of a paper that has its number.
+    → the papers left, { the number dropped: the number kept }"""
+    def place(r):
+        return tuple(str(r.get(k) or '') for k in ('j', 'p', 'y', 'v', 'i', 'fp'))
+    twice, at = collections.defaultdict(list), collections.defaultdict(list)
+    for r in docs:
+        if r.get('id') and r.get('fp') and r.get('y'):
+            twice[(tkey(r['t']), tkey((r.get('a') or [''])[0]), *place(r))].append(r)
+            at[place(r)].append(r)
+    moved = {}
+    for same in twice.values():
+        if len(same) > 1:
+            # (the number whose text opens; one of the two usually has neither abstract nor DOI, or fewer citations)
+            keep = max(same, key=lambda r: (bool(r.get('open')), bool(r.get('ab')) + bool(r.get('doi')), num(r.get('c')), r['id']))
+            most = max(same, key=lambda r: num(r.get('c')))
+            if num(most.get('c')) > num(keep.get('c')):
+                keep['c'] = most['c']
+            for k in ('ab', 'doi', 'annual_kw'):
+                keep.update({k: r[k] for r in same if r.get(k) and not keep.get(k)})
+            moved.update((r['id'], keep['id']) for r in same if r is not keep)
+    out = []
+    for r in docs:
+        if r.get('id') in moved:
+            continue
+        if not r.get('id') and r.get('fp') and r.get('y'):
+            # The list loses hanja and Latin letters ('中 手机 物 件用'): what is left stands in the paper's own title, in order.
+            # (another title altogether, a translation or a wrong page: the row stays)
+            held = [x for x in at[place(r)] if x['id'] not in moved]
+            if len(held) == 1:
+                x = held[0]
+                mine, its = tkey(r['t']), tkey(x['t'])
+                a, b, rest = pieces(mine), pieces(its), iter(its)
+                if a and b and len(a & b) * 3 >= min(len(a), len(b)) or len(mine) > 3 and all(ch in rest for ch in mine):
+                    if r.get('ab', '').startswith('주제어: ') and not x.get('annual_kw') and not x.get('ab', '').startswith('주제어: '):
+                        x['annual_kw'] = r['ab'][5:][:LEAD]
+                    continue
+        out.append(r)
+    return out, moved
+
+
+def publish(docs, dst, issue_links, moved=None):
     old, rows = published(dst)
     if len(docs) < 0.9 * old.get('n', 0):   # (a source not read whole: neither papers nor numbers are given up for it)
         sys.exit('only %d papers of %d: %s left as it was' % (len(docs), old['n'], dst))
@@ -678,20 +723,21 @@ def publish(docs, dst, issue_links):
     files['order.bin'] = bytes(runs)
     yms = [y * 13 + m for y, m in map(year_month, docs) if y]
     meta = dict(n=len(order), slots=len(rows), base=base, shards=SHARDS, block=BLOCK, journals=journals,
-                ymMin=min(yms, default=0), ymMax=max(yms, default=0), stop=stop, checked=issue_links(journals),
+                ymMin=min(yms, default=0), ymMax=max(yms, default=0), stop=stop, checked=issue_links(journals), moved=dict(sorted((moved or {}).items())),
                 files={name: digest(files[name]) for name in sorted(files)})
     # Keep the release date stable on a repeat build of the same index.
     built = old.get('built') if {k: v for k, v in old.items() if k != 'built'} == json.loads(dumped(meta)) else None
     meta['built'] = built or datetime.date.today().isoformat()
     # The manifest goes last and only then is anything dropped: a build cut short leaves the published rows whole.
-    for sub in ('m', 'p'):
+    for sub in ('m', 'p', 'x'):
         os.makedirs(os.path.join(dst, sub), exist_ok=True)
     for name, data in files.items():
         write_changed(Path(dst, name), data)
     write_changed(Path(dst, 'index.json'), dumped(meta))
-    for path in Path(dst, 'm').glob('*.tsv'):
-        if re.fullmatch('0|[1-9][0-9]*', path.stem) and 'm/' + path.name not in files:
-            path.unlink()
+    for sub, shape in (('m', r'(?:0|[1-9][0-9]*)\.tsv'), ('x', r'[a-z]+[0-9]*\.(?:bin|json|txt)')):
+        for path in Path(dst, sub).iterdir():
+            if re.fullmatch(shape, path.name) and '%s/%s' % (sub, path.name) not in files:
+                path.unlink()
     print(len(order), 'papers in', len(rows), 'rows,', len(rows) - base, 'after base,', len(journals), 'journals')
 
 
@@ -771,6 +817,7 @@ def main(src, dst):
         apply_catalog_keywords(docs, catalog / "keywords-2026.tsv")
     if not docs:
         sys.exit('no law papers to index')
+    docs, moved = one_each(docs)
     # newest first: year, then month, then journal, then volume and issue descending, then first page
     def when(r):
         y, m = year_month(r)
@@ -796,11 +843,12 @@ def main(src, dst):
                     continue
                 first = papers[ids[0]]
                 key = (jidx.get((issue['j'], first.get('p', ''))), issue['v'], issue['i'], issue['y'])
-                if groups.get(key) == set(ids) and all(num(papers[k].get('m')) == num(issue['m']) for k in ids):
-                    checked['|'.join(map(str, key))] = [issue['sere'], issue['vol'], len(ids)]
+                stand = {moved.get(k, k) for k in ids}
+                if groups.get(key) == stand and all(num(papers[k].get('m')) == num(issue['m']) for k in ids):
+                    checked['|'.join(map(str, key))] = [issue['sere'], issue['vol'], len(stand)]
         return checked
 
-    publish(docs, dst, issue_links)
+    publish(docs, dst, issue_links, moved)
 
     # Optional, public link metadata. Neither offline builds nor unrelated workflows use the network.
     if (os.getenv('GITHUB_ACTIONS')=='true' and os.getenv('GITHUB_EVENT_NAME')=='schedule'

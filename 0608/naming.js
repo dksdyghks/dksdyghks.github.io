@@ -7,12 +7,12 @@
 // Input: page objects as made by pdfkit.pageItems(): { W, H, items: [{ s, x, y, w, h }] } (y grows downward).
 // Where it was published is read by cite.js from every line of the first pages (running heads too), the reading here by
 // position standing in when cite.js finds nothing.
-import { PAIRS } from './hanja.js';
+import { PAIRS, VARIANTS, READ_AS, READ_WHOLE } from './hanja.js';
 import { printedCitation, issueText as citeIssue, dateText, glyphs, cleanName, plausibleName, notPubDates, stripLinks, nameKey } from './cite.js';
 
 // ---------------------------------------------------------------- hanja → hangul
 let HANJA = null;
-const hanjaMap = () => { if (!HANJA) { HANJA = new Map(); for (let i = 0; i + 1 < PAIRS.length; i += 2) HANJA.set(PAIRS[i], PAIRS[i + 1]); } return HANJA; };
+const hanjaMap = () => { if (!HANJA) { HANJA = new Map(); for (let i = 0; i + 1 < PAIRS.length; i += 2) HANJA.set(PAIRS[i], PAIRS[i + 1]); for (let i = 0; i + 1 < VARIANTS.length; i += 2) HANJA.set(VARIANTS[i], HANJA.get(VARIANTS[i + 1])); } return HANJA; };
 const IS_HAN = /[\u3400-\u9FFF\uF900-\uFAFF]/;
 const readHan = (ch) => hanjaMap().get(ch) || hanjaMap().get(ch.normalize('NFC')) || null;
 function initialRule(syl) {   // 두음법칙 for the first syllable of a word: 리→이, 로→노, 녀→여 …
@@ -23,28 +23,25 @@ function initialRule(syl) {   // 두음법칙 for the first syllable of a word: 
   return String.fromCharCode(0xAC00 + L2 * 588 + V * 28 + T);
 }
 const WORD_START = /[論](?=[叢集文壇考攷])/;   // 論叢 論集 論文 論壇 論考 論攷 begin a word of their own (法學論叢 → 법학논총, 法學論攷 → 법학논고)
-// In running text a few hanja are read otherwise than the standard's first reading (a person's name keeps it: 金 is 김 in a
-// name, 금 in 賃金·金融·罰金), and some words are read as a whole.
-const TEXT_READ = { 率: '률', 宅: '택', 金: '금' };
-const WORDS = [['令狀', '영장'], ['訴狀', '소장'], ['省略', '생략'], ['更新', '갱신'], ['復活', '부활'], ['遊說', '유세'], ['簡易', '간이'],
-  ['容易', '용이'], ['安易', '안이'], ['洞察', '통찰'], ['降伏', '항복'], ['句讀', '구두'], ['不利益', '불이익'], ['不實', '부실']];
+const TEXT_READ = Object.fromEntries(READ_AS.match(/../gu).map((p) => [p[0], p[1]]));
+const WORDS = READ_WHOLE.split(' ').map((w) => [w.slice(0, w.length / 2), w.slice(w.length / 2)]);
 const lead = (syl) => { const c = syl.charCodeAt(0) - 0xAC00; return c >= 0 && c <= 11171 ? Math.floor(c / 588) : -1; };   // its first consonant (ㄷ 3, ㅈ 12)
 const tail = (syl) => { const c = syl.charCodeAt(0) - 0xAC00; return c >= 0 && c <= 11171 ? c % 28 : -1; };              // its last (none 0, ㄴ 4)
 export function hangulize(s) {   // 公法學硏究 第18卷 → 공법학연구 제18권; one syllable for each hanja, so places in the text stay
-  const cs = [...String(s)];
+  const cs = [...String(s)], plain = cs.map((ch) => (IS_HAN.test(ch) ? ch.normalize('NFC') : ch));   // (不 is written with either of two codes)
   const fixed = [];
   if (cs.some((ch) => IS_HAN.test(ch))) {
     for (const [w, r] of WORDS) {
       const ws = [...w];
-      for (let i = 0; i + ws.length <= cs.length; i++) if (cs[i] === ws[0] && ws.every((x, k) => cs[i + k] === x)) [...r].forEach((y, k) => { fixed[i + k] = y; });
+      for (let i = 0; i + ws.length <= cs.length; i++) if (ws.every((x, k) => plain[i + k] === x)) [...r].forEach((y, k) => { fixed[i + k] = y; });
     }
   }
   const textRead = (ch) => TEXT_READ[ch] || readHan(ch);
   let out = '', prev = '';
   cs.forEach((ch, i) => {
     let r = IS_HAN.test(ch) ? fixed[i] || textRead(ch) : null;
-    if (r && !fixed[i] && ch === '不') { const nx = IS_HAN.test(cs[i + 1] || '') ? textRead(cs[i + 1]) : null; r = nx && (lead(nx) === 3 || lead(nx) === 12) ? '부' : '불'; }   // 不當 부당, 不正 부정, 不備 불비, 不法 불법
-    const start = !/[\p{L}\p{N}]/u.test(prev) || WORD_START.test(ch + (cs[i + 1] || ''));
+    if (r && !fixed[i] && plain[i] === '不') { const nx = IS_HAN.test(cs[i + 1] || '') ? textRead(cs[i + 1]) : null; r = nx && (lead(nx) === 3 || lead(nx) === 12) ? '부' : '불'; }   // 不當 부당, 不正 부정, 不備 불비, 不法 불법
+    const start = !/[\p{L}\p{N}]/u.test(prev) || WORD_START.test(plain[i] + (plain[i + 1] || ''));
     if (r) {
       let y = start && !fixed[i] ? initialRule(r) : r;
       if (!start && !fixed[i] && (y === '렬' || y === '률') && out && [0, 4].includes(tail(out[out.length - 1]))) y = y === '렬' ? '열' : '율';   // 規律 규율, 比率 비율, 分裂 분열

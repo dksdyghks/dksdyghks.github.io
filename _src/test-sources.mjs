@@ -50,12 +50,12 @@ for(const room of ['0608','1502']){
    assert.match(action(a),/학회 PDF/);assert.match(action(b),/KCI_FI003326842/);
    assert.match(action({...b,i:''}),/학회 HWP/);
    assert.match(action(a,{id:'file'}),/data-open="file"/);
-   const q={...a,id:'ART003394729'};
+   const q={...a,id:'ART003394729',j:'세계헌법연구',p:'세계헌법학회한국학회'};
    assert.equal(route(q,{jams:{}}).type,'search');
    assert.match(action({...q,j:'공법연구',p:'한국공법학회'}),/www\.kpla\.or\.kr\/article-search/);
    assert.equal(route({...a,p:'다른 학회'}),undefined);
    assert.equal(route({...q,j:'형사법연구',p:'한국형사법학회'}).url.split('/')[2],'kcla.jams.or.kr');
-   assert.equal(route(q,{jams:{[q.id]:['k-cla','../','1','x','2']}}).type,'search');
+   assert.equal(route(q,{jams:{[q.id]:['kaiacl','../','1','x','2']}}).type,'search');
    assert.doesNotMatch(action(q),/학회 PDF/);
    const d={pdf:{[a.id]:['toji','2026-12-13']}},p={...a,j:'토지공법연구'};
    assert.equal(route(p,d,Date.parse('2026-12-14')).type,'pdf');
@@ -324,16 +324,47 @@ for(const room of ['0608','1502']){
    const f=await fixture();
    for (const [j,p] of [['연세법학','연세법학회'],['입법학연구','한국입법학회']])
      assert.equal(f.publisherRoute({j,p,t:'가상의 연구',open:false}).free,true);
-   const x={id:'ART000000036',j:'공법학연구',p:'한국비교공법학회',t:'가상의 연구',open:false};
+   const x={id:'ART000000036',j:'공법연구',p:'한국공법학회',t:'가상의 연구',open:false};
    assert.match(f.paperShortcut(x),/>학회에서 찾기</);
    f.paperActions({isConnected:true},x);await f.paperLinks();await tick();
-   assert.match(f.$('.cs-society').innerHTML,/kcpla\.or\.kr/);
-   assert.match(f.$('.cs-society').innerHTML,/원문 공개 사이트/);
+   assert.match(f.$('.cs-society').innerHTML,/www\.kpla\.or\.kr\/article-search/);
+   assert.match(f.$('.cs-society').innerHTML,/title="제목 복사 · 한국공법학회 원문 공개 사이트" data-title-copy>학회에서 찾기</);
    assert.match(f.$('.cs-society').innerHTML,/class="btn small"/);
    // (a same-named journal of another publisher is not sent there)
    assert.doesNotMatch(f.paperShortcut({...x,p:'다른학회'}),/학회에서 찾기/);
    // (a journal not seen free there gets no button)
    assert.doesNotMatch(f.paperShortcut({id:'ART003394729',j:'민주법학',p:'민주주의법학연구회',t:'민주주의와 헌법재판'}),/<a /);
+ });
+ test(room+' the JAMS journals the owner opened give each paper by its KCI number, and their site beside it on the sheet',async()=>{
+   const f=await fixture(),x={id:'ART000000036',t:'가상의 연구',open:false,o:'oai:1'};
+   for (const [j,p,host,sere] of [['공법학연구','한국비교공법학회','kcpla'],['기업법연구','한국기업법학회','kbla'],['노동법학','한국노동법학회','ksll'],['동아법학','법학연구소','dongalaw'],
+     ['강원법학','비교법학연구소','cls'],['행정법연구','행정법이론실무학회(行政法理論實務學會)','kalpa'],['법학연구','한국법학회','koreanlaw','001305'],['법학연구','법학연구원','ils','002101'],
+     ['법학연구','충남대학교 법학연구소','cnulawi','SER000011700'],['법학논총','법학연구소','cnuils','002100'],['헌법학연구','한국헌법학회','k-cla']]) {
+     const row={...x,j,p,sere},way=f.publisherRoute(row);
+     assert.equal(way?.url,'https://'+host+'.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI000000036',j+p);
+     assert.match(f.paperShortcut(row),/poDownload[^>]*>PDF</);
+     // (KCI's own original first, where it has one)
+     assert.match(f.paperShortcut({...row,open:true}),/KCI 원문/);
+     for (const other of [{id:''},{p:'다른학회'}]) assert.doesNotMatch(f.paperShortcut({...row,...other}),/poDownload/);
+   }
+   for (const [j,p,sere] of [['토지공법연구','한국토지공법학회'],['법학논총','법학연구소','001798'],['법학연구','법학연구소','SER000002238'],['법학연구','한국법학회']])
+     assert.doesNotMatch(f.paperShortcut({...x,j,p,sere}),/poDownload/);
+   const row={...x,j:'공법학연구',p:'한국비교공법학회'};
+   f.paperActions({isConnected:true},row);await f.paperLinks();await tick();
+   const shown=f.$('.cs-society').innerHTML;
+   assert.match(shown,/<a class="btn small" href="https:\/\/kcpla\.jams[^>]*>학회 PDF<\/a><a class="btn ghost small"[^>]*data-title-copy>학회에서 찾기</);
+ });
+ test(room+' what KCI answered stays on the row when the catalogue comes late',async()=>{
+   const f=await fixture(),{paperShortcut,paperLinks,slots}=f;
+   // (as the browser keeps the row: its data-* names and what is in it)
+   const slot=x=>{const [,tag,innerHTML]=/^<span ([^>]*)>([\s\S]*)<\/span>$/.exec(paperShortcut(x));
+     return {dataset:Object.fromEntries([...tag.matchAll(/data-([\w-]+)="([^"]*)"/g)].map(m=>[m[1].replace(/-(\w)/g,(_,c)=>c.toUpperCase()),m[2]])),innerHTML};};
+   const x={id:'ART000000037',t:'가상의 연구',a:[],open:false,o:'oai:1'};
+   slots.push(slot({...x,j:'국제법학회논총',p:'대한국제법학회'}),slot({...x,j:'저스티스',p:'한국법학원'}),slot({...x,o:'',j:'국제법학회논총',p:'대한국제법학회'}));
+   const was=slots.map(s=>s.innerHTML);
+   assert.match(was[0],/KCI에 원문 없음/);assert.match(was[1],/무료 원문 없음/);assert.equal(was[2],'');
+   await paperLinks();
+   assert.deepEqual(slots.map(s=>s.innerHTML),was);
  });
  test(room+' KCI previews use the society even when a stale search or favorite says open',async()=>{
    const x={id:'ART003360103',j:'헌법학연구',p:'한국헌법학회',t:'국민투표법',open:true};

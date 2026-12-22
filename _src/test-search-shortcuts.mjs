@@ -12,8 +12,9 @@ for(const room of ['1502','0608']){
  // (the opening route is a few lines inside startLibrary, app.js; navNow and navHash are app-ui.js's)
  const js=read(room+'/app.js'), ui=read(room+'/app-ui.js');
  const code=js.slice(js.indexOf('const h = /^#(find|law|cases|papers)'),js.indexOf('else if (f && folderById'));
- const nav=ui.slice(ui.indexOf('const navNow ='),ui.indexOf('const sameNav ='));
- const enter=Function('location','caseLike','render','const S={view:{kind:"home"},pq:"old",cq:"old",lq:"old"};const unhash=decodeURIComponent;'+nav+code+';return [S.view.kind,navHash(navNow())]');
+ const nav=ui.slice(ui.indexOf('const narrowedTo ='),ui.indexOf('const sameNav ='));
+ const enter=Function('history','location','caseLike','render','const S={view:{kind:"home"},pq:"old",cq:"old",lq:"old"};const unhash=decodeURIComponent;'+nav+code+';return [S.view.kind,navHash(navNow())]');
+ const stateOf=Function('history','location','caseLike','render','const S={view:{kind:"home"}};const unhash=decodeURIComponent;'+code+';return [S.pq,S.pk,S.pj,S.ks,S.nar]');
  test(room+' shortcuts stay in their room and route to a fresh subject search',()=>{
    const path=origin+'/'+room+'/';
    assert.equal(url.href,path+'manifest.webmanifest');
@@ -25,9 +26,14 @@ for(const room of ['1502','0608']){
      assert.equal(link.href,path+'#'+kind);
      assert.equal(menu.get(kind),shortcut.name);
      let renders=0;
-     assert.deepEqual(enter(link,q=>{assert.equal(q,'');return false},()=>renders++),[kind,'#'+kind]);
+     assert.deepEqual(enter({state:null},link,q=>{assert.equal(q,'');return false},()=>renders++),[kind,'#'+kind]);
      assert.equal(renders,1);
    }
+   // read again, the same question keeps its order, kind and journal; another question's are not taken over
+   const again=(nav,hash)=>stateOf({state:{nav}},{hash},()=>false,()=>{});
+   const nav={kind:'papers',pq:'비례원칙',pk:'THESIS',pj:'공법연구',ks:'cited',nar:{q:'비례원칙',years:'5',open:true}};
+   assert.deepEqual(again(nav,'#papers=비례원칙'),['비례원칙','THESIS','공법연구','cited',nav.nar]);
+   assert.deepEqual(again(nav,'#papers=손실보상'),['손실보상',undefined,undefined,undefined,undefined]);
    // an installed app takes a new icon only when its address changes
    for(const icon of data.icons){const [,name,v]=/^([\w-]+\.png)\?v=(\w+)$/.exec(icon.src);
      assert.equal(v,createHash('sha256').update(readFileSync(new URL('../'+room+'/'+name,import.meta.url))).digest('hex').slice(0,10),name);}

@@ -667,7 +667,12 @@ async function startLibrary() {
       const v = unhash(raw);
       S.view = { kind: h[1], folder: null };
       if (h[1] === 'find') { S.view.kind = 'all'; S.aq = v; }
-      else if (h[1] === 'papers') S.pq = v;
+      else if (h[1] === 'papers') {
+        S.pq = v;
+        // (the page read again: the same question in the order, kind, journal and years it was left in)
+        const n = history.state && history.state.nav;
+        if (n && n.kind === 'papers' && (n.pq || '') === v) { S.pk = n.pk; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || ''; S.nar = n.nar || null; }
+      }
       else if (h[1] === 'cases') S.cq = v;
       else if (caseLike(v)) { S.view.kind = 'cases'; S.cq = v; }   // a link from when 판례 and 법령 were one screen: a case is 판례's
       else S.lq = v;

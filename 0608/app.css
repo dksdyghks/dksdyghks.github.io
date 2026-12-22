@@ -1265,7 +1265,6 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .pp-fc { flex: none; height: 30px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--ink-2); background: var(--card); box-shadow: inset 0 0 0 1px var(--rule); white-space: nowrap; }
 .pp-fc em { font-style: normal; color: var(--faint); font-weight: 700; margin-left: 2px; }
 .pp-fc.on { background: var(--accent); color: #fff; box-shadow: none; }
-.pp-fc.on em { color: #FFFFFFcc; }
 @media (hover: hover) { .pp-fc:not(.on):hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, var(--rule)); } }
 .pp-ab { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 .lrow em.pp-cited { display: inline-block; white-space: nowrap; color: var(--faint); background: color-mix(in srgb, var(--ink) 7%, transparent); padding: 0 5px; border-radius: 5px; font-size: 11.5px; font-weight: 700; }
@@ -1290,6 +1289,15 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .pp-res .pp-opts::-webkit-scrollbar { display: none; }
 .pp-res .pp-opts button { flex: none; height: 28px; padding: 0 12px; border-radius: 14px; font-size: 12.5px; box-shadow: inset 0 0 0 1px var(--rule); background: var(--card); }
 .pp-res .pp-opts button.on { color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.pp-res .pp-opts select { flex: none; height: 28px; font: inherit; font-size: 13px; font-weight: 600; }
+.pp-res .pp-opts select.on { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.pp-res .pp-opts [data-nk="kind"] { display: none; }
+@media (max-width: 640px) {   /* (a phone: the kind is a chooser too, and the three stand on one line) */
+  .pp-res .pp-opts [data-nk="kind"] { display: block; }
+  .pp-res .pp-opts [data-pk] { display: none; }
+}
+.pp-res > .pp-split { margin: 0 4px 10px; font-size: 14px; }
+.law-list > .pp-fix:first-child { margin: 0; padding: 12px 18px; }   /* (전체's first rows) */
 .pp-note { margin: 0 4px 8px; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
 .pp-foot .pp-note { margin-top: 8px; }
 .pp-wholine { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 4px 8px; font-size: 13px; color: var(--muted); }
@@ -1564,7 +1572,6 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .aj-chips button { height: 32px; padding: 0 12px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px var(--rule); font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .aj-chips button i { font-style: normal; font-weight: 500; color: var(--faint); margin-left: 2px; }
 .aj-chips button[aria-pressed="true"] { background: var(--accent); color: var(--card); box-shadow: none; }
-.aj-chips button[aria-pressed="true"] i { color: inherit; opacity: .8; }
 .lrow .aj-ll { font-size: 12px; color: var(--faint); }
 .aj-res { display: inline-block; padding: 0 6px; border-radius: 5px; font-size: 11.5px; font-weight: 700; font-style: normal; line-height: 1.6; white-space: nowrap; vertical-align: 1px; }
 .lrow em.aj-res, .aj-res { color: var(--ink-2); background: color-mix(in srgb, var(--ink) 7%, transparent); }
@@ -1858,6 +1865,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .lw-rel::after, .lw-next-arts button::after, .bill-arts button::after { inset: -9px -2px; }
   .kci-x { width: 48px; }
   .law-ex button, .pp-opts button, .aj-chips button { min-height: 40px; }
+  .pp-res .pp-opts { padding: 5px 2px 6px; }   /* (44px to a finger, in the room the row had) */
+  .pp-res .pp-opts :is(select, button) { min-height: 44px; }
 }
 
 /* ---------- B6 · one set of buttons ---------- */
@@ -1870,7 +1879,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .pg-cover[data-g="1"], .pg-cover[data-g="2"], .pg-cover[data-g="3"] { color: var(--star); }
 /* a filter chip: an outline; when on, filled — with a check before its word */
 .pp-fc.on, .aj-chips button[aria-pressed="true"], .pp-res .pp-opts button.on, .pp-opts button.on { color: var(--pri-ink); }
-.pp-fc.on em, .aj-chips button[aria-pressed="true"] i { color: color-mix(in srgb, var(--pri-ink) 78%, transparent); opacity: 1; }
+.pp-fc.on em, .aj-chips button[aria-pressed="true"] i { color: inherit; opacity: .72; }
 /* (the check sits in the chip's own room: on or off, a chip is as wide as it was, so the chips beside it never move) */
 .pp-fc, .aj-chips button, .pp-opts button, .pp-res .pp-opts button { position: relative; display: inline-flex; align-items: center; padding: 0 14px; }
 .pp-fc.on, .aj-chips button[aria-pressed="true"], .pp-opts button.on, .pp-res .pp-opts button.on { padding: 0 6px 0 22px; }
@@ -2156,7 +2165,17 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .pp-res .pp-sort { flex: none; }
 @media(max-width: 520px) {
   .pp-res .pp-kh { flex-wrap: wrap; gap: 4px 10px; }
+  /* a phone: the paper's words take the whole width; its original and its bookmark stand on the line under them */
+  :is(.pp-klist, .of-res .kci-list) .kci-item { display: grid; grid-template-columns: 1fr auto; }
+  :is(.pp-klist, .of-res .kci-list) .kci-item > .pp-row { grid-area: 1 / 1 / 2 / 3; padding-right: 14px; }
+  :is(.pp-klist, .of-res .kci-list) .kci-item > .pp-direct { grid-area: 2 / 1; justify-self: start; margin-top: -14px; padding: 0 18px; }
+  :is(.pp-klist, .of-res .kci-list) :is(.pp-direct a, button.pp-direct) { justify-content: flex-start; }
+  :is(.pp-klist, .of-res .kci-list) .kci-item > .pp-fav { grid-area: 2 / 2; margin-top: -14px; }
+  /* (nothing to press or say of its original: the bookmark stands beside the words) */
+  :is(.pp-klist, .of-res .kci-list) .kci-item:not(:has(> .pp-direct:not(:empty))) > .pp-row { grid-area: 1 / 1; padding-right: 4px; }
+  :is(.pp-klist, .of-res .kci-list) .kci-item:not(:has(> .pp-direct:not(:empty))) > .pp-fav { grid-area: 1 / 2; margin-top: 5px; }
 }
+.pp-when { white-space: nowrap; }
 
 .rel-sheet .law-find { margin: 4px 0 12px; }
 .rel-sheet .lf-ico { white-space: nowrap; width: auto; flex: none; padding-inline: 13px; }
@@ -2912,7 +2931,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .row .meta b .au, .tp-m b .au, .cs-cite b .au { font-size: max(12px, .87em); }
   @media (max-width: 1180px), (pointer: coarse) {
     .mn-transfer .btn, .rm-actions button, .rm-loc, .lh-v button, .law-ex button, .src-sw button, .cn-tabs button, .tp-all, .sh-seg button,
-    .rd-tools > button, .rd-pg, .rd-find-n, [data-pk], .kci-filter select, .mn-filters select, .pp-kci select, .kci-sel select, .cq-chips [data-cq],
+    .rd-tools > button, .rd-pg, .rd-find-n, [data-pk], [data-nk], .kci-filter select, .mn-filters select, .pp-kci select, .kci-sel select, .cq-chips [data-cq],
     .rd-pop.slim .pop-row button, .law-find .nav-back, .sec-act { min-height: 40px; }
     .rd-pop.slim .pop-row button, .rd-tools > button, .rd-pg, .rd-find-n, .src-sw button, .cn-tabs button, .tp-all, .sh-seg button { height: 40px; }
     .sec-act { display: inline-flex; align-items: center; }

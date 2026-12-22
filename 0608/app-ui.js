@@ -33,8 +33,11 @@ function onPop(e) {
   closeMenus();
   // a place a sheet had that cannot be made again (a menu's question, settings …): passed over, never an empty stop
   if (st.sheet && (!st.rec || (st.rec.kind==='paper' && !paperOrigins.has(st.rec.key)))) { sheetBack = true; history.back(); return; }
-  if (!sameNav(st.nav, navNow())) applyNav(st);
-  else { closeRail(); paintBack(); }   // back from a sheet: the screen under it stays as it was
+  if (!sameNav(st.nav, navNow())) {
+    // (a search box still holding the cursor keeps what is typed in it: let go of, it shows the question gone back to)
+    const at = document.activeElement; if (at && at.closest && at.closest('.law-top .law-find')) { at.blur(); clearTimeout(S.pqT); clearTimeout(S.qT); }
+    applyNav(st);
+  } else { closeRail(); paintBack(); }   // back from a sheet: the screen under it stays as it was
   if (st.sheet && st.rec) reopenSheet(st.rec);   // a decision's sheet, where it was left
 }
 // the screen a place in the history keeps, put back as it was left (its question, its scroll)
@@ -42,7 +45,7 @@ function applyNav(st) {
   const n = st.nav;
   const c0 = $('.content'); if (c0 && !S.q) secScroll.set(secKey(), c0.scrollTop);   // (the menu left by going back: where it was, for its next visit)
   S.view = { kind: n.kind === 'trash' || isSrc(n.kind) || VIEWS.some(([kind]) => kind === n.kind) ? n.kind : 'home', folder: n.folder || null }; S.q = ''; S.select = null;
-  S.lq = n.lq || ''; S.cq = n.cq || ''; S.aq = n.aq || ''; S.pq = n.pq || ''; if (n.pk !== undefined) S.pk = n.pk; if (n.ps !== undefined) S.ps = n.ps; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || '';
+  S.lq = n.lq || ''; S.cq = n.cq || ''; S.aq = n.aq || ''; S.pq = n.pq || ''; if (n.pk !== undefined) S.pk = n.pk; if (n.ps !== undefined) S.ps = n.ps; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || ''; S.nar = n.nar || null;
   S.lold = n.lo || null;
   const fi = $('.find input'); if (fi) fi.value = '';
   render(); closeRail();
@@ -73,14 +76,17 @@ function scrollBackTo(y) {
 // how far each menu's screen was scrolled when it was left (책장 and each folder on its own), for coming back to it
 const secScroll = new Map();
 const secKey = () => S.view.kind + ':' + (S.view.kind === 'home' ? S.view.folder || '' : '');
+// what the question on screen is narrowed to: { q, years, open, raw } — its years, only papers whose text is open, and the words
+// kept as typed (never asked as they were meant). It belongs to its question: another one asked, it is let go
+const narrowedTo = () => (S.nar && S.nar.q === (S.pq || '').trim() ? S.nar : {});
 // the screen one is on, as history keeps it
-const navNow = () => ({ kind: S.view.kind, folder: S.view.folder || null, lq: S.view.kind === 'law' ? S.lq || '' : '', cq: S.view.kind === 'cases' ? S.cq || '' : '', aq: S.view.kind === 'all' ? S.aq || '' : '', pq: S.view.kind === 'papers' ? S.pq || '' : '', pk: S.pk, ps: S.ps, pjv: S.pjv || '', pj: S.pj || '', ks: S.ks || '',
+const navNow = () => ({ kind: S.view.kind, folder: S.view.folder || null, lq: S.view.kind === 'law' ? S.lq || '' : '', cq: S.view.kind === 'cases' ? S.cq || '' : '', aq: S.view.kind === 'all' ? S.aq || '' : '', pq: S.view.kind === 'papers' ? S.pq || '' : '', pk: S.pk, ps: S.ps, pjv: S.pjv || '', pj: S.pj || '', ks: S.ks || '', nar: S.view.kind === 'papers' && narrowedTo().q ? { ...S.nar } : null,
   lo: S.view.kind === 'law' && S.lold && S.lold.q === S.lq ? S.lold : null });   // (an article opened from a citation of its old text)
 const navHash = (n) => (n.kind === 'all' ? '#find' + (n.aq ? '=' + encodeURIComponent(n.aq) : '') : n.kind === 'law' ? '#law' + (n.lq ? '=' + encodeURIComponent(n.lq) : '') : n.kind === 'cases' ? '#cases' + (n.cq ? '=' + encodeURIComponent(n.cq) : '') : n.kind === 'papers' ? '#papers' + (n.pq ? '=' + encodeURIComponent(n.pq) : '') : n.kind === 'memos' ? '#memos' : n.kind === 'trash' ? '#trash' : n.kind === 'write' ? '#write' : n.folder ? '#f=' + n.folder : '#');
-const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.aq || '') === (b.aq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '');
+const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.aq || '') === (b.aq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '') && !a.nar?.raw === !b.nar?.raw;
 // how: 'push' (a question asked, a view or folder opened: going back returns to the screen before) or 'typing' (what is
 // being typed: one passing place on top of the history, taken over by the question once it is asked — so going back never
-// stops at half a word)
+// stops at half a word), or 'view' (the same question in another order, kind or journal: its own place says so, no new one)
 function nav(how = 'push') {
   if (S.readerId) return;
   const n = navNow(), st = history.state || {}, cur = st.nav;
@@ -90,6 +96,7 @@ function nav(how = 'push') {
   const push = (typed) => history.pushState({ nav: n, depth: (st.depth || 0) + 1, typed, key, from: cur.kind || '' }, '', url);
   const put = (typed) => history.replaceState({ nav: n, depth: st.depth || 0, typed, key, from: st.from || '' }, '', url);
   if (!cur) history.replaceState({ nav: n, depth: 0, typed: how === 'typing', key, from: st.from || '' }, '', url);
+  else if (how === 'view' && !st.sheet && cur.kind === n.kind) history.replaceState({ ...st, nav: n, typed: false }, '', url);
   else if (st.sheet && st.rec) push(how === 'typing');   // from a decision's sheet: it keeps its place, to come back to
   else if (st.sheet) { if (!sameNav(cur, n)) put(how === 'typing'); }   // from another sheet: its place is taken
   else if (st.typed) {
@@ -101,6 +108,14 @@ function nav(how = 'push') {
   shared.lastDepth = (history.state && history.state.depth) || 0;
   paintBack();
 }
+// an answer that came while typing and was then used (a paper opened, an order chosen, 더 보기, a link): a question asked, no
+// passing place any more. Heard before the press is acted on, so a sheet's place is put on top of it
+function keepAsked(e) {
+  const st = history.state, n = st && st.nav;
+  if (!n || !st.typed || st.sheet || !(n.pq || n.cq || n.lq || n.aq)) return;
+  if (e.target.closest && e.target.closest('.law-body button, .law-body a, .law-body [role="link"]')) history.replaceState({ ...st, typed: false }, '');
+}
+document.addEventListener('click', keepAsked, true);
 // before a screen is changed: how far it is scrolled, kept with it (so going back returns there)
 function noteScroll() {
   const st = history.state, c = $('.content');
@@ -456,4 +471,4 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { isDoc, onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, leaveSheet, reopenSheet, sheet, closeSheet, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { narrowedTo, isDoc, onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, leaveSheet, reopenSheet, sheet, closeSheet, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

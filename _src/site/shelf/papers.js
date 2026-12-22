@@ -4,7 +4,7 @@
 import * as api from './api.js';
 import * as naming from './naming.js';
 
-export const KINDS = [['ARTICLE', '학술논문'], ['THESIS', '학위논문'], ['BOOK', '단행본'], ['', '전체']];
+export const KINDS = [['ARTICLE', '학술논문'], ['THESIS', '학위논문'], ['BOOK', '단행본'], ['', '모든 자료']];
 // the libraries' text: tags off, entities read (&#x2802; is how one of them writes the middle dot of 554·566)
 const entities = (s) => String(s == null ? '' : s).replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d))
   .replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\u2802/g, '·');

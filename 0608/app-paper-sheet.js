@@ -46,9 +46,9 @@ const societySites = {
   '미국헌법연구':["미국헌법학회","acla","",1],
   '법학연구@001305':["한국법학회","koreanlaw","",1],
   '기업법연구':["한국기업법학회","kbla","",1],
-  '법과사회':["법과사회이론학회","klsa","https://klsa.jams.or.kr/co/main/jmMain.kci",1],
-  '부동산경영':["한국부동산경영학회","krebs","https://krebs.jams.or.kr/co/main/jmMain.kci",1],
-  '사회보장법연구':["서울대사회보장법연구회","sssl","https://sssl.jams.or.kr/co/main/jmMain.kci",1],
+  '법과사회':["법과사회이론학회","klsa","",1],
+  '부동산경영':["한국부동산경영학회","krebs","",1],
+  '사회보장법연구':["서울대사회보장법연구회","sssl","",1],
   '집합건물법학':["한국집합건물법학회","kabl","",1],
   '환경법과정책':["비교법학연구소","cls","",1],
   '노동법학':["한국노동법학회","ksll","",1],
@@ -57,7 +57,7 @@ const societySites = {
   '법학연구@SER000011700':['충남대학교법학연구소','cnulawi','https://cnulawi.jams.or.kr/po/search/poArtiSearList.kci',1],
   '법학연구@SER000011770':['충북대학교법학연구소','','https://lawinstitute.cbnu.ac.kr/bbs/board.php?bo_table=0301',1],
   '법학논총@002100':['전남대학교법학연구소','cnuils','https://cnuils.jams.or.kr/po/search/poArtiSearList.kci',1],
-  '법학논총@SER000000827':['조선대학교법학연구원','chosunlaw','https://chosunlaw.jams.or.kr/co/main/jmMain.kci',1],
+  '법학논총@SER000000827':['조선대학교법학연구원','chosunlaw','',1],
   '법이론실무연구':["사단법인한국법이론실무학회","kltp","",1],
   '헌법학연구':['한국헌법학회','k-cla','',1],
   '공법연구':['한국공법학회','','https://www.kpla.or.kr/article-search',1],
@@ -660,15 +660,15 @@ const humanRightsPapers = [
   ["ART003177369","34","247","이한주·엄주희","AI시대에 디지털 의료기기의 법적 문제 ― 디지털의료제품법을 중심으로 ―","797166"],
   ["ART003177370","34","281","홍석한","인공지능 활용에 따른 기본권 침해 위험과 규범적 대응― 사법작용에서의 인공지능 활용과 재판청구권 보장을 중심으로 ―","797167"],
   ["ART003177371","34","329","이현정·전형준","집단추방 예외의 확장과 난민 보호― 유럽인권재판소 판결의 쟁점과 한계 ―","797168"],
-  ["","35","3","송지우","기후 비상 사태의 국제인권: 국제사법재판소와 미주인권재판소의 기후변화 권고적 의견 고찰","820437"],
-  ["","35","49","이은진","돌봄권에 관한 헌법적 고찰: 새로운 이해를 위한 시론","820438"],
-  ["","35","93","정소영","위계공무집행방해 및 출입국관리법위반과 난민협약 제31조 제1항의 형의 면제: 대법원 2023.3.13.선고 2021도3652 판결","820439"],
-  ["","34","3","공수진","‘모든 형태의 인종차별 철폐에 관한 국제협약’상 국가간 통보의 실행에 관한 비판적 고찰 ― 팔레스타인과 이스라엘 사이의 국가간 통보에서 인종차별철폐위원회의 결정을 중심으로 ―","797160"],
-  ["","34","43","김상걸","라파엘 렘킨의 그 단어 ‘제노사이드’","797161"],
-  ["","34","69","민병로","5･18민주화운동 정신적 손해배상소송 -평가와 과제-","797162"],
-  ["","34","111","박지용","기능적 관점에서 본 인간 존엄성의 개념사","797163"],
-  ["","34","157","안동규·조재현","제어국가에서의 공공기관 인권경영 규제전략 수립","797164"],
-  ["","34","209","이지원","범죄를 저지른 외국인의 강제추방에대한 연구― 유럽인권재판소 판례를 중심으로 ―","797165"]
+  ["ART003234870","35","3","송지우","기후 비상 사태의 국제인권: 국제사법재판소와 미주인권재판소의 기후변화 권고적 의견 고찰","820437"],
+  ["ART003234938","35","49","이은진","돌봄권에 관한 헌법적 고찰: 새로운 이해를 위한 시론","820438"],
+  ["ART003234887","35","93","정소영","위계공무집행방해 및 출입국관리법위반과 난민협약 제31조 제1항의 형의 면제: 대법원 2023.3.13.선고 2021도3652 판결","820439"],
+  ["ART003177185","34","3","공수진","‘모든 형태의 인종차별 철폐에 관한 국제협약’상 국가간 통보의 실행에 관한 비판적 고찰 ― 팔레스타인과 이스라엘 사이의 국가간 통보에서 인종차별철폐위원회의 결정을 중심으로 ―","797160"],
+  ["ART003177364","34","43","김상걸","라파엘 렘킨의 그 단어 ‘제노사이드’","797161"],
+  ["ART003177365","34","69","민병로","5･18민주화운동 정신적 손해배상소송 -평가와 과제-","797162"],
+  ["ART003177366","34","111","박지용","기능적 관점에서 본 인간 존엄성의 개념사","797163"],
+  ["ART003177367","34","157","안동규·조재현","제어국가에서의 공공기관 인권경영 규제전략 수립","797164"],
+  ["ART003177368","34","209","이지원","범죄를 저지른 외국인의 강제추방에대한 연구― 유럽인권재판소 판례를 중심으로 ―","797165"]
 ];
 function humanRightsPdf(x, id) {
   if (x.sere && x.sere!=='SER000005605') return;
@@ -724,7 +724,7 @@ function checkedPdf(x, data=publicLinks) {
   const site=societySites[j==='법학연구'?j+'@'+sid:j];
   if (!site?.[1] || site[0]!==pub) return;
   return {type:'pdf',verified:true,directFirst:true,label:'학회 PDF',
-    url:'https://'+site[1]+'.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+id.slice(3)};
+    url:jamsPdf(site[1],id)};
 }
 // Open synchronously in the original tap. Keep the normal paper sheet in
 // this tab, including the citation, and as a fallback if a popup is blocked.
@@ -736,11 +736,24 @@ function openCheckedPdf(x,button) {
     catch { /* The detail sheet still has a normal download link. */ }
   }
 }
+// JAMS journals (societySites keys) that give the PDF of a paper by its KCI number, KCI_FI + the nine digits. The site may not be
+// read by a program: the owner opened each journal's oldest and newest paper that KCI does not give, 2026-12-22, and both came.
+// (토지공법연구 was tried the same day and gave neither.)
+const jamsFiles=new Set(['헌법학연구','공법학연구','기업법연구','노동법학','동아법학','강원법학','행정법연구',
+  '법학연구@001305','법학연구@002101','법학연구@SER000011700','법학논총@002100']);
+const jamsPdf=(host,id)=>'https://'+host+'.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+id.slice(3);
+const plainPub=x=>String(kciPub(x)).replace(/\s|\([^()]*\)/g,'');
+// (many schools' journals carry these two names)
+const siteKey=(j,sere)=>(j==='법학연구' || j==='법학논총') && sere ? j+'@'+sere : j;
+// whether a journal's papers are given that way: a row, or a journal of the index as { journal, publisher, sere }
+function jamsGives(x) {
+  const j=String(kciJn(x)).replace(/\s/g,''), key=siteKey(j,x.sere), pub=plainPub(x), site=societySites[key];
+  return jamsFiles.has(key) && (pub ? pub===site[0] || (key!==j && site[0].endsWith(pub)) : j!=='법학연구');
+}
 function publisherRoute(x, data=publicLinks, now=Date.now()) {
   const verified=checkedPdf(x,data);
   if (verified) return verified;
-  const j=String(kciJn(x)).replace(/\s/g,''), pub=String(kciPub(x)).replace(/\s|\([^()]*\)/g,''), id=paperArt(x);
-  const key=(j==='법학연구' || j==='법학논총') && x.sere ? j+'@'+x.sere : j;   // (many schools' journals carry these two names)
+  const j=String(kciJn(x)).replace(/\s/g,''), pub=plainPub(x), id=paperArt(x), key=siteKey(j,x.sere);
   const pdf=data.pdf?.[id], site=Object.hasOwn(societySites,key) && societySites[key];
   if (id && Array.isArray(pdf) && Object.hasOwn(journalPdfs,j) && pdf[0]===journalPdfs[j] &&
       Math.abs(now-Date.parse(pdf[1])) < 35*86400000)
@@ -762,9 +775,14 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
   // This is a download endpoint only. It cannot be used for a title search.
   if (!site || j==='서강법률논총' || (pub && site[0] && pub!==site[0] && !(key!==j && site[0].endsWith(pub)))) return;
   if (j==='법학연구' && !pub) return;
+  const web=site[2] || `https://${site[1]}.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000`;
+  // (a paper of the checked list whose particulars differ here is not guessed at; an attachment seen on its own page comes first)
+  if (id && !checkedPapers[id] && !data.official?.[id] && !['pdf','hwp'].includes(data.jams?.[id]?.[5]) && jamsGives(x))
+    return {type:'pdf',label:'학회 PDF',url:jamsPdf(site[1],id),
+      site:{type:'search',free:true,label:site[0].replace(/^사단법인/,'')+' 원문 공개 사이트',url:web}};
   if (publisherArchives.has(j) || (j==='법학연구' && x.sere!=='002101')) {
     if (kciWord(x,data)==='open') return;
-    return {type:'search',free:!!site[3],label:site[3]?site[0].replace(/^사단법인/,'')+' 원문 공개 사이트':'학회 검색',url:site[2] || 'https://'+site[1]+'.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000'};
+    return {type:'search',free:!!site[3],label:site[3]?site[0].replace(/^사단법인/,'')+' 원문 공개 사이트':'학회 검색',url:web};
   }
   if (j==='인권법평론' && x.sere && x.sere!=='SER000005605') return;
   const post=data.kpla?.[id];
@@ -779,8 +797,8 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
       type:'article',label:name+(d[5]==='pdf'?' · PDF':d[5]==='hwp'?' · HWP':' · 원문 확인'),format:d[5]};
   }
   if (free) return {type:'search',free:true,label:(name.replace(/^사단법인/,'')||kciJn(x))+' 원문 공개 사이트',
-    url:url || `https://${host}.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000`};
-  return {type:'search',label:name+' 검색',url:url || `https://${host}.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000`};
+    url:web};
+  return {type:'search',label:(name||kciJn(x))+' 검색',url:web};
 }
 // KCI answers seen this session: articles whose own record said the original is open.
 const confirmedKci=new Set();
@@ -828,6 +846,21 @@ const paidOnly=new Set([
   '법조|사단법인법조협회','저스티스|한국법학원'
 ]);
 const readable=access=>access.state==='file' || access.state==='kci';
+// The KCI numbers whose papers can be read (or not) whatever the index's own mark says, as pfind.view's `open` takes them: the
+// same evidence as paperAccess, for a whole answer at once.
+let openSets=null;
+function openIds(data=publicLinks) {
+  if (openSets?.data===data) return openSets.ids;
+  const files=[checkedPapers,data.pdf,data.official,data.kpla].flatMap(x=>Object.keys(x || {}))
+    .concat(humanRightsPapers.map(x=>x[0]).filter(Boolean))
+    .filter(id=>!['sila','ysl','kolex','kba'].includes(data.official?.[id]?.[0]))   // (their pages name no file)
+    .concat(Object.keys(data.jams || {}).filter(id=>/^(?:pdf|hwp)$/.test(data.jams[id]?.[5])));
+  const seen=id=>accessDate(data.kci[id]);
+  const also=new Set([...files,...Object.keys(data.kci || {}).filter(id=>seen(id) && !(accessDate(data.kciPreview?.[id])>=seen(id)))]);
+  const not=new Set(Object.keys(data.kciPreview || {}).filter(id=>accessDate(data.kciPreview[id]) && !also.has(id)));
+  openSets={data,ids:{also,not,journal:jamsGives}};   // (journal: and every numbered paper of the journals it says yes to)
+  return openSets.ids;
+}
 function refreshShortcuts(id) {
   for (const slot of document.querySelectorAll('.pp-direct[data-article]')) {
     const d=slot.dataset;
@@ -835,7 +868,7 @@ function refreshShortcuts(id) {
     if (d.verified==='1' && (d.journal==='인권법평론' ||
         (d.journal==='법학연구' && !checkedPapers[d.article] && !publicLinks.kci?.ART003203036)) &&
         kciWord({id:d.article})!=='open') continue;
-    const x={id:d.article,j:d.journal,p:d.pub,sere:d.sere,open:d.opened==='1'};
+    const x={id:d.article,j:d.journal,p:d.pub,sere:d.sere,open:d.opened==='1',o:d.o};
     const ref=d.verified==='1' && checkedPapers[d.article];
     if (ref) Object.assign(x,{a:ref[9]||[discussionAuthors[d.article]],t:ref[3],y:ref[4],v:ref[5],i:ref[6],fp:ref[7],lp:ref[10]});
     const access=paperAccess(x),{route,target}=access;
@@ -878,9 +911,23 @@ function readableMark(x) {
   const access=paperAccess(x);
   return readable(access) ? ` <em class="pp-open">${sourceLabel(access.target)}</em>` : '';
 }
+// A board that takes the title in its address opens on the answer, not on its first page. Off (0) until someone has seen it
+// answer there: the board then opens as a list. The words before the subtitle that hold no mark or hanja, three at most: the
+// board wants every one of them.
+const boardTitles={
+  'toji.or.kr/menu03_02':0,'cnuils.org/0302':0,'lawinstitute.cbnu.ac.kr/0301':0,'lawinstitute.cbnu.ac.kr/0302':0,
+  'klota.or.kr/article':0,'lawins.jejunu.ac.kr/policy_4':0,'celpu.snu.ac.kr/journal':0
+};
+function boardSearch(url,title,on=boardTitles) {
+  const m=/^https?:\/\/(?:www\.)?([^/]+)\/bbs\/board\.php\?bo_table=(\w+)$/.exec(url);
+  if (!m || !on[m[1]+'/'+m[2]]) return url;
+  const words=papers.mainTitle(title || '').split(/\s+/).filter(w=>/^[가-힣A-Za-z0-9]+$/.test(w)).slice(0,3);
+  return words.length ? url+'&sop=and&sfl=wr_subject&stx='+encodeURIComponent(words.join(' ')) : url;
+}
+const findWord=label=>/학회|연구회/.test(label)?'학회에서 찾기':'발행처에서 찾기';
 // (only where the publisher's papers were seen free: a society that may hold nothing is no button)
 function societySearch(route,title) {
-  return `<a href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer" aria-label="제목 복사 · ${esc(route.label)}" title="제목 복사 · ${esc(route.label)}" data-find-title="${esc(title)}">${/학회|연구회/.test(route.label)?'학회에서 찾기':'발행처에서 찾기'}</a>`;
+  return `<a href="${safeHref(boardSearch(route.url,title))}" target="_blank" rel="noopener noreferrer" aria-label="제목 복사 · ${esc(route.label)}" title="제목 복사 · ${esc(route.label)}" data-find-title="${esc(title)}">${findWord(route.label)}</a>`;
 }
 function paperShortcut(x,mine) {
   if (mine) return `<button class="pp-direct" type="button" data-open="${esc(mine.id)}" aria-label="내 책장 파일 열기">열기</button>`;
@@ -893,15 +940,17 @@ function paperShortcut(x,mine) {
   // fallback if a later public catalogue refresh withdraws that route.
   const title=x.t ? papers.mainTitle(x.t) : '';
   const find=!target && route?.free && title ? societySearch(route,title) : '';
-  return `<span class="pp-direct" data-opened="${x.open===true?'1':''}" data-article="${id}" data-sere="${esc(x.sere||'')}" data-verified="${route?.verified?'1':'0'}" data-journal="${esc(j)}" data-pub="${esc(kciPub(x))}"${title?' data-search-title="'+esc(title)+'"':''}>${find || sourceAt(access)}</span>`;
+  return `<span class="pp-direct" data-opened="${x.open===true?'1':''}" data-o="${x.o?1:''}" data-article="${id}" data-sere="${esc(x.sere||'')}" data-verified="${route?.verified?'1':'0'}" data-journal="${esc(j)}" data-pub="${esc(kciPub(x))}"${title?' data-search-title="'+esc(title)+'"':''}>${find || sourceAt(access)}</span>`;
 }
 function societyButton({word,route,target},x) {
   if (!route) {   // (no route to the paper itself: the page its journal's issues stand on, unless KCI gives it)
     const page=word!=='open' && x ? journalPage(kciJn(x),kciPub(x)) : null;
-    return page ? `<a class="btn ghost small" href="${safeHref(page.url)}" target="_blank" rel="noopener noreferrer" data-title-copy="page">제목 복사 · ${esc(page.service || '발행처 목록')}</a>` : '';
+    return page ? `<a class="btn ghost small" href="${safeHref(boardSearch(page.url,x.t))}" target="_blank" rel="noopener noreferrer" data-title-copy="page">${esc(page.service || '발행처 목록')}</a>` : '';
   }
   const search=route.type==='search',primary=target===route || (route.free && word!=='open');
-  return `<a class="btn ${primary?'':'ghost '}small" href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer"${search?' data-title-copy':''}>${search?'제목 복사 · ':''}${esc(route.label)}</a>`;
+  return search ? `<a class="btn ${primary?'':'ghost '}small" href="${safeHref(boardSearch(route.url,x.t))}" target="_blank" rel="noopener noreferrer" title="제목 복사 · ${esc(route.label)}" data-title-copy>${findWord(route.label)}</a>`
+    : `<a class="btn ${primary?'':'ghost '}small" href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer">${esc(route.label)}</a>`
+      + (route.site ? societyButton({word:'open',route:route.site},x) : '');   // (the journal's own site, should this file not come)
 }
 function paperFileError(file,id,head) {
   const named=kci.artiIdOf((file.name || '').replace(/kci_fi/i,'KCI_FI'));
@@ -1550,4 +1599,4 @@ function yearBars(years) {
   return `<div class="pp-years" role="img" aria-label="${from}년부터 ${to}년까지 해마다 쓴 글, 가장 많은 해는 ${top[0]}년 ${max}편">${all.map(([y, n]) => `<i style="height:${Math.max(n ? 6 : 1, Math.round(100 * n / max))}%" title="${y}년 ${n}편"></i>`).join('')}</div><div class="pp-axis"><span>${from}</span><span>${to}</span></div>`;
 }
 
-export { openCheckedPdf, checkedPdf, campusSec, paperArt, publicLinks, publisherRoute, paperAccess, readable, readableMark, paperLinks, paperShortcut, paperOrigins, returnFromCitation, kciSheet, paperGo, elsewhereRow, savedKciId, matchingFile, shelfTitles, paperSheet, researcherSheet };
+export { openCheckedPdf, checkedPdf, campusSec, paperArt, publicLinks, publisherRoute, paperAccess, readable, readableMark, openIds, paperLinks, paperShortcut, paperOrigins, returnFromCitation, kciSheet, paperGo, elsewhereRow, savedKciId, matchingFile, shelfTitles, paperSheet, researcherSheet };

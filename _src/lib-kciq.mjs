@@ -2,6 +2,8 @@
 // device's store are played, the files are the published ones (1502/kciq) or an index of a few rows made here.
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import * as naming from './site/shelf/naming.js';
+import * as terms from './site/shelf/terms.js';
 
 export const published = (name) => readFileSync(new URL('../1502/kciq/' + name, import.meta.url));
 const hash = (data) => createHash('sha256').update(data).digest('hex').slice(0, 10);
@@ -20,7 +22,7 @@ export function indexOf(rows, { journals = [['학술지', '학회', rows.length]
   return (name) => files[name];
 }
 
-// a device: its network ({ onLine, files }, both changeable; files(name) → bytes, undefined: 404, null: 503), what it asked for, what it keeps, and `env` for loadPart
+// a device: its network ({ onLine, files }, both changeable; files(name) → bytes, undefined: 404, null: 503, or a promise of them), what it asked for, what it keeps, and `env` for loadPart
 export function device(files = published) {
   const saved = new Map(), requests = [], network = { onLine: true, files };
   const store = { get: async (_, k) => structuredClone(saved.get(k)), put: async (_, k, v) => { saved.set(k, structuredClone(v)); }, del: async (_, k) => { saved.delete(k); }, keys: async () => [...saved.keys()] };
@@ -28,8 +30,8 @@ export function device(files = published) {
     if (!network.onLine) throw Error('offline');
     const name = u.pathname.split('/kciq/')[1];
     requests.push(name);
-    const data = network.files(name);
+    const data = await network.files(name);
     return { ok: !!data, status: data ? 200 : data === null ? 503 : 404, json: async () => JSON.parse(data), arrayBuffer: async () => new Uint8Array(data).buffer };
   };
-  return { network, requests, saved, env: { store, fetch, navigator: network } };
+  return { network, requests, saved, env: { store, fetch, navigator: network, naming, terms } };
 }

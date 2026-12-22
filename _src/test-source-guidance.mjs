@@ -66,10 +66,10 @@ for(const room of ['1502','0608','_src/site/shelf']){
  });
  // Every kind of evidence and what the list button, the sheet, 원문 있는 것만 and the marks on other lists make of it.
  test(room+' one answer on free full text: unknown is not "none", a search, page or preview is not a file',async()=>{
-   const today=new Date().toISOString().slice(0,10),soc={j:'헌법학연구',p:'한국헌법학회'},seek={j:'민주법학',p:'민주주의법학연구회'},free={j:'공법학연구',p:'한국비교공법학회'},paid={j:'법조',p:'사단법인 법조협회'};
+   const today=new Date().toISOString().slice(0,10),soc={j:'헌법학연구',p:'한국헌법학회'},seek={j:'민주법학',p:'민주주의법학연구회'},free={j:'공법연구',p:'한국공법학회'},paid={j:'법조',p:'사단법인 법조협회'};
    const N=n=>'ART0000001'+String(n).padStart(2,'0');
    const catalogue={pdf:{[N(20)]:['toji',today]},official:{[N(21)]:['knu','95','1'],[N(22)]:['kulri','1588621','325522']},
-     jams:{[N(23)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2','pdf'],[N(24)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2','']},
+     jams:{[N(23)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2','pdf'],[N(24)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2',''],[N(25)]:['kaiacl','INS000000900','SJ0000001781','SER000000003','2','']},
      kci:{[N(30)]:'2026-12-14',[N(31)]:'2026-12-13'},kciPreview:{[N(31)]:'2026-12-14',[N(32)]:'2026-12-14',[N(33)]:'2026-12-14'}};
    const o='10118891';   // (the number only KCI's OAI record, which answers Y or N, leaves on a row)
    const cases=[  // [row, state, list button, what is said of it]
@@ -77,10 +77,10 @@ for(const room of ['1502','0608','_src/site/shelf']){
      [{id:N(2),open:false,o},'notkci','','KCI에 원문 없음'],
      [{id:N(2),open:false,o,...paid},'closed','','무료 원문 없음'],
      [{id:N(2),open:false,o,j:'토지공법연구',p:'한국토지공법학회'},'page','학회에서 찾기'],
-     [{id:N(2),open:false,o,j:'행정법연구',p:'행정법이론실무학회(行政法理論實務學會)'},'page','학회에서 찾기'],
+     [{id:N(2),open:false,o,j:'행정법연구',p:'행정법이론실무학회(行政法理論實務學會)'},'file','PDF'],
      [{id:N(2),open:false,o,j:'토지법학',p:'한국토지법학회'},'page','학회에서 찾기'],
      [{id:N(2),open:false,o,j:'선진상사법률연구',p:'법무부'},'page','발행처에서 찾기'],
-     [{id:N(2),open:false,o,j:'법학논총',p:'전남대학교 법학연구소',sere:'002100'},'page','발행처에서 찾기'],
+     [{id:N(2),open:false,o,j:'법학논총',p:'전남대학교 법학연구소',sere:'002100'},'file','PDF'],
      [{id:N(2),open:false,o,j:'법학논총',p:'한양대학교 법학연구소',sere:'001798'},'notkci','','KCI에 원문 없음'],
      [{id:N(2),open:false,o,j:'법학연구',p:'경상국립대학교 법학연구소',sere:'SER000000706'},'page','발행처에서 찾기'],
      ...[['민사법학','한국민사법학회'],['법경제학연구','한국법경제학회'],['북한법연구','통일과북한법학회'],['부패방지법연구','한국부패방지법학회'],['보호관찰','한국보호관찰학회'],['의정논총','한국의정연구회'],['재정법연구','한국재정법학회'],['사회보장법학','한국사회보장법학회'],['국제경제법연구','(사)한국국제경제법학회'],['형사소송 이론과 실무','한국형사소송법학회']].map(([j,p])=>[{id:N(2),open:false,o,j,p},'page','학회에서 찾기']),
@@ -98,11 +98,13 @@ for(const room of ['1502','0608','_src/site/shelf']){
      [{id:N(22),j:'고려법학',p:'법학연구원',open:false,o},'file','권호 PDF'],
      [{id:N(22),j:'고려법학',p:'법학연구원',open:true,o},'kci','KCI 원문'],
      [{id:N(23),...soc,open:false,o},'file','학회 PDF'],
-     [{id:N(24),...soc,open:false,o},'page','학회 상세'],
+     [{id:N(24),...soc,open:false,o},'file','PDF'],
+     [{id:N(25),j:'세계헌법연구',p:'세계헌법학회한국학회',open:false,o},'page','학회 상세'],
      [{id:N(30)},'kci','KCI 원문'],
      [{id:N(31),open:true,o},'notkci','','KCI에 원문 없음'],
      [{id:N(32)},'notkci','','KCI에 원문 없음'],
-     [{id:N(33),...soc},'page','학회에서 찾기'],
+     [{id:N(33),...soc},'file','PDF'],
+     [{id:N(33),j:'세계헌법연구',p:'세계헌법학회한국학회'},'page','학회에서 찾기'],
      [{id:'',open:false},'unknown','']
    ];
    for (const [row,state,button,none=''] of cases) {

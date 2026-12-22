@@ -48,14 +48,14 @@ for(const dir of ['site/shelf','../1502']){
     assert.equal(JSON.stringify(f.FV),snapshot);
   });
   test(dir+' late full text and local files appear without counting search, preview, or unidentified attachment',async()=>{
-    const f=await setup(dir), paper={journal:'헌법학연구',publisher:'한국헌법학회'};
+    const f=await setup(dir), paper={journal:'세계헌법연구',publisher:'세계헌법학회한국학회'};
     for(let i=0;i<5;i++)f.add(i,paper);
     const a=f.add(5,paper),b=f.add(6,paper),c=f.add(7,paper),d=f.add(8),e=f.add(9);
     f.add(10,{kci:'',t:'제목 일치'});
-    f.add(11,{journal:'공법학연구',publisher:'한국비교공법학회'});   // (a society's site of free papers is still a search)
+    f.add(11,{journal:'공법연구',publisher:'한국공법학회'});   // (a society's site of free papers is still a search)
     f.show();await f.toggle();assert.deepEqual(f.ids(),[]);
     assert.match(f.sec.innerHTML,/aria-pressed="true"/);
-    const rec=format=>['k-cla','INS000000900','SJ0000001781','SER000000003','2',format];
+    const rec=format=>['kaiacl','INS000000900','SJ0000001781','SER000000003','2',format];
     await f.load({jams:{[a.kci]:rec('pdf'),[b.kci]:rec('hwp'),[c.kci]:rec('')},
       kciPreview:{[d.kci]:'2026-12-14'},kci:{[d.kci]:'2026-12-13',[e.kci]:'2026-12-14'}});
     assert.deepEqual(f.ids(),['x5','x6','x9']);
