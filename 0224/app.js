@@ -61,6 +61,7 @@ function loadRest() {
     import('./app-settings.js'),
     import('./app-ui.js'),
     import('./app-move.js'),
+    import('./app-find-all.js'),
   ]).then((m) => {
     pdfkit = m[0];
     A = m[1];
@@ -200,10 +201,6 @@ const I = {
   select: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
-  papers: '<svg viewBox="0 0 24 24"><path d="M13 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21H11"/><path d="M13 3l5 5v3"/><path d="M13 3v5h5"/><circle cx="15.5" cy="16" r="3.2"/><path d="M17.9 18.4L20.5 21"/></svg>',
-  // 판례: a gavel · 법령: a bound code with its lines
-  gavel: '<svg viewBox="0 0 24 24"><path d="M9.5 7.5l5-5 7 7-5 5z"/><path d="M13 11l-8.5 8.5"/><path d="M13.5 21h7.5"/></svg>',
-  code: '<svg viewBox="0 0 24 24"><path d="M5 19.5v-15A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5a1.5 1.5 0 0 0 1.5 1.5H19"/><path d="M9 7.5h6M9 11h6"/></svg>',
   cloud: '<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.3 1.6A3.8 3.8 0 0 1 17 18z"/></svg>',
   device: '<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.3 1.6A3.8 3.8 0 0 1 17 18z"/><path d="M9.5 13.5l2 2 3.5-4"/></svg>',
   pdf: '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/></svg>',
@@ -217,8 +214,8 @@ const I = {
   polish: '<svg viewBox="0 0 24 24"><path d="M13.2 15.6L8.9 11.2l4.2-7.7 5.6 5.6z"/><path d="M13.2 15.6l2.6-3.6"/><circle cx="14.6" cy="10.3" r="1.25"/><path d="M3 20.4q1.6-1.7 3.2 0t3.2 0 3.2 0 3.2 0 3.2 0"/></svg>',
 };
 
-// the five menus, in this order everywhere (the rail, the iPad's top bar, the phone's bar at the foot): four kinds of sources,
-// then the one that works on the owner's own text. (다듬기's view is still 'write' inside: saved state and #write links live on)
+// (the menus, VIEWS below, stand in one order everywhere: the rail, the phone's bar at the foot. 다듬기's view is still 'write'
+// inside: saved state and #write links live on)
 // the app's name: the 연구실 and its number (config.js), e.g. '연구실 1502호'
 const ROOM = String((globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.room) || '').replace(/[^0-9A-Za-z-]/g, '').slice(0, 8);
 // (config.js may name it outright — room '0608' is 연구실 608호 — and say that its first visitor sets its PIN: firstPin)
@@ -231,15 +228,14 @@ const LOCAL_KCI = !!(globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.kci);
 // 다듬기 is put away (the owner's word, 2026. 12. 8.): its tab, its #write link and the reader's '다듬기' button are gone; its code
 // and the history kept on the server stay, so WRITE_ON brings it all back
 const WRITE_ON = false;
-const VIEWS = [['home', 'home', '책장'], ['papers', 'papers', '논문'], ['cases', 'gavel', '판례'], ['law', 'code', '법령'], ['memos','memo','메모'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
-// 자료 검색: 논문 · 판례 · 법령 under one menu at a phone's foot (책장 · 자료 검색), each screen as it was with a switch over
-// its search box (논문 | 판례 | 법령) that takes what is typed along; a wider screen keeps the three menus side by side.
-// The menu opens the one last used (kept in this browser), 논문 the first time.
-const SRC = [['papers', '논문'], ['cases', '판례'], ['law', '법령']];
-const isSrc = (k) => k === 'papers' || k === 'cases' || k === 'law';
-const TABS = [['home', 'home', '책장'], ['find', 'search', '자료 검색'], ['memos','memo','메모'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
-let srcLast = (() => { try { const k = localStorage.getItem('shelf.src'); return isSrc(k) ? k : 'papers'; } catch (e) { return 'papers'; } })();
-const noteSrc = (k) => { if (!isSrc(k) || k === srcLast) return; srcLast = k; try { localStorage.setItem('shelf.src', k); } catch (e) { /* this visit only */ } };
+// 자료 검색: 논문 · 판례 · 법령 under one menu, each screen as it was, and 전체 (app-find-all.js), which asks the three at once. A
+// switch over the search box (전체 | 논문 | 판례 | 법령) takes what is typed along. The menu opens the one last used (kept in
+// this browser; not 'shelf.src', from before there was 전체), 전체 the first time.
+const VIEWS = [['home', 'home', '책장'], ['find', 'search', '자료 검색'], ['memos','memo','메모'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
+const SRC = [['all', '전체'], ['papers', '논문'], ['cases', '판례'], ['law', '법령']];
+const isSrc = (k) => SRC.some(([x]) => x === k);
+let srcLast = (() => { try { const k = localStorage.getItem('shelf.srcTab'); return isSrc(k) ? k : 'all'; } catch (e) { return 'all'; } })();
+const noteSrc = (k) => { if (!isSrc(k) || k === srcLast) return; srcLast = k; try { localStorage.setItem('shelf.srcTab', k); } catch (e) { /* this visit only */ } };
 const srcSwitch = (mode) => `<div class="src-sw" role="group" aria-label="자료 종류">${SRC.map(([k, t]) => `<button type="button" data-src="${k}"${k === mode ? ' class="on" aria-current="true"' : ''}>${t}</button>`).join('')}</div>`;
 
 // Signing out wipes what this device keeps. What has not reached the server yet is sent first (marks, reading places, shelf
@@ -661,14 +657,15 @@ async function startLibrary() {
   const m = /#r=([0-9a-f]{24})/.exec(location.hash);
   if (m && fileById(m[1])) openFile(m[1], { replace: true, resume: true });
   else {
-    const h = /^#(law|cases|papers)(?:=(.*))?$/.exec(location.hash), f = /^#f=(.+)$/.exec(location.hash);
+    const h = /^#(find|law|cases|papers)(?:=(.*))?$/.exec(location.hash), f = /^#f=(.+)$/.exec(location.hash);
     let openNo = '';   // (#cases=2007헌마1001&open=2007헌마1001: the decision's sheet open over its screen)
     if (h) {
       let raw = h[2] || '';
       const om = /&open=([^&]*)$/.exec(raw); if (om) { openNo = unhash(om[1]); raw = raw.slice(0, om.index); }
       const v = unhash(raw);
       S.view = { kind: h[1], folder: null };
-      if (h[1] === 'papers') S.pq = v;
+      if (h[1] === 'find') { S.view.kind = 'all'; S.aq = v; }
+      else if (h[1] === 'papers') S.pq = v;
       else if (h[1] === 'cases') S.cq = v;
       else if (caseLike(v)) { S.view.kind = 'cases'; S.cq = v; }   // a link from when 판례 and 법령 were one screen: a case is 판례's
       else S.lq = v;
@@ -1010,5 +1007,5 @@ window.addEventListener('online',()=>{ if($('.app'))queueEvidence(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, isSrc, TABS, srcLast, noteSrc, srcSwitch, signOutHere, LOCK_OPTS, lockAfter, lockShown, lockOffSheet, syncTags, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked };
+export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, isSrc, srcLast, noteSrc, srcSwitch, signOutHere, LOCK_OPTS, lockAfter, lockShown, lockOffSheet, syncTags, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked };
 boot().catch(bootFail);

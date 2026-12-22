@@ -11,7 +11,7 @@ for(const room of ['1502','0608']){
  const data=JSON.parse(read(mf));
  // (the opening route is a few lines inside startLibrary, app.js; navNow and navHash are app-ui.js's)
  const js=read(room+'/app.js'), ui=read(room+'/app-ui.js');
- const code=js.slice(js.indexOf('const h = /^#(law|cases|papers)'),js.indexOf('else if (f && folderById'));
+ const code=js.slice(js.indexOf('const h = /^#(find|law|cases|papers)'),js.indexOf('else if (f && folderById'));
  const nav=ui.slice(ui.indexOf('const navNow ='),ui.indexOf('const sameNav ='));
  const enter=Function('location','caseLike','render','const S={view:{kind:"home"},pq:"old",cq:"old",lq:"old"};const unhash=decodeURIComponent;'+nav+code+';return [S.view.kind,navHash(navNow())]');
  test(room+' shortcuts stay in their room and route to a fresh subject search',()=>{

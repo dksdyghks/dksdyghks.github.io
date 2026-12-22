@@ -64,7 +64,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
    assert.equal(d.$('.cs-select-issue').hidden,true);
    assert.equal(d.$('.cs-select').textContent,'받은 PDF 책장에 넣기');
  });
- // Every kind of evidence and what the list button, the sheet, 원문 모아보기 and the marks on other lists make of it.
+ // Every kind of evidence and what the list button, the sheet, 원문 있는 것만 and the marks on other lists make of it.
  test(room+' one answer on free full text: unknown is not "none", a search, page or preview is not a file',async()=>{
    const today=new Date().toISOString().slice(0,10),soc={j:'헌법학연구',p:'한국헌법학회'},seek={j:'민주법학',p:'민주주의법학연구회'},free={j:'공법학연구',p:'한국비교공법학회'},paid={j:'법경제학연구',p:'한국법경제학회'};
    const N=n=>'ART0000001'+String(n).padStart(2,'0');

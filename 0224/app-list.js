@@ -63,11 +63,12 @@ function onContentClick(e) {
   if (il) { if (il.dataset.case) caseSheet(il.dataset.case); else if (il.dataset.court) courtSheet(il.dataset.court); else if (il.dataset.art) lawGo(il.dataset.art, 'law', oldOf(il)); return; }
   const ty = t.closest('[data-tly]'); if (ty) { tlGo(ty); return; }
   const cno = t.closest('[data-copy-no]'); if (cno) { copyText(cno.dataset.copyNo, cases.COPY_NO || '검색 창에 사건번호를 붙여 넣으세요'); return; }   // (and the link opens)
+  const aq = t.closest('[data-aq]'); if (aq) { lawGo(aq.dataset.aq, 'all'); return; }
   const pq = t.closest('[data-pq]'); if (pq) { paperGo(pq.dataset.pq); return; }
   const pw = t.closest('[data-who]'); if (pw) { researcherSheet(pw.dataset.who, pw.dataset.aid); return; }
   const pp = t.closest('[data-paper]'); if (pp) { const row = ppRows.get(pp.dataset.paper); if (row) paperSheet(row); return; }
   const rcd = t.closest('[data-rc-del], [data-rc-clear]');
-  if (rcd) { if (rcd.dataset.rcClear) forgetRecent(rcd.dataset.rcClear, null, rcd); else forgetRecent(rcd.dataset.rcDel, rcd.dataset.rcQ, rcd); return; }
+  if (rcd) { forgetRecent(rcd.dataset.rcDel ?? null, rcd); return; }
   const lq = t.closest('[data-lq], [data-cq]'); if (lq) { if (lq.dataset.cq !== undefined) lawGo(lq.dataset.cq, 'cases'); else lawGo(lq.dataset.lq); return; }   // a law (법령) or its cases (판례)
   const ho = t.closest('[data-holding]'); if (ho) { holdingSheet(ho.dataset.holding, ho.dataset.title, ho.dataset.q); return; }
   const bl = t.closest('[data-bill]'); if (bl) { const b = billRows.get(bl.dataset.bill); if (b) billSheet(b.x, b.law); return; }

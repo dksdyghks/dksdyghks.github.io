@@ -657,10 +657,11 @@ a.btn { text-decoration: none; }   /* (a link dressed as a button is a button) *
 .law-ex button { display: inline-flex; align-items: center; gap: 7px; }
 /* 최근 찾은 것: each ask with its own ✕ (one pill, two buttons), 모두 지우기 in the head */
 .rc-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rc-h > span { margin-right: auto; }
 .rc-clear { font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 0 4px; min-height: 32px; letter-spacing: 0; }
 .rc-clear:hover { color: var(--ink); }
 .rc-item { display: inline-flex; align-items: center; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); }
-.rc-item > button[data-cq], .rc-item > button[data-lq] { box-shadow: none; background: none; padding-right: 4px; }
+.rc-item > button:first-child { box-shadow: none; background: none; padding-right: 4px; }
 .law-ex .rc-item > .rc-x { width: 32px; height: 36px; padding: 0; justify-content: center; box-shadow: none; background: none; color: var(--faint); border-radius: 0 18px 18px 0; }
 .law-ex .rc-item > .rc-x:hover { color: var(--ink); }
 @media (pointer: coarse) { .law-ex .rc-item > .rc-x { width: 40px; min-height: 40px; } .rc-clear { min-height: 44px; } }
@@ -1752,7 +1753,12 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .slot-h .slot-st { margin-left: 2px; font-size: 12.5px; font-weight: 500; color: var(--faint); letter-spacing: 0; white-space: nowrap; }
 .slot.is-wait .slot-st::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--accent); opacity: .55; animation: billPulse 1.2s ease-in-out infinite; }
 .slot.is-empty > .slot-h { color: var(--faint); }
-.slot.is-empty > .law-list, .slot.is-folded > .law-list, .slot > .law-list:empty { display: none; }
+.slot.is-empty > .law-list, .slot.is-folded > :is(.law-list, .of-card), .slot > .law-list:empty { display: none; }
+/* 전체: each kind's few, 모두 보기 at the end of its head (while it is asked, or when there are none, its head is one quiet line) */
+.slot:is(.is-wait, .is-empty, .is-folded) .of-all { display: none; }
+.of-res .slot-h .sec-n { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.of-card > .sec-h { display: none; }   /* (the section's own head says it) */
+.of-card .lc-t:has(> p.on) > p:not(.on) { display: none; }   /* (a paragraph asked for: that one, the article whole in 법령) */
 .slot-more { margin-left: auto; display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; margin-right: -8px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: var(--accent); letter-spacing: 0; white-space: nowrap; }
 @media (hover: hover) { .slot-more:hover { background: var(--chip); } }
 /* an article's place on 법령 until its text comes: the card's own size, lines drawn quietly where the text will be */
@@ -3212,3 +3218,11 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 }
 @media (max-width: 860px) { .hw-paper { min-height: 100%; } }
 @media (min-width: 601px) and (max-width: 860px) { .hw-paper { padding: 48px 64px 64px; } }
+
+/* 즐겨찾기 on 논문's first screen: one line, opened by a tap (12.22) */
+.pp-fold { display: inline-flex; align-items: center; min-height: 44px; margin: 0 -8px; padding: 0 8px; border: 0; border-radius: 10px; background: none; font: inherit; letter-spacing: inherit; color: inherit; cursor: pointer; }
+.pp-fold .sec-n { margin-left: 8px; }
+.pp-fold::after { content: ""; width: 6px; height: 6px; margin: 0 4px 0 9px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
+.pp-fold[aria-expanded="true"]::after { transform: translateY(-2px) rotate(45deg); }
+@media (hover: hover) { .pp-fold:hover { color: var(--ink); } }
+@media (prefers-reduced-motion: reduce) { .pp-fold::after { transition: none; } }

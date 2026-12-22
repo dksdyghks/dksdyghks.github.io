@@ -121,7 +121,7 @@ function render() {
   if (!$('.app')) return;
   if (S.view.kind === 'recent') S.view = { kind: 'home', folder: null };
   for (const b of document.querySelectorAll('.views [data-view]')) {
-    const on = !S.q && b.dataset.view === S.view.kind && !(S.view.kind === 'home' && S.view.folder);
+    const on = !S.q && (b.dataset.view === S.view.kind || (b.dataset.view === 'find' && isSrc(S.view.kind))) && !(S.view.kind === 'home' && S.view.folder);
     if (b.classList.contains('on') !== on) b.classList.toggle('on', on);
     setAttr(b, 'aria-current', on ? 'page' : null);   // (said to a screen reader too)
   }
@@ -140,7 +140,7 @@ function render() {
   if (tb.classList.contains('on') !== tOn) tb.classList.toggle('on', tOn);
   renderTree(); renderUsage(); renderCrumbs(); renderTools(); renderTabsBtn();
   const c = $('.content');
-  if (c._staged && !lawView()) {   // (판례 or 법령 on its way, and another screen asked for: it is given up)
+  if (c._staged && !lawView()) {   // (전체, 판례 or 법령 on its way, and another screen asked for: it is given up)
     for (const x of c._staged) x.remove();
     c._staged = null; setAttr(c, 'aria-busy', null);
     for (const x of c.querySelectorAll(':scope > .is-stale')) x.classList.remove('is-stale');
@@ -149,7 +149,7 @@ function render() {
   syncFind();
   if (S.view.kind === 'memos') { renderMemoView(c); layoutMemoTools(c); return; }
   if (S.q) { renderSearch(c); return; }
-  if (lawView()) { const b = c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale):not([hidden])') || c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale)'); if (!b || b.dataset.law !== lawQ().trim() || b.dataset.mode !== S.view.kind || !b.querySelector('.law-home, .law-res')) renderLaw(c); return; }   // asked of servers: drawn again only for a new question
+  if (lawView()) { const b = c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale):not([hidden])') || c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale)'); if (!b || b.dataset.law !== lawQ().trim() || b.dataset.mode !== S.view.kind || !b.querySelector('.law-home, .law-res')) renderLaw(c); else b.querySelector('.of-res .kci-list')?._refreshShelf?.(); return; }   // asked of servers: drawn again only for a new question
   if (S.view.kind === 'papers') {
     const b = c.querySelector(':scope > .pp-body');
     if (!b || b.dataset.ppkey !== paperKey() || !b.querySelector('.pp-home, .pp-res, .pp-kci, .pp-jv')) renderPapers(c);

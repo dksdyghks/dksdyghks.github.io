@@ -223,11 +223,16 @@ async function byNameOf(no, hint, group) {
 const found = new Map();   // this session's answers, by question
 async function list(svc, op, params, page, size = 20) {
   const key = svc + op + '?' + new URLSearchParams({ ...params, pageNo: String(page), numOfRows: String(size) });
+  // (kept from the moment it is asked: 전체 and 판례 asking the same thing at once ask once)
   if (found.has(key)) return found.get(key);
-  const d = await get(op, { type: 'json', pageNo: String(page), numOfRows: String(size), ...params }, svc);
-  const out = { total: Number(d && d.body && d.body.totalCount) || 0, rows: items(d) };
-  if (out.rows.length || out.total) found.set(key, out);   // (an empty answer may be the portal's blank page: asked again)
-  return out;
+  const p = get(op, { type: 'json', pageNo: String(page), numOfRows: String(size), ...params }, svc).then((d) => {
+    const out = { total: Number(d && d.body && d.body.totalCount) || 0, rows: items(d) };
+    if (!out.rows.length && !out.total) found.delete(key);   // (an empty answer may be the portal's blank page: asked again)
+    return out;
+  });
+  found.set(key, p);
+  p.catch(() => found.delete(key));
+  return p;
 }
 // decisions whose name has the words — of the 전원재판부 (panel ''), or of the 지정재판부, whose dismissals would otherwise come
 // first, newest first, before the decision that settled the question

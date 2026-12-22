@@ -16,7 +16,7 @@ async function setup(dir,room='1502') {
     // (the only request: the public catalogue of full texts, when the test hands it over)
     fetch:async(url)=>{assert.ok(catalogue,'no network request for bookmarks');assert.match(String(url),/kci\/sources\.json$/);return {ok:true,json:async()=>catalogue};}};
   const parts=await loadPart(new URL(dir,import.meta.url),['app-favs.js','app-kci.js','app-paper-sheet.js'],ctx);
-  const FV=parts.FV;
+  const FV=parts.FV; FV.open=true;   // (opened: folded, it is one line, as the test below has it)
   const tools={favSec:parts.favSec,paint:parts.favHomePaint,load:async c=>{catalogue={pdf:{},...c};await parts.paperLinks();}};
   function add(i,extra={}) {
     const k='x'+i;
@@ -25,8 +25,14 @@ async function setup(dir,room='1502') {
   }
   const tap=selector=>sec.onclick({target:{closest:s=>s===selector?{}:null}});
   const ids=()=>[...sec.innerHTML.matchAll(/data-fk="(x\d+)"/g)].map(m=>m[1]);
-  return {add,sec,FV,files,ids,toggle:()=>tap('.ki-check'),more:()=>tap('.pp-favall'),show:()=>tools.favSec(sec),...tools};
+  return {add,sec,FV,files,ids,toggle:()=>tap('.ki-check'),fold:()=>tap('.pp-fold'),more:()=>tap('.pp-favall'),show:()=>tools.favSec(sec),...tools};
 }
+test('즐겨찾기 stands folded to one line, and a tap opens and folds it',async()=>{
+  const f=await setup('site/shelf');f.add(1);f.add(2);f.FV.open=false;f.show();
+  assert.match(f.sec.innerHTML,/aria-expanded="false">즐겨찾기 <span class="sec-n">2편/);assert.deepEqual(f.ids(),[]);assert.doesNotMatch(f.sec.innerHTML,/ki-check/);
+  await f.fold();assert.deepEqual(f.ids(),['x1','x2']);assert.match(f.sec.innerHTML,/aria-expanded="true"/);
+  await f.fold();assert.deepEqual(f.ids(),[]);
+});
 for(const dir of ['site/shelf','../1502']){
   test(dir+' full-text filter reaches beyond five without changing saved order or unfiltered expansion',async()=>{
     const f=await setup(dir);
@@ -61,5 +67,5 @@ for(const dir of ['site/shelf','../1502']){
 }
 test('shared template keeps the personal control out of 0608',async()=>{
   const f=await setup('site/shelf','0608');f.add(0);f.show();
-  assert.doesNotMatch(f.sec.innerHTML,/ki-check|원문 모아보기/);
+  assert.doesNotMatch(f.sec.innerHTML,/ki-check|원문 있는 것만/);
 });

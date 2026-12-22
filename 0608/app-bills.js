@@ -3,7 +3,7 @@ import { cases, laws, bills, moleg, rules, pfind, $, esc, el, unreached, offline
 import { setText, patchList, render, labnext } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
 import { snipsHtml, pageHits } from './app-search.js';
-import { openPaper } from './app-papers-find.js';
+import { openPaper, paperLinkText } from './app-papers-find.js';
 import { kciIssue, kciWhen } from './app-kci.js';
 import { paperLinks, readableMark, returnFromCitation, paperGo, matchingFile, shelfTitles } from './app-paper-sheet.js';
 import { hintOf, lawErr, goneText } from './app-law-screens.js';
@@ -369,10 +369,10 @@ function sheetLinks(box, again, self, back, decision) {
 }
 // old: { old, by } for an article opened from a citation of its old text (cases.linkCases' data-old): kept with this
 // question (S.lold, and in the history with it), so its card says the text shown is today's — any other question drops it
-// 논문 | 판례 | 법령 over a search box: the other screen, asked what the box holds now (typed and not yet asked too); an
-// empty box opens its first page. A new place in the history, so ‹ comes back here
+// 전체 | 논문 | 판례 | 법령 over a search box: the other screen, asked what the box holds now (typed and not yet asked too);
+// an empty box opens its first page, as does a paper's address asked of 판례 or 법령. A new place in the history, so ‹ comes back here
 function srcGo(kind, v, btn = null) {
-  const q = String(v || '').replace(/\s+/g, ' ').trim();
+  const q = (kind === 'cases' || kind === 'law') && paperLinkText(v) ? '' : String(v || '').replace(/\s+/g, ' ').trim();
   // the button tapped is the one marked at once (the screen asked for can take a few seconds to come, the last one dimmed
   // under it meanwhile); a switch worked from the keyboard keeps the focus, on the new screen's switch once it is shown
   const sw = btn && btn.closest('.src-sw'), kept = !!sw && sw.contains(document.activeElement);
@@ -382,7 +382,7 @@ function srcGo(kind, v, btn = null) {
   // (a question asked by a pause in the typing is a passing place, which the next one takes over: made a place of its own
   // here, so ‹ comes back to the answer that was on screen, not to the screen before it)
   const st = history.state; if (st && st.nav && st.typed && !st.sheet) history.replaceState({ ...st, typed: false }, '');
-  if (kind === 'papers') { noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; S.select = null; S.pq = q; S.pjv = ''; S.pj = ''; $('.find input').value = ''; render(); $('.content').scrollTop = 0; nav(); return; }
+  if (kind === 'papers') { noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; S.select = null; if (!btn || q !== S.pq) { S.pjv = ''; S.pj = ''; } S.pq = q; $('.find input').value = ''; render(); $('.content').scrollTop = 0; nav(); return; }   // (the same words by the switch: the journal chosen there still is)
   lawGo(q, kind);
 }
 function swFocus(kind, t0) {
@@ -390,9 +390,9 @@ function swFocus(kind, t0) {
   if (b) { if (document.activeElement === document.body || !document.activeElement || document.activeElement.closest('.src-sw')) b.focus({ preventScroll: true }); return; }
   if (Date.now() - t0 < 6000 && S.view.kind === kind) setTimeout(() => swFocus(kind, t0), 120);
 }
-function lawGo(q, kind = 'law', old = null) {   // to 법령 (or 판례), asking q
+function lawGo(q, kind = 'law', old = null) {   // to 법령 (or 판례, or 전체), asking q
   noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT);
-  S.view = { kind, folder: null }; S.q = ''; S.select = null; if (kind === 'cases') S.cq = q; else S.lq = q; $('.find input').value = '';
+  S.view = { kind, folder: null }; S.q = ''; S.select = null; if (kind === 'cases') S.cq = q; else if (kind === 'all') S.aq = q; else S.lq = q; $('.find input').value = '';
   S.lold = kind === 'law' && old ? { q, ...old } : null;
   render(); $('.content').scrollTop = 0; window.scrollTo(0, 0); nav();
 }

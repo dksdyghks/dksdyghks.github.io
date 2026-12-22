@@ -1,5 +1,5 @@
 // 책장 (app.js's part): the app's frame (renderShell) — the rail, the bars, the menus
-import { shared, bulk, $, esc, noNet, unreached, offline, S, I, APP_NAME, VIEWS, TABS, srcLast, liveFiles, folderById, childFolders } from './app.js';
+import { shared, bulk, $, esc, noNet, unreached, offline, S, I, APP_NAME, VIEWS, isSrc, srcLast, liveFiles, folderById, childFolders } from './app.js';
 import { inSubtree } from './app-prefs.js';
 import { paint, setText, setAttr, narrow, render } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
@@ -38,7 +38,7 @@ function renderShell() {
       <div class="offline" hidden>인터넷에 연결되어 있지 않습니다 · 이 기기에 받아 둔 파일만 열 수 있습니다</div>
       <section class="content"></section>
     </main>
-    <nav class="tabbar" aria-label="메뉴">${TABS.map(([k, ico, t]) => `<button type="button" data-view="${k}">${I[ico]}<span>${t}</span></button>`).join('')}<button type="button" data-evidence>${EVID_ICO}<span>근거함</span></button></nav>
+    <nav class="tabbar" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `<button type="button" data-view="${k}">${I[ico]}<span>${t}</span></button>`).join('')}<button type="button" data-evidence>${EVID_ICO}<span>근거함</span></button></nav>
     <div class="uploads" hidden></div>
     <div class="bulk" hidden></div>
     <div class="toast" hidden></div>
@@ -49,10 +49,10 @@ function renderShell() {
   $('.up-btn').onclick = () => uploadBox();
   $('.file-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); closeRail(); };
   $('.dir-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); else toast('그 폴더에 PDF나 한글 파일이 없습니다'); closeRail(); };
-  // a menu (책장 · 논문 · 판례 · 법령 · 다듬기, or 휴지통): each comes back scrolled where it was left
+  // a menu (책장 · 자료 검색 · 메모, or 휴지통): each comes back scrolled where it was left
   const goView = (kind) => { if(kind==='memos')shared.memoSnapshotDirty=true; noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
   // (근거함 is a window over whatever is shown, not a screen)
-  $('.views').onclick = $('.tabbar').onclick = (e) => { if (e.target.closest('[data-evidence]')) { closeRail(); showEvidence(); return; } const b = e.target.closest('[data-view]'); if (b) goView(b.dataset.view === 'find' ? srcLast : b.dataset.view); };
+  $('.views').onclick = $('.tabbar').onclick = (e) => { if (e.target.closest('[data-evidence]')) { closeRail(); showEvidence(); return; } const b = e.target.closest('[data-view]'); if (!b) return; if (b.dataset.view === 'find' && isSrc(S.view.kind) && !S.q) { closeRail(); $('.content').scrollTop = 0; } else goView(b.dataset.view === 'find' ? srcLast : b.dataset.view); };   // (자료 검색 again: up to its box and its switch)
   $('.tree').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (!b) return; noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
   $('.settings-btn').onclick = () => { closeRail(); settings(); };
   $('.tabs-btn').onclick = (e) => tabsPanel(e.currentTarget);

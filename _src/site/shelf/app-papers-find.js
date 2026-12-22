@@ -11,6 +11,8 @@ import { srcGo } from './app-bills.js';
 import { upload } from './app-upload.js';
 import { hasAuthor } from './app-paper-info.js';
 import { downNote } from './app-settings.js';
+import { remember } from './app-law-screens.js';
+import { render } from './app-draw.js';
 import { isDoc, nav, noteScroll, paintBack, toast, stem } from './app-ui.js';
 /* ---------- 논문 찾기: 국회도서관 국가학술정보 (학술논문·학위논문·단행본) ----------
    Asked through the shelf's server (which holds the key). A paper already on this shelf is marked; a paper opens a sheet with its
@@ -113,6 +115,8 @@ async function exactDoi(c,doi,live) {
   if (retry) retry.onclick=()=>{ if (current()) exactDoi(c,doi,live); };
 }
 // Malformed links and mixed citations should not be sent as keyword queries.
+// (what is typed as one paper's own number: its article ID or its DOI, else '')
+const paperRef = q => paperId(q) || kciq.doiInput(q) || '';
 const paperLinkText = q => /https?:\/\/|\bkci\.go\.kr\/|(?:^|[\s([<「“‘"'【])(?:doi\s*[:：]|(?:dx\.)?doi\.org\/|10\.\d{4,9}\/)/i.test(q);
 function paperFrame(c) {
   if (c.querySelector(':scope > .pp-top')) return;
@@ -123,13 +127,13 @@ function paperFrame(c) {
     clearTimeout(S.pqT);
     if (!inp.isConnected) return;   // (this box was put away: 판례 or 법령 opened over it)
     if (S.view.kind !== 'papers') {   // (the box still shown, dimmed, while the screen asked for comes: what is asked in it goes there)
-      if (how !== 'typing' && isSrc(S.view.kind) && inp.closest('.is-stale')) srcGo(S.view.kind, paperLinkText(inp.value) ? '' : inp.value);
+      if (how !== 'typing' && isSrc(S.view.kind) && inp.closest('.is-stale')) srcGo(S.view.kind, inp.value);
       return;
     }
     // (typing that leaves the question as it is on screen — a space after it, a letter typed and taken back — asks nothing
     // and leaves the list as it is: it is not drawn again in another order)
     if (how === 'typing' && inp.value.trim() === (S.pq || '').trim() && !S.pjv) return;
-    const art = paperId(inp.value) || kciq.doiInput(inp.value);
+    const art = paperRef(inp.value);
     if (art && inp.value.trim() !== art) inp.value = art;
     noteScroll(); S.pq = art || inp.value.trim(); S.pjv = ''; S.pj = ''; ppHow = how; renderPapers(c); ppHow = ''; nav(how);
   };
@@ -140,14 +144,14 @@ function paperFrame(c) {
   inp.addEventListener('input', (e) => {
     ppTyped = Date.now(); clearTimeout(S.pqT);
     if (composing || e.isComposing) return;
-    if (e.inputType === 'insertFromPaste' && (paperId(inp.value) || kciq.doiInput(inp.value))) { ask('typing'); return; }
+    if (e.inputType === 'insertFromPaste' && paperRef(inp.value)) { ask('typing'); return; }
     S.pqT = setTimeout(() => ask('typing'), inp.value.trim() ? 380 : 0);
   });
   inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { inp.value = ''; ask('typing'); } if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(); inp.blur(); } });
   if (matchMedia('(hover: hover) and (pointer: fine)').matches && !S.pq) setTimeout(() => inp.focus(), 0);
   $('.nav-back', c).onclick = () => history.back();
   // (against the screen asked for, not this frame's own: on the dimmed frame left while another comes, its own kind takes it back)
-  $('.src-sw', c).onclick = (e) => { const b = e.target.closest('[data-src]'); if (b && b.dataset.src !== S.view.kind) { clearTimeout(S.pqT); inp.blur(); srcGo(b.dataset.src, paperLinkText(inp.value) ? '' : inp.value, b); } };
+  $('.src-sw', c).onclick = (e) => { const b = e.target.closest('[data-src]'); if (b && b.dataset.src !== S.view.kind) { clearTimeout(S.pqT); inp.blur(); srcGo(b.dataset.src, inp.value, b); } };
   paintBack();
 }
 let ppSeq = 0;   // each drawing of 논문 찾기 (an older one still waiting for its answer gives way to the newer)
@@ -173,17 +177,19 @@ async function renderPapers(cIn) {
     recSec($('.pp-home', c), live);   // (KCI 법학 논문: 추천 and 최신)
     return;
   }
-  const art=paperId(q);
-  if (art) return exactPaper(c,art,live);
-  const doi=kciq.doiInput(q);
-  if (doi) return exactDoi(c,doi,live);
-  if (paperLinkText(q)) {
-    c.dataset.kq='';
-    c.innerHTML='<p class="none">DOI, KCI 논문 주소 또는 논문 제목으로 검색해 주세요.</p>';
-    return;
-  }
+  remember(q, 'papers');
+  if (paperAddress(c, q, live)) return;
   // the words are looked for everywhere at once: 국회도서관, KCI and this device's KCI index, as one list
   paperResults(cIn, c, q, live);
+}
+// one paper asked by its number, its DOI or its address at KCI: looked up into c (true: q was one, or tried to be)
+function paperAddress(c, q, live) {
+  const art = paperId(q), doi = !art && kciq.doiInput(q);
+  if (art) exactPaper(c, art, live);
+  else if (doi) exactDoi(c, doi, live);
+  else if (paperLinkText(q)) { c.dataset.kq = ''; c.innerHTML = '<p class="none">DOI, KCI 논문 주소 또는 논문 제목으로 검색해 주세요.</p>'; }
+  else return false;
+  return true;
 }
 /* 논문 찾기's answer: every source the server reaches asked together (pfind.js) and made one list of papers — each paper once,
    with what any source knows of it — under one short line naming the sources that answered (all years, not only the KCI
@@ -236,15 +242,21 @@ async function paperResults(cIn, c, q, live) {
     for (;;) { const wait = ppTyped + PP_STAND - Date.now(); if (wait <= 0) break; await new Promise((ok) => setTimeout(ok, wait)); if (!live()) return; }
     const inp = $('.law-find input', cIn); if (inp && inp.value.trim() !== q) return;
   }
+  const got = await paperAsk(q, live, { kind, sort, journal: S.pj || '', anew: how === 'push' || how === 'typing' });
+  if (live()) ppPaint(cIn, c, q, got.f, got.v, got.jl, live);
+}
+// a question asked of every source of papers at once, waited for until the quick ones have answered: its feed, its view and
+// the journals (null: another question came meanwhile). 논문 and 전체 ask here, so what one has fetched the other shows
+async function paperAsk(q, live, { kind = 'ARTICLE', sort = 'rel', journal = '', anew = false } = {}) {
   // Start direct searches as soon as device preferences are ready.
   const directory = kciq.journals().catch(() => []);
   kciHiddenReady().catch(()=>{});
-  const [jl] = await Promise.all([S.pj ? directory : Promise.race([directory, new Promise((ok) => setTimeout(() => ok([]), 120))]), KH.local, kciExtraReady()]);
-  if (!live()) return;
+  const [jl] = await Promise.all([journal ? directory : Promise.race([directory, new Promise((ok) => setTimeout(() => ok([]), 120))]), KH.local, kciExtraReady()]);
+  if (!live()) return null;
   pfind.setPeople(ppPeople());   // (a name among the words is taken for a person's when the app knows it for one)
-  const f = pfind.feed(q, kind), v = pfind.view(f, sort, S.pj || '', jl);
+  const f = pfind.feed(q, kind), v = pfind.view(f, sort, journal, jl);
   kciAddSaved(f,q);
-  if (how === 'push' || how === 'typing') { v.reset(); if (!v.j) f.facet = null; }   // asked anew: drawn anew (going back shows it as it was left)
+  if (anew) { v.reset(); if (!v.j) f.facet = null; }   // asked anew: drawn anew (going back shows it as it was left)
   v.start();
   shared.fgUntil = Math.max(shared.fgUntil, Date.now() + 4000);   // (the shelf's own lookups in the background wait while this is answered)
   await v.settle(PP_WAIT, 1, 850);
@@ -253,7 +265,7 @@ async function paperResults(cIn, c, q, live) {
     const probe = v.probe();
     if (!v.shown.length && !v.avail(ppSearchHidden).length && await Promise.race([probe, new Promise((ok) => setTimeout(() => ok(false), 320))]) && live()) await v.settle(220, 1, 440);
   }
-  if (live()) ppPaint(cIn, c, q, f, v, jl, live);
+  return live() ? { f, v, jl } : null;
 }
 // the people this app knows by name: the owner, and the authors its shelf's papers are named by (저자_제목: 홍길동·김철수_…)
 function ppPeople() {
@@ -300,7 +312,7 @@ function paperExcerpt(text, query) {
   const html = !word ? esc(part) : esc(part.slice(0, hit)) + '<mark>' + esc(part.slice(hit, hit + word.length)) + '</mark>' + esc(part.slice(hit + word.length));
   return (start ? '…' : '') + html + (text.length > start + 118 ? '…' : '');
 }
-function ppRow(r, shelf, jOf, kind) {
+function ppRow(r, shelf, jOf, kind, q = S.pq) {
   const mine = matchingFile(shelf,r);
   const who = r.a.length > 3 ? r.a.slice(0, 3).join('·') + ' 외' : r.a.join('·');
   const x = { journal: r.journal, v: r.v, i: r.i, y: r.y, m: r.m }, iss = kciIssue(x), when = kciWhen(x);
@@ -313,10 +325,19 @@ function ppRow(r, shelf, jOf, kind) {
   // meant that KCI's record had come back)
   const grade = art ? pfind.gradeOf(r) : '';
   const badges = `${grade ? ` <em class="pp-kcib">${esc(grade)}</em>` : ''}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${r.c ? ` <em class="pp-cited">피인용 ${r.c}</em>` : ''}`;
-  const ab = r.ab ? `<span class="pp-ab">${paperExcerpt(r.ab, S.pq)}</span>` : '';
+  const ab = r.ab ? `<span class="pp-ab">${paperExcerpt(r.ab, q)}</span>` : '';
   // (즐겨찾기 beside the row, worked out here: a row drawn again — repaint — keeps it as it stands)
   const fx = favX(r), fk = favOf(fx), key = fk || favKey(fx);
   return `<div class="kci-item${key ? '' : ' no-x'}" data-row="${r.n}"><button type="button" class="lrow pp-row" data-pr="${r.n}"><b>${esc(r.t)}${badges}</b>${r.reading ? `<span class="pp-read">${esc(r.reading)}</span>` : ''}<span>${meta}</span>${ab}</button>${paperShortcut(r,mine)}${key ? favBtn(key, !!fk) : ''}</div>`;
+}
+// a row pressed: its bookmark, or the paper (false: the press was for something else in the list)
+function ppPress(t, f) {
+  const fb = t.closest('[data-fav]'), pr = t.closest('[data-pr]');
+  if (!fb && !pr) return false;
+  const r = f.pool.recs[Number(fb ? fb.closest('[data-row]')?.dataset.row : pr.dataset.pr)];
+  if (r && fb) favPress(fb, favX(r));   // (its row stays as it is)
+  else if (r && Date.now() - pressedAt >= 800) { openCheckedPdf(r, pr); openPaper(r); }
+  return true;
 }
 // An upload changes shelf membership without changing the query or record version.
 // Preserve the result, its focus and the favourite button while replacing just the shortcut.
@@ -366,6 +387,12 @@ function ppTrouble(v) {
   if (e && e.code === 'busy') return { text: '오늘은 국회도서관의 이용량이 다 차서 국회도서관 없이 찾았습니다 · 자정이 지나면 다시 함께 찾습니다' };
   if (e && !pfind.refused(e)) return { text: '지금은 국회도서관에 닿지 않아 국회도서관 없이 찾았습니다 · 잠시 뒤 다시 찾아 보세요' };
   return null;
+}
+const ppCommon = (v) => v.srcs.some((s) => s.common) && !v.srcs.some((s) => s.total);
+// why no paper is shown, when it is not that there is none ('': there is none, as far as every source says). 전체 says it too
+function ppWhyNone(v) {
+  const any = (f) => v.srcs.some(f);
+  return !any((s) => s.state === 'ok') ? '지금은 논문 자료에 닿지 않습니다' : ppCommon(v) ? '너무 흔한 낱말입니다' : any((s) => s.state === 'err' || s.state === 'delayed') ? '일부 미확인' : '';
 }
 // the question is a person (a paper here was written by someone of exactly that name, pfind's view.who): a card to the
 // researcher's page, with where they are and how many papers KCI holds by them once KCI has said
@@ -462,7 +489,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   // (a person's papers are read newest first, a few pages at a time: while there are older ones, nothing found is not 'none')
   const empty = () => (delayed() ? 'KCI 응답이 늦어지고 있습니다.' : !v.srcs.some((s) => s.state === 'ok') && !waiting() ? '조회하지 못했습니다. 검색을 눌러 다시 시도하세요.' : trouble ? trouble.text : v.who && v.topic ? (v.hasMore(ppSearchHidden) ? `${v.who}의 최근 글 가운데에는 ‘${v.topic}’에 관한 글이 없습니다 · 예전 글은 아래에서 더 찾아 보세요`
     : `${v.who}의 글 가운데 ‘${v.topic}’에 관한 글을 찾지 못했습니다`)
-    : v.srcs.some((s) => s.common) && !v.srcs.some((s) => s.total) ? '너무 흔한 낱말입니다' : '찾지 못했습니다');
+    : ppCommon(v) ? '너무 흔한 낱말입니다' : '찾지 못했습니다');
   // nothing found, and a word of the question could be a person's name not yet known for one: offered as that person's papers
   // on the rest ('김대인의 글에서 공법상 계약 찾기')
   const hintHtml = () => { const h = !trouble && !delayed() && v.hint(); return h ? `<p class="pp-split"><button type="button" class="law-eg" data-split="${esc(h.who)}">${esc(h.who)}의 글에서 ${esc(h.topic)} 찾기</button></p>` : ''; };
@@ -632,8 +659,6 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   res.onclick = async (e) => {
     const t = e.target;
     if (ppPick(t, cIn)) return;
-    const fb = t.closest('[data-fav]');
-    if (fb) { const it = fb.closest('[data-row]'), r = it && f.pool.recs[Number(it.dataset.row)]; if (r) favPress(fb, favX(r)); return; }   // (its row stays as it is)
     if (t.closest('.pp-lateb')) { late = null; v.reset(); ppPaint(cIn, c, q, f, v, jl, live); return; }   // (the late papers in their places: drawn anew)
     const us = t.closest('[data-unsplit]');
     if (us && typeof v.unsplit === 'function') {   // a word read as a person's name, taken back: the words alone, widened, drawn anew once answered
@@ -668,8 +693,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
       }
       return;
     }
-    const pr = t.closest('[data-pr]');
-    if (pr && Date.now() - pressedAt >= 800) { const r = f.pool.recs[Number(pr.dataset.pr)]; if (r) { openCheckedPdf(r,pr); openPaper(r); } }
+    ppPress(t, f);
   };
 }
 // the line above a group: '여기부터 비슷한 논문', '피인용 정보 없음 (국회도서관)' …
@@ -757,7 +781,8 @@ async function journalView(c, live) {
 function openJournal(name, pub) {   // to a journal's own list of papers, by issue
   noteScroll();
   S.pjv = name + '\u0001' + (pub || '');
+  if (S.view.kind === 'all') { S.view = { kind: 'papers', folder: null }; S.pq = ''; render(); nav(); return; }   // (from a sheet over 전체: 논문's own screen)
   const cIn = ($('.pp-body') && $('.pp-body').parentElement) || $('.content');
   if (cIn) { renderPapers(cIn); nav(); }
 }
-export { ppRows, paperKey, renderPapers, ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper, openJournal };
+export { ppRows, paperKey, paperRef, paperLinkText, paperAddress, paperAsk, ppRow, ppPress, syncPaperShelf, renderPapers, ppHidden, ppSearchHidden, ppWhyNone, paperExcerpt, ppScope, openPaper, openJournal };

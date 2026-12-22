@@ -30,7 +30,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       esc:s=>s,shelfTitles:()=>new Map(),matchingFile:()=>null,
       kciWhen:()=>'',kciWho:()=>'',kciIssue:()=>'',paperShortcut:()=>''
     };
-    const {favSet,favSec,FV}=await load(ctx);
+    const {favSet,favSec,FV}=await load(ctx); FV.open=true;
     const keys=['k:ART003012345','k:ART003012346'];
     keys.forEach((key,i)=>favSet(key,true,{since:100-i,t:'논문'+i,a:['저자'],kind:'ARTICLE',kci:key.slice(2)}));
     favSec(sec);

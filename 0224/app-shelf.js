@@ -1,7 +1,7 @@
 // 책장 (app.js's part): the shelf — tabs, folders, the list's rows, the trash and 보관고
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, gradeSVG, penDraw, $, esc, el, noNet, unreached, offline, S, I, pulling, syncOn, pull, liveFiles, folderTrashed, fileById, folderById, childFolders, folderPath } from './app.js';
+import { shared, gradeSVG, penDraw, $, esc, el, noNet, unreached, offline, S, I, pulling, syncOn, pull, liveFiles, folderTrashed, fileById, folderById, childFolders, folderPath, isSrc } from './app.js';
 import { markName, anyMarked, mfOn, mfLabel, inSubtree, mfHtml } from './app-prefs.js';
 import { paint, setAttr, patchList, narrow, render } from './app-draw.js';
 import { lawView } from './app-law-screens.js';
@@ -142,7 +142,7 @@ function renderUsage() {
 
 function renderCrumbs() {
   const c = $('.crumbs');
-  const one = S.q ? '찾기' : lawView() ? (S.view.kind === 'cases' ? '판례' : '법령') : S.view.kind === 'papers' ? '논문' : S.view.kind === 'write' ? '다듬기' : S.view.kind === 'memos' ? '메모' : S.view.kind === 'trash' ? '휴지통' : '';
+  const one = S.q ? '찾기' : isSrc(S.view.kind) ? '자료 검색' : S.view.kind === 'write' ? '다듬기' : S.view.kind === 'memos' ? '메모' : S.view.kind === 'trash' ? '휴지통' : '';
   if (one) { paint(c, `<b>${one}</b>`); return; }
   const path = folderPath(S.view.folder);
   const html = path.length ? [`<button data-folder="">책장</button>`, ...path.map((f, i) => i === path.length - 1 ? `<b>${esc(f.name)}</b>` : `<button data-folder="${f.id}">${esc(f.name)}</button>`)].join('<span class="sl">›</span>') : '<b>책장</b>';

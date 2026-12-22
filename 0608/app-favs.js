@@ -19,7 +19,9 @@ import { toast } from './app-ui.js';
    another source the next time. (A bookmark, not ★: ★ is the shelf's own marks.)
    The papers under way on the shelf (연구 중: app-wip.js) are bookmarks by themselves: FV.auto, never written into the map
    (key w:<file>; by: the bookmark by hand the same paper has, which is then the one listed). */
-const FV = { map: {}, q: {}, saving: new Map(), t: 0, alias: new Map(), auto: new Map(), autoOf: null, all: false };
+const FV = { map: {}, q: {}, saving: new Map(), t: 0, alias: new Map(), auto: new Map(), autoOf: null, all: false, open: false };
+const FAV_OPEN = 'shelf.favs.open';   // (this device's: the list stands folded to its one line until it is opened)
+try { FV.open = localStorage.getItem(FAV_OPEN) === '1'; } catch (e) { /* folded */ }
 const FAV_SHOW = 5, FAV_GONE = 180 * 86400e3;
 const cutS = (v, n) => (v == null ? '' : String(v)).slice(0, n);
 const cutL = (l, k) => (Array.isArray(l) ? l : []).filter(Boolean).slice(0, k).map((s) => cutS(s, 60));
@@ -207,15 +209,17 @@ function favReadable(x, shelf) {
 }
 function favsHtml(list = favList(), sec = {}) {
   if (!list.length) return '';
+  const head = (tool = '') => `<div class="list-h"><h2 class="sec-h"><button type="button" class="pp-fold" aria-expanded="${FV.open}">즐겨찾기 <span class="sec-n">${list.length.toLocaleString()}편</span></button></h2>${tool}</div>`;
+  if (!FV.open) return head();
   const shelf = shelfTitles(), filter = LOCAL_KCI, only = filter && sec._fullText;
   const rows = only ? list.filter(e => e.f || favReadable(e.x, shelf)) : list;
   const expanded = only ? sec._fullAll : FV.all;
   const show = expanded ? rows : rows.slice(0, FAV_SHOW);
-  const toggle = filter ? `<button type="button" class="ki-check" aria-pressed="${only ? 'true' : 'false'}">${only ? '모두 표시 · 원문 '+rows.length.toLocaleString()+'편' : '원문 모아보기'}</button>` : '';
+  const toggle = filter ? `<button type="button" class="ki-check" aria-pressed="${only ? 'true' : 'false'}">원문 있는 것만${only ? ' · '+rows.length.toLocaleString()+'편' : ''}</button>` : '';
   const more = rows.length > show.length ? `<button type="button" class="more pp-favall">모두 보기 · ${rows.length.toLocaleString()}편</button>` : '';
   const empty = publicLinks.jams ? '즐겨찾기에 확인된 원문이 없습니다.' : '학회와 KCI 원문 목록을 아직 확인하지 못했습니다.';
   const body = show.length ? show.map(e => favRow(e, shelf)).join('') : `<p class="none ki-empty" role="status">${empty}</p>`;
-  return `<div class="list-h"><h2 class="sec-h">즐겨찾기 <span class="sec-n">${list.length.toLocaleString()}편</span></h2>${toggle}</div><div class="list law-list kci-list pp-favl">${body}${more}</div>`;
+  return `${head(toggle)}<div class="list law-list kci-list pp-favl">${body}${more}</div>`;
 }
 function favHomePaint(quiet) {
   const sec = document.querySelector('.pp-home > .pp-favs');
@@ -231,9 +235,9 @@ function favHomePaint(quiet) {
     y = under.getBoundingClientRect().top;
     if (y > c.getBoundingClientRect().top) return;
   }
-  const wasToggle = sec.contains(document.activeElement) && document.activeElement.matches('.ki-check');
+  const was = sec.contains(document.activeElement) && ['.pp-fold', '.ki-check'].find((q) => document.activeElement.matches(q));
   sec._h = h; sec.innerHTML = h; sec.hidden = !h;
-  if (wasToggle) sec.querySelector('.ki-check')?.focus({preventScroll:true});
+  if (was) sec.querySelector(was)?.focus({preventScroll:true});
   // (measured after: a browser that keeps the place itself (scroll anchoring) has already moved it, and nothing is added)
   if (y !== null) { const d = under.getBoundingClientRect().top - y; if (d) c.scrollTop += d; }
 }
@@ -242,6 +246,11 @@ function favSec(sec) {
   sec.hidden = !sec._h;
   sec.onclick = async (e) => {
     const t = e.target;
+    if (t.closest('.pp-fold')) {
+      FV.open = !FV.open; try { localStorage.setItem(FAV_OPEN, FV.open ? '1' : ''); } catch (e) { /* this time only */ }
+      favHomePaint();
+      return;
+    }
     if (LOCAL_KCI && t.closest('.ki-check')) {
       sec._fullText = !sec._fullText;
       favHomePaint();

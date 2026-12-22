@@ -56,6 +56,7 @@ const recFresh = () => { const p = (RC.busy || Promise.resolve()).then(recWork).
 // after a bookmark or a word on the shelf: ready by the time the first screen is opened again
 function recSoon() { if (LOCAL_KCI) { clearTimeout(RC.t); RC.t = setTimeout(recFresh, 1500); } }
 const recRows = () => { const skip = recSkip(); return RC.kept && favList().length ? RC.kept.rows.filter((x) => !skip(x)) : []; };
+const recRow = (x, shelf, opts) => kciRow(x, shelf, { ...opts, fav: favBtn(favOf(favXk(x)) || favKey(favXk(x)), !!favOf(favXk(x))) });
 let both = false;   // (추천 has enough to show: the two of them, on either list's heading)
 const recSwitch = (rec) => (both ? `<div class="pp-sort pp-rv" role="group" aria-label="보기">${[['rec', '추천', rec], ['new', '최신', !rec]].map(([v, t, on]) => `<button type="button" data-rv="${v}" class="${on ? 'on' : ''}" aria-pressed="${on}">${t}</button>`).join('')}</div>` : '');
 const recHead = () => `<div class="list-h"><h2 class="sec-h">KCI 법학 논문</h2>${recSwitch(true)}</div>`;
@@ -66,7 +67,7 @@ async function recSec(home, live) {
   const showNew = () => { view = 'new'; return kciNewSec(news, () => alive() && view === 'new'); };
   const draw = () => {
     const shelf = shelfTitles(), more = rows.length > show || (!of.end && of.rows.length < RC_MOST);
-    sec.innerHTML = `${recHead()}<div class="list law-list kci-list">${rows.slice(0, show).map((x) => kciRow(x, shelf, { x: true, jtap: true, fav: favBtn(favOf(favXk(x)) || favKey(favXk(x)), !!favOf(favXk(x))) })).join('')}${more ? '<button type="button" class="more">더 보기</button>' : ''}</div>`;
+    sec.innerHTML = `${recHead()}<div class="list law-list kci-list">${rows.slice(0, show).map((x) => recRow(x, shelf, { x: true, jtap: true })).join('')}${more ? '<button type="button" class="more">더 보기</button>' : ''}</div>`;
     sec.hidden = false;
   };
   const showRec = () => { view = 'rec'; draw(); news.hidden = true; };
@@ -124,4 +125,20 @@ async function recSec(home, live) {
   await showNew();
   if (alive()) sec.hidden = true;
 }
-export { recSec, recSoon, recSwitch };
+// the first three, from what is kept, for 전체's first screen (nothing kept: nothing said); more(): to all of them
+async function recBest(sec, live, more) {
+  await Promise.all([recReady(), KH.local]);
+  recSoon();   // (worked out anew in a while when what they were made of has changed: for the next visit)
+  const rows = LOCAL_KCI ? recRows() : [];
+  if (rows.length < RC_LEAST || !live() || !sec.isConnected) return;
+  const shelf = shelfTitles();
+  sec.innerHTML = `<h2 class="sec-h slot-h">추천 논문<button type="button" class="slot-more" aria-label="추천 논문 모두 보기">모두 보기 ›</button></h2><div class="list law-list kci-list">${rows.slice(0, 3).map((x) => recRow(x, shelf)).join('')}</div>`;
+  sec.hidden = false;
+  sec.onclick = (e) => {
+    const b = e.target.closest('.slot-more, [data-fav]'); if (!b) return;
+    if (!b.dataset.fav) { recView('rec'); more(); return; }
+    const id = b.closest('.kci-item').querySelector('[data-kci]').dataset.kci;
+    favPress(b, favXk(rows.find((x) => x.id === id)));
+  };
+}
+export { recBest, recSec, recSoon, recSwitch };
