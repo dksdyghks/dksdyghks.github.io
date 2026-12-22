@@ -420,26 +420,3 @@ export function issueMonth(pages, no, year) {
   }
   return '';
 }
-const OWN_NAME = /^(?:[가-힣]*법학?|비교법학?|법과정책|법률)?\s*연구(?:소|원)$|^법학?연구(?:소|원)$/;   // 법학연구소: no one's in particular
-// cur: the shelf's line (or null); row: KCI's record of this paper (journal, publisher, v, i, y, m); issue: its 권호 as the
-// journal writes it; pages: the paper's texts. What the line holds stays; what it lacks comes from the record. A record of
-// another journal, another issue or another year than the line's gives nothing (null), as does one that adds nothing.
-export function recordLine(cur, row, issue, pages) {
-  if (!row || !row.journal || !row.y) return null;
-  const c = cur || {}, had = !!c.journal && !junkName(c.journal);
-  let journal = had ? c.journal : row.journal;
-  if (had && norm(c.journal) !== norm(row.journal)) {
-    if (!norm(c.journal).endsWith(norm(row.journal))) return null;
-    if (/연구(?:소|원)\s/.test(c.journal)) journal = row.journal;   // (its publisher read with it: 가상대학교 법학연구소 가상법학)
-  }
-  const nums = (s) => (String(s || '').replace(/\(\s*통권[^)]*\)/, '').match(/\d+/g) || []);
-  const mine = nums(c.issue), theirs = nums(issue);
-  if (mine.length && theirs.length && (mine.length === theirs.length ? mine.join() !== theirs.join() : mine[mine.length - 1] !== theirs[theirs.length - 1])) return null;
-  const year = String(row.y), was = String(c.date || '');
-  if (was && was.slice(0, 4) !== year) return null;
-  const month = row.m ? String(row.m).padStart(2, '0') : issueMonth(pages, row.i || row.v, year);
-  const pub = tidy(row.publisher), society = c.society || naming.journalSociety(journal) || (pub && !OWN_NAME.test(pub) ? pub : '');
-  const out = { journal, society: norm(society) === norm(journal) ? '' : society, issue: /제\s*\d/.test(c.issue || '') || !issue ? c.issue || '' : issue,
-    date: was.length >= 7 ? was : month ? `${year}-${month}` : year };
-  return ['journal', 'society', 'issue', 'date'].every((k) => (c[k] || '') === out[k]) ? null : out;
-}

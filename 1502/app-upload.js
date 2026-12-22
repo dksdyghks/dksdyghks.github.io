@@ -1,13 +1,14 @@
 // 책장 (app.js's part): upload
 import * as api from './api.js';
 import * as store from './store.js';
-import { pdfkit, A, naming, papers, kci, $, esc, el, noNet, offline, S, I, lockShown, folderTrashed, fileById, folderById, folderPath } from './app.js';
+import * as match from './kci-match.js';
+import { pdfkit, A, naming, papers, kci, kciq, LOCAL_KCI, $, esc, el, noNet, offline, S, I, lockShown, folderTrashed, fileById, folderById, folderPath } from './app.js';
 import { renderBg, paint, patchList } from './app-draw.js';
 import { CAP } from './app-shelf.js';
 import { openFile } from './app-reading.js';
 import { morePages, nameFromBand, ocrSoon } from './app-ocr.js';
-import { notePaper, paperOf, stampPaper, readings, confirmOf, offerOf, confirmLater, upNew, upCheck, checkSheet, libSoon } from './app-paper-info.js';
-import { isDoc, toast, sheet, closeSheet, stem, rid } from './app-ui.js';
+import { notePaper, paperOf, stampPaper, refuted, readings, confirmOf, offerOf, confirmLater, upNew, upCheck, checkSheet, libSoon } from './app-paper-info.js';
+import { isDoc, toast, sheet, closeSheet, shownName, rid } from './app-ui.js';
 /* ================= upload ================= */
 // files dropped in: a dropped folder is opened, and the folders inside it, for its PDFs
 function filesFromDrop(dt) {
@@ -149,6 +150,7 @@ async function upload(fileList,kciOriginal='',known=null,how={}) {
   const skipped = fileList.length - pdfs.length;
   if (skipped) toast(`PDF나 한글 파일이 아닌 ${skipped}개는 건너뛰었습니다`);
   if (!pdfs.length) return;
+  if (LOCAL_KCI) kciq.ready().catch(() => {});   // (its small files on the way while the PDF is read)
   const folder = S.view.kind === 'home' ? (S.view.folder || null) : null;
   // Keep the KCI identifier for bibliography checks even with a readable display name.
   const orig=pdfs.length===1 && /^KCI_FI\d{9}\.pdf$/.test(kciOriginal)?kciOriginal:'';
@@ -194,6 +196,8 @@ function titleOn(pages, title, authors = []) {
     return authors.length > 0 && authors.every(a => bare(a) && by.includes(bare(a)));
   });
 }
+// (the paper chosen on its sheet and the one the index knows the file for: one work)
+const sameWork = (rec, known) => match.bears(rec.row, known.title) && (!known.authors?.length || !rec.authors?.length || known.authors.some((a) => rec.authors.some((b) => bare(a) === bare(b))));
 const wordsOn = (pages) => pages.some((p) => bare((p?.items || []).map((i) => i.s).join('')).length > 20);
 const nums = (v) => (String(v || '').match(/\d+/g) || []).map(Number);
 function sameIssue(rec, read) {   // the record's 권호, or the paper's printing of it (every number of the record in it)
@@ -228,19 +232,22 @@ async function uploadOne(u) {
     const pages = doc.numPages;
     if (!u.orig) u.orig = u.name = naming.tidyFileName(u.name);   // (….pdf.pdf, a stray ` at the end: the file's own name, tidied)
     if (u.kciOk && u.known) u.name = u.orig;   // keep the download name on a read failure or conflict
-    // what the first page says: "저자_제목" and where it was published — written only where it is sure (biblio.confirm: two
-    // witnesses); what is not is looked up in the catalogues next (libraryInfo), and offered if they do not bear it out
-    let first = null, c = null;
+    // which paper it is: KCI's record of it says its author, its title and where it was published (c.known). One the index does not
+    // hold is named by its first page where that is sure (biblio.confirm: two witnesses); what is not is looked up in the
+    // catalogues next (libraryInfo), and offered if they do not bear it out
+    let first = null, c = null, rec = null;
     try {
       const p1 = (await pdfkit.pageItems(doc, 0)).page;
       const p2 = pages > 1 ? (await pdfkit.pageItems(doc, 1)).page : null;
       first = await nameFromBand(doc, p1, p2, naming.withFileName(naming.readFirstPages(p1, p2, await morePages(doc), await kci.names()), u.orig || u.name), u.orig || u.name);
       c = await confirmOf({ orig: u.orig, name: u.name, folder: u.folder }, first);
-      if (!u.known) u.known = (await soughtAll()).find((r) => titleOn([p1, p2], r.title, r.authors) && !knownConflict(r, first)) || null;
-      const conflict = knownConflict(u.known, first);
+      rec = c && c.known;
+      if (!u.known) u.known = (await soughtAll()).find((r) => (rec ? sameWork(rec, r) : titleOn([p1, p2], r.title, r.authors) && !knownConflict(r, first))) || null;
+      const same = !!(rec && u.known) && sameWork(rec, u.known), conflict = rec ? !!u.known && !same : knownConflict(u.known, first);
       // (a scan has no words to bear it out: the paper it was put in for, if the owner chose one, is taken at their word)
-      u.sure = !!u.known && !conflict && (u.kciOk || titleOn([p1, p2], u.known.title, u.known.authors) || (u.chosen && !wordsOn([p1, p2])));
+      u.sure = !!u.known && !conflict && (same || u.kciOk || titleOn([p1, p2], u.known.title, u.known.authors) || (u.chosen && !wordsOn([p1, p2])));
       if (u.sure) {
+        if (same) u.known = { ...u.known, name: rec.name + '.pdf', line: rec.line };
         u.name = u.known.name;
         // (the record has only numbers — 51, 3 — and a journal's unit is guessed until learnt: 권 for 집, no 통권; the paper's own
         // 권호 as it prints it, when it bears the same numbers, is the one kept)
@@ -248,17 +255,18 @@ async function uploadOne(u) {
         if (rd) u.known = { ...u.known, line: { ...u.known.line, issue: sameIssue(u.known.line.issue, rd.issue) } };
         renderUploads();
       }
-      else if (!conflict && S.prefs.autoName !== false && c && c.name) { u.name = c.name + '.pdf'; renderUploads(); }
+      else if ((rec || !conflict) && S.prefs.autoName !== false && c && c.name) { u.name = c.name + '.pdf'; renderUploads(); }   // (chosen for another paper: it is named as what it is)
     } catch (e) { /* keeps the file's own name */ }
     let thumb = null;
     try { thumb = await pdfkit.thumbnail(doc); } catch (e) { /* no picture */ }
     set('up', { p: 0 });
     await api.uploadFile(id, new Blob([buf], { type: 'application/pdf' }), (p) => { u.p = p; renderUploads(); });
     if (thumb) { try { await api.putMeta(id, 'thumb', thumb, 'image/jpeg'); await store.put('thumbs', id, thumb); } catch (e) { thumb = null; } }
-    const r = await api.ops([{ op: 'addFile', file: { id, name: u.name, orig: u.orig, folder: u.folder, size: buf.byteLength, pages, thumb: !!thumb, text: false } }]);
-    const res = r.results[0];
-    if (!res.ok && res.error === 'no_folder') await api.ops([{ op: 'addFile', file: { id, name: u.name, orig: u.orig, folder: null, size: buf.byteLength, pages, thumb: !!thumb, text: false } }]);
-    S.index = r.index;
+    const line = !u.sure && rec ? rec.line : null;
+    const add = (folder) => api.ops([{ op: 'addFile', file: { id, name: u.name, orig: u.orig, folder, size: buf.byteLength, pages, thumb: !!thumb, text: false } }, ...(line ? [{ op: 'updateFile', id, set: { paper: line, suggest: null } }] : [])]);
+    let r = await add(u.folder);
+    if (!r.results[0].ok && r.results[0].error === 'no_folder') r = await add(null);
+    S.index = r.index; if (line) S.info[id] = line;
     if (u.sure) {   // (the record's line, as the owner's: nothing read or looked up later is laid over it, nothing offered)
       try { const r3 = await api.ops([{ op: 'updateFile', id, set: { paper: u.known.line, paperLock: true, nameLock: true, suggest: null } }]); S.index = r3.index; S.info[id] = u.known.line; }
       catch (e) { u.sure = false; }
@@ -269,19 +277,21 @@ async function uploadOne(u) {
     // page texts for search: after the file is safely stored, so a failure here never loses the upload
     try {
       const t = await pdfkit.textIndex(doc, A, (p) => { u.p = p; renderUploads(); });
-      stampPaper(t, u.sure ? u.known.line : paperOf(c && c.line));
+      stampPaper(t, u.sure ? u.known.line : line || paperOf(c && c.line));
       notePaper(id, t);
+      const against = !!line && refuted(id, line);   // (it cites works newer than the record's year: another paper's record)
+      if (against) { stampPaper(t, null); S.info[id] = null; }
       const gz = await pdfkit.gzipJSON(t);
       await api.putMeta(id, 'text', gz, 'application/gzip');
       await store.put('texts', id, t);
       const scan = (await pdfkit.picturePages(doc, t.pages).catch(() => [])).length;   // a scan: its words are read next (글자 읽기)
-      const r2 = await api.ops([{ op: 'updateFile', id, set: { text: true, ...(scan ? { scan } : {}) } }]);
+      const r2 = await api.ops([{ op: 'updateFile', id, set: { text: true, ...(scan ? { scan } : {}), ...(against ? { paper: null } : {}) } }]);
       S.index = r2.index;
       if (scan) ocrSoon(1500);
     } catch (e) { /* search will not include this file */ }
     doc.destroy();
     await store.put('kv', 'index', S.index);
-    readings.set(id, first); if (!u.sure) { await confirmLater(id); upNew.add(id); }
+    readings.set(id, first); if (!u.sure && !rec) { await confirmLater(id); upNew.add(id); }
     set('done');
     renderBg();
     libSoon();   // what its first page did not say: asked of the libraries now, not at the next start
@@ -306,7 +316,7 @@ function renderUploads() {
   paint(box._up.top, `<div class="up-h"><b>${active ? `올리는 중 ${S.uploads.length - active}/${S.uploads.length}` : '올리기 끝' + (nChk ? ` · ${nChk}편 확인 필요` : '')}</b>${active ? '' : '<button class="ib" data-x aria-label="닫기">' + I.close + '</button>'}</div>
     ${S.uploads.some((u) => u.status === 'error' && u.full) ? '<p class="up-note">저장 공간(9GB)이 찼습니다. 휴지통을 비우거나 논문을 지운 뒤 <b>다시</b>를 누르세요.</p>' : ''}
     ${S.uploads.length > 30 ? `<p class="up-sum">${S.uploads.filter((u) => u.status === 'done').length}편 완료${S.uploads.filter((u) => u.status === 'dup').length ? ` · 이미 있던 ${S.uploads.filter((u) => u.status === 'dup').length}편` : ''}${S.uploads.filter((u) => u.status === 'error').length ? ` · 실패 ${S.uploads.filter((u) => u.status === 'error').length}편` : ''}${active ? ` · 남은 ${active}편` : ''}</p>` : ''}`);
-  patchList(box._up.ul, (S.uploads.length > 30 ? S.uploads.filter((u) => !['done', 'dup', 'wait'].includes(u.status)).concat(S.uploads.filter((u) => u.status === 'wait').slice(0, 3)) : S.uploads), (u) => u.key, (u) => `<li class="${u.status}${u.status === 'dup' ? ' up-dup' : ''}"><span class="n">${esc(stem(u.name))}</span><span class="s">${u.msg ? esc(u.msg) : label[u.status]}${u.status === 'up' || u.status === 'index' ? ' ' + Math.round(u.p * 100) + '%' : ''}</span>${u.status === 'error' ? (u.bad ? `<button class="btn small ghost" data-up-drop="${u.key}">닫기</button>` : `<button class="btn small" data-retry="${u.key}">다시</button>`) : u.status === 'dup' && u.have && fileById(u.have) ? `<button class="btn small ghost" data-up-open="${u.have}">열기</button>` : chk(u) ? `<button class="btn small ghost" data-up-chk="${u.id}">확인</button>` : u.status === 'done' && u.id && fileById(u.id) ? `<button class="btn small ghost" data-up-open="${u.id}">열기</button>` : ''}<i class="upbar"><b style="width:${u.status === 'done' || u.status === 'dup' ? 100 : Math.round((u.status === 'up' ? u.p * 0.9 : u.status === 'index' ? 0.9 + u.p * 0.1 : 0) * 100)}%"></b></i></li>`);
+  patchList(box._up.ul, (S.uploads.length > 30 ? S.uploads.filter((u) => !['done', 'dup', 'wait'].includes(u.status)).concat(S.uploads.filter((u) => u.status === 'wait').slice(0, 3)) : S.uploads), (u) => u.key, (u) => `<li class="${u.status}${u.status === 'dup' ? ' up-dup' : ''}"><span class="n">${esc(shownName({ name: u.name }))}</span><span class="s">${u.msg ? esc(u.msg) : label[u.status]}${u.status === 'up' || u.status === 'index' ? ' ' + Math.round(u.p * 100) + '%' : ''}</span>${u.status === 'error' ? (u.bad ? `<button class="btn small ghost" data-up-drop="${u.key}">닫기</button>` : `<button class="btn small" data-retry="${u.key}">다시</button>`) : u.status === 'dup' && u.have && fileById(u.have) ? `<button class="btn small ghost" data-up-open="${u.have}">열기</button>` : chk(u) ? `<button class="btn small ghost" data-up-chk="${u.id}">확인</button>` : u.status === 'done' && u.id && fileById(u.id) ? `<button class="btn small ghost" data-up-open="${u.id}">열기</button>` : ''}<i class="upbar"><b style="width:${u.status === 'done' || u.status === 'dup' ? 100 : Math.round((u.status === 'up' ? u.p * 0.9 : u.status === 'index' ? 0.9 + u.p * 0.1 : 0) * 100)}%"></b></i></li>`);
   // (a file already on the shelf is a finished one too — its row grey, with the way to it: the panel goes by itself 5 s after
   // the last one is done; one that failed keeps it, for 다시)
   room(Math.ceil(box.getBoundingClientRect().height) + 18);   // (the list's end kept clear of the panel: room at its foot, nothing above moves)

@@ -10,7 +10,7 @@ import * as store from './store.js';
 // is turned on (WRITE_ON): its saved drafts stay where they are either way.
 let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write;
 // the shelf's own parts (app-*.js) come with the rest: what this file calls of them is set once they are in (loadRest)
-let whenReaderIdle, takeMarks, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, courtSheet, caseSheet, takeShared, takeOpened, textOf, flushOps, applyPending, doOps, getBytes, openFile, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid;
+let whenReaderIdle, takeMarks, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, courtSheet, caseSheet, takeShared, takeOpened, textOf, flushOps, applyPending, doOps, getBytes, openFile, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid;
 // what more than one of those parts sets (each kept here, read and written as shared.<name>)
 const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, notebookStatus: '', memoSnapshotDirty: true };
 let restP = null;
@@ -96,7 +96,7 @@ function loadRest() {
     ({ getBytes, openFile } = m[36]);
     ({ whenReaderIdle, takeMarks, syncMarksAll, fetchAllMarks } = m[38]);
     ({ morePages, nameFromBand, needsOcr, ocrSoon, ocrData } = m[39]);
-    ({ notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, fillPaperInfo, libSoon } = m[40]);
+    ({ notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon } = m[40]);
     ({ stateDirty, restorePositions, pushState, prefetch } = m[41]);
     ({ onPop, navNow, navHash, toast, hideToast, sheet, closeSheet, confirmBox, rid } = m[43]);
   }).catch((e) => { restP = null; throw e; });
@@ -768,7 +768,7 @@ async function preparePending() {
       if (!navigator.onLine || document.hidden) break;
       const f = fileById(f0.id); if (!f || !f.pending) continue;
       const set = { pending: false };
-      let doc = null;
+      let doc = null, rec = null;
       try { doc = await pdfkit.openBytes(await (await getBytes(f)).arrayBuffer()); }
       catch (e) { if (api.isOffline(e)) break; }   // a PDF that will not open: stop trying, it stays as it came
       if (doc) {
@@ -779,8 +779,8 @@ async function preparePending() {
           const p2 = doc.numPages > 1 ? (await pdfkit.pageItems(doc, 1)).page : null;
           first = await nameFromBand(doc, p1, p2, naming.withFileName(naming.readFirstPages(p1, p2, await morePages(doc), await kci.names()), f.orig || f.name), f.orig || f.name);
           readings.set(f.id, first);
-          // (named only when the name is sure — two witnesses; else it keeps its name and the catalogues are asked next: libraryInfo)
-          c = await confirmOf(f, first);
+          // (named only when the name is sure — KCI's record of the paper, or two witnesses; else it keeps its name and the catalogues are asked next: libraryInfo)
+          c = await confirmOf(f, first); rec = c && c.known;
           if (c && c.name && nameFree(f)) set.name = c.name + '.pdf';
         } catch (e) { /* keeps its name */ }
         try { const th = await pdfkit.thumbnail(doc); await api.putMeta(f.id, 'thumb', th, 'image/jpeg'); await store.put('thumbs', f.id, th); set.thumb = true; } catch (e) { /* no picture */ }
@@ -795,7 +795,7 @@ async function preparePending() {
         const r = await api.ops([{ op: 'updateFile', id: f.id, set }]);
         S.index = r.index; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); syncTags.lib = '';
         if (set.scan) ocrSoon(1500);
-        if (doc) { await confirmLater(f.id); libSoon(); }
+        if (doc) { if (rec) await settleRecord(f.id, rec); else await confirmLater(f.id); libSoon(); }
         if (S.reader) { renderUsage(); readerSync(); } else renderBg();
       } catch (e) { break; }
     }

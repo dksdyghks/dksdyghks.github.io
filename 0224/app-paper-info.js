@@ -1,6 +1,7 @@
 // 책장 (app.js's part): where a paper was published, its name, the catalogues' records
 import * as api from './api.js';
 import * as store from './store.js';
+import * as match from './kci-match.js';
 import { pdfkit, naming, papers, research, biblio, kci, kciq, LOCAL_KCI, verify, $, esc, S, syncTags, syncOn, liveFiles, fileById, folderPath, texted, citedY, infoAsked } from './app.js';
 import { renderBg } from './app-draw.js';
 import { fgWait, copyText } from './app-tables.js';
@@ -149,10 +150,12 @@ const shareName = (f) => /^공유로 넣은 PDF/.test((f && f.name) || '');
 // a name still the file's own (as it came, or a share's stand-in), never one the owner gave: the only names written automatically
 const nameFree = (f) => !!f && !f.nameLock && (shareName(f) || (S.prefs.autoName !== false && (!f.orig || f.name === f.orig || misnamed(f))));
 const plain = (n) => String(n || '').replace(/(?:\.pdf)+$/i, '');
-// (or one an earlier reading wrote with no person for its author: a phrase of the English title — Cloud Computing_클라우드 …)
+// (or one an earlier reading wrote with no person for its author: a phrase of the English title — Cloud Computing_클라우드 …, a
+// title of address — 대법관_…)
+const OFFICE = /^(?:대법관|대법원장|재판관|헌법재판관|판사|검사|교수|박사|변호사|장관|위원장|의원)_/;
 const misnamed = (f) => {
   const s = plain(f.name), cut = s.indexOf('_'), au = s.slice(0, cut), title = s.slice(cut + 1);
-  return cut > 0 && !!f.orig && f.name !== f.orig && /[가-힣]/.test(title) && !naming.GENRE.test(au.trim()) && /^[A-Za-z' ’-]+$/.test(au);
+  return cut > 0 && !!f.orig && f.name !== f.orig && /[가-힣]/.test(title) && !naming.GENRE.test(au.trim()) && (/^[A-Za-z' ’-]+$/.test(au) || OFFICE.test(s));
 };
 let ownP = null;
 const ownWorks = () => (ownP = ownP || research.mine().then((m) => (m && Array.isArray(m.own) ? m.own : [])).catch(() => { ownP = null; return []; }));
@@ -162,126 +165,70 @@ async function confirmCtx(f, more = {}) {
   return { fileName: f.orig || f.name || '', folder: f.folder ? folderPath(f.folder).map((x) => x.name).join(' / ') : '', texts: t && Array.isArray(t.pages) ? t.pages : [],
     own: await ownWorks(), kciJournals: await kci.journals().catch(() => []), ...more };
 }
-// Use the small search postings, not the DOI lookup that loads every metadata block.
-// Never send the PDF or its text to a catalogue here. A search hit alone is not proof.
-// Letters alone, and every way KCI ends a main title: its dash often has no space before it (개선 방안- 판례를 중심으로 …).
-const titleKey = (s) => biblio.norm(s);
-const rowMain = (t) => papers.mainTitle(biblio.kciCut(t) || t);
-const sameRow = (row, title) => [row.t, papers.mainTitle(row.t), biblio.kciCut(row.t)].some((x) => x && titleKey(x) === titleKey(title));
-// (the title as a file bears it: the record's main title, or its words up to any of its dashes — 법관유보-무능과 월권?)
-const bears = (row, title) => { const k = titleKey(title); return titleKey(rowMain(row.t)) === k || [...String(row.t).matchAll(/[-―—–:]/g)].some((m) => titleKey(row.t.slice(0, m.index)) === k); };
-const rowName = (row) => (naming.authorText(row.a) + '_' + rowMain(row.t)).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
-const wellNamed = (row) => !!row && !!row.t && row.a?.length > 0 && new Set(row.a).size === row.a.length && row.a.every((a) => /^(?:[가-힣]{2,5}|\p{Script=Latin}[\p{Script=Latin} .'’-]{2,40})$/u.test(a));
-const kciNumber = (name) => kci.artiIdOf(name) || /^(ART\d{9})(?:\s*\(\d+\))?\.pdf$/i.exec(name)?.[1].toUpperCase() || '';
-// → { row, authors, sure } (sure: the file is KCI's own of that number, its page saying nothing against it), { conflict },
-// { only: row } (the one record of the title, no author read to bear it out: offered, never written) or nothing
-async function indexedByline(read, ctx) {
-  const ev = read?.ev, page = ev?.page || {}, id = kciNumber(ctx.fileName);
-  const title = !read || read.misread || read.titleFromFile || page.rival ? '' : page.title || '';
-  const printed = page.authors || [], doi = ev?.printed?.doi?.toLowerCase();
-  // (a page may print the DOI of the issue's paper before it as well: this record's own, printed there too, is no conflict)
-  const front = (ev?.texts?.[ev?.page0 || 0] || '').toLowerCase();
-  const otherDoi = (row) => !!doi && !!row.doi && doi !== row.doi.toLowerCase() && !front.includes(row.doi.toLowerCase());
-  if (id) {
-    const row = await kciq.article(id);
-    if (!row || row.id !== id) return;
-    // (a page with no title to read — a scan, a page that begins at its text — says nothing against KCI's number)
-    if ((title && titleKey(title).length >= 5 && !sameRow(row, title)) || otherDoi(row) ||
-        (title && printed.some((a) => /[가-힣]/.test(a) && !row.a?.includes(a)))) return { conflict: true };
-    if (!wellNamed(row) || naming.bylineDoubt((ev?.texts?.[ev.page0 || 0] || '').slice(0, 1200), row.a)) return;
-    return { row, authors: row.a, sure: true };
-  }
-  // (a scan's or a drawn title: the file's own name may be it)
-  const readT = title || String(naming.nameParts(ctx.fileName).title || '').replace(/_/g, ' '), t = titleKey(readT);
-  if (t.length < 10 || !/[가-힣]/.test(t)) return;
-  const words = (readT.match(/[가-힣]{2,}/g) || []).sort((a, b) => b.length - a.length);
-  if (!words.length) return;
-  const result = await kciq.search(words.slice(0, 3).map((w) => w.slice(0, 5)).join(' '), { size: 8 });
-  if (result.total !== result.rows.length) return;
-  const matches = result.rows.filter((x) => x.id && sameRow(x, readT) && !otherDoi(x));
-  if (matches.length !== 1) return matches.length > 1 || (doi && result.rows.some((x) => titleKey(x.t) === t && x.doi)) ? { conflict: true } : undefined;
-  const row = matches[0], authors = row.a, text = (ev.texts?.[ev.page0 || 0] || '').slice(0, 1200);
-  if (!authors?.length || !authors.every((a) => /^[가-힣]{2,5}$/.test(a)) || !wellNamed(row) || naming.bylineDoubt(text, authors)) return;
-  if (printed.some((a) => /[가-힣]/.test(a) && !authors.includes(a))) return { conflict: true };
-  // Require either an exact byline already read or every name printed together
-  // right after the title. A note citing this paper later in the PDF is insufficient.
-  const flat = titleKey(text.replace(/\d{1,2}\s*\)/g, '')), at = flat.indexOf(t);
-  const together = at >= 0 && at < 550 && flat.slice(at + t.length, at + t.length + 180)
-    .split(/논문요지|국문초록|국문요약|목차|요약|주제어/)[0].includes(authors.join(''));
-  if (!title || (!together && !(printed.length === authors.length && printed.every((a, i) => a === authors[i])))) return { only: row };
-  if (fileAuthors(ctx.fileName, title)?.some((a) => !authors.includes(a))) return { conflict: true };
-  return { row, authors };
+/* ---------- KCI's record of the very paper (kci-match.js): asked first. Told by its number, its DOI, or its title and authors on
+   its first pages, the paper's name and line are the record's, whole; what is read from the page alone is only for a paper the
+   index does not hold. ---------- */
+const within = (p, ms) => { let t; return Promise.race([p, new Promise((r) => { t = setTimeout(r, ms); })]).finally(() => clearTimeout(t)); };
+// → its record (match.recordOf: { row, name, title, authors, line }), { offer } a record of the title alone, { conflict }, null:
+// the index does not hold it; undefined: not reached in time, to be asked again
+function recordFor(f, read, pages, { ms = 8000, deep = false } = {}) {
+  if (!LOCAL_KCI) return Promise.resolve(null);
+  const at = { fileName: f.orig || f.name || '', name: f.name || '', read, pages, line: infoOf(f), deep };
+  return within((async () => {
+    if (!(await kciq.ready())) return undefined;
+    const told = await match.tell(at);
+    return told && told.row ? match.recordOf(told, at) : told;
+  })().catch(() => undefined), ms);
 }
-// The paper told by its own first pages alone, for a file whose PDF is not here or whose page reading failed: the one record of
-// the index whose main title stands at the head of a page with every one of its authors right after it. (A page that lists
-// several papers, or names no author after the title, tells none.) line: where it was published, when that is known
-async function rowOfText(pages, line, fileName) {
-  const heads = (pages || []).slice(0, 3).map((t) => String(t || '').slice(0, 2500));
-  const keys = heads.map(titleKey);
-  if (!keys.some((k) => k.length >= 30)) return null;
-  const rows = new Map(), take = (r) => { for (const x of (r && r.rows) || []) if (x.id && !rows.has(x.id)) rows.set(x.id, x); };
-  const told = () => {
-    const hits = [];
-    for (const row of rows.values()) {
-      if (!wellNamed(row)) continue;
-      const k = titleKey(rowMain(row.t));
-      if (k.length < 8) continue;
-      for (const h of keys) {
-        const at = h.indexOf(k);
-        if (at < 0 || at > 700) continue;
-        const after = h.slice(at + k.length, at + k.length + 420);
-        if (row.a.every((a) => after.includes(titleKey(a)))) { hits.push({ row, k }); break; }
-      }
-    }
-    if (!hits.length) return null;
-    hits.sort((a, b) => b.k.length - a.k.length);
-    const [best] = hits, by = [...best.row.a].sort().join();
-    return hits.every((h) => best.k.includes(h.k) && [...h.row.a].sort().join() === by) ? best.row : null;
-  };
-  const by = naming.nameParts(fileName || '').authors;
-  if (by) take(await kciq.search(by.join(' '), { size: 40 }));
-  const y = Number((/(?:19|20)\d{2}/.exec((line && line.date) || '') || [])[0]);
-  // (the journal's papers of that year: several journals may bear one name — 법학연구 — so a few of them)
-  if (line && line.journal && y && typeof kciq.journals === 'function') {
-    const same = ((await kciq.journals().catch(() => null)) || []).filter((j) => libNorm(j[0]) === libNorm(line.journal)).slice(0, 8);
-    for (const j of same) take(await kciq.search('', { journal: j[0] + '\u0001' + (j[1] || ''), y0: y, y1: y, sort: 'new', page: 1, size: 200 }));
-  }
-  let row = told();
-  if (row) return row;
-  const seen = new Set();
-  for (const h of heads) for (const l of h.split('\n').slice(0, 14)) {
-    const words = (l.match(/[가-힣]{2,}/g) || []).sort((a, b) => b.length - a.length).slice(0, 3).map((w) => w.slice(0, 5));
-    if (l.length > 90 || words.length < 2 || words.join('').length < 6 || seen.has(words.join()) || seen.size >= 10) continue;
-    seen.add(words.join());
-    take(await kciq.search(words.join(' '), { size: 40 }));
-  }
-  return told();
+// the record's name for a file whose own name is not to be written over: offered, where the record is certain and says something else
+const otherName = (f, rec) => (rec.sure && rec.name && !f.nameLock && S.prefs.autoName !== false && !match.namedAs(f.name, rec) && !match.ownWords(f.name, rec) && !naming.GENRE.test(plain(f.name).split('_')[0].trim()) ? rec.name : null);
+// what of a file its record sets right: its name while it is still the file's own, names no author, or gives this very title to
+// someone else; its line where the owner set none (a record the paper itself does not bear out only fills one of the same issue).
+// What was offered before goes once it is settled: written, or what the file has says the same. What a certain record says
+// otherwise than the file and is not to be written over it is offered. Null when all is well
+function recordSet(f, rec, free = nameFree(f)) {
+  const set = {}, cur = infoOf(f), line = rec.line && !refuted(f.id, rec.line) ? rec.line : null;
+  const may = !f.nameLock && (S.prefs.autoName !== false || shareName(f)), name = may ? match.betterName(f.name, rec, free) : '';
+  if (name) set.name = name + '.pdf';
+  const next = line && !locked(f) ? match.betterLine(cur, line, !rec.sure) : null;
+  if (next) set.paper = next;
+  const named = !!name || match.namedAs(f.name, rec), lined = !!next || (!!line && match.sameIssue(cur, line));
+  const parts = [...(named ? ['name'] : []), ...(lined ? ['paper'] : [])], had = f.suggest || null;
+  let left = had && parts.length ? suggestLess(f, parts) : had;
+  const says = (k, v) => { left = { ...(left || {}), ...v, why: [...((left && left.why) || []).filter((w) => !k.some((x) => w.startsWith(x + ':'))), ...k.map((x) => x + ':KCI 일치')], at: Date.now() }; };
+  if (!named && otherName(f, rec) && (had || {}).name !== rec.name) says(['name'], { name: rec.name });
+  if (line && !lined && !locked(f) && rec.by === 'text' && !(had && had.paper)) { const ks = LINE_KEYS.filter((k) => line[k] && line[k] !== (cur[k] || '')); says(ks, { paper: line }); }
+  if (JSON.stringify(left) !== JSON.stringify(had)) set.suggest = left;
+  return Object.keys(set).length ? set : null;
+}
+async function sendOps(ops) {
+  for (let i = 0; i < ops.length; i += 40) S.index = (await api.ops(ops.slice(i, i + 40))).index;
+  applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); syncTags.lib = '';
+}
+// (borne out by the record: what its own text prints elsewhere — the issue of a work it cites — is not asked about: libraryInfo)
+async function borneOut(id) { verAsked ||= (await store.get('kv', 'verify1').catch(() => null)) || {}; verAsked[id] = Date.now(); store.put('kv', 'verify1', verAsked).catch(() => {}); }
+async function settleRecord(id, rec) {
+  const f = fileById(id); if (!f || f.trashed) return false;
+  const set = recordSet(f, rec);
+  if (rec.line) await borneOut(id);
+  if (!set) return false;
+  try { await sendOps([{ op: 'updateFile', id, set }]); } catch (e) { return false; }   // (next time)
+  if (set.paper) S.info[id] = set.paper;
+  return true;
 }
 // a file name that tells nothing of the paper: a shop's, KCI's or a database's number
 const numbered = (f) => naming.downloadName(plain(f.name)) === '';
 // the authors a file's own name gives — none where the name is only the title, its spaces underscores (가상국과_연합의_행정부에_)
-const fileAuthors = (name, title) => (titleKey(title).startsWith(titleKey(plain(name))) ? null : naming.nameParts(name).authors);
-async function confirmOf(f, read, more) {
+const fileAuthors = (name, title) => (biblio.norm(title).startsWith(biblio.norm(plain(name))) ? null : naming.nameParts(name).authors);
+// → biblio.confirm's answer, with the record's name and line in place of the page's where the index holds the paper. known: the
+// record, when it says both (nothing is left to ask of anyone). told: what the index said, for a second call with more to go by
+async function confirmOf(f, read, more, ms) {
   try {
     const ctx = await confirmCtx(f, more);
-    let conflict = false, named = '', only = null;
-    if (LOCAL_KCI && nameFree(f)) {
-      let timer;
-      try {
-        const hit = await Promise.race([indexedByline(read, ctx), new Promise(resolve => { timer=setTimeout(resolve, 1800); })]);
-        if (hit?.conflict) conflict = true;
-        else if (hit?.only) only = hit.only;
-        else if (hit?.sure && !(read?.ev?.page?.title && !read.misread && !read.titleFromFile)) named = rowName(hit.row);
-        else if (hit && (!ctx.kci || (biblio.kciSame(hit.row.t, ctx.kci) && !hit.authors.some(a=>ctx.kci.authorOk?.[a]===false)))) {
-          const { row, authors } = hit;
-          const page = { ...read.ev.page, authors };
-          read = { ...read, authors, ev: { ...read.ev, page } };
-          ctx.kci = { ...ctx.kci, title: row.t, authorOk: Object.fromEntries(authors.map(a => [a,true])) };
-        }
-      } catch { /* offline or incomplete index: keep the ordinary confirmation path */ }
-      finally { clearTimeout(timer); }
-    }
+    const told = more && 'told' in more ? more.told : await recordFor(f, read, ctx.texts, { ms, deep: nameFree(f) });
+    const rec = told && told.row ? told : null, conflict = !!(told && told.conflict);
     const c = biblio.confirm(read, ctx);
+    c.told = told;
     const by = fileAuthors(ctx.fileName, c.title.value);
     const authors = c.authors.value || [];
     if (conflict || (authors.length && by?.some(a=>!authors.includes(a))) ||
@@ -289,24 +236,21 @@ async function confirmOf(f, read, more) {
       c.suggest.name = null;
       c.name = null;
     }
-    if (!named && !c.name && LOCAL_KCI && nameFree(f)) {
-      let timer;
-      const row = await Promise.race([rowOfText(read?.ev?.texts?.length ? read.ev.texts : ctx.texts, f.paper, ctx.fileName).catch(() => null), new Promise((resolve) => { timer = setTimeout(resolve, 6000); })]);
-      clearTimeout(timer);
-      // (the page's own reading, its DOI or the file's name against the record: not settled)
-      const front = String(read?.ev?.texts?.[read.ev.page0 || 0] || '').toLowerCase(), doi = (read?.ev?.printed?.doi || '').toLowerCase();
-      const off = row && ((read?.ev?.page?.authors || []).some((a) => /^[가-힣]{3}$/.test(a) && !row.a.includes(a)) ||
-        (doi && row.doi && doi !== row.doi.toLowerCase() && !front.includes(row.doi.toLowerCase())) ||
-        (fileAuthors(ctx.fileName, row.t) || []).some((a) => !row.a.includes(a)));
-      if (row && !off) named = rowName(row);
+    if (rec) {
+      if (rec.name) { c.name = match.ownWords(f.name || f.orig, rec) ? null : nameFree(f) ? rec.name : otherName(f, rec); c.suggest.name = null; c.authors = { ...c.authors, src: ['kci'], sure: true, against: [] }; }   // (over a name not the file's own it is only offered: settle)
+      if (rec.line) { c.line = rec.line; c.suggest.line = null; }
+      if (rec.name && rec.line) c.known = rec;
+      if (rec.name || c.name) return c;
     }
-    if (named) c.name = named;
-    // (a number says nothing: what page 1 itself says, with nothing against it, is written for it — else KCI's title alone)
-    else if (!c.name && !conflict && numbered(f) && nameFree(f) && !c.title.against.length && !c.authors.against.length && !c.why.length && c.title.value && !read?.misread) {
-      if (c.authors.value?.length && c.suggest.name) c.name = c.suggest.name;
-      else if (c.title.sure) c.name = c.title.value.replace(/[\\/:*?"<>|]+/g, ' ').trim();
+    // (a number says nothing: what page 1 itself says, with nothing against it, is written for it — else a title alone)
+    const bare = (t) => t.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!c.name && !conflict && numbered(f) && nameFree(f) && !c.title.against.length && !c.authors.against.length && !c.why.length && c.title.value && !read?.misread) {
+      if (naming.runsOn(c.title.value)) c.suggest.name = null;   // (… 만족을 얻는: its last word read as an author)
+      else if (c.authors.value?.length && c.suggest.name) c.name = c.suggest.name;
+      else if (c.title.sure) c.name = bare(c.title.value);
     }
-    else if (only && !c.name && !authors.length && !conflict) { c.suggest.name = rowName(only); c.authors.src.push('kci'); }
+    if (rec && !c.name && numbered(f) && nameFree(f)) c.name = bare(rec.title);   // (a record that names no author)
+    if (told && told.offer && !c.name && !authors.length) { c.suggest.name = match.nameOf(match.authorsOf(told.offer), match.rowMain(told.offer.t)) || null; if (c.suggest.name) c.authors.src.push('kci'); }
     return c;
   } catch { return null; }
 }
@@ -485,8 +429,11 @@ function checkSheet(id) {
   const rowOf = (k) => `<li data-k="${k}"><span class="ck-f">${FIELD_LABEL[k]}</span><span class="ck-v">${val(k)}${k !== 'name' && k !== 'drop' && cur[k] ? `<span class="ck-was">지금 ${esc(k === 'date' ? pubText(cur[k]) : cur[k])}</span>` : ''}<span class="ck-why">${esc(gone.includes(k) ? '이 기록에는 없음' : whyOf(k) || '한 곳에서만 확인됨')}</span></span>${each && !(other && k !== 'name' && k !== 'journal') ? `<button class="btn small ghost ck-one" data-one="${k}">이것만</button>` : '<span></span>'}</li>`;
   const box = sheet(`<h2>정보 확인</h2><p class="sheet-p small">${esc(shownName(f))}</p><p class="sheet-p small ck-lead">${o.drop && !o.name ? '본문과 맞지 않아 보이는 게재 정보입니다.' : (o.name && !nameFree(f)) || (Object.keys(o.paper).length && locked(f)) ? '지금 정보와 다른 기록이 있습니다. 지금 것은 그대로 둡니다.' : '한 곳에서만 확인되어 아직 쓰지 않은 정보입니다.'}</p><ul class="ck-list">${parts.map(rowOf).join('')}</ul>`
     + `<div class="row-btns"><button class="btn ghost keep">그대로 두기</button><span class="sp"></span><button class="btn ghost fix">고치기</button><button class="btn primary ok">맞음</button></div>`);
+  // (written to meanwhile — by the round, by another device: what the sheet shows is no longer what 맞음 would mix with)
+  const asIs = () => { const x = fileById(id); return JSON.stringify([x && x.name, x && infoOf(x), (x && x.suggest) || null]); }, shown = asIs();
+  const moved = () => { if (asIs() === shown) return false; closeSheet(); if (offerOf(fileById(id))) checkSheet(id); else toast('정보가 방금 바뀌었습니다'); return true; };
   const take = async (ks) => {
-    const now = fileById(id); if (!now) return;
+    const now = fileById(id); if (!now || moved()) return;
     const set = {}, taken = [];
     if (ks.includes('name') && o.name) { set.name = o.name + '.pdf'; set.nameLock = true; taken.push('name'); }
     const pk = ks.filter((k) => LINE_KEYS.includes(k));
@@ -510,6 +457,7 @@ function checkSheet(id) {
   $('.ok', box).onclick = () => take(parts);
   box.addEventListener('click', (e) => { const b = e.target.closest('[data-one]'); if (b) take(b.dataset.one === 'journal' && other ? LINE_KEYS.filter((k) => o.paper[k]) : [b.dataset.one]); });
   $('.keep', box).onclick = async () => {
+    if (moved()) return;
     const set = { suggest: null };
     if (o.name) set.nameLock = true;
     if (Object.keys(o.paper).length || o.drop) { set.paper = paperOf(cur) || null; set.paperLock = true; }
@@ -520,6 +468,7 @@ function checkSheet(id) {
   };
   // (a name and a line offered: the name first, then the line, one sheet after the other)
   $('.fix', box).onclick = async () => {
+    if (moved()) return;
     if (o.name && !(await renameFile(id, o.name))) return;
     if (!o.name || Object.keys(o.paper).length || o.drop) pubEditSheet(fileById(id) || f, o.drop ? {} : { ...cur, ...(other ? o.whole : o.paper) });
   };
@@ -546,7 +495,7 @@ async function fillPaperInfo() {
   filling = true;
   try {
     // (a number or a bare title for a name is what the shelf shows worst: put right before anything else is read)
-    if (livePapers().some(unnamed)) { await numberNames().catch(() => {}); await textNames().catch(() => {}); }
+    if (livePapers().some(unnamed)) await recordRound().catch(() => {});
     for (const f of livePapers().filter((x) => x.text && !x.paper && !locked(x) && !askedInfo.has(x.id) && ((!(x.id in S.info) && Date.now() - (infoAsked[x.id] || 0) > 864e5) || askAgain(x.id)))) {   // (a line the index keeps needs no texts fetched)
       if (!navigator.onLine || document.hidden) break;
       if (needsOcr(f) || OCR.id === f.id) continue;   // a scan still to be read: its reading fills this in (and writes its texts)
@@ -590,14 +539,13 @@ async function fillPaperInfo() {
           await api.putMeta(f.id, 'text', await pdfkit.gzipJSON(t), 'application/gzip');
         }
         notePaper(f.id, { paper });
-        if (!paper || (c && c.suggest.line)) await confirmLater(f.id);
+        if (c && c.known) await settleRecord(f.id, c.known);
+        else if (!paper || (c && c.suggest.line)) await confirmLater(f.id);
       } catch (e) { /* next time */ } finally { if (doc) doc.destroy(); }
     }
   } finally { filling = false; }
   await clearRefuted().catch(() => {});
-  await numberNames().catch(() => {});
-  await textNames().catch(() => {});
-  await recordLines().catch(() => {});
+  await recordRound().catch(() => {});
   await rereadLines().catch(() => {});
   libraryInfo();
 }
@@ -623,132 +571,64 @@ async function clearRefuted() {
     if (!S.reader) renderBg();
   } finally { clearing = false; }
 }
-// Once for each KCI download on the shelf (KCI_FI…pdf): its name set by KCI's record of that number where it is still the file's
-// own, has no author, or gives this very title to someone else. It needs neither the PDF nor its texts, so any device does it.
-// A name the owner gave is left (nameLock), as is one of another title. What each was is kept (kv numberNamed: id → name before).
-async function numberNames() {
-  if (!LOCAL_KCI || S.prefs.autoName === false || !navigator.onLine) return;
-  const done = (await store.get('kv', 'numberNamed').catch(() => null)) || {}, ops = [];
-  for (const f of livePapers()) {
-    const id = f.nameLock || f.pending || f.id in done ? '' : kciNumber(f.orig || f.name);
-    if (!id) continue;
-    const row = await kciq.article(id);
-    if (!row && !await kciq.ready()) return;   // (the index not reached: the round starts again next time)
-    done[f.id] = '';
-    if (!wellNamed(row)) continue;
-    const now = plain(f.name), raw = naming.downloadName(now) !== null, { authors, title } = naming.nameParts(now);
-    if (!raw && (!sameRow(row, title || now) || (authors && authors.every((a) => row.a.includes(a))))) continue;
-    done[f.id] = f.name;
-    ops.push({ op: 'updateFile', id: f.id, set: { name: rowName(row) + '.pdf', ...(f.suggest ? { suggest: suggestLess(f, ['name']) } : {}) } });
-  }
-  if (ops.length) {
-    const r = await api.ops(ops);
-    S.index = r.index; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); syncTags.lib = '';
-    if (!S.reader) renderBg();
-  }
-  await store.put('kv', 'numberNamed', done);
-}
-// Once for each paper still without its author in its name: told by the text of its first pages (rowOfText), which every device
-// can have — its PDF need not be here. Twenty at a time, the rest when the app is next idle.
+// Once a month for each paper that shows it is not right yet — no author in its name, a line without its journal, 권호, month or
+// society, something offered and not answered: its record is looked for by its first pages' words, which every device can have (its
+// PDF need not be here), and what it says is written (recordSet). Twenty at a time, those without an author first and through
+// whatever is opened meanwhile (they are few); a round cut short goes on once the shelf is back in view, and one the index does not
+// answer (its files not to be had, though the network says it is there) ten minutes later. Every line of a page is looked for
+// only once in three months: that is some megabytes for a paper of another field.
 // (a file with no author in its name yet)
-const unnamed = (f) => nameFree(f) && !f.pending && !hasAuthor(f.name) && !naming.GENRE.test(plain(f.name).split('_')[0].trim());
-let texting = false;
-async function textNames() {
-  if (texting) return;
-  texting = true;
-  try { await textRound(); } finally { texting = false; }
+const unnamed = (f) => nameFree(f) && !f.pending && (misnamed(f) || (!hasAuthor(f.name) && !naming.GENRE.test(plain(f.name).split('_')[0].trim())));
+const lineWhole = (i) => !!(i && i.journal && i.issue && i.society && /^\d{4}-\d{2}/.test(i.date || ''));
+let rounding = false, roundT = 0;
+const missed = new Set();   // (papers whose look-up did not come back in this session)
+async function recordRound() {
+  if (rounding) return;
+  rounding = true;
+  try { await roundOnce(); } finally { rounding = false; }
 }
-async function textRound() {
-  if (!LOCAL_KCI || S.prefs.autoName === false || !navigator.onLine || !await kciq.ready()) return;
-  const done = (await store.get('kv', 'textNamed2').catch(() => null)) || {}, ops = [];
-  let n = 0;
-  // (those without an author first, and through whatever is opened meanwhile: they are few)
-  for (const f of livePapers().sort((a, b) => unnamed(b) - unnamed(a))) {
-    if ((document.hidden || S.reader) && !unnamed(f) || n >= 20) { if (n >= 20) setTimeout(() => textNames().catch(() => {}), 3000); break; }
-    if (f.id in done || f.pending || !nameFree(f) || (hasAuthor(f.name) && !misnamed(f))) continue;
+function roundLater(ms = 15000) { clearTimeout(roundT); roundT = setTimeout(() => (document.hidden || S.reader ? roundLater() : recordRound().catch(() => {})), ms); }
+async function roundOnce() {
+  if (!LOCAL_KCI || !navigator.onLine || !await kciq.ready()) return;
+  const done = (await store.get('kv', 'recorded1').catch(() => null)) || {}, deeps = (await store.get('kv', 'recorded1d').catch(() => null)) || {}, ops = [];
+  let n = 0, out = 0;
+  // (a scan still to be read is told by the name it came with — KCI's number, its title — or once its words are there)
+  const told = (f) => !needsOcr(f) || !!match.numberOf(f.orig || f.name) || !!naming.nameParts(f.orig || f.name).title;
+  const wants = livePapers().filter((f) => !f.pending && OCR.id !== f.id && Date.now() - (done[f.id] || 0) > 30 * 864e5 &&
+    (unnamed(f) || f.suggest || (!locked(f) && !lineWhole(infoOf(f)))) && told(f));
+  for (const f of wants.sort((a, b) => missed.has(a.id) - missed.has(b.id) || unnamed(b) - unnamed(a))) {
+    if (n >= 20) { roundLater(3000); break; }
+    if ((document.hidden || S.reader) && !unnamed(f)) { roundLater(); break; }
     let t = await store.get('texts', f.id).catch(() => null);
     if (!t || !Array.isArray(t.pages)) {
-      try { t = await pdfkit.gunzipJSON(await api.getMeta(f.id, 'text')); } catch (e) { continue; }   // (not read yet, or not reached)
-      if (!t || !Array.isArray(t.pages)) continue;
-      await store.put('texts', f.id, t); texted.add(f.id);
+      t = await api.getMeta(f.id, 'text').then((x) => pdfkit.gunzipJSON(x)).catch(() => null);
+      if (t && Array.isArray(t.pages)) { await store.put('texts', f.id, t); texted.add(f.id); }
+      else if (!match.numberOf(f.orig || f.name) && !hasAuthor(f.name) && !needsOcr(f)) continue;   // (not read yet, or not reached, and its name says too little)
     }
-    await fgWait(); n++;
-    const row = await rowOfText(t.pages, infoOf(f), f.orig || f.name) || (t.pages.join('').trim() ? null : await titledRow(plain(f.name)));
-    // (no record of it — another field's journal, an issue not gathered yet: a number for a name gives way to what its page prints)
-    const by = !row && numbered(f) ? naming.bylineOfText(t.pages[0]) : null;
-    const name = row ? rowName(row) : by ? rowName({ a: by.authors, t: by.title }) : '';
-    done[f.id] = name ? f.name : '';
-    const now = fileById(f.id);
-    if (name && now && nameFree(now) && plain(now.name) !== name) ops.push({ op: 'updateFile', id: f.id, set: { name: name + '.pdf', ...(by?.line && !infoOf(now) && !refuted(f.id, by.line) ? { paper: by.line } : {}), ...(now.suggest ? { suggest: suggestLess(now, ['name']) } : {}) } });
-  }
-  if (ops.length) {
-    const r = await api.ops(ops);
-    S.index = r.index; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); syncTags.lib = '';
-    if (!S.reader) renderBg();
-  }
-  if (n) await store.put('kv', 'textNamed2', done);
-}
-// the one record of the index bearing this whole title (a long one), whoever wrote it — or null
-async function rowsTitled(title, author = '') {
-  const words = (String(title).match(/[가-힣]{2,}/g) || []).sort((a, b) => b.length - a.length).slice(0, 3).map((w) => w.slice(0, 5));
-  if (!words.length) return [];
-  const r = await kciq.search([author, ...words].filter(Boolean).join(' '), { size: 100 });
-  return r.rows.filter((x) => bears(x, title));
-}
-async function titledRow(title) {   // (for a scan with no words to read: its file's own title is all there is)
-  if (titleKey(title).length < 14) return null;
-  const rows = await rowsTitled(title);
-  return rows.length === 1 && wellNamed(rows[0]) ? rows[0] : null;
-}
-// Once for each paper whose name is settled (저자_제목) and whose line lacks its journal, 권호, month or society: KCI's record of
-// that very paper — by its number, else the one of that title and those authors — fills what is missing (biblio.recordLine).
-// Neither the PDF nor a catalogue is asked. A line the owner set (paperLock) is left. Records without a month are asked again
-// in a month, as the index learns it.
-let lining = false, liningT = 0;
-async function recordLines() {
-  if (lining) return;
-  lining = true;
-  try { await lineRound(); } finally { lining = false; }
-}
-// (a round cut short by a paper opened or the app put away goes on once the shelf is back in view)
-function linesLater() { clearTimeout(liningT); liningT = setTimeout(() => (document.hidden || S.reader ? linesLater() : recordLines().catch(() => {})), 15000); }
-async function lineRound() {
-  if (!LOCAL_KCI || !navigator.onLine || !await kciq.ready()) return;
-  const done = (await store.get('kv', 'recordLined').catch(() => null)) || {}, ops = [];
-  let looked = 0;
-  for (const f of livePapers()) {
-    if (document.hidden || S.reader) { linesLater(); break; }
-    if (locked(f) || f.pending || Date.now() - (done[f.id] || 0) < 30 * 864e5 || !hasAuthor(f.name)) continue;
-    const cur = infoOf(f);
-    if (cur && cur.journal && cur.issue && cur.society && /^\d{4}-\d{2}/.test(cur.date || '')) continue;
-    const cut = plain(f.name).indexOf('_'), au = plain(f.name).slice(0, cut), title = plain(f.name).slice(cut + 1), id = kciNumber(f.orig);
     await fgWait();
-    let row = id ? await kciq.article(id) : null;
-    if (!row || !bears(row, title)) {
-      const who = naming.personName(au.replace(/\s외$/, '').split('·')[0]) || '', named = who ? await rowsTitled(title, who) : [];
-      const rows = (named.length ? named : await rowsTitled(title)).filter((x) => (x.a && x.a.length ? titleKey(naming.authorText(x.a)) === titleKey(au) : !!cur && !!cur.journal));
-      row = rows.length === 1 ? rows[0] : null;
+    const deep = unnamed(f) && Date.now() - (deeps[f.id] || 0) > 90 * 864e5;
+    const pages = (t && t.pages) || [], rec = await recordFor(f, readings.get(f.id) || null, pages, { ms: 30000, deep });
+    if (rec === undefined) { missed.add(f.id); if (++out > 1) { roundLater(10 * 60e3); break; } continue; }   // (two on end not reached: asked again later, after the others)
+    missed.delete(f.id); n++; out = 0;
+    if (deep && !(rec && rec.row)) deeps[f.id] = Date.now();
+    done[f.id] = needsOcr(f) && !(rec && rec.row) ? Date.now() - 29 * 864e5 : Date.now();   // (a scan the index does not know by its name: tomorrow, its words may be read by then)
+    const now = fileById(f.id);
+    if (!now || now.trashed) continue;
+    let set = null;
+    if (rec && rec.row) { set = recordSet(now, rec, unnamed(now)); if (rec.line) await borneOut(f.id); }
+    // (no record of it — another field's journal, an issue not gathered yet: a number for a name gives way to what its page prints)
+    else if (!rec && numbered(now) && nameFree(now)) {
+      const by = naming.bylineOfText(pages[0] || ''), name = by ? match.nameOf(by.authors, by.title) : '';
+      if (name) set = { name: name + '.pdf', ...(by.line && !infoOf(now) && !refuted(f.id, by.line) ? { paper: by.line } : {}), ...(now.suggest ? { suggest: suggestLess(now, ['name']) } : {}) };
     }
-    done[f.id] = Date.now(); looked++;
-    if (!row) continue;
-    // (a record without its month: the other papers of that very issue know it)
-    if (!row.m && row.publisher) {
-      const r = await kciq.search('', { journal: row.journal + '\u0001' + row.publisher, y0: +row.y, y1: +row.y, sort: 'new', page: 1, size: 200 }).catch(() => null);
-      const ms = new Set(((r && r.rows) || []).filter((x) => x.m && x.v === row.v && x.i === row.i).map((x) => +x.m));
-      if (ms.size === 1) row = { ...row, m: [...ms][0] };
-    }
-    const t = await store.get('texts', f.id).catch(() => null);
-    const line = biblio.recordLine(cur, row, papers.issueText({ journal: row.journal, v: row.v, i: row.i }), t && t.pages);
-    // (its line borne out by KCI's record of this very paper: an issue printed elsewhere in its text — one it cites — is not offered)
-    if (line && line.issue) { verAsked ||= (await store.get('kv', 'verify1').catch(() => null)) || {}; verAsked[f.id] = Date.now(); await store.put('kv', 'verify1', verAsked).catch(() => {}); }
-    if (line && !refuted(f.id, line)) ops.push({ op: 'updateFile', id: f.id, set: { paper: line, ...(f.suggest ? { suggest: suggestLess(f, ['paper']) } : {}) } });
+    if (set) ops.push({ op: 'updateFile', id: f.id, set });
   }
-  for (let i = 0; i < ops.length; i += 40) S.index = (await api.ops(ops.slice(i, i + 40))).index;
   if (ops.length) {
-    applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); syncTags.lib = '';
+    await sendOps(ops);   // (refused: nothing is marked as done, and all of it is asked again)
+    for (const o of ops) if (o.set.paper) S.info[o.id] = o.set.paper;
     if (!S.reader) renderBg();
   }
-  if (looked) await store.put('kv', 'recordLined', done);
+  if (n) { await store.put('kv', 'recorded1', done); await store.put('kv', 'recorded1d', deeps); }
 }
 // once, with each better reading (cite3: what is written is only what two witnesses bear out — biblio.confirm): a paper on this
 // device whose line lacks its 권호 or its month, or carries a garbled journal, is read again from its own first pages — and only
@@ -789,7 +669,7 @@ async function rereadLines() {
 let libAsked = null, libRunning = false;
 const libNorm = (t) => biblio.norm(t);
 // (a database's word before the title — KBB_SCHOLAR_과실책임과 … — is no author: naming.downloadName; nor a label — 발표문_…)
-const hasAuthor = (name) => /^[^_]{2,20}_\S/.test(name) && naming.downloadName(stem(name)) === null && !!naming.filedBy(name)[0] && !naming.GENRE.test(stem(name).split('_')[0].trim());
+const hasAuthor = (name) => /^(?:[^_]{2,20}|(?=[^_]*·)[^_]{2,60})_\S/.test(name) && !OFFICE.test(name) && naming.downloadName(stem(name)) === null && !!naming.filedBy(name)[0] && !naming.GENRE.test(stem(name).split('_')[0].trim());
 const mainTitle = (t) => { const m = /^(.{8,}?)\s+[-―—–]\s*\S.*$/.exec(t) || /^(.{8,}?)\s*:\s*\S.*$/.exec(t); return (m ? m[1] : t).trim(); };   // the subtitle off
 // 국회도서관 국가학술정보 클라우드: its records (학술기사) found by the title, each with its authors in Hangul, its journal and its
 // publisher — the surest outside answer to "who wrote this" and "where" for a Korean law paper
@@ -837,16 +717,22 @@ async function libraryInfo() {
     const read = await readingOf(f);
     if (read === undefined) continue;   // (its PDF is not on this device: a device that has it will do it)
     await fgWait();
-    let c = await confirmOf(f, read);
+    let c = await confirmOf(f, read, {}, 30000);
     if (!c) continue;
+    if (c.known) {   // (its record says it all: no catalogue is asked)
+      if (await settleRecord(f.id, c.known)) changed = true;
+      readings.delete(f.id); n++;
+      if (q) { delete confQ[f.id]; store.put('kv', 'confirmQ', confQ).catch(() => {}); } else { libAsked[f.id] = Date.now(); store.put('kv', 'libAsked6', libAsked).catch(() => {}); }
+      continue;
+    }
     const { ctx, st } = await catalogues(f, read, c);
-    c = (await confirmOf(f, read, ctx)) || c;
+    c = (await confirmOf(f, read, { ...ctx, told: c.told })) || c;
     if (await settle(f.id, c, st, { line: true })) changed = true;
     readings.delete(f.id);
     n++;
     // (a catalogue that did not answer: asked again in six hours, three times at most; 국회도서관's day used up: the round ends)
     // (KCI not reached is not among them: its record is asked again in the next round, the libraries not asked again for it)
-    const failed = ['nanet', 'nl', 'crossref'].some((k) => st[k] === 'fail');
+    const failed = c.told === undefined || ['nanet', 'nl', 'crossref'].some((k) => st[k] === 'fail');
     if (q) { if (failed && (q.tries || 0) < 2) confQ[f.id] = { ...q, tried: Date.now(), tries: (q.tries || 0) + 1, next: Date.now() + 6 * 36e5 }; else delete confQ[f.id]; store.put('kv', 'confirmQ', confQ).catch(() => {}); }
     else { libAsked[f.id] = failed ? Date.now() - 29 * 864e5 : Date.now(); store.put('kv', 'libAsked6', libAsked).catch(() => {}); }
     if (st.busy || (!navigator.onLine)) break;
@@ -873,6 +759,9 @@ async function libraryInfo() {
     const sg = { ...fix, ...Object.fromEntries(Object.entries(res.suggest || {}).filter(([k, v]) => LINE_KEYS.includes(k) && v && v !== (cur[k] || ''))) };
     const now = fileById(f.id);
     if (now && Object.keys(sg).length && !(now.suggest && now.suggest.paper)) {
+      const rec = await recordFor(now, null, t.pages, { ms: 30000 });   // (KCI's record of it settles what one printing says otherwise)
+      if (rec === undefined) { delete verAsked[f.id]; store.put('kv', 'verify1', verAsked).catch(() => {}); continue; }
+      if (rec && rec.row && rec.line) { if (await settleRecord(f.id, rec)) changed = true; continue; }
       const KW = { issue: '본문 인쇄만 · DOI 일치 안 함', date: '본문 인쇄만 · DOI 일치 안 함', society: 'KCI 학술지 목록만' };
       const why = [...((now.suggest && now.suggest.why) || []), ...Object.keys(sg).map((k) => `${k}:${k in fix ? '본문 인쇄·DOI' : KW[k] || '한 곳에서만 확인됨'}`)];
       try {
@@ -888,4 +777,4 @@ async function libraryInfo() {
   }
 }
 
-export { notePaper, recordLines, paperOf, refuted, locked, infoOf, seedPapers, pubText, paperLine, paperBits, paperLineText, citeLine, citeOf, citeReady, citeCopy, stampPaper, stamped, readings, nameFree, confirmOf, offerOf, suggestLess, confirmLater, upNew, upCheck, upSay, checkSheet, renameFile, askedInfo, fillPaperInfo, hasAuthor, libSoon };
+export { notePaper, recordRound, settleRecord, paperOf, refuted, locked, infoOf, seedPapers, pubText, paperLine, paperBits, paperLineText, citeLine, citeOf, citeReady, citeCopy, stampPaper, stamped, readings, nameFree, confirmOf, offerOf, suggestLess, confirmLater, upNew, upCheck, upSay, checkSheet, renameFile, askedInfo, fillPaperInfo, hasAuthor, libSoon };

@@ -1016,7 +1016,7 @@ function paperFileError(file,id,head) {
 const paperFileName=x=>{const by=(x.a||[]).map(a=>a.trim()).filter(Boolean);
   return unbidi(((by.length ? naming.authorText(by)+'_' : '')+papers.mainTitle(x.t)).replace(/[\\/:*?"<>|]+/g,' ')).replace(/\s+/g,' ').trim().slice(0,150)+'.pdf';};
 // (the record's line, as a row of the shelf keeps it: 2023-06, 제51집 제3호)
-const knownOf=(x,name=paperFileName(x))=>{const j=kciJn(x); if(!j||!x.t) return null; const mo=Number(x.m); return {name,title:x.t,authors:x.a || [],doi:x.doi || '',line:{journal:j,society:kciPub(x),issue:kciIssue(x),date:x.y?String(x.y)+(mo>=1&&mo<=12?'-'+String(mo).padStart(2,'0'):''):''}};};
+const knownOf=(x,name=paperFileName(x))=>{const j=kciJn(x); if(!j||!x.t) return null; const mo=Number(x.m); return {name,title:x.t,authors:x.a || [],doi:x.doi || '',line:{journal:j,society:naming.societyOf(j,kciPub(x)),issue:kciIssue(x),date:x.y?String(x.y)+(mo>=1&&mo<=12?'-'+String(mo).padStart(2,'0'):''):''}};};
 const paperFileWrong=async(x,blob)=>paperFileError(blob,x?paperArt(x):'',new TextDecoder('latin1').decode(new Uint8Array(await blob.slice(0,1024).arrayBuffer())));
 // → true once it is on its way into the shelf
 async function shelvePaper(x,blob) {

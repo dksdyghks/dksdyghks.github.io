@@ -8,7 +8,7 @@ import { textOf } from './app-tables.js';
 import { applyPending } from './app-list.js';
 import { getBytes } from './app-reading.js';
 import { whenReaderIdle } from './app-marks.js';
-import { notePaper, paperOf, stampPaper, stamped, readings, nameFree, confirmOf, confirmLater, libSoon } from './app-paper-info.js';
+import { notePaper, paperOf, stampPaper, stamped, readings, nameFree, confirmOf, confirmLater, settleRecord, libSoon } from './app-paper-info.js';
 import { toast } from './app-ui.js';
 /* ---------- 스캔본 글자 읽기 (OCR) ----------
    A paper whose pages are pictures gets its words read on this device (ocr.js; nothing leaves it but the result).
@@ -129,9 +129,9 @@ async function ocrFile(f, mod, auto) {
     const known = await kci.names();
     const first = (() => { try { return naming.withFileName(naming.readFirstPages(pages[0], pages[1] || null, pages.slice(2, 6), known), f.orig || f.name); } catch (e) { return null; } })();
     readings.set(f.id, first);
-    const c = await confirmOf(f, first, { texts: t.pages });   // (only what two witnesses bear out is written; the rest is offered)
+    const c = await confirmOf(f, first, { texts: t.pages }), rec = c && c.known;   // (KCI's record of it, else only what two witnesses bear out is written; the rest is offered)
     if (!stamped(t)) t.paper = null;   // (an older engine's reading is not kept)
-    stampPaper(t, t.paper || (c && paperOf(c.line)) || null);
+    stampPaper(t, (rec && rec.line) || t.paper || (c && paperOf(c.line)) || null);
     notePaper(f.id, t);
     const when = Date.now();
     t.ocr = when;   // these texts carry the read words (devices holding older ones fetch these)
@@ -147,7 +147,7 @@ async function ocrFile(f, mod, auto) {
     await store.del('kv', 'ocr:' + f.id); for (const i of todo) await store.del('kv', key(i));
     if (S.reader && S.readerId === f.id) { const rd = S.reader; whenReaderIdle(rd, () => rd.setOcr(data.pages, t)); }
     if (S.reader) { renderUsage(); readerSync(); } else renderBg();
-    await confirmLater(f.id);
+    if (rec) await settleRecord(f.id, rec); else await confirmLater(f.id);
     libSoon();
   } finally { doc.destroy(); }
 }

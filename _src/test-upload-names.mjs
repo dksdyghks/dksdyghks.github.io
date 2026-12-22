@@ -1,10 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {loadShelf,loadPart} from './lib-module-harness.mjs';
+import {indexWith} from './lib-kci-index.mjs';
 import * as naming from './site/shelf/naming.js';
 import * as biblio from './site/shelf/biblio.js';
 import * as papers from './site/shelf/papers.js';
 import * as kci from './site/shelf/kci.js';
+import {printedCitation} from './site/shelf/cite.js';
 
 const dir=new URL('./site/shelf/',import.meta.url);
 const title='개정(안)을 통한 국가수사본부의 합리적 역할방안 정립에 관한 논의';
@@ -15,14 +17,10 @@ const read=(authors=null,body='박 호 현 2) 3) 이 동 원')=>({title,authors,
   page:{title,authors},texts:[title+'\n'+body],printed:{doi:row.doi}
 }});
 async function setup(rows=[row]) {
-  const S={prefs:{}}, calls=[];
-  const kciq={
-    article:async id=>{calls.push(id);return rows[0]},
-    search:async q=>{calls.push(q);return {rows,total:rows.length}}
-  };
-  const m=await loadShelf(dir,'app-paper-info.js',{naming,biblio,papers,S,LOCAL_KCI:true,kciq,
+  const S={prefs:{},info:{}}, kciq=indexWith(rows);
+  const m=await loadShelf(dir,['app-paper-info.js','kci-match.js'],{naming,biblio,papers,printedCitation,S,LOCAL_KCI:true,kciq,
     kci:{...kci,journals:async()=>[]},research:{mine:async()=>null}});
-  return {...m,S,calls,kciq};
+  return {...m,S,calls:kciq.asked,kciq};
 }
 test('KCI duplicate download names carry the number but no title',async()=>{
   const {confirmOf,calls}=await setup();
@@ -31,34 +29,38 @@ test('KCI duplicate download names carry the number but no title',async()=>{
   assert.deepEqual(calls,[row.id]);
 });
 test('unnamed publisher download needs matching printed authors and one record',async()=>{
-  const f={name:'download.pdf'};
-  const {confirmOf}=await setup();
-  assert.equal((await confirmOf(f,read())).name,joined);
-  assert.equal((await confirmOf(f,read(null,'다른 사람'))).name,null);
-  assert.equal((await (await setup([row,{...row,id:'ART002985614'}])).confirmOf(f,read())).name,joined);   // (one paper numbered twice)
-  assert.equal((await (await setup([row,{...row,id:'ART002985614',a:['이동원']}])).confirmOf(f,read())).name,null);
+  const f={name:'download.pdf'}, noDoi=(authors,body)=>{const r=read(authors,body);r.ev.printed={};return r};
+  assert.equal((await (await setup()).confirmOf(f,read())).name,joined);
+  assert.equal((await (await setup()).confirmOf(f,noDoi())).name,joined);
+  assert.equal((await (await setup()).confirmOf(f,noDoi(null,'박 다 솜'))).name,null);
+  assert.equal((await (await setup([row,{...row,id:'ART002985614'}])).confirmOf(f,noDoi())).name,joined);   // (one paper numbered twice)
+  assert.equal((await (await setup([row,{...row,id:'ART002985614',a:['이동원']}])).confirmOf(f,noDoi())).name,null);
 });
-test('a repeated but wrong author, title or DOI must not replace a filename',async()=>{
+test('KCI\'s number holds against a page misread; only another paper\'s title and authors there undo it',async()=>{
   const r=read(row.a);
+  r.ev.texts[0]+='\n'+'이 글은 시험을 위하여 지어낸 본문이다. '.repeat(8);
   r.ev.texts.push(title+' / 박호현 · 이동원');
   assert.equal(biblio.confirm(r,{}).name,joined);
-  for(const x of [{...row,t:title+'의 반론'},{...row,a:['이동원']},{...row,doi:'10.1234/other'}]){
-    const c=await (await setup([x])).confirmOf(file,r);
-    assert.equal(c.name,null);
-    assert.equal(c.suggest.name,null);
-  }
-  assert.equal((await (await setup()).confirmOf({name:'김철수_'+title+'.pdf'},r)).name,null);
+  // one author less, another DOI, a longer title in the record: the page bears the paper out all the same
+  assert.equal((await (await setup([{...row,a:['이동원']}])).confirmOf(file,r)).name,'이동원_'+title);
+  assert.equal((await (await setup([{...row,doi:'10.1234/other'}])).confirmOf(file,r)).name,joined);
+  // neither the title nor an author of that number's record: nothing is written, nothing offered
+  const c=await (await setup([{...row,t:'가상 조세제도의 개선 방안',a:['박다솜']}])).confirmOf(file,r);
+  assert.deepEqual([c.name,c.suggest.name],[null,null]);
+  // a file named for someone else, its page and its record of one mind
+  assert.equal((await (await setup()).confirmOf({name:'김철수_'+title+'.pdf'},r)).name,joined);
+  assert.equal((await (await setup([])).confirmOf({name:'김철수_'+title+'.pdf'},r)).name,null);
 });
 test('failed local index, disabled naming and manual locks never force a new name',async()=>{
-  const {confirmOf,kciq,calls,S,nameFree}=await setup();
-  kciq.article=kciq.search=async()=>{throw Error('offline')};
+  const {confirmOf,kciq,S,nameFree}=await setup();
+  kciq.off();
   assert.equal((await confirmOf(file,read())).name,null);
   assert.equal(nameFree({...file,nameLock:true}),false);
   assert.equal(nameFree({...file,orig:'original.pdf'}),false);
-  S.prefs.autoName=false;
-  assert.equal(nameFree(file),false);
-  assert.equal((await confirmOf({name:'download.pdf'},read())).name,null);
-  assert.deepEqual(calls,[]);
+  const on=await setup();
+  on.S.prefs.autoName=false;
+  assert.equal(on.nameFree(file),false);
+  assert.equal((await on.confirmOf({name:'download.pdf'},read())).name,null);
 });
 test('only a full title and its authors identify a manually picked PDF',async()=>{
   const {titleOn,knownConflict}=await loadShelf(dir,'app-upload.js',{naming,papers},{expose:['titleOn','knownConflict']});
@@ -82,13 +84,14 @@ test('bylines separated by detached footnote numbers keep both authors',async()=
   assert.deepEqual(authorsOf('이 윤 용 신 만 중'),['이윤용','신만중']);
   assert.deepEqual(authorsOf('신 이 철 2 )'),['신이철']);
 });
-test('a KCI file whose page shows no title is named by its number; one record of a bare title is only offered',async()=>{
-  const {confirmOf}=await setup();
+test('a KCI file whose page shows no title is named by its number; one record of a short bare title is only offered',async()=>{
+  const {confirmOf}=await setup([row,{...row,id:'ART002985615',t:'가상 계약의 이행 문제',doi:''}]);
   const blank={title:'',authors:null,ev:{page:{title:'',authors:null},texts:['- 103 -'],printed:{}}};
   assert.equal((await confirmOf(file,blank)).name,joined);
-  const c=await confirmOf({name:title+'.pdf'},blank);
+  assert.equal((await confirmOf({name:title+'.pdf'},blank)).name,joined);
+  const c=await confirmOf({name:'가상 계약의 이행 문제.pdf'},blank);
   assert.equal(c.name,null);
-  assert.equal(c.suggest.name,joined);
+  assert.equal(c.suggest.name,'박호현·이동원_가상 계약의 이행 문제');
 });
 test('a subtitle KCI sets close to the title, and another paper\'s DOI on the same page, are no conflict',async()=>{
   const sub={...row,t:title+'- 비교법적 검토를 중심으로 -'};
@@ -99,23 +102,6 @@ test('a subtitle KCI sets close to the title, and another paper\'s DOI on the sa
 test('a file name that is only the title with underscores gives no author against the page',async()=>{
   const {confirmOf}=await setup();
   assert.equal((await confirmOf({name:title.replace(/ /g,'_').slice(0,24)+'_.pdf'},read(row.a))).name,joined);
-});
-test('names on the shelf are repaired by KCI number, never one the owner gave',async()=>{
-  const files=[{id:'a',name:'KCI_FI002985613.pdf'},{id:'b',name:'Civil Code_'+title+'.pdf',orig:'KCI_FI002985613.pdf'},
-    {id:'c',name:'내 자료.pdf',orig:'KCI_FI002985613.pdf',nameLock:true},{id:'d',name:'박호현·이동원_'+title+'.pdf',orig:'KCI_FI002985613.pdf'},
-    {id:'e',name:'다른 이름의 글.pdf',orig:'KCI_FI002985613.pdf'}];
-  const S={prefs:{}}, sent=[], kv={};
-  const env={naming,biblio,papers,S,LOCAL_KCI:true,syncTags:{},isDoc:()=>false,liveFiles:()=>files,renderBg(){},applyPending(){},navigator:{onLine:true},
-    kciq:{article:async()=>null,ready:async()=>false},kci:{...kci,journals:async()=>[]},research:{mine:async()=>null},
-    api:{ops:async o=>{sent.push(...o);return {index:{files}}}},store:{get:async(_,k)=>kv[k],put:async(_,k,v)=>{kv[k]=v}}};
-  const m=await loadShelf(dir,'app-paper-info.js',env,{expose:['numberNames']});
-  await m.numberNames();
-  assert.deepEqual([sent.length,kv.numberNamed],[0,undefined]);   // the index not reached: asked again later
-  env.kciq.article=async()=>row; env.kciq.ready=async()=>true;
-  await m.numberNames();
-  assert.deepEqual(sent.map(o=>[o.id,o.set.name]),[['a',joined+'.pdf'],['b',joined+'.pdf']]);
-  await m.numberNames();
-  assert.equal(sent.length,2);
 });
 test('the last line of an English title is no author',async()=>{
   const {authorsOf,findAuthors}=await loadPart(dir,'naming.js',{...await import('./site/shelf/cite.js'),...await import('./site/shelf/hanja.js')},{expose:['authorsOf','findAuthors']});
@@ -144,15 +130,9 @@ test('a shop number and 02+authors are no title against the page',()=>{
   assert.equal(naming.nameParts('가상국의+선거법+이해.pdf').title,'가상국의 선거법 이해');
 });
 test('the text of the first page alone tells a paper: its title, then every author',async()=>{
-  const store={get:async(s)=>s==='texts'?{pages:[text]}:null,put:async()=>{}};
-  let text=page('가상법학 제17권 제1호 (2025. 3.)',title.slice(0,20),title.slice(20)+'*','박 호 현**  이 동 원***');
-  const S={prefs:{},info:{},cached:new Set()};
-  const kciq={article:async()=>null,search:async()=>({rows:[row,{...row,id:'ART002985699',t:'선거 제도의 이해와 전망에 관하여'}],total:2})};
-  const m=await loadShelf(dir,'app-paper-info.js',{naming,biblio,papers,S,LOCAL_KCI:true,kciq,kci:{...kci,journals:async()=>[]},research:{mine:async()=>null},store,texted:new Set(),infoAsked:new Set()},{expose:['rowOfText','rowName']});
-  assert.equal((await m.rowOfText([text],null,'x.pdf')).id,row.id);
-  assert.equal(await m.rowOfText([page(title,'박 호 현')],null,'x.pdf'),null);      // one author missing
-  assert.equal(await m.rowOfText([page('다른 제목의 글','박 호 현  이 동 원')],null,'x.pdf'),null);
-  const c=await m.confirmOf({id:'k',name:'KBB_SCHOLAR_kyobo_16500000.pdf'},{title:'',authors:null,ev:{page:{},texts:[text]}});
+  const text=page('가상법학 제17권 제1호 (2025. 3.)',title.slice(0,20),title.slice(20)+'*','박 호 현**  이 동 원***');
+  const {confirmOf}=await setup([{...row,doi:''},{...row,id:'ART002985699',t:'선거 제도의 이해와 전망에 관하여'}]);
+  const c=await confirmOf({name:'KBB_SCHOLAR_kyobo_16500000.pdf'},{title:title.slice(0,20),authors:null,ev:{page:{title:title.slice(0,20)},texts:[text]}});
   assert.equal(c.name,joined);
 });
 test('a number for a name gives way to what page 1 says; a name with words does not',async()=>{
@@ -166,4 +146,36 @@ test('a person whose name ends as a subject does is shown apart from a title in 
   assert.deepEqual([authorText({name:'김보학_가상 제도의 완성을 위한 개선 방안.pdf'}),titleText({name:'김보학_가상 제도의 완성을 위한 개선 방안.pdf'})],['김보학','가상 제도의 완성을 위한 개선 방안']);
   assert.equal(authorText({name:'민법학_총칙과 물권의 이해를 위한 강의 노트.pdf'}),'');
   assert.equal(authorText({name:'민법_총칙.pdf'}),'');
+  // a name from abroad, as Korean writes it; an institution's or a subject's words are none
+  const at=n=>[authorText({name:n}),titleText({name:n})];
+  assert.deepEqual(at('토마스 가온하르트 외_가벌성의 근거.pdf'),['토마스 가온하르트 외','가벌성의 근거']);
+  assert.deepEqual(at('토마스 가온하르트·이나래_가벌성의 근거.pdf'),['토마스 가온하르트·이나래','가벌성의 근거']);
+  assert.deepEqual(at('안나-베티나 가온_가상 제도의 새로운 이해와 전망.pdf'),['안나-베티나 가온','가상 제도의 새로운 이해와 전망']);
+  for(const n of ['가상 세계_총칙.pdf','행정 소송_가상 제도의 새로운 이해와 전망.pdf','가상대학교 법학연구소_가상 제도의 새로운 이해와 전망.pdf'])assert.equal(authorText({name:n}),'',n);
+  assert.deepEqual(naming.nameParts('토마스 가온하르트 외_가벌성의 근거.pdf').title,'가벌성의 근거');
+  assert.equal(naming.nameParts('프리드리히 가온하르트_총칙.pdf').authors,null);   // (one alone may be a subject)
+});
+test('authors from abroad beside a Korean one, in either script, stand apart from the title',async()=>{
+  const {titleText,authorText}=await loadShelf(dir,['app-ui.js','app-paper-info.js'],{naming,biblio,papers,kci},{expose:['titleText','authorText'],swapDeclared:true});
+  const at=n=>[authorText({name:n}),titleText({name:n})];
+  assert.deepEqual(at('홍길동·Dietrich Beispiel_가벌성의 근거.pdf'),['홍길동·Dietrich Beispiel','가벌성의 근거']);
+  assert.deepEqual(at('어트가온 수흐가온타르·바자르가온 자르갈가온이항_가상국 제도의 이해.pdf'),['어트가온 수흐가온타르·바자르가온 자르갈가온이항','가상국 제도의 이해']);
+  for(const n of ['민법·Civil Code_총칙.pdf','2024·AI_정리.pdf'])assert.equal(authorText({name:n}),'',n);
+});
+// a page: each line with its size and place, as pdf.js gives them
+const sheetOf=(...L)=>({W:595,H:842,items:L.flatMap(([s,h,y])=>({s,x:80,y,w:s.length*h*0.9,h}))});
+const BODY=Array.from({length:14},(_,i)=>['이 글은 시험을 위하여 지어낸 본문이며 아무 뜻이 없는 문장이 이어진다',10,420+i*16]);
+test('a line that something must follow, told from the nouns that only sound so',()=>{
+  for(const s of ['취소를 구하는 자가 만족을 얻는','가상 재산 평가의','헌법상의','가상 규정의*','제도 개선을 위한','가상 판결과','필요성과','법적','현실적','합리적인','국회와','위원회의','가상 조합의','중요한','가상법 및'])assert.ok(naming.runsOn(s),s);
+  for(const s of ['묵시적 합의','가상국의 법치주의','미필적 고의','이혼협의','국무회의','계약의 효과','수사 결과','기관의 역할','전속관할','기본권의 제한','심판 권한','입법 목적','이중국적','과징금 부과','가상 마을','피상속인','변화',''])assert.ok(!naming.runsOn(s),s);
+});
+test('a title\'s last word alone on its line is the title\'s, not its author',()=>{
+  const read=(...L)=>naming.readFirstPages(sheetOf(...L,...BODY),null);
+  let r=read(['가상 계약이 취소되고 배당금의 양도가 이루어진 경우',16,120],['취소를 구하는 자가 만족을 얻는',16,144],['방법',16,168],['김 가 온*',11,215],['목 차',11,300]);
+  assert.deepEqual([r.title,r.authors&&[...r.authors]],['가상 계약이 취소되고 배당금의 양도가 이루어진 경우 취소를 구하는 자가 만족을 얻는 방법',['김가온']]);
+  r=read(['가상 재산의 평가에 관한 법리의',16,144],['변화',16,168],['이 나 래**',11,215],['목 차',11,300]);
+  assert.deepEqual([r.title,[...r.authors]],['가상 재산의 평가에 관한 법리의 변화',['이나래']]);
+  // (a name in the title's own size, with no other under it, is still the author)
+  r=read(['가상 재산의 평가에 관한 법리',16,144],['김가온',16,172],['목 차',11,300]);
+  assert.deepEqual([r.title,[...r.authors]],['가상 재산의 평가에 관한 법리',['김가온']]);
 });

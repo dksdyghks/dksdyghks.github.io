@@ -124,6 +124,21 @@ function koreanName(n) {
 const ROLE = /(명예교수|초빙교수|겸임교수|연구교수|객원교수|석좌교수|부교수|조교수|교수|강사|선임연구원|책임연구원|전임연구원|연구위원|연구관|연구원|박사과정|박사수료|박사|석사과정|석사|변호사|판사|검사|교신저자|제1저자|주저자|공동저자|사무관|서기관|조사관|위원|소장|원장|실장|팀장|대표|교사|학생|조교|연구교수)/;
 const AFFIL = /(대학교|대학원|대학|학부|학과|연구원|연구소|연구회|연구센터|센터|법원|재판소|검찰청|법무법인|법률사무소|위원회|공사|재단|협회|학회|부처|청|처|원)$/;
 const META_LINE = /(https?:\/\/|doi\.|DOI|ISSN|ISBN|pp\.\s*\d|Vol\.\s*\d|No\.\s*\d|제\s*\d+\s*[권집호]|통권|第\s*\d+\s*[卷集號]|\d+\s*[~∼～-]\s*\d+\s*면|\d{4}\s*년\s*\d{1,2}\s*월|[『』]|Association|Society|Institute|Journal|Law Review|Korean\s+[A-Z])/;
+// a line that cannot be the end of a title: its last word has a particle or a verb's form that something follows (… 만족을 얻는,
+// … 평가의, … 위한), and is none of the nouns that only sound so (합의, 법치주의, 효과, 역할, 제한, 목적; 은 을 과 stand only after
+// a final consonant)
+// (… 를 중심으로, … 에 관하여, … 의 관점에서 end a subtitle, and are none of these)
+const OPEN_END = /(?:및|에|를|는|와|된|될|적인|[의한할적은을과])$/;
+const SOUNDS_OPEN = new Set(('결의 협의 합의 심의 정의 신의 강의 동의 고의 편의 회의 질의 명의 논의 발의 제의 건의 모의 창의 호의 악의 선의 도의 이의 임의 문의 상의 유의 결과 성과 경과 통과 전과 학과 업적 실적 면적 유적 서적').split(' '));
+const NOUN_END = /(?:주의|논의|함의|의의|[^농수]협의|국무회의|본회의|전원회의|총회결의|[^판해연]결과|역할|관할|분할|[제권기시북남무유상하국]한|목적|추적|누적|축적|흔적|국적|호적)$/;
+export function runsOn(line) {
+  if (/제\s*\d{1,4}\s*$/.test(String(line || ''))) return true;   // (형사소송법 제3|08조의2 …)
+  const w = (/([가-힣]+)[^\p{L}]*$/u.exec(String(line || '').normalize('NFC')) || [])[1] || '';
+  if (!OPEN_END.test(w) || SOUNDS_OPEN.has(w) || NOUN_END.test(w)) return false;
+  return !/[은을과]$/.test(w) || w.length < 2 || (w.charCodeAt(w.length - 2) - 0xAC00) % 28 > 0;
+}
+// (a word alone on its line, a footnote's mark after it or not)
+const LONE = /^(?:[가-힣]{2,4}|[\u3400-\u9FFF\uF900-\uFAFF]{2,4})\s*[*†‡∗※\d)]*$/;
 const MARK_ONLY = /^[\s*†‡§¶#⁎∗\d)）]+$/;
 const DASH = '-–—―－~∼〜─ㅡ';   // ㅡ: a dash as a scan reader reads it
 // (or by a font's private mark where its dash was: 󰡈인공지능 로봇에 의해 … 고려하여)
@@ -225,8 +240,10 @@ function bodySize(ls) {   // the size most of the text is set in
 }
 
 // ---------------------------------------------------------------- title
+// a title printed with its letters apart (행 정 법 판 례 의  동 향): each run of them is one word
+export const closed = (s) => String(s || '').normalize('NFC').replace(/(?<![가-힣㐀-鿿豈-﫿])[가-힣㐀-鿿豈-﫿](?:[ \t][가-힣㐀-鿿豈-﫿](?![가-힣㐀-鿿豈-﫿])){3,}/g, (m) => m.replace(/[ \t]/g, ''));
 function cleanTitle(s) {
-  let t = s.replace(/[｢]/g, '「').replace(/[｣]/g, '」').replace(/\s+/g, ' ').trim();
+  let t = closed(s).replace(/[｢]/g, '「').replace(/[｣]/g, '」').replace(/\s+/g, ' ').trim();
   // a closing bracket the text layer moved to the end: 「행정규제기본법 의 규제 개념에 대한 고찰」 → 「행정규제기본법」의 … (a particle never stands alone)
   t = t.replace(/^([「『])([^」』\s]+)\s(의|은|는|이|가|을|를|과|와|에|에서|으로|로|상)(\s.*)[」』]$/, (m, o, a, p, rest) => o + a + (o === '「' ? '」' : '』') + p + rest);
   t = t.replace(/^\s*\d{1,3}\)\s*/, '').replace(/^[*†‡§¶⁎∗\s]+/, '');                       // a footnote number in front
@@ -279,6 +296,10 @@ function pickTitle(ls, body, H, korean) {
   let a = i, z = i;
   for (let k = i - 1, gapTo = top; k >= 0; k--) { const L = ls[k]; if (MARK_ONLY.test(L.s)) continue; if (same(L) && gapTo.y - L.y <= top.h * 2.6) { a = k; gapTo = L; } else break; }
   for (let k = i + 1, gapFrom = top; k < ls.length; k++) { const L = ls[k]; if (MARK_ONLY.test(L.s)) continue; if (same(L) && L.y - gapFrom.y <= top.h * 2.6) { z = k; gapFrom = L; } else break; }
+  // (… 만족을 얻는 / 方法: the title's last word alone on its line reads as a name of two syllables. The line over it goes on, and a
+  // name stands under it: it is the title's)
+  { let n = z + 1; while (ls[n] && MARK_ONLY.test(ls[n].s)) n++;
+    const L = ls[n]; if (L && Math.abs(L.h - top.h) <= top.h * 0.12 && L.y - ls[z].y <= top.h * 2.6 && LONE.test(L.s) && runsOn(ls[z].s) && findAuthors(ls, n, body, H, korean)) z = n; }
   const block = ls.slice(a, z + 1).filter((L) => !MARK_ONLY.test(L.s));
   const title = cleanTitle(block.map((L) => L.s).join(' '));
   if (letters(title) < 4 || title.length > 160 || isHeading(title)) return null;
@@ -494,6 +515,24 @@ function knownJournal(name) { const k = squash(name); return JOURNALS.find(([j])
 // 8차: the society of a journal known here for certain ('가천법학' → '가천대학교 법학연구소'), or '' — for a shelf line read
 // before the journal was known (the app may fill the society it lacks from it)
 export function journalSociety(name) { const k = knownJournal(String(name || '').replace(/[「」『』]/g, '').trim()); return (k && k[1]) || ''; }
+// Whose institute publishes a journal: KCI gives the institute alone (법학연구소), which a line or a citation cannot stand on
+const AT = new Map([
+  ['고려법학', '고려대학교'], ['성균관법학', '성균관대학교'], ['외법논집', '한국외국어대학교'], ['법학논집', '이화여자대학교'], ['이화젠더법학', '이화여자대학교'], ['동아법학', '동아대학교'],
+  ['국제거래와 법', '동아대학교'], ['법학논고', '경북대학교'], ['IT와 법연구', '경북대학교'], ['경희법학', '경희대학교'], ['KHU 글로벌기업법무리뷰', '경희대학교'], ['아주법학', '아주대학교'],
+  ['일감법학', '건국대학교'], ['일감부동산법학', '건국대학교'], ['법학논문집', '중앙대학교'], ['문화미디어엔터테인먼트법', '중앙대학교'], ['영남법학', '영남대학교'], ['환경법과 정책', '강원대학교'],
+  ['비교법연구', '동국대학교'], ['법과 기업 연구', '서강대학교'], ['서강법률논총', '서강대학교'], ['서강법학연구', '서강대학교'], ['의생명과학과법', '원광대학교'], ['과학기술과 법', '충북대학교'],
+  ['인권법평론', '전남대학교'], ['국제법무', '제주대학교'], ['Journal of Korean Law', '서울대학교'],
+].map(([j, u]) => [squash(j).toLowerCase(), u]));
+// (an institute that names no one: 법학연구소, 비교법학연구소, 부설법학연구소)
+export const nameless = (s) => /^(?:부설)?(?:비교|국제|공|동북아|과학기술|아시아태평양)?(?:법학?|법률|법과정책|법문화|젠더법학)?연구(?:소|원)$/.test(squash(String(s || '')));
+// the society or institute a journal's record names, in the words a citation uses: 사단법인 left out, an institute with its
+// university; '' for one that names no one
+export function societyOf(journal, publisher) {
+  const known = journalSociety(journal); if (known) return known;
+  const p = String(publisher || '').replace(/\(\s*[사재]\s*\)|^\s*[사재]\)|(?:사단|재단)법인/g, ' ').replace(/[⋅･・ㆍ‧∙]/g, '·').replace(/\s+/g, ' ').trim();
+  const u = p && !/대학/.test(p) && AT.get(squash(hangulize(String(journal || ''))).toLowerCase());
+  return u ? u + ' ' + p.replace(/^부설\s*/, '') : nameless(p) ? '' : p;
+}
 // how a journal numbers its volumes: 집 (공법연구 제50집 제3호), 권 (헌법학연구 제30권 제1호), or by its issues alone (행정법연구
 // 제68호) — as the journals print it (checked on their own pages); '' when it is not known (a name many journals share, 법학논총,
 // is none of these).
@@ -974,6 +1013,10 @@ function fileName1(p0) {
   const e = oneName(p);
   return e && !/[가-힣]/.test(e) && !GENRE.test(e) ? e : null;
 }
+// a person from abroad as Korean writes the name (토마스 바이겐트, 안나-베티나 카이저): two to four words, none of them a subject's,
+// a document's or an institution's
+const NOT_ABROAD = /(?:법|법학|대학|대학교|연구소|연구원|연구회|센터|학회|위원회|자료|정리|판례|연구|강의|노트|문제|답안|보고서|총론|각론|총칙|이론|개론|문헌|목록|소송|제도|책임|계약|행정|형사|민사|국제|비교|정책|입법|개정|이해|분석|비판|쟁점|참고|학술|대회|세미나|수업|특강)$/;
+export const foreignName = (p) => /^[가-힣]{1,8}(?:[ -][가-힣]{1,8}){1,3}$/.test(p) && !p.split(/[ -]/).some((w) => NOT_ABROAD.test(w) || GENRE.test(w));
 // a file's name read as 저자_제목 → { authors: [...] | null, title }: the author only when the part before '_' is people's names
 // (A·B, A 외: authors; 발표문_, Recent Case_, a database's word: no author, the rest the title); a year or a number set before the
 // title (2009_Statutory Interpretation, 14.위험책임법리의 …) is no part of it. '' title for a name that says nothing (KCI_FI…)
@@ -994,7 +1037,7 @@ export function nameParts(fileName) {
     const who = s.slice(0, at).trim(), rest = s.slice(at + 1).trim();
     const etal = /\s+(?:외|外)(?:\s*\d+\s*(?:인|명))?$/.test(who);
     const parts = who.replace(/\s+(?:외|外)(?:\s*\d+\s*(?:인|명))?$/, '').split(/\s*[·ㆍ・‧;&]\s*|\s+and\s+/).filter(Boolean);
-    const names = parts.length && parts.length <= 6 ? parts.map(fileName1) : [];
+    const names = parts.length && parts.length <= 6 ? parts.map((p) => fileName1(p) || ((etal || parts.length > 1) && foreignName(p) ? p : null)) : [];   // (one alone may be a subject: 가상 세계_…)
     if (names.length && names.every(Boolean)) { authors = names; if (etal) authors.etal = true; title = rest; }
     else if (/^(?:19|20)\d{2}$/.test(who) && rest.indexOf('_') > 0) return nameParts(rest);   // (2009_김대인_입법론)
     else if (GENRE.test(who) || TITLE_FORM.test(who) || /^(?:\d{1,4}|[A-Z]{2,}\d*)$/.test(who) || /^[^_]{1,30}$/.test(who) && fileName1(who.split(/\s*,\s*/).reverse().join(' ')) ) title = rest;

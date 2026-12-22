@@ -500,8 +500,10 @@ function displayName(f) {
     const cut = name.indexOf('_'), au = name.slice(0, cut).trim(), p = naming.nameParts(name);
     return p.title && (p.authors || /^\p{Lu}[\p{L}.'’ ·-]+(?:\s외)?$/u.test(au) && /\s/.test(au)) && naming.downloadName(name) === null ? { au, title: name.slice(cut + 1).trim() } : null;
   }
-  if (!hasAuthor(name)) return null;
   const cut = name.indexOf('_'), au = name.slice(0, cut).trim(), title = name.slice(cut + 1).trim();
+  const people = au.replace(/\s외(?:\s*\d+\s*[인명])?$/, ''), each = people.split(/\s*[·ㆍ,]\s*/).filter(Boolean), abroad = (p) => naming.foreignName(p) || /^\p{Lu}[\p{Script=Latin}.'’ -]+$/u.test(p);
+  if (cut > 1 && title && naming.downloadName(name) === null && each.some(abroad) && each.every((p) => abroad(p) || personLike(naming.personName(p))) && (people !== au || each.length > 1 || titled(title))) return { au, title };   // (토마스 바이겐트 외_…, 홍길동·Jane Sample_…)
+  if (!hasAuthor(name)) return null;
   const parts = au.split(/[\s·ㆍ,]+/).filter((p) => p && p !== '외' && !/^\d+인$/.test(p));
   if (!title || !parts.length || naming.GENRE.test(au) || !parts.every((p) => { const n = naming.personName(p); return personLike(n) || (titled(title) && !!n && n.length === 3 && naming.isSurnameStart(n) && !SUBJECT.test(n) && !NOT_PERSON_WORD.test(n)); })) return null;   // (발표문_…: a label, no author)
   return { au, title };
