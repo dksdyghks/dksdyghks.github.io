@@ -8,7 +8,6 @@ import { setText, setAttr, patchList, labnext } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
 import { fileRow } from './app-shelf.js';
 import { snipsHtml, pageHits } from './app-search.js';
-import { searchExamples } from './app-papers-find.js';
 import { shelfTitles } from './app-paper-sheet.js';
 import { histDate, histSec, lawWhole } from './app-law-history.js';
 import { billLine, courtCard, lawLinkCard, courtSheet, srcGo, lawGo, caseSheet } from './app-bills.js';
@@ -217,7 +216,6 @@ function lawHome(mine) {
   const mineRows = provisionRows(mine, chip);
   const fields = research.FIELDS.map((f) => lhRow(f.name, f.laws.map(([label, name]) => chip(name || label, label)).join(''))).join('');
   return `<div class="law-home">
-    ${searchExamples('law')}
     <div class="lw-watch">${watchRowHtml()}</div>
     ${mineRows ? `<h2 class="sec-h">내 연구 조문 · 조문 보기</h2><div class="lh">${mineRows}</div>` : ''}
     <h2 class="sec-h">${research.OWN ? '내 연구 분야 법령' : '분야별 법령'}</h2><div class="lh">${fields}</div>
@@ -229,7 +227,6 @@ function caseHome(mine) {
   const papers = mine && mine.cases.length ? lhRow('내 논문', mine.cases.map((x) => chip(`${x.court} ${x.no}`, `${x.court} ${x.no}`, x.work.length > 16 ? x.work.slice(0, 15) + '…' : x.work)).join('')) : '';
   const mineRows = provisionRows(mine, chip), cited = citedRowHtml();
   return `<div class="law-home">
-    ${searchExamples('cases')}
     ${papers || cited ? `<h2 class="sec-h">내 연구 판례</h2><div class="lh">${papers}${cited}</div>` : ''}
     ${mineRows ? `<h2 class="sec-h">내 연구 조문 · 이 조문의 판례 찾기</h2><div class="lh">${mineRows}</div>` : ''}
     ${recentRow(caseRecent, 'data-cq')}
@@ -263,8 +260,8 @@ async function renderLaw(cIn, force = false) {
     if (!live() || c._want !== key) return;
     c.innerHTML = mode === 'cases' ? caseHome(mine || null) : lawHome(mine || null);
     if (mode === 'cases') {   // 헌재 소식 (선고 일정 · 주요 결정 · 변론) at the top of 판례: shown once it has come (or 200 ms)
-      const home = $('.law-home', c); ccnews.mount(home); home.prepend(home.querySelector('.src-guide'));
-      await cnReady($('.law-home', c), nodes ? 200 : 0);
+      const home = $('.law-home', c); ccnews.mount(home);
+      await cnReady(home, nodes ? 200 : 0);
       if (!live() || c._want !== key) return;
     }
     show();
@@ -272,7 +269,7 @@ async function renderLaw(cIn, force = false) {
       if (!m || !live() || c._want !== key || !c.isConnected) return;
       const h = $('.law-home', c); if (!h) return;
       const fresh = el('div', '', mode === 'cases' ? caseHome(m) : lawHome(m)).firstElementChild;
-      const cn = h.querySelector(':scope > .cn'); if (cn) fresh.querySelector('.src-guide').after(cn);
+      const cn = h.querySelector(':scope > .cn'); if (cn) fresh.prepend(cn);
       keepAnchor($('.content'), () => h.replaceWith(fresh));
     });
     return;
@@ -418,7 +415,7 @@ async function casesView(box, q, live, commit = () => {}) {
     } : async (pg) => cases.byLaw(await full, art.art, art.para, pg);
     const cited = typeof precq.citingAll === 'function' ? async (pg) => precq.citingAll(await asked(), art.art, art.sub, pg) : async (pg) => precq.citing(await full, art.art, art.sub, pg);
     secs = [own ? ['holding', '이 조문이 나오는 헌재 결정요지 <small>판례요지집</small>', (pg) => cases.byHolding(art.art === '전문' ? '헌법 전문' : ref, pg)] : ['law', '이 조문을 심판한 헌재 결정', decided]];
-    if (typeof art.art === 'number') secs.push(['court', '이 조문을 참조한 법원 판결 <small>대법원 · 하급심</small>', cited]);
+    if (typeof art.art === 'number') secs.push(['court', '이 조문을 참조한 법원 판결', cited]);
     none = '이 조문을 다룬 판례를 찾지 못했습니다';
   } else {
     // a law's name (its own, or one lawyers use): what 헌재 decided on it first; else words. Then the courts' judgments
@@ -435,7 +432,7 @@ async function casesView(box, q, live, commit = () => {}) {
       catch (e) { if (pg === 1) hj[kind] = { err: e }; throw e; }
     };
     secs = [['leading', '헌재 주요 결정', hjAsk('leading', (pg) => cases.byLeading(q, pg))], ['name', '헌재 결정 <small>사건명 · 전원재판부</small>', hjAsk('name', (pg) => cases.byName(q, pg))], ['holding', '헌재 결정요지 <small>판례요지집</small>', hjAsk('holding', (pg) => cases.byHolding(q, pg))],
-      ['court', '법원 판결 <small>대법원 · 하급심</small>', (pg) => precq.search(name, pg).then(named ? exactOnly : (x) => x)], ['panel', '헌재 지정재판부 결정 <small>사건명 · 각하 등</small>', (pg) => cases.byName(q, pg, '지정재판부')]];
+      ['court', '법원 판결', (pg) => precq.search(name, pg).then(named ? exactOnly : (x) => x)], ['panel', '헌재 지정재판부 결정 <small>사건명 · 각하 등</small>', (pg) => cases.byName(q, pg, '지정재판부')]];
     if (lawLike && key !== '헌법') secs.unshift(['law', '이 법률을 심판한 헌재 결정', (pg) => cases.byLaw(named ? named.name : q.replace(/\s+/g, ''), 0, 0, pg)]);
     // and after the courts, 법제처's interpretations whose 안건명 holds the words or the law's name (each opens at 국가법령정보센터)
     if (key !== '헌법') secs.push(['expc', '법령해석례 <small>법제처</small>', (pg) => moleg.interps(name, pg)]);
@@ -565,8 +562,8 @@ async function lawsView(box, q, live, commit = () => {}) {
 // 법령 asked a law's name or words: the 행정규칙 (훈령·예규·고시 …) and 자치법규 (조례·규칙) whose names hold them, from
 // 법제처's lists. Quiet: a section shows only once it has rows (none, or 법제처 not answering, leaves nothing behind)
 function ruleSecs(box, q, live) {
-  for (const [kind, title, ask] of [['admrul', '행정규칙 <small>훈령 · 예규 · 고시 등</small>', (pg) => moleg.rules(q, pg)],
-    ['ordin', '자치법규 <small>조례 · 규칙</small>', (pg) => moleg.ordins(q, pg)]]) {
+  for (const [kind, title, ask] of [['admrul', '행정규칙', (pg) => moleg.rules(q, pg)],
+    ['ordin', '자치법규', (pg) => moleg.ordins(q, pg)]]) {
     const sec = el('section', 'mo-sec', `<h2 class="sec-h">${title} <span class="sec-n"></span></h2><div class="list law-list"></div>`);
     sec.dataset.sec = kind; sec.hidden = true;
     box.appendChild(sec);
@@ -893,7 +890,7 @@ async function fillSec(box, kind, ask, live, keep, page = 1) {
     // (법원 판결: those holding every word first; then, when they are few, the similar ones — those holding the most of the
     // words — under one line saying so, once, also after 더 보기. The count says how many hold every word)
     const rows = r.rows.map(lawRow[kind]), near = kind === 'court' ? r.rows.findIndex((x) => x.near) : -1;
-    if (near >= 0 && !list.querySelector('.pq-near')) rows.splice(near, 0, `<p class="none pq-near">${r.exact ? '여기부터 비슷한 판결 · 찾는 낱말이 많이 든 순서' : '모든 낱말이 든 판결은 없어 비슷한 판결을 보입니다'}</p>`);
+    if (near >= 0 && !list.querySelector('.pq-near')) rows.splice(near, 0, `<p class="none pq-near">${r.exact ? '여기부터 비슷한 판결' : '모든 낱말이 든 판결은 없어 비슷한 판결을 보입니다'}</p>`);
     // (found word by word: said once, quietly, above the rows — and a word too common to sift by, said too)
     if (page === 1 && r.via === 'split' && r.total) {
       const ws = (r.words || []).join(' · '), lw = (r.loose || []).join(' · ');   // (several words too common: named one by one, not read as one phrase)
@@ -1011,7 +1008,7 @@ async function articleCard(box, a, live, old = null) {
   $('.ev-add',box).onclick=()=>showEvidence({kind:'법령',title:name+' '+laws.artLabel(x),
     cite:articleCitation(),url:laws.lawGoKr.article(law.full,x.art,x.sub)});
   const hp = histSec($('.lc-hist-at', box), law, x, live);
-  if (typeof labnext === 'function') labnext('lawCard', box, { law, x, old, live });   // LABNEXT-HOOK 2/7 (그때 조문 · 신구조문 대비)
+  if (typeof labnext === 'function') labnext('lawCard', box, { law, x, old, live });   // LABNEXT-HOOK 1/4 (그때 조문 · 신구조문 대비)
   if (old?.old || context) oldHist(box, old?.old || '');
   // (its 연혁 line comes with the card when it is found within a moment: what goes under the card is put there after it)
   await Promise.race([hp, new Promise((ok) => setTimeout(ok, 500))]);
@@ -1094,4 +1091,4 @@ function oldHist(box, note) {
     pick();
   };
 }
-export { caseCard, lawView, lawQ, citedCase, caseLike, unhash, syncFind, lhRow, shortLaw, forgetRecent, renderLaw, tlGo, currentLawRows, mineSec, lawRow, ruleRows, hintOf, lawErr, goneText, chTitle, aheadNote, diffParas, articleCard, dotDayOf };
+export { caseCard, lawView, lawQ, citedCase, caseLike, unhash, syncFind, lhRow, shortLaw, forgetRecent, renderLaw, tlGo, mineSec, lawRow, ruleRows, hintOf, lawErr, goneText, chTitle, aheadNote, diffParas, articleCard, dotDayOf };

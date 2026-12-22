@@ -1065,13 +1065,6 @@ class View {
     return '';
   }
   groupCount(g, hidden) { return this.f.pool.recs.filter((r) => this.keep(r) && !(hidden && hidden(r)) && this.lv(r) === g >> 2).length; }
-  // the whole line above a group, as the screen may show it
-  groupLine(g, hidden) {
-    const v = g >> 2;
-    if (v === 1) return '여기부터 비슷한 논문 · 낱말 일부가 든 순서';
-    if (v >= 2) return `${this.label(g)} ${this.groupCount(g, hidden).toLocaleString()}편`;
-    return this.label(g);
-  }
 }
 export function view(f, sort, journal, idxJournals) {
   const key = sort + '\u0001' + facetKey(journal);

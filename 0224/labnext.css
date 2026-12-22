@@ -1,9 +1,9 @@
-/* ===== labnext.css — 그때 조문 (.lt) · 인용 관계 지도 (.cm) · 내 원고 창 (.sd) · 참고문헌 내보내기 (.rx) · 시작하기 (.st)
+/* ===== labnext.css — 그때 조문 (.lt) · 인용 관계 지도 (.cm) · 내 원고 창 (.sd) · 참고문헌 내보내기 (.rx)
    Drawn on N1's tokens (app.css: --n-*): hairline edges as shadows (--n-e1…e3), the radii --n-r1…r4, one indigo accent, and
    for what one writes a sheet of ruled paper as the memo has. Every colour here is a token or a plain value — no color-mix()
    — so an engine without it shows the same thing; the dark scheme follows the tokens. The sheet of paper stays light in both
    schemes (as the memo's does); the pages of a PDF are never touched. Touch targets ≥ 40px, text ≥ 12px. ===== */
-.lt-host, .cm, .sd, .rx-dialog, .st {
+.lt-host, .cm, .sd, .rx-dialog {
   --ln-bg: var(--n-bg, #f4f4f6); --ln-card: var(--n-sf0, #fff); --ln-sf1: var(--n-sf1, #fafafb); --ln-ink: var(--n-ink, #1a1b20); --ln-ink2: var(--n-ink2, #494c57);
   --ln-muted: var(--n-mute, #6a6e7b); --ln-rule: var(--n-line, #e2e2e7); --ln-rule2: var(--n-line2, #eeeef1); --ln-chip: var(--n-hov, #ececf0);
   --ln-accent: var(--n-acc-ink, #1C3254); --ln-acc: var(--n-acc, #2A4670); --ln-acc-w: var(--n-acc-w, #EDF1F7);
@@ -16,7 +16,7 @@
   --ln-mono: var(--n-mono, ui-monospace, Menlo, Consolas, monospace); --ln-serif: var(--n-serif, "Noto Serif KR", AppleMyungjo, Batang, serif);
   --ln-paper: #fffefa; --ln-paper-ink: #1b1a17; --ln-paper-rule: #e9e6dc; --ln-paper-margin: #eeb4a8; --ln-paper-mute: #6b675e;
 }
-.lt-host :focus-visible, .cm :focus-visible, .sd :focus-visible, .rx-dialog :focus-visible, .st :focus-visible { outline: 2px solid var(--ln-acc); outline-offset: 2px; }
+.lt-host :focus-visible, .cm :focus-visible, .sd :focus-visible, .rx-dialog :focus-visible { outline: 2px solid var(--ln-acc); outline-offset: 2px; }
 
 /* ---------- 그때 조문 */
 .lt-host { margin: 10px 0 2px; }
@@ -131,7 +131,7 @@
 .sd-head .sd-btn { margin-left: auto; }
 .sd-pick:not([hidden]) + .sd-btn { margin-left: 0; }
 .sd-btn { flex: none; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--ln-r2); background: var(--ln-btn); box-shadow: var(--ln-e1), var(--ln-top); color: var(--ln-ink2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
-.sd-btn:active, .sd-mini:active, .st-go:active { transform: translateY(1px); }
+.sd-btn:active, .sd-mini:active { transform: translateY(1px); }
 .sd-x { flex: none; width: 44px; height: 44px; }
 .sd-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px 16px 28px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .sd-local { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--ln-r2); background: var(--ln-acc-w); font-size: 12px; line-height: 1.55; color: var(--ln-accent); word-break: keep-all; }
@@ -223,29 +223,7 @@ p.sd-r { text-indent: 1em; } h4.sd-r { margin-top: 32px; font-size: 17px; }
 .rx-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 22px 4px; }
 .rx-status { min-height: 20px; padding: 0 22px 14px; font-size: 12.5px; color: var(--ln-ink2); }
 
-/* ---------- 시작하기 */
-.st { margin: 4px 0 18px; padding: 14px 16px 6px; border-radius: var(--ln-r3); background: var(--ln-card); box-shadow: var(--ln-e1); color: var(--ln-ink); }
-.st-head { display: flex; align-items: center; gap: 10px; }
-.st-head h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
-.st-count { font: 500 12px var(--ln-mono); color: var(--ln-muted); }
-.st-hide { margin-left: auto; min-height: 40px; padding: 0 10px; border: 0; border-radius: var(--ln-r2); background: transparent; color: var(--ln-muted); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
-.st-bar { height: 4px; margin: 4px 0 4px; border-radius: 2px; background: var(--ln-chip); overflow: hidden; }
-.st-bar i { display: block; height: 100%; background: var(--ln-acc); border-radius: 2px; }
-.st-list { margin: 0; padding: 0; list-style: none; }
-.st-list li { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--ln-rule2); }
-.st-list li:first-child { border-top: 0; }
-.st-mark { flex: none; width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ln-rule); display: grid; place-items: center; font-size: 12px; line-height: 1; }
-.st-list li.done .st-mark { background: var(--ln-add); box-shadow: none; color: #fff; }
-.st-list li.next .st-mark { box-shadow: inset 0 0 0 1.5px var(--ln-acc), 0 0 0 4px var(--ln-acc-w); }
-.st-what { flex: 1 1 auto; min-width: 0; }
-.st-what b { display: block; font-size: 13.5px; font-weight: 600; }
-.st-what span { display: block; font-size: 12px; line-height: 1.55; color: var(--ln-muted); word-break: keep-all; }
-.st-list li.done .st-what b { color: var(--ln-muted); font-weight: 500; }
-.st-go { flex: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: var(--ln-r2); background: var(--ln-btn); box-shadow: var(--ln-e1), var(--ln-top); color: var(--ln-ink2); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
-.st-list li.next .st-go { background: var(--ln-pri); color: #fff; font-weight: 600; box-shadow: var(--ln-pri-e); }
-@media (prefers-reduced-motion: no-preference) { .st-bar i { transition: width .25s; } }
-
 /* (the app styles every svg as a line icon: not these) */
 .cm-svg, .lt-line { stroke: none; stroke-width: 0; fill: none; }
 .cm-svg text, .lt-line text { stroke: none; }
-@media print { .lt-host, .cm, .sd, .st, .rx-dialog, .sd-open { display: none !important; } }
+@media print { .lt-host, .cm, .sd, .rx-dialog, .sd-open { display: none !important; } }

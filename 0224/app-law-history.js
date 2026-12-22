@@ -10,7 +10,7 @@ const todayDash = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0,
 const histDate = (d) => laws.dateText(String(d || '').replace(/-/g, '')) || '날짜 미상';
 const histNum = (e, type) => (e.no ? `${e.type || type || '법령'} 제${e.no}호` : '');
 // why a search on the device stopped (the connection, GitHub's hourly allowance, or the mirror not answering)
-const histErr = (h) => (h.err === 'offline' ? (noNet() ? '인터넷에 연결되면 이어서 찾을 수 있습니다' : '지금은 법령 기록에 닿지 않습니다 · 잠시 뒤 다시 찾아 보세요') : h.err === 'busy' ? '지금은 GitHub가 판 목록을 주지 않습니다 · 한 시간쯤 뒤 다시 찾아 보세요'
+const histErr = (h) => (h.err === 'offline' ? (noNet() ? '인터넷에 연결되면 이어서 찾을 수 있습니다' : '지금은 법령 기록에 닿지 않습니다 · 잠시 뒤 다시 찾아 보세요') : h.err === 'busy' ? '지금은 판 목록을 받지 못했습니다 · 한 시간쯤 뒤 다시 찾아 보세요'
   : h.net ? '연결이 끊겨 지난 판을 다 읽지 못했습니다' : '지금은 지난 판을 읽지 못했습니다');
 function histHead(e, type, shown) {
   const t = todayDash();
@@ -70,10 +70,10 @@ function histSec(at, law, x, live) {
     // (a law too large to read version by version here: its page at 국가법령정보센터, which shows each article's 연혁)
     // (a round that failed: what was found stays, with the reason and a way to go on from where it stopped)
     body.innerHTML = (h.list.length ? histList(h, h.type || law.type, x) : '')
-      + (h.done ? '' : h.err ? `<p class="law-note hs-more hs-err">${esc(histErr(h))} · <button type="button" class="law-eg">다시 찾기</button></p>` : h.big ? `<p class="law-note">이 법령은 한 판이 커서 휴대전화로 지난 판을 하나하나 읽어 찾지 않습니다 · <a href="${out}" target="_blank" rel="noopener">국가법령정보센터에서 보기</a></p>`
+      + (h.done ? '' : h.err ? `<p class="law-note hs-more hs-err">${esc(histErr(h))} · <button type="button" class="law-eg">다시 찾기</button></p>` : h.big ? `<p class="law-note"><a href="${out}" target="_blank" rel="noopener">국가법령정보센터에서 보기</a></p>`
         : `<p class="law-note hs-more">${h.read ? `지난 판 ${h.n}개 가운데 ${h.read}개를 읽었습니다 · ` : ''}<button type="button" class="law-eg">더 찾기</button></p>`)
       + (h.gap && h.gap.text ? `<p class="law-note hs-gap">${esc(h.gap.text)} <a href="${esc(h.gap.url || out)}" target="_blank" rel="noopener">보기 ›</a></p>` : '')
-      + (h.list.length ? `<p class="law-note faint hs-src">법제처 법령 원문을 판마다 모아 둔 legalize-kr의 기록에서 찾았습니다 · <a href="${out}" target="_blank" rel="noopener">국가법령정보센터</a></p>` : '');
+      + (h.list.length ? `<p class="law-note faint hs-src">출처 legalize-kr(법제처 원문) · <a href="${out}" target="_blank" rel="noopener">국가법령정보센터</a></p>` : '');
     body.querySelectorAll('.hs-v').forEach((d) => { if (d.open) open(d); d.addEventListener('toggle', () => { if (d.open) open(d); }); });
     const more = $('.hs-more button', body);
     if (more) more.onclick = () => search();

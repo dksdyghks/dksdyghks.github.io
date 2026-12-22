@@ -928,7 +928,7 @@ export function missingView(no, hint = {}, miss = missOf(no) || {}, opts = {}) {
     : `헌법재판소 판례정보(공공데이터포털)에서 이 결정을 찾지 못했습니다${named ? ' (사건번호로도, 사건명으로도)' : ''}. 아직 실리지 않았거나 사건번호가 다를 수 있습니다.`;
   const cands = (miss.cands || []).length ? `<p class="cs-wait">같은 날 같은 이름으로 실린 결정 ${miss.cands.map((c) => `<button type="button" class="case-ln" data-case="${esc(c.no)}" data-cdate="${esc(c.date)}">${esc(c.no)}</button>`).join(' · ')} — 같은 결정인지 확인하세요.</p>` : '';
   return (named ? `<div class="cs-name">${esc(hint.name)}</div>` : '') + (meta ? `<div class="cs-meta">${meta}</div>` : '')
-    + `<p class="cs-wait">${why}</p>${cited}${cands}${holds}<p class="cs-wait">국가법령정보센터나 헌법재판소 판례검색에서 결정문을 볼 수 있습니다.</p>` + outLinks(lead || no);
+    + `<p class="cs-wait">${why}</p>${cited}${cands}${holds}` + outLinks(lead || no);
 }
 // the forms to cite it by, from what is known: the day from the line it was opened from or from the digest's cite of it, 등
 // for the first number of a joined group (or as the digest writes it), and the book only as the digest gives it. dated: a
@@ -984,7 +984,7 @@ export function holdingView(h) {
   const own = ownCites(h.pick.flatMap((x) => x.cites));
   const others = h.others.filter((no) => !own.some((c) => c.no === no));
   return head
-    + (many ? `<p class="cs-wait">이 항목에 같은 제목의 결정요지가 ${h.pick.length}건 있습니다 · 각 요지 끝에 그 요지가 나온 결정이 있습니다.</p>` : '')
+    + (many ? `<p class="cs-wait">같은 제목의 결정요지 ${h.pick.length}건</p>` : '')
     + h.pick.map((x, i) => `<section class="cs-sec">${many ? `<h4>${i + 1} / ${h.pick.length}</h4>` : ''}${text(x)}</section>`).join('')
     + (rest.length ? `<details class="cs-fold" data-same><summary>같은 제목의 다른 결정요지<span>${rest.length}</span></summary>${rest.map(text).join('')}</details>` : '')
     + (own.length ? `<section class="cs-sec"><h4>이 요지의 결정</h4><div class="cs-rels">${own.map(relRow).join('')}</div></section>` : '')

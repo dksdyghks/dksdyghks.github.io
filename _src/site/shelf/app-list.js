@@ -61,8 +61,6 @@ function onContentClick(e) {
   if (il) { if (il.dataset.case) caseSheet(il.dataset.case); else if (il.dataset.court) courtSheet(il.dataset.court); else if (il.dataset.art) lawGo(il.dataset.art, 'law', oldOf(il)); return; }
   const ty = t.closest('[data-tly]'); if (ty) { tlGo(ty); return; }
   const cno = t.closest('[data-copy-no]'); if (cno) { copyText(cno.dataset.copyNo, cases.COPY_NO || '검색 창에 사건번호를 붙여 넣으세요'); return; }   // (and the link opens)
-  const example = t.closest('.src-guide [data-pq]');
-  if (example) { S.pj = ''; S.pjv = ''; S.pk = 'ARTICLE'; S.ks = 'rel'; paperGo(example.dataset.pq); return; }
   const pq = t.closest('[data-pq]'); if (pq) { paperGo(pq.dataset.pq); return; }
   const pw = t.closest('[data-who]'); if (pw) { researcherSheet(pw.dataset.who, pw.dataset.aid); return; }
   const pp = t.closest('[data-paper]'); if (pp) { const row = ppRows.get(pp.dataset.paper); if (row) paperSheet(row); return; }
@@ -129,7 +127,7 @@ async function toolDo(t, b) {
     if (k) toolDo(k, b);
   } else if (t === 'sort') {
     // (a phone: the marks to see by are here too — its list has no heading line to hold them)
-    const mfs = narrow() && anyMarked() ? [['-'], ['mf:', '모든 논문 보기'], ...Object.entries(MFS).map(([k, m]) => ['mf:' + k, `${m.glyph} ${m.name()}만 보기`])] : [];
+    const mfs = narrow() && anyMarked() ? [['-'], ...(markFilter ? [['mf:', '모든 논문 보기']] : []), ...Object.entries(MFS).filter(([k, m]) => k === markFilter || liveFiles().some(m.test)).map(([k, m]) => ['mf:' + k, `${m.glyph} ${m.name()}만 보기`])] : [];
     const k = await menu(b.getBoundingClientRect(), [...SORTS, ...mfs], [S.sort, 'mf:' + markFilter]);
     if (k && k.startsWith('mf:')) setMarkFilter(k.slice(3));
     else if (k) { S.sort = k; render(); }

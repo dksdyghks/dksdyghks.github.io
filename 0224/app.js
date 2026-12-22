@@ -12,7 +12,7 @@ let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, namin
 // the shelf's own parts (app-*.js) come with the rest: what this file calls of them is set once they are in (loadRest)
 let whenReaderIdle, takeMarks, UI, uiLoad, uiPull, watchSoon, citedLoad, citedScan, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, courtSheet, caseSheet, takeShared, textOf, flushOps, applyPending, doOps, getBytes, openFile, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid;
 // what more than one of those parts sets (each kept here, read and written as shared.<name>)
-const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, labStartOn: false, notebookStatus: '', memoSnapshotDirty: true };
+const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, notebookStatus: '', memoSnapshotDirty: true };
 let restP = null;
 function loadRest() {
   restP = restP || Promise.all([

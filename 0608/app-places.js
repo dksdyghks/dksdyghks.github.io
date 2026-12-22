@@ -3,7 +3,6 @@ import * as api from './api.js';
 import * as store from './store.js';
 import { S, mergeState, liveFiles } from './app.js';
 import { renderBg } from './app-draw.js';
-import { renderUsage } from './app-shelf.js';
 import { bundleTexts } from './app-search.js';
 import { textOf, fgWait } from './app-tables.js';
 import { getBytes } from './app-reading.js';
@@ -92,8 +91,8 @@ async function prefetchRun() {
     if (S.readerId && !S.cached.has(S.readerId)) { await new Promise((r) => setTimeout(r, 1500)); continue; }   // the open paper first
     await fgWait();
     if (f.size > budget) continue;
-    // (kept here now: the usage line, and that one row's mark — a redraw of the frame's own, which writes that row only)
-    try { await getBytes(f); budget -= f.size; renderUsage(); renderBg(); } catch (e) { break; }
+    // (kept here now: that one row's mark — a redraw of the frame's own, which writes that row only)
+    try { await getBytes(f); budget -= f.size; renderBg(); } catch (e) { break; }
     if (f.ocr) await ocrData(f);
   }
 }

@@ -143,7 +143,7 @@ for(const room of ['0608','1502']){
    await paperLinks();await tick();
    assert.match(slot.innerHTML,/ART003372164#:~:text=KCI/);
    assert.match($('.cs-kci').innerHTML,/KCI 공개 원문/);
-   assert.match($('.cs-source-note').textContent,/원문 내려받기/);
+   assert.doesNotMatch($('.cs-source-note').textContent,/원문 내려받기/);
    assert.doesNotMatch($('.cs-probe').textContent,/찾지 못/);
    for (const row of nr) {
      assert.ok(action(row).includes('artiId='+row.id+'#'));
@@ -299,7 +299,7 @@ for(const room of ['0608','1502']){
    assert.match(f.$('.cs-kci').innerHTML,/>KCI 미리보기</);
    assert.doesNotMatch(f.$('.cs-kci').innerHTML,/공개 원문/);
    assert.match(f.$('.cs-society').innerHTML,/k-cla\.jams\.or\.kr/);
-   assert.match(f.$('.cs-source-note').textContent,/첨부 PDF/);
+   assert.equal(f.$('.cs-source-note').textContent,'KCI 미리보기는 논문 전문이 아닙니다.');
    f.paperActions({isConnected:true},y);await tick();
    assert.match(f.$('.cs-source-note').textContent,/HWP/);
    assert.doesNotMatch(f.$('.cs-probe').textContent,/찾지 못/);

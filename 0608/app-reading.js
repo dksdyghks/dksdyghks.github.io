@@ -516,7 +516,7 @@ async function openFile(id, at = {}) {
     // drawn: shown in one frame, and what was on screen goes
     if (old) { try { old.reader.destroy(); } catch (e) { /* gone */ } if (old.reader.docRef) old.reader.docRef.destroy(); }
     S.reader = rd; S.readerId = id; shared.readerTabsSig = JSON.stringify(tabInfo());
-    labnext('reader', rd, { id, title: stem(f.name) });   // LABNEXT-HOOK 5/7 (내 원고 창)
+    labnext('reader', rd, { id, title: stem(f.name) });   // LABNEXT-HOOK 4/4 (내 원고 창)
     host.classList.remove('rh-next'); host.style.visibility = ''; host._shown = true; host._reader = null;
     rd.focusPages();   // (only now: the reader's own focus at start fell on a hidden host)
     drop();

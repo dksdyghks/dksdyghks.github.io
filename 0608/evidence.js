@@ -5,7 +5,6 @@ const stages = ['미검토','확인 완료','재검토'];
 const clean = text => String(text ?? '').normalize('NFC').replace(/\s+/g,' ').trim();
 const norm = text => clean(text).replace(/\s/g,'').toLowerCase();
 const option = (value,label=value) => '<option value="'+escape(value)+'">'+escape(label)+'</option>';
-const privateNotice = '이 기기와 연구실 서버에 저장되며 로그아웃해도 지워지지 않습니다.';
 const origins = new Set(['www.law.go.kr','likms.assembly.go.kr','www.kci.go.kr','doi.org']);
 
 export function sourceURL(value) {
@@ -165,11 +164,11 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
       `<form><div class="ev-original"><strong>${escape(row.kind)}</strong>
         <p>${escape(row.cite)}</p>${link(row)}</div>
         <label>쟁점<input name="issue" list="ev-topics" maxlength="80" autocomplete="off" required
-          placeholder="예) 행정조사의 한계" value="${escape(row.issue)}" ${row.rev?'readonly':''}></label>
+          value="${escape(row.issue)}" ${row.rev?'readonly':''}></label>
         <datalist id="ev-topics">${topics.map(x=>option(x)).join('')}</datalist>
         <label>검토 상태<select name="stage">${stages.map((s,i)=>option(i,s)).join('')}</select></label>
-        <label>개인 메모<textarea name="memo" rows="3" maxlength="2000" placeholder="판단 근거, 반대 견해, 다시 볼 쪽수 등">${escape(row.memo)}</textarea></label>
-        <small>${privateNotice}</small>${message}
+        <label>개인 메모<textarea name="memo" rows="3" maxlength="2000">${escape(row.memo)}</textarea></label>
+        ${message}
         <div class="ev-actions">${row.rev?'<button type="button" data-ev="back">목록</button>':''}
         <button class="ev-primary" type="submit">${row.rev?'변경 저장':'근거 담기'}</button></div></form>`;
     field('stage').value=String(row.stage);
@@ -184,7 +183,7 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
         dirty=false;
         if (!row.rev) {
           close();
-          toast('‘'+saved.issue+'’에 담았습니다. 연구 메모의 근거함에서 볼 수 있습니다.',4000);
+          toast('‘'+saved.issue+'’에 담았습니다.',4000);
         } else {
           index=[...indexRows([saved]),...index.filter(x=>x.row!==row)];
           list();
@@ -257,9 +256,8 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
       `<div class="ev-filter"><select name="issue" aria-label="쟁점 선택">${option('','전체 쟁점')+topics.map(x=>option(x)).join('')}</select>
       <select name="stage" aria-label="검토 상태">${option('','전체 상태')+stages.map((s,i)=>option(i,s)).join('')}</select>
       <input type="search" name="query" aria-label="근거 검색" placeholder="판례번호·조문·논문·개인 메모 검색" autocomplete="off"></div>
-      <div class="ev-summary"><span role="status"></span><button type="button" data-ev="batch" disabled>확인 출처 복사</button><button type="button" data-ev="undo" hidden>삭제 취소</button></div>
-      ${message}<div class="ev-results"></div>
-      <small>${privateNotice}</small>`;
+      <div class="ev-summary"><span role="status"></span><button type="button" data-ev="batch" hidden></button><button type="button" data-ev="undo" hidden>삭제 취소</button></div>
+      ${message}<div class="ev-results"></div>`;
     field('query').value=query;
     field('issue').value=issue;
     field('stage').value=stage;
@@ -283,8 +281,9 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
     $('.ev-summary span').textContent=found.length+'건 중 '+ready+'건 확인 완료';
     const batch=$('[data-ev=batch]');
     const count=issue && ready ? reviewedCitations(found).length : 0;
+    batch.hidden=!issue;
     batch.disabled=!count;
-    batch.textContent=issue ? '확인 출처 '+count+'건 복사' : '쟁점 선택 후 일괄 복사';
+    batch.textContent='확인 출처 '+count+'건 복사';
     $('.ev-results').replaceChildren();
     appendRows(0);
   }
@@ -326,7 +325,6 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
         clearTimeout(timer);
         const scope=()=>['issue','stage','query'].map(k=>field(k).value);
         const args=scope();
-        if (!args[0]) return status('먼저 쟁점을 선택하세요.',true);
         const prior=reviewedCitations(matchRows(index,...args));
         const fresh=indexRows(await store.evidenceRows(room));
         if (!live() || !dialog.isConnected) return;
@@ -340,7 +338,7 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
         if (!next.length) { filter(); return status('복사할 확인 완료 출처가 없습니다.',true); }
         try {
           await navigator.clipboard.writeText(next.join('\n'));
-          status('확인 완료 출처 '+next.length+'건을 복사했습니다. 중복과 개인 메모는 제외했습니다.');
+          status('확인 완료 출처 '+next.length+'건을 복사했습니다.');
         } catch {
           status('복사하지 못했습니다. 클립보드 권한을 확인하거나 아래 출처를 선택해 복사하세요.',true);
           const area=document.createElement('textarea');
@@ -353,7 +351,7 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
       if (action==='copy') {
         try {
           await navigator.clipboard.writeText(row.cite);
-          status('출처를 복사했습니다. 개인 메모는 제외했습니다.');
+          status('출처를 복사했습니다.');
         } catch { status('복사하지 못했습니다. 출처를 직접 선택해 복사해 주세요.',true); }
         return;
       }

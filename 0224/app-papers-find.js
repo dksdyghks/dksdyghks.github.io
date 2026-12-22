@@ -18,14 +18,6 @@ import { nav, noteScroll, paintBack, toast, stem } from './app-ui.js';
    abstract, contents and keywords, and the ways to its full text (국회전자도서관) and to other catalogues (RISS, 구글 학술검색). */
 const ppRows = new Map();   // the papers on screen, for their sheets
 const paperKey = () => [(S.pq || '').trim(), S.pjv || '', S.pj || '', S.ks || 'rel', S.pk ?? 'ARTICLE', S.ps || ''].join('|');
-function searchExamples(kind) {
-  const [label, words, attr] = {
-    papers: ['논문 찾기', ['공직선거법', '영장주의', '적극행정'], 'pq'],
-    cases: ['판례 찾기', ['2013헌다1', '공직선거법 제250조', '집회의 자유'], 'cq'],
-    law: ['법령 찾기', ['헌법 제11조', '공직선거법 제250조', '행정기본법'], 'lq']
-  }[kind];
-  return `<section class="src-guide" aria-label="${label} 예시"><strong>${label}</strong><div>${words.map((w) => `<button type="button" data-${attr}="${w}">${w}</button>`).join('')}</div></section>`;
-}
 // Treat only an exact article ID, KCI download filename or KCI URL as
 // an identifier. Never pass query strings from a pasted address to libraries.
 function paperId(input) {
@@ -174,7 +166,7 @@ async function renderPapers(cIn) {
   if (!q) {
     if (!live()) return;
     // (what the box searches, said once under it: every year, not only the recent KCI papers listed below)
-    c.innerHTML = `<div class="pp-home">${searchExamples('papers')}${research.ME ? `<h2 class="sec-h">내 논문</h2><div class="law-ex"><button type="button" data-pq="${esc(research.ME)}"><span>${esc(research.ME)}</span><small>내가 쓴 글 · 연구자 정보</small></button></div>` : ''}
+    c.innerHTML = `<div class="pp-home">${research.ME ? `<h2 class="sec-h">내 논문</h2><div class="law-ex"><button type="button" data-pq="${esc(research.ME)}"><span>${esc(research.ME)}</span></button></div>` : ''}
       <section class="pp-campus" hidden></section><section class="pp-favs" hidden></section><section class="kci-new" hidden></section></div>`;
     campusSec($('.pp-campus', c));   // (학교에서 받을 논문: what the owner set aside to download on campus)
     favSec($('.pp-favs', c));   // (drawn now from this device's bookmarks: the KCI list under it comes later and never pushes it)
@@ -694,6 +686,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
 }
 // the line above a group: '잡지 · 기사 3편', '피인용 정보 없음 (국회도서관)' …
 function ppGroupLine(v, g, lab) {
+  if (g >> 2 === 1) return lab;   // (비슷한 논문: their number is in the heading)
   if (g >> 2) return `${lab} ${v.groupCount(g, ppSearchHidden).toLocaleString()}편`;
   if (v.sort === 'cited' && (g & 1)) {
     const from = ['nanet'].filter((b) => v.srcs.some((s) => s.base === b && s.state === 'ok')).map((b) => pfind.NAMES[b]);
@@ -780,4 +773,4 @@ function openJournal(name, pub) {   // to a journal's own list of papers, by iss
   const cIn = ($('.pp-body') && $('.pp-body').parentElement) || $('.content');
   if (cIn) { renderPapers(cIn); nav(); }
 }
-export { ppRows, paperKey, searchExamples, renderPapers, ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper, openJournal };
+export { ppRows, paperKey, renderPapers, ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper, openJournal };

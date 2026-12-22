@@ -2159,7 +2159,7 @@ export function ucLawBand(idx, law, asOf = '', has = null) {
   if (!f.whole.length && !f.unam.length && !n) return '';
   const fresh = [...f.whole, ...f.unam, ...f.arts].some((r) => r.recent);
   const src = (/^\d{4}-\d{2}$/.test(asOf) ? ` · 헌법재판소 통계 ${asOf.slice(0, 4)}. ${Number(asOf.slice(5))}. 기준` : '') + (fresh ? `${asOf ? ',' : ' ·'} 최근 선고 포함` : '');
-  const note = `<p class="vb-note">${n ? `조문별 위헌·헌법불합치 결정 ${n}건은 조문 목록에 표시했습니다` : '조문별 위헌·헌법불합치 결정은 없습니다'}${src}</p>`;
+  const note = `<p class="vb-note">${n ? `조문별 위헌·헌법불합치 결정 ${n}건` : '조문별 위헌·헌법불합치 결정은 없습니다'}${src}</p>`;
   return ucBand([...f.unam, ...f.whole].sort((a, b) => (b.un ? 1 : 0) - (a.un ? 1 : 0) || String(b.date).localeCompare(String(a.date))), null, note, ' vb-law');
 }
 // the mark on a law page's article line ('헌법불합치', '위헌 2건', '개정 안 됨' first)

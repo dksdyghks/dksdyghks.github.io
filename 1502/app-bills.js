@@ -327,7 +327,7 @@ function courtSheet(no, trail = []) {
     if (!box.isConnected) return;
     if (!d) { missing(askedCourt.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : COURT_NONE); return; }
     h.textContent = laws.courtCite(d); body.innerHTML = cases.judgmentView(d); cases.wireCase(body, d);
-    if (typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 3/7 (인용 관계 지도: 판결)
+    if (typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 2/4 (인용 관계 지도: 판결)
     linkByl(body, '', d.date || '');
     cp.hidden = false; cp.onclick = () => copyText(laws.courtCite(d));
     const add=$('.ev-add',box);
@@ -434,7 +434,7 @@ function caseSheet(no, trail = [], hint = {}) {
     add.hidden=!!d.pending;
     add.onclick=()=>showEvidence({kind:'헌재결정',title:cases.cite(d),cite:cases.citeCopy(d).text,url:laws.lawGoKr.decision(no)});
     cases.wireCase(body, d, { hint, copy: copyText, onBook: () => { cp.hidden = false; cp.onclick = () => { const c = typeof cases.citeCopy === 'function' ? cases.citeCopy(d) : { text: cases.citeFull(d), note: cases.citeNote(d) }; copyText(c.text, c.incomplete ? c.note || '판례집 권·쪽 없이 복사했습니다' : c.note); }; } });
-    if (!d.pending && typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 4/7 (인용 관계 지도: 헌재 결정)
+    if (!d.pending && typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 3/4 (인용 관계 지도: 헌재 결정)
     if (!d.pending) { appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no); }   // (after the preview: its body is replaced)
   };
   cases.decision(no, show, hint).then((d) => {

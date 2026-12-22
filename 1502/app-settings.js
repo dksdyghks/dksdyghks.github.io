@@ -1,10 +1,9 @@
 // 책장 (app.js's part): 설정 — 점검 결과, 앱으로 설치, 기기, 오류 기록
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, laws, pfind, $, esc, el, VERSION, ERR_MAX, errList, unreached, offline, S, APP_NAME, WRITE_ON, signOutHere, LOCK_OPTS, lockAfter, lockOffSheet, liveFiles } from './app.js';
+import { $, esc, el, VERSION, ERR_MAX, errList, unreached, offline, S, APP_NAME, WRITE_ON, signOutHere, LOCK_OPTS, lockAfter, lockOffSheet, liveFiles } from './app.js';
 import { uiGet, uiSet, MARKS, MARK_DEF, markName } from './app-prefs.js';
-import { render, labnext } from './app-draw.js';
-import { currentLawRows } from './app-law-screens.js';
+import { render } from './app-draw.js';
 import { copyText } from './app-tables.js';
 import { exportAllMarks, importMarks } from './app-marks.js';
 import { prefetch, keepMode } from './app-places.js';
@@ -13,7 +12,7 @@ import { toast, sheet, closeSheet, confirmBox, shareKeySheet, size, ago } from '
 /* ---------- 점검 결과: the server's daily check of the outside sources (/api/diag/last) ---------- */
 // Each day the server (its hourly cron, and a check from Korea when a device there signs in) asks every outside source once;
 // a source counts as working that day when any check found it working, and as failing when it did not work two days in a
-// row. 설정 shows the last 14 days; a screen whose source failed two days in a row says so in one quiet line under its box.
+// row. 설정 keeps the last 14 days in a fold; a screen whose source failed two days in a row says so in one quiet line under its box.
 const SRC_NAMES = { data: '헌재 판례정보', ccourt: '헌재 소식', acrc: '행정심판 재결례', law: '국가법령정보센터 직접 연결', moleg: '법제처 해석례·규칙',
   assembly: '국회 의안정보', nars: '국회입법조사처', kci: 'KCI 논문 수집', kcisearch: 'KCI 논문 검색', nanet: '국회도서관', nl: '국립중앙도서관',
   ...(WRITE_ON ? { anthropic: '다듬기 (Claude)' } : {}) };
@@ -117,35 +116,11 @@ function diagHtml(d, keptAt) {
     + (failing.length ? `<p class="dg-sum dg-warn">${stale ? dayDot(lastDay) + ' 점검에서 ' : ''}이틀 연속 안 된 곳 · ${failing.map((k) => esc(name(k))).join(', ')}</p>` : '<p class="dg-sum">이틀 연속 안 된 곳은 없습니다</p>')
     + (stale ? `<p class="kv-note">${dayDot(lastDay)} 뒤로는 점검한 기록이 없습니다</p>` : '')
     + (now0.length ? `<ul class="dg-why">${now0.join('')}</ul>` : '')
-    + (srcs.length ? `<div class="dg-wrap"><table class="dg-t"><caption class="vh">최근 14일 점검 결과</caption><thead><tr><th scope="col" class="dg-c0">${+cols[0].slice(5, 7) === +cols[13].slice(5, 7) ? +cols[0].slice(5, 7) : +cols[0].slice(5, 7) + '–' + +cols[13].slice(5, 7)}월</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="dg-key" aria-hidden="true"><i class="dg-ok"></i>됨 <i class="dg-x">✕</i>안 됨 <i class="dg-n"></i>점검 없음</p>` : '')
+    + (keptAt ? `<p class="kv-note">지금은 새 결과를 받지 못해 ${esc(keptAt)}에 받은 결과를 보여 드립니다</p>` : '')
+    + `<details class="set-fold"><summary>최근 14일</summary><div class="dg-wrap"><table class="dg-t"><caption class="vh">최근 14일 점검 결과</caption><thead><tr><th scope="col" class="dg-c0">${+cols[0].slice(5, 7) === +cols[13].slice(5, 7) ? +cols[0].slice(5, 7) : +cols[0].slice(5, 7) + '–' + +cols[13].slice(5, 7)}월</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="dg-key" aria-hidden="true"><i class="dg-ok"></i>됨 <i class="dg-x">✕</i>안 됨 <i class="dg-n"></i>점검 없음</p>`
     + (d.acrc && d.acrc.want ? `<p class="kv-note">행정심판 재결례 ${d.acrc.want}개월 가운데 ${Math.min(d.acrc.months || 0, d.acrc.want)}개월을 모았습니다</p>` : '')
-    + (keptAt ? `<p class="kv-note">지금은 새 결과를 받지 못해 ${esc(keptAt)}에 받은 결과를 보여 드립니다</p>` : '');
-}
-async function checkResearchSource(kind, button, note) {
-  button.disabled = true;
-  const kci = kind === 'kci';
-  note.textContent = kci ? '‘관습헌법’ 논문을 조회하고 있습니다. 최대 1분이 걸릴 수 있습니다.' : '‘공직선거법’을 조회하고 있습니다…';
-  try {
-    if (kci) {
-      const xml = await api.kciSearch({ title: '관습헌법', page: '1', displayCount: '10' }, { mark: false });
-      const r = pfind.kciParse(xml);
-      if (!r.rows.some(x => x.id && x.t.includes('관습헌법'))) throw new Error('missing');
-      note.textContent = '공공데이터포털 · 총 ' + r.total + '건 중 ' + r.rows.length + '건 확인';
-    } else {
-      const d = await api.lawSearch({ target: 'law', query: '공직선거법', display: '20' });
-      const found = currentLawRows(d).find(x => x.법령명한글 === '공직선거법');
-      if (!found) throw new Error('missing');
-      const a = document.createElement('a');
-      a.href = laws.lawGoKr.law(found.법령명한글); a.target = '_blank'; a.rel = 'noopener noreferrer';
-      a.textContent = '공직선거법 원문 열기';
-      note.textContent = (d.source === 'data.go.kr/1170000' ? '공공데이터포털' : '국가법령정보센터 직접 연결') + ' · 법령 목록 확인 · ';
-      note.append(a);
-    }
-  } catch (e) {
-    note.textContent = e.code === 'offline' ? '인터넷 연결을 확인하세요.' : e.code === 'auth' ? '연구실에 다시 로그인하세요.' :
-      kci ? 'KCI에서 제목 검색 결과를 받지 못했습니다. 잠시 후 다시 시도하세요.' : '공직선거법 목록을 확인하지 못했습니다.';
-  } finally { button.disabled = false; }
+    + '</details>';
 }
 async function diagSection(body) {
   try { const d = await diagLast(true); if (body.isConnected) body.innerHTML = diagHtml(d); }
@@ -160,10 +135,10 @@ async function diagSection(body) {
    iPad, iPhone or Mac, Firefox) the few taps that do it, for that very device ---------- */
 let installEvt = null;
 const isApp = () => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true; } catch (e) { return false; } };
-const INSTALL_ICO = '<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7.5v7M9 11.8l3 3 3-3M10.5 18.5h3"/></svg>';
-const paintInstall = () => document.querySelectorAll('.install-btn').forEach((b) => { b.hidden = isApp(); });
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; paintInstall(); });
-addEventListener('appinstalled', () => { installEvt = null; paintInstall(); if (document.querySelector('.app')) toast('설치했습니다'); });
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
+addEventListener('appinstalled', () => { installEvt = null; if (document.querySelector('.app')) toast('설치했습니다'); });
+// an iPad or iPhone (an iPad may call itself a Macintosh: a Mac has no touch)
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 async function installApp() {
   if (isApp()) { toast('이미 앱으로 열려 있습니다'); return; }
   if (installEvt) {
@@ -172,7 +147,7 @@ async function installApp() {
     if (!installEvt) return;
   }
   const ua = navigator.userAgent;
-  const ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const ios = isIOS();
   const pad = ios && !/iPhone|iPod/.test(ua);
   const android = /Android/.test(ua);
   const safari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|FxiOS|EdgiOS|Edg\/|OPR|SamsungBrowser/.test(ua);
@@ -193,22 +168,20 @@ async function installApp() {
   $('.inst-copy', box).onclick = async () => { try { await navigator.clipboard.writeText(new URL('./', location.href).href); toast('주소를 복사했습니다'); } catch (e) { toast(new URL('./', location.href).href, 6000); } };
 }
 
-// 설정 › 오류 기록: the newest first; 복사 gives them all as plain text (to paste in a note or a message)
+// 설정 › 오류 기록 (only when there is one): the newest first; 복사 gives them all as plain text (to paste in a note or a message)
 const errWhen = (t) => { const d = new Date(t + 9 * 3600e3); return `${d.getUTCFullYear()}. ${d.getUTCMonth() + 1}. ${d.getUTCDate()}. ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
 const errLine = (x) => [errWhen(x.t), x.k + (x.n > 1 ? ` ×${x.n}` : ''), x.at, x.v].filter(Boolean).join(' · ');
 function errHtml() {
   const l = errList().reverse();
-  if (!l.length) return '<p class="kv-note">최근 오류 없음</p>';
-  return `<ol class="err-list">${l.map((x) => `<li><small>${esc(errLine(x))}</small><span>${esc(x.m)}</span></li>`).join('')}</ol><button class="btn ghost err-copy" type="button">복사</button>`;
+  if (!l.length) return '';
+  return `<section class="errs"><h3>오류 기록 <small>최근 ${ERR_MAX}건</small></h3><ol class="err-list">${l.map((x) => `<li><small>${esc(errLine(x))}</small><span>${esc(x.m)}</span></li>`).join('')}</ol><button class="btn ghost err-copy" type="button">복사</button></section>`;
 }
 const errText = () => errList().reverse().map((x) => errLine(x) + '\n' + x.m).join('\n\n');
 async function settings() {
   const used = S.index.files.reduce((s, f) => s + (f.size || 0), 0);
   const local = await store.filesSize().catch(() => 0);
-  const est = await store.estimate();
   const box = sheet(`<h2>설정</h2>
     <section><h3>저장 공간</h3><p class="kv"><span>올린 파일</span><b>${size(used)} / 9GB</b></p><p class="kv"><span>이 기기에 받아 둔 파일</span><b>${size(local)}</b></p>
-      ${est && est.quota ? `<p class="kv"><span>이 기기에서 쓸 수 있는 공간</span><b>약 ${size(est.quota)}</b></p>` : ''}
       <div class="keep" role="radiogroup" aria-label="이 기기에 받아 두기"><p class="keep-h">이 기기에 받아 두기</p>
         ${[['all', '모든 논문'], ['recent', '최근 30일'], ['opened', '열어 본 것만']].map(([k, t]) => `<label class="opt"><input type="radio" name="keep" value="${k}" ${keepMode() === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}
         <p class="keep-n">${S.cached.size} / ${liveFiles().length}편 받아 둠</p></div>
@@ -217,17 +190,15 @@ async function settings() {
     <section class="lk"><h3>비밀번호 잠금 <small>이 기기</small></h3>
       <div class="keep" role="radiogroup" aria-label="돌아올 때 비밀번호 묻기">${LOCK_OPTS.map(([k, t]) => `<label class="opt"><input type="radio" name="lockafter" value="${k}" ${lockAfter() === k ? 'checked' : ''}><span>${k === '0' || k === 'off' ? t : t + ' 뒤'}</span></label>`).join('')}</div></section>
     <section><h3>올리기</h3><label class="opt"><input type="checkbox" class="an" ${S.prefs.autoName === false ? '' : 'checked'}><span>이름을 ‘저자_제목’으로 정리</span></label></section>
-    <section class="mk-names"><h3>표지 이름</h3>
-      ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(markName(g))}" placeholder="${esc(MARK_DEF[g])}" maxlength="12" enterkeyhint="done"></label>`).join('')}</section>
-    <section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><button class="btn share-key">공유 키 만들기</button></section>
-    <section><h3>시작하기</h3><button class="btn ghost ln-start">시작하기 다시 보기</button></section><!-- LABNEXT-HOOK 6/7 -->
+    <section class="mk-names"><details class="set-fold"><summary><h3>표지 이름</h3></summary>
+      ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(markName(g))}" placeholder="${esc(MARK_DEF[g])}" maxlength="12" enterkeyhint="done"></label>`).join('')}</details></section>
+    ${isIOS() ? '<section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><button class="btn share-key">공유 키 만들기</button></section>' : ''}
     <section><h3>백업</h3><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
-    <section class="dg"><h3>점검 결과 <small>최근 14일</small></h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div><button class="btn ghost law-check" type="button">법령 목록 점검</button><p class="kv-note law-result" role="status"></p><button class="btn ghost kci-check" type="button">KCI 제목 검색 점검</button><p class="kv-note kci-result" role="status"></p></section>
-    <section class="errs"><h3>오류 기록 <small>최근 ${ERR_MAX}건</small></h3>${errHtml()}</section>
+    <section class="dg"><h3>점검 결과</h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div></section>
+    ${errHtml()}
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
     <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
-  $('.share-key', box).onclick = () => shareKeySheet();
-  $('.ln-start', box).onclick = () => { closeSheet(); shared.labStartOn = true; labnext('startAgain'); };   // LABNEXT-HOOK 7/7 (시작하기 다시 보기)
+  const sk = $('.share-key', box); if (sk) sk.onclick = () => shareKeySheet();
   $('.lk', box).onchange = (e) => {
     if (e.target.name !== 'lockafter') return;
     const v = e.target.value, was = lockAfter();
@@ -242,10 +213,6 @@ async function settings() {
   };
   const ig = $('.install-go', box); if (ig) ig.onclick = () => installApp();
   diagSection($('.dg-body', box));
-  for (const kind of ['law','kci']) {
-    const b = $('.' + kind + '-check', box);
-    b.onclick = () => checkResearchSource(kind, b, $('.' + kind + '-result', box));
-  }
   $('.export-marks', box).onclick = () => { closeSheet(); exportAllMarks(); };
   $('.import-marks', box).onclick = () => $('.import-in', box).click();
   $('.import-in', box).onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) { closeSheet(); importMarks(f); } };
@@ -281,4 +248,4 @@ async function settings() {
   } catch (e) { $('.devs', box).innerHTML = `<li class="none">${offline(e) ? unreached('볼 수 있습니다', '열어 보세요') : '지금은 기기 목록을 불러오지 못했습니다'}</li>`; }
 }
 
-export { downNote, isApp, INSTALL_ICO, installApp, settings };
+export { downNote, settings };

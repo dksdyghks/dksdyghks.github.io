@@ -269,10 +269,10 @@ const dateIn = (v) => {
 };
 function pubEditSheet(f, prefill) {   // (prefill: an offered line, from 정보 확인's 고치기)
   const i = prefill || infoOf(f) || {};
-  const fld = (k, label, v, ph) => `<label class="field"><span>${esc(label)}</span><input type="text" name="${k}" value="${esc(v || '')}" maxlength="120" placeholder="${esc(ph)}"></label>`;
+  const fld = (k, label, v, ph = '') => `<label class="field"><span>${esc(label)}</span><input type="text" name="${k}" value="${esc(v || '')}" maxlength="120"${ph ? ` placeholder="${esc(ph)}"` : ''}></label>`;
   const box = sheet(`<h2>학술지 정보 수정</h2><p class="sheet-p small">${esc(stem(f.name))}</p>`
-    + fld('journal', '학술지', i.journal, '예: 공법연구') + fld('issue', '권호', i.issue, '예: 제51집 제3호')
-    + fld('date', '발간일', i.date ? pubText(i.date) : '', '예: 2023. 2.') + fld('society', '학회·발행처', i.society, '예: 한국공법학회')
+    + fld('journal', '학술지', i.journal) + fld('issue', '권호', i.issue, '예: 제51집 제3호')
+    + fld('date', '발간일', i.date ? pubText(i.date) : '', '예: 2023. 2.') + fld('society', '학회·발행처', i.society)
     + `<div class="row-btns">${locked(f) ? '<button class="btn ghost auto">자동으로 다시 읽기</button>' : ''}<button class="btn ghost cancel">취소</button><button class="btn primary ok">저장</button></div>`);
   const inp = (k) => $(`input[name="${k}"]`, box);
   setTimeout(() => inp('journal').focus(), 60);

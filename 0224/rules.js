@@ -249,7 +249,7 @@ export function view(rec) {
     + (rec.body.cut ? '<p class="cs-wait">긴 규칙이라 앞부분만 실었습니다. 나머지는 국가법령정보센터에서 볼 수 있습니다.</p>' : '')
     + byls
     + (by.length ? `<details class="cs-fold rl-by"><summary>부칙</summary><div class="rl-body">${blocksHtml(by)}</div></details>` : '')
-    + `<p class="law-note faint rl-src">법제처 원문을 날마다 모아 두는 공개 저장소 ${MIRROR[rec.t]}의 현행 본문입니다</p>`;
+    + `<p class="law-note faint rl-src">출처 ${MIRROR[rec.t]}(법제처 원문)</p>`;
 }
 // what the sheet says when the text cannot be had here
 export function missHtml(t, r, e) {

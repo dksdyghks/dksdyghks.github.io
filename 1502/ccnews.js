@@ -164,6 +164,7 @@ async function sunView(st) {
   if (!st.date || !days.includes(st.date)) st.date = days.includes(t) ? t : last && last >= week ? last : days.find((d) => d > t) || last;
   st.slots = slots;
   const rows = [];
+  let bare = '';   // (coming months with nothing at all yet, one after another: named together on one row)
   for (const [i, m] of ms.entries()) {
     const key = `${m.year}-${String(m.month).padStart(2, '0')}`;
     if (i === 0 && !(st.date && st.date.startsWith(key))) continue;   // last month: only when its 선고 is the one shown
@@ -175,7 +176,10 @@ async function sunView(st) {
       return `<button type="button" class="cn-day${d < t ? ' cn-past' : ''}" data-cn-date="${d}" aria-pressed="${d === st.date}"><b>${dayOf(d)} <span>(${wdOf(d)})</span></b><small>${when ? `<i>${when}</i> ` : ''}${esc([...new Set(times)].join(' · '))}</small></button>`;
     }).join('');
     const none = r ? '<span class="cn-none">선고 일정이 아직 없습니다</span>' : '<span class="cn-none">일정을 불러오지 못했습니다</span>';
-    rows.push(`<div class="cn-mo"><span class="cn-mk">${m.year !== Number(t.slice(0, 4)) ? m.year + '년 ' : ''}${m.month}월</span><div class="cn-mv"><div class="cn-days">${chips || none}</div>`
+    const month = `${m.year !== Number(t.slice(0, 4)) ? m.year + '년 ' : ''}${m.month}월`, both = r && !chips && !disc.length ? bare : '';
+    if (both) rows.pop();
+    bare = r && !chips && !disc.length ? month : '';
+    rows.push(`<div class="cn-mo${both ? ' cn-mo2' : ''}"><span class="cn-mk">${both ? both + ' · ' : ''}${month}</span><div class="cn-mv"><div class="cn-days">${chips || none}</div>`
       + (disc.length ? `<p class="cn-disc">변론 ${disc.map((d) => esc(dayOf(d))).join(' · ')}</p>` : '') + '</div></div>');
   }
   return `<div data-cn-for="sun"><div class="cn-cal">${rows.join('')}</div><div class="cn-dayp" aria-live="polite"></div>${oldNote(got[1])}</div>`;

@@ -268,8 +268,8 @@ async function kciNewSec(sec, live) {
       if (key !== last) {
         const a = byMonth.get(key);
         const full=preferred && !focused ? kciMergeMonth(loaded.get(key)||[],extra.get(key)||[],false,kciHidden) : a;
-        const count=focused ? '관심 주제 '+a.length+'편' : a.length<full.length ? '관심 '+a.length+'편 / 수집 '+full.length+'편' : a.length+'편';
-        html += '<div class="kci-month">'+monthName(key)+' · '+new Set(a.map(x=>[kciJn(x),kciPub(x)].join('|'))).size+'종 · '+count+'</div>'; last = key;
+        const count=!focused && a.length<full.length ? '관심 '+a.length+'편 / 수집 '+full.length+'편' : a.length+'편';
+        html += '<div class="kci-month">'+monthName(key)+' · '+count+'</div>'; last = key;
       }
       html += kciRow(x, shelf, {x:true,jtap:true});
     }

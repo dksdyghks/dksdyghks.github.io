@@ -40,7 +40,7 @@ export class ReaderPanel {
       <div class="jump-row"><input type="number" inputmode="numeric" value="${cur + 1 + off}" min="${1 + off}" max="${this.N + off}"><span>${unit}</span><button class="go">이동</button></div>
       <p class="jump-err" role="alert" hidden></p>
       <input type="range" min="0" max="${this.N - 1}" value="${cur}">${(this.outline || []).length ? '<div class="jump-at"></div>' : ''}
-      <label class="opt jump-fit"><input type="checkbox"${this.fitOn() ? ' checked' : ''}><span>여백 맞춤 <small>${this.fitText && !this.col ? '(이 문서는 쪽 전체로 보는 중)' : '(위아래·양옆 여백을 잘라 본문을 크게)'}</small></span></label></div>`;
+      <label class="opt jump-fit"><input type="checkbox"${this.fitOn() ? ' checked' : ''}><span>여백 맞춤</span></label></div>`;
     this.root.appendChild(box);
     const num = box.querySelector('input[type=number]'), rng = box.querySelector('input[type=range]');
     box.querySelector('.jump-fit input').onchange = (e) => this.setFitText(e.target.checked, e.target);
@@ -223,7 +223,7 @@ export class ReaderPanel {
       this.$('.rd-panel .seg [data-tab="marks"]').textContent = ms.length ? `표시 ${ms.length}` : '표시';
       box.innerHTML = ms.length ? '<ul class="mlist">' + ms.map((m) => `<li><button data-mark="${m.id}"><i class="${m.kind === 'ul' ? 'uw' : 'sw'}" style="--c:${m.color}"></i><span>${esc(m.text)}</span><em>${this.pageName(m.p)}</em></button></li>`).join('') + '</ul>'
         : `<p class="empty">아직 표시가 없습니다.${this.marks().length ? '<br><small>주황 형광펜(가볍게)은 표시로 세지 않습니다.</small>' : ''}</p>`;
-      if (ms.length) box.insertAdjacentHTML('beforeend', '<div class="mfoot"><button type="button" class="btn ghost" data-copyall>모두 복사</button><span class="sp"></span><button type="button" class="btn ghost danger" data-clear>표시 모두 지우기</button></div>');
+      if (ms.length) box.insertAdjacentHTML('beforeend', '<div class="mfoot"><button type="button" class="btn ghost" data-copyall>모두 복사</button></div>');
     }
   }
   // 지금 여기 kept true while the 목차 stays open (beside the pages): moved when the reading rests, the list not drawn again (nothing
@@ -341,7 +341,7 @@ export class ReaderPanel {
     d.setAttribute('aria-label',old ? '연구 메모 수정' : '연구 메모 추가');
     d.innerHTML = `<form><div class="rm-dhead"><strong>${old?'메모 수정':'연구 메모'}</strong><span>${esc(this.citationPage(anchor.p,anchor.end).where)}</span></div>
       ${anchor.quote ? `<div class="rm-excerpt"><span>선택한 원문</span><blockquote>${esc(anchor.quote)}</blockquote></div>` : ''}
-      <label>내 메모<textarea name="body" rows="6" maxlength="4000" placeholder="논점, 반론, 확인할 근거…" required></textarea></label>
+      <label>내 메모<textarea name="body" rows="6" maxlength="4000" required></textarea></label>
       <label>연구 주제 (쉼표로 구분, 최대 5개)<input name="topics" maxlength="410" placeholder="예: 영장주의, 선거관리" autocomplete="off"></label>
       <p class="rm-local"><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span></p>
       <p class="rm-error" role="alert" hidden></p><div class="rm-dfoot"><button type="button" class="btn ghost" data-cancel>취소</button><button class="btn primary" type="submit">저장</button></div></form>`;
@@ -383,7 +383,6 @@ export class ReaderPanel {
 
   panelClick(e) {
     const mb = e.target.closest('[data-memo]'); if (mb) { this.memoPanelClick(mb); return; }
-    if (e.target.closest('[data-clear]')) { this.erase('all'); return; }
     if (e.target.closest('[data-copyall]')) {
       const ms = this.listMarks().sort(readOrder);
       const header = [this.o.title, this.o.sourceLine?.()].filter(Boolean).join(' · ');

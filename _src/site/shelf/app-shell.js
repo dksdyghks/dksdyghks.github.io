@@ -8,14 +8,14 @@ import { fgWait } from './app-tables.js';
 import { onContentClick, startSelect, onTools, fileMenu, folderMenu } from './app-list.js';
 import { filesFromDrop, uploadBox, upload } from './app-upload.js';
 import { saveFile } from './app-share.js';
-import { isApp, INSTALL_ICO, installApp, settings } from './app-settings.js';
+import { settings } from './app-settings.js';
 import { scrollBackTo, secScroll, secKey, nav, noteScroll, toast, confirmBox, size } from './app-ui.js';
 function renderShell() {
   document.body.innerHTML = `
   <div class="app">
     <aside class="rail">
       <div class="brand"><span class="brand-mark"></span><b>${esc(APP_NAME)}</b><button type="button" class="ib rail-fold" aria-label="메뉴 접기" title="메뉴 접기">${FOLD_ICO}</button></div>
-      <button class="btn primary up-btn">${I.up}<span>PDF 올리기</span></button>
+      <button class="btn primary up-btn" title="PDF 올리기">${I.up}<span>PDF 올리기</span></button>
       <nav class="views" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `
         <button data-view="${k}">${I[ico]}<span>${t}</span>${k === 'home' ? '<em class="nv-c" aria-hidden="true"></em>' : ''}</button>`).join('')}
         <button type="button" data-evidence>${EVID_ICO}<span>근거함</span></button>
@@ -23,8 +23,7 @@ function renderShell() {
       <div class="tree-h">폴더</div>
       <div class="tree"></div>
       <div class="rail-foot">
-        <div class="usage"><div class="usage-t"></div><div class="usage-bar"><i></i></div><div class="usage-d"></div></div>
-        <button type="button" class="install-btn" ${isApp() ? 'hidden' : ''}>${INSTALL_ICO}<span>앱으로 설치</span></button>
+        <p class="usage" hidden></p>
         <div class="foot-row"><button class="settings-btn">${I.gear}<span>설정</span></button><button class="trash-btn" aria-label="휴지통">${I.trash}<span>휴지통</span></button></div>
       </div>
     </aside>
@@ -33,7 +32,6 @@ function renderShell() {
       <header class="bar">
         <button class="ib menu-btn" aria-label="폴더 · 휴지통 · 설정">${I.menu}</button>
         <nav class="crumbs" aria-label="지금 보는 곳"></nav>
-        <nav class="topnav" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `<button data-view="${k}">${I[ico]}<span>${t}</span></button>`).join('')}</nav>
         <button class="tabs-btn" hidden></button>
       </header>
       <div class="toolrow"><div class="tools"></div><label class="find">${I.search}<input type="search" placeholder="제목과 본문에서 찾기" enterkeyhint="search" autocomplete="off"></label></div>
@@ -53,11 +51,10 @@ function renderShell() {
   $('.dir-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); else toast('그 폴더에 PDF가 없습니다'); closeRail(); };
   // a menu (책장 · 논문 · 판례 · 법령 · 다듬기, or 휴지통): each comes back scrolled where it was left
   const goView = (kind) => { if(kind==='memos')shared.memoSnapshotDirty=true; noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
-  // (근거함 is a window over whatever is shown, not a screen: the same one 연구 메모's 근거함 button opens)
-  $('.views').onclick = $('.topnav').onclick = $('.tabbar').onclick = (e) => { if (e.target.closest('[data-evidence]')) { closeRail(); showEvidence(); return; } const b = e.target.closest('[data-view]'); if (b) goView(b.dataset.view === 'find' ? srcLast : b.dataset.view); };
+  // (근거함 is a window over whatever is shown, not a screen)
+  $('.views').onclick = $('.tabbar').onclick = (e) => { if (e.target.closest('[data-evidence]')) { closeRail(); showEvidence(); return; } const b = e.target.closest('[data-view]'); if (b) goView(b.dataset.view === 'find' ? srcLast : b.dataset.view); };
   $('.tree').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (!b) return; noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
   $('.settings-btn').onclick = () => { closeRail(); settings(); };
-  $('.install-btn').onclick = () => { closeRail(); installApp(); };
   $('.tabs-btn').onclick = (e) => tabsPanel(e.currentTarget);
   $('.trash-btn').onclick = () => goView('trash');
   $('.menu-btn').onclick = () => app.classList.toggle('rail-open');

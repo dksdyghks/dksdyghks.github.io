@@ -214,7 +214,7 @@ def exercise_evidence(page, editor, room):
     dialog.locator("button[type=submit]").click()
     expect(dialog.locator(".ev-status")).to_contain_text("이미")
     action("close").click()
-    page.locator('[data-mn=evidence]').click()
+    page.locator('[data-evidence]:visible').click()
     expect(dialog.locator("article")).to_have_count(1)
     assert not dialog.locator("script").count()
     page.evaluate("""() => {
@@ -270,7 +270,7 @@ def exercise_evidence(page, editor, room):
       return [conflicts,(await store.evidenceRows(peer)).length];
     }""")
     assert checks==[2,0], checks
-    page.locator('[data-mn=evidence]').click()
+    page.locator('[data-evidence]:visible').click()
     field("issue").select_option("행정 조사")
     field("query").fill("행정조사 비공개")
     expect(dialog.locator("article")).to_have_count(1)

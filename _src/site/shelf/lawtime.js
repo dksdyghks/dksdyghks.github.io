@@ -266,7 +266,7 @@ export function mount(host, ctx) {
     if (!day) { said.innerHTML = ''; return; }
     if (!h || busy) { said.textContent = `${dots(day)} 기준 판을 찾는 중…`; return; }
     if (h.err && !(h.list || []).length) { said.innerHTML = `${esc(why(h.err))}${outLink}`; return; }
-    if (h.idle || h.big) { said.innerHTML = h.big ? `판이 큰 법령이라 이 기기에서 지난 판을 읽지 않습니다${outLink}` : '‘지난 판 찾기’를 누르면 이 날의 판을 찾습니다'; return; }
+    if (h.idle || h.big) { said.innerHTML = h.big ? `판이 큰 법령이라 이 기기에서 지난 판을 읽지 않습니다${outLink}` : ''; return; }
     const r = asOf(h.list, day, { done: h.done });
     const what = ctx.dayWhat ? `${ctx.dayWhat} ` : '';
     if (r.state === 'ok') {

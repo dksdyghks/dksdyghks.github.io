@@ -217,7 +217,7 @@ export async function open(ctx) {
     if (here) html += `<h4>지금 읽는 문헌</h4><ul>${add(here, nowPage != null ? '보고 있는 쪽 · ' + page(nowPage) : '', { cite: here, kind: 'PDF', pin: nowPage != null ? page(nowPage) : '', from: { type: 'file', file: ctx.fileId, page: nowPage } })}</ul>`;
     const notes = memoCitations(rd, ctx.fileId, here);
     if (notes.length) {
-      html += '<h4>이 논문에 쓴 메모</h4><p class="sd-none">메모를 고르면 출처와 쪽수만 각주에 들어갑니다.</p><ul>' +
+      html += '<h4>이 논문에 쓴 메모</h4><ul>' +
         notes.map(({label, source}) => add(label, source.pin, source)).join('') + '</ul>';
     }
     if (here && marks.length) html += `<h4>이 문헌에 표시한 곳 ${marks.length}</h4><ul>${marks.map((m) => add(m.text.trim().slice(0, 90), page(m.p), { cite: here, kind: 'PDF', pin: page(m.p), quote: m.text, from: { type: 'mark', file: ctx.fileId, page: m.p, ref: m.id } })).join('')}</ul>`;
@@ -233,7 +233,7 @@ export async function open(ctx) {
       const next = M.addLink(cur, source, at);
       if (next === cur) return;
       swap(next); closeSheet(); touch(); render({ id, at });
-      if (source.quote) toast('각주를 넣었습니다. 표시한 문장은 따로 붙여 넣지 않았습니다.');
+      if (source.quote) toast('각주를 넣었습니다.');
     };
     sheet.onclick = (e) => {
       const t = e.target.closest('button');
@@ -278,14 +278,12 @@ export async function open(ctx) {
           const kit = await (what === 'docx' ? import('./docxkit.js') : import('./hwpxkit.js'));   // (each a literal: the build stamps them)
           save(kit[what](M.toDoc(d, { type })), fileName(d, what));
           toast(what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.', 4200);
-          try { localStorage.setItem('lab-did-export:' + room, '1'); } catch (err) { /* private mode */ }
         } else if (what === 'txt') {
           if (M.isEmpty(d)) return toast('복사할 글이 없습니다.');
           toast(await copyBoth(M.toText(d, { type }), M.toHtml(d, { type })), 5200);
         } else if (what === 'ris' || what === 'bib') {
           const x = await import('./refexport.js'), recs = M.works(d);
           save(new Blob([what === 'ris' ? x.ris(recs) : x.bibtex(recs)], { type: what === 'ris' ? 'application/x-research-info-systems' : 'application/x-bibtex' }), fileName(d, what));
-          try { localStorage.setItem('lab-did-export:' + room, '1'); } catch (err) { /* private mode */ }
         } else if (what === 'backup') {
           await flush();
           const all = await readAll(store, room);

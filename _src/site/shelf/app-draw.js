@@ -1,7 +1,7 @@
 // 책장 (app.js's part): the stable-drawing contract, render(), and the one door to labnext.js
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, cases, laws, write, $, S, ROOM, isSrc, noteSrc, lockShown, liveFiles } from './app.js';
+import { cases, laws, write, $, S, ROOM, isSrc, noteSrc, lockShown, liveFiles } from './app.js';
 import { showEvidence, renderMemoView } from './app-memos.js';
 import { renderTabsBtn, renderTree, renderUsage, renderCrumbs, renderTools, renderFolder, renderTrash, atticLoad, atticPaint } from './app-shelf.js';
 import { renderSearch } from './app-search.js';
@@ -9,7 +9,6 @@ import { paperKey, renderPapers } from './app-papers-find.js';
 import { lawView, lawQ, syncFind, renderLaw } from './app-law-screens.js';
 import { copyText, textOf } from './app-tables.js';
 import { lazyThumbs } from './app-list.js';
-import { uploadBox } from './app-upload.js';
 import { openFile, openFrom } from './app-reading.js';
 import { toast } from './app-ui.js';
 // Keep the original controls and listeners. Arrange only the toolbar, once per mounted view.
@@ -37,10 +36,6 @@ function layoutMemoTools(c) {
   controls.className='mn-controls';
   search.before(controls);
   controls.append(search,view.querySelector('.mn-filters'));
-  const help=document.createElement('p');
-  help.className='mn-guide';
-  help.textContent='논문에서 문장을 선택하고 ‘메모’를 누르면 원문과 쪽수가 함께 남습니다.';
-  view.querySelector('.mn-results').after(help);
 }
 
 /* ---------- the stable-drawing contract ----------
@@ -125,7 +120,7 @@ phoneMq.addEventListener && phoneMq.addEventListener('change', () => { if ($('.a
 function render() {
   if (!$('.app')) return;
   if (S.view.kind === 'recent') S.view = { kind: 'home', folder: null };
-  for (const b of document.querySelectorAll('.views [data-view], .topnav [data-view]')) {
+  for (const b of document.querySelectorAll('.views [data-view]')) {
     const on = !S.q && b.dataset.view === S.view.kind && !(S.view.kind === 'home' && S.view.folder);
     if (b.classList.contains('on') !== on) b.classList.toggle('on', on);
     setAttr(b, 'aria-current', on ? 'page' : null);   // (said to a screen reader too)
@@ -165,18 +160,9 @@ function render() {
   if (S.view.kind === 'trash') { renderTrash(c); atticPaint(c); atticLoad(); }
   else renderFolder(c, S.view.folder);
   lazyThumbs();
-  if (S.view.kind === 'home' && !S.view.folder && S.indexKnown) labStart(c);   // LABNEXT-HOOK 1/7 (시작하기)
 }
-/* LABNEXT-HOOK 0/7 — the one door to labnext.js (그때 조문 · 인용 관계 지도 · 내 원고 창 · 참고문헌 내보내기 · 시작하기): loaded when first used */
-const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, files: liveFiles, upload: uploadBox,
+/* LABNEXT-HOOK 0/4 — the one door to labnext.js (그때 조문 · 인용 관계 지도 · 내 원고 창 · 참고문헌 내보내기): loaded when first used */
+const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence,
   openFile: (id, at) => openFile(id, at || {}), live: () => !lockShown && api.hasToken() && !!$('.app') }, ...a)).catch(() => {});
-// (시작하기 never weighs on the way in: nothing is loaded for it when it is put away, and the first time only once the shelf has been drawn)
-let labStartT = 0;
-function labStart(c) {
-  try { if (localStorage.getItem('lab-start-hidden:' + ROOM) === '1') return; } catch (e) { return; }
-  if (shared.labStartOn) { labnext('home', c); return; }
-  clearTimeout(labStartT);
-  labStartT = setTimeout(() => { const now = $('.content'); if (!now || S.view.kind !== 'home' || S.view.folder || S.q || S.reader) return; shared.labStartOn = true; labnext('home', now); }, 1500);
-}
 
 export { renderBg, paint, setText, setAttr, patchList, narrow, render, labnext };

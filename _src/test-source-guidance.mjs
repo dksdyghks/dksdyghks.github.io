@@ -33,12 +33,11 @@ for(const room of ['1502','0608','_src/site/shelf']){
    assert.match(f.$('.cs-probe').textContent,/조회 실패/);
    f.complete();await tick();
    assert.match(f.$('.cs-source-note').textContent,/미리보기.*전문이 아닙니다/);
-   assert.match(f.$('.cs-source-note').textContent,/첨부 PDF/);
    assert.equal(f.$('.cs-probe').textContent,'');
    const d=await fixture();await d.paperLinks();
    const y=make(id,'법학논고','법학연구원',{open:true});
    const update=d.paperActions({isConnected:true},y);await tick();
-   assert.match(d.$('.cs-source-note').textContent,/발행처 PDF가 열리지 않으면 KCI 원문/);
+   assert.equal(d.$('.cs-source-note').textContent,'');assert.equal(d.$('.cs-source-note').hidden,true);
    assert.equal(d.$('.cs-probe').textContent,'');
    const node=d.$('.cs-society'),writes=node.writes;
    update({id:y.id,open:true});assert.equal(node.writes,writes);
@@ -104,7 +103,8 @@ for(const room of ['1502','0608','_src/site/shelf']){
      f.paperActions({isConnected:true},x);await tick();
      // the library links stay, without the claim, for a paper nobody has answered for and beside an article page that names no file
      assert.equal(f.$('.cs-closed').hidden,read || button==='학회에서 찾기',say);
-     assert.equal(f.$('.cs-closed-h b').hidden,!none,say);
+     assert.equal(f.$('.cs-closed-h').hidden,!none,say);
+     assert.equal(f.$('.cs-search-nanet').hidden,!f.$('.cs-closed').hidden,'국회도서관 once: '+say);
    }
  });
  test(room+' a PDF the server finds takes "무료 원문 없음" off the sheet',async()=>{

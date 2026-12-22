@@ -1,10 +1,9 @@
 /* labnext — the one door from the app to the features prepared after N1: 그때 조문 (lawtime.js), 인용 관계 지도 (citemap.js),
-   내 원고 창 (sidedraft.js), 참고문헌 내보내기 (refs.js · refexport.js · docxkit.js · hwpxkit.js), 시작하기 (startlist.js).
+   내 원고 창 (sidedraft.js), 참고문헌 내보내기 (refs.js · refexport.js · docxkit.js · hwpxkit.js).
    app.js calls it through one small helper — labnext(fn, …) — and nothing here runs until a screen that uses it is shown:
    each feature's module is imported when first needed. A feature that fails leaves the screen as it was.
-   env (from app.js): { room, store, laws, cases, toast, copyText, showEvidence, live(), files(), openFile(id, {page}), upload() } */
+   env (from app.js): { room, store, laws, cases, toast, copyText, showEvidence, live(), openFile(id, {page}) } */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const did = (room) => { try { localStorage.setItem('lab-did-export:' + room, '1'); } catch (e) { /* private mode */ } };
 function save(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
@@ -179,68 +178,6 @@ export async function refsDialog(env) {
         save(K[what](D.listDoc('참고문헌', groups)), name + '.' + what);
         status.textContent = what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.';
       }
-      did(env.room);
     } catch (err) { status.textContent = '만들지 못했습니다. 다시 시도해 주세요.'; }
   };
-}
-
-/* ---------- 시작하기: at the head of the shelf's first screen */
-let homeSeq = 0, homeFacts = null, homeLast = null;
-export async function home(env, c) {
-  if (!c || !env.room) return;
-  let hidden = false;
-  try { hidden = localStorage.getItem('lab-start-hidden:' + env.room) === '1'; } catch (e) { /* */ }
-  const old = c.querySelector(':scope > .st');
-  if (hidden) { if (old) old.remove(); return; }
-  // (the shelf was redrawn: the list as last known goes back at once, in the same frame, and is corrected below if it changed)
-  if (!old && homeLast && homeLast.room === env.room) c.prepend(homeNode(env, homeLast.html));
-  const seq = ++homeSeq;
-  let ST, f;
-  try {
-    ST = await import('./startlist.js');
-    // the shelf is redrawn often: the device's stores are read at most once in ten seconds (and at once when the shelf's count changes)
-    const n = env.files ? env.files().length : 0;
-    if (!homeFacts || homeFacts.room !== env.room || homeFacts.n !== n || Date.now() - homeFacts.at > 10000)
-      homeFacts = { room: env.room, n, at: Date.now(), p: Promise.race([ST.facts(env), new Promise((_, no) => setTimeout(() => no(new Error('t')), 6000))]) };
-    f = await homeFacts.p;
-  } catch (e) { homeFacts = null; return; }   // not known: not shown
-  if (seq !== homeSeq || !c.isConnected || (env.live && !env.live())) return;
-  const html = ST.html(ST.steps(f)), now = c.querySelector(':scope > .st');
-  if (!html) {   // all done: put away for good, and the stores are not read for it again
-    if (now) now.remove();
-    homeLast = null;
-    try { localStorage.setItem('lab-start-hidden:' + env.room, '1'); } catch (e) { /* */ }
-    return;
-  }
-  homeLast = { room: env.room, html };
-  if (now && now._html === html) return;
-  const node = homeNode(env, html);
-  if (now) now.replaceWith(node); else c.prepend(node);
-}
-function homeNode(env, html) {
-  const t = document.createElement('template');
-  t.innerHTML = html;
-  const node = t.content.firstElementChild;
-  node._html = html;
-  node.onclick = (e) => {
-    const b = e.target.closest('[data-st]');
-    if (!b) return;
-    const act = b.dataset.st;
-    if (act === 'hide') { try { localStorage.setItem('lab-start-hidden:' + env.room, '1'); } catch (err) { /* */ } node.remove(); homeLast = null; env.toast && env.toast('시작하기를 접었습니다'); }
-    else if (act === 'upload') env.upload && env.upload();
-    else if (act === 'open') { const first = env.files && env.files()[0]; if (first && env.openFile) env.openFile(first.id, {}); }
-    else if (act === 'evidence') env.showEvidence && env.showEvidence();
-    else if (act === 'refs') refsDialog(env);
-  };
-  return node;
-}
-/* 설정 → 시작하기 다시 보기: the list comes back on the shelf's first screen (unless every step is done: then it says so) */
-export async function startAgain(env) {
-  try { localStorage.removeItem('lab-start-hidden:' + env.room); } catch (e) { /* private mode */ }
-  homeFacts = null; homeLast = null;
-  let done = false;
-  try { const ST = await import('./startlist.js'); const p = ST.progress(ST.steps(await ST.facts(env))); done = p.done === p.total; } catch (e) { /* not known */ }
-  const c = document.querySelector('.app .content');
-  if (c && !done) await home(env, c);
-  env.toast && env.toast(done ? '시작하기의 다섯 단계를 모두 마쳤습니다.' : '시작하기를 다시 보입니다.');
 }

@@ -23,7 +23,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   }
   test(dir + ' keeps the last 50 errors on this device, said once with a count when repeated', async () => {
     const { on, errList, errHtml, errText, data } = await setup();
-    assert.match(errHtml(), /최근 오류 없음/);
+    assert.equal(errHtml(), '', 'no error: no section');
     on.error({ error: new TypeError('a is undefined'), filename: 'https://0128.kr/1502/app.js?v=abc', lineno: 12, colno: 3 });
     on.error({ error: new TypeError('a is undefined'), filename: 'https://0128.kr/1502/app.js?v=abc', lineno: 12, colno: 3 });
     on.unhandledrejection({ reason: new Error('late') });
@@ -33,6 +33,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(l.length, 2);
     assert.deepEqual([l[0].k, l[0].m, l[0].at, l[0].n, l[0].v], ['오류', 'a is undefined', 'app.js:12:3', 2, 'v1']);
     assert.equal(l[1].k, '처리되지 않은 약속');
+    assert.match(errHtml(), /^<section class="errs"><h3>오류 기록 [\s\S]*late[\s\S]*a is undefined[\s\S]*err-copy/);
     assert.match(errText(), /오류 ×2 · app\.js:12:3 · v1\na is undefined/);
     assert.ok(errText().indexOf('late') < errText().indexOf('a is undefined'), 'newest first');
     for (let i = 0; i < 80; i++) on.unhandledrejection({ reason: 'r' + i });

@@ -3,7 +3,7 @@ import * as api from './api.js';
 import * as store from './store.js';
 import { shared, gradeSVG, penDraw, $, esc, el, noNet, unreached, offline, S, I, pulling, syncOn, pull, liveFiles, folderTrashed, fileById, folderById, childFolders, folderPath } from './app.js';
 import { markName, anyMarked, mfOn, inSubtree, mfHtml } from './app-prefs.js';
-import { paint, setText, setAttr, patchList, narrow, render } from './app-draw.js';
+import { paint, setAttr, patchList, narrow, render } from './app-draw.js';
 import { lawView } from './app-law-screens.js';
 import { drawNow, lazyThumbs } from './app-list.js';
 import { compareFile, openFile } from './app-reading.js';
@@ -132,13 +132,11 @@ function renderTree() {
   paint(box, html || (S.indexKnown ? '<p class="tree-empty">폴더가 없습니다</p>' : ''));
 }
 
+// the shelf's size: in the menu only from 90 % full (always in 설정), the menu folded or not
 function renderUsage() {
-  const used = S.index.files.reduce((s, f) => s + (f.size || 0), 0), free = CAP;
-  setText($('.usage-t'), S.indexKnown ? `${size(used)} / 9GB` + (used >= CAP ? ' · 가득 참' : used >= CAP * 0.9 ? ' · 거의 참' : '') : '');
-  const bar = $('.usage-bar i'), w = Math.min(100, 100 * used / free) + '%';
-  if (bar.style.width !== w) bar.style.width = w;
-  const live = liveFiles(), n = live.length, have = live.filter((f) => S.cached.has(f.id)).length;
-  setText($('.usage-d'), n ? (have >= n ? `이 기기에 모두 있음 · ${n}편` : `이 기기에 ${have} / ${n}편`) : '');
+  const used = S.index.files.reduce((s, f) => s + (f.size || 0), 0), near = S.indexKnown && used >= CAP * 0.9, u = $('.usage');
+  if (u.hidden === near) u.hidden = !near;
+  paint(u, near ? `<span>${size(used)}<i> / 9GB</i></span><i> · </i><b>${used >= CAP ? '가득 참' : '거의 참'}</b>` : '');
 }
 
 function renderCrumbs() {
@@ -175,7 +173,7 @@ function renderTools() {
   if (S.q) { paint(t, ''); return; }
   // 모두 저장: this folder's papers and its folders' (at the top, the whole shelf — its size asked about first)
   const all = S.view.kind === 'home' ? (S.view.folder ? '모두 저장' : '책장 전체 저장') : '';
-  paint(t, `<button class="btn" data-t="newfolder">${I.newfolder}<span>새 폴더</span></button><button class="btn" data-t="upload">${I.up}<span>올리기</span></button>${all ? `<button class="btn" data-t="saveall" aria-label="${all}" title="${S.view.folder ? '이 폴더와 하위 폴더의 파일을 모두 저장' : '책장의 파일을 모두 저장'}">${MI.save}<span>${all}</span></button>` : ''}<span class="sp"></span><button class="btn ghost" data-t="sort">${I.sort}<span>${sortLabel()}</span></button>`);
+  paint(t, `<button class="btn" data-t="newfolder">${I.newfolder}<span>새 폴더</span></button>${all ? `<button class="btn" data-t="saveall" aria-label="${all}" title="${S.view.folder ? '이 폴더와 하위 폴더의 파일을 모두 저장' : '책장의 파일을 모두 저장'}">${MI.save}<span>${all}</span></button>` : ''}<span class="sp"></span><button class="btn ghost" data-t="sort">${I.sort}<span>${sortLabel()}</span></button>`);
 }
 
 function sorted(files) {
@@ -267,9 +265,7 @@ function readingWidget(container, show) {
 
 function libFrame(c) {
   const f = c._lib;
-  // (시작하기 may stand above the head: it is the frame's own, so the shelf is not torn down and drawn again under it)
-  const top = c.firstElementChild, lead = top && top.classList.contains('st') ? top.nextElementSibling : top;
-  if (f && f.head.parentNode === c && f.list.parentNode === c && lead === f.head && f.list.nextElementSibling === null) return f;
+  if (f && c.firstElementChild === f.head && f.list.parentNode === c && f.list.nextElementSibling === null) return f;
   c.innerHTML = '<div class="list-h"></div><details class="resume-read" hidden></details><div class="list"></div>';
   c._html = null; c._first = undefined;
   return (c._lib = { head: c.firstElementChild, resume:c.firstElementChild.nextElementSibling, list: c.lastElementChild });
