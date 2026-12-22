@@ -117,3 +117,22 @@ test('공유 카드: a public post\'s share page carries its title, words and pi
     assert.equal((await t.call('/log/share/nothere001', { redirect: 'manual' })).status, 302);
   } finally { t.done(); }
 });
+
+test('비공개: a reader gets a private post\'s date, title and category, locked, and none of its words or pictures; the owner all of it', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), cover = 'e'.repeat(24) + '.jpg', kst = new Date(Date.now() + 9 * 3600e3 + 3 * 86400e3).toISOString().slice(0, 10);
+    await t.call('/log/p/priv000001', { method: 'PUT', headers: auth, body: post({ private: true, title: '잠근 글', cat: '일상', body: '속말이다.\n![](img:' + cover + ')\n![](img:' + 'd'.repeat(24) + '.jpg)', cover }) });
+    await t.call('/log/p/priv000002', { method: 'PUT', headers: auth, body: post({ private: true, title: '날짜 전', date: kst }) });
+    const want = { id: 'priv000001', date: '2026-12-18', title: '잠근 글', cat: '일상', cover: '', excerpt: '', private: true, locked: true };
+    const list = await (await t.call('/log')).json();
+    assert.deepEqual(list.posts, [want]);
+    const one = await t.call('/log/p/priv000001');
+    assert.equal(one.status, 403); assert.deepEqual(await one.json(), { error: 'locked', post: want });
+    assert.equal((await t.call('/log/p/priv000002')).status, 404, 'one not yet due is not told of');
+    assert.equal((await t.call('/log/p/priv000001', { headers: { authorization: 'Bearer ' + 'x'.repeat(40) } })).status, 403);
+    const own = (await (await t.call('/log', { headers: auth })).json()).posts.find((x) => x.id === 'priv000001');
+    assert.equal(own.excerpt, '속말이다.'); assert.equal(own.cover, cover); assert.equal(own.locked, undefined);
+    assert.match((await (await t.call('/log/p/priv000001', { headers: auth })).json()).post.body, /속말/);
+  } finally { t.done(); }
+});

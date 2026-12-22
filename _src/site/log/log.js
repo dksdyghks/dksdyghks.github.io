@@ -94,8 +94,13 @@ function setToken(t) {
     if (window.__LOG) window.__LOG.post = null;
   }
   token = t; try { if (t) sessionStorage.setItem('log:token', t); else sessionStorage.removeItem('log:token'); } catch (e) { /* ignore */ }
-  if (!t) { owner = false; posts = posts.filter(p => !p.private); noteUnread = 0; try { sessionStorage.removeItem('log:list:o'); } catch (e) { /* ignore */ } for (const [k, v] of seen) if (v && v.private) dropPost(k); }   // (the owner's: gone with the session)
+  if (!t) { owner = false; posts = veil(posts); noteUnread = 0; try { sessionStorage.removeItem('log:list:o'); } catch (e) { /* ignore */ } for (const [k, v] of seen) if (v && v.private) dropPost(k); }   // (the owner's: gone with the session)
 }
+// 비공개 (12.22): a reader sees that a private post is there — its date, title and category — and not its words or pictures.
+// The server sends no more than that; whatever this page still holds from the owner's session is brought down to the same
+const today9 = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);   // (the day in Korea)
+const veil = (list) => list.filter((p) => !(typeof p.date === 'string' && p.date > today9()))
+  .map((p) => (p.private ? { id: p.id, date: p.date, title: p.title, cat: p.cat || '', cover: '', excerpt: '', private: true, locked: true } : p));
 async function call(path, opt = {}) {
   const h = { ...(opt.headers || {}) };
   if (token) h.authorization = 'Bearer ' + token;
@@ -132,7 +137,7 @@ let ownerExp = 0;
 function keptList() {
   try {
     if (token) { const o = JSON.parse(sessionStorage.getItem('log:list:o') || 'null'); if (!o || !Array.isArray(o.posts) || !(Date.now() < o.exp)) return null; ownerExp = o.exp; return o.posts.map(plainPost); }
-    const c = JSON.parse(localStorage.getItem('log:list') || 'null'); return Array.isArray(c) ? c.filter(x=>!x.private).map(plainPost) : null;
+    const c = JSON.parse(localStorage.getItem('log:list') || 'null'); return Array.isArray(c) ? veil(c).map(plainPost) : null;
   } catch (e) { return null; }
 }
 let listAt = 0, listSequence = 0, shareCards = false;
@@ -144,9 +149,10 @@ async function loadList(first) {   // → whether the list changed
   const d = early || await call('/log');
   if (seq !== listSequence || (d.owner && !token)) return false;
   if (!Array.isArray(d.posts) || d.posts.some(p=>!p || typeof p.id!=='string' || !p.id)) throw Error('invalid log list');
-  // An interrupted update must not empty a working list. Keep owner-only
-  // entries out of both public storage and the visitor's in-memory list.
-  const next = d.owner ? d.posts : d.posts.filter(p=>!p.private);
+  // An interrupted update must not empty a working list. Keep what is the owner's alone
+  // out of both public storage and the visitor's in-memory list.
+  const next = d.owner ? d.posts : veil(d.posts);
+  if (!d.owner) for (const p of next) if (p.locked) forget(p.id);   // (read here while it was public: let go)
   const prepared = next.map(plainPost);
   shareCards = d.shareCards === true && API === 'https://bookshelf.yhahn0128.workers.dev/api';
   const was = loaded ? JSON.stringify(posts) : '';
@@ -156,6 +162,7 @@ async function loadList(first) {   // → whether the list changed
   const nu = owner && token ? Math.max(0, Number(d.notes) || 0) : 0;   // (쪽지함's count: the owner's only)
   if (nu !== noteUnread) { noteUnread = nu; syncNoteBadge(); }
   if (token && !owner) setToken(null);   // (a session lapsed or ended)
+  if (!owner) relock();
   return JSON.stringify(posts) !== was;
 }
 // ---------- posts read here, kept: going back and forth, or opening one already looked at, shows it at once. In memory; a
@@ -183,7 +190,8 @@ function keptPost(id) {
   try { const v = JSON.parse(sessionStorage.getItem(PKEY + id) || 'null'); if (v && v.id === id && !v.private) { seen.set(id, v); return v; } } catch (e) { /* ignore */ }
   return null;
 }
-function dropPost(id) { inflight.delete(id); seen.delete(id); seenAt.delete(id); try { sessionStorage.removeItem(PKEY + id); } catch (e) { /* ignore */ } }
+function forget(id) { seen.delete(id); seenAt.delete(id); try { sessionStorage.removeItem(PKEY + id); } catch (e) { /* ignore */ } }
+function dropPost(id) { inflight.delete(id); forget(id); }
 function fetchPost(id) {
   if (!inflight.has(id)) {
     // A slow preload must not overwrite a newer PUT or resurrect a deleted post.
@@ -207,6 +215,7 @@ const saveData = () => !!(navigator.connection && (navigator.connection.saveData
 const warmed = new Set();
 function warm(id, pic) {
   if (saveData() || !/^[a-z0-9]{10}$/.test(id || '')) return;
+  if (posts.some((x) => x.id === id && x.locked)) return;   // (nothing to read ahead)
   const k = keptPost(id), pr = k ? Promise.resolve(k) : fetchPost(id);
   if (pic && !warmed.has(id)) {
     warmed.add(id);
@@ -245,7 +254,7 @@ function watchCards(root) {
 }
 function watchLinks(links) {
   if (!viewWarm || saveData() || warmN >= 12) return;
-  links.forEach((a) => { if (!keptPost(a.dataset.id)) viewWarm.observe(a); });
+  links.forEach((a) => { if (!keptPost(a.dataset.id) && !posts.some((x) => x.locked && x.id === a.dataset.id)) viewWarm.observe(a); });
 }
 {
   let hov = 0;
@@ -748,12 +757,13 @@ function listPage() {
   // not shown — 목록, words being found, a month with nothing — the way in stands at the list's foot instead)
   const spread = !dense && !f.q && (shown.length > 0 || !loaded || none);
   const tile = '';   // (12.18, the owner: 쪽지 is gone; a reader who would write sends a mail)
-  const rest = spread ? list.slice(1) : list;
+  // (the large first card is the newest one that can be read; a locked one keeps its place in the rows)
+  const first = spread ? list.find((x) => !x.locked) || list[0] : null, rest = spread ? list.filter((x) => x !== first) : list;
   let feed = '';
   if (!loaded && !shown.length) feed = skList(spread ? tile : '');
   else if (none) feed = `<div class="toprow"><div class="tile etile"><span class="e-n" aria-hidden="true">00</span><p class="empty">아직 글이 없어요.</p></div>${tile}</div>`;
   else if (!shown.length) feed = `<div class="tile etile wide"><p class="empty">${f.q ? '찾는 글이 없어요' : '이 달에는 글이 없어요'}</p></div>`;
-  else feed = (spread ? `<div class="toprow"><ol class="feed lead-ol">${leadTile(list[0], terms, numbers.get(list[0]))}</ol>${tile}</div>` : '') +
+  else feed = (spread ? `<div class="toprow"><ol class="feed lead-ol">${leadTile(first, terms, numbers.get(first))}</ol>${tile}</div>` : '') +
     (rest.length ? `<ol class="feed idx tile${dense ? ' dense' : ''}${terms.length ? ' searching' : ''}"><li class="mark" aria-hidden="true"></li>${rest.map((x, i) => renderItem(x, spread ? i + 1 : i)).join('')}</ol>` : '');
   const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}<span class="dot" aria-hidden="true">·</span></span>` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
     (f.q ? `<p class="rh-note">제목과 카테고리, 본문 앞 140자에서 찾았어요</p>` : '') + `</div>` +
@@ -847,7 +857,7 @@ const num = (n) => String(n || 0).padStart(2, '0');
 // (12.18) 예약: a public post dated ahead is the owner's alone until its day (the server keeps it so); the owner sees it marked
 const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);   // (the day in Korea, as the server counts it)
 const ahead = (x) => owner && !x.private && typeof x.date === 'string' && x.date > kstToday();
-const lockMark = (x) => (x.private ? `<span class="lk" title="비공개">${ICON.lock}<span class="vh">비공개</span></span>` : ahead(x) ? '<span class="ahd">예약</span>' : '');
+const lockMark = (x) => (x.locked ? `<span class="lk said">${ICON.lock}비공개</span>` : x.private ? `<span class="lk" title="비공개">${ICON.lock}<span class="vh">비공개</span></span>` : ahead(x) ? '<span class="ahd">예약</span>' : '');
 // the index (표지 and 목록): a row for each post — its number, the category and date, the title (and, in 표지 or while
 // finding, its first words), a small picture when it has one
 function row(x, i, terms, no, dense) {
@@ -867,7 +877,7 @@ function leadQuote(ex) {
 const stack = (x) => (x.cover && x.pics ? `<span class="stk">${[x.cover, ...x.pics.filter((k) => k !== x.cover)].slice(0, 3).reverse().map((k) => cardImg(k, 'lead', true, k === x.cover)).join('')}</span>` : '');
 function leadTile(x, terms, no) {
   const q = x.cover ? '' : leadQuote(x.excerpt), left = q ? String(x.excerpt).normalize('NFC').slice(q.length).trim() : x.excerpt;
-  const side = stack(x) || (x.cover ? `<span class="pic">${cardImg(x.cover, 'lead', true, true)}</span>` : q ? `<span class="lq">${esc(q)}</span>` : `<span class="lz" aria-hidden="true">${num(no)}</span>`);
+  const side = x.locked ? `<span class="lz lkd" aria-hidden="true">${ICON.lock}</span>` : stack(x) || (x.cover ? `<span class="pic">${cardImg(x.cover, 'lead', true, true)}</span>` : q ? `<span class="lq">${esc(q)}</span>` : `<span class="lz" aria-hidden="true">${num(no)}</span>`);
   return `<li class="card feat tile c-${catKey(x.cat)}${x.cover ? ' ph' : q ? ' qt' : ' bare'}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="la">${side}</span>` +
     `<span class="lt"><span class="lh"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span><span class="lm">${x.cat ? `<span class="tg">${foundText(x.cat, terms)}</span>` : ''}<span class="dt">${showDate(x.date)}${x.cover && x.pics ? `<span class="pn-c">사진 ${x.n}장</span>` : ''}${lockMark(x)}</span></span></span>` +
     `<span class="ct">${phrases(x.title, terms)}</span>${left ? excerptLine({ excerpt: left }, terms, true) : ''}<span class="go" aria-hidden="true">${ARROW}</span></span></a></li>`;
@@ -937,6 +947,37 @@ function skPost(e) {
       : '<i class="sk-l h w70"></i><i class="sk-l h w45"></i><i class="sk-l w30 by"></i>') +
     `</header><div class="sk-body">${e && e.cover ? '<i class="sk-pic"></i>' : ''}<i class="sk-l"></i><i class="sk-l"></i><i class="sk-l w80"></i><i class="sk-l gap"></i><i class="sk-l"></i><i class="sk-l w60"></i></div></article>`;
 }
+// 비공개 글 (12.22): its heading, a lock where the words would be, and the way in for the owner
+const isLocked = (e) => !!(e && e.status === 403 && e.data && e.data.error === 'locked' && e.data.post && e.data.post.id);
+function lockHere(e) {
+  const x = veil([plainPost(e.data.post)])[0]; if (!x) return notFound();
+  dropPost(x.id); posts = posts.map((y) => (y.id === x.id ? x : y));
+  drawLocked(x);
+}
+// (the post on the page has been made private meanwhile: its words go from the page too)
+function relock() {
+  const x = shownId && app.querySelector('.a-body') && !vw && !document.querySelector('.sheet') && posts.find((y) => y.locked && y.id === shownId);
+  if (x) drawLocked(x);
+}
+function drawLocked(x) {
+  stopSection?.(); stopReading();
+  document.title = x.title + ' · 안요환의 LOG';
+  setBar(x); shownId = x.id;
+  const at = posts.findIndex((y) => y.id === x.id), no = at < 0 ? 0 : posts.length - at;
+  app.innerHTML = `<article class="article c-${catKey(x.cat)}">
+    <aside class="a-rail">${no ? `<span class="a-no${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` : ''}</aside>
+    <header class="a-head">
+      <div class="a-meta">${x.cat ? `<span class="tag cat-t">${esc(x.cat)}</span>` : ''}<span class="tag lock">${ICON.lock}비공개</span></div>
+      <h1 class="a-title">${phrases(x.title)}</h1>
+      <div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(x.date)}</span></div>
+    </header>
+    <div class="locked"><span class="lo" aria-hidden="true">${ICON.lock}</span><p>비공개 글이에요.</p><button class="btn" type="button" id="unlock">비밀번호 입력</button></div>
+    ${readOn(x)}
+    <div class="owner-row"><a class="back2" href="./">${ICON.back}LOG</a></div>
+  </article>`;
+  publishMeta(null); fitTitles(app); wireBack(); wireReadOn(app); onScroll();
+  document.getElementById('unlock').addEventListener('click', async () => { if (await askPass('비공개 글') && params().p === x.id) route(); });
+}
 function notFound() {
   document.title = "안요환의 LOG"; publishMeta(null);
   shownId = ''; app.innerHTML = `<article class="article lone"><div class="tile etile state"><p class="empty">글을 찾을 수 없어요.</p><div class="state-row"><a class="back2" href="./">${ICON.back}LOG</a></div></div></article>`; wireBack();
@@ -969,13 +1010,15 @@ async function postPage(id, back) {   // (back: come back to it — its place is
   if (early) window.__LOG.post = null;
   if (!post) {
     const e = posts.find((x) => x.id === id);
-    shownId = ''; setBar(e ? { title: e.title } : { title: '' }); app.innerHTML = skPost(e); if (e) fitTitles(app); window.scrollTo(0, 0);
+    // (a locked one is known from the list: shown so at once; asked for only where that list is not fresh)
+    if (e && e.locked && !token) { drawLocked(e); window.scrollTo(0, 0); focusTitle(); if (Date.now() - listAt < 60e3) return; }
+    else { shownId = ''; setBar(e ? { title: e.title } : { title: '' }); app.innerHTML = skPost(e); if (e) fitTitles(app); window.scrollTo(0, 0); }
     try {
       const ready = early && await early;
       if (params().p !== id) return;
       post = keptPost(id) || (ready && token === session && keepPost(ready)) || await fetchPost(id);
     }
-    catch (e2) { if (params().p === id) { if (e2 && e2.status === 404) notFound(); else loadFail(); } return; }
+    catch (e2) { if (params().p === id) { if (isLocked(e2)) { lockHere(e2); if (!(e && e.locked)) focusTitle(); } else if (e2 && e2.status === 404) notFound(); else loadFail(); } return; }
     if (params().p !== id) return;   // (gone on meanwhile)
   }
   drawPost(post);
@@ -995,6 +1038,7 @@ async function postPage(id, back) {   // (back: come back to it — its place is
       if (align && toSection()) return;
       if (f) focusTitle(); restoreReader(place, y);
     }, (e) => {
+      if (isLocked(e)) { if (shownId === id && !vw && !document.querySelector('.sheet')) lockHere(e); else { dropPost(id); posts = veil(posts.map((x) => (x.id === id ? { ...x, private: true } : x))); } return; }
       if (!e || e.status !== 404) return;
       dropPost(id); posts = posts.filter((x) => x.id !== id);
       if (shownId === id && !vw && !document.querySelector('.sheet')) notFound();
@@ -1204,7 +1248,7 @@ function readOn(post) {
   const item = (x) => {
     const me = x.id === post.id;
     const k = x.cover, mine = k && (had.has(imgUrl(k)) ? 'had' : String(post.body || '').includes('img:' + k) ? 'body' : '');
-    const inner = `<span class="ml-pic${k ? '' : ' none'}">${k ? `<img ${mine === 'had' ? `src="${imgUrl(k)}"` : mine ? `data-k="${esc(k)}"` : `src="${smallUrl(k)}"`} alt="" loading="lazy" decoding="async">` : ICON.text}</span>` +
+    const inner = `<span class="ml-pic${k ? '' : ' none'}">${k ? `<img ${mine === 'had' ? `src="${imgUrl(k)}"` : mine ? `data-k="${esc(k)}"` : `src="${smallUrl(k)}"`} alt="" loading="lazy" decoding="async">` : x.locked ? ICON.lock : ICON.text}</span>` +
       `<span class="ml-tx"><span class="ml-t">${phrases(x.title)}</span><span class="ml-m">${me ? '<span class="now">지금 읽는 글</span>' : ''}<span>${showDate(x.date)}</span>${x.private ? `<span class="lk">${ICON.lock}<span class="vh">비공개</span></span>` : ''}</span></span>`;
     return `<li>${me ? `<span class="ml-a me" aria-current="page">${inner}</span>` : `<a class="ml-a" href="?p=${esc(x.id)}" data-go data-id="${esc(x.id)}">${inner}</a>`}</li>`;
   };
@@ -2921,7 +2965,7 @@ function editor(post, researchKey = '', incoming = null) {
       // (the post and its place in the list as the server keeps them: shown at once, without asking again; the list behind it)
       if (d && d.post && d.entry) { keepPost(d.post); placeEntry(plainPost(d.entry)); keepListO(); loadList().then((ch) => { if (ch && shownId === id) refreshReadOn(); }).catch(() => {}); }
       else { dropPost(id); await loadList(); }
-      s.close(); toast(!data.private && data.date > kstToday() ? '예약했어요. 그날 공개돼요' : isNew ? '올렸어요' : '저장했어요'); go('?p=' + id, !isNew);
+      s.close(); toast(!data.private && data.date > kstToday() ? '예약했어요. 그날 공개돼요' : data.private && !(post && post.private) ? (isNew ? '올렸어요' : '저장했어요') + ' · 제목만 공개돼요' : isNew ? '올렸어요' : '저장했어요'); go('?p=' + id, !isNew);
     } catch (e) {
       saving = false; $('f-save').disabled = false; if (!done) keep(); fail(e, $('f-err'));
       // (the session lapsed: its key let go — kept, every 저장 after failed the same — the password asked again over what is

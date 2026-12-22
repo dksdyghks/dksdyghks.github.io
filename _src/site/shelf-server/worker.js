@@ -3690,7 +3690,7 @@ async function putState(req, env) {
 
 // ---------- 로그 (0128.kr/log/): the owner's own log, a blog. Anyone may read it; only the owner writes (a signed-in device of
 // the shelf, not in lock mode past its time). A post's date is the one the owner puts on it (any day; no time is kept or shown
-// with it); a private post is seen by the owner only. Pictures are made smaller on the device before they come up ----------
+// with it); of a private post others see the date, title and category, locked. Pictures are made smaller on the device before they come up ----------
 const LOG_ID = /^[a-z0-9]{10}$/;
 const LOG_IMG = /^[0-9a-f]{24}\.(jpg|webp|png|gif)$/;
 const LOG_TYPES = { 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/png': 'png', 'image/gif': 'gif' };
@@ -3751,6 +3751,9 @@ const logPublic = (x) => ({ id: x.id, date: x.date, title: x.title, cat: x.cat, 
 // 글자 크기·색 (12.11): a run of words in a size, a colour or a highlight is kept in the body as "{{lg red hl-yellow|말}}"
 // (backslash before a backslash or a brace inside; "{{plain|" backslash "{}}" is a brace of plain words); the list's few words
 // are the words alone, so the 140 letters are letters read (the page reads the body the same way: log/log.js chunks)
+// 비공개 (12.22, the owner: "let others see that the post is there, locked"): of a private post a reader is sent the date, the
+// title and the category alone — never its words, its first ones, or a picture's address
+const logLocked = (x) => ({ id: x.id, date: x.date, title: x.title, cat: x.cat || '', cover: '', excerpt: '', private: true, locked: true });
 const LOG_SPAN = /\{\{([a-z][a-z -]{0,30})\|((?:[^\\{}\n]|\\[\\{}])+)\}\}/g;
 function logSpanOk(tok, raw) {
   if (tok === 'plain') return raw === '\\{';
@@ -4168,7 +4171,7 @@ async function logRoute(req, env, ctx, p, m) {
       const [dev, idx, nb] = await Promise.all([tok ? logOwner(req, env) : null, logIndex(env), tok ? logNotes(env).catch(() => null) : null]);
       const owner = !!dev;
       const now = Date.now();
-      const posts = idx.filter((x) => owner || !logHidden(x, now)).sort(logSort).map((x) => (owner && !x.private && logAhead(x, now) ? { ...logPublic(x), ahead: true } : logPublic(x)));
+      const posts = idx.filter((x) => owner || !logAhead(x, now)).sort(logSort).map((x) => (!owner && x.private ? logLocked(x) : owner && !x.private && logAhead(x, now) ? { ...logPublic(x), ahead: true } : logPublic(x)));
       const out = { posts, owner, shareCards: true, ...(owner ? { exp: dev.exp, notes: (nb || (await logNotes(env))).notes.filter((x) => !x.read).length } : {}) };
       if (anon && !dev) logMemo = { t: Date.now(), out };
       return json(out);
@@ -4179,7 +4182,8 @@ async function logRoute(req, env, ctx, p, m) {
       const [o, dev] = await Promise.all([env.BUCKET.get('log/posts/' + p[3] + '.json'), tok ? logOwner(req, env) : null]);
       if (!o) return err('not_found', 404);
       const post = await o.json();
-      if (logHidden(post) && !dev) return err('not_found', 404);
+      if (logAhead(post) && !dev) return err('not_found', 404);
+      if (post.private && !dev) return json({ error: 'locked', post: logLocked(post) }, 403);
       const { made, edited, ...rest } = post;
       return json({ post: { ...rest, rev: o.etag } });   // (rev: which save of it this is — no time in it; the editor sends it back)
     }

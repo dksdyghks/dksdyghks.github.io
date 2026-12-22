@@ -43,7 +43,7 @@
     try { v = localStorage.getItem('log:view'); } catch (e) {}
     if (v === 'list') return;
     if (c && !ps.some(function (y) { return y && y.cat === c; })) c = '';
-    for (i = 0; i < ps.length && !x; i++) if (ps[i] && (!c || ps[i].cat === c)) x = ps[i];
+    for (i = 0; i < ps.length && !x; i++) if (ps[i] && !ps[i].locked && (!c || ps[i].cat === c)) x = ps[i];
     if (!x || !x.cover) return;
     var k = a + '/api/log/img/' + encodeURIComponent(x.cover), gif = /\.gif$/.test(x.cover), sm = gif ? k : k + '/t';
     if (sm === pre) return; pre = sm;

@@ -1858,3 +1858,13 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
 @media (prefers-reduced-motion: reduce){ .stk img, .tr-caps span, .tr-keys button, .feat > a:hover .stk img{ transition: none; } }
 /* (on paper: every photograph, one under another) */
 @media print{ .tr-foot, .tr-hit, .sl .sh{ display: none !important; } .tr-stage{ height: auto !important; } .sl, .sl[hidden]{ position: static; visibility: visible; width: auto !important; height: auto; margin: 0 0 14px; transform: none !important; opacity: 1 !important; box-shadow: none; break-inside: avoid; } .sl img{ width: auto; max-width: 100%; height: auto; max-height: 45vh; } }
+
+/* 비공개 글, as a reader finds it: the word beside the lock in the rows; where the words would be, a well with a lock on a glass bead */
+.lk.said{ align-items: center; gap: 4px; font-size: 13px; line-height: 18px; color: var(--ink-2); white-space: nowrap; }
+.lk.said svg.i{ width: 13px; height: 13px; }
+@media (min-width: 980px){ .feat.bare .lz.lkd{ display: grid; place-items: center; text-shadow: none; color: var(--ink-3); } .lz.lkd svg.i{ width: 72px; height: 72px; stroke-width: 1.2; } }
+.locked{ display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: 260px; padding: 36px 24px; border-radius: var(--r2); background: rgba(255, 255, 255, .32); box-shadow: var(--well), inset 0 18px 40px -30px rgba(20, 22, 28, .18); }
+.locked .lo{ display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; color: var(--ink); background: var(--gl-spec), var(--gl-lens), var(--gl-sheen), rgba(255, 255, 255, .5); box-shadow: var(--gl-edge), var(--gl-float-s); }
+.locked .lo svg.i{ width: 25px; height: 25px; stroke-width: 1.7; }
+.locked p{ margin: 0; font: 600 20px/1.5 var(--serif); letter-spacing: -.02em; color: var(--ink); }
+.locked .btn{ min-height: 44px; }

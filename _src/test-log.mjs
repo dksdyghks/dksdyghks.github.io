@@ -21,15 +21,16 @@ for (const path of ['site/log','../log']) {
     assert.equal(f.foundText('<선거 관리 위원회  선거관리위원회',words),'&lt;<mark>선거 관리 위원회</mark>  <mark>선거관리위원회</mark>');
     assert.match(f.excerptLine({excerpt:'가 '.repeat(30)+'선거 관리 위원회 연구'},words,false),/….*<mark>선거 관리 위원회<\/mark>/);
   });
-  test(path+' public refresh filters owner posts and leaves the last valid cache on malformed replies',async()=>{
-    const localStorage=storage(),posts=[{id:'ok'},{id:'private',private:true}];
+  test(path+' public refresh keeps of a private post only its heading, locked, and leaves the last valid cache on malformed replies',async()=>{
+    const localStorage=storage(),dropped=[],posts=[{id:'ok'},{id:'private',private:true,date:'2026-12-01',title:'제목',cat:'일상',excerpt:'속말',cover:'c.jpg',pics:['속말'],n:2},{id:'later',private:true,date:'2999-01-01',title:'나중'}];
     let reply={owner:false,posts};
-    const f=run({localStorage,call:async()=>reply,plainPost:p=>p,API:''},
-     'let token=null,loaded=false,posts=[],owner=false,noteUnread=0;'+section('let listAt =','function keptPost'),'loadList,read:()=>posts');
-    await f.loadList(false);assert.deepEqual(f.read(),[posts[0]]);
-    assert.deepEqual(JSON.parse(localStorage.getItem('log:list')),f.read());
+    const f=run({localStorage,call:async()=>reply,plainPost:p=>p,API:'',forget:id=>dropped.push(id),relock(){}},
+     section('const today9','async function call')+'let token=null,loaded=false,posts=[],owner=false,noteUnread=0;'+section('let listAt =','function keptPost'),'loadList,read:()=>posts');
+    const want=[posts[0],{id:'private',date:'2026-12-01',title:'제목',cat:'일상',cover:'',excerpt:'',private:true,locked:true}];
+    await f.loadList(false);assert.deepEqual(f.read(),want);assert.deepEqual(dropped,['private']);
+    assert.deepEqual(JSON.parse(localStorage.getItem('log:list')),want);assert.ok(!localStorage.getItem('log:list').includes('속말'));
     reply={owner:false};await assert.rejects(f.loadList(false));
-    assert.deepEqual(f.read(),[posts[0]]);assert.deepEqual(JSON.parse(localStorage.getItem('log:list')),f.read());
+    assert.deepEqual(f.read(),want);assert.deepEqual(JSON.parse(localStorage.getItem('log:list')),f.read());
   });
   test(path+' photographs one after another are one pile, for the post and for its card alike',()=>{
     const {render}=run({esc:s=>s,ICON:{},isGif:()=>false,imgUrl:k=>k,smallUrl:k=>k+'/t',imgAttrs:a=>'src="'+a.src+'"',bodyImg:k=>({src:k})},section('const IMG_LINE','function plainEx'),'render');
