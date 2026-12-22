@@ -94,6 +94,7 @@ let publicLinks = {}, linkRequest, linkTime = 0;
 // Static publisher links must match the checked article before use.
 const publisherArchives=new Set(['국가법연구','행정법학','민사소송','형사소송이론과실무']);
 const kyoboFree={'경희법학':1,'명지법학':1,'원광법학':1};
+const koreaScience={'의료법학':1,'항공우주정책·법학회지':1};
 function officialRoute(j, record, checked=false) {
   if (!Array.isArray(record) || record.length!==3) return;
   const [source,key,part]=record;
@@ -105,6 +106,9 @@ function officialRoute(j, record, checked=false) {
       url:societySites[j][2]+'?fileName='+key+'&gubun=board&pathStr='+part};
   if (j==='법학연구' && source==='gnu' && typeof key==='string' && /^[1-9]\d{3,9}$/.test(key) && typeof part==='string' && /^[0-9a-f]{32}$/.test(part))
     return {type:'pdf',label:'경상국립대학교 법학연구소 PDF',url:'https://www.gnu.ac.kr/common/nttFileDownload.do?fileKey='+part};
+  // KoreaScience (KISTI) keeps the two societies' papers: key is the number of its article page (JAKO…), whose PDF has the same address.
+  if (Object.hasOwn(koreaScience,j) && source==='ks' && typeof key==='string' && /^(?:19|20)\d{13}$/.test(key) && part==='1')
+    return {type:'pdf',label:j+' PDF · KoreaScience',url:`https://koreascience.kr/article/JAKO${key}.pdf`};
   if (![key,part].every(v=>typeof v==='string' && /^[1-9]\d{0,12}$/.test(v))) return;
   if (j==='법학논고' && source==='knu' && key.length<=3 && part.length<=4)
     return {type:'pdf',directFirst:true,label:'법학논고 PDF',url:`https://www.knulaw.org/download/download_pdf?pid=lj-${key}-0-${part}`};
@@ -715,6 +719,10 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
     const [owner,sere]=data.official[id][0]==='inha' ? ['인하대학교법학연구소','SER000012159'] : ['경상국립대학교법학연구소','SER000000706'];
     if ((x.sere && x.sere!==sere) || (pub!=='법학연구소' && pub!==owner)) return;
     return officialRoute(j,data.official[id]);
+  }
+  if (id && data.official?.[id]?.[0]==='ks' && !checkedPapers[id] && journalPage(kciJn(x),kciPub(x))) {
+    const file=officialRoute(j,data.official[id]);
+    if (file) return file;
   }
   // A publisher whose own page gives its papers free, with no route of its own above.
   const page=!site && journalPage(kciJn(x),kciPub(x));

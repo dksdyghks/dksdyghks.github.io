@@ -200,6 +200,25 @@ function provision(q) {
   return value => re.test(value);
 }
 
+// A question that is a journal's own name ('헌법학연구'), and what may follow it or a topic: '한양법학 2023', '공법연구 제51집
+// 제3호', '사전투표 2023'. The words are asked without the numbers, which no index of words holds, and the numbers are held to
+// the paper's own record. A long line that ends in a year is a pasted title, and stays as it is.
+const JOURNALISH = /(?:연구|법학|논총|논집|논고|논단|학보|학회지|저널|리뷰|평론|포럼|회보|법조|저스티스)$/;
+export const journalLike = (s) => /^[가-힣·\s]{2,24}$/.test(s) && JOURNALISH.test(s);
+export function recordScope(input) {
+  let q = String(input || '').normalize('NFKC').replace(/^[「『]([^」』]+)[」』]/, '$1').trim();
+  const all = q; let year = '', vol = '', iss = '';
+  const take = (re) => { const m = re.exec(q); if (!m) return ''; q = q.slice(0, m.index).trim().replace(/,$/, ''); return m[1]; };
+  year = take(/[\s,]\s*\(?((?:19|20)\d{2})(?:년도?)?\)?\.?$/);
+  iss = take(/\s*제?\s*(\d{1,4})\s*호$/);
+  vol = take(/\s*제?\s*(\d{1,3})\s*[권집]$/);
+  if (!year && !iss && !vol) return null;
+  if ((iss || vol) ? !journalLike(q) : (q.length > 30 || q.split(/\s+/).length > 4 || !/[가-힣a-z]{2}/i.test(q))) return null;
+  return { key: all, q, year, vol, iss };
+}
+export const inScope = (s, row) => (!s.year || String(row.y) === s.year || String(row.t || '').includes(s.year))
+  && (!s.vol || String(row.v || '') === s.vol) && (!s.iss || String(row.i || '') === s.iss);
+
 // Explicit constraints operate on each bibliographic field on its own.
 // Quotes retain word order. Operators apply only at a term boundary, so
 // hyphenated titles and leading/trailing subtitle rules stay ordinary text.
@@ -283,7 +302,7 @@ export function paperFilter(input) {
     }
     return level;
   };
-  return {key:q, remote:year && title ? title[1] : remote.join(' '), match};
+  return {key:q, year, remote:year && title ? title[1] : remote.join(' '), match};
 }
 
 // Every row read, for what the two-letter pieces cannot answer: see(place, its line), in no set order. Bound concurrent transfers.
@@ -490,19 +509,30 @@ function exactJournalNames(v, q) {
   const same = v.journals.flatMap(([name],i)=>compact(name)===key ? [i] : []);
   return same.length ? new Set(same) : null;
 }
-async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, sort = 'rel', page = 1, size = 20, facets = false } = {}) {
+// '집회의자유' is written '집회의 자유' in most papers, and a piece of two letters never spans a space: both are asked.
+const spacedOut = (q) => String(q).replace(/([가-힣]{2,}의)(?=[가-힣]{2,}(?:\s|$))/g, '$1 ').trim();
+async function openHits(v, q) {
+  const open = spacedOut(q);
+  if (open === String(q).trim()) return matches(v, q);
+  const [a, b] = await Promise.all([matches(v, q), matches(v, open)]), level = new Map();
+  for (const m of [b, a]) m.ids.forEach((id, k) => level.set(id, Math.min(m.lvl[k], level.get(id) ?? 1)));
+  return a.common || b.common ? (b.ids.length > a.ids.length ? b : a) : found([...level].map(([id, l]) => hit(id, l)));
+}
+async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, vol = '', iss = '', sort = 'rel', page = 1, size = 20, facets = false } = {}) {
   if (!v) throw broken('unavailable');
   const hasQ = words(q).length > 0;
   const doi = doiInput(q);
   const strict = !doi && paperFilter(q);
   const check = !doi && !strict && provision(q);
-  const query = doi ? doiIndex(v,doi).then(place=>found(place==null ? [] : [hit(place,0)])) : check ? provisionHits(v,check) : strict ? filtered(v,strict) : hasQ ? matches(v,q) : null;
+  const query = doi ? doiIndex(v,doi).then(place=>found(place==null ? [] : [hit(place,0)])) : check ? provisionHits(v,check) : strict ? filtered(v,strict) : hasQ ? openHits(v,q) : null;
   const [f, match] = await Promise.all([fields(v),query]);
   let ids = match ? Array.from(match.ids) : Array.from({ length: v.n }, (_, i) => i);
   const { left = [], common = false } = match || {}, lvl = new Uint8Array(v.n);
   match?.ids.forEach((id, k) => { lvl[id] = match.lvl[k]; });
   const venues = hasQ && !doi && !strict && !check && exactJournalNames(v, q);
   if (venues) {
+    // (a name that can only be a journal's asks for that journal: papers whose words merely add up to it are not it)
+    if (journalLike(String(q).trim())) ids = [];
     const have = new Set(ids);
     for (let i = 0; i < v.n; i++) if (venues.has(f.j[i])) { if (!have.has(i)) ids.push(i); lvl[i] = 0; }
   }
@@ -515,6 +545,10 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, sort = 'rel', p
   let jFacet = [];
   if (facets) { const t = new Map(); for (const i of ids) t.set(f.j[i], (t.get(f.j[i]) || 0) + 1); jFacet = [...t.entries()].sort((a, b) => b[1] - a[1] || v.journals[b[0]][2] - v.journals[a[0]][2] || a[0] - b[0]); }
   if (jsel >= 0) ids = ids.filter((i) => f.j[i] === jsel);
+  if (vol || iss) {
+    const kept = await Promise.all(ids.map((i) => rowOf(v, i)));
+    ids = ids.filter((_, k) => inScope({ vol, iss }, kept[k]));
+  }
   // (ascending places: newest first)
   ids.sort(sort === 'cited' ? (a, b) => f.c[b] - f.c[a] || a - b : hasQ && sort === 'rel' ? (a, b) => lvl[a] - lvl[b] || a - b : (a, b) => a - b);
   const rows = await Promise.all(ids.slice((page - 1) * size, page * size).map(async (i) => ({ ...await rowOf(v, i), at: ['title', 'abstract'][lvl[i]] })));

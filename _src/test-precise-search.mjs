@@ -495,3 +495,16 @@ for (const room of ['1502','0608','0224']) {
     assert.equal(focus,true);
   });
 }
+test('a year, a volume or an issue after a journal or a topic is held to the record; a pasted title is left alone',async()=>{
+  const {recordScope,inScope,journalLike}=await import('./site/shelf/kciq.js');
+  const pick=q=>{const s=recordScope(q);return s&&[s.q,s.year,s.vol,s.iss];};
+  assert.deepEqual(pick('한양법학 2023'),['한양법학','2023','','']);
+  assert.deepEqual(pick('「공법연구」 제51집 제3호'),['공법연구','','51','3']);
+  assert.deepEqual(pick('공법연구 51집 3호, 2023'),['공법연구','2023','51','3']);
+  assert.deepEqual(pick('사전투표 2023년'),['사전투표','2023','','']);
+  for(const q of ['한양법학','2023','헌법 제37조 제2항','행정소송법 제12조 제1호','2024헌나8','비례원칙의 구조와 한계에 관한 비교법적 검토와 전망 2023'])assert.equal(recordScope(q),null,q);
+  assert.ok(inScope({year:'2023'},{y:'2024',t:'2023년 헌법판례의 동향'}));
+  assert.ok(!inScope({year:'2023'},{y:'2024',t:'헌법판례의 동향'}));
+  assert.ok(!inScope({vol:'51',iss:'3'},{v:'51',i:'4'}));
+  assert.ok(journalLike('헌법학연구')&&!journalLike('환경법과 정책')&&!journalLike('사전투표'));
+});

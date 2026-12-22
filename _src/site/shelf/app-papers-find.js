@@ -365,8 +365,6 @@ function ppTrouble(v) {
     const why = navigator.onLine ? '서버에 닿지 않' : '인터넷에 연결되지 않';
     return { offline: true, text: ['nanet', 'kci'].some(ok) ? `${why}습니다 · 앞서 찾아 둔 것만 보여 드립니다` : ok('idx') ? `${why}아 이 기기에 받아 둔 KCI 최근 법학 논문에서만 찾았습니다` : unreached('찾을 수 있습니다', '찾아 보세요') };
   }
-  const kc = v.state('kci');
-  if (kc?.state === 'err') return {text:'KCI 직접 조회가 완료되지 않았습니다. 연결된 자료원에서만 찾은 결과입니다.'};
   if (e && e.code === 'busy') return { text: '오늘은 국회도서관의 이용량이 다 차서 국회도서관 없이 찾았습니다 · 자정이 지나면 다시 함께 찾습니다' };
   if (e && !pfind.refused(e)) return { text: '지금은 국회도서관에 닿지 않아 국회도서관 없이 찾았습니다 · 잠시 뒤 다시 찾아 보세요' };
   return null;
@@ -499,7 +497,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
     <p class="pp-scope"><span class="pp-src">${esc(ppScope(v, onScreen()))}</span></p>
     <div class="pp-opts" role="group" aria-label="자료 종류">${ppKindsHtml(kind)}</div>
     ${facet.length ? `<div class="pp-facet"><button type="button" class="pp-fc ${v.j ? '' : 'on'}" data-jpick="">전체</button>${facet.map((j) => `<button type="button" class="pp-fc ${pfind.facetKey(j.name) === v.facetKey ? 'on' : ''}" data-jpick="${esc(j.name)}">${esc(j.name.replace('\u0001',' · '))}${j.n ? ` <em>${j.n}</em>` : ''}</button>`).join('')}</div>` : ''}
-    ${trouble && rows.length ? `<p class="pp-note">${esc(trouble.text)}</p>` : ''}${ppWho(v)}${nameLine()}${ppJournalCard(q, jl, v)}
+    ${trouble && rows.length ? `<p class="pp-note">${esc(trouble.text)}</p>` : ''}${ppWho(v)}${nameLine()}${ppJournalCard(f.q, jl, v)}
     <div class="list law-list kci-list pp-klist">${listHtml}${moreHtml()}</div>
     <div class="pp-foot"></div>`;
   const list = $('.pp-klist', res);

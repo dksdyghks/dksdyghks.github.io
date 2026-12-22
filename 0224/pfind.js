@@ -542,13 +542,16 @@ function once(key, make) {
   return p;
 }
 const wkey = (q) => {
+  const scope = scopeOf(q);
+  if (scope) return ['scope', wkey(scope.q), scope.year, scope.vol, scope.iss].join(':');
   const filter = kciq.paperFilter?.(q);
   return filter ? 'strict:'+filter.key : kciq.words(q).join(' ') || String(q || '').trim();
 };
+function scopeOf(q) { const s = kciq.recordScope?.(q); return s && !kciq.paperFilter(q)?.year ? s : null; }
 const ASK = {
-  idx: (q, o, page) => once(['idx', wkey(q), page, o.sort, o.journal ?? ''].join('\u0001'), async () => {
+  idx: (q, o, page) => once(['idx', wkey(q), page, o.sort, o.journal ?? '', o.scope ? [o.scope.year, o.scope.vol, o.scope.iss].join('/') : ''].join('\u0001'), async () => {
     if (!(await kciq.ready())) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
-    const r = await kciq.search(q, { sort: o.sort, journal: o.journal ?? -1, page, size: SIZE.idx, facets: page === 1 && !o.journal && !o.relax });
+    const r = await kciq.search(q, { sort: o.sort, journal: o.journal ?? -1, page, size: SIZE.idx, ...(o.scope ? { vol: o.scope.vol, iss: o.scope.iss, ...(o.scope.year ? { y0: +o.scope.year, y1: +o.scope.year } : {}) } : {}), facets: page === 1 && !o.journal && !o.relax });
     // (with the first page, how many of the whole answer each journal holds: the index knows it without reading a row)
     const jf = r.jFacet && r.jFacet.length ? r.jFacet.map(([ji, n]) => { const [name,pub] = r.journals[ji] || ['']; return [facetName(name,pub), n]; }).filter((x) => x[0]) : null;
     return { total: r.total, rows: r.rows.map(fromIdx), common: r.common, jf };
@@ -611,11 +614,14 @@ function canRestart(s) {
 /* ---------- a question: its sources and the papers they gave ---------- */
 class Feed {
   constructor(q, kind) {
+    this.scope = scopeOf(q);   // (a year, a volume or an issue after the words: held to each paper's record)
+    if (this.scope) q = this.scope.q;
     this.filter = kciq.paperFilter?.(q);
     this.checked = new WeakMap();
     Object.assign(this, { q, kind, pool: new Pool(), srcs: new Map(), seq: 0, views: new Map(), hear: new Set(), facet: null });
   }
   accepts(row) {
+    if (this.scope && !kciq.inScope(this.scope, row)) return false;
     if (!this.filter) return true;
     let last = this.checked.get(row);
     if (!last || last.ver !== row.ver) {
@@ -646,7 +652,7 @@ class Feed {
       ok();
     }, wait); });
     const request = this.filter && s.base !== 'idx' ? this.filter.remote : this.q;
-    const work = ASK[s.base]((s.opts && s.opts.rq) || request, { ...s.opts, kind: this.kind }, page).then((r) => {
+    const work = ASK[s.base]((s.opts && s.opts.rq) || request, { ...s.opts, kind: this.kind, scope: this.scope }, page).then((r) => {
       if (s.gen !== gen) return;
       const rows = r.rows || [];
       // (r.kept: only some of what the source gave are this question's — a person's papers on a topic — so its count is of
@@ -716,7 +722,9 @@ class View {
     this.publisher = String(journal || '').split('\u0001')[1] || '';
     this.facetKey = facetKey(journal);
     const scoring = f.filter?.remote || f.q;
-    this.concept = !f.filter && (f.kind === 'ARTICLE' || f.kind === '') ? topicForms(f.q) : null;
+    // (a journal's own name asked: that journal's papers, not those another source finds with its letters)
+    this.journalName = kciq.journalLike?.(String(f.q).trim()) && (idxJournals || []).some((j) => jkey(j[0]) === jkey(f.q)) ? jkey(f.q) : '';
+    this.concept = !this.journalName && !f.filter && (f.kind === 'ARTICLE' || f.kind === '') ? topicForms(f.q) : null;
     const sc = scorer(scoring), memo = new Map(), holds = holder(scoring), wide = widerScorer(scoring, this.concept), wmemo = new Map();
     this.holds = holds;
     this.score = (r) => { if (!memo.has(r) || memo.get(r)[1] !== r._n) { const v = sc(r); memo.set(r, [v, r._n]); } return memo.get(r)[0]; };
@@ -753,7 +761,8 @@ class View {
   add(id, base, opts) { this.f.source(id, base, opts); if (!this.ids.includes(id)) this.ids.push(id); }
   get srcs() { return this.ids.map((id) => this.f.srcs.get(id)); }
   keep(r) {
-    if (this.f.filter && !this.f.accepts(r)) return false;
+    if ((this.f.filter || this.f.scope) && !this.f.accepts(r)) return false;
+    if (this.journalName && jkey(r.journal) !== this.journalName) return false;
     // Journal and sort views share the feed. A related record from the old
     // view must not become an exact hit before this one has widened.
     if (this.concept && !this.relaxed && !r.exact) return false;
@@ -863,7 +872,7 @@ class View {
      the question itself has answered; a person's papers on a topic are widened only when that person has none on it.
      True when it asked anything (the screen waits a little for it). */
   relax() {
-    if (this.f.filter) return false;
+    if (this.f.filter || this.journalName) return false;
     if (this.j || !(this.f.kind === 'ARTICLE' || this.f.kind === '')) return false;
     if (this.relaxed) return this.relaxMore();
     if (!this.concept && (wordsOf(this.f.q).length < 2 || kciq.exactReference?.(this.f.q))) return false;
@@ -1040,7 +1049,7 @@ class View {
     const indexed = this.j ? got.reduce((n, s) => n + (s.base === 'idx' ? s.total : 0), 0) : 0;
     // An external catalogue reports its unfiltered total. Count only
     // papers we can actually show, or the local filtered catalogue count.
-    const trusted = this.f.filter ? got.filter(s=>s.base==='idx') : got;
+    const trusted = this.f.filter || this.f.scope || (this.journalName && !this.j) ? got.filter(s=>s.base==='idx') : got;
     const exact = Math.max(0, here - sim - other, indexed - other, ...trusted.map((s) => s.total - other));
     const several = !this.j && new Set(got.filter((s) => s.total > 0).map((s) => s.base)).size > 1;
     const partial = !!this.j && this.srcs.some((s) => this.pageable(s) && !/:j:/.test(s.id) && s.more);
@@ -1087,7 +1096,7 @@ export function journalCounts(f, hidden) {
     return e;
   };
   for (const r of f.pool.recs) {
-    if ((f.filter && !f.accepts(r)) || !r.journal || !r.exact || (hidden && hidden(r)) || (r.kind && r.kind !== 'ARTICLE')) continue;
+    if (((f.filter || f.scope) && !f.accepts(r)) || !r.journal || !r.exact || (hidden && hidden(r)) || (r.kind && r.kind !== 'ARTICLE')) continue;
     const e = note(facetName(r.journal,r.publisher), 1); if (e) e.n++;
   }
   for (const s of f.srcs.values()) if (s.base === 'idx' && s.jf && !/:j:/.test(s.id) && !rx(s)) {
