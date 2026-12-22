@@ -385,29 +385,36 @@ def refresh_gnu(docs,data,day,get,start):
         if rec and rec not in official.values(): official[row['id']]=rec
 
 KYOBO='https://scholar.kyobobook.co.kr'
-# Societies that give every paper free through their own 교보 스콜라 page (external members).
-# Never any other publisher on the same platform.
-KYOBO_FREE={'경희법학':'20481','명지법학':'20807','원광법학':'20135'}
+# Societies that give every paper free through 교보 스콜라: the site's number of the society and of the journal
+# (a society's conference books stand under another). Never any other publisher on the same platform.
+KYOBO_FREE={'경희법학':('20481','2815'),'KHU 글로벌기업법무리뷰':('20481','2816'),'명지법학':('20807','3346'),
+    '원광법학':('20135','2231'),'행정법학':('20670','3090'),'형사정책':('139','158'),'가족법연구':('128','147'),
+    '해사법연구':('136','155'),'부동산연구':('20633','3048')}
 
 def kyobo_query(row):
     main=re.split(r'\s+[-–—:]\s*|\s*[-–—]\s+',row['t'],1)[0].strip()
-    return json.dumps({'page':1,'pageRowCount':10,'keyword':KYOBO_FREE[row['j']],'searchTarget':'academyCd',
+    return json.dumps({'page':1,'pageRowCount':10,'keyword':KYOBO_FREE[row['j']][0],'searchTarget':'academyCd',
         'section':'008','sqnc':'startNo','pubcVlmNumbNum':'all','reSrchYsno':'Y','reSearchTerm':main[:60],
         'reSrchTrgtCode':'productNm','reSrchQry':''},ensure_ascii=False).encode()
 
+def kyobo_issue(label):
+    """(volume, issue) of '제12권 제3호', '刑事政策 第33卷 第3號', '가족법연구 제37권 2호' or '제24호', '' for the one not said."""
+    m=re.fullmatch(r'\D*?(?:(\d+)\s*[권卷券집輯]\s*)?(?:[제第]?\s*(\d+)\s*[호號]\s*)?',unicodedata.normalize('NFKC',label))
+    return (m[1] or '',m[2] or '') if m else None
+
 def kyobo_record(row,payload):
-    """The one search hit with the society's number, the exact title, the first author, volume, issue and first page."""
+    """The one search hit with the journal's numbers, the exact title, the first author, volume, issue and first page."""
     try: hits=json.loads(payload)['data']['resultList'] or []
     except (ValueError,KeyError,TypeError): return
     found=set()
     for h in hits:
-        if not isinstance(h,dict) or str(h.get('SCHLR_POI_NUM'))!=KYOBO_FREE[row['j']]: continue
+        if not isinstance(h,dict) or (str(h.get('SCHLR_POI_NUM')),str(h.get('PUBC_NUM')))!=KYOBO_FREE[row['j']]: continue
         code,num=str(h.get('SCHLR_CMDTCODE','')),str(h.get('ARTL_NUM',''))
         if not (re.fullmatch(r'40\d{11}',code) and re.fullmatch(r'[1-9]\d{5,9}',num)): continue
         if not exact_title(plain(str(h.get('ARTL_NAME',''))),row['t']): continue
         names=[n for n in re.split(r'[;,]',str(h.get('ARTL_AUTR_HNGL_NAME',''))) if normal(n)]
         if not names or normal(names[0])!=normal(row['a'][0]): continue
-        if normal(str(h.get('VLM_NUMB_NAME','')))!=normal('제'+row['v']+'권제'+row['i']+'호'): continue
+        if kyobo_issue(str(h.get('VLM_NUMB_NAME','')))!=(str(row.get('v','')),str(row['i'])): continue
         if str(h.get('ARTL_STTG_PAGE_NUM'))!=str(row.get('fp')): continue
         found.add((code,num))
     hit=unique(found)
@@ -419,7 +426,7 @@ def refresh_kyobo(docs,data,day,get,start):
     week=str(day-datetime.timedelta(days=7))
     pending=sorted((r for r in docs if r.get('j') in KYOBO_FREE and re.fullmatch(r'ART\d{9}',r.get('id',''))
         and r.get('t') and r.get('a') and normal(r['a'][0]) and re.fullmatch(r'[1-9]\d{0,3}',str(r.get('fp','')))
-        and re.fullmatch(r'[1-9]\d{0,2}',str(r.get('v',''))) and re.fullmatch(r'[1-9]\d?',str(r.get('i','')))
+        and re.fullmatch(r'(?:[1-9]\d{0,2})?',str(r.get('v',''))) and re.fullmatch(r'[1-9]\d?',str(r.get('i','')))
         and r['id'] not in official and checked.get(r['id'],'')<=week),key=lambda r:checked.get(r['id'],''))
     for row in pending[:12]:
         if time.monotonic()-start>55: break

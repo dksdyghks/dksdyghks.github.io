@@ -138,6 +138,7 @@ for(const room of ['0608','1502']){
    for(const [j,p,good,url,bads] of [
      ['연세법학','연세법학회',['ysl','1234567','1'],/^http:\/\/journal\.kstudy\.com\/service-journal\/view\.asp\?.*detailKEYN=1234567$/,[['ysl','123','1'],['ysl','1234567','2']]],
      ['입법학연구','한국입법학회',['kolex','1234','56'],/code=1234&issue=56$/,[['kolex','1234','5/6'],['kolex','123456789','1']]],
+     ['상사법연구','한국상사법학회',['korcla','1234567','1'],/^https:\/\/journal\.kstudy\.com\/service-journal\/view\.asp\?.*clientKey=3040&pubKey=3095&detailKEYN=1234567$/,[['korcla','123','1'],['ysl','1234567','1']]],
      ['인권과 정의','대한변호사협회',['kba','1234','1'],/^https:\/\/www\.koreanbar\.or\.kr\/pages\/board\/view\.asp\?page=1&types=11&seq=1234$/,[['kba','1234','2'],['kba','1234&x=1','1']]]]){
      const x={...visible,id:'ART000000040',j,p}, r=route(x,{official:{[x.id]:good}});
      assert.equal(r.type,'article');assert.equal(r.format,undefined);assert.match(r.url,url);
@@ -160,6 +161,27 @@ for(const room of ['0608','1502']){
      for(const bad of bads)assert.equal(route(x,{official:{[x.id]:bad}}).type,'search',j);
      assert.notEqual(route({...x,j:'가상법학'},{official:{[x.id]:good}})?.type,type);
    }
+   // The societies that give their papers through 교보 스콜라 or OAK: the paper's PDF, with the society's own page beside it on the sheet.
+   for(const [j,p,good,url,site,bads] of [
+     ['형사정책','한국형사정책학회',['kyobo','4010070433082','16453548'],/^https:\/\/scholar\.kyobobook\.co\.kr\/file\/view\?.*schlrCmdtcode=4010070433082&artlNum=16453548&mmbrId=external/,'www.kcriminology.org',[['kyobop','4010070433082','1']]],
+     ['가족법연구','한국가족법학회',['kyobo','4010070433082','16453548'],/artlNum=16453548/,'ksfl.or.kr',[['kyobo','4010070433082','1/2']]],
+     ['해사법연구','한국해사법학회',['kyobo','4010070433082','16453548'],/artlNum=16453548/,'scholar.kyobobook.co.kr',[]],
+     ['부동산연구','한국부동산연구원',['kyobo','4010070433082','16453548'],/artlNum=16453548/,'kreri.jams.or.kr',[]],
+     ['KHU 글로벌기업법무리뷰','법학연구소',['kyobo','4010070433082','16453548'],/artlNum=16453548/,'scholar.kyobobook.co.kr',[]],
+     ['Journal of East Asia and International Law','(사)이준국제법연구원',['oak','27246','1'],/^https:\/\/oak\.go\.kr\/central\/journallist\/articlepdf\.do\?article_seq=27246$/,'journal.yiil.org',[['oak','27246','2'],['oak','1&x=2','1']]]]){
+     const x={...visible,id:'ART000000042',j,p,open:false,o:'1'}, at={official:{[x.id]:good}}, r=route(x,at);
+     assert.equal(r.type,'pdf',j);assert.match(r.url,url);assert.equal(new URL(r.site.url).hostname,site);assert.equal(r.site.free,true);
+     for(const bad of bads)assert.equal(route(x,{official:{[x.id]:bad}}).type,'search',j);
+     assert.notEqual(route({...x,p:'다른 기관'},at)?.type,'pdf');assert.notEqual(route({...x,j:'가상법학'},at)?.type,'pdf');
+   }
+   assert.equal(route({...visible,id:'ART000000043',j:'행정법학',p:'한국행정법학회'},{official:{ART000000043:['kyobo','4010070433082','16453548']}}).type,'pdf');
+   // Where a database sells the journal the paper's page there is a page: named after the database, and never called free nor counted as readable.
+   for(const [j,p,good,name] of [['국제법평론','국제법평론회',['kyobop','4010070433082','1'],'교보 스콜라'],['보험법연구','(사)한국보험법학회',['kyobop','4010070433082','1'],'교보 스콜라'],
+     ['정보법학','한국정보법학회',['kyobop','4010070433082','1'],'교보 스콜라'],['건설법무','사단법인 한국건설법무학회',['kosc','415172','1'],'Korea Scholar']]){
+     const x={...visible,id:'ART000000044',j,p,open:false,o:'1'}, r=route(x,{official:{[x.id]:good}});
+     assert.equal(r.type,'article',j);assert.ok(!r.free && !r.format && r.service===name);
+     assert.notEqual(route({...x,j:'해사법연구',p:'한국해사법학회'},{official:{[x.id]:good}})?.type,'article');
+   }
    const myongji={...visible,id:'ART000000035',j:'명지법학',p:'법학연구소'};
    assert.equal(route(myongji,{official:{[myongji.id]:['kyobo','4010070433082','16453548']}}).url,
      'https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433082&artlNum=16453548&mmbrId=external&termlDvsnCode=P');
@@ -178,8 +200,8 @@ for(const room of ['0608','1502']){
      const x=ids.get(id);
      if(!x) continue; // the rolling catalogue can age out an older paper
      const out=route(x),url=new URL(out.url);
-     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.kolex.or.kr','www.koreanbar.or.kr','sls.skku.edu','ils.konkuk.ac.kr','lawins.jejunu.ac.kr','celpu.snu.ac.kr','kalp.or.kr'].includes(url.host));
-     assert.equal(out.type,['cri','kulri','dongguk','skkui'].includes(host)?'issue':['sila','ysl','kolex','kba','jeju','celpu','kalp'].includes(host)?'article':'pdf');
+     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.kolex.or.kr','www.koreanbar.or.kr','oak.go.kr','db.koreascholar.com','sls.skku.edu','ils.konkuk.ac.kr','lawins.jejunu.ac.kr','celpu.snu.ac.kr','kalp.or.kr'].includes(url.host));
+     assert.equal(out.type,['cri','kulri','dongguk','skkui'].includes(host)?'issue':['sila','ysl','kolex','kba','korcla','kosc','kyobop','jeju','celpu','kalp'].includes(host)?'article':'pdf');
      if(!['cri','kulri','dongguk','skkui','celpu'].includes(host)){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
    }
    assert.ok(pdf.size>=141);

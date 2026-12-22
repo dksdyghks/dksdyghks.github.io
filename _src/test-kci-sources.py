@@ -2,7 +2,7 @@
 import datetime, json, sys, tempfile, unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent/'site'/'shelf'/'_tools'))
-from kci_sources import match_jams, refresh, lookup, file_label, knu_record, kicj_record, kicj_issue, moleg_record, inha_candidate, inha_issue, inha_record, refresh_inha, kyobo_record, kyobo_query, refresh_kyobo, gnu_candidate, gnu_post, gnu_file, kulri_issue, kulri_file
+from kci_sources import match_jams, refresh, lookup, file_label, knu_record, kicj_record, kicj_issue, moleg_record, inha_candidate, inha_issue, inha_record, refresh_inha, kyobo_issue, kyobo_record, kyobo_query, refresh_kyobo, gnu_candidate, gnu_post, gnu_file, kulri_issue, kulri_file
 
 DAY=datetime.date(2026,12,14)
 PAPER=dict(id='ART000000001',j='헌법학연구',p='한국헌법학회',a=['홍길동'],y='2026',
@@ -236,16 +236,25 @@ class SourceTests(unittest.TestCase):
     def test_kyobo_free_societies(self):
         row=dict(id='ART000000021',t='선거운동 연령 제한에 대한 연구 - 헌재 2024. 5. 30. 결정을 중심으로',a=['기현석'],
                  j='명지법학',p='법학연구소',y='2025',v='23',i='2',fp='33',lp='54')
-        hit=dict(SCHLR_POI_NUM=20807,SCHLR_CMDTCODE='4010070433082',ARTL_NUM=16453548,
+        hit=dict(SCHLR_POI_NUM=20807,PUBC_NUM=3346,SCHLR_CMDTCODE='4010070433082',ARTL_NUM=16453548,
                  ARTL_NAME="<span class='pt'>선거운동</span> 연령 제한에 대한 연구 - 헌재 2024. 5. 30. 결정을 중심으로",
                  ARTL_AUTR_HNGL_NAME='기현석',VLM_NUMB_NAME='제23권 제2호',ARTL_STTG_PAGE_NUM=33,ARTL_END_PAGE_NUM=53)
         page=lambda *hs: json.dumps({'data':{'resultList':list(hs)}})
         self.assertEqual(kyobo_record(row,page(hit)),['kyobo','4010070433082','16453548'])
-        for k,v in [('SCHLR_POI_NUM',20481),('ARTL_AUTR_HNGL_NAME','김현석'),('VLM_NUMB_NAME','제23권 제1호'),
+        for k,v in [('SCHLR_POI_NUM',20481),('PUBC_NUM',3347),('ARTL_AUTR_HNGL_NAME','김현석'),('VLM_NUMB_NAME','제23권 제1호'),
                     ('ARTL_STTG_PAGE_NUM',35),('ARTL_NAME','선거운동 연령'),('SCHLR_CMDTCODE','../1'),('ARTL_NUM','1&x')]:
             self.assertIsNone(kyobo_record(row,page(dict(hit,**{k:v}))))
         self.assertIsNone(kyobo_record(row,page(hit,dict(hit,ARTL_NUM=16453549))))
         self.assertIsNone(kyobo_record(row,'<html>'))
+        # the societies write the issue each in their own way: in hanja, with the journal's name, or without a volume
+        for label,issue in [('제23권 제2호',('23','2')),('刑事政策 第33卷 第3號',('33','3')),('가족법연구 제37권 2호',('37','2')),('제24호',('','24')),
+                            ('해사법연구 제5집',('5','')),('2019년 춘계학술대회 발표집',None)]:
+            self.assertEqual(kyobo_issue(label),issue,label)
+        for j,poi,pub,v,i,label in [('형사정책',139,158,'33','3','刑事政策 第33卷 第3號'),('행정법학',20670,3090,'','24','제24호')]:
+            one,own=dict(row,j=j,v=v,i=i),dict(hit,SCHLR_POI_NUM=poi,PUBC_NUM=pub,VLM_NUMB_NAME=label)
+            self.assertEqual(kyobo_record(one,page(own)),['kyobo','4010070433082','16453548'],j)
+            self.assertIsNone(kyobo_record(dict(one,i='4'),page(own)))
+            self.assertIsNone(kyobo_record(one,page(dict(own,PUBC_NUM=2499))))
         q=json.loads(kyobo_query(row))
         self.assertEqual((q['keyword'],q['reSearchTerm'],q['searchTarget']),('20807','선거운동 연령 제한에 대한 연구','academyCd'))
         calls=[]
