@@ -351,8 +351,13 @@ for(const room of ['0608','1502']){
      assert.match(f.paperShortcut({...row,open:true}),/KCI 원문/);
      for (const other of [{id:''},{p:'다른학회'}]) assert.doesNotMatch(f.paperShortcut({...row,...other}),/poDownload/);
    }
-   for (const [j,p,sere] of [['토지공법연구','한국토지공법학회'],['미국헌법연구','미국헌법학회'],['비교사법','한국비교사법학회'],['법학논총','법학연구소','001798'],['법학연구','법학연구소','SER000002238'],['법학연구','한국법학회']])
+   for (const [j,p,sere] of [['토지공법연구','한국토지공법학회'],['법학논총','법학연구소','001798'],['법학연구','법학연구소','SER000002238'],['법학연구','한국법학회']])
      assert.doesNotMatch(f.paperShortcut({...x,j,p,sere}),/poDownload/);
+   // (two journals from the year their files begin)
+   for (const [j,p,host,from] of [['미국헌법연구','미국헌법학회','acla',2006],['비교사법','한국비교사법학회','kacpl',2026]]) {
+     assert.match(f.paperShortcut({...x,j,p,y:String(from)}),new RegExp('https://'+host+'\\.jams\\.or\\.kr/co/download/popup/poDownload'),j);
+     for (const y of [String(from-1),'']) assert.doesNotMatch(f.paperShortcut({...x,j,p,y}),/poDownload/,j+y);
+   }
    const row={...x,j:'공법학연구',p:'한국비교공법학회'};
    f.paperActions({isConnected:true},row);await f.paperLinks();await tick();
    const shown=f.$('.cs-society').innerHTML;

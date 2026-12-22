@@ -52,6 +52,7 @@ const societySites = {
   '국제법학회논총':['대한국제법학회','ksil','',1],
   '노동법포럼':['노동법이론실무학회','sltp','https://sltp.jams.or.kr/co/com/EgovMenu.kci?s_url=/sj/search/sjSereClasList.kci&s_MenuId=MENU-000000000053000&accnId=AC0000000001',1],
   '언론과법':['한국언론법학회','klep','https://klep.or.kr/homepage/custom/search',1],
+  '비교사법':['한국비교사법학회','kacpl','https://kacpl.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000'],
   '집합건물법학':["한국집합건물법학회","kabl","",1],
   '환경법과정책':["비교법학연구소","cls","",1],
   '노동법학':["한국노동법학회","ksll","",1],
@@ -743,10 +744,11 @@ function openCheckedPdf(x,button) {
 }
 // JAMS journals (societySites keys) that give the PDF of a paper by its KCI number, KCI_FI + the nine digits. The site may not be
 // read by a program: the owner opened each journal's oldest and newest paper that KCI does not give, 2026-12-22, and both came.
-// (토지공법연구 was tried the same day and gave neither; 미국헌법연구 and 비교사법 gave the newest and not the oldest, so their papers are not promised.)
+// (토지공법연구 was tried the same day and gave neither. 미국헌법연구 and 비교사법 give theirs from a year on: 2002 and 2003 did not come.)
 const jamsFiles=new Set(['헌법학연구','공법학연구','기업법연구','노동법학','동아법학','강원법학','행정법연구',
   '한양법학','국제법학회논총','법이론실무연구','세계헌법연구','법과사회','부동산경영','집합건물법학','노동법포럼','환경법과정책','언론과법','법학논총@SER000000827',
   '법학연구@001305','법학연구@002101','법학연구@SER000011700','법학논총@002100']);
+const jamsFrom={'미국헌법연구':2006,'비교사법':2026};
 const jamsPdf=(host,id)=>'https://'+host+'.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+id.slice(3);
 const plainPub=x=>String(kciPub(x)).replace(/\s|\([^()]*\)/g,'');
 // (many schools' journals carry these two names)
@@ -755,7 +757,7 @@ const siteKey=(j,sere,pub)=>j!=='법학연구' && j!=='법학논총' ? j : sere 
 // whether a journal's papers are given that way: a row, or a journal of the index as { journal, publisher, sere }
 function jamsGives(x) {
   const j=String(kciJn(x)).replace(/\s/g,''), key=siteKey(j,x.sere), pub=plainPub(x), site=societySites[key];
-  return jamsFiles.has(key) && (pub ? pub===site[0] || (key!==j && site[0].endsWith(pub)) : j!=='법학연구');
+  return (jamsFiles.has(key) || (Object.hasOwn(jamsFrom,key) && Number(x.y)>=jamsFrom[key])) && (pub ? pub===site[0] || (key!==j && site[0].endsWith(pub)) : j!=='법학연구');
 }
 function publisherRoute(x, data=publicLinks, now=Date.now()) {
   const verified=checkedPdf(x,data);

@@ -61,7 +61,6 @@ const PAGES = [
   ["부동산연구", "한국부동산연구원", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/3048"],
   ["북한법연구", "통일과북한법학회", "", "https://www.nkls.or.kr/subList/32000007260", 1],
   ["비교법연구", "비교법문화연구소", "", "https://law.dongguk.edu/article/research3/list", 1],
-  ["비교사법", "한국비교사법학회", "", "https://kacpl.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
   ["비교형사법연구", "한국비교형사법학회", "", "https://kaccl.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
   ["사법", "사법발전재단", "", "https://library.scourt.go.kr/search/pub/result?search_mode=detail&kind=2&pageNo=1&search_category=A0010&display=10&orderby_item=YEAR&orderby=DESC"],
   ["사회법연구", "한국사회법학회", "", "http://www.kassl.or.kr/html/sub3_01.html"],
