@@ -5,7 +5,7 @@ import { showEvidence } from './app-memos.js';
 import { snipsHtml, pageHits } from './app-search.js';
 import { openPaper } from './app-papers-find.js';
 import { kciIssue, kciWhen } from './app-kci.js';
-import { kciAvailable, returnFromCitation, paperGo, matchingFile, shelfTitles } from './app-paper-sheet.js';
+import { paperLinks, readableMark, returnFromCitation, paperGo, matchingFile, shelfTitles } from './app-paper-sheet.js';
 import { hintOf, lawErr, goneText } from './app-law-screens.js';
 import { linkByl, copyText } from './app-tables.js';
 import { compareFile, openFile } from './app-reading.js';
@@ -286,13 +286,16 @@ function aboutSec(box, no) {
       const shown = rows.slice(0, 8);
       recs.push(...shown);
       setText(n,rows.length ? rows.length+'편'+(limited||failed?' 확인':'') : '');
-      list.innerHTML = shown.map((r, i) => {
+      const html = () => shown.map((r, i) => {
         const f = r.onShelf ? onShelf(r) : null;
         const who = (r.a || []).length > 3 ? r.a.slice(0, 3).join('·') + ' 외' : (r.a || []).join('·');
         const iss = kciIssue({ journal: r.journal, v: r.v, i: r.i }), when = kciWhen({ y: r.y, m: r.m });
         const meta = [who, [r.journal, iss].filter(Boolean).join(' '), when].filter(Boolean).map(esc).join(' · ');
-        return `<button type="button" class="lrow pp-row" data-about="${i}"${f ? ` data-about-file="${f.id}"` : ''}><b>${esc(r.t)}${f ? ' <em class="pp-mine">내 책장</em>' : ''}${kciAvailable(r) ? ' <em class="pp-open">KCI 원문</em>' : ''}</b><span>${meta}</span></button>`;
+        return `<button type="button" class="lrow pp-row" data-about="${i}"${f ? ` data-about-file="${f.id}"` : ''}><b>${esc(r.t)}${f ? ' <em class="pp-mine">내 책장</em>' : ''}${readableMark(r)}</b><span>${meta}</span></button>`;
       }).join('');
+      const first = list.innerHTML = html();
+      // (the publishers' catalogue, when it comes after the papers, may add or withdraw a mark)
+      paperLinks().then(() => { const now = html(); if (sec.isConnected && now !== first) list.innerHTML = now; });
       if (rows.length > shown.length) setText($('.cs-about-more', sec), `논문 찾기에서 ‘${no}’ 더 보기 · ${rows.length}편 ›`);
       const nt = failed===4 ? '자료원에 연결하지 못했습니다. 아래에서 다시 검색할 수 있습니다.' :
         failed ? '일부 자료원에서 확인하지 못했습니다.' : rows.length ? '' : '조회한 제목과 초록에서 이 사건번호를 찾지 못했습니다.';

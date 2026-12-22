@@ -8,18 +8,17 @@
 // ❙선거연구❙ 2026년, 뺷입법과 정책뺸 — is set right from itself, or, when nothing is left of it, filled in).
 // Pure functions: the app asks the libraries and keeps the answer (app.js libraryInfo).
 import * as naming from './naming.js';
-import { normalize, cleanName } from './cite.js';
 
 export const norm = (s) => naming.hangulize(String(s || '')).replace(/<[^>]+>/g, '').replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase();
-export const mainTitle = (t) => { const m = /^(.{8,}?)\s+[-―—–]\s*\S.*$/.exec(t) || /^(.{8,}?)\s*:\s*\S.*$/.exec(t); return (m ? m[1] : String(t)).trim(); };
+const mainTitle = (t) => { const m = /^(.{8,}?)\s+[-―—–]\s*\S.*$/.exec(t) || /^(.{8,}?)\s*:\s*\S.*$/.exec(t); return (m ? m[1] : String(t)).trim(); };
 // the words a catalogue is asked with: an odd middle dot (5･18) keeps 국회도서관 from finding the title, written as its own
 // (5·18); the brackets of a law's name (「개식용종식법」) are part of what it finds, and stay
 export const searchTerm = (title) => mainTitle(title).replace(/[･・ㆍ‧∙]/g, '·').replace(/\s+/g, ' ').trim().slice(0, 80);
 const tidy = (s) => String(s || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 // a journal's name as a citation writes it: in Hangul, without what was read around it (、 민주법학 ┃)
-export const journalName = (s) => naming.hangulize(tidy(s)).replace(/^[\s、,.·:;'"‘’“”「」『』<>《》\-–—_=]+|[\s┃│|ㅣ,.·:;\-–—_=]+$/g, '').trim();
+const journalName = (s) => naming.hangulize(tidy(s)).replace(/^[\s、,.·:;'"‘’“”「」『』<>《》\-–—_=]+|[\s┃│|ㅣ,.·:;\-–—_=]+$/g, '').trim();
 // a publisher or society as the libraries write it (梨花女子大學校 法學硏究所, 서울 : 한국헌법학회, 20100330)
-export function societyName(s) {
+function societyName(s) {
   let t = naming.hangulize(tidy(s)).replace(/\d{6,8}/g, ' ').replace(/(^|\D)(?:19|20)\d{2}(?!\d)/g, '$1 ');
   const at = t.indexOf(':');
   if (at >= 0) {   // "place : publisher": a short place name before the colon goes
@@ -34,8 +33,6 @@ export function societyName(s) {
 // readers give them (뺷입법과 정책뺸, \u0002…\u0003), another control character or a font's private mark
 // (and a label or a page number read with it: Source: Harvard Law Review, Author : Carl Q. Christol, 2494_ 인문사회21, ❚ 입법과 혁신)
 export const junkName = (s) => /^\s*(?:Source|Author\(?s?\)?|Journal)\s*:|^\s*\d{2,5}\s*_/i.test(String(s || '')) || /[|\u2759\u275A\u2223\u2502\u2503\u0000-\u001F\u007F\uE000-\uF8FF\uBEB7\uBEB8]/.test(String(s || '')) || /(?:^|\D)(?:19|20)\d{2}(?!\d)/.test(String(s || ''));
-// such a name as it was printed: what stands around it taken off (❙선거연구❙ 2026년 → 선거연구, ∣160∣ 입법학연구 → 입법학연구)
-const unjunk = (s) => { const n = journalName(cleanName(normalize(naming.fixJournal(s), naming.hangulize)).name); return n.length >= 2 && !junkName(n) ? n : ''; };
 const ymOf = (digits) => { const d = String(digits || '').replace(/\D/g, ''); return d.length >= 6 && +d.slice(4, 6) >= 1 && +d.slice(4, 6) <= 12 ? `${d.slice(0, 4)}-${d.slice(4, 6)}` : d.length >= 4 ? d.slice(0, 4) : ''; };
 const sameName = (a, b) => { const x = naming.personName(a) || norm(a), y = naming.personName(b) || norm(b); return !!x && x === y; };
 // a catalogue's author field (홍길동; 김철수, 안요환 최은석, Kim, Woong-kyu, 金大仁) names this person: one of its names as a
@@ -46,78 +43,6 @@ const authorHas = (field, who) => {
   const re = naming.romanName(who); return !!re && re.test(f);
 };
 
-// 국회도서관's records (search rows) of exactly this title by this author — none when the author is not known (a record of
-// the same title alone may be another's paper)
-export function nanetOf(rows, title, author) {
-  const want = norm(mainTitle(title));
-  if (!author || want.length < 6) return [];
-  const same = (rows || []).filter((x) => norm(mainTitle(tidy(x.title).split(/\s=\s/)[0])) === want && compatibleParts(title, x.title));
-  const mine = same.filter((x) => (x.authorList || []).some((a) => sameName(a && a.name, author)));
-  return mine.map((x) => ({ journal: journalName(x.journal && x.journal.title), publisher: societyName(x.publisher), year: /^\d{4}/.test(String(x.pubYear || '')) ? String(x.pubYear).slice(0, 4) : '', kind: x.divFlag || '' }));
-}
-// 국립중앙도서관's article records of this title (the whole main title, not its start) by this author (in Hangul, or in Latin
-// letters: Kim, Woong-kyu) — none when the author is not known
-export function nlOf(rows, title, author) {
-  const want = norm(mainTitle(title)), who = norm(author);
-  if (!who || want.length < 6) return [];
-  return (rows || []).filter((x) => /기사|논문/.test(x.typeName || '') && norm(mainTitle(tidy(x.titleInfo))) === want && compatibleParts(title, x.titleInfo) && authorHas(x.authorInfo, author))
-    .map((x) => ({ date: ymOf(x.pubYearInfo), society: societyName(x.pubInfo), print: /오프라인/.test(x.menuName || '') }));
-}
-
-// what the first page said (cur), filled in by the libraries — never changed by them; why: what changed and on whose word.
-// title: the paper's (a journal that is a word of it was misread, and gives way)
-export function merge(cur0, { nanet = [], nl = [], cr = null, title = '' } = {}) {
-  const cur = { journal: journalName(cur0 && cur0.journal), society: tidy(cur0 && cur0.society), issue: tidy(cur0 && cur0.issue), date: String((cur0 && cur0.date) || '') };
-  const out = { ...cur }, why = [];
-  if (junkName(cur0 && cur0.journal)) out.journal = unjunk(cur0.journal);   // ❙선거연구❙ 2026년: the name it holds
-  else if (titleWord(cur.journal, title)) out.journal = '';
-  // the journal: the library's record of this very paper (the one naming the same journal as the first page, when there is
-  // one) fills a line without one; a journal the paper prints stays, the library's other name only noted
-  const recs = nanet.filter((r) => r.journal);
-  const agree = recs.find((r) => norm(r.journal) === norm(out.journal));
-  const rec = agree || recs[0] || nanet[0] || null;
-  if (rec && rec.journal && !agree) {
-    if (!out.journal) {
-      if (cur.journal) why.push(`학술지 ${cur.journal} → ${rec.journal} (국회도서관)`);
-      out.journal = rec.journal;
-      if (cur.journal && rec.publisher) out.society = rec.publisher;   // the first page's society went with the journal it misread
-    } else why.push(`학술지: 국회도서관에는 ${rec.journal} (논문의 ${out.journal} 그대로)`);
-  }
-  if (!out.society) {   // (국회도서관's publisher only with its journal: the line's own, or the one it gave)
-    const nlSoc = (nl.find((x) => x.print && x.society) || nl.find((x) => x.society) || {}).society;
-    out.society = (rec && norm(rec.journal) === norm(out.journal) && rec.publisher) || nlSoc || '';
-  }
-  // the date: to the month, from a record whose year agrees with the paper's (its own date, or the library's year)
-  const year = out.date.slice(0, 4) || (rec && rec.year) || '';
-  const crDate = cr && cr.date ? cr.date : '';
-  const precise = [...nl.map((x) => x.date), crDate].filter((d) => /^\d{4}-\d{2}$/.test(d) && (!year || d.startsWith(year)));
-  if (!/^\d{4}-\d{2}/.test(out.date) && precise.length) { out.date = precise[0]; why.push(`발간일 ${cur.date || '없음'} → ${out.date}`); }
-  else if (!out.date) {
-    const y = year || (nl.find((x) => x.date) || {}).date || '';
-    if (y) { out.date = y.slice(0, 7); why.push(`발간일 없음 → ${out.date}`); }
-  }
-  // the volume and issue a Crossref search by title gives (no author told, another paper of the same title may answer): never
-  // written, only offered — in the journal's own unit, none when that is not known
-  const suggest = {};
-  if (out.journal && !out.issue && cr && (cr.volume || cr.issue) && (!out.date || !cr.date || cr.date.startsWith(out.date.slice(0, 4)))) {
-    const u = naming.issueUnit(out.journal), latin = !/[가-힣]/.test(out.journal);
-    const iss = latin ? naming.issueStyle(out.journal, [cr.volume && `제${cr.volume}권`, cr.issue && `제${cr.issue}호`].filter(Boolean).join(' '))
-      : u === '호' ? (cr.issue ? `제${cr.issue}호` : '') : u ? [cr.volume && `제${cr.volume}${u}`, cr.issue && `제${cr.issue}호`].filter(Boolean).join(' ') : '';
-    if (iss) suggest.issue = iss;
-  }
-  if (out.journal !== cur.journal && !why.some((w) => w.startsWith('학술지'))) why.push(`학술지 → ${out.journal}`);
-  if (out.society !== cur.society) why.push(`학회 ${cur.society || '없음'} → ${out.society}`);
-  return { info: out, why, suggest };
-}
-// a paper's line still wanting something the libraries may know, or looking misread: a stray mark around the journal or in
-// it (a rule, a year, a control character: ❙선거연구❙ 2026년), or a journal that is a word of the paper's own title (이른바 「개식용종식법」에 관한 … read as the journal 개식용종식법)
-export function wants(i, title = '') {
-  if (!i) return true;
-  if (!i.journal || !i.date || /^\d{4}$/.test(i.date) || !i.issue) return true;
-  if (journalName(i.journal) !== String(i.journal).trim() || junkName(i.journal)) return true;
-  return titleWord(i.journal, title);
-}
-const titleWord = (journal, title) => { const j = norm(journal); return j.length >= 3 && norm(title).includes(j); };
 // a line read again from the paper (got) over the one kept (cur): a garbled or missing line gives way to the new reading as a
 // whole; else the new reading adds to the line only where it is the same issue of the same journal (its 통권, its month, a
 // date where there was none) — a month or an issue is never taken from a reading of another issue (민주법학 제29호, 2005 and a

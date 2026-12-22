@@ -409,4 +409,3 @@ function citeText(c) {
   const p = c.pages ? `${c.pages.fp}${c.pages.lp ? '-' + c.pages.lp : ''}` : '';
   return [c.journal + (issueText(c) ? ' ' + issueText(c) : ''), d, p].filter(Boolean).join(', ');
 }
-export const _test = { tokens, groups, dateIn, pagesIn };

@@ -199,7 +199,7 @@ export function issueText(x) {
 export function citeOf(p, so) {
   const who = p.authors.length > 3 ? p.authors[0] + ' 외' : p.authors.join('·');
   let t = tidyTitle(p.title);
-  if (/\s[-―—–]\s/.test(t) && !/\s[-―—–]$/.test(t)) t += ' -';
+  if (/\s[-―—–]\s/.test(t) && !/[-―—–]$/.test(t)) t += ' -';
   // (a title set inside "…" keeps no double quotation marks of its own: "‘공표’의 의미", never ""공표"의 의미")
   const q = t.replace(/[“"]([^“”"]*)[”"]/g, '‘$1’');
   // (an author, a publisher or a year not known leaves no empty ', ,' or ', .' behind)

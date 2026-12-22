@@ -1,15 +1,16 @@
 // 책장 — KCI 법학 논문을 낱말로 찾기. The index kciq/ (made from the law papers gathered into shelf/kci/law/ by
-// _tools/kci_index.py) holds, for every two letters next to each other in a paper's title, authors and journal, and in the
-// start of its abstract, the papers that have them (two lists: in the title, else only in the abstract). A search keeps the
-// papers holding every piece of every word asked — first those whose title holds them all, then those whose abstract does —
-// each in the index's order (newest first). f.bin carries every paper's journal, month and times-cited, so the whole set
+// _tools/kci_index.py, which describes its files) holds, for every two letters next to each other in a paper's title, authors
+// and journal, and in the start of its abstract, the papers that have them (two lists: in the title, else only in the
+// abstract). A search keeps the papers holding every piece of every word asked — first those whose title holds them all, then
+// those whose abstract does — each newest first. f.bin carries every paper's journal, month and times-cited, so the whole set
 // is narrowed (by journal, by year) and ordered (최신·피인용) without reading a row. Rows for the page shown come from m/.
-// The parts are fetched as needed and kept on this device until the index is made again, so a search asked again, or
-// offline, is answered at once.
+// A published row keeps its number and never changes; the manifest says which rows stand, newest first (order.bin). Here a
+// paper goes by its place in that order (0 the newest); v.at and v.order turn one into the other.
+// The files are fetched as needed, each checked against the hash the manifest gives it, and kept on this device under that
+// hash until a manifest no longer names it, so a search asked again, or offline, is answered at once.
 import * as store from './store.js';
 
 const BASE = new URL('./kciq/', import.meta.url);
-const MAX_BLOCKS = 250;   // (rows in blocks of 512: up to 128,000 papers, every law paper KCI holds)
 const LETTERS = /[^0-9A-Za-zㄱ-ㆎ가-힣㐀-䶿一-鿿豈-﫿]+/g;
 export const words = (q) => String(q || '').normalize('NFKC').replace(LETTERS, ' ').toLowerCase().split(' ').filter(Boolean);
 // a word's ending particle, as typed ('직업의 자유', '헌법재판소의 결정'), is not asked for: '업의' would leave out every title
@@ -19,105 +20,132 @@ export const bare = (w) => { if (!/[가-힣]$/.test(w) || w.length < 3) return w
 const piecesOf = (w) => { const out = []; for (let i = 0; i + 1 < w.length; i++) { const p = w.slice(i, i + 2); if (!/\d/.test(p) && !out.includes(p)) out.push(p); } return out; };
 const shardOf = (p, n) => { let h = 0; for (let i = 0; i < p.length; i++) h = (Math.imul(h, 31) + p.charCodeAt(i)) >>> 0; return h % n; };
 
+const broken = (code, more) => Object.assign(new Error('kciq'), { code, ...more });
+
 let verP = null;
 function version() {
-  return (verP ||= (async () => {
-    let v = null;
-    try { const r = await fetch(new URL('fast/v.json', BASE), { cache: 'no-cache' }); if (r.ok) { v = await r.json(); if (v && v.n) store.put('kv', 'kq:v', v).catch(() => {}); } }
-    catch (e) { /* offline: the last v.json kept on this device stands in, so the index (its parts also kept) still answers */ }
-    if (!v || !v.n) v = await store.get('kv', 'kq:v').catch(() => null);
-    if (!v || !v.n) { verP = null; return null; }
-    v.stopSet = new Set(v.stop || []);
-    forget(v.v);
-    return v;
+  return verP || (verP = (async () => {
+    const saved = await store.get('kv', 'kq:index').catch(() => null);
+    let now = null;
+    try { const r = await fetch(new URL('index.json', BASE), { cache: 'no-cache' }); if (r.ok) now = await r.json(); }
+    catch (e) { /* offline: the index last opened on this device stands in */ }
+    // (a new index is taken up once the files every search reads are here; till then the one before it answers)
+    let failed = null;
+    for (const v of [now, saved]) if (v?.files) {
+      try {
+        const ix = await opened(v);
+        if (v === now) store.put('kv', 'kq:index', v).catch(() => {});
+        forget(v);
+        return ix;
+      } catch (e) { failed ||= e; }
+    }
+    verP = null;
+    if (failed) throw failed;
+    return null;
   })());
 }
-let forgot = false;   // the parts of an index made before this one are let go (once a session)
-async function forget(cur) {
-  if (forgot) return; forgot = true;
-  try { for (const k of await store.keys('kv')) if (typeof k === 'string' && k.startsWith('kq:') && k !== 'kq:v' && !k.startsWith('kq:' + cur + ':')) store.del('kv', k).catch(() => {}); } catch (e) { /* kept */ }
+// A manifest with its order and the rows newer than the shards (see _tools/kci_index.py) read.
+async function opened(manifest) {
+  const v = { ...manifest, stopSet: new Set(manifest.stop), at: new Int32Array(manifest.slots).fill(-1), order: new Uint32Array(manifest.n), tail: [], memo: new Map() };
+  const first = Math.floor(v.base / v.block), count = Math.ceil(v.slots / v.block);
+  const [runs, ...late] = await Promise.all([part(v, 'order.bin', varints), ...Array.from({ length: v.base < v.slots ? count - first : 0 }, (_, i) => blockLines(v, first + i))]);
+  let place = 0;
+  for (let i = 0; i < runs.length; i += 2) for (let k = 0; k < runs[i + 1]; k++) { v.order[place] = runs[i] + k; v.at[runs[i] + k] = place++; }
+  if (place !== v.n) throw broken('unavailable');
+  for (let id = v.base; id < v.slots; id++) if (v.at[id] >= 0) v.tail.push(tailRow(v, v.at[id], late[Math.floor(id / v.block) - first][id % v.block].split('\t')));
+  return v;
 }
-const kept = new Map();   // the parts read in this session
-async function part(v, name, read) {
-  const key = 'kq:' + v.v + ':' + name;
+// a newer row, as the shards and f.bin would hold it
+function tailRow(v, place, row) {
+  const title = words([row[12], row[11], v.journals[Number(row[2])][0]].join(' ')).join(' ');
+  return { place, row, title, rest: words(row.slice(13).join(' ')).join(' '), j: Number(row[2]), ym: Number(row[3].slice(0, 4)) * 13 + Number(row[3].slice(4)), c: Math.min(Number(row[9]), 65535) };
+}
+let forgot = false;   // the files no longer named are let go (once a session)
+async function forget(v) {
+  if (forgot) return; forgot = true;
+  const named = new Set(['kq:index', ...Object.keys(v.files).map((name) => keyOf(v, name))]);
+  try { for (const k of await store.keys('kv')) if (typeof k === 'string' && k.startsWith('kq:') && !named.has(k)) store.del('kv', k).catch(() => {}); } catch (e) { /* kept */ }
+}
+const keyOf = (v, name) => 'kq:' + name + ':' + v.files[name];
+const hashOf = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).subarray(0, 5), (b) => b.toString(16).padStart(2, '0')).join('');
+const kept = new Map();   // the files read in this session, as `read` made them of their bytes
+function part(v, name, read) {
+  const key = keyOf(v, name);
   if (kept.has(key)) return kept.get(key);
   const p = (async () => {
     const have = await store.get('kv', key).catch(() => null);
-    if (have != null) return have;
-    // Decoded shards are transient. Their source bundle may already be on this device.
-    if (v.group && name.endsWith('.bin')) {
-      const i = name === 'f.bin' ? -1 : Number(name.slice(2,-4));
-      const bundle = i < 0 ? 'fields' : 'p'+Math.floor(i/v.group);
-      const data = await part(v,bundle,r=>r.json());
-      return Uint8Array.from(atob(i < 0 ? data : data[i]),ch=>ch.charCodeAt(0)).buffer;
-    }
-    if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
-    const url = new URL(v.group ? 'fast/'+name.replace(/^m\/(\d+)\.tsv$/,'m$1')+'.json' : name, BASE);
-    url.searchParams.set('v',v.v);
+    if (have) return read(have);
+    if (!navigator.onLine) throw broken('offline');
+    const url = new URL(name, BASE);
+    url.searchParams.set('v', v.files[name]);
     const r = await fetch(url);
-    if (!r.ok) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
-    const packet = v.group ? await r.json() : null;
-    if (v.group && (packet?.v !== v.v || packet.data == null)) throw Object.assign(new Error('index changed'),{code:'unavailable',changed:true});
-    const d = v.group ? packet.data : await read(r);
-    store.put('kv', key, d).catch(() => {});
-    return d;
+    if (!r.ok && r.status !== 404) throw broken('unavailable');
+    const bytes = r.ok && await r.arrayBuffer();
+    // (another release's file, or none: this manifest is no longer, or not yet, the site's)
+    if (!bytes || await hashOf(bytes) !== v.files[name]) throw broken('unavailable', { changed: true });
+    store.put('kv', key, bytes).catch(() => {});
+    return read(bytes);
   })();
   kept.set(key, p);
   p.catch(() => kept.delete(key));
   return p;
 }
-// f.bin: for every paper, journalIdx, ym (year*13+month, month 0 when unknown), cites, flags (bit0 원문 공개)
-const fieldTables = new WeakMap();
-function fields(v) {
-  if (fieldTables.has(v)) return fieldTables.get(v);
-  const pending = part(v, 'f.bin', (r) => r.arrayBuffer()).then((buf) => {
-    const dv = new DataView(buf), n = v.n, j = new Uint16Array(n), ym = new Uint16Array(n), c = new Uint16Array(n), fl = new Uint8Array(n);
-    for (let i = 0; i < n; i++) { const o = i * 7; j[i] = dv.getUint16(o, true); ym[i] = dv.getUint16(o + 2, true); c[i] = dv.getUint16(o + 4, true); fl[i] = dv.getUint8(o + 6); }
-    return { j, ym, c, fl };
-  });
-  fieldTables.set(v,pending);
-  pending.catch(()=>fieldTables.delete(v));
-  return pending;
+// what is worked out once from an opened index (tried again when it failed)
+function once(v, what, make) {
+  if (!v.memo.has(what)) {
+    const p = make();
+    v.memo.set(what, p);
+    p.catch(() => v.memo.delete(what));
+  }
+  return v.memo.get(what);
 }
+function varints(buf) {
+  const u8 = new Uint8Array(buf);
+  let n = 0;
+  for (const b of u8) if (b < 128) n++;
+  const out = new Uint32Array(n);
+  for (let i = 0, k = 0; k < n; k++) {
+    let x = 0, s = 1, b;
+    do { b = u8[i++]; x += (b & 0x7f) * s; s *= 128; } while (b & 0x80);
+    out[k] = x;
+  }
+  return out;
+}
+// for every paper, by its place: its journal, ym (year*13+month, month 0 when unknown) and times cited
+const fields = (v) => once(v, 'fields', async () => {
+  const dv = await part(v, 'f.bin', (buf) => new DataView(buf));
+  const f = { j: new Uint16Array(v.n), ym: new Uint16Array(v.n), c: new Uint16Array(v.n) };
+  for (let id = 0; id < v.base; id++) {
+    const k = v.at[id], o = id * 7;
+    if (k >= 0) { f.j[k] = dv.getUint16(o, true); f.ym[k] = dv.getUint16(o + 2, true); f.c[k] = dv.getUint16(o + 4, true); }
+  }
+  for (const x of v.tail) { f.j[x.place] = x.j; f.ym[x.place] = x.ym; f.c[x.place] = x.c; }
+  return f;
+});
 // one shard: its pieces and where each one's two lists are (title, abstract)
-const dirs = new WeakMap();
-function dirOf(buf) {
-  if (dirs.has(buf)) return dirs.get(buf);
+function shard(buf) {
   const dv = new DataView(buf), n = dv.getUint16(0, true), dir = new Map();
   let off = 2 + n * 20;
   for (let i = 0; i < n; i++) {
     const o = 2 + i * 20, lists = [];
-    for (let f = 0; f < 2; f++) { const len = dv.getUint32(o + 4 + f * 8, true); lists.push({ off, len, cnt: dv.getUint32(o + 8 + f * 8, true) }); off += len; }
+    for (let f = 0; f < 2; f++) { const len = dv.getUint32(o + 4 + f * 8, true); lists.push(new Uint8Array(buf, off, len)); off += len; }
     dir.set(String.fromCharCode(dv.getUint16(o, true), dv.getUint16(o + 2, true)), lists);
   }
-  dirs.set(buf, dir);
   return dir;
 }
-function idsOf(buf, e) {
-  const u8 = new Uint8Array(buf, e.off, e.len), out = new Uint32Array(e.cnt);
-  let i = 0, k = 0, last = 0;
-  while (i < u8.length && k < e.cnt) {
-    let v = 0, s = 0, b;
-    do { b = u8[i++]; v += (b & 0x7f) * 2 ** s; s += 7; } while (b & 0x80);
-    last += v; out[k++] = last;
-  }
-  return out;
-}
-// a piece's papers, ascending, each with where it holds the piece (0 title, 1 abstract)
-function heldBy(buf, lists) {
-  const parts = lists.map((e) => idsOf(buf, e));
-  const n = parts[0].length + parts[1].length, ids = new Uint32Array(n), lvl = new Uint8Array(n);
-  const at = [0, 0];
-  for (let k = 0; k < n; k++) {
-    let best = -1;
-    for (let f = 0; f < 2; f++) if (at[f] < parts[f].length && (best < 0 || parts[f][at[f]] < parts[best][at[best]])) best = f;
-    ids[k] = parts[best][at[best]++]; lvl[k] = best;
+// a piece's rows, ascending, each with where it holds the piece (0 title, 1 abstract)
+function heldBy(lists) {
+  const [a, b] = lists.map((bytes) => { const ids = varints(bytes); for (let k = 1; k < ids.length; k++) ids[k] += ids[k - 1]; return ids; });
+  const n = a.length + b.length, ids = new Uint32Array(n), lvl = new Uint8Array(n);
+  for (let k = 0, i = 0, j = 0; k < n; k++) {
+    const rest = i === a.length || (j < b.length && b[j] < a[i]);
+    ids[k] = rest ? b[j++] : a[i++]; lvl[k] = rest ? 1 : 0;
   }
   return { ids, lvl };
 }
 function intersect(lists) {
   lists.sort((a, b) => a.ids.length - b.ids.length);
-  let ids = lists[0].ids, lvl = lists[0].lvl;
+  let { ids, lvl } = lists[0];
   for (let j = 1; j < lists.length && ids.length; j++) {
     const other = lists[j], keepI = [], keepL = [];
     let lo = 0;
@@ -127,17 +155,22 @@ function intersect(lists) {
       while (lo < hi) { const mid = (lo + hi) >> 1; if (other.ids[mid] < x) lo = mid + 1; else hi = mid; }
       if (lo < other.ids.length && other.ids[lo] === x) { keepI.push(x); keepL.push(Math.max(lvl[k], other.lvl[lo])); }
     }
-    ids = Uint32Array.from(keepI); lvl = Uint8Array.from(keepL);
+    ids = keepI; lvl = keepL;
   }
   return { ids, lvl };
 }
-// A row number belongs to one index generation. Retry the whole operation
-// once after a version conflict, never combine postings from two editions.
+// what was found, each as hit(place, level) → the places, newest first, and their levels
+const hit = (place, level) => place * 2 + level;
+function found(hits, more) {
+  const both = Uint32Array.from(hits).sort();
+  return { ids: both.map((x) => x >>> 1), lvl: Uint8Array.from(both, (x) => x & 1), common: false, left: [], ...more };
+}
+// A place belongs to one manifest. Retry the whole operation once with the
+// site's manifest after a mismatch, never combine files from two editions.
 async function withIndex(read) {
   for (let pass = 0; ; pass++) {
     const pending = version();
-    const v = await pending;
-    try { return await read(v); }
+    try { return await read(await pending); }
     catch (e) {
       if (!e?.changed) throw e;
       if (pending === verP) verP = null;
@@ -253,63 +286,39 @@ export function paperFilter(input) {
   return {key:q, remote:year && title ? title[1] : remote.join(' '), match};
 }
 
-const filterResults = new WeakMap();
-async function filtered(v, filter) {
-  if (!filterResults.has(v)) filterResults.set(v,new Map());
-  const cache=filterResults.get(v);
-  if (cache.has(filter.key)) return cache.get(filter.key);
-  const ids=[],lvl=[];
-  const count=Math.ceil(v.n/v.block);
-  if (!Number.isInteger(count) || count<1 || count>MAX_BLOCKS) throw Object.assign(new Error('index size'),{code:'unavailable'});
-  for (let start=0;start<count;start+=5) {
-    const batch=await Promise.all(Array.from({length:Math.min(5,count-start)},(_,i)=>blockLines(v,start+i)));
-    for (const [i,lines] of batch.entries()) {
-      const offset=(start+i)*v.block;
-      for(let k=0;k<v.block && offset+k<v.n;k++) {
-        const row=lines[k]?.split('\t');
-        if(!row || row.length<13) throw Object.assign(new Error('incomplete index'),{code:'unavailable'});
-        const level=filter.match({t:row[12],y:row[3].slice(0,4),a:row[11].split('·'),journal:v.journals[Number(row[2])]?.[0],ab:row[13],kw:row[14]});
-        if(level>=0){ids.push(offset+k);lvl.push(level);}
-      }
+// Every row read, for what the two-letter pieces cannot answer: see(place, its line), in no set order. Bound concurrent transfers.
+async function eachRow(v, see) {
+  const count = Math.ceil(v.slots / v.block);
+  let next = 0;
+  await Promise.all(Array.from({ length: 24 }, async () => {
+    while (next < count) {
+      const b = next++;
+      (await blockLines(v, b)).forEach((line, k) => { const place = v.at[b * v.block + k]; if (place >= 0) see(place, line); });
     }
-  }
-  const result={ids,lvl,common:false,left:[]};
-  if(cache.size>=24)cache.delete(cache.keys().next().value);
-  cache.set(filter.key,result);
-  return result;
+  }));
 }
-
-const provisions = new WeakMap();
-async function provisionRows(v) {
-  const entries = [], count = Math.ceil(v.n / v.block);
-  // Same public row blocks as a DOI search. Bound concurrent transfers.
-  if (!Number.isInteger(count) || count < 1 || count > MAX_BLOCKS) throw Object.assign(new Error('index size'),{code:'unavailable'});
-  for (let start=0; start<count; start+=5) {
-    const batch = await Promise.all(Array.from({length:Math.min(5,count-start)},(_,i)=>blockLines(v,start+i)));
-    for (const [i,lines] of batch.entries()) {
-      const offset = (start+i)*v.block;
-      for (let k=0; k<v.block && offset+k<v.n; k++) {
-        const row = lines[k]?.split('\t');
-        if (!row || row.length < 13) throw Object.assign(new Error('incomplete index'),{code:'unavailable'});
-        const title = row[12].normalize('NFKC'), abstract = [row[13],row[14]].filter(Boolean).join(' ').normalize('NFKC');
-        if (/\d\s*조/.test(title) || /\d\s*조/.test(abstract)) entries.push([offset+k,title,abstract]);
-      }
-    }
-  }
-  return entries;
-}
+const filtered = (v, filter) => once(v, 'filter:' + filter.key, async () => {
+  const hits = [];
+  await eachRow(v, (place, line) => {
+    const row = line.split('\t'), level = filter.match({ t: row[12], y: row[3].slice(0, 4), a: row[11].split('·'), journal: v.journals[Number(row[2])][0], ab: row[13], kw: row[14] });
+    if (level >= 0) hits.push(hit(place, level));
+  });
+  return found(hits);
+});
 async function provisionHits(v, check) {
-  if (!provisions.has(v)) {
-    const pending = provisionRows(v);
-    provisions.set(v,pending);
-    pending.catch(()=>provisions.delete(v));
-  }
-  const ids = [], lvl = [];
-  for (const [id,title,abstract] of await provisions.get(v)) {
-    const level = check(title) ? 0 : check(abstract) ? 1 : -1;
-    if (level >= 0) { ids.push(id); lvl.push(level); }
-  }
-  return {ids,lvl,common:false,left:[]};
+  const rows = await once(v, 'provisions', async () => {
+    const rows = [];
+    await eachRow(v, (place, line) => {
+      const text = line.normalize('NFKC');
+      if (!/\d\s*조/.test(text)) return;
+      const row = text.split('\t'), title = row[12], abstract = row.slice(13).join(' ');
+      if (/\d\s*조/.test(title) || /\d\s*조/.test(abstract)) rows.push([place, title, abstract]);
+    });
+    return rows;
+  });
+  const hits = [];
+  for (const [place, title, abstract] of rows) if (check(title)) hits.push(hit(place, 0)); else if (check(abstract)) hits.push(hit(place, 1));
+  return found(hits);
 }
 
 // Exact lookups only fetch one directory and its matching row blocks.
@@ -318,11 +327,14 @@ export async function article(id) {
   return withIndex(v=>articleAt(v,id));
 }
 async function articleAt(v,id) {
-  if (!v?.refs) return null;
-  const entries = await part(v,'articles',r=>r.json());
-  const ix = entries[id];
-  if (!Number.isInteger(ix) || ix < 0 || ix >= v.n) return null;
-  const row = await rowOf(v,ix);
+  if (!v) return null;
+  let place = v.tail.find(x=>x.row[0]===id)?.place;
+  if (place == null) {
+    const ids = await part(v,'ids.bin',buf=>new Uint32Array(buf)), no = Number(id.slice(3));
+    // (a row since replaced has the same number)
+    for (let k = ids.indexOf(no); k >= 0 && place == null; k = ids.indexOf(no,k+1)) if (v.at[k] >= 0) place = v.at[k];
+  }
+  const row = place == null ? null : await rowOf(v,place);
   return row?.id === id ? row : null;
 }
 // Fold printing variants only for identifiers. Do not turn a whole
@@ -348,48 +360,47 @@ function docketInput(q) {
 export function exactReference(q) {
   return !!(docketInput(q) || provision(q) || doiInput(q));
 }
-const asked = new Map();   // a question's papers (their numbers in the index), while the app is open
-async function matches(v,q) {
-  if (!v) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
-  const no = v.refs && docketInput(q);
-  if (no) {
-    const hits = (await part(v,'refs',r=>r.json()))[no] || [];
-    return {v,ids:Uint32Array.from(hits,p=>p[0]),lvl:Uint8Array.from(hits,p=>p[1]),common:false,left:[]};
+const matches = async (v,q) => {
+  const no = docketInput(q);
+  return once(v,'words:'+(no || words(q).join(' ')),()=>no ? docketHits(v,no) : wordHits(v,q));
+};
+async function docketHits(v,no) {
+  const hits = ((await part(v,'refs.json',json))[no] || []).flatMap(([id,level])=>v.at[id]>=0 ? [hit(v.at[id],level)] : []);
+  // (as case_refs in _tools/kci_index.py: '2024년 12' is a date)
+  const [,year,kind,number] = /^(\d+)([가-힣]+)(\d+)$/.exec(no);
+  if (!/^(?:[년월일조항호쪽제]|대와제)/.test(kind)) {
+    const re = new RegExp('(?:^|\\D)'+[year,...kind,number].join('\\s*')+'(?!\\d)');
+    for (const {place,row} of v.tail) {
+      const level = row.slice(12).findIndex(text=>re.test(text.normalize('NFKC')));
+      if (level >= 0) hits.push(hit(place,Math.min(level,1)));
+    }
   }
-  const tokens = words(q), key = v.v + ':' + tokens.join(' ');
-  if (asked.has(key)) return { v, ...asked.get(key) };
-  const ws = tokens.map((w) => ({ w, ps: piecesOf(bare(w)).filter((p) => !v.stopSet.has(p)) }));
-  const used = ws.filter((x) => x.ps.length);
-  if (!used.length) { const r = { ids: new Uint32Array(0), lvl: new Uint8Array(0), common: ws.length > 0, left: [] }; asked.set(key, r); return { v, ...r }; }
+  return found(hits);
+}
+async function wordHits(v,q) {
+  const ws = words(q).map((w) => ({ w, ps: piecesOf(bare(w)).filter((p) => !v.stopSet.has(p)) }));
   // Repeated words in a pasted excerpt share the same postings. Decode each
   // piece once, even if it occurs in several different words.
-  const pieces = [...new Set(used.flatMap((x) => x.ps))];
-  const lists = await Promise.all(pieces.map(async (p) => {
-    const buf = await part(v, `p/${shardOf(p, v.shards)}.bin`, (r) => r.arrayBuffer());
-    const e = dirOf(buf).get(p);
-    return e ? heldBy(buf, e) : { ids: new Uint32Array(0), lvl: new Uint8Array(0) };
-  }));
-  const both = intersect(lists);
-  const r = { ids: both.ids, lvl: both.lvl, common: false, left: ws.filter((x) => !x.ps.length).map((x) => x.w) };
-  asked.set(key, r);
-  return { v, ...r };
-}
-const blocks = new Map();
-async function blockLines(v,b) {
-  const key = v.v + ':' + b;
-  if (!blocks.has(key)) {
-    const pending = part(v, `m/${b}.tsv`, r=>r.text()).then(t=>t.split('\n'));
-    blocks.set(key,pending);
-    pending.catch(()=>blocks.delete(key));
+  const pieces = [...new Set(ws.flatMap((x) => x.ps))];
+  if (!pieces.length) return found([], { common: ws.length > 0 });
+  const both = intersect(await Promise.all(pieces.map(async (p) => {
+    const lists = (await part(v, `p/${shardOf(p, v.shards)}.bin`, shard)).get(p);
+    return lists ? heldBy(lists) : { ids: [], lvl: [] };
+  })));
+  const hits = [];
+  both.ids.forEach((id, k) => { if (v.at[id] >= 0) hits.push(hit(v.at[id], both.lvl[k])); });
+  for (const { place, title, rest } of v.tail) {
+    const levels = pieces.map((p) => title.includes(p) ? 0 : rest.includes(p) ? 1 : 2), level = Math.max(...levels);
+    if (level < 2) hits.push(hit(place, level));
   }
-  return blocks.get(key);
+  return found(hits, { left: ws.filter((x) => !x.ps.length).map((x) => x.w) });
 }
-async function rowOf(v, id) {
-  const b = Math.floor(id / v.block), lines = await blockLines(v,b);
-  const row = (lines[id - b * v.block] || '').split('\t');
-  if (!row[0] && !row[12]) return null;   // (a paper of KCI's yearly list has no id: kci_bulk.py)
+const json = (buf) => JSON.parse(new TextDecoder().decode(buf));
+const blockLines = (v, b) => part(v, `m/${b}.tsv`, (buf) => new TextDecoder().decode(buf).split('\n').slice(0, -1));
+async function rowOf(v, place) {
+  const id = v.order[place], row = (await blockLines(v, Math.floor(id / v.block)))[id % v.block].split('\t');
   const [kid, o, j, ym, vol, iss, fp, lp, open, cites, doi, authors, title, ab, annual] = row;
-  const jn = v.journals[Number(j)] || ['', '', 0];
+  const jn = v.journals[Number(j)];
   // (a paper of KCI's yearly list: no month, and its keywords where the abstract would be — kept as keywords, not shown as one)
   const keywordOnly = /^주제어: /.test(ab || '');
   const kw = (keywordOnly ? ab.slice(5) : annual || '').split(/,\s*/).filter(Boolean);
@@ -426,39 +437,22 @@ export function doiInput(input) {
   return /^10\.\d{4,9}\/[^\s?#\\\x00-\x1f\x7f]+$/i.test(q) && !/[\uD800-\uDFFF]/u.test(q) && !/(?:^|\/)\.{1,2}(?:\/|$)/.test(q) ? q : '';
 }
 
-// Build once per snapshot, only on a DOI query. A missing block cannot
+// Built once per manifest, only on a DOI query. A missing block cannot
 // establish uniqueness, so fail closed and allow the next attempt to retry.
-const doiTables = new WeakMap();
-async function doiTable(v) {
-  if (doiTables.has(v)) return doiTables.get(v);
-  const pending = (async () => {
-    const table = new Map(), count = Math.ceil(v.n / v.block);
-    if (!Number.isInteger(count) || count < 1 || count > MAX_BLOCKS) throw new Error('DOI index unavailable');
-    for (let start = 0; start < count; start += 6) {
-      const batch = Array.from({length: Math.min(count - start, 6)}, (_,i) => start + i);
-      await Promise.all(batch.map(async b => {
-        const lines = await blockLines(v,b);
-        for (let k=0; k<v.block && b*v.block+k<v.n; k++) {
-          const row = lines[k]?.split('\t',11);
-          if (!row || row.length < 11 || !/^(?:ART\d+)?$/.test(row[0])) throw new Error('Incomplete DOI index');
-          if (!row[10]) continue;
-          const key = row[10].trim().toLowerCase();
-          table.set(key, table.has(key) ? -1 : b*v.block+k);
-        }
-      }));
-    }
-    return table;
-  })();
-  doiTables.set(v,pending);
-  try { return await pending; } catch (e) { doiTables.delete(v); throw e; }
-}
 async function doiIndex(v,doi) {
-  const table = await doiTable(v);
+  const table = await once(v,'doi',async()=>{
+    const table = new Map();
+    await eachRow(v,(place,line)=>{
+      const key = line.split('\t',11)[10].trim().toLowerCase();
+      if (key) table.set(key,table.has(key) ? -1 : place);
+    });
+    return table;
+  });
   let key = doi.toLowerCase();
   for (let i=0; i<=6; i++) {
-    const id = table.get(key);
-    if (id === -1) throw Object.assign(new Error('Duplicate DOI'),{code:'ambiguous'});
-    if (id != null) return id;
+    const place = table.get(key);
+    if (place === -1) throw Object.assign(new Error('Duplicate DOI'),{code:'ambiguous'});
+    if (place != null) return place;
     const end = key.slice(-1);
     if (!/[.,;:。，“”’」"'>)\]]/.test(end)) break;
     const open = end === ')' ? '(' : end === ']' ? '[' : end === '>' ? '<' : '';
@@ -474,11 +468,10 @@ export async function doiArticle(input) {
 }
 async function doiAt(v,doi) {
   if (!v) throw new Error('DOI index unavailable');
-  const id = await doiIndex(v,doi);
-  return id == null ? null : rowOf(v,id);
+  const place = await doiIndex(v,doi);
+  return place == null ? null : rowOf(v,place);
 }
 
-const asc = (a, b) => a - b;
 // a page of law papers that hold every word asked, narrowed and ordered as told:
 //   q         the words (empty: every paper, for a journal's list or the newest)
 //   journal   an index into v.journals (only that journal's papers)
@@ -491,42 +484,28 @@ export async function search(q, options) {
 }
 // The word index has no bigram across the space in "환경법과 정책".
 // Supplement a whole journal name only, keeping title and abstract matches.
-const compactJournals = new WeakMap();
 function exactJournalNames(v, q) {
-  const compact = s => s.replace(/[\s·⋅ㆍ・]/gu, '').normalize('NFKC');
-  const key = compact(String(q));
-  if (!/^[가-힣]{3,}$/.test(key)) return;
-  if (!compactJournals.has(v)) {
-    const byName = new Map();
-    v.journals.forEach(([name], index) => {
-      const k = compact(name);
-      if (!byName.has(k)) byName.set(k, new Set());
-      byName.get(k).add(index);
-    });
-    compactJournals.set(v, byName);
-  }
-  return compactJournals.get(v).get(key);
+  const compact = s => s.replace(/[\s·⋅ㆍ・]/gu, '').normalize('NFKC'), key = compact(String(q));
+  if (!/^[가-힣]{3,}$/.test(key)) return null;
+  const same = v.journals.flatMap(([name],i)=>compact(name)===key ? [i] : []);
+  return same.length ? new Set(same) : null;
 }
 async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, sort = 'rel', page = 1, size = 20, facets = false } = {}) {
-  if (!v) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
+  if (!v) throw broken('unavailable');
   const hasQ = words(q).length > 0;
   const doi = doiInput(q);
   const strict = !doi && paperFilter(q);
   const check = !doi && !strict && provision(q);
-  const query = doi ? doiIndex(v,doi).then(i=>({ids:i==null?[]:[i],lvl:[0],left:[],common:false})) : check ? provisionHits(v,check) : strict ? filtered(v,strict) : hasQ ? matches(v,q) : null;
+  const query = doi ? doiIndex(v,doi).then(place=>found(place==null ? [] : [hit(place,0)])) : check ? provisionHits(v,check) : strict ? filtered(v,strict) : hasQ ? matches(v,q) : null;
   const [f, match] = await Promise.all([fields(v),query]);
-  let ids, lvl = null, left = [], common = false;
-  if (hasQ) { const m = match; ids = Array.from(m.ids); lvl = new Map(); for (let k = 0; k < m.ids.length; k++) lvl.set(m.ids[k], m.lvl[k]); left = m.left; common = m.common; }
-  else { ids = Array.from({ length: v.n }, (_, i) => i); }
+  let ids = match ? Array.from(match.ids) : Array.from({ length: v.n }, (_, i) => i);
+  const { left = [], common = false } = match || {}, lvl = new Uint8Array(v.n);
+  match?.ids.forEach((id, k) => { lvl[id] = match.lvl[k]; });
   const venues = hasQ && !doi && !strict && !check && exactJournalNames(v, q);
   if (venues) {
-    for (let i = 0; i < v.n; i++) if (venues.has(f.j[i])) {
-      if (!lvl.has(i)) ids.push(i);
-      lvl.set(i, 0);
-    }
-    common = false;
+    const have = new Set(ids);
+    for (let i = 0; i < v.n; i++) if (venues.has(f.j[i])) { if (!have.has(i)) ids.push(i); lvl[i] = 0; }
   }
-  const lvlOf = (id) => (lvl ? lvl.get(id) : 0);
   const lo = y0 * 13, hi = y1 * 13 + 12;   // ym = year*13 + month (0 when the month is unknown), so Dec and an unknown month of the next year never collide
   ids = ids.filter((i) => !f.ym[i] || (f.ym[i] >= lo && f.ym[i] <= hi));   // the year first, so the journal tally covers the whole answer
   let jsel = -1;   // journal may be an index, or "name\u0001publisher" (as a journal's name is tapped)
@@ -534,23 +513,15 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, sort = 'rel', p
   else if (typeof journal === 'number') jsel = journal;
   if (typeof journal === 'string' && journal && jsel < 0) ids = [];
   let jFacet = [];
-  if (facets) { const t = new Map(); for (const i of ids) t.set(f.j[i], (t.get(f.j[i]) || 0) + 1); jFacet = [...t.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]); }
+  if (facets) { const t = new Map(); for (const i of ids) t.set(f.j[i], (t.get(f.j[i]) || 0) + 1); jFacet = [...t.entries()].sort((a, b) => b[1] - a[1] || v.journals[b[0]][2] - v.journals[a[0]][2] || a[0] - b[0]); }
   if (jsel >= 0) ids = ids.filter((i) => f.j[i] === jsel);
-  const use = hasQ && sort === 'rel' ? 'rel' : sort === 'cited' ? 'cited' : 'new';
-  if (use === 'rel') {
-    const lv = new Map(ids.map((i) => [i, lvlOf(i)]));
-    ids.sort((a, b) => lv.get(a) - lv.get(b) || a - b);   // a is already newest-first (the index's order)
-  } else if (use === 'cited') {
-    ids.sort((a, b) => f.c[b] - f.c[a] || a - b);
-  } else {
-    ids.sort(asc);   // the index is newest first, so ascending id = newest first
-  }
-  const from = (page - 1) * size, pageIds = ids.slice(from, from + size);
-  const rows = (await Promise.all(pageIds.map(async (id) => { const r = await rowOf(v, id); return r && { ...r, at: ['title', 'abstract'][hasQ ? lvlOf(id) : 0] }; }))).filter(Boolean);
-  return { total: ids.length, rows, common, left, journals: v.journals, jFacet, n: v.n, ymMax: v.ymMax };
+  // (ascending places: newest first)
+  ids.sort(sort === 'cited' ? (a, b) => f.c[b] - f.c[a] || a - b : hasQ && sort === 'rel' ? (a, b) => lvl[a] - lvl[b] || a - b : (a, b) => a - b);
+  const rows = await Promise.all(ids.slice((page - 1) * size, page * size).map(async (i) => ({ ...await rowOf(v, i), at: ['title', 'abstract'][lvl[i]] })));
+  return { total: ids.length, rows, common: common && !venues, left, journals: v.journals, jFacet, n: v.n };
 }
 // the journals, as [name, publisher, count], most papers first (for the 골라 보기 list)
-export async function journals() { const v = await version(); return v ? v.journals : []; }
+export async function journals() { const v = await version(); return v ? v.journals.filter((j) => j[2]).sort((a, b) => b[2] - a[2]) : []; }
 export async function ready() { return !!(await version()); }
 // 8차: a journal's issues in the index, newest first, for the journal page's headers — journal as search takes it (an
 // index, or "name\u0001publisher"). Each issue: its volume and number as KCI gives them, its month ('2026. 10.'; the year
@@ -597,21 +568,4 @@ export async function issues(journal) {
     if (gap) gaps++;
   });
   return { issues: list.map(({ ym, ...g }) => g), from: list[list.length - 1].date, to: list[0].date, count: r.rows.length, gaps };
-}
-// 8차: the index's rows that pass a test (a case number in a title or the start of an abstract, which the two-letter
-// pieces do not hold): every row read, a block at a time (blocks kept on this device), newest first. Up to `most`.
-export async function rowsHolding(test, { most = 40 } = {}) {
-  const v = await version();
-  if (!v) return [];
-  const out = [];
-  const nb = Math.min(Math.ceil(v.n / v.block), 60);   // (a far larger index would want an index of its own)
-  for (let b = 0; b < nb && out.length < most; b++) {
-    for (let k = 0; k < v.block && out.length < most; k++) {
-      const id = b * v.block + k;
-      if (id >= v.n) break;
-      const r = await rowOf(v, id).catch(() => null);
-      if (r && test(r)) out.push(r);
-    }
-  }
-  return out;
 }

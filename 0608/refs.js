@@ -1,5 +1,5 @@
 // 참고문헌·각주: one record for every source the app can cite, read back from the citation lines the app itself writes
-// (papers.cite, kciCite, laws.courtCite, cases.citeFull, bills.cite, the law card's line) or built from a catalogue record,
+// (papers.cite, kciCite, laws.courtCite, cases.citeFull, bills.cite, the law card's line) or typed by the reader,
 // and written out again as a first footnote, a later footnote (앞의 글 · 앞의 책 · 위의 글), and a 참고문헌 list.
 // Pure and without imports: tested in node (test-refs.mjs).
 //
@@ -20,17 +20,17 @@ const dropDot = (s) => clean(s).replace(/[.。]\s*$/, '');
 const isKo = (s) => /[가-힣\u3400-\u9FFF]/.test(String(s || ''));
 
 /* ---------------- pages ---------------- */
-// '83-115면', '83~115쪽', 'pp. 83–115', '83' → { first, last }; '' when it is not a page
+// '83-115면', '83~115쪽', 'pp. 83–115', '83' → { first, last }, and '45면 이하' with its word (more); null when it is not a page
 const DASH = '[-–—~∼～〜－]';
-const PAGE_RE = new RegExp(`^(?:pp?\\.\\s*)?(\\d{1,5})(?:\\s*${DASH}\\s*(\\d{1,5}))?\\s*(?:면|쪽|페이지)?(?:\\s*(?:이하|참조))?$`, 'i');
+const PAGE_RE = new RegExp(`^(?:pp?\\.\\s*)?(\\d{1,5})(?:\\s*${DASH}\\s*(\\d{1,5}))?\\s*(?:면|쪽|페이지)?(?:\\s*(이하|참조))?$`, 'i');
 export function pagesOf(s) {
   const m = PAGE_RE.exec(clean(s));
   if (!m) return null;
   const first = Number(m[1]), last = m[2] ? Number(m[2]) : 0;
   if (!first || (last && last < first)) return null;
-  return { first, last };
+  return m[3] ? { first, last, more: m[3] } : { first, last };
 }
-const pageText = (p, unit) => (p && p.first ? `${p.first}${p.last && p.last !== p.first ? '-' + p.last : ''}${unit}` : '');
+const pageText = (p, unit) => (p && p.first ? `${p.first}${p.last && p.last !== p.first ? '-' + p.last : ''}${unit}${p.more ? ' ' + p.more : ''}` : '');
 const pinText = (pin, unit) => {
   const t = clean(pin);
   if (!t) return '';
@@ -40,7 +40,7 @@ const pinText = (pin, unit) => {
 
 /* ---------------- people ---------------- */
 // '홍길동·김철수', '홍길동, 김철수', '홍길동 외 2인', 'John Doe & Jane Roe' → { list, more }
-export function peopleOf(s) {
+function peopleOf(s) {
   let t = clean(s), more = '';
   const m = /\s*(외(?:\s*\d+\s*[인명])?|et al\.?)$/i.exec(t);
   if (m) { more = m[1].replace(/\s+/g, ' '); t = t.slice(0, m.index); }
@@ -52,7 +52,7 @@ const whoText = (r) => {
   if (!a.length) return '';
   if (r.more) return `${a[0]} ${r.more}`;
   if (a.length > 3) return `${a[0]} 외`;
-  return a.join(isKo(a[0]) ? '·' : ', ');
+  return a.some(isKo) ? a.join('·') : a.join(', ').replace(/, (?=[^,]*$)/, ' & ');
 };
 // the name a later footnote repeats: a Korean author whole, a western one by the family name
 const shortWho = (r) => {
@@ -60,7 +60,7 @@ const shortWho = (r) => {
   if (!a.length) return '';
   const fam = (n) => (isKo(n) ? n : (/,/.test(n) ? n.split(',')[0] : n.split(/\s+/).pop()).trim());
   if (r.more || a.length > 3) return `${fam(a[0])} 외`;
-  return a.map(fam).join(isKo(a[0]) ? '·' : ' & ');
+  return a.map(fam).join(a.some(isKo) ? '·' : ' & ');
 };
 
 /* ---------------- reading a citation line back ---------------- */
@@ -69,29 +69,36 @@ const DAY = '((?:19|20)\\d{2})\\s*\\.\\s*(\\d{1,2})\\s*\\.\\s*(\\d{1,2})\\s*\\.?
 const COURT_RE = new RegExp(`^(${COURT})\\s*(?:${DAY}\\s*(선고|자)\\s*)?((?:19|20|42)?\\d{2}[가-힣]{1,4}\\d{1,7}(?:\\s*[,·ㆍ]\\s*(?:(?:19|20)?\\d{2}[가-힣]{1,4})?\\d{1,7})*)\\s*(?:\\(병합\\)\\s*)?(전원합의체\\s*)?(판결|결정|명령)?(.*)$`);
 const CC_RE = new RegExp(`^(?:헌재|헌법재판소)\\s*(?:${DAY}\\s*(?:선고\\s*)?)?((?:19|20)?\\d{2}헌[가나다라마바사아]\\d{1,5})((?:\\s*[·ㆍ,]\\s*(?:\\d{2,4}헌[가나다라마바사아])?\\d{1,5})*)\\s*(등)?\\s*(\\(병합\\))?\\s*(?:(전원재판부|(?:제?[1-3])?지정재판부)\\s*)?(결정)?(.*)$`);
 const ART = '제\\s*\\d{1,4}\\s*조(?:\\s*의\\s*\\d{1,3})?(?:\\s*제\\s*\\d{1,3}\\s*항)?(?:\\s*제\\s*\\d{1,3}\\s*호(?:\\s*의\\s*\\d{1,3})?)?(?:\\s*[가-하]목)?';
-const LAW_RE = new RegExp(`^(구\\s+)?[「｢]?([가-힣A-Za-z0-9ㆍ·\\s]{2,60}?(?:법|법률|령|규칙|규정|조례|헌법))[」｣]?\\s*(\\([^()]*(?:\\([^()]*\\)[^()]*)*\\))?\\s*(${ART}|전문|부칙[^()]*)?\\s*(\\(.*\\))?$`);
+const LAW_RE = new RegExp(`^(구\\s+)?[「｢]?([가-힣A-Za-z0-9ㆍ·\\s]{1,60}?(?:법|법률|령|규칙|규정|조례|헌법))[」｣]?\\s*(\\([^()]*(?:\\([^()]*\\)[^()]*)*\\))?\\s*(${ART}|전문|부칙[^()]*)?\\s*(\\(.*\\))?$`);
 const BILL_RE = /^[「｢](.+?(?:법률안|동의안|결의안|규칙안|승인안|예산안))[」｣]\s*\((.*)\)$/;
 const dayText = (y, m, d) => (y ? `${y}. ${Number(m)}. ${Number(d)}.` : '');
 const QUOTE = /^[“"]([\s\S]+)[”"]$/;
 const inBr = (s) => /^[『「｢]([\s\S]+)[』」｣]$/.exec(s);
 
-// commas that part a citation's fields: not those inside "…", 『…』, 「…」 or (…)
-export function fields(line) {
+// commas that part a citation's fields: not those inside "…", 『…』, 「…」 or (…). A quoted field runs to the closing mark that
+// a comma or the line's end follows: a title may hold marks of its own ("‘가’와 “나”, “다”의 구별")
+function fields(line) {
   const out = [];
-  let cur = '', depth = 0, quote = false;
-  for (const ch of line) {
-    if (ch === '"' || ch === '“' || ch === '”') { quote = ch === '“' ? true : ch === '”' ? false : !quote; cur += ch; continue; }
-    if ('『「｢('.includes(ch)) depth++;
-    else if ('』」｣)'.includes(ch)) depth = Math.max(0, depth - 1);
+  let cur = '', depth = 0, quote = '';
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (!quote && '"“'.includes(ch) && !clean(cur)) quote = ch === '"' ? '"' : '”"';
+    else if (quote && quote.includes(ch) && /^\s*(?:[,，]|$)/.test(line.slice(i + 1))) quote = '';
+    else if (!quote && '『「｢('.includes(ch)) depth++;
+    else if (!quote && '』」｣)'.includes(ch)) depth = Math.max(0, depth - 1);
     if ((ch === ',' || ch === '，') && !depth && !quote) { out.push(clean(cur)); cur = ''; continue; }
     cur += ch;
   }
   if (clean(cur)) out.push(clean(cur));
   return out;
 }
-const YEAR = /^\(?((?:19|20)\d{2})(?:\s*\.\s*(\d{1,2})\s*\.?)?(?:\s*\.?\s*\d{1,2}\s*\.?)?\)?$/;
-const ISSUE_SRC = '제\\s*(\\d{1,4})\\s*([권집輯卷])|제\\s*(\\d{1,4}(?:\\s*[·ㆍ]\\s*\\d{1,4})?)\\s*호|통권\\s*제?\\s*(\\d{1,5})\\s*호';
+const YEAR = /^\(?((?:19|20)\d{2})(?:\s*\.\s*(\d{1,2})\s*\.?)?(?:\s*\.?\s*(\d{1,2})\s*\.?)?\)?$/;
+const ISSUE_SRC = '(?:[제第]\\s*)?(\\d{1,4})\\s*([권집輯卷])(?!(?!제|통)[가-힣])|통권\\s*제?\\s*(\\d{1,5})\\s*[호號]|(?:[제第]\\s*)?(\\d{1,4}(?:\\s*[·ㆍ-]\\s*\\d{1,4})?)\\s*[호號]';
 const ISSUE = new RegExp(ISSUE_SRC, 'g'), ISSUE1 = new RegExp(ISSUE_SRC);
+const NAME = /^[가-힣\u3400-\u9FFF]{2,5}$/;
+const THESIS = /^(.*?)\s*((?:[가-힣]+학)?(?:박사|석사))?\s*학위\s*논문$/;
+const EDITION = '[가-힣]{0,4}\\s*\\d+\\s*[가-힣]{0,6}판|[가-힣]*(?:개정|증보|전정|신정|수정)[가-힣\\s]*판|\\d+(?:st|nd|rd|th) ed\\.?';   // 제24판, 신9판, 제21전정신판, 개정판, 2nd ed.
+const PIN = /^(?:\d|pp?\.|S\.|§|각주|주\s*\d|제\s*\d+\s*[장절])/i;   // what may stand after the year: a page, or a place that is no plain page
 
 // kind: what the app said it is when it kept the line (근거함's 판결 · 헌재결정 · 법령 · 의안 · 논문 · PDF); '' to tell from the line
 export function parse(line, kind = '') {
@@ -131,30 +138,38 @@ export function parse(line, kind = '') {
       appNote: appNote.replace(/^\(|\)$/g, ''), title: '' };
   }
   // literature: 저자, "제목", 『학술지』 제N권 제N호, 발행기관, 연도, 면.
-  const f = fields(t);
+  const f = fields(t.replace(new RegExp(`』\\s*\\(?(${EDITION})\\)?(?=\\s*,)`, 'i'), '』, $1'));   // (『헌법학』 제24판, 『헌법학』(제24판): the edition is a field of its own)
   const ti = f.findIndex((x) => QUOTE.test(x) || (inBr(x) && !/[』」｣]\s*제/.test(x)));
-  if (ti < 0 || ti > 1) return base;
-  const authors = ti === 1 ? peopleOf(f[0]) : { list: [], more: '' };
-  const quoted = QUOTE.exec(f[ti]);
+  if (ti < 0 || (ti > 1 && !f.slice(0, ti).every((x) => NAME.test(x)))) return base;   // (홍길동, 김철수, "제목": names parted by commas)
+  const authors = peopleOf(f.slice(0, ti).join('·'));
+  // (홍길동, 「제목」, 『학술지』 제1권 제1호: a paper's title in 「 」 — a journal after it tells it from a book's)
+  const quoted = QUOTE.exec(f[ti]) || (/^[「｢]/.test(f[ti]) && f.slice(ti + 1).some((x) => /^『/.test(x) || ISSUE1.test(x)) ? inBr(f[ti]) : null);
   const r = { ...base, authors: authors.list, more: authors.more, title: clean((quoted || inBr(f[ti]))[1]) };
   const rest = f.slice(ti + 1);
-  // the last field that is a page, and the one that is a year
-  let pages = null, pin = '';
-  // (a bare number that could be the year is the year unless another field already is: '…, 법문사, 2024.' has no page)
-  const lastF = rest[rest.length - 1] || '', bareYear = /^(?:19|20)\d{2}$/.test(lastF) && !rest.slice(0, -1).some((x) => YEAR.test(x));
-  if (rest.length && !bareYear && pagesOf(lastF)) { pages = pagesOf(rest.pop()); }
-  const yi = rest.map((x) => YEAR.test(x)).lastIndexOf(true);
-  if (yi >= 0) { const y = YEAR.exec(rest[yi]); r.year = y[1]; if (y[2]) r.month = String(Number(y[2])); rest.splice(yi, 1); }
+  // the year, and what stands after it: the pages, or a place kept as written ('45, 47면', '15면 각주 3', 'S. 75')
+  let pages = null;
+  const last = rest[rest.length - 1] || '', years = rest.map((x) => YEAR.test(x));
+  if (/^\d+$/.test(last) && years.indexOf(true) < rest.length - 1) years[rest.length - 1] = false;   // (…, 2024, 1999: a page, the year being given)
+  const yi = years.lastIndexOf(true);
+  if (yi < 0) { if (pagesOf(last)) pages = pagesOf(rest.pop()); } else {
+    const y = YEAR.exec(rest[yi]), tail = rest.splice(yi).slice(1);
+    r.year = y[1]; if (y[2]) r.month = String(Number(y[2])); if (y[3]) r.day = String(Number(y[3]));
+    if (tail.length === 1 && pagesOf(tail[0])) pages = pagesOf(tail[0]);
+    else if (tail.length && PIN.test(tail[0])) r.pin = tail.join(', ');
+    else rest.push(...tail);
+  }
+  // (one page in a line someone typed is the page meant, not the paper's whole span: '…, 2024, 15면')
+  if (pages && !pages.last && !kind) { r.pin = pageText(pages, ''); pages = null; }
   if (!quoted) {   // 『제목』: a book — or a thesis the older lines wrote in book brackets
-    const th = rest.findIndex((x) => /학위\s*논문/.test(x));
+    const th = rest.findIndex((x) => THESIS.test(x));
     if (th >= 0) return thesis(r, rest, th, pages);
-    const ed = rest.findIndex((x) => /^(?:제\s*\d+\s*판|[가-힣]*(?:개정|증보|전정|신정|수정)[가-힣\d\s]*판|\d+(?:st|nd|rd|th) ed\.?)$/i.test(x));
+    const ed = rest.findIndex((x) => new RegExp(`^(?:${EDITION})$`, 'i').test(x));
     if (ed >= 0) { r.edition = rest[ed]; rest.splice(ed, 1); }
     r.type = 'book'; r.publisher = rest.join(', ');
-    if (pages) { r.pin = pageText(pages, ''); }
+    if (pages) r.pin = pageText(pages, '');
     return r;
   }
-  const th = rest.findIndex((x) => /학위\s*논문/.test(x));
+  const th = rest.findIndex((x) => THESIS.test(x));
   if (th >= 0) return thesis(r, rest, th, pages);
   const ji = rest.findIndex((x) => /^[『「｢]/.test(x) || ISSUE1.test(x));
   if (ji < 0) { r.type = rest.length || r.year ? 'chapter' : 'misc'; r.publisher = rest.join(', '); if (pages) r.pages = pages; return r; }
@@ -162,43 +177,35 @@ export function parse(line, kind = '') {
   let name = jb ? jb[1] : jf, iss = jb ? jb[2] : '';
   if (!jb) { const k = ISSUE1.exec(jf); if (k) { name = jf.slice(0, k.index); iss = jf.slice(k.index); } }
   r.type = 'article'; r.journal = clean(name);
-  for (const k of iss.matchAll(ISSUE)) {
-    if (k[1]) { r.volume = k[1]; r.volWord = k[2] === '輯' ? '집' : k[2] === '卷' ? '권' : k[2]; }
-    else if (k[3]) r.issue = k[3].replace(/\s+/g, '');
-    else if (k[4]) r.serial = k[4];
-  }
-  const py = /\(((?:19|20)\d{2})(?:\s*\.\s*(\d{1,2})\s*\.?)?[^)]*\)\s*$/.exec(iss);   // 제30권 제1호(2024. 3.)
-  if (py && !r.year) { r.year = py[1]; if (py[2]) r.month = String(Number(py[2])); }
   rest.splice(ji, 1);
+  if (/^Vol\./i.test(iss) && /^No\./i.test(rest[ji] || '')) iss += ', ' + rest.splice(ji, 1);   // (Vol. 28, No. 2)
+  const py = /\(\s*((?:19|20)\d{2})(?:\s*\.\s*(\d{1,2}))?(?:\s*\.\s*\d{1,2})?\s*\.?\s*\)\s*$/.exec(iss);   // 제30권 제1호(2024. 3.)
+  if (py) { iss = clean(iss.slice(0, py.index)); if (!r.year) { r.year = py[1]; if (py[2]) r.month = String(Number(py[2])); } }
+  const more = iss.replace(ISSUE, (all, vol, unit, serial, no) => {
+    if (vol) { r.volume = vol; r.volWord = unit === '輯' ? '집' : unit === '卷' ? '권' : unit; }
+    else if (serial) r.serial = serial;
+    else r.issue = no.replace(/\s+/g, '');
+    return '';
+  });
+  if (/[^\s(),·]/.test(more)) r.issueText = iss;   // (특별호, Vol. 28 …: more than numbers — the whole is written as it stood)
   r.publisher = rest.join(', ');
   if (pages) r.pages = pages;
   return r;
 }
 function thesis(r, rest, th, pages) {
-  const m = /^(.*?)\s*(박사|석사)?\s*학위\s*논문$/.exec(rest[th]) || [];
-  rest.splice(th, 1);
-  const out = { ...r, type: 'thesis', school: clean(m[1] || '') || rest.join(', '), degree: m[2] || '' };
+  const m = THESIS.exec(rest.splice(th, 1)[0]);
+  const out = { ...r, type: 'thesis', school: [clean(m[1]), ...rest].filter(Boolean).join(', '), degree: m[2] || '' };
   if (pages) out.pin = pageText(pages, '');
   return out;
 }
 
-/* ---------------- a record from the catalogues' own fields (papers.js's p) ---------------- */
-export function fromPaper(p, so = null) {
-  const authors = (p.authors || []).map(clean).filter(Boolean);
-  const title = clean(p.title);
-  const common = { authors, more: '', title, year: clean(p.year).slice(0, 4), doi: clean((so && so.doi) || p.doi), url: clean(p.page || (so && so.page)), raw: '' };
-  if (p.kind === 'THESIS') return { ...common, type: 'thesis', school: clean(p.school || p.publisher), degree: clean(p.degree) };
-  if (p.kind === 'BOOK') return { ...common, type: 'book', publisher: clean(p.publisher) };
-  const pg = so && so.pages ? pagesOf(so.pages) : null;
-  return { ...common, type: 'article', journal: clean(p.journal), volume: clean(so && so.volume), issue: clean(so && so.issue), volWord: clean(p.volWord) || '',
-    publisher: clean(p.publisher), ...(pg ? { pages: pg } : {}) };
-}
-
 /* ---------------- writing ---------------- */
 const issueOf = (r) => {
+  if (r.issueText) return r.issueText;
   const w = r.volWord || '권';
   const v = r.volume ? `제${r.volume}${w}` : '', i = r.issue ? `제${r.issue}호` : '';
-  return [v, i].filter(Boolean).join(' ') + (r.serial ? `(통권 제${r.serial}호)` : '');
+  const no = [v, i].filter(Boolean).join(' '), all = r.serial ? `통권 제${r.serial}호` : '';
+  return no && all ? `${no}(${all})` : no || all;
 };
 // a title set inside "…" keeps no double quotation marks of its own: they become ‘ ’ (and a database's doubled '' one pair)
 export const innerQuotes = (t) => clean(t).replace(/[“"]([^“”"]*)[”"]/g, '‘$1’').replace(/'{2,}([^']{1,80}?)'{2,}/g, '‘$1’');
@@ -216,14 +223,14 @@ export function full(r, opt = {}) {
       // (a pinpoint replaces the paper's own span in a footnote; the list keeps the span)
       return join([whoText(r), `"${innerQuotes(r.title)}"`, r.journal ? where : '', r.publisher, r.year, pin || span]) + '.';
     }
-    case 'chapter': return join([whoText(r), `"${innerQuotes(r.title)}"`, r.publisher, r.year, pin || pageText(r.pages, unit)]) + '.';
+    case 'chapter': return join([whoText(r), `"${innerQuotes(r.title)}"`, r.publisher, r.day ? dayText(r.year, r.month, r.day) : r.year, pin || pageText(r.pages, unit)]).replace(/\.$/, '') + '.';
     case 'book': return join([whoText(r), `『${clean(r.title)}』`, r.edition, r.publisher, r.year, pin]) + '.';
     case 'thesis': return join([whoText(r), `"${innerQuotes(r.title)}"`, clean(`${r.school || ''} ${r.degree || ''}학위논문`), r.year, pin]) + '.';
-    case 'case': return caseText(r, true) + (r.reporter ? ', ' + r.reporter : '') + (pin ? ', ' + pin : '');
+    case 'case': return caseText(r, true) + (r.reporter ? ({ '(': '', '[': ' ' }[r.reporter[0]] ?? ', ') + r.reporter : '') + (pin ? ', ' + pin : '');
     case 'ccase': return ccText(r, true) + (r.reporter ? ', ' + r.reporter : '') + (pinBare(opt.pin != null ? opt.pin : r.pin) ? ', ' + pinBare(opt.pin != null ? opt.pin : r.pin) : '');
-    case 'statute': return statuteText(r);
-    case 'bill': return `「${r.title}」(${join([r.by, r.no ? `의안번호 ${r.no}` : '', r.date])})`;
-    default: return r.raw || clean(r.title);
+    case 'statute': return statuteText(r) + (pin ? (/^제/.test(pin) ? ' ' : ', ') + pin : '');
+    case 'bill': return `「${r.title}」(${join([r.by, r.no ? `의안번호 ${r.no}` : '', r.date])})${pin ? ', ' + pin : ''}`;
+    default: return pin ? `${dropDot(r.raw || r.title)}, ${pin}.` : r.raw || clean(r.title);
   }
 }
 // (a decision's page in 판례집 is written bare after the book's first page: '판례집 33-1, 123, 130')
@@ -324,16 +331,3 @@ export function bibliography(recs, opt = {}) {
   return groups.filter(([, list]) => list.length).map(([name, list]) => ({ name, items: list.map((r) => ({ rec: r, text: full(r, { list: true, style: opt.style }) })) }));
 }
 export const bibliographyText = (recs, opt = {}) => bibliography(recs, opt).map((g) => `[${g.name}]\n${g.items.map((x) => x.text).join('\n')}`).join('\n\n');
-
-/* ---------------- 구법 인용 ---------------- */
-// 구 공직선거법(2015. 12. 24. 법률 제13617호로 개정되기 전의 것) 제250조 제1항 — next: the amendment that replaced the text meant
-// ({ d: '2015-12-24', no: '13617', type: '법률', kind: '일부개정' }); null when the text meant is the one in force (no 구)
-export function oldLawCite(law, article, next) {
-  const name = clean(law), art = clean(article);
-  if (!next || !next.d) return `${name}${art ? ' ' + art : ''}`;
-  const m = /^(\d{4})-?(\d{2})-?(\d{2})$/.exec(String(next.d));
-  const day = m ? `${m[1]}. ${Number(m[2])}. ${Number(m[3])}.` : clean(next.d);
-  const how = /전부개정/.test(next.kind || '') ? '전부 개정' : /폐지/.test(next.kind || '') ? '폐지' : '개정';
-  const num = next.no ? ` ${clean(next.type) || '법률'} 제${String(next.no).replace(/^0+/, '')}호로` : '';
-  return `구 ${name}(${day}${num} ${how}되기 전의 것)${art ? ' ' + art : ''}`;
-}

@@ -12,7 +12,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       cleanup(){return true}};
     const layer=()=>({remove(){},children:[]});
     const pdfjs={AnnotationMode:{ENABLE:1}, TextLayer:class {
-      constructor(){this.textDivs=[{},{}];this.wait=deferred();texts.push(this)}
+      constructor({container}){this.div=container;this.textDivs=[{},{}];this.wait=deferred();texts.push(this)}
       render(){return this.wait.promise}
       cancel(){this.wait.reject(new Error('cancelled'))}
     }};
@@ -119,6 +119,23 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     p.canvas=document.createElement('canvas');p.cScale=1;rd.checkCut=()=>{};
     const next=rd.textLayer(p,1);await ready(texts);texts[0].wait.resolve();await next;
     assert.equal(p.el.children.length,1);
+  });
+  test(dir+' a chosen passage survives a zoom on a page whose running head is cut away',async()=>{
+    const {rd,p,texts}=await fixture();
+    const words=['법학연구 제1권','비례원칙'];
+    const layer=ws=>{   // a text layer of these runs; a run taken out leaves it (hideCut)
+      const kids=ws.map(data=>{const sp={remove(){}};sp.firstChild={nodeType:3,data,length:data.length,parentNode:sp,isConnected:true};return sp});
+      for(const sp of kids)sp.take=()=>kids.splice(kids.indexOf(sp),1);
+      return {kids:kids.slice(),remove(){},contains:n=>kids.some(k=>k.firstChild===n),querySelectorAll:()=>kids,get textContent(){return kids.map(k=>k.firstChild.data).join('')}};
+    };
+    const old=p.tl=layer(words);old.kids[0].take();p.tlScale=1;
+    rd.scale=p.cScale=2;rd.drawSel=()=>false;
+    const chosen=old.kids[1].firstChild;rd.sel={a:{node:chosen,offset:0},b:{node:chosen,offset:4}};
+    rd.hideCut=q=>{q.tl.kids[0].take()};
+    const run=rd.textLayer(p,2);await ready(texts);
+    const next=layer(words);Object.defineProperties(texts[0].div,Object.getOwnPropertyDescriptors(next));
+    texts[0].wait.resolve();await run;
+    assert.equal(rd.sel?.a.node,next.kids[1].firstChild);assert.equal(rd.sel.b.offset,4);
   });
   test(dir+' jumping away during page preparation skips the stale raster',async()=>{
     const {rd,p,canvases}=await fixture();const gate=deferred();

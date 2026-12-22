@@ -10,7 +10,7 @@ const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main
 const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const half = (pt) => Math.round(pt * 2);          // w:sz is in half-points
 const twip = (pt) => Math.round(pt * 20);         // w:ind is in twentieths of a point
-const t = (s) => `<w:t xml:space="preserve">${escapeXml(safeText(s))}</w:t>`;
+const t = (s) => `<w:t xml:space="preserve">${escapeXml(safeText(s)).replace(/\t/g, '</w:t><w:tab/><w:t xml:space="preserve">')}</w:t>`;
 const run = (s, props = '') => String(s).split(/\r?\n/).map((line, i) => `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ''}${i ? '<w:br/>' : ''}${t(line)}</w:r>`).join('');
 const fonts = (st) => `<w:rFonts w:ascii="${escapeXml(st.latin)}" w:hAnsi="${escapeXml(st.latin)}" w:eastAsia="${escapeXml(st.font)}" w:cs="${escapeXml(st.latin)}"/>`;
 

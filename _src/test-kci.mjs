@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
-import {fileURLToPath} from 'node:url';
+import { device, published } from './lib-kciq.mjs';
 const read=q=>readFileSync(new URL(q,import.meta.url),'utf8');
 const json=q=>JSON.parse(read('../1502/kci/'+q+'.json'));
 const idx=json('law/index'), records=Object.keys(idx.months).flatMap(k=>json('law/'+k));
@@ -44,20 +44,11 @@ test('KCI XML preserves IDs, author and month and fails closed for invalid recor
  assert.equal(data.rows[0].id,'ART003414947');assert.deepEqual(data.rows[0].a,['안동인']);assert.equal(data.rows[0].m,'11');
 });
 for (const room of ['1502','0608']) {
-  async function load(fail) {
-    const cache=new Map(),store={get:async(_,key)=>cache.get(key),put:async(_,key,data)=>cache.set(key,data),keys:async()=>[]};
-    const fetch=async u=>{
-      assert.ok(u.pathname.includes('/1502/kciq/fast/'));
-      const data=JSON.parse(readFileSync(fileURLToPath(u),'utf8'));
-      if(fail?.(u)) data.v='outdated';
-      return {ok:true,json:async()=>data};
-    };
-    return loadPart(new URL('../'+room,import.meta.url),'kciq.js',{store,fetch,navigator:{onLine:true}});
-  }
+  const load=()=>loadPart(new URL('../'+room,import.meta.url),'kciq.js',device().env);
   test(room+' uses the shipped index for every archive ID, including missing journals and search terms',async()=>{
     const {search,journals}=await load();
-    const v=JSON.parse(readFileSync(new URL('../1502/kciq/fast/v.json',import.meta.url),'utf8'));
-    const all=await search('',{size:v.n+1});
+    const all=await search('',{size:200000}), v=JSON.parse(published('index.json'));
+    assert.equal(all.rows.length,v.n);
     // every gathered paper by its id; then the papers of each journal's list (kci_jlist.py) the gathering has not brought,
     // by their KCI number too, each with a year; the rest are KCI's yearly list (kci_bulk.py): no id, but a title and a year
     const ids=new Set(all.rows.filter(x=>x.id).map(x=>x.id)),gathered=new Set(records.map(x=>x.id));
@@ -87,8 +78,6 @@ for (const room of ['1502','0608']) {
         listed.add(id);
       }
     }
-    // Source and generated index ship separately. The next scheduled batch
-    // must bring in the complete reviewed delta once any of it is present.
     const folder='kci-harvest/catalog-20261221/';
     const catalogue=new Set();
     for(const name of readdirSync(new URL(folder,import.meta.url)).filter(f=>f.endsWith('.jsonl'))){
@@ -100,11 +89,7 @@ for (const room of ['1502','0608']) {
       }
     }
     assert.equal(catalogue.size,6534);
-    const included=[...catalogue].filter(id=>ids.has(id));
-    if(included.length || v.v!=='law-78dddf46121c541f'){
-      assert.equal(included.length,catalogue.size);
-      for(const id of included)listed.add(id);
-    }
+    for(const id of catalogue){assert.ok(ids.has(id),id);listed.add(id);}
     assert.equal(ids.size,all.rows.filter(x=>x.id).length);
     const extra=all.rows.filter(x=>x.id&&!gathered.has(x.id));
     assert.ok(extra.every(x=>listed.has(x.id)&&/^\d{4}$/.test(x.y)&&x.t));
@@ -115,8 +100,8 @@ for (const room of ['1502','0608']) {
     assert.ok(r.rows.some(x=>x.id==='ART003414947'));
     const js=await journals();
     for (const j of ['헌법학연구','행정법연구','형사법연구']) {
-      const key=js.findIndex(a=>a[0]===j); assert.ok(key>=0);
-      const result=await search('',{journal:key,y0:2026,y1:2026,size:80});
+      const [,pub]=js.find(a=>a[0]===j);
+      const result=await search('',{journal:j+'\u0001'+pub,y0:2026,y1:2026,size:80});
       assert.equal(result.rows.length,records.filter(x=>x.y==='2026'&&x.j===j).length);
     }
     assert.equal((await search('',{journal:'없는자료'})).total,0);
@@ -132,8 +117,7 @@ for (const room of ['1502','0608']) {
     for(const [num,id] of [['2024모730','ART003395286'],['2025 도4422','ART003395286'],['2013다202120','ART002073488'],['2011두13729','ART002073488']]){
       assert.ok((await search(num)).rows.some(row=>row.id===id),num);
     }
-    const refs=JSON.parse(read('../1502/kciq/fast/refs.json')).data;
-    assert.ok(!Object.keys(refs).some(k=>/^\d+(?:년|조|월|일)/.test(k)));
+    assert.ok(!Object.keys(JSON.parse(published('refs.json'))).some(k=>/^\d+(?:년|조|월|일)/.test(k)));
   });
   test(room+' each verified issue shows its exact KCI table of contents and paper count',async()=>{
     const {issues,journals,article}=await load(),cache=new Map();
@@ -154,18 +138,6 @@ for (const room of ['1502','0608']) {
       assert.equal(url.searchParams.get('sereId'),issue.sere);
       assert.equal(url.searchParams.get('volIsseId'),issue.vol);
     }
-  });
-  test(room+' ignores cross-release rows and retries after a transient mismatch',async()=>{
-    let count=0; const {search}=await load(u=>u.pathname.endsWith('m0.json')&&!count++);
-    const recovered=await search('',{size:1});
-    assert.equal(count,2);
-    assert.deepEqual(recovered,await (await load()).search('',{size:1}));
-    assert.deepEqual(await search('',{size:1}),recovered);
-    assert.equal(count,2);
-    let attempts=0;
-    const stuck=await load(u=>u.pathname.endsWith('m0.json') && ++attempts);
-    await assert.rejects(stuck.search('',{size:1}),{changed:true});
-    assert.equal(attempts,2);
   });
 }
 test('a sparse KCI title response gets one independent keyword query and merges duplicate article IDs',async()=>{
@@ -281,14 +253,14 @@ for(const room of ['1502','0608']){
    assert.match(app,/p\.innerHTML = paperCaseText\(r.ab\)/);
    assert.ok(app.includes('paperCaseText(abs)'));
  });
- test(room+' every linked number can retrieve its source paper from the fast index',async()=>{
-   const ids=JSON.parse(read('../1502/kciq/fast/articles.json')).data;
-   const refs=JSON.parse(read('../1502/kciq/fast/refs.json')).data;
+ test(room+' every linked number can retrieve its source paper',async()=>{
+   const {search}=await loadPart(new URL('../'+room,import.meta.url),'kciq.js',device().env), found=new Map();
    let checked=0;
    for (const r of records) for (const value of [r.t,r.ab]) {
      for(const m of render(value).matchAll(/data-paper-ref="([^"]+)"/g)){
        const no=m[1].split(' ').pop();
-       assert.ok(refs[no]?.some(([ix])=>ids[r.id]===ix),r.id+' '+no);
+       if(!found.has(no)) found.set(no,new Set((await search(no,{size:500})).rows.map(x=>x.id)));
+       assert.ok(found.get(no).has(r.id),r.id+' '+no);
        checked++;
      }
    }

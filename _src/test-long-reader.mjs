@@ -74,7 +74,9 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
 
   test(dir + ' a timed out page request cannot replace the retried page or resize its text', async t => {
     const slow = Promise.withResolvers();
-    let expire;
+    let expire, now = 0;
+    globalThis.document = {hidden:false}; t.after(()=>{delete globalThis.document;});
+    t.mock.method(performance,'now',()=>now);
     t.mock.method(globalThis,'setTimeout',fn=>{expire=fn;return 1;});
     t.mock.method(globalThis,'clearTimeout',()=>{});
     const page = {n:96,sized:false,cScale:0};
@@ -85,7 +87,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       async draw(p){await this.ensureSize(p);}
     });
     const first = r.render(page);
-    expire();
+    now = 25000; expire();
     await first;
     assert.equal(page.failed,1);
     assert.equal(page.busy,false);

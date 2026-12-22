@@ -1,4 +1,4 @@
-"""Use a generated fixture so both index formats must still agree."""
+"""The coverage check on a generated index, and on damaged ones."""
 import json
 from pathlib import Path
 import runpy
@@ -12,7 +12,7 @@ import kci_index
 
 checks = runpy.run_path(str(HERE / 'check-public-coverage.py'))
 rows_from = checks['rows_from']
-verify = checks['verify_bundles']
+standing_rows = checks['standing_rows']
 
 
 class CatalogueChecks(unittest.TestCase):
@@ -28,10 +28,8 @@ class CatalogueChecks(unittest.TestCase):
         annual = ['', '', '1', '202500'] + self.row[4:]
         lines = [self.row, annual, annual, ['ART000000002', '51'] + self.row[2:] + ['선거']]
         self.block.write_text(''.join('\t'.join(row) + '\n' for row in lines))
-        stats = checks['Counter']()
         sources = {k: {} for k in ('kci', 'kciPreview', 'official', 'pdf', 'kpla', 'jams')}
-        count, _, warnings, _ = checks['audit'](rows_from(self.root, stats), sources)
-        self.assertEqual(stats, dict(rows=4, unidentified=2, keyword_column=1))
+        count, _, warnings, _ = checks['audit'](rows_from(self.root), sources)
         self.assertEqual((count, warnings), (2, []))
 
     def test_shared_doi_is_not_a_license_to_merge(self):
@@ -63,22 +61,30 @@ class CatalogueChecks(unittest.TestCase):
     def test_release_files(self):
         law = self.root / 'law'
         law.mkdir()
-        paper = dict(id='ART000000001', t='논문 제목', y='2025', m='09', j='학술지', p='발행처')
-        (law / '2025-09.json').write_text(json.dumps([paper]))
         out = self.root / 'index'
-        kci_index.main(str(self.root), str(out))
-        self.assertGreater(verify(out), 7)
-        for filename, key, bad, error in (
-                ('m0', 'v', 'other', 'Wrong version'),
-                ('articles', 'data', {'ART000000001': 1}, 'offsets'),
-                ('fields', 'data', 'AA==', 'f.bin'),
-                ('p0', 'data', {'0': 'AA=='}, 'p/0.bin')):
-            path = out / 'fast' / (filename + '.json')
-            original = path.read_text()
-            path.write_text(json.dumps({**json.loads(original), key: bad}))
+        paper = dict(id='ART000000001', t='논문 제목', y='2025', m='09', j='학술지', p='발행처')
+        for title in ('논문 제목', '고친 제목'):   # (the first row stays in the files, but no longer stands)
+            (law / '2025-09.json').write_text(json.dumps([dict(paper, t=title)]))
+            kci_index.main(str(self.root), str(out))
+        rows, size = standing_rows(out)
+        self.assertEqual([r[12] for r in rows], ['고친 제목'])
+        self.assertGreater(size, 7)
+        manifest = json.loads((out / 'index.json').read_text())
+        for name, bad, error in (
+                ('m/0.tsv', b'', 'Not the published file m/0.tsv'),
+                ('ids.bin', bytes(4), 'ids.bin disagrees'),
+                ('f.bin', bytes(7), 'f.bin disagrees'),
+                ('order.bin', bytes([1, 2]), 'Wrong order')):
+            original = (out / name).read_bytes()
+            (out / name).write_bytes(bad)
+            if error.startswith('Not'):
+                files = manifest['files']
+            else:   # (even when the manifest was made of the wrong bytes)
+                files = dict(manifest['files'], **{name: kci_index.digest(bad)})
+            (out / 'index.json').write_text(json.dumps(dict(manifest, files=files)))
             with self.assertRaisesRegex(ValueError, error):
-                verify(out)
-            path.write_text(original)
+                standing_rows(out)
+            (out / name).write_bytes(original)
 
 
 if __name__ == '__main__':

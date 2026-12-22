@@ -712,7 +712,7 @@ async function journalView(c, live) {
   const journalKey=S.pjv;
   const direct=kciq.journals().then(rows=>kci.journalOf(name,pub,
     rows.find(j=>j[0]===name && j[1]===pub)?.[3])).catch(()=>null);
-  await kciq.ready();
+  await kciq.ready().catch(() => {});   // (an index not to be opened: the list below says so and offers another try)
   if (!live()) return;
   if (!c.querySelector('.pp-jv')) c.innerHTML = `<section class="pp-jv"><div class="list-h pp-jvh"><h2 class="sec-h">${esc(name)}${pub ? ` <span class="sec-n">${esc(pub)}</span>` : ''}</h2></div><p class="law-note pp-jcov">&nbsp;</p><div class="list law-list kci-list pp-jlist"><p class="none">불러오는 중…</p></div></section>`;
   const list = $('.pp-jlist', c), cov = $('.pp-jcov', c);

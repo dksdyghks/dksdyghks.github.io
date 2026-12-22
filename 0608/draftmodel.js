@@ -14,11 +14,11 @@ export const keyOf = (room, id) => 'side-draft:v1:' + JSON.stringify([String(roo
 
 const uid = () => (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
 // one paragraph is one line: a pasted line break would be laid out as a forced break in the exported files
-const oneLine = (s, max) => String(s ?? '').replace(/\r\n?|\u2028|\u2029/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, max);
+export const oneLine = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[\r\n\u2028\u2029]+/g, ' ').slice(0, LIMITS.text);
 const str = (s, max) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 export function block(kind = 'body', text = '') {
-  return { id: uid(), kind: KINDS.includes(kind) ? kind : 'body', text: oneLine(text, LIMITS.text).replace(/\n+/g, ' '), links: [] };
+  return { id: uid(), kind: KINDS.includes(kind) ? kind : 'body', text: oneLine(text), links: [] };
 }
 export function create(title = '') {
   return { v: VERSION, id: uid(), title: str(title, LIMITS.title), blocks: [block('heading', ''), block('body', '')], rev: '', at: 0 };
@@ -36,14 +36,15 @@ export function link(source = {}, at = 0) {
 }
 
 /* the text of a paragraph changed: links keep their place. What lies before the change stays, what lies after moves by the
-   difference, and a link inside what was replaced comes to rest at the end of the replacement. */
-export function shiftLinks(links, before, after) {
+   difference, and a link inside what was replaced comes to rest at the end of the replacement. caret: where the change ended —
+   the two texts alone do not tell which of two like letters is the new one. */
+export function shiftLinks(links, before, after, caret = String(after).length) {
   if (!links || !links.length || before === after) return links || [];
   const a = String(before), b = String(after);
-  let head = 0;
   const most = Math.min(a.length, b.length);
-  while (head < most && a[head] === b[head]) head++;
-  let tail = 0;
+  let head = 0, tail = b.length - caret;
+  if (tail > most || !a.endsWith(b.slice(caret))) tail = 0;
+  while (head < most - tail && a[head] === b[head]) head++;
   while (tail < most - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
   const cutEnd = a.length - tail, by = b.length - a.length;
   return links.map((l) => {
@@ -52,16 +53,16 @@ export function shiftLinks(links, before, after) {
     return { ...l, at: b.length - tail };
   });
 }
-export function setText(b, text) {
-  const next = oneLine(text, LIMITS.text).replace(/\n+/g, ' ');
-  return { ...b, text: next, links: shiftLinks(b.links, b.text, next).map((l) => ({ ...l, at: Math.min(l.at, next.length) })) };
+export function setText(b, text, caret) {
+  const next = oneLine(text);
+  return { ...b, text: next, links: shiftLinks(b.links, b.text, next, caret).map((l) => ({ ...l, at: Math.min(l.at, next.length) })) };
 }
 /* a footnote mark belongs after the word and its closing punctuation, never inside a word */
 export function settle(text, at) {
   let i = Math.max(0, Math.min(String(text).length, at | 0));
   const t = String(text);
-  while (i < t.length && /[^\s]/.test(t[i]) && i > 0 && /[^\s]/.test(t[i - 1]) && !/[.。,，;:!?)\]」』”’]/.test(t[i - 1])) i++;
-  while (i < t.length && /[.。,，;:!?)\]」』”’]/.test(t[i])) i++;
+  while (i < t.length && /[^\s]/.test(t[i]) && i > 0 && /[^\s]/.test(t[i - 1]) && !/[.。,，;:!?)\]」』”’〉》]/.test(t[i - 1])) i++;
+  while (i < t.length && i > 0 && /\S/.test(t[i - 1]) && /[.。,，;:!?)\]」』”’"'〉》]/.test(t[i])) i++;
   return i;
 }
 export function addLink(b, source, at = b.text.length) {
@@ -76,23 +77,27 @@ export const dropLink = (b, id) => ({ ...b, links: b.links.filter((l) => l.id !=
 export function notes(draft, opt = {}) {
   const flat = [];
   for (const b of draft.blocks) if (b.kind === 'body') for (const l of [...b.links].sort((x, y) => x.at - y.at)) flat.push({ block: b.id, link: l });
+  const spans = new Map();   // the pages the first citation of a work gives
   const cites = flat.map(({ link: l }) => {
     const rec = refs.parse(l.cite, l.kind);
-    return rec && rec.type !== 'misc' ? { rec, pin: l.pin } : null;
+    const k = refs.keyOf(rec), span = rec.pages ? rec.pages.first + '-' + rec.pages.last : '';
+    if (!spans.has(k)) spans.set(k, span);
+    // (a page written into the citation itself is the page meant, where none is given beside it — also in a later 앞의 글)
+    return { rec, pin: l.pin || rec.pin || (!l.kind && span !== spans.get(k) ? span : '') };
   });
   const lines = refs.footnotes(cites, { style: opt.style });
   return flat.map((f, i) => {
     const l = f.link;
-    const text = cites[i] ? lines[i] : l.cite.replace(/[.\s]+$/, '') + (l.pin ? ', ' + l.pin : '') + '.';
-    return { n: i + 1, block: f.block, id: l.id, at: l.at, text, rec: cites[i] ? cites[i].rec : null, cite: l.cite };
+    // (a line that is no record is given as it was kept, closed with a period)
+    const { rec } = cites[i], text = rec.type === 'misc' && !lines[i].endsWith('.') ? lines[i] + '.' : lines[i];
+    return { n: i + 1, block: f.block, id: l.id, at: l.at, text, rec };
   });
 }
 /* the works cited, once each, for the list of references and the RIS · BibTeX files */
 export function works(draft) {
   const seen = new Set(), out = [];
-  for (const n of notes(draft)) {
-    const rec = n.rec || refs.parse(n.cite, '');
-    const k = n.rec ? refs.keyOf(n.rec) : 'raw:' + n.cite;
+  for (const { rec } of notes(draft)) {
+    const k = refs.keyOf(rec);
     if (seen.has(k)) continue;
     seen.add(k); out.push(rec);
   }
@@ -156,7 +161,7 @@ export function check(value) {
     if (!Array.isArray(b.links || []) || (b.links || []).length > LIMITS.links) return null;
     const id = typeof b.id === 'string' && b.id && b.id.length <= 80 && !ids.has(b.id) ? b.id : uid();
     ids.add(id);
-    const text = oneLine(b.text, LIMITS.text).replace(/\n+/g, ' ');
+    const text = oneLine(b.text);
     const links = [];
     for (const l of b.links || []) {
       const n = link(l, Number.isInteger(l && l.at) ? l.at : text.length);

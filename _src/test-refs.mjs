@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
+import { risParse, bibtexParse } from './lib-refread.mjs';
 const dirs = ['site/shelf', '../1502', '../0608'].filter((d) => fs.existsSync(new URL(d + '/refs.js', import.meta.url)));
 for (const dir of dirs) {
   const R = await import(new URL(dir + '/refs.js', import.meta.url));
@@ -108,17 +109,41 @@ for (const dir of dirs) {
     assert.deepEqual(c[2].items.map((x) => x.rec.type), ['ccase', 'case']);
     assert.match(R.bibliographyText(all), /^\[단행본\]\n강헌법, 『헌법강의』/);
   });
-  test(dir + ' 구법 인용: the amendment that replaced the text meant', () => {
-    assert.equal(R.oldLawCite('공직선거법', '제250조 제1항', { d: '2015-12-24', no: '13617', type: '법률', kind: '일부개정' }), LINES.oldLaw);
-    assert.equal(R.oldLawCite('식품위생법', '제58조', { d: '20090206', no: '09432', kind: '전부개정' }), '구 식품위생법(2009. 2. 6. 법률 제9432호로 전부 개정되기 전의 것) 제58조');
-    assert.equal(R.oldLawCite('공직선거법 시행령', '제2조', { d: '2020-01-01', no: '30000', type: '대통령령' }), '구 공직선거법 시행령(2020. 1. 1. 대통령령 제30000호로 개정되기 전의 것) 제2조');
-    assert.equal(R.oldLawCite('공직선거법', '제250조', { d: '2015-12-24' }), '구 공직선거법(2015. 12. 24. 개정되기 전의 것) 제250조');
-    assert.equal(R.oldLawCite('공직선거법', '제250조', null), '공직선거법 제250조');
+  test(dir + ' what a typed citation holds is written whole: issue, 통권, 이하, places that are no plain page, a paper in 「 」', () => {
+    const same = ['홍길동, "제목", 『저스티스』 통권 제150호, 한국법학원, 2015, 5-40면.',
+      '홍길동, "제목", 『헌법학연구』 제30권 제4-1호, 한국헌법학회, 2024, 1-30면.',
+      '홍길동, "제목", 『공법연구』 제30집 특별호, 한국공법학회, 2022, 1-30면.',
+      '홍길동, "제목", 『Journal of Korean Law』 Vol. 28, No. 2, 서울대학교 법학연구소, 2025, 3면.',
+      '홍길동, "제목", 『헌법논총』 제35집, 헌법재판소, 2024, 45면 이하.',
+      '성낙인, 『헌법학』, 제24판, 법문사, 2024, 45, 47면.',
+      '홍길동, "제목", 『헌법학연구』 제28권 제1·2호, 한국헌법학회, 2022, 15면 각주 3.',
+      'Robert Alexy, 『Theorie der Grundrechte』, Suhrkamp, 1985, S. 75.',
+      'Cass R. Sunstein & Adrian Vermeule, "Interpretation and Institutions", 101 Mich. L. Rev. 885 (2003).',
+      '홍길동, "제목", 서울대학교 법학박사학위논문, 2019, 45면.', '홍길동, "제목", 서울대학교 박사학위논문(법학), 2019, 45면.',
+      '홍길동, "신문 기사 제목", 법률신문, 2022. 3. 5.', '대법원 2021. 2. 25. 선고 2020도12927 판결(공2021상, 123)',
+      '헌법 제10조', '민법 제750조'];
+    for (const line of same) { const r = R.parse(line); assert.notEqual(r.type, 'misc', line); assert.equal(R.full(r), line); }
+    // written the usual way: 제, a paper's title in " ", hanja numbering
+    const usual = '홍길동·김철수, "제목", 『헌법학연구』 제28권 제1호, 한국헌법학회, 2022, 15면.';
+    for (const line of ['홍길동·김철수, "제목", 『헌법학연구』 제28권 1호, 한국헌법학회, 2022, 15면.', '홍길동, 김철수, 「제목」, 『헌법학연구』 28권 1호, 한국헌법학회, 2022, 15면.',
+      '홍길동·김철수, "제목", 헌법학연구 第28卷 第1號, 한국헌법학회, 2022. 3., 15쪽.']) assert.equal(R.full(R.parse(line)), usual, line);
+    // one typed page is the page meant, never the paper's span in the list; a line the app wrote keeps what it said
+    assert.equal(R.full(R.parse(usual), { list: true }), usual.replace(', 15면', ''));
+    assert.deepEqual(R.parse(usual, '논문').pages, { first: 15, last: 0 });
+    // a law or a bill keeps the place given beside it
+    assert.equal(R.full(rec.law, { pin: '제2호' }), '공직선거법 제250조 제1항 제2호');
+    assert.match(R.full(rec.bill, { pin: '3' }), /\), 3면$/);
   });
-  test(dir + ' a catalogue record gives the same line the catalogue\'s own formatter writes', () => {
-    const p = { authors: ['김서연', '박민재'], title: '허위사실공표죄에서 ‘사실’과 ‘의견’의 구별', journal: '헌법학연구', publisher: '한국헌법학회', year: '2025', kind: 'ARTICLE', doi: '10.1234/abc' };
-    assert.equal(R.full(R.fromPaper(p, { volume: '31', issue: '2', pages: '133-160' })), LINES.article);
-    assert.equal(R.full(R.fromPaper({ ...p, kind: 'BOOK', title: '헌법학', authors: ['성낙인'], publisher: '법문사', year: '2024' })), '성낙인, 『헌법학』, 법문사, 2024.');
+  test(dir + ' commas and quotation marks inside a title do not part the citation', () => {
+    // (real titles of the KCI index: 743 of its 92,512 papers were not read back before)
+    for (const [who, title, want] of [
+      ['문종욱', '칼 슈미트 法哲學上의 “合法性과 正當性”', '칼 슈미트 法哲學上의 ‘合法性과 正當性’'],
+      ['박진호', '현행법상 임금의 본질과 통상임금에 관한 연구 ― “임금”, “근로시간”, “소정근로”의 개념적 도구를 통한 분석 ―', '현행법상 임금의 본질과 통상임금에 관한 연구 ― ‘임금’, ‘근로시간’, ‘소정근로’의 개념적 도구를 통한 분석 ―'],
+      ['김성수', '우리 민법의 착오론에 관한 최근 연구동향 - 송덕수, “민법상의 착오에 관한 연구”, 서울대 법학박사학위논문, 1989의 분석을 포함하여 -', '우리 민법의 착오론에 관한 최근 연구동향 - 송덕수, ‘민법상의 착오에 관한 연구’, 서울대 법학박사학위논문, 1989의 분석을 포함하여 -']]) {
+      const r = R.parse(`${who}, "${title}", 『법학연구』 제7권 제1호, 법학연구소, 1996, 141-175면.`);
+      assert.deepEqual([r.type, r.title, r.volume, r.pages], ['article', title, '7', { first: 141, last: 175 }]);
+      assert.equal(R.full(r), `${who}, "${want}", 『법학연구』 제7권 제1호, 법학연구소, 1996, 141-175면.`);
+    }
   });
 
   const strip = (r) => { const o = {}; for (const [k, v] of Object.entries(r)) if (k !== 'raw' && k !== 'appNote' && v !== '' && v != null && !(Array.isArray(v) && !v.length) && v !== false) o[k] = v; return o; };
@@ -129,13 +154,18 @@ for (const dir of dirs) {
     assert.equal((text.match(/^\ufeff?TY  - /gm) || []).length, sample.length);
     assert.equal((text.match(/^ER  - $/gm) || []).length, sample.length);
     assert.ok(text.split('\r\n').every((l) => l === '' || l === '\ufeffTY  - JOUR' || /^[A-Z][A-Z0-9]  - /.test(l)), 'every line is a tag line');
-    const back = X.risParse(text);
+    const back = risParse(text);
     assert.deepEqual(back.map(strip), sample.map(strip));
     assert.deepEqual(back.map((r) => R.full(r)), sample.map((r) => R.full(r)));
     assert.match(text, /^TY  - CASE\r\n(?:.*\r\n)*?N1  - 대법원 2022\. 3\. 17\. 선고 2021도4472 전원합의체 판결\r\n/m);
   });
+  test(dir + ' an issue that is more than numbers goes out with the record', () => {
+    const r = R.parse('홍길동, "제목", 『공법연구』 제30집 특별호, 한국공법학회, 2022, 1-30면.');
+    assert.match(X.ris([r]), /^IS  - 제30집 특별호\r$/m);
+    assert.match(X.bibtex([r]), /number = \{제30집 특별호\}/);
+  });
   test(dir + ' RIS from another tool is read (T1, A1, JF, a folded line, no BOM, LF)', () => {
-    const got = X.risParse('TY  - JOUR\nA1  - 홍길동\nT1  - 긴 제목의\n   둘째 줄\nJF  - 법조\nVL  - 73\nIS  - 2\nSP  - 122\nEP  - 147\nPY  - 2024/04/28/\nER  - \n');
+    const got = risParse('TY  - JOUR\nA1  - 홍길동\nT1  - 긴 제목의\n   둘째 줄\nJF  - 법조\nVL  - 73\nIS  - 2\nSP  - 122\nEP  - 147\nPY  - 2024/04/28/\nER  - \n');
     assert.equal(R.full(got[0]), '홍길동, "긴 제목의 둘째 줄", 『법조』 제73권 제2호, 2024, 122-147면.');
   });
   test(dir + ' BibTeX: ASCII keys, escaped marks, and every record back as it went out', () => {
@@ -151,12 +181,12 @@ for (const dir of dirs) {
     assert.match(text, /author = \{\{김서연\} and \{박민재\}\}/);
     assert.match(text, /title = \{50\\% of \\\{law\\\} \\& \\\$order\\_\\#1 \\textasciitilde\{\}x\\textasciicircum\{\}y \\textbackslash\{\}z\}/);
     let depth = 0; for (const ch of text.replace(/\\[{}]/g, '')) { if (ch === '{') depth++; if (ch === '}') depth--; assert.ok(depth >= 0); } assert.equal(depth, 0, 'braces balance');
-    const back = X.bibtexParse(text);
+    const back = bibtexParse(text);
     assert.deepEqual(back.map(strip), list.map(strip));
     assert.equal(X.romanize('한국헌법학회'), 'hangukheonbeophakhoe');
   });
   test(dir + ' BibTeX from another tool is read ("…" values, bare numbers, name lists)', () => {
-    const got = X.bibtexParse('@Article{x1,\n author = "Hong, Gildong and Kim, Cheolsu",\n title = "A {B}ig Title",\n journal = {Law J.}, volume = 7, number = 1, pages = {10--20}, year = 2019 }\n@book{b, author={성낙인}, title={헌법학}, publisher={법문사}, year={2024}}');
+    const got = bibtexParse('@Article{x1,\n author = "Hong, Gildong and Kim, Cheolsu",\n title = "A {B}ig Title",\n journal = {Law J.}, volume = 7, number = 1, pages = {10--20}, year = 2019 }\n@book{b, author={성낙인}, title={헌법학}, publisher={법문사}, year={2024}}');
     assert.deepEqual(got[0].authors, ['Hong, Gildong', 'Kim, Cheolsu']);
     assert.deepEqual([got[0].volume, got[0].issue, got[0].year, got[0].pages], ['7', '1', '2019', { first: 10, last: 20 }]);
     assert.equal(R.full(got[1]), '성낙인, 『헌법학』, 법문사, 2024.');

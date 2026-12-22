@@ -94,9 +94,8 @@ const BUDGET = 40e6;       // … and all the canvases together, about: zoomed i
                            // Safari gives a page. Past the budget the page behind the reading, then the one ahead, keeps only its
                            // small picture until it is turned to (at the fitted size all are kept as before: 4 MP a page)
 const SNAP_W = 520;        // a drawn page is also kept as a small picture this wide: shown at once when the page comes back
-const AHEAD = 4;           // while the reader rests, pages this far ahead and behind get that picture ready
 const SNAP_RADIUS = 24;   // long documents retain a small moving window, plus the first-page cover
-const AHEAD_ALL = 80;      // … and a paper of up to this many pages has them all made (then 20 each way): a quick fling
+const AHEAD_ALL = 80;      // while the reader rests, a paper of up to this many pages has them all made (else 20 each way): a quick fling
                            // never shows a blank page (each is small: a JPEG 520 px wide, some tens of KB)
 const FIT_GUTTER = 12;     // 여백 맞춤 on a phone: the room left beside the text column (8 put the letters against the glass)
 const FIT_PX = 19;         // 여백 맞춤 on a wide screen: the body text no larger than this (CSS px; the column at 980 px was
@@ -114,6 +113,7 @@ const COLS = new Map();    // the text column of each paper read this session (a
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const over = (e, x, y, cut = 0) => { const r = e.getBoundingClientRect(); return x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height - cut; };
 const uid = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 const ICON = {
@@ -398,8 +398,6 @@ export class Reader {
     // should not trigger a PDF.js request for every page at opening.
     this.sizeAll(this.N > AHEAD_ALL ? this.widthSample() : this.N);
     if (!matchMedia('(pointer: coarse)').matches) this.scroller.focus({ preventScroll: true });
-    this.stats = null;
-    this.sampleStats();
     if (to.query) { this.action('search'); this.$('.rd-find input').value = to.query; this.find(to.query, to.page); }
     if (to.mark) { const mk = this.allMarks.find((m) => m.id === to.mark && !m.del && m.rects); if (mk) { this.scrollToPage(mk.p, mk.rects[0][1], false, mk.rects[0]); this.flash(mk.id); } }
     // (a memo's place, from 메모 or 근거함: the highlight it was written on, if one is there, shown as a mark's is)
@@ -408,10 +406,13 @@ export class Reader {
       const mk = this.allMarks.find((m) => m.p === to.page && !m.del && Array.isArray(m.rects) && m.rects.some(near));
       if (mk) this.flash(mk.id);
     }
-    this.loadOutline();
     // start() is done when the pages in view are drawn (each its canvas, or its picture): whoever shows the reader then —
     // a tab switch keeps the paper on screen until this — never shows an undrawn page (a slow one is not waited on long)
     await this.firstPaint(this.o.paintWait > 0 ? this.o.paintWait : 2500);
+    if (this.dead) return;
+    // (only now: read from the same PDF worker, the words of the first pages and the outline held up the page to be shown)
+    this.sampleStats();
+    this.loadOutline();
   }
   // the pages on screen all have their drawing or their picture; resolves at once if so, else when they do (or after ms)
   inViewPainted() {
@@ -1125,7 +1126,12 @@ export class Reader {
     const stalled = new Error('PDF page render timed out');
     const stop = new Promise((resolve, reject) => {
       p.stopPaint = resolve;
-      timer = setTimeout(() => reject(stalled), 25000);
+      // (only the time on the screen counts: put away, the page's drawing stands still and is no failure — it goes on)
+      const begun = performance.now(), late = () => {
+        const left = 25000 - (document.hidden ? 0 : performance.now() - Math.max(begun, this.shownAt || 0));
+        if (left > 0) timer = setTimeout(late, left); else reject(stalled);
+      };
+      timer = setTimeout(late, 25000);
     });
     try {
       await Promise.race([this.draw(p), stop]);
@@ -1409,7 +1415,7 @@ export class Reader {
       if (sharp) { this.restSoon(false); return; }
       const cur = this.current().page;
       const order = [];
-      const far = this.N <= AHEAD_ALL ? this.N : 20;   // (the nearest first: AHEAD each way, then the rest of the paper)
+      const far = this.N <= AHEAD_ALL ? this.N : 20;   // (the nearest first)
       for (let d = 1; d <= far; d++) { order.push(cur + d); order.push(cur - d); }
       for (const i of order) {
         if (this.drag || this.two || this.press) { this.restSoon(); return; }
@@ -1487,10 +1493,6 @@ export class Reader {
       if (!this.dead && !this.pumping && this.nextToRender()) this.pump();
     }
   }
-  isNear(p) {
-    const s = this.scroller;
-    return p.top < s.scrollTop + s.clientHeight * 2 && p.top + p.ch > s.scrollTop - s.clientHeight;
-  }
   cancelTextLayer(p) {
     p.textGeneration = (p.textGeneration || 0) + 1;
     const layer = p.pendingTextLayer;
@@ -1533,11 +1535,12 @@ export class Reader {
     // Rendering is asynchronous. A new stroke may already be using the
     // old layer even if the page was idle when this render began.
     if (p.tl && (this.press || this.drag || this.two)) { this.textLayerSoon(p,scale); return; }
-    const moved = p.tl && this.sel && this.moveSelection(p.tl,div);
-    if (p.tl) p.tl.remove();
+    const old = p.tl;
+    if (old) old.remove();
     p.el.appendChild(div);
     p.tl = div; p.tlScale = scale; p.spans = spans || null; p.bodySz = null;
     if (p.spans) this.hideCut(p);
+    const moved = old && this.sel && this.moveSelection(old,div);   // (once the new words are cut as the old ones were: matched by their order)
     if (moved && this.drawSel() && this.popKind === 'sel' && !document.hidden) this.selPop(!!this.$('.rd-pop .pop-row.pal'));
     const src = lines && lines.length ? 'ocr' : 'pdf';
     if (p.casesSrc !== src) this.casesFor(p, src);
@@ -1907,15 +1910,26 @@ export class Reader {
       this.update();
     });
     this.ro.observe(s);
+    // the window left, or the app put away: whatever was under way ends there (iPadOS may tell of no lift at all)
+    this.onBlur = () => {
+      this.cancelTabDrag?.(); this.cancelColorDrag?.();
+      clearTimeout(this.hitTimer);
+      this.cancelFoot(); this.noteTouch = this.lastTap = null;
+      if (this.two) this.twoEnd({ touches: [] });
+      if (this.drag || this.press || this.lp?.on) this.interruptDrag();
+      this.tapStart = null;
+    };
+    this.onReaderHidden = () => {
+      if (document.hidden) { this.dropPinch(); this.onBlur(); }
+      else this.shownAt = performance.now();
+    };
+    document.addEventListener('visibilitychange', this.onReaderHidden);
+    for (const t of ['blur','pagehide']) window.addEventListener(t, this.onBlur);
     if (this.o?.comparison) {
       this.wireZoom();
       this.wireReferenceNotes();
       this.wireReferenceMarks();
-      this.onBlur = () => { this.cancelTabDrag?.(); this.cancelColorDrag?.(); this.cancelFoot(); this.noteTouch=null; if (this.two) this.twoEnd({ touches: [] }); };
-      this.onReaderHidden = () => { if (document.hidden) this.onBlur(); };
-      document.addEventListener('visibilitychange', this.onReaderHidden);
-      for (const t of ['blur','pagehide']) window.addEventListener(t, this.onBlur);
-      s.addEventListener('pointerdown', e => { if (e.isPrimary && this.two) this.onBlur(); });
+      s.addEventListener('pointerdown', e => { if (!e.isPrimary || !this.two) return; if (e.pointerType === 'pen') this.dropPinch(); else this.onBlur(); });
       s.addEventListener('dblclick', e => { this.cancelFoot(); if (this.scale) this.dblZoom(e.clientX,e.clientY); });
       return;
     }
@@ -1924,7 +1938,7 @@ export class Reader {
     s.addEventListener('touchstart', (e) => { if (e.target.closest && e.target.closest('.rd-end')) return; if ([...e.changedTouches].some((t) => t.touchType === 'stylus')) e.preventDefault(); }, { passive: false });
     s.addEventListener('touchmove', (e) => { if ([...e.changedTouches].some((t) => t.touchType === 'stylus')) e.preventDefault(); }, { passive: false });
 
-    s.addEventListener('pointerdown', (e) => this.down(e));
+    s.addEventListener('pointerdown', (e) => { this.lastDown = e.pointerType; this.down(e); });
     s.addEventListener('pointermove', (e) => this.queueMove(e));
     s.addEventListener('pointerup', (e) => this.up(e));
     const lostCapture = e => {
@@ -2004,6 +2018,7 @@ export class Reader {
     }, { passive: true });
     s.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.textLayer, .sel-h')) e.preventDefault(); });
     s.addEventListener('dblclick', (e) => {   // the mouse: a double click chooses the word
+      if (this.lastDown === 'touch') return;   // (a finger's two taps end in one too: they have zoomed, tap())
       const c = this.caretAt(e.clientX, e.clientY); if (!c) return;
       const w = this.wordAt(c); this.sel = { a: w.a, b: w.b };
       if (this.drawSel()) this.selPop(); else this.clearSel();
@@ -2012,50 +2027,6 @@ export class Reader {
     this.wireZoom();
     this.onKey = (e) => this.key(e);
     document.addEventListener('keydown', this.onKey);
-    // Safari on the iPad now and then never tells the page a finger or the Pencil has lifted (no pointerup, no
-    // pointercancel): the drag would be thought still going — the screen carried on and every touch after taken for it,
-    // the reader seeming frozen. When the last touch leaves the glass, a drag still open a moment later is ended as if
-    // lifted where it last was.
-    this.interruptDrag = (closing = false) => {
-      this.cancelFoot();
-      // touchend may have confirmed a stroke while we are still waiting
-      // for pointerup. A later cancellation must not erase that endpoint.
-      if (this.drag?.mode === 'mark' && this.drag.lifted && (closing || this.drag.liftPoint)) {
-        try { this.finishLift(this.drag); }
-        catch {
-          // A replaced text layer can invalidate a Range. Still release
-          // capture and remove the old reader's listeners on the way out.
-          this.o?.toast?.('마지막 표시를 저장했는지 확인해 주세요.', 6000);
-        }
-      }
-      this.endPress();
-      this.stopDragFrames();
-      const d = this.drag;
-      this.drag = this.tapStart = null; this.resumeFit();
-      this.loupeOff();
-      this.clearPreview();
-      if (d) { try { s.releasePointerCapture(d.pid); } catch {} }
-      if (!closing && this.sel) this.selPop();
-    };
-    this.onReaderHidden = () => {
-      if (!document.hidden) return;
-      this.cancelTabDrag?.(); this.cancelColorDrag?.();
-      clearTimeout(this.hitTimer);
-      this.cancelFoot();
-      // iPadOS may suspend a pinch without touchend. Discard the temporary
-      // transform so the next Pencil contact can start a fresh selection.
-      if (this.two) {
-        if (this.two.pinching) {
-          this.pagesEl.style.transform = '';
-          this.pagesEl.style.transformOrigin = '';
-        }
-        this.two = null; this.resumeFit();
-      }
-      if (this.drag?.lifted) this.finishLift(this.drag);
-      if (this.drag || this.press || this.lp?.on) this.interruptDrag();
-      this.lastTap = this.tapStart = null;
-    };
-    document.addEventListener('visibilitychange', this.onReaderHidden);
     // Finish active drags in capture phase, even if a nested control stops
     // propagation. up() clears tapStart, so the bubble phase cannot tap twice.
     this.onLift = e => {
@@ -2067,22 +2038,6 @@ export class Reader {
       }
     };
     for (const t of ['pointerup','pointercancel']) document.addEventListener(t, this.onLift, true);
-    this.onBlur = () => {
-      this.lastTap = this.tapStart = null;
-      this.cancelTabDrag?.(); this.cancelColorDrag?.();
-      clearTimeout(this.hitTimer);
-      this.cancelFoot();
-      if (this.two) this.twoEnd({ touches: [] });
-      if (this.drag?.lifted) this.finishLift(this.drag);
-      if (this.drag || this.press || this.lp?.on) this.interruptDrag();
-    };
-    for (const t of ['blur','pagehide']) window.addEventListener(t, this.onBlur);
-    this.finishLift = d => {
-      if (this.drag !== d || this.dead) return;
-      const pt = d.liftPoint;
-      this.up({ pointerId:d.pid, clientX:pt?.x ?? d.lastX ?? d.x, clientY:pt?.y ?? d.lastY ?? d.y,
-        type:pt ? 'pointerup' : undefined, pointerType:d.pointerType, preventDefault() {} });
-    };
     const sameContact = (active, t) => t.identifier === active.touchId &&
       (!t.touchType || (t.touchType === 'stylus') === (active.pointerType === 'pen'));
     const otherContact = (active, e) => {
@@ -2094,6 +2049,10 @@ export class Reader {
       return active.pointerType === 'pen' && changed.every(t => t.touchType === 'direct') &&
         s.hasPointerCapture?.(active.pid) === true;
     };
+    // Safari on the iPad now and then never tells the page a finger or the Pencil has lifted (no pointerup, no
+    // pointercancel): the drag would be thought still going — the screen carried on and every touch after taken for it,
+    // the reader seeming frozen. When the last touch leaves the glass, a drag still open a moment later is ended as if
+    // lifted where it last was.
     this.onTouchGone = (e) => {
       if (this.dead || this.earlierContact(e)) return;
       // (two fingers whose page's words were laid again mid-gesture: their touchend reaches no listener of the scroller, and
@@ -2175,17 +2134,23 @@ export class Reader {
     document.addEventListener('pointerdown', this.onDocDown, true);
   }
 
+  // the page under a point of the screen, by the pages' own places: asking the browser for every element there
+  // (elementsFromPoint, through a page's ~900 runs of letters) was most of what a stroke cost at each move. None outside
+  // this reader's own pages: a captured pointer may be over the other paper, or in the gap between two pages.
+  pageUnder(x, y) {
+    if (!over(this.scroller, x, y)) return null;
+    const p = this.pages[this.pageAtY(y - this.pagesEl.getBoundingClientRect().top)];
+    return p && over(p.el, x, y, p.c1) ? p : null;   // (c1: cut off the page's foot, layout())
+  }
+
   // caret position under a point: by the page's own letters, the line nearest the point first (the middle of each line, so a
   // point between two lines goes to the nearer, and a tall box of one line does not reach into the next), then the letter.
   // o.line: y is the middle of the line a finger is held on (stay()): a letter of that line, however far past its end the
   // finger has gone (a paragraph's short last line is taken to its end, not traded for the full line above it);
   // o.near: no farther than this many of its line's heights from a letter (a press on the margin chooses nothing)
   caretAt(x, y, o = {}) {
-    const pgEl = document.elementsFromPoint(x, y).map((e) => e.closest && e.closest('.pg')).find(Boolean);
-    const p = pgEl ? this.pages[Number(pgEl.dataset.n)] : null;
-    // The other pane may contain a different page with the very same
-    // index. A captured pointer can cross the divider before the lift.
-    if (!p || p.el !== pgEl || !p.tl) return null;
+    const p = this.pageUnder(x, y);
+    if (!p?.tl) return null;
     let best = null, bd = Infinity;
     // Cache only for this drag and text layer. Scroll translates the layer without
     // changing its local boxes. Zoom, a new layer or a new page requires fresh boxes.
@@ -2304,7 +2269,10 @@ export class Reader {
         this.finishLift(this.drag);
       }
     }
-    if (this.two && (e.pointerType === 'touch' || e.pointerType === 'pen') && e.isPrimary) this.twoEnd({ touches: [] });   // (no finger left down: its end went unheard)
+    if (this.two && e.isPrimary) {
+      if (e.pointerType === 'pen') this.dropPinch();   // (the Pencil landing beside a resting palm)
+      else if (e.pointerType === 'touch') this.twoEnd({ touches: [] });   // (no finger left down: its end went unheard)
+    }
     if (this.two || !e.isPrimary) return;
     // A fresh primary contact supersedes a missed lift. Never re-use a
     // previous selection's lens, page metrics or queued animation frame.
@@ -2422,8 +2390,7 @@ export class Reader {
   // broken preview has no reliable endpoint and must not be committed.
   abortSelection() {
     const mark=this.drag?.mode==='mark';
-    this.tapStart=null;
-    this.endPress(); this.cancelDrag(); this.clearSel();
+    this.cancelDrag(); this.clearSel();
     if (mark) this.o?.toast?.('페이지가 바뀌어 마지막 표시를 취소했습니다. 다시 그어 주세요.',4000);
   }
   queueMove(e) {
@@ -2600,9 +2567,7 @@ export class Reader {
     try { return this.completeInput(e); }
     catch {
       // A page can be replaced during a real or recovered release.
-      if (this.drag===active) this.cancelDrag();
-      this.loupeOff();
-      this.clearPreview();
+      this.cancelDrag();
       this.o?.toast?.('마지막 표시를 저장했는지 확인해 주세요.',6000);
     }
   }
@@ -2624,10 +2589,7 @@ export class Reader {
         }
         this.flushMove(d);
       } finally {
-        this.stopDragFrames();
-        this.drag = this.tapStart = null; this.resumeFit();
-        this.loupeOff();
-        try { this.scroller.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        this.letGo();
       }
       if (d.mode === 'mark') {
         if (d.moved && d.range) {
@@ -2646,6 +2608,13 @@ export class Reader {
     if (ts?.id === e.pointerId) this.tapStart = null;
     if (isTap && !this.two) this.tap(e.clientX, e.clientY, e.pointerType, ts.previous);
   }
+  // the lift the browser never told of, or told of late: ended where the contact last was
+  finishLift(d) {
+    if (this.drag !== d || this.dead) return;
+    const pt = d.liftPoint;
+    this.up({ pointerId:d.pid, clientX:pt?.x ?? d.lastX ?? d.x, clientY:pt?.y ?? d.lastY ?? d.y,
+      type:pt ? 'pointerup' : undefined, pointerType:d.pointerType, preventDefault() {} });
+  }
   stopDragFrames() {
     if (this.drag?.quietTimer!=null) {
       clearTimeout(this.drag.quietTimer);
@@ -2655,29 +2624,40 @@ export class Reader {
     this.asRaf = null;
     if (this.drag && this.drag.frame != null) cancelAnimationFrame(this.drag.frame);
   }
-  cancelDrag() {
+  // The one way out of a contact, however it ends (lifted, cancelled, lost, superseded, the reader closed): its timers and
+  // frames, the loupe and the capture all go here, so none can outlive it.
+  letGo() {
     const d = this.drag;
     this.stopDragFrames();
-    this.drag = null; this.resumeFit();
+    clearTimeout(this.pressT);
+    this.drag = this.press = this.tapStart = null; this.resumeFit();
     this.loupeOff();
-    this.clearPreview();
-    if (d) { try { this.scroller.releasePointerCapture(d.pid); } catch {} }
+    if (d) { try { this.scroller.releasePointerCapture(d.pid); } catch { /* already lost */ } }
+  }
+  cancelDrag() { this.letGo(); this.clearPreview(); }
+  // a contact ended by something else than its lift; what a finger had chosen by then stays chosen
+  interruptDrag(closing = false) {
+    this.cancelFoot();
+    // touchend may have confirmed a stroke while we are still waiting
+    // for pointerup. A later cancellation must not erase that endpoint.
+    if (this.drag?.lifted && (this.drag.mode === 'mark' || !closing)) this.finishLift(this.drag);
+    this.cancelDrag();
+    if (!closing && this.sel) this.selPop();
   }
   tap(x, y, type, previous = this.lastTap) {
     this.cancelFoot();
     if (this.sel) { this.clearSel(); this.hidePop(); this.lastTap = null; return; }   // a tap away from what is chosen lets it go
-    const pgEl = document.elementsFromPoint(x, y).map((e) => e.closest && e.closest('.pg')).find(Boolean);
-    const p = pgEl && this.pages[Number(pgEl.dataset.n)];
-    // Pointer capture can end a tap over the other paper, even on the same page number.
-    if (pgEl && p?.el !== pgEl) { this.lastTap = null; this.hidePop(); return; }
+    // Pointer capture can end a tap over the other paper.
+    if (!over(this.scroller, x, y)) { this.lastTap = null; this.hidePop(); return; }
+    const p = this.pageUnder(x, y);
     // two quick taps of a finger in one place: closer (or back to the fitted size) — see dblZoom
     if (type === 'touch') {
       const lt = previous, now = Date.now();
       this.lastTap = { x, y, t: now };
       if (lt && now - lt.t < 330 && Math.hypot(x - lt.x, y - lt.y) < 32) { this.lastTap = null; this.hidePop(); this.dblZoom(x, y); return; }
     }
-    if (!pgEl) { this.hidePop(); return; }
-    const pr = pgEl.getBoundingClientRect();
+    if (!p) { this.hidePop(); return; }
+    const pr = p.el.getBoundingClientRect();
     const fx = (x - pr.left) / pr.width, fy = (y - pr.top) / pr.height;
     // the small targets first (a cited case or article), then the marks they may lie in
     const c = this.caseAt(p, fx, fy);
@@ -2708,8 +2688,6 @@ export class Reader {
     }
     if (f.length !== 2 || (this.drag && (this.drag.mode === 'mark' || this.drag.pointerType === 'pen'))) return;
     clearTimeout(this.hitTimer);
-    this.endPress(); this.loupeOff();
-    this.tapStart = null;
     this.cancelDrag();
     const [a, b] = f;
     const two = this.two = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2, top: this.scroller.scrollTop, left: this.scroller.scrollLeft, k: 1 };
@@ -2744,8 +2722,17 @@ export class Reader {
       this.scroller.scrollLeft = t.left - (mx - t.mx);
     }
   }
+  // Two touches that were no pinch: a palm on the glass, its two sides drifting a few pixels apart, until the Pencil lands or
+  // iPadOS takes its touches back; or the app put away. The pages go back to the size they had. Committed as a zoom, it laid
+  // every page out anew under the Pencil: the stroke lost, the page drawn again, the reader standing still meanwhile.
+  dropPinch() {
+    if (!this.two) return;
+    if (this.two.pinching) this.pagesEl.style.transform = this.pagesEl.style.transformOrigin = '';
+    this.two = null; this.resumeFit();
+  }
   twoEnd(e) {
     const t = this.two; if (!t || this.fingers(e).length >= 2) return;
+    if (e.type === 'touchcancel' && !this.fingers(e, null).length) { this.dropPinch(); return; }
     this.two = null; this.resumeFit();
     if (t.pinching) {
       this.pagesEl.style.transform = ''; this.pagesEl.style.transformOrigin = '';
@@ -2931,8 +2918,7 @@ export class Reader {
     this.noteView = null; this.noteTrail = [];
     // Resolve a completed stroke before removing its PDF text layer. Do
     // not persist an unfinished preview when switching tabs mid-stroke.
-    if (this.interruptDrag) this.interruptDrag(true);
-    else this.stopDragFrames();
+    this.interruptDrag(true);
     this.dead = true;
     this.clearFlash();
     if (this.wheelZoom?.frame != null) cancelAnimationFrame(this.wheelZoom.frame);
@@ -2953,7 +2939,7 @@ export class Reader {
     document.removeEventListener('touchend', this.onTouchGone, true); document.removeEventListener('touchcancel', this.onTouchGone, true);
     for (const t of ['touchstart', 'touchend', 'touchcancel']) document.removeEventListener(t, this.onTouchCount, true);
     for (const t of ['touchend', 'touchcancel', 'pointerup']) document.removeEventListener(t, this.onAllUp, true);
-    clearTimeout(this.restT); this.endPress(); this.loupeOff();
+    clearTimeout(this.restT);
     if (this.lp?.cv) this.lp.cv.width = this.lp.cv.height = 0;
     for (const p of this.pages) {
       this.release(p);

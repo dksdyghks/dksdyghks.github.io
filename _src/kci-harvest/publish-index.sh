@@ -6,7 +6,7 @@ git config user.name 'github-actions[bot]'
 git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
 counts=$(python3 - <<'PY'
 import json, subprocess
-p = '1502/kciq/fast/v.json'
+p = '1502/kciq/index.json'
 before = json.loads(subprocess.check_output(['git','show','HEAD:'+p]))
 after = json.loads(subprocess.check_output(['git','show',':'+p]))
 print(f"KCI {before['n']:,} → {after['n']:,}건. 수집 자료 변경에 따라 색인과 논문별 중복 검사를 함께 검증.")

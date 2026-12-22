@@ -2,83 +2,67 @@
 Run python3 _src/check-public-coverage.py. Journal numbers are snapshot-local.
 """
 import argparse
-import base64
+import hashlib
 import json
 import re
+import struct
 from collections import Counter, defaultdict
 from pathlib import Path
 
 
-def rows_from(folder, stats=None):
+def rows_from(folder):
     blocks = sorted(folder.glob("[0-9]*.tsv"), key=lambda path: int(path.stem))
     if not blocks:
         raise ValueError("No public catalogue blocks")
     for block in blocks:
-        with block.open(encoding="utf-8") as stream:
-            for line_number, line in enumerate(stream, 1):
-                row = line.rstrip("\n").split("\t")
-                if (len(row) not in (14, 15) or not row[12].strip()
-                        or (row[0] and not re.fullmatch(r"ART[0-9]{9}", row[0]))
-                        or (not row[0] and (row[1] or not re.fullmatch(r"[0-9]{4}00", row[3])))):
-                    raise ValueError(f"Unexpected public catalogue row {block.name}:{line_number}")
-                if stats is not None:
-                    stats["rows"] += 1
-                    stats["unidentified"] += not row[0]
-                    stats["keyword_column"] += len(row) == 15 and bool(row[14].strip())
-                yield row
+        for line_number, line in enumerate(block.read_text(encoding="utf-8").split("\n")[:-1], 1):
+            row = line.split("\t")
+            if (len(row) not in (14, 15) or not row[12].strip()
+                    or (row[0] and not re.fullmatch(r"ART[0-9]{9}", row[0]))
+                    or (not row[0] and (row[1] or not re.fullmatch(r"[0-9]{4}00", row[3])))):
+                raise ValueError(f"Unexpected public catalogue row {block.name}:{line_number}")
+            yield row
 
 
-def verify_bundles(root):
-    """Validate both representations and row offsets without network access."""
-    def read(path):
-        return json.loads(path.read_text(encoding="utf-8"))
+def varints(data):
+    out, x, shift = [], 0, 0
+    for byte in data:
+        x |= (byte & 127) << shift
+        shift += 7
+        if byte < 128:
+            out.append(x)
+            x = shift = 0
+    return out
 
-    fast = root / "fast"
-    meta = read(root / "v.json")
-    release = read(fast / "v.json")
-    if not meta.get("v") or any(release.get(k) != v for k, v in meta.items()):
-        raise ValueError("Manifest mismatch")
 
-    def bundle(name):
-        obj = read(fast / (name + ".json"))
-        if obj["v"] != meta["v"]:
-            raise ValueError("Wrong version in " + name)
-        return obj["data"]
-
-    def compare(path, data):
-        if (root / path).read_bytes() != data:
-            raise ValueError("Bundle mismatch " + path)
-        return len(data)
-
-    size = compare("f.bin", base64.b64decode(bundle("fields"), validate=True))
-    if size != 7 * meta["n"]:
-        raise ValueError("Wrong field count")
-    articles = {}
-    for start in range(0, meta["n"], meta["block"]):
-        block = start // meta["block"]
-        data = bundle(f"m{block}")
-        size += compare(f"m/{block}.tsv", data.encode("utf-8"))
-        lines = data.removesuffix("\n").split("\n")
-        if len(lines) != min(meta["block"], meta["n"] - start):
-            raise ValueError(f"Wrong row count in m{block}")
-        for i, line in enumerate(lines, start):
-            article = line.partition("\t")[0]
-            if article:
-                if article in articles:
-                    raise ValueError("Repeated article " + article)
-                articles[article] = i
-    if articles != bundle("articles"):
-        raise ValueError("Article offsets disagree")
-    group = release["group"]
-    if group not in (1, 2, 8):
-        raise ValueError("Unexpected shard group")
-    for start in range(0, meta["shards"], group):
-        pack = bundle(f"p{start // group}")
-        for i in range(start, min(start + group, meta["shards"])):
-            size += compare(f"p/{i}.bin", base64.b64decode(pack[str(i)], validate=True))
-    if release.get("refs"):
-        bundle("refs")
-    return size
+def standing_rows(root):
+    """The papers' rows, newest first, and the bytes read: every file as the manifest has it, all in agreement."""
+    meta = json.loads((root / "index.json").read_text(encoding="utf-8"))
+    files = {}
+    for name, want in meta["files"].items():
+        files[name] = (root / name).read_bytes()
+        if hashlib.sha256(files[name]).hexdigest()[:10] != want:
+            raise ValueError("Not the published file " + name)
+    rows = list(rows_from(root / "m"))
+    if len(rows) != meta["slots"]:
+        raise ValueError("Wrong row count")
+    runs = varints(files["order.bin"])
+    order = [n for first, count in zip(runs[::2], runs[1::2]) for n in range(first, first + count)]
+    if len(order) != meta["n"] or len(set(order)) != len(order) or max(order) >= len(rows):
+        raise ValueError("Wrong order")
+    if sum(j[2] for j in meta["journals"]) != meta["n"]:
+        raise ValueError("Wrong journal counts")
+    base = rows[:meta["base"]]
+    if files["f.bin"] != b"".join(struct.pack("<HHHB", int(r[2]), int(r[3][:4] or 0) * 13 + int(r[3][4:] or 0),
+                                              min(int(r[9] or 0), 65535), int(r[8])) for r in base):
+        raise ValueError("f.bin disagrees with the rows")
+    if files["ids.bin"] != struct.pack("<%dI" % len(base), *(int(r[0][3:] or 0) for r in base)):
+        raise ValueError("ids.bin disagrees with the rows")
+    standing = [rows[n] for n in order]
+    ids = [r[0] for r in standing if r[0]]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Repeated article")
+    return standing, sum(map(len, files.values()))
 
 
 def audit(rows, sources):
@@ -159,13 +143,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--index", type=Path, default=public / "kciq")
     root = parser.parse_args().index
-    size = verify_bundles(root)
-    stats = Counter()
-    count, keys, warnings, missing = audit(rows_from(root / "m", stats), sources)
-    if stats["rows"] != json.loads((root / "v.json").read_text())["n"]:
-        raise ValueError("Unexpected total row count")
-    print(f"rows={stats['rows']} unidentified={stats['unidentified']} "
-          f"keyword_column={stats['keyword_column']} verified_raw_bytes={size}")
+    rows, size = standing_rows(root)
+    count, keys, warnings, missing = audit(rows, sources)
+    print(f"rows={len(rows)} unidentified={sum(not r[0] for r in rows)} "
+          f"keyword_column={sum(bool(r[14:] and r[14].strip()) for r in rows)} verified_raw_bytes={size}")
     if not count:
         raise ValueError("Empty public catalogue")
     print(f"#12 articles={count} distinct DOI={keys['DOI']} OAI={keys['OAI']}")

@@ -3037,7 +3037,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .paper-sheet .cs-closed .btn.ghost { background: var(--card); box-shadow: inset 0 0 0 1px var(--rule), 0 1px 2px #0F1A2B0A; }
 .paper-sheet .cs-closed .btn.ghost:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, var(--rule)), 0 1px 2px #0F1A2B0F; }
 /* (said once: the box already says there is no free full text) */
-.paper-sheet .cs-access:has(.cs-closed:not([hidden])) .cs-get-at .cs-probe { display: none; }
+.paper-sheet .cs-access:has(.cs-closed:not([hidden]) b:not([hidden])) .cs-get-at .cs-probe { display: none; }
 
 /* Research notes. Keep the reader's page, the note and the cited passage distinct. */
 @media screen {

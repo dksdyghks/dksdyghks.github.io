@@ -11,7 +11,7 @@ import { sendResearchDraft } from './app-memos.js';
 import { tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsSheet, tabsPanel } from './app-shelf.js';
 import { ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper } from './app-papers-find.js';
 import { kciExtraReady, kciAddSaved } from './app-kci.js';
-import { kciAvailable, matchingFile, shelfTitles } from './app-paper-sheet.js';
+import { paperLinks, readableMark, matchingFile, shelfTitles } from './app-paper-sheet.js';
 import { citedCase, lawRow } from './app-law-screens.js';
 import { appendShelfCites, courtSheet, lawGo, holdingSheet, caseSheet } from './app-bills.js';
 import { textOf } from './app-tables.js';
@@ -392,7 +392,7 @@ function relatedSheet(text, again = false, passage = null) {
         let b=rows.find(item=>item.r===r)?.button;
         if (!b) { b=el('button','lrow pp-row'); b.type='button'; }
         const meta=[r.a.slice(0,3).join('·'),r.journal,r.y].filter(Boolean).join(' · ');
-        const body=`<b>${esc(r.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : kciAvailable(r) ? ' <em class="pp-open">KCI 원문</em>' : ''}</b><span>${esc(meta)}</span>${r.ab ? `<span class="pp-ab">${paperExcerpt(r.ab,q)}</span>` : ''}`;
+        const body=`<b>${esc(r.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : readableMark(r)}</b><span>${esc(meta)}</span>${r.ab ? `<span class="pp-ab">${paperExcerpt(r.ab,q)}</span>` : ''}`;
         if (b._summary!==body) { b.innerHTML=body; b._summary=body; }
         b.dataset.rel=i;
         if (list.children[i]!==b) list.insertBefore(b,list.children[i] || null);
@@ -408,6 +408,7 @@ function relatedSheet(text, again = false, passage = null) {
       disconnect(); openPaper(rows[b.dataset.rel].r, () => { if (S.reader === rd) relatedSheet(q, true, passage); });
     };
     v.start(); feed.hear.add(paint); paint();
+    paperLinks().then(paint);   // (the publishers' catalogue may add or withdraw a mark)
     // A search started in the reader can precede the first visit to Papers.
     // Include the same local KCI additions without delaying the first result.
     if (LOCAL_KCI) kciExtraReady().then(() => {

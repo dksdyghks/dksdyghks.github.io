@@ -6,31 +6,40 @@ can be dated (their authors, volume and issue where KCI's yearly list or the sam
 KCI's yearly list (shelf/kci/bulk/, kci_bulk.py) neither has: these have no id (an empty first column), no month and, in the
 abstract's place, their keywords ('주제어: …'); a journal list's paper has its keywords there too.
 
-  shelf/kciq/v.json       { v, n, shards, block, journals:[[name, publisher, count], …], ymMin, ymMax, stop, built }
-  shelf/kciq/f.bin        for each paper, in the index's order (newest first): u16 journalIdx, u16 ym (year*13+month,
-                          month 0 when unknown), u16 cites (capped 65535), u8 flags (bit0 원문 공개) — so the whole set can be
-                          filtered (by journal, by year) and sorted (by date, by times cited) without the rows
-  shelf/kciq/m/<b>.tsv    the papers b*block … , one a line (for showing a page of results):
+A paper's row, once published, keeps its number and its bytes: what is new, or changed in any way, is a new row at the end,
+and order.bin says which rows stand and in what order. So a day's refresh adds a few rows and leaves the rest of the files
+as they are: little for git to keep, little for a device to fetch. The published files are the only record of the numbers.
+
+  shelf/kciq/index.json   { n, slots, base, shards, block, journals:[[name, publisher, count(, KCI number)], …], ymMin, ymMax,
+                          stop, checked, built, files:{ name: the first 10 hex digits of its SHA-256 } } — n papers in
+                          slots rows; a journal keeps its place in the list too
+  shelf/kciq/order.bin    the numbers of the papers, newest first, as runs of following numbers (varints: first, how many)
+  shelf/kciq/m/<b>.tsv    the rows b*block …, one a line:
                           id \t o \t journalIdx \t yyyymm \t vol \t iss \t fp \t lp \t open \t cites \t doi \t authors \t title \t abLead [\t keywords]
-  shelf/kciq/p/<k>.bin    the two-letter pieces whose hash is k, each with the papers that hold it — in their title (with
+The rest is made from the first `base` rows. The app reads the rows after them (TAIL at most) as they are; when there are
+more, base moves to the end:
+  shelf/kciq/f.bin        for each row: u16 journalIdx, u16 ym (year*13+month, month 0 when unknown), u16 cites (capped
+                          65535), u8 flags (bit0 원문 공개) — so the whole set can be filtered (by journal, by year) and
+                          sorted (by times cited) without the rows
+  shelf/kciq/ids.bin      for each row: u32, the number in its KCI id (0: none)
+  shelf/kciq/refs.json    { case number: [[row, 0 in the title | 1 in the abstract or keywords], …] }
+  shelf/kciq/p/<k>.bin    the two-letter pieces whose hash is k, each with the rows that hold it — in their title (with
                           the authors and the journal), else only in the start of their abstract (two lists, so a search
                           can put first the papers whose title says what was asked)
-
-A paper's number in the index follows its date: the newest first (year, then month, then journal, then volume and issue
-descending). So the papers holding every piece asked for, taken in that order, are already the newest to show first.
+  (shelf/kciq/fast/       the layout before 2026-12-22, left as it was for an app not opened since; nothing here reads it)
 
 A piece is two letters next to each other within a word (letters: Hangul, Latin, digits, Hanja); a word of one letter has
 none, nor does a piece with a digit in it. The pieces nearly every paper has are left out (STOP of them) and listed in
-v.json. Shard file: the same shape as shelf/precq/p, but each piece has two lists (title, abstract) not three.
+index.json. Shard file: the same shape as shelf/precq/p, but each piece has two lists (title, abstract) not three.
 
-  python3 kci_index.py <shelf/kci> <shelf/kciq> [commit]
+  python3 kci_index.py <shelf/kci> <shelf/kciq>
 """
-import base64, collections, datetime, hashlib, json, os, re, struct, sys, unicodedata
-import io
+import collections, datetime, hashlib, json, os, re, struct, sys, unicodedata
 from pathlib import Path
 import kci_jlist
 
-SHARDS, BLOCK, NAME, LEAD = 256, 512, 300, 320   # (blocks of 512: a page of 20 rows reads small files as the index grows)
+SHARDS, BLOCK, LEAD = 256, 128, 320   # (a page of 20 rows is found in a dozen blocks or more: 24 KB each as sent)
+TAIL = 2048   # rows after `base` at most: what a device reads whole, and how seldom the shards are made again
 STOP_FRAC, STOP_FLOOR = 0.5, 64   # a piece in half the papers or more (and at least STOP_FLOOR of them) is left out of a search
 LETTERS = re.compile(r'[^0-9A-Za-zㄱ-ㆎ가-힣㐀-䶿一-鿿豈-﫿]+')
 
@@ -532,18 +541,154 @@ def apply_catalog_keywords(docs, path):
             row['annual_kw'] = combined
 
 
-def write_changed(path, content):
-    """Avoid dirtying unchanged blocks, including date-stable manifests."""
-    path = Path(path)
-    if not path.is_file() or path.read_bytes() != content:
-        path.write_bytes(content)
+def digest(data):
+    return hashlib.sha256(data).hexdigest()[:10]
 
 
-def write_json(path, obj):
-    write_changed(path, json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+def write_changed(path, data):
+    """Never half a file, and none written again with the same bytes."""
+    if not path.is_file() or path.read_bytes() != data:
+        part = path.with_name(path.name + '.part')
+        part.write_bytes(data)
+        os.replace(part, path)
 
 
-def main(src, dst, commit=''):
+def published(dst):
+    """The manifest and the rows of the index in dst; none before the first. Rows that are not the manifest's stop the
+    build: numbering them anew would make every device and git take the whole index again."""
+    path = Path(dst, 'index.json')
+    if not path.is_file():
+        return {}, []
+    old, rows = json.loads(path.read_text(encoding='utf-8')), []
+    for b in range(0, old['slots'], old['block']):
+        name = 'm/%d.tsv' % (b // old['block'])
+        data = Path(dst, name).read_bytes()
+        if digest(data) != old['files'][name]:
+            sys.exit('%s/%s is not the published one: restore %s from git' % (dst, name, dst))
+        rows += data.decode('utf-8').split('\n')[:-1]
+    return old, rows
+
+
+def year_month(r):
+    y, m = num(r.get('y')), num(r.get('m'))
+    return y, m if 1 <= m <= 12 else 0   # (0: unknown)
+
+
+def row_of(r, journal):
+    y, m = year_month(r)
+    cells = [r.get('id', ''), r.get('o', ''), journal, '%04d%02d' % (y, m) if y else '',
+             *(num(r.get(k)) or '' for k in ('v', 'i', 'fp', 'lp')), 1 if r.get('open') else 0, num(r.get('c')) or '',
+             r.get('doi', ''), '·'.join(r.get('a', [])), r.get('t', ''), re.sub(r'\s+', ' ', r.get('ab', ''))[:LEAD]]
+    if r.get('annual_kw'):
+        cells.append(r['annual_kw'])
+    return '\t'.join(re.sub(r'\s+', ' ', str(x)) for x in cells)
+
+
+def numbered(docs, old, rows):
+    """docs (newest first) as rows after those published → journals, all rows, the number of each doc's row."""
+    count = collections.Counter((r.get('j', ''), r.get('p', '')) for r in docs)
+    journals = [tuple(j[:2]) for j in old.get('journals', [])]
+    seen = set(journals)
+    journals += [k for k, _ in count.most_common() if k not in seen]
+    place = {k: i for i, k in enumerate(journals)}
+    known = collections.defaultdict(collections.deque)
+    for i, row in enumerate(rows):
+        known[row].append(i)
+    rows, order = rows[:], []
+    for r in docs:
+        row = row_of(r, place[r.get('j', ''), r.get('p', '')])
+        if known.get(row):
+            order.append(known[row].popleft())
+        else:
+            order.append(len(rows))
+            rows.append(row)
+    return [[*k, count[k]] + ([BY_VENUE[k]] if k in BY_VENUE else []) for k in journals], rows, order
+
+
+def base_files(rows, journals):
+    """What is made of the first rows, by name, and the pieces left out: the same rows, the same bytes."""
+    fields, ids, refs = bytearray(), bytearray(), collections.defaultdict(list)
+    lists = collections.defaultdict(lambda: ([], []))
+    for i, row in enumerate(rows):
+        c = row.split('\t')
+        ym = int(c[3][:4]) * 13 + int(c[3][4:]) if c[3] else 0   # *13 so Dec-Y and unknown-month-(Y+1) never collide
+        fields += struct.pack('<HHHB', int(c[2]), min(ym, 65535), min(int(c[9] or 0), 65535), int(c[8]))
+        ids += struct.pack('<I', int(c[0][3:]) if re.fullmatch('ART[0-9]{9}', c[0]) else 0)
+        # A case number cannot be represented by letter pieces: its rows are listed whole.
+        for level, text in enumerate(c[12:]):
+            for key in case_refs(text):
+                if not refs[key] or refs[key][-1][0] != i:
+                    refs[key].append([i, min(level, 1)])
+        # a paper's title, authors and journal (list 0), and what only the start of its abstract or its keywords have (list 1)
+        head = pieces(' '.join([c[12], c[11], journals[int(c[2])][0]]))
+        for f, found in enumerate((head, pieces(' '.join(c[13:])) - head)):
+            for p in found:
+                lists[p][f].append(i)
+    cut = max(STOP_FLOOR, int(STOP_FRAC * len(rows)))   # only near-universal pieces (으로, 하는 …), not topical ones (입법, 선거)
+    stop = sorted(p for p, (a, b) in lists.items() if len(a) + len(b) >= cut)
+    shards = [[] for _ in range(SHARDS)]
+    for p in sorted(lists.keys() - set(stop)):
+        shards[hash_of(p, SHARDS)].append(p)
+    files = {'f.bin': bytes(fields), 'ids.bin': bytes(ids), 'refs.json': dumped(refs)}
+    for k, found in enumerate(shards):
+        head, data = bytearray(struct.pack('<H', len(found))), bytearray()
+        for p in found:
+            head += struct.pack('<HH', ord(p[0]), ord(p[1]))
+            for held in lists[p]:
+                start, last = len(data), 0
+                for i in held:
+                    varint(i - last, data)
+                    last = i
+                head += struct.pack('<II', len(data) - start, len(held))
+        files['p/%d.bin' % k] = bytes(head + data)
+    return files, stop
+
+
+def dumped(obj):
+    return json.dumps(obj, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+
+
+def publish(docs, dst, issue_links):
+    old, rows = published(dst)
+    if len(docs) < 0.9 * old.get('n', 0):   # (a source not read whole: neither papers nor numbers are given up for it)
+        sys.exit('only %d papers of %d: %s left as it was' % (len(docs), old['n'], dst))
+    journals, rows, order = numbered(docs, old, rows)
+    if len(rows) - len(order) > max(TAIL, len(order) // 4):   # (too many rows no longer stand: numbered anew)
+        old = {}
+        journals, rows, order = numbered(docs, old, [])
+    base = old.get('base', 0)
+    if not old or len(rows) - base > TAIL:
+        base = len(rows)
+    files, stop = base_files(rows[:base], journals)
+    for b in range(0, len(rows), BLOCK):
+        files['m/%d.tsv' % (b // BLOCK)] = ''.join(row + '\n' for row in rows[b:b + BLOCK]).encode('utf-8')
+    runs, first = bytearray(), 0
+    for i in range(1, len(order) + 1):
+        if i == len(order) or order[i] != order[i - 1] + 1:
+            varint(order[first], runs)
+            varint(i - first, runs)
+            first = i
+    files['order.bin'] = bytes(runs)
+    yms = [y * 13 + m for y, m in map(year_month, docs) if y]
+    meta = dict(n=len(order), slots=len(rows), base=base, shards=SHARDS, block=BLOCK, journals=journals,
+                ymMin=min(yms, default=0), ymMax=max(yms, default=0), stop=stop, checked=issue_links(journals),
+                files={name: digest(files[name]) for name in sorted(files)})
+    # Keep the release date stable on a repeat build of the same index.
+    built = old.get('built') if {k: v for k, v in old.items() if k != 'built'} == json.loads(dumped(meta)) else None
+    meta['built'] = built or datetime.date.today().isoformat()
+    # The manifest goes last and only then is anything dropped: a build cut short leaves the published rows whole.
+    for sub in ('m', 'p'):
+        os.makedirs(os.path.join(dst, sub), exist_ok=True)
+    for name, data in files.items():
+        write_changed(Path(dst, name), data)
+    write_changed(Path(dst, 'index.json'), dumped(meta))
+    for path in Path(dst, 'm').glob('*.tsv'):
+        if re.fullmatch('0|[1-9][0-9]*', path.stem) and 'm/' + path.name not in files:
+            path.unlink()
+    print(len(order), 'papers in', len(rows), 'rows,', len(rows) - base, 'after base,', len(journals), 'journals')
+
+
+def main(src, dst):
     law = os.path.join(src, 'law')
     papers = {}
     for name in sorted(os.listdir(law)) if os.path.isdir(law) else []:
@@ -620,165 +765,35 @@ def main(src, dst, commit=''):
     if not docs:
         sys.exit('no law papers to index')
     # newest first: year, then month, then journal, then volume and issue descending, then first page
-    def ym(r):
-        y, m = num(r.get('y')), num(r.get('m'))
-        return y * 13 + (m if 1 <= m <= 12 else 0) if y else 0   # month 0..12 (0 = unknown); *13 so Dec-Y and unknown-month-(Y+1) never collide
-    docs.sort(key=lambda r: (-ym(r), r.get('j', ''), -num(r.get('v')), -num(r.get('i')), num(r.get('fp')), r.get('id', ''), r.get('t', '')))
+    def when(r):
+        y, m = year_month(r)
+        return (-y, -m if y else 0)
+    docs.sort(key=lambda r: (when(r), r.get('j', ''), -num(r.get('v')), -num(r.get('i')), num(r.get('fp')), r.get('id', ''), r.get('t', '')))
 
-    # the journals, most papers first
-    jc = collections.Counter((r.get('j', ''), r.get('p', '')) for r in docs)
-    journals = [list(k) + [c] + ([BY_VENUE[k]] if k in BY_VENUE else []) for k, c in jc.most_common()]
-    jidx = {(name, pub): i for i, (name, pub, *_) in enumerate(journals)}
-
-    # the pieces: a paper's title, authors and journal (list 0), and the start of its abstract (list 1, what is not already
-    # in list 0)
-    title_pieces, ab_pieces = [], []
-    for r in docs:
-        head = ' '.join([r.get('t', ''), ' '.join(r.get('a', [])), r.get('j', '')])
-        pn = pieces(head)
-        pa = (pieces(r.get('ab', '')) | pieces(r.get('annual_kw', ''))) - pn
-        title_pieces.append(pn)
-        ab_pieces.append(pa)
-    df = collections.Counter()
-    for pn, pa in zip(title_pieces, ab_pieces):
-        df.update(pn)
-        df.update(pa)
-    cut = max(STOP_FLOOR, int(STOP_FRAC * len(docs)))   # only near-universal pieces (으로, 하는 …), not topical ones (입법, 선거)
-    stop = [p for p, c in df.most_common() if c >= cut]
-    stopset = set(stop)
-    lists = collections.defaultdict(lambda: ([], []))
-    for i in range(len(docs)):
-        for f, src_set in ((0, title_pieces[i]), (1, ab_pieces[i])):
-            for p in src_set:
-                if p not in stopset:
-                    lists[p][f].append(i)
-
-    for sub in ('m', 'p'):
-        d = os.path.join(dst, sub)
-        os.makedirs(d, exist_ok=True)
-
-    # f.bin: journalIdx, ym, cites, flags for every paper
-    fb = bytearray()
-    for r in docs:
-        fl = 1 if r.get('open') else 0
-        fb += struct.pack('<HHHB', jidx[(r.get('j', ''), r.get('p', ''))], min(ym(r), 65535), min(num(r.get('c')), 65535), fl)
-    write_changed(Path(dst, 'f.bin'), fb)
-
-    # the rows, for showing a page of results
-    for b in range(0, len(docs), BLOCK):
-        with io.StringIO() as fh:
-            for r in docs[b:b + BLOCK]:
-                t = re.sub(r'\s+', ' ', r.get('t', '')).replace('\t', ' ')
-                if len(t) > NAME:
-                    t = t[:NAME - 1] + '…'
-                ab = re.sub(r'\s+', ' ', r.get('ab', '')).replace('\t', ' ')[:LEAD]
-                au = '·'.join(r.get('a', []))[:120].replace('\t', ' ')
-                fh.write('\t'.join(str(x) for x in [r.get('id', ''), r.get('o', ''), jidx[(r.get('j', ''), r.get('p', ''))],
-                         ('%04d%02d' % (num(r.get('y')), num(r.get('m')))) if num(r.get('y')) else '',
-                         num(r.get('v')) or '', num(r.get('i')) or '', num(r.get('fp')) or '', num(r.get('lp')) or '',
-                         1 if r.get('open') else 0, num(r.get('c')) or '', r.get('doi', ''), au, t, ab]) +
-                         ('\t' + r['annual_kw'] if r.get('annual_kw') else '') + '\n')
-
-            write_changed(Path(dst, 'm', '%d.tsv' % (b // BLOCK)), fh.getvalue().encode('utf-8'))
-
-    # the piece shards, the same shape as precq/p (two lists per piece)
-    by_shard = collections.defaultdict(list)
-    for p in lists:
-        by_shard[hash_of(p, SHARDS)].append(p)
-    total = 0
-    for k in range(SHARDS):
-        ps = sorted(by_shard.get(k, []))
-        head, data = bytearray(struct.pack('<H', len(ps))), bytearray()
-        for p in ps:
-            head += struct.pack('<HH', ord(p[0]), ord(p[1]))
-            for ids in lists[p]:
-                blob = bytearray()
-                last = 0
-                for i in ids:
-                    varint(i - last, blob)
-                    last = i
-                head += struct.pack('<II', len(blob), len(ids))
-                data += blob
-        write_changed(Path(dst, 'p', '%d.bin' % k), head + data)
-        total += len(head) + len(data)
-
-    yms = [ym(r) for r in docs if ym(r)]
-    # More than one refresh may be published on the same day. Old row IDs
-    # cannot be mixed with newly numbered shards.
     # Issue links are published only while their complete recorded
     # membership agrees with the current, possibly corrected, archive.
-    checked = {}
-    manifest = os.path.join(src,'issues.json')
-    if os.path.exists(manifest):
+    def issue_links(journals):
+        checked = {}
+        manifest = os.path.join(src, 'issues.json')
+        if not os.path.exists(manifest):
+            return checked
+        jidx = {(name, pub): i for i, (name, pub, *_) in enumerate(journals)}
         groups = collections.defaultdict(set)
         for r in docs:
-            if not r.get('id'):
-                continue
-            ji = jidx[(r.get('j',''),r.get('p',''))]
-            groups[(ji,r.get('v',''),r.get('i',''),r.get('y',''))].add(r['id'])
+            if r.get('id'):
+                groups[(jidx[r.get('j', ''), r.get('p', '')], r.get('v', ''), r.get('i', ''), r.get('y', ''))].add(r['id'])
         with open(manifest, encoding='utf-8') as fd:
             for issue in json.load(fd):
                 ids = issue['ids']
-                if not ids or len(ids)!=len(set(ids)) or ids[0] not in papers:
+                if not ids or len(ids) != len(set(ids)) or ids[0] not in papers:
                     continue
                 first = papers[ids[0]]
-                ji = jidx.get((issue['j'],first.get('p','')))
-                key = (ji,issue['v'],issue['i'],issue['y'])
-                if groups.get(key)==set(ids) and all(num(papers[k].get('m'))==num(issue['m']) for k in ids):
-                    checked['|'.join(map(str,key))] = [issue['sere'],issue['vol'],len(ids)]
-    digest = hashlib.sha256(json.dumps([docs,checked,journals,4], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
-    meta = dict(v='law-' + digest, n=len(docs), shards=SHARDS, block=BLOCK,
-                journals=journals, ymMin=min(yms) if yms else 0, ymMax=max(yms) if yms else 0, stop=stop,
-                built=datetime.date.today().isoformat(), src=commit)
-    # Keep the release date stable on a repeat build of the same index.
-    previous = os.path.join(dst, 'v.json')
-    try:
-        with open(previous, encoding='utf-8') as fh:
-            old = json.load(fh)
-        if isinstance(old, dict) and old.get('built') and dict(old, built=meta['built']) == meta:
-            meta['built'] = datetime.date.fromisoformat(str(old['built'])).isoformat()
-    except (FileNotFoundError, ValueError):
-        pass  # a missing or malformed manifest is rebuilt
-    write_json(previous, meta)
-    # Fewer requests for multi-word Korean queries. Each small bundle is
-    # stamped so a refresh cannot silently return rows for another paper.
-    fast = os.path.join(dst, 'fast')
-    os.makedirs(fast, exist_ok=True)
-    def put(name, data):
-        write_json(Path(fast, name+'.json'), dict(v=meta['v'], data=data))
-    group = 8 if total < 2000000 else 2 if total < 8000000 else 1
-    for base in range(0, SHARDS, group):
-        pack = {}
-        for k in range(base, min(base + group, SHARDS)):
-            with open(os.path.join(dst, 'p', '%d.bin' % k), 'rb') as fh:
-                pack[str(k)] = base64.b64encode(fh.read()).decode('ascii')
-        put('p%d' % (base // group), pack)
-    for b in range(0, len(docs), BLOCK):
-        with open(os.path.join(dst, 'm', '%d.tsv' % (b // BLOCK)), encoding='utf-8') as fh:
-            put('m%d' % (b // BLOCK), fh.read())
-    put('fields', base64.b64encode(fb).decode('ascii'))
-    # A case number cannot be represented by letter bigrams. Build exact
-    # references with the document IDs of this release, ordered by date.
-    refs = collections.defaultdict(list)
-    for i, doc in enumerate(docs):
-        for k in ('t','ab','annual_kw'):
-            for key in case_refs(doc.get(k,'')):
-                if not refs[key] or refs[key][-1][0] != i:
-                    refs[key].append([i, int(k!='t')])
-    put('refs', dict(refs))
-    put('articles', {doc['id']:i for i, doc in enumerate(docs) if doc.get('id')})
-    # Prune only obsolete numbered blocks, including fast bundles after regrouping.
-    blocks = (len(docs) + BLOCK - 1) // BLOCK
-    for folder, prefix, suffix, limit in (
-            ('m', '', '.tsv', blocks), ('p', '', '.bin', SHARDS),
-            ('fast', 'm', '.json', blocks), ('fast', 'p', '.json', (SHARDS + group - 1) // group)):
-        for path in Path(dst, folder).glob(prefix + '*' + suffix):
-            number = path.stem[len(prefix):]
-            if re.fullmatch('0|[1-9][0-9]*', number) and int(number) >= limit and path.is_file():
-                path.unlink()
-    write_json(Path(fast, 'v.json'), dict(meta, group=group, refs=1, checked=checked))
-    print(len(docs), 'papers,', len(journals), 'journals,', len(lists), 'pieces,',
-          sum(len(a) + len(b) for a, b in lists.values()), 'entries,', total, 'bytes of pieces')
+                key = (jidx.get((issue['j'], first.get('p', ''))), issue['v'], issue['i'], issue['y'])
+                if groups.get(key) == set(ids) and all(num(papers[k].get('m')) == num(issue['m']) for k in ids):
+                    checked['|'.join(map(str, key))] = [issue['sere'], issue['vol'], len(ids)]
+        return checked
+
+    publish(docs, dst, issue_links)
 
     # Optional, public link metadata. Neither offline builds nor unrelated workflows use the network.
     if (os.getenv('GITHUB_ACTIONS')=='true' and os.getenv('GITHUB_EVENT_NAME')=='schedule'
@@ -792,4 +807,4 @@ def main(src, dst, commit=''):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else '')
+    main(sys.argv[1], sys.argv[2])

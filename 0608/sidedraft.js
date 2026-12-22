@@ -29,11 +29,14 @@ export async function write(store, room, draft, now = Date.now()) {
 }
 export const remove = (store, room, id) => store.del('kv', M.keyOf(room, id));
 
-/* the citation line of the open paper, in the words the app already shows for it */
+/* the citation line of the open paper, in the words the app already shows for it: the journal in 『 』 where its issue tells it
+   from other words, and the shelf's '(권호 확인 필요)' where the issue belongs, not after the year */
 export function fileCite(title, line) {
   const t = String(title || '').trim(), i = t.indexOf('_');
   const head = i > 0 && i < 40 ? `${t.slice(0, i).trim()}, "${t.slice(i + 1).trim()}"` : t;
-  return [head, ...String(line || '').split(' · ').map((x) => x.trim())].filter(Boolean).join(', ');
+  const known = String(line || ''), full = known.replace(' (권호 확인 필요)', ''), [journal, ...rest] = full.split(' · ').map((x) => x.trim());
+  const j = full !== known ? `『${journal}』 (권호 확인 필요)` : journal.replace(/^(.+?) ((?:제\d|통권|Vol\.).*)$/, '『$1』 $2');
+  return [head, j, ...rest].filter(Boolean).join(', ');
 }
 
 // The preview belongs to the picker. Only bibliographic data and a location may enter the draft.
@@ -182,14 +185,10 @@ export async function open(ctx) {
     const c = M.count(d);
     $('[data-sd="view"]').title = `글자 ${c.chars.toLocaleString('ko-KR')}자 · 각주 ${c.notes}개`;
   }
-  /* only the footnote lines of the paragraphs change when words or a page number do: the textarea being typed in is not rebuilt */
-  function renumber() {
+  /* a page number changes what the footnotes say, never their order: the words are set in place, the field being typed in stays */
+  function reword() {
     const notes = M.notes(d);
-    for (const box of blocksBox.querySelectorAll('.sd-b')) {
-      const b = blockOf(box.dataset.id), ul = box.querySelector('.sd-links');
-      if (!b || b.kind !== 'body' || ul.contains(document.activeElement)) continue;
-      ul.innerHTML = linksHtml(b, notes);
-    }
+    blocksBox.querySelectorAll('.sd-cite').forEach((x, i) => { x.textContent = x.title = notes[i].text; });
     notesHtml(notes);
   }
   function show(next) {
@@ -326,13 +325,13 @@ export async function open(ctx) {
     const b = blockOf(box.dataset.id);
     if (!b) return;
     if (t.matches('textarea')) {
-      if (/[\r\n]/.test(t.value)) { const at = t.selectionStart; t.value = t.value.replace(/[\r\n]+/g, ' '); try { t.setSelectionRange(at, at); } catch (err) { /* */ } }
-      swap(M.setText(b, t.value)); grow(t); focus = { id: b.id, at: t.selectionStart };
-      if (b.links.length) renumber();
+      const at = M.oneLine(t.value.slice(0, t.selectionEnd)).length, next = M.setText(b, t.value, at);
+      if (next.text !== t.value) { t.value = next.text; t.setSelectionRange(at, at); }   // (pasted line breaks and control characters)
+      swap(next); grow(t); focus = { id: b.id, at };   // (the notes keep their order and numbers: nothing else to draw)
     } else if (t.matches('.sd-pin')) {
       const id = t.closest('[data-link]').dataset.link;
       swap({ ...b, links: b.links.map((l) => (l.id === id ? { ...l, pin: t.value.replace(/\s+/g, ' ').trim().slice(0, 40) } : l)) });
-      renumber();
+      reword();
     }
     touch();
   });
@@ -344,15 +343,18 @@ export async function open(ctx) {
     e.preventDefault();   // Enter starts the next paragraph, carrying what stood after the caret
     const b = blockOf(t.closest('.sd-b').dataset.id);
     if (!b || stuck || d.blocks.length >= M.LIMITS.blocks) return;
-    const at = t.selectionStart, rest = b.text.slice(t.selectionEnd);
+    const at = t.selectionStart, end = t.selectionEnd, rest = b.text.slice(end);
     const first = M.setText(b, b.text.slice(0, at)), second = M.block('body', rest.replace(/^\s+/, ''));
     const cut = rest.length - second.text.length;
-    second.links = b.kind === 'body' ? b.links.filter((l) => l.at > at).map((l) => ({ ...l, at: Math.max(0, l.at - t.selectionEnd - cut) })) : [];
+    second.links = b.kind === 'body' ? b.links.filter((l) => l.at > end).map((l) => ({ ...l, at: Math.max(0, l.at - end - cut) })) : [];
     first.links = first.links.filter((l) => !second.links.some((x) => x.id === l.id));
     const i = d.blocks.indexOf(b);
     d = { ...d, blocks: [...d.blocks.slice(0, i), first, second, ...d.blocks.slice(i + 1)] };
     touch(); render({ id: second.id, at: 0 });
   });
+  // the paragraph being written keeps its focus while ＋ 문단 is pressed: its tools would fold away on the press, move the row up
+  // from under the pointer, and the click would be lost
+  pane.addEventListener('mousedown', (e) => { if (e.target.closest('.sd-addrow')) e.preventDefault(); });
   pane.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-sd]');
     if (!t || sheet.contains(t)) return;

@@ -3,20 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
+import { device } from './lib-kciq.mjs';
 
 for (const room of ['1502','0608','_src/site/shelf']) {
   const path=new URL('../'+room+'/kciq.js',import.meta.url);
   // (kciq.js as shipped; its store and the network are played)
   const p=await import(new URL('pfind.js',path));
-  const requests=[];
-  const fetch=async url=>{
-    const file=url.pathname.split('/').pop();
-    assert.match(file,/^[a-z0-9]+\.json$/);
-    requests.push(file);
-    return {ok:true,json:async()=>JSON.parse(readFileSync(new URL('../1502/kciq/fast/'+file,import.meta.url)))};
-  };
-  const store={get:async()=>null,keys:async()=>[],put:async()=>{}};
-  const {paperFilter,search}=await loadPart(new URL('./',path),'kciq.js',{store,fetch,navigator:{onLine:true}});
+  const {requests,env}=device();
+  const {paperFilter,search,article}=await loadPart(new URL('./',path),'kciq.js',env);
   test(room+' precise phrase, field boundaries and negative terms',()=>{
     const f=paperFilter('“기본권 제한” -형법');
     assert.equal(f.remote,'기본권 제한');
@@ -171,13 +165,9 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     assert.equal(checkedPdf(listed,{}),undefined);
     const hits=(await search('국제플라스틱협약',{size:500})).rows.filter(x=>x.t===t && x.journal===journal);
     assert.equal(hits.length,1);
-    // Before the next scheduled rebuild, the previous release only has the old monthly record.
-    const refs=JSON.parse(readFileSync(new URL('../1502/kciq/fast/articles.json',import.meta.url))).data;
-    if(Object.hasOwn(refs,id)){
-      assert.equal(hits[0].id,id);
-      assert.deepEqual(hits[0].a,['최영진','이석원']);
-      assert.ok(!Object.hasOwn(refs,old.id));
-    }
+    assert.equal(hits[0].id,id);
+    assert.deepEqual(hits[0].a,['최영진','이석원']);
+    assert.equal(await article(old.id),null);
   });
   if(room==='1502')test('a corrected issue and shortened annual titles keep their numbered records',async()=>{
     const euro=await search('인공지능의 자동화된 의사결정에 대한 인간의 개입',{size:1000});
@@ -201,13 +191,11 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     }
   });
   if(room==='1502')test('law catalogue retains the title and keyword matches from the KCI export',async()=>{
-    const version=JSON.parse(readFileSync(new URL('../1502/kciq/fast/v.json',import.meta.url))).v;
     const {rows}=await search('중대범죄수사청',{size:2000});
     const ids=rows.map(r=>r.id).filter(Boolean);
     assert.equal(ids.length,new Set(ids).size);
     // Four matches already in the archive but outside the export's title/keyword hits.
     for(const id of ['ART003367448','ART003313629','ART003297771','ART002862103'])assert.ok(ids.includes(id),id);
-    if(version==='law-78dddf46121c541f')return; // The last index before the daily rebuild.
     const required=[
       'ART002737812','ART002870847','ART002911822','ART003250151','ART003252666',
       'ART003266129','ART003289958','ART003296911','ART003304216','ART003304219',
@@ -247,8 +235,8 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     }
   });
   if (room==='1502') test('Myongji verified editions resolve once with the printed citation and exact publisher PDF',async()=>{
-    const {publisherRoute,kciCite,quickRoute}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],
-      {papers:await import(new URL('papers.js',path))},{expose:['kciCite','quickRoute']});
+    const {publisherRoute,kciCite,paperAccess}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],
+      {papers:await import(new URL('papers.js',path))},{expose:['kciCite']});
     const data=JSON.parse(readFileSync(new URL('../1502/kci/sources.json',import.meta.url)));
     const {rows}=await search('명지법학',{size:2000});
     // Printed editions checked against the publisher on 2026-12-21.
@@ -306,8 +294,8 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       const url='https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode='+code+'&artlNum='+num+'&mmbrId=external&termlDvsnCode=P';
       assert.equal(route?.url,url,id);
       assert.equal(route.type,'pdf');
-      assert.equal(quickRoute(item,route)?.url,url);
-      assert.equal(quickRoute({...item,open:true},route)?.type,'kci');
+      assert.equal(paperAccess(item,data).target?.url,url);
+      assert.equal(paperAccess({...item,open:true},data).target?.type,'kci');
       assert.notEqual(publisherRoute(item,{official:{}})?.type,'pdf');
       assert.equal(kciCite(raw),author+', "'+title+'", 『명지법학』 제'+v+'권 제'+i+'호, 법학연구소, '+y+', '+fp+'-'+lp+'면.',id);
       urls.add(route.url);
@@ -326,9 +314,11 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       assert.ok(url,id);
       assert.ok(!seen.has(url));seen.add(url);
       assert.match(url,/^https:\/\/(?:[a-z-]+\.jams\.or\.kr|ils\.inha\.ac\.kr|lawschool\.jnu\.ac\.kr|scc\.sogang\.ac\.kr|scholar\.kyobobook\.co\.kr)\//);
-      for(const mismatch of [{sere:'009999'},{p:'다른기관'},{j:'다른학술지'},{i:'999'},{v:'777'},{t:a.t+' 후속 연구'},{open:true},{fp:'99999'}])
+      for(const mismatch of [{sere:'009999'},{p:'다른기관'},{j:'다른학술지'},{i:'999'},{v:'777'},{t:a.t+' 후속 연구'},{fp:'99999'}])
         assert.equal(checkedPdf({...a,...mismatch},data),undefined,id);
-      assert.equal(checkedPdf(a,{...data,kci:{[id]:'2026-12-20'}}),undefined);
+      // KCI's own original comes first, unless its page was seen to give only a preview: a stale open flag must not hide this file.
+      assert.equal(checkedPdf({...a,open:true},data)?.url,data.kciPreview[id]?url:undefined,id);
+      assert.equal(checkedPdf(a,{...data,kci:{[id]:'2099-01-01'}}),undefined);   // (a download seen after any preview)
       if(ref[9]) {
         assert.equal(checkedPdf({...a,a:['다른 저자']},data),undefined,id);
         assert.equal(checkedPdf({...a,lp:'0'},data),undefined,id);

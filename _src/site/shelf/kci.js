@@ -63,7 +63,7 @@ export async function oaiRecord(o) {
     const affs = [...xml.matchAll(/<affiliation>([\s\S]*?)<\/affiliation>/g)].map((m) => unx(stripTags(m[1]))).filter(Boolean);
     const doi = oaiText(xml, 'doi').replace(/^https?:\/\/(?:dx\.)?doi\.org\//, '');
     const cites = oaiText(xml, 'citation-count');
-    return { id, ab: ko, abEn: en, affs: [...new Set(affs)], doi: /^10\./.test(doi) ? doi : '', cites: /^\d+$/.test(cites) ? Number(cites) : null };
+    return { id, ab: ko, abEn: en, open: oaiText(xml, 'orte-open-yn') === 'Y', affs: [...new Set(affs)], doi: /^10\./.test(doi) ? doi : '', cites: /^\d+$/.test(cites) ? Number(cites) : null };
   }, { keepNull: false });
 }
 

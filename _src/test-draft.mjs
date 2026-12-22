@@ -46,6 +46,13 @@ for (const dir of dirs) {
     assert.deepEqual(m.shiftLinks(links, '0123456789', '0189').map((l) => l.at), [2, 4]);                 // the words around the first were cut
     assert.deepEqual(m.shiftLinks(links, '0123456789', '').map((l) => l.at), [0, 0]);
     assert.equal(m.shiftLinks(links, 'same', 'same'), links);
+    // like letters: only the caret tells the new one (헌법 put before 헌법[1]; the last of two full stops deleted before a mark)
+    const at = (from, to, caret, ...was) => m.setText({ ...m.block('body', from), links: was.map((x) => ({ id: String(x), at: x })) }, to, caret).links.map((l) => l.at);
+    assert.deepEqual(at('헌법 제1조', '헌법헌법 제1조', 2, 2, 6), [4, 8]);
+    assert.deepEqual(at('헌법 제1조', '헌법헌법 제1조', 4, 2, 6), [2, 8]);
+    assert.deepEqual(at('같다.. 다르다', '같다. 다르다', 2, 3, 4), [2, 3]);
+    assert.deepEqual(at('가나다', '가라나다', 0, 1, 3), [1, 4], 'a caret that does not fit the change is not used');
+    assert.equal(m.oneLine('한 줄\r\n\u0001\n둘째\u0002\t셋째\u2028'), '한 줄 둘째\t셋째 ');
     let b = m.block('body', '선거의 공정은 헌법적 가치이다. 다음 문장.');
     b = m.addLink(b, { cite: A, kind: '논문' }, 16);
     assert.equal(b.links[0].at, 17, 'the mark stands after the full stop');
@@ -126,6 +133,77 @@ for (const dir of dirs) {
     assert.match(sec, /<hp:placement place="EACH_COLUMN" beneathText="0"\/>/);
     for (const pin of ['51면', '54면', '57면', '60면', '63면', '77면']) assert.ok(sec.includes(pin), pin);
     assert.equal(doc.paragraphs.filter((p) => p.kind === 'ref').length, 5, '참고문헌은 같은 논문을 한 번만 싣는다');
+  });
+
+  test(`${name}: a page typed into a citation, an edition and a law's 호 reach the first footnote and the later ones`, async () => {
+    const m = await load('draftmodel.js'), typed = (...cites) => {
+      const d = m.create('가');
+      d.blocks = cites.map(([cite, pin = '']) => m.addLink(m.block('body', '글.'), { cite, pin, kind: '' }));
+      return { notes: m.notes(d).map((n) => n.text), refs: m.toDoc(d).paragraphs.filter((p) => p.kind === 'ref').map((p) => p.runs[0]) };
+    };
+    const book = '성낙인, 『헌법학』, 제24판, 법문사, 2024';
+    const b = typed([book.replace('』,', '』') + ', 107면.'], [book + '.', '108'], [A], [book.replace(', 제24판', '(제24판)') + ', 45, 47면.']);
+    assert.deepEqual(b.notes, [book + ', 107면.', '위의 책, 108면.', A, '성낙인, 앞의 책(주 1), 45, 47면.']);
+    assert.deepEqual(b.refs, [book + '.', A]);
+    assert.deepEqual(typed([A.replace('45-78', '52')], [B], [A.replace('45-78', '60')]).notes, [A.replace('45-78', '52'), B, '김서연, 앞의 글(주 1), 60면.']);
+    assert.deepEqual(typed([A], [A]).notes, [A, '위의 글.'], "the paper's own span is no page meant");
+    assert.deepEqual(typed(['공직선거법 제250조 제1항', '제2호'], ['연구 노트', '12'], ['연구 노트', '13']).notes, ['공직선거법 제250조 제1항 제2호', '연구 노트, 12면.', '연구 노트, 13면.']);
+  });
+
+  test(`${name}: the open paper's line is a citation the formatter reads, also while its issue is not known`, async () => {
+    const { fileCite } = await load('sidedraft.js'), R = await load('refs.js');
+    assert.equal(fileCite('김서연_제목', '헌법학연구 제31권 제2호 · 한국헌법학회 · 2025. 6.'), '김서연, "제목", 『헌법학연구』 제31권 제2호, 한국헌법학회, 2025. 6.');
+    assert.equal(fileCite('김서연_제목', '저스티스 통권 제150호 · 한국법학원 · 2015. 10.'), '김서연, "제목", 『저스티스』 통권 제150호, 한국법학원, 2015. 10.');
+    const open = fileCite('김서연_제목', '헌법학연구 · 한국헌법학회 · 2025. 6. (권호 확인 필요)');
+    assert.equal(open, '김서연, "제목", 『헌법학연구』 (권호 확인 필요), 한국헌법학회, 2025. 6.');
+    assert.equal(R.full(R.parse(open, 'PDF'), { pin: '12' }), '김서연, "제목", 『헌법학연구』 (권호 확인 필요), 한국헌법학회, 2025, 12면.');
+    assert.equal(fileCite('제목만', ''), '제목만');
+  });
+
+  test(`${name}: a footnote mark stands after the closing quotation mark, never on the opening one`, async () => {
+    const { settle } = await load('draftmodel.js');
+    assert.equal(settle('그는 “자유다.” 라고 썼다.', 8), 9);
+    assert.equal(settle('〈표 1〉과 같다', 4), 5);
+    assert.equal(settle('그는 "자유"를', 3), 3);
+  });
+
+  test(`${name}: sixty footnotes come back from both files at their places, with their numbers and words`, async () => {
+    const m = await load('draftmodel.js'), { hwpxParts } = await load('hwpxkit.js'), { docxParts } = await load('docxkit.js');
+    const src = [...LEGAL_PAPERS, B, '성낙인, 『헌법학』, 제24판, 법문사, 2024.', '배상오·김태환, "自由民主體制의 安全保障에 관한 再省察", 『법학연구』 제5권 제1호, 법학연구소, 1994, 65-101면.'];
+    const d = m.create('표현의 자유와 憲法 & <한계>');
+    d.blocks = Array.from({ length: 20 }, (_, i) => {
+      let b = m.block('body', `憲法 제${i + 1}조의 「공직선거법」. 〈표 ${i + 1}〉은 『헌법학』의 “통설”이다.\t탭 뒤 a < b & c.`);
+      for (const [j, at] of [18, b.text.indexOf('\t'), b.text.length].entries()) b = m.addLink(b, { cite: src[(i + j * (i % 3)) % src.length], pin: j ? String(100 + i) : '' }, at);
+      return b;
+    });
+    const notes = m.notes(d), doc = m.toDoc(d);
+    assert.equal(notes.length, 60);
+    for (const form of [/^위의 글, 1\d\d면\.$/, /^위의 책/, /^배상오·김태환, 앞의 글\(주 \d+\), 1\d\d면\.$/]) assert.ok(notes.some((n) => form.test(n.text)), String(form));
+    const plain = (x) => x.replace(/<(?:hp|w):tab[ /][^>]*>/g, '\t').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+    const want = d.blocks.map((b) => m.pieces(b, notes).map((p) => (typeof p === 'string' ? p : `[${p.n}|${p.text}]`)).join(''));
+    const sec = hwpxParts(doc)['Contents/section0.xml'];
+    assert.doesNotMatch(sec, /\t/, 'a tab is written as the element 한글 reads');
+    const han = sec.replace(/<hp:footNote number="(\d+)"[^]*?<\/hp:footNote>/g, (x, n) => `[${n}|${plain(x).trim()}]`).split('</hp:p>').map(plain);
+    const word = docxParts(doc), ids = {};
+    assert.doesNotMatch(word['word/document.xml'], /\t/);
+    for (const x of word['word/footnotes.xml'].matchAll(/<w:footnote (?:[^>]* )?w:id="(\d+)"[^>]*>([^]*?)<\/w:footnote>/g)) ids[x[1]] = plain(x[2]).trim();
+    const doc1 = word['word/document.xml'].replace(/<w:footnoteReference [^>]*w:id="(\d+)"[^>]*>/g, (x, n) => `[${n}|${ids[n]}]`).split('</w:p>').map(plain);
+    for (const got of [han, doc1]) {
+      assert.deepEqual(got.slice(1, 21), want);
+      assert.deepEqual(got.slice(21, 22 + src.length), ['참고문헌', ...doc.paragraphs.filter((p) => p.kind === 'ref').map((p) => p.runs[0])]);
+    }
+  });
+
+  test(`${name}: broken characters, emoji, a paragraph of notes only and an empty one leave whole files with the same words`, async () => {
+    const m = await load('draftmodel.js'), { hwpxParts } = await load('hwpxkit.js'), { docxParts } = await load('docxkit.js');
+    const d = m.create('@title@ $& <&>\ud83d');
+    d.blocks = [m.addLink(m.block('body', '😀 ]]> &amp; \udc00끝\ufffe\u0003'), { cite: '메모 <b>\u0001 😀\ud83d' }), { ...m.block('body'), links: [m.link({ cite: B })] }, m.block('body', ' \t ')];
+    const doc = m.toDoc(d), text = (x) => x.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+    assert.deepEqual(doc.paragraphs.slice(0, 3).map((p) => p.runs.map((r) => r.text ?? r)), [['@title@ $& <&>'], ['😀 ]]> &amp; 끝', '메모 <b> 😀.'], [B]]);
+    const h = hwpxParts(doc), w = docxParts(doc);
+    for (const x of [...Object.values(h), ...Object.values(w)]) assert.ok(x.isWellFormed() && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/.test(x));
+    assert.ok(text(h['Contents/content.hpf']).includes('@title@ $& <&>'));
+    for (const x of [text(h['Contents/section0.xml']), text(w['word/document.xml']) + text(w['word/footnotes.xml'])]) for (const s of ['😀 ]]> &amp; 끝', ' 메모 <b> 😀.', ' ' + B]) assert.ok(x.includes(s), s);
   });
 
   test(`${name}: a backup comes back whole, never overwrites, and a file of another shape is refused`, async () => {

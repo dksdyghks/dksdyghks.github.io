@@ -1,27 +1,16 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
+import { device, indexOf } from './lib-kciq.mjs';
 
 // kciq.js as shipped, each open() a fresh module: the device's store, the connection and the KCI index files are played here
 for (const dir of ['site/shelf','../1502','../0608']) {
   const at=new URL(dir,import.meta.url);
+  const ids=['A','A.','b(1)','Shared','shared','last.'];
+  const files=indexOf(ids.map((s,i)=>['ART'+i,'',0,202601,1,1,1,2,0,0,'10.1234/'+s,'','Title','']),{block:3,base:6});
   function fixture() {
-    const saved=new Map(), calls=[], network={onLine:true};
-    const store={get:async(_,k)=>structuredClone(saved.get(k)),put:async(_,k,v)=>saved.set(k,structuredClone(v)),keys:async()=>[]};
-    const ids=['A','A.','b(1)','Shared','shared','last.'];
-    const fetch=async u=>{
-      const name=u.pathname.split('/').pop();
-      calls.push(name);
-      if (!network.onLine) throw Error('offline');
-      if (name==='v.json') return {ok:true,json:async()=>({n:6,block:3,group:1,v:'a',journals:[]})};
-      assert.match(name,/^m[01]\.json$/);
-      if (name===network.failed) return {ok:false};
-      const offset=name==='m0.json'?0:3;
-      const data=ids.slice(offset,offset+3).map((s,i)=>['ART'+(offset+i),'',0,202601,1,1,1,2,0,0,'10.1234/'+s,'','Title'].join('\t')).join('\n');
-      return {ok:true,json:async()=>({v:network.changed?'b':'a',data})};
-    };
-    const open=()=>loadPart(at,'kciq.js',{store,navigator:network,fetch});
-    return {open,network,calls};
+    const d=device(name=>d.network.failed===name?null:files(name));
+    return {...d,calls:d.requests,open:()=>loadPart(at,'kciq.js',d.env)};
   }
   test(dir+' DOI lookup preserves registered punctuation, rejects ambiguous hits and reopens offline',async()=>{
     const {open,network,calls}=fixture(), {doiArticle:find,doiInput:clean}=await open();
@@ -33,21 +22,18 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.equal((await find('10.1234/b(1)).')).id,'ART2');
     assert.equal(await find('10.1234/last'),null);
     await assert.rejects(find('doi:10.1234/shared.'),{code:'ambiguous'});
-    assert.deepEqual(calls,['v.json','m0.json','m1.json']);
+    assert.deepEqual(calls,['index.json','order.bin','m/0.tsv','m/1.tsv']);
     network.onLine=false;
     assert.equal((await (await open()).doiArticle('10.1234/last.')).id,'ART5');
-    assert.deepEqual(calls.slice(3),['v.json']);
+    assert.equal(calls.length,4);
   });
   test(dir+' an unread block cannot prove DOI uniqueness and only that block is retried',async()=>{
     const {open,network,calls}=fixture(), {doiArticle:find}=await open();
-    network.failed='m1.json';
+    network.failed='m/1.tsv';
     await assert.rejects(find('10.1234/a'),{code:'unavailable'});
     network.failed=null;
     assert.equal((await find('10.1234/a')).id,'ART0');
-    assert.deepEqual(calls.slice(3),['m1.json']);
-    const fresh=fixture();
-    fresh.network.changed=true;
-    await assert.rejects((await fresh.open()).doiArticle('10.1234/a'),{changed:true});
+    assert.deepEqual(calls.slice(4),['m/1.tsv']);
   });
   test(dir+' a stale DOI answer cannot replace a newer query or expose a resolver tracking parameter',async()=>{
     const box={isConnected:true,innerHTML:''}, c={dataset:{}}, {doiInput}=await fixture().open();

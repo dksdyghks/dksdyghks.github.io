@@ -11,7 +11,7 @@ import { ZipWriter, crc32 } from './zipkit.js';
 import { escapeXml, plainText, typography, styleOf } from './docmodel.js';
 
 const xml = text => escapeXml(text).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'');
-const text = value => '<hp:t>'+xml(value).replace(/\r?\n/g,'<hp:lineBreak/>')+'</hp:t>';
+const text = value => '<hp:t>'+xml(value).replace(/\r?\n/g,'<hp:lineBreak/>').replace(/\t/g,'<hp:tab width="0" leader="0" type="0"/>')+'</hp:t>';
 const styles = {body:[0,0,0], note:[3,10,15], heading:[7,20,0], title:[8,21,0], ref:[0,22,0]};
 const fill = (template, values) => template.replace(/@(\w+)@/g, (_,key)=>xml(values[key]));
 

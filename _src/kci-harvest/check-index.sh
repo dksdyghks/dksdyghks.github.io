@@ -25,6 +25,7 @@ else
   [[ $? == 1 ]] || exit 1
 fi
 echo 'Credential matches: 0'
+python3 -B _src/check-public-coverage.py >/dev/null   # (the index whole: every file the manifest's, all in agreement)
 for t in _src/test-kci-*.py; do python3 -B "$t"; done
 rc=0
 NODE_OPTIONS=--test-reporter=tap sh _src/predeploy.sh HEAD >"$tmp/log" 2>&1 || rc=$?

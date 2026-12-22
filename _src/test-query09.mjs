@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPart } from './lib-module-harness.mjs';
+import { device, indexOf } from './lib-kciq.mjs';
 
 for (const room of ['1502','0608','_src/site/shelf']) {
   const path = new URL('../'+room+'/kciq.js',import.meta.url);
@@ -12,23 +13,8 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     ['C','2025','법치국가원칙과 행정법의 발전 -법률유보와 의회유보'],
     ['D','2024','선거쟁송의 본질과 심사 기준 -대법원 판례의 검토 -']
   ];
-  const fields=Buffer.alloc(7*papers.length);
-  papers.forEach(([,y],i)=>fields.writeUInt16LE(Number(y)*13+2,i*7+2));
-  const v='test';
-  const files={
-    'v.json':{v,n:papers.length,group:1,block:512,journals:[['공법연구','학회',papers.length]]},
-    'm0.json':{v,data:papers.map(([id,y,t])=>[id,'',0,y+'02','','','','','','','','정문식',t,'2024'].join('\t')).join('\n')},
-    'fields.json':{v,data:fields.toString('base64')}
-  };
-  let requests=0;
-  const fetch=async u=>{
-    const file=u.pathname.split('/').pop();
-    assert.ok(files[file],file);
-    requests++;
-    return {ok:true,json:async()=>files[file]};
-  };
-  const store={get:async()=>null,keys:async()=>[],put:async()=>{}};
-  const {paperFilter,search}=await loadPart(new URL('./',path),'kciq.js',{store,fetch,navigator:{onLine:true}});
+  const {requests,env}=device(indexOf(papers.map(([id,y,t])=>[id,'',0,y+'02','','','','','0','','','정문식',t,'2024']),{journals:[['공법연구','학회',papers.length]]}));
+  const {paperFilter,search}=await loadPart(new URL('./',path),'kciq.js',env);
   const p=await import(new URL('pfind.js',path));
   test(room+' match publication dates on metadata and count the filtered set before paging',async()=>{
     for(const q of [refs+' 2024',refs+' (2024)',refs+' AND 2024년','"'+title+'" '+refs+' 2024',title+' '+refs+' 연도:2024']){
@@ -37,9 +23,9 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       assert.equal(result.jFacet.reduce((n,x)=>n+x[1],0),result.total);
       assert.ok((await search(q,{size:500})).rows.some(x=>x.id==='ART003058831'));
     }
-    const n=requests;
+    const n=requests.length;
     assert.ok(!(await search('"'+title+'" '+refs+' 2025')).rows.some(x=>x.id==='ART003058831'));
-    assert.equal(requests,n);
+    assert.equal(requests.length,n);
   });
   test(room+' the same year constraint applies to other catalogues and cannot consume a date inside a title or legal citation',()=>{
     const q='"'+title+'" '+refs+' 2024', f=p.feed(q,'ARTICLE'), v=p.view(f,'rel','',[]);

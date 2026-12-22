@@ -10,7 +10,6 @@ const real = JSON.parse(fs.readFileSync(path.join(root, '1502/lawhist/공직선�
 const dirs = ['site/shelf', '../1502', '../0608'].filter((d) => fs.existsSync(new URL(d + '/lawtime.js', import.meta.url)));
 for (const dir of dirs) {
   const T = await import(new URL(dir + '/lawtime.js', import.meta.url));
-  const R = await import(new URL(dir + '/refs.js', import.meta.url));
   const OLD = ['① 누구든지 다음 각 호의 행위를 하여서는 아니 된다. <개정 2010. 1. 25.>', '1. 허위의 사실을 공표하는 행위', '2. 사실을 왜곡하여 공표하는 행위', '가. 방송을 이용하는 경우', '나. 신문을 이용하는 경우', '3. 그 밖에 대통령령으로 정하는 행위',
     '② 제1항을 위반한 자는 3년 이하의 징역에 처한다.', '③ 삭제 <2010. 1. 25.>'].join('\n');
   const NEW = ['① 누구든지 다음 각 호의 행위를 하여서는 아니 된다. <개정 2010. 1. 25., 2015. 12. 24.>', '1. 허위의 사실을 공표하는 행위', '1의2. 허위의 사실을 게시하는 행위', '2. 사실을 왜곡하여 공표하는 행위', '가. 방송을 이용하는 경우', '나. 신문ㆍ통신을 이용하는 경우', '다. 정보통신망을 이용하는 경우',
@@ -86,7 +85,9 @@ for (const dir of dirs) {
     let r = at('2018-06-13');
     assert.deepEqual([r.state, r.pick.d, r.index, r.next.d, r.waiting.length, r.crossed, r.effKnown], ['ok', '2015-12-24', 1, '2023-12-28', 0, false, true]);
     assert.equal(T.oldCite('공직선거법', '제250조 제1항', r.next, '법률'), '구 공직선거법(2023. 12. 28. 법률 제19855호로 개정되기 전의 것) 제250조 제1항');
-    assert.equal(T.oldCite('공직선거법', '제250조 제1항', r.next, '법률'), R.oldLawCite('공직선거법', '제250조 제1항', { ...r.next, type: '법률' }));
+    assert.equal(T.oldCite('식품위생법', '제58조', { d: '2009-02-06', no: '09432', kind: '전부개정' }), '구 식품위생법(2009. 2. 6. 법률 제9432호로 전부 개정되기 전의 것) 제58조');
+    assert.equal(T.oldCite('공직선거법 시행령', '제2조', { d: '2020-01-01', no: '30000', type: '대통령령' }), '구 공직선거법 시행령(2020. 1. 1. 대통령령 제30000호로 개정되기 전의 것) 제2조');
+    assert.equal(T.oldCite('공직선거법', '제250조', { d: '2015-12-24' }), '구 공직선거법(2015. 12. 24. 개정되기 전의 것) 제250조');
     // promulgated 2023. 12. 28., in force 2024. 1. 29.: between the two days the older text still stood
     r = at('2024-01-10');
     assert.deepEqual([r.state, r.pick.d, r.waiting.map((e) => e.d)], ['ok', '2015-12-24', ['2023-12-28']]);

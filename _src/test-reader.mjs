@@ -73,7 +73,7 @@ async function fixture(frameMs=16) {
   s.releasePointerCapture = id => captures.delete(id);
   const point = offset => ({node:span,offset});
   const r = Object.assign(Object.create(Reader.prototype), {
-    scroller:s, pages:[{el:page,ch:100,n:0}], lastMark:'hl', lp:{el:target(),on:false},
+    scroller:s, pagesEl:target(), N:1, pages:[{el:page,ch:100,n:0,top:0}], lastMark:'hl', lp:{el:target(),on:false},
     caretAt:point, wordAt:c=>({a:c,b:point(c.offset+2)}), before:(a,b)=>a.offset<b.offset,
     rangeBetween:(a,b)=>({a,b}), hidePop(){}, selPop(){}, tap(){}, loupePaint(){},
     loupeAt(){ this.lp.on=true; },
@@ -331,10 +331,8 @@ test('a release inside the reader that never bubbles still saves the final posit
 test('a long press reuses measured letters through movement and scroll, but not a new layer',async()=>{
   const {r,span,pointer,document,advance,idle}=await fixture();
   delete r.caretAt;
-  const page=r.pages[0], parent=page.el;
+  const page=r.pages[0];
   let scans=0,letters=0,dx=0,i=0;
-  parent.dataset.n='0'; parent.closest=()=>parent;
-  document.elementsFromPoint=()=>[parent];
   const txt={nodeType:3,length:20,parentNode:span,isConnected:false};
   span.firstChild=txt;span.textContent='법'.repeat(20);
   const box=()=>({left:dx,right:dx+100,width:100,height:16,top:42,bottom:58});
@@ -559,9 +557,10 @@ test('a replaced text layer at a deferred release cleans up the loupe and does n
   pointer('down',8);pointer('up',44);idle();assert.deepEqual(saved,[44]);
 });
 test('dense two-column PDF hit testing matches exhaustive text-layer order at 1,200 positions',async()=>{
-  const {r,document}=await fixture();delete r.caretAt;
-  const page=r.pages[0],parent=page.el;
-  parent.dataset.n='0';parent.closest=()=>parent;document.elementsFromPoint=()=>[parent];
+  const {r,s,document}=await fixture();delete r.caretAt;
+  document.elementsFromPoint=()=>{throw Error('every element under the point asked for')};
+  const page=r.pages[0];
+  page.el.getBoundingClientRect=s.getBoundingClientRect=()=>({left:-20,top:-30,width:680,height:1200});
   const spans=Array.from({length:1440},(_,i)=>{
     const left=(i%12)*24+(i>=720?320:0),top=(Math.floor(i/12)%60)*18,height=i%7?13:20;
     const box={left,right:left+21,width:21,top,bottom:top+height,height};
@@ -681,10 +680,7 @@ test('document capture loss cannot finish a new or recaptured Pencil stroke',asy
 
 test('a stroke crossing the comparison divider keeps its last letter in the active PDF',async()=>{
   const {r,document,span,pointer,advance,idle,saved}=await fixture();delete r.caretAt;
-  const page=r.pages[0],other=target();
-  r.peer={pages:[{el:other}]};
-  for(const el of [page.el,other]){el.dataset.n='0';el.closest=()=>el;}
-  document.elementsFromPoint=x=>[x>100?other:page.el];
+  const page=r.pages[0];   // (its scroller ends at 100: past it lies the other paper)
   const box=()=>({left:0,right:100,width:100,top:42,bottom:58,height:16});
   span.firstChild={nodeType:3,length:20,parentNode:span,isConnected:false};
   span.textContent='글'.repeat(20);span.getBoundingClientRect=box;
@@ -934,12 +930,59 @@ test('footnote trail preserves source and text even after the oldest cached view
   }
 });
 
+test('a resting palm taken for a pinch goes back as it was, and the Pencil stroke beside it is kept',async()=>{
+  for (const order of ['pen first','cancel first','app put away']){
+    const {r,document,s,span,pointer,advance,idle,saved}=await fixture(),zoom=[];
+    Object.assign(r,{zoom:1,zoomBy:k=>zoom.push(k)});
+    const palm=(x,id)=>({target:span,clientX:x,clientY:70,touchType:'direct',identifier:id});
+    const emit=(type,touches,changedTouches)=>{for(const n of [document,s])n.emit(type,{target:span,touches,changedTouches})};
+    emit('touchstart',[palm(60,0),palm(90,1)],[palm(60,0),palm(90,1)]);
+    const drift=[palm(58,0),palm(92,1)];
+    emit('touchmove',drift,drift);
+    assert.ok(r.two.pinching);assert.match(r.pagesEl.style.transform,/scale/);
+    if (order==='app put away'){document.hidden=true;document.emit('visibilitychange');document.hidden=false;}
+    if (order==='cancel first') emit('touchcancel',[],drift);
+    pointer('down',8);
+    if (order==='pen first') emit('touchcancel',[],drift);
+    pointer('move',40);pointer('up',65);advance(400);idle();
+    assert.ok(!r.two);assert.equal(r.pagesEl.style.transform,'',order);
+    assert.deepEqual(zoom,[],order);assert.deepEqual(saved,[65],order);
+  }
+});
+
+test('the first page is on the screen before its worker is asked for the outline and the other pages\' words',async()=>{
+  const {r,s,document}=await fixture(),asked=[];let show;
+  document.createDocumentFragment=target;s.focus=()=>{};
+  Object.assign(r,{o:{},pages:[],N:3,allMarks:[],doc:{getPage:async()=>({getViewport:()=>({width:600,height:800})})},
+    firstPaint:()=>new Promise(done=>{show=done}),sampleStats(){asked.push('stats')},loadOutline(){asked.push('outline')}});
+  for (const k of ['buildEnd','layout','drawAllMarks','markCount','scrollToPage','restoreColumn','update','sizeAll']) r[k]=()=>{};
+  const started=r.start();await tick();
+  assert.ok(show);assert.deepEqual(asked,[]);
+  show();await started;assert.deepEqual(asked,['stats','outline']);
+});
+
+test('the time an app spends put away does not count against a page being drawn',async()=>{
+  for (const away of [true,false]){
+    const {r,document,advance}=await fixture(),page={n:0};let finish;
+    Object.assign(r,{scale:1,painted(){},draw:()=>new Promise(done=>{finish=done})});
+    const drawn=r.render(page);advance(9000);
+    if (away){
+      document.hidden=true;document.emit('visibilitychange');advance(70000);
+      document.hidden=false;document.emit('visibilitychange');
+    }
+    advance(15000);await tick();
+    assert.equal(page.failed,undefined);assert.equal(page.busy,true);
+    if (away) finish(); else advance(1100);   // (on the screen all along, 25 s is a failure as before)
+    await drawn;assert.equal(page.failed,away?undefined:1);assert.equal(page.busy,false);
+  }
+});
+
 test('only consecutive, completed contacts count for double-tap zoom',async()=>{
   for(const stop of ['none','other','blur','pagehide','cancel','touchcancel','duplicate','pinch']){
     const {r,document,window,s,pointer,advance}=await fixture();
     let zooms=0;
     delete r.tap;
-    document.elementsFromPoint=()=>[];
+    r.pages[0].el.getBoundingClientRect=()=>({left:0,top:200,width:100,height:100});   // (a tap beside the page)
     r.dblZoom=()=>zooms++;
     const down=()=>pointer('down',36,'touch'), up=()=>pointer('up',36,'touch');
     down();up();advance(30);
@@ -957,6 +1000,17 @@ test('only consecutive, completed contacts count for double-tap zoom',async()=>{
       advance(45);down();up();
     }
     assert.equal(zooms,stop==='none'||stop==='other'?1:0,stop);
+  }
+});
+
+test('two taps of a finger zoom without choosing the word under them, a double click of the mouse chooses it',async()=>{
+  for(const type of ['touch','mouse']){
+    const {r,s,pointer,advance}=await fixture();
+    delete r.tap;Object.assign(r,{drawSel:()=>true,caseAt(){},markAt(){},footTap(){}});
+    let zooms=0,pops=0;r.dblZoom=()=>zooms++;r.selPop=()=>pops++;
+    for(let i=0;i<2;i++){pointer('down',36,type);pointer('up',36,type);advance(60);}
+    s.emit('dblclick',{clientX:36,clientY:50});   // (the browser sends it after either)
+    assert.deepEqual([zooms,!!r.sel,pops],type==='touch'?[1,false,0]:[0,true,1],type);
   }
 });
 

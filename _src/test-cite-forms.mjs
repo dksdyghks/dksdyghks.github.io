@@ -20,6 +20,9 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(citeOf({ ...base, authors: [], publisher: '', year: '' }, null).text, '"허위사실공표죄 - 사실과 의견 -", 『헌법학연구』.');
     assert.equal(citeOf({ ...base, kind: 'THESIS', school: '', publisher: '', degree: '', year: '' }).text, '김서연, "허위사실공표죄 - 사실과 의견 -", 학위논문.');
   });
+  test(dir + ' a subtitle already closed with a dash, spaced or not, gets no second one', () => {
+    for (const title of ['운행자개념에 관한 연구 - 대법원판례를 통한 분석-', '漁村의 所有權 紛爭 ― 孟骨島文書를 中心으로―']) assert.ok(citeOf({ ...base, title }, null).text.startsWith(`김서연, "${title}", `));
+  });
   test(dir + ' every line it writes is read back by refs.parse and written the same', () => {
     for (const [p, so] of [[base, { volume: '31', issue: '2', pages: '133-160' }], [{ ...base, journal: '행정법연구' }, { volume: '', issue: '68', pages: '1-30' }], [base, null],
       [{ ...base, kind: 'BOOK', title: '헌법학', publisher: '법문사' }, null], [{ ...base, kind: 'THESIS', title: '선거범죄 조사권의 한계', school: '서울대학교', degree: '석사' }, null]]) {

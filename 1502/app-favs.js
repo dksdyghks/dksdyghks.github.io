@@ -5,7 +5,7 @@ import { papers, $, esc, I, LOCAL_KCI } from './app.js';
 import { pressedAt } from './app-shell.js';
 import { ppRows } from './app-papers-find.js';
 import { kciHidden, kciSetHidden, kciIssue, kciWho, kciWhen, kciJn, kciPub } from './app-kci.js';
-import { paperArt, publicLinks, publisherRoute, kciAvailable, paperShortcut, kciSheet, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
+import { paperArt, publicLinks, paperAccess, readable, paperShortcut, kciSheet, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
 import { toast } from './app-ui.js';
 /* ---------- 논문 즐겨찾기: papers bookmarked from 논문 찾기 and the papers' sheets, on every device ----------
    { key: { at, on, x } }, kept here at once (kv 'paperFav'; the words not sent yet, 'paperFavQ') and with the server's prefs as
@@ -178,16 +178,10 @@ function favRow({ k, x }, shelf) {
   const meta = [kciWho(x), where, kciWhen(x)].filter(Boolean).map(esc).join(' · ');
   return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${esc(x.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}</b><span>${meta}</span></button>${art && (x.kci || (LOCAL_KCI && mine)) ? paperShortcut(x,mine) : ""}${favBtn(k, true)}</div>`;
 }
-// Classify each saved article by its actual route before taking the first
-// page. A journal search, a landing page or a KCI preview has no file.
+// A paper on the shelf or one with a readable original (paperAccess): a search, a landing page or a KCI preview has no file.
 function favReadable(x, shelf) {
   if (x.kind && x.kind !== 'ARTICLE') return false;
-  if (matchingFile(shelf, x)) return true;
-  if (!paperArt(x)) return false;
-  if (kciAvailable(x)) return true;
-  const r = publisherRoute(x);
-  return !!r && (r.free || r.type === 'pdf' || r.type === 'issue' ||
-    (r.type === 'article' && (r.format === 'pdf' || r.format === 'hwp')));
+  return !!matchingFile(shelf, x) || (!!paperArt(x) && readable(paperAccess(x)));
 }
 function favsHtml(list = favList(), sec = {}) {
   if (!list.length) return '';

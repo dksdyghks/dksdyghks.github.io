@@ -17,12 +17,14 @@ for(const room of ['1502','0608','_src/site/shelf']){
      set innerHTML(v){this.html=v;this.writes++;},get innerHTML(){return this.html||'';}});
    const $=s=>{if(!elems.has(s))elems.set(s,el());return elems.get(s);};
    const fetch=()=>late?new Promise(r=>complete=()=>r({ok:true,json:async()=>catalogue})):Promise.resolve({ok:true,json:async()=>catalogue});
-   const ctx={naming:await import(new URL('naming.js',dir)),api:{paperPdf:async()=>{throw Error('fixture offline provider');}},el,$,toast:s=>alerts.push(s),upload:(fs,original)=>uploads.push({names:fs.map(x=>x.name),original}),closeSheet(){},
+   const api={paperPdf:async()=>{throw Error('fixture offline provider');}};
+   const ctx={naming:await import(new URL('naming.js',dir)),api,el,$,toast:s=>alerts.push(s),upload:(fs,original)=>uploads.push({names:fs.map(x=>x.name),original}),closeSheet(){},
      document:{querySelectorAll:()=>[],querySelector:()=>null},fetch,papers:{mainTitle:t=>t,norm:s=>s},unbidi:s=>s,
      kci:{artiIdOf:n=>n.match(/KCI_FI(\d{9})/)?.[1]?'ART'+n.match(/KCI_FI(\d{9})/)[1]:''},
      esc:s=>s,safeHref:s=>s};
    const m=await loadShelf(dir,['app-paper-sheet.js','app-kci.js'],ctx,{expose:['paperActions']});
-   return {paperLinks:m.paperLinks,paperActions:m.paperActions,$,uploads,alerts,complete:()=>complete()};
+   const {paperLinks,paperActions,paperAccess,paperShortcut,readable,readableMark}=m;
+   return {api,paperLinks,paperActions,paperAccess,paperShortcut,readable,readableMark,$,uploads,alerts,complete:()=>complete()};
  }
  test(room+' source feedback reflects verified routes (including late catalogue) and keeps an unchanged link',async()=>{
    const f=await fixture(data,true),x=make(attach,'공법연구','한국공법학회');
@@ -61,5 +63,68 @@ for(const room of ['1502','0608','_src/site/shelf']){
    const d=await fixture();await d.paperLinks();d.paperActions({isConnected:true},make(preview,'학술지','학회'));await tick();
    assert.equal(d.$('.cs-select-issue').hidden,true);
    assert.equal(d.$('.cs-select').textContent,'받은 PDF 책장에 넣기');
+ });
+ // Every kind of evidence and what the list button, the sheet, 원문 모아보기 and the marks on other lists make of it.
+ test(room+' one answer on free full text: unknown is not "none", a search, page or preview is not a file',async()=>{
+   const today=new Date().toISOString().slice(0,10),soc={j:'헌법학연구',p:'한국헌법학회'},free={j:'공법학연구',p:'한국비교공법학회'};
+   const N=n=>'ART0000001'+String(n).padStart(2,'0');
+   const catalogue={pdf:{[N(20)]:['toji',today]},official:{[N(21)]:['knu','95','1'],[N(22)]:['kulri','1588621','325522']},
+     jams:{[N(23)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2','pdf'],[N(24)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2','']},
+     kci:{[N(30)]:'2026-12-14',[N(31)]:'2026-12-13'},kciPreview:{[N(31)]:'2026-12-14',[N(32)]:'2026-12-14',[N(33)]:'2026-12-14'}};
+   const o='10118891';   // (the number only KCI's OAI record, which answers Y or N, leaves on a row)
+   const cases=[  // [row, state, list button, "무료 원문 없음"]
+     [{id:N(1),open:true,o},'kci','KCI 원문'],
+     [{id:N(2),open:false,o},'closed','KCI 확인',true],
+     [{id:N(3)},'unknown','KCI 확인'],                      // a month's record with no answer
+     [{id:N(4),open:false},'unknown','KCI 확인'],           // the index's 0 for a row no OAI record has reached
+     [{id:N(5),open:false,...soc},'unknown','학회 검색'],
+     [{id:N(6),open:false,o,...soc},'closed','학회 검색',true],
+     [{id:N(7),open:false,o,...free},'page','학회에서 찾기'],
+     [{id:N(8),open:true,o,...free},'kci','KCI 원문'],
+     [{id:N(20),j:'토지공법연구',p:'한국토지공법학회',open:false,o},'file','PDF'],
+     [{id:N(21),j:'법학논고',p:'법학연구원',open:true,o},'file','PDF'],
+     [{id:N(22),j:'고려법학',p:'법학연구원',open:false,o},'file','권호 PDF'],
+     [{id:N(22),j:'고려법학',p:'법학연구원',open:true,o},'kci','KCI 원문'],
+     [{id:N(23),...soc,open:false,o},'file','학회 PDF'],
+     [{id:N(24),...soc,open:false,o},'page','학회 상세'],
+     [{id:N(30)},'kci','KCI 원문'],
+     [{id:N(31),open:true,o},'closed','KCI 미리보기',true],
+     [{id:N(32)},'closed','KCI 미리보기',true],
+     [{id:N(33),...soc},'closed','학회 검색',true],
+     [{id:'',open:false},'unknown','']
+   ];
+   for (const [row,state,button,none=false] of cases) {
+     const f=await fixture(catalogue),x=make(row.id,row.j||'모의 학술지',row.p||'모의 학회',row),say=JSON.stringify(row);
+     await f.paperLinks();
+     assert.equal(f.paperAccess(x).state,state,say);
+     assert.equal((/>([^<>]+)<\/a>/.exec(f.paperShortcut(x))||['',''])[1],button,say);
+     const read=state==='file'||state==='kci';
+     assert.equal(f.readable(f.paperAccess(x)),read,say);
+     assert.equal(f.readableMark(x),read?' <em class="pp-open">'+button+'</em>':'',say);
+     f.paperActions({isConnected:true},x);await tick();
+     // the library links stay, without the claim, for a paper nobody has answered for and beside an article page that names no file
+     assert.equal(f.$('.cs-closed').hidden,read || button==='학회에서 찾기',say);
+     assert.equal(f.$('.cs-closed-h b').hidden,!none,say);
+   }
+ });
+ test(room+' a PDF the server finds takes "무료 원문 없음" off the sheet',async()=>{
+   const f=await fixture({pdf:{},jams:{}}),x=make(id,'모의 학술지','모의 학회',{open:false,o:'10118891'});
+   let answer;f.api.paperPdf=()=>new Promise(r=>answer=r);
+   f.paperActions({isConnected:true},x);await tick();
+   assert.equal(f.$('.cs-closed').hidden,false);
+   answer({host:'www.example.org'});await tick();
+   assert.match(f.$('.cs-get-at').innerHTML,/PDF 받기/);
+   assert.equal(f.$('.cs-closed').hidden,true);
+ });
+ test(room+' papers on a case take their marks from the publishers\u2019 catalogue even when it comes last',async()=>{
+   const nodes={},node=k=>nodes[k]||={dataset:{},appendChild(){},addEventListener(){},isConnected:true};
+   let seen,links,mark='';
+   const m=await loadShelf(dir,'app-bills.js',{$:node,el:()=>node('section'),esc:String,setText(){},shelfTitles:()=>new Map(),matchingFile:()=>null,kciIssue:()=>'',kciWhen:()=>'',
+     pfind:{aboutCase(){},caseResults:async()=>({rows:[{t:'모의 논문',a:[],journal:'모의 학술지'}],failed:0})},readableMark:()=>mark,paperLinks:()=>new Promise(r=>links=r),
+     IntersectionObserver:class{constructor(f){seen=f;}observe(target){seen([{isIntersecting:true,target}]);}unobserve(){}}},{expose:['aboutSec']});
+   m.aboutSec(node('box'),'2020헌마1');await tick();
+   const list=node('.cs-about-l');assert.match(list.innerHTML,/모의 논문/);assert.doesNotMatch(list.innerHTML,/pp-open/);
+   mark=' <em class="pp-open">PDF</em>';links();await tick();
+   assert.match(list.innerHTML,/pp-open/);
  });
 }

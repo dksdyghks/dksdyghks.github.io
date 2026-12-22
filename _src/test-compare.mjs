@@ -391,31 +391,30 @@ test('resume shows the two independent pages, excludes removed marks and reopens
 });
 
 test('a captured tap released across the split cannot open a main citation or complete a double tap',async()=>{
-  const {main,open,document}=await setup();
+  const {main,open}=await setup();
   await open('other');await tick();
   try {
-    const own=main.pages[2],other=main.peer.pages[2].el;
+    const own=main.pages[2];
     own.cases=[{no:'2023헌라5',rects:[[.10,.48,.2,.04]]}];
     const opened=[];
     main.hidePop=()=>{};
     main.refPop=c=>opened.push(c.no);
     main.dblZoom=()=>opened.push('zoom');
-    function lift(node,index,x){
-      node.dataset.n=String(index);
-      node.getBoundingClientRect=()=>({left:x-79,top:0,width:780,height:840});
-      document.elementsFromPoint=()=>[{closest:k=>k==='.pg'?node:null}];
+    // this paper's pane ends at 590: from there on lies the other one, its page of the same number beside
+    own.el.getBoundingClientRect=()=>({left:510,top:0,width:780,height:840});
+    main.pagesEl.getBoundingClientRect=()=>({top:320-own.top});
+    function lift(x){
       main.tapStart={x:x-3,y:420,id:1,t:Date.now()};
       main.completeInput({type:'pointerup',pointerId:1,pointerType:'touch',clientX:x,clientY:420});
     }
-    lift(other,2,591); // matching page number, different paper
+    lift(591);
     assert.deepEqual(opened,[]);
-    lift(other,10,591); // beyond the main paper's last page
     main.lastTap={x:589,y:420,t:Date.now()};
-    lift(other,2,591);
+    lift(591);
     assert.deepEqual(opened,[]);
-    lift(own.el,2,589);
+    lift(589);
     assert.deepEqual(opened,['2023헌라5']);
-    lift(own.el,2,589);
+    lift(589);
     assert.deepEqual(opened,['2023헌라5','zoom']);
   } finally { main.endCompare(); }
 });

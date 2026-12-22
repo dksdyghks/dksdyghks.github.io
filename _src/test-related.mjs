@@ -56,9 +56,10 @@ for(const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502',
    pfind:{partOf:{idx:x=>({...x,kci:x.id})},feed:()=>feed,view:()=>({srcs:[{state:'ok'}],keep:()=>true,lv:()=>0,cmp:()=>0,start(){}})},
    kciExtraReady:async()=>{reads++},kciExtras:{extra:new Map([['2026-11',[local]]])},
    kciq:{words:q=>[q],bare:x=>x},papers:{norm:s=>s},
-   nearby:()=>{},shelfTitles:()=>new Map(),matchingFile:()=>null,kciAvailable:()=>false,
+   nearby:()=>{},shelfTitles:()=>new Map(),matchingFile:()=>null,mark:'',readableMark:()=>env.mark,
    box:{isConnected:true},results:{},rd:reader,S:{reader,readerId:'other'},esc:s=>s,ppScope:()=>'',
    $:key=>key==='form'?form:key==='.list'?list:{},el:()=>({dataset:{}})};
+  let links;env.paperLinks=()=>new Promise(r=>links=r);
   const open=Function(...Object.keys(env),'again',code);
   open(...Object.values(env),false);
   assert.equal(list.children.length,0);
@@ -72,6 +73,11 @@ for(const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502',
    assert.deepEqual([...hidden],[row.kci]);
   }
   check();await Promise.resolve();check();
+  if(room==='1502'){   // (the publishers' catalogue comes last: the rows on screen take its mark, in the same buttons)
+   const b=list.children[0];assert.doesNotMatch(b.innerHTML,/pp-open/);
+   env.mark=' <em class="pp-open">PDF</em>';links();await Promise.resolve();
+   assert.equal(list.children[0],b);assert.match(b.innerHTML,/pp-open/);env.mark='';
+  }
   list.children=[];open(...Object.values(env),true);check();await Promise.resolve();check();
   list.children=[]; feed.pool.recs=[]; feed.pool.byId.clear();
   open(...Object.values(env),false); form.onsubmit({preventDefault(){}});

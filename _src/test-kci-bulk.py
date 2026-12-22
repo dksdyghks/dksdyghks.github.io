@@ -1,7 +1,8 @@
 """KCI's yearly list (kci_bulk.py), each law journal's list (kci_jlist.py), their papers in the word index (kci_index.py),
 and the side-by-side OAI reading (kci_sweep.py) — all offline, with made-up papers."""
-import csv, json, os, sys, tempfile, unittest
+import csv, json, os, struct, sys, tempfile, unittest
 from pathlib import Path
+from unittest import mock
 sys.path.insert(0, str(Path(__file__).parent / 'site' / 'shelf' / '_tools'))
 import kci_bulk, kci_index, kci_jlist, kci_sweep
 
@@ -66,11 +67,11 @@ class BulkTests(unittest.TestCase):
         self.assertEqual(next(r for r in extra if r['t'] == '선거운동 기간의 제한')['ab'], '주제어: 선거운동, 기간')
         out = os.path.join(self.tmp.name, 'kciq')
         kci_index.main(self.kci, out)
-        v = json.load(open(os.path.join(out, 'v.json'), encoding='utf-8'))
+        v = json.load(open(os.path.join(out, 'index.json'), encoding='utf-8'))
         self.assertEqual(v['n'], 4)
         # Re-running tomorrow must not create a date-only Git commit.
-        for path in (Path(out, 'v.json'), Path(out, 'fast', 'v.json')):
-            path.write_text(path.read_text().replace(v['built'], '2001-01-01'))
+        path = Path(out, 'index.json')
+        path.write_text(path.read_text().replace(v['built'], '2001-01-01'))
         snapshot = lambda: {p: p.read_bytes() for p in Path(out).rglob('*') if p.is_file()}
         Path(out, 'm', 'notes.txt').write_text('keep')
         before = snapshot()
@@ -80,17 +81,15 @@ class BulkTests(unittest.TestCase):
         kci_index.main(self.kci, out)
         self.assertEqual(snapshot(), before)
         self.assertEqual(times, {p: p.stat().st_mtime_ns for p in before})
-        damaged = Path(out, 'fast', 'm0.json')
+        damaged = Path(out, 'p', '7.bin')
         damaged.write_text('broken')
-        for extra in ('m/1.tsv', 'p/256.bin', 'fast/m1.json', 'fast/p256.json'):
-            Path(out, extra).write_text('stale')
+        Path(out, 'm', '1.tsv').write_text('stale')
         kci_index.main(self.kci, out)
         self.assertEqual(snapshot(), before)
         self.assertEqual([p for p in before if p.stat().st_mtime_ns != times[p]], [damaged])
         lines = open(os.path.join(out, 'm', '0.tsv'), encoding='utf-8').read().splitlines()
         self.assertEqual(sum(1 for x in lines if x.startswith('ART')), 1)
-        arts = json.load(open(os.path.join(out, 'fast', 'articles.json'), encoding='utf-8'))['data']
-        self.assertEqual(list(arts), ['ART000000001'])
+        self.assertEqual(sorted(struct.unpack('<4I', Path(out, 'ids.bin').read_bytes())), [0, 0, 0, 1])
 
     def test_pages_read_through_the_api(self):
         with open(self.csv, encoding='utf-8-sig', newline='') as fh:
@@ -290,7 +289,7 @@ class JournalListTests(BulkTests):
         for changes in ({}, {'lp': '22'}, {'t': '별개의 논문'}):
             path.write_text(json.dumps([dict(full, **changes)]))
             kci_index.main(self.kci, str(out))
-            fields = (out / 'm' / '0.tsv').read_text().rstrip('\n').split('\t')
+            fields = kci_index.published(out)[1][-1].split('\t')   # (a changed record is a new row, at the end)
             self.assertEqual(fields[13], full['ab'])
             self.assertEqual(fields[14:], [] if changes else ['절차, 권리'])
 
@@ -324,9 +323,72 @@ class JournalListTests(BulkTests):
         self.assertEqual(titles.count('헌법재판의 기능'), 1)   # (the yearly list's row of it is not added again)
         self.assertEqual(len(lines), 5)
         self.assertEqual(next(x.split('\t')[8] for x in lines if x.startswith('ART000000003\t')), '0')
-        arts = json.load(open(os.path.join(out, 'fast', 'articles.json'), encoding='utf-8'))['data']
-        self.assertEqual(sorted(arts), ['ART000000001', 'ART000000002', 'ART000000003'])
+        self.assertEqual(sorted(struct.unpack('<5I', Path(out, 'ids.bin').read_bytes())), [0, 0, 1, 2, 3])
 
+
+class StateTests(unittest.TestCase):
+    """The published files carry the papers' numbers from one build to the next."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.out = Path(self.tmp.name, 'kciq')
+        for name in ('TAIL', 'BLOCK'):
+            small = mock.patch.object(kci_index, name, 4)
+            small.start()
+            self.addCleanup(small.stop)
+
+    def build(self, *papers):
+        kci_index.publish([dict(id='ART%09d' % n, t=t, a=['갑'], j='헌법학연구', p='학회', y='2025', m='06') for n, t in papers],
+                          str(self.out), lambda journals: {})
+        return json.loads((self.out / 'index.json').read_text())
+
+    def files(self):
+        return {str(p.relative_to(self.out)): p.read_bytes() for p in self.out.rglob('*') if p.is_file()}
+
+    def order(self):
+        runs = (self.out / 'order.bin').read_bytes()   # (one byte each: a small index)
+        return [n for first, count in zip(runs[::2], runs[1::2]) for n in range(first, first + count)]
+
+    def test_a_refresh_adds_rows_and_keeps_the_rest(self):
+        day = [(n, '논문 %s편' % chr(0xAC00 + n)) for n in range(1, 9)]
+        self.build(*day)
+        before = self.files()
+        v = self.build((9, '맨 앞 논문'), *day[:3], (4, '고친 제목'), *day[5:])   # one more, one corrected, one withdrawn
+        after = self.files()
+        self.assertEqual({k for k in after if after[k] != before.get(k)}, {'index.json', 'order.bin', 'm/2.tsv'})
+        self.assertEqual((v['n'], v['slots'], v['base'], self.order()), (8, 10, 8, [8, 0, 1, 2, 9, 5, 6, 7]))
+        self.build(*day)   # a record that comes back finds its number
+        self.assertEqual((self.order(), self.files()['m/2.tsv']), (list(range(8)), after['m/2.tsv']))
+
+    def test_more_than_a_tail_goes_into_the_shards_under_the_same_numbers(self):
+        day = [(n, '논문 %s편' % chr(0xAC00 + n)) for n in range(1, 14)]
+        self.build(*day[5:])
+        v = self.build(*day)
+        self.assertEqual((v['slots'], v['base'], self.order()), (13, 13, [8, 9, 10, 11, 12, 0, 1, 2, 3, 4, 5, 6, 7]))
+        same = self.files()
+        self.build(*day)
+        self.assertEqual(self.files(), same)
+
+    def test_numbered_anew_once_too_many_rows_are_replaced(self):
+        for k in '가나다':
+            v = self.build(*((n, '%s번째 제목 %s' % (k, n)) for n in range(1, 4)))
+        self.assertEqual((v['n'], v['slots'], v['base'], self.order()), (3, 3, 3, [0, 1, 2]))
+
+    def test_a_failed_build_leaves_the_numbers_whole(self):
+        two = (1, '하나'), (2, '둘')
+        self.build(*two)
+        before = self.files()
+        with self.assertRaises(ZeroDivisionError):
+            kci_index.publish([dict(id='ART%09d' % n, t='새 논문', y='2025') for n in range(3, 6)], str(self.out), lambda journals: 1 / 0)
+        with self.assertRaisesRegex(SystemExit, 'only 1 papers of 2'):
+            self.build((1, '하나'))
+        self.assertEqual(self.files(), before)
+        (self.out / 'm' / '0.tsv').write_text('cut')
+        with self.assertRaisesRegex(SystemExit, 'restore'):   # never numbered anew in silence
+            self.build(*two)
+        (self.out / 'm' / '0.tsv').write_bytes(before['m/0.tsv'])
+        self.build(*two)
+        self.assertEqual(self.files(), before)
 
 class SweepTests(unittest.TestCase):
     def setUp(self):

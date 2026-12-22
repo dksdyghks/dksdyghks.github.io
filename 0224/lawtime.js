@@ -183,8 +183,7 @@ export function asOf(list, day, opt = {}) {
 export function versions(list) {
   return (list || []).map((e, i) => ({ i, day: effOf(e), label: dots(effOf(e)) || '날짜 미상', by: dash(e.eff) ? '시행' : '공포', gone: !!e.gone, how: e.how || '', kind: e.kind || '' }));
 }
-// 구 공직선거법(2015. 12. 24. 법률 제13617호로 개정되기 전의 것) 제250조 — refs.oldLawCite's form, kept here too so this module
-// stands alone; next: the version that replaced the text meant
+// 구 공직선거법(2015. 12. 24. 법률 제13617호로 개정되기 전의 것) 제250조 — next: the version that replaced the text meant
 export function oldCite(law, article, next, type = '') {
   const name = String(law || '').trim(), art = String(article || '').trim();
   if (!next || !dash(next.d)) return `${name}${art ? ' ' + art : ''}`;

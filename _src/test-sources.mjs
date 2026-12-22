@@ -230,7 +230,7 @@ for(const room of ['0608','1502']){
    delete catalogue.pdf[x.id]; f.advance(3600001);
    await f.paperLinks();
    assert.match(slot.innerHTML,/KCI 원문/); // known open even after direct file was withdrawn
-   // confirmedKci may still know this ID after the detail response; use a
+   // The session may still know this ID after the detail response; use a
    // second fixture without a detail response to test the withdrawn route.
    const independentCatalog={...data,official:{...data.official},kci:{},kciPreview:{}};
    const g=await fixture(independentCatalog);await g.paperLinks();
@@ -322,7 +322,7 @@ for(const room of ['0608','1502']){
        sheet(html){links.innerHTML=html.match(/class="cs-links">([\s\S]*?)<\/div>/)[1];return box},
        $:s=>s.includes('.cs-links')?links:{},wirePaperCases(){},matchingFile(){},shelfTitles(){},
        paperActions:()=>r=>{if(r.doi&&!x.doi){probes.push(r.doi);x.doi=r.doi}},
-       favXk:x=>x,favKey:()=>null,kciAvailable:()=>false,kwHtml:()=>'',paperCaseText:String,
+       favXk:x=>x,favKey:()=>null,kwHtml:()=>'',paperCaseText:String,
        kciIssue:()=>'',kciWhen:()=>'',kciPg:()=>'',esc:String,paperArt:x=>x.id,safeHref:String,
        supplementKci:async()=>result
      };

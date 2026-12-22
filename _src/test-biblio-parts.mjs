@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
-  const {kciSame,confirm,nanetOf,nlOf}=await import(new URL(dir+'/biblio.js',import.meta.url));
+  const {kciSame,confirm}=await import(new URL(dir+'/biblio.js',import.meta.url));
   const main='사적재생절차에서 다수결원리의 법제화';
   const article=main+' - 일본 조기사업재생법과 한국 기업구조조정촉진법의 비교와 과제 -';
   const discussion='「'+article+'」에 대하여';
@@ -30,8 +30,6 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       const left=main+' - '+a+' -', right=main+' : '+b, c=context(right);
       assert.equal(kciSame(left,{title:main+'-'+b}),false);
       assert.equal(kciSame(left,c.kci),false);
-      assert.deepEqual(nanetOf(c.nanet,left,who),[]);
-      assert.deepEqual(nlOf(c.nl,left,who),[]);
       assert.deepEqual(confirm(read(left),c).matched,[]);
     }
   });

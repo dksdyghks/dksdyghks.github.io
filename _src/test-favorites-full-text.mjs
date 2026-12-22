@@ -45,6 +45,7 @@ for(const dir of ['site/shelf','../1502']){
     for(let i=0;i<5;i++)f.add(i,paper);
     const a=f.add(5,paper),b=f.add(6,paper),c=f.add(7,paper),d=f.add(8),e=f.add(9);
     f.add(10,{kci:'',t:'제목 일치'});
+    f.add(11,{journal:'공법학연구',publisher:'한국비교공법학회'});   // (a society's site of free papers is still a search)
     f.show();await f.toggle();assert.deepEqual(f.ids(),[]);
     assert.match(f.sec.innerHTML,/aria-pressed="true"/);
     const rec=format=>['k-cla','INS000000900','SJ0000001781','SER000000003','2',format];
