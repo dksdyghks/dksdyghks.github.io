@@ -30,7 +30,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const env = {
       S, I: {}, MI: {}, esc: x => x, localStorage: { getItem: () => 'star' }, markName: () => '인용',
       sorted: a => a, libFrame: () => frame, narrow: () => false, listHeadInner: x => x, setAttr() {}, paint() {},
-      readingWidget() {}, boxes: () => false, subBits: (f, where) => where, nameHtml: f => f.name,
+      readingWidget() {}, boxes: () => false, subBits: (f, where) => where, nameHtml: f => f.name, titleText: f => f.name, authorText: () => '',
       drawNow() {}, coverMark: () => '', readBar: () => '', isScan: () => false,
       patchList: (list, items, key, html) => items.forEach(item => list.push(html(item)))
     };

@@ -267,6 +267,8 @@ function titleLike(L, body, korean) {
   if (/[.。]$/.test(s) && s.length > 40) return false;                  // a sentence of the text
   return L.h >= body * 1.15;
 }
+// (a line of English: a Korean title that opens with a foreign case's name, Anderson v. TikTok 판결을 통해 본, is none)
+const inEnglish = (s) => hangulShare(s) < 0.3 && (String(s).match(/[가-힣]/g) || []).length < 5;
 function pickTitle(ls, body, H, korean) {
   // not a journal's name set large (earticle's sheet: 입법학연구 over 제19집 제2호): a known journal, or a line its volume follows
   const issueNext = (L, i) => { const n = ls[i + 1]; return !!n && n.y - L.y < L.h * 2.5 && /^\s*(?:제\s*\d+\s*[권집호]|Vol\.?\s*\d)/i.test(n.s); };
@@ -275,7 +277,7 @@ function pickTitle(ls, body, H, korean) {
   const top = cand.reduce((a, b) => (b.h > a.h + 0.4 ? b : a));
   // the title block: this line with the lines of its size just above and below (over marks such as * or 1) between them)
   const i = ls.indexOf(top);
-  const same = (L) => Math.abs(L.h - top.h) <= top.h * 0.12 && !isSubtitle(L.s) && !isHeading(L.s) && !META_LINE.test(L.s) && !(korean && hangulShare(L.s) < 0.3)
+  const same = (L) => Math.abs(L.h - top.h) <= top.h * 0.12 && !isSubtitle(L.s) && !isHeading(L.s) && !META_LINE.test(L.s) && !(korean && inEnglish(L.s))
     && (!authorsOf(L.s) || (L.h >= top.h * 0.95 && /^[가-힣]{4,}$/.test(L.s)));   // (유권해석, the title's last word in its size: no name of four syllables is set so)
   let a = i, z = i;
   for (let k = i - 1, gapTo = top; k >= 0; k--) { const L = ls[k]; if (MARK_ONLY.test(L.s)) continue; if (same(L) && gapTo.y - L.y <= top.h * 2.6) { a = k; gapTo = L; } else break; }
@@ -289,7 +291,7 @@ function pickTitle(ls, body, H, korean) {
   // which of the two is the paper's, the page alone does not tell
   // (not the title's own subtitle, its lines read together: 인공지능 로봇에 의해 … 책임귀속을 / 고려하여, its dash a font's mark)
   const blockOf = (L) => { const out = [L.s]; for (let k = ls.indexOf(L) + 1, last = L; k < ls.length; k++) { const M = ls[k]; if (MARK_ONLY.test(M.s)) continue;
-    if (Math.abs(M.h - L.h) <= L.h * 0.12 && M.y - last.y <= L.h * 2.6 && !(korean && hangulShare(M.s) < 0.3)) { out.push(M.s); last = M; } else break; } return out.join(' ').trim(); };
+    if (Math.abs(M.h - L.h) <= L.h * 0.12 && M.y - last.y <= L.h * 2.6 && !(korean && inEnglish(M.s))) { out.push(M.s); last = M; } else break; } return out.join(' ').trim(); };
   const subtitle = (L) => { const b = blockOf(L); return isSubtitle(b) || PHRASE_END.test(b.replace(/[\s*†)）\-–—―]+$/, '')); };
   const rival = cand.find((L) => ls.indexOf(L) > z && L.h >= top.h * 0.75 && L.y - ls[z].y <= top.h * 8 && !authorsOf(L.s) && !/^\s*(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+|[IVX]{1,4}|\d{1,2})\s*[.)]\s*\S/.test(L.s) && !subtitle(L));
   return { title, end: z, y: ls[a].y, rival: rival ? cleanTitle(rival.s) : '' };
@@ -423,6 +425,10 @@ function nextAuthors(ls, k, names, body) {
   return names;
 }
 function findAuthors(ls, from, body, H, korean) {
+  // (under a title in Hangul, or in Chinese, the English title comes before the byline, and its last line alone can read as a name — Cloud
+  // Computing, Improvement Plans: names in Latin letters count there only when no line of English stands right over them)
+  const hangul = ls[from] && /[가-힣㐀-鿿]/.test(ls[from].s);
+  let english = false;
   for (let k = from + 1, seen = 0; k < ls.length && seen < 9; k++) {
     const L = ls[k];
     if (L.y > H * 0.72 && !(L.y < H * 0.92 && L.h >= body * 0.95)) break;
@@ -430,7 +436,9 @@ function findAuthors(ls, from, body, H, korean) {
     seen++;
     if (isHeading(L.s)) break;                                               // 목차 / 요약 came first: no author line
     const names = authorsOf(L.s);
-    if (names) return nextAuthors(ls, k, names, body);
+    if (names && !(hangul && english && names.every((n) => !/[가-힣]/.test(n)))) return nextAuthors(ls, k, names, body);
+    english = hangulShare(L.s) < 0.1 && /[A-Za-z]{2}/.test(L.s);
+    if (names) continue;
     if (isSubtitle(L.s) || (korean && hangulShare(L.s) < 0.3 && L.h >= body)) continue;   // a subtitle, the English title
     if (L.s.length > 45 && Math.abs(L.h - body) < 0.8 && !(korean && hangulShare(L.s) < 0.3)) break;   // the text has begun (not the English title)
   }
@@ -725,6 +733,8 @@ function titleAboveAuthors(ls, body, H, korean) {   // the first author line in 
     const names = authorsOf(ls[k].s);
     if (!names) continue;
     const t = pickTitle(ls.slice(0, k), body, H, korean);
+    // (the last line of the English title under a Chinese or a Korean one: … under the / Civil Code)
+    if (t && /[가-힣㐀-鿿]/.test(t.title) && names.every((n) => !/[가-힣]/.test(n)) && hangulShare(ls[k - 1].s) < 0.1 && /[A-Za-z]{2}/.test(ls[k - 1].s)) continue;
     return t ? { t, authors: nextAuthors(ls, k, names, body) } : null;
   }
   return null;

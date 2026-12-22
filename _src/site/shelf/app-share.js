@@ -2,7 +2,7 @@
 import { pdfkit, $, esc, el, noNet, offline } from './app.js';
 import { getBytes } from './app-reading.js';
 import { loadMarks } from './app-marks.js';
-import { toast, hideToast, sheet, closeSheet, MI, stem } from './app-ui.js';
+import { toast, hideToast, sheet, closeSheet, MI, stem, shownName } from './app-ui.js';
 /* ---------- 공유하기: the PDF with this paper's marks written in, or the original — sent (메일·메시지·AirDrop: the device's
    own share sheet), saved as a file, or printed. The PDF is made as soon as the sheet opens, so a tap on 보내기 reaches the
    share sheet at once (a browser lets a page share only straight after a tap). ---------- */
@@ -38,7 +38,7 @@ async function shareSheet(f) {
   let want = marks ? 'marks' : 'orig';
   const made = {};   // the PDFs made so far: { marks: Promise, orig: Promise }
   const prep = (v) => (made[v] ||= makePdf(f, v === 'marks'));
-  const box = sheet(`<h2>공유하기</h2><p class="sh-t">${esc(stem(f.name))}</p>
+  const box = sheet(`<h2>공유하기</h2><p class="sh-t">${esc(shownName(f))}</p>
     ${marks ? `<div class="pp-sort sh-seg" role="group" aria-label="보낼 파일"><button type="button" data-v="marks">표시 넣은 PDF</button><button type="button" data-v="orig">원본</button></div>` : ''}
     <div class="sh-acts">
       ${send ? `<button type="button" class="sh-a" data-a="send"><i class="mi">${MI.send}</i><span><b>보내기</b></span></button>` : ''}
@@ -68,7 +68,7 @@ async function shareSheet(f) {
     } finally { delete box.dataset.busy; b.classList.remove('busy'); }
     const { file, note } = got;
     if (act === 'send' || (act === 'print' && touch && send && apple)) {   // on an iPhone or iPad, 인쇄 is in the share sheet
-      try { await navigator.share({ files: [file], title: stem(f.name) }); closeSheet(); if (note) toast(note, 5000); }
+      try { await navigator.share({ files: [file], title: shownName(f) }); closeSheet(); if (note) toast(note, 5000); }
       catch (err) { if (err && err.name === 'NotAllowedError') toast('PDF가 준비됐습니다. 한 번 더 눌러 주세요'); }
       return;
     }

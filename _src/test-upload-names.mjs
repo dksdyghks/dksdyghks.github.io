@@ -81,3 +81,56 @@ test('bylines separated by detached footnote numbers keep both authors',async()=
   assert.deepEqual(authorsOf('이 윤 용 신 만 중'),['이윤용','신만중']);
   assert.deepEqual(authorsOf('신 이 철 2 )'),['신이철']);
 });
+test('a KCI file whose page shows no title is named by its number; one record of a bare title is only offered',async()=>{
+  const {confirmOf}=await setup();
+  const blank={title:'',authors:null,ev:{page:{title:'',authors:null},texts:['- 103 -'],printed:{}}};
+  assert.equal((await confirmOf(file,blank)).name,joined);
+  const c=await confirmOf({name:title+'.pdf'},blank);
+  assert.equal(c.name,null);
+  assert.equal(c.suggest.name,joined);
+});
+test('a subtitle KCI sets close to the title, and another paper\'s DOI on the same page, are no conflict',async()=>{
+  const sub={...row,t:title+'- 비교법적 검토를 중심으로 -'};
+  assert.equal((await (await setup([sub])).confirmOf(file,read(row.a))).name,joined);
+  const r=read(row.a); r.ev.printed.doi='10.53066/mlr.2023.22.1.1'; r.ev.texts[0]+='\nhttp://dx.doi.org/'+row.doi;
+  assert.equal((await (await setup()).confirmOf(file,r)).name,joined);
+});
+test('a file name that is only the title with underscores gives no author against the page',async()=>{
+  const {confirmOf}=await setup();
+  assert.equal((await confirmOf({name:title.replace(/ /g,'_').slice(0,24)+'_.pdf'},read(row.a))).name,joined);
+});
+test('names on the shelf are repaired by KCI number, never one the owner gave',async()=>{
+  const files=[{id:'a',name:'KCI_FI002985613.pdf'},{id:'b',name:'Civil Code_'+title+'.pdf',orig:'KCI_FI002985613.pdf'},
+    {id:'c',name:'내 자료.pdf',orig:'KCI_FI002985613.pdf',nameLock:true},{id:'d',name:'박호현·이동원_'+title+'.pdf',orig:'KCI_FI002985613.pdf'},
+    {id:'e',name:'다른 이름의 글.pdf',orig:'KCI_FI002985613.pdf'}];
+  const S={prefs:{}}, sent=[], kv={};
+  const env={naming,biblio,papers,S,LOCAL_KCI:true,syncTags:{},liveFiles:()=>files,renderBg(){},applyPending(){},navigator:{onLine:true},
+    kciq:{article:async()=>null,ready:async()=>false},kci:{...kci,journals:async()=>[]},research:{mine:async()=>null},
+    api:{ops:async o=>{sent.push(...o);return {index:{files}}}},store:{get:async(_,k)=>kv[k],put:async(_,k,v)=>{kv[k]=v}}};
+  const m=await loadShelf(dir,'app-paper-info.js',env,{expose:['numberNames']});
+  await m.numberNames();
+  assert.deepEqual([sent.length,kv.numberNamed],[0,undefined]);   // the index not reached: asked again later
+  env.kciq.article=async()=>row; env.kciq.ready=async()=>true;
+  await m.numberNames();
+  assert.deepEqual(sent.map(o=>[o.id,o.set.name]),[['a',joined+'.pdf'],['b',joined+'.pdf']]);
+  await m.numberNames();
+  assert.equal(sent.length,2);
+});
+test('the last line of an English title is no author',async()=>{
+  const {authorsOf,findAuthors}=await loadPart(dir,'naming.js',{...await import('./site/shelf/cite.js'),...await import('./site/shelf/hanja.js')},{expose:['authorsOf','findAuthors']});
+  const L=(s,i)=>({s,h:12,y:80+i*18});
+  const ls=['클라우드 컴퓨팅 압수·수색의 법적 쟁점과 개선 방안','Legal Issues and Reform of Search and Seizure in','Cloud Computing','권양섭(Kwon Yang Sub)** · 홍태석(Hong Tae Seok)***'].map(L);
+  assert.deepEqual([...findAuthors(ls,0,10,800,true)],['권양섭','홍태석']);
+  assert.ok(authorsOf('Jane Sample'));
+});
+test('no underscore is shown: the title, and its author or label apart',async()=>{
+  const {displayName,shownName,titleText,authorText}=await loadShelf(dir,['app-ui.js','app-paper-info.js'],{naming,biblio,papers,kci},{expose:['displayName','shownName','titleText','authorText'],swapDeclared:true});
+  const at=n=>[authorText({name:n}),titleText({name:n})];
+  assert.deepEqual(at('홍길동_가상 계약과 공익.pdf'),['홍길동','가상 계약과 공익']);
+  assert.deepEqual(at('Jane Sample_Imagined Duties.pdf'),['Jane Sample','Imagined Duties']);
+  assert.deepEqual(at('John Sample 외_An invented article.pdf'),['John Sample 외','An invented article']);
+  assert.deepEqual(at('발표문_가상 법제의 쟁점.pdf'),['발표문','가상 법제의 쟁점']);
+  assert.deepEqual(at('가상국과_연합의_행정부에_.pdf'),['','가상국과 연합의 행정부에']);
+  assert.equal(displayName({name:'KCI_FI000000001.pdf'}),null);
+  assert.equal(shownName({name:'홍길동_가상 계약과 공익.pdf'}),'홍길동, 가상 계약과 공익');
+});

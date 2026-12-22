@@ -8,7 +8,7 @@ import { applyPending, doOps } from './app-list.js';
 import { renderUploads } from './app-upload.js';
 import { getBytes } from './app-reading.js';
 import { OCR, morePages, needsOcr, ocrSoon, ocrPageItems, ocrData } from './app-ocr.js';
-import { toast, sheet, closeSheet, promptBox, pubEditSheet, stem } from './app-ui.js';
+import { toast, sheet, closeSheet, promptBox, pubEditSheet, stem, shownName } from './app-ui.js';
 /* ---------- where a paper was published (journal · society · date), read from its first page and kept in its page texts,
    and in the library's index too (f.paper), so every device shows it at once — a new one without fetching any paper's texts.
    S.info: id -> { journal, society, issue, date } or null, what this device read ---------- */
@@ -126,7 +126,13 @@ const stamped = (t) => !!t && t.paperV === READ_V && t.paperSig === paperSig(t.p
 const readings = new Map();   // id → its first pages as read here in this session (naming.readFirstPages + withFileName)
 const shareName = (f) => /^공유로 넣은 PDF/.test((f && f.name) || '');
 // a name still the file's own (as it came, or a share's stand-in), never one the owner gave: the only names written automatically
-const nameFree = (f) => !!f && !f.nameLock && (shareName(f) || (S.prefs.autoName !== false && (!f.orig || f.name === f.orig)));
+const nameFree = (f) => !!f && !f.nameLock && (shareName(f) || (S.prefs.autoName !== false && (!f.orig || f.name === f.orig || misnamed(f))));
+const plain = (n) => String(n || '').replace(/(?:\.pdf)+$/i, '');
+// (or one an earlier reading wrote with no person for its author: a phrase of the English title — Cloud Computing_클라우드 …)
+const misnamed = (f) => {
+  const s = plain(f.name), cut = s.indexOf('_'), au = s.slice(0, cut), title = s.slice(cut + 1);
+  return cut > 0 && !!f.orig && f.name !== f.orig && /[가-힣]/.test(title) && !naming.GENRE.test(au.trim()) && /^[A-Za-z' ’-]+$/.test(au);
+};
 let ownP = null;
 const ownWorks = () => (ownP = ownP || research.mine().then((m) => (m && Array.isArray(m.own) ? m.own : [])).catch(() => { ownP = null; return []; }));
 // what biblio.confirm is told besides the reading: the file's own name and folder, the paper's texts, the owner's works, KCI's list
@@ -137,58 +143,65 @@ async function confirmCtx(f, more = {}) {
 }
 // Use the small search postings, not the DOI lookup that loads every metadata block.
 // Never send the PDF or its text to a catalogue here. A search hit alone is not proof.
+// Letters alone, and every way KCI ends a main title: its dash often has no space before it (개선 방안- 판례를 중심으로 …).
+const titleKey = (s) => biblio.norm(s);
+const rowMain = (t) => papers.mainTitle(biblio.kciCut(t) || t);
+const sameRow = (row, title) => [row.t, papers.mainTitle(row.t), biblio.kciCut(row.t)].some((x) => x && titleKey(x) === titleKey(title));
+const rowName = (row) => (naming.authorText(row.a) + '_' + rowMain(row.t)).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+const wellNamed = (row) => !!row && !!row.t && row.a?.length > 0 && new Set(row.a).size === row.a.length && row.a.every((a) => /^(?:[가-힣]{2,5}|\p{Script=Latin}[\p{Script=Latin} .'’-]{2,40})$/u.test(a));
+const kciNumber = (name) => kci.artiIdOf(name) || /^(ART\d{9})(?:\s*\(\d+\))?\.pdf$/i.exec(name)?.[1].toUpperCase() || '';
+// → { row, authors, sure } (sure: the file is KCI's own of that number, its page saying nothing against it), { conflict },
+// { only: row } (the one record of the title, no author read to bear it out: offered, never written) or nothing
 async function indexedByline(read, ctx) {
-  const ev = read?.ev, title = ev?.page?.title;
-  if (!title || read.misread || read.titleFromFile || ev.page.rival) return;
-  const key = s => String(s || '').normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
-  const t = key(title), id = kci.artiIdOf(ctx.fileName) || /^(ART\d{9})(?:\s*\(\d+\))?\.pdf$/i.exec(ctx.fileName)?.[1].toUpperCase();
-  if (t.length < (id ? 5 : 10) || !/[가-힣]/.test(t)) return;
-  const doi = ev.printed?.doi?.toLowerCase();
-  const text = (ev.texts?.[ev.page0 || 0] || '').slice(0, 1200);
-  let rows;
+  const ev = read?.ev, page = ev?.page || {}, id = kciNumber(ctx.fileName);
+  const title = !read || read.misread || read.titleFromFile || page.rival ? '' : page.title || '';
+  const printed = page.authors || [], doi = ev?.printed?.doi?.toLowerCase();
+  // (a page may print the DOI of the issue's paper before it as well: this record's own, printed there too, is no conflict)
+  const front = (ev?.texts?.[ev?.page0 || 0] || '').toLowerCase();
+  const otherDoi = (row) => !!doi && !!row.doi && doi !== row.doi.toLowerCase() && !front.includes(row.doi.toLowerCase());
   if (id) {
     const row = await kciq.article(id);
     if (!row || row.id !== id) return;
-    rows = [row];
-  } else {
-    const words = (title.match(/[가-힣]{2,}/g) || []).sort((a,b) => b.length-a.length);
-    if (!words.length) return;
-    const result = await kciq.search(words.slice(0,3).map(w=>w.slice(0,5)).join(' '), {size:8});
-    if (result.total !== result.rows.length) return;
-    rows = result.rows;
+    // (a page with no title to read — a scan, a page that begins at its text — says nothing against KCI's number)
+    if ((title && titleKey(title).length >= 5 && !sameRow(row, title)) || otherDoi(row) ||
+        (title && printed.some((a) => /[가-힣]/.test(a) && !row.a?.includes(a)))) return { conflict: true };
+    if (!wellNamed(row) || naming.bylineDoubt((ev?.texts?.[ev.page0 || 0] || '').slice(0, 1200), row.a)) return;
+    return { row, authors: row.a, sure: true };
   }
-  const matches = rows.filter(x => x.id && (key(x.t) === t || key(papers.mainTitle(x.t)) === t) &&
-    !(doi && x.doi && doi !== x.doi.toLowerCase()));
-  if (matches.length !== 1) {
-    if (id || matches.length > 1 || (doi && rows.some(x => key(x.t)===t && x.doi))) return { conflict: true };
-    return;
-  }
-  const row = matches[0], authors = row.a;
-  if (!authors?.length || !authors.every(a => /^[가-힣]{2,5}$/.test(a)) ||
-      new Set(authors).size !== authors.length || naming.bylineDoubt(text, authors)) return;
-  const printed = ev.page.authors || [];
-  if (printed.some(a => !authors.includes(a))) return { conflict: true };
+  // (a scan's or a drawn title: the file's own name may be it)
+  const readT = title || String(naming.nameParts(ctx.fileName).title || '').replace(/_/g, ' '), t = titleKey(readT);
+  if (t.length < 10 || !/[가-힣]/.test(t)) return;
+  const words = (readT.match(/[가-힣]{2,}/g) || []).sort((a, b) => b.length - a.length);
+  if (!words.length) return;
+  const result = await kciq.search(words.slice(0, 3).map((w) => w.slice(0, 5)).join(' '), { size: 8 });
+  if (result.total !== result.rows.length) return;
+  const matches = result.rows.filter((x) => x.id && sameRow(x, readT) && !otherDoi(x));
+  if (matches.length !== 1) return matches.length > 1 || (doi && result.rows.some((x) => titleKey(x.t) === t && x.doi)) ? { conflict: true } : undefined;
+  const row = matches[0], authors = row.a, text = (ev.texts?.[ev.page0 || 0] || '').slice(0, 1200);
+  if (!authors?.length || !authors.every((a) => /^[가-힣]{2,5}$/.test(a)) || !wellNamed(row) || naming.bylineDoubt(text, authors)) return;
+  if (printed.some((a) => /[가-힣]/.test(a) && !authors.includes(a))) return { conflict: true };
   // Require either an exact byline already read or every name printed together
   // right after the title. A note citing this paper later in the PDF is insufficient.
-  const flat = key(text.replace(/\d{1,2}\s*\)/g,''));
-  const at = flat.indexOf(t);
-  const together = at >= 0 && at < 550 && flat.slice(at+t.length, at+t.length+180)
+  const flat = titleKey(text.replace(/\d{1,2}\s*\)/g, '')), at = flat.indexOf(t);
+  const together = at >= 0 && at < 550 && flat.slice(at + t.length, at + t.length + 180)
     .split(/논문요지|국문초록|국문요약|목차|요약|주제어/)[0].includes(authors.join(''));
-  if (!together && !(printed.length === authors.length && printed.every((a,i)=>a===authors[i]))) return;
-  if (!id && !(doi && row.doi?.toLowerCase() === doi) && key(row.t) !== t) return;
-  const file = naming.nameParts(ctx.fileName);
-  if (file.authors?.some(a=>!authors.includes(a))) return { conflict: true };
+  if (!title || (!together && !(printed.length === authors.length && printed.every((a, i) => a === authors[i])))) return { only: row };
+  if (fileAuthors(ctx.fileName, title)?.some((a) => !authors.includes(a))) return { conflict: true };
   return { row, authors };
 }
+// the authors a file's own name gives — none where the name is only the title, its spaces underscores (가상국과_연합의_행정부에_)
+const fileAuthors = (name, title) => (titleKey(title).startsWith(titleKey(plain(name))) ? null : naming.nameParts(name).authors);
 async function confirmOf(f, read, more) {
   try {
     const ctx = await confirmCtx(f, more);
-    let conflict = false;
-    if (LOCAL_KCI && nameFree(f) && read?.ev?.page) {
+    let conflict = false, named = '', only = null;
+    if (LOCAL_KCI && nameFree(f)) {
       let timer;
       try {
         const hit = await Promise.race([indexedByline(read, ctx), new Promise(resolve => { timer=setTimeout(resolve, 1800); })]);
         if (hit?.conflict) conflict = true;
+        else if (hit?.only) only = hit.only;
+        else if (hit?.sure && !(read?.ev?.page?.title && !read.misread && !read.titleFromFile)) named = rowName(hit.row);
         else if (hit && (!ctx.kci || (biblio.kciSame(hit.row.t, ctx.kci) && !hit.authors.some(a=>ctx.kci.authorOk?.[a]===false)))) {
           const { row, authors } = hit;
           const page = { ...read.ev.page, authors };
@@ -199,13 +212,15 @@ async function confirmOf(f, read, more) {
       finally { clearTimeout(timer); }
     }
     const c = biblio.confirm(read, ctx);
-    const by = naming.nameParts(ctx.fileName).authors;
+    const by = fileAuthors(ctx.fileName, c.title.value);
     const authors = c.authors.value || [];
     if (conflict || (authors.length && by?.some(a=>!authors.includes(a))) ||
         authors.some(a=>ctx.kci?.authorOk?.[a]===false) || c.title.against.includes('kci')) {
       c.suggest.name = null;
       c.name = null;
     }
+    if (named) c.name = named;
+    else if (only && !c.name && !authors.length && !conflict) { c.suggest.name = rowName(only); c.authors.src.push('kci'); }
     return c;
   } catch { return null; }
 }
@@ -284,7 +299,7 @@ async function settle(id, c, st = {}, { line = false } = {}) {
   // the name
   let sName = null;
   if (c.name && nameFree(f)) { if (stem(f.name) !== c.name) set.name = c.name + '.pdf'; }
-  else if (!f.nameLock && (S.prefs.autoName !== false || shareName(f))) {
+  else if (!f.nameLock && (S.prefs.autoName !== false || shareName(f)) && !naming.GENRE.test(plain(f.name).split('_')[0].trim())) {   // (발표문_…: the owner's own word for it)
     const cand = c.name || (nameFree(f) ? c.suggest.name : null);
     if (cand && cand !== stem(f.name)) {
       sName = cand;
@@ -382,7 +397,7 @@ function checkSheet(id) {
   const each = parts.length > 1 && !(other && !o.name);   // (another journal's line: one whole, no part of it alone)
   const val = (k) => (k === 'name' ? esc(o.name) : k === 'drop' ? `<s>${esc(paperLineText(f))}</s> <span class="ck-note">빼기</span>` : gone.includes(k) ? '<span class="ck-note">없음</span>' : esc(k === 'date' ? pubText(o.paper.date) : o.paper[k]));
   const rowOf = (k) => `<li data-k="${k}"><span class="ck-f">${FIELD_LABEL[k]}</span><span class="ck-v">${val(k)}${k !== 'name' && k !== 'drop' && cur[k] ? `<span class="ck-was">지금 ${esc(k === 'date' ? pubText(cur[k]) : cur[k])}</span>` : ''}<span class="ck-why">${esc(gone.includes(k) ? '이 기록에는 없음' : whyOf(k) || '한 곳에서만 확인됨')}</span></span>${each && !(other && k !== 'name' && k !== 'journal') ? `<button class="btn small ghost ck-one" data-one="${k}">이것만</button>` : '<span></span>'}</li>`;
-  const box = sheet(`<h2>정보 확인</h2><p class="sheet-p small">${esc(stem(f.name))}</p><p class="sheet-p small ck-lead">${o.drop && !o.name ? '본문과 맞지 않아 보이는 게재 정보입니다.' : (o.name && !nameFree(f)) || (Object.keys(o.paper).length && locked(f)) ? '지금 정보와 다른 기록이 있습니다. 지금 것은 그대로 둡니다.' : '한 곳에서만 확인되어 아직 쓰지 않은 정보입니다.'}</p><ul class="ck-list">${parts.map(rowOf).join('')}</ul>`
+  const box = sheet(`<h2>정보 확인</h2><p class="sheet-p small">${esc(shownName(f))}</p><p class="sheet-p small ck-lead">${o.drop && !o.name ? '본문과 맞지 않아 보이는 게재 정보입니다.' : (o.name && !nameFree(f)) || (Object.keys(o.paper).length && locked(f)) ? '지금 정보와 다른 기록이 있습니다. 지금 것은 그대로 둡니다.' : '한 곳에서만 확인되어 아직 쓰지 않은 정보입니다.'}</p><ul class="ck-list">${parts.map(rowOf).join('')}</ul>`
     + `<div class="row-btns"><button class="btn ghost keep">그대로 두기</button><span class="sp"></span><button class="btn ghost fix">고치기</button><button class="btn primary ok">맞음</button></div>`);
   const take = async (ks) => {
     const now = fileById(id); if (!now) return;
@@ -492,6 +507,7 @@ async function fillPaperInfo() {
     }
   } finally { filling = false; }
   await clearRefuted().catch(() => {});
+  await numberNames().catch(() => {});
   await rereadLines().catch(() => {});
   libraryInfo();
 }
@@ -516,6 +532,31 @@ async function clearRefuted() {
     const r = await api.ops(ops); S.index = r.index; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); syncTags.lib = '';
     if (!S.reader) renderBg();
   } finally { clearing = false; }
+}
+// Once for each KCI download on the shelf (KCI_FI…pdf): its name set by KCI's record of that number where it is still the file's
+// own, has no author, or gives this very title to someone else. It needs neither the PDF nor its texts, so any device does it.
+// A name the owner gave is left (nameLock), as is one of another title. What each was is kept (kv numberNamed: id → name before).
+async function numberNames() {
+  if (!LOCAL_KCI || S.prefs.autoName === false || !navigator.onLine) return;
+  const done = (await store.get('kv', 'numberNamed').catch(() => null)) || {}, ops = [];
+  for (const f of liveFiles()) {
+    const id = f.nameLock || f.pending || f.id in done ? '' : kciNumber(f.orig || f.name);
+    if (!id) continue;
+    const row = await kciq.article(id);
+    if (!row && !await kciq.ready()) return;   // (the index not reached: the round starts again next time)
+    done[f.id] = '';
+    if (!wellNamed(row)) continue;
+    const now = plain(f.name), raw = naming.downloadName(now) !== null, { authors, title } = naming.nameParts(now);
+    if (!raw && (!sameRow(row, title || now) || (authors && authors.every((a) => row.a.includes(a))))) continue;
+    done[f.id] = f.name;
+    ops.push({ op: 'updateFile', id: f.id, set: { name: rowName(row) + '.pdf', ...(f.suggest ? { suggest: suggestLess(f, ['name']) } : {}) } });
+  }
+  if (ops.length) {
+    const r = await api.ops(ops);
+    S.index = r.index; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); syncTags.lib = '';
+    if (!S.reader) renderBg();
+  }
+  await store.put('kv', 'numberNamed', done);
 }
 // once, with each better reading (cite3: what is written is only what two witnesses bear out — biblio.confirm): a paper on this
 // device whose line lacks its 권호 or its month, or carries a garbled journal, is read again from its own first pages — and only
@@ -590,7 +631,7 @@ async function libraryInfo() {
   let changed = false;
   try {
   if (!confQ) confQ = (await store.get('kv', 'confirmQ').catch(() => null)) || {};
-  if (!libAsked) libAsked = (await store.get('kv', 'libAsked4').catch(() => null)) || {};
+  if (!libAsked) libAsked = (await store.get('kv', 'libAsked5').catch(() => null)) || {};
   let n = 0;
   for (const f0 of liveFiles()) {
     if (!navigator.onLine || document.hidden) break;
@@ -598,7 +639,7 @@ async function libraryInfo() {
     const f = fileById(f0.id) || f0;
     const q = confQ[f.id];
     // (a file of the shelf from before: while its name is still its own, or it has no line — once a month)
-    const old = !q && ((nameFree(f) && !hasAuthor(f.name)) || (!f.paper && !locked(f))) && Date.now() - (libAsked[f.id] || 0) > 30 * 864e5;
+    const old = !q && ((nameFree(f) && (!hasAuthor(f.name) || misnamed(f))) || (!f.paper && !locked(f))) && Date.now() - (libAsked[f.id] || 0) > 30 * 864e5;
     if (q ? q.next && q.next > Date.now() : !old) continue;
     if (f.pending || needsOcr(f) || OCR.id === f.id) continue;   // (its own pages first: read, then looked up)
     const read = await readingOf(f);
@@ -615,7 +656,7 @@ async function libraryInfo() {
     // (KCI not reached is not among them: its record is asked again in the next round, the libraries not asked again for it)
     const failed = ['nanet', 'nl', 'crossref'].some((k) => st[k] === 'fail');
     if (q) { if (failed && (q.tries || 0) < 2) confQ[f.id] = { ...q, tried: Date.now(), tries: (q.tries || 0) + 1, next: Date.now() + 6 * 36e5 }; else delete confQ[f.id]; store.put('kv', 'confirmQ', confQ).catch(() => {}); }
-    else { libAsked[f.id] = failed ? Date.now() - 29 * 864e5 : Date.now(); store.put('kv', 'libAsked4', libAsked).catch(() => {}); }
+    else { libAsked[f.id] = failed ? Date.now() - 29 * 864e5 : Date.now(); store.put('kv', 'libAsked5', libAsked).catch(() => {}); }
     if (st.busy || (!navigator.onLine)) break;
   }
   upCheck();

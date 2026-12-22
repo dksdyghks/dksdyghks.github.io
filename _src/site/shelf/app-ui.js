@@ -428,7 +428,8 @@ function keepLeft(t) { const d = Math.ceil((t + 7 * 86400e3 - Date.now()) / 8640
 function pageOf(s, pages) { const o = Number.isInteger(s.o) ? s.o : null; return o == null ? `${s.page + 1} / ${pages}쪽` : `${s.page + 1 + o >= 1 ? s.page + 1 + o : '표지'} / ${pages + o}쪽`; }   // same numbers as the reader (표지: before the page printed 1)
 function ago(t) { if (!t) return ''; const s = (Date.now() - t) / 1000; if (s < 90) return '방금'; if (s < 3600) return Math.round(s / 60) + '분 전'; if (s < 86400) return Math.round(s / 3600) + '시간 전'; if (s < 86400 * 7) return Math.round(s / 86400) + '일 전'; return date(t); }
 function stem(n) { return unbidi(n || '').replace(/\.pdf$/i, ''); }
-// a name kept as 저자_제목 (naming.js), as a row shows it: the author a small muted word before the title, the underscore gone.
+// a name kept as 저자_제목 (naming.js), as it is shown: the title, and its author apart from it — on a shelf's row the first
+// words of the line under the title, elsewhere a small muted word before it. The underscore is never shown.
 // Only when hasAuthor says so and every name before the _ reads as a person's (홍길동, 홍길동·김철수, 홍길동 외); else null and
 // the name is shown as it is. The stored name is never changed. A subject or a document named by hand (민법_총칙, 강의안_민법,
 // 기말고사_자료, 한국_법제) is no person: 3 syllables (4 with a two-syllable surname), never ending as a subject's or a document's
@@ -439,13 +440,23 @@ const NOT_PERSON_WORD = /^(채무자|채권자|소비자|근로자|노동자|사
 const personLike = (n) => !!n && naming.isSurnameStart(n) && (n.length === 3 || (n.length === 4 && /^(남궁|제갈|선우|독고|황보|사공|서문|동방)/.test(n))) && !NOT_PERSON.test(n) && !NOT_PERSON_WORD.test(n);
 function displayName(f) {
   const name = stem(f && f.name);
+  const label = /^([^_]{2,20})_(\S.*)$/.exec(name);
+  if (label && naming.GENRE.test(label[1].trim())) return { au: label[1].trim(), title: label[2].trim() };   // (발표문_…: what it is, where an author would stand)
+  if (/^[^_가-힣]+(?:\s외)?_/.test(name)) {   // an author in another script: Jane Sample, John Sample 외
+    const cut = name.indexOf('_'), au = name.slice(0, cut).trim(), p = naming.nameParts(name);
+    return p.title && (p.authors || /^\p{Lu}[\p{L}.'’ ·-]+(?:\s외)?$/u.test(au) && /\s/.test(au)) && naming.downloadName(name) === null ? { au, title: name.slice(cut + 1).trim() } : null;
+  }
   if (!hasAuthor(name)) return null;
   const cut = name.indexOf('_'), au = name.slice(0, cut).trim(), title = name.slice(cut + 1).trim();
   const parts = au.split(/[\s·ㆍ,]+/).filter((p) => p && p !== '외' && !/^\d+인$/.test(p));
   if (!title || !parts.length || naming.GENRE.test(au) || !parts.every((p) => personLike(naming.personName(p)))) return null;   // (발표문_…: a label, no author)
   return { au, title };
 }
-const nameHtml = (f) => { const d = displayName(f); return d ? `<span class="au">${esc(d.au)}</span> ${esc(d.title)}` : esc(stem(f.name)); };   // (inside the row's <b>)
+const bareTitle = (f) => { const s = stem(f && f.name); return /\s/.test(s) || !/[가-힣]_[가-힣]/.test(s) ? s : s.replace(/_+/g, ' ').trim(); };   // (가상국과_연합의_행정부에_: a download's spaces)
+const nameHtml = (f) => { const d = displayName(f); return d ? `<span class="au">${esc(d.au)}</span> ${esc(d.title)}` : esc(bareTitle(f)); };   // (inside a <b>)
+const shownName = (f) => { const d = displayName(f); return d ? `${d.au}, ${d.title}` : bareTitle(f); };   // in plain words: a tab, a sheet's line, a copied source
+const titleText = (f) => { const d = displayName(f); return d ? d.title : bareTitle(f); };   // a shelf row's first line, and
+const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, leaveSheet, reopenSheet, sheet, closeSheet, promptBox, pubEditSheet, confirmBox, shareKeySheet, pickFolder, MI, menu, size, date, keepLeft, pageOf, ago, stem, nameHtml, rid };
+export { onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, leaveSheet, reopenSheet, sheet, closeSheet, promptBox, pubEditSheet, confirmBox, shareKeySheet, pickFolder, MI, menu, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

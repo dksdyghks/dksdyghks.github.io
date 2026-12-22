@@ -8,7 +8,7 @@ import { openFile } from './app-reading.js';
 import { printedOffsets } from './app-marks.js';
 import { saveFile } from './app-share.js';
 import { refuted, locked, infoOf, paperLineText } from './app-paper-info.js';
-import { noteScroll, toast, sheet, confirmBox, size, stem } from './app-ui.js';
+import { noteScroll, toast, sheet, confirmBox, size, stem, shownName } from './app-ui.js';
 const memoUi={query:'',topic:'',sort:'recent',limit:40};
 // LOG1502-BEGIN
 function sendResearchDraft(passage,send,live) {
@@ -63,7 +63,7 @@ function memoRows(docs) {
   const files=new Map(liveFiles().map(f=>[f.id,f]));
   return docs.flatMap(({fileId,notes})=>{
     const file=files.get(fileId);
-    const name=file && stem(file.name);
+    const name=file && shownName(file);
     return notes.map(note=>({
       fileId,file,note,available:!!file,
       title:name || note.fileTitle || '제목을 확인할 수 없는 논문'

@@ -10,7 +10,7 @@ import { compareFile, openFile } from './app-reading.js';
 import { allMarks, pageLabel } from './app-marks.js';
 import { OCR, needsOcr, isScan } from './app-ocr.js';
 import { infoOf, paperBits, offerOf } from './app-paper-info.js';
-import { toast, MI, size, date, keepLeft, pageOf, stem, nameHtml } from './app-ui.js';
+import { toast, MI, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
 function renderTabsBtn() {
   pruneTabs();
   const b = $('.tabs-btn'); if (!b) return;
@@ -30,7 +30,7 @@ function pruneTabs() {
   if (S.tabs.length !== before) saveTabs();
 }
 function saveTabs() { store.put('kv', 'tabs', S.tabs).catch(() => {}); }
-function tabInfo() { return S.tabs.map((t) => ({ id: t.id, title: stem((fileById(t.id) || { name: '' }).name) })); }
+function tabInfo() { return S.tabs.map((t) => ({ id: t.id, title: shownName(fileById(t.id) || { name: '' }) })); }
 function rememberTab() {
   if (!S.reader || !S.readerId) return;
   const t = S.tabs.find((x) => x.id === S.readerId); if (!t) return;
@@ -345,17 +345,19 @@ function fileRow(f, extra = '', showFolder = !!S.q) {
   const where = showFolder && f.folder ? esc((folderById(f.folder) || {}).name || '') : '';
   return `<div class="row file ${sel ? 'sel' : ''} ${f.stars === -1 ? 'dim' : ''}" data-file="${f.id}">
     <span class="thumb" data-thumb="${f.thumb ? f.id : ''}">${coverMark(f.stars, drawNow(f))}${readBar(f, s)}${boxes() ? ckBox(sel) : ''}</span>
-    <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${nameHtml(f)}</b><span class="sub">${f.stars === -3 ? `<span class="mk-done">${gradeSVG(-3)}${esc(markName(-3))}</span>` : ''}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
+    <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(titleText(f))}</b><span class="sub">${f.stars === -3 ? `<span class="mk-done">${gradeSVG(-3)}${esc(markName(-3))}</span>` : ''}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
     <span class="here ${S.cached.has(f.id) ? 'on' : ''}" title="${S.cached.has(f.id) ? '이 기기에 받아 둠' : ''}">${S.cached.has(f.id) ? I.device : ''}</span>
     ${S.select ? '' : `<button class="ib more" data-menu="${f.id}" aria-label="파일 메뉴">${I.more}</button>`}</div>`;
 }
 
-// the line under a paper's name, in pieces: the journal (and a folder's name) give way with … on a narrow screen, the date never
+// the line under a paper's title, in pieces: its author, then where it was published. The journal (and a folder's name) give way with … on a narrow screen, the date never
 // does (.row .sub is a flex row; each piece carries its own ' · ' before it)
 function subBits(f, where) {
   const b = paperBits(f), out = [], chk = S.view.kind !== 'trash' && !!offerOf(f);
   if (b && chk) b.p = '';   // (' · 권호 확인 필요' says no more than the '확인 필요' at the end)
   const put = (c, h) => out.push(`<span class="${c}">${out.length ? ' · ' : ''}${h}</span>`);
+  const au = authorText(f);
+  if (au) put('sub-au', esc(au));
   if (b && b.j) put('sub-cut', b.j);
   if (b && b.d) put('sub-keep', b.d + b.p);
   else if (b && b.p) out.push(`<span class="sub-keep">${b.p}</span>`);   // (' · 권호 확인 필요' carries its own dot)

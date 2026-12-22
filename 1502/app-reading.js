@@ -21,7 +21,7 @@ import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLa
 import { ocrData } from './app-ocr.js';
 import { refuted, locked, infoOf, paperLineText, fillPaperInfo, upSay } from './app-paper-info.js';
 import { savePosition } from './app-places.js';
-import { navNow, navHash, paintBack, toast, sheet, closeSheet, confirmBox, stem } from './app-ui.js';
+import { navNow, navHash, paintBack, toast, sheet, closeSheet, confirmBox, stem, shownName } from './app-ui.js';
 /* ================= reading ================= */
 async function getBytes(f, onProgress) {
   const b = await store.get('files', f.id);
@@ -88,7 +88,7 @@ async function compareFile(id, start, restore, primaryAt) {
   if (!rd || rd.dead || !f || id === S.readerId) return;
   closeSheet(); rd.endCompare?.(); rd.hideNote(true); rd.setPanel(false);
   const panel = el('aside','rd rd-compare',`<header class="rd-top cmp-head">
-    <b title="${esc(stem(f.name))}">${esc(stem(f.name))}</b>
+    <b title="${esc(shownName(f))}">${esc(shownName(f))}</b>
     <form><button type="button" aria-label="비교 논문 이전 쪽" disabled>‹</button>
       <input type="text" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="비교 PDF 쪽수" disabled>
       <span></span><button type="button" aria-label="비교 논문 다음 쪽" disabled>›</button></form>
@@ -176,7 +176,7 @@ async function compareFile(id, start, restore, primaryAt) {
     const at = start != null ? {page:start,y:restore?.y || 0} : {page:loc?.page || 0,y:loc?.y || 0};
     ref = new Reader(panel, { id,doc,at,analyze:A,marks:saved?.marks,comparison:rd,onPage,toast,
       decision:rd.o.decision, article:rd.o.article, courtCase:rd.o.courtCase,
-      title:stem(f.name) || '제목 미확인',
+      title:shownName(f) || '제목 미확인',
       sourceLine:()=>{
         const file=fileById(id)||f, info=infoOf(file);
         if (!info || (!locked(file) && refuted(id,info))) return '서지 미확인';
@@ -353,7 +353,7 @@ function relatedSheet(text, again = false, passage = null) {
       return;
     }
     local.innerHTML = '<h3 class="sec-h">내 책장 · 다른 논문</h3><div class="list law-list">' + hits.map(({f,m,meta}, i) =>
-      `<div class="rel-entry"><button class="lrow pp-row" data-hit="${i}"><b>${esc(stem(f.name))}</b>${m ? `<span>${esc(pageLabel(f.id,m.p))} · 내 표시</span><span class="pp-ab">${paperExcerpt(m.text,q)}</span>` : meta ? `<span>${esc(meta)}</span>` : ''}</button><button class="side-btn" data-side="${i}">비교</button></div>`).join('') + '</div>';
+      `<div class="rel-entry"><button class="lrow pp-row" data-hit="${i}"><b>${esc(shownName(f))}</b>${m ? `<span>${esc(pageLabel(f.id,m.p))} · 내 표시</span><span class="pp-ab">${paperExcerpt(m.text,q)}</span>` : meta ? `<span>${esc(meta)}</span>` : ''}</button><button class="side-btn" data-side="${i}">비교</button></div>`).join('') + '</div>';
     local.onclick = (e) => {
       const cmp=e.target.closest('[data-side]');
       if (cmp) { const {f,m}=hits[cmp.dataset.side]; compareFile(f.id,m?.p); return; }
@@ -483,7 +483,7 @@ async function openFile(id, at = {}) {
         appendShelfCites(box,term,'내 책장 인용 논문','이 사건번호를');
       },
       onPrecedents: readerPrecedents, onAdmin: readerAdmin, onRelated: (passage) => relatedSheet(passage.text, false, passage),
-      doc, title: stem(f.name), analyze: A, marks, index, ocr: ocr && ocr.pages,
+      doc, title: shownName(f), analyze: A, marks, index, ocr: ocr && ocr.pages,
       sourceLine: () => {
         const file = fileById(id) || f, info = infoOf(file);
         if (!info || (!locked(file) && refuted(id, info))) return '';
@@ -583,7 +583,7 @@ async function polishFrom(text, at, id) {
   try { prev = ta0 ? ta0.value : localStorage.getItem('shelf:write:draft'); prevFrom = JSON.parse(localStorage.getItem('shelf:write:from') || 'null'); } catch (e) { /* none kept here */ }
   if (prev == null) prev = await store.get('kv', 'write:draft').catch(() => null);
   if (!prevFrom) prevFrom = await store.get('kv', 'write:from').catch(() => null);
-  const from = { title: at.title || (f ? stem(f.name) : ''), page: at.label != null && at.label !== '' ? at.label : (Number.isInteger(at.page) ? at.page + 1 : ''), fileId: (f && f.id) || id, at: Number.isInteger(at.page) ? at.page : undefined };
+  const from = { title: at.title || (f ? shownName(f) : ''), page: at.label != null && at.label !== '' ? at.label : (Number.isInteger(at.page) ? at.page + 1 : ''), fileId: (f && f.id) || id, at: Number.isInteger(at.page) ? at.page : undefined };
   write.setDraft(t, { from });
   const back = shared.lastDepth;
   closeReader(true);   // (its place and tab kept: rememberTab, savePosition)

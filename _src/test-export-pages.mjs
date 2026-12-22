@@ -22,7 +22,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
         if(offset===undefined) throw Error('offline');
         return {pages:Array(id==='stale'?99:100),labels:{offset,confident:id!=='uncertain'}};
       },async entries(){return Object.entries(marks).map(([id,marks])=>[id,{marks}]);}},
-      allMarks:async()=>new Map(Object.entries(marks)),paperLine:()=>'',stem:x=>x,
+      allMarks:async()=>new Map(Object.entries(marks)),paperLine:()=>'',stem:x=>x,shownName:f=>f.name,
       esc:x=>x.replaceAll('<','&lt;').replaceAll('>','&gt;'),matchMedia:()=>({matches:false}),
       URL:{createObjectURL(file){download=file;return 'blob:synthetic'}},el:()=>({click(){},remove(){}}),
       document:{body:{appendChild(){}}},setTimeout(){}};

@@ -147,7 +147,7 @@ function otherTitle(a, b) {
 
 // KCI's record (kci.record) is of this paper: its title the one read — the same main title as any catalogue's (sameTitle), its
 // Korean or its English one; KCI runs a subtitle on after a dash with no space before it (… 위험책임론*- 우리나라와 …), cut there too
-const kciCut = (t) => { const m = /^(.{8,}?)\s*\*?\s*[-―—–:]\s*\S.*$/.exec(String(t || '')); return m ? m[1] : ''; };
+export const kciCut = (t) => { const m = /^(.{8,}?)\s*\*?\s*[-―—–:]\s*\S.*$/.exec(String(t || '')); return m ? m[1] : ''; };
 const kciTitles = (rec) => [rec.title, kciCut(rec.title), rec.titleEn, kciCut(rec.titleEn)].filter(Boolean);
 export const kciSame = (title, rec) => !!title && !!rec && [rec.title, rec.titleEn].some(t =>
   t && (sameTitle(title, t) || (sameTitle(title, kciCut(t)) && compatibleParts(title, t))));

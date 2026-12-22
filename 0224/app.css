@@ -125,6 +125,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
    year in view); each piece keeps the spaces of its own ' · ' */
 .row .sub { display: flex; align-items: center; min-width: 0; }
 .row .sub > * { flex: none; white-space: pre; }
+.row .sub > .sub-au { max-width: 62%; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); font-weight: 500; }
+.row .sub > .mk-done ~ .sub-au { max-width: 34%; }
 .row .sub > .sub-cut { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* 저자_제목: the author a small muted word before the title (app.js displayName; also the tabs' list and a case's 내 책장에서) */
 .row .meta b .au, .tp-m b .au, .cs-cite b .au { font-size: .87em; font-weight: 500; color: var(--muted); }

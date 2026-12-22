@@ -10,7 +10,7 @@ import { hintOf, lawErr, goneText } from './app-law-screens.js';
 import { linkByl, copyText } from './app-tables.js';
 import { compareFile, openFile } from './app-reading.js';
 import { printedPage } from './app-marks.js';
-import { nav, noteScroll, toast, sheetRec, leaveSheet, sheet, stem, nameHtml } from './app-ui.js';
+import { nav, noteScroll, toast, sheetRec, leaveSheet, sheet, nameHtml, shownName } from './app-ui.js';
 /* ---------- 국회 계류 법안 ---------- */
 // Under an article, the bills now before the Assembly that would change it; under a whole law, all of them, newest first.
 // The first look at a law with many bills takes a while (the server reads each bill's 주요내용): what is found shows as it comes.
@@ -212,7 +212,7 @@ function citedPanel(sec,results,term) {
         const mark = $('mark',text);
         text.scrollTop += mark.getBoundingClientRect().top - text.getBoundingClientRect().top - text.clientHeight/2 + mark.offsetHeight/2;
       };
-      if (pair.rows.length > 2) pair.rows.forEach((r,i) => choose.add(new Option(stem(r.f.name),String(i))));
+      if (pair.rows.length > 2) pair.rows.forEach((r,i) => choose.add(new Option(shownName(r.f),String(i))));
       choose.onchange = () => {
         pair.pick(side,Number(choose.value)); refresh();
         const other = panes[1-side].choose;

@@ -76,7 +76,7 @@ async function setup({remote,column=col(11,400)}={}){
   });
   main.layout();main.scrollToPage(3,.42,false);
   const errors=[],S={reader:main,readerId:'main',state:{files:{other:{page:2,y:.4}}}};
-  const ctx={S,Reader,el,document,closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,fileById:id=>({id,name:id}),
+  const ctx={S,Reader,el,document,closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
     $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):null},
     pdfkit:{openBytes:async()=>doc,openUrl:remote},api:{fileUrl(){},authHeader(){}},A:{},toast:x=>errors.push(x)};
   const {compareFile:open}=await loadShelf(shelf,'app-reading.js',ctx);
@@ -376,7 +376,7 @@ test('resume shows the two independent pages, excludes removed marks and reopens
   const a={id:'a',page:17,y:.12,zoom:1.2,x:.61}, b={id:'b',page:6,y:.4,zoom:1.5};
   const S={state:{files:{a:{page:17,at:4}}},lastPair:{a,b}};
   const calls=[];
-  const env={el,S,liveFiles:()=>files,stem:s=>s,pageLabel:(_,n)=>n+1+'쪽',
+  const env={el,S,liveFiles:()=>files,stem:s=>s,shownName:f=>f.name,pageLabel:(_,n)=>n+1+'쪽',
     allMarks:async()=>new Map([['a',[{id:1,text:'최근 구절',p:15,t:10}]],['removed',[{text:'제외',t:11}]]]),
     openFile:async(...args)=>{calls.push(args);return S.reader={}},
     compareFile:async(...args)=>calls.push(args)};

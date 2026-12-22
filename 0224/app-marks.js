@@ -5,7 +5,7 @@ import { readOrder, isMark, $, esc, el, noNet, unreached, offline, S, APP_NAME, 
 import { attic, atticLoad } from './app-shelf.js';
 import { findForm, findKey, keyFor } from './app-search.js';
 import { paperLine } from './app-paper-info.js';
-import { toast, hideToast, sheet, closeSheet, stem } from './app-ui.js';
+import { toast, hideToast, sheet, closeSheet, shownName } from './app-ui.js';
 // marks from another device, merged with this device's own (nothing is dropped: each mark keeps its newest version)
 function whenReaderIdle(rd, fn) {
   if (rd.dead || S.reader !== rd) return;
@@ -183,7 +183,7 @@ async function marksBack(f) {
   try { await pushMarks(f.id); list = await api.marksHistory(f.id); }
   catch (e) { toast(offline(e) ? unreached('할 수 있습니다') : '불러오지 못했습니다'); return; }
   if (!list.length) { toast('되살릴 예전 표시가 없습니다'); return; }
-  const box = sheet(`<h2>예전 표시 되살리기</h2><p class="sheet-p small">「${esc(stem(f.name))}」</p>
+  const box = sheet(`<h2>예전 표시 되살리기</h2><p class="sheet-p small">「${esc(shownName(f))}」</p>
     <ul class="hist">${list.map((h) => `<li><button class="hist-b" data-ts="${h.ts}"><b>${esc(when(h.updated || h.ts))}</b><span>표시 ${h.n}개</span></button></li>`).join('')}</ul>`);
   $('.hist', box).onclick = (e) => { const b = e.target.closest('[data-ts]'); if (!b) return; closeSheet(); restoreMarksTo(f, Number(b.dataset.ts), true); };
 }
@@ -245,7 +245,7 @@ async function exportAllMarks() {
   const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(APP_NAME)} 표시 ${day}</title>
 <style>body{margin:0 auto;max-width:760px;padding:28px 18px 60px;font:16px/1.7 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#1b2433;background:#fff}h1{font-size:22px;margin:0}p.s{color:#5a6578;margin:4px 0 26px}h2{font-size:17px;margin:30px 0 8px;padding-top:14px;border-top:1px solid #e3e7ee}p.j{margin:-6px 0 8px;color:#5a6578;font-size:14px}ol{list-style:none;margin:0;padding:0}li{display:flex;gap:12px;padding:7px 0}.pg{flex:none;min-width:6em;white-space:nowrap;color:#536178;font-size:13px;padding-top:3px}.t{min-width:0;overflow-wrap:anywhere;background:linear-gradient(transparent 55%,color-mix(in srgb,var(--c) 55%,transparent) 55%)}.t[data-k=ul]{background:none;text-decoration:underline;text-decoration-color:var(--c);text-decoration-thickness:2px;text-underline-offset:4px}@media print{h2{break-after:avoid}li{break-inside:avoid}}</style></head><body>
 <h1>${esc(APP_NAME)} 표시</h1><p class="s">${day} · 논문 ${files.length}편 · 표시 ${n}개</p>
-${files.map((f) => `<h2>${esc(stem(f.name))}</h2>${paperLine(f) ? `<p class="j">${paperLine(f)}</p>` : ''}<ol>${all.get(f.id).map((m) => `<li><span class="pg">${exportMarkPage(f, m.p, offs.get(f.id))}</span><span class="t" data-k="${m.kind}" style="--c:${esc(m.color)}">${esc(m.text)}</span></li>`).join('')}</ol>`).join('\n')}
+${files.map((f) => `<h2>${esc(shownName(f))}</h2>${paperLine(f) ? `<p class="j">${paperLine(f)}</p>` : ''}<ol>${all.get(f.id).map((m) => `<li><span class="pg">${exportMarkPage(f, m.p, offs.get(f.id))}</span><span class="t" data-k="${m.kind}" style="--c:${esc(m.color)}">${esc(m.text)}</span></li>`).join('')}</ol>`).join('\n')}
 <script type="application/json" id="shelf-backup">${data}</script></body></html>`;
   const file = new File([html], `${APP_NAME} 표시 ${day}.html`, { type: 'text/html' });
   hideToast();

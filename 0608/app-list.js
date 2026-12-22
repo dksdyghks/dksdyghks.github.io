@@ -18,7 +18,7 @@ import { shareSheet } from './app-share.js';
 import { mergeMarks, loadMarks, saveMarks, marksBack } from './app-marks.js';
 import { OCR, ocrRun, needsOcr, isScan, ocrQueue } from './app-ocr.js';
 import { paperLineText, offerOf, checkSheet, renameFile } from './app-paper-info.js';
-import { scrollBackTo, secScroll, secKey, nav, noteScroll, toast, hideToast, promptBox, pubEditSheet, confirmBox, pickFolder, menu, stem, rid } from './app-ui.js';
+import { scrollBackTo, secScroll, secKey, nav, noteScroll, toast, hideToast, promptBox, pubEditSheet, confirmBox, pickFolder, menu, stem, rid, shownName } from './app-ui.js';
 // the mark just given is drawn by the pen on its cover in the list, once (the next drawing of the list puts it in place)
 let justRated = null;
 const drawNow = (f) => { if (!justRated || justRated.id !== f.id) return false; const fresh = Date.now() - justRated.at < 1500; justRated = null; return fresh; };
@@ -238,7 +238,7 @@ async function clearAllMarks(f) {
   const all = await loadMarks(f.id);
   const live = all.filter((m) => !m.del);
   if (!live.length) { toast('지울 표시가 없습니다'); return; }
-  if (!await confirmBox('표시 모두 지우기', `「${stem(f.name)}」의 표시(밑줄·형광펜) ${live.length}개를 모두 지웁니다. PDF 원본은 그대로입니다.`, '모두 지우기', true)) return;
+  if (!await confirmBox('표시 모두 지우기', `「${shownName(f)}」의 표시(밑줄·형광펜) ${live.length}개를 모두 지웁니다. PDF 원본은 그대로입니다.`, '모두 지우기', true)) return;
   const t = Date.now();
   const next = all.map((m) => (m.del ? m : { id: m.id, del: true, t }));
   await saveMarks(f.id, next);

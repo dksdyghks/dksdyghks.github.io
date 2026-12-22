@@ -184,7 +184,7 @@ test('opening both originals uses the chosen source pages and a superseding read
    return n;
  };
  const h=await citeHarness(samplePapers,{el,Option,S,$:(q,r)=>r.querySelector(q),esc:s=>s,stem:n=>n,
-  printedPage:(p,o)=>(p+1+o)+'쪽',nameHtml:f=>f.name,fileById:()=>true,leaveSheet(){},
+  printedPage:(p,o)=>(p+1+o)+'쪽',nameHtml:f=>f.name,shownName:f=>f.name,fileById:()=>true,leaveSheet(){},
   openFile:async(id,at)=>{calls.push([id,at.page,at.query]);return reader},compareFile:(id,p)=>calls.push([id,p])});
  let details;h.citedPanel({insertBefore(n){details=n},querySelector(){}},await examples(h),'2022헌마12');
  assert.equal(panes.length,0);
