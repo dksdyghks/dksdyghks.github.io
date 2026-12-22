@@ -280,4 +280,4 @@ function slide(draw) {
   }
 }
 
-export { itemMenu, moveMany };
+export { itemMenu, moveMany, slide };

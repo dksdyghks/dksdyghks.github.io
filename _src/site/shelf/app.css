@@ -3321,3 +3321,22 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 @media (hover: hover) { .pp-fold:hover { color: var(--ink); } }
 @media (prefers-reduced-motion: reduce) { .pp-fold::after { transition: none; } }
 .list-h > .sec-n { font-size: 12px; color: var(--faint); }   /* (the years 피인용 looks at) */
+
+/* ---------- 순서 바꾸기: the folders of one level, dragged by the grip (app-order.js) ---------- */
+.sheet.ord-sheet { display: flex; flex-direction: column; overflow: hidden; }
+.ord-sheet .sc { flex: 0 1 auto; margin: 0 -14px; }
+.ord-sheet .sc::before, .ord-sheet .sc::after { height: 24px; }
+.ord-sheet [data-name] { margin-left: -10px; }
+.ord { margin: 0; padding: 1px 4px; list-style: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ord li { position: relative; display: flex; align-items: center; gap: 12px; height: var(--rh, 48px); padding-left: 10px; border-radius: 10px; background: var(--card); }
+.ord li > i { flex: none; display: grid; color: var(--accent); }
+.ord li > i svg { width: 20px; height: 20px; }
+.ord li > span { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ord .ord-g { touch-action: none; cursor: grab; flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; color: var(--faint); }
+.ord-g svg { width: 18px; height: 18px; }
+.ord-g:focus-visible { outline-offset: -4px; }
+.ord.dragging, .ord.dragging .ord-g { cursor: grabbing; }
+.ord.dragging li { transition: transform .16s cubic-bezier(.2, .7, .3, 1); }
+.ord.dragging li.held { z-index: 1; transition: none; box-shadow: 0 0 0 1px var(--rule), 0 8px 22px -8px rgba(0, 0, 0, .35); }
+@media (hover: hover) { .ord li { cursor: grab; } }
+@media (prefers-reduced-motion: reduce) { .ord.dragging li { transition: none; } }

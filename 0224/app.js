@@ -826,7 +826,12 @@ function folderTrashed(id) {
 }
 const fileById = (id) => S.index.files.find((f) => f.id === id);
 const folderById = (id) => (id ? S.index.folders.find((f) => f.id === id) : null);
-const childFolders = (id) => S.index.folders.filter((f) => (f.parent ?? null) === (id ?? null) && !f.trashed).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+// the order the owner gave this level (순서 바꾸기), then by name: a level never put in order, a folder that came to it since
+const folderOrder = (id) => ((S.index.order || {})[id || 'top'] || {}).ids || [];
+function childFolders(id) {
+  const at = new Map(folderOrder(id).map((x, i) => [x, i])), n = (f) => at.get(f.id) ?? 1e9;
+  return S.index.folders.filter((f) => (f.parent ?? null) === (id ?? null) && !f.trashed).sort((a, b) => n(a) - n(b) || a.name.localeCompare(b.name, 'ko'));
+}
 function folderPath(id) { const out = []; let f = folderById(id), g = 0; while (f && g++ < 50) { out.unshift(f); f = folderById(f.parent); } return out; }
 
 // no internet, or the internet but no answer from the 책장 server (down, or its daily limit): each said as it is
@@ -1007,5 +1012,5 @@ window.addEventListener('online',()=>{ if($('.app'))queueEvidence(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, isSrc, srcLast, noteSrc, srcSwitch, signOutHere, LOCK_OPTS, lockAfter, lockShown, lockOffSheet, syncTags, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked };
+export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, isSrc, srcLast, noteSrc, srcSwitch, signOutHere, LOCK_OPTS, lockAfter, lockShown, lockOffSheet, syncTags, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, folderOrder, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked };
 boot().catch(bootFail);

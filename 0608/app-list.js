@@ -1,7 +1,7 @@
 // 책장 (app.js's part): thumbnails, clicks in the list, ★ △ ✕ on the cover, the shelf's changes (ops)
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, cases, bulk, $, noNet, unreached, offline, S, syncTags, noteGone, readerSync, liveFiles, fileById, folderById, childFolders, folderPath } from './app.js';
+import { shared, cases, bulk, $, noNet, unreached, offline, S, syncTags, noteGone, readerSync, liveFiles, fileById, folderById, folderOrder, childFolders, folderPath } from './app.js';
 import { markName, MFS, markFilter, anyMarked, mfLabel, setMarkFilter } from './app-prefs.js';
 import { pressedAt } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
@@ -18,7 +18,8 @@ import { shareSheet } from './app-share.js';
 import { mergeMarks, loadMarks, saveMarks, marksBack } from './app-marks.js';
 import { OCR, ocrRun, needsOcr, isScan, ocrQueue } from './app-ocr.js';
 import { paperLineText, offerOf, checkSheet, renameFile } from './app-paper-info.js';
-import { itemMenu, moveMany } from './app-move.js';
+import { itemMenu, moveMany, slide } from './app-move.js';
+import { orderSheet } from './app-order.js';
 import { wipFile, wipFolder, wipToggle } from './app-wip.js';
 import { isDoc, scrollBackTo, secScroll, secKey, nav, noteScroll, toast, hideToast, promptBox, pubEditSheet, confirmBox, menu, stem, rid, shownName } from './app-ui.js';
 // the mark just given is drawn by the pen on its cover in the list, once (the next drawing of the list puts it in place)
@@ -199,11 +200,21 @@ async function rate(id, n) {
   q.push(op); await store.put('kv', 'pendingOps', q); await store.put('kv', 'index', S.index);
   flushOps();
 }
+/* ---------- the owner's order of one level's folders (works offline too, as a mark does); no ids: by name again ---------- */
+const setOrder = (o) => { S.index.order = { ...S.index.order, [o.parent || 'top']: { ids: o.ids, at: o.at } }; };
+async function orderFolders(parent, ids, said = '순서를 바꿨습니다', undo = true) {
+  const was = folderOrder(parent), op = { op: 'orderFolders', parent, ids, at: Date.now() };
+  setOrder(op); slide(render);   // shown at once
+  toast(said, undo ? 8000 : 2600, undo ? { label: '되돌리기', fn: () => orderFolders(parent, was, '되돌렸습니다', false) } : undefined);
+  const q = ((await store.get('kv', 'pendingOps')) || []).filter((x) => !(x.op === 'orderFolders' && x.parent === parent));
+  q.push(op); await store.put('kv', 'pendingOps', q); await store.put('kv', 'index', S.index);
+  flushOps();
+}
 let flushing = null;
 async function flushOps() {   // changes made without internet, in order, each with its time: the server keeps whichever is newer
   if (flushing || !navigator.onLine) return flushing;
   flushing = (async () => {
-    let left = [];
+    let left = [], held = [];
     try {
       const q = (await store.get('kv', 'pendingOps')) || [];
       if (!q.length) return;
@@ -217,19 +228,22 @@ async function flushOps() {   // changes made without internet, in order, each w
       if (r.index && Number.isFinite(r.index.updated)) clockSkew = r.index.updated - sent;
       // what was sent goes from the queue, and only that: a mark given meanwhile took its file's earlier one's place in the
       // queue (rate), so the queue is not just longer — counting off q.length lost that newer mark
-      const gone = q.map((o) => JSON.stringify(o));
+      // (an order the server does not know yet, this app being the newer: kept, shown here, and sent again later)
+      held = q.filter((o, i) => o.op === 'orderFolders' && ((r.results || [])[i] || {}).error === 'bad_op');
+      const gone = q.filter((o) => !held.includes(o)).map((o) => JSON.stringify(o));
       left = ((await store.get('kv', 'pendingOps')) || []).filter((o) => { const i = gone.indexOf(JSON.stringify(o)); if (i < 0) return true; gone.splice(i, 1); return false; });
       await store.put('kv', 'pendingOps', left);
       S.index = r.index; applyPending(left); await store.put('kv', 'index', S.index); syncTags.lib = ''; noteGone();
       if (S.reader) { renderUsage(); readerSync(); } else renderBg();
     } catch (e) { left = []; /* kept; sent later */ } finally { flushing = null; }
-    if (left.length) flushOps();   // (given while these were on their way: sent now, not at the next return to the app)
+    if (left.length > held.length) flushOps();   // (given while these were on their way: sent now, not at the next return to the app)
   })();
   return flushing;
 }
 let clockSkew = 0;
 function applyPending(q) {   // (a mark another device gave after this one was queued stays: the server keeps it too)
-  for (const o of q || []) if (o.op === 'updateFile') { const f = fileById(o.id); if (f && 'stars' in o.set && !(o.at && (f.starsAt || f.rated || 0) > o.at + clockSkew)) f.stars = o.set.stars; }
+  for (const o of q || []) if (o.op === 'orderFolders') { const was = (S.index.order || {})[o.parent || 'top']; if (!(was && was.at > o.at + clockSkew)) setOrder(o); }
+    else if (o.op === 'updateFile') { const f = fileById(o.id); if (f && 'stars' in o.set && !(o.at && (f.starsAt || f.rated || 0) > o.at + clockSkew)) f.stars = o.set.stars; }
 }
 
 /* ---------- clear every mark in a file (the PDF itself is untouched); undo from the toast ---------- */
@@ -252,9 +266,10 @@ async function clearAllMarks(f) {
 }
 async function folderMenu(id, x, y) {
   const f = folderById(id); if (!f) return;
-  const k = await itemMenu({ left: x, right: x, top: y, bottom: y }, [['rename', '이름 바꾸기'], ['move', '옮기기'], ['save', bulk.onPC() ? 'PC에 모두 저장' : '모두 저장'], ['wip', '연구 중', '', wipFolder(id)], ['-'], ['trash', '휴지통으로', 'danger']], { title: f.name, sub: '폴더' }, { folder: id });
+  const k = await itemMenu({ left: x, right: x, top: y, bottom: y }, [['rename', '이름 바꾸기'], ['move', '옮기기'], ...(childFolders(f.parent).length > 1 ? [['order', '순서 바꾸기']] : []), ['save', bulk.onPC() ? 'PC에 모두 저장' : '모두 저장'], ['wip', '연구 중', '', wipFolder(id)], ['-'], ['trash', '휴지통으로', 'danger']], { title: f.name, sub: '폴더' }, { folder: id });
   if (k === 'wip') wipToggle({ folder: id });
   else if (k === 'rename') { const n = await promptBox('폴더 이름 바꾸기', '폴더 이름', f.name, '바꾸기'); if (n) doOps([{ op: 'renameFolder', id, name: n }]); }
+  else if (k === 'order') { const ids = await orderSheet(f); if (ids) orderFolders(f.parent ?? null, ids); }
   else if (k === 'save') bulk.save({ folder: id });
   else if (k === 'trash') toTrash([], [id]);
 }
@@ -274,7 +289,7 @@ async function doOps(ops, done, draw = (f) => f()) {   // (draw: how the list go
     let r;
     try { r = await api.ops(ops); } finally { settle(); }
     if (slowShown && !done) hideToast();
-    S.index = r.index; await store.put('kv', 'index', r.index); noteGone(true);
+    S.index = r.index; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); noteGone(true);
     if (ops.some((o) => /^purge|^emptyTrash$/.test(o.op))) shared.atticAt = 0;   // (the attic has them now: asked again as the trash is drawn)
     const bad = (r.results || []).find((x) => !x.ok);
     if (S.reader) readerSync();

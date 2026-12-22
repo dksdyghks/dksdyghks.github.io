@@ -114,6 +114,23 @@ ok(x.body.results[0].error === 'no_folder', 'unknown folder refused');
 x = await ops([{ op: 'moveFolder', id: 'f_aaaaaaaaaa', parent: 'f_bbbbbbbbbb' }]);
 ok(x.body.results[0].error === 'cycle', 'a folder cannot move into its own child');
 x = await ops([{ op: 'updateFile', id, set: { stars: 2 } }]);
+{ // 순서 바꾸기: the owner's order of one level's folders
+  const F = (n) => 'f_order0000' + n, top = () => x.body.index.order.top.ids.map((i) => i.at(-1)).join('');
+  x = await ops([1, 2, 3, 4].map((n) => ({ op: 'addFolder', folder: { id: F(n), name: 'o' + n, parent: null } })));
+  ok(!('order' in x.body.index), 'no order until the owner gives one');
+  x = await ops([{ op: 'orderFolders', parent: null, ids: [F(3), F(1), F(3), 'f_neverwas00', 7, null, F(2), F(4)] }]);
+  ok(x.body.results[0].ok && top() === '3124', 'the order kept; unknown folders and repeats left out');
+  x = await ops([{ op: 'orderFolders', parent: null, ids: [F(4), F(3)], at: Date.now() - 60e3, sent: Date.now() }]);
+  ok(x.body.results[0].stale && top() === '3124', 'an older order sent late does not replace a newer one');
+  x = await ops([{ op: 'renameFolder', id: F(1), name: '새 이름' }, { op: 'trashFolder', id: F(1) }, { op: 'moveFolder', id: F(4), parent: F(2) }]);
+  x = await ops([{ op: 'orderFolders', parent: null, ids: [F(2), F(3)] }, { op: 'orderFolders', parent: F(2), ids: [F(4)] }]);
+  ok(top() === '2431', 'one in the trash or moved away keeps its place after the one it stood after');
+  x = await ops([{ op: 'restoreFolder', id: F(1) }, { op: 'purgeFolder', id: F(2) }]);
+  ok(top() === '31' && Object.keys(x.body.index.order).join() === 'top', 'folders deleted for good leave the order, and their own level goes');
+  x = await ops([{ op: 'orderFolders', parent: 'f_neverwas00', ids: [F(1)] }, { op: 'orderFolders', parent: '__proto__', ids: [F(1)] }, { op: 'orderFolders', parent: null, ids: 'x' }]);
+  ok(x.body.results[0].error === 'no_folder' && x.body.results[1].error === 'no_folder' && top() === '', 'an unknown level refused; no ids: by name again');
+  x = await ops([{ op: 'purgeFolder', id: F(1) }, { op: 'purgeFolder', id: F(3) }]);
+}
 ok(x.body.index.files[0].stars === 2 && x.body.index.files[0].rated > 0, 'two stars kept with the time');
 x = await ops([{ op: 'updateFile', id, set: { stars: 7 } }]);
 ok(x.body.index.files[0].stars === 0 && x.body.index.files[0].rated === null, 'out-of-range stars clear the rating');

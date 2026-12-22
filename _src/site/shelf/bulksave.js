@@ -34,7 +34,11 @@ export function collect(sel = {}) {
   const walk = (fid, pre, depth = 0) => {
     const taken = new Set();   // (a folder's files and its folders share its names)
     for (const f of (inFolder.get(fid) || []).slice().sort(order)) put(f, pre, taken);
-    if (depth < 60) for (const d of A.childFolders(fid)) walk(d.id, pre + zipkit.unique(taken, zipkit.safeName(d.name)) + '/', depth + 1);
+    if (depth >= 60) return;
+    // (in the shelf's order, but named in the order of their names: two folders of one name keep their '(2)' whatever the
+    // owner's order is now, so a second save still finds the first one's files)
+    const dirs = A.childFolders(fid), as = new Map(dirs.slice().sort((a, b) => a.name.localeCompare(b.name, 'ko') || (a.created || 0) - (b.created || 0) || (a.id < b.id ? -1 : 1)).map((d) => [d.id, zipkit.unique(taken, zipkit.safeName(d.name))]));
+    for (const d of dirs) walk(d.id, pre + as.get(d.id) + '/', depth + 1);
   };
   let name;
   if (sel.files || sel.folders) {

@@ -1988,6 +1988,8 @@ function apply(idx, ops, dev, now, inner = false) {
   const file = (id) => idx.files.find((f) => f.id === id);
   const folder = (id) => idx.folders.find((f) => f.id === id);
   const validFolder = (id) => id === null || (folder(id) && !isTrashedFolder(idx, id));
+  // when an op that carries its time (at, and sent: see 'stars' below) was given, by this server's clock
+  const givenAt = (op) => (!(Number.isFinite(op.at) && op.at > 0) ? now : Number.isFinite(op.sent) && op.sent > 0 ? now - Math.max(0, op.sent - op.at) : Math.min(op.at, now));
   for (const op of ops) {
     let r = { ok: true };
     switch (op && op.op) {
@@ -2044,8 +2046,7 @@ function apply(idx, ops, dev, now, inner = false) {
         // Without op.sent (an older app) op.at is taken as it is, never later than now.
         let stale = false;
         if ('stars' in s) {
-          const given = Number.isFinite(op.at) && op.at > 0, sent = given && Number.isFinite(op.sent) && op.sent > 0;
-          const at = !given ? now : sent ? now - Math.max(0, op.sent - op.at) : Math.min(op.at, now);
+          const at = givenAt(op);
           if ((f.starsAt || f.rated || 0) > at) stale = r.stale = true;
           else { const v = Math.round(Number(s.stars)); f.stars = (v >= 1 && v <= 3) || v === -1 || v === -2 || v === -3 ? v : 0; f.rated = f.stars ? at : null; f.starsAt = at; }
         }
@@ -2109,6 +2110,19 @@ function apply(idx, ops, dev, now, inner = false) {
         f.parent = to;
         break;
       }
+      // the owner's own order of the folders of one level (parent: null is the top), kept beside the folders as
+      // order[parent or 'top'] = { ids, at }: a folder not in it comes after, by name; no ids: by name again. Given offline and
+      // arriving late, the newer one stays (as a ★ does)
+      case 'orderFolders': {
+        const to = op.parent ?? null, key = to || 'top', at = givenAt(op), was = (idx.order || {})[key] || { ids: [], at: 0 };
+        if (to !== null && !folder(to)) { r = { ok: false, error: 'no_folder' }; break; }
+        if (was.at > at) { r.stale = true; break; }
+        const ids = [...new Set(Array.isArray(op.ids) ? op.ids : [])].filter(folder);
+        // (one the device did not name — in the trash, or moved away — keeps its place after the one it stood after)
+        if (ids.length) was.ids.forEach((id, i) => { if (!ids.includes(id)) ids.splice(ids.indexOf(was.ids[i - 1]) + 1, 0, id); });
+        idx.order = { ...idx.order, [key]: { ids, at } };
+        break;
+      }
       case 'trashFolder': {
         const f = folder(op.id); if (!f) { r = { ok: false, error: 'no_folder' }; break; }
         f.trashed = now;
@@ -2154,6 +2168,10 @@ function apply(idx, ops, dev, now, inner = false) {
   for (const f of idx.files) if ((f.trashed && f.trashed < old) || gone.has(f.folder)) drop(f);
   idx.files = idx.files.filter((f) => !((f.trashed && f.trashed < old) || gone.has(f.folder)));
   idx.folders = idx.folders.filter((f) => !gone.has(f.id));
+  if (idx.order) {   // (folders deleted for good leave the order too)
+    const live = new Set(idx.folders.map((f) => f.id));
+    idx.order = Object.fromEntries(Object.entries(idx.order).filter(([k]) => k === 'top' || live.has(k)).map(([k, o]) => [k, { ids: o.ids.filter((id) => live.has(id)), at: o.at }]));
+  }
   return { purge: [...new Set(purge)], results, gone: goneFiles };
 }
 
