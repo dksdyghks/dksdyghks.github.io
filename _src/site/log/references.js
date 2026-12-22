@@ -40,7 +40,7 @@ function citation(note,label,id) {
   if (!note.origin) {
     note.origin = link;
     note.p.tabIndex = -1;
-    note.p.append(button('↩','각주 '+id+' 본문으로 돌아가기',()=>jump(note.origin)));
+    note.p.append('\u2060',button('↩','각주 '+id+' 본문으로 돌아가기',()=>jump(note.origin)));
   }
   sup.append(link);
   return sup;
@@ -59,7 +59,8 @@ function annotate(p,notes) {
     for (const match of t.data.matchAll(/\[(\d{1,5})\]/g)) {
       const note = notes.get(match[1]);
       if (!note) continue;
-      parts.append(t.data.slice(pos,match.index),citation(note,match[0],match[1]));
+      // (the joiner keeps the mark on the line of the word it follows)
+      parts.append(t.data.slice(pos,match.index)+'\u2060',citation(note,match[0],match[1]));
       pos = match.index + match[0].length;
     }
     if (pos) {

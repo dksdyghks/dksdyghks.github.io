@@ -12,7 +12,11 @@ import { locked, infoOf, pubText, suggestLess, askedInfo, fillPaperInfo, hasAuth
 let menuPop = null;   // (a menu whose pages have places in the history, app-move.js: it goes back a page itself)
 const onMenuPop = (f) => { menuPop = f; };
 const closeMenus = () => document.querySelectorAll('.menu-wrap').forEach((m) => (m._close ? m._close() : m.remove()));   // (whoever waits on it hears 'nothing')
+let popThen = null;   // (a step back the app itself took: what it goes on with)
+const stepBack = (fn) => { popThen = fn; history.back(); };
+const stepping = () => !!popThen;
 function onPop(e) {
+  if (popThen) { const fn = popThen; popThen = null; shared.lastDepth = (history.state && history.state.depth) || 0; fn(); return; }
   if (menuPop) { shared.lastDepth = (history.state && history.state.depth) || 0; paintBack(); menuPop(); return; }
   if (sheetBack) { sheetBack = false; shared.lastDepth = (history.state && history.state.depth) || 0; paintBack(); return; }   // (a sheet closed by its ✕, Esc or a button took its own place in the history away)
   const st = e && e.state;
@@ -33,7 +37,7 @@ function onPop(e) {
   closeMenus();
   // a place a sheet had that cannot be made again (a menu's question, settings …): passed over, never an empty stop
   if (st.sheet && (!st.rec || (st.rec.kind==='paper' && !paperOrigins.has(st.rec.key)))) { sheetBack = true; history.back(); return; }
-  if (!sameNav(st.nav, navNow())) {
+  if (!sameNav(st.nav, navNow()) || !sameChoice(st.nav, navNow())) {
     // (a search box still holding the cursor keeps what is typed in it: let go of, it shows the question gone back to)
     const at = document.activeElement; if (at && at.closest && at.closest('.law-top .law-find')) { at.blur(); clearTimeout(S.pqT); clearTimeout(S.qT); }
     applyNav(st);
@@ -48,7 +52,7 @@ function applyNav(st) {
   S.lq = n.lq || ''; S.cq = n.cq || ''; S.aq = n.aq || ''; S.pq = n.pq || ''; if (n.pk !== undefined) S.pk = n.pk; if (n.ps !== undefined) S.ps = n.ps; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || ''; S.nar = n.nar || null;
   S.lold = n.lo || null;
   const fi = $('.find input'); if (fi) fi.value = '';
-  render(); closeRail();
+  render(); closeRail(); paintBack();
   scrollBackTo(st.scroll || 0);
 }
 // back to y on the screen now shown: the answers come a moment later, so once the screen is long enough again (for up to 3 s);
@@ -60,15 +64,18 @@ function scrollBackTo(y) {
   const busy = () => c.getAttribute('aria-busy') === 'true' && !!c._staged;   // (the screen still on its way: the last one stays where it is)
   if (!busy()) c.scrollTop = 0;
   const t0 = Date.now();
-  let reset = !busy();
+  let reset = !busy(), till = 0, touched = false;
+  for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { touched = true; }, { once: true, capture: true, passive: true });
   const tick = () => {
     if (my !== scrollSeq || !c.isConnected || (history.state && history.state.key) !== key) return;
     if (busy() && Date.now() - t0 < 3000) { setTimeout(tick, 30); return; }
     if (!reset) { reset = true; c.scrollTop = 0; }
     if (!(y > 0)) return;
-    const max = c.scrollHeight - c.clientHeight;
-    if (max >= y - 2 || Date.now() - t0 > 3000) { c.scrollTop = Math.min(y, max); return; }
-    setTimeout(tick, 90);
+    if (touched) return;   // (scrolled or typed in meanwhile: left alone)
+    // (watched a little longer once there: the answer drawn over a screen just as long can move it again)
+    const max = c.scrollHeight - c.clientHeight, late = Date.now() - t0 > 3000;
+    if (max >= y - 2 || late) { if (Math.abs(c.scrollTop - Math.min(y, max)) > 1) c.scrollTop = Math.min(y, max); till ||= Date.now() + 900; }
+    if (!late && !(till && Date.now() > till)) setTimeout(tick, 90);
   };
   if (reset && !(y > 0)) return;
   setTimeout(tick, reset ? 60 : 30);
@@ -84,9 +91,14 @@ const navNow = () => ({ kind: S.view.kind, folder: S.view.folder || null, lq: S.
   lo: S.view.kind === 'law' && S.lold && S.lold.q === S.lq ? S.lold : null });   // (an article opened from a citation of its old text)
 const navHash = (n) => (n.kind === 'all' ? '#find' + (n.aq ? '=' + encodeURIComponent(n.aq) : '') : n.kind === 'law' ? '#law' + (n.lq ? '=' + encodeURIComponent(n.lq) : '') : n.kind === 'cases' ? '#cases' + (n.cq ? '=' + encodeURIComponent(n.cq) : '') : n.kind === 'papers' ? '#papers' + (n.pq ? '=' + encodeURIComponent(n.pq) : '') : n.kind === 'memos' ? '#memos' : n.kind === 'trash' ? '#trash' : n.kind === 'write' ? '#write' : n.folder ? '#f=' + n.folder : '#');
 const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.aq || '') === (b.aq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '') && !a.nar?.raw === !b.nar?.raw;
+// what the papers on screen are narrowed to: the first narrowing takes a place of its own, so going back undoes it
+const narrowIn = (n) => (n.kind === 'papers' ? [n.pk ?? 'ARTICLE', n.pj || '', n.nar?.years || '', !!n.nar?.open] : []);
+const sameChoice = (a, b) => narrowIn(a).join('|') === narrowIn(b).join('|');
+const isNarrow = (n) => { const [k, ...x] = narrowIn(n); return !!k && (k !== 'ARTICLE' || x.some(Boolean)); };
 // how: 'push' (a question asked, a view or folder opened: going back returns to the screen before) or 'typing' (what is
 // being typed: one passing place on top of the history, taken over by the question once it is asked — so going back never
-// stops at half a word), or 'view' (the same question in another order, kind or journal: its own place says so, no new one)
+// stops at half a word), or 'view' (the same question in another order, kind or journal: its own place says so, no new one), or
+// 'narrow' (narrowed for the first time: a place over the whole answer's, marked so that widening it again goes back there)
 function nav(how = 'push') {
   if (S.readerId) return;
   const n = navNow(), st = history.state || {}, cur = st.nav;
@@ -97,6 +109,7 @@ function nav(how = 'push') {
   const put = (typed) => history.replaceState({ nav: n, depth: st.depth || 0, typed, key, from: st.from || '' }, '', url);
   if (!cur) history.replaceState({ nav: n, depth: 0, typed: how === 'typing', key, from: st.from || '' }, '', url);
   else if (how === 'view' && !st.sheet && cur.kind === n.kind) history.replaceState({ ...st, nav: n, typed: false }, '', url);
+  else if (how === 'narrow' && !st.sheet && cur.kind === n.kind) { if (st.typed) history.replaceState({ ...st, typed: false }, ''); push(false); history.replaceState({ ...history.state, narrow: true }, ''); }
   else if (st.sheet && st.rec) push(how === 'typing');   // from a decision's sheet: it keeps its place, to come back to
   else if (st.sheet) { if (!sameNav(cur, n)) put(how === 'typing'); }   // from another sheet: its place is taken
   else if (st.typed) {
@@ -116,6 +129,8 @@ function keepAsked(e) {
   if (e.target.closest && e.target.closest('.law-body button, .law-body a, .law-body [role="link"]')) history.replaceState({ ...st, typed: false }, '');
 }
 document.addEventListener('click', keepAsked, true);
+// what was being typed is an answer used: a place of its own from here on
+function asAsked() { const st = history.state; if (st && st.nav && st.typed && !st.sheet) history.replaceState({ ...st, typed: false }, ''); }
 // before a screen is changed: how far it is scrolled, kept with it (so going back returns there)
 function noteScroll() {
   const st = history.state, c = $('.content');
@@ -129,10 +144,29 @@ function noteScroll() {
 // ‹ beside the search box, when the screen to go back to is of this same menu (an app on the home screen has no back button
 // of its own): 판례 → 판례's earlier question, never 판례 → 다듬기 from a ‹ that reads as 'back in this search'. The magnifier
 // stays — it says what the box is
+// the search box stays at the top of its answer (app.css .law-top.pin): what is over it — the switch — scrolls away
+const PIN_GAP = 8;
+const pinned = (n) => !!(n.pq || n.pjv || n.cq || n.lq || n.aq);
+function pinTop() {
+  const on = pinned(navNow());
+  document.querySelectorAll('.law-top').forEach((t) => {
+    if (t.classList.contains('is-stale')) return;
+    t.classList.toggle('pin', on);
+    const y = t.querySelector('.law-find')?.offsetTop;
+    if (y != null && t.offsetParent) t.style.setProperty('--pin', PIN_GAP - y + 'px');
+  });
+}
+addEventListener('resize', pinTop);
+// a new answer is read from its top, the box where it is (the first screen: from the very top)
+function answerTop(first) {
+  const c = $('.content'), t = c && c.querySelector(':scope > .law-top.pin:not(.is-stale)');
+  if (c) c.scrollTop = t && !first ? Math.min(c.scrollTop, Math.max(0, t.querySelector('.law-find').offsetTop + 4 - PIN_GAP)) : 0;
+}
 function paintBack() {
   const st = history.state;
   // (전체 · 논문 · 판례 · 법령 are one menu, 자료 검색: ‹ goes back across the switch between them too)
   const can = !!(st && st.depth > 0 && st.nav && st.from && (st.from === st.nav.kind || (isSrc(st.from) && isSrc(st.nav.kind))));
+  pinTop();
   document.querySelectorAll('.law-top .nav-back').forEach((b) => { if (b.hidden !== !can) b.hidden = !can; const ico = b.parentElement && b.parentElement.querySelector('.lf-ico'); if (ico && ico.hidden) ico.hidden = false; });
 }
 
@@ -236,6 +270,12 @@ function closeSheet(keepFocus) {
   setTimeout(() => { if (!document.querySelector('.sheet-wrap') && !S.readerId && history.state && history.state.sheet) { sheetBack = true; history.go(-1 - (history.state.chain || 0)); } }, 0);
   const f = sheetFrom; sheetFrom = null;
   if (f && f.isConnected && f.focus) f.focus({ preventScroll: true });
+}
+// a choice made in a sheet, acted on once the sheet's own place in the history is gone
+function afterSheet(fn) {
+  closeSheet();
+  const t0 = Date.now(), go = () => { if (history.state?.sheet && Date.now() - t0 < 1000) setTimeout(go, 16); else fn(); };
+  setTimeout(go, 0);
 }
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 window.addEventListener('keydown', (e) => {
@@ -471,4 +511,4 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { narrowedTo, isDoc, onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, leaveSheet, reopenSheet, sheet, closeSheet, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { asAsked, answerTop, afterSheet, isNarrow, stepBack, stepping, narrowedTo, isDoc, onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, leaveSheet, reopenSheet, sheet, closeSheet, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

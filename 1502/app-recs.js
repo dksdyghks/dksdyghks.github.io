@@ -4,6 +4,7 @@ import { papers, research, kciq, $, liveFiles, LOCAL_KCI } from './app.js';
 import { favList, favKey, favXk, favOf, favBtn, favPress } from './app-favs.js';
 import { KH, kciHidden, kciHiddenReady, kciSetHidden, kciRow, kciNewSec } from './app-kci.js';
 import { matchingFile, shelfTitles } from './app-paper-sheet.js';
+import { ppChoose } from './app-papers-find.js';
 import { wipFile, wipTopics, wipFind, named } from './app-wip.js';
 import { isDoc, toast } from './app-ui.js';
 import { recommend } from './recommend.js';
@@ -57,37 +58,48 @@ const recFresh = () => { const p = (RC.busy || Promise.resolve()).then(recWork).
 function recSoon() { if (LOCAL_KCI) { clearTimeout(RC.t); RC.t = setTimeout(recFresh, 1500); } }
 const recRows = () => { const skip = recSkip(); return RC.kept && favList().length ? RC.kept.rows.filter((x) => !skip(x)) : []; };
 const recRow = (x, shelf, opts) => kciRow(x, shelf, { ...opts, fav: favBtn(favOf(favXk(x)) || favKey(favXk(x)), !!favOf(favXk(x))) });
-// 피인용: the papers of this year and the two before most cited in KCI (of all years, the same old ones would stand there for good)
-const citedFrom = () => new Date().getFullYear() - 2;
+// 피인용: the papers most cited in KCI, of every year or of the last few (chosen beside the heading, kept on this device)
+const CITED_YEARS = [['', '모든 기간'], ['3', '최근 3년'], ['10', '최근 10년']], CITED_KEY = 'shelf.citedYears', CITED_MOST = 200;
+const citedYears = (v) => { try { if (v != null) localStorage.setItem(CITED_KEY, v); v = localStorage.getItem(CITED_KEY); } catch (e) { /* this time only */ } return CITED_YEARS.some(([k]) => k === v) ? v : ''; };
 async function citedMore(k, n) {
-  const rows = k.rows.slice(), want = Math.min(RC_MOST, rows.length + n);
-  let { page, end } = k;
+  const rows = k.rows.slice(), want = Math.min(CITED_MOST, rows.length + n);
+  let { page, end, years } = k;
   while (rows.length < want && !end) {
-    const r = await kciq.search('', { sort: 'cited', y0: citedFrom(), papers: true, size: 25, page: ++page });
+    const r = await kciq.search('', { sort: 'cited', ...(years ? { y0: new Date().getFullYear() - years + 1 } : {}), papers: true, size: 25, page: ++page });
     end = page * 25 >= r.total;
     rows.push(...r.rows.filter((x) => x.c && !kciHidden(x.id)));
   }
-  return { rows, page, end };
+  return { rows, page, end, years };
 }
+const citedOf = (years) => ({ rows: [], of: { rows: [], page: 0, end: false, years }, show: RC_PAGE, more: citedMore, most: CITED_MOST });
 let able = false;   // (추천 has enough to show)
 const recSwitch = (now) => (LOCAL_KCI ? `<div class="pp-sort pp-rv" role="group" aria-label="보기">${[...(able ? [['rec', '추천']] : []), ['new', '최신'], ['cited', '피인용']].map(([v, t]) => `<button type="button" data-rv="${v}" class="${v === now ? 'on' : ''}" aria-pressed="${v === now}">${t}</button>`).join('')}</div>` : '');
-const recHead = (now) => `<div class="list-h"><h2 class="sec-h">KCI 법학 논문</h2>${recSwitch(now)}${now === 'cited' ? `<span class="sec-n">${citedFrom()}~${citedFrom() + 2}년</span>` : ''}</div>`;
+const recHead = (now, years = '') => `<div class="list-h"><h2 class="sec-h">KCI 법학 논문</h2>${recSwitch(now)}${now === 'cited' ? `<span class="pp-kci">${ppChoose('cited', '기간', CITED_YEARS, years, years)}</span>` : ''}</div>`;
 async function recSec(home, live) {
   const sec = $('.pp-recs', home), news = $('.kci-new', home), c = home.closest('.content'), turn = ++RC.turn, alive = () => live() && sec.isConnected && turn === RC.turn;
-  const lists = { rec: { rows: [], of: null, show: RC_PAGE, more: recMore }, cited: { rows: [], of: { rows: [], page: 0, end: false }, show: RC_PAGE, more: citedMore } };   // (of: what is kept, of which rows are the part to show)
+  const lists = { rec: { rows: [], of: null, show: RC_PAGE, more: recMore }, cited: citedOf(citedYears()) };   // (of: what is kept, of which rows are the part to show)
   let view = '', l = lists.rec;
   const take = () => { const r = lists.rec; r.of = RC.kept; r.rows = recRows(); return r.rows.length >= RC_LEAST; };
   const showNew = () => { view = 'new'; return kciNewSec(news, () => alive() && view === 'new'); };
   const draw = () => {
-    const shelf = shelfTitles(), more = l.rows.length > l.show || (!l.of.end && l.of.rows.length < RC_MOST);
-    sec.innerHTML = `${recHead(view)}<div class="list law-list kci-list">${l.rows.slice(0, l.show).map((x) => recRow(x, shelf, { x: true, jtap: true })).join('')}${more ? '<button type="button" class="more">더 보기</button>' : ''}</div>`;
+    const shelf = shelfTitles(), more = l.rows.length > l.show || (!l.of.end && l.of.rows.length < (l.most || RC_MOST));
+    sec.innerHTML = `${recHead(view, l.of?.years)}<div class="list law-list kci-list">${l.rows.slice(0, l.show).map((x) => recRow(x, shelf, { x: true, jtap: true })).join('')}${more ? '<button type="button" class="more">더 보기</button>' : ''}</div>`;
     sec.hidden = false;
   };
   const showList = (v) => { view = v; l = lists[v]; draw(); news.hidden = true; };
   const showCited = async (still) => {   // (still(): the reader has not gone to another list while it was fetched)
-    const k = lists.cited;
+    const k = lists.cited, years = k.of.years;
     if (!k.rows.length) { k.of = await citedMore(k.of, RC_PAGE + 1); k.rows = k.of.rows.slice(); }
-    if (alive() && still()) showList('cited');
+    if (alive() && still() && lists.cited.of.years === years) showList('cited');
+  };
+  sec.onchange = async (e) => {   // (another span of years: the list there stays until the other has come)
+    const s = e.target.closest('[data-nk="cited"]'); if (!s) return;
+    const was = lists.cited, years = s.value;
+    if (years === was.of.years) return;
+    lists.cited = citedOf(years);
+    try { await showCited(() => view === 'cited'); if (lists.cited.of.years === years) citedYears(years); }
+    catch { if (lists.cited.of.years === years) { lists.cited = was; s.value = was.of.years; toast('목록을 불러오지 못했습니다'); } return; }
+    if (alive() && view === 'cited') $('[data-nk="cited"]', sec)?.focus({ preventScroll: true });
   };
   const press = (v) => { for (const b of home.querySelectorAll('[data-rv]')) { const on = b.dataset.rv === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } };
   let to = '';

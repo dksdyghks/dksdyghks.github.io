@@ -522,7 +522,9 @@ for(const room of ['0608','1502']){
 for (const path of ['site/log','../log'])test(path+' index rows and the lead tile preserve metadata, real covers and search excerpts',()=>{
  const src=read(path+'/log.js');
  // N3: each post is a numbered row (row) and the newest is a large tile (leadTile); both live between catKey and monthSheet
- const block=src.slice(src.indexOf('function catKey('),src.indexOf('function monthSheet('));
+ const ties=src.split('\n').filter(l=>/^const (DAY|tie) ?=/.test(l)).join('\n');   // (the real helpers that keep a date on one line)
+ assert.equal(ties.split('\n').length,2);
+ const block=ties+'\n'+src.slice(src.indexOf('function catKey('),src.indexOf('function monthSheet('));
  const make=Function('esc','showDate','foundText','phrases','excerptLine','ICON','cardImg','ARROW','owner',block+';return {row,leadTile}');
  const {row,leadTile}=make(String,String,String,String,(x,terms)=>'<span class="ex">'+(terms?terms.join():'본문')+'</span>',{lock:'lock'},()=>'<img>','>',false);
  const post={id:'example',cat:'강의',date:'2026-03-01',title:'제목',excerpt:'본문'};

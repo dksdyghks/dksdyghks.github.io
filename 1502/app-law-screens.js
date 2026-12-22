@@ -15,9 +15,9 @@ import { linkByl, copyText } from './app-tables.js';
 import { lazyThumbs } from './app-list.js';
 import { upload } from './app-upload.js';
 import { downNote } from './app-settings.js';
-import { paperRef } from './app-papers-find.js';
+import { finePointer, paperRef } from './app-papers-find.js';
 import { allHome, allMore, allView } from './app-find-all.js';
-import { nav, noteScroll, paintBack, toast, sheet, closeSheet } from './app-ui.js';
+import { answerTop, asAsked, nav, noteScroll, paintBack, toast, sheet, closeSheet } from './app-ui.js';
 /* ---------- 헌재 결정: a card in 찾기, and the decision in a sheet ---------- */
 async function caseCard(box, no, live, typed = '') {
   const head = '<h2 class="sec-h">헌재 결정</h2>';
@@ -104,7 +104,7 @@ function lawFrame(c) {
   const have = (c._staged || []).find((t) => t.classList && t.classList.contains('law-top') && mine(t)) || tops.find((t) => mine(t) && !t.hidden);
   if (have) return { top: have, body: have.nextElementSibling, fresh: false };   // its own frame (논문 찾기's looks alike, and so does the other screen's: replaced)
   const hold = document.createElement('div');
-  hold.innerHTML = `<div class="law-top" data-mode="${mode}">${srcSwitch(mode)}<div class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><input type="search" placeholder="${hint}" enterkeyhint="search" autocomplete="off" aria-label="${label}" aria-autocomplete="list" aria-controls="law-sugg" aria-expanded="false"><button class="lf-ico" type="button" aria-label="검색">검색</button></div><div class="law-sugg" id="law-sugg" role="listbox" aria-label="법령 이름" hidden></div></div><div class="law-body"></div>`;
+  hold.innerHTML = `<div class="law-top" data-mode="${mode}">${srcSwitch(mode)}<div class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><input type="search" placeholder="${hint}" enterkeyhint="search" autocomplete="off" aria-label="${label}" aria-autocomplete="list" aria-controls="law-sugg" aria-expanded="false"><button type="button" class="ib lf-x" aria-label="지우기" title="지우기">${I.close}</button><button class="lf-ico" type="button" aria-label="검색">검색</button></div><div class="law-sugg" id="law-sugg" role="listbox" aria-label="법령 이름" hidden></div></div><div class="law-body"></div>`;
   const frame = { top: hold.firstElementChild, body: hold.lastElementChild, fresh: true };
   const inp = $('.law-find input', frame.top), sug = $('.law-sugg', frame.top);
   inp.value = lawQ();
@@ -125,7 +125,7 @@ function lawFrame(c) {
     if (ref) inp.value = ref;
     const v = inp.value.trim(), other = how === 'typing' ? '' : otherKind(mode, v);
     if (other) { lawGo(v, other); return; }   // asked of the screen that does not answer it: to the one that does
-    noteScroll(); setLawQ(v); renderLaw(c, how === 'push'); nav(how);
+    noteScroll(); if (v !== lawQ().trim()) answerTop(!v); setLawQ(v); renderLaw(c, how === 'push'); nav(how);
   };
   $('.lf-ico', frame.top).onclick = () => { if (!inp.value.trim()) { inp.focus(); return; } ask(); inp.blur(); };
   let lawIme = false;   // (a syllable still being put together asks nothing: 선ㄱ is not a question)
@@ -168,6 +168,7 @@ function lawFrame(c) {
   // a keyboard at hand: ready to type (once the frame is on screen)
   if (matchMedia('(hover: hover) and (pointer: fine)').matches && !lawQ()) frame.top._onShow = [() => setTimeout(() => { if (inp.isConnected && !inp.closest('[hidden]')) inp.focus({ preventScroll: true }); }, 0)];
   $('.nav-back', frame.top).onclick = () => history.back();
+  $('.lf-x', frame.top).onclick = () => { clearTimeout(S.sugT); asAsked(); inp.value = ''; ask(); if (finePointer()) inp.focus({ preventScroll: true }); };
   $('.src-sw', frame.top).onclick = (e) => { const b = e.target.closest('[data-src]'); if (b && b.dataset.src !== S.view.kind) { clearTimeout(S.sugT); clearTimeout(S.qT); hide(); inp.blur(); srcGo(b.dataset.src, inp.value, b); } };
   return frame;
 }

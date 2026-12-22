@@ -318,10 +318,14 @@ function linkOut(u) {
     if (!/[.,;:!?*\]]/.test(c) && !(c === ')' && shut > open)) break;
     tail = c + tail; u = u.slice(0, -1);
   }
-  return /^https?:\/\/[^/?#&]/.test(u) ? `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>${tail}` : u + tail;
+  return /^https?:\/\/[^/?#&]/.test(u) ? `<a href="${u}" target="_blank" rel="noopener noreferrer nofollow">${u.replace(/[^/]\/(?=[^/])|(?=\?|&amp;)/g, '$&<wbr>')}</a>${tail}` : u + tail;
 }
+// never split over two lines: a date ("2024. 8. 29."), and a dash from the word before it (html: already escaped)
+// (a found word marked inside the date too, where its mark opens and closes there)
+const DAY = /(?:<mark>)?\b\d{4}(?:<\/mark>)?\. (?:<mark>)?\d{1,2}(?:<\/mark>)?\. (?:<mark>)?\d{1,2}(?:<\/mark>)?\./g;
+const tie = (html) => html.replace(DAY, (d) => (d.split('<mark>').length === d.split('</mark>').length ? `<span class="nw">${d}</span>` : d)).replace(/(\S) (?=[—–](?: |$))/g, '$1\u00a0');
 function inlinePlain(t) {
-  return esc(t).replace(BOLD, '<b>$1</b>').replace(URL_IN, linkOut);
+  return tie(esc(t).replace(BOLD, '<b>$1</b>').replace(URL_IN, linkOut));
 }
 function inline(t) {
   const cs = chunks(t);
@@ -335,7 +339,7 @@ const trayHtml = (ms, lazy) => `<div class="tray"><div class="tr-stage">${ms.map
 function render(body, post) {   // (post: as the post itself shows it — the preview asks for the whole pictures, as before)
   const out = [];
   let para = [], quote = null, pair = null, run = null;   // (pair: a 나란히 picture on the line just before, waiting for its other half)
-  const figure = (m, sz, lazy) => `<figure${sz ? ` data-s="${sz}"` : ''}><img ${imgAttrs(post ? bodyImg(m[2], sz) : { src: imgUrl(m[2]) })} alt="${esc(m[1])}" loading="${lazy ? 'lazy' : 'eager'}"${post && !lazy ? ' fetchpriority="high"' : ''} decoding="async">${m[1] ? `<figcaption>${esc(m[1])}</figcaption>` : ''}</figure>`;
+  const figure = (m, sz, lazy) => `<figure${sz ? ` data-s="${sz}"` : ''}><img ${imgAttrs(post ? bodyImg(m[2], sz) : { src: imgUrl(m[2]) })} alt="${esc(m[1])}" loading="${lazy ? 'lazy' : 'eager'}"${post && !lazy ? ' fetchpriority="high"' : ''} decoding="async">${m[1] ? `<figcaption>${tie(esc(m[1]))}</figcaption>` : ''}</figure>`;
   const flushP = () => { if (para.length) out.push('<p>' + para.join('<br>') + '</p>'); para = []; };
   const flushQ = () => { if (quote) { const ps = quote.filter((x) => x.length); if (ps.length) out.push('<blockquote>' + ps.map((x) => '<p>' + x.join('<br>') + '</p>').join('') + '</blockquote>'); } quote = null; };
   for (const line of String(body || '').split('\n')) {
@@ -377,13 +381,13 @@ function phrases(t, terms) {
 // the phrase breaks are kept only while every phrase fits on one line and they cost no extra line; otherwise the whole title
 // is balanced as one ('flat'). Measured after layout, again when the width changes or the fonts arrive
 function fitTitles(root) {
-  fitTitleNodes((root || document).querySelectorAll('.ct, .lq, .a-title, .ml-t, .pn-t'));
+  fitTitleNodes((root || document).querySelectorAll('.ct, .lq, .a-title, .b-h, .log-toc a, .pre-jump, .ml-t, .pn-t'));
 }
 // a title never ends on a short word alone: its last two words are kept together (in every browser, whatever it balances)
 function tieEnd(el) {
   const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let last = null;
   while (w.nextNode()) if (w.currentNode.data.trim()) last = w.currentNode;
-  const m = last && /^([\s\S]*\S) (\S{1,7})$/.exec(last.data.replace(/\s+$/, ''));
+  const m = last && /^([\s\S]*\S|) (\S{1,7})$/.exec(last.data.replace(/\s+$/, ''));
   if (m && el.textContent.trim().length - m[2].length > 6) last.data = m[1] + '\u00a0' + m[2];
 }
 function fitTitleNodes(nodes) {
@@ -456,7 +460,7 @@ function setBar(post) {
 }
 // Public articles only. Keep numeric positions within the tab, never the paragraph text.
 function spotKey(block) {
-  const text = (block.textContent || '').trim().slice(0,96);
+  const text = (block.textContent || '').replace(/\u2060/g,'').trim().slice(0,96);   // (the joiners before footnote marks come after the first drawing)
   if (!text) return null;
   let code = 2166136261;
   for (let i=0;i<text.length;i++) code = Math.imul(code ^ text.charCodeAt(i),16777619);
@@ -693,9 +697,9 @@ function matches(x, terms) {
 }
 // Match literal terms on plain text only, before HTML escaping.
 function foundText(value, terms) {
-  if (!terms?.length) return esc(value);
+  if (!terms?.length) return tie(esc(value));
   const text = String(value).normalize('NFC');
-  if (text.length !== norm(text).length) return esc(text);
+  if (text.length !== norm(text).length) return tie(esc(text));
   const {value:hay,map} = findable(text,true);
   let at=0, from=0, html='';
   while (at < hay.length) {
@@ -709,12 +713,12 @@ function foundText(value, terms) {
     html += esc(text.slice(from,map[start])) + '<mark>' + esc(text.slice(map[start],end)) + '</mark>';
     at=start+size; from=end;
   }
-  return html + esc(text.slice(from));
+  return tie(html + esc(text.slice(from)));
 }
 function excerptLine(x, terms, always) {
   if (!x.excerpt) return '';
   const text = String(x.excerpt).normalize('NFC');
-  if (!terms?.length) return always ? '<span class="ex">' + esc(text) + '</span>' : '';
+  if (!terms?.length) return always ? '<span class="ex">' + tie(esc(text)) + '</span>' : '';
   const {value:hay,map} = findable(text,true);
   let hit = text.length;
   for (const word of terms) {
@@ -765,8 +769,8 @@ function listPage() {
   else if (!shown.length) feed = `<div class="tile etile wide"><p class="empty">${f.q ? '찾는 글이 없어요' : '이 달에는 글이 없어요'}</p></div>`;
   else feed = (spread ? `<div class="toprow"><ol class="feed lead-ol">${leadTile(first, terms, numbers.get(first))}</ol>${tile}</div>` : '') +
     (rest.length ? `<ol class="feed idx tile${dense ? ' dense' : ''}${terms.length ? ' searching' : ''}"><li class="mark" aria-hidden="true"></li>${rest.map((x, i) => renderItem(x, spread ? i + 1 : i)).join('')}</ol>` : '');
-  const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}<span class="dot" aria-hidden="true">·</span></span>` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
-    (f.q ? `<p class="rh-note">제목과 카테고리, 본문 앞 140자에서 찾았어요</p>` : '') + `</div>` +
+  const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}${f.q ? '<span class="dot" aria-hidden="true">·</span>' : ''}</span> ` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
+    (f.q && !shown.length ? '<p class="rh-note">제목, 카테고리, 본문 앞 140자만 찾아요</p>' : '') + `</div>` +
     `<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '찾기 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
   app.innerHTML = `<div class="wrap"><div class="mh">` + mast() +
     `<div class="mh-tools">` + (cats.length ? `<div class="tabs-sc"><div class="tabs" role="group" aria-label="카테고리">${['', ...cats].map((c) => `<button class="tab${c ? ' c-' + catKey(c) : ''}" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? '<i class="dot" aria-hidden="true"></i>' + esc(c) : '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '') +
@@ -877,7 +881,7 @@ function leadQuote(ex) {
 const stack = (x) => (x.cover && x.pics ? `<span class="stk">${[x.cover, ...x.pics.filter((k) => k !== x.cover)].slice(0, 3).reverse().map((k) => cardImg(k, 'lead', true, k === x.cover)).join('')}</span>` : '');
 function leadTile(x, terms, no) {
   const q = x.cover ? '' : leadQuote(x.excerpt), left = q ? String(x.excerpt).normalize('NFC').slice(q.length).trim() : x.excerpt;
-  const side = x.locked ? `<span class="lz lkd" aria-hidden="true">${ICON.lock}</span>` : stack(x) || (x.cover ? `<span class="pic">${cardImg(x.cover, 'lead', true, true)}</span>` : q ? `<span class="lq">${esc(q)}</span>` : `<span class="lz" aria-hidden="true">${num(no)}</span>`);
+  const side = x.locked ? `<span class="lz lkd" aria-hidden="true">${ICON.lock}</span>` : stack(x) || (x.cover ? `<span class="pic">${cardImg(x.cover, 'lead', true, true)}</span>` : q ? `<span class="lq">${tie(esc(q))}</span>` : `<span class="lz" aria-hidden="true">${num(no)}</span>`);
   return `<li class="card feat tile c-${catKey(x.cat)}${x.cover ? ' ph' : q ? ' qt' : ' bare'}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="la">${side}</span>` +
     `<span class="lt"><span class="lh"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span><span class="lm">${x.cat ? `<span class="tg">${foundText(x.cat, terms)}</span>` : ''}<span class="dt">${showDate(x.date)}${x.cover && x.pics ? `<span class="pn-c">사진 ${x.n}장</span>` : ''}${lockMark(x)}</span></span></span>` +
     `<span class="ct">${phrases(x.title, terms)}</span>${left ? excerptLine({ excerpt: left }, terms, true) : ''}<span class="go" aria-hidden="true">${ARROW}</span></span></a></li>`;
@@ -892,7 +896,6 @@ function monthSheet() {
   for (const x of pool) { const y = x.date.slice(0, 4), m = x.date.slice(0, 7); if (!years.has(y)) years.set(y, new Map()); const ym = years.get(y); ym.set(m, (ym.get(m) || 0) + 1); }
   const ys = [...years.keys()].sort().reverse();
   const s = sheet(`<div class="mo"><div class="mo-head"><h2>월별 보기</h2><button class="xbtn" type="button" data-x aria-label="닫기">${ICON.x}</button></div>
-    ${f.c || f.q ? `<p class="mo-sub">${[f.c ? `‘${esc(f.c)}’` : '', f.q ? `‘${esc(f.q)}’ 찾은 글` : ''].filter(Boolean).join(' · ')}에서</p>` : ''}
     <div class="mo-body"><button class="mchip all" type="button" data-m="" aria-pressed="${!f.m}">전체 기간<span>${pool.length}</span></button>
     ${ys.map((y) => { const ms = years.get(y); const tot = [...ms.values()].reduce((a, b) => a + b, 0);
       return `<section class="mo-y"><h3>${+y}년<span> · ${tot}편</span></h3><div class="mo-grid">${[...ms.keys()].sort().reverse().map((m) => `<button class="mchip" type="button" data-m="${m}" aria-pressed="${m === f.m}">${+m.slice(5)}월<span>${ms.get(m)}</span></button>`).join('')}</div></section>`; }).join('')}
@@ -1056,8 +1059,12 @@ function postStyle(cat) {
 }
 function contentsLayout(style,count) {
   const lecture = style === 'lecture';
-  return { show:count >= (lecture ? 2 : 3), open:lecture && count <= 6,
-    label:(lecture ? '강의 목차' : '목차') + ' · ' + count };
+  return { show:count >= (lecture ? 2 : 3), open:lecture && count <= 6, label:'목차 · ' + count };
+}
+// Headings the author numbered ('1.', '1.2', '(1)', 'Ⅱ.', '제1장', '가.', '①'): when most are, the contents add no number.
+const OWN_NO = /^(?:제\s*\d+\s*[장절편부강관조항]|第\s*[\d一二三四五六七八九十]+\s*[章節編部講]|[(\[]?(?:\d{1,2}(?:[.-]\d{1,2})*|[가나다라마바사아자차카타파하]|[IVX]{1,5}|[A-Za-z]|[一二三四五六七八九十]{1,3})[.)\]](?!\d)|\d{1,2}(?:\.\d{1,2})+\s|[Ⅰ-ⅿ]+[.)\s]|[①-⑳])/;
+function ownNumbers(titles) {
+  return titles.filter(t => OWN_NO.test(t.normalize('NFC').trim())).length * 2 > titles.length;
 }
 // An additional chapter above an existing one should not change its link.
 // Identical headings receive an occurrence suffix. Old #s1 links still work.
@@ -1105,9 +1112,10 @@ function drawPost(post) {
   if (layout.show) {
     const toc = document.createElement('details'); toc.className = 'log-toc';
     toc.open = layout.open;
+    toc.classList.toggle('own-no', ownNumbers(headings.map(h => h.textContent)));
     toc.innerHTML = '<summary>' + layout.label + '</summary>';
     for (const h of headings) {
-      const a = document.createElement('a'); a.href = '#' + h.id; a.textContent = h.textContent;
+      const a = document.createElement('a'); a.href = '#' + h.id; a.innerHTML = `<span>${tie(esc(h.textContent))}</span>`;   // (one box beside its number: the link is a flex row)
       a.addEventListener('click', (ev) => {
         if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault();
         history.replaceState(history.state, '', location.pathname + location.search + '#' + h.id);
@@ -1136,7 +1144,7 @@ function drawPost(post) {
     try {
       await ownCall('삭제', '/log/p/' + post.id + (how === 'purge' ? '?purge=1' : ''), { method: 'DELETE' });
       posts = posts.filter((x) => x.id !== post.id); dropPost(post.id); draftDrop(post.id); keepListO();
-      toast(how === 'purge' ? '영구 삭제했어요' : '휴지통에 넣었어요 · 3일 뒤 사라져요'); go('./', true);
+      toast(how === 'purge' ? '영구 삭제했어요' : '휴지통에 넣었어요'); go('./', true);
     } catch (e) { fail(e, null, '지우지'); }
   });
 }
@@ -1660,9 +1668,9 @@ function sheet(html, cls = '') {
 function askDelete(post) {
   return new Promise((resolve) => {
     let how = null;
-    const s = sheet(`<div class="pick">${basket(0, true)}<h2>이 글을 어떻게 할까요?</h2><p class="pick-t">${esc(post.title)}</p>
-      <button class="choice rec" type="button" data-how="trash"><span class="tile">${ICON.bin}</span><span class="txt"><b>휴지통에 넣기</b><span>3일 안에는 언제든 되살릴 수 있어요</span></span>${ICON.chev}</button>
-      <button class="choice danger" type="button" data-how="purge"><span class="tile">${ICON.gone}</span><span class="txt"><b>영구 삭제</b><span>바로 지워져요. 되돌릴 수 없어요</span></span>${ICON.chev}</button>
+    const s = sheet(`<div class="pick">${basket(0, true)}<h2>이 글을 어떻게 할까요?</h2><p class="pick-t">${tie(esc(post.title))}</p>
+      <button class="choice rec" type="button" data-how="trash"><span class="tile">${ICON.bin}</span><span class="txt"><b>휴지통에 넣기</b><span>3일 안에 되살릴 수 있어요</span></span>${ICON.chev}</button>
+      <button class="choice danger" type="button" data-how="purge"><span class="tile">${ICON.gone}</span><span class="txt"><b>영구 삭제</b><span>되돌릴 수 없어요</span></span>${ICON.chev}</button>
       <button class="linkbtn keep" type="button" data-x>그대로 둘게요</button></div>`, 'bin');
     s.onclose = () => resolve(how);
     s.el.querySelector('[data-x]').addEventListener('click', () => s.close());
@@ -1673,8 +1681,8 @@ function askDelete(post) {
 // the password, asked for each 글쓰기, 수정, 삭제 and the trash (12.11, the owner): each time a fresh session
 function askPass(what) {
   return new Promise((resolve) => {
-    const s = sheet(`<form class="pin" autocomplete="off"><h2>${esc(what)}</h2><p class="note">로그 비밀번호를 넣어 주세요</p>
-      <input class="in" type="password" id="pw" autocomplete="current-password" maxlength="200" aria-label="비밀번호" required>
+    const s = sheet(`<form class="pin" autocomplete="off"><h2>${esc(what)}</h2>
+      <input class="in" type="password" id="pw" autocomplete="current-password" maxlength="200" placeholder="비밀번호" aria-label="비밀번호" required>
       <p class="err" id="perr" aria-live="assertive"></p>
       <div class="pin-btns"><button class="btn" type="button" data-x>닫기</button><button class="btn primary" type="submit">확인</button></div></form>`);
     const f = s.el.querySelector('form'), pw = s.el.querySelector('#pw'), perr = s.el.querySelector('#perr');
@@ -1738,8 +1746,8 @@ async function trashSheet() {
     let d; try { d = await ownCall('휴지통', '/log/trash'); } catch (e) { sayAgain(say, load); return; }
     const list = d.posts.slice().sort((a, b) => a.until - b.until), n = list.length;
     if (n !== shown) { art.innerHTML = basket(n); if (shown >= 0) art.firstChild.classList.add('wob'); shown = n; }
-    say.innerHTML = n ? `<p><b>${n}편</b>이 담겨 있어요.<br>3일이 지나면 조용히 비워져요.</p>` : '<p class="clean">깨끗하게 비어 있어요</p><p>지운 글은 3일 동안 여기서 기다려요.</p>';
-    body.innerHTML = n ? `<ul class="bin-list">${list.map((x) => `<li class="bin-it" data-id="${esc(x.id)}"><div class="bin-top"><div class="bin-tt"><b>${esc(x.title)}</b><span>${goneOn(x.gone)}</span></div>${leftPill(x.until)}</div>
+    say.innerHTML = n ? '<p>3일이 지나면 비워져요.</p>' : '<p class="clean">비어 있어요</p>';
+    body.innerHTML = n ? `<ul class="bin-list">${list.map((x) => `<li class="bin-it" data-id="${esc(x.id)}"><div class="bin-top"><div class="bin-tt"><b>${tie(esc(x.title))}</b><span>${goneOn(x.gone)}</span></div>${leftPill(x.until)}</div>
       <div class="bin-acts"><button class="btn quiet" type="button" data-d>영구 삭제</button><button class="btn soft" type="button" data-r>${ICON.undo}되살리기</button></div></li>`).join('')}</ul>` : '';
     body.querySelectorAll('.bin-it').forEach((li) => {
       const id = li.dataset.id, busy = (on) => li.querySelectorAll('button').forEach((b) => { b.disabled = on; });
@@ -2084,7 +2092,7 @@ function clipLines(html) {
   const walk = (x, st, k, pre) => {
     if (x.nodeType === 3) {
       if (!pre && !cur && /^[\t\n\r\f ]*$/.test(x.data)) return;   // (the room between blocks is no line; a no-break space is)
-      let t = x.data.replace(/\u00a0/g, ' ').replace(/\r\n?/g, '\n');
+      let t = x.data.replace(/\u2060/g, '').replace(/\u00a0/g, ' ').replace(/\r\n?/g, '\n');
       if (!pre) t = t.replace(/[\t\n\f ]+/g, ' ');
       t.split('\n').forEach((w, i) => { if (i) cur = null; if (!cur) open(k); if (w) cur.rs.push({ ...st, t: w }); });
       return;
@@ -2180,7 +2188,7 @@ function editor(post, researchKey = '', incoming = null) {
   const s = sheet(`<div class="sh-head wr-top"><button class="btn wr-x" type="button" data-x>닫기</button><h2>${researchKey ? '1502호 · 연구노트' : isNew ? '글쓰기' : '글 수정'}</h2><span class="sp"></span>
       <span role="status" id="f-status"></span><span class="err" id="f-err"></span><label class="switch"><input type="checkbox" id="f-priv" ${base.private ? 'checked' : ''}>비공개</label><button class="btn primary" type="button" id="f-save">${isNew ? '올리기' : '저장'}</button></div>
     <div class="sh-body">
-      ${draft ? `<div class="draft" id="f-draft" role="group" aria-label="임시저장"><p class="dr-t">이 기기에 쓰던 글이 있어요<span class="dr-d"><span aria-hidden="true"> · </span>${mdLabel(draft.saved)}</span></p>
+      ${draft ? `<div class="draft" id="f-draft" role="group" aria-label="임시저장"><p class="dr-t">쓰던 글이 있어요<span class="dr-d"><span aria-hidden="true"> · </span>${mdLabel(draft.saved)}</span></p>
         <div class="dr-acts"><button class="btn sm primary" type="button" id="f-resume">이어 쓰기</button><button class="btn sm" type="button" id="f-drop">버리기</button></div></div>` : ''}
       <div class="row2 wr-meta"><label class="wm-date"><span class="vh">날짜</span><input class="in" type="date" id="f-date" required value="${esc(base.date)}"></label>
         <div class="wm-cats" role="group" aria-label="카테고리">${cats.map((c) => `<button type="button" class="wm-chip" data-cat="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join('')}<input class="in wm-cat" id="f-cat" list="f-cats" maxlength="30" placeholder="직접 입력" aria-label="카테고리 직접 입력" value="${esc(base.cat)}"><datalist id="f-cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></div></div>
@@ -2201,7 +2209,7 @@ function editor(post, researchKey = '', incoming = null) {
           <button type="button" class="tp-x" data-g="x">${ICON.erase}지우기</button></div>
       </div></div>
       <p class="note f-note" id="f-note" aria-live="polite"></p>
-      <div class="field"><span class="vh" id="f-body-l">본문</span><div class="in ed" id="f-body" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="f-body-l" data-ph="쓰고 싶은 이야기를… 사진은 끌어다 놓거나 붙여 넣어도 돼요"></div></div>
+      <div class="field"><span class="vh" id="f-body-l">본문</span><div class="in ed" id="f-body" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="f-body-l"></div></div>
       <details class="draft-card" id="f-card" hidden><summary>최신 글로 보일 때</summary>
         <ol class="feed lead-ol"></ol></details>
       <div class="preview a-body" id="f-view" hidden></div>
@@ -2213,10 +2221,6 @@ function editor(post, researchKey = '', incoming = null) {
   let settled = !draft, done = false, saveT = 0, saving = false;
   const snap = () => ({ date: $('f-date').value, title: $('f-title').value, cat: $('f-cat').value, body: text(), private: $('f-priv').checked, cover: curCover(), rev, saved: Date.now() });
   const status = $('f-status');
-  if (researchKey) {
-    const label = $('f-priv').closest('label');
-    label.title = '체크를 해제하면 공개 글로 발행됩니다';
-  }
   const keep = () => {
     clearTimeout(saveT); if (done || !settled) return false;
     const d = snap();
@@ -2258,13 +2262,13 @@ function editor(post, researchKey = '', incoming = null) {
   // kept as before, a line "![설명](img:key)" for each picture; subheadings, quotes, dividers and bold shown as they will read
   const fig = (key, cap, sz) => {
     const f = document.createElement('figure'); f.className = 'ed-fig'; f.contentEditable = 'false'; if (key) f.dataset.key = key; if (sz) f.dataset.s = sz;
-    f.innerHTML = `<div class="ed-pic"><img alt="" ${key ? `src="${imgUrl(key)}"` : ''}><button class="ed-sz" type="button" aria-haspopup="true" aria-expanded="false" aria-label="사진 크기"><span>${ICON.size}<i>${picLabel(sz)}</i></span></button></div><button class="ed-cov" type="button" aria-pressed="false" hidden><span>대표로</span></button><input class="ed-cap" maxlength="200" placeholder="사진 설명 (선택)" aria-label="사진 설명"><button class="ed-x" type="button" aria-label="사진 빼기">×</button>`;
+    f.innerHTML = `<div class="ed-pic"><img alt="" ${key ? `src="${imgUrl(key)}"` : ''}><button class="ed-sz" type="button" aria-haspopup="true" aria-expanded="false" aria-label="사진 크기"><span>${ICON.size}<i>${picLabel(sz)}</i></span></button></div><button class="ed-cov" type="button" aria-pressed="false" hidden><span>대표로</span></button><input class="ed-cap" maxlength="200" placeholder="사진 설명" aria-label="사진 설명"><button class="ed-x" type="button" aria-label="사진 빼기">×</button>`;
     const im = f.querySelector('img'), tall = () => f.classList.toggle('tall', im.naturalHeight > im.naturalWidth * 1.1);
     im.addEventListener('load', () => { tall(); if (f.dataset.s === 'pair') syncCovers(); }); if (im.complete && im.naturalWidth) tall();
     f.querySelector('.ed-sz').addEventListener('click', (e) => { e.stopPropagation(); sizeRow(f); });
     f.querySelector('.ed-cap').value = cap || '';
     f.querySelector('.ed-cap').addEventListener('input', dirty);
-    f.querySelector('.ed-cov').addEventListener('click', () => { if (!f.dataset.key || f.dataset.key === curCover()) return; coverKey = f.dataset.key; syncCovers(); dirty(); toast('대표사진을 바꿨어요'); });
+    f.querySelector('.ed-cov').addEventListener('click', () => { if (!f.dataset.key || f.dataset.key === curCover()) return; coverKey = f.dataset.key; syncCovers(); dirty(); });
     f.querySelector('.ed-x').addEventListener('click', () => { const n = f.nextSibling; f.remove(); dirty(); if (n && n.nodeType === 1 && !n.textContent && ed.lastChild !== n) n.remove(); });
     return f;
   };
@@ -2587,7 +2591,7 @@ function editor(post, researchKey = '', incoming = null) {
   }
   // (with no form worth keeping the words go in as plain words, as the browser types them, so 실행 취소 still takes them back)
   function putClip(dt) {
-    const html = dt.getData('text/html'), plain = dt.getData('text/plain');
+    const html = dt.getData('text/html'), plain = dt.getData('text/plain').replace(/\u2060/g, '');   // (the joiners of a post copied from here)
     const ls = html ? clipLines(html) : null;
     if (clipRich(ls)) return putLines(ls);
     const t = plain || (ls ? ls.map((l) => (l.k === 'hr' ? '' : l.rs.map((x) => x.t).join(''))).join('\n') : '');
@@ -2595,7 +2599,7 @@ function editor(post, researchKey = '', incoming = null) {
   }
   tp.querySelectorAll('button').forEach((b) => {
     b.addEventListener('mousedown', (e) => e.preventDefault());
-    b.addEventListener('click', () => { styleSel(b.dataset.g, b.dataset.v || ''); if (b.dataset.g === 'x') toast('글자 서식을 지웠어요'); });
+    b.addEventListener('click', () => { styleSel(b.dataset.g, b.dataset.v || ''); });
   });
   // 사진 크기 (12.11, the owner): the size under each picture, chosen from a row on it
   let szOpen = null;
@@ -2812,20 +2816,22 @@ function editor(post, researchKey = '', incoming = null) {
     if (!layout.show) return;
     previewToc.hidden = false;
     previewToc.open = layout.open;
+    previewToc.classList.toggle('own-no', ownNumbers(headings.map(h => h.textContent)));
     previewToc.replaceChildren(el('summary','',layout.label));
     for (const h of headings) {
-      const jump = el('button','pre-jump',h.textContent);
-      jump.type = 'button';
+      const jump = el('button','pre-jump');
+      jump.type = 'button'; jump.innerHTML = `<span>${tie(esc(h.textContent))}</span>`;
       jump.onclick = () => h.scrollIntoView({block:'start'});
       previewToc.append(jump);
     }
+    fitTitles(previewToc);
   }
   $('f-cat').addEventListener('input', previewFormat);
   function showSample() {
     previewHead.hidden = view.hidden;
     if (!view.hidden) {
       previewHead.innerHTML = '<div class="a-meta"></div><h2 class="a-title"></h2><p class="a-by"></p>';
-      previewHead.querySelector('.a-meta').textContent = [$('f-priv').checked ? '비공개' : '공개 예정', $('f-cat').value.trim()].filter(Boolean).join(' · ');
+      previewHead.querySelector('.a-meta').textContent = [$('f-priv').checked ? '비공개' : '', $('f-cat').value.trim()].filter(Boolean).join(' · ');
       previewHead.querySelector('.a-title').innerHTML = phrases($('f-title').value.trim() || '제목 미정');
       fitTitles(previewHead);
       previewHead.querySelector('.a-by').textContent = ['안요환', showDate($('f-date').value)].filter(Boolean).join(' · ');
@@ -2859,7 +2865,7 @@ function editor(post, researchKey = '', incoming = null) {
         showSample();
       }
       view.innerHTML = render(body) || '<p class="note">본문이 비어 있어요</p>';
-      fadeIn(view, '.sl img'); trays(view);
+      fitTitles(view); fadeIn(view, '.sl img'); trays(view);
     } else { sampleBox.replaceChildren(); sampleText = ''; syncFmt(); }
     previewFormat();
   });
@@ -2887,7 +2893,7 @@ function editor(post, researchKey = '', incoming = null) {
   s.el.addEventListener('keydown', (e) => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.isComposing) return;
     if (e.key === 'Enter') { e.preventDefault(); if (!$('f-save').disabled) $('f-save').click(); }
-    else if (e.key.toLowerCase() === 's') { e.preventDefault(); if (keep()) toast('이 기기에 임시저장했어요'); }
+    else if (e.key.toLowerCase() === 's') { e.preventDefault(); keep(); }
   });
   // as one writes: "## " (or "# ") at a line's head makes it a subheading, "> " a quote; "---" and Enter a divider
   const plainLine = (n) => { while (n && n.parentNode !== ed) n = n.parentNode; return n && n.nodeType === 1 && n.tagName === 'DIV' && !n.dataset.k ? n : null; };
@@ -2924,8 +2930,8 @@ function editor(post, researchKey = '', incoming = null) {
       return $('f-resume').focus();
     }
     const date = $('f-date').value, title = $('f-title').value.trim();
-    if (!title) { $('f-err').textContent = '제목을 써 주세요'; return $('f-title').focus(); }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('f-err').textContent = '날짜를 골라 주세요'; return $('f-date').focus(); }
+    if (!title) { $('f-err').textContent = '제목을 써 주세요'; $('f-title').addEventListener('input', () => { $('f-err').textContent = ''; }, { once: true }); return $('f-title').focus(); }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('f-err').textContent = '날짜를 골라 주세요'; $('f-date').addEventListener('input', () => { $('f-err').textContent = ''; }, { once: true }); return $('f-date').focus(); }
     // (a photo still going up: waited for, then saved as it then stands; one that fails stays marked, and nothing is saved)
     if (ups.size || ed.querySelector('.ed-fig.up')) {
       $('f-save').disabled = true; $('f-err').textContent = '';
@@ -2965,7 +2971,7 @@ function editor(post, researchKey = '', incoming = null) {
       // (the post and its place in the list as the server keeps them: shown at once, without asking again; the list behind it)
       if (d && d.post && d.entry) { keepPost(d.post); placeEntry(plainPost(d.entry)); keepListO(); loadList().then((ch) => { if (ch && shownId === id) refreshReadOn(); }).catch(() => {}); }
       else { dropPost(id); await loadList(); }
-      s.close(); toast(!data.private && data.date > kstToday() ? '예약했어요. 그날 공개돼요' : data.private && !(post && post.private) ? (isNew ? '올렸어요' : '저장했어요') + ' · 제목만 공개돼요' : isNew ? '올렸어요' : '저장했어요'); go('?p=' + id, !isNew);
+      s.close(); toast(!data.private && data.date > kstToday() ? '예약했어요' : data.private && !(post && post.private) ? (isNew ? '올렸어요' : '저장했어요') + ' · 제목만 공개돼요' : isNew ? '올렸어요' : '저장했어요'); go('?p=' + id, !isNew);
     } catch (e) {
       saving = false; $('f-save').disabled = false; if (!done) keep(); fail(e, $('f-err'));
       // (the session lapsed: its key let go — kept, every 저장 after failed the same — the password asked again over what is

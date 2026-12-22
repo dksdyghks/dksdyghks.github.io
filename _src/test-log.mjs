@@ -12,9 +12,11 @@ for (const path of ['site/log','../log']) {
   function section(a,b){const i=js.indexOf(a),j=js.indexOf(b,i+1);assert.ok(i>=0&&j>i,a);return js.slice(i,j)}
   const run=(env,body,ret)=>new Function(...Object.keys(env),body+'\nreturn {'+ret+'}')(...Object.values(env));
   test(path+' Korean search preserves visible spaces, field boundaries, Unicode and HTML escaping',()=>{
-    const f=run({esc:s=>s.replaceAll('<','&lt;')},section('const norm =','const ymLabel ='),'matches,foundText,excerptLine,searchWords');
+    const f=run({esc:s=>s.replaceAll('<','&lt;')},section('const DAY =','function inlinePlain')+section('const norm =','const ymLabel ='),'matches,foundText,excerptLine,searchWords');
     const words=f.searchWords('선거관리위원회'.normalize('NFD'));
     assert.ok(f.matches({title:'선거 관리 위원회'},words));
+    assert.equal(f.foundText('헌재 2024. 8. 29. 선고',['2024']),'헌재 <span class="nw"><mark>2024</mark>. 8. 29.</span> 선고');
+    assert.equal(f.foundText('(2024. 8. 29.',['(2024']),'<mark>(2024</mark>. 8. 29.');
     assert.ok(f.matches({title:'선거관리위원회'},f.searchWords('선거 관리 위원회')));
     assert.ok(!f.matches({title:'선거',cat:'관리위원회'},words));
     assert.ok(!f.matches({title:'law review'},['lawreview']));
@@ -59,6 +61,23 @@ for (const path of ['site/log','../log']) {
     assert.equal(contentsLayout('essay',3).open,false);
     assert.match(js,/view\.dataset\.format\s*=\s*postStyle\(/);
     assert.ok(js.includes('data-format="${postStyle(post.cat)}"'));
+  });
+  test(path+' contents add no number of their own where most headings carry one',()=>{
+    const {ownNumbers}=run({},section('const OWN_NO','function sectionIds'),'ownNumbers');
+    for(const own of [['1. 서론','2. 본론','10. 결론'],['Ⅰ. 서론','Ⅱ. 본론','맺음말'],['제1장 서론','제2장 본론','제3장 결론'],['가. 처음','나. 중간'],['1.1 배경','1.2 쟁점'],['(1) 하나','(2) 둘'],['① 하나','② 둘'],['I. Facts','II. Law'],['一. 序論','二. 本論'],['第一章 序論','第二章 本論'],['가. 처음'.normalize('NFD'),'나. 중간'.normalize('NFD')]])
+      assert.equal(ownNumbers(own),true,own[0]);
+    for(const plain of [['서론','본론','결론'],['1. 서론','본론','결론'],['1. 서론','본론'],['2024. 5. 30. 결정','2024년의 판결'],['3일 동안','10년 뒤'],['제34조의 해석은 왜'].concat('기본권','국가'),['다음 글','가장 큰 일'],['Climate law','A right to know'],['1.5도 목표','2.5배'],[]])
+      assert.equal(ownNumbers(plain),false,plain[0]);
+    assert.equal((js.match(/ownNumbers\(/g)||[]).length,3);
+  });
+  test(path+' a date and a dash never part at the end of a line, and an address is left whole',()=>{
+    const f=run({},section('const esc =','const imgUrl')+section('const BOLD','const isRule')+section('const URL_IN','function inline('),'inlinePlain');
+    assert.equal(f.inlinePlain('헌재 2024. 8. 29. 선고'),'헌재 <span class="nw">2024. 8. 29.</span> 선고');
+    assert.equal(f.inlinePlain('보호의무 — 헌재'),'보호의무\u00a0— 헌재');
+    assert.equal(f.inlinePlain('12024. 8. 29. 2024.8.29.'),'12024. 8. 29. 2024.8.29.');
+    const a=f.inlinePlain('https://a.kr/b/c?d=1&e=2 끝');
+    assert.match(a,/href="https:\/\/a\.kr\/b\/c\?d=1&amp;e=2"/);
+    assert.equal(a.replace(/<[^>]*>/g,''),'https://a.kr/b/c?d=1&amp;e=2 끝');
   });
   const sectionCode=section('function sectionIds','function drawPost');
   test(path+' heading links tolerate new chapters, spacing, Korean normalization and duplicate labels',()=>{

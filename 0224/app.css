@@ -1350,6 +1350,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .pp-favs { margin-top: 4px; }
 /* 추천: a row there has 즐겨찾기 and 관심 없음 both — on a phone one over the other, so the title keeps the width it has in 즐겨찾기 */
 .pp-rv { margin-right: auto; }
+.pp-recs > .list-h { flex-wrap: wrap; }
+.pp-recs > .list-h > * { flex: none; }   /* (enlarged on a phone: the years go under, no word is broken) */
 @media (min-width: 601px) { :is(.pp-recs, .kci-new) > .list-h { min-height: 40px; } }   /* (one height on both lists: the switch stays under the pointer) */
 .pp-rv button { position: relative; }
 .pp-rv button::after { content: ''; position: absolute; inset: -8px 0; }
@@ -3332,7 +3334,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .pp-fold[aria-expanded="true"]::after { transform: translateY(-2px) rotate(45deg); }
 @media (hover: hover) { .pp-fold:hover { color: var(--ink); } }
 @media (prefers-reduced-motion: reduce) { .pp-fold::after { transition: none; } }
-.list-h > .sec-n { font-size: 12px; color: var(--faint); }   /* (the years 피인용 looks at) */
+.list-h > .pp-kci select { height: 32px; font: inherit; font-size: 13px; font-weight: 600; }   /* (the years 피인용 looks at) */
 
 /* ---------- 순서 바꾸기: the folders of one level, dragged by the grip (app-order.js) ---------- */
 .sheet.ord-sheet { display: flex; flex-direction: column; overflow: hidden; }
@@ -3380,3 +3382,41 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 /* (a folder's row keeps its height when its 44 px ⋯ goes away while choosing) */
 @media (pointer: coarse) { .list .row.folder { min-height: 63px; } }
 @media (pointer: coarse) and (max-width: 699px) { .list .row.folder { min-height: 67px; } }
+
+/* 자료 검색 (12.22): the box stays over its answer — the switch above it scrolls away (--pin, app-ui.js pinTop) — with ‹ and ×;
+   초기화 at the end of the choices; the answer's journals, a few to tap and all of them in a sheet */
+.law-top.pin { position: sticky; top: var(--pin, 0px); z-index: 5; }
+.law-top.pin::before { content: ""; position: absolute; inset: 0 -4px -8px; z-index: -1; background: linear-gradient(var(--bg) calc(100% - 8px), transparent); }
+/* (what is brought into view stops under the box; not a padding of the scroller — the box itself, tapped, would move the list) */
+.law-top.pin ~ * :is(button, a, select, input, summary, [tabindex], details, section, h2, .det) { scroll-margin-top: 76px; }
+:is(.law-top .law-find input, .jl-q)::-webkit-search-cancel-button { display: none; }
+.law-top .law-find .lf-x { flex: none; width: 40px; height: 40px; margin-right: -4px; border-radius: 10px; color: var(--muted); }
+.law-top .law-find .lf-x svg { width: 17px; height: 17px; }
+.law-top .law-find input:placeholder-shown ~ .lf-x { display: none; }
+@media (hover: hover) { .law-top .law-find .lf-x:hover { background: var(--chip); color: var(--ink); } }
+.pp-res .pp-opts button.pp-reset { padding: 0 8px; background: none; box-shadow: none; color: var(--accent); }
+@media (hover: hover) { .pp-res .pp-opts button.pp-reset:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } }
+.pp-fcs { display: flex; align-items: center; gap: 6px; }
+.pp-fcs .pp-facet { flex: 1; min-width: 0; }
+.pp-fall { position: relative; flex: none; align-self: flex-start; display: inline-flex; align-items: center; height: 30px; margin-top: 1px; padding: 0 2px 0 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pp-fall::before { content: ""; position: absolute; inset: -7px -4px; }
+.pp-fall::after { content: ""; width: 6px; height: 6px; margin: -3px 3px 0 8px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+@media (hover: hover) { .pp-fall:hover { color: var(--accent); } }
+.sheet.jl-sheet { display: flex; flex-direction: column; overflow: hidden; }
+.jl-sheet .jl-q { flex: none; width: 100%; height: 44px; margin: 0 0 8px; padding: 0 12px; border: 0; outline: 0; border-radius: 10px; background: var(--chip); color: var(--ink); font: inherit; font-size: 16px; }
+.jl-sheet .jl-q:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.jl-sheet .sc { flex: 0 1 auto; margin: 0 -10px; }
+.jl button { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 12px 6px 34px; border-radius: 10px; font-size: 15px; text-align: left; color: var(--ink); }
+.jl button[hidden], .jl-sheet .none[hidden] { display: none; }
+.jl span { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.4; }
+.jl em { flex: none; font-style: normal; font-size: 13.5px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.jl button.on { font-weight: 700; }
+.jl button.on::before { content: ""; position: absolute; left: 13px; top: 50%; width: 9px; height: 5px; margin-top: -5px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+.jl button:focus-visible { outline-offset: -2px; }
+@media (hover: hover) { .jl button:hover { background: var(--chip); } }
+.jl-sheet .none { margin: 10px 2px; }
+@media (min-width: 700px) { .sheet.jl-sheet { max-height: min(620px, 100% - 20px); } }
+@media (max-width: 699px) {
+  .sheet-wrap:has(.jl-sheet) { place-items: end stretch; padding: 0; }
+  .sheet.jl-sheet { width: 100%; max-height: 78dvh; border-radius: 20px 20px 0 0; padding-bottom: calc(var(--safe-b) + 10px); animation: sheet-up .18s cubic-bezier(.2, .8, .2, 1); }
+}

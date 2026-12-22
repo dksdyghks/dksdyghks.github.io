@@ -90,11 +90,13 @@ test('of two alike the recent one comes first', async () => {
 for (const dir of ['site/shelf', '../1502']) {
   const box = () => ({ hidden: true, isConnected: true, innerHTML: '', querySelectorAll: () => [], contains: () => false });
   const hidden = new Set(['ART100000003']);
+  let cited = null;
   async function screen({ favs = 1, rows = 14, local = true, view = null, kept = null } = {}) {
     const sec = box(), news = box(), put = [], c = { addEventListener() {}, removeEventListener() {} }, seen = { new: 0, asked: 0, seeds: [], cited: [] };
     const list = Array.from({ length: favs }, (_, i) => ({ k: 'k' + i, x: { t: '관습헌법 ' + i, kci: 'ART90000000' + i } }));
     const m = await loadPart(new URL(dir, import.meta.url), 'app-recs.js', {
-      LOCAL_KCI: local, papers: { norm: (s) => s }, research: { ME: '홍길동' }, navigator: { onLine: true }, window: {}, localStorage: { getItem: () => view, setItem: (k, v) => { view = v; } },
+      LOCAL_KCI: local, papers: { norm: (s) => s }, research: { ME: '홍길동' }, navigator: { onLine: true }, window: {}, localStorage: { getItem: (k) => (/cited/.test(k) ? cited : view), setItem: (k, v) => { if (/cited/.test(k)) cited = v; else view = v; } },
+      ppChoose: (nk, label, opts, now) => `<select data-nk="${nk}" data-now="${now}"></select>`,
       $: (s, el) => (s === '.pp-recs' ? sec : s === '.kci-new' ? news : null), liveFiles: () => [], isDoc: () => false, toast() {},
       store: { get: async () => kept, put: async (...a) => { put.push(a); } },
       kciq: { reading: async (use) => { seen.asked++; return use({ edition: 'e1' }); }, search: async (q, o) => { seen.cited.push(o); if (seen.fail) throw new Error('offline'); return { total: 60, rows: Array.from({ length: 25 }, (_, i) => ({ id: 'ART2000' + String(o.page * 100 + i).padStart(5, '0'), t: '많이 인용된 글', c: 40 - i })) }; } },
@@ -136,7 +138,7 @@ for (const dir of ['site/shelf', '../1502']) {
       if (!o.rows) assert.equal(s.seen.asked, 0);
     }
   });
-  test(dir + ' 피인용: the last three years, 더 보기, there again on the next visit, and a failure leaves the list in sight', async () => {
+  test(dir + ' 피인용: of every year or the last few as chosen, 더 보기, there again on the next visit, and a failure leaves the list in sight', async () => {
     const s = await screen({ favs: 0 }), go = (rv) => s.home.onclick({ target: { closest: () => ({ dataset: { rv } }) } });
     s.seen.fail = true; await go('cited');
     assert.ok(s.sec.hidden && !s.news.hidden && s.view() === null);
@@ -144,10 +146,13 @@ for (const dir of ['site/shelf', '../1502']) {
     assert.ok(!s.sec.hidden && s.news.hidden);
     assert.equal(s.n(), 10); assert.equal(s.view(), 'cited');
     const y = new Date().getFullYear();
-    assert.ok(s.seen.cited.every((o) => o.sort === 'cited' && o.y0 === y - 2 && o.papers));
-    assert.match(s.sec.innerHTML, new RegExp(`${y - 2}~${y}년`));
-    for (let i = 0; /더 보기/.test(s.sec.innerHTML); i++) { assert.ok(i < 5); await s.sec.onclick({ target: { closest: () => ({ dataset: {}, matches: () => true }) } }); }
-    assert.equal(s.n(), 50); assert.equal(new Set(s.sec.innerHTML.match(/ART\d+/g)).size, 50);
+    assert.ok(s.seen.cited.every((o) => o.sort === 'cited' && o.y0 === undefined && o.papers));
+    assert.match(s.sec.innerHTML, /data-nk="cited" data-now=""/);
+    for (let i = 0; /더 보기/.test(s.sec.innerHTML); i++) { assert.ok(i < 9); await s.sec.onclick({ target: { closest: () => ({ dataset: {}, matches: () => true }) } }); }
+    assert.ok(s.n() >= 60); assert.equal(new Set(s.sec.innerHTML.match(/ART\d+/g)).size, s.n());
+    const pick = async (value) => { const sel = { value }; await s.sec.onchange({ target: { closest: () => sel } }); return sel.value; }, before = s.sec.innerHTML;
+    s.seen.fail = true; assert.equal(await pick('3'), ''); assert.equal(s.sec.innerHTML, before);   // (not reached: the list and the choice stay)
+    s.seen.fail = false; await pick('3'); assert.equal(s.seen.cited.at(-1).y0, y - 2); assert.equal(s.n(), 10); assert.match(s.sec.innerHTML, /data-now="3"/);
     const again = await screen({ view: 'cited' });
     assert.ok(!again.sec.hidden); assert.match(again.sec.innerHTML, /추천[\s\S]*최신[\s\S]*피인용[\s\S]*많이|ART2000/);
   });

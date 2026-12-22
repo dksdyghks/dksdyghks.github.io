@@ -170,6 +170,81 @@ function facetName(name, pub) {
   if (!homonym(name)) return name;
   return !pub || shortPublisher(pub) ? '' : name + '\u0001' + pub;
 }
+// … and as it is read in a narrow place: whose it is first ('조선대 법학논총', '한국법학회 법학연구')
+export function facetLabel(value) {
+  const [name, pub] = String(value || '').split('\u0001');
+  return pub ? `${univOf(pub) || papers.clean(pub)} ${name}` : name;
+}
+
+/* ---------- a journal asked with its university or society ('조선대 법학논총', '법학논총 전남대학교 손해배상') ----------
+   Many universities print a 법학연구 or a 법학논총: the name with the one that prints it says which. Read so only where the two
+   stand side by side and the index has that journal; its rows that say '법학연구소' alone are no one's. */
+const UNIV = { 한국외대: '한국외국어대', 외대: '한국외국어대', 이대: '이화여대', 이화여자대: '이화여대', 시립대: '서울시립대', 경상대: '경상국립대', 성대: '성균관대' };
+const univShort = (s) => { const u = s.replace(/대학교?$/, '대').replace(/^국립(?=.{2,}대$)/, ''); return UNIV[u] || u; };
+const univOf = (pub) => { const m = /^\s*([가-힣]{2,9}대학교)/.exec(papers.clean(pub)); return m ? univShort(m[1]) : ''; };
+// journals of one university whose record names its institute alone
+let houses = null;
+const houseOf = (key) => (houses ||= Object.fromEntries(`가천대 가천법학/강원대 강원법학,환경법과정책/건국대 일감법학,일감부동산법학/경북대 법학논고,IT와법연구/경희대 경희법학/고려대 고려법학/동국대 비교법연구
+동아대 동아법학,국제거래와법/명지대 명지법학/서강대 서강법률논총,서강법학연구/서울대 서울대학교법학,경제규제와법/성균관대 성균관법학/아주대 아주법학/영남대 영남법학
+원광대 원광법학/이화여대 법학논집,이화젠더법학/전남대 인권법평론/전북대 동북아법연구/제주대 법과정책/중앙대 법학논문집/한국외국어대 외법논집/한남대 과학기술법연구/홍익대 홍익법학`
+  .split(/[/\n]/).flatMap((l) => { const [u, js] = l.split(' '); return js.split(',').map((j) => [norm(j), u]); })))[key];
+const INSTITUTE = /^(?:부설)?(?:비교)?법학연구[소원]$/;
+const society = (s) => norm(String(s || '').replace(/사단법인|\(?사\)/g, ' '));
+// q → { q: the same question to be asked inside that journal, name, pub ('' when the name alone tells it), topic }, or null
+export function journalAsk(q, journals) {
+  const text = String(q || '').normalize('NFKC').replace(/[「」『』]/g, ' ').replace(/\(([가-힣\s]+)\)/g, ' $1 ').trim();
+  if (!/[가-힣]/.test(text) || text.length > 120) return null;
+  const ws = text.split(/\s+/).flatMap((w) => {   // (조선대법학논총, 조선대학교법학연구원)
+    const m = /^([가-힣]{2,7}대학교|[가-힣]{2,6}대)(법학.+)$/.exec(w);
+    return m && !(journals || []).some((j) => jkey(j[0]) === norm(w)) ? [m[1], m[2]] : [w];
+  });
+  const byName = new Map();
+  for (const j of journals || []) { const k = jkey(j[0]); if (k) byName.set(k, [...(byName.get(k) || []), j]); }
+  const given = (name, l, pub) => {
+    const rest = l.join(' '), bib = l.every((w) => /^-\S/.test(w)) || norm(kciq.recordScope?.(name + ' ' + rest)?.q) === norm(name);
+    return { q: bib ? (name + ' ' + rest).trim() : rest, name, pub, topic: bib ? '' : rest };
+  };
+  // the ones who print it, written at i: how many words they take, and which of the name's rows are theirs
+  const whose = (i, step, key, rows) => {
+    let n = 0, w = ws[i];
+    if (step < 0 && w && INSTITUTE.test(w)) { n = 1; w = ws[i - 1]; }   // (조선대학교 법학연구원 법학논총)
+    if (!w) return null;
+    w = w.replace(/[,·]$/, '');
+    if (/대(?:학교)?$/.test(w)) {
+      const u = univShort(w), full = rows.filter((j) => univOf(j[1]) === u);
+      if (step > 0 && ws[i + 1] && INSTITUTE.test(ws[i + 1])) n = 1;
+      return full.length || houseOf(key) === u ? { n: n + 1, rows: full } : null;
+    }
+    const soc = society(w), of = !n && soc.length > 3 ? rows.filter((j) => society(j[1]) === soc) : [];
+    return of.length ? { n: 1, rows: of } : null;
+  };
+  for (let len = Math.min(4, ws.length); len; len--) for (let i = 0; i + len <= ws.length; i++) {
+    const at = ws.slice(i, i + len), key = norm(at.join(''));
+    // (서울대 법학: the university is in the name — so with nothing after it but a volume or a year)
+    if (len === 2 && /대$/.test(at[0]) && !byName.has(key)) {
+      const name = byName.get(norm(at[0] + '학교' + at[1]))?.[0][0], got = name && given(name, [...ws.slice(0, i), ...ws.slice(i + len)], '');
+      if (got && !got.topic) return got;
+    }
+    const rows = byName.get(key);
+    if (!rows) continue;
+    const who = whose(i - 1, -1, key, rows) || whose(i + len, 1, key, rows);
+    if (!who) continue;
+    const before = i > 0 && whose(i - 1, -1, key, rows), from = before ? i - who.n : i, to = before ? i + len : i + len + who.n;
+    const name = (who.rows[0] || rows[0])[0], pub = who.rows[0]?.[1] || '';
+    // (the publisher is asked for only where others print a journal of the name)
+    const shared = homonym(name) || rows.some((j) => !who.rows.includes(j) && who.rows.length && !shortPublisher(j[1]) && !pubKey(pub).endsWith(pubKey(j[1])));
+    return given(name, [...ws.slice(0, from), ...ws.slice(to)], shared ? pub : '');
+  }
+  return null;
+}
+// … unless a paper's own title says the words as they were typed
+export async function journalQuestion(q, journals) {
+  const at = /[대회]/.test(String(q || '')) ? journalAsk(q, journals) : null;
+  if (!at) return null;
+  const k = norm(q), r = await kciq.search(q, { size: 20, papers: true }).catch(() => null);
+  const titled = (r?.rows || []).some((x) => { const t = norm(x.t); return t === k || norm(mainOf(x.t)) === k || (at.topic && t.includes(k)); });
+  return titled ? null : at;
+}
 function mainOf(t) {
   const c = papers.clean(t), m = papers.mainTitle(c);
   if (m !== c) return m;
@@ -574,7 +649,7 @@ const ASK = {
     if (!(await kciq.ready())) throw Object.assign(new Error('kciq'), { code: 'unavailable' });
     const at = o.scope && (kciq.scopeYears?.(o.scope) ?? (o.scope.year ? { y0: +o.scope.year, y1: +o.scope.year } : null)), [a, b] = range(o), [c, d] = range(at);
     const y0 = Math.max(a, c), y1 = Math.min(b, d);
-    const r = await kciq.search(q, { sort: o.sort, journal: o.journal ?? -1, page, size: SIZE.idx, ...(o.scope ? { vol: o.scope.vol, iss: o.scope.iss } : {}), ...(y0 || y1 < 9999 ? { y0, y1 } : {}), ...(at?.lead ? { lead: at.lead } : {}), ...(o.open ? { open: o.open } : {}), facets: page === 1 && !o.journal && !o.relax, papers: true });
+    const r = await kciq.search(q, { sort: o.sort, journal: o.journal ?? -1, page, size: SIZE.idx, ...(o.scope ? { vol: o.scope.vol, iss: o.scope.iss } : {}), ...(y0 || y1 < 9999 ? { y0, y1 } : {}), ...(at?.lead ? { lead: at.lead } : {}), ...(o.open ? { open: o.open } : {}), facets: page === 1 && !o.journal, papers: true });
     // (with the first page, how many of the whole answer each journal holds: the index knows it without reading a row)
     const jf = r.jFacet && r.jFacet.length ? r.jFacet.map(([ji, n]) => { const [name,pub] = r.journals[ji] || ['']; return [facetName(name,pub), n]; }).filter((x) => x[0]) : null;
     return { total: r.total, rows: r.rows.map(fromIdx), common: r.common, jf };
@@ -1177,8 +1252,8 @@ export function view(f, sort, journal, idxJournals, o = {}) {
 // the journals of an answer, most papers first: [{ name, n }] (two at least, each with two papers or more) — counted over the
 // papers given so far, and, for the journals of this device's index, over the index's whole answer (whichever is more) — of the
 // view's narrowed answer (v: the one on screen)
-export function journalsOf(f, hidden, v = f.cur) {
-  const out = [...journalCounts(f, hidden, v).values()].filter((e) => e.n >= 2).sort((a, b) => b.n - a.n).map((e) => ({ name: [...e.names.entries()].sort((a, b) => b[1] - a[1])[0][0], n: e.n }));
+export function journalsOf(f, hidden, v = f.cur, least = 2) {
+  const out = [...journalCounts(f, hidden, v).values()].filter((e) => e.n >= least).sort((a, b) => b.n - a.n).map((e) => ({ name: [...e.names.entries()].sort((a, b) => b[1] - a[1])[0][0], n: e.n }));
   return out.length >= 2 ? out : [];
 }
 // … and each journal's count by its key, for the numbers on the row of journals to follow 더 보기 (their places stay)
