@@ -9,7 +9,11 @@ import { courtSheet, ruleSheet, holdingSheet, caseSheet } from './app-bills.js';
 import { doOps } from './app-list.js';
 import { openFile, closeReader } from './app-reading.js';
 import { locked, infoOf, pubText, suggestLess, askedInfo, fillPaperInfo, hasAuthor } from './app-paper-info.js';
+let menuPop = null;   // (a menu whose pages have places in the history, app-move.js: it goes back a page itself)
+const onMenuPop = (f) => { menuPop = f; };
+const closeMenus = () => document.querySelectorAll('.menu-wrap').forEach((m) => (m._close ? m._close() : m.remove()));   // (whoever waits on it hears 'nothing')
 function onPop(e) {
+  if (menuPop) { shared.lastDepth = (history.state && history.state.depth) || 0; paintBack(); menuPop(); return; }
   if (sheetBack) { sheetBack = false; shared.lastDepth = (history.state && history.state.depth) || 0; paintBack(); return; }   // (a sheet closed by its ✕, Esc or a button took its own place in the history away)
   const st = e && e.state;
   shared.lastDepth = (st && st.depth) || 0;
@@ -26,7 +30,7 @@ function onPop(e) {
   const open = document.querySelector('.sheet-wrap .sheet-x');
   sheetQuiet = true;
   try { if (open) open.click(); else closeSheet(); } finally { sheetQuiet = false; }
-  document.querySelectorAll('.menu-wrap').forEach((m) => m.remove());
+  closeMenus();
   // a place a sheet had that cannot be made again (a menu's question, settings …): passed over, never an empty stop
   if (st.sheet && (!st.rec || (st.rec.kind==='paper' && !paperOrigins.has(st.rec.key)))) { sheetBack = true; history.back(); return; }
   if (!sameNav(st.nav, navNow())) applyNav(st);
@@ -340,32 +344,15 @@ async function shareKeySheet() {
   $('.copy-key', box).onclick = (e) => copy('Bearer ' + d.token, e.currentTarget);
   $('.copy-url', box).onclick = (e) => copy(url, e.currentTarget);
 }
-function pickFolder(title, avoid = new Set()) {
-  return new Promise((resolve) => {
-    const banned = new Set(); for (const id of avoid) { banned.add(id); for (const f of S.index.folders) { let p = f, g = 0; while (p && g++ < 50) { if (p.id === id) banned.add(f.id); p = folderById(p.parent); } } }
-    const walk = (parent, depth) => childFolders(parent).filter((f) => !banned.has(f.id)).map((f) => `<button data-to="${f.id}" style="--d:${depth}">${I.folder}<span>${esc(f.name)}</span></button>` + walk(f.id, depth + 1)).join('');
-    const box = sheet(`<h2>${esc(title)}</h2><div class="pick"><button data-to="" style="--d:0">${I.home}<span>책장 (맨 위)</span></button>${walk(null, 1)}</div><div class="row-btns"><button class="btn ghost newf">${I.newfolder}<span>새 폴더</span></button><span class="sp"></span><button class="btn ghost cancel">취소</button></div>`);
-    $('.pick', box).onclick = (e) => { const b = e.target.closest('[data-to]'); if (!b) return; closeSheet(); resolve(b.dataset.to || null); };
-    $('.cancel', box).onclick = () => { closeSheet(); resolve(undefined); };
-    $('.newf', box).onclick = async () => {
-      closeSheet();
-      const name = await promptBox('새 폴더', '폴더 이름', '', '만들기');
-      if (!name) { resolve(undefined); return; }
-      const id = 'f_' + rid(10);
-      const r = await doOps([{ op: 'addFolder', folder: { id, name, parent: null } }]);
-      resolve(r ? id : undefined);
-    };
-    box.closest('.sheet-wrap').addEventListener('click', (e) => { if (e.target.classList.contains('sheet-wrap') || e.target.closest('.sheet-x')) resolve(undefined); });
-  });
-}
 function marksRow(v) {
   // (each glyph with the owner's name for it under it — ★ 인용 후보, △ 보류 … — not a rating of 1 to 3 stars)
   const b = (g, on, label) => `<button data-k="g:${g}" class="${on ? 'on' : ''}" aria-label="${label} · ${esc(markName(g))}" title="${esc(markName(g))}">${gradeSVG(g > 0 ? 1 : g)}<span class="mark-lbl">${esc(markName(g))}</span></button>`;
-  return `<div class="menu-marks" role="group" aria-label="표지">${b(1, v >= 1, '별 1개')}${b(2, v >= 2, '별 2개')}${b(3, v >= 3, '별 3개')}<span class="sep"></span>${b(-3, v === -3, '체크')}${b(-2, v === -2, '세모')}${b(-1, v === -1, '엑스')}${v ? '<button data-k="g:0" class="grade-none">표지 떼기</button>' : ''}</div><hr>`;   // 표지 떼기 takes the mark off
+  return `<div class="menu-marks" role="group" aria-label="표지">${b(1, v >= 1, '별 1개')}${b(2, v >= 2, '별 2개')}${b(3, v >= 3, '별 3개')}<span class="sep"></span>${b(-3, v === -3, '체크')}${b(-2, v === -2, '세모')}${b(-1, v === -1, '엑스')}</div><hr>`;   // (pressed again, a mark comes off)
 }
 const MI = {
   rename: '<svg viewBox="0 0 24 24"><path d="M4 20h4.5L19 9.5 14.5 5 4 15.5z"/><path d="M12.5 7l4.5 4.5"/></svg>',
   move: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M10 13h6M13.5 10.5L16 13l-2.5 2.5"/></svg>',
+  paper: '<svg viewBox="0 0 24 24"><path d="M5 19.5v-15A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5a1.5 1.5 0 0 0 1.5 1.5H19"/><path d="M9 7.5h6M9 11h4"/></svg>',
   print: '<svg viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M7 14h10v6H7z"/></svg>',
   orig: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/></svg>',
   share: '<svg viewBox="0 0 24 24"><path d="M12 15V4M8 7.5L12 4l4 3.5"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>',
@@ -379,7 +366,7 @@ const MI = {
 MI.save = MI.saveall = MI.orig;   // 모두 저장 (a folder's ⋯, the tool bar, a phone's ＋, the choice's line)
 function menu(rect, items, current, head) {
   return new Promise((resolve) => {
-    document.querySelectorAll('.menu-wrap').forEach((m) => m.remove());
+    closeMenus();
     const from = document.activeElement;
     const sheetLike = innerWidth < 600 && matchMedia('(pointer: coarse)').matches;
     const isOn = (k) => (Array.isArray(current) ? current.includes(k) : k === current);   // (an order and a view: both said)
@@ -405,6 +392,7 @@ function menu(rect, items, current, head) {
       if (from && from !== document.body && from.isConnected && (!at || at === document.body || w.contains(at))) from.focus({ preventScroll: true });
       resolve(v);
     };
+    w._close = () => done(null);
     const btns = () => [...m.querySelectorAll('.mi-b:not([disabled])')];
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); done(null); return; }
@@ -462,4 +450,4 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, leaveSheet, reopenSheet, sheet, closeSheet, promptBox, pubEditSheet, confirmBox, shareKeySheet, pickFolder, MI, menu, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, leaveSheet, reopenSheet, sheet, closeSheet, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

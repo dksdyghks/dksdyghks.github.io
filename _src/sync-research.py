@@ -54,6 +54,9 @@ def outputs(room):
     files['sw.js'] = sw if room == MAIN else room_worker(sw, next(x for x in ROOMS if x['dir'] == room))
     files['config.js'] = room_config(r)
 
+    # (an installed app takes a new icon only when the icon's address changes: each address carries its picture's digest)
+    files['manifest.webmanifest'] = re.sub(r'("src":\s*")([\w-]+\.png)(?:\?v=\w+)?"', lambda m: '%s%s?v=%s"' % (m[1], m[2], digest((folder / m[2]).read_bytes())),
+                                           (folder / 'manifest.webmanifest').read_text())
     names = sorted((set(files) | {p.name for p in folder.iterdir() if p.is_file() and p.suffix in KINDS})
                    - {'sw.js', 'release.json', *INDEXES})
     sums = {n: digest(files[n] if n in files else (folder / n).read_bytes()) for n in names}

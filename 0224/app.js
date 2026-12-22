@@ -60,6 +60,7 @@ function loadRest() {
     import('./app-places.js'),
     import('./app-settings.js'),
     import('./app-ui.js'),
+    import('./app-move.js'),
   ]).then((m) => {
     pdfkit = m[0];
     A = m[1];

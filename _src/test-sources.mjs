@@ -94,16 +94,16 @@ for(const room of ['0608','1502']){
    const inha={...visible,sere:'SER000012159',id:'ART000000034',j:'법학연구',p:'법학연구소'};
    const inhaRoute=route(inha,{official:{[inha.id]:['inha','192500','187056']}});
    assert.equal(inhaRoute.type,'pdf');assert.equal(inhaRoute.url,'https://ils.inha.ac.kr/bbs/ils/3464/187056/download.do');
-   assert.equal(route(inha,{official:{}}),undefined);
+   assert.equal(route(inha,{official:{}}).type,'search');   // (no file known: the institute's own list)
    for(const bad of [['inha','192500','12'],['inha','192500','1/x'],['knu','192500','187056']])
-     assert.equal(route(inha,{official:{[inha.id]:bad}}),undefined);
+     assert.notEqual(route(inha,{official:{[inha.id]:bad}})?.type,'pdf');
    assert.equal(route({...inha,p:'법학연구원'},{official:{[inha.id]:['inha','192500','187056']}}),undefined);
    assert.equal(route({...inha,sere:'001866'},{official:{[inha.id]:['inha','192500','187056']}}),undefined);
    const gnu={...inha,sere:'SER000000706',id:'ART000000031'};
    assert.equal(route(gnu,{official:{[gnu.id]:['gnu','6013608','17ead746a58eea194410aece0031eabd']}}).url,
      'https://www.gnu.ac.kr/common/nttFileDownload.do?fileKey=17ead746a58eea194410aece0031eabd');
    for(const bad of [['gnu','6013608','17EAD746'],['gnu','6013608','17ead746a58eea194410aece0031eabd&x'],['gnu','x','17ead746a58eea194410aece0031eabd']])
-     assert.equal(route(gnu,{official:{[gnu.id]:bad}}),undefined);
+     assert.notEqual(route(gnu,{official:{[gnu.id]:bad}})?.type,'pdf');
    assert.equal(route({...gnu,p:'한국법학회'},{official:{[gnu.id]:['gnu','6013608','17ead746a58eea194410aece0031eabd']}}),undefined);
    const myongji={...visible,id:'ART000000035',j:'명지법학',p:'법학연구소'};
    assert.equal(route(myongji,{official:{[myongji.id]:['kyobo','4010070433082','16453548']}}).url,
@@ -139,7 +139,7 @@ for(const room of ['0608','1502']){
    const x=nr.find(r=>r.id==='ART003372164');
    const slot={innerHTML:'',dataset:{article:x.id,journal:x.j,pub:x.p}};
    slots.push(slot);
-   assert.match(action(x),/KCI 확인/);
+   assert.doesNotMatch(action(x),/KCI (원문|확인)|없음/);   // (nobody has answered yet: nothing is said)
    paperActions({isConnected:true},x);
    await paperLinks();await tick();
    assert.match(slot.innerHTML,/ART003372164#:~:text=KCI/);
@@ -155,8 +155,8 @@ for(const room of ['0608','1502']){
      assert.match(action({kci:id}),/>KCI 원문</);
    }
    assert.match(action({...x,id:'ART000000009',open:true}),/>KCI 원문</);
-   assert.match(action({...x,id:'ART000000009'}),/>KCI 확인</);
-   assert.equal(action({...x,id:'ART000000009&bad=1'}),'');
+   assert.doesNotMatch(action({...x,id:'ART000000009'}),/KCI (원문|확인)|없음/);
+   assert.doesNotMatch(action({...x,id:'ART000000009&bad=1'}),/bad=1/);
    assert.match(action(x,{id:'on-device'}),/data-open="on-device"/);
    const input=$('.cs-put input');
    input.files=[new File(['%PDF-1.7'],'kci_fi003372165.pdf')];await input.onchange();
@@ -174,7 +174,7 @@ for(const room of ['0608','1502']){
    assert.match(a.publisherRoute(direct).url,/list_key=134315/);
    const late=await fixture({pdf:{},jams:{}}),updated=late.paperActions({isConnected:true},x);
    await tick();
-   updated({id:'ART000000009',open:true});assert.match(late.paperShortcut(x),/KCI 확인/);
+   updated({id:'ART000000009',open:true});assert.doesNotMatch(late.paperShortcut(x),/KCI (원문|확인)|없음/);
    updated({id:x.id,open:true});assert.match(late.paperShortcut(x),/KCI 원문/);
  });
  test(room+' exact publisher PDF shortcut replaces the KCI catalogue hop but preserves every KCI fallback',async()=>{
@@ -278,7 +278,7 @@ for(const room of ['0608','1502']){
    // (a same-named journal of another publisher is not sent there)
    assert.doesNotMatch(f.paperShortcut({...x,p:'다른학회'}),/학회에서 찾기/);
    // (a journal not on the list keeps the search wording)
-   assert.match(f.paperShortcut({id:'ART003394729',j:'헌법학연구',p:'한국헌법학회',t:'민주주의와 헌법재판'}),/>학회 검색</);
+   assert.match(f.paperShortcut({id:'ART003394729',j:'민주법학',p:'민주주의법학연구회',t:'민주주의와 헌법재판'}),/>학회 검색</);
  });
  test(room+' KCI previews use the society even when a stale search or favorite says open',async()=>{
    const x={id:'ART003360103',j:'헌법학연구',p:'한국헌법학회',t:'국민투표법',open:true};
@@ -291,16 +291,15 @@ for(const room of ['0608','1502']){
    f.slots.push(slot);
    const update=f.paperActions({isConnected:true},x);
    await f.paperLinks();await tick();
-   assert.match(slot.innerHTML,/학회 검색/);assert.match(slot.innerHTML,/data-find-title="민주주의와 헌법재판"/);
+   assert.match(slot.innerHTML,/학회에서 찾기/);assert.match(slot.innerHTML,/data-find-title="민주주의와 헌법재판"/);
    update({id:x.id,open:true});
    assert.match(f.paperShortcut(x),/>학회 PDF</);
    assert.match(f.paperShortcut({...y,id:'favorite',kci:y.id}),/>학회 HWP</);
-   assert.match(f.paperShortcut(z),/>학회 검색</);
-   assert.match(decodeURIComponent(f.$('.cs-kci').innerHTML),/KCI 원문 미리보기/);
-   assert.match(f.$('.cs-kci').innerHTML,/>KCI 미리보기</);
+   assert.match(f.paperShortcut(z),/>학회에서 찾기</);
+   assert.match(f.$('.cs-kci').innerHTML,/>KCI 논문 정보</);
    assert.doesNotMatch(f.$('.cs-kci').innerHTML,/공개 원문/);
    assert.match(f.$('.cs-society').innerHTML,/k-cla\.jams\.or\.kr/);
-   assert.equal(f.$('.cs-source-note').textContent,'KCI 미리보기는 논문 전문이 아닙니다.');
+   assert.doesNotMatch(f.$('.cs-source-note').textContent,/미리보기/);
    f.paperActions({isConnected:true},y);await tick();
    assert.match(f.$('.cs-source-note').textContent,/HWP/);
    assert.doesNotMatch(f.$('.cs-probe').textContent,/찾지 못/);
@@ -309,7 +308,7 @@ for(const room of ['0608','1502']){
    assert.match(newFull.paperShortcut({...x,open:false}),/>KCI 원문</);
    const unknown={...x,open:false,id:'ART000000008'};
    f.paperActions({isConnected:true},unknown);await tick();
-   assert.match(f.$('.cs-kci').innerHTML,/>KCI 확인</);
+   assert.match(f.$('.cs-kci').innerHTML,/>KCI 논문 정보</);
    assert.doesNotMatch(f.$('.cs-kci').innerHTML,/#:~:text/);
  });
 

@@ -31,9 +31,9 @@ for(const room of ['1502','0608','_src/site/shelf']){
    const f=await fixture(data,true),x=make(attach,'공법연구','한국공법학회');
    const later=f.paperActions({isConnected:true},x);
    await tick();
-   assert.match(f.$('.cs-probe').textContent,/조회 실패/);
+   assert.equal(f.$('.cs-probe').textContent,'');   // (the society's own site is on the sheet: a lookup that found nothing adds nothing)
    f.complete();await tick();
-   assert.match(f.$('.cs-source-note').textContent,/미리보기.*전문이 아닙니다/);
+   assert.doesNotMatch(f.$('.cs-source-note').textContent,/미리보기/);
    assert.equal(f.$('.cs-probe').textContent,'');
    const d=await fixture();await d.paperLinks();
    const y=make(id,'법학논고','법학연구원',{open:true});
@@ -44,7 +44,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
    update({id:y.id,open:true});assert.equal(node.writes,writes);
    const p=await fixture();await p.paperLinks();
    p.paperActions({isConnected:true},make(preview,'모의 학술지','모의 학회'));await tick();
-   assert.match(p.$('.cs-source-note').textContent,/미리보기.*전문이 아닙니다/);
+   assert.equal(p.$('.cs-source-note').textContent,'');
    assert.match(p.$('.cs-probe').textContent,/조회 실패/);
  });
  test(room+' entire-issue PDF uses ordinary upload, separate paper picker keeps exact article identity',async()=>{
@@ -66,19 +66,27 @@ for(const room of ['1502','0608','_src/site/shelf']){
  });
  // Every kind of evidence and what the list button, the sheet, 원문 모아보기 and the marks on other lists make of it.
  test(room+' one answer on free full text: unknown is not "none", a search, page or preview is not a file',async()=>{
-   const today=new Date().toISOString().slice(0,10),soc={j:'헌법학연구',p:'한국헌법학회'},free={j:'공법학연구',p:'한국비교공법학회'};
+   const today=new Date().toISOString().slice(0,10),soc={j:'헌법학연구',p:'한국헌법학회'},seek={j:'민주법학',p:'민주주의법학연구회'},free={j:'공법학연구',p:'한국비교공법학회'},paid={j:'법경제학연구',p:'한국법경제학회'};
    const N=n=>'ART0000001'+String(n).padStart(2,'0');
    const catalogue={pdf:{[N(20)]:['toji',today]},official:{[N(21)]:['knu','95','1'],[N(22)]:['kulri','1588621','325522']},
      jams:{[N(23)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2','pdf'],[N(24)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2','']},
      kci:{[N(30)]:'2026-12-14',[N(31)]:'2026-12-13'},kciPreview:{[N(31)]:'2026-12-14',[N(32)]:'2026-12-14',[N(33)]:'2026-12-14'}};
    const o='10118891';   // (the number only KCI's OAI record, which answers Y or N, leaves on a row)
-   const cases=[  // [row, state, list button, "무료 원문 없음"]
+   const cases=[  // [row, state, list button, what is said of it]
      [{id:N(1),open:true,o},'kci','KCI 원문'],
-     [{id:N(2),open:false,o},'closed','KCI 확인',true],
-     [{id:N(3)},'unknown','KCI 확인'],                      // a month's record with no answer
-     [{id:N(4),open:false},'unknown','KCI 확인'],           // the index's 0 for a row no OAI record has reached
-     [{id:N(5),open:false,...soc},'unknown','학회 검색'],
-     [{id:N(6),open:false,o,...soc},'closed','학회 검색',true],
+     [{id:N(2),open:false,o},'notkci','','KCI에 원문 없음'],
+     [{id:N(2),open:false,o,...paid},'closed','','무료 원문 없음'],
+     [{id:N(2),open:false,o,j:'토지공법연구',p:'한국토지공법학회'},'page','학회에서 찾기'],
+     [{id:N(2),open:false,o,j:'행정법연구',p:'행정법이론실무학회(行政法理論實務學會)'},'page','학회에서 찾기'],
+     [{id:N(2),open:false,o,j:'토지법학',p:'한국토지법학회'},'page','학회에서 찾기'],
+     [{id:N(2),open:false,o,j:'선진상사법률연구',p:'법무부'},'page','발행처에서 찾기'],
+     [{id:N(2),open:false,o,j:'법학논총',p:'전남대학교 법학연구소',sere:'002100'},'page','발행처에서 찾기'],
+     [{id:N(2),open:false,o,j:'법학논총',p:'한양대학교 법학연구소',sere:'001798'},'notkci','','KCI에 원문 없음'],
+     [{id:N(2),open:false,o,j:'법학연구',p:'경상국립대학교 법학연구소',sere:'SER000000706'},'page','발행처에서 찾기'],
+     [{id:N(3)},'unknown',''],                      // a month's record with no answer
+     [{id:N(4),open:false},'unknown',''],           // the index's 0 for a row no OAI record has reached
+     [{id:N(5),open:false,...seek},'unknown','학회 검색'],
+     [{id:N(6),open:false,o,...seek},'notkci','학회 검색','KCI에 원문 없음'],
      [{id:N(7),open:false,o,...free},'page','학회에서 찾기'],
      [{id:N(8),open:true,o,...free},'kci','KCI 원문'],
      [{id:N(20),j:'토지공법연구',p:'한국토지공법학회',open:false,o},'file','PDF'],
@@ -88,23 +96,25 @@ for(const room of ['1502','0608','_src/site/shelf']){
      [{id:N(23),...soc,open:false,o},'file','학회 PDF'],
      [{id:N(24),...soc,open:false,o},'page','학회 상세'],
      [{id:N(30)},'kci','KCI 원문'],
-     [{id:N(31),open:true,o},'closed','KCI 미리보기',true],
-     [{id:N(32)},'closed','KCI 미리보기',true],
-     [{id:N(33),...soc},'closed','학회 검색',true],
+     [{id:N(31),open:true,o},'notkci','','KCI에 원문 없음'],
+     [{id:N(32)},'notkci','','KCI에 원문 없음'],
+     [{id:N(33),...soc},'page','학회에서 찾기'],
      [{id:'',open:false},'unknown','']
    ];
-   for (const [row,state,button,none=false] of cases) {
+   for (const [row,state,button,none=''] of cases) {
      const f=await fixture(catalogue),x=make(row.id,row.j||'모의 학술지',row.p||'모의 학회',row),say=JSON.stringify(row);
      await f.paperLinks();
      assert.equal(f.paperAccess(x).state,state,say);
      assert.equal((/>([^<>]+)<\/a>/.exec(f.paperShortcut(x))||['',''])[1],button,say);
+     assert.equal((/pp-none">([^<]+)</.exec(f.paperShortcut(x))||['',''])[1],button?'':none,say);
      const read=state==='file'||state==='kci';
      assert.equal(f.readable(f.paperAccess(x)),read,say);
      assert.equal(f.readableMark(x),read?' <em class="pp-open">'+button+'</em>':'',say);
      f.paperActions({isConnected:true},x);await tick();
      // the library links stay, without the claim, for a paper nobody has answered for and beside an article page that names no file
-     assert.equal(f.$('.cs-closed').hidden,read || button==='학회에서 찾기',say);
+     assert.equal(f.$('.cs-closed').hidden,read || /에서 찾기$/.test(button),say);
      assert.equal(f.$('.cs-closed-h').hidden,!none,say);
+     if(none)assert.equal(f.$('.cs-closed-h').textContent,none,say);
      assert.equal(f.$('.cs-search-nanet').hidden,!f.$('.cs-closed').hidden,'국회도서관 once: '+say);
    }
  });

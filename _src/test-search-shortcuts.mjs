@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const origin='https://0128.kr';
@@ -27,6 +28,9 @@ for(const room of ['1502','0608']){
      assert.deepEqual(enter(link,q=>{assert.equal(q,'');return false},()=>renders++),[kind,'#'+kind]);
      assert.equal(renders,1);
    }
+   // an installed app takes a new icon only when its address changes
+   for(const icon of data.icons){const [,name,v]=/^([\w-]+\.png)\?v=(\w+)$/.exec(icon.src);
+     assert.equal(v,createHash('sha256').update(readFileSync(new URL('../'+room+'/'+name,import.meta.url))).digest('hex').slice(0,10),name);}
    assert.deepEqual(data.shortcuts,JSON.parse(read('_src/site/shelf/manifest.webmanifest')).shortcuts);
  });
 }

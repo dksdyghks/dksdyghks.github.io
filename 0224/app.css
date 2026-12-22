@@ -248,9 +248,6 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .devs small { color: var(--faint); font-size: 12.5px; }
 .sheet .foot { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; }
 .ver { color: var(--faint); font-size: 12px; margin: 0; }
-.pick { display: flex; flex-direction: column; max-height: 50vh; overflow: auto; margin: 0 -8px; }
-.pick button { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px calc(10px + var(--d, 0) * 18px); border-radius: 10px; text-align: left; }
-@media (hover: hover) { .pick button:hover { background: var(--chip); } }
 .menu-wrap { position: fixed; inset: 0; z-index: 70; }
 .menu { position: absolute; min-width: 216px; max-width: min(320px, calc(100vw - 16px)); padding: 6px; background: var(--card); outline: 0;
   opacity: 0; transform: scale(.96); transition: opacity .13s ease, transform .16s cubic-bezier(.2, .8, .2, 1); }
@@ -990,7 +987,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .menu .menu-marks { display: flex; align-items: center; padding: 2px 4px; }
 .menu-marks button { width: 38px; height: 38px; }
 .menu-marks svg.pen { width: 24px; height: 24px; }
-.rd-grade button.grade-none, .menu-marks button.grade-none { width: auto; padding: 0 12px; margin-left: 6px; font-size: 13px; font-weight: 600; color: var(--muted); border: 1px solid var(--rule); border-radius: 999px; height: 32px; white-space: nowrap; }
+.rd-grade button.grade-none { width: auto; padding: 0 12px; margin-left: 6px; font-size: 13px; font-weight: 600; color: var(--muted); border: 1px solid var(--rule); border-radius: 999px; height: 32px; white-space: nowrap; }
 .rd-grade button.grade-none[hidden] { display: none; }
 /* ---------- rail: settings and the trash in the bottom corner ---------- */
 .foot-row { display: flex; align-items: center; justify-content: space-between; }
@@ -1393,7 +1390,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .sec-act { display: inline-flex; align-items: center; min-height: 44px; }
   .crumbs button { min-height: 44px; line-height: 36px; }
   .list-h { min-height: 44px; }
-  .views button, .tree button, .settings-btn, .trash-btn, .pick button, .menu .mi-b { min-height: 44px; }
+  .views button, .tree button, .settings-btn, .trash-btn, .menu .mi-b { min-height: 44px; }
   .sh-seg button, .sh-seg.pp-sort button { height: 44px; }
   .toast-act { height: 44px; }
 }
@@ -1830,7 +1827,6 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .note-h .ib { width: 44px; height: 44px; }
   .rd-note .btn, .rd-note button.link { position: relative; }
   .menu .menu-marks button { width: 44px; height: 44px; }
-  .menu .menu-marks button.grade-none { height: 44px; width: auto; }
   .rd-tabs button { height: 40px; }
   .rd-tabs .x { position: relative; }
   .rd-tabs .x::after { content: ""; position: absolute; inset: -10px -8px; }
@@ -2276,6 +2272,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 /* Search actions stay separate from the title button and the favourite star. */
 .pp-direct { flex:none; display:flex; align-items:center; padding:0 4px; white-space:nowrap; color:var(--accent); font-size:12px; font-weight:650; }
 .pp-direct:empty,.paper-sheet .cs-open > :empty,.paper-sheet .cs-probe:empty,.paper-sheet .cs-open .cs-put { display:none; }
+.pp-none { color:var(--n-mute, var(--muted)); font-weight:500; }
 .pp-direct a,button.pp-direct { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; color:var(--accent); }
 .paper-sheet .cs-access { margin:14px 0; }
 .paper-sheet .cs-society,.paper-sheet .cs-kci { display:contents; }
@@ -3073,3 +3070,74 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
     .mn-head > h2 { font-size:20px; }
   }
 }
+
+/* ===== the menu of a paper or a folder, its folders beside it (app-move.js) ===== */
+/* ---------- the side menu (a mouse, a keyboard) ---------- */
+.menu.n .mi-b { white-space: nowrap; }
+.menu.n .mi-b > span:not(.here-tag) { overflow: hidden; text-overflow: ellipsis; }
+@media (hover: hover) {
+  .menu.n .mi-b:hover { background: none; }
+  .menu.n .mi-b.act, .menu.n .mi-b.open { background: var(--n-hov); }
+}
+.menu.n .mi-b.act, .menu.n .mi-b.open { background: var(--n-hov); }
+.menu.n .mi-b:focus-visible { background: var(--n-acc-w); }
+.menu.n .mi-b:active:not([aria-disabled]) { background: color-mix(in srgb, var(--n-ink) 9%, var(--n-sf0)); }
+.menu .mi-go { flex: none; display: grid; place-items: center; width: 16px; height: 20px; margin-right: -3px; color: var(--n-mute); }
+.menu .mi-go svg { width: 15px; height: 15px; stroke-width: 1.9; }
+.menu.n .mi-b.open .mi-go, .menu.n .mi-b.act .mi-go { color: var(--n-ink); }
+.menu.n .mi-b[aria-disabled] { color: var(--n-mute); cursor: default; }
+.menu.n .mi-b[aria-disabled] .mi { color: var(--n-mute); opacity: .75; }
+.menu .mi-b .here-tag { flex: none; font-size: 12px; color: var(--n-mute); letter-spacing: 0; }
+.menu-wrap .menu.sub { width: 244px; max-width: calc(100vw - 16px); display: flex; flex-direction: column; opacity: 0; transform: translateX(var(--fx, -5px)); transition: opacity .12s ease, transform .16s cubic-bezier(.2, .8, .2, 1); }
+.menu-wrap.in .menu.sub { opacity: 0; transform: translateX(var(--fx, -5px)); }
+.menu-wrap.in .menu.sub.in { opacity: 1; transform: none; }
+.menu-wrap.out .menu.sub.in { opacity: 0; transform: none; }
+.menu.sub hr, .lp hr { flex: none; width: auto; }
+.sc { position: relative; min-height: 0; display: flex; flex-direction: column; }
+.sc-in { overflow-y: auto; overscroll-behavior: contain; min-height: 0; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--n-ink) 22%, transparent) transparent; border-radius: 8px; }
+.sc::before, .sc::after { content: ""; position: absolute; z-index: 1; left: 0; right: 10px; pointer-events: none; opacity: 0; transition: opacity .14s; }
+.sc::before { top: 0; background: linear-gradient(var(--n-sf0), color-mix(in srgb, var(--n-sf0) 0%, transparent)); }
+.sc::after { bottom: 0; background: linear-gradient(color-mix(in srgb, var(--n-sf0) 0%, transparent), var(--n-sf0)); }
+.sc.up::before, .sc.dn::after { opacity: 1; }
+
+/* ---------- the same choice for a finger: one sheet, its pages side by side ---------- */
+.menu-wrap.as-sheet .menu.pgs { display: flex; flex-direction: column; overflow: hidden; max-height: calc(100% - var(--safe-b) - 40px); width: auto; }
+@media (min-width: 600px) { .menu-wrap.as-sheet .menu.pgs { left: 50%; right: auto; width: 420px; margin-left: -210px; bottom: calc(var(--safe-b) + 20px); } }
+.pgs-in { position: relative; min-height: 0; display: flex; flex-direction: column; flex: 1 1 auto; }
+.lp { min-height: 0; display: flex; flex-direction: column; background: var(--n-sf0); transition: transform .3s cubic-bezier(.3, .78, .2, 1), opacity .22s ease; }
+.lp.p0 { overflow-y: auto; overscroll-behavior: contain; }
+.lp.next { position: absolute; inset: 0; }
+.lp.is-right { transform: translateX(calc(100% + 10px)); visibility: hidden; transition: transform .3s cubic-bezier(.3, .78, .2, 1), visibility 0s .3s; }
+.lp.is-left { transform: translateX(-24%); opacity: 0; visibility: hidden; transition: transform .3s cubic-bezier(.3, .78, .2, 1), opacity .22s ease, visibility 0s .3s; }
+.pgs.solo .pgs-in { height: min(500px, 66vh); }
+.lp-h { flex: none; display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 0 10px 6px 0; margin-bottom: 4px; border-bottom: 1px solid var(--n-line); }
+.lp-h .ib { flex: none; width: 48px; height: 48px; }
+.lp-h .tt { min-width: 0; display: flex; flex-direction: column; gap: 1px; outline: 0; }
+.pgs.solo .lp-h.first { padding-left: 12px; }
+.lp-h b { font-size: 16px; font-weight: 700; letter-spacing: -.02em; line-height: 1.35; color: var(--n-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp-h .tt span { font-size: 12.5px; line-height: 1.4; color: var(--n-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lp .sc { flex: 1 1 auto; }
+.lp .sc-in { flex: 1 1 auto; scrollbar-width: none; }
+
+.lp .sc-in::-webkit-scrollbar { display: none; }
+.fd { display: flex; align-items: center; }
+.fd .mi-b { flex: 1; width: auto; min-width: 0; }
+.fd .fd-in { flex: none; position: relative; width: 52px; height: 48px; color: var(--n-mute); }
+.fd .fd-in svg { width: 18px; height: 18px; }
+.fd .fd-in::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 1px; background: var(--n-line); }
+.menu.pgs .mi-b { border-radius: 10px; }
+.menu.pgs .mi-go svg { width: 18px; height: 18px; }
+.menu.pgs .mi-go { margin-right: 6px; }
+
+.menu-wrap.as-sheet .lp .sc-in .mi-b, .lp .sc-in .fd-in { min-height: var(--rh, 48px); }
+.sc::before, .sc::after, .lp .sc::after { height: 16px; }
+.lp-h .ib + .tt { margin-left: -11px; }
+/* a row that has just gone, and the folder it went to */
+.list { position: relative; }
+.row.ghost { position: absolute; z-index: 2; margin: 0; pointer-events: none; background: var(--n-sf0); }
+.lit { position: relative; }
+.lit::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: var(--n-gilt); opacity: 0; animation: lit 1.5s ease-out; }
+@keyframes lit { 18%, 45% { opacity: .1; } }
+.menu.sub .sc:has(> .sc-in:empty), .menu.sub .sc:has(> .sc-in:empty) + hr { display: none; }
+/* the way to the original comes first: KCI's record goes after it unless KCI gives the original */
+.paper-sheet .cs-kci:has(> a.ghost) { order: 1; }

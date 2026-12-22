@@ -18,7 +18,8 @@ import { shareSheet } from './app-share.js';
 import { mergeMarks, loadMarks, saveMarks, marksBack } from './app-marks.js';
 import { OCR, ocrRun, needsOcr, isScan, ocrQueue } from './app-ocr.js';
 import { paperLineText, offerOf, checkSheet, renameFile } from './app-paper-info.js';
-import { scrollBackTo, secScroll, secKey, nav, noteScroll, toast, hideToast, promptBox, pubEditSheet, confirmBox, pickFolder, menu, stem, rid, shownName } from './app-ui.js';
+import { itemMenu, moveMany } from './app-move.js';
+import { scrollBackTo, secScroll, secKey, nav, noteScroll, toast, hideToast, promptBox, pubEditSheet, confirmBox, menu, stem, rid, shownName } from './app-ui.js';
 // the mark just given is drawn by the pen on its cover in the list, once (the next drawing of the list puts it in place)
 let justRated = null;
 const drawNow = (f) => { if (!justRated || justRated.id !== f.id) return false; const fresh = Date.now() - justRated.at < 1500; justRated = null; return fresh; };
@@ -142,11 +143,7 @@ async function toolDo(t, b) {
     const files = [...S.select.files], folders = [...S.select.folders];
     toTrash(files, folders, () => { S.select = null; });   // (picking ends once they go; Esc or 취소 on the question keeps it)
   } else if (t === 'move' && S.select) {
-    const avoid = new Set(S.select.folders);
-    const to = await pickFolder('옮길 곳', avoid);
-    if (to === undefined) return;
-    const ops = [...S.select.files].map((id) => ({ op: 'updateFile', id, set: { folder: to } })).concat([...S.select.folders].filter((id) => id !== to).map((id) => ({ op: 'moveFolder', id, parent: to })));
-    S.select = null; doOps(ops, '옮겼습니다');
+    moveMany(b, [...S.select.files], [...S.select.folders]);
   } else if (t === 'empty') {
     if (await confirmBox('휴지통 비우기', '휴지통의 모든 파일과 폴더를 지웁니다. 파일은 60일 동안 보관고에서 되살릴 수 있습니다.', '모두 지우기', true)) doOps([{ op: 'emptyTrash' }], '휴지통을 비웠습니다');
   }
@@ -154,11 +151,10 @@ async function toolDo(t, b) {
 
 async function fileMenu(id, x, y) {
   const f = fileById(id); if (!f) return;
-  const k = await menu({ left: x, right: x, top: y, bottom: y }, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ['share', '공유하기'], ['paper', '학술지 정보 수정'], ['-'], ...(needsOcr(f) && isScan(f) ? [['ocr', OCR.id === f.id ? '글자 읽는 중…' : '글자 읽기 (스캔본)']] : []), ['back', '예전 표시 되살리기'], ['clear', '표시 모두 지우기', 'danger'], ['trash', '휴지통으로', 'danger']], null, { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') });
+  const k = await itemMenu({ left: x, right: x, top: y, bottom: y }, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ['share', '공유하기'], ['paper', '학술지 정보 수정'], ['-'], ...(needsOcr(f) && isScan(f) ? [['ocr', OCR.id === f.id ? '글자 읽는 중…' : '글자 읽기 (스캔본)']] : []), ['back', '예전 표시 되살리기'], ['clear', '표시 모두 지우기', 'danger'], ['trash', '휴지통으로', 'danger']], { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') }, { file: id });
   if (k && k.startsWith('g:')) { const g = Number(k.slice(2)); rate(id, g === (f.stars || 0) ? 0 : g); return; }
   if (k === 'rename') renameFile(id);
   else if (k === 'check') checkSheet(id);
-  else if (k === 'move') { const to = await pickFolder('옮길 곳'); if (to !== undefined) doOps([{ op: 'updateFile', id, set: { folder: to } }], '옮겼습니다'); }
   else if (k === 'share') shareSheet(f);
   else if (k === 'paper') pubEditSheet(f);
   else if (k === 'clear') clearAllMarks(f);
@@ -253,9 +249,8 @@ async function clearAllMarks(f) {
 }
 async function folderMenu(id, x, y) {
   const f = folderById(id); if (!f) return;
-  const k = await menu({ left: x, right: x, top: y, bottom: y }, [['rename', '이름 바꾸기'], ['move', '옮기기'], ['save', bulk.onPC() ? 'PC에 모두 저장' : '모두 저장'], ['-'], ['trash', '휴지통으로', 'danger']], null, { title: f.name, sub: '폴더' });
+  const k = await itemMenu({ left: x, right: x, top: y, bottom: y }, [['rename', '이름 바꾸기'], ['move', '옮기기'], ['save', bulk.onPC() ? 'PC에 모두 저장' : '모두 저장'], ['-'], ['trash', '휴지통으로', 'danger']], { title: f.name, sub: '폴더' }, { folder: id });
   if (k === 'rename') { const n = await promptBox('폴더 이름 바꾸기', '폴더 이름', f.name, '바꾸기'); if (n) doOps([{ op: 'renameFolder', id, name: n }]); }
-  else if (k === 'move') { const to = await pickFolder('옮길 곳', new Set([id])); if (to !== undefined && to !== id) doOps([{ op: 'moveFolder', id, parent: to }], '옮겼습니다'); }
   else if (k === 'save') bulk.save({ folder: id });
   else if (k === 'trash') toTrash([], [id]);
 }
@@ -263,7 +258,7 @@ async function folderMenu(id, x, y) {
 // (a change the server is slow to take says so after half a second — '저장하는 중…' — and the same change pressed again while
 // the first is on its way is not sent twice: two folders of one name from one impatient tap)
 const opsBusy = new Set();
-async function doOps(ops, done) {
+async function doOps(ops, done, draw = (f) => f()) {   // (draw: how the list goes to what it now is — app-move.js slides the rows)
   if (noNet()) { toast(unreached('할 수 있습니다')); return false; }
   const key = JSON.stringify(ops);
   if (opsBusy.has(key)) return false;
@@ -279,7 +274,7 @@ async function doOps(ops, done) {
     if (ops.some((o) => /^purge|^emptyTrash$/.test(o.op))) shared.atticAt = 0;   // (the attic has them now: asked again as the trash is drawn)
     const bad = (r.results || []).find((x) => !x.ok);
     if (S.reader) readerSync();
-    render();
+    draw(render);
     if (bad) toast(bad.error === 'cycle' ? '폴더를 그 안의 폴더로 옮길 수는 없습니다' : bad.error === 'no_folder' ? '그 폴더가 더 이상 없습니다' : '일부를 처리하지 못했습니다');
     else if (done) toast(done);
     return r;
