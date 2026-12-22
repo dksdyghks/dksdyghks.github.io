@@ -2,19 +2,25 @@
 // made here: .hwpx by the app's own writer, .hwp as the smallest file of its records (no one's document is in the repository).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { openHwp, edit, split, merge, walk, isHwp, counted } from './site/shelf/hwpfile.js';
+import { openHwp, edit, split, merge, walk, isHwp, counted, setChar, setPara, setBreak, insertNote, removeAt, insertTable, addRow, addCol, delRow, delCol, slice, paste, pages, cut, typed, visible, lookAt, notesOf, OBJ } from './site/shelf/hwpfile.js';
 import * as M from './site/shelf/docmodel.js';
-import { hwpxBytes } from './site/shelf/hwpxkit.js';
+import { hwpxBytes, hwpxParts } from './site/shelf/hwpxkit.js';
+import { ZipWriter, crc32 } from './site/shelf/zipkit.js';
+import { loadShelf } from './lib-module-harness.mjs';
 
 const join = (list) => { const out = new Uint8Array(list.reduce((n, x) => n + x.byteLength, 0)); let i = 0; for (const x of list) { out.set(new Uint8Array(x.buffer || x, x.byteOffset || 0, x.byteLength), i); i += x.byteLength; } return out; };
 const le = (n, ...v) => { const b = new Uint8Array(n * v.length), d = new DataView(b.buffer); v.forEach((x, i) => (n === 4 ? d.setUint32(i * 4, x >>> 0, true) : d.setUint16(i * 2, x, true))); return b; };
 const rec = (tag, level, data) => join([le(4, (tag | level << 10 | 0xfff << 20)), le(4, data.length), data]);
 const chars = (s) => le(2, ...[...s].map((c) => c.charCodeAt(0)));
-function para(text, last) { const u = chars(text + '\r'), n = u.length / 2; return join([rec(66, 0, join([le(4, (n | (last ? 0x80000000 : 0)), 0), le(2, 0, 0, 1, 0, 0), le(4, 0), le(2, 0)])), rec(67, 1, u), rec(68, 1, le(4, 0, 0))]); }
-function hwp(paras, flags = 0) {   // a compound file: three streams, each of 4096 bytes or more (so no small-stream table)
+// the shapes a document has: a face for each script, a border, two character shapes (the second as files carry a line that is not drawn), a paragraph shape and a 각주 style
+const name = (s) => join([le(2, s.length), chars(s)]), INFO = () => join([rec(17, 0, le(4, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 0, 0, 0, 1, 1, 0, 0, 0)), ...Array.from({ length: 7 }, () => rec(19, 1, join([new Uint8Array([1]), name('바탕')]))), rec(20, 1, new Uint8Array(40)),
+  ...[0, 1 << 18 | 15 << 26].map((bits) => { const d = new Uint8Array(74); d.set(le(4, 1000, bits), 42); d.set(le(4, 0xffffffff), 60); return rec(21, 1, d); }), rec(25, 1, join([le(4, 0, 0, 0, 0, 0, 0, 160), new Uint8Array(18), le(4, 0, 160)])), rec(26, 1, join([name('각주'), name('Footnote'), new Uint8Array(4), le(2, 0, 1)]))]);
+function para(text, last, level = 0) { const u = chars(text + '\r'), n = u.length / 2; return join([rec(66, level, join([le(4, (n | (last ? 0x80000000 : 0)), 0), le(2, 0, 0, 1, 0, 0), le(4, 0), le(2, 0)])), rec(67, level + 1, u), rec(68, level + 1, le(4, 0, 0))]); }
+function hwp(paras, flags = 0, tail = new Uint8Array(0)) {   // (tail: records that stand under the last paragraph)
+  // a compound file: three streams, each of 4096 bytes or more (so no small-stream table)
   const pad = (b) => (b.length < 4096 ? join([b, new Uint8Array(4096 - b.length)]) : b), filler = rec(900, 0, new Uint8Array(4200));
   const head = new Uint8Array(4096); head.set(new TextEncoder().encode('HWP Document File')); head.set(le(4, 0x05000300, flags), 32);
-  const streams = [['FileHeader', head], ['DocInfo', pad(join([rec(17, 0, new Uint8Array(72)), filler]))], ['Section0', pad(join([...paras.map((t, i) => para(t, i === paras.length - 1)), filler]))]];
+  const streams = [['FileHeader', head], ['DocInfo', pad(join([INFO(), filler]))], ['Section0', pad(join([...paras.map((t, i) => para(t, i === paras.length - 1)), tail, filler]))]];
   const fat = [0xfffffffd], body = [], at = []; const chain = (b) => { const n = Math.ceil(b.length / 512), s = fat.length; for (let i = 0; i < n; i++) fat.push(i === n - 1 ? 0xfffffffe : s + i + 1); const p = new Uint8Array(n * 512); p.set(b); body.push(p); return s; };
   for (const [, b] of streams) at.push(chain(b));
   const entry = (name, type, left, right, child, start, size) => { const e = new Uint8Array(128); e.set(chars(name)); e.set(le(2, (name.length + 1) * 2), 64); e[66] = type; e[67] = 1; e.set(le(4, left, right, child), 68); e.set(le(4, start, size), 116); return e; };
@@ -57,4 +63,130 @@ test('a file that cannot be read says why', async () => {
 });
 test('numbers in front of a paragraph are written as 한글 writes them', () => {
   assert.deepEqual([[3, 0], [2, 1], [4, 2], [2, 8], [21, 12], [3, 13]].map(([n, f]) => counted(n, f)), ['3', '②', 'IV', '나', '이십일', '三']);
+});
+
+const packed = (parts) => { const z = new ZipWriter({ asciiOnly: true }), out = []; for (const [path, text] of Object.entries(parts)) { const b = new TextEncoder().encode(text); out.push(z.head(path, b.length, crc32(b)), b); } return join([...out, z.end()]); };
+const MADE = [['.hwpx', hwpx], ['.hwp', () => hwp(['Ⅰ. 쟁점', '첫째 문단이다. 이어지는 문장.', '둘째 & <문단>'])]];
+const start = async (make) => { const d = await openHwp(make()), l = d.sections[0].list, i = l.paras.findIndex((p) => p.c.startsWith('첫째')); return { d, s: d.sections[0], l, i, put: (k, p) => { assert.ok(p); l.paras = l.paras.map((x, n) => (n === k ? p : x)); } }; };
+const again = async (d) => { const back = await openHwp(await d.save()); assert.equal(back.changed(), false); return back.sections[0].list.paras.map((p) => Object.assign(p, { d: back })); };
+const count = (d) => d.bank.ids('char').length + d.bank.ids('para').length;
+for (const [name, make] of MADE) {
+  test(name + ' letters and paragraphs take a new look, which the file has only while it is in use', async () => {
+    const { d, l, i, put } = await start(make), before = l.paras, had = count(d), look = { b: true, i: true, u: true, s: true, sup: true, size: 13.5, color: '#cc2200', shade: '#ffee00', font: '가상명조' };
+    put(i, setChar(d, l.paras[i], 0, 2, look)); put(i, setPara(d, l.paras[i], { align: 'center', lh: 1.8, left: 10, indent: -12.5, next: 6 }));
+    assert.equal(before[i].ch[0].id, before[i].ch[2].id, 'the paragraph before stays'); const n = count(d);
+    assert.equal(d.withChar(before[i].ch[0].id, look), l.paras[i].ch[0].id); assert.equal(d.withChar(before[i].ch[0].id, { b: false }), before[i].ch[0].id); assert.equal(count(d), n, 'the same shape is made once');
+    const p = (await again(d))[i], c = p.d.char(p.ch[0].id), q = p.d.para(p.pid);
+    for (const k of Object.keys(look)) assert.equal(c[k], look[k], k);
+    assert.deepEqual([q.align, q.lh, q.left, q.indent, q.next, q.right], ['center', 1.8, 10, -12.5, 6, 0]); assert.equal(p.d.char(p.ch[2].id).b, false); assert.equal(count(p.d), had + 2);
+    const plain = setChar(d, l.paras[i], 0, 2, { s: false, sub: true }); assert.deepEqual([d.char(plain.ch[0].id).s, d.char(plain.ch[0].id).sup, d.char(plain.ch[0].id).sub], [false, false, true]);
+    l.paras = before; assert.equal(d.changed(), false); assert.equal(count(await openHwp(await d.save())), had);
+    assert.equal(d.char(setChar(d, edit(l.paras[i], 0, 99, ''), 0, 0, { b: true }).end.id).b, true, 'an empty line, for what is typed next');
+  });
+  test(name + ' notes are put in, numbered in order and taken out', async () => {
+    const { d, s, l, i, put } = await start(make), was = l.paras[i].at.filter((a) => a && a.k === 'note').length;
+    put(i, insertNote(d, s, l.paras[i], 2)); put(i, insertNote(d, s, l.paras[i], 1)); put(i, insertNote(d, s, l.paras[i], 0, { end: true }));
+    const inner = l.paras[i].at[2].lists[0]; assert.equal(insertNote(d, s, inner.paras[0], 1), false, 'no note in a note'); inner.paras = [edit(inner.paras[0], 2, 0, '김시험, 앞의 책, 5면.')];
+    const notes = (ps) => ps.flatMap((p) => p.at).filter((a) => a && a.k === 'note'); let got = notes(await again(d));
+    assert.deepEqual(got.filter((a) => !a.end).map((a) => a.was), Array.from({ length: was + 2 }, (_, k) => k + 1)); assert.deepEqual(got.filter((a) => a.end).map((a) => a.was), [1]);
+    const p = got.find((a) => a.was === 1 && !a.end).lists[0].paras[0], no = p.at[0]; assert.equal(p.c.slice(1), ' 김시험, 앞의 책, 5면.'); assert.deepEqual([no.k, no.of, no.no, no.text, no.pre, no.post], ['num', 'fn', 1, '1', '', ')']);
+    put(i, removeAt(l.paras[i], 2)); assert.equal(removeAt(l.paras[i], 1), false); got = notes(await again(d)).filter((a) => !a.end); assert.deepEqual(got.map((a) => a.was), Array.from({ length: was + 1 }, (_, k) => k + 1));
+  });
+  test(name + ' a table is made, its rows and columns added and taken out, each step to be put back', async () => {
+    const { d, s, l, i, put } = await start(make), t = insertTable(d, s, l.paras[i], 2, 3), size = (p) => [p.at[0].table.rows.length, p.at[0].table.cols], total = (p) => p.at[0].table.rows[0].reduce((x, c) => x + c.w, 0);
+    l.paras = [...l.paras.slice(0, i + 1), t, ...l.paras.slice(i + 1)]; const cell = t.at[0].table.rows[1][1].list; cell.paras = [edit(cell.paras[0], 0, 0, '홍길동 <1>')]; const first = l.paras;
+    put(i + 1, addRow(d, l.paras[i + 1], 0, 0)); put(i + 1, addCol(d, l.paras[i + 1], 0, 1, false)); assert.deepEqual(size(l.paras[i + 1]), [3, 4]); assert.equal(total(l.paras[i + 1]), total(t));
+    let p = (await again(d))[i + 1]; assert.deepEqual(size(p), [3, 4]); assert.equal(p.at[0].table.rows[2][2].list.paras[0].c, '홍길동 <1>'); assert.ok(p.d.border(p.at[0].table.rows[0][0].bid).l);
+    put(i + 1, delRow(d, l.paras[i + 1], 0, 0)); put(i + 1, delCol(d, l.paras[i + 1], 0, 0)); p = (await again(d))[i + 1]; assert.deepEqual(size(p), [2, 3]); assert.equal(p.at[0].table.rows[1][1].list.paras[0].c, '홍길동 <1>');
+    l.paras = first; assert.deepEqual(size((await again(d))[i + 1]), [2, 3]); put(i + 1, delRow(d, delRow(d, l.paras[i + 1], 0, 0) && l.paras[i + 1], 0, 0)); assert.equal(delRow(d, l.paras[i + 1], 0, 0), false, 'the last row stays');
+  });
+  test(name + ' a stretch with its note and table is put elsewhere, in a cell too; a page begins where it is told', async () => {
+    const { d, s, l, i, put } = await start(make); put(i, insertNote(d, s, l.paras[i], 2)); l.paras = [...l.paras.slice(0, i + 1), insertTable(d, s, l.paras[i], 1, 1), ...l.paras.slice(i + 1)];
+    const cut = slice(d, l, i, 1, i + 1, 1), cell = l.paras[i + 1].at[0].table.rows[0][0].list, last = l.paras.length - 1; assert.deepEqual(paste(d, l, last, 2, cut), [last + 1, 1]); paste(d, cell, 0, 0, cut);
+    const marks = l.paras[0].at.filter((a) => a && a.k === 'hid').length; assert.deepEqual(paste(d, l, 0, 0, slice(d, l, last, 0, last, 2)), [0, marks + 2]); put(last, setBreak(l.paras[last], true));
+    const ps = await again(d); assert.ok(ps[0].c.startsWith(l.paras[0].c.slice(0, marks) + '둘째') && ps[0].at.slice(0, marks).every((a) => a.k === 'hid')); assert.ok(ps[last].brk && !ps[last + 1].brk && ps[last].c.startsWith('둘째째\uFFFC') && ps[last + 1].at[0].k === 'table'); assert.ok(ps[i + 1].at[0].table.rows[0][0].list.paras.length === 2);
+    paste(d, cell, 0, 0, cut, { notes: false }); assert.deepEqual(cell.paras.map((p) => p.at.some((a) => a && a.k === 'note')), [false, true, false]);
+  });
+}
+test('a merged cell grows with a row put across it, and keeps a row it begins in; lines and pages as 한글 left them', async () => {
+  const parts = hwpxParts(M.textDoc('가상', [{ kind: 'body', parts: ['하나 둘 셋'] }, { kind: 'body', parts: ['넷'] }])), key = 'Contents/section0.xml', line = (at, y) => `<hp:lineseg textpos="${at}" vertpos="${y}" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="42520" flags="393216"/>`;
+  const cell = (t, c, r, cs, rs) => `<hp:tc name="" header="0" hasMargin="0" protect="0" editable="0" dirty="0" borderFillIDRef="1"><hp:subList id=""><hp:p id="0" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="0"><hp:t>${t}</hp:t></hp:run></hp:p></hp:subList><hp:cellAddr colAddr="${c}" rowAddr="${r}"/><hp:cellSpan colSpan="${cs}" rowSpan="${rs}"/><hp:cellSz width="${1000 * cs}" height="${500 * rs}"/><hp:cellMargin left="0" right="0" top="0" bottom="0"/></hp:tc>`;
+  const lines = [[[0, 0]], [[0, 1600], [3, 3200]], [[0, 0]]]; let n = 0;
+  parts[key] = parts[key].replace(/<\/hp:p>(?=<hp:p |<\/hs:sec>)/g, () => `<hp:linesegarray>${lines[n++].map(([a, y]) => line(a, y)).join('')}</hp:linesegarray></hp:p>`)
+    .replace('</hs:sec>', `<hp:p id="9" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="0"><hp:tbl id="7" rowCnt="2" colCnt="2" borderFillIDRef="1"><hp:sz width="2000" height="1000"/><hp:tr>${cell('가', 0, 0, 1, 2)}${cell('나', 1, 0, 1, 1)}</hp:tr><hp:tr>${cell('다', 1, 1, 1, 1)}</hp:tr></hp:tbl></hp:run></hp:p></hs:sec>`);
+  parts['Contents/header.xml'] = parts['Contents/header.xml'].replace('<hh:strikeout shape="NONE"', '<hh:strikeout shape="3D"');
+  const d = await openHwp(packed(parts)), l = d.sections[0].list, p = l.paras[3]; assert.equal(d.char('0').s, false);
+  assert.deepEqual(pages(d.sections[0]), [{ start: 0, end: 0, breaks: [] }, { start: 0, end: 0, breaks: [] }, { start: 1, end: 1, breaks: [] }, null]); assert.deepEqual(l.paras[1].lines.map((x) => [x.at, x.y]), [[0, 1600], [3, 3200]]); assert.equal(edit(l.paras[1], 0, 0, '가').lines, null);
+  const q = addRow(d, p, 0, 0); assert.deepEqual(q.at[0].table.rows.map((r) => r.map((c) => [c.col, c.rs, c.list.paras[0].c])), [[[0, 3, '가'], [1, 1, '나']], [[1, 1, '']], [[1, 1, '다']]]);
+  assert.equal(delRow(d, p, 0, 0), false); assert.equal(delRow(d, delRow(d, q, 0, 1), 0, 1).at[0].table.rows.length, 1); assert.equal(p.at[0].table.rows.length, 2);
+});
+test('a line files carry but 한글 does not draw is no line', async () => { const d = await openHwp(hwp(['가'])); assert.equal(d.char(1).s, false); assert.equal(d.char(d.withChar(1, { s: true })).s, true); });
+
+for (const [name, make] of MADE) {
+  test(name + ' what is typed goes in where it was typed, and takes nothing with it', async () => {
+    const { d, s, l, i, put: set } = await start(make), body = edit(l.paras[i], 0, l.paras[i].c.length, '첫 문단 헌법 제10조_제1항__제2항'); set(i, body); set(i, insertNote(d, s, body, 7)); set(i, insertNote(d, s, l.paras[i], 3)); const base = l.paras[i], ids = visible(base).filter((k) => base.at[k]?.k === 'note'), see = (p) => p.c.replaceAll(OBJ, '@');
+    const p = { ...base, c: base.c.replace('__', '\u200b\u00a0').replace('_', '\u00a0') }, on = visible(p).map((k) => p.c[k]).join('').replaceAll('\u00a0', ' ');
+    const put = (now, o, at = ids) => typed(d, p, now, at, o); let q = put('첫X' + on.slice(1)).p;   // (a space that does not part a line, a letter that shows nothing: both after the notes)
+    assert.equal(see(q), '첫X' + see(p).slice(1)); assert.equal(q.at.filter((a) => a?.k === 'note').length, 2); assert.equal(put(on).p, p, 'nothing typed, nothing changed');
+    q = put('첫' + on.slice(ids[0]).replace('제10', '제20')).p; assert.equal(q.at.filter((a) => a?.k === 'note').length, 2, 'changed on both sides of the notes'); assert.match(see(q), /^첫@/); assert.match(see(q), /제20조/);
+    q = put(on.slice(0, ids[0]) + on.slice(ids[0] + 1), {}, [ids[1]]).p; assert.equal(q.at.filter((a) => a?.k === 'note').length, 1, 'a note taken out on the page'); assert.equal(put(on, {}, [ids[1], ids[0]]), null); assert.equal(put(on, {}, [ids[0]]), null);
+    const bold = setChar(d, edit(body, 0, body.c.length, '가나다라'), 1, 2, { b: true }), is = (x, k) => !!d.char(x.ch[k].id).b, off = visible(bold)[0];
+    q = typed(d, bold, '가새말라', []).p; assert.deepEqual([0, 1, 2, 3].map((k) => is(q, off + k)), [false, true, true, false], 'letters put in place of others look as the first of them');
+    q = typed(d, bold, '가나다라마', [], { pend: { i: 4, set: { i: true } } }); assert.ok(q.pend && d.char(q.p.ch[off + 4].id).i && !d.char(q.p.ch[off + 3].id).i); assert.equal(lookAt(bold, 2), bold.ch[off + 1]);
+  });
+  test(name + ' a note keeps its number whatever is written over it', async () => {
+    const { d, s, l, i } = await start(make), a = insertNote(d, s, l.paras[i], 2).at.find((x) => x?.k === 'note'), p = edit(a.lists[0].paras[0], 2, 0, '홍길동'), at = p.at.findIndex((x) => x?.k === 'num'), first = (r) => [r.p.at[0].k, r.p.c.slice(1), r.num];
+    assert.equal(at, 0); assert.deepEqual(first(typed(d, p, '새', [], { lead: 1 })), ['num', '새', -1]); assert.deepEqual(first(typed(d, p, '앞' + OBJ + ' 홍길동', [0], { lead: 1 })), ['num', '앞 홍길동', 1]); assert.deepEqual(first(typed(d, p, OBJ + ' 홍길', [0], { lead: 1 })), ['num', ' 홍길', null]);
+  });
+  test(name + ' letters of two halves are never parted', async () => {
+    const { d, s, l, i, put } = await start(make), A = '\u{20000}', B = '\u{20001}', p = edit(l.paras[i], 0, 99, B + '가'), k = visible(p)[0]; let q = typed(d, p, A + B + '가', []).p;
+    assert.ok(q.c.endsWith(A + B + '가')); assert.ok(typed(d, p, A + '가', []).p.c.endsWith(A + '가')); assert.ok(edit(p, k + 1, 0, '나').c.endsWith('나' + B + '가')); assert.ok(!/[\ud800-\udfff]/.test(edit(p, k, 1, '').c));
+    q = setChar(d, q, k + 1, 1, { b: true }); put(i, q); put(i, insertNote(d, s, q, k + 1)); split(l, i, k + 4); assert.ok((await again(d))[i].c.endsWith(OBJ + A));
+  });
+  test(name + ' the notes are numbered in the order of their places, one in a table where the table stands', async () => {
+    const { d, s, l, i, put } = await start(make), n = l.paras[i].c.length, t = insertTable(d, s, l.paras[i], 1, 1), cell = t.at[0].table.rows[0][0].list; l.paras = [...l.paras.slice(0, i + 1), t, ...l.paras.slice(i + 1)]; merge(l, i + 1);
+    const was = [...notesOf(l)].length; cell.paras = [edit(cell.paras[0], 0, 0, '칸')]; cell.paras = [insertNote(d, s, cell.paras[0], 1)]; put(i, edit(l.paras[i], n + 1, 0, '뒤')); put(i, insertNote(d, s, l.paras[i], n + 2));
+    const e = await openHwp(await d.save()), s2 = e.sections[0], l2 = s2.list; l2.paras = l2.paras.map((p, k) => (k === i ? insertNote(e, s2, p, 1) : p)); assert.deepEqual([...notesOf((await openHwp(await e.save())).sections[0].list)].map((a) => a.was), Array.from({ length: was + 3 }, (_, k) => k + 1));
+  });
+  test(name + ' a stretch with a table in it is taken out with the table; a new line goes on in the look before it; a break stays', async () => {
+    const { d, s, l, i, put } = await start(make); l.paras = [...l.paras.slice(0, i + 1), insertTable(d, s, l.paras[i], 1, 1), ...l.paras.slice(i + 1)]; const before = l.paras;
+    cut(l, i, 1, i + 2, 1); assert.equal(l.paras.length, before.length - 2); assert.equal(l.paras[i].c, '첫째 & <문단>'); assert.ok(!l.paras[i].at.some((a) => a?.k === 'table'));
+    l.paras = before; cut(l, 0, 0, l.paras.length - 1, 99, true); assert.equal(l.paras.length, 1); assert.equal(visible(l.paras[0]).length, 0); await again(d);
+    l.paras = before; const n = l.paras[i].c.length; put(i, setChar(d, l.paras[i], n - 1, 1, { b: true })); split(l, i, n); assert.equal(d.char(l.paras[i + 1].end.id).b, true);
+    const ask = l.paras.findIndex((p) => p.at.some((a) => a?.k === 'table')), k = l.paras[ask].at.findIndex((a) => a?.k === 'table'); assert.deepEqual([addRow(d, l.paras[ask], k, 0, true, true), delRow(d, l.paras[ask], k, 0, true), delCol(d, l.paras[ask], k, 0, true)], [true, false, false]);
+  });
+  test(name + ' a table with a note goes into a note without it; a tab is written as 한글 writes one', async () => {
+    const { d, s, l, i, put } = await start(make); put(i, edit(l.paras[i], 1, 0, '\t')); put(i, insertNote(d, s, l.paras[i], 2)); const note = l.paras[i].at.find((a) => a?.k === 'note').lists[0], t = insertTable(d, s, l.paras[i], 1, 1), cell = t.at[0].table.rows[0][0].list;
+    l.paras = [...l.paras, t]; cell.paras = [insertNote(d, s, cell.paras[0], 0), insertTable(d, s, cell.paras[0], 1, 1, 9000)]; paste(d, note, 0, 2, slice(d, { paras: [t] }, 0, 0, 0, 1), { notes: false }); assert.equal([...notesOf(note)].length, 0); paste(d, l, i, 0, slice(d, l, l.paras.length - 1, 0, l.paras.length - 1, 1));
+    const back = await openHwp(await d.save()), tab = back.sections[0].list.paras[i].at.find((a) => a?.k === 'ch' && (a.code === 9 || /tab/.test(a.src?.slice?.(a.s, a.e)))); assert.ok(tab.raw ? tab.raw[7] === 1 && tab.raw[2] + tab.raw[3] * 256 === 4000 : /width="4000" leader="0" type="1"/.test(tab.src.slice(tab.s, tab.e)));
+    if (name === '.hwpx') { const id = [...back.sections[0].x.matchAll(/<hp:tbl\b[^>]*?\sid="(\d+)"/g)].map((m) => m[1]); assert.equal(id.length, 6); assert.equal(new Set(id).size, 6, 'a table in a table has a number of its own'); }
+  });
+}
+test('.hwp a 바탕쪽 for the last page stays at the end of the section, whichever paragraph is last', async () => {
+  const head = new Uint8Array(34); head[0] = 1; const tail = join([rec(72, 1, head), para('가상의 바탕쪽', true, 1)]), made = () => hwp(['첫째 문단', '둘째 문단', '끝 문단'], 0, tail);
+  for (const change of [(l) => split(l, 2, 4), (l) => merge(l, 2), (l) => { l.paras = l.paras.slice(0, 2); }, (l, d) => { l.paras = [...l.paras, insertTable(d, d.sections[0], l.paras[2], 1, 2)]; }]) {
+    const d = await openHwp(made()), l = d.sections[0].list; change(l, d); const want = l.paras.map((p) => p.c), s = (await openHwp(await d.save())).sections[0]; assert.deepEqual(s.list.paras.map((p) => p.c), want); assert.deepEqual([...s.b.slice(s.list.e, s.list.e + tail.length)], [...tail]);
+  }
+});
+test('.hwpx the mark of a field that runs over paragraphs is not left without its other', async () => {
+  const parts = hwpxParts(M.textDoc('가상', ['하나', '둘', '셋', '넷'].map((t) => ({ kind: 'body', parts: [t] })))), key = 'Contents/section0.xml', mark = (x) => `<hp:ctrl><hp:field${x}/></hp:ctrl>`;
+  parts[key] = parts[key].replace(/(<hp:t>둘)/, (m) => mark('Begin id="7" type="CLICK_HERE"') + m).replace(/(<hp:t>넷)/, (m) => mark('End beginIDRef="7"') + m);
+  const marks = (l) => l.paras.flatMap((p) => p.at.filter((a) => a?.field).map((a) => a.field)), at = (l, t) => l.paras.findIndex((p) => p.c.includes(t));
+  for (const [a, z, left] of [['하나', '셋', [1, -1]], ['둘', '넷', [1, -1]], ['하나', '넷', [1, -1]]]) { const d = await openHwp(packed(parts)), l = d.sections[0].list, i = at(l, a), j = at(l, z); assert.deepEqual(marks(l), [1, -1]); cut(l, i, l.paras[i].c.length, j, 1); assert.deepEqual(marks((await openHwp(await d.save())).sections[0].list), left); }
+  const all = parts[key].replace(/(<hp:t>셋)/, (m) => mark('End beginIDRef="7"') + m).replace(mark('End beginIDRef="7"') + '<hp:t>넷', '<hp:t>넷'), d = await openHwp(packed({ ...parts, [key]: all })), l = d.sections[0].list; cut(l, at(l, '하나'), 1, at(l, '넷'), 0); assert.deepEqual(marks(l), [], 'a whole field goes whole');
+});
+// the view (app-hwp.js) as far as it stands without a page: what is saved, and what is kept on the device
+test('저장 puts up what is on the screen, also when all was undone; what is written meanwhile is kept for the new file', async () => {
+  const store = new Map(), up = [], S = { index: {} }, files = new Map([['old', { id: 'old', name: '가상.hwpx', folder: null }]]), says = []; let meanwhile = null;
+  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { S, fileById: (id) => files.get(id), noNet: () => false, toast: (t) => says.push(t), renderBg: () => {}, navigator: { userAgent: '' },
+    document: { createElement: () => ({ getContext: () => ({}) }) }, history: { replaceState: () => {} }, pdfkit: { sha256id: async (b) => 'id' + crc32(new Uint8Array(b)), gzipJSON: async () => new Blob([]) },
+    store: { get: async (k, id) => store.get(id), put: async (k, id, v) => { store.set(id, v); }, del: async (k, id) => { store.delete(id); } },
+    api: { uploadFile: async (id, b) => { up.push([id, new Uint8Array(await b.arrayBuffer())]); files.set(id, { id, name: '가상.hwpx', folder: null }); if (meanwhile) meanwhile(); }, putMeta: async () => {}, ops: async (o) => ({ results: o.map(() => ({ ok: true })), index: {} }) } });
+  S.cached = new Set();
+  const bytes = hwpx(), doc = await openHwp(bytes), l = doc.sections[0].list, v = Object.assign(Object.create(HwpView.prototype), { file: files.get('old'), doc, was: bytes, undo: [], redo: [], rev: 0, saved: true, touched: new Set(), paint: () => {}, flush: () => {} }), had = l.paras;
+  const write = (t) => { l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.saved = false; v.rev++; }, last = async () => texts(await openHwp(up.at(-1)[1]))[1];
+  write('고침'); await v.save(); assert.ok(v.saved); assert.match(await last(), /^고침/);
+  l.paras = had; v.saved = false; v.rev++; await v.save(); assert.equal(up.length, 2); assert.equal(await last(), had[1].c, 'undone, and saved so');
+  write('하나'); meanwhile = () => { meanwhile = null; write('나중'); v.keeping = v.rev; }; await v.save(); assert.equal(v.saved, false); await new Promise((r) => setTimeout(r, 60));
+  const kept = store.get('hwp:draft:' + v.file.id); assert.ok(kept, 'by the new file'); assert.match(texts(await openHwp(new Uint8Array(await kept.bytes.arrayBuffer())))[1], /^나중하나/); assert.match(await last(), /^하나/);
 });

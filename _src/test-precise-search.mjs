@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
+import { journalPage } from './site/shelf/journal-pages.js';
 import { device } from './lib-kciq.mjs';
 
 for (const room of ['1502','0608','_src/site/shelf']) {
@@ -236,7 +237,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
   });
   if (room==='1502') test('Myongji verified editions resolve once with the printed citation and exact publisher PDF',async()=>{
     const {publisherRoute,kciCite,paperAccess}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],
-      {papers:await import(new URL('papers.js',path))},{expose:['kciCite']});
+      {journalPage,papers:await import(new URL('papers.js',path))},{expose:['kciCite']});
     const data=JSON.parse(readFileSync(new URL('../1502/kci/sources.json',import.meta.url)));
     const {rows}=await search('명지법학',{size:2000});
     // Printed editions checked against the publisher on 2026-12-21.
@@ -303,7 +304,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     assert.equal(urls.size,39);
   });
   if (room==='1502')test('verified PDFs require the exact journal, full title, issue and article',async()=>{
-    const {checkedPdf,checkedPapers,humanRightsPapers,publisherRoute,kciCite}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{papers:await import(new URL('papers.js',path))},{expose:['checkedPapers','humanRightsPapers','kciCite']});
+    const {checkedPdf,checkedPapers,humanRightsPapers,publisherRoute,kciCite}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{journalPage,papers:await import(new URL('papers.js',path))},{expose:['checkedPapers','humanRightsPapers','kciCite']});
     const dir=new URL('../1502/kci/',import.meta.url),read=k=>JSON.parse(readFileSync(new URL(k,dir)));
     const data=read('sources.json'), seen=new Set();
     const pubs=Object.keys(read('law/index.json').months).flatMap(m=>read('law/'+m+'.json'));
@@ -394,7 +395,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       const pool=p.newPool();pool.add(p.partOf.idx(row),0);
       const result=pool.recs[0],route=publisherRoute(result,data);
       if (!checkedPapers[row.id]) {
-        assert.equal(route,undefined);
+        assert.equal(route.type+route.url,'search'+'https://lawinst.sogang.ac.kr/lawinst/13042/subview.do');
         continue;
       }
       const url=new URL(route.url);
@@ -403,7 +404,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       assert.ok(url.searchParams.get('fileName').normalize('NFC').includes(row.a[0]));
       sgLinks.add(url.searchParams.get('pathStr'));
       for (const diff of [{i:'2'},{a:['다른 저자']},{lp:'9999'},{t:result.t+' 후속'},{sere:'001866'}])
-        assert.equal(publisherRoute({...result,...diff},data),undefined);
+        assert.notEqual(publisherRoute({...result,...diff},data)?.type,'pdf');
     }
     assert.equal(sgLinks.size,8);
     const env2024=(await search('환경법과정책',{size:1000})).rows.filter(row=>

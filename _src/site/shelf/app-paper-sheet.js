@@ -56,7 +56,7 @@ const societySites = {
   '법학연구@SER000012159':["인하대학교법학연구소","","https://ils.inha.ac.kr/ils/14084/subview.do",1],
   '법학연구@SER000011700':['충남대학교법학연구소','cnulawi','https://cnulawi.jams.or.kr/po/search/poArtiSearList.kci',1],
   '법학연구@SER000011770':['충북대학교법학연구소','','https://lawinstitute.cbnu.ac.kr/bbs/board.php?bo_table=0301',1],
-  '법학논총@002100':['전남대학교법학연구소','','https://cnuils.org/bbs/board.php?bo_table=0302',1],
+  '법학논총@002100':['전남대학교법학연구소','cnuils','https://cnuils.jams.or.kr/po/search/poArtiSearList.kci',1],
   '법학논총@SER000000827':['조선대학교법학연구원','chosunlaw','https://chosunlaw.jams.or.kr/co/main/jmMain.kci',1],
   '법이론실무연구':["사단법인한국법이론실무학회","kltp","",1],
   '헌법학연구':['한국헌법학회','k-cla','',1],
@@ -737,7 +737,7 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
     if (file) return file;
   }
   // A publisher whose own page gives its papers free, with no route of its own above.
-  const page=!site && journalPage(kciJn(x),kciPub(x));
+  const page=(!site || j==='서강법률논총') && journalPage(kciJn(x),kciPub(x));
   if (page?.free) return {type:'search',free:true,label:String(kciPub(x)).replace(/^사단법인\s*|^\(사\)\s*/,'')+' 원문 공개 사이트',url:page.url};
   // This is a download endpoint only. It cannot be used for a title search.
   if (!site || j==='서강법률논총' || (pub && site[0] && pub!==site[0] && !(key!==j && site[0].endsWith(pub)))) return;
