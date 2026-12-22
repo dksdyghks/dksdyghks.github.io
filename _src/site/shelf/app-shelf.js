@@ -2,10 +2,11 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { shared, gradeSVG, penDraw, $, esc, el, noNet, unreached, offline, S, I, pulling, syncOn, pull, liveFiles, folderTrashed, fileById, folderById, childFolders, folderPath } from './app.js';
-import { markName, anyMarked, mfOn, inSubtree, mfHtml } from './app-prefs.js';
+import { markName, anyMarked, mfOn, mfLabel, inSubtree, mfHtml } from './app-prefs.js';
 import { paint, setAttr, patchList, narrow, render } from './app-draw.js';
 import { lawView } from './app-law-screens.js';
 import { drawNow, lazyThumbs } from './app-list.js';
+import { wipTag } from './app-wip.js';
 import { compareFile, openFile } from './app-reading.js';
 import { pageLabel } from './app-marks.js';
 import { OCR, needsOcr, isScan } from './app-ocr.js';
@@ -284,7 +285,7 @@ function renderFolder(c, folder) {
   readingWidget(fr.resume,!folder && !mf && !S.select);
   if (mf) {
     const hits = sorted(live.filter((f) => mf.test(f) && inSubtree(f.folder, folder)));
-    const label = `${mf.glyph} ${mf.name()} · ${hits.length}편`;
+    const label = `${mfLabel(mf)} · ${hits.length}편`;
     paint(fr.head, narrow() && !S.select ? `<h2 class="sec-h">${esc(label)}</h2><button type="button" class="link mk-all" data-mf="">모두 보기</button>` : listHeadInner(label));
     if (fr.head.hidden) fr.head.hidden = false;
     patchList(fr.list, hits.length ? hits.map((f) => ({ f })) : [{ none: 1 }], (x) => (x.f ? 'f:' + x.f.id : 'mf:none'), (x) => (x.f ? fileRow(x.f, '', true) : `<p class="none">${esc(mf.name())} 표지를 단 논문이 ${folder ? '이 폴더에 ' : ''}없습니다</p>`));
@@ -322,7 +323,7 @@ function patchShelfRows(list, folders, files, live) {
 }
 function folderRow(f, n) {
   const sel = S.select && S.select.folders.has(f.id);
-  return `<div class="row folder ${sel ? 'sel' : ''}" data-fid="${f.id}"><span class="ficon">${I.folder}${boxes() ? ckBox(sel) : ''}</span><span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(f.name)}</b><span class="sub">${n ? n + '개' : '비어 있음'}</span></span>${S.select ? '' : `<button class="ib more" data-fmenu="${f.id}" aria-label="폴더 메뉴">${I.more}</button>`}</div>`;
+  return `<div class="row folder ${sel ? 'sel' : ''}" data-fid="${f.id}"><span class="ficon">${I.folder}${boxes() ? ckBox(sel) : ''}</span><span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(f.name)}</b><span class="sub">${wipTag(f, true)}${n ? n + '개' : '비어 있음'}</span></span>${S.select ? '' : `<button class="ib more" data-fmenu="${f.id}" aria-label="폴더 메뉴">${I.more}</button>`}</div>`;
 }
 
 function fileRow(f, extra = '', showFolder = !!S.q) {
@@ -331,7 +332,7 @@ function fileRow(f, extra = '', showFolder = !!S.q) {
   const where = showFolder && f.folder ? esc((folderById(f.folder) || {}).name || '') : '';
   return `<div class="row file ${sel ? 'sel' : ''} ${f.stars === -1 ? 'dim' : ''}" data-file="${f.id}">
     <span class="thumb${isDoc(f) ? ' th-doc' : ''}" data-thumb="${f.thumb ? f.id : ''}">${coverMark(f.stars, drawNow(f))}${readBar(f, s)}${boxes() ? ckBox(sel) : ''}</span>
-    <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(titleText(f))}</b><span class="sub">${f.stars === -3 ? `<span class="mk-done">${gradeSVG(-3)}${esc(markName(-3))}</span>` : ''}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
+    <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(titleText(f))}</b><span class="sub">${f.stars === -3 ? `<span class="mk-done">${gradeSVG(-3)}${esc(markName(-3))}</span>` : ''}${wipTag(f)}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
     <span class="here ${S.cached.has(f.id) ? 'on' : ''}" title="${S.cached.has(f.id) ? '이 기기에 받아 둠' : ''}">${S.cached.has(f.id) ? I.device : ''}</span>
     ${S.select ? '' : `<button class="ib more" data-menu="${f.id}" aria-label="파일 메뉴">${I.more}</button>`}</div>`;
 }

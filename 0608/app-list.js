@@ -2,7 +2,7 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { shared, cases, bulk, $, noNet, unreached, offline, S, syncTags, noteGone, readerSync, liveFiles, fileById, folderById, childFolders, folderPath } from './app.js';
-import { markName, MFS, markFilter, anyMarked, setMarkFilter } from './app-prefs.js';
+import { markName, MFS, markFilter, anyMarked, mfLabel, setMarkFilter } from './app-prefs.js';
 import { pressedAt } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
 import { renderUsage, SORTS, pickAll, atticBack } from './app-shelf.js';
@@ -19,6 +19,7 @@ import { mergeMarks, loadMarks, saveMarks, marksBack } from './app-marks.js';
 import { OCR, ocrRun, needsOcr, isScan, ocrQueue } from './app-ocr.js';
 import { paperLineText, offerOf, checkSheet, renameFile } from './app-paper-info.js';
 import { itemMenu, moveMany } from './app-move.js';
+import { wipFile, wipFolder, wipToggle } from './app-wip.js';
 import { isDoc, scrollBackTo, secScroll, secKey, nav, noteScroll, toast, hideToast, promptBox, pubEditSheet, confirmBox, menu, stem, rid, shownName } from './app-ui.js';
 // the mark just given is drawn by the pen on its cover in the list, once (the next drawing of the list puts it in place)
 let justRated = null;
@@ -128,7 +129,7 @@ async function toolDo(t, b) {
     if (k) toolDo(k, b);
   } else if (t === 'sort') {
     // (a phone: the marks to see by are here too — its list has no heading line to hold them)
-    const mfs = narrow() && anyMarked() ? [['-'], ...(markFilter ? [['mf:', '모든 논문 보기']] : []), ...Object.entries(MFS).filter(([k, m]) => k === markFilter || liveFiles().some(m.test)).map(([k, m]) => ['mf:' + k, `${m.glyph} ${m.name()}만 보기`])] : [];
+    const mfs = narrow() && anyMarked() ? [['-'], ...(markFilter ? [['mf:', '모든 논문 보기']] : []), ...Object.entries(MFS).filter(([k, m]) => k === markFilter || liveFiles().some(m.test)).map(([k, m]) => ['mf:' + k, `${mfLabel(m)}만 보기`])] : [];
     const k = await menu(b.getBoundingClientRect(), [...SORTS, ...mfs], [S.sort, 'mf:' + markFilter]);
     if (k && k.startsWith('mf:')) setMarkFilter(k.slice(3));
     else if (k) { S.sort = k; render(); }
@@ -151,9 +152,10 @@ async function toolDo(t, b) {
 
 async function fileMenu(id, x, y) {
   const f = fileById(id); if (!f) return;
-  const k = await itemMenu({ left: x, right: x, top: y, bottom: y }, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ['share', isDoc(f) ? '내보내기' : '공유하기'], ...(isDoc(f) ? [] : [['paper', '학술지 정보 수정']]), ['-'], ...(needsOcr(f) && isScan(f) ? [['ocr', OCR.id === f.id ? '글자 읽는 중…' : '글자 읽기 (스캔본)']] : []), ...(isDoc(f) ? [] : [['back', '예전 표시 되살리기'], ['clear', '표시 모두 지우기', 'danger']]), ['trash', '휴지통으로', 'danger']], { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') }, { file: id });
+  const k = await itemMenu({ left: x, right: x, top: y, bottom: y }, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ['share', isDoc(f) ? '내보내기' : '공유하기'], ...(isDoc(f) ? [] : [['paper', '학술지 정보 수정']]), ['wip', '연구 중', '', wipFile(f)], ['-'], ...(needsOcr(f) && isScan(f) ? [['ocr', OCR.id === f.id ? '글자 읽는 중…' : '글자 읽기 (스캔본)']] : []), ...(isDoc(f) ? [] : [['back', '예전 표시 되살리기'], ['clear', '표시 모두 지우기', 'danger']]), ['trash', '휴지통으로', 'danger']], { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') }, { file: id });
   if (k && k.startsWith('g:')) { const g = Number(k.slice(2)); rate(id, g === (f.stars || 0) ? 0 : g); return; }
-  if (k === 'rename') renameFile(id);
+  if (k === 'wip') wipToggle({ file: id });
+  else if (k === 'rename') renameFile(id);
   else if (k === 'check') checkSheet(id);
   else if (k === 'share') shareSheet(f);
   else if (k === 'paper') pubEditSheet(f);
@@ -249,8 +251,9 @@ async function clearAllMarks(f) {
 }
 async function folderMenu(id, x, y) {
   const f = folderById(id); if (!f) return;
-  const k = await itemMenu({ left: x, right: x, top: y, bottom: y }, [['rename', '이름 바꾸기'], ['move', '옮기기'], ['save', bulk.onPC() ? 'PC에 모두 저장' : '모두 저장'], ['-'], ['trash', '휴지통으로', 'danger']], { title: f.name, sub: '폴더' }, { folder: id });
-  if (k === 'rename') { const n = await promptBox('폴더 이름 바꾸기', '폴더 이름', f.name, '바꾸기'); if (n) doOps([{ op: 'renameFolder', id, name: n }]); }
+  const k = await itemMenu({ left: x, right: x, top: y, bottom: y }, [['rename', '이름 바꾸기'], ['move', '옮기기'], ['save', bulk.onPC() ? 'PC에 모두 저장' : '모두 저장'], ['wip', '연구 중', '', wipFolder(id)], ['-'], ['trash', '휴지통으로', 'danger']], { title: f.name, sub: '폴더' }, { folder: id });
+  if (k === 'wip') wipToggle({ folder: id });
+  else if (k === 'rename') { const n = await promptBox('폴더 이름 바꾸기', '폴더 이름', f.name, '바꾸기'); if (n) doOps([{ op: 'renameFolder', id, name: n }]); }
   else if (k === 'save') bulk.save({ folder: id });
   else if (k === 'trash') toTrash([], [id]);
 }

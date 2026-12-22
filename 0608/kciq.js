@@ -569,6 +569,11 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, vol = '', iss =
 }
 // the journals, as [name, publisher, count], most papers first (for the 골라 보기 list)
 export async function journals() { const v = await version(); return v ? v.journals.filter((j) => j[2]).sort((a, b) => b[2] - a[2]) : []; }
+// one edition of the index for 추천 (recommend.js): what holds a word or a case number, by place, and a place's row
+export const reading = (use) => withIndex((v) => {
+  if (!v) throw broken('unavailable');
+  return use({ edition: v.files['order.bin'], n: v.n, hits: (q) => matches(v, q), row: (place) => rowOf(v, place) });
+});
 export async function ready() { return !!(await version()); }
 // 8차: a journal's issues in the index, newest first, for the journal page's headers — journal as search takes it (an
 // index, or "name\u0001publisher"). Each issue: its volume and number as KCI gives them, its month ('2026. 10.'; the year

@@ -1341,6 +1341,18 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .pp-fav[aria-pressed="false"]:hover { color: var(--ink-2); }
 }
 .pp-favs { margin-top: 4px; }
+/* 추천: a row there has 즐겨찾기 and 관심 없음 both — on a phone one over the other, so the title keeps the width it has in 즐겨찾기 */
+.pp-rv { margin-right: auto; }
+@media (min-width: 601px) { :is(.pp-recs, .kci-new) > .list-h { min-height: 40px; } }   /* (one height on both lists: the switch stays under the pointer) */
+.pp-rv button { position: relative; }
+.pp-rv button::after { content: ''; position: absolute; inset: -8px 0; }
+.sk-pp { height: 70px; background: linear-gradient(var(--sk) 0 0) 14px 17px / 58% 15px no-repeat, linear-gradient(var(--sk) 0 0) 14px 42px / 34% 11px no-repeat; }
+@media (max-width: 600px) {
+  .pp-recs .kci-item { display: grid; grid-template: 1fr 1fr / 1fr auto auto; min-height: 92px; }
+  .pp-recs .kci-item > .lrow, .pp-recs .kci-item > .pp-direct { grid-row: 1 / 3; }
+  .pp-recs .kci-item > .lrow { align-content: center; }
+  .pp-recs .kci-item > .pp-fav, .pp-recs .kci-item > .kci-x { grid-column: 3; min-height: 44px; }
+}
 .sheet .cs-head .cs-fav { width: 40px; height: 40px; border-radius: 10px; align-self: flex-start; margin-top: -4px; }
 @media (hover: hover) { .sheet .cs-head .cs-fav:hover { background: var(--chip); } }
 .case-sheet > .row-btns .pp-favb { display: inline-flex; width: auto; align-items: center; gap: 7px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); font-weight: 600; }
@@ -2031,6 +2043,8 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
 .mk-done { display: inline-flex; align-items: center; gap: 2px; margin-right: 6px; padding: 0 7px 0 4px; height: 19px; border-radius: 10px; vertical-align: 1px;
   background: color-mix(in srgb, var(--pen) 11%, var(--card)); color: var(--pen); font-size: 12px; font-weight: 700; line-height: 19px; letter-spacing: 0; }
 .mk-done svg.pen { width: 13px; height: 13px; stroke-width: 2.8; }
+/* 연구 중: a quiet word at the same place */
+.mk-wip.mk-wip { flex: none; padding: 0 7px; background: var(--chip); color: var(--ink-2); font-weight: 600; }
 @media (prefers-color-scheme: dark) { .mk-done { background: color-mix(in srgb, var(--pen) 22%, var(--card)); color: #FF8A84; } }
 .end-mark[data-g="-3"] svg.pen { width: 34px; height: 34px; stroke-width: 2.6; }
 .pg-cover[data-g="-3"] svg.pen { width: 52%; stroke-width: 2.2; }

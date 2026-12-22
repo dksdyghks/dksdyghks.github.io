@@ -28,7 +28,7 @@ async function open(dir, months, options={}) {
     kciJn:x=>x.j, kciPub:()=>'', esc:s=>s,
     $:sel=>sel==='.kci-more'&&sec.innerHTML.includes('kci-more')?Object.assign(more,{disabled:false}):null
   };
-  const {kciNewSec}=await loadShelf(new URL(dir,import.meta.url),'app-kci.js',env,{swapDeclared:true});
+  const {kciNewSec}=await loadShelf(new URL(dir,import.meta.url),'app-kci.js',{recSwitch:()=>'',...env},{swapDeclared:true});
   await kciNewSec(sec,()=>true);
   return {sec,requested,settings,more,field,month,ids:()=>Array.from(sec.innerHTML.matchAll(/data-kci="(ART\d+)"/g),m=>m[1])};
 }

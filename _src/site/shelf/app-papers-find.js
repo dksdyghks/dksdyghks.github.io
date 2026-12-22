@@ -3,9 +3,10 @@ import * as api from './api.js';
 import * as store from './store.js';
 import { shared, naming, papers, research, kci, kciq, pfind, $, esc, el, unreached, S, I, LOCAL_KCI, isSrc, srcSwitch, liveFiles } from './app.js';
 import { pressedAt } from './app-shell.js';
-import { KH, kciHiddenReady, kciHidden, kciIssue, kciWhen, kciRow, kciExtras, kciExtraReady, kciAddSaved, kciNewSec } from './app-kci.js';
+import { KH, kciHiddenReady, kciHidden, kciIssue, kciWhen, kciRow, kciExtras, kciExtraReady, kciAddSaved } from './app-kci.js';
 import { favKey, favX, favOf, favBtn, favPress, favSec } from './app-favs.js';
 import { openCheckedPdf, campusSec, paperLinks, paperShortcut, kciSheet, elsewhereRow, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
+import { recSec } from './app-recs.js';
 import { srcGo } from './app-bills.js';
 import { upload } from './app-upload.js';
 import { hasAuthor } from './app-paper-info.js';
@@ -165,11 +166,11 @@ async function renderPapers(cIn) {
     if (!live()) return;
     // (what the box searches, said once under it: every year, not only the recent KCI papers listed below)
     c.innerHTML = `<div class="pp-home">${research.ME ? `<h2 class="sec-h">내 논문</h2><div class="law-ex"><button type="button" data-pq="${esc(research.ME)}"><span>${esc(research.ME)}</span></button></div>` : ''}
-      <section class="pp-campus" hidden></section><section class="pp-favs" hidden></section><section class="kci-new" hidden></section></div>`;
+      <section class="pp-campus" hidden></section><section class="pp-favs" hidden></section><section class="pp-recs" hidden></section><section class="kci-new" hidden></section></div>`;
     campusSec($('.pp-campus', c));   // (학교에서 받을 논문: what the owner set aside to download on campus)
     favSec($('.pp-favs', c));   // (drawn now from this device's bookmarks: the KCI list under it comes later and never pushes it)
     store.del('kv', 'paperRecent').catch(() => {});
-    kciNewSec($('.kci-new', c), live);
+    recSec($('.pp-home', c), live);   // (KCI 법학 논문: 추천 and 최신)
     return;
   }
   const art=paperId(q);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { loadPart } from './lib-module-harness.mjs';
 
 // Run the shipped favorite handlers (app-favs.js, loaded as it is). Only the fold timer, DOM and storage are simulated.
+const NONE=[];   // (no paper under way: test-wip.mjs has them)
 for (const dir of ['site/shelf','../1502','../0608']) {
   const load=(ctx)=>loadPart(new URL(dir,import.meta.url),'app-favs.js',ctx,{expose:['favSet']});
   async function setup(reduced=false) {
@@ -20,7 +21,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       get innerHTML(){return this.html}
     };
     const ctx={
-      ROOM:dir==='../0608'?'0608':'1502',LOCAL_KCI:dir!=='../0608',window:{addEventListener(){}},
+      wipPapers:()=>NONE,wipLoad:async()=>{},recSoon(){},ROOM:dir==='../0608'?'0608':'1502',LOCAL_KCI:dir!=='../0608',window:{addEventListener(){}},
       document:{querySelector:()=>sec,querySelectorAll:()=>[]},
       matchMedia:()=>({matches:reduced}),publicLinks:{},I:{bookmark:'★'},
       papers:{mainTitle:s=>s,norm:s=>s},store:{updateFavorites:async()=>{}},
@@ -68,7 +69,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   });
   test(dir+' never sends a failed bookmark or revives it after a failed undo',async()=>{
     const writes=[],sent=[],messages=[];
-    const ctx={
+    const ctx={wipPapers:()=>NONE,wipLoad:async()=>{},recSoon(){},
       window:{addEventListener(){}},navigator:{onLine:true},
       api:{hasToken:()=>true,putFavs:async q=>{sent.push(q);return {fav:q}}},
       store:{updateFavorites:()=>new Promise((resolve,reject)=>writes.push({resolve,reject}))},

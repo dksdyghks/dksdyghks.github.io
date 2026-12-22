@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPart } from './lib-module-harness.mjs';
 
+const NONE=[];   // (no paper under way: test-wip.mjs has them)
 for (const dir of ['site/shelf','../1502','../0608']) {
   const path=file=>new URL(dir+'/'+file,import.meta.url);
   const papers=await import(path('papers.js'));
   // The shipped bookmark identity and toggle (app-favs.js), each test with a module of its own: storage always succeeds.
   async function setup(){
     const notes=[];
-    const f=await loadPart(new URL(dir,import.meta.url),'app-favs.js',{papers,toast:t=>notes.push(t),kciHidden:()=>false,
+    const f=await loadPart(new URL(dir,import.meta.url),'app-favs.js',{papers,wipPapers:()=>NONE,wipLoad:async()=>{},recSoon(){},toast:t=>notes.push(t),kciHidden:()=>false,
       store:{updateFavorites:async()=>{}},setTimeout:()=>0,clearTimeout(){}},{expose:['favToggle','favIndex','favMains','favOf']});
     return {...f,notes};
   }

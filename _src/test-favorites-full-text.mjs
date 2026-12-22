@@ -5,12 +5,13 @@ import { loadPart } from './lib-module-harness.mjs';
 
 // 즐겨찾기 on 논문's first screen as shipped: app-favs.js with the KCI and paper-sheet parts it draws with (app-kci.js,
 // app-paper-sheet.js), linked as in the browser. The screen's section, the shelf's files and the catalogue are played here.
+const NONE=[];   // (no paper under way: test-wip.mjs has them)
 async function setup(dir,room='1502') {
   const files=[];
   let catalogue=null;
   const sec={contains:()=>false,closest:()=>null,querySelectorAll:()=>[],_h:'',hidden:false};
   const document={querySelector:()=>sec,querySelectorAll:()=>[]};
-  const ctx={isDoc:()=>false,journalPage,ROOM:room,LOCAL_KCI:room==='1502',document,I:{bookmark:'★'},esc:s=>s,safeHref:s=>s,liveFiles:()=>files,S:{index:{files}},
+  const ctx={wipPapers:()=>NONE,wipLoad:async()=>{},recSoon(){},recSwitch:()=>'',isDoc:()=>false,journalPage,ROOM:room,LOCAL_KCI:room==='1502',document,I:{bookmark:'★'},esc:s=>s,safeHref:s=>s,liveFiles:()=>files,S:{index:{files}},
     kci:{artiIdOf:x=>x?.match(/ART\d{9}/)?.[0]},papers:{norm:s=>s,mainTitle:s=>s},stem:s=>s.split('.')[0],hasAuthor:()=>false,
     // (the only request: the public catalogue of full texts, when the test hands it over)
     fetch:async(url)=>{assert.ok(catalogue,'no network request for bookmarks');assert.match(String(url),/kci\/sources\.json$/);return {ok:true,json:async()=>catalogue};}};
@@ -30,8 +31,7 @@ for(const dir of ['site/shelf','../1502']){
   test(dir+' full-text filter reaches beyond five without changing saved order or unfiltered expansion',async()=>{
     const f=await setup(dir);
     for(let i=0;i<12;i++)f.add(i,{open:i>=5});
-    const snapshot=JSON.stringify(f.FV);
-    f.show();assert.deepEqual(f.ids(),['x0','x1','x2','x3','x4']);
+    f.show();const snapshot=JSON.stringify(f.FV);assert.deepEqual(f.ids(),['x0','x1','x2','x3','x4']);
     await f.toggle();
     assert.deepEqual(f.ids(),['x5','x6','x7','x8','x9']);
     assert.match(f.sec.innerHTML,/모두 보기 · 7편/);

@@ -5,6 +5,7 @@ import { papers, kciq, pfind, $, esc, I, LOCAL_KCI } from './app.js';
 import { uiMerge } from './app-prefs.js';
 import { FV, favMerge, favPush } from './app-favs.js';
 import { paperShortcut, matchingFile, shelfTitles } from './app-paper-sheet.js';
+import { recSwitch } from './app-recs.js';
 import { toast } from './app-ui.js';
 /* KCI law papers. Month files are partial and dated by publication. */
 const kciUrl = (path) => new URL('../1502/kci/' + path, location.href);
@@ -135,7 +136,7 @@ function kciRow(x, shelf, opts = {}) {
   const ab = opts.snip && x.ab ? `<span class="pp-ab">${esc(x.ab.length > 118 ? x.ab.slice(0, 117) + '…' : x.ab)}</span>` : '';
   // (관심 없음: an eye shut — set aside, not deleted; ✕ means 닫기 everywhere else)
   const xBtn = opts.x ? `<button type="button" class="kci-x" data-kci-x="${esc(x.id)}" aria-label="관심 없음 · 숨기기" title="관심 없음 · 숨기기">${I.eyeOff}</button>` : '';
-  return `<div class="kci-item${opts.x ? '' : ' no-x'}"><button type="button" class="lrow pp-row" data-kci="${esc(rowKey)}"><b>${esc(x.t)}${badges}</b><span>${meta}</span>${ab}</button>${paperShortcut(x,mine)}${xBtn}</div>`;
+  return `<div class="kci-item${opts.x ? '' : ' no-x'}"><button type="button" class="lrow pp-row" data-kci="${esc(rowKey)}"><b>${esc(x.t)}${badges}</b><span>${meta}</span>${ab}</button>${paperShortcut(x,mine)}${opts.fav || ''}${xBtn}</div>`;
 }
 // OAI is a change feed, not an issue catalogue. Keep archive coverage separate
 // from searches of article titles by publication month.
@@ -284,7 +285,7 @@ async function kciNewSec(sec, live) {
       '이 기간에 표시할 수집 논문이 없습니다';
     const moreLabel = failed || (!idx && !more) ? '목록 다시 불러오기' : older ? monthName(older)+' 더 보기' : '더 보기';
     sec.hidden = false;
-    sec.innerHTML = '<div class="list-h"><h2 class="sec-h">KCI 법학 논문</h2></div>'+
+    sec.innerHTML = '<div class="list-h"><h2 class="sec-h">KCI 법학 논문</h2>'+recSwitch(false)+'</div>'+
       '<div class="kci-filter"><select aria-label="발행월"><option value="">최근 발행순</option>'+options+'</select><select aria-label="학술지 범위">'+options2+'</select>'+act+'</div>'+
       '<p class="kci-foot" role="status">'+esc((status || (idx?'수집된 논문만 표시'+through:'수집 목록 연결 제한 · 월별 추가 조회 가능'))+note)+'</p>'+
       '<div class="list law-list kci-list">'+(html || '<p class="none">'+esc(empty)+'</p>')+
