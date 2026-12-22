@@ -15,7 +15,6 @@ const PAGES = [
   ["경쟁법연구", "한국경쟁법학회", "", "http://www.competitionlaw.or.kr/bbs/board.php?bo_table=dataroom"],
   ["일감부동산법학", "법학연구소", "", "http://ils.konkuk.ac.kr/board04/view.asp?key=33", 1],
   ["IP&Data法", "법학연구소", "", "https://ils.inha.ac.kr/ils/14084/subview.do", 1],
-  ["국제법학회논총", "대한국제법학회", "", "https://ksil.jams.or.kr/po/search/poArtiSearList.kci"],
   ["형사정책", "한국형사정책학회", "", "https://kcriminology.jams.or.kr/po/search/poArtiSearList.kci"],
   ["法學論文集", "법학연구원", "", "https://caulaw.jams.or.kr/po/search/poArtiSearList.kci"],
   ["조세연구", "한국조세연구포럼", "", "https://taxforum.jams.or.kr/po/search/poArtiSearList.kci"],
@@ -53,7 +52,7 @@ const PAGES = [
   ["법과기업연구", "법학연구소", "", "https://scc.sogang.ac.kr/front/cmsboardlist.do?bbsConfigFK=424&siteId=lawinst", 1],
   ["법과정책", "법과정책연구원", "", "https://lawins.jejunu.ac.kr/bbs/board.php?bo_table=policy_4&bo_id=policy", 1],
   ["국제법무", "법과정책연구원", "", "https://lawins.jejunu.ac.kr/bbs/board.php?bo_table=policy_4&bo_id=law", 1],
-  ["법과정책연구", "한국법정책학회", "", "https://kalpjournal.jams.or.kr"],
+  ["법과정책연구", "한국법정책학회", "", "https://kalp.or.kr/bbs/board.php?bo_table=article1", 1],
   ["법과학의신동향", "대검찰청", "", "https://www.spo.go.kr/site/spo/ex/board/List.do?cbIdx=1303"],
   ["법제연구", "한국법제연구원", "", "https://www.klri.re.kr/kor/journal/L/list.do"],
   ["법학논총", "전남대학교법학연구소", "", "https://cnuils.org/bbs/board.php?bo_table=0302"],
@@ -75,7 +74,6 @@ const PAGES = [
   ["성균관법학", "법학연구소", "", "https://sls.skku.edu/sls/research_glocal_pub.do", 1],
   ["스포츠엔터테인먼트와법", "한국스포츠엔터테인먼트법학회", "eArticle", "https://www.earticle.net/Public/Articles/5/1637/3036"],
   ["아주법학", "법학연구소", "eArticle", "https://www.earticle.net/Journal/Issues/733/36331"],
-  ["언론과법", "(사)한국언론법학회", "", "https://klep.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
   ["외법논집", "법학연구소", "", "https://lawri.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
   ["유럽헌법연구", "유럽헌법학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/2169"],
   ["의료법학", "대한의료법학회", "", "https://koreascience.kr/journal/ORBHBM.pub?lang=ko&orgId=ksolm", 1],
@@ -105,16 +103,17 @@ const PAGES = [
   ["국제경제법연구", "(사)한국국제경제법학회", "", "https://ksiel.or.kr/homepage/custom/research", 1],
   ["금융법연구", "한국금융법학회", "", "http://www.kfla.or.kr/__comBoard/bbs/board.php?bo_table=groupPublish"],
   ["노동법논총", "한국비교노동법학회", "", "https://kscll.org/"],
-  ["노동법포럼", "노동법이론실무학회", "", "https://sltp.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
   ["경찰법연구", "한국경찰법학회", "", "http://www.kapol.or.kr/"],
 ];
 const key = (s) => String(s || '').normalize('NFKC').replace(/[\s·ㆍ・･⋅.,:()]/g, '').toLowerCase();
 const at = new Map();
-for (const [j, p, service, url, free] of PAGES) { const k = key(j); at.set(k, [...(at.get(k) || []), { pub: key(p), service, url, free: !!free }]); }
-// the page of a paper's journal, or null. Journals share names: another publisher's is never given
+for (const [j, p, service, url, free] of PAGES) { const k = key(j); at.set(k, [...(at.get(k) || []), { pub: key(p), name: p, service, url, free: !!free }]); }
+// the page of a paper's journal, or null. Journals share names: another publisher's is never given, and a paper that names no
+// publisher (KCI's yearly list) has the page only where the name is one journal's
+const SHARED = new Set(['법과정책', '법학논총', '성균관법학', 'journalofkoreanlaw']);
 export function journalPage(journal, publisher) {
-  const all = at.get(key(journal)), p = key(publisher);
-  if (!all || !p) return null;
-  const hit = all.find((e) => e.pub === p);
-  return hit ? { service: hit.service, url: hit.url, free: hit.free } : null;
+  const k = key(journal), all = at.get(k), p = key(publisher);
+  if (!all) return null;
+  const hit = p ? all.find((e) => e.pub === p) : all.length === 1 && !SHARED.has(k) ? all[0] : null;
+  return hit ? { service: hit.service, url: hit.url, free: hit.free, name: hit.name } : null;
 }

@@ -48,7 +48,10 @@ const societySites = {
   '기업법연구':["한국기업법학회","kbla","",1],
   '법과사회':["법과사회이론학회","klsa","",1],
   '부동산경영':["한국부동산경영학회","krebs","",1],
-  '사회보장법연구':["서울대사회보장법연구회","sssl","",1],
+  '사회보장법연구':["서울대사회보장법연구회","sssl","",0],   // (0: the owner found no papers given there, 2026-12-22; only the checked ones open)
+  '국제법학회논총':['대한국제법학회','ksil','',1],
+  '노동법포럼':['노동법이론실무학회','sltp','https://sltp.jams.or.kr/co/com/EgovMenu.kci?s_url=/sj/search/sjSereClasList.kci&s_MenuId=MENU-000000000053000&accnId=AC0000000001',1],
+  '언론과법':['한국언론법학회','klep','https://klep.or.kr/homepage/custom/search',1],
   '집합건물법학':["한국집합건물법학회","kabl","",1],
   '환경법과정책':["비교법학연구소","cls","",1],
   '노동법학':["한국노동법학회","ksll","",1],
@@ -57,7 +60,7 @@ const societySites = {
   '법학연구@SER000011700':['충남대학교법학연구소','cnulawi','https://cnulawi.jams.or.kr/po/search/poArtiSearList.kci',1],
   '법학연구@SER000011770':['충북대학교법학연구소','','https://lawinstitute.cbnu.ac.kr/bbs/board.php?bo_table=0301',1],
   '법학논총@002100':['전남대학교법학연구소','cnuils','https://cnuils.jams.or.kr/po/search/poArtiSearList.kci',1],
-  '법학논총@SER000000827':['조선대학교법학연구원','chosunlaw','',1],
+  '법학논총@SER000000827':['조선대학교법학연구원','chosunlaw','https://chosunlaw.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000&accnId=AC0000000003',1],
   '법이론실무연구':["사단법인한국법이론실무학회","kltp","",1],
   '헌법학연구':['한국헌법학회','k-cla','',1],
   '공법연구':['한국공법학회','','https://www.kpla.or.kr/article-search',1],
@@ -78,7 +81,7 @@ const societySites = {
   // against KCI's publisher: the journal's name is its own)
   '강원법학':['비교법학연구소','cls','https://cls.kangwon.ac.kr/homepage/static/journal1',1],
   '동아법학':['법학연구소','dongalaw','https://dongalaw.jams.or.kr/co/com/EgovMenu.kci?s_url=/sj/search/sjSereClasList.kci&s_MenuId=MENU-000000000053000&accnId=null',1],
-  '조세법연구':['한국세법학회','','https://tax-asso.or.kr/library/tax-research'],
+  '조세법연구':['한국세법학회','','https://tax-asso.or.kr/library/tax-research',1],
   '명지법학':['','','https://www.mjulaw.ac.kr/subList/32000001963',1],
   '고려법학':['','','https://kulri.korea.ac.kr/kulri/materials/KoreaPaper.do',1],
   '홍익법학':['','','https://hongiklawcenter.kr/journal/search'],
@@ -137,9 +140,11 @@ function officialRoute(j, record, checked=false) {
       url:`https://sls.skku.edu/sls/research_glocal_pub.do?mode=download&articleNo=${key}&attachNo=${part}`};
   if (j==='일감부동산법학' && source==='konkuk' && key.length<=5 && part==='33')
     return {type:'pdf',directFirst:true,label:'일감부동산법학 PDF',url:`http://ils.konkuk.ac.kr/board_common/file_download.asp?Board_Key=33&File_Key=${key}&flag=4`};
-  // These two give the file only to someone who has the post open, so the post is where the reader goes.
+  // These three give the file only to someone who has the post open, so the post is where the reader goes.
   if (['법과정책','국제법무'].includes(j) && source==='jeju' && key.length<=5 && part==='1')
     return {type:'article',free:true,format:'pdf',label:'제주대학교 법과정책연구원',url:`https://lawins.jejunu.ac.kr/bbs/board.php?bo_table=policy_4&wr_id=${key}&bo_id=${j==='국제법무'?'law':'policy'}`};
+  if (j==='법과정책연구' && source==='kalp' && key.length<=5 && part==='1')
+    return {type:'article',free:true,format:'pdf',label:'한국법정책학회 논문 페이지',url:`https://kalp.or.kr/bbs/board.php?bo_table=article1&wr_id=${key}`};
   if (j==='경제규제와법' && source==='celpu' && key.length<=4 && part==='1')
     return {type:'article',free:true,format:'pdf',label:'경제규제와 법 해당 호',url:`https://celpu.snu.ac.kr/bbs/board.php?bo_table=journal&wr_id=${key}`};
   if (j==='법학논고' && source==='knu' && key.length<=3 && part.length<=4)
@@ -738,13 +743,15 @@ function openCheckedPdf(x,button) {
 }
 // JAMS journals (societySites keys) that give the PDF of a paper by its KCI number, KCI_FI + the nine digits. The site may not be
 // read by a program: the owner opened each journal's oldest and newest paper that KCI does not give, 2026-12-22, and both came.
-// (토지공법연구 was tried the same day and gave neither.)
+// (토지공법연구 was tried the same day and gave neither; 미국헌법연구 and 비교사법 gave the newest and not the oldest, so their papers are not promised.)
 const jamsFiles=new Set(['헌법학연구','공법학연구','기업법연구','노동법학','동아법학','강원법학','행정법연구',
+  '한양법학','국제법학회논총','법이론실무연구','세계헌법연구','법과사회','부동산경영','집합건물법학','노동법포럼','환경법과정책','언론과법','법학논총@SER000000827',
   '법학연구@001305','법학연구@002101','법학연구@SER000011700','법학논총@002100']);
 const jamsPdf=(host,id)=>'https://'+host+'.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+id.slice(3);
 const plainPub=x=>String(kciPub(x)).replace(/\s|\([^()]*\)/g,'');
 // (many schools' journals carry these two names)
-const siteKey=(j,sere)=>(j==='법학연구' || j==='법학논총') && sere ? j+'@'+sere : j;
+// (without the journal's number its site, but never a file, is told by the publisher's full name)
+const siteKey=(j,sere,pub)=>j!=='법학연구' && j!=='법학논총' ? j : sere ? j+'@'+sere : Object.keys(societySites).find(k=>k.startsWith(j+'@') && societySites[k][0]===pub) || j;
 // whether a journal's papers are given that way: a row, or a journal of the index as { journal, publisher, sere }
 function jamsGives(x) {
   const j=String(kciJn(x)).replace(/\s/g,''), key=siteKey(j,x.sere), pub=plainPub(x), site=societySites[key];
@@ -753,7 +760,7 @@ function jamsGives(x) {
 function publisherRoute(x, data=publicLinks, now=Date.now()) {
   const verified=checkedPdf(x,data);
   if (verified) return verified;
-  const j=String(kciJn(x)).replace(/\s/g,''), pub=plainPub(x), id=paperArt(x), key=siteKey(j,x.sere);
+  const j=String(kciJn(x)).replace(/\s/g,''), pub=plainPub(x), id=paperArt(x), key=siteKey(j,x.sere,pub);
   const pdf=data.pdf?.[id], site=Object.hasOwn(societySites,key) && societySites[key];
   if (id && Array.isArray(pdf) && Object.hasOwn(journalPdfs,j) && pdf[0]===journalPdfs[j] &&
       Math.abs(now-Date.parse(pdf[1])) < 35*86400000)
@@ -765,13 +772,14 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
     if ((x.sere && x.sere!==sere) || (pub!=='법학연구소' && pub!==owner)) return;
     return officialRoute(j,data.official[id]);
   }
-  if (id && ['ks','dongguk','sila','cudla','ysl','kolex','kba','skkuf','skku','skkui','konkuk','jeju','celpu'].includes(data.official?.[id]?.[0]) && !checkedPapers[id] && journalPage(kciJn(x),kciPub(x))) {
+  if (id && ['ks','dongguk','sila','cudla','ysl','kolex','kba','skkuf','skku','skkui','konkuk','jeju','celpu','kalp'].includes(data.official?.[id]?.[0]) && !checkedPapers[id] && journalPage(kciJn(x),kciPub(x))) {
     const file=officialRoute(j,data.official[id]);
     if (file) return file;
   }
+  if (site && site[3]===0) return;
   // A publisher whose own page gives its papers free, with no route of its own above.
   const page=(!site || j==='서강법률논총') && journalPage(kciJn(x),kciPub(x));
-  if (page?.free) return {type:'search',free:true,label:String(kciPub(x)).replace(/^사단법인\s*|^\(사\)\s*/,'')+' 원문 공개 사이트',url:page.url};
+  if (page?.free) return {type:'search',free:true,label:String(kciPub(x) || page.name).replace(/^사단법인\s*|^\(사\)\s*/,'')+' 원문 공개 사이트',url:page.url};
   // This is a download endpoint only. It cannot be used for a title search.
   if (!site || j==='서강법률논총' || (pub && site[0] && pub!==site[0] && !(key!==j && site[0].endsWith(pub)))) return;
   if (j==='법학연구' && !pub) return;
@@ -843,7 +851,7 @@ function paperAccess(x,data=publicLinks,now=Date.now()) {
 }
 // Journals whose publisher was found to give no free copy (members, or a paid database only): journal|publisher.
 const paidOnly=new Set([
-  '법조|사단법인법조협회','저스티스|한국법학원'
+  '법조|사단법인법조협회','저스티스|한국법학원','사회보장법연구|서울대사회보장법연구회'
 ]);
 const readable=access=>access.state==='file' || access.state==='kci';
 // The KCI numbers whose papers can be read (or not) whatever the index's own mark says, as pfind.view's `open` takes them: the

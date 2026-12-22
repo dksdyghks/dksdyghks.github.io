@@ -126,15 +126,22 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(dir + ' a society is opened at its search, never at its front door', async () => {
     const papers = await import(new URL('papers.js', at));
     const {publisherRoute, societyButton, boardSearch} = await loadShelf(at, 'app-paper-sheet.js', {journalPage, papers, kciJn: (x) => x.j, kciPub: (x) => x.p}, {expose: ['societyButton', 'boardSearch']});
-    const x = {id: 'ART000000001', t: '가상의 연구', open: false}, search = /\.jams\.or\.kr\/co\/com\/EgovMenu\.kci\?s_url=\/po\/search\/poArtiSear\.kci&s_MenuId=MENU-000000000051000$/;
-    for (const [j, p, host, sere] of [['법과사회', '법과사회이론학회', 'klsa'], ['부동산경영', '한국부동산경영학회', 'krebs'], ['사회보장법연구', '서울대사회보장법연구회', 'sssl'], ['법학논총', '조선대학교법학연구원', 'chosunlaw', 'SER000000827']]) {
-      const {url} = publisherRoute({...x, j, p, sere}); assert.match(url, search, j); assert.ok(url.startsWith(`https://${host}.`), j);
+    const x = {id: 'ART000000001', t: '가상의 연구', open: false}, search = /\.jams\.or\.kr\/co\/com\/EgovMenu\.kci\?s_url=\/po\/search\/poArtiSear\.kci&s_MenuId=MENU-000000000051000(&accnId=AC\d{10})?$/;
+    for (const [j, p, host, sere] of [['미국헌법연구', '미국헌법학회', 'acla'], ['부동산경영', '한국부동산경영학회', 'krebs'], ['법학논총', '조선대학교법학연구원', 'chosunlaw', 'SER000000827']]) {
+      const way = publisherRoute({...x, j, p, sere}), {url} = way.site || way; assert.match(url, search, j); assert.ok(url.startsWith(`https://${host}.`), j);
     }
-    assert.match(journalPage('언론과 법', '(사)한국언론법학회').url, search);
+    // the pages the owner gave stand for the whole journal: the button is there, whether or not KCI has answered
+    for (const [j, p, host] of [['언론과 법', '(사)한국언론법학회', 'klep.or.kr'], ['노동법포럼', '노동법이론실무학회', 'sltp.jams.or.kr'], ['법과정책연구', '한국법정책학회', 'kalp.or.kr'], ['조세법연구', '한국세법학회', 'tax-asso.or.kr'], ['법학논총', '조선대학교 법학연구원', 'chosunlaw.jams.or.kr']]) {
+      const way = publisherRoute({...x, j, p}), route = way?.site || way;
+      assert.ok(route?.free && new URL(route.url).hostname === host, j); assert.match(societyButton({word: 'closed', route, target: null}, x), />학회에서 찾기<|>발행처에서 찾기</, j);
+    }
+    assert.match(societyButton({word: '', route: publisherRoute({...x, id: '', j: '언론과 법', p: ''}), target: null}, x), />학회에서 찾기</);   // (KCI's yearly list names no publisher)
+    assert.equal(publisherRoute({...x, j: '법학논총', p: '법학연구원'}), undefined);   // (which school's is not known)
+    assert.equal(publisherRoute({...x, j: '사회보장법연구', p: '서울대 사회보장법연구회'}), undefined);
     assert.doesNotMatch(readFileSync(new URL('app-paper-sheet.js', at), 'utf8') + readFileSync(new URL('journal-pages.js', at), 'utf8'), /jmMain\.kci/);
     // (the button reads as the list's does; a page of issues by its own name)
     const button = (route, y = x) => societyButton({word: 'closed', route, target: null}, y);
-    assert.match(button(publisherRoute({...x, j: '법과사회', p: '법과사회이론학회'})), /title="제목 복사 · 법과사회이론학회 원문 공개 사이트" data-title-copy>학회에서 찾기</);
+    assert.match(button(publisherRoute({...x, j: '미국헌법연구', p: '미국헌법학회'})), /title="제목 복사 · 미국헌법학회 원문 공개 사이트" data-title-copy>학회에서 찾기</);
     assert.match(button(publisherRoute({...x, j: '홍익법학', p: '법학연구소'})), /title="제목 복사 · 홍익법학 검색" data-title-copy>발행처에서 찾기</);
     assert.match(button(null, {...x, j: '중국법연구', p: '한중법학회'}), /data-title-copy="page">eArticle</);
     // (a board takes the title once it has been seen to answer; none has yet)

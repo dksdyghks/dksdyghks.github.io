@@ -69,7 +69,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
    const today=new Date().toISOString().slice(0,10),soc={j:'헌법학연구',p:'한국헌법학회'},seek={j:'민주법학',p:'민주주의법학연구회'},free={j:'공법연구',p:'한국공법학회'},paid={j:'법조',p:'사단법인 법조협회'};
    const N=n=>'ART0000001'+String(n).padStart(2,'0');
    const catalogue={pdf:{[N(20)]:['toji',today]},official:{[N(21)]:['knu','95','1'],[N(22)]:['kulri','1588621','325522']},
-     jams:{[N(23)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2','pdf'],[N(24)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2',''],[N(25)]:['kaiacl','INS000000900','SJ0000001781','SER000000003','2','']},
+     jams:{[N(23)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2','pdf'],[N(24)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2',''],[N(25)]:['acla','INS000000900','SJ0000001781','SER000000003','2','']},
      kci:{[N(30)]:'2026-12-14',[N(31)]:'2026-12-13'},kciPreview:{[N(31)]:'2026-12-14',[N(32)]:'2026-12-14',[N(33)]:'2026-12-14'}};
    const o='10118891';   // (the number only KCI's OAI record, which answers Y or N, leaves on a row)
    const cases=[  // [row, state, list button, what is said of it]
@@ -99,12 +99,12 @@ for(const room of ['1502','0608','_src/site/shelf']){
      [{id:N(22),j:'고려법학',p:'법학연구원',open:true,o},'kci','KCI 원문'],
      [{id:N(23),...soc,open:false,o},'file','학회 PDF'],
      [{id:N(24),...soc,open:false,o},'file','PDF'],
-     [{id:N(25),j:'세계헌법연구',p:'세계헌법학회한국학회',open:false,o},'page','학회 상세'],
+     [{id:N(25),j:'미국헌법연구',p:'미국헌법학회',open:false,o},'page','학회 상세'],
      [{id:N(30)},'kci','KCI 원문'],
      [{id:N(31),open:true,o},'notkci','','KCI에 원문 없음'],
      [{id:N(32)},'notkci','','KCI에 원문 없음'],
      [{id:N(33),...soc},'file','PDF'],
-     [{id:N(33),j:'세계헌법연구',p:'세계헌법학회한국학회'},'page','학회에서 찾기'],
+     [{id:N(33),j:'미국헌법연구',p:'미국헌법학회'},'page','학회에서 찾기'],
      [{id:'',open:false},'unknown','']
    ];
    for (const [row,state,button,none=''] of cases) {

@@ -171,7 +171,7 @@ def audit(rows, sources):
         for article, item in sources[channel].items():
             if article not in ids:
                 warnings.add(f"#14 {channel} outside snapshot {article}")
-            if channel == "official" and item[0] in ("moleg", "kicj", "knu", "inha", "kyobo", "gnu", "ks", "sila", "cudla", "ysl", "kolex", "kba", "skkuf", "skku", "konkuk", "jeju"):
+            if channel == "official" and item[0] in ("moleg", "kicj", "knu", "inha", "kyobo", "gnu", "ks", "sila", "cudla", "ysl", "kolex", "kba", "skkuf", "skku", "konkuk", "jeju", "kalp"):
                 routes[channel, tuple(item)].add(article)
             elif channel == "jams":
                 routes[channel, tuple(item[:5])].add(article)

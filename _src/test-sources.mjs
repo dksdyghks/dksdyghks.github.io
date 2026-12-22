@@ -153,7 +153,8 @@ for(const room of ['0608','1502']){
      ['일감부동산법학','법학연구소',['konkuk','123','33'],'pdf','http://ils.konkuk.ac.kr/board_common/file_download.asp?Board_Key=33&File_Key=123&flag=4',[['konkuk','123','34']]],
      ['법과정책','법과정책연구원',['jeju','123','1'],'article','https://lawins.jejunu.ac.kr/bbs/board.php?bo_table=policy_4&wr_id=123&bo_id=policy',[['jeju','123','2']]],
      ['국제법무','법과정책연구원',['jeju','123','1'],'article','https://lawins.jejunu.ac.kr/bbs/board.php?bo_table=policy_4&wr_id=123&bo_id=law',[['jeju','1/2','1']]],
-     ['경제규제와 법','법학연구소',['celpu','12','1'],'article','https://celpu.snu.ac.kr/bbs/board.php?bo_table=journal&wr_id=12',[['celpu','12','2']]]]){
+     ['경제규제와 법','법학연구소',['celpu','12','1'],'article','https://celpu.snu.ac.kr/bbs/board.php?bo_table=journal&wr_id=12',[['celpu','12','2']]],
+     ['법과정책연구','한국법정책학회',['kalp','1124','1'],'article','https://kalp.or.kr/bbs/board.php?bo_table=article1&wr_id=1124',[['kalp','1124','2'],['kalp','123456','1']]]]){
      const x={...visible,id:'ART000000041',j,p}, r=route(x,{official:{[x.id]:good}});
      assert.equal(r.type,type,j);assert.equal(r.url,url);assert.equal(!!r.directFirst,type==='pdf');
      for(const bad of bads)assert.equal(route(x,{official:{[x.id]:bad}}).type,'search',j);
@@ -177,8 +178,8 @@ for(const room of ['0608','1502']){
      const x=ids.get(id);
      if(!x) continue; // the rolling catalogue can age out an older paper
      const out=route(x),url=new URL(out.url);
-     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.kolex.or.kr','www.koreanbar.or.kr','sls.skku.edu','ils.konkuk.ac.kr','lawins.jejunu.ac.kr','celpu.snu.ac.kr'].includes(url.host));
-     assert.equal(out.type,['cri','kulri','dongguk','skkui'].includes(host)?'issue':['sila','ysl','kolex','kba','jeju','celpu'].includes(host)?'article':'pdf');
+     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.kolex.or.kr','www.koreanbar.or.kr','sls.skku.edu','ils.konkuk.ac.kr','lawins.jejunu.ac.kr','celpu.snu.ac.kr','kalp.or.kr'].includes(url.host));
+     assert.equal(out.type,['cri','kulri','dongguk','skkui'].includes(host)?'issue':['sila','ysl','kolex','kba','jeju','celpu','kalp'].includes(host)?'article':'pdf');
      if(!['cri','kulri','dongguk','skkui','celpu'].includes(host)){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
    }
    assert.ok(pdf.size>=141);
@@ -339,7 +340,10 @@ for(const room of ['0608','1502']){
    const f=await fixture(),x={id:'ART000000036',t:'가상의 연구',open:false,o:'oai:1'};
    for (const [j,p,host,sere] of [['공법학연구','한국비교공법학회','kcpla'],['기업법연구','한국기업법학회','kbla'],['노동법학','한국노동법학회','ksll'],['동아법학','법학연구소','dongalaw'],
      ['강원법학','비교법학연구소','cls'],['행정법연구','행정법이론실무학회(行政法理論實務學會)','kalpa'],['법학연구','한국법학회','koreanlaw','001305'],['법학연구','법학연구원','ils','002101'],
-     ['법학연구','충남대학교 법학연구소','cnulawi','SER000011700'],['법학논총','법학연구소','cnuils','002100'],['헌법학연구','한국헌법학회','k-cla']]) {
+     ['법학연구','충남대학교 법학연구소','cnulawi','SER000011700'],['법학논총','법학연구소','cnuils','002100'],['헌법학연구','한국헌법학회','k-cla'],
+     ['한양법학','한양법학회','hylaw'],['국제법학회논총','대한국제법학회','ksil'],['법이론실무연구','사단법인 한국법이론실무학회','kltp'],['세계헌법연구','세계헌법학회한국학회','kaiacl'],['법과사회','법과사회이론학회','klsa'],
+     ['부동산경영','한국부동산경영학회','krebs'],['집합건물법학','한국집합건물법학회','kabl'],['노동법포럼','노동법이론실무학회','sltp'],['환경법과 정책','비교법학연구소','cls'],['언론과 법','(사)한국언론법학회','klep'],
+     ['법학논총','조선대학교 법학연구원','chosunlaw','SER000000827']]) {
      const row={...x,j,p,sere},way=f.publisherRoute(row);
      assert.equal(way?.url,'https://'+host+'.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI000000036',j+p);
      assert.match(f.paperShortcut(row),/poDownload[^>]*>PDF</);
@@ -347,7 +351,7 @@ for(const room of ['0608','1502']){
      assert.match(f.paperShortcut({...row,open:true}),/KCI 원문/);
      for (const other of [{id:''},{p:'다른학회'}]) assert.doesNotMatch(f.paperShortcut({...row,...other}),/poDownload/);
    }
-   for (const [j,p,sere] of [['토지공법연구','한국토지공법학회'],['법학논총','법학연구소','001798'],['법학연구','법학연구소','SER000002238'],['법학연구','한국법학회']])
+   for (const [j,p,sere] of [['토지공법연구','한국토지공법학회'],['미국헌법연구','미국헌법학회'],['비교사법','한국비교사법학회'],['법학논총','법학연구소','001798'],['법학연구','법학연구소','SER000002238'],['법학연구','한국법학회']])
      assert.doesNotMatch(f.paperShortcut({...x,j,p,sere}),/poDownload/);
    const row={...x,j:'공법학연구',p:'한국비교공법학회'};
    f.paperActions({isConnected:true},row);await f.paperLinks();await tick();
@@ -360,7 +364,7 @@ for(const room of ['0608','1502']){
    const slot=x=>{const [,tag,innerHTML]=/^<span ([^>]*)>([\s\S]*)<\/span>$/.exec(paperShortcut(x));
      return {dataset:Object.fromEntries([...tag.matchAll(/data-([\w-]+)="([^"]*)"/g)].map(m=>[m[1].replace(/-(\w)/g,(_,c)=>c.toUpperCase()),m[2]])),innerHTML};};
    const x={id:'ART000000037',t:'가상의 연구',a:[],open:false,o:'oai:1'};
-   slots.push(slot({...x,j:'국제법학회논총',p:'대한국제법학회'}),slot({...x,j:'저스티스',p:'한국법학원'}),slot({...x,o:'',j:'국제법학회논총',p:'대한국제법학회'}));
+   slots.push(slot({...x,j:'가상법학',p:'가상법학회'}),slot({...x,j:'저스티스',p:'한국법학원'}),slot({...x,o:'',j:'가상법학',p:'가상법학회'}));
    const was=slots.map(s=>s.innerHTML);
    assert.match(was[0],/KCI에 원문 없음/);assert.match(was[1],/무료 원문 없음/);assert.equal(was[2],'');
    await paperLinks();
