@@ -327,9 +327,7 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .rd-pages .pg { position: relative; margin: 14px auto 0; left: auto; transform: none; }
 .pg-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }   /* (reader.js places it on the part of the page seen) */
 .pg-detail { position: absolute; display: block; pointer-events: none; }   /* the zoomed-in page's part on the screen, drawn at the screen's sharpness (reader.js detail) */
-.pg-marks, .pg-hits { position: absolute; inset: 0; pointer-events: none; }
-.pg-marks { z-index: 1; }
-.pg-hits { z-index: 1; }
+.pg-marks, .pg-hits { position: absolute; inset: 0; z-index: 1; pointer-events: none; mix-blend-mode: multiply; }   /* (a layer with a z-index is mixed alone: without its own multiply the coats inside it lie over the letters and grey them) */
 .mk { position: absolute; display: block; }
 .mk.hl { background: var(--c); mix-blend-mode: multiply; opacity: .45; border-radius: 2px; margin-top: -0.06em; padding-bottom: 0.12em; }
 .mk-g { position: absolute; inset: 0; opacity: .45; mix-blend-mode: multiply; }   /* one coat per colour */
