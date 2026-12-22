@@ -44,7 +44,7 @@ test('KCI XML preserves IDs, author and month and fails closed for invalid recor
  assert.equal(data.rows[0].id,'ART003414947');assert.deepEqual(data.rows[0].a,['안동인']);assert.equal(data.rows[0].m,'11');
 });
 for (const room of ['1502','0608']) {
-  const load=()=>loadPart(new URL('../'+room,import.meta.url),'kciq.js',device().env);
+  const load=()=>loadPart(new URL('../'+room,import.meta.url),['kciq.js','paperonly.js'],device().env);
   test(room+' uses the shipped index for every archive ID, including missing journals and search terms',async()=>{
     const {search,journals}=await load();
     const all=await search('',{size:200000}), v=JSON.parse(published('index.json'));
@@ -132,7 +132,9 @@ for (const room of ['1502','0608']) {
       const key=issue.j+'\u0001'+(venue?venue[1]:first.p);
       if(!cache.has(key))cache.set(key,await issues(key));
       const item=cache.get(key).issues.find(x=>x.key===[issue.v,issue.i,issue.y].join('|'));
-      assert.equal(item?.n,issue.ids.length,key);
+      // (the heading counts papers; the contents are compared whole, a 정오표 among them)
+      const papers=issue.ids.filter(id=>{const x=records.find(r=>r.id===id);return !x || !aside({...x,journal:x.j});});
+      assert.equal(item?.n,papers.length,key);
       const url=new URL(item.kciUrl);
       assert.equal(url.origin,'https://www.kci.go.kr');
       assert.equal(url.searchParams.get('sereId'),issue.sere);
@@ -149,7 +151,7 @@ test('a sparse KCI title response gets one independent keyword query and merges 
    return '<MetaData><outputData><result><total>'+ids.length+'</total></result>'+ids.map(article).join('')+'</outputData></MetaData>';
  }};
  const clean=x=>String(x||''),papers={clean,mainTitle:clean,tidyTitle:clean,norm:clean};
- const {Feed}=await loadPart(shelf,'pfind.js',{papers,api,naming:{personName:clean,hangulize:clean},kciq:{words:s=>s.split(' ')},terms:{}},{expose:['Feed']});
+ const {Feed}=await loadPart(shelf,['pfind.js','paperonly.js'],{papers,api,naming:{personName:clean,hangulize:clean},kciq:{words:s=>s.split(' ')},terms:{}},{expose:['Feed']});
  const f=new Feed('공권력','ARTICLE'), s=f.source('kci:rel','kci',{sort:'rel'});
  f.cur={ids:['kci:rel'],add(id,k,o){this.ids.push(id);f.source(id,k,o)}};
  await f.pull(s);await Promise.all([...f.srcs.values()].map(x=>x.p));
@@ -184,7 +186,7 @@ test('a partial, duplicate, off-month or repeated KCI page cannot move the curso
 });
 test('case lookup rejects neighbouring digits, merges catalogues, reports partial outages and retries',async()=>{
   const clean=x=>String(x||''),papers={clean,mainTitle:clean,tidyTitle:clean,norm:clean};
-  const {ASK,caseResults}=await loadPart(shelf,'pfind.js',{papers,api:{},naming:{personName:clean,hangulize:clean},kciq:{},terms:{}},{expose:['ASK']});
+  const {ASK,caseResults}=await loadPart(shelf,['pfind.js','paperonly.js'],{papers,api:{},naming:{personName:clean,hangulize:clean},kciq:{},terms:{}},{expose:['ASK']});
   let count=0;
   const hit={kci:'ART123456789',t:'2020 헌마 1743 결정 평석',a:['가'],y:2026};
   ASK.idx=async()=>{count++;return {rows:[{...hit,src:'idx'},{t:'2020헌마17430 결정',src:'idx'}],total:2}};
@@ -232,6 +234,7 @@ for (const room of ['1502','0608']) {
 import * as cases from './site/shelf/cases.js';
 import * as laws from './site/shelf/laws.js';
 import { appText } from './lib-app-source.mjs';
+import { aside } from './site/shelf/paperonly.js';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
 for(const room of ['1502','0608']){
  const app=appText(new URL('../'+room+'/app.js',import.meta.url));
@@ -254,7 +257,7 @@ for(const room of ['1502','0608']){
    assert.ok(app.includes('paperCaseText(abs)'));
  });
  test(room+' every linked number can retrieve its source paper',async()=>{
-   const {search}=await loadPart(new URL('../'+room,import.meta.url),'kciq.js',device().env), found=new Map();
+   const {search}=await loadPart(new URL('../'+room,import.meta.url),['kciq.js','paperonly.js'],device().env), found=new Map();
    let checked=0;
    for (const r of records) for (const value of [r.t,r.ab]) {
      for(const m of render(value).matchAll(/data-paper-ref="([^"]+)"/g)){
@@ -303,7 +306,7 @@ test('a delayed KCI request is not a failed page, and its late answer remains us
   const timers=[], requests=[];
   const api={kciSearch:()=>new Promise((resolve,reject)=>requests.push({resolve,reject}))};
   const clean=x=>String(x||''), papers={clean,mainTitle:clean,tidyTitle:clean,norm:clean};
-  const {Feed}=await loadPart(shelf,'pfind.js',{
+  const {Feed}=await loadPart(shelf,['pfind.js','paperonly.js'],{
     papers,api,naming:{personName:clean,hangulize:clean},kciq:{words:s=>s.split(' ')},terms:{},
     setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length},clearTimeout:()=>{}
   },{expose:['Feed']});

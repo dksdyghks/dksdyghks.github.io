@@ -30,7 +30,7 @@ for (const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502'
       assert.ok(list.every(row=>!hidden.has(row.id)));
     }
     const clean=s=>String(s||'');
-    const p=await loadPart(new URL(dir,import.meta.url),'pfind.js',{api:{},
+    const p=await loadPart(new URL(dir,import.meta.url),['pfind.js','paperonly.js'],{api:{},
       papers:{norm:clean,clean,mainTitle:clean,tidyTitle:clean,koFirst:x=>x},naming:{personName:clean,hangulize:clean},
       kciq:{words:s=>s.split(' '),bare:clean},terms:{expand:()=>[],isLegalTerm:()=>false}},{expose:['Feed']});
     const f=new p.Feed('행정소송','ARTICLE');

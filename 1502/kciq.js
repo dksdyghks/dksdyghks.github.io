@@ -9,6 +9,7 @@
 // The files are fetched as needed, each checked against the hash the manifest gives it, and kept on this device under that
 // hash until a manifest no longer names it, so a search asked again, or offline, is answered at once.
 import * as store from './store.js';
+import * as paperonly from './paperonly.js';
 
 const BASE = new URL('./kciq/', import.meta.url);
 const LETTERS = /[^0-9A-Za-zㄱ-ㆎ가-힣㐀-䶿一-鿿豈-﫿]+/g;
@@ -159,6 +160,13 @@ function intersect(lists) {
   }
   return { ids, lvl };
 }
+// the places of the pieces that are not papers (paperonly.js): the listed rows, and of the newer ones those told by what they say
+const asides = (v) => once(v, 'asides', async () => {
+  const { upto, rows } = paperonly.listed(v), out = new Set();
+  for (const id of rows) if (v.at[id] >= 0) out.add(v.at[id]);
+  for (const { place, row } of v.tail) if (v.order[place] >= upto && paperonly.aside(rowFrom(v, row))) out.add(place);
+  return out;
+});
 // what was found, each as hit(place, level) → the places, newest first, and their levels
 const hit = (place, level) => place * 2 + level;
 function found(hits, more) {
@@ -417,7 +425,10 @@ async function wordHits(v,q) {
 const json = (buf) => JSON.parse(new TextDecoder().decode(buf));
 const blockLines = (v, b) => part(v, `m/${b}.tsv`, (buf) => new TextDecoder().decode(buf).split('\n').slice(0, -1));
 async function rowOf(v, place) {
-  const id = v.order[place], row = (await blockLines(v, Math.floor(id / v.block)))[id % v.block].split('\t');
+  const id = v.order[place];
+  return rowFrom(v, (await blockLines(v, Math.floor(id / v.block)))[id % v.block].split('\t'));
+}
+function rowFrom(v, row) {
   const [kid, o, j, ym, vol, iss, fp, lp, open, cites, doi, authors, title, ab, annual] = row;
   const jn = v.journals[Number(j)];
   // (a paper of KCI's yearly list: no month, and its keywords where the abstract would be — kept as keywords, not shown as one)
@@ -497,6 +508,7 @@ async function doiAt(v,doi) {
 //   y0, y1    the years to keep (inclusive)
 //   sort      'rel' (title first, then abstract, each newest), 'new' (newest), 'cited' (most cited), 'issue' (a journal:
 //             newest issue first) — 'rel' needs q; without q it falls back to 'new'
+//   papers    only papers: not an issue's own pieces (발간사, 목차, 토론문 …)
 //   → { total, rows: [{…, at: 'title'|'abstract'}], common, left, journals: v.journals, n: v.n }
 export async function search(q, options) {
   return withIndex(v=>searchAt(v,q,options));
@@ -518,7 +530,7 @@ async function openHits(v, q) {
   for (const m of [b, a]) m.ids.forEach((id, k) => level.set(id, Math.min(m.lvl[k], level.get(id) ?? 1)));
   return a.common || b.common ? (b.ids.length > a.ids.length ? b : a) : found([...level].map(([id, l]) => hit(id, l)));
 }
-async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, vol = '', iss = '', sort = 'rel', page = 1, size = 20, facets = false } = {}) {
+async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, vol = '', iss = '', sort = 'rel', page = 1, size = 20, facets = false, papers = false } = {}) {
   if (!v) throw broken('unavailable');
   const hasQ = words(q).length > 0;
   const doi = doiInput(q);
@@ -538,6 +550,7 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, vol = '', iss =
   }
   const lo = y0 * 13, hi = y1 * 13 + 12;   // ym = year*13 + month (0 when the month is unknown), so Dec and an unknown month of the next year never collide
   ids = ids.filter((i) => !f.ym[i] || (f.ym[i] >= lo && f.ym[i] <= hi));   // the year first, so the journal tally covers the whole answer
+  if (papers && !doi) { const out = await asides(v); ids = ids.filter((i) => !out.has(i)); }
   let jsel = -1;   // journal may be an index, or "name\u0001publisher" (as a journal's name is tapped)
   if (typeof journal === 'string' && journal) { const [nm, pb] = journal.split('\u0001'); jsel = v.journals.findIndex((j) => j[0] === nm && (j[1] || '') === (pb || '')); }
   else if (typeof journal === 'number') jsel = journal;
@@ -551,7 +564,7 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, vol = '', iss =
   }
   // (ascending places: newest first)
   ids.sort(sort === 'cited' ? (a, b) => f.c[b] - f.c[a] || a - b : hasQ && sort === 'rel' ? (a, b) => lvl[a] - lvl[b] || a - b : (a, b) => a - b);
-  const rows = await Promise.all(ids.slice((page - 1) * size, page * size).map(async (i) => ({ ...await rowOf(v, i), at: ['title', 'abstract'][lvl[i]] })));
+  const rows = await Promise.all(ids.slice((page - 1) * size, page * size).map(async (i) => ({ ...await rowOf(v, i), at: ['title', 'abstract'][lvl[i]] }))).then((l) => (papers && !doi ? l.filter((x) => !paperonly.aside(x)) : l));   // (a row the list does not reach yet)
   return { total: ids.length, rows, common: common && !venues, left, journals: v.journals, jFacet, n: v.n };
 }
 // the journals, as [name, publisher, count], most papers first (for the 골라 보기 list)
@@ -559,7 +572,7 @@ export async function journals() { const v = await version(); return v ? v.journ
 export async function ready() { return !!(await version()); }
 // 8차: a journal's issues in the index, newest first, for the journal page's headers — journal as search takes it (an
 // index, or "name\u0001publisher"). Each issue: its volume and number as KCI gives them, its month ('2026. 10.'; the year
-// alone when the month is unknown), how many of its papers the index holds, its key (issueKey of a row, for grouping a
+// alone when the month is unknown), how many papers of it the index holds, its key (issueKey of a row, for grouping a
 // list's rows under it), and gapAfter: true when the issue after it in the list (the older one) is not the one before it
 // (same volume and a number more than one apart, or volumes more than one apart, or the next older volume's last issue
 // not reached: 제23권 제3호 → 제21권 제1호) — the issues between are ones the index has not gathered. from / to: the oldest
@@ -576,14 +589,15 @@ export async function issues(journal) {
   for (const x of r.rows) {
     const k = issueKey(x);
     let g = at.get(k);
-    if (!g) { g = { vol: x.v || '', no: x.i || '', date: x.y ? `${x.y}.${x.m ? ` ${x.m}.` : ''}` : '', n: 0, key: k, ym: Number(x.y || 0) * 13 + Number(x.m || 0) }; at.set(k, g); }
-    g.n++;
+    if (!g) { g = { vol: x.v || '', no: x.i || '', date: x.y ? `${x.y}.${x.m ? ` ${x.m}.` : ''}` : '', n: 0, key: k, ym: Number(x.y || 0) * 13 + Number(x.m || 0), all: 0 }; at.set(k, g); }
+    g.all++;
+    if (!paperonly.aside(x)) g.n++;
   }
   const first=r.rows[0];
   const ji=v.journals.findIndex(j=>j[0]===first.journal && j[1]===first.publisher);
   for (const g of at.values()) {
     const [sere,vol,n]=v.checked?.[ji+'|'+g.key] || [];
-    if (g.n===n && /^(?:SER|[A-Z])?\d{5,12}$/.test(sere) && /^VOL\d{6,12}$/.test(vol))
+    if (g.all===n && /^(?:SER|[A-Z])?\d{5,12}$/.test(sere) && /^VOL\d{6,12}$/.test(vol))
       g.kciUrl='https://www.kci.go.kr/kciportal/po/search/poSereArtiList.kci?sereId='+sere+'&volIsseId='+vol;
   }
   const list = [...at.values()].sort((a, b) => b.ym - a.ym || (Number(b.vol) || 0) - (Number(a.vol) || 0) || (Number(b.no) || 0) - (Number(a.no) || 0));
@@ -601,5 +615,6 @@ export async function issues(journal) {
     g.gapAfter = !!gap;
     if (gap) gaps++;
   });
-  return { issues: list.map(({ ym, ...g }) => g), from: list[list.length - 1].date, to: list[0].date, count: r.rows.length, gaps };
+  const told = list.filter((g) => g.n);   // (an issue known only by its table of contents has no paper to head)
+  return { issues: told.map(({ ym, all, ...g }) => g), from: list[list.length - 1].date, to: list[0].date, count: told.reduce((n, g) => n + g.n, 0), gaps };
 }

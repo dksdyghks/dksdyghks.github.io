@@ -25,7 +25,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     }};
     const papers = await loadPart(home,'papers.js',{api,naming});
     let calls = 0;
-    const works = (await loadPart(home,'pfind.js',{papers,naming,kciq:{search:async()=>{calls++;return {rows:index}}}})).researcherWorks;
+    const works = (await loadPart(home,['pfind.js','paperonly.js'],{papers,naming,kciq:{search:async()=>{calls++;return {rows:index}}}})).researcherWorks;
     return {papers,works,calls:()=>calls};
   }
   test(dir+' selected researcher excludes known namesakes from KCI, unrestricted name search retains them',async()=>{

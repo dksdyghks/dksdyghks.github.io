@@ -114,6 +114,23 @@ for(const room of ['0608','1502']){
      assert.notEqual(route(medical,{official:{[medical.id]:bad}})?.type,'pdf');
    assert.notEqual(route({...medical,p:'다른 기관'},{official:{[medical.id]:['ks','202100000000001','1']}})?.type,'pdf');
    assert.notEqual(route({...medical,j:'법제'},{official:{[medical.id]:['ks','202100000000001','1']}})?.type,'pdf');
+   // 비교법연구: the PDF of the whole issue, from either folder of the college's site.
+   const comparative={...visible,id:'ART000000037',j:'비교법연구',p:'비교법문화연구소'}, hex='0123456789ABCDEF0123456789ABCDEF.pdf';
+   const moved=route(comparative,{official:{[comparative.id]:['dongguk','197396',hex]}});
+   assert.equal(moved.type,'issue');
+   assert.equal(decodeURIComponent(moved.url),'https://law.dongguk.edu/cmmn/fileDown.do?filename=비교법연구.pdf&filepath=/law/files/article/research3/197396/&filerealname='+hex);
+   assert.match(route(comparative,{official:{[comparative.id]:['dongguk','17132','3529426314_3bdG8qFS_EBB984.pdf']}}).url,/filepath=\/old_files\/law\/data\/file\/law5_4_1\/&filerealname=3529426314_3bdG8qFS_EBB984\.pdf$/);
+   assert.equal(route(comparative,{official:{}}).type,'search');   // (an issue not on the list: the publisher's own page)
+   for(const bad of [['dongguk','197396','../'+hex],['dongguk','197396',hex+'&x=1'],['dongguk','1/2',hex],['dongguk','197396','목차.pdf'],['dongguk','197396',1]])
+     assert.equal(route(comparative,{official:{[comparative.id]:bad}}).type,'search');
+   assert.notEqual(route({...comparative,p:'다른 기관'},{official:{[comparative.id]:['dongguk','197396',hex]}})?.type,'issue');
+   // 서울국제법연구: the paper's own post is a page, never offered as a PDF nor counted as a readable file.
+   const seoul={...visible,id:'ART000000038',j:'서울국제법연구',p:'서울국제법연구원'}, post=['sila','4139','1'];
+   const page=route(seoul,{official:{[seoul.id]:post}});
+   assert.equal(page.type,'article');assert.equal(page.format,undefined);assert.equal(page.url,'https://sila.or.kr/article/publications/4/4139/');
+   for(const bad of [['sila','4139','2'],['sila','4139/..','1'],['sila','41390000','1']])
+     assert.equal(route(seoul,{official:{[seoul.id]:bad}}).type,'search');
+   assert.notEqual(route({...seoul,p:'다른 기관'},{official:{[seoul.id]:post}})?.type,'article');
    const myongji={...visible,id:'ART000000035',j:'명지법학',p:'법학연구소'};
    assert.equal(route(myongji,{official:{[myongji.id]:['kyobo','4010070433082','16453548']}}).url,
      'https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433082&artlNum=16453548&mmbrId=external&termlDvsnCode=P');
@@ -132,9 +149,9 @@ for(const room of ['0608','1502']){
      const x=ids.get(id);
      if(!x) continue; // the rolling catalogue can age out an older paper
      const out=route(x),url=new URL(out.url);
-     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr'].includes(url.host));
-     assert.equal(out.type,host==='cri'||host==='kulri'?'issue':'pdf');
-     if(host!=='cri'&&host!=='kulri'){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
+     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr'].includes(url.host));
+     assert.equal(out.type,['cri','kulri','dongguk'].includes(host)?'issue':host==='sila'?'article':'pdf');
+     if(!['cri','kulri','dongguk'].includes(host)){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
    }
    assert.ok(pdf.size>=141);
    paperActions({isConnected:true},issue);await tick();

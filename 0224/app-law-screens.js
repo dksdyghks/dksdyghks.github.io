@@ -524,7 +524,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       }
       const tail = art.art === '전문' ? '전문' : `제${art.art}조${art.sub ? '의' + art.sub : ''}${art.para ? `제${art.para}항` : ''}`;
       const names = art.law === '헌법' ? ['헌법', '대한민국헌법'] : [art.law.replace(/\s+/g, '')];
-      mineSec(box, names.flatMap((nm) => [nm + tail, '「' + nm + '」' + tail]), q, live, null, undefined, art);
+      mineSec(box, names.flatMap((nm) => [nm + tail, '「' + nm + '」' + tail]), q, live, art);
       shown();
       if (num && watchOf(art)) watchCounts(art).then((c) => { if (live()) watchSeen(art, c); }, () => {});   // (opened: what is new is seen)
       if (num) artInterps($('[data-sec="artexpc"]', box), law, art, live);
@@ -679,21 +679,18 @@ function casesLink(at, q, art, live, law) {
 }
 // the shelf's papers that cite what was looked up, right under it
 // (art: an article, found where the papers cite it however they write it — pageHits' articleFinder)
-function mineSec(box, keys, q, live, after, says = '편이 인용', art = null, quiet = false) {
+function mineSec(box, keys, q, live, art = null) {
   // (a place of its own from the start — its head says how far the reading has come — and its rows added under it; none found:
-  // one line says so. quiet: shown only when there are some, as on 논문 찾기)
-  const sec = el('section', 'mine-sec' + (quiet ? '' : ' slot is-wait'), `<h2 class="sec-h${quiet ? '' : ' slot-h'}">내 책장에서 <span class="sec-n"></span>${quiet ? '' : '<span class="slot-st">찾는 중</span>'}</h2><div class="list mine-list"></div>`);
-  if (quiet) sec.hidden = true;
-  if (after) after.after(sec); else box.appendChild(sec);
+  // one line says so)
+  const sec = el('section', 'mine-sec slot is-wait', '<h2 class="sec-h slot-h">내 책장에서 <span class="sec-n"></span><span class="slot-st">찾는 중</span></h2><div class="list mine-list"></div>');
+  box.appendChild(sec);
   const list = $('.mine-list', sec), n = $('.sec-n', sec), st = $('.slot-st', sec);
   let fin = null; const out = new Promise((ok) => { fin = ok; });   // (what was found, once every paper is read)
   pageHits(keys.map((k) => k.toLowerCase()), live, (results, done, all) => {
     if (done === all && fin) { const f = fin; fin = null; setTimeout(() => f(results.slice()), 0); }
-    if (quiet) { const hide = !results.length && done === all; if (sec.hidden !== hide) sec.hidden = hide; }
     patchList(list, results.slice(0, 40), (r) => r.f.id, (r) => fileRow(r.f, snipsHtml(r, q)));
-    setText(n, results.length && done === all ? `${results.length}${says}` : '');
-    if (quiet) setText(n, done < all ? `찾는 중 ${done}/${all}` : results.length ? `${results.length}${says}` : '');
-    else if (done < all) setText(st, `찾는 중 ${done}/${all}`);
+    setText(n, results.length && done === all ? `${results.length}편이 인용` : '');
+    if (done < all) setText(st, `찾는 중 ${done}/${all}`);
     else slotState(sec, results.length, all ? `${all}편에는 인용한 곳이 없습니다` : '본문을 읽은 논문이 아직 없습니다');
     lazyThumbs();
   }, art).catch(() => {}).finally(() => { if (fin) fin([]); });
@@ -1088,4 +1085,4 @@ function oldHist(box, note) {
     pick();
   };
 }
-export { caseCard, lawView, lawQ, citedCase, caseLike, unhash, syncFind, lhRow, shortLaw, forgetRecent, renderLaw, tlGo, mineSec, lawRow, ruleRows, hintOf, lawErr, goneText, chTitle, aheadNote, diffParas, articleCard, dotDayOf };
+export { caseCard, lawView, lawQ, citedCase, caseLike, unhash, syncFind, lhRow, shortLaw, forgetRecent, renderLaw, tlGo, lawRow, ruleRows, hintOf, lawErr, goneText, chTitle, aheadNote, diffParas, articleCard, dotDayOf };

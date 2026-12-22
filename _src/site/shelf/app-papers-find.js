@@ -6,9 +6,7 @@ import { pressedAt } from './app-shell.js';
 import { KH, kciHiddenReady, kciHidden, kciIssue, kciWhen, kciRow, kciExtras, kciExtraReady, kciAddSaved, kciNewSec } from './app-kci.js';
 import { favKey, favX, favOf, favBtn, favPress, favSec } from './app-favs.js';
 import { openCheckedPdf, campusSec, paperLinks, paperShortcut, kciSheet, elsewhereRow, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
-import { mineSec } from './app-law-screens.js';
 import { srcGo } from './app-bills.js';
-import { lazyThumbs } from './app-list.js';
 import { upload } from './app-upload.js';
 import { hasAuthor } from './app-paper-info.js';
 import { downNote } from './app-settings.js';
@@ -231,7 +229,6 @@ async function paperResults(cIn, c, q, live) {
       <p class="pp-scope"><span class="pp-src">찾는 중…</span></p><div class="pp-opts" role="group" aria-label="자료 종류">${ppKindsHtml(kind)}</div><div class="list law-list kci-list pp-klist"><p class="none">찾는 중…</p></div></section>`;
     $(':scope > .pp-res', c).onclick = (e) => { ppPick(e.target, cIn); };
   }
-  kci.journals().then(pfind.setJournals, () => {});   // (KCI's journals: a journal it lists is never taken for a magazine)
   // still typing: the servers are asked only once the words have stood PP_STAND since the last letter (Enter asks at once),
   // and only if the box still says them
   if (how === 'typing' && navigator.onLine) {
@@ -313,8 +310,8 @@ function ppRow(r, shelf, jOf, kind) {
   const meta = [who ? esc(who) : '', ...where, when ? esc(when) : ''].filter(Boolean).join(' · ');
   // (KCI 등재 · 등재후보 only where an answer said so of the journal: a bare 'KCI' would read as that standing, and it only
   // meant that KCI's record had come back)
-  const grade = art ? pfind.gradeOf(r) : '', mag = art && pfind.venue(r) === 1;
-  const badges = `${grade ? ` <em class="pp-kcib">${esc(grade)}</em>` : ''}${mag ? ' <em class="pp-mag">잡지</em>' : ''}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${r.c ? ` <em class="pp-cited">피인용 ${r.c}</em>` : ''}`;
+  const grade = art ? pfind.gradeOf(r) : '';
+  const badges = `${grade ? ` <em class="pp-kcib">${esc(grade)}</em>` : ''}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${r.c ? ` <em class="pp-cited">피인용 ${r.c}</em>` : ''}`;
   const ab = r.ab ? `<span class="pp-ab">${paperExcerpt(r.ab, S.pq)}</span>` : '';
   // (즐겨찾기 beside the row, worked out here: a row drawn again — repaint — keeps it as it stands)
   const fx = favX(r), fk = favOf(fx), key = fk || favKey(fx);
@@ -414,44 +411,29 @@ function openPaper(r, back) {
   kciSheet(ppKci(r), back);
 }
 function ppPaint(cIn, c, q, f, v, jl, live) {
-  if (c.dataset.kq !== q) {   // 내 책장에서 and 다른 곳에서: once per question (a sort, a kind or a journal leaves them as they are)
+  const kind = v.f.kind, sort = v.sort, art = kind === 'ARTICLE' || kind === '';
+  if (c.dataset.kq !== q) {   // (once per question: a sort, a kind or a journal leaves what is under the list as it is)
     c.dataset.kq = q;
-    // (the list is drawn now; the last question's 내 책장에서 and 국회입법조사처 stay, faded, until this question's are ready —
-    // read from the stored texts, a moment — so the screen never drops to the list alone and grows back under the reader)
-    const oldTail = [...c.children].filter((x) => !x.matches('.pp-res'));
-    const fresh = document.createRange().createContextualFragment(`<section class="pp-res pp-kci"></section><section class="pp-mine-sec"></section><section class="nr-sec" hidden></section>${elsewhereRow(q)}`);
-    const nres = fresh.firstElementChild, mine = $('.pp-mine-sec', fresh), nr = $('.nr-sec', fresh);
-    const oldRes = c.querySelector(':scope > .pp-res');
-    if (oldRes) oldRes.replaceWith(nres); else c.prepend(nres);
-    const tail = [...fresh.childNodes];
-    let swapped = false;
-    const swap = () => {
-      if (swapped) return; swapped = true;
-      if (!nres.isConnected) return;
-      for (const x of oldTail) x.remove();
-      nres.after(...tail);
-      lazyThumbs();
-    };
-    if (!oldTail.length) swap();
-    // 국회입법조사처's reports whose titles hold the words (nars.js, loaded on first use; nothing found: nothing shown)
-    pfind.narsSection(nr, q, { upload, toast, live, mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) });
-    let read = null;
-    if (q.replace(/\s+/g, '').length >= 2) read = mineSec(mine, [q.replace(/\s+/g, '')], q, live, null, '편 본문에', null, true);
-    if (!swapped) {
-      const t0 = Date.now();
-      // (ready: every stored text read — a moment; a device still fetching texts swaps at 1.2 s and the section fills in place)
-      const look = () => { if (swapped || !live()) return; if (!read || Date.now() - t0 > 1200) swap(); else requestAnimationFrame(look); };
-      if (read) read.then(swap, swap);
-      requestAnimationFrame(look);
-    }
+    c.innerHTML = `<section class="pp-res pp-kci"></section><section class="nr-sec" hidden></section>${elsewhereRow(q)}`;
+  }
+  // 국회입법조사처's reports whose titles hold the words (nars.js, loaded on first use; nothing found: nothing shown) — no papers,
+  // so only where every kind is asked for
+  const nr = $(':scope > .nr-sec', c);
+  if (kind) { if (nr.dataset.on) nr.outerHTML = '<section class="nr-sec" hidden></section>'; }
+  else if (!nr.dataset.on) {
+    nr.dataset.on = '1';
+    pfind.narsSection(nr, q, { upload, toast, live: () => S.view.kind === 'papers', mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) });
   }
   const res = $(':scope > .pp-res', c), token = {};
   if (res._unhear) res._unhear();
   res._token = token;
   res.classList.remove('pp-stale', 'is-stale');
-  const kind = v.f.kind, sort = v.sort, art = kind === 'ARTICLE' || kind === '';
-  if (!v.j && !f.facet?.length) f.facet = pfind.journalsOf(f, ppSearchHidden);
-  const facet = !art ? [] : f.facet && f.facet.length ? f.facet.filter((e,i) => i < 8 || e.name.includes('\u0001')) : v.j ? [{ name: S.pj, n: 0 }] : [];
+  // (the index, which counts the journals over its whole answer, still at it: their row stands empty and is filled then — the
+  // few papers here would name other journals, in another order)
+  const telling = () => art && !v.j && !f.facet?.length && v.srcs.some((s) => s.base === 'idx' && s.state === 'busy');
+  if (!v.j && !f.facet?.length && !telling()) f.facet = pfind.journalsOf(f, ppSearchHidden);
+  const journals = () => (!art ? [] : f.facet && f.facet.length ? f.facet.filter((e,i) => i < 8 || e.name.includes('\u0001')) : v.j ? [{ name: S.pj, n: 0 }] : []);
+  let facet = journals();
   const rows = v.shown.filter((r) => !ppSearchHidden(r));
   if (rows.length < pfind.PAGE) rows.push(...v.next(pfind.PAGE - rows.length, ppSearchHidden));
   const jOf = ppJournalOf(jl);
@@ -462,7 +444,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   const onScreen = () => { const s = new Set(); for (const r of drawn.keys()) for (const b of r.srcs) s.add(b); return s; };
   const atPaint = new Set(v.srcs.filter((s) => s.state === 'ok').map((s) => s.id)), lateFrom = new Set();
   let lastG = null, late = null, busy = false;
-  // rows in the view's order, a line above each group after the first (잡지 · 기사 3편 …)
+  // rows in the view's order, a line above each group after the first (여기부터 비슷한 논문 …)
   const rowsHtml = (list) => {
     const shelf = shelfTitles();
     return list.map((r) => {
@@ -473,7 +455,7 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
       return (lab && lab !== prev ? `<div class="pp-div">${esc(ppGroupLine(v, g, lab))}</div>` : '') + ppRow(r, shelf, jOf, kind);
     }).join('');
   };
-  // ('1편 · 비슷한 논문 29편 · 그 밖의 글 1편': the question's own papers, the widened ones and the rest, said apart — v.countLine)
+  // ('1편 · 비슷한 논문 29편': the question's own papers and the widened ones, said apart — v.countLine)
   const countText = () => { const k = v.count(ppSearchHidden); return k.n ? (typeof v.countLine === 'function' ? v.countLine(ppSearchHidden) : `${k.n.toLocaleString()}편${k.more ? ' 이상' : ''}`) : waiting() || delayed() ? '' : v.srcs.some(s=>s.state==='err') ? '일부 미확인' : '0편'; };
   const nameLine = () => { const nn = typeof v.nameNote === 'function' ? v.nameNote() : null; return nn ? `<p class="pp-split pp-nn">${esc(nn.text)} · <button type="button" class="law-eg" data-unsplit>${esc(nn.again)}</button></p>` : ''; };
   // (a person's papers are read newest first, a few pages at a time: while there are older ones, nothing found is not 'none')
@@ -485,23 +467,24 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   const hintHtml = () => { const h = !trouble && !delayed() && v.hint(); return h ? `<p class="pp-split"><button type="button" class="law-eg" data-split="${esc(h.who)}">${esc(h.who)}의 글에서 ${esc(h.topic)} 찾기</button></p>` : ''; };
   const shownN = () => v.shown.filter((r) => !ppSearchHidden(r)).length;
   // (no count to give — a person's papers on a topic are picked from their list as it is read — is no '0 / 0')
-  const moreText = () => { const n = Math.max(v.count(ppSearchHidden).n, shownN()); return !shownN() && v.who && v.topic ? `${v.who}의 예전 글에서 더 찾기` : n ? `더 보기 · ${shownN().toLocaleString()} / ${n.toLocaleString()}` : '더 보기'; };
+  const moreText = () => { const n = Math.max(v.count(ppSearchHidden).n, shownN()); return !shownN() && v.who && v.topic ? `${v.who}의 예전 글에서 더 찾기` : n > shownN() ? `더 보기 · ${shownN().toLocaleString()} / ${n.toLocaleString()}` : '더 보기'; };
   const moreHtml = () => (v.hasMore(ppSearchHidden) ? `<button type="button" class="more">${esc(moreText())}</button>` : '');
   // none holding every word, the similar papers of a widened question shown: said above them — a person's papers on a topic,
   // none of theirs on it, as the empty screen says it; a name not yet known for a person's, with the offer of their papers
   const noneAbove = () => (v.count(ppSearchHidden).exact ? '' : v.who && v.topic ? empty() : !trouble && v.hint() ? '모든 낱말이 든 논문은 찾지 못했습니다' : '');
   const aboveHtml = () => { const t = waiting() ? '' : noneAbove(); return t ? `<p class="none">${esc(t)}</p>${hintHtml()}` : ''; };
   const listHtml = rows.length ? aboveHtml() + rowsHtml(rows) : `<p class="none">${esc(waiting() ? '찾는 중…' : empty())}</p>${waiting() ? '' : hintHtml()}`;
+  const facetHtml = () => `<button type="button" class="pp-fc ${v.j ? '' : 'on'}" data-jpick="">전체</button>${facet.map((j) => `<button type="button" class="pp-fc ${pfind.facetKey(j.name) === v.facetKey ? 'on' : ''}" data-jpick="${esc(j.name)}">${esc(j.name.replace('\u0001',' · '))}${j.n ? ` <em>${j.n}</em>` : ''}</button>`).join('')}`;
   const none = !rows.length && !waiting();   // (nothing found: no orders to choose among)
   res.innerHTML = `<div class="pp-kh"><h2 class="sec-h">논문 <span class="sec-n">${countText()}</span></h2><div class="pp-sort" role="group" aria-label="순서"${none ? ' hidden' : ''}>${ppSortsHtml(sort, v.hasCites())}</div></div>
     <p class="pp-scope"><span class="pp-src">${esc(ppScope(v, onScreen()))}</span></p>
     <div class="pp-opts" role="group" aria-label="자료 종류">${ppKindsHtml(kind)}</div>
-    ${facet.length ? `<div class="pp-facet"><button type="button" class="pp-fc ${v.j ? '' : 'on'}" data-jpick="">전체</button>${facet.map((j) => `<button type="button" class="pp-fc ${pfind.facetKey(j.name) === v.facetKey ? 'on' : ''}" data-jpick="${esc(j.name)}">${esc(j.name.replace('\u0001',' · '))}${j.n ? ` <em>${j.n}</em>` : ''}</button>`).join('')}</div>` : ''}
+    ${facet.length || telling() ? `<div class="pp-facet">${facetHtml()}</div>` : ''}
     ${trouble && rows.length ? `<p class="pp-note">${esc(trouble.text)}</p>` : ''}${ppWho(v)}${nameLine()}${ppJournalCard(f.q, jl, v)}
     <div class="list law-list kci-list pp-klist">${listHtml}${moreHtml()}</div>
     <div class="pp-foot"></div>`;
   const list = $('.pp-klist', res);
-  // (a tall screen sees what is under the list — 내 책장에서, 다른 곳에서 — while the answers are on their way: the list keeps
+  // (a tall screen sees what is under the list — 다른 곳에서 — while the answers are on their way: the list keeps
   // the rest of the screen until it has a page of papers, so those come in above the fold instead of pushing it down. The
   // room is kept under a short final list until the next question: given back, it would pull up what is under it)
   const hold = () => {
@@ -541,9 +524,14 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
       if (v.hasCites() && !sg.querySelector('[data-ks="cited"]')) sg.insertAdjacentHTML('beforeend', '<button type="button" data-ks="cited">피인용</button>');   // (citation counts came late)
     }
     scope();
+    if (fc && !facet.length && !telling()) {
+      f.facet = pfind.journalsOf(f, ppSearchHidden);
+      if ((facet = journals()).length) { fc.innerHTML = facetHtml(); fc.dispatchEvent(new Event('scroll')); } else fc.remove();
+    }
     if (facet.length) {
       const m = pfind.journalCounts(f, ppSearchHidden);
-      for (const b of res.querySelectorAll('.pp-fc[data-jpick]')) { const e = b.querySelector('em'), x = m.get(pfind.facetKey(b.dataset.jpick)); if (e && x && x.n > Number(e.textContent)) e.textContent = x.n; }
+      for (const j of facet) { const x = m.get(pfind.facetKey(j.name)); if (x && x.n > j.n) j.n = x.n; }   // (kept, for coming back)
+      for (const b of res.querySelectorAll('.pp-fc[data-jpick]')) { const e = b.querySelector('em'), j = facet.find((x) => x.name === b.dataset.jpick); if (e && j && j.n) e.textContent = j.n; }
     }
     const wm = $('.pp-who', res);
     if (wm) {
@@ -683,10 +671,9 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
     if (pr && Date.now() - pressedAt >= 800) { const r = f.pool.recs[Number(pr.dataset.pr)]; if (r) { openCheckedPdf(r,pr); openPaper(r); } }
   };
 }
-// the line above a group: '잡지 · 기사 3편', '피인용 정보 없음 (국회도서관)' …
+// the line above a group: '여기부터 비슷한 논문', '피인용 정보 없음 (국회도서관)' …
 function ppGroupLine(v, g, lab) {
-  if (g >> 2 === 1) return lab;   // (비슷한 논문: their number is in the heading)
-  if (g >> 2) return `${lab} ${v.groupCount(g, ppSearchHidden).toLocaleString()}편`;
+  if (g >> 2) return lab;   // (비슷한 논문: their number is in the heading)
   if (v.sort === 'cited' && (g & 1)) {
     const from = ['nanet'].filter((b) => v.srcs.some((s) => s.base === b && s.state === 'ok')).map((b) => pfind.NAMES[b]);
     return lab + (from.length ? ` (${from.join(' · ')})` : '');
@@ -723,7 +710,7 @@ async function journalView(c, live) {
   const seenKeys = new Set();
   const draw = async (append) => {
     const next=append?page+1:1;
-    const r = await kciq.search('', { sort: 'new', journal: journalKey, page:next, size:24 }).catch(() => null);
+    const r = await kciq.search('', { sort: 'new', journal: journalKey, page:next, size:24, papers:true }).catch(() => null);
     if (!live() || !list.isConnected) return;
     if (!r) {
       if (!append) { list.innerHTML = '<p class="none">목록을 불러오지 못했습니다</p>'; cov.innerHTML=link(); }

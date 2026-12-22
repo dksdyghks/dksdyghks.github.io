@@ -109,7 +109,15 @@ function officialRoute(j, record, checked=false) {
   // KoreaScience (KISTI) keeps the two societies' papers: key is the number of its article page (JAKO…), whose PDF has the same address.
   if (Object.hasOwn(koreaScience,j) && source==='ks' && typeof key==='string' && /^(?:19|20)\d{13}$/.test(key) && part==='1')
     return {type:'pdf',label:j+' PDF · KoreaScience',url:`https://koreascience.kr/article/JAKO${key}.pdf`};
+  // 동국대학교 posts one PDF for each issue: key is the post, part the file as its server names it (posts moved from the old site keep theirs in another folder).
+  if (j==='비교법연구' && source==='dongguk' && typeof key==='string' && /^[1-9]\d{4,7}$/.test(key) && typeof part==='string') {
+    const folder=/^[0-9A-F]{32}\.pdf$/.test(part)?`/law/files/article/research3/${key}/`:/^\d{10}_\w{8,200}\.pdf$/.test(part)?'/old_files/law/data/file/law5_4_1/':'';
+    return folder ? {type:'issue',label:'비교법연구 해당 호 전체 PDF',url:`https://law.dongguk.edu/cmmn/fileDown.do?filename=${encodeURIComponent('비교법연구')}.pdf&filepath=${folder}&filerealname=${part}`} : undefined;
+  }
   if (![key,part].every(v=>typeof v==='string' && /^[1-9]\d{0,12}$/.test(v))) return;
+  // The institute's own post for the paper. Its PDF is attached there; the attachment itself was never opened, so it is a page and no file.
+  if (j==='서울국제법연구' && source==='sila' && key.length>=3 && key.length<=6 && part==='1')
+    return {type:'article',free:true,label:'서울국제법연구원 논문 페이지',url:`https://sila.or.kr/article/publications/4/${key}/`};
   if (j==='법학논고' && source==='knu' && key.length<=3 && part.length<=4)
     return {type:'pdf',directFirst:true,label:'법학논고 PDF',url:`https://www.knulaw.org/download/download_pdf?pid=lj-${key}-0-${part}`};
   if (j==='법제' && source==='moleg' && key.length===6 && part==='1')
@@ -720,7 +728,7 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
     if ((x.sere && x.sere!==sere) || (pub!=='법학연구소' && pub!==owner)) return;
     return officialRoute(j,data.official[id]);
   }
-  if (id && data.official?.[id]?.[0]==='ks' && !checkedPapers[id] && journalPage(kciJn(x),kciPub(x))) {
+  if (id && ['ks','dongguk','sila'].includes(data.official?.[id]?.[0]) && !checkedPapers[id] && journalPage(kciJn(x),kciPub(x))) {
     const file=officialRoute(j,data.official[id]);
     if (file) return file;
   }
@@ -905,7 +913,7 @@ function paperActions(box,x,mine) {
     const notes=[];
     if (route?.citationVariant) notes.push('발행처 PDF의 인쇄면은 KCI 서지와 다를 수 있습니다. 인용 쪽수는 원문에서 확인하세요.');
     if (route?.type==='issue') notes.push(`발행처의 전체 PDF는 한 권 전체입니다.${first}`);
-    else if (route?.free && !open) notes.push('최신호나 일부 논문은 없을 수 있습니다.');
+    else if (route?.free && route.type==='search' && !open) notes.push('최신호나 일부 논문은 없을 수 있습니다.');
     else if (route?.type==='search' && !open) notes.push('최신호는 늦게 올라올 수 있습니다.');
     else if (route?.format==='hwp') notes.push('학회 원문은 HWP입니다. PDF로 저장한 후 책장에 넣을 수 있습니다.');
     hint.textContent=notes.join(' ');
@@ -1401,7 +1409,7 @@ function researcherSheet(name, id, back, ctx = {}) {
   const again = () => researcherSheet(name, id, back, ctx);
   let page = 1, rid = id || '';
   // the works grouped and merged (pfind.researcherWorks: 국회도서관's list with the KCI index's and the shelf's own papers by
-  // that name, each once — 학술논문 · 학위논문 · 토론회·기타), each group's rows keyed, so 더 보기 adds under them and moves none
+  // that name, each once — 학술논문 · 학위논문 · 단행본·기타), each group's rows keyed, so 더 보기 adds under them and moves none
   const recs = new Map(), groups = new Map();
   const shelfBy = () => liveFiles().filter((f) => !isDoc(f) && hasAuthor(f.name) && stem(f.name).split('_')[0].split(/[\s·ㆍ,]+/).includes(name)).map((f) => {
     const i = infoOf(f) || {}, d = String(i.date || ''), ym = /(\d{4})\D*(\d{1,2})?/.exec(d) || [];
@@ -1461,7 +1469,7 @@ function researcherSheet(name, id, back, ctx = {}) {
       patchList($('.pp-wl', gr.sec), gr.rows, (x) => x._k, recRow);
       setText($('.pp-wn', gr.sec), `${gr.rows.length}편`);
     }
-    // (the groups kept in their order: 학술논문, 학위논문, 토론회·기타)
+    // (the groups kept in their order: 학술논문, 학위논문, 단행본·기타)
     for (const key of ['article', 'thesis', 'other']) { const gr = groups.get(key); if (gr) list.appendChild(gr.sec); }
     if (!groups.size) list.innerHTML = '<p class="none">찾지 못했습니다</p>';
     if (r.more) list.insertAdjacentHTML('afterend', '<button type="button" class="more pp-wmore">더 보기</button>');

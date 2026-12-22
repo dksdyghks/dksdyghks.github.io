@@ -32,7 +32,7 @@ const filesOf=day=>name=>{const f=path.join(root,String(day),name);return exists
 const manifest=day=>JSON.parse(filesOf(day)('index.json'));
 
 for (const dir of ['site/shelf','../0608']) {
-  const open=d=>loadPart(new URL(dir+'/',import.meta.url),'kciq.js',d.env);
+  const open=d=>loadPart(new URL(dir+'/',import.meta.url),['kciq.js','paperonly.js'],d.env);
   const asks=['','헌법','선거 운동','행정소송의 취소','국민 투표','정오','공법연구','2024헌마18','헌법 제16조','"재판" -선거','10.1234/p.52','10.1234/p.8'];
   const answers=async c=>{
     const out=[];
@@ -93,7 +93,7 @@ for (const dir of ['site/shelf','../0608']) {
 }
 test('a sentence in a row newer than the shards is searched as the shards would hold it',async()=>{
   const row=(id,title,ab,kw)=>['ART'+id,'',0,'202601',1,1,1,2,0,'','','김 갑·이을',title,ab,...(kw?[kw]:[])];
-  const {search}=await loadPart(new URL('site/shelf/',import.meta.url),'kciq.js',device(indexOf([
+  const {search}=await loadPart(new URL('site/shelf/',import.meta.url),['kciq.js','paperonly.js'],device(indexOf([
     row('000000001','선거와 운동','기간'),row('000000002','ＳＮＳ 선거운동','2024 헌마 12, 2023년 12월'),row('000000003','無題','','선거운동, 기간')])).env);
   const ids=async q=>(await search(q)).rows.map(r=>[Number(r.id.slice(3)),r.at]);
   assert.deepEqual(await ids('선거운동'),[[2,'title'],[3,'abstract']]);   // (not across the space of '선거와 운동')

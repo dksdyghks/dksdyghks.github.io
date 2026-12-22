@@ -24,11 +24,9 @@ for (const dir of DIRS) {
     assert.deepEqual(await show(bare, null), [[at(0), NONE], [at(1), DOWN]]);
     assert.deepEqual(await show(bare, { d: { sentence: [], discuss: [{ date: '2026-12-10' }] } }), [[at(0), NONE], [at(1), NONE]]);
   });
-  test(`${name}: the line above 비슷한 논문 leaves their number to the heading; other groups keep theirs`, async () => {
+  test(`${name}: the line above 비슷한 논문 leaves their number to the heading`, async () => {
     const m = await loadShelf(dir, 'app-papers-find.js', {}, { expose: ['ppGroupLine'] });
-    const v = { groupCount: () => 18 };
-    assert.equal(m.ppGroupLine(v, 4, '여기부터 비슷한 논문'), '여기부터 비슷한 논문');
-    assert.equal(m.ppGroupLine(v, 8, '그 밖의 글'), '그 밖의 글 18편');
+    assert.equal(m.ppGroupLine({}, 4, '여기부터 비슷한 논문'), '여기부터 비슷한 논문');
   });
   test(`${name}: the menu says the shelf's size only from 90 % full`, async () => {
     const u = { hidden: true, html: '' }, S = { indexKnown: true, index: { files: [] } };
