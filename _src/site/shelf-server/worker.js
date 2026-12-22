@@ -3653,7 +3653,18 @@ async function logIndexChange(env, fn, first) {
   throw Object.assign(new Error('busy'), { status: 409 });
 }
 // a post's entry in the index (what the list shows of it)
-const logEntry = (post) => ({ id: post.id, date: post.date, title: post.title, cat: post.cat, cover: post.cover, excerpt: logExcerpt(post.body || ''), private: post.private, made: post.made });
+// (a post whose pictures stand one right after another somewhere, as log.js piles them: the first three of the pile and how many
+// pictures the post has in all, for its card)
+function logPile(body) {
+  const im = /^\s*!\[[^\]]*\]\(img:([0-9a-f]{24}\.(?:jpg|webp|png|gif))\)(?:\{(small|medium|large|pair)\})?\s*$/;
+  let run = [], pics = null, n = 0;
+  for (const l of String(body || '').split('\n')) {
+    const m = im.exec(l);
+    if (m) { n++; if (!m[2] || m[2] === 'large') { run.push(m[1]); if (run.length > 1 && !pics) pics = run; } else run = []; } else if (l.trim()) run = [];
+  }
+  return pics ? { pics: pics.slice(0, 3), n } : {};
+}
+const logEntry = (post) => ({ id: post.id, date: post.date, title: post.title, cat: post.cat, cover: post.cover, excerpt: logExcerpt(post.body || ''), private: post.private, made: post.made, ...logPile(post.body) });
 // the session's key as the request carries it ('' when it carries none that could be one: nothing is read for it)
 function logTokenOf(req) {
   const h = req.headers.get('authorization') || '';
@@ -3666,7 +3677,7 @@ const logSort = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.made 
 // (12.18) 예약: a post whose date (the owner's) is still ahead, in Korea, is the owner's alone until that day comes
 const logAhead = (x, now = Date.now()) => typeof x.date === 'string' && x.date > kstDay(now);
 const logHidden = (x, now) => !!x.private || logAhead(x, now);
-const logPublic = (x) => ({ id: x.id, date: x.date, title: x.title, cat: x.cat, cover: x.cover || '', excerpt: x.excerpt || '', ...(x.private ? { private: true } : {}) });
+const logPublic = (x) => ({ id: x.id, date: x.date, title: x.title, cat: x.cat, cover: x.cover || '', excerpt: x.excerpt || '', ...(x.pics ? { pics: x.pics, n: x.n } : {}), ...(x.private ? { private: true } : {}) });
 // 글자 크기·색 (12.11): a run of words in a size, a colour or a highlight is kept in the body as "{{lg red hl-yellow|말}}"
 // (backslash before a backslash or a brace inside; "{{plain|" backslash "{}}" is a brace of plain words); the list's few words
 // are the words alone, so the 140 letters are letters read (the page reads the body the same way: log/log.js chunks)

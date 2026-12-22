@@ -212,7 +212,7 @@ function warm(id, pic) {
     warmed.add(id);
     // (the very one of the two the post will ask for: its first picture as the post draws it)
     pr.then((p) => {
-      const m = /<figure[^>]*><img src="([^"]*)"(?: srcset="([^"]*)" sizes="([^"]*)")?/.exec(render((p && p.body) || '', true)); if (!m) return;
+      const m = /<(?:figure|div class="sl")[^>]*><img src="([^"]*)"(?: srcset="([^"]*)" sizes="([^"]*)")?/.exec(render((p && p.body) || '', true)); if (!m) return;
       const im = new Image(); im.decoding = 'async'; if (m[2]) { im.sizes = m[3]; im.srcset = m[2]; } im.src = m[1];
     }).catch(() => {});
   }
@@ -319,9 +319,13 @@ function inline(t) {
   if (cs.length < 2 && !(cs[0] && cs[0].st)) return inlinePlain(t);   // (a line as before: as before)
   return cs.map((c) => (c.st ? `<span class="${stClass(c.st)}">${inlinePlain(c.t)}</span>` : inlinePlain(c.t))).join('');
 }
+// the pile's pictures: the small one of each where it is sharp enough for the size it stands in
+const trayHtml = (ms, lazy) => `<div class="tray"><div class="tr-stage">${ms.map((m, n) => { const k = m[2], a = isGif(k) ? { src: imgUrl(k) } : { src: smallUrl(k), srcset: `${smallUrl(k)} 1080w, ${imgUrl(k)} 1800w`, sizes: '(min-width: 1024px) 700px, calc(100vw - 88px)' };
+  return `<div class="sl" style="z-index:${ms.length - n}" aria-hidden="true"><img ${imgAttrs(a)} alt="${esc(m[1])}" loading="${lazy ? 'lazy' : 'eager'}"${!lazy && !n ? ' fetchpriority="high"' : ''} decoding="async" draggable="false"><span class="sh"></span></div>`; }).join('')}<button class="tr-hit" type="button"></button></div>
+  <div class="tr-foot"><div class="tr-caps">${ms.map((m) => `<span>${esc(m[1])}</span>`).join('')}</div><p class="tr-n"></p><div class="tr-keys"><button type="button" aria-label="이전 사진">${ICON.prev}</button><button type="button" aria-label="다음 사진">${ICON.next}</button></div></div></div>`;
 function render(body, post) {   // (post: as the post itself shows it — the preview asks for the whole pictures, as before)
   const out = [];
-  let para = [], quote = null, pair = null;   // (pair: a 나란히 picture on the line just before, waiting for its other half)
+  let para = [], quote = null, pair = null, run = null;   // (pair: a 나란히 picture on the line just before, waiting for its other half)
   const figure = (m, sz, lazy) => `<figure${sz ? ` data-s="${sz}"` : ''}><img ${imgAttrs(post ? bodyImg(m[2], sz) : { src: imgUrl(m[2]) })} alt="${esc(m[1])}" loading="${lazy ? 'lazy' : 'eager'}"${post && !lazy ? ' fetchpriority="high"' : ''} decoding="async">${m[1] ? `<figcaption>${esc(m[1])}</figcaption>` : ''}</figure>`;
   const flushP = () => { if (para.length) out.push('<p>' + para.join('<br>') + '</p>'); para = []; };
   const flushQ = () => { if (quote) { const ps = quote.filter((x) => x.length); if (ps.length) out.push('<blockquote>' + ps.map((x) => '<p>' + x.join('<br>') + '</p>').join('') + '</blockquote>'); } quote = null; };
@@ -329,6 +333,10 @@ function render(body, post) {   // (post: as the post itself shows it — the pr
     const m = IMG_LINE.exec(line);
     if (m) {
       flushP(); flushQ(); const sz = m[3] || '', lazy = !!out.length;
+      // (사진 묶음: pictures one right after another, at the full width or 크게, are one pile; 중간, 작게 and 나란히 stand as they were set)
+      const full = !sz || sz === 'large';
+      if (full && run && out.length === run.at + 1) { run.ms.push(m); out[run.at] = trayHtml(run.ms, run.lazy); continue; }
+      run = full ? { at: out.length, ms: [m], lazy } : null;
       if (sz === 'pair' && pair) { out[pair.at] = `<div class="b-pair">${figure(pair.m, 'pair', pair.lazy)}${figure(m, 'pair', lazy)}</div>`; pair = null; continue; }
       out.push(figure(m, sz === 'pair' ? 'large' : sz, lazy)); pair = sz === 'pair' ? { at: out.length - 1, m, lazy } : null; continue;
     }
@@ -792,7 +800,7 @@ function listPage() {
       const fragment = chunk.content, first = fragment.firstElementChild;
       const titles = fragment.querySelectorAll('.ct'), links = fragment.querySelectorAll('a[data-id]');
       wireCards(fragment);
-      fadeIn(fragment, '.pic img');
+      fadeIn(fragment, '.pic img, .stk img');
       count += fragment.childElementCount;
       history.replaceState({ ...(history.state || {}), n: count }, '');
       app.classList.add('again');
@@ -809,7 +817,7 @@ function listPage() {
     });
   }
   wireCards(app);
-  fitTitles(app); fadeIn(app, '.pic img'); watchCards(app);
+  fitTitles(app); fadeIn(app, '.pic img, .stk img'); watchCards(app);
   if (sayList) {
     const what = [f.m ? ymLabel(f.m) : '', f.q ? `‘${f.q}’` : '', cat || (f.m || f.q ? '' : '전체')].filter(Boolean).join(' · ');
     say(`${what ? what + ' ' : ''}${shown.length}편`); sayList = '';
@@ -844,7 +852,7 @@ const lockMark = (x) => (x.private ? `<span class="lk" title="비공개">${ICON.
 // finding, its first words), a small picture when it has one
 function row(x, i, terms, no, dense) {
   const ex = dense && !terms?.length ? '' : excerptLine(x, terms, !dense);
-  return `<li class="card r c-${catKey(x.cat)}${x.cover ? ' ph' : ''}" style="--i:${Math.min(i, 12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` +
+  return `<li class="card r c-${catKey(x.cat)}${x.cover ? ' ph' : ''}${x.cover && x.pics ? ' multi' : ''}" style="--i:${Math.min(i, 12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` +
     `<span class="r-m">${x.cat ? `<span class="tg">${foundText(x.cat, terms)}</span>` : ''}<span class="dt">${showDate(x.date)}</span>${lockMark(x)}</span>` +
     `<span class="r-t"><span class="ct">${phrases(x.title, terms)}</span>${ex}</span>` +
     (x.cover ? `<span class="pic">${cardImg(x.cover, 'rest', i < 6, false)}</span>` : '') + `<span class="go" aria-hidden="true">${ARROW}</span></a></li>`;
@@ -855,11 +863,13 @@ function leadQuote(ex) {
   return m ? m[1] : '';
 }
 // the newest post, large: with its picture; with none, its first sentence set as a quotation, or only its number
+// (one with a pile of pictures in it: the cover in front, the next two behind it, and how many there are)
+const stack = (x) => (x.cover && x.pics ? `<span class="stk">${[x.cover, ...x.pics.filter((k) => k !== x.cover)].slice(0, 3).reverse().map((k) => cardImg(k, 'lead', true, k === x.cover)).join('')}</span>` : '');
 function leadTile(x, terms, no) {
   const q = x.cover ? '' : leadQuote(x.excerpt), left = q ? String(x.excerpt).normalize('NFC').slice(q.length).trim() : x.excerpt;
-  const side = x.cover ? `<span class="pic">${cardImg(x.cover, 'lead', true, true)}</span>` : q ? `<span class="lq">${esc(q)}</span>` : `<span class="lz" aria-hidden="true">${num(no)}</span>`;
+  const side = stack(x) || (x.cover ? `<span class="pic">${cardImg(x.cover, 'lead', true, true)}</span>` : q ? `<span class="lq">${esc(q)}</span>` : `<span class="lz" aria-hidden="true">${num(no)}</span>`);
   return `<li class="card feat tile c-${catKey(x.cat)}${x.cover ? ' ph' : q ? ' qt' : ' bare'}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="la">${side}</span>` +
-    `<span class="lt"><span class="lh"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span><span class="lm">${x.cat ? `<span class="tg">${foundText(x.cat, terms)}</span>` : ''}<span class="dt">${showDate(x.date)}${lockMark(x)}</span></span></span>` +
+    `<span class="lt"><span class="lh"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span><span class="lm">${x.cat ? `<span class="tg">${foundText(x.cat, terms)}</span>` : ''}<span class="dt">${showDate(x.date)}${x.cover && x.pics ? `<span class="pn-c">사진 ${x.n}장</span>` : ''}${lockMark(x)}</span></span></span>` +
     `<span class="ct">${phrases(x.title, terms)}</span>${left ? excerptLine({ excerpt: left }, terms, true) : ''}<span class="go" aria-hidden="true">${ARROW}</span></span></a></li>`;
 }
 
@@ -1243,6 +1253,7 @@ async function copyAddress(url) {
 
 let vw = null;
 function wireViewer(post) {
+  trays(app, (imgs, i) => openViewer(imgs, i));
   const imgs = [...app.querySelectorAll('.a-body figure img')];
   imgs.forEach((im, i) => {
     im.tabIndex = 0; im.setAttribute('role', 'button'); im.setAttribute('aria-label', (im.alt ? im.alt + ' · ' : '') + '사진 크게 보기');
@@ -1256,6 +1267,8 @@ function wireViewer(post) {
 function openViewer(imgs, start, again) {
   if (vw) return;
   // (the whole picture, whichever of the two the post shows)
+  // (a pile is seen by itself, as it is counted there; which one, kept with the browser's entry: vg)
+  const pile = imgs[start].closest('.tray'), vg = pile ? [...app.querySelectorAll('.tray')].indexOf(pile) : -1;
   const N = imgs.length, items = imgs.map((im) => ({ src: wholeOf(im) || im.currentSrc || im.src, cap: im.alt || '' }));
   const el = document.createElement('div'); el.className = 'viewer'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', '사진 크게 보기');
   el.innerHTML = `<div class="vw-top"><span class="vw-n" aria-live="polite"></span><button class="vw-x" type="button" aria-label="닫기">${ICON.x}</button></div>
@@ -1310,7 +1323,7 @@ function openViewer(imgs, start, again) {
     if (history.state && history.state.viewer && history.state.vi !== i) history.replaceState({ ...history.state, vi: i }, '');
   };
   // (opened again by the browser's forward, the entry is already there)
-  if (!again) history.pushState({ ...(history.state || {}), y: window.scrollY, viewer: 1, vi: start }, '');
+  if (!again) history.pushState({ ...(history.state || {}), y: window.scrollY, viewer: 1, vi: start, vg }, '');
   show(start, false);
   requestAnimationFrame(() => el.classList.add('on'));
   const was = imgs[start];
@@ -1328,6 +1341,7 @@ function openViewer(imgs, start, again) {
     document.removeEventListener('keydown', key); document.body.style.overflow = prevOverflow;
     el.classList.remove('on'); el.classList.add('off'); setTimeout(() => el.remove(), 320);
     // (the post under it follows to the picture last seen)
+    if (pile) { pile._go(i); return; }
     const at = imgs[i]; if (at && i !== start) at.scrollIntoView({ block: 'center' });
     (at || was).focus({ preventScroll: true });
   };
@@ -1384,11 +1398,122 @@ function openViewer(imgs, start, again) {
 function viewerAgain() {
   const st = history.state || {};
   if (!vw && st.viewer && params().p && params().p === shownId) {
-    const imgs = [...app.querySelectorAll('.a-body figure img')];
+    const pile = st.vg >= 0 ? app.querySelectorAll('.tray')[st.vg] : null;
+    const imgs = [...(pile || app).querySelectorAll(pile ? '.sl img' : '.a-body figure img')];
     if (imgs.length) { openViewer(imgs, Math.max(0, Math.min(imgs.length - 1, st.vi || 0)), true); return true; }
   }
   return false;
 }
+// ---------- 사진 묶음: photographs of one height, each in its own shape, the next ones showing past the right edge of the one in
+// front. One number, pos, says how they all stand (2 = the third in front, 2.4 = on the way to the fourth): the finger moves it, a
+// spring takes it from wherever the finger left it, so nothing ever jumps ----------
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+function trays(root, open) { root.querySelectorAll('.tray').forEach((el) => { if (!el._go) tray(el, open); }); }   // (open: what a tap on the one in front does; without it, the next)
+function tray(el, open) {
+  const all = (s) => [...el.querySelectorAll(s)], stage = el.querySelector('.tr-stage'), hit = el.querySelector('.tr-hit'), num = el.querySelector('.tr-n'), caps = all('.tr-caps span'), [kp, kn] = all('.tr-keys button');
+  const sl = all('.sl').map((e) => ({ e, im: e.querySelector('img'), sh: e.querySelector('.sh'), vis: true })), N = sl.length, off = new AbortController(), on = { signal: off.signal };
+  let i = 0, pos = 0, v = 0, raf = 0, to = 0, last = 0, W = 0, H = 0, d = null, eat = false, lay = [];
+  const ar = sl.map(() => 1.5), SC = [1, .9, .81, .74], FOG = [0, .2, .42, .62];   // (3:2 until a picture's own shape is known)
+  const name = (n) => sl[n].im.alt || '사진';
+  el.setAttribute('role', 'group'); el.setAttribute('aria-roledescription', '사진 묶음'); el.setAttribute('aria-label', `사진 ${N}장`);
+  // where everyone stands with photograph f in front: [x, scale, veil, opacity] for each; the whole group is centred
+  function stand(f) {
+    const pk = W < 560 ? 22 : 44, out = []; let right = ar[f] * H;
+    for (let n = 0; n < N; n++) {
+      const q = n - f, w = ar[n] * H;
+      if (q < 0) { out.push([-w * .42, 1, 0, 0]); continue; }
+      if (q > 3) { out.push([right - w * SC[3], SC[3], .8, 0]); continue; }
+      const sw = w * SC[q]; let x = 0;
+      if (q) { x = Math.max(right + pk * (1 - (q - 1) * .22) - sw, q * pk * .8); if (x + sw > W) x = W - sw; right = Math.max(right, x + sw); }
+      out.push([x, SC[q], FOG[q], 1]);
+    }
+    const off = Math.max(0, (W - right) / 2); out.forEach((o, n) => { if (n >= f) o[0] += off; });
+    return out;
+  }
+  function paint() {
+    if (!lay.length) return;
+    const p = Math.max(0, Math.min(N - 1, pos)), a = Math.floor(p), t = p - a, A = lay[a], B = lay[Math.min(N - 1, a + 1)], give = (p - pos) * W * .5;
+    for (let n = 0; n < N; n++) {
+      const s = sl[n], m = (k) => A[n][k] + (B[n][k] - A[n][k]) * t, gone = n === a ? t : 0, o = n < a ? 0 : gone ? Math.max(0, Math.min(1, (.86 - gone) * 1.7)) : m(3), vis = o > .004;
+      if (vis !== s.vis) { s.vis = vis; s.e.hidden = !vis; }
+      if (!vis) continue;
+      s.e.style.transform = `translate3d(${(m(0) + give).toFixed(2)}px,0,0) scale(${m(1).toFixed(5)})`; s.e.style.opacity = o.toFixed(3); s.sh.style.opacity = m(2).toFixed(3);
+    }
+  }
+  function size() {
+    const w = stage.clientWidth; if (!w) return; W = w;
+    const room = W - (N > 1 ? (W < 560 ? 40 : 78) : 0), widest = Math.max(...ar);
+    H = Math.round(Math.min(room / Math.max(widest, 1), Math.max(240, innerHeight * .62), 520));
+    stage.style.height = H + 'px'; sl.forEach((s, n) => { s.e.style.width = (ar[n] * H).toFixed(2) + 'px'; }); lay = sl.map((_, f) => stand(f)); aim(); paint();
+  }
+  const aim = () => { if (lay[i]) { hit.style.left = lay[i][i][0] + 'px'; hit.style.width = ar[i] * H + 'px'; } };
+  function mark(speak) {   // (the count, the caption and the keys follow the slide it is going to)
+    num.innerHTML = `<b>${i + 1}</b> / ${N}`; caps.forEach((c, n) => { c.classList.toggle('on', n === i); c.setAttribute('aria-hidden', n !== i); }); aim();
+    kp.setAttribute('aria-disabled', i === 0); kn.setAttribute('aria-disabled', i === N - 1);
+    hit.setAttribute('aria-label', `${name(i)}, ${N}장 중 ${i + 1}번째${open ? ' · 사진 크게 보기' : ''}`);
+    if (speak) say(`${i + 1} / ${N}, ${name(i)}`);
+  }
+  function tick(t) {
+    const h = Math.min(.034, (t - last) / 1000 || .016); last = t;
+    // (a critically damped spring: quick, and never past the slide it goes to)
+    const w = 15.5, x = pos - to, e = Math.exp(-w * h), c = v + w * x; pos = to + (x + c * h) * e; v = (v - w * c * h) * e;
+    if (Math.abs(pos - to) < .0015 && Math.abs(v) < .02) { pos = to; v = 0; raf = 0; paint(); return; }
+    paint(); raf = requestAnimationFrame(tick);
+  }
+  const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
+  function go(k, speak) {
+    k = Math.max(0, Math.min(N - 1, k)); const was = i; i = to = k; if (k !== was) mark(speak);
+    if (still.matches) { stop(); pos = to; v = 0; paint(); return; }
+    // (from far off, only the last two are seen to turn)
+    if (Math.abs(pos - to) > 2) pos = to + Math.sign(pos - to) * 2;
+    if (!raf && pos !== to) { last = performance.now(); raf = requestAnimationFrame(tick); }
+  }
+  // (gone from the page: its ears on the window go with it)
+  const here = () => { if (el.isConnected) return true; off.abort(); ro.disconnect(); stop(); return false; };
+  const ro = new ResizeObserver(() => { if (here()) size(); }); ro.observe(stage);
+  addEventListener('resize', () => { if (here()) size(); }, on);
+  sl.forEach((s, n) => { const set = () => { const a = s.im.naturalWidth / s.im.naturalHeight; if (a && Math.abs(a - ar[n]) > .002) { ar[n] = Math.max(.4, Math.min(3, a)); size(); } }; if (s.im.complete && s.im.naturalWidth) set(); else s.im.addEventListener('load', set); });
+
+  // the finger, the mouse, the pen: a sideways move is ours, an upright one stays the page's
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    if (d) { if (e.pointerId !== d.id) { const o = d; d = null; el.classList.remove('drag'); eat = true; if (o.on) go(o.from, false); else go(i, false); } return; }   // (a second finger: the page is being made larger)
+    eat = false; const moving = !!raf; stop(); v = 0;
+    d = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, from: i, p0: pos, caught: moving && Math.abs(pos - to) > .02, h: [[e.timeStamp, e.clientX]] };
+  });
+  addEventListener('pointermove', (e) => {
+    if (!d || e.pointerId !== d.id || !here()) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.on) { if (Math.hypot(dx, dy) < 6) return; if (Math.abs(dy) > Math.abs(dx)) { if (e.pointerType === 'mouse') { d.id = -1; eat = true; } return; }
+      d.on = true; eat = true; d.x = e.clientX; el.classList.add('drag'); try { stage.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ } return; }
+    d.h.push([e.timeStamp, e.clientX]); if (d.h.length > 12) d.h.shift();
+    if (still.matches) return;
+    let p = d.p0 - (e.clientX - d.x) / (W * .72);
+    if (p < 0) p = -(1 - 1 / (1 - p * 1.6)) * .16; if (p > N - 1) p = N - 1 + (1 - 1 / (1 + (p - N + 1) * 1.6)) * .3;   // (at either end it gives a little, and no more)
+    pos = Math.max(d.from - 1, Math.min(d.from + 1, p)); if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); });
+  }, on);
+  const up = (e, off) => {
+    if (!d || (e.pointerId !== d.id && d.id !== -1)) return; const o = d; d = null; el.classList.remove('drag');
+    if (raf) { stop(); paint(); }
+    if (!o.on) { if (o.caught) { eat = true; } go(i, false); return; }
+    const h = o.h.filter((x) => e.timeStamp - x[0] < 90), a = h[0], b = h[h.length - 1], sp = h.length > 1 && b[0] > a[0] ? (b[1] - a[1]) / (b[0] - a[0]) * 1000 : 0;   // (px a second)
+    const dx = e.clientX - o.x;
+    if (still.matches) { if (!off && Math.abs(dx) > 36) go(o.from - Math.sign(dx), true); return; }
+    v = Math.max(-9, Math.min(9, -sp / (W * .72)));
+    const lead = pos + v * .16 - o.from; go(off ? Math.round(pos) : o.from + (lead > .32 ? 1 : lead < -.32 ? -1 : 0), true);
+  };
+  addEventListener('pointerup', (e) => { if (here()) up(e); }, on); addEventListener('pointercancel', (e) => { if (here()) up(e, true); }, on);
+  el.addEventListener('dragstart', (e) => e.preventDefault());
+  // (사진 크게 보기 left at another of them: that one in front, at once)
+  el._go = (j) => { stop(); if (j !== i) { i = to = j; mark(false); } pos = to; v = 0; paint(); hit.focus({ preventScroll: true }); };
+  stage.addEventListener('click', (e) => { if (eat && e.detail) { eat = false; return; } if (e.target === hit && open) open(sl.map((s) => s.im), i); else if (i < N - 1) go(i + 1, true); });   // (a tap on the ones behind brings the next)
+  kp.addEventListener('click', () => go(i - 1, true)); kn.addEventListener('click', () => go(i + 1, true));
+  el.addEventListener('keydown', (e) => { if (e.altKey || e.ctrlKey || e.metaKey) return; const k = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: N - 1 }[e.key]; if (k == null) return; e.preventDefault(); go(k, true); });
+  // a trackpad's sideways push: one slide a push
+  let wx = 0, wt = 0, wl = false; stage.addEventListener('wheel', (e) => { if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return; e.preventDefault(); clearTimeout(wt); wt = setTimeout(() => { wx = 0; wl = false; }, 130); if (wl) return; wx += e.deltaX; if (Math.abs(wx) > 34) { wl = true; go(i + Math.sign(wx), true); } }, { passive: false });
+  mark(false); size();
+}
+
 function wireBack() { const b = app.querySelector('.back2'); if (b) b.addEventListener('click', (ev) => { if (ev.metaKey || ev.ctrlKey || ev.shiftKey) return; ev.preventDefault(); back(); }); }
 
 let returning = false, shownId = '';   // (the post now on the page, if one is)
@@ -2690,7 +2815,7 @@ function editor(post, researchKey = '', incoming = null) {
         showSample();
       }
       view.innerHTML = render(body) || '<p class="note">본문이 비어 있어요</p>';
-      pairAr(view);
+      fadeIn(view, '.sl img'); trays(view);
     } else { sampleBox.replaceChildren(); sampleText = ''; syncFmt(); }
     previewFormat();
   });

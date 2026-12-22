@@ -31,6 +31,18 @@ for (const path of ['site/log','../log']) {
     reply={owner:false};await assert.rejects(f.loadList(false));
     assert.deepEqual(f.read(),[posts[0]]);assert.deepEqual(JSON.parse(localStorage.getItem('log:list')),f.read());
   });
+  test(path+' photographs one after another are one pile, for the post and for its card alike',()=>{
+    const {render}=run({esc:s=>s,ICON:{},isGif:()=>false,imgUrl:k=>k,smallUrl:k=>k+'/t',imgAttrs:a=>'src="'+a.src+'"',bodyImg:k=>({src:k})},section('const IMG_LINE','function plainEx'),'render');
+    const w=readFileSync(new URL('site/shelf-server/worker.js',import.meta.url),'utf8'),pile=new Function(w.slice(w.indexOf('function logPile'),w.indexOf('const logEntry ='))+'return logPile')();
+    const K=n=>String(n).repeat(24)+'.jpg',im=(n,s='')=>'![사진'+n+'](img:'+K(n)+')'+s;
+    const piles=b=>render(b,true).split('<div class="tray">').slice(1).map(t=>(t.match(/class="sl"/g)||[]).length);
+    for(const [body,want,card] of [
+      [im(1)+'\n\n'+im(2,'{large}')+'\n'+im(3),[3],{pics:[K(1),K(2),K(3)],n:3}],
+      ['글\n'+im(1)+'\n글\n'+im(2),[],{}],
+      [im(1,'{pair}')+'\n'+im(2,'{pair}')+'\n'+im(3,'{small}')+'\n'+im(4,'{medium}'),[],{}],
+      [im(1)+'\n---\n'+im(2)+'\n'+im(3)+'\n글\n'+im(4)+'\n'+im(5)+'\n'+im(6)+'\n'+im(7),[2,4],{pics:[K(2),K(3)],n:7}],
+    ]){assert.deepEqual(piles(body),want,body);assert.deepEqual(pile(body),card,body);}
+  });
   const drafts=section('const DRAFT_TTL','const TP_SZ');
   test(path+' lecture, review and essay styles use explicit categories and the preview shares their rules',()=>{
     const {postStyle,contentsLayout}=run({},section('function postStyle','function sectionIds'),'postStyle,contentsLayout');
