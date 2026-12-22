@@ -7,6 +7,9 @@ const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
 const data=JSON.parse(read('../1502/kci/sources.json'));
 const entries=['03','06'].flatMap(m=>JSON.parse(read('../1502/kci/law/2026-'+m+'.json'))).filter(x=>x.j==='헌법학연구');
 const tick=()=>new Promise(r=>setImmediate(r));
+// A gathered row as it stands before KCI has said whether it opens the paper. The nightly gathering learns that answer sooner or
+// later, and what it learns must not decide these tests (nor hold up the night's index).
+const unanswered=({open,...x})=>x;
 for(const room of ['0608','1502']){
  const dir=new URL('../'+room+'/',import.meta.url), src=read('../'+room+'/app-paper-sheet.js');
  const papers=await import(new URL('papers.js',dir)), kci=await import(new URL('kci.js',dir));
@@ -69,7 +72,7 @@ for(const room of ['0608','1502']){
    for(const name of readdirSync(files).filter(n=>/^\d{4}-\d{2}\.json$/.test(n))){
      for(const r of JSON.parse(read('../1502/kci/law/'+name))) ids.set(r.id,r);
    }
-   const visible=ids.get('ART003399609'),issue=ids.get('ART003348308');
+   const visible=unanswered(ids.get('ART003399609')),issue=unanswered(ids.get('ART003348308'));
    const slot=x=>({dataset:{article:x.id,journal:x.j,pub:x.p,opened:x.open?'1':''},innerHTML:''});
    slots.push(slot(visible),slot(issue),slot({...issue,open:true}));
    assert.doesNotMatch(action(visible),/download_pdf/);
@@ -211,7 +214,7 @@ for(const room of ['0608','1502']){
  });
  test(room+' KCI wins over a volume, alternate-pagination PDF and search, offline and after a late response',async()=>{
    const {paperLinks,paperShortcut:action,paperActions,$,slots,uploads,alerts}=await fixture();
-   const nr=['04','08'].flatMap(m=>JSON.parse(read('../1502/kci/law/2026-'+m+'.json'))).filter(x=>x.j==='입법과 정책');
+   const nr=['04','08'].flatMap(m=>JSON.parse(read('../1502/kci/law/2026-'+m+'.json'))).filter(x=>x.j==='입법과 정책').map(unanswered);
    assert.equal(nr.length,30);
    const x=nr.find(r=>r.id==='ART003372164');
    const slot={innerHTML:'',dataset:{article:x.id,journal:x.j,pub:x.p}};
@@ -260,7 +263,7 @@ for(const room of ['0608','1502']){
    const rows=new Map(readdirSync(new URL('../1502/kci/law/',import.meta.url))
      .filter(n=>/^\d{4}-\d{2}\.json$/.test(n))
      .flatMap(n=>JSON.parse(read('../1502/kci/law/'+n))).map(x=>[x.id,x]));
-   const x=rows.get('ART003399671'); // exact print pagination (303-328)
+   const x=unanswered(rows.get('ART003399671')); // exact print pagination (303-328)
    const before=f.paperShortcut(x);
    assert.doesNotMatch(before,/<a /);   // (a society's search is no button of its own)
    const box={isConnected:true};
