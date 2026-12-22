@@ -66,7 +66,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
  });
  // Every kind of evidence and what the list button, the sheet, 원문 있는 것만 and the marks on other lists make of it.
  test(room+' one answer on free full text: unknown is not "none", a search, page or preview is not a file',async()=>{
-   const today=new Date().toISOString().slice(0,10),soc={j:'헌법학연구',p:'한국헌법학회'},seek={j:'민주법학',p:'민주주의법학연구회'},free={j:'공법학연구',p:'한국비교공법학회'},paid={j:'법경제학연구',p:'한국법경제학회'};
+   const today=new Date().toISOString().slice(0,10),soc={j:'헌법학연구',p:'한국헌법학회'},seek={j:'민주법학',p:'민주주의법학연구회'},free={j:'공법학연구',p:'한국비교공법학회'},paid={j:'법조',p:'사단법인 법조협회'};
    const N=n=>'ART0000001'+String(n).padStart(2,'0');
    const catalogue={pdf:{[N(20)]:['toji',today]},official:{[N(21)]:['knu','95','1'],[N(22)]:['kulri','1588621','325522']},
      jams:{[N(23)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2','pdf'],[N(24)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2','']},
@@ -83,6 +83,8 @@ for(const room of ['1502','0608','_src/site/shelf']){
      [{id:N(2),open:false,o,j:'법학논총',p:'전남대학교 법학연구소',sere:'002100'},'page','발행처에서 찾기'],
      [{id:N(2),open:false,o,j:'법학논총',p:'한양대학교 법학연구소',sere:'001798'},'notkci','','KCI에 원문 없음'],
      [{id:N(2),open:false,o,j:'법학연구',p:'경상국립대학교 법학연구소',sere:'SER000000706'},'page','발행처에서 찾기'],
+     ...[['민사법학','한국민사법학회'],['법경제학연구','한국법경제학회'],['북한법연구','통일과북한법학회'],['부패방지법연구','한국부패방지법학회'],['국제경제법연구','(사)한국국제경제법학회'],['형사소송 이론과 실무','한국형사소송법학회']].map(([j,p])=>[{id:N(2),open:false,o,j,p},'page','학회에서 찾기']),
+     [{id:N(2),open:false,o,j:'법학연구',p:'충북대학교 법학연구소',sere:'SER000011770'},'page','발행처에서 찾기'],
      [{id:N(3)},'unknown',''],                      // a month's record with no answer
      [{id:N(4),open:false},'unknown',''],           // the index's 0 for a row no OAI record has reached
      [{id:N(5),open:false,...seek},'unknown',''],

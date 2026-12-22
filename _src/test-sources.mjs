@@ -125,6 +125,9 @@ for(const room of ['0608','1502']){
      assert.equal(route(comparative,{official:{[comparative.id]:bad}}).type,'search');
    assert.notEqual(route({...comparative,p:'다른 기관'},{official:{[comparative.id]:['dongguk','197396',hex]}})?.type,'issue');
    // 서울국제법연구: the paper's own post is a page, never offered as a PDF nor counted as a readable file.
+   const build={...visible,id:'ART000000039',j:'건설법연구',p:'사단법인 건설법학회'},hash='0123456789abcdef0123456789abcdef';
+   assert.equal(route(build,{official:{[build.id]:['cudla',hash,'1']}}).url,`https://www.cudla.or.kr/_files/ugd/62d69d_${hash}.pdf`);
+   for(const bad of [['cudla',hash+'/..','1'],['cudla',hash,'2']]) assert.notEqual(route(build,{official:{[build.id]:bad}})?.type,'pdf');
    const seoul={...visible,id:'ART000000038',j:'서울국제법연구',p:'서울국제법연구원'}, post=['sila','4139','1'];
    const page=route(seoul,{official:{[seoul.id]:post}});
    assert.equal(page.type,'article');assert.equal(page.format,undefined);assert.equal(page.url,'https://sila.or.kr/article/publications/4/4139/');
@@ -149,7 +152,7 @@ for(const room of ['0608','1502']){
      const x=ids.get(id);
      if(!x) continue; // the rolling catalogue can age out an older paper
      const out=route(x),url=new URL(out.url);
-     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr'].includes(url.host));
+     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr'].includes(url.host));
      assert.equal(out.type,['cri','kulri','dongguk'].includes(host)?'issue':host==='sila'?'article':'pdf');
      if(!['cri','kulri','dongguk'].includes(host)){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
    }

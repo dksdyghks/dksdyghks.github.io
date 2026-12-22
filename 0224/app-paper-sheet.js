@@ -39,7 +39,7 @@ const societySites = {
   '국가법연구':["사단법인한국국가법학회","","https://nplak.org/subList/32000002016",1],
   '행정법학':["한국행정법학회","","https://scholar.kyobobook.co.kr/article/external/list/3lQR_kh0cx0Ngk_x981iw_T9LOB8Ze3riw",1],
   '민사소송':["한국민사소송법학회","","https://www.kalcp.org/subList/32000001853",1],
-  '형사소송이론과실무':["한국형사소송법학회","kcpli","https://www.kcpli.org/subList/32000000859"],
+  '형사소송이론과실무':["한국형사소송법학회","kcpli","https://www.kcpli.org/subList/32000000859",1],
   '법학연구@SER000000706':['경상국립대학교법학연구소','','https://www.gnu.ac.kr/ilaw/na/ntt/selectNttList.do?mi=13467&bbsId=4144',1],
   '인권법평론':['공익인권법센터','','https://lawschool.jnu.ac.kr/bbs/lawschool/1401/artclList.do',1],
   '세계헌법연구':["세계헌법학회한국학회","kaiacl","",1],
@@ -55,6 +55,7 @@ const societySites = {
   '법학연구@002101':["연세대학교법학연구원","ils","",1],
   '법학연구@SER000012159':["인하대학교법학연구소","","https://ils.inha.ac.kr/ils/14084/subview.do",1],
   '법학연구@SER000011700':['충남대학교법학연구소','cnulawi','https://cnulawi.jams.or.kr/po/search/poArtiSearList.kci',1],
+  '법학연구@SER000011770':['충북대학교법학연구소','','https://lawinstitute.cbnu.ac.kr/bbs/board.php?bo_table=0301',1],
   '법학논총@002100':['전남대학교법학연구소','','https://cnuils.org/bbs/board.php?bo_table=0302',1],
   '법학논총@SER000000827':['조선대학교법학연구원','chosunlaw','https://chosunlaw.jams.or.kr/co/main/jmMain.kci',1],
   '법이론실무연구':["사단법인한국법이론실무학회","kltp","",1],
@@ -114,6 +115,9 @@ function officialRoute(j, record, checked=false) {
     const folder=/^[0-9A-F]{32}\.pdf$/.test(part)?`/law/files/article/research3/${key}/`:/^\d{10}_\w{8,200}\.pdf$/.test(part)?'/old_files/law/data/file/law5_4_1/':'';
     return folder ? {type:'issue',label:'비교법연구 해당 호 전체 PDF',url:`https://law.dongguk.edu/cmmn/fileDown.do?filename=${encodeURIComponent('비교법연구')}.pdf&filepath=${folder}&filerealname=${part}`} : undefined;
   }
+  // 건설법학회 posts a PDF for each paper: key is the file as its site names it.
+  if (j==='건설법연구' && source==='cudla' && typeof key==='string' && /^[0-9a-f]{32}$/.test(key) && part==='1')
+    return {type:'pdf',label:'건설법학회 PDF',url:`https://www.cudla.or.kr/_files/ugd/62d69d_${key}.pdf`};
   if (![key,part].every(v=>typeof v==='string' && /^[1-9]\d{0,12}$/.test(v))) return;
   // The institute's own post for the paper. Its PDF is attached there; the attachment itself was never opened, so it is a page and no file.
   if (j==='서울국제법연구' && source==='sila' && key.length>=3 && key.length<=6 && part==='1')
@@ -728,7 +732,7 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
     if ((x.sere && x.sere!==sere) || (pub!=='법학연구소' && pub!==owner)) return;
     return officialRoute(j,data.official[id]);
   }
-  if (id && ['ks','dongguk','sila'].includes(data.official?.[id]?.[0]) && !checkedPapers[id] && journalPage(kciJn(x),kciPub(x))) {
+  if (id && ['ks','dongguk','sila','cudla'].includes(data.official?.[id]?.[0]) && !checkedPapers[id] && journalPage(kciJn(x),kciPub(x))) {
     const file=officialRoute(j,data.official[id]);
     if (file) return file;
   }
@@ -801,7 +805,7 @@ function paperAccess(x,data=publicLinks,now=Date.now()) {
 }
 // Journals whose publisher was found to give no free copy (members, or a paid database only): journal|publisher.
 const paidOnly=new Set([
-  '법경제학연구|한국법경제학회','법조|사단법인법조협회','저스티스|한국법학원'
+  '법조|사단법인법조협회','저스티스|한국법학원'
 ]);
 const readable=access=>access.state==='file' || access.state==='kci';
 function refreshShortcuts(id) {

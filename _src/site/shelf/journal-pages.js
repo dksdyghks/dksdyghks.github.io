@@ -1,7 +1,8 @@
 /* 학술지별 원문 자리: for journals whose papers KCI does not give, the page where their issues stand (checked 2026-12-22,
    _src/kci-harvest/ROUTES-20261222.md). [journal, publisher, service, page]: service '' is the publisher's own list, else the
    database that carries it. A page is a place to look, never a promise of the file: nothing here says a paper can be read.
-   A fifth value 1: the publisher's own papers were seen there free to anyone (2026-12-22, FREE-COPY-20261222.md), not every issue.
+   A fifth value 1: the publisher's own papers were seen there free to anyone (2026-12-22, FREE-COPY-20261222.md), not every issue — or the owner gave the
+   page as where they stand (2026-12-22, SOCIETY-PAGES-20261222.md).
    Journals with a route of their own (app-paper-sheet.js societySites), and those only DBpia or KISS carry — both are searched
    by title for every paper — are not listed. */
 const PAGES = [
@@ -10,6 +11,10 @@ const PAGES = [
   ["KHU글로벌기업법무리뷰", "법학연구소", "교보 스콜라", "https://scholar.kyobobook.co.kr/article/external/list/-GconutKDYqC-bFCmqNY53FGmHDmYG4Vng/hrZYMpphPaOcqTugygT_VsSovUZDmelg"],
   ["TheAsianJournalforPublicOpinionResearch", "아시아여론연구소", "", "https://www.ajpor.org/issues"],
   ["國際去來와法", "법학연구소", "", "https://dms.donga.ac.kr/lawlab/9893/subview.do", 1],
+  ["건설법연구", "사단법인건설법학회", "", "https://www.cudla.or.kr/datasearch", 1],
+  ["민사법학", "한국민사법학회", "", "http://www.kacl.kr/journal/search", 1],
+  ["법경제학연구", "한국법경제학회", "", "http://klea.ne.kr/papers/paper/", 1],
+  ["부패방지법연구", "한국부패방지법학회", "", "https://www.kacla.or.kr/subList/32000001259", 1],
   ["건설법무", "사단법인한국건설법무학회", "Korea Scholar", "https://db.koreascholar.com/Journal/Detail/901"],
   ["경제규제와법", "법학연구소", "", "https://celpu.snu.ac.kr/bbs/board.php?bo_table=journal", 1],
   ["계간저작권", "한국저작권위원회", "", "https://www.copyright.or.kr/information-materials/publication/the-copyright/list.do", 1],
@@ -34,7 +39,7 @@ const PAGES = [
   ["보호관찰", "한국보호관찰학회", "", "http://kapps.kr/sub_html/sub_paper_search1.html"],
   ["부동산법학", "한국부동산법학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/150"],
   ["부동산연구", "한국부동산연구원", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/3048"],
-  ["북한법연구", "통일과북한법학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/2926"],
+  ["북한법연구", "통일과북한법학회", "", "https://www.nkls.or.kr/subList/32000007260", 1],
   ["비교법연구", "비교법문화연구소", "", "https://law.dongguk.edu/article/research3/list", 1],
   ["비교사법", "한국비교사법학회", "", "https://kacpl.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
   ["비교형사법연구", "한국비교형사법학회", "", "https://kaccl.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
@@ -77,7 +82,7 @@ const PAGES = [
   ["환경법연구", "한국환경법학회", "", "https://kela.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
   ["회생법학", "한국채무자회생법학회", "", "https://karbl.re.kr/html/sub0301.html"],
   ["의정연구", "한국의회발전연구회", "", "https://assembly.re.kr/data/list.php?boardid=data", 1],
-  ["국제경제법연구", "(사)한국국제경제법학회", "", "https://ksiel.or.kr/homepage/custom/journal"],
+  ["국제경제법연구", "(사)한국국제경제법학회", "", "https://ksiel.or.kr/homepage/custom/research", 1],
   ["금융법연구", "한국금융법학회", "", "http://www.kfla.or.kr/__comBoard/bbs/board.php?bo_table=groupPublish"],
   ["노동법논총", "한국비교노동법학회", "", "https://kscll.org/"],
   ["노동법포럼", "노동법이론실무학회", "", "https://sltp.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
