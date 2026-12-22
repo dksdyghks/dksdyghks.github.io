@@ -1,11 +1,12 @@
 // Tests for the 법령·판례 and 국회 routes: the outside sites are stood in for here, so nothing real is called.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import { MockR2, serve } from './mock.mjs';
-const PORT = Number(process.env.PORT) || 8792, BASE = `http://127.0.0.1:${PORT}/api`, ORIGIN = 'http://127.0.0.1:8770';
+const ORIGIN = 'http://127.0.0.1:8770';
 const PEPPER = 'test-pepper', PIN = '123456', OC = 'oc-test-id', KEY = 'assemblykey0123456789';
-const dir = '/tmp/claude-0/-home-user/32c96ca5-ace8-5bfb-8ce5-1b09a2bc0eb1/scratchpad/seojae-mock-lookups';
-fs.rmSync(dir, { recursive: true, force: true });
+const dir = fs.mkdtempSync(os.tmpdir() + '/seojae-test-lookups-');   // (its own data and port: two runs at once never touch each other)
+process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 const env = { BUCKET: new MockR2(dir), ALLOWED_ORIGINS: ORIGIN, PEPPER, PIN_HASH: crypto.createHash('sha256').update(PEPPER + ':' + PIN).digest('hex') };
 // the outside sites: answer with what was asked (and echo the key the way law.go.kr links do)
 const realFetch = globalThis.fetch, asked = [], sentHeaders = [];
@@ -55,7 +56,8 @@ function fakeAssembly(u) {
     { BILL_ID: q.get('BILL_ID'), CONF_KND: '기타', SESS: '', DGR: '', CONF_DT: '20260901', DOWN_URL: 'https://elsewhere.example/x.pdf' },
   ]);
 }
-const server = await serve(PORT, env);
+const server = await serve(0, env);
+const BASE = `http://127.0.0.1:${server.address().port}/api`;
 let failures = 0;
 const ok = (c, m) => { if (!c) { failures++; console.log('FAIL', m); } else console.log('ok  ', m); };
 const call = (path, token) => realFetch(BASE + path, { headers: { origin: ORIGIN, ...(token ? { authorization: 'Bearer ' + token } : {}) } });

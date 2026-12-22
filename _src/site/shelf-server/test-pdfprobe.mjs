@@ -2,10 +2,12 @@
 // then for the PDF itself. The open-access index and the hosts are played here (nothing outside is asked). A throwaway PIN.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import { MockR2, serve } from './mock.mjs';
-const PORT = Number(process.env.PORT) || 8812, BASE = `http://127.0.0.1:${PORT}/api`, ORIGIN = 'http://127.0.0.1:8770';
+const ORIGIN = 'http://127.0.0.1:8770';
 const PEPPER = 'test-pepper', PIN = '123456';
-const dir = '/tmp/claude-0/-home-user/32c96ca5-ace8-5bfb-8ce5-1b09a2bc0eb1/scratchpad/seojae-mock-probe-' + Date.now();
+const dir = fs.mkdtempSync(os.tmpdir() + '/seojae-test-pdfprobe-');   // (its own data and port: two runs at once never touch each other)
+process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 const bucket = new MockR2(dir);
 const env = { BUCKET: bucket, ALLOWED_ORIGINS: ORIGIN, PEPPER, PIN_HASH: crypto.createHash('sha256').update(PEPPER + ':' + PIN).digest('hex'), CORE_KEY: 'test-core' };
 let failures = 0;
@@ -60,7 +62,8 @@ async function played(url, init) {
   }
   return new Response('not here', { status: 404 });
 }
-const server = await serve(PORT, env);
+const server = await serve(0, env);
+const BASE = `http://127.0.0.1:${server.address().port}/api`;
 const call = (path, opt = {}, token) => realFetch(BASE + path, { ...opt, headers: { origin: ORIGIN, ...(token ? { authorization: 'Bearer ' + token } : {}), ...(opt.headers || {}) } });
 const T = (await (await call('/login', { method: 'POST', body: JSON.stringify({ pin: PIN, device: 'probe-test' }) })).json()).token;
 ok(!!T, 'signed in');

@@ -145,6 +145,20 @@ for(const room of ['0608','1502']){
      assert.notEqual(route({...x,p:'다른 기관'},{official:{[x.id]:good}})?.type,'article');
      assert.notEqual(route({...x,j:'가상법학'},{official:{[x.id]:good}})?.type,'article');
    }
+   // Files the universities give paper by paper open ahead of KCI's page; an issue's file and a post never claim to be the paper's PDF.
+   for(const [j,p,good,type,url,bads] of [
+     ['성균관법학','법학연구원',['skkuf','3301','02'],'pdf','https://sls.skku.edu/_res/sls/etc/3301_02.pdf',[['skkuf','3301','../1'],['skkuf','33011','02']]],
+     ['성균관법학','법학연구소',['skku','12345','54321'],'pdf','https://sls.skku.edu/sls/research_glocal_pub.do?mode=download&articleNo=12345&attachNo=54321',[['skku','12345','5&x']]],
+     ['성균관법학','법학연구원',['skkui','12345','54321'],'issue','https://sls.skku.edu/sls/research_glocal_pub.do?mode=download&articleNo=12345&attachNo=54321',[['skkui','1','54321']]],
+     ['일감부동산법학','법학연구소',['konkuk','123','33'],'pdf','http://ils.konkuk.ac.kr/board_common/file_download.asp?Board_Key=33&File_Key=123&flag=4',[['konkuk','123','34']]],
+     ['법과정책','법과정책연구원',['jeju','123','1'],'article','https://lawins.jejunu.ac.kr/bbs/board.php?bo_table=policy_4&wr_id=123&bo_id=policy',[['jeju','123','2']]],
+     ['국제법무','법과정책연구원',['jeju','123','1'],'article','https://lawins.jejunu.ac.kr/bbs/board.php?bo_table=policy_4&wr_id=123&bo_id=law',[['jeju','1/2','1']]],
+     ['경제규제와 법','법학연구소',['celpu','12','1'],'article','https://celpu.snu.ac.kr/bbs/board.php?bo_table=journal&wr_id=12',[['celpu','12','2']]]]){
+     const x={...visible,id:'ART000000041',j,p}, r=route(x,{official:{[x.id]:good}});
+     assert.equal(r.type,type,j);assert.equal(r.url,url);assert.equal(!!r.directFirst,type==='pdf');
+     for(const bad of bads)assert.equal(route(x,{official:{[x.id]:bad}}).type,'search',j);
+     assert.notEqual(route({...x,j:'가상법학'},{official:{[x.id]:good}})?.type,type);
+   }
    const myongji={...visible,id:'ART000000035',j:'명지법학',p:'법학연구소'};
    assert.equal(route(myongji,{official:{[myongji.id]:['kyobo','4010070433082','16453548']}}).url,
      'https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433082&artlNum=16453548&mmbrId=external&termlDvsnCode=P');
@@ -163,9 +177,9 @@ for(const room of ['0608','1502']){
      const x=ids.get(id);
      if(!x) continue; // the rolling catalogue can age out an older paper
      const out=route(x),url=new URL(out.url);
-     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.kolex.or.kr','www.koreanbar.or.kr'].includes(url.host));
-     assert.equal(out.type,['cri','kulri','dongguk'].includes(host)?'issue':['sila','ysl','kolex','kba'].includes(host)?'article':'pdf');
-     if(!['cri','kulri','dongguk'].includes(host)){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
+     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.kolex.or.kr','www.koreanbar.or.kr','sls.skku.edu','ils.konkuk.ac.kr','lawins.jejunu.ac.kr','celpu.snu.ac.kr'].includes(url.host));
+     assert.equal(out.type,['cri','kulri','dongguk','skkui'].includes(host)?'issue':['sila','ysl','kolex','kba','jeju','celpu'].includes(host)?'article':'pdf');
+     if(!['cri','kulri','dongguk','skkui','celpu'].includes(host)){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
    }
    assert.ok(pdf.size>=141);
    paperActions({isConnected:true},issue);await tick();
@@ -244,13 +258,14 @@ for(const room of ['0608','1502']){
    onDetail({id:x.id,open:true});await tick();
    assert.match(f.$('.cs-kci').innerHTML,/class="btn ghost small"/);
    assert.match(f.$('.cs-society').innerHTML,/class="btn small"/);
-   // Every live KNU individual route uses direct; all remaining sources keep
+   // Every checked paper-by-paper university file is used directly; all remaining sources keep
    // KCI priority if open (a whole issue, re-numbered copy, attachment).
    let n=0;
    for(const [id,record] of Object.entries(catalogue.official)){
      const r=rows.get(id);if(!r)continue;
      const action=f.paperShortcut({...r,open:true});
      if(record[0]==='knu'){assert.match(action,/download_pdf/);n++;}
+     else if(['skku','skkuf','konkuk'].includes(record[0]))assert.match(action,/직접 내려받기/);
      else assert.match(action,/KCI 원문/);
    }
    assert.ok(n>0);

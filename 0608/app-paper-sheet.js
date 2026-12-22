@@ -118,6 +118,9 @@ function officialRoute(j, record, checked=false) {
   // 건설법학회 posts a PDF for each paper: key is the file as its site names it.
   if (j==='건설법연구' && source==='cudla' && typeof key==='string' && /^[0-9a-f]{32}$/.test(key) && part==='1')
     return {type:'pdf',label:'건설법학회 PDF',url:`https://www.cudla.or.kr/_files/ugd/62d69d_${key}.pdf`};
+  // 성균관대학교 posts a PDF for each paper of the newer issues: key is the volume and issue, part the paper's number in it.
+  if (j==='성균관법학' && source==='skkuf' && /^\d{4}$/.test(key) && /^\d{1,2}$/.test(part))
+    return {type:'pdf',directFirst:true,label:'성균관법학 PDF',url:`https://sls.skku.edu/_res/sls/etc/${key}_${part}.pdf`};
   if (![key,part].every(v=>typeof v==='string' && /^[1-9]\d{0,12}$/.test(v))) return;
   // The institute's own post for the paper. Its PDF is attached there; the attachment itself was never opened, so it is a page and no file.
   if (j==='서울국제법연구' && source==='sila' && key.length>=3 && key.length<=6 && part==='1')
@@ -129,6 +132,16 @@ function officialRoute(j, record, checked=false) {
     return {type:'article',free:true,label:'한국입법학회 논문 페이지',url:`http://www.kolex.or.kr/html/sub0301.html?pageNm=article&journal=2&code=${key}&issue=${part}`};
   if (j==='인권과정의' && source==='kba' && key.length<=6 && part==='1')
     return {type:'article',free:true,label:'대한변호사협회 논문 페이지',url:`https://www.koreanbar.or.kr/pages/board/view.asp?page=1&types=11&seq=${key}`};
+  if (j==='성균관법학' && (source==='skku' || source==='skkui') && key.length===5 && part.length===5)
+    return {...(source==='skku'?{type:'pdf',directFirst:true,label:'성균관법학 PDF'}:{type:'issue',label:'성균관법학 해당 호 전체 PDF'}),
+      url:`https://sls.skku.edu/sls/research_glocal_pub.do?mode=download&articleNo=${key}&attachNo=${part}`};
+  if (j==='일감부동산법학' && source==='konkuk' && key.length<=5 && part==='33')
+    return {type:'pdf',directFirst:true,label:'일감부동산법학 PDF',url:`http://ils.konkuk.ac.kr/board_common/file_download.asp?Board_Key=33&File_Key=${key}&flag=4`};
+  // These two give the file only to someone who has the post open, so the post is where the reader goes.
+  if (['법과정책','국제법무'].includes(j) && source==='jeju' && key.length<=5 && part==='1')
+    return {type:'article',free:true,format:'pdf',label:'제주대학교 법과정책연구원',url:`https://lawins.jejunu.ac.kr/bbs/board.php?bo_table=policy_4&wr_id=${key}&bo_id=${j==='국제법무'?'law':'policy'}`};
+  if (j==='경제규제와법' && source==='celpu' && key.length<=4 && part==='1')
+    return {type:'article',free:true,format:'pdf',label:'경제규제와 법 해당 호',url:`https://celpu.snu.ac.kr/bbs/board.php?bo_table=journal&wr_id=${key}`};
   if (j==='법학논고' && source==='knu' && key.length<=3 && part.length<=4)
     return {type:'pdf',directFirst:true,label:'법학논고 PDF',url:`https://www.knulaw.org/download/download_pdf?pid=lj-${key}-0-${part}`};
   if (j==='법제' && source==='moleg' && key.length===6 && part==='1')
@@ -739,7 +752,7 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
     if ((x.sere && x.sere!==sere) || (pub!=='법학연구소' && pub!==owner)) return;
     return officialRoute(j,data.official[id]);
   }
-  if (id && ['ks','dongguk','sila','cudla','ysl','kolex','kba'].includes(data.official?.[id]?.[0]) && !checkedPapers[id] && journalPage(kciJn(x),kciPub(x))) {
+  if (id && ['ks','dongguk','sila','cudla','ysl','kolex','kba','skkuf','skku','skkui','konkuk','jeju','celpu'].includes(data.official?.[id]?.[0]) && !checkedPapers[id] && journalPage(kciJn(x),kciPub(x))) {
     const file=officialRoute(j,data.official[id]);
     if (file) return file;
   }

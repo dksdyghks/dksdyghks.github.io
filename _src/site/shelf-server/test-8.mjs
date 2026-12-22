@@ -1,14 +1,15 @@
 // 8차 L5 server routes: /api/texts/bundle (E5), /api/lawgit/commits (E6), /api/write/history (E7) — with the app's own
 // api.js reading the bundle (its framed, gzipped answer unpacked as it streams). Offline; throwaway PIN.
-//   PORT=9143 node test-8.mjs
+// node test-8.mjs
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import zlib from 'node:zlib';
 import { MockR2, serve } from './mock.mjs';
-const PORT = Number(process.env.PORT) || 9143, ORIGIN = 'http://127.0.0.1:8770', API = `http://127.0.0.1:${PORT}`, BASE = API + '/api';
+const ORIGIN = 'http://127.0.0.1:8770';
 const PEPPER = 'test-pepper', PIN = '123456';
-const dir = '/tmp/claude-0/-home-user/32c96ca5-ace8-5bfb-8ce5-1b09a2bc0eb1/scratchpad/seojae-mock-8-' + PORT;
-fs.rmSync(dir, { recursive: true, force: true });
+const dir = fs.mkdtempSync(os.tmpdir() + '/seojae-test-8-');   // (its own data and port: two runs at once never touch each other)
+process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 const r2 = new MockR2(dir);
 // every storage call counted, by kind (a test reads them per request)
 const ops = { get: 0, head: 0, list: 0, put: 0, delete: 0, range: 0, texts: 0 };
@@ -19,7 +20,8 @@ const bucket = new Proxy(r2, { get(t, k) {
 } });
 const env = { BUCKET: bucket, ALLOWED_ORIGINS: ORIGIN, PEPPER, PIN_HASH: crypto.createHash('sha256').update(PEPPER + ':' + PIN).digest('hex') };
 const realFetch = globalThis.fetch;
-const server = await serve(PORT, env);
+const server = await serve(0, env);
+const API = `http://127.0.0.1:${server.address().port}`, BASE = API + '/api';
 let failures = 0, passed = 0;
 const ok = (c, m) => { if (!c) { failures++; console.log('FAIL', m); } else { passed++; console.log('ok  ', m); } };
 const call = (path, opt = {}, token) => realFetch(BASE + path, { ...opt, headers: { origin: ORIGIN, ...(token ? { authorization: 'Bearer ' + token } : {}), ...(opt.headers || {}) } });
