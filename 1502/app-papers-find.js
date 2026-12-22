@@ -262,7 +262,7 @@ function ppPeople() {
   const out = new Set(research.ME ? [research.ME] : []);
   for (const f of liveFiles()) {
     if (!hasAuthor(f.name)) continue;
-    for (const p of stem(f.name).split('_')[0].split(/[\s·ㆍ,]+/)) { const n = p !== '외' && naming.personName(p); if (n) out.add(n); }
+    for (const p of naming.filedBy(f.name)[0].split(/[\s·ㆍ,]+/)) { const n = p !== '외' && naming.personName(p); if (n) out.add(n); }
   }
   return [...out];
 }

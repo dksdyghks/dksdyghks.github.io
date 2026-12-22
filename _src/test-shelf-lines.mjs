@@ -56,3 +56,7 @@ test('a hyphen within a word or a quotation does not end a title',()=>{
   assert.equal(cut('가상처분의 심사 기준 (대상판결: 대법원 2017. 3. 15. 선고 2016두1 판결)'),'가상처분의 심사 기준');
   assert.equal(cut('가상제도의 합리적 개선: 비교'),'가상제도의 합리적 개선');
 });
+test('a database\'s word is never an author',()=>{
+  for (const n of ['KCI_FI009999999.pdf','KCI_FI009999999 (1)','KBB_SCHOLAR_kyobo_99999999.pdf','KBB_SCHOLAR_가상 제도의 연구.pdf','KCI_가상 제도의 연구','KBB_가상 제도의 연구']) assert.equal(naming.filedBy(n)[0],'',n);
+  assert.deepEqual(naming.filedBy('가나다·라마바_가상 제도의 연구.pdf'),['가나다·라마바','가상 제도의 연구']);
+});

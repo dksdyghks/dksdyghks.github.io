@@ -951,6 +951,14 @@ export function downloadName(name) {
   return null;
 }
 
+// what stands before a file name's first '_' as its author, and the title after it: ['', the whole name] where that is a
+// database's word or a download's number (KCI_FI…, KBB_SCHOLAR_…), never an author
+export function filedBy(name) {
+  const s = String(name || '').normalize('NFC').replace(/(?:\.pdf)+$/i, '').trim(), i = s.indexOf('_');
+  if (i < 1 || /^(?:KCI|KBB|RISS|DBPIA|KISS|ART|SCHOLAR|KYOBO|EBSCO|PDF)$/i.test(s.slice(0, i).trim()) || downloadName(s) !== null) return ['', s];
+  return [s.slice(0, i).trim(), s.slice(i + 1).trim()];
+}
+
 // ---------------------------------------------------------------- names a file or a page gives, as witnesses
 // what stands where an author's name would and is none: a conference's or a database's label for the text (발표문_, 토론문_,
 // Recent Case_, Book Review), and a title of address with no name (Lord Justice Sales, Rt Hon …, 대법관): no witness of a name

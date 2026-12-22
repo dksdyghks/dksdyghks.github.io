@@ -15,6 +15,7 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { ME } from './research.js';
+import { filedBy } from './naming.js';
 import { cleanCopy } from './analyze.js';
 import * as cases from './cases.js';
 import * as laws from './laws.js';
@@ -855,7 +856,7 @@ function openHist(id) {
 /* ---------------- 본보기 글 ---------------- */
 // the owner's own papers on the shelf: the ones the owner picked (내 논문 고르기), else those filed as '<owner>_…' (by the
 // owner alone; written with others only when there are too few of those), whose page texts the server has
-const titleOf = (f) => { const s = stem(f.name), i = s.indexOf('_'); return i > 0 ? s.slice(i + 1) : s; };
+const titleOf = (f) => filedBy(f.name)[1];
 function ownPapers() {
   const all = (W.ctx && W.ctx.files && W.ctx.files()) || [];
   const files = all.filter((f) => f && f.text);
@@ -864,7 +865,7 @@ function ownPapers() {
     const picked = files.filter((f) => ids.has(f.id));
     if (picked.length) return picked.map((f) => ({ f, title: titleOf(f), picked: true }));
   }
-  const by = (f) => stem(f.name).split('_')[0];
+  const by = (f) => filedBy(f.name)[0];
   if (!ME) return [];   // (a room with no owner's profile: no paper is known as its reader's own)
   const alone = files.filter((f) => by(f) === ME);
   const withOthers = files.filter((f) => by(f) !== ME && by(f).split(/[·,ㆍ]/).map((s) => s.trim()).includes(ME));
@@ -874,7 +875,7 @@ function ownPapers() {
 const MODEL_BY = ['김대인', '조원용'];
 function modelPapers() {
   const all = (W.ctx && W.ctx.files && W.ctx.files()) || [];
-  const by = (f) => stem(f.name).split('_')[0].split(/[·,ㆍ]/).map((x) => x.trim());
+  const by = (f) => filedBy(f.name)[0].split(/[·,ㆍ]/).map((x) => x.trim());
   return all.filter((f) => f && f.text && by(f).some((n) => MODEL_BY.includes(n)) && !(ME && by(f).includes(ME))).map((f) => ({ f, title: titleOf(f) }));
 }
 // how much of each goes with every request: the owner's paragraphs (the voice) and the model papers' (the form)
@@ -933,7 +934,7 @@ async function styleAct(k) {
 // 내 논문 고르기: every paper on the shelf, ticked or not (those whose page texts the server has: the others cannot be read)
 function pickHtml(L) {
   const all = ((W.ctx && W.ctx.files && W.ctx.files()) || []).filter(Boolean);
-  const mineFirst = (f) => (L.sel.has(f.id) ? 0 : stem(f.name).split('_')[0].split(/[·,ㆍ]/).map((s) => s.trim()).includes(ME || '\u0000') ? 1 : 2);
+  const mineFirst = (f) => (L.sel.has(f.id) ? 0 : filedBy(f.name)[0].split(/[·,ㆍ]/).map((s) => s.trim()).includes(ME || '\u0000') ? 1 : 2);
   const list = all.slice().sort((a, b) => mineFirst(a) - mineFirst(b) || stem(a.name).localeCompare(stem(b.name), 'ko'));
   const n = [...L.sel].filter((id) => all.some((f) => f.id === id && f.text)).length;
   return `<div class="wr-pick"><p class="wr-p">본보기로 쓸 내 논문을 고르세요.</p>

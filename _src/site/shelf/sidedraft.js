@@ -5,6 +5,7 @@
    Paragraphs are plain <textarea>s — the browser's own editing, so composing Korean, undo and selection behave as everywhere. */
 import * as M from './draftmodel.js';
 import { PRESETS } from './docmodel.js';
+import { filedBy } from './naming.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const LOCAL_NOTICE = '이 브라우저에만 저장되며 로그아웃하면 삭제됩니다. 백업 파일을 내보내 두세요.';
@@ -32,8 +33,8 @@ export const remove = (store, room, id) => store.del('kv', M.keyOf(room, id));
 /* the citation line of the open paper, in the words the app already shows for it: the journal in 『 』 where its issue tells it
    from other words, and the shelf's '(권호 확인 필요)' where the issue belongs, not after the year */
 export function fileCite(title, line) {
-  const t = String(title || '').trim(), i = t.indexOf('_');
-  const head = i > 0 && i < 40 ? `${t.slice(0, i).trim()}, "${t.slice(i + 1).trim()}"` : t;
+  const [au, t] = filedBy(title);
+  const head = au && au.length < 40 ? `${au}, "${t}"` : t;
   const known = String(line || ''), full = known.replace(' (권호 확인 필요)', ''), [journal, ...rest] = full.split(' · ').map((x) => x.trim());
   const j = full !== known ? `『${journal}』 (권호 확인 필요)` : journal.replace(/^(.+?) ((?:제\d|통권|Vol\.).*)$/, '『$1』 $2');
   return [head, j, ...rest].filter(Boolean).join(', ');

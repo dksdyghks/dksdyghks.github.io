@@ -524,6 +524,8 @@ async function fillPaperInfo() {
   if (filling || !syncOn) return;
   filling = true;
   try {
+    // (a number or a bare title for a name is what the shelf shows worst: put right before anything else is read)
+    if (liveFiles().some(unnamed)) { await numberNames().catch(() => {}); await textNames().catch(() => {}); }
     for (const f of liveFiles().filter((x) => x.text && !x.paper && !locked(x) && !askedInfo.has(x.id) && ((!(x.id in S.info) && Date.now() - (infoAsked[x.id] || 0) > 864e5) || askAgain(x.id)))) {   // (a line the index keeps needs no texts fetched)
       if (!navigator.onLine || document.hidden) break;
       if (needsOcr(f) || OCR.id === f.id) continue;   // a scan still to be read: its reading fills this in (and writes its texts)
@@ -627,12 +629,21 @@ async function numberNames() {
 }
 // Once for each paper still without its author in its name: told by the text of its first pages (rowOfText), which every device
 // can have — its PDF need not be here. Twenty at a time, the rest when the app is next idle.
+// (a file with no author in its name yet)
+const unnamed = (f) => nameFree(f) && !f.pending && !hasAuthor(f.name) && !naming.GENRE.test(plain(f.name).split('_')[0].trim());
+let texting = false;
 async function textNames() {
+  if (texting) return;
+  texting = true;
+  try { await textRound(); } finally { texting = false; }
+}
+async function textRound() {
   if (!LOCAL_KCI || S.prefs.autoName === false || !navigator.onLine || !await kciq.ready()) return;
   const done = (await store.get('kv', 'textNamed2').catch(() => null)) || {}, ops = [];
   let n = 0;
-  for (const f of liveFiles()) {
-    if (document.hidden || S.reader || n >= 20) { if (n >= 20) setTimeout(() => textNames().catch(() => {}), 3000); break; }
+  // (those without an author first, and through whatever is opened meanwhile: they are few)
+  for (const f of liveFiles().sort((a, b) => unnamed(b) - unnamed(a))) {
+    if ((document.hidden || S.reader) && !unnamed(f) || n >= 20) { if (n >= 20) setTimeout(() => textNames().catch(() => {}), 3000); break; }
     if (f.id in done || f.pending || !nameFree(f) || (hasAuthor(f.name) && !misnamed(f))) continue;
     let t = await store.get('texts', f.id).catch(() => null);
     if (!t || !Array.isArray(t.pages)) {
@@ -672,12 +683,20 @@ async function titledRow(title) {   // (for a scan with no words to read: its fi
 // that very paper — by its number, else the one of that title and those authors — fills what is missing (biblio.recordLine).
 // Neither the PDF nor a catalogue is asked. A line the owner set (paperLock) is left. Records without a month are asked again
 // in a month, as the index learns it.
+let lining = false, liningT = 0;
 async function recordLines() {
+  if (lining) return;
+  lining = true;
+  try { await lineRound(); } finally { lining = false; }
+}
+// (a round cut short by a paper opened or the app put away goes on once the shelf is back in view)
+function linesLater() { clearTimeout(liningT); liningT = setTimeout(() => (document.hidden || S.reader ? linesLater() : recordLines().catch(() => {})), 15000); }
+async function lineRound() {
   if (!LOCAL_KCI || !navigator.onLine || !await kciq.ready()) return;
   const done = (await store.get('kv', 'recordLined').catch(() => null)) || {}, ops = [];
   let looked = 0;
   for (const f of liveFiles()) {
-    if (document.hidden || S.reader) break;
+    if (document.hidden || S.reader) { linesLater(); break; }
     if (locked(f) || f.pending || Date.now() - (done[f.id] || 0) < 30 * 864e5 || !hasAuthor(f.name)) continue;
     const cur = infoOf(f);
     if (cur && cur.journal && cur.issue && cur.society && /^\d{4}-\d{2}/.test(cur.date || '')) continue;
@@ -749,7 +768,7 @@ async function rereadLines() {
 let libAsked = null, libRunning = false;
 const libNorm = (t) => biblio.norm(t);
 // (a database's word before the title — KBB_SCHOLAR_과실책임과 … — is no author: naming.downloadName; nor a label — 발표문_…)
-const hasAuthor = (name) => /^[^_]{2,20}_\S/.test(name) && naming.downloadName(stem(name)) === null && !naming.GENRE.test(stem(name).split('_')[0].trim());
+const hasAuthor = (name) => /^[^_]{2,20}_\S/.test(name) && naming.downloadName(stem(name)) === null && !!naming.filedBy(name)[0] && !naming.GENRE.test(stem(name).split('_')[0].trim());
 const mainTitle = (t) => { const m = /^(.{8,}?)\s+[-―—–]\s*\S.*$/.exec(t) || /^(.{8,}?)\s*:\s*\S.*$/.exec(t); return (m ? m[1] : t).trim(); };   // the subtitle off
 // 국회도서관 국가학술정보 클라우드: its records (학술기사) found by the title, each with its authors in Hangul, its journal and its
 // publisher — the surest outside answer to "who wrote this" and "where" for a Korean law paper
