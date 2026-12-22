@@ -134,6 +134,17 @@ for(const room of ['0608','1502']){
    for(const bad of [['sila','4139','2'],['sila','4139/..','1'],['sila','41390000','1']])
      assert.equal(route(seoul,{official:{[seoul.id]:bad}}).type,'search');
    assert.notEqual(route({...seoul,p:'다른 기관'},{official:{[seoul.id]:post}})?.type,'article');
+   // The papers' own pages at three more publishers: pages too, each only for its own journal and publisher.
+   for(const [j,p,good,url,bads] of [
+     ['연세법학','연세법학회',['ysl','1234567','1'],/^http:\/\/journal\.kstudy\.com\/service-journal\/view\.asp\?.*detailKEYN=1234567$/,[['ysl','123','1'],['ysl','1234567','2']]],
+     ['입법학연구','한국입법학회',['kolex','1234','56'],/code=1234&issue=56$/,[['kolex','1234','5/6'],['kolex','123456789','1']]],
+     ['인권과 정의','대한변호사협회',['kba','1234','1'],/^https:\/\/www\.koreanbar\.or\.kr\/pages\/board\/view\.asp\?page=1&types=11&seq=1234$/,[['kba','1234','2'],['kba','1234&x=1','1']]]]){
+     const x={...visible,id:'ART000000040',j,p}, r=route(x,{official:{[x.id]:good}});
+     assert.equal(r.type,'article');assert.equal(r.format,undefined);assert.match(r.url,url);
+     for(const bad of bads)assert.equal(route(x,{official:{[x.id]:bad}}).type,'search');
+     assert.notEqual(route({...x,p:'다른 기관'},{official:{[x.id]:good}})?.type,'article');
+     assert.notEqual(route({...x,j:'가상법학'},{official:{[x.id]:good}})?.type,'article');
+   }
    const myongji={...visible,id:'ART000000035',j:'명지법학',p:'법학연구소'};
    assert.equal(route(myongji,{official:{[myongji.id]:['kyobo','4010070433082','16453548']}}).url,
      'https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433082&artlNum=16453548&mmbrId=external&termlDvsnCode=P');
@@ -152,8 +163,8 @@ for(const room of ['0608','1502']){
      const x=ids.get(id);
      if(!x) continue; // the rolling catalogue can age out an older paper
      const out=route(x),url=new URL(out.url);
-     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr'].includes(url.host));
-     assert.equal(out.type,['cri','kulri','dongguk'].includes(host)?'issue':host==='sila'?'article':'pdf');
+     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.kolex.or.kr','www.koreanbar.or.kr'].includes(url.host));
+     assert.equal(out.type,['cri','kulri','dongguk'].includes(host)?'issue':['sila','ysl','kolex','kba'].includes(host)?'article':'pdf');
      if(!['cri','kulri','dongguk'].includes(host)){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
    }
    assert.ok(pdf.size>=141);

@@ -6,6 +6,22 @@
    Journals with a route of their own (app-paper-sheet.js societySites), and those only DBpia or KISS carry — both are searched
    by title for every paper — are not listed. */
 const PAGES = [
+  ["서울법학", "서울시립대학교법학연구소", "", "https://lriuos.jams.or.kr/po/search/poArtiSearList.kci"],
+  ["조세와법", "서울시립대학교법학연구소", "", "https://lriuos.jams.or.kr/po/search/poArtiSearList.kci"],
+  ["피해자학연구", "한국피해자학회", "", "https://www.victimology.or.kr/bbs/board.php?bo_table=0203"],
+  ["가천법학", "법학연구소", "", "https://gachonlaw.jams.or.kr/po/search/poArtiSearList.kci"],
+  ["법사학연구", "한국법사학회", "", "https://legalhistory.jams.or.kr/po/search/poArtiSearList.kci"],
+  ["과학기술법연구", "과학기술법연구원", "", "https://hnuilst.jams.or.kr/po/search/poArtiSearList.kci"],
+  ["경쟁법연구", "한국경쟁법학회", "", "http://www.competitionlaw.or.kr/bbs/board.php?bo_table=dataroom"],
+  ["일감부동산법학", "법학연구소", "", "http://ils.konkuk.ac.kr/board04/view.asp?key=33", 1],
+  ["IP&Data法", "법학연구소", "", "https://ils.inha.ac.kr/ils/14084/subview.do", 1],
+  ["국제법학회논총", "대한국제법학회", "", "https://ksil.jams.or.kr/po/search/poArtiSearList.kci"],
+  ["형사정책", "한국형사정책학회", "", "https://kcriminology.jams.or.kr/po/search/poArtiSearList.kci"],
+  ["法學論文集", "법학연구원", "", "https://caulaw.jams.or.kr/po/search/poArtiSearList.kci"],
+  ["조세연구", "한국조세연구포럼", "", "https://taxforum.jams.or.kr/po/search/poArtiSearList.kci"],
+  ["인권연구", "한국인권학회", "", "https://jhrs.jams.or.kr/co/com/EgovMenu.kci?accnId=&s_MenuId=MENU-000000000053000&s_url=%2Fsj%2Fsearch%2FsjSereClasList.kci"],
+  ["헌법논총", "헌법재판소", "", "https://ccourt.go.kr/site/kor/info/publication/selectPublicationInfoList.do", 1],
+  ["KoreaLegislationResearchInstituteJournalofLawandLegislation", "한국법제연구원", "", "https://www.klri.re.kr/kor/journal/U/list.do", 1],
   ["JournalofEastAsiaandInternationalLaw", "(사)이준국제법연구원", "", "http://journal.yiil.org/home/current_issues", 1],
   ["JournalofKoreanLaw", "법학연구소", "", "http://jkl.snu.ac.kr/archive/"],
   ["KHU글로벌기업법무리뷰", "법학연구소", "교보 스콜라", "https://scholar.kyobobook.co.kr/article/external/list/-GconutKDYqC-bFCmqNY53FGmHDmYG4Vng/hrZYMpphPaOcqTugygT_VsSovUZDmelg"],

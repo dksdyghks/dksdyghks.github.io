@@ -122,6 +122,13 @@ function officialRoute(j, record, checked=false) {
   // The institute's own post for the paper. Its PDF is attached there; the attachment itself was never opened, so it is a page and no file.
   if (j==='서울국제법연구' && source==='sila' && key.length>=3 && key.length<=6 && part==='1')
     return {type:'article',free:true,label:'서울국제법연구원 논문 페이지',url:`https://sila.or.kr/article/publications/4/${key}/`};
+  // The publisher's own page for the paper, where the file hangs behind a button: a page and no file, since the file itself was never opened from here.
+  if (j==='연세법학' && source==='ysl' && key.length===7 && part==='1')
+    return {type:'article',free:true,label:'연세법학회 논문 페이지',url:`http://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=3100&pubKey=30285&detailKEYN=${key}`};
+  if (j==='입법학연구' && source==='kolex' && key.length<=8 && part.length<=8)
+    return {type:'article',free:true,label:'한국입법학회 논문 페이지',url:`http://www.kolex.or.kr/html/sub0301.html?pageNm=article&journal=2&code=${key}&issue=${part}`};
+  if (j==='인권과정의' && source==='kba' && key.length<=6 && part==='1')
+    return {type:'article',free:true,label:'대한변호사협회 논문 페이지',url:`https://www.koreanbar.or.kr/pages/board/view.asp?page=1&types=11&seq=${key}`};
   if (j==='법학논고' && source==='knu' && key.length<=3 && part.length<=4)
     return {type:'pdf',directFirst:true,label:'법학논고 PDF',url:`https://www.knulaw.org/download/download_pdf?pid=lj-${key}-0-${part}`};
   if (j==='법제' && source==='moleg' && key.length===6 && part==='1')
@@ -732,7 +739,7 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
     if ((x.sere && x.sere!==sere) || (pub!=='법학연구소' && pub!==owner)) return;
     return officialRoute(j,data.official[id]);
   }
-  if (id && ['ks','dongguk','sila','cudla'].includes(data.official?.[id]?.[0]) && !checkedPapers[id] && journalPage(kciJn(x),kciPub(x))) {
+  if (id && ['ks','dongguk','sila','cudla','ysl','kolex','kba'].includes(data.official?.[id]?.[0]) && !checkedPapers[id] && journalPage(kciJn(x),kciPub(x))) {
     const file=officialRoute(j,data.official[id]);
     if (file) return file;
   }
