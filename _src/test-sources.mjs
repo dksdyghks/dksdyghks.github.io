@@ -18,7 +18,7 @@ for(const room of ['0608','1502']){
    class TestDate extends Date { static now(){return now;} }
    const el=()=>({dataset:{},isConnected:true,append(){},remove(){},click(){links.push(this)},replaceChildren(){}});
    const $=s=>elements[s]??=el();
-   const ctx={journalPage,naming:await import(new URL('naming.js',dir)),Date:TestDate,api,el,$,liveFiles:()=>files,toast:s=>alerts.push(s),upload:(fs,original)=>{uploads.push(...fs);uploads.original=original},closeSheet(){},
+   const ctx={isDoc:()=>false,journalPage,naming:await import(new URL('naming.js',dir)),Date:TestDate,api,el,$,liveFiles:()=>files,toast:s=>alerts.push(s),upload:(fs,original)=>{uploads.push(...fs);uploads.original=original},closeSheet(){},
      document:{querySelectorAll:()=>slots,body:{appendChild(){}}},
      fetch:async()=>({ok:true,json:async()=>catalogue}),papers:{mainTitle:t=>t,tidyTitle:papers.tidyTitle,norm:s=>s,catalogueDoi:papers.catalogueDoi},unbidi:s=>s,
      kci,
@@ -185,7 +185,7 @@ for(const room of ['0608','1502']){
      .flatMap(n=>JSON.parse(read('../1502/kci/law/'+n))).map(x=>[x.id,x]));
    const x=rows.get('ART003399671'); // exact print pagination (303-328)
    const before=f.paperShortcut(x);
-   assert.match(before,/학회 검색/);
+   assert.doesNotMatch(before,/<a /);   // (a society's search is no button of its own)
    const box={isConnected:true};
    const onDetail=f.paperActions(box,{...x,open:true});
    assert.match(f.$('.cs-kci').innerHTML,/class="btn small"/);
@@ -239,7 +239,7 @@ for(const room of ['0608','1502']){
    g.slots.push(slot2,slot3);
    delete independentCatalog.official[x.id]; g.advance(3600001);
    await g.paperLinks();
-   assert.match(slot2.innerHTML,/학회 검색/);assert.doesNotMatch(slot2.innerHTML,/download_pdf/);
+   assert.doesNotMatch(slot2.innerHTML,/<a /);assert.doesNotMatch(slot2.innerHTML,/download_pdf/);
    assert.equal(slot3.innerHTML,'');
  });
  test(room+' KCI file numbers survive renaming and cannot match a different or ambiguous paper',async()=>{
@@ -268,7 +268,7 @@ for(const room of ['0608','1502']){
  test(room+' a society that posts every paper free is offered as its full text, not as no full text',async()=>{
    const f=await fixture();
    for (const [j,p] of [['연세법학','연세법학회'],['입법학연구','한국입법학회']])
-     assert.equal(f.publisherRoute({j,p,t:'가상의 연구',open:false}),undefined);
+     assert.equal(f.publisherRoute({j,p,t:'가상의 연구',open:false}).free,true);
    const x={id:'ART000000036',j:'공법학연구',p:'한국비교공법학회',t:'가상의 연구',open:false};
    assert.match(f.paperShortcut(x),/>학회에서 찾기</);
    f.paperActions({isConnected:true},x);await f.paperLinks();await tick();
@@ -277,8 +277,8 @@ for(const room of ['0608','1502']){
    assert.match(f.$('.cs-society').innerHTML,/class="btn small"/);
    // (a same-named journal of another publisher is not sent there)
    assert.doesNotMatch(f.paperShortcut({...x,p:'다른학회'}),/학회에서 찾기/);
-   // (a journal not on the list keeps the search wording)
-   assert.match(f.paperShortcut({id:'ART003394729',j:'민주법학',p:'민주주의법학연구회',t:'민주주의와 헌법재판'}),/>학회 검색</);
+   // (a journal not seen free there gets no button)
+   assert.doesNotMatch(f.paperShortcut({id:'ART003394729',j:'민주법학',p:'민주주의법학연구회',t:'민주주의와 헌법재판'}),/<a /);
  });
  test(room+' KCI previews use the society even when a stale search or favorite says open',async()=>{
    const x={id:'ART003360103',j:'헌법학연구',p:'한국헌법학회',t:'국민투표법',open:true};
@@ -318,7 +318,7 @@ for(const room of ['0608','1502']){
      const x={id,j:'공법연구',p:'한국공법학회',t:'자료',nanet:'https://example.org/library',...row};
      const links={insertAdjacentHTML(where,text){this.innerHTML+=text}};
      const box={isConnected:true,classList:{add(){}},addEventListener(){}};
-     const probes=[],ctx={journalPage,papers,uiGet:(k,d)=>d,uiSet(){},uiWhen(){},
+     const probes=[],ctx={isDoc:()=>false,journalPage,papers,uiGet:(k,d)=>d,uiSet(){},uiWhen(){},
        sheet(html){links.innerHTML=html.match(/class="cs-links">([\s\S]*?)<\/div>/)[1];return box},
        $:s=>s.includes('.cs-links')?links:{},wirePaperCases(){},matchingFile(){},shelfTitles(){},
        paperActions:()=>r=>{if(r.doi&&!x.doi){probes.push(r.doi);x.doi=r.doi}},

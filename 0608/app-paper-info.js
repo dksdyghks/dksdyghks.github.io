@@ -8,13 +8,14 @@ import { applyPending, doOps } from './app-list.js';
 import { renderUploads } from './app-upload.js';
 import { getBytes } from './app-reading.js';
 import { OCR, morePages, needsOcr, ocrSoon, ocrPageItems, ocrData } from './app-ocr.js';
-import { toast, sheet, closeSheet, promptBox, pubEditSheet, stem, shownName } from './app-ui.js';
+import { isDoc, toast, sheet, closeSheet, promptBox, pubEditSheet, stem, shownName } from './app-ui.js';
 /* ---------- where a paper was published (journal · society · date), read from its first page and kept in its page texts,
    and in the library's index too (f.paper), so every device shows it at once — a new one without fetching any paper's texts.
    S.info: id -> { journal, society, issue, date } or null, what this device read ---------- */
 // (a new device reads a paper's texts every half second or so: their lines are drawn together — 1.5 s after the last one,
 // and at least every 4 s while they keep coming — and then only the rows whose line changed are written: patchList)
 let infoT = null, infoFirst = 0, infoDraw = false;
+const livePapers = () => liveFiles().filter((f) => !isDoc(f));   // (a 한글 file has no journal, no author's name to find)
 function notePaper(id, t, quiet, replace = false) {   // (replace: a correction the libraries or the paper's own head gave — writePaper)
   noteCited(id, t);
   if (!t || t.paper === undefined) return;
@@ -87,7 +88,7 @@ async function flushPapers() {
   } catch (e) { /* the next start asks again */ }
 }
 function seedPapers() {   // what this device read before the index kept lines: written there once
-  for (const f of liveFiles()) if (S.info[f.id]) queuePaper(f.id, S.info[f.id]);
+  for (const f of livePapers()) if (S.info[f.id]) queuePaper(f.id, S.info[f.id]);
 }
 const pubText = (d) => (d ? d.replace(/^(\d{4})-(\d{2})(?:-\d{2})?$/, (m, y, mo) => `${y}. ${+mo}.`).replace(/^(\d{4})$/, '$1.') : '');   // 2018-03 → 2018. 3.; a year alone → 2018.
 function paperLine(f) {   // 학술지 · 학회 · 발간일, as a citation lists them (a narrow screen leaves the society out, so the date stays in view)
@@ -508,7 +509,7 @@ async function renameFile(id, value) {
   const f = fileById(id); if (!f) return;
   const n = await promptBox('이름 바꾸기', '파일 이름', value || stem(f.name), '바꾸기', f.orig && f.orig !== f.name ? stem(f.orig) : null);
   if (!n) return false;
-  const set = { name: n.endsWith('.pdf') ? n : n + '.pdf', nameLock: true };
+  const ext = (/\.hwpx?$/i.exec(f.name) || ['.pdf'])[0], set = { name: n.endsWith(ext) ? n : n + ext, nameLock: true };
   if (f.suggest && f.suggest.name) { const left = suggestLess(f, ['name']); set.suggest = left && offerOf({ ...f, ...set, suggest: left }) ? left : null; }
   await doOps([{ op: 'updateFile', id, set }]);
   return true;
@@ -525,8 +526,8 @@ async function fillPaperInfo() {
   filling = true;
   try {
     // (a number or a bare title for a name is what the shelf shows worst: put right before anything else is read)
-    if (liveFiles().some(unnamed)) { await numberNames().catch(() => {}); await textNames().catch(() => {}); }
-    for (const f of liveFiles().filter((x) => x.text && !x.paper && !locked(x) && !askedInfo.has(x.id) && ((!(x.id in S.info) && Date.now() - (infoAsked[x.id] || 0) > 864e5) || askAgain(x.id)))) {   // (a line the index keeps needs no texts fetched)
+    if (livePapers().some(unnamed)) { await numberNames().catch(() => {}); await textNames().catch(() => {}); }
+    for (const f of livePapers().filter((x) => x.text && !x.paper && !locked(x) && !askedInfo.has(x.id) && ((!(x.id in S.info) && Date.now() - (infoAsked[x.id] || 0) > 864e5) || askAgain(x.id)))) {   // (a line the index keeps needs no texts fetched)
       if (!navigator.onLine || document.hidden) break;
       if (needsOcr(f) || OCR.id === f.id) continue;   // a scan still to be read: its reading fills this in (and writes its texts)
       let t = await store.get('texts', f.id).catch(() => null);
@@ -588,13 +589,13 @@ async function clearRefuted() {
   if (clearing || !syncOn || !navigator.onLine) return;
   clearing = true;
   try {
-    for (const f of liveFiles().filter((x) => texted.has(x.id) && !(x.id in citedY) && infoOf(x))) {
+    for (const f of livePapers().filter((x) => texted.has(x.id) && !(x.id in citedY) && infoOf(x))) {
       if (document.hidden) break;
       noteCited(f.id, await store.get('texts', f.id).catch(() => null));
       if (!(f.id in citedY)) citedY[f.id] = [];
     }
     store.put('kv', 'citedYears', citedY).catch(() => {});
-    const bad = liveFiles().filter((f) => !locked(f) && f.paper && refuted(f.id, f.paper) && !(f.suggest && f.suggest.drop));
+    const bad = livePapers().filter((f) => !locked(f) && f.paper && refuted(f.id, f.paper) && !(f.suggest && f.suggest.drop));
     if (!bad.length) return;
     const ops = bad.map((f) => ({ op: 'updateFile', id: f.id, set: { suggest: { ...(f.suggest || {}), paper: undefined, drop: true,
       why: [...((f.suggest && f.suggest.why) || []).filter((w) => !/^(?:journal|society|issue|date|drop):/.test(w)), `drop:본문이 ${(citedY[f.id] || [])[0]}년 글을 인용함`], at: Date.now() } } }));
@@ -608,7 +609,7 @@ async function clearRefuted() {
 async function numberNames() {
   if (!LOCAL_KCI || S.prefs.autoName === false || !navigator.onLine) return;
   const done = (await store.get('kv', 'numberNamed').catch(() => null)) || {}, ops = [];
-  for (const f of liveFiles()) {
+  for (const f of livePapers()) {
     const id = f.nameLock || f.pending || f.id in done ? '' : kciNumber(f.orig || f.name);
     if (!id) continue;
     const row = await kciq.article(id);
@@ -642,7 +643,7 @@ async function textRound() {
   const done = (await store.get('kv', 'textNamed2').catch(() => null)) || {}, ops = [];
   let n = 0;
   // (those without an author first, and through whatever is opened meanwhile: they are few)
-  for (const f of liveFiles().sort((a, b) => unnamed(b) - unnamed(a))) {
+  for (const f of livePapers().sort((a, b) => unnamed(b) - unnamed(a))) {
     if ((document.hidden || S.reader) && !unnamed(f) || n >= 20) { if (n >= 20) setTimeout(() => textNames().catch(() => {}), 3000); break; }
     if (f.id in done || f.pending || !nameFree(f) || (hasAuthor(f.name) && !misnamed(f))) continue;
     let t = await store.get('texts', f.id).catch(() => null);
@@ -695,7 +696,7 @@ async function lineRound() {
   if (!LOCAL_KCI || !navigator.onLine || !await kciq.ready()) return;
   const done = (await store.get('kv', 'recordLined').catch(() => null)) || {}, ops = [];
   let looked = 0;
-  for (const f of liveFiles()) {
+  for (const f of livePapers()) {
     if (document.hidden || S.reader) { linesLater(); break; }
     if (locked(f) || f.pending || Date.now() - (done[f.id] || 0) < 30 * 864e5 || !hasAuthor(f.name)) continue;
     const cur = infoOf(f);
@@ -740,7 +741,7 @@ async function rereadLines() {
     const done = (await store.get('kv', 'cite3Done').catch(() => null)) || {};
     const lacks = (i) => !i || !i.issue || !/^\d{4}-\d{2}/.test(i.date || '') || !i.journal || biblio.junkName(i.journal);
     let n = 0;
-    for (const f of liveFiles().filter((x) => S.cached.has(x.id) && !locked(x) && !done[x.id] && lacks(infoOf(x)))) {
+    for (const f of livePapers().filter((x) => S.cached.has(x.id) && !locked(x) && !done[x.id] && lacks(infoOf(x)))) {
       if (!navigator.onLine || document.hidden || S.reader || n >= 12) break;   // (a dozen at a time; the rest on a later round)
       if (needsOcr(f) || OCR.id === f.id) continue;
       await fgWait();
@@ -804,7 +805,7 @@ async function libraryInfo() {
   if (!confQ) confQ = (await store.get('kv', 'confirmQ').catch(() => null)) || {};
   if (!libAsked) libAsked = (await store.get('kv', 'libAsked6').catch(() => null)) || {};
   let n = 0;
-  for (const f0 of liveFiles()) {
+  for (const f0 of livePapers()) {
     if (!navigator.onLine || document.hidden) break;
     if (n >= 12) { libAgain = true; break; }   // (a dozen at a time; the rest in the next round)
     const f = fileById(f0.id) || f0;
@@ -835,7 +836,7 @@ async function libraryInfo() {
   // a printer named as the society (KCI's society for the journal) — only ever offered, never written: what is written is
   // what biblio.confirm settled, by its own rule (two witnesses, no conflict). Once for each paper whose line is not the owner's
   if (!verAsked) verAsked = (await store.get('kv', 'verify1').catch(() => null)) || {};
-  for (const f of liveFiles()) {
+  for (const f of livePapers()) {
     if (!navigator.onLine || document.hidden) break;
     if (verAsked[f.id] || OCR.id === f.id || locked(f)) continue;
     const t = await store.get('texts', f.id).catch(() => null);

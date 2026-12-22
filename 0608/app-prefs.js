@@ -1,11 +1,11 @@
 // 책장 (app.js's part): the choices kept across devices — the marks' names, 조문 지켜보기, 내 책장이 많이 인용한 결정
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, bills, precq, $, esc, S, I, liveFiles, folderById, texted } from './app.js';
+import { cases, laws, bills, precq, $, esc, S, I, liveFiles, folderById } from './app.js';
 import { renderBg, paint, render } from './app-draw.js';
 import { kciMerge } from './app-kci.js';
 import { FV, favMerge, favPush } from './app-favs.js';
-import { lhRow, shortLaw } from './app-law-screens.js';
+import { shortLaw } from './app-law-screens.js';
 import { toast } from './app-ui.js';
 /* ---------- choices kept across devices: the marks' names (A18), the articles watched (A19) ----------
    Kept here at once (kv 'uiPrefs') and sent with the server's prefs as { ui: { key: { at, v } } } — the newest word for each
@@ -163,41 +163,4 @@ function watchRowHtml() {
 }
 function paintWatch() { for (const at of document.querySelectorAll('.lw-watch')) paint(at, watchRowHtml()); }
 
-/* ---------- 내 책장이 많이 인용한 결정 (A21) ----------
-   Once a day, in idle moments, the page texts kept on this device are read for 헌재 case numbers (cases.scanCases, as the
-   reader links them) and each counted once a paper: the eight cited by the most papers, kept (kv 'citedTop'), are a row on
-   판례's first screen. Nothing is drawn while it reads; a list that is new when 판례's first screen is up waits for its next
-   drawing (the screen is not pushed down under the reader). */
-let citedTop = null, citedBusy = false;
-async function citedLoad() { if (!citedTop) citedTop = (await store.get('kv', 'citedTop').catch(() => null)) || { at: 0, list: [] }; return citedTop; }
-async function citedScan() {
-  await citedLoad();
-  if (citedBusy || Date.now() - (citedTop.at || 0) < 864e5 || S.reader || document.hidden) return;
-  citedBusy = true;
-  try {
-    const n = new Map();
-    const files = liveFiles().filter((f) => f.text && texted.has(f.id));
-    if (files.length < 3) return;
-    for (const f of files) {
-      if (S.reader) return;   // (a paper opened: the rest another time)
-      await new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 800 }) : setTimeout(ok, 30)));
-      const t = await store.get('texts', f.id).catch(() => null);
-      if (!t || !t.pages) continue;
-      const nos = new Set();
-      for (const pg of t.pages) { if (!pg || !/\d헌[가-힣]/.test(pg)) continue; for (const c of cases.scanCases(pg)) nos.add(c.no); }
-      for (const no of nos) n.set(no, (n.get(no) || 0) + 1);
-    }
-    const list = [...n.entries()].filter(([, k]) => k >= 2).sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0])).slice(0, 8).map(([no, k]) => ({ no, n: k }));
-    // (a device still fetching the texts: what it has is shown, and read again at the next start until nearly all are here)
-    const all = liveFiles().filter((f) => f.text).length;
-    citedTop = { at: files.length >= all * 0.8 ? Date.now() : 0, list, of: files.length };
-    store.put('kv', 'citedTop', citedTop).catch(() => {});
-  } finally { citedBusy = false; }
-}
-function citedRowHtml() {
-  const l = citedTop && citedTop.list;
-  if (!l || !l.length) return '';
-  return lhRow('내 책장이 많이 인용한 결정', l.map((x) => `<button type="button" data-case-open="${esc(x.no)}"><span>${esc(x.no)}</span><small>${x.n}편</small></button>`).join(''));
-}
-
-export { UI, uiLoad, uiGet, uiSet, uiWhen, uiMerge, uiPull, MARKS, MARK_DEF, markName, MFS, markFilter, anyMarked, mfOn, setMarkFilter, inSubtree, mfHtml, WATCH_DAY, watchList, watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchSoon, watchRowHtml, citedLoad, citedScan, citedRowHtml };
+export { UI, uiLoad, uiGet, uiSet, uiWhen, uiMerge, uiPull, MARKS, MARK_DEF, markName, MFS, markFilter, anyMarked, mfOn, setMarkFilter, inSubtree, mfHtml, WATCH_DAY, watchList, watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchSoon, watchRowHtml };

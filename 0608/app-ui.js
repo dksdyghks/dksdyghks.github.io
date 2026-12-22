@@ -415,7 +415,8 @@ function date(t) { if (!t) return ''; const d = new Date(t), n = new Date(); ret
 function keepLeft(t) { const d = Math.ceil((t + 7 * 86400e3 - Date.now()) / 86400e3); return d > 1 ? `${d}일 뒤 완전히 지워짐` : '곧 완전히 지워짐'; }   // the server keeps the trash for 7 days
 function pageOf(s, pages) { const o = Number.isInteger(s.o) ? s.o : null; return o == null ? `${s.page + 1} / ${pages}쪽` : `${s.page + 1 + o >= 1 ? s.page + 1 + o : '표지'} / ${pages + o}쪽`; }   // same numbers as the reader (표지: before the page printed 1)
 function ago(t) { if (!t) return ''; const s = (Date.now() - t) / 1000; if (s < 90) return '방금'; if (s < 3600) return Math.round(s / 60) + '분 전'; if (s < 86400) return Math.round(s / 3600) + '시간 전'; if (s < 86400 * 7) return Math.round(s / 86400) + '일 전'; return date(t); }
-function stem(n) { return unbidi(n || '').replace(/\.pdf$/i, ''); }
+function stem(n) { return unbidi(n || '').replace(/\.(?:pdf|hwpx?)$/i, ''); }
+const isDoc = (f) => /\.hwpx?$/i.test((f && f.name) || '');   // a 한글 file (app-hwp.js), not a paper
 // a name kept as 저자_제목 (naming.js), as it is shown: the title, and its author apart from it — on a shelf's row the first
 // words of the line under the title, elsewhere a small muted word before it. The underscore is never shown.
 // Only when hasAuthor says so and every name before the _ reads as a person's (홍길동, 홍길동·김철수, 홍길동 외); else null and
@@ -430,6 +431,7 @@ const personLike = (n) => !!n && naming.isSurnameStart(n) && (n.length === 3 || 
 const SUBJECT = /(?:법|법학|론|강의|강의안|초안|자료|정리|판례|연구|메모|발제|개관|요약|문제|답안|과제|노트|필기|시험|기출|논문|조문|원문|본문|문헌|보고서|총칙|각론|고사|사례|판례집)$/;
 const titled = (t) => /\s/.test(t) && (t.match(/[가-힣]/g) || []).length >= 10;
 function displayName(f) {
+  if (isDoc(f)) return null;   // (서면_최종.hwp: no author in it)
   const name = stem(f && f.name);
   const label = /^([^_]{2,20})_(\S.*)$/.exec(name);
   if (label && naming.GENRE.test(label[1].trim())) return { au: label[1].trim(), title: label[2].trim() };   // (발표문_…: what it is, where an author would stand)
@@ -450,4 +452,4 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, leaveSheet, reopenSheet, sheet, closeSheet, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { isDoc, onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, leaveSheet, reopenSheet, sheet, closeSheet, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

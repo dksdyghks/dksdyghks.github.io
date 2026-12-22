@@ -12,7 +12,7 @@ import { lazyThumbs } from './app-list.js';
 import { upload } from './app-upload.js';
 import { hasAuthor } from './app-paper-info.js';
 import { downNote } from './app-settings.js';
-import { nav, noteScroll, paintBack, toast, stem } from './app-ui.js';
+import { isDoc, nav, noteScroll, paintBack, toast, stem } from './app-ui.js';
 /* ---------- 논문 찾기: 국회도서관 국가학술정보 (학술논문·학위논문·단행본) ----------
    Asked through the shelf's server (which holds the key). A paper already on this shelf is marked; a paper opens a sheet with its
    abstract, contents and keywords, and the ways to its full text (국회전자도서관) and to other catalogues (RISS, 구글 학술검색). */
@@ -261,7 +261,7 @@ async function paperResults(cIn, c, q, live) {
 function ppPeople() {
   const out = new Set(research.ME ? [research.ME] : []);
   for (const f of liveFiles()) {
-    if (!hasAuthor(f.name)) continue;
+    if (isDoc(f) || !hasAuthor(f.name)) continue;
     for (const p of naming.filedBy(f.name)[0].split(/[\s·ㆍ,]+/)) { const n = p !== '외' && naming.personName(p); if (n) out.add(n); }
   }
   return [...out];

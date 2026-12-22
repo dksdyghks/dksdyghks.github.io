@@ -3141,3 +3141,61 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .menu.sub .sc:has(> .sc-in:empty), .menu.sub .sc:has(> .sc-in:empty) + hr { display: none; }
 /* the way to the original comes first: KCI's record goes after it unless KCI gives the original */
 .paper-sheet .cs-kci:has(> a.ghost) { order: 1; }
+/* ---------- a 한글 file: its text on paper, in the reader's place (app-hwp.js) ---------- */
+.th-doc { background: #f3f6fb !important; }
+.th-doc::before { content: "한"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 19px/1 var(--n-serif); color: #2a5ba8; }
+.th-doc::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 17%; height: 1.5px; border-radius: 1px; background: #2a5ba8; opacity: .35; }
+.hw-host { --hw-serif: "Noto Serif KR", "함초롬바탕", "HCR Batang", "Nanum Myeongjo", AppleMyungjo, Batang, serif; display: flex; flex-direction: column; background: var(--n-desk); }
+.hw-top { flex: none; display: flex; align-items: center; gap: 6px; box-sizing: border-box; min-height: calc(var(--safe-t) + 56px); padding: calc(var(--safe-t) + 6px) 12px 6px 6px; background: var(--n-strip); box-shadow: inset 0 -1px 0 var(--n-line); z-index: 2; }
+.hw-top .ib { flex: none; width: 44px; height: 44px; }
+.hw-top .ib svg { width: 20px; height: 20px; }
+.hw-top .hw-back svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.hw-top .ib:disabled { opacity: .32; }
+.hw-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hw-name b { font-size: 15px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; color: var(--n-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-state { font-size: 12px; line-height: 1.35; color: var(--n-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-state:empty { display: none; }
+.hw-acts { flex: none; display: flex; align-items: center; }
+.hw-top .hw-main { height: 40px; min-width: 64px; margin-left: 6px; padding: 0 14px; font-size: 14px; }
+.hw-size { font-size: 14.5px; font-weight: 500; }
+.hw-top .hw-size { display: inline-flex; align-items: center; justify-content: center; width: 40px; }
+.hw-size i { font-style: normal; font-size: 12px; margin: -8px 0 0 1px; }
+.hw-host:not(.is-editing) .hw-ed { display: none; }
+@media (min-width: 861px) { .hw-paper { min-height: 74vh; } }
+.hw-scroll { --z: 1; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; outline: 0; padding: 24px 16px calc(var(--safe-b) + 40vh); -webkit-overflow-scrolling: touch; }
+.hw-paper { box-sizing: border-box; width: calc(var(--z) * var(--w) * 1px); max-width: 100%; margin: 0 auto 20px; padding: calc(var(--pt) * 1px) calc(var(--z) * var(--pr) * 1px) 72px calc(var(--z) * var(--pl) * 1px); background: #fff; color: #000; border-radius: 3px; box-shadow: 0 0 0 1px rgba(29,27,24,.07), 0 1px 2px rgba(29,27,24,.08), 0 18px 40px -22px rgba(29,27,24,.35); outline: 0; color-scheme: light; -webkit-user-select: text; user-select: text; caret-color: #1f4fa3; }
+.hw-paper ::selection { background: #cfe0fb; }
+.hw-p { position: relative; min-height: 1em; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all; tab-size: 4; }
+.hw-p[data-n]::before { content: attr(data-n); white-space: pre; }
+.hw-p.hw-none, .hw-box.hw-none { display: none; }
+.is-editing .hw-p.hw-none { display: block; min-height: 0; line-height: 1 !important; opacity: .5; }
+.hw-tw { overflow-x: auto; margin: 6px 0; }
+.hw-tb table { border-collapse: collapse; table-layout: fixed; }
+.hw-tb td { box-sizing: border-box; padding: calc(var(--z) * 2px) calc(var(--z) * 7px); overflow-wrap: anywhere; }
+.hw-pic { margin: 6px 0; text-align: center; }
+.hw-pic img { max-width: 100%; height: auto; vertical-align: top; }
+.hw-lost { display: inline-block; padding: 8px 14px; border-radius: 8px; font: 400 13px/1.5 var(--f); color: #6b665d; background: #f4f2ee; }
+.hw-box:not(.hw-pic) { margin: 6px 0; padding: 8px 12px; border: 1px solid #c9c4ba; border-radius: 2px; }
+.hw-fn { font: 500 .68em/0 var(--f); color: #1f4fa3; vertical-align: super; padding: 0 1px; cursor: pointer; text-indent: 0; }
+.hw-eq { font: 400 .92em var(--n-mono); color: #4a4a55; background: #f2f3f7; border-radius: 4px; padding: 0 5px; text-indent: 0; }
+.hw-notes { margin-top: 36px; padding-top: 14px; }
+.hw-notes::before { content: ""; display: block; width: 34%; height: 1px; margin-bottom: 12px; background: #8a857b; }
+.hw-notes[hidden] { display: none; }
+.hw-note { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding: 2px 0; }
+.hw-no { font: 500 12px/1.9 var(--f); color: #1f4fa3; cursor: pointer; }
+.hw-hit { animation: hw-hit 1.6s ease-out; }
+@keyframes hw-hit { 0%, 55% { background: #ffe88a; } }
+.is-editing .hw-paper { box-shadow: 0 0 0 1.5px color-mix(in srgb, #1f4fa3 45%, transparent), 0 18px 40px -22px rgba(29,27,24,.35); }
+.is-editing .hw-tb td { outline: 1px dotted #c3cbd9; outline-offset: -1px; }
+@media (max-width: 860px) {
+  .hw-scroll { padding: 10px 0 calc(var(--safe-b) + 45vh); }
+  .hw-paper { width: auto; margin: 0 0 10px; padding: 26px 20px 48px; border-radius: 0; }
+}
+@media (max-width: 600px) {
+  .hw-top { padding-right: 8px; gap: 0; }
+  .hw-top .ib, .hw-top .hw-size { width: 38px; }
+  .hw-host.is-editing .hw-size { display: none; }
+  .hw-name b { font-size: 14px; }
+}
+@media (max-width: 860px) { .hw-paper { min-height: 100%; } }
+@media (min-width: 601px) and (max-width: 860px) { .hw-paper { padding: 48px 64px 64px; } }

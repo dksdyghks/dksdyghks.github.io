@@ -42,13 +42,13 @@ function renderShell() {
     <div class="uploads" hidden></div>
     <div class="bulk" hidden></div>
     <div class="toast" hidden></div>
-    <input type="file" class="file-in" accept="application/pdf,.pdf" multiple hidden>
+    <input type="file" class="file-in" accept="application/pdf,.pdf,.hwp,.hwpx" multiple hidden>
     <input type="file" class="dir-in" webkitdirectory multiple hidden>
   </div>`;
   const app = $('.app');
   $('.up-btn').onclick = () => uploadBox();
   $('.file-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); closeRail(); };
-  $('.dir-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); else toast('그 폴더에 PDF가 없습니다'); closeRail(); };
+  $('.dir-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); else toast('그 폴더에 PDF나 한글 파일이 없습니다'); closeRail(); };
   // a menu (책장 · 논문 · 판례 · 법령 · 다듬기, or 휴지통): each comes back scrolled where it was left
   const goView = (kind) => { if(kind==='memos')shared.memoSnapshotDirty=true; noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
   // (근거함 is a window over whatever is shown, not a screen)

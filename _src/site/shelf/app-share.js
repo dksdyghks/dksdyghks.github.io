@@ -2,7 +2,7 @@
 import { pdfkit, $, esc, el, noNet, offline } from './app.js';
 import { getBytes } from './app-reading.js';
 import { loadMarks } from './app-marks.js';
-import { toast, hideToast, sheet, closeSheet, MI, stem, shownName } from './app-ui.js';
+import { isDoc, toast, hideToast, sheet, closeSheet, MI, stem, shownName } from './app-ui.js';
 /* ---------- 공유하기: the PDF with this paper's marks written in, or the original — sent (메일·메시지·AirDrop: the device's
    own share sheet), saved as a file, or printed. The PDF is made as soon as the sheet opens, so a tap on 보내기 reaches the
    share sheet at once (a browser lets a page share only straight after a tap). ---------- */
@@ -30,6 +30,11 @@ function saveFile(file) {
 }
 const canShareFiles = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File([new Uint8Array(4)], 'x.pdf', { type: 'application/pdf' })] })); } catch (e) { return false; } };
 async function shareSheet(f) {
+  if (isDoc(f)) {   // a 한글 file: as it is
+    try { saveFile(new File([await getBytes(f)], f.name, { type: 'application/octet-stream' })); toast('내보냈습니다'); }
+    catch (e) { toast(offline(e) ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 할 수 있습니다.' : '파일을 만들지 못했습니다'); }
+    return;
+  }
   const marks = (await loadMarks(f.id).catch(() => [])).filter((m) => !m.del).length;
   const send = canShareFiles(), touch = matchMedia('(pointer: coarse)').matches;
   // 인쇄 through the share sheet only on an iPhone or iPad, whose share sheet has 프린트; an Android share sheet offers apps, not a

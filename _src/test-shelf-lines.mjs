@@ -39,7 +39,7 @@ test('the shelf fills each settled paper once, and leaves the owner’s line',as
   const S={prefs:{},info:{},index:{files}};
   const kciq={ready:async()=>true,article:async()=>null,search:async(q,o={})=>({rows:o.journal?[row,{...row,t:'다른 글',m:'06'}]:[row],total:1})};
   const m=await loadShelf(new URL('./site/shelf/',import.meta.url),'app-paper-info.js',{naming,biblio,papers,S,LOCAL_KCI:true,kciq,kci:{...kci,journals:async()=>[]},research:{mine:async()=>null},
-    liveFiles:()=>files,fileById:(id)=>files.find(f=>f.id===id),document:{hidden:false},navigator:{onLine:true},syncTags:{},citedY:{},fgWait:async()=>{},applyPending(){},renderBg(){},
+    isDoc:()=>false,liveFiles:()=>files,fileById:(id)=>files.find(f=>f.id===id),document:{hidden:false},navigator:{onLine:true},syncTags:{},citedY:{},fgWait:async()=>{},applyPending(){},renderBg(){},
     stem:(n)=>n.replace(/\.pdf$/,''),store:{get:async(s,k)=>s==='kv'?kv[k]:null,put:async(s,k,v)=>{kv[k]=v}},api:{ops:async(o)=>{sent.push(...o);return {index:S.index}}}});
   await m.recordLines(); await m.recordLines();
   assert.deepEqual(sent.map(o=>[o.id,o.set.paper]),[['a',{journal:'형사법연구',society:'한국형사법학회',issue:'제32권 제2호',date:'2020-06'}]]);

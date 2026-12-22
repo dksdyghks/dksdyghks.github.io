@@ -2,7 +2,7 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { cases, laws, papers, research, moleg, rules, precq, ccnews, $, esc, el, unreached, offline, S, I, srcSwitch } from './app.js';
-import { watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchRowHtml, citedRowHtml } from './app-prefs.js';
+import { watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchRowHtml } from './app-prefs.js';
 import { imeWhole } from './app-shell.js';
 import { setText, setAttr, patchList, labnext } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
@@ -223,10 +223,8 @@ function lawHome(mine) {
 }
 function caseHome(mine) {
   const chip = lawChip('data-cq');
-  const papers = mine && mine.cases.length ? lhRow('내 논문', mine.cases.map((x) => chip(`${x.court} ${x.no}`, `${x.court} ${x.no}`, x.work.length > 16 ? x.work.slice(0, 15) + '…' : x.work)).join('')) : '';
-  const mineRows = provisionRows(mine, chip), cited = citedRowHtml();
+  const mineRows = provisionRows(mine, chip);
   return `<div class="law-home">
-    ${papers || cited ? `<h2 class="sec-h">내 연구 판례</h2><div class="lh">${papers}${cited}</div>` : ''}
     ${mineRows ? `<h2 class="sec-h">내 연구 조문 · 이 조문의 판례 찾기</h2><div class="lh">${mineRows}</div>` : ''}
     ${recentRow(caseRecent, 'data-cq')}
   </div>`;

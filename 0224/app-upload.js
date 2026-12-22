@@ -7,7 +7,7 @@ import { CAP } from './app-shelf.js';
 import { openFile } from './app-reading.js';
 import { morePages, nameFromBand, ocrSoon } from './app-ocr.js';
 import { notePaper, paperOf, stampPaper, readings, confirmOf, offerOf, confirmLater, upNew, upCheck, checkSheet, libSoon } from './app-paper-info.js';
-import { toast, sheet, closeSheet, stem, rid } from './app-ui.js';
+import { isDoc, toast, sheet, closeSheet, stem, rid } from './app-ui.js';
 /* ================= upload ================= */
 // files dropped in: a dropped folder is opened, and the folders inside it, for its PDFs
 function filesFromDrop(dt) {
@@ -18,7 +18,7 @@ function filesFromDrop(dt) {
   const out = [];
   const walk = async (en, depth) => {
     if (out.length >= 5000 || depth > 12) return;
-    if (en.isFile) { if (/\.pdf$/i.test(en.name)) { try { out.push(await new Promise((res, rej) => en.file(res, rej))); } catch (e) { /* unreadable */ } } return; }
+    if (en.isFile) { if (/\.(?:pdf|hwpx?)$/i.test(en.name)) { try { out.push(await new Promise((res, rej) => en.file(res, rej))); } catch (e) { /* unreadable */ } } return; }
     if (!en.isDirectory) return;
     const r = en.createReader();
     for (;;) {
@@ -27,12 +27,12 @@ function filesFromDrop(dt) {
       for (const c of batch) await walk(c, depth + 1);
     }
   };
-  return (async () => { for (const en of entries) await walk(en, 0); if (!out.length) toast('넣은 폴더에 PDF가 없습니다'); return out; })();
+  return (async () => { for (const en of entries) await walk(en, 0); if (!out.length) toast('넣은 폴더에 PDF나 한글 파일이 없습니다'); return out; })();
 }
 function uploadBox() {
   if (!matchMedia('(hover: hover) and (pointer: fine)').matches) { $('.file-in').click(); return; }   // iPad, phone: the system picker
   const where = S.view.kind === 'home' && S.view.folder ? folderPath(S.view.folder).map((f) => f.name).join(' › ') : '책장';
-  const box = sheet(`<h2>PDF 올리기</h2><div class="drop-zone" tabindex="0">${I.up}<p>PDF를 여기로 끌어다 놓으세요</p><div class="pick-row"><button class="btn primary pick-file">파일 고르기</button><button class="btn pick-dir">폴더째 고르기</button></div></div><p class="drop-where">올릴 곳 · ${esc(where)}</p>`);
+  const box = sheet(`<h2>파일 올리기</h2><div class="drop-zone" tabindex="0">${I.up}<p>PDF나 한글 파일을 여기로 끌어다 놓으세요</p><div class="pick-row"><button class="btn primary pick-file">파일 고르기</button><button class="btn pick-dir">폴더째 고르기</button></div></div><p class="drop-where">올릴 곳 · ${esc(where)}</p>`);
   const z = $('.drop-zone', box);
   const has = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
   z.ondragenter = z.ondragover = (e) => { if (!has(e)) return; e.preventDefault(); e.stopPropagation(); z.classList.add('over'); };
@@ -52,7 +52,7 @@ async function takeShared() {
     const c = await caches.open(name), files = [];
     for (const req of await c.keys()) {
       const r = await c.match(req);
-      if (r) files.push(new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || '') || '공유한 PDF.pdf', { type: 'application/pdf' }));
+      if (r) files.push(new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || '') || '공유한 PDF.pdf', { type: r.headers.get('content-type') || 'application/pdf' }));
       await c.delete(req);
     }
     await caches.delete(name);
@@ -62,9 +62,9 @@ async function takeShared() {
 // known: a paper put in from its own sheet (a catalogue's record the owner chose) — { name, title, authors, doi, line }: when the PDF is
 // that paper (KCI's own file of it, or its first pages bear the title and authors), its name and line are written as the record has them
 async function upload(fileList,kciOriginal='',known=null) {
-  const pdfs = fileList.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+  const pdfs = fileList.filter((f) => /\.(?:pdf|hwpx?)$/i.test(f.name) || f.type === 'application/pdf');
   const skipped = fileList.length - pdfs.length;
-  if (skipped) toast(`PDF가 아닌 파일 ${skipped}개는 건너뛰었습니다`);
+  if (skipped) toast(`PDF나 한글 파일이 아닌 ${skipped}개는 건너뛰었습니다`);
   if (!pdfs.length) return;
   const folder = S.view.kind === 'home' ? (S.view.folder || null) : null;
   // Keep the KCI identifier for bibliography checks even with a readable display name.
@@ -108,11 +108,22 @@ function sameIssue(rec, read) {   // the record's 권호, or the paper's printin
   const r = nums(rec), p = nums(read);
   return p.length && (!r.length || r.every((n) => p.includes(n))) ? String(read).trim() : rec;
 }
+async function uploadDoc(u, buf, set) {   // a 한글 file: opened first, so only one that can be read is taken in
+  const [{ openHwp }, { putHwp }] = await Promise.all([import('./hwpfile.js'), import('./app-hwp.js')]);
+  let doc; try { doc = await openHwp(new Uint8Array(buf)); } catch (e) { set('error', { msg: e.hwp ? e.message : '열 수 없는 한글 파일입니다', bad: true }); return; }
+  const id = await pdfkit.sha256id(buf), have = fileById(id); u.id = id;
+  if (have && !have.trashed && !folderTrashed(have.folder)) { set('dup', { msg: `이미 있습니다${have.folder ? ' · ' + ((folderById(have.folder) || {}).name || '') : ''}`, have: id }); return; }
+  if (!have && S.index.files.reduce((s, f) => s + (f.size || 0), 0) + buf.byteLength > CAP) { set('error', { msg: FULL_MSG, full: true }); return; }
+  set('up', { p: 0 });
+  await putHwp(new Uint8Array(buf), u.name, u.folder, doc, (p) => { u.p = p; renderUploads(); });
+  set('done'); renderBg();
+}
 async function uploadOne(u) {
   const set = (status, extra = {}) => { Object.assign(u, { status }, extra); renderUploads(); };
   try {
     set('read');
     const buf = await u.file.arrayBuffer();
+    if (isDoc(u)) { await uploadDoc(u, buf, set); return; }
     if (!/%PDF-/.test(new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(1024, buf.byteLength))))) { set('error', { msg: 'PDF 파일이 아닙니다', bad: true }); return; }
     const id = await pdfkit.sha256id(buf);
     u.id = id;

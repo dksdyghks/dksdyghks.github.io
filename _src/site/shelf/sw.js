@@ -239,7 +239,7 @@ async function shared(req) {
     let n = 0;
     for (const f of form.getAll('pdf')) {
       if (!f || typeof f === 'string' || !f.size) continue;
-      await c.put(ROOT + 'inbox/' + Date.now() + '-' + n++, new Response(f, { headers: { 'content-type': 'application/pdf', 'x-name': encodeURIComponent(f.name || '공유한 PDF.pdf') } }));
+      await c.put(ROOT + 'inbox/' + Date.now() + '-' + n++, new Response(f, { headers: { 'content-type': f.type || 'application/pdf', 'x-name': encodeURIComponent(f.name || '공유한 PDF.pdf') } }));
     }
   } catch (e) { /* nothing kept: the shelf opens as usual */ }
   return Response.redirect(ROOT + '?shared=1', 303);

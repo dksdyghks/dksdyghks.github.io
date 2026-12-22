@@ -10,7 +10,7 @@ async function setup(dir,room='1502') {
   let catalogue=null;
   const sec={contains:()=>false,closest:()=>null,querySelectorAll:()=>[],_h:'',hidden:false};
   const document={querySelector:()=>sec,querySelectorAll:()=>[]};
-  const ctx={journalPage,ROOM:room,LOCAL_KCI:room==='1502',document,I:{bookmark:'★'},esc:s=>s,safeHref:s=>s,liveFiles:()=>files,S:{index:{files}},
+  const ctx={isDoc:()=>false,journalPage,ROOM:room,LOCAL_KCI:room==='1502',document,I:{bookmark:'★'},esc:s=>s,safeHref:s=>s,liveFiles:()=>files,S:{index:{files}},
     kci:{artiIdOf:x=>x?.match(/ART\d{9}/)?.[0]},papers:{norm:s=>s,mainTitle:s=>s},stem:s=>s.split('.')[0],hasAuthor:()=>false,
     // (the only request: the public catalogue of full texts, when the test hands it over)
     fetch:async(url)=>{assert.ok(catalogue,'no network request for bookmarks');assert.match(String(url),/kci\/sources\.json$/);return {ok:true,json:async()=>catalogue};}};

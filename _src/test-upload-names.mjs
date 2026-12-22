@@ -105,7 +105,7 @@ test('names on the shelf are repaired by KCI number, never one the owner gave',a
     {id:'c',name:'내 자료.pdf',orig:'KCI_FI002985613.pdf',nameLock:true},{id:'d',name:'박호현·이동원_'+title+'.pdf',orig:'KCI_FI002985613.pdf'},
     {id:'e',name:'다른 이름의 글.pdf',orig:'KCI_FI002985613.pdf'}];
   const S={prefs:{}}, sent=[], kv={};
-  const env={naming,biblio,papers,S,LOCAL_KCI:true,syncTags:{},liveFiles:()=>files,renderBg(){},applyPending(){},navigator:{onLine:true},
+  const env={naming,biblio,papers,S,LOCAL_KCI:true,syncTags:{},isDoc:()=>false,liveFiles:()=>files,renderBg(){},applyPending(){},navigator:{onLine:true},
     kciq:{article:async()=>null,ready:async()=>false},kci:{...kci,journals:async()=>[]},research:{mine:async()=>null},
     api:{ops:async o=>{sent.push(...o);return {index:{files}}}},store:{get:async(_,k)=>kv[k],put:async(_,k,v)=>{kv[k]=v}}};
   const m=await loadShelf(dir,'app-paper-info.js',env,{expose:['numberNames']});

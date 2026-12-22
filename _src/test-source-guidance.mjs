@@ -19,7 +19,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
    const $=s=>{if(!elems.has(s))elems.set(s,el());return elems.get(s);};
    const fetch=()=>late?new Promise(r=>complete=()=>r({ok:true,json:async()=>catalogue})):Promise.resolve({ok:true,json:async()=>catalogue});
    const api={paperPdf:async()=>{throw Error('fixture offline provider');}};
-   const ctx={journalPage,naming:await import(new URL('naming.js',dir)),api,el,$,toast:s=>alerts.push(s),upload:(fs,original)=>uploads.push({names:fs.map(x=>x.name),original}),closeSheet(){},
+   const ctx={isDoc:()=>false,journalPage,naming:await import(new URL('naming.js',dir)),api,el,$,toast:s=>alerts.push(s),upload:(fs,original)=>uploads.push({names:fs.map(x=>x.name),original}),closeSheet(){},
      document:{querySelectorAll:()=>[],querySelector:()=>null},fetch,papers:{mainTitle:t=>t,norm:s=>s},unbidi:s=>s,
      kci:{artiIdOf:n=>n.match(/KCI_FI(\d{9})/)?.[1]?'ART'+n.match(/KCI_FI(\d{9})/)[1]:''},
      esc:s=>s,safeHref:s=>s};
@@ -85,8 +85,9 @@ for(const room of ['1502','0608','_src/site/shelf']){
      [{id:N(2),open:false,o,j:'법학연구',p:'경상국립대학교 법학연구소',sere:'SER000000706'},'page','발행처에서 찾기'],
      [{id:N(3)},'unknown',''],                      // a month's record with no answer
      [{id:N(4),open:false},'unknown',''],           // the index's 0 for a row no OAI record has reached
-     [{id:N(5),open:false,...seek},'unknown','학회 검색'],
-     [{id:N(6),open:false,o,...seek},'notkci','학회 검색','KCI에 원문 없음'],
+     [{id:N(5),open:false,...seek},'unknown',''],
+     [{id:N(6),open:false,o,...seek},'notkci','','KCI에 원문 없음'],
+     [{id:N(6),open:false,o,j:'저스티스',p:'한국법학원'},'closed','','무료 원문 없음'],
      [{id:N(7),open:false,o,...free},'page','학회에서 찾기'],
      [{id:N(8),open:true,o,...free},'kci','KCI 원문'],
      [{id:N(20),j:'토지공법연구',p:'한국토지공법학회',open:false,o},'file','PDF'],

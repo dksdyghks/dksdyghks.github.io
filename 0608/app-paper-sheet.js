@@ -15,7 +15,7 @@ import { upload } from './app-upload.js';
 import { openFile } from './app-reading.js';
 import { infoOf, hasAuthor } from './app-paper-info.js';
 import { uiGet, uiSet, uiWhen } from './app-prefs.js';
-import { nav, noteScroll, toast, reopenSheet, sheet, closeSheet, stem, rid } from './app-ui.js';
+import { isDoc, nav, noteScroll, toast, reopenSheet, sheet, closeSheet, stem, rid } from './app-ui.js';
 // one KCI paper: who wrote it and from where, the abstract (its whole text fetched from KCI on open), the citation ready to
 // copy, and the ways to the full text — KCI's page (its PDF where 원문 공개), the journal's own list, 국회도서관
 const kciPg = (x) => (x.fp ? `${x.fp}${x.lp ? '–' + x.lp : ''}면` : '');   // (in 면, as the copied citation writes it: kciCite)
@@ -64,7 +64,6 @@ const societySites = {
   '토지공법연구':['한국토지공법학회','','http://toji.or.kr/bbs/board.php?bo_table=menu03_02',1],
   // (another society and journal than 토지공법연구, ISSN 1226-2927)
   '토지법학':['한국토지법학회','korlandlaw','https://korlandlaw.jams.or.kr/co/com/EgovMenu.kci?s_url=/sj/search/sjSereClasList.kci&s_MenuId=MENU-000000000053000&accnId=null',1],
-  '저스티스':['한국법학원','','https://lawsociety.or.kr/homepage/custom/publicationIntro'],
   '한양법학':['한양법학회','hylaw','',1],
   '행정판례연구':['한국행정판례연구회','kpacsa'],
   '행정법연구':['행정법이론실무학회','kalpa','https://kalpa.or.kr/homepage/custom/search',1],
@@ -73,7 +72,7 @@ const societySites = {
   '형사정책연구':['한국형사법무정책연구원','','https://kicj.re.kr/board.es?bid=0003&mid=a10103010000',1],
   '법학논고':['법학연구원','','https://www.knulaw.org/archive/list_issue'],
   '법제':['법제처','','https://www.moleg.go.kr/menu.es?mid=a10402020000'],
-  '헌법재판연구':['헌법재판연구원','','https://ri.ccourt.go.kr/site/cri/ex/bbs/List.do?cbIdx=1508'],
+  '헌법재판연구':['헌법재판연구원','','https://ri.ccourt.go.kr/site/cri/ex/bbs/List.do?cbIdx=1508',1],
   // (1: the society gives its papers' files to anyone, seen on its site without signing in; the title is copied for its search. A society left '' is not checked
   // against KCI's publisher: the journal's name is its own)
   '강원법학':['비교법학연구소','cls','https://cls.kangwon.ac.kr/homepage/static/journal1',1],
@@ -786,7 +785,7 @@ function paperAccess(x,data=publicLinks,now=Date.now()) {
 }
 // Journals whose publisher was found to give no free copy (members, or a paid database only): journal|publisher.
 const paidOnly=new Set([
-  '법경제학연구|한국법경제학회','법조|사단법인법조협회'
+  '법경제학연구|한국법경제학회','법조|사단법인법조협회','저스티스|한국법학원'
 ]);
 const readable=access=>access.state==='file' || access.state==='kci';
 function refreshShortcuts(id) {
@@ -800,7 +799,7 @@ function refreshShortcuts(id) {
     const ref=d.verified==='1' && checkedPapers[d.article];
     if (ref) Object.assign(x,{a:ref[9]||[discussionAuthors[d.article]],t:ref[3],y:ref[4],v:ref[5],i:ref[6],fp:ref[7],lp:ref[10]});
     const access=paperAccess(x),{route,target}=access;
-    const html=target?sourceAt(access):route?.type==='search' && d.searchTitle?societySearch(route,d.searchTitle):'';
+    const html=route?.free && !target && d.searchTitle?societySearch(route,d.searchTitle):sourceAt(access);
     // A refreshed catalogue can withdraw a previous file link. Do not leave
     // the stale link visible; equally, preserve focus on an unchanged link.
     if (slot.innerHTML!==html) {
@@ -832,15 +831,16 @@ function sourceButton(route) {
   return `<a href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer" title="${esc(description)}" aria-label="${esc(description)}">${sourceLabel(route)}</a>`;
 }
 // (no original to press: what is known is said, and a paper KCI has not answered for says nothing)
-const sourceAt=({state,target})=>!target?'':state==='closed'?'<span class="pp-none">무료 원문 없음</span>':
-  state==='notkci'?'<span class="pp-none">KCI에 원문 없음</span>':target.word==='' || target.word==='preview'?'':sourceButton(target);
+const sourceAt=({state,target})=>state==='closed'?'<span class="pp-none">무료 원문 없음</span>':
+  state==='notkci'?'<span class="pp-none">KCI에 원문 없음</span>':!target || target.word==='' || target.word==='preview'?'':sourceButton(target);
 // the same word as a mark, on lists whose rows have no button of their own
 function readableMark(x) {
   const access=paperAccess(x);
   return readable(access) ? ` <em class="pp-open">${sourceLabel(access.target)}</em>` : '';
 }
+// (only where the publisher's papers were seen free: a society that may hold nothing is no button)
 function societySearch(route,title) {
-  return `<a href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer" aria-label="제목 복사 · ${esc(route.label)}" title="제목 복사 · ${esc(route.label)}" data-find-title="${esc(title)}">${route.free?(/학회|연구회/.test(route.label)?'학회에서 찾기':'발행처에서 찾기'):'학회 검색'}</a>`;
+  return `<a href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer" aria-label="제목 복사 · ${esc(route.label)}" title="제목 복사 · ${esc(route.label)}" data-find-title="${esc(title)}">${/학회|연구회/.test(route.label)?'학회에서 찾기':'발행처에서 찾기'}</a>`;
 }
 function paperShortcut(x,mine) {
   if (mine) return `<button class="pp-direct" type="button" data-open="${esc(mine.id)}" aria-label="내 책장 파일 열기">열기</button>`;
@@ -852,8 +852,8 @@ function paperShortcut(x,mine) {
   // Keep the title even while the direct route exists: it is the safe
   // fallback if a later public catalogue refresh withdraws that route.
   const title=x.t ? papers.mainTitle(x.t) : '';
-  const find=!target && route?.type==='search' && title ? societySearch(route,title) : '';
-  return `<span class="pp-direct" data-opened="${x.open===true?'1':''}" data-article="${id}" data-sere="${esc(x.sere||'')}" data-verified="${route?.verified?'1':'0'}" data-journal="${esc(j)}" data-pub="${esc(kciPub(x))}"${title?' data-search-title="'+esc(title)+'"':''}>${target?sourceAt(access):find}</span>`;
+  const find=!target && route?.free && title ? societySearch(route,title) : '';
+  return `<span class="pp-direct" data-opened="${x.open===true?'1':''}" data-article="${id}" data-sere="${esc(x.sere||'')}" data-verified="${route?.verified?'1':'0'}" data-journal="${esc(j)}" data-pub="${esc(kciPub(x))}"${title?' data-search-title="'+esc(title)+'"':''}>${find || sourceAt(access)}</span>`;
 }
 function societyButton({word,route,target},x) {
   if (!route) {   // (no route to the paper itself: the page its journal's issues stand on, unless KCI gives it)
@@ -1312,6 +1312,7 @@ function shelfTitles() {   // the papers on this shelf by title (without the sub
   m.duplicates=new Set();
   m.articles=new Map();
   for (const f of liveFiles()) {
+    if (isDoc(f)) continue;
     const art=savedKciId(f);
     if (art) m.articles.set(art,m.articles.has(art)?null:f);
     const nm=stem(f.name), cut=hasAuthor(f.name)?nm.indexOf('_'):-1;
@@ -1394,7 +1395,7 @@ function researcherSheet(name, id, back, ctx = {}) {
   // the works grouped and merged (pfind.researcherWorks: 국회도서관's list with the KCI index's and the shelf's own papers by
   // that name, each once — 학술논문 · 학위논문 · 토론회·기타), each group's rows keyed, so 더 보기 adds under them and moves none
   const recs = new Map(), groups = new Map();
-  const shelfBy = () => liveFiles().filter((f) => hasAuthor(f.name) && stem(f.name).split('_')[0].split(/[\s·ㆍ,]+/).includes(name)).map((f) => {
+  const shelfBy = () => liveFiles().filter((f) => !isDoc(f) && hasAuthor(f.name) && stem(f.name).split('_')[0].split(/[\s·ㆍ,]+/).includes(name)).map((f) => {
     const i = infoOf(f) || {}, d = String(i.date || ''), ym = /(\d{4})\D*(\d{1,2})?/.exec(d) || [];
     return { title: stem(f.name).split('_').slice(1).join('_') || stem(f.name), journal: i.journal || '', publisher: i.society || '', year: ym[1] || '', month: ym[2] || '', issue: i.issue || '', id: f.id };
   });

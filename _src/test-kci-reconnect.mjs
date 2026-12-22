@@ -15,7 +15,7 @@ for(const dir of ['site/shelf','../1502','../0608']){
    const {k}=await setup();
    const f={id:'local',name:'수업용.pdf',orig:'kci_fi003172291 (1).pdf'};
    // matchingFile and shelfTitles as shipped (app-paper-sheet.js), with the real kci.js
-   const sheet=await loadShelf(at,'app-paper-sheet.js',{kci:k,liveFiles:()=>[f],stem:n=>n.split('.')[0],hasAuthor:()=>false,papers:{norm:t=>t,mainTitle:t=>t},paperArt:x=>x.id},{swapDeclared:true});
+   const sheet=await loadShelf(at,'app-paper-sheet.js',{kci:k,isDoc:()=>false,liveFiles:()=>[f],stem:n=>n.split('.')[0],hasAuthor:()=>false,papers:{norm:t=>t,mainTitle:t=>t},paperArt:x=>x.id},{swapDeclared:true});
    const m=x=>sheet.matchingFile(sheet.shelfTitles(),x);
    assert.equal(m({id,t:'온라인 플랫폼 사업자의 지배력 남용행위와 경쟁법적 대응'}),f);
    assert.equal(m({id:'ART003172292',t:'수업용'}),undefined);

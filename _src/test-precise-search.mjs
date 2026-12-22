@@ -482,7 +482,7 @@ for (const room of ['1502','0608','0224']) {
     const row={dataset:{row:'0'},querySelector:s=>s.startsWith('[data-open]')?null:s.includes('.pp-direct')?shortcut:button};
     const list={querySelectorAll:()=>[row]};
     const {syncPaperShelf}=await loadShelf(dir,['app-papers-find.js','app-paper-sheet.js'],{
-      papers,kci,liveFiles:()=>files,stem:s=>s.replace(/\.pdf$/,''),hasAuthor:s=>s.includes('_'),
+      papers,kci,isDoc:()=>false,liveFiles:()=>files,stem:s=>s.replace(/\.pdf$/,''),hasAuthor:s=>s.includes('_'),
       document:{activeElement:null},el:(tag,cls,msg)=>({msg,remove(){badge=null}})
     },{expose:['syncPaperShelf'],replace:{paperShortcut:(_,f)=>f?'<button data-open="'+f.id+'"></button>':''}});
     const file={id:'one',name:'임석원_'+x.t+'.pdf',orig:''};

@@ -10,7 +10,7 @@ import * as store from './store.js';
 // is turned on (WRITE_ON): its saved drafts stay where they are either way.
 let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write;
 // the shelf's own parts (app-*.js) come with the rest: what this file calls of them is set once they are in (loadRest)
-let whenReaderIdle, takeMarks, UI, uiLoad, uiPull, watchSoon, citedLoad, citedScan, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, courtSheet, caseSheet, takeShared, textOf, flushOps, applyPending, doOps, getBytes, openFile, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid;
+let whenReaderIdle, takeMarks, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, courtSheet, caseSheet, takeShared, textOf, flushOps, applyPending, doOps, getBytes, openFile, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid;
 // what more than one of those parts sets (each kept here, read and written as shared.<name>)
 const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, notebookStatus: '', memoSnapshotDirty: true };
 let restP = null;
@@ -82,7 +82,7 @@ function loadRest() {
     verify = m[17];
     bulk = m[18];
     write = m[19];
-    ({ UI, uiLoad, uiPull, watchSoon, citedLoad, citedScan } = m[20]);
+    ({ UI, uiLoad, uiPull, watchSoon } = m[20]);
     ({ renderShell } = m[21]);
     ({ renderBg, render } = m[22]);
     ({ tabInfo, renderUsage, noteLastN } = m[24]);
@@ -106,7 +106,7 @@ function loadRest() {
 // addresses the import map gives): typing the PIN then waits for little more than the server's answer. Only once per page,
 // never with Data Saver on; loadRest itself is unchanged and takes them from the browser's module map.
 // (what only a later tap brings in is left out: the service worker saves it for offline use all the same)
-const LATER = /^\.\/(?:adjud|annot|citemap|docmodel|docxkit|draftmodel|evidence-backup|hwpxkit|labnext|lawtime|nars|ocr|refexport|refs|sidedraft|startlist)\.js$/;
+const LATER = /^\.\/(?:adjud|annot|citemap|docmodel|docxkit|draftmodel|evidence-backup|app-hwp|hwpfile|hwpxkit|labnext|lawtime|nars|ocr|refexport|refs|sidedraft|startlist)\.js$/;
 let warmed = false;
 function warmRest() {
   if (warmed || restP || !import.meta.resolve) return;
@@ -395,6 +395,7 @@ function showLogin(message) {
   syncOn = false; clearTimeout(pullT); pullT = null;   // nothing goes to the server until the PIN is in
   if (lockClose) lockClose(); lockSync = false; heldPin = null; if (message) dropVerifier();   // (signed out from elsewhere: nothing of the PIN stays)
   if (S.reader) { S.reader.destroy(); S.reader = null; }
+  if (S.hwp) { S.hwp.destroy(); S.hwp = null; }
   booted();
   let pin = '', busy = false;
   document.body.innerHTML = `<div class="gate"><div class="gate-card" role="dialog" aria-label="${esc(APP_NAME)} 로그인">
@@ -649,7 +650,6 @@ async function startLibrary() {
   else { syncOn = true; lastTouch = Date.now(); pullLoop(); }
   setTimeout(uiPull, 2500);   // (the marks' names and the articles watched, as the other devices left them)
   watchSoon(12000);            // (the articles watched: counted again once a day, idle, no paper open)
-  citedLoad(); setTimeout(() => { const go = () => citedScan().catch(() => {}); if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 8000 }); else go(); }, 15000);
   setTimeout(() => fetchAllMarks(), 4000);
   ocrSoon(6000);
   setTimeout(() => fillPaperInfo(), 9000);

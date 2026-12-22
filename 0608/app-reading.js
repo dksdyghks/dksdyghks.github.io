@@ -18,7 +18,7 @@ import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLa
 import { ocrData } from './app-ocr.js';
 import { refuted, locked, infoOf, paperLineText, fillPaperInfo, upSay } from './app-paper-info.js';
 import { savePosition } from './app-places.js';
-import { navNow, navHash, paintBack, toast, sheet, closeSheet, confirmBox, stem, shownName } from './app-ui.js';
+import { isDoc, navNow, navHash, paintBack, toast, sheet, closeSheet, confirmBox, stem, shownName } from './app-ui.js';
 /* ================= reading ================= */
 async function getBytes(f, onProgress) {
   const b = await store.get('files', f.id);
@@ -423,7 +423,8 @@ async function openFile(id, at = {}) {
     savePosition(old.id, old.reader.place(), old.reader.N, true);
   }
   document.querySelectorAll('.reader-host.rh-next, .reader-host.rh-wait').forEach((h) => { if (h._reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });   // (an open still on its way: given up)
-  const tab = addTab(id);
+  if (S.hwp) { S.hwp.destroy(); S.hwp = null; S.readerId = null; }
+  const tab = isDoc(f) ? {} : addTab(id);
   if (at.tab && tab.page != null) at = { ...at, page: tab.page, y: tab.y, x: tab.x, zoom: tab.zoom, resume: true };
   // (from a sheet that can be opened again from the history — a decision, a judgment: after it; another sheet: in its place)
   const hs = history.state;
@@ -432,6 +433,7 @@ async function openFile(id, at = {}) {
   host.style.visibility = 'hidden';
   document.body.appendChild(host);
   document.body.classList.add('reading');
+  if (isDoc(f)) { await openDoc(f, host, at, my); return; }
   let cover = null;   // the card shown meanwhile on a first open, or the thin line on the paper being read
   const coverT = setTimeout(() => {
     if (my !== openSeq) return;
@@ -596,9 +598,29 @@ function openFrom(f) {
   if (st && st.from === 'reader' && st.reader === f.fileId && S.view.kind === 'write') { history.back(); return; }
   openFile(f.fileId, Number.isInteger(f.at) ? { page: f.at } : { tab: true });
 }
+// a 한글 file: its own page over the shelf (app-hwp.js), in the reader's place in the history; no tab of its own
+async function openDoc(f, host, at, my) {
+  const old = S.reader;
+  host.classList.remove('rh-next'); host.style.visibility = ''; host.classList.add('hw-host'); host.innerHTML = LOADING;
+  if (old) { try { old.destroy(); } catch (e) { /* gone */ } if (old.docRef) old.docRef.destroy(); S.reader = null; }
+  document.querySelectorAll('.reader-host').forEach((h) => { if (h !== host) h.remove(); });
+  S.readerId = f.id;
+  try {
+    const { openHwpFile } = await import('./app-hwp.js');
+    const v = await openHwpFile(host, f, { query: at.query, again: () => openFile(f.id, { replace: true }) });
+    if (my !== openSeq) { v.destroy(); return; }
+    S.hwp = v; await v.render();
+  } catch (e) {
+    if (my !== openSeq) return;
+    host.remove(); S.hwp = null; S.readerId = null; document.body.classList.remove('reading');
+    if (location.hash.startsWith('#r=')) history.replaceState(null, '', location.pathname);
+    render(); toast(e.hwp ? e.message : e.code === 'offline' || !navigator.onLine ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : '파일을 열지 못했습니다');
+  }
+}
 function closeReader(silent, noRemember) {
   if (!S.reader && !S.readerId) return;
   openSeq++;   // (an open on its way is given up)
+  if (S.hwp) { S.hwp.destroy(); S.hwp = null; }
   if (S.reader && !noRemember) rememberTab();
   if (S.reader) { const pos = S.reader.place(); savePosition(S.readerId, pos, S.reader.N, true); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
   document.querySelectorAll('.reader-host').forEach((h) => { if (h._reader && h._reader !== S.reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });
