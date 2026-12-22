@@ -64,13 +64,13 @@ function downText(d, screen) {
   return `${names.join(' · ')}에 ${span} 닿지 않습니다 · 그 결과는 빠질 수 있습니다`;
 }
 function downNote(cIn, screen) {
-  const top = cIn.classList.contains('law-top') ? cIn : cIn.querySelector(':scope > .law-top:not(.is-stale)'); if (!top) return;
+  const side = cIn.querySelector(':scope > .law-side') || cIn.querySelector(':scope > .law-cols:not(.is-stale) > .law-side'); if (!side) return;
   const paint = (d) => {
-    if (!top.isConnected) return;
+    if (!side.isConnected) return;
     const t = downText(d, screen);
-    let p = top.querySelector(':scope > .dn-note');
+    let p = side.querySelector(':scope > .dn-note');
     if (!t) { if (p) p.remove(); return; }
-    if (!p) { p = el('p', 'dn-note'); top.appendChild(p); }
+    if (!p) { p = el('p', 'dn-note'); side.appendChild(p); }
     p.textContent = t;
   };
   if (diagMem) paint(diagMem.d);

@@ -36,9 +36,10 @@ test('same-named journals are told apart by who prints them, first', () => {
   assert.equal(pfind.facetLabel('법조'), '법조');
 });
 test('초기화 is there only when something is chosen; 피인용 chooses its years', async () => {
-  const S = {ks: 'rel', pq: '선거', nar: null};
-  const {ppOptsHtml} = await loadShelf(shelf, 'app-papers-find.js', {S, papers: {KINDS: [['ARTICLE', '학술논문'], ['', '모든 자료']], norm: (x) => x}}, {expose: ['ppOptsHtml']});
-  assert.doesNotMatch(ppOptsHtml('ARTICLE', {}), /초기화/); assert.match(ppOptsHtml('ARTICLE', {}, true), /data-nk="reset">초기화</);
+  const S = {ks: 'rel', pq: '선거', nar: null}; let narrow = false;
+  const {ppCountHtml} = await loadShelf(shelf, 'app-papers-find.js', {S, isNarrow: () => narrow, navNow: () => ({})}, {expose: ['ppCountHtml']});
+  assert.doesNotMatch(ppCountHtml('12편'), /초기화/); S.ks = 'cited'; assert.match(ppCountHtml('12편'), /data-nk="reset">초기화</);
+  S.ks = 'rel'; narrow = true; assert.match(ppCountHtml('12편'), /role="status">12편<.*data-nk="reset">초기화</);
   const asked = [], kept = new Map(), year = new Date().getFullYear();
   const {citedMore, citedOf, citedYears} = await loadShelf(shelf, 'app-recs.js', {localStorage: {getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v)},
     kciq: {search: async (q, o) => { asked.push(o.y0); return {rows: [], total: 0}; }}}, {expose: ['citedMore', 'citedOf', 'citedYears']});

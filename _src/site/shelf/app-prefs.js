@@ -181,7 +181,7 @@ function watchRowHtml() {
   const list = watchList();
   if (!list.length) return '';
   const chip = (w) => { const news = watchNews(w); return `<button type="button" data-lq="${esc(`${w.law} ${laws.artLabel(w)}${w.para ? ` 제${w.para}항` : ''}`)}"${news ? ' class="lw-new"' : ''}><span>${esc(w.label || watchLabel(w))}</span>${news ? `<small><b>${esc(news)}</b></small>` : ''}</button>`; };
-  return `<h2 class="sec-h">지켜보는 조문</h2><div class="lh"><div class="lh-row"><span class="lh-k">${list.length}개</span><div class="lh-v">${list.map(chip).join('')}</div></div></div>`;
+  return `<h2 class="sec-h">지켜보는 조문 <span class="sec-n">${list.length}개</span></h2><div class="law-ex">${list.map(chip).join('')}</div>`;
 }
 function paintWatch() { for (const at of document.querySelectorAll('.lw-watch')) paint(at, watchRowHtml()); }
 

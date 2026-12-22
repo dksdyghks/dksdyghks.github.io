@@ -20,12 +20,12 @@ for (const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502'
     for(const m of results.matchAll(/\b(ppHidden|ppSearchHidden)\b/g)) assert.equal(m[1],used);
     // … and the rules themselves as shipped (app-papers-find.js, for this room), with the monthly list (app-kci.js)
     const parts=await loadShelf(new URL(dir,import.meta.url),['app-papers-find.js','app-kci.js'],{ROOM:room,LOCAL_KCI:room==='1502',kciHidden:id=>hidden.has(id)},
-      {expose:['kciMergeMonth'],swapDeclared:true});
+      {expose:['kciMonthRows'],swapDeclared:true});
     const exclude=parts[used],related=parts.ppHidden;
     assert.ok(related({kci:fixture[0].id}));
-    const monthly=parts.kciMergeMonth;
+    const monthly=parts.kciMonthRows;
     for(const preferred of [true,false]){
-      const list=monthly(fixture,[],preferred,id=>hidden.has(id));
+      const list=monthly(fixture,preferred,id=>hidden.has(id));
       assert.equal(list.length,40);
       assert.ok(list.every(row=>!hidden.has(row.id)));
     }

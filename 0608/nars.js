@@ -95,7 +95,7 @@ const rowHtml = (x, ui, hidden) => {
     + `<div class="nr-acts">${x.viewer ? `<a class="btn ghost small nr-view" href="${esc(x.viewer)}" target="_blank" rel="noopener">원문 보기</a>` : ''}`
     + `${x.pdf ? `<button type="button" class="btn small nr-put" data-nr-put="${esc(x.id)}">책장에 넣기</button>` : ''}</div></div>`;
 };
-const whyNot = (e) => (e && e.code === 'offline' ? '인터넷에 연결되면 찾을 수 있습니다' : '지금은 국회입법조사처 자료에 닿지 않습니다');
+const whyNot = (e) => (e && e.code === 'offline' ? '인터넷에 연결되면 검색할 수 있습니다' : '지금은 국회입법조사처 자료에 닿지 않습니다');
 const quiet = (e) => !e || ['auth', 'no_key', 'no_server', 'bad_kind'].includes(e.code);   // (no key on the server: the section is simply not there)
 
 // the PDF of a report onto the shelf: asked of the server once (it reads the institute's file and checks it is a PDF)

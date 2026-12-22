@@ -1,4 +1,4 @@
-// 논문 찾기 shows papers alone: journals told from magazines by their names, papers from an issue's own pieces by their
+// 논문 검색 shows papers alone: journals told from magazines by their names, papers from an issue's own pieces by their
 // titles, in the list, its counts and its journals, and the index's list of such pieces as the rule gives it now
 import test from 'node:test';
 import assert from 'node:assert/strict';

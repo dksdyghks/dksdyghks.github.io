@@ -149,9 +149,9 @@ function render() {
   syncFind();
   if (S.view.kind === 'memos') { renderMemoView(c); layoutMemoTools(c); return; }
   if (S.q) { renderSearch(c); return; }
-  if (lawView()) { const b = c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale):not([hidden])') || c.querySelector(':scope > .law-body:not(.pp-body):not(.is-stale)'); if (!b || b.dataset.law !== lawQ().trim() || b.dataset.mode !== S.view.kind || !b.querySelector('.law-home, .law-res')) renderLaw(c); else b.querySelector('.of-res .kci-list')?._refreshShelf?.(); return; }   // asked of servers: drawn again only for a new question
+  if (lawView()) { const b = c.querySelector(':scope > .law-cols:not(.is-stale):not([hidden]) > .law-body:not(.pp-body)') || c.querySelector(':scope > .law-cols:not(.is-stale) > .law-body:not(.pp-body)'); if (!b || b.dataset.law !== lawQ().trim() || b.dataset.mode !== S.view.kind || !b.querySelector('.law-home, .law-res')) renderLaw(c); else b.querySelector('.of-res .kci-list')?._refreshShelf?.(); return; }   // asked of servers: drawn again only for a new question
   if (S.view.kind === 'papers') {
-    const b = c.querySelector(':scope > .pp-body');
+    const b = c.querySelector(':scope > .law-cols > .pp-body');
     if (!b || b.dataset.ppkey !== paperKey() || !b.querySelector('.pp-home, .pp-res, .pp-kci, .pp-jv')) renderPapers(c);
     else b.querySelector(':scope > .pp-res')?._refreshShelf?.();
     return;

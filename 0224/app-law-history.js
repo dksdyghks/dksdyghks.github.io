@@ -10,7 +10,7 @@ const todayDash = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0,
 const histDate = (d) => laws.dateText(String(d || '').replace(/-/g, '')) || '날짜 미상';
 const histNum = (e, type) => (e.no ? `${e.type || type || '법령'} 제${e.no}호` : '');
 // why a search on the device stopped (the connection, GitHub's hourly allowance, or the mirror not answering)
-const histErr = (h) => (h.err === 'offline' ? (noNet() ? '인터넷에 연결되면 이어서 찾을 수 있습니다' : '지금은 법령 기록에 닿지 않습니다 · 잠시 뒤 다시 찾아 보세요') : h.err === 'busy' ? '지금은 판 목록을 받지 못했습니다 · 한 시간쯤 뒤 다시 찾아 보세요'
+const histErr = (h) => (h.err === 'offline' ? (noNet() ? '인터넷에 연결되면 이어서 볼 수 있습니다' : '지금은 법령 기록에 닿지 않습니다 · 잠시 뒤 다시 열어 보세요') : h.err === 'busy' ? '지금은 판 목록을 받지 못했습니다 · 한 시간쯤 뒤 다시 열어 보세요'
   : h.net ? '연결이 끊겨 지난 판을 다 읽지 못했습니다' : '지금은 지난 판을 읽지 못했습니다');
 function histHead(e, type, shown) {
   const t = todayDash();
@@ -41,17 +41,16 @@ function histSec(at, law, x, live) {
   if (!at || typeof x.art !== 'number') return;
   // (the fold is there from the first frame, saying 찾는 중: an answer that comes after the card is drawn fills its line, and
   // never pushes the card's buttons down under the reader's finger; no record is said on the same line, never folded away)
-  at.innerHTML = '<details class="lc-hist"><summary><b>연혁</b><span class="hs-n">찾는 중</span></summary><div class="hs-body"></div></details>';
+  at.innerHTML = '<details class="lc-hist"><summary><b>연혁</b><span class="hs-n">검색 중</span></summary><div class="hs-body"></div></details>';
   const det = $('.lc-hist', at), n = $('.hs-n', at), body = $('.hs-body', at);
   $('summary', det).addEventListener('click', (e) => { if (!h) e.preventDefault(); });   // (nothing to open yet)
   const out = laws.lawGoKr.article(law.full, x.art, x.sub);
   let h = null, busy = false;
   const summary = () => {
-    if (h.unsure && h.idle) { n.textContent = '열면 기록을 찾습니다'; return; }   // (the records worked out beforehand not reached yet)
-    if (h.big && !h.list.length && !h.err) { n.textContent = '판이 큰 법령 · 국가법령정보센터에서 봅니다'; return; }
-    if (h.idle) { n.textContent = '열면 지난 판에서 찾습니다'; return; }
+    if (h.big && !h.unsure && !h.list.length && !h.err) { n.textContent = '판이 큰 법령 · 국가법령정보센터에서 봅니다'; return; }   // (unsure: the records worked out beforehand not reached yet)
+    if (h.idle) { n.textContent = ''; return; }   // (read once it is opened)
     const changes = h.list.filter((e) => !e.how).length, base = h.list[h.list.length - 1];
-    if (!h.done) { n.textContent = h.list.length ? `최근 ${changes}번 바뀜 · 더 찾을 수 있습니다` : h.err ? '찾지 못했습니다 · 다시 찾을 수 있습니다' : '찾는 중'; return; }
+    if (!h.done) { n.textContent = h.list.length ? `최근 ${changes}번 바뀜 · 더 검색할 수 있습니다` : h.err ? '불러오지 못했습니다' : '검색 중'; return; }
     if (!base) { n.textContent = '기록이 없습니다'; return; }
     const since = base.how === 'new' ? `${histDate(base.d)} 신설` : base.how === 'whole' ? `${histDate(base.d)} ${base.kind || '전부개정'}` : `${histDate(base.d)}부터의 기록`;
     // (a record that starts later than the law — a rename the mirror does not cross: 공직선거법 from 2005. 8. 4. — never reads as the
@@ -70,8 +69,8 @@ function histSec(at, law, x, live) {
     // (a law too large to read version by version here: its page at 국가법령정보센터, which shows each article's 연혁)
     // (a round that failed: what was found stays, with the reason and a way to go on from where it stopped)
     body.innerHTML = (h.list.length ? histList(h, h.type || law.type, x) : '')
-      + (h.done ? '' : h.err ? `<p class="law-note hs-more hs-err">${esc(histErr(h))} · <button type="button" class="law-eg">다시 찾기</button></p>` : h.big ? `<p class="law-note"><a href="${out}" target="_blank" rel="noopener">국가법령정보센터에서 보기</a></p>`
-        : `<p class="law-note hs-more">${h.read ? `지난 판 ${h.n}개 가운데 ${h.read}개를 읽었습니다 · ` : ''}<button type="button" class="law-eg">더 찾기</button></p>`)
+      + (h.done ? '' : h.err ? `<p class="law-note hs-more hs-err">${esc(histErr(h))} · <button type="button" class="law-eg">다시 시도</button></p>` : h.big ? `<p class="law-note"><a href="${out}" target="_blank" rel="noopener">국가법령정보센터에서 보기</a></p>`
+        : `<p class="law-note hs-more">${h.read ? `지난 판 ${h.n}개 가운데 ${h.read}개를 읽었습니다 · ` : ''}<button type="button" class="law-eg">더 검색</button></p>`)
       + (h.gap && h.gap.text ? `<p class="law-note hs-gap">${esc(h.gap.text)} <a href="${esc(h.gap.url || out)}" target="_blank" rel="noopener">보기 ›</a></p>` : '')
       + (h.list.length ? `<p class="law-note faint hs-src">출처 legalize-kr(법제처 원문) · <a href="${out}" target="_blank" rel="noopener">국가법령정보센터</a></p>` : '');
     body.querySelectorAll('.hs-v').forEach((d) => { if (d.open) open(d); d.addEventListener('toggle', () => { if (d.open) open(d); }); });
@@ -89,9 +88,9 @@ function histSec(at, law, x, live) {
     if (busy) return;
     busy = true;
     const more = $('.hs-more', body);
-    if (more) more.textContent = '지난 판을 읽는 중…'; else body.innerHTML = '<p class="none hs-wait">지난 판을 읽어 바뀐 때를 찾는 중…</p>';
+    if (more) more.textContent = '지난 판을 읽는 중…'; else body.innerHTML = '<p class="none hs-wait">지난 판을 읽어 바뀐 때를 확인하는 중…</p>';
     try {
-      const r = await laws.artHistory(law, x, { live: true, onStep: (k, all) => { const w = $('.hs-wait, .hs-more', body); if (w) w.textContent = `지난 판을 읽어 바뀐 때를 찾는 중… (${k} / ${all})`; } });
+      const r = await laws.artHistory(law, x, { live: true, onStep: (k, all) => { const w = $('.hs-wait, .hs-more', body); if (w) w.textContent = `지난 판을 읽어 바뀐 때를 확인하는 중… (${k} / ${all})`; } });
       if (!live() || !at.isConnected) return;
       if (!r) { if (!h || !h.list || !h.list.length) { det.open = false; det.dataset.none = '1'; n.textContent = '기록이 없습니다'; } return; }
       h = r; draw();

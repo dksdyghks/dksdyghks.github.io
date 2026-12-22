@@ -48,22 +48,18 @@ async function compareHere(host){
   const panel=sheet(host,'<h2>숨김 분석</h2><div class="ki-body"><p role="status">발행월을 확인하고 있습니다…</p></div>');
   const root=panel.querySelector('.ki-body');
   try{
-    const [index,flags,pending,local]=await Promise.all(['kci:months:2','kciHidden','kciHiddenQ','kci:extra:1'].map(k=>get('kv',k)));
+    const [index,flags,pending]=await Promise.all(['kci:months:2','kciHidden','kciHiddenQ'].map(k=>get('kv',k)));
     if(!panel.isConnected || !panel.open)return;
     if(!index?.months)throw Error('archive');
-    const extra=new Map(Array.isArray(local)?local:[]);
-    const keys=[...Object.keys(index.months).filter(k=>index.months[k]>0),...extra.keys()];
+    const keys=Object.keys(index.months).filter(k=>index.months[k]>0);
     const today=new Date(Date.now()+9*3600000).toISOString().slice(0,7);
     const hidden=id=>{
       const a=flags?.[id],b=pending?.[id];
       return (b && (!a||b.at>=a.at)?b:a)?.on===true;
     };
-    await mount(root,{keys,today,hidden,esc,cached:!navigator.onLine,load:async key=>{
-      const list=index.months[key]>0?await readMonth(key,index):[];
-      return list?.concat(extra.get(key)||[]);
-    }});
+    await mount(root,{keys,today,hidden,esc,cached:!navigator.onLine,load:key=>readMonth(key,index)});
   } catch {
-    if(root.isConnected)root.textContent='기기에 저장된 목록을 확인할 수 없습니다. 연결 후 논문 찾기를 다시 열어 주세요.';
+    if(root.isConnected)root.textContent='기기에 저장된 목록을 확인할 수 없습니다. 연결 후 논문 검색을 다시 열어 주세요.';
   }
 }
 

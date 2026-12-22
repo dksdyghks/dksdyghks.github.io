@@ -159,7 +159,7 @@ export function period(keys,today) {
 export function mount(root,{keys,today,load,hidden,esc,cached}) {
   const span=period(keys,today),months=span.months;
   if(!months.length) {
-    root.textContent='발행월 목록을 확인할 수 없습니다. 연결 후 논문 찾기를 다시 열어 주세요.';
+    root.textContent='발행월 목록을 확인할 수 없습니다. 연결 후 논문 검색을 다시 열어 주세요.';
     return;
   }
   const pick=(s,k)=>`<select aria-label="${s}">${months.map(m=>`<option value="${m}"${m===k?' selected':''}>${month(m)}</option>`).join('')}</select>`;
@@ -205,7 +205,7 @@ export function mount(root,{keys,today,load,hidden,esc,cached}) {
       if(!all.open || all.querySelector('input'))return;
       const target=all.querySelector('div');
       const input=document.createElement('input');
-      input.type='search';input.className='ki-terms';input.placeholder='숨긴 글에서 제목·학술지 찾기';
+      input.type='search';input.className='ki-terms';input.placeholder='숨긴 글에서 제목·학술지 검색';
       input.setAttribute('aria-label',input.placeholder);input.autocomplete='off';input.spellcheck=false;
       all.insertBefore(input,target);
       input.oninput=()=>{

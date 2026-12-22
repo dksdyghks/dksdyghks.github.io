@@ -192,13 +192,13 @@ export class Reader {
         <button class="ib rd-back" aria-label="책장으로">${ICON.back}<span>책장</span></button>
         <div class="rd-title"><b></b></div>
         <div class="rd-acts">
-          <button class="ib" data-a="search" aria-label="찾기">${ICON.search}</button>
+          <button class="ib" data-a="search" aria-label="검색">${ICON.search}</button>
           <button class="ib" data-a="panel" aria-label="목차·표시·메모·보기">${ICON.list}</button>
           <button class="ib" data-a="share" aria-label="내려받기와 인쇄">${ICON.share}</button>
         </div>
       </header>
       <div class="rd-find" hidden>
-        <input type="search" placeholder="이 문서에서 찾기" enterkeyhint="search" autocomplete="off">
+        <input type="search" placeholder="이 문서에서 검색" enterkeyhint="search" autocomplete="off">
         <button type="button" class="rd-find-n" data-a="findlist" disabled></button>
         <button class="ib" data-a="prev" aria-label="이전">${ICON.up}</button>
         <button class="ib" data-a="next" aria-label="다음">${ICON.down}</button>

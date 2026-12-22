@@ -14,15 +14,14 @@ const papers = (n,m=11) => Array.from({length:n},(_,i)=>({
 // connection, account, stored papers or access to device preferences: those of its collaborators are played here.
 async function open(dir, months, options={}) {
   const requested=[], hidden=options.hidden||new Set();
-  const month={},field={},more={},extra=new Map(options.extra||[]);
+  const month={},field={},more={};
   const sec={isConnected:true,querySelectorAll:()=>[month,field],querySelector:()=>null};
   const settings={match:matcher(options.prefs),attach(_,fn){this.apply=fn}};
   const env={
     ROOM:options.room||'1502', LOCAL_KCI:(options.room||'1502')==='1502', KH:{map:{}}, kciHiddenReady:async()=>{}, kciHidden:id=>hidden.has(id),
     kciIndex:async()=>options.fallback ? null : {months:Object.fromEntries(Object.entries(months).map(([k,v])=>[k,v.length]))},
-    kciExtraReady:async()=>{}, kciMonth:async k=>{requested.push(k);return options.failed===k?[]:months[k]},
+    kciMonth:async k=>{requested.push(k);return options.failed===k?[]:months[k]},
     kciNew:async()=>options.fallback, navigator:{onLine:!!options.fallback},
-    kciExtras:{state:new Map(),extra,view:{preferred:true,filter:'',want:20}},
     './kci-view.js':{topicSettings:async()=>{assert.equal(env.ROOM,'1502');return settings}},
     shelfTitles:()=>new Map(), kciRow:x=>'<b data-kci="'+x.id+'"></b>',
     kciJn:x=>x.j, kciPub:()=>'', esc:s=>s,
@@ -37,7 +36,7 @@ for(const dir of ['site/shelf','../1502']) {
   test(dir+' filters before paging, includes other journals, and keeps direct hides across topic changes',async()=>{
     const data=papers(43), hidden=new Set([data[0].id]);
     for(const row of data.slice(1,21)){row.pub=1;row.t='특허 출원의 쟁점';}
-    const h=await open(dir,{'2026-11':data},{hidden,extra:[['2026-12',[]],['2026-11',[data[42]]]]});
+    const h=await open(dir,{'2026-11':data},{hidden});
     assert.deepEqual(h.requested,['2026-11']);
     assert.deepEqual(h.ids(),data.slice(21,41).map(x=>x.id));
     await h.more.onclick();

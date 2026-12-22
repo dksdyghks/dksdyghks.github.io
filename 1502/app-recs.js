@@ -154,6 +154,7 @@ async function recSec(home, live) {
       let easy = true;
       const touched = () => { easy = false; stop(); }, on = ['scroll', 'pointerdown', 'keydown'];
       let stop; const late = new Promise((ok) => { stop = ok; setTimeout(ok, RC_WAIT); });
+      able = true;
       sec.innerHTML = `${recHead('rec')}<div class="list law-list kci-list sk-list" aria-hidden="true">${'<div class="kci-item sk-pp"></div>'.repeat(5)}</div>`; sec.hidden = false;
       for (const t of on) c.addEventListener(t, touched, { once: true, passive: true });
       await Promise.race([recFresh(), late]);
@@ -173,7 +174,7 @@ async function recBest(sec, live, more) {
   const rows = LOCAL_KCI ? recRows() : [];
   if (rows.length < RC_LEAST || !live() || !sec.isConnected) return;
   const shelf = shelfTitles();
-  sec.innerHTML = `<h2 class="sec-h slot-h">추천 논문<button type="button" class="slot-more" aria-label="추천 논문 모두 보기">모두 보기 ›</button></h2><div class="list law-list kci-list">${rows.slice(0, 3).map((x) => recRow(x, shelf)).join('')}</div>`;
+  sec.innerHTML = `<h2 class="sec-h slot-h">추천 논문<button type="button" class="slot-more" aria-label="추천 논문 모두 보기">모두 보기</button></h2><div class="list law-list kci-list">${rows.slice(0, 3).map((x) => recRow(x, shelf)).join('')}</div>`;
   sec.hidden = false;
   sec.onclick = (e) => {
     const b = e.target.closest('.slot-more, [data-fav]'); if (!b) return;

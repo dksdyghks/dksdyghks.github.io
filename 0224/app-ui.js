@@ -126,7 +126,7 @@ function nav(how = 'push') {
 function keepAsked(e) {
   const st = history.state, n = st && st.nav;
   if (!n || !st.typed || st.sheet || !(n.pq || n.cq || n.lq || n.aq)) return;
-  if (e.target.closest && e.target.closest('.law-body button, .law-body a, .law-body [role="link"]')) history.replaceState({ ...st, typed: false }, '');
+  if (e.target.closest && e.target.closest('.law-cols button, .law-cols a, .law-cols [role="link"]')) history.replaceState({ ...st, typed: false }, '');
 }
 document.addEventListener('click', keepAsked, true);
 // what was being typed is an answer used: a place of its own from here on

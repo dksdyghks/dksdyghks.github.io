@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 const origin='https://0128.kr';
-const menu=new Map([['papers','논문 찾기'],['cases','판례 찾기'],['law','법령 찾기']]);
+const menu=new Map([['papers','논문 검색'],['cases','판례 검색'],['law','법령 검색']]);
 for(const room of ['1502','0608']){
  const mf=room+'/manifest.webmanifest',html=read(room+'/index.html');
  const url=new URL(html.match(/<link rel="manifest" href="([^"]+)"/)[1],origin+'/'+room+'/');

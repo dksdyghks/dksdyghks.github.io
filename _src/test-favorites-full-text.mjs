@@ -12,7 +12,7 @@ async function setup(dir,room='1502') {
   const sec={contains:()=>false,closest:()=>null,querySelectorAll:()=>[],_h:'',hidden:false};
   const document={querySelector:()=>sec,querySelectorAll:()=>[]};
   const ctx={wipPapers:()=>NONE,wipLoad:async()=>{},recSoon(){},recSwitch:()=>'',isDoc:()=>false,journalPage,ROOM:room,LOCAL_KCI:room==='1502',document,I:{bookmark:'★'},esc:s=>s,safeHref:s=>s,liveFiles:()=>files,S:{index:{files}},
-    kci:{artiIdOf:x=>x?.match(/ART\d{9}/)?.[0]},papers:{norm:s=>s,mainTitle:s=>s},stem:s=>s.split('.')[0],hasAuthor:()=>false,
+    kci:{artiIdOf:x=>x?.match(/ART\d{9}/)?.[0]},papers:{norm:s=>s,mainTitle:s=>s,titleParts:t=>({main:t,sub:'',sign:''})},stem:s=>s.split('.')[0],hasAuthor:()=>false,
     // (the only request: the public catalogue of full texts, when the test hands it over)
     fetch:async(url)=>{assert.ok(catalogue,'no network request for bookmarks');assert.match(String(url),/kci\/sources\.json$/);return {ok:true,json:async()=>catalogue};}};
   const parts=await loadPart(new URL(dir,import.meta.url),['app-favs.js','app-kci.js','app-paper-sheet.js'],ctx);

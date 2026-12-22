@@ -348,13 +348,13 @@ for(const room of ['0608','1502']){
    for (const [j,p] of [['연세법학','연세법학회'],['입법학연구','한국입법학회']])
      assert.equal(f.publisherRoute({j,p,t:'가상의 연구',open:false}).free,true);
    const x={id:'ART000000036',j:'공법연구',p:'한국공법학회',t:'가상의 연구',open:false};
-   assert.match(f.paperShortcut(x),/>학회에서 찾기</);
+   assert.match(f.paperShortcut(x),/>학회에서 검색</);
    f.paperActions({isConnected:true},x);await f.paperLinks();await tick();
    assert.match(f.$('.cs-society').innerHTML,/www\.kpla\.or\.kr\/article-search/);
-   assert.match(f.$('.cs-society').innerHTML,/title="제목 복사 · 한국공법학회 원문 공개 사이트" data-title-copy>학회에서 찾기</);
+   assert.match(f.$('.cs-society').innerHTML,/title="제목 복사 · 한국공법학회 원문 공개 사이트" data-title-copy>학회에서 검색</);
    assert.match(f.$('.cs-society').innerHTML,/class="btn primary small"/);
    // (a same-named journal of another publisher is not sent there)
-   assert.doesNotMatch(f.paperShortcut({...x,p:'다른학회'}),/학회에서 찾기/);
+   assert.doesNotMatch(f.paperShortcut({...x,p:'다른학회'}),/학회에서 검색/);
    // (a journal not seen free there gets no button)
    assert.doesNotMatch(f.paperShortcut({id:'ART003394729',j:'민주법학',p:'민주주의법학연구회',t:'민주주의와 헌법재판'}),/<a /);
  });
@@ -383,7 +383,7 @@ for(const room of ['0608','1502']){
    const row={...x,j:'공법학연구',p:'한국비교공법학회'};
    f.paperActions({isConnected:true},row);await f.paperLinks();await tick();
    const shown=f.$('.cs-society').innerHTML;
-   assert.match(shown,/<a class="btn primary small" href="https:\/\/kcpla\.jams[^>]*>학회 PDF<\/a><a class="btn ghost small"[^>]*data-title-copy>학회에서 찾기</);
+   assert.match(shown,/<a class="btn primary small" href="https:\/\/kcpla\.jams[^>]*>학회 PDF<\/a><a class="btn ghost small"[^>]*data-title-copy>학회에서 검색</);
  });
  test(room+' what KCI answered stays on the row when the catalogue comes late',async()=>{
    const f=await fixture(),{paperShortcut,paperLinks,slots}=f;
@@ -408,11 +408,11 @@ for(const room of ['0608','1502']){
    f.slots.push(slot);
    const update=f.paperActions({isConnected:true},x);
    await f.paperLinks();await tick();
-   assert.match(slot.innerHTML,/학회에서 찾기/);assert.match(slot.innerHTML,/data-find-title="민주주의와 헌법재판"/);
+   assert.match(slot.innerHTML,/학회에서 검색/);assert.match(slot.innerHTML,/data-find-title="민주주의와 헌법재판"/);
    update({id:x.id,open:true});
    assert.match(f.paperShortcut(x),/>학회 PDF</);
    assert.match(f.paperShortcut({...y,id:'favorite',kci:y.id}),/>학회 HWP</);
-   assert.match(f.paperShortcut(z),/>학회에서 찾기</);
+   assert.match(f.paperShortcut(z),/>학회에서 검색</);
    assert.match(f.$('.cs-kci').innerHTML,/>KCI 논문 정보</);
    assert.doesNotMatch(f.$('.cs-kci').innerHTML,/공개 원문/);
    assert.match(f.$('.cs-society').innerHTML,/k-cla\.jams\.or\.kr/);

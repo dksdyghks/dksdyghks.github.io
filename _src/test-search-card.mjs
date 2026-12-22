@@ -10,7 +10,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   const who = '김연구';
   const record = (id,title) => partOf.nanet({id:'work-'+id+'-'+title,kind:'ARTICLE',title,
     authors:[who],ids:{[who]:id},year:'2026',journal:'공법연구',publisher:'한국공법학회'});
-  const card = pool => ppWho({who,f:{pool},srcs:[{id:'kci:au:kim',page:1,total:77}]});
+  const card = pool => ppWho({who,f:{pool},srcs:[]});
 
   test(dir+' a later namesake clears the researcher target and personal attribution',()=>{
     for (const [first,other] of [['A1','B2'],['B2','A1']]) {
@@ -24,7 +24,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       const html = card(pool);
       assert.match(html,/data-who="김연구"/);
       assert.match(html,/data-aid=""/);
-      assert.doesNotMatch(html,/가대학교|나대학교|77편/);
+      assert.doesNotMatch(html,/가대학교|나대학교|\d+편/);
     }
   });
 

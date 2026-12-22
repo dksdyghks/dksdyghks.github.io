@@ -37,7 +37,7 @@ function billLine(at, law, a, live) {
     const rows = rowsOf(d), reading = d.missing > 0 && !d.stale && !d.stalled;
     const when = d.at ? `${bills.dateText(new Date(d.at + 9 * 3600e3).toISOString().slice(0, 10))} 기준` : '';
     if (rows.length) say(`${here ? '이 조문을 고치는 계류 법안' : '국회 계류 법안'} <b>${rows.length}건</b>`, reading ? `주요내용 살피는 중 ${d.total - d.missing}/${d.total}` : when);
-    else if (reading) say(here ? '이 조문을 고치는 계류 법안을 찾는 중' : '국회 계류 법안을 찾는 중', `${d.total - d.missing}/${d.total}`);
+    else if (reading) say(here ? '이 조문을 고치는 계류 법안 검색 중' : '국회 계류 법안 검색 중', `${d.total - d.missing}/${d.total}`);
     else if (!d.total) say(constitution ? '국회에 계류 중인 헌법 개정안 없음' : `국회에 계류 중인 ${esc(name)} 개정안 없음`, when);
     else say(here ? '이 조문을 고치는 계류 법안 없음' : '국회 계류 법안 없음', `${name} 개정안 ${d.total}건 중`);
   };
@@ -51,7 +51,7 @@ function billLine(at, law, a, live) {
     }
     sec.className = 'bill-sec';
     const list = rows.slice(0, more);
-    sec.innerHTML = `<div class="list law-list">${list.map((x) => billRow(x, law, here)).join('') || '<p class="none">이 조문을 고치는 법안을 찾는 중…</p>'}${rows.length > list.length ? `<button type="button" class="more bill-more">더 보기 · ${list.length} / ${rows.length}</button>` : ''}</div>
+    sec.innerHTML = `<div class="list law-list">${list.map((x) => billRow(x, law, here)).join('') || '<p class="none">이 조문을 고치는 법안 검색 중…</p>'}${rows.length > list.length ? `<button type="button" class="more bill-more">더 보기 · ${list.length} / ${rows.length}</button>` : ''}</div>
       <p class="law-note bill-foot">${here ? `${whole()} · ` : ''}제안이유 및 주요내용이 밝힌 조문을 기준으로 모았습니다 · 열린국회정보${when ? ` · ${when}` : ''}${d.stale ? ' · 지금은 국회 의안정보에 닿지 않아 전에 받은 목록입니다' : d.stalled && d.missing ? ` · 법안 ${d.missing}건의 주요내용은 아직 읽지 못했습니다` : ''}</p>`;
     const mb = $('.bill-more', sec); if (mb) mb.onclick = () => { more += 20; panel(d); };
   };
@@ -116,7 +116,7 @@ function courtDayIn(texts) {   // the court and day most of the texts put just b
 }
 const courtMissHtml = (ref, no, why, said) => `<div class="law-card court-miss"><div class="lc-h"><b>${esc(ref)}</b><span>법원 판결</span></div>
   <p class="law-note cm-day">${said ? esc(said) : '&nbsp;'}</p><p class="law-note">${why}</p>
-  <div class="lc-acts"><a class="btn ghost small" href="${laws.lawGoKr.precSearch(no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a><a class="btn ghost small" href="${GLAW}" target="_blank" rel="noopener" data-copy-no="${esc(no)}">대법원 종합법률정보에서 찾기</a></div></div>`;
+  <div class="lc-acts"><a class="btn ghost small" href="${laws.lawGoKr.precSearch(no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a><a class="btn ghost small" href="${GLAW}" target="_blank" rel="noopener" data-copy-no="${esc(no)}">대법원 종합법률정보에서 검색</a></div></div>`;
 function courtDayLine(box, q, results) {
   const line = $('.cm-day', box); if (!line) return;
   const fromQ = courtDayIn([String(q || '').replace(/\s*\d{2,4}\s*[가-힣]{1,3}\s*\d+[\s\S]*$/, '')]);   // ('대법원 2011. 6. 30. 선고 2010두23859 판결' pasted)
@@ -127,7 +127,7 @@ function courtDayLine(box, q, results) {
 async function courtCard(box, q, live, mineP = null, asked = '') {
   const ref = laws.courtRef(q);
   const plain = (why) => courtMissHtml(ref, q.no, why, '');
-  box.innerHTML = `<h2 class="sec-h">법원 판결</h2><p class="none">판결을 찾는 중…</p>`;
+  box.innerHTML = `<h2 class="sec-h">법원 판결</h2><p class="none">판결 검색 중…</p>`;
   try {
     const d = await laws.courtCase(ref);
     if (!live()) return;
@@ -141,7 +141,7 @@ async function courtCard(box, q, live, mineP = null, asked = '') {
 }
 function lawLinkCard(a, why, e) {
   const label = `${a.law} ${laws.artLabel(a)}${a.para ? ` 제${a.para}항` : ''}`;
-  const msg = why === 'nolaw' ? '현행 법령 가운데 이 이름의 법령이 없습니다. 폐지되었거나 이름이 바뀐 법률일 수 있습니다 — 정식 이름이나 약칭으로 찾아 보세요.'
+  const msg = why === 'nolaw' ? '현행 법령 가운데 이 이름의 법령이 없습니다. 폐지되었거나 이름이 바뀐 법률일 수 있습니다 — 정식 이름이나 약칭으로 검색해 보세요.'
     : why === 'repealed' ? `폐지된 법률입니다${goneText(e)}. 이 조문을 다룬 판례는 아래 ‘이 조문의 판례’에서 볼 수 있습니다.`
     : '지금은 이 조문을 불러오지 못했습니다.';
   return `<div class="law-card"><div class="lc-h"><b>${esc(label)}</b></div>
@@ -248,12 +248,12 @@ function appendShelfCites(box, term, label, what = '이 결정을', onDone = nul
   // (its place at the sheet's foot from the start — how far the reading has come, then how many papers, or one line saying
   // that none of them does: the section never goes away)
   const sec = el('section', 'cs-sec cs-shelf');
-  sec.innerHTML = `<h4>${esc(label)} <span class="sec-n">찾는 중</span></h4><div class="cs-cites"></div><p class="cs-wait cs-none" hidden></p>`;
+  sec.innerHTML = `<h4>${esc(label)} <span class="sec-n">검색 중</span></h4><div class="cs-cites"></div><p class="cs-wait cs-none" hidden></p>`;
   if (at && at.parentNode === body) body.insertBefore(sec, at); else body.appendChild(sec);
   const list = $('.cs-cites', sec), n = $('.sec-n', sec), none = $('.cs-none', sec);
   const q = term.replace(/\s+/g, '');
   pageHits([q], () => sec.isConnected, (results, done, all) => {
-    setText(n, done < all ? `찾는 중 ${done}/${all}` : results.length ? `${results.length}편` : '없음');
+    setText(n, done < all ? `검색 중 ${done}/${all}` : results.length ? `${results.length}편` : '없음');
     patchList(list, results.slice(0, 20), (r) => r.f.id, (r) => `<div class="cs-cite"><b>${nameHtml(r.f)}</b>${snipsHtml(r, term)}</div>`);
     const nt = done === all && !results.length ? (all ? `내 책장 ${all}편에는 ${what} 인용한 곳이 없습니다` : '본문을 읽은 논문이 아직 없습니다') : '';
     setText(none, nt); if (none.hidden !== !nt) none.hidden = !nt;
@@ -273,12 +273,12 @@ function aboutSec(box, no) {
   box.dataset.about = '1';
   const body = $('.cs-body', box); if (!body) return;
   const sec = el('section', 'cs-sec cs-about');
-  sec.innerHTML = `<h4>이 사건을 다룬 논문 <span class="sec-n"></span></h4><div class="list law-list cs-about-l"></div><p class="cs-wait cs-none" hidden></p><p class="cs-about-go"><button type="button" class="law-eg cs-about-more">논문 찾기에서 ‘${esc(no)}’ 찾아보기 ›</button></p>`;
+  sec.innerHTML = `<h4>이 사건을 다룬 논문 <span class="sec-n"></span></h4><div class="list law-list cs-about-l"></div><p class="cs-wait cs-none" hidden></p><p class="cs-about-go"><button type="button" class="law-eg cs-about-more">논문에서 ‘${esc(no)}’ 검색 ›</button></p>`;
   body.appendChild(sec);
   const n = $('.sec-n', sec), list = $('.cs-about-l', sec), none = $('.cs-none', sec);
   const recs = [];
   const go = () => {
-    setText(n, '찾는 중');
+    setText(n, '검색 중');
     const shelf = shelfTitles();
     const onShelf = (r) => matchingFile(shelf, r);
     pfind.caseResults(no, { shelf: (r) => !!onShelf(r) }).then(({rows,failed,limited}) => {
@@ -296,7 +296,7 @@ function aboutSec(box, no) {
       const first = list.innerHTML = html();
       // (the publishers' catalogue, when it comes after the papers, may add or withdraw a mark)
       paperLinks().then(() => { const now = html(); if (sec.isConnected && now !== first) list.innerHTML = now; });
-      if (rows.length > shown.length) setText($('.cs-about-more', sec), `논문 찾기에서 ‘${no}’ 더 보기 · ${rows.length}편 ›`);
+      if (rows.length > shown.length) setText($('.cs-about-more', sec), `논문 검색에서 ‘${no}’ 더 보기 · ${rows.length}편 ›`);
       const nt = failed===4 ? '자료원에 연결하지 못했습니다. 아래에서 다시 검색할 수 있습니다.' :
         failed ? '일부 자료원에서 확인하지 못했습니다.' : rows.length ? '' : '조회한 제목과 초록에서 이 사건번호를 찾지 못했습니다.';
       setText(none, nt); if (none.hidden !== !nt) none.hidden = !nt;
@@ -386,7 +386,7 @@ function srcGo(kind, v, btn = null) {
   lawGo(q, kind);
 }
 function swFocus(kind, t0) {
-  const b = [...document.querySelectorAll(`.law-top .src-sw [data-src="${kind}"]`)].find((x) => x.isConnected && !x.closest('.is-stale, [hidden]') && x.offsetParent);
+  const b = [...document.querySelectorAll(`.law-side .src-sw [data-src="${kind}"]`)].find((x) => x.isConnected && !x.closest('.is-stale, [hidden]') && x.offsetParent);
   if (b) { if (document.activeElement === document.body || !document.activeElement || document.activeElement.closest('.src-sw')) b.focus({ preventScroll: true }); return; }
   if (Date.now() - t0 < 6000 && S.view.kind === kind) setTimeout(() => swFocus(kind, t0), 120);
 }

@@ -27,7 +27,7 @@ async function caseCard(box, no, live, typed = '') {
   const dayNote = (d) => (said && d && d.date && d.date !== said ? `<p class="none cs-day">입력한 날짜(${esc(said)})와 다릅니다 · 선고일 ${esc(d.date)}</p>` : '');
   // (cited in full — 헌재 2014. 12. 19. 2013헌다1, 판례집 26-2하, 1 — once its 판례집 book is read; marked until then: citeHtml)
   const card = (d) => `${head}<button type="button" class="case-card" data-case-open="${esc(no)}"><b>${esc(d.name || no)}</b><span>${cases.citeHtml(d)}${d.result ? ' · ' + esc(d.result) : ''}</span>${d.order || d.points ? `<em>${esc(String(d.order || d.points).split('\n')[0])}</em>` : ''}</button>${dayNote(d)}`;
-  box.innerHTML = head + '<p class="none">헌법재판소 판례정보에서 찾는 중…</p>';
+  box.innerHTML = head + '<p class="none">헌법재판소 판례정보에서 검색 중…</p>';
   try {
     const d = await cases.decision(no, (pre) => { if (live()) box.innerHTML = card(pre); });
     if (!live()) return;
@@ -35,7 +35,7 @@ async function caseCard(box, no, live, typed = '') {
     // not in the court's data: what is known of it, and the sheet with the ways to read it elsewhere
     else box.innerHTML = head + `<button type="button" class="case-card" data-case-open="${esc(no)}"><b>헌재 ${esc(no)}</b><span>${esc(cases.missingLine(no))}</span><em>국가법령정보센터·헌재 판례검색에서 보기 ›</em></button>`;
   } catch (e) {
-    if (live()) box.innerHTML = head + `<p class="none">${offline(e) ? unreached('결정을 찾아 보여 드립니다', '찾아 보세요') : '지금은 헌법재판소 판례정보에 닿지 않습니다'}</p>`;
+    if (live()) box.innerHTML = head + `<p class="none">${offline(e) ? unreached('결정을 검색해 보여 드립니다', '검색해 보세요') : '지금은 헌법재판소 판례정보에 닿지 않습니다'}</p>`;
   }
 }
 /* ---------- 판례 and 법령: two screens, each with its own search (전체, app-find-all.js, is drawn in the same frame) ----------
@@ -71,10 +71,29 @@ const unhash = (s) => { try { return decodeURIComponent(s); } catch (e) { return
 function syncFind() {
   // (while 판례 or 법령 is made beside the screen shown, that screen keeps its own frame: changed when the new one is put in)
   const c = $('.content'); if (c && c._staged) return;
-  const main = $('.main'), on = lawView() || S.view.kind === 'papers' || S.view.kind === 'write' || S.view.kind === 'memos';
+  const main = $('.main'), src = lawView() || S.view.kind === 'papers', on = src || S.view.kind === 'write' || S.view.kind === 'memos';
   if (on && lawView() && c && c.children.length && !c.querySelector(':scope > .law-top:not(.pp-top):not([hidden]):not(.is-stale)')) return;   // (not on screen yet: swap sets it)
-  if (main && main.classList.contains('law-mode') !== on) main.classList.toggle('law-mode', on);
+  if (!main) return;
+  if (main.classList.contains('law-mode') !== on) main.classList.toggle('law-mode', on);
+  if (main.classList.contains('src-mode') !== src) main.classList.toggle('src-mode', src);   // (자료 검색: its box stands in the bar's place)
 }
+/* The one frame of 자료 검색, for 전체 · 논문 · 판례 · 법령: the box (.law-top, under its name on a first screen), and
+   under it (.law-cols) what was asked and what is told of the answer (.law-side: the four kinds, the question, its numbers)
+   beside the answer itself (.law-body) — on a narrow screen, above it. */
+// its name, 더서치, as drawn (Noto Serif KR ExtraLight, OFL) with the dot of 0128's own mark
+const NAME_ART = '<svg viewBox="97 0 2659 958"><path d="M614 628Q614 633 608 635Q570 648 523 659Q476 670 427 678Q378 687 333 692Q288 698 254 700Q247 700 238 700Q229 700 222 700Q199 700 186 692Q173 685 164 666Q162 661 160 648Q159 636 159 618V488H215V634Q215 651 233 651Q272 651 322 648Q371 645 422 640Q474 634 521 626Q568 619 602 611Q609 610 611 615ZM581 431Q568 432 550 437Q533 442 519 448Q499 440 480 430Q461 420 446 410Q441 407 443 402L449 390Q468 392 489 394Q510 395 529 395ZM771 420Q745 420 708 422Q670 424 635 426Q600 429 581 431L529 395Q546 395 577 394Q608 393 644 392Q680 390 714 388Q747 386 771 384ZM760 958Q759 941 758 919Q758 897 758 873Q757 849 757 827Q757 805 757 789V72Q743 57 720 44Q697 32 670 24L676 4Q677 2 679 1Q681 0 686 0Q702 0 724 4Q746 8 767 13Q788 18 801 23Q812 27 812 41L810 90V768Q810 789 808 814Q807 838 805 864Q803 890 800 914Q796 938 792 958ZM215 503H159V241Q148 232 132 226Q115 219 97 215L101 196Q103 191 111 191Q124 191 144 192Q164 193 184 195Q205 197 217 200L215 235ZM539 226 208 235V200Q225 200 258 199Q290 198 328 197Q366 196 398 194Q429 193 442 192L468 178Q485 178 510 180Q534 181 547 184Q558 186 558 195Q558 204 556 211Q553 218 551 221Q547 226 539 226ZM1423 637 1214 381 1378 509 1424 538Q1436 556 1449 580Q1462 603 1468 617Q1476 637 1472 645Q1468 652 1459 655Q1450 658 1444 656Q1440 654 1434 648Q1428 643 1423 637ZM1378 509 1374 514 1214 381 1233 346ZM1550 392Q1536 393 1518 398Q1500 402 1486 409Q1466 401 1448 391Q1429 381 1415 371Q1410 366 1412 362L1416 353Q1435 355 1456 356Q1476 358 1495 358ZM1677 387Q1659 387 1634 388Q1609 388 1586 389Q1563 390 1550 392L1495 358Q1514 358 1548 357Q1581 356 1617 354Q1653 353 1677 352ZM1673 958Q1672 941 1672 919Q1671 897 1670 873Q1670 849 1670 827Q1670 805 1670 789V72Q1656 57 1633 44Q1610 32 1583 24L1589 4Q1590 2 1592 1Q1594 0 1599 0Q1615 0 1637 4Q1659 8 1680 13Q1701 18 1714 23Q1725 27 1725 41L1723 90V768Q1723 789 1722 814Q1720 838 1718 864Q1716 890 1712 914Q1709 938 1705 958ZM1264 204Q1257 190 1240 174Q1222 159 1202 148L1212 131Q1215 127 1222 128Q1238 131 1258 138Q1277 145 1294 153Q1312 161 1321 168Q1330 174 1330 186ZM971 671Q968 668 973 663Q1046 594 1105 515Q1164 436 1205 356Q1246 276 1264 204L1330 186Q1330 195 1328 205Q1310 286 1264 369Q1218 452 1148 531Q1079 610 989 679Q985 682 980 679ZM2578 958Q2577 941 2576 919Q2576 897 2576 873Q2575 849 2575 827Q2575 805 2575 789V72Q2561 57 2538 44Q2515 32 2488 24L2494 4Q2495 2 2497 1Q2499 0 2504 0Q2520 0 2542 4Q2564 8 2585 13Q2606 18 2619 23Q2630 27 2630 41L2628 90V768Q2628 789 2626 814Q2625 838 2623 864Q2621 890 2618 914Q2614 938 2610 958ZM2318 312Q2300 312 2266 312Q2231 313 2193 314Q2155 315 2124 316Q2093 317 2081 318Q2066 319 2042 324Q2017 328 2003 333Q1984 327 1964 317Q1945 307 1930 296Q1925 293 1927 288L1932 278Q1951 281 1974 282Q1997 284 2015 284Q2027 284 2057 284Q2087 284 2126 284Q2164 283 2203 282Q2242 281 2273 280Q2304 279 2318 278ZM2381 317 2315 312 2318 278 2347 263Q2354 260 2362 263Q2370 265 2382 270Q2393 276 2399 280Q2405 284 2400 291ZM1903 743Q1899 739 1903 736Q1998 675 2078 604Q2157 534 2218 460Q2278 385 2315 312L2351 299L2381 317Q2345 395 2276 476Q2206 556 2114 627Q2022 698 1918 750Q1914 753 1911 751ZM2413 707 2209 526 2363 601 2407 617Q2420 632 2434 652Q2447 671 2454 685Q2463 701 2460 708Q2458 715 2450 719Q2441 723 2433 721Q2429 720 2424 716Q2418 711 2413 707ZM2363 601 2360 605 2209 526 2232 499ZM2035 120Q2100 131 2164 134Q2227 137 2279 138Q2291 138 2292 146Q2293 150 2293 156Q2293 161 2292 166Q2291 172 2289 175Q2287 181 2277 181Q2251 181 2220 182Q2189 182 2160 184Q2130 185 2108 187Q2102 187 2099 186Q2096 185 2091 183Q2076 175 2060 162Q2043 150 2030 135Q2027 131 2029 128Z"/><circle cx="2710" cy="908" r="46"/></svg>';
+const frameHtml = (mode, hint, label, names = '', cls = '') => `<div class="law-top${cls && ` ${cls}-top`}" data-mode="${mode}"><div class="law-hero" aria-hidden="true">${NAME_ART}</div><div class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><input type="search" placeholder="${hint}" enterkeyhint="search" autocomplete="off" aria-label="${label}"${names && ' aria-autocomplete="list" aria-controls="law-sugg" aria-expanded="false"'}><button type="button" class="ib lf-x" aria-label="지우기" title="지우기">${I.close}</button><button class="lf-ico" type="button" aria-label="검색" title="검색">${I.search}</button></div>${names}</div>
+  <div class="law-cols" data-mode="${mode}"><div class="law-side">${srcSwitch(mode)}<h1 class="law-q" hidden></h1><div class="law-told"></div></div><div class="law-body${cls && ` ${cls}-body`}"></div></div>`;
+// what was asked, set large beside its answer (a long question smaller); a first screen has none, and bears the name
+function setAsked(cols, q) {
+  const h = $('.law-q', cols), told = $('.law-told', cols);
+  for (const x of [cols, cols.previousElementSibling]) if (x) x.classList.toggle('at-home', !q);
+  if (h._q === q && !told.classList.contains('is-stale')) return;
+  h._q = q; h.textContent = q; h.hidden = !q; h.classList.toggle('long', q.length > 18); h.classList.remove('is-stale');
+  told.classList.remove('is-stale'); told.textContent = ''; told.onclick = told.onchange = null;
+}
+// the answer there is on its way out: what was said of it is dimmed with it
+const staleAsked = (cols) => { for (const x of cols.querySelectorAll('.law-q, .law-told')) x.classList.add('is-stale'); };
 /* A screen's frame (판례 · 법령 · 논문: the search box and the body under it) made apart from the screen shown, and put in its
    place in one frame once it has something to show (stage → swap): what was there stays, dimmed, until then — no frame of
    an empty screen between the two. */
@@ -98,14 +117,15 @@ function swap(c, nodes) {
 }
 // the frame shown for this screen, or the one on its way (fresh: just made, not in the page yet)
 function lawFrame(c) {
-  const mode = S.view.kind, [hint, label] = { cases: ['사건번호 · 낱말 · 조문', '판례 찾기'], law: ['법령 이름 · 조문', '법령 찾기'], all: ['논문 · 판례 · 법령', '자료 검색'] }[mode];
+  const mode = S.view.kind, [hint, label] = { cases: ['사건번호 · 낱말 · 조문', '판례 검색'], law: ['법령 이름 · 조문', '법령 검색'], all: ['논문 · 판례 · 법령', '자료 검색'] }[mode];
   const mine = (t) => t && t.dataset.mode === mode && !t.classList.contains('is-stale') && t.parentNode === c;
   const tops = [...c.querySelectorAll(':scope > .law-top:not(.pp-top)')];
   const have = (c._staged || []).find((t) => t.classList && t.classList.contains('law-top') && mine(t)) || tops.find((t) => mine(t) && !t.hidden);
-  if (have) return { top: have, body: have.nextElementSibling, fresh: false };   // its own frame (논문 찾기's looks alike, and so does the other screen's: replaced)
+  const parts = (top, fresh) => ({ top, cols: top.nextElementSibling, body: $('.law-body', top.nextElementSibling), fresh });
+  if (have) return parts(have, false);   // its own frame (논문 찾기's looks alike, and so does the other screen's: replaced)
   const hold = document.createElement('div');
-  hold.innerHTML = `<div class="law-top" data-mode="${mode}">${srcSwitch(mode)}<div class="law-find"><button type="button" class="ib nav-back" aria-label="뒤로" title="뒤로" hidden>${I.back}</button><input type="search" placeholder="${hint}" enterkeyhint="search" autocomplete="off" aria-label="${label}" aria-autocomplete="list" aria-controls="law-sugg" aria-expanded="false"><button type="button" class="ib lf-x" aria-label="지우기" title="지우기">${I.close}</button><button class="lf-ico" type="button" aria-label="검색">검색</button></div><div class="law-sugg" id="law-sugg" role="listbox" aria-label="법령 이름" hidden></div></div><div class="law-body"></div>`;
-  const frame = { top: hold.firstElementChild, body: hold.lastElementChild, fresh: true };
+  hold.innerHTML = frameHtml(mode, hint, label, '<div class="law-sugg" id="law-sugg" role="listbox" aria-label="법령 이름" hidden></div>');
+  const frame = parts(hold.firstElementChild, true);
   const inp = $('.law-find input', frame.top), sug = $('.law-sugg', frame.top);
   inp.value = lawQ();
   // asked of the courts' servers: it waits a little longer for the typing to settle, and Enter asks at once
@@ -123,7 +143,7 @@ function lawFrame(c) {
     }
     const ref = mode === 'all' && paperRef(inp.value);   // (a paper's number or DOI, out of the address or brackets it was pasted in)
     if (ref) inp.value = ref;
-    const v = inp.value.trim(), other = how === 'typing' ? '' : otherKind(mode, v);
+    const v = laws.settledAsk(inp.value.trim()), other = how === 'typing' ? '' : otherKind(mode, v);
     if (other) { lawGo(v, other); return; }   // asked of the screen that does not answer it: to the one that does
     noteScroll(); if (v !== lawQ().trim()) answerTop(!v); setLawQ(v); renderLaw(c, how === 'push'); nav(how);
   };
@@ -149,7 +169,7 @@ function lawFrame(c) {
     const pat = new RegExp(t.replace(/\s+/g, '').split('').map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'));
     const mark1 = (name) => { const m = pat.exec(name); return m ? esc(name.slice(0, m.index)) + '<b>' + esc(m[0]) + '</b>' + esc(name.slice(m.index + m[0].length)) : esc(name); };
     sug.innerHTML = names.map((x, i) => `<button type="button" role="option" id="law-sugg-${i}" aria-selected="false" tabindex="-1" data-i="${i}"><span>${mark1(x.name)}</span>${x.also ? `<small>${esc(x.also)}</small>` : x.kind ? `<small>${esc(x.kind)}</small>` : ''}</button>`).join('');
-    // (under the box wherever it sits: the switch above it moves it down)
+    // (under the box wherever it sits: the name above it moves it down)
     const box = inp.closest('.law-find'); if (box) sug.style.top = Math.round(box.offsetTop + box.offsetHeight + 6) + 'px';
     sug.hidden = false; inp.setAttribute('aria-expanded', 'true');
   }
@@ -169,7 +189,7 @@ function lawFrame(c) {
   if (matchMedia('(hover: hover) and (pointer: fine)').matches && !lawQ()) frame.top._onShow = [() => setTimeout(() => { if (inp.isConnected && !inp.closest('[hidden]')) inp.focus({ preventScroll: true }); }, 0)];
   $('.nav-back', frame.top).onclick = () => history.back();
   $('.lf-x', frame.top).onclick = () => { clearTimeout(S.sugT); asAsked(); inp.value = ''; ask(); if (finePointer()) inp.focus({ preventScroll: true }); };
-  $('.src-sw', frame.top).onclick = (e) => { const b = e.target.closest('[data-src]'); if (b && b.dataset.src !== S.view.kind) { clearTimeout(S.sugT); clearTimeout(S.qT); hide(); inp.blur(); srcGo(b.dataset.src, inp.value, b); } };
+  $('.src-sw', frame.cols).onclick = (e) => { const b = e.target.closest('[data-src]'); if (b && b.dataset.src !== S.view.kind) { clearTimeout(S.sugT); clearTimeout(S.qT); hide(); inp.blur(); srcGo(b.dataset.src, inp.value, b); } };
   return frame;
 }
 // the first screens. 법령: the provisions of the owner's research, each field's laws, the recent asks.
@@ -188,7 +208,7 @@ const RC_ATTR = { papers: 'data-pq', cases: 'data-cq', law: 'data-lq', all: 'dat
 const recentRow = (scope) => {
   const list = (recent || []).filter((x, i, l) => (scope ? x.k === scope : l.findIndex((y) => y.q === x.q) === i)).slice(0, scope ? 8 : 12);
   if (!list.length) return '';
-  return `<section class="rc-sec" data-rc="${scope}"><h2 class="sec-h rc-h"><span>최근 찾은 것</span><button type="button" class="rc-clear" data-rc-clear>모두 지우기</button></h2><div class="law-ex rc-list">${list.map(({ k, q }) => `<span class="rc-item"><button type="button" ${RC_ATTR[k]}="${esc(q)}">${esc(q)}${!scope && RC_KIND[k] ? `<small>${RC_KIND[k]}</small>` : ''}</button><button type="button" class="rc-x" data-rc-del="${esc(q)}" aria-label="‘${esc(q)}’ 기록 지우기" title="이 기록 지우기"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span>`).join('')}</div></section>`;
+  return `<section class="rc-sec" data-rc="${scope}"><h2 class="sec-h rc-h"><span>최근 검색</span><button type="button" class="rc-clear" data-rc-clear>모두 지우기</button></h2><div class="law-ex rc-list">${list.map(({ k, q }) => `<span class="rc-item"><button type="button" ${RC_ATTR[k]}="${esc(q)}" title="${esc(q)}"><span>${esc(q)}</span>${!scope && RC_KIND[k] ? `<small>${RC_KIND[k]}</small>` : ''}</button><button type="button" class="rc-x" data-rc-del="${esc(q)}" aria-label="‘${esc(q)}’ 기록 지우기" title="이 기록 지우기"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span>`).join('')}</div></section>`;
 };
 const keepRecent = (list) => { const n = {}; recent = list.filter((x) => (n[x.k] = (n[x.k] || 0) + 1) <= 8); store.put('kv', 'srcRecent', recent).catch(() => {}); };
 // forget one recent ask (q), or all of a list's (null); the row changes in place, 되돌리기 brings them back
@@ -202,7 +222,7 @@ async function forgetRecent(q, btn) {
   };
   keepRecent(was.filter((x) => (scope && x.k !== scope) || (q != null && x.q !== q)));
   paintSec();
-  toast(q == null ? '최근 찾은 기록을 모두 지웠습니다' : '기록을 지웠습니다', 5000, { label: '되돌리기', fn: () => {
+  toast(q == null ? '최근 검색을 모두 지웠습니다' : '기록을 지웠습니다', 5000, { label: '되돌리기', fn: () => {
     keepRecent([...recent.filter((x) => !was.some((y) => y.k === x.k && y.q === x.q)), ...was]);   // (asks made since stay first)
     paintSec();
   } });
@@ -222,7 +242,7 @@ function caseHome(mine) {
   const chip = lawChip('data-cq');
   const mineRows = provisionRows(mine, chip);
   return `<div class="law-home">
-    ${mineRows ? `<h2 class="sec-h">내 연구 조문 · 이 조문의 판례 찾기</h2><div class="lh">${mineRows}</div>` : ''}
+    ${mineRows ? `<h2 class="sec-h">내 연구 조문 · 판례 검색</h2><div class="lh">${mineRows}</div>` : ''}
     ${recentRow('cases')}
   </div>`;
 }
@@ -242,16 +262,17 @@ async function renderLaw(cIn, force = false) {
   // new question): the last answer stays, dimmed, until the new one is
   // (a frame still on its way — made for a question asked a moment ago and not yet shown — is this question's now: it is put in
   // place when this one is ready, else it would stay hidden behind the dimmed last screen for good)
-  const nodes = fr.fresh ? [fr.top, fr.body] : cIn._staged && cIn._staged.includes(fr.top) ? cIn._staged : null;
-  if (fr.fresh) { if (cIn.children.length) stage(cIn, nodes); else { cIn.append(fr.top, fr.body); for (const f of fr.top._onShow || []) f(); } }
-  if (mode !== 'all') downNote(fr.top, mode);   // (전체: each section says for itself what it could not reach)
-  const show = () => { if (nodes) { swap(cIn, nodes); paintBack(); } };
+  const nodes = fr.fresh ? [fr.top, fr.cols] : cIn._staged && cIn._staged.includes(fr.top) ? cIn._staged : null;
+  if (fr.fresh) { if (cIn.children.length) stage(cIn, nodes); else { cIn.append(fr.top, fr.cols); for (const f of fr.top._onShow || []) f(); } }
+  if (mode !== 'all') downNote(fr.cols, mode);   // (전체: each section says for itself what it could not reach)
+  const show = () => { setAsked(fr.cols, q); if (nodes) swap(cIn, nodes); paintBack(); };
   if (!q) {
     // the first screen: drawn at once from what is at hand (the recent asks are on this device; the owner's research list is
     // asked once and kept) — a moment's wait only the first time
     const mine = await Promise.race([Promise.all([loadRecent(), research.mine()]).then((r) => r[1]), new Promise((ok) => setTimeout(() => ok(undefined), 320))]);
     laws.lawIndex();   // the names offered while typing, ready before the first letter
     if (!live() || c._want !== key) return;
+    setAsked(fr.cols, '');
     c.innerHTML = { cases: caseHome, law: lawHome, all: allHome }[mode](mine || null);
     if (mode === 'all') { await allMore($('.law-home', c), () => live() && c._want === key); if (!live() || c._want !== key) return; show(); return; }
     if (mode === 'cases') {   // 헌재 소식 (선고 일정 · 주요 결정 · 변론) at the top of 판례: shown once it has come (or 200 ms)
@@ -280,11 +301,43 @@ async function renderLaw(cIn, force = false) {
     if (box.hidden) box.hidden = false;
     show();
   };
-  if (was.length) { for (const x of was) x.classList.add('is-stale'); box.hidden = true; }
+  if (was.length) { for (const x of was) x.classList.add('is-stale'); box.hidden = true; staleAsked(fr.cols); }
   c.appendChild(box);
+  if (!was.length && !cIn._staged) setAsked(fr.cols, q);   // (nothing else on screen: its question at once)
   if (!was.length && !nodes) done = true;
+  /* From a first screen there is no answer to leave up while the new one is made: the frame of the answer stands as soon as it
+     is drawn (its sections say 검색 중), so the box moves at the press, not a second later under the reader's eyes. */
+  const early = was.some((x) => x.matches('.law-home')) ? commit : null;
   setTimeout(commit, mode === 'cases' ? LEAD_WAIT + 100 : 2500);   // (whatever has come by then: a slow source does not keep the last answer up; 판례 waits for its first section — casesView)
-  ({ cases: casesView, law: lawsView, all: allView })[mode](box, q, live, commit);
+  ({ cases: casesView, law: lawsView, all: allView })[mode](box, q, live, commit, early);
+  if (mode !== 'all') tellSecs(fr.cols, box, live);
+}
+/* Beside an answer of 판례 or 법령: its sections that hold something, each with its count — a tap goes to one (and opens one
+   that waits folded). Kept as the answer grows; an answer of one section says it in its own head. */
+function tellSecs(cols, box, live) {
+  const told = $('.law-told', cols);
+  let due = 0;
+  const draw = () => {
+    due = 0;
+    if (!live() || !box.isConnected) { seen.disconnect(); return; }
+    if (box.hidden || told.classList.contains('is-stale')) return;
+    const secs = [...box.children].filter((s) => s.matches('section') && !s.hidden && !s.matches('.is-wait, .is-empty') && $('.sec-h', s));
+    const id = (s) => s.dataset.sec || s.className.split(' ')[0];
+    const line = (s) => {
+      const h = $('.sec-h', s).cloneNode(true), n = (/\d[\d,]*/.exec([...s.querySelectorAll('.sec-n')].map((x) => x.textContent).join(' ')) || [''])[0];
+      for (const x of h.querySelectorAll('small, .sec-n, .slot-st, button')) x.remove();
+      return `<button type="button" data-at="${esc(id(s))}"><span>${esc(h.textContent.trim())}</span>${n ? ` <em>${n}</em>` : ''}</button>`;
+    };
+    const html = secs.length > 1 ? `<div class="law-idx" role="group" aria-label="바로 가기">${secs.map(line).join('')}</div>` : '';
+    if (told._html !== html || !told.firstChild !== !html) { told._html = html; told.innerHTML = html; }
+    told.onclick = (e) => {
+      const b = e.target.closest('[data-at]'), s = b && [...box.children].find((x) => id(x) === b.dataset.at); if (!s) return;
+      if (s.classList.contains('is-folded')) $('.slot-more', s)?.click();
+      s.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    };
+  };
+  const seen = new MutationObserver(() => { if (!due) due = requestAnimationFrame(draw); });
+  seen.observe(box, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden'] });
 }
 // 헌재 소식's card: the screen waits a moment for it, and its card keeps the height it last had (in this browser) while it is
 // read, so what is under it does not move when it comes
@@ -326,7 +379,7 @@ function oldNameLine(o) {
   if (!o || !o.now) return '';
   const fin = finalC(o.now), was = `${esc(o.name)}${finalC(o.name) ? '은' : '는'}`;
   const how = o.gone ? `${laws.dateText(String(o.gone).replace(/-/g, '')) || ''} 폐지되었습니다 · 뒤를 이은 법률 ${esc(o.nowText || o.now)}`
-    : o.whole ? `${esc(o.date)} 전부개정으로 ${esc(o.now)}${fin ? '이' : '가'} 되었습니다 · 이어받은 조문의 결정과 판결도 함께 찾습니다`
+    : o.whole ? `${esc(o.date)} 전부개정으로 ${esc(o.now)}${fin ? '이' : '가'} 되었습니다 · 이어받은 조문의 결정과 판결도 함께 검색합니다`
     : `${esc(o.date)} ${esc(o.now)}${fin && fin !== 8 ? '으로' : '로'} 이름이 바뀌었습니다 · 옛 이름과 지금 이름의 결정과 판결을 함께 보여 드립니다`;
   return `<p class="law-note x-old">${was} ${how}</p>`;
 }
@@ -379,7 +432,7 @@ const LEAD_WAIT = 4000;
 // what 판례 asks for a question that names no one case: its sections in order, [kind, title, ask(page)] (전체 asks some of them)
 async function caseAsks(q) {
   const art = laws.articleQuery(q);
-  let secs, head = '', none = '판례에서 찾지 못했습니다 · 낱말을 바꾸거나 줄여 보세요';
+  let secs, head = '', none = '판례 검색 결과가 없습니다 · 낱말을 바꾸거나 줄여 보세요';
   const words = q.trim().split(/\s+/).filter(Boolean), multi = !art && words.length >= 2 && typeof cases.byWords === 'function', hj = {};
   if (art) {
     // the cases on one article: 헌재's (for 헌법 and 헌법재판소법, the holdings its digest files under the article), and the
@@ -434,7 +487,7 @@ function oneCase(q) {
   const shape = !art && typeof cases.caseShape === 'function' && cases.caseShape(q);
   return shape ? { shape } : null;
 }
-async function casesView(box, q, live, commit = () => {}) {
+async function casesView(box, q, live, commit = () => {}, early = null) {
   const { cno, court, shape } = oneCase(q) || {};
   // (one case: its card in place once found, or after 600 ms with its line '찾는 중', then the shelf's papers citing it below)
   const soon = (p) => Promise.race([p, new Promise((ok) => setTimeout(ok, 600))]).then(commit, commit);
@@ -451,17 +504,18 @@ async function casesView(box, q, live, commit = () => {}) {
      question is drawn at once (a moment longer while nothing has rows yet); a section that answers after that, with any
      section below it, comes in folded ('12건 ›', a tap opens it): nothing on screen is pushed down by a late answer. */
   box.innerHTML = head + secs.map(([k, t]) => lawSec(k, t)).join('') + `<p class="none law-empty" hidden>${none}</p>`
-    + (art ? '' : '<p class="law-note faint cs-scope">결정문·판결문 전문은 찾지 않습니다</p>');
+    + (art ? '' : '<p class="law-note faint cs-scope">결정문·판결문 전문은 검색하지 않습니다</p>');
   // (drawn when every section has answered; or, from 600 ms on, once the first section — the one read first — has; at
   // 1.5 s whatever has come: the sections that answer later come folded, so the top ones are seldom folded)
   const st = { shown: false, t0: Date.now(), left: 0, any: false };
   box._slots = st;
+  if (early) { box.classList.add('is-coming'); early(); }   // (the heads at once; the rows all together, as ever: go)
   const first = $('.slot', box);
-  const go = () => { if (st.shown) return; st.shown = true; commit(); };
+  const go = () => { if (st.shown) return; st.shown = true; box.classList.remove('is-coming'); commit(); };
   const check = () => { if (!st.shown && Date.now() - st.t0 >= 590 && st.any && first && !first.classList.contains('is-wait')) go(); };
   const done = (n) => {
     st.any = st.any || n > 0;
-    if (--st.left === 0) { if (!st.any && live()) { const p = $('.law-empty', box); if ($('[data-off]', box)) setText(p, '일부 자료에 닿지 않아 결과가 빠질 수 있습니다 · 잠시 뒤 다시 찾아 보세요'); p.hidden = false; } go(); }
+    if (--st.left === 0) { if (!st.any && live()) { const p = $('.law-empty', box); if ($('[data-off]', box)) setText(p, '일부 자료에 닿지 않아 결과가 빠질 수 있습니다 · 잠시 뒤 다시 검색해 보세요'); p.hidden = false; } go(); }
     else check();
   };
   setTimeout(check, 600);
@@ -496,12 +550,12 @@ async function casesView(box, q, live, commit = () => {}) {
   if (multi) {
     const lead = $('[data-sec="leading"]', box);
     if (lead) {
-      $('.slot-h', lead).insertAdjacentHTML('afterend', `<div class="cq-chips cq-words" role="group" aria-label="낱말별로 따로 찾기" style="flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none"><span class="cq-l" style="align-self:center;flex:none;font-size:13px;color:var(--muted);white-space:nowrap">낱말별로 따로 찾기</span>${words.slice(0, 6).map((w) => `<button type="button" data-cq="${esc(w)}" style="flex:none">${esc(w)}</button>`).join('')}</div>`);
+      $('.slot-h', lead).insertAdjacentHTML('afterend', `<div class="cq-chips cq-words" role="group" aria-label="낱말별로 검색"><span class="cq-l">낱말별로 검색</span>${words.slice(0, 6).map((w) => `<button type="button" data-cq="${esc(w)}">${esc(w)}</button>`).join('')}</div>`);
       Promise.all(fills.filter(([k]) => k === 'leading' || k === 'name' || k === 'holding').map((x) => x[1])).then(() => {
         if (!live() || !lead.isConnected) return;
         const rs = ['leading', 'name', 'holding'].map((k) => hj[k]);
         if (rs.some((r) => !r || r.err) || rs.some((r) => r.total)) return;   // (a section that could not ask is no 'none')
-        slotState(lead, 0, `‘${q.trim()}’ 전체로는 없음`, '낱말을 하나씩 따로 찾아 보세요');
+        slotState(lead, 0, `‘${q.trim()}’ 전체로는 없음`, '낱말을 하나씩 검색해 보세요');
         lead.classList.add('cq-none');
       });
     }
@@ -516,7 +570,7 @@ function theArticle(box, art, q, live) {
 }
 // 법령: a law, or one article of it — its text, the coming amendments, the bills before the Assembly, the shelf's papers that
 // cite it — and its cases one tap away in 판례
-async function lawsView(box, q, live, commit = () => {}) {
+async function lawsView(box, q, live, commit = () => {}, early = null) {
   if (caseLike(q)) { box.innerHTML = crossCard(q, '사건번호입니다 · 결정과 판결은 판례에서 봅니다', 'data-cq', q, '판례에서 보기'); commit(); return; }
   const art = laws.articleQuery(q);
   box._slots = { shown: false };
@@ -527,6 +581,7 @@ async function lawsView(box, q, live, commit = () => {}) {
        opens on a tap), the cases on it (one card), 법제처's interpretations, the shelf's papers that cite it. All but the
        article come in with it, in one frame, under it — nothing waits above what is already on screen. */
     box.innerHTML = '<div class="art-sec slot-art"></div><div class="bill-at"></div><div class="x-cases"></div>';
+    if (early) early();
     theArticle($('.art-sec', box), art, q, live).then((law) => {
       clearTimeout(wait);
       if (!live()) return;
@@ -534,7 +589,7 @@ async function lawsView(box, q, live, commit = () => {}) {
       if (num) billLine($('.bill-at', box), law, art, live);
       casesLink($('.x-cases', box), q, art, live);
       if (num && laws.lawKey(law.full) !== '헌법') {
-        box.insertAdjacentHTML('beforeend', `<section class="law-sec slot mo-sec is-wait" data-sec="artexpc"><h2 class="sec-h slot-h">이 조문 관련 법령해석례 <small>법제처</small> <span class="sec-n"></span><span class="slot-st">찾는 중</span></h2><div class="list law-list"></div></section>`);
+        box.insertAdjacentHTML('beforeend', `<section class="law-sec slot mo-sec is-wait" data-sec="artexpc"><h2 class="sec-h slot-h">이 조문 관련 법령해석례 <small>법제처</small> <span class="sec-n"></span><span class="slot-st">검색 중</span></h2><div class="list law-list"></div></section>`);
       }
       const tail = art.art === '전문' ? '전문' : `제${art.art}조${art.sub ? '의' + art.sub : ''}${art.para ? `제${art.para}항` : ''}`;
       const names = art.law === '헌법' ? ['헌법', '대한민국헌법'] : [art.law.replace(/\s+/g, '')];
@@ -552,6 +607,7 @@ async function lawsView(box, q, live, commit = () => {}) {
     // name, the laws whose names come close. Under it its bills' line and its cases; then what comes later (국회입법조사처,
     // 행정규칙 · 자치법규) below those
     box.innerHTML = '<div class="whole-sec slot-art"></div><div class="bill-at"></div><div class="x-cases"></div><section class="nr-sec" hidden></section>';
+    if (early) early();
     lawWhole($('.whole-sec', box), key || (named ? named.name : q), live).then((law) => {
       clearTimeout(wait);
       if (!live()) return;
@@ -587,13 +643,13 @@ async function artInterps(sec, law, a, live) {
   if (!sec || laws.lawKey(law.full) === '헌법') return;   // (법제처 does not interpret the constitution)
   let r;
   try { r = await moleg.articleInterps(law.full, a.art, a.sub); }
-  catch (e) { if (live() && sec.isConnected) slotState(sec, 0, offline(e) ? unreached('찾을 수 있습니다', '찾아 보세요') : '지금은 법제처 자료에 닿지 않습니다'); return; }
+  catch (e) { if (live() && sec.isConnected) slotState(sec, 0, offline(e) ? unreached('검색할 수 있습니다', '검색해 보세요') : '지금은 법제처 자료에 닿지 않습니다'); return; }
   if (!live() || !sec.isConnected) return;
   if (!r.total) { slotState(sec, 0, '없음'); return; }
   const page = (k) => r.rows.slice(k * 10, k * 10 + 10).map(lawRow.expc).join('');
   const list = $('.law-list', sec);
   setText($('.sec-n', sec), `${r.total}건`);
-  list.innerHTML = page(0) + (r.of > r.read ? `<p class="law-note faint">이 법령의 해석례 ${r.of.toLocaleString()}건 가운데 ${r.read}건에서 찾았습니다</p>` : '');
+  list.innerHTML = page(0) + (r.of > r.read ? `<p class="law-note faint">이 법령의 해석례 ${r.of.toLocaleString()}건 가운데 ${r.read}건에서 검색했습니다</p>` : '');
   slotState(sec, r.total);
   if (slotBelow(sec)) slotFold(sec, `${r.total}건`);   // (late, and the shelf's papers are under it: behind its head)
   let k = 0;
@@ -640,9 +696,9 @@ async function lawNamesSec(box, q, live, close) {
   const sec = el('section', 'law-sec names-sec');
   const defsHtml = defs && defs.length ? `<h2 class="sec-h">‘${esc(q)}’의 뜻을 정한 조문 <span class="sec-n">${defs.length}개</span></h2><div class="list law-list def-list">${defs.map(defRow).join('')}</div>` : '';
   sec.innerHTML = defsHtml + (names.length
-    ? `<h2 class="sec-h">${close ? '비슷한 이름의 법령' : '이름으로 찾은 법령'} <span class="sec-n">${names.length >= 30 ? '30개 넘게' : names.length + '개'}</span></h2><div class="list law-list">${names.map(lawNameRow).join('')}</div>`
+    ? `<h2 class="sec-h">${close ? '비슷한 이름의 법령' : '법령'} <span class="sec-n">${names.length >= 30 ? '30개 넘게' : names.length + '개'}</span></h2><div class="list law-list">${names.map(lawNameRow).join('')}</div>`
     : close ? '' : `<p class="none">‘${esc(q)}’ — 이 낱말이 이름에 든 법령은 없습니다</p>`)
-    + `<p class="law-note x-also"><button type="button" class="law-eg" data-cq="${esc(q)}">판례에서 ‘${esc(q)}’ 찾기</button></p>`;
+    + `<p class="law-note x-also"><button type="button" class="law-eg" data-cq="${esc(q)}">판례에서 ‘${esc(q)}’ 검색</button></p>`;
   box.appendChild(sec);
   if ((close || !names.length) && q.trim().length >= 2 && q.length <= 200 && navigator.onLine !== false) {
     const more = el('div', 'law-note'), all = lawLink('국가법령정보센터에서 검색', laws.lawGoKr.search(q));
@@ -695,7 +751,7 @@ function casesLink(at, q, art, live, law) {
 function mineSec(box, keys, q, live, art = null) {
   // (a place of its own from the start — its head says how far the reading has come — and its rows added under it; none found:
   // one line says so)
-  const sec = el('section', 'mine-sec slot is-wait', '<h2 class="sec-h slot-h">내 책장에서 <span class="sec-n"></span><span class="slot-st">찾는 중</span></h2><div class="list mine-list"></div>');
+  const sec = el('section', 'mine-sec slot is-wait', '<h2 class="sec-h slot-h">내 책장에서 <span class="sec-n"></span><span class="slot-st">검색 중</span></h2><div class="list mine-list"></div>');
   box.appendChild(sec);
   const list = $('.mine-list', sec), n = $('.sec-n', sec), st = $('.slot-st', sec);
   let fin = null; const out = new Promise((ok) => { fin = ok; });   // (what was found, once every paper is read)
@@ -703,7 +759,7 @@ function mineSec(box, keys, q, live, art = null) {
     if (done === all && fin) { const f = fin; fin = null; setTimeout(() => f(results.slice()), 0); }
     patchList(list, results.slice(0, 40), (r) => r.f.id, (r) => fileRow(r.f, snipsHtml(r, q)));
     setText(n, results.length && done === all ? `${results.length}편이 인용` : '');
-    if (done < all) setText(st, `찾는 중 ${done}/${all}`);
+    if (done < all) setText(st, `검색 중 ${done}/${all}`);
     else slotState(sec, results.length, all ? `${all}편에는 인용한 곳이 없습니다` : '본문을 읽은 논문이 아직 없습니다');
     lazyThumbs();
   }, art).catch(() => {}).finally(() => { if (fin) fin([]); });
@@ -858,7 +914,7 @@ function caseRow(no, name, meta, result, order, hint = {}) {
 }
 const hintOf = (el) => (el ? { name: el.dataset.cname || '', date: el.dataset.cdate || '', area: el.dataset.carea || '', nick: el.dataset.cnick || '', seq: el.dataset.cseq || '', joined: el.dataset.cjoined === 'true' } : {});   // (joined: its line wrote '2012헌마190등(병합)': cited with 등 even when its decision cannot be read)
 // a section of answers that keeps its place (.slot): its one-line head — title, count, state — is there from the start
-function lawSec(kind, title) { return `<section class="law-sec slot is-wait" data-sec="${kind}"><h2 class="sec-h slot-h">${title} <span class="sec-n"></span><span class="slot-st">찾는 중</span></h2><div class="list law-list"></div></section>`; }
+function lawSec(kind, title) { return `<section class="law-sec slot is-wait" data-sec="${kind}"><h2 class="sec-h slot-h">${title} <span class="sec-n"></span><span class="slot-st">검색 중</span></h2><div class="list law-list"></div></section>`; }
 // its state once answered: rows (the head says how many), or none ('이 말로는 없음' — the section stays, one quiet line)
 function slotState(sec, n, note = '', why = '') {
   if (sec.classList.contains('is-wait')) sec.classList.remove('is-wait');
@@ -866,20 +922,20 @@ function slotState(sec, n, note = '', why = '') {
   const st = $('.slot-st', sec);
   if (st) { setText(st, n ? '' : note || '이 말로는 없음'); setAttr(st, 'title', why || null); }
 }
-// a late answer, with sections under it already drawn: the rows wait behind 'n건 ›' in the head (a tap opens them)
+// a late answer, with sections under it already drawn: the rows wait behind 보기 in the head (a tap opens them)
 function slotFold(sec, label, open) {
   sec.classList.add('is-folded');
   const h = $('.slot-h', sec), n = $('.sec-n', sec);
   if (n && !n.textContent) n.textContent = label;   // (the count in the head; the button opens the rows)
   let b = h.querySelector('.slot-more:not(.of-all)');
   if (!b) { b = el('button', 'slot-more'); b.type = 'button'; h.appendChild(b); }
-  b.textContent = '보기 ›'; b.setAttribute('aria-expanded', 'false');
+  b.textContent = '보기'; b.setAttribute('aria-expanded', 'false');
   b.setAttribute('aria-label', `${label} 보기`);
   b.onclick = (e) => { e.stopPropagation(); sec.classList.remove('is-folded'); b.remove(); if (open) open(); };
 }
 const slotBelow = (sec) => { for (let n = sec.nextElementSibling; n; n = n.nextElementSibling) if (!n.hidden && n.matches('section, .x-cases, .mine-sec')) return true; return false; };
 const MO_KINDS = ['expc', 'admrul', 'ordin'];   // (법제처's)
-const secTrouble = (kind, e) => (offline(e) ? unreached('찾을 수 있습니다', '찾아 보세요') : kind === 'court' ? '지금은 판결 색인에 닿지 않습니다' : MO_KINDS.includes(kind) ? '지금은 법제처 자료에 닿지 않습니다' : '지금은 헌법재판소 자료에 닿지 않습니다');
+const secTrouble = (kind, e) => (offline(e) ? unreached('검색할 수 있습니다', '검색해 보세요') : kind === 'court' ? '지금은 판결 색인에 닿지 않습니다' : MO_KINDS.includes(kind) ? '지금은 법제처 자료에 닿지 않습니다' : '지금은 헌법재판소 자료에 닿지 않습니다');
 // one section of answers, a page at a time; resolves to how many there are in all. A slot keeps its place whatever comes
 // (none: its head says so); another section (행정규칙 · 자치법규) is quiet, shown only once it has rows
 async function fillSec(box, kind, ask, live, keep, page = 1) {
@@ -892,8 +948,8 @@ async function fillSec(box, kind, ask, live, keep, page = 1) {
     if (page === 1) list.innerHTML = '';
     const more = list.querySelector('.more'); if (more) more.remove();
     if (!r.total && page === 1 && kind === 'court' && r.common) {
-      if (slot) { slotState(sec, 0, '너무 흔한 낱말이라 이 말만으로는 찾지 않았습니다', '다른 말을 함께 넣어 보세요'); return 0; }
-      list.innerHTML = '<p class="none">너무 흔한 낱말이라 법원 판결은 이 말만으로 찾지 않았습니다 · 다른 말을 함께 넣어 보세요</p>'; return 0;
+      if (slot) { slotState(sec, 0, '너무 흔한 낱말이라 이 말만으로는 검색하지 않았습니다', '다른 말을 함께 넣어 보세요'); return 0; }
+      list.innerHTML = '<p class="none">너무 흔한 낱말이라 법원 판결은 이 말만으로 검색하지 않았습니다 · 다른 말을 함께 넣어 보세요</p>'; return 0;
     }
     if (!r.total && page === 1) { if (slot) slotState(sec, 0); else if (keep) list.innerHTML = '<p class="none">없습니다</p>'; else sec.hidden = true; return 0; }
     // (법원 판결: those holding every word first; then, when they are few, the similar ones — those holding the most of the
@@ -903,7 +959,7 @@ async function fillSec(box, kind, ask, live, keep, page = 1) {
     // (found word by word: said once, quietly, above the rows — and a word too common to sift by, said too)
     if (page === 1 && r.via === 'split' && r.total) {
       const ws = (r.words || []).join(' · '), lw = (r.loose || []).join(' · ');   // (several words too common: named one by one, not read as one phrase)
-      rows.unshift(`<p class="none cs-split">낱말을 나눠 찾았습니다 · ${esc(ws)}${finalC(ws) ? '이' : '가'} 모두 든 결정${lw ? ` · ‘${esc(lw)}’${finalC(lw) ? '은' : '는'} 너무 많은 결정에 나와 그 말로는 거르지 않았습니다` : ''}</p>`);
+      rows.unshift(`<p class="none cs-split">낱말을 나눠 검색했습니다 · ${esc(ws)}${finalC(ws) ? '이' : '가'} 모두 든 결정${lw ? ` · ‘${esc(lw)}’${finalC(lw) ? '은' : '는'} 너무 많은 결정에 나와 그 말로는 거르지 않았습니다` : ''}</p>`);
     }
     if (page === 1 && r.timeline) rows.unshift(r.timeline);   // (the flow by year, drawn with the first rows: no shift)
     list.insertAdjacentHTML('beforeend', rows.join(''));
@@ -912,7 +968,7 @@ async function fillSec(box, kind, ask, live, keep, page = 1) {
     if (slot && page === 1) { slotState(sec, r.total); if (late) slotFold(sec, `${(r.exact || r.total).toLocaleString()}건`, () => { if (kind === 'court') courtSnips(list, lawQ(), live); }); }
     // (the index of every two-letter piece leaves out only one-letter words and words with digits; an index built before it
     // left out the commonest words too, and says so)
-    if (kind === 'court') { if (!sec.classList.contains('is-folded')) courtSnips(list, lawQ(), live); if (page === 1 && r.left && r.left.length) list.insertAdjacentHTML('afterbegin', `<p class="none pq-left">‘${esc(r.left.join(' '))}’은(는) ${r.left.every((w) => w.length < 2 || /\d/.test(w)) ? '한 글자이거나 숫자가 든 말이라 따로 찾지 않았습니다' : '너무 흔해 빼고 찾았습니다'}</p>`); }
+    if (kind === 'court') { if (!sec.classList.contains('is-folded')) courtSnips(list, lawQ(), live); if (page === 1 && r.left && r.left.length) list.insertAdjacentHTML('afterbegin', `<p class="none pq-left">‘${esc(r.left.join(' '))}’은(는) ${r.left.every((w) => w.length < 2 || /\d/.test(w)) ? '한 글자이거나 숫자가 든 말이라 따로 검색하지 않았습니다' : '너무 흔해 빼고 검색했습니다'}</p>`); }
     if (kind === 'holding') holdingCites(list, live);
     const shown = list.querySelectorAll('.lrow').length;
     if (shown < r.total && r.rows.length) {
@@ -933,7 +989,7 @@ async function fillSec(box, kind, ask, live, keep, page = 1) {
     return 0;
   }
 }
-const lawErr = (e) => (offline(e) ? unreached('볼 수 있습니다', '찾아 보세요') : e && e.code === 'nolaw' ? '그 이름의 법령을 찾지 못했습니다. 정식 이름이나 약칭으로 찾아 보세요' : e && e.code === 'repealed' ? `폐지된 법률입니다${goneText(e)}` : '지금은 불러오지 못했습니다. 잠시 뒤 다시 찾아 보세요');
+const lawErr = (e) => (offline(e) ? unreached('볼 수 있습니다', '검색해 보세요') : e && e.code === 'nolaw' ? '그 이름의 법령을 찾지 못했습니다. 정식 이름이나 약칭으로 검색해 보세요' : e && e.code === 'repealed' ? `폐지된 법률입니다${goneText(e)}` : '지금은 불러오지 못했습니다. 잠시 뒤 다시 검색해 보세요');
 // a repealed law: ' (1994. 3. 16. 폐지 · 뒤를 이은 법률: 공직선거법)' — what laws.lawText knows of it
 const goneText = (e) => { const t = [e && e.date ? `${laws.dateText(String(e.date).replace(/-/g, ''))} 폐지` : '', e && e.now ? `뒤를 이은 법률: ${esc(e.now)}` : ''].filter(Boolean).join(' · '); return t ? ` (${t})` : ''; };
 // a law asked by the name it had before (laws.oldLaw): '공직선거및선거부정방지법은 2005. 8. 4. 공직선거법으로 이름이 바뀌었습니다'
@@ -1101,4 +1157,4 @@ function oldHist(box, note) {
     pick();
   };
 }
-export { caseCard, lawView, lawQ, citedCase, caseLike, oneCase, caseAsks, theArticle, lawNameRow, defRow, officialLaws, secTrouble, lawSec, slotState, slotFold, keepAnchor, courtSnips, holdingCites, recentRow, remember, unhash, syncFind, lhRow, shortLaw, forgetRecent, renderLaw, tlGo, lawRow, ruleRows, hintOf, lawErr, goneText, chTitle, aheadNote, diffParas, articleCard, dotDayOf };
+export { caseCard, lawView, lawQ, citedCase, caseLike, oneCase, caseAsks, theArticle, lawNameRow, defRow, officialLaws, secTrouble, lawSec, slotState, slotFold, keepAnchor, courtSnips, holdingCites, recentRow, remember, unhash, syncFind, frameHtml, setAsked, staleAsked, lhRow, shortLaw, forgetRecent, renderLaw, tlGo, lawRow, ruleRows, hintOf, lawErr, goneText, chTitle, aheadNote, diffParas, articleCard, dotDayOf };

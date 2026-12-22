@@ -11,8 +11,12 @@ import { courtCard, srcGo } from './app-bills.js';
    보기 to that screen with the same question. Every section asks what its screen asks, by the same functions, so going there
    shows what has already come. (The screen's frame, its search box and its first drawing are 판례's and 법령's: renderLaw.) */
 const TITLE = { papers: '논문', cases: '판례', law: '법령' };
-const FEW = 5;
+const FEW = 5, MORE = 7;   // (a section in the wide first column of two: more of it, as tall as the two beside it)
+const twoCols = () => matchMedia('(min-width: 1000px)').matches;   // (app.css: where the answer stands in two columns)
+// which of them each section stands in: the wide one holds the first, and under a law, which is short, the papers (app.css)
+const colsOf = (kinds, two) => kinds.map((k, i) => (two && i && !(kinds[0] === 'law' && k === 'papers') ? 1 : 0));
 const HOLD = 1500, LEAD = 2500;   // how long a section that has answered waits for the ones above it; for the first, what was asked for
+const REST = 900;   // … and how long a few papers wait for the sources that have not answered yet
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 // the kind asked for comes first: a case by its number or name, a law or an article of it; any other words, 논문
 // (named: a law's own name, or one lawyers use for it — laws.lawOf)
@@ -50,15 +54,22 @@ function redraw(c, row, html) {
 }
 /* Each of these fills `at` (out of sight until its turn) and resolves to { n, label, note }: how many rows, the count for the
    head, and what the head says when there are none. count(t): a count that changed later. free(): rows may still be added. */
-async function papersInto(at, q, { live, free, count }) {
+async function papersInto(at, q, { live, free, count, few = FEW }) {
   const a = await paperAsk(q, live);
   if (!a) return { n: 0 };
   const { f, v } = a, busy = () => v.srcs.some((s) => s.state === 'busy');
   // (the question's own papers; similar ones only when it has none. Looked at, not taken: 논문 lists them in its own order —
   // and what it has listed already is among them)
-  const best = () => { const l = [...v.shown.filter((r) => !ppSearchHidden(r)), ...v.avail(ppSearchHidden)].sort(v.cmp).slice(0, FEW); return l.filter((r) => v.lv(r) === v.lv(l[0])); };
-  if (!best().length && busy()) await new Promise((ok) => { const h = () => { if (!live() || best().length || !busy()) { f.hear.delete(h); ok(); } }; f.hear.add(h); });
-  const shown = new Map(), html = (r) => { shown.set(r, r.ver); return ppRow(r, shelfTitles(), () => null, 'ARTICLE', q); };
+  const best = () => { const l = [...v.shown.filter((r) => !ppSearchHidden(r)), ...v.avail(ppSearchHidden)].sort(v.cmp).slice(0, few); return l.filter((r) => v.lv(r) === v.lv(l[0])); };
+  // (none, or only a few, while sources are still answering: waited for — a row that comes later is not put in above what is
+  // being read under it, so one that did not wait would stand alone under '12편')
+  const short = () => live() && busy() && best().length < few;
+  if (short()) await new Promise((ok) => {
+    let t = 0;
+    const end = () => { f.hear.delete(h); clearTimeout(t); ok(); }, h = () => { if (!short()) end(); else if (best().length) t ||= setTimeout(end, REST); };
+    f.hear.add(h); h();
+  });
+  const shown = new Map(), html = (r) => { shown.set(r, r.ver); return ppRow(r, shelfTitles(), () => null, 'ARTICLE', q, true); };
   at.classList.add('kci-list');
   // (asked again as it was meant: said, as in 논문)
   at.innerHTML = (v.fixed ? `<p class="pp-split pp-fix">${esc(v.fixed.text)}</p>` : '') + best().map(html).join('');
@@ -69,7 +80,7 @@ async function papersInto(at, q, { live, free, count }) {
     if (!live() || !at.isConnected) { f.hear.delete(hear); return; }
     count(v.countLine(ppSearchHidden));
     for (const [r, ver] of shown) if (r.ver !== ver) { const row = $(`[data-row="${r.n}"]`, at); if (row && !redraw($('.content'), row, html(r))) shown.set(r, ver); }
-    if (shown.size && shown.size < FEW && free()) at.insertAdjacentHTML('beforeend', best().filter((r) => !shown.has(r)).slice(0, FEW - shown.size).map(html).join(''));
+    if (shown.size && shown.size < few && free()) at.insertAdjacentHTML('beforeend', best().filter((r) => !shown.has(r)).slice(0, few - shown.size).map(html).join(''));
   };
   f.hear.add(hear);
   return { n: shown.size, label: v.countLine(ppSearchHidden), note: ppWhyNone(v) };
@@ -111,27 +122,29 @@ async function lawsInto(at, q, { live, named }) {
   at.innerHTML = rows.slice(0, FEW).join('');
   return { n, label: names.length >= 30 ? '30개 넘게' : `${n}개`, note: miss && secTrouble('expc', miss) };
 }
-/* The sections stand in place from the start, one line each. A section is drawn when it has answered and those above it have
-   too (or HOLD, for the first LEAD, has passed): it is always added under what is being read. One slower than that, with a section already read
-   under it, waits behind 보기 — never pushed in above. */
-async function allView(box, q, live, commit) {
+/* The sections stand in place from the start, one line each: the first in the wide column, the other two beside it (on a
+   narrow screen all three in one). A section is drawn when it has answered and those above it in its column have too (or
+   HOLD, for the first LEAD, has passed): it is always added under what is being read. One slower than that, with a section
+   already read under it, waits behind 보기 — never pushed in above. */
+async function allView(box, q, live, commit, early = null) {
   if (paperRef(q) || paperLinkText(q)) { paperAddress(box, q, live); commit(); return; }
   const named = await Promise.race([laws.lawOf(q).catch(() => null), wait(400).then(() => null)]);
   if (!live()) return;
   const into = { papers: papersInto, cases: casesInto, law: lawsInto }, c = $('.content');
-  box.classList.add('of-res');
+  const one = !!oneCase(q);   // (a case by its number: over both columns, the papers on it under it in the wide one)
+  box.classList.add('of-res'); box.classList.toggle('of-one', one);
   box.innerHTML = kindsFor(q, named).map((k) => lawSec(k, TITLE[k])).join('');
   box.addEventListener('click', (e) => { const b = e.target.closest('.of-all'); if (b) { if (b.dataset.of === 'papers') { S.pk = 'ARTICLE'; S.ks = 'rel'; S.nar = null; } srcGo(b.dataset.of, q); } });   // (논문: the kind and the order shown here, all years)
-  setTimeout(commit, HOLD + 100);
+  if (early) early(); else setTimeout(commit, HOLD + 100);
   const secs = [...box.children], drawn = new Set();
   const seen = (sec) => { const r = sec.getBoundingClientRect(), v = c.getBoundingClientRect(); return r.height > 0 && r.bottom > v.top && r.top < v.bottom; };
-  let above = Promise.resolve(), hold = null;
+  const two = twoCols(), place = colsOf(secs.map((s) => s.dataset.sec), two && !one), cols = [{ above: Promise.resolve(), hold: null }, { above: Promise.resolve(), hold: null }];
   secs.forEach((sec, i) => {
-    const kind = sec.dataset.sec, at = $('.law-list', sec), count = (t) => { if (drawn.has(sec)) setText($('.sec-n', sec), t); };
-    const free = () => !secs.slice(i + 1).some((x) => drawn.has(x) && seen(x));
-    $('.slot-h', sec).insertAdjacentHTML('beforeend', `<button type="button" class="slot-more of-all" data-of="${kind}" aria-label="${TITLE[kind]} 모두 보기">모두 보기 ›</button>`);
+    const kind = sec.dataset.sec, at = $('.law-list', sec), count = (t) => { if (drawn.has(sec)) setText($('.sec-n', sec), t); }, mine = cols[place[i]];
+    const free = () => !secs.some((x, k) => k > i && place[k] === place[i] && drawn.has(x) && seen(x));
+    sec.insertAdjacentHTML('beforeend', `<button type="button" class="of-all" data-of="${kind}" aria-label="${TITLE[kind]} 모두 보기">모두 보기</button>`);
     at.hidden = true;
-    const start = () => into[kind](at, q, { live, free, count, named }).catch(() => ({ n: 0, note: '불러오지 못했습니다' }));
+    const start = () => into[kind](at, q, { live, free, count, named, few: two && i === (one ? 1 : 0) ? MORE : FEW }).catch(() => ({ n: 0, note: '불러오지 못했습니다' }));
     const put = (r) => {
       if (!live() || !sec.isConnected) return;
       const late = r.n && !free();
@@ -145,12 +158,12 @@ async function allView(box, q, live, commit) {
     };
     // (논문 about an article: the index of papers is read whole to answer it — some 50 MB — so it is asked by a tap)
     if (kind === 'papers' && laws.articleQuery(q)) {
-      slotState(sec, 1); slotFold(sec, '', () => { sec.classList.add('is-wait'); setText($('.slot-st', sec), '찾는 중'); start().then(put); });
+      slotState(sec, 1); slotFold(sec, '', () => { sec.classList.add('is-wait'); setText($('.slot-st', sec), '검색 중'); start().then(put); });
       return;
     }
-    const got = start(), turn = Promise.race([above, ...(i ? [hold] : [])]);
-    above = Promise.all([above, got]);
-    if (!i) hold = Promise.race([Promise.all([got, wait(HOLD)]), wait(LEAD)]);
+    const got = start(), turn = Promise.race([mine.above, ...(mine.hold ? [mine.hold] : [])]);
+    mine.above = Promise.all([mine.above, got]);
+    mine.hold ||= Promise.race([Promise.all([got, wait(HOLD)]), wait(LEAD)]);
     Promise.all([got, turn]).then(([r]) => put(r));
   });
 }

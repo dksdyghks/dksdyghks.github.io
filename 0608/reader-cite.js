@@ -24,7 +24,7 @@ export class ReaderCite {
     // An unfinished lookup needs a fresh view if its response arrives offscreen.
     const busy = v.pending || body.querySelector('[aria-busy="true"],button:disabled') ||
       [...body.querySelectorAll('[role=status],.aj-wrap,.law-list')].some(el =>
-        /(?:조회 중|확인하고 있습니다|찾는 중|불러오는 중)…/.test(el.textContent));
+        /(?:조회 중|확인하고 있습니다|검색 중|불러오는 중)…/.test(el.textContent));
     if (!busy) {
       const top = body.getBoundingClientRect().top;
       entry.frame = {
@@ -90,7 +90,7 @@ export class ReaderCite {
     if (this.o.onCiting && (v.kind === 'case' || v.kind === 'court')) {
       const citing = el('button','note-citing');
       citing.type = 'button';
-      citing.textContent = '내 책장에서 인용 논문 찾기';
+      citing.textContent = '내 책장에서 인용 논문 검색';
       citing.onclick = () => this.o.onCiting(v.kind,v.no);
       n.append(citing);
     }
@@ -293,7 +293,7 @@ export class ReaderCite {
       if (pending || !current()) return;
       pending = true; more.disabled = true;
       const page = state.limited ? 1 : state.page + 1;
-      status.textContent = '찾는 중… ';
+      status.textContent = '검색 중… ';
       try {
         let result, limited = false;
         if (digest) result = await casesMod.byHolding(ref, page);

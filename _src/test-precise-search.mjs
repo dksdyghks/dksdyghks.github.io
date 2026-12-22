@@ -95,6 +95,13 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     }
   });
 
+  test(room+' one institute named with and without its law school is one publisher; two universities are two',()=>{
+    const x={t:'가상의 광고 규제에 대한 비례심사',journal:'법학연구',a:['김연구'],y:'2025',v:'35',i:'2'};
+    const count=(p1,p2)=>{const pool=p.newPool();pool.add(p.partOf.nanet({title:x.t,authors:x.a,journal:x.journal,publisher:p1,year:x.y,kind:'ARTICLE'}),1);
+      pool.add(p.partOf.idx({...x,id:'ART800000001',publisher:p2}),1);return pool.recs.length;};
+    for(const long of ['충남대학교 법학전문대학원 법학연구소','충남대학교 부설 법학연구소','충남대학교 법과대학 법학연구소']) assert.equal(count(long,'충남대학교 법학연구소'),1,long);
+    assert.equal(count('전남대학교 법학전문대학원 법학연구소','충남대학교 법학연구소'),2);
+  });
   test(room+' series numbers, abbreviated publishers, and different law institutes',()=>{
     const common={t:'헌법재판과 사법권에 관한 연구',journal:'법학연구',a:['김연구'],y:'2025'};
     const a={...common,publisher:'부산대학교 법학연구소',sere:'001866'};

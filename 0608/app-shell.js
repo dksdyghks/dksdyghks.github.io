@@ -35,7 +35,7 @@ function renderShell() {
         <nav class="crumbs" aria-label="지금 보는 곳"></nav>
         <button class="tabs-btn" hidden></button>
       </header>
-      <div class="toolrow"><div class="tools"></div><label class="find">${I.search}<input type="search" placeholder="제목과 본문에서 찾기" enterkeyhint="search" autocomplete="off"></label></div>
+      <div class="toolrow"><div class="tools"></div><label class="find">${I.search}<input type="search" placeholder="제목과 본문 검색" enterkeyhint="search" autocomplete="off"></label></div>
       <div class="offline" hidden>인터넷에 연결되어 있지 않습니다 · 이 기기에 받아 둔 파일만 열 수 있습니다</div>
       <section class="content"></section>
     </main>

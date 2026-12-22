@@ -49,7 +49,7 @@ async function bylSheet(spec, old = '', judged = '') {
   const named = dotDayOf(old), day = named || (old ? dotDayOf(judged) : ''), before = !!named && / 전(?:의 것)?\s*$|전의\s*것|개정\s*전|되기\s*전/.test(old || '');
   // (from a decision's or a judgment's sheet: ‹ goes back to it, where it was)
   const st = history.state, from = !S.readerId && st && st.sheet && st.rec && document.querySelector('.sheet-wrap') ? { ...st.rec, scroll: (document.querySelector('.sheet-wrap .sheet') || {}).scrollTop || 0 } : null;
-  const box = sheet(`<div class="cs-head">${from ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>[별표 ${esc(n)}]</h2></div><div class="cs-body"><p class="cs-meta">${esc(law)}</p><p class="cs-wait">별표를 찾는 중…</p></div>`);
+  const box = sheet(`<div class="cs-head">${from ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>[별표 ${esc(n)}]</h2></div><div class="cs-body"><p class="cs-meta">${esc(law)}</p><p class="cs-wait">별표를 불러오는 중…</p></div>`);
   box.classList.add('case-sheet', 'byl-sheet');
   if (from) $('.cs-back', box).onclick = () => reopenSheet(from);
   const body = $('.cs-body', box), h = $('h2', box);

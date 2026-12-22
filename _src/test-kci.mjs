@@ -8,8 +8,8 @@ const idx=json('law/index'), records=Object.keys(idx.months).flatMap(k=>json('la
 // The shelf's KCI parts as shipped (app-kci.js, app-papers-find.js, app-paper-sheet.js), pfind.js and kciq.js; what they ask
 // of the server, the device and the network is played by each test.
 const shelf=new URL('site/shelf',import.meta.url);
-const kciParts=await loadShelf(shelf,['app-kci.js','app-papers-find.js'],{pfind:{NAMES:{nanet:'국회도서관',idx:'모아 둔 논문'}}},{expose:['kciMergeMonth','kciLawRow','ppScope','paperId','kciPageComplete']});
-const {kciMergeMonth:merge,kciLawRow:law,ppScope:scope}=kciParts;
+const kciParts=await loadShelf(shelf,['app-kci.js','app-papers-find.js'],{pfind:{NAMES:{nanet:'국회도서관',idx:'모아 둔 논문'}}},{expose:['kciMonthRows','ppScope','paperId']});
+const {kciMonthRows:rows,ppScope:scope}=kciParts;
 test('every dated article is counted once and introductory months contain more than one journal',async()=>{
   assert.equal(records.length,new Set(records.map(x=>x.id)).size);
   assert.ok(records.every(r=>(r.a||[]).every(a=>!/(?:orcid\.org|\d{4}-\d{4}-\d{4}-[\dX]{4}|†)/i.test(a))));
@@ -20,13 +20,10 @@ test('every dated article is counted once and introductory months contain more t
 });
 test('month filters retain preference and hidden choices without double-counting direct hits',async()=>{
   const sep=json('law/2026-09');
-  const all=merge(sep,sep,false,()=>false);
+  const all=rows([...sep,...sep],false,()=>false);
   assert.equal(all.length,sep.length);
-  assert.ok(merge(sep,[],true,()=>false).length<all.length);
-  assert.equal(merge(sep,[],false,id=>id===sep[0].id).length,all.length-1);
-  const m={id:'ART003414947',t:'연구',journal:'행정법연구',y:2026,m:11};
-  assert.ok(law(m,'2026-11'));assert.equal(law(m,'2026-10'),null);
-  assert.equal(law({...m,t:'방법 연구',journal:'식물연구',cat:'생물학'},'2026-11'),null);
+  assert.ok(rows(sep,true,()=>false).length<all.length);
+  assert.equal(rows(sep,false,id=>id===sep[0].id).length,all.length-1);
 });
 test('API zero, failure and partial local matches have distinct labels',async()=>{
   const v=state=>({state:k=>k==='kci'?{state,total:0}:k==='idx'?{state:'ok'}:null,srcs:[]});
@@ -148,21 +145,23 @@ for (const room of ['1502','0608']) {
     }
   });
 }
-test('a sparse KCI title response gets one independent keyword query and merges duplicate article IDs',async()=>{
+test('KCI is asked by title only, once for every order: the gate refuses an author, a keyword and a journal',async()=>{
  const calls=[];
  const article=id=>'<record><journalInfo><journal-name>공법연구</journal-name></journalInfo><articleInfo article-id="'+id+'"><article-title lang="original">쟁점과 법률 '+id+'</article-title></articleInfo></record>';
  const api={kciSearch:async p=>{
    calls.push(p);
-   const ids=p.keyword?['ART001234567','ART001234568']:['ART001234567'];
-   return '<MetaData><outputData><result><total>'+ids.length+'</total></result>'+ids.map(article).join('')+'</outputData></MetaData>';
+   return '<MetaData><outputData><result><total>1</total></result>'+article('ART001234567')+'</outputData></MetaData>';
  }};
  const clean=x=>String(x||''),papers={clean,mainTitle:clean,tidyTitle:clean,norm:clean};
  const {Feed}=await loadPart(shelf,['pfind.js','paperonly.js'],{papers,api,naming:{personName:clean,hangulize:clean},kciq:{words:s=>s.split(' ')},terms:{}},{expose:['Feed']});
- const f=new Feed('공권력','ARTICLE'), s=f.source('kci:rel','kci',{sort:'rel'});
- f.cur={ids:['kci:rel'],add(id,k,o){this.ids.push(id);f.source(id,k,o)}};
- await f.pull(s);await Promise.all([...f.srcs.values()].map(x=>x.p));
- assert.equal(calls.length,2);assert.equal(calls[0].title,'공권력');assert.equal(calls[1].keyword,'공권력');assert.ok(!calls[1].title);
- assert.equal(f.pool.recs.length,2);
+ for(const q of ['공권력','김연구']){
+  calls.length=0;
+  const f=new Feed(q,'ARTICLE'), s=f.source('kci','kci',{});
+  await f.pull(s);await Promise.all([...f.srcs.values()].map(x=>x.p));
+  assert.equal(calls.length,1);assert.equal(calls[0].title,q);
+  assert.deepEqual(Object.keys(calls[0]).filter(k=>calls[0][k]!=null).sort(),['displayCount','page','title'].filter(k=>calls[0][k]!=null).sort());
+  assert.equal(f.pool.recs.length,1);
+ }
 });
 test('detail API is used only after an unavailable OAI abstract and rejects a different article ID',async()=>{
  const data=new Map(),store={get:async(k,id)=>data.get(id),put:async(k,id,v)=>data.set(id,v)};
@@ -180,15 +179,6 @@ test('pasted KCI addresses only accept a paper identifier, never a look-alike do
   for(const q of ['KCI_FI003414947.pdf','ART003414947','https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART003414947','https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId=ART003414947&extra=unrelated'])
     assert.equal(paperId(q),'ART003414947');
   for(const q of ['https://www.kci.go.kr.example.org/?artiId=ART003414947','ART003414947X','file:///a?artiId=ART003414947'])assert.equal(paperId(q),'');
-});
-test('a partial, duplicate, off-month or repeated KCI page cannot move the cursor',async()=>{
-  const complete=kciParts.kciPageComplete;
-  const rows=Array.from({length:100},(_,i)=>({id:'ART'+(900000000+i),y:'2026',m:'11'}));
-  const ok=(list,total=115,st={page:1})=>complete({rows:list,total},'2026-11',st);
-  assert.ok(ok(rows));assert.ok(ok([],0));assert.ok(!ok(rows.slice(0,90)));
-  assert.ok(!ok([...rows.slice(1),rows[1]]));assert.ok(!ok([{...rows[0],m:'10'},...rows.slice(1)]));
-  assert.ok(!ok(rows.slice(-15),115,{page:2,seen:new Set(rows.map(x=>x.id))}));
-  assert.ok(ok(rows.slice(-15),115,{page:2}));
 });
 test('case lookup rejects neighbouring digits, merges catalogues, reports partial outages and retries',async()=>{
   const clean=x=>String(x||''),papers={clean,mainTitle:clean,tidyTitle:clean,norm:clean};
@@ -317,7 +307,7 @@ test('a delayed KCI request is not a failed page, and its late answer remains us
     setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length},clearTimeout:()=>{}
   },{expose:['Feed']});
   const make=(q)=>{
-    const f=new Feed(q,'ARTICLE'),s=f.source('kci:rel','kci',{sort:'rel'});
+    const f=new Feed(q,'ARTICLE'),s=f.source('kci','kci',{});
     const idx={base:'idx',state:'ok'};
     const label=()=>scope({srcs:[idx,s],state:k=>k==='kci'?s:k==='idx'?idx:null},new Set());
     return {f,s,label};
@@ -325,7 +315,7 @@ test('a delayed KCI request is not a failed page, and its late answer remains us
   const {f,s,label}=make('선거일 선거운동');
   const first=f.pull(s);
   assert.equal(timers[0].ms,8000);
-  assert.match(label(),/더 찾는 중/);
+  assert.match(label(),/더 검색 중/);
   timers[0].fn();
   await first;
   assert.equal(s.err,null);

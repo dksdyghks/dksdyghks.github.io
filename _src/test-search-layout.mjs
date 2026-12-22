@@ -1,0 +1,76 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import {readFileSync, readdirSync} from 'node:fs';
+import {loadShelf} from './lib-module-harness.mjs';
+// 자료 검색's frame: the box, and under it what was asked and what is told of the answer beside the answer; a paper's title and
+// its subtitle, who wrote it and where; the sections of an answer to go to. Invented rows.
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+const node = (cls = '') => {
+  const on = new Set(cls.split(' ').filter(Boolean));
+  return {textContent: '', hidden: false, innerHTML: '', onclick: 1, onchange: 1, kids: {},
+    classList: {add: (x) => on.add(x), remove: (x) => on.delete(x), contains: (x) => on.has(x), toggle: (x, y) => (y ? on.add(x) : on.delete(x))}, on};
+};
+for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
+  const at = new URL(dir + '/', import.meta.url), read = (f) => readFileSync(new URL(f, at), 'utf8');
+  test(dir + ' one frame for the four kinds: the box first, then the switch, the question and its answer', async () => {
+    const {frameHtml} = await loadShelf(at, 'app-law-screens.js', {I: {back: '<', close: 'x', search: 'o'}, srcSwitch: (m) => `<div class="src-sw">${m}</div>`}, {expose: ['frameHtml']});
+    const law = frameHtml('law', '힌트', '이름', '<div class="law-sugg"></div>'), pp = frameHtml('papers', '힌트', '이름', '', 'pp');
+    for (const h of [law, pp]) {
+      const order = ['law-hero', 'law-find', 'law-cols', 'law-side', 'src-sw', 'law-q', 'law-told', 'law-body'].map((c) => h.search(new RegExp(`class="${c}[ "]`)));
+      assert.ok(order.every((x, i) => x > (i ? order[i - 1] : -1)), order.join());
+      assert.equal(h.match(/<h1/g).length, 1); assert.match(h, /class="law-hero" aria-hidden="true"/);
+    }
+    assert.match(law, /aria-controls="law-sugg"/); assert.doesNotMatch(pp, /law-sugg/); assert.match(pp, /class="law-top pp-top"[^]*class="law-body pp-body"/);
+  });
+  test(dir + ' the question is set beside its answer once, dimmed on its way out, and gone on a first screen', async () => {
+    const h = node(), told = node(), top = node('law-top'), cols = Object.assign(node('law-cols'), {previousElementSibling: top, querySelectorAll: () => [h, told]});
+    const {setAsked, staleAsked} = await loadShelf(at, 'app-law-screens.js', {$: (s) => (s === '.law-q' ? h : told)}, {expose: ['setAsked', 'staleAsked']});
+    setAsked(cols, '과잉금지원칙'); assert.deepEqual([h.textContent, h.hidden, h.on.has('long'), top.on.has('at-home'), cols.on.has('at-home')], ['과잉금지원칙', false, false, false, false]);
+    told.textContent = '12편'; setAsked(cols, '과잉금지원칙'); assert.equal(told.textContent, '12편');   // (the same question: what is told of it stays)
+    staleAsked(cols); assert.ok(h.on.has('is-stale') && told.on.has('is-stale'));
+    setAsked(cols, '집회의 자유에 대한 제한과 그 한계에 관한 연구'); assert.deepEqual([told.textContent, told.onclick, h.on.has('long'), h.on.has('is-stale'), told.on.has('is-stale')], ['', null, true, false, false]);
+    setAsked(cols, ''); assert.deepEqual([h.hidden, top.on.has('at-home'), cols.on.has('at-home')], [true, true, true]);
+  });
+  test(dir + ' a subtitle after its title in a lighter hand, what is marked after both; nothing written by others is read as markup', async () => {
+    const papers = await import(new URL('papers.js', at)), {titleHtml, byLine} = await loadShelf(at, 'app-kci.js', {esc, papers}, {expose: ['titleHtml', 'byLine']});
+    assert.equal(titleHtml('집회의 자유의 제한 - 옥외집회를 중심으로 -'), '집회의 자유의 제한<i class="pp-sub"> —\u00a0옥외집회를 중심으로</i>');
+    assert.equal(titleHtml('집회의 자유의 제한 ― 옥외집회를 중심으로 ―', ' <em>책장</em>'), '집회의 자유의 제한<i class="pp-sub"> —\u00a0옥외집회를 중심으로</i> <em>책장</em>');
+    assert.equal(titleHtml('한·미 비교 연구', '!'), '한·미 비교 연구!');
+    assert.equal(titleHtml('<b>제목</b> - <i>부제</i> -'), '&lt;b&gt;제목&lt;/b&gt;<i class="pp-sub"> —\u00a0&lt;i&gt;부제&lt;/i&gt;</i>');
+    assert.equal(titleHtml('가상의 연구 : 이론과 쟁점', '', (s) => `[${s}]`), '[가상의 연구]<i class="pp-sub"> :\u00a0[이론과 쟁점]</i>');   // (a sheet writes the numbers in it as links)
+    assert.equal(titleHtml('가상의 연구 : 부제'), '가상의 연구 : 부제');   // (two letters are no subtitle)
+    assert.equal(byLine('가<나>', ['가상법학 제1호', '', '2026. 1.']), '<em class="pp-by">가&lt;나&gt;</em><i class="pp-cut"></i>가상법학 제1호 · 2026. 1.');
+    assert.equal(byLine('', ['가상법학']), '가상법학'); assert.equal(byLine('저자', []), '<em class="pp-by">저자</em>');
+  });
+  test(dir + ' 전체 shows of an abstract one line, and only where it says what the title does not', async () => {
+    const papers = await import(new URL('papers.js', at)), pfind = await import(new URL('pfind.js', at));
+    const {ppRow, saidBelow} = await loadShelf(at, 'app-papers-find.js', {esc, papers, pfind, matchingFile: () => null, kciIssue: () => '제1호', kciWhen: () => '2026. 1.', byLine: () => '', titleHtml: esc, favX: () => null, favOf: () => null, favKey: () => null, paperShortcut: () => ''},
+      {expose: ['ppRow', 'saidBelow']});
+    const r = {n: 1, t: '집회의 자유와 그 제한', a: ['홍길동'], journal: '가상법학', kind: 'ARTICLE', ab: '이 글은 옥외집회 금지의 요건을 다룬다. 집회의 자유를 제한할 때에는 과잉금지원칙을 지켜야 한다.'};
+    const row = (q, brief, x = r) => /<span class="pp-ab">(.*?)<\/span>/.exec(ppRow(x, new Map(), () => null, 'ARTICLE', q, brief))?.[1] ?? '';
+    assert.deepEqual(saidBelow(r, '집회의 자유 과잉금지'), ['과잉금지']); assert.deepEqual(saidBelow({t: r.t}, '과잉금지'), []);
+    assert.equal(row('집회의 자유', true), ''); assert.match(row('집회의 자유 과잉금지', true), /^…[^<]{0,12}<mark>과잉금지<\/mark>원칙/);   // (the word early in the line, where one line still shows it)
+    assert.match(row('집회의 자유', false), /<mark>집회<\/mark>|<mark>집회의<\/mark>/); assert.equal(row('과잉금지', true, {...r, ab: ''}), '');
+    assert.doesNotMatch(row('과잉금지', true, {...r, ab: '과잉금지 <img src=x onerror=1>'}), /<img/);
+  });
+  test(dir + ' a title in two, however its subtitle is written; words with a dash of their own stay whole, and no letter is lost', async () => {
+    const {titleParts} = await import(new URL('papers.js', at)), two = (t) => { const r = titleParts(t); return r.sub ? [r.main, r.sub] : r.main; };
+    for (const t of ['집회의 자유의 제한 - 옥외집회를 중심으로 -', '집회의 자유의 제한- 옥외집회를 중심으로 -', '집회의 자유의 제한-옥외집회를 중심으로-', '집회의 자유의 제한 ― 옥외집회를 중심으로', '집회의 자유의 제한 –옥외집회를 중심으로–', '집회의 자유의 제한 : 옥외집회를 중심으로', '집회의 자유의 제한: 옥외집회를 중심으로'])
+      assert.deepEqual(two(t), ['집회의 자유의 제한', '옥외집회를 중심으로'], t);
+    for (const t of ['A-B 규범의 비교', '2020-2025년의 판례', '코로나-19와 기본권', '한-미 자유무역협정의 해석', '의약품의 Off-Label-Use에 관한 고찰', '민법 제3조(권리능력 - 태아)의 해석']) assert.equal(two(t), t);   // (a dash within a word or within brackets)
+    assert.equal(two('집회의 자유의 제한 -'), '집회의 자유의 제한');   // (a dash that only closes)
+    assert.deepEqual(two('의약품의 Off-Label-Use에 관한 고찰- 독일의 논의를 중심으로 -'), ['의약품의 Off-Label-Use에 관한 고찰', '독일의 논의를 중심으로']);
+    assert.deepEqual(two('유럽연합 지침(Richtlinie - III)의 해석 - 가상의 부제 -'), ['유럽연합 지침(Richtlinie - III)의 해석', '가상의 부제']);
+    // every title of the index: what is shown holds every letter, and the two parts are never empty words
+    const bare = (s) => s.replace(/[-‐‑–—―−－─\s:：]/g, ''), m = new URL('../1502/kciq/m/', import.meta.url), bad = []; let n = 0;
+    if (dir === 'site/shelf') for (const f of readdirSync(m)) for (const l of readFileSync(new URL(f, m), 'utf8').split('\n')) {
+      const t = l.split('\t')[12]; if (!t) continue; n++;
+      const r = titleParts(t); if (bare(r.main + r.sub) !== bare(t) || !r.main || (r.sign && r.sub.length < 3)) bad.push(t);
+    }
+    if (dir === 'site/shelf') { assert.ok(n > 100000); assert.deepEqual(bad, []); }
+  });
+  test(dir + ' every part the frame draws has its place in the style, and nothing of the old one is left', () => {
+    const css = read('app.css'), js = ['app-papers-find.js', 'app-law-screens.js', 'app-find-all.js', 'app-draw.js', 'app-settings.js', 'app-ui.js', 'app-bills.js'].map(read).join('\n');
+    for (const c of ['law-hero', 'law-cols', 'law-side', 'law-q', 'law-told', 'law-idx', 'pp-bar', 'pp-n', 'pp-sub', 'pp-by', 'pp-cut', 'pp-nar', 'pp-js', 'pp-only', 'of-one', 'of-all', 'to-file', 'to-page', 'at-home']) assert.match(css, new RegExp(`\\.${c}(?![\\w-])`), c);
+    for (const c of ['pp-kh', 'pp-kinds', 'pp-opts', 'pp-fade', 'pp-day']) { assert.doesNotMatch(css, new RegExp(`\\.${c}(?![\\w-])`), c); assert.doesNotMatch(js, new RegExp(`\\b${c}\\b`), c); }
+    assert.doesNotMatch(js, /:scope > \.(?:law|pp)-body/);   // (the answer is within .law-cols now)
+  });
+}

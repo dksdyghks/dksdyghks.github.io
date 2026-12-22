@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { loadShelf } from './lib-module-harness.mjs';
 
 const paper = i => ({ id:String(i), name:'연구 '+i, text:{pages:['비례원칙과 선거제도']} });
-// The shelf's 찾기 (app-search.js renderSearch and its scanner pageHits) as shipped; the shelf, its list and texts are played.
+// The shelf's 검색 (app-search.js renderSearch and its scanner pageHits) as shipped; the shelf, its list and texts are played.
 async function fixture(dir, files) {
   const S = { index:{folders:[]}, q:'' }, document = {};
   let scans = 0, pending, focus;
@@ -62,13 +62,13 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     await h.search('선거제도'); more.onclick();
     assert.equal(h.rows().length,80); assert.match(h.$('.text-more').textContent,/80 \/ 162/);
     await h.search('법치주의'); assert.equal(h.$('.text-more').hidden,true);
-    assert.equal(h.$('.text-none').textContent,'본문에서 찾지 못했습니다');
+    assert.equal(h.$('.text-none').textContent,'본문 검색 결과가 없습니다');
   });
   test(dir+' missing text is distinct from no match and a new search recovers',async()=>{
     const h=await fixture(dir,[{...paper(1),error:true},{...paper(2),text:null},{...paper(3),text:{pages:[]}}]);
     await h.search('비례원칙');
     assert.match(h.$('.text-n').textContent,/3편 미확인/);
-    assert.doesNotMatch(h.$('.text-none').textContent,/찾지 못/);
+    assert.doesNotMatch(h.$('.text-none').textContent,/검색 결과가 없/);
     h.files[0].error=false;
     await h.search('법치주의');
     assert.match(h.$('.text-n').textContent,/2편 미확인/);

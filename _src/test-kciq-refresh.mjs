@@ -109,12 +109,14 @@ test('the index is whole: every file is there with the hash its manifest gives',
 });
 test('a journal opened while the index cannot be opened says so and offers another try',async()=>{
   const node=()=>({innerHTML:'',isConnected:true,querySelector:()=>null,appendChild(x){this.last=x;}});
-  const list=node(), cov=node(), title=node(), c=node();
+  const list=node(), cov=node(), told=node(), cols=node(), c=node(); let asked;
   const refused=()=>Promise.reject(Object.assign(new Error('kciq'),{code:'unavailable'}));
   const {journalView}=await loadPart(new URL('site/shelf/',import.meta.url),'app-papers-find.js',{
     S:{pjv:'공법연구\u0001학회'},esc:String,el:()=>({}),kci:{},kciq:{ready:refused,journals:refused,issues:refused,search:refused},
-    $:sel=>sel==='.pp-jlist'?list:sel==='.pp-jcov'?cov:title},{expose:['journalView']});
-  await journalView(Object.assign(c,{querySelectorAll:()=>[]}),()=>true);
+    setAsked:(_,name)=>{asked=name;},paintBack(){},
+    $:sel=>sel==='.pp-jlist'?list:sel==='.pp-jcov'?cov:told},{expose:['journalView']});
+  await journalView(Object.assign(cols,{querySelectorAll:()=>[]}),c,()=>true);
+  assert.equal(asked,'공법연구');   // (the journal's name stands where a question does)
   assert.match(list.innerHTML,/목록을 불러오지 못했습니다/);
   assert.equal(list.last.textContent,'다시 불러오기');
 });

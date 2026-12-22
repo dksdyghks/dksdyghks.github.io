@@ -46,16 +46,12 @@ for(const dir of ['site/shelf','../1502','../0608'])test(dir+' late API results 
 for(const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502','1502'],['../0608','0608']]){
  test(dir+' '+room+' reader submit and return follow explicit paper search without changing hidden preferences',async()=>{
   const app=load(dir),sheet=citeParts(app,'function relatedSheet(','async function openFile(');
-  const code=citeParts(app,'const ppHidden =','function ppPick(')+citeParts(app,'function kciAddSaved','async function kciNewSec')+
-    section(app)+sheet.slice(sheet.indexOf('  const search = () => {'),sheet.lastIndexOf('}'));
+  const code=citeParts(app,'const ppHidden =','function ppPick(')+section(app)+sheet.slice(sheet.indexOf('  const search = () => {'),sheet.lastIndexOf('}'));
   const hidden=new Set(['ART900000999']),q='선거관리위원회';
   const row={kci:'ART900000999',t:'선거관리위원회의 독립성',a:['김연구'],journal:'공법연구',y:'2026'};
-  const local={id:row.kci,t:row.t,a:row.a,j:row.journal,y:row.y};
   const reader={},feed={pool:{recs:[row],byId:new Set(['k:'+row.kci]),add(r){this.recs.push(r);this.byId.add('k:'+r.kci)}},hear:new Set()},form={},list={children:[],insertBefore(b){this.children.push(b)}};
-  let reads=0;
   const env={ROOM:room,LOCAL_KCI:room==='1502',kciHidden:id=>hidden.has(id),inp:{value:q,blur(){}},clean:s=>s,disconnect:()=>{},
    pfind:{partOf:{idx:x=>({...x,kci:x.id})},feed:()=>feed,view:()=>({srcs:[{state:'ok'}],keep:()=>true,lv:()=>0,cmp:()=>0,start(){}})},
-   kciExtraReady:async()=>{reads++},kciExtras:{extra:new Map([['2026-11',[local]]])},
    kciq:{words:q=>[q],bare:x=>x},papers:{norm:s=>s},
    nearby:()=>{},shelfTitles:()=>new Map(),matchingFile:()=>null,mark:'',readableMark:()=>env.mark,
    box:{isConnected:true},results:{},rd:reader,S:{reader,readerId:'other'},esc:s=>s,ppScope:()=>'',
@@ -80,14 +76,9 @@ for(const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502',
    assert.equal(list.children[0],b);assert.match(b.innerHTML,/pp-open/);env.mark='';
   }
   list.children=[];open(...Object.values(env),true);check();await Promise.resolve();check();
-  list.children=[]; feed.pool.recs=[]; feed.pool.byId.clear();
+  list.children=[]; feed.pool.recs=[];
   open(...Object.values(env),false); form.onsubmit({preventDefault(){}});
   assert.equal(list.children.length,0);
-  await Promise.resolve(); check();
-  assert.equal(reads,room==='1502'?3:0);
-  list.children=[]; feed.pool.recs=[]; feed.pool.byId.clear();
-  form.onsubmit({preventDefault(){}});env.inp.value='다른 검색';
-  await Promise.resolve();assert.equal(feed.pool.recs.length,0);
  });
 }
 

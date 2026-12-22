@@ -32,7 +32,7 @@ for(const dir of ['site/shelf','../1502','../0608']){
 for(const dir of ['site/shelf','../1502','../0608']){
   test(dir+' late conflicting evidence removes an already displayed inferred grade',async()=>{
     const p=await import(new URL(dir+'/pfind.js?grade=late',import.meta.url));
-    // (pieces of the 논문 찾기 results' closure inside renderPapers, app-papers-find.js: not reachable from outside it)
+    // (pieces of the 논문 검색 results' closure inside renderPapers, app-papers-find.js: not reachable from outside it)
     const src=readFileSync(new URL(dir+'/app-papers-find.js',import.meta.url),'utf8');
     const part=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
     const render=Function('pfind','list','v','ppRow','shelfTitles','jOf','kind',

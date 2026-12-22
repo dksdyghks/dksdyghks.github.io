@@ -76,22 +76,22 @@ for(const room of ['1502','0608','_src/site/shelf']){
      [{id:N(1),open:true,o},'kci','KCI 원문'],
      [{id:N(2),open:false,o},'notkci','','KCI에 원문 없음'],
      [{id:N(2),open:false,o,...paid},'closed','','무료 원문 없음'],
-     [{id:N(2),open:false,o,j:'토지공법연구',p:'한국토지공법학회'},'page','학회에서 찾기'],
+     [{id:N(2),open:false,o,j:'토지공법연구',p:'한국토지공법학회'},'page','학회에서 검색'],
      [{id:N(2),open:false,o,j:'행정법연구',p:'행정법이론실무학회(行政法理論實務學會)'},'file','PDF'],
-     [{id:N(2),open:false,o,j:'토지법학',p:'한국토지법학회'},'page','학회에서 찾기'],
-     [{id:N(2),open:false,o,j:'선진상사법률연구',p:'법무부'},'page','발행처에서 찾기'],
+     [{id:N(2),open:false,o,j:'토지법학',p:'한국토지법학회'},'page','학회에서 검색'],
+     [{id:N(2),open:false,o,j:'선진상사법률연구',p:'법무부'},'page','발행처에서 검색'],
      [{id:N(2),open:false,o,j:'법학논총',p:'전남대학교 법학연구소',sere:'002100'},'file','PDF'],
      [{id:N(2),open:false,o,j:'법학논총',p:'한양대학교 법학연구소',sere:'001798'},'notkci','','KCI에 원문 없음'],
-     [{id:N(2),open:false,o,j:'법학연구',p:'경상국립대학교 법학연구소',sere:'SER000000706'},'page','발행처에서 찾기'],
-     ...[['민사법학','한국민사법학회'],['법경제학연구','한국법경제학회'],['북한법연구','통일과북한법학회'],['부패방지법연구','한국부패방지법학회'],['보호관찰','한국보호관찰학회'],['의정논총','한국의정연구회'],['재정법연구','한국재정법학회'],['사회보장법학','한국사회보장법학회'],['국제경제법연구','(사)한국국제경제법학회'],['형사소송 이론과 실무','한국형사소송법학회']].map(([j,p])=>[{id:N(2),open:false,o,j,p},'page','학회에서 찾기']),
-     [{id:N(2),open:false,o,j:'서강법률논총',p:'법학연구소'},'page','발행처에서 찾기'],
-     [{id:N(2),open:false,o,j:'법학연구',p:'충북대학교 법학연구소',sere:'SER000011770'},'page','발행처에서 찾기'],
+     [{id:N(2),open:false,o,j:'법학연구',p:'경상국립대학교 법학연구소',sere:'SER000000706'},'page','발행처에서 검색'],
+     ...[['민사법학','한국민사법학회'],['법경제학연구','한국법경제학회'],['북한법연구','통일과북한법학회'],['부패방지법연구','한국부패방지법학회'],['보호관찰','한국보호관찰학회'],['의정논총','한국의정연구회'],['재정법연구','한국재정법학회'],['사회보장법학','한국사회보장법학회'],['국제경제법연구','(사)한국국제경제법학회'],['형사소송 이론과 실무','한국형사소송법학회']].map(([j,p])=>[{id:N(2),open:false,o,j,p},'page','학회에서 검색']),
+     [{id:N(2),open:false,o,j:'서강법률논총',p:'법학연구소'},'page','발행처에서 검색'],
+     [{id:N(2),open:false,o,j:'법학연구',p:'충북대학교 법학연구소',sere:'SER000011770'},'page','발행처에서 검색'],
      [{id:N(3)},'unknown',''],                      // a month's record with no answer
      [{id:N(4),open:false},'unknown',''],           // the index's 0 for a row no OAI record has reached
      [{id:N(5),open:false,...seek},'unknown',''],
      [{id:N(6),open:false,o,...seek},'notkci','','KCI에 원문 없음'],
      [{id:N(6),open:false,o,j:'저스티스',p:'한국법학원'},'closed','','무료 원문 없음'],
-     [{id:N(7),open:false,o,...free},'page','학회에서 찾기'],
+     [{id:N(7),open:false,o,...free},'page','학회에서 검색'],
      [{id:N(8),open:true,o,...free},'kci','KCI 원문'],
      [{id:N(20),j:'토지공법연구',p:'한국토지공법학회',open:false,o},'file','PDF'],
      [{id:N(21),j:'법학논고',p:'법학연구원',open:true,o},'file','PDF'],
@@ -104,7 +104,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
      [{id:N(31),open:true,o},'notkci','','KCI에 원문 없음'],
      [{id:N(32)},'notkci','','KCI에 원문 없음'],
      [{id:N(33),...soc},'file','PDF'],
-     [{id:N(33),j:'미국헌법연구',p:'미국헌법학회'},'page','학회에서 찾기'],
+     [{id:N(33),j:'미국헌법연구',p:'미국헌법학회'},'page','학회에서 검색'],
      [{id:'',open:false},'unknown','']
    ];
    for (const [row,state,button,none=''] of cases) {
@@ -118,7 +118,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
      assert.equal(f.readableMark(x),read?' <em class="pp-open">'+button+'</em>':'',say);
      f.paperActions({isConnected:true},x);await tick();
      // the library links stay, without the claim, for a paper nobody has answered for and beside an article page that names no file
-     assert.equal(f.$('.cs-closed').hidden,read || /에서 찾기$/.test(button),say);
+     assert.equal(f.$('.cs-closed').hidden,read || /에서 검색$/.test(button),say);
      assert.equal(f.$('.cs-closed-h').hidden,!none,say);
      if(none)assert.equal(f.$('.cs-closed-h').textContent,none,say);
      assert.equal(f.$('.cs-search-nanet').hidden,!f.$('.cs-closed').hidden,'국회도서관 once: '+say);

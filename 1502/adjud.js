@@ -107,7 +107,7 @@ function rowHtml(r, hidden) {
   return `<button type="button" class="lrow aj-row" data-aj="${esc(r.no)}"${hidden ? ' hidden' : ''}><b>${esc(r.title || '사건명 없음')}</b><span>${meta}${r.result ? ' · ' + resHtml(r.result) : ''}</span>${r.laws.length ? `<span class="aj-ll">${lawShort(r.laws)}</span>` : ''}</button>`;
 }
 const SHOW = 10;
-const whyNot = (e) => (e && e.code === 'offline' ? '인터넷에 연결되면 찾을 수 있습니다' : '지금은 행정심판 재결례에 닿지 않습니다');
+const whyNot = (e) => (e && e.code === 'offline' ? '인터넷에 연결되면 검색할 수 있습니다' : '지금은 행정심판 재결례에 닿지 않습니다');
 
 // 판례: the 재결 that hold the words, under a line saying what was looked in ('2023. 12.–2026. 10. 재결 1,234건에서')
 export async function render(sec, q, live = () => true, ui = {}) {
@@ -130,7 +130,7 @@ export async function render(sec, q, live = () => true, ui = {}) {
   const counts = { in: 0, rej: 0, dis: 0, etc: 0 };
   for (const x of r.rows) counts[resKind(x.result)]++;
   const kinds = Object.keys(counts).filter((k) => counts[k]);
-  const scope = `${r.range ? `${r.range} ` : ''}재결 ${r.all.toLocaleString()}건에서 찾았습니다${r.gathered < r.want ? ' · 지난 재결은 아직 모으는 중입니다' : ''}`;
+  const scope = `${r.range ? `${r.range} ` : ''}재결 ${r.all.toLocaleString()}건에서 검색했습니다${r.gathered < r.want ? ' · 지난 재결은 아직 모으는 중입니다' : ''}`;
   const draw = () => {
     const list = st.kind ? r.rows.filter((x) => resKind(x.result) === st.kind) : r.rows;
     const rows = list.map((x, i) => rowHtml(x, i >= st.shown)).join('');

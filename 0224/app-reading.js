@@ -1,13 +1,12 @@
 // 책장 (app.js's part): reading — opening a paper over the shelf, related papers
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, pdfkit, A, Reader, naming, cases, laws, moleg, precq, pfind, write, $, esc, el, S, I, LOCAL_KCI, WRITE_ON, noteGone, liveFiles, fileById, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
+import { shared, pdfkit, A, Reader, naming, cases, laws, moleg, precq, pfind, write, $, esc, el, S, I, WRITE_ON, noteGone, liveFiles, fileById, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
 import { markName, WATCH_DAY, watchList, watchSoon } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { render, labnext } from './app-draw.js';
 import { tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsSheet, tabsPanel } from './app-shelf.js';
 import { ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper } from './app-papers-find.js';
-import { kciExtraReady, kciAddSaved } from './app-kci.js';
 import { paperLinks, readableMark, matchingFile, shelfTitles } from './app-paper-sheet.js';
 import { citedCase, lawRow } from './app-law-screens.js';
 import { appendShelfCites, courtSheet, lawGo, holdingSheet, caseSheet } from './app-bills.js';
@@ -37,7 +36,7 @@ let openSeq = 0;
 const LOADING = '<div class="loading"><div class="spin"></div><p>여는 중…</p><div class="lbar"><i></i></div></div>';
 // Reader-only lookup. Local work happens on opening, external queries only on explicit submit.
 function readerPrecedents(body,law,a) {
-  const fold = el('details','legal-tool','<summary>관련 판결 · 쟁점별 찾기</summary>');
+  const fold = el('details','legal-tool','<summary>관련 판결 · 쟁점별 검색</summary>');
   body.append(fold);
   fold.ontoggle = () => {
     if (!fold.open || fold.dataset.ready) return;
@@ -393,14 +392,6 @@ function relatedSheet(text, again = false, passage = null) {
     };
     v.start(); feed.hear.add(paint); paint();
     paperLinks().then(paint);   // (the publishers' catalogue may add or withdraw a mark)
-    // A search started in the reader can precede the first visit to Papers.
-    // Include the same local KCI additions without delaying the first result.
-    if (LOCAL_KCI) kciExtraReady().then(() => {
-      if (!active || !box.isConnected || rd !== S.reader || q !== clean(inp.value)) return;
-      const count = feed.pool.recs.length;
-      kciAddSaved(feed,q);
-      if (feed.pool.recs.length !== count) paint();
-    });
   };
   $('form',box).onsubmit = (e) => { e.preventDefault(); search(); };
   nearby(); if (again) search();

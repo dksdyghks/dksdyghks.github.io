@@ -156,7 +156,8 @@ export const jkey = (j) => norm(String(j || '').split('\u0001')[0]);
 // '본제-부제-' with no space, '본제 (부제)', '본제 ─부제─', '본제 ~부제~'
 const homonym = j => ['법학연구','법학논총'].includes(jkey(j));
 const pubKey = pub => {
-  const key = norm(pub || '').replace('대학교','대');
+  // (…대학교 법학전문대학원 법학연구소 and …대학교 부설 법학연구소 are …대학교 법학연구소)
+  const key = norm(pub || '').replace('대학교','대').replace(/(?<=.)(?:법학전문대학원|법과대학|부설|부속)(?=.)/g,'');
   // The same Dongguk institute appears under its former KCI imprint
   // and its current university name in the National Assembly catalogue.
   return key === '비교법문화연구소' ? '동국대비교법문화연구원' : key;
@@ -656,23 +657,13 @@ const ASK = {
   })),
   // (o.author: a person's papers on o.topic — see nanetBy)
   nanet: (q, o, page) => (o.author ? nanetBy(o, page) : Promise.all([papers.search(q, { kind: o.kind, page, sort: o.sort === 'new' ? 'new' : '' }), journalsKnown()]).then(([r]) => ({ total: r.total, rows: r.rows.map(fromNanet) }))),
-  // (o.author: a person's papers — KCI asked by that author's name alone; a KCI that will not take a question without a
-  // title refuses it, and then only that way of asking is left alone for this session, never KCI itself. With o.topic, that
-  // person's papers whose title has the topic: KCI asked for both, which it ANDs)
-  kci: (q, o, page) => once(['kci', o.keyword?'keyword':'title', wkey(q), page, o.sort, o.journal || '', o.author || '', o.topic || ''].join('\u0001'), async () => {
-    const alone = o.author && !o.topic;
-    if (alone && kciNoAuthor) throw Object.assign(new Error('kci author'), { code: 'no_term' });
-    const params = o.author ? { author: o.author, ...(o.topic ? { title: String(o.topic).trim().slice(0, 200) } : {}), page: String(page), displayCount: String(SIZE.kci) } : { title: String(q).trim().slice(0, 200), page: String(page), displayCount: String(SIZE.kci) };
-    if (o.sort === 'new') { params.sortNm = 'pubiYr'; params.sortDir = 'desc'; }
-    if (o.journal) params.journal = o.journal;
-    if (o.keyword) { params.keyword = params.title; delete params.title; }
-    let r;
-    try { r = kciParse(await api.kciSearch(params, { mark:false })); } catch (e) {
-      if (alone && (e.code === 'kci_refused' || e.code === 'no_term')) { kciNoAuthor = true; e.code = 'no_term'; }
-      else if (e.code === 'no_key') api.markSource('kci', e);
-      throw e;
-    }
-    return { total: r.total, rows: r.rows.map(fromKci) };
+  // (by the words of a title: the one question KCI's gate takes. An author, a journal, a keyword or an order of its own it
+  // refuses: those are the index's to answer)
+  kci: (q, o, page) => once(['kci', wkey(q), page].join('\u0001'), async () => {
+    try {
+      const r = kciParse(await api.kciSearch({ title: String(q).trim().slice(0, 200), page: String(page), displayCount: String(SIZE.kci) }, { mark:false }));
+      return { total: r.total, rows: r.rows.map(fromKci) };
+    } catch (e) { if (e.code === 'no_key') api.markSource('kci', e); throw e; }
   }),
 };
 // a paper (one source's row) that holds every word of a topic — in its title, keywords, abstract, authors or journal, or a
@@ -700,7 +691,6 @@ async function nanetBy(o, page) {
   }
   return { rows, kept: true, more, page: p, seen };
 }
-let kciNoAuthor = false;
 // a refusal (no key yet, the source says no) or a question it will not take: not asked again for this question
 const REFUSED = new Set(['no_key', 'kci_refused', 'auth', 'no_server', 'no_term', 'bad_service']);
 export const refused = (e) => !!e && REFUSED.has(e.code);
@@ -770,15 +760,6 @@ class Feed {
       if (r.seen) s.seen = true;
       s.more = r.more != null ? !!r.more : rows.length > 0 && page * SIZE[s.base] < s.total;
       for (const p of rows) this.pool.add(rx(s) ? { ...p, relax: true } : p, this.seq++);
-      // Ask the keyword index only for a sparse, successful title search.
-      // A refusal of the optional query cannot take the title result away.
-      if (this.cur && this.cur.ids.includes(s.id) && s.base==='kci' && page===1 && !s.opts.keyword &&
-          !s.opts.author && !s.opts.journal && !s.opts.relax && s.total<6 && this.q.trim().length>=2 && this.q.length<=80) {
-        const id = s.id+':keyword';
-        this.cur.add(id,'kci',{sort:s.opts.sort,keyword:true});
-        const alt = this.srcs.get(id);
-        if (alt.state==='idle') this.pull(alt);
-      }
       this.tell(s);
     }, (e) => { if (s.gen !== gen || this.srcs.get(s.id) !== s) return; s.state = 'err'; s.err = e; this.tell(s); }).finally(() => clearTimeout(timer));
     return (s.p = Promise.race([work, cut]));
@@ -874,9 +855,8 @@ class View {
     if (art) this.add('idx:' + by, 'idx', { sort: by });
     if (art && sort === 'cited') this.add('idx:cited', 'idx', { sort: 'cited' });   // (the index knows the most cited of its own at once)
     this.add('nanet:' + by, 'nanet', { sort: by });
-    if (art) this.add('kci:' + by, 'kci', { sort: by });
-    if (this.j && art) {   // one journal: asked of KCI and the index for that journal alone, so its list is whole there
-      if (!this.publisher) this.add('kci:' + by + ':j:' + this.j, 'kci', { sort: by, journal: this.jname });
+    if (art) this.add('kci', 'kci', {});   // (one answer for every order: they are put in order here)
+    if (this.j && art) {   // one journal: the index asked for that journal alone, so its list is whole there
       for (const [nm, pb] of idxJournals || []) if (jkey(nm) === this.j && (!this.publisher || pubKey(pb) === pubKey(this.publisher))) this.add('idx:' + by + ':j:' + nm + '\u0001' + pb, 'idx', { sort: by, journal: nm + '\u0001' + (pb || '') });
     }
   }
@@ -904,8 +884,7 @@ class View {
   }
   own(r) { return !!this.who && (r.a || []).some((a) => akey(a) === this.who); }
   // a person asked: some paper here was written by someone of exactly that name (선거 never is; 임지봉 is). Their own papers
-  // come first from then on, and KCI is asked for that author too (asked by title, they give the interviews
-  // and reports with the name in it). The view hears of each answer before the screen does, so these are asked at once.
+  // come first from then on
   person() {
     if (this.f.filter) return '';
     if (this.who) return this.who;
@@ -914,13 +893,7 @@ class View {
     const theirs = (x) => this.f.pool.recs.some((r) => (r.a || []).some((a) => akey(a) === x));
     if (ws.length > 1 && !(PERSON.test(w) && theirs(w))) return this.named(ws, theirs);
     if (!PERSON.test(w) || !theirs(w)) return '';
-    this.who = w;
-    if ((this.f.kind === 'ARTICLE' || this.f.kind === '') && !this.j) {
-      this.add('kci:au:' + this.by, 'kci', { sort: this.by, author: w });
-      this.addedAt = Date.now();
-      for (const s of this.srcs) if (s.state === 'idle') this.f.pull(s);
-    }
-    return w;
+    return (this.who = w);
   }
   /* A person among other words ('김대인 공법상 계약'): no catalogue finds it asked as words — no title holds a name — so the
      name is asked as the author and the rest as the topic (split). A word is taken for a name once an answer here has a paper
@@ -939,7 +912,6 @@ class View {
     const ws = String(this.f.q || '').trim().split(/\s+/).filter(Boolean), topic = ws.filter((x) => x !== w).join(' ');
     this.who = w; this.topic = topic;
     this.add('nanet:by:' + w, 'nanet', { author: w, topic });
-    this.add('kci:by:' + this.by + ':' + w, 'kci', { sort: this.by, author: w, topic });
     this.addedAt = Date.now();
     for (const s of this.srcs) { if (s.state === 'err' && canRestart(s)) s.state = 'idle'; if (s.state === 'idle') this.f.pull(s); }   // (one that failed on the way, asked again)
   }
@@ -1017,14 +989,14 @@ class View {
   }
   async meant() {
     const q = String(this.f.q), c = kciq.citation(q);
-    if (c) return { ...c, to: c.title, whole: true, text: '논문 제목으로 찾았습니다' };
+    if (c) return { ...c, to: c.title, whole: true, text: '논문 제목으로 검색했습니다' };
     const { scope } = this.f, at = scope && !scope.vol && !scope.iss && kciq.scopeYears?.(scope);
     if (at?.y0 && !(await kciq.search(q, { ...at, size: 1, papers: true })).total && (await kciq.search(q, { size: 1, papers: true })).total)
-      return { to: q, scope: { ...scope, lead: true }, text: '모든 연도에서 찾았습니다' };
+      return { to: q, scope: { ...scope, lead: true }, text: '모든 연도에서 검색했습니다' };
     const to = this.f.filter ? '' : await kciq.respelled(q);
     if (!to) return null;
     const last = (to.charCodeAt(to.length - 1) - 0xac00) % 28;
-    return { to, text: `‘${to}’${last && last !== 8 ? '으로' : '로'} 찾았습니다` };
+    return { to, text: `‘${to}’${last && last !== 8 ? '으로' : '로'} 검색했습니다` };
   }
   /* Few papers hold every word (fewer than 10, the question of two words or more): the question is widened — asked again
      of 국회도서관 (three asks at most) and of this device's KCI index (as many as it takes: nothing is sent) with fewer of its
@@ -1083,15 +1055,15 @@ class View {
   // line the screen may offer — '‘남용’을 사람 이름으로 찾았습니다 · 낱말로 다시 찾기' (null when there is nothing to say)
   nameNote() {
     if (!this.who || !this.topic || PEOPLE.has(this.who)) return null;   // (one the app knows for a person: a person)
-    const by = this.srcs.filter((s) => /^(?:nanet|kci|so):by:/.test(s.id));
+    const by = this.srcs.filter((s) => /^nanet:by:/.test(s.id));
     if (!by.length || by.some((s) => s.state === 'busy' || s.state === 'idle') || this.f.pool.recs.some((r) => this.keep(r) && this.own(r))) return null;
-    return { who: this.who, text: `‘${this.who}’${josa(this.who, '을', '를')} 사람 이름으로 찾았습니다`, again: '낱말로 다시 찾기' };
+    return { who: this.who, text: `‘${this.who}’${josa(this.who, '을', '를')} 사람 이름으로 검색했습니다`, again: '낱말로 다시 검색' };
   }
   // … and taken: the word is a word again (for this question), the person's own sources left, the question widened
   unsplit() {
     if (!this.who || !this.topic) return false;
     this.notName = this.who; this.who = ''; this.topic = '';
-    this.ids = this.ids.filter((id) => !/^(?:nanet|kci|so):by:/.test(id));
+    this.ids = this.ids.filter((id) => !/^nanet:by:/.test(id));
     this.reset();
     this.relax();
     return true;

@@ -1,7 +1,7 @@
 // 책장 (app.js's part): KCI law papers — the index, the new papers, the papers set aside
 import * as api from './api.js';
 import * as store from './store.js';
-import { papers, kciq, pfind, $, esc, I, LOCAL_KCI } from './app.js';
+import { papers, $, esc, I, LOCAL_KCI } from './app.js';
 import { uiMerge } from './app-prefs.js';
 import { FV, favMerge, favPush } from './app-favs.js';
 import { paperShortcut, matchingFile, shelfTitles } from './app-paper-sheet.js';
@@ -124,6 +124,13 @@ const kciWho = (x) => ((x.a || []).length > 3 ? x.a.slice(0, 3).join('·') + ' �
 const kciWhen = (x) => (x.y ? `${x.y}.${x.m ? ` ${Number(x.m)}.` : ''}` : '');
 const kciJn = (x) => x.journal || x.j || '';
 const kciPub = (x) => x.publisher || x.p || '';
+// a title, its own subtitle after it in a lighter hand, and what is marked on it (html); say: how a part of it is written
+function titleHtml(t, marks = '', say = esc) {
+  const { main, sub, sign } = papers.titleParts(t);
+  return say(main) + (sub ? `<i class="pp-sub"> ${sign} ${say(sub)}</i>` : '') + marks;
+}
+// who wrote it, then where and when (html)
+const byLine = (who, rest) => { const r = rest.filter(Boolean).join(' · '); return `${who ? `<em class="pp-by">${esc(who)}</em>` : ''}${who && r ? '<i class="pp-cut"></i>' : ''}${r}`; };
 function kciRow(x, shelf, opts = {}) {
   // Annual records need distinct buttons even when the article ID is absent.
   const rowKey=x.id || JSON.stringify([kciJn(x),kciPub(x),x.y,x.v,x.i,x.fp,x.t,x.a]);
@@ -131,39 +138,17 @@ function kciRow(x, shelf, opts = {}) {
   const mine = opts.exactId ? shelf.articles?.get(x.id) : matchingFile(shelf,x);
   const j = kciJn(x), iss = kciIssue(x), when = kciWhen(x), who = kciWho(x), cites = x.c || 0;
   const jn = opts.jtap && j ? `<i class="pp-jn" role="link" tabindex="0" data-jn="${esc(j)}" data-jp="${esc(kciPub(x))}">${esc(j)}</i>` : esc(j);
-  const meta = [who ? esc(who) : '', j ? `${jn}${iss ? ' ' + esc(iss) : ''}` : esc(iss), when ? esc(when) : ''].filter(Boolean).join(' · ');
+  const meta = byLine(who, [j ? `${jn}${iss ? ' ' + esc(iss) : ''}` : esc(iss), esc(when)]);
   const badges = `${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${cites ? ` <em class="pp-cited">피인용 ${cites}</em>` : ''}`;
   const ab = opts.snip && x.ab ? `<span class="pp-ab">${esc(x.ab.length > 118 ? x.ab.slice(0, 117) + '…' : x.ab)}</span>` : '';
   // (관심 없음: an eye shut — set aside, not deleted; ✕ means 닫기 everywhere else)
   const xBtn = opts.x ? `<button type="button" class="kci-x" data-kci-x="${esc(x.id)}" aria-label="관심 없음 · 숨기기" title="관심 없음 · 숨기기">${I.eyeOff}</button>` : '';
-  return `<div class="kci-item${opts.x ? '' : ' no-x'}"><button type="button" class="lrow pp-row" data-kci="${esc(rowKey)}"><b>${esc(x.t)}${badges}</b><span>${meta}</span>${ab}</button>${paperShortcut(x,mine)}${opts.fav || ''}${xBtn}</div>`;
+  return `<div class="kci-item${opts.x ? '' : ' no-x'}"><button type="button" class="lrow pp-row" data-kci="${esc(rowKey)}"><b>${titleHtml(x.t, badges)}</b><span>${meta}</span>${ab}</button>${paperShortcut(x,mine)}${opts.fav || ''}${xBtn}</div>`;
 }
-// OAI is a change feed, not an issue catalogue. Keep archive coverage separate
-// from searches of article titles by publication month.
+// OAI is a change feed, not an issue catalogue: a month here is what has been gathered of it.
 const kciMonthKey = x => x.y + '-' + String(+x.m || 0).padStart(2, '0');
-const kciFields = ['헌법', '행정', '형사', '법', '판결', '선거', '권리', '처분', '수사', '규제', '책임', '재판'];
-// Identical journal preferences for the archive and the KCI API.
-const kciPreferred = journal => {
-  const j = String(journal||'').replace(/\s+/g,'');
-  return /헌법|행정|공법|입법|국가법|지방자치|자치|인권|통일|북한|사회보장|사회법|환경법|환경과|토지공법|토지법|경제규제|규제와|법제|법과정책|법정책|선거|정치|의정|민주|법철학|법사학|법과\s*사회|법이론|형사|형법|교정|矯正|범죄|피해자|소년|보호관찰|노동|항공우주|부동산법학|법학연구|법학논|법학일반|기타법학|비교법연구|비교공법|외법논집|저스티스|법조|국제법학회|법학교육|기초법/.test(j) || !/조세|세무|지방세논|관세|민사|재산법|가족법|친족|상속|부동산경영|부동산연구|감정평가|상사|상법|기업법|경영법|회사|금융법|증권|보험법|회생|도산|경쟁법|법경제|선진상사|지식재산|산업재산|저작권|특허|지적재산|엔터테인먼트|스포츠|문화미디어|정보법|콘텐츠|과학기술|의생명|의료|보건|약사|소비자|동물법|건설법무|건설법|해사|선박|국제거래|국제사법|국제경제|통상법|비교사법/.test(j);
-};
-function kciLawRow(x, key) {
-  if (!/^ART\d{6,12}$/.test(x.id) || !x.t || kciMonthKey(x) !== key) return null;
-  const cat = String(x.cat || '').replace(/\s/g,''), j = x.journal || '';
-  if (!/(법학|헌법|형법|형사법|공법|민법|사법학|행정법|소송법|상법|국제법|법이론|법철학|노동법)/.test(cat) &&
-      !/(법학|헌법|형법|법연구|형사|공법|행정법|판례|저스티스|^법조$|법제|사법연구|^사법$)/.test(j)) return null;
-  const { raw, ...row } = x;
-  return { ...row, j, p:x.publisher || '', pub:kciPreferred(j) ? 1 : 0 };
-}
-function kciMergeMonth(local, extra, preferred, hidden, match) {
-  const unique = new Map();
-  for (const x of [...local, ...extra]) {
-    if (!x?.id || hidden(x.id)) continue;
-    const old = unique.get(x.id);
-    if (!old) unique.set(x.id, x);
-    else if (x.ab?.length > (old.ab?.length || 0)) unique.set(x.id, {...old, ab:x.ab});
-  }
-  const groups = new Map();
+function kciMonthRows(list, preferred, hidden, match) {
+  const unique = new Map(list.filter(x=>x?.id && !hidden(x.id)).map(x=>[x.id,x])), groups = new Map();
   // A matching title can be published outside the usual journals.
   const ordered = [...unique.values()].filter(x=>!preferred || (match ? match(x) : x.pub!==0)).sort(kciOrder);
   // Interleave journals within a month so one long issue cannot hide all
@@ -175,34 +160,7 @@ function kciMergeMonth(local, extra, preferred, hidden, match) {
   }
   return ordered.sort((a,b)=>rank.get(a.id)-rank.get(b.id));
 }
-// A partial, repeated or off-month page must not advance the cursor.
-// Valid rows from it remain visible while the page is retried.
-function kciPageComplete(r, at, st) {
-  const expected = Math.min(100,Math.max(0,r.total-(st.page-1)*100));
-  const ids = r.rows.map(x=>x.id);
-  return (expected>0 || (!r.total && st.page===1)) && ids.length===expected &&
-    new Set(ids).size===expected && r.rows.every(x=>/^ART\d{6,12}$/.test(x.id) && kciMonthKey(x)===at && !st.seen?.has(x.id));
-}
-const kciExtras = {extra:new Map(),state:new Map(),view:{preferred:true,filter:'',want:20}};
-let kciReadyP;
-function kciExtraReady() {
-  return kciReadyP ||= store.get('kv','kci:extra:1').then(entries=>{
-    for (const [key,rows] of Array.isArray(entries) ? entries : []) {
-      if (!/^\d{4}-\d\d$/.test(key) || !Array.isArray(rows)) continue;
-      kciExtras.extra.set(key,rows.map(x=>kciLawRow(x,key)).filter(Boolean));
-    }
-  }).catch(()=>{});
-}
-function kciAddSaved(f,q) {
-  if (f.kind && f.kind!=='ARTICLE') return;
-  const words=kciq.words(q).map(kciq.bare).map(papers.norm).filter(Boolean);
-  if (!words.length) return;
-  for (const rows of kciExtras.extra.values()) for (const x of rows) {
-    if (f.pool.byId.has('k:'+x.id)) continue;
-    const text=papers.norm([x.t,x.j,x.p,...(x.a || []),...(x.kw||[]),x.ab].join(' '));
-    if (words.every(w=>text.includes(w))) f.pool.add(pfind.partOf.idx(x),f.seq++);
-  }
-}
+let kciSeen = {preferred:true,filter:'',want:20};   // (how the list was left)
 async function kciNewSec(sec, live) {
   if (!sec) return;
   const synced=kciHiddenReady().catch(()=>{});
@@ -210,7 +168,7 @@ async function kciNewSec(sec, live) {
   // LOCAL-KCI-BEGIN
   topics = LOCAL_KCI ? import('./kci-view.js').then(m=>m.topicSettings()).catch(()=>null) : null;
   // LOCAL-KCI-END
-  const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local, kciExtraReady()]);
+  const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local]);
   const alive = () => live() && sec.isConnected;
   if (!alive()) return;
   const today = new Date(Date.now() + 9 * 3600000);
@@ -219,19 +177,17 @@ async function kciNewSec(sec, live) {
   const choices = [...new Set([...recent, ...months])].sort().reverse();
   const fallback = months.length || !navigator.onLine ? [] : await kciNew();
   if (!alive()) return;
-  let {preferred,filter,want,span=1} = kciExtras.view;
+  let {preferred,filter,want,span=1} = kciSeen;
   const noTopics = LOCAL_KCI && !focus;
   if (noTopics) preferred = false;
   if (!choices.includes(filter)) filter = '';
-  let generation = 0, waiting = false;
-  const {extra,state} = kciExtras, loaded = new Map();
-  const listOf = () => filter ? [filter] : [...new Set([...months,...[...extra.keys()].filter(k=>extra.get(k)?.length),...fallback.map(kciMonthKey)])].sort().reverse();
-  const rows = key => kciMergeMonth(loaded.get(key)||[], extra.get(key)||[],preferred,kciHidden,focus?.match);
-  const current = () => filter || recent[0];
-  const expanded = key => state.get(key) || {term:0, page:1, msg:''};
+  let generation = 0;
+  const loaded = new Map();
+  const listOf = () => filter ? [filter] : [...new Set([...months,...fallback.map(kciMonthKey)])].sort().reverse();
+  const rows = key => kciMonthRows(loaded.get(key)||[],preferred,kciHidden,focus?.match);
   async function draw() {
     if (!alive()) return;
-    if (!noTopics) kciExtras.view={preferred,filter,want,span};
+    if (!noTopics) kciSeen={preferred,filter,want,span};
     const gen = ++generation, keys = listOf(), visible = [], seen = new Set(), byMonth = new Map();
     const focused = preferred && focus;
     let more = false, failed = false, older = '';
@@ -261,27 +217,25 @@ async function kciNewSec(sec, live) {
       dialog.addEventListener('close', () => { if (gen === generation) draw(); }, {once:true});
       return;
     }
-    const shelf = shelfTitles(), at = current(), st = expanded(at);
+    const shelf = shelfTitles();
     const options = choices.map(k => '<option value="'+k+'"'+(k===filter?' selected':'')+'>'+monthName(k)+'</option>').join('');
     const options2 = (noTopics?'':'<option value="fav">관심 분야</option>')+'<option value="all"'+(preferred?'':' selected')+'>법학 전 분야</option>';
     let html = '', last = '';
     for (const {key,x} of visible) {
       if (key !== last) {
         const a = byMonth.get(key);
-        const full=preferred && !focused ? kciMergeMonth(loaded.get(key)||[],extra.get(key)||[],false,kciHidden) : a;
+        const full=preferred && !focused ? kciMonthRows(loaded.get(key)||[],false,kciHidden) : a;
         const count=!focused && a.length<full.length ? '관심 '+a.length+'편 / 수집 '+full.length+'편' : a.length+'편';
         html += '<div class="kci-month">'+monthName(key)+' · '+count+'</div>'; last = key;
       }
       html += kciRow(x, shelf, {x:true,jtap:true});
     }
     const through = /^\d{4}-\d\d-\d\d$/.test(idx?.through) ? ' · '+idx.through+' 수집 기준' : '';
-    const status = waiting ? 'KCI 제목 조회 중…' : failed ? (navigator.onLine?'발행월 목록을 불러오지 못했습니다.':'이 기기에 저장되지 않은 발행월입니다. 연결 후 다시 열어 주세요.') :
+    const status = failed ? (navigator.onLine?'발행월 목록을 불러오지 못했습니다.':'이 기기에 저장되지 않은 발행월입니다. 연결 후 다시 열어 주세요.') :
       noTopics ? '주제 설정을 불러오지 못해 법학 전 분야를 표시합니다.' :
-      idx?.cached ? '기기에 저장된 수집분'+through : st.msg || (extra.get(at)?.length ? '수집분과 이 기기에서 추가 조회한 논문 · 발행량 일부' : '');
-    const act = !navigator.onLine || st.term >= kciFields.length ? '' : '<button type="button" class="law-eg kci-live"'+(waiting?' disabled':'')+'>'+(!filter?Number(at.slice(5))+'월 ':'')+(st.term||st.page>1?'KCI 더 찾기':'KCI 추가 조회')+'</button>';
+      idx?.cached ? '기기에 저장된 수집분'+through : '';
     const lastKey = [...byMonth.keys()].at(-1);
-    const noMatch = focused && lastKey && !byMonth.get(lastKey).length &&
-      (loaded.get(lastKey)?.length || extra.get(lastKey)?.length);
+    const noMatch = focused && lastKey && !byMonth.get(lastKey).length && loaded.get(lastKey)?.length;
     const note = noMatch && html && !failed ? ' · '+monthName(lastKey)+'에 표시할 관심 논문이 없습니다' : '';
     const empty = failed ? '목록을 불러오지 못했습니다' : noMatch ?
       monthName(lastKey)+(byMonth.size>1?'까지':'에')+' 표시할 관심 논문이 없습니다' :
@@ -289,8 +243,8 @@ async function kciNewSec(sec, live) {
     const moreLabel = failed || (!idx && !more) ? '목록 다시 불러오기' : older ? monthName(older)+' 더 보기' : '더 보기';
     sec.hidden = false;
     sec.innerHTML = '<div class="list-h"><h2 class="sec-h">KCI 법학 논문</h2>'+recSwitch('new')+'</div>'+
-      '<div class="kci-filter"><select aria-label="발행월"><option value="">최근 발행순</option>'+options+'</select><select aria-label="학술지 범위">'+options2+'</select>'+act+'</div>'+
-      '<p class="kci-foot" role="status">'+esc((status || (idx?'수집된 논문만 표시'+through:'수집 목록 연결 제한 · 월별 추가 조회 가능'))+note)+'</p>'+
+      '<div class="kci-filter"><select aria-label="발행월"><option value="">최근 발행순</option>'+options+'</select><select aria-label="학술지 범위">'+options2+'</select></div>'+
+      '<p class="kci-foot" role="status">'+esc((status || (idx?'수집된 논문만 표시'+through:'수집 목록에 연결하지 못했습니다'))+note)+'</p>'+
       '<div class="list law-list kci-list">'+(html || '<p class="none">'+esc(empty)+'</p>')+
       (more||failed||!idx?'<button type="button" class="more kci-more">'+esc(moreLabel)+'</button>':'')+'</div>';
     const [month,field] = sec.querySelectorAll('select');
@@ -305,48 +259,6 @@ async function kciNewSec(sec, live) {
       if (!idx && !more) { generation++; kciIdxP = null; kciNewP = null; return kciNewSec(sec,live); }
       if (!failed) { want = visible.length + 20; if (older) span++; }
       return draw();
-    };
-    const lookup = $('.kci-live',sec);
-    if (lookup) lookup.onclick = async () => {
-      if (waiting || !alive()) return;
-      filter = at; waiting = true; want = Math.max(want,20); draw();
-      const saved = new Map((extra.get(at)||[]).map(x=>[x.id,x]));
-      const query = at.replace('-','');
-      let problem = '';
-      try {
-        // Bound each tap, retain the cursor for a long result, and never
-        // infer the field from a match on the single character 법.
-        for (let n=0; n<3 && st.term<kciFields.length && alive() && current()===at; n++) {
-          const params = {title:kciFields[st.term], dateFrom:query,dateTo:query,displayCount:'100',page:String(st.page),sortNm:'pubiYr',sortDir:'desc'};
-          const r = pfind.kciParse(await api.kciSearch(params,{mark:false}));
-          if (!alive()) return;
-          if (r.total && (!r.rows.length || r.rows.every(x=>!x.id || !x.y || !x.m))) throw new Error('incomplete');
-          for (const row of r.rows) {
-            const x = kciLawRow(row,at);
-            if (x && !saved.has(x.id)) { saved.set(x.id,x); }
-          }
-          if (!kciPageComplete(r,at,st)) throw Object.assign(Error('partial'),{code:'partial'});
-          if (st.page * 100 >= r.total || st.page >= 1000) { st.term++; st.page=1; st.seen=null; }
-          else {
-            st.seen ||= new Set();
-            for (const row of r.rows) st.seen.add(row.id);
-            st.page++;
-          }
-        }
-      } catch(e) { problem = e.code==='partial'?'일부 응답 누락 · 같은 페이지 다시 조회 가능':e.code==='busy'?'KCI 이용 한도 도달':e.code==='no_key'?'KCI 연결 설정 확인 필요':e.code==='kci_refused'?'KCI 요청 거절':'KCI 연결 또는 응답 오류'; }
-      finally {
-        waiting = false;
-        extra.set(at,[...saved.values()]);
-        if (saved.size) {
-          const entries = [...extra].filter(([,list])=>list.length).slice(-12).map(([k,list])=>[k,list.slice(0,600).map(x=>({...x,ab:(x.ab||'').slice(0,320)}))]);
-          store.put('kv','kci:extra:1',entries).catch(()=>{});
-        }
-        const ids = new Set((loaded.get(at)||[]).map(x=>x.id));
-        const added = [...saved.keys()].filter(id=>!ids.has(id)).length;
-        st.msg = [problem, !problem||added?'제목 검색으로 '+added+'편 추가':'', '일부 수집분'].filter(Boolean).join(' · ');
-        state.set(at,st);
-        if (alive()) draw();
-      }
     };
   }
   // If another device just hid a paper, update this list after sync.
@@ -367,4 +279,4 @@ async function kciNewSec(sec, live) {
   await draw();
 }
 
-export { KH, kciHiddenReady, kciMerge, kciHidden, kciSetHidden, kciRows, kciIssue, kciWho, kciWhen, kciJn, kciPub, kciRow, kciExtras, kciExtraReady, kciAddSaved, kciNewSec };
+export { KH, kciHiddenReady, kciMerge, kciHidden, kciSetHidden, kciRows, kciIssue, kciWho, kciWhen, kciJn, kciPub, titleHtml, byLine, kciRow, kciNewSec };

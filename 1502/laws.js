@@ -26,7 +26,8 @@ export function articleQuery(q) {
     .replace(/(조(?:\s*의\s*\d{1,3})?)[ \t]*([①-⑳])(?=\s*(?:제\s*\d{1,3}\s*호)?$)/, (_, a, c) => a + ' 제' + circ(c) + '항')
     .replace(/\s+/g, ' ');
   if (/^(?:대한민국\s?)?헌법\s?전문$/.test(s)) return { law: '헌법', art: '전문', sub: 0, para: 0, item: 0 };   // the preamble
-  const m = ART_RE.exec(s);
+  // (still being typed, or in short: 공직선거법 제58 · 헌법 37 · 헌법 제37조 제2)
+  const m = ART_RE.exec(s) || ART_RE.exec(s + (/항\s*제\s*\d{1,3}$/.test(s) ? '호' : /조(?:\s*의\s*\d{1,3})?\s*제\s*\d{1,3}$/.test(s) ? '항' : /(?:법|령|규칙|법률|규정)\s*(?:제\s*\d{1,4}|\d{1,3})$/.test(s) ? '조' : ''));
   if (!m || m.slice(2).some(x=>x && !Number(x))) return null;
   // A historical qualifier must never become part of a present-day law name.
   if (/^(?:구\s+|구\(舊\)|舊|(?:개정|폐지)\s*전\s+)/.test(m[1])) return null;
@@ -36,6 +37,8 @@ export function articleQuery(q) {
   const ab = lawKey(law) ? '' : ABBR[law.replace(/·/g, 'ㆍ')] || ABBR[law] || '';
   return { law: lawKey(law) || law, art: Number(m[2]), sub: m[3] ? Number(m[3]) : 0, para: m[4] ? Number(m[4]) : 0, item: m[5] ? Number(m[5]) : 0, ...(ab ? { full: ab, via: 'abbr' } : {}) };
 }
+// what is typed so far, without the word a number is still to follow (공직선거법 제, 헌법 제37조 제, 공직선거법 제58조의)
+export const settledAsk = (q) => q.replace(/^(.*(?:법|령|규칙|법률|규정))\s+제$|^(.*\d\s*(?:조|항))\s*제$|^(.*\d\s*조)\s*의$/, (_, a, b, c) => a || b || c);   // (법제, 강조의 are words of their own)
 // a court's case number (대법원 2000두7735, 2019다12345, 2018고단1234): 헌재's own (헌가, 헌마 …) are not these
 export function courtQuery(q) {
   // Only explicit trailing pagination is stripped from an exact copied query.
@@ -360,7 +363,7 @@ export async function lawOf(q) {
   return { name: (idx[d][0] || d) + (m ? ' ' + m[2] : ''), dir: d, ...(d !== base ? { via: 'abbr', asked: String(q).trim() } : {}) };
 }
 // '공직선거법으로 찾았습니다': what a screen says when a name lawyers use was read as a law's own (받침 decides 으로/로)
-export const foundAs = (name) => `${name}${josa(name, '으로', '로')} 찾았습니다`;
+export const foundAs = (name) => `${name}${josa(name, '으로', '로')} 검색했습니다`;
 // a particle after a word, by its last letter's 받침 (으로/로: ㄹ takes 로)
 function josa(w, withF, without) {
   const c = String(w || '').trim().replace(/\s*\([^()]*\)$/, ''), code = c.charCodeAt(c.length - 1) - 0xac00;

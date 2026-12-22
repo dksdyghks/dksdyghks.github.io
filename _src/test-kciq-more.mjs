@@ -1,4 +1,4 @@
-// 논문 찾기: what the two-letter pieces alone do not answer (kciq/x/, made by _tools/kci_words.py), the narrowing by years and
+// 논문 검색: what the two-letter pieces alone do not answer (kciq/x/, made by _tools/kci_words.py), the narrowing by years and
 // open texts, and a question asked again as it was meant. The index is made by the shipped tool of papers made up here: the
 // first half in its shards, the rest as the newer rows a device reads whole.
 import { test } from 'node:test';
@@ -148,13 +148,13 @@ async function find(q, { library = [], o, files = whole, kind = 'ARTICLE', searc
 }
 test('a view tells what it asked instead, and keeps to what was typed when that finds papers', async () => {
   let r = await find('선거관리위윈회');
-  assert.equal(r.v.fixed.text, '‘선거관리위원회’로 찾았습니다');
+  assert.equal(r.v.fixed.text, '‘선거관리위원회’로 검색했습니다');
   assert.deepEqual([r.v.fixed.from, r.rows.length, r.asked], ['선거관리위윈회', 6, ['선거관리위윈회', '선거관리위원회']]);
   assert.equal(r.pfind.feed('선거관리위윈회', 'ARTICLE'), r.f);   // (back to the question: as it was left)
   r = await find('선거관리위윈회', { library: [papersRow('선거관리위윈회')] });
   assert.deepEqual([r.v.fixed, r.rows], [null, ['선거관리위윈회']]);
   r = await find('을, "감사원의 직무감찰 범위", 헌법학연구 제28권 제4호, 학회, 2017, 130면');
-  assert.deepEqual([r.v.fixed.text, r.rows], ['논문 제목으로 찾았습니다', ['ART000000013']]);
+  assert.deepEqual([r.v.fixed.text, r.rows], ['논문 제목으로 검색했습니다', ['ART000000013']]);
   r = await find('선거관리위원회');
   assert.equal(r.v.fixed, null);
 });
@@ -204,7 +204,7 @@ test('a view keeps the papers of every year for a year before the words, and say
   r = await find('헌법 2023', { files });
   assert.deepEqual([r.rows.sort(), r.v.fixed], [['ART000000002', 'ART000000004'], null]);
   r = await find('헌법 1987', { files, library: [papersRow('헌법의 미래', { year: '2020' })] });
-  assert.equal(r.v.fixed.text, '모든 연도에서 찾았습니다');
+  assert.equal(r.v.fixed.text, '모든 연도에서 검색했습니다');
   assert.deepEqual([r.rows[0], r.rows.length], ['ART000000001', 6]);
   r = await find('탄소중립 1987', { files, library: [papersRow('탄소중립의 옛글', { year: '1987' })] });
   assert.deepEqual([r.v.fixed, r.rows], [null, ['탄소중립의 옛글']]);

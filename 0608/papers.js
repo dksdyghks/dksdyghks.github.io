@@ -17,6 +17,29 @@ export function mainTitle(t) {
   const m = /^(.{8,}?)\s+[-―—–]\s*\S.*$/.exec(t) || /^(.{8,}?)\s*:\s*\S.*$/.exec(t) || /^(.{8,}?)\s+=\s+\S.*$/.exec(t);
   return (m ? m[1] : t).trim();
 }
+// a title in two, for showing only (a citation keeps it as it is written): what it is called, its own subtitle — '… -부제-',
+// '…― 부제', '… : 부제' — and the sign between them. A dash inside a word (Off-Label, EU-ETS, 한-미) or inside brackets is no
+// such sign, nor is one that only closes the title
+const DASHES = '-‐‑–—―−－─', OPENS = '(（[［〔「『〈《<', CLOSES = ')）]］〕」』〉》>';
+export function titleParts(title) {
+  const t = String(title || '').replace(/\s+/g, ' ').trim(), tail = new RegExp(`\\s*[${DASHES}]+$`).exec(t);
+  const core = tail && tail.index >= 4 ? t.slice(0, tail.index) : t, close = core === t ? '' : t[t.length - 1];
+  const open = (at) => { let n = 0; for (const c of core.slice(0, at)) { if (OPENS.includes(c)) n++; else if (n && CLOSES.includes(c)) n--; } return n; };
+  let best = null;
+  for (const m of core.matchAll(new RegExp(`[${DASHES}]+`, 'g'))) {
+    const a = m.index, b = a + m[0].length, main = core.slice(0, a).trim(), sub = core.slice(b).trim();
+    if (main.length < 4 || sub.length < 3 || open(a)) continue;
+    const word = /[A-Za-z0-9]$/.test(core.slice(0, a)) && /^[A-Za-z0-9]/.test(core.slice(b)) || /(?:^|\s)[가-힣]$/.test(core.slice(0, a)) && /^[가-힣]/.test(core.slice(b));
+    const score = word ? 0 : core[a - 1] === ' ' ? 3 : close && core[b] === ' ' ? 2 : close && m[0].includes(close) ? 1 : 0;
+    if (score > (best ? best.score : 0)) best = { score, main: main.replace(/\s*[:：]$/, ''), sub: sub.replace(new RegExp(`^[${DASHES}\\s]+`), ''), sign: '—' };
+  }
+  if (best && best.sub.length >= 3) return { main: best.main, sub: best.sub, sign: best.sign };
+  for (const m of core.matchAll(/\s*[:：]\s+|\s+[:：]\s*/g)) {
+    const main = core.slice(0, m.index).trim(), sub = core.slice(m.index + m[0].length).trim();
+    if (main.length >= 4 && sub.length >= 3 && !open(m.index) && !(/\d$/.test(main) && /^\d/.test(sub))) return { main, sub, sign: ':' };
+  }
+  return { main: core, sub: '', sign: '' };
+}
 // a title as the lists write it: 국회도서관's catalogue marks (' :부제', ' =부제') as KCI's ' - 부제 -', and quotation marks a
 // database doubled (''관습헌법'', ''''관습헌법'''') as one pair — so a paper's sheet, its row and its citation read the same.
 // (' = ' before a title in another script, English, is that title in the other tongue, and stays.)
@@ -160,7 +183,7 @@ export function elsewhere(p) {
   return [
     p.page && ['국회전자도서관', p.page],
     doi && ['DOI', doi],
-    query && ['구글 학술검색 · PDF 찾기', 'https://scholar.google.com/scholar?hl=ko&q=' + encodeURIComponent(query)],
+    query && ['구글 학술검색', 'https://scholar.google.com/scholar?hl=ko&q=' + encodeURIComponent(query)],
     ['RISS', 'https://www.riss.kr/search/Search.do?isDetailSearch=N&searchGubun=true&viewYn=OP&query=' + encodeURIComponent(t)],
   ].filter(Boolean);
 }

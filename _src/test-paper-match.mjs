@@ -12,7 +12,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   const box={classList:{add(){}},addEventListener(){},isConnected:true};
   const parts=await loadShelf(new URL(dir,import.meta.url),['app-paper-sheet.js','app-reading.js','app-ui.js','app-paper-info.js'],{
     papers:{...papers,detail:()=>new Promise(()=>{})},naming,kci,liveFiles:()=>files,S:{},esc:s=>s,I:{},
-    kciJn:()=>'',kciPub:()=>'',kciIssue:()=>'',kciWhen:()=>'',sheet:()=>box,$:(sel)=>sel==='.cs-body'?{set innerHTML(h){body=h;}}:{},favOf:()=>'',favKey:()=>'',favXn:()=>({})},
+    titleHtml:(t,marks='')=>t+marks,kciJn:()=>'',kciPub:()=>'',kciIssue:()=>'',kciWhen:()=>'',sheet:()=>box,$:(sel)=>sel==='.cs-body'?{set innerHTML(h){body=h;}}:{},favOf:()=>'',favKey:()=>'',favXn:()=>({})},
     {expose:['paperRow','relatedPapers']});
   const render=(list,p)=>{
     files=list;body='';

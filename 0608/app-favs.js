@@ -4,7 +4,7 @@ import * as store from './store.js';
 import { papers, $, esc, I, LOCAL_KCI } from './app.js';
 import { pressedAt } from './app-shell.js';
 import { ppRows } from './app-papers-find.js';
-import { kciHidden, kciSetHidden, kciIssue, kciWho, kciWhen, kciJn, kciPub } from './app-kci.js';
+import { kciHidden, kciSetHidden, kciIssue, kciWho, kciWhen, kciJn, kciPub, titleHtml, byLine } from './app-kci.js';
 import { paperArt, publicLinks, paperAccess, readable, paperShortcut, kciSheet, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
 import { recSoon } from './app-recs.js';
 import { wipPapers, wipOff, wipLoad } from './app-wip.js';
@@ -199,8 +199,8 @@ function favRow({ k, x, f }, shelf) {
   const mine = f || matchingFile(shelf,x);
   const art = !x.kind || x.kind === 'ARTICLE';
   const where = art ? [x.journal || '', kciIssue(x)].filter(Boolean).join(' ') : [x.kindName || '', x.publisher || ''].filter(Boolean).join(' · ');
-  const meta = [kciWho(x), where, kciWhen(x)].filter(Boolean).map(esc).join(' · ');
-  return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${esc(x.t)}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}</b><span>${meta}</span></button>${art && (x.kci || (LOCAL_KCI && mine)) ? paperShortcut(x,mine) : ""}${favBtn(k, true)}</div>`;
+  const meta = byLine(kciWho(x), [esc(where), esc(kciWhen(x))]);
+  return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${titleHtml(x.t, mine ? ' <em class="pp-mine">내 책장</em>' : '')}</b><span>${meta}</span></button>${art && (x.kci || (LOCAL_KCI && mine)) ? paperShortcut(x,mine) : ""}${favBtn(k, true)}</div>`;
 }
 // A paper on the shelf or one with a readable original (paperAccess): a search, a landing page or a KCI preview has no file.
 function favReadable(x, shelf) {

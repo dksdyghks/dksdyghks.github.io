@@ -67,10 +67,10 @@ function renderSearch(c) {
     more.hidden = results.length <= sv.limit;
     if (!more.hidden) setText(more, `더 보기 · ${sv.limit} / ${results.length}편`);
     const missed = Math.max(0, sv.fileCount - all) + unread;
-    const nt = done < all || results.length ? '' : !missed ? '본문에서 찾지 못했습니다' :
+    const nt = done < all || results.length ? '' : !missed ? '본문 검색 결과가 없습니다' :
       missed < sv.fileCount ? '확인한 본문에서 찾지 못했습니다' : '검색할 본문을 읽지 못했습니다';
     setText(none, nt); if (none.hidden !== !nt) none.hidden = !nt;
-    setText(n, done < all ? `찾는 중 ${done}/${all}` : [results.length && `${results.length}개 파일`, missed && `${missed}편 미확인`].filter(Boolean).join(' · '));
+    setText(n, done < all ? `검색 중 ${done}/${all}` : [results.length && `${results.length}개 파일`, missed && `${missed}편 미확인`].filter(Boolean).join(' · '));
   };
   more.onclick = () => {
     if (!live() || more.hidden || !sv.committed) return;
@@ -106,7 +106,7 @@ function renderSearch(c) {
   if (caseNo) caseCard($('.case-sec', root), caseNo, live);
   else if (courtNo) courtCard($('.court-sec', root), courtNo, live);
   else if (artQ) articleCard($('.art-sec', root), artQ, live);
-  if (key.length < 2) { none.textContent = '본문·표시는 두 글자부터 찾습니다'; none.hidden = false; commit(); return; }
+  if (key.length < 2) { none.textContent = '본문·표시는 두 글자부터 검색합니다'; none.hidden = false; commit(); return; }
   // my own marks: what I already found worth marking
   const fillMarks = async () => {
     const hits = await markHits(key);

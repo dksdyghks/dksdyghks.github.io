@@ -250,18 +250,18 @@ export function mount(host, ctx) {
     // (the newest version of the record is the text the card shows, when they read the same: it is '현행', not a second button)
     const top = vs[0] && h.list[0] && !h.list[0].gone && flat(clean(h.list[0].text)) === flat(clean(x.text));
     const rest = vs.filter((v) => !(top && v.i === 0));
-    const more = !h ? '' : h.err ? `<button type="button" class="lt-more" data-act="search">다시 찾기</button>` : h.idle && !h.big ? `<button type="button" class="lt-more" data-act="search">지난 판 찾기</button>`
-      : !h.done && !h.big ? `<button type="button" class="lt-more" data-act="search">더 찾기</button>` : '';
+    const more = !h ? '' : h.err ? `<button type="button" class="lt-more" data-act="search">다시 시도</button>` : h.idle && !h.big ? `<button type="button" class="lt-more" data-act="search">지난 판 검색</button>`
+      : !h.done && !h.big ? `<button type="button" class="lt-more" data-act="search">더 검색</button>` : '';
     const none = h && !rest.length && !more ? `<span class="lt-wait">${h.big ? '판이 큰 법령입니다' : '바뀐 적이 없습니다'}</span>` : '';
     seg.innerHTML = `<button type="button" class="lt-v${sel < 0 ? ' on' : ''}" data-i="-1" aria-pressed="${sel < 0}">현행</button>`
       + rest.map((v) => `<button type="button" class="lt-v${sel === v.i ? ' on' : ''}${v.gone ? ' gone' : ''}" data-i="${v.i}" aria-pressed="${sel === v.i}" title="${esc(`${v.label} ${v.by}${v.kind ? ' · ' + v.kind : ''}`)}">${esc(v.label)}${v.by === '공포' ? '<small>공포</small>' : ''}</button>`).join('')
       + (busy ? '<span class="lt-wait" role="status">지난 판을 읽는 중…</span>' : more + none);
   };
-  const why = (e) => (e === 'offline' ? '인터넷에 연결되면 지난 판을 찾을 수 있습니다' : e === 'busy' ? '지금은 판 목록을 받지 못했습니다 · 한 시간쯤 뒤 다시 찾아 보세요' : e === 'timeout' ? '지난 판을 읽는 데 시간이 오래 걸립니다 · 다시 찾아 보세요' : '지금은 지난 판을 읽지 못했습니다');
+  const why = (e) => (e === 'offline' ? '인터넷에 연결되면 지난 판을 검색할 수 있습니다' : e === 'busy' ? '지금은 판 목록을 받지 못했습니다 · 한 시간쯤 뒤 다시 열어 보세요' : e === 'timeout' ? '지난 판을 읽는 데 시간이 오래 걸립니다 · 다시 시도해 보세요' : '지금은 지난 판을 읽지 못했습니다');
   const outLink = out ? ` · <a href="${esc(out)}" target="_blank" rel="noopener">국가법령정보센터 연혁</a>` : '';
   const sayDay = () => {
     if (!day) { said.innerHTML = ''; return; }
-    if (!h || busy) { said.textContent = `${dots(day)} 기준 판을 찾는 중…`; return; }
+    if (!h || busy) { said.textContent = `${dots(day)} 기준 판 검색 중…`; return; }
     if (h.err && !(h.list || []).length) { said.innerHTML = `${esc(why(h.err))}${outLink}`; return; }
     if (h.idle || h.big) { said.innerHTML = h.big ? `판이 큰 법령이라 이 기기에서 지난 판을 읽지 않습니다${outLink}` : ''; return; }
     const r = asOf(h.list, day, { done: h.done });
@@ -271,7 +271,7 @@ export function mount(host, ctx) {
       said.innerHTML = `${esc(what + dots(day))} › <b>${esc(dots(r.pick.d))} 공포 판</b>${r.effKnown ? ` · 판본 시행일 ${esc(dots(r.pick.eff))}` : ' · 시행일 미확인'}${top ? ' · 현행과 같은 판' : ''}`
         + (r.waiting.length ? ` <span class="lt-warn">그날에는 ${esc(dots(r.waiting[0].d))} 공포 개정이 아직 시행 전</span>` : '')
         + (r.crossed ? ' <span class="lt-warn">시행일이 엇갈리는 개정이 있습니다 · 부칙을 확인하세요</span>' : '')
-        + (r.partial ? ' <span class="lt-warn">더 찾으면 달라질 수 있습니다</span>' : '');
+        + (r.partial ? ' <span class="lt-warn">더 검색하면 달라질 수 있습니다</span>' : '');
       return;
     }
     said.innerHTML = (r.state === 'gone' ? `${esc(dots(day))}에는 이 조문이 법에 없었습니다(삭제된 판)` : r.state === 'before' ? `${esc(dots(day))}에는 아직 이 조문이 없었습니다 · ${esc(dots(r.next && r.next.d))} ${r.next && r.next.how === 'new' ? '신설' : '제정'}`

@@ -20,11 +20,10 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.equal(v.srcs.filter(s=>s.base==='idx' && s.opts.journal).length,3);
     for(const s of v.srcs){
       const j=journals.find(([name,pub])=>s.opts.journal===name+'\u0001'+pub);
-      Object.assign(s,{page:1,state:'ok',total:j?j[2]:s.base==='kci'&&s.opts.journal?80:750});
+      Object.assign(s,{page:1,state:'ok',total:j?j[2]:750});
     }
     assert.equal(v.count().n,123);
-    const live=v.srcs.find(s=>s.base==='kci'&&s.opts.journal);
-    live.total=140;
-    assert.equal(v.count().n,140);
+    // (KCI's gate knows no journal: its one title question is never counted as this journal's)
+    assert.ok(!v.srcs.some(s=>s.base==='kci'&&s.opts.journal));
   });
 }

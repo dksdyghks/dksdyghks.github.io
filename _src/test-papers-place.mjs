@@ -5,7 +5,7 @@ import {loadShelf} from './lib-module-harness.mjs';
 import {journalPage} from './site/shelf/journal-pages.js';
 import {published} from './lib-kciq.mjs';
 
-// 논문 찾기: where one is — the order, the kind and the journal kept with a question's own place, an answer used while typing
+// 논문 검색: where one is — the order, the kind and the journal kept with a question's own place, an answer used while typing
 // kept as asked, the choices heard and held by the keyboard — and where a paper's society is opened. Invented rows.
 function browser(at) {
   const stack = [{url: at || '#'}]; let i = 0;
@@ -27,7 +27,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' an answer used while typing is a question asked', async () => {
     const history = browser(), {S, nav, keepAsked} = await loadShelf(at, 'app-ui.js', {history}, {expose: ['keepAsked']});
-    const press = (hit) => keepAsked({target: {closest: (s) => (hit && /\.law-body/.test(s) ? {} : null)}});
+    const press = (hit) => keepAsked({target: {closest: (s) => (hit && /\.law-cols/.test(s) ? {} : null)}});
     S.view = {kind: 'papers', folder: null}; S.pq = ''; nav();
     S.pq = '비례'; nav('typing'); S.pq = '비례원칙'; nav('typing'); assert.equal(history.length, 2);
     press(false); assert.equal(history.state.typed, true);
@@ -48,21 +48,50 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' the row above the papers: one chooser each for the kind and the years, one button for what can be read', async () => {
     const papers = await import(new URL('papers.js', at)), S = {pq: '손실보상'}, open = {also: new Set(), not: new Set()};
-    const {ppOptsHtml, ppNarrowed} = await loadShelf(at, 'app-papers-find.js', {papers, S, openIds: () => open, paperLinks: async () => {}}, {expose: ['ppOptsHtml', 'ppNarrowed']});
-    const html = ppOptsHtml('ARTICLE', {years: '5', open: true}), year = new Date().getFullYear();
+    const {ppBarHtml, ppNarHtml, ppNarrowed} = await loadShelf(at, 'app-papers-find.js', {papers, S, openIds: () => open, paperLinks: async () => {}}, {expose: ['ppBarHtml', 'ppNarHtml', 'ppNarrowed']});
+    const bar = (kind, n) => ppBarHtml('rel', true, kind, false, n) + ppNarHtml(kind, '', n), html = bar('ARTICLE', {years: '5', open: true}), year = new Date().getFullYear();
     assert.equal(html.match(/<select/g).length, 2); assert.match(html, /<option value="5" selected>최근 5년</); assert.match(html, /<option value="ARTICLE" selected>/);
     assert.match(html, /data-nk="open" [^>]*aria-pressed="true">원문 있는 것만</);
-    assert.doesNotMatch(ppOptsHtml('BOOK', {}), /data-nk="open"/); assert.match(ppOptsHtml('', {}), /data-nk="open"[^>]*aria-pressed="false"/);
+    assert.doesNotMatch(bar('BOOK', {}), /data-nk="open"/); assert.match(bar('', {}), /data-nk="open"[^>]*aria-pressed="false"/);
+    // (nothing found: no orders to choose among, and nothing to narrow — but the way back out of 원문 있는 것만 stays)
+    assert.match(ppBarHtml('rel', false, 'ARTICLE', true, {}), /^<div class="pp-bar" hidden>/); assert.doesNotMatch(html, /hidden/);
+    assert.match(ppBarHtml('rel', false, 'ARTICLE', true, {open: true}), /^<div class="pp-bar"><div class="pp-sort" [^>]*aria-label="순서" hidden>/);
     assert.deepEqual(await ppNarrowed('ARTICLE', {years: '5', open: true}), {y0: year - 4, open});
     assert.deepEqual(await ppNarrowed('BOOK', {years: '3', open: true}), {y0: year - 2}); assert.deepEqual(await ppNarrowed('ARTICLE', {}), {});
   });
   test(dir + ' 전체 says, over its papers, what was asked instead', async () => {
-    const r = {n: 1, ver: 1}, v = {srcs: [], shown: [r], avail: () => [], cmp: () => 0, lv: () => 0, countLine: () => '1편', fixed: {text: '‘헌법’으로 찾았습니다'}};
+    const r = {n: 1, ver: 1}, v = {srcs: [], shown: [r], avail: () => [], cmp: () => 0, lv: () => 0, countLine: () => '1편', fixed: {text: '‘헌법’으로 검색했습니다'}};
     const {papersInto} = await loadShelf(at, 'app-find-all.js', {S: {index: {files: []}}, esc: (x) => x, paperAsk: async () => ({f: {hear: new Set()}, v}), ppSearchHidden: () => false, shelfTitles: () => new Map(), ppRow: () => '<i>row</i>', ppWhyNone: () => ''}, {expose: ['papersInto']});
     const box = {classList: {add() {}}}, ask = () => papersInto(box, '헌밥', {live: () => true, free: () => true, count() {}});
-    assert.equal((await ask()).n, 1); assert.equal(box.innerHTML, '<p class="pp-split pp-fix">‘헌법’으로 찾았습니다</p><i>row</i>');
+    assert.equal((await ask()).n, 1); assert.equal(box.innerHTML, '<p class="pp-split pp-fix">‘헌법’으로 검색했습니다</p><i>row</i>');
     v.fixed = null; await ask(); assert.equal(box.innerHTML, '<i>row</i>');
     assert.match(readFileSync(new URL('app-find-all.js', at), 'utf8'), /^import \{[^}]*\besc\b[^}]*\} from '\.\/app\.js/m);
+  });
+  test(dir + ' a few papers wait a moment for the sources still answering: none stands alone under 12편', async () => {
+    const timers = [], row = (n) => ({n, ver: 1}), v = {srcs: [{state: 'ok'}, {state: 'busy'}], shown: [row(1)], avail: () => [], cmp: (a, b) => a.n - b.n, lv: () => 0, countLine: () => v.shown.length + '편', fixed: null}, f = {hear: new Set()};
+    const {papersInto} = await loadShelf(at, 'app-find-all.js', {S: {index: {files: []}}, esc: (x) => x, paperAsk: async () => ({f, v}), ppSearchHidden: () => false, shelfTitles: () => new Map(), ppRow: (r) => r.n, ppWhyNone: () => '',
+      setTimeout: (go, ms) => timers.push([go, ms]), clearTimeout() {}}, {expose: ['papersInto']});
+    const ask = async () => { const got = {}, box = {classList: {add() {}}}; papersInto(box, '비례원칙', {live: () => true, free: () => true, count() {}}).then((r) => { got.n = r.n; got.html = box.innerHTML; }); await new Promise((r) => setImmediate(r)); return got; };
+    const told = async () => { for (const h of [...f.hear]) h(); await new Promise((r) => setImmediate(r)); };
+    const a = await ask(); assert.equal(a.n, undefined); assert.deepEqual(timers.map((t) => t[1]), [900]);
+    v.shown.push(row(2)); await told(); assert.equal(a.n, undefined);   // (another source still answering)
+    v.srcs[1].state = 'ok'; await told(); assert.deepEqual([a.n, a.html], [2, '12']);
+    v.srcs[1].state = 'busy'; f.hear.clear(); const b = await ask(); assert.equal(b.n, undefined); timers.at(-1)[0](); await told(); assert.equal(b.n, 2);   // (one that does not answer keeps nothing back)
+    timers.length = 0; v.shown = [1, 2, 3, 4, 5].map(row); assert.equal((await ask()).n, 5); assert.equal(timers.length, 0);   // (five at hand: at once)
+    timers.length = 0; v.shown = []; f.hear.clear(); const d = await ask(); assert.deepEqual([d.n, timers.length], [undefined, 0]); v.srcs[1].state = 'ok'; await told(); assert.equal(d.n, 0);   // (none yet: until each has answered)
+  });
+  test(dir + ' the frame of 전체 stands at the press, before anything has answered; the column each section waits in', async () => {
+    const never = () => new Promise(() => {}), log = [], secs = [], quiet = {add() {}, remove() {}, toggle() {}, contains: () => false}, flat = () => ({top: 0, bottom: 0, height: 0});
+    const box = {classList: quiet, addEventListener() {}, get children() { return secs; }, set innerHTML(h) { secs.length = 0; for (const m of h.matchAll(/data-sec="(\w+)"/g)) secs.push({dataset: {sec: m[1]}, isConnected: true, classList: quiet, insertAdjacentHTML() {}, getBoundingClientRect: flat}); }};
+    const {allView, colsOf} = await loadShelf(at, 'app-find-all.js', {S: {index: {files: []}}, $: () => ({getBoundingClientRect: flat}), paperRef: () => null, paperLinkText: () => null, laws: {lawOf: async () => null, articleQuery: () => null, lawKey: () => null, lawNames: never, defines: never}, research: {PREFER: []},
+      caseLike: () => false, oneCase: () => null, caseAsks: never, paperAsk: never, lawSec: (k) => `<section data-sec="${k}"></section>`, matchMedia: () => ({matches: true}), setTimeout: (go, ms) => { log.push(ms); }}, {expose: ['colsOf']});
+    await allView(box, '비례원칙', () => true, () => log.push('answer'), () => log.push('frame of ' + secs.length)); assert.equal(log.find((x) => typeof x === 'string'), 'frame of 3'); assert.ok(!log.includes('answer'));
+    log.length = 0; await allView(box, '비례원칙', () => true, () => log.push('answer')); assert.ok(log.includes(1600) && !log.some((x) => typeof x === 'string'));   // (one answer after another: the last one stays up until the new one is there)
+    assert.deepEqual(colsOf(['papers', 'cases', 'law'], true), [0, 1, 1]); assert.deepEqual(colsOf(['law', 'cases', 'papers'], true), [0, 1, 0]); assert.deepEqual(colsOf(['law', 'cases', 'papers'], false), [0, 0, 0]);
+    // (판례 and 법령 do the same, and only from a first screen)
+    const src = readFileSync(new URL('app-law-screens.js', at), 'utf8');
+    assert.match(src, /const early = was\.some\(\(x\) => x\.matches\('\.law-home'\)\) \? commit : null;/); assert.equal((src.match(/early\(\)/g) || []).length, 3);
+    assert.match(readFileSync(new URL('app.css', at), 'utf8'), /\.is-coming > section > :not\(\.slot-h, \.cq-chips\) \{ display: none; \}/);
   });
   test(dir + ' 모두 보기 opens the papers it counted: no years or open texts left from another look', () => {
     const src = readFileSync(new URL('app-find-all.js', at), 'utf8'), press = /box\.addEventListener\('click', (\(e\) => \{.*\})\);/.exec(src)[1];
@@ -101,7 +130,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     let col = [button({ks: 'rel'}), button({ks: 'new'}), button({jpick: "가'나\u0001다"})];
     const document = {activeElement: null, querySelector: () => null, querySelectorAll: () => []};
     const papers = await import(new URL('papers.js', at));
-    const {ppHeld, ppSortsHtml, ppKindsHtml} = await loadShelf(at, 'app-papers-find.js', {document, papers}, {expose: ['ppHeld', 'ppSortsHtml', 'ppKindsHtml']});
+    const {ppHeld, ppSortsHtml, ppNarHtml} = await loadShelf(at, 'app-papers-find.js', {document, papers}, {expose: ['ppHeld', 'ppSortsHtml', 'ppNarHtml']});
     const box = {contains: (x) => col.includes(x), querySelectorAll: () => col.filter((x) => Object.keys(x.dataset)[0] === now)};
     let now;
     for (const [k, i] of [['ks', 1], ['jpick', 2]]) {
@@ -111,7 +140,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     }
     document.activeElement = button({ks: 'new'}); const other = document.activeElement; ppHeld(box)(); assert.equal(document.activeElement, other);
     assert.match(ppSortsHtml('new', true), /data-ks="new"[^>]*aria-pressed="true"/); assert.equal(ppSortsHtml('new', true).match(/"true"/g).length, 1);
-    assert.match(ppKindsHtml(''), /aria-pressed="true">모든 자료</); assert.doesNotMatch(ppKindsHtml(''), />전체</);
+    const bar = ppNarHtml('', '', {}); assert.match(bar, /<option value="" selected>모든 자료</); assert.doesNotMatch(bar, />전체</);
   });
   test(dir + ' offline is said as that, with and without papers on screen', async () => {
     const navigator = {onLine: false}, pfind = await import(new URL('pfind.js', at));
@@ -119,7 +148,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const v = (idx) => { const s = {kci: {state: 'err', err: {}}, nanet: {state: 'err', err: {}}, idx: {state: idx}}; return {srcs: Object.values(s), state: (k) => s[k]}; };
     assert.equal(ppScope(v('err'), new Set()), '오프라인');
     assert.equal(ppTrouble(v('err'), true).text, '받아 둔 논문만 표시합니다');
-    assert.match(ppTrouble(v('err')).text, /연결되면 찾을 수 있습니다/);
+    assert.match(ppTrouble(v('err')).text, /연결되면 검색할 수 있습니다/);
     assert.match(ppTrouble(v('ok'), true).text, /모아 둔 논문에서만/);
     navigator.onLine = true; assert.equal(ppScope(v('ok'), new Set()), '모아 둔 논문 · KCI 응답 없음');
   });
@@ -133,16 +162,16 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     // the pages the owner gave stand for the whole journal: the button is there, whether or not KCI has answered
     for (const [j, p, host] of [['언론과 법', '(사)한국언론법학회', 'klep.or.kr'], ['노동법포럼', '노동법이론실무학회', 'sltp.jams.or.kr'], ['법과정책연구', '한국법정책학회', 'kalp.or.kr'], ['조세법연구', '한국세법학회', 'tax-asso.or.kr'], ['법학논총', '조선대학교 법학연구원', 'chosunlaw.jams.or.kr']]) {
       const way = publisherRoute({...x, j, p}), route = way?.site || way;
-      assert.ok(route?.free && new URL(route.url).hostname === host, j); assert.match(societyButton({word: 'closed', route, target: null}, x), />학회에서 찾기<|>발행처에서 찾기</, j);
+      assert.ok(route?.free && new URL(route.url).hostname === host, j); assert.match(societyButton({word: 'closed', route, target: null}, x), />학회에서 검색<|>발행처에서 검색</, j);
     }
-    assert.match(societyButton({word: '', route: publisherRoute({...x, id: '', j: '언론과 법', p: ''}), target: null}, x), />학회에서 찾기</);   // (KCI's yearly list names no publisher)
+    assert.match(societyButton({word: '', route: publisherRoute({...x, id: '', j: '언론과 법', p: ''}), target: null}, x), />학회에서 검색</);   // (KCI's yearly list names no publisher)
     assert.equal(publisherRoute({...x, j: '법학논총', p: '법학연구원'}), undefined);   // (which school's is not known)
     assert.equal(publisherRoute({...x, j: '사회보장법연구', p: '서울대 사회보장법연구회'}), undefined);
     assert.doesNotMatch(readFileSync(new URL('app-paper-sheet.js', at), 'utf8') + readFileSync(new URL('journal-pages.js', at), 'utf8'), /jmMain\.kci/);
     // (the button reads as the list's does; a page of issues by its own name)
     const button = (route, y = x) => societyButton({word: 'closed', route, target: null}, y);
-    assert.match(button(publisherRoute({...x, j: '미국헌법연구', p: '미국헌법학회'})), /title="제목 복사 · 미국헌법학회 원문 공개 사이트" data-title-copy>학회에서 찾기</);
-    assert.match(button(publisherRoute({...x, j: '홍익법학', p: '법학연구소'})), /title="제목 복사 · 홍익법학 검색" data-title-copy>발행처에서 찾기</);
+    assert.match(button(publisherRoute({...x, j: '미국헌법연구', p: '미국헌법학회'})), /title="제목 복사 · 미국헌법학회 원문 공개 사이트" data-title-copy>학회에서 검색</);
+    assert.match(button(publisherRoute({...x, j: '홍익법학', p: '법학연구소'})), /title="제목 복사 · 홍익법학 검색" data-title-copy>발행처에서 검색</);
     assert.match(button(null, {...x, j: '중국법연구', p: '한중법학회'}), /data-title-copy="page">eArticle</);
     // (a board takes the title once it has been seen to answer; none has yet)
     const board = 'http://toji.or.kr/bbs/board.php?bo_table=menu03_02', on = {'toji.or.kr/menu03_02': 1};
