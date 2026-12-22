@@ -285,7 +285,7 @@ async function kciNewSec(sec, live) {
       '이 기간에 표시할 수집 논문이 없습니다';
     const moreLabel = failed || (!idx && !more) ? '목록 다시 불러오기' : older ? monthName(older)+' 더 보기' : '더 보기';
     sec.hidden = false;
-    sec.innerHTML = '<div class="list-h"><h2 class="sec-h">KCI 법학 논문</h2>'+recSwitch(false)+'</div>'+
+    sec.innerHTML = '<div class="list-h"><h2 class="sec-h">KCI 법학 논문</h2>'+recSwitch('new')+'</div>'+
       '<div class="kci-filter"><select aria-label="발행월"><option value="">최근 발행순</option>'+options+'</select><select aria-label="학술지 범위">'+options2+'</select>'+act+'</div>'+
       '<p class="kci-foot" role="status">'+esc((status || (idx?'수집된 논문만 표시'+through:'수집 목록 연결 제한 · 월별 추가 조회 가능'))+note)+'</p>'+
       '<div class="list law-list kci-list">'+(html || '<p class="none">'+esc(empty)+'</p>')+

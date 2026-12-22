@@ -3226,3 +3226,4 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .pp-fold[aria-expanded="true"]::after { transform: translateY(-2px) rotate(45deg); }
 @media (hover: hover) { .pp-fold:hover { color: var(--ink); } }
 @media (prefers-reduced-motion: reduce) { .pp-fold::after { transition: none; } }
+.list-h > .sec-n { font-size: 12px; color: var(--faint); }   /* (the years 피인용 looks at) */

@@ -54,7 +54,7 @@ const societySites = {
   '노동법학':["한국노동법학회","ksll","",1],
   '법학연구@002101':["연세대학교법학연구원","ils","",1],
   '법학연구@SER000012159':["인하대학교법학연구소","","https://ils.inha.ac.kr/ils/14084/subview.do",1],
-  '법학연구@SER000011700':['충남대학교법학연구소','cnulawi','https://cnulawi.jams.or.kr/co/main/jmMain.kci'],
+  '법학연구@SER000011700':['충남대학교법학연구소','cnulawi','https://cnulawi.jams.or.kr/po/search/poArtiSearList.kci',1],
   '법학논총@002100':['전남대학교법학연구소','','https://cnuils.org/bbs/board.php?bo_table=0302',1],
   '법학논총@SER000000827':['조선대학교법학연구원','chosunlaw','https://chosunlaw.jams.or.kr/co/main/jmMain.kci',1],
   '법이론실무연구':["사단법인한국법이론실무학회","kltp","",1],

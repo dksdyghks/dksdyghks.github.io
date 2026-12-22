@@ -91,19 +91,19 @@ for (const dir of ['site/shelf', '../1502']) {
   const box = () => ({ hidden: true, isConnected: true, innerHTML: '', querySelectorAll: () => [], contains: () => false });
   const hidden = new Set(['ART100000003']);
   async function screen({ favs = 1, rows = 14, local = true, view = null, kept = null } = {}) {
-    const sec = box(), news = box(), put = [], c = { addEventListener() {}, removeEventListener() {} }, seen = { new: 0, asked: 0, seeds: [] };
+    const sec = box(), news = box(), put = [], c = { addEventListener() {}, removeEventListener() {} }, seen = { new: 0, asked: 0, seeds: [], cited: [] };
     const list = Array.from({ length: favs }, (_, i) => ({ k: 'k' + i, x: { t: '관습헌법 ' + i, kci: 'ART90000000' + i } }));
     const m = await loadPart(new URL(dir, import.meta.url), 'app-recs.js', {
       LOCAL_KCI: local, papers: { norm: (s) => s }, research: { ME: '홍길동' }, navigator: { onLine: true }, window: {}, localStorage: { getItem: () => view, setItem: (k, v) => { view = v; } },
       $: (s, el) => (s === '.pp-recs' ? sec : s === '.kci-new' ? news : null), liveFiles: () => [], isDoc: () => false, toast() {},
       store: { get: async () => kept, put: async (...a) => { put.push(a); } },
-      kciq: { reading: async (use) => { seen.asked++; return use({ edition: 'e1' }); } },
+      kciq: { reading: async (use) => { seen.asked++; return use({ edition: 'e1' }); }, search: async (q, o) => { seen.cited.push(o); if (seen.fail) throw new Error('offline'); return { total: 60, rows: Array.from({ length: 25 }, (_, i) => ({ id: 'ART2000' + String(o.page * 100 + i).padStart(5, '0'), t: '많이 인용된 글', c: 40 - i })) }; } },
       recommend: async (ix, seeds, o) => { const given = new Set((o.have || []).map((x) => x.id)), l = [...(o.have || []), ...many(rows, '관습헌법', []).filter((x) => !given.has(x.id) && !o.skip(x))]; seen.seeds.push(seeds.length); return { rows: l.slice(0, o.want), end: l.length <= o.want }; },
       favList: () => list, favKey: () => 'k', favXk: (x) => x, favOf: () => '', favBtn: () => '<i data-fav></i>', favPress() {},
       KH: { local: null }, kciHidden: (id) => hidden.has(id), kciHiddenReady: async () => {}, kciSetHidden: (l, on) => { for (const id of l) hidden[on ? 'add' : 'delete'](id); }, kciRow: (x) => `<div class="lrow">${x.id}</div>`,
       kciNewSec: async (el) => { seen.new++; el.hidden = false; }, matchingFile: () => null, shelfTitles: () => new Map(), wipFile: () => false, wipTopics: () => [], wipFind: async () => {}, named: () => ({}),
     });
-    const home = { closest: () => c };
+    const home = { closest: () => c, querySelectorAll: () => [] };
     await m.recSec(home, () => true);
     return { list, sec, news, put, seen, home, m, n: () => (sec.innerHTML.match(/class="lrow"/g) || []).length, view: () => view };
   }
@@ -131,9 +131,25 @@ for (const dir of ['site/shelf', '../1502']) {
     for (const o of [{ favs: 0 }, { local: false }, { rows: 4 }]) {
       const s = await screen(o);
       assert.ok(s.sec.hidden && !s.news.hidden, JSON.stringify(o));
-      assert.equal(s.m.recSwitch(false), '');
+      assert.doesNotMatch(s.m.recSwitch('new'), /추천/);
+      assert.equal(!!s.m.recSwitch('new'), o.local !== false);
       if (!o.rows) assert.equal(s.seen.asked, 0);
     }
+  });
+  test(dir + ' 피인용: the last three years, 더 보기, there again on the next visit, and a failure leaves the list in sight', async () => {
+    const s = await screen({ favs: 0 }), go = (rv) => s.home.onclick({ target: { closest: () => ({ dataset: { rv } }) } });
+    s.seen.fail = true; await go('cited');
+    assert.ok(s.sec.hidden && !s.news.hidden && s.view() === null);
+    s.seen.fail = false; await go('cited');
+    assert.ok(!s.sec.hidden && s.news.hidden);
+    assert.equal(s.n(), 10); assert.equal(s.view(), 'cited');
+    const y = new Date().getFullYear();
+    assert.ok(s.seen.cited.every((o) => o.sort === 'cited' && o.y0 === y - 2 && o.papers));
+    assert.match(s.sec.innerHTML, new RegExp(`${y - 2}~${y}년`));
+    for (let i = 0; /더 보기/.test(s.sec.innerHTML); i++) { assert.ok(i < 5); await s.sec.onclick({ target: { closest: () => ({ dataset: {}, matches: () => true }) } }); }
+    assert.equal(s.n(), 50); assert.equal(new Set(s.sec.innerHTML.match(/ART\d+/g)).size, 50);
+    const again = await screen({ view: 'cited' });
+    assert.ok(!again.sec.hidden); assert.match(again.sec.innerHTML, /추천[\s\S]*최신[\s\S]*피인용[\s\S]*많이|ART2000/);
   });
   test(dir + ' what is kept is drawn as it is, and the last choice is kept', async () => {
     const kept = { of: 'old', edition: 'e0', rows: many(12, '예전 것', []), end: true };
@@ -142,6 +158,6 @@ for (const dir of ['site/shelf', '../1502']) {
     assert.match(a.sec.innerHTML, /ART100000000/);
     const b = await screen({ kept, view: 'new' });
     assert.ok(b.sec.hidden && !b.news.hidden);
-    assert.match(b.m.recSwitch(false), /추천/);
+    assert.match(b.m.recSwitch('new'), /추천/);
   });
 }
