@@ -14,9 +14,9 @@ import { toast, sheet, closeSheet, confirmBox, shareKeySheet, size, ago } from '
 // a source counts as working that day when any check found it working, and as failing when it did not work two days in a
 // row. 설정 keeps the last 14 days in a fold; a screen whose source failed two days in a row says so in one quiet line under its box.
 const SRC_NAMES = { data: '헌재 판례정보', ccourt: '헌재 소식', acrc: '행정심판 재결례', law: '국가법령정보센터 직접 연결', moleg: '법제처 해석례·규칙',
-  assembly: '국회 의안정보', nars: '국회입법조사처', kci: 'KCI 논문 수집', kcisearch: 'KCI 논문 검색', nanet: '국회도서관', nl: '국립중앙도서관',
+  assembly: '국회 의안정보', nars: '국회입법조사처', kci: 'KCI 논문 수집', kciinfo: 'KCI 논문 정보', nanet: '국회도서관', nl: '국립중앙도서관',
   ...(WRITE_ON ? { anthropic: '다듬기 (Claude)' } : {}) };
-const SCREEN_SRCS = { cases: ['data', 'ccourt', 'acrc', 'law', 'moleg'], law: ['law', 'moleg', 'assembly', 'nars'], papers: ['kci', 'kcisearch', 'nanet', 'nars'] };
+const SCREEN_SRCS = { cases: ['data', 'ccourt', 'acrc', 'law', 'moleg'], law: ['law', 'moleg', 'assembly', 'nars'], papers: ['kci', 'kciinfo', 'nanet', 'nars'] };
 const kstDay = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const dayDot = (day, year) => { const [y, m, d] = day.split('-'); return `${year ? y + '. ' : ''}${+m}. ${+d}.`; };
 const DIAG_FRESH = 3 * 3600e3;
@@ -41,8 +41,8 @@ async function diagLast(force) {
 }
 // the sources of this screen that failed two days in a row (an old record — the last check more than a day ago — says nothing)
 // a source the screen only falls back on (or adds to) is not news while the one it stands beside works: 국가법령정보센터's own
-// service backs up 법제처's, KCI's search adds to the KCI index (설정 '점검 결과' still lists them all)
-const SRC_BESIDE = { law: 'moleg', kcisearch: 'kci' };
+// service backs up 법제처's, KCI's record of one paper adds to the KCI index (설정 '점검 결과' still lists them all)
+const SRC_BESIDE = { law: 'moleg', kciinfo: 'kci' };
 const downKeys = (d, screen) => (!d || !d.days || !d.days.length || !d.failing || !d.failing.length || d.days[d.days.length - 1].day < kstDay(Date.now() - 864e5)
   ? [] : (SCREEN_SRCS[screen] || []).filter((k) => d.failing.includes(k) && !(SRC_BESIDE[k] && !d.failing.includes(SRC_BESIDE[k]))));
 function downFor(d, screen) { return [...new Set(downKeys(d, screen).map((k) => SRC_NAMES[k].replace(/ 접속$/, '')))]; }
@@ -84,12 +84,12 @@ function diagHtml(d, keptAt) {
   const byDay = new Map((d.days || []).map((x) => [x.day, x]));
   const seen = new Set();
   for (const x of d.days || []) for (const k of Object.keys(x.ok || {})) seen.add(k);
-  const srcs = [...Object.keys(SRC_NAMES).filter((k) => seen.has(k)), ...[...seen].filter((k) => !SRC_NAMES[k] && (WRITE_ON || k !== 'anthropic')).sort()];
-  const name = (k) => SRC_NAMES[k] || k;
+  const srcs = Object.keys(SRC_NAMES).filter((k) => seen.has(k));   // (a source no longer checked is not listed for its old days)
+  const name = (k) => SRC_NAMES[k];
   const t = new Date((d.at || 0) + 9 * 3600e3);
   const when = d.at ? `${t.getUTCMonth() + 1}. ${t.getUTCDate()}. ${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}` : '';
   const where = d.from === 'cron' ? '자동 점검' : d.country === 'KR' ? '한국에서' : '';
-  const failing = d.failing || [];
+  const failing = (d.failing || []).filter((k) => SRC_NAMES[k]);
   // (the record's last day before yesterday: the server has not checked since — what it found then is said as of then)
   const lastDay = (d.days || []).length ? d.days[d.days.length - 1].day : '', stale = lastDay && lastDay < kstDay(now - 864e5);
   // each source not working on the latest day it was checked: since when, and what it answered

@@ -1038,8 +1038,8 @@ async function diagRun(env, cf, from, now = Date.now()) {
   tries.push(['nanet', env.NANET_KEY && (() => nanetAsk(env, 'searchTotal', { searchTerm: '관습헌법', printRowCnt: '1' }))]);
   // the owner's Claude key: taken or not, and which models it may use (a list, no tokens spent)
   tries.push(['anthropic', env.ANTHROPIC_API_KEY && (() => fetch('https://api.anthropic.com/v1/models?limit=100', { headers: { 'x-api-key': env.ANTHROPIC_API_KEY.trim(), 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(12000) }))]);
-  // KCI 논문 (공공데이터포털, 한국연구재단): the search the app's papers ask (by title)
-  tries.push(['kcisearch', dataKey(env, ['B552540']) && `https://apis.data.go.kr/B552540/KCIOpenApi/artiInfo/openApiM310List?${new URLSearchParams({ serviceKey: dataKey(env, ['B552540']), pageNo: '1', recordCnt: '1', artiNm: '관습헌법' })}`]);
+  // KCI 논문정보 (공공데이터포털, 한국연구재단): one paper by its number, as the app asks it (by title it does not answer in a minute)
+  tries.push(['kciinfo', dataKey(env, ['B552540']) && `https://apis.data.go.kr/B552540/KCIOpenApi/artiInfo/openApiM310List?${new URLSearchParams({ serviceKey: dataKey(env, ['B552540']), pageNo: '1', recordCnt: '1', artiId: 'ART002873432' })}`]);
   tries.push(['moleg', dataKey(env, ['1170000']) && `https://apis.data.go.kr/1170000/law/lawSearchList.do?${new URLSearchParams({ serviceKey: dataKey(env, ['1170000']), target: 'law', query: '공직선거법', numOfRows: '1', pageNo: '1' })}`]);
   await Promise.all(tries.map(async ([k, u, headers]) => {
     if (!u) { out.results[k] ||= { status: 'no key' }; return; }
@@ -1605,7 +1605,7 @@ function diagOk(k, r) {
   if (k === 'acrc') return /<resultCode>\s*(?:200|0+)\s*</.test(h);
   if (k === 'nars') return /"code"\s*:\s*"00"/.test(h);
   if (k === 'kci') return /<OAI-PMH/.test(h) && !/<error\b/.test(h);
-  if (k === 'kcisearch') return /<record\b|<total>\s*\d/.test(h);
+  if (k === 'kciinfo') return /<resultCode>\s*00\s*</.test(h);
   if (k === 'assembly' && /"CODE"\s*:\s*"(?!INFO-000|INFO-200)/.test(h)) return false;
   if (/"resultCode"\s*:\s*"(?!0+")|<resultCode>(?!0+<|00<)/.test(h)) return false;
   return !DIAG_BAD.test(h);
@@ -1625,6 +1625,8 @@ async function diagDays(env, out, from) {
     const by = from === 'cron' ? (d.cron = d.cron || {}) : (d.dev = d.dev || {});
     by[k] = by[k] === true || ok;
   }
+  // a source no longer checked leaves the days kept as well
+  for (const x of days) for (const part of [x.ok, x.why, x.cron, x.dev]) for (const k of Object.keys(part || {})) if (!(k in out.results)) delete part[k];
   days.sort((a, b) => a.day.localeCompare(b.day));
   await putJ(env, 'diag/days.json', days.slice(-DIAG_DAYS));
 }
@@ -4353,7 +4355,7 @@ async function labCap(env) {
     portalLaw: { key: !!(env.DATA_GO_KR_KEY || env.MOLEG_KEY), ok: seen('moleg') },         // apis.data.go.kr/1170000 (법령 목록)
     assembly: { key: !!env.ASSEMBLY_KEY, ok: seen('assembly') },
     ccourt: { key: !!env.DATA_GO_KR_KEY, ok: seen('ccourt') },
-    kci: { key: !!(env.DATA_GO_KR_KEY || env.MOLEG_KEY), ok: seen('kcisearch') },
+    kci: { key: !!(env.DATA_GO_KR_KEY || env.MOLEG_KEY), ok: seen('kciinfo') },
     nanet: { key: !!env.NANET_KEY, ok: seen('nanet') },
     nl: { key: !!env.NL_KEY, ok: seen('nl') },
   };

@@ -31,6 +31,7 @@ globalThis.fetch = async (input, init) => {
   if (u.startsWith('http://127.0.0.1')) return realFetch(input, init);
   if (kciUp && u.startsWith('https://open.kci.go.kr/oai/')) return new Response('<?xml version="1.0"?><OAI-PMH><Identify><repositoryName>KCI</repositoryName></Identify></OAI-PMH>', { headers: { 'content-type': 'text/xml' } });
   // (KCI 논문정보서비스 through data.go.kr: answers the cron, unlike KCI's own site)
+  if (u.startsWith('https://apis.data.go.kr/B552540/') && u.includes('artiId=')) return new Response('<response><header><resultCode>00</resultCode></header></response>', { status: 200 });
   if (u.startsWith('https://apis.data.go.kr/B552540/')) return new Response('<?xml version="1.0"?><MetaData><outputData><result><total>1</total></result><record><articleInfo article-id="ART000000001"><article-title>관습헌법</article-title></articleInfo></record></outputData></MetaData>', { headers: { 'content-type': 'text/xml' } });
   const f = fake(input, init);
   if (!f) return new Response('offline in test', { status: 503 });
@@ -116,7 +117,7 @@ globalThis.fetch = async (input, init) => {
   let x = await get('/diag/last');
   const d3 = x.body.days[x.body.days.length - 1];
   ok(d3.day === '2026-12-03' && d3.ok.kci === false && !x.body.failing.includes('kci'), `KCI failing in the cron only, working from the device: not flagged (failing: ${x.body.failing.join(', ')})`);
-  ok(x.body.failing.includes('kcisearch') === false && ['ccourt', 'nars', 'acrc'].every((k) => !x.body.failing.includes(k)), 'the services that answer the cron are not flagged');
+  ok(x.body.days.at(-1).ok.kciinfo === true && ['ccourt', 'nars', 'acrc'].every((k) => !x.body.failing.includes(k)), 'the services that answer the cron are not flagged');
   // the device's own checks fail too, two days running: flagged
   await dayCheck(KST('2026-12-03T12:00:00'));
   await cron(KST('2026-12-04T00:17:00')); await dayCheck(KST('2026-12-04T12:00:00'));
@@ -127,6 +128,12 @@ globalThis.fetch = async (input, init) => {
   await cron(KST('2026-12-10T00:17:00')); await cron(KST('2026-12-11T00:17:00'));
   x = await get('/diag/last');
   ok(x.body.days.length === 2 && x.body.failing.includes('kci'), `with no sign of it working anywhere: flagged from the cron alone (failing: ${x.body.failing.join(', ')})`);
+  // a source taken off the check leaves the days already kept
+  await bucket.put('diag/days.json', JSON.stringify(x.body.days.map((d) => ({ ...d, ok: { ...d.ok, retired: false }, why: { ...d.why, retired: 'refused' }, cron: { ...d.cron, retired: false } }))));
+  ok((await get('/diag/last')).body.failing.includes('retired'), 'a source once checked stands in the record');
+  await cron(KST('2026-12-12T00:17:00'));
+  x = await get('/diag/last');
+  ok(!JSON.stringify(x.body.days).includes('retired') && !x.body.failing.includes('retired') && x.body.days.length === 3, 'no longer checked: gone from every day kept, the days themselves stay');
 }
 
 server.close();
