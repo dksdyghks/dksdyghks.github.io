@@ -40,12 +40,12 @@ for(const dir of ['site/shelf','../1502','../0608']){
   test(dir+' multi-document search includes title, original quote, own argument, and independent topic filters',()=>{
     const rows=[{fileId:'p1',title:'선거관리의 독립성',note:note('a','헌법적 정당성',['선거관리','A B'])},
       {fileId:'p2',title:'행정쟁송',note:{...note('b','영장주의',['AB'],0),category:'핵심',quote:'선거관리 판례'}}];
-    assert.deepEqual(s.filterMemoRows(rows,{query:'선거관리'}).map(x=>x.fileId),['p2','p1']);
-    assert.deepEqual(s.filterMemoRows(rows,{query:'선거 관리 영장'}).map(x=>x.fileId),['p2']);
-    assert.deepEqual(s.filterMemoRows(rows,{query:'핵심'}),[]);
-    assert.deepEqual(s.filterMemoRows(rows,{query:'비판·반론'}),[]);
-    assert.deepEqual(s.filterMemoRows(rows,{topic:'A B'}).map(x=>x.fileId),['p1']);
-    assert.deepEqual(s.filterMemoRows(rows,{query:'원문'}).map(x=>x.fileId),['p1']);
+    assert.deepEqual(s.memoSearch(rows)({query:'선거관리'}).map(x=>x.fileId),['p2','p1']);
+    assert.deepEqual(s.memoSearch(rows)({query:'선거 관리 영장'}).map(x=>x.fileId),['p2']);
+    assert.deepEqual(s.memoSearch(rows)({query:'핵심'}),[]);
+    assert.deepEqual(s.memoSearch(rows)({query:'비판·반론'}),[]);
+    assert.deepEqual(s.memoSearch(rows)({topic:'A B'}).map(x=>x.fileId),['p1']);
+    assert.deepEqual(s.memoSearch(rows)({query:'원문'}).map(x=>x.fileId),['p1']);
   });
   test(dir+' global notebook has a normal navigation entry and only reads room-scoped memo records',()=>{
     const app=appText(new URL(dir+'/app.js',import.meta.url));

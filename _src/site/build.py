@@ -159,7 +159,7 @@ PROJECTS = [  # newest first: (period, ko title, ko sponsor, en title, en sponso
     (((2026, 3), (2026, 11)), '북한 공무원·행정관료제도에 관한 법적 연구', '공군사관학교', 'DPRK’s Civil Service and Administrative Bureaucracy', 'Republic of Korea Air Force Academy'),
     (((2025, 3), (2025, 11)), '사이버안보 업무에 관한 헌법학적 연구', '공군사관학교', 'A Constitutional Study on Cybersecurity Services', 'Republic of Korea Air Force Academy'),
     (((2024, 3), (2025, 2)), '우리나라 공직선거법의 개선방안에 관한 헌법학적 연구', '서강대학교', 'Improving Korea’s Public Official Election Act', 'Sogang University'),
-    ((2021, 8), '외국의 재선거와 보궐선거', '중앙선거관리위원회', 'Re-elections and By-elections in Foreign Countries', 'National Election Commission'),
+    ((2021, 9, 16), '외국의 재선거와 보궐선거', '중앙선거관리위원회', 'Re-elections and By-elections in Foreign Countries', 'National Election Commission'),
 ]
 TALKS = [  # newest first: (y,m,d, ko role, en role, ko title, ko venue, en title, en venue)
     (2026, 12, 14, '발표', 'Speaker', '위험책임의 법리와「우주손해배상법」', '국회 법제실 전문가 간담회',

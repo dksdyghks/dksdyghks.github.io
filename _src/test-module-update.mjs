@@ -2,7 +2,7 @@
 // is installed first. No server.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { worker, file, digest, release, bytes, ORIGIN } from './lib-sw-harness.mjs';
+import { worker, file, digest, release, bytes, ORIGIN, UNSAVED } from './lib-sw-harness.mjs';
 
 for (const room of ['1502', '0608']) {
   const root = ORIGIN + '/' + room + '/', rel = release(room), html = file(room + '/index.html').toString();
@@ -30,7 +30,7 @@ for (const room of ['1502', '0608']) {
     assert.ok(next.self.ready);
     const asked = next.requests.map((r) => r.url.slice(root.length)).filter((u) => !u.includes('vendor/'));
     assert.deepEqual(asked.filter((u) => !u.endsWith('idx.json')).sort(), ['', 'release.json', law].sort());
-    for (const [k, h] of Object.entries(rel.files)) assert.equal(digest(await bytes(next.app().match(root + k))), h, k);
+    for (const [k, h] of Object.entries(rel.files)) if (!UNSAVED.includes(k.split('?')[0])) assert.equal(digest(await bytes(next.app().match(root + k))), h, k);
   });
 
   test(room + ' the earlier release\'s open tab keeps its own modules from its own copy after the update', async () => {

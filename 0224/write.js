@@ -516,7 +516,6 @@ function paintTime(c) {
 // [근거 필요: …], the mark the rewrites leave where a claim wants support, stands out wherever it is
 const NEED_RE = /\[(?:근거|보완)\s*필요[^\]\n]*\]/g;   // (takeNotes' own: its place is its loop's)
 const needs = (html) => html.replace(/\[(?:근거|보완)\s*필요[^\]<\n]*\]/g, (m) => `<mark class="wr-need">${m}</mark>`);
-const hasNeeds = (s) => /\[(?:근거|보완)\s*필요[^\]\n]*\]/.test(String(s || ''));
 function paintRes(textOnly) {
   if (!live()) return;
   const box = $('.wr-res'), c = W.cur;

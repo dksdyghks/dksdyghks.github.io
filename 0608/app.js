@@ -104,6 +104,8 @@ function loadRest() {
 // While the PIN screen waits, the browser fetches and compiles the shelf's modules without running them (modulepreload, the
 // addresses the import map gives): typing the PIN then waits for little more than the server's answer. Only once per page,
 // never with Data Saver on; loadRest itself is unchanged and takes them from the browser's module map.
+// (what only a later tap brings in is left out: the service worker saves it for offline use all the same)
+const LATER = /^\.\/(?:adjud|annot|citemap|docmodel|docxkit|draftmodel|evidence-backup|hwpxkit|labnext|lawtime|nars|ocr|refexport|refs|sidedraft|startlist)\.js$/;
 let warmed = false;
 function warmRest() {
   if (warmed || restP || !import.meta.resolve) return;
@@ -111,12 +113,12 @@ function warmRest() {
   try { if (navigator.connection && navigator.connection.saveData) return; } catch (e) { /* no such API */ }
   const go = () => {
     if (restP) return;
-    // (every module of this release the shelf may run: what loadRest takes in and what those take in themselves)
+    // (what loadRest takes in and what those modules take in themselves)
     let map = {};
     try { map = JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports || {}; } catch (e) { return; }
     const have = new Set([...document.querySelectorAll('link[rel="modulepreload"], script[type="module"][src]')].map((x) => x.href || x.src));
     for (const name of Object.keys(map)) {
-      if (!name.endsWith('.js') || (name === './write.js' && !WRITE_ON)) continue;
+      if (!name.endsWith('.js') || LATER.test(name) || (name === './write.js' && !WRITE_ON)) continue;
       const href = import.meta.resolve(name);
       if (have.has(href)) continue;
       const l = document.createElement('link');
@@ -788,11 +790,16 @@ async function preparePending() {
 async function loadTabs() { S.lastPair = await store.get('kv','lastPair').catch(()=>null); try { S.tabs = (await store.get('kv', 'tabs')) || []; } catch (e) { S.tabs = []; } }
 
 async function refresh(first) {
+  if (first) syncTags.lib = syncTags.state = '';   // (signed in again on this page: nothing here is taken for the server's)
   try {
-    const [idx, st] = await Promise.all([api.library(), api.getState()]);
-    S.index = idx; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); noteGone();
+    // the same question as pull's, so the first pull after it is told only what has changed since
+    const r = await api.sync({ lib: syncTags.lib, state: syncTags.state }, api.TIMEOUT.LONG);
+    if (r.lib) { S.index = r.lib; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); }
+    if (r.libTag) syncTags.lib = r.libTag;
+    noteGone();
     const was = S.indexKnown; S.indexKnown = true; S.indexSrc = 'server'; noteLastN();
-    mergeState(st); await store.put('kv', 'state', S.state);
+    if (r.state) { mergeState(r.state); await store.put('kv', 'state', S.state); }
+    if (r.stateTag) syncTags.state = r.stateTag;
     if (S.reader) { renderUsage(); readerSync(); } else if (!was) render(); else renderBg();
     setTimeout(prefetch, 1500); setTimeout(preparePending, 600);
   } catch (e) {

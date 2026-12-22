@@ -1,27 +1,31 @@
 // Both rooms' service workers against their real release (release.json, index.html, the module graph), in node.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { worker, file, digest, release, bytes, saved, ORIGIN } from './lib-sw-harness.mjs';
+import { worker, file, digest, release, bytes, saved, ORIGIN, UNSAVED } from './lib-sw-harness.mjs';
 
+// not saved: 다듬기 while it is turned off, and the icons only the system's installer reads
 for (const room of ['1502', '0608']) {
-  const rel = release(room), root = ORIGIN + '/' + room + '/';
+  const rel = release(room), kept = Object.keys(rel.files).filter((k) => !UNSAVED.includes(k.split('?')[0])), root = ORIGIN + '/' + room + '/';
   const html = file(room + '/index.html').toString(), peer = file((room === '1502' ? '0608' : '1502') + '/index.html').toString();
   const indexes = ['lawidx.json', 'rulesidx.json'].map((n) => ORIGIN + '/1502/' + n);
   const pdfjs = root + 'vendor/pdfjs-4.10.38/';
   const page = (s = html, status = 200) => new Response(s, { status, headers: { 'content-type': 'text/html' } });
   const installed = async (opts) => { const sw = worker(room, opts); await sw.install(); await sw.activate(); return sw; };
 
-  test(room + ' install saves exactly the release, each file with its listed bytes, and the page last', async () => {
+  test(room + ' install saves exactly the files of the release a page asks for, each with its listed bytes, and the page last', async () => {
     const sw = await installed();
     assert.equal(sw.self.ready, true);
     const keys = new Set([...sw.app().m.keys()]);
-    const want = new Set([...Object.keys(rel.files).map((k) => root + k), root, root + 'release.json', ...indexes]);
+    const want = new Set([...kept.map((k) => root + k), root, root + 'release.json', ...indexes]);
     assert.deepEqual([...keys].sort(), [...want].sort());
-    for (const [k, h] of Object.entries(rel.files)) assert.equal(digest(await bytes(sw.app().match(root + k))), h, k);
+    for (const k of kept) assert.equal(digest(await bytes(sw.app().match(root + k))), rel.files[k], k);
+    assert.equal(kept.length, Object.keys(rel.files).length - UNSAVED.length);
+    // (다듬기 turned on again: its module must be saved with the rest)
+    assert.match(file(room + '/app.js').toString(), /^const WRITE_ON = false;$/m);
     // one request per file of the release (nothing twice), the list and the page once each
     const asked = sw.requests.map((r) => r.url).filter((u) => !u.includes('/vendor/'));
     assert.equal(asked.length, new Set(asked).size);
-    assert.equal(asked.length, Object.keys(rel.files).length + 2 + indexes.length);
+    assert.equal(asked.length, kept.length + 2 + indexes.length);
   });
 
   test(room + ' offline: the saved page, every address the page and its import map name, and the PDF engine', async () => {
@@ -30,7 +34,7 @@ for (const room of ['1502', '0608']) {
     sw.requests.length = 0;
     for (const path of ['', 'index.html?ref=bookmark']) assert.equal((await (await sw.open(root + path, { mode: 'navigate' })).text()), html);
     const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(html)[1]).imports;
-    const addresses = [...html.matchAll(/\b(?:src|href)="([\w.-]+\?v=[^"]+)"/g)].map((m) => m[1]).concat(Object.values(map).map((t) => t.slice(2)));
+    const addresses = [...html.matchAll(/\b(?:src|href)="([\w.-]+\?v=[^"]+)"/g)].map((m) => m[1]).concat(Object.values(map).map((t) => t.slice(2)).filter((a) => !a.startsWith('write.js')));
     assert.ok(addresses.length > 40);
     for (const a of addresses) assert.equal(digest(await bytes(sw.open(root + a))), rel.files[a], a);
     for (const lib of ['pdf.min.js', 'pdf.worker.min.js']) assert.ok((await sw.open(pdfjs + lib)).ok);

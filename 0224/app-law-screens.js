@@ -210,7 +210,6 @@ async function forgetRecent(kind, q, btn) {
     paintSec(merged);
   } });
 }
-const egs = (list, attr) => list.map((x) => `<button type="button" class="law-eg" ${attr}="${esc(x)}">${esc(x)}</button>`).join(' · ');
 function lawHome(mine) {
   const chip = lawChip('data-lq');
   const mineRows = provisionRows(mine, chip);

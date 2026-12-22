@@ -1,7 +1,7 @@
 /* 연구실 224호: made by make_rooms.py from shelf/sw.js — its own cache names (shelf0224-…). */
 /* 책장 service worker: once opened online, the app itself also starts with no connection.
    - release.json (written by _src/sync-research.py) lists each file of the release with the SHA-256 of its content (10 hex
-     digits); the page registers sw.js?v=<release>. Install saves exactly those files, each checked against its hash (the
+     digits); the page registers sw.js?v=<release>. Install saves those files (but UNSAVED), each checked against its hash (the
      same bytes saved for an earlier release are reused: only changed files are fetched), then the page: a saved release
      with its page is whole. A file that does not match (a deploy landing meanwhile, a cut download, a portal's page) fails
      the install; the installed release keeps working and the next visit tries again.
@@ -22,6 +22,10 @@ const ROOT = new URL('./', self.location.href).href;
 const DATA = ["prec/", "precq/", "kci/", "kciq/", "lawhist/", "lawidx.json", "rulesidx.json"].map((p) => new URL('../1502/' + p, self.location.href).href);
 // the name indexes refreshed every week outside the release: saved when valid, never required
 const INDEXES = ['../1502/lawidx.json', '../1502/rulesidx.json'];
+// what a page never asks for offline: 다듬기 while it is turned off (app.js WRITE_ON), and the icons the system takes
+// through the manifest as it installs the app
+const UNSAVED = /^(?:write\.js\?|icon(?!-192)[\w-]*\.)/;
+const saves = (files) => Object.entries(files).filter(([path]) => !UNSAVED.test(path));
 const VENDOR_CORE = ['vendor/pdfjs-4.10.38/pdf.min.js', 'vendor/pdfjs-4.10.38/pdf.worker.min.js', 'vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js'];
 // A single altered mapping can silently change the digits in a legal citation. The common Korean maps are warmed first;
 // the others serve vertical text, legacy Korean and Japanese PDFs, the two fonts check marks and mathematical symbols.
@@ -106,7 +110,7 @@ self.addEventListener('install', (event) => event.waitUntil((async () => {
   // A Korean CID paper may be opened offline before PDF.js has asked for its maps: optional, 1.5 s at most, Save-Data respected.
   const maps = Promise.race([warm(vendor, primaryMaps).then(() => self.navigator?.connection?.saveData || warm(vendor, extraMaps)), timeout(1500)]).catch(() => {});
   await Promise.all([
-    ...Object.entries(release.files).map(([path, want]) => keep(app, new URL(path, ROOT).href, want)),
+    ...saves(release.files).map(([path, want]) => keep(app, new URL(path, ROOT).href, want)),
     ...INDEXES.map((path) => index(app, new URL(path, ROOT).href).catch(() => {})),
     ...VENDOR_CORE.map(async (path) => {
       const url = new URL(path, ROOT).href;
@@ -145,7 +149,7 @@ async function heal() {
     if ((await list.clone().json()).v !== REL) return;
     await app.put(ROOT + 'release.json', list.clone());
   }
-  await Promise.all(Object.entries((await list.json()).files).map(async ([path, want]) => {
+  await Promise.all(saves((await list.json()).files).map(async ([path, want]) => {
     const url = new URL(path, ROOT).href;
     if (!(await app.match(url))) await keep(app, url, want).catch(() => {});
   }));

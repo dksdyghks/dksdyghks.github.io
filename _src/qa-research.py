@@ -351,7 +351,8 @@ def exercise(browser, room, width):
                 return r.fulfill(json=remote)
             return r.fulfill(json=remote)
         if url.path.startswith("/api/"):
-            return r.fulfill(json={"/api/lib": library, "/api/state": {"files": {}}}.get(url.path, {}))
+            shelf = url.path == "/api/sync" and "lib=1" not in url.query
+            return r.fulfill(json=dict(lib=library, libTag="1", state={"files": {}}) if shelf else {})
         if url.path == f"/{room}/reader-fixture":
             html = (folder / "index.html").read_text()
             # Reuse the published document attributes, CSS and import map,

@@ -279,6 +279,11 @@ ok(!(await bucket.head('files/' + id + '.pdf')) && !(await bucket.head('marks/' 
 { // one cheap request tells a device what changed since the versions it holds
   let y = await j(await call('/sync', {}, T));
   ok(y.status === 200 && y.body.lib && y.body.libTag && y.body.stateTag !== undefined, 'sync with nothing held returns the library and its version');
+  { const { head, get } = bucket; let heads = 0, inGet = 0;   // (the mock's own get looks through head)
+    bucket.head = function (k) { if (!inGet && /^(lib\/index|state)\.json$/.test(k)) heads++; return head.call(this, k); };
+    bucket.get = function (...a) { inGet++; try { return get.apply(this, a); } finally { inGet--; } };
+    await call('/sync?lib=&state=', {}, T); const first = heads; await call('/sync?lib=x&state=x', {}, T); Object.assign(bucket, { head, get });
+    ok(first === 0 && heads === 2, 'the first request of a start waits for no version check'); }
   const tag = y.body.libTag;
   y = await j(await call('/sync?lib=' + tag + '&state=' + (y.body.stateTag || ''), {}, T));
   ok(!y.body.lib && !y.body.state && y.body.libTag === tag, 'nothing changed -> nothing sent');
@@ -375,6 +380,14 @@ ok(!(await bucket.head('files/' + id + '.pdf')) && !(await bucket.head('marks/' 
   ok(h.length === 1 && h[0].n === 4 && h[0].updated === before.updated, 'how it was before the clearing is kept: 4 marks');
   tags = (await j(await call('/marks', {}, T))).body.tags;
   ok(tags[pid] === (await bucket.head('marks/' + pid + '.json')).etag, 'the listing follows the change');
+  {
+    const none = 'f'.repeat(24), one = (await j(await call('/marks/' + pid, {}, T))).body, many = (ids) => call('/marks?ids=' + ids, {}, T).then(j);
+    const got = await many(`${pid},${none},${pid}`);
+    ok(got.status === 200 && JSON.stringify(Object.keys(got.body.docs)) === JSON.stringify([pid]) && Object.keys(one).every((k) => JSON.stringify(got.body.docs[pid][k]) === JSON.stringify(one[k])), 'several papers\' marks in one answer, each as its own route gives it');
+    ok((await many('../lib')).status === 400 && (await many(Array.from({ length: 41 }, (_, i) => String(i).padStart(24, '0')).join())).status === 400 && (await call('/marks?ids=' + pid)).status === 401, 'only paper ids, forty at most, signed in');
+    const was = bucket.get; bucket.get = async function (k, o) { const r = await was.call(this, k, o); return k.startsWith('marks/') ? { ...r, size: 5e6 } : r; };
+    ok(JSON.stringify((await many(pid)).body) === '{"docs":{}}', 'one too big for the answer is left to its own route'); bucket.get = was;
+  }
   y = await restore(h[0].ts);
   ok(y.status === 200 && live(y) === 4 && y.body.tag, 'brought back: 4 marks');
   y = await put([1, 2, 3, 4].map((i) => ({ id: 'm' + i, del: true, t: 5000 })), T2);

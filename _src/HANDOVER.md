@@ -10,11 +10,9 @@
 2. 이 문서와 `_src/README.md`를 읽는다.
 3. 배포 전 점검을 한 번 돌려 지금 상태를 확인한다.
    ```
-   sh _src/predeploy.sh > /tmp/gate.txt
-   grep "^not ok" /tmp/gate.txt
+   sh _src/predeploy.sh
    ```
-   - 원래 실패하던 항목은 `_src/predeploy-known.txt`에 있다. 홈페이지 시험 21건이고 연구실과는 무관하다.
-   - 이 목록 밖의 실패가 새로 생기면 배포하지 않는다.
+   - 모든 단계가 통과해야 한다. 하나라도 실패하면 배포하지 않는다. (12-22부터 알려진 실패는 없다.)
 4. 실서비스를 직접 써 본다. 대상은 소유자의 [1502 연구실](https://0128.kr/1502/)이다. 로그인은 소유자와 합의한 방식으로 한다.
    - 논문 찾기에서 '관습헌법', '국기소각', '선거운동 기간'을 검색한다.
    - 결과 하나를 눌러 논문 창을 열어 본다.
@@ -124,10 +122,7 @@
 2. `git add -A`
 3. `git diff --cached --check -- . ':!1502/kciq' ':!1502/kci'`로 공백 오류를 본다.
 4. 비밀값 grep 결과가 0인지 확인한다.
-5. `sh _src/predeploy.sh > /tmp/gate.txt`를 실행한다. 실패 목록이 `_src/predeploy-known.txt`와 같아야 한다.
-   ```
-   grep "^not ok" /tmp/gate.txt | sed 's/^not ok [0-9]* //;s/^- //' | sort | diff - <(sort _src/predeploy-known.txt)
-   ```
+5. `sh _src/predeploy.sh`를 실행한다. 종료 코드가 0이어야 한다.
 6. 커밋한다. 메시지에는 무엇이 달라졌는지 쓴다.
 7. 푸시한다.
    ```

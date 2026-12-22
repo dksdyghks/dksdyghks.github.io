@@ -373,9 +373,6 @@ export function memoSearch(rows) {
     return found;
   };
 }
-export function filterMemoRows(rows, options) {
-  return memoSearch(rows)(options);
-}
 
 // Stale offline tabs must not replace another tab's bookmarks or unsent edits.
 // Both reads and both writes share the same IndexedDB transaction.

@@ -438,6 +438,9 @@ const NOT_PERSON = /(법|론|학|안|사|어|례|집|권|편|과|약|가|고사|
 // (and the words of the law that read like a 3-syllable name: a party's role, a subject — 채무자_회생법, 공무원_연금법, 임대차_보호)
 const NOT_PERSON_WORD = /^(채무자|채권자|소비자|근로자|노동자|사업자|사용자|이용자|피해자|가해자|소유자|보호자|보험자|수급자|수급인|도급인|임차인|임대인|상속인|피상속인|피고인|피의자|변호인|대리인|신청인|청구인|수형자|장애인|공무원|정당성|임대차|하도급|한중일|남북한|정부안|소수자|이주민|부동산|국회법|선거법)$/;
 const personLike = (n) => !!n && naming.isSurnameStart(n) && (n.length === 3 || (n.length === 4 && /^(남궁|제갈|선우|독고|황보|사공|서문|동방)/.test(n))) && !NOT_PERSON.test(n) && !NOT_PERSON_WORD.test(n);
+// (before a title in words — 김보학_가상 제도의 …, not 민법학_총칙 — a name may end as a subject does; only the subjects' own words are none)
+const SUBJECT = /(?:법|법학|론|강의|강의안|초안|자료|정리|판례|연구|메모|발제|개관|요약|문제|답안|과제|노트|필기|시험|기출|논문|조문|원문|본문|문헌|보고서|총칙|각론|고사|사례|판례집)$/;
+const titled = (t) => /\s/.test(t) && (t.match(/[가-힣]/g) || []).length >= 10;
 function displayName(f) {
   const name = stem(f && f.name);
   const label = /^([^_]{2,20})_(\S.*)$/.exec(name);
@@ -449,10 +452,10 @@ function displayName(f) {
   if (!hasAuthor(name)) return null;
   const cut = name.indexOf('_'), au = name.slice(0, cut).trim(), title = name.slice(cut + 1).trim();
   const parts = au.split(/[\s·ㆍ,]+/).filter((p) => p && p !== '외' && !/^\d+인$/.test(p));
-  if (!title || !parts.length || naming.GENRE.test(au) || !parts.every((p) => personLike(naming.personName(p)))) return null;   // (발표문_…: a label, no author)
+  if (!title || !parts.length || naming.GENRE.test(au) || !parts.every((p) => { const n = naming.personName(p); return personLike(n) || (titled(title) && !!n && n.length === 3 && naming.isSurnameStart(n) && !SUBJECT.test(n) && !NOT_PERSON_WORD.test(n)); })) return null;   // (발표문_…: a label, no author)
   return { au, title };
 }
-const bareTitle = (f) => { const s = stem(f && f.name); return /\s/.test(s) || !/[가-힣]_[가-힣]/.test(s) ? s : s.replace(/_+/g, ' ').trim(); };   // (가상국과_연합의_행정부에_: a download's spaces)
+const bareTitle = (f) => { const s = stem(f && f.name); return /\s/.test(s) || !/[가-힣][_+][가-힣]/.test(s) ? s : s.replace(/[_+]+/g, ' ').trim(); };   // (가상국과_연합의_행정부에_: a download's spaces)
 const nameHtml = (f) => { const d = displayName(f); return d ? `<span class="au">${esc(d.au)}</span> ${esc(d.title)}` : esc(bareTitle(f)); };   // (inside a <b>)
 const shownName = (f) => { const d = displayName(f); return d ? `${d.au}, ${d.title}` : bareTitle(f); };   // in plain words: a tab, a sheet's line, a copied source
 const titleText = (f) => { const d = displayName(f); return d ? d.title : bareTitle(f); };   // a shelf row's first line, and

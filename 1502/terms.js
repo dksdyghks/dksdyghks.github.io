@@ -77,7 +77,6 @@ export function expand(w) {
   return out;
 }
 export function isLegalTerm(w) { const k = tight(w); return !!k && (common.has(k) || byWord.has(k)); }
-export function addTerms(words) { for (const w of words || []) { const k = tight(w); if (k.length >= 2) common.add(k); } }
 // adjacent words that are one term of a group, the longest first ('재량권 일탈 남용' is one idea, not three)
 export function concepts(words) {
   const ws = (words || []).map((w) => String(w || '').trim()).filter(Boolean), out = [];

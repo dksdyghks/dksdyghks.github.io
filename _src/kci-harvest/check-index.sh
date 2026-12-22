@@ -27,16 +27,6 @@ fi
 echo 'Credential matches: 0'
 python3 -B _src/check-public-coverage.py >/dev/null   # (the index whole: every file the manifest's, all in agreement)
 for t in _src/test-kci-*.py; do python3 -B "$t"; done
-rc=0
-NODE_OPTIONS=--test-reporter=tap sh _src/predeploy.sh HEAD >"$tmp/log" 2>&1 || rc=$?
-cat "$tmp/log"
-# predeploy returns 1 for the known home-page cases too. Check all other
-# stages, including errors where no TAP names or only a partial list survived.
-[[ $rc == 1 && $(grep -c '^  통과  ' "$tmp/log") == 6 ]]
-[[ $(grep -c '^  실패  ' "$tmp/log") == 1 ]]
-grep -q '^  실패  앱 테스트 ' "$tmp/log"
-expected=$(grep -c . _src/predeploy-known.txt)
-grep -qx "# fail $expected" "$tmp/log"
-grep '^not ok ' "$tmp/log" | sed -E 's/^not ok [0-9]+ - //' | sort | diff - <(sort _src/predeploy-known.txt)
+sh _src/predeploy.sh HEAD   # (every stage must pass)
 echo "tree=$(git write-tree)" >>"$GITHUB_OUTPUT"
 echo 'changed=true' >>"$GITHUB_OUTPUT"

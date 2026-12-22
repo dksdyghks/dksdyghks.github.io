@@ -51,7 +51,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     try {
       let reach = null; v.api.setReachHandler((ok) => { reach = ok; });
       let out = 0; v.api.setSignedOutHandler(() => { out++; });
-      const s = v.state(v.api.library());
+      const s = v.state(v.api.diagnose());
       await v.advance(v.api.TIMEOUT.LONG - 1); assert.equal(s.done, false);
       await v.advance(1); assert.ok(s.done);
       assert.equal(s.error.code, 'timeout'); assert.equal(s.error.status, 0); assert.equal(s.error.ms, v.api.TIMEOUT.LONG);
@@ -84,10 +84,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const v = await setup();
     try {
       // answered in time: no timer left behind
-      let s = v.state(v.api.library()); await v.advance(100); v.calls.at(-1).head(200, '{"files":[]}'); await v.advance(0);
+      let s = v.state(v.api.diagnose()); await v.advance(100); v.calls.at(-1).head(200, '{"files":[]}'); await v.advance(0);
       assert.deepEqual(s.value, { files: [] }); assert.equal(v.timers.size, 0);
       // headers in time, JSON body never finishes: still a timeout
-      s = v.state(v.api.library()); await v.advance(100); v.calls.at(-1).head(200, '', { hangBody: true });
+      s = v.state(v.api.diagnose()); await v.advance(100); v.calls.at(-1).head(200, '', { hangBody: true });
       await v.advance(v.api.TIMEOUT.LONG); assert.equal(s.error?.code, 'timeout');
       // raw 'text' (KCI) is read here too
       s = v.state(v.api.kciOai({ a: 1 })); await v.advance(100); v.calls.at(-1).head(200, '<x/>'); await v.advance(0); assert.equal(s.value, '<x/>');
@@ -99,7 +99,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       // … but its headers are bounded
       s = v.state(v.api.fileStream('abc')); await v.advance(v.api.TIMEOUT.LONG); assert.equal(s.error?.code, 'timeout');
       // a server's own refusal is still the server's word
-      s = v.state(v.api.library()); await v.advance(1); v.calls.at(-1).head(500, '{"error":"boom"}'); await v.advance(0);
+      s = v.state(v.api.diagnose()); await v.advance(1); v.calls.at(-1).head(500, '{"error":"boom"}'); await v.advance(0);
       assert.equal(s.error.code, 'boom'); assert.equal(s.error.status, 500); assert.equal(v.api.isOffline(s.error), false);
     } finally { v.restore(); }
   });
@@ -176,10 +176,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     try {
       let reach = null, out = 0; v.api.setReachHandler((ok) => { reach = ok; }); v.api.setSignedOutHandler(() => { out++; });
       const real = globalThis.fetch; globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
-      let s = v.state(v.api.library()); await v.advance(0);
+      let s = v.state(v.api.diagnose()); await v.advance(0);
       assert.equal(s.error.code, 'offline'); assert.equal(v.api.isTimeout(s.error), false); assert.equal(reach, false); assert.equal(v.timers.size, 0);
       globalThis.fetch = real;
-      s = v.state(v.api.library()); await v.advance(1); v.calls.at(-1).head(401, '{}'); await v.advance(0);
+      s = v.state(v.api.diagnose()); await v.advance(1); v.calls.at(-1).head(401, '{}'); await v.advance(0);
       assert.equal(s.error.code, 'auth'); assert.equal(out, 1); assert.equal(reach, true);
     } finally { v.restore(); }
   });

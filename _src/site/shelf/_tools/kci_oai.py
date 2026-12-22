@@ -6,17 +6,21 @@ shelf/kci/new.json — the law papers KCI took in over the last eight weeks, new
 shelf/kci/law/YYYY-MM.json — every law paper gathered, kept by the month it came out (YYYY-00 when KCI gives no month),
   of every year the days read bring (the older literature too): [{ id, t, a, j, p, y, m, v, i, s, fp, lp, open, ab }], newest issue first;
   shelf/kci/law/index.json — { months: { "YYYY-MM": count }, back, through }.
-shelf/kci/state.json — { "through": the last day gathered going forward, "back": the earliest day gathered going back }.
+shelf/kci/state.json — { "through": the last day gathered going forward, "back": the earliest day gathered going back,
+  "again": [days to be read once more, the next one first], "part": where a day too long for one run stopped,
+  "counts": { day: how many records KCI gave for it, papers of every field } }. KCI's pages do not say how many there are
+  in all, so a count far below its neighbours', or below what the same day gives later, is how a short reading shows.
 
 KCI's records come by the day they were last changed (a journal's new issue comes in as one batch; OAI has no search), a
 hundred to a page and some seconds a page: the days since the last run are read one page at a time with a pause between
 pages, at most MAX_DAYS days a run and within a time budget; incomplete days remain pending while newer dates can be read
 independently. Going back (--back), the days before the earliest one read are read the same way, newest first, until KCI's
-earliest day is read (every paper KCI holds) — a little every hour, so KCI is never asked much at once. Law papers are told by KCI's subject (법학) or, when
+earliest day is read (every paper KCI holds) — a little every day, so KCI is never asked much at once. Before that, the days
+under "again" are read once more; a day leaves the list only when it has been read whole. Law papers are told by KCI's subject (법학) or, when
 a record has none, by the journal's name.
 
   python3 kci_oai.py ../kci            (the weekly refresh runs it)
-  python3 kci_oai.py ../kci --back     (the hourly gathering of the years before, until done)
+  python3 kci_oai.py ../kci --back     (the daily run: new days, days to read again, the years before)
   python3 kci_oai.py ../kci --file page.xml     (reads one saved page, for a check)
 """
 import datetime, hashlib, html, json, os, re, sys, time, urllib.parse, urllib.request
@@ -154,9 +158,20 @@ def list_page(d, token):
     return ask(params)
 
 
+COUNTS = {}   # the days read whole in this run: how many records KCI gave for each
+
+
+def save_state(path, state):
+    if COUNTS:
+        state['counts'] = dict(sorted({**state.get('counts', {}), **COUNTS}.items()))
+    with open(path, 'w', encoding='utf-8') as fh:
+        json.dump(state, fh)
+
+
 def day(d, started, part=None):
     """Only advance a date after a complete, non-repeating OAI list.
-    A day too long for one run (KCI once re-stamped some 30,000 records on one day) is kept in `part` where it stopped (its
+    A day too long for one run (KCI once re-stamped some 30,000 records on one day), or one KCI stopped answering in the
+    middle of, is kept in `part` where it stopped (its
     continuation and the law papers read so far) and taken up there by the next run; should KCI no longer take that
     continuation, the day is read again from its start."""
     got, seen, tokens, token, expected, base = {}, set(), set(), None, None, 0
@@ -169,15 +184,17 @@ def day(d, started, part=None):
         # Keep the failure visible even when other days or the index build succeed.
         print(f'::warning::KCI {d} page {len(tokens)+1}, {base+len(seen)} records: {reason}', flush=True)
         return None
+    def paused(reason):
+        if part is not None and token:
+            part.clear()
+            part.update(day=d, token=token, n=base + len(seen), got=list(got.values()))
+        return incomplete(reason)
     while True:
         if time.time() - started > BUDGET:
-            if part is not None and token:
-                part.clear()
-                part.update(day=d, token=token, n=base + len(seen), got=list(got.values()))
-            return incomplete('time budget exhausted')
+            return paused('time budget exhausted')
         xml = list_page(d, token)
         if not xml:
-            return incomplete('no OAI response')
+            return paused('no OAI response')
         try:
             root = ET.fromstring(xml)
         except ET.ParseError:
@@ -185,6 +202,7 @@ def day(d, started, part=None):
         errors = nodes(root, 'error')
         if errors:
             if not token and len(errors) == 1 and errors[0].get('code') == 'noRecordsMatch':
+                COUNTS[d] = 0
                 return []
             if resumed and not seen and errors[0].get('code') == 'badResumptionToken':
                 print(f'KCI {d}: the kept continuation is no longer taken; read again from the start', flush=True)
@@ -223,9 +241,14 @@ def day(d, started, part=None):
         if not token:
             if expected is not None and base + len(seen) != expected:
                 return incomplete(f'expected {expected} records')
+            COUNTS[d] = base + len(seen)
             return list(got.values())
         if token in tokens:
             return incomplete('repeated continuation token')
+        # KCI's own figure, in the token (from:until:100:next number): every page but the last holds that many.
+        size = re.fullmatch(r'[\d-]+:[\d-]+:(\d+):\d+', token)
+        if size and len(page) != int(size[1]):
+            return incomplete('short page')
         tokens.add(token)
         time.sleep(1.5)
 
@@ -323,11 +346,63 @@ def archive(dst, recs, through=None, back=None):
         json.dump(idx, fh, ensure_ascii=False, separators=(',', ':'))
 
 
+def keep(dst, got, today, through=None):
+    """the papers of days read from KCI, into the archive and, those of the last eight weeks, into new.json.
+    KCI lists a paper only on the day of its last change, so what it gives now for a day, however old, is how the paper
+    stands now, and replaces the row kept (which does not say its day). Only a day read in parts, over several runs, can
+    bring a paper that changed again meanwhile: that later change is in new.json with its day, and stands."""
+    new_f = os.path.join(dst, 'new.json')
+    recent = {r['id']: r for r in (load_json(new_f) if os.path.exists(new_f) else [])}
+    got = [r for r in got if recent.get(r['id'], {}).get('d', '') <= r.get('d', '')]
+    archive(dst, got, through=through)
+    recent.update((r['id'], r) for r in got)
+    keep_from = (today - datetime.timedelta(days=KEEP_DAYS)).isoformat()
+    out = sorted((r for r in recent.values() if r.get('d', '') >= keep_from), key=lambda r: (r['d'], r['id']), reverse=True)
+    with open(new_f, 'w', encoding='utf-8') as fh:
+        json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))
+    return len(got), len(out)
+
+
+def korea_today():
+    return (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=9)).date()
+
+
+def read_again(dst):
+    """the days under "again" in state.json, in its order, within the time budget. One KCI does not give whole goes to the
+    end, so that days it never gives cannot keep the others from being read; one the time ran out on stays in front."""
+    state_f = os.path.join(dst, 'state.json')
+    state = load_json(state_f) if os.path.exists(state_f) else {}
+    started, failed = time.time(), 0
+    for d in list(state.get('again', [])):
+        part = dict(state.get('part') or {})
+        recs = day(d, started, part)
+        late = time.time() - started > BUDGET
+        if recs is None:
+            failed += 1
+            if not late:
+                state['again'].remove(d)
+                state['again'].append(d)
+            if part.get('day') == d:
+                state['part'] = part
+        else:
+            failed = 0
+            print(d, keep(dst, recs, korea_today())[0], 'law papers, read again', flush=True)
+            state['again'].remove(d)
+            if state.get('part', {}).get('day') == d:
+                del state['part']
+        if not state['again']:
+            del state['again']
+        save_state(state_f, state)
+        if failed == 2 or late:
+            break
+    if state.get('again'):
+        print(len(state['again']), 'days still to be read again')
+
+
 def go_back(dst):
     """the days before the earliest one read, newest first, within the time budget, until KCI's earliest day is read"""
     state_f = os.path.join(dst, 'state.json')
     state = load_json(state_f) if os.path.exists(state_f) else {}
-    today = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=9)).date()
     goal = EARLIEST
     if os.environ.get('KCI_UNTIL'):   # (a gathering of one stretch of the years before, alongside the main one)
         goal = max(goal, datetime.date.fromisoformat(os.environ['KCI_UNTIL']))
@@ -357,8 +432,7 @@ def go_back(dst):
         else:
             fresh = []
         archive(dst, fresh, back=state.get('back'))
-        with open(state_f, 'w', encoding='utf-8') as fh:
-            json.dump(state, fh)
+        save_state(state_f, state)
     part = dict(state.get('part') or {})   # (a long day left part-read by the run before)
     swept_f = os.path.join(dst, 'sweep.json')
     swept = set(load_json(swept_f).get('done', [])) if os.path.exists(swept_f) else set()
@@ -398,10 +472,9 @@ def go_back(dst):
 
 def main(dst, *, seconds=None):
     os.makedirs(dst, exist_ok=True)
-    state_f, new_f = os.path.join(dst, 'state.json'), os.path.join(dst, 'new.json')
+    state_f = os.path.join(dst, 'state.json')
     state = load_json(state_f) if os.path.exists(state_f) else {}
-    have = load_json(new_f) if os.path.exists(new_f) else []
-    today = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=9)).date()
+    today = korea_today()
     last = today - datetime.timedelta(days=1)
     start = datetime.date.fromisoformat(state['through']) + datetime.timedelta(days=1) if state.get('through') else today - datetime.timedelta(days=14)
     if start > last:
@@ -452,20 +525,9 @@ def main(dst, *, seconds=None):
     # Ordering by source day also resolves multiple issue moves of the same ID.
     got = list({r['id']:r for day_key in sorted(rows_by_day)
                 for r in rows_by_day[day_key]}.values())
-    # Old repairs must not replace a more recent change to the same ID.
-    recent = {r['id']:r for r in have}
-    got = [r for r in got if r['id'] not in recent or recent[r['id']].get('d','') <= r.get('d','')]
-    archive(dst, got, through=state.get('through'))
-    keep_from = (today - datetime.timedelta(days=KEEP_DAYS)).isoformat()
-    by = {r['id']: r for r in have if r.get('d', '') >= keep_from}
-    for r in got:
-        by[r['id']] = r
-    out = sorted(by.values(), key=lambda r: (r.get('d', ''), r['id']), reverse=True)
-    with open(new_f, 'w', encoding='utf-8') as fh:
-        json.dump(out, fh, ensure_ascii=False, separators=(',', ':'))
-    with open(state_f, 'w', encoding='utf-8') as fh:
-        json.dump(state, fh)
-    print(len(got), 'gathered,', len(out), 'kept (', days, 'days, through', state.get('through'), ')')
+    kept, out = keep(dst, got, today, state.get('through'))
+    save_state(state_f, state)
+    print(kept, 'gathered,', out, 'kept (', days, 'days, through', state.get('through'), ')')
 
 
 if __name__ == '__main__':
@@ -478,9 +540,10 @@ if __name__ == '__main__':
         started = time.time()
         limit = BUDGET
         main(dest, seconds=min(420,limit))
-        BUDGET = max(0,limit - int(time.time()-started))
-        if BUDGET >= 120:
-            go_back(dest)
+        for step in (read_again, go_back):
+            BUDGET = max(0,limit - int(time.time()-started))
+            if BUDGET >= 120:
+                step(dest)
     else:
         main(sys.argv[1])
 

@@ -573,14 +573,14 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
   // a paper on screen that a later answer told more of (KCI's 권호, month, 피인용, its title as KCI writes it): drawn again in
   // its place
   const repaint = () => {
-    const shelf = shelfTitles();
+    let shelf;
     for (const [r, prior] of drawn) {
       // Another result may confirm or contradict this journal's inferred standing.
       const grade = pfind.gradeOf(r);
       if (r.ver === prior.ver && grade === prior.grade) continue;
       drawn.set(r, {ver:r.ver, grade});
       const el = list.querySelector(`:scope > .kci-item[data-row="${r.n}"]`);
-      if (el) el.outerHTML = ppRow(r, shelf, jOf, kind);
+      if (el) el.outerHTML = ppRow(r, shelf ||= shelfTitles(), jOf, kind);
     }
   };
   // papers that came after the drawing and that a drawing made now would put on this page (above its last row, or filling
@@ -627,9 +627,10 @@ function ppPaint(cIn, c, q, f, v, jl, live) {
       lateNote();
     }
     // a note on what could not be asked, the person's card: below the list, and only while that is out of sight
-    const foot = $('.pp-foot', res), t = ppTrouble(v), unseen = foot && foot.getBoundingClientRect().top > innerHeight;
-    if (unseen && t && list.querySelector('.lrow') && !res.querySelector('.pp-note') && !foot.textContent) foot.innerHTML = `<p class="pp-note">${esc(t.text)}</p>`;
-    if (unseen && !res.querySelector('.pp-who')) { const w = ppWho(v); if (w) foot.insertAdjacentHTML('beforeend', w); }
+    // (asked where it is only when there is something to put there: the rows just written would be laid out for it)
+    const foot = $('.pp-foot', res), t = ppTrouble(v), unseen = () => foot && foot.getBoundingClientRect().top > innerHeight;
+    if (t && list.querySelector('.lrow') && !res.querySelector('.pp-note') && !foot?.textContent && unseen()) foot.innerHTML = `<p class="pp-note">${esc(t.text)}</p>`;
+    if (!res.querySelector('.pp-who')) { const w = ppWho(v); if (w && unseen()) foot.insertAdjacentHTML('beforeend', w); }
     refresh();
     hold();
   };

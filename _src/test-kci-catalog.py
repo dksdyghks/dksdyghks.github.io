@@ -70,6 +70,19 @@ class ExportTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 apply_catalog_keywords([good], f)
 
+    def test_keywords_stay_when_the_kci_record_comes_in(self):
+        # (the export left the author out, KCI's record names one; the reviewed row's own keywords are not KCI's to give)
+        f = self.folder / 'words.tsv'
+        f.write_text(f"{self.aid}\t{annual_fingerprint(dict(self.row, a=''))}\t헌법\n")
+        row = dict(self.row, id=self.aid, open=True)
+        apply_catalog_keywords([row], f)
+        self.assertEqual(row['annual_kw'], '헌법')
+        self.new.write_text(json.dumps(dict(self.row, id='ART000000002', annual_kw='행정법')))
+        for change, want in (({}, '행정법'), ({'annual_kw': '민법'}, '민법'), ({'t': '다른 논문'}, None), ({'fp': '2'}, None)):
+            docs = [{**self.row, 'id': 'ART000000002', 'open': True, **change}]
+            apply_catalog(docs, self.folder)
+            self.assertEqual((len(docs), docs[0].get('annual_kw')), (1, want))
+
 
 if __name__ == '__main__':
     unittest.main()

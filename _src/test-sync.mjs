@@ -64,8 +64,8 @@ async function setup() {
     toast:t=>notices.push(t)
   };
   const lockShown=live(false);
-  const m=await loadShelf(new URL('site/shelf',import.meta.url),'app-marks.js',{...env,lockShown},{expose:['loadMarks']});
-  const f={loadMarks:m.loadMarks,saveMarks:m.saveMarks,takeMarks:m.takeMarks,pushMarks:m.pushMarks,syncMarksAll:m.syncMarksAll,lock(v){lockShown.set(v)}};
+  const m=await loadShelf(new URL('site/shelf',import.meta.url),'app-marks.js',{...env,lockShown},{expose:['loadMarks'],importsFor:{'app-marks.js':{syncOn:true}}});
+  const f={loadMarks:m.loadMarks,saveMarks:m.saveMarks,takeMarks:m.takeMarks,pushMarks:m.pushMarks,syncMarksAll:m.syncMarksAll,fetchAllMarks:m.fetchAllMarks,lock(v){lockShown.set(v)}};
   return {...f, ...env, notices, rec:()=>records.get('book'), run(){const todo=[...timers.values()];timers.clear();for(const fn of todo)fn();}};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -116,4 +116,32 @@ test('server batch cap does not silently drop the last mark',async()=>{
   v.api.putMarks=async(_,marks)=>{sent.push(marks.length);cache.push(...marks);return {marks:cache};};
   await v.saveMarks('book',Array.from({length:20001},(_,i)=>mark(String(i))));
   await v.pushMarks('book');assert.deepEqual(sent,[20000,1]);assert.equal(v.rec().marks.length,20001);assert.equal(v.rec().pending,false);
+});
+test("a new device takes every paper's marks forty in an answer; an older server, or one left out, is asked one by one",async()=>{
+  const ids=Array.from({length:45},(_,i)=>'p'+i);
+  for(const old of [false,true]){
+    const v=await setup(),asked=[],alone=[];
+    Object.assign(v.S,{readerId:'p7',index:{files:ids.map(id=>({id}))}});
+    await v.store.updateMarks('p0',()=>({marks:[],tag:'t'}));                      // (already here)
+    await v.store.updateMarks('p1',()=>({marks:[mark('mine',9)],tag:'',pending:true}));   // (an edit not sent yet)
+    const doc=id=>({marks:[mark('m'+id)],tag:'t'});
+    Object.assign(v.api,{marksTags:async()=>Object.fromEntries([...ids,'gone'].map(id=>[id,'t'])),
+      marksOf:async list=>{asked.push(list.length);return old?{}:Object.fromEntries(list.filter(id=>id!=='p9').map(id=>[id,doc(id)]));},
+      getMarks:async id=>{alone.push(id);return doc(id);}});
+    assert.equal(await v.fetchAllMarks(true),true);
+    assert.deepEqual(asked,[40,4]);
+    assert.deepEqual(alone,old?ids.filter(id=>id!=='p0'&&id!=='p7'):['p9']);
+    const has=await v.store.keys();
+    assert.deepEqual(has.sort(),ids.filter(id=>id!=='p7').sort());
+    const p1=await v.store.get('marks','p1');
+    assert.deepEqual([p1.marks.map(m=>m.id).sort(),p1.pending],[['mine','mp1'],true]);
+  }
+});
+test("marks whose shared answer fails still come one by one, and what came before a failure is kept",async()=>{
+  const ids=['a','b','c'],v=await setup();
+  Object.assign(v.S,{index:{files:ids.map(id=>({id}))}});
+  Object.assign(v.api,{marksTags:async()=>Object.fromEntries(ids.map(id=>[id,'t'])),marksOf:async()=>{throw new Error('500')},
+    getMarks:async id=>{if(id==='c')throw new Error('500');return {marks:[mark('m'+id)],tag:'t'};}});
+  assert.equal(await v.fetchAllMarks(true),true);
+  assert.deepEqual((await v.store.keys()).filter(id=>ids.includes(id)).sort(),['a','b']);
 });

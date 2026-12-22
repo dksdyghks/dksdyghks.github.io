@@ -164,11 +164,6 @@ export function elsewhere(p) {
     ['RISS', 'https://www.riss.kr/search/Search.do?isDetailSearch=N&searchGubun=true&viewYn=OP&query=' + encodeURIComponent(t)],
   ].filter(Boolean);
 }
-// the query is a person: some paper found by it was written by someone of exactly that name (선거 never is; 임지봉 is)
-export function authorAsked(q, rows) {
-  const t = String(q || '').replace(/\s+/g, '');
-  return /^[가-힣]{2,5}$/.test(t) && (rows || []).some((x) => x.authors.includes(t));
-}
 
 export const doiKey = value => catalogueName(value).toLowerCase();
 // One journal can be named in Korean by one provider and English by another.
@@ -179,12 +174,8 @@ export function journalConflict(a, b) {
   return /[가-힣]/.test(x) === /[가-힣]/.test(y);
 }
 // a journal's volume, as the journal itself numbers it: 집 (공법연구 제50집 제3호), 권 (헌법학연구 제30권 제1호), or an issue
-// alone (행정법연구 제68호) — from the journals known here, and from what the shelf's own papers print (learnVolWord, given by
-// the app the issue lines it read from first pages); 권 when nothing says otherwise
-// (the units known for certain, and those learnt from the shelf's papers, are naming.js's: one table for the shelf and the
-// citations)
+// alone (행정법연구 제68호) — from naming.js's table, one for the shelf and the citations; 권 when nothing says otherwise
 export const volWord = (journal) => naming.issueUnit(journal) || '권';
-export const learnVolWord = (journal, issue) => naming.learnIssueUnit(journal, issue);
 // 제50집 제3호 · 제30권 제1호 · 제68호 — x: { journal, v, i } (a journal numbered by issue alone: its one number)
 export function issueText(x) {
   const v = String((x && x.v) || '').trim(), i = String((x && x.i) || '').trim(), w = volWord(x && x.journal);

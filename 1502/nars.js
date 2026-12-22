@@ -63,7 +63,7 @@ export function names(title, n) {
 }
 // name: the law's own name; aliases: what lawyers call it too (laws.lawAliases(name), spaces out): 정보공개법 …
 // → { items, more, next() }: next() gives the next ones ({ items, more }), each name's next page asked only while it has one
-export async function forLaw(name, { aliases = [], limit = 30 } = {}) {
+async function forLaw(name, { aliases = [], limit = 30 } = {}) {
   const full = String(name || '').replace(/\s+/g, ' ').trim();
   if (tight(full).length < 2) return { items: [], more: false, next: async () => ({ items: [], more: false }) };
   const all = [...new Set([tight(full), ...aliases.map(tight)])].filter((n) => n.length >= 2);

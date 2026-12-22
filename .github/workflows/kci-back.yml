@@ -32,7 +32,7 @@ jobs:
       - name: The days before (KCI OAI-PMH)
         timeout-minutes: 52
         env:
-          KCI_BUDGET: '2820'   # (47 minutes: a day KCI changed tens of thousands of records on is taken up run after run)
+          KCI_BUDGET: '2640'   # (44 minutes: a last page KCI does not answer takes 5 more, and a step cut short loses the night's days)
         run: python3 _src/site/shelf/_tools/kci_oai.py 1502/kci --back
       - name: Build the KCI law-paper word index
         run: |

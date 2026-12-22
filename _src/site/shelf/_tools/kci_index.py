@@ -467,7 +467,7 @@ def annual_fingerprint(row):
 
 def apply_catalog(docs, folder):
     """Supplement only. The current OAI and issue archives always own their IDs."""
-    used = {r['id'] for r in docs if r.get('id')}
+    used = {r['id']: r for r in docs if r.get('id')}
     annual = collections.defaultdict(list)
     titles = set()
     for row in docs:
@@ -501,7 +501,7 @@ def apply_catalog(docs, folder):
                 if patch.get(key):
                     row[key] = patch[key]
         row['id'] = aid
-        used.add(aid)
+        used[aid] = row
 
     for name in ('1974-2012', '2013-2017', '2018-2024', '2025-2026'):
         for line in (folder / (name + '.jsonl')).read_text(encoding='utf-8').splitlines():
@@ -513,10 +513,14 @@ def apply_catalog(docs, folder):
             if not citation_key(row) or not row.get('a') or not row.get('t') or not row.get('p'):
                 raise ValueError('Incomplete catalogue row for ' + aid)
             key = (tkey(row['j']), row['y'], tkey(row['t']))
-            if aid in used or key in titles:
+            held = used.get(aid)
+            # A KCI record that has since come in for this paper brings no keywords: the reviewed ones stay with it.
+            if held and row.get('annual_kw') and citation_key(held) == citation_key(row) and tkey(held['t']) == key[2]:
+                held.setdefault('annual_kw', row['annual_kw'])
+            if held or key in titles:
                 continue
             docs.append(row)
-            used.add(aid)
+            used[aid] = row
     return len(seen)
 
 
@@ -531,7 +535,8 @@ def apply_catalog_keywords(docs, path):
         terms[aid] = signature, kw
     for row in docs:
         item = terms.get(row.get('id'))
-        if not item or annual_fingerprint(row) != item[0]:
+        # (KCI's record, once it has come in, names the authors the export left out)
+        if not item or item[0] not in (annual_fingerprint(row), annual_fingerprint(dict(row, a=''))):
             continue
         old = row.get('annual_kw', '')
         seen = {word.strip() for word in old.split(',')}
@@ -576,7 +581,9 @@ def year_month(r):
 
 def row_of(r, journal):
     y, m = year_month(r)
-    cells = [r.get('id', ''), r.get('o', ''), journal, '%04d%02d' % (y, m) if y else '',
+    # The app reads open 0 as "not open" where there is an o, and as "not known" where there is none: a KCI record that
+    # does not answer Y or N goes without its o.
+    cells = [r.get('id', ''), '' if r.get('open') is None else r.get('o', ''), journal, '%04d%02d' % (y, m) if y else '',
              *(num(r.get(k)) or '' for k in ('v', 'i', 'fp', 'lp')), 1 if r.get('open') else 0, num(r.get('c')) or '',
              r.get('doi', ''), '·'.join(r.get('a', [])), r.get('t', ''), re.sub(r'\s+', ' ', r.get('ab', ''))[:LEAD]]
     if r.get('annual_kw'):

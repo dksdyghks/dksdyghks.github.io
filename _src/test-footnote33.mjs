@@ -11,7 +11,7 @@ for(const dir of ['site/shelf','../1502','../0608']){
     const page={n:0,W:550,H:800,items},stats=A.docStats([page]);
     const rd=Object.assign(Object.create(Reader.prototype),{A,stats});
     const at=y=>rd.localFoot({items:page},235,y,2)?.text;
-    return [at(132),at(154),A.flow([page],stats).pages[0].blocks.filter(b=>b.t==='note').map(b=>b.no)];
+    return [at(132),at(154),A.footnotes(page,stats).notes.map(n=>n.no)];
   }
   test(dir+' date wrapping must not shadow real notes with the same number',()=>{
     for(const [head,tail] of [

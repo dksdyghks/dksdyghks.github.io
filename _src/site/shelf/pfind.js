@@ -102,7 +102,6 @@ export function kciParse(xml) {
 }
 
 /* ---------- each source's rows, as the parts of one paper ---------- */
-const person = (s) => naming.personName(s) || papers.clean(s);
 // a title as the others write it: 국회도서관's catalogue marks (' :부제', ' =부제') as KCI's ' - 부제 -', and quotation marks a
 // database doubled (''관습헌법'', ''''관습헌법'''') as one pair. (' = ' before a title in another script, English, is that title
 // in the other tongue, and stays.)
@@ -1108,9 +1107,8 @@ export function journalCounts(f, hidden) {
 /* ---------- 국회입법조사처 보고서 (nars.js): a section under the papers, by the words of their titles — loaded only when
    asked, so the papers never wait for it (and a device whose offline copy lacks the file still finds papers) ----------
    narsSection(sec, q, ui): sec an empty <section> (it stays hidden when nothing is found); ui { upload(files), toast(msg),
-   mine?(title), live?() }. narsForLaw(name, { aliases }): the reports whose title names that law, for 법령. */
+   mine?(title), live?() }. */
 export const narsSection = (sec, q, ui) => import('./nars.js').then((m) => m.mount(sec, q, ui), () => 0);
-export const narsForLaw = (name, opts) => import('./nars.js').then((m) => m.forLaw(name, opts));
 
 /* ---------- 8차: papers about a case (평석) ----------
    aboutCase(no, { shelf }) → Promise<rows[]>: the papers that name the case number (2003두1684, 2007헌마1001) — 국회도서관

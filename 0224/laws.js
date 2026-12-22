@@ -359,8 +359,6 @@ export async function lawOf(q) {
   // (a name lawyers use — 선거법, 국토계획법: via 'abbr', so a screen can say '공직선거법으로 찾았습니다')
   return { name: (idx[d][0] || d) + (m ? ' ' + m[2] : ''), dir: d, ...(d !== base ? { via: 'abbr', asked: String(q).trim() } : {}) };
 }
-// the law an abbreviation stands for ('선거법' → '공직선거법'), or '' — from the list alone, nothing asked
-export const abbrOf = (name) => ABBR[dirOf(name)] || '';
 // '공직선거법으로 찾았습니다': what a screen says when a name lawyers use was read as a law's own (받침 decides 으로/로)
 export const foundAs = (name) => `${name}${josa(name, '으로', '로')} 찾았습니다`;
 // a particle after a word, by its last letter's 받침 (으로/로: ㄹ takes 로)

@@ -498,7 +498,7 @@ function knownJournal(name) { const k = squash(name); return JOURNALS.find(([j])
 export function journalSociety(name) { const k = knownJournal(String(name || '').replace(/[「」『』]/g, '').trim()); return (k && k[1]) || ''; }
 // how a journal numbers its volumes: 집 (공법연구 제50집 제3호), 권 (헌법학연구 제30권 제1호), or by its issues alone (행정법연구
 // 제68호) — as the journals print it (checked on their own pages); '' when it is not known (a name many journals share, 법학논총,
-// is none of these). The app adds what the shelf's own papers print (learnIssueUnit).
+// is none of these).
 const unitKey = (s) => hangulize(String(s || '')).replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase();
 const UNITS = new Map([
   ['공법연구', '집'], ['토지공법연구', '집'], ['헌법논총', '집'], ['중앙법학', '집'], ['입법학연구', '집'], ['법과 정책연구', '집'], ['법과 정책', '집'],
@@ -512,13 +512,6 @@ const UNITS = new Map([
   ['민주법학', '호'], ['법제연구', '호'], ['법제', '호'], ['통일과 법률', '호'], ['민사법학', '호'], ['입법과 혁신', '호'], ['인도법논총', '호'], ['일감법학', '호'],
 ].map(([j, w]) => [unitKey(j), w]));
 export const issueUnit = (journal) => UNITS.get(unitKey(journal)) || '';
-// a unit learnt from an issue a paper prints with its journal's name (제19집 제2호 → 집; 제68호 alone → 호); one known stays
-export function learnIssueUnit(journal, issue) {
-  const k = unitKey(journal), m = /제\s*\d+\s*([권집])/.exec(String(issue || ''));
-  if (!k || UNITS.has(k)) return;
-  if (m) UNITS.set(k, m[1]);
-  else if (/^제\s*\d+\s*호$/.test(String(issue || '').trim())) UNITS.set(k, '호');
-}
 // 8차: a paper's line that names its journal but no volume or issue (권호 확인 필요): the app marks it from this
 export const issuePartial = (info) => !!(info && info.journal && !String(info.issue || '').trim());
 function knownJournalAt(line) {   // a line that starts with a known journal's name (a header like 「경제규제와 법(Journal of …)」 or a footer)
@@ -951,6 +944,7 @@ export function tidyFileName(name) {
 export function downloadName(name) {
   const s = String(name || '').normalize('NFC').replace(/(?:\.pdf)+$/i, '').trim();
   if (/^(?:KCI_FI|ART)\d{9}(?:\s*\(\d+\))?$/i.test(s)) return '';
+  if (/^(?:KBB_SCHOLAR_)?kyobo[_-]?\d+(?:\s*\(\d+\))?$/i.test(s)) return '';   // (KBB_SCHOLAR_kyobo_16500000: the shop's number, no title)
   if (/^KBB_SCHOLAR_/i.test(s)) return s.replace(/^KBB_SCHOLAR_/i, '').replace(/^\d{1,2}\s*\.\s*(?=\S)/, '').trim();
   if (/^(?:KCI_FI\d+|EBSCO-FullText-[\d_]+|ProQuestDocuments-[\d-]+|[a-z]{2,6}\d{2,4}|1-s2\.0-S[\dX]+-main|s\d{5}-\d{3}-\d{4,5}-[\dA-Za-z]|\d+-\d+-\d+-[A-Z]{2}|[A-Za-z]+(?:-[A-Za-z]+)?-\d{4}|\d{8,}|[A-Z0-9_]{6,}|document\s*\(\d+\)|download(?:\s*\(\d+\))?|fulltext\d*|article\d*)$/i.test(s)) return '';
   return null;
@@ -982,6 +976,12 @@ export function nameParts(fileName) {
   const dl = downloadName(s);
   if (dl === '') return { authors: null, title: '' };
   if (dl !== null) s = dl;
+  // 02+홍길동+김철수: the paper's place in the issue and its authors; 제목의+낱말: a download's spaces
+  if (/[가-힣]/.test(s) && /^[^\s+]+(?:\+[^\s+]+)+$/.test(s)) {
+    const parts = s.split('+').slice(1);
+    if (/^\d{1,3}\+/.test(s) && parts.length <= 6 && parts.every((p) => /^[가-힣]{2,4}$/.test(p) && fileName1(p))) return { authors: parts.map(fileName1), title: '' };
+    s = s.replace(/\+/g, ' ');
+  }
   let authors = null, title = s;
   const at = s.indexOf('_');
   if (at > 0) {
@@ -1193,12 +1193,3 @@ export function withBand(p1, band, items) {
   const add = (items || []).filter((i) => i.y > band.y0 && i.y - i.h < band.y1);
   return add.length ? { ...p1, items: [...p1.items, ...add] } : p1;
 }
-export function nameFromPages(p1, p2) {   // "저자_제목", or null when either is unclear
-  const r = readFirstPages(p1, p2);
-  return r && r.name ? { name: r.name, title: r.title, authors: r.authors } : null;
-}
-export function paperInfo(p1, p2) {   // { journal, society, issue, date } (any may be ''), or null
-  const r = readFirstPages(p1, p2);
-  return r && (r.journal || r.date) ? { journal: r.journal, society: r.society, issue: r.issue, date: r.date } : null;
-}
-export const __lines = (pg) => lines(pg);   // (for the tests: a page's lines as read here)

@@ -940,7 +940,6 @@ export function missingCites(no, hint = {}, miss = missOf(no) || {}) {
   const full = dc && dc.book && (!hint.date || dc.date === hint.date) ? citeLine({ ...dc, no, joined }) : short;
   return { short, full, joined, dated: !!date };
 }
-export const missingCite = (no, hint = {}) => missingCites(no, hint).short;
 
 /* ---------------- the digest's holdings, shown ---------------- */
 // a decision's name and day, for a line of a list (관련 결정): the decision kept here, else the list's line for its number

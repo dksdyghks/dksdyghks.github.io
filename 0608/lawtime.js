@@ -191,9 +191,6 @@ export function oldCite(law, article, next, type = '') {
   const num = next.no ? ` ${next.type || type || '법률'} 제${String(next.no).replace(/^0+/, '')}호로` : '';
   return `구 ${name}(${dots(next.d)}${num} ${how}되기 전의 것)${art ? ' ' + art : ''}`;
 }
-// the day a decision or a judgment gives to start from: its own day (선고일·결정일). The day of the act a case turns on is
-// not in the data; the reader sets it.
-export const caseDay = (d) => validDay(d && d.date);
 
 /* ---------------- drawing ---------------- */
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

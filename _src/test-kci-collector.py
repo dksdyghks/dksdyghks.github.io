@@ -4,7 +4,7 @@ from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent / 'site' / 'shelf' / '_tools'))
 import kci_oai as o
-from kci_index import case_refs
+from kci_index import case_refs, row_of
 def page(i=1,token='',total=1):
     return f'''<OAI-PMH xmlns="urn:test"><ListRecords><record><header><identifier>oai:kci.go.kr:ARTI/{i}</identifier>
     <datestamp>2026-12-01</datestamp></header><metadata><a:article xmlns:a="urn:law" article-id="ART12345678{i}">
@@ -64,6 +64,81 @@ class TestKCI(unittest.TestCase):
             rec = o.records(xml)[0]
             self.assertIs(rec.get('open'), want)
             self.assertEqual('open' in rec, want is not None)
+
+    def test_a_record_without_an_answer_is_published_as_not_known(self):
+        # (the app takes open 0 for "not open" only beside an o)
+        for flag, want in [('Y', ['1', '1']), ('N', ['1', '0']), ('', ['', '0'])]:
+            xml = page().replace('</a:article>', f'<a:orte-open-yn>{flag}</a:orte-open-yn></a:article>')
+            cells = row_of(o.records(xml)[0], 0).split('\t')
+            self.assertEqual([cells[1], cells[8]], want)
+
+    def read_again(self, d, again, answers, **state):
+        f = Path(d, 'state.json')
+        if again:
+            f.write_text(json.dumps(dict(state, back='2013-03-21', again=again)))
+        with patch.object(o, 'day', side_effect=answers) as poll, patch.object(o, 'korea_today', return_value=o.datetime.date(2026,12,22)):
+            o.read_again(d)
+        return [c.args[0] for c in poll.call_args_list], json.loads(f.read_text())
+
+    def test_days_kci_never_gives_do_not_keep_the_others_from_being_read(self):
+        days = ['2026-12-0%d' % n for n in range(6, 0, -1)]
+        bad = days[:2]
+        with tempfile.TemporaryDirectory() as d:
+            # two in a row end a run, and go behind the rest; a day leaves the list only when it has been read whole
+            first, state = self.read_again(d, days, [None, None])
+            self.assertEqual((first, state['again']), (bad, days[2:] + bad))
+            second, state = self.read_again(d, None, [[]] * 4 + [None, None])
+            self.assertEqual((second, state['again']), (days[2:] + bad, bad))
+            self.read_again(d, None, [[], []])
+            state = json.loads(Path(d, 'state.json').read_text())
+            self.assertEqual({k: v for k, v in state.items() if k != 'counts'}, {'back': '2013-03-21'})
+            self.assertEqual(self.read_again(d, None, [])[0], [])
+
+    def test_a_day_the_time_ran_out_on_is_the_next_one_read(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(o, 'BUDGET', -1):
+            asked, state = self.read_again(d, ['2026-12-02', '2026-12-01'], [None])
+            self.assertEqual((asked, state['again']), (['2026-12-02'], ['2026-12-02', '2026-12-01']))
+
+    def test_a_day_read_again_brings_corrections_but_never_undoes_a_later_change(self):
+        row = o.records(page())[0]
+        law = lambda d: {r['id']: r for f in Path(d, 'law').glob('????-??.json') for r in json.loads(f.read_text())}
+        feed = lambda d: [(r['id'], r['d']) for r in json.loads(Path(d, 'new.json').read_text())]
+        listed = {k: v for k, v in row.items() if k != 'o'}   # (held from a journal's list: neither number nor answer)
+        for held in (row, listed):
+            with tempfile.TemporaryDirectory() as d:
+                o.archive(d, [held])                            # the archive does not say the day of what it holds
+                self.read_again(d, ['2026-12-01'], [[dict(row, t='정정한 제목', open=False)]])
+                self.assertEqual((law(d)[row['id']]['t'], law(d)[row['id']]['open'], law(d)[row['id']]['o']), ('정정한 제목', False, '1'))
+                self.assertEqual(feed(d), [(row['id'], '2026-12-01')])
+                self.read_again(d, ['2026-12-01'], [[row]])     # the answer withdrawn: not known, not the old one
+                self.assertNotIn('open', law(d)[row['id']])
+        with tempfile.TemporaryDirectory() as d:
+            # changed again (and moved to October) while its older day was being read in parts
+            o.keep(d, [dict(row, t='나중 제목', m='10', d='2026-12-20')], o.datetime.date(2026,12,22))
+            other = dict(row, id='ART999999999', d='2026-07-01')
+            self.read_again(d, ['2026-07-01'], [[dict(row, d='2026-07-01'), other]])
+            self.assertEqual((law(d)[row['id']]['t'], law(d)[row['id']]['m']), ('나중 제목', '10'))
+            self.assertIn(other['id'], law(d))
+            self.assertEqual(feed(d), [(row['id'], '2026-12-20')])   # (an old day is no news)
+
+    def test_a_long_day_read_again_goes_on_where_kci_stopped_answering(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(o.time, 'sleep'), patch.object(o, 'COUNTS', {}):
+            f = Path(d, 'state.json'); f.write_text(json.dumps({'again': ['2026-12-01']}))
+            token = '2026-12-01:2026-12-01:1:2'
+            with patch.object(o, 'ask', side_effect=[page(1, token, 2), None]):
+                o.read_again(d)
+            state = json.loads(f.read_text())
+            self.assertEqual((state['again'], state['part']['token'], state['part']['n']), (['2026-12-01'], token, 1))
+            self.assertFalse(Path(d, 'law').exists())
+            with patch.object(o, 'ask', side_effect=[page(2, '', 2)]) as ask:
+                o.read_again(d)
+            self.assertEqual(ask.call_args.args[0]['resumptionToken'], token)
+            self.assertEqual(json.loads(f.read_text()), {'counts': {'2026-12-01': 2}})
+            self.assertEqual(len(json.loads(Path(d, 'law/2026-11.json').read_text())), 2)
+
+    def test_a_page_shorter_than_its_token_says_is_not_a_whole_day(self):
+        with patch.object(o, 'ask', side_effect=[page(1, '2026-12-01:2026-12-01:100:2')]):
+            self.assertIsNone(o.day('2026-12-01', time.time()))
 
     def read(self,*pages):
         with patch.object(o,'ask',side_effect=pages) as ask, patch.object(o.time,'sleep'):

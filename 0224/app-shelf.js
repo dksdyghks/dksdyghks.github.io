@@ -316,7 +316,6 @@ function listHeadInner(label) {   // the list's heading, with 전체 선택 at i
   const mf = S.view.kind === 'home' && !S.q && S.indexKnown && !narrow() && anyMarked() ? mfHtml() : '';
   return `<h2 class="sec-h">${esc(label)}</h2>${mf}${boxes() ? `<button type="button" class="sec-act" data-selall>${allPicked() ? '선택 해제' : '전체 선택'}</button>` : ''}`;
 }
-function listHead(label) { return `<div class="list-h">${listHeadInner(label)}</div>`; }
 function pickAll() {   // everything in this list, or nothing if it already was
   const all = shownItems();
   if (allPicked()) S.select = null;

@@ -105,7 +105,7 @@ async function syncMarksAll() {
 }
 
 /* ---------- every paper's marks kept on this device as well (for 찾기, also without internet) ----------
-   One small request lists every paper's marks version; only papers whose marks changed are fetched. */
+   One small request lists every paper's marks version; only papers whose marks changed are fetched, forty in an answer. */
 let marksCache = null, allMarksAt = 0, allMarksP = null;
 function fetchAllMarks(force) {
   if (allMarksP) return allMarksP;
@@ -116,13 +116,18 @@ function fetchAllMarks(force) {
       const tags = await api.marksTags();
       allMarksAt = Date.now();
       const known = new Set(S.index.files.map((f) => f.id));
+      const want = [];
       for (const [id, tag] of Object.entries(tags)) {
-        if (!known.has(id) || id === S.readerId) continue;   // the open paper keeps itself up to date
-        const local = await store.get('marks', id);
-        if (local && local.tag === tag) continue;
-        const r = await api.getMarks(id);
-        await takeMarks(id, r.marks || [], r.tag || tag);
-        changed = true;
+        if (known.has(id) && (await store.get('marks', id))?.tag !== tag) want.push(id);
+      }
+      for (let i = 0; i < want.length; i += 40) {
+        const ids = want.slice(i, i + 40), docs = ids.length > 1 ? await api.marksOf(ids).catch(() => ({})) : {};   // (no such answer: one by one, so what comes is kept)
+        for (const id of ids) {
+          if (id === S.readerId) continue;   // the open paper keeps itself up to date
+          const r = docs[id] || await api.getMarks(id);
+          await takeMarks(id, r.marks || [], r.tag || tags[id]);
+          changed = true;
+        }
       }
     } catch (e) { /* offline or busy: next time */ }
     if (changed) marksCache = null;

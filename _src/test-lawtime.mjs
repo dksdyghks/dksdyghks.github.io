@@ -127,7 +127,7 @@ for (const dir of dirs) {
     assert.equal(T.asOf([{ d: '2020-01-01', eff: '2020-07-01', text: 'x', how: 'start' }], '2020-03-01').state, 'unknown');
     assert.equal(T.validDay('2024-02-29'), '2024-02-29'); assert.equal(T.validDay('2023-02-29'), '');
     assert.equal(T.dots('20151224'), '2015. 12. 24.'); assert.equal(T.dash('2015. 12. 24.'), '2015-12-24');
-    assert.equal(T.caseDay({ date: '2021. 2. 25.' }), '2021-02-25'); assert.equal(T.caseDay({}), '');
+    assert.equal(T.validDay('2021. 2. 25.'), '2021-02-25'); assert.equal(T.validDay(), '');
   });
   test(dir + ' drawing: the table escapes the law\'s text, the line of time has a dot a version', () => {
     const html = T.diffHtml(T.structDiff('① <개정 2010. 1. 25.> A & B', '① <개정 2010. 1. 25.> A & C'));

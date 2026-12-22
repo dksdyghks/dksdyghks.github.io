@@ -35,7 +35,8 @@ test('unnamed publisher download needs matching printed authors and one record',
   const {confirmOf}=await setup();
   assert.equal((await confirmOf(f,read())).name,joined);
   assert.equal((await confirmOf(f,read(null,'다른 사람'))).name,null);
-  assert.equal((await (await setup([row,{...row,id:'ART002985614'}])).confirmOf(f,read())).name,null);
+  assert.equal((await (await setup([row,{...row,id:'ART002985614'}])).confirmOf(f,read())).name,joined);   // (one paper numbered twice)
+  assert.equal((await (await setup([row,{...row,id:'ART002985614',a:['이동원']}])).confirmOf(f,read())).name,null);
 });
 test('a repeated but wrong author, title or DOI must not replace a filename',async()=>{
   const r=read(row.a);
@@ -50,7 +51,7 @@ test('a repeated but wrong author, title or DOI must not replace a filename',asy
 });
 test('failed local index, disabled naming and manual locks never force a new name',async()=>{
   const {confirmOf,kciq,calls,S,nameFree}=await setup();
-  kciq.article=async()=>{throw Error('offline')};
+  kciq.article=kciq.search=async()=>{throw Error('offline')};
   assert.equal((await confirmOf(file,read())).name,null);
   assert.equal(nameFree({...file,nameLock:true}),false);
   assert.equal(nameFree({...file,orig:'original.pdf'}),false);
@@ -133,4 +134,36 @@ test('no underscore is shown: the title, and its author or label apart',async()=
   assert.deepEqual(at('가상국과_연합의_행정부에_.pdf'),['','가상국과 연합의 행정부에']);
   assert.equal(displayName({name:'KCI_FI000000001.pdf'}),null);
   assert.equal(shownName({name:'홍길동_가상 계약과 공익.pdf'}),'홍길동, 가상 계약과 공익');
+});
+// The file names a real shelf held on 12-22: a shop's number, an issue's place with its authors, a KCI number the index has not
+const page=(...l)=>l.join('\n')+'\nⅠ. 서 론\n'+'이 글은 시험을 위하여 지어낸 본문이다. '.repeat(20);
+test('a shop number and 02+authors are no title against the page',()=>{
+  assert.deepEqual(naming.nameParts('KBB_SCHOLAR_kyobo_16500000.pdf'),{authors:null,title:''});
+  assert.deepEqual({...naming.nameParts('02+박호현+이동원.pdf')},{authors:['박호현','이동원'],title:''});
+  assert.deepEqual(naming.nameParts('06+이동원.pdf').authors,['이동원']);
+  assert.equal(naming.nameParts('가상국의+선거법+이해.pdf').title,'가상국의 선거법 이해');
+});
+test('the text of the first page alone tells a paper: its title, then every author',async()=>{
+  const store={get:async(s)=>s==='texts'?{pages:[text]}:null,put:async()=>{}};
+  let text=page('가상법학 제17권 제1호 (2025. 3.)',title.slice(0,20),title.slice(20)+'*','박 호 현**  이 동 원***');
+  const S={prefs:{},info:{},cached:new Set()};
+  const kciq={article:async()=>null,search:async()=>({rows:[row,{...row,id:'ART002985699',t:'선거 제도의 이해와 전망에 관하여'}],total:2})};
+  const m=await loadShelf(dir,'app-paper-info.js',{naming,biblio,papers,S,LOCAL_KCI:true,kciq,kci:{...kci,journals:async()=>[]},research:{mine:async()=>null},store,texted:new Set(),infoAsked:new Set()},{expose:['rowOfText','rowName']});
+  assert.equal((await m.rowOfText([text],null,'x.pdf')).id,row.id);
+  assert.equal(await m.rowOfText([page(title,'박 호 현')],null,'x.pdf'),null);      // one author missing
+  assert.equal(await m.rowOfText([page('다른 제목의 글','박 호 현  이 동 원')],null,'x.pdf'),null);
+  const c=await m.confirmOf({id:'k',name:'KBB_SCHOLAR_kyobo_16500000.pdf'},{title:'',authors:null,ev:{page:{},texts:[text]}});
+  assert.equal(c.name,joined);
+});
+test('a number for a name gives way to what page 1 says; a name with words does not',async()=>{
+  const {confirmOf}=await setup([]);
+  const r={title:'색인에 없는 산업 보안 연구의 과제',authors:['박호현'],ev:{page:{title:'색인에 없는 산업 보안 연구의 과제',authors:['박호현']},texts:['색인에 없는 산업 보안 연구의 과제\n박호현']}};
+  assert.equal((await confirmOf({name:'KBB_SCHOLAR_kyobo_16500000.pdf'},r)).name,'박호현_색인에 없는 산업 보안 연구의 과제');
+  assert.equal((await confirmOf({name:'내가 받은 산업 보안 자료.pdf'},r)).name,null);
+});
+test('a person whose name ends as a subject does is shown apart from a title in words',async()=>{
+  const {titleText,authorText}=await loadShelf(dir,['app-ui.js','app-paper-info.js'],{naming,biblio,papers,kci},{expose:['titleText','authorText'],swapDeclared:true});
+  assert.deepEqual([authorText({name:'김보학_가상 제도의 완성을 위한 개선 방안.pdf'}),titleText({name:'김보학_가상 제도의 완성을 위한 개선 방안.pdf'})],['김보학','가상 제도의 완성을 위한 개선 방안']);
+  assert.equal(authorText({name:'민법학_총칙과 물권의 이해를 위한 강의 노트.pdf'}),'');
+  assert.equal(authorText({name:'민법_총칙.pdf'}),'');
 });

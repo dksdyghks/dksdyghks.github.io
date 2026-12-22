@@ -20,9 +20,9 @@ step() {
   rm -f "$log"
 }
 tests() {
-  out="$(node --test _src/test-*.mjs 2>&1)"; rc=$?
+  out="$(node --test --test-reporter=tap _src/test-*.mjs 2>&1)"; rc=$?
   echo "$out" | grep -E '^# (tests|pass|fail)'
-  [ $rc -eq 0 ] || { echo "$out" | grep -E '^not ok' | head -n 30; return 1; }
+  [ $rc -eq 0 ] || { echo "$out" | grep -m 30 '^not ok' || echo "$out" | tail -n 30; return 1; }
 }
 step "원본과 배포본 일치 (sync-research.py)"      python3 -B _src/sync-research.py
 step "방별 차이 (room-drift.py)"                  python3 -B _src/room-drift.py

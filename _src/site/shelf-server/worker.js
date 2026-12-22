@@ -190,7 +190,7 @@ async function shelfRoute(req, env, ctx, url, p) {
         if (m === 'PUT') return await putMeta(req, env, p[2], p[3]);
         break;
       case 'marks':
-        if (p.length === 2 && m === 'GET') return await marksTags(env);
+        if (p.length === 2 && m === 'GET') return url.searchParams.has('ids') ? await marksOf(env, url) : await marksTags(env);
         if (!ID.test(p[2] || '')) return err('bad_id', 400);
         if (p.length === 3 && m === 'GET') return await getMarks(env, p[2]);
         if (p.length === 3 && m === 'PUT') return await putMarks(req, env, p[2]);
@@ -2816,6 +2816,22 @@ async function marksTags(env) {
   return json({ tags });
 }
 
+// ?ids=a,b,… (40 at most): those papers' marks in one answer, { docs: { id: as getMarks answers } }, each put in as stored
+// (not parsed: little CPU). One left out — none kept, or past 4 MB in all — is asked for alone.
+async function marksOf(env, url) {
+  const ids = [...new Set(url.searchParams.get('ids').split(','))];
+  if (ids.length > 40 || !ids.every((id) => ID.test(id))) return err('bad_id', 400);
+  let left = 4e6;
+  const docs = await Promise.all(ids.map(async (id) => {
+    const o = await env.BUCKET.get('marks/' + id + '.json');
+    if (!o) return '';
+    if (o.size > left) { await o.body.cancel(); return ''; }
+    left -= o.size;
+    return `"${id}":{"tag":"${o.etag}",${(await o.text()).slice(1)}`;
+  }));
+  return new Response(`{"docs":{${docs.filter(Boolean).join(',')}}}`, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+}
+
 /* ---------------- backups ----------------
    Before the first change of a day, the way things were is kept: a paper's marks under backup/marks/<id>/, the library
    under backup/lib/. Nothing runs on a timer and nothing is copied that did not change. Kept for 60 days. */
@@ -2915,17 +2931,20 @@ async function putMarks(req, env, id) {
 async function pull(env, url) {
   const q = url.searchParams, out = {};
   const look = async (key, have, name) => {
-    const h = await env.BUCKET.head(key);
-    if (!h) return;
-    out[name + 'Tag'] = h.etag;
-    if (h.etag === have) return;
+    if (have) {   // (a device with nothing yet is given it at once)
+      const h = await env.BUCKET.head(key);
+      if (!h) return;
+      if (h.etag === have) { out[name + 'Tag'] = have; return; }
+    }
     const o = await env.BUCKET.get(key);
     if (o) { out[name] = await o.json(); out[name + 'Tag'] = o.etag; }
   };
-  await look('lib/index.json', q.get('lib') || '', 'lib');
-  await look('state.json', q.get('state') || '', 'state');
   const id = q.get('marks');
-  if (id && ID.test(id)) await look('marks/' + id + '.json', q.get('mtag') || '', 'marks');
+  await Promise.all([
+    look('lib/index.json', q.get('lib'), 'lib'),
+    look('state.json', q.get('state'), 'state'),
+    id && ID.test(id) && look('marks/' + id + '.json', q.get('mtag'), 'marks'),
+  ]);
   return json(out);
 }
 

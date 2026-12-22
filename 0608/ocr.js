@@ -89,27 +89,6 @@ export async function readPage(pdfPage, lang = 'kor') {
   } finally { c.width = c.height = 0; }
 }
 
-// One band of a page read again, much larger (about 600 dpi on its own): small print the whole-page reading got wrong —
-// an author's name set letter-spaced (임 지 봉) — comes out right this way. y0, y1 are parts of the page (0..1); the lines
-// come back placed on the whole page, as readPage gives them.
-export async function readBand(pdfPage, y0, y1, lang = 'kor') {
-  const v1 = pdfPage.getViewport({ scale: 1 });
-  const scale = Math.min(8, Math.max(3, 3800 / v1.width));
-  const vp = pdfPage.getViewport({ scale });
-  const top = Math.max(0, Math.floor(y0 * vp.height)), bottom = Math.min(Math.ceil(vp.height), Math.ceil(y1 * vp.height));
-  const c = document.createElement('canvas');
-  c.width = Math.floor(vp.width); c.height = Math.max(1, bottom - top);
-  const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-  ctx.translate(0, -top);
-  await pdfPage.render({ canvasContext: ctx, viewport: vp }).promise;
-  try {
-    const lines = await recognize(c, lang);
-    const H = vp.height, hb = c.height;
-    return lines.map(([x0, a, x1, b, words]) => [x0, r4((top + a * hb) / H), x1, r4((top + b * hb) / H), words]);
-  } finally { c.width = c.height = 0; }
-}
-
 // the words of a page as plain text, a line to a line (for search)
 export function textOf(lines) {
   return (lines || []).map((l) => l[4].map((w) => w[2]).join(' ')).join('\n');

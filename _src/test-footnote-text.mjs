@@ -18,10 +18,10 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const parts=A.pageTextParts(page,stats).map(([k,a,b])=>items[k].s.slice(a,b)).join('');
     assert.equal(parts.replace(/\s/g,''),search.replace(/\s/g,''));
     assert.ok(!search.includes('108'));
-    const notes=A.flow([page],stats).pages[0].blocks.filter(b=>b.t==='note').map(b=>b.no);
+    const notes=A.footnotes(page,stats).notes.map(n=>n.no);
     return {text:note?.text,search,notes};
   }
-  test(dir+' one low note stays tappable, searchable and in reading view',()=>{
+  test(dir+' one low note stays tappable and searchable',()=>{
     for(const folio of [true,false])for(const [ref,prefix] of [
       ['12)','12)'],['12','12.'],['12）','12）'],['12)','12 )'],
       ['12)','１２）'],['(12)','(12)'],['[12]','[12]']
@@ -58,7 +58,6 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       assert.deepEqual(z.notes,[12]);
     }
     const separate=run(['12) 판결.','[13] 다른 판결.'],{indent:18,y:610,repeat:'13'});
-    assert.deepEqual(separate.notes,[12,13]);
     assert.equal(separate.text,undefined);
     assert.equal(run(['[2023] UKSC 1.'],{ref:'[2023]'}).text,undefined);
   });

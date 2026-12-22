@@ -161,7 +161,6 @@ export const devices = () => call('/devices').then((d) => d.devices);
 export const dropDevice = (id) => call('/devices/' + id, { method: 'DELETE' });
 export const makeShareKey = (name) => call('/devices/sharekey', { method: 'POST', body: { name } });
 
-export const library = () => call('/lib');
 export const diagnose = () => call('/diag');   // which outside sources (KCI, 법령, 국회, 공공데이터) answer from where this device is
 export const publicData = (path, params) => call('/data/' + path + '?' + new URLSearchParams(params));
 export const publicDataText = (path, params) => call('/data/' + path + '?' + new URLSearchParams(params), { raw: true }).then((r) => r.text());   // an answer in XML (법제처)   // 공공데이터포털 (헌재 판례정보 and the like), through the server, which holds the key
@@ -195,7 +194,6 @@ async function guarded(name, ask, mark = true) {
 // KCI's own Open API (논문 검색: articleSearch by title and the like, articleDetail by id) — KCI's XML answer, the key taken out.
 // mark: false for a way of asking KCI may not take (by author alone): its refusal is not KCI's refusal of the key
 export const kciSearch = (params, { mark = true } = {}) => guarded('kci', () => call('/kci/search?' + new URLSearchParams(params), { raw: 'text' }), mark);
-export const foreignText = (id) => call('/foreign/' + encodeURIComponent(id), { raw: true }).then((r) => r.text());   // 비교법 원문 (일본·미국·캐나다), as the source gives it
 export const kciOai = (params) => call('/kci/oai?' + new URLSearchParams(params), { raw: true }).then((r) => r.text());   // KCI's OAI-PMH through the server (a whole record, with the full abstract)
 // a paper's openly-posted PDF, found and fetched by the server: { blob, host }, or (asked with probe: true) { host } when
 // one is there — null when none is open
@@ -232,11 +230,11 @@ export const atticRestore = (id) => call('/attic/' + id + '/restore', { method: 
 
 export const getMarks = (id) => call('/marks/' + id);
 export const putMarks = (id, marks) => call('/marks/' + id, { method: 'PUT', body: { marks } });
+export const marksOf = (ids) => call('/marks?ids=' + ids.join(',')).then((d) => (d && d.docs) || {});   // up to 40 papers' marks in one answer, by id (an older server gives none: each is then asked for alone)
 export const marksTags = () => call('/marks').then((d) => (d && d.tags) || {});   // every paper's marks version, in one answer
 export const marksHistory = (id) => call('/marks/' + id + '/history').then((d) => (d && d.list) || []);
 export const restoreMarks = (id, ts) => call('/marks/' + id + '/restore', { method: 'POST', body: { ts } });
-export const getState = () => call('/state');
-export const sync = (q) => call('/sync?' + new URLSearchParams(q), { timeout: TIMEOUT.QUICK });   // (asked every few seconds: a silent server must not stall the loop)
+export const sync = (q, timeout = TIMEOUT.QUICK) => call('/sync?' + new URLSearchParams(q), { timeout });   // (asked every few seconds: a silent server must not stall the loop)
 export const putState = (files) => call('/state', { method: 'PUT', body: { files } });
 export const getPrefs = () => call('/prefs');
 export const putPrefs = (hidden) => call('/prefs', { method: 'PUT', body: { hidden } });

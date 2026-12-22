@@ -57,7 +57,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       assert.match(A.pageText(page,stats),/행정소송법 제23조 제2항/);
       assert.ok(A.pageText(page,stats).includes(marker));
       assert.equal(A.pageTextParts(page,stats).map(([k,a,b])=>page.items[k].s.slice(a,b)).join('').replace(/\s/g,''), A.pageText(page,stats).replace(/\s/g,''));
-      assert.deepEqual(A.flow([page],stats).pages[0].blocks.filter(b=>b.t==='note').map(b=>b.no),[12]);
+      assert.deepEqual(A.footnotes(page,stats).notes.map(n=>n.no),[12]);
     }
   });
   if(dir!=='site/shelf') test(dir+' all changed modules have fresh versioned and offline import paths',()=>{
