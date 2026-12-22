@@ -1719,20 +1719,20 @@ async function checkPin(req, env, ctx, pinIn, test) {   // (test: the check of w
   const name = String(now).padStart(15, '0') + '-' + token().slice(0, 10);
   const later = (w) => { if (ctx && ctx.waitUntil) ctx.waitUntil(w.catch(() => {})); else return w.catch(() => {}); };
   const lockedUntil = (list) => list[Math.max(0, list.length - TRY_IP)].at + TRY_HOUR;   // when fewer than TRY_IP are left in the hour
+  // the try is written down before anything is counted (tries made at once all count one another), for this address and for
+  // everyone; then both are counted: two waits on the bucket, not four
+  await Promise.all([env.BUCKET.put(mine + name, '1'), env.BUCKET.put(every + name, '1')]);
+  const [here, all] = await Promise.all([triesOf(env, mine), triesOf(env, every)]);
   // this address
-  await env.BUCKET.put(mine + name, '1');
-  const here = await triesOf(env, mine);
   const old = here.filter((t) => t.at <= now - TRY_HOUR).map((t) => t.key);
   const recent = here.filter((t) => t.at > now - TRY_HOUR);
   if (old.length) await later(deleteMany(env, old));
-  if (recent.length > TRY_IP) {
-    await env.BUCKET.delete(mine + name);
+  if (recent.length > TRY_IP) {   // (a try refused here counts for nobody)
+    await deleteMany(env, [mine + name, every + name]);
     const others = recent.filter((t) => t.key !== mine + name);
     return { res: err('locked', 429, { left: 0, until: lockedUntil(others) }) };
   }
   // everyone
-  await env.BUCKET.put(every + name, '1');
-  const all = await triesOf(env, every);
   const oldAll = all.filter((t) => t.at <= now - TRY_HOUR).map((t) => t.key);
   if (oldAll.length) await later(deleteMany(env, oldAll.slice(0, 900)));
   const recentAll = all.filter((t) => t.at > now - TRY_HOUR);
@@ -3860,8 +3860,10 @@ async function logLogin(req, env, ctx) {
   const c = await checkPin(req, env, ctx, pass, async (x) => sameHex(await sha256hex(env.LOG_SALT + ':log:' + x), env.LOG_PASS_HASH));
   if (!c.ok) return c.res;
   const now = Date.now(), t = token();
-  // (this address's tries cleared and the session made at once: one wait, not three)
-  await Promise.all([c.done(), env.BUCKET.put('log/sessions/' + (await sha256hex(t)), JSON.stringify({ created: now, exp: now + LOG_TTL }))]);
+  // (this address's tries cleared and the session made at once: one wait, not three. And the post the password was typed for,
+  // where one was — read only now that the password is known to be right: it comes with the key, not after another trip)
+  const want = typeof body.p === 'string' && LOG_ID.test(body.p) ? env.BUCKET.get('log/posts/' + body.p + '.json').then(async (o) => o && logPostOut(await o.json(), o.etag)).catch(() => null) : null;
+  const [post] = await Promise.all([want, c.done(), env.BUCKET.put('log/sessions/' + (await sha256hex(t)), JSON.stringify({ created: now, exp: now + LOG_TTL }))]);
   // (sessions that have lapsed are cleared away, after the answer has gone)
   const sweep = (async () => {
     const l = await env.BUCKET.list({ prefix: 'log/sessions/', limit: 200 }), old = [];
@@ -3869,8 +3871,10 @@ async function logLogin(req, env, ctx) {
     if (old.length) await deleteMany(env, old);
   })();
   if (ctx && ctx.waitUntil) logLater(ctx, sweep); else await sweep.catch(() => {});
-  return json({ token: t, ttl: LOG_TTL });
+  return json({ token: t, ttl: LOG_TTL, ...(post ? { post } : {}) });
 }
+// a post as it is sent: without its times, with rev — which save of it this is (no time in it; the editor sends it back)
+function logPostOut({ made, edited, ...rest }, rev) { return { ...rest, rev }; }
 
 // (a reader's list is held in this isolate for half a minute, so it comes without a trip to the bucket; a write here clears it —
 //  the Cache API does nothing on workers.dev, so it is kept in memory)
@@ -4198,8 +4202,7 @@ async function logRoute(req, env, ctx, p, m) {
       const post = await o.json();
       if (logAhead(post) && !dev) return err('not_found', 404);
       if (post.private && !dev) return json({ error: 'locked', post: logLocked(post) }, 403);
-      const { made, edited, ...rest } = post;
-      return json({ post: { ...rest, rev: o.etag } });   // (rev: which save of it this is — no time in it; the editor sends it back)
+      return json({ post: logPostOut(post, o.etag) });
     }
     if (p[2] === 'share' && p.length === 4) return await logShare(env, p[3]);
     if (p[2] === 'img' && (p.length === 4 || (p.length === 5 && p[4] === 't'))) {
@@ -4311,8 +4314,7 @@ async function logRoute(req, env, ctx, p, m) {
       if (put === null) return err('conflict', 409, { gone: false });
       await logIndexChange(env, (idx) => [...idx.filter((x) => x.id !== id), entry].sort(logSort), idx0);
       await logUncache();
-      const { made, edited, ...rest } = post;
-      return json({ ok: true, id, post: { ...rest, rev: put.etag }, entry: logPublic(entry) });   // (what the page shows at once, without asking again)
+      return json({ ok: true, id, post: logPostOut(post, put.etag), entry: logPublic(entry) });   // (what the page shows at once, without asking again)
     }
     if (m === 'DELETE') {
       const oP = pre(env.BUCKET.get(key)), idxP = pre(logIndexObj(env));

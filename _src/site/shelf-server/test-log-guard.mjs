@@ -164,3 +164,38 @@ test('a post list that cannot be read stops a change with nothing lost; a broken
     assert.equal((await t.call('/log/notes', { headers: auth })).status, 503);
   } finally { t.done(); }
 });
+
+test('the password asked for a private post brings the post with the key; a wrong one, or another post, brings nothing', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), id = 'priva12345', h = { 'content-type': 'application/json' };
+    await t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post({ title: '비공개', body: '속말', private: true }) });
+    const ask = (body) => t.call('/log/session', { method: 'POST', headers: h, body: JSON.stringify(body) });
+    const ok = await (await ask({ password: PASS, p: id })).json();
+    assert.equal(ok.post.body, '속말'); assert.equal(ok.post.made, undefined); assert.equal(ok.post.edited, undefined);
+    const same = await (await t.call('/log/p/' + id, { headers: { authorization: 'Bearer ' + ok.token } })).json();
+    assert.deepEqual(ok.post, same.post, 'the very post a later read gives');
+    const bad = await ask({ password: 'not it', p: id });
+    assert.equal(bad.status, 401); assert.doesNotMatch(await bad.text(), /속말|비공개/);
+    for (const p of ['nosuch1234', '../index', 7, null]) { const d = await (await ask({ password: PASS, p })).json(); assert.ok(d.token); assert.equal(d.post, undefined); }
+  } finally { t.done(); }
+});
+
+test('the password is checked with few waits on the bucket, and tries made at once are still all counted', async () => {
+  const t = fresh();
+  try {
+    let now = 0, most = 0, steps = 0;
+    const real = t.env.BUCKET, slow = (f) => async (...a) => { if (!now++) steps++; most = Math.max(most, now); try { await new Promise((r) => setTimeout(r, 15)); return await f(...a); } finally { now--; } };
+    t.env.BUCKET = new Proxy(real, { get: (o, k) => (typeof o[k] === 'function' ? slow(o[k].bind(o)) : o[k]) });
+    await t.owner();
+    assert.ok(steps <= 4, `${steps} waits in a row (written, counted, the session made; then what lapsed is cleared)`);
+    // sixty wrong ones at once: no more than eight are looked at, and the lock holds for the right one too
+    t.env.BUCKET = real;
+    const ask = (password) => t.call('/log/session', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '10.9.0.1' }, body: JSON.stringify({ password }) });
+    const rs = await Promise.all(Array.from({ length: 60 }, (_, i) => ask('wrong' + i)));
+    assert.ok(rs.filter((r) => r.status === 401).length <= 7, 'at most seven are answered'); assert.ok(rs.every((r) => r.status === 401 || r.status === 429));
+    assert.equal((await ask(PASS)).status, 429, 'the right one waits while locked');
+    const left = await real.list({ prefix: 'auth/tryall/' });
+    assert.ok(left.objects.length <= 8, `a try refused for its address counts for nobody else (${left.objects.length} kept)`);
+  } finally { t.done(); }
+});

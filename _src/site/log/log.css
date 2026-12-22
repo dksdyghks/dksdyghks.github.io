@@ -644,6 +644,8 @@ body:has(.sheet.on) .toast.on{ translate: -50% 0; }
 .dd.d1{ color: var(--d1); background: var(--d1-bg); }
 .dd.d0{ color: var(--d0); background: var(--d0-bg); }
 @media (prefers-reduced-motion: no-preference) { .dd.d0 .ar{ animation: breathe 2.4s ease-in-out infinite; } }
+/* the password on its way: its button breathes until the answer comes */
+@media (prefers-reduced-motion: no-preference) { .btn[aria-busy="true"]{ animation: sk 1s ease-in-out infinite; } }
 @keyframes breathe { 50% { stroke-opacity: .45; } }
 
 /* the choice, when deleting */

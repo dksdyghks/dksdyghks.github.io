@@ -866,7 +866,7 @@ app.innerHTML = `<article class="article c-${catKey(x.cat)}">
     <div class="owner-row"><a class="back2" href="./">${ICON.back}LOG</a></div>
   </article>`;
 publishMeta(null);fitTitles(app);wireBack();wireReadOn(app);onScroll();
-document.getElementById('unlock').addEventListener('click',async()=>{if(await askPass('비공개 글')&& params().p === x.id)route();});
+document.getElementById('unlock').addEventListener('click',async()=>{if(await askPass('비공개 글',x.id)&& params().p === x.id)route();});
 }
 function notFound(){
 document.title = "안요환의 LOG";publishMeta(null);
@@ -1490,7 +1490,7 @@ s.el.querySelector('[data-x]').addEventListener('click',()=> s.close());
 s.el.querySelectorAll('[data-how]').forEach((b)=> b.addEventListener('click',()=>{how = b.dataset.how;s.close();}));
 });
 }
-function askPass(what){
+function askPass(what,p){
 return new Promise((resolve)=>{
 const s = sheet(`<form class="pin" autocomplete="off"><h2>${esc(what)}</h2>
       <input class="in" type="password" id="pw" autocomplete="current-password" maxlength="200" placeholder="비밀번호" aria-label="비밀번호" required>
@@ -1503,10 +1503,12 @@ s.el.querySelector('[data-x]').addEventListener('click',()=> end(false));
 s.onclose =()=>{if(!done){done = true;resolve(false);}};
 f.addEventListener('submit',async(ev)=>{
 ev.preventDefault();
-const b = f.querySelector('[type=submit]');b.disabled = true;perr.textContent = '';
+const b = f.querySelector('[type=submit]');b.disabled = true;b.setAttribute('aria-busy','true');perr.textContent = '';
 try{
-const d = await call('/log/session',{method: 'POST',body:{password: pw.value}});
-setToken(d.token);ownerExp = Number(d.ttl)> 0 ? Date.now()+ Number(d.ttl): 0;owner = true;end(true);
+const d = await call('/log/session',{method: 'POST',body:{password: pw.value,...(p ?{p}:{})}});
+setToken(d.token);ownerExp = Number(d.ttl)> 0 ? Date.now()+ Number(d.ttl): 0;owner = true;
+if(p && d.post && d.post.id === p){try{keepPost(d.post);}catch(e){}}
+end(true);
 setTimeout(()=> loadList().then((ch)=>{if(ch && !params().p && !document.querySelector('.sheet'))refreshVisibleList();}).catch(()=>{}),450);
 }catch(e){
 const d = e.data ||{};
@@ -1514,7 +1516,7 @@ pw.value = '';pw.focus();f.classList.remove('shake');void f.offsetWidth;f.classL
 perr.textContent = e.status === 429 ? '잠시 잠겼어요. 잠시 뒤 다시 시도해 주세요' :
 e.status === 401 ? `비밀번호가 달라요${d.left != null ? ' · ' + d.left + '번 남음' : ''}` : '확인하지 못했어요. 잠시 뒤 다시 해 주세요';
 }
-b.disabled = false;
+b.disabled = false;b.removeAttribute('aria-busy');
 });
 setTimeout(()=> pw.focus(),300);
 });

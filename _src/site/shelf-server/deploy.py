@@ -9,6 +9,9 @@ ORIGINS = 'https://0128.kr,https://www.0128.kr'
 # the Worker's cron (its scheduled handler): hourly, at a minute off the hour's crowd. Each run does one daily job (the self-check,
 # the 위헌 법령 list) and a few asks for 행정심판 재결례; the worker itself decides what is due, so the schedule can stay this one
 CRONS = ['17 * * * *']
+# where the Worker runs: beside the bucket (Asia-Pacific), not where the request came in. A Korean line is often taken in at Los
+# Angeles, and a request that reads the bucket several times in a row crossed the Pacific each time. PLACEMENT=off: as before
+PLACEMENT = os.environ.get('PLACEMENT', 'aws:ap-northeast-2')
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -94,6 +97,8 @@ def main(first, check=False):
             {'type': 'ai', 'name': 'AI'},   # Workers AI (the search by meaning)
         ],
     }
+    if PLACEMENT != 'off':
+        meta['placement'] = {'mode': 'targeted', 'region': PLACEMENT}
     if first:
         pin = os.environ.get('SHELF_PIN', '')
         if not (len(pin) == 6 and pin.isdigit()): sys.exit('SHELF_PIN must be the 6-digit PIN (only for this command)')
