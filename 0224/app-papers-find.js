@@ -354,9 +354,8 @@ function paperExcerpt(text, query) {
   const positions = words.map((w) => lower.indexOf(w.toLowerCase())).filter((i) => i >= 0);
   const start = positions.length ? Math.max(0, Math.min(...positions) - 23) : 0;
   const part = text.slice(start, start + 118);
-  const hit = positions.length ? Math.min(...positions) - start : -1;
-  const word = hit < 0 ? '' : words.find((w) => part.toLowerCase().startsWith(w.toLowerCase(), hit));
-  const html = !word ? esc(part) : esc(part.slice(0, hit)) + '<mark>' + esc(part.slice(hit, hit + word.length)) + '</mark>' + esc(part.slice(hit + word.length));
+  const re = words.length && new RegExp(`(${words.sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+  const html = re ? part.split(re).map((s, i) => (i % 2 ? `<mark>${esc(s)}</mark>` : esc(s))).join('') : esc(part);   // (every word asked, wherever it stands)
   return (start ? '…' : '') + html + (text.length > start + 118 ? '…' : '');
 }
 function ppRow(r, shelf, jOf, kind, q = S.pq) {

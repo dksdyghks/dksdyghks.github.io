@@ -372,9 +372,9 @@ export async function open(ctx) {
     d = { ...d, blocks: [...d.blocks.slice(0, i), first, second, ...d.blocks.slice(i + 1)] };
     touch(); render({ id: second.id, at: 0 });
   });
-  // the paragraph being written keeps its focus while ＋ 문단 is pressed: its tools would fold away on the press, move the row up
+  // the paragraph being written keeps its focus while ＋ 문단, a tool or a note's button is pressed: its tools would fold away on the press, move the row up
   // from under the pointer, and the click would be lost
-  pane.addEventListener('mousedown', (e) => { if (e.target.closest('.sd-addrow')) e.preventDefault(); });
+  pane.addEventListener('mousedown', (e) => { if (e.target.closest('.sd-addrow, .sd-tools, .sd-links button')) e.preventDefault(); });
   pane.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-sd]');
     if (!t || sheet.contains(t)) return;

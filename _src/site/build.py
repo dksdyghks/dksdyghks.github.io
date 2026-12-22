@@ -1093,8 +1093,7 @@ PRECONNECT = ('<link rel="preconnect" href="https://fonts.googleapis.com">\n'
               '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n')
 FONT_SIG = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kaushan+Script&family=Nanum+Brush+Script&text=%EC%95%88%EC%9A%94%ED%99%98Yohan%20Ahn&display=block">\n'
 FONT_SERIF = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap">\n'
-# Pretendard is served from this site (fonts/pretendard, SIL OFL), so no third-party CDN can hold up the first paint
-FONT_PRETENDARD = '<link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">\n'
+# (every letter of the homepage is in fonts/home: test-home-fonts.mjs; Pretendard is the Log's, the rooms' and the 404 page's)
 FONT_FALLBACK = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap">\n'
 NAMES_EN = ['National Election Commission', 'National Intelligence Service', 'Public Official Election Act', 'Outer Space Treaty',
             'Space Liability Act', 'Criminal Punishment Law', 'Criminal Act', 'Civil Act', 'Election Crime', 'Election Management', 'Military Justice']
@@ -1174,7 +1173,7 @@ HEAD_META = (
 
 import home_fonts   # the page's own faces, cut to the letters it sets in them and served from this site
 HOME_FONT_CSS, HOME_PRELOAD, _FONT_FILES = home_fonts.build(BODY, OUT)
-HEAD_FONTS = HOME_PRELOAD + FONT_PRETENDARD
+HEAD_FONTS = HOME_PRELOAD
 # the portrait is the largest thing in the first screen: it is asked for at once, in the cut the screen will paint
 HERO_PRELOAD = f'<link rel="preload" as="image" type="image/webp" imagesrcset="{_srcset("cut")}" imagesizes="{CUT_SIZES}" fetchpriority="high">\n'
 page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
@@ -1229,19 +1228,6 @@ ko_page = page_raw.replace('<html lang="en">', '<html lang="ko">', 1).replace(HE
 _vk, _ve = f'<div class="view" id="view-ko" lang="ko" data-title="{e(DOC_TITLE["ko"])}" hidden>', f'<div class="view" id="view-en" lang="en" data-title="{e(DOC_TITLE["en"])}">'
 assert ko_page.count(_vk) == 1 and ko_page.count(_ve) == 1
 ko_page = ko_page.replace(_vk, _vk.replace(' hidden>', '>')).replace(_ve, _ve.replace('>', ' hidden>'))   # (Korean shown from the first paint)
-# (the Korean name is the largest text of the Korean first screen and is set in Pretendard, which comes in many small files
-# picked by letter: the ones holding the name's letters are asked for at once, not after the list of files has been read)
-def _pretendard_files(text):
-    base = REPO / 'fonts' / 'pretendard'
-    out = []
-    for blk in re.findall(r'@font-face\s*{(.*?)}', (base / 'pretendardvariable-dynamic-subset.css').read_text(), re.S):
-        url = re.search(r'url\(([^)]+)\)', blk).group(1).strip('\'"')
-        for part in re.search(r'unicode-range:\s*([^;]+)', blk).group(1).split(','):
-            lo, _, hi = part.strip()[2:].partition('-')
-            if any(int(lo, 16) <= ord(c) <= int(hi or lo, 16) for c in text):
-                f = '/fonts/pretendard/' + url.lstrip('./')
-                if f not in out: out.append(f)
-    return out
 _KO_NAME = re.sub(r'<span class="vh">.*?</span>|<[^>]+>', '', re.search(r'<div class="view" id="view-ko".*?<h1 class="name"[^>]*>(.*?)</h1>', page_raw, re.S).group(1))
 assert _KO_NAME == PERSON['en']['name'], _KO_NAME   # (12.19) the Korean page sets the name in English
 # (12.20) the Korean serif cuts are on the first screen of /ko/ only (the Hangul text face is preloaded on both pages)

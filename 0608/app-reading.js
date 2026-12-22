@@ -408,6 +408,7 @@ function relatedSheet(text, again = false, passage = null) {
 
 async function openFile(id, at = {}) {
   const f = fileById(id); if (!f) return;
+  if (!S.reader && S.readerId === id && at.page == null && !at.mark && !at.replace) return;   // (tapped twice: it is on its way)
   const my = ++openSeq;
   shared.fgUntil = Date.now() + 8000;   // the background waits while this paper's first pages come (released once drawn)
   // what is on screen now: the paper being read (a tab switch), kept until the next is drawn

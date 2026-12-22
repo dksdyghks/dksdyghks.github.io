@@ -57,7 +57,7 @@
   // view is the same entry in the other.
   var BLOCKS = '.hero, .card, .card li';
   function anchorOf(v) {
-    var line = 84, els = v.querySelectorAll(BLOCKS), at = { i: 0, top: els.length ? els[0].getBoundingClientRect().top : 0 };
+    var line = 86, els = v.querySelectorAll(BLOCKS), at = { i: 0, top: els.length ? els[0].getBoundingClientRect().top : 0 };
     for (var i = 0; i < els.length; i++) {
       var r = els[i].getBoundingClientRect();
       if (!r.width && !r.height) continue;

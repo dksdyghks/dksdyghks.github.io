@@ -311,7 +311,7 @@ function plainEx(t){
 return String(t || '').replace(BOLD,'$1').replace(/\*\*/g,'').replace(/(^|\s)(?:##|>)(?=\s|$)/g,'$1').replace(/(^|\s)---(?=\s|$)/g,'$1').replace(/\s+/g,' ').trim();
 }
 function phrases(t,terms){
-const ps = String(t).split(/(?<=[,，—–])\s+/);
+const ps = String(t).replace(/([,，—–])\s+/g,'$1\u0000').split('\u0000');
 while(ps.length > 1){const z = ps[ps.length - 1];const w = z.trim().split(/\s+/).length;if(w > 1 &&(w > 2 || z.replace(/\s/g,'').length > 6))break;ps.splice(-2,2,ps[ps.length - 2]+ ' ' + z);}
 return ps.length > 1 ? ps.map((x)=> `<span class="ph">${foundText(x,terms)}</span>`).join(' '): foundText(t,terms);
 }
@@ -2149,7 +2149,7 @@ if(document.activeElement !== ed)ed.focus({preventScroll: true});
 if(lastR && ed.contains(lastR.startContainer)){const sl = getSelection();sl.removeAllRanges();sl.addRange(lastR);}
 };
 const caretIn =(n,end)=>{const r = document.createRange();r.selectNodeContents(n);r.collapse(!end);const sl = getSelection();sl.removeAllRanges();sl.addRange(r);lastR = r.cloneRange();};
-const asLine =(n)=>{if(n.nodeType !== 3)return n;const d = document.createElement('div');n.before(d);d.append(n);return d;};
+const asLine =(n)=>{if(n.nodeName === 'BR'){const d = line('');n.replaceWith(d);return d;}if(n.nodeType !== 3)return n;const d = document.createElement('div');n.before(d);d.append(n);return d;};
 const selLines =()=>{
 if(!lastR || !ed.contains(lastR.startContainer))return[];
 const a = topAt(lastR.startContainer,lastR.startOffset),z = topAt(lastR.endContainer,lastR.endOffset),out =[];
@@ -2713,8 +2713,10 @@ if(c){posts = c;loaded = true;}
 const first = params().p,drawn = !!(c || first);
 const shown = drawn ? route().then(()=> viewerAgain()): null;
 let changed = false;
-try{changed = await loadList(true);}
+const slow = drawn ? 0 : setTimeout(loadFail,8500);
+try{changed = await loadList(true);clearTimeout(slow);}
 catch(e){
+clearTimeout(slow);
 if(!c)listErr = true;
 if(shown){await shown;if(!params().p && !c)loadFail();return;}
 loadFail();return;

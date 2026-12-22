@@ -136,3 +136,31 @@ test('비공개: a reader gets a private post\'s date, title and category, locke
     assert.match((await (await t.call('/log/p/priv000001', { headers: auth })).json()).post.body, /속말/);
   } finally { t.done(); }
 });
+
+test('a post list that cannot be read stops a change with nothing lost; a broken one is made anew from the posts', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), ids = ['aaaaa00001', 'aaaaa00002', 'aaaaa00003'], put = (id) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post({ title: id }) });
+    for (const id of ids) assert.equal((await put(id)).status, 200);
+    const list = async () => { const r = await t.call('/log', { headers: auth }); return r.status === 200 ? (await r.json()).posts.map((p) => p.id).sort() : r.status; };
+    // the read breaks off midway
+    const get = t.bucket.get.bind(t.bucket); let off = true;
+    t.bucket.get = async (k, ...a) => { const o = await get(k, ...a); if (off && k === 'log/index.json' && o) { const fail = async () => { throw new Error('cut'); }; o.text = fail; o.json = fail; } return o; };
+    assert.equal(await list(), 503);
+    assert.equal((await put('aaaaa00004')).status, 503);
+    assert.equal((await t.call('/log/p/' + ids[0], { method: 'DELETE', headers: auth })).status, 503);
+    off = false;
+    assert.deepEqual(await list(), ids);
+    assert.equal((await t.call('/log/p/' + ids[0])).status, 200);
+    // the list itself is broken, and one post with it
+    await t.bucket.put('log/index.json', '{"posts":[{"id":"aaa');
+    await t.bucket.put('log/posts/zzzzz00009.json', '{broken');
+    assert.deepEqual(await list(), ids);
+    assert.equal((await put('aaaaa00004')).status, 200);
+    assert.deepEqual(await list(), [...ids, 'aaaaa00004']);
+    assert.equal(JSON.parse(await (await get('log/index.json')).text()).posts.length, 4);
+    // the kept notes: the same
+    await t.bucket.put('log/notes.json', '{broken');
+    assert.equal((await t.call('/log/notes', { headers: auth })).status, 503);
+  } finally { t.done(); }
+});

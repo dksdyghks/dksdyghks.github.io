@@ -204,8 +204,22 @@ async function rate(id, n) {
   if (S.reader && S.readerId === id) S.reader.setStars(n);
   render();
   if (n === -3 && was !== -3) toast(`‘${markName(-3)}’으로 표시했습니다`, 5000, { label: '되돌리기', fn: () => rate(id, was) });
-  const q = ((await store.get('kv', 'pendingOps')) || []).filter((x) => !(x.op === 'updateFile' && x.id === id && 'stars' in x.set));
-  q.push(op); await store.put('kv', 'pendingOps', q); await store.put('kv', 'index', S.index);
+  await queueOp(op, (x) => x.op === 'updateFile' && x.id === id && 'stars' in x.set);
+}
+// a change kept here and sent when it can be, in the place of the one it replaces (same); where this device keeps nothing (its
+// storage full, or let go), straight to the server
+async function queueOp(op, same) {
+  try {
+    const q = ((await store.get('kv', 'pendingOps')) || []).filter((x) => !same(x));
+    q.push(op); await store.put('kv', 'pendingOps', q); await store.put('kv', 'index', S.index);
+  } catch (e) {
+    try {
+      const r = await api.ops([{ ...op, sent: Date.now() }]);
+      if ((r.results || []).some((x) => !x.ok)) throw Error('refused');
+      S.index = r.index; renderBg();
+    } catch (e2) { toast('저장하지 못했습니다', 8000, { label: '다시 시도', fn: () => queueOp(op, same) }); }
+    return;
+  }
   flushOps();
 }
 /* ---------- the owner's order of one level's folders (works offline too, as a mark does); no ids: by name again ---------- */
@@ -214,9 +228,7 @@ async function orderFolders(parent, ids, said = '순서를 바꿨습니다', und
   const was = folderOrder(parent), op = { op: 'orderFolders', parent, ids, at: Date.now() };
   setOrder(op); slide(render);   // shown at once
   toast(said, undo ? 8000 : 2600, undo ? { label: '되돌리기', fn: () => orderFolders(parent, was, '되돌렸습니다', false) } : undefined);
-  const q = ((await store.get('kv', 'pendingOps')) || []).filter((x) => !(x.op === 'orderFolders' && x.parent === parent));
-  q.push(op); await store.put('kv', 'pendingOps', q); await store.put('kv', 'index', S.index);
-  flushOps();
+  await queueOp(op, (x) => x.op === 'orderFolders' && x.parent === parent);
 }
 let flushing = null;
 async function flushOps() {   // changes made without internet, in order, each with its time: the server keeps whichever is newer

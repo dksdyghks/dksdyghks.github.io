@@ -16,24 +16,31 @@ function open() {
     r.onsuccess = () => {
       const db = r.result;
       db.onversionchange = () => { db.close(); dbp = null; };
+      db.onclose = () => { dbp = null; };   // (the browser let it go)
       resolve(db);
     };
     r.onerror = () => { dbp = null; reject(r.error); };
-    r.onblocked = () => reject(new Error('blocked'));
+    r.onblocked = () => { dbp = null; reject(new Error('blocked')); };
   });
   return dbp;
 }
 
+// use(t, resolve, reject) in a new transaction. A connection the browser has dropped (a phone long asleep, storage running low)
+// begins none: it is opened again, once
+function begin(store, mode, use) {
+  let begun = false;
+  const go = (db) => new Promise((resolve, reject) => { const t = db.transaction(store, mode); begun = true; use(t, resolve, reject); });
+  return open().then(go).catch((e) => { if (begun) throw e; dbp = null; return open().then(go); });
+}
 function tx(store, mode, fn) {
-  return open().then((db) => new Promise((resolve, reject) => {
-    const t = db.transaction(store, mode);
+  return begin(store, mode, (t, resolve, reject) => {
     const s = t.objectStore(store);
     let out;
     Promise.resolve(fn(s)).then((v) => { out = v; });
     t.oncomplete = () => resolve(out instanceof IDBRequest ? out.result : out);
     t.onerror = () => reject(t.error);
     t.onabort = () => reject(t.error || new Error('aborted'));
-  }));
+  });
 }
 
 export const get = (store, key) => tx(store, 'readonly', (s) => s.get(key));
@@ -56,10 +63,9 @@ export async function swap(store, key, rev, value, more = []) {
   return ok;
 }
 
-export async function entries(store, prefix) {   // [key, value] pairs, read in one transaction (prefix: only the keys that begin with it)
-  const db = await open();
-  return new Promise((resolve, reject) => {
-    const t = db.transaction(store, 'readonly'), s = t.objectStore(store);
+export function entries(store, prefix) {   // [key, value] pairs, read in one transaction (prefix: only the keys that begin with it)
+  return begin(store, 'readonly', (t, resolve, reject) => {
+    const s = t.objectStore(store);
     const only = prefix ? IDBKeyRange.bound(prefix, prefix + '\uffff') : undefined, k = s.getAllKeys(only), v = s.getAll(only);
     t.oncomplete = () => resolve(k.result.map((key, i) => [key, v.result[i]]));
     t.onerror = () => reject(t.error);

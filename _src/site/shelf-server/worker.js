@@ -3709,7 +3709,18 @@ const logText = (v, max) => String(v == null ? '' : v).replace(/\r\n?/g, '\n').r
 async function logIndexObj(env) {   // the index and the object it came from (its etag: a change is written only over it)
   const o = await env.BUCKET.get('log/index.json');
   if (!o) return { o: null, posts: [] };
-  try { const v = await o.json(); return { o, posts: Array.isArray(v.posts) ? v.posts : [] }; } catch { return { o, posts: [] }; }
+  const text = await o.text().catch(() => { throw logCut(); });
+  try { const v = JSON.parse(text); if (Array.isArray(v.posts)) return { o, posts: v.posts }; } catch { /* broken: made anew */ }
+  return { o, posts: await logIndexMade(env) };
+}
+// (a list that is there but could not be read is never taken for an empty one: the next save would write it down as such)
+const logCut = () => Object.assign(new Error('try later'), { status: 503 });
+async function logIndexMade(env) {   // the list from the posts themselves, when the one kept is broken
+  const keys = [];
+  for (let cursor; ;) { const r = await env.BUCKET.list({ prefix: 'log/posts/', cursor }); keys.push(...r.objects.map((x) => x.key)); if (!r.truncated) break; cursor = r.cursor; }
+  const posts = [];
+  for (let i = 0; i < keys.length; i += 6) posts.push(...await Promise.all(keys.slice(i, i + 6).map(async (k) => { const o = await env.BUCKET.get(k); return o && o.json().then(logEntry, () => null); })));
+  return posts.filter(Boolean).sort(logSort);
 }
 async function logIndex(env) { return (await logIndexObj(env)).posts; }
 // fn(posts) → the posts to keep. Written only over the index as it was read (two saves at once: the later one reads again and
@@ -3907,7 +3918,8 @@ async function logNotes(env) {
   const o = await env.BUCKET.get('log/notes.json');
   if (!o) return { o: null, notes: [] };
   const v = await o.json().catch(() => null);
-  return { o, notes: v && Array.isArray(v.notes) ? v.notes : [] };
+  if (!v || !Array.isArray(v.notes)) throw logCut();
+  return { o, notes: v.notes };
 }
 async function logNotesChange(env, fn, first) {   // fn(notes) → the notes to keep (or a Response to send instead); retried on a clash
   for (let attempt = 0; attempt < 8; attempt++) {   // (first: the notes already being read, for the first try)
@@ -4228,10 +4240,10 @@ async function logRoute(req, env, ctx, p, m) {
       if (!(Date.now() - (gone || 0) < LOG_KEEP)) { await env.BUCKET.delete(tk); return err('not_found', 404); }   // (past its three days: gone)
       // (a post saved again under the same id since it was deleted is not written over: the trash keeps its copy)
       if (await env.BUCKET.head('log/posts/' + post.id + '.json')) return err('exists', 409);
-      const entry = logEntry(post);
+      const entry = logEntry(post), idx0 = (await idxP) || (await logIndexObj(env));   // (a list that cannot be read stops it here, with nothing changed)
       await Promise.all([
         env.BUCKET.put('log/posts/' + post.id + '.json', JSON.stringify(post), { httpMetadata: { contentType: 'application/json' } }),
-        logIndexChange(env, (idx) => [...idx.filter((x) => x.id !== post.id), entry].sort(logSort), idxP.then((v) => v || logIndexObj(env))),
+        logIndexChange(env, (idx) => [...idx.filter((x) => x.id !== post.id), entry].sort(logSort), idx0),
       ]);
       await env.BUCKET.delete(tk);   // (only once it is back)
       await logUncache();
@@ -4294,10 +4306,10 @@ async function logRoute(req, env, ctx, p, m) {
       const guard = base && b.force !== true;
       if (guard && (!old || old.o.etag !== base)) return err('conflict', 409, { gone: !old });
       const post = { id, date: b.date, title, cat, body, cover, private: b.private === true, made: (prev && prev.made) || now, edited: now };
-      const entry = logEntry(post);
+      const entry = logEntry(post), idx0 = (await idxP) || (await logIndexObj(env));
       const put = await env.BUCKET.put(key, JSON.stringify(post), { httpMetadata: { contentType: 'application/json' }, ...(guard ? { onlyIf: { etagMatches: base } } : {}) });
       if (put === null) return err('conflict', 409, { gone: false });
-      await logIndexChange(env, (idx) => [...idx.filter((x) => x.id !== id), entry].sort(logSort), idxP.then((v) => v || logIndexObj(env)));
+      await logIndexChange(env, (idx) => [...idx.filter((x) => x.id !== id), entry].sort(logSort), idx0);
       await logUncache();
       const { made, edited, ...rest } = post;
       return json({ ok: true, id, post: { ...rest, rev: put.etag }, entry: logPublic(entry) });   // (what the page shows at once, without asking again)
@@ -4305,13 +4317,13 @@ async function logRoute(req, env, ctx, p, m) {
     if (m === 'DELETE') {
       const oP = pre(env.BUCKET.get(key)), idxP = pre(logIndexObj(env));
       if (!(await devP)) return err('auth', 401);
-      const o = await oP;
+      const o = await oP, idx0 = (await idxP) || (await logIndexObj(env));
       // (to the trash first: kept LOG_KEEP; or, when the owner chose so, gone at once: ?purge=1)
       if (o && new URL(req.url).searchParams.get('purge') !== '1') {
         const post = await o.json(), gone = Date.now();
         await env.BUCKET.put('log/trash/' + id + '.json', JSON.stringify({ ...post, gone }), { httpMetadata: { contentType: 'application/json' }, customMetadata: logTrashMeta(post, gone) });
       }
-      await Promise.all([env.BUCKET.delete(key), logIndexChange(env, (idx) => idx.filter((x) => x.id !== id), idxP.then((v) => v || logIndexObj(env)))]);
+      await Promise.all([env.BUCKET.delete(key), logIndexChange(env, (idx) => idx.filter((x) => x.id !== id), idx0)]);
       await logUncache();
       return json({ ok: true });
     }

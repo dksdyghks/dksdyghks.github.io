@@ -743,7 +743,7 @@ html:not(.own) #new, html:not(.own) .tail-own, html:not(.own) .owner-row .acts{ 
 .card.text .ex{ text-wrap: pretty; }
 .card.lead.text .meta .c{ letter-spacing: -.015em; }
 .card.lead.text .cap .ct{ text-align: left; }
-.log-toc{ margin: 24px auto; padding:16px 20px; border-block:1px solid #e4e8ed; max-width: 680px; }
+.log-toc{ margin: 24px auto; padding:16px 20px; border-block:1px solid #e4e8ed; }
 .log-toc summary{ cursor:pointer; font-weight:650; }
 .log-toc a{ display:block; text-align:left; padding:10px 0; width:100%; color:#335477; overflow-wrap:anywhere; text-wrap:pretty; }
 .a-body h2.b-h{ scroll-margin-top:82px; }
@@ -890,6 +890,7 @@ body:has(#app > .article > .a-body),body:has(#app > .article > .a-body) main,.ar
 .article .a-body a{font-size:10pt!important;overflow-wrap:anywhere}
 }
 .ref-jump{ display:inline-block; border:0; border-radius:5px; color:#155178; background:none; font:inherit; line-height:1.3; padding:3px 4px; cursor:pointer; }
+.a-body sup .ref-jump{ margin-inline:-4px; }
 .reference > .ref-jump{ margin-left:6px; font-size:17px; }
 .ref-jump:hover,.ref-jump:focus-visible{ background:#e4eef6; }
 .ref-jump:focus-visible,.reference:focus{ outline:2px solid #35668c; outline-offset:2px; }

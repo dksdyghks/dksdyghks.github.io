@@ -461,7 +461,7 @@ async function casesView(box, q, live, commit = () => {}) {
   const check = () => { if (!st.shown && Date.now() - st.t0 >= 590 && st.any && first && !first.classList.contains('is-wait')) go(); };
   const done = (n) => {
     st.any = st.any || n > 0;
-    if (--st.left === 0) { if (!st.any && live()) $('.law-empty', box).hidden = false; go(); }
+    if (--st.left === 0) { if (!st.any && live()) { const p = $('.law-empty', box); if ($('[data-off]', box)) setText(p, '일부 자료에 닿지 않아 결과가 빠질 수 있습니다 · 잠시 뒤 다시 찾아 보세요'); p.hidden = false; } go(); }
     else check();
   };
   setTimeout(check, 600);
@@ -925,6 +925,7 @@ async function fillSec(box, kind, ask, live, keep, page = 1) {
     const more = list.querySelector('.more');
     const mo = MO_KINDS.includes(kind);
     const why = secTrouble(kind, e);
+    if (page === 1) sec.dataset.off = '';
     if (page > 1 && more) more.textContent = '불러오지 못했습니다 · 다시 누르기';   // the rows already shown stay
     else if (mo && e && e.code === 'no_key') { if (slot) slotState(sec, 0, '자료를 받을 수 없습니다'); else sec.hidden = true; }   // (a server without 법제처's key: nothing to show)
     else if (slot) slotState(sec, 0, why);

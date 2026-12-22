@@ -187,12 +187,13 @@ export function issueText(x) {
 // a footnote citation as Korean law journals write it: 저자, "제목", 『학술지』 제N권(집) 제N호, 발행기관, 연도, 쪽면.
 // citeOf → { text, partial }: partial when no volume or issue is known (the sheet says 권호 미상 · 확인 후 쓰세요, and the copy
 // is not to go into a footnote as it is); cite → the text alone (as before)
+// (a title set inside "…" keeps no double quotation marks of its own: "‘공표’의 의미", never ""공표"의 의미")
+export const innerQuotes = (t) => String(t).replace(/[“"]([^“”"]*)[”"]/g, '‘$1’');
 export function citeOf(p, so) {
   const who = p.authors.length > 3 ? p.authors[0] + ' 외' : p.authors.join('·');
   let t = tidyTitle(p.title);
   if (/\s[-―—–]\s/.test(t) && !/[-―—–]$/.test(t)) t += ' -';
-  // (a title set inside "…" keeps no double quotation marks of its own: "‘공표’의 의미", never ""공표"의 의미")
-  const q = t.replace(/[“"]([^“”"]*)[”"]/g, '‘$1’');
+  const q = innerQuotes(t);
   // (an author, a publisher or a year not known leaves no empty ', ,' or ', .' behind)
   const line = (parts) => parts.filter(Boolean).join(', ') + '.';
   // (a thesis is cited as a paper is — its title in quotation marks; 『 』 is a book's)

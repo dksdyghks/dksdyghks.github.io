@@ -42,7 +42,6 @@
 <link rel="preload" href="/fonts/home/serif-disp.4bc516e5.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/home/serif-en-400.124f260e.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/home/text-ko.91313187.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
 <style>
 /* faces served from this site (SIL OFL 1.1; notices in /fonts/home/LICENSE.txt) */
 @font-face{font-family:"Yohan Display";font-style:normal;font-weight:100 900;font-display:block;src:url(/fonts/home/display.3e5d3ab9.woff2) format("woff2")}
@@ -57,7 +56,7 @@
 color-scheme: light dark;
 --bk: #11100E; --page: #F6F3EC; --ink: #171613; --mute: #5F5A50; --line: rgba(23, 22, 19, .12);
 --paper: #FFFDF8; --gold: #D9A845; --gold-l: #F1D08A; --gold-d: #8E6514; --peri: #DCE1EE; --navy: #121A36; --coral: #E9C7B3; --sea: #1C2A66;
---fd: "Yohan Display", "Yohan Text KO", "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Segoe UI", Roboto, system-ui, sans-serif;
+--fd: "Yohan Display", "Yohan Text KO", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Segoe UI", Roboto, system-ui, sans-serif;
 --f: var(--fd);
 --serif: "Yohan Serif EN", "Noto Serif KR", "Source Serif 4", Charter, Georgia, "Nanum Myeongjo", "AppleMyungjo", Batang, serif;
 --t-1: 12px; --t-2: 13px; --t-3: 14px; --t-4: 16px;
@@ -112,10 +111,10 @@ clip-path: inset(0 0 round 99px); transition: clip-path .6s var(--ease); }
 .nav.sm .nav-r { transform: translateX(calc(3px - var(--d))); }
 }
 }
-.wm { flex: 1 0 auto; display: inline-flex; align-items: center; min-height: 40px; min-width: 44px; font: 650 21px/1 var(--fd); letter-spacing: -.03em; text-decoration: none; color: var(--ink); -webkit-user-select: none; user-select: none; }
+.wm { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 40px; min-width: 44px; font: 650 21px/1 var(--fd); letter-spacing: -.03em; text-decoration: none; color: var(--ink); -webkit-user-select: none; user-select: none; }
 .wm i { font-style: normal; color: #B8861B; }
 .wm:active { transform: scale(.96); }
-.links { flex: 0 1 auto; min-width: 0; position: relative; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-radius: 99px; overscroll-behavior-x: contain; }
+.links { flex: 0 1 auto; min-width: 0; margin-inline: auto; position: relative; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; border-radius: 99px; overscroll-behavior-x: contain; }
 .links::-webkit-scrollbar { display: none; }
 .links a { position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 40px; padding: 0 15px; border-radius: 99px; font: 500 var(--t-3)/1 var(--f); letter-spacing: -.005em; text-decoration: none; white-space: nowrap; color: #4A463E; transition: color .25s, background .2s, transform .15s; }
 .links a:active { transform: scale(.96); }
@@ -129,7 +128,7 @@ clip-path: inset(0 0 round 99px); transition: clip-path .6s var(--ease); }
 .stk .nav:not(.sm) .links a { color: #D9D3C6; }
 .stk .nav:not(.sm) .links a.nav-ext { color: var(--gold-l); }
 .stk .nav:not(.sm) .lang-btn { color: #FBF8F0; background: linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .04)); box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .25), inset 0 0 0 .5px rgba(255, 255, 255, .16); }
-.nav-r { flex: 1 0 auto; display: flex; justify-content: flex-end; }
+.nav-r { flex: 0 0 auto; display: flex; justify-content: flex-end; }
 .lang-btn { -webkit-appearance: none; appearance: none; border: 0; margin: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .8), rgba(255, 255, 255, .35)); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 99px; font: 500 14px/1 var(--f); color: var(--ink); box-shadow: inset 1px 1px 0 #fff, inset 0 0 0 .5px rgba(19, 18, 16, .2), 0 1px 2px rgba(19, 18, 16, .08); transition: background .2s, color .2s, transform .15s; }
 .lang-btn svg { flex: none; width: 15px; height: 15px; }
 .lang-btn:active { transform: scale(.95); }
@@ -226,6 +225,7 @@ a:hover > .nw > .ext, a:hover > .sub .ext, a:hover > .ext { opacity: 1; transfor
 .by .jv { display: block; }
 .by .jr { font-weight: 400; color: var(--ink); color: color-mix(in srgb, var(--ink) 62%, var(--mute)); }
 .dot { margin: 0 .38em; color: var(--mute); }
+.by .dot, .edu-theses .dot { margin-right: .12em; }
 .dot.eol { visibility: hidden; margin-right: 0; }
 .by .ab { display: inline-flex; align-items: baseline; margin-top: 3px; white-space: nowrap; }
 .by .kt { margin-right: 7px; padding-right: 7px; border-right: 1px solid rgba(22, 21, 18, .2); font-size: 12px; font-weight: 500; letter-spacing: .01em; color: var(--mute); white-space: nowrap; }
@@ -240,7 +240,7 @@ a:hover > .nw > .ext, a:hover > .sub .ext, a:hover > .ext { opacity: 1; transfor
 .rows > li.bd > div .badge.aside { display: none; }
 }
 @media (min-width: 1500px) {
-.rows > li { grid-template-columns: 250px minmax(0, 1fr); }
+.rows > li { grid-template-columns: 226px minmax(0, 1fr); }
 .rows.pubs > li { grid-template-columns: 226px minmax(0, 1fr); }
 [lang=en] .pubs .ttl.tc { letter-spacing: -.022em !important; word-spacing: 0 !important; }
 .rows > li > .wh { flex-direction: row; flex-wrap: nowrap; align-items: center; column-gap: 10px; }
@@ -1233,7 +1233,7 @@ history.replaceState(null, '', url.toString());
 }
 var BLOCKS = '.hero, .card, .card li';
 function anchorOf(v) {
-var line = 84, els = v.querySelectorAll(BLOCKS), at = { i: 0, top: els.length ? els[0].getBoundingClientRect().top : 0 };
+var line = 86, els = v.querySelectorAll(BLOCKS), at = { i: 0, top: els.length ? els[0].getBoundingClientRect().top : 0 };
 for (var i = 0; i < els.length; i++) {
 var r = els[i].getBoundingClientRect();
 if (!r.width && !r.height) continue;

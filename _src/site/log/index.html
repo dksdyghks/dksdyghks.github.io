@@ -31,7 +31,7 @@
 (function () { var a = null, h = {}, q = /[?&]p=([a-z0-9]{10})(?:&|$)/.exec(location.search); try { a = localStorage.getItem('shelf:api'); var t = sessionStorage.getItem('log:token'); if (t) h.authorization = 'Bearer ' + t; } catch (e) {}
   a = (a || 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '');
   /* (each ends by itself: one that hangs is a failure the page shows, with 다시 시도) */
-  var j = function (u) { var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function () { c.abort(); }, 15000);
+  var j = function (u) { var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function () { c.abort(); }, 8000);
     return fetch(a + u, { headers: h, cache: 'no-store', signal: c ? c.signal : undefined }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (d) { if (t) clearTimeout(t); return d; }); };
   window.__LOG = { auth: !!h.authorization, list: j('/api/log') };
   if (q) { window.__LOG.post = { id: q[1], auth: !!h.authorization, pr: j('/api/log/p/' + q[1]).then(function (d) { return d && d.post || null; }) }; document.documentElement.classList.add('lp', 'nbar'); }

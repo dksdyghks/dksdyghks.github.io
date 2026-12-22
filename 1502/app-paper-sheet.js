@@ -27,7 +27,7 @@ function kciCite(x) {   // 저자, "제목", 『학술지』 제N권 제N호, �
   const title=original?.includes(' : ') && papers.tidyTitle(original)===x.t && checkedPdf(x) ? original : x.t;
   const ji = [kciJn(x), kciIssue(x)].filter(Boolean).join(' ');
   const pg = x.fp ? `${x.fp}${x.lp ? '-' + x.lp : ''}면` : '';
-  return `${au ? au + ', ' : ''}"${title}"${ji ? `, 『${kciJn(x)}』${kciIssue(x) ? ' ' + kciIssue(x) : ''}` : ''}${kciPub(x) ? ', ' + kciPub(x) : ''}${x.y ? ', ' + x.y : ''}${pg ? ', ' + pg : ''}.`;
+  return `${au ? au + ', ' : ''}"${papers.innerQuotes(title)}"${ji ? `, 『${kciJn(x)}』${kciIssue(x) ? ' ' + kciIssue(x) : ''}` : ''}${kciPub(x) ? ', ' + kciPub(x) : ''}${x.y ? ', ' + x.y : ''}${pg ? ', ' + pg : ''}.`;
 }
 // where a paper's original can be read: the pages that hold it (KCI's own download when it is 원문 공개, a public repository
 // for the few journals that have one, the publisher's page by DOI) — and, apart, the catalogues where it can be looked for.
