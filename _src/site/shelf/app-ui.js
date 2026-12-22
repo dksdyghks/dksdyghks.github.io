@@ -420,6 +420,7 @@ const MI = {
   clear: '<svg viewBox="0 0 24 24"><path d="M15.6 4.4l4 4a1.5 1.5 0 0 1 0 2.1L11 19H6.5l-3-3a1.5 1.5 0 0 1 0-2.1l10-9.5a1.5 1.5 0 0 1 2.1 0z"/><path d="M10 8.5l5.5 5.5M11 19h9"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
   wip: '<svg viewBox="0 0 24 24"><path d="M6 21V4.5h12l-2.8 4 2.8 4H6"/></svg>',
+  color: '<svg viewBox="0 0 24 24"><path d="M12 3.5S5.5 10 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10 12 3.5 12 3.5z"/><path d="M9 15a3 3 0 0 0 3 3"/></svg>',
   newfolder: I.newfolder, upload: I.up, select: I.select,   // (a phone's ＋)
 };
 MI.save = MI.saveall = MI.orig;   // 모두 저장 (a folder's ⋯, the tool bar, a phone's ＋, the choice's line)
@@ -428,6 +429,7 @@ function menu(rect, items, current, head) {
     closeMenus();
     const from = document.activeElement;
     const sheetLike = innerWidth < 600 && matchMedia('(pointer: coarse)').matches;
+    if (sheetLike) hideToast();   // (a note of a moment ago would lie over the menu's rows)
     const isOn = (k) => (Array.isArray(current) ? current.includes(k) : k === current);   // (an order and a view: both said)
     const row = ([k, label, cls]) => (k === '-' ? '<hr>' : k === 'marks' ? marksRow(label)
       : `<button type="button" data-k="${k}" class="mi-b ${cls || ''} ${isOn(k) ? 'on' : ''}" role="menuitem">${MI[k] ? `<i class="mi">${MI[k]}</i>` : ''}<span>${esc(label)}</span>${isOn(k) ? `<i class="mi-on">${I.check}</i>` : ''}</button>`);

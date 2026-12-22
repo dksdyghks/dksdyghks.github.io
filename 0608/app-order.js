@@ -1,7 +1,8 @@
 // 책장 (app.js's part): 순서 바꾸기 — the folders of one level put in the owner's order, dragged by the grip (a mouse takes the
 // whole row), or a step at a time with the arrow keys, or 위로 and 아래로 in a screen reader; 이름순 gives the level back to the order of names
-import { $, esc, I, folderById, folderOrder, childFolders } from './app.js';
+import { $, esc, folderById, folderOrder, childFolders } from './app.js';
 import { sheet, closeSheet } from './app-ui.js';
+import { folderIcon } from './app-folders.js';
 
 const GRIP = '<svg viewBox="0 0 24 24"><path d="M5 8.5h14M5 12h14M5 15.5h14"/></svg>';
 const EDGE = 44;   // this near the list's top or foot, a row being dragged scrolls it
@@ -10,7 +11,7 @@ const EDGE = 44;   // this near the list's top or foot, a row being dragged scro
 function orderSheet(f) {
   return new Promise((resolve) => {
     const parent = f.parent ?? null, up = parent && folderById(parent), was = childFolders(parent).map((d) => d.id);
-    const row = (d) => `<li data-id="${d.id}"><i>${I.folder}</i><span>${esc(d.name)}</span><button type="button" class="vh" tabindex="-1" data-by="-1" aria-label="${esc(d.name)} 위로"></button><button type="button" class="vh" tabindex="-1" data-by="1" aria-label="${esc(d.name)} 아래로"></button><button type="button" class="ord-g" aria-label="${esc(d.name)} 순서">${GRIP}</button></li>`;
+    const row = (d) => `<li data-id="${d.id}"><i>${folderIcon(d, 1)}</i><span>${esc(d.name)}</span><button type="button" class="vh" tabindex="-1" data-by="-1" aria-label="${esc(d.name)} 위로"></button><button type="button" class="vh" tabindex="-1" data-by="1" aria-label="${esc(d.name)} 아래로"></button><button type="button" class="ord-g" aria-label="${esc(d.name)} 순서">${GRIP}</button></li>`;
     const box = sheet(`<h2>순서 바꾸기</h2>${up ? `<p class="sh-t">${esc(up.name)}</p>` : ''}<div class="sc"><ul class="ord sc-in">${childFolders(parent).map(row).join('')}</ul></div><p class="vh" role="status"></p><div class="row-btns"><button class="btn ghost" data-name>이름순</button><i class="sp"></i><button class="btn ghost cancel">취소</button><button class="btn primary ok">저장</button></div>`);
     box.classList.add('ord-sheet');
     const list = $('.ord', box), rows = () => [...list.children], ids = () => rows().map((li) => li.dataset.id), nameOf = (li) => $('span', li).textContent;

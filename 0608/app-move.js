@@ -3,7 +3,7 @@
 import { shared, $, esc, el, S, I, fileById, folderById, childFolders } from './app.js';
 import { render } from './app-draw.js';
 import { doOps } from './app-list.js';
-import { MI, marksRow, closeMenus, onMenuPop, noteScroll, toast, promptBox, rid } from './app-ui.js';
+import { MI, marksRow, closeMenus, onMenuPop, noteScroll, toast, hideToast, promptBox, rid } from './app-ui.js';
 
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const CHEV = '<svg viewBox="0 0 24 24"><path d="M9.5 5.5l6.5 6.5-6.5 6.5"/></svg>';
@@ -219,6 +219,7 @@ function askSheet(o) {
 const below = (ids) => { const out = new Set(), add = (id) => { if (out.has(id)) return; out.add(id); S.index.folders.forEach((f) => { if (f.parent === id) add(f.id); }); }; ids.forEach(add); return out; };
 // → the row chosen (to do), or null when nothing was, or when it was a folder to move to (done here)
 async function itemMenu(rect, items, head, it) {
+  if (matchMedia('(hover: none)').matches) hideToast();   // (a note of a moment ago would lie over the sheet's rows)
   const x = it.file ? fileById(it.file) : folderById(it.folder);
   const a = await ask(rect, { items, head, from: (it.file ? x.folder : x.parent) ?? null, banned: below(it.folder ? [it.folder] : []) });
   if (!a) return null;
@@ -259,18 +260,17 @@ function slide(draw) {
   if (calm() || !box) { draw(); return; }
   const rows = () => new Map($$('.row[data-file], .row[data-fid]', box).map((r) => [r.dataset.file ? 'f' + r.dataset.file : 'd' + r.dataset.fid, r]));
   const seen = box.getBoundingClientRect(), was = new Map();
-  for (const [k, r] of rows()) { const b = r.getBoundingClientRect(); if (b.bottom > seen.top && b.top < seen.bottom) was.set(k, { b, copy: r }); }
+  for (const [k, r] of rows()) { const b = r.getBoundingClientRect(); if (b.bottom > seen.top && b.top < seen.bottom) was.set(k, { b, copy: r, list: r.parentElement }); }
   draw();
   const now = rows();
   for (const [k, r] of now) {
     const b = r.getBoundingClientRect(); if (b.top > seen.bottom || b.bottom < seen.top) continue;
-    const o = was.get(k), dy = o ? o.b.top - b.top : 0;
+    const o = was.get(k), dx = o ? o.b.left - b.left : 0, dy = o ? o.b.top - b.top : 0;
     if (!o) r.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
-    else if (Math.abs(dy) > .5) r.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.3,.78,.2,1)' });
+    else if (Math.hypot(dx, dy) > .5) r.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.3,.78,.2,1)' });
   }
-  const list = $('.content .row') && $('.content .row').parentElement; if (!list) return;
-  const base = list.getBoundingClientRect();
-  for (const [k, o] of was) if (!now.has(k)) {
+  for (const [k, o] of was) if (!now.has(k) && o.list.isConnected && !o.list.hidden) {
+    const { list } = o, base = list.getBoundingClientRect();
     const g = o.copy.cloneNode(true); g.className += ' ghost'; g.inert = true; g.setAttribute('aria-hidden', 'true');
     for (const a of ['file', 'fid']) delete g.dataset[a];
     g.style.cssText = `top:${o.b.top - base.top}px;left:${o.b.left - base.left}px;width:${o.b.width}px;height:${o.b.height}px`;

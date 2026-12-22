@@ -20,6 +20,7 @@ import { OCR, ocrRun, needsOcr, isScan, ocrQueue } from './app-ocr.js';
 import { paperLineText, citeOf, citeReady, citeCopy, offerOf, checkSheet, renameFile } from './app-paper-info.js';
 import { itemMenu, moveMany, slide } from './app-move.js';
 import { orderSheet } from './app-order.js';
+import { asIcons, setFolderView, colorSheet } from './app-folders.js';
 import { wipFile, wipFolder, wipToggle } from './app-wip.js';
 import { isDoc, scrollBackTo, secScroll, secKey, nav, noteScroll, toast, hideToast, promptBox, pubEditSheet, confirmBox, menu, stem, rid, shownName } from './app-ui.js';
 // the mark just given is drawn by the pen on its cover in the list, once (the next drawing of the list puts it in place)
@@ -132,10 +133,13 @@ async function toolDo(t, b) {
   } else if (t === 'sort') {
     // (a phone: the marks to see by are here too — its list has no heading line to hold them)
     const mfs = narrow() ? [...(markFilter ? [['mf:', '모든 논문 보기']] : []), ...mfHere().map(([k, m]) => ['mf:' + k, `${mfLabel(m)}만 보기`])] : [];
-    const k = await menu(b.getBoundingClientRect(), [...SORTS, ...(mfs.length ? [['-'], ...mfs] : [])], [S.sort, 'mf:' + markFilter]);
+    const looks = narrow() && childFolders(S.view.folder).length ? [['-'], ['view:icon', '폴더를 아이콘으로'], ['view:list', '폴더를 목록으로']] : [];
+    const k = await menu(b.getBoundingClientRect(), [...SORTS, ...(mfs.length ? [['-'], ...mfs] : []), ...looks], [S.sort, 'mf:' + markFilter, asIcons() ? 'view:icon' : 'view:list']);
     if (k && k.startsWith('mf:')) setMarkFilter(k.slice(3));
+    else if (k && k.startsWith('view:')) setFolderView(k.slice(5));
     else if (k) { S.sort = k; render(); }
-  } else if (t === 'saveall') bulk.save(S.view.folder ? { folder: S.view.folder } : {});
+  } else if (t === 'view') setFolderView(b.dataset.v);
+  else if (t === 'saveall') bulk.save(S.view.folder ? { folder: S.view.folder } : {});
   else if (t === 'save' && S.select) {
     const sel = { files: [...S.select.files], folders: [...S.select.folders] };
     bulk.save(sel, () => { S.select = null; render(); });   // (picking ends once the saving starts; 취소 keeps it)
@@ -270,9 +274,11 @@ async function clearAllMarks(f) {
 }
 async function folderMenu(id, x, y) {
   const f = folderById(id); if (!f) return;
-  const k = await itemMenu({ left: x, right: x, top: y, bottom: y }, [['rename', '이름 바꾸기'], ['move', '옮기기'], ...(childFolders(f.parent).length > 1 ? [['order', '순서 바꾸기']] : []), ['save', bulk.onPC() ? 'PC에 모두 저장' : '모두 저장'], ['wip', '연구 중', '', wipFolder(id)], ['-'], ['trash', '휴지통으로', 'danger']], { title: f.name, sub: '폴더' }, { folder: id });
+  const k = await itemMenu({ left: x, right: x, top: y, bottom: y }, [['rename', '이름 바꾸기'], ['color', '색 바꾸기'], ['move', '옮기기'], ...(childFolders(f.parent).length > 1 ? [['order', '순서 바꾸기']] : []), ['save', bulk.onPC() ? 'PC에 모두 저장' : '모두 저장'], ['wip', '연구 중', '', wipFolder(id)], ...(matchMedia('(hover: none)').matches && S.view.kind === 'home' ? [['select', '여러 개 고르기']] : []), ['-'], ['trash', '휴지통으로', 'danger']], { title: f.name, sub: '폴더' }, { folder: id });
   if (k === 'wip') wipToggle({ folder: id });
+  else if (k === 'select') startSelect({ folder: id });   // (a finger: an icon held is lifted, not picked)
   else if (k === 'rename') { const n = await promptBox('폴더 이름 바꾸기', '폴더 이름', f.name, '바꾸기'); if (n) doOps([{ op: 'renameFolder', id, name: n }]); }
+  else if (k === 'color') colorSheet(f, childFolders(id).length + liveFiles().filter((x) => x.folder === id).length);
   else if (k === 'order') { const ids = await orderSheet(f); if (ids) orderFolders(f.parent ?? null, ids); }
   else if (k === 'save') bulk.save({ folder: id });
   else if (k === 'trash') toTrash([], [id]);
@@ -307,4 +313,4 @@ async function doOps(ops, done, draw = (f) => f()) {   // (draw: how the list go
   }
 }
 
-export { drawNow, lazyThumbs, onContentClick, startSelect, onTools, fileMenu, rate, flushOps, applyPending, clearAllMarks, folderMenu, doOps };
+export { drawNow, lazyThumbs, onContentClick, startSelect, onTools, fileMenu, rate, flushOps, applyPending, clearAllMarks, folderMenu, orderFolders, doOps };

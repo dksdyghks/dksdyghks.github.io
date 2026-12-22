@@ -63,7 +63,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
       const by = {}, wrap = {}, at = (sel) => (by[sel] ||= { ...quiet });
       const li = (id) => ({ ...quiet, dataset: { id }, querySelectorAll: () => [] });
       const list = at('.ord'); Object.assign(list, { children: ['a', 'b', 'c'].map(li), parentElement: quiet, append(x) { this.children = [...this.children.filter((y) => y !== x), x]; } });
-      const { orderSheet } = await loadPart(new URL(room, import.meta.url), ['app-order.js'], { I: {}, esc: String, folderById: () => null, folderOrder: () => order, childFolders: () => ['a', 'b', 'c'].map((id) => ({ id, name: id })),
+      const { orderSheet } = await loadPart(new URL(room, import.meta.url), ['app-order.js'], { I: {}, folderIcon: () => '', esc: String, folderById: () => null, folderOrder: () => order, childFolders: () => ['a', 'b', 'c'].map((id) => ({ id, name: id })),
         $: (sel, from) => (sel === 'span' ? { textContent: from.dataset.id } : at(sel)), sheet: () => ({ ...quiet, closest: () => wrap }), closeSheet: () => wrap._closed() });
       return { said: orderSheet({ id: 'a' }), press: (sel) => at(sel).onclick(), list };
     };

@@ -3420,3 +3420,55 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .sheet-wrap:has(.jl-sheet) { place-items: end stretch; padding: 0; }
   .sheet.jl-sheet { width: 100%; max-height: 78dvh; border-radius: 20px 20px 0 0; padding-bottom: calc(var(--safe-b) + 10px); animation: sheet-up .18s cubic-bezier(.2, .8, .2, 1); }
 }
+
+/* the folders (12.22): tinted glass, as icons above the papers or as rows — app-folders.js */
+:root { --fd-back: #2A2928; --fd-top: #8F8C8A; --fd-low: #1F1E1D; --fd-hole: #17161309; --fd-ring: #17161317; }
+@media (prefers-color-scheme: dark) { :root { --fd-back: #4B4845; --fd-top: #A5A19D; --fd-low: #2E2C2A; --fd-hole: #FFFFFF0B; --fd-ring: #FFFFFF1A; } }
+.fd-art { display: block; width: 100%; height: auto; overflow: visible; fill: none; stroke: none; }
+.list .row.folder .ficon.ficon, .row.folder .ficon.ficon { background: none; width: 44px; height: 40px; margin: 0 1px; border-radius: 0; }
+.fgrid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 30px 8px; padding: 18px 0 26px; }
+.app .fgrid .row.folder { display: flex; flex-direction: column; align-items: center; gap: 0; min-width: 0; min-height: 0; padding: 2px 4px; border: 0; background: none; box-shadow: none; text-align: center; touch-action: pan-y; -webkit-touch-callout: none; }
+.app .fgrid .row.folder .ficon.ficon { width: 108px; height: 93px; margin: 0; filter: drop-shadow(0 1px 1px #0000001F) drop-shadow(0 7px 9px #0000001C); transition: scale .2s cubic-bezier(.2, .8, .2, 1); }
+.app .fgrid .row.folder .meta { flex: none; width: 100%; align-items: center; margin-top: 12px; border-radius: 8px; }
+.app .fgrid .row.folder .meta b { font-size: 14px; font-weight: 600; line-height: 1.35; max-width: 100%; overflow-wrap: anywhere; text-wrap: balance; }
+.app .fgrid .row.folder .sub { justify-content: center; margin-top: 1px; font-variant-numeric: tabular-nums; }
+.app .fgrid .row.folder .more { position: absolute; top: -8px; right: calc(50% - 86px); width: 32px; height: 32px; }
+.fgrid .row.folder { position: relative; }
+.app .fgrid .row.folder .ficon > .ck { left: 0; bottom: -2px; }
+.app .fgrid .row.folder.sel .ficon.ficon { opacity: .82; }
+.fd-pp { transition: transform .3s cubic-bezier(.2, .9, .25, 1.1); }
+@media (hover: hover) {
+  .fgrid .row.folder .more { opacity: 0; } .fgrid .row.folder:is(:hover, :focus-within) .more { opacity: 1; }
+  .fgrid:not(.dragging) .row.folder:hover .fd-pp { transform: translateY(-4px); }
+}
+/* (a finger: the menu comes with a rest on the icon; the button stays for a screen reader) */
+@media (hover: none) { .app .fgrid .row.folder .more { right: 0; width: 1px; height: 1px; padding: 0; min-width: 0; min-height: 0; overflow: hidden; opacity: 0; pointer-events: none; } .fgrid .row.folder .more svg { display: none; } }
+.fgrid .row.folder:active .ficon { scale: .96; }
+.app .fgrid .row.folder.held { z-index: 5; }
+.app .fgrid .row.folder.held .ficon.ficon { scale: 1.1; filter: drop-shadow(0 16px 18px #0003); }
+.app .fgrid .row.folder.held :is(.meta, .ck), .app .fgrid.dragging .row.folder .more { opacity: 0; }
+.app .list .row.folder.held { z-index: 5; position: relative; background: var(--card); box-shadow: 0 10px 26px -8px #0004; cursor: grabbing; }
+.dragging, .dragging .row { cursor: grabbing; }
+.fd-slot { position: absolute; border-radius: 14px; background: var(--fd-hole); box-shadow: inset 0 0 0 1.5px var(--fd-ring); pointer-events: none; }
+.fv-sw { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--chip); }
+.fv-sw button { display: grid; place-items: center; width: 38px; height: 32px; border-radius: 8px; color: var(--muted); }
+.fv-sw button svg { width: 18px; height: 18px; }
+.fv-sw button[aria-pressed="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px #0002; }
+@media (pointer: coarse) { .fv-sw button { width: 44px; height: 38px; } }
+@media (max-width: 699px) {
+  .fgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 2px; padding: 14px 0 22px; }
+  .app .fgrid .row.folder .ficon.ficon { width: 94px; height: 81px; }
+  .app .fgrid .row.folder .meta b { font-size: 13px; } .app .fgrid .row.folder .sub { font-size: 12px; }
+}
+/* 폴더 색 */
+.fc-now { display: grid; justify-items: center; gap: 12px; padding: 10px 0 24px; text-align: center; }
+.fc-now .fd-art { width: 132px; } .fc-now b { font-size: 15px; font-weight: 600; }
+.fc-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; max-width: 290px; margin: 0 auto; }
+.fc-row > * { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; cursor: pointer; }
+.fc-row i { width: 34px; height: 34px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px #0000001A, inset 0 1px 0 #FFFFFF55; }
+.fc-row > :is([aria-pressed="true"], .on)::before { content: ""; position: absolute; inset: 2px; border-radius: 50%; border: 2px solid var(--ink); }
+.fc-row .fc-own { background: conic-gradient(#EB6A6A, #F3CF52, #69C795, #6BB8D6, #A99BD0, #EB6A6A); }
+.fc-row label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.fc-row label:focus-within { outline: 2px solid var(--accent); }
+@media (prefers-color-scheme: dark) { .app .fgrid .row.folder .ficon.ficon { filter: drop-shadow(0 1px 1px #0006) drop-shadow(0 7px 9px #0007); } .fv-sw button[aria-pressed="true"] { background: #3A3732; } }
+@media (prefers-reduced-motion: reduce) { .fd-pp, .app .fgrid .row.folder .ficon.ficon { transition: none; } }

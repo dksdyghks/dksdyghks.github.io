@@ -7,6 +7,7 @@ import { paint, setAttr, patchList, narrow, render } from './app-draw.js';
 import { lawView } from './app-law-screens.js';
 import { drawNow, lazyThumbs } from './app-list.js';
 import { wipTag } from './app-wip.js';
+import { keepColors, folderIcon, asIcons, held, holdStill } from './app-folders.js';
 import { compareFile, openFile } from './app-reading.js';
 import { pageLabel, printedOf } from './app-marks.js';
 import { OCR, needsOcr, isScan } from './app-ocr.js';
@@ -150,6 +151,8 @@ function renderCrumbs() {
 }
 
 const SORTS = [['added', '최근 올린 순'], ['opened', '최근 읽은 순'], ['published', '발간일 순'], ['stars', '★ 순'], ['name', '이름순']];
+const VIEWS2 = [['icon', '아이콘으로 보기', '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>'], ['list', '목록으로 보기', '<path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>']];
+const viewBtns = () => `<span class="fv-sw" role="group" aria-label="폴더 보기">${VIEWS2.map(([v, t, p]) => `<button type="button" data-t="view" data-v="${v}" aria-label="${t}" title="${t}" aria-pressed="${asIcons() === (v === 'icon')}"><svg viewBox="0 0 24 24">${p}</svg></button>`).join('')}</span>`;
 const sortLabel = () => (SORTS.find((x) => x[0] === S.sort) || SORTS[0])[1];
 // the papers of the choice: those ticked, and those in a ticked folder
 const pickedFiles = () => liveFiles().filter((f) => S.select.files.has(f.id) || (f.folder && folderPath(f.folder).some((x) => S.select.folders.has(x.id))));
@@ -177,7 +180,7 @@ function renderTools() {
   if (S.q) { paint(t, ''); return; }
   // 모두 저장: this folder's papers and its folders' (at the top, the whole shelf — its size asked about first)
   const all = S.view.kind === 'home' ? (S.view.folder ? '모두 저장' : '책장 전체 저장') : '';
-  paint(t, `<button class="btn" data-t="newfolder">${I.newfolder}<span>새 폴더</span></button>${all ? `<button class="btn" data-t="saveall" aria-label="${all}" title="${S.view.folder ? '이 폴더와 하위 폴더의 파일을 모두 저장' : '책장의 파일을 모두 저장'}">${MI.save}<span>${all}</span></button>` : ''}<span class="sp"></span><button class="btn ghost" data-t="sort">${I.sort}<span>${sortLabel()}</span></button>`);
+  paint(t, `<button class="btn" data-t="newfolder">${I.newfolder}<span>새 폴더</span></button>${all ? `<button class="btn" data-t="saveall" aria-label="${all}" title="${S.view.folder ? '이 폴더와 하위 폴더의 파일을 모두 저장' : '책장의 파일을 모두 저장'}">${MI.save}<span>${all}</span></button>` : ''}<span class="sp"></span>${S.view.kind === 'home' && childFolders(S.view.folder).length ? viewBtns() : ''}<button class="btn ghost" data-t="sort">${I.sort}<span>${sortLabel()}</span></button>`);
 }
 
 function sorted(files) {
@@ -257,15 +260,19 @@ function readingWidget(container, show) {
 function libFrame(c) {
   const f = c._lib;
   if (f && c.firstElementChild === f.head && f.list.parentNode === c && f.list.nextElementSibling === null) return f;
-  c.innerHTML = '<div class="list-h"></div><details class="resume-read" hidden></details><div class="list"></div>';
+  c.innerHTML = '<div class="list-h"></div><details class="resume-read" hidden></details><div class="fgrid" hidden></div><div class="list"></div>';
   c._html = null; c._first = undefined;
-  return (c._lib = { head: c.firstElementChild, resume:c.firstElementChild.nextElementSibling, list: c.lastElementChild });
+  const [head, resume, grid, list] = c.children;
+  holdStill(grid);
+  return (c._lib = { head, resume, grid, list });
 }
 function renderFolder(c, folder) {
+  if (held()) return;   // (a folder is being dragged: drawn when it is let go)
   const folders = childFolders(folder), live = liveFiles();
   const files = sorted(live.filter((f) => (f.folder ?? null) === (folder ?? null)));
   if (!folders.length && !files.length && !S.indexKnown && !folder) {   // (the shelf not known yet: its shape, in grey)
     const fr = libFrame(c);
+    gridShow(fr, false);
     paint(fr.head, listHeadInner('전체').replace('data-selall', 'disabled aria-hidden="true" tabindex="-1"'));   // (its place, not yet its use)
     fr.head.hidden = narrow() && !S.select;
     patchList(fr.list, Array.from({ length: lastN() }, (_, i) => i), (i) => 'sk:' + i, () => '<div class="sk-row" aria-hidden="true"></div>');
@@ -288,6 +295,7 @@ function renderFolder(c, folder) {
   readingWidget(fr.resume,!folder && !mf);
   fr.resume.inert = !!S.select;   // (while choosing it keeps its place, so the row just ticked does too)
   if (mf) {
+    gridShow(fr, false);
     const hits = sorted(live.filter((f) => mf.test(f) && inSubtree(f.folder, folder)));
     const label = `${mfLabel(mf)} · ${hits.length}편`;
     paint(fr.head, narrow() && !S.select ? `<h2 class="sec-h">${esc(label)}</h2><button type="button" class="link mk-all" data-mf="">모두 보기</button>` : listHeadInner(label));
@@ -299,7 +307,17 @@ function renderFolder(c, folder) {
   // (a phone keeps its first rows high: the heading and 전체 선택 show only while picking)
   const hideHead = narrow() && !S.select;
   if (fr.head.hidden !== hideHead) fr.head.hidden = hideHead;
-  patchShelfRows(fr.list, folders, files, live);
+  const icons = asIcons() && folders.length > 0;
+  keepColors();
+  if (icons) patchShelfRows(fr.grid, folders, [], live);
+  patchShelfRows(fr.list, icons ? [] : folders, files, live);
+  gridShow(fr, icons, files.length > 0);
+}
+// the folders' icons stand above the papers' list (none: the list alone; no papers: no empty card)
+function gridShow(fr, on, list = true) {
+  if (!on && fr.grid.firstChild) fr.grid.replaceChildren();
+  if (fr.grid.hidden === on) fr.grid.hidden = !on;
+  if (fr.list.hidden !== (on && !list)) fr.list.hidden = on && !list;
 }
 
 const boxes = () => !S.q && S.view.kind !== 'trash';   // rows carry a checkbox here
@@ -327,7 +345,7 @@ function patchShelfRows(list, folders, files, live) {
 }
 function folderRow(f, n) {
   const sel = S.select && S.select.folders.has(f.id);
-  return `<div class="row folder ${sel ? 'sel' : ''}" data-fid="${f.id}"><span class="ficon">${I.folder}${boxes() ? ckBox(sel) : ''}</span><span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(f.name)}</b><span class="sub">${wipTag(f, true)}${n ? n + '개' : '비어 있음'}</span></span>${S.select ? '' : `<button class="ib more" data-fmenu="${f.id}" aria-label="폴더 메뉴">${I.more}</button>`}</div>`;
+  return `<div class="row folder ${sel ? 'sel' : ''}" data-fid="${f.id}"><span class="ficon">${folderIcon(f, n)}${boxes() ? ckBox(sel) : ''}</span><span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(f.name)}</b><span class="sub">${wipTag(f, true)}${n ? n + '개' : '비어 있음'}</span></span>${S.select ? '' : `<button class="ib more" data-fmenu="${f.id}" aria-label="${esc(f.name)} 메뉴">${I.more}</button>`}</div>`;
 }
 
 function fileRow(f, extra = '', showFolder = !!S.q) {
@@ -384,7 +402,7 @@ function renderTrash(c) {
   const topFiles = files.filter((f) => f.trashed && !folderTrashed(f.folder));
   if (!fs.length && !topFiles.length) { paint(c, `<div class="empty-big">${I.trash}<p>휴지통이 비어 있습니다</p></div>`); return; }
   paint(c, '<div class="list">' +
-    fs.map((f) => `<div class="row folder"><span class="ficon">${I.folder}</span><span class="meta"><b>${esc(f.name)}</b><span class="sub"><span class="sub-cut">${date(f.trashed)}에 버림</span><span class="sub-keep"> · ${keepLeft(f.trashed)}</span></span></span><button class="btn small" data-restore-folder="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge-folder="${f.id}">영구 삭제</button></div>`).join('') +
+    fs.map((f) => `<div class="row folder"><span class="ficon">${folderIcon(f, 1)}</span><span class="meta"><b>${esc(f.name)}</b><span class="sub"><span class="sub-cut">${date(f.trashed)}에 버림</span><span class="sub-keep"> · ${keepLeft(f.trashed)}</span></span></span><button class="btn small" data-restore-folder="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge-folder="${f.id}">영구 삭제</button></div>`).join('') +
     topFiles.map((f) => `<div class="row file"><span class="thumb${isDoc(f) ? ' th-doc' : ''}" data-thumb="${f.thumb ? f.id : ''}"></span><span class="meta"><b>${nameHtml(f)}</b><span class="sub"><span class="sub-cut">${size(f.size)} · ${date(f.trashed)}에 버림</span><span class="sub-keep"> · ${keepLeft(f.trashed)}</span></span></span><button class="btn small" data-restore="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge="${f.id}">영구 삭제</button></div>`).join('') + '</div>');
 }
 

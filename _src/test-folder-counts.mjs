@@ -6,7 +6,7 @@ import { loadShelf } from './lib-module-harness.mjs';
 // unrelated file controls.
 async function shelf(dir) {
   const S = { index: { files: [], folders: [] }, view: { kind: 'home' }, select: null };
-  const env = { isDoc: () => false, wipFile: () => false, wipTag: () => '',
+  const env = { isDoc: () => false, wipFile: () => false, wipTag: () => '', folderIcon: () => '', asIcons: () => false, keepColors() {}, held: () => false, holdStill() {},
     S, esc: x => x, I: {}, boxes: () => false, fileRow: f => f.name,
     patchList: (list, items, key, html) => items.forEach(item => list.set(key(item), html(item)))
   };
@@ -26,8 +26,8 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       get trashed() { checks++; return false; } }));
     const S = { index: { files, folders: [{ id: 'law', name: '공법' }] }, view: { kind: 'home' },
       select: { files: new Set(['0']) }, state: { files: {} }, cached: new Set(), q: '' };
-    const frame = { head: {}, resume: {}, list: [] };
-    const env = { isDoc: () => false, wipFile: () => false, wipTag: () => '',
+    const frame = { head: {}, resume: {}, grid: {}, list: [] };
+    const env = { isDoc: () => false, wipFile: () => false, wipTag: () => '', folderIcon: () => '', asIcons: () => false, keepColors() {}, held: () => false, holdStill() {},
       S, I: {}, MI: {}, esc: x => x, localStorage: { getItem: () => 'star' }, markName: () => '인용',
       sorted: a => a, libFrame: () => frame, narrow: () => false, listHeadInner: x => x, setAttr() {}, paint() {},
       readingWidget() {}, boxes: () => false, subBits: (f, where) => where, nameHtml: f => f.name, titleText: f => f.name, authorText: () => '',
