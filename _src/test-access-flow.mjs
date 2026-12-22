@@ -1,6 +1,7 @@
 // Public catalogue titles and synthetic provider responses. No requests or sign-in.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import { journalPage } from './site/shelf/journal-pages.js';
 import { loadShelf, loadPart, fakeBox } from './lib-module-harness.mjs';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 // A paper's sheets as shipped (app-paper-sheet.js) and papers.js's extra; the sheet, the KCI index and the outside
@@ -10,7 +11,7 @@ for(const room of ['../1502','../0608','site/shelf']){
  const papers=await import(new URL(room+'/papers.js',import.meta.url));
  const naming=await import(new URL(room+'/naming.js',import.meta.url));
  const empty=()=>'', full='https://example.org/paper.pdf', title='선거의 완전성과 선거 행정 오류 대응에 관한 비교법적 연구 -미국과 호주의 사례를 중심으로-';
- const env={favOf:empty,favKey:empty,favXn:()=>({}),favXk:empty,kciJn:empty,kciPub:empty,kciIssue:empty,kciWhen:empty,
+ const env={journalPage,favOf:empty,favKey:empty,favXn:()=>({}),favXk:empty,kciJn:empty,kciPub:empty,kciIssue:empty,kciWhen:empty,
    S:{index:{files:[]}},liveFiles:()=>[],kci:{artiIdOf:()=>'',oaiRecord:async()=>null},I:{},store:{get:async()=>null,put:async()=>{}},
    pfind:{kciParse:()=>({rows:[]})},api:{kciSearch:async()=>({})},copyText:empty,rid:()=>'r',uiGet:(k,d)=>d,uiSet:()=>{},uiWhen:()=>{}};
  async function open(row){

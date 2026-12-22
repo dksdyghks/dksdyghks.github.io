@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
+import { journalPage } from './site/shelf/journal-pages.js';
 import { loadShelf } from './lib-module-harness.mjs';
 const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
 const data=JSON.parse(read('../1502/kci/sources.json'));
@@ -17,7 +18,7 @@ for(const room of ['0608','1502']){
    class TestDate extends Date { static now(){return now;} }
    const el=()=>({dataset:{},isConnected:true,append(){},remove(){},click(){links.push(this)},replaceChildren(){}});
    const $=s=>elements[s]??=el();
-   const ctx={naming:await import(new URL('naming.js',dir)),Date:TestDate,api,el,$,liveFiles:()=>files,toast:s=>alerts.push(s),upload:(fs,original)=>{uploads.push(...fs);uploads.original=original},closeSheet(){},
+   const ctx={journalPage,naming:await import(new URL('naming.js',dir)),Date:TestDate,api,el,$,liveFiles:()=>files,toast:s=>alerts.push(s),upload:(fs,original)=>{uploads.push(...fs);uploads.original=original},closeSheet(){},
      document:{querySelectorAll:()=>slots,body:{appendChild(){}}},
      fetch:async()=>({ok:true,json:async()=>catalogue}),papers:{mainTitle:t=>t,tidyTitle:papers.tidyTitle,norm:s=>s,catalogueDoi:papers.catalogueDoi},unbidi:s=>s,
      kci,
@@ -318,7 +319,7 @@ for(const room of ['0608','1502']){
      const x={id,j:'공법연구',p:'한국공법학회',t:'자료',nanet:'https://example.org/library',...row};
      const links={insertAdjacentHTML(where,text){this.innerHTML+=text}};
      const box={isConnected:true,classList:{add(){}},addEventListener(){}};
-     const probes=[],ctx={papers,uiGet:(k,d)=>d,uiSet(){},uiWhen(){},
+     const probes=[],ctx={journalPage,papers,uiGet:(k,d)=>d,uiSet(){},uiWhen(){},
        sheet(html){links.innerHTML=html.match(/class="cs-links">([\s\S]*?)<\/div>/)[1];return box},
        $:s=>s.includes('.cs-links')?links:{},wirePaperCases(){},matchingFile(){},shelfTitles(){},
        paperActions:()=>r=>{if(r.doi&&!x.doi){probes.push(r.doi);x.doi=r.doi}},

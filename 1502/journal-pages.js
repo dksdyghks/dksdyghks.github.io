@@ -1,0 +1,88 @@
+/* 학술지별 원문 자리: for journals whose papers KCI does not give, the page where their issues stand (checked 2026-12-22,
+   _src/kci-harvest/ROUTES-20261222.md). [journal, publisher, service, page]: service '' is the publisher's own list, else the
+   database that carries it. A page is a place to look, never a promise of the file: nothing here says a paper can be read.
+   Journals with a route of their own (app-paper-sheet.js societySites), and those only DBpia or KISS carry — both are searched
+   by title for every paper — are not listed. */
+const PAGES = [
+  ["JournalofEastAsiaandInternationalLaw", "(사)이준국제법연구원", "", "http://journal.yiil.org/home/current_issues"],
+  ["JournalofKoreanLaw", "법학연구소", "", "http://jkl.snu.ac.kr/archive/"],
+  ["KHU글로벌기업법무리뷰", "법학연구소", "교보 스콜라", "https://scholar.kyobobook.co.kr/article/external/list/-GconutKDYqC-bFCmqNY53FGmHDmYG4Vng/hrZYMpphPaOcqTugygT_VsSovUZDmelg"],
+  ["TheAsianJournalforPublicOpinionResearch", "아시아여론연구소", "", "https://www.ajpor.org/issues"],
+  ["國際去來와法", "법학연구소", "", "https://dms.donga.ac.kr/lawlab/9893/subview.do"],
+  ["건설법무", "사단법인한국건설법무학회", "Korea Scholar", "https://db.koreascholar.com/Journal/Detail/901"],
+  ["경제규제와법", "법학연구소", "", "https://celpu.snu.ac.kr/bbs/board.php?bo_table=journal"],
+  ["계간저작권", "한국저작권위원회", "", "https://www.copyright.or.kr/information-materials/publication/the-copyright/list.do"],
+  ["과학기술과법", "법학연구소", "", "https://lawinstitute.cbnu.ac.kr/bbs/board.php?bo_table=0302"],
+  ["교육법학연구", "대한교육법학회", "", "http://www.ksel.or.kr/html/sub03_01.asp"],
+  ["교정담론", "아시아교정포럼", "eArticle", "https://www.earticle.net/Journal/Issues/523/36401"],
+  ["교회와법", "한국교회법학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/28973"],
+  ["국제거래와법", "법학연구소", "", "https://dms.donga.ac.kr/lawlab/9893/subview.do"],
+  ["국제법무연구", "법무부", "", "https://www.moj.go.kr/moj/419/subview.do"],
+  ["국제법평론", "국제법평론회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/2199"],
+  ["동북아법연구", "동북아법연구소", "eArticle", "https://www.earticle.net/Journal/Issues/556/29809"],
+  ["미디어와인격권", "언론중재위원회", "", "https://www.pac.or.kr/kor/pages/?p=221"],
+  ["민사법의이론과실무", "민사법의이론과실무학회", "eArticle", "https://m.earticle.net/Journal/Issues/705/15445"],
+  ["민사집행법연구", "한국민사집행법학회", "eArticle", "https://www.earticle.net/Journal/Issues/660"],
+  ["법과기업연구", "법학연구소", "", "https://scc.sogang.ac.kr/front/cmsboardlist.do?bbsConfigFK=424&siteId=lawinst"],
+  ["법과정책", "법과정책연구원", "", "https://lawins.jejunu.ac.kr/bbs/board.php?bo_table=policy_4"],
+  ["법과정책연구", "한국법정책학회", "", "https://kalpjournal.jams.or.kr"],
+  ["법과학의신동향", "대검찰청", "", "https://www.spo.go.kr/site/spo/ex/board/List.do?cbIdx=1303"],
+  ["법제연구", "한국법제연구원", "", "https://www.klri.re.kr/kor/journal/L/list.do"],
+  ["법학논총", "전남대학교법학연구소", "", "https://cnuils.org/bbs/board.php?bo_table=0302"],
+  ["보험법연구", "(사)한국보험법학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/2329"],
+  ["보호관찰", "한국보호관찰학회", "eArticle", "https://www.earticle.net/Journal/Issues/186"],
+  ["부동산법학", "한국부동산법학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/150"],
+  ["부동산연구", "한국부동산연구원", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/3048"],
+  ["북한법연구", "통일과북한법학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/2926"],
+  ["비교법연구", "비교법문화연구소", "eArticle", "https://www.earticle.net/Journal/Issues/809"],
+  ["비교사법", "한국비교사법학회", "", "https://kacpl.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
+  ["비교형사법연구", "한국비교형사법학회", "", "https://kaccl.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
+  ["사법", "사법발전재단", "", "https://library.scourt.go.kr/search/pub/result?search_mode=detail&kind=2&pageNo=1&search_category=A0010&display=10&orderby_item=YEAR&orderby=DESC"],
+  ["사회법연구", "한국사회법학회", "eArticle", "https://www.earticle.net/Journal/Issues/727"],
+  ["사회복지법제연구", "사회복지법제학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/3049"],
+  ["산업재산권", "한국지식재산학회", "", "https://kipla.or.kr/sub/sub0301.html"],
+  ["서강법학연구", "법학연구소", "", "https://scc.sogang.ac.kr/front/cmsboardlist.do?siteId=lawinst&bbsConfigFK=428"],
+  ["서울국제법연구", "서울국제법연구원", "", "https://sila.or.kr/static/sila_journal_ko.html"],
+  ["선진상사법률연구", "법무부", "", "https://www.moj.go.kr/moj/421/subview.do"],
+  ["성균관법학", "법학연구원", "", "https://sls.skku.edu/sls/research_glocal_pub.do"],
+  ["성균관법학", "법학연구소", "", "https://sls.skku.edu/sls/research_glocal_pub.do"],
+  ["스포츠엔터테인먼트와법", "한국스포츠엔터테인먼트법학회", "eArticle", "https://www.earticle.net/Public/Articles/5/1637/3036"],
+  ["아주법학", "법학연구소", "eArticle", "https://www.earticle.net/Journal/Issues/733/36331"],
+  ["언론과법", "(사)한국언론법학회", "", "https://klep.jams.or.kr/co/main/jmMain.kci"],
+  ["외법논집", "법학연구소", "", "https://lawri.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
+  ["유럽헌법연구", "유럽헌법학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/2169"],
+  ["의료법학", "대한의료법학회", "", "https://koreascience.kr/journal/ORBHBM.pub?lang=ko&orgId=ksolm"],
+  ["의생명과학과법", "법학연구소", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/2414"],
+  ["의정논총", "한국의정연구회", "eArticle", "https://www.earticle.net/Journal/Detail/605"],
+  ["인권과정의", "대한변호사협회", "", "https://www.koreanbar.or.kr/pages/board/list.asp?types=11"],
+  ["일감법학", "법학연구소", "", "http://ils.konkuk.ac.kr/board03/view.asp?key=105"],
+  ["입법과정책", "국회입법조사처", "", "https://www.nars.go.kr/report/list.do?cmsCode=CM0007"],
+  ["입법학연구", "한국입법학회", "", "http://www.kolex.or.kr/html/sub0301.html?journal=2"],
+  ["재산법연구", "한국재산법학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/151"],
+  ["정보법학", "한국정보법학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/2469"],
+  ["조세논총", "한국조세법학회", "", "https://kstl.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
+  ["조세학술논집", "한국국제조세협회", "", "https://ifakorea.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
+  ["중국법연구", "한중법학회", "eArticle", "https://www.earticle.net/Journal/Issues/447/35419"],
+  ["중앙법학", "중앙법학회", "", "https://cala.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
+  ["지방세논집", "한국지방세학회", "", "https://www.klota.or.kr/bbs/board.php?bo_table=article"],
+  ["지식재산연구", "한국지식재산연구원", "", "https://www.kiip.re.kr/journal/list.do?bd_gb=jor&bd_cd=1&bd_item=0"],
+  ["통상법률", "법무부", "", "https://www.moj.go.kr/moj/419/subview.do"],
+  ["통일과법률", "법무부", "", "https://www.unilaw.go.kr/bbs/selectBoardList.do?bbsId=BBSMSTR_000000000004&bbsSubId=001"],
+  ["한국심리학회지:법", "한국법심리학회", "", "https://accesson.kr/kjfp"],
+  ["한양법학", "한양법학회", "", "https://hylaw.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
+  ["항공우주정책·법학회지", "한국항공우주정책⋅법학회", "", "https://koreascience.kr/journal/KHSBBC.page?lang=ko"],
+  ["해사법연구", "한국해사법학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/155"],
+  ["형사법의신동향", "대검찰청", "", "https://www.spo.go.kr/site/spo/ex/board/List.do?cbIdx=1303"],
+  ["환경법연구", "한국환경법학회", "", "https://kela.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000"],
+  ["회생법학", "한국채무자회생법학회", "", "https://karbl.re.kr/html/sub0301.html"],
+];
+const key = (s) => String(s || '').normalize('NFKC').replace(/[\s·ㆍ・･⋅.,:()]/g, '').toLowerCase();
+const at = new Map();
+for (const [j, p, service, url] of PAGES) { const k = key(j); at.set(k, [...(at.get(k) || []), { pub: key(p), service, url }]); }
+// the page of a paper's journal, or null. Journals share names: another publisher's is never given
+export function journalPage(journal, publisher) {
+  const all = at.get(key(journal)), p = key(publisher);
+  if (!all || !p) return null;
+  const hit = all.find((e) => e.pub === p);
+  return hit ? { service: hit.service, url: hit.url } : null;
+}

@@ -1,4 +1,5 @@
 // 책장 (app.js's part): one paper's sheet — its links, the ways to its full text, a researcher's papers
+import { journalPage } from './journal-pages.js';
 import * as api from './api.js';
 import * as store from './store.js';
 import { cases, laws, papers, naming, kci, pfind, $, unbidi, esc, safeHref, el, S, I, liveFiles } from './app.js';
@@ -837,8 +838,11 @@ function paperShortcut(x,mine) {
   const find=!target && route?.type==='search' && title ? societySearch(route,title) : '';
   return `<span class="pp-direct" data-opened="${x.open===true?'1':''}" data-article="${id}" data-sere="${esc(x.sere||'')}" data-verified="${route?.verified?'1':'0'}" data-journal="${esc(j)}" data-pub="${esc(kciPub(x))}"${title?' data-search-title="'+esc(title)+'"':''}>${target?sourceButton(target):find}</span>`;
 }
-function societyButton({word,route,target}) {
-  if (!route) return '';
+function societyButton({word,route,target},x) {
+  if (!route) {   // (no route to the paper itself: the page its journal's issues stand on, unless KCI gives it)
+    const page=word!=='open' && x ? journalPage(kciJn(x),kciPub(x)) : null;
+    return page ? `<a class="btn ghost small" href="${safeHref(page.url)}" target="_blank" rel="noopener noreferrer" data-title-copy="page">제목 복사 · ${esc(page.service || '발행처 목록')}</a>` : '';
+  }
   const search=route.type==='search',primary=target===route || (route.free && word!=='open');
   return `<a class="btn ${primary?'':'ghost '}small" href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer"${search?' data-title-copy':''}>${search?'제목 복사 · ':''}${esc(route.label)}</a>`;
 }
@@ -869,7 +873,7 @@ function paperActions(box,x,mine) {
     }
     if ((open && !ready) || (placed() && /^(자동으로|공개 PDF (조회 실패|확인 중))/.test(status.textContent||''))) status.textContent='';
     // Repeated detail callbacks must not replace an unchanged (possibly focused) link.
-    const markup=societyButton(access);
+    const markup=societyButton(access,x);
     if (source.dataset.route!==markup) { source.dataset.route=markup;source.innerHTML=markup; }
     const hint=$('.cs-source-note',box);
     const first=/^[1-9]\d{0,3}$/.test(x.fp)?` 이 논문은 인쇄면 ${x.fp}쪽부터입니다.`:'';
@@ -897,7 +901,7 @@ function paperActions(box,x,mine) {
   };
   showSource();
   paperLinks().then(()=>{if(live()) showSource();});
-  source.onclick=e=>{if(e.target.closest('[data-title-copy]')) copyText(papers.mainTitle(x.t),'학회 검색창에 붙여넣으세요');};
+  source.onclick=e=>{const c=e.target.closest('[data-title-copy]'); if(c) copyText(papers.mainTitle(x.t),c.dataset.titleCopy==='page'?'제목을 복사했습니다':'학회 검색창에 붙여넣으세요');};
   // (the record's line, as a row of the shelf keeps it: 2023-06, 제51집 제3호)
   const knownOf=(x,name)=>{const j=kciJn(x); if(!j||!x.t) return null; const mo=Number(x.m); return {name,title:x.t,authors:x.a || [],doi:x.doi || '',line:{journal:j,society:kciPub(x),issue:kciIssue(x),date:x.y?String(x.y)+(mo>=1&&mo<=12?'-'+String(mo).padStart(2,'0'):''):''}};};
   const authors=(x.a||[]).map(a=>a.trim()).filter(Boolean);

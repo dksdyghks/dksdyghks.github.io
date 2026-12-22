@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import { journalPage } from './site/shelf/journal-pages.js';
 import { loadShelf } from './lib-module-harness.mjs';
 const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
 const tick=()=>new Promise(fn=>setImmediate(fn));
@@ -18,7 +19,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
    const $=s=>{if(!elems.has(s))elems.set(s,el());return elems.get(s);};
    const fetch=()=>late?new Promise(r=>complete=()=>r({ok:true,json:async()=>catalogue})):Promise.resolve({ok:true,json:async()=>catalogue});
    const api={paperPdf:async()=>{throw Error('fixture offline provider');}};
-   const ctx={naming:await import(new URL('naming.js',dir)),api,el,$,toast:s=>alerts.push(s),upload:(fs,original)=>uploads.push({names:fs.map(x=>x.name),original}),closeSheet(){},
+   const ctx={journalPage,naming:await import(new URL('naming.js',dir)),api,el,$,toast:s=>alerts.push(s),upload:(fs,original)=>uploads.push({names:fs.map(x=>x.name),original}),closeSheet(){},
      document:{querySelectorAll:()=>[],querySelector:()=>null},fetch,papers:{mainTitle:t=>t,norm:s=>s},unbidi:s=>s,
      kci:{artiIdOf:n=>n.match(/KCI_FI(\d{9})/)?.[1]?'ART'+n.match(/KCI_FI(\d{9})/)[1]:''},
      esc:s=>s,safeHref:s=>s};
