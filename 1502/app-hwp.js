@@ -85,7 +85,7 @@ export class HwpView {
       if (p.ch[i] !== ref) { flush(); ref = p.ch[i]; }
       if (!a || a.k === 'ch') { run += p.c[i]; continue; }
       flush();
-      out += a.k === 'note' ? `<sup class="hw-fn" contenteditable="false" data-a="${i}">${a.no || ''}${a.end ? '' : ')'}</sup>` : `<span class="${a.k === 'eq' ? 'hw-eq' : this.css('c', ref.id)}" contenteditable="false" data-a="${i}">${esc(a.text || (a.k === 'eq' ? '수식' : ''))}</span>`;
+      out += a.k === 'note' ? `<sup class="hw-fn" contenteditable="false" data-a="${i}">${a.no || ''}${a.end ? '' : ')'}</sup>` : `<span class="${a.k === 'eq' ? 'hw-eq' : (a.k === 'num' ? 'hw-num ' : '') + this.css('c', ref.id)}" contenteditable="false" data-a="${i}">${esc(a.text || (a.k === 'eq' ? '수식' : ''))}</span>`;
     }
     flush();
     return out && !/\n<\/span>$/.test(out) ? out : out + '<br>';

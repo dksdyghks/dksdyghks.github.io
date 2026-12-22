@@ -3183,6 +3183,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .hw-notes[hidden] { display: none; }
 .hw-note { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding: 2px 0; }
 .hw-no { font: 500 12px/1.9 var(--f); color: #1f4fa3; cursor: pointer; }
+.hw-note .hw-num { display: none; }   /* (the note's own number: .hw-no says it, counted afresh) */
 .hw-hit { animation: hw-hit 1.6s ease-out; }
 @keyframes hw-hit { 0%, 55% { background: #ffe88a; } }
 .is-editing .hw-paper { box-shadow: 0 0 0 1.5px color-mix(in srgb, #1f4fa3 45%, transparent), 0 18px 40px -22px rgba(29,27,24,.35); }
