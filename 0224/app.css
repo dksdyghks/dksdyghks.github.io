@@ -83,8 +83,6 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .rail :focus-visible { outline-color: var(--gold); }
 
 .main { min-width: 0; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
-.main.drop::after { content: "여기에 놓으면 올립니다"; position: fixed; inset: 12px 12px 12px 276px; border: 2px dashed var(--accent); border-radius: 18px; background: color-mix(in srgb, var(--bg) 70%, transparent);
-  display: grid; place-items: center; font-weight: 700; font-size: calc(18px * var(--fs, 1)); color: var(--accent); pointer-events: none; z-index: 30; }
 .bar { display: flex; align-items: center; gap: 12px; padding: calc(var(--safe-t) + 14px) 24px 10px; }
 .menu-btn { display: none; }
 .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; font-size: calc(18px * var(--fs, 1)); white-space: nowrap; overflow: hidden; }
@@ -285,7 +283,6 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
   .menu-btn { display: inline-grid; margin-left: -8px; }
   .bar { gap: 8px; }
   .toolrow, .content { padding-left: 16px; padding-right: 16px; }
-  .main.drop::after { inset: 12px; }
 }
 @media (min-width: 900px) { .scrim { display: none; } }
 @media (max-width: 600px) { .tools .btn span { display: none; } .tools .btn { padding: 0 11px; }
@@ -2612,11 +2609,9 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
     .scrim { display: block; position: fixed; inset: 0; z-index: 45; background: var(--n-dim); opacity: 0; pointer-events: none; transition: opacity .2s; }
     .app.rail-open .scrim { opacity: 1; pointer-events: auto; }
     .menu-btn { display: none; }
-    .main.drop::after { inset: 12px 12px 12px 73px; }
     .offline { left: calc(50% + 30px); max-width: calc(100vw - 61px - 32px); }
   }
   @media (min-width: 1181px) {
-    .main.drop::after { inset: 12px 12px 12px calc(var(--sw) + 12px); }
     .offline { left: calc(50% + var(--sw) / 2); max-width: calc(100vw - var(--sw) - 32px); }
   }
   @media (max-width: 699px) {
@@ -3182,8 +3177,15 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .lit::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: var(--n-gilt); opacity: 0; animation: lit 1.5s ease-out; }
 @keyframes lit { 18%, 45% { opacity: .1; } }
 .menu.sub .sc:has(> .sc-in:empty), .menu.sub .sc:has(> .sc-in:empty) + hr { display: none; }
-/* the way to the original comes first: KCI's record goes after it unless KCI gives the original */
-.paper-sheet .cs-kci:has(> a.ghost) { order: 1; }
+/* the way to the original comes first, and is the one filled button; KCI's record goes last unless KCI gives the original */
+.paper-sheet .cs-kci > a.rec { order: 1; }
+.paper-sheet .cs-open .btn.ghost, .case-sheet > .row-btns .ev-add { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); font-weight: 500; }
+@media (hover: hover) { .paper-sheet .cs-open .btn.ghost:hover, .case-sheet > .row-btns .ev-add:hover { background: var(--chip); } }
+.case-sheet > .row-btns .ev-add { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+.case-sheet > .row-btns .ev-add::before { content: ""; flex: none; width: 15px; height: 15px; background: currentColor; opacity: .8;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9'/%3E%3C/svg%3E") center / contain no-repeat; }
+@media (max-width: 600px) { .paper-sheet > .row-btns .btn { flex: 1 1 0; justify-content: center; padding: 0 6px; white-space: nowrap; } }
 /* ---------- a 한글 file: its text on paper, in the reader's place (app-hwp.js) ---------- */
 .th-doc { background: #f3f6fb !important; }
 .th-doc::before { content: "한"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 calc(19px * var(--fs, 1))/1 var(--n-serif); color: #2a5ba8; }
@@ -3483,3 +3485,11 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .fc-row label:focus-within { outline: 2px solid var(--accent); }
 @media (prefers-color-scheme: dark) { .app .fgrid .row.folder .ficon.ficon { filter: drop-shadow(0 1px 1px #0006) drop-shadow(0 7px 9px #0007); } .fv-sw button[aria-pressed="true"] { background: #3A3732; } }
 @media (prefers-reduced-motion: reduce) { .fd-pp, .app .fgrid .row.folder .ficon.ficon { transition: none; } }
+/* a file held over the window: what letting it go will do */
+.drop-veil { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; pointer-events: none; background: color-mix(in srgb, var(--bg) 76%, transparent); backdrop-filter: blur(6px); animation: veil .16s ease-out; }
+.drop-veil > div { display: grid; justify-items: center; gap: 4px; width: min(440px, 100%); padding: 34px 28px 30px; border-radius: var(--n-r4); background: var(--card); color: var(--ink); box-shadow: var(--n-e3); outline: 1.5px dashed color-mix(in srgb, var(--n-gilt) 62%, transparent); outline-offset: -10px; text-align: center; }
+.drop-veil svg { width: 26px; height: 26px; margin-bottom: 8px; color: var(--n-gilt); }
+.drop-veil b { font: 600 calc(18px * var(--fs, 1))/1.5 var(--n-head); letter-spacing: -.02em; word-break: keep-all; }
+.drop-veil span { font-size: calc(13.5px * var(--fs, 1)); line-height: 1.55; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: keep-all; }
+@keyframes veil { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .drop-veil { animation: none; } }

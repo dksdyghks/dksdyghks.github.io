@@ -2,7 +2,7 @@
 import { journalPage } from './journal-pages.js';
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, papers, naming, kci, pfind, $, unbidi, esc, safeHref, el, S, I, liveFiles } from './app.js';
+import { cases, laws, papers, naming, kci, pfind, $, unbidi, esc, safeHref, el, S, I, lockShown, liveFiles } from './app.js';
 import { closeRail } from './app-shell.js';
 import { setText, patchList, render } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
@@ -11,7 +11,7 @@ import { kciIssue, kciWhen, kciJn, kciPub } from './app-kci.js';
 import { favKey, favXk, favXn, favOf, favBtn, favPress, favHomePaint } from './app-favs.js';
 import { courtSheet, caseSheet } from './app-bills.js';
 import { copyText } from './app-tables.js';
-import { upload } from './app-upload.js';
+import { upload, pickPdf, seek } from './app-upload.js';
 import { openFile } from './app-reading.js';
 import { infoOf, hasAuthor } from './app-paper-info.js';
 import { uiGet, uiSet, uiWhen } from './app-prefs.js';
@@ -754,7 +754,7 @@ function openCheckedPdf(x,button) {
   if (navigator.onLine===false || button?.closest('.kci-item')?.querySelector('[data-open]')) return;
   const link=checkedPdf(x);
   if (link) {
-    try { window.open(link.url,'_blank','noopener,noreferrer'); }
+    try { window.open(link.url,'_blank','noopener,noreferrer'); goneTo(x); }
     catch { /* The detail sheet still has a normal download link. */ }
   }
 }
@@ -845,7 +845,7 @@ function kciWord(x,data=publicLinks) {
 function kciRoute(id,word) {
   if (!id) return;
   const text=word==='open'?'KCI 원문 내려받기':'';
-  return {type:'kci',word,label:word==='open'?'KCI 공개 원문 · 원문 내려받기':text || 'KCI 논문 정보',
+  return {type:'kci',word,label:text || 'KCI 논문 정보',
     url:kciRecordUrl(id)+(text?'#:~:text='+encodeURIComponent(text):'')};
 }
 /* Whether a paper can be read free: the one answer every screen draws from. state is
@@ -959,54 +959,97 @@ function societySearch(route,title) {
 function paperShortcut(x,mine) {
   if (mine) return `<button class="pp-direct" type="button" data-open="${esc(mine.id)}" aria-label="내 책장 파일 열기">열기</button>`;
   const id=paperArt(x), j=kciJn(x), access=paperAccess(x), {route,target}=access;
+  const k=keyOf(x);
+  rowPapers.delete(k); rowPapers.set(k,x); if (rowPapers.size>600) rowPapers.delete(rowPapers.keys().next().value);
   if (!route && !id) {
     const doi=x.doi && papers.catalogueDoi(x.doi);
-    return doi ? `<span class="pp-direct"><a href="${safeHref(doi)}" target="_blank" rel="noopener noreferrer" aria-label="DOI 페이지 열기 · 구독이 필요할 수 있음">DOI ↗</a></span>` : '';
+    return doi ? `<span class="pp-direct" data-k="${esc(k)}"><a href="${safeHref(doi)}" target="_blank" rel="noopener noreferrer" aria-label="DOI 페이지 열기 · 구독이 필요할 수 있음">DOI ↗</a></span>` : '';
   }
   // Keep the title even while the direct route exists: it is the safe
   // fallback if a later public catalogue refresh withdraws that route.
   const title=x.t ? papers.mainTitle(x.t) : '';
   const find=!target && route?.free && title ? societySearch(route,title) : '';
-  return `<span class="pp-direct" data-opened="${x.open===true?'1':''}" data-o="${x.o?1:''}" data-article="${id}" data-sere="${esc(x.sere||'')}" data-verified="${route?.verified?'1':'0'}" data-journal="${esc(j)}" data-pub="${esc(kciPub(x))}"${title?' data-search-title="'+esc(title)+'"':''}>${find || sourceAt(access)}</span>`;
+  return `<span class="pp-direct" data-k="${esc(k)}" data-opened="${x.open===true?'1':''}" data-o="${x.o?1:''}" data-article="${id}" data-sere="${esc(x.sere||'')}" data-verified="${route?.verified?'1':'0'}" data-journal="${esc(j)}" data-pub="${esc(kciPub(x))}"${title?' data-search-title="'+esc(title)+'"':''}>${find || sourceAt(access)}</span>`;
 }
-function societyButton({word,route,target},x) {
+/* ---------- back from the original ----------
+   A paper's link was pressed, and the owner is in the app again: its file is most likely on the computer now. Its sheet, still
+   open, puts 받은 PDF 책장에 넣기 forward (box._back); from a list a word offers to take the file in, once for each going. */
+const keyOf=x=>paperArt(x) || papers.norm(papers.mainTitle(x.t || ''));
+const rowPapers=new Map();   // the papers whose rows bear a link, by keyOf
+let gone=null;
+function goneTo(x) { if (!x?.t) return; gone={x,from:Date.now(),at:0}; seek(knownOf(x)); }
+const leftApp=()=>{ if (gone && !gone.at) gone.at=Date.now(); };
+function cameBack() {
+  if (!gone?.at || document.hidden || lockShown) return;   // (locked: asked again once it is opened)
+  const {x,from,at}=gone, now=Date.now();
+  if (now-at<4000) { gone.at=0; return; }   // (a glance: nothing came yet)
+  gone=null;
+  if (now-from>36e5 || matchingFile(shelfTitles(),x)) return;
+  const box=document.querySelector('.sheet-wrap .paper-sheet');
+  if (box) { if (box._key===keyOf(x)) box._back?.(); return; }
+  if (document.querySelector('.sheet-wrap, .menu-wrap, .reader-host, .ev-dialog[open]')) return;
+  toast('받은 PDF를 책장에 넣을까요?',12000,{label:'넣기',fn:async()=>{const f=await pickPdf(); if (f) shelvePaper(x,f);}});
+}
+const back=()=>setTimeout(cameBack,80);   // (the lock, if it is due, first)
+document.addEventListener('visibilitychange',()=>document.hidden?leftApp():back());
+window.addEventListener('blur',leftApp); window.addEventListener('focus',back); window.addEventListener('unlocked',back);
+for (const t of ['click','auxclick']) document.addEventListener(t,e=>{
+  const at=e.target.closest?.('.pp-direct a[href]')?.closest('.pp-direct'), x=at && rowPapers.get(at.dataset.k);
+  if (x) goneTo(x);
+},true);
+function societyButton({word,route,target},x,quiet) {
   if (!route) {   // (no route to the paper itself: the page its journal's issues stand on, unless KCI gives it)
     const page=word!=='open' && x ? journalPage(kciJn(x),kciPub(x)) : null;
     return page ? `<a class="btn ghost small" href="${safeHref(boardSearch(page.url,x.t))}" target="_blank" rel="noopener noreferrer" data-title-copy="page">${esc(page.service || '발행처 목록')}</a>` : '';
   }
-  const search=route.type==='search',primary=target===route || (route.free && word!=='open');
-  return search ? `<a class="btn ${primary?'':'ghost '}small" href="${safeHref(boardSearch(route.url,x.t))}" target="_blank" rel="noopener noreferrer" title="제목 복사 · ${esc(route.label)}" data-title-copy>${findWord(route.label)}</a>`
-    : `<a class="btn ${primary?'':'ghost '}small" href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer">${esc(route.label)}</a>`
+  const search=route.type==='search',primary=!quiet && (target===route || (route.free && word!=='open'));
+  return search ? `<a class="btn ${primary?'primary':'ghost'} small" href="${safeHref(boardSearch(route.url,x.t))}" target="_blank" rel="noopener noreferrer" title="제목 복사 · ${esc(route.label)}" data-title-copy>${findWord(route.label)}</a>`
+    : `<a class="btn ${primary?'primary':'ghost'} small" href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer">${esc(route.label)}</a>`
       + (route.site && word!=='open' ? societyButton({word:'open',route:route.site},x) : '');   // (the journal's own site, should this file not come; KCI's original is that already where it has one)
 }
 function paperFileError(file,id,head) {
   const named=kci.artiIdOf((file.name || '').replace(/kci_fi/i,'KCI_FI'));
   if (id && named && named!==id) return '선택한 파일의 KCI 번호가 다릅니다. 논문을 확인해 주세요.';
-  if (!/%PDF-\d\.\d/.test(head)) return 'PDF 파일을 선택해 주세요. 한글 파일은 PDF로 저장한 뒤 넣을 수 있습니다.';
+  if (!isDoc(file) && !/%PDF-\d\.\d/.test(head)) return 'PDF나 한글 파일을 선택해 주세요.';
   return '';
+}
+const paperFileName=x=>{const by=(x.a||[]).map(a=>a.trim()).filter(Boolean);
+  return unbidi(((by.length ? naming.authorText(by)+'_' : '')+papers.mainTitle(x.t)).replace(/[\\/:*?"<>|]+/g,' ')).replace(/\s+/g,' ').trim().slice(0,150)+'.pdf';};
+// (the record's line, as a row of the shelf keeps it: 2023-06, 제51집 제3호)
+const knownOf=(x,name=paperFileName(x))=>{const j=kciJn(x); if(!j||!x.t) return null; const mo=Number(x.m); return {name,title:x.t,authors:x.a || [],doi:x.doi || '',line:{journal:j,society:kciPub(x),issue:kciIssue(x),date:x.y?String(x.y)+(mo>=1&&mo<=12?'-'+String(mo).padStart(2,'0'):''):''}};};
+const paperFileWrong=async(x,blob)=>paperFileError(blob,x?paperArt(x):'',new TextDecoder('latin1').decode(new Uint8Array(await blob.slice(0,1024).arrayBuffer())));
+// → true once it is on its way into the shelf
+async function shelvePaper(x,blob) {
+  const id=paperArt(x), name=paperFileName(x), wrong=await paperFileWrong(x,blob);
+  if (wrong) { toast(wrong); return false; }
+  if (isDoc(blob)) { upload([new File([blob],name.replace(/\.pdf$/,blob.name.match(/\.hwpx?$/i)[0].toLowerCase()))]); return true; }
+  const original=id && kci.artiIdOf((blob.name||'').replace(/kci_fi/i,'KCI_FI'))===id?'KCI_FI'+id.slice(3)+'.pdf':'';
+  // A file picked by hand must supply its own evidence until it matches the selected paper.
+  upload([new File([blob],original ? name : (blob.name || name),{type:'application/pdf'})],original,knownOf(x,name));
+  return true;
 }
 function paperActions(box,x,mine) {
   const at=$('.cs-get-at',box), source=$('.cs-society',box), kciAt=$('.cs-kci',box), status=$('.cs-probe',at);
   const id=paperArt(x), putBtn=$('.cs-put input',box);
   const selectBtn=$('.cs-select',box), issueBtn=$('.cs-select-issue',box), issueInput=$('.cs-put input[data-issue]',box);
   const live=()=>box.isConnected && at.isConnected;
-  let ready=false;
+  let ready=false, returned=false;
   // (the original, or a society's site of free papers, is on the sheet already: the library links and a lookup that found nothing
   // of its own add nothing. An article page with no file named does not count: it may hold none)
   const placed=()=>{const a=paperAccess(x);return readable(a) || !!a.route?.free;};
   const showSource=()=>{
     const access=paperAccess(x),{state,word,route,target}=access,open=word==='open';
-    const entry=kciRoute(id,word),primary=open && target.type==='kci';
+    const entry=kciRoute(id,word),primary=open && target.type==='kci' && !returned;
     // A publisher route may arrive after the KCI URL; update the button's
     // emphasis even when its destination stays the same.
     const key=entry && entry.url+'|'+primary;
     if (entry && kciAt.dataset.kciAvailability!==key) {
       kciAt.dataset.kciAvailability=key;
-      kciAt.innerHTML=`<a class="btn ${primary?'':'ghost '}small" href="${safeHref(entry.url)}" target="_blank" rel="noopener noreferrer">${open?'KCI 공개 원문':'KCI 논문 정보'}</a>`;
+      kciAt.innerHTML=`<a class="btn ${primary?'primary':open?'ghost':'ghost rec'} small" href="${safeHref(entry.url)}" target="_blank" rel="noopener noreferrer">${open?'KCI 원문':'KCI 논문 정보'}</a>`;
     }
     if ((open && !ready) || (placed() && /^(자동으로|공개 PDF (조회 실패|확인 중))/.test(status.textContent||''))) status.textContent='';
     // Repeated detail callbacks must not replace an unchanged (possibly focused) link.
-    const markup=societyButton(access,x);
+    const markup=societyButton(access,x,returned);
     if (source.dataset.route!==markup) { source.dataset.route=markup;source.innerHTML=markup; }
     const hint=$('.cs-source-note',box);
     const first=/^[1-9]\d{0,3}$/.test(x.fp)?` 이 논문은 인쇄면 ${x.fp}쪽부터입니다.`:'';
@@ -1015,7 +1058,7 @@ function paperActions(box,x,mine) {
     if (route?.type==='issue') notes.push(`발행처의 전체 PDF는 한 권 전체입니다.${first}`);
     else if (route?.free && route.type==='search' && !open) notes.push('최신호나 일부 논문은 없을 수 있습니다.');
     else if (route?.type==='search' && !open) notes.push('최신호는 늦게 올라올 수 있습니다.');
-    else if (route?.format==='hwp') notes.push('학회 원문은 HWP입니다. PDF로 저장한 후 책장에 넣을 수 있습니다.');
+    else if (route?.format==='hwp') notes.push('학회 원문은 HWP입니다.');
     hint.textContent=notes.join(' ');
     hint.hidden=!hint.textContent;
     const shut=$('.cs-closed',box);
@@ -1031,40 +1074,31 @@ function paperActions(box,x,mine) {
     }
     const whole=route?.type==='issue';
     if (issueBtn) issueBtn.hidden=!whole;
-    if (selectBtn) selectBtn.textContent=whole?'논문 PDF 책장에 넣기':'받은 PDF 책장에 넣기';
+    if (selectBtn) { selectBtn.textContent=whole?'논문 PDF 책장에 넣기':'받은 PDF 책장에 넣기'; if (returned) selectBtn.classList.replace('ghost','primary'); }
   };
   showSource();
   paperLinks().then(()=>{if(live()) showSource();});
   source.onclick=e=>{const c=e.target.closest('[data-title-copy]'); if(c) copyText(papers.mainTitle(x.t),c.dataset.titleCopy==='page'?'제목을 복사했습니다':'학회 검색창에 붙여넣으세요');};
-  // (the record's line, as a row of the shelf keeps it: 2023-06, 제51집 제3호)
-  const knownOf=(x,name)=>{const j=kciJn(x); if(!j||!x.t) return null; const mo=Number(x.m); return {name,title:x.t,authors:x.a || [],doi:x.doi || '',line:{journal:j,society:kciPub(x),issue:kciIssue(x),date:x.y?String(x.y)+(mo>=1&&mo<=12?'-'+String(mo).padStart(2,'0'):''):''}};};
-  const authors=(x.a||[]).map(a=>a.trim()).filter(Boolean);
-  const prefix=authors.length ? naming.authorText(authors)+'_' : '';
-  const name=unbidi((prefix+papers.mainTitle(x.t)).replace(/[\\/:*?"<>|]+/g,' ')).replace(/\s+/g,' ').trim().slice(0,150)+'.pdf';
   let busy=false, generation=0, tried='';
   async function take(blob,save,wholeIssue=false) {
-    const bytes=new Uint8Array(await blob.slice(0,1024).arrayBuffer());
+    if (!save && !wholeIssue) { if (live() && await shelvePaper(x,blob)) closeSheet(); return; }
+    const problem=await paperFileWrong(wholeIssue?null:x,blob);
     if (!live()) return;
-    const problem=paperFileError(blob,wholeIssue?'':id,new TextDecoder('latin1').decode(bytes));
     if (problem) { toast(problem);return; }
     if (wholeIssue) {upload([blob]);closeSheet();return;}
-    if (save) {
-      const a=el('a');a.download=name;a.href=URL.createObjectURL(blob);
-      document.body.appendChild(a);a.click();a.remove();
-      setTimeout(()=>URL.revokeObjectURL(a.href),60000);
-    } else {
-      const original=id && kci.artiIdOf((blob.name||'').replace(/kci_fi/i,'KCI_FI'))===id?'KCI_FI'+id.slice(3)+'.pdf':'';
-      // A file picked by hand must supply its own evidence until it matches the selected paper.
-      upload([new File([blob],original ? name : (blob.name || name),{type:'application/pdf'})],original,knownOf(x,name));closeSheet();
-    }
+    const a=el('a');a.download=paperFileName(x);a.href=URL.createObjectURL(blob);
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   }
-  putBtn.onchange=async()=>{
-    const f=putBtn.files?.[0];putBtn.value='';
+  const put=async f=>{
     if(!f || busy)return;
     busy=true;
     try {await take(f,false);} catch {toast('파일을 읽지 못했습니다. 다시 선택해 주세요.');}
     finally {busy=false;}
   };
+  putBtn.onchange=()=>{const f=putBtn.files?.[0];putBtn.value='';return put(f);};
+  // (a file dropped on the sheet, or chosen; back from its link)
+  Object.assign(box,{_key:keyOf(x),_name:papers.mainTitle(x.t),_put:put,_back:()=>{if(live() && !mine){returned=true;showSource();}}});
   if (issueBtn && issueInput) {
     issueBtn.onclick=()=>{if(publisherRoute(x)?.type==='issue')issueInput.click();};
     issueInput.onchange=async()=>{
@@ -1331,7 +1365,7 @@ function kciSheet(x, back) {
     <div class="cs-access">
       ${closedHtml(x)}
       <div class="cs-open"><span class="cs-kci"></span><span class="cs-society"></span>
-      <button type="button" class="btn ghost small cs-select">받은 PDF 책장에 넣기</button><button type="button" class="btn ghost small cs-select-issue" hidden>권호 전체 넣기</button><span class="cs-put"><input type="file" accept="application/pdf,.pdf" hidden><input type="file" data-issue accept="application/pdf,.pdf" hidden></span></div>
+      <button type="button" class="btn ghost small cs-select">받은 PDF 책장에 넣기</button><button type="button" class="btn ghost small cs-select-issue" hidden>권호 전체 넣기</button><span class="cs-put"><input type="file" accept="application/pdf,.pdf,.hwp,.hwpx" hidden><input type="file" data-issue accept="application/pdf,.pdf" hidden></span></div>
       <p class="cs-probe cs-source-note" hidden></p>
       <div class="cs-get-at"><p class="cs-probe" role="status"></p></div></div>
     ${x.ab ? `<div class="cs-sec cs-abs"><h4>초록</h4><p class="cs-ab">${paperCaseText(x.ab)}</p></div>` : '<div class="cs-sec cs-abs" hidden><h4>초록</h4><p class="cs-ab"></p></div>'}
@@ -1344,7 +1378,7 @@ function kciSheet(x, back) {
   $('.cs-copy', box).onclick = () => copyText(kciCite(x));
   $('.ev-add',box).onclick=()=>showEvidence({kind:'논문',title:x.t || x.title,cite:kciCite(x),url:paperArt(x)?kciRecordUrl(paperArt(x)):''});
   const fb = $('.pp-favb', box); if (fb) fb.onclick = () => favPress(fb, fx);
-  $('.cs-select',box).onclick=()=>$('.cs-put input',box).click();
+  $('.cs-select',box).onclick=async()=>{const f=await pickPdf($('.cs-put input',box)); if (f) box._put(f);};
   const updateSource=paperActions(box,x,mine);
   const kiss=$('.cs-kiss',box); if (kiss) kiss.onclick=()=>{copyText(papers.mainTitle(x.t),'KISS 검색창에 붙여넣으세요');};
   const cb=$('.cs-campus',box);
@@ -1356,6 +1390,7 @@ function kciSheet(x, back) {
   };
   box.addEventListener('click', (e) => {
     if (back && e.target.closest('.cs-back')) { back(); return; }
+    if (e.target.closest('.cs-access a[href], .cs-src a[href]')) goneTo(x);
     const au = e.target.closest('.pp-au[data-pq]'); if (au) { closeSheet(); paperGo(au.dataset.pq); return; }
     const k = e.target.closest('[data-kw]'); if (k) { closeSheet(); paperGo(k.dataset.kw); return; }
     const jn = e.target.closest('.cs-jn'); if (jn) { closeSheet(); openJournal(jn.dataset.jn, jn.dataset.jp); }

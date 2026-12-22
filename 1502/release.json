@@ -20,7 +20,7 @@
   "app-ocr.js?v=fab07f16de": "fab07f16de",
   "app-order.js?v=e22cf7f1c4": "e22cf7f1c4",
   "app-paper-info.js?v=d1581edb45": "d1581edb45",
-  "app-paper-sheet.js?v=d490e0f008": "d490e0f008",
+  "app-paper-sheet.js?v=950d509889": "950d509889",
   "app-papers-find.js?v=39cbb46326": "39cbb46326",
   "app-places.js?v=ad0d9d7763": "ad0d9d7763",
   "app-prefs.js?v=3105b410c5": "3105b410c5",
@@ -30,13 +30,13 @@
   "app-settings.js?v=c99f1544a7": "c99f1544a7",
   "app-share.js?v=325c9efe15": "325c9efe15",
   "app-shelf.js?v=534ac834fa": "534ac834fa",
-  "app-shell.js?v=559973160a": "559973160a",
+  "app-shell.js?v=3737fe38ea": "3737fe38ea",
   "app-tables.js?v=cda1492e75": "cda1492e75",
   "app-ui.js?v=ddbfedc374": "ddbfedc374",
-  "app-upload.js?v=ddbcd3da3a": "ddbcd3da3a",
+  "app-upload.js?v=684a478219": "684a478219",
   "app-wip.js?v=ad69b68a50": "ad69b68a50",
-  "app.css?v=984c210f43": "984c210f43",
-  "app.js?v=9a06de5f5f": "732c012390",
+  "app.css?v=c849ac0682": "c849ac0682",
+  "app.js?v=fae3037cbe": "f6235e2121",
   "apple-touch-icon.png": "b6491eddde",
   "biblio.js?v=450dfe13eb": "450dfe13eb",
   "bills.js?v=bd747131b5": "bd747131b5",
@@ -103,5 +103,5 @@
   "write.js?v=b2654e6a75": "b2654e6a75",
   "zipkit.js?v=1ad998af31": "1ad998af31"
  },
- "v": "9a06de5f5f"
+ "v": "fae3037cbe"
 }

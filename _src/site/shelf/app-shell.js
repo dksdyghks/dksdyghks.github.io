@@ -7,7 +7,7 @@ import { showEvidence } from './app-memos.js';
 import { tabsPanel } from './app-shelf.js';
 import { fgWait } from './app-tables.js';
 import { onContentClick, startSelect, onTools, fileMenu, folderMenu } from './app-list.js';
-import { filesFromDrop, uploadBox, upload } from './app-upload.js';
+import { takeDrops, uploadBox, upload } from './app-upload.js';
 import { saveFile } from './app-share.js';
 import { settings } from './app-settings.js';
 import { scrollBackTo, secScroll, secKey, nav, noteScroll, toast, confirmBox, size } from './app-ui.js';
@@ -90,11 +90,7 @@ function renderShell() {
   $('.crumbs').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (b) { noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder || null }; S.select = null; render(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); } };
   $('.tools').onclick = onTools;
   bulk.init({ S, liveFiles, childFolders, folderById, inSubtree, narrow, noNet, unreached, offline, fgWait, toast, confirmBox, saveFile, size, paint, setText, esc, I });   // (모두 저장)
-  // drop PDFs anywhere on the library to upload them into the folder being shown
-  const main = $('.main');
-  main.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); main.classList.add('drop'); } });
-  main.addEventListener('dragleave', (e) => { if (e.target === main || !main.contains(e.relatedTarget)) main.classList.remove('drop'); });
-  main.addEventListener('drop', (e) => { e.preventDefault(); main.classList.remove('drop'); filesFromDrop(e.dataTransfer).then((fs) => { if (fs.length) upload(fs); }); });
+  takeDrops();   // (files dropped, or pasted, anywhere on the window)
   folderDrag($('.content'));   // (a folder's icon under a resting finger is lifted, to be dragged)
   let lp = null;   // a long press on a row starts selecting
   $('.content').addEventListener('pointerdown', (e) => { const row = e.target.closest('.row[data-file], .row[data-fid]'); if (!row || e.pointerType === 'mouse' || row.closest('.fgrid') && !S.select) return; lp = setTimeout(() => { lp = null; pressedAt = Date.now(); startSelect(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); }, 550); });

@@ -10,7 +10,7 @@ import * as store from './store.js';
 // is turned on (WRITE_ON): its saved drafts stay where they are either way.
 let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write;
 // the shelf's own parts (app-*.js) come with the rest: what this file calls of them is set once they are in (loadRest)
-let whenReaderIdle, takeMarks, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, courtSheet, caseSheet, takeShared, textOf, flushOps, applyPending, doOps, getBytes, openFile, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid;
+let whenReaderIdle, takeMarks, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, courtSheet, caseSheet, takeShared, takeOpened, textOf, flushOps, applyPending, doOps, getBytes, openFile, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid;
 // what more than one of those parts sets (each kept here, read and written as shared.<name>)
 const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, notebookStatus: '', memoSnapshotDirty: true };
 let restP = null;
@@ -90,7 +90,7 @@ function loadRest() {
     ({ favLoad } = m[28]);
     ({ caseLike, unhash } = m[30]);
     ({ courtSheet, caseSheet } = m[32]);
-    ({ takeShared } = m[35]);
+    ({ takeShared, takeOpened } = m[35]);
     ({ textOf } = m[33]);
     ({ flushOps, applyPending, doOps } = m[34]);
     ({ getBytes, openFile } = m[36]);
@@ -543,7 +543,7 @@ function showLock(opts = {}) {
     lockClose();
     queueNotebook(800); queueEvidence(2000);
     if (lockSync) { lockSync = false; syncOn = true; lastTouch = Date.now(); pullLoop(); flushOps(); pull(); }
-    if (opts.onOpen) opts.onOpen();
+    if (opts.onOpen) opts.onOpen(); else window.dispatchEvent(new Event('unlocked'));
   };
   const press = async (k) => {
     if (busy) return;
@@ -695,7 +695,7 @@ async function startLibrary() {
     shared.lastDepth = 0;
     if (openNo) { if (cases.caseQuery(openNo)) caseSheet(cases.caseQuery(openNo)); else if (laws.courtQuery(openNo)) courtSheet(openNo); }
   }
-  takeShared();   // (PDFs shared to 연구실 from another app: in as a drop)
+  takeShared(); takeOpened();   // (files shared to 연구실 from another app, or opened with it: in as a drop)
 }
 
 const syncTags = { lib: '', state: '', marks: '', marksId: '' };

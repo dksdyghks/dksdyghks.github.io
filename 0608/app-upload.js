@@ -1,7 +1,7 @@
 // 책장 (app.js's part): upload
 import * as api from './api.js';
 import * as store from './store.js';
-import { pdfkit, A, naming, papers, kci, $, esc, noNet, offline, S, I, folderTrashed, fileById, folderById, folderPath } from './app.js';
+import { pdfkit, A, naming, papers, kci, $, esc, el, noNet, offline, S, I, lockShown, folderTrashed, fileById, folderById, folderPath } from './app.js';
 import { renderBg, paint, patchList } from './app-draw.js';
 import { CAP } from './app-shelf.js';
 import { openFile } from './app-reading.js';
@@ -28,6 +28,80 @@ function filesFromDrop(dt) {
     }
   };
   return (async () => { for (const en of entries) await walk(en, 0); if (!out.length) toast('넣은 폴더에 PDF나 한글 파일이 없습니다'); return out; })();
+}
+/* ---------- a file dropped, or pasted, anywhere on the window ----------
+   The browser opens a dropped PDF in place of the app wherever nobody takes it: over a sheet, the menu, a paper being read.
+   So the window takes every one. On a paper's sheet a single file is that paper's (box._put, app-paper-sheet.js); anywhere
+   else they go to the shelf, into the folder shown. */
+const hasFiles = (dt) => [...(dt?.types || [])].includes('Files');
+const paperBox = () => { const b = document.querySelector('.sheet-wrap .paper-sheet'); return b && b._put ? b : null; };
+function receive(files) {
+  if (!files.length) return;
+  const b = paperBox();
+  if (b && files.length === 1) { b._put(files[0]); return; }
+  if ($('.sheet-wrap .drop-zone')) closeSheet();
+  upload(files, '', null, { tell: true });
+}
+let dropT = 0, dropOn = false;
+function dropVeil(on) {
+  clearTimeout(dropT); dropT = 0;
+  let v = document.querySelector('.drop-veil');
+  if (!on) { v?.remove(); return; }
+  dropT = setTimeout(() => dropVeil(false), 900);   // (a drag let go outside the window says nothing: the veil goes by itself)
+  const b = paperBox(), word = b ? '놓으면 이 논문의 원문으로 넣습니다' : '여기에 놓으면 올립니다';
+  if (v && v._word === word) return;
+  v?.remove();
+  v = el('div', 'drop-veil', `<div>${I.up}<b>${word}</b>${b ? `<span>${esc(b._name || '')}</span>` : ''}</div>`); v._word = word;
+  document.body.appendChild(v);
+}
+function takeDrops() {
+  if (dropOn) return; dropOn = true;
+  const shut = () => lockShown || !$('.app');
+  let own = false;   // (a picture or a link of the page itself, dragged: no file from outside)
+  const ours = (e) => !own && hasFiles(e.dataTransfer) && !e.target?.closest?.('input[type="file"]');   // (a file box takes its own)
+  window.addEventListener('dragstart', () => { own = true; }, true); window.addEventListener('dragend', () => { own = false; }, true);
+  for (const t of ['dragenter', 'dragover']) window.addEventListener(t, (e) => {
+    if (!ours(e)) return;
+    e.preventDefault();
+    if (shut()) { e.dataTransfer.dropEffect = 'none'; return; }
+    dropVeil(true);
+  });
+  window.addEventListener('dragleave', (e) => { if (!e.relatedTarget && dropT) { clearTimeout(dropT); dropT = setTimeout(() => dropVeil(false), 250); } });   // (out of the window — or, in Safari, only over the next element)
+  window.addEventListener('drop', (e) => {
+    if (!ours(e)) return;
+    e.preventDefault(); dropVeil(false);
+    if (!shut()) filesFromDrop(e.dataTransfer).then(receive);
+  });
+  // (files copied in the computer's file window: Ctrl+V puts them in as a drop does)
+  window.addEventListener('paste', (e) => {
+    if (e.defaultPrevented || shut() || !hasFiles(e.clipboardData) || e.target.closest?.('input, textarea, [contenteditable]:not([contenteditable="false"])')) return;
+    const fs = [...e.clipboardData.files].filter((f) => /\.(?:pdf|hwpx?)$/i.test(f.name));
+    if (fs.length) { e.preventDefault(); receive(fs); }
+  });
+}
+// one PDF chosen from the computer: its download folder first, where the browser lets a page say so
+async function pickPdf(input) {   // (input: the sheet's own chooser, whose change it hears itself)
+  if (window.showOpenFilePicker && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    try {
+      const [h] = await window.showOpenFilePicker({ id: 'paper-pdf', startIn: 'downloads', types: [{ description: 'PDF · 한글', accept: { 'application/pdf': ['.pdf'], 'application/x-hwp': ['.hwp', '.hwpx'] } }] });
+      return h ? await h.getFile() : null;
+    } catch (e) { if (e.name === 'AbortError') return null; }   // (not allowed here: the plain chooser below)
+  }
+  if (input) { input.click(); return null; }
+  const i = el('input'); i.type = 'file'; i.accept = 'application/pdf,.pdf,.hwp,.hwpx'; i.hidden = true; document.body.appendChild(i);
+  return new Promise((done) => { const end = (f) => { i.remove(); done(f || null); }; i.onchange = () => end(i.files[0]); i.oncancel = () => end(); i.click(); });
+}
+/* ---------- the papers whose original was gone after ----------
+   Their catalogue records, kept on this device for two weeks: a PDF that comes by any way — a drop, 공유, 파일 올리기 — and
+   bears one's title and authors on its first pages is that paper, and takes its name and line from the record. */
+const SOUGHT_MS = 14 * 864e5;
+let sought = null;
+const soughtAll = async () => (sought ||= ((await store.get('kv', 'sought').catch(() => null)) || []).filter((r) => r && r.title && Date.now() - r.at < SOUGHT_MS));
+async function seek(rec) {
+  if (!rec || !rec.line || !rec.title) return;
+  const all = await soughtAll();
+  sought = [{ ...rec, at: Date.now() }, ...all.filter((r) => r.name !== rec.name)].slice(0, 60);
+  store.put('kv', 'sought', sought).catch(() => {});
 }
 function uploadBox() {
   if (!matchMedia('(hover: hover) and (pointer: fine)').matches) { $('.file-in').click(); return; }   // iPad, phone: the system picker
@@ -59,9 +133,18 @@ async function takeShared() {
     if (files.length) upload(files);
   } catch (e) { /* left in the inbox: taken in the next time the shelf opens */ }
 }
+// the files opened with 연구실 from the computer (연결 프로그램: the manifest's file_handlers): in, and a single one opened to be read
+function takeOpened() {
+  if (!window.launchQueue || takeOpened.on) return; takeOpened.on = true;
+  window.launchQueue.setConsumer(async (p) => {
+    const files = (await Promise.all([...(p.files || [])].map((h) => h.getFile().catch(() => null)))).filter(Boolean);
+    if (files.length) upload(files, '', null, { open: files.length === 1 });
+  });
+}
 // known: a paper put in from its own sheet (a catalogue's record the owner chose) — { name, title, authors, doi, line }: when the PDF is
 // that paper (KCI's own file of it, or its first pages bear the title and authors), its name and line are written as the record has them
-async function upload(fileList,kciOriginal='',known=null) {
+// how: { open } a file to be read once it is in; { tell } a word when it is in, should a sheet or a paper being read hide the panel
+async function upload(fileList,kciOriginal='',known=null,how={}) {
   const pdfs = fileList.filter((f) => /\.(?:pdf|hwpx?)$/i.test(f.name) || f.type === 'application/pdf');
   const skipped = fileList.length - pdfs.length;
   if (skipped) toast(`PDF나 한글 파일이 아닌 ${skipped}개는 건너뛰었습니다`);
@@ -70,7 +153,7 @@ async function upload(fileList,kciOriginal='',known=null) {
   // Keep the KCI identifier for bibliography checks even with a readable display name.
   const orig=pdfs.length===1 && /^KCI_FI\d{9}\.pdf$/.test(kciOriginal)?kciOriginal:'';
   const kn = pdfs.length === 1 && known && known.line ? known : null;
-  for (const file of pdfs) S.uploads.push({ key: rid(8), file, name: file.name, orig, kciOk: !!orig, known: kn, size: file.size, folder, status: 'wait', p: 0 });
+  for (const file of pdfs) S.uploads.push({ key: rid(8), file, name: file.name, orig, kciOk: !!orig, known: kn, chosen: !!kn, ...how, size: file.size, folder, status: 'wait', p: 0 });
   renderUploads();
   pumpUploads();
 }
@@ -80,8 +163,16 @@ function pumpUploads() {
     const u = S.uploads.find((x) => x.status === 'wait');
     if (!u) break;
     running++;
-    uploadOne(u).finally(() => { running--; renderUploads(); pumpUploads(); });
+    uploadOne(u).finally(() => { running--; renderUploads(); pumpUploads(); settled(u); });
   }
+}
+// what an upload was for, once it is in (or was there already)
+function settled(u) {
+  const id = u.status === 'done' ? u.id : u.status === 'dup' ? u.have : null, there = !!id && !!fileById(id);
+  if (u.open) { if (there && !S.readerId && !lockShown) openFile(id); return; }
+  if (!u.tell || !document.querySelector('.reader-host, .sheet-wrap') || S.uploads.some((x) => x.tell && !['done', 'dup', 'error'].includes(x.status))) return;   // (one word for all of them, at the last)
+  if (there) toast(u.status === 'dup' ? '이미 책장에 있습니다' : '책장에 넣었습니다', 6000, { label: '열기', fn: () => { closeSheet(); openFile(id); } });
+  else toast(u.msg || '올리지 못했습니다');
 }
 // a paper's title on its first pages (letters and digits only: a line break, a 〈〉 or a ･ is no difference)
 const bare = (v) => String(v || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -103,6 +194,7 @@ function titleOn(pages, title, authors = []) {
     return authors.length > 0 && authors.every(a => bare(a) && by.includes(bare(a)));
   });
 }
+const wordsOn = (pages) => pages.some((p) => bare((p?.items || []).map((i) => i.s).join('')).length > 20);
 const nums = (v) => (String(v || '').match(/\d+/g) || []).map(Number);
 function sameIssue(rec, read) {   // the record's 권호, or the paper's printing of it (every number of the record in it)
   const r = nums(rec), p = nums(read);
@@ -144,8 +236,10 @@ async function uploadOne(u) {
       const p2 = pages > 1 ? (await pdfkit.pageItems(doc, 1)).page : null;
       first = await nameFromBand(doc, p1, p2, naming.withFileName(naming.readFirstPages(p1, p2, await morePages(doc), await kci.names()), u.orig || u.name), u.orig || u.name);
       c = await confirmOf({ orig: u.orig, name: u.name, folder: u.folder }, first);
+      if (!u.known) u.known = (await soughtAll()).find((r) => titleOn([p1, p2], r.title, r.authors) && !knownConflict(r, first)) || null;
       const conflict = knownConflict(u.known, first);
-      u.sure = !!u.known && !conflict && (u.kciOk || titleOn([p1, p2], u.known.title, u.known.authors));
+      // (a scan has no words to bear it out: the paper it was put in for, if the owner chose one, is taken at their word)
+      u.sure = !!u.known && !conflict && (u.kciOk || titleOn([p1, p2], u.known.title, u.known.authors) || (u.chosen && !wordsOn([p1, p2])));
       if (u.sure) {
         u.name = u.known.name;
         // (the record has only numbers — 51, 3 — and a journal's unit is guessed until learnt: 권 for 집, no 통권; the paper's own
@@ -212,7 +306,7 @@ function renderUploads() {
   paint(box._up.top, `<div class="up-h"><b>${active ? `올리는 중 ${S.uploads.length - active}/${S.uploads.length}` : '올리기 끝' + (nChk ? ` · ${nChk}편 확인 필요` : '')}</b>${active ? '' : '<button class="ib" data-x aria-label="닫기">' + I.close + '</button>'}</div>
     ${S.uploads.some((u) => u.status === 'error' && u.full) ? '<p class="up-note">저장 공간(9GB)이 찼습니다. 휴지통을 비우거나 논문을 지운 뒤 <b>다시</b>를 누르세요.</p>' : ''}
     ${S.uploads.length > 30 ? `<p class="up-sum">${S.uploads.filter((u) => u.status === 'done').length}편 완료${S.uploads.filter((u) => u.status === 'dup').length ? ` · 이미 있던 ${S.uploads.filter((u) => u.status === 'dup').length}편` : ''}${S.uploads.filter((u) => u.status === 'error').length ? ` · 실패 ${S.uploads.filter((u) => u.status === 'error').length}편` : ''}${active ? ` · 남은 ${active}편` : ''}</p>` : ''}`);
-  patchList(box._up.ul, (S.uploads.length > 30 ? S.uploads.filter((u) => !['done', 'dup', 'wait'].includes(u.status)).concat(S.uploads.filter((u) => u.status === 'wait').slice(0, 3)) : S.uploads), (u) => u.key, (u) => `<li class="${u.status}${u.status === 'dup' ? ' up-dup' : ''}"><span class="n">${esc(stem(u.name))}</span><span class="s">${u.msg ? esc(u.msg) : label[u.status]}${u.status === 'up' || u.status === 'index' ? ' ' + Math.round(u.p * 100) + '%' : ''}</span>${u.status === 'error' ? (u.bad ? `<button class="btn small ghost" data-up-drop="${u.key}">닫기</button>` : `<button class="btn small" data-retry="${u.key}">다시</button>`) : u.status === 'dup' && u.have && fileById(u.have) ? `<button class="btn small ghost" data-up-open="${u.have}">열기</button>` : chk(u) ? `<button class="btn small ghost" data-up-chk="${u.id}">확인</button>` : ''}<i class="upbar"><b style="width:${u.status === 'done' || u.status === 'dup' ? 100 : Math.round((u.status === 'up' ? u.p * 0.9 : u.status === 'index' ? 0.9 + u.p * 0.1 : 0) * 100)}%"></b></i></li>`);
+  patchList(box._up.ul, (S.uploads.length > 30 ? S.uploads.filter((u) => !['done', 'dup', 'wait'].includes(u.status)).concat(S.uploads.filter((u) => u.status === 'wait').slice(0, 3)) : S.uploads), (u) => u.key, (u) => `<li class="${u.status}${u.status === 'dup' ? ' up-dup' : ''}"><span class="n">${esc(stem(u.name))}</span><span class="s">${u.msg ? esc(u.msg) : label[u.status]}${u.status === 'up' || u.status === 'index' ? ' ' + Math.round(u.p * 100) + '%' : ''}</span>${u.status === 'error' ? (u.bad ? `<button class="btn small ghost" data-up-drop="${u.key}">닫기</button>` : `<button class="btn small" data-retry="${u.key}">다시</button>`) : u.status === 'dup' && u.have && fileById(u.have) ? `<button class="btn small ghost" data-up-open="${u.have}">열기</button>` : chk(u) ? `<button class="btn small ghost" data-up-chk="${u.id}">확인</button>` : u.status === 'done' && u.id && fileById(u.id) ? `<button class="btn small ghost" data-up-open="${u.id}">열기</button>` : ''}<i class="upbar"><b style="width:${u.status === 'done' || u.status === 'dup' ? 100 : Math.round((u.status === 'up' ? u.p * 0.9 : u.status === 'index' ? 0.9 + u.p * 0.1 : 0) * 100)}%"></b></i></li>`);
   // (a file already on the shelf is a finished one too — its row grey, with the way to it: the panel goes by itself 5 s after
   // the last one is done; one that failed keeps it, for 다시)
   room(Math.ceil(box.getBoundingClientRect().height) + 18);   // (the list's end kept clear of the panel: room at its foot, nothing above moves)
@@ -222,10 +316,10 @@ function renderUploads() {
   box.onclick = (e) => {
     if (e.target.closest('[data-x]')) { S.uploads = []; renderUploads(); return; }
     const uc = e.target.closest('[data-up-chk]'); if (uc) { checkSheet(uc.dataset.upChk); return; }
-    const op = e.target.closest('[data-up-open]'); if (op) { S.uploads = S.uploads.filter((u) => u.have !== op.dataset.upOpen); renderUploads(); openFile(op.dataset.upOpen); return; }
+    const op = e.target.closest('[data-up-open]'); if (op) { S.uploads = S.uploads.filter((u) => (u.have || u.id) !== op.dataset.upOpen); renderUploads(); openFile(op.dataset.upOpen); return; }
     const dr = e.target.closest('[data-up-drop]'); if (dr) { S.uploads = S.uploads.filter((x) => x.key !== dr.dataset.upDrop); renderUploads(); return; }
     const r = e.target.closest('[data-retry]'); if (r) { const u = S.uploads.find((x) => x.key === r.dataset.retry); if (u) { u.status = 'wait'; u.msg = ''; u.full = false; u.p = 0; renderUploads(); pumpUploads(); } }
   };
 }
 
-export { filesFromDrop, uploadBox, upload, renderUploads, takeShared };
+export { filesFromDrop, takeDrops, pickPdf, seek, uploadBox, upload, renderUploads, takeShared, takeOpened };

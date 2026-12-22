@@ -220,7 +220,7 @@ for(const room of ['0608','1502']){
    paperActions({isConnected:true},x);
    await paperLinks();await tick();
    assert.match(slot.innerHTML,/ART003372164#:~:text=KCI/);
-   assert.match($('.cs-kci').innerHTML,/KCI 공개 원문/);
+   assert.match($('.cs-kci').innerHTML,/>KCI 원문</);
    assert.doesNotMatch($('.cs-source-note').textContent,/원문 내려받기/);
    assert.doesNotMatch($('.cs-probe').textContent,/찾지 못/);
    for (const row of nr) {
@@ -265,7 +265,7 @@ for(const room of ['0608','1502']){
    assert.doesNotMatch(before,/<a /);   // (a society's search is no button of its own)
    const box={isConnected:true};
    const onDetail=f.paperActions(box,{...x,open:true});
-   assert.match(f.$('.cs-kci').innerHTML,/class="btn small"/);
+   assert.match(f.$('.cs-kci').innerHTML,/class="btn primary small"/);
    const slot={dataset:{article:x.id,journal:x.j,pub:x.p,opened:'1',searchTitle:x.t},innerHTML:''};
    f.slots.push(slot);
    await f.paperLinks();await tick();
@@ -275,12 +275,12 @@ for(const room of ['0608','1502']){
    assert.match(f.paperShortcut(x),/직접 내려받기/);
    assert.match(slot.innerHTML,/pid=lj-95-0-303/);
    assert.match(f.$('.cs-kci').innerHTML,/class="btn ghost small"/);
-   assert.match(f.$('.cs-kci').innerHTML,/KCI 공개 원문/);
-   assert.match(f.$('.cs-society').innerHTML,/class="btn small"/);
+   assert.match(f.$('.cs-kci').innerHTML,/>KCI 원문</);
+   assert.match(f.$('.cs-society').innerHTML,/class="btn primary small"/);
    assert.match(f.$('.cs-society').innerHTML,/법학논고 PDF/);
    onDetail({id:x.id,open:true});await tick();
    assert.match(f.$('.cs-kci').innerHTML,/class="btn ghost small"/);
-   assert.match(f.$('.cs-society').innerHTML,/class="btn small"/);
+   assert.match(f.$('.cs-society').innerHTML,/class="btn primary small"/);
    // Every checked paper-by-paper university file is used directly; all remaining sources keep
    // KCI priority if open (a whole issue, re-numbered copy, attachment).
    let n=0;
@@ -352,7 +352,7 @@ for(const room of ['0608','1502']){
    f.paperActions({isConnected:true},x);await f.paperLinks();await tick();
    assert.match(f.$('.cs-society').innerHTML,/www\.kpla\.or\.kr\/article-search/);
    assert.match(f.$('.cs-society').innerHTML,/title="제목 복사 · 한국공법학회 원문 공개 사이트" data-title-copy>학회에서 찾기</);
-   assert.match(f.$('.cs-society').innerHTML,/class="btn small"/);
+   assert.match(f.$('.cs-society').innerHTML,/class="btn primary small"/);
    // (a same-named journal of another publisher is not sent there)
    assert.doesNotMatch(f.paperShortcut({...x,p:'다른학회'}),/학회에서 찾기/);
    // (a journal not seen free there gets no button)
@@ -383,7 +383,7 @@ for(const room of ['0608','1502']){
    const row={...x,j:'공법학연구',p:'한국비교공법학회'};
    f.paperActions({isConnected:true},row);await f.paperLinks();await tick();
    const shown=f.$('.cs-society').innerHTML;
-   assert.match(shown,/<a class="btn small" href="https:\/\/kcpla\.jams[^>]*>학회 PDF<\/a><a class="btn ghost small"[^>]*data-title-copy>학회에서 찾기</);
+   assert.match(shown,/<a class="btn primary small" href="https:\/\/kcpla\.jams[^>]*>학회 PDF<\/a><a class="btn ghost small"[^>]*data-title-copy>학회에서 찾기</);
  });
  test(room+' what KCI answered stays on the row when the catalogue comes late',async()=>{
    const f=await fixture(),{paperShortcut,paperLinks,slots}=f;
@@ -506,7 +506,7 @@ for(const room of ['0608','1502']){
    resolve(null);await tick();
    const at=$('.cs-get-at');
    assert.match(at.innerHTML,/PDF 받기/);
-   assert.match($('.cs-kci').innerHTML,/공개 원문/);
+   assert.match($('.cs-kci').innerHTML,/>KCI 원문</);
    for(const v of ['save','shelf']){
      const b={dataset:{pdf:v}};await at.onclick({target:{closest:()=>b}});
      assert.equal(b.disabled,false);assert.equal(links.length,1);
