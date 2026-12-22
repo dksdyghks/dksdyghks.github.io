@@ -131,6 +131,9 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 /* 저자_제목: the author a small muted word before the title (app.js displayName; also the tabs' list and a case's 내 책장에서) */
 .row .meta b .au, .tp-m b .au, .cs-cite b .au { font-size: .87em; font-weight: 500; color: var(--muted); }
 @media (max-width: 600px) { .row .sub .soc { display: none; } }
+.row .sub:has(> .sub-jn) { flex-wrap: wrap; }
+.row .sub > .sub-jn { flex: 0 0 100%; order: 9; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+@media (max-width: 600px) { .row.file .meta b { -webkit-line-clamp: 3; text-wrap: pretty; } }
 .thumb { width: 40px; height: 54px; border-radius: 5px; flex: none; background: var(--chip) center / cover no-repeat; box-shadow: inset 0 0 0 1px var(--rule); }
 .thumb.has { box-shadow: 0 0 0 1px #0F1A2B1A; }
 /* a paper's cover in the list: big enough to know it by its first page (the picture is drawn 240 px wide: sharp at this size);
@@ -154,9 +157,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .ck svg { width: 12px; height: 12px; stroke-width: 3; }
 .sel .ck { color: #fff; }
 @media (hover: hover) { .ck { opacity: 0; } .row:hover .ck, .ck:focus-visible, .picking .ck, .sel .ck { opacity: 1; } }
-@media (hover: none) {
-  .content:not(.picking) .row .ck { width: 16px; height: 16px; left: -5px; bottom: -5px; box-shadow: 0 0 0 1.25px color-mix(in srgb, var(--ink) 24%, transparent); }
-}
+@media (hover: none) { .content:not(.picking) .row .ck { display: none; } }   /* a finger picks by a long press (or 여러 개 고르기): no empty ring over every cover meanwhile */
 .snips { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .row:has(.snips) { align-items: flex-start; }   /* a paper with its places found: the cover beside its name, not in the middle of the list */
 .row:has(.snips) > .more { margin-top: 6px; }
@@ -2944,8 +2945,6 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
    mark reaches out by as much */
 .row .ficon > .ck { left: -12px; }
 @media (max-width: 600px) { .row .ficon > .ck { left: -9px; } }
-@media (hover: none) { .content:not(.picking) .row .ficon > .ck { left: -11px; } }
-@media (hover: none) and (max-width: 600px) { .content:not(.picking) .row .ficon > .ck { left: -8px; } }
 /* (12.19) the KCI list's two choosers in the same dress as the other lists' (they had been left as the system's grey boxes),
    and every chooser with one quiet chevron of its own */
 .kci-filter select { border: 0; border-radius: var(--n-r2, 10px); background-color: var(--n-sf0, var(--card)); box-shadow: var(--n-e1, 0 1px 2px rgba(29,27,24,.06)), var(--n-top, 0 0 #0000); color: var(--n-ink, var(--ink)); }

@@ -147,6 +147,8 @@ async function confirmCtx(f, more = {}) {
 const titleKey = (s) => biblio.norm(s);
 const rowMain = (t) => papers.mainTitle(biblio.kciCut(t) || t);
 const sameRow = (row, title) => [row.t, papers.mainTitle(row.t), biblio.kciCut(row.t)].some((x) => x && titleKey(x) === titleKey(title));
+// (the title as a file bears it: the record's main title, or its words up to any of its dashes — 법관유보-무능과 월권?)
+const bears = (row, title) => { const k = titleKey(title); return titleKey(rowMain(row.t)) === k || [...String(row.t).matchAll(/[-―—–:]/g)].some((m) => titleKey(row.t.slice(0, m.index)) === k); };
 const rowName = (row) => (naming.authorText(row.a) + '_' + rowMain(row.t)).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
 const wellNamed = (row) => !!row && !!row.t && row.a?.length > 0 && new Set(row.a).size === row.a.length && row.a.every((a) => /^(?:[가-힣]{2,5}|\p{Script=Latin}[\p{Script=Latin} .'’-]{2,40})$/u.test(a));
 const kciNumber = (name) => kci.artiIdOf(name) || /^(ART\d{9})(?:\s*\(\d+\))?\.pdf$/i.exec(name)?.[1].toUpperCase() || '';
@@ -572,6 +574,7 @@ async function fillPaperInfo() {
   await clearRefuted().catch(() => {});
   await numberNames().catch(() => {});
   await textNames().catch(() => {});
+  await recordLines().catch(() => {});
   await rereadLines().catch(() => {});
   libraryInfo();
 }
@@ -626,7 +629,7 @@ async function numberNames() {
 // can have — its PDF need not be here. Twenty at a time, the rest when the app is next idle.
 async function textNames() {
   if (!LOCAL_KCI || S.prefs.autoName === false || !navigator.onLine || !await kciq.ready()) return;
-  const done = (await store.get('kv', 'textNamed').catch(() => null)) || {}, ops = [];
+  const done = (await store.get('kv', 'textNamed2').catch(() => null)) || {}, ops = [];
   let n = 0;
   for (const f of liveFiles()) {
     if (document.hidden || S.reader || n >= 20) { if (n >= 20) setTimeout(() => textNames().catch(() => {}), 3000); break; }
@@ -638,17 +641,74 @@ async function textNames() {
       await store.put('texts', f.id, t); texted.add(f.id);
     }
     await fgWait(); n++;
-    const row = await rowOfText(t.pages, infoOf(f), f.orig || f.name);
-    done[f.id] = row ? f.name : '';
+    const row = await rowOfText(t.pages, infoOf(f), f.orig || f.name) || (t.pages.join('').trim() ? null : await titledRow(plain(f.name)));
+    // (no record of it — another field's journal, an issue not gathered yet: a number for a name gives way to what its page prints)
+    const by = !row && numbered(f) ? naming.bylineOfText(t.pages[0]) : null;
+    const name = row ? rowName(row) : by ? rowName({ a: by.authors, t: by.title }) : '';
+    done[f.id] = name ? f.name : '';
     const now = fileById(f.id);
-    if (row && now && nameFree(now) && plain(now.name) !== rowName(row)) ops.push({ op: 'updateFile', id: f.id, set: { name: rowName(row) + '.pdf', ...(now.suggest ? { suggest: suggestLess(now, ['name']) } : {}) } });
+    if (name && now && nameFree(now) && plain(now.name) !== name) ops.push({ op: 'updateFile', id: f.id, set: { name: name + '.pdf', ...(by?.line && !infoOf(now) && !refuted(f.id, by.line) ? { paper: by.line } : {}), ...(now.suggest ? { suggest: suggestLess(now, ['name']) } : {}) } });
   }
   if (ops.length) {
     const r = await api.ops(ops);
     S.index = r.index; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); syncTags.lib = '';
     if (!S.reader) renderBg();
   }
-  if (n) await store.put('kv', 'textNamed', done);
+  if (n) await store.put('kv', 'textNamed2', done);
+}
+// the one record of the index bearing this whole title (a long one), whoever wrote it — or null
+async function rowsTitled(title, author = '') {
+  const words = (String(title).match(/[가-힣]{2,}/g) || []).sort((a, b) => b.length - a.length).slice(0, 3).map((w) => w.slice(0, 5));
+  if (!words.length) return [];
+  const r = await kciq.search([author, ...words].filter(Boolean).join(' '), { size: 100 });
+  return r.rows.filter((x) => bears(x, title));
+}
+async function titledRow(title) {   // (for a scan with no words to read: its file's own title is all there is)
+  if (titleKey(title).length < 14) return null;
+  const rows = await rowsTitled(title);
+  return rows.length === 1 && wellNamed(rows[0]) ? rows[0] : null;
+}
+// Once for each paper whose name is settled (저자_제목) and whose line lacks its journal, 권호, month or society: KCI's record of
+// that very paper — by its number, else the one of that title and those authors — fills what is missing (biblio.recordLine).
+// Neither the PDF nor a catalogue is asked. A line the owner set (paperLock) is left. Records without a month are asked again
+// in a month, as the index learns it.
+async function recordLines() {
+  if (!LOCAL_KCI || !navigator.onLine || !await kciq.ready()) return;
+  const done = (await store.get('kv', 'recordLined').catch(() => null)) || {}, ops = [];
+  let looked = 0;
+  for (const f of liveFiles()) {
+    if (document.hidden || S.reader) break;
+    if (locked(f) || f.pending || Date.now() - (done[f.id] || 0) < 30 * 864e5 || !hasAuthor(f.name)) continue;
+    const cur = infoOf(f);
+    if (cur && cur.journal && cur.issue && cur.society && /^\d{4}-\d{2}/.test(cur.date || '')) continue;
+    const cut = plain(f.name).indexOf('_'), au = plain(f.name).slice(0, cut), title = plain(f.name).slice(cut + 1), id = kciNumber(f.orig);
+    await fgWait();
+    let row = id ? await kciq.article(id) : null;
+    if (!row || !bears(row, title)) {
+      const who = naming.personName(au.replace(/\s외$/, '').split('·')[0]) || '', named = who ? await rowsTitled(title, who) : [];
+      const rows = (named.length ? named : await rowsTitled(title)).filter((x) => (x.a && x.a.length ? titleKey(naming.authorText(x.a)) === titleKey(au) : !!cur && !!cur.journal));
+      row = rows.length === 1 ? rows[0] : null;
+    }
+    done[f.id] = Date.now(); looked++;
+    if (!row) continue;
+    // (a record without its month: the other papers of that very issue know it)
+    if (!row.m && row.publisher) {
+      const r = await kciq.search('', { journal: row.journal + '\u0001' + row.publisher, y0: +row.y, y1: +row.y, sort: 'new', page: 1, size: 200 }).catch(() => null);
+      const ms = new Set(((r && r.rows) || []).filter((x) => x.m && x.v === row.v && x.i === row.i).map((x) => +x.m));
+      if (ms.size === 1) row = { ...row, m: [...ms][0] };
+    }
+    const t = await store.get('texts', f.id).catch(() => null);
+    const line = biblio.recordLine(cur, row, papers.issueText({ journal: row.journal, v: row.v, i: row.i }), t && t.pages);
+    // (its line borne out by KCI's record of this very paper: an issue printed elsewhere in its text — one it cites — is not offered)
+    if (line && line.issue) { verAsked ||= (await store.get('kv', 'verify1').catch(() => null)) || {}; verAsked[f.id] = Date.now(); await store.put('kv', 'verify1', verAsked).catch(() => {}); }
+    if (line && !refuted(f.id, line)) ops.push({ op: 'updateFile', id: f.id, set: { paper: line, ...(f.suggest ? { suggest: suggestLess(f, ['paper']) } : {}) } });
+  }
+  for (let i = 0; i < ops.length; i += 40) S.index = (await api.ops(ops.slice(i, i + 40))).index;
+  if (ops.length) {
+    applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); syncTags.lib = '';
+    if (!S.reader) renderBg();
+  }
+  if (looked) await store.put('kv', 'recordLined', done);
 }
 // once, with each better reading (cite3: what is written is only what two witnesses bear out — biblio.confirm): a paper on this
 // device whose line lacks its 권호 or its month, or carries a garbled journal, is read again from its own first pages — and only
@@ -788,4 +848,4 @@ async function libraryInfo() {
   }
 }
 
-export { notePaper, paperOf, refuted, locked, infoOf, seedPapers, pubText, paperLine, paperBits, paperLineText, stampPaper, stamped, readings, nameFree, confirmOf, offerOf, suggestLess, confirmLater, upNew, upCheck, upSay, checkSheet, renameFile, askedInfo, fillPaperInfo, hasAuthor, libSoon };
+export { notePaper, recordLines, paperOf, refuted, locked, infoOf, seedPapers, pubText, paperLine, paperBits, paperLineText, stampPaper, stamped, readings, nameFree, confirmOf, offerOf, suggestLess, confirmLater, upNew, upCheck, upSay, checkSheet, renameFile, askedInfo, fillPaperInfo, hasAuthor, libSoon };

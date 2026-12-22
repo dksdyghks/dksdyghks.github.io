@@ -147,7 +147,17 @@ function otherTitle(a, b) {
 
 // KCI's record (kci.record) is of this paper: its title the one read — the same main title as any catalogue's (sameTitle), its
 // Korean or its English one; KCI runs a subtitle on after a dash with no space before it (… 위험책임론*- 우리나라와 …), cut there too
-export const kciCut = (t) => { const m = /^(.{8,}?)\s*\*?\s*[-―—–:]\s*\S.*$/.exec(String(t || '')); return m ? m[1] : ''; };
+export const kciCut = (t0) => {
+  const t = String(t0 || '').replace(/\s*\(\s*대상\s*(?:판결|판례|결정)\s*[:：].*$/, ''), re = /\s*\*?\s*([-―—–:])\s*(?=\S)/g;
+  for (let m; (m = re.exec(t));) {
+    const head = t.slice(0, m.index), rest = t.slice(m.index + m[0].length), odd = (a, b) => head.split(a).length > head.split(b).length;
+    if (head.length < (/^\s+[-―—–]/.test(m[0]) ? 6 : 8) || odd('‘', '’') || odd('“', '”') || odd('「', '」') || odd('(', ')')) continue;   // (within a quotation: ‘수사-기소 분리’)
+    // (a hyphen with a letter on either side joins a word — 수사-기소 — unless what follows reads as a subtitle)
+    if (m[0] === '-' && !/(?:중심으로|관하여|대하여|위하여|관련하여|비교하여)\s*[-―—–]?\s*$/.test(rest) && !/[-―—–]\s*$/.test(rest) && !/^(?:(?:대법원|헌법재판소|헌재|서울고등법원)\s|제\s*\d+\s*[부편])/.test(rest.normalize('NFKC'))) continue;
+    return head;
+  }
+  return t === String(t0 || '') ? '' : t;
+};
 const kciTitles = (rec) => [rec.title, kciCut(rec.title), rec.titleEn, kciCut(rec.titleEn)].filter(Boolean);
 export const kciSame = (title, rec) => !!title && !!rec && [rec.title, rec.titleEn].some(t =>
   t && (sameTitle(title, t) || (sameTitle(title, kciCut(t)) && compatibleParts(title, t))));
@@ -392,4 +402,44 @@ export function confirm(read, ctx = {}) {
   // matched: the catalogues that hold a record of this very paper (its title and its author the page's)
   const matched = ['nanet', 'nl', 'crossref', 'kci'].filter((k) => tsrc.includes(k) || aOut.some((a) => a.src.includes(k)));
   return { authors: authorsF, title: titleF, journal: journalF, society: societyF, issue: issueF, date: dateF, name, line, suggest: { name: sName, line: sLine }, names: aOut, why, matched };
+}
+
+// ---------------------------------------------------------------- the line of a paper whose KCI record is known
+// The month an issue came out, as the paper prints it beside that very issue in the first lines of a page:
+// 제37권 제3호 (2025. 9) · 제33권 제3호 … 2025년 11월 30일 · Vol.42, No.3 : 27-48, September, 2026 → '09', or ''
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+export function issueMonth(pages, no, year) {
+  if (!no || !year) return '';
+  const ko = new RegExp(`(?<!\\d)${no}\\s*[호號][^\\n]{0,90}?${year}\\s*[.년年]\\s*(1[0-2]|0?[1-9])(?!\\d)`);
+  const en = new RegExp(`\\bNo\\.?\\s*${no}\\b[^\\n]{0,40}?\\b(${MONTHS.join('|')})[a-z]*\\.?,?\\s*${year}`, 'i');
+  for (const p of (pages || []).slice(0, 8)) {
+    const top = String(p || '').split('\n').slice(0, 4).join('\n');
+    const m = ko.exec(top), e = m ? null : en.exec(top);
+    if (m) return m[1].padStart(2, '0');
+    if (e) return String(MONTHS.indexOf(e[1].toLowerCase()) + 1).padStart(2, '0');
+  }
+  return '';
+}
+const OWN_NAME = /^(?:[가-힣]*법학?|비교법학?|법과정책|법률)?\s*연구(?:소|원)$|^법학?연구(?:소|원)$/;   // 법학연구소: no one's in particular
+// cur: the shelf's line (or null); row: KCI's record of this paper (journal, publisher, v, i, y, m); issue: its 권호 as the
+// journal writes it; pages: the paper's texts. What the line holds stays; what it lacks comes from the record. A record of
+// another journal, another issue or another year than the line's gives nothing (null), as does one that adds nothing.
+export function recordLine(cur, row, issue, pages) {
+  if (!row || !row.journal || !row.y) return null;
+  const c = cur || {}, had = !!c.journal && !junkName(c.journal);
+  let journal = had ? c.journal : row.journal;
+  if (had && norm(c.journal) !== norm(row.journal)) {
+    if (!norm(c.journal).endsWith(norm(row.journal))) return null;
+    if (/연구(?:소|원)\s/.test(c.journal)) journal = row.journal;   // (its publisher read with it: 가상대학교 법학연구소 가상법학)
+  }
+  const nums = (s) => (String(s || '').replace(/\(\s*통권[^)]*\)/, '').match(/\d+/g) || []);
+  const mine = nums(c.issue), theirs = nums(issue);
+  if (mine.length && theirs.length && (mine.length === theirs.length ? mine.join() !== theirs.join() : mine[mine.length - 1] !== theirs[theirs.length - 1])) return null;
+  const year = String(row.y), was = String(c.date || '');
+  if (was && was.slice(0, 4) !== year) return null;
+  const month = row.m ? String(row.m).padStart(2, '0') : issueMonth(pages, row.i || row.v, year);
+  const pub = tidy(row.publisher), society = c.society || naming.journalSociety(journal) || (pub && !OWN_NAME.test(pub) ? pub : '');
+  const out = { journal, society: norm(society) === norm(journal) ? '' : society, issue: /제\s*\d/.test(c.issue || '') || !issue ? c.issue || '' : issue,
+    date: was.length >= 7 ? was : month ? `${year}-${month}` : year };
+  return ['journal', 'society', 'issue', 'date'].every((k) => (c[k] || '') === out[k]) ? null : out;
 }

@@ -357,7 +357,9 @@ function subBits(f, where) {
   const put = (c, h) => out.push(`<span class="${c}">${out.length ? ' · ' : ''}${h}</span>`);
   const au = authorText(f);
   if (au) put('sub-au', esc(au));
-  if (b && b.j) put('sub-cut', b.j);
+  // (a phone: who and when first, the journal with its whole 권호 on a line of its own — never 형사소송 이론과 실…)
+  const own = narrow() && b && b.j && !S.q;
+  if (b && b.j && !own) put('sub-cut', b.j);
   if (b && b.d) put('sub-keep', b.d + b.p);
   else if (b && b.p) out.push(`<span class="sub-keep">${b.p}</span>`);   // (' · 권호 확인 필요' carries its own dot)
   if (!(b && (b.j || b.d)) && f.pages) put('sub-keep', f.pages + '쪽');
@@ -365,6 +367,7 @@ function subBits(f, where) {
   if (f.pending) put('sub-keep', '정리하는 중');
   // (a name or a line only one witness gave: a small word at the end, the date still in view — none for a confirmed paper)
   if (chk) out.push(`<span class="sub-chk" data-chk="${f.id}" role="button" tabindex="0" title="정보 확인">확인 필요</span>`);
+  if (own) out.push(`<span class="sub-jn">${b.j}</span>`);
   return out.join('');
 }
 

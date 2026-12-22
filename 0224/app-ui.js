@@ -458,7 +458,7 @@ function displayName(f) {
 const bareTitle = (f) => { const s = stem(f && f.name); return /\s/.test(s) || !/[가-힣][_+][가-힣]/.test(s) ? s : s.replace(/[_+]+/g, ' ').trim(); };   // (가상국과_연합의_행정부에_: a download's spaces)
 const nameHtml = (f) => { const d = displayName(f); return d ? `<span class="au">${esc(d.au)}</span> ${esc(d.title)}` : esc(bareTitle(f)); };   // (inside a <b>)
 const shownName = (f) => { const d = displayName(f); return d ? `${d.au}, ${d.title}` : bareTitle(f); };   // in plain words: a tab, a sheet's line, a copied source
-const titleText = (f) => { const d = displayName(f); return d ? d.title : bareTitle(f); };   // a shelf row's first line, and
+const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareTitle(f)).replace(/(?<=[가-힣])\s?[･・ㆍ‧∙·]\s?(?=[가-힣])/g, '·'); };   // (수사･기소, 형사소송법 · 검찰청법: one middle dot) a shelf row's first line, and
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 

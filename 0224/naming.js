@@ -475,6 +475,7 @@ const JOURNALS = [
   ['신앙과 학문', '기독교학문연구회'], ['과학기술법연구', '한남대학교 과학기술법연구원'], ['법제', '법제처'], ['사법', '사법발전재단'], ['노동법학', '한국노동법학회'], ['조세법연구', '한국세법학회'],
   ['국제법학회논총', '대한국제법학회'], ['서울대학교 법학', '서울대학교 법학연구소'], ['가천법학', '가천대학교 법학연구소'], ['중앙법학', '중앙법학회'],
   ['민주법학', '민주주의법학연구회'], ['법과정책', '제주대학교 법과정책연구원'], ['선거연구', '중앙선거관리위원회 선거연수원'],
+  ['홍익법학', '홍익대학교 법학연구소'], ['명지법학', '명지대학교 법학연구소'], ['원광법학', '원광대학교 법학연구소'], ['강원법학', '강원대학교 비교법학연구소'],
   ['법학논집', null], ['법학연구', null], ['법학논총', null],
 ];
 const squash = (s) => s.replace(/\s+/g, '');
@@ -1192,4 +1193,47 @@ export function authorBand(p1) {
 export function withBand(p1, band, items) {
   const add = (items || []).filter((i) => i.y > band.y0 && i.y - i.h < band.y1);
   return add.length ? { ...p1, items: [...p1.items, ...add] } : p1;
+}
+
+// ---------------------------------------------------------------- a paper told by its text alone
+// The title and the authors at the head of a paper's first page, from its plain text (no sizes, no places): the running head
+// passed over, then the title's lines, then a name printed with its letters apart (홍 길 동*), and any further names each under
+// the last one's affiliation in parentheses. A page that does not read so tells nothing. → { title, authors } or null
+const HEAD_LINE = /제\s*\d+\s*[권집]\s*(?:제\s*)?\d*|^제\s*\d+\s*호|第\s*\S+\s*[卷輯號]|\bVol\b|\bNo\.|pp?\.\s*\d|\bDOI\b|doi\.org|ISSN|투고일|심사일|^10\.\d{4}|^[\[【<〔]|^[\d\s.,)~∼-]+$|^[^가-힣]+$/i;
+const spacedNames = (l) => {
+  const t = l.replace(/[*†‡§\d()\s]+$/, '').trim();
+  const xs = t.split(/\s*[·･・ㆍ‧,]\s*|\s{3,}/).filter(Boolean);
+  return xs.length && xs.length <= 8 && xs.every((x) => /^[가-힣](?:\s+[가-힣]){1,3}$/.test(x) && isSurnameStart(x.replace(/\s+/g, '')) && !/^(?:목차|차례|서론|서언|초록|요약|결론|논문|제목|주제어)$/.test(x.replace(/\s+/g, '')))
+    ? xs.map((x) => x.replace(/\s+/g, '')) : null;
+};
+export function bylineOfText(text) {
+  const ls = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 24);
+  const at = ls.findIndex((l, i) => i > 0 && i < 14 && spacedNames(l));
+  if (at < 0) return null;
+  let k = 0;   // (the journal's own name may stand over its 권호: whatever is above the last line of the head is head)
+  for (let i = 0; i < Math.min(at, 8); i++) if (/[가-힣]/.test(ls[i]) && HEAD_LINE.test(ls[i])) k = i + 1;
+  while (k < at && HEAD_LINE.test(ls[k])) k++;
+  const head = [];
+  for (const l of ls.slice(k, at)) {
+    if (/^[-–—―]/.test(l)) break;   // (its subtitle)
+    head.push(l);
+    if (/[:：]\s*$/.test(l)) break;
+  }
+  const title = head.join(' ').replace(/[*†‡\s:：]+$/, '').replace(/\s+/g, ' ').trim();
+  if (!head.length || head.length > 3 || title.length > 90 || (title.match(/[가-힣]/g) || []).length < 7) return null;
+  const authors = [...spacedNames(ls[at])];
+  for (let i = at + 1; i < ls.length && i < at + 12; i++) {
+    if (/^\(.*\)[*†‡\d)\s]*$/.test(ls[i])) continue;
+    const more = spacedNames(ls[i]);
+    if (!more) break;
+    authors.push(...more);
+  }
+  return new Set(authors).size === authors.length ? { title, authors, line: headLine(ls[0]) } : null;
+}
+// the journal, 권호 and year of a running head that gives all of them in one line — 가상학회보 제21권 2호 (2022): 69-90 — or null
+function headLine(l) {
+  const m = /^[「『\[]?([가-힣][가-힣·\s]{2,22}?)[」』\]]?\s*제?\s*(\d{1,3})\s*([권집])\s*제?\s*(\d{1,2})\s*호\s*\(\s*((?:19|20)\d{2})\s*(?:[.년]\s*(1[0-2]|0?[1-9]))?/.exec(l || '');
+  if (!m) return null;
+  const journal = m[1].trim();
+  return { journal, society: journalSociety(journal) || (/학회보$/.test(journal) ? journal.slice(0, -1) : ''), issue: `제${m[2]}${m[3]} 제${m[4]}호`, date: m[6] ? `${m[5]}-${m[6].padStart(2, '0')}` : m[5] };
 }
