@@ -365,7 +365,7 @@ test('reference footnote opens locally, returns to the same position and dismiss
   tap();s.emit('scroll');assert.equal(other.footRequest,null);
   tap();main.endCompare();assert.equal(other.footRequest,null);
 });
-test('resume shows the two independent pages, excludes removed marks and reopens both positions',async()=>{
+test('resume shows the two independent pages, no recent mark, and reopens both positions',async()=>{
   function el(tag,cls,html){
     return {tag,cls,html,children:[],isConnected:true,classList:{add(){}},
       get childElementCount(){return this.children.length},get lastElementChild(){return this.children.at(-1)},
@@ -377,15 +377,14 @@ test('resume shows the two independent pages, excludes removed marks and reopens
   const S={state:{files:{a:{page:17,at:4}}},lastPair:{a,b}};
   const calls=[];
   const env={el,S,liveFiles:()=>files,stem:s=>s,shownName:f=>f.name,pageLabel:(_,n)=>n+1+'쪽',
-    allMarks:async()=>new Map([['a',[{id:1,text:'최근 구절',p:15,t:10}]],['removed',[{text:'제외',t:11}]]]),
     openFile:async(...args)=>{calls.push(args);return S.reader={}},
     compareFile:async(...args)=>calls.push(args)};
   const {readingWidget:widget}=await loadShelf(shelf,'app-shelf.js',env,{expose:['readingWidget']});
   widget(c,true);await tick();
-  const [pair,mark]=c.children[1].children;
+  const [pair,...rest]=c.children[1].children;
   assert.equal(pair.children[0].children[1].textContent,'18 / 42');
   assert.equal(pair.children[1].children[1].textContent,'7 / 30');
-  assert.equal(mark.children[1].textContent,'최근 구절');
+  assert.equal(rest.length,0);   // (the owner wants no 최근 표시 here)
   await pair.children[2].onclick();assert.deepEqual(calls,[['a',{page:17,y:.12,zoom:1.2,x:.61,resume:true}],['b',6,b,a]]);
   widget(c,false);assert.equal(c.childElementCount,0);
 });

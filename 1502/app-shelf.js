@@ -7,7 +7,7 @@ import { paint, setAttr, patchList, narrow, render } from './app-draw.js';
 import { lawView } from './app-law-screens.js';
 import { drawNow, lazyThumbs } from './app-list.js';
 import { compareFile, openFile } from './app-reading.js';
-import { allMarks, pageLabel } from './app-marks.js';
+import { pageLabel } from './app-marks.js';
 import { OCR, needsOcr, isScan } from './app-ocr.js';
 import { infoOf, paperBits, offerOf } from './app-paper-info.js';
 import { toast, MI, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
@@ -200,7 +200,7 @@ function readingWidget(container, show) {
   let id;
   for (const k of files.keys()) if (pos[k]?.at && !pos[k].done && (!id || pos[k].at>pos[id].at)) id=k;
   const title = id => stem(files.get(id).name);
-  if (!id && !both && ![...files.keys()].some(k=>pos[k]?.at)) { container.hidden=true; return; }
+  if (!id && !both) { container.hidden=true; return; }
   const summary = el('summary');
   summary.textContent = '이어 읽기';
   if (both) {
@@ -214,10 +214,8 @@ function readingWidget(container, show) {
     const name = el('span'); name.textContent=description;
     b.append(small,name); b.onclick=run; links.append(b);
   };
-  let version=0;
-  const populate = async () => {
+  const populate = () => {
     if (!container.open || links.childElementCount) return;
-    const ticket=++version;
     // A comparison keeps its own two places. Don't let it hide later solo reading
     // of either paper. Ignore sub-percent differences from fitting the same page.
     const paired = both && [pair.a,pair.b].find(item=>item.id===id);
@@ -247,19 +245,8 @@ function readingWidget(container, show) {
         if (rd && !rd.dead && S.reader===rd) await compareFile(pair.b.id,pair.b.page,pair.b,pair.a);
       };
     }
-    let last;
-    for (const [key,marks] of await allMarks()) {
-      if (!files.has(key)) continue;
-      for (const m of marks) if (m.text && Number(m.t)>0 && (!last || +m.t>+last.m.t)) last={key,m};
-    }
-    if (!links.isConnected || !container.open || version!==ticket) return;
-    if (last) {
-      const {key,m} = last;
-      add('최근 표시 · '+title(key)+' · '+pageLabel(key,m.p),m.text,()=>openFile(key,{page:m.p,mark:m.id}));
-      links.lastElementChild.classList.add('resume-mark');
-    } else if (!links.childElementCount) { links.textContent='이 기기에 저장된 표시가 없습니다.'; }
   };
-  container.ontoggle = () => { if (!container.open) {version++;links.replaceChildren();} else populate(); };
+  container.ontoggle = () => { if (!container.open) links.replaceChildren(); else populate(); };
   if (container.open) populate();
 }
 

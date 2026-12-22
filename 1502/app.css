@@ -30,7 +30,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ---------- buttons ---------- */
-.btn { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; font-weight: 600; font-size: 14px; color: var(--ink); white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 38px; padding: 0 14px; font-weight: 600; font-size: 14px; color: var(--ink); white-space: nowrap; }
 .btn svg { width: 18px; height: 18px; }
 .btn.primary { background: var(--navy); color: #F7F9FC; box-shadow: none; }
 .btn.danger { color: #fff; box-shadow: none; }
@@ -2287,9 +2287,6 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .resume-pair button { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:10px; min-height:42px; background:transparent; padding:6px 0; }
 .resume-pair small { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .resume-pair .resume-both { border-radius:0; border-top:1px solid var(--rule); color:var(--accent); font-weight:600; }
-.resume-links .resume-mark { justify-content:center; background:transparent; }
-.resume-links .resume-mark span { text-overflow:clip; white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; line-height:1.7; padding-inline-start:12px; border-inline-start:2px solid #d9a650; }
-.resume-mark small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 /* Footnotes and cited decisions open in their own pane without changing either PDF. */
 :is(.rd-paired,.rd-compare) .rd-note.case:not([hidden]) {
   top:auto!important; bottom:calc(8px + var(--safe-b))!important; left:8px!important; width:calc(100% - 16px)!important;
