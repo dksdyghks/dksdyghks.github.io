@@ -492,7 +492,7 @@ export class ReaderCite {
     if (!force && this.root.classList.contains('legal-side')) return;
     const n = this.$('.rd-note');
     this.root.classList.remove('legal-side'); n.hidden = true;
-    if (this.noteView?.kind==='footnote' || this.noteView?.kind==='mark') n.classList.remove('foot-view');
+    if (['footnote','mark','memo'].includes(this.noteView?.kind)) n.classList.remove('foot-view');
     if (this.noteView) { n.onclick = null; n.replaceChildren(); }
     this.noteView = null; this.noteTrail = [];
   }

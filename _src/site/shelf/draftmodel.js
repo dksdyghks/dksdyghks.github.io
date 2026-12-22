@@ -1,39 +1,11 @@
 /* 내 원고 — the words a reader writes beside what they read. Plain structured text only: headings and paragraphs, and in a
    paragraph the places (links) where a source is cited. A link keeps the citation as the app wrote it (근거함's line, or the
    reader's source line) and where it came from, so its footnote is written by the same formatter as everywhere else (refs.js).
-   Nothing here touches the page or the store: sidedraft.js does. Kept on this device only — see KEY and the pane's notice. */
+   Nothing here touches the page: sidedraft.js does. What a draft is, and where it is kept, is drafts.js (handed on here). */
 import * as refs from './refs.js';
 import { textDoc, plainText, formattedHtml } from './docmodel.js';
-
-export const VERSION = 1;
-export const FORMAT = '0128-side-draft';
-export const LIMITS = { blocks: 400, text: 20000, links: 60, title: 120, drafts: 60, bytes: 4 * 1024 * 1024 };
-export const KINDS = ['heading', 'body'];
-export const prefix = (room) => 'side-draft:v1:' + JSON.stringify([String(room)]).slice(0, -1) + ',';
-export const keyOf = (room, id) => 'side-draft:v1:' + JSON.stringify([String(room), String(id)]);
-
-const uid = () => (globalThis.crypto && crypto.randomUUID ? crypto.randomUUID() : 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
-// one paragraph is one line: a pasted line break would be laid out as a forced break in the exported files
-export const oneLine = (s) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[\r\n\u2028\u2029]+/g, ' ').slice(0, LIMITS.text);
-const str = (s, max) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
-
-export function block(kind = 'body', text = '') {
-  return { id: uid(), kind: KINDS.includes(kind) ? kind : 'body', text: oneLine(text), links: [] };
-}
-export function create(title = '') {
-  return { v: VERSION, id: uid(), title: str(title, LIMITS.title), blocks: [block('heading', ''), block('body', '')], rev: '', at: 0 };
-}
-
-/* a link: what is cited and where in the paragraph its footnote mark stands (at: an offset into text, 0…length) */
-export function link(source = {}, at = 0) {
-  const cite = str(source.cite, 600);
-  if (!cite) return null;
-  const from = source.from && typeof source.from === 'object' ? source.from : {};
-  return {
-    id: uid(), at: Math.max(0, at | 0), cite, kind: str(source.kind, 20), pin: str(source.pin, 40), quote: str(source.quote, 600),
-    from: { type: ['mark', 'memo', 'evidence', 'file'].includes(from.type) ? from.type : '', file: str(from.file, 200), page: Number.isInteger(from.page) ? from.page : null, ref: str(from.ref, 300) },
-  };
-}
+import { VERSION, FORMAT, LIMITS, uid, oneLine, link, check } from './drafts.js';
+export { VERSION, FORMAT, LIMITS, KINDS, prefix, keyOf, oneLine, block, create, link, check } from './drafts.js';
 
 /* the text of a paragraph changed: links keep their place. What lies before the change stays, what lies after moves by the
    difference, and a link inside what was replaced comes to rest at the end of the replacement. caret: where the change ended —
@@ -148,33 +120,6 @@ export const count = (draft) => ({
   notes: draft.blocks.reduce((n, b) => n + (b.kind === 'body' ? b.links.length : 0), 0),
 });
 export const isEmpty = (draft) => !draft.title && draft.blocks.every((b) => !b.text.trim() && !b.links.length);
-
-/* ---------- what is kept, and what a file may bring back. Anything not of this shape is refused whole: a damaged draft must
-   not replace a good one, and a file from elsewhere must not put markup or oversized text in the store. */
-export function check(value) {
-  if (!value || typeof value !== 'object' || value.v !== VERSION || typeof value.id !== 'string' || !value.id || value.id.length > 80) return null;
-  if (!Array.isArray(value.blocks) || value.blocks.length > LIMITS.blocks) return null;
-  const blocks = [];
-  const ids = new Set();
-  for (const b of value.blocks) {
-    if (!b || typeof b !== 'object' || !KINDS.includes(b.kind) || typeof b.text !== 'string' || b.text.length > LIMITS.text) return null;
-    if (!Array.isArray(b.links || []) || (b.links || []).length > LIMITS.links) return null;
-    const id = typeof b.id === 'string' && b.id && b.id.length <= 80 && !ids.has(b.id) ? b.id : uid();
-    ids.add(id);
-    const text = oneLine(b.text);
-    const links = [];
-    for (const l of b.links || []) {
-      const n = link(l, Number.isInteger(l && l.at) ? l.at : text.length);
-      if (!n) return null;
-      n.id = typeof l.id === 'string' && l.id && l.id.length <= 80 ? l.id : n.id;
-      n.at = Math.min(text.length, n.at);
-      links.push(n);
-    }
-    blocks.push({ id, kind: b.kind, text, links: b.kind === 'body' ? links.sort((x, y) => x.at - y.at) : [] });
-  }
-  if (!blocks.length) blocks.push(block('body', ''));
-  return { v: VERSION, id: value.id, title: str(value.title, LIMITS.title), blocks, rev: typeof value.rev === 'string' ? value.rev.slice(0, 80) : '', at: Number.isFinite(value.at) ? value.at : 0 };
-}
 
 export function exportFile(drafts, room, now = Date.now()) {
   return JSON.stringify({ format: FORMAT, version: VERSION, room: String(room), at: now, drafts: drafts.map((d) => ({ ...d, rev: '' })) });

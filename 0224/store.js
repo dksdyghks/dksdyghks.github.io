@@ -42,11 +42,25 @@ export const del = (store, key) => tx(store, 'readwrite', (s) => { s.delete(key)
 export const keys = (store) => tx(store, 'readonly', (s) => s.getAllKeys());
 export const clear = (store) => tx(store, 'readwrite', (s) => { s.clear(); });
 
-export async function entries(store) {   // [key, value] pairs, read in one transaction
+// One record replaced by value (null: taken away), only while it is still the one that was read: rev is its rev then ('' when
+// there was none). more: [key, value] pairs written with it (null: taken away), all or none. false: it had changed, and nothing was written.
+export async function swap(store, key, rev, value, more = []) {
+  let ok = false;
+  await tx(store, 'readwrite', (s) => new Promise((done) => {
+    s.get(key).onsuccess = (e) => {
+      ok = (e.target.result?.rev || '') === rev;
+      if (ok) { if (value) s.put(value, key); else s.delete(key); for (const [k, v] of more) if (v) s.put(v, k); else s.delete(k); }
+      done();
+    };
+  }));
+  return ok;
+}
+
+export async function entries(store, prefix) {   // [key, value] pairs, read in one transaction (prefix: only the keys that begin with it)
   const db = await open();
   return new Promise((resolve, reject) => {
     const t = db.transaction(store, 'readonly'), s = t.objectStore(store);
-    const k = s.getAllKeys(), v = s.getAll();
+    const only = prefix ? IDBKeyRange.bound(prefix, prefix + '\uffff') : undefined, k = s.getAllKeys(only), v = s.getAll(only);
     t.oncomplete = () => resolve(k.result.map((key, i) => [key, v.result[i]]));
     t.onerror = () => reject(t.error);
   });
@@ -490,12 +504,16 @@ export async function commitNotebook(room, expected, next, snapshot) {
 // Evidence is outside the reading-memo sync keyspace. A unique row per
 // (room, issue, source) avoids rewriting whole projects on each review.
 const evidencePrefix = room => 'evidence:v1:' + JSON.stringify([room]).slice(0,-1) + ',';
+export const EVIDENCE_HELD = '이 쟁점에 이미 담긴 자료입니다. 근거함에서 수정할 수 있습니다.';
 const evidenceKey = (room,row) => evidencePrefix(room) + JSON.stringify([row.issue,row.kind,row.identity]);
-export async function evidenceRows(room, keysOnly=false) {
+// mend: what puts an older row's citation in its proper form as it is read (app-memos.js, which knows the shelf); the row
+// keeps its key and its rev, so nothing is written or sent for it alone
+let mend = row => row;
+export const mendEvidence = fn => { mend = fn; };
+export const mended = row => mend(row);
+export async function evidenceRows(room) {
   const prefix = evidencePrefix(room);
-  const range = IDBKeyRange.bound(prefix,prefix+'\uffff');
-  const data=await tx('kv','readonly',s=>keysOnly ? s.getAllKeys(range) : s.getAll(range));
-  return keysOnly ? [...new Set(data.map(key=>JSON.parse(key.slice(prefix.length))[0]))] : data;
+  return (await tx('kv','readonly',s=>s.getAll(IDBKeyRange.bound(prefix,prefix+'\uffff')))).map(mended);
 }
 
 // Revision tokens also detect a delete followed by recreation in a second tab.
@@ -509,7 +527,7 @@ export async function changeEvidence(room,row,remove=false) {
     read.onsuccess=()=>{
       try {
         const current=read.result;
-        if (!row.rev && current) throw new Error('이 쟁점에 이미 담긴 자료입니다. 근거함에서 수정할 수 있습니다.');
+        if (!row.rev && current) throw new Error(EVIDENCE_HELD);
         if ((current?.rev || '') !== (row.rev || '') || (remove && !current))
           throw new Error('다른 창에서 바뀐 자료입니다. 근거함을 다시 열어 주세요.');
         if (remove) kv.delete(key);

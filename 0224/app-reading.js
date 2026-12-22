@@ -1,7 +1,7 @@
 // 책장 (app.js's part): reading — opening a paper over the shelf, related papers
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, pdfkit, A, Reader, naming, cases, laws, moleg, precq, pfind, write, $, esc, el, S, I, LOCAL_KCI, WRITE_ON, noteGone, liveFiles, fileById, notebookInfo, notifyNotebook } from './app.js';
+import { shared, pdfkit, A, Reader, naming, cases, laws, moleg, precq, pfind, write, $, esc, el, S, I, LOCAL_KCI, WRITE_ON, noteGone, liveFiles, fileById, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
 import { markName, WATCH_DAY, watchList, watchSoon } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { render, labnext } from './app-draw.js';
@@ -12,11 +12,11 @@ import { paperLinks, readableMark, matchingFile, shelfTitles } from './app-paper
 import { citedCase, lawRow } from './app-law-screens.js';
 import { appendShelfCites, courtSheet, lawGo, holdingSheet, caseSheet } from './app-bills.js';
 import { textOf } from './app-tables.js';
-import { rate, clearAllMarks } from './app-list.js';
+import { rate, clearAllMarks, doOps } from './app-list.js';
 import { shareSheet } from './app-share.js';
 import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLabel } from './app-marks.js';
 import { ocrData } from './app-ocr.js';
-import { refuted, locked, infoOf, paperLineText, fillPaperInfo, upSay } from './app-paper-info.js';
+import { infoOf, citeLine, fillPaperInfo, upSay } from './app-paper-info.js';
 import { savePosition } from './app-places.js';
 import { isDoc, navNow, navHash, paintBack, toast, sheet, closeSheet, confirmBox, stem, shownName } from './app-ui.js';
 /* ================= reading ================= */
@@ -174,12 +174,7 @@ async function compareFile(id, start, restore, primaryAt) {
     ref = new Reader(panel, { id,doc,at,analyze:A,marks:saved?.marks,comparison:rd,onPage,toast,
       decision:rd.o.decision, article:rd.o.article, courtCase:rd.o.courtCase,
       title:shownName(f) || '제목 미확인',
-      sourceLine:()=>{
-        const file=fileById(id)||f, info=infoOf(file);
-        if (!info || (!locked(file) && refuted(id,info))) return '서지 미확인';
-        const line=paperLineText(file);
-        return line ? (naming.issuePartial(info) ? line+' (권호 확인 필요)' : line) : '서지 미확인';
-      },
+      po:f.po, sourceLine:()=>citeLine(fileById(id)||f) || '서지 미확인',
       prefs:{paper:rd.paper,contrast:rd.contrast,fitText:rd.fitText} });
     labels.then(index=>{
       // Only this file's cached index, tied to the PDF's current page count.
@@ -420,7 +415,7 @@ async function openFile(id, at = {}) {
   if (old && old.id === id && at.page == null && !at.mark) return;   // (already the one on screen)
   if (old) {
     if (!at.noRemember) rememberTab();
-    savePosition(old.id, old.reader.place(), old.reader.N, true);
+    savePosition(old.id, old.reader.place(), old.reader.N, true, old.reader.movedAt);
   }
   document.querySelectorAll('.reader-host.rh-next, .reader-host.rh-wait').forEach((h) => { if (h._reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });   // (an open still on its way: given up)
   if (S.hwp) { S.hwp.destroy(); S.hwp = null; S.readerId = null; }
@@ -475,11 +470,15 @@ async function openFile(id, at = {}) {
       },
       onPrecedents: readerPrecedents, onAdmin: readerAdmin, onRelated: (passage) => relatedSheet(passage.text, false, passage),
       doc, title: shownName(f), analyze: A, marks, index, ocr: ocr && ocr.pages,
-      sourceLine: () => {
-        const file = fileById(id) || f, info = infoOf(file);
-        if (!info || (!locked(file) && refuted(id, info))) return '';
-        const line = paperLineText(file);
-        return line && naming.issuePartial(info) ? line + ' (권호 확인 필요)' : line;
+      sourceLine: () => citeLine(fileById(id) || f),
+      // 근거함에 담기: the passage chosen, cited as this paper is, with the memo written on it
+      onEvidence: (at, off) => showEvidence(pdfSource(fileById(id) || f, at, off)),
+      // 인쇄 쪽수, set once for the paper (po: how far its printed numbers run ahead of the PDF's; null: as read from the paper)
+      po: f.po, onPrinted: async (po) => {
+        if (!await doOps([{ op: 'updateFile', id, set: { po } }])) return false;
+        const kept = (fileById(id)?.po ?? null) === po;
+        toast(!kept ? '인쇄 쪽수를 저장하지 못했습니다' : po == null ? '인쇄 쪽수를 자동으로 바꿨습니다' : '인쇄 쪽수를 저장했습니다');
+        return kept;
       },
       at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, mark: at.mark, memoRect:at.memoRect } : (s && !s.done ? { page: s.page, y: s.y } : {}),
       zoom: at.zoom,
@@ -489,6 +488,7 @@ async function openFile(id, at = {}) {
       onTabList: (at) => (at ? tabsPanel(at) : tabsSheet()),   // (at: the reader's ▯▯ beside its tabs, 12.13: a menu under it)
       onTabMove: (ids) => moveTabs(ids),
       prefs: S.prefs,
+      onMemos: () => queueNotebook(1),   // (another device's memos, while its list is looked at)
       onClose: () => history.back(),
       onNotebookChange:notifyNotebook, notebookInfo,
       onMarks: (list) => {
@@ -545,7 +545,7 @@ async function openFile(id, at = {}) {
       S.reader = null; S.readerId = null; document.body.classList.remove('reading');
       if (location.hash.startsWith('#r=')) history.replaceState(null, '', location.pathname);
     }
-    toast(e.code === 'offline' ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : e.name === 'PasswordException' ? '암호가 걸린 PDF입니다'
+    toast(e.engine ? 'PDF 보기를 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.' : e.code === 'offline' ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : e.name === 'PasswordException' ? '암호가 걸린 PDF입니다'
       : api.serverDown() && !S.cached.has(id) ? '서버에 연결할 수 없어 열지 못했습니다. 이 기기에 받아 둔 논문은 열 수 있습니다.' : '파일을 열지 못했습니다');
   }
 }
@@ -622,7 +622,7 @@ function closeReader(silent, noRemember) {
   openSeq++;   // (an open on its way is given up)
   if (S.hwp) { S.hwp.destroy(); S.hwp = null; }
   if (S.reader && !noRemember) rememberTab();
-  if (S.reader) { const pos = S.reader.place(); savePosition(S.readerId, pos, S.reader.N, true); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
+  if (S.reader) { const pos = S.reader.place(); savePosition(S.readerId, pos, S.reader.N, true, S.reader.movedAt); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
   document.querySelectorAll('.reader-host').forEach((h) => { if (h._reader && h._reader !== S.reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });
   S.reader = null; S.readerId = null; shared.memoSnapshotDirty=true; letSleep();
   document.body.classList.remove('reading');

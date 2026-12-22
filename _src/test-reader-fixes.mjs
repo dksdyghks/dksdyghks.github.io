@@ -56,7 +56,10 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   const memos=readFileSync(new URL(dir+'/app-memos.js',import.meta.url),'utf8');
   test(dir+' memo cards and 근거 citations name the printed page once the numbering is known',()=>{
     const src=memos.slice(memos.indexOf('function memoPage('),memos.indexOf('function memoSource('));
-    const memoPage=Function('S',src+';return memoPage')({state:{files:{a:{o:200},b:{},c:{o:-3}}}});
+    const marks=readFileSync(new URL(dir+'/app-marks.js',import.meta.url),'utf8');
+    const off=marks.slice(marks.indexOf('function printedOf('),marks.indexOf('function pageLabel('));
+    const memoPage=Function('S','fileById',off+src+';return memoPage')({state:{files:{a:{o:200},b:{},c:{o:-3},d:{o:7}}}},id=>id==='d'?{po:300}:undefined);
+    assert.equal(memoPage({note:{p:0,end:0},fileId:'d'}),'301쪽');   // (the owner's 인쇄 쪽수 first)
     assert.equal(memoPage({note:{p:0,end:0},fileId:'a'}),'201쪽');
     assert.equal(memoPage({note:{p:3,end:4},fileId:'a'}),'204–205쪽');
     assert.equal(memoPage({note:{p:3,end:3},fileId:'b'}),'PDF 4쪽');

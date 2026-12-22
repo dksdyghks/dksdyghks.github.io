@@ -26,7 +26,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       get trashed() { checks++; return false; } }));
     const S = { index: { files, folders: [{ id: 'law', name: '공법' }] }, view: { kind: 'home' },
       select: { files: new Set(['0']) }, state: { files: {} }, cached: new Set(), q: '' };
-    const frame = { head: {}, list: [] };
+    const frame = { head: {}, resume: {}, list: [] };
     const env = { isDoc: () => false, wipFile: () => false, wipTag: () => '',
       S, I: {}, MI: {}, esc: x => x, localStorage: { getItem: () => 'star' }, markName: () => '인용',
       sorted: a => a, libFrame: () => frame, narrow: () => false, listHeadInner: x => x, setAttr() {}, paint() {},
@@ -44,6 +44,13 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.match(controls, /data-mf="star" class="on" aria-pressed="true"/);
     assert.match(controls, /50편/);
     assert.ok(checks <= 3 * files.length);
+    // inside a folder only its papers are counted (its folders' too), a mark none of them has is not offered, and a folder with nothing marked shows no filter
+    S.index.folders.push({ id: 'cases', name: '판례', parent: 'law' }, { id: 'etc', name: '기타' });
+    files.push({ id: 'a', name: 'a', folder: 'cases', stars: 2 }, { id: 'b', name: 'b', folder: 'etc', stars: -3 });
+    S.view.folder = 'cases'; assert.match(mfHtml(), /★.*1편|1편.*★/); assert.doesNotMatch(mfHtml(), /✓/);
+    S.view.folder = 'law'; assert.match(mfHtml(), /51편/);
+    S.view.folder = 'etc'; assert.match(mfHtml(), /0편/); assert.match(mfHtml(), /data-mf="ok"/);   // (the mark filtered by stays, to be let go of)
+    S.view.folder = null; files.length = 50; S.index.folders.length = 1;
     assert.doesNotMatch(fileRow(files[0]), /공법/);
     S.q = '논문';
     assert.match(fileRow(files[0]), /공법/);
@@ -81,3 +88,15 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     for (const row of rows.values()) assert.match(row, />1개</);
   });
 }
+
+for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' a paper\'s menu offers 표시 모두 지우기 unless this device knows there is none', async () => {
+  let rec, rows = [];
+  const no = () => false, { fileMenu } = await loadShelf(new URL(dir, import.meta.url), 'app-list.js', {
+    fileById: (id) => ({ id, name: '홍길동_논문.pdf', stars: 0 }), citeReady: no, citeOf: no, offerOf: no, wipFile: no, isDoc: no, needsOcr: no, isScan: no, stem: (n) => n, paperLineText: () => '',
+    store: { get: async () => { if (rec instanceof Error) throw rec; return rec; } }, itemMenu: async (at, r) => { rows = r.map((x) => x[0]); return null; },
+  }, { swapDeclared: true });
+  for (const [r, offered] of [[undefined, true], [new Error('storage'), true], [{ marks: [{ id: 'a' }] }, true], [{ marks: [{ id: 'a', del: true }] }, false], [{ marks: [] }, false]]) {
+    rec = r; await fileMenu('p1', 0, 0);
+    assert.equal(rows.includes('clear'), offered); assert.ok(rows.includes('trash'));
+  }
+});

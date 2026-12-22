@@ -2,10 +2,10 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { shared, cases, bulk, $, noNet, unreached, offline, S, syncTags, noteGone, readerSync, liveFiles, fileById, folderById, folderOrder, childFolders, folderPath } from './app.js';
-import { markName, MFS, markFilter, anyMarked, mfLabel, setMarkFilter } from './app-prefs.js';
+import { markName, markFilter, mfHere, mfLabel, setMarkFilter } from './app-prefs.js';
 import { pressedAt } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
-import { renderUsage, SORTS, pickAll, atticBack } from './app-shelf.js';
+import { renderUsage, SORTS, pickAll, pickedFiles, atticBack } from './app-shelf.js';
 import { ppRows, openJournal } from './app-papers-find.js';
 import { kciRows } from './app-kci.js';
 import { openCheckedPdf, kciSheet, paperGo, paperSheet, researcherSheet } from './app-paper-sheet.js';
@@ -17,7 +17,7 @@ import { openFile } from './app-reading.js';
 import { shareSheet } from './app-share.js';
 import { mergeMarks, loadMarks, saveMarks, marksBack } from './app-marks.js';
 import { OCR, ocrRun, needsOcr, isScan, ocrQueue } from './app-ocr.js';
-import { paperLineText, offerOf, checkSheet, renameFile } from './app-paper-info.js';
+import { paperLineText, citeOf, citeReady, citeCopy, offerOf, checkSheet, renameFile } from './app-paper-info.js';
 import { itemMenu, moveMany, slide } from './app-move.js';
 import { orderSheet } from './app-order.js';
 import { wipFile, wipFolder, wipToggle } from './app-wip.js';
@@ -127,12 +127,12 @@ async function toolDo(t, b) {
     const name = await promptBox('새 폴더', '폴더 이름', '', '만들기');
     if (name) doOps([{ op: 'addFolder', folder: { id: 'f_' + rid(10), name, parent: S.view.folder || null } }]);
   } else if (t === 'add') {   // (a phone's ＋: what the wide bar shows as buttons)
-    const k = await menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', 'PDF 올리기'], ...(S.view.folder ? [['saveall', '이 폴더 모두 저장']] : []), ['-'], ['select', '여러 개 고르기']], null);
+    const k = await menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ...(S.view.folder ? [['saveall', '이 폴더 모두 저장']] : []), ['-'], ['select', '여러 개 고르기']], null);
     if (k) toolDo(k, b);
   } else if (t === 'sort') {
     // (a phone: the marks to see by are here too — its list has no heading line to hold them)
-    const mfs = narrow() && anyMarked() ? [['-'], ...(markFilter ? [['mf:', '모든 논문 보기']] : []), ...Object.entries(MFS).filter(([k, m]) => k === markFilter || liveFiles().some(m.test)).map(([k, m]) => ['mf:' + k, `${mfLabel(m)}만 보기`])] : [];
-    const k = await menu(b.getBoundingClientRect(), [...SORTS, ...mfs], [S.sort, 'mf:' + markFilter]);
+    const mfs = narrow() ? [...(markFilter ? [['mf:', '모든 논문 보기']] : []), ...mfHere().map(([k, m]) => ['mf:' + k, `${mfLabel(m)}만 보기`])] : [];
+    const k = await menu(b.getBoundingClientRect(), [...SORTS, ...(mfs.length ? [['-'], ...mfs] : [])], [S.sort, 'mf:' + markFilter]);
     if (k && k.startsWith('mf:')) setMarkFilter(k.slice(3));
     else if (k) { S.sort = k; render(); }
   } else if (t === 'saveall') bulk.save(S.view.folder ? { folder: S.view.folder } : {});
@@ -140,6 +140,7 @@ async function toolDo(t, b) {
     const sel = { files: [...S.select.files], folders: [...S.select.folders] };
     bulk.save(sel, () => { S.select = null; render(); });   // (picking ends once the saving starts; 취소 keeps it)
   } else if (t === 'select') startSelect();
+  else if (t === 'cite' && S.select) citeCopy(pickedFiles(), true);
   else if (t === 'endsel') { S.select = null; render(); }
   else if (t === 'selall') pickAll();
   else if (t === 'trash' && S.select) {
@@ -154,11 +155,14 @@ async function toolDo(t, b) {
 
 async function fileMenu(id, x, y) {
   const f = fileById(id); if (!f) return;
-  const k = await itemMenu({ left: x, right: x, top: y, bottom: y }, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ['share', isDoc(f) ? '내보내기' : '공유하기'], ...(isDoc(f) ? [] : [['paper', '학술지 정보 수정']]), ['wip', '연구 중', '', wipFile(f)], ['-'], ...(needsOcr(f) && isScan(f) ? [['ocr', OCR.id === f.id ? '글자 읽는 중…' : '글자 읽기 (스캔본)']] : []), ...(isDoc(f) ? [] : [['back', '예전 표시 되살리기'], ['clear', '표시 모두 지우기', 'danger']]), ['trash', '휴지통으로', 'danger']], { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') }, { file: id });
+  citeReady();
+  const marked = await store.get('marks', id).then((r) => !r || (r.marks || []).some((m) => !m.del), () => true);   // (not opened here yet: clearAllMarks asks the server)
+  const k = await itemMenu({ left: x, right: x, top: y, bottom: y }, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ...(citeOf(f) ? [['cite', '인용 복사']] : []), ['share', isDoc(f) ? '내보내기' : '공유하기'], ...(isDoc(f) ? [] : [['paper', '학술지 정보 수정']]), ['wip', '연구 중', '', wipFile(f)], ['-'], ...(needsOcr(f) && isScan(f) ? [['ocr', OCR.id === f.id ? '글자 읽는 중…' : '글자 읽기 (스캔본)']] : []), ...(isDoc(f) ? [] : [['back', '예전 표시 되살리기'], ...(marked ? [['clear', '표시 모두 지우기', 'danger']] : [])]), ['trash', '휴지통으로', 'danger']], { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') }, { file: id });
   if (k && k.startsWith('g:')) { const g = Number(k.slice(2)); rate(id, g === (f.stars || 0) ? 0 : g); return; }
   if (k === 'wip') wipToggle({ file: id });
   else if (k === 'rename') renameFile(id);
   else if (k === 'check') checkSheet(id);
+  else if (k === 'cite') citeCopy([f]);
   else if (k === 'share') shareSheet(f);
   else if (k === 'paper') pubEditSheet(f);
   else if (k === 'clear') clearAllMarks(f);

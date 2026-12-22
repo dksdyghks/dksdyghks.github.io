@@ -1,7 +1,7 @@
 // 책장 (app.js's part): marks — this device first, then the server; every paper's marks kept here; 되살리기, 파일로, 백업에서
 import * as api from './api.js';
 import * as store from './store.js';
-import { readOrder, isMark, $, esc, el, noNet, unreached, offline, S, APP_NAME, lockShown, syncOn, liveFiles } from './app.js';
+import { readOrder, isMark, $, esc, el, noNet, unreached, offline, S, APP_NAME, lockShown, syncOn, liveFiles, fileById } from './app.js';
 import { attic, atticLoad } from './app-shelf.js';
 import { findForm, findKey, keyFor } from './app-search.js';
 import { paperLine } from './app-paper-info.js';
@@ -146,10 +146,14 @@ async function allMarks() {   // paper id -> its marks that have words, from thi
   }
   return (marksCache = m);
 }
+// how far a paper's printed numbers run ahead of the PDF's: as the owner set them (인쇄 쪽수), else as the reader last knew
+// them, else as its page texts tell (found); null when none does
+function printedOf(id, found) {
+  return [fileById(id)?.po, S.state.files[id]?.o, found].find((x) => Number.isInteger(x)) ?? null;
+}
 function pageLabel(id, p, found) {   // printed page number when known, else the PDF page (both ○쪽)
-  const o = (S.state.files[id] || {}).o;
-  const off = Number.isInteger(o) ? o : found;
-  return Number.isInteger(off) ? printedPage(p, off) : (p + 1) + '쪽';
+  const off = printedOf(id, found);
+  return off == null ? (p + 1) + '쪽' : printedPage(p, off);
 }
 // PDF page p (0-based) by its printed number, o its offset; a page before the one printed 1 (a notice or a cover put before
 // the paper: the offset is below zero) has no number of its own — 표지, as the reader names it
@@ -226,10 +230,11 @@ async function restoreMarksTo(f, ts, offerUndo) {
 function exportMarkPage(f, p, offset) {
   if (!Number.isSafeInteger(p) || p < 0 || (Number.isInteger(f.pages) && f.pages > 0 && p >= f.pages)) return '쪽수 확인 필요';
   const pdf = 'PDF ' + (p + 1) + '쪽';
-  const saved = S.state.files[f.id]?.o;
-  if (!Number.isSafeInteger(offset) || !offset || (Number.isInteger(saved) && saved !== offset)) return pdf;
+  const saved = S.state.files[f.id]?.o, set = Number.isInteger(f.po);
+  if (set) offset = f.po;
+  if (!Number.isSafeInteger(offset) || !offset || (!set && Number.isInteger(saved) && saved !== offset)) return pdf;
   const printed = p + 1 + offset;
-  return Number.isSafeInteger(printed) && printed > 0 ? pdf + '<br>인쇄 추정 ' + printed + '쪽' : pdf;
+  return Number.isSafeInteger(printed) && printed > 0 ? pdf + '<br>인쇄 ' + (set ? '' : '추정 ') + printed + '쪽' : pdf;
 }
 async function exportAllMarks() {
   toast('모으는 중…', 30000);
@@ -375,4 +380,4 @@ async function importUndo(undo) {
   toast(n ? `표시 ${n}개를 되돌렸습니다` : '되돌릴 표시가 없습니다 · 그새 바뀌었습니다', 4000);
 }
 
-export { whenReaderIdle, takeMarks, mergeMarks, SLOW, loadMarks, saveMarks, pushMarks, syncMarksAll, fetchAllMarks, allMarks, pageLabel, printedPage, printedOffsets, markHits, marksBack, exportAllMarks, importMarks };
+export { whenReaderIdle, takeMarks, mergeMarks, SLOW, loadMarks, saveMarks, pushMarks, syncMarksAll, fetchAllMarks, allMarks, pageLabel, printedPage, printedOf, printedOffsets, markHits, marksBack, exportAllMarks, importMarks };

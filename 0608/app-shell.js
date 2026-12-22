@@ -15,7 +15,7 @@ function renderShell() {
   <div class="app">
     <aside class="rail">
       <div class="brand"><span class="brand-mark"></span><b>${esc(APP_NAME)}</b><button type="button" class="ib rail-fold" aria-label="메뉴 접기" title="메뉴 접기">${FOLD_ICO}</button></div>
-      <button class="btn primary up-btn" title="PDF 올리기">${I.up}<span>PDF 올리기</span></button>
+      <button class="btn primary up-btn" title="파일 올리기">${I.up}<span>파일 올리기</span></button>
       <nav class="views" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `
         <button data-view="${k}">${I[ico]}<span>${t}</span>${k === 'home' ? '<em class="nv-c" aria-hidden="true"></em>' : ''}</button>`).join('')}
         <button type="button" data-evidence>${EVID_ICO}<span>근거함</span></button>

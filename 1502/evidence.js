@@ -23,7 +23,7 @@ export function entry(source,issue) {
   return {
     issue:topic, kind:source.kind, title:clean(source.title) || cite, cite,
     identity:source.identity || cite, url:sourceURL(source.url),
-    file:source.file || '', page:source.page ?? 0, stage:0, memo:''
+    file:source.file || '', page:source.page ?? 0, stage:0, memo:String(source.memo ?? '').normalize('NFC').trim().slice(0,2000)
   };
 }
 export function indexRows(rows) {
@@ -85,14 +85,14 @@ export async function syncEvidence({room, store, request, active}) {
   if (!Array.isArray(remote)) throw new Error('evidence-response');
   const merged=mergeEvidence(before,remote,state.base);
   if (merged.local) {
-    // each row put as merged, only where this device's copy is still the one read (an edit meanwhile: the next round)
+    // each row put as merged, only over this device's copy as it was read (an edit meanwhile — the 근거함 may be open: the next round)
     const now=new Map((await store.evidenceRows(room)).map(r=>[rowId(r),r]));
     const was=new Map(before.map(r=>[rowId(r),r]));
     for (const id of new Set([...now.keys(),...was.keys()])) if (now.get(id)?.rev!==was.get(id)?.rev) return 'retry';
     if (!active()) return 'stopped';
     const keep=new Map(merged.rows.map(r=>[rowId(r),r]));
-    for (const [id,r] of was) if (!keep.has(id)) await store.del('kv',localKey(room,r));
-    for (const [id,r] of keep) if (was.get(id)?.rev!==r.rev) await store.put('kv',localKey(room,r),r);
+    for (const [id,r] of was) if (!keep.has(id) && !await store.swap('kv',localKey(room,r),r.rev,null)) return 'retry';
+    for (const [id,r] of keep) if (was.get(id)?.rev!==r.rev && !await store.swap('kv',localKey(room,r),was.get(id)?.rev||'',r)) return 'retry';
   }
   if (merged.upload) {
     if (!active()) return 'stopped';
@@ -105,6 +105,14 @@ export async function syncEvidence({room, store, request, active}) {
 }
 
 let lastIssue='';
+// a PDF's own pages, shown beside the row whose citation gives no printed one
+export function kindOf(row) {
+  if (row.kind!=='PDF' || !row.file || /\d[면쪽]$/.test(row.cite)) return row.kind;
+  const from=row.page||0;
+  let end=from;
+  try { const id=JSON.parse(row.identity); if (id[0]===row.file && id[1]===from && id[2]>from) end=id[2]; } catch { /* one page */ }
+  return 'PDF '+(from+1)+(end>from?'–'+(end+1):'')+'쪽';
+}
 function link(row) {
   const url=sourceURL(row.url);
   if (row.file) return '<button type="button" data-ev="pdf">PDF 열기</button>';
@@ -113,7 +121,7 @@ function link(row) {
   return '<a href="'+escape(url)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>';
 }
 
-export async function openEvidence({room,store,toast,live,source,openPDF}) {
+export async function openEvidence({room,store,toast,live,source,held,openPDF,sync}) {
   if (!live() || document.querySelector('.ev-dialog')) return;
   const dialog=document.createElement('dialog');
   dialog.className='ev-dialog';
@@ -125,7 +133,14 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
   const removed=[];
   const $=sel=>dialog.querySelector(sel);
   const field=name=>$('[name="'+name+'"]');
-  const close=()=>{dialog.close();dialog.remove();clearTimeout(timer);};
+  // (taken away in its own close event, which goes by the document only while the window is still in it: the round with the
+  // server waits for it — app.js. Set only here: the lock closes the window too, and shows it again)
+  const close=()=>{
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    // (closed by the lock already, while a save was on its way: it does not come back with what was saved)
+    if (dialog.open) dialog.close(); else dialog.dispatchEvent(new Event('close'));
+    clearTimeout(timer);
+  };
   const status=(text,bad=false)=>{
     const out=$('.ev-status');
     if (!out) return;
@@ -161,7 +176,7 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
     clearTimeout(timer);
     dialog.setAttribute('aria-label',row.rev?'근거 검토':'근거 담기');
     dialog.innerHTML=header(row.rev?'근거 검토':'근거 담기')+
-      `<form><div class="ev-original"><strong>${escape(row.kind)}</strong>
+      `<form><div class="ev-original"><strong>${escape(kindOf(row))}</strong>
         <p>${escape(row.cite)}</p>${link(row)}</div>
         <label>쟁점<input name="issue" list="ev-topics" maxlength="80" autocomplete="off" required
           value="${escape(row.issue)}" ${row.rev?'readonly':''}></label>
@@ -178,6 +193,8 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
       run(async()=>{
         const base=row.rev?row:entry(source,field('issue').value);
         const next={...base,stage:Number(field('stage').value),memo:field('memo').value.trim()};
+        if (!row.rev && held) for (const r of await store.evidenceRows(room))
+          if (r.issue===next.issue && await held(r)) throw new Error(store.EVIDENCE_HELD);
         const saved=await store.changeEvidence(room,next);
         lastIssue=saved.issue;
         dirty=false;
@@ -193,7 +210,8 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
     };
     const pdf=$('[data-ev=pdf]');
     if (pdf) pdf.onclick=e=>{e.stopPropagation(); if (!dirty && !busy) { close(); openPDF(row); } else status('수정한 내용을 먼저 저장하세요.',true);};
-    (row.rev?field('stage'):field('issue')).focus();
+    // (the issue already there: ready to be put away, and no keyboard over it on a phone)
+    (row.rev?field('stage'):row.issue?$('[type=submit]'):field('issue')).focus();
   }
   function backup(restore=false) {
     editing=true;
@@ -264,6 +282,20 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
     $('[data-ev=undo]').hidden=!removed.length;
     filter();
   }
+  // rows another device changed, brought in while the list is open: what was typed, chosen and scrolled to stays
+  async function refresh() {
+    while (busy) await new Promise(ok=>setTimeout(ok,200));
+    const fresh=indexRows(await store.evidenceRows(room)), revs=list=>JSON.stringify(list.map(x=>[x.row.identity,x.row.issue,x.row.rev]));
+    if (!live() || !dialog.isConnected || editing || busy || revs(fresh)===revs(index)) return;
+    index=fresh;
+    const topics=[...new Set(index.map(x=>x.row.issue))], results=$('.ev-results'), top=results.scrollTop;
+    if (!topics.includes(issue)) issue='';
+    field('issue').innerHTML=option('','전체 쟁점')+topics.map(x=>option(x)).join('');
+    field('issue').value=issue;
+    found=matchRows(index,issue,stage,query);
+    render();
+    results.scrollTop=top;
+  }
   function filter() {
     clearTimeout(timer);
     if (editing) return;
@@ -291,7 +323,7 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
     const results=$('.ev-results');
     results.querySelector('[data-ev=more]')?.remove();
     const html=found.slice(start,limit).map((row,i)=>`
-      <article data-row="${start+i}"><div class="ev-meta"><b>${escape(row.kind)}</b>
+      <article data-row="${start+i}"><div class="ev-meta"><b>${escape(kindOf(row))}</b>
         <span>${escape(row.issue)}</span><em data-stage="${row.stage}">${stages[row.stage]}</em></div>
         <p>${escape(row.cite)}</p>${row.memo?'<details><summary>개인 메모</summary><p>'+escape(row.memo)+'</p></details>':''}
         <div class="ev-actions">${link(row)}
@@ -377,12 +409,15 @@ export async function openEvidence({room,store,toast,live,source,openPDF}) {
   };
   try {
     if (source) {
-      const topics=await store.evidenceRows(room,true);
-      const initial=source.issue || (topics.includes(lastIssue)?lastIssue:'');
-      editor({...source,issue:initial,stage:0,memo:''},topics);
+      // the issue the last source went to, unless this one brings its own; the newest first in the list to choose from
+      const topics=[...new Set((await store.evidenceRows(room)).sort((a,b)=>b.at-a.at).map(r=>r.issue))];
+      const initial=source.issue || (topics.includes(lastIssue)?lastIssue:topics[0] || '');
+      editor({...source,issue:initial,stage:0,memo:source.memo || ''},topics);
     } else {
       index=indexRows(await store.evidenceRows(room));
       list();
+      // (what this device has is shown at once; what another device added since follows)
+      sync(()=>!editing && !busy && dialog.isConnected).then(refresh).catch(()=>{});
     }
   } catch(e) {
     editing=false;

@@ -1,7 +1,7 @@
 // 책장 (app.js's part): the stable-drawing contract, render(), and the one door to labnext.js
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, write, $, S, ROOM, isSrc, noteSrc, lockShown, liveFiles } from './app.js';
+import { cases, laws, write, $, S, ROOM, isSrc, noteSrc, lockShown, liveFiles, queueDrafts } from './app.js';
 import { showEvidence, renderMemoView } from './app-memos.js';
 import { renderTabsBtn, renderTree, renderUsage, renderCrumbs, renderTools, renderFolder, renderTrash, atticLoad, atticPaint } from './app-shelf.js';
 import { renderSearch } from './app-search.js';
@@ -162,7 +162,7 @@ function render() {
   lazyThumbs();
 }
 /* LABNEXT-HOOK 0/4 — the one door to labnext.js (그때 조문 · 인용 관계 지도 · 내 원고 창 · 참고문헌 내보내기): loaded when first used */
-const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence,
+const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, queueDrafts,
   openFile: (id, at) => openFile(id, at || {}), live: () => !lockShown && api.hasToken() && !!$('.app') }, ...a)).catch(() => {});
 
 export { renderBg, paint, setText, setAttr, patchList, narrow, render, labnext };

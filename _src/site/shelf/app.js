@@ -257,33 +257,34 @@ async function notebookSettled() {
   return false;
 }
 // what is still only here, in words ('' when nothing is); left === null: the count itself could not be read
-function unsentWords(left, places) {
+function unsentWords(left, places, drafts) {
   if (!left) return '';
-  return [left.marks ? `논문 ${left.marks}편의 표시` : '', places ? `읽던 위치 ${places}편` : '', left.ops ? `책장 변경 ${left.ops}건` : ''].filter(Boolean).join(', ');
+  return [left.marks ? `논문 ${left.marks}편의 표시` : '', places ? `읽던 위치 ${places}편` : '', left.ops ? `책장 변경 ${left.ops}건` : '', drafts ? `원고 ${drafts}편` : ''].filter(Boolean).join(', ');
 }
 // what a sign-out leaves on this device: the 연구 메모 and the 근거함, with where their sync stands (they are kept on the
 // room's server too, and come back with the next sign-in here — the owner's choice, 2026-12)
 const KEPT_AT_SIGNOUT = /^(?:reading-memos|notebook-sync|evidence:v1|evidence-sync):/;
 async function signOutHere() {
   if (signingOut) return;
-  if (!(await confirmBox('로그아웃', '이 기기에 받아 둔 파일과 표시 사본이 지워집니다. 연구 메모와 근거함은 남습니다.', '로그아웃', true))) return;
+  if (!(await confirmBox('로그아웃', '이 기기에 받아 둔 파일과 표시, 원고 사본이 지워집니다. 연구 메모와 근거함은 남습니다.', '로그아웃', true))) return;
   if (signingOut) return;
   signingOut = true;
   try {
     toast('로그아웃 전에 서버에 올리지 않은 변경을 올리는 중입니다…', 120000);
     await syncMarksAll(); await pushState(); await flushOps();
     await notebookSettled();   // (연구 메모: sent first when they can be; what is not stays here all the same)
-    const left = await store.unsent().catch(() => null);
+    await syncDraftsNow(true);
+    const left = await store.unsent().catch(() => null), drafts = await draftsLeft().catch(() => null);
     hideToast();
-    const what = unsentWords(left, stateDirty.size);
-    if (!left || what) {
-      const text = left ? `${what}: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다. 인터넷에 연결한 뒤 다시 로그아웃하세요.`
+    const what = unsentWords(left, stateDirty.size, drafts), known = left && drafts !== null;
+    if (!known || what) {
+      const text = known ? `${what}: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다. 인터넷에 연결한 뒤 다시 로그아웃하세요.`
         : '올리지 못한 변경이 있는지 확인하지 못했습니다. 지금 로그아웃하면 이 기기에만 있던 변경은 사라질 수 있습니다.';
       if (!(await confirmBox('아직 올리지 못한 변경', text, '그래도 로그아웃', true))) return;
     }
     clearTimeout(notebookTimer);notebookState=null;
     await api.logout();
-    clearTimeout(evidenceTimer);
+    queueEvidence.stop(); draftsLater.stop();
     for (const s of ['files', 'thumbs', 'texts', 'marks']) await store.clear(s).catch(() => {});
     const kv = await store.keys('kv').catch(() => null);
     if (kv) await Promise.all(kv.filter((k) => !KEPT_AT_SIGNOUT.test(String(k))).map((k) => store.del('kv', k).catch(() => {})));
@@ -531,7 +532,7 @@ function showLock(opts = {}) {
   const open = () => {
     hiddenAt = 0;
     lockClose();
-    queueNotebook(800);
+    queueNotebook(800); queueEvidence(2000);
     if (lockSync) { lockSync = false; syncOn = true; lastTouch = Date.now(); pullLoop(); flushOps(); pull(); }
     if (opts.onOpen) opts.onOpen();
   };
@@ -623,6 +624,7 @@ async function startLibrary() {
   renderShell();
   notebookInit();
   queueEvidence(4000);
+  queueDrafts(5000);
   laws.lawIndex();   // the names of every filed law, so a citation in a paper links to its law from the first page read
   render();
   booted();
@@ -737,6 +739,7 @@ function readerSync() {
   if (!S.reader) return;
   const f = fileById(S.readerId);
   if (f && (f.stars || 0) !== (S.reader.stars || 0)) S.reader.setStars(f.stars || 0);
+  if (f && (f.po ?? null) !== (S.reader.po ?? null)) S.reader.setPrinted(f.po ?? null);
   const ti = tabInfo(), sig = JSON.stringify(ti);
   if (sig !== shared.readerTabsSig) { shared.readerTabsSig = sig; S.reader.setTabs(ti); }
 }
@@ -866,7 +869,7 @@ function reloadNotebook(){
   if(S.view.kind==='memos'&&!S.readerId) $('.mn-view')?._reload?.();
   const rd=S.reader;
   if(rd&&!rd.dead){
-    const read=()=>{if(rd.dead)return;rd.memoReady=false;if(rd.tab==='memos'&&!rd.$('.rd-panel').hidden)rd.loadMemos();};
+    const read=()=>{if(rd.dead)return;rd.memoReady=false;rd.loadMemos();};
     if(rd.memoLoading)rd.memoLoading.then(read);else read();
   }
 }
@@ -979,38 +982,79 @@ async function syncNotebook(){
 }
 
 // 근거함 on the room's server too (evidence.js syncEvidence): a round a few seconds after the shelf opens, after the 근거함
-// is closed, when the app comes back or the connection does, and every 5 minutes; never while it is open or locked.
-let evidenceTimer=0, evidenceBusy=false;
-function queueEvidence(delay){ clearTimeout(evidenceTimer); if(api.hasToken()) evidenceTimer=setTimeout(syncEvidenceNow,delay); }
-async function evidenceRequest(path='',data){
+// is closed, when the app comes back or the connection does, and every 5 minutes; while it is open only the one it asks for
+// itself as its list opens; never while locked.
+let evidenceRun=null;
+// a round asked for: of two times, the sooner
+const soonest=(run)=>{
+  let timer=0, due=0;
+  const ask=(delay)=>{ const at=Date.now()+delay; if(!api.hasToken()||(timer&&due<=at))return; clearTimeout(timer); due=at; timer=setTimeout(()=>{timer=0;run();},delay); };
+  ask.stop=()=>{ clearTimeout(timer); timer=0; };
+  return ask;
+};
+const queueEvidence=soonest(()=>syncEvidenceNow());
+const roomRequest=(name)=>async(path='',data)=>{
   if(!notebookAllowed())throw new Error('offline');
   const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),30000);
   try{
-    const response=await fetch(notebookAddr()+'/api/evidence'+path,{method:data?'PUT':'GET',cache:'no-store',redirect:'error',signal:ctrl.signal,
+    const response=await fetch(notebookAddr()+'/api/'+name+path,{method:data?'PUT':'GET',cache:'no-store',redirect:'error',signal:ctrl.signal,
       headers:{...api.authHeader(),...(data?{'content-type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
-    if(!response.ok)throw Object.assign(new Error('evidence request'),{status:response.status});
+    if(!response.ok)throw Object.assign(new Error(name+' request'),{status:response.status});
     return await response.json();
   }finally{clearTimeout(timer);}
-}
-async function syncEvidenceNow(){
-  const live=()=>notebookAllowed()&&!document.hidden&&!document.querySelector('.ev-dialog');
-  if(evidenceBusy||!api.hasToken())return;
+};
+const evidenceRequest=roomRequest('evidence');
+// idle: the 근거함 itself asks as its list opens — the round goes on while nothing there is being edited
+async function syncEvidenceNow(idle){
+  const live=()=>notebookAllowed()&&!document.hidden&&(idle?idle():!document.querySelector('.ev-dialog'));
+  while(evidenceRun)await evidenceRun;
+  if(!api.hasToken())return;
   if(!live()){queueEvidence(300000);return;}
-  evidenceBusy=true;
-  let wait=300000;
-  try{
-    const {syncEvidence}=await import('./evidence.js');
-    if((await syncEvidence({room:ROOM,store,request:evidenceRequest,active:live}))==='retry')wait=3000;
-  }catch(e){
-    // (409: written meanwhile elsewhere — again soon; 404: a server without the 근거함 yet — again in a while)
-    wait=e&&e.status===409?3500:e&&e.status===404?1800000:300000;
-  }finally{evidenceBusy=false;queueEvidence(wait);}
+  return evidenceRun=(async()=>{
+    let wait=300000;
+    try{
+      const {syncEvidence}=await import('./evidence.js');
+      if((await syncEvidence({room:ROOM,store,request:evidenceRequest,active:live}))==='retry')wait=3000;
+    }catch(e){
+      // (409: written meanwhile elsewhere — again soon; 404: a server without the 근거함 yet — again in a while)
+      wait=e&&e.status===409?3500:e&&e.status===404?1800000:300000;
+    }finally{evidenceRun=null;queueEvidence(wait);}
+  })();
 }
 document.addEventListener('close',(e)=>{ if(e.target?.classList?.contains('ev-dialog'))queueEvidence(800); },true);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&$('.app'))queueEvidence(2000); });
 window.addEventListener('online',()=>{ if($('.app'))queueEvidence(2000); });
+// 내 원고 on the room's server too (drafts.js syncDrafts): a round after the shelf opens, after a draft is saved, when the writing
+// pane opens or closes, when the app or the connection comes back, and every 5 minutes. A server without it (404): the drafts
+// stay on this device and it is asked again in half an hour.
+let draftsRun=null, draftsNone=0, draftsSaved=false;
+const draftsRequest=roomRequest('drafts'), draftsLater=soonest(()=>syncDraftsNow());
+function queueDrafts(delay,saved){ if(saved)draftsSaved=true; draftsLater(Math.max(delay,draftsNone-Date.now())); }
+async function syncDraftsNow(now){   // (now: at a sign-out, whatever was found before)
+  while(draftsRun)await draftsRun;
+  if(!api.hasToken())return;
+  if(!now&&(!notebookAllowed()||(document.hidden&&!draftsSaved))){queueDrafts(300000);return;}
+  return draftsRun=(async()=>{
+    let wait=300000;
+    draftsSaved=false;
+    try{
+      const {syncDrafts}=await import('./drafts.js');
+      const round=()=>syncDrafts({room:ROOM,store,request:draftsRequest,active:notebookAllowed});
+      // (one window of this browser at a time: they share the drafts and what was last agreed on)
+      const r=navigator.locks?await navigator.locks.request('drafts-'+ROOM,{ifAvailable:true},(l)=>l?round():{status:'retry'}):await round();
+      if(r.status==='retry')wait=3000;
+      if(r.copies)toast(`동시에 고친 원고 ${r.copies}편 · 충돌 사본으로 보존`,6000);
+      draftsNone=0;
+    }catch(e){ if(e&&e.status===404)draftsNone=Date.now()+1800000; }
+    finally{draftsRun=null;queueDrafts(wait);}
+  })();
+}
+async function draftsLeft(){ const {unsentDrafts}=await import('./drafts.js'); return unsentDrafts(store,ROOM); }
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&$('.app'))queueDrafts(2000); });
+window.addEventListener('online',()=>{ if($('.app'))queueDrafts(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, isSrc, srcLast, noteSrc, srcSwitch, signOutHere, LOCK_OPTS, lockAfter, lockShown, lockOffSheet, syncTags, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, folderOrder, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked };
+export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, isSrc, srcLast, noteSrc, srcSwitch, signOutHere, LOCK_OPTS, lockAfter, lockShown, lockOffSheet, syncTags, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, folderOrder, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, syncEvidenceNow, queueDrafts };
+
 boot().catch(bootFail);

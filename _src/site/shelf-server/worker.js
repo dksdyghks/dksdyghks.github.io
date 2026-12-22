@@ -210,6 +210,10 @@ async function shelfRoute(req, env, ctx, url, p) {
       case 'evidence':
         if (p.length === 2 && (m === 'GET' || m === 'PUT')) return await evidenceRoute(req,env,url);
         break;
+      case 'drafts':
+        if (p.length === 2 && m === 'GET') return await draftsList(env);
+        if (p.length === 3 && (m === 'GET' || m === 'PUT')) return await draftRoute(req, env, p[2]);
+        break;
       case 'prefs':
         if (m === 'GET' && p.length === 2) return await getPrefs(env);
         if (m === 'PUT' && p.length === 2) return await putPrefs(req, env);
@@ -2038,6 +2042,8 @@ function apply(idx, ops, dev, now, inner = false) {
         if ('ocr' in s) f.ocr = Math.max(0, Number(s.ocr) || 0);   // when its scanned pages were read (0: not yet)
         for (const k of ['thumb', 'text']) if (k in s) f[k] = !!s[k];
         if ('pending' in s && !s.pending) delete f.pending;
+        // po: how far the printed page numbers run ahead of the PDF's, as the owner set it; null: as the app reads it
+        if ('po' in s) { if (Number.isInteger(s.po) && Math.abs(s.po) <= 100000) f.po = s.po; else delete f.po; }
         // after reading: 1–3 stars, -2 = △ (unclear; skim once more), -1 = ✕ (no need to come back), -3 = ✓ (done with: a talk given); 0 clears. op.at is when it was
         // given (a mark kept on a device while offline arrives late): the newer one stays, so an older ★ sent late never
         // replaces a ✕ given since on another device. An op without op.at (an older app) counts as given now.
@@ -2080,7 +2086,7 @@ function apply(idx, ops, dev, now, inner = false) {
           } else delete f.suggest;
         }
         // (a line or a name filled in, a suggestion, a lock: no change of the paper; a name refused, none either)
-        if (Object.keys(s).some((k) => !['paper', 'paperLock', 'suggest', 'nameLock'].includes(k) && !(k === 'stars' && stale) && !(k === 'name' && (r.nameLocked || r.old)))) f.modified = now;
+        if (Object.keys(s).some((k) => !['paper', 'paperLock', 'suggest', 'nameLock', 'po'].includes(k) && !(k === 'stars' && stale) && !(k === 'name' && (r.nameLocked || r.old)))) f.modified = now;
         r.file = f;
         break;
       }
@@ -3556,6 +3562,52 @@ async function evidenceRoute(req, env, url) {
   if (new TextEncoder().encode(data).length > max) return err('too_large', 413);
   const saved = await env.BUCKET.put(key, data, { httpMetadata: { contentType: 'application/json' }, onlyIf: logOnlyNew(o) });
   return saved ? json({ ...meta, tag: saved.etag }) : err('evidence_stale', 409);
+}
+
+// 내 원고 (what is written beside a paper) of a room: one object a draft, each replaced only over the version read (its
+// tag). The list gives every draft's tag and rev, so a device fetches only what changed. A deleted draft leaves its place
+// taken (gone, with the rev that was deleted): a device away since then learns of it, and a late first send of the same
+// draft is refused instead of bringing it back.
+const DRAFTS = 'drafts/v1/';
+const draftsMeta = (env) => ({ format: '0128-drafts', version: 1, room: env.ROOM || '1502' });
+async function draftsList(env) {
+  const drafts = [];
+  let cursor;
+  do {
+    const l = await env.BUCKET.list({ prefix: DRAFTS, cursor, limit: 1000, include: ['customMetadata'] });
+    for (const o of l.objects) drafts.push({ id: o.key.slice(DRAFTS.length, -5), tag: o.etag, rev: o.customMetadata?.rev || '', ...(o.customMetadata?.gone ? { gone: true } : {}) });
+    cursor = l.truncated ? l.cursor : '';
+  } while (cursor);
+  return json({ ...draftsMeta(env), drafts });
+}
+const draftStr = (x, n, empty = true) => typeof x === 'string' && x.length <= n && (empty || !!x);
+const draftKeys = (o, keys) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).every((k) => keys.includes(k));
+function draftOk(d, id, rev) {
+  const num = (x) => Number.isInteger(x) && x >= 0 && x < 1e6;
+  const link = (l, b) => draftKeys(l, ['id', 'at', 'cite', 'kind', 'pin', 'quote', 'from']) && draftStr(l.id, 80, false) && num(l.at) && l.at <= b.text.length &&
+    draftStr(l.cite, 600, false) && draftStr(l.kind, 20) && draftStr(l.pin, 40) && draftStr(l.quote, 600) &&
+    draftKeys(l.from, ['type', 'file', 'page', 'ref']) && draftStr(l.from.type, 20) && draftStr(l.from.file, 200) && draftStr(l.from.ref, 300) && (l.from.page === null || num(l.from.page));
+  return draftKeys(d, ['v', 'id', 'title', 'blocks', 'rev', 'at']) && d.v === 1 && d.id === id && d.rev === rev && draftStr(d.title, 120) && Number.isFinite(d.at) && d.at >= 0 &&
+    Array.isArray(d.blocks) && d.blocks.length > 0 && d.blocks.length <= 400 &&
+    d.blocks.every((b) => draftKeys(b, ['id', 'kind', 'text', 'links']) && draftStr(b.id, 80, false) && ['heading', 'body'].includes(b.kind) && draftStr(b.text, 20000) &&
+      Array.isArray(b.links) && b.links.length <= 60 && b.links.every((l) => link(l, b)));
+}
+async function draftRoute(req, env, id) {
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) return err('bad_draft', 400);
+  const key = DRAFTS + id + '.json', meta = { ...draftsMeta(env), id };
+  const o = await (req.method === 'GET' ? env.BUCKET.get(key) : env.BUCKET.head(key));
+  const tag = o?.etag || '';
+  if (req.method === 'GET') return o ? json({ ...meta, tag, ...(await o.json()) }) : err('not_found', 404);
+  const max = 10 * 1024 * 1024;
+  const body = await readJSON(req, max);
+  if (body?.tag !== tag) return err('draft_stale', 409);
+  const { rev, gone } = body;
+  if (body.room !== meta.room || body.format !== meta.format || body.version !== 1 || !draftStr(rev, 80, false) || !/^[A-Za-z0-9._-]+$/.test(rev) ||
+      !(gone === true ? body.draft === undefined : draftOk(body.draft, id, rev))) return err('bad_draft', 400);
+  const data = JSON.stringify(gone ? { rev, gone } : { rev, draft: body.draft });
+  if (new TextEncoder().encode(data).length > max) return err('too_large', 413);
+  const saved = await env.BUCKET.put(key, data, { httpMetadata: { contentType: 'application/json' }, customMetadata: { rev, ...(gone ? { gone: '1' } : {}) }, onlyIf: logOnlyNew(o) });
+  return saved ? json({ ...meta, tag: saved.etag }) : err('draft_stale', 409);
 }
 
 async function getPrefs(env) {

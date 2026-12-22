@@ -1245,3 +1245,13 @@ function headLine(l) {
   const journal = m[1].trim();
   return { journal, society: journalSociety(journal) || (/학회보$/.test(journal) ? journal.slice(0, -1) : ''), issue: `제${m[2]}${m[3]} 제${m[4]}호`, date: m[6] ? `${m[5]}-${m[6].padStart(2, '0')}` : m[5] };
 }
+
+/* the citation line of the open paper, in the words the app already shows for it: the journal in 『 』 where its issue tells it
+   from other words, and the shelf's '(권호 확인 필요)' where the issue belongs, not after the year */
+export function fileCite(title, line) {
+  const [au, t] = filedBy(title);
+  const head = au && au.length < 40 ? `${au}, "${t}"` : line ? `"${t}"` : t;   // (a title alone, with nothing after it, is no citation)
+  const known = String(line || ''), full = known.replace(' (권호 확인 필요)', ''), [journal, ...rest] = full.split(' · ').map((x) => x.trim());
+  const j = full !== known ? `『${journal}』 (권호 확인 필요)` : journal.replace(/^(.+?) ((?:제\d|통권|Vol\.).*)$/, '『$1』 $2');
+  return [head, j, ...rest].filter(Boolean).join(', ');
+}

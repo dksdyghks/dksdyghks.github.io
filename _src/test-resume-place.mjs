@@ -13,7 +13,7 @@ async function shelf(dir) {
       replaceChildren(...items) { this.children = items; } };
   }
   const a = {id:'a',page:17,y:.12,zoom:1.2}, b = {id:'b',page:6,y:.4,zoom:1.5};
-  const S = {state:{files:{}},lastPair:{a,b}};
+  const S = {index:{files:[]},state:{files:{}},lastPair:{a,b}};
   const opened = [], files = [{id:'a',name:'선거구 획정',pages:42},{id:'b',name:'비교법',pages:30}];
   const env = { S, el, liveFiles:()=>files, stem:s=>s,
     store:{async put(){}}, setTimeout(){}, clearTimeout(){}, pushState(){},

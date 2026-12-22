@@ -1,7 +1,7 @@
 // The reader's page number, jumps and side panel (part of the Reader, reader.js): the page shown and the way back, the tools'
 // actions, the 목차·표시 panel and where the reading is in it, the reading notes kept beside a paper, and a place flashed
 // when a jump lands on it.
-import { clamp, el, esc, readOrder, uid } from './reader.js';
+import { ICON, clamp, el, esc, readOrder, uid } from './reader.js';
 import * as memoStore from './store.js';
 
 export class ReaderPanel {
@@ -10,6 +10,13 @@ export class ReaderPanel {
   label(n) { const o = this.labelOff(), v = n + 1 + (o == null ? 0 : o); return v >= 1 ? String(v) : '표지'; }
   unit() { return '쪽'; }   // printed or not, a page is 쪽, as in the shelf
   pageName(n) { const l = this.label(n); return l === '표지' ? l : l + this.unit(); }   // a page by itself, as a mark or a hit names it (표지, not 표지쪽)
+  setPrinted(po) {   // 인쇄 쪽수 set or taken back, here or on another device: every page named again
+    this.po = po;
+    if (!this.pages.length) return;
+    this.updateInd();
+    if (!this.$('.rd-panel').hidden) this.showTab(this.tab);
+    this.$('.rd-find-list').querySelectorAll('[data-hit] em').forEach((x, i) => { x.textContent = this.pageName(this.hits[i].page); });
+  }
   updateInd() {
     if (!this.pages.length) return;
     const c = this.current().page;
@@ -40,6 +47,7 @@ export class ReaderPanel {
       <div class="jump-row"><input type="number" inputmode="numeric" value="${cur + 1 + off}" min="${1 + off}" max="${this.N + off}"><span>${unit}</span><button class="go">이동</button></div>
       <p class="jump-err" role="alert" hidden></p>
       <input type="range" min="0" max="${this.N - 1}" value="${cur}">${(this.outline || []).length ? '<div class="jump-at"></div>' : ''}
+      ${this.o.onPrinted ? `<form class="jump-no"><label><span>인쇄 쪽수</span><em></em><input type="number" inputmode="numeric" min="1" max="99999" autocomplete="off"></label><button type="submit" disabled>저장</button></form>` : ''}
       <label class="opt jump-fit"><input type="checkbox"${this.fitOn() ? ' checked' : ''}><span>여백 맞춤</span></label></div>`;
     this.root.appendChild(box);
     const num = box.querySelector('input[type=number]'), rng = box.querySelector('input[type=range]');
@@ -55,6 +63,27 @@ export class ReaderPanel {
       if (shown !== html) { shown = html; at.innerHTML = html; }
     };
     if (at) sec(cur, this.readingAt().f);
+    // 인쇄 쪽수: the number printed on the page the slider is at, kept for the whole paper; emptied, as read from the paper again
+    const no = box.querySelector('.jump-no'), print = no && no.querySelector('input');
+    let of = cur, had = '';
+    const printAt = (idx) => {
+      if (!no) return;
+      const o = this.labelOff(); of = idx;
+      no.querySelector('em').textContent = `PDF ${idx + 1}쪽`;
+      print.value = had = o != null && idx + 1 + o > 0 ? String(idx + 1 + o) : '';
+      no.querySelector('button').disabled = true;
+    };
+    printAt(cur);
+    if (no) {
+      print.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+      print.oninput = () => { no.querySelector('button').disabled = print.value === had || !print.validity.valid; };
+      no.onsubmit = async (e) => {
+        e.preventDefault();
+        const b = no.querySelector('button'); if (b.disabled) return;
+        b.disabled = true;
+        if (await this.o.onPrinted(print.value ? Number(print.value) - of - 1 : null)) close(); else b.disabled = false;
+      };
+    }
     const go = (idx) => { this.leave(); this.scrollToPage(clamp(idx, 0, this.N - 1), 0, false); };
     const err = box.querySelector('.jump-err');
     const lo = Math.max(1, 1 + off), hi = this.N + off;   // (the printed numbers there are)
@@ -65,7 +94,7 @@ export class ReaderPanel {
     num.addEventListener('input', () => { err.hidden = true; });
     const close = () => { const had = box.contains(document.activeElement); box.remove(); if (had) this.focusPages(); };
     num.focus(); num.select();
-    rng.oninput = () => { num.value = Number(rng.value) + 1 + off; sec(Number(rng.value)); go(Number(rng.value)); };
+    rng.oninput = () => { num.value = Number(rng.value) + 1 + off; printAt(Number(rng.value)); sec(Number(rng.value)); go(Number(rng.value)); };
     box.querySelector('.go').onclick = () => {
       const n = parseInt(num.value, 10);
       if (!Number.isFinite(n)) { wrong(); return; }
@@ -118,6 +147,7 @@ export class ReaderPanel {
   setPanel(open) {
     const pn = this.$('.rd-panel');
     if (!pn || this.dead) return;
+    if (open) { this.clearSel(); this.hidePop(); }   // (the bar of what was chosen does not stay above the panel)
     if (open && !this.$('.rd-find').hidden) {
       const f = this.$('.rd-find'); f.hidden = true;
       clearTimeout(this.findT); clearTimeout(this.hitTimer);
@@ -133,7 +163,11 @@ export class ReaderPanel {
     pn.hidden = !open;
     this.root.classList.toggle('with-panel', open); this.root.classList.toggle('panel-open', open);
     this.scrimFit();
-    if (open) this.showTab(this.tab || 'toc', true);
+    if (!open) return;
+    // the tab the reader chose; until one is, the first with something in it
+    if (!this.tab) this.tabAuto = true;
+    if (this.tabAuto) this.tab = this.outline?.length ? 'toc' : this.listMarks().length ? 'marks' : this.memos?.length ? 'memos' : 'toc';
+    this.showTab(this.tab, true);
   }
   // the panel lies over the pages (the CSS's own rule: max-width 1099 px) — then a 목차 or 표시 chosen in it closes it, and
   // the scrim beside it does; beside the pages (1100 px and wider) it stays
@@ -196,7 +230,7 @@ export class ReaderPanel {
     if (draft) draft.hidden = t !== 'memos';
     for (const b of this.root.querySelectorAll('.rd-panel .seg button')) b.classList.toggle('on', b.dataset.tab === t);
     const box = this.$('.rd-panel-in');
-    if (t === 'memos') { this.renderMemos(); this.loadMemos(); return; }
+    if (t === 'memos') { this.renderMemos(); this.loadMemos(); this.o.onMemos?.(); return; }
     if (t === 'toc') {
       const ol = this.outline || [];
       if (center) this.tocPin = null;
@@ -280,6 +314,57 @@ export class ReaderPanel {
     const tab = this.$('.rd-panel [data-tab="memos"]');
     if (tab) tab.textContent = this.memos?.length ? '메모 ' + this.memos.length : '메모';
     if (this.tab === 'memos' && !this.$('.rd-panel').hidden) this.renderMemos();
+    this.drawMemos();
+  }
+  // a memo's trace on its page: a thin line under the first line it was written on and a dot at the column's edge (written
+  // on a place alone: the dot). Only a page whose memos came, went or moved is drawn, in shares of the page, so a zoom needs
+  // nothing; the memos themselves are taken anew each time, for a tap must open the words as they are now.
+  drawMemos() {
+    const by = new Map(), pct = (v) => v * 100 + '%';
+    for (const m of this.memos || []) if (this.pages[m.p] && m.y >= 0 && m.y <= 1) by.set(m.p, [...(by.get(m.p) || []), m]);
+    for (const p of this.pages) {
+      const list = by.get(p.n) || [], key = list.map((m) => m.id + ':' + m.y).join(' ');
+      p.memos = list.map((m) => { const r = Array.isArray(m.rect) && m.rect.length === 4 ? m.rect : null; return { m, r, y: r ? r[1] + r[3] / 2 : m.y }; });
+      if (key === (p.memoKey || '')) continue;
+      p.memoKey = key;
+      this.overlay(p, 'pg-memos').replaceChildren(...p.memos.flatMap(({ r, y }) => {
+        const dot = el('i', 'mm-dot'), line = r && el('i', 'mm-line');
+        dot.style.top = pct(y);
+        if (line) { line.style.left = pct(r[0]); line.style.top = pct(r[1] + r[3]); line.style.width = pct(r[2]); }
+        return line ? [line, dot] : [dot];
+      }));
+    }
+  }
+  // the memos whose line or dot is under a tap (the dot: 40px about it), nearest first
+  memosUnder(p, fx, fy) {
+    const x = fx * p.cw, y = fy * p.ch, dotX = p.cw * (1 - p.edge) + 6;
+    return (p.memos || []).map((t) => ({ ...t, d: Math.abs(y - t.y * p.ch) })).filter(({ r, d }) => (Math.abs(x - dotX) <= 20 && d <= 20) ||
+      (r && x >= r[0] * p.cw && x <= (r[0] + r[2]) * p.cw && d <= r[3] * p.ch / 2 + 4)).sort((a, b) => a.d - b.d).map((t) => t.m);
+  }
+  memoPop(ms, x, y) {
+    this.hideNote(true);
+    this.noteFrom = { x, y }; this.noteSide = null; this.noteView = { kind: 'memo' };
+    const n = this.$('.rd-note');
+    n.classList.add('case', 'foot-view');
+    n.innerHTML = `<div class="note-h"><b>메모</b><button class="ib" data-act="x" aria-label="닫기">${ICON.close}</button></div>
+      <div class="note-t">${ms.map((m) => `<article data-mid="${esc(m.id)}"><div class="rm-body">${esc(m.body)}</div>${m.topics?.length ? `<div class="rm-tags">${m.topics.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}<div class="mm-acts"><button data-act="edit">수정</button><button data-act="copy">복사</button>${this.o.onEvidence ? '<button data-act="evidence">담기</button>' : ''}</div></article>`).join('')}</div>`;
+    n.onclick = (e) => {
+      const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
+      const id = e.target.closest('[data-mid]')?.dataset.mid, m = [...(this.memos || []), ...ms].find((v) => v.id === id);   // (as it is now, should it have changed while the window was open)
+      this.hideNote(true);
+      if (act === 'edit') this.editMemo(m);
+      else if (act === 'copy') this.copy(this.memoText(m));
+      else if (act === 'evidence') this.toEvidence(m);
+    };
+    this.notePlace();
+  }
+  // 담기: a passage — chosen, marked or written about — to 근거함, with the memos written on it. With one memo it is
+  // that memo, whichever way it was reached, so it is kept once; a memo has its own entry even beside another on the place.
+  async toEvidence(at) {
+    await this.loadMemos();
+    const on = at.body ? [at] : (this.memos || []).filter((m) => m.p === at.p && Array.isArray(m.rect) && m.rect.every((v, i) => Math.abs(v - at.rect[i]) < 0.004));
+    const one = on.length === 1 ? on[0] : null;
+    if (!this.dead) this.o.onEvidence({ p: at.p, end: at.end, rect: one ? one.rect : at.rect, id: one?.id, quote: at.quote, memo: on.map((m) => m.body).join('\n\n'), issue: on.find((m) => m.topics?.length)?.topics[0] }, this.labelOff());
   }
   memoAnchor(range) {
     if (!range) { const at = this.current(); return {p:at.page,end:at.page,y:at.y,quote:''}; }

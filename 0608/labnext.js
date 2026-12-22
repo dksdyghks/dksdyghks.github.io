@@ -2,7 +2,7 @@
    내 원고 창 (sidedraft.js), 참고문헌 내보내기 (refs.js · refexport.js · docxkit.js · hwpxkit.js).
    app.js calls it through one small helper — labnext(fn, …) — and nothing here runs until a screen that uses it is shown:
    each feature's module is imported when first needed. A feature that fails leaves the screen as it was.
-   env (from app.js): { room, store, laws, cases, toast, copyText, showEvidence, live(), openFile(id, {page}) } */
+   env (from app.js): { room, store, laws, cases, toast, copyText, showEvidence, queueDrafts(ms, saved), live(), openFile(id, {page}) } */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function save(blob, name) {
   const a = document.createElement('a');
@@ -86,7 +86,7 @@ export function reader(env, rd, info = {}) {
     try {
       const SD = await import('./sidedraft.js');
       pane = await SD.open({
-        rd, room: env.room, store: env.store, toast: env.toast, live: env.live, fileId: info.id, title: info.title,
+        rd, room: env.room, store: env.store, toast: env.toast, live: env.live, sync: env.queueDrafts, fileId: info.id, title: info.title,
         sourceLine: () => (rd.o && rd.o.sourceLine ? rd.o.sourceLine() : ''),
         openFile: (id, page) => env.openFile && env.openFile(id, { page }),
         // (closed by the reader's own end — another reader takes its place, or the reader is closed: kept to carry over)

@@ -89,11 +89,15 @@ function setMarkFilter(v) {
   const c = $('.content'); if (c) c.scrollTop = 0;
 }
 const inSubtree = (fid, root) => { if (!root) return true; let f = folderById(fid), g = 0; while (f && g++ < 60) { if (f.id === root) return true; f = folderById(f.parent); } return false; };
+// the marks this folder's papers have (its folders' too, as the filtered list shows them), each with how many; the one filtered by stays
+function mfHere() {
+  const live = liveFiles().filter((f) => inSubtree(f.folder, S.view.folder));
+  return Object.entries(MFS).map(([k, m]) => [k, m, live.filter(m.test).length]).filter(([k, , n]) => n || k === markFilter);
+}
 function mfHtml() {
-  const on = markFilter, live = liveFiles();
-  const counts = new Map(Object.entries(MFS).map(([k, m]) => [k, live.filter(m.test).length]));
-  const n = (k) => counts.get(k);
-  return `<div class="pp-sort mk-f" role="group" aria-label="표지로 거르기" style="margin:-1px 0 -1px auto"><button type="button" data-mf="" class="${on ? '' : 'on'}" aria-pressed="${on ? 'false' : 'true'}">전체</button>${Object.entries(MFS).map(([k, m]) => (n(k) ? `<button type="button" data-mf="${k}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k ? 'true' : 'false'}" title="${esc(m.name())} · ${n(k)}편">${m.glyph || esc(m.name())}<small style="margin-left:3px;font-weight:500">${n(k)}</small></button>` : '')).join('')}</div>`;
+  const on = markFilter, here = mfHere();
+  if (!here.length) return '';
+  return `<div class="pp-sort mk-f" role="group" aria-label="표지로 거르기" style="margin:-1px 0 -1px auto"><button type="button" data-mf="" class="${on ? '' : 'on'}" aria-pressed="${on ? 'false' : 'true'}">전체</button>${here.map(([k, m, n]) => `<button type="button" data-mf="${k}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k ? 'true' : 'false'}" title="${esc(m.name())} · ${n}편">${m.glyph || esc(m.name())}<small style="margin-left:3px;font-weight:500">${n}</small></button>`).join('')}</div>`;
 }
 
 uiWhen('markNames', () => { if ($('.app') && !S.reader) renderBg(); });
@@ -180,4 +184,4 @@ function watchRowHtml() {
 }
 function paintWatch() { for (const at of document.querySelectorAll('.lw-watch')) paint(at, watchRowHtml()); }
 
-export { UI, uiLoad, uiGet, uiSet, uiWhen, uiMerge, uiPull, MARKS, MARK_DEF, markName, MFS, markFilter, anyMarked, mfOn, mfLabel, setMarkFilter, inSubtree, mfHtml, WATCH_DAY, watchList, watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchSoon, watchRowHtml };
+export { UI, uiLoad, uiGet, uiSet, uiWhen, uiMerge, uiPull, MARKS, MARK_DEF, markName, MFS, markFilter, anyMarked, mfOn, mfLabel, setMarkFilter, inSubtree, mfHere, mfHtml, WATCH_DAY, watchList, watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchSoon, watchRowHtml };

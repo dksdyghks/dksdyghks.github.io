@@ -130,9 +130,10 @@ document.addEventListener('click', (e) => { const b = e.target && e.target.close
 function copiedMark() {
   const b = lastPress; lastPress = null;
   if (!b || !b.isConnected || Date.now() - lastPressAt > 4000 || b.classList.contains('is-copied')) return;
-  // (the words are the button's own text, or its one <span> beside an icon; a button that does not say 복사 keeps its name)
+  // (the words are the button's own text, or its one <span> beside an icon; a button that does not say 복사 keeps its name,
+  // and so does one in the shelf's tool row, where the wider word would push the next button — 휴지통으로 — along)
   const lab = b.childElementCount ? b.querySelector(':scope > span:last-of-type') : b;
-  const plain = !!lab && !lab.childElementCount && lab.textContent.trim().length <= 14 && /복사/.test(lab.textContent), was = plain ? lab.textContent : '', w = plain ? b.offsetWidth : 0;
+  const plain = !!lab && !lab.childElementCount && lab.textContent.trim().length <= 14 && /복사/.test(lab.textContent) && !b.closest('.toolrow'), was = plain ? lab.textContent : '', w = plain ? b.offsetWidth : 0;
   b.classList.add('is-copied');
   if (plain) { b.style.minWidth = w + 'px'; lab.textContent = '복사했습니다'; }
   setTimeout(() => { b.classList.remove('is-copied'); if (plain) { if (lab.textContent === '복사했습니다') lab.textContent = was; b.style.minWidth = ''; } }, 1600);
@@ -354,6 +355,7 @@ const MI = {
   move: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M10 13h6M13.5 10.5L16 13l-2.5 2.5"/></svg>',
   order: I.sort,
   paper: '<svg viewBox="0 0 24 24"><path d="M5 19.5v-15A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5a1.5 1.5 0 0 0 1.5 1.5H19"/><path d="M9 7.5h6M9 11h4"/></svg>',
+  cite: '<svg viewBox="0 0 24 24"><path d="M10 7.5H5.5A1.5 1.5 0 0 0 4 9v4h6zM10 13c0 2.5-1.4 4-4 4.5M20 7.5h-4.5A1.5 1.5 0 0 0 14 9v4h6zM20 13c0 2.5-1.4 4-4 4.5"/></svg>',
   print: '<svg viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M7 14h10v6H7z"/></svg>',
   orig: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/></svg>',
   share: '<svg viewBox="0 0 24 24"><path d="M12 15V4M8 7.5L12 4l4 3.5"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>',

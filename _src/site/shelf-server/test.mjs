@@ -152,6 +152,16 @@ x = await ops([{ op: 'updateFile', id, set: { paper: { journal: '홍익법학', 
 ok(!x.body.index.files[0].paper, 'and kept with none');
 x = await ops([{ op: 'updateFile', id, set: { paperLock: false } }]);
 ok(!x.body.index.files[0].paperLock, 'unlocked: back to the automatic reading');
+// po: how far the printed page numbers run ahead of the PDF's, set by the owner; no change of the paper itself
+let modPo = x.body.index.files[0].modified;
+x = await ops([{ op: 'updateFile', id, set: { po: 200 } }]);
+ok(x.body.index.files[0].po === 200 && x.body.index.files[0].modified === modPo, '인쇄 쪽수 kept');
+x = await ops([{ op: 'updateFile', id, set: { stars: 1 } }]);
+ok(x.body.index.files[0].po === 200, 'and left alone by other changes');
+x = await ops([{ op: 'updateFile', id, set: { po: null } }]);
+ok(!('po' in x.body.index.files[0]), 'null: back to the numbers read from the paper');
+x = await ops([{ op: 'updateFile', id, set: { po: '12' } }]);
+ok(!('po' in x.body.index.files[0]), 'only a whole number is taken');
 // nameLock: a name given by hand is not replaced by an automatic one (only a set carrying nameLock changes it)
 x = await ops([{ op: 'updateFile', id, set: { name: '홍길동_기본권 제한.pdf' } }]);
 ok(x.body.index.files[0].name === '홍길동_기본권 제한.pdf' && !x.body.index.files[0].nameLock, 'an automatic name taken while unlocked');

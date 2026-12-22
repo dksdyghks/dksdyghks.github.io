@@ -24,8 +24,12 @@ function keepPositions() {
     toast('이 기기에 읽던 위치를 저장하지 못했습니다', 5000);
   });
 }
-function savePosition(id, pos, pages, now) {
+// moved: when the pages last moved here (a place saved by closing or sleeping). Another device's place since then is the
+// newer reading: a paper left open does not put its old place over it
+function savePosition(id, pos, pages, now, moved) {
   if (!id || !pos || !Number.isInteger(pos.page) || pos.page < 0) return;
+  const cur = S.state.files[id];
+  if (moved && cur && cur.at > moved && (cur.page !== pos.page || cur.y !== pos.y)) return;
   S.state.files[id] = { page: pos.page, y: pos.y, at: Date.now(), done: pages ? pos.page >= pages - 1 : false };
   if (Number.isInteger(pos.o)) S.state.files[id].o = pos.o;
   stateDirty.add(id); stateRevision++;
@@ -57,9 +61,10 @@ function pushState() {
 function saveBeforeSleep() {
   const rd = S.reader;
   if (!rd || rd.dead || !rd.N) return;
+  clearTimeout(rd.posT);   // (saved here: a save still waiting would run on waking, with the time of waking)
   const pos = rd.place(), old = S.state.files[S.readerId];
   if (old && old.page === pos.page && old.y === pos.y && old.o === pos.o) return;
-  savePosition(S.readerId, pos, rd.N, true);
+  savePosition(S.readerId, pos, rd.N, true, rd.movedAt);
 }
 window.addEventListener('pagehide', saveBeforeSleep);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveBeforeSleep(); });

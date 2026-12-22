@@ -51,3 +51,11 @@ test('backgrounding saves the current place before a delayed scroll callback',as
   t.document.hidden=true;t.listeners.visibilitychange?.();
   assert.equal(db.saved?.files?.paper?.page,26);assert.equal(db.saved.files.paper.o,7);
 });
+test('a paper left open does not put its old place over what another device read since',async()=>{
+  const now=Date.now(), there=at=>({page:8,y:.3,at}), t=await session({saved:{files:{paper:there(now-1000)}}});
+  t.S.readerId='paper';t.document.hidden=true;
+  const rd=t.S.reader={N:40,posT:1,movedAt:now-60000,place:()=>({page:1,y:.2,o:null})};
+  t.listeners.visibilitychange();t.savePosition('paper',rd.place(),40,true,rd.movedAt);   // (asleep; closed)
+  assert.equal(t.S.state.files.paper.page,8);assert.equal(t.stateDirty.size,0);
+  rd.movedAt=now;t.listeners.visibilitychange();assert.equal(t.S.state.files.paper.page,1);   // (read on here since)
+});

@@ -17,7 +17,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const rd=Object.assign(Object.create(Reader.prototype),{
       pages:[{cw:1500,ch:2000,top:14}],scroller,scale:2,allMarks:[m],refMarkList:[m],walkList:[m],
       cjAll:[m],pagesEl:{style:{}},root:{querySelectorAll:()=>[]},hits:[{page:0}],
-      $:()=>({querySelectorAll:()=>[]}),pageName:()=>'',panelOver:()=>false,
+      $:()=>({hidden:true,querySelectorAll:()=>[]}),pageName:()=>'',panelOver:()=>false,
       leave(){},flash(){},hideNote(){},cancelFoot(){},update(){},clearSel(){},cjPaint(){},
       cjFind:()=>m,cjFrom:()=>({page:0,f:.01}),refMarkTargets:()=>({next:0}),findN(){},
       markCur:()=>({getBoundingClientRect:()=>({top:175,left:1120,width:98})})

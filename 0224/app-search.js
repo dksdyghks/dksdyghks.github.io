@@ -228,7 +228,7 @@ async function pageHits(keys, live, onUpdate, art = null, citations = false) {
             }
           }
         }
-        if (count) results.push({ f, n: count, snips, passages, o: t.labels && t.labels.confident && t.labels.offset != null ? t.labels.offset : null });
+        if (count) results.push({ f, n: count, snips, passages, o: Number.isInteger(f.po) ? f.po : t.labels && t.labels.confident && t.labels.offset != null ? t.labels.offset : null });
       }
       done++;
       // Show the first match immediately. Group later progress updates so a

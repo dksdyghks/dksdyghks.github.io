@@ -4,6 +4,21 @@ import { AHEAD_ALL, FIND_MAX, el, esc, squeeze } from './reader.js';
 import { pageItems } from './pdfkit.js';
 import { HAS_HAN, hangulize, searchForm, soft } from './naming.js';
 
+// A word cut at the end of a line stands in the page's text with a space in it ('대표 성을'). In the list of hits it is closed
+// again where the paper itself writes the word whole elsewhere and never writes the two parts side by side but here.
+const TAIL = /[가-힣]$/, HEAD = /^[가-힣]/, JOSA = /(?:에서|으로|에게|까지|부터|은|는|이|가|을|를|의|에|로|과|와|도|만)$/;
+export function mendSplit(parts, { words, pairs }) {
+  const all = parts.join(''), cut = new Set();
+  const ws = [...all.matchAll(/\S+/g)];
+  for (let i = 1; i < ws.length - 2; i++) {   // (the first and the last may be parts of words themselves)
+    const a = ws[i][0], b = ws[i + 1][0], end = ws[i].index + a.length;
+    if (ws[i + 1].index !== end + 1 || !TAIL.test(a) || !HEAD.test(b) || pairs.get(a + ' ' + b) > 1) continue;
+    const w = a + b, s = w.replace(JOSA, '');
+    if (words.has(w) || (s.length > a.length && s.length > 2 && words.has(s))) cut.add(end);
+  }
+  let at = 0;
+  return parts.map((s) => { const from = at; at += s.length; return cut.size ? Array.from({ length: s.length }, (_, i) => cut.has(from + i) ? '' : s[i]).join('') : s; });
+}
 export class ReaderFind {
   /* ---------------- find in this document ---------------- */
   async pageTexts(request) {
@@ -70,8 +85,9 @@ export class ReaderFind {
       if (i >= 0) more = true;
     });
     this.hits = hits; this.hitsMore = more;
+    const seen = hits.length ? this.wordsOf(texts) : null;
     n.textContent = more ? `${FIND_MAX}곳 넘음` : hits.length ? `${hits.length}곳` : '없음';
-    list.innerHTML = hits.slice(0, 200).map((h, i) => `<button data-hit="${i}"><em>${this.pageName(h.page)}</em><span>…${esc(h.snip)}<mark>${esc(h.word)}</mark>${esc(h.after)}…</span></button>`).join('');
+    list.innerHTML = hits.slice(0, 200).map((h, i) => `<button data-hit="${i}"><em>${this.pageName(h.page)}</em><span>…${mendSplit([h.snip, h.word, h.after], seen).map((s, k) => k === 1 ? `<mark>${esc(s)}</mark>` : esc(s)).join('')}…</span></button>`).join('');
     if (hits.length > 200) list.insertAdjacentHTML('beforeend', `<p class="rd-find-more" style="padding:10px 14px;font-size:13px;color:var(--faint)">${more ? `${FIND_MAX}곳이 넘어` : `${hits.length}곳 가운데`} 앞 200곳만 보입니다</p>`);
     // An asynchronous scan can finish in the middle of a Pencil stroke.
     // Keep the hits available without moving or covering the active page.
@@ -83,6 +99,16 @@ export class ReaderFind {
       const start = preferPage != null ? Math.max(0, hits.findIndex((h) => h.page >= preferPage)) : Math.max(0, hits.findIndex((h) => h.page >= this.current().page));
       this.gotoHit(start, true);
     }
+  }
+  // the paper's words, and how often each two stand side by side (for mendSplit; kept while the texts are the same)
+  wordsOf(texts) {
+    if (this.seen?.texts === texts) return this.seen;
+    const words = new Set(), pairs = new Map();
+    for (const t of texts) {
+      const ws = t.split(/\s+/);
+      ws.forEach((w, i) => { words.add(w); if (i) { const k = ws[i - 1] + ' ' + w; pairs.set(k, (pairs.get(k) || 0) + 1); } });
+    }
+    return (this.seen = { texts, words, pairs });
   }
   findN() {   // the count's name for a screen reader, and whether it can open the list
     const n = this.$('.rd-find-n'), list = this.$('.rd-find-list'), k = (this.hits || []).length;
@@ -112,7 +138,11 @@ export class ReaderFind {
         const r = target.getBoundingClientRect(), s = sc.getBoundingClientRect();
         const x = this.columnForBox(sc.scrollLeft + r.left - s.left, r.width);
         if (x != null) sc.scrollLeft = x;
-        sc.scrollTop += (r.top - s.top) - s.height * 0.35;
+        // (the list left open lies over the pages: the hit comes to rest under it, as far as the pages can move. The list stays
+        // all the same — it closes when the reader goes on to a hit)
+        const list = this.$('.rd-find-list'), lr = !list.hidden && list.getBoundingClientRect();
+        const over = lr && lr.left < r.right && lr.right > r.left ? lr.bottom - s.top + 20 : 0;
+        sc.scrollTop += (r.top - s.top) - Math.max(s.height * 0.35, Math.min(over, s.height * 0.75));
       }
     }, 300);
   }

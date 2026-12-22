@@ -158,6 +158,8 @@ export function parse(line, kind = '') {
     else if (tail.length && PIN.test(tail[0])) r.pin = tail.join(', ');
     else rest.push(...tail);
   }
+  // (a PDF of the shelf is cited with the page of the passage, never with the paper's span)
+  if (pages && kind === 'PDF') { r.pin = pageText(pages, ''); pages = null; }
   // (one page in a line someone typed is the page meant, not the paper's whole span: '…, 2024, 15면')
   if (pages && !pages.last && !kind) { r.pin = pageText(pages, ''); pages = null; }
   if (!quoted) {   // 『제목』: a book — or a thesis the older lines wrote in book brackets

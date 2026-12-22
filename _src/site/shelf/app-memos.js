@@ -1,13 +1,13 @@
 // 책장 (app.js's part): 연구 메모's screen and the 근거함's door
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, $, esc, el, S, I, ROOM, lockShown, liveFiles, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook } from './app.js';
+import { shared, naming, fileById, $, esc, el, S, I, ROOM, lockShown, liveFiles, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, syncEvidenceNow } from './app.js';
 import { setAttr } from './app-draw.js';
 import { copyText } from './app-tables.js';
 import { openFile } from './app-reading.js';
-import { printedOffsets } from './app-marks.js';
+import { printedOf, printedOffsets } from './app-marks.js';
 import { saveFile } from './app-share.js';
-import { refuted, locked, infoOf, paperLineText } from './app-paper-info.js';
+import { refuted, locked, infoOf, paperLineText, citeLine } from './app-paper-info.js';
 import { noteScroll, toast, sheet, confirmBox, size, stem, shownName } from './app-ui.js';
 const memoUi={query:'',topic:'',sort:'recent',limit:40};
 // LOG1502-BEGIN
@@ -35,17 +35,23 @@ function sendResearchDraft(passage,send,live) {
 async function showEvidence(source=null) {
   const live=()=>!lockShown && api.hasToken() && !!$('.app');
   if (!live()) return;
-  // a source saved from a memo (identity: [file, from page, to page]) opens at the memo's own place, its highlight shown
+  // a passage's place is in its identity: [file, from page, to page, its first line's box, the memo it is]. One of the pages
+  // alone was saved from a memo before: the first on those pages
+  const partsOf=row=>{ try { const id=JSON.parse(row.identity||'null'); return Array.isArray(id) && id[0]===row.file ? id : null; } catch { return null; } };
+  const memoOf=async(file,id)=>(await store.readingMemoRecords(ROOM)).find(d=>d.fileId===file)?.notes
+    .find(n=>id[4] ? n.id===id[4] : !id[3] && n.p===id[1] && n.end===id[2]);
+  // that older entry is this very memo: not kept a second time under its new name
+  const held=source?.memoId && (async row=>{
+    const id=row.kind==='PDF' && row.file===source.file && partsOf(row);
+    return !!id && id.length===3 && (await memoOf(row.file,id))?.id===source.memoId;
+  });
   const openPDF=async row=>{
     if (!live() || !liveFiles().some(f=>f.id===row.file)) return toast('이 자료가 현재 책장에 없습니다.');
     let at={page:row.page};
     try {
-      const id=JSON.parse(row.identity||'null');
-      if (Array.isArray(id) && id[0]===row.file) {
-        const doc=(await store.readingMemoRecords(ROOM)).find(d=>d.fileId===row.file);
-        const m=doc && doc.notes.find(n=>n.p===id[1] && n.end===id[2]);
-        if (m) at={page:m.p,y:m.y,memoRect:m.rect};
-      }
+      const id=partsOf(row), rect=id?.[3];
+      if (Array.isArray(rect)) at={page:id[1],y:rect[1],memoRect:rect};
+      else if (id) { const m=await memoOf(row.file,id); if (m) at={page:m.p,y:m.y,memoRect:m.rect}; }
     } catch { /* the page alone */ }
     if (!live()) return;
     noteScroll();
@@ -53,11 +59,43 @@ async function showEvidence(source=null) {
   };
   try {
     const {openEvidence}=await import('./evidence.js');
-    await openEvidence({store,room:ROOM,live,toast,source,openPDF});
+    await openEvidence({store,room:ROOM,live,toast,source,held,openPDF,sync:syncEvidenceNow});
   } catch {
     toast('근거함을 열지 못했습니다. 연결과 저장 공간을 확인해 주세요.');
   }
 }
+
+// A passage of a paper as 근거함 takes it: cited as its footnote would be, the page only where the printed one is known (the
+// PDF's own number is no page to cite; the row shows it apart). The sentence and the memo go to 개인 메모, the sentence cut
+// first where both are too long for it.
+const pinned=(cite,p,end,off)=>off!=null && p+1+off>0 ? cite+', '+(p+1+off)+(end>p?'-'+(end+1+off):'')+'면' : cite;
+function pdfSource(f,{p,end=p,rect,quote='',memo='',issue='',id=''},found) {
+  const room=2000-memo.length-(memo?4:2), q=quote.length>room ? quote.slice(0,Math.max(0,room-1))+'…' : quote;
+  const box=Array.isArray(rect) ? rect.map(x=>Math.round(x*1000)/1000) : null;
+  return {kind:'PDF',title:shownName(f),cite:pinned(naming.fileCite(stem(f.name),citeLine(f)),p,end,printedOf(f.id,found)),
+    file:f.id,page:p,identity:JSON.stringify([f.id,p,end,...(id?[box,id]:box?[box]:[])]),memoId:id,issue,
+    memo:[q.length>1&&'“'+q+'”',memo].filter(Boolean).join('\n\n').slice(0,2000)};
+}
+// A PDF's citation kept in 근거함 or 내 원고, read again by what the shelf knows now. One written the old way ('저자, 제목, 학술지
+// · 학회 · 날짜, PDF 3쪽') takes the form of a citation, and a page follows 인쇄 쪽수. Only a line this app wrote for that very
+// paper is touched: its author, title and journal must be known, else it stays as it was kept.
+function mendCite(r) {
+  const f=r.kind==='PDF' && r.file && fileById(r.file), line=f && citeLine(f);
+  if (!line || !Number.isInteger(r.page)) return r;
+  const base=naming.fileCite(stem(f.name),line), cite=String(r.cite||'');
+  if (!base.includes('"')) return r;
+  let end=r.page;
+  try { const id=JSON.parse(r.identity||r.from?.ref||'null'); if (id?.[0]===f.id && id[1]===r.page && id[2]>=r.page) end=id[2]; } catch { /* one page */ }
+  const set=Number.isInteger(f.po), now=pinned(base,r.page,end,printedOf(f.id));
+  const old=/^(.+), (PDF )?(\d+)(?:–\d+)?쪽$/.exec(cite);
+  if (old) {
+    if (![r.title,shownName(f)].some(t=>t && (old[1]+', ').startsWith(t.replace(/\s+/g,' ').trim()+', '))) return r;
+    return {...r,cite:old[2] || set ? now : pinned(base,r.page,end,old[3]-r.page-1)};   // (a printed page written then is kept)
+  }
+  const paged=set && cite.startsWith(base+', ') && /^\d+(-\d+)?면$/.test(cite.slice(base.length+2));
+  return cite===base || paged ? {...r,cite:now} : r;
+}
+store.mendEvidence(mendCite);
 
 function memoRows(docs) {
   const files=new Map(liveFiles().map(f=>[f.id,f]));
@@ -73,8 +111,7 @@ function memoRows(docs) {
 // the page as the reader names and cites it (citationPage): printed (201쪽) once the paper's numbering is known — the saved
 // place's, else the page texts' — for a citation must give the printed page; PDF-relative (PDF 1쪽) only while it is not
 function memoPage({note:m,fileId},found) {
-  const o=S.state.files[fileId]?.o, off=Number.isInteger(o)?o:found?.get(fileId);
-  const printed=Number.isInteger(off)&&m.p+1+off>0, n=p=>p+1+(printed?off:0);
+  const off=printedOf(fileId,found?.get(fileId)), printed=off!=null&&m.p+1+off>0, n=p=>p+1+(printed?off:0);
   return (printed?'':'PDF ')+n(m.p)+(m.end!==m.p?'–'+n(m.end):'')+'쪽';
 }
 function memoSource({file,fileId}) {
@@ -86,8 +123,8 @@ function renderMemoView(c) {
   if(existing){if((shared.memoSnapshotDirty||existing._index!==S.index)&&existing._reload)existing._reload();return;}
   const root=el('section','mn-view');
   c.replaceChildren(root);c._html=null;c._first=undefined;setAttr(c,'aria-busy',null);
-  root.innerHTML=`<div class="mn-head"><h2>연구 메모</h2><div class="mn-transfer"><button class="btn" data-mn="refresh" title="메모 새로 읽기">새로고침</button><button class="btn" data-mn="backup" title="메모와 선택한 원문이 암호화 없이 담깁니다">백업</button><button class="btn" data-mn="restore">가져오기</button></div></div>
-    <p class="mn-help"><span class="mn-status" role="status">${esc(notebookInfo())}</span> <button type="button" class="link" data-mn="sync" hidden></button> <button type="button" class="link" data-mn="retry-sync" hidden>지금 다시 시도</button></p>
+  root.innerHTML=`<div class="mn-head"><p class="mn-help"><span class="mn-status" role="status">${esc(notebookInfo())}</span> <button type="button" class="link" data-mn="sync" hidden></button> <button type="button" class="link" data-mn="retry-sync" hidden>지금 다시 시도</button></p>
+    <div class="mn-transfer"><button class="btn" data-mn="refresh" title="메모 새로 읽기">새로고침</button><button class="btn" data-mn="backup" title="메모와 선택한 원문이 암호화 없이 담깁니다">백업</button><button class="btn" data-mn="restore">가져오기</button></div></div>
     <label class="mn-search">${I.search}<input type="search" aria-label="연구 메모 검색" placeholder="논문 제목·메모·원문·주제 검색" autocomplete="off"></label>
     <div class="mn-filters"><label>연구 주제<select data-mfilt="topic"><option value="">전체</option></select></label><label>정렬<select data-mfilt="sort"><option value="recent">최근 수정</option><option value="paper">논문·쪽 순</option></select></label></div>
     <div class="mn-resultbar"><span class="mn-count" aria-live="polite"></span><button class="btn ghost" data-mn="export" disabled>검색 결과 복사</button></div>
@@ -168,10 +205,9 @@ function renderMemoView(c) {
     if (b.dataset.mnSave!==undefined) {
       const row=filtered[Number(b.dataset.mnSave)];
       if (!row) return;
-      const {title,note}=row;
-      const citation=[title,memoSource(row),memoPage(row,offs)].filter(Boolean).join(', ');
-      return showEvidence({kind:'PDF',title,cite:citation,file:row.fileId,page:note.p,
-        identity:JSON.stringify([row.fileId,note.p,note.end]),issue:note.topics?.[0] || ''});
+      const {file,note}=row, at={p:note.p,end:note.end,rect:note.rect,quote:note.quote,memo:note.body,issue:note.topics?.[0] || '',id:note.id};
+      // (a paper no longer on the shelf: known by its title alone)
+      return showEvidence(pdfSource(file || {id:row.fileId,name:row.title},at,offs.get(row.fileId)));
     }
     if(b.dataset.mnCopy!==undefined){const r=filtered[Number(b.dataset.mnCopy)];if(r)copyText(memoPrint(r));return;}
     const op=b.dataset.mn;
@@ -230,10 +266,11 @@ function renderMemoView(c) {
     }catch(e){toast('같은 연구실의 유효한 메모 백업 JSON 파일을 선택해 주세요',5500);}
   };
   refresh();
+  queueNotebook(1);   // (this device's memos at once, another's as soon as the round brings them: reloadNotebook)
 }
 
 
-export { showEvidence, renderMemoView };
+export { pdfSource, showEvidence, renderMemoView };
 // LOG1502-BEGIN
 export { sendResearchDraft };
 // LOG1502-END

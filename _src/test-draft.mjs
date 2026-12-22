@@ -24,7 +24,7 @@ for (const dir of dirs) {
     const {memoCitations} = await load('sidedraft.js'), m = await load('draftmodel.js');
     const memo = {body:'개인 메모', quote:'선택한 문장', p:3, end:5, y:.3};
     const rd = {N:9, memoReady:true, memos:[memo, {...memo,p:-1}, {...memo,end:9}, {...memo,end:2}],
-      citationPage:(start,end)=>({where:(start+100)+'–'+(end+100)+'쪽'})};
+      citationPage:(start,end)=>({where:(start+100)+'–'+(end+100)+'쪽',printed:true})};
     const found=memoCitations(rd,'paper',A);
     assert.equal(found.length,1);
     assert.equal(found[0].label,memo.body);
@@ -33,6 +33,9 @@ for (const dir of dirs) {
     assert.equal(body.links[0].from.page,3);
     assert.equal(body.links[0].from.file,'paper');
     assert.doesNotMatch(JSON.stringify(body),/개인 메모|선택한 문장/);
+    // (no printed page known: the picker names the PDF's, the footnote is left without one)
+    const [pdf]=memoCitations({...rd,citationPage:()=>({where:'PDF 4–6쪽',printed:false})},'paper',A);
+    assert.equal(pdf.where,'PDF 4–6쪽');assert.equal(pdf.source.pin,'');
     assert.deepEqual(memoCitations({...rd,memoReady:false},'paper',A),[]);
     assert.deepEqual(memoCitations(rd,'',A),[]);
   });
@@ -151,7 +154,7 @@ for (const dir of dirs) {
   });
 
   test(`${name}: the open paper's line is a citation the formatter reads, also while its issue is not known`, async () => {
-    const { fileCite } = await load('sidedraft.js'), R = await load('refs.js');
+    const { fileCite } = await load('naming.js'), R = await load('refs.js');
     assert.equal(fileCite('김서연_제목', '헌법학연구 제31권 제2호 · 한국헌법학회 · 2025. 6.'), '김서연, "제목", 『헌법학연구』 제31권 제2호, 한국헌법학회, 2025. 6.');
     assert.equal(fileCite('김서연_제목', '저스티스 통권 제150호 · 한국법학원 · 2015. 10.'), '김서연, "제목", 『저스티스』 통권 제150호, 한국법학원, 2015. 10.');
     const open = fileCite('김서연_제목', '헌법학연구 · 한국헌법학회 · 2025. 6. (권호 확인 필요)');
@@ -243,26 +246,30 @@ for (const dir of dirs) {
   });
 
   test(`${name}: a draft is kept per room, and a record another tab changed is not overwritten`, async () => {
-    const m = await load('draftmodel.js'), sd = await load('sidedraft.js');
+    const m = await load('draftmodel.js'), sd = await load('drafts.js');
     const kv = new Map();
-    const store = { get: async (s, k) => kv.get(k), put: async (s, k, v) => { kv.set(k, structuredClone(v)); }, del: async (s, k) => { kv.delete(k); }, entries: async () => [...kv.entries()] };
+    const store = { get: async (s, k) => kv.get(k), put: async (s, k, v) => { kv.set(k, structuredClone(v)); }, swap: async (s, k, rev, v, more = []) => { if ((kv.get(k)?.rev || '') !== rev) return false; for (const [a, b] of [[k, v], ...more]) b ? kv.set(a, structuredClone(b)) : kv.delete(a); return true; }, entries: async (s, p) => [...kv.entries()].filter(([k]) => k.startsWith(p)) };
     kv.set('evidence:v1:["1502","x"]', { cite: 'other' });
     kv.set(m.keyOf('1502', 'broken'), { v: 1, id: 'broken', blocks: 'no' });
     const d = m.create('가');
     const first = await sd.write(store, '1502', d, 10);
     assert.ok(first.rev && first.at === 10);
-    await assert.rejects(sd.write(store, '1502', { ...d, title: '옛 창' }, 11), (e) => e.conflict === true && /다른 창/.test(e.message));
+    await assert.rejects(sd.write(store, '1502', { ...d, title: '옛 창' }, 11), (e) => e.conflict === true && /다른 곳/.test(e.message));
     const second = await sd.write(store, '1502', { ...first, title: '나' }, 12);
     assert.notEqual(second.rev, first.rev);
     await sd.write(store, '0608', m.create('다른 방'), 13);
     const all = await sd.readAll(store, '1502');
     assert.deepEqual(all.map((x) => x.title), ['나'], 'only this room, and only records of the right shape');
     assert.ok(kv.has(m.keyOf('1502', 'broken')), 'a damaged record is left as it is');
-    await sd.remove(store, '1502', d.id);
+    assert.equal(await sd.remove(store, '1502', first), false, 'nor is one changed meanwhile deleted');
+    await sd.remove(store, '1502', second);
+    await assert.rejects(sd.write(store, '1502', second), (e) => e.conflict === true, 'nor a deleted one written back');
     assert.equal((await sd.readAll(store, '1502')).length, 0);
-    assert.equal(sd.fileCite('김서연_허위사실공표죄의 구성요건', '형사법연구 37(2) · 한국형사법학회 · 2025'), '김서연, "허위사실공표죄의 구성요건", 형사법연구 37(2), 한국형사법학회, 2025');
-    assert.equal(sd.fileCite('제목만', ''), '제목만');
-    assert.match(sd.LOCAL_NOTICE, /이 브라우저에만 저장/);
-    for (const f of ['draftmodel.js', 'sidedraft.js']) assert.ok(!/manuscript/i.test(fs.readFileSync(path.join(dir, f), 'utf8')), f + ' must pass the sync guard');
+    assert.equal((await load('naming.js')).fileCite('김서연_허위사실공표죄의 구성요건', '형사법연구 37(2) · 한국형사법학회 · 2025'), '김서연, "허위사실공표죄의 구성요건", 형사법연구 37(2), 한국형사법학회, 2025');
+    assert.equal((await load('naming.js')).fileCite('제목만', ''), '제목만');
+    const c = sd.copyOf({ ...second, title: '가'.repeat(120) });
+    assert.ok(c.title.endsWith(' (충돌 사본)') && c.title.length === 120 && c.id !== second.id && !c.rev);
+    assert.equal(sd.copyOf(c).title, c.title);
+    for (const f of ['draftmodel.js', 'drafts.js', 'sidedraft.js']) assert.ok(!/manuscript/i.test(fs.readFileSync(path.join(dir, f), 'utf8')), f + ' must pass the sync guard');
   });
 }

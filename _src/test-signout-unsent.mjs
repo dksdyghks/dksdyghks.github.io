@@ -10,7 +10,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
   const { unsentOf, wipeLocal, localKeys } = await import(new URL(dir + '/store.js', import.meta.url));
   const code = app.slice(app.indexOf('let signingOut = false;'), app.indexOf('/* ================= start ================= */'));
-  function setup({ marks = [], ops = [], answers = [true, true], online = true, places = 0, memoSync = false, memoRounds = ['complete'], unreadable = false } = {}) {
+  function setup({ marks = [], ops = [], answers = [true, true], online = true, places = 0, drafts = 0, memoSync = false, memoRounds = ['complete'], unreadable = false } = {}) {
     const log = [], asked = [], toasts = [];
     const state = { marks: marks.map((m) => [m.id, { ...m }]), ops: [...ops], places: new Set(Array.from({ length: places }, (_, i) => 'p' + i)) };
     const memo = { rounds: [...memoRounds] };
@@ -20,6 +20,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       syncMarksAll: async () => { log.push('marks'); if (online) for (const row of state.marks) row[1].pending = false; },
       pushState: async () => { log.push('state'); if (online) state.places.clear(); },
       flushOps: async () => { log.push('ops'); if (online) state.ops.length = 0; },
+      syncDraftsNow: async (now) => { assert.equal(now, true); log.push('drafts'); if (online) drafts = 0; }, draftsLeft: async () => { if (drafts === null) throw new Error('blocked'); return drafts; },
       stateDirty: state.places,
       store: { unsent: async () => { if (unreadable) throw new Error('blocked'); return unsentOf(state.marks, state.ops); }, clear: async (s) => { log.push('clear:' + s); }, wipeLocal: () => { log.push('web-storage'); },
         keys: async (s) => (s === 'kv' ? [...KV] : []), del: async (s, k) => { log.push('del:' + k); } },
@@ -29,16 +30,16 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       setTimeout: (fn) => fn(),
     };
     // the 연구 메모 sync (syncNotebook's outcome: 'complete' → 동기화 완료, 'retry' → another round, else not sent)
-    const prelude = `let evidenceTimer = 2, notebookTimer = 1, notebookState = ${memoSync ? '{ enabled: true }' : '{}'}, notebookBusy = false, notebookAgain = false; const shared = { notebookStatus: '' };
-      const clearTimeout = (t) => log.push(t === 2 ? 'evidence-off' : 'notebook-off');
+    const prelude = `const queueEvidence = { stop: () => log.push('evidence-off') }, draftsLater = { stop: () => log.push('drafts-off') }; let notebookTimer = 1, notebookState = ${memoSync ? '{ enabled: true }' : '{}'}, notebookBusy = false, notebookAgain = false; const shared = { notebookStatus: '' };
+      const clearTimeout = (t) => log.push('notebook-off');
       async function syncNotebook() { log.push('memos'); const r = memo.rounds.shift() || 'error';
         if (r === 'retry') notebookAgain = true; shared.notebookStatus = r === 'complete' ? '동기화 완료' : r === 'retry' ? '' : '동기화 미완료 · 2분 후 재시도'; }`;
     const run = Function('log', 'memo', ...Object.keys(env), prelude + code + ';return signOutHere')(log, memo, ...Object.values(env));
     return { run, log, asked, toasts };
   }
   // this device's keys in IndexedDB 'kv': a sign-out leaves the 연구 메모 and the 근거함 (and where their sync stands), the rest goes
-  const KV = ['prefs', 'index', 'reading-memos:["1502","a"]', 'notebook-sync:1502', 'evidence:v1:["1502","쟁점","판례","x"]', 'evidence-sync:1502', 'lockv'];
-  const WIPE = ['logout', 'evidence-off', 'clear:files', 'clear:thumbs', 'clear:texts', 'clear:marks', 'del:prefs', 'del:index', 'del:lockv', 'web-storage', 'reload'];
+  const KV = ['prefs', 'index', 'reading-memos:["1502","a"]', 'notebook-sync:1502', 'evidence:v1:["1502","쟁점","판례","x"]', 'evidence-sync:1502', 'lockv', 'side-draft:v1:["1502","d"]', 'side-draft-sync:1502'];
+  const WIPE = ['logout', 'evidence-off', 'drafts-off', 'clear:files', 'clear:thumbs', 'clear:texts', 'clear:marks', 'del:prefs', 'del:index', 'del:lockv', 'del:side-draft:v1:["1502","d"]', 'del:side-draft-sync:1502', 'web-storage', 'reload'];
 
   test(dir + ' unsentOf counts papers with waiting marks and queued shelf changes', () => {
     assert.deepEqual(unsentOf([['a', { pending: true }], ['b', { pending: false }], ['c', null], ['d', { marks: [] }]], [{ op: 'updateFile' }, { op: 'updateFile' }]), { marks: 1, ops: 2 });
@@ -48,7 +49,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const v = setup({ marks: [{ id: 'a', pending: true }], ops: [{ op: 'updateFile' }] });
     await v.run();
     assert.equal(v.asked.length, 1);
-    assert.deepEqual(v.log, ['marks', 'state', 'ops', 'notebook-off', ...WIPE]);
+    assert.deepEqual(v.log, ['marks', 'state', 'ops', 'drafts', 'notebook-off', ...WIPE]);
     assert.equal(v.toasts[0], '로그아웃 전에 서버에 올리지 않은 변경을 올리는 중입니다…');   // (said while it waits on the server)
   });
   test(dir + ' a second tap while the first sign-out is sending does nothing', async () => {
@@ -62,12 +63,12 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   test(dir + ' reading places still waiting are named too; with memo sync on, a round is run to the end first', async () => {
     const v = setup({ places: 2, memoSync: true, memoRounds: ['retry', 'error'], answers: [true, false], online: false });
     await v.run();
-    assert.deepEqual(v.log, ['marks', 'state', 'ops', 'notebook-off', 'memos', 'notebook-off', 'memos']);
+    assert.deepEqual(v.log, ['marks', 'state', 'ops', 'notebook-off', 'memos', 'notebook-off', 'memos', 'drafts']);
     assert.match(v.asked[1].text, /^읽던 위치 2편: 서버에 올라가지 않아 이 기기에만 있습니다/);   // (연구 메모 are not named: they stay here)
     const ok = setup({ memoSync: true, memoRounds: ['complete'] });
     await ok.run();
     assert.equal(ok.asked.length, 1);
-    assert.deepEqual(ok.log, ['marks', 'state', 'ops', 'notebook-off', 'memos', 'notebook-off', ...WIPE]);
+    assert.deepEqual(ok.log, ['marks', 'state', 'ops', 'notebook-off', 'memos', 'drafts', 'notebook-off', ...WIPE]);
   });
   test(dir + ' when what is left cannot be read, the sign-out asks instead of wiping on a guess', async () => {
     const v = setup({ unreadable: true, answers: [true, false] });
@@ -75,6 +76,18 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(v.asked.length, 2);
     assert.match(v.asked[1].text, /확인하지 못했습니다/);
     assert.ok(!v.log.includes('logout'));
+  });
+  test(dir + ' drafts not on the server are named and may be kept; a count that cannot be read asks too', async () => {
+    const v = setup({ drafts: 2, answers: [true, false], online: false });
+    await v.run();
+    assert.match(v.asked[1].text, /^원고 2편: 서버에 올라가지 않아/);
+    assert.ok(!v.log.includes('logout'));
+    const ok = setup({ drafts: 2 });
+    await ok.run();
+    assert.equal(ok.asked.length, 1);
+    const blind = setup({ drafts: null, answers: [true, false], online: false });
+    await blind.run();
+    assert.match(blind.asked[1].text, /확인하지 못했습니다/);
   });
   test(dir + ' declining the first question changes nothing', async () => {
     const v = setup({ answers: [false] });
@@ -87,11 +100,11 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(v.asked.length, 2);
     assert.match(v.asked[1].text, /논문 2편의 표시/); assert.match(v.asked[1].text, /책장 변경 1건/);
     assert.equal(v.asked[1].ok, '그래도 로그아웃');
-    assert.deepEqual(v.log, ['marks', 'state', 'ops']);          // nothing wiped, not signed out, memo sync left running
+    assert.deepEqual(v.log, ['marks', 'state', 'ops', 'drafts']);          // nothing wiped, not signed out, memo sync left running
     const go = setup({ marks: [{ id: 'a', pending: true }], answers: [true, true], online: false });
     await go.run();
     assert.match(go.asked[1].text, /논문 1편의 표시/); assert.doesNotMatch(go.asked[1].text, /책장 변경/);
-    assert.deepEqual(go.log.slice(3), ['notebook-off', ...WIPE]);
+    assert.deepEqual(go.log.slice(4), ['notebook-off', ...WIPE]);
   });
   test(dir + ' signing out also forgets the app\'s localStorage and sessionStorage keys, and only those', () => {
     const fake = (o) => ({ get length() { return Object.keys(o).length; }, key: (i) => Object.keys(o)[i] ?? null, removeItem: (k) => { delete o[k]; } });

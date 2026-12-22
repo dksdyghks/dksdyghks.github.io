@@ -150,6 +150,8 @@ export class Reader {
     this.texts = (o.index && o.index.pages) || null;
     // (the page texts go with it: a scan's chapters are mended by its printed 목차 box — analyze.tidyOutline)
     this.outlineData = o.analyze && o.analyze.tidyOutline ? o.analyze.tidyOutline((o.index && o.index.outline) || [], { pages: o.index && o.index.pages, ocr: !!(o.index && o.index.ocr) }) : (o.index && o.index.outline) || [];
+    this.po = o.po ?? null;
+    this.movedAt = Date.now();   // when the pages last moved (or were opened)
     this.allMarks = (o.marks || []).slice();   // includes deletions (kept for syncing)
     this.undoStack = [];   // this reading's changes to marks, newest last (되돌리기)
     this.ocr = o.ocr || null;   // a scan's words, page by page (read by ocr.js)
@@ -296,7 +298,7 @@ export class Reader {
     };
     this.$('.rd-cj').addEventListener('scroll', () => this.cjMore(), { passive: true });
     this.cjWire();
-    this.$('.rd-panel .seg').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) this.showTab(b.dataset.tab, true); };
+    this.$('.rd-panel .seg').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { this.tabAuto = false; this.showTab(b.dataset.tab, true); } };
     this.$('.rd-walk').onclick = (e) => {
       const c = e.target.closest('[data-wc]');
       if (c) { const cur = this.walkList[this.walkI]; this.walkColor = this.walkColor === c.dataset.wc ? null : c.dataset.wc; this.walkBuild(); this.walkGo(this.walkNear(cur)); return; }
@@ -413,6 +415,7 @@ export class Reader {
     // (only now: read from the same PDF worker, the words of the first pages and the outline held up the page to be shown)
     this.sampleStats();
     this.loadOutline();
+    this.loadMemos();   // (their traces on the pages, and the panel's count)
   }
   // the pages on screen all have their drawing or their picture; resolves at once if so, else when they do (or after ms)
   inViewPainted() {
@@ -677,6 +680,9 @@ export class Reader {
     // bottom — p.top stays the top of the whole page, p.c0 and p.c1 are what is cut off above and below
     let y = GAP, prevBot = 0, lastC1 = 0;
     for (const p of this.pages) {
+      // (where the text column ends, for what stands at its edge — the ★ of the first page, a memo's dot: the margin may be cut)
+      const col = fit && this.colOf(p), edge = col ? Math.max(0, 1 - col.r / p.w) : 0.024;
+      if (edge !== p.edge) { p.edge = edge; p.el.style.setProperty('--edge', (edge * 100).toFixed(2) + '%'); }
       // (a page of another size — a cover — has no column to fit: it is drawn small enough to be seen whole)
       const k = fit && !this.colOf(p) ? Math.min(1, (inner - 2 * pad) / (p.w * this.scale)) : 1;
       if (k !== (p.k || 1)) { if (p.cScale) p.cScale = -1; p.tlScale = 0; }
@@ -745,9 +751,12 @@ export class Reader {
     const f = (line - p.top) / p.ch;
     // Zero is reserved for opening a page at its top, including a fresh document.
     const y = !topEdge && s.scrollTop <= 0 ? 0 : clamp(f, topEdge ? 0 : 0.000001, 1);
-    return { page: i, y, o: this.labelOff() };
+    // (o: the numbering the pages themselves tell. 인쇄 쪽수 is kept with the paper, not with the place: arriving from another
+    // device it must not make this device's place look newly read)
+    return { page: i, y, o: this.labels?.confident ? this.labels.offset : null };
   }
-  labelOff() { return this.labels && this.labels.confident && this.labels.offset != null ? this.labels.offset : null; }
+  // (po: the owner's own 인쇄 쪽수 for the paper, over what its pages were read to say)
+  labelOff() { return Number.isInteger(this.po) ? this.po : this.labels && this.labels.confident && this.labels.offset != null ? this.labels.offset : null; }
   // Reveal the first line of a saved mark or search hit in this pane.
   // Keep an already visible column, even for a passage wider than the pane.
   columnForBox(x, width) {
@@ -1885,6 +1894,7 @@ export class Reader {
         clearTimeout(this.selPopT);
         this.selPopT = setTimeout(() => { if (this.sel && !this.drag && (!this.popKind || this.popKind === 'sel') && this.drawSel()) this.selPop(); }, 280);
       }
+      this.movedAt = Date.now();
       clearTimeout(this.posT); this.posT = setTimeout(() => this.o.onPosition && this.o.onPosition(this.place()), 700);
       clearTimeout(this.cjT); this.cjT = setTimeout(() => this.cjSettle(), 140);   // (the ▲ ▼ beside each colour: once the pages rest)
     }, { passive: true });
@@ -2665,7 +2675,9 @@ export class Reader {
     const m = this.markAt(p, fx, fy);
     if (m) { this.markPop(m, x, y); return; }
     this.hidePop();
-    this.footTap(p,fx,fy,x,y,type);
+    // (a footnote's numeral first; then a memo's trace)
+    const ms = this.memosUnder(p, fx, fy), open = ms.length ? () => this.memoPop(ms, x, y) : null;
+    if (!this.footTap(p,fx,fy,x,y,type,open) && open) open();
   }
 
   // (12.13) the fingers on the glass, not the Pencil: a palm resting while the Pencil writes is no pinch, and while the
@@ -2890,16 +2902,18 @@ export class Reader {
     pop.classList.add('slim');
     pop.innerHTML = colours
       ? `<div class="pop-row pal">${list.map((c, i) => `<button data-c="${c}" class="${m.kind === 'ul' ? 'pl' : 'pd'} ${c === m.color ? 'on' : ''}" style="--c:${c}" aria-label="${names[i]}" title="${names[i]}"><i></i></button>`).join('')}</div>`
-      : `<div class="pop-row acts"><button data-act="pal"><i class="${m.kind === 'ul' ? 'sa-line' : 'sa-dot'}" style="--c:${m.color}"></i><span>색</span></button><span class="sep"></span><button data-act="swap"><span>${m.kind === 'ul' ? '형광펜으로' : '밑줄로'}</span></button><span class="sep"></span><button data-act="memo"><span>메모</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button><span class="sep"></span><button data-act="related" aria-label="관련 자료 검색"><span>자료</span></button><span class="sep"></span><button data-act="del" class="danger"><span>지우기</span></button></div>`;
+      : `<div class="pop-row acts"><button data-act="pal"><i class="${m.kind === 'ul' ? 'sa-line' : 'sa-dot'}" style="--c:${m.color}"></i><span>색</span></button><span class="sep"></span><button data-act="swap"><span>${m.kind === 'ul' ? '형광펜으로' : '밑줄로'}</span></button><span class="sep"></span><button data-act="memo"><span>메모</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button>${this.o.onEvidence ? '<span class="sep"></span><button data-act="evidence" aria-label="근거함에 담기"><span>담기</span></button>' : ''}<span class="sep"></span><button data-act="related" aria-label="관련 자료 검색"><span>자료</span></button><span class="sep"></span><button data-act="del" class="danger"><span>지우기</span></button></div>`;
     pop.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.act === 'pal') { this.markPop(m, x, y, true); return; }
-      if (b.dataset.act === 'memo') { this.editMemo({p:m.p,end:m.p,y:m.rects[0][1],rect:m.rects[0],quote:m.text || ''}); return; }
+      const at = {p:m.p,end:m.p,y:m.rects[0][1],rect:m.rects[0],quote:m.text || ''};
+      if (b.dataset.act === 'memo') { this.editMemo(at); return; }
       if (b.dataset.c) this.setMark(m.id, { color: b.dataset.c });
       else if (b.dataset.act === 'swap') this.setMark(m.id, m.kind === 'ul' ? { kind: 'hl', color: this.hlColor } : { kind: 'ul', color: this.ulColor });
       else if (b.dataset.act === 'copy') this.copy(m.text);
       else if (b.dataset.act === 'related') this.o.onRelated(this.passage(m.text || '',m.p));
       else if (b.dataset.act === 'quote') this.copyQuote(m.text, m.p);
+      else if (b.dataset.act === 'evidence') this.toEvidence(at);
       else if (b.dataset.act === 'del') this.deleteMark(m.id);
       this.hidePop();
     };

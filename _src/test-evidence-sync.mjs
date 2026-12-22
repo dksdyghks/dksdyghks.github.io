@@ -20,7 +20,8 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const kv = new Map();
     let rev = 0;
     const store = {
-      get: async (s, k) => kv.get(k), put: async (s, k, v) => { kv.set(k, structuredClone(v)); }, del: async (s, k) => { kv.delete(k); },
+      get: async (s, k) => kv.get(k), put: async (s, k, v) => { kv.set(k, structuredClone(v)); }, swap: async (s, k, rev, v, more = []) => { if ((kv.get(k)?.rev || '') !== rev) return false; for (const [a, b] of [[k, v], ...more]) b ? kv.set(a, structuredClone(b)) : kv.delete(a); return true; },
+      del: async (s, k) => { kv.delete(k); },
       evidenceRows: async (r) => [...kv].filter(([k]) => k.startsWith('evidence:v1:')).map(([, v]) => structuredClone(v)),
     };
     const save = (row) => { const r = { ...row, rev: 'r' + ++rev + Math.random().toString(36).slice(2, 6), at: server.clock++ }; kv.set(key(r), r); return r; };

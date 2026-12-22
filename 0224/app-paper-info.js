@@ -3,7 +3,7 @@ import * as api from './api.js';
 import * as store from './store.js';
 import { pdfkit, naming, papers, research, biblio, kci, kciq, LOCAL_KCI, verify, $, esc, S, syncTags, syncOn, liveFiles, fileById, folderPath, texted, citedY, infoAsked } from './app.js';
 import { renderBg } from './app-draw.js';
-import { fgWait } from './app-tables.js';
+import { fgWait, copyText } from './app-tables.js';
 import { applyPending, doOps } from './app-list.js';
 import { renderUploads } from './app-upload.js';
 import { getBytes } from './app-reading.js';
@@ -112,6 +112,26 @@ function paperLineText(f) {   // the same, as plain words (a menu's head)
   if (!i || !(i.journal || i.date)) return '';
   const jn = String(i.journal || '').replace(/[\s┃│|ㅣ]+$/, '');
   return [[jn, jn && i.issue].filter(Boolean).join(' '), i.society, i.date ? pubText(i.date) : ''].filter(Boolean).join(' · ');
+}
+// the line as a citation of the paper gives it: none for one the record refutes, '(권호 확인 필요)' where its issue is missing
+function citeLine(f) {
+  const i = infoOf(f), line = i && (locked(f) || !refuted(f.id, i)) ? paperLineText(f) : '';
+  return line && naming.issuePartial(i) ? line + ' (권호 확인 필요)' : line;
+}
+/* ---------- 인용 복사 (a paper's menu: a footnote; the choice's bar: 참고문헌), written by the formatter of the 원고 and the
+   근거함. Only a paper whose journal is known and not refuted by its own text can be cited; one without its 권호 says so. */
+function citeOf(f) {
+  const i = isDoc(f) ? null : infoOf(f);
+  if (!i || !i.journal || !citeLine(f)) return '';
+  return naming.fileCite(stem(f.name), citeLine(f));
+}
+const citeReady = () => import('./refs.js').catch(() => null);   // (asked for as the menu or the bar shows, so that the copy is still the tap's own)
+async function citeCopy(files, list) {
+  const refs = await citeReady(), lines = files.map(citeOf).filter(Boolean);
+  if (!refs || !lines.length) { toast('복사하지 못했습니다'); return; }
+  const recs = lines.map((l) => refs.parse(l)), left = files.length - lines.length;
+  if (list) copyText(refs.bibliographyText(recs), `참고문헌 ${new Set(recs.map(refs.keyOf)).size}편${left ? ` · 정보 없는 ${left}편 제외` : ''}`);
+  else copyText(refs.full(recs[0]));
 }
 /* ---------- written, or only offered. A paper's name (저자_제목) and its line are written only where two witnesses of
    different kinds bear them out (biblio.confirm: the page and its head, a cover, a library's record of this very paper …);
@@ -868,4 +888,4 @@ async function libraryInfo() {
   }
 }
 
-export { notePaper, recordLines, paperOf, refuted, locked, infoOf, seedPapers, pubText, paperLine, paperBits, paperLineText, stampPaper, stamped, readings, nameFree, confirmOf, offerOf, suggestLess, confirmLater, upNew, upCheck, upSay, checkSheet, renameFile, askedInfo, fillPaperInfo, hasAuthor, libSoon };
+export { notePaper, recordLines, paperOf, refuted, locked, infoOf, seedPapers, pubText, paperLine, paperBits, paperLineText, citeLine, citeOf, citeReady, citeCopy, stampPaper, stamped, readings, nameFree, confirmOf, offerOf, suggestLess, confirmLater, upNew, upCheck, upSay, checkSheet, renameFile, askedInfo, fillPaperInfo, hasAuthor, libSoon };
