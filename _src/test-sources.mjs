@@ -224,6 +224,7 @@ for(const room of ['0608','1502']){
      ['해사법연구','한국해사법학회',['kyobo','4010070433082','16453548'],/artlNum=16453548/,'scholar.kyobobook.co.kr',[]],
      ['부동산연구','한국부동산연구원',['kyobo','4010070433082','16453548'],/artlNum=16453548/,'kreri.jams.or.kr',[]],
      ['KHU 글로벌기업법무리뷰','법학연구소',['kyobo','4010070433082','16453548'],/artlNum=16453548/,'scholar.kyobobook.co.kr',[]],
+     ['국가법연구','사단법인 한국국가법학회',['kyobo','4010072964193','16706415'],/schlrCmdtcode=4010072964193&artlNum=16706415/,'nplak.org',[['kyobo','4010072964193','1/2']]],
      ['부패방지법연구','한국부패방지법학회',['kyobo','4010026887758','10449464'],/schlrCmdtcode=4010026887758&artlNum=10449464/,'www.kacla.or.kr',[]],
      ['북한법연구','통일과북한법학회',['kyobo','4010027819954','10543615'],/schlrCmdtcode=4010027819954&artlNum=10543615/,'www.nkls.or.kr',[['kyobo','4010027819954','10543615&x=1']]],
      ['Journal of East Asia and International Law','(사)이준국제법연구원',['oak','27246','1'],/^https:\/\/oak\.go\.kr\/central\/journallist\/articlepdf\.do\?article_seq=27246$/,'journal.yiil.org',[['oak','27246','2'],['oak','1&x=2','1']]]]){
@@ -235,6 +236,10 @@ for(const room of ['0608','1502']){
    for(const [j,p] of [['민사소송','한국민사소송법학회'],['형사소송 이론과 실무','한국형사소송법학회']]){
      const x={...visible,id:'ART000000042',j,p,open:false,o:'1'}, r=route(x,{official:{[x.id]:['kyobo','4010028241961','10586053']}});
      assert.equal(r.type,'pdf',j);assert.match(r.url,/schlrCmdtcode=4010028241961&artlNum=10586053/);assert.equal(route(x,{}).type,'search',j);
+   }
+   {
+     const x={...visible,id:'ART000000042',j:'스포츠엔터테인먼트와 법',p:'한국스포츠엔터테인먼트법학회',open:false,o:'1'}, r=route(x,{official:{[x.id]:['kyobo','4050073213623','16731385']}});
+     assert.deepEqual([r.type,r.label],['pdf','스포츠엔터테인먼트와 법 PDF · 교보 스콜라']);assert.match(r.url,/schlrCmdtcode=4050073213623&artlNum=16731385/);assert.notEqual(route(x,{})?.type,'pdf');
    }
    // 계간 저작권: the commission's own reader opens on the paper with one press, and the button says that it is read there.
    {

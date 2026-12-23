@@ -36,7 +36,7 @@ function kciCite(x) {   // 저자, "제목", 『학술지』 제N권 제N호, �
 // Public routes only. A society record may contain HWP or no attachment at all.
 // Never infer a downloadable file from its journal or from a KCI "open" bit.
 const societySites = {
-  '국가법연구':["사단법인한국국가법학회","","https://scholar.kyobobook.co.kr/journal/detail/2245",1],
+  '국가법연구':["사단법인한국국가법학회","","https://nplak.org/subList/32000002016",1],
   '행정법학':["한국행정법학회","","https://scholar.kyobobook.co.kr/article/external/list/3lQR_kh0cx0Ngk_x981iw_T9LOB8Ze3riw",1],
   '민사소송':["한국민사소송법학회","","https://www.kalcp.org/subList/32000001853",1],
   '형사소송이론과실무':["한국형사소송법학회","kcpli","https://www.kcpli.org/subList/32000000859",1],
@@ -109,10 +109,8 @@ const kciRecordUrl = id => 'https://www.kci.go.kr/kciportal/ci/sereArticleSearch
 let publicLinks = {}, linkRequest, linkTime = 0;
 // Public publisher links are keyed by the paper's KCI ID. Never construct a
 // file from KCI pagination alone. Even the first page can differ by one.
-// Static publisher links must match the checked article before use.
-const publisherArchives=new Set(['국가법연구']);
 // The societies that give their papers free through 교보 스콜라: a paper opens as a PDF.
-const kyoboFree={'계간저작권':'계간 저작권','민사소송':1,'형사소송이론과실무':'형사소송 이론과 실무','부패방지법연구':1,'북한법연구':1,'경희법학':1,'명지법학':1,'원광법학':1,'행정법학':1,'형사정책':1,'가족법연구':1,'해사법연구':1,'부동산연구':1,'KHU글로벌기업법무리뷰':1};
+const kyoboFree={'계간저작권':'계간 저작권','민사소송':1,'형사소송이론과실무':'형사소송 이론과 실무','부패방지법연구':1,'북한법연구':1,'경희법학':1,'명지법학':1,'원광법학':1,'행정법학':1,'형사정책':1,'가족법연구':1,'해사법연구':1,'부동산연구':1,'KHU글로벌기업법무리뷰':1,'국가법연구':1,'스포츠엔터테인먼트와법':'스포츠엔터테인먼트와 법'};
 // And those it sells: to a reader the site does not know a paper has a price, and only a school's or a member's network opens it. A page to go to, never called free.
 const kyoboSold={'국제법평론':1,'보험법연구':1,'정보법학':1,'부동산법학':1};
 // (records that name the paper's own page and no file)
@@ -158,7 +156,7 @@ const boardFiles={
 };
 const away=route=>'target="_blank" '+(route.from?'rel="noopener" referrerpolicy="origin"':'rel="noopener noreferrer"');
 const koreaScience={'의료법학':1,'항공우주정책·법학회지':1};
-function officialRoute(j, record, checked=false) {
+function officialRoute(j, record) {
   if (!Array.isArray(record) || record.length!==3) return;
   const [source,key,part]=record;
   // Only the exact filename and attachment path on the checked publisher post.
@@ -222,7 +220,7 @@ function officialRoute(j, record, checked=false) {
   }
   if (j==='법학연구' && source==='inha' && key.length>=4 && key.length<=8 && part.length>=4 && part.length<=8)
     return {type:'pdf',label:'인하대학교 법학연구소 PDF',url:`https://ils.inha.ac.kr/bbs/ils/3464/${part}/download.do`};
-  if ((Object.hasOwn(kyoboFree,j) || (checked && publisherArchives.has(j))) && source==='kyobo' && /^40\d{11}$/.test(key) && part.length>=6 && part.length<=10)
+  if (Object.hasOwn(kyoboFree,j) && source==='kyobo' && /^40\d{11}$/.test(key) && part.length>=6 && part.length<=10)
     return {type:'pdf',label:(typeof kyoboFree[j]==='string' ? kyoboFree[j] : j)+' PDF · 교보 스콜라',url:`https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=${key}&artlNum=${part}&mmbrId=external&termlDvsnCode=P`};
   if (j==='고려법학' && source==='kulri' && key.length>=4 && key.length<=9 && part.length>=3 && part.length<=9)
     return {type:'issue',label:'고려법학 해당 호 전체 PDF',url:`https://kulri.korea.ac.kr/kulri/materials/KoreaPaper.do?mode=download&articleNo=${key}&attachNo=${part}`};
@@ -285,44 +283,6 @@ const checkedPapers = {
   ART003043766:["001309","헌법학연구","한국헌법학회","지방교육자치발전을 위한 교육감선출제도의 발전적 모색","2023","29","4","397",null,["양태건"],"439"],
   ART003043767:["001309","헌법학연구","한국헌법학회","스위스의 헌법개정절차와 사례에 대한 연구 – 국민발안 및 국민투표를 포함하여 –","2023","29","4","441",null,["장지원"],"473"],
   ART003043769:["001309","헌법학연구","한국헌법학회","헌법상 ‘동물 보호’ 규정의 필요성","2023","29","4","475",null,["허창환"],"509"],
-  ART003343207:["SER000004619","국가법연구","사단법인한국국가법학회","지방소멸위험에 대응한 광역통합과 국가법학* -발전행정모델의 재등장과 민주적 발전행정모델로의 진화-","2026","22","2","1",["kyobo","4010072064989","16617058"]],
-  ART003343208:["SER000004619","국가법연구","사단법인한국국가법학회","전남광주통합특별법에 관한 법적 쟁점과 과제 – 인구감소와 지방소멸 방지를 중심으로","2026","22","2","35",["kyobo","4010072064996","16617059"]],
-  ART003343209:["SER000004619","국가법연구","사단법인한국국가법학회","지방소멸시대에 있어서 사회보장제도의 한계와 개선 방향 - 사회기반시설 공급을 중심으로 -","2026","22","2","67",["kyobo","4010072065007","16617060"]],
-  ART003343210:["SER000004619","국가법연구","사단법인한국국가법학회","기후변화 적응법 제정 필요성과 입법 방향 - 독일 연방기후적응법과의 비교를 중심으로","2026","22","2","93",["kyobo","4010072065014","16617061"]],
-  ART003343211:["SER000004619","국가법연구","사단법인한국국가법학회","이산화탄소저장활용법 총칙규정의 규범적 성격과 입법론적 과제","2026","22","2","131",["kyobo","4010072065021","16617062"]],
-  ART003343212:["SER000004619","국가법연구","사단법인한국국가법학회","초·중등교육법상 영상정보처리기기 설치 의무화 입법에 대한 헌법적 고찰","2026","22","2","163",["kyobo","4010072065038","16617063"]],
-  ART003343214:["SER000004619","국가법연구","사단법인한국국가법학회","부동산경매와 대출규제에 대한 공법적 평가 – 재산권 보장의 관점에서","2026","22","2","203",["kyobo","4010072065045","16617064"]],
-  ART003343215:["SER000004619","국가법연구","사단법인한국국가법학회","공법상 계약의 이행에 관한 제3자의 소송 유형과 법원의 심리 - 프랑스 행정판례의 변천을 중심으로 -","2026","22","2","235",["kyobo","4010072065052","16617065"]],
-  ART003312341:["SER000004619","국가법연구","사단법인한국국가법학회","정보왜곡과 편향적 보도의 개선을 위한 미디어의 역할* -정치적 다원주의와 헌법적 한계-","2026","22","1","1",["kyobo","4010071922886","16601122"]],
-  ART003312347:["SER000004619","국가법연구","사단법인한국국가법학회","이태원 참사에 대한 공법적 책임-손해전보를 중심으로*","2026","22","1","33",["kyobo","4010071922893","16601123"]],
-  ART003312349:["SER000004619","국가법연구","사단법인한국국가법학회","항공사고 조사에 관한 공법적 고찰* -사실관계 규명을 통한 참사의 예방과 안전 확보를 중심으로-","2026","22","1","59",["kyobo","4010071922907","16601124"]],
-  ART003312352:["SER000004619","국가법연구","사단법인한국국가법학회","기본권으로서 자기결정권의 헌법적 근거와 현대적 전개","2026","22","1","103",["kyobo","4010071922914","16601125"]],
-  ART003312370:["SER000004619","국가법연구","사단법인한국국가법학회","민주주의 실현, 참정권 보장의 토대로서 민주시민교육의 필요성과 제도화 방안에 대한 검토*","2026","22","1","131",["kyobo","4010071922938","16601127"]],
-  ART003312373:["SER000004619","국가법연구","사단법인한국국가법학회","시민불복종의 정당화에 관한 비교법적 고찰* -긴급피난과 저항권을 중심으로-","2026","22","1","167",["kyobo","4010071922945","16601128"]],
-  ART003312374:["SER000004619","국가법연구","사단법인한국국가법학회","차별금지법과 표현·종교의 자유의 접점 - 미국 마스터피스 케이크 사건의 법리적 분석과 적용 가능성 -","2026","22","1","199",["kyobo","4010071922952","16601129"]],
-  ART003312395:["SER000004619","국가법연구","사단법인한국국가법학회","팬데믹 이후 종교적 집회의 자유 재구성 - 미국 연방대법원 판례를 중심으로 -","2026","22","1","225",["kyobo","4010071922969","16601130"]],
-  ART003312396:["SER000004619","국가법연구","사단법인한국국가법학회","프리츠 베르너(Fritz Werner)의 “구체화된 헌법으로서 행정법”* - 그 내용과 현대적 함의 -","2026","22","1","255",["kyobo","4010071922976","16601131"]],
-  ART003312397:["SER000004619","국가법연구","사단법인한국국가법학회","AI 기반 환경영향평가의 도입에 따른 알고리즘적 투명성 확보와 행정절차법적 통제 방안","2026","22","1","283",["kyobo","4010071922990","16601133"]],
-  ART003312398:["SER000004619","국가법연구","사단법인한국국가법학회","포괄적 차별금지법(안)에 대한 입법평가와 전망*","2026","22","1","313",["kyobo","4010071923001","16601134"]],
-  ART003312399:["SER000004619","국가법연구","사단법인한국국가법학회","지방의회법 제정을 위한 입법동향 및 쟁점 고찰","2026","22","1","361",["kyobo","4010071923018","16601135"]],
-  ART003312400:["SER000004619","국가법연구","사단법인한국국가법학회","판결의 기속력의 한계 -지방의회 일사부재의의 원칙을 중심으로-","2026","22","1","389",["kyobo","4010071923025","16601136"]],
-  ART003312401:["SER000004619","국가법연구","사단법인한국국가법학회","청렴교육지원법안의 실행 가능성에 관한 실증적 연구 -전문가 델파이 조사와 FGI 분석을 중심으로-","2026","22","1","415",["kyobo","4010071923032","16601137"]],
-  ART003312402:["SER000004619","국가법연구","사단법인한국국가법학회","국가 탄소중립 의무의 이행구조와 지방자치단체의 지위에 대한 법적 연구 -탄소중립기본법상 계획·조례·재정책임의 연계를 중심으로-","2026","22","1","447",["kyobo","4010071923049","16601138"]],
-  ART003312403:["SER000004619","국가법연구","사단법인한국국가법학회","국민의 소송참여 확대와 남소(濫訴, frivolous lawsuit) 방지를 위한 공법적 통제방안 연구* - 미국의 이른바 ‘국민소송’에 관한 남소방지제도 논의를 중심으로 -","2026","22","1","479",["kyobo","4010071923063","16601140"]],
-  ART003178450:["SER000004619","국가법연구","사단법인한국국가법학회","디지털 심화기의 기본권 보호를 위한 입법론 - 보건의료영역을 중심으로-","2025","21","1","1",["kyobo","4010070532428","16463514"]],
-  ART003178460:["SER000004619","국가법연구","사단법인한국국가법학회","국가긴급권으로서 12·3 비상계엄의 위헌성과 위법성 검토","2025","21","1","27",["kyobo","4010070532435","16463515"]],
-  ART003178473:["SER000004619","국가법연구","사단법인한국국가법학회","건전한 지방재정 육성을 위한 법적 해결방안","2025","21","1","51",["kyobo","4010070532442","16463516"]],
-  ART003178506:["SER000004619","국가법연구","사단법인한국국가법학회","AI기반 의료산업의 규제 동향과 법적 과제","2025","21","1","87",["kyobo","4010070532459","16463517"]],
-  ART003178517:["SER000004619","국가법연구","사단법인한국국가법학회","해양레저스포츠 규제에 관한 소고 - 허가·등록 및 해양관리계획 등 행정법적 문제를 중심으로 -","2025","21","1","121",["kyobo","4010070532466","16463518"]],
-  ART003178530:["SER000004619","국가법연구","사단법인한국국가법학회","집행정지 요건의 해석에 대한 고찰 - 법경제학적 분석을 중심으로 -","2025","21","1","155",["kyobo","4010070532473","16463519"]],
-  ART003178559:["SER000004619","국가법연구","사단법인한국국가법학회","미국 헌법상 형사배심재판의 의미와 그 변화 - 한국의 국민참여재판과 관련하여 -","2025","21","1","177",["kyobo","4010070532480","16463520"]],
-  ART003178568:["SER000004619","국가법연구","사단법인한국국가법학회","여성의 정치적 대표성 제고를 위한 유럽연합과 그 회원국의 법제 연구","2025","21","1","205",["kyobo","4010070532497","16463521"]],
-  ART003054550:["SER000004619","국가법연구","사단법인한국국가법학회","인구소멸 위기에 대응하기 위한 헌법적 소고 - 가족공동체의 다양성과 아동의 기본권을 중심으로 -","2024","20","1","1",["kyobo","4010068716041","16285895"]],
-  ART003054554:["SER000004619","국가법연구","사단법인한국국가법학회","인공지능의 쟁점과 규범적 대응","2024","20","1","35",["kyobo","4010068716058","16285896"]],
-  ART003054555:["SER000004619","국가법연구","사단법인한국국가법학회","인공지능에 의한 자동화된 행정결정과 적법절차","2024","20","1","73",["kyobo","4010068716065","16285897"]],
-  ART003054558:["SER000004619","국가법연구","사단법인한국국가법학회","공무원의 정치적 기본권 보장을 위한 실효적 제도화 방안 고찰 - 일본, 영국, 대만의 사례를 중심으로 -","2024","20","1","105",["kyobo","4010068716072","16285898"]],
-  ART003054560:["SER000004619","국가법연구","사단법인한국국가법학회","합의제 행정기관의 의사결정에 대한 기관구성원 개인의 법적 책임","2024","20","1","135",["kyobo","4010068716089","16285899"]],
-  ART003054576:["SER000004619","국가법연구","사단법인한국국가법학회","풍력발전 터빈의 폐블레이드 재활용에 관한 자원순환법상 입법정책적 연구 - 폐블레이드 도입의 편익과 리스크 등 필요성에 관한 외국상황의 검토를 포함하여 -","2024","20","1","163",["kyobo","4010068716096","16285900"]],
   ART003071182:["SER000005834","행정법학","한국행정법학회","‘행정소송규칙’에 관한 현황 및 법적 과제","2024","","26","1",["kyobo","4010069074580","16317726"]],
   ART003071183:["SER000005834","행정법학","한국행정법학회","독일의 재량행위에서 완전자동화, 인공지능(AI) 논의","2024","","26","33",["kyobo","4010069074597","16317727"]],
   ART003071185:["SER000005834","행정법학","한국행정법학회","행정절차법상 ‘위반사실 등의 공표’에 관한 소고 ― 당사자 보호를 중심으로 ―","2024","","26","59",["kyobo","4010069074601","16317728"]],
@@ -767,10 +727,8 @@ function checkedPdf(x, data=publicLinks) {
   if (record) {
     // An updated catalogue may withdraw or change the file. Check again
     // before sending the reader to a replacement.
-    const embedded=publisherArchives.has(j);
-    if (data.official && (!embedded || data.official[id]) &&
-        JSON.stringify(data.official[id])!==JSON.stringify(record)) return;
-    const link=officialRoute(j,record,true);
+    if (data.official && JSON.stringify(data.official[id])!==JSON.stringify(record)) return;
+    const link=officialRoute(j,record);
     return link?.type==='pdf' ? {...link,directFirst:true,verified:true} : undefined;
   }
   const site=societySites[j==='법학연구'?j+'@'+sid:j];
@@ -845,13 +803,13 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
   // The publisher's page for the paper, else its search, stands beside the file on the sheet.)
   if (id && !checkedPapers[id] && (!direct || direct.type==='article') && !['pdf','hwp'].includes(data.jams?.[id]?.[5]) && jamsGives(x))
     return {type:'pdf',label:'학회 PDF',url:jamsPdf(host,id),site:onBoard || direct || search};
-  if (publisherArchives.has(j) || (j==='법학연구' && x.sere!=='002101')) {
+  if (j==='법학연구' && x.sere!=='002101') {
     if (kciWord(x,data)==='open') return;
     return {type:'search',free:!!site[3],label:site[0].replace(/^사단법인/,'')+(site[3]?' 원문 공개 사이트':' 검색'),url:web};
   }
   if (j==='인권법평론' && x.sere && x.sere!=='SER000005605') return;
   if (onBoard) return onBoard;
-  if (direct) return host && direct.type==='pdf' ? {...direct,site:search} : direct;
+  if (direct) return direct.type==='pdf' ? {...direct,site:search} : direct;
   const d=data.jams?.[id];
   if (id && host && Array.isArray(d) && d[0]===host && /^INS\d{9}$/.test(d[1]) && /^SJ\d{10}$/.test(d[2]) &&
       /^SER\d{9}$/.test(d[3]) && /^\d{1,3}$/.test(d[4])) {
