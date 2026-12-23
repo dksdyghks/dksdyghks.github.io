@@ -206,7 +206,18 @@ export function fakeData(opts = {}) {
   };
 }
 
+// The body of a request as the worker is given it. One the worker lets go of (cancel) is read away to its end, as Cloudflare
+// does: to cancel node's own stream would cut the connection, and the next request sent on it would break
+function bodyOf(req) {
+  const from = Readable.toWeb(req).getReader(), b = { rest: null };
+  b.stream = new ReadableStream({
+    async pull(c) { const { done, value } = await from.read(); if (done) c.close(); else c.enqueue(value); },
+    cancel() { b.rest = (async () => { while (!(await from.read()).done); })().catch(() => {}); },
+  });
+  return b;
+}
 export function serve(port, env) {
+  const busy = new Set();   // the work still going on after its answer was given (ctx.waitUntil)
   const server = http.createServer(async (req, res) => {
     try {
       const url = 'http://' + req.headers.host + req.url;
@@ -219,11 +230,13 @@ export function serve(port, env) {
         return;
       }
       const hasBody = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
-      const request = new Request(url, { method: req.method, headers: req.headers, body: hasBody ? Readable.toWeb(req) : undefined, duplex: 'half' });
+      const sent = hasBody ? bodyOf(req) : null;
+      const request = new Request(url, { method: req.method, headers: req.headers, body: sent ? sent.stream : undefined, duplex: 'half' });
       const pending = [];
-      const r = await worker.fetch(request, env, { waitUntil: (p) => pending.push(p) });
+      const r = await worker.fetch(request, env, { waitUntil: (p) => { pending.push(p); const w = Promise.resolve(p).catch(() => {}).then(() => busy.delete(w)); busy.add(w); } });
       // like Cloudflare, read away a body the worker did not want (an early refusal), so the connection stays usable
       if (hasBody && !request.bodyUsed) { try { await request.arrayBuffer(); } catch (e) { /* already gone */ } }
+      if (sent && sent.rest) await sent.rest;
       const headers = {}; r.headers.forEach((v, k) => { headers[k] = v; });
       res.writeHead(r.status, headers);
       if (r.body && req.method !== 'HEAD') { for await (const chunk of r.body) res.write(chunk); }
@@ -231,6 +244,8 @@ export function serve(port, env) {
       await Promise.allSettled(pending);
     } catch (e) { console.error(e); try { res.writeHead(500); res.end('mock error'); } catch {} }
   });
+  // a test that looks at what an answer left behind waits for that work itself, not for a fixed time (a busy machine takes longer)
+  server.settled = async () => { while (busy.size) await Promise.all([...busy]); };
   return new Promise((ok) => server.listen(port, '127.0.0.1', () => ok(server)));
 }
 

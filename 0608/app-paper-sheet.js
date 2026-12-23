@@ -61,13 +61,24 @@ const societySites = {
   '법학연구@SER000011700':['충남대학교법학연구소','cnulawi','https://cnulawi.jams.or.kr/po/search/poArtiSearList.kci',1],
   '법학연구@SER000011770':['충북대학교법학연구소','','https://lawinstitute.cbnu.ac.kr/bbs/board.php?bo_table=0301',1],
   '법학논총@002100':['전남대학교법학연구소','cnuils','https://cnuils.jams.or.kr/po/search/poArtiSearList.kci',1],
-  '법학연구@SER000002238':['전북대학교부설법학연구소','chonbuklawreview',''],
+  '법학연구@SER000002238':['전북대학교부설법학연구소','chonbuklawreview','',1],
   '법학논총@SER000014369':['숭실대학교법학연구소','legalins','',1],
   '법학논총@SER000000827':['조선대학교법학연구원','chosunlaw','https://chosunlaw.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000&accnId=AC0000000003',1],
   '법이론실무연구':["사단법인한국법이론실무학회","kltp","",1],
   '헌법학연구':['한국헌법학회','k-cla','',1],
-  '공법연구':['한국공법학회','','https://www.kpla.or.kr/article-search',1],
+  '공법연구':['한국공법학회','kpla','https://www.kpla.or.kr/article-search',1],
   '공법학연구':['한국비교공법학회','kcpla','https://kcpla.or.kr/homepage/custom/search',1],
+  '의정연구':['한국의회발전연구회','kjls','',1],
+  '서울국제법연구':['서울국제법연구원','sila','',1],
+  '영남법학':['법학연구소','yulaw','',1],
+  '연세법학':['연세법학회','yla','',1],
+  '경찰법연구':['한국경찰법학회','kapol','',1],
+  '항공우주정책·법학회지':['한국항공우주정책법학회','kasl','',1],
+  '국제경제법연구':['한국국제경제법학회','ksiel','',1],
+  '조세논총':['한국조세법학회','kstl','',1],
+  '의료법학':['대한의료법학회','lawmed','',1],
+  '법사학연구':['한국법사학회','legalhistory','https://legalhistory.jams.or.kr/po/search/poArtiSearList.kci',1],
+  '비교형사법연구':['한국비교형사법학회','kaccl','',1],
   '토지공법연구':['한국토지공법학회','','http://toji.or.kr/bbs/board.php?bo_table=menu03_02',1],
   // (another society and journal than 토지공법연구, ISSN 1226-2927)
   '토지법학':['한국토지법학회','korlandlaw','https://korlandlaw.jams.or.kr/co/com/EgovMenu.kci?s_url=/sj/search/sjSereClasList.kci&s_MenuId=MENU-000000000053000&accnId=null',1],
@@ -759,14 +770,15 @@ function openCheckedPdf(x,button) {
   }
 }
 // JAMS journals (societySites keys) that give the PDF of a paper by its KCI number, KCI_FI + the nine digits. The site may not be
-// read by a program: the owner opened each journal's oldest and newest paper that KCI does not give, 2026-12-22, and both came.
-// (토지공법연구 was tried the same day and gave neither. 미국헌법연구 and 비교사법 give theirs from a year on: 2002 and 2003 did not come.)
+// read by a program: the owner opened each journal's oldest and newest paper that KCI does not give, 2026-12-22 and 23, and both came.
+// (토지공법연구 and 중앙법학 were tried and gave none. jamsFrom: the older ones did not come; from that year on each year tried did.)
 const jamsFiles=new Set(['헌법학연구','공법학연구','기업법연구','노동법학','동아법학','강원법학','행정법연구',
   '한양법학','국제법학회논총','법이론실무연구','세계헌법연구','법과사회','부동산경영','집합건물법학','노동법포럼','환경법과정책','언론과법','법학논총@SER000000827',
-  '법학연구@001305','법학연구@002101','법학연구@SER000011700','법학논총@002100']);
-const jamsFrom={'미국헌법연구':2006,'비교사법':2026};
+  '법학연구@001305','법학연구@002101','법학연구@SER000011700','법학논총@002100',
+  '법학연구@SER000002238','법학논총@SER000014369','의정연구','서울국제법연구','영남법학','연세법학','경찰법연구','항공우주정책·법학회지','국제경제법연구','조세논총','의료법학']);
+const jamsFrom={'미국헌법연구':2006,'비교사법':2026,'공법연구':2004,'토지법학':2025,'법사학연구':2020,'비교형사법연구':2022};
 const jamsPdf=(host,id)=>'https://'+host+'.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+id.slice(3);
-const plainPub=x=>String(kciPub(x)).replace(/\s|\([^()]*\)/g,'');
+const plainPub=x=>String(kciPub(x)).replace(/\s|\([^()]*\)|[·ㆍ・･⋅？]/g,'');   // (KCI writes a dot in a society's name four ways)
 // (many schools' journals carry these two names)
 // (without the journal's number its site, but never a file, is told by the publisher's full name)
 const siteKey=(j,sere,pub)=>j!=='법학연구' && j!=='법학논총' ? j : sere ? j+'@'+sere : Object.keys(societySites).find(k=>k.startsWith(j+'@') && societySites[k][0]===pub) || j;
@@ -803,28 +815,28 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
   if (!site || j==='서강법률논총' || (pub && site[0] && pub!==site[0] && !(key!==j && site[0].endsWith(pub)))) return;
   if (j==='법학연구' && !pub) return;
   const web=site[2] || `https://${site[1]}.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000`;
-  // (a paper of the checked list whose particulars differ here is not guessed at; an attachment seen on its own page comes first)
-  if (id && !checkedPapers[id] && !data.official?.[id] && !['pdf','hwp'].includes(data.jams?.[id]?.[5]) && jamsGives(x))
-    return {type:'pdf',label:'학회 PDF',url:jamsPdf(site[1],id),
-      site:{type:'search',free:true,label:site[0].replace(/^사단법인/,'')+' 원문 공개 사이트',url:web}};
+  const [name,host,,free]=site, post=data.kpla?.[id], direct=id && !checkedPapers[id] && officialRoute(j,data.official?.[id]);
+  const search={type:'search',free:true,label:(name.replace(/^사단법인/,'')||kciJn(x))+' 원문 공개 사이트',url:web};
+  const onBoard=id && j==='공법연구' && typeof post==='string' && /^[1-9]\d{6,8}$/.test(post) &&
+    {type:'article',format:'pdf',label:'한국공법학회 · PDF 첨부',url:'https://www.kpla.or.kr/publication/?bmode=view&idx='+post};
+  // (a paper of the checked list whose particulars differ here is not guessed at; an attachment seen on its own page comes first.
+  // The publisher's page for the paper, else its search, stands beside the file on the sheet.)
+  if (id && !checkedPapers[id] && (!direct || direct.type==='article') && !['pdf','hwp'].includes(data.jams?.[id]?.[5]) && jamsGives(x))
+    return {type:'pdf',label:'학회 PDF',url:jamsPdf(host,id),site:onBoard || direct || search};
   if (publisherArchives.has(j) || (j==='법학연구' && x.sere!=='002101')) {
     if (kciWord(x,data)==='open') return;
     return {type:'search',free:!!site[3],label:site[0].replace(/^사단법인/,'')+(site[3]?' 원문 공개 사이트':' 검색'),url:web};
   }
   if (j==='인권법평론' && x.sere && x.sere!=='SER000005605') return;
-  const post=data.kpla?.[id];
-  if (id && j==='공법연구' && typeof post==='string' && /^[1-9]\d{6,8}$/.test(post))
-    return {type:'article',format:'pdf',label:'한국공법학회 · PDF 첨부',url:'https://www.kpla.or.kr/publication/?bmode=view&idx='+post};
-  const direct=id && !checkedPapers[id] && officialRoute(j,data.official?.[id]);
-  if (direct) return direct;
-  const [name,host,url,free]=site, d=data.jams?.[id];
+  if (onBoard) return onBoard;
+  if (direct) return host && direct.type==='pdf' ? {...direct,site:search} : direct;
+  const d=data.jams?.[id];
   if (id && host && Array.isArray(d) && d[0]===host && /^INS\d{9}$/.test(d[1]) && /^SJ\d{10}$/.test(d[2]) &&
       /^SER\d{9}$/.test(d[3]) && /^\d{1,3}$/.test(d[4])) {
     return {url:`https://${host}.jams.or.kr/po/volisse/sjPubsArtiPopView.kci?soceId=${d[1]}&artiId=${d[2]}&sereId=${d[3]}&submCnt=${d[4]}`,
       type:'article',label:name+(d[5]==='pdf'?' · PDF':d[5]==='hwp'?' · HWP':' · 원문 확인'),format:d[5]};
   }
-  if (free) return {type:'search',free:true,label:(name.replace(/^사단법인/,'')||kciJn(x))+' 원문 공개 사이트',
-    url:web};
+  if (free) return search;
   return {type:'search',label:(name||kciJn(x))+' 검색',url:web};
 }
 // KCI answers seen this session: articles whose own record said the original is open.

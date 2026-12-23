@@ -5,10 +5,10 @@ import { journalPage } from './site/shelf/journal-pages.js';
 test('a journal without KCI originals leads to where its issues stand',()=>{
   assert.equal(journalPage('국제법평론','국제법평론회').service,'교보 스콜라');
   assert.equal(journalPage('계간 저작권','한국저작권위원회').service,'');
-  assert.ok(journalPage('항공우주정책 ·법학회지','한국항공우주정책･법학회'));
+  assert.ok(journalPage('재산･법연구','한국재산⋅법학회'));   // (however a dot is written)
   // the pages the owner saw give the originals to anyone, 2026-12-22
-  for(const [j,p,host] of [['상사법연구','한국상사법학회','www.korcla.net'],['노동법연구','서울대학교노동법연구회','snull.me'],['영남법학','법학연구소','yulaw.jams.or.kr'],
-    ['의정연구','한국의회발전연구회','kjls.jams.or.kr'],['노동법논총','한국비교노동법학회','kscll.org'],['환경법연구','한국환경법학회','www.ela.or.kr']]){
+  for(const [j,p,host] of [['상사법연구','한국상사법학회','www.korcla.net'],['노동법연구','서울대학교노동법연구회','snull.me'],['재산법연구','한국재산법학회','propertylaw.jams.or.kr'],
+    ['노동법논총','한국비교노동법학회','kscll.org'],['환경법연구','한국환경법학회','www.ela.or.kr']]){
     const page=journalPage(j,p); assert.ok(page.free,j); assert.equal(new URL(page.url).hostname,host);
   }
 });

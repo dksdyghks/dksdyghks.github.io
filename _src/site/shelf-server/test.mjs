@@ -69,20 +69,20 @@ x = await login(PIN, '10.0.0.9'); ok(x.status === 200, 'the lock is for that add
 // many addresses (past 30 wrong PINs in an hour): one try a minute, so nobody is locked out for good
 {
   await clearTries();
-  const realNow = Date.now; let off = 0; Date.now = () => realNow() + off;
+  // (the minutes are the server's whole clock minutes: each round starts just after one begins, so its tries fall in the same
+  // minute whatever second the test started at)
+  const realNow = Date.now, minute = (m) => m * 60e3 - realNow() % 60e3 + 500; let off = 0; Date.now = () => realNow() + off;
   for (let a = 0; a < 5; a++) for (let i = 0; i < 7; i++) await login('11111' + i, '10.1.0.' + a);
-  off = 61e3;   // the next minute
+  off = minute(1);   // the next minute
   const rs = await Promise.all(Array.from({ length: 20 }, (_, i) => login('22222' + (i % 10), '10.2.0.' + i)));
   ok(rs.filter((r) => r.status === 401).length <= 1 && rs.filter((r) => r.status === 429 && r.body.slow).length >= 19, `20 tries from 20 addresses in one minute: ${rs.filter((r) => r.status === 401).length} checked`);
   x = await login(PIN, '10.3.0.1'); ok(x.status === 429 && x.body.slow && x.body.until - Date.now() <= 60e3, 'the owner waits a minute at most (slow, not locked)');
-  off = 122e3;
+  off = minute(2);
   x = await login(PIN, '10.3.0.1'); ok(x.status === 200, 'the minute after, the right PIN gets in');
   // a stranger's one wrong PIN at the start of each minute would keep a slowed owner out: an address the right PIN came from
   // before is not slowed (its own 8 an hour still hold)
-  // (the minutes are the server's whole clock minutes: each round starts just after one begins, so the stranger's try, the
-  // owner's and the new address's below all fall in the same minute whatever second the test started at)
-  let ownerIn = 0; const al = 60e3 - (realNow() % 60e3);
-  for (let m = 3; m <= 7; m++) { off = al + m * 60e3 + 500; await login('333333', '10.4.0.1'); off += 20e3; if ((await login(PIN, '10.3.0.1')).status === 200) ownerIn++; }
+  let ownerIn = 0;
+  for (let m = 3; m <= 7; m++) { off = minute(m); await login('333333', '10.4.0.1'); off += 20e3; if ((await login(PIN, '10.3.0.1')).status === 200) ownerIn++; }
   ok(ownerIn === 5, `a known address is not kept out by a stranger's try each minute (${ownerIn} of 5 in)`);
   x = await login(PIN, '10.3.0.9'); ok(x.status === 429 && x.body.slow, 'a new address is still slowed meanwhile');
   Date.now = realNow;
@@ -301,7 +301,7 @@ ok(x.body.files[id].page === 5, 'older reading position does not overwrite a new
 
 // purge removes the stored objects
 x = await ops([{ op: 'trashFile', id }, { op: 'emptyTrash' }]);
-await new Promise((ok2) => setTimeout(ok2, 100));
+await server.settled();
 ok(!(await bucket.head('files/' + id + '.pdf')) && !(await bucket.head('marks/' + id + '.json')) && !(await bucket.head('meta/' + id + '/thumb.jpg')), 'emptying the trash deletes the PDF, marks and thumbnail');
 { // one cheap request tells a device what changed since the versions it holds
   let y = await j(await call('/sync', {}, T));
@@ -381,7 +381,7 @@ ok(!(await bucket.head('files/' + id + '.pdf')) && !(await bucket.head('marks/' 
   y = await ops([{ op: 'updateFile', id: sid, set: { ocr: 1700000000000, scan: 12 } }]);
   ok(y.body.index.files.find((f) => f.id === sid).ocr === 1700000000000, 'the paper remembers when it was read');
   await ops([{ op: 'trashFile', id: sid }, { op: 'emptyTrash' }]);
-  await new Promise((r2) => setTimeout(r2, 150));
+  await server.settled();
   ok(!(await bucket.head('meta/' + sid + '/ocr.json.gz')), 'emptying the trash takes the read words too');
 }
 { // marks for search, and backups: what was there before the day's first change is kept, and can come back
@@ -445,7 +445,7 @@ ok(!(await bucket.head('files/' + id + '.pdf')) && !(await bucket.head('marks/' 
   ok(!(await bucket.head('backup/lib/2000-01-01.json')), 'kept libraries older than 60 days are let go');
   // a paper deleted for good keeps its kept versions while it is in the attic (60 days; see 보관고 below)
   await ops([{ op: 'trashFile', id: pid }, { op: 'emptyTrash' }]);
-  await new Promise((r2) => setTimeout(r2, 150));
+  await server.settled();
   ok((await bucket.list({ prefix: 'backup/marks/' + pid + '/' })).objects.length > 0 && !(await bucket.head('marks/' + pid + '.json')) && !!(await atHas(pid, 'marks.json')), 'emptying the trash moves the marks to the attic; the kept versions stay with it');
 }
 { // the trash keeps a paper for 7 days, then lets it go at the next change
@@ -461,7 +461,7 @@ ok(!(await bucket.head('files/' + id + '.pdf')) && !(await bucket.head('marks/' 
 }
 ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'file gone from the library');
 { // 보관고: a paper deleted for good waits in the attic 60 days (its PDF, entry, marks, thumbnail, texts) and can come back
-  const wait = (ms = 200) => new Promise((r2) => setTimeout(r2, ms));
+  const wait = () => server.settled();
   const att = async (t = T) => j(await call('/attic', {}, t));
   const back = (aid, t = T) => call('/attic/' + aid + '/restore', { method: 'POST' }, t).then(j);
   const gz = Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -614,7 +614,7 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   await call('/marks/' + mid, { method: 'PUT', body: JSON.stringify({ marks: [mk(1, 1000), mk(2, 1000)] }) }, T);
   let readd = null;
   bucket.get = async (k, ...r2) => { if (!readd && k === 'files/' + mid + '.pdf') readd = ops([{ op: 'addFile', file: { id: mid, name: '이영희_이동 중.pdf', orig: 'r.pdf', folder: null, size: mpdf.length, pages: 2 } }]); if (readd && k === 'marks/' + mid + '.json') await readd; return get0(k, ...r2); };
-  await ops([{ op: 'trashFile', id: mid }, { op: 'emptyTrash' }]); await wait(400); bucket.get = get0;
+  await ops([{ op: 'trashFile', id: mid }, { op: 'emptyTrash' }]); await wait(); bucket.get = get0;
   ok(readd && (await readd).status === 200 && (await j(await call('/lib', {}, T))).body.files.some((f) => f.id === mid), 'added back during the move: on the shelf');
   ok((await call('/files/' + mid, {}, T)).status === 200 && (await j(await call('/marks/' + mid, {}, T))).body.marks.length === 2, 'its PDF and marks still there');
   ok(!(await att()).body.items.some((i) => i.id === mid) && !(await atHas(mid, 'file.pdf')), 'and not left in the attic');
@@ -628,7 +628,7 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
     bucket.delete = async (keys) => {
       if (!late && [].concat(keys).includes('files/' + qid + '.pdf')) {
         const pu = await j(await call('/files/' + qid, { method: 'PUT', body: qpdf }, T));
-        late = { existed: pu.body.existed, add: wait(50).then(() => ops([{ op: 'addFile', file: { id: qid, name: '박민수_경합.pdf', folder: null, size: qpdf.length, pages: 2 } }])) };
+        late = { existed: pu.body.existed, add: new Promise((r2) => setTimeout(r2, 50)).then(() => ops([{ op: 'addFile', file: { id: qid, name: '박민수_경합.pdf', folder: null, size: qpdf.length, pages: 2 } }])) };
       }
       return del0(keys);
     };

@@ -103,11 +103,11 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const papers = await import(new URL('papers.js', at)), art = (n) => 'ART00000000' + n;
     const {openIds, paperAccess, readable} = await loadShelf(at, 'app-paper-sheet.js', {journalPage, papers, kciJn: (x) => x.j, kciPub: (x) => x.p});
     const data = {pdf: {}, kci: {[art(1)]: '2026-12-01', [art(2)]: '2026-12-01', [art(3)]: '2026-12-02'}, kciPreview: {[art(2)]: '2026-12-02', [art(3)]: '2026-12-01', [art(4)]: '2026-12-01', [art(5)]: '2026-12-01'},
-      kpla: {[art(5)]: '14533452'}, official: {[art(6)]: ['sila', '3261', '1']}, jams: {}};
-    const {also, not} = openIds(data);
-    for (const [n, j, p, open] of [[1, '가상법학', '가상학회', false], [2, '가상법학', '가상학회', false], [3, '가상법학', '가상학회', false], [4, '가상법학', '가상학회', true], [5, '공법연구', '한국공법학회', false], [6, '서울국제법연구', '서울국제법연구원', false], [7, '가상법학', '가상학회', true]]) {
-      const x = {id: art(n), j, p, open, o: '1', t: '가상의 연구', y: '2026'};
-      assert.equal((open || also.has(x.id)) && !not.has(x.id), readable(paperAccess(x, data)), String(n));
+      kpla: {[art(5)]: '14533452'}, official: {[art(6)]: ['korcla', '1234567', '1'], [art(8)]: ['sila', '3261', '1']}, jams: {}};
+    const {also, not, journal} = openIds(data);
+    for (const [n, j, p, open, y = '2026'] of [[1, '가상법학', '가상학회', false], [2, '가상법학', '가상학회', false], [3, '가상법학', '가상학회', false], [4, '가상법학', '가상학회', true], [5, '공법연구', '한국공법학회', false, '2003'], [6, '상사법연구', '한국상사법학회', false], [7, '가상법학', '가상학회', true], [8, '서울국제법연구', '서울국제법연구원', false], [9, '공법연구', '한국공법학회', false]]) {
+      const x = {id: art(n), j, p, open, o: '1', t: '가상의 연구', y};
+      assert.equal(journal(x) || (open || also.has(x.id)) && !not.has(x.id), readable(paperAccess(x, data)), String(n));
     }
     assert.equal(openIds(data).also, also);
   });

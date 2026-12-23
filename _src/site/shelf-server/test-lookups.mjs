@@ -84,7 +84,7 @@ ok((await call('/assembly/..%2Fx', T)).status === 400 || (await call('/assembly/
 // kept at the edge: a real answer once, then from the edge; an error answer is asked again
 const n0 = asked.length;
 await call('/assembly/CACHETEST?XX=1', T); await call('/assembly/CACHETEST?XX=1', T);
-await new Promise((ok2) => setTimeout(ok2, 50));
+await server.settled();
 r = await call('/assembly/CACHETEST?XX=1', T);
 ok(asked.length - n0 <= 2 && /"N":/.test(await r.text()), 'edge: a real answer is kept (asked at most twice before the edge holds it)');
 const before = asked.length; await call('/assembly/CACHETEST?XX=1', T);

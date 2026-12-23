@@ -31,9 +31,13 @@ step "공백·병합 흔적: 작업 폴더"                  git diff --check HE
 step "공백·병합 흔적: $BASE 이후 커밋"            git diff --check "$BASE...HEAD" -- . ':!*.tsv'
 step "앱 테스트 (node --test _src/test-*.mjs)"    tests
 servers() {
-  for t in _src/site/shelf-server/test*.mjs; do node "$t" >/dev/null 2>&1 || { echo "실패: $t"; node "$t" 2>&1 | tail -n 15; return 1; }; done
+  out="$(mktemp)"
+  for t in _src/site/shelf-server/test*.mjs; do   # (what the failing run itself said: a second run may pass)
+    node "$t" >"$out" 2>&1 || { echo "실패: $t"; { grep -E '^(FAIL|not ok)' "$out" || tail -n 15 "$out"; } | head -n 30; rm -f "$out"; return 1; }
+  done
+  rm -f "$out"
 }
-step "서버 테스트 (shelf-server/test*.mjs 8개)"    servers
+step "서버 테스트 (shelf-server/test*.mjs)"        servers
 printf "배포 전 점검 결과 (기준 %s)%b\n" "$BASE" "$summary"
 if [ $fail -ne 0 ]; then echo "→ 실패가 있습니다. 배포하지 마세요."; exit 1; fi
 echo "→ 모두 통과."
