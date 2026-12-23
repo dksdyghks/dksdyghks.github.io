@@ -1033,15 +1033,16 @@ box-shadow: inset 0 0 0 .75px rgba(22, 21, 18, .26); }
 @media screen { .by .jr, [lang] .by .jr { color: var(--ink); } }
 .sw *, .sw *::before, .sw *::after { transition: none !important; }
 .sw .ix::after { background-size: max(var(--sp), var(--sp0, 0%)) 100%, auto; }
+@font-face { font-family: "Yohan Point"; font-style: normal; font-weight: 400; font-display: block; src: url(/fonts/home/serif-ko-400.d473e743.woff2) format("woff2"); unicode-range: U+3A, U+B7; }
 .pr-only { display: none; }
 @page { size: A4; margin: 19mm 19mm 21mm;
-@bottom-right { content: counter(page) " / " counter(pages); font: 400 8pt "Yohan Display", sans-serif; color: #6B655C; } }
-@page ko { @bottom-left { content: "안요환 · 0128.kr"; font: 400 8pt "Yohan Display", "Noto Serif KR", serif; color: #6B655C; } }
-@page en { @bottom-left { content: "Yohan Ahn · 0128.kr"; font: 400 8pt "Yohan Display", sans-serif; color: #6B655C; } }
+@bottom-right { content: counter(page) " / " counter(pages); font: 300 8pt "Yohan Display", sans-serif; color: #000; } }
+@page ko { @bottom-left { content: "안요환\2002\b7\2002 0128.kr"; font: 300 8pt "Yohan Display", "Noto Serif KR", serif; color: #000; } }
+@page en { @bottom-left { content: "Yohan Ahn\2002\b7\2002 0128.kr"; font: 300 8pt "Yohan Display", sans-serif; color: #000; } }
 @media print {
-.view { --c1: 26mm; --c2: 31mm; --rg: 12pt; --pg: 19pt; --k: #1D1B18; --k2: #4A453E; --k3: #6B655C; --g: #B08A4E; --sf: "Yohan Serif EN", "Noto Serif KR", serif; page: ko; }
-.view[lang=en] { --c1: 25.5mm; --c2: 32.5mm; --rg: 10.5pt; --pg: 17pt; page: en; }
-html, body { background: #fff !important; color: #1D1B18; }
+.view { --c1: 26mm; --c2: 31mm; --rg: 12pt; --pg: 19pt; --k: #000; --g: #B08A4E; --s: 300 8.8pt; --sf: "Yohan Point", "Yohan Serif Display", "Noto Serif KR", serif; page: ko; }
+.view[lang=en] { --sf: "Yohan Serif EN", "Noto Serif KR", serif; --c1: 25.5mm; --c2: 32.5mm; --rg: 10.5pt; --pg: 17pt; page: en; }
+html, body { background: #fff !important; color: #000; }
 body { font: 400 9pt/1.5 var(--fd); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 *, *::before, *::after { animation: none !important; transition: none !important; box-shadow: none !important; text-shadow: none !important; }
 a { color: inherit !important; text-decoration: none !important; }
@@ -1056,18 +1057,19 @@ ol, ul { margin: 0 !important; padding: 0 !important; list-style: none; }
 .name span, .name b, .name b * { display: inline !important; transform: none !important; background: none !important; color: inherit !important; -webkit-text-fill-color: currentColor !important; font: inherit !important; letter-spacing: inherit !important; }
 .name > span { position: static !important; width: auto !important; height: auto !important; clip: auto !important; clip-path: none !important; overflow: visible !important; white-space: nowrap !important; margin: 0 !important; }
 [lang=en] .name { font: 400 31pt/1 "Yohan Serif Display", serif !important; letter-spacing: -.015em !important; color: var(--k) !important; }
-[lang=en] .alt, [lang=en] .alt * { display: block !important; margin: 0 !important; font: 400 12.5pt/1 "Noto Serif KR", serif !important; letter-spacing: .08em !important; color: var(--k2) !important; }
+[lang=en] .alt, [lang=en] .alt * { display: block !important; margin: 0 !important; font: 400 12.5pt/1 "Noto Serif KR", serif !important; letter-spacing: .08em !important; color: var(--k) !important; }
 [lang=ko] .alt { display: none !important; }
 [lang=ko] .name > .vh { font: 400 27pt/1 "Noto Serif KR", serif !important; letter-spacing: .04em !important; color: var(--k) !important; }
-[lang=ko] .name > span:not(.vh) { font: 400 15pt/1 "Yohan Serif Display", serif !important; color: var(--k2) !important; }
+[lang=ko] .name > span:not(.vh) { font: 400 15pt/1 "Yohan Serif Display", serif !important; color: var(--k) !important; }
 .ri { grid-column: 2; grid-row: 1; display: block !important; height: auto !important; margin: 0 !important; padding: 0 !important; justify-self: end; }
 .ri h2 { display: none !important; }
 .ri ul.areas { display: block !important; white-space: nowrap; }
 .areas li { display: inline !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; font: 400 10.5pt/1.3 var(--sf) !important; letter-spacing: 0 !important; color: var(--k) !important; }
 .areas li::before { content: none !important; }
 .areas li + li::before { content: "\00b7" !important; display: inline !important; position: static !important; width: auto !important; height: auto !important; margin: 0 .4em !important; background: none !important; font-family: var(--fd); color: var(--g) !important; }
-.pr-contact { grid-column: 2; grid-row: 2; justify-self: end; display: block !important; margin: 2.5pt 0 0; font: 400 8.8pt/1.3 var(--fd); color: var(--k2); }
-.pr-contact .dot { color: var(--g); }
+.pr-contact { grid-column: 2; grid-row: 2; justify-self: end; display: block !important; margin: 2.5pt 0 0; font: var(--s)/1.3 var(--fd); color: var(--k); }
+.pr-contact .dot { margin: 0 .18em; color: var(--g); }
+[lang=ko] .areas li + li::before { font-family: "Yohan Point", var(--fd); }
 .main .card, .stk .card { display: grid !important; grid-template-columns: var(--c1) minmax(0, 1fr); border-top: .6pt solid var(--k) !important; padding: 10pt 0 var(--pg) !important; }
 .main .card:not(.c-papers) { break-inside: avoid; }
 .c-h { grid-column: 1; }
@@ -1079,26 +1081,28 @@ ol, ul { margin: 0 !important; padding: 0 !important; list-style: none; }
 .rows > li:last-child, .edu > li:last-child { padding-bottom: 0 !important; }
 .rows > li > *, .edu > li > * { grid-column: 2 !important; margin: 0 !important; padding: 0 !important; }
 .rows > li > .when, .rows > li > .wh, .edu > li > .pr-yr { grid-column: 1 !important; grid-row: 1 !important; display: block !important; position: static !important; width: auto !important; height: auto !important; overflow: visible !important; clip: auto !important; clip-path: none !important; }
-.when { display: block; position: static !important; margin: 0 !important; padding: 0 !important; font: 400 8.8pt/15.5pt var(--fd) !important; font-variant-numeric: tabular-nums; letter-spacing: 0 !important; color: var(--k2) !important; white-space: nowrap; }
+.when { display: block; position: static !important; margin: 0 !important; padding: 0 !important; font: var(--s)/15.5pt var(--fd) !important; font-variant-numeric: tabular-nums; letter-spacing: 0 !important; color: var(--k) !important; white-space: nowrap; }
 .ttl, .inst-t .ttl.sm, .edu-school, .edu-ttl { display: block !important; margin: 0 !important; padding: 0 !important; font: 400 10.5pt/15.5pt var(--sf) !important; letter-spacing: 0 !important; word-spacing: 0 !important; text-align: left !important; text-wrap: pretty; color: var(--k) !important; }
 .ttl .tm, .ttl .sub { letter-spacing: 0 !important; word-spacing: 0 !important; }
 .ttl .sub { display: block; font-size: 1em !important; color: inherit !important; white-space: normal !important; }
-.by, .sub-line, .edu-label, .courses .c-label { display: block !important; margin: .5pt 0 0 !important; padding: 0 !important; font: 400 8.8pt/13pt var(--fd) !important; letter-spacing: 0 !important; word-spacing: 0 !important; color: var(--k3) !important; }
+.by, .sub-line, .edu-label, .courses .c-label { display: block !important; margin: .5pt 0 0 !important; padding: 0 !important; font: var(--s)/13pt var(--fd) !important; letter-spacing: 0 !important; word-spacing: 0 !important; color: var(--k) !important; }
 .by { display: flex !important; flex-wrap: wrap; }
 .by .jv, .by .ab { display: contents !important; }
-.by .jr { order: 1; color: var(--k2) !important; }
-.by .vp { order: 2; margin-left: .35em; color: inherit !important; }
+.by .jr { order: 1; font-weight: inherit !important; color: inherit !important; }
+[lang=ko] .by .jr { font-family: "Yohan Point", var(--fd) !important; }
+.by .vp { order: 2; margin: 0 !important; font-weight: inherit !important; color: inherit !important; }
+.c-b .dot, .c-b .tsep { opacity: 1 !important; color: inherit !important; }
 .by .au, .by .kt { order: 3; display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; font: inherit !important; letter-spacing: 0 !important; color: inherit !important; }
 .by .kt { order: 4; }
-.badge.aside { display: inline !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; font: inherit !important; letter-spacing: 0 !important; color: inherit !important; }
-.by .vp::after, .by:has(.kt) .au::after, .badge.aside::before { content: "\00b7" !important; display: inline !important; position: static !important; margin: 0 .35em !important; background: none !important; }
-.badge.aside::before { margin-left: 0 !important; }
+.badge.aside { display: inline !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; font: inherit !important; letter-spacing: 0 !important; color: inherit !important; }
+.by .jr::after, .by .vp::after, .by:has(.kt) .au::after, .badge.aside::before { content: "\00b7" !important; display: inline !important; position: static !important; margin: 0 .35em !important; background: none !important; font-family: var(--fd); }
+.badge.aside::before { margin-left: .1em !important; }
 .sub-line .dot, .edu-label .dot { display: inline !important; margin: 0 .1em !important; }
 .aw { display: block !important; }
 .inst { display: block !important; margin: 0 !important; padding: 0 !important; }
 .inst + .inst { margin-top: 6pt !important; }
 .inst-t { display: block !important; }
-.deg-top { font-weight: 400 !important; color: var(--k2) !important; }
+.deg-top { font-weight: inherit !important; color: inherit !important; }
 .edu-theses, .courses { display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
 .edu-thesis { display: flex !important; flex-direction: column-reverse; gap: 0 !important; margin: 5pt 0 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
 .edu-label .nw { display: inline !important; margin: 0 !important; color: inherit !important; }
@@ -1110,11 +1114,11 @@ ol, ul { margin: 0 !important; padding: 0 !important; list-style: none; }
 .view .courses .course-list { display: block !important; margin: 0 !important; }
 .view .courses .course-list li { display: inline-block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; font: 400 10.5pt/15.5pt var(--sf) !important; letter-spacing: 0 !important; white-space: nowrap !important; color: var(--k) !important; }
 .view .courses .course-list li::before { content: none !important; display: none !important; }
-.view .courses .course-list li:not(:last-child)::after { content: "\00b7" !important; display: inline !important; position: static !important; margin: 0 .32em !important; background: none !important; font-family: var(--fd); color: var(--k3) !important; }
+.view .courses .course-list li:not(:last-child)::after { content: "\00b7" !important; display: inline !important; position: static !important; margin: 0 .32em !important; background: none !important; font-family: var(--fd); color: var(--k) !important; }
 .view .courses .c-lg { display: none !important; }
 .view .courses .c-lg:has(.c-en) { display: inline !important; margin: 0 !important; }
 .view .courses .c-lg > * { display: none !important; }
-.view .courses .c-lg::after { content: " (영어강의)"; font: 400 8.8pt/13pt var(--fd); color: var(--k3); }
+.view .courses .c-lg::after { content: " (영어강의)"; font: var(--s)/13pt var(--fd); color: var(--k); }
 .view[lang=en] .courses .c-lg::after { content: " (in Korean and English)"; }
 }
 
