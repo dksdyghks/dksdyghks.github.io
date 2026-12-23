@@ -35,7 +35,6 @@ function kciCite(x) {   // 저자, "제목", 『학술지』 제N권 제N호, �
 // Public routes only. A society record may contain HWP or no attachment at all.
 // Never infer a downloadable file from its journal or from a KCI "open" bit.
 const societySites = {
-  '서강법률논총':['법학연구소','','https://scc.sogang.ac.kr/Download'],
   '국가법연구':["사단법인한국국가법학회","","https://nplak.org/subList/32000002016",1],
   '행정법학':["한국행정법학회","","https://scholar.kyobobook.co.kr/article/external/list/3lQR_kh0cx0Ngk_x981iw_T9LOB8Ze3riw",1],
   '민사소송':["한국민사소송법학회","","https://www.kalcp.org/subList/32000001853",1],
@@ -48,7 +47,7 @@ const societySites = {
   '기업법연구':["한국기업법학회","kbla","",1],
   '법과사회':["법과사회이론학회","klsa","",1],
   '부동산경영':["한국부동산경영학회","krebs","",1],
-  '사회보장법연구':["서울대사회보장법연구회","sssl","",0],   // (0: the owner found no papers given there, 2026-12-22; only the checked ones open)
+  '사회보장법연구':["서울대사회보장법연구회","sssl","https://www.dbpia.co.kr/journalDetail?publicationId=PLCT00002383&pubId=14336&selPid=&isView=N",1],
   '국제법학회논총':['대한국제법학회','ksil','',1],
   '노동법포럼':['노동법이론실무학회','sltp','https://sltp.jams.or.kr/co/com/EgovMenu.kci?s_url=/sj/search/sjSereClasList.kci&s_MenuId=MENU-000000000053000&accnId=AC0000000001',1],
   '언론과법':['한국언론법학회','klep','https://klep.or.kr/homepage/custom/search',1],
@@ -94,6 +93,7 @@ const societySites = {
   // (1: the society gives its papers' files to anyone, seen on its site without signing in; the title is copied for its search. A society left '' is not checked
   // against KCI's publisher: the journal's name is its own)
   '강원법학':['비교법학연구소','cls','https://cls.kangwon.ac.kr/homepage/static/journal1',1],
+  '국제거래와법':['법학연구소','dongalaw','https://dongalaw.jams.or.kr/co/com/EgovMenu.kci?s_url=/sj/search/sjSereClasList.kci&s_MenuId=MENU-000000000053000&accnId=null',1],
   '동아법학':['법학연구소','dongalaw','https://dongalaw.jams.or.kr/co/com/EgovMenu.kci?s_url=/sj/search/sjSereClasList.kci&s_MenuId=MENU-000000000053000&accnId=null',1],
   '조세법연구':['한국세법학회','','https://tax-asso.or.kr/library/tax-research',1],
   '명지법학':['','','https://www.mjulaw.ac.kr/subList/32000001963',1],
@@ -115,22 +115,49 @@ const kyoboFree={'경희법학':1,'명지법학':1,'원광법학':1,'행정법�
 // And those it sells: to a reader the site does not know a paper has a price, and only a school's or a member's network opens it. A page to go to, never called free.
 const kyoboSold={'국제법평론':1,'보험법연구':1,'정보법학':1,'부동산법학':1};
 // (records that name the paper's own page and no file)
-const pageSources=new Set(['sila','ysl','kolex','kba','korcla','kosc','kyobop']);
+const pageSources=new Set(['sila','kba','kosc','kyobop']);
 // The societies that give each paper on a page of their own at 한국학술정보 (its client and journal numbers there) or at DBpia (the
 // society's number): nobody has to sign in. DBpia's open only to a visitor who follows a link, so that link says where from.
 const societyPapers={'민사법학':['kacl','한국민사법학회',3710,31426],'환경법연구':['kela','한국환경법학회',3331,26993],
-  '저스티스':['dbps','한국법학원',10434],'공법연구':['dbps','한국공법학회',14999]};
+  '연세법학':['ysl','연세법학회',3100,30285],'상사법연구':['korcla','한국상사법학회',3040,3095],
+  '저스티스':['dbps','한국법학원',10434],'공법연구':['dbps','한국공법학회',14999],'토지공법연구':['dbps','한국토지공법학회',14976],
+  '조세법연구':['dbps','한국세법학회',10549],'노동법논총':['dbps','한국비교노동법학회',10886],'노동법연구':['dbps','서울대학교 노동법연구회',10999],
+  '국제사법연구':['dbps','한국국제사법학회',11691],'사회보장법연구':['dbps','서울대 사회보장법연구회',14336],'사회보장법학':['dbps','한국사회보장법학회',13367],
+  '법경제학연구':['dbps','한국법경제학회',14963],'미국헌법연구':['dbps','미국헌법학회',10289],'공법학연구':['dbps','한국비교공법학회',10411],
+  '법학연구':['dbps','인하대학교 법학연구소',12366],'법과기업연구':['dbps','서강대학교 법학연구소',10737],
+  '서강법학연구':['dbps','서강대학교 법학연구소',10737],'서강법률논총':['dbps','서강대학교 법학연구소',10737]};
+// The societies and schools whose own boards were gone through in the owner's browser, 2026-12-23: source, publisher, what a record
+// looks like (key and part) and where it leads. A whole issue is said to be one; where a file comes only from its post
+// (법경제학연구 and 충북대 turn a visitor from outside away from the file itself), the post is the link.
+const pdfAt=(label,url)=>({type:'pdf',label:label+' PDF',url}), postAt=(label,url,format)=>({type:'article',free:true,...(format?{format}:{}),label:label+' 논문 페이지',url});
+// (these societies' sites share one maker: a page for each paper by its number, with a button whose address is new with every visit)
+const byCode=page=>[/^\d{4,6} 1$/,(key,_,label)=>postAt(label,page+'&code='+key,'pdf')];
+const cbnu=table=>(key,_,label)=>postAt(label,`https://lawinstitute.cbnu.ac.kr/bbs/board.php?bo_table=${table}&wr_id=${key}`,'pdf');
+const moj='https://www.moj.go.kr/bbs/moj/166/';
+const boardFiles={
+  '선진상사법률연구':['mojlaw','법무부',/^\d{5,7} [012]$/,(key,part,label)=>part==='0' ? postAt(label,moj+key+'/artclView.do','hwp') :
+    part==='2' ? {type:'issue',label:'선진상사법률연구 해당 호 전체 PDF',url:moj+key+'/download.do'} : pdfAt(label,moj+key+'/download.do')],
+  '서강법률논총':['sglaw','서강대학교 법학연구소',/^\d{5,7} 1$/,(key,_,label)=>pdfAt(label,`https://lawinst.sogang.ac.kr/bbs/lawinst/4177/${key}/download.do`)],
+  '의정논총':['kpri','한국의정연구회',...byCode('http://kpri.co.kr/html/sub2_04.html?pageNm=article&journal=1')],
+  '사회법연구':['kassl','한국사회법학회',...byCode('http://www.kassl.or.kr/html/sub3_01.html?pageNm=article&journal=1')],
+  '보호관찰':['kapps','한국보호관찰학회',...byCode('http://www.kapps.kr/sub_html/sub_paper_search1.html?pageNm=article&journal=1')],
+  '산업재산권':['kipla','한국지식재산학회',...byCode('http://kipla.or.kr/sub/sub0301.html?pageNm=article&journal=1')],
+  '입법학연구':['kolex','한국입법학회',...byCode('http://www.kolex.or.kr/html/sub0301.html?pageNm=article&journal=2')],
+  'JournalofEastAsiaandInternationalLaw':['yiil','이준국제법연구원',/^\d{4}-\d{1,2}-\d \d\d$/,(key,part,label)=>{
+    const [y,v,n]=key.split('-'); return pdfAt(label,`http://journal.yiil.org/home/pdf/publications/${y}_${v}_${n}_pdf/jeail_v${v}n${n}_${part}.pdf`);}],
+  '법경제학연구':['klea','한국법경제학회',/^\d{2,4} [12]$/,(key,part,label)=>({...postAt(label,`http://klea.ne.kr/${part==='2'?'news/notice':'papers/paper'}/?uid=${key}&mod=document`,'pdf'),label:label+' 권호 페이지'})],
+  '법학연구':['cbnu','충북대학교 법학연구소',/^\d{1,4} 1$/,cbnu('0301')],'과학기술과법':['cbnu','충북대학교 법학연구소',/^\d{1,4} 1$/,cbnu('0302')],
+  '의생명과학과법':['wkulaw','원광대학교 법학연구소',/^(?:KCI_(?:FI|ORTE)\d{9} pdf|FI\d{10} hwp)$/,(key,part,label)=>{
+    const url='https://wkulaw.jams.or.kr/co/download/popup/poDownload.kci?orteFileId='+key;
+    return part==='pdf' ? pdfAt(label,url) : {type:'article',free:true,format:'hwp',label:label+' HWP',url};}],
+  '法學\uF941文集':['caulaw','중앙대학교 법학연구원',/^\d{1,4} 1$/,(key,_,label)=>postAt(label,'http://lawresearch.cau.ac.kr/bbs/board.php?bo_table=lawbooks&wr_id='+key,'pdf')],
+};
 const away=route=>'target="_blank" '+(route.from?'rel="noopener" referrerpolicy="origin"':'rel="noopener noreferrer"');
 const koreaScience={'의료법학':1,'항공우주정책·법학회지':1};
 function officialRoute(j, record, checked=false) {
   if (!Array.isArray(record) || record.length!==3) return;
   const [source,key,part]=record;
   // Only the exact filename and attachment path on the checked publisher post.
-  if (checked && j==='서강법률논총' && source==='sogang' &&
-      typeof key==='string' && /^(?:[A-Za-z0-9._+-]|%[0-9A-F]{2}){1,240}\.pdf$/.test(key) &&
-      typeof part==='string' && /^(?:[A-Za-z0-9]|%2B|%2F){50,512}(?:%3D){0,2}$/.test(part))
-    return {type:'pdf',label:'서강대학교 법학연구소 PDF',
-      url:societySites[j][2]+'?fileName='+key+'&gubun=board&pathStr='+part};
   if (j==='법학연구' && source==='gnu' && typeof key==='string' && /^[1-9]\d{3,9}$/.test(key) && typeof part==='string' && /^[0-9a-f]{32}$/.test(part))
     return {type:'pdf',label:'경상국립대학교 법학연구소 PDF',url:'https://www.gnu.ac.kr/common/nttFileDownload.do?fileKey='+part};
   // KoreaScience (KISTI) keeps the two societies' papers: key is the number of its article page (JAKO…), whose PDF has the same address.
@@ -153,6 +180,8 @@ function officialRoute(j, record, checked=false) {
     return {type:'article',free:true,format:'pdf',label:own[1]+' 논문 페이지',...(own[0]==='dbps'
       ? {from:true,url:`https://www.dbpia.co.kr/Society/articleDetail/NODE${key}?pubId=${own[2]}&selPid=&isView=N`}
       : {url:`https://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=${own[2]}&pubKey=${own[3]}&detailKEYN=${key}`})};
+  const board=Object.hasOwn(boardFiles,j) && boardFiles[j];
+  if (board && source===board[0]) return board[2].test(key+' '+part) ? board[3](key,part,board[1]) : undefined;
   if (![key,part].every(v=>typeof v==='string' && /^[1-9]\d{0,12}$/.test(v))) return;
   // 국가리포지터리 OAK keeps three years of it (2020-2022): key is the paper's number there. The PDF is sent as a file to save.
   if (j==='JournalofEastAsiaandInternationalLaw' && source==='oak' && key.length>=4 && key.length<=6 && part==='1')
@@ -160,18 +189,11 @@ function officialRoute(j, record, checked=false) {
   // The institute's own post for the paper. Its PDF is attached there; the attachment itself was never opened, so it is a page and no file.
   if (j==='서울국제법연구' && source==='sila' && key.length>=3 && key.length<=6 && part==='1')
     return {type:'article',free:true,label:'서울국제법연구원 논문 페이지',url:`https://sila.or.kr/article/publications/4/${key}/`};
-  // The publisher's own page for the paper, where the file hangs behind a button: a page and no file, since the file itself was never opened from here.
-  if (j==='연세법학' && source==='ysl' && key.length===7 && part==='1')
-    return {type:'article',free:true,label:'연세법학회 논문 페이지',url:`http://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=3100&pubKey=30285&detailKEYN=${key}`};
-  if (j==='상사법연구' && source==='korcla' && key.length===7 && part==='1')
-    return {type:'article',free:true,label:'한국상사법학회 논문 페이지',url:`https://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=3040&pubKey=3095&detailKEYN=${key}`};
   // The paper's page at the database that carries its journal.
   if (j==='건설법무' && source==='kosc' && key.length>=5 && key.length<=7 && part==='1')
     return {type:'article',service:'Korea Scholar',label:'건설법무 논문 페이지 · Korea Scholar',url:`https://db.koreascholar.com/Article/Detail/${key}`};
   if (Object.hasOwn(kyoboSold,j) && source==='kyobop' && /^40\d{11}$/.test(key) && part==='1')
     return {type:'article',service:'교보 스콜라',label:j+' 논문 페이지 · 교보 스콜라',url:`https://scholar.kyobobook.co.kr/article/detail/${key}`};
-  if (j==='입법학연구' && source==='kolex' && key.length<=8 && part.length<=8)
-    return {type:'article',free:true,label:'한국입법학회 논문 페이지',url:`http://www.kolex.or.kr/html/sub0301.html?pageNm=article&journal=2&code=${key}&issue=${part}`};
   if (j==='인권과정의' && source==='kba' && key.length<=6 && part==='1')
     return {type:'article',free:true,label:'대한변호사협회 논문 페이지',url:`https://www.koreanbar.or.kr/pages/board/view.asp?page=1&types=11&seq=${key}`};
   if (j==='성균관법학' && (source==='skku' || source==='skkui') && key.length===5 && part.length===5)
@@ -259,14 +281,6 @@ const checkedPapers = {
   ART003043766:["001309","헌법학연구","한국헌법학회","지방교육자치발전을 위한 교육감선출제도의 발전적 모색","2023","29","4","397",null,["양태건"],"439"],
   ART003043767:["001309","헌법학연구","한국헌법학회","스위스의 헌법개정절차와 사례에 대한 연구 – 국민발안 및 국민투표를 포함하여 –","2023","29","4","441",null,["장지원"],"473"],
   ART003043769:["001309","헌법학연구","한국헌법학회","헌법상 ‘동물 보호’ 규정의 필요성","2023","29","4","475",null,["허창환"],"509"],
-  ART003302334:["SER000003478","서강법률논총","법학연구소","온라인 플랫폼의 알고리즘 조작에 대한위계에 의한 고객유인 적용 검토 – 쿠팡의 알고리즘 조작 사건을 중심으로 –","2026","15","1","49",["sogang","02.+%EA%B9%80%EC%86%8C%EC%A0%95_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1NiMjNTAjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["김소정"],"84"],
-  ART003302336:["SER000003478","서강법률논총","법학연구소","조례 위임의 다층적 제약 구조 : 특별자치도 입법 분석을 위한 이론적 틀","2026","15","1","85",["sogang","03.+%EA%B9%80%EC%9C%A0%EB%82%98_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1NyMjNTAjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["김유나"],"134"],
-  ART003302337:["SER000003478","서강법률논총","법학연구소","일본 공정M&A지침(2019) 운용 현황과이사 행위규범·충실의무 가이드라인에 대한 시사점","2026","15","1","135",["sogang","04.+%EA%B9%80%EC%A7%80%EC%95%88_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM0OCMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["김지안"],"189"],
-  ART003302339:["SER000003478","서강법률논총","법학연구소","인공지능(AI) 양형과 법관의 양심","2026","15","1","191",["sogang","05.+%EC%9D%B4%EB%B2%94%EC%A4%80_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM0OSMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["이범준"],"221"],
-  ART003302340:["SER000003478","서강법률논총","법학연구소","상호금융기관 지배구조 개선방안","2026","15","1","223",["sogang","06+%EC%9D%B4%EC%83%81%EB%B3%B5_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1MCMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["이상복"],"249"],
-  ART003302341:["SER000003478","서강법률논총","법학연구소","대통령직 인수위원회 법제의 현황과 개선과제 – 권력이양기 헌정질서의 연속성 확보를 중심으로 –","2026","15","1","251",["sogang","07+%E1%84%8C%E1%85%A5%E1%86%BC%E1%84%85%E1%85%A1%E1%86%AB_%E1%84%8E%E1%85%AC%E1%84%8C%E1%85%A9%E1%86%BC.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1MSMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["정란"],"289"],
-  ART003302342:["SER000003478","서강법률논총","법학연구소","기후변화 시대 유전공학법의 규제완화 – 독일 최근 논의 동향 및 시사점을 중심으로 –","2026","15","1","291",["sogang","08+%EC%A1%B0%EC%9D%B8%EC%84%B1_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1MiMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["조인성"],"316"],
-  ART003302343:["SER000003478","서강법률논총","법학연구소","탈중앙화 자율조직(DAO)의 단체법적 지위와 책임 구조 – 미국 연방지방법원의 주요 판례를 중심으로 –","2026","15","1","317",["sogang","09.+%EC%B5%9C%EC%9E%90%EC%9C%A0_%EC%B5%9C%EC%A2%85.pdf","NTQjIzUwIyM1MiMjMTI0IyMxMDQjIzExNiMjOTcjIzgwIyMxMDEjIzEwOCMjMTA1IyMxMDIjIzM1IyMzMyMjMzUjIzQ5IyMxMjQjIzEyMCMjMTAxIyMxMDAjIzExMCMjMTA1IyMzNSMjMzMjIzM1IyM1MyMjNTEjIzQ5IyM1MCMjNTEjIzU3IyMxMjQjIzEwMCMjMTA1IyMxMDcjIzExMg%3D%3D"],["최자유"],"355"],
   ART003343207:["SER000004619","국가법연구","사단법인한국국가법학회","지방소멸위험에 대응한 광역통합과 국가법학* -발전행정모델의 재등장과 민주적 발전행정모델로의 진화-","2026","22","2","1",["kyobo","4010072064989","16617058"]],
   ART003343208:["SER000004619","국가법연구","사단법인한국국가법학회","전남광주통합특별법에 관한 법적 쟁점과 과제 – 인구감소와 지방소멸 방지를 중심으로","2026","22","2","35",["kyobo","4010072064996","16617059"]],
   ART003343209:["SER000004619","국가법연구","사단법인한국국가법학회","지방소멸시대에 있어서 사회보장제도의 한계와 개선 방향 - 사회기반시설 공급을 중심으로 -","2026","22","2","67",["kyobo","4010072065007","16617060"]],
@@ -759,7 +773,7 @@ function checkedPdf(x, data=publicLinks) {
   if (record) {
     // An updated catalogue may withdraw or change the file. Check again
     // before sending the reader to a replacement.
-    const embedded=publisherArchives.has(j) || j==='서강법률논총';
+    const embedded=publisherArchives.has(j);
     if (data.official && (!embedded || data.official[id]) &&
         JSON.stringify(data.official[id])!==JSON.stringify(record)) return;
     const link=officialRoute(j,record,true);
@@ -786,7 +800,7 @@ function openCheckedPdf(x,button) {
 const jamsFiles=new Set(['헌법학연구','공법학연구','기업법연구','노동법학','동아법학','강원법학','행정법연구',
   '한양법학','국제법학회논총','법이론실무연구','세계헌법연구','법과사회','부동산경영','집합건물법학','노동법포럼','환경법과정책','언론과법','법학논총@SER000000827',
   '법학연구@001305','법학연구@002101','법학연구@SER000011700','법학논총@002100',
-  '법학연구@SER000002238','법학논총@SER000014369','의정연구','서울국제법연구','영남법학','연세법학','경찰법연구','항공우주정책·법학회지','국제경제법연구','조세논총','의료법학']);
+  '법학연구@SER000002238','법학논총@SER000014369','의정연구','서울국제법연구','영남법학','연세법학','경찰법연구','항공우주정책·법학회지','국제경제법연구','조세논총','의료법학','국제거래와법']);
 const jamsFrom={'미국헌법연구':2006,'비교사법':2026,'공법연구':2004,'토지법학':2025,'법사학연구':2020,'비교형사법연구':2022};
 const jamsPdf=(host,id)=>'https://'+host+'.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+id.slice(3);
 const plainPub=x=>String(kciPub(x)).replace(/\s|\([^()]*\)|[·ㆍ・･⋅？]/g,'');   // (KCI writes a dot in a society's name four ways)
@@ -798,6 +812,7 @@ function jamsGives(x) {
   const j=String(kciJn(x)).replace(/\s/g,''), key=siteKey(j,x.sere), pub=plainPub(x), site=societySites[key];
   return (jamsFiles.has(key) || (Object.hasOwn(jamsFrom,key) && Number(x.y)>=jamsFrom[key])) && (pub ? pub===site[0] || (key!==j && site[0].endsWith(pub)) : j!=='법학연구');
 }
+const schoolOf={inha:['인하대학교법학연구소','SER000012159'],dbps:['인하대학교법학연구소','SER000012159'],gnu:['경상국립대학교법학연구소','SER000000706'],cbnu:['충북대학교법학연구소','SER000011770']};   // (of 법학연구)
 function publisherRoute(x, data=publicLinks, now=Date.now()) {
   const verified=checkedPdf(x,data);
   if (verified) return verified;
@@ -807,14 +822,14 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
       Math.abs(now-Date.parse(pdf[1])) < 35*86400000)
     return {url:`https://journal.kci.go.kr/${pdf[0]}/archive/articlePdf?artiId=${id}`,type:'pdf',directFirst:true,label:'학술지 PDF'};
   // An abbreviated publisher alone never identifies a university.
-  if (id && ['inha','gnu'].includes(data.official?.[id]?.[0])) {
+  if (id && j==='법학연구' && Object.hasOwn(schoolOf,data.official?.[id]?.[0] || '')) {
     if (checkedPapers[id]) return;
-    const [owner,sere]=data.official[id][0]==='inha' ? ['인하대학교법학연구소','SER000012159'] : ['경상국립대학교법학연구소','SER000000706'];
+    const [owner,sere]=schoolOf[data.official[id][0]];
     if ((x.sere && x.sere!==sere) || (pub!=='법학연구소' && pub!==owner)) return;
     return officialRoute(j,data.official[id]);
   }
   // The page of a publisher with no route of its own above, and whether that page gives its papers free.
-  const page=(!site || j==='서강법률논총') && journalPage(kciJn(x),kciPub(x));
+  const page=!site && journalPage(kciJn(x),kciPub(x));
   const own=page?.free && {type:'search',free:true,label:String(kciPub(x) || page.name).replace(/^사단법인\s*|^\(사\)\s*/,'')+' 원문 공개 사이트',url:page.url};
   if (id && page && !checkedPapers[id]) {
     const file=officialRoute(j,data.official?.[id]);
@@ -823,7 +838,7 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
   if (site && site[3]===0) return;
   if (own) return own;
   // This is a download endpoint only. It cannot be used for a title search.
-  if (!site || j==='서강법률논총' || (pub && site[0] && pub!==site[0] && !(key!==j && site[0].endsWith(pub)))) return;
+  if (!site || (pub && site[0] && pub!==site[0] && !(key!==j && site[0].endsWith(pub)))) return;
   if (j==='법학연구' && !pub) return;
   const web=site[2] || `https://${site[1]}.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000`;
   const [name,host,,free]=site, post=data.kpla?.[id], direct=id && !checkedPapers[id] && officialRoute(j,data.official?.[id]);
@@ -893,7 +908,7 @@ function paperAccess(x,data=publicLinks,now=Date.now()) {
 }
 // Journals whose publisher was found to give no free copy (members, or a paid database only): journal|publisher.
 const paidOnly=new Set([
-  '법조|사단법인법조협회','사회보장법연구|서울대사회보장법연구회'
+  '법조|사단법인법조협회'
 ]);
 const readable=access=>access.state==='file' || access.state==='kci';
 // The KCI numbers whose papers can be read (or not) whatever the index's own mark says, as pfind.view's `open` takes them: the

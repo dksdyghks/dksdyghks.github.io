@@ -75,7 +75,7 @@ const PAGES = [
   ["아주법학", "법학연구소", "eArticle", "https://www.earticle.net/Journal/Issues/733/36331"],
   ["외법논집", "법학연구소", "", jams('lawri')],
   ["유럽헌법연구", "유럽헌법학회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/2169"],
-  ["의생명과학과법", "법학연구소", "", "https://reslaw.wku.ac.kr/?cat=4", 1],
+  ["의생명과학과법", "법학연구소", "", "https://reslaw.wku.ac.kr/?page_id=1498", 1],
   ["인권과정의", "대한변호사협회", "", "https://www.koreanbar.or.kr/pages/board/list.asp?types=11", 1],
   ["일감법학", "법학연구소", "", "http://ils.konkuk.ac.kr/board03/view.asp?key=105"],
   ["입법과정책", "국회입법조사처", "", jams('nars'), 1],

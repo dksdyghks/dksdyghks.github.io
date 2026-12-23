@@ -3595,6 +3595,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .at-home .sec-h .sec-n { font: 500 calc(13px * var(--fs, 1)) var(--f); letter-spacing: 0; color: var(--n-mute); }
   .at-home :is(.law-ex, .list-h, .kci-foot, .cn-head .sec-h) { margin-left: 0; margin-right: 0; }
   .at-home :is(.rc-sec, .lw-watch:not(:empty)) { margin-bottom: 30px; }
+  .at-home .pp-self > .rc-sec { margin-top: 30px; }   /* (논문: under one's own name) */
   .at-home .lh-k { font-weight: 600; color: var(--n-ink2); }
   .at-home .rc-item, .at-home .rc-item > button:first-child { min-width: 0; max-width: 100%; }
   .at-home .law-ex button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .at-home .law-ex button small { flex: none; }
@@ -3671,7 +3672,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
     .law-cols.at-home > .law-body { grid-area: 1 / 1 / 2 / 3; }
     .at-home :is(.law-home, .pp-home) { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); column-gap: var(--gut); align-items: start; max-width: none; margin: 0; }
     .at-home :is(.law-home, .pp-home) > * { grid-column: 2; min-width: 0; }
-    .at-home :is(.law-home > .rc-sec, .pp-home > .pp-self) { grid-column: 1; grid-row: 1 / span 40; }
+    .at-home :is(.law-home > .rc-sec, .pp-home > .rc-sec, .pp-home > .pp-self) { grid-column: 1; grid-row: 1 / span 40; }
     /* (the two columns' first heads on one line) */
     .at-home :is(.rc-sec, .pp-self) > .sec-h:first-child { box-sizing: border-box; display: flex; align-items: center; min-height: 40px; margin-top: 0; margin-bottom: 4px; }
     .at-home :is(.law-home, .pp-home) > :nth-child(1 of :not(.rc-sec, .pp-self, :empty, [hidden])):is(.sec-h), .at-home :is(.law-home, .pp-home) > :nth-child(1 of :not(.rc-sec, .pp-self, :empty, [hidden])) > :is(.sec-h, .list-h):first-child { box-sizing: border-box; display: flex; align-items: center; min-height: 40px; margin-top: 0; }

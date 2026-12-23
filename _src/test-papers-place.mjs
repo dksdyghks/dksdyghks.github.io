@@ -166,7 +166,6 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     }
     assert.match(societyButton({word: '', route: publisherRoute({...x, id: '', j: '언론과 법', p: ''}), target: null}, x), />학회에서 검색</);   // (KCI's yearly list names no publisher)
     assert.equal(publisherRoute({...x, j: '법학논총', p: '법학연구원'}), undefined);   // (which school's is not known)
-    assert.equal(publisherRoute({...x, j: '사회보장법연구', p: '서울대 사회보장법연구회'}), undefined);
     assert.doesNotMatch(readFileSync(new URL('app-paper-sheet.js', at), 'utf8') + readFileSync(new URL('journal-pages.js', at), 'utf8'), /jmMain\.kci/);
     // (the button reads as the list's does; a page of issues by its own name)
     const button = (route, y = x) => societyButton({word: 'closed', route, target: null}, y);

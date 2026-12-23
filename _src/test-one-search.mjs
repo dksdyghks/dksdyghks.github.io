@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {loadShelf, loadPart} from './lib-module-harness.mjs';
 
@@ -56,6 +57,11 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.equal(late(0, 0, 100), true);     // … the same height: drawn
     assert.equal(late(250, 0, 140), true);   // above the view: drawn, the view held
     assert.equal(late(0, 4, 140), true);     // below the view
+  });
+  test(dir + ' the first screen of 논문 shows what was searched there, as the other kinds do', () => {
+    const src = readFileSync(new URL(dir + '/app-papers-find.js', import.meta.url), 'utf8'), home = src.slice(src.indexOf('<div class="pp-home'));
+    assert.ok(home.indexOf("${recentRow('papers')}") > 0 && home.indexOf("${recentRow('papers')}") < home.indexOf('pp-campus'));
+    assert.ok(src.lastIndexOf('loadRecent()', src.indexOf('<div class="pp-home')) > src.indexOf('import '));   // (read before it is drawn: nothing jumps)
   });
   test(dir + ' a source not reached is never said to have none', async () => {
     const navigator = {onLine: true}, pfind = await import('./site/shelf/pfind.js');

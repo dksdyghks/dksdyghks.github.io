@@ -11,7 +11,7 @@ import { srcGo } from './app-bills.js';
 import { upload } from './app-upload.js';
 import { hasAuthor } from './app-paper-info.js';
 import { downNote } from './app-settings.js';
-import { remember, frameHtml, setAsked, staleAsked } from './app-law-screens.js';
+import { remember, loadRecent, recentRow, frameHtml, setAsked, staleAsked } from './app-law-screens.js';
 import { render } from './app-draw.js';
 import { afterSheet, answerTop, asAsked, isDoc, isNarrow, nav, narrowedTo, navNow, noteScroll, paintBack, sheet, stepBack, stepping, toast, stem } from './app-ui.js';
 /* ---------- 논문 찾기: 국회도서관 국가학술정보 (학술논문·학위논문·단행본) ----------
@@ -164,10 +164,11 @@ async function renderPapers(cIn) {
   const live = () => S.view.kind === 'papers' && !S.q && paperKey() === key && seq === ppSeq;
   if (S.pjv) { journalView(cols, c, live); return; }
   if (!q) {
+    await Promise.race([loadRecent(), new Promise((ok) => setTimeout(ok, 200))]);   // (this device's own, at hand at once)
     if (!live()) return;
     setAsked(cols, '');
     // (what the box searches, said once under it: every year, not only the recent KCI papers listed below)
-    c.innerHTML = `<div class="pp-home">${research.ME ? `<section class="pp-self"><h2 class="sec-h">내 논문</h2><div class="law-ex"><button type="button" data-pq="${esc(research.ME)}"><span>${esc(research.ME)}</span></button></div></section>` : ''}
+    c.innerHTML = `<div class="pp-home">${research.ME ? `<section class="pp-self"><h2 class="sec-h">내 논문</h2><div class="law-ex"><button type="button" data-pq="${esc(research.ME)}"><span>${esc(research.ME)}</span></button></div>${recentRow('papers')}</section>` : recentRow('papers')}
       <section class="pp-campus" hidden></section><section class="pp-favs" hidden></section><section class="pp-recs" hidden></section><section class="kci-new" hidden></section></div>`;
     campusSec($('.pp-campus', c));   // (학교에서 받을 논문: what the owner set aside to download on campus)
     favSec($('.pp-favs', c));   // (drawn now from this device's bookmarks: the KCI list under it comes later and never pushes it)
