@@ -90,7 +90,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
      [{id:N(4),open:false},'unknown',''],           // the index's 0 for a row no OAI record has reached
      [{id:N(5),open:false,...seek},'unknown',''],
      [{id:N(6),open:false,o,...seek},'notkci','','KCI에 원문 없음'],
-     [{id:N(6),open:false,o,j:'저스티스',p:'한국법학원'},'closed','','무료 원문 없음'],
+     [{id:N(6),open:false,o,j:'법조',p:'사단법인 법조협회'},'closed','','무료 원문 없음'],
      [{id:N(7),open:false,o,...free},'page','학회에서 검색'],
      [{id:N(8),open:true,o,...free},'kci','KCI 원문'],
      [{id:N(20),j:'토지공법연구',p:'한국토지공법학회',open:false,o},'file','PDF'],

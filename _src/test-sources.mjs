@@ -27,7 +27,7 @@ for(const room of ['0608','1502']){
      kci,
      esc:s=>s,safeHref:s=>s,stem:s=>s.split('.')[0],hasAuthor:s=>s.includes('_'),setTimeout:()=>0};
    const m=await loadShelf(dir,['app-paper-sheet.js','app-kci.js'],ctx,{expose:['paperActions','paperFileError']});
-   const methods=Object.fromEntries(['publisherRoute','paperLinks','paperShortcut','paperActions','paperFileError','matchingFile','shelfTitles'].map(k=>[k,m[k]]));
+   const methods=Object.fromEntries(['publisherRoute','paperAccess','paperLinks','paperShortcut','paperActions','paperFileError','matchingFile','shelfTitles'].map(k=>[k,m[k]]));
    return {...methods,slots,api,uploads,links,alerts,$,advance:ms=>{now+=ms}};
  }
  test(room+' official routes keep search, HWP, PDF and unconfirmed sources distinct',async()=>{
@@ -66,7 +66,7 @@ for(const room of ['0608','1502']){
    assert.equal(route({...p,j:'미상'},d),undefined);
  });
  test(room+' public papers match the publisher, issue and file, also after the list loads',async()=>{
-   const {publisherRoute:route,paperLinks,paperShortcut:action,paperActions,$,slots}=await fixture({...data,kci:{}});
+   const {publisherRoute:route,paperAccess:access,paperLinks,paperShortcut:action,paperActions,$,slots}=await fixture({...data,kci:{}});
    const ids=new Map();
    const files=new URL('../1502/kci/law/',import.meta.url);
    for(const name of readdirSync(files).filter(n=>/^\d{4}-\d{2}\.json$/.test(n))){
@@ -171,6 +171,21 @@ for(const room of ['0608','1502']){
      for(const bad of bads)assert.equal(route(x,{official:{[x.id]:bad}}).type,'search',j);
      assert.notEqual(route({...x,j:'가상법학'},{official:{[x.id]:good}})?.type,type);
    }
+   // Four societies give each paper on a page of its own, its PDF behind the button there: one press from the file, so it counts as one.
+   for(const [j,p,good,url,from,bads] of [
+     ['민사법학','한국민사법학회',['kacl','1234567','1'],'https://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=3710&pubKey=31426&detailKEYN=1234567',false,[['kacl','123456','1'],['kela','1234567','1'],['kacl','1234567','2']]],
+     ['환경법연구','한국환경법학회',['kela','1234567','1'],'https://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=3331&pubKey=26993&detailKEYN=1234567',false,[['kacl','1234567','1']]],
+     ['저스티스','한국법학원',['dbps','01234567','1'],'https://www.dbpia.co.kr/Society/articleDetail/NODE01234567?pubId=10434&selPid=&isView=N',true,[['dbps','1234567','1'],['dbps','1234/678','1']]],
+     ['공법연구','한국공법학회',['dbps','12345678','1'],'https://www.dbpia.co.kr/Society/articleDetail/NODE12345678?pubId=14999&selPid=&isView=N',true,[['dbps','123456789','1']]]]){
+     const x={...visible,id:'ART000000045',j,p,y:'2002',open:false,o:'1'}, at={official:{[x.id]:good}}, r=route(x,at);
+     assert.deepEqual([r.type,r.format,r.free,!!r.from,r.url],['article','pdf',true,from,url],j);
+     assert.equal(access(x,at).state,'file',j);
+     for(const bad of bads)assert.notEqual(route(x,{official:{[x.id]:bad}})?.type,'article',j);
+     assert.notEqual(route({...x,p:'다른 기관'},at)?.type,'article');assert.notEqual(route({...x,j:'가상법학'},at)?.type,'article');
+     // a link that has to say where it is followed from gives the address of this site and nothing of the paper; the others say nothing
+     slots.length=0;data.official[x.id]=good;await paperLinks();const link=action(x);delete data.official[x.id];assert.match(link,from?/rel="noopener" referrerpolicy="origin"/:/rel="noopener noreferrer"/,j);assert.equal(/referrerpolicy/.test(link),from);
+     assert.match(link,/>학회 PDF</);
+   }
    // The societies that give their papers through 교보 스콜라 or OAK: the paper's PDF, with the society's own page beside it on the sheet.
    for(const [j,p,good,url,site,bads] of [
      ['형사정책','한국형사정책학회',['kyobo','4010070433082','16453548'],/^https:\/\/scholar\.kyobobook\.co\.kr\/file\/view\?.*schlrCmdtcode=4010070433082&artlNum=16453548&mmbrId=external/,'www.kcriminology.org',[['kyobop','4010070433082','1']]],
@@ -211,8 +226,8 @@ for(const room of ['0608','1502']){
      if(!x) continue; // the rolling catalogue can age out an older paper
      const given=route(unanswered(x)),out=['sila','ysl'].includes(host)?given.site:given,url=new URL(out.url);
      if(out!==given)assert.match(given.url,/^https:\/\/(?:sila|yla)\.jams\.or\.kr\/.*KCI_FI\d{9}$/);   // (the society's file first, that page beside it)
-     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.kolex.or.kr','www.koreanbar.or.kr','oak.go.kr','db.koreascholar.com','sls.skku.edu','ils.konkuk.ac.kr','lawins.jejunu.ac.kr','celpu.snu.ac.kr','kalp.or.kr'].includes(url.host));
-     assert.equal(out.type,['cri','kulri','dongguk','skkui'].includes(host)?'issue':['sila','ysl','kolex','kba','korcla','kosc','kyobop','jeju','celpu','kalp'].includes(host)?'article':'pdf');
+     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.dbpia.co.kr','www.kolex.or.kr','www.koreanbar.or.kr','oak.go.kr','db.koreascholar.com','sls.skku.edu','ils.konkuk.ac.kr','lawins.jejunu.ac.kr','celpu.snu.ac.kr','kalp.or.kr'].includes(url.host));
+     assert.equal(out.type,['cri','kulri','dongguk','skkui'].includes(host)?'issue':['sila','ysl','kolex','kba','korcla','kosc','kyobop','jeju','celpu','kalp','kacl','kela','dbps'].includes(host)?'article':'pdf');
      if(!['cri','kulri','dongguk','skkui','celpu'].includes(host)){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
    }
    assert.ok(pdf.size>=141);
@@ -300,6 +315,7 @@ for(const room of ['0608','1502']){
      const action=f.paperShortcut({...r,open:true});
      if(record[0]==='knu'){assert.match(action,/download_pdf/);n++;}
      else if(['skku','skkuf','konkuk'].includes(record[0]))assert.match(action,/직접 내려받기/);
+     else if(['kacl','kela','dbps'].includes(record[0]))assert.match(action,/학회 PDF|KCI 원문/);   // (put in only where KCI has none: its word, once given, goes before the row's)
      else assert.match(action,/KCI 원문/);
    }
    assert.ok(n>0);
@@ -411,7 +427,7 @@ for(const room of ['0608','1502']){
    const slot=x=>{const [,tag,innerHTML]=/^<span ([^>]*)>([\s\S]*)<\/span>$/.exec(paperShortcut(x));
      return {dataset:Object.fromEntries([...tag.matchAll(/data-([\w-]+)="([^"]*)"/g)].map(m=>[m[1].replace(/-(\w)/g,(_,c)=>c.toUpperCase()),m[2]])),innerHTML};};
    const x={id:'ART000000037',t:'가상의 연구',a:[],open:false,o:'oai:1'};
-   slots.push(slot({...x,j:'가상법학',p:'가상법학회'}),slot({...x,j:'저스티스',p:'한국법학원'}),slot({...x,o:'',j:'가상법학',p:'가상법학회'}));
+   slots.push(slot({...x,j:'가상법학',p:'가상법학회'}),slot({...x,j:'법조',p:'사단법인 법조협회'}),slot({...x,o:'',j:'가상법학',p:'가상법학회'}));
    const was=slots.map(s=>s.innerHTML);
    assert.match(was[0],/KCI에 원문 없음/);assert.match(was[1],/무료 원문 없음/);assert.equal(was[2],'');
    await paperLinks();

@@ -116,6 +116,11 @@ const kyoboFree={'경희법학':1,'명지법학':1,'원광법학':1,'행정법�
 const kyoboSold={'국제법평론':1,'보험법연구':1,'정보법학':1,'부동산법학':1};
 // (records that name the paper's own page and no file)
 const pageSources=new Set(['sila','ysl','kolex','kba','korcla','kosc','kyobop']);
+// The societies that give each paper on a page of their own at 한국학술정보 (its client and journal numbers there) or at DBpia (the
+// society's number): nobody has to sign in. DBpia's open only to a visitor who follows a link, so that link says where from.
+const societyPapers={'민사법학':['kacl','한국민사법학회',3710,31426],'환경법연구':['kela','한국환경법학회',3331,26993],
+  '저스티스':['dbps','한국법학원',10434],'공법연구':['dbps','한국공법학회',14999]};
+const away=route=>'target="_blank" '+(route.from?'rel="noopener" referrerpolicy="origin"':'rel="noopener noreferrer"');
 const koreaScience={'의료법학':1,'항공우주정책·법학회지':1};
 function officialRoute(j, record, checked=false) {
   if (!Array.isArray(record) || record.length!==3) return;
@@ -142,6 +147,12 @@ function officialRoute(j, record, checked=false) {
   // 성균관대학교 posts a PDF for each paper of the newer issues: key is the volume and issue, part the paper's number in it.
   if (j==='성균관법학' && source==='skkuf' && /^\d{4}$/.test(key) && /^\d{1,2}$/.test(part))
     return {type:'pdf',directFirst:true,label:'성균관법학 PDF',url:`https://sls.skku.edu/_res/sls/etc/${key}_${part}.pdf`};
+  // The society's own page for the paper, with its PDF behind a button whose address is new with every visit: the page is the link.
+  const own=Object.hasOwn(societyPapers,j) && societyPapers[j];
+  if (own && source===own[0] && part==='1' && (own[0]==='dbps'?/^\d{8}$/:/^[1-9]\d{6}$/).test(key))
+    return {type:'article',free:true,format:'pdf',label:own[1]+' 논문 페이지',...(own[0]==='dbps'
+      ? {from:true,url:`https://www.dbpia.co.kr/Society/articleDetail/NODE${key}?pubId=${own[2]}&selPid=&isView=N`}
+      : {url:`https://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=${own[2]}&pubKey=${own[3]}&detailKEYN=${key}`})};
   if (![key,part].every(v=>typeof v==='string' && /^[1-9]\d{0,12}$/.test(v))) return;
   // 국가리포지터리 OAK keeps three years of it (2020-2022): key is the paper's number there. The PDF is sent as a file to save.
   if (j==='JournalofEastAsiaandInternationalLaw' && source==='oak' && key.length>=4 && key.length<=6 && part==='1')
@@ -882,7 +893,7 @@ function paperAccess(x,data=publicLinks,now=Date.now()) {
 }
 // Journals whose publisher was found to give no free copy (members, or a paid database only): journal|publisher.
 const paidOnly=new Set([
-  '법조|사단법인법조협회','저스티스|한국법학원','사회보장법연구|서울대사회보장법연구회'
+  '법조|사단법인법조협회','사회보장법연구|서울대사회보장법연구회'
 ]);
 const readable=access=>access.state==='file' || access.state==='kci';
 // The KCI numbers whose papers can be read (or not) whatever the index's own mark says, as pfind.view's `open` takes them: the
@@ -941,7 +952,7 @@ function sourceButton(route) {
   const description=route.type==='pdf' && route.directFirst?route.label+' · 직접 내려받기':
     route.type==='article' && (route.format==='pdf' || route.format==='hwp')?route.label+' · 첨부 페이지':route.label;
   const file=route.type==='pdf' || route.type==='issue' || route.word==='open' || !!route.format;   // (a file is behind it, or one press further)
-  return `<a class="${file?'to-file':'to-page'}" href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer" title="${esc(description)}" aria-label="${esc(description)}">${sourceLabel(route)}</a>`;
+  return `<a class="${file?'to-file':'to-page'}" href="${safeHref(route.url)}" ${away(route)} title="${esc(description)}" aria-label="${esc(description)}">${sourceLabel(route)}</a>`;
 }
 // (no original to press: what is known is said, and a paper KCI has not answered for says nothing)
 const sourceAt=({state,target})=>state==='closed'?'<span class="pp-none">무료 원문 없음</span>':
@@ -1017,7 +1028,7 @@ function societyButton({word,route,target},x,quiet) {
   }
   const search=route.type==='search',primary=!quiet && (target===route || (route.free && word!=='open'));
   return search ? `<a class="btn ${primary?'primary':'ghost'} small" href="${safeHref(boardSearch(route.url,x.t))}" target="_blank" rel="noopener noreferrer" title="제목 복사 · ${esc(route.label)}" data-title-copy>${findWord(route.label)}</a>`
-    : `<a class="btn ${primary?'primary':'ghost'} small" href="${safeHref(route.url)}" target="_blank" rel="noopener noreferrer">${esc(route.label)}</a>`
+    : `<a class="btn ${primary?'primary':'ghost'} small" href="${safeHref(route.url)}" ${away(route)}>${esc(route.label)}</a>`
       + (route.site && word!=='open' ? societyButton({word:'open',route:route.site},x) : '');   // (the journal's own site, should this file not come; KCI's original is that already where it has one)
 }
 function paperFileError(file,id,head) {
