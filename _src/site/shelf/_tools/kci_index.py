@@ -381,6 +381,8 @@ def jlist_papers(src, papers):
         names.setdefault(sid, (j, pub))
     names.setdefault('SER000003515', ('명지법학', '법학연구소'))
     names.setdefault('SER000005834', ('행정법학', '한국행정법학회'))
+    told = Path(src, 'society.json')
+    told = json.loads(told.read_text(encoding='utf-8')) if told.exists() else {}
     issue, seen = {}, collections.defaultdict(collections.Counter)
     for sere, d in lists.items():
         for r in d['rows']:
@@ -442,11 +444,14 @@ def jlist_papers(src, papers):
                 row.update({k: same[0][k] for k in ('y', 'v', 'i') if same[0].get(k)})
             elif r['ym']:
                 row['y'], row['m'] = r['ym'][:4], r['ym'][4:] if r['ym'][4:] != '00' else ''
+                if listed and listed['y'] == row['y']:
+                    row.update(v=listed['v'], i=listed['i'])
             else:
                 continue
             if len(same) == 1:   # (the yearly list's authors, and its volume and issue where the issue left them out)
                 row.update({k: same[0][k] for k in ('a', 'v', 'i') if same[0].get(k) and not row.get(k)})
             row.update({k: r[k] for k in ('fp', 'lp') if r[k]})
+            row.update(told.get(r['id'], {}))
             # M310 ORTE_YN=Y includes previews (e.g. ART003336296). The reader
             # checks sources.json by article id for an actual download.
             # Adding an article ID must not drop words that made a yearly record searchable.

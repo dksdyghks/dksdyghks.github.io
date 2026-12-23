@@ -173,6 +173,7 @@ class TestKCI(unittest.TestCase):
         self.assertEqual(one('선거연구','정치외교학')[0]['j'],'선거연구')
         self.assertEqual(len(one('입법과 정책','정치외교학')),1)
         self.assertEqual(one('스포츠엔터테인먼트와 법','체육')[0]['j'],'스포츠엔터테인먼트와 법')
+        self.assertEqual(one('교육법학연구','교육학')[0]['j'],'교육법학연구')
         self.assertEqual(one('한국정치학회보','정치외교학'),[])
 
     def test_no_records(self):

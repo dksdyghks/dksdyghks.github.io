@@ -11,7 +11,8 @@ from kci_sources import exact_title, normal, plain, unique
 
 # journal: (publisher, source in sources.json, client and journal numbers at 한국학술정보)
 KSTUDY = {'민사법학': ('한국민사법학회', 'kacl', '3710', '31426'), '환경법연구': ('한국환경법학회', 'kela', '3331', '26993'),
-          '상사법연구': ('한국상사법학회', 'korcla', '3040', '3095'), '연세법학': ('연세법학회', 'ysl', '3100', '30285')}
+          '상사법연구': ('한국상사법학회', 'korcla', '3040', '3095'), '연세법학': ('연세법학회', 'ysl', '3100', '30285'),
+          '교육법학연구': ('대한교육법학회', 'ksel', '3023', '2124')}
 # journal: (publisher, source, the society's list, newest first)
 BOARDS = {'의정논총': ('한국의정연구회', 'kpri', 'http://kpri.co.kr/html/sub2_04.html?journal=1'),
           '사회법연구': ('한국사회법학회', 'kassl', 'http://www.kassl.or.kr/html/sub3_01.html?journal=1'),

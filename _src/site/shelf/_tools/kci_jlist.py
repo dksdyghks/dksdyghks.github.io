@@ -4,10 +4,13 @@ shelf/kci/jlist/<sereId>.json — { "sere", "n": the papers KCI counts, "rows": 
   keywords, ORTE_YN (1/0/unknown, may refer to a preview), and the issue's year and month where KCI's theme number carries it (older
   issues), else '').
 
+shelf/kci/society.json — { ART…: { a: [authors](, fp, t) } }: what a journal's society tells of listed papers where KCI's
+  own lists are silent (authors) or plainly wrong (교육법학연구; made as _src/kci-harvest/COVERAGE-20261224.md says).
+
 The list has no authors, no volume and issue, and for newer issues no date. kci_index.py takes a listed paper only where it
 can date it: the paper itself in the OAI gathering, another paper of the same issue there, the same title in KCI's yearly
 list (shelf/kci/bulk), or the theme number; it is left out otherwise until one of them comes. Authors come from the same
-places; a paper known only from this list shows none until the OAI gathering brings it.
+places, then from society.json; a paper in none of them shows none until the OAI gathering brings it.
 
   python3 kci_jlist.py pack <harvest dir> <kci dir>   (the pages read through the 1502 server: <sere>.json =
   {total, at: {first record's offset: [items]}}, or {total, pages: {page of a hundred: [items]}})

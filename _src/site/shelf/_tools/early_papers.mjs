@@ -5,10 +5,20 @@
 // place 'kyobo' or [client, journal] of 한국학술정보; before: the first year KCI knows, from which on no paper is taken.
 import fs from 'node:fs';
 import path from 'node:path';
-import { titleKey, nameKey } from '../early-papers.js';
+import { titleKey, nameKey, personKey } from '../early-papers.js';
 const [, , to, lists] = process.argv, load = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 // (what stands in an issue beside its papers)
-const ASIDE = /^(?:목차|차례|표지|판권|간행사|발간사|발간등기부|편집후기|머리말|권두언|휘보|회칙|회원명부|부록|contents)/;
+const ASIDE = /^(?:목차|차례|표지|판권|간행사|발간사|창간사|축사|송수사|공지사항|논문심사|발간등기부|편집후기|머리말|권두언|휘보|회칙|회원명부|부록|contents)/;
+// 한국학술정보 writes into a title what is none of it: an occasion or a series before it (화갑기념 : …, 특집 1 : … ; …), the journal
+// after it, and hanja in brackets after the Hangul it repeats (상법상의 (商法上) 공정 (公正) 타당한 …)
+const bare = (title, society) => title.replace(/\s*\(([^()]*)\)\s*$/, (m, inside) => (inside.includes(society) ? '' : m))
+  .replace(/^(?:[^:;]*(?:기념|추모 특집|발표|\[ 판례평석 \])|특집[^:;]*|자료|기타|판례평석)\s*:\s/, '').replace(/^.*\s;\s(?:[가-힣]{2,4} : )?/, '')
+  .replace(/\s*\(([\u3400-\u9FFF\uF900-\uFAFF\s]+)\)/g, (m, hanja, at, whole) => {
+    const before = whole.slice(0, at), same = nameKey(hanja);
+    return nameKey(before).endsWith(same) || nameKey(before.split(/\s+/).pop()).includes(same) ? '' : m;
+  });
+// ('이범찬 ( Beom Chan Lee ), 이덕연(역), ( Hans Stoll )')
+const people = (names) => names.split(/,\s*(?![^()]*\))/).map((a) => a.replace(/\([^()]*\)/g, '').trim() || a.replace(/[()]/g, '').trim());
 const journals = [], papers = [], seen = new Set();
 function add(name, society, place, title, by, year, node) {
   const key = titleKey(title);
@@ -16,11 +26,11 @@ function add(name, society, place, title, by, year, node) {
   seen.add(node);
   let j = journals.findIndex((e) => e[0] === name && e[1] === society);
   if (j < 0) j = journals.push([name, society, place]) - 1;
-  papers.push([j, key, by.map(nameKey).filter(Boolean).join('·'), Number(year), node]);
+  papers.push([j, key, by.map(personKey).filter(Boolean).join('·'), Number(year), node]);
 }
 for (const l of load(lists)) {
   if (l.rows) {
-    for (const r of load(l.rows)) if (!l.before || Number(r.year) < l.before) add(r.journal, l.society, l.place, r.title, r.authors.split(/,\s*/), r.year, l.place === 'kyobo' ? `${r.code} ${r.art}` : r.code);
+    for (const r of load(l.rows)) if (!l.before || Number(r.year) < l.before) add(r.journal, l.society, l.place, Array.isArray(l.place) ? bare(r.title, l.society) : r.title, people(r.authors), r.year, l.place === 'kyobo' ? `${r.code} ${r.art}` : r.code);
     continue;
   }
   for (const f of fs.readdirSync(l.dir).sort()) for (const x of load(path.join(l.dir, f)).nodeList || []) {

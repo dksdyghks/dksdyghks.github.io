@@ -80,6 +80,9 @@ class NewIssueTests(unittest.TestCase):
         row = dict(id='ART000000005', j='민사법학', p='한국민사법학회', t='가상 채권의 양도', a=['홍길동'], y='2026', m='09', fp='3', lp='47')
         self.assertEqual(self.find([row], site)['official'], {row['id']: ['kacl', '4000001', '1']})
         self.assertEqual([a.get('pubVN') for a in asked], [None, ['116@0@20260930']])
+        school = dict(row, j='교육법학연구', p='대한교육법학회')
+        self.assertEqual(self.find([school], site)['official'], {row['id']: ['ksel', '4000001', '1']})
+        self.assertEqual(asked[-1]['clientKey'], ['3023'])
 
 
 if __name__ == '__main__':

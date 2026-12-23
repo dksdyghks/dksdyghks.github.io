@@ -7,7 +7,7 @@
 // Input: page objects as made by pdfkit.pageItems(): { W, H, items: [{ s, x, y, w, h }] } (y grows downward).
 // Where it was published is read by cite.js from every line of the first pages (running heads too), the reading here by
 // position standing in when cite.js finds nothing.
-import { PAIRS, VARIANTS, READ_AS, READ_WHOLE } from './hanja.js';
+import { PAIRS, VARIANTS, READ_AS, NAME_AS, READ_WHOLE } from './hanja.js';
 import { printedCitation, issueText as citeIssue, dateText, glyphs, cleanName, plausibleName, notPubDates, stripLinks, nameKey } from './cite.js';
 
 // ---------------------------------------------------------------- hanja → hangul
@@ -23,7 +23,7 @@ function initialRule(syl) {   // 두음법칙 for the first syllable of a word: 
   return String.fromCharCode(0xAC00 + L2 * 588 + V * 28 + T);
 }
 const WORD_START = /[論](?=[叢集文壇考攷])/;   // 論叢 論集 論文 論壇 論考 論攷 begin a word of their own (法學論叢 → 법학논총, 法學論攷 → 법학논고)
-const TEXT_READ = Object.fromEntries(READ_AS.match(/../gu).map((p) => [p[0], p[1]]));
+const readings = (s) => Object.fromEntries(s.match(/../gu).map((p) => [p[0], p[1]])), TEXT_READ = readings(READ_AS), NAME_READ = readings(NAME_AS);
 const WORDS = READ_WHOLE.split(' ').map((w) => [w.slice(0, w.length / 2), w.slice(w.length / 2)]);
 const lead = (syl) => { const c = syl.charCodeAt(0) - 0xAC00; return c >= 0 && c <= 11171 ? Math.floor(c / 588) : -1; };   // its first consonant (ㄷ 3, ㅈ 12)
 const tail = (syl) => { const c = syl.charCodeAt(0) - 0xAC00; return c >= 0 && c <= 11171 ? c % 28 : -1; };              // its last (none 0, ㄴ 4)
@@ -89,7 +89,7 @@ export function personName(s) {   // a person's name as a library writes it (林
 }
 export const isSurnameStart = (t) => SURNAMES.has(String(t)[0]) || SURNAMES2.has(String(t).slice(0, 2));
 function hanjaName(s) {   // 金大仁 → 김대인 (the surname and the given name's first syllable by the initial-sound rule); 安요환 → 안요환
-  const cs = [...s], r = cs.map((ch) => (/[가-힣]/.test(ch) ? ch : readHan(ch)));
+  const cs = [...s], r = cs.map((ch) => (/[가-힣]/.test(ch) ? ch : NAME_READ[ch.normalize('NFC')] || readHan(ch)));
   if (!r.length || r.some((x) => !x)) return null;
   const sur = SURNAMES2.has(r[0] + (r[1] || '')) && r.length >= 3 ? 2 : 1;
   if (IS_HAN.test(cs[0])) r[0] = initialRule(r[0]);

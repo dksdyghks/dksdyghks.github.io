@@ -2,8 +2,11 @@
 // DBpia, 한국학술정보 or 교보 스콜라, each at a place of its own; kci/early.json holds where, told by journal, title, author and
 // year. The file is made by _tools/early_papers.mjs and asked for once, when the first such paper is shown.
 import * as papers from './papers.js';
+import * as naming from './naming.js';
 export const titleKey=t=>papers.norm(papers.mainTitle(t || ''));
 export const nameKey=a=>papers.norm(String(a || ''));
+// (金孝全 is 김효전 as a person's name, 금효전 as a word; 智烈 is written 지열 or 지렬, 石龍 석용 or 석룡)
+export const personKey=a=>naming.soft(nameKey(naming.personName(a) || a));
 // (many schools have a 법학연구: there the publisher must be the same)
 const SHARED=new Set(['법학연구','법학논총']);
 let table=null, asked=null, last=0;
@@ -26,8 +29,9 @@ export function load(done) {
 export function earlyPaper({t,a=[],y,journal,publisher}) {
   const j=nameKey(journal), key=titleKey(t);
   if (!table || !key || !table.names.has(j)) return;
-  const by=a.map(nameKey), year=Number(y), pub=nameKey(publisher);
-  const found=(table.at.get(j+'|'+key) || []).filter(e=>{
+  const by=a.map(personKey), year=Number(y), pub=nameKey(publisher);
+  // (one list sets a subtitle off by a colon, the other by nothing: there the whole title is the key)
+  const found=(table.at.get(j+'|'+key) || table.at.get(j+'|'+nameKey(t)) || []).filter(e=>{
     if (SHARED.has(j) && !(pub && (pub.includes(nameKey(e.j[1])) || nameKey(e.j[1]).includes(pub)) && pub.length>5)) return false;
     const near=Math.abs(e.year-year)<=1, same=e.by.some(n=>by.includes(n)), latin=n=>/^[a-z]+$/.test(n);
     return near && (same || (key.length>=12 && (!e.by.length || !by.length || (e.by.some(latin) && by.some(latin)))));

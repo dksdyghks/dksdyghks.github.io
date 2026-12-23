@@ -178,7 +178,7 @@ function officialRoute(j, record) {
     return {type:'pdf',directFirst:true,label:'성균관법학 PDF',url:`https://sls.skku.edu/_res/sls/etc/${key}_${part}.pdf`};
   // The society's own page for the paper, with its PDF behind a button whose address is new with every visit: the page is the link.
   const own=Object.hasOwn(societyPapers,j) && societyPapers[j];
-  if (own && source===own[0] && part==='1' && (own[0]==='dbps'?/^\d{8}$/:/^[1-9]\d{6}$/).test(key))
+  if (own && source===own[0] && part==='1' && (own[0]==='dbps'?/^\d{8}$/:/^[1-9]\d{5,6}$/).test(key))
     return {type:'article',free:true,format:'pdf',label:own[1]+' 논문 페이지',...(own[0]==='dbps'
       ? {from:true,url:`https://www.dbpia.co.kr/Society/articleDetail/NODE${key}?pubId=${own[2]}&selPid=&isView=N`}
       : {url:`https://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=${own[2]}&pubKey=${own[3]}&detailKEYN=${key}`})};

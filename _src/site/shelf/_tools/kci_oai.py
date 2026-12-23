@@ -34,7 +34,7 @@ EARLIEST = datetime.date(2013, 3, 21)   # KCI OAI's earliestDatestamp (Identify)
 BUDGET = int(os.environ.get('KCI_BUDGET', 25 * 60))   # seconds a run may take (a long gathering elsewhere may give more)
 LAWISH = re.compile(r'법|입법|헌정|선거|의정|인권|정치|규제|행정')
 # Journals law scholars publish in that KCI files under another subject (정치학, 체육 등): taken whatever their category.
-ALSO = {'선거연구', '입법과정책', '의정연구', '의정논총', '스포츠엔터테인먼트와법'}
+ALSO = {'선거연구', '입법과정책', '의정연구', '의정논총', '스포츠엔터테인먼트와법', '교육법학연구'}
 
 
 def load_json(path):

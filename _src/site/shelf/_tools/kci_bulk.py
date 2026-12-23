@@ -9,14 +9,14 @@ already brought the same paper (the same title in the same year). Its keywords s
   shelf/kci/bulk/<year>.json   [{ t, a: [authors], j, p, sn, y, v, i, fp, lp, kw }], by journal, volume, issue, page
   shelf/kci/bulk/index.json    { years: { "<year>": count }, files: { "<year>": "<the list's 데이터기준일>" } }
 
-A paper is taken as law by KCI's subject (…> 법학 …, 과학기술과법), by the journal (선거연구, 입법과정책, 의정연구,
-의정논총, as kci_oai.py), or because the OAI gathering already holds law papers of that journal.
+A paper is taken as law by KCI's subject (…> 법학 …, 과학기술과법), by the journal (ALSO), or because the
+OAI gathering already holds law papers of that journal.
 
   python3 kci_bulk.py <file.csv | pages.json> <shelf/kci>
 """
 import csv, json, os, re, sys
+from kci_oai import ALSO
 
-ALSO = {'선거연구', '입법과정책', '의정연구', '의정논총', '스포츠엔터테인먼트와법'}   # (as kci_oai.py)
 COLS = ('논문명(국문)', '논문명(영어)', '저자', '공동저자', '학술지명(국문)', '발행기관명(국문)', '발행년', '권', '호',
         '시작페이지', '끝페이지', '키워드(국문)', '주제분야', '국제표준연속간행물', '데이터기준일')
 

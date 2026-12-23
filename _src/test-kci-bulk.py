@@ -331,6 +331,28 @@ class JournalListTests(BulkTests):
         self.assertEqual(next(x.split('\t')[8] for x in lines if x.startswith('ART000000003\t')), '0')
         self.assertEqual(sorted(struct.unpack('<5I', Path(out, 'ids.bin').read_bytes())), [0, 0, 1, 2, 3])
 
+    def test_a_listed_paper_takes_its_issue_from_the_menu_and_its_authors_from_the_society(self):
+        harvest = Path(self.tmp.name, 'harvest')
+        harvest.mkdir()
+        items = [item('ART000000011', 'VOL000000001', '학교規則의 性質', theme='001288200212010', sere='001288', kw='학교'),
+                 item('ART000000012', 'VOL000000002', '교사의 권리', sere='001288'),
+                 item('ART000000013', 'VOL000000002', '부모의 권리', sere='001288'),
+                 item('ART000000014', 'VOL000000003', '다른 해의 권호', theme='001288200306010', sere='001288')]
+        (harvest / '001288.json').write_text(json.dumps({'total': 4, 'at': {'0': items}}))
+        kci_jlist.pack(str(harvest), self.kci)
+        menu = {'VOL000000001': ['2002', '14', '2'], 'VOL000000002': ['1997', '9', ''], 'VOL000000003': ['2004', '16', '1']}
+        Path(self.kci, 'issue-years.json').write_text(json.dumps({'001288': menu}))
+        Path(self.kci, 'journals.json').write_text(json.dumps({'sere': {'001288': {'j': '교육법학연구', 'p': '대한교육법학회'}}}))
+        def built():
+            return {r['id'][-2:]: tuple(r.get(k, '') for k in ('y', 'm', 'v', 'i', 'fp', 'a')) for r in kci_index.jlist_papers(self.kci, {})}
+        bare = {'11': ('2002', '12', '14', '2', '1', ''), '12': ('1997', '', '9', '', '1', ''),
+                '13': ('1997', '', '9', '', '1', ''), '14': ('2003', '06', '', '', '1', '')}   # (list and menu disagree: no volume is claimed)
+        self.assertEqual(built(), bare)
+        Path(self.kci, 'society.json').write_text(json.dumps({'ART000000011': {'a': ['홍길동', '성춘향'], 'fp': '7'}, 'ART000000012': {'a': ['이몽룡']}}))
+        self.assertEqual(built(), {**bare, '11': ('2002', '12', '14', '2', '7', ['홍길동', '성춘향']), '12': ('1997', '', '9', '', '1', ['이몽룡'])})
+        # KCI's own record, once gathered, stands instead
+        self.assertNotIn('ART000000011', [r['id'] for r in kci_index.jlist_papers(self.kci, {'ART000000011': {'j': '교육법학연구', 'y': '2002'}})])
+
 
 class StateTests(unittest.TestCase):
     """The published files carry the papers' numbers from one build to the next."""

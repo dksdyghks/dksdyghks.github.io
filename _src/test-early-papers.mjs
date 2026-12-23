@@ -1,10 +1,12 @@
 // The papers older than KCI's numbers: told by journal, title, author and year, and led to their own page at the society's DBpia.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 const url = (n, pub) => `https://www.dbpia.co.kr/Society/articleDetail/NODE${n}?pubId=${pub}&selPid=&isView=N`;
 for (const dir of ['site/shelf', '../1502']) {
-  const m = await import(new URL(dir + '/early-papers.js', import.meta.url));
+  const m = await import(new URL(dir + '/early-papers.js', import.meta.url)), { personName } = await import(new URL(dir + '/naming.js', import.meta.url));
   test(dir + ' an old paper leads to its own page, and only when it is surely that one', () => {
     const ask = (t, a, y, journal = '行政法硏究', publisher = '행정법이론실무학회') => m.earlyPaper({ t, a, y, journal, publisher })?.url;
     assert.equal(ask('裁量의 限界', ['洪吉東'], '1998'), undefined);   // (before the list is there)
@@ -22,6 +24,15 @@ for (const dir of ['site/shelf', '../1502']) {
     assert.equal(ask('판례평석', [], '1998'), undefined);
     assert.equal(ask('행정지도의 성질에 관한 한 고찰', ['성춘향'], '1999'), url('00000004', 10675));   // (the society's list names nobody)
     assert.equal(ask('재량의 한계와 통제에 관한 연구', ['홍길동'], '1998', '공법연구'), undefined);
+    // a library's hanja names, read as names; a subtitle one list sets off by a colon and the other by nothing
+    m.read({ journals: [['행정법연구', '행정법이론실무학회', 10675]], papers: [[0, '행정재량의통제독일법을중심으로', '김길진', 1998, '00000006'], [0, '행정지도론', '홍지열', 1998, '00000007']] });
+    assert.equal(ask('行政裁量의 統制 :獨逸法을 中心으로', ['金吉\uf971'], '1998'), url('00000006', 10675));
+    assert.equal(ask('行政裁量의 統制 :獨逸法을 中心으로', ['李吉\uf971'], '1998'), undefined);
+    assert.equal(ask('行政指導論', ['洪智烈'], '1998'), url('00000007', 10675));
+    // one list in hanja, the other in Hangul: 沈 is 심, 樂 락 · 낙, 龍 룡 · 용 in a name, whichever of its codes is used
+    assert.deepEqual(['沈吉東', '\uf972吉東', '洪樂賢', '\uf90a吉東', '李石\uf9c4', '兪宅東'].map(personName), ['심길동', '심길동', '홍낙현', '김길동', '이석용', '유택동']);
+    m.read({ journals: [['행정법연구', '행정법이론실무학회', 10675]], papers: [['沈吉東', 1], ['成樂賢', 2], ['洪石龍', 3], ['俞吉鎮', 4]].map(([a, n]) => [0, '행정지도론', m.personKey(a), 1998, '0000000' + n]) });
+    assert.deepEqual(['심길동', '성낙현', '성락현', '홍석용', '홍석룡', '유길진', '沈吉東', '침길동'].map((a) => ask('行政指導論', [a], '1998')?.match(/NODE0*(\d)/)[1]), ['1', '2', '2', '3', '3', '4', '1', undefined]);
     m.read({ journals: [['교육법학연구', '대한교육법학회', [3023, 2124]], ['계간 저작권', '한국저작권위원회', 'kyobo']], papers: [
       [0, '학교규칙의법적성질', '홍길동', 1995, '2490001'], [1, '저작권법개정의방향', '성춘향', 1990, '4010025780001 10330001']] });
     const at = (t, a, y, journal) => m.earlyPaper({ t, a, y, journal }) || {}, ed = at('學校規則의 法的 性質', ['홍길동'], '1995', '敎育法學硏究'), kc = at('저작권법 개정의 방향', ['성춘향'], '1990', '계간 저작권');
@@ -29,6 +40,18 @@ for (const dir of ['site/shelf', '../1502']) {
     assert.deepEqual([kc.type, kc.label, kc.url], ['pdf', '계간 저작권 PDF · 교보 스콜라', 'https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010025780001&artlNum=10330001&mmbrId=external&termlDvsnCode=P']);
   });
 }
+test('the list is made from a society\'s rows: titles without occasion, series and repeated hanja, names without their Latin form', () => {
+  const dir = mkdtempSync(tmpdir() + '/early-'), row = (code, title, authors, year = '1990') => ({ journal: '가상법학', title, authors, year, code, art: '1' });
+  writeFileSync(dir + '/rows.json', JSON.stringify([
+    row('100001', '상법상의 (商法上) 공정 (公正) 타당한 회계', '홍길동 ( Gil Dong Hong ), 성춘향(역)'), row('100002', '가상 교수 화갑기념 : 환경권의 성질 ( 한국가상법학회 , 가상법학 , 제 8 권 )', '( Hans Muster )'),
+    row('100003', '특집 1 : 폐기물 ; 물(水)의 법리', '이몽룡'), row('100004', '창간사', '홍길동'),
+    row('100006', '상법 (商法) 총칙 (總則) [ 판례평석 ] : 표견지배인의 책임', '홍길동'), row('100007', '不動產과 價值', '洪吉東'), row('100005', '이미 KCI에 있는 논문', '홍길동', '2002')]));
+  writeFileSync(dir + '/lists.json', JSON.stringify([{ rows: dir + '/rows.json', society: '한국가상법학회', place: [3999, 11111], before: 2002 }]));
+  execFileSync(process.execPath, [new URL('site/shelf/_tools/early_papers.mjs', import.meta.url).pathname, dir + '/early.json', dir + '/lists.json']);
+  assert.deepEqual(JSON.parse(readFileSync(dir + '/early.json', 'utf8')), { journals: [['가상법학', '한국가상법학회', [3999, 11111]]],
+    papers: [[0, '상법상의공정타당한회계', '홍길동·성춘향', 1990, '100001'], [0, '환경권의성질', 'hansmuster', 1990, '100002'], [0, '물수의법리', '이몽용', 1990, '100003'],
+      [0, '표견지배인의책임', '홍길동', 1990, '100006'], [0, '부동산과가치', '홍길동', 1990, '100007']] });
+});
 test('the list served has the shape the app reads', { skip: !existsSync(new URL('../1502/kci/early.json', import.meta.url)) }, () => {
   const d = JSON.parse(readFileSync(new URL('../1502/kci/early.json', import.meta.url), 'utf8')), seen = new Set();
   assert.ok(d.papers.length > 3000);

@@ -171,8 +171,9 @@ for(const room of ['0608','1502']){
    }
    // These societies give each paper on a page of its own, its PDF behind the button there: one press from the file, so it counts as one.
    for(const [j,p,good,url,from,bads] of [
-     ['민사법학','한국민사법학회',['kacl','1234567','1'],'https://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=3710&pubKey=31426&detailKEYN=1234567',false,[['kacl','123456','1'],['kela','1234567','1'],['kacl','1234567','2']]],
+     ['민사법학','한국민사법학회',['kacl','1234567','1'],'https://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=3710&pubKey=31426&detailKEYN=1234567',false,[['kacl','12345','1'],['kela','1234567','1'],['kacl','1234567','2']]],
      ['환경법연구','한국환경법학회',['kela','1234567','1'],'https://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=3331&pubKey=26993&detailKEYN=1234567',false,[['kacl','1234567','1']]],
+     ['교육법학연구','대한교육법학회',['ksel','123456','1'],'https://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=3023&pubKey=2124&detailKEYN=123456',false,[['ksel','12345','1'],['kfl','123456','1']]],
      ['상사법연구','한국상사법학회',['korcla','1234567','1'],'https://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=3040&pubKey=3095&detailKEYN=1234567',false,[['korcla','123','1'],['ysl','1234567','1']]],
      ['의정논총','한국의정연구회',['kpri','488344','1'],'http://kpri.co.kr/html/sub2_04.html?pageNm=article&journal=1&code=488344',false,[['kpri','4883/4','1'],['kassl','488344','1'],['kpri','488344','2']]],
      ['사회법연구','한국사회법학회',['kassl','491169','1'],'http://www.kassl.or.kr/html/sub3_01.html?pageNm=article&journal=1&code=491169',false,[]],
