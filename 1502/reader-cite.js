@@ -127,7 +127,7 @@ export class ReaderCite {
       // copied: 헌재 2014. 12. 19. 2013헌다1, 판례집 26-2하, 1 (the short form is in the box's 인용, with its own copy)
       // (until its book is read, the number alone, said so — never '판례집 25-2, 398' where 25-2상 and 25-2하 differ: citeCopy)
       head.textContent = cite(d); v.copy = () => citeCopy(d).text; v.note = () => citeCopy(d).note;
-      body.innerHTML = caseView(d); this.reasoningPanel(body,d); wireCase(body, d, { copy: (t, note) => this.copy(t, note), onBook: () => this.notePlace() });
+      body.innerHTML = caseView(d); this.reasoningPanel(body,d); wireCase(body, d, { copy: (t, note) => this.copy(t, note), onBook: () => { head.textContent = cite(d); this.notePlace(); } });
       this.notePlace();
     };
     let d;
@@ -280,8 +280,8 @@ export class ReaderCite {
     const paint = () => {
       rows.innerHTML = state.list.map((x, i) => digest
         ? '<button type="button" class="case-ln" data-digest="' + i + '">' + esc(x.title || x.path || '결정요지') + '</button>'
-        : '<button type="button" class="case-ln" data-case="' + esc(x.no) + '">' + esc(x.no) + '</button> ' + esc(x.result || '')
-          + (x.date ? ' · ' + esc(x.date) : '') + (x.oldName ? ' · 구 ' + esc(x.oldName) : '')
+        : '<button type="button" class="case-ln" data-case="' + esc(x.no) + '">' + esc(x.no + (x.joined ? '등' : '')) + '</button> ' + esc(x.result || '')
+          + (x.date ? ' · ' + esc(x.date) : '') + (x.was ? ' · ' + esc(x.was) : x.oldName ? ' · 구 ' + esc(x.oldName) : '')
       ).join('<br>');
       if (state.list.length) rows.append(el('br'));
       status.textContent = state.limited ? '일부 조회에 실패했습니다. ' : state.cut ? '조회 범위가 제한되어 일부 결정이 빠질 수 있습니다. '
@@ -298,17 +298,17 @@ export class ReaderCite {
         let result, limited = false;
         if (digest) result = await casesMod.byHolding(ref, page);
         else {
-          try { result = await (full || this.o.reviewed)(law, art, para, page); }
+          try { result = await (full ? full(law, art, para, page, false, sub) : this.o.reviewed(law, art, para, page, sub)); }
           catch (error) {
             if (page !== 1 || !full || !this.o.reviewed) throw error;
-            result = await this.o.reviewed(law, art, para, 1);
+            result = await this.o.reviewed(law, art, para, 1, sub);
             limited = true;
           }
         }
         if (!current()) return;
         if (!result?.rows?.length && (page > 1 || result?.total > 0)) throw new Error('Empty result page');
         state.list = page === 1 ? result.rows : state.list.concat(result.rows);
-        Object.assign(state, { page, limited, cut:result.cut, total:result.total || state.list.length });
+        Object.assign(state, { page, limited, cut:result.cut || result.miss === 'part', total:result.total || state.list.length });
         paint();
         this.notePlace();
       } catch (error) {
@@ -346,16 +346,17 @@ export class ReaderCite {
     head.textContent = `구 ${w.name} ${lbl}`; v.copy = `구 ${w.name} ${lbl}${w.date ? ` (${w.date} 전부개정 전)` : ''}`;
     const words = citeWords(r.ctx, [w.name, r.law]);
     let suc = null;
-    try { suc = typeof lawsMod.successor === 'function' ? await lawsMod.successor(w.name, r.art, w.date || '', { words }) : null; } catch (e) { suc = null; }
+    try { suc = typeof lawsMod.successor === 'function' ? await lawsMod.successor(w.name, r.art, w.date || '', { words, sub: r.sub }) : null; } catch (e) { suc = null; }
     if (this.noteView !== v) return;
     const band = `<p class="lc-ahead lc-old">${esc((suc && suc.note) || oldBand(r.old, r.by || 'paper'))}</p>`;
     const old = suc && suc.old && suc.old.text ? suc.old : null;
     const located = old && lawsMod.citationPart(old,r);
     const then = old ? `${located ? "" : '<p role="status">해당 항·호를 특정하지 못했습니다.</p>'}<div class="cs-name">그때 조문 · ${artLabel(r)}${old.title ? `(${esc(old.title)})` : ''}</div>${old.d ? `<div class="cs-meta">${esc(dateText(String(old.d).replace(/-/g, '')))} 공포된 조문</div>` : ''}`
       + `<div class="lc-t">${paras(old).map((t, k) => `<p class="${located?.pick === k + 1 ? 'on' : ''}">${linkCases(t)}</p>`).join('')}</div>` : '';
-    if (old) v.copy = `구 ${w.name} ${lbl}${w.date ? ` (${w.date} 전부개정 전)` : ''}\n${located?.text || '항·호 미확인'}`;
+    const until = (suc && suc.day) || w.date;
+    if (old) v.copy = `구 ${w.name} ${lbl}${until ? ` (${until} 전부개정 전)` : ''}\n${located?.text || '항·호 미확인'}`;
     const cs = (suc && suc.candidates) || [];
-    const why = { map: '신구 대비', title: '제목이 같음', text: '내용이 비슷함', words: '본문 낱말', same: '같은 번호' };
+    const why = { map: '신구 대비', title: '제목이 같음', text: '내용이 비슷함', words: '본문 낱말' };
     const succ = cs.length ? `<div class="cs-name">이어받은 현행 조문${cs.some((c) => c.why === 'map') ? '' : '(후보)'}</div><p class="lc-succ">${cs.map((c) => `<button type="button" class="case-ln" data-art="${esc(`${c.law} ${artLabel(c)}`)}">${esc(c.law)} ${artLabel(c)}</button>${c.title ? `(${esc(c.title)})` : ''}${why[c.why] ? ` · ${why[c.why]}` : ''}`).join('<br>')}</p>`
       : `<p class="cs-wait">${navigator.onLine === false ? unreached({ code: 'offline' }, '이어받은 현행 조문을') : '이어받은 현행 조문을 찾지 못했습니다. 국가법령정보센터의 신구법 비교에서 확인하세요.'}</p>`;
     const nowName = (suc && suc.now) || w.now || r.law;
@@ -363,7 +364,7 @@ export class ReaderCite {
     // (the decisions on it: asked under the old name and number — a same-name 전부개정's old number is today's too: not asked)
     const fold = w.kind === 'rename' ? `<details class="cs-fold" data-reviewed><summary>이 조문을 심판한 헌재 결정</summary><p></p></details>` : '';
     body.innerHTML = band + then + succ + links + fold;
-    if (fold) this.wireReviewed(body, w.name, r.art, r.para);
+    if (fold) this.wireReviewed(body, w.name, r.art, r.para, r.sub);
     this.notePlace();
   }
   // near where it was opened: below that point when there is room, else above. The side is chosen once, for the room the
@@ -527,7 +528,7 @@ export class ReaderCite {
   passage(text, first, last = first, fallback = '') {
     const {where, printed} = this.citationPage(first, last);
     const source = this.o.sourceLine ? this.o.sourceLine() : '';
-    const line = [this.o.title, source || fallback, where].filter(Boolean).join(' · ');
+    const line = [this.o.citeTitle?.() || this.o.title, source || fallback, where].filter(Boolean).join(' · ');
     return {text:text.trim(), source:line, printed};
   }
   copyQuote(text, first, last = first) {

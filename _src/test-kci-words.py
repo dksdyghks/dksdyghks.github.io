@@ -43,14 +43,32 @@ class ReadingTests(unittest.TestCase):
             self.assertGreater(len(files['x/%s%d.bin' % (letter, held(letter, p))]), 2, (letter, p))
 
 
+class RowTests(unittest.TestCase):
+    def test_a_name_printed_with_its_letters_apart_is_one_word(self):
+        row = kci_index.row_of(dict(id='ART000000001', t='제목', y='2025', a=['홍 길 동', '홍 길', '남궁 길동', '마리 홍', 'Hong Gildong']), 0)
+        self.assertEqual(row.split('\t')[11], '홍길동·홍길·남궁 길동·마리 홍·Hong Gildong')
+
+
 class OneRowTests(unittest.TestCase):
     paper = dict(j='학술지', p='학회', y='2025', v='3', i='1', fp='10', a=['갑'])
 
     def test_a_paper_registered_twice_stands_once(self):
         a, b = dict(self.paper, id='ART000000001', t='논문의 제목'), dict(self.paper, id='ART000000002', t='논문의 제목', ab='초록')
         self.assertEqual(kci_index.one_each([a, b]), ([b], {'ART000000001': 'ART000000002'}))
-        for other in (dict(b, a=['을']), dict(b, fp='11'), dict(b, t='논문의 제목 (2)'), dict(b, i='2')):
+        for other in (dict(b, a=['을']), dict(b, t='논문의 제목 (2)'), dict(b, i='2')):
             self.assertEqual(kci_index.one_each([a, other]), ([a, other], {}))
+
+    def test_a_paper_registered_anew_stands_as_it_was_mended(self):
+        # its pages, its title or its publisher's name: one issue has no two papers of one title and author, nor two on the same pages
+        a = dict(self.paper, id='ART000000001', t='가상 판결의 검토 - 대법원 2008다1 판결', fp='1', lp='48', doi='10.1000/a')
+        for b in (dict(a, fp='277', lp='322'), dict(a, t='가상 판결의 검토 - 대법원 2018다1 판결'), dict(a, t='가상 판결의 검토'), dict(a, p='사단법인 학회')):
+            b['id'] = 'ART000000002'
+            self.assertEqual(kci_index.one_each([dict(a), b]), ([b], {'ART000000001': 'ART000000002'}), b)
+        half = dict(a, id='ART000000002', fp='48', lp='')
+        self.assertEqual(kci_index.one_each([a, half]), ([a], {'ART000000002': 'ART000000001'}))
+        for other in (dict(a, t='정오표: ' + a['t']), dict(a, t='전혀 다른 글'), dict(a, t='가상 판결의 검토', a=['갑', '을'])):
+            other['id'] = 'ART000000002'
+            self.assertEqual(kci_index.one_each([a, other]), ([a, other], {}), other)
 
     def test_the_number_whose_text_opens_is_kept_with_what_the_other_says(self):
         a = dict(self.paper, id='ART000000001', t='논문의 제목', open=1, c=3)
@@ -62,6 +80,17 @@ class OneRowTests(unittest.TestCase):
         self.assertEqual(kci_index.one_each([dict(a), copy]), ([dict(a, annual_kw='통신망, 규제')], {}))
         for other in (dict(copy, t='전혀 다른 글'), dict(copy, fp='11')):
             self.assertEqual(kci_index.one_each([a, other]), ([a, other], {}))
+
+    def test_a_yearly_copy_with_other_pages_authors_or_the_journal_s_old_name(self):
+        a = dict(self.paper, id='ART000000001', t='가상 조약의 해석', a=['갑', '을'], lp='30', p='가대학교 법학연구소')
+        copy = {**a, 'id': '', 'p': '법학연구소'}
+        for r in (copy, dict(copy, fp='12', lp='32'), dict(copy, a=['을', '갑'])):
+            self.assertEqual(kci_index.one_each([a, r]), ([a], {}), r)
+        for r in (dict(copy, a=['을', '갑'], fp='12'), dict(copy, i='2'), dict(copy, t='가상 조약의 해석 (2)', fp='12')):
+            self.assertEqual(kci_index.one_each([a, r]), ([a, r], {}), r)
+        for old, new in kci_index.RENAMED.items():
+            self.assertEqual(kci_index.annual_record(dict(copy, j=old[0], p=old[1])), dict(copy, j=new[0], p=new[1]))
+        self.assertEqual(kci_index.annual_record(dict(copy, j='통상법률', p='다른 곳')), dict(copy, j='통상법률', p='다른 곳'))
 
 
 if __name__ == '__main__':

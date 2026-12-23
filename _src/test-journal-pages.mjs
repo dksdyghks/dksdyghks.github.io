@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { journalPage } from './site/shelf/journal-pages.js';
 test('a journal without KCI originals leads to where its issues stand',()=>{
   assert.equal(journalPage('국제법평론','국제법평론회').service,'교보 스콜라');
-  assert.equal(journalPage('계간 저작권','한국저작권위원회').service,'');
+  assert.equal(journalPage('계간 저작권','한국저작권위원회').service,'교보 스콜라');
   assert.ok(journalPage('재산･법연구','한국재산⋅법학회'));   // (however a dot is written)
   // the pages the owner saw give the originals to anyone, 2026-12-22
   for(const [j,p,host] of [['상사법연구','한국상사법학회','www.korcla.net'],['노동법연구','서울대학교노동법연구회','snull.me'],['재산법연구','한국재산법학회','propertylaw.jams.or.kr'],

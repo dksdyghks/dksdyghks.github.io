@@ -94,6 +94,12 @@ export function authorsOf(row) {
 }
 const cut = (s) => { const t = s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim(); const at = t.lastIndexOf(' ', 150); return t.length > 150 ? t.slice(0, at > 60 ? at : 150).trim() : t; };
 export const nameOf = (authors, title) => (authors && authors.length && title ? cut(naming.authorText(authors) + '_' + title) : '');
+// the whole title for its citation, as the search writes it, where a file's name has less of it (no subtitle, no quotation
+// marks); '' where the name says all of it
+export function fullTitle(title, name) {
+  const t = papers.tidyTitle(bare(title)).replace(/\s*[*†‡∗※]+$/, '').normalize('NFC');
+  return t.length > 300 || t === naming.filedBy(name)[1] ? '' : t;
+}
 // KCI's own number in a file's name: KCI_FI003343883.pdf, ART003343883.pdf
 export const numberOf = (name) => kci.artiIdOf(name) || (/^(ART\d{9})(?:\s*\(\d+\))?(?:\.pdf)?$/i.exec(String(name || '').trim()) || [])[1]?.toUpperCase() || '';
 
@@ -347,7 +353,7 @@ export async function lineOf(row, printed = null, pages = null) {
       if (ms.size === 1) r = { ...r, m: String([...ms][0]) };
     }
   }
-  let issue = papers.issueText({ journal: r.journal, v: r.v, i: r.i });
+  let issue = papers.issueText({ journal: r.journal, v: r.v, i: r.i, y: r.y });
   const want = [r.v, r.i].filter(Boolean).map((n) => String(n).replace(/^0+(?=\d)/, '')), p = printed || {};
   if (want.length && UNIT.test(p.issue || '') && want.every((n) => digits(p.issue).includes(n)) && digits(p.issue).length <= want.length + 1) issue = String(p.issue).trim();
   const ym = r.m ? `${r.y}-${String(r.m).padStart(2, '0')}` : String(r.y);
@@ -356,6 +362,18 @@ export async function lineOf(row, printed = null, pages = null) {
 }
 
 /* ---------- laid over what the shelf has ---------- */
+// The whole title (fullTitle) of a paper whose name and line are in order: of the papers of its journal and year, the one that
+// bears its title and its authors, in that issue — a few small files of the index, where a question by words takes many. null: none
+export async function titleOf(name, line) {
+  const y = +String(line.date || '').slice(0, 4), found = new Set();
+  const all = y ? (await kciq.journals()).filter((j) => jkey(j[0]) === jkey(line.journal)) : [], its = all.filter((j) => jkey(naming.societyOf(j[0], j[1])) === jkey(line.society));
+  for (const [journal, publisher] of its.length ? its : all)
+    for (const row of (await kciq.search('', { journal: journal + '\u0001' + publisher, y0: y, y1: y, sort: 'new', size: 999 })).rows) {
+      const l = namedAs(name, { row, authors: authorsOf(row) || [], title: rowMain(row.t) }) && await lineOf(row);
+      if (l && sameIssue(line, l)) found.add(fullTitle(row.t, name));
+    }
+  return found.size === 1 ? [...found][0] : null;
+}
 const jkey = (s) => letters(String(s || ''));
 // The name a file should have: the record's, where it still has its own (free), says no author, gives the title to someone
 // the record does not know, or broke the title off in the middle. '' leaves it as it is.

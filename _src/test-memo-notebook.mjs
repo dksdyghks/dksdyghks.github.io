@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import { appText } from './lib-app-source.mjs';
+import { loadShelf } from './lib-module-harness.mjs';
 
 for(const dir of ['site/shelf','../1502','../0608']){
   const s=await import(new URL(dir+'/store.js',import.meta.url));
@@ -76,5 +77,33 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       for(const d of parsed)for(const m of d.notes)actual.push([d.fileId,m.id,m.body.length]);
     }
     assert.deepEqual(actual,data.documents.flatMap(d=>d.notes.map(m=>[d.fileId,m.id,m.body.length])));
+  });
+}
+for (const dir of ['site/shelf/','../1502/','../0608/']) {
+  const here=new URL(dir,import.meta.url), noop=()=>{};
+  test(dir+' 메모 without a memo has no number and nothing to copy; a card shows its passage at once',async()=>{
+    const bar={hidden:true},parts={},part=q=>parts[q]||={parentElement:bar,dataset:{},addEventListener:noop},root={isConnected:true,addEventListener:noop};
+    let docs=[];
+    const {renderMemoView}=await loadShelf(here,'app-memos.js',{S:{view:{kind:'memos'},index:{},state:{files:{}}},ROOM:'1502',I:{},shared:{},esc:String,el:()=>root,$:part,setAttr:noop,liveFiles:()=>[],notebookInfo:()=>'',checkNotebook:noop,
+      printedOf:()=>null,printedOffsets:async()=>new Map(),store:{mendEvidence:noop,readingMemoRecords:async()=>docs,memoSearch:rows=>()=>rows,memoTopics:()=>[]}});
+    renderMemoView({querySelector:()=>null,replaceChildren:noop});
+    await new Promise(setImmediate);assert.equal(bar.hidden,true);assert.match(parts['.mn-results'].innerHTML,/메모가 없습니다/);
+    docs=[{fileId:'p1',notes:[{id:'n',p:0,end:0,body:'내 기록',quote:'고른 구절'}]}];
+    await root._reload();assert.equal(bar.hidden,false);assert.equal(parts['.mn-count'].textContent,'1개 메모 · 1편');
+    assert.match(parts['.mn-results'].innerHTML,/고른 구절/);assert.doesNotMatch(parts['.mn-results'].innerHTML,/<details/);
+  });
+  test(dir+' 관리 opens on a press and closes on Esc, from its button or a tool of it, the focus back on the button',async()=>{
+    const made=[],node=()=>({append:noop,before:noop,after:noop,querySelectorAll:()=>[],querySelector:()=>node(),setAttribute(k,v){this[k]=v;},focus(){focused=this;}});
+    let focused=null;
+    const {layoutMemoTools}=await loadShelf(here,'app-draw.js',{document:{createElement:()=>{const x=node();made.push(x);return x;}}},{expose:['layoutMemoTools']});
+    layoutMemoTools({querySelector:()=>({querySelector:q=>q==='.mn-controls'?null:node()})});
+    const manage=made.find(x=>x.textContent==='관리'),tools=made.find(x=>x.id==='mn-tools'),open=()=>[tools.hidden===false,manage['aria-expanded']];
+    assert.equal(tools.hidden,true);
+    for(const from of [manage,tools]){
+      manage.onclick();assert.deepEqual(open(),[true,'true']);focused=null;
+      from.onkeydown({key:'Tab'});assert.deepEqual(open(),[true,'true']);
+      from.onkeydown({key:'Escape'});assert.deepEqual(open(),[false,'false']);assert.equal(focused,manage);
+    }
+    focused=null;manage.onkeydown({key:'Escape'});assert.equal(focused,null,'closed already: Esc is not taken');
   });
 }

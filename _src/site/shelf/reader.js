@@ -415,7 +415,7 @@ export class Reader {
     // (only now: read from the same PDF worker, the words of the first pages and the outline held up the page to be shown)
     this.sampleStats();
     this.loadOutline();
-    this.loadMemos();   // (their traces on the pages, and the panel's count)
+    this.memoBack();   // (the memos' traces on the pages, and the panel's count)
   }
   // the pages on screen all have their drawing or their picture; resolves at once if so, else when they do (or after ms)
   inViewPainted() {
@@ -440,7 +440,7 @@ export class Reader {
     this.texts = index.pages || this.texts;
     if (this.texts !== had) {   // the pages before each page are known now: its citations are read again in their sections
       this.scopes = null;
-      for (const p of this.pages) if (p.tl && p.casesSrc) this.casesFor(p, p.casesSrc);
+      for (const p of this.pages) if (p.casesSrc) this.casesFor(p, p.tl && p.casesSrc);   // (one let go: once its words are laid again)
     }
     if (index.labels && index.labels.confident) { this.labels = index.labels; this.updateInd(); }
     if (index.outline && index.outline.length && (!this.outline || !this.outline.length || this.outline === this.outlineData)) { this.outlineData = this.A && this.A.tidyOutline ? this.A.tidyOutline(index.outline, { pages: index.pages, ocr: !!index.ocr }) : index.outline; this.outline = this.outlineData; if (!this.$('.rd-panel').hidden && this.tab === 'toc') this.showTab('toc'); }
@@ -2941,7 +2941,7 @@ export class Reader {
     if (this.onDetachedCaptureLoss) document.removeEventListener('lostpointercapture', this.onDetachedCaptureLoss, true);
     for (const t of ['pointerup','pointercancel']) document.removeEventListener(t, this.onLift, true);
     for (const t of ['blur','pagehide']) window.removeEventListener(t, this.onBlur);
-    this.endCompare?.();
+    this.endCompare?.(); this.panelFree?.();
     clearTimeout(this.findT); clearTimeout(this.hitTimer); this.findRequest = null;
     clearTimeout(this.posT); clearTimeout(this.fadeT); clearTimeout(this.cjT); clearTimeout(this.pairTimer);
     try { this.coverTask?.cancel(); } catch {}

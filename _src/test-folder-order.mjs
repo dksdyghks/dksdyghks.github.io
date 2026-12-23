@@ -2,23 +2,25 @@
 // came to it since goes after, by name; the order waits offline and is sent once; a server that does not know it loses nothing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { loadPart, loadShelf } from './lib-module-harness.mjs';
+import { loadPart, loadShelf, loadModule } from './lib-module-harness.mjs';
 
 for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
-  const setup = async (server) => {
+  const { pour } = await loadModule(new URL(room + 'arrange.js', import.meta.url));
+  const setup = async (server, slow = 0, Date = globalThis.Date) => {   // (slow: how many turns the store takes for each word)
+    const wait = async () => { for (let i = 0; i < slow; i++) await new Promise((r) => setImmediate(r)); };
     const kv = new Map(), sent = [], said = [], navigator = { onLine: false };
     const folders = () => [['a', '나'], ['b', '가'], ['c', '다'], ['d', '라', 'a']].map(([id, name, parent = null]) => ({ id, name, parent, trashed: null }));
     const copy = (x) => JSON.parse(JSON.stringify(x));
     const m = await loadShelf(new URL(room, import.meta.url), 'app-list.js', { navigator,
       api: { ops: async (ops) => { sent.push(copy(ops)); return server(ops, folders()); } },
-      store: { get: async (s, k) => copy(kv.get(k) ?? null), put: async (s, k, v) => { kv.set(k, copy(v)); } },
-      render() {}, renderBg() {}, slide: (draw) => draw(), toast: (t, ms, act) => said.push([t, act]) }, { expose: ['orderFolders'] });
+      store: { get: async (s, k) => { await wait(); return copy(kv.get(k) ?? null); }, put: async (s, k, v) => { const c = copy(v); await wait(); kv.set(k, c); } }, Date,
+      render() {}, renderBg() {}, slide: (draw) => draw(), toast: (t, ms, act) => said.push([t, act]), pour }, { expose: ['orderFolders', 'reorder'] });
     m.S.index = { folders: folders(), files: [] };
     const level = (id = null) => m.childFolders(id).map((f) => f.id).join('');
     const settle = async () => { await m.flushOps(); await new Promise((r) => setTimeout(r, 5)); };
     return { ...m, kv, sent, said, navigator, folders, level, settle };
   };
-  const knows = (ops, folders) => ({ index: { updated: Date.now(), folders, files: [], order: Object.fromEntries(ops.filter((o) => o.op === 'orderFolders').map((o) => [o.parent || 'top', { ids: o.ids, at: Date.now() }])) }, results: ops.map(() => ({ ok: true })) });
+  const knows = (ops, folders) => ({ index: { updated: Date.now(), folders, files: [], order: Object.fromEntries(ops.filter((o) => o.op === 'orderFolders').map((o) => [o.parent || 'top', { ids: o.ids, at: Date.now(), ...(o.cells ? { cells: o.cells } : {}) }])) }, results: ops.map(() => ({ ok: true })) });
   const older = (ops, folders) => ({ index: { updated: Date.now(), folders, files: [] }, results: ops.map((o) => (o.op === 'orderFolders' ? { ok: false, error: 'bad_op' } : { ok: true })) });
 
   test(room + ' by name, then the owner\'s order, what is not in it after by name', async () => {
@@ -55,6 +57,54 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     S.index.order = { top: { ids: ['c', 'b', 'a'], at: 200 } };
     applyPending([{ op: 'orderFolders', parent: null, ids: ['a', 'b', 'c'], at: 100 }]); assert.equal(level(), 'cba');
     applyPending([{ op: 'orderFolders', parent: null, ids: ['a', 'b', 'c'], at: 300 }]); assert.equal(level(), 'abc');
+  });
+  test(room + ' laid out freely: read by line, column, then a folder without a cell; what is not a cell is none', async () => {
+    const { S, level } = await setup(knows);
+    S.index.order = { top: { ids: ['b', 'a', 'c'], at: 1, cells: { a: [1, 0], c: [0, 3], gone: [0, 0] } } };
+    assert.equal(level(), 'cab');
+    S.index.folders.push({ id: 'e', name: '각', parent: null }); assert.equal(level(), 'cabe');   // (loose: by the order, then by name)
+    S.index.order.top.cells = { a: [1, 0], c: [0, 3], e: [0, 1], b: 'x' }; assert.equal(level(), 'ecab');
+    S.index.order.top.cells = { a: [0, 1], b: [0, 1], c: [0, 0] }; assert.equal(level(), 'cbae');   // (one cell for two: by the order)
+  });
+  test(room + ' the cells go with the order: shown, kept offline, sent once, undone together', async () => {
+    const { S, orderFolders, reorder, level, kv, sent, said, navigator, settle } = await setup(knows);
+    const at = () => S.index.order.top.cells, one = { c: [0, 0], a: [1, 0], b: [1, 2] };
+    await orderFolders(null, ['c', 'a', 'b'], one); assert.equal(level(), 'cab'); assert.deepEqual(at(), one);
+    assert.deepEqual(kv.get('pendingOps').map((o) => o.cells), [one]); assert.deepEqual(kv.get('index').order.top.cells, one);
+    assert.equal(said.at(-1)[0], '순서를 바꿨습니다'); assert.equal(said.at(-1)[1].label, '되돌리기');
+    await reorder(null, ['b', 'c', 'a']); assert.equal(level(), 'bca'); assert.deepEqual(at(), { b: [0, 0], c: [1, 0], a: [1, 2] });   // (a new sequence, the same shape)
+    await said.at(-1)[1].fn(); assert.equal(level(), 'cab'); assert.deepEqual(at(), one); assert.deepEqual(said.at(-1), ['되돌렸습니다', undefined]);
+    await orderFolders(null, []); assert.equal(level(), 'bac'); assert.equal('cells' in S.index.order.top, false);   // (이름순: neither)
+    await said.at(-1)[1].fn(); assert.equal(level(), 'cab'); assert.deepEqual(at(), one);
+    navigator.onLine = true; await settle();
+    assert.equal(sent.length, 1); assert.deepEqual(sent[0].map((o) => [o.ids.join(''), o.cells]), [['cab', one]]); assert.deepEqual(at(), one); assert.deepEqual(kv.get('pendingOps'), []);
+  });
+  test(room + ' undone to what it was before: a plain order, or by name', async () => {
+    const { S, orderFolders, reorder, level, said } = await setup(knows);
+    await orderFolders(null, ['a', 'b', 'c'], { a: [0, 0], b: [1, 0], c: [1, 1] }); await said.at(-1)[1].fn();
+    assert.equal(level(), 'bac'); assert.deepEqual(S.index.order.top.ids, []); assert.equal('cells' in S.index.order.top, false);
+    await reorder(null, ['c', 'b', 'a']); assert.equal('cells' in S.index.order.top, false);   // (no cells: a plain order, as ever)
+    await orderFolders(null, ['a', 'b', 'c'], { a: [0, 1], b: [1, 0], c: [1, 1] }); await said.at(-1)[1].fn();
+    assert.equal(level(), 'cba'); assert.equal('cells' in S.index.order.top, false);
+  });
+  test(room + ' an arrangement waiting here and a newer one from another device: the newer, whole', async () => {
+    const { S, applyPending, level } = await setup(knows);
+    const theirs = { a: [0, 2], b: [1, 0], c: [2, 0] }, ours = { c: [0, 0], b: [0, 5], a: [1, 0] };
+    S.index.order = { top: { ids: ['a', 'b', 'c'], at: 200, cells: theirs } };
+    applyPending([{ op: 'orderFolders', parent: null, ids: ['c', 'b', 'a'], cells: ours, at: 100 }]); assert.equal(level(), 'abc'); assert.deepEqual(S.index.order.top.cells, theirs);
+    applyPending([{ op: 'orderFolders', parent: null, ids: ['c', 'b', 'a'], cells: ours, at: 300 }]); assert.equal(level(), 'cba'); assert.deepEqual(S.index.order.top.cells, ours);
+    applyPending([{ op: 'orderFolders', parent: null, ids: ['b', 'a', 'c'], at: 400 }]); assert.equal(level(), 'bac'); assert.equal('cells' in S.index.order.top, false);
+  });
+  test(room + ' 되돌리기 pressed at any moment while the change before it is on its way: undone here and at the server', async () => {
+    const tick = async (n) => { while (n--) await new Promise((r) => setImmediate(r)); }, bad = [];
+    for (let k = 0; k < 40; k++) {
+      let at = 100, order = {};   // (the server's: whichever was given later)
+      const { orderFolders, level, kv, sent, said, navigator } = await setup(async (ops, folders) => { await tick(8); for (const o of ops) if (o.at >= (order[o.parent || 'top']?.at ?? 0)) order = { ...order, [o.parent || 'top']: { ids: o.ids, at: o.at } }; return { index: { updated: Date.now(), folders, files: [], order }, results: ops.map(() => ({ ok: true })) }; }, 2, { now: () => ++at });
+      navigator.onLine = true;
+      orderFolders(null, ['c', 'a', 'b']); await tick(k); said.at(-1)[1].fn(); await tick(60);
+      if (level() !== 'bac' || order.top.ids.length || kv.get('pendingOps').length || sent.length > 3) bad.push([k, level(), order.top.ids.join(''), kv.get('pendingOps').length, sent.length].join(' '));
+    }
+    assert.deepEqual(bad, []);
   });
   test(room + ' the sheet answers only what was done in it: untouched it says nothing, whatever another device gave meanwhile', async () => {
     let order = [];

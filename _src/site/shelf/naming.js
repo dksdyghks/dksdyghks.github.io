@@ -27,6 +27,9 @@ const TEXT_READ = Object.fromEntries(READ_AS.match(/../gu).map((p) => [p[0], p[1
 const WORDS = READ_WHOLE.split(' ').map((w) => [w.slice(0, w.length / 2), w.slice(w.length / 2)]);
 const lead = (syl) => { const c = syl.charCodeAt(0) - 0xAC00; return c >= 0 && c <= 11171 ? Math.floor(c / 588) : -1; };   // its first consonant (ㄷ 3, ㅈ 12)
 const tail = (syl) => { const c = syl.charCodeAt(0) - 0xAC00; return c >= 0 && c <= 11171 ? c % 28 : -1; };              // its last (none 0, ㄴ 4)
+// whether what follows s stands in a bracket opened there and not closed
+const OPENS = '(（[［〔「｢『〈《<', CLOSES = ')）]］〕」｣』〉》>';
+export const inside = (s) => { let n = 0; for (const c of s) { if (OPENS.includes(c)) n++; else if (n && CLOSES.includes(c)) n--; } return n > 0; };
 export function hangulize(s) {   // 公法學硏究 第18卷 → 공법학연구 제18권; one syllable for each hanja, so places in the text stay
   const cs = [...String(s)], plain = cs.map((ch) => (IS_HAN.test(ch) ? ch.normalize('NFC') : ch));   // (不 is written with either of two codes)
   const fixed = [];
@@ -533,6 +536,8 @@ export function societyOf(journal, publisher) {
   const u = p && !/대학/.test(p) && AT.get(squash(hangulize(String(journal || ''))).toLowerCase());
   return u ? u + ' ' + p.replace(/^부설\s*/, '') : nameless(p) ? '' : p;
 }
+// … as a citation names it: an institute alone with its university (『경희법학』, 법학연구소: 경희대학교 법학연구소), any other as it is given
+export const publisherOf = (journal, publisher) => { const p = String(publisher || ''), s = societyOf(journal, p); return s && (nameless(p) || s.endsWith(' ' + p)) ? s : p; };
 // how a journal numbers its volumes: 집 (공법연구 제50집 제3호), 권 (헌법학연구 제30권 제1호), or by its issues alone (행정법연구
 // 제68호) — as the journals print it (checked on their own pages); '' when it is not known (a name many journals share, 법학논총,
 // is none of these).
@@ -546,9 +551,30 @@ const UNITS = new Map([
   ['영남법학', '권'], ['서울법학', '권'], ['원광법학', '권'], ['인문사회21', '권'], ['서강법률논총', '권'], ['신앙과 학문', '권'], ['명지법학', '권'],
   ['항공우주정책·법학회지', '권'], ['행정판례연구', '권'],
   ['행정법연구', '호'], ['유럽헌법연구', '호'], ['행정법학', '호'], ['사법', '호'], ['저스티스', '호'], ['인권과 정의', '호'], ['동아법학', '호'], ['선거연구', '호'],
-  ['민주법학', '호'], ['법제연구', '호'], ['법제', '호'], ['통일과 법률', '호'], ['민사법학', '호'], ['입법과 혁신', '호'], ['인도법논총', '호'], ['일감법학', '호'],
+  ['민주법학', '호'], ['법제연구', '호'], ['법제', '호'], ['통일과 법률', '호'], ['민사법학', '호'], ['입법과 혁신', '호'], ['인도법논총', '호'], ['일감법학', '호'], ['국제법무연구', '호'],
 ].map(([j, w]) => [unitKey(j), w]));
-export const issueUnit = (journal) => UNITS.get(unitKey(journal)) || '';
+// (year: of a number that stands alone. 교정연구 went by its issues alone till 제69호, 2015, and goes by volume since, 제26권 제1호)
+export const issueUnit = (journal, year = '') => UNITS.get(unitKey(journal)) || (year && year < 2016 && unitKey(journal) === '교정연구' ? '호' : '');
+// KCI files an issue printed as two books under one of them (공법연구 제34집 제4호, 제1권 and 제2권, as '4-2'), and the index
+// kept its digits alone (42): the number both books have. (민사법학 제39-1호 and 제39-2호 are two issues)
+const ISSUES = new Map([['공법연구|34|42', '4'], ['비교형사법연구|5|21', '2'], ['비교형사법연구|6|21', '2'], ['비교형사법연구|7|22', '2'], ['비교형사법연구|8|12', '1'],
+  ['민사법학||391', '39-1'], ['민사법학||392', '39-2'], ['민사법학|55|1', '']]);
+export const issueNo = (journal, v, i) => ISSUES.get([journal, v || '', String(i || '').replace(/\D/g, '')].join('|')) ?? (i || '');
+// The issues that came out in parts of a journal numbered by issue alone, by their month: a line of the shelf written from the part
+// alone (저스티스 제1호, 2025. 2.) is of 제206-1호
+const PARTED = { 저스티스: { '2013-02': 134, '2015-02': 146, '2017-02': 158, '2019-02': 170, '2021-02': 182, '2023-02': 194, '2025-02': 206 },
+  민사법학: { '2008-12': 43, '2009-06': 45, '2010-06': 49, '2011-06': 54, '2011-09': 55, '2013-06': 63 } };
+// … and one written from those numbers as they stood (공법연구 제34집 제42호, 교정연구 제69권 제69호, 제63권), set right
+function issueMended(journal, t, date) {
+  const alone = /^제(\d+)[권집]$/.exec(t); if (alone && issueUnit(journal, String(date).slice(0, 4)) === '호') return `제${alone[1]}호`;
+  const m = /^제(\d+)(?:([권집]) 제(\d+))?호$/.exec(t); if (!m) return t;
+  const [, a, unit, b] = m;
+  if (unit) return a === b && +a > 12 ? `제${a}호` : `제${a}${unit} 제${issueNo(journal, a, b)}호`;
+  const of = date && +a < 4 ? Object.entries(PARTED[journal] || {}).filter(([ym]) => ym.startsWith(String(date).slice(0, 7))) : [];
+  if (of.length !== 1) return `제${issueNo(journal, '', a)}호`;
+  const n = String(of[0][1]), part = issueNo(journal, n, a);
+  return `제${part ? n + '-' + part : n}호`;
+}
 // 8차: a paper's line that names its journal but no volume or issue (권호 확인 필요): the app marks it from this
 export const issuePartial = (info) => !!(info && info.journal && !String(info.issue || '').trim());
 function knownJournalAt(line) {   // a line that starts with a known journal's name (a header like 「경제규제와 법(Journal of …)」 or a footer)
@@ -844,8 +870,8 @@ function foreignJournal(s) {
   return titleCase(j);
 }
 // 'Vol. 12, No. 1' — the volume and issue of a journal not in Korean (제12권 제1호, as read or as a library gave it, said so)
-export function issueStyle(journal, issue) {
-  const t = String(issue || '').trim();
+export function issueStyle(journal, issue, date = '') {
+  const t = issueMended(journal, String(issue || '').trim(), date);
   if (!t || !latinOnly(journal) || !/제\s*\d/.test(t)) return t;
   const v = /제\s*(\d+)\s*[권집]/.exec(t), n = /제\s*(\d+)\s*호/.exec(t.replace(/\(\s*통권[^)]*\)/, ''));
   return [v && `Vol. ${v[1]}`, n && `No. ${n[1]}`].filter(Boolean).join(', ');
@@ -1290,7 +1316,7 @@ function headLine(l) {
    from other words, and the shelf's '(권호 확인 필요)' where the issue belongs, not after the year */
 export function fileCite(title, line) {
   const [au, t] = filedBy(title);
-  const head = au && au.length < 40 ? `${au}, "${t}"` : line ? `"${t}"` : t;   // (a title alone, with nothing after it, is no citation)
+  const head = au ? `${au}, "${t}"` : line ? `"${t}"` : t;   // (a title alone, with nothing after it, is no citation)
   const known = String(line || ''), full = known.replace(' (권호 확인 필요)', ''), [journal, ...rest] = full.split(' · ').map((x) => x.trim());
   const j = full !== known ? `『${journal}』 (권호 확인 필요)` : journal.replace(/^(.+?) ((?:제\d|통권|Vol\.).*)$/, '『$1』 $2');
   return [head, j, ...rest].filter(Boolean).join(', ');

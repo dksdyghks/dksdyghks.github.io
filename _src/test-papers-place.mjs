@@ -61,7 +61,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' 전체 says, over its papers, what was asked instead', async () => {
     const r = {n: 1, ver: 1}, v = {srcs: [], shown: [r], avail: () => [], cmp: () => 0, lv: () => 0, countLine: () => '1편', fixed: {text: '‘헌법’으로 검색했습니다'}};
-    const {papersInto} = await loadShelf(at, 'app-find-all.js', {S: {index: {files: []}}, esc: (x) => x, paperAsk: async () => ({f: {hear: new Set()}, v}), ppSearchHidden: () => false, shelfTitles: () => new Map(), ppRow: () => '<i>row</i>', ppWhyNone: () => ''}, {expose: ['papersInto']});
+    const {papersInto} = await loadShelf(at, 'app-find-all.js', {S: {index: {files: []}}, esc: (x) => x, paperAsk: async () => ({f: {hear: new Set()}, v}), ppSearchHidden: () => false, shelfTitles: () => new Map(), paperLinks() {}, ppRow: () => '<i>row</i>', ppWhyNone: () => ''}, {expose: ['papersInto']});
     const box = {classList: {add() {}}}, ask = () => papersInto(box, '헌밥', {live: () => true, free: () => true, count() {}});
     assert.equal((await ask()).n, 1); assert.equal(box.innerHTML, '<p class="pp-split pp-fix">‘헌법’으로 검색했습니다</p><i>row</i>');
     v.fixed = null; await ask(); assert.equal(box.innerHTML, '<i>row</i>');
@@ -69,7 +69,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' a few papers wait a moment for the sources still answering: none stands alone under 12편', async () => {
     const timers = [], row = (n) => ({n, ver: 1}), v = {srcs: [{state: 'ok'}, {state: 'busy'}], shown: [row(1)], avail: () => [], cmp: (a, b) => a.n - b.n, lv: () => 0, countLine: () => v.shown.length + '편', fixed: null}, f = {hear: new Set()};
-    const {papersInto} = await loadShelf(at, 'app-find-all.js', {S: {index: {files: []}}, esc: (x) => x, paperAsk: async () => ({f, v}), ppSearchHidden: () => false, shelfTitles: () => new Map(), ppRow: (r) => r.n, ppWhyNone: () => '',
+    const {papersInto} = await loadShelf(at, 'app-find-all.js', {S: {index: {files: []}}, esc: (x) => x, paperAsk: async () => ({f, v}), ppSearchHidden: () => false, shelfTitles: () => new Map(), paperLinks() {}, ppRow: (r) => r.n, ppWhyNone: () => '',
       setTimeout: (go, ms) => timers.push([go, ms]), clearTimeout() {}}, {expose: ['papersInto']});
     const ask = async () => { const got = {}, box = {classList: {add() {}}}; papersInto(box, '비례원칙', {live: () => true, free: () => true, count() {}}).then((r) => { got.n = r.n; got.html = box.innerHTML; }); await new Promise((r) => setImmediate(r)); return got; };
     const told = async () => { for (const h of [...f.hear]) h(); await new Promise((r) => setImmediate(r)); };
@@ -84,7 +84,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const never = () => new Promise(() => {}), log = [], secs = [], quiet = {add() {}, remove() {}, toggle() {}, contains: () => false}, flat = () => ({top: 0, bottom: 0, height: 0});
     const box = {classList: quiet, addEventListener() {}, get children() { return secs; }, set innerHTML(h) { secs.length = 0; for (const m of h.matchAll(/data-sec="(\w+)"/g)) secs.push({dataset: {sec: m[1]}, isConnected: true, classList: quiet, insertAdjacentHTML() {}, getBoundingClientRect: flat}); }};
     const {allView, colsOf} = await loadShelf(at, 'app-find-all.js', {S: {index: {files: []}}, $: () => ({getBoundingClientRect: flat}), paperRef: () => null, paperLinkText: () => null, laws: {lawOf: async () => null, articleQuery: () => null, lawKey: () => null, lawNames: never, defines: never}, research: {PREFER: []},
-      caseLike: () => false, oneCase: () => null, caseAsks: never, paperAsk: never, lawSec: (k) => `<section data-sec="${k}"></section>`, matchMedia: () => ({matches: true}), setTimeout: (go, ms) => { log.push(ms); }}, {expose: ['colsOf']});
+      naming: {hangulize: (x) => x}, articleAsk: () => null, caseLike: () => false, oneCase: () => null, caseAsks: never, paperLinks() {}, paperAsk: never, lawSec: (k) => `<section data-sec="${k}"></section>`, matchMedia: () => ({matches: true}), setTimeout: (go, ms) => { log.push(ms); }}, {expose: ['colsOf']});
     await allView(box, '비례원칙', () => true, () => log.push('answer'), () => log.push('frame of ' + secs.length)); assert.equal(log.find((x) => typeof x === 'string'), 'frame of 3'); assert.ok(!log.includes('answer'));
     log.length = 0; await allView(box, '비례원칙', () => true, () => log.push('answer')); assert.ok(log.includes(1600) && !log.some((x) => typeof x === 'string'));   // (one answer after another: the last one stays up until the new one is there)
     assert.deepEqual(colsOf(['papers', 'cases', 'law'], true), [0, 1, 1]); assert.deepEqual(colsOf(['law', 'cases', 'papers'], true), [0, 1, 0]); assert.deepEqual(colsOf(['law', 'cases', 'papers'], false), [0, 0, 0]);

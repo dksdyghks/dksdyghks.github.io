@@ -1,14 +1,14 @@
 // 책장 (app.js's part): 연구 메모's screen and the 근거함's door
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, naming, fileById, $, esc, el, S, I, ROOM, lockShown, liveFiles, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, syncEvidenceNow } from './app.js';
-import { setAttr } from './app-draw.js';
+import { shared, naming, papers, fileById, $, esc, el, S, I, ROOM, lockShown, liveFiles, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, syncEvidenceNow } from './app.js';
+import { setAttr, labnext } from './app-draw.js';
 import { copyText } from './app-tables.js';
 import { openFile } from './app-reading.js';
 import { printedOf, printedOffsets } from './app-marks.js';
 import { saveFile } from './app-share.js';
-import { refuted, locked, infoOf, paperLineText, citeLine } from './app-paper-info.js';
-import { noteScroll, toast, sheet, confirmBox, size, stem, shownName } from './app-ui.js';
+import { refuted, locked, infoOf, paperLineText, citeLine, citeStem, citeFile, citeName } from './app-paper-info.js';
+import { isDoc, noteScroll, toast, sheet, confirmBox, size, stem, shownName } from './app-ui.js';
 const memoUi={query:'',topic:'',sort:'recent',limit:40};
 // LOG1502-BEGIN
 function sendResearchDraft(passage,send,live) {
@@ -57,9 +57,13 @@ async function showEvidence(source=null) {
     noteScroll();
     openFile(row.file,at);
   };
+  // 원고: the writing pane, beside the paper read last (without a connection, of those kept here)
+  const read=f=>!isDoc(f) && (navigator.onLine||S.cached.has(f.id)) && S.state.files[f.id]?.at || 0;
+  const paper=!source && liveFiles().filter(read).sort((a,b)=>read(b)-read(a))[0];
+  const openDraft=paper && (()=>{ noteScroll(); labnext('draft',paper.id); });   // LABNEXT-HOOK (원고)
   try {
     const {openEvidence}=await import('./evidence.js');
-    await openEvidence({store,room:ROOM,live,toast,source,held,openPDF,sync:syncEvidenceNow});
+    await openEvidence({store,room:ROOM,live,toast,source,held,openPDF,openDraft,sync:syncEvidenceNow});
   } catch {
     toast('근거함을 열지 못했습니다. 연결과 저장 공간을 확인해 주세요.');
   }
@@ -72,18 +76,26 @@ const pinned=(cite,p,end,off)=>off!=null && p+1+off>0 ? cite+', '+(p+1+off)+(end
 function pdfSource(f,{p,end=p,rect,quote='',memo='',issue='',id=''},found) {
   const room=2000-memo.length-(memo?4:2), q=quote.length>room ? quote.slice(0,Math.max(0,room-1))+'…' : quote;
   const box=Array.isArray(rect) ? rect.map(x=>Math.round(x*1000)/1000) : null;
-  return {kind:'PDF',title:shownName(f),cite:pinned(naming.fileCite(stem(f.name),citeLine(f)),p,end,printedOf(f.id,found)),
+  return {kind:'PDF',title:shownName(f),cite:pinned(citeFile(f),p,end,printedOf(f.id,found)),
     file:f.id,page:p,identity:JSON.stringify([f.id,p,end,...(id?[box,id]:box?[box]:[])]),memoId:id,issue,
     memo:[q.length>1&&'“'+q+'”',memo].filter(Boolean).join('\n\n').slice(0,2000)};
 }
 // A PDF's citation kept in 근거함 or 내 원고, read again by what the shelf knows now. One written the old way ('저자, 제목, 학술지
-// · 학회 · 날짜, PDF 3쪽') takes the form of a citation, and a page follows 인쇄 쪽수. Only a line this app wrote for that very
-// paper is touched: its author, title and journal must be known, else it stays as it was kept.
+// · 학회 · 날짜, PDF 3쪽') takes the form of a citation, one written while only the main title was known takes the whole one (two
+// titles would make two sources of one paper), and a page follows 인쇄 쪽수. Only a line this app wrote for that very paper is
+// touched: its author, title and journal must be known, else it stays as it was kept.
 function mendCite(r) {
   const f=r.kind==='PDF' && r.file && fileById(r.file), line=f && citeLine(f);
-  if (!line || !Number.isInteger(r.page)) return r;
-  const base=naming.fileCite(stem(f.name),line), cite=String(r.cite||'');
-  if (!base.includes('"')) return r;
+  if (!line) return r;
+  const base=citeFile(f), head=naming.fileCite(citeStem(f),' '), name=stem(f.name), [au]=naming.filedBy(name);   // (author and title, without the line)
+  const kept=[name,(au && au+'_')+papers.innerQuotes(f.title || '')];   // (as it was written before: by the file's name, in the record's spelling)
+  if (au.length>39) kept.push(...[citeStem(f),...kept].map(s=>naming.filedBy(s)[1]));   // (a long author left out)
+  const was=kept.map(s=>naming.fileCite(s,' ')).find(h=>h!==head && String(r.cite||'').startsWith(h+', '));
+  if (was) r={...r,cite:head+r.cite.slice(was.length)};
+  const issue=String(r.cite||'').replace(/(』 제\d+)권, /,'$1호, ');   // (of a journal since known to go by its issues)
+  if (issue!==r.cite && issue.startsWith(base)) r={...r,cite:issue};
+  if (!Number.isInteger(r.page)) return r;
+  const cite=String(r.cite||'');
   let end=r.page;
   try { const id=JSON.parse(r.identity||r.from?.ref||'null'); if (id?.[0]===f.id && id[1]===r.page && id[2]>=r.page) end=id[2]; } catch { /* one page */ }
   const set=Number.isInteger(f.po), now=pinned(base,r.page,end,printedOf(f.id));
@@ -127,7 +139,7 @@ function renderMemoView(c) {
     <div class="mn-transfer"><button class="btn" data-mn="refresh" title="메모 새로 읽기">새로고침</button><button class="btn" data-mn="backup" title="메모와 선택한 원문이 암호화 없이 담깁니다">백업</button><button class="btn" data-mn="restore">가져오기</button></div></div>
     <label class="mn-search">${I.search}<input type="search" aria-label="연구 메모 검색" placeholder="논문 제목·메모·원문·주제 검색" autocomplete="off"></label>
     <div class="mn-filters"><label>연구 주제<select data-mfilt="topic"><option value="">전체</option></select></label><label>정렬<select data-mfilt="sort"><option value="recent">최근 수정</option><option value="paper">논문·쪽 순</option></select></label></div>
-    <div class="mn-resultbar"><span class="mn-count" aria-live="polite"></span><button class="btn ghost" data-mn="export" disabled>검색 결과 복사</button></div>
+    <div class="mn-resultbar" hidden><span class="mn-count" aria-live="polite"></span><button class="btn ghost" data-mn="export" disabled>검색 결과 복사</button></div>
     <div class="mn-results"><p class="none">메모를 불러오는 중…</p></div><button class="btn mn-more" data-mn="more" hidden>더 보기</button>
     <input type="file" accept=".json,application/json" data-mn-file hidden>`;
   const q=$('.mn-search input',root), topic=$('[data-mfilt=topic]',root), sort=$('[data-mfilt=sort]',root), result=$('.mn-results',root), count=$('.mn-count',root), more=$('.mn-more',root);
@@ -137,6 +149,7 @@ function renderMemoView(c) {
   const reduce=()=>{
     if(!live()||!loaded)return;
     filtered=search(memoUi);
+    count.parentElement.hidden=!rows.length;
     count.textContent=filtered.length+'개 메모 · '+new Set(filtered.map(r=>r.fileId)).size+'편';
     $('[data-mn=export]',root).disabled=!filtered.length;
     renderPage(0);
@@ -151,7 +164,7 @@ function renderMemoView(c) {
         <button type="button" class="mn-title" data-mn-open="${i}" ${r.available?'':'disabled'}>${esc(r.title)}${r.available?' <span aria-hidden="true">›</span>':''}</button>
         ${!r.available?'<span class="mn-unavailable">책장에 없는 논문 · 메모는 보존됩니다</span>':''}
         <div class="mn-body">${esc(m.body)}</div>
-        ${m.quote?`<details class="mn-quote"><summary>선택한 원문</summary><blockquote>${esc(m.quote)}</blockquote></details>`:''}
+        ${m.quote?`<div class="mn-quote${r.available?'':' whole'}"><blockquote>${esc(m.quote)}</blockquote></div>`:''}
         ${tags.length?`<div class="mn-tags">${tags.map(x=>`<button type="button" data-mn-topic="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}
         <div class="mn-actions"><button data-mn-save="${i}">근거 담기</button><button data-mn-copy="${i}">복사</button><button data-mn-edit="${i}" ${r.available?'':'disabled'}>원문·메모 보기</button></div></article>`;
     }).join(''):`<p class="none">${rows.length?'조건에 맞는 메모가 없습니다.':'메모가 없습니다.'}</p>`;
@@ -177,7 +190,7 @@ function renderMemoView(c) {
       const selected=tags.find(x=>x.toLocaleLowerCase('ko')===memoUi.topic.toLocaleLowerCase('ko'))||'';
       memoUi.topic=topic.value=selected;
       loaded=true;reduce();
-    }catch(e){if(live()){result.innerHTML='<p class="none">메모를 불러오지 못했습니다. 새로고침을 눌러 주세요.</p>';count.textContent='';more.hidden=true;loaded=false;filtered=[];$('[data-mn=export]',root).disabled=true;}}
+    }catch(e){if(live()){result.innerHTML='<p class="none">메모를 불러오지 못했습니다. 새로고침을 눌러 주세요.</p>';count.parentElement.hidden=more.hidden=true;loaded=false;filtered=[];}}
     finally{loading=false;if(shared.memoSnapshotDirty&&live())refresh();}
   };
   root._reload=refresh;checkNotebook();
@@ -187,7 +200,7 @@ function renderMemoView(c) {
   root.addEventListener('change',e=>{const k=e.target.dataset.mfilt;if(k){memoUi[k]=e.target.value;memoUi.limit=40;reduce();}});
   const memoPrint=r=>{
     const m=r.note,p=memoPage(r,offs),src=memoSource(r);
-    return [r.title,p,...(src?[src]:[]),...(m.topics?.length?['주제: '+m.topics.join(', ')]:[]),'내 메모: '+m.body,...(m.quote?['원문: '+m.quote]:[])].join('\n');
+    return [r.file?citeName(r.file):r.title,p,...(src?[src]:[]),...(m.topics?.length?['주제: '+m.topics.join(', ')]:[]),'내 메모: '+m.body,...(m.quote?['원문: '+m.quote]:[])].join('\n');
   };
   const choose=async(r,show)=>{
     if(!r?.available)return;

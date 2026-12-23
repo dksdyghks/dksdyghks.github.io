@@ -2,11 +2,14 @@
 // made here: .hwpx by the app's own writer, .hwp as the smallest file of its records (no one's document is in the repository).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { deflateRawSync } from 'node:zlib';
 import { openHwp, edit, split, merge, walk, isHwp, counted, setChar, setPara, setBreak, insertNote, removeAt, insertTable, addRow, addCol, delRow, delCol, slice, paste, pages, cut, typed, visible, lookAt, notesOf, OBJ } from './site/shelf/hwpfile.js';
+import * as FILE from './site/shelf/hwpfile.js';
 import * as M from './site/shelf/docmodel.js';
 import { hwpxBytes, hwpxParts } from './site/shelf/hwpxkit.js';
 import { ZipWriter, crc32 } from './site/shelf/zipkit.js';
 import { loadShelf } from './lib-module-harness.mjs';
+import { smallPage } from './lib-small-page.mjs';
 
 const join = (list) => { const out = new Uint8Array(list.reduce((n, x) => n + x.byteLength, 0)); let i = 0; for (const x of list) { out.set(new Uint8Array(x.buffer || x, x.byteOffset || 0, x.byteLength), i); i += x.byteLength; } return out; };
 const le = (n, ...v) => { const b = new Uint8Array(n * v.length), d = new DataView(b.buffer); v.forEach((x, i) => (n === 4 ? d.setUint32(i * 4, x >>> 0, true) : d.setUint16(i * 2, x, true))); return b; };
@@ -18,9 +21,9 @@ const name = (s) => join([le(2, s.length), chars(s)]), INFO = () => join([rec(17
 function para(text, last, level = 0) { const u = chars(text + '\r'), n = u.length / 2; return join([rec(66, level, join([le(4, (n | (last ? 0x80000000 : 0)), 0), le(2, 0, 0, 1, 0, 0), le(4, 0), le(2, 0)])), rec(67, level + 1, u), rec(68, level + 1, le(4, 0, 0))]); }
 function hwp(paras, flags = 0, tail = new Uint8Array(0)) {   // (tail: records that stand under the last paragraph)
   // a compound file: three streams, each of 4096 bytes or more (so no small-stream table)
-  const pad = (b) => (b.length < 4096 ? join([b, new Uint8Array(4096 - b.length)]) : b), filler = rec(900, 0, new Uint8Array(4200));
+  const pad = (b) => (b.length < 4096 ? join([b, new Uint8Array(4096 - b.length)]) : b), small = flags & 1, filler = rec(900, 0, Uint8Array.from({ length: 6000 }, (_, i) => (small ? (i * i * 31 + i * 7) >> 5 & 255 : 0))), pack = (b) => (small ? new Uint8Array(deflateRawSync(b)) : pad(b));
   const head = new Uint8Array(4096); head.set(new TextEncoder().encode('HWP Document File')); head.set(le(4, 0x05000300, flags), 32);
-  const streams = [['FileHeader', head], ['DocInfo', pad(join([INFO(), filler]))], ['Section0', pad(join([...paras.map((t, i) => para(t, i === paras.length - 1)), tail, filler]))]];
+  const streams = [['FileHeader', head], ['DocInfo', pack(join([INFO(), filler]))], ['Section0', pack(join([...paras.map((t, i) => para(t, i === paras.length - 1)), tail, filler]))]];
   const fat = [0xfffffffd], body = [], at = []; const chain = (b) => { const n = Math.ceil(b.length / 512), s = fat.length; for (let i = 0; i < n; i++) fat.push(i === n - 1 ? 0xfffffffe : s + i + 1); const p = new Uint8Array(n * 512); p.set(b); body.push(p); return s; };
   for (const [, b] of streams) at.push(chain(b));
   const entry = (name, type, left, right, child, start, size) => { const e = new Uint8Array(128); e.set(chars(name)); e.set(le(2, (name.length + 1) * 2), 64); e[66] = type; e[67] = 1; e.set(le(4, left, right, child), 68); e.set(le(4, start, size), 116); return e; };
@@ -178,7 +181,7 @@ test('.hwpx the mark of a field that runs over paragraphs is not left without it
 // the view (app-hwp.js) as far as it stands without a page: what is saved, and what is kept on the device
 test('저장 puts up what is on the screen, also when all was undone; what is written meanwhile is kept for the new file', async () => {
   const store = new Map(), up = [], S = { index: {} }, files = new Map([['old', { id: 'old', name: '가상.hwpx', folder: null }]]), says = []; let meanwhile = null;
-  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { S, fileById: (id) => files.get(id), noNet: () => false, toast: (t) => says.push(t), renderBg: () => {}, navigator: { userAgent: '' },
+  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { S, takeIndex: async (i) => { S.index = i; }, fileById: (id) => files.get(id), noNet: () => false, toast: (t) => says.push(t), renderBg: () => {}, navigator: { userAgent: '' },
     document: { createElement: () => ({ getContext: () => ({}) }) }, history: { replaceState: () => {} }, pdfkit: { sha256id: async (b) => 'id' + crc32(new Uint8Array(b)), gzipJSON: async () => new Blob([]) },
     store: { get: async (k, id) => store.get(id), put: async (k, id, v) => { store.set(id, v); }, del: async (k, id) => { store.delete(id); } },
     api: { uploadFile: async (id, b) => { up.push([id, new Uint8Array(await b.arrayBuffer())]); files.set(id, { id, name: '가상.hwpx', folder: null }); if (meanwhile) meanwhile(); }, putMeta: async () => {}, ops: async (o) => ({ results: o.map(() => ({ ok: true })), index: {} }) } });
@@ -189,4 +192,125 @@ test('저장 puts up what is on the screen, also when all was undone; what is wr
   l.paras = had; v.saved = false; v.rev++; await v.save(); assert.equal(up.length, 2); assert.equal(await last(), had[1].c, 'undone, and saved so');
   write('하나'); meanwhile = () => { meanwhile = null; write('나중'); v.keeping = v.rev; }; await v.save(); assert.equal(v.saved, false); await new Promise((r) => setTimeout(r, 60));
   const kept = store.get('hwp:draft:' + v.file.id); assert.ok(kept, 'by the new file'); assert.match(texts(await openHwp(new Uint8Array(await kept.bytes.arrayBuffer())))[1], /^나중하나/); assert.match(await last(), /^하나/);
+});
+test('저장 on a device with no room left: the file is on the shelf, so it is saved, and once', async () => {
+  const files = new Map([['old', { id: 'old', name: '가상.hwpx', folder: null }]]), says = [], S = { index: {}, cached: new Set() }, full = async () => { throw new Error('full'); };
+  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { S, fileById: (id) => files.get(id), noNet: () => false, toast: (t) => says.push(t), renderBg: () => {}, takeIndex: async (i) => { S.index = i; }, navigator: { userAgent: '' }, document: { createElement: () => ({ getContext: () => ({}) }) }, history: { replaceState: () => {} },
+    pdfkit: { sha256id: async (b) => 'id' + crc32(new Uint8Array(b)), gzipJSON: async () => new Blob([]) }, store: { get: async () => null, put: full, del: full },
+    api: { uploadFile: async () => {}, putMeta: async () => {}, ops: async (o) => { for (const x of o) x.op === 'addFile' ? files.set(x.file.id, x.file) : x.op === 'trashFile' && files.delete(x.id); return { results: o.map(() => ({ ok: true })), index: {} }; } } });
+  const bytes = hwpx(), doc = await openHwp(bytes), l = doc.sections[0].list, v = Object.assign(Object.create(HwpView.prototype), { file: files.get('old'), doc, was: bytes, undo: [], redo: [], rev: 0, saved: true, touched: new Set(), paint: () => {}, flush: () => {} });
+  for (const t of ['하나', '둘', '셋']) {
+    l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.saved = false; v.rev++; await v.save();
+    assert.match(says.pop(), /^저장했습니다/); assert.ok(v.saved); assert.deepEqual([...files.keys()], [v.file.id], 'one file, the one that is open'); assert.equal(S.cached.size, 0, 'not on this device');
+  }
+});
+// the view on a small page (lib-small-page.mjs): the test sets the caret and puts letters where a browser would, and the shipped listeners do the rest
+async function opened(make, build) {
+  const page = smallPage(), { document, getSelection, el } = page, d = await openHwp(make()), s = d.sections[0], l = s.list, table = (t) => { const q = insertTable(d, s, l.paras[1], 1, 2), rows = q.at.find((a) => a?.table).table.rows; rows[0].forEach((c, k) => { c.list.paras = [edit(c.list.paras[0], 0, 0, t[k])]; }); return q; };
+  l.paras = build(l.paras, table);
+  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, window: { CompressionStream: 1 }, navigator: { userAgent: '' }, S: {}, noNet: () => false, toast: () => {}, renderBg: () => {}, esc: (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]) });
+  const host = el('div', 'hw-host'), v = Object.assign(Object.create(HwpView.prototype), { doc: d, file: { id: 'f' }, host, scroll: el('div', 'hw-scroll', '<style></style>'), arts: [], undo: [], redo: [], rev: 0, saved: true, touched: new Set(), pics: new Map(), urls: [], editing: true });
+  for (const k of ['paint', 'relay', 'soon', 'mind', 'number', 'size', 'showState', 'keep', 'grown']) v[k] = () => {}; host.append(v.scroll); document.body.append(host); await v.render(); const art = v.arts[0], sel = getSelection();
+  const put = (t) => { const n = sel.focusNode, o = sel.focusOffset; if (n.nodeType === 3) { n.data = n.data.slice(0, o) + t + n.data.slice(o); sel.collapse(n, o + t.length); return; } const x = document.createTextNode(t), at = n.childNodes[o] || null; n.insertBefore(x, at); if (at && at.tagName === 'BR') at.remove(); sel.collapse(x, t.length); };
+  const fire = (k, e = {}) => { v.shift = false; return art.fire(k, { cancelable: true, getTargetRanges: () => [], preventDefault() { this.stopped = true; }, ...e }); };
+  return { v, d, l, art, sel, fire, put, was: l.paras, go: (n, o) => { sel.collapse(n, o); v.selected(); }, shown: () => art._body.children.map((b) => [v.chars(b.querySelector('.hw-p')), b.querySelector('table') ? 'T' : ''].join('')), say: () => l.paras.map((p) => [visible(p).map((k) => p.c[k]).join(''), p.at.some((a) => a?.table) ? 'T' : ''].join('')),
+    type: (t) => { if (!fire('beforeinput', { inputType: 'insertText', data: t }).stopped) { put(t); fire('input', { inputType: 'insertText' }); } } };
+}
+// a document opened as the app opens it, with a store as slow as the test wants and the window's own listeners
+async function room(bytes = hwpx()) {
+  const page = smallPage(), kv = new Map(), files = new Map(), gone = [], said = [], ears = {}, clock = { now: 1000, wait: 0 }, slow = { go: null }, on = { addEventListener: (k, f) => { (ears[k] ||= new Set()).add(f); }, removeEventListener: (k, f) => { ears[k]?.delete(f); } }; Object.assign(page.document, on);
+  const m = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, I: {}, S: {}, fileById: (id) => files.get(id), noteGone: (...a) => gone.push(a), window: { CompressionStream: 1 }, navigator: { userAgent: '' }, noNet: () => !!clock.off, toast: (t) => said.push(t), getBytes: async () => new Blob([bytes]),
+    ...on, ResizeObserver: class { observe() {} disconnect() {} }, matchMedia: () => ({ matches: clock.mouse }), Date: { now: () => clock.now }, setTimeout: (f, ms) => { clock.wait = ms; }, clearTimeout: () => {},
+    store: { get: async (k, id) => kv.get(id), put: async (k, id, v) => { await slow.go; kv.set(id, v); }, del: async (k, id) => { kv.delete(id); } } });
+  const open = () => m.openHwpFile(page.el('div', 'hw-host'), { id: 'f', name: '가상.hwpx' }), write = (v, t) => { const l = v.doc.sections[0].list; l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.dirty(); };
+  return { open, write, clock, slow, kv, files, gone, said, page, tell: (k, e = {}) => { for (const f of ears[k] || []) f({ type: k, target: page.document.body, ...e }); }, leave: () => { let asked = false; for (const f of ears.beforeunload || []) f({ preventDefault() { asked = true; } }); return asked; }, says: (v) => texts(v.doc)[1] };
+}
+test('the browser asks before the page goes only while something written is not on this device yet; a document closed and opened again at once has it', async () => {
+  const r = await room(), v = await r.open(); assert.equal(r.leave(), false, 'nothing written');
+  r.write(v, '하나'); assert.equal(r.leave(), true); await v.due; assert.equal(r.leave(), false, 'it is kept'); r.write(v, '둘'); assert.equal(r.leave(), true); await v.due;
+  let done; r.slow.go = new Promise((f) => { done = f; }); r.write(v, '셋'); v.destroy(); assert.equal(r.leave(), true, 'closed, and not kept yet'); const again = r.open(); await new Promise((f) => setTimeout(f, 40)); done(); const w = await again;
+  assert.match(r.says(w), /^셋둘하나/); assert.equal(r.leave(), false); r.write(w, '넷'); r.slow.go = Promise.reject(new Error('full')); r.slow.go.catch(() => {}); assert.equal(r.leave(), true); await w.due; assert.equal(r.leave(), true, 'it could not be kept'); assert.match(w.state.textContent, /남기지 못했습니다/);
+});
+test('a 저장 that fails says that the words are on this device only when they are', async () => {
+  const r = await room(), v = await r.open(), kept = () => [/고친 내용은 이 기기에 남아 있습니다/.test(r.said.pop()), !!r.kv.get('hwp:draft:f')];
+  r.write(v, '하나'); await v.save(); assert.match(r.said[0], /^저장하지 못했습니다/); assert.deepEqual(kept(), [true, true]);
+  r.kv.clear(); r.slow.go = Promise.reject(new Error('full')); r.slow.go.catch(() => {});   // (no room left on the device)
+  r.write(v, '둘'); await v.save(); assert.deepEqual(kept(), [false, false]); assert.match(v.state.textContent, /남기지 못했습니다/);
+  r.clock.off = true; r.write(v, '셋'); await v.save(); assert.match(r.said[0], /^인터넷에 연결되면/); assert.deepEqual(kept(), [false, false]);
+  r.slow.go = null; r.write(v, '넷'); await v.save(); assert.deepEqual(kept(), [true, true]);
+});
+test('a document whose file another device has put in the trash: left or closed with words not saved, it is said; saved, or its file on the shelf, not', async () => {
+  const r = await room(), v = await r.open(); r.files.set('f', { id: 'f' }); r.write(v, '하나'); await v.keep(); assert.equal(r.leave(), false, 'on the shelf, and kept');
+  r.files.set('f', { id: 'f', trashed: 5 }); assert.equal(r.leave(), true, 'kept, but where nobody looks'); await v.due; v.destroy(); assert.deepEqual(r.gone, [[false, true]], 'closed: said again, with its 되살리기');
+  const w = await r.open(); w.saved = true; assert.equal(r.leave(), false); w.destroy(); assert.equal(r.gone.length, 1, 'nothing of it is lost');
+});
+test('what is written without a pause is kept too, and what is written while it is being kept does not stop it', async () => {
+  const r = await room(), v = await r.open(), waits = []; for (let i = 0; i < 16; i++, r.clock.now += 1000) { r.write(v, 'ㄱ'); waits.push(r.clock.wait); }
+  assert.equal(waits[0], 2500); assert.deepEqual(waits.slice(12), [2500, 2000, 1000, 0]); const kept = v.keep(); r.write(v, '뒤'); await kept; assert.match(texts(await openHwp(new Uint8Array(await r.kv.get('hwp:draft:f').bytes.arrayBuffer())))[1], /^ㄱ{16}[^ㄱ]/); assert.equal(r.leave(), true, 'the last letter is not');
+});
+test('the caret goes to its line when the button of the mouse is let go: a selection drawn from beside a table is not broken off; a finger that scrolls has pressed nothing', async () => {
+  const d = await openHwp(hwpx()), l = d.sections[0].list; l.paras = [l.paras[1], insertTable(d, d.sections[0], l.paras[1], 1, 1), l.paras[2]]; const r = await room(await d.save()), v = await r.open(), sel = r.page.getSelection(), n = v.doc.sections[0].list.paras.length;
+  for (const k of ['relay', 'mind', 'grown']) v[k] = () => {}; await v.render(); v.setEditing(true); const art = v.arts[0], w = art.querySelector('.hw-tw'), text = [...art.querySelectorAll('.hw-p')].at(-1).firstChild.firstChild; w.firstChild.rect = { left: 0, right: 50, top: 10, bottom: 20 };
+  const down = (y) => { r.tell('pointerdown'); art.fire('pointerdown', { clientX: 90, clientY: y, pointerType: 'mouse' }); sel.collapse(w, 1); v.selected(); }; down(15); assert.ok(sel.focusNode === w, 'not while it is held'); sel.setBaseAndExtent(w, 1, text, 2); v.selected(); r.tell('pointerup'); assert.ok(sel.anchorNode === w && sel.focusNode === text, 'drawn');
+  down(15); r.tell('pointerup'); assert.ok(sel.focusNode !== w && w.contains(sel.focusNode), 'a press beside a row: into the row'); art.fire('pointerdown', { clientX: 90, clientY: 900, pointerType: 'touch' }); r.tell('pointercancel'); assert.equal(v.press, null); assert.equal(v.doc.sections[0].list.paras.length, n);
+});
+test('a button of the head pressed with the mouse leaves the caret in the text', async () => {
+  const r = await room(), v = await r.open(), press = (sel) => { let held = false; const b = v.host.querySelector(sel); assert.ok(b, sel); v.host.querySelector('.hw-acts').fire('mousedown', { target: b, preventDefault() { held = true; } }); return held; };
+  r.clock.mouse = true; for (const s of ['[data-a=more]', '[data-a=out]', '.hw-main']) assert.equal(press(s), true, s); r.clock.mouse = false; assert.deepEqual(['[data-a=less]', '.hw-main'].map(press), [true, false]);
+});
+const beside = (h, n, end) => { const w = h.art.querySelectorAll('.hw-tw')[n]; return [w, end ? w.childNodes.length : 0]; };   // where a browser lets the caret stand by a table
+for (const [name, make] of MADE) {
+  test(name + ' what is written beside a table is in the document, on a line of its own where there is none (an arrow out of a cell)', async () => {
+    const all = (p, T) => [T('가나'), p[1], T('다라'), T('마바'), p[2], T('사아')];
+    for (const [at, end, want] of [[0, false, ['글', 'T', 0, 'T', 'T', 1, 'T']], [0, true, ['T', '글0', 'T', 'T', 1, 'T']], [1, false, ['T', '0글', 'T', 'T', 1, 'T']], [1, true, ['T', 0, 'T', '글', 'T', 1, 'T']], [2, true, ['T', 0, 'T', 'T', '글1', 'T']], [3, true, ['T', 0, 'T', 'T', 1, 'T', '글']]]) {
+      const h = await opened(make, all), t = [h.was[1], h.was[4]].map((p) => visible(p).map((k) => p.c[k]).join('')), as = want.map((x) => (typeof x === 'number' ? t[x] : x.replace(/\d/, (n) => t[n]))), first = h.say();
+      h.go(h.art.querySelectorAll('.hw-tw')[at].querySelector('.hw-p span').firstChild, 1); h.go(...beside(h, at, end)); assert.ok(h.sel.focusNode.nodeType === 3 || h.sel.focusNode.matches('.hw-p'), 'the caret is in a line'); h.type('글'); h.type('자'); as.forEach((x, k) => { as[k] = x.replace('글', '글자'); });
+      assert.deepEqual(h.say(), as, `${at} ${end}`); assert.deepEqual(h.shown(), as); const back = await openHwp(await h.d.save()); assert.ok([...walk(back.sections[0].list)].some((p) => p.c.includes('글자')), 'in the file');
+      h.v.back(); h.v.back(); assert.deepEqual([h.say(), h.v.undo.length], [first, 0], 'one step takes the line back with what is on it'); h.v.back(true); assert.deepEqual(h.say(), as);
+    }
+  });
+  test(name + ' a word composed letter by letter beside a table stands in one line from its first letter', async () => {
+    const h = await opened(make, (p, T) => [p[1], T('가나')]), step = (t, last) => { h.fire('beforeinput', { inputType: 'insertCompositionText', data: t, isComposing: true, cancelable: false }); if (last) { h.sel.focusNode.data = t; h.sel.collapse(h.sel.focusNode, t.length); } else h.put(t); h.fire('input', { inputType: 'insertCompositionText', isComposing: true }); };
+    h.sel.collapse(...beside(h, 0, true)); h.fire('compositionstart'); const line = h.sel.focusNode.closest('.hw-p'); assert.ok(line, 'before a letter is there'); step('ㄱ'); step('그', true); step('글', true); assert.equal(line.textContent, '글', 'nothing drawn anew under the keyboard'); h.fire('compositionend'); await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(h.say().slice(1), ['T', '글']); h.v.back(); assert.equal(h.l.paras, h.was);
+  });
+  test(name + ' a line laid beside a table goes when the caret leaves it with nothing on it, and is in no file', async () => {
+    const h = await opened(make, (p, T) => [p[1], T('가나')]), text = h.art.querySelector('.hw-p').firstChild.firstChild, end = beside(h, 0, true); h.go(...end);
+    assert.deepEqual(h.say().slice(1), ['T', '']); assert.equal(h.v.unlaid(() => h.l.paras), h.was); h.go(text, 1); assert.deepEqual([h.l.paras === h.was, h.art._body.children.length, h.v.undo.length], [true, 2, 0]);
+    h.go(...end); h.fire('beforeinput', { inputType: 'insertParagraph' }); h.go(text, 1); assert.deepEqual(h.say().slice(1), ['T', '', ''], 'Enter on it makes it one of the text'); h.v.back(); assert.equal(h.l.paras, h.was);
+    h.go(...end); h.fire('compositionstart'); h.put('글'); h.fire('input', { inputType: 'insertCompositionText', isComposing: true }); h.go(text, 1); assert.deepEqual(h.say().slice(1), ['T', '글'], 'a word half composed stays');
+  });
+  test(name + ' a press under a table that ends the text gives a line there, one beside a row goes into the row; Enter and Backspace there harm nothing', async () => {
+    const h = await opened(make, (p, T) => [T('가나'), p[1], T('다라')]), end = beside(h, 1, true), press = (y) => h.art.fire('pointerdown', { clientX: 5, clientY: y }), text = () => [h.art.querySelectorAll('.hw-p')[3], 0]; h.art.querySelectorAll('table')[1].rect = { left: 0, right: 100, top: 10, bottom: 50 };
+    press(30); h.go(...end); assert.equal(h.sel.focusNode.textContent, '라'); assert.equal(h.l.paras, h.was); press(300); h.go(...end); h.type('글'); assert.deepEqual(h.say().slice(2), ['T', '글']); h.v.back();
+    for (const [n, e] of [[1, true], [0, false]]) for (const t of ['insertParagraph', 'insertLineBreak', 'deleteContentBackward', 'deleteContentForward']) { h.go(...text()); h.sel.collapse(...beside(h, n, e)); assert.equal(h.fire('beforeinput', { inputType: t }).stopped, true); h.go(...text()); assert.deepEqual([h.l.paras === h.was, h.v.undo.length], [true, 0], t); }
+    const w = end[0]; h.sel.setBaseAndExtent(w, 0, w, 1); h.v.selected(); h.type('글'); assert.deepEqual(h.say().slice(2), ['T', '글'], 'a table picked out by presses is not written over');
+  });
+  test(name + ' letters the browser puts in no line, or where the model has none, are taken into the document', async () => {
+    const all = (p, T) => [p[1], p[2], T('가나')], h = await opened(make, all), [a, b] = h.say(), stray = async (at) => { h.sel.collapse(...at); h.put('떠도는 말'); h.fire('input', { inputType: 'insertText' }); const back = await openHwp(await h.d.save()); assert.ok([...walk(back.sections[0].list)].some((p) => p.c.includes('떠도는 말'))); assert.ok(h.shown().join().includes('떠도는 말')); const got = h.say(); h.v.back(); assert.deepEqual(h.say(), [a, b, 'T']); return got; };
+    assert.deepEqual(await stray(beside(h, 0, true)), [a, b, 'T', '떠도는 말']); assert.deepEqual(await stray([h.art._body, 1]), [a, '떠도는 말' + b, 'T']);
+    const [x, y] = h.art.querySelectorAll('.hw-p'); x.append('넣은 말', ...y.childNodes); y.parentNode.remove(); h.sel.collapse(x, 1); h.fire('input', { inputType: 'insertText' }); assert.deepEqual(h.say(), [a + '넣은 말', b, 'T'], 'two lines run into one'); assert.deepEqual(h.shown(), h.say()); h.v.back(); assert.deepEqual(h.say(), [a, b, 'T']);
+  });
+  test(name + ' a paragraph whose own line the browser took away is drawn again, with the words written meanwhile', async () => {
+    const h = await opened(make, (p, T) => [p[1], T('가나'), p[2]]), first = h.say(), line = h.art.querySelector('.hw-p'), t = line.firstChild.firstChild; h.sel.collapse(t, 2); h.art._body.children[1].firstElementChild.remove(); h.type('글');
+    assert.equal(h.say()[0], first[0].slice(0, 2) + '글' + first[0].slice(2)); assert.deepEqual(h.say().slice(1), first.slice(1)); assert.deepEqual(h.art._body.children.map((b) => b.firstElementChild.matches('.hw-p')), [true, true, true]); h.v.back(); assert.deepEqual(h.say(), first);
+  });
+  test(name + ' End has a place to stand after a note number; all of a text that ends with a table is taken out and put back', async () => {
+    const h = await opened(make, (p, T) => [p[1], T('가나')]), n = visible(h.l.paras[0]).length; h.v.toNote = () => {}; h.go(...h.v.point(h.art.querySelector('.hw-p'), n)); h.l.paras = [insertNote(h.d, h.d.sections[0], h.l.paras[0], h.l.paras[0].c.length), h.l.paras[1]]; h.v.draw([h.l]);
+    const line = h.art.querySelector('.hw-p'); assert.equal(line.lastChild.tagName, 'BR'); assert.deepEqual(h.v.point(line, n + 1), [line, line.childNodes.length - 1]); h.sel.collapse(line, line.childNodes.length - 1); h.type('뒤'); assert.ok(h.say()[0].endsWith(OBJ + '뒤'));
+    const was = h.say(); let clip = ''; h.sel.setBaseAndExtent(h.art._body, 0, h.art._body, 2); const data = { setData: (k, t) => { clip = t; }, getData: () => clip }; h.fire('cut', { clipboardData: data, defaultPrevented: true }); assert.deepEqual(h.say(), ['']); h.fire('paste', { clipboardData: data }); assert.deepEqual(h.say().filter(Boolean), was);
+  });
+}
+test('.hwp what is written while the file is being made does not break it', async () => {
+  const d = await openHwp(hwp(['첫째 문단이다.', '둘째 문단이다.'], 1)), l = d.sections[0].list, put = (f) => { l.paras = [f(l.paras[0]), ...l.paras.slice(1)]; };
+  put((p) => setChar(d, p, 0, 2, { b: true })); const first = d.save(); put((p) => setChar(d, edit(p, 0, 0, '나중'), 3, 2, { i: true })); const e = await openHwp(await first), p = e.sections[0].list.paras[0], look = (d, p, k) => d.char(p.ch[visible(p)[k]].id);
+  assert.equal(p.c, '첫째 문단이다.'); assert.equal(!!look(e, p, 0).b, true); const f = await openHwp(await d.save()), q = f.sections[0].list.paras[0]; assert.equal(q.c, '나중첫째 문단이다.'); assert.equal(!!look(f, q, 3).i, true);
+});
+test('what is written on a table’s own empty line stands before the table', async () => {
+  for (const [, make] of MADE) { const { d, s, l, i } = await start(make), t = insertTable(d, s, l.paras[i], 1, 1), q = typed(d, t, '글', []).p, k = q.at.findIndex((a) => a?.table); assert.ok(q.c.indexOf('글') < k); }
+});
+test('the 한글 screen says 검색 as the rest of the app does; 찾기·바꾸기 is the name of the editing tool', async () => {
+  const src = await (await import('node:fs/promises')).readFile(new URL('./site/shelf/app-hwp.js', import.meta.url), 'utf8');
+  const said = [...src.matchAll(/(?:aria-label|title|placeholder)="([^"$]+)"|\bt\('\w+', '([^']+)'/g)].map((m) => m[1] || m[2]);
+  assert.deepEqual(said.filter((w) => w.includes('찾')), ['찾기·바꾸기']); for (const w of ['검색', '검색 (Ctrl+F)', '검색어', '바꿀 말']) assert.ok(said.includes(w), w);
 });

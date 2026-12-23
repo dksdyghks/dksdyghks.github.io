@@ -1,8 +1,7 @@
 // 책장 (app.js's part): 논문 즐겨찾기
 import * as api from './api.js';
 import * as store from './store.js';
-import { papers, $, esc, I, LOCAL_KCI } from './app.js';
-import { pressedAt } from './app-shell.js';
+import { papers, kci, kciq, $, esc, I, LOCAL_KCI } from './app.js';
 import { ppRows } from './app-papers-find.js';
 import { kciHidden, kciSetHidden, kciIssue, kciWho, kciWhen, kciJn, kciPub, titleHtml, byLine } from './app-kci.js';
 import { paperArt, publicLinks, paperAccess, readable, paperShortcut, kciSheet, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
@@ -19,7 +18,7 @@ import { toast } from './app-ui.js';
    another source the next time. (A bookmark, not ★: ★ is the shelf's own marks.)
    The papers under way on the shelf (연구 중: app-wip.js) are bookmarks by themselves: FV.auto, never written into the map
    (key w:<file>; by: the bookmark by hand the same paper has, which is then the one listed). */
-const FV = { map: {}, q: {}, saving: new Map(), t: 0, alias: new Map(), auto: new Map(), autoOf: null, all: false, open: false };
+const FV = { map: {}, q: {}, twice: {}, saving: new Map(), t: 0, alias: new Map(), auto: new Map(), autoOf: null, all: false, open: false };
 const FAV_OPEN = 'shelf.favs.open';   // (this device's: the list stands folded to its one line until it is opened)
 try { FV.open = localStorage.getItem(FAV_OPEN) === '1'; } catch (e) { /* folded */ }
 const FAV_SHOW = 5, FAV_GONE = 180 * 86400e3;
@@ -54,6 +53,7 @@ const favXn = (p) => ({ t: cutS(p.title, 300), a: cutL(p.authors, 6), kind: p.ki
   y: cutS(p.year, 8), na: { id: p.id, kind: p.kind, page: p.page || '' }, kw: cutL(p.keywords, 12) });
 function favIndex() {   // every id of every paper kept → its bookmark's key
   FV.alias.clear();
+  for (const e of Object.values(FV.map)) if (e.x && FV.twice[e.x.kci]) e.x = { ...e.x, kci: FV.twice[e.x.kci] };
   for (const [k, e] of Object.entries(FV.map)) if (e.on && e.x) { FV.alias.set(k, k); for (const a of favKeys(e.x)) if (!FV.alias.has(a)) FV.alias.set(a, k); }
   for (const e of FV.auto.values()) e.by = mainsOf(e.x)[0] || '';
   for (const e of FV.auto.values()) if (!e.by) for (const a of [e.k, ...favKeys(e.x)]) if (!FV.alias.has(a)) FV.alias.set(a, e.k);
@@ -97,7 +97,7 @@ function mainsOf(x) {
 const favOf = (x) => favMains(x)[0] || '';
 async function favLoad() {
   FV.map = (await store.get('kv', 'paperFav').catch(() => null)) || {};
-  await wipLoad();
+  await Promise.all([wipLoad(), kciq.dropped().then((m) => { FV.twice = Object.assign(kci.twice, m); })]);
   FV.q = (await store.get('kv', 'paperFavQ').catch(() => null)) || {};
   for (const [k, v] of Object.entries(FV.q)) if (!FV.map[k] || v.at >= FV.map[k].at) FV.map[k] = v;   // (a word not sent yet)
   for (const [k, v] of Object.entries(FV.map)) if (!v.on && v.at < Date.now() - FAV_GONE && !FV.q[k]) delete FV.map[k];   // (as the server forgets them)
@@ -294,7 +294,7 @@ function favSec(sec) {
       return;
     }
     const o = t.closest('[data-fav-open]');
-    if (o && Date.now() - pressedAt >= 800) { if (favAt(o.dataset.favOpen)) favOpen(o.dataset.favOpen); else favHomePaint(); }
+    if (o) { if (favAt(o.dataset.favOpen)) favOpen(o.dataset.favOpen); else favHomePaint(); }
   };
 }
 // a bookmarked paper opens the sheet it opened from 논문 찾기: KCI's when its KCI id is known, else 국회도서관's, else one made

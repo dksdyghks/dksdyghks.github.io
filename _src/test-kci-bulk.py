@@ -200,6 +200,12 @@ class JournalListTests(BulkTests):
             self.assertEqual(fix(pair), pair)
             pair = [dict(old, **change), current]
             self.assertEqual(fix(pair), pair)
+        # the monthly lists still name both: the index says which of them stands
+        with open(os.path.join(self.kci, 'law', '2025-06.json'), 'w', encoding='utf-8') as fh:
+            json.dump([old, current], fh)
+        out = Path(self.tmp.name, 'kciq')
+        kci_index.main(self.kci, str(out))
+        self.assertEqual(json.loads((out / 'index.json').read_text(encoding='utf-8'))['moved'], {old['id']: current['id']})
 
     def test_arti_info_unreported_access(self):
         for flag, expected in [('Y', 1), ('N', 0), ('', None), ('?', None), (None, None)]:

@@ -204,6 +204,12 @@ test('touch-only release completes with no subsequent pointer event',async()=>{
   advance(500); idle(); assert.deepEqual(saved,[27]);
 });
 
+test('a decision of joined cases and one on an old article are said so in the list of an article',async()=>{
+  const v=await reviewed(async()=>({total:3,rows:[{no:'2013헌바1',joined:true,result:'합헌'},{no:'2010헌바2',was:'2007. 5. 11. 전부개정 전 제3조',oldName:'가상법'},{no:'2001헌바3',oldName:'옛가상법'}]}));
+  v.open(); await tick();
+  assert.deepEqual(v.rows.innerHTML.split('<br>').map(x=>x.replace(/<[^>]*>/g,'').trim()),['2013헌바1등 합헌','2010헌바2  · 2007. 5. 11. 전부개정 전 제3조','2001헌바3  · 구 옛가상법']);
+  assert.match(v.rows.innerHTML,/data-case="2013헌바1"/);
+});
 async function reviewed(ask, law='공직선거법') {
   const create = () => Object.assign(target(), {
     setAttribute(){}, replaceChildren(...children){this.children=children;}, append(){}
@@ -223,6 +229,13 @@ async function reviewed(ask, law='공직선거법') {
   return {r,body,opened,rows,status,more,wire,open(){f.open=true;f.emit('toggle');}};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+test('the box of a decision cited learns the 등 the court names late: its title and what is copied',async()=>{
+  const d={no:'2090헌바1'}, say=(x)=>'헌재 '+x.no+(x.joined?'등':''); let heard;
+  const Reader=await readerWith(shelf,{cite:say,citeCopy:(x)=>({text:say(x)}),caseView:()=>'',wireCase:(b,x,o)=>{heard=()=>o.onBook(x);}});
+  const v={no:d.no}, head={}, r=Object.assign(Object.create(Reader.prototype),{noteView:v,notePlace(){},reasoningPanel(){},o:{decision:async()=>d}});
+  await r.caseFill(v,head,{}); assert.equal(head.textContent,'헌재 2090헌바1');
+  d.joined=true; heard(); assert.deepEqual([head.textContent,v.copy()],['헌재 2090헌바1등','헌재 2090헌바1등']);
+});
 test('decisions are lazy, paged once and restored on back',async()=>{
   const pages=[];
   const v=await reviewed(async(l,a,p,n)=>{pages.push(n);return {total:2,rows:[{no:String(n)+'헌바1'}]};});
@@ -950,15 +963,29 @@ test('a resting palm taken for a pinch goes back as it was, and the Pencil strok
   }
 });
 
-test('the first page is on the screen before its worker is asked for the outline and the other pages\' words',async()=>{
+test('the first page is on the screen before its worker is asked for the outline and the other pages\' words, and before a memo left unsaved comes back over it',async()=>{
   const {r,s,document}=await fixture(),asked=[];let show;
   document.createDocumentFragment=target;s.focus=()=>{};
   Object.assign(r,{o:{},pages:[],N:3,allMarks:[],doc:{getPage:async()=>({getViewport:()=>({width:600,height:800})})},
-    firstPaint:()=>new Promise(done=>{show=done}),sampleStats(){asked.push('stats')},loadOutline(){asked.push('outline')}});
+    firstPaint:()=>new Promise(done=>{show=done}),sampleStats(){asked.push('stats')},loadOutline(){asked.push('outline')},memoBack(){asked.push('memo')}});
   for (const k of ['buildEnd','layout','drawAllMarks','markCount','scrollToPage','restoreColumn','update','sizeAll']) r[k]=()=>{};
   const started=r.start();await tick();
   assert.ok(show);assert.deepEqual(asked,[]);
-  show();await started;assert.deepEqual(asked,['stats','outline']);
+  show();await started;assert.deepEqual(asked,['stats','outline','memo']);
+});
+
+test("the marks at a paper's end take a Tab only while they are in view, so that from the first page it does not leap over the paper",async()=>{
+  const seen=[];
+  class IntersectionObserver { constructor(fn){this.fn=fn;seen.push(this);} observe(el){this.el=el;} disconnect(){this.off=true;} }
+  const Reader=await readerWith(shelf,{window:{IntersectionObserver},IntersectionObserver}),marks=[{},{},{}],said=[];
+  const r=Object.assign(Object.create(Reader.prototype),{scroller:{},endCover(){said.push('cover')},
+    endEl:{classList:{add:name=>said.push(name)},querySelectorAll:q=>q==='[data-star]'?marks:[]}});
+  r.watchEnd();
+  const [near,end]=seen,tabs=(...on)=>{end.fn(on.map(isIntersecting=>({isIntersecting})));return marks.map(m=>m.tabIndex)};
+  assert.deepEqual(tabs(false),[-1,-1,-1]);
+  near.fn([{isIntersecting:true}]);assert.deepEqual([said.splice(0),near.off,end.off],[['cover'],true,undefined]);
+  assert.deepEqual(tabs(true),[0,0,0]);assert.deepEqual(said,['shown']);
+  assert.deepEqual(tabs(true,false),[-1,-1,-1]);assert.deepEqual(tabs(false,true),[0,0,0]);
 });
 
 test('the time an app spends put away does not count against a page being drawn',async()=>{

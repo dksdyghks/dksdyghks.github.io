@@ -156,10 +156,15 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     await D.recover(a.store, room, () => true); assert.equal(ls.size, 2);
     assert.equal(await a.left(), 2, 'a sign-out counts them too');
     assert.deepEqual(await a.all(), [['초고', '|다른 말'], ['초고 (충돌 사본)', '|여기 말']]);
+    // two windows of one browser closed at once on the same draft: the words of both
+    const D2 = await import(new URL(dir + '/drafts.js?2', import.meta.url)); now = await a.one('초고');
+    D.stash(room, edit(now, '첫 창'), [now.rev]); D2.stash(room, edit(now, '둘째 창'), [now.rev]);
+    await put();
+    assert.deepEqual((await a.all()).map((x) => x[1]).sort(), ['|둘째 창', '|여기 말', '|첫 창']);
     // it could not be put in the store (full): it stays put by, and a sign-out counts it
     const { swap } = a.store, left = await a.left();
-    D.stash(room, draft('못 넣은 글', '말'), ['']); a.store.swap = async () => { throw new Error('full'); };
-    assert.equal(await a.left(), left + 1); a.store.swap = swap;
+    D.stash(room, draft('못 넣은 글', '말'), ['']); D.stash(room, edit(await a.one('초고'), '다시'), []); a.store.swap = async () => { throw new Error('full'); };
+    assert.equal(await a.left(), left + 1, 'a draft not sent yet is counted once'); a.store.swap = swap;
     await put(); assert.equal((await a.one('못 넣은 글')).blocks[1].text, '말');
     assert.deepEqual([...ls.keys()].map((k) => k.startsWith('shelf.') && k.includes('0608')), [true]);   // (shelf.…: cleared at a sign-out)
   });

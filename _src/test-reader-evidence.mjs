@@ -1,20 +1,21 @@
 // 읽기: 담기 (근거함), 메모의 자취, 인쇄 쪽수, 패널의 첫 탭, 찾은 곳과 목록, PDF 엔진이 다시 열리기. 이름은 지어낸 것.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readerWith, loadShelf } from './lib-module-harness.mjs';
+import { readerWith, loadShelf, browserDefaults } from './lib-module-harness.mjs';
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
   const url = (f) => new URL(dir + '/' + f, import.meta.url);
+  const papers = await import(url('papers.js')), biblio = await import(url('biblio.js')), kci = await import(url('kci.js'));
   const naming = await import(url('naming.js')), refs = await import(url('refs.js')), M = await import(url('draftmodel.js')), ev = await import(url('evidence.js'));
   const file = { id: 'a', name: '홍길동_선거제도와 대표성.pdf' }, bare = { id: 'b', name: '스캔 자료.pdf' };
   const S = { index: { files: [file, bare] }, state: { files: {} } };
   const LINE = '공법연구 제51집 제3호 · 한국공법학회 · 2023. 2.', BASE = '홍길동, "선거제도와 대표성", 『공법연구』 제51집 제3호, 한국공법학회, 2023. 2.';
   let mend;
-  const app = await loadShelf(new URL(dir + '/', import.meta.url), ['app-marks.js', 'app-memos.js'], {
-    S, naming, fileById: (id) => S.index.files.find((f) => f.id === id), store: { mendEvidence: (f) => { mend = f; } },
-    syncEvidenceNow: async () => {}, citeLine: (f) => (f.id === 'a' ? LINE : ''), stem: (s) => s.replace(/\.pdf$/, ''), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '),
+  const app = await loadShelf(new URL(dir + '/', import.meta.url), ['app-marks.js', 'app-memos.js', 'app-paper-info.js', 'kci-match.js'], {
+    S, naming, papers, biblio, kci, fileById: (id) => S.index.files.find((f) => f.id === id), store: { mendEvidence: (f) => { mend = f; } },
+    syncEvidenceNow: async () => {}, citeLine: (f) => f.line || (f.id === 'a' ? LINE : ''), stem: (s) => s.replace(/\.pdf$/, ''), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '),
   }, { expose: ['pdfSource'], swapDeclared: true });
-  const reset = () => { delete file.po; S.state.files = {}; };
+  const WHOLE = '선거제도와 대표성 - 비례대표제를 중심으로 -', reset = () => { delete file.po; delete file.title; S.state.files = {}; };
 
   test(dir + ' 담기: a citation with the printed page only where it is known, the sentence and the memo together', () => {
     reset();
@@ -56,26 +57,48 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     await got.openPDF(row([0.1, 0.4, 0.5, 0.02])); assert.equal(opened.y, 0.4);
   });
 
+  test(dir + ' 원고 in 근거함: the writing pane beside the paper read last, one this device can open; none before a paper is read', async () => {
+    let got; const asked = [], hwp = { id: 'h', name: '한글 문서.hwpx' }, files = {}, cached = new Set(['a']), navigator = { onLine: true };
+    const door = await loadShelf(new URL(dir + '/', import.meta.url), ['app-memos.js'], {
+      ROOM: 'r', S: { ...S, state: { files }, cached }, naming, navigator, syncEvidenceNow: async () => {}, lockShown: false, api: { hasToken: () => true }, $: () => ({}), noteScroll() {}, toast() {}, liveFiles: () => [file, bare, hwp],
+      isDoc: (f) => f === hwp, labnext: (...x) => asked.push(x), store: { mendEvidence() {} }, './evidence.js': { openEvidence: async (o) => { got = o.openDraft; } },
+    });
+    await door.showEvidence(); assert.ok(!got);
+    Object.assign(files, { a: { at: 1 }, b: { at: 2 }, h: { at: 3 } });
+    await door.showEvidence({ kind: '판결', cite: '시험 1' }); assert.ok(!got, 'not while something is being kept');
+    await door.showEvidence(); got(); navigator.onLine = false; await door.showEvidence(); got();
+    assert.deepEqual(asked, [['draft', 'b'], ['draft', 'a']]);
+  });
+
   test(dir + ' 근거함 closed: its close event passes while the window is on the page (the round with the server), and only then it goes', async () => {
     const was = globalThis.document, seen = [];
     class Win extends EventTarget {
       up = false; get open() { return this.up; } setAttribute() {} showModal() { this.up = true; }
       close() { this.up = false; setTimeout(() => { seen.push(this.on); this.dispatchEvent(new Event('close')); }); }   // (the browser sends the event later)
       remove() { this.on = false; }
-      querySelector() { return { replaceChildren() {}, querySelector() {}, insertAdjacentHTML() {} }; }
+      querySelector() { return { classList: { toggle() {} }, replaceChildren() {}, querySelector() {}, insertAdjacentHTML() {} }; }
     }
-    const win = new Win(), later = () => new Promise((r) => setTimeout(r, 5));
-    globalThis.document = { querySelector: () => null, createElement: () => win, body: { append: (x) => { x.on = true; } } };
+    let win, lock = null; const later = () => new Promise((r) => setTimeout(r, 5));
+    globalThis.document = { querySelector: (q) => (q === '.lock-wrap' ? lock : null), createElement: () => (win = new Win()), body: { append: (x) => { x.on = true; } } };
     try {
       await ev.openEvidence({ room: 'r', store: { evidenceRows: async () => [] }, live: () => true });
-      win.close(); await later(); assert.equal(win.on, true);   // (closed by the lock, which shows it again: kept, with what was written)
-      win.showModal();
+      lock = {}; win.close(); await later(); assert.deepEqual([win.on, win.up], [true, false]);   // (closed by the lock, which shows it again: kept, with what was written)
+      lock = null; win.showModal();
       win.onclick({ target: { closest: () => ({ dataset: { ev: 'close' } }) } }); await later();
       assert.deepEqual([seen, win.on, win.up], [[true, true], false, false]);
       // (closed by the lock while something was on its way, then done with: it goes all the same, and does not come back)
       await ev.openEvidence({ room: 'r', store: { evidenceRows: async () => [] }, live: () => true });
-      win.close(); await later(); assert.equal(win.on, true);
-      win.onclick({ target: { closest: () => ({ dataset: { ev: 'close' } }) } }); await later(); assert.equal(win.on, false);
+      lock = {}; win.close(); await later(); assert.equal(win.on, true);
+      win.onclick({ target: { closest: () => ({ dataset: { ev: 'close' } }) } }); await later(); assert.deepEqual([win.on, win.up], [false, false]); lock = null;
+      // closed by the browser itself over a 'no' (Esc or the phone's back pressed once more): it stands again at once, never a dead window that lets none open
+      await ev.openEvidence({ room: 'r', store: { evidenceRows: async () => [] }, live: () => true });
+      win.close(); await later(); assert.deepEqual([win.on, win.up], [true, true]);
+      win.onclick({ target: { closest: () => ({ dataset: { ev: 'close' } }) } }); await later(); assert.deepEqual([win.on, win.up], [false, false]);
+      // (원고: only where there is a paper to write beside; it takes the window's place)
+      assert.doesNotMatch(win.innerHTML, /data-ev="draft"/);
+      let on; await ev.openEvidence({ room: 'r', store: { evidenceRows: async () => [] }, live: () => true, sync: async () => {}, openDraft: () => { on = win.up; } });
+      assert.match(win.innerHTML, /data-ev="draft">원고</);
+      win.onclick({ target: { closest: () => ({ dataset: { ev: 'draft' } }) } }); assert.equal(on, false);
     } finally { globalThis.document = was; }
   });
 
@@ -123,6 +146,76 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(mend(row(BASE + ', 55면')).cite, BASE + ', 13-14면');   // (인쇄 쪽수 set since)
     for (const r of [row('다른 사람, 다른 글, PDF 3쪽'), row('홍길동, 선거제도와 대표성, PDF 3쪽', { file: 'none' }), row(BASE + ', 각주 3'),
       { ...row('스캔 자료, PDF 3쪽'), title: '스캔 자료', file: 'b' }, { ...old, kind: '논문' }]) assert.equal(mend(r), r);
+  });
+
+  test(dir + ' the whole title known since: a passage is kept with it, and what was kept with the main title alone is read with it', () => {
+    reset();
+    const W = BASE.replace('대표성"', '대표성 - 비례대표제를 중심으로 -"'), row = (cite, x = {}) => ({ issue: '가', kind: 'PDF', title: '홍길동, 선거제도와 대표성', file: 'a', page: 2, identity: '["a",2,2]', rev: 'r', at: 1, cite, ...x });
+    file.title = WHOLE;
+    const s = app.pdfSource(file, { p: 2 }); assert.deepEqual([s.cite, s.title], [W, '홍길동, 선거제도와 대표성']);
+    for (const [was, now] of [[BASE, W], [BASE + ', 55면', W + ', 55면'], [`홍길동, 선거제도와 대표성, ${LINE}, PDF 3쪽`, W], [W + ', 55면', W + ', 55면'],
+      [BASE.replace('제3호', '제4호') + ', 55면', W.replace('제3호', '제4호') + ', 55면']]) assert.deepEqual(mend(row(was)), { ...row(was), cite: now }, was);
+    // (a footnote with no page of its own: only its title; the owner's words after it stay)
+    assert.equal(mend(row(BASE + ', 각주 3', { page: undefined })).cite, W + ', 각주 3');
+    for (const r of [row(W), row(W, { page: undefined }), row('홍길동, "선거제도와 대표성의 위기", 다른 책'), row(BASE, { file: 'none' }), { ...row(BASE), kind: '논문' }]) assert.deepEqual(mend(r), r);
+    file.title = ''; assert.deepEqual(mend(row(BASE)), row(BASE));
+  });
+
+  test(dir + ' what an older version kept of this very paper is read as it is cited now; the owner’s own words are not', () => {
+    const at = (name, x, cite) => (S.index.files[2] = { id: 'z', name: name + '.pdf', ...x }) && mend({ kind: 'PDF', title: '', page: 2, identity: '["z",2,2]', cite, file: 'z' }).cite;
+    const line = '교정연구 제63호 · 한국교정학회 · 2014. 6.', rest = ', 『교정연구』 제63호, 한국교정학회, 2014. 6.', old = rest.replace('63호', '63권'), long = 'Featherstone, Maximilian·Wolfeschlegel, Bartholomew';
+    for (const [name, x, was, now] of [
+      ['홍길동_수용자의 권리', { line }, '홍길동, "수용자의 권리"' + old, '홍길동, "수용자의 권리"' + rest],
+      ['홍길동_수용자의 권리', { line }, '홍길동, "수용자의 권리"' + old + ', 7면', '홍길동, "수용자의 권리"' + rest + ', 7면'],
+      [long + '_The Rule of Law', { line }, '"The Rule of Law"' + rest + ', 7면', long + ', "The Rule of Law"' + rest + ', 7면'],
+      [long + '_The Rule of Law', { line, title: 'The Rule of Law: A History' }, '"The Rule of Law: A History"' + old, long + ', "The Rule of Law: A History"' + rest],
+      ['홍길동_「행형법」상 수용자의 권리', { line, title: '행형법상 수용자의 권리', nameLock: true }, '홍길동, "행형법상 수용자의 권리"' + rest, '홍길동, "「행형법」상 수용자의 권리"' + rest],
+      // (another issue, and a line without its author where the app would have named one)
+      ['홍길동_수용자의 권리', { line }, '홍길동, "수용자의 권리"' + old.replace('63', '64'), '홍길동, "수용자의 권리"' + old.replace('63', '64')],
+      ['홍길동_수용자의 권리', { line }, '"수용자의 권리"' + rest, '"수용자의 권리"' + rest],
+    ]) assert.equal(at(name, x, was), now);
+    S.index.files.length = 2;
+  });
+
+  test(dir + ' 내 원고: one paper cited before and after its whole title was known is one source', async () => {
+    reset(); file.title = WHOLE;
+    const { readAll } = await import(url('sidedraft.js')), link = (cite, from) => ({ cite, kind: 'PDF', from: { file: 'a', page: 2, ...from } });
+    const b = [link(BASE, { type: 'file' }), link(BASE + ', 3면', { type: 'evidence', ref: '["a",2,2]' }), link(BASE.replace('대표성"', '대표성 - 비례대표제를 중심으로 -"'), { type: 'file' })].reduce((x, l, i) => M.addLink(x, l, i + 1), M.block('body', '논점과 근거'));
+    const d = { ...M.create('글'), blocks: [b] }, [got] = await readAll({ entries: async () => [[M.keyOf('r', d.id), d]], mended: mend }, 'r');
+    assert.deepEqual(M.notes(got).map((n) => n.text), ['홍길동, "선거제도와 대표성 - 비례대표제를 중심으로 -", 『공법연구』 제51집 제3호, 한국공법학회, 2023.', '위의 글, 3면.', '위의 글.']);
+    // (its printed pages known: the page of a mark's note is its pin, and stays away where the writer took it out)
+    file.po = 50; const mark = (pin) => ({ ...link(BASE, { type: 'mark', ref: 'm' }), pin }), two = { ...d, blocks: [M.addLink(M.addLink(M.block('body', '논점과 근거'), mark(''), 1), mark('54면'), 2)] }, [again] = await readAll({ entries: async () => [[M.keyOf('r', d.id), two]], mended: mend }, 'r');
+    assert.deepEqual(M.notes(again).map((n) => n.text), ['홍길동, "선거제도와 대표성 - 비례대표제를 중심으로 -", 『공법연구』 제51집 제3호, 한국공법학회, 2023.', '위의 글, 54면.']);
+  });
+
+  test(dir + ' a memo copied names its paper by the whole title; one whose paper is gone, by the title kept with it', async () => {
+    reset(); file.title = WHOLE; const src = /const memoPrint=(r=>\{[\s\S]*?\n {2}\});/.exec(await (await import('node:fs/promises')).readFile(url('app-memos.js'), 'utf8'))[1];
+    const print = Function('memoPage', 'memoSource', 'citeName', 'offs', 'return ' + src)(() => '3쪽', () => LINE, app.citeName);
+    assert.equal(print({ file, title: '홍길동, 선거제도와 대표성', note: { body: '메모' } }), `홍길동, ${WHOLE}\n3쪽\n${LINE}\n내 메모: 메모`);
+    assert.equal(print({ title: '지운 논문', note: { body: '메모' } }).split('\n')[0], '지운 논문');
+  });
+
+  test(dir + ' a paper opened: its head shows the name, what is copied of it and the 원고 beside it get the whole title', async () => {
+    reset(); const hooks = [], put = [], { document } = browserDefaults(); document.body.appendChild = () => {};
+    class Reader { constructor(host, o) { this.o = o; } async start() {} focusPages() {} }
+    const { openFile } = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js', 'app-paper-info.js', 'kci-match.js'], {
+      S: { ...S, cached: new Set(), prefs: {} }, shared: {}, document, naming, papers, biblio, kci, Reader, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({}), noteGone() {}, toast: (t) => put.push(t),
+      el: () => ({ style: {}, classList: { remove() {} }, remove() {} }), history: { pushState() {} }, navigator: { onLine: false }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 3 }) },
+      stem: (x) => x.replace(/\.pdf$/, ''), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '), labnext: (what, rd, o) => hooks.push(o), setTimeout: () => 0,
+    });
+    const { o } = await openFile('a'); assert.deepEqual([o.title, o.citeTitle(), hooks[0].title, put], ['홍길동, 선거제도와 대표성', '홍길동, 선거제도와 대표성', '홍길동_선거제도와 대표성', []]);
+    file.title = WHOLE;   // (known only since it was opened)
+    assert.deepEqual([o.title, o.citeTitle(), hooks[0].title], ['홍길동, 선거제도와 대표성', '홍길동, ' + WHOLE, '홍길동_' + WHOLE]);
+  });
+
+  test(dir + ' a paper whose drawing fails is closed whole: its PDF does not stay in memory', async () => {
+    reset(); const said = [], S2 = { ...S, cached: new Set(), prefs: {} }, { document } = browserDefaults(); document.body.appendChild = () => {};
+    let ended = 0; class Reader { async start() { throw new Error('a page that cannot be read'); } destroy() {} }
+    const { openFile } = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js', 'app-paper-info.js', 'kci-match.js'], {
+      S: S2, shared: {}, document, naming, papers, biblio, kci, Reader, api: { serverDown: () => false }, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({}), noteGone() {}, toast: (t) => said.push(t), shownName: (f) => f.name,
+      el: () => ({ style: {}, classList: { remove() {} }, remove() {} }), history: { pushState() {}, replaceState() {} }, navigator: { onLine: false }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 3, destroy() { ended++; } }) }, setTimeout: () => 0,
+    });
+    await openFile('a'); assert.deepEqual([said, ended, S2.reader], [['파일을 열지 못했습니다'], 1, null]);
   });
 
   test(dir + ' 내 원고 read again: no PDF page left in a footnote, an older line mended', async () => {
@@ -180,6 +273,15 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(saved, 0); assert.deepEqual(r.place(), before); assert.equal(r.labelOff(), 300);
   });
 
+  test(dir + ' a passage and all the marks are copied with the paper’s whole title, the reader’s own as it is shown', async () => {
+    const r = await reader(); let title = '홍길동, 선거제도와 대표성 - 비례대표제를 중심으로 -';
+    Object.assign(r, { labels: { confident: true, offset: 5 }, o: { title: '홍길동, 선거제도와 대표성', citeTitle: () => title, sourceLine: () => '공법연구' }, listMarks: () => [{ p: 0, text: '표시한 문장' }], copy: (t) => { r.copied = t; } });
+    assert.equal(r.passage('문장', 0).source, title + ' · 공법연구 · 6쪽');
+    r.panelClick({ target: { closest: (k) => k === '[data-copyall]' } }); assert.equal(r.copied, title + ' · 공법연구\n\n6쪽  표시한 문장');
+    title = ''; assert.equal(r.passage('문장', 0).source, '홍길동, 선거제도와 대표성 · 공법연구 · 6쪽');
+    delete r.o.citeTitle; assert.equal(r.passage('문장', 0).source, '홍길동, 선거제도와 대표성 · 공법연구 · 6쪽');   // (a decision, an article)
+  });
+
   test(dir + ' the panel opens on the first tab with something in it, until the reader chooses one', async () => {
     const r = await reader(), shown = [], panel = { hidden: true };
     Object.assign(r, { $: (s) => (s === '.rd-panel' ? panel : { hidden: true }), root: { classList: { toggle() {} } }, clearSel() { shown.push('sel'); }, hidePop() {}, scrimFit() {}, showTab(t) { shown.push(t); }, listMarks: () => [1], outline: [] });
@@ -225,5 +327,21 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(await kit.openBytes(new Uint8Array(1)), 1);
     assert.equal(await kit.openBytes(new Uint8Array(1)), 2);
     assert.equal(asked.length, 2); assert.notEqual(asked[0], asked[1]);   // (asked again once, then kept)
+  });
+
+  test(dir + ' a worker lost after the engine came: told as a connection, and the next paper gets the engine anew', async () => {
+    const src = (await (await import('node:fs/promises')).readFile(url('pdfkit.js'), 'utf8')).replaceAll('import.meta.url', '"https://example.invalid/"').replace(/import\(V \+ /, 'load(V + ').replaceAll('export ', '');
+    let up = true, whole = true, ended = 0; const engines = [], bytes = new Uint8Array(1);
+    // (as pdf.js does: a worker that did not start once is held against every paper after it)
+    const load = async (at) => { const m = { at, GlobalWorkerOptions: {}, lost: false, getDocument: () => ({ promise: (m.lost ||= !up) ? Promise.reject(new Error('Setting up fake worker failed: "Failed to fetch".')) : whole ? Promise.resolve(m) : Promise.reject(new Error('Invalid PDF structure.')), destroy: async () => { ended++; } }) }; engines.push(m); return m; };
+    const kit = Function('fetch', 'load', src + ';return {openBytes,lib}')(async () => ({ ok: true, arrayBuffer: async () => 0 }), load);
+    assert.equal(await kit.openBytes(bytes), engines[0]);
+    up = false; await assert.rejects(kit.openBytes(bytes), (e) => e.code === 'offline' && e.engine);
+    assert.equal(await kit.lib(), engines[0]);   // (what is open goes on with its own)
+    up = true; assert.equal(await kit.openBytes(bytes), engines[1]); assert.equal(await kit.lib(), engines[1]);
+    whole = false; await assert.rejects(kit.openBytes(bytes), /Invalid PDF/);   // a broken file is no lost engine
+    whole = true; assert.equal(await kit.openBytes(bytes), engines[1]);
+    assert.equal(engines.length, 2); assert.notEqual(engines[0].at, engines[1].at);
+    assert.equal(ended, 2, 'what could not be opened leaves no worker behind');
   });
 }

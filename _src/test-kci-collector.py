@@ -72,6 +72,12 @@ class TestKCI(unittest.TestCase):
             cells = row_of(o.records(xml)[0], 0).split('\t')
             self.assertEqual([cells[1], cells[8]], want)
 
+    def test_an_issue_in_parts_keeps_them_apart(self):
+        # (공법연구 34집 '4-2' had become 42, another issue)
+        for label, want in [('4-2', '4-2'), ('2(2)', '2-2'), ('39-1', '39-1'), ('3', '3'), ('22호', '22'), ('03', '3'), ('3-하', '3'), ('', '')]:
+            rec = dict(o.records(page())[0], i=label)
+            self.assertEqual(row_of(rec, 0).split('\t')[5], want)
+
     def read_again(self, d, again, answers, **state):
         f = Path(d, 'state.json')
         if again:

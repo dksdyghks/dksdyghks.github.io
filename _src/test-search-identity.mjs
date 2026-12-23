@@ -7,9 +7,9 @@ import { loadShelf } from './lib-module-harness.mjs';
 for (const dir of ['site/shelf','../1502','../0608']) {
   const file = name => new URL(dir+'/'+name+'.js',import.meta.url);
   const {newPool,partOf} = await import(file('pfind'));
-  const papers = await import(file('papers'));
+  const papers = await import(file('papers')), naming = await import(file('naming'));
   // ppKci (app-papers-find.js), kciIssue (app-kci.js) and kciCite (app-paper-sheet.js), as shipped
-  const {ppKci,kciCite} = await loadShelf(new URL(dir,import.meta.url),['app-papers-find.js','app-kci.js','app-paper-sheet.js'],{papers,favX:()=>null},
+  const {ppKci,kciCite} = await loadShelf(new URL(dir,import.meta.url),['app-papers-find.js','app-kci.js','app-paper-sheet.js'],{papers,naming,favX:()=>null},
     {expose:['ppKci','kciCite']});
 
   const title = '권력분립원리와 행정심판', author = '김연구', journal = '공법연구', publisher = '한국공법학회';

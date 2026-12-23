@@ -62,11 +62,16 @@ export async function caseSheet(env, box, d) {
 // its upload is done, and takes the old one's host away with the pane in it — the pane then moves to the new reader (what
 // is typed is kept: the old reader's end closed and saved it). Closing the reader (the page is no longer 'reading') leaves it put away.
 let paneNow = null, paneWatch = null;
+// the paper it is open beside, kept for this window: a page read anew gives the pane back with its paper, and 원고 asks for both
+const BESIDE = 'shelf.sd-beside';
+const beside = (id) => { try { if (id) sessionStorage.setItem(BESIDE, id); else sessionStorage.removeItem(BESIDE); } catch (e) { /* private mode */ } };
+const besideNow = () => { try { return sessionStorage.getItem(BESIDE); } catch (e) { return null; } };
+export async function draft(env, id) { beside(id); if (!await env.openFile(id)) beside(''); }
 const watchReading = () => {
   if (paneWatch || typeof MutationObserver !== 'function') return;
   paneWatch = new MutationObserver(() => {
     if (document.body.classList.contains('reading')) return;
-    paneWatch.disconnect(); paneWatch = null;
+    paneWatch.disconnect(); paneWatch = null; beside('');
     const was = paneNow; paneNow = null;
     if (was && was.pane) { try { was.pane.close(); } catch (e) { /* already gone */ } }
   });
@@ -82,7 +87,7 @@ export function reader(env, rd, info = {}) {
   acts.append(b);
   let pane = null, busy = false;
   const open = async () => {
-    busy = true;
+    busy = true; watchReading();   // (from now on: the paper may be left before the pane is there)
     try {
       const SD = await import('./sidedraft.js');
       pane = await SD.open({
@@ -90,9 +95,9 @@ export function reader(env, rd, info = {}) {
         sourceLine: () => (rd.o && rd.o.sourceLine ? rd.o.sourceLine() : ''),
         openFile: (id, page) => env.openFile && env.openFile(id, { page }),
         // (closed by the reader's own end — another reader takes its place, or the reader is closed: kept to carry over)
-        onClose: () => { pane = null; b.textContent = '논문 보며 글쓰기'; b.setAttribute('aria-pressed', 'false'); if (paneNow && paneNow.rd === rd) paneNow = rd.dead ? { rd, carry: true } : null; },
+        onClose: () => { pane = null; b.textContent = '논문 보며 글쓰기'; b.setAttribute('aria-pressed', 'false'); if (!rd.dead) beside(''); if (paneNow && paneNow.rd === rd) paneNow = rd.dead ? { rd, carry: true } : null; },
       });
-      if (pane) { b.textContent = '원고 창 닫기'; b.setAttribute('aria-pressed', 'true'); paneNow = { rd, pane }; watchReading(); }
+      if (pane) { b.textContent = '원고 창 닫기'; b.setAttribute('aria-pressed', 'true'); paneNow = { rd, pane }; beside(info.id); }
     } catch (err) { env.toast && env.toast('원고 창을 열지 못했습니다. 다시 시도해 주세요.'); }
     busy = false;
   };
@@ -106,10 +111,12 @@ export function reader(env, rd, info = {}) {
     const was = paneNow; paneNow = null;
     if (was.pane) { try { was.pane.close(); } catch (e) { /* already gone */ } }
     open();
-  }
+  } else if (info.id && besideNow() === info.id) open();
+  else beside('');
 }
 
 /* ---------- 참고문헌 내보내기: 근거함's citations as a list of references, or as RIS · BibTeX records */
+const RX_HEAD = '<div class="rx-head"><h2>참고문헌 내보내기</h2><button type="button" class="ib" data-rx="close" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
 export async function refsDialog(env) {
   if ((env.live && !env.live()) || document.querySelector('.rx-dialog')) return;
   const dialog = document.createElement('dialog');
@@ -125,7 +132,7 @@ export async function refsDialog(env) {
   try {
     [rows, R] = await Promise.race([Promise.all([env.store.evidenceRows(env.room), import('./refs.js')]), new Promise((_, no) => setTimeout(() => no(new Error('t')), 8000))]);
   } catch (e) {
-    dialog.innerHTML = '<div class="rx-head"><h2>참고문헌 내보내기</h2><button type="button" data-rx="close">닫기</button></div><p class="rx-none">근거함을 읽지 못했습니다. 닫고 다시 열어 주세요.</p>';
+    dialog.innerHTML = RX_HEAD + '<p class="rx-none">근거함을 읽지 못했습니다. 닫고 다시 열어 주세요.</p>';
     dialog.onclick = (ev) => { if (ev.target.closest('[data-rx="close"]')) close(); };
     return;
   }
@@ -144,7 +151,7 @@ export async function refsDialog(env) {
   const draw = () => {
     const recs = picked(), groups = R.bibliography(recs, { cases });
     const n = groups.reduce((t, g) => t + g.items.length, 0);
-    dialog.innerHTML = `<div class="rx-head"><h2>참고문헌 내보내기</h2><button type="button" data-rx="close">닫기</button></div>
+    dialog.innerHTML = `${RX_HEAD}
       ${rows.length ? `<div class="rx-opts"><label>쟁점<select data-rx="issue"><option value="">전체 (${rows.length}건)</option>${issues.map((x) => `<option${x === issue ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
         <label class="rx-check"><input type="checkbox" data-rx="cases"${cases ? ' checked' : ''}> 판례·법령도 목록에 넣기</label></div>
       <div class="rx-list" tabindex="0" aria-label="참고문헌 미리 보기">${groups.map((g) => `<h3>${esc(g.name)}</h3><ul>${g.items.map((it) => `<li>${esc(it.text)}</li>`).join('')}</ul>`).join('') || '<p class="rx-none">이 조건에 맞는 문헌이 없습니다.</p>'}</div>
@@ -165,7 +172,7 @@ export async function refsDialog(env) {
     const what = b.dataset.rx, status = dialog.querySelector('.rx-status');
     if (what === 'close') return close();
     const recs = picked(), groups = R.bibliography(recs, { cases });
-    const name = '참고문헌' + (issue ? '-' + issue.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) : '') + '-' + new Date().toISOString().slice(0, 10);
+    const name = '참고문헌' + (issue ? '-' + issue.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) : '') + '-' + env.store.localDay();
     try {
       if (what === 'copy') { await navigator.clipboard.writeText(R.bibliographyText(recs, { cases })); status.textContent = '복사했습니다.'; }
       else if (what === 'ris' || what === 'bib') {

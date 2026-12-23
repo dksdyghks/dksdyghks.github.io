@@ -1,7 +1,8 @@
 // 책장 (app.js's part): the app's frame (renderShell) — the rail, the bars, the menus
 import { shared, bulk, $, esc, noNet, unreached, offline, S, I, APP_NAME, VIEWS, isSrc, srcLast, liveFiles, folderById, childFolders } from './app.js';
 import { inSubtree } from './app-prefs.js';
-import { folderDrag } from './app-folders.js';
+import { folderDrag, eatClick } from './app-folders.js';
+import { shelfMenu, paperDrag } from './app-desk.js';
 import { paint, setText, setAttr, narrow, render } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
 import { tabsPanel } from './app-shelf.js';
@@ -10,7 +11,8 @@ import { onContentClick, startSelect, onTools, fileMenu, folderMenu } from './ap
 import { takeDrops, uploadBox, upload } from './app-upload.js';
 import { saveFile } from './app-share.js';
 import { settings } from './app-settings.js';
-import { scrollBackTo, secScroll, secKey, nav, noteScroll, toast, confirmBox, size } from './app-ui.js';
+import { stepsHtml, onStep } from './app-steps.js';
+import { scrollBackTo, secScroll, secKey, nav, noteScroll, backCloses, toast, confirmBox, size } from './app-ui.js';
 function renderShell() {
   document.body.innerHTML = `
   <div class="app">
@@ -33,10 +35,11 @@ function renderShell() {
       <header class="bar">
         <button class="ib menu-btn" aria-label="폴더 · 휴지통 · 설정">${I.menu}</button>
         <nav class="crumbs" aria-label="지금 보는 곳"></nav>
+        ${stepsHtml()}
         <button class="tabs-btn" hidden></button>
       </header>
       <div class="toolrow"><div class="tools"></div><label class="find">${I.search}<input type="search" placeholder="제목과 본문 검색" enterkeyhint="search" autocomplete="off"></label></div>
-      <div class="offline" hidden>인터넷에 연결되어 있지 않습니다 · 이 기기에 받아 둔 파일만 열 수 있습니다</div>
+      <div class="offline" hidden></div>
       <section class="content"></section>
     </main>
     <nav class="tabbar" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `<button type="button" data-view="${k}">${I[ico]}<span>${t}</span></button>`).join('')}<button type="button" data-evidence>${EVID_ICO}<span>근거함</span></button></nav>
@@ -56,6 +59,7 @@ function renderShell() {
   $('.views').onclick = $('.tabbar').onclick = (e) => { if (e.target.closest('[data-evidence]')) { closeRail(); showEvidence(); return; } const b = e.target.closest('[data-view]'); if (!b) return; if (b.dataset.view === 'find' && isSrc(S.view.kind) && !S.q) { closeRail(); $('.content').scrollTop = 0; } else goView(b.dataset.view === 'find' ? srcLast : b.dataset.view); };   // (자료 검색 again: up to its box and its switch)
   $('.tree').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (!b) return; noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
   $('.settings-btn').onclick = () => { closeRail(); settings(); };
+  $('.pagers').onclick = onStep;
   $('.tabs-btn').onclick = (e) => tabsPanel(e.currentTarget);
   $('.trash-btn').onclick = () => goView('trash');
   $('.menu-btn').onclick = () => app.classList.toggle('rail-open');
@@ -85,21 +89,25 @@ function renderShell() {
   $('.content').addEventListener('keydown', (e) => {   // a paper's (or folder's) name, reached with Tab: Enter or Space opens it
     const m = e.target.closest && (e.target.closest('.row .sub-chk[role="button"]') || e.target.closest('.row .meta[role="button"]'));   // (and 확인 필요 its sheet)
     if (!m || m !== e.target || (e.key !== 'Enter' && e.key !== ' ') || e.isComposing) return;
-    e.preventDefault(); m.click();
+    e.preventDefault(); if (!e.repeat) m.click();   // (Enter held down in the box of a new name must not go on to open what has the name)
   });
   $('.crumbs').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (b) { noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder || null }; S.select = null; render(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); } };
   $('.tools').onclick = onTools;
   bulk.init({ S, liveFiles, childFolders, folderById, inSubtree, narrow, noNet, unreached, offline, fgWait, toast, confirmBox, saveFile, size, paint, setText, esc, I });   // (모두 저장)
   takeDrops();   // (files dropped, or pasted, anywhere on the window)
   folderDrag($('.content'));   // (a folder's icon under a resting finger is lifted, to be dragged)
-  let lp = null;   // a long press on a row starts selecting
-  $('.content').addEventListener('pointerdown', (e) => { const row = e.target.closest('.row[data-file], .row[data-fid]'); if (!row || e.pointerType === 'mouse' || row.closest('.fgrid') && !S.select) return; lp = setTimeout(() => { lp = null; pressedAt = Date.now(); startSelect(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); }, 550); });
-  for (const t of ['pointerup', 'pointercancel', 'pointermove']) $('.content').addEventListener(t, (e) => { if (lp && (t !== 'pointermove' || Math.abs(e.movementY) > 3)) { clearTimeout(lp); lp = null; } });
-  $('.content').addEventListener('contextmenu', (e) => { const row = e.target.closest('.row[data-file], .row[data-fid]'); if (!row) return; e.preventDefault(); row.dataset.file ? fileMenu(row.dataset.file, e.clientX, e.clientY) : folderMenu(row.dataset.fid, e.clientX, e.clientY); });
+  paperDrag($('.content'));   // (papers are carried to a folder, by the mouse alone)
+  let lp = null, rest = null, rested = false;   // a finger resting on a row picks it: after 550 ms, or once the browser asks for a menu (Android), which is not opened
+  $('.content').addEventListener('pointerdown', (e) => { rested = false; const row = e.target.closest('.row[data-file], .row[data-fid]'); if (!row || e.pointerType === 'mouse' || row.closest('.fgrid') && !S.select) return; rest = () => { clearTimeout(lp); lp = null; rested = true; startSelect(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); }; lp = setTimeout(rest, 550); });
+  for (const t of ['pointerup', 'pointercancel', 'pointermove']) $('.content').addEventListener(t, (e) => { if (rested && t === 'pointerup') eatClick(); if (lp && (t !== 'pointermove' || Math.abs(e.movementY) > 3)) { clearTimeout(lp); lp = null; } });
+  $('.content').addEventListener('contextmenu', (e) => { const row = e.target.closest('.row[data-file], .row[data-fid]'); if (!row) { shelfMenu(e); return; } e.preventDefault(); if (lp) rest(); if (rested) return; row.dataset.file ? fileMenu(row.dataset.file, e.clientX, e.clientY) : folderMenu(row.dataset.fid, e.clientX, e.clientY); });
 }
 const railWide = matchMedia('(min-width: 1181px)'), railMid = matchMedia('(min-width: 700px) and (max-width: 1180px)');
+let railFree = null;   // (the left menu out over the page: the phone's back puts it away)
 function railSync() {
   const app = $('.app'), b = app && $('.rail .rail-fold', app); if (!b) return;
+  const over = app.classList.contains('rail-open');
+  if (over !== !!railFree) { if (railFree) railFree(); railFree = over && backCloses(closeRail); }
   const mini = railWide.matches ? app.classList.contains('rail-folded') : railMid.matches && !app.classList.contains('rail-open');
   if (app.classList.contains('rail-mini') !== mini) app.classList.toggle('rail-mini', mini);
   const t = mini ? '메뉴 펴기' : '메뉴 접기';
@@ -114,5 +122,4 @@ function closeRail() { const a = $('.app'); if (a) a.classList.remove('rail-open
 const imeWhole = (v) => !!String(v || '').trim() && !/[\u1100-\u11FF\u3131-\u318E\uA960-\uA97F\uD7B0-\uD7FF]/.test(v);
 const IME_PAUSE = 600;
 
-let pressedAt = 0;
-export { renderShell, closeRail, imeWhole, pressedAt };
+export { renderShell, closeRail, imeWhole };

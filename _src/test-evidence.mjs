@@ -49,7 +49,7 @@ for (const room of ['site/shelf','../1502','../0608']) {
       linkByl:noop,copyText:noop,appendShelfCites:noop,aboutSec:noop,showEvidence:x=>captured.push(x),
       laws:{courtQuery:no=>({no}),courtCase:async()=>({name:'사건명',reason:'private'}),
         courtCite:()=>'법원 1',lawGoKr:{case:()=>'/c',decision:()=>'/d'}},
-      cases:{judgmentView:noop,wireCase:noop,decision:async()=>({}),caseView:noop,cite:()=>'헌재',
+      cases:{judgmentView:noop,wireCase:noop,decision:async()=>({}),caseView:noop,headingOf:noop,cite:()=>'헌재',
         citeCopy:()=>({text:'헌재 2'})},
       ccnews:{known:()=>null,recent:()=>false,find:async()=>null},
       bills:{byText:noop,stepText:noop,dateText:noop,likms:()=>'/bill',cite:()=>'의안 3',one:async()=>({summary:''})}};

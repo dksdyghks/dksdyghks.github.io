@@ -181,7 +181,7 @@ export async function mount(sec, q, ui = {}) {
 // 법령: the reports that name this law in their titles (aliases: laws.lawAliases(name)); nothing found, nothing shown
 export async function lawSection(sec, name, ui = {}) {
   if (!sec) return 0;
-  const live = () => sec.isConnected && (!ui.live || ui.live());
+  const live = () => (!ui.live || ui.live()) && sec.isConnected;
   sec.classList.add('nr-sec');
   sec.hidden = true;
   let r;

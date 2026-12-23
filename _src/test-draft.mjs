@@ -66,6 +66,66 @@ for (const dir of dirs) {
     assert.equal(m.addLink(b, { cite: '  ' }).links.length, 1, 'an empty citation is not a link');
   });
 
+  test(`${name}: the way back is a word, a stretch deleted, a paste or a change of the paragraphs at a time, and forward again`, async () => {
+    const m = await load('draftmodel.js'), way = m.steps();
+    let d = m.create('가'), t = 0;
+    const p = d.blocks[1].id, text = () => d.blocks.find((b) => b.id === p).text;
+    const type = (next, at = next.length, kind = 'insertText', mid = false, ms = 200) => { way.typed(d, { id: p, at }, text(), next, kind, mid, t += ms); d = { ...d, blocks: d.blocks.map((b) => (b.id === p ? m.setText(b, next, at) : b)) }; };
+    const keys = (s) => { for (const c of s) type(text() + c); };
+    const go = (again) => { const s = way.step(d, again); if (s) d = { ...d, title: s.title, blocks: s.blocks }; return s && [text(), s.place.at]; };
+    keys('선거의 자유와 ');
+    way.mark(d, { id: p, at: 8 }); d = { ...d, blocks: [...d.blocks, m.block('body', '둘째')] };
+    keys('평등'); type('선거의 자유와 평', 9, 'deleteContentBackward'); type('선거의 자유와 ', 8, 'deleteContentBackward');
+    type('선거의 자유와 붙인 말', 12, 'insertFromPaste');
+    assert.deepEqual([go(), go(), go()], [['선거의 자유와 ', 8], ['선거의 자유와 평등', 10], ['선거의 자유와 ', 8]], 'the paste, the stretch deleted, the word');
+    assert.equal(d.blocks.length, 3);
+    assert.deepEqual(go(), ['선거의 자유와 ', 8]); assert.equal(d.blocks.length, 2, 'the paragraph put in');
+    assert.deepEqual([go(), go(), go()], [['선거의 ', 4], ['', 0], null]);
+    assert.deepEqual([go(1), go(1), go(1), go(1), go(1), go(1), go(1)], [['선거의 ', 4], ['선거의 자유와 ', 8], ['선거의 자유와 ', 8], ['선거의 자유와 평등', 10], ['선거의 자유와 ', 8], ['선거의 자유와 붙인 말', 12], null]);
+    go(); keys('새'); assert.equal(go(1), null, 'typed on: nothing lies ahead any more');
+    // the caret put elsewhere, a stretch typed over, another field: each a step of its own
+    type('', 0, 'deleteByCut'); keys('가 나다'); type('라가 나다', 1); type('마', 1);
+    assert.deepEqual([go(), go(), go()], [['라가 나다', 0], ['가 나다', 0], ['가 ', 2]]);
+    way.typed(d, { id: '', at: 2 }, '가', '가라', 'insertText', false, t); d = { ...d, title: '가라' };
+    assert.deepEqual(go(), ['가 ', 1]); assert.equal(d.title, '가');
+  });
+
+  test(`${name}: a syllable is never cut in two on the way back, put together by a keyboard or taken back and written anew by an iPad's`, async () => {
+    const m = await load('draftmodel.js');
+    for (const pad of [false, true]) {
+      const way = m.steps();
+      let d = m.create(''), t = 0;
+      const p = d.blocks[1].id, text = () => d.blocks[1].text;
+      const type = (next, kind, mid, ms) => { way.typed(d, { id: p, at: next.length }, text(), next, kind, mid, t += ms); d = { ...d, blocks: [d.blocks[0], m.setText(d.blocks[1], next, next.length)] }; };
+      const syllable = (...forms) => { const before = text(); forms.forEach((x, i) => {
+        if (pad) { if (i) type(before, 'deleteContentBackward', false, 150); type(before + x, 'insertText', false, 2); }
+        else type(before + x, 'insertCompositionText', i > 0, 150); }); };
+      const back = () => { const s = way.step(d); if (s) d = { ...d, blocks: s.blocks }; return s && text(); };
+      syllable('ㅅ', '서', '선'); syllable('ㄱ', '거'); type('선거 ', 'insertText', false, 150); syllable('ㅈ', '제'); syllable('ㄷ', '도');
+      assert.equal(text(), '선거 제도');
+      assert.deepEqual([back(), back(), back()], ['선거 ', '', null], pad ? 'iPad' : 'composed');
+      syllable('ㅈ', '제'); syllable('ㄷ', '도'); type('제', 'deleteContentBackward', false, 400); type('', 'deleteContentBackward', false, 100);
+      assert.deepEqual([back(), back()], ['제도', ''], 'letters deleted by the writer come back');
+    }
+  });
+
+  test(`${name}: two paragraphs made one keep their footnotes at their words, a blank between them; a heading joins only an empty one`, async () => {
+    const m = await load('draftmodel.js');
+    const a = m.addLink(m.block('body', '기본권이다.'), { cite: A }), b = m.addLink(m.addLink(m.block('body', '그 한계는 법률로 정한다.'), { cite: B }, 5), { cite: A });
+    const one = m.joined(a, b);
+    assert.deepEqual([one.id, one.text, one.links.map((l) => one.text.slice(0, l.at))], [a.id, '기본권이다. 그 한계는 법률로 정한다.', ['기본권이다.', '기본권이다. 그 한계는', '기본권이다. 그 한계는 법률로 정한다.']]);
+    assert.equal(m.joined(m.block('body', '앞 '), m.block('body', '뒤')).text, '앞 뒤');
+    assert.equal(m.joined(m.block('body', '앞'), m.block('body')).text, '앞');
+    assert.equal(m.joined(m.block('body'), m.block('body', '뒤')).text, '뒤');
+    assert.equal(m.joined(m.block('heading', '앞'), m.block('body', '뒤')), null);
+    assert.equal(m.joined(m.block('body', '앞'), m.block('heading', '뒤')), null);
+    const head = m.block('heading', '머리'), none = m.block('body');
+    assert.equal(m.joined(head, none), head, 'an empty paragraph goes (Enter after a subheading taken back)');
+    assert.deepEqual(m.joined(none, head), { ...head, id: none.id });
+    assert.equal(m.joined(head, m.addLink(none, { cite: A })), null, 'a footnote alone is not nothing');
+    assert.equal(m.joined(m.block('body', '가'.repeat(m.LIMITS.text)), m.block('body', '뒤')), null, 'no longer than a paragraph may be');
+  });
+
   test(`${name}: footnotes are numbered in reading order: full first, then 위의 글 and 앞의 글(주 N)`, async () => {
     const m = await load('draftmodel.js');
     const d = m.create('공직선거법 제250조 연구');
@@ -148,9 +208,13 @@ for (const dir of dirs) {
     const b = typed([book.replace('』,', '』') + ', 107면.'], [book + '.', '108'], [A], [book.replace(', 제24판', '(제24판)') + ', 45, 47면.']);
     assert.deepEqual(b.notes, [book + ', 107면.', '위의 책, 108면.', A, '성낙인, 앞의 책(주 1), 45, 47면.']);
     assert.deepEqual(b.refs, [book + '.', A]);
-    assert.deepEqual(typed([A.replace('45-78', '52')], [B], [A.replace('45-78', '60')]).notes, [A.replace('45-78', '52'), B, '김서연, 앞의 글(주 1), 60면.']);
+    assert.deepEqual(typed([A.replace('45-78', '52')], [B], [A.replace('45-78', '60')]).notes, [A.replace('45-78', '52'), B + '.', '김서연, 앞의 글(주 1), 60면.']);
     assert.deepEqual(typed([A], [A]).notes, [A, '위의 글.'], "the paper's own span is no page meant");
-    assert.deepEqual(typed(['공직선거법 제250조 제1항', '제2호'], ['연구 노트', '12'], ['연구 노트', '13']).notes, ['공직선거법 제250조 제1항 제2호', '연구 노트, 12면.', '연구 노트, 13면.']);
+    assert.deepEqual(typed(['공직선거법 제250조 제1항', '제2호'], ['연구 노트', '12'], ['연구 노트', '13']).notes, ['공직선거법 제250조 제1항 제2호.', '연구 노트, 12면.', '연구 노트, 13면.']);
+    // (every note is closed with one period, whatever it cites; a law's name typed in 「 」 keeps them — the list writes it as before)
+    const each = typed(['「행정소송법」 제27조'], ['헌재 2015. 12. 23. 2013헌바68'], [B + '.'], [book + ', 107면'], ['연구 노트.'], ['정말 그런가?'], ['그는 “아니다.”'], ['민법 제750조']);
+    assert.deepEqual(each.notes, ['「행정소송법」 제27조.', '헌재 2015. 12. 23. 2013헌바68.', B + '.', book + ', 107면.', '연구 노트.', '정말 그런가?', '그는 “아니다.”', '민법 제750조.']);
+    assert.ok(['행정소송법 제27조', '민법 제750조', '헌재 2015. 12. 23. 2013헌바68', B].every((x) => !each.refs.includes(x + '.')), 'the list has no period after a judgment or a law');
   });
 
   test(`${name}: the open paper's line is a citation the formatter reads, also while its issue is not known`, async () => {
@@ -202,11 +266,11 @@ for (const dir of dirs) {
     const d = m.create('@title@ $& <&>\ud83d');
     d.blocks = [m.addLink(m.block('body', '😀 ]]> &amp; \udc00끝\ufffe\u0003'), { cite: '메모 <b>\u0001 😀\ud83d' }), { ...m.block('body'), links: [m.link({ cite: B })] }, m.block('body', ' \t ')];
     const doc = m.toDoc(d), text = (x) => x.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-    assert.deepEqual(doc.paragraphs.slice(0, 3).map((p) => p.runs.map((r) => r.text ?? r)), [['@title@ $& <&>'], ['😀 ]]> &amp; 끝', '메모 <b> 😀.'], [B]]);
+    assert.deepEqual(doc.paragraphs.slice(0, 3).map((p) => p.runs.map((r) => r.text ?? r)), [['@title@ $& <&>'], ['😀 ]]> &amp; 끝', '메모 <b> 😀.'], [B + '.']]);
     const h = hwpxParts(doc), w = docxParts(doc);
     for (const x of [...Object.values(h), ...Object.values(w)]) assert.ok(x.isWellFormed() && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/.test(x));
     assert.ok(text(h['Contents/content.hpf']).includes('@title@ $& <&>'));
-    for (const x of [text(h['Contents/section0.xml']), text(w['word/document.xml']) + text(w['word/footnotes.xml'])]) for (const s of ['😀 ]]> &amp; 끝', ' 메모 <b> 😀.', ' ' + B]) assert.ok(x.includes(s), s);
+    for (const x of [text(h['Contents/section0.xml']), text(w['word/document.xml']) + text(w['word/footnotes.xml'])]) for (const s of ['😀 ]]> &amp; 끝', ' 메모 <b> 😀.', ' ' + B + '.']) assert.ok(x.includes(s), s);
   });
 
   test(`${name}: a backup comes back whole, never overwrites, and a file of another shape is refused`, async () => {

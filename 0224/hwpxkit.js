@@ -12,7 +12,7 @@ import { escapeXml, plainText, typography, styleOf } from './docmodel.js';
 
 const xml = text => escapeXml(text).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'');
 const text = value => '<hp:t>'+xml(value).replace(/\r?\n/g,'<hp:lineBreak/>').replace(/\t/g,'<hp:tab width="0" leader="0" type="0"/>')+'</hp:t>';
-const styles = {body:[0,0,0], note:[3,10,15], heading:[7,20,0], title:[8,21,0], ref:[0,22,0]};
+const styles = {body:[0,0,0], note:[3,10,15], heading:[7,20,2], title:[8,21,0], ref:[0,22,0]};   // (character shape, paragraph shape, style: a heading is '개요 1', in the shapes of its own)
 const fill = (template, values) => template.replace(/@(\w+)@/g, (_,key)=>xml(values[key]));
 
 function journalHeader(style, refs) {

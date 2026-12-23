@@ -110,10 +110,8 @@ export async function has(store, key) {
 
 // Total bytes of the PDFs kept on this device
 export async function filesSize() {
-  const db = await open();
-  return new Promise((resolve, reject) => {
+  return begin('files', 'readonly', (t, resolve, reject) => {
     let total = 0;
-    const t = db.transaction('files', 'readonly');
     const c = t.objectStore('files').openCursor();
     c.onsuccess = () => { const cur = c.result; if (cur) { total += (cur.value && cur.value.size) || 0; cur.continue(); } };
     t.oncomplete = () => resolve(total);
@@ -160,9 +158,7 @@ export function mergeRestoredMarks(start,now,response) {
 
 // Serialize read/merge/write across tabs and resolve only after commit.
 export async function updateMarks(key, change) {
-  const db = await open();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('marks', 'readwrite');
+  return begin('marks', 'readwrite', (tx, resolve, reject) => {
     const data = tx.objectStore('marks'), read = data.get(key);
     let result, error;
     read.onsuccess = () => {
@@ -195,9 +191,8 @@ function existingMemos(value) {
 // A stale edit or deletion is rejected rather than silently losing research.
 export async function changeReadingMemo(key, id, item, expected) {
   if (typeof key !== 'string' || !key.startsWith('reading-memos:') || !id || (item && item.id !== id)) throw new Error('invalid memo');
-  const db = await open();
-  return new Promise((resolve,reject)=>{
-    const tx=db.transaction('kv','readwrite'), data=tx.objectStore('kv'), read=data.get(key);
+  return begin('kv', 'readwrite', (tx, resolve, reject) => {
+    const data=tx.objectStore('kv'), read=data.get(key);
     let list,error;
     read.onsuccess=()=>{
       try{
@@ -234,9 +229,8 @@ export const readingMemoKey = (room,id) => 'reading-memos:' + JSON.stringify([St
 export async function readingMemoRecords(room, { strict = false } = {}) {
   if (!room) return [];
   const prefix = 'reading-memos:' + JSON.stringify([String(room)]).slice(0,-1) + ',';
-  const db = await open();
-  return new Promise((resolve,reject)=>{
-    const t=db.transaction('kv','readonly'), s=t.objectStore('kv'), rows=[];
+  return begin('kv', 'readonly', (t, resolve, reject) => {
+    const s=t.objectStore('kv'), rows=[];
     const cur=s.openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));
     cur.onsuccess=()=>{
       const c=cur.result;
@@ -343,9 +337,9 @@ export function mergeMemoBackup(saved, incoming, makeId) {
   return {list,added,conflicts,skipped};
 }
 export async function importMemoBackup(data,room) {
-  const docs=parseMemoBackup(data,room), db=await open();
-  return new Promise((resolve,reject)=>{
-    const t=db.transaction('kv','readwrite'), s=t.objectStore('kv'), result={added:0,conflicts:0,skipped:0};
+  const docs=parseMemoBackup(data,room);
+  return begin('kv', 'readwrite', (t, resolve, reject) => {
+    const s=t.objectStore('kv'), result={added:0,conflicts:0,skipped:0};
     let err;
     for(const d of docs){
       const key=readingMemoKey(room,d.fileId), r=s.get(key);
@@ -397,9 +391,8 @@ export function memoSearch(rows) {
 // Stale offline tabs must not replace another tab's bookmarks or unsent edits.
 // Both reads and both writes share the same IndexedDB transaction.
 export async function updateFavorites(changes, {local=false, sent={}}={}) {
-  const db = await open();
-  return new Promise((resolve,reject) => {
-    const t = db.transaction('kv','readwrite'), data = t.objectStore('kv');
+  return begin('kv', 'readwrite', (t, resolve, reject) => {
+    const data = t.objectStore('kv');
     const saved = data.get('paperFav'), pending = data.get('paperFavQ');
     let error;
     pending.onsuccess = () => {
@@ -472,10 +465,8 @@ export function reconcileNotebook(local,remote,base,makeId) {
 // Compare consent and metadata in the same transaction as the optional
 // memo update. A generation distinguishes two tabs sharing one server tag.
 export async function commitNotebook(room, expected, next, snapshot) {
-  const db = await open();
   const key = notebookKey(room);
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('kv', 'readwrite');
+  return begin('kv', 'readwrite', (tx, resolve, reject) => {
     const kv = tx.objectStore('kv');
     let stale = false;
     const cancel = () => { stale = true; tx.abort(); };
@@ -525,9 +516,8 @@ export async function evidenceRows(room) {
 // Revision tokens also detect a delete followed by recreation in a second tab.
 export async function changeEvidence(room,row,remove=false) {
   const key = evidenceKey(room,row);
-  const db = await open();
-  return new Promise((resolve,reject)=>{
-    const t=db.transaction('kv','readwrite'), kv=t.objectStore('kv');
+  return begin('kv', 'readwrite', (t, resolve, reject) => {
+    const kv=t.objectStore('kv');
     const read=kv.get(key);
     let result, error;
     read.onsuccess=()=>{
@@ -551,9 +541,8 @@ export async function changeEvidence(room,row,remove=false) {
 // A restore adds absent records in one transaction. No partial import or
 // overwrite of another tab's review, even on a late quota failure.
 export async function restoreEvidence(room,rows) {
-  const db=await open();
-  return new Promise((resolve,reject)=>{
-    const t=db.transaction('kv','readwrite'), kv=t.objectStore('kv');
+  return begin('kv', 'readwrite', (t, resolve, reject) => {
+    const kv=t.objectStore('kv');
     let added=0;
     for (const row of rows) {
       const key=evidenceKey(room,row);

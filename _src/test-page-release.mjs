@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readerWith } from './lib-module-harness.mjs';
 for (const dir of ['site/shelf','../1502','../0608']) {
   const at=new URL(dir,import.meta.url);   // (the shipped Reader, reader.js)
+  const [cases,laws]=await Promise.all(['cases','laws'].map(f=>import(at+'/'+f+'.js')));
   const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
   async function fixture() {
     const canvases=[],renders=[],texts=[];
@@ -10,13 +11,13 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const pdfPage={getViewport({scale}){return {width:600*scale,height:800*scale}},
       render(){const g=deferred();const job={...g,cancel(){g.reject(new Error('cancelled'))}};renders.push(job);return job},
       cleanup(){return true}};
-    const layer=()=>({remove(){},children:[]});
+    const layer=()=>({remove(){},children:[],style:{}});
     const pdfjs={AnnotationMode:{ENABLE:1}, TextLayer:class {
       constructor({container}){this.div=container;this.textDivs=[{},{}];this.wait=deferred();texts.push(this)}
       render(){return this.wait.promise}
       cancel(){this.wait.reject(new Error('cancelled'))}
     }};
-    const Reader=await readerWith(at,{document,lib:async()=>pdfjs,el:layer,pageItems:async()=>({page:{items:[{},{}]},textContent:{items:[{},{}]}}),SNAP_W:220});
+    const Reader=await readerWith(at,{...cases,...laws,document,lib:async()=>pdfjs,el:layer,pageItems:async()=>({page:{items:[{},{}]},textContent:{items:[{},{}]}}),SNAP_W:220});
     const p={n:0,el:{children:[],classList:{remove(){}},appendChild(x){this.children.push(x)}},pdfPage,cScale:1,canvas:document.createElement('canvas')};
     const rd=Object.assign(Object.create(Reader.prototype),{doc:{},o:{},scale:1,dead:false,fitOn:()=>false,dropDetail(){},casesFor(){this.scans=(this.scans||0)+1},hideCut(){},current(){return {page:0}},pumping:true,bgCut:false,snapshot(){}});
     return {rd,p,texts,renders,canvases,document};
@@ -109,6 +110,18 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const second=rd.textLayer(p,1);for(let n=0;n<25&&texts.length<2;n++)await Promise.resolve();assert.equal(texts.length,2);
     texts[1].wait.resolve();await second;texts[0].wait.resolve();await first;
     assert.equal(p.el.children.length,1);assert.equal(rd.scans,1);assert.ok(p.tl);
+  });
+  test(dir+' the texts of the paper come while a page read before is far away: its citations are read again once it is back',async()=>{
+    const {rd,p,texts,document}=await fixture(), words='제1항의 금지는 동법 제255조로 처벌한다.', bar={hidden:true};
+    delete rd.casesFor;
+    globalThis.NodeFilter={SHOW_TEXT:4,SHOW_ELEMENT:1};
+    Object.assign(document,{createTreeWalker:()=>{let n=0;return {nextNode(){return !n++&&(this.currentNode={nodeType:3,data:words})}}},createRange:()=>({setStart(){},setEnd(){}}),createDocumentFragment:()=>({appendChild(){}})});
+    Object.assign(rd,{pages:[{},p],$:()=>bar,rectsFor:()=>[[0,0,.5,.1]],overlay:()=>({appendChild(){}})});
+    Object.assign(p,{n:1,cw:600,ch:800});p.el.querySelector=()=>null;
+    const read=async()=>{p.cScale=1;p.canvas=document.createElement('canvas');const n=texts.length,run=rd.textLayer(p,1);while(texts.length===n)await Promise.resolve();texts[n].wait.resolve();await run;return rd.caseAt(p,.1,.05)?.law};
+    assert.equal(await read(),undefined,'which law is meant stands on the page before');
+    rd.release(p,99);rd.setIndex({pages:['공직선거법 제93조 제1항은 금지를 정한다.',words]});
+    assert.equal(await read(),'공직선거법');
   });
   test(dir+' crop reflow waits for the replacement canvas text layer',async()=>{
     const {rd,p,texts,document}=await fixture();

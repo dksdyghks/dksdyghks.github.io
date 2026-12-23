@@ -3,7 +3,7 @@
    page — so that the app can sync the drafts without loading the writing pane. */
 export const VERSION = 1;
 export const FORMAT = '0128-side-draft';
-export const LIMITS = { blocks: 400, text: 20000, links: 60, title: 120, drafts: 60, bytes: 4 * 1024 * 1024 };
+export const LIMITS = { blocks: 400, text: 20000, links: 60, title: 120, bytes: 64 * 1024 * 1024 };
 export const KINDS = ['heading', 'body'];
 export const prefix = (room) => 'side-draft:v1:' + JSON.stringify([String(room)]).slice(0, -1) + ',';
 export const keyOf = (room, id) => 'side-draft:v1:' + JSON.stringify([String(room), String(id)]);
@@ -94,8 +94,9 @@ const words = (d) => JSON.stringify([d.title, d.blocks.map((b) => [b.kind, b.tex
    over: the revs these words were written upon — the one read, and the one being saved as the page went. (The key is one
    of those a sign-out clears: store.js localKeys.) */
 const lateKey = (room, id = '') => 'shelf.draft-late:' + room + ':' + id;
-export function stash(room, draft, over) { try { localStorage.setItem(lateKey(room, draft.id), JSON.stringify({ draft, over })); return true; } catch (e) { return false; /* full or blocked: the database alone */ } }
-export function unstash(room, id) { try { localStorage.removeItem(lateKey(room, id)); } catch (e) { /* blocked storage */ } }
+const PAGE = ':' + uid();   // (each window its own: two may go at once with the same draft)
+export function stash(room, draft, over) { try { localStorage.setItem(lateKey(room, draft.id) + PAGE, JSON.stringify({ draft, over })); return true; } catch (e) { return false; /* full or blocked: the database alone */ } }
+export function unstash(room, id) { try { localStorage.removeItem(lateKey(room, id) + PAGE); } catch (e) { /* blocked storage */ } }
 function lateOnes(room) {
   const found = [];
   try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith(lateKey(room))) found.push([k, localStorage.getItem(k)]); } } catch (e) { /* blocked storage */ }
@@ -128,7 +129,7 @@ export const syncKey = (room) => 'side-draft-sync:' + room;
 const baseOf = async (store, room) => ({ ...((await store.get('kv', syncKey(room))) || {}).base });
 // a device that had none, whose first round has not ended: those here are only some of the drafts
 export const arriving = async (store, room) => !!((await store.get('kv', syncKey(room))) || {}).first;
-// the pane open now ({ hold(id), took(id, copy), done(base, failed) }), set by sidedraft.js: a draft being typed in is left for the next round.
+// the pane open now ({ hold(id), took(id, copy, was), done(base, failed) }), set by sidedraft.js: a draft being typed in is left for the next round.
 // leaving: the last saving of a pane that was closed
 export const desk = { pane: null, leaving: null };
 
@@ -164,7 +165,7 @@ export async function syncDrafts({ room, store, request, active, pane = () => de
     if (next) now[id] = [next.rev]; else delete now[id];
     if (!active() || !await store.swap('kv', keyOf(room, id), l ? l.rev : '', next, [[key, first ? { base: now, first } : { base: now }], ...(copy ? [[keyOf(room, copy.id), copy]] : [])])) { again = true; return false; }
     if (next) base[id] = now[id]; else delete base[id];
-    await pane()?.took(id, copy);
+    await pane()?.took(id, copy, l ? l.rev : '');
     if (copy) await send(copy.id, { rev: copy.rev, draft: copy }, '');
     return true;
   };
@@ -206,6 +207,6 @@ export async function unsentDrafts(store, room) {
   const base = await baseOf(store, room), here = await records(store, room);
   const left = [...here].filter(([id, d]) => !d || !base[id] || d.rev !== base[id][0]).map(([id]) => id);
   for (const id of (await deletions(store, room)).keys()) if (base[id] && !here.has(id)) left.push(id);
-  for (const [k] of lateOnes(room)) left.push(k.slice(lateKey(room).length));   // (could not be put in the store)
+  for (const [k] of lateOnes(room)) left.push(k.slice(lateKey(room).length, -PAGE.length));   // (could not be put in the store)
   return new Set(left).size;
 }

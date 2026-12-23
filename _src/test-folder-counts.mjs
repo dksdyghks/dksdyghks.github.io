@@ -54,6 +54,12 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.doesNotMatch(fileRow(files[0]), /공법/);
     S.q = '논문';
     assert.match(fileRow(files[0]), /공법/);
+    // (each row's menu is named after its paper: heard one after another they would all be the same)
+    S.select = null; assert.match(fileRow({ ...files[0], name: '가상의 논문' }), /aria-label="가상의 논문 메뉴"/);
+  });
+  test(dir + ' the row of a 한글 file says which of the two kinds it is', async () => {
+    const { subBits } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S: { view: { kind: 'home' }, q: '' }, esc: (x) => x, isDoc: (f) => /\.hwpx?$/i.test(f.name), paperBits: () => null, offerOf: () => null, authorText: () => '', narrow: () => false }, { expose: ['subBits'] });
+    assert.deepEqual(['초안.hwp', '초안.hwpx', '초안.HWPX', '초안.pdf'].map((name) => subBits({ id: 'a', name }, '').replace(/<[^>]*>/g, '')), ['HWP', 'HWPX', 'HWPX', '']);
   });
   test(dir + ' counts all direct items in a folder hit, including nonmatching files, and refreshes on move and restore', async () => {
     const { draw, index } = await shelf(dir);
@@ -99,4 +105,15 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' a paper\
     rec = r; await fileMenu('p1', 0, 0);
     assert.equal(rows.includes('clear'), offered); assert.ok(rows.includes('trash'));
   }
+});
+
+for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' 학술지 정보 수정 opens on what was read of a paper while it has no line yet, else on its line', async () => {
+  const read = { journal: '공법연구', society: '한국공법학회', issue: '제54집 제2호', date: '2025-12' }, line = { ...read, issue: '제1집 제1호' }, no = () => false, S = { info: {} };
+  const files = { none: {}, name: { suggest: { name: '홍길동_논문' } }, read: { suggest: { name: '홍길동_논문', paper: read } }, both: { paper: line, suggest: { paper: read } }, drop: { paper: line, suggest: { drop: true } } }, got = {};
+  const { fileMenu } = await loadShelf(new URL(dir, import.meta.url), ['app-list.js', 'app-paper-info.js'], {
+    S, naming: await import(new URL(dir + 'naming.js', import.meta.url)), biblio: await import(new URL(dir + 'biblio.js', import.meta.url)), fileById: (id) => ({ id, name: '스캔.pdf', stars: 0, ...files[id] }), citeReady: no, citeOf: no, wipFile: no, isDoc: no, needsOcr: no, isScan: no, stem: (n) => n.replace('.pdf', ''), paperLineText: () => '',
+    store: { get: async () => null }, itemMenu: async () => 'paper', pubEditSheet: (f, given) => { got[f.id] = given || f.paper || null; },
+  }, { swapDeclared: true });
+  for (const id in files) await fileMenu(id, 0, 0);
+  assert.deepEqual(got, { none: null, name: null, read, both: line, drop: line });
 });

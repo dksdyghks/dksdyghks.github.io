@@ -173,8 +173,10 @@ export class ReaderPanel {
   // the scrim beside it does; beside the pages (1100 px and wider) it stays
   panelOver() { return !!this.endCompare || matchMedia('(max-width: 1099px)').matches; }
   scrimFit() {
-    const sc = this.$('.rd-scrim');
-    if (sc) sc.hidden = !(this.root.classList.contains('panel-open') && this.panelOver());
+    const sc = this.$('.rd-scrim'), over = this.root.classList.contains('panel-open') && this.panelOver();
+    if (sc) sc.hidden = !over;
+    // (over the pages the phone's back closes the panel, not the paper)
+    if (over !== !!this.panelFree) { this.panelFree?.(); this.panelFree = over ? this.o?.backCloses?.(() => this.setPanel(false)) : null; }
   }
   async loadOutline() {
     try {
@@ -410,7 +412,7 @@ export class ReaderPanel {
     if (op === 'go') { this.leave(); if (this.panelOver()) this.setPanel(false); this.scrollToPage(m.p,m.y,false,m.rect); return; }
     if (op === 'copy') { this.copy(this.memoText(m)); return; }
     if (op === 'edit') { this.editMemo(m); return; }
-    if (op === 'delete' && confirm('이 메모를 삭제할까요?')) {
+    if (op === 'delete' && await this.o.confirm('메모 삭제','이 메모를 삭제할까요?','삭제')) {
       try {
         this.memos = await memoStore.changeReadingMemo(this.memoKey(),m.id,null,m.rev);
         this.o.onNotebookChange?.();
@@ -418,8 +420,27 @@ export class ReaderPanel {
       } catch(e) { this.memoReady=false; await this.loadMemos(); this.o.toast?.('삭제하지 못했습니다. 메모를 다시 확인해 주세요',5000); }
     }
   }
+  // the memos being written in this paper, by their place: kept on this device at each key until saved or thrown away, so a reload,
+  // a way back or a tab the phone emptied loses no word (left at a sign-out, as the memos are). words: put there, none: taken away
+  memoLeft(place, words) {
+    const key = 'memo-draft:' + this.memoKey();
+    let all = null;
+    try { all = JSON.parse(localStorage.getItem(key)); } catch (e) { /* none */ }
+    all = all || {};
+    if (!place) return all;
+    if (words) all[place] = words; else delete all[place];
+    try { if (Object.keys(all).length) localStorage.setItem(key, JSON.stringify(all)); else localStorage.removeItem(key); } catch (e) { /* on the screen only */ }
+    return all;
+  }
+  async memoBack() {   // the paper opened: its memos, and the window of one left unsaved, as it was
+    await this.loadMemos();
+    const [left] = Object.values(this.memoLeft());
+    if (left && !this.dead) this.editMemo(left.at);
+  }
   async editMemo(anchor) {
     if (!anchor || this.memoDialog || !this.memoKey()) return;
+    const place = anchor.id || anchor.p + ':' + anchor.quote, left = this.memoLeft()[place];
+    if (left) anchor = left.at;   // (the place, or the version of the memo, its words were written on)
     const old = anchor.id ? anchor : null;
     this.clearSel(); this.hidePop();
     const d = this.memoDialog = el('dialog','rm-dialog');
@@ -433,16 +454,20 @@ export class ReaderPanel {
     this.root.appendChild(d);
     const form=d.querySelector('form'), body=form.elements.body, topics=form.elements.topics, error=d.querySelector('.rm-error'), save=form.querySelector('[type="submit"]');
     let asCopy=false;
-    body.value=old?.body || '';
-    topics.value=(old?.topics || []).join(', ');
-    const discard = () => {
-      if (save.disabled) return;
-      if ((body.value !== (old?.body || '') || topics.value !== (old?.topics || []).join(', ')) && !confirm('저장하지 않은 메모를 버릴까요?')) return;
-      d.close();
+    const was=[old?.body || '',(old?.topics || []).join(', ')], changed=()=>body.value!==was[0] || topics.value!==was[1];
+    [body.value,topics.value]=left ? [left.body,left.topics] : was;
+    form.oninput=()=>this.memoLeft(place,changed() && {at:anchor,body:body.value,topics:topics.value});
+    const end = () => { d.close(); d.remove(); if (this.memoDialog === d) this.memoDialog = null; };
+    const discard = async () => {
+      if (save.disabled || d.querySelector('.sheet-wrap')) return;
+      if (changed() && !await this.o.confirm('메모 버리기','저장하지 않은 메모를 버릴까요?','버리기')) return;
+      this.memoLeft(place);
+      end();
     };
     d.querySelector('[data-cancel]').onclick=discard;
     d.addEventListener('cancel',e=>{e.preventDefault();discard();});
-    d.addEventListener('close',()=>{d.remove(); if(this.memoDialog===d)this.memoDialog=null;},{once:true});
+    // (closed otherwise it stays: by the lock, which shows it again, or by the browser over a 'no' — Esc or the phone's back once more — when it stands again at once)
+    d.addEventListener('close',()=>{ if (d.isConnected && !d.open && !document.querySelector('.lock-wrap')) d.showModal(); });
     form.onsubmit=async e=>{
       e.preventDefault();
       if(save.disabled || !body.value.trim()) return;
@@ -453,15 +478,18 @@ export class ReaderPanel {
       try {
         if(asCopy){item.originId=old.originId||old.id;item.conflict=true;item.created=now;}
         this.memos=await memoStore.changeReadingMemo(this.memoKey(),id,item,asCopy?null:(old?.rev || null));
+        this.memoLeft(place);
         this.o.onNotebookChange?.();
         this.memoReady=true;
-        if(!this.dead){d.close();this.refreshMemos();this.o.toast?.('메모를 저장했습니다 · 이 기기');}
+        if(!this.dead){end();this.refreshMemos();this.o.toast?.('저장했습니다');}
       } catch(e) {
         if(e?.message==='memo-conflict'){this.memoReady=false;this.loadMemos();if(old){asCopy=true;save.textContent='사본으로 저장';}}
         error.textContent=e?.message==='memo-conflict'?'원래 메모가 변경되었거나 삭제되었습니다. 작성 중인 내용은 사본으로 저장할 수 있습니다.':'저장하지 못했습니다. 입력 내용은 유지됩니다. 다시 시도해 주세요.';
         error.hidden=false; save.disabled=false;
       }
     };
+    form.onkeydown=e=>{ if(e.key==='Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing){e.preventDefault();form.requestSubmit(save);} };
+    if (document.querySelector('.lock-wrap')) return;   // (a paper that opened behind the lock: shown after it)
     d.showModal();
     body.focus();
   }
@@ -470,7 +498,7 @@ export class ReaderPanel {
     const mb = e.target.closest('[data-memo]'); if (mb) { this.memoPanelClick(mb); return; }
     if (e.target.closest('[data-copyall]')) {
       const ms = this.listMarks().sort(readOrder);
-      const header = [this.o.title, this.o.sourceLine?.()].filter(Boolean).join(' · ');
+      const header = [this.o.citeTitle?.() || this.o.title, this.o.sourceLine?.()].filter(Boolean).join(' · ');
       this.copy([header, '', ...ms.map((m) => `${this.citationPage(m.p).where}  ${m.text}`)].join('\n'));
       return;
     }

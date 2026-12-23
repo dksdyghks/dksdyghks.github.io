@@ -141,7 +141,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
  test(room+' papers on a case take their marks from the publishers\u2019 catalogue even when it comes last',async()=>{
    const nodes={},node=k=>nodes[k]||={dataset:{},appendChild(){},addEventListener(){},isConnected:true};
    let seen,links,mark='';
-   const m=await loadShelf(dir,'app-bills.js',{$:node,el:()=>node('section'),esc:String,setText(){},shelfTitles:()=>new Map(),matchingFile:()=>null,kciIssue:()=>'',kciWhen:()=>'',
+   const m=await loadShelf(dir,'app-bills.js',{$:node,el:()=>node('section'),esc:String,setText(){},shelfTitles:()=>new Map(),matchingFile:()=>null,kciIssue:()=>'',kciWhen:()=>'',titleHtml:(t,marks)=>t+marks,
      pfind:{aboutCase(){},caseResults:async()=>({rows:[{t:'모의 논문',a:[],journal:'모의 학술지'}],failed:0})},readableMark:()=>mark,paperLinks:()=>new Promise(r=>links=r),
      IntersectionObserver:class{constructor(f){seen=f;}observe(target){seen([{isIntersecting:true,target}]);}unobserve(){}}},{expose:['aboutSec']});
    m.aboutSec(node('box'),'2020헌마1');await tick();

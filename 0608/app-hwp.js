@@ -7,15 +7,17 @@
 // What is changed is kept on this device as it is typed; 저장 puts a new file on the shelf and the one before it in the trash.
 import * as api from './api.js';
 import * as store from './store.js';
-import { pdfkit, $, esc, el, noNet, I, S, fileById } from './app.js';
-import { openHwp, edit, split, merge, cut, typed, shown, visible, lookAt, walk, notesOf, counted, OBJ, setChar, setPara, setBreak, removeAt, insertNote, insertTable, addRow, addCol, delRow, delCol, slice, paste, pages, margins } from './hwpfile.js';
+import { pdfkit, $, esc, el, noNet, noteGone, I, S, fileById } from './app.js';
+import { openHwp, edit, split, real, merge, cut, typed, shown, visible, lookAt, walk, notesOf, counted, OBJ, setChar, setPara, setBreak, removeAt, insertNote, insertTable, addRow, addCol, delRow, delCol, slice, paste, pages, margins } from './hwpfile.js';
 import { renderBg } from './app-draw.js';
+import { takeIndex } from './app-list.js';
 import { getBytes } from './app-reading.js';
 import { saveFile } from './app-share.js';
 import { toast } from './app-ui.js';
 
 const CSS_PX = 96 / 72, px = (pt) => (pt * CSS_PX).toFixed(2), hu = (n) => n / 100;   // (한글's unit: 1/100 pt)
-const DRAFT = 'hwp:draft:', ZOOM = 'hwp:zoom';
+const DRAFT = 'hwp:draft:', ZOOM = 'hwp:zoom', KEEP_MS = 2500, KEEP_MAX = 15000;   // kept so long after the last stroke, and at the longest while the typing goes on
+let late = null;   // the last keeping of a document that was closed: what is opened next waits for it
 const MYEONG = /바탕|명조|궁서|순명|신명|Batang|Myung|Serif|Times/i;
 const named = (f) => `"${f.replace(/["\\;{}<>\u0000-\u001f]/g, '')}"`;
 const face = (f) => `${f ? named(f) + ',' : ''}${!f || MYEONG.test(f) ? 'var(--hw-serif)' : 'var(--f)'}`;
@@ -26,6 +28,7 @@ const has = (f) => { if (!met.has(f)) { const w = (g) => { pen.font = `100px ${g
 const spaced = (c) => { const sp = (c.sp || 0) / 100; if (!c.font || has(c.font)) return [sp, 0]; if (MYEONG.test(c.font)) return [sp, 0.034]; return [ /맑은|Malgun/i.test(c.font) ? sp + 0.018 : sp < 0 ? Math.min(0.03, sp + 0.12) : sp + 0.03, 0]; };
 const NILS = /[\u200b\ufeff\r]/g;   // (letters that show nothing: a file's own stay in it, and here one holds the place of what is typed next)
 const stands = (p, k) => !!p.at[k] && p.at[k].k !== 'ch', some = (r) => r.cross || r.a.i !== r.z.i || !!r.z.all;
+const LINE = '.hw-p:not(.hw-none)', inLine = (n) => !!(n.nodeType === 1 ? n : n.parentNode).closest('.hw-p');
 const under = (p) => p.at.filter((a) => a && !shown(a) && a.k !== 'hid');
 const noteOf = (a) => a && a.k === 'note';
 const signed = (a) => `${a.pre || ''}${counted(a.no || 1, (a._f || {}).form)}${a.post || ''}`;   // a note's number as it is printed
@@ -34,11 +37,11 @@ const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'i
 
 export class HwpView {
   constructor(host, file, doc, bytes, { draft = false, query = '' } = {}) {   // bytes: what doc was read from
-    Object.assign(this, { host, file, doc, was: bytes, query, urls: [], pics: new Map(), touched: new Set(), undo: [], redo: [], editing: false, saved: !draft, rev: 0, fit: 1, clip: null });
+    Object.assign(this, { host, file, doc, was: bytes, query, urls: [], pics: new Map(), touched: new Set(), undo: [], redo: [], editing: false, saved: !draft, rev: 0, kept: 0, fit: 1, clip: null });
     let z = 0; try { z = +localStorage.getItem(ZOOM); } catch (e) { /* this time only */ }
     this.zoom = z >= 0.7 && z <= 2 ? z : 1;
     host.innerHTML = `<header class="hw-top"><button type="button" class="ib hw-back" aria-label="책장으로">${I.back}</button><div class="hw-name"><b></b><span class="hw-state" role="status"></span></div>
-      <div class="hw-acts"><button type="button" class="ib hw-seek" data-a="find" aria-label="찾기" title="찾기 (Ctrl+F)">${ICO.find}</button><button type="button" class="ib hw-size" data-a="less" aria-label="화면 작게" title="화면 작게">${ICO.less}</button><button type="button" class="ib hw-size" data-a="more" aria-label="화면 크게" title="화면 크게">${ICO.more}</button>
+      <div class="hw-acts"><button type="button" class="ib hw-seek" data-a="find" aria-label="검색" title="검색 (Ctrl+F)">${ICO.find}</button><button type="button" class="ib hw-size" data-a="less" aria-label="화면 작게" title="화면 작게">${ICO.less}</button><button type="button" class="ib hw-size" data-a="more" aria-label="화면 크게" title="화면 크게">${ICO.more}</button>
       <button type="button" class="ib" data-a="out" aria-label="내보내기" title="내보내기">${ICO.out}</button><button type="button" class="btn small hw-main" data-a="edit">고치기</button></div></header>
       <div class="hw-bar" role="toolbar" aria-label="고치기 도구"></div><div class="hw-scroll" tabindex="-1"><style></style></div>`;
     $('.hw-name b', host).textContent = file.name.replace(/\.hwpx?$/i, '');
@@ -47,11 +50,13 @@ export class HwpView {
     $('.hw-acts', host).onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) this.act(b.dataset.a); };
     const hold = (e) => { if (!e.target.closest('input')) e.preventDefault(); };   // (a tool takes neither the caret nor the keyboard away)
     this.bar.addEventListener('mousedown', hold); this.bar.onclick = (e) => { const b = e.target.closest('[data-t]'); if (b && !b.disabled) this.tool(b.dataset.t, b.dataset.v, b); };
-    this.hold = hold;
+    this.hold = hold; $('.hw-acts', host).addEventListener('mousedown', (e) => { if (e.target.closest('.hw-size') || matchMedia('(hover: hover)').matches) hold(e); });   // (nor does a button of the head; under a finger 저장 closes the keyboard, over which its answer would lie)
     this.onKey = (e) => this.key(e); addEventListener('keydown', this.onKey);
-    this.onHide = () => { if (document.hidden) { this.flush(); this.keep(true); } }; document.addEventListener('visibilitychange', this.onHide);
+    this.onHide = () => { if (document.hidden) { this.flush(); this.keep(); } }; document.addEventListener('visibilitychange', this.onHide);
+    this.onLeave = (e) => { this.flush(); if (this.saved || (this.kept === this.rev && !(fileById(this.file.id) || {}).trashed)) return; this.keep(); e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', this.onLeave);   // (asked only while something written is not on this device yet, or is kept under a file another device has put in the trash)
     this.onSel = () => { if (this.editing && !this.selT) this.selT = requestAnimationFrame(() => { this.selT = 0; this.selected(); }); }; document.addEventListener('selectionchange', this.onSel);
     this.onDown = (e) => { if (this.popup && !this.popup.contains(e.target) && !(e.target.closest && e.target.closest('[data-pop]'))) this.shut(); if (this.card && !this.card.contains(e.target)) this.uncard(); }; document.addEventListener('pointerdown', this.onDown, true);
+    this.onUp = (e) => { if (e.type === 'pointercancel') this.press = null; if (this.down) { this.down = false; this.selected(); } }; for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, this.onUp);   // (a finger that scrolls has pressed nothing)
     this.onView = () => { const v = visualViewport; host.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - v.height - v.offsetTop)) + 'px'); };
     if (window.visualViewport) { visualViewport.addEventListener('resize', this.onView); visualViewport.addEventListener('scroll', this.onView); this.onView(); }
     this.onFonts = () => { clearTimeout(this.fontT); this.fontT = setTimeout(() => { met.clear(); this.relay(true); }, 120); }; if (document.fonts) document.fonts.addEventListener('loadingdone', this.onFonts);
@@ -60,14 +65,14 @@ export class HwpView {
     this.arts = []; this.setZoom(this.zoom); this.paint();
   }
   destroy() {
-    this.flush(); this.dead = true; clearTimeout(this.keepT); clearTimeout(this.findT); if (!this.saved) this.keep(true);
-    removeEventListener('keydown', this.onKey); document.removeEventListener('visibilitychange', this.onHide); document.removeEventListener('selectionchange', this.onSel); document.removeEventListener('pointerdown', this.onDown, true);
+    this.flush(); if (!this.saved) noteGone(false, true); this.dead = true; clearTimeout(this.findT); late = this.keep().then(() => removeEventListener('beforeunload', this.onLeave));
+    removeEventListener('keydown', this.onKey); document.removeEventListener('visibilitychange', this.onHide); document.removeEventListener('selectionchange', this.onSel); document.removeEventListener('pointerdown', this.onDown, true); for (const k of ['pointerup', 'pointercancel']) document.removeEventListener(k, this.onUp);
     if (window.visualViewport) { visualViewport.removeEventListener('resize', this.onView); visualViewport.removeEventListener('scroll', this.onView); }
     if (document.fonts) document.fonts.removeEventListener('loadingdone', this.onFonts); clearTimeout(this.fontT); this.watch.disconnect(); this.mark([]);
     this.urls.forEach((u) => URL.revokeObjectURL(u)); this.host.remove();
   }
   async act(a) {
-    if (a === 'edit') { if (this.editing && !this.saved) await this.save(); else this.setEditing(!this.editing); }
+    if (a === 'edit') { this.flush(); if (this.editing && !this.saved) await this.save(); else this.setEditing(!this.editing); }
     else if (a === 'find') this.openFind();
     else if (a === 'less' || a === 'more') this.setZoom(this.zoom + (a === 'more' ? 0.1 : -0.1));
     else if (a === 'out') this.out();
@@ -118,8 +123,9 @@ export class HwpView {
       out += a.k === 'note' ? `<sup class="hw-fn" contenteditable="false" data-a="${i}">${esc(signed(a))}</sup>` : a.k === 'num' ? `<span class="${this.css('c', ref.id)} hw-num" contenteditable="false" data-a="${i}" data-of="${a.of}"${a.sup ? ' data-sup' : ''}>${esc((a.pre || '') + a.text + (a.post || ''))}</span>` : `<span class="${a.k === 'eq' ? 'hw-eq' : this.css('c', ref.id)}" contenteditable="false" data-a="${i}">${esc(a.text || (a.k === 'eq' ? '수식' : ''))}</span>`;
     }
     flush();
-    return out && !/\n<\/span>$/.test(out) ? out : out + '<br>';
+    return this.held(p) ? out + '<br>' : out;
   }
+  held(p) { const k = visible(p).at(-1); return k === undefined || p.c[k] === '\n' || stands(p, k); }   // a line with nothing at its end for the caret to stand by (empty, after a break, after a note's number) is held open by a <br>
   block(p) {   // a paragraph and what stands under it (tables, boxes, pictures)
     const b = el('div', 'hw-b'); b._p = p;
     const things = under(p), empty = !visible(p).length;
@@ -409,6 +415,7 @@ export class HwpView {
 
   /* ---------- editing ---------- */
   setEditing(on) {
+    if (!on) { this.flush(); this.lift(); }
     if (on && !('CompressionStream' in window)) { toast('이 브라우저에서는 고칠 수 없습니다'); return; }
     this.editing = on; this.uncard(); this.shut(); this.editable(); this.pend = null;
     if (!on && document.activeElement) document.activeElement.blur();
@@ -417,10 +424,10 @@ export class HwpView {
   }
   editable() { for (const a of this.arts) { if (this.editing && this.drawn) { a.contentEditable = 'plaintext-only'; if (a.contentEditable !== 'plaintext-only') a.contentEditable = 'true'; a.spellcheck = false; } else a.removeAttribute('contenteditable'); } }
   listen(art) {
-    art.addEventListener('beforeinput', (e) => this.before(e));
-    art.addEventListener('input', (e) => { const b = this.inBlock(); if (b) this.touched.add(b); this.composing = !!e.isComposing; this.comp = b; if (!e.isComposing) this.read(); this.grown(b && b.isConnected ? this.top(b) : this.inBlock() && this.top(this.inBlock())); this.mind(); });
+    art.addEventListener('beforeinput', (e) => this.before(e)); art.addEventListener('pointerdown', (e) => { this.press = [e.clientX, e.clientY]; this.down = e.pointerType === 'mouse'; });
+    art.addEventListener('input', (e) => { const b = this.inBlock(); for (const x of [b, this.comp]) if (x) this.touched.add(x); this.composing = !!e.isComposing; this.comp = b; if (!e.isComposing) this.read(); this.grown(b && b.isConnected ? this.top(b) : this.inBlock() && this.top(this.inBlock())); this.mind(); });
     art.addEventListener('compositionstart', () => {
-      let r = this.range(); if (r && (r.cross || r.z.all)) { this.cut(r); r = this.range(); }
+      this.land(true); let r = this.range(); if (r && (r.cross || r.z.all)) { this.cut(r); r = this.range(); }
       if (r) { const lead = this.lead(r.a.b), line = r.a.b.querySelector('.hw-p'); if (r.a.i < lead) getSelection().setBaseAndExtent(...this.point(line, lead), ...this.point(line, Math.max(lead, r.z.i))); }
       this.composing = true; this.comp = this.inBlock();
     });
@@ -438,10 +445,14 @@ export class HwpView {
   }
   inBlock() { const s = getSelection(), n = s.rangeCount && s.focusNode; return n && this.scroll.contains(n) ? (n.nodeType === 1 ? n : n.parentNode).closest('.hw-b') : null; }
   // a place in the page → { b: the paragraph's block, i: how many of its visible characters come before }
-  spot(node, off) {
+  spot(node, off, from) {   // (from: a selection begins there)
     const e = node.nodeType === 1 ? node : node.parentNode; let line = e && e.closest('.hw-p');
-    if (!line) {   // (between blocks: the nearest line; the end of a whole list: its end, and what stands under it)
+    if (!line) {   // (between blocks: the nearest line; the end of a whole list: its end, and what stands under it; so after a table)
       if (e && e._l && off && off >= e.childNodes.length) { const b = e.lastElementChild; return { b, i: visible(b._p).length, all: true }; }
+      const d = e && e.closest('.hw-tb'), t = d && $('table', d); if (t && !t.contains(e)) {
+        const b = d.parentNode, i = visible(b._p).length, r = document.createRange(); r.setStart(node, off); if (r.comparePoint(t, 0) > 0) return { b, i };
+        const next = from && [...b.closest('.hw-paper').querySelectorAll(LINE)].find((x) => (t.compareDocumentPosition(x) & 20) === 4); return next ? { b: next.parentNode, i: 0 } : { b, i, all: !d.nextElementSibling };
+      }
       const b = e && e.closest('.hw-b') || (node.nodeType === 1 && (node.childNodes[off] || node.lastChild)); line = b && (b.matches && b.matches('.hw-p') ? b : b.querySelector && b.querySelector('.hw-p'));
       if (!line || !line.closest('.hw-b')) return null;
       return { b: line.closest('.hw-b'), i: 0 };
@@ -456,15 +467,16 @@ export class HwpView {
   }
   range(sr) {
     const sel = getSelection(); if (!sr) { if (!sel.rangeCount) return null; sr = sel.getRangeAt(0); if (!this.scroll.contains(sr.startContainer)) return null; }
-    const a = this.spot(sr.startContainer, sr.startOffset), z = this.spot(sr.endContainer, sr.endOffset);
-    return a && z ? { a, z, cross: a.b !== z.b } : null;
+    const a = this.spot(sr.startContainer, sr.startOffset, !sr.collapsed); let z = sr.collapsed ? a : this.spot(sr.endContainer, sr.endOffset); if (!a || !z) return null; if (sr.collapsed) a.all = false;
+    if (z.all && z.b !== a.b && z.b.contains(a.b)) { const b = [...z.b.querySelectorAll(LINE)].pop().parentNode; z = { b, i: visible(b._p).length }; }   // (from a cell on: as far as the table goes)
+    return { a, z, cross: a.b !== z.b || (!sr.collapsed && !(inLine(sr.startContainer) && inLine(sr.endContainer))) };
   }
   point(line, i) {   // the place in the page after i visible characters of a line
     let left = i, put = null;
     const go = (n) => { for (const c of n.childNodes) { if (put) return;
       if (c.nodeType === 3) { const t = c.data; if (!/[\u200b\ufeff]/.test(t)) { if (left <= t.length) { put = [c, left]; return; } left -= t.length; continue; } for (let k = 0; k <= t.length; k++) { if (!left && !/[\u200b\ufeff]/.test(t[k] || '')) { put = [c, k]; return; } if (k < t.length && !/[\u200b\ufeff]/.test(t[k])) left--; } }
       else if (c.dataset && c.dataset.a !== undefined) { if (!left) { put = [c.parentNode, [...c.parentNode.childNodes].indexOf(c)]; return; } left--; } else if (c.tagName !== 'BR') go(c); } };
-    go(line); return put || [line, line.childNodes.length && line.lastChild.tagName !== 'BR' ? line.childNodes.length : 0];
+    go(line); return put || [line, line.childNodes.length - (line.lastChild && line.lastChild.tagName === 'BR' ? 1 : 0)];
   }
   caret(b, i, zb, zi) {
     const line = b.querySelector('.hw-p'); if (line.classList.contains('hw-none')) { line.classList.remove('hw-none'); this.bared = b; this.stale(b); } const [n, o] = this.point(line, i), art = b.closest('.hw-paper');
@@ -473,6 +485,39 @@ export class HwpView {
     if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; this.relay(); }
     this.mind(true);
   }
+  // The browser lets the caret stand before and after a table as well, in no line: what is written there would be on the page and
+  // nowhere else. On its way into the table it goes on in; else it comes to the line on that side, laid where there is none
+  land(over) {   // (over: something is about to be written) → whether it was moved
+    const s = getSelection(), o = over && !s.isCollapsed && s.getRangeAt(0), w = o && !inLine(o.startContainer) && (o.startContainer.nodeType === 1 ? o.startContainer : o.startContainer.parentNode).closest('.hw-tw');
+    if (w) { const b = w.closest('.hw-b'), z = this.spot(o.endContainer, o.endOffset); if (z && (z.b === b ? z.all : z.b === b.nextElementSibling && !z.i)) s.collapse(w, w.childNodes.length); }   // (a table picked out by presses beside it is not written over)
+    const n = s.rangeCount && s.isCollapsed ? s.focusNode : null, e = n && (n.nodeType === 1 ? n : n.parentNode), art = e && e.closest('.hw-paper'), at = this.press; if (n) this.press = null;
+    if (!art || !this.scroll.contains(art) || !e.isContentEditable || inLine(n)) return false;
+    const r = s.getRangeAt(0), d = e.closest('.hw-tb'), t = d && $('table', d), go = (x, end) => { if (x) this.caret(x.parentNode, end ? visible(x.parentNode._p).length : this.lead(x.parentNode)); return !!x; };
+    if (!t || t.contains(e)) { const all = [...art.querySelectorAll(LINE)].filter((x) => x.isContentEditable), k = all.findIndex((x) => r.comparePoint(x, 0) >= 0); return go(all.at(k), k < 0); }
+    const b = d.parentNode, own = b.firstElementChild, q = t.getBoundingClientRect(), was = this.last; let end = r.comparePoint(t, 0) < 0;
+    const into = () => { const all = [...t.querySelectorAll(LINE)]; return go(end ? all.at(-1) : all[0], end); };
+    if (at && at[1] >= q.top && at[1] <= q.bottom) {   // (a press beside one of its rows: into that row)
+      const w = t.parentNode.getBoundingClientRect(), x = end ? Math.min(q.right, w.right) - 4 : Math.max(q.left, w.left) + 4, c = document.caretRangeFromPoint && document.caretRangeFromPoint(x, at[1]);
+      if (c && inLine(c.startContainer) && t.contains(c.startContainer)) { s.collapse(c.startContainer, c.startOffset); return true; } return into();
+    }
+    if (at) end = at[1] > q.bottom;
+    else if (end !== (!was || !was.startContainer.isConnected || r.compareBoundaryPoints(0, was) > 0) && into()) return true;
+    if (end ? d.nextElementSibling : d.previousElementSibling !== own) return into();   // (between two that stand in one paragraph)
+    if (!end && own.matches(LINE)) return go(own, true);
+    const by = end ? b.nextElementSibling : b.previousElementSibling, x = by && by.firstElementChild; if (x && x.matches(LINE) && (end || x === by.lastElementChild)) return go(x, !end);
+    this.lay(b, t, end); return true;
+  }
+  // a line laid beside a table: the list has it while the caret is there, and keeps it once something is written on it (step)
+  lay(b, t, end) {
+    this.lift(); const l = b.parentNode._l, before = l.paras, p = b._p, i = before.indexOf(p) + (end ? 1 : 0), two = { paras: [p] };
+    split(two, 0, end ? p.c.length : real(p, 0)); l.paras = end ? [...before.slice(0, i), two.paras[1], ...before.slice(i)] : before.flatMap((x) => (x === p ? two.paras : [x])); if (!end) b._p = two.paras[1];
+    const c = [...t.querySelectorAll('td')].filter((x) => x._c).at(end ? -1 : 0)._c.list, k = end ? c.paras.length - 1 : 0;
+    this.laid = { l, before, now: l.paras, q: l.paras[i], b, p, from: [c, k, end ? visible(c.paras[k]).length : 0] }; this.draw([l], [l, i, 0]);
+  }
+  lift() {   // the caret has left it: gone again, unless something is on it
+    if (!this.laid) return; for (const b of (this.box(this.laid.l) || {}).children || []) if (b._p === this.laid.q) this.touched.add(b); this.flush(); const x = this.laid; this.laid = null; if (!x || x.l.paras !== x.now) return; x.l.paras = x.before; x.b._p = x.p; this.draw([x.l]);
+  }
+  unlaid(f) { const x = this.laid, on = x && x.l.paras === x.now; if (on) x.l.paras = x.before; try { return f(); } finally { if (on) x.l.paras = x.now; } }   // f done without a line that nothing is written on yet
   mind(far) {   // the caret in sight: above the keyboard and the tools on it, below what is over the page
     const s = getSelection(); if (!s.rangeCount || !this.scroll.contains(s.focusNode)) return; const q = document.createRange(); q.setStart(s.focusNode, s.focusOffset);
     const r = q.getClientRects()[0] || (s.focusNode.nodeType === 1 ? s.focusNode : s.focusNode.parentNode).getBoundingClientRect(), v = this.scroll.getBoundingClientRect(), low = this.low();
@@ -481,11 +526,11 @@ export class HwpView {
   low() { const v = this.scroll.getBoundingClientRect().bottom, bar = this.bar.getBoundingClientRect(), end = window.visualViewport ? visualViewport.height + visualViewport.offsetTop : v; return Math.min(v, end, isPhone() && this.editing && bar.height ? bar.top : v); }
   // what is on the page put into the model: every paragraph written in since, and the one the caret is in
   read() {
-    if (this.composing || !this.editing || !this.drawn) return; const here = this.inBlock(), all = new Set(this.touched); this.touched.clear(); if (here) all.add(here);
+    if (this.composing || !this.editing || !this.drawn) return; this.gather(); const here = this.inBlock(), all = new Set(this.touched); this.touched.clear(); if (here) all.add(here);
     let lost = false; for (const b of all) if (b.isConnected && !this.readLine(b, b === here)) lost = true; if (lost) this.redraw();
   }
   readLine(b, here) {   // one of them; false where the page is not what the model could have made of it
-    const holder = b.parentNode, l = holder._l, line = b.querySelector(':scope > .hw-p'), p = b._p; if (!line || !l || !l.paras.includes(p) || holder.children.length !== l.paras.length || [...holder.children].some((x, i) => x._p !== l.paras[i])) return false;
+    const holder = b.parentNode, l = holder._l, line = b.querySelector(':scope > .hw-p'), p = b._p; if (!line || !l || !l.paras.includes(p) || holder.children.length !== l.paras.length || [...holder.children].some((x, i) => x._p !== l.paras[i] || !x.firstElementChild?.matches('.hw-p'))) return false;
     const r = here && this.range(), lead = this.lead(b), pend = this.pend && this.pend.line === line ? this.pend : null, marks = [...line.querySelectorAll('[data-a]')], got = typed(this.doc, p, this.chars(line), marks.map((x) => +x.dataset.a), { lead, pend }); if (!got) return false;
     let c = r ? r.z.i : 0; if (got.num !== null && (got.num < 0 || c <= got.num)) c += lead;
     const q = got.p, prev = l.paras; if (q === p && got.num === null) return true; if (got.pend) this.pend = null;
@@ -495,14 +540,21 @@ export class HwpView {
     if (now.length !== visible(p).filter((n) => stands(p, n)).length) { this.stale(b); this.renumber(); }
     return true;
   }
+  gather() {   // words the browser has put where there is no line: taken up, and written where the caret comes to from there
+    const s = getSelection(), n = s.focusNode, e = n && (n.nodeType === 1 ? n : n.parentNode); if (!e || !this.scroll.contains(e) || !e.closest('.hw-paper') || inLine(n)) return;
+    const w = document.createTreeWalker(e, 5, (x) => (x.nodeType === 3 ? 1 : x.matches('.hw-p, .hw-lost') ? 2 : 3)), out = []; while (w.nextNode()) out.push(w.currentNode);
+    const text = out.map((x) => x.data.replace(NILS, '')).join(''); if (!text.trim()) return;
+    s.collapse(out[0].parentNode, [...out[0].parentNode.childNodes].indexOf(out[0])); out.forEach((x) => x.remove()); if (this.land()) this.put(text);
+  }
   rewrite(b, i) { const line = b.querySelector('.hw-p'); line.innerHTML = this.inner(b._p); if (i !== false) getSelection().collapse(...this.point(line, i)); }
   fits(line, q) {   // whether each letter on the page has the look the model gives it, and an empty last line is held open
-    const at = visible(q), end = at.length ? q.c[at[at.length - 1]] : '\n'; let i = 0, ok = end !== '\n' || (!!line.lastChild && line.lastChild.tagName === 'BR');
+    const at = visible(q); let i = 0, ok = !this.held(q) || (!!line.lastChild && line.lastChild.tagName === 'BR');
     const go = (n) => { for (const c of n.childNodes) { if (!ok) return; if (c.nodeType === 3) { let last = null; for (let k = c.data.replace(NILS, '').length; k > 0; k--, i++) { const f = q.ch[at[i]]; if (f !== last) { last = f; if (!f || !n.classList.contains(this.css('c', f.id))) { ok = false; return; } } } } else if (c.dataset && c.dataset.a !== undefined) i++; else go(c); } };
     go(line); return ok;
   }
   // one step of 되돌리기: the lists it changed, as they were and as they are; typing in one paragraph within a moment is one step
   step(parts, from, to, typing) {
+    const x = this.laid, on = x && parts.find((q) => q.l === x.l && q.before === x.now); if (on) { on.before = x.before; from = x.from; this.laid = null; }   // (written on: the line laid is taken back with it)
     const t = Date.now(), last = this.undo[this.undo.length - 1];
     if (typing && last && last.typing === typing && last.parts[0].l === parts[0].l && t - last.t < 900) { last.parts[0].after = parts[0].after; last.to = to; last.t = t; }
     else { this.undo.push({ parts, from, to, typing, t }); if (this.undo.length > 300) this.undo.shift(); }
@@ -514,9 +566,9 @@ export class HwpView {
     for (const x of all) for (const p of x.parts) { const q = parts.get(p.l); if (q) q.after = p.after; else parts.set(p.l, { ...p }); }
     this.undo.push({ parts: [...parts.values()], from: all[0].from, to: all[all.length - 1].to, typing: null, t: Date.now() });
   }
-  dirty() { this.saved = false; this.rev++; this.paint(); clearTimeout(this.keepT); this.keepT = setTimeout(() => this.keep(), 2500); }
+  dirty() { this.saved = false; this.rev++; this.paint(); clearTimeout(this.keepT); const now = Date.now(); this.since ||= now; this.keepT = setTimeout(() => this.keep(), Math.max(0, Math.min(KEEP_MS, this.since + KEEP_MAX - now))); }
   back(again) {
-    this.flush(); const from = again ? this.redo : this.undo, x = from.pop(); if (!x) return;
+    this.flush(); const from = again ? this.redo : this.undo, x = from.pop(); if (!x) return; this.lift();
     for (const p of x.parts) p.l.paras = again ? p.after : p.before;
     x.typing = null; (again ? this.undo : this.redo).push(x); this.dirty(); this.moved = true; this.draw(x.parts.map((p) => p.l), again ? x.to : x.from);
   }
@@ -526,8 +578,8 @@ export class HwpView {
     this.pend = null;
     for (const l of lists) {
       const d = this.box(l); if (!d) continue;   // (in a table, or a note, that is drawn with what holds it, or is there no more)
-      const have = new Map([...d.children].map((b) => [b._p, b])), gone = new Set(have.keys()); let was = d.firstElementChild;
-      l.paras.forEach((p) => { const b = have.get(p) || this.block(p); gone.delete(p); if (was === b) was = b.nextElementSibling; else d.insertBefore(b, was); while (was && !l.paras.includes(was._p)) { const x = was; was = was.nextElementSibling; x.remove(); } });
+      const have = new Map([...d.children].map((b) => [b._p, b])), gone = new Set(have.keys()); let was = d.firstElementChild; const clear = () => { while (was && !l.paras.includes(was._p)) { const x = was; was = was.nextElementSibling; x.remove(); } }; clear();
+      l.paras.forEach((p) => { const b = have.get(p) || this.block(p); gone.delete(p); if (was === b) was = b.nextElementSibling; else d.insertBefore(b, was); clear(); });
       for (const p of gone) have.get(p).remove();
       const t = d.closest('.hw-note') || d.closest('.hw-b'), u = t && this.top(t); if (u) u._m = u._h = null;
     }
@@ -536,16 +588,30 @@ export class HwpView {
   stand([l, i, v, zl, zi, zv]) {   // the caret, or the selection, put back
     const d = this.box(l), b = d && d.children[i], z = zl && this.box(zl), zb = z && z.children[zi]; if (b) this.caret(b, v, zb, zv);
   }
-  redraw() {   // the page did what the model does not know: drawn again from the model
-    if (!this.drawn) return; const y = this.scroll.scrollTop; this.touched.clear(); for (const art of this.arts) { art._body.replaceChildren(...art._s.list.paras.map((p) => this.block(p))); art._foot.replaceChildren(); art._ends.replaceChildren(); }
-    this.renumber(); this.relay(); this.scroll.scrollTop = y;
+  redraw() {   // the page did what the model does not know: the words it has beyond the model are taken in, and all is drawn again from it
+    if (!this.drawn) return; const y = this.scroll.scrollTop, r = this.range(), parts = []; let b = r && r.a.b; while (b && !b._p) b = b.previousElementSibling;
+    const l = b && b.parentNode._l, k = l ? l.paras.indexOf(b._p) : -1; let at = k < 0 ? null : [l, k, b === r.a.b ? r.a.i : visible(b._p).length];
+    for (const d of this.scroll.querySelectorAll('.hw-paper .hw-l')) { const q = this.beyond(d); if (!q) continue; const l = d._l, before = l.paras, [k, v, text] = q; l.paras = before.map((p, i) => (i === k ? edit(p, real(p, v), 0, text, lookAt(p, v)) : p)); parts.push({ l, before, after: l.paras }); at = [l, k, v + text.length]; }
+    if (parts.length) this.step(parts, at, at);
+    this.touched.clear(); for (const art of this.arts) { art._body.replaceChildren(...art._s.list.paras.map((p) => this.block(p))); art._foot.replaceChildren(); art._ends.replaceChildren(); }
+    this.renumber(); this.relay(); this.scroll.scrollTop = y; if (at) this.stand(at);
+  }
+  beyond(d) {   // the letters a list has on the page and not in the model: [in which paragraph, at which place, the letters]
+    const bare = (t) => t.replace(/[\n\u200b\ufeff\r]/g, '').replace(/\u00a0/g, ' '), letter = (p) => (k) => !stands(p, k) && p.c[k] !== '\n', had = d._l.paras.map((p) => bare(visible(p).filter(letter(p)).map((k) => p.c[k]).join(''))), was = had.join(''); let now = '', s = 0, e = 0;
+    const go = (n) => { for (const c of n.childNodes) if (c.nodeType === 3) now += bare(c.data); else if (c.matches && !c.matches('.hw-l, .hw-lost, [data-a]')) go(c); }; go(d);
+    while (s < was.length && was[s] === now[s]) s++; while (e < Math.min(was.length, now.length) - s && was.at(-1 - e) === now.at(-1 - e)) e++;
+    const text = now.slice(s, now.length - e); if (!text.trim()) return null;
+    let k = 0, n = s; while (k < had.length - 1 && n > had[k].length) n -= had[k++].length;
+    const p = d._l.paras[k], at = visible(p); let v = 0; while (v < at.length && (n || (p.at[at[v]] || {}).k === 'num')) if (letter(p)(at[v++])) n--;
+    return [k, v, text];
   }
   before(e) {
     if (!this.editing) { e.preventDefault(); return; }
-    const t = e.inputType, sr = e.getTargetRanges && e.getTargetRanges()[0], r = this.range(sr || undefined), here = this.range();
+    const t = e.inputType;
     if (t === 'historyUndo' || t === 'historyRedo') { e.preventDefault(); this.back(t === 'historyRedo'); return; }
     if (/^format/.test(t) || t === 'insertFromDrop' || t === 'deleteByDrag') { e.preventDefault(); return; }
-    if (!here) { e.preventDefault(); return; }
+    const moved = !this.composing && this.land(!/^delete/.test(t)), sr = !moved && e.getTargetRanges && e.getTargetRanges()[0], r = this.range(sr || undefined), here = this.range();
+    if (!here || (moved && (/^delete/.test(t) || (this.laid && /^insert(Paragraph|LineBreak)/.test(t))))) { e.preventDefault(); return; }   // (beside a table: Enter only lays a line)
     if (t === 'insertParagraph' || (t === 'insertLineBreak' && !this.shift)) { e.preventDefault(); this.put('\n'); return; }
     if (t === 'insertLineBreak') { e.preventDefault(); this.put('\v'); return; }
     if (/^delete/.test(t)) {
@@ -559,7 +625,7 @@ export class HwpView {
       return;
     }
     const lead = this.lead(here.a.b);
-    if ((here.cross || here.z.all || here.a.i < lead) && e.cancelable) { e.preventDefault(); this.put(e.data || ''); }
+    if ((moved || here.cross || here.z.all || here.a.i < lead) && e.cancelable) { e.preventDefault(); this.put(e.data || ''); }
   }
   // a letter, a word or a line taken out by the caret: past the place kept for a look, and not a note's number with it
   rub(b, back, unit) {
@@ -568,8 +634,6 @@ export class HwpView {
   }
   // a note's own number, before which nothing is written and which goes only with the note
   lead(b) { const n = b.parentNode.parentNode; if (!n._a || b !== b.parentNode.firstElementChild) return 0; return visible(b._p).findIndex((k) => b._p.at[k] && b._p.at[k].k === 'num') + 1; }
-  // the real place, in the paragraph's own characters, of the i-th visible one
-  real(p, i) { const at = visible(p); return i ? at[Math.min(i, at.length) - 1] + 1 : at.length ? at[0] : p.c.length; }
   // the end of a stretch as far as the list it begins in goes: [the last block of that list, how far into it]
   within(r) {
     const d = r.a.b.parentNode; let zb = r.z.b, zi = r.z.i;
@@ -581,22 +645,22 @@ export class HwpView {
     const d = r.a.b.parentNode, l = d && d._l; if (!l) return false;
     const [zb, zi] = this.within(r), i = l.paras.indexOf(r.a.b._p), j = l.paras.indexOf(zb._p), all = !!r.z.all; if (i < 0 || j < i) return false;
     const before = l.paras, n = Math.max(r.a.i, this.lead(r.a.b)); if (i === j && zi <= n && !all) { this.stand([l, i, n]); return true; }
-    cut(l, i, this.real(before[i], n), j, zi ? this.real(before[j], zi) : 0, all);
+    cut(l, i, real(before[i], n), j, zi ? real(before[j], zi) : 0, all);
     this.note(l, before, [i, n], [i, n]); this.draw([l], [l, i, n]); return true;
   }
   clear(r, T) {   // over several cells of a table: what is selected in each
     const by = new Map(), pos = [r.a.b.parentNode._l, r.a.b.parentNode._l.paras.indexOf(r.a.b._p), r.a.i];
     for (const { b, from, to } of this.spans(r)) { if (b.closest('table') !== T) continue; const l = b.parentNode._l, j = l.paras.indexOf(b._p), x = by.get(l); if (x) { x.j = j; x.to = to; } else by.set(l, { i: j, from, j, to }); }
-    const parts = [...by].map(([l, x]) => { const before = l.paras; cut(l, x.i, this.real(before[x.i], x.from), x.j, x.to ? this.real(before[x.j], x.to) : 0); return { l, before, after: l.paras }; });
+    const parts = [...by].map(([l, x]) => { const before = l.paras; cut(l, x.i, real(before[x.i], x.from), x.j, x.to ? real(before[x.j], x.to) : 0); return { l, before, after: l.paras }; });
     this.step(parts, pos, pos); this.draw(parts.map((p) => p.l), pos); return true;
   }
   // the caret's place as the model has it: { l, i, v, p, at, b }. What was selected is taken out first (like: the look of its first
   // letter); with keep it stays, and the place is where it ends
   spotOut(keep) {
-    this.flush(); let r = this.range(), like; if (!r) return null;
+    this.flush(); this.land(true); let r = this.range(), like; if (!r) return null;
     if (some(r) && keep) { const x = this.spans(r).pop(); if (x) { let i = x.to; const p = x.b._p, at = visible(p); while (keep === 'word' && i > x.from + 1 && p.c[at[i - 1]] === ' ') i--; r = { a: { b: x.b, i } }; } else r = { a: r.z }; }
     else if (some(r)) { const p = r.a.b._p, k = visible(p)[Math.max(r.a.i, this.lead(r.a.b))]; like = k === undefined ? undefined : p.ch[k]; if (!this.cut(r)) return null; r = this.range(); if (!r) return null; }
-    const l = r.a.b.parentNode._l, i = l ? l.paras.indexOf(r.a.b._p) : -1; if (i < 0) return null; const v = Math.max(r.a.i, this.lead(r.a.b)); return { l, i, v, p: l.paras[i], at: this.real(l.paras[i], v), b: r.a.b, like };
+    const l = r.a.b.parentNode._l, i = l ? l.paras.indexOf(r.a.b._p) : -1; if (i < 0) return null; const v = Math.max(r.a.i, this.lead(r.a.b)); return { l, i, v, p: l.paras[i], at: real(l.paras[i], v), b: r.a.b, like };
   }
   put(text) {   // text put at the caret; each line break begins a paragraph, \v only a line
     const steps = this.undo.length, pend = this.pend, h = this.spotOut(); if (!h) return; const { l, p } = h; let { i, at, v: vis } = h;
@@ -608,7 +672,7 @@ export class HwpView {
   }
   join(b, back) {   // Backspace at a paragraph's start, Delete at its end
     this.flush(); const l = b.parentNode._l; let j = l.paras.indexOf(b._p); const before = l.paras;
-    if (!back) j++; if (j < 1 || j >= l.paras.length) return;
+    if (!back) j++; if (j < 1 || j >= l.paras.length) return; if (this.laid && this.laid.q === b._p) { getSelection().modify('move', back ? 'backward' : 'forward', 'character'); return; }   // (a line only laid goes by itself)
     const a = l.paras[j - 1], z = l.paras[j], n = visible(a).length, was = back ? [j, 0] : [j - 1, n];
     if (z.brk) { l.paras = before.map((p) => (p === z ? setBreak(p, false) : p)); this.note(l, before, was, was); this.draw([l], [l, ...was]); return; }   // (the page break first)
     if (under(a).length && visible(z).length) return;   // (a line is not drawn up into a table)
@@ -625,7 +689,7 @@ export class HwpView {
     const r = this.range(); if (!r || !some(r)) return; if (this.editing) this.flush();
     const text = this.spans(r).map(({ b, from, to }) => { const p = b._p; return visible(p).slice(from, to).filter((k) => !p.at[k] || p.at[k].k === 'ch').map((k) => p.c[k]).join(''); }).join('\n');
     e.preventDefault(); e.clipboardData.setData('text/plain', text); const l = r.a.b.parentNode._l, [zb, zi] = this.within(r), i = l ? l.paras.indexOf(r.a.b._p) : -1, j = l ? l.paras.indexOf(zb._p) : -1;
-    this.clip = i >= 0 && j >= i ? { text, cut: slice(this.doc, l, i, r.a.i ? this.real(l.paras[i], r.a.i) : 0, j, zi ? this.real(l.paras[j], zi) : 0) } : null;
+    this.clip = i >= 0 && j >= i ? { text, cut: slice(this.doc, l, i, r.a.i ? real(l.paras[i], r.a.i) : 0, j, r.z.all && zb === r.z.b ? zb._p.c.length : zi ? real(l.paras[j], zi) : 0) } : null;
   }
   take(text) {
     const mine = this.clip && this.clip.text.replace(/\s/g, '') === text.replace(/\s/g, '') ? this.clip.cut : null; if (!mine) { if (text) this.put(text); return; }
@@ -670,7 +734,8 @@ export class HwpView {
   }
   para(set) { const r = this.here(); if (r) this.change(r, (p) => setPara(this.doc, p, typeof set === 'function' ? set(this.doc.para(p.pid)) : set)); }
   selected() {   // the caret has moved
-    const b = this.inBlock(); if (this.composing && b !== this.comp) this.flush();   // (some keyboards never say that a word is done)
+    if (this.composing && this.inBlock() !== this.comp) this.flush();   // (some keyboards never say that a word is done)
+    if (!this.composing && !this.down) this.land(); const b = this.inBlock(), s = getSelection(), on = (n) => n && ((n.nodeType === 1 ? n : n.parentNode).closest('.hw-b') || {})._p; if (this.laid && !this.composing && ![on(s.anchorNode), on(s.focusNode)].includes(this.laid.q)) this.lift();
     if (this.odd && b !== this.odd) { if (this.odd.isConnected) this.rewrite(this.odd, false); this.odd = null; }
     if (this.bared && b !== this.bared) { const x = this.bared; this.bared = null; if (x.isConnected && under(x._p).length && !visible(x._p).length) { x.querySelector('.hw-p').classList.add('hw-none'); this.stale(x); } }   // (the line over a table, open only while the caret is in it)
     const r = this.range(); if (!r) return; this.last = getSelection().getRangeAt(0).cloneRange();
@@ -779,14 +844,14 @@ export class HwpView {
   symbol(c) {   // a bracket or a quotation mark put round what is selected
     const r = this.here(), pair = PAIRS.find((x) => x.includes(c)); if (!r) return;
     if (!pair || r.cross || r.a.i === r.z.i) { this.put(c); return; }
-    const pos = [r.a.b.parentNode._l, r.a.b.parentNode._l.paras.indexOf(r.a.b._p), r.z.i + 2]; this.change(r, (p, from, to) => edit(edit(p, this.real(p, to), 0, pair[1]), visible(p)[from], 0, pair[0])); this.undo[this.undo.length - 1].to = pos; this.stand(pos);
+    const pos = [r.a.b.parentNode._l, r.a.b.parentNode._l.paras.indexOf(r.a.b._p), r.z.i + 2]; this.change(r, (p, from, to) => edit(edit(p, real(p, to), 0, pair[1]), visible(p)[from], 0, pair[0])); this.undo[this.undo.length - 1].to = pos; this.stand(pos);
   }
 
   /* ---------- finding ---------- */
   openFind(change) {
     this.shut(); this.uncard(); const had = this.seek, s = getSelection().toString().trim(); if (had && change === undefined && had.dataset.edit === String(this.editing)) { $('input', had).focus(); $('input', had).select(); return; }
     const kept = had ? $('input', had).value : s && s.length < 60 && !s.includes('\n') ? s : this.lastFind || ''; if (had) had.remove();
-    const d = this.seek = el('div', 'hw-find', `<div class="hw-fr"><input type="text" class="hw-in" data-k="find" placeholder="찾기" aria-label="찾을 말" enterkeyhint="search" autocomplete="off"><span class="hw-cnt" role="status"></span><button type="button" class="hw-t" data-f="prev" aria-label="앞의 것" title="앞의 것">${ICO.up}</button><button type="button" class="hw-t" data-f="next" aria-label="다음 것" title="다음 것">${ICO.down}</button><button type="button" class="hw-t" data-f="shut" aria-label="닫기" title="닫기">${ICO.close}</button></div>${this.editing ? '<div class="hw-fr"><input type="text" class="hw-in" data-k="to" placeholder="바꿀 말" aria-label="바꿀 말" autocomplete="off"><button type="button" class="hw-tx" data-f="one">바꾸기</button><button type="button" class="hw-tx" data-f="all">모두</button></div>' : ''}`);
+    const d = this.seek = el('div', 'hw-find', `<div class="hw-fr"><input type="text" class="hw-in" data-k="find" placeholder="검색" aria-label="검색어" enterkeyhint="search" autocomplete="off"><span class="hw-cnt" role="status"></span><button type="button" class="hw-t" data-f="prev" aria-label="앞의 것" title="앞의 것">${ICO.up}</button><button type="button" class="hw-t" data-f="next" aria-label="다음 것" title="다음 것">${ICO.down}</button><button type="button" class="hw-t" data-f="shut" aria-label="닫기" title="닫기">${ICO.close}</button></div>${this.editing ? '<div class="hw-fr"><input type="text" class="hw-in" data-k="to" placeholder="바꿀 말" aria-label="바꿀 말" autocomplete="off"><button type="button" class="hw-tx" data-f="one">바꾸기</button><button type="button" class="hw-tx" data-f="all">모두</button></div>' : ''}`);
     d.dataset.edit = this.editing; d.addEventListener('mousedown', this.hold); this.host.append(d); const [q] = d.querySelectorAll('input'); q.value = kept;
     d.oninput = (e) => { if (e.target !== q) return; clearTimeout(this.findT); this.findT = setTimeout(() => { this.hit = -1; this.refind(); this.go(1); }, 140); };
     d.onkeydown = (e) => { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); if (e.target === q) this.go(e.shiftKey ? -1 : 1); else this.replace(false); };
@@ -832,7 +897,7 @@ export class HwpView {
     return q;
   }
   key(e) {
-    this.shift = e.shiftKey; if (this.dead || document.querySelector('.sheet-wrap')) return;
+    this.shift = e.shiftKey; this.press = null; if (this.dead || document.querySelector('.sheet-wrap')) return;
     const cmd = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), mine = this.editing && !(e.target.closest && e.target.closest('input'));
     const go = (f) => { e.preventDefault(); f(); };
     if (cmd && k === 's') { e.preventDefault(); if (this.editing && !this.saved) this.save(); return; }
@@ -865,34 +930,37 @@ export class HwpView {
   nextCell(td, by) { const all = [...td.closest('table').querySelectorAll('td')].filter((x) => x._c && x.closest('table') === td.closest('table')), n = all[all.indexOf(td) + by]; if (n) { const b = n.querySelector('.hw-b'); this.caret(b, visible(b._p).length); } }
 
   /* ---------- keeping ---------- */
-  async keep(now) {   // what is not saved yet, on this device
-    clearTimeout(this.keepT); if (this.saved || this.keeping === this.rev) return; const rev = this.rev; this.keeping = rev;
-    try { const bytes = await this.doc.save(); if (this.rev === rev && !this.saved) await store.put('kv', DRAFT + this.file.id, { bytes: new Blob([bytes]), at: Date.now() }); }
+  async keep() {   // what is not saved yet, on this device → once it is there
+    clearTimeout(this.keepT); this.since = 0; if (!this.saved && this.keeping !== this.rev) this.due = this.stash(this.keeping = this.rev); await this.due;
+  }
+  async stash(rev) {
+    try { const bytes = await this.unlaid(() => this.doc.save()); if (this.keeping === rev && !this.saved) { await store.put('kv', DRAFT + this.file.id, { bytes: new Blob([bytes]), at: Date.now() }); this.kept = rev; } }
     catch (e) { if (this.keeping === rev) this.keeping = -1; if (!this.dead) this.paint('이 기기에 남기지 못했습니다'); }
   }
-  async bytes() { this.flush(); return this.doc.changed() ? this.doc.save() : this.was; }   // (all undone: as it was opened, whatever has been saved or kept since)
+  async bytes() { this.flush(); return this.unlaid(() => (this.doc.changed() ? this.doc.save() : this.was)); }   // (all undone: as it was opened, whatever has been saved or kept since)
   async out() {
     try { const b = await this.bytes(); saveFile(new File([b], this.file.name, { type: 'application/octet-stream' })); toast('내보냈습니다'); }
     catch (e) { toast('파일을 만들지 못했습니다'); }
   }
   async save() {
-    if (this.busy) return; if (noNet()) { this.keep(true); toast('인터넷에 연결되면 저장할 수 있습니다. 고친 내용은 이 기기에 남아 있습니다.'); return; }
-    this.flush(); this.busy = true; const rev = this.rev; this.paint('저장하는 중…');
+    if (this.busy) return; this.flush(); if (noNet()) { await this.unsaved('인터넷에 연결되면 저장할 수 있습니다.'); return; }
+    this.busy = true; const rev = this.rev; this.paint('저장하는 중…');
     try {
       const old = fileById(this.file.id) || this.file, bytes = await this.bytes(), rec = await putHwp(bytes, old.name, old.folder ?? null, this.doc);
       if (rec.id !== old.id) {
         const r = await api.ops([...(old.stars ? [{ op: 'updateFile', id: rec.id, set: { stars: old.stars }, at: Date.now(), sent: Date.now() }] : []), { op: 'trashFile', id: old.id }]);
-        S.index = r.index; await store.put('kv', 'index', S.index);
+        await takeIndex(r.index);
       }
-      await store.del('kv', DRAFT + old.id);
+      await store.del('kv', DRAFT + old.id).catch(() => {});
       this.file = fileById(rec.id) || { ...old, id: rec.id }; if (!this.dead) { S.readerId = rec.id; history.replaceState({ r: rec.id }, '', '#r=' + rec.id); }
-      if (this.rev === rev) this.saved = true; else { this.keeping = -1; this.keep(true); }   // (written while this was on its way: kept by the new file's id)
+      if (this.rev === rev) this.saved = true; else { this.keeping = this.kept = -1; this.keep(); }   // (written while this was on its way: kept by the new file's id)
       this.busy = false; this.paint(); renderBg(); toast(rec.id === old.id ? '저장했습니다' : '저장했습니다. 고치기 전 파일은 7일 동안 휴지통에 있습니다.', 5000);
     } catch (e) {
-      this.busy = false; this.paint(); this.keeping = -1; this.keep(true);
-      toast(e && e.code === 'full' ? '저장 공간이 찼습니다. 고친 내용은 이 기기에 남아 있습니다.' : '저장하지 못했습니다. 고친 내용은 이 기기에 남아 있습니다.', 6000);
+      this.busy = false; this.paint(); this.keeping = -1;
+      await this.unsaved(e && e.code === 'full' ? '저장 공간이 찼습니다.' : '저장하지 못했습니다.');
     }
   }
+  async unsaved(why) { await this.keep(); toast(this.keeping < 0 ? why : why + ' 고친 내용은 이 기기에 남아 있습니다.', 6000); }   // (keeping -1: the device had no room either)
 }
 const ICO = Object.fromEntries(Object.entries({
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>', redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>', out: '<path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
@@ -917,11 +985,12 @@ export async function putHwp(bytes, name, folder, doc, onProgress) {
   let r = await api.ops([add(folder), lock]);
   if (!r.results[0].ok && r.results[0].error === 'no_folder') r = await api.ops([add(null), lock]);
   if (!r.results[0].ok && r.results[0].error !== 'exists') throw new Error(r.results[0].error);
-  S.index = r.index; await store.put('kv', 'index', S.index); await store.put('files', id, blob); S.cached.add(id); if (text) await store.put('texts', id, t);
+  await takeIndex(r.index);   // it is on the shelf: what this device has no room to keep is only fetched again
+  await store.put('files', id, blob).then(() => S.cached.add(id), () => {}); if (text) await store.put('texts', id, t).catch(() => {});
   return { id };
 }
 export async function openHwpFile(host, f, at = {}) {
-  const kept = await store.get('kv', DRAFT + f.id).catch(() => null);
+  await late; const kept = await store.get('kv', DRAFT + f.id).catch(() => null);
   let doc = null, draft = false, bytes; const all = async (b) => (bytes = new Uint8Array(await b.arrayBuffer()));
   if (kept && kept.bytes) { try { doc = await openHwp(await all(kept.bytes)); draft = true; } catch (e) { /* the file itself */ } }
   if (!doc) doc = await openHwp(await all(await getBytes(f)));

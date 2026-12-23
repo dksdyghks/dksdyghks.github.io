@@ -2,6 +2,32 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {readerWith} from './lib-module-harness.mjs';
+
+// the memo window over a stand-in dialog: what is typed in it, saved or thrown away, and what a paper opened again shows
+const later=()=>new Promise(r=>setTimeout(r));
+async function memoDesk(dir) {
+  const kept=new Map(), saved=[], said=[], notes=[], asks={answer:true,n:0}, lock={on:false};
+  const localStorage={getItem:k=>kept.get(k)??null,setItem:(k,v)=>kept.set(k,String(v)),removeItem:k=>kept.delete(k)};
+  const dialog=()=>{
+    const on={}, save={disabled:false,textContent:'저장'}, cancel={}, error={hidden:true};
+    const form={elements:{body:{value:'',focus(){}},topics:{value:''}},querySelector:()=>save,requestSubmit:b=>{assert.equal(b,save);return form.sent=form.onsubmit({preventDefault(){}});}};
+    return {form,cancel,open:false,isConnected:false,setAttribute(){},addEventListener:(t,f)=>(on[t]||=[]).push(f),remove(){this.isConnected=false;},
+      showModal(){assert.ok(this.isConnected&&!this.open&&!lock.on);this.open=true;},close(){if(this.open)setTimeout(()=>on.close.forEach(f=>f()));this.open=false;},   // (the browser sends the event later)
+      esc(){let held=0;on.cancel.forEach(f=>f({preventDefault(){held++;}}));return held;},querySelector:q=>({form,'.rm-error':error,'[data-cancel]':cancel})[q],
+      type(body,topics=''){form.elements.body.value=body;form.elements.topics.value=topics;form.oninput();}};
+  };
+  const memoStore={readingMemoKey:(room,id)=>'reading-memos:'+JSON.stringify([room,id]),MEMO_CATEGORIES:['메모'],memoTopics:t=>t.split(',').map(x=>x.trim()).filter(Boolean),
+    get:async()=>notes,changeReadingMemo:async(key,id,item,rev)=>{if(memoStore.full)throw new Error('full');const at=notes.findIndex(m=>m.id===id);
+      if(at>=0&&notes[at].rev!==rev)throw new Error('memo-conflict');at<0?notes.push(item):notes.splice(at,1,item);saved.push(item);return notes;}};
+  const Reader=await readerWith(new URL(dir+'/',import.meta.url),{el:dialog,memoStore,localStorage,document:{querySelector:q=>q==='.lock-wrap'&&lock.on?{}:null}});
+  const confirm=async(...words)=>{asks.n++;asks.words=words;return asks.answer;};
+  const open=(id='abc')=>{   // (the paper opened anew: nothing of the page before is left)
+    const rd=Object.assign(Object.create(Reader.prototype),{o:{id,title:'Paper',toast:m=>said.push(m),confirm},labels:{},root:{appendChild(d){d.isConnected=true;}},clearSel(){},hidePop(){},refreshMemos(){}});
+    return rd;
+  };
+  return {open,kept,saved,said,notes,asks,memoStore,lock};
+}
 
 for (const dir of ['site/shelf','../1502','../0608']) {
   const {Reader}=await import(new URL(dir+'/reader.js',import.meta.url));
@@ -35,6 +61,72 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     rd.labels.confident=false;
     assert.match(rd.memoText(m),/PDF 2–3쪽/);
     assert.doesNotMatch(rd.memoText({...m,quote:''}),/원문:/);
+  });
+  test(dir+' a memo being written stays on this device, with its sentence, until it is saved or thrown away',async()=>{
+    const was=globalThis.SHELF_CONFIG; globalThis.SHELF_CONFIG={room:'1502'};
+    try{
+      const at=(p,quote)=>({p,end:p,y:.4,rect:[.1,.4,.5,.03],quote}), D=await memoDesk(dir);
+      const typed=async(rd,a,...words)=>{await rd.editMemo(a);rd.memoDialog.type(...words);return rd.memoDialog;};
+      await typed(D.open(),at(2,'한 문장'),'심사강도를 비교할 것','비례원칙');
+      // the page read again, or gone back from: the paper opened again has the window as it was, on the same sentence
+      let rd=D.open(); await rd.memoBack();
+      let d=rd.memoDialog; assert.ok(d?.open);
+      assert.deepEqual([d.form.elements.body.value,d.form.elements.topics.value],['심사강도를 비교할 것','비례원칙']);
+      // closed by the browser itself (the phone's back pressed once more): it stands again at once; by the lock: not over it
+      d.close(); assert.equal(d.open,false); await later(); assert.ok(d.open&&rd.memoDialog===d);
+      D.lock.on=true; d.close(); await later(); assert.equal(d.open,false); D.lock.on=false;
+      // the paper opened again: another sentence has none of the words, another paper neither, the same sentence has them
+      rd=D.open(); await rd.editMemo(at(5,'다른 문장')); assert.equal(rd.memoDialog.form.elements.body.value,''); rd.memoDialog.cancel.onclick(); await later(); assert.equal(rd.memoDialog,null);
+      const other=D.open('abcd'); await other.memoBack(); assert.equal(other.memoDialog,undefined);
+      await rd.editMemo(at(2,'한 문장')); assert.equal(rd.memoDialog.form.elements.body.value,'심사강도를 비교할 것');
+      // not saved: kept; saved: gone from here, and the short notice
+      D.memoStore.full=true; await rd.memoDialog.form.requestSubmit(rd.memoDialog.form.querySelector()); assert.equal(D.kept.size,1);
+      D.memoStore.full=false; await rd.memoDialog.form.requestSubmit(rd.memoDialog.form.querySelector());
+      assert.deepEqual([D.saved.length,D.saved[0].quote,D.saved[0].body,D.kept.size,D.said.at(-1)],[1,'한 문장','심사강도를 비교할 것',0,'저장했습니다']);
+      // thrown away only when that is the answer; typed back to what it was: nothing to keep
+      d=await typed(D.open(),at(0,''),'버릴 말'); D.asks.answer=false; d.cancel.onclick(); await later(); assert.ok(d.open); assert.equal(D.kept.size,1);
+      assert.equal(d.esc(),1); await later(); assert.deepEqual([d.open,D.asks.n,D.asks.words],[true,2,['메모 버리기','저장하지 않은 메모를 버릴까요?','버리기']]);
+      D.asks.answer=true; d.cancel.onclick(); await later(); assert.deepEqual([d.open,d.isConnected,D.kept.size],[false,false,0]);
+      d=await typed(D.open(),D.notes[0],'고치는 말','비례원칙'); assert.equal(D.kept.size,1); d.type('심사강도를 비교할 것','비례원칙'); assert.equal(D.kept.size,0);
+      const n=D.asks.n; d.cancel.onclick(); await later(); assert.deepEqual([D.asks.n,d.open],[n,false]);
+      // a memo changed elsewhere meanwhile is not written over by the words given back: they go on as a copy
+      await typed(D.open(),D.notes[0],'내가 고친 말'); D.notes[0]={...D.notes[0],body:'다른 기기의 말',rev:'x'};
+      rd=D.open(); await rd.editMemo(D.notes[0]); d=rd.memoDialog; assert.equal(d.form.elements.body.value,'내가 고친 말');
+      await d.form.requestSubmit(d.form.querySelector()); assert.equal(D.kept.size,1); await d.form.requestSubmit(d.form.querySelector());
+      assert.deepEqual([D.notes.map(m=>m.body),D.kept.size],[['다른 기기의 말','내가 고친 말'],0]);
+    }finally{globalThis.SHELF_CONFIG=was;}
+  });
+  test(dir+' a memo\'s window and the lock: a save that comes through under it ends the window, a paper opening behind it shows none yet',async()=>{
+    const was=globalThis.SHELF_CONFIG; globalThis.SHELF_CONFIG={room:'1502'};
+    try{
+      const D=await memoDesk(dir), at={p:1,end:1,y:0,quote:''}; let rd=D.open(); await rd.editMemo(at); let d=rd.memoDialog; d.type('쓴 말');
+      const sent=d.form.requestSubmit(d.form.querySelector()); D.lock.on=true; d.close(); await sent; await later();
+      assert.deepEqual([D.saved.length,d.isConnected,rd.memoDialog],[1,false,null]);
+      D.lock.on=false; rd=D.open(); await rd.editMemo(at); rd.memoDialog.type('남은 말');
+      D.lock.on=true; rd=D.open(); await rd.memoBack(); d=rd.memoDialog;
+      assert.deepEqual([d.open,d.isConnected,d.form.elements.body.value],[false,true,'남은 말']);   // (the lock shows it as it goes: test-lock-windows)
+    }finally{globalThis.SHELF_CONFIG=was;}
+  });
+  test(dir+' the words of a memo being written stay at a sign-out, as the memos do',async()=>{
+    const {localKeys}=await import(new URL(dir+'/store.js',import.meta.url)), was=globalThis.SHELF_CONFIG; globalThis.SHELF_CONFIG={room:'1502'};
+    try{
+      const D=await memoDesk(dir), rd=D.open(); await rd.editMemo({p:1,end:1,y:0,quote:''}); rd.memoDialog.type('남을 말');
+      const keys=[...D.kept.keys()]; assert.equal(keys.length,1);
+      assert.deepEqual(localKeys({length:1,key:()=>keys[0]}),[]);
+      assert.match(read('app.js').toString(),/KEPT_AT_SIGNOUT = \/\^\(\?:reading-memos\|/);
+    }finally{globalThis.SHELF_CONFIG=was;}
+  });
+  test(dir+' Ctrl+Enter saves a memo; not while a syllable is being put together, and Enter alone is a new line',async()=>{
+    const was=globalThis.SHELF_CONFIG; globalThis.SHELF_CONFIG={room:'1502'};
+    try{
+      const D=await memoDesk(dir), rd=D.open(); await rd.editMemo({p:1,end:1,y:0,quote:''});
+      const {form}=rd.memoDialog, key=e=>{let held=0;form.onkeydown({key:'Enter',preventDefault(){held++;},...e});return held;};
+      rd.memoDialog.type('쓴 말');
+      assert.equal(key({}),0); assert.equal(key({ctrlKey:true,isComposing:true}),0); assert.equal(form.sent,undefined);
+      assert.equal(key({ctrlKey:true}),1); await form.sent; assert.equal(D.saved[0].body,'쓴 말');
+      await rd.editMemo(D.notes[0]); rd.memoDialog.type('고친 말');
+      const f=rd.memoDialog.form; f.onkeydown({key:'Enter',metaKey:true,preventDefault(){}}); await f.sent; assert.equal(D.notes[0].body,'고친 말');
+    }finally{globalThis.SHELF_CONFIG=was;}
   });
   if(dir!=='site/shelf')test(dir+' new reader, note storage and stylesheet use fresh shell versions',()=>{
     const html=read('index.html').toString(), raw=html.match(/type="importmap">([^<]+)<\/script>/)[1];

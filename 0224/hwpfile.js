@@ -45,6 +45,8 @@ export const shown = (a) => !a || !(a.k === 'hid' || a.k === 'table' || a.k === 
 const NIL = /[\u200b\ufeff]/;   // letters that show nothing: a file's own stay in it
 export const visible = (p) => { const at = []; for (let i = 0; i < p.c.length; i++) if (p.at[i] ? shown(p.at[i]) : !NIL.test(p.c[i])) at.push(i); return at; };   // the places of what is seen in the line itself
 export const lookAt = (p, i) => { const at = visible(p), k = i ? at[Math.min(i, at.length) - 1] : at.length ? at[0] : -1; return k >= 0 && p.ch[k] ? p.ch[k] : p.end; };   // the shape that what is typed at the i-th visible place takes
+// the real place, in the paragraph's own characters, of the i-th visible one; in a line with none, before the table or the picture that stands under it
+export const real = (p, i, at = visible(p)) => { if (i) return at[Math.min(i, at.length) - 1] + 1; if (at.length) return at[0]; const k = p.at.findIndex((a) => a && !shown(a) && a.k !== 'hid'); return k < 0 ? p.c.length : k; };
 const clean = (t) => String(t).replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').replace(/[\u0000-\u0008\u000b-\u001f\u200b\ufeff\ufffc\ufffe\uffff]/g, '')
   .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '');
 
@@ -106,7 +108,7 @@ export function typed(d, p, now, ids, { lead = 0, pend = null } = {}) {
     }
   }
   let q = p; for (const [s, e, add] of [...parts].reverse()) {   // (letters put in place of others take the look of the first of them)
-    const from = s ? at[s - 1] + 1 : at.length ? at[0] : p.c.length; q = edit(q, from, e > s ? at[e - 1] + 1 - from : 0, add, e > s ? p.ch[at[s]] : lookAt(p, s));
+    const from = real(p, s, at); q = edit(q, from, e > s ? at[e - 1] + 1 - from : 0, add, e > s ? p.ch[at[s]] : lookAt(p, s));
     if (own) q = setChar(d, q, visible(q)[s], add.length, pend.set);
   }
   return { p: q, to: parts.at(-1)[1], num, pend: own };
@@ -810,8 +812,8 @@ async function openHwp5(bytes) {
     },
   };
   return finish({ kind: 'hwp', sections, fonts: [...new Set(groups[0].map((f) => str(f, 1)))], make, image, bank, build, fresh, async write(preview, used, renumber) {
-    const { info: docInfo, as } = header(used), put = new Map(), prv = cf.find('PrvText'), pack = async (e, b) => put.set(e, packed ? await deflate(b) : b), w = hwpWriter(as);
-    if (docInfo) await pack(info, docInfo);
+    const { info: docInfo, as } = header(used), put = new Map(), prv = cf.find('PrvText'), pack = (e, b) => put.set(e, packed ? deflate(b) : b), w = hwpWriter(as);   // (all is read before the first wait: the document may be written in meanwhile)
+    if (docInfo) pack(info, docInfo);
     for (const [i, s] of sections.entries()) {
       if (!dirtyList(s.list) && !renumber[i]) continue;
       const b = w.section(s.b, s.list);
@@ -820,10 +822,10 @@ async function openHwp5(bytes) {
         const go = (rs, now) => { for (const r of rs) { const id = r.tag === T.CTRL && r.d.length >= 10 ? word(r.d) : '', o = r.e - r.d.length, k = id === 'fn  ' ? 'fn' : id === 'en  ' ? 'en' : ''; if (k && at[k] !== null) { v.setUint16(o + 4, at[k], true); go(r.k, { [k]: at[k]++ }); continue; } if (id === 'atno') { const no = now[KINDS[u32(r.d, 4) & 15]]; if (no !== undefined) v.setUint16(o + 8, no, true); } go(r.k, now); } };
         go(records(b), {});
       }
-      await pack(s.entry, b);
+      pack(s.entry, b);
     }
     if (prv) { const t = preview.replace(/\n/g, '\r\n'), d = new Uint8Array(t.length * 2); for (let i = 0; i < t.length; i++) { d[i * 2] = t.charCodeAt(i) & 255; d[i * 2 + 1] = t.charCodeAt(i) >> 8; } put.set(prv, d); }
-    return writeCompound(cf.list.map((e) => (put.has(e) ? { ...e, data: put.get(e) } : e)));
+    return writeCompound(await Promise.all(cf.list.map(async (e) => (put.has(e) ? { ...e, data: await put.get(e) } : e))));
   } });
 }
 

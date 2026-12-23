@@ -276,7 +276,7 @@ if(cs.length < 2 && !(cs[0]&& cs[0].st))return inlinePlain(t);
 return cs.map((c)=>(c.st ? `<span class="${stClass(c.st)}">${inlinePlain(c.t)}</span>` : inlinePlain(c.t))).join('');
 }
 const trayHtml =(ms,lazy)=> `<div class="tray"><div class="tr-stage">${ms.map((m,n)=>{const k = m[2],a = isGif(k)?{src: imgUrl(k)}:{src: smallUrl(k),srcset: `${smallUrl(k)} 1080w, ${imgUrl(k)} 1800w`,sizes: '(min-width: 1024px) 700px, calc(100vw - 88px)'};
-return `<div class="sl" style="z-index:${ms.length - n}" aria-hidden="true"><img ${imgAttrs(a)} alt="${esc(m[1])}" loading="${lazy ? 'lazy' : 'eager'}"${!lazy && !n ? ' fetchpriority="high"' : ''} decoding="async" draggable="false"><span class="sh"></span></div>`;}).join('')}<button class="tr-hit" type="button"></button></div>
+return `<div class="sl"${m[1]? ` data-c="${esc(m[1])}"` : ''} style="z-index:${ms.length - n}" aria-hidden="true"><img ${imgAttrs(a)} alt="${esc(m[1])}" loading="${lazy ? 'lazy' : 'eager'}"${!lazy && !n ? ' fetchpriority="high"' : ''} decoding="async" draggable="false"><span class="sh"></span></div>`;}).join('')}<button class="tr-hit" type="button"></button></div>
   <div class="tr-foot"><div class="tr-caps">${ms.map((m)=> `<span>${esc(m[1])}</span>`).join('')}</div><p class="tr-n"></p><div class="tr-keys"><button type="button" aria-label="이전 사진">${ICON.prev}</button><button type="button" aria-label="다음 사진">${ICON.next}</button></div></div></div>`;
 function render(body,post){
 const out =[];
@@ -309,6 +309,15 @@ return out.join('');
 }
 function plainEx(t){
 return String(t || '').replace(BOLD,'$1').replace(/\*\*/g,'').replace(/(^|\s)(?:##|>)(?=\s|$)/g,'$1').replace(/(^|\s)---(?=\s|$)/g,'$1').replace(/\s+/g,' ').trim();
+}
+function firstWords(body){
+let t = '';
+for(const line of String(body || '').split('\n')){
+if(!line.trim()|| IMG_LINE.test(line)|| headOf(line))continue;
+t =(t + ' ' + plainEx(chunks(line).map((c)=> c.t).join(''))).trim();
+if(t.length >= 140)break;
+}
+return t.slice(0,140).replace(/[\ud800-\udbff]$/,'');
 }
 function phrases(t,terms){
 const ps = String(t).replace(/([,，—–])\s+/g,'$1\u0000').split('\u0000');
@@ -555,11 +564,19 @@ addEventListener('scroll',()=> bar.classList.toggle('moved',window.scrollY > 8),
 addEventListener('resize',scheduleProgress);
 document.getElementById('new').addEventListener('click',async()=>{if(await askPass('글쓰기')){
 let k = '';try{k = sessionStorage.getItem('log:research')|| '';}catch{}
-if(/^research-[a-f0-9]{32}$/.test(k)&& draftRead(k)&& confirm('1502호에서 가져온 연구노트를 이어 쓸까요?'))editor(null,k,draftRead(k));
+if(/^research-[a-f0-9]{32}$/.test(k)&& draftRead(k)&& !isUp(draftRead(k))&& confirm('1502호에서 가져온 연구노트를 이어 쓸까요?'))editor(null,k,draftRead(k));
 else editor(null);
 }});
+let pressed ={t: -1e3};
+addEventListener('click',(e)=>{
+if(!e.detail)return;
+const was = pressed,on = e.target.closest('a, button, label, summary')|| e.target;
+pressed ={t: e.timeStamp,x: e.clientX,y: e.clientY,on};
+if(e.timeStamp - was.t < 400 && Math.hypot(e.clientX - was.x,e.clientY - was.y)< 24 && on !== was.on){pressed.on = was.on;e.preventDefault();e.stopImmediatePropagation();}
+},true);
 home.addEventListener('click',(ev)=>{if(!bar.classList.contains('post')|| ev.metaKey || ev.ctrlKey || ev.shiftKey)return;ev.preventDefault();back();});
 if('scrollRestoration' in history)history.scrollRestoration = 'manual';
+let hereAt =(history.state ||{}).i || 0;
 function go(url,replace,cardLink){
 saveSpot();
 const st = history.state ||{},d = replace ?(st.d || 0): !params().p ? 1 : st.d ? st.d + 1 : 0;
@@ -567,7 +584,8 @@ if(!replace){
 const anchor = cardLink && !params().p ?{id: cardLink.dataset.id,ratio: cardLink.getBoundingClientRect().top / innerHeight}: null;
 history.replaceState({...st,y: window.scrollY,anchor,place: params().p ? readerPlace(cardLink): null},'');
 }
-history[replace ? 'replaceState' : 'pushState']({log: 1,inner: !replace || !!st.inner,d},'',url);
+hereAt =(st.i || 0)+(replace ? 0 : 1);
+history[replace ? 'replaceState' : 'pushState']({log: 1,inner: !replace || !!st.inner,d,i: hereAt},'',url);
 route();if(!replace)window.scrollTo(0,0);
 }
 function params(){
@@ -578,6 +596,22 @@ function listUrl(f){
 const u = new URLSearchParams();
 if(f.c)u.set('c',f.c);if(f.m)u.set('m',f.m);if(f.q)u.set('q',f.q);
 const s = u.toString();return s ? '?' + s : location.pathname;
+}
+let went = 0;
+const going =()=> Date.now()- went < 1000;
+function goBack(n){if(!going()){went = Date.now();history.go(-n);}}
+function narrow(g,to){
+const st = history.state ||{},url = listUrl({...params(),...g}),focus =()=>{if(to)document.querySelector(to)?.focus({preventScroll: true});};
+if(going()||(!st.f && url === location.pathname + location.search))return;
+sayList = 'f';
+if(st.f && url === location.pathname && !('q' in g && !findbox.hidden)){addEventListener('popstate',focus,{once: true});goBack(1);return;}
+if(st.f || location.search)history.replaceState({...st,n: 0},'',url);
+else{
+history.replaceState({...st,y: !findbox.hidden && Math.abs(window.scrollY - findY)< 99 ? findY : window.scrollY,anchor: null},'');
+hereAt =(st.i || 0)+ 1;history.pushState({log: 1,inner: true,f: 1,i: hereAt},'',url);
+}
+if('q' in g){app.classList.add('again');listPage();}else route();
+focus();
 }
 const norm =(t)=> String(t || '').toLowerCase().normalize('NFC');
 function searchWords(q){
@@ -639,6 +673,18 @@ const start = hit < text.length && hit > 18 && text.length === norm(text).length
 const clipped = start ? '…' + text.slice(start).replace(/^[\uDC00-\uDFFF]/,'').trimStart(): text;
 return '<span class="ex">' + foundText(clipped,terms)+ '</span>';
 }
+let deep ={q: '',at: new Map()},deepT = 0;
+function seek(q){
+if(deep.q === q && deep.of === posts && deep.key === token)return;
+clearTimeout(deepT);
+const same = q === deep.q && token === deep.key;
+const d = deep ={q,of: posts,key: token,wait: !!q &&(!same || deep.wait || !!deep.no),at: same ? deep.at : new Map()};
+if(q)deepT = setTimeout(async()=>{
+try{d.at = new Map((await call('/log/search?q=' + encodeURIComponent(q),{timeout: 8000})).hits.map((h)=>[h.id,h.line]));}catch(e){d.no = true;}
+d.wait = false;if(d === deep && !params().p)refreshVisibleList();
+},250);
+}
+const hits =(x,terms)=> !terms.length || matches(x,terms)||(!x.locked && deep.at.has(x.id));
 const ymLabel =(m)=> `${+m.slice(0,4)}년 ${+m.slice(5,7)}월`;
 let view =(()=>{try{return localStorage.getItem('log:view')=== 'list' ? 'list' : 'album';}catch(e){return 'album';}})();
 const STEP ={album: 12,list: 30};
@@ -648,10 +694,11 @@ const f = params();cat = f.c;
 const cats =[...new Set(posts.map((x)=> x.cat).filter(Boolean))];
 if(cat && !cats.includes(cat))cat = '';
 const terms = searchWords(f.q);
-const byQM = posts.filter((x)=>(!f.m ||(x.date || '').startsWith(f.m))&&(!terms.length || matches(x,terms)));
+seek(terms.length ? f.q : '');
+const byQM = posts.filter((x)=>(!f.m ||(x.date || '').startsWith(f.m))&& hits(x,terms));
 const shown = byQM.filter((x)=> !cat || x.cat === cat);
 const filtered = !!(f.q || f.m);
-document.title =(f.q ? `‘${f.q}’ 찾기 · ` : '')+ '안요환의 LOG';
+document.title =(f.q ? `‘${f.q}’ 검색 · ` : '')+ '안요환의 LOG';
 publishMeta(null);reading = null;setBar(null);syncFind(f.q);shownId = '';
 const counts = new Map();
 for(const x of byQM)counts.set(x.cat,(counts.get(x.cat)|| 0)+ 1);
@@ -668,12 +715,13 @@ const first = spread ? list.find((x)=> !x.locked)|| list[0]: null,rest = spread 
 let feed = '';
 if(!loaded && !shown.length)feed = skList(spread ? tile : '');
 else if(none)feed = `<div class="toprow"><div class="tile etile"><span class="e-n" aria-hidden="true">00</span><p class="empty">아직 글이 없어요.</p></div>${tile}</div>`;
-else if(!shown.length)feed = `<div class="tile etile wide"><p class="empty">${f.q ? '찾는 글이 없어요' : '이 달에는 글이 없어요'}</p></div>`;
+else if(!shown.length && deep.wait)feed = SK + SKROWS;
+else if(!shown.length)feed = `<div class="tile etile wide"><p class="empty">${f.q ? '검색 결과가 없어요' : '이 달에는 글이 없어요'}</p></div>`;
 else feed =(spread ? `<div class="toprow"><ol class="feed lead-ol">${leadTile(first,terms,numbers.get(first))}</ol>${tile}</div>` : '')+
 (rest.length ? `<ol class="feed idx tile${dense ? ' dense' : ''}${terms.length ? ' searching' : ''}"><li class="mark" aria-hidden="true"></li>${rest.map((x,i)=> renderItem(x,spread ? i + 1 : i)).join('')}</ol>` : '');
-const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}${f.q ? '<span class="dot" aria-hidden="true">·</span>' : ''}</span> ` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${shown.length}편</span></h2>` +
-(f.q && !shown.length ? '<p class="rh-note">제목, 카테고리, 본문 앞 140자만 찾아요</p>' : '')+ `</div>` +
-`<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '찾기 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
+const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}${f.q ? '<span class="dot" aria-hidden="true">·</span>' : ''}</span> ` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${deep.wait && !shown.length ? '' : shown.length + '편'}</span></h2>` +
+(deep.no ? '<p class="rh-note">본문은 검색하지 못했어요</p>' : '')+ `</div>` +
+`<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '검색 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
 app.innerHTML = `<div class="wrap"><div class="mh">` + mast()+
 `<div class="mh-tools">` +(cats.length ? `<div class="tabs-sc"><div class="tabs" role="group" aria-label="카테고리">${['',...cats].map((c)=> `<button class="tab${c ? ' c-' + catKey(c): ''}" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? '<i class="dot" aria-hidden="true"></i>' + esc(c): '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '')+
 (none ? '' : `<div class="ltools"><button class="chip${f.m ? ' on' : ''}" type="button" id="months" aria-haspopup="dialog">${ICON.cal}<span>${f.m ? ymLabel(f.m): '월별'}</span>${ICON.down}</button>` +
@@ -682,7 +730,6 @@ app.innerHTML = `<div class="wrap"><div class="mh">` + mast()+
 (shown.length > lim ? `<div class="more-wrap"><button class="btn more-btn" type="button" id="more">더 보기<span class="mn">${lim} / ${shown.length}</span></button></div>` : '')+
 `<div class="tail"><div class="tail-own">` +
 `<button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div></div></div>`;
-const to =(g)=>{sayList = 'f';go(listUrl({...params(),...g}),true);};
 const selected = app.querySelector('.tab[aria-pressed="true"]');
 if(selected){
 const sc = selected.closest('.tabs-sc');
@@ -690,11 +737,9 @@ const edge = sc.getBoundingClientRect(),tab = selected.getBoundingClientRect();
 if(tab.right > edge.right)sc.scrollLeft += tab.right - edge.right + 12;
 }
 app.querySelectorAll('.tab').forEach((b)=> b.addEventListener('click',()=>{
-if(b === selected)return;
-to({c: b.dataset.c});
-app.querySelector('.tab[aria-pressed="true"]')?.focus({preventScroll:true});
+if(b !== selected)narrow({c: b.dataset.c},'.tab[aria-pressed="true"]');
 }));
-app.querySelectorAll('[data-clear]').forEach((b)=> b.addEventListener('click',()=>{if(b.dataset.clear === 'q')closeFind();else to({m: ''});}));
+app.querySelectorAll('[data-clear]').forEach((b)=> b.addEventListener('click',()=>{if(b.dataset.clear === 'q')closeFind();else narrow({m: ''},'#months');}));
 app.querySelectorAll('.seg button').forEach((b)=> b.addEventListener('click',()=>{
 if(b.dataset.v === view)return;view = b.dataset.v;try{localStorage.setItem('log:view',view);}catch(e){}
 history.replaceState({...(history.state ||{}),n: 0},'');app.classList.add('again');listPage();
@@ -733,7 +778,7 @@ say(count + ' / ' + shown.length + '편');
 }
 wireCards(app);
 fitTitles(app);fadeIn(app,'.pic img, .stk img');watchCards(app);
-if(sayList){
+if(sayList && !deep.wait){
 const what =[f.m ? ymLabel(f.m): '',f.q ? `‘${f.q}’` : '',cat ||(f.m || f.q ? '' : '전체')].filter(Boolean).join(' · ');
 say(`${what ? what + ' ' : ''}${shown.length}편`);sayList = '';
 }
@@ -759,10 +804,11 @@ return['day','sea','plum'][h % 3];
 }
 const num =(n)=> String(n || 0).padStart(2,'0');
 const kstToday =()=> new Date(Date.now()+ 9 * 3600e3).toISOString().slice(0,10);
-const ahead =(x)=> owner && !x.private && typeof x.date === 'string' && x.date > kstToday();
+const ahead =(x)=>(owner || token)&& !x.private && typeof x.date === 'string' && x.date > kstToday();
 const lockMark =(x)=>(x.locked ? `<span class="lk said">${ICON.lock}비공개</span>` : x.private ? `<span class="lk" title="비공개">${ICON.lock}<span class="vh">비공개</span></span>` : ahead(x)? '<span class="ahd">예약</span>' : '');
 function row(x,i,terms,no,dense){
-const ex = dense && !terms?.length ? '' : excerptLine(x,terms,!dense);
+const on = terms?.length && !matches(x,terms)&& deep.at.get(x.id);
+const ex = dense && !terms?.length ? '' : excerptLine(on ?{excerpt: on}: x,terms,!dense);
 return `<li class="card r c-${catKey(x.cat)}${x.cover ? ' ph' : ''}${x.cover && x.pics ? ' multi' : ''}" style="--i:${Math.min(i,12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` +
 `<span class="r-m">${x.cat ? `<span class="tg">${foundText(x.cat,terms)}</span>` : ''}<span class="dt">${showDate(x.date)}</span>${lockMark(x)}</span>` +
 `<span class="r-t"><span class="ct">${phrases(x.title,terms)}</span>${ex}</span>` +
@@ -783,7 +829,7 @@ return `<li class="card feat tile c-${catKey(x.cat)}${x.cover ? ' ph' : q ? ' qt
 function monthSheet(){
 const f = params();
 const terms = searchWords(f.q);
-const pool = posts.filter((x)=>(!f.c || x.cat === f.c)&&(!terms.length || matches(x,terms))&& /^\d{4}-\d{2}/.test(x.date || ''));
+const pool = posts.filter((x)=>(!f.c || x.cat === f.c)&& hits(x,terms)&& /^\d{4}-\d{2}/.test(x.date || ''));
 const years = new Map();
 for(const x of pool){const y = x.date.slice(0,4),m = x.date.slice(0,7);if(!years.has(y))years.set(y,new Map());const ym = years.get(y);ym.set(m,(ym.get(m)|| 0)+ 1);}
 const ys =[...years.keys()].sort().reverse();
@@ -794,7 +840,7 @@ return `<section class="mo-y"><h3>${+y}년<span> · ${tot}편</span></h3><div cl
     ${ys.length ? '' : '<p class="note">글이 없어요</p>'}</div></div>`,'months');
 s.el.setAttribute('aria-label','월별 보기');
 s.el.querySelector('[data-x]').addEventListener('click',()=> s.close());
-s.el.querySelectorAll('.mchip').forEach((b)=> b.addEventListener('click',()=>{sayList = 'f';go(listUrl({...params(),m: b.dataset.m}),true);window.scrollTo(0,0);s.close();}));
+s.el.querySelectorAll('.mchip').forEach((b)=> b.addEventListener('click',()=>{s.close();narrow({m: b.dataset.m},'#months');window.scrollTo(0,0);}));
 setTimeout(()=>{const on = s.el.querySelector('.mchip[aria-pressed="true"]');if(on)on.focus({preventScroll: true});},60);
 }
 const findbox = document.getElementById('findbox'),qin = document.getElementById('q'),findBtn = document.getElementById('find');
@@ -802,25 +848,25 @@ function syncFind(q){
 if(q && findbox.hidden){findbox.hidden = false;findBtn.setAttribute('aria-expanded','true');}
 if(document.activeElement !== qin && qin.value !== q)qin.value = q;
 }
-function openFind(){findbox.hidden = false;findBtn.setAttribute('aria-expanded','true');qin.focus();}
+function openFind(){findY = window.scrollY;findbox.hidden = false;findBtn.setAttribute('aria-expanded','true');qin.focus();}
+function shutFind(){findbox.hidden = true;findBtn.setAttribute('aria-expanded','false');qin.value = '';}
 function closeFind(){
-clearTimeout(qT);
-findbox.hidden = true;findBtn.setAttribute('aria-expanded','false');qin.value = '';
-if(params().q){history.replaceState({...(history.state ||{}),n: 0},'',listUrl({...params(),q: ''}));app.classList.add('again');sayList = 'f';listPage();}
-findBtn.focus({preventScroll: true});
+clearTimeout(qT);shutFind();
+if(params().q ||((history.state ||{}).f && !location.search))narrow({q: ''},'#find');else findBtn.focus({preventScroll: true});
 }
-let qT = 0;
+let qT = 0,findY = 0;
 findBtn.addEventListener('click',()=>(findbox.hidden ? openFind(): qin.value ? qin.focus(): closeFind()));
 document.getElementById('find-x').addEventListener('click',closeFind);
 function applyFind(){
 clearTimeout(qT);
 if(findbox.hidden || params().p)return;
-const q = qin.value.trim();if(q === params().q)return;history.replaceState({...(history.state ||{}),n: 0},'',listUrl({...params(),q}));app.classList.add('again');sayList = 'f';listPage();
+const q = qin.value.trim();if(q === params().q){if(deep.no){deep.of = null;listPage();}return;}
+narrow({q});
 if(window.scrollY > 0)window.scrollTo(0,0);
 }
 function queueFind(e){
 clearTimeout(qT);
-if(!e.isComposing)qT = setTimeout(applyFind,80);
+if(!e.isComposing || !/[ㄱ-ㅣ]$/.test(qin.value))qT = setTimeout(applyFind,e.isComposing ? 500 : 80);
 }
 qin.addEventListener('compositionstart',()=> clearTimeout(qT));
 qin.addEventListener('compositionend',queueFind);
@@ -828,10 +874,10 @@ qin.addEventListener('input',queueFind);
 qin.addEventListener('keydown',(e)=>{if(!e.isComposing && e.key === 'Escape'){e.preventDefault();closeFind();}});
 findbox.addEventListener('submit',(e)=>{e.preventDefault();applyFind();qin.blur();});
 const SK = '<span class="vh">불러오는 중</span>';
+const SKROWS = `<div class="tile idx sk sk-idx" aria-hidden="true">${'<div class="r"><i class="sk-l t w30"></i><i class="sk-l t w70"></i></div>'.repeat(3)}</div>`;
 function skList(tile){
 return `<div class="toprow sk" aria-busy="true">${SK}<div class="tile feat sk-feat"><span class="la"></span><span class="lt"><i class="sk-l w30"></i><i class="sk-l t w80"></i><i class="sk-l t w55"></i><i class="sk-l w70"></i></span></div>` +
-`${tile || ''}</div>` +
-`<div class="tile idx sk sk-idx" aria-hidden="true">${'<div class="r"><i class="sk-l t w30"></i><i class="sk-l t w70"></i></div>'.repeat(3)}</div>`;
+`${tile || ''}</div>` + SKROWS;
 }
 function skPost(e){
 return `<article class="article sk-a" aria-busy="true">${SK}<header class="a-head">` +
@@ -974,7 +1020,7 @@ app.innerHTML = `<article class="article c-${catKey(post.cat)}">
     <header class="a-head">
       ${post.cat || post.private ? `<div class="a-meta">${post.cat ? `<span class="tag cat-t">${esc(post.cat)}</span>` : ''}${post.private ? `<span class="tag lock">${ICON.lock}비공개</span>` : ''}</div>` : ''}
       <h1 class="a-title">${phrases(post.title)}</h1>
-      <div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(post.date)}</span>${post.private ? '' : `<button class="share" type="button" id="share">${ICON.share}<span>공유</span></button>`}</div>
+      <div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(post.date)}</span>${ahead(post)? '<span class="ahd">예약</span>' : post.private ? '' : `<button class="share" type="button" id="share">${ICON.share}<span>공유</span></button>`}</div>
     </header>
     <div class="a-body" data-format="${postStyle(post.cat)}">${render(post.body,true)}</div>
     <div class="a-end" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -1005,7 +1051,7 @@ copy.title = '이 부분 링크 복사';
 copy.setAttribute('aria-label',h.textContent + ' 부분 링크 복사');
 copy.innerHTML = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.8M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.8"/></svg>';
 copy.onclick =()=> copySection(post,h.id);
-row.append(a,copy);toc.append(row);
+row.append(a);if(!ahead(post))row.append(copy);toc.append(row);
 }
 app.querySelector('.a-body').before(toc);placeToc();
 }
@@ -1013,14 +1059,19 @@ publishMeta(post);setupReading(post);
 app.querySelector('.a-body').addEventListener('load',scheduleProgress,true);
 fitTitles(app);wireBack();fadeIn(app,'.a-body img');onScroll();wireViewer(post);wireReadOn(app);
 const sh = document.getElementById('share');if(sh)sh.addEventListener('click',()=> share(post));
-document.getElementById('edit').addEventListener('click',async()=>{if(await askPass('수정'))editor(post);});
+document.getElementById('edit').addEventListener('click',async()=>{
+if(!await askPass('수정',post.id))return;
+const p = keptPost(post.id)|| post;
+if(p.rev !== post.rev){drawPost(p);document.getElementById('edit').focus({preventScroll: true});}
+editor(p);
+});
 document.getElementById('del').addEventListener('click',async()=>{
 if(!(await askPass('삭제')))return;
 const how = await askDelete(post);
 if(!how)return;
 try{
 await ownCall('삭제','/log/p/' + post.id +(how === 'purge' ? '?purge=1' : ''),{method: 'DELETE'});
-posts = posts.filter((x)=> x.id !== post.id);dropPost(post.id);draftDrop(post.id);keepListO();
+posts = posts.filter((x)=> x.id !== post.id);dropPost(post.id);if(how === 'purge')draftSlots(post.id).forEach(draftDrop);keepListO();
 toast(how === 'purge' ? '영구 삭제했어요' : '휴지통에 넣었어요');go('./',true);
 }catch(e){fail(e,null,'지우지');}
 });
@@ -1102,7 +1153,7 @@ function keepListO(){
 ++listSequence;
 try{localStorage.removeItem('log:list');}catch(_){}
 if(token && owner && ownerExp){try{sessionStorage.setItem('log:list:o',JSON.stringify({exp: ownerExp,posts}));}catch(e){}}}
-function back(){const st = history.state ||{};if(st.inner && st.d)history.go(-st.d);else if(st.inner && st.d == null)history.back();else go('./',true);}
+function back(){const st = history.state ||{};if(st.inner && st.d !== 0)goBack(st.d || 1);else go('./',true);}
 function readOn(post){
 const i = posts.findIndex((x)=> x.id === post.id);
 if(i < 0)return '';
@@ -1217,7 +1268,7 @@ nEl.textContent = N > 1 ? `${i + 1} / ${N}` : '';cap.textContent = items[i].cap;
 const p = el.querySelector('.vw-prev'),n = el.querySelector('.vw-next');if(p){p.disabled = i === 0;n.disabled = i === N - 1;}
 if(history.state && history.state.viewer && history.state.vi !== i)history.replaceState({...history.state,vi: i},'');
 };
-if(!again)history.pushState({...(history.state ||{}),y: window.scrollY,viewer: 1,vi: start,vg},'');
+if(!again)history.pushState({...(history.state ||{}),y: window.scrollY,viewer: 1,vi: start,vg,i: ++hereAt},'');
 show(start,false);
 requestAnimationFrame(()=> el.classList.add('on'));
 const was = imgs[start];
@@ -1443,6 +1494,15 @@ listAt = Date.now();
 loadList().then((ch)=>{if(ch && !params().p && !document.querySelector('.sheet'))refreshVisibleList();}).catch(()=>{});
 }
 }
+const topSheet =()=>[...document.querySelectorAll('.sheet:not([data-shut])')].pop();
+function closeTop(){const t = topSheet();if(t)t.back();return !!t;}
+let watcher = null;
+function watchBack(){
+if(!topSheet()){if(watcher)watcher.destroy();watcher = null;return;}
+if(watcher || !window.CloseWatcher)return;
+try{watcher = new CloseWatcher();}catch(e){return;}
+watcher.onclose =()=>{watcher = null;closeTop();watchBack();};
+}
 function sheet(html,cls = ''){
 const scrim = document.createElement('div');scrim.className = 'scrim';
 const sh = document.createElement('div');sh.className = 'sheet ' + cls;sh.setAttribute('role','dialog');sh.setAttribute('aria-modal','true');sh.innerHTML = html;
@@ -1453,7 +1513,7 @@ const api ={el: sh,close: null,onclose: null,onesc: null};
 const from = document.activeElement && document.activeElement !== document.body ? document.activeElement : null,fromId = from && from.id;
 let shut = false;
 const close =()=>{
-if(shut)return;shut = true;sh.dataset.shut = '1';
+if(shut)return;shut = true;sh.dataset.shut = '1';watchBack();
 if(api.onclose)api.onclose();scrim.classList.remove('on');sh.classList.remove('on');document.body.style.overflow = prev;setTimeout(()=>{scrim.remove();sh.remove();},450);document.removeEventListener('keydown',key);
 const back = from && from.isConnected ? from : fromId ? document.getElementById(fromId): null;
 if(back && sh.contains(document.activeElement || null)|| back &&(document.activeElement === document.body || !document.activeElement))back.focus({preventScroll: true});
@@ -1470,12 +1530,13 @@ if(e.shiftKey ?(at === a || i < 0):(at === z || i < 0)){e.preventDefault();(e.sh
 return;
 }
 if(e.key !== 'Escape')return;
-if([...document.querySelectorAll('.sheet:not([data-shut])')].pop()!== sh)return;
-e.preventDefault();if(api.onesc)api.onesc();else close();
+if(topSheet()!== sh)return;
+e.preventDefault();sh.back();
 };
+sh.back =()=>(api.onesc ? api.onesc(): close());
 document.addEventListener('keydown',key);
 scrim.addEventListener('click',()=> sh.dataset.dirty ? null : close());
-api.close = close;
+api.close = close;watchBack();
 return api;
 }
 function askDelete(post){
@@ -1571,7 +1632,10 @@ li.querySelector('[data-d]').addEventListener('click',async()=>{
 if(!confirm('영구 삭제할까요? 되돌릴 수 없어요.'))return;
 busy(true);
 try{await ownCall('휴지통','/log/trash/' + id,{method: 'DELETE'});li.classList.add('gone');toast('영구 삭제했어요');setTimeout(load,380);}
-catch(e){busy(false);fail(e,null,'지우지');}
+catch(e){
+busy(false);if(!(e && e.status === 409)){fail(e,null,'지우지');return;}
+toast('같은 글이 이미 목록에 있어요');load();loadList().then((changed)=>{if(changed && !params().p)refreshVisibleList();}).catch(()=>{});
+}
 });
 });
 }
@@ -1819,6 +1883,7 @@ return{blob,small};
 }
 const DRAFT_TTL = 3 * 864e5;
 const draftKey =(id)=> 'log:draft:' +(id || 'new');
+const draftSlot =(id)=>(id || 'new')+ '~' + Math.random().toString(36).slice(2,10);
 const stor =(w)=>{try{return w === 's' ? window.sessionStorage : window.localStorage;}catch(e){return null;}};
 function draftRead(id){
 let best = null;
@@ -1839,6 +1904,22 @@ try{if(off)off.removeItem(draftKey(id));}catch(e){}
 return true;
 }
 function draftDrop(id){for(const w of['s','l']){const st = stor(w);try{if(st)st.removeItem(draftKey(id));}catch(e){}}}
+function draftSlots(id){
+const key = draftKey(id),at = new Map();
+for(const w of['s','l']){
+const st = stor(w);if(!st)continue;
+try{Array.from({length: st.length},(_,i)=> st.key(i)).forEach((k)=>{const d =(k === key || k.startsWith(key + '~')||(!id && k.startsWith('log:draft:research-')))&& draftRead(k.slice(10));if(d)at.set(k.slice(10),d.saved);});}catch(e){}
+}
+return[...at.keys()].sort((a,b)=> at.get(b)- at.get(a));
+}
+function draftHold(slot){
+let free;const open = new Promise((r)=>{free = r;});
+try{navigator.locks.request(draftKey(slot),()=> open).catch(()=>{});}catch(e){}
+return free;
+}
+async function draftsHeld(){
+try{return new Set((await Promise.race([navigator.locks.query(),new Promise((r)=> setTimeout(r,600))])).held.map((l)=> l.name));}catch(e){return new Set();}
+}
 function draftSweep(){
 for(const w of['s','l']){
 const st = stor(w);if(!st)continue;
@@ -1846,6 +1927,8 @@ try{for(let i = st.length - 1;i >= 0;i--){const k = st.key(i);if(!k || !k.starts
 }
 }
 const mdLabel =(t)=>{const d = new Date(t);return `${d.getMonth()+ 1}월 ${d.getDate()}일`;};
+const isUp =(d)=> !!(d && d.id)&& posts.some((x)=> x.id === d.id);
+const draftName =(d)=>(d.title || '').trim()|| firstWords(d.body)|| '제목 미정';
 const keysIn =(body)=>[...String(body || '').matchAll(/!\[[^\]]*\]\(img:([0-9a-f]{24}\.(?:jpg|webp|png|gif))\)/g)].map((m)=> m[1]);
 const coverOf =(body,want)=>{const k = keysIn(body);return k.includes(want)? want : k[0]|| '';};
 const TP_SZ =[['sm','작게'],['','보통'],['lg','크게'],['xl','아주 크게']];
@@ -1929,36 +2012,52 @@ document.documentElement.classList.add('own');
 sessionStorage.setItem('log:tools','1');
 sessionStorage.setItem('log:research',key);
 const data ={cat:'연구노트',date:today(),private:true,body,title:'',saved:Date.now()};
-editor(null,key,data);
+await editor(null,key,data);
 channel.postMessage('received');
 }catch{toast('초안을 열지 못했어요. 연구실에서 다시 시도해 주세요.');}
 finally{channel.close();}
 }
-function editor(post,researchKey = '',incoming = null){
-const isNew = !post,cats =[...new Set([...posts.map((x)=> x.cat).filter(Boolean),'강의','서평','에세이','연구노트','일상'])];
-let did = post ? post.id : researchKey;
-let rev =(post && post.rev)|| '',force = false;
+function wordsAt(box){
+const w = document.createTreeWalker(box,NodeFilter.SHOW_TEXT),r = document.createRange(),out =[];
+while(w.nextNode()){const k = w.currentNode.data.replace(/[\s\u2060]/g,'').slice(0,16);if(k){r.selectNodeContents(w.currentNode);out.push([k,r.getBoundingClientRect().top]);}}
+return out;
+}
+function moved(was,now,edge){
+for(let i = was.findIndex((x)=> x[1]> edge);i >= 0 && i < was.length;i++){
+const like =(x)=> x[0]=== was[i][0],to = now.filter(like)[was.slice(0,i).filter(like).length];
+if(to)return to[1]- was[i][1];
+}
+return 0;
+}
+async function editor(post,researchKey = '',incoming = null){
+const held = await draftsHeld(),isNew = !post,cats =[...new Set([...posts.map((x)=> x.cat).filter(Boolean),'강의','서평','에세이','연구노트','일상'])];
+let did = researchKey || draftSlot(post && post.id),free = draftHold(did);
+let rev =(post && post.rev)|| '',force = false,lost = null;
 const base ={date: post ? post.date : today(),title: post ? post.title : '',cat: post ? post.cat || '' : cat,body: post ? post.body || '' : '',private: !!(post && post.private)};
 base.cover = coverOf(base.body,post ? post.cover : '');
 const same =(d)=>['date','title','cat','body'].every((k)=>(d[k]|| '')===(base[k]|| ''))&& !!d.private === base.private &&(d.cover || '')=== base.cover;
-const worth =(d)=> !same(d)&& !!((d.title || '').trim()||(d.body || '').trim());
-let draft = incoming || draftRead(did);
-if(draft && !worth(draft)){draftDrop(did);draft = null;}
-const id = post ? post.id : Array.from(crypto.getRandomValues(new Uint8Array(10)),(b)=> 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+const worth =(d)=> !!d && !same(d)&& !!((d.title || '').trim()||(d.body || '').trim());
+const waits =[];
+if(!incoming)for(const x of draftSlots(post && post.id)){
+const d = draftRead(x),live = held.has(draftKey(x));
+if(isNew && !live && isUp(d)){if(draftWrite(draftSlot(d.id),{...d,rev: '-'}))draftDrop(x);continue;}
+if(worth(d))waits.push([x,d,live]);else if(!live)draftDrop(x);
+}
+let sent = false,id = post ? post.id : Array.from(crypto.getRandomValues(new Uint8Array(10)),(b)=> 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
 const s = sheet(`<div class="sh-head wr-top"><button class="btn wr-x" type="button" data-x>닫기</button><h2>${researchKey ? '1502호 · 연구노트' : isNew ? '글쓰기' : '글 수정'}</h2><span class="sp"></span>
       <span role="status" id="f-status"></span><span class="err" id="f-err"></span><label class="switch"><input type="checkbox" id="f-priv" ${base.private ? 'checked' : ''}>비공개</label><button class="btn primary" type="button" id="f-save">${isNew ? '올리기' : '저장'}</button></div>
     <div class="sh-body">
-      ${draft ? `<div class="draft" id="f-draft" role="group" aria-label="임시저장"><p class="dr-t">쓰던 글이 있어요<span class="dr-d"><span aria-hidden="true"> · </span>${mdLabel(draft.saved)}</span></p>
-        <div class="dr-acts"><button class="btn sm primary" type="button" id="f-resume">이어 쓰기</button><button class="btn sm" type="button" id="f-drop">버리기</button></div></div>` : ''}
+      <div class="drafts">${waits.map(([,d,live])=> `<div class="draft${waits[1]? ' dr-m' : ''}" role="group" aria-label="임시저장"><p class="dr-t">${waits[1]? `<span class="dr-n">${esc(draftName(d))}</span>` : '쓰던 글이 있어요'}<span class="dr-d"><span aria-hidden="true"> · </span>${mdLabel(d.saved)}${live ? ' · 다른 탭' : ''}</span></p>
+        <div class="dr-acts"><button class="btn sm${waits[1]? '' : ' primary'}" type="button">이어 쓰기</button>${live ? '' : '<button class="btn sm dr-off" type="button">버리기</button>'}</div></div>`).join('')}${waits[2]? `<button class="btn sm dr-more" type="button">초안 ${waits.length - 2}개 더 보기</button>` : ''}</div>
       <div class="row2 wr-meta"><label class="wm-date"><span class="vh">날짜</span><input class="in" type="date" id="f-date" required value="${esc(base.date)}"></label>
         <div class="wm-cats" role="group" aria-label="카테고리">${cats.map((c)=> `<button type="button" class="wm-chip" data-cat="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join('')}<input class="in wm-cat" id="f-cat" list="f-cats" maxlength="30" placeholder="직접 입력" aria-label="카테고리 직접 입력" value="${esc(base.cat)}"><datalist id="f-cats">${cats.map((c)=> `<option value="${esc(c)}">`).join('')}</datalist></div></div>
       <label class="vh" for="f-title">제목</label><textarea class="wr-title" id="f-title" rows="1" maxlength="200" placeholder="제목" enterkeyhint="next">${esc(base.title)}</textarea>
-      <div class="fbar" id="f-bar"><div class="tools" role="group" aria-label="글 도구"><button class="btn" type="button" id="f-photo">${ICON.photo}사진 넣기</button><input type="file" id="f-file" accept="image/*" multiple hidden>
+      <div class="fbar" id="f-bar"><div class="tools" role="group" aria-label="글 도구"><button class="btn" type="button" id="f-photo">${ICON.photo}<span>사진 넣기</span></button><input type="file" id="f-file" accept="image/*" multiple hidden>
         <span class="tsep" aria-hidden="true"></span>
-        <button class="btn fmt" type="button" data-f="h" aria-pressed="false">${ICON.head}소제목</button>
-        <button class="btn fmt" type="button" data-f="q" aria-pressed="false">${ICON.quote}인용</button>
-        <button class="btn fmt" type="button" data-f="hr">${ICON.rule}구분선</button>
-        <button class="btn fmt" type="button" data-f="b" aria-pressed="false">${ICON.bold}굵게</button>
+        <button class="btn fmt" type="button" data-f="h" aria-pressed="false">${ICON.head}<span>소제목</span></button>
+        <button class="btn fmt" type="button" data-f="q" aria-pressed="false">${ICON.quote}<span>인용</span></button>
+        <button class="btn fmt" type="button" data-f="hr">${ICON.rule}<span>구분선</span></button>
+        <button class="btn fmt" type="button" data-f="b" aria-pressed="false">${ICON.bold}<span>굵게</span></button>
         <button class="btn fmt" type="button" data-f="t" aria-expanded="false" aria-controls="f-tpop">${ICON.type}글자</button>
         <span class="tsep" aria-hidden="true"></span>
         <button class="btn" type="button" id="f-prev">미리보기</button></div>
@@ -1977,11 +2076,11 @@ const s = sheet(`<div class="sh-head wr-top"><button class="btn wr-x" type="butt
   `,'write');
 const $ =(id)=> s.el.querySelector('#' + id);
 const ed = $('f-body'),note = $('f-note'),view = $('f-view');
-let settled = !draft,done = false,saveT = 0,saving = false;
-const snap =()=>({date: $('f-date').value,title: $('f-title').value,cat: $('f-cat').value,body: text(),private: $('f-priv').checked,cover: curCover(),rev,saved: Date.now()});
+let done = false,saveT = 0,saving = false;
+const snap =()=>({...(sent &&{id}),...(researchKey &&{note: researchKey}),date: $('f-date').value,title: $('f-title').value,cat: $('f-cat').value,body: text(),private: $('f-priv').checked,cover: curCover(),rev,saved: Date.now()});
 const status = $('f-status');
 const keep =()=>{
-clearTimeout(saveT);if(done || !settled)return false;
+clearTimeout(saveT);if(done)return false;
 const d = snap();
 if(!worth(d)){draftDrop(did);status.textContent = '';return false;}
 const ok = draftWrite(did,d);
@@ -1989,7 +2088,11 @@ status.classList.toggle('failed',!ok);
 status.textContent = ok ?(d.private ? '이 탭에 임시저장됨' : '이 기기에 임시저장됨'): '임시저장 실패';
 return ok;
 };
-const dirty =()=>{s.el.dataset.dirty = '1';if(!settled || done)return;clearTimeout(saveT);if(status.textContent !== '작성 중')status.textContent = '작성 중';status.classList.remove('failed');saveT = setTimeout(keep,950);};
+const dirty =()=>{
+if(!s.el.dataset.dirty){s.el.dataset.dirty = '1';window.addEventListener('beforeunload',leave);}
+if(done)return;clearTimeout(saveT);if(status.textContent !== '작성 중')status.textContent = '작성 중';status.classList.remove('failed');saveT = setTimeout(keep,950);
+};
+const leave =(e)=>{if(done ||(!worth(snap())&& !notUp()))return;keep();e.preventDefault();e.returnValue = '';};
 let coverKey = base.cover;
 const keys =()=>[...ed.querySelectorAll('.ed-fig[data-key]')].map((f)=> f.dataset.key);
 const curCover =()=>{const k = keys();return k.includes(coverKey)? coverKey : k[0]|| '';};
@@ -2021,14 +2124,22 @@ im.addEventListener('load',()=>{tall();if(f.dataset.s === 'pair')syncCovers();})
 f.querySelector('.ed-sz').addEventListener('click',(e)=>{e.stopPropagation();sizeRow(f);});
 f.querySelector('.ed-cap').value = cap || '';
 f.querySelector('.ed-cap').addEventListener('input',dirty);
-f.querySelector('.ed-cov').addEventListener('click',()=>{if(!f.dataset.key || f.dataset.key === curCover())return;coverKey = f.dataset.key;syncCovers();dirty();});
-f.querySelector('.ed-x').addEventListener('click',()=>{const n = f.nextSibling;f.remove();dirty();if(n && n.nodeType === 1 && !n.textContent && ed.lastChild !== n)n.remove();});
+f.querySelector('.ed-cov').addEventListener('click',()=>{if(!f.dataset.key || f.dataset.key === curCover())return;mark();coverKey = f.dataset.key;syncCovers();dirty();});
+f.querySelector('.ed-x').addEventListener('click',()=>{
+mark();const n = f.nextSibling,at =[...ed.childNodes].indexOf(f),cut = n && n.nodeType === 1 && !n.textContent && ed.lastChild !== n;
+f.remove();if(cut)n.remove();dirty();
+toast('사진을 뺐어요','되돌리기',()=>{
+if(done || f.isConnected)return;
+if(!view.hidden)$('f-prev').click();
+mark();ed.insertBefore(f,n && n.parentNode === ed ? n : ed.childNodes[at]|| null);if(cut || !f.nextSibling)f.after(cut ? n : line(''));dirty();
+});
+});
 return f;
 };
 const rule =()=>{
 const d = document.createElement('div');d.className = 'ed-hr';d.contentEditable = 'false';d.dataset.k = 'hr';
 d.innerHTML = `<span class="ed-hr-m" aria-hidden="true"></span><span class="vh">구분선</span><button class="ed-x" type="button" aria-label="구분선 빼기">×</button>`;
-d.querySelector('.ed-x').addEventListener('click',()=>{d.remove();dirty();});
+d.querySelector('.ed-x').addEventListener('click',()=>{mark();d.remove();dirty();});
 return d;
 };
 const putBold =(el,t)=>{
@@ -2152,6 +2263,61 @@ if(lastR && ed.contains(lastR.startContainer)){const sl = getSelection();sl.remo
 };
 const caretIn =(n,end)=>{const r = document.createRange();r.selectNodeContents(n);r.collapse(!end);const sl = getSelection();sl.removeAllRanges();sl.addRange(r);lastR = r.cloneRange();};
 const asLine =(n)=>{if(n.nodeName === 'BR'){const d = line('');n.replaceWith(d);return d;}if(n.nodeType !== 3)return n;const d = document.createElement('div');n.before(d);d.append(n);return d;};
+const undos =[],redos =[];
+let stretch = '',since = 0,until = 0,left = '',swap = 0;
+const fixed =(n)=> n.nodeType === 1 &&(kind(n)=== 'img' || kind(n)=== 'hr');
+const spot =(node,off)=>{
+const n = topAt(node,off),i = n ?[...ed.childNodes].indexOf(n): -1;
+if(node === ed)return[i,off > i ? Infinity : 0];
+if(i < 0 || fixed(n))return[i,0];
+const r = document.createRange();r.selectNodeContents(n);r.setEnd(node,off);
+const d = r.cloneContents();return[i,d.textContent.length + d.querySelectorAll('br').length];
+};
+const spots =()=>{
+const sl = getSelection(),r = sl.rangeCount && ed.contains(sl.getRangeAt(0).commonAncestorContainer)? sl.getRangeAt(0): lastR;
+return r && ed.contains(r.commonAncestorContainer)?[spot(r.startContainer,r.startOffset),spot(r.endContainer,r.endOffset)]: null;
+};
+const shot =()=>{
+const top = undos[undos.length - 1],N = ed.childNodes.length;
+const copy =(n,i)=>(top &&[top.ls[i],top.ls[top.ls.length - N + i]].find((x)=> x && x.nodeType && x.isEqualNode(n)))|| n.cloneNode(true);
+return{at: spots(),cover: coverKey,ls:[...ed.childNodes].map((n,i)=>(fixed(n)?{n,s: n.dataset.s}: copy(n,i)))};
+};
+const alike =(a,b)=> a.cover === b.cover && a.ls.length === b.ls.length && a.ls.every((x,i)=>{const y = b.ls[i];return x === y ||(x.nodeType ? !!y.nodeType && x.isEqualNode(y): x.n === y.n && x.s === y.s);});
+function mark(k = ''){
+const t = Date.now(),on = k && t - until < 1000 && t - since < 8000 && left === JSON.stringify(spots()),was = t - until < 100 && swap;
+until = t;swap = 0;
+if(on && k === stretch)return;
+if(on && k === 't' && was){stretch = k;if(was > 0){undos.pop();since = was;}return;}
+undos.push(shot());if(undos.length > 300)undos.shift();
+if(k === 'd')swap = on && stretch === 't' ? since : -1;
+stretch = k;since = t;redos.length = 0;
+}
+function step(from,to){
+const now = shot();let st;
+while((st = from.pop())&& alike(st,now));
+stretch = '';if(!st)return;
+to.push(now);sizeClose();
+ed.replaceChildren(...st.ls.map((x)=>{if(x.nodeType)return x.cloneNode(true);if(x.s)x.n.dataset.s = x.s;else delete x.n.dataset.s;return x.n;}));
+coverKey = st.cover;syncCovers();
+const p = st.at && st.at.map(([i,o])=>{let n = ed.childNodes[i];if(n && fixed(n)){while(n && fixed(n))n = n.nextSibling;o = 0;}return n && posAt(n,o);});
+if(p && p[0]&& p[1]){ed.focus({preventScroll: true});const r = document.createRange(),sl = getSelection();r.setStart(...p[0]);r.setEnd(...p[1]);sl.removeAllRanges();sl.addRange(r);lastR = r.cloneRange();}
+dirty();syncFmt();inSight();
+}
+const inField =()=>{const a = document.activeElement;return a && a.matches('input, textarea')? a : null;};
+const undoKey =(e)=>{
+if(!(e.ctrlKey || e.metaKey)|| e.altKey || e.isComposing || topSheet()!== s.el || inField())return;
+const k = /^[a-z]$/i.test(e.key)? e.key.toLowerCase(): String(e.code).slice(3).toLowerCase();
+if(k !== 'z' && k !== 'y')return;
+e.preventDefault();if(!view.hidden)return;
+if(k === 'z' && !e.shiftKey)step(undos,redos);else step(redos,undos);
+};
+document.addEventListener('keydown',undoKey);
+s.el.addEventListener('beforeinput',(e)=>{
+if(!/^history/.test(e.inputType)||(inField()&& inField()=== e.target))return;
+e.preventDefault();if(inField()|| !view.hidden)return;
+if(e.inputType === 'historyUndo')step(undos,redos);else step(redos,undos);
+});
+ed.addEventListener('compositionstart',(e)=>{if(e.target === ed)mark('t');});
 const selLines =()=>{
 if(!lastR || !ed.contains(lastR.startContainer))return[];
 const a = topAt(lastR.startContainer,lastR.startOffset),z = topAt(lastR.endContainer,lastR.endOffset),out =[];
@@ -2161,12 +2327,12 @@ return out.filter((n)=> n.nodeType === 3 ||(n.nodeType === 1 && n.tagName === 'D
 function fmtBlock(k){
 restore();
 const ls = selLines();if(!ls.length)return;
-const off = ls.every((n)=> kind(n)=== k);
+mark();const off = ls.every((n)=> kind(n)=== k);
 ls.forEach((n)=>{if(off)delete n.dataset.k;else{n.dataset.k = k;if(k === 'h')n.querySelectorAll('b, strong').forEach((b)=> b.replaceWith(...b.childNodes));}});
 dirty();syncFmt();
 }
 function addRule(){
-restore();
+restore();mark();
 const b = curBlock(),hr = rule();
 if(b && kind(b)=== '' && b.nodeType === 1 && !b.textContent.trim()&& !b.querySelector('img')){b.before(hr);caretIn(b);}
 else{
@@ -2179,7 +2345,7 @@ dirty();syncFmt();
 }
 function bold(){
 restore();if(kind(curBlock())=== 'h')return;
-try{document.execCommand('styleWithCSS',false,false);}catch(e){}
+mark();try{document.execCommand('styleWithCSS',false,false);}catch(e){}
 document.execCommand('bold');onSel();
 }
 Object.values(fb).forEach((b)=>{
@@ -2256,10 +2422,10 @@ const sl = getSelection();if(!sl.rangeCount)return;
 let r = sl.getRangeAt(0);if(!ed.contains(r.startContainer)|| !ed.contains(r.endContainer))return;
 let held = null;
 if(r.collapsed){
-const b = topAt(r.startContainer,r.startOffset);if(!b ||(b.nodeType === 1 &&(kind(b)=== 'img' || kind(b)=== 'hr')))return;
+const b = topAt(r.startContainer,r.startOffset);if(!b || fixed(b))return;
 if(g === 'x')return;
-held = document.createTextNode(INVIS);r.insertNode(held);r = document.createRange();r.selectNode(held);
-}
+mark();held = document.createTextNode(INVIS);r.insertNode(held);r = document.createRange();r.selectNode(held);
+}else mark();
 lastR = r;const ls = selLines();
 let first = -1,last = -1,a = 0,z = 0;
 const todo = ls.map((n,i)=>{
@@ -2342,14 +2508,24 @@ function sizeClose(){if(!szOpen)return false;const[f,row]= szOpen;row.remove();f
 function sizeRow(f){
 const was = szOpen && szOpen[0]=== f;sizeClose();if(was)return;
 const row = document.createElement('div');row.className = 'ed-szs';row.setAttribute('role','group');row.setAttribute('aria-label','사진 크기');
-row.innerHTML = PIC_SZ.map(([v,l])=> `<button type="button" data-v="${v}" aria-pressed="${(f.dataset.s || '')=== v}">${l}</button>`).join('');
+row.innerHTML = `<span>${PIC_SZ.map(([v,l])=> `<button type="button" data-v="${v}" aria-pressed="${(f.dataset.s || '')=== v}">${l}</button>`).join('')}</span>` +
+`<span class="ed-mv"><button type="button" data-to="previousSibling">${ICON.prev}앞으로</button><button type="button" data-to="nextSibling">${ICON.next}뒤로</button></span>`;
 f.querySelector('.ed-pic').append(row);f.querySelector('.ed-sz').setAttribute('aria-expanded','true');f.classList.add('sz-on');szOpen =[f,row];
-row.querySelectorAll('button').forEach((b)=> b.addEventListener('click',(e)=>{
+row.querySelectorAll('[data-v]').forEach((b)=> b.addEventListener('click',(e)=>{
 e.stopPropagation();const v = b.dataset.v;
-if((f.dataset.s || '')!== v){if(v)f.dataset.s = v;else delete f.dataset.s;syncCovers();dirty();}
+if((f.dataset.s || '')!== v){mark();if(v)f.dataset.s = v;else delete f.dataset.s;syncCovers();dirty();}
 sizeClose();f.querySelector('.ed-sz').focus({preventScroll: true});
 }));
-(row.querySelector('[aria-pressed="true"]')|| row.firstChild).focus({preventScroll: true});
+const mv =[...row.querySelectorAll('[data-to]')],beside =(to)=>{let n = f[to];while(n && !fixed(n)&& !n.textContent.trim())n = n[to];return n;};
+const ends =()=> mv.forEach((b)=>{b.disabled = !beside(b.dataset.to);});
+mv.forEach((b)=> b.addEventListener('click',(e)=>{
+e.stopPropagation();const y = f.getBoundingClientRect().top,up = b.dataset.to === 'previousSibling';
+mark();beside(b.dataset.to)[up ? 'before' : 'after'](f);if(!f.nextSibling)f.after(line(''));
+syncCovers();dirty();ends();shb.scrollTop += f.getBoundingClientRect().top - y;
+(b.disabled ? mv.find((x)=> !x.disabled)|| b : b).focus({preventScroll: true});
+}));
+ends();
+row.querySelector('[aria-pressed="true"]').focus({preventScroll: true});
 }
 const outside =(e)=>{if(szOpen && !szOpen[1].contains(e.target)&& !e.target.closest('.ed-sz'))sizeClose();};
 s.el.addEventListener('pointerdown',outside);
@@ -2364,7 +2540,7 @@ else{
 if(kind(cur)=== 'h' && kind(prev)=== 'h')delete cur.dataset.k;
 }
 }
-dirty();onSel();
+dirty();onSel();left = JSON.stringify(spots());
 });
 ed.addEventListener('keydown',(e)=>{
 if(!(e.ctrlKey || e.metaKey)|| e.altKey)return;
@@ -2375,6 +2551,7 @@ else if(k === 'i' || k === 'u')e.preventDefault();
 ed.addEventListener('beforeinput',(e)=>{
 if(/^format/.test(e.inputType)&& e.inputType !== 'formatBold')e.preventDefault();
 else if((e.inputType === 'insertFromDrop' || e.inputType === 'deleteByDrag')&& !(elOf(e.target)|| ed).closest('.ed-cap'))e.preventDefault();
+else if(e.target === ed && !e.isComposing && !/^(history|insertComposition)/.test(e.inputType))mark(!getSelection().isCollapsed ? '' : e.inputType === 'insertText' ? 't' : /^delete/.test(e.inputType)? 'd' : '');
 });
 const mo = new MutationObserver(syncCovers);mo.observe(ed,{childList: true});
 const ups = new Set();
@@ -2382,7 +2559,8 @@ const relogin = async()=>{setToken(null);$('f-save').disabled = true;const ok = 
 const upTrack =(p)=>{ups.add(p);const end =()=> ups.delete(p);p.then(end,end);return p;};
 function addPhotos(files,at){return upTrack(putPhotos(files,at));}
 async function putPhotos(files,at){
-files = files.filter((f)=> /^image\//.test(f.type));
+const all = files.length;files = files.filter((f)=> /^image\//.test(f.type)|| /\.(jpe?g|png|gif|webp|avif|heic|heif|bmp)$/i.test(f.name));
+if(files.length < all)toast('열 수 없는 파일이 있어요');
 if(!files.length)return;
 let after = at ||(()=>{const sel = getSelection();return sel.rangeCount && ed.contains(sel.anchorNode)? blockAt(sel.anchorNode): ed.lastChild;})();
 let next = shrink(files[0]),bad = 0;next.catch(()=>{});
@@ -2390,12 +2568,13 @@ for(let i = 0;i < files.length;i++){
 note.textContent = `사진 올리는 중… ${i + 1}/${files.length}`;
 const f = fig('','','large');f.classList.add('up');
 f.querySelector('img').src = URL.createObjectURL(files[i]);
-if(after && after.parentNode === ed)after.after(f);else ed.append(f);
+mark();if(after && after.parentNode === ed)after.after(f);else ed.append(f);
 if(!f.nextSibling || f.nextSibling.nodeType !== 1 || f.nextSibling.tagName === 'FIGURE' || kind(f.nextSibling)=== 'hr')f.after(line(''));
 after = f;dirty();
+if(!i){ed.focus({preventScroll: true});caretIn(asLine(f.nextSibling),false);onSel();}
 const made = next;
 if(i + 1 < files.length){next = made.then(()=>{},()=>{}).then(()=> shrink(files[i + 1]));next.catch(()=>{});}
-try{await upOne(f,files[i],made);}catch(e){bad++;upFailed(f,files[i],e);}
+try{await upOne(f,files[i],made);}catch(e){if(f.isConnected)bad++;upFailed(f,files[i],e);}
 }
 note.textContent = '';
 if(bad)toast(`사진 ${bad}장을 올리지 못했어요`);
@@ -2404,8 +2583,7 @@ async function upOne(f,file,made){
 const{blob,small}= await(made || shrink(file));
 const smallP = small ? small(): null;if(smallP)smallP.catch(()=>{});
 const d = await call('/log/img',{method: 'PUT',body: blob,headers:{'content-type': blob.type || file.type}});
-if(!f.isConnected)return;
-f.dataset.key = d.key;f.classList.remove('up','failed');syncCovers();dirty();
+f.dataset.key = d.key;f.classList.remove('up','failed');if(f.isConnected){syncCovers();dirty();}
 if(smallP)smallP.then((sb)=> sb && call('/log/img/' + d.key + '/t',{method: 'PUT',body: sb,headers:{'content-type': sb.type}})).catch(()=>{});
 }
 function upFailed(f,file,e){
@@ -2435,7 +2613,7 @@ if(files.length)return addPhotos(files);
 if(!cd)return;
 const tg = elOf(ev.target);
 if(tg && tg.closest('.ed-cap')){const t = cd.getData('text/plain');if(t)document.execCommand('insertText',false,t);return;}
-putClip(cd);
+mark();putClip(cd);
 });
 let dragFrom = null;
 ed.addEventListener('dragstart',(ev)=>{
@@ -2467,7 +2645,7 @@ return addPhotos(files,at);
 if(!r || !ed.contains(r.startContainer))return;
 const blk = blockAt(r.startContainer);
 if(blk && blk.nodeType === 1 &&(kind(blk)=== 'img' || kind(blk)=== 'hr'))return;
-ed.focus({preventScroll: true});
+ed.focus({preventScroll: true});mark();
 const sl = getSelection();
 if(from){
 if(from.isPointInRange(r.startContainer,r.startOffset))return;
@@ -2479,41 +2657,52 @@ r.setStartBefore(mark);r.collapse(true);mark.remove();
 sl.removeAllRanges();sl.addRange(r);lastR = r.cloneRange();
 putClip(dt);
 });
-const settle =()=>{settled = true;draft = null;const d = $('f-draft');if(d)d.remove();};
-if(draft){
-$('f-resume').addEventListener('click',()=>{
-if(s.el.dataset.dirty && !confirm('지금 입력한 내용을 이전 초안으로 바꿀까요?'))return;
-const d = draft;
-if(/^\d{4}-\d{2}-\d{2}$/.test(d.date || ''))$('f-date').value = d.date;
-$('f-title').value = d.title || '';$('f-cat').value = d.cat || '';$('f-priv').checked = !!d.private;
-if(post && typeof d.rev === 'string')rev = d.rev;
-coverKey = d.cover || '';fill(d.body || '');settle();dirty();
-ed.focus({preventScroll: true});caretIn(ed.lastChild,true);toast('쓰던 글을 불러왔어요');
-});
-$('f-drop').addEventListener('click',()=>{draftDrop(did);settle();(isNew ? $('f-title'): ed).focus({preventScroll: true});});
+const cards =[...s.el.querySelectorAll('.draft')],more = s.el.querySelector('.dr-more'),uncard =()=>{cards.forEach((c)=> c.remove());more?.remove();};
+if(more)more.addEventListener('click',()=>{more.parentNode.classList.add('all');more.remove();cards.filter((c)=> c.isConnected)[2]?.querySelector('button').focus({preventScroll: true});});
+const notUp =()=> !!ed.querySelector('.ed-fig:not([data-key])');
+const take =([from,d,live])=>{
+if($('f-save').disabled)return toast('저장 중입니다. 잠시만 기다려 주세요.');
+if(notUp()&& !confirm('이어 쓸까요? 올라가지 않은 사진은 남지 않아요'))return;
+if(s.el.dataset.dirty && worth(snap())){
+if(!keep())return;
+free();did = draftSlot(post && post.id);free = draftHold(did);
 }
+if(/^\d{4}-\d{2}-\d{2}$/.test(d.date || ''))$('f-date').value = d.date;
+$('f-title').value = d.title || '';$('f-cat').value = d.cat || '';$('f-priv').checked = !!d.private;syncChips();growT();
+if(post && typeof d.rev === 'string')rev = d.rev;
+if(isNew && d.id &&(!from ||(!live && draftRead(from)))){id = d.id;sent = true;lost = d;}
+researchKey = d.note ||(from.startsWith('research-')? from : researchKey);
+coverKey = d.cover || '';fill(d.body || '');uncard();dirty();
+undos.length = redos.length = 0;stretch = '';
+if(keep()&& from && !live)draftDrop(from);
+ed.focus({preventScroll: true});caretIn(ed.lastChild,true);toast('쓰던 글을 불러왔어요');
+};
+cards.forEach((c,i)=>{
+const[on,off]= c.querySelectorAll('button');
+on.addEventListener('click',()=> take(waits[i]));
+if(off)off.addEventListener('click',()=>{draftDrop(waits[i][0]);c.remove();const n = cards.filter((x)=> x.isConnected).length - 2;if(more){if(n > 0)more.textContent = `초안 ${n}개 더 보기`;else more.remove();}(s.el.querySelector('.draft button')||(isNew ? $('f-title'): ed)).focus({preventScroll: true});});
+});
 const closeAsk =()=>{
 if(saving)return toast('저장 중입니다. 잠시만 기다려 주세요.');
-if(!s.el.dataset.dirty)return s.close();
-if(!settled){if(confirm('쓰던 내용을 버릴까요?'))s.close();return;}
-const d = snap();
-if(!worth(d)){draftDrop(did);return s.close();}
-const saved = keep();
-if(confirm(saved ?(d.private ? '닫을까요? 비공개 초안은 이 탭을 닫으면 사라져요.' : '닫을까요? 쓰던 내용은 이 기기에 남아 있어요'): '임시저장에 실패했어요. 변경 내용을 버리고 닫을까요?'))s.close();
+if(done || !s.el.dataset.dirty)return s.close();
+const d = snap(),words = worth(d),kept = keep(),up = !notUp();
+if(!words && up)return s.close();
+if(confirm(words && !kept ? '임시저장에 실패했어요. 변경 내용을 버리고 닫을까요?' : !up ? '닫을까요? 올라가지 않은 사진은 남지 않아요' : d.private ? '닫을까요? 비공개 초안은 이 탭을 닫으면 사라져요.' : '닫을까요? 쓰던 내용은 이 기기에 남아 있어요'))s.close();
 };
 const vis =()=>{if(document.visibilityState === 'hidden' && s.el.dataset.dirty)keep();};
-const checkpoint =()=>{if(!done && settled && s.el.dataset.dirty)keep();};
+const checkpoint =()=>{if(!done && s.el.dataset.dirty)keep();};
 window.addEventListener('pagehide',checkpoint);
 $('f-priv').addEventListener('change',checkpoint);
 document.addEventListener('visibilitychange',vis);
 s.onclose =()=>{
 if(s.el.dataset.dirty)keep();else clearTimeout(saveT);
-done = true;
-window.removeEventListener('pagehide',checkpoint);
+done = true;free();
+document.querySelector('.toast button')?.parentNode.classList.remove('on');
+window.removeEventListener('pagehide',checkpoint);window.removeEventListener('beforeunload',leave);document.removeEventListener('keydown',undoKey);
 document.removeEventListener('visibilitychange',vis);document.removeEventListener('selectionchange',onSel);mo.disconnect();
 };
 s.el.querySelector('[data-x]').addEventListener('click',closeAsk);
-s.onesc =()=>{if(sizeClose())return;if(!tp.hidden){tpToggle(false);fb.t.focus({preventScroll: true});return;}closeAsk();};
+s.onesc =()=>{if(sizeClose())return;if(!tp.hidden){tpToggle(false);fb.t.focus({preventScroll: true});return;}if(!view.hidden)return $('f-prev').click();closeAsk();};
 $('f-photo').addEventListener('click',()=> $('f-file').click());
 $('f-file').addEventListener('change',async(ev)=>{const files =[...ev.target.files];ev.target.value = '';addPhotos(files);});
 const sample = $('f-card'),sampleBox = sample.querySelector('.lead-ol');
@@ -2563,28 +2752,23 @@ fitTitles(sampleBox);
 }
 sample.addEventListener('toggle',showSample);
 for(const field of['f-title','f-date','f-cat','f-priv'])$(field).addEventListener('input',showSample);
+let wroteAt = 0;
 $('f-prev').addEventListener('click',()=>{
 if(view.hidden && ups.size){toast('사진을 올린 뒤 미리보기를 열어 주세요');return;}
-const on = view.hidden;view.hidden = !on;ed.parentElement.hidden = on;$('f-prev').textContent = on ? '쓰기' : '미리보기';
+const on = view.hidden,edge = bar.getBoundingClientRect().bottom,was = on && bar.classList.contains('stuck')? wordsAt(ed):[];
+if(on)wroteAt = shb.scrollTop;
+view.hidden = !on;ed.parentElement.hidden = on;$('f-prev').textContent = on ? '쓰기' : '미리보기';
 Object.values(fb).forEach((b)=>{b.disabled = on;});if(on){tpToggle(false);sizeClose();}
 $('f-photo').disabled = on;
 sample.hidden = !on || !!curCover();showSample();
 if(on){
 const body = text();
-if(!sample.hidden){
-let excerpt = '';
-for(const line of body.split('\n')){
-if(!line.trim()|| IMG_LINE.test(line))continue;
-excerpt =(excerpt + ' ' + chunks(line).map((c)=> c.t).join('')).replace(/\s+/g,' ').trim();
-if(excerpt.length >= 140)break;
-}
-sampleText = plainEx(excerpt.slice(0,140));
-showSample();
-}
-view.innerHTML = render(body)|| '<p class="note">본문이 비어 있어요</p>';
+if(!sample.hidden){sampleText = firstWords(body);showSample();}
+view.innerHTML =[...ed.querySelectorAll('.ed-fig[data-key]')].reduce((t,f)=> t.replaceAll(smallUrl(f.dataset.key),f.querySelector('img').src).replaceAll(imgUrl(f.dataset.key),f.querySelector('img').src),render(body))|| '<p class="note">본문이 비어 있어요</p>';
 fitTitles(view);fadeIn(view,'.sl img');trays(view);
 }else{sampleBox.replaceChildren();sampleText = '';syncFmt();}
 previewFormat();
+if(on)shb.scrollTop += moved(was,wordsAt(view),edge);else{shb.scrollTop = wroteAt;if(matchMedia('(pointer: fine)').matches)restore();}
 });
 const tEl = $('f-title'),catIn = $('f-cat');
 const growT =()=>{tEl.style.height = 'auto';tEl.style.height = tEl.scrollHeight + 'px';};
@@ -2602,7 +2786,6 @@ const chips =[...s.el.querySelectorAll('.wm-chip')];
 const syncChips =()=>{const v = catIn.value.trim();chips.forEach((c)=> c.setAttribute('aria-pressed',String(c.dataset.cat === v)));};
 chips.forEach((c)=> c.addEventListener('click',()=>{catIn.value = catIn.value.trim()=== c.dataset.cat ? '' : c.dataset.cat;catIn.dispatchEvent(new Event('input',{bubbles: true}));}));
 catIn.addEventListener('input',syncChips);syncChips();
-if(draft)$('f-resume').addEventListener('click',()=>{syncChips();growT();});
 s.el.addEventListener('keydown',(e)=>{
 if(!(e.metaKey || e.ctrlKey)|| e.altKey || e.isComposing)return;
 if(e.key === 'Enter'){e.preventDefault();if(!$('f-save').disabled)$('f-save').click();}
@@ -2615,7 +2798,7 @@ const sl = getSelection();if(!sl.rangeCount || !sl.isCollapsed)return;
 const ln = plainLine(sl.anchorNode);if(!ln)return;
 const r = document.createRange();r.setStart(ln,0);r.setEnd(sl.anchorNode,sl.anchorOffset);
 const m = /^(#{1,3}|>)[ \u00a0]$/.exec(r.toString());if(!m)return;
-const rest = ln.textContent.slice(m[0].length);
+mark();const rest = ln.textContent.slice(m[0].length);
 ln.replaceChildren();putInline(ln,rest);ln.dataset.k = m[1]=== '>' ? 'q' : 'h';
 caretIn(ln,false);dirty();onSel();
 });
@@ -2624,7 +2807,7 @@ if(e.key !== 'Enter' || e.shiftKey || e.isComposing || e.metaKey || e.ctrlKey)re
 const sl = getSelection();if(!sl.rangeCount || !sl.isCollapsed)return;
 let ln = sl.anchorNode;while(ln && ln.parentNode !== ed)ln = ln.parentNode;
 if(!ln || ln.nodeType !== 1 || ln.tagName !== 'DIV' || ln.dataset.k === 'h' || ln.dataset.k === 'hr' || !/^(-{3,}|\*{3,}|—-*|_{3,})$/.test(ln.textContent.trim()))return;
-e.preventDefault();
+e.preventDefault();mark();
 const d = rule();ln.replaceWith(d);
 let nx = d.nextSibling;if(!nx || kind(nx)){nx = line('');d.after(nx);}
 caretIn(nx,false);dirty();onSel();inSight();
@@ -2636,10 +2819,6 @@ vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);fit();
 }
 $('f-save').addEventListener('click',async function save(){
 if(saving || done)return;
-if(!settled){
-$('f-err').textContent = '이전 초안을 이어 쓸지 버릴지 먼저 선택해 주세요.';
-return $('f-resume').focus();
-}
 const date = $('f-date').value,title = $('f-title').value.trim();
 if(!title){$('f-err').textContent = '제목을 써 주세요';$('f-title').addEventListener('input',()=>{$('f-err').textContent = '';},{once: true});return $('f-title').focus();}
 if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){$('f-err').textContent = '날짜를 골라 주세요';$('f-date').addEventListener('input',()=>{$('f-err').textContent = '';},{once: true});return $('f-date').focus();}
@@ -2656,21 +2835,22 @@ if(bad){$('f-err').textContent = '올라가지 않은 사진이 있어요';bad.s
 const bodyText = text();
 if(researchKey && !$('f-priv').checked && !confirm('인용 문장과 출처가 포함된 연구노트를 공개할까요?'))return;
 const data ={date,title,cat: $('f-cat').value.trim(),body: bodyText,private: $('f-priv').checked,cover: coverOf(bodyText,curCover())};
-saving = true;$('f-save').disabled = true;$('f-err').textContent = '';
-keep();
+saving = true;sent = isNew;$('f-save').disabled = true;$('f-err').textContent = '';
+keep();status.classList.remove('failed');status.textContent = isNew && !rev ? '올리는 중' : '저장 중';
 try{
+if(isNew && lost && !rev){const up = await call('/log/p/' + id).then((r)=> r.post,(e)=>{if(!e.status)throw e;});if(up)rev = draftChanged(up,lost)? '-' : up.rev;}
 const d = await call('/log/p/' + id,{method: 'PUT',body:{...data,...(rev ?{base: rev}:{}),...(force ?{force: true}:{})},timeout:25000});
-saving = false;force = false;
+saving = force = false;lost = null;
 if(d?.post?.rev)rev = d.post.rev;
 if(done)return;
 const changed = draftChanged(data,snap())|| ups.size || ed.querySelector('.ed-fig.up, .ed-fig.failed');
 if(changed){
-if(d?.post && d?.entry){keepPost(d.post);placeEntry(plainPost(d.entry));keepListO();}
+if(d?.post && d?.entry){keepPost(d.post);placeEntry(plainPost(d.entry));keepListO();if(shownId === id)drawPost(d.post);else if(!params().p)refreshVisibleList();}
 else dropPost(id);
 Object.assign(base,data);
-const previous = did;did = id;
-if(keep()&& previous !== did)draftDrop(previous);
-$('f-save').textContent = '저장';
+if(did.startsWith(id + '~'))keep();
+else{const was = did;did = draftSlot(id);free();free = draftHold(did);if(keep())draftDrop(was);}
+uncard();$('f-save').textContent = '저장';
 $('f-save').disabled = false;
 $('f-err').textContent = '저장한 뒤에 변경된 내용이 있어요. 한 번 더 저장해 주세요.';
 return;
@@ -2680,7 +2860,10 @@ if(d && d.post && d.entry){keepPost(d.post);placeEntry(plainPost(d.entry));keepL
 else{dropPost(id);await loadList();}
 s.close();toast(!data.private && data.date > kstToday()? '예약했어요' : data.private && !(post && post.private)?(isNew ? '올렸어요' : '저장했어요')+ ' · 제목만 공개돼요' : isNew ? '올렸어요' : '저장했어요');go('?p=' + id,!isNew);
 }catch(e){
-saving = false;$('f-save').disabled = false;if(!done)keep();fail(e,$('f-err'));
+const up = lost && e.status === 409 && await call('/log/p/' + id).then((r)=> r.post,()=> null);
+saving = false;if(up && !done && !draftChanged(lost,up)){rev = up.rev;lost = null;return save();}
+uncard();$('f-save').disabled = false;if(!done)keep();fail(e,$('f-err'));
+lost = data;if(!e.status)$('f-err').textContent = '답이 없어요. 다시 눌러 주세요';
 if(e && e.status === 401 && !done && await relogin()){$('f-err').textContent = '';return save();}
 if(e && e.status === 409 && e.data && e.data.error === 'conflict' && !done){
 const ask = e.data.gone ? '다른 기기에서 이 글을 지웠어요. 지금 쓴 내용으로 다시 저장할까요?' : '다른 기기에서 이 글을 먼저 고쳤어요. 지금 쓴 내용으로 덮어쓸까요?';
@@ -2689,22 +2872,29 @@ $('f-err').textContent = '저장하지 않았어요. 쓴 내용은 초안으로 
 }
 }
 });
-if(incoming){$('f-resume').click();keep();}
-setTimeout(()=>(draft ? $('f-resume'): isNew ? $('f-title'): ed).focus({preventScroll: true}),350);
+if(incoming)take(['',incoming]);
+setTimeout(()=>{if(incoming || !s.el.contains(document.activeElement))(cards[0]?.querySelector('button')||(isNew ? $('f-title'): ed)).focus({preventScroll: true});},350);
 }
 async function fail(e,where,what){
-const msg = e && e.status === 401 ? '비밀번호 시간이 지났어요. 다시 눌러 주세요' : e && e.status === 413 ? '사진이 너무 커요' :(what || '저장하지')+ ' 못했어요. 잠시 뒤 다시 해 주세요';
+const msg = e && e.status === 401 ? '비밀번호 시간이 지났어요. 다시 눌러 주세요' : e && e.status === 413 ? '글이 너무 길어요' : e && e.data && e.data.error === 'bad_date' ? '날짜를 골라 주세요' :(what || '저장하지')+ ' 못했어요. 잠시 뒤 다시 해 주세요';
 if(where)where.textContent = msg;else toast(msg);
 }
 let tt = 0;
-function toast(msg){
+function toast(msg,label,act){
 let t = document.querySelector('.toast');if(!t){t = document.createElement('div');t.className = 'toast';t.setAttribute('role','status');document.body.append(t);}
-t.textContent = msg;t.classList.add('on');clearTimeout(tt);tt = setTimeout(()=> t.classList.remove('on'),2200);
+t.textContent = msg;
+if(act){const b = el('button','',label);b.type = 'button';b.onclick =()=>{t.classList.remove('on');act();};t.append(b);}
+t.classList.add('on');clearTimeout(tt);tt = setTimeout(()=> t.classList.remove('on'),act ? 6000 : 2200);
 }
+let stayAt = -1,tries = 0;
 window.addEventListener('popstate',()=>{
+went = 0;
+const was = hereAt,at = hereAt =(history.state ||{}).i || 0;
+if(stayAt < 0 && topSheet()){stayAt = was;tries = 3;history.go(was - at || 1);return;}
+if(stayAt >= 0){if(at !== stayAt && tries--){history.go(stayAt - at);return;}stayAt = -1;if(closeTop())return;}
 if(vw){vw.finish();if(params().p === shownId)return;}
 else if(viewerAgain())return;
-saveSpot();
+saveSpot();if(!params().q)shutFind();
 returning = true;route();
 });
 (async()=>{

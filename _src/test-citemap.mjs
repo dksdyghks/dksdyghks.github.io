@@ -28,6 +28,13 @@ for (const dir of dirs) {
     assert.ok(g.edges.every((e) => e.dir === 'out' && e.from === g.center.id));
     assert.deepEqual([g.center.lane, g.center.day], ['cc', '2021-02-25']);
   });
+  test(dir + ' the cases being tried and the numbers joined with this one are not decisions it cites', () => {
+    const g = M.build({ no: '2013헌바1', date: '2018. 5. 31.', info: '[2018. 5. 31. 2013헌바1, 2016헌바2, 2017헌바3⋅4, 2018헌가5(병합)]', cites: '대법원 1990. 1. 2. 선고 89도1 판결',
+      reason: '(1) 2013헌바1 사건 청구인은 서울중앙지방법원에 기소되었다(2012고정11). (2) 2016헌바2 사건 청구인은 수원지방법원에 기소되었다(수원지방법원 2016고단12). 위 사건(2016고단12) … 2017헌바4 사건, 가○나(2016헌바9). 2018헌가5 사건은 직권으로 제청하였다. '
+        + '당해 사건 1. 서울중앙지방법원 2012고정11 2. 대법원 2015도13. 헌재 2003. 10. 30. 2000헌바67등 참조. 2009헌마1 결정, 대법원 1992. 6. 26. 선고, 92도14 판결, 서울고등법원 2001. 2. 3. 선고 2000노15 판결 및 위 2001. 2. 3. 선고 2000노15 판결' }, read);
+    assert.deepEqual(g.all.map((n) => `${n.court} ${n.no} ${n.src}`).sort(), ['대법원 89도1 ref', '서울고등법원 2000노15 text', '헌법재판소 2000헌바67 text', '헌법재판소 2009헌마1 text', ' 92도14 text'].sort());
+    assert.match(M.sectionHtml(g), /인용한 결정·판결 5건/);
+  });
   test(dir + ' nothing named, nothing drawn', () => {
     assert.equal(M.build({ no: '2018헌바223', date: '2021. 2. 25.', reason: '청구를 기각한다. 이 사건(2018헌바223)의 청구는 이유 없다.' }, read), null);
     assert.equal(M.build({ no: '2018헌바223' }, read), null);

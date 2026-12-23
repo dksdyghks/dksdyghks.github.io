@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 function storage(){
   const store=new Map();
-  return {getItem:k=>store.get(k)??null,removeItem:k=>store.delete(k),setItem(k,v){if(this.full)throw Error('quota');store.set(k,v)}};
+  return {getItem:k=>store.get(k)??null,removeItem:k=>store.delete(k),setItem(k,v){if(this.full)throw Error('quota');store.set(k,v)},key:i=>[...store.keys()][i]??null,get length(){return store.size}};
 }
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
 for (const path of ['site/log','../log']) {
@@ -45,6 +45,7 @@ for (const path of ['site/log','../log']) {
       [im(1,'{pair}')+'\n'+im(2,'{pair}')+'\n'+im(3,'{small}')+'\n'+im(4,'{medium}'),[],{}],
       [im(1)+'\n---\n'+im(2)+'\n'+im(3)+'\n글\n'+im(4)+'\n'+im(5)+'\n'+im(6)+'\n'+im(7),[2,4],{pics:[K(2),K(3)],n:7}],
     ]){assert.deepEqual(piles(body),want,body);assert.deepEqual(pile(body),card,body);}
+    assert.deepEqual([...render(im(1)+'\n'+im(2).replace('사진2','')+'\n'+im(3),true).matchAll(/<div class="sl"(?: data-c="([^"]*)")?/g)].map(m=>m[1]),['사진1',undefined,'사진3']);   // (its words with each, for paper)
   });
   const drafts=section('const DRAFT_TTL','const TP_SZ');
   test(path+' lecture, review and essay styles use explicit categories and the preview shares their rules',()=>{
@@ -148,39 +149,113 @@ for (const path of ['site/log','../log']) {
     f.setToken('new');f.keepPost(post);assert.equal(f.sessionStorage.getItem('log:p:'+id),null);
     f.expire();assert.equal(f.keptPost(id),null);assert.throws(()=>f.keepPost(post),{status:404});
   });
-  function editor(){
+  test(path+' each writing window keeps its own draft; what waits is offered, whichever slot, and told from what another tab has open',async()=>{
+    const window={sessionStorage:storage(),localStorage:storage()},held=new Set();
+    const navigator={locks:{request(name,f){held.add(name);const p=f();p.then(()=>held.delete(name));return p},query:async()=>({held:[...held].map(name=>({name}))})}};
+    const {open,draftRead,draftWrite,draftSlots}=run({window,navigator,posts:[{id:'upalready1'}],cat:'',today:()=>'2026-12-23'},drafts+
+      section('async function editor(','let sent = false')+'return {did,waits,free}}','open:editor,draftRead,draftWrite,draftSlots');
+    const words=(title,later=0)=>({date:'2026-12-23',title,body:'본문',saved:Date.now()+later}),post={id:'abcdefghij',date:'2026-12-01',title:'올린 글',body:'처음'};
+    const names=w=>w.waits.map(x=>x[1].title+(x[2]?' (open)':'')),shut=async(...ws)=>{ws.forEach(w=>w.free());await 0;await 0};
+    const a=await open(null);assert.ok(draftWrite(a.did,words('첫 창')));
+    const b=await open(null);assert.notEqual(b.did,a.did);assert.deepEqual(names(b),['첫 창 (open)']);
+    assert.ok(draftWrite(b.did,words('둘째 창',1)));assert.equal(draftRead(a.did).title,'첫 창');assert.equal(draftSlots('').length,2);
+    await shut(a);const c=await open(null);assert.deepEqual(names(c),['둘째 창 (open)','첫 창']);assert.equal(c.waits[1][0],a.did);await shut(b,c);
+    // the newest first; among them one an older page kept, in the one slot of then, and a note from 1502 whose tab is gone
+    draftWrite('',words('옛 초안',5));draftWrite('research-'+'0a'.repeat(16),words('옮긴 노트',-9));
+    const d=await open(null);assert.deepEqual(names(d),['옛 초안','둘째 창','첫 창','옮긴 노트']);await shut(d);
+    // one gone between the look and the reading: the window opens with the rest
+    const L=window.localStorage,get=L.getItem;let n=0;L.getItem=k=>k.endsWith(a.did)&&n++?null:get(k);
+    const e=await open(null);assert.deepEqual(names(e),['옛 초안','둘째 창','옮긴 노트']);await shut(e);L.getItem=get;assert.equal(draftRead(a.did),null);
+    // a post's own, never a new one's; one that says what the post says already is let go
+    const f=await open(post);assert.deepEqual(f.waits,[]);assert.ok(f.did.startsWith('abcdefghij~'));draftWrite(f.did,{...words('고친 제목'),date:post.date});await shut(f);
+    const g=await open(post);assert.deepEqual(names(g),['고친 제목']);await shut(g);draftWrite(f.did,{...words(post.title),date:post.date,body:post.body});
+    held.add('log:draft:'+f.did);assert.deepEqual((await open(post)).waits,[]);assert.equal(draftSlots(post.id).length,1);held.clear();   // (nor taken from a tab that has it open)
+    const h=await open(post);assert.deepEqual(h.waits,[]);assert.deepEqual(draftSlots(post.id),[]);assert.equal(draftSlots('').length,3);
+    // a new post sent once, the answer lost: offered still while it is not up; once it is, its words wait at that post's 수정
+    draftWrite('new~sent1',{...words('보낸 글',9),id:'notupyet01'});draftWrite('new~sent2',{...words('올라간 글',8),id:'upalready1'});held.add('log:draft:new~sent2');
+    assert.deepEqual(names(await open(null)).slice(0,2),['보낸 글','올라간 글 (open)']);held.clear();assert.deepEqual(names(await open(null)).slice(0,2),['보낸 글','옛 초안']);
+    const [k,...more]=draftSlots('upalready1');assert.deepEqual([draftRead(k).title,draftRead(k).rev,more,draftRead('new~sent2')],['올라간 글','-',[],null]);   // (a save no post has had: it goes over nothing unasked)
+  });
+  function editor(over='',waits=[],shownId=''){
     const sent=[],window={sessionStorage:storage(),localStorage:storage()}, fields={},
-      state={body:'original',closed:0,errors:0},$=key=>fields[key]??={};
+      state={body:'original',closed:0,errors:0,asked:[],waits},$=key=>fields[key]??={};
+    state.rows=waits.map(()=>{const b={addEventListener(_,f){b.press=f}};return {b,querySelectorAll:()=>[b],remove(){this.gone=true}}});
     $('f-title').value='제목';$('f-date').value='2026-12-01';$('f-cat').value='강의';$('f-priv').checked=false;
     $('f-save').addEventListener=(_,f)=>state.save=f;
-    const call=(url,{body,timeout})=>{const d=deferred();sent.push({url,body,timeout,...d});return d.promise};
+    const status={classList:{remove(){}},textContent:''};
+    const call=(url,{body,timeout}={})=>{const d=deferred();sent.push({url,body,timeout,...d});return d.promise};
     const code=js.slice(js.lastIndexOf("$('f-save').addEventListener",js.indexOf('async function save()'))).split(/if\s*\(incoming\)/)[0];
-    const env={window,$,call,state,fail(){state.errors++},go(){},toast(){},keepPost(){},placeEntry(){},plainPost(p){return p},keepListO(){},loadList:async()=>false};
+    const env={window,$,call,state,status,confirm(q){state.asked.push(q);return false},relogin:async()=>false,fail(){state.errors++},go(){},toast(){},keepPost(){},placeEntry(){},plainPost(p){return p},keepListO(){},loadList:async()=>false,shownId,params:()=>({p:shownId}),drawPost(p){state.under=p},refreshVisibleList(){state.under='list'},
+      syncChips(){},growT(){},caretIn(){},dirty(){},fill(b){state.body=b}};
     const f=run(env,drafts+`
-      let did='',settled=true,done=false,saveT=0,saving=false,rev='',force=false;const kstToday=()=>'2026-12-18';
-      const id='abcdefghij',researchKey='',isNew=true,ups=new Set(),ed={querySelector:()=>null},base={};
-      const s={close(){state.closed++}},text=()=>state.body,curCover=()=>'';
-      const snap=()=>({date:$('f-date').value,title:$('f-title').value,cat:$('f-cat').value,body:text(),private:$('f-priv').checked,cover:'',saved:Date.now()});
+      let did='',free=()=>{},done=false,saveT=0,saving=false,rev='',force=false,lost=null,isNew=true,sent=false;${over};const kstToday=()=>'2026-12-18';
+      let researchKey='';const id='abcdefghij',post=null,ups=new Set(),ed={querySelector:()=>null,focus(){}},base={};
+      const s={close(){state.closed++},el:{dataset:{dirty:'1'},querySelectorAll:()=>state.rows,querySelector:()=>null}},text=()=>state.body,curCover=()=>'',worth=()=>true,waits=state.waits,undos=[],redos=[];let coverKey,stretch;
+      ${section('const snap =','const status =')}
       const keep=()=>draftWrite(did,snap());
-    `+code,'draftRead');
-    return {...f,sent,state,$};
+      ${section('const cards =','const closeAsk =')}
+    `+code,'draftRead,draftSlots');
+    return {...f,sent,state,$,status};
   }
   test(path+' continued editing during save stays recoverable and retries use the same id',async()=>{
-    const {state,sent,$,draftRead}=editor();
-    const p=state.save();state.body='more';await state.save();
+    const {state,sent,$,status,draftRead,draftSlots}=editor();
+    const p=state.save();assert.equal(status.textContent,'올리는 중');state.body='more';await state.save();
     assert.equal(sent.length,1);assert.equal(sent[0].body.body,'original');
     sent[0].resolve({post:{},entry:{}});await p;
     assert.equal(state.closed,0);assert.equal($('f-save').disabled,false);
-    assert.equal(draftRead('abcdefghij').body,'more');assert.equal(draftRead(''),null);
+    const [slot,...rest]=draftSlots('abcdefghij');assert.equal(draftRead(slot).body,'more');assert.deepEqual(rest,[]);assert.deepEqual(draftSlots(''),[]);
     const q=state.save();assert.equal(sent[1].url,sent[0].url);assert.equal(sent[1].body.body,'more');
     sent[1].resolve({post:{},entry:{}});await q;
-    assert.equal(state.closed,1);assert.equal(draftRead('abcdefghij'),null);assert.equal(state.errors,0);
+    assert.equal(state.closed,1);assert.deepEqual(draftSlots('abcdefghij'),[]);assert.equal(state.errors,0);
+  });
+  test(path+' a post saved while one types on stands on the page under the window too, whether it is saved again or not',async()=>{
+    for(const [shown,under] of [['','list'],['abcdefghij',{rev:'r1'}],['anotherone',undefined]]){
+      const {state,sent}=editor('',[],shown),p=state.save();state.body='more';sent[0].resolve({post:{rev:'r1'},entry:{}});await p;
+      assert.equal(state.closed,0);assert.deepEqual(state.under,under);
+    }
   });
   test(path+' failed save retains the latest body and re-enables saving',async()=>{
     const {state,sent,$,draftRead}=editor();
     const p=state.save();state.body='new';sent[0].reject(Error('offline'));await p;
     assert.equal(state.closed,0);assert.equal(state.errors,1);assert.equal($('f-save').disabled,false);
-    assert.equal(draftRead('').body,'new');assert.ok(sent[0].timeout>0);
+    assert.equal(draftRead('').body,'new');assert.equal(draftRead('').id,'abcdefghij');assert.ok(sent[0].timeout>0);   // (taken up later it is the same post, not a second one)
+    assert.equal($('f-err').textContent,'답이 없어요. 다시 눌러 주세요');
+  });
+  test(path+' a save whose answer was lost goes on from itself when pressed again; another device\'s change is still asked about',async()=>{
+    const clash=Object.assign(Error('conflict'),{status:409,data:{error:'conflict'}}),turn=()=>new Promise(r=>setImmediate(r));
+    for(const [ours,failure] of [[true,Error('cut')],[true,Object.assign(Error('later'),{status:503})],[false,Error('cut')]]){
+      const {state,sent,$,status}=editor("rev='r1';isNew=false");
+      const p=state.save();assert.equal(status.textContent,'저장 중');assert.equal(sent[0].body.base,'r1');sent[0].reject(failure);await p;
+      state.body='more';const q=state.save();sent[1].reject(clash);await turn();
+      assert.equal(sent[2].body,undefined);assert.match(sent[2].url,/\/log\/p\/abcdefghij$/);   // (what stands there is looked at)
+      const {base:_,...first}=sent[0].body;sent[2].resolve({post:{...first,body:ours?first.body:'다른 기기의 글',rev:'r2'}});await turn();
+      if(ours){
+        assert.deepEqual(state.asked,[]);assert.equal(sent[3].body.base,'r2');assert.equal(sent[3].body.body,'more');assert.equal(sent[3].body.force,undefined);
+        sent[3].resolve({post:{rev:'r3'},entry:{}});await q;assert.equal(state.closed,1);
+      }else{await q;assert.equal(sent.length,3);assert.equal(state.asked.length,1);assert.match(state.asked[0],/다른 기기에서/);assert.equal(state.closed,0)}
+    }
+  });
+  test(path+' a new post sent before without an answer is looked at before it goes again: never over what was written on in it elsewhere',async()=>{
+    const turn=()=>new Promise(r=>setImmediate(r)),no=status=>Object.assign(Error('no'),{status,data:{error:'conflict'}}),first={date:'2026-12-01',title:'제목 ',cat:'강의',body:'original',private:false,cover:''};
+    for(const [there,base] of [[null,undefined],['original','r1'],['original 컴퓨터에서 이어 쓴 문장','-']]){
+      const {state,sent}=editor('lost='+JSON.stringify(first)),up={post:{...first,title:'제목',body:there,rev:'r1'}};
+      state.body='original more';const p=state.save();assert.deepEqual([sent[0].body,sent[0].url.slice(-17)],[undefined,'/log/p/abcdefghij']);
+      if(there)sent[0].resolve(up);else sent[0].reject(no(404));await turn();assert.deepEqual([sent[1].body.base,sent[1].body.body],[base,'original more']);
+      if(base==='-'){sent[1].reject(no(409));await turn();sent[2].resolve(up);await p;assert.match(state.asked[0],/다른 기기에서/);assert.equal(state.closed,0)}
+      else{sent[1].resolve({post:{rev:'r2'},entry:{}});await p;assert.deepEqual([state.asked,state.closed],[[],1])}
+    }
+    const {state,sent,$}=editor('lost='+JSON.stringify(first)),p=state.save();sent[0].reject(Error('cut'));await p;
+    assert.deepEqual([sent.length,$('f-err').textContent],[1,'답이 없어요. 다시 눌러 주세요']);                // (not to be looked at now: nothing is sent)
+  });
+  test(path+' once a post has been sent from a window, no other waiting draft goes out as that post',async()=>{
+    const other={date:'2026-12-02',title:'다른 초안',cat:'',body:'다른 글',private:false,cover:'',saved:1};
+    for(const how of ['on its way','no answer','written on meanwhile']){
+      const {state,sent,$}=editor('',[['new~other',other]]),p=state.save(),[row]=state.rows,press=()=>row.gone||row.b.press();
+      if(how==='on its way')press();assert.equal(state.body,'original');
+      if(how==='written on meanwhile'){state.body='original more';sent[0].resolve({post:{rev:'r1'},entry:{}})}else sent[0].reject(Error('cut'));
+      await p;press();$('f-save').disabled=false;const q=state.save();while(!sent[1].body){sent[1].resolve({post:null});sent.splice(1,1);await new Promise(r=>setImmediate(r))}
+      assert.deepEqual([sent[1].url===sent[0].url,sent[1].body.title,sent[1].body.body.startsWith('original')],[true,'제목',true],how);sent[1].resolve({post:{rev:'r2'},entry:{}});await q;assert.equal(state.closed,1);
+    }
   });
   test(path+' reading position follows an edited article, stops on manual scroll and skips private pages',()=>{
     const listeners={},sessionStorage=storage(),children=['one','the target','three'].map((textContent,n)=>({

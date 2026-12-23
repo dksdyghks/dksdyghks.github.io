@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {loadShelf,live} from './lib-module-harness.mjs';
 import * as naming from './site/shelf/naming.js';
 import * as papers from './site/shelf/papers.js';
+import * as biblio from './site/shelf/biblio.js';
 const dir=new URL('./site/shelf/',import.meta.url), tick=(ms=0)=>new Promise(r=>setTimeout(r,ms));
 const until=async f=>{for(let i=0;i<200;i++){if(await f())return true;await tick(5)}return false};
 const listeners=()=>{const L={};return {L,addEventListener(t,f){(L[t]||=[]).push(f)},removeEventListener(){},dispatchEvent(){},fire(t,e={}){const ev={type:t,defaultPrevented:false,preventDefault(){this.defaultPrevented=true},...e};for(const f of L[t]||[])f(ev);return ev}}};
@@ -19,15 +20,15 @@ async function shelf({fine=true,picker,kv={}}={}){
   const window=Object.assign(listeners(),picker?{showOpenFilePicker:picker}:{}), sheets={}, toasts=[], ops=[], opened=[], locked=live(false);
   const document={body:node(),querySelector:s=>sheets[s]||null,querySelectorAll:()=>[]};
   const S={view:{kind:'home',folder:null},uploads:[],prefs:{},index:{files:[]},info:{},cached:new Set(),readerId:null};
-  const env={setTimeout:timer,window,document,S,I:{up:''},A:{},naming,papers,esc:s=>s,el:node,$:s=>s==='.app'?node():s==='.sheet-wrap .drop-zone'?null:null,matchMedia:()=>({matches:fine}),
+  const env={setTimeout:timer,window,document,S,I:{up:''},A:{},naming,papers,biblio,liveFiles:()=>S.index.files,stem:n=>n.replace(/\.pdf$/,''),esc:s=>s,el:node,$:s=>s==='.app'?node():s==='.sheet-wrap .drop-zone'?null:null,matchMedia:()=>({matches:fine}),
     lockShown:locked,isDoc:x=>/\.hwpx?$/i.test(x.name||''),toast:(m,ms,act)=>toasts.push({m,act}),closeSheet(){},openFile:id=>opened.push(id),CAP:1e9,rid:()=>String(Math.random()),
-    fileById:id=>S.index.files.find(f=>f.id===id)||null,folderById:()=>null,folderPath:()=>[],folderTrashed:()=>false,readings:new Map(),upNew:new Set(),upCheck(){},confirmLater:async()=>{},libSoon(){},renderBg(){},paint(){},notePaper(){},stampPaper(){},paperOf:()=>null,
+    fileById:id=>S.index.files.find(f=>f.id===id)||null,folderById:()=>null,folderPath:()=>[],folderTrashed:()=>false,readings:new Map(),upNew:new Set(),upCheck(){},confirmLater:async()=>{},libSoon(){},takeIndex:async i=>{S.index=i},renderBg(){},paint(){},notePaper(){},stampPaper(){},paperOf:()=>null,
     store:{get:async(_,k)=>kv[k],put:async(_,k,v)=>{kv[k]=v}},morePages:async()=>[],nameFromBand:async(d,p1,p2,r)=>r,confirmOf:async()=>null,
     kci:{names:async()=>new Set()},offline:()=>false,noNet:()=>false,
     pdfkit:{sha256id:async b=>'id'+new TextDecoder().decode(b).length+new TextDecoder().decode(b).slice(-6),openBytes:async b=>({numPages:1,destroy(){},words:new TextDecoder().decode(b).slice(9).split('|').filter(Boolean)}),
       pageItems:async d=>({page:{items:d.words.map(s=>({s}))}}),thumbnail:async()=>null,textIndex:async()=>({pages:[]}),gzipJSON:async()=>'',picturePages:async()=>[]},
     api:{uploadFile:async()=>{},putMeta:async()=>{},ops:async o=>{ops.push(...o);for(const x of o){if(x.op==='addFile')S.index.files.push({...x.file});else Object.assign(S.index.files.find(f=>f.id===x.id)||{},x.set)}return {index:S.index,results:o.map(()=>({ok:true}))}}}};
-  const m=await loadShelf(dir,'app-upload.js',env,{replace:{renderUploads(){}},expose:['receive','upload'],importsFor:{}});
+  const m=await loadShelf(dir,['app-upload.js','kci-match.js'],env,{replace:{renderUploads(){}},expose:['receive','upload'],importsFor:{}});
   const drop=(files,over={})=>({dataTransfer:{types:['Files'],files,items:[],...over}});
   return {...m,window,document,sheets,toasts,ops,opened,S,kv,locked,drop,byOrig:n=>S.index.files.find(f=>f.orig===n)};
 }
@@ -42,6 +43,11 @@ test('a file let go anywhere on the window is taken in, never opened in place of
   // a picture of the page itself, dragged, is no file from outside
   m.window.fire('dragstart');assert.equal(m.window.fire('dragover',m.drop([])).defaultPrevented,false);
   m.window.fire('dragend');assert.equal(m.window.fire('dragover',m.drop([])).defaultPrevented,true);
+});
+test('leaving while a file is on its way: the browser asks; with nothing on its way, or the file on the shelf, it does not',async()=>{
+  const m=await shelf(), asks=()=>m.window.fire('beforeunload').defaultPrevented;m.takeDrops();
+  assert.equal(asks(),false);
+  for(const [status,want] of [['wait',true],['read',true],['up',true],['index',false],['done',false],['dup',false],['error',false]]){m.S.uploads=[{status:'done'},{status}];assert.equal(asks(),want,status)}
 });
 test('behind the lock nothing is taken in, and the lock is not left for the file',async()=>{
   const m=await shelf();m.takeDrops();m.locked.set(true);

@@ -10,7 +10,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
   const { unsentOf, wipeLocal, localKeys } = await import(new URL(dir + '/store.js', import.meta.url));
   const code = app.slice(app.indexOf('let signingOut = false;'), app.indexOf('/* ================= start ================= */'));
-  function setup({ marks = [], ops = [], answers = [true, true], online = true, places = 0, drafts = 0, memoSync = false, memoRounds = ['complete'], unreadable = false } = {}) {
+  function setup({ marks = [], ops = [], answers = [true, true], online = true, places = 0, drafts = 0, memoSync = false, memoRounds = ['complete'], unreadable = false, hwp = [], uploads = [] } = {}) {
     const log = [], asked = [], toasts = [];
     const state = { marks: marks.map((m) => [m.id, { ...m }]), ops: [...ops], places: new Set(Array.from({ length: places }, (_, i) => 'p' + i)) };
     const memo = { rounds: [...memoRounds] };
@@ -21,9 +21,9 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       pushState: async () => { log.push('state'); if (online) state.places.clear(); },
       flushOps: async () => { log.push('ops'); if (online) state.ops.length = 0; },
       syncDraftsNow: async (now) => { assert.equal(now, true); log.push('drafts'); if (online) drafts = 0; }, draftsLeft: async () => { if (drafts === null) throw new Error('blocked'); return drafts; },
-      stateDirty: state.places,
+      stateDirty: state.places, S: { uploads: uploads.map((status) => ({ status })) }, fileById: (id) => (id === 'gone' ? undefined : { id }),
       store: { unsent: async () => { if (unreadable) throw new Error('blocked'); return unsentOf(state.marks, state.ops); }, clear: async (s) => { log.push('clear:' + s); }, wipeLocal: () => { log.push('web-storage'); },
-        keys: async (s) => (s === 'kv' ? [...KV] : []), del: async (s, k) => { log.push('del:' + k); } },
+        keys: async (s) => (s === 'kv' ? [...KV, ...hwp.map((id) => 'hwp:draft:' + id)] : []), del: async (s, k) => { log.push('del:' + k); } },
       api: { logout: async () => { log.push('logout'); } },
       location: { reload: () => log.push('reload') },
       toast: (m) => toasts.push(m), hideToast: () => toasts.push('-'),
@@ -35,7 +35,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       async function syncNotebook() { log.push('memos'); const r = memo.rounds.shift() || 'error';
         if (r === 'retry') notebookAgain = true; shared.notebookStatus = r === 'complete' ? '동기화 완료' : r === 'retry' ? '' : '동기화 미완료 · 2분 후 재시도'; }`;
     const run = Function('log', 'memo', ...Object.keys(env), prelude + code + ';return signOutHere')(log, memo, ...Object.values(env));
-    return { run, log, asked, toasts };
+    return { run, log, asked, toasts, uploads: env.S };
   }
   // this device's keys in IndexedDB 'kv': a sign-out leaves the 연구 메모 and the 근거함 (and where their sync stands), the rest goes
   const KV = ['prefs', 'index', 'reading-memos:["1502","a"]', 'notebook-sync:1502', 'evidence:v1:["1502","쟁점","판례","x"]', 'evidence-sync:1502', 'lockv', 'side-draft:v1:["1502","d"]', 'side-draft-sync:1502'];
@@ -76,6 +76,18 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(v.asked.length, 2);
     assert.match(v.asked[1].text, /확인하지 못했습니다/);
     assert.ok(!v.log.includes('logout'));
+  });
+  test(dir + ' a 한글 document written in and not saved, and a file on its way up, are named before they go', async () => {
+    const v = setup({ hwp: ['a', 'gone'], uploads: ['up', 'wait', 'index', 'done', 'error'], answers: [true, false] });   // (one whose file is off the shelf is nothing to go back for)
+    await v.run();
+    assert.equal(v.asked[1].text, '저장 전 한글 문서 1개, 올리는 중인 파일 2개: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다.');
+    assert.ok(!v.log.includes('logout')); assert.equal(v.uploads.uploads.length, 5, 'stayed: they go on');
+    const ok = setup({ hwp: ['a'], uploads: ['up'] });
+    await ok.run();
+    assert.equal(ok.log.at(-1), 'reload'); assert.deepEqual(ok.uploads.uploads, [], 'the browser does not ask once more, with the shelf signed out behind it');
+    const both = setup({ hwp: ['a'], marks: [{ id: 'a', pending: true }], answers: [true, false], online: false });
+    await both.run();
+    assert.match(both.asked[1].text, /^논문 1편의 표시, 저장 전 한글 문서 1개: .* 인터넷에 연결한 뒤 다시 로그아웃하세요\.$/);
   });
   test(dir + ' drafts not on the server are named and may be kept; a count that cannot be read asks too', async () => {
     const v = setup({ drafts: 2, answers: [true, false], online: false });

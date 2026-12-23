@@ -1,0 +1,576 @@
+// 검색 · 논문: what a paper's line, its citation and the lists say, each part of it as shipped, over the published index
+// where the index is what matters.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadPart, loadShelf, fakeBox } from './lib-module-harness.mjs';
+import { device, indexOf, published } from './lib-kciq.mjs';
+import * as papers from './site/shelf/papers.js';
+import * as naming from './site/shelf/naming.js';
+import * as paperonly from './site/shelf/paperonly.js';
+import * as terms from './site/shelf/terms.js';
+import { journalPage } from './site/shelf/journal-pages.js';
+
+const shelf = new URL('site/shelf', import.meta.url), source = (name) => readFileSync(new URL('site/shelf/' + name, import.meta.url), 'utf8');
+const kciqOn = async (files) => loadPart(shelf, 'kciq.js', { ...device(files).env, paperonly });
+// the search as shipped: the index holds `rows`, KCI answers with `kci` ([id, title] each: it says no more), 국회도서관 with `nanet`
+const row = (n, title, o = {}) => [`ART9000${String(n).padStart(5, '0')}`, '', o.j ?? 0, o.ym || '202401', o.v ?? '1', o.i ?? '1', o.fp ?? '', o.lp ?? '', '0', o.c ?? '0', o.doi || '', o.a ?? '홍길동', title, o.ab || '', o.kw || ''];
+async function searching({ rows = [], journals = [['공법연구', '한국공법학회', rows.length]], files = indexOf(rows, { journals }), kci = [], nanet = [], total = nanet.length, when = {} } = {}) {
+  const kciq = await kciqOn(files), esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const xml = `<MetaData><outputData><result><total>${kci.length}</total></result>${kci.map(([id, t]) => `<record><articleInfo article-id="${id}"><article-title lang="original">${esc(t)}</article-title></articleInfo></record>`).join('')}</outputData></MetaData>`;
+  const api = { kciSearch: async () => { await when.kci; return xml; }, sourceDown: () => false, markSource() {}, isOffline: () => false,
+    nanet: async (op, p) => { await when.nanet; return { result: [{ totalCount: total, searchList: p.pageNo === '1' ? nanet : [] }] }; } };
+  const lib = await loadPart(shelf, 'papers.js', { api, naming });
+  const pfind = await loadPart(shelf, 'pfind.js', { api, papers: lib, kciq, naming, terms, paperonly });
+  const start = (q, sort = 'rel') => { const f = pfind.feed(q, 'ARTICLE'), v = pfind.view(f, sort, '', []); v.start(); return { f, v }; };
+  const ask = async (q, sort) => { const { f, v } = start(q, sort); await Promise.all(v.srcs.map((s) => s.p)); return { f, v }; };
+  return { pfind, kciq, start, ask };
+}
+const until = async (yes) => { for (let i = 0; i < 400 && !yes(); i++) await new Promise((ok) => setTimeout(ok, 5)); assert.ok(yes()); };
+
+test('an issue printed as two books goes by the number both have, however it is written', () => {
+  const says = (journal, v, i) => papers.issueText({ journal, v, i });
+  for (const i of ['42', '4-2', '4']) assert.equal(says('공법연구', '34', i), '제34집 제4호');
+  for (const [v, i, want] of [['5', '21', '제5권 제2호'], ['6', '2-1', '제6권 제2호'], ['7', '2(2)', '제7권 제2호'], ['8', '12', '제8권 제1호'], ['8', '2', '제8권 제2호']]) assert.equal(says('비교형사법연구', v, i), want);
+  assert.equal(says('민사법학', '', '391'), '제39-1호');
+  // (a monthly's twelfth issue, and a journal long past its forty-second, are what they say)
+  assert.equal(says('법조', '51', '12'), '제51권 제12호');
+  assert.equal(says('민사법학', '', '42'), '제42호');
+  const cited = papers.cite({ kind: 'ARTICLE', authors: ['홍길동'], title: '헌법개정의 방향', journal: '공법연구', publisher: '한국공법학회', year: '2006' }, { volume: '34', issue: '4-2', pages: '49-82' });
+  assert.equal(cited, '홍길동, "헌법개정의 방향", 『공법연구』 제34집 제4호, 한국공법학회, 2006, 49-82면.');
+});
+
+test('the published index: every issue of the two journals stands beside its neighbours', async () => {
+  const { search, article } = await kciqOn();
+  assert.equal((await article('ART001016041')).i, '4');
+  // (KCI adds a paper to an old issue now and then: counts here and below are what there is at least)
+  for (const [journal, most, moved] of [['공법연구\u0001한국공법학회', 5, 32], ['비교형사법연구\u0001한국비교형사법학회', 4, 170]]) {
+    const { rows } = await search('', { journal, size: 3000 });
+    assert.ok(rows.length > 1000);
+    assert.deepEqual(rows.filter((r) => Number(r.i) > most).map((r) => [r.v, r.i]), []);
+    const two = rows.filter((r) => ['공법연구 34 4', '비교형사법연구 5 2', '비교형사법연구 6 2', '비교형사법연구 7 2', '비교형사법연구 8 1'].includes([r.journal, r.v, r.i].join(' ')));
+    assert.ok(two.length >= moved, `${two.length}`);
+  }
+});
+
+test('a journal numbered by issue alone is cited by its running number, with the part of an issue in parts', async () => {
+  const says = (journal, v, i, y) => papers.issueText({ journal, v, i, y });
+  for (const [j, v, i, want, y] of [['저스티스', '206', '1', '제206-1호'], ['저스티스', '134', '3', '제134-3호'], ['민사법학', '63', '2', '제63-2호'], ['저스티스', '190', '', '제190호'], ['저스티스', '', '100', '제100호'],
+    ['사법', '1', '78', '제78호'], ['사법', '1', '1', '제1호'], ['선거연구', '1', '25', '제25호'],   // (volume 1 throughout: the issue is the running number)
+    ['민사법학', '55', '1', '제55호'],                                                              // (제55호 has one part at KCI and no other)
+    ['교정연구', '69', '69', '제69호'], ['국제법무연구', '129', '129', '제129호'], ['교정연구', '26', '1', '제26권 제1호'], ['법조', '12', '12', '제12권 제12호'],
+    ['교정연구', '63', '', '제63호', '2014'], ['교정연구', '26', '', '제26호', '2005'], ['교정연구', '26', '', '제26권', '2016'], ['교정연구', '30', '', '제30권'], ['국제법무연구', '124', '', '제124호'], ['국제법무연구', '', '4', '제4호']]) assert.equal(says(j, v, i, y), want, [j, v, i, y].join(' '));
+  // over the published index: no two issues of such a journal go by one label, and none by the part alone
+  const { search } = await kciqOn();
+  for (const journal of ['저스티스\u0001한국법학원', '민사법학\u0001한국민사법학회', '사법\u0001사법발전재단']) {
+    const { rows } = await search('', { journal, size: 3000 }), at = new Map();
+    for (const r of rows) { const t = papers.issueText(r); at.set(t, (at.get(t) || new Set()).add(r.v + '/' + r.i)); }
+    assert.deepEqual([...at].filter(([t, l]) => l.size > 1 || (/^제[123]호$/.test(t) && !journal.startsWith('사법'))), []);
+  }
+});
+
+test('a line the shelf holds from before is cited by the right number', async () => {
+  const S = { info: {}, index: { files: [], folders: [] }, prefs: {} };
+  const { citeOf } = await loadShelf(shelf, 'app-paper-info.js', { S, naming, citedY: { old: [] }, isDoc: () => false, stem: (n) => n.replace(/\.pdf$/, '') }, { swapDeclared: true });
+  const cited = (journal, issue, date, o = {}) => /』 ?(.*?), /.exec(citeOf({ id: 'a', name: '홍길동_권력분립.pdf', paper: { journal, issue, society: '한국법학원', date }, ...o }))?.[1];
+  for (const [j, was, date, want] of [['저스티스', '제1호', '2025-02', '제206-1호'], ['저스티스', '제3호', '2013-02-28', '제134-3호'], ['저스티스', '제2호', '2021', '제182-2호'], ['민사법학', '제2호', '2013-06', '제63-2호'], ['민사법학', '제1호', '2011-09', '제55호'],
+    ['민사법학', '제391호', '2007-12', '제39-1호'], ['공법연구', '제34집 제42호', '2006-06', '제34집 제4호'], ['비교형사법연구', '제8권 제12호', '2006-07', '제8권 제1호'], ['교정연구', '제69권 제69호', '2015-12', '제69호'], ['교정연구', '제63권', '2014-06', '제63호'], ['국제법무연구', '제124권', '2015-08', '제124호']]) {
+    assert.equal(cited(j, was, date), want, [j, was, date].join(' '));
+    assert.equal(cited(j, was, date, { paperLock: true }), want);
+  }
+  // (nothing else is touched, and nothing is guessed: two issues of 2011 came out in parts)
+  for (const [j, t, date] of [['저스티스', '제1호', '1957-01'], ['저스티스', '제190호', '2022-06'], ['저스티스', '통권 제150호', '2015-10'], ['민사법학', '제1호', '2011'], ['민사법학', '제1호', ''], ['행정법연구', '제1호', '2013-02'], ['공법연구', '제34집 제4호', '2006-06'], ['법조', '제12권 제12호', '1963-12'], ['교정연구', '제26권 제1호', '2016-03'], ['교정연구', '제26권', '2016-03'], ['교정연구', '제30권', '2020'], ['교정연구', '제26권', ''], ['경쟁법연구', '제54권', '2026-09']]) assert.equal(cited(j, t, date), t);
+});
+
+test('a name printed with its letters apart is written as one word', async () => {
+  const { v } = await (await searching({ rows: [row(1, '가명정보의 처리', { a: '홍 길 동·남궁 길동' })] })).ask('가명정보');
+  assert.deepEqual(v.next(1, () => false)[0].a, ['홍길동', '남궁 길동']);
+});
+
+test('a journal is found by its former name too', async () => {
+  const { search } = await kciqOn(indexOf([row(1, '투자협정의 해석'), row(2, '권력분립의 의의', { j: 1 })], { journals: [['국제법무연구', '법무부', 1], ['공법연구', '한국공법학회', 1]] }));
+  for (const q of ['국제법무연구', '통상법률', '통상 법률']) assert.deepEqual((await search(q)).rows.map((r) => r.id), ['ART900000001'], q);
+});
+
+test('an issue is found by the label it is cited by', async () => {
+  const { search, recordScope } = await kciqOn();
+  const found = async (q, n, ...issues) => {
+    const s = recordScope(q), { total, rows } = await search(s.q, { sort: 'new', vol: s.vol, iss: s.iss, size: 100 });
+    assert.ok(total >= n, `${q} ${total}`);
+    assert.deepEqual([...new Set(rows.map(papers.issueText))].sort(), issues, q);
+  };
+  for (const [q, ...want] of [['민사법학 제39-1호', 14, '제39-1호'], ['민사법학 39-1', 14, '제39-1호'], ['공법연구 제34집 제4호', 32, '제34집 제4호'], ['공법연구 제34집 제4-2호', 32, '제34집 제4호'], ['공법연구 34-4', 32, '제34집 제4호']]) await found(q, ...want);
+  // (저스티스 제206호: both its parts; 제1호: the first of 1957, which the index has not — no first part of another)
+  for (const [q, ...want] of [['저스티스 제206-1호', 10, '제206-1호'], ['저스티스 206-1', 10, '제206-1호'], ['저스티스 통권 제206호', 18, '제206-1호', '제206-2호'], ['저스티스 제1호', 0], ['저스티스 제190호', 8, '제190호'],
+    ['민사법학 63-2', 10, '제63-2호'], ['민사법학 제39호', 21, '제39-1호', '제39-2호'], ['민사법학 제55호', 13, '제55호'], ['선거연구 제25호', 5, '제25호'], ['헌법학연구 28(4)', 22, '제28권 제4호']]) await found(q, ...want);
+  assert.equal(recordScope('헌법 제21-2호'), null);
+});
+
+test('a citation says whose institute the publisher is, in the sheet, for 국회도서관 and on the shelf', async () => {
+  const { kciCite } = await loadShelf(shelf, ['app-kci.js', 'app-paper-sheet.js'], { papers, naming }, { expose: ['kciCite'] });
+  const x = { t: '미필적 고의에 관한 연구', a: ['홍길동'], journal: '경희법학', publisher: '법학연구소', y: '2026', v: '61', i: '2', fp: '191', lp: '239' };
+  assert.equal(kciCite(x), '홍길동, "미필적 고의에 관한 연구", 『경희법학』 제61권 제2호, 경희대학교 법학연구소, 2026, 191-239면.');
+  assert.equal(papers.cite({ kind: 'ARTICLE', authors: x.a, title: x.t, journal: '고려법학', publisher: '법학연구원', year: '2026' }, { issue: '1' }), '홍길동, "미필적 고의에 관한 연구", 『고려법학』 제1호, 고려대학교 법학연구원, 2026.');
+  const S = { info: {}, index: { files: [], folders: [] }, prefs: {} };
+  const { citeOf } = await loadShelf(shelf, 'app-paper-info.js', { S, naming, citedY: { old: [] }, isDoc: () => false, stem: (n) => n.replace(/\.pdf$/, '') }, { swapDeclared: true });
+  assert.equal(citeOf({ id: 'a', name: '홍길동_미필적 고의에 관한 연구.pdf', paper: { journal: '경희법학', issue: '제61권 제2호', society: '법학연구소', date: '2026-05' } }), '홍길동, "미필적 고의에 관한 연구", 『경희법학』 제61권 제2호, 경희대학교 법학연구소, 2026. 5.');
+  // (a name many universities share, and a publisher that names itself, are as KCI gives them)
+  for (const [j, p] of [['법학연구', '법학연구소'], ['법학논총', '법학연구원'], ['법학연구', '연세대학교 법학연구원'], ['공법연구', '한국공법학회'], ['비교사법', '한국사법학회'], ['법조', '사단법인 법조협회'], ['경희법학', '']]) assert.equal(naming.publisherOf(j, p), p);
+});
+
+test('no journal of the index is cited under an institute alone, but for those whose university is not known', () => {
+  const bare = /^(?:부설)?[가-힣]*연구[소원]$|^공익인권법센터$/, left = new Set();
+  // (a journal keeps its place in the list: one KCI brings later comes after these, and holds up no night's index)
+  for (const [journal, publisher, count] of JSON.parse(published('index.json')).journals.slice(0, 207)) {
+    const said = naming.publisherOf(journal, publisher);
+    if (said !== publisher) assert.match(said, /대학교 /, journal);
+    else if (count && bare.test(publisher) && naming.nameless(publisher)) left.add(journal);
+  }
+  const known = ['IP & Data 法', 'The Journal of Law & IP', '법학논총', '법학연구', '인권법의 이론과 실제', '지적재산&정보법연구'];
+  assert.deepEqual([...left].filter((j) => !known.includes(j)), []);
+});
+
+test("a paper KCI alone brings has its author, journal, issue and year from the index's record of its number", async () => {
+  const rows = Array.from({ length: 25 }, (_, k) => row(k + 1, '중대범죄수사청 ' + (k + 1), { ym: `${2026 - k}01`, v: String(60 - k) }));
+  const { ask } = await searching({ rows, kci: [['ART900000025', '중대범죄수사청 25'], ['ART900000099', '중대범죄수사청 안보수사에 관한 연구']] });
+  const { v } = await ask('중대범죄수사청'), found = (id) => v.f.pool.recs.find((r) => r.kci === id);
+  assert.equal(v.srcs.find((s) => s.base === 'idx').page, 1);   // (the index's first page of twenty does not reach it)
+  assert.deepEqual([found('ART900000025').a.join(), found('ART900000025').journal, found('ART900000025').v, found('ART900000025').y], ['홍길동', '공법연구', '36', '2002']);
+  assert.deepEqual([found('ART900000099').a.length, found('ART900000099').journal], [0, undefined]);   // (one the index lacks: nothing made up)
+});
+
+test("a paper KCI alone brings comes with the index's record of it, however late, and never as another's paper of its title", async () => {
+  const at = indexOf([row(1, '인공지능과 법', { a: '김갑동' }), row(2, '인공지능과 법의 과제')], { base: 1 }), long = '인공지능과 법의 지배에 관한 비교법적 연구';
+  const nanet = [['인공지능과 법', '1999'], [long, '2020']].map(([title, pubYear], i) => ({ lodID: 'N' + i, divFlag: 'ARTICLE', title, pubYear, authorList: [{ name: '홍길동' }], journal: { title: '가상논집' }, publisher: '가상학회' }));
+  let come; const slow = new Promise((ok) => { come = ok; });
+  const { start } = await searching({ files: (name) => (name === 'ids.bin' ? slow.then(() => at(name)) : at(name)), nanet, kci: [['ART900000001', '인공지능과 법'], ['ART900000098', long], ['ART900000099', '인공지능과 법']] });
+  const { f } = start('인공지능과 법'), says = () => f.pool.recs.map((r) => [r.kci || '', r.a.join(), r.y || '', papers.clean(r.t)].join(' ')).sort();
+  await until(() => f.pool.recs.length > 2);
+  await new Promise((ok) => setTimeout(ok, 1700));
+  assert.deepEqual(says().filter((t) => !/ 2024 /.test(t)), [' 홍길동 1999 인공지능과 법', ' 홍길동 2020 ' + long]);
+  come(); await until(() => f.pool.recs.some((r) => r.kci === 'ART900000099'));
+  // (one whose number the index lacks stands alone too, unless its title is long enough to be one paper's)
+  assert.deepEqual(says(), [' 홍길동 1999 인공지능과 법', 'ART900000001 김갑동 2024 인공지능과 법', 'ART900000002 홍길동 2024 인공지능과 법의 과제', 'ART900000098 홍길동 2020 ' + long, 'ART900000099   인공지능과 법']);
+});
+
+test("the index's file of a paper that never comes keeps no paper of KCI's off the list", async () => {
+  const { start } = await searching({ files: () => new Promise(() => {}), kci: [['ART900000001', '중대범죄수사청 안보수사에 관한 연구'], ['ART900000002', '중대범죄수사청의 권한']] });
+  const { f } = start('중대범죄수사청');
+  await new Promise((ok) => setTimeout(ok, 4000)); await until(() => f.pool.recs.length);
+  assert.deepEqual(f.pool.recs.map((r) => [r.kci, r.t, r.a.length]), [['ART900000001', '중대범죄수사청 안보수사에 관한 연구', 0], ['ART900000002', '중대범죄수사청의 권한', 0]]);
+});
+
+test('a copied citation says what it is without', async () => {
+  const said = [], { box, $, get } = fakeBox(), whole = { id: 'ART900000001', t: '검찰의 역할', a: ['홍길동'], journal: '공법연구', publisher: '한국공법학회', y: '2024', v: '52', i: '3', fp: '69', lp: '90' };
+  Object.assign(box, { isConnected: true });
+  const { kciSheet } = await loadShelf(shelf, ['app-kci.js', 'app-paper-sheet.js'], { papers, naming, journalPage, $, sheet: () => box, copyText: (t, note = '') => said.push([t, note]), S: { index: { files: [] }, info: {} }, liveFiles: () => [], kci: { artiIdOf: () => '', oaiRecord: async () => null },
+    store: { get: async () => null, put: async () => {} }, pfind: { kciParse: () => ({ rows: [] }) }, api: { kciSearch: async () => ({}) }, titleHtml: (t) => t, rid: () => 'r', uiGet: (k, d) => d, favXk: () => '', favKey: () => '', favOf: () => '', I: {} });
+  for (const x of [whole, { ...whole, a: [], journal: '', publisher: '', y: '', v: '', i: '' }, { ...whole, v: '', i: '' }, { ...whole, fp: '', lp: '' }]) { kciSheet(x); get('.cs-copy').onclick(); }
+  assert.deepEqual(said, [['홍길동, "검찰의 역할", 『공법연구』 제52집 제3호, 한국공법학회, 2024, 69-90면.', ''], ['"검찰의 역할", 69-90면.', '저자·학술지·권호·연도 없음'], ['홍길동, "검찰의 역할", 『공법연구』, 한국공법학회, 2024, 69-90면.', '권호 없음'],
+    ['홍길동, "검찰의 역할", 『공법연구』 제52집 제3호, 한국공법학회, 2024.', '면수 없음']]);
+  // (국회도서관's record knows no volume or issue; a thesis has none to miss)
+  const p = { kind: 'ARTICLE', authors: ['홍길동'], title: '검찰의 역할', journal: '공법연구', publisher: '한국공법학회', year: '2024' };
+  assert.deepEqual([papers.citeOf(p, null).lack, papers.citeOf(p, { volume: '52', issue: '3' }).lack, papers.citeOf(p, { volume: '52', issue: '3', pages: '69-90' }).lack, papers.citeOf({ ...p, kind: 'THESIS' }).lack || ''], ['권호·면수 없음', '면수 없음', '', '']);
+});
+
+// how many papers the list makes of an index record and 국회도서관's own of it, whichever comes first
+const twoCatalogues = async () => {
+  const lib = await loadPart(shelf, 'papers.js', { api: {}, naming }, { expose: ['shape'] });
+  const { newPool, partOf } = await loadPart(shelf, 'pfind.js', { api: {}, papers: lib, kciq: {}, naming, terms, paperonly });
+  let n = 0;
+  const kciOf = ([t, journal, publisher, o = {}]) => partOf.idx({ id: 'ART9' + String(++n).padStart(8, '0'), t, a: [o.a || '홍길동'], journal, publisher, y: o.y || '2024', m: '6', v: '12', i: '1', fp: '1', lp: '30', c: 0, ab: '', kw: [] });
+  const libOf = ([title, j, p, l = {}]) => partOf.nanet(lib.shape({ lodID: String(++n), divFlag: 'ARTICLE', title, pubYear: l.y || '2024', authorList: [{ name: l.a || '홍길동' }], journal: { title: j }, publisher: p }));
+  const poolOf = (l) => { const pool = newPool(); for (const x of l) pool.add({ ...x }, 0); return pool.recs; };
+  return Object.assign((k, [title, j, p, l]) => {
+    const kci = kciOf(k), nanet = libOf([title, j || k[1], p || k[2], l]);
+    return [[kci, nanet], [nanet, kci]].map(poolOf);
+  }, { kciOf, libOf, poolOf });
+};
+
+const LONG = '지방의회의 자율권과 그 한계에 관한 비교법적 연구 및 시사점';
+test('one paper two catalogues write differently is one row, with the fuller record', async () => {
+  const of = await twoCatalogues(), T = '지방의회의 자율권과 그 한계에 관한 연구';
+  for (const [kci, lib] of [
+    [[T, '법조', '사단법인 법조협회'], [T, '', '법조협회']], [[T, '행정판례연구', '한국행정판례연구회'], [T, '', '박영사']], [[T, '형사법의 신동향', '대검찰청'], [T, '', '대검찰청 검찰미래기획단']],
+    [[T + '-자율권을 중심으로*', '국가법연구', '사단법인 한국국가법학회'], [T + ' :자율권을 중심으로', '', '한국국가법학회']],
+    [['집회․시위의 자유와 사전신고제', '공법연구', '한국공법학회'], ['집회ㆍ시위의 自由와 事前申告制']],
+    [['<논평> ' + T, '법과사회', '법과사회이론학회'], [T + ' <논평>']],
+    [[T, '법학연구', '부산대학교 법학연구소'], [T, '法學硏究 : 釜山大學校 法學硏究所', '釜山大學校 法科大學·法學硏究所']], [[T, '법학논총', '국민대학교 법학연구소'], [T, '', '국민대학교출판부']],
+    [[T, '법조', '사단법인 법조협회'], [T, '법조-최신판례분석', '법조협회']],
+    [[T, '건설법연구', '건설법연구회'], [T, '건설법연', '건설법연구회']],
+    [[T, '동아법학', '법학연구소'], [T + ' :예산안 심의를 소재로', '', '동아대학교 법학연구소']],
+    [[T + ' - 예산안 심의를 소재로 -', '행정판례연구', '한국행정판례연구회'], [T + ' :대상판결: 대법원 2023. 6. 29. 선고 2022두12345 판결', '', '박영사']],
+    [['過徵金賦課處分의 裁量權 統制', '행정판례연구', '한국행정판례연구회'], ['過微金賦課處分의 裁量權 統制', '', '박영사']], [['국가기관상호간의 권한쟁의에 관한 연구', '공법연구', '한국공법학회'], ['국가기간상호간의 권한쟁의에 관한 연구']],
+    [[T + '(Ⅱ)', '공법연구', '한국공법학회'], [T + ' (II)']],
+    [['자율권과 권한쟁의심판에 대한 평석', '동아법학', '법학연구소'], ['자율권과 권한쟁의심판1)에 대한 평석', '', '동아대학교 법학연구소']], [['N2O 배출규제의 법적 과제', '환경법연구', '한국환경법학회'], ['N₂O 배출규제의 법적 과제']],
+    [['국가배상책임의 요건 재론', '행정법연구', '행정법이론실무학회'], ['국가배상책임(國家賠償責任)의 요건(要件) 재론(再論) :과실(過失)을 중심으로']],
+    [[T + '(대상판결: 대법원 2023. 6. 29. 선고 2022두12345 판결)', '행정판례연구', '한국행정판례연구회'], [T, '', '박영사']],
+    [[T + ' - 대법원 판례를 중심으로 -', '공법연구', '한국공법학회'], [T + ' :대법원의 판례를 중심으로']],
+    [[T + ' - 지방자치법의 유추적용 가능성 - 대법원 2023. 6. 29. 선고 2022두12345 판결 -', '공법연구', '한국공법학회'], [T + ' :대법원 2023. 6. 29. 선고 2022두12345 판결']],
+    [['지방의회 자율권의 한계', '공법연구', '한국공법학회'], ['지방의회 자율권의 한계에 관한 연구']], [['지방의회 자율권의 한계 - 예산안을 중심으로 -', '공법연구', '한국공법학회'], ['지방의회 자율권의 한계에 대한 고찰 :예산안을 중심으로']],
+    [[T + ' ― 대법원 2023.6.29. 2022두12345를 계기로 ―', '공법연구', '한국공법학회'], [T + ' :대법원 2023. 6. 29. 선고 2022두12345 판결을 계기로']],
+    [['게재논문 분석을 통해 본 연구동향', '교정연구', '한국교정학회'], ['교정연구 게재논문 분석을 통해 본 연구동향']],
+    [[T, '원광법학', '법학연구소'], [T, '법학연구', '원광대학교 법학연구소']],
+    [[LONG, '법학연구', '연세대학교 법학연구원'], [LONG, '', '경상국립대학교 법학연구소']], [[LONG, '공법연구', '한국공법학회', { y: '2025' }], [LONG]],
+  ]) for (const recs of of(kci, lib)) {
+    assert.equal(recs.length, 1, kci[0] + ' / ' + lib[0]);
+    assert.deepEqual([recs[0].t, recs[0].journal, recs[0].publisher, recs[0].v, recs[0].fp], [kci[0], kci[1], kci[2], '12', '1']);
+  }
+});
+
+test('the parts of a series, and like titles that are not one, stay papers of their own', async () => {
+  const of = await twoCatalogues(), T = '지방의회의 자율권과 그 한계에 관한 연구';
+  const parts = [['(상)', '(하)'], ['(上)', '(下)'], ['', '(하)'], ['', 'Ⅱ'], ['(Ⅰ)', '(Ⅱ)'], ['(I)', '(Ⅱ)'], [' ①', ' ②'], ['(1)', '(2)'], ['1', '10'], ['(甲)', '(乙)'], [' A', ' B'], [' 제1부', ' 제2부'], [' 전편', ' 후편'], ['', '(속)'], ['(제76호)', '(제77호)'], ['', '(공법연구 제39호)'],
+    ['(2007 상반기)', ''], [' - 예산안을 중심으로 -', ' - 예산안을 중심으로 (하) -'], [' - 제1 -', ' - 제10 -'], [' - 총칙을 중심으로 -', ' - 각칙을 중심으로 -'], [' - 2023년을 중심으로 -', ' - 2024년을 중심으로 -'],
+    [' - 대법원 2023. 6. 29. 선고 2022두12345 판결을 계기로 -', ' - 대법원 2023. 6. 29. 선고 2022두54321 판결을 계기로 -'], [' - 2022두12345 판결의 평석(상) -', ' - 2022두12345 판결의 평석(하) -'], [' - 형법 제20조를 중심으로 -', ' - 형법 제20조의2를 중심으로 -'], [' - 독일의 판례를 중심으로 -', ' - 제2부 독일의 판례를 중심으로 -'], [' - 독일 판례를 중심으로 -', ' - 미국 판례를 중심으로 -']];
+  for (const [a, b] of parts) for (const recs of of([T + a, '공법연구', '한국공법학회'], [T + b])) assert.equal(recs.length, 2, a + ' / ' + b);
+  for (const [kci, lib] of [
+    [['미국 헌법이론의 초기 수용', '공법연구', '한국공법학회'], ['영국 헌법이론의 초기 수용']], [['개정법률안의 해석: 각칙을 중심으로', '공법연구', '한국공법학회'], ['개정법률안의 해석: 총칙을 중심으로']],
+    [[T, '법학연구', '연세대학교 법학연구원'], [T, '', '경상국립대학교 법학연구소']], [['국가기관상호간의 권한쟁의에 관한 연구', '공법연구', '한국공법학회'], ['국가기간상호간의 권한쟁의에 관한 연구', '행정판례연구', '박영사']], [[T, '법제연구', '한국법제연구원'], [T, '법제', '법제처']], [[T, '건설법연구', '건설법연구회'], [T, '건설법연', '건설법연구회', { a: '김갑동' }]], [[T, '공법연구', '한국공법학회'], [T, '행정판례연구', '박영사']],
+    [[T, '법조', '사단법인 법조협회'], [T, '', '법조협회', { a: '김갑동' }]], [[T, '법조', '사단법인 법조협회'], [T, '', '법조협회', { y: '2025' }]],
+    [[LONG, '공법연구', '한국공법학회', { y: '2026' }], [LONG]], [[LONG, '공법연구', '한국공법학회', { y: '2025' }], [LONG, '행정판례연구', '박영사']], [[LONG, '법학연구', '연세대학교 법학연구원'], [LONG, '', '경상국립대학교 법학연구소', { a: '김갑동' }]],
+    [[T, '인권과 정의', '대한변호사협회'], [T, '대한변협신문', '대한변호사협회']], [['지방의회 자율권의 한계', '공법연구', '한국공법학회'], ['지방의회 자율권의 한계에 관한 연구', '행정판례연구', '박영사']],
+    [['지방의회 자율권의 한계', '공법연구', '한국공법학회'], ['지방의회 자율권의 한계에 관한 연구(Ⅱ)']],
+  ]) for (const recs of of(kci, lib)) assert.equal(recs.length, 2, kci.join() + ' / ' + lib.join());
+});
+
+test("of two papers it could be, the library's record goes to the one with its own title and year", async () => {
+  const { kciOf, libOf, poolOf } = await twoCatalogues(), at = ['공법연구', '한국공법학회'], S1 = LONG + ' - 대법원 판례를 중심으로 -', S2 = LONG + ' - 대법원의 판례를 중심으로 -';
+  for (const [a, b, lib] of [
+    [kciOf([LONG, ...at]), kciOf([LONG, ...at, { y: '2025' }]), libOf([LONG, ...at, { y: '2025' }])],
+    [kciOf([S1, ...at]), kciOf([S2, ...at]), libOf([S2, ...at])], [kciOf([LONG, ...at]), kciOf([S2, ...at]), libOf([S2, ...at])],
+  ]) for (const l of [[a, b, lib], [b, a, lib], [b, lib, a]]) {
+    const recs = poolOf(l);
+    assert.deepEqual([recs.length, recs.find((r) => r.parts.nanet).kci], [2, b.kci]);
+  }
+  // (a paper the library has twice, its authors under two numbers, its journal's name in two ways)
+  const twice = (x, y, j = at, k = at, t = LONG) => { const l = [[x, j], [y, k]].map(([ids, of]) => { const p = libOf([t, ...of]); return { ...p, a: ['홍길동', '김갑동'], raw: { ...p.raw, ids: { 홍길동: ids[0], 김갑동: ids[1] } } }; }); return [l, [...l].reverse()].map((x) => poolOf(x).length).join(); };
+  const A = ['A1', 'B1'], B = ['A2', 'B2'], sea = (j) => [j, '한국바다학회'];
+  assert.deepEqual([twice(A, ['A1', 'B2']), twice(A, B), twice(A, B, sea('바다경영론집'), sea('바다경영논집')), twice(A, B, sea('바다경영연구 특별호'), sea('바다경영연구'))], ['1,1', '1,1', '1,1', '1,1']);
+  assert.deepEqual([twice(A, B, at, ['', '']), twice(A, B, at, ['행정판례연구', '박영사']), twice(A, B, sea('바다경영론집'), sea('바다경영논집'), '바다 경영의 과제'), twice(A, B, sea('바다경영연구'), sea('바다소식지'))], ['2,2', '2,2', '2,2', '2,2']);
+});
+
+test("국회도서관's word for the kind of piece is no part of its title", async () => {
+  const { shape } = await loadPart(shelf, 'papers.js', { api: {}, naming }, { expose: ['shape'] }), of = (title) => shape({ lodID: '1', divFlag: 'ARTICLE', title, journal: { title: '바다 : 한국해양학회지' } });
+  assert.equal(of('지방의회의 자율권 <논평>').title, '지방의회의 자율권');
+  assert.equal(of('기로에 선 자율권 :<자율권의 역설>의 서평을 겸하여').title, '기로에 선 자율권 - 자율권의 역설의 서평을 겸하여 -');
+  assert.equal(of('지방의회의 자율권').journal, '바다 : 한국해양학회지');
+});
+
+// 전체's section of papers as it stands: each row by its title, the line over the similar ones as itself
+async function section(found, { few = 5, free = () => true } = {}) {
+  const parts = [], cut = (h) => h.match(/<(\w+)[^>]*>[^<]*<\/\1>/g) || [], seen = { links: 0 };
+  const at = { isConnected: true, classList: { add() {} }, set innerHTML(h) { parts.splice(0, parts.length, ...cut(h)); }, insertAdjacentHTML: (w, h) => parts.push(...cut(h)) };
+  const node = (p) => ({ p, getBoundingClientRect: () => ({ top: 0, bottom: p.length, height: p.length }), replaceWith: (x) => parts.splice(parts.indexOf(p), 1, x.p), remove: () => parts.splice(parts.indexOf(p), 1),
+    insertAdjacentHTML: (w, h) => parts.splice(parts.indexOf(p), 0, ...cut(h)), get nextElementSibling() { return parts[parts.indexOf(p) + 1] || null; } });
+  const $ = (sel, root) => {
+    if (sel === '.content') return { getBoundingClientRect: () => ({ top: 0, bottom: 900 }) };
+    if (root.p) return root.p.includes('pp-by') || null;
+    const p = parts.find((x) => x.includes(sel === '.pp-div' ? '"pp-div"' : sel.slice(1, -1))); return p ? node(p) : null;
+  };
+  const { papersInto } = await loadShelf(shelf, 'app-find-all.js', { $, el: (tag, cls, html) => ({ firstElementChild: node(html) }), S: { index: { files: [] } }, esc: (t) => t, paperAsk: async () => found, ppSearchHidden: () => false, shelfTitles: () => new Map(), ppWhyNone: () => '', keepAnchor: (c, fn) => fn(),
+    paperLinks: () => { seen.links++; }, ppRow: (r) => `<b data-row="${r.n}"${r.a.length ? ' class="pp-by"' : ''}>${r.t}${r.c ? ' ' + r.c : ''}</b>` }, { expose: ['papersInto'] });
+  await papersInto(at, found.f.q, { live: () => true, free, count() {}, few });
+  return { seen, raw: () => parts, rows: () => parts.map((p) => p.replace(/<[^>]+>/g, '')) };
+}
+const LINE = '여기부터 비슷한 논문';
+
+test('전체 fills its papers with similar ones under their line, and asks where each can be read', async () => {
+  const rows = [row(1, '가상조합 해산명령의 요건'), row(2, '가상조합에 대한 해산명령과 비례원칙'), ...[3, 4, 5, 6, 7].map((n) => row(n, '가상조합의 설립과 운영 ' + n))];
+  const { ask } = await searching({ rows }), found = await ask('가상조합 해산명령');
+  await until(() => found.v.avail().length > 4);
+  const { rows: at, seen } = await section(found);
+  assert.equal(seen.links, 1);
+  assert.deepEqual([at().slice(0, 2).sort(), at()[2], at().length], [['가상조합 해산명령의 요건', '가상조합에 대한 해산명령과 비례원칙'], LINE, 6]);
+});
+
+test('전체: what was asked for, come after the similar ones, goes above their line and the last of them gives way', async () => {
+  const held = (n) => ({ lodID: 'N' + n, divFlag: 'ARTICLE', title: '가상조합 해산명령의 요건 ' + n, pubYear: '2020', authorList: [{ name: '김갑동' }], journal: { title: '공법연구' }, publisher: '한국공법학회' });
+  const rows = [1, 2, 3, 4, 5, 6, 7].map((n) => row(n, '가상조합의 설립과 운영 ' + n));
+  for (const free of [true, false]) {   // (false: what stands under the section is being read)
+    let come; const { start } = await searching({ rows, nanet: [held(1), held(2)], when: { nanet: new Promise((ok) => { come = ok; }) } }), found = start('가상조합 해산명령');
+    await until(() => found.v.avail().length > 4);
+    const { rows: at } = await section(found, { free: () => free }), first = at();
+    assert.deepEqual([first[0], first.length], [LINE, 6]);
+    come(); await until(() => found.v.srcs.every((s) => s.state !== 'busy'));
+    assert.deepEqual(at(), free ? ['가상조합 해산명령의 요건 1', '가상조합 해산명령의 요건 2', ...first.slice(0, 4)] : first);
+  }
+});
+
+test('전체: a row drawn from a title alone is filled in when its author and journal come', async () => {
+  let come; const { start } = await searching({ kci: [['ART900000001', '가상조합 해산명령의 요건']], nanet: [{ lodID: 'N1', divFlag: 'ARTICLE', title: '가상조합 해산명령의 요건', pubYear: '2020', authorList: [{ name: '김갑동' }], journal: { title: '공법연구' }, publisher: '한국공법학회' }], when: { nanet: new Promise((ok) => { come = ok; }) } });
+  const found = start('가상조합 해산명령');
+  await until(() => found.v.avail().length);
+  const { raw } = await section(found);
+  assert.doesNotMatch(raw()[0], /pp-by/);
+  come(); await until(() => /pp-by/.test(raw()[0]));
+});
+
+test("a journal's issues stand in their order, months known or not, and only a real gap is called one", async () => {
+  // [year and month, volume, number], as the index keeps them: newest first, an unknown month last of its year
+  const of = async (list) => {
+    const rows = [...list].sort((a, b) => b[0] - a[0]).flatMap(([ym, v, i], k) => [1, 2].map((n) => row(k * 2 + n, `가상의 연구 ${v} ${i} ${n}`, { ym: String(ym), v: String(v), i: String(i) })));
+    const { issues, search } = await kciqOn(indexOf(rows, { journals: [['공법연구', '한국공법학회', rows.length]] })), journal = '공법연구\u0001한국공법학회', got = await issues(journal);
+    // (the list a page at a time, under the same heads)
+    const paged = []; for (let page = 1; page * 3 < rows.length + 3; page++) paged.push(...(await search('', { sort: 'issue', journal, page, size: 3, papers: true })).rows.map((r) => r.v + '/' + r.i));
+    assert.deepEqual(paged, got.issues.flatMap((g) => [g.vol + '/' + g.no, g.vol + '/' + g.no]));
+    return got;
+  };
+  const told = (got) => got.issues.map((g) => g.vol + '/' + g.no + (g.gapAfter ? ' …' : '')).join(' ');
+  const quarterly = (y, v) => [1, 2, 3, 4].map((n) => [y * 100 + 3 * n, v, n]);
+  const a = await of([[202600, 26, 3], [202603, 26, 1], [202600, 26, 2], ...quarterly(2025, 25)]);
+  assert.equal(told(a), '26/3 26/2 26/1 25/4 25/3 25/2 25/1'); assert.deepEqual([a.from, a.to, a.gaps], ['2025. 3.', '2026.', 0]);
+  // (a volume of five once, a year of three issues, a volume closed early for the next to begin in January: none is missing)
+  assert.equal((await of([...quarterly(2025, 25), [202412, 24, 3], [202408, 24, 2], [202404, 24, 1], ...quarterly(2023, 23), [202312, 23, 5], ...quarterly(2022, 22)])).gaps, 0);
+  assert.equal((await of([[202504, 25, 2], [202501, 25, 1], [202410, 24, 3], [202407, 24, 2], [202404, 24, 1], [202401, 23, 4], [202310, 23, 3], [202307, 23, 2], [202304, 23, 1]])).gaps, 0);
+  // (one not gathered, inside a volume, at its beginning or at its end, is)
+  assert.equal(told(await of([[202609, 26, 3], [202603, 26, 1], [202512, 25, 4], [202509, 25, 3], [202506, 25, 2], [202412, 24, 4]])), '26/3 … 26/1 25/4 25/3 25/2 … 24/4');
+  assert.equal(told(await of([[202603, 26, 1], ...quarterly(2025, 25), ...quarterly(2024, 24).slice(0, 3), ...quarterly(2023, 23)])), '26/1 25/4 25/3 25/2 25/1 … 24/3 24/2 24/1 23/4 23/3 23/2 23/1');
+  // (numbered by issue alone, one issue printed in two parts, the number given where the volume goes, or in both places)
+  assert.equal(told(await of([[202600, '', 113], [202611, '', 114], [202605, '', 112], [202511, '', 110]])), '/114 /113 /112 … /110');
+  assert.equal(told(await of([[200803, '', 40], [200712, '', '39-1'], [200712, '', '39-2'], [200709, '', 38]])), '/40 /39-2 /39-1 /38');
+  assert.equal(told(await of([[201608, '', 130], [201606, 129, 129], [201604, 128, 128], [201508, 124, ''], [201506, 123, '']])), '/130 129/129 128/128 … 124/ 123/');
+});
+
+test('the words a question only asks with are not looked for', async () => {
+  const { kciq, pfind, ask } = await searching({ files: published });
+  for (const [q, want] of [['조례로 벌칙을 정할 수 있는가', '조례로 벌칙을'], ['행정청은 확약을 철회할 수 있는지 여부', '행정청은 확약을 철회'], ['헌법재판소 결정에 대한 재심이 허용되는지', '헌법재판소 결정에 재심이'], ['공무원에게 구상권을 행사할 수 없는가', '공무원에게 구상권을'],
+    ['형사책임의 승계 여부', '형사책임의 승계'], ['확약을 撤回할 수 있는가', '확약을 撤回'],
+    // (a term that has such a word, a question of two words and one of nothing else stay as they are typed)
+    ...['하자 있는 행정행위의 치유', '특허를 받을 수 있는 권리', '위헌 여부', '여부', '공유물 분할', '관할'].map((q) => [q, q])]) assert.equal(kciq.asked(q).join(' '), want);
+  // over the published index: what the question is about comes first, and a title of these words is still found by it
+  const of = async (q, n) => { const { v } = await ask(q); while (v.relax() || v.srcs.some((s) => s.state === 'busy')) await Promise.all(v.srcs.map((s) => s.p)); return { v, rows: v.next(n) }; };
+  for (const r of (await of('조례로 벌칙을 정할 수 있는가', 2)).rows) assert.match(r.t, /조례.*벌칙/);
+  for (const r of (await of('재판의 전제성이 인정되는지 여부', 5)).rows) assert.match(r.t, /전제성/);
+  assert.equal((await of('“특허를 받을 수 있는 권리”에 관한 연구', 1)).rows[0].t, '“특허를 받을 수 있는 권리”에 관한 연구');
+  // a word of two letters is looked for alone where few papers say it (확약), not where a thousand do (과실)
+  const { v, rows } = await of('과실 확약', 20), rx = (w) => v.srcs.find((s) => s.id === 'idx:rx:' + w).total;
+  assert.deepEqual([rx('확약') > 20, rx('과실'), rows.length, rows.every((r) => /확약/.test([r.t, r.ab, ...(r.kw || [])].join()))], [true, 0, 20, true]);
+  const q = '사실의 불고지가 취소 사유에 해당하는지 여부', sc = pfind.scorer(q), p = (t, y) => sc({ t, y, a: [], kw: [], journal: '가상법학', ab: '' });
+  assert.ok(p(q + ' - 가상의 판결을 소재로 -', '2005') > p('사실의 불고지와 취소 사유', '2026'));
+});
+
+// n papers on 가명정보, a month apart from 2026. 12. back; every third says it in its abstract alone
+const monthly = (n) => Array.from({ length: n }, (_, k) => row(k + 1, (k % 3 ? '가명정보의 처리와 그 한계 ' : '통계 작성의 법적 근거 ') + 'abcdefghijklmnopqrstuvwxyz'[k % 26].repeat(3 + (k / 26 | 0)), { ym: String(2026 - (k / 12 | 0)) + String(12 - k % 12).padStart(2, '0'), i: String(k + 1), ab: k % 3 ? '' : '가명정보를 다룬다.' }));
+const fromLibrary = (n, title, pubYear) => ({ lodID: String(n), divFlag: 'ARTICLE', title, pubYear, authorList: [{ name: '김갑동' }], journal: { title: '가상법학' }, publisher: '가상법학회' });
+
+test('최신 is one order by date, over 더 보기 too', async () => {
+  const { ask } = await searching({ rows: monthly(50), nanet: [fromLibrary(1, '가명정보와 옛 법제', '2010'), fromLibrary(2, '가명정보의 해석', '2024'), fromLibrary(3, '가명정보 논의의 시작', '')] });
+  const { v } = await ask('가명정보', 'new'), when = (r) => (Number(r.y) || 0) * 100 + (Number(r.m) || 0), all = v.next(20), first = all.map(when);
+  assert.deepEqual([first.length, first[0], first[19]], [20, 202612, 202505]);   // (nothing the library has from before these comes with them)
+  for (let k = 0; k < 4; k++) all.push(...await v.more(20));
+  assert.equal(all.length, 53);
+  assert.deepEqual(all.map(when), all.map(when).sort((a, b) => b - a));
+  assert.deepEqual([...new Set(all.map((r) => v.label(v.g(r))))], ['']);
+  assert.deepEqual([all.find((r) => r.t === '가명정보의 해석').y, all.at(-1).t], ['2024', '가명정보 논의의 시작']);
+});
+
+test('by date, a paper that comes too late for its place is told above the list and never put under an older one', async () => {
+  let libIn; const when = { nanet: new Promise((ok) => { libIn = ok; }) }, year = (l) => l.map((r) => r.y).join(' ');
+  const { start } = await searching({ rows: [row(1, '가명정보의 처리', { ym: '202206' }), row(2, '가명정보의 결합', { ym: '202106' })], when,
+    nanet: [fromLibrary(1, '가명정보의 해석', '2025'), fromLibrary(2, '가명정보의 이용', '2010'), fromLibrary(3, '가명정보의 의의', '2024')] });
+  const { v } = start('가명정보', 'new'); await until(() => v.srcs.find((s) => s.base === 'idx').state === 'ok');
+  const seen = [year(v.next(20))]; libIn(); await until(() => v.srcs.find((s) => s.base === 'nanet').state === 'ok');
+  seen.push(year(v.peek(20)), year(v.next(18)), year(v.under(v.avail())), year(await v.more(20)));   // (and nothing is lost: last of all, under the rest)
+  assert.deepEqual(seen, ['2022 2021', '2025 2024 2010', '2010', '', '2025 2024']);
+  assert.match(source('app-papers-find.js'), /if \(have < pfind\.PAGE && v\.under\(v\.avail\(ppSearchHidden\)\)\.length\)/);
+  assert.match(source('app-papers-find.js'), /if \(!got\.v\.shown\.length\) got\.calm = ppCalm\(cols\);/);
+});
+
+test('an order pressed is drawn anew each time, one reached by going back as it was left', async () => {
+  let libIn; const when = { nanet: new Promise((ok) => { libIn = ok; }) }, years = (v) => v.shown.map((r) => r.y).join(' ');
+  const { pfind, kciq } = await searching({ rows: [row(1, '가명정보의 처리', { ym: '202206' })], when, nanet: [fromLibrary(1, '가명정보의 해석', '2025'), fromLibrary(2, '가명정보의 이용', '2010')] });
+  const said = [], screen = await loadShelf(shelf, 'app-papers-find.js', { pfind, kciq, naming, research: {}, shared: { fgUntil: 0 }, S: {}, liveFiles: () => [], kciHiddenReady: async () => {}, kciHidden: () => false, KH: {}, history: { state: { nav: {} } },
+    stepping: () => false, navNow: () => ({}), isNarrow: () => false, noteScroll() {}, nav: (how) => said.push(how) }, { expose: ['ppGo', 'ppHow'], replace: { renderPapers: () => said.push(screen.ppHow) } });
+  const ask = (how) => screen.paperAsk('가명정보', () => true, { sort: 'new', how }), { v } = await ask('push');
+  v.next(20); libIn(); await until(() => v.srcs.find((s) => s.base === 'nanet').state === 'ok');
+  v.next(18); assert.equal(years(v), '2022 2010'); assert.equal(v.ordered(), true);
+  await ask(''); assert.equal(years(v), '2022 2010');
+  await ask('view'); v.next(20); assert.equal(years(v), '2025 2022 2010');
+  v.shown.reverse(); assert.equal(v.ordered(), false);
+  screen.ppGo({}); assert.deepEqual([said, screen.ppHow], [['view', 'view'], '']);
+});
+
+test('a syllable begun and taken back after a pause: the question the box says again is asked', async () => {
+  const S = { view: { kind: 'papers' }, nar: null }, asked = [], node = () => ({ dataset: {}, classList: { add() {} }, querySelector: () => null, children: [] }), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const inp = { value: '', isConnected: true, on: {}, addEventListener(t, f) { this.on[t] = f; }, dispatchEvent(e) { this.on[e.type](e); } }, frame = node(), body = node();
+  let turn = 0;
+  const screen = await loadShelf(shelf, 'app-papers-find.js', { S, kciq: { doiInput: () => '' }, $: (sel) => (sel.startsWith('.law-find') ? inp : node()), navigator: { onLine: true }, frameHtml: () => '', noteScroll() {}, answerTop() {}, nav() {}, isSrc: () => false, setAsked() {}, narrowedTo: () => ({}), paintBack() {} },
+    { expose: ['paperFrame', 'paperResults'], replace: { ppCountHtml: () => '', ppNarHtml: () => '', ppBarHtml: () => '', ppNarrowed: async () => ({}), ppCalm: () => null, ppPaint: (...x) => { body.innerHTML = x[3]; }, paperAsk: async (q) => { asked.push(q); return { v: { shown: [1] } }; },
+      renderPapers: () => { const t = ++turn; return screen.paperResults(frame, node(), body, S.pq, () => t === turn); } } });
+  const type = (value) => { inp.value = value; inp.on.input({}); };
+  screen.paperFrame(frame);
+  type('가명정보 '); await sleep(450);
+  inp.on.compositionstart({}); type('가명정보 ㄱ'); await sleep(800);
+  assert.deepEqual(asked, []);
+  type('가명정보 '); inp.on.compositionend({}); await sleep(800);
+  assert.deepEqual([asked, body.innerHTML], [['가명정보'], '가명정보']);
+});
+test('a quotation mark typed before its words asks nothing and leaves the first screen', async () => {
+  const S = { view: { kind: 'papers' }, nar: null }, seen = [], body = { dataset: {}, isConnected: true };
+  const { renderPapers, paperAsk } = await loadShelf(shelf, 'app-papers-find.js', { S, $: (sel) => (sel === '.pp-body' ? body : sel.startsWith('.law-find') ? null : {}), research: {}, store: { del: async () => {} }, document: {},
+    kciq: { journals: async () => { seen.push('asked'); return []; }, doiInput: () => '' }, kciHiddenReady: async () => { seen.push('asked'); }, downNote() {}, setAsked: (c, q) => seen.push('head ' + q), remember: (q) => seen.push('kept ' + q), campusSec() {}, favSec() {}, recSec() {}, paperLinks() {}, narrowedTo: () => ({}), loadRecent: async () => {}, recentRow: () => '' },
+  { expose: ['renderPapers'], replace: { paperFrame() {}, paperResults: () => seen.push('listed') } });
+  for (const q of ['"', '…', '「', '']) { S.pq = q; await renderPapers({}); assert.match(body.innerHTML, /class="pp-home"/); assert.equal(await paperAsk(q, () => true), null); }
+  assert.deepEqual(seen, ['head ', 'head ', 'head ', 'head ']);
+  S.pq = '"형'; await renderPapers({}); assert.deepEqual(seen.slice(4), ['kept "형', 'listed']);
+});
+
+test('더 보기 shows the page this device has without waiting for KCI', async () => {
+  const kci = monthly(12).map((r) => [r[0], r[12]]);
+  for (const [n, want] of [[45, 20], [35, 15]]) {   // (a whole page; what is left, when only KCI is still out)
+    const when = {}, { ask } = await searching({ rows: monthly(n), kci, when }), { v } = await ask('가명정보');
+    assert.equal(v.next(20).length, 20);
+    let late; when.kci = new Promise((ok) => { late = ok; });
+    const t0 = Date.now(), add = await v.more(20, null, 1500);
+    assert.equal(add.length, want); assert.ok(Date.now() - t0 < 1200, `${Date.now() - t0} ms`);
+    late();
+  }
+});
+
+test('similar papers fill a short page while KCI is still out, and 더 보기 goes on with them', async () => {
+  const rows = [row(0, '가명정보 결합기관의 책임'), ...Array.from({ length: 45 }, (_, n) => row(n + 1, `가명정보의 보호 ${n + 1}`))];
+  let late; const { start } = await searching({ rows, kci: [['ART900099999', '결합기관이 보관하는 가명정보']], when: { kci: new Promise((ok) => { late = ok; }) } }), { v } = start('가명정보 결합기관');
+  await until(() => v.avail().length >= 20);
+  const first = v.next(20);
+  assert.deepEqual([first[0].t, v.lv(first[0]), v.label(v.g(first[1])), v.state('kci').state], ['가명정보 결합기관의 책임', 0, '여기부터 비슷한 논문', 'busy']);
+  assert.equal((await v.more(20, null, 1500)).length, 20);
+  late(); await until(() => v.state('kci').state === 'ok');
+  assert.deepEqual(v.peek(1).map((r) => [r.t, v.cmp(r, first[1]) < 0]), [['결합기관이 보관하는 가명정보', true]]);   // (told above the list, its place before the similar ones)
+});
+
+test('더 보기 never comes back empty while similar papers are held for a library with pages left', async () => {
+  const rows = Array.from({ length: 45 }, (_, n) => row(n + 1, `가명정보의 보호 ${n + 1}`)), when = {};
+  const { start } = await searching({ rows, when, nanet: Array.from({ length: 5 }, (_, n) => fromLibrary(n + 1, `지방의회의 운영 ${n + 1}`, '2010')), total: 400 }), { v } = start('가명정보 결합기관');
+  await until(() => v.relaxed && !v.srcs.some((s) => s.state === 'busy'));
+  assert.equal(v.next(20).length, 5); let late; when.nanet = new Promise((ok) => { late = ok; });
+  assert.equal((await v.more(20, null, 300)).length, 20);
+  late();
+});
+
+test('a case number waits for KCI no longer than a question of several words does', async () => {
+  const waits = [], same = (x) => String(x || '');
+  const { Feed } = await loadPart(shelf, ['pfind.js', 'paperonly.js'], { api: { kciSearch: () => new Promise(() => {}) }, papers: { norm: same }, naming, terms, kciq: { words: (s) => s.split(' ') },
+    setTimeout: (fn, ms) => waits.push(ms), clearTimeout() {} }, { expose: ['Feed'] });
+  const wait = (q) => { const f = new Feed(q, 'ARTICLE'); f.pull(f.source('kci', 'kci', {})); return waits.pop(); };
+  assert.deepEqual(['2015모1206', '선거일 선거운동', '미수'].map(wait), [8000, 8000, 75000]);
+});
+
+test('late papers take their places by themselves only in the first seconds, and only while nobody has touched the answer', async () => {
+  const heard = {}, content = { scrollTop: 40 }, page = { activeElement: null, querySelector: () => content, addEventListener: (t, f) => { heard[t] = f; } };
+  const { ppCalm } = await loadShelf(shelf, 'app-papers-find.js', { document: page }, { expose: ['ppCalm'] });
+  const real = Date.now, at = real(); let now = at;
+  Date.now = () => now;
+  try {
+    const fresh = () => { now += 60000; content.scrollTop = 40; page.activeElement = null; const cols = { contains: (x) => x === 'row' }; return [cols, ppCalm(cols)]; };
+    let [cols, calm] = fresh();
+    assert.equal(calm(), true); now += 4900; assert.equal(calm(), true); now += 200; assert.equal(calm(), false);
+    [cols, calm] = fresh(); now += 1000; heard.pointerdown(); assert.equal(calm(), false);
+    [cols, calm] = fresh(); now += 1000; content.scrollTop = 90; assert.equal(calm(), false);
+    [cols, calm] = fresh(); now += 1000; page.activeElement = 'row'; assert.equal(calm(), false);
+    [cols, calm] = fresh(); now += 1000; cols.onpointermove({ movementX: 0, movementY: 0 }); assert.equal(calm(), true);   // (the page moved under a mouse at rest)
+    cols.onpointermove({ movementX: 2, movementY: 0 }); assert.equal(calm(), false);
+  } finally { Date.now = real; }
+  assert.match(source('app-papers-find.js'), /lateNote\(\);\n\s*if \(\(late \|\| !v\.ordered\(\)\) && got\.calm\?\.\(\)\) \{ again\(\); return; \}/);
+});
+
+test("KCI's letters wrapped twice are read as letters", async () => {
+  const page = { createElement: () => ({ set innerHTML(m) { this.value = { '&auml;': 'ä', '&Uuml;': 'Ü' }[m] || m; } }) };
+  const load = (env) => loadPart(shelf, 'pfind.js', { papers, naming, terms, paperonly, kciq: {}, ...env });
+  const { xtext } = await load({ document: page }), bare = (await load({})).xtext;
+  assert.equal(xtext('nach heutigem Verst&amp;auml;ndnis, &amp;Uuml;berblick &amp;lt;Recht&amp;gt; &amp;nosuch;'), 'nach heutigem Verständnis, Überblick <Recht> &nosuch;');
+  assert.equal(xtext('<![CDATA[A &amp; B&#183;C <sup>1</sup>]]>'), 'A & B·C 1');
+  assert.equal(bare('Verst&amp;auml;ndnis &amp; Recht'), 'Verst&auml;ndnis & Recht');
+});
+
+test('the papers on a decision write a subtitle as every list does', async () => {
+  const { titleHtml } = await loadShelf(shelf, 'app-kci.js', { papers, naming }, { expose: ['titleHtml'] });
+  const nodes = {}, node = (k) => nodes[k] ||= { dataset: {}, isConnected: true, appendChild() {}, addEventListener() {} };
+  const { aboutSec } = await loadShelf(shelf, 'app-bills.js', { $: node, el: () => node('section'), setText() {}, shelfTitles: () => new Map(), matchingFile: () => ({ id: 'f1' }), kciIssue: () => '제1호', kciWhen: () => '2024.',
+    titleHtml, readableMark: () => ' <em class="pp-open">PDF</em>', paperLinks: async () => {}, pfind: { aboutCase() {}, caseResults: async () => ({ rows: [{ t: '가명정보의 처리 - 그 한계를 중심으로 -', a: ['홍길동'], journal: '가상법학', onShelf: true }], failed: 0 }) },
+    IntersectionObserver: class { constructor(f) { this.f = f; } observe(target) { this.f([{ isIntersecting: true, target }]); } unobserve() {} } }, { expose: ['aboutSec'] });
+  aboutSec(node('box'), '2020헌마1'); await new Promise(setImmediate);
+  assert.match(node('.cs-about-l').innerHTML, /<b>가명정보의 처리<i class="pp-sub"> —\u00a0그 한계를 중심으로<\/i> <em class="pp-mine">내 책장<\/em> <em class="pp-open">PDF<\/em><\/b><span>홍길동 · 가상법학 제1호 · 2024\.<\/span>/);
+});
+
+test('추천 is worked out only once the search under way has been answered', async () => {
+  let answering = true, asked = 0; const tick = () => new Promise((ok) => setTimeout(ok, 5));
+  const { recFresh } = await loadShelf(shelf, 'app-recs.js', { papers, research: { ME: '' }, LOCAL_KCI: true, liveFiles: () => [], favList: () => [{ x: { t: '가명정보의 처리' } }], KH: { local: Promise.resolve() }, store: { get: async () => null }, navigator: {},
+    wipTopics: () => [], wipFind: async () => {}, window: {}, kciq: { reading: async () => { asked++; } }, fgWait: async () => { while (answering) await tick(); } }, { expose: ['recFresh'] });
+  const work = recFresh();
+  await new Promise((ok) => setTimeout(ok, 120)); assert.equal(asked, 0);
+  answering = false; await work; assert.equal(asked, 1);
+});
+
+test('papers of this year alone can be asked for', async () => {
+  const { ppNarHtml, ppNarrowed } = await loadShelf(shelf, 'app-papers-find.js', { papers }, { expose: ['ppNarHtml', 'ppNarrowed'] });
+  assert.match(ppNarHtml('ARTICLE', '', { years: '1' }), /<option value="">모든 기간<\/option><option value="1" selected>올해<\/option><option value="3">최근 3년<\/option>/);
+  assert.deepEqual(await ppNarrowed('ARTICLE', { years: '1' }), { y0: new Date().getFullYear() });
+});
+
+test("a journal's page has its years beside it, each the papers of that year alone, and a bookmark in every row", async () => {
+  const node = () => ({ innerHTML: '', html: '', dataset: {}, isConnected: true, classList: { add() {}, remove() {} }, lastElementChild: {}, querySelector: () => null, querySelectorAll: () => [], appendChild() {}, insertAdjacentHTML(at, h) { this.html += h; } });
+  const page = async (year) => {
+    const list = node(), told = node(), asked = [], went = [], key = '가상법학\u0001가상법학회', S = { pjv: key + year };
+    // (the second paper: known by its journal's table of contents alone, without a number of KCI)
+    const rows = [{ id: 'ART900000001', t: '가명정보의 처리', a: [], y: '2023' }, { id: '', t: '가명정보의 결합', a: [], y: '2023' }];
+    const { journalView } = await loadShelf(shelf, ['app-papers-find.js', 'app-kci.js', 'app-recs.js'], { S, naming, papers, kci: { journalOf: () => null }, setAsked() {}, paintBack() {}, noteScroll() {}, answerTop() {}, stepping: () => false, nav: (how) => went.push(how), history: { state: {} },
+      kciq: { ready: async () => {}, journals: async () => [], issueKey: () => 'k', search: async (q, o) => { asked.push(o); return { total: 2, rows }; },
+        issues: async () => ({ from: '2023. 6.', to: '2024. 6.', issues: [['2024. 6.', 3], ['2023. 12.', 2], ['2023. 6.', 4]].map(([date, n], i) => ({ key: 'i' + i, vol: '1', no: String(i + 1), date, n })) }) },
+      favXk: (x) => x, favOf: () => '', favKey: () => 'k', favBtn: () => '<i data-fav></i>', favPress: (b, x) => went.push(x.t), matchingFile: () => null, paperShortcut: () => '',
+      shelfTitles: () => new Map(), $: (sel) => (sel === '.pp-jlist' ? list : sel === '.pp-fcs' ? null : sel === '.law-told' ? told : node()) }, { expose: ['journalView'], replace: { renderPapers: () => went.push(S.pjv.split('\u0001')[2] || 'all'), inSight() {} } });
+    await journalView(Object.assign(node(), { querySelectorAll: () => [] }), node(), () => true);
+    const at = [...list.html.matchAll(/<button[^>]*data-kci="([^"]*)".*?<i data-fav>/g)].map((m) => m[1].replace(/&quot;/g, '"'));
+    return { list, told, asked, went, key, at, press: (jy) => told.onclick({ target: { closest: () => ({ dataset: { jy } }) } }),
+      mark: (kci) => { const b = { closest: () => ({ querySelector: () => ({ dataset: { kci } }) }) }; list.onclick({ target: { closest: () => b } }); } };
+  };
+  const all = await page(''), one = await page('\u00012023');
+  assert.deepEqual([...all.told.html.matchAll(/data-jy="(\d*)">(?:<span>\d+<\/span> <em>(\d+)<\/em>|모든 기간)</g)].map((m) => m.slice(1).join(':')), [':', '2024:3', '2023:6']);
+  assert.deepEqual([all.asked[0].journal, all.asked[0].y0], [all.key, undefined]);
+  assert.deepEqual([one.asked[0].journal, one.asked[0].y0, one.asked[0].y1], [one.key, 2023, 2023]);
+  all.press('2023'); one.press('2024'); one.press(''); one.press('2023');
+  assert.deepEqual([all.went, one.went], [['2023', 'narrow'], ['2024', 'view', 'all', 'view']]);   // (one place in the history for them all)
+  for (const k of all.at) all.mark(k);
+  assert.deepEqual(all.went.slice(2), ['가명정보의 처리', '가명정보의 결합']);
+});
+
+// the list's screen as shipped, over a stand-in page
+const listScreen = ($, pfind, lib) => loadShelf(shelf, ['app-papers-find.js', 'app-kci.js'], { $, pfind, papers: lib, naming, kciq: {}, S: { index: { files: [] } }, isNarrow: () => false, navNow: () => ({}), narrowedTo: () => ({}), favX: () => ({}), favOf: () => '', favKey: () => '', favBtn: () => '', matchingFile: () => null, shelfTitles: () => new Map(), paperShortcut: () => '', setAsked() {}, paintBack() {}, elsewhereRow: () => '', navigator: { onLine: true }, innerHeight: 800 }, { expose: ['ppPaint', 'ppWhoInfo'] });
+
+test('더 보기 pressed again and again, and papers that come late, go through to the end of what the screen says of them', async () => {
+  let kciIn; const when = { kci: new Promise((ok) => { kciIn = ok; }) };
+  const { pfind, start } = await searching({ rows: Array.from({ length: 45 }, (_, n) => row(n + 1, `가명정보의 처리 ${n + 1}`)), kci: [['ART900000099', '가명정보의 결합']], when });
+  const { f, v } = start('가명정보'); await until(() => v.srcs.find((s) => s.base === 'idx').state === 'ok');
+  const { box, $, get } = fakeBox(), more = get(':scope > .more'), drawn = [];
+  Object.assign(get('.pp-klist'), { insertAdjacentHTML() {}, getBoundingClientRect: () => ({ top: 0, bottom: 900 }) }); more.insertAdjacentHTML = (at, html) => drawn.push(html.split('data-row=').length - 1);
+  for (const at of ['.pp-sort', '.pp-facet']) Object.assign(get(at), { parentElement: { remove() {} }, insertAdjacentHTML() {} });
+  const { ppPaint } = await listScreen($, pfind, papers); ppPaint(box, box, box, '가명정보', { f, v, jl: [], named: null }, () => true);
+  const press = () => get(':scope > .pp-res').onclick({ target: { closest: (at) => (at === '.pp-klist > .more' ? more : null) } }), said = [];
+  try { await press(); said.push(more.textContent); } finally { kciIn(); }
+  await until(() => v.srcs.find((s) => s.base === 'kci').state === 'ok'); await press(); said.push(drawn.join('+'));
+  assert.deepEqual(said, ['더 보기 · 40 / 45', '20+6']);
+});
+
+test('a name several researchers share says so on its card, and those likeliest meant are offered, the likeliest first', async () => {
+  const work = (n) => ({ lodID: 'N' + n, divFlag: 'ARTICLE', title: '가명정보의 처리 ' + n, pubYear: '2024', authorList: [{ name: '홍길동', lodAuthorID: 'R13' }], journal: { title: '공법연구' }, publisher: '한국공법학회' });
+  const card = async (people, topic = '') => {
+    const asked = [], api = { nanet: async (op, p) => { asked.push(op); return { result: op === 'author' ? people : [{ totalCount: 3, searchList: [1, 2, 3].map(work) }] }; } };
+    const lib = await loadPart(shelf, 'papers.js', { api, naming }), { pfind, ask } = await searching({ rows: [row(1, '가명정보의 처리')] }), { f, v } = await ask('홍길동');
+    const { box, $, get } = fakeBox(), el = get('.pp-klist'); Object.assign(el, { insertAdjacentHTML() {}, getBoundingClientRect: () => ({ top: 0, bottom: 0 }) });
+    const { ppPaint, ppWhoInfo } = await listScreen($, pfind, lib);
+    v.topic = topic; ppPaint(box, box, box, '홍길동', { f, v, jl: [], named: null }, () => true);
+    const at = get('.pp-who'), first = [at.dataset.aid, get('.pp-cardm').textContent];
+    await new Promise((ok) => setTimeout(ok, 20));
+    const now = [at.dataset.aid, get('.pp-cardm').textContent], n = asked.length;
+    f.pool.recs[0].parts.nanet = { raw: { ids: { 홍길동: 'R13' } } };   // (one numbered paper comes later)
+    return { first, now, later: ppWhoInfo(v), n, asked, lib };
+  };
+  const one = (n) => ({ lodID: 'R' + n, name_ko: '홍길동', orgName_ko: n + '번대학교' });
+  const fifteen = Array.from({ length: 15 }, (_, n) => one(n)), many = await card(fifteen), alone = await card([one(0), { ...one(1), name_ko: '홍길동국' }]), topic = await card(fifteen, '가명정보');
+  assert.deepEqual([many.first, many.now, alone.now], [['', ''], ['', '동명이인'], ['', '']]);
+  // (one number says who it is only where the author's papers on a topic were asked for, and nobody else is asked there)
+  assert.deepEqual([many.later.id, many.later.meta, topic.now[1], topic.later.id, topic.n], ['', '동명이인', '', 'R13', 0]);
+  // (chosen among all of them, not among the first the library names; its list is not asked for twice)
+  const { others } = await many.lib.researcher('홍길동', '');
+  assert.deepEqual([others.length, others[0].id, others[0].label, many.asked.filter((op) => op === 'author').length], [12, 'R13', '13번대학교 · 공법연구', 1]);
+});

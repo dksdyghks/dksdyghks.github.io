@@ -1,9 +1,11 @@
 // 책장 (app.js's part): the folders as they look — tinted glass with the papers seen through it, in the colour the owner gave
 // each — as icons or as rows, and dragged to a new place where they stand
-import { $, esc, el, S } from './app.js';
+import { $, esc, el, S, lockShown, folderCells } from './app.js';
 import { uiGet, uiSet } from './app-prefs.js';
 import { render } from './app-draw.js';
-import { folderMenu, orderFolders } from './app-list.js';
+import { folderMenu, orderFolders, reorder } from './app-list.js';
+import { slide } from './app-move.js';
+import { arranged, seen, same, record, hold, aim, put } from './arrange.js';
 import { sheet } from './app-ui.js';
 
 /* ---------- the colours: [front, back, line], kept on every device (ui 'folderColor': { folder id: [when, colour] }) ----------
@@ -79,22 +81,61 @@ function colorSheet(f, n) {
   own.addEventListener('change', () => give(own.value));
 }
 
+/* ---------- where they stand: a level laid out freely (arrange.js) has each icon in a cell of its own; any other flows, as many to a
+   row as the screen has room for. The CSS says how many: an empty grid beside it is asked (its own cells add to its columns, and
+   set aside for as long as the asking takes they leave it shorter: the shelf scrolls up), and again only when the width changes */
+let cols = 0;
+function columns(grid) {
+  const q = el('div', 'fgrid'); q.style.cssText = 'height:0;padding:0'; grid.before(q); cols = across(q); q.remove();
+  return cols;
+}
+const across = (grid) => { const t = getComputedStyle(grid).gridTemplateColumns; return /px/.test(t) && !t.includes('(') ? t.split(' ').length : 0; };   // (0: not on the page now — the reader over it)
+const kids = (box) => [...box.children].filter((x) => x.dataset.fid);
+const idsOf = (box) => kids(box).map((x) => x.dataset.fid);
+const lay = (grid, rows) => { const at = new Map(rows.flatMap((row, r) => row.map(([id, c]) => [id, `${r + 1} / ${c + 1}`]))); for (const x of kids(grid)) x.style.gridArea = at.get(x.dataset.fid) || ''; };
+// with the drawing itself, so no other arrangement is ever seen. The cells it was drawn by stay with the grid: another device's
+// may be here already while the drawing waits for a press to end, and a drag goes by what is on the screen
+const spread = (grid, level) => { grid._cells = folderCells(level); place(grid); };
+function place(grid) {
+  const cells = grid._cells, C = grid._C = cells ? cols || columns(grid) : 0;
+  lay(grid, C ? seen(arranged(idsOf(grid), cells, C), C) : []);
+}
+
 /* ---------- dragged where they stand: a mouse at once, a finger after resting on an icon (let go unmoved: its menu) ----------
    The folder held stays the node it was, the others go round it, so a finger's touch is never lost; the shelf is not drawn
-   again meanwhile (held). Esc, or a touch the system takes back, puts all as it was. */
+   again meanwhile (held). Icons only change cells: the one held is put in the cell it would land in, a hollow there, and drawn
+   under the pointer; for a new line between two rows a mark is drawn and nobody moves. Rows go round each other in the list. Esc,
+   a second finger, the window left, or a touch the system takes back puts all as it was. */
 const REST = 350, EDGE = 56;
-let d = null, timer = 0;
+let d = null, timer = 0, spent = null;   // spent: the pointer whose drag was given up, still down
 const held = () => !!(d && d.on);
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const kids = (box) => [...box.children].filter((x) => x.dataset.fid);
+// the shelf has gone from under the hand (뒤로, the lock, signed out), or the press was on a tile that has just been drawn anew: given up
+const gone = (x) => !x.b.isConnected || lockShown || !!S.readerId || S.view.kind !== 'home' || (S.view.folder ?? null) !== x.parent;
 function lift() {
-  if (!d) return;
-  const r = d.b.getBoundingClientRect();
-  Object.assign(d, { on: true, ox: d.x - r.left, oy: d.y - r.top, was: kids(d.box).map((x) => x.dataset.fid).join() });
+  if (!d || gone(d)) { d = null; return; }
+  const r = d.b.getBoundingClientRect(), [x, y] = d.touch ? [d.x, d.y] : [d.sx, d.sy];   // (a mouse holds it where it was pressed, however far its first move went)
+  d.b.getAnimations().forEach((a) => a.cancel());   // (taken while it was still on its way)
+  Object.assign(d, { on: true, ox: x - r.left, oy: y - r.top, at: d.scroll.scrollTop, near: strip(), was: idsOf(d.box).join() });
+  if (d.icons) { d.cells = d.box._cells; chart(d.box._C || across(d.box) || 1); d.slot = el('i', 'fd-slot'); d.mark = el('i', 'fd-line'); d.mark.append(el('i')); d.mark.hidden = true; d.box.append(d.slot, d.mark); }
   d.b.classList.add('held'); d.box.classList.add('dragging');
-  if (d.icons) { d.slot = el('i', 'fd-slot'); d.box.append(d.slot); }
   if (d.touch && navigator.vibrate) navigator.vibrate(12);
+  if (d.icons) around(atOnce);
   follow(); requestAnimationFrame(edge);
+}
+// the grid measured, and the arrangement without the folder held: at the lift as it is on the screen, before anything is written
+// (sixty tiles laid out anew are felt in the hand), and again when the width changes under it
+function chart(C) {
+  const { b, box } = d, id = b.dataset.fid, was = arranged(d.was.split(','), d.cells, C), rows = seen(was, C), first = !d.C;
+  const r = rows.findIndex((x) => x.some(([i]) => i === id)), c = rows[r].find(([i]) => i === id)[1];
+  const css = getComputedStyle(box);
+  // (the rows as tall as they are, and as many, from here on: one once opened stays, so nothing below comes back up under the hand)
+  const set = () => { lay(box, rows); box.style.gridTemplateRows = C === d.C ? `repeat(${d.n}, ${d.h}px)` : ''; };
+  if (!first) set();
+  if (C !== d.C) { Object.assign(d, { C, h: parseFloat(css.gridTemplateRows) || b.offsetHeight, n: rows.length }); if (!first) set(); }
+  const w = b.offsetWidth, pw = parseFloat(css.gridTemplateColumns) + parseFloat(css.columnGap), ph = d.h + parseFloat(css.rowGap);
+  Object.assign(d, { base: hold(was, id, C), home: [r, c], w, pw, ph, x0: b.offsetLeft - c * pw, y0: b.offsetTop - r * ph, key: '' });
+  if (first) set();
 }
 function follow() {
   const { b, box, slot } = d, at = box.getBoundingClientRect();
@@ -102,58 +143,101 @@ function follow() {
   const dx = d.icons ? d.x - d.ox - at.left - b.offsetLeft : 0, dy = d.y - d.oy - at.top - b.offsetTop;
   b.style.transform = `translate(${dx}px,${dy}px)`;
 }
-function edge() {   // each frame while held: near the top or the foot the shelf scrolls, faster the nearer
+// the part of a scrolling box that is in sight: the tools lie over the head of the shelf's, and its padding there is as tall as they are
+const inSight = (box) => { const { left, right, top, bottom } = box.getBoundingClientRect(); return { left, right, top: top + parseFloat(getComputedStyle(box).paddingTop), bottom }; };
+const strip = () => { const r = inSight(d.scroll); return d.y < r.top + EDGE ? d.y - r.top - EDGE : d.y > r.bottom - EDGE ? d.y - r.bottom + EDGE : 0; };   // how far into the one at its head (-) or its foot (+)
+function edge() {   // each frame while held: in such a strip the shelf scrolls, faster the nearer. However it has scrolled (the wheel), the folder stays under the hand
   if (!held()) return;
-  const r = d.scroll.getBoundingClientRect(), v = d.y < r.top + EDGE ? d.y - r.top - EDGE : d.y > r.bottom - EDGE ? d.y - r.bottom + EDGE : 0;
-  if (v && d.moved) { const y = d.scroll.scrollTop; d.scroll.scrollTop += Math.max(-14, Math.min(14, v / 4)); if (y !== d.scroll.scrollTop) { around(); follow(); } }
+  if (gone(d)) { letGo(false); return; }
+  const c = d.scroll, v = strip(); if (v * d.near <= 0 || Math.abs(v) > Math.abs(d.near) + 7) d.near = 0;   // (taken up in one: that one scrolls once it has been left, or gone into farther)
+  if (v && !d.near && d.moved) c.scrollTop += Math.max(-14, Math.min(14, v / 4));
+  if (d.moved && c.scrollTop !== d.at) { d.at = c.scrollTop; around(); follow(); }
   requestAnimationFrame(edge);
 }
-function around() {   // the folder's place is the one whose middle is nearest
-  const { b, box } = d, all = kids(box), me = all.indexOf(b), at = box.getBoundingClientRect();
-  let to = me, near = Infinity;
-  all.forEach((x, i) => { const n = Math.hypot(d.icons ? d.x - at.left - x.offsetLeft - x.offsetWidth / 2 : 0, d.y - at.top - x.offsetTop - x.offsetHeight / 2); if (n < near) { near = n; to = i; } });
-  if (to === me) return;
-  const pass = to > me ? all.slice(me + 1, to + 1) : all.slice(to, me), old = pass.map((x) => x.getBoundingClientRect());
-  if (to > me) b.before(...pass); else b.after(...pass);
-  if (!calm()) pass.forEach((x, i) => { const n = x.getBoundingClientRect(); x.animate([{ transform: `translate(${old[i].left - n.left}px,${old[i].top - n.top}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.9,.25,1.05)' }); });
+const atOnce = (_, draw) => draw();
+function glide(nodes, draw) {   // what is drawn anew goes from where it is seen now (perhaps still on its way) to its place
+  if (calm()) { draw(); return; }
+  const old = nodes.map((x) => x.getBoundingClientRect()), inView = (r) => r.bottom > 0 && r.top < innerHeight;
+  nodes.forEach((x) => x.getAnimations().forEach((a) => a.cancel()));
+  draw();
+  nodes.forEach((x, i) => {
+    const n = x.getBoundingClientRect(), dx = old[i].left - n.left, dy = old[i].top - n.top;
+    if (Math.hypot(dx, dy) > .5 && (inView(old[i]) || inView(n))) x.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.9,.25,1.05)' });
+  });
+}
+const others = () => [...kids(d.box).filter((x) => x !== d.b), d.box.nextElementSibling];
+function around(go = glide) {
+  const { b, box } = d, at = box.getBoundingClientRect();
+  if (!d.icons) {   // a row's place is the one whose middle is nearest
+    const all = kids(box), me = all.indexOf(b), mid = (x) => Math.abs(d.y - at.top - x.offsetTop - x.offsetHeight / 2), to = all.reduce((m, x, i) => (mid(x) < mid(all[m]) ? i : m), me);
+    if (to > me) glide(all.slice(me + 1, to + 1), () => b.before(...all.slice(me + 1, to + 1))); else if (to < me) glide(all.slice(to, me), () => b.after(...all.slice(to, me)));
+    return;
+  }
+  // an icon's, the cell under the middle of its tile, on the rows as they are without it
+  const { base, home, w, h, pw, ph, x0, y0, slot, mark } = d, x = d.x - d.ox + w / 2 - at.left - x0, y = d.y - d.oy + h / 2 - at.top - y0;
+  const to = aim(base, (x + (pw - w) / 2) / pw, (y - h / 2) / ph), key = `${to.gap}:${to.row}:${to.col}`;
+  if (key === d.key) return;
+  const out = put(base, to), last = base.rows.length, line = to.gap < last, rows = line ? base.rows.map((r) => r.row) : out.rows;   // line: a new one above a row
+  Object.assign(d, { key, out, n: Math.max(d.n, rows.length) });
+  go(others(), () => {
+    box.style.gridTemplateRows = `repeat(${d.n}, ${h}px)`;
+    lay(box, rows); if (line) b.style.gridArea = `${home[0] + 1} / ${home[1] + 1}`;
+  });
+  slot.hidden = line; mark.hidden = !line;
+  if (line) mark.style.cssText = `top:${y0 + to.gap * ph - (ph - h) / 2}px;--x:${x0 + to.col * pw}px;--w:${w}px`;
 }
 function letGo(keep) {
   clearTimeout(timer);
   const x = d; d = null;
   if (!x || !x.on) return;
-  const { b, box, slot } = x, from = b.style.transform;
-  b.style.transform = ''; b.classList.remove('held'); box.classList.remove('dragging'); if (slot) slot.remove();
-  if (!calm() && x.moved) b.animate([{ transform: from, zIndex: 5 }, { transform: 'none', zIndex: 5 }], { duration: 220, easing: 'cubic-bezier(.2,.9,.25,1)' });
-  const ids = kids(box).map((n) => n.dataset.fid);
-  if (keep && x.moved && ids.join() !== x.was) orderFolders(x.parent, ids);
-  else { render(); if (keep && !x.moved && x.touch) folderMenu(b.dataset.fid, x.x, x.y); }
+  if (gone(x)) keep = false;
+  if (!keep) spent = x.id;
+  const { b, box, slot, mark } = x, ids = idsOf(box), out = x.icons && x.out.lines;
+  const down = () => {   // (inside slide: it has seen the tile in the hand, and brings it from there to its place)
+    b.style.transform = ''; b.classList.remove('held'); box.classList.remove('dragging'); b.classList.add('landing'); setTimeout(() => b.classList.remove('landing'), 320);
+    if (x.icons) { slot.remove(); mark.remove(); box.style.gridTemplateRows = ''; if (box.nextElementSibling) box.nextElementSibling.getAnimations().forEach((a) => a.cancel()); }
+    render();
+  };
+  if (keep && x.moved && out && !same(out, x.base.was, x.C)) { const now = record(out); orderFolders(x.parent, now.ids, now.cells, down); }
+  else if (keep && x.moved && !out && ids.join() !== x.was) reorder(x.parent, ids, down);
+  else { slide(down); if (keep && !x.moved && x.touch) folderMenu(b.dataset.fid, x.x, x.y); }
+}
+function eatClick() {   // the click a browser makes of the press that has just ended
+  const eat = (x) => x.stopPropagation(); addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 50);
 }
 function folderDrag(c) {   // c: .content, which scrolls
   c.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('.row[data-fid]');
-    if (d || !b || e.button || S.view.kind !== 'home' || S.q || S.select || e.target.closest('.more, .ck')) return;
+    if (d || !b || e.button || !e.isPrimary || S.view.kind !== 'home' || S.q || S.select || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('.more')) return;   // (Ctrl or Shift: a click that picks, app-desk.js. The tick at the foot of the picture is pressed to pick, and pulled as the picture is)
     const box = b.parentElement, icons = box.classList.contains('fgrid'), touch = e.pointerType !== 'mouse';
     if (touch && !icons) return;   // (a row answers a resting finger by being picked: app-shell.js)
     d = { b, box, icons, touch, id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, scroll: c, parent: S.view.folder ?? null };
     if (touch) timer = setTimeout(lift, REST);
   });
+  addEventListener('pointerdown', (e) => { if (d && e.pointerId !== d.id) letGo(false); else if (e.pointerId === spent) spent = null; }, true);
   addEventListener('pointermove', (e) => {
     if (!d || e.pointerId !== d.id) return;
     d.x = e.clientX; d.y = e.clientY;
     const far = Math.hypot(d.x - d.sx, d.y - d.sy) > 7;
-    if (!d.on) { if (!far) return; if (d.touch || d.box.children.length < 2) { letGo(false); return; } lift(); }
+    if (!d.on) { if (!far) return; if (d.touch || (!d.icons && d.box.children.length < 2)) { letGo(false); return; } lift(); if (!d) return; }
     if (far) d.moved = true;
-    if (d.moved) { around(); follow(); }
+    if (gone(d)) letGo(false); else if (d.moved) { around(); follow(); }
   });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => {
-    if (!d || e.pointerId !== d.id) return;
-    if (d.on) { const eat = (x) => x.stopPropagation(); addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 50); }   // (not a press that opens it)
-    letGo(t === 'pointerup');
+    const mine = d && e.pointerId === d.id;
+    if ((mine && d.on) || e.pointerId === spent) { spent = null; eatClick(); }   // (not a press that opens it)
+    if (mine) { letGo(t === 'pointerup'); spent = null; }
   });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && held()) { e.preventDefault(); e.stopPropagation(); letGo(false); } }, true);
-  c.addEventListener('contextmenu', (e) => { if (d && d.touch) { e.preventDefault(); e.stopImmediatePropagation(); } });   // (a resting finger's own menu)
+  addEventListener('blur', () => { if (d) letGo(false); });
+  c.addEventListener('contextmenu', (e) => { if (d && (d.touch || d.on)) { e.preventDefault(); e.stopImmediatePropagation(); } });   // (a resting finger's own menu; the other button pressed in mid-drag)
+  // (the window, the rail, a turned tablet, a scroll bar come or gone: told before the frame is drawn)
+  new ResizeObserver(() => {
+    const grid = c._lib && c._lib.grid; cols = 0;
+    if (held()) { if (gone(d)) letGo(false); else if (d.icons) { glide(others(), () => { chart(columns(d.box) || 1); around(atOnce); }); follow(); } } else if (grid && !grid.hidden && grid._cells && columns(grid) !== grid._C) place(grid);
+  }).observe(c);
 }
 // (a finger that holds a folder does not scroll the shelf: heard on the icons alone, so the rest scrolls untouched)
 const holdStill = (grid) => grid.addEventListener('touchmove', (e) => { if (held()) e.preventDefault(); }, { passive: false });
 
-export { colorJoin, colorOf, keepColors, folderIcon, folderArt, asIcons, setFolderView, colorSheet, held, folderDrag, holdStill };
+export { colorJoin, colorOf, keepColors, folderIcon, folderArt, asIcons, setFolderView, colorSheet, held, spread, inSight, eatClick, folderDrag, holdStill };

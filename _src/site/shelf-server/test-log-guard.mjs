@@ -9,7 +9,7 @@ import path from 'node:path';
 import { MockR2 } from './mock.mjs';
 import worker from './worker.js';
 const src = fs.readFileSync(new URL('./worker.js', import.meta.url), 'utf8');
-const _test = Function(src.replace('export default {', 'const worker = {') + ';return {logImgSweep}')();
+const _test = Function(src.replace('export default {', 'const worker = {') + ';return {logImgSweep,logIndexRenew,logExcerpt}')();
 
 const ORIGIN = 'https://0128.kr', SALT = 'test-salt', PASS = 'test-pass-1';
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -61,7 +61,7 @@ test('a save over a post changed elsewhere is refused (409 conflict) unless forc
   } finally { t.done(); }
 });
 
-test('pictures no post or trashed post holds, put up more than a month ago, are cleared with their small ones; the rest kept', async () => {
+test('pictures no post or trashed post has held for a month are cleared with their small ones; the rest kept', async () => {
   const t = fresh();
   try {
     const k = (n) => n.repeat(24).slice(0, 24) + '.jpg', [held, cover, trashed, orphan, young] = ['a', 'b', 'c', 'd', 'e'].map(k);
@@ -70,13 +70,18 @@ test('pictures no post or trashed post holds, put up more than a month ago, are 
     await t.bucket.put('log/trash/p000000002.json', JSON.stringify({ id: 'p000000002', body: `![사진](img:${trashed})`, gone: Date.now() }));
     for (const x of [held, cover, trashed, orphan]) t.age('log/img/' + x, 40);
     t.age('log/img/' + young, 3);
-    assert.equal(await _test.logImgSweep(t.env), 1);
+    // (a month from the night no post was first seen to hold it, however old it is: a draft elsewhere may hold it still)
+    const night = (n) => _test.logImgSweep(t.env, Date.now() + n * 86400e3);
+    assert.deepEqual([await night(0), await night(1), await night(29)], [0, 0, 0]); assert.ok(await t.bucket.head('log/img/' + orphan));
+    assert.equal(await night(31), 2);
     assert.equal(await t.bucket.head('log/img/' + orphan), null); assert.equal(await t.bucket.head('log/thumb/' + orphan), null);
-    for (const x of [held, cover, trashed, young]) assert.ok(await t.bucket.head('log/img/' + x), x + ' kept');
+    for (const x of [held, cover, trashed]) assert.ok(await t.bucket.head('log/img/' + x), x + ' kept');
+    // put up again, the month begins anew
+    await t.bucket.put('log/img/' + orphan, 'x'); t.age('log/img/' + orphan, 40); await night(-35);
+    await t.bucket.put('log/img/' + orphan, 'x'); assert.equal(await night(0), 0); assert.ok(await t.bucket.head('log/img/' + orphan));
     // a post that cannot be read stops the sweep: nothing cleared
-    await t.bucket.put('log/img/' + orphan, 'x'); t.age('log/img/' + orphan, 40);
     await t.bucket.put('log/posts/p000000003.json', '{broken');
-    await assert.rejects(_test.logImgSweep(t.env));
+    await assert.rejects(night(90));
     assert.ok(await t.bucket.head('log/img/' + orphan));
   } finally { t.done(); }
 });
@@ -165,6 +170,74 @@ test('a post list that cannot be read stops a change with nothing lost; a broken
   } finally { t.done(); }
 });
 
+test('a post the bucket cannot give for a moment is not taken for one that is gone: 삭제, 저장 and 되살리기 say no and lose nothing, and go through when pressed again', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), id = 'words00001', at = 'log/posts/' + id + '.json', bin = 'log/trash/' + id + '.json', json = async (r) => [r.status, await r.json()];
+    const put = (over) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post(over) }).then(json), del = () => t.call('/log/p/' + id, { method: 'DELETE', headers: auth }), back = () => t.call('/log/trash/' + id + '/restore', { method: 'POST', headers: auth });
+    const real = { get: t.bucket.get.bind(t.bucket), put: t.bucket.put.bind(t.bucket) }, once = (what, key) => { t.bucket[what] = async (k, ...a) => { if (k !== key) return real[what](k, ...a); t.bucket[what] = real[what]; throw new Error('try again'); }; };
+    const stored = async (key) => { const o = await real.get(key); return o && o.json(); };
+    const [, { post: { rev } }] = await put({ body: '하나뿐인 글' }), made = (await stored(at)).made;
+    once('get', at); assert.equal((await del()).status, 500);
+    assert.equal((await stored(at)).body, '하나뿐인 글', 'not deleted without its copy in the trash');
+    once('get', at); const [status, said] = await put({ body: '고친 글', base: rev });
+    assert.equal(status, 500); assert.equal(said.gone, undefined, 'not said to have been deleted elsewhere');
+    assert.equal((await put({ body: '고친 글', base: rev }))[0], 200); assert.equal((await stored(at)).made, made, 'its place among the posts of its day kept');
+    assert.equal((await del()).status, 200); assert.equal((await stored(bin)).body, '고친 글'); assert.equal(await stored(at), null);
+    once('get', bin); assert.equal((await back()).status, 500, 'not said to be past its three days');
+    // put back, but the list could not be written: the same press again finishes it
+    once('put', 'log/index.json'); assert.equal((await back()).status, 500);
+    assert.equal((await back()).status, 200); assert.equal(await stored(bin), null);
+    assert.deepEqual((await (await t.call('/log')).json()).posts.map((x) => x.id), [id]);
+    // another post under that id is still never written over
+    await del(); await put({ body: '새로 쓴 글' }); assert.equal((await back()).status, 409); assert.equal((await stored(at)).body, '새로 쓴 글');
+  } finally { t.done(); }
+});
+
+test('a 저장 answered as saved in the same moment as a 삭제 or a 되살리기 from another device is not lost', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), id = 'moment0001', at = 'log/posts/' + id + '.json', bin = 'log/trash/' + id + '.json';
+    const save = (over) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post(over) }), text = async (key) => { const o = await t.bucket.get(key); return o && (await o.json()).body; };
+    const put = t.bucket.put.bind(t.bucket), during = (prefix, over) => { t.bucket.put = async (k, ...a) => { if (k.startsWith(prefix)) { t.bucket.put = put; assert.equal((await save(over)).status, 200); } return put(k, ...a); }; };
+    const { post: { rev } } = await (await save({ body: '처음' })).json();
+    during('log/trash/', { body: '새로 쓴 열 줄', base: rev });
+    assert.equal((await t.call('/log/p/' + id, { method: 'DELETE', headers: auth })).status, 200);
+    assert.deepEqual([await text(at), await text(bin)], [null, '새로 쓴 열 줄'], 'the trash holds the last words');
+    during('log/posts/', { body: '다시 저장한 말', force: true });
+    assert.equal((await t.call('/log/trash/' + id + '/restore', { method: 'POST', headers: auth })).status, 409);
+    assert.deepEqual([await text(at), await text(bin)], ['다시 저장한 말', '새로 쓴 열 줄'], 'neither written over');
+  } finally { t.done(); }
+});
+
+test('영구 삭제 in 휴지통 is answered as done only when the post is gone', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), id = 'forgood001', bin = '/log/trash/' + id, save = (over) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post(over) }), del = (p) => t.call(p, { method: 'DELETE', headers: auth }), back = () => t.call(bin + '/restore', { method: 'POST', headers: auth });
+    const opens = async () => [(await t.call('/log/p/' + id)).status, (await (await t.call('/log')).json()).posts.length];
+    // put back on another device meanwhile: it stands, and this is said
+    await save({}); await del('/log/p/' + id); await back();
+    assert.equal((await del(bin)).status, 409); assert.deepEqual(await opens(), [200, 1]);
+    // an old copy of a post saved again: only the copy goes
+    await del('/log/p/' + id); await save({ body: '다시 쓴 글' });
+    assert.equal((await del(bin)).status, 200); assert.deepEqual(await opens(), [200, 1]);
+    // a 되살리기 that broke off left the post open to readers, in no list: it goes too; asked once more, it is gone still
+    await del('/log/p/' + id); const put = t.bucket.put.bind(t.bucket);
+    t.bucket.put = async (k, ...a) => { if (k === 'log/index.json') throw new Error('try again'); return put(k, ...a); };
+    assert.equal((await back()).status, 500); t.bucket.put = put; assert.deepEqual(await opens(), [200, 0]);
+    assert.equal((await del(bin)).status, 200); assert.deepEqual(await opens(), [404, 0]); assert.equal((await del(bin)).status, 200);
+  } finally { t.done(); }
+});
+
+test('a post too long to keep whole is refused, never kept cut short', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), put = async (id, n) => { const r = await t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post({ body: 'a'.repeat(n) }) }); return [r.status, (await r.json()).post?.body.length]; };
+    assert.deepEqual(await put('longest001', 200000), [200, 200000]);
+    assert.deepEqual(await put('toolong001', 200001), [413, undefined]); assert.equal(await t.bucket.head('log/posts/toolong001.json'), null);
+  } finally { t.done(); }
+});
+
 test('the password asked for a private post brings the post with the key; a wrong one, or another post, brings nothing', async () => {
   const t = fresh();
   try {
@@ -199,3 +272,93 @@ test('the password is checked with few waits on the bucket, and tries made at on
     assert.ok(left.objects.length <= 8, `a try refused for its address counts for nobody else (${left.objects.length} kept)`);
   } finally { t.done(); }
 });
+
+test('검색: the whole of every post is sought, and of a private one, one not yet due, one shut or thrown away since, nobody but the owner is told anything', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), kst = new Date(Date.now() + 9 * 3600e3 + 3 * 86400e3).toISOString().slice(0, 10), pic = 'a'.repeat(24) + '.jpg';
+    const put = async (id, over) => assert.equal((await t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post({ title: id, ...over }) })).status, 200);
+    const ask = async (q, headers = {}) => { const r = await t.call('/log/search?q=' + encodeURIComponent(q), { headers }); assert.equal(r.status, 200); assert.equal(r.headers.get('cache-control'), 'no-store'); return (await r.json()).hits; };
+    const ids = async (q, headers) => (await ask(q, headers)).map((x) => x.id).sort();
+    const open = '가나다라 '.repeat(60) + '\n## 1. 가운데 소제목\n앞말이 길게 이어지는 줄이라 잘리고, 바로 여기에 깊은 곳의 **숨은** {{red|낱말}}이 들어 있다. 뒷말.\n![바다 사진](img:' + pic + ')';
+    await put('seen000001', { cat: '에세이', body: open });
+    await put('lock000001', { private: true, body: '첫 줄.\n잠근 숨은 낱말' }); await put('later00001', { date: kst, body: '때 이른 숨은 낱말' });
+    // a reader: past the first 140 letters, whatever the spacing, a caption and a title too; every word asked for; no marks
+    const [hit, ...more] = await ask('숨은 낱말');
+    assert.deepEqual(more, []); assert.equal(hit.id, 'seen000001'); assert.match(hit.line, /깊은 곳의 숨은 낱말이 들어 있다/); assert.ok(hit.line.length <= 170); assert.doesNotMatch(hit.line, /[*{}]/);
+    for (const q of ['깊은곳의', '깊 은 곳', '바다 사진', '에세이 낱말', 'SEEN0', '가운데 소제목']) assert.deepEqual(await ids(q), ['seen000001'], q);
+    for (const q of ['숨은 없는말', pic.slice(0, 20), 'red', '##', '', '   ', '잠근', '때 이른', 'lock000001']) assert.deepEqual(await ids(q), [], q);
+    // a key that is wrong, or was given back, is a reader's
+    const off = await t.owner(); await t.call('/log/session', { method: 'DELETE', headers: off });
+    for (const h of [{ authorization: 'Bearer ' + 'x'.repeat(40) }, off]) assert.deepEqual(await ids('숨은 낱말', h), ['seen000001']);
+    assert.deepEqual(await ids('숨은 낱말', auth), ['later00001', 'lock000001', 'seen000001']);
+    // the posts are read once; one that changes is read again, and what it said before is told to nobody
+    const get = t.bucket.get.bind(t.bucket); let reads = 0; t.bucket.get = (k, ...a) => { if (k.startsWith('log/posts/')) reads++; return get(k, ...a); };
+    await ask('낱말'); await ask('숨은'); assert.equal(reads, 0);
+    await put('seen000001', { private: true, body: open }); reads = 0; assert.deepEqual(await ids('숨은 낱말'), []); assert.equal(reads, 1);
+    await put('seen000001', { body: '새로 쓴 글' }); assert.deepEqual(await ids('숨은 낱말'), []); assert.deepEqual(await ids('새로 쓴'), ['seen000001']);
+    await t.call('/log/p/seen000001', { method: 'DELETE', headers: auth }); assert.deepEqual(await ids('새로 쓴'), []);
+    // a post that cannot be read hides none of the others
+    await put('seen000002', { body: '멀쩡한 글' }); await t.bucket.put('log/posts/brok000001.json', '{broken'); assert.deepEqual(await ids('멀쩡한'), ['seen000002']);
+  } finally { t.done(); }
+});
+
+test('a 검색 that breaks off half-way leaves the next one only what it had not read', async () => {
+  const t = fresh();
+  try {
+    for (let i = 0; i < 25; i++) await t.bucket.put(`log/posts/half0000${10 + i}.json`, JSON.stringify({ id: 'half0000' + (10 + i), date: '2026-12-01', title: '글 ' + i, body: '긴 글의 낱말' }));
+    const get = t.bucket.get.bind(t.bucket); let read = [], off = true;
+    t.bucket.get = async (k, ...a) => { if (!k.startsWith('log/posts/')) return get(k, ...a); if (off && k.endsWith('30.json')) throw new Error('stopped'); read.push(k); return get(k, ...a); };
+    const ask = () => t.call('/log/search?q=' + encodeURIComponent('낱말'));
+    assert.equal((await ask()).status, 500); assert.equal(read.length, 24);
+    off = false; read = []; assert.equal((await (await ask()).json()).hits.length, 25); assert.deepEqual(read, ['log/posts/half000030.json']);
+  } finally { t.done(); }
+});
+
+test('words cut to length keep whole letters: the line 검색 finds, the list\'s first words, the share card', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), whole = (s) => { assert.ok(s.isWellFormed(), JSON.stringify(s.slice(0, 3) + '…' + s.slice(-3))); return s; }, id = 'emoji00001';
+    const body = '가'.repeat(20) + '😀' + '나'.repeat(29) + '찾는말' + '다'.repeat(65) + '😀' + '라'.repeat(18) + '😀' + '마'.repeat(49) + '😀 끝.';   // (one at each cut: 30 before the word, 120, 140, and 170 on)
+    await t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post({ body }) });
+    const { line } = (await (await t.call('/log/search?q=' + encodeURIComponent('찾는말'))).json()).hits[0]; assert.ok(whole(line).startsWith('나'.repeat(29) + '찾는말'));
+    assert.equal(whole((await (await t.call('/log')).json()).posts[0].excerpt).length, 139);
+    const card = /og:description" content="([^"]*)"/.exec(await (await t.call('/log/share/' + id)).text())[1]; assert.doesNotMatch(card, /\ufffd/); assert.equal(card.length, 119);
+  } finally { t.done(); }
+});
+
+test('the first words of a post, in the list and on its share card, are its sentences: no 소제목, rule, picture or mark', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), body = '## 1. 들어가며\n---\n![바다](img:' + 'b'.repeat(24) + '.jpg)\n> **첫** 문장이다.\n##둘째\n{{lg|큰}} 말. 2 ** 3 ** 4';
+    assert.equal(_test.logExcerpt(body), '첫 문장이다. ##둘째 큰 말. 2 ** 3 ** 4');
+    assert.equal(_test.logExcerpt('## 소제목뿐'), '');
+    await t.call('/log/p/share00002', { method: 'PUT', headers: auth, body: post({ body }) });
+    assert.equal((await (await t.call('/log')).json()).posts[0].excerpt, '첫 문장이다. ##둘째 큰 말. 2 ** 3 ** 4');
+    assert.match(await (await t.call('/log/share/share00002')).text(), /og:description" content="첫 문장이다\. /);
+  } finally { t.done(); }
+});
+
+test('a list made the old way is made anew once from its posts by the hourly run; a save before that does not pass it off as new', async () => {
+  const t = fresh(), net = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => { throw new Error('offline'); };   // (the hourly run's other work asks outside)
+    const auth = await t.owner(), put = (id, over) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post({ title: id, body: '## 소제목\n첫 문장.', ...over }) });
+    const kept = async () => JSON.parse(await (await t.bucket.get('log/index.json')).text()), firsts = async () => Object.fromEntries((await kept()).posts.map((x) => [x.id, x.excerpt]));
+    await put('older00001'); await put('older00002', { private: true }); assert.equal((await kept()).v, 2);
+    const old = { posts: [...(await kept()).posts.map((x) => ({ ...x, excerpt: '## 소제목 첫 문장.' })), { id: 'gone000001', date: '2026-01-01', title: '못 읽는 글', excerpt: '그대로' }] };
+    await t.bucket.put('log/index.json', JSON.stringify(old)); await t.bucket.put('log/posts/gone000001.json', 'null');
+    await put('newer00001'); assert.equal((await kept()).v, 1); assert.equal((await firsts()).older00001, '## 소제목 첫 문장.');
+    // changed while it was at work: the change stands, and the next hour goes on
+    const get = t.bucket.get.bind(t.bucket); let once = true;
+    t.bucket.get = async (k, ...a) => { const o = await get(k, ...a); if (once && k === 'log/posts/older00002.json') { once = false; await put('newer00002'); } return o; };
+    await _test.logIndexRenew(t.env); assert.equal((await kept()).v, 1); assert.ok('newer00002' in await firsts());
+    await worker.scheduled({ scheduledTime: Date.UTC(2026, 11, 23, 1) }, t.env, { waitUntil() {} });
+    assert.deepEqual(await firsts(), { newer00002: '첫 문장.', newer00001: '첫 문장.', older00001: '첫 문장.', older00002: '첫 문장.', gone000001: '그대로' });
+    const made = await kept(); assert.equal(made.v, 2); assert.equal(made.posts.find((x) => x.id === 'older00002').private, true); assert.equal(made.posts.length, 5);
+    let puts = 0; const write = t.bucket.put.bind(t.bucket); t.bucket.put = (k, ...a) => { if (k === 'log/index.json') puts++; return write(k, ...a); };
+    await _test.logIndexRenew(t.env); assert.equal(puts, 0);
+  } finally { globalThis.fetch = net; t.done(); }
+});
+
+test('KCI is told of as a 검색', () => { assert.match(src, /'KCI 논문은 제목이나 KCI 번호로만 검색할 수 있습니다\.'/); });

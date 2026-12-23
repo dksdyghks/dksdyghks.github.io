@@ -1,9 +1,8 @@
 // 책장 (app.js's part): thumbnails, clicks in the list, ★ △ ✕ on the cover, the shelf's changes (ops)
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, cases, bulk, $, noNet, unreached, offline, S, syncTags, noteGone, readerSync, liveFiles, fileById, folderById, folderOrder, childFolders, folderPath } from './app.js';
+import { shared, cases, bulk, $, noNet, unreached, offline, S, noteGone, readerSync, liveFiles, fileById, folderById, folderTrashed, folderOrder, folderCells, childFolders, folderPath } from './app.js';
 import { markName, markFilter, mfHere, mfLabel, setMarkFilter } from './app-prefs.js';
-import { pressedAt } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
 import { renderUsage, SORTS, pickAll, pickedFiles, atticBack } from './app-shelf.js';
 import { ppRows, openJournal } from './app-papers-find.js';
@@ -17,11 +16,13 @@ import { openFile } from './app-reading.js';
 import { shareSheet } from './app-share.js';
 import { mergeMarks, loadMarks, saveMarks, marksBack } from './app-marks.js';
 import { OCR, ocrRun, needsOcr, isScan, ocrQueue } from './app-ocr.js';
-import { paperLineText, citeOf, citeReady, citeCopy, offerOf, checkSheet, renameFile } from './app-paper-info.js';
+import { infoOf, paperLineText, citeOf, citeReady, citeCopy, offerOf, checkSheet, renameFile } from './app-paper-info.js';
 import { itemMenu, moveMany, slide } from './app-move.js';
 import { orderSheet } from './app-order.js';
+import { pour } from './arrange.js';
 import { asIcons, setFolderView, colorSheet } from './app-folders.js';
 import { wipFile, wipFolder, wipToggle } from './app-wip.js';
+import { pickClick } from './app-desk.js';
 import { isDoc, scrollBackTo, secScroll, secKey, nav, noteScroll, toast, hideToast, promptBox, pubEditSheet, confirmBox, menu, stem, rid, shownName } from './app-ui.js';
 // the mark just given is drawn by the pen on its cover in the list, once (the next drawing of the list puts it in place)
 let justRated = null;
@@ -54,7 +55,7 @@ async function loadThumb(span) {
 
 /* ---------- clicks in the list ---------- */
 function onContentClick(e) {
-  if (Date.now() - pressedAt < 800) return;   // the tap that ended a long press
+  if (pickClick(e)) return;   // (Ctrl or Shift held: picked, never opened)
   const t = e.target;
   const findTitle=t.closest('[data-find-title]');
   if (findTitle) {copyText(findTitle.dataset.findTitle,'학회 검색창에 붙여넣으세요');return;}
@@ -109,15 +110,15 @@ function onContentClick(e) {
 }
 function toggleSet(set, v) { if (set.has(v)) set.delete(v); else set.add(v); }
 function pick(it) {   // tick or untick one row; with nothing ticked the selection ends
-  if (!S.select) S.select = { files: new Set(), folders: new Set() };
-  if (it.file) toggleSet(S.select.files, it.file); else if (it.folder) toggleSet(S.select.folders, it.folder);
-  if (!S.select.files.size && !S.select.folders.size) S.select = null;
+  const s = S.select ||= { files: new Set(), folders: new Set() }, id = it.file || it.folder, set = it.file ? s.files : s.folders;
+  toggleSet(set, id);
+  s.trail = (s.trail || []).filter((x) => x !== id).concat(set.has(id) ? id : []); s.run = null;   // (picked by hand, the latest last: Shift+click goes on from it, app-desk.js)
+  if (!s.files.size && !s.folders.size) S.select = null;
   render();
 }
-function startSelect(first) {
-  S.select = { files: new Set(), folders: new Set() };
-  if (first && first.file) S.select.files.add(first.file);
-  if (first && first.folder) S.select.folders.add(first.folder);
+function startSelect(first) {   // (picking already: one more, and none let go)
+  const s = S.select ||= { files: new Set(), folders: new Set() }, id = first && (first.file || first.folder);
+  if (id) { (first.file ? s.files : s.folders).add(id); s.trail = (s.trail || []).filter((x) => x !== id).concat(id); s.run = null; }
   if (navigator.vibrate) navigator.vibrate(10);
   render();
 }
@@ -169,7 +170,7 @@ async function fileMenu(id, x, y) {
   else if (k === 'check') checkSheet(id);
   else if (k === 'cite') citeCopy([f]);
   else if (k === 'share') shareSheet(f);
-  else if (k === 'paper') pubEditSheet(f);
+  else if (k === 'paper') pubEditSheet(f, infoOf(f) ? null : (offerOf(f) || {}).whole);   // (no line yet: what was read of it, as in 정보 확인)
   else if (k === 'clear') clearAllMarks(f);
   else if (k === 'back') marksBack(f);
   else if (k === 'ocr') { if (OCR.id === f.id) return; if (ocrRun) { toast('다른 스캔본을 읽는 중입니다. 끝나면 이어서 읽습니다'); return; } toast('글자를 읽기 시작했습니다'); ocrQueue(f.id); }
@@ -185,8 +186,7 @@ async function toTrash(files, folders, going = () => {}) {
     const what = [files.length ? `파일 ${files.length}개` : '', folders.length ? `폴더 ${folders.length}개${inner ? `(안의 파일 ${inner}개 포함)` : ''}` : ''].filter(Boolean).join('와 ');
     if (!await confirmBox('휴지통으로 옮기기', `${what}를 휴지통으로 옮깁니다. 7일 안에는 휴지통에서 되살릴 수 있습니다.`, '휴지통으로', true)) return false;
   }
-  going();
-  const r = await doOps(files.map((id) => ({ op: 'trashFile', id })).concat(folders.map((id) => ({ op: 'trashFolder', id }))));
+  const r = await doOps(files.map((id) => ({ op: 'trashFile', id })).concat(folders.map((id) => ({ op: 'trashFolder', id }))), '', (draw) => { going(); draw(); });   // (going: only if they do; else all stays picked)
   if (!r) return false;
   if ((r.results || []).some((x) => !x.ok)) return true;   // (doOps said what went wrong)
   const back = folders.map((id) => ({ op: 'restoreFolder', id })).concat(files.map((id) => ({ op: 'restoreFile', id })));   // (folders first: a file goes back into its folder)
@@ -209,36 +209,46 @@ async function rate(id, n) {
 }
 // a change kept here and sent when it can be, in the place of the one it replaces (same); where this device keeps nothing (its
 // storage full, or let go), straight to the server
+// (the queue is read and written back in turns: 되돌리기 pressed just as the answer to the change before it came was written over)
+const coming = new Set();   // on their way into the queue, and already shown
+let turn = Promise.resolve();
+const inTurn = (fn) => { const p = turn.then(fn); turn = p.catch(() => {}); return p; };
 async function queueOp(op, same) {
+  coming.add(op);
   try {
-    const q = ((await store.get('kv', 'pendingOps')) || []).filter((x) => !same(x));
-    q.push(op); await store.put('kv', 'pendingOps', q); await store.put('kv', 'index', S.index);
+    await inTurn(async () => { await store.put('kv', 'pendingOps', [...((await store.get('kv', 'pendingOps')) || []).filter((x) => !same(x)), op]); });
+    coming.delete(op); await store.put('kv', 'index', S.index);
   } catch (e) {
     try {
       const r = await api.ops([{ ...op, sent: Date.now() }]);
       if ((r.results || []).some((x) => !x.ok)) throw Error('refused');
-      S.index = r.index; renderBg();
+      await takeIndex(r.index); renderBg();
     } catch (e2) { toast('저장하지 못했습니다', 8000, { label: '다시 시도', fn: () => queueOp(op, same) }); }
-    return;
+    coming.delete(op); return;
   }
   flushOps();
 }
-/* ---------- the owner's order of one level's folders (works offline too, as a mark does); no ids: by name again ---------- */
-const setOrder = (o) => { S.index.order = { ...S.index.order, [o.parent || 'top']: { ids: o.ids, at: o.at } }; };
-async function orderFolders(parent, ids, said = '순서를 바꿨습니다', undo = true) {
-  const was = folderOrder(parent), op = { op: 'orderFolders', parent, ids, at: Date.now() };
-  setOrder(op); slide(render);   // shown at once
-  toast(said, undo ? 8000 : 2600, undo ? { label: '되돌리기', fn: () => orderFolders(parent, was, '되돌렸습니다', false) } : undefined);
+/* ---------- the owner's order of one level's folders, and where each stands when they are laid out freely (cells, arrange.js):
+   one word, kept, sent and undone together (works offline too, as a mark does); no ids: by name again ---------- */
+const setOrder = (o) => { S.index.order = { ...S.index.order, [o.parent || 'top']: { ids: o.ids, at: o.at, ...(o.cells ? { cells: o.cells } : {}) } }; };
+// (draw: how the shelf goes to what it now is, inside slide — the drag's own puts its tile down first)
+async function orderFolders(parent, ids, cells, draw = render, undoing = false) {
+  const was = folderOrder(parent), wasAt = folderCells(parent), op = { op: 'orderFolders', parent, ids, ...(cells ? { cells } : {}), at: Date.now() };
+  setOrder(op); slide(draw);   // shown at once
+  toast(undoing ? '되돌렸습니다' : '순서를 바꿨습니다', undoing ? 2600 : 8000, undoing ? undefined : { label: '되돌리기', fn: () => orderFolders(parent, was, wasAt, render, true) });
   await queueOp(op, (x) => x.op === 'orderFolders' && x.parent === parent);
 }
-let flushing = null;
+// a new sequence alone (순서 바꾸기, a row dragged): poured into the cells there are, so the shape stays
+const reorder = (parent, ids, draw) => orderFolders(parent, ids, pour(childFolders(parent).map((f) => f.id), folderCells(parent), ids), draw);
+let flushing = null, again = false;
 async function flushOps() {   // changes made without internet, in order, each with its time: the server keeps whichever is newer
+  if (flushing) again = true;
   if (flushing || !navigator.onLine) return flushing;
-  flushing = (async () => {
+  again = false; flushing = (async () => {
     let left = [], held = [];
     try {
       const q = (await store.get('kv', 'pendingOps')) || [];
-      if (!q.length) return;
+      if (!q.length) return again;
       // (each with when it is sent, by this device's clock as its at is: the server takes the mark's age from the two, so a
       // device clock running slow or fast does not matter)
       const sent = Date.now();
@@ -252,18 +262,35 @@ async function flushOps() {   // changes made without internet, in order, each w
       // (an order the server does not know yet, this app being the newer: kept, shown here, and sent again later)
       held = q.filter((o, i) => o.op === 'orderFolders' && ((r.results || [])[i] || {}).error === 'bad_op');
       const gone = q.filter((o) => !held.includes(o)).map((o) => JSON.stringify(o));
-      left = ((await store.get('kv', 'pendingOps')) || []).filter((o) => { const i = gone.indexOf(JSON.stringify(o)); if (i < 0) return true; gone.splice(i, 1); return false; });
-      await store.put('kv', 'pendingOps', left);
-      S.index = r.index; applyPending(left); await store.put('kv', 'index', S.index); syncTags.lib = ''; noteGone();
+      await inTurn(async () => {
+        left = ((await store.get('kv', 'pendingOps')) || []).filter((o) => { const i = gone.indexOf(JSON.stringify(o)); if (i < 0) return true; gone.splice(i, 1); return false; });
+        await store.put('kv', 'pendingOps', left);
+      });
+      await takeIndex(r.index); noteGone();
       if (S.reader) { renderUsage(); readerSync(); } else renderBg();
-    } catch (e) { left = []; /* kept; sent later */ } finally { flushing = null; }
-    if (left.length > held.length) flushOps();   // (given while these were on their way: sent now, not at the next return to the app)
-  })();
+    } catch (e) { left = []; again = false; /* kept; sent later */ } finally { flushing = null; }
+    return again || left.length > held.length;
+  })().then((more) => { if (more) flushOps(); });   // (given while these were on their way: sent now, not at the next return to the app)
   return flushing;
+}
+// the shelf as an answer of the server brings it, with what waits here to be sent. An answer made before a change can come after the
+// change's own: one older than what was taken already is let go of
+let taken = 0;
+async function takeIndex(index) {
+  if ((index.rev || 0) < taken) return;
+  taken = index.rev || 0; S.index = index;
+  const s = S.select, n = () => s.files.size + s.folders.size;
+  if (s && n()) {   // (picked here, put in the trash on another device: picked no longer)
+    const live = new Set(liveFiles().map((f) => f.id));
+    for (const id of s.files) if (!live.has(id)) s.files.delete(id);
+    for (const id of s.folders) if (!folderById(id) || folderTrashed(id)) s.folders.delete(id);
+    if (!n()) S.select = null;
+  }
+  try { applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); } catch (e) { /* this device keeps nothing now: shown all the same */ }
 }
 let clockSkew = 0;
 function applyPending(q) {   // (a mark another device gave after this one was queued stays: the server keeps it too)
-  for (const o of q || []) if (o.op === 'orderFolders') { const was = (S.index.order || {})[o.parent || 'top']; if (!(was && was.at > o.at + clockSkew)) setOrder(o); }
+  for (const o of [...(q || []), ...coming]) if (o.op === 'orderFolders') { const was = (S.index.order || {})[o.parent || 'top']; if (!(was && was.at > o.at + clockSkew)) setOrder(o); }
     else if (o.op === 'updateFile') { const f = fileById(o.id); if (f && 'stars' in o.set && !(o.at && (f.starsAt || f.rated || 0) > o.at + clockSkew)) f.stars = o.set.stars; }
 }
 
@@ -285,14 +312,18 @@ async function clearAllMarks(f) {
     toast('되돌렸습니다');
   } });
 }
+async function renameFolder(id) {
+  const f = folderById(id), n = f && await promptBox('폴더 이름 바꾸기', '폴더 이름', f.name, '바꾸기');
+  if (n) doOps([{ op: 'renameFolder', id, name: n }]);
+}
 async function folderMenu(id, x, y) {
   const f = folderById(id); if (!f) return;
   const k = await itemMenu({ left: x, right: x, top: y, bottom: y }, [['rename', '이름 바꾸기'], ['color', '색 바꾸기'], ['move', '옮기기'], ...(childFolders(f.parent).length > 1 ? [['order', '순서 바꾸기']] : []), ['save', bulk.onPC() ? 'PC에 모두 저장' : '모두 저장'], ['wip', '연구 중', '', wipFolder(id)], ...(matchMedia('(hover: none)').matches && S.view.kind === 'home' ? [['select', '여러 개 고르기']] : []), ['-'], ['trash', '휴지통으로', 'danger']], { title: f.name, sub: '폴더' }, { folder: id });
   if (k === 'wip') wipToggle({ folder: id });
   else if (k === 'select') startSelect({ folder: id });   // (a finger: an icon held is lifted, not picked)
-  else if (k === 'rename') { const n = await promptBox('폴더 이름 바꾸기', '폴더 이름', f.name, '바꾸기'); if (n) doOps([{ op: 'renameFolder', id, name: n }]); }
+  else if (k === 'rename') renameFolder(id);
   else if (k === 'color') colorSheet(f, childFolders(id).length + liveFiles().filter((x) => x.folder === id).length);
-  else if (k === 'order') { const ids = await orderSheet(f); if (ids) orderFolders(f.parent ?? null, ids); }
+  else if (k === 'order') { const ids = await orderSheet(f), at = f.parent ?? null; if (ids) (ids.length ? reorder : orderFolders)(at, ids); }   // (none: 이름순)
   else if (k === 'save') bulk.save({ folder: id });
   else if (k === 'trash') toTrash([], [id]);
 }
@@ -312,7 +343,7 @@ async function doOps(ops, done, draw = (f) => f()) {   // (draw: how the list go
     let r;
     try { r = await api.ops(ops); } finally { settle(); }
     if (slowShown && !done) hideToast();
-    S.index = r.index; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); noteGone(true);
+    await takeIndex(r.index); noteGone(true);
     if (ops.some((o) => /^purge|^emptyTrash$/.test(o.op))) shared.atticAt = 0;   // (the attic has them now: asked again as the trash is drawn)
     const bad = (r.results || []).find((x) => !x.ok);
     if (S.reader) readerSync();
@@ -326,4 +357,4 @@ async function doOps(ops, done, draw = (f) => f()) {   // (draw: how the list go
   }
 }
 
-export { drawNow, lazyThumbs, onContentClick, startSelect, onTools, fileMenu, rate, flushOps, applyPending, clearAllMarks, folderMenu, orderFolders, doOps };
+export { drawNow, lazyThumbs, onContentClick, pick, startSelect, onTools, toolDo, fileMenu, toTrash, rate, flushOps, takeIndex, applyPending, clearAllMarks, renameFolder, folderMenu, orderFolders, reorder, doOps };

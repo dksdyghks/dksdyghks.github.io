@@ -6,11 +6,9 @@
 //   viewTop(st), fillDay(…), viewLow(st)   the card's two tabs
 //   known(q), find(q)   the judgment of a number (laws.courtQuery's) the news has: from what this device keeps; asked
 //   judgmentHtml(x)     its sheet's text;  more(x) the court's own posting of it;  postHtml(x) a lower court's
-import * as store from './store.js';
 import * as cases from './cases.js';
 import { get, peek, keptKeys, MIN, esc, today, dot, dayOf, wdOf, withYear, oldNote, whyNot } from './ccnews.js';
 
-const NEWS = 'https://www.scourt.go.kr/supreme/news/NewsListAction2.work?gubun=4&type=5', LOWER = 'https://www.scourt.go.kr/portal/dcboard/DcNewsListAction.work?gubun=44';
 const RIGHTS = 'https://www.scourt.go.kr/portal/popup/jeojak_pop.html';
 const postUrl = (seq) => `https://www.scourt.go.kr/supreme/news/NewsViewAction2.work?seqnum=${encodeURIComponent(seq)}&gubun=4&type=5`;
 const lowerUrl = (x) => `https://www.scourt.go.kr/portal/dcboard/DcNewsViewAction.work?gubun=44&seqnum=${encodeURIComponent(x.seq)}&cbub_code=${encodeURIComponent(x.code)}`;

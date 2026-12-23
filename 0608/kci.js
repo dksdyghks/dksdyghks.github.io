@@ -87,9 +87,11 @@ async function arti(op, params) {
   return xml;
 }
 const countOf = (xml) => Number((/<totalCount>\s*(\d+)/.exec(xml) || [])[1] || 0);
+// { a number KCI gave a paper it registered twice: the number the paper is kept under }, as the index has them (read at the start: favLoad)
+export const twice = {};
 // the paper's number from a KCI download's file name: KCI_FI002873432.pdf → ART002873432 (the only place it is to be had: the
 // PDF's text does not print it), or ''
-export const artiIdOf = (fileName) => { const m = /KCI_FI(\d{9})(?!\d)/i.exec(String(fileName || '')); return m ? 'ART' + m[1] : ''; };
+export const artiIdOf = (fileName) => { const m = /KCI_FI(\d{9})(?!\d)/i.exec(String(fileName || '')), id = m ? 'ART' + m[1] : ''; return twice[id] || id; };
 // M310's and D311's answers → the record (pure; journals: kci-journals.json's list). The journal is the list's name of exactly
 // this SERE_ID — KCI writes it now as SER000002074, now as 000938, and the list keeps each as KCI does (000938 and SER000000938
 // are two different journals): no other form is tried, and a journal not in the list is left empty.

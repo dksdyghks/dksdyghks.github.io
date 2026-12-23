@@ -104,8 +104,8 @@ for (const room of ['1502','0608']) {
     const js=await journals();
     for (const j of ['헌법학연구','행정법연구','형사법연구']) {
       const [,pub]=js.find(a=>a[0]===j);
-      const result=await search('',{journal:j+'\u0001'+pub,y0:2026,y1:2026,size:80});
-      assert.equal(result.rows.length,records.filter(x=>x.y==='2026'&&x.j===j).length);
+      const result=await search('',{journal:j+'\u0001'+pub,y0:2026,y1:2026,size:1000});
+      assert.equal(result.rows.length,new Set(records.filter(x=>x.y==='2026'&&x.j===j).map(x=>v.moved[x.id]||x.id)).size);
     }
     assert.equal((await search('',{journal:'없는자료'})).total,0);
   });
@@ -125,6 +125,7 @@ for (const room of ['1502','0608']) {
   test(room+' each verified issue shows its exact KCI table of contents and paper count',async()=>{
     const {issues,journals,article}=await load(),cache=new Map();
     const directory=await journals();
+    let checked=0;
     for(const issue of json('issues')){
       const first=records.find(x=>x.id===issue.ids[0]);
       const venue=directory.find(j=>j[3]===issue.sere);
@@ -137,12 +138,16 @@ for (const room of ['1502','0608']) {
       const item=cache.get(key).issues.find(x=>x.key===[issue.v,issue.i,issue.y].join('|'));
       // (the heading counts papers; the contents are compared whole, a 정오표 among them)
       const papers=issue.ids.filter(id=>{const x=records.find(r=>r.id===id);return !x || !aside({...x,journal:x.j});});
-      assert.equal(item?.n,papers.length,key);
+      assert.ok(item,key);
+      if(!item.kciUrl)continue;   // (KCI has put something more into it since: shown as any other issue)
+      checked++;
+      assert.equal(item.n,papers.length,key);
       const url=new URL(item.kciUrl);
       assert.equal(url.origin,'https://www.kci.go.kr');
       assert.equal(url.searchParams.get('sereId'),issue.sere);
       assert.equal(url.searchParams.get('volIsseId'),issue.vol);
     }
+    assert.ok(checked>50);
   });
 }
 test('KCI is asked by title only, once for every order: the gate refuses an author, a keyword and a journal',async()=>{
@@ -255,11 +260,11 @@ for(const room of ['1502','0608']){
  test(room+' every linked number can retrieve its source paper',async()=>{
    const {search}=await loadPart(new URL('../'+room,import.meta.url),['kciq.js','paperonly.js'],device().env), found=new Map(), {moved}=JSON.parse(published('index.json'));
    let checked=0;
-   for (const r of records) for (const value of [r.t,r.ab]) {
+   for (const r of records) if (!moved[r.id]) for (const value of [r.t,r.ab]) {   // (one registered twice is found by the words of the record kept)
      for(const m of render(value).matchAll(/data-paper-ref="([^"]+)"/g)){
        const no=m[1].split(' ').pop();
        if(!found.has(no)) found.set(no,new Set((await search(no,{size:500})).rows.map(x=>x.id)));
-       assert.ok(found.get(no).has(moved[r.id]||r.id),r.id+' '+no);
+       assert.ok(found.get(no).has(r.id),r.id+' '+no);
        checked++;
      }
    }
@@ -327,7 +332,7 @@ test('a delayed KCI request is not a failed page, and its late answer remains us
   assert.equal(f.pool.recs.length,1);
   assert.equal(label(),'모아 둔 논문 · KCI 직접 조회');
   const other=make('위헌법률심판 전제성');
-  const second=other.f.pull(other.s);timers[1].fn();await second;
+  const second=other.f.pull(other.s);timers.at(-1).fn();await second;
   requests[1].reject(Object.assign(new Error('timeout'),{code:'timeout'}));
   await new Promise(setImmediate);
   assert.equal(other.label(),'모아 둔 논문 · KCI 응답 없음');

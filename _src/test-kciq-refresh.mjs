@@ -108,7 +108,7 @@ test('the index is whole: every file is there with the hash its manifest gives',
   for(const [name,hash] of Object.entries(files)) assert.equal(createHash('sha256').update(published(name)).digest('hex').slice(0,10),hash,name);
 });
 test('a journal opened while the index cannot be opened says so and offers another try',async()=>{
-  const node=()=>({innerHTML:'',isConnected:true,querySelector:()=>null,appendChild(x){this.last=x;}});
+  const node=()=>({innerHTML:'',isConnected:true,classList:{remove(){}},querySelector:()=>null,appendChild(x){this.last=x;}});
   const list=node(), cov=node(), told=node(), cols=node(), c=node(); let asked;
   const refused=()=>Promise.reject(Object.assign(new Error('kciq'),{code:'unavailable'}));
   const {journalView}=await loadPart(new URL('site/shelf/',import.meta.url),'app-papers-find.js',{

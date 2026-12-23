@@ -1,9 +1,10 @@
 // 책장 (app.js's part): going back (the history), small UI parts (toast, sheet, menus) and formats
 import * as api from './api.js';
-import { shared, gradeSVG, naming, $, unbidi, esc, el, unreached, offline, S, I, VIEWS, isSrc, lockShown, fileById, folderById, childFolders } from './app.js';
+import { shared, gradeSVG, naming, $, unbidi, esc, el, unreached, offline, S, I, VIEWS, isSrc, lockShown, fileById } from './app.js';
 import { markName } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
+import { paintSteps } from './app-steps.js';
 import { paperOrigins } from './app-paper-sheet.js';
 import { courtSheet, courtPost, ruleSheet, holdingSheet, caseSheet } from './app-bills.js';
 import { doOps } from './app-list.js';
@@ -15,11 +16,14 @@ const closeMenus = () => document.querySelectorAll('.menu-wrap').forEach((m) => 
 let popThen = null;   // (a step back the app itself took: what it goes on with)
 const stepBack = (fn) => { popThen = fn; history.back(); };
 const stepping = () => !!popThen;
+// (Back or Forward pressed on the lock: what is under it stays, and once the lock is open the history goes to its place again)
+addEventListener('unlocked', () => { const at = shared.lastDepth, n = at - (history.state?.depth ?? at); if (n) { popThen = () => { shared.lastDepth = at; }; history.go(n); } });
 function onPop(e) {
+  if (lockShown && !popThen && !sheetBack) return;
+  const st = stepTo(e && e.state);
   if (popThen) { const fn = popThen; popThen = null; shared.lastDepth = (history.state && history.state.depth) || 0; fn(); return; }
   if (menuPop) { shared.lastDepth = (history.state && history.state.depth) || 0; paintBack(); menuPop(); return; }
   if (sheetBack) { sheetBack = false; shared.lastDepth = (history.state && history.state.depth) || 0; paintBack(); return; }   // (a sheet closed by its ✕, Esc or a button took its own place in the history away)
-  const st = e && e.state;
   shared.lastDepth = (st && st.depth) || 0;
   if (S.readerId && !/#r=/.test(location.hash)) {
     // (the screen under the paper is the one the history goes back to — after 다듬기로 보내기 it was not the one left)
@@ -44,7 +48,24 @@ function onPop(e) {
   } else { closeRail(); paintBack(); }   // back from a sheet: the screen under it stays as it was
   if (st.sheet && st.rec) reopenSheet(st.rec);   // a decision's sheet, where it was left
 }
+// a screen left by a step in the history (and the sheet over it): where it was, kept by its place's key and written into that
+// place once a step comes back to it — the history lets only the place one is at be written
+const leftAt = new Map();
+let hereKey;   // (the place on screen)
+function stepTo(st) {
+  const c = $('.content'), box = document.querySelector('.sheet-wrap .sheet');
+  if (!S.readerId) leftAt.set(hereKey, { nav: navNow(), at: c && !S.q ? whereAt(c) : {}, sheet: box && placeOf(box) });
+  if (!st || !st.nav) return st;   // (a paper: the screen under it stays)
+  hereKey = st.key;
+  const x = leftAt.get(hereKey); leftAt.delete(hereKey);
+  if (!x || !sameNav(x.nav, st.nav)) return st;
+  st = { ...st, ...x.at, ...(st.rec && x.sheet ? { rec: { ...st.rec, ...x.sheet } } : {}) };
+  history.replaceState(st, '');
+  return st;
+}
 // the screen a place in the history keeps, put back as it was left (its question, its scroll)
+let stepped = false;
+const isStep = () => stepped;   // (the screen being drawn is one gone back to)
 function applyNav(st) {
   const n = st.nav;
   const c0 = $('.content'); if (c0 && !S.q) secScroll.set(secKey(), c0.scrollTop);   // (the menu left by going back: where it was, for its next visit)
@@ -52,29 +73,33 @@ function applyNav(st) {
   S.lq = n.lq || ''; S.cq = n.cq || ''; S.aq = n.aq || ''; S.pq = n.pq || ''; if (n.pk !== undefined) S.pk = n.pk; if (n.ps !== undefined) S.ps = n.ps; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || ''; S.nar = n.nar || null;
   S.lold = n.lo || null;
   const fi = $('.find input'); if (fi) fi.value = '';
-  render(); closeRail(); paintBack();
+  stepped = true; try { render(); } finally { stepped = false; }
+  closeRail(); paintBack();
   scrollBackTo(st.scroll || 0);
 }
 // back to y on the screen now shown: the answers come a moment later, so once the screen is long enough again (for up to 3 s);
 // given up when another screen comes first
-let scrollSeq = 0;
+let scrollSeq = 0, yet = null;   // (yet: the line still to be reached)
 function scrollBackTo(y) {
   const c = $('.content'); if (!c) return;
   const my = ++scrollSeq, key = history.state && history.state.key;
   const busy = () => c.getAttribute('aria-busy') === 'true' && !!c._staged;   // (the screen still on its way: the last one stays where it is)
-  if (!busy()) c.scrollTop = 0;
+  const left = c._left; c._left = false;   // (an answer put back as it was left: there at once)
+  if (!busy()) c.scrollTop = left ? y : 0;
   const t0 = Date.now();
   let reset = !busy(), till = 0, touched = false;
-  for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { touched = true; }, { once: true, capture: true, passive: true });
+  yet = reset && Math.abs(c.scrollTop - y) < 2 ? null : y;
+  const there = () => { if (my === scrollSeq) yet = null; };
+  for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { touched = true; there(); }, { once: true, capture: true, passive: true });
   const tick = () => {
-    if (my !== scrollSeq || !c.isConnected || (history.state && history.state.key) !== key) return;
+    if (my !== scrollSeq || !c.isConnected || (history.state && history.state.key) !== key) { there(); return; }
     if (busy() && Date.now() - t0 < 3000) { setTimeout(tick, 30); return; }
     if (!reset) { reset = true; c.scrollTop = 0; }
-    if (!(y > 0)) return;
+    if (!(y > 0)) { there(); return; }
     if (touched) return;   // (scrolled or typed in meanwhile: left alone)
     // (watched a little longer once there: the answer drawn over a screen just as long can move it again)
     const max = c.scrollHeight - c.clientHeight, late = Date.now() - t0 > 3000;
-    if (max >= y - 2 || late) { if (Math.abs(c.scrollTop - Math.min(y, max)) > 1) c.scrollTop = Math.min(y, max); till ||= Date.now() + 900; }
+    if (max >= y - 2 || late) { if (Math.abs(c.scrollTop - Math.min(y, max)) > 1) c.scrollTop = Math.min(y, max); there(); till ||= Date.now() + 900; }
     if (!late && !(till && Date.now() > till)) setTimeout(tick, 90);
   };
   if (reset && !(y > 0)) return;
@@ -90,7 +115,7 @@ const narrowedTo = () => (S.nar && S.nar.q === (S.pq || '').trim() ? S.nar : {})
 const navNow = () => ({ kind: S.view.kind, folder: S.view.folder || null, lq: S.view.kind === 'law' ? S.lq || '' : '', cq: S.view.kind === 'cases' ? S.cq || '' : '', aq: S.view.kind === 'all' ? S.aq || '' : '', pq: S.view.kind === 'papers' ? S.pq || '' : '', pk: S.pk, ps: S.ps, pjv: S.pjv || '', pj: S.pj || '', ks: S.ks || '', nar: S.view.kind === 'papers' && narrowedTo().q ? { ...S.nar } : null,
   lo: S.view.kind === 'law' && S.lold && S.lold.q === S.lq ? S.lold : null });   // (an article opened from a citation of its old text)
 const navHash = (n) => (n.kind === 'all' ? '#find' + (n.aq ? '=' + encodeURIComponent(n.aq) : '') : n.kind === 'law' ? '#law' + (n.lq ? '=' + encodeURIComponent(n.lq) : '') : n.kind === 'cases' ? '#cases' + (n.cq ? '=' + encodeURIComponent(n.cq) : '') : n.kind === 'papers' ? '#papers' + (n.pq ? '=' + encodeURIComponent(n.pq) : '') : n.kind === 'memos' ? '#memos' : n.kind === 'trash' ? '#trash' : n.kind === 'write' ? '#write' : n.folder ? '#f=' + n.folder : '#');
-const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.aq || '') === (b.aq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '') && !a.nar?.raw === !b.nar?.raw;
+const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.aq || '') === (b.aq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '') && !a.nar?.raw === !b.nar?.raw && JSON.stringify(a.lo || null) === JSON.stringify(b.lo || null);
 // what the papers on screen are narrowed to: the first narrowing takes a place of its own, so going back undoes it
 const narrowIn = (n) => (n.kind === 'papers' ? [n.pk ?? 'ARTICLE', n.pj || '', n.nar?.years || '', !!n.nar?.open] : []);
 const sameChoice = (a, b) => narrowIn(a).join('|') === narrowIn(b).join('|');
@@ -107,7 +132,7 @@ function nav(how = 'push') {
   // (from: the menu of the place before this one — the ‹ in a search box goes back only within its own menu)
   const push = (typed) => history.pushState({ nav: n, depth: (st.depth || 0) + 1, typed, key, from: cur.kind || '' }, '', url);
   const put = (typed) => history.replaceState({ nav: n, depth: st.depth || 0, typed, key, from: st.from || '' }, '', url);
-  if (!cur) history.replaceState({ nav: n, depth: 0, typed: how === 'typing', key, from: st.from || '' }, '', url);
+  if (!cur) history.replaceState({ nav: n, depth: st.depth || 0, typed: how === 'typing', key, from: st.from || '' }, '', url);
   else if (how === 'view' && !st.sheet && cur.kind === n.kind) history.replaceState({ ...st, nav: n, typed: false }, '', url);
   else if (how === 'narrow' && !st.sheet && cur.kind === n.kind) { if (st.typed) history.replaceState({ ...st, typed: false }, ''); push(false); history.replaceState({ ...history.state, narrow: true }, ''); }
   else if (st.sheet && st.rec) push(how === 'typing');   // from a decision's sheet: it keeps its place, to come back to
@@ -118,7 +143,7 @@ function nav(how = 'push') {
     if (how !== 'typing' && (n.pjv || '')) push(false);
     else put(how === 'typing');
   } else if (!sameNav(cur, n)) push(how === 'typing');
-  shared.lastDepth = (history.state && history.state.depth) || 0;
+  shared.lastDepth = (history.state && history.state.depth) || 0; hereKey = history.state && history.state.key;
   paintBack();
 }
 // an answer that came while typing and was then used (a paper opened, an order chosen, 더 보기, a link): a question asked, no
@@ -131,15 +156,17 @@ function keepAsked(e) {
 document.addEventListener('click', keepAsked, true);
 // what was being typed is an answer used: a place of its own from here on
 function asAsked() { const st = history.state; if (st && st.nav && st.typed && !st.sheet) history.replaceState({ ...st, typed: false }, ''); }
+// how a screen stands: the line it is at, or is still to be brought back to (one whose answer is on its way: its top), and a
+// whole law's chapters opened (back from an article, they are open again where they were)
+function whereAt(c) {
+  if (c.getAttribute('aria-busy') === 'true' || c.querySelector(':scope > [aria-busy="true"]')) return { scroll: yet || 0 };
+  return { scroll: yet ?? c.scrollTop, ...(S.view.kind === 'law' ? { folds: [...c.querySelectorAll('.law-whole .lw-fold')].map((d, i) => (d.open ? i : -1)).filter((i) => i >= 0) } : {}) };
+}
 // before a screen is changed: how far it is scrolled, kept with it (so going back returns there)
 function noteScroll() {
   const st = history.state, c = $('.content');
   if (c && !S.q && !S.readerId) secScroll.set(secKey(), c.scrollTop);
-  if (st && st.nav && !st.typed && !st.sheet && c) {
-    // (a whole law's chapters opened, kept with the place too: back from an article, they are open again where they were)
-    const folds = S.view.kind === 'law' ? [...c.querySelectorAll('.law-whole .lw-fold')].map((d, i) => (d.open ? i : -1)).filter((i) => i >= 0) : null;
-    history.replaceState({ ...st, scroll: c.scrollTop, ...(folds ? { folds } : {}) }, '');
-  }
+  if (st && st.nav && !st.typed && !st.sheet && c) history.replaceState({ ...st, ...whereAt(c) }, '');
 }
 // ‹ beside the search box, when the screen to go back to is of this same menu (an app on the home screen has no back button
 // of its own): 판례 → 판례's earlier question, never 판례 → 다듬기 from a ‹ that reads as 'back in this search'. The magnifier
@@ -162,13 +189,7 @@ function answerTop(first) {
   const c = $('.content'), t = c && c.querySelector(':scope > .law-top.pin:not(.is-stale)');
   if (c) c.scrollTop = t && !first ? Math.min(c.scrollTop, Math.max(0, t.querySelector('.law-find').offsetTop + 4 - PIN_GAP)) : 0;
 }
-function paintBack() {
-  const st = history.state;
-  // (전체 · 논문 · 판례 · 법령 are one menu, 자료 검색: ‹ goes back across the switch between them too)
-  const can = !!(st && st.depth > 0 && st.nav && st.from && (st.from === st.nav.kind || (isSrc(st.from) && isSrc(st.nav.kind))));
-  pinTop();
-  document.querySelectorAll('.law-top .nav-back').forEach((b) => { if (b.hidden !== !can) b.hidden = !can; const ico = b.parentElement && b.parentElement.querySelector('.lf-ico'); if (ico && ico.hidden) ico.hidden = false; });
-}
+function paintBack() { pinTop(); paintSteps(); }   // (after every step in the history)
 
 /* ================= small UI parts ================= */
 let toastT = null;
@@ -187,10 +208,18 @@ function copiedMark() {
   if (plain) { b.style.minWidth = w + 'px'; lab.textContent = '복사했습니다'; }
   setTimeout(() => { b.classList.remove('is-copied'); if (plain) { if (lab.textContent === '복사했습니다') lab.textContent = was; b.style.minWidth = ''; } }, 1600);
 }
+// (over the reader: above whichever of its floating controls it would lie on — the pages and zoom, the tools, 돌아가기)
+function clearOf(t) {
+  const bars = [...document.querySelectorAll('.reader-host :is(.rd-ind, .rd-tools, .rd-walk, .rd-ret)')].filter((x) => getComputedStyle(x).visibility !== 'hidden').map((x) => x.getBoundingClientRect()).filter((b) => b.width);
+  if (!bars.length) return;
+  const was = parseFloat(getComputedStyle(t).bottom), h = t.offsetHeight, half = t.offsetWidth / 2 + 8, mid = innerWidth / 2; let foot = was;
+  for (const b of bars.sort((a, c) => c.bottom - a.bottom)) if (b.left < mid + half && b.right > mid - half && innerHeight - b.bottom < foot + h + 8 && innerHeight - b.top > foot - 8) foot = innerHeight - b.top + 10;
+  if (foot > was) t.style.bottom = foot + 'px';
+}
 function toast(msg, ms = 2600, action) {
   if (!action && /^복사했습니다|를 복사했습니다$/.test(String(msg))) copiedMark();
   const t = $('.toast') || (() => { const x = el('div', 'toast'); document.body.appendChild(x); return x; })();
-  t.textContent = '';
+  t.textContent = ''; t.style.bottom = '';
   const m = el('span', 'toast-m'); m.textContent = msg; t.appendChild(m);
   t.hidden = false; t.classList.add('in');
   t.classList.toggle('has-act', !!action);
@@ -198,9 +227,35 @@ function toast(msg, ms = 2600, action) {
   t.classList.toggle('over-up', narrow() && !document.querySelector('.reader-host') && !!document.querySelector('.uploads:not([hidden])'));   // (a phone: above the upload panel, not over its rows)
   t.setAttribute('role', 'status');
   if (action) { const b = el('button', 'toast-act'); b.type = 'button'; b.textContent = action.label; b.onclick = () => { hideToast(); action.fn(); }; t.appendChild(b); }
+  if (t.classList.contains('over-tools')) clearOf(t);
   clearTimeout(toastT); toastT = setTimeout(hideToast, ms);
 }
 function hideToast() { const t = $('.toast'); if (t) { t.classList.remove('in'); t.hidden = true; } }
+// clicked twice fast: a button of a toast, a menu or a window has gone at the first click, a folder or a paper has opened. The second
+// is not for what stands there now; and none closes a menu or a window by falling beside it: it is the first that has just opened it
+let first = '', down = null;
+addEventListener('pointerdown', (e) => { down = e.target; }, true);
+addEventListener('click', (e) => {
+  if (down && down !== e.target && e.target.matches?.('.sheet-wrap, .rd-jump')) { e.preventDefault(); e.stopPropagation(); return; }   // (words swept out of a window and let go beside it: not a press beside it)
+  const at = (x) => e.target.closest?.(x), row = at('.row')?.dataset, on = ['.toast', '.menu-wrap', '.sheet-wrap'].find(at) || row?.fid || row?.file;
+  if (e.detail < 2) first = on?.[0] !== '.' || at('button') ? on : '';
+  else if ((first && on !== first) || e.target.matches?.('.menu-wrap, .sheet-wrap')) { e.preventDefault(); e.stopPropagation(); }
+}, true);
+
+/* The phone's back takes away what lies over the screen — the reader's panel, a menu, the left menu, picking — before it leaves
+   the screen (Android asks for the close; no place in the history is taken). What was opened over it since with a place of its
+   own there — a sheet, 옮길 곳 — goes first. fn does it; what is returned lets go of it. With a mouse Esc is each one's own. */
+function backCloses(fn) {
+  if (!window.CloseWatcher || !matchMedia('(pointer: coarse)').matches) return () => {};
+  const depth = () => (history.state && history.state.depth) || 0, at = depth();
+  let w;
+  const wait = () => { w = new window.CloseWatcher(); w.onclose = () => {
+    if (lockShown) addEventListener('unlocked', wait, { once: true });   // (pressed on the lock: heard again once that is open)
+    else if (depth() > at) { wait(); history.back(); } else fn();
+  }; };
+  wait();
+  return () => { removeEventListener('unlocked', wait); w.destroy(); };
+}
 
 // A sheet takes the focus (Tab stays in it), Escape closes it as ✕ does, and the focus goes back to what opened it. A sheet
 // that replaces another gives the focus back to what opened the first.
@@ -222,13 +277,22 @@ function sheetRec(rec, html) {
   if (!S.readerId && st && st.sheet && st.nav) {
     const h = navHash(st.nav), open = rec.no && /^#(?:find|cases|law)/.test(h) ? '&open=' + encodeURIComponent(rec.no) : '';
     history.replaceState({ ...st, rec: { ...rec, trail: (rec.trail || []).slice(-6) } }, '', location.pathname + location.search + (h === '#' ? '' : h) + open);
+    paintBack();
   }
   return box;
 }
-// leaving a sheet for a screen it links to: the sheet's place stays in the history (with how far it was scrolled)
-function leaveSheet() {
+// where a sheet is being read: how far down, and which of its folds are open — each by its own name and its turn among those
+// of that name, so a part that is drawn late (what the decision cites, as a map) never stands for another
+const foldsOf = (box) => { const n = {}; return [...box.querySelectorAll('details')].map((d) => { const k = d.dataset.part || d.className; n[k] = (n[k] || 0) + 1; return [k + ':' + n[k], d]; }); };
+const placeOf = (box) => ({ scroll: box.scrollTop, open: foldsOf(box).filter(([, d]) => d.open).map(([k]) => k) });
+function noteSheet() {
   const st = history.state, box = document.querySelector('.sheet-wrap .sheet');
-  if (!S.readerId && st && st.sheet && st.rec && box) history.replaceState({ ...st, rec: { ...st.rec, scroll: box.scrollTop } }, '');
+  if (!S.readerId && st && st.sheet && st.rec && box) history.replaceState({ ...st, rec: { ...st.rec, ...placeOf(box) } }, '');
+}
+// leaving a sheet for a screen it links to: the sheet's place stays in the history (with where it was being read)
+function leaveSheet() {
+  const st = history.state;
+  noteSheet();
   if (!(st && st.sheet && st.rec)) { closeSheet(); return; }
   closeSheet(true); sheetFrom = null;
 }
@@ -236,23 +300,35 @@ function reopenSheet(rec) {
   const go = { paper: paperOrigins.get(rec.key), case: () => caseSheet(rec.no, rec.trail || [], rec.hint || {}), court: () => courtSheet(rec.no, rec.trail || []), post: () => courtPost(rec.ref), holding: () => holdingSheet(rec.seq, rec.title, rec.q || '', rec.trail || []), rule: () => rec.row && ruleSheet(rec.t, rec.row) }[rec.kind];
   if (!go) return false;
   go();
-  const box = document.querySelector('.sheet-wrap .sheet'), y = rec.scroll || 0;
-  if (box && y > 0) {   // (its text comes a moment later: back to where it was once it is long enough, for up to 4 s)
-    const t0 = Date.now();
-    const tick = () => { if (!box.isConnected) return; if (box.scrollHeight - box.clientHeight >= y - 2 || Date.now() - t0 > 4000) { box.scrollTop = y; return; } setTimeout(tick, 80); };
+  const box = document.querySelector('.sheet-wrap .sheet'), y = rec.scroll || 0, open = rec.open || [];
+  if (box && (y > 0 || open.length)) {
+    // (its text comes a moment later: its folds as they were, then — filled by then — back to where it was once it is long
+    // enough, for up to 4 s; given up when the reader begins to read)
+    const t0 = Date.now(), set = new Set();
+    let touched = false;
+    for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) box.addEventListener(ev, () => { touched = true; }, { once: true, capture: true, passive: true });
+    const tick = () => {
+      if (!box.isConnected || touched) return;
+      let n = 0;
+      if (rec.open) for (const [k, d] of foldsOf(box)) if (!set.has(k)) { set.add(k); if (d.open !== open.includes(k)) { d.open = !d.open; n++; } }
+      const late = Date.now() - t0 > 4000;
+      if (late || (!n && open.every((k) => set.has(k)) && box.scrollHeight - box.clientHeight >= y - 2)) { box.scrollTop = y; return; }
+      setTimeout(tick, 80);
+    };
     setTimeout(tick, 60);
   }
   return true;
 }
 function sheet(html) {
   const from = document.querySelector('.sheet-wrap') ? sheetFrom : document.activeElement;
-  if (sheetChain) { const b0 = document.querySelector('.sheet-wrap .sheet'), s0 = history.state; if (b0 && s0 && s0.rec) history.replaceState({ ...s0, rec: { ...s0.rec, scroll: b0.scrollTop } }, ''); }
+  if (sheetChain) noteSheet();
   closeSheet(true);
   sheetFrom = from;
   const st = history.state;
-  if (!S.readerId && st && st.nav && (!st.sheet || sheetChain)) { if (!st.sheet) noteScroll(); history.pushState({ ...history.state, sheet: true, rec: null, typed: false, depth: (st.depth || 0) + 1, chain: st.sheet ? (st.chain || 0) + 1 : 0, key: Math.random().toString(36).slice(2) }, '', location.href); shared.lastDepth = history.state.depth; paintBack(); }
+  if (!S.readerId && st && st.nav && (!st.sheet || sheetChain)) { if (!st.sheet) noteScroll(); history.pushState({ ...history.state, sheet: true, rec: null, typed: false, depth: (st.depth || 0) + 1, chain: st.sheet ? (st.chain || 0) + 1 : 0, key: Math.random().toString(36).slice(2) }, '', location.href); shared.lastDepth = history.state.depth; hereKey = history.state.key; paintBack(); }
   const w = el('div', 'sheet-wrap', `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><button class="ib sheet-x" aria-label="닫기">${I.close}</button>${html}</div>`);
-  document.body.appendChild(w);
+  (document.querySelector('dialog[open]') || document.body).appendChild(w);   // (asked in a memo's window it goes in there: nothing outside stands above a native window)
+  if (S.readerId) w._free = backCloses(() => closeSheet());   // (over a paper it has no place in the history)
   const box = $('.sheet', w), h = $('h2, h3', box);
   if (h) { h.id = h.id || 'sh-' + rid(6); box.setAttribute('aria-labelledby', h.id); }
   requestAnimationFrame(() => w.classList.add('in'));
@@ -261,8 +337,9 @@ function sheet(html) {
   return box;
 }
 function closeSheet(keepFocus) {
+  if (!keepFocus && !sheetQuiet) noteSheet();   // (so Forward opens it again at its line)
   const had = document.querySelectorAll('.sheet-wrap');
-  had.forEach((w) => { w.remove(); if (w._closed) w._closed(); });
+  had.forEach((w) => { w.remove(); if (w._free) w._free(); if (w._closed) w._closed(); });
   if (keepFocus || !had.length) return;
   // its place in the history goes too — unless the same moment opens another sheet, or goes on to another screen (nav: that
   // screen takes the place)
@@ -327,7 +404,7 @@ const dateIn = (v) => {
   if (m[3] && !(d >= 1 && d <= new Date(+m[1], mo, 0).getDate())) return null;
   return m[1] + (mo ? '-' + String(mo).padStart(2, '0') + (d ? '-' + String(d).padStart(2, '0') : '') : '');
 };
-function pubEditSheet(f, prefill) {   // (prefill: an offered line, from 정보 확인's 고치기)
+function pubEditSheet(f, prefill) {   // (prefill: an offered line)
   const i = prefill || infoOf(f) || {};
   const fld = (k, label, v, ph = '') => `<label class="field"><span>${esc(label)}</span><input type="text" name="${k}" value="${esc(v || '')}" maxlength="120"${ph ? ` placeholder="${esc(ph)}"` : ''}></label>`;
   const box = sheet(`<h2>학술지 정보 수정</h2><p class="sheet-p small">${esc(stem(f.name))}</p>`
@@ -446,7 +523,7 @@ function menu(rect, items, current, head) {
     }
     requestAnimationFrame(() => w.classList.add('in'));
     const done = (v) => {
-      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('keydown', onKey, true); free();
       w.classList.remove('in'); w.classList.add('out');
       setTimeout(() => w.remove(), 140);
       const at = document.activeElement;
@@ -454,6 +531,7 @@ function menu(rect, items, current, head) {
       resolve(v);
     };
     w._close = () => done(null);
+    const free = backCloses(w._close);
     const btns = () => [...m.querySelectorAll('.mi-b:not([disabled])')];
     const onKey = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); done(null); return; }
@@ -473,7 +551,7 @@ function menu(rect, items, current, head) {
 /* ================= formats ================= */
 function size(b) { if (!b) return '0MB'; if (b < 1024 * 1024) return Math.max(1, Math.round(b / 1024)) + 'KB'; if (b < 1024 ** 3) return (b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0) + 'MB'; return (b / 1024 ** 3).toFixed(1) + 'GB'; }
 function date(t) { if (!t) return ''; const d = new Date(t), n = new Date(); return d.getFullYear() === n.getFullYear() ? `${d.getMonth() + 1}월 ${d.getDate()}일` : `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`; }
-function keepLeft(t) { const d = Math.ceil((t + 7 * 86400e3 - Date.now()) / 86400e3); return d > 1 ? `${d}일 뒤 완전히 지워짐` : '곧 완전히 지워짐'; }   // the server keeps the trash for 7 days
+function keepLeft(t) { const d = Math.ceil((t + 7 * 86400e3 - Date.now()) / 86400e3); return d > 1 ? `${d}일 뒤 삭제` : '곧 삭제'; }   // the server keeps the trash for 7 days
 function pageOf(s, pages) { const o = Number.isInteger(s.o) ? s.o : null; return o == null ? `${s.page + 1} / ${pages}쪽` : `${s.page + 1 + o >= 1 ? s.page + 1 + o : '표지'} / ${pages + o}쪽`; }   // same numbers as the reader (표지: before the page printed 1)
 function ago(t) { if (!t) return ''; const s = (Date.now() - t) / 1000; if (s < 90) return '방금'; if (s < 3600) return Math.round(s / 60) + '분 전'; if (s < 86400) return Math.round(s / 3600) + '시간 전'; if (s < 86400 * 7) return Math.round(s / 86400) + '일 전'; return date(t); }
 function stem(n) { return unbidi(n || '').replace(/\.(?:pdf|hwpx?)$/i, ''); }
@@ -515,4 +593,4 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { asAsked, answerTop, afterSheet, isNarrow, stepBack, stepping, narrowedTo, isDoc, onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, leaveSheet, reopenSheet, sheet, closeSheet, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { isStep, asAsked, answerTop, backCloses, afterSheet, isNarrow, stepBack, stepping, narrowedTo, isDoc, onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

@@ -98,14 +98,14 @@ for (const dir of ['site/shelf', '../1502']) {
     const server = { ui: {}, clash: null }, index = { folders: ['d1', 'd2'].map((id) => ({ id, name: '폴더 ' + id, parent: null })), files: ['f1', 'f2'].map((id) => ({ id, name: id + '.pdf', folder: null })) };
     const copy = (v) => JSON.parse(JSON.stringify(v));
     const device = async () => {
-      const m = await loadPart(new URL(dir, import.meta.url), ['app-prefs.js', 'app-wip.js'], {
-        S: { indexSrc: 'server', index }, liveFiles: () => index.files, fileById: (id) => index.files.find((f) => f.id === id), folderById: (id) => index.folders.find((d) => d.id === id), recSoon() {}, toast() {}, isDoc: () => false,
+      let undo; const m = await loadPart(new URL(dir, import.meta.url), ['app-prefs.js', 'app-wip.js'], {
+        S: { indexSrc: 'server', index }, I: {}, shortLaw: (x) => x, laws: { LAWS: {}, artLabel: (a) => `제${a.art}조`, oldLaw: () => null, lawOf: async () => null }, bills: { byAssembly: () => false }, cases: { byLawAll: async () => ({ total: 5, miss: '' }) }, precq: { citingAll: async () => ({ total: 7, miss: '' }) }, document: { querySelectorAll: () => [] }, liveFiles: () => index.files, fileById: (id) => index.files.find((f) => f.id === id), folderById: (id) => index.folders.find((d) => d.id === id), recSoon() {}, toast: (t, ms, o) => { if (o) undo = o.fn; }, isDoc: () => false,
         $: () => null, renderBg() {}, favShow() {}, kciMerge() {}, favMerge() {}, favPush() {}, FV: { q: {} }, navigator: { onLine: true }, store: { get: async () => null, put: async () => {} },
         api: { base: () => 'http://x', hasToken: () => true, authHeader: () => ({}), getPrefs: async () => { const v = copy({ ui: server.ui }); if (server.clash) await server.clash(); return v; } },
         fetch: async (u, o) => { for (const [k, x] of Object.entries(JSON.parse(o.body).ui)) if (!server.ui[k] || x.at >= server.ui[k].at) server.ui[k] = x; return { ok: true, json: async () => copy({ ui: server.ui }) }; },
         setTimeout: () => 0, clearTimeout() {},
       }, { expose: ['uiPull', 'uiPush'] });
-      return { ...m, on: () => [...index.folders.map((d) => d.id).filter(m.wipFolder), ...index.files.filter(m.wipFile).map((f) => f.id)] };
+      return { ...m, undo: () => undo(), on: () => [...index.folders.map((d) => d.id).filter(m.wipFolder), ...index.files.filter(m.wipFile).map((f) => f.id)] };
     };
     return { server, a: await device(), b: await device() };
   }
@@ -117,6 +117,16 @@ for (const dir of ['site/shelf', '../1502']) {
     assert.deepEqual([a.on(), b.on()], [['d1', 'd2'], ['d1', 'd2']]);
     a.wipToggle({ folder: 'd1' }); await a.uiPush(); await b.uiPull();   // (taken back on one, it does not come back from the other)
     assert.deepEqual([a.on(), b.on()], [['d2'], ['d2']]);
+  });
+  test(dir + ' two devices: an article watched or let go on one is so on both, whatever the other counts from its older list', async () => {
+    const { server, a, b } = await pair(), names = (d) => d.watchList().map((w) => w.art), of = (art) => ({ law: '가상법', art });
+    await a.watchToggle(of(1)); await a.watchToggle(of(3)); await a.uiPush(); await b.uiPull(); assert.deepEqual(names(b), [3, 1]);
+    await a.watchToggle(of(22)); await a.watchToggle(of(3)); await a.uiPush();   // (one more, one less)
+    b.watchSeen(of(1), { hj: 9, ct: 9, bl: null }); b.watchSeen(of(3), { hj: 9, ct: 9, bl: null }); await b.uiPush(); await a.uiPull();
+    assert.deepEqual([names(a), names(b)], [[22, 1], [22, 1]]); assert.equal(a.watchList()[1].seen.hj, 9);
+    a.undo(); await a.uiPush(); await b.uiPull(); assert.deepEqual([names(a), names(b)], [[3, 22, 1], [3, 22, 1]]);   // (되돌리기)
+    const { at } = server.ui.watch; for (const d of [a, b]) { await d.uiPull(); await new Promise(setImmediate); } assert.equal(server.ui.watch.at, at);
+    for (let n = 101; n < 140; n++) { await a.watchToggle(of(n)); if (n % 2) await a.watchToggle(of(n)); } assert.deepEqual([names(a).length, names(a).includes(1), names(a).includes(138), names(a).includes(139)], [22, true, true, false]);   // (those let go take no one's place)
   });
   test(dir + ' two devices at the same moment: both words are kept in the end, and nothing is sent for ever', async () => {
     const { server, a, b } = await pair();

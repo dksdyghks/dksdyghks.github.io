@@ -1,11 +1,11 @@
 // 책장 (app.js's part): 스캔본 글자 읽기 (OCR)
 import * as api from './api.js';
 import * as store from './store.js';
-import { pdfkit, A, naming, kci, unreached, offline, S, syncTags, syncOn, readerSync, liveFiles, folderTrashed, fileById } from './app.js';
+import { pdfkit, A, naming, kci, unreached, offline, S, syncOn, readerSync, liveFiles, folderTrashed, fileById } from './app.js';
 import { renderBg } from './app-draw.js';
 import { renderUsage } from './app-shelf.js';
 import { textOf } from './app-tables.js';
-import { applyPending } from './app-list.js';
+import { takeIndex } from './app-list.js';
 import { getBytes } from './app-reading.js';
 import { whenReaderIdle } from './app-marks.js';
 import { notePaper, paperOf, stampPaper, stamped, readings, nameFree, confirmOf, confirmLater, settleRecord, libSoon } from './app-paper-info.js';
@@ -95,8 +95,7 @@ async function ocrFile(f, mod, auto) {
     const t = (await textOf(f).catch(() => null)) || await pdfkit.textIndex(doc, A);
     const todo = await pdfkit.picturePages(doc, t.pages);
     if (!todo.length) {   // no page is a picture: not a scan after all
-      const r = await api.ops([{ op: 'updateFile', id: f.id, set: { scan: 0 } }]);
-      S.index = r.index; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); syncTags.lib = '';
+      await takeIndex((await api.ops([{ op: 'updateFile', id: f.id, set: { scan: 0 } }])).index);
       if (S.reader) { renderUsage(); readerSync(); } else renderBg();
       return 'none';
     }
@@ -142,8 +141,7 @@ async function ocrFile(f, mod, auto) {
     const set = { ocr: when, text: true };
     const now = fileById(f.id);
     if (nameFree(now) && pages[0] && saved.pages[0] && c && c.name) set.name = c.name + '.pdf';   // still its file name: named 저자_제목 when sure
-    const r = await api.ops([{ op: 'updateFile', id: f.id, set }]);
-    S.index = r.index; applyPending(await store.get('kv', 'pendingOps')); await store.put('kv', 'index', S.index); syncTags.lib = '';
+    await takeIndex((await api.ops([{ op: 'updateFile', id: f.id, set }])).index);
     await store.del('kv', 'ocr:' + f.id); for (const i of todo) await store.del('kv', key(i));
     if (S.reader && S.readerId === f.id) { const rd = S.reader; whenReaderIdle(rd, () => rd.setOcr(data.pages, t)); }
     if (S.reader) { renderUsage(); readerSync(); } else renderBg();

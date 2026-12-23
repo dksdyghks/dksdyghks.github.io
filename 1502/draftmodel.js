@@ -43,6 +43,53 @@ export function addLink(b, source, at = b.text.length) {
   return l ? { ...b, links: [...b.links, l].sort((x, y) => x.at - y.at) } : b;
 }
 export const dropLink = (b, id) => ({ ...b, links: b.links.filter((l) => l.id !== id) });
+/* two paragraphs made one (Backspace at the start of b), its footnotes with it; a blank between the two where there is none.
+   An empty one goes and leaves the other as it is. null: a heading with words, or more than a paragraph may hold */
+export function joined(a, b) {
+  const none = (x) => !x.text && !x.links.length;
+  if (none(b)) return a;
+  if (none(a)) return { ...b, id: a.id };
+  if (a.kind !== 'body' || b.kind !== 'body') return null;
+  const head = a.text + (/\S$/.test(a.text) && /^\S/.test(b.text) ? ' ' : ''), text = head + b.text;
+  if (text.length > LIMITS.text || a.links.length + b.links.length > LIMITS.links) return null;
+  return { ...a, text, links: [...a.links, ...b.links.map((l) => ({ ...l, at: l.at + head.length }))] };
+}
+
+/* the way back (Ctrl+Z) and forward again: the draft before each step, and the places ({ id, link, at }; no id: the title) the
+   caret left and came to. One change of the paragraphs, one word typed, one stretch deleted or one paste is a step. */
+export function steps() {
+  const past = [], ahead = [], words = (d) => JSON.stringify([d.title, d.blocks]);
+  let run = null;   // the typing going on: its field, where it began and stands, whether it deletes
+  const mark = (d, from, to = from) => { past.push({ d, from, to }); if (past.length > 300) past.shift(); ahead.length = 0; run = null; };
+  return {
+    mark,
+    // was → text in the field at place (the caret after it: place.at). mid: within a syllable, which is never cut in two
+    typed(d, place, was, text, type = '', mid, t) {
+      const { id, link, at } = place, key = id + ' ' + link, grew = text.length - was.length;
+      const cut = /^delete/.test(type), add = /^insert(?:Text|Comp|FromComp)/.test(type), from = cut ? at : at - Math.max(1, grew);
+      if (run && run.key !== key) run = null;
+      if (add && run && run.over && t - run.t < 60) { past.pop(); run = run.over; }   // (an iPad takes a syllable back to write it anew: not a deletion)
+      if (run && (mid || (cut ? run.cut && (run.at === at || run.at === at - grew)
+        : add && !run.cut && grew >= 0 && from >= run.from && from <= run.at && (from === run.from || !/\s\S/.test(text.slice(from - 1, from + 1)))))) run.over = null;
+      else {
+        const over = cut && grew === -1 && run && !run.cut && run.at === at + 1 ? run : null;
+        mark(d, { ...place, at: cut ? at - grew : from });
+        if (cut || add) run = { key, from, cut, over };
+      }
+      if (run) { run.at = at; run.t = t; }
+      past[past.length - 1].to = place;
+    },
+    step(d, again) {   // → the title and the paragraphs as they were, and the place to go to
+      const from = again ? ahead : past, now = words(d);
+      let x; run = null;
+      do x = from.pop(); while (x && words(x.d) === now);   // (a letter typed and taken away again: nothing to see)
+      if (!x) return null;
+      const { title, blocks } = x.d;
+      x.d = d; (again ? past : ahead).push(x);
+      return { title, blocks, place: again ? x.to : x.from };
+    },
+  };
+}
 
 /* footnotes, numbered through the whole text in reading order. The first citation of a work is written in full and later ones
    as 위의 글 / 앞의 글(주 N); a line the formatter cannot read as a record is given as it was kept. */
@@ -60,9 +107,8 @@ export function notes(draft, opt = {}) {
   const lines = refs.footnotes(cites, { style: opt.style });
   return flat.map((f, i) => {
     const l = f.link;
-    // (a line that is no record is given as it was kept, closed with a period)
-    const { rec } = cites[i], text = rec.type === 'misc' && !lines[i].endsWith('.') ? lines[i] + '.' : lines[i];
-    return { n: i + 1, block: f.block, id: l.id, at: l.at, text, rec };
+    // (every note is closed with one period, a judgment and a statute too, which 인용 복사 and the list write without)
+    return { n: i + 1, block: f.block, id: l.id, at: l.at, text: lines[i] + (/[.?!。…][”"’']*$/.test(lines[i]) ? '' : '.'), rec: cites[i].rec };
   });
 }
 /* the works cited, once each, for the list of references and the RIS · BibTeX files */
@@ -131,7 +177,6 @@ export function parseFile(text, room) {
   try { data = JSON.parse(text.replace(/^\ufeff/, '')); } catch (e) { throw new Error('원고 백업 파일이 아닙니다.'); }
   if (!data || data.format !== FORMAT || data.version !== VERSION || !Array.isArray(data.drafts)) throw new Error('원고 백업 파일이 아닙니다.');
   if (String(data.room) !== String(room)) throw new Error('다른 연구실에서 만든 백업입니다.');
-  if (data.drafts.length > LIMITS.drafts) throw new Error('원고가 너무 많습니다.');
   const out = data.drafts.map(check);
   if (out.some((d) => !d)) throw new Error('읽을 수 없는 원고가 들어 있습니다. 가져오지 않았습니다.');
   return out;

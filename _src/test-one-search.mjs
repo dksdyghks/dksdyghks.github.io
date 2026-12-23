@@ -57,6 +57,14 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.equal(late(0, 0, 100), true);     // … the same height: drawn
     assert.equal(late(250, 0, 140), true);   // above the view: drawn, the view held
     assert.equal(late(0, 4, 140), true);     // below the view
+    // (one that stood as a title alone is filled in, whatever its height)
+    const c = {getBoundingClientRect: () => ({top: 0, bottom: 300})}, row = (height) => ({getBoundingClientRect: () => ({top: 0, bottom: height, height}), replaceWith() {}});
+    assert.deepEqual([redraw(c, row(40), row(60)), redraw(c, row(40), row(60), true)], [false, true]);
+  });
+  test(dir + ' the first screen of 논문 shows what was searched there, as the other kinds do', () => {
+    const src = readFileSync(new URL(dir + '/app-papers-find.js', import.meta.url), 'utf8'), home = src.slice(src.indexOf('<div class="pp-home'));
+    assert.ok(home.indexOf("${recentRow('papers')}") > 0 && home.indexOf("${recentRow('papers')}") < home.indexOf('pp-campus'));
+    assert.ok(src.lastIndexOf('loadRecent()', src.indexOf('<div class="pp-home')) > src.indexOf('import '));   // (read before it is drawn: nothing jumps)
   });
   test(dir + ' the first screen of 논문 shows what was searched there, as the other kinds do', () => {
     const src = readFileSync(new URL(dir + '/app-papers-find.js', import.meta.url), 'utf8'), home = src.slice(src.indexOf('<div class="pp-home'));
@@ -79,6 +87,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       S[k] = '비례 원칙'; const n = navNow(); assert.equal(decodeURIComponent(navHash(n)), h + '=비례 원칙');
       assert.ok(sameNav(n, navNow()) && !seen.some((x) => sameNav(x, n))); seen.push(n);
       S[k] = '다른 것'; assert.ok(!sameNav(n, navNow()));
+      // (an article opened by a citation of its old text has a place of its own)
+      S[k] = '비례 원칙'; S.lold = {q: S[k], old: '2010. 1. 1. 개정 전'}; const then = navNow(); assert.equal(sameNav(n, then), kind !== 'law'); assert.ok(sameNav(then, structuredClone(then))); S.lold = null;
     }
   });
   test(dir + ' the two old lists of recent asks become one', async () => {

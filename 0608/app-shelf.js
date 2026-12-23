@@ -7,12 +7,12 @@ import { paint, setAttr, patchList, narrow, render } from './app-draw.js';
 import { lawView } from './app-law-screens.js';
 import { drawNow, lazyThumbs } from './app-list.js';
 import { wipTag } from './app-wip.js';
-import { keepColors, folderIcon, asIcons, held, holdStill } from './app-folders.js';
+import { keepColors, folderIcon, asIcons, held, spread, holdStill } from './app-folders.js';
 import { compareFile, openFile } from './app-reading.js';
 import { pageLabel, printedOf } from './app-marks.js';
 import { OCR, needsOcr, isScan } from './app-ocr.js';
 import { infoOf, paperBits, offerOf, citeOf, citeReady } from './app-paper-info.js';
-import { isDoc, toast, MI, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
+import { isDoc, backCloses, toast, MI, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
 function renderTabsBtn() {
   pruneTabs();
   const b = $('.tabs-btn'); if (!b) return;
@@ -95,7 +95,8 @@ function tabsPanel(anchor) {
   }
   lazyThumbs();
   requestAnimationFrame(() => w.classList.add('in'));
-  const close = () => { document.removeEventListener('keydown', onKey, true); w.classList.remove('in'); w.classList.add('out'); setTimeout(() => w.remove(), 140); };
+  const close = w._close = () => { document.removeEventListener('keydown', onKey, true); free(); w.classList.remove('in'); w.classList.add('out'); setTimeout(() => w.remove(), 140); };
+  const free = backCloses(close);
   const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
   document.addEventListener('keydown', onKey, true);
   m.focus({ preventScroll: true });
@@ -312,6 +313,7 @@ function renderFolder(c, folder) {
   if (icons) patchShelfRows(fr.grid, folders, [], live);
   patchShelfRows(fr.list, icons ? [] : folders, files, live);
   gridShow(fr, icons, files.length > 0);
+  if (icons) spread(fr.grid, folder ?? null);
 }
 // the folders' icons stand above the papers' list (none: the list alone; no papers: no empty card)
 function gridShow(fr, on, list = true) {
@@ -326,10 +328,10 @@ function listHeadInner(label) {   // the list's heading, with 전체 선택 at i
   const mf = S.view.kind === 'home' && !S.q && S.indexKnown && !narrow() && anyMarked() ? mfHtml() : '';
   return `<h2 class="sec-h">${esc(label)}</h2>${mf}${boxes() ? `<button type="button" class="sec-act" data-selall>${allPicked() ? '선택 해제' : '전체 선택'}</button>` : ''}`;
 }
-function pickAll() {   // everything in this list, or nothing if it already was
+function pickAll(only) {   // everything in this list, or nothing if it already was (only: Ctrl+A, which never lets go)
   const all = shownItems();
-  if (allPicked()) S.select = null;
-  else { S.select = S.select || { files: new Set(), folders: new Set() }; all.files.forEach((id) => S.select.files.add(id)); all.folders.forEach((id) => S.select.folders.add(id)); }
+  if (allPicked()) { if (only) return; S.select = null; }
+  else if (all.files.length + all.folders.length) { const s = S.select ||= { files: new Set(), folders: new Set() }; all.files.forEach((id) => s.files.add(id)); all.folders.forEach((id) => s.folders.add(id)); s.trail = s.run = null; }
   render();
 }
 const ckBox = (on) => `<button type="button" class="ck" data-ck aria-label="선택" aria-pressed="${on ? 'true' : 'false'}">${I.check}</button>`;
@@ -356,7 +358,7 @@ function fileRow(f, extra = '', showFolder = !!S.q) {
     <span class="thumb${isDoc(f) ? ' th-doc' : ''}" data-thumb="${f.thumb ? f.id : ''}">${coverMark(f.stars, drawNow(f))}${readBar(f, s)}${boxes() ? ckBox(sel) : ''}</span>
     <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(titleText(f))}</b><span class="sub">${f.stars === -3 ? `<span class="mk-done">${gradeSVG(-3)}${esc(markName(-3))}</span>` : ''}${wipTag(f)}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
     <span class="here ${S.cached.has(f.id) ? 'on' : ''}" title="${S.cached.has(f.id) ? '이 기기에 받아 둠' : ''}">${S.cached.has(f.id) ? I.device : ''}</span>
-    ${S.select ? '' : `<button class="ib more" data-menu="${f.id}" aria-label="파일 메뉴">${I.more}</button>`}</div>`;
+    ${S.select ? '' : `<button class="ib more" data-menu="${f.id}" aria-label="${esc(titleText(f))} 메뉴">${I.more}</button>`}</div>`;
 }
 
 // the line under a paper's title, in pieces: its author, then where it was published. The journal (and a folder's name) give way with … on a narrow screen, the date never
@@ -373,7 +375,7 @@ function subBits(f, where) {
   if (b && b.d) put('sub-keep', b.d + b.p);
   else if (b && b.p) out.push(`<span class="sub-keep">${b.p}</span>`);   // (' · 권호 확인 필요' carries its own dot)
   if (!(b && (b.j || b.d)) && f.pages) put('sub-keep', f.pages + '쪽');
-  if (isDoc(f)) put('sub-keep', '한글 문서');
+  if (isDoc(f)) put('sub-keep', /x$/i.test(f.name) ? 'HWPX' : 'HWP');
   if (where) put('sub-cut', where);
   if (f.pending) put('sub-keep', '정리하는 중');
   // (a name or a line only one witness gave: a small word at the end, the date still in view — none for a confirmed paper)
@@ -402,8 +404,8 @@ function renderTrash(c) {
   const topFiles = files.filter((f) => f.trashed && !folderTrashed(f.folder));
   if (!fs.length && !topFiles.length) { paint(c, `<div class="empty-big">${I.trash}<p>휴지통이 비어 있습니다</p></div>`); return; }
   paint(c, '<div class="list">' +
-    fs.map((f) => `<div class="row folder"><span class="ficon">${folderIcon(f, 1)}</span><span class="meta"><b>${esc(f.name)}</b><span class="sub"><span class="sub-cut">${date(f.trashed)}에 버림</span><span class="sub-keep"> · ${keepLeft(f.trashed)}</span></span></span><button class="btn small" data-restore-folder="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge-folder="${f.id}">영구 삭제</button></div>`).join('') +
-    topFiles.map((f) => `<div class="row file"><span class="thumb${isDoc(f) ? ' th-doc' : ''}" data-thumb="${f.thumb ? f.id : ''}"></span><span class="meta"><b>${nameHtml(f)}</b><span class="sub"><span class="sub-cut">${size(f.size)} · ${date(f.trashed)}에 버림</span><span class="sub-keep"> · ${keepLeft(f.trashed)}</span></span></span><button class="btn small" data-restore="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge="${f.id}">영구 삭제</button></div>`).join('') + '</div>');
+    fs.map((f) => `<div class="row folder"><span class="ficon">${folderIcon(f, 1)}</span><span class="meta"><b>${esc(f.name)}</b><span class="sub"><span class="sub-keep">${keepLeft(f.trashed)}</span><span class="sub-cut sub-past"> · ${date(f.trashed)}에 버림</span></span></span><button class="btn small" data-restore-folder="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge-folder="${f.id}">영구 삭제</button></div>`).join('') +
+    topFiles.map((f) => `<div class="row file"><span class="thumb${isDoc(f) ? ' th-doc' : ''}" data-thumb="${f.thumb ? f.id : ''}"></span><span class="meta"><b>${nameHtml(f)}</b><span class="sub"><span class="sub-keep">${keepLeft(f.trashed)}</span><span class="sub-cut sub-past"> · ${date(f.trashed)}에 버림 · ${size(f.size)}</span></span></span><button class="btn small" data-restore="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge="${f.id}">영구 삭제</button></div>`).join('') + '</div>');
 }
 
 /* ---------- 보관고: papers deleted for good wait 60 days on the server (under the trash, quietly; none: nothing at all) ----------
@@ -425,7 +427,7 @@ function atticLoad(force) {
   return atticP;
 }
 function atticLeft(exp) { const d = Math.ceil((exp - Date.now()) / 86400e3); return d > 1 ? `${d}일 남음` : '곧 지워짐'; }
-const atticRow = (x) => `<div class="row file attic-row"><span class="meta"><b>${nameHtml(x)}</b><span class="sub"><span class="sub-cut">${size(x.size)} · ${date(x.purgedAt)}에 지움</span><span class="sub-keep"> · ${atticLeft(x.expires)}</span></span></span><button class="btn small" data-attic-back="${x.id}">되살리기</button></div>`;
+const atticRow = (x) => `<div class="row file attic-row"><span class="meta"><b>${nameHtml(x)}</b><span class="sub"><span class="sub-keep">${atticLeft(x.expires)}</span><span class="sub-cut sub-past"> · ${date(x.purgedAt)}에 지움 · ${size(x.size)}</span></span></span><button class="btn small" data-attic-back="${x.id}">되살리기</button></div>`;
 function atticPaint(c) {
   if (!c || S.view.kind !== 'trash' || S.q) return;
   let sec = c.querySelector(':scope > .attic');
@@ -452,4 +454,4 @@ async function atticBack(id) {
   } finally { atticBusy.delete(id); }
 }
 
-export { renderTabsBtn, CAP, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsSheet, tabsPanel, renderTree, renderUsage, renderCrumbs, SORTS, renderTools, sorted, noteLastN, renderFolder, pickAll, pickedFiles, patchShelfRows, fileRow, renderTrash, attic, atticLoad, atticPaint, atticBack };
+export { renderTabsBtn, CAP, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsSheet, tabsPanel, renderTree, renderUsage, renderCrumbs, SORTS, VIEWS2, renderTools, sorted, noteLastN, renderFolder, pickAll, pickedFiles, patchShelfRows, fileRow, renderTrash, attic, atticLoad, atticPaint, atticBack };

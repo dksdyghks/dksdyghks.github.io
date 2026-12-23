@@ -11,24 +11,26 @@ const entities = (s) => String(s == null ? '' : s).replace(/&#x([0-9a-f]+);/gi, 
 export const clean = (s) => entities(String(s == null ? '' : s).replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
 const block = (s) => entities(String(s == null ? '' : s).replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, '')).replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
 export const norm = (s) => naming.hangulize(clean(s)).replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase();
-// the title without its subtitle (― … ―, : …), as the shelf names its papers
+// the title without its subtitle (― … ―, : …; a sign inside brackets begins none), as the shelf names its papers
 export function mainTitle(t) {
   t = clean(t);
-  const m = /^(.{8,}?)\s+[-―—–]\s*\S.*$/.exec(t) || /^(.{8,}?)\s*:\s*\S.*$/.exec(t) || /^(.{8,}?)\s+=\s+\S.*$/.exec(t);
-  return (m ? m[1] : t).trim();
+  for (const sign of [/\s+[-―—–]\s*(?=\S)/g, /:\s*(?=\S)/g, /\s+=\s+(?=\S)/g]) {
+    const m = [...t.matchAll(sign)].find((m) => m.index >= 8 && !naming.inside(t.slice(0, m.index)));
+    if (m) return t.slice(0, m.index).trim();
+  }
+  return t;
 }
 // a title in two, for showing only (a citation keeps it as it is written): what it is called, its own subtitle — '… -부제-',
 // '…― 부제', '… : 부제' — and the sign between them. A dash inside a word (Off-Label, EU-ETS, 한-미) or inside brackets is no
 // such sign, nor is one that only closes the title
-const DASHES = '-‐‑–—―−－─', OPENS = '(（[［〔「『〈《<', CLOSES = ')）]］〕」』〉》>';
+const DASHES = '-‐‑–—―−－─';
 export function titleParts(title) {
   const t = String(title || '').replace(/\s+/g, ' ').trim(), tail = new RegExp(`\\s*[${DASHES}]+$`).exec(t);
   const core = tail && tail.index >= 4 ? t.slice(0, tail.index) : t, close = core === t ? '' : t[t.length - 1];
-  const open = (at) => { let n = 0; for (const c of core.slice(0, at)) { if (OPENS.includes(c)) n++; else if (n && CLOSES.includes(c)) n--; } return n; };
   let best = null;
   for (const m of core.matchAll(new RegExp(`[${DASHES}]+`, 'g'))) {
     const a = m.index, b = a + m[0].length, main = core.slice(0, a).trim(), sub = core.slice(b).trim();
-    if (main.length < 4 || sub.length < 3 || open(a)) continue;
+    if (main.length < 4 || sub.length < 3 || naming.inside(core.slice(0, a))) continue;
     const word = /[A-Za-z0-9]$/.test(core.slice(0, a)) && /^[A-Za-z0-9]/.test(core.slice(b)) || /(?:^|\s)[가-힣]$/.test(core.slice(0, a)) && /^[가-힣]/.test(core.slice(b));
     const score = word ? 0 : core[a - 1] === ' ' ? 3 : close && core[b] === ' ' ? 2 : close && m[0].includes(close) ? 1 : 0;
     if (score > (best ? best.score : 0)) best = { score, main: main.replace(/\s*[:：]$/, ''), sub: sub.replace(new RegExp(`^[${DASHES}\\s]+`), ''), sign: '—' };
@@ -36,7 +38,7 @@ export function titleParts(title) {
   if (best && best.sub.length >= 3) return { main: best.main, sub: best.sub, sign: best.sign };
   for (const m of core.matchAll(/\s*[:：]\s+|\s+[:：]\s*/g)) {
     const main = core.slice(0, m.index).trim(), sub = core.slice(m.index + m[0].length).trim();
-    if (main.length >= 4 && sub.length >= 3 && !open(m.index) && !(/\d$/.test(main) && /^\d/.test(sub))) return { main, sub, sign: ':' };
+    if (main.length >= 4 && sub.length >= 3 && !naming.inside(core.slice(0, m.index)) && !(/\d$/.test(main) && /^\d/.test(sub))) return { main, sub, sign: ':' };
   }
   return { main: core, sub: '', sign: '' };
 }
@@ -44,9 +46,12 @@ export function titleParts(title) {
 // database doubled (''관습헌법'', ''''관습헌법'''') as one pair — so a paper's sheet, its row and its citation read the same.
 // (' = ' before a title in another script, English, is that title in the other tongue, and stays.)
 export function tidyTitle(t) {
-  let s = String(t == null ? '' : t).replace(/\s+/g, ' ').trim().replace(/'{2,}([^']{1,80}?)'{2,}/g, '‘$1’').replace(/'{2,}/g, "'");
-  const m = /^(.*?[가-힣].*?)\s+[:=]\s*(.*[가-힣].*)$/.exec(s);
-  if (m && !/^[-―—–]/.test(m[2])) s = `${m[1]} - ${m[2].replace(/\s*[-―—–]\s*$/, '')} -`;
+  const s = String(t == null ? '' : t).replace(/\s+/g, ' ').trim().replace(/'{2,}([^']{1,80}?)'{2,}/g, '‘$1’').replace(/'{2,}/g, "'");
+  for (const m of s.matchAll(/\s+[:=]\s*/g)) {
+    const main = s.slice(0, m.index), sub = s.slice(m.index + m[0].length);
+    if (!/[가-힣]/.test(main) || naming.inside(main)) continue;
+    return /[가-힣]/.test(sub) && !/^[-―—–]/.test(sub) ? `${main} - ${sub.replace(/\s*[-―—–]\s*$/, '')} -` : s;
+  }
   return s;
 }
 // subjects in Korean first, those in other tongues after them (each kind in the order the source gave): a pair of the
@@ -60,6 +65,8 @@ const kindName = (k) => (KINDS.find(([x]) => x === k) || [null, ''])[1];
 const dlPage = (control) => (/^[A-Z]{2,6}\d{6,}$/.test(control) ? `https://dl.nanet.go.kr/SearchDetailView.do?cn=${control}` : '');
 const web = (u) => (/^https?:\/\/[^\s"'<>]+$/.test(String(u || '')) ? String(u).replace(/^http:\/\/dl\.nanet\.go\.kr\//, 'https://dl.nanet.go.kr/') : '');
 
+// ('法學硏究 : 釜山大學校 法學硏究所', '법조-최신판례분석': the journal with who prints it, or with the name of its case notes)
+const journalOf = (t) => naming.hangulize(clean(t)).replace(/\s+:\s.*(?:대학교|학회|협회|연구[소원])$|(?<=^법조)-최신판례분석$/, '');
 function shape(x) {
   const title = tidyTitle(catalogueTitle(x.title)), control = clean(x.controlNum);
   return {
@@ -68,7 +75,7 @@ function shape(x) {
     year: String(x.pubYear || '').slice(0, 4),
     authors: [...new Set((x.authorList || []).map((a) => person(a && a.name)).filter(Boolean))],
     ids: Object.fromEntries((x.authorList || []).filter((a) => a && a.lodAuthorID).map((a) => [person(a.name), String(a.lodAuthorID)])),
-    journal: naming.hangulize(clean(x.journal && x.journal.title)),
+    journal: journalOf(x.journal && x.journal.title),
     publisher: naming.hangulize(clean(x.publisher)),
     keywords: koFirst([...new Set((x.keywordList || []).map((k) => clean(k && k.name)).filter(Boolean))]),
     page: web(x.url) || dlPage(control),
@@ -101,6 +108,7 @@ export async function search(q, { kind = 'ARTICLE', page = 1, sort = '', by = ''
 }
 
 const seen = new Map();
+export function anew() { asked.clear(); seen.clear(); people.clear(); named.clear(); }   // (새로고침)
 export async function detail(row) {
   const key = row.id + ':' + row.kind;
   if (seen.has(key)) return seen.get(key);
@@ -111,7 +119,7 @@ export async function detail(row) {
     ...row,
     title: tidyTitle(catalogueTitle(v.title)) || row.title,
     authors: (v.author || []).map(person).filter(Boolean).length ? [...new Set((v.author || []).map(person).filter(Boolean))] : row.authors,
-    journal: naming.hangulize(clean(v.journalName)) || row.journal,
+    journal: journalOf(v.journalName) || row.journal,
     publisher: naming.hangulize(clean(v.orgName)) || row.publisher,
     when: ym(v.pubYear || v.confermentYear) || row.year,
     uci: clean(v.uci), doi: clean(v.doi),
@@ -126,8 +134,8 @@ export async function detail(row) {
 }
 
 function catalogueTitle(title) {
-  // Keep bracketed Korean book titles and court identifiers.
-  return clean(String(title || '').replace(/<([가-힣0-9][^<>]*)>/g, '$1'));
+  // Keep bracketed Korean book titles and court identifiers, not the library's word for the kind of piece at the end ('<논평>').
+  return clean(String(title || '').replace(/\s*<(?:논평|판례|판례평석|평석|특집|토론|서평|인터뷰|대담|좌담|시론|기고|번역|자료)>\s*$/, '').replace(/<([가-힣0-9][^<>]*)>/g, '$1'));
 }
 
 // Only the public catalogue title goes into this manual search. Keep the
@@ -198,36 +206,39 @@ export function journalConflict(a, b) {
 }
 // a journal's volume, as the journal itself numbers it: 집 (공법연구 제50집 제3호), 권 (헌법학연구 제30권 제1호), or an issue
 // alone (행정법연구 제68호) — from naming.js's table, one for the shelf and the citations; 권 when nothing says otherwise
-export const volWord = (journal) => naming.issueUnit(journal) || '권';
-// 제50집 제3호 · 제30권 제1호 · 제68호 — x: { journal, v, i } (a journal numbered by issue alone: its one number)
+export const volWord = (journal, till) => naming.issueUnit(journal, till) || '권';
+// 제50집 제3호 · 제30권 제1호 · 제68호 — x: { journal, v, i, y } (a journal numbered by issue alone: its one number, which KCI may give
+// twice, or with the part of an issue in parts: 저스티스 제206-1호 is 206 and 1 there)
 export function issueText(x) {
-  const v = String((x && x.v) || '').trim(), i = String((x && x.i) || '').trim(), w = volWord(x && x.journal);
-  if (w === '호') { const n = i || v; return n ? `제${n}호` : ''; }
+  const v = String((x && x.v) || '').trim(), i = naming.issueNo(x && x.journal, v, String((x && x.i) || '').trim()), w = volWord(x && x.journal, !i && x && x.y);
+  if (w === '호' || (v === i && +v > 12)) { const n = i && +v > +i ? v + '-' + i : i || v; return n ? `제${n}호` : ''; }
   // (a number alone, and one no volume reaches — 715: a journal numbered by issue, which KCI keeps as its volume)
   if (v && !i && !naming.issueUnit(x && x.journal) && /^\d+$/.test(v) && +v >= 150) return `제${v}호`;
   return v && i ? `제${v}${w} 제${i}호` : i ? `제${i}호` : v ? `제${v}${w}` : '';
 }
 // a footnote citation as Korean law journals write it: 저자, "제목", 『학술지』 제N권(집) 제N호, 발행기관, 연도, 쪽면.
-// citeOf → { text, partial }: partial when no volume or issue is known (the sheet says 권호 미상 · 확인 후 쓰세요, and the copy
-// is not to go into a footnote as it is); cite → the text alone (as before)
+// citeOf → { text, partial, lack }: partial when no volume or issue is known (the sheet says 권호 미상 · 확인 후 쓰세요), lack: what
+// a copy of it says it is without; cite → the text alone (as before)
 // (a title set inside "…" keeps no double quotation marks of its own: "‘공표’의 의미", never ""공표"의 의미")
 export const innerQuotes = (t) => String(t).replace(/[“"]([^“”"]*)[”"]/g, '‘$1’');
+// ('저자·권호 없음'; '' when nothing is missing)
+export const lacking = (parts) => { const l = Object.keys(parts).filter((k) => !parts[k]); return l.length ? l.join('·') + ' 없음' : ''; };
 export function citeOf(p, so) {
   const who = p.authors.length > 3 ? p.authors[0] + ' 외' : p.authors.join('·');
   let t = tidyTitle(p.title);
-  if (/\s[-―—–]\s/.test(t) && !/[-―—–]$/.test(t)) t += ' -';
+  if ([...t.matchAll(/\s[-―—–]\s/g)].some((m) => !naming.inside(t.slice(0, m.index))) && !/[-―—–]$/.test(t)) t += ' -';
   const q = innerQuotes(t);
   // (an author, a publisher or a year not known leaves no empty ', ,' or ', .' behind)
   const line = (parts) => parts.filter(Boolean).join(', ') + '.';
   // (a thesis is cited as a paper is — its title in quotation marks; 『 』 is a book's)
   if (p.kind === 'THESIS') return { text: line([who, `"${q}"`, [p.school || p.publisher, p.degree ? p.degree + '학위논문' : '학위논문'].filter(Boolean).join(' '), p.year]), partial: false };
   if (p.kind === 'BOOK') return { text: line([who, `『${t}』`, p.publisher, p.year]), partial: false };
-  const iss = so ? issueText({ journal: p.journal, v: so.volume, i: so.issue }) : '';
-  return { text: line([who, `"${q}"`, p.journal ? `『${p.journal}』${iss ? ' ' + iss : ''}` : '', p.publisher, p.year, so && so.pages ? `${so.pages}면` : '']), partial: !iss };
+  const iss = so ? issueText({ journal: p.journal, v: so.volume, i: so.issue, y: p.year }) : '';
+  return { text: line([who, `"${q}"`, p.journal ? `『${p.journal}』${iss ? ' ' + iss : ''}` : '', naming.publisherOf(p.journal, p.publisher), p.year, so && so.pages ? `${so.pages}면` : '']), partial: !iss, lack: lacking({ 저자: who, 학술지: p.journal, 권호: iss, 연도: p.year, 면수: so && so.pages }) };
 }
 export const cite = (p, so) => citeOf(p, so).text;
 // the volume and issue for a paper's sheet, as its citation writes them ('제50집 제3호'), and its pages in the same unit ('153-187면')
-export const sheetIssue = (p, so) => (so ? issueText({ journal: p.journal, v: so.volume, i: so.issue }) : '');
+export const sheetIssue = (p, so) => (so ? issueText({ journal: p.journal, v: so.volume, i: so.issue, y: p.year }) : '');
 export const sheetPages = (so) => (so && so.pages ? `${so.pages}면` : '');
 
 // a researcher, as 국회도서관 knows them: who and where (소속, 직위), how much they wrote each year, the researchers working on the
@@ -248,16 +259,19 @@ const affKey = (s) => {
   return t.length >= 3 && t.endsWith('대') ? t.slice(0, -1) : t;
 };
 const sameAff = (a, b) => !!(a && b && (a === b || (Math.min(a.length, b.length) >= 3 && (a.includes(b) || b.includes(a)))));
+const profiles = (d) => (((d && d.result) || []).flat()).filter(Boolean).map((x) => ({ id: clean(x.lodID), name: person(x.name_ko) || clean(x.name_ko), nameEn: clean(x.name_en), org: clean(x.orgName_ko), position: clean(x.position) }));
+const named = new Map();   // the people it knows by a name, each name asked once while the app is open
+const byName = (name) => { if (!named.has(name)) named.set(name, ask('author', { name_ko: name, size: '20' }).then(profiles).catch((e) => { named.delete(name); throw e; })); return named.get(name); };
+export const namesakes = async (name) => (await byName(name)).filter((x) => x.name === name).length > 1;
 export async function researcher(name, id, ctx = {}) {
   const key = (id || '') + ':' + name + ':' + (ctx.aff || '') + ':' + (ctx.journals || []).join('|');
   if (people.has(key)) return people.get(key);
   let prof = null;
-  const pd = await ask('author', id ? { lodID: id } : { name_ko: name, size: '20' }).catch((e) => { if (e && e.code === 'busy') throw e; return null; });
-  const profs = (((pd && pd.result) || []).flat()).filter(Boolean).map((x) => ({ id: clean(x.lodID), name: person(x.name_ko) || clean(x.name_ko), nameEn: clean(x.name_en), org: clean(x.orgName_ko), position: clean(x.position) }));
+  const profs = await (id ? ask('author', { lodID: id }).then(profiles) : byName(name)).catch((e) => { if (e && e.code === 'busy') throw e; return []; });
   if (id) prof = profs.find((x) => x.id === id) || profs[0] || null;
   else if (profs.length === 1) prof = profs[0];
-  let others = id || prof ? [] : profs.filter((x) => x.name === name).slice(0, 12);
-  if (others.length > 1) others = await rankNamesakes(name, others, ctx);
+  let others = id || prof ? [] : profs.filter((x) => x.name === name);
+  if (others.length > 1) others = (await rankNamesakes(name, others, ctx)).slice(0, 12);
   const out = { name, id: id || (prof && prof.id) || '', prof, others, years: [], people: [], journals: [], keywords: [] };
   if (out.id) {
     const q = { searchTerm: name, searchType: 'AUTHOR', searchID: out.id };

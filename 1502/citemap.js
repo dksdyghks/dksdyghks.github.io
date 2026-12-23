@@ -20,7 +20,7 @@ export function filedYear(no) {
 }
 const idOf = (lane, no) => `${lane}:${String(no).replace(/\s+/g, '')}`;
 
-// d: the decision shown ({ no, date, court: true for a court's judgment, courtName, cites (참조판례), reason, summary, points })
+// d: the decision shown ({ no, info (its heading), date, court: true for a court's judgment, courtName, cites (참조판례), reason, summary, points })
 // read: { scanCases(text), citesIn(text), scanCourtCases(text) } — the app's readers
 // incoming: [{ no, court ('헌법재판소' | '대법원' | …), date }] — decisions kept on this device whose text names this one
 // → null when there is nothing to draw; else { center, nodes, edges, lanes, dropped }
@@ -29,10 +29,12 @@ export function build(d, read, incoming = [], opt = {}) {
   const max = opt.max || 14;
   const self = { no: String(d.no).replace(/\s+/g, ''), court: d.court === true ? (d.courtName || '대법원') : '헌법재판소', day: dayOf(d.date) };
   self.lane = laneOf(self.court); self.id = idOf(self.lane, self.no);
+  // (the numbers joined with this one are this decision, as its heading says)
+  const own = new Set(self.lane === 'cc' && read.scanCases ? read.scanCases(String(d.info || '').replace(/[‧⋅•]/g, '·')).map((c) => idOf('cc', c.no)) : []); own.add(self.id);
   const nodes = new Map();
   const add = (no, court, day, src, dir) => {
     const lane = laneOf(court), id = idOf(lane, no);
-    if (id === self.id || !no) return;
+    if (own.has(id) || !no) return;
     const had = nodes.get(id);
     if (had) {   // (the same decision named twice: its day once known stays; 참조판례 outranks the running text)
       if (!had.day && day) had.day = day;
@@ -46,8 +48,13 @@ export function build(d, read, incoming = [], opt = {}) {
     if (!text) return;
     const dated = new Map();
     for (const c of (read.citesIn ? read.citesIn(text) : [])) dated.set(c.no, dayOf(c.date) || (c.day ? `${c.day.slice(0, 4)}-${c.day.slice(4, 6)}-${c.day.slice(6, 8)}` : ''));
-    for (const c of (read.scanCases ? read.scanCases(text) : [])) add(c.no, '헌법재판소', dated.get(c.no) || '', src, 'out');
-    for (const c of (read.scanCourtCases ? read.scanCourtCases(text) : [])) add(c.no, c.court || '', dayOf(c.date), src, 'out');
+    // (정○훈(2016헌바360): a party and the number of his own case)
+    for (const c of (read.scanCases ? read.scanCases(text) : [])) if (dated.get(c.no) || !/\p{S}[가-힣]?\($/u.test(text.slice(Math.max(0, c.i - 4), c.i))) add(c.no, '헌법재판소', dated.get(c.no) || '', src, 'out');
+    // a court's judgment is cited with its day; a number the running text gives without one is the case being tried (당해사건).
+    // One that has its court's name in one place and not in another is one judgment
+    const courts = (read.scanCourtCases ? read.scanCourtCases(text) : []).filter((c) => c.date || src === 'ref' || /선고\s*,?\s*$/.test(text.slice(Math.max(0, c.i - 8), c.i)));
+    const named = new Map(courts.filter((c) => c.court).map((c) => [c.no, c.court]));
+    for (const c of courts) add(c.no, c.court || named.get(c.no) || '', dayOf(c.date), src, 'out');
   };
   scan(d.cites, 'ref');
   scan([d.points, d.summary, d.reason].filter(Boolean).join('\n'), 'text');

@@ -188,7 +188,7 @@ async function settings() {
       <button class="btn ghost clear-local">이 기기에 받아 둔 파일 비우기</button></section>
     <section class="tz"><h3>글 크기 <small>이 기기</small></h3>
       <div class="tz-row" role="radiogroup" aria-label="글 크기">${SIZE_OPTS.map(([k, t]) => `<label class="tz-o tz-${k}"><input type="radio" name="textsize" value="${k}" ${textSize() === k ? 'checked' : ''}><span aria-hidden="true">가</span><b>${t}</b></label>`).join('')}</div></section>
-    ${isApp() ? '' : `<section class="inst"><h3>앱으로 설치</h3><button class="btn primary install-go">앱으로 설치</button></section>`}
+    ${isApp() ? '' : `<section class="inst"><button class="btn primary install-go">앱으로 설치</button></section>`}
     <section class="lk"><h3>비밀번호 잠금 <small>이 기기</small></h3>
       <div class="keep" role="radiogroup" aria-label="돌아올 때 비밀번호 묻기">${LOCK_OPTS.map(([k, t]) => `<label class="opt"><input type="radio" name="lockafter" value="${k}" ${lockAfter() === k ? 'checked' : ''}><span>${k === '0' || k === 'off' ? t : t + ' 뒤'}</span></label>`).join('')}</div></section>
     <section><h3>올리기</h3><label class="opt"><input type="checkbox" class="an" ${S.prefs.autoName === false ? '' : 'checked'}><span>이름을 ‘저자_제목’으로 정리</span></label></section>

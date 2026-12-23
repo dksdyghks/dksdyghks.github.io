@@ -1,8 +1,9 @@
 // A backup file is named after the day it was made on this device, not the day in UTC.
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { appText } from './lib-app-source.mjs';
+import { loadPart } from './lib-module-harness.mjs';
 process.env.TZ = 'Asia/Seoul';
 for (const dir of ['site/shelf', '../1502', '../0608']) {
   const { localDay } = await import(new URL(dir + '/store.js', import.meta.url));
@@ -21,5 +22,14 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       // no saved file's name is built from the UTC day
       assert.doesNotMatch(read(file), /(?:download|base|name)\s*=[^;\n]*toISOString\(\)\.slice\(0, ?10\)/, file);
     }
+  });
+  test(dir + ' 참고문헌 내보내기 names its file with that day', async (t) => {
+    mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T16:30:00Z') }); t.after(() => mock.timers.reset());   // 01:30 on the 24th in Korea
+    const names = [], status = {}, dialog = { setAttribute() {}, showModal() {}, querySelector: () => status }, a = { click: () => names.push(a.download), remove() {} };
+    const { refsDialog } = await loadPart(new URL(dir + '/', import.meta.url), 'labnext.js', { setTimeout: () => 0, URL: { createObjectURL: () => '', revokeObjectURL() {} },
+      document: { querySelector: () => null, createElement: (n) => (n === 'a' ? a : dialog), body: { append() {} } } });
+    await refsDialog({ room: 'r', store: { localDay, evidenceRows: async () => [{ issue: '', kind: '논문', cite: '홍가상, “가상의 논문”, 『가상법학』 제1권 제1호, 2020, 1면.' }] } });
+    await dialog.onclick({ target: { closest: () => ({ dataset: { rx: 'ris' } }) } });
+    assert.deepEqual(names, ['참고문헌-2026-12-24.ris']);
   });
 }

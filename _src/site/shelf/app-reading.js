@@ -1,7 +1,7 @@
 // 책장 (app.js's part): reading — opening a paper over the shelf, related papers
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, pdfkit, A, Reader, naming, cases, laws, moleg, precq, pfind, write, $, esc, el, S, I, WRITE_ON, noteGone, liveFiles, fileById, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
+import { shared, pdfkit, A, Reader, cases, laws, moleg, precq, pfind, write, $, esc, el, S, I, WRITE_ON, noteGone, liveFiles, fileById, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
 import { markName, WATCH_DAY, watchList, watchSoon } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { render, labnext } from './app-draw.js';
@@ -18,9 +18,10 @@ import { rate, clearAllMarks, doOps } from './app-list.js';
 import { shareSheet } from './app-share.js';
 import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLabel } from './app-marks.js';
 import { ocrData } from './app-ocr.js';
-import { infoOf, citeLine, fillPaperInfo, upSay } from './app-paper-info.js';
+import { infoOf, citeLine, citeStem, citeName, fillPaperInfo, upSay } from './app-paper-info.js';
 import { savePosition } from './app-places.js';
-import { isDoc, navNow, navHash, paintBack, toast, sheet, closeSheet, confirmBox, stem, shownName } from './app-ui.js';
+import { stepOver } from './app-steps.js';
+import { isDoc, nav, navNow, navHash, paintBack, backCloses, toast, sheet, closeSheet, confirmBox, stem, shownName } from './app-ui.js';
 /* ================= reading ================= */
 async function getBytes(f, onProgress) {
   const b = await store.get('files', f.id);
@@ -175,7 +176,7 @@ async function compareFile(id, start, restore, primaryAt) {
     const at = start != null ? {page:start,y:restore?.y || 0} : {page:loc?.page || 0,y:loc?.y || 0};
     ref = new Reader(panel, { id,doc,at,analyze:A,marks:saved?.marks,comparison:rd,onPage,toast,
       decision:rd.o.decision, article:rd.o.article, courtCase:rd.o.courtCase,
-      title:shownName(f) || '제목 미확인',
+      title:shownName(f) || '제목 미확인', citeTitle:()=>citeName(fileById(id)||f),
       po:f.po, sourceLine:()=>citeLine(fileById(id)||f) || '서지 미확인',
       prefs:{paper:rd.paper,contrast:rd.contrast,fitText:rd.fitText} });
     labels.then(index=>{
@@ -425,8 +426,10 @@ async function openFile(id, at = {}) {
   const tab = isDoc(f) ? {} : addTab(id);
   if (at.tab && tab.page != null) at = { ...at, page: tab.page, y: tab.y, x: tab.x, zoom: tab.zoom, resume: true };
   // (from a sheet that can be opened again from the history — a decision, a judgment: after it; another sheet: in its place)
-  const hs = history.state;
-  if (at.replace || (hs && hs.sheet && !hs.rec)) history.replaceState({ r: id }, '', '#r=' + id); else history.pushState({ r: id }, '', '#r=' + id);
+  const hs = history.state, own = at.replace || (hs && hs.sheet && !hs.rec), depth = (hs?.depth || 0) + (own ? 0 : 1);
+  stepOver(own);
+  if (own) history.replaceState({ r: id, depth }, '', '#r=' + id); else history.pushState({ r: id, depth }, '', '#r=' + id);
+  shared.lastDepth = depth;
   const host = el('div', 'reader-host rh-next');
   host.style.visibility = 'hidden';
   document.body.appendChild(host);
@@ -442,8 +445,8 @@ async function openFile(id, at = {}) {
   // (S.reader and S.readerId stay the paper on screen until the next is drawn: what syncs and marks meanwhile goes to the one
   // seen; a first open has no paper on screen, and is known as the one opening)
   if (!old) S.readerId = id;
+  let doc;
   try {
-    let doc;
     const cached = await store.get('files', id);
     if (cached) doc = await pdfkit.openBytes(await cached.arrayBuffer());
     else {
@@ -473,7 +476,7 @@ async function openFile(id, at = {}) {
       },
       onPrecedents: readerPrecedents, onAdmin: readerAdmin, onRelated: (passage) => relatedSheet(passage.text, false, passage),
       doc, title: shownName(f), analyze: A, marks, index, ocr: ocr && ocr.pages,
-      sourceLine: () => citeLine(fileById(id) || f),
+      citeTitle: () => citeName(fileById(id) || f), sourceLine: () => citeLine(fileById(id) || f),
       // 근거함에 담기: the passage chosen, cited as this paper is, with the memo written on it
       onEvidence: (at, off) => showEvidence(pdfSource(fileById(id) || f, at, off)),
       // 인쇄 쪽수, set once for the paper (po: how far its printed numbers run ahead of the PDF's; null: as read from the paper)
@@ -492,7 +495,7 @@ async function openFile(id, at = {}) {
       onTabMove: (ids) => moveTabs(ids),
       prefs: S.prefs,
       onMemos: () => queueNotebook(1),   // (another device's memos, while its list is looked at)
-      onClose: () => history.back(),
+      onClose: () => history.back(), backCloses,
       onNotebookChange:notifyNotebook, notebookInfo,
       onMarks: (list) => {
         const persist = () => saveMarks(id, list).catch(() => toast('이 기기에 표시를 저장하지 못했습니다', 9000, { label:'다시 시도', fn:persist }));
@@ -509,7 +512,7 @@ async function openFile(id, at = {}) {
       decision: (no, onRow) => cases.decision(no, onRow),
       article: (r) => laws.lawText(r.law).then((law) => ({ law, a: laws.findArt(law, r.art, r.sub) })),
       courtCase: (no) => laws.courtCase(no),
-      reviewed: (law, art, para, page) => cases.byLaw(law, art, para, page),
+      reviewed: (law, art, para, page, sub) => cases.byLaw(law, art, para, page, sub),
       onHolding: (seq, title, ref) => holdingSheet(seq, title, ref),
       // 다듬기로 보내기: the passage chosen goes to 다듬기's box, with where it was read (going back returns to that page)
       onPolish: WRITE_ON ? (text, at) => polishFrom(text, at || {}, id) : null,
@@ -521,7 +524,7 @@ async function openFile(id, at = {}) {
     // drawn: shown in one frame, and what was on screen goes
     if (old) { try { old.reader.destroy(); } catch (e) { /* gone */ } if (old.reader.docRef) old.reader.docRef.destroy(); }
     S.reader = rd; S.readerId = id; shared.readerTabsSig = JSON.stringify(tabInfo());
-    labnext('reader', rd, { id, title: stem(f.name) });   // LABNEXT-HOOK 4/4 (내 원고 창)
+    labnext('reader', rd, { id, get title() { return citeStem(fileById(id) || f); } });   // LABNEXT-HOOK 4/4 (내 원고 창)
     host.classList.remove('rh-next'); host.style.visibility = ''; host._shown = true; host._reader = null;
     rd.focusPages();   // (only now: the reader's own focus at start fell on a hidden host)
     drop();
@@ -541,17 +544,18 @@ async function openFile(id, at = {}) {
     shared.fgUntil = 0;
     drop();
     if (host._reader) { try { host._reader.destroy(); } catch (x) { /* gone */ } }
-    host.remove();
+    doc?.destroy(); host.remove();
     if (old && S.reader === old.reader) {   // (a switch that failed: the paper on screen stays the one read)
-      history.replaceState({ r: old.id }, '', '#r=' + old.id);
+      if (at.replace) history.replaceState({ r: old.id, depth }, '', '#r=' + old.id); else unplace(at);
     } else {
-      S.reader = null; S.readerId = null; document.body.classList.remove('reading');
-      if (location.hash.startsWith('#r=')) history.replaceState(null, '', location.pathname);
+      S.reader = null; S.readerId = null; document.body.classList.remove('reading'); unplace(at);
     }
     toast(e.engine ? 'PDF 보기를 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.' : e.code === 'offline' ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : e.name === 'PasswordException' ? '암호가 걸린 PDF입니다'
       : api.serverDown() && !S.cached.has(id) ? '서버에 연결할 수 없어 열지 못했습니다. 이 기기에 받아 둔 논문은 열 수 있습니다.' : '파일을 열지 못했습니다');
   }
 }
+// a paper that could not be opened: its place in the history goes, or is the screen's where it took the place of another
+function unplace(at) { if (!location.hash.startsWith('#r=')) return; if (at.replace) nav(); else history.back(); }
 let wake = null, wakeT = null;
 async function keepAwake() {
   clearTimeout(wakeT); wakeT = setTimeout(letSleep, 10 * 60e3);
@@ -615,8 +619,7 @@ async function openDoc(f, host, at, my) {
     S.hwp = v; await v.render();
   } catch (e) {
     if (my !== openSeq) return;
-    host.remove(); S.hwp = null; S.readerId = null; document.body.classList.remove('reading');
-    if (location.hash.startsWith('#r=')) history.replaceState(null, '', location.pathname);
+    host.remove(); S.hwp = null; S.readerId = null; document.body.classList.remove('reading'); unplace(at);
     render(); toast(e.hwp ? e.message : e.code === 'offline' || !navigator.onLine ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : '파일을 열지 못했습니다');
   }
 }

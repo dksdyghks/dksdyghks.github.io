@@ -151,7 +151,7 @@ export const kciCut = (t0) => {
   const t = String(t0 || '').replace(/\s*\(\s*대상\s*(?:판결|판례|결정)\s*[:：].*$/, ''), re = /\s*\*?\s*([-―—–:])\s*(?=\S)/g;
   for (let m; (m = re.exec(t));) {
     const head = t.slice(0, m.index), rest = t.slice(m.index + m[0].length), odd = (a, b) => head.split(a).length > head.split(b).length;
-    if (head.length < (/^\s+[-―—–]/.test(m[0]) ? 6 : 8) || odd('‘', '’') || odd('“', '”') || odd('「', '」') || odd('(', ')')) continue;   // (within a quotation: ‘수사-기소 분리’)
+    if (head.length < (/^\s+[-―—–]/.test(m[0]) ? 6 : 8) || odd('‘', '’') || odd('“', '”') || naming.inside(head)) continue;   // (within a quotation: ‘수사-기소 분리’)
     // (a hyphen with a letter on either side joins a word — 수사-기소 — unless what follows reads as a subtitle)
     if (m[0] === '-' && !/(?:중심으로|관하여|대하여|위하여|관련하여|비교하여)\s*[-―—–]?\s*$/.test(rest) && !/[-―—–]\s*$/.test(rest) && !/^(?:(?:대법원|헌법재판소|헌재|서울고등법원)\s|제\s*\d+\s*[부편])/.test(rest.normalize('NFKC'))) continue;
     return head;
@@ -165,7 +165,7 @@ export const kciSame = (title, rec) => !!title && !!rec && [rec.title, rec.title
 export function confirm(read, ctx = {}) {
   const r = read || {}, ev = r.ev || {};
   const texts = [...(ev.texts || []), ...(ctx.texts || [])].map((t) => String(t || ''));
-  const allText = texts.join('\n'), flat = norm(allText);
+  const allText = texts.join('\n');
   // the running heads after the paper's first page: each page's first and last two lines, as a head is set — short, and no
   // footnote (10) … 김대언, 앞의 글: a note citing a name carries its misreading as well); a foot only with its page number
   const note = /^\s*(?:\d{1,3}\s*\)|\(\d{1,3}\)|[*†‡⁎∗※])/;

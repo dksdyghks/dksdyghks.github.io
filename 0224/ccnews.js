@@ -63,13 +63,15 @@ async function fetchJson(op, params) {
 }
 const mem = new Map();   // key → { at, d }
 export const MIN = 60e3;
+let since = 0;   // (새로고침: what was kept before it is asked again)
+export const anew = () => { since = Date.now(); };
 // an answer: kept and fresh → at once; else asked, and kept; the server not answering → the kept one, however old (old: true).
 // (d.kept: the server's own older copy, its source not answering now)
 export async function get(op, params = {}, fresh = 20 * MIN) {
   const key = 'cn:' + op + '?' + new URLSearchParams(params);
   let kept = mem.get(key);
   if (!kept) { try { kept = await store.get('kv', key); } catch (e) { kept = null; } if (kept) mem.set(key, kept); }
-  if (kept && Date.now() - kept.at < fresh) return { d: kept.d, at: kept.at };
+  if (kept && kept.at > since && Date.now() - kept.at < fresh) return { d: kept.d, at: kept.at };
   try {
     const d = await fetchJson(op, params);
     const v = { at: d.kept || Date.now(), d };

@@ -5,14 +5,14 @@ import { setText, patchList, render, labnext } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
 import { snipsHtml, pageHits } from './app-search.js';
 import { openPaper, paperLinkText } from './app-papers-find.js';
-import { kciIssue, kciWhen } from './app-kci.js';
+import { kciIssue, kciWhen, titleHtml } from './app-kci.js';
 import { paperLinks, readableMark, returnFromCitation, paperGo, matchingFile, shelfTitles } from './app-paper-sheet.js';
 import { hintOf, lawErr, goneText } from './app-law-screens.js';
 import { linkByl, copyText } from './app-tables.js';
 import { compareFile, openFile } from './app-reading.js';
 import { printedPage } from './app-marks.js';
 import { upload } from './app-upload.js';
-import { nav, noteScroll, toast, sheetRec, leaveSheet, sheet, nameHtml, shownName } from './app-ui.js';
+import { nav, noteScroll, toast, sheetRec, placeOf, leaveSheet, sheet, closeSheet, nameHtml, shownName } from './app-ui.js';
 /* ---------- 국회 계류 법안 ---------- */
 // Under an article, the bills now before the Assembly that would change it; under a whole law, all of them, newest first.
 // The first look at a law with many bills takes a while (the server reads each bill's 주요내용): what is found shows as it comes.
@@ -293,7 +293,7 @@ function aboutSec(box, no) {
         const who = (r.a || []).length > 3 ? r.a.slice(0, 3).join('·') + ' 외' : (r.a || []).join('·');
         const iss = kciIssue({ journal: r.journal, v: r.v, i: r.i }), when = kciWhen({ y: r.y, m: r.m });
         const meta = [who, [r.journal, iss].filter(Boolean).join(' '), when].filter(Boolean).map(esc).join(' · ');
-        return `<button type="button" class="lrow pp-row" data-about="${i}"${f ? ` data-about-file="${f.id}"` : ''}><b>${esc(r.t)}${f ? ' <em class="pp-mine">내 책장</em>' : ''}${readableMark(r)}</b><span>${meta}</span></button>`;
+        return `<button type="button" class="lrow pp-row" data-about="${i}"${f ? ` data-about-file="${f.id}"` : ''}><b>${titleHtml(r.t, (f ? ' <em class="pp-mine">내 책장</em>' : '') + readableMark(r))}</b><span>${meta}</span></button>`;
       }).join('');
       const first = list.innerHTML = html();
       // (the publishers' catalogue, when it comes after the papers, may add or withdraw a mark)
@@ -315,7 +315,7 @@ function aboutSec(box, no) {
 }
 function courtSheet(no, trail = []) {
   const box = sheetRec({ kind: 'court', no, trail }, `<div class="cs-head">${trail.length ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${esc(no)}</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><button class="btn ghost cs-copy" hidden>인용 복사</button><button type="button" class="btn ghost ev-add" hidden>근거 담기</button></div>`);
-  box.classList.add('case-sheet');
+  box.classList.add('case-sheet', 'cs-tall');
   const body = $('.cs-body', box), h = $('h2', box), cp = $('.cs-copy', box);
   const askedCourt = laws.courtQuery(no) || { no }, bare = askedCourt.no;
   // (not among the published judgments, or not reached: its day as the papers cite it, the two ways to it, and the papers)
@@ -343,9 +343,8 @@ function courtSheet(no, trail = []) {
     appendShelfCites(box, bare, '내 책장에서 이 판결을 인용한 곳', '이 판결을');
     aboutSec(box, bare);
   }, (e) => orNews(lawErr(e)));
-  sheetLinks(box, (to) => courtSheet(to, [...trail, no]), no,
-    chainBack(() => returnFromCitation(trail,()=>courtSheet(trail[trail.length-1],trail.slice(0,-1)))),
-    (to)=>caseSheet(to,[...trail,{kind:'court',no}]));
+  const here = () => [...trail, { kind: 'court', no, ...placeOf(box) }];
+  sheetLinks(box, (to) => courtSheet(to, here()), no, trailBack(trail), (to) => caseSheet(to, here()));
 }
 /* A judgment as the Supreme Court's news has it (court.js): what the day's list says of it at once, then its own posting — the
    법리 and how the court reasoned — and the judgment itself, opened or put on the shelf. */
@@ -423,6 +422,8 @@ function ruleSheet(t, r) {
 // links inside a decision or judgment: another decision or judgment opens in the sheet; an article, in 법령
 // the ‹ in the head of a sheet reached from another (a place of its own in the history): the history's own back
 const chainBack = (fn) => () => { const st = history.state; if (!S.readerId && st && st.sheet && st.chain) history.back(); else fn(); };
+// … over a paper, where a sheet has no place in the history: the last of its trail — each a sheet with where it was being read
+const trailBack = (trail) => chainBack(() => returnFromCitation(trail, closeSheet));
 function sheetLinks(box, again, self, back, decision) {
   box.addEventListener('click', (e) => {
     const cn = e.target.closest('[data-copy-no]'); if (cn) { copyText(cn.dataset.copyNo, cases.COPY_NO || '검색 창에 사건번호를 붙여 넣으세요'); return; }   // (and the link opens)
@@ -469,7 +470,7 @@ const oldOf = (el) => {
 };
 // a holding of the digest, by its heading and its own title (cases.holding: the heading alone answers all its holdings, the
 // first not being the one tapped); q, the words its list was asked, tells apart holdings of one title. trail: the holdings
-// opened before it here ([seq, title, q]), for ‹
+// opened before it here, for ‹
 function holdingSheet(seq, title, q, trail = []) {
   const box = sheetRec({ kind: 'holding', seq, title, q: q || '', trail }, `<div class="cs-head">${trail.length ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>결정요지</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div>`);
   box.classList.add('case-sheet');
@@ -479,18 +480,19 @@ function holdingSheet(seq, title, q, trail = []) {
     body.innerHTML = cases.holdingView(h); cases.wireHolding(body);
   }, (e) => { if (box.isConnected) body.innerHTML = `<p class="cs-wait">${lawErr(e)}</p>`; });
   box.addEventListener('click', (e) => {
-    const o = e.target.closest('[data-holding]'); if (o) { holdingSheet(o.dataset.holding, o.dataset.title, '', [...trail, [seq, title, q]]); return; }
-    const ln = e.target.closest('[data-case]'); if (ln) { caseSheet(ln.dataset.case, [], hintOf(ln)); return; }
-    const lc = e.target.closest('[data-court]'); if (lc) { courtSheet(lc.dataset.court); return; }
+    const here = () => [...trail, { kind: 'holding', seq, title, q: q || '', ...placeOf(box) }];
+    const o = e.target.closest('[data-holding]'); if (o) { holdingSheet(o.dataset.holding, o.dataset.title, '', here()); return; }
+    const ln = e.target.closest('[data-case]'); if (ln) { caseSheet(ln.dataset.case, here(), hintOf(ln)); return; }
+    const lc = e.target.closest('[data-court]'); if (lc) { courtSheet(lc.dataset.court, here()); return; }
     const la = e.target.closest('[data-art]'); if (la) { leaveSheet(); lawGo(la.dataset.art, 'law', oldOf(la)); return; }
-    if (e.target.closest('.cs-back')) chainBack(() => { const [s, t, qq] = trail[trail.length - 1]; holdingSheet(s, t, qq, trail.slice(0, -1)); })();
+    if (e.target.closest('.cs-back')) trailBack(trail)();
   });
 }
 // a 헌재 decision. hint: what the line it was opened from knows of it (caseRow) — a second way to it, and what is shown when
 // the court's data has nothing. 인용 복사 copies the full form (판례집 or 공보 with it) once its book is read
 function caseSheet(no, trail = [], hint = {}) {
   const box = sheetRec({ kind: 'case', no, trail, hint }, `<div class="cs-head">${trail.length ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>헌재 ${esc(no)}</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><button class="btn ghost cs-copy" hidden>인용 복사</button><button type="button" class="btn ghost ev-add" hidden>근거 담기</button></div>`);
-  box.classList.add('case-sheet');
+  box.classList.add('case-sheet', 'cs-tall');
   const body = $('.cs-body', box), h = $('h2', box), cp = $('.cs-copy', box);
   const show = (d) => {
     if (!box.isConnected) return;
@@ -498,7 +500,7 @@ function caseSheet(no, trail = [], hint = {}) {
     const add=$('.ev-add',box);
     add.hidden=!!d.pending;
     add.onclick=()=>showEvidence({kind:'헌재결정',title:cases.cite(d),cite:cases.citeCopy(d).text,url:laws.lawGoKr.decision(no)});
-    cases.wireCase(body, d, { hint, copy: copyText, onBook: () => { cp.hidden = false; cp.onclick = () => { const c = typeof cases.citeCopy === 'function' ? cases.citeCopy(d) : { text: cases.citeFull(d), note: cases.citeNote(d) }; copyText(c.text, c.incomplete ? c.note || '판례집 권·쪽 없이 복사했습니다' : c.note); }; } });
+    cases.wireCase(body, d, { hint, copy: copyText, onBook: () => { h.textContent = cases.cite(d); cp.hidden = false; cp.onclick = () => { const c = typeof cases.citeCopy === 'function' ? cases.citeCopy(d) : { text: cases.citeFull(d), note: cases.citeNote(d) }; copyText(c.text, c.incomplete ? c.note || '판례집 권·쪽 없이 복사했습니다' : c.note); }; } });
     if (!d.pending && typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 3/4 (인용 관계 지도: 헌재 결정)
     if (!d.pending) { appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no); }   // (after the preview: its body is replaced)
   };
@@ -521,12 +523,13 @@ function caseSheet(no, trail = [], hint = {}) {
   });
   box.addEventListener('click', (e) => {
     const cn = e.target.closest('[data-copy-no]'); if (cn) { copyText(cn.dataset.copyNo, cases.COPY_NO); return; }   // (and the link opens)
-    const ho = e.target.closest('[data-holding]'); if (ho) { holdingSheet(ho.dataset.holding, ho.dataset.title, ho.dataset.q); return; }   // (its holdings, when the decision is missing)
+    const here = () => [...trail, { kind: 'case', no, hint, ...placeOf(box) }];
+    const ho = e.target.closest('[data-holding]'); if (ho) { holdingSheet(ho.dataset.holding, ho.dataset.title, ho.dataset.q, here()); return; }   // (its holdings, when the decision is missing)
     const ln = e.target.closest('[data-case]');
-    if (ln) { if (ln.dataset.case !== no) caseSheet(ln.dataset.case, [...trail, no], hintOf(ln)); return; }
-    const lc = e.target.closest('[data-court]'); if (lc) { courtSheet(lc.dataset.court,[...trail,{kind:'case',no,hint}]); return; }
+    if (ln) { if (ln.dataset.case !== no) caseSheet(ln.dataset.case, here(), hintOf(ln)); return; }
+    const lc = e.target.closest('[data-court]'); if (lc) { courtSheet(lc.dataset.court, here()); return; }
     const la = e.target.closest('[data-art]'); if (la) { leaveSheet(); lawGo(la.dataset.art, 'law', oldOf(la)); return; }
-    if (e.target.closest('.cs-back')) chainBack(() => returnFromCitation(trail,()=>caseSheet(trail[trail.length-1],trail.slice(0,-1))))();
+    if (e.target.closest('.cs-back')) trailBack(trail)();
   });
 }
 export { billRows, billLine, billSheet, courtCard, lawLinkCard, citedPassage, appendShelfCites, courtSheet, courtPost, ruleSheet, srcGo, lawGo, oldOf, holdingSheet, caseSheet };

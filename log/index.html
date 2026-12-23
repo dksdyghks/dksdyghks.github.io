@@ -31,7 +31,7 @@
 (function () { var a = null, h = {}, q = /[?&]p=([a-z0-9]{10})(?:&|$)/.exec(location.search); try { a = localStorage.getItem('shelf:api'); var t = sessionStorage.getItem('log:token'); if (t) h.authorization = 'Bearer ' + t; } catch (e) {}
   a = (a || 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '');
   /* (each ends by itself: one that hangs is a failure the page shows, with 다시 시도) */
-  var j = function (u) { var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function () { c.abort(); }, 15000);
+  var j = function (u) { var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function () { c.abort(); }, 8000);
     return fetch(a + u, { headers: h, cache: 'no-store', signal: c ? c.signal : undefined }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (d) { if (t) clearTimeout(t); return d; }); };
   window.__LOG = { auth: !!h.authorization, list: j('/api/log') };
   if (q) { window.__LOG.post = { id: q[1], auth: !!h.authorization, pr: j('/api/log/p/' + q[1]).then(function (d) { return d && d.post || null; }) }; document.documentElement.classList.add('lp', 'nbar'); }
@@ -61,20 +61,20 @@
   /* the owner's tools show only when the Log was opened by its door (the trees at the foot of the homepage); this tab only */
   try { if (sessionStorage.getItem('log:tools') === '1') document.documentElement.classList.add('own'); } catch (e) {} })();</script>
 <script defer src="/1502/config.js?v=0bc2fc0bd6"></script>
-<link rel="modulepreload" href="log.js?v=c44da01d4a">
+<link rel="modulepreload" href="log.js?v=c1af0800ad">
 <link rel="stylesheet" href="/fonts/noto-serif-kr/noto-serif-kr.css">
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
 <link rel="preload" as="font" type="font/woff2" href="log-display.a2e84d71.woff2" crossorigin>
-<link rel="stylesheet" href="log.css?v=a8bbca722b">
+<link rel="stylesheet" href="log.css?v=d5279ce078">
 </head>
 <body>
 <header class="top" id="bar"><div class="top-in">
   <a class="back" id="home" href="/ko/" aria-label="안요환 홈으로"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>안요환</span></a>
   <span class="top-title" id="bar-title" aria-hidden="true"></span>
-  <span class="top-acts"><button class="ibtn" type="button" id="find" aria-label="로그에서 찾기" aria-expanded="false" aria-controls="findbox"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
+  <span class="top-acts"><button class="ibtn" type="button" id="find" aria-label="로그에서 검색" aria-expanded="false" aria-controls="findbox"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg></button>
   <button class="btn primary bar-new" type="button" id="new"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M14 6l4 4"/></svg>글쓰기</button></span>
   <span class="top-side" aria-hidden="true"></span>
-</div><form class="find" id="findbox" role="search" hidden><label class="find-f"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><input type="search" id="q" placeholder="로그에서 찾기" aria-label="로그에서 찾기" maxlength="80" autocomplete="off" enterkeyhint="search"></label><button class="find-x" type="button" id="find-x">닫기</button></form><span class="progress" aria-hidden="true"><i id="bar-p"></i></span></header>
+</div><form class="find" id="findbox" role="search" hidden><label class="find-f"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><input type="search" id="q" placeholder="로그에서 검색" aria-label="로그에서 검색" maxlength="80" autocomplete="off" enterkeyhint="search"></label><button class="find-x" type="button" id="find-x">닫기</button></form><span class="progress" aria-hidden="true"><i id="bar-p"></i></span></header>
 <main id="app">
   <div class="wrap sk-l0"><div class="mh"><div class="lockup"><h1 class="mast" id="title"><span class="mk">안요환의 </span>L<span class="mo">O<svg class="pal on-mark" viewBox="26 14 150 164" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="f" d="M92 176c-26 0-40-16-40-40 0-30 18-54 44-58L112 80c18 8 30 28 30 52 0 26-16 44-46 44z"/><path d="M52 176h92"/><path d="M138 164c26 6 40-10 30-30"/><path class="f" d="M66 58l-4-30 26 14M128 58l6-30-26 14"/><path class="f" d="M62 60c0-22 16-34 36-34s36 12 36 34-16 36-36 36-36-14-36-36z"/><path d="M84 58v6M112 58v6" stroke-width="4.5"/><path d="M94 70l4 4 4-4M98 74v5"/><path d="M40 62l18 4M40 76l18-3M156 62l-18 4M156 76l-18-3" stroke-width="2.2"/><path class="s" d="M68 92c20 10 40 10 60 0l3 12c-22 10-44 10-66 0z"/></svg></span>G<span class="pt" aria-hidden="true"></span></h1></div><div class="mh-tools"><div class="ltools sk-tools"><i class="sk-l"></i></div></div></div>
   <div class="toprow sk" aria-busy="true"><span class="vh">불러오는 중</span><div class="tile feat sk-feat"><span class="la"></span><span class="lt"><i class="sk-l w30"></i><i class="sk-l t w80"></i><i class="sk-l t w55"></i><i class="sk-l w70"></i></span></div><div class="tile ntile sk-nt"></div></div>
@@ -84,7 +84,7 @@
 <footer class="foot" id="foot"><div class="foot-in"><div class="foot-pic"><svg class="scn" viewBox="0 0 640 170" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="책과 찻잔 곁에 앉은 고양이"><circle class="s-sun" cx="452" cy="74" r="50" stroke="none"/><path d="M24 150h592"/><g><path class="s-f" d="M92 120h32v20a9 9 0 01-9 9h-14a9 9 0 01-9-9z"/><path d="M124 126c11 0 11 15 0 15"/><path d="M102 110c-4-6 4-8 0-14M114 110c-4-6 4-8 0-14" stroke-width="2"/></g><g><rect class="s-b" x="150" y="131" width="100" height="19" rx="2"/><rect class="s-a" x="160" y="114" width="84" height="17" rx="2"/><rect class="s-c" x="154" y="99" width="78" height="15" rx="2"/><path d="M166 140h22M174 122h30" stroke-width="2" class="s-on"/></g><g transform="translate(250 40.9) scale(.62)" stroke-width="4.2"><path class="s-f" d="M92 176c-26 0-40-16-40-40 0-30 18-54 44-58L112 80c18 8 30 28 30 52 0 26-16 44-46 44z"/><path d="M52 176h92"/><path d="M138 164c26 6 40-10 30-30"/><path class="s-f" d="M66 58l-4-30 26 14M128 58l6-30-26 14"/><path class="s-f" d="M62 60c0-22 16-34 36-34s36 12 36 34-16 36-36 36-36-14-36-36z"/><path d="M84 58v6M112 58v6" stroke-width="4.5"/><path d="M94 70l4 4 4-4M98 74v5"/><path d="M40 62l18 4M40 76l18-3M156 62l-18 4M156 76l-18-3" stroke-width="2.2"/><path class="s-a" d="M68 92c20 10 40 10 60 0l3 12c-22 10-44 10-66 0z"/></g><g class="cat2" transform="translate(474 55.7) scale(-.535 .535)" stroke-width="4.8"><path class="s-f2" d="M92 176c-26 0-40-16-40-40 0-30 18-54 44-58L112 80c18 8 30 28 30 52 0 26-16 44-46 44z"/><path d="M52 176h92"/><path d="M138 164c26 6 40-10 30-30"/><path class="s-f2" d="M66 58l-4-30 26 14M128 58l6-30-26 14"/><path class="s-f2" d="M62 60c0-22 16-34 36-34s36 12 36 34-16 36-36 36-36-14-36-36z"/><path d="M84 58v6M112 58v6" stroke-width="4.5"/><path d="M94 70l4 4 4-4M98 74v5"/><path d="M40 62l18 4M40 76l18-3M156 62l-18 4M156 76l-18-3" stroke-width="2.2"/><path class="s-a" d="M68 92c20 10 40 10 60 0l3 12c-22 10-44 10-66 0z"/></g><g><path d="M534 118V86"/><path class="s-leaf" d="M534 116c0-28-18-38-30-42 0 22 10 36 30 42z"/><path class="s-leaf" d="M534 112c0-32 16-46 32-50 2 24-10 42-32 50z"/><path class="s-c" d="M512 118h44l-6 32h-32z"/></g></svg></div><a class="foot-home" href="/ko/" aria-label="안요환 홈으로">0128<i>.</i></a></div></footer>
 <p class="vh" id="say" role="status" aria-live="polite" aria-atomic="true"></p>
 <noscript><p class="wrap">로그를 보려면 자바스크립트를 켜 주세요.</p></noscript>
-<script type="module" src="log.js?v=c44da01d4a"></script>
-<script type="module" src="references.js?v=af0ffde24a"></script>
+<script type="module" src="log.js?v=c1af0800ad"></script>
+<script type="module" src="references.js?v=b219bc6241"></script>
 </body>
 </html>

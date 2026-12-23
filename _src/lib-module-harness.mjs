@@ -187,7 +187,10 @@ export function loadShelf(dir, parts, env = {}, opts = {}) {
   // (app.js reads its version from the page's root when it is loaded: a document played by the test is given one)
   if (env.document && !env.document.documentElement) env.document.documentElement = browserDefaults().document.documentElement;
   const importsFor = { ...(opts.importsFor || {}), 'app.js': { api, store, ...(opts.appEnv || {}) } };
-  return loadPart(dir, ['app.js', ...[].concat(parts)], env, { ...opts, importsFor });
+  const files = [].concat(parts);
+  if (!files.includes('app-steps.js')) env = { paintSteps: noop, stepOver: noop, onStep: noop, stepsHtml: () => '', ...env };   // (the three buttons of 검색: every step tells them)
+  if (!('early' in env)) env = { early: { earlyPaper: noop, load: noop }, ...env };   // (the old papers' list: none, unless the test has one)
+  return loadPart(dir, ['app.js', ...files], env, { ...opts, importsFor });
 }
 
 // A stand-in element for code that fills a sheet (sheet(html) → box) and wires its controls ($('.x', box).onclick = …):

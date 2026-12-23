@@ -230,10 +230,19 @@ test('theses of the years chosen: the first screen reads on, and the count says 
   r = await find('기본권', { search: pages(2, (n) => papersRow('기본권의 연구 ' + n, { kind: 'THESIS', year: n ? '2001' : '2021' })), kind: 'THESIS', o: { y0: 2020 } });
   assert.deepEqual([r.asked.length, r.v.countLine()], [2, '1편']);
 });
+test("한글's own marks are read as they were meant, and what no font can show is left out", async () => {
+  const k = await load(build([paper(1, '\u{F0854}중대재해처벌법\u{F0855}의 위상 - 판결을 중심으로 - \u{F0848}', { ab: '업무상\uF09E이론상 \u{F0850}처분 등\u{F0851}에\uF000 해당' }), paper(2, '보통의 제목 -')]));
+  const one = async (q) => (await k.search(q, { size: 9 })).rows[0], first = await one('위상');
+  assert.equal(first.t, '『중대재해처벌법』의 위상 - 판결을 중심으로'); assert.equal(first.ab, '업무상·이론상 ‘처분 등’에 해당'); assert.equal((await one('보통')).t, '보통의 제목 -');
+});
 test('hanja and Hangul are one in a constrained question', async () => {
   const k = await load(build([paper(1, '상법 제806조 및 제808조에 관한 大法院判決 評釋'), paper(2, '行政理論의 變遷'), paper(3, '憲法 제12조의 意味'), paper(4, '\uf967當利得의 返還'), paper(5, '행정이론의 비판')]));
   for (const [q, want] of [['상법 제806조 및 제808조에 관한 대법원판결 평석', [1]], ['"행정이론"', [2, 5]], ['"行政理論"', [2, 5]], ['행정이론 -변천', [5]], ['헌법 제12조', [3]], ['부당이득', [4]], ['부당이득 반환', [4]]])
     assert.deepEqual(await found(k, q), want, q);
+});
+test('a verb in hanja that only asks: the words after it are each looked for as themselves', async () => {
+  const k = await load(build([paper(1, '행정청의 부작위와 위헌확인'), paper(2, '該當性과 不作爲'), paper(3, '不作爲 違憲確認의 要件'), paper(4, '부작위의 위법성')]));
+  for (const q of ['해당하는지 부작위 위헌확인', '該當하는지 不作爲 違憲確認', '해당하는지 不作爲 위헌확인']) assert.deepEqual(await found(k, q), [1, 3], q);
 });
 
 test('a file of x/ that never comes is not waited for', async () => {

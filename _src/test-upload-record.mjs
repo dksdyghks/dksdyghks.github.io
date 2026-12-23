@@ -2,7 +2,7 @@
 // reached; what the owner set is left. (Papers and people here are invented.)
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {loadShelf} from './lib-module-harness.mjs';
+import {loadShelf,browserDefaults} from './lib-module-harness.mjs';
 import {indexWith} from './lib-kci-index.mjs';
 import * as naming from './site/shelf/naming.js';
 import * as biblio from './site/shelf/biblio.js';
@@ -30,7 +30,7 @@ async function shelf({rows=[row],reading=said(T,row.a),files=[],texts={},prefs={
   const env={setTimeout:timer,S,kciq,LOCAL_KCI:true,I:{up:''},A:{},biblio,papers,verify,printedCitation,texted:new Set(),citedY:{},infoAsked:{},syncTags:{},OCR:{},CAP:1e9,navigator:{onLine:true},document:{hidden:false,querySelector:()=>null,querySelectorAll:()=>[]},
     naming:{...naming,readFirstPages:()=>reading.now||reading,withFileName:r=>r},kci:{...kci,names:async()=>new Set(),journals:async()=>[],record:async()=>null,journalOf:async()=>null},
     fileById:byId,liveFiles:()=>S.index.files.filter(f=>!f.trashed),folderById:()=>null,folderPath:()=>[],folderTrashed:()=>false,isDoc:()=>false,needsOcr:()=>false,research:{mine:async()=>null},
-    toast(){},closeSheet(){},openFile(){},renderBg(){},paint(){},patchList(){},renderUploads(){},libSoon(){},applyPending(){},fgWait:async()=>{},offline:()=>false,noNet:()=>false,ocrSoon(){},rid:()=>String(Math.random()),stem:n=>String(n||'').replace(/\.pdf$/i,''),esc:s=>s,
+    toast(){},closeSheet(){},openFile(){},renderBg(){},paint(){},patchList(){},renderUploads(){},libSoon(){},takeIndex:async i=>{S.index=i},fgWait:async()=>{},offline:()=>false,noNet:()=>false,ocrSoon(){},rid:()=>String(Math.random()),stem:n=>String(n||'').replace(/\.pdf$/i,''),esc:s=>s,
     morePages:async()=>[],nameFromBand:async(d,p1,p2,r)=>r,getBytes:async()=>new Blob(['x']),
     store:{get:async(s,k)=>s==='kv'?kv[k]:s==='texts'?texts[k]:null,put:async(s,k,v)=>{if(s==='kv')kv[k]=structuredClone(v);if(s==='texts')texts[k]=v},del:async()=>{}},
     pdfkit:{sha256id:async b=>'f'+new TextDecoder().decode(b).length,openBytes:async()=>({numPages:1,destroy(){}}),pageItems:async()=>({page:{items:[]}}),thumbnail:async()=>null,textIndex:async()=>({pages:[FRONT]}),gzipJSON:async x=>x,gunzipJSON:async x=>x,picturePages:async()=>[]},
@@ -104,12 +104,12 @@ test('the shelf put right once: no author, someone else\'s, a line with holes, a
   const texts=Object.fromEntries(files.map(f=>[f.id,{pages:[FRONT]}])), {m,S,sent,kciq}=await shelf({files,texts});
   await m.recordRound();
   const at=id=>S.index.files.find(f=>f.id===id);
-  for (const id of ['a','b','d','e','f','g']) assert.deepEqual([...brief(at(id)),at(id).suggest],[NAME,LINE,undefined],id);
+  for (const id of ['a','b','d','e','f','g']) assert.deepEqual([...brief(at(id)),at(id).suggest,at(id).title],[NAME,LINE,undefined,row.t],id);
   assert.deepEqual(brief(at('c')),['내 자료.pdf',{journal:'내가 적은 곳',society:'',issue:'',date:'2020'}]);
   assert.equal(at('h').name,'발표문_'+T+'.pdf');
-  assert.deepEqual(sent.flat().map(o=>o.id).sort(),['a','b','d','e','g']);
+  assert.deepEqual(sent.map(l=>l.map(o=>o.id).sort()),[['a','b','d','e','g'],['f']]);
   const n=kciq.asked.length; await m.recordRound();
-  assert.deepEqual([sent.length,kciq.asked.length],[1,n]);   // (not asked again for a month)
+  assert.deepEqual([sent.length,kciq.asked.length],[2,n]);   // (not asked again for a month)
 });
 test('an index out of reach leaves the shelf as it is, to be asked again',async()=>{
   const {m,sent,kv,kciq}=await shelf({files:[{id:'a',name:'KCI_FI009000001.pdf'}],texts:{a:{pages:[FRONT]}}});
@@ -203,4 +203,124 @@ test('a name with nobody for its author, written by an earlier reading, gives wa
   await m.recordRound(); assert.equal(S.index.files[0].name,NAME);
   ({m,S}=await shelf({files:[{id:'a',name:wrong,orig:'download.pdf',nameLock:true,paper:LINE}],texts}));
   await m.recordRound(); assert.equal(S.index.files[0].name,wrong);
+});
+
+// f.title: the whole title its record gives, beside a name that holds the main title alone
+test('whichever way a paper comes in, its record\'s whole title is kept with its line — and goes with it',async()=>{
+  const chosen={name:NAME,title:row.t,authors:row.a,doi:'',line:{journal:'가상법학',society:'',issue:'제17권 제1호',date:'2025'}}, bare=said('',null,'- 1 -');
+  for (const [name,known,reading] of [['KCI_FI009000001.pdf'],['download (3).pdf'],['받은 파일.pdf',chosen],['받은 파일.pdf',chosen,bare]]) {
+    const {put}=await shelf(reading?{reading}:{}), f=await put(name,known); assert.deepEqual([f.name,f.title],[NAME,row.t],name);
+  }
+  let {put}=await shelf({rows:[{...row,t:T}]}); assert.equal((await put('download.pdf')).title,'');   // (the name says all of it)
+  ({put}=await shelf({rows:[],reading:said('색인에 없는 글의 제목을 지어 본다',['박다솜'],'색인에 없는 글의 제목을 지어 본다\n박 다 솜')})); assert.equal('title' in await put('내 자료.pdf'),false);
+  // its own text refutes the line: neither is this paper's
+  const page=FRONT.split('\n').slice(1).join('\n'), late='\n1) 박다솜, “뒤에 나온 글”, 『가상법학』, 2023, 3면\n2) 이나래, “또 다른 글”, 『가상법학』, 2024, 5면', old=await shelf({rows:[{...row,y:'2015',m:'3',v:'7'}],reading:said(T,row.a,page)});
+  old.env.pdfkit.textIndex=async()=>({pages:[page,late]});
+  const f=await old.put('download.pdf'); assert.deepEqual([f.paper,'title' in f],[undefined,false]);
+});
+test('the papers already there: the whole title of each is found in its own journal and year, and nothing else of it is touched',async()=>{
+  const files=[{id:'a',name:NAME,paper:LINE},{id:'b',name:NAME,paper:LINE,nameLock:true,paperLock:true},{id:'c',name:NAME,paper:{...LINE,issue:'제3권 제2호'}},{id:'d',name:NAME,paper:{...LINE,journal:'다른학보',society:''}},
+    {id:'e',name:'박다솜_'+T+'.pdf',paper:LINE},{id:'f',name:'김가온_다른 글의 제목.pdf',paper:LINE},{id:'g',name:'내 자료.pdf',paper:LINE},{id:'h',name:NAME,paper:LINE,title:''},{id:'i',name:NAME}];
+  const {m,sent,kciq}=await shelf({files:structuredClone(files)});
+  await m.recordRound();
+  assert.deepEqual(sent.map(l=>l.map(o=>[o.id,o.set])),[[['i',{paper:LINE,title:row.t}]],[['a',{title:row.t}],['b',{title:row.t}]]]);   // (i: no line yet, the record's own round gives it both)
+  const n=kciq.asked.length; await m.recordRound(); assert.equal(kciq.asked.length,n);   // (what was not found is not asked for again)
+});
+const many=n=>Array.from({length:n},(_,i)=>({id:'f'+i,name:NAME,paper:LINE})), titled=S=>S.index.files.filter(f=>f.title===row.t).length;
+test('the whole titles come forty at a start, and never while a paper is read',async()=>{
+  const {m,S,kciq}=await shelf({files:many(50)});
+  S.reader={}; await m.recordRound(); assert.deepEqual([titled(S),kciq.asked.length],[0,0]);
+  S.reader=null; await m.recordRound(); assert.equal(titled(S),40);
+  await m.recordRound(); assert.equal(titled(S),40);
+  const next=await shelf({files:S.index.files}); await next.m.recordRound(); assert.equal(titled(next.S),50);
+});
+test('while a paper is read the older ones wait, and one just put in does not; back on the shelf, all of it is made up for',async()=>{
+  let again=null; const start=async()=>{const s=await shelf({files:[{id:'a',name:'download.pdf',text:true},{id:'b',name:NAME,text:true},{id:'c',name:NAME,text:true,paper:LINE,title:row.t}],texts:{a:{pages:[FRONT]},b:{pages:[FRONT]},c:{pages:[FRONT]}},more:{setTimeout:(f,ms)=>ms===15000?(again=f,0):timer(f,ms)}});s.S.cached.add('a').add('b');s.S.reader={};return s};
+  const has=s=>s.S.index.files.slice(0,2).map(f=>[f.name,!!f.paper]), s=await start(), fresh=await start();
+  fresh.kv.confirmQ={a:{at:Date.now()}};await fresh.m.libraryInfo();assert.deepEqual(has(fresh),[[NAME,true],[NAME,false]]);
+  for(const round of ['recordRound','libraryInfo']){again=null;await s.m[round]();assert.ok(again,round);assert.deepEqual([s.kciq.asked.length,has(s),s.kv.verify1],[0,[['download.pdf',false],[NAME,false]],undefined],round)}
+  let f=again;again=null;f();assert.ok(again);assert.equal(s.kciq.asked.length,0);   // (looked at again every 15 s, and nothing more)
+  f=again;s.S.reader=null;f();assert.ok(await until(()=>s.S.index.files.every(x=>x.paper)));assert.deepEqual(has(s),[[NAME,true],[NAME,true]]);
+  assert.ok(await until(()=>s.kv.verify1?.c));   // (c: its line set against what it prints)
+});
+test('a server that does not keep the title yet, and an index file that cannot be had: asked again the next day, the others at once',async()=>{
+  const {m,S,kv,env}=await shelf({files:many(2)}), ops=env.api.ops; let n=0;
+  env.api.ops=async list=>{n+=list.length;return ops(list.map(o=>({...o,set:{}})))};
+  await m.recordRound(); await m.recordRound(); assert.deepEqual([n,titled(S)],[2,0]);
+  env.api.ops=ops; for(const k in kv.titled1)kv.titled1[k]-=864e5; await m.recordRound(); assert.equal(titled(S),2);
+  const one=await shelf({files:[{id:'x',name:NAME,paper:LINE},...many(2)]}), search=one.kciq.search; let first=true;
+  one.kciq.search=async(...a)=>{if(first){first=false;throw Error('unavailable')}return search(...a)};
+  await one.m.recordRound(); assert.deepEqual(one.S.index.files.map(f=>f.title),[undefined,row.t,row.t]);
+  one.kciq.search=search; for(const k in one.kv.titled1)one.kv.titled1[k]-=864e5; await one.m.recordRound(); assert.equal(titled(one.S),3);
+});
+// the panel of the files going up, drawn: its rows as they stand at the end
+const panel=()=>{const box={hidden:true,getBoundingClientRect:()=>({height:10})}, p={rows:[],box}, {document}=browserDefaults();document.documentElement.style={getPropertyValue:()=>'',setProperty(){},removeProperty(){}};box._up={top:{parentNode:box},ul:{parentNode:box}};
+  p.more={$:s=>s==='.uploads'?box:null,shownName:f=>f.name,patchList:(ul,items,key,html)=>{p.rows=items.map(html)},document};return p};
+test('the same paper on the shelf in another file: the panel says so and leads to it, and nothing is held back',async()=>{
+  const at={id:'x',name:NAME,pages:1,paper:LINE,title:row.t};
+  for (const [there,name,known,twin] of [[at,'download.pdf',null,true],[at,'KCI_FI009000001.pdf',null,true],[{...at,title:undefined},'download.pdf',null,true],[{id:'x',name:'스캔.pdf',pages:1,suggest:{name:NAME.slice(0,-4)}},'download.pdf',null,true],
+    [{...at,pages:2},'download.pdf',null,false],[{...at,title:T+' - 다른 부제 -'},'download.pdf',null,false],[{...at,trashed:1},'download.pdf',null,false],[{...at,name:'김가온_'+T+'.pdf'},'download.pdf',null,false],[{...at,name:T+'.pdf'},'download.pdf',null,false]]) {
+    const p=panel(), {put,S}=await shelf({files:[{...there}],more:p.more}), f=await put(name,known), say=JSON.stringify([there.name,there.pages,there.title,name]);
+    assert.equal(S.index.files.length,2,say); assert.equal(f.name,NAME);
+    assert.equal(/<span class="s">완료 · 같은 제목 있음<\/span>.*data-up-open="x">기존 파일 열기/.test(p.rows[0]),twin,say+p.rows[0]);
+    if(!twin)assert.match(p.rows[0],new RegExp(`<span class="s">완료</span>.*data-up-open="${f.id}">열기`));
+  }
+  // a title read with no author says nothing; names off: what was read is compared all the same
+  const X='색인에 없는 글의 제목을 지어 본다', alone={title:X,authors:null,ev:{page:{title:X},cover:{title:X},abstract:{title:X},texts:[X,X+'\n본문\n- 2 -'],printed:{}}};
+  let p=panel(), s=await shelf({rows:[],reading:alone,files:[{id:'x',name:X+'.pdf',pages:1}],more:p.more});
+  assert.equal((await s.put('1234567.pdf')).name,X+'.pdf'); assert.match(p.rows[0],/>완료</);
+  p=panel(); s=await shelf({files:[{...at}],prefs:{autoName:false},more:p.more}); const f=await s.put('download.pdf'); assert.deepEqual([f.name,/같은 제목 있음/.test(p.rows[0])],['download.pdf',true]);
+  // two copies let go together, neither of them named yet: the one done last is told
+  p=panel(); s=await shelf({rows:[],reading:said(X,['박다솜'],X+'\n박 다 솜'),more:p.more});
+  await s.m.upload([0,1].map(i=>new File(['%PDF-1.7 '+'x'.repeat(i)],i+'.pdf',{type:'application/pdf'}))); await until(()=>s.S.uploads.every(u=>u.status==='done'));
+  assert.deepEqual([s.S.index.files.map(f=>f.suggest),p.rows.filter(r=>r.includes('같은 제목 있음')).length],[[undefined,undefined],1]);
+});
+test('more than thirty let go at once: the finished ones are only counted, but one that is there already in another file is still told',async()=>{
+  const p=panel(), s=await shelf({reading:said('',null,'- 1 -'),files:[{id:'x',name:NAME,pages:1,paper:LINE,title:row.t}],more:p.more});
+  await s.m.upload(Array.from({length:31},(_,i)=>new File(['%PDF-1.7 '+'x'.repeat(i)],i?`가상의 글 ${i}.pdf`:'KCI_FI009000001.pdf',{type:'application/pdf'}))); await until(()=>s.S.uploads.every(u=>u.status==='done'));
+  assert.equal(s.S.uploads.length,31); assert.equal(p.rows.length,1); assert.match(p.rows[0],/같은 제목 있음.*data-up-open="x">/);
+});
+test('a PDF shared from another app waits in the inbox until it is in: one whose upload failed is taken in at the next start, one that is no PDF is not',async()=>{
+  const box=new Map(), at=n=>'https://example.invalid/inbox/'+n, put=(n,text)=>box.set(at(n),new Response(text,{headers:{'content-type':'application/pdf','x-name':encodeURIComponent(n+'.pdf')}}));
+  const caches={has:async()=>true,open:async()=>({keys:async()=>[...box.keys()].map(url=>({url})),match:async r=>box.get(r.url).clone(),delete:async r=>box.delete(r.url)})}, win={...browserDefaults().window,caches};
+  const {m,S,env}=await shelf({rows:[],more:{window:win,caches,history:{replaceState(){}}}}), up=env.api.uploadFile, end=()=>until(()=>S.uploads.every(u=>['done','dup','error'].includes(u.status))), n=()=>S.index.files.length;
+  const start=async()=>{S.uploads=[];await m.takeShared();await end();await new Promise(r=>setTimeout(r,0))};
+  put('가상의 글','%PDF-1.7 shared');put('그림','no pdf');
+  env.api.uploadFile=async()=>{throw Error('lost')};await start();assert.deepEqual([[...box.keys()],n(),S.uploads.map(u=>u.status)],[[at('가상의 글')],0,['error','error']]);
+  await m.takeShared();assert.equal(S.uploads.length,2,'on the same page it is not taken a second time');
+  env.api.uploadFile=async()=>{throw Object.assign(Error('x'),{code:'too_large'})};await start();assert.equal(box.size,0);
+  put('가상의 글','%PDF-1.7 shared');env.api.uploadFile=up;await start();assert.deepEqual([box.size,n()],[0,1]);
+  put('다시','%PDF-1.7 shared');await start();assert.deepEqual([box.size,n(),S.uploads[0].status],[0,1,'dup'],'there already');
+});
+test('one file let go twice at once goes up once, and keeps its first name; one that failed can be let go again',async()=>{
+  const {m,S,env}=await shelf({rows:[]}), up=env.api.uploadFile, file=n=>new File(['%PDF-1.7 the same'],n,{type:'application/pdf'}), end=()=>until(()=>S.uploads.every(u=>['done','dup','error'].includes(u.status)));let n=0;
+  env.api.uploadFile=async()=>{n++;await new Promise(r=>setTimeout(r,20))};
+  await m.upload([file('논문.pdf'),file('논문 (1).pdf')]);await end();
+  assert.deepEqual([n,S.uploads.map(u=>[u.status,u.msg]),S.index.files.map(f=>f.name)],[1,[['done',undefined],['dup','이미 있습니다']],['논문.pdf']]);
+  S.uploads=[];S.index.files=[];env.api.uploadFile=async()=>{throw Error('lost')};await m.upload([file('논문.pdf')]);await end();
+  env.api.uploadFile=up;await m.upload([file('논문.pdf')]);await end();assert.deepEqual(S.uploads.map(u=>u.status),['error','done']);
+});
+test('a PDF the engine could not be had for is no broken file: its row offers 다시, and 다시 puts it up',async()=>{
+  const p=panel(), press=(sel,data)=>p.box.onclick({target:{closest:s=>s===sel?{dataset:data}:null}});let net=false;
+  const {m,S,env}=await shelf({more:{...p.more,offline:e=>e?.code==='offline',noNet:()=>!net}}), open=env.pdfkit.openBytes, end=()=>until(()=>S.uploads.every(u=>['done','error'].includes(u.status)));
+  const file=n=>new File(['%PDF-1.7 '+n],n+'.pdf',{type:'application/pdf'});
+  env.pdfkit.openBytes=async()=>{throw Object.assign(new Error('pdf engine'),{code:'offline',engine:true})};
+  await m.upload([file('download')]);await end();
+  assert.match(p.rows[0],/인터넷 연결이 끊겼습니다<\/span><button class="btn small" data-retry="/);assert.equal(S.index.files.length,0);
+  net=true;env.pdfkit.openBytes=open;press('[data-retry]',{retry:S.uploads[0].key});await end();
+  assert.equal(S.uploads[0].status,'done');assert.equal(S.index.files[0].name,NAME);
+  // the file itself at fault: 다시 could only fail the same way
+  for(const [name,word] of [['InvalidPDFException','열 수 없는 PDF입니다'],['PasswordException','암호가 걸린 PDF는 올릴 수 없습니다']]){
+    env.pdfkit.openBytes=async()=>{throw Object.assign(new Error('x'),{name})};await m.upload([file(name)]);await end();
+    assert.match(p.rows.at(-1),new RegExp(word+'</span><button class="btn small ghost" data-up-drop="'));
+  }
+});
+
+test('on a phone a word stands above the upload panel, with the menus at the foot and with the net off',async()=>{
+  const css=(await (await import('node:fs/promises')).readFile(new URL('app.css',dir),'utf8')).replace(/\/\*[\s\S]*?\*\//g,'');
+  const H=300,at={'--safe-b':0,'--tab-h':72,'--off-h':54,'--up-room':H+18}, off='.app:has(.offline:not([hidden])) ';
+  // (how far from the foot a rule puts what it names: the last one written for it)
+  const foot=sel=>{const r=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m=>m[1].split(',').some(x=>x.trim()===sel)&&/\bbottom:/.test(m[2])).pop();
+    return Function('return '+/\bbottom: calc(\([^;]+\))/.exec(r[2])[1].replace(/var\((--[\w-]+)(?:, 0px)?\)/g,(_,k)=>at[k]).replace(/px/g,''))()};
+  for(const net of ['',off])assert.ok(foot(net+'.toast.over-up')>=foot(net+'.uploads')+H,(net?'net off: ':'')+foot(net+'.toast.over-up')+' under '+(foot(net+'.uploads')+H));
 });

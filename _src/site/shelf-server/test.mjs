@@ -129,6 +129,31 @@ x = await ops([{ op: 'updateFile', id, set: { stars: 2 } }]);
   ok(top() === '31' && Object.keys(x.body.index.order).join() === 'top', 'folders deleted for good leave the order, and their own level goes');
   x = await ops([{ op: 'orderFolders', parent: 'f_neverwas00', ids: [F(1)] }, { op: 'orderFolders', parent: '__proto__', ids: [F(1)] }, { op: 'orderFolders', parent: null, ids: 'x' }]);
   ok(x.body.results[0].error === 'no_folder' && x.body.results[1].error === 'no_folder' && top() === '', 'an unknown level refused; no ids: by name again');
+  // laid out freely: cells = { id: [line, column] } beside the order
+  const at = (o) => JSON.stringify(o || null), level = (k = 'top') => x.body.index.order[k], arrange = (ids, cells, more = {}) => ops([{ op: 'orderFolders', parent: null, ids, cells, ...more }]);
+  await ops([5, 6, 7].map((n) => ({ op: 'addFolder', folder: { id: F(n), name: 'o' + n, parent: null } })));
+  x = await arrange([F(1), F(3), F(5)], { [F(1)]: [0, 0], [F(3)]: [1, 2], [F(5)]: [1, 999] });
+  ok(x.body.results[0].ok && top() === '135' && at(level().cells) === at({ [F(1)]: [0, 0], [F(3)]: [1, 2], [F(5)]: [1, 999] }), 'the cells kept beside the order');
+  x = await arrange([F(1), F(3), F(5), F(6), 'f_neverwas00'], { [F(1)]: [0, 1000], [F(3)]: [-1, 0], [F(5)]: ['0', 0], [F(6)]: [2, 3], [F(7)]: [3, 0], f_neverwas00: [0, 0], extra: [0, 0] });
+  ok(top() === '1356' && at(level().cells) === at({ [F(6)]: [2, 3] }), 'only whole numbers 0–999, only for the folders this op names; replaced as a whole');
+  for (const bad of [[[0, 0]], 'x', 7, null, { [F(1)]: [0] }, { [F(1)]: [0, 1, 2] }, { [F(1)]: { 0: 0, 1: 0, length: 2 } }, { [F(1)]: [1e21, 0] }, { [F(1)]: [.5, 0] }, JSON.parse(`{"__proto__":{"${F(1)}":[0,0]}}`)]) {
+    x = await arrange([F(1), F(3)], bad); if (!x.body.results[0].ok || 'cells' in level()) break;
+  }
+  ok(x.body.results[0].ok && !('cells' in level()) && Object.keys(level()).join() === 'ids,at', 'cells of any other shape are not taken, and the order still is');
+  x = await arrange([F(1), F(3), F(5)], { [F(1)]: [0, 0], [F(3)]: [1, 0], [F(5)]: [2, 4] });
+  x = await arrange([F(5), F(1)], { [F(5)]: [0, 1], [F(1)]: [1, 0] }, { at: Date.now() - 60e3, sent: Date.now() });
+  ok(x.body.results[0].stale && at(level().cells) === at({ [F(1)]: [0, 0], [F(3)]: [1, 0], [F(5)]: [2, 4] }), 'an older arrangement sent late does not replace a newer one, in part or whole');
+  x = await ops([{ op: 'trashFolder', id: F(3) }, { op: 'renameFolder', id: F(5), name: '다른 이름' }]);
+  ok(at(level().cells[F(3)]) === '[1,0]', 'one in the trash keeps its cell until another arrangement is given');
+  x = await arrange([F(1), F(5)], { [F(1)]: [0, 0], [F(5)]: [0, 2] });
+  ok(top() === '1356' && at(level().cells) === at({ [F(1)]: [0, 0], [F(5)]: [0, 2] }), 'a folder this op did not name keeps its place in the order and has no cell');
+  x = await ops([{ op: 'purgeFolder', id: F(5) }]);
+  ok(top() === '136' && at(level().cells) === at({ [F(1)]: [0, 0] }), 'cells leave with folders deleted for good');
+  x = await arrange([F(1), F(6)]);
+  ok(top() === '136' && !('cells' in level()), 'an order given without cells (an older app, a plain order) clears them');
+  x = await arrange([F(1), F(6)], { [F(6)]: [0, 3] }); x = await ops([{ op: 'purgeFolder', id: F(6) }]);
+  ok(!('cells' in level()), 'the last cell gone: no cells');
+  x = await ops([{ op: 'purgeFolder', id: F(7) }, { op: 'orderFolders', parent: null, ids: [] }]);
   x = await ops([{ op: 'purgeFolder', id: F(1) }, { op: 'purgeFolder', id: F(3) }]);
 }
 ok(x.body.index.files[0].stars === 2 && x.body.index.files[0].rated > 0, 'two stars kept with the time');
@@ -174,6 +199,28 @@ x = await ops([{ op: 'updateFile', id, set: { name: '기본권 제한.pdf', name
 ok(x.body.index.files[0].name === '기본권 제한.pdf', 'the owner renames a locked file again');
 x = await ops([{ op: 'updateFile', id, set: { nameLock: false } }]);
 ok(!x.body.index.files[0].nameLock, 'nameLock: false unlocks the name');
+// title: a paper's whole title as its record has it, kept beside its name for its citations alone
+{
+  const line = { journal: '가상법학', society: '한국가상법학회', issue: '제17권 제1호', date: '2025-03' }, whole = '기본권 제한의 한계 - 외국의 제도를 중심으로 -', set = async (s) => (await ops([{ op: 'updateFile', id, set: s }])).body.index.files[0];
+  const m = (await set({ paper: line, paperLock: true })).modified;
+  let f = await set({ title: whole });
+  ok(f.title === whole && f.name === '기본권 제한.pdf' && f.modified === m, 'the whole title is kept beside the name, and is no change of the paper');
+  ok((await set({ title: '' })).title === '' && (await set({ title: '가'.repeat(400) })).title.length === 300 && !('title' in (await set({ title: null }))), 'title: empty where the name says all of it, 300 characters at most, null takes it off');
+  await set({ title: whole });
+  f = await set({ paper: { ...line, issue: '제3권 제2호' }, title: '기본권 제한의 한계 - 다른 글의 부제 -' });
+  ok(f.paper.issue === '제17권 제1호' && f.title === whole, 'a line that is refused (locked) takes nothing with it, and the title sent with it is refused too');
+  f = await set({ paper: { ...line, date: '2025-04' }, paperLock: true });
+  ok(f.paper.date === '2025-04' && f.title === whole, 'the month put right by hand: the same paper, the same title');
+  f = await set({ paper: { ...line, issue: '제3권 제2호' }, paperLock: true });
+  ok(f.paper.issue === '제3권 제2호' && !('title' in f), 'another 권호 given by hand: the title of another record goes');
+  await set({ paper: { ...line, issue: '' }, paperLock: true, title: whole });
+  ok((await set({ paper: line, paperLock: true })).title === whole, 'a 권호 that was missing filled in by hand: the title stays');
+  f = await set({ paper: null, paperLock: true });
+  ok(!f.paper && !('title' in f), 'the line taken off by hand: the title goes with it');
+  await set({ paper: line, paperLock: false, title: whole });
+  ok((await set({ paper: { ...line, date: '2025-04' } })).title === whole && !('title' in (await set({ paper: { ...line, issue: '제3권 제2호' } }))), 'another 권호 read by a device: the title goes as well; the month alone changes nothing');
+  await set({ paper: null, paperLock: false });
+}
 // suggest: strings only, bounded; null clears it; no change of the paper
 mod0 = x.body.index.files[0].modified;
 x = await ops([{ op: 'updateFile', id, set: { suggest: { name: '홍길동_기본권 제한\u202e', paper: { journal: '공법연구', issue: 7, date: '2023-02', extra: 'x' }, why: ['이름: 첫 쪽 · 국회도서관 일치 안 함', 42, 'x'.repeat(500)], at: Date.now() + 9e9, evil: '<script>' } } }]);
@@ -1328,7 +1375,14 @@ const devs = (await j(await call('/devices', {}, T))).body.devices;
 const other = devs.find((d) => !d.current);
 await call('/devices/' + other.id, { method: 'DELETE' }, T);
 ok((await call('/me', {}, T2)).status === 401, 'removed device can no longer get in');
-await call('/logout', { method: 'POST' }, T);
+// (the note of when a device was last used, late in landing, brings back no key that was signed out meanwhile)
+{
+  const realNow = Date.now, put = bucket.put.bind(bucket); let late;
+  Date.now = () => realNow() + 365 * 86400e3;
+  bucket.put = (k, ...a) => (k.startsWith('auth/devices/') ? (late = new Promise((done) => setTimeout(done, 200)).then(() => put(k, ...a))) : put(k, ...a));
+  await call('/logout', { method: 'POST' }, T);
+  await late; bucket.put = put; Date.now = realNow;
+}
 ok((await call('/me', {}, T)).status === 401, 'signed out');
 x = await j(await call('/login', { method: 'POST', body: 'not json' })); ok(x.status === 400, 'bad JSON -> 400');
 

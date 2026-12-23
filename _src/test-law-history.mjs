@@ -80,5 +80,10 @@ for (const file of ['1502/laws.js','0608/laws.js','_src/site/shelf/laws.js']) {
   // Lost or missing exact response shouldn't create a negative-cache entry.
   versionData=null;
   assert.equal(await versionAt(law.full,13,'20261201'),null);assert.equal(kv.get(dateKey),undefined);
+  // The number is another article's since a 전부개정: the record begins with the new one, the old text is the mirror's.
+  const again=[{d:'2025-04-01',how:'new',title:'새 조문',text:'합성'}], parted=async(revs,day)=>{ const p=await loadPart(dir,'laws.js',{store:{get:async()=>null,put:async()=>{}},navigator},{replace:{ lawText:async()=>({...law,dir:'지방자치법',file:'법률'}), findArt:()=>null, artHistory:async()=>({...hist,list:again}), LAWS:{},
+    wholeRevisions:async()=>revs, versionOn:async()=>({sha:'x',d:'2018-12-24',kind:''}), readVersion:async()=>({arts:[{art:13,sub:0,title:'옛 조문',text:'합성'}],promulgated:'20181224',rev:'20181224'}), today:()=>'20261215' }}); return (await p.versionAt(law.full,13,day,0,{before:true}))?.title; };
+  assert.equal(await parted([{d:'2021-01-12'}],'2021. 1. 12.'),'옛 조문');
+  assert.equal(await parted([{d:'2021-01-12'}],'2023. 1. 12.'),undefined); assert.equal(await parted([],'2021. 1. 12.'),undefined);
   console.log(file + ': history/cache/date fixture passed');
 }

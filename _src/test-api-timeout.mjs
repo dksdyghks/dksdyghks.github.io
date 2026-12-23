@@ -171,6 +171,17 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     } finally { v.restore(); }
   });
 
+  test(dir + ' more changes at once than the server takes in one go: all of them reach it, in their order, and each has its answer', async () => {
+    const v = await setup(), real = globalThis.fetch;
+    try {
+      const took = []; let rev = 0;
+      globalThis.fetch = async (url, init) => { const got = JSON.parse(init.body).ops.slice(0, 500); took.push(...got.map((o) => o.id)); const body = { index: { rev: ++rev }, results: got.map((o) => ({ ok: o.id !== 'p1200' })) };   // (as worker.js applyOps)
+        return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => body, text: async () => JSON.stringify(body) }; };
+      const list = Array.from({ length: 1201 }, (_, i) => ({ op: 'trashFile', id: 'p' + i })), r = await v.api.ops(list);
+      assert.deepEqual(took, list.map((o) => o.id)); assert.equal(r.results.length, 1201); assert.equal(r.results.findIndex((x) => !x.ok), 1200); assert.equal(r.index.rev, rev);
+      took.length = 0; assert.equal((await v.api.ops(list.slice(0, 500))).results.length, 500); assert.equal(rev, 4, 'no request more than it needs');
+    } finally { globalThis.fetch = real; v.restore(); }
+  });
   test(dir + ' no connection at all is still "offline" and marks the server unreached; a refused token still signs out once', async () => {
     const v = await setup();
     try {

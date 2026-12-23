@@ -5,7 +5,7 @@ import { shared, pdfkit, laws, $, esc, safeHref, S, I, texted } from './app.js';
 import { dotDayOf } from './app-law-screens.js';
 import { histDate } from './app-law-history.js';
 import { notePaper } from './app-paper-info.js';
-import { toast, reopenSheet, sheet } from './app-ui.js';
+import { toast, placeOf, reopenSheet, sheet } from './app-ui.js';
 /* ---------- 별표 ----------
    '별표 23과 같다', '[별표 15] 행정처분기준', '같은 법 시행규칙 별표 5의2': each one a link (laws.bylRefs: the law it belongs to
    is the one named before it, else the law of the text — an article card's own), opening a sheet with the 별표's title and its
@@ -48,7 +48,7 @@ async function bylSheet(spec, old = '', judged = '') {
   // (the day the citation names; a bare 구 — '구 식품위생법 시행규칙 [별표 15]' — by the judgment's own day: the 별표 as it read then)
   const named = dotDayOf(old), day = named || (old ? dotDayOf(judged) : ''), before = !!named && / 전(?:의 것)?\s*$|전의\s*것|개정\s*전|되기\s*전/.test(old || '');
   // (from a decision's or a judgment's sheet: ‹ goes back to it, where it was)
-  const st = history.state, from = !S.readerId && st && st.sheet && st.rec && document.querySelector('.sheet-wrap') ? { ...st.rec, scroll: (document.querySelector('.sheet-wrap .sheet') || {}).scrollTop || 0 } : null;
+  const st = history.state, from = !S.readerId && st && st.sheet && st.rec && document.querySelector('.sheet-wrap') ? { ...st.rec, ...placeOf(document.querySelector('.sheet-wrap .sheet')) } : null;
   const box = sheet(`<div class="cs-head">${from ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>[별표 ${esc(n)}]</h2></div><div class="cs-body"><p class="cs-meta">${esc(law)}</p><p class="cs-wait">별표를 불러오는 중…</p></div>`);
   box.classList.add('case-sheet', 'byl-sheet');
   if (from) $('.cs-back', box).onclick = () => reopenSheet(from);

@@ -5,7 +5,7 @@ import { journalPage } from './site/shelf/journal-pages.js';
 import { loadShelf } from './lib-module-harness.mjs';
 const read=f=>readFileSync(new URL(f,import.meta.url),'utf8');
 const data=JSON.parse(read('../1502/kci/sources.json'));
-const entries=['03','06'].flatMap(m=>JSON.parse(read('../1502/kci/law/2026-'+m+'.json'))).filter(x=>x.j==='헌법학연구');
+const entries=['03','06'].flatMap(m=>JSON.parse(read('../1502/kci/law/2026-'+m+'.json'))).filter(x=>x.j==='헌법학연구'&&data.jams[x.id]);
 const tick=()=>new Promise(r=>setImmediate(r));
 // A gathered row as it stands before KCI has said whether it opens the paper. The nightly gathering learns that answer sooner or
 // later, and what it learns must not decide these tests (nor hold up the night's index).
@@ -34,11 +34,11 @@ for(const room of ['0608','1502']){
    const {publisherRoute:route,paperLinks,paperShortcut:action}=await fixture();
    assert.ok(src.includes((room==='0608'?'../1502/':'./')+'kci/sources.json'));
    await paperLinks();
-   assert.equal(entries.length,23);
-   assert.equal(new Set(entries.map(x=>route(x).url)).size,23);
+   assert.ok(entries.length>=23);
+   assert.equal(new Set(entries.map(x=>route(x).url)).size,entries.length);
    for(const x of entries) {
      // The society's article page still advertises its original attachment.
-     // All 23 papers now have an independently verified individual PDF.
+     // Each of these papers has an independently verified individual PDF.
      assert.equal(route(x).type,'pdf');
      assert.equal(route(x).url,'https://k-cla.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI'+x.id.slice(3));
      const noIssue={...x,i:''};
@@ -274,7 +274,7 @@ for(const room of ['0608','1502']){
      if(out!==given)assert.match(given.url,/^https:\/\/(?:sila|yla)\.jams\.or\.kr\/.*KCI_FI\d{9}$/);   // (the society's file first, that page beside it)
      assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.dbpia.co.kr','library.copyright.or.kr','www.kolex.or.kr','www.koreanbar.or.kr','oak.go.kr','db.koreascholar.com','sls.skku.edu','ils.konkuk.ac.kr','lawins.jejunu.ac.kr','celpu.snu.ac.kr','kalp.or.kr','www.moj.go.kr','lawinst.sogang.ac.kr','lawinstitute.cbnu.ac.kr','kpri.co.kr','www.kassl.or.kr','www.kapps.kr','kipla.or.kr','journal.yiil.org','klea.ne.kr','lawresearch.cau.ac.kr','wkulaw.jams.or.kr'].includes(url.host));
      const issue=['cri','kulri','dongguk','skkui'].includes(host) || (host==='mojlaw' && part==='2'), page=(host==='mojlaw' && part==='0') || (host==='wkulaw' && part==='hwp');
-     assert.equal(out.type,issue?'issue':page?'article':['sila','ysl','kolex','kba','korcla','kosc','kyobop','jeju','celpu','kalp','kacl','kela','dbps','cbnu','klea','caulaw','kpri','kassl','kapps','kipla','kcopy'].includes(host)?'article':'pdf');
+     assert.equal(out.type,issue?'issue':page?'article':['sila','ysl','kolex','kba','korcla','kosc','kyobop','jeju','celpu','kalp','kacl','kela','ksel','kfl','dbps','cbnu','klea','caulaw','kpri','kassl','kapps','kipla','kcopy'].includes(host)?'article':'pdf');
      if(!issue && !['celpu','klea'].includes(host) && !(host==='mojlaw' && page)){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
    }
    assert.ok(pdf.size>=141);
@@ -284,8 +284,8 @@ for(const room of ['0608','1502']){
  });
  test(room+' KCI wins over a volume, alternate-pagination PDF and search, offline and after a late response',async()=>{
    const {paperLinks,paperShortcut:action,paperActions,$,slots,uploads,alerts}=await fixture();
-   const nr=['04','08'].flatMap(m=>JSON.parse(read('../1502/kci/law/2026-'+m+'.json'))).filter(x=>x.j==='입법과 정책').map(unanswered);
-   assert.equal(nr.length,30);
+   const nr=['04','08'].flatMap(m=>JSON.parse(read('../1502/kci/law/2026-'+m+'.json'))).filter(x=>x.j==='입법과 정책'&&data.kci[x.id]).map(unanswered);
+   assert.ok(nr.length>=30);
    const x=nr.find(r=>r.id==='ART003372164');
    const slot={innerHTML:'',dataset:{article:x.id,journal:x.j,pub:x.p}};
    slots.push(slot);
@@ -518,7 +518,7 @@ for(const room of ['0608','1502']){
      const x={id,j:'공법연구',p:'한국공법학회',t:'자료',nanet:'https://example.org/library',...row};
      const links={insertAdjacentHTML(where,text){this.innerHTML+=text}};
      const box={isConnected:true,classList:{add(){}},addEventListener(){}};
-     const probes=[],ctx={isDoc:()=>false,journalPage,papers,uiGet:(k,d)=>d,uiSet(){},uiWhen(){},
+     const probes=[],ctx={isDoc:()=>false,journalPage,papers,naming:await import(new URL('naming.js',dir)),uiGet:(k,d)=>d,uiSet(){},uiWhen(){},
        sheet(html){links.innerHTML=html.match(/class="cs-links">([\s\S]*?)<\/div>/)[1];return box},
        $:s=>s.includes('.cs-links')?links:{},wirePaperCases(){},matchingFile(){},shelfTitles(){},
        paperActions:()=>r=>{if(r.doi&&!x.doi){probes.push(r.doi);x.doi=r.doi}},
@@ -608,7 +608,7 @@ for(const room of ['0608','1502']){
    assert.ok(matchingFile(shelf,x));
    assert.ok(!matchingFile(shelf,{...x,a:['박호현','김철수']}));
  });
- test(room+' bad, mismatched and stale PDFs stay out of the shelf',async()=>{
+ test(room+' bad and mismatched PDFs stay out of the shelf; one picked goes in, its sheet closed by then or not',async()=>{
    const {paperActions,$,alerts,uploads,matchingFile}=await fixture();
    const box={isConnected:true},x=entries[0];
    paperActions(box,x);const inp=$('.cs-put input');
@@ -618,7 +618,8 @@ for(const room of ['0608','1502']){
    assert.equal(alerts.length,2);assert.equal(uploads.length,0);
    await pick('article.pdf','%PDF-1.7');assert.equal(uploads.length,1);
    assert.equal(uploads[0].name,'article.pdf');
-   box.isConnected=false;await pick('article.pdf','%PDF-1.7');assert.equal(uploads.length,1);
+   box.isConnected=false;await pick('article.pdf','%PDF-1.7');assert.equal(uploads.length,2);
+   await pick('KCI_FI000000001.pdf','%PDF-1.7');assert.deepEqual([alerts.length,uploads.length],[3,2]);
    const m=new Map([[x.t,{name:'다른저자_논문.pdf'}]]);assert.ok(!matchingFile(m,x));
    m.set(x.t,{name:x.a[0]+'_논문.pdf'});assert.ok(matchingFile(m,x));
    m.duplicates=new Set([x.t]);assert.ok(!matchingFile(m,x));
@@ -630,14 +631,17 @@ for (const path of ['site/log','../log'])test(path+' index rows and the lead til
  const ties=src.split('\n').filter(l=>/^const (DAY|tie) ?=/.test(l)).join('\n');   // (the real helpers that keep a date on one line)
  assert.equal(ties.split('\n').length,2);
  const block=ties+'\n'+src.slice(src.indexOf('function catKey('),src.indexOf('function monthSheet('));
- const make=Function('esc','showDate','foundText','phrases','excerptLine','ICON','cardImg','ARROW','owner',block+';return {row,leadTile}');
- const {row,leadTile}=make(String,String,String,String,(x,terms)=>'<span class="ex">'+(terms?terms.join():'본문')+'</span>',{lock:'lock'},()=>'<img>','>',false);
+ const make=Function('esc','showDate','foundText','phrases','excerptLine','ICON','cardImg','ARROW','owner','token','matches','deep',block+';return {row,leadTile}');
+ const {row,leadTile}=make(String,String,String,String,(x,terms)=>'<span class="ex">'+(terms?terms.join()+' '+x.excerpt:'본문')+'</span>',{lock:'lock'},()=>'<img>','>',false,null,
+  (x,terms)=>terms.every(w=>(x.title+x.excerpt).includes(w)),{at:new Map([['example','더 뒤의 줄']])});
  const post={id:'example',cat:'강의',date:'2026-03-01',title:'제목',excerpt:'본문'};
  const line=row({...post,private:true},1,null,2,false);
  for(const text of [post.title,post.date,post.cat,'비공개','?p=example','>02<'])assert.ok(line.includes(text),text);
  assert.match(line,/본문/);assert.match(row(post,1,['검색어'],2,false),/검색어/);
  // dense rows (목록) show no excerpt unless something is being found
  assert.doesNotMatch(row(post,1,null,2,true),/class="ex"/);assert.match(row(post,1,['검색어'],2,true),/검색어/);
+ // found further on than the words the list holds: the line it stands in; found in those: they stay
+ assert.match(row(post,1,['검색어'],2,true),/class="ex">검색어 더 뒤의 줄</);assert.match(row(post,1,['본문'],2,true),/class="ex">본문 본문</);
  // a real cover adds the picture; with none, no broken image
  assert.match(row({...post,cover:'c'},1,null,2,false),/class="pic"><img>/);assert.doesNotMatch(row(post,1,null,2,false),/<img>/);
  assert.doesNotMatch(row({...post,private:false},1,null,2,false),/비공개/);

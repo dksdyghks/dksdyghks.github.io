@@ -18,7 +18,7 @@ async function open(dir, months, options={}) {
   const sec={isConnected:true,querySelectorAll:()=>[month,field],querySelector:()=>null};
   const settings={match:matcher(options.prefs),attach(_,fn){this.apply=fn}};
   const env={
-    ROOM:options.room||'1502', LOCAL_KCI:(options.room||'1502')==='1502', KH:{map:{}}, kciHiddenReady:async()=>{}, kciHidden:id=>hidden.has(id),
+    ROOM:options.room||'1502', LOCAL_KCI:(options.room||'1502')==='1502', KH:{map:{}}, kciHiddenReady:async()=>{}, kciHidden:id=>hidden.has(id), kciq:{dropped:async()=>options.twice||{}},
     kciIndex:async()=>options.fallback ? null : {months:Object.fromEntries(Object.entries(months).map(([k,v])=>[k,v.length]))},
     kciMonth:async k=>{requested.push(k);return options.failed===k?[]:months[k]},
     kciNew:async()=>options.fallback, navigator:{onLine:!!options.fallback},
@@ -64,6 +64,11 @@ for(const dir of ['site/shelf','../1502']) {
     h.month.value='2026-12';await h.month.onchange();
     assert.match(h.sec.innerHTML,/표시할 수집 논문이 없습니다/);
     assert.doesNotMatch(h.sec.innerHTML,/표시할 관심 논문이 없습니다/);
+  });
+  test(dir+' a paper KCI registered twice stands once, under the number the index keeps',async()=>{
+    const [a,b,c]=papers(3), h=await open(dir,{'2026-11':[a,b,c]},{twice:{[a.id]:b.id}});
+    assert.deepEqual(h.ids(),[b.id,c.id]);
+    assert.match(h.sec.innerHTML,/11월 · 2편/);
   });
   test(dir+' fallback data can be paged before retrying the index',async()=>{
     const h=await open(dir,{}, {fallback:papers(25)});

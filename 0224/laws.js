@@ -22,7 +22,7 @@ const ART_RE = /^(.+?)\s*제?\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3}))?(?:\s*제?
 // (a citation copied from a paper keeps its brackets — "｢행정기본법｣ 제27조", "「행정기본법」 제27조" — and is the same ask)
 export function articleQuery(q) {
   // Expand circled paragraphs only for an exact query, never in PDF offsets.
-  const s = articleText(q).trim().replace(/^(?:\d{1,3}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\]|〔\s*\d{1,3}\s*〕|【\s*\d{1,3}\s*】)\s*/, '').replace(/\s*참조[.。]?$/, '').replace(/[.。]$/, '').replace(/[「」『』]/g, ' ').trim()
+  const s = guApart(articleText(q).trim()).replace(/^(?:\d{1,3}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\]|〔\s*\d{1,3}\s*〕|【\s*\d{1,3}\s*】)\s*/, '').replace(/\s*참조[.。]?$/, '').replace(/[.。]$/, '').replace(/[「」『』]/g, ' ').trim()
     .replace(/(조(?:\s*의\s*\d{1,3})?)[ \t]*([①-⑳])(?=\s*(?:제\s*\d{1,3}\s*호)?$)/, (_, a, c) => a + ' 제' + circ(c) + '항')
     .replace(/\s+/g, ' ');
   if (/^(?:대한민국\s?)?헌법\s?전문$/.test(s)) return { law: '헌법', art: '전문', sub: 0, para: 0, item: 0 };   // the preamble
@@ -37,6 +37,16 @@ export function articleQuery(q) {
   const ab = lawKey(law) ? '' : ABBR[law.replace(/·/g, 'ㆍ')] || ABBR[law] || '';
   return { law: lawKey(law) || law, art: Number(m[2]), sub: m[3] ? Number(m[3]) : 0, para: m[4] ? Number(m[4]) : 0, item: m[5] ? Number(m[5]) : 0, ...(ab ? { full: ab, via: 'abbr' } : {}) };
 }
+// an article asked as it stood before: '구 지방자치법 제22조', with or without its note ('(2021. 1. 12. 법률 제17893호로 전부개정되기
+// 전의 것)') → what articleQuery gives, and was: the note ('2021. 1. 12. 전부 개정 전') or '구'. Asked apart from articleQuery, so
+// that nothing takes it for today's article of the number
+export function oldArticleQuery(q) {
+  const m = /^(?:구\s*\(舊\)|舊|구(?=[\s「]))\s*(「?[가-힣][가-힣ㆍ·\s]*」?)\s*(\([^()]*\))?\s*(제?\s*\d.*)$/.exec(guApart(articleText(q).trim()));
+  const a = m && articleQuery(`${m[1]} ${m[3]}`);
+  return a && { ...a, was: verNote(m[2]) || '구' };
+}
+// '구지방자치법 제22조': 구 written on to a law's name (구강보건법, 구직자 … are laws of their own)
+const guApart = (s) => s.replace(/^구(?=[가-힣])([^\d(]*?(?:법|령|규칙|법률|규정))(?=\s*[\d(제])/, (m, n) => (resolveName(NAME_NORM(m)) || !resolveName(NAME_NORM(n)) ? m : `구 ${n}`));
 // what is typed so far, without the word a number is still to follow (공직선거법 제, 헌법 제37조 제, 공직선거법 제58조의)
 export const settledAsk = (q) => q.replace(/^(.*(?:법|령|규칙|법률|규정))\s+제$|^(.*\d\s*(?:조|항))\s*제$|^(.*\d\s*조)\s*의$/, (_, a, b, c) => a || b || c);   // (법제, 강조의 are words of their own)
 // a court's case number (대법원 2000두7735, 2019다12345, 2018고단1234): 헌재's own (헌가, 헌마 …) are not these
@@ -95,6 +105,8 @@ const fail = (code) => Object.assign(new Error(code), { code });
 const noAnswer = () => (navigator.onLine === false ? 'offline' : 'server');
 const mem = {};
 const asking = {};
+let since = 0;   // (새로고침: a law kept before it is looked for again, in case it was amended; out of reach, the kept one stands)
+export function anew() { since = Date.now(); for (const k of Object.keys(mem)) delete mem[k]; for (const k of Object.keys(asking)) delete asking[k]; }
 export function lawText(name) {
   ucWatch();   // (the 위헌·헌법불합치 bands on the cards it makes: below)
   // (an old name: a repealed law is said so at once, with what took its place; a renamed one is today's law)
@@ -112,7 +124,7 @@ async function load(key) {
   const L = LAWS[key];
   const kept = await store.get('kv', 'law:' + key).catch(() => null);
   const ok = kept && kept.v === 1 && kept.text;
-  if (ok && (Date.now() - kept.at < L.again || !navigator.onLine)) return parse(key, kept);
+  if (ok && ((kept.at > since && Date.now() - kept.at < L.again) || !navigator.onLine)) return parse(key, kept);
   if (!navigator.onLine) throw fail('offline');
   try {
     const list = items(await api.publicData(SVC + 'getLawordList', { type: 'json', gubun: L.gubun, numOfRows: '50', pageNo: '1' }));
@@ -525,7 +537,7 @@ async function loadAny(key, asked) {
   const kept = await store.get('kv', 'law:' + key).catch(() => null);
   const ok = kept && kept.v === 6 && kept.arts;
   const now = today();
-  const fresh = ok && Date.now() - kept.at < (kept.ahead || kept.built ? 3600e3 : 3 * 864e5) && !(kept.next && kept.next.rev <= now) && !(kept.ahead && kept.rev <= now);
+  const fresh = ok && kept.at > since && Date.now() - kept.at < (kept.ahead || kept.built ? 3600e3 : 3 * 864e5) && !(kept.next && kept.next.rev <= now) && !(kept.ahead && kept.rev <= now);
   if (ok && (fresh || !navigator.onLine)) return lawView(key, kept);
   if (!navigator.onLine) throw fail('offline');
   try {
@@ -1306,7 +1318,7 @@ async function loadDrf(name, asked) {
   const kept = await store.get('kv', 'law:' + name).catch(() => null);
   const ok = kept && kept.v === 2 && kept.arts;
   const view = (k) => ({ key: name, title: `${k.full}${k.rev ? ` (${ymd(k.rev)} 시행)` : ''}`, rev: k.rev, full: k.full, preamble: '', arts: k.arts, src: 'law.go.kr' });
-  if (ok && Date.now() - kept.at < 7 * 864e5) return view(kept);
+  if (ok && kept.at > since && Date.now() - kept.at < 7 * 864e5) return view(kept);
   try {
     const s = await drf('search', { target: 'law', query: asked || name, display: '20' });
     const rows = arr(s.LawSearch && s.LawSearch.law);
@@ -2382,16 +2394,32 @@ async function wholeRevisions(dir, file) {
   const rows = (part && part.files && part.files[`${dir}/${file}`]) || [];
   return rows.map(([d, pre, preD]) => ({ d, pre: /^[0-9a-f]{40}$/.test(pre || '') ? pre : '', preD: preD || '' }));
 }
-// (seed: the same name written anew, while lawhist/whole cannot be had)
-const WHOLE_REV = {
-  식품위생법: [{ upto: '2009-02-06', date: '2009. 2. 6.' }],
-};
+// (upto: of a law wholly revised under its own name, the 전부개정 the article stood until; the number is another article's since)
 const SUCC = {   // old article → today's, checked by hand (the old text, and the article that took over its subject)
   '정치자금에관한법률|30': [{ law: '정치자금법', art: 45 }],   // (정치자금 부정수수죄)
-  '식품위생법|58': [{ law: '식품위생법', art: 75 }],          // (허가의 취소 등 → 허가취소 등)
+  '식품위생법|58': [{ law: '식품위생법', art: 75, upto: '2009-02-06' }],          // (허가의 취소 등 → 허가취소 등)
+  // (as the courts' own notes give them: '구 지방자치법(… 전부 개정되기 전의 것) 제22조(현행 제28조 참조)' — 2021추5036, 2006추52)
+  '지방자치법|15': [{ law: '지방자치법', art: 28, upto: '2007-05-11' }],
+  '지방자치법|22': [{ law: '지방자치법', art: 28, upto: '2021-01-12' }],         // (조례)
+  '지방자치법|9': [{ law: '지방자치법', art: 13, upto: '2021-01-12' }],          // (사무 범위)
+  '지방자치법|17': [{ law: '지방자치법', art: 22, upto: '2021-01-12' }],         // (주민소송)
+  '지방자치법|172': [{ law: '지방자치법', art: 192, upto: '2021-01-12' }],       // (지방의회 의결의 재의와 제소)
+  '집회및시위에관한법률|19': [{ law: '집회 및 시위에 관한 법률', art: 22, upto: '2007-05-11' }],   // (벌칙: 2009도2821)
   '국회의원선거법|33': [{ law: '공직선거법', art: 56 }],      // (기탁금: 88헌가6)
   '국회의원선거법|34': [{ law: '공직선거법', art: 57 }],      // (기탁금의 반환 등)
 };
+const succKey = (id, art, sub) => `${id}|${art}${sub ? '의' + sub : ''}`;
+const succOf = (key) => { const [name, no] = key.split('|'), [art, sub = 0] = no.split('의').map(Number); return { name, art, sub }; };
+// (the 전부개정 this map knows of a law, newest first: while lawhist/whole cannot be had)
+const succDays = (id) => [...new Set(Object.entries(SUCC).flatMap(([k, cs]) => (succOf(k).name === id ? cs.map((c) => c.upto) : [])).filter(Boolean))].sort().reverse().map((d) => ({ d }));
+// the 전부개정 a citation means by the day it gives: the nearest to it — the day may be a little off ('2021. 1. 21.' for the 12th:
+// 2021추5036), or the one it came into force, up to two years after — and with no day the last one. None so near: not known
+const REV_NEAR = 2 * 366 * 864e5;
+function revMeant(revs, day) {
+  if (!day) return revs[0] || null;
+  const off = (r) => Math.abs(Date.parse(r.d) - Date.parse(day)), near = [...revs].sort((a, b) => off(a) - off(b))[0];
+  return near && off(near) <= REV_NEAR ? near : null;
+}
 // one version of a file, read once a session (kept in memory: the few a page asks for)
 const versions = new Map();
 async function readVersion(dir, file, sha) {
@@ -2448,7 +2476,8 @@ export async function versionAt(lawName, art, date, sub = 0, opt = {}) {
         return e.gone ? null : out(e, h.src, { asOf: h.covered, ...(navigator.onLine === false ? { cached: true } : {}) });
       }
       const base = h.list[h.list.length - 1];
-      if (base.how === 'new' || (base.how === 'whole' && base.kind === '제정')) return null;
+      // (new since a 전부개정: before it the number may have been another article's)
+      if ((base.how === 'new' && !(await wholeRevisions(law.dir, law.file)).some((r) => r.d <= base.d && !inDay(r.d))) || (base.how === 'whole' && base.kind === '제정')) return null;
       if (base.how === 'start') return null;   // (the mirror has nothing older: its record starts here)
     }
     // Live history is an approximate display (A → B → A may be missed), even when its search ends.
@@ -2484,39 +2513,37 @@ export async function versionAt(lawName, art, date, sub = 0, opt = {}) {
     return r;
   } catch (e) { return null; }
 }
-// what took an old article's place. A rename keeps the numbers: the same article of today's law (whole: false). A 전부개정
-// (a new name, or the same name written anew: 식품위생법 2009) or a repeal renumbers: the candidates are those the map above
-// names, then today's articles as alike as can be found — the old article's title and words (its text as versionAt finds it)
-// and the words the citing text gives (context.words) — never the same number unless its title is the old one's.
-//   → { whole, note, now, candidates: [{ law, art, sub, title, score, why }], old? ({ title, text, d }) }
+// what took an old article's place: asked of a name the law no longer has, or of an article cited as it read before a 전부개정.
+// A rename keeps the numbers: the same article of today's law (whole: false). A 전부개정 (a new name, or the same name written
+// anew: 식품위생법 2009) or a repeal renumbers: the candidates are those the map above names, then today's articles as alike as
+// can be found — the old article's title and words (its text as versionAt finds it) and the words the citing text gives
+// (context.words) — never the same number unless its title is the old one's. (context.sub: the 의-number, 제66조의2)
+//   → { whole, note, now, day, candidates: [{ law, art, sub, title, score, why }], old? ({ title, text, d }) }
+//   (day: of the 전부개정 the article stood until, as the record has it; '' where it is not known which one is meant)
 const titleKey = (t) => NAME_NORM(String(t || '').replace(/<[^<>]*>/g, '')).replace(/[()]/g, '').replace(/(?:의|등|및)/g, '');
 const grams = (t) => { const f = NAME_NORM(String(t || '').replace(/<[^<>]*>/g, '').replace(/[^가-힣\s]/g, ' ')), g = new Set(); for (let i = 0; i + 1 < f.length; i++) g.add(f.slice(i, i + 2)); return g; };
 const dice = (A, B) => { if (!A.size || !B.size) return 0; let n = 0; for (const x of A) if (B.has(x)) n++; return (2 * n) / (A.size + B.size); };
 export async function successor(oldName, art, date = '', context = {}) {
   const base = { whole: false, note: '', now: '', candidates: [] };
   try {
-    const o = oldLaw(oldName), id = NAME_NORM(oldName), want = dayOf(date);
+    const o = oldLaw(oldName), id = NAME_NORM(oldName), want = dayOf(date), sub = Number(context.sub) || 0;
     const now = o ? o.now || '' : resolveName(id) || String(oldName || '').trim();
-    // (the same name written anew after the day: the nearest 전부개정 on or after it — the day a note names is that
-    // 전부개정's own, "2009. 2. 6. … 전부 개정되기 전의 것")
     let rev = null;
-    if (!o && want) {
+    if (!o) {
       const hit = await resolveLaw(now).catch(() => null);
       const revs = hit && hit.dir && hit.file ? await wholeRevisions(hit.dir, hit.file) : [];
-      const after = revs.filter((r) => r.d >= want).pop();
-      if (after) rev = { upto: after.d, date: dotDay(after.d) };
-      else if (!revs.length) rev = (WHOLE_REV[id] || []).find((r) => want <= r.upto) || null;
+      rev = revMeant(revs.length ? revs : succDays(id), want);
     }
-    const whole = !!(o ? o.whole || o.gone : rev);
+    const whole = !o || !!(o.whole || o.gone), day = rev ? dotDay(rev.d) : '';
     const was = o ? o.name : '';
     const note = o && o.gone ? `${was}${josa(was, '은', '는')} ${dotDay(o.gone)} 폐지되었습니다${o.now ? `. 뒤를 이은 법률은 ${o.nowText || o.now}입니다` : ''}.`
       : o && o.whole ? `${was}${josa(was, '은', '는')} ${o.date} 전부개정으로 ${o.now}${josa(o.now, '이', '가')} 되었습니다. 조문 번호가 달라졌을 수 있습니다.`
       : o ? `${was}${josa(was, '은', '는')} ${o.date} ${o.now}${josa(o.now, '으로', '로')} 이름이 바뀌었습니다. 조문 번호는 같습니다.`
-      : rev ? `${rev.date} 전부개정 전 조문입니다. 조문 번호가 달라졌을 수 있습니다.` : '';
-    if (typeof art !== 'number' || !now) return { ...base, whole, note, now };
-    if (!whole) return { whole, note, now, candidates: [{ law: now, art, sub: 0, title: await titleOf(now, art), score: 1, why: 'same' }] };
+      : rev ? `${day} 전부개정 전 조문입니다. 조문 번호가 달라졌을 수 있습니다.` : '';
+    if (typeof art !== 'number' || !now) return { ...base, whole, note, now, day };
+    if (!whole) return { whole, note, now, day, candidates: [{ law: now, art, sub, title: await titleOf(now, art, sub), score: 1, why: 'same' }] };
     const out = [];
-    for (const c of SUCC[`${id}|${art}`] || []) out.push({ law: c.law, art: c.art, sub: c.sub || 0, title: await titleOf(c.law, c.art, c.sub || 0), score: 1, why: 'map' });
+    for (const c of SUCC[succKey(id, art, sub)] || []) if (!c.upto || (rev && c.upto === rev.d)) out.push({ law: c.law, art: c.art, sub: c.sub || 0, title: await titleOf(c.law, c.art, c.sub || 0), score: 1, why: 'map' });
     // the old article as it read (before the 전부개정): the same name's version of that day — none for a law the mirror
     // never kept under that name (정치자금에관한법률) or a repealed one
     // (and a law a 전부개정 renamed, when the mirror kept its versions under today's name: 임대주택법 → 민간임대주택에 관한
@@ -2527,8 +2554,7 @@ export async function successor(oldName, art, date = '', context = {}) {
       const revs = hit && hit.dir && hit.file ? await wholeRevisions(hit.dir, hit.file) : [];
       if (revs.some((r) => r.d === od && r.pre)) renamedAt = want && want < od ? want : od;
     }
-    const old = !o && rev ? await versionAt(now, art, rev.upto, 0, { before: true })
-      : renamedAt ? await versionAt(now, art, renamedAt, 0, { before: true }) : null;
+    const until = rev ? rev.d : renamedAt, old = until ? await versionAt(now, art, until, sub, { before: true }) : null;
     const words = [...new Set((context.words || []).map((w) => NAME_NORM(w)).filter((w) => w.length >= 2))];
     let law = null;
     try { law = await lawText(now); } catch (e) { /* none: the map's alone */ }
@@ -2537,7 +2563,7 @@ export async function successor(oldName, art, date = '', context = {}) {
       for (const a of law.arts || []) {
         if (out.some((c) => c.art === a.art && (c.sub || 0) === a.sub)) continue;
         const tk = titleKey(a.title);
-        if (a.art === art && !a.sub && !(oT && tk === oT)) continue;   // (the same number is another article, unless titled the same)
+        if (a.art === art && (a.sub || 0) === sub && !(oT && tk === oT)) continue;   // (the same number is another article, unless titled the same)
         let t = 0, x = 0, w = 0;
         if (old) { t = oT && tk === oT ? 1 : dice(oG, grams(a.title)); x = dice(oX, grams(a.text)); }
         if (words.length) { const hay = NAME_NORM(a.title + a.text); w = words.filter((q) => hay.includes(q)).length / words.length; }
@@ -2546,7 +2572,7 @@ export async function successor(oldName, art, date = '', context = {}) {
       }
     }
     out.sort((p, q) => q.score - p.score);
-    return { whole, note, now, candidates: out.slice(0, 5), ...(old ? { old: { title: old.title, text: old.text, d: old.d } } : {}) };
+    return { whole, note, now, day, candidates: out.slice(0, 5), ...(old ? { old: { title: old.title, text: old.text, d: old.d } } : {}) };
   } catch (e) { return base; }
 }
 // the old articles an article of today's law was before: the same number under each name the law had only by a rename,
@@ -2557,12 +2583,61 @@ export function oldArticlesOf(law, art, sub = 0) {
   const id = lawId(law), out = [];
   for (const o of oldNamesOf(law)) if (!o.whole && !o.gone) out.push({ name: o.name, art, sub, whole: false });
   for (const [k, cs] of Object.entries(SUCC)) {
-    const [name, a] = k.split('|');
-    if (lawId(name) === id) continue;
-    if (cs.some((c) => lawId(c.law) === id && c.art === art && (c.sub || 0) === sub)) out.push({ name, art: Number(a), sub: 0, whole: true });
+    const was = succOf(k);
+    if (lawId(was.name) === id) continue;
+    if (cs.some((c) => lawId(c.law) === id && c.art === art && (c.sub || 0) === sub)) out.push({ ...was, whole: true });
   }
   return out;
 }
+// … and those of the same name, as they stood until a 전부개정: 지방자치법 제28조 was 제22조 until 2021. 1. 12., 제15조 until 2007. 5. 11.
+//   → [{ art, sub, upto }], the latest first
+export function wasArticles(law, art, sub = 0) {
+  const id = lawId(law), out = [];
+  for (const [k, cs] of Object.entries(SUCC)) {
+    const was = succOf(k);
+    if (lawId(was.name) === id) for (const c of cs) if (c.upto && c.art === art && (c.sub || 0) === sub) out.push({ art: was.art, sub: was.sub, upto: c.upto });
+  }
+  return out.sort((p, q) => q.upto.localeCompare(p.upto));
+}
+// the 전부개정 of a law under the name it has now, newest first (days: 공포일), and until when the text before each stood: ends, the
+// day the new one came into force as the record of its articles holds it, else its 공포일 — what a version note is held against —
+// and by, until when a case goes by its day to the old text: that 시행일, else a year on (공정거래법 came into force a year after its
+// 공포, and the courts go on citing the old text for what was done under it). null when there was none; it throws when that cannot
+// be told. A case from before that day is on another article of the number (지방자치법 제22조: 조례 until 2022. 1. 12., 주민소송
+// since), so the lists of cases on an article part there (stoodUntil)
+//   → { days: ['2021-01-12', '2007-05-11', …], ends: ['2022-01-13', '2007-05-11', …], by: ['2022-01-13', '2008-05-11', …] }
+export async function wholeOf(name, art = 1) {
+  if (!(await lawIndex())) throw fail('unavailable');
+  const hit = await resolveLaw(name).catch(() => null);
+  if (!hit || !hit.file || hit.guess) return null;
+  if (!(await wholePart(wholeShard(hit.dir)))) throw fail('unavailable');   // (not reached: never taken for none)
+  const days = (await wholeRevisions(hit.dir, hit.file)).map((r) => r.d);
+  if (!days.length) return null;
+  const idx = await histIndex(), e = idx && idx.laws && idx.laws[hit.dir];
+  const part = e && e[0] === hit.file ? await histFile(hit.dir, e[0], Math.floor(art / 10), idx) : null;
+  const held = Object.values((part && part.arts) || {}).flat().filter((v) => v && v.how === 'whole');
+  const all = days.map((d) => { const eff = ymdDash((held.find((v) => v.d === d) || {}).eff); return { d, eff, by: eff || `${Number(d.slice(0, 4)) + 1}${d.slice(4)}` }; });
+  if (all[0].by > ymdDash(today())) { if (!all[0].eff) throw fail('unavailable'); all.shift(); }   // (the last, not in force yet, changed nothing so far)
+  return all.length ? { days: all.map((x) => x.d), ends: all.map((x) => x.eff || x.d), by: all.map((x) => x.by) } : null;
+}
+// until which of them the article a case is on stood ('' — it is today's): by the day it was decided, and by the words it cites the
+// article with (a judgment's 참조조문, a decision's 주문) when every mention there means an old text — '구 지방자치법(2021. 1. 12.
+// 법률 제17893호로 전부 개정되기 전의 것) 제22조'
+export function stoodUntil({ days, ends, by }, day, text = '', law = '', art = 0, sub = 0) {
+  const d = dayOf(day);
+  const t = String(text || '').replace(/\((?:현행|현)[^()]*\)/g, '').replace(/[‘’“”'"]/g, ' ');
+  const said = scanArticles(t).filter((x) => x.art === art && (x.sub || 0) === (sub || 0) && lawId(x.law.replace(/^구\s+/, '')) === lawId(law))
+    .map((x) => Math.max(/^구\s/.test(x.law) ? 1 : 0, before(ends, x.old)));
+  const k = Math.max(d ? by.filter((e) => d < e).length : 0, said.length ? Math.min(...said) : 0);
+  return k ? days[k - 1] : '';
+}
+// … and by a version note alone ('2021. 1. 12. 전부 개정 전' · '2009. 4. 1. 개정 전' · '구'; '… 개정된 것' names today's)
+export const noteUntil = ({ days, ends }, note) => days[before(ends, note) - 1] || '';
+const before = (ends, note) => {   // how many of them the text the note names was before
+  const was = / 전$/.test(note || '') ? dayOf(note) : '';
+  return ends.filter((e) => was && was <= e).length || (note === '구' || /전부 개정 전$/.test(note || '') ? 1 : 0);
+};
+export const oldLabel = (upto, a) => `${dotDay(upto)} 전부개정 전 ${artLabel(a)}`;
 async function titleOf(name, art, sub = 0) {
   try { const a = findArt(await lawText(name), art, sub); return (a && a.title) || ''; } catch (e) { return ''; }
 }

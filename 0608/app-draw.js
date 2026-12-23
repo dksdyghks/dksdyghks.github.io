@@ -6,11 +6,11 @@ import { showEvidence, renderMemoView } from './app-memos.js';
 import { renderTabsBtn, renderTree, renderUsage, renderCrumbs, renderTools, renderFolder, renderTrash, atticLoad, atticPaint } from './app-shelf.js';
 import { renderSearch } from './app-search.js';
 import { paperKey, renderPapers } from './app-papers-find.js';
-import { lawView, lawQ, syncFind, renderLaw } from './app-law-screens.js';
+import { lawView, lawDrawn, syncFind, renderLaw } from './app-law-screens.js';
 import { copyText, textOf } from './app-tables.js';
 import { lazyThumbs } from './app-list.js';
 import { openFile, openFrom } from './app-reading.js';
-import { toast } from './app-ui.js';
+import { backCloses, toast } from './app-ui.js';
 // Keep the original controls and listeners. Arrange only the toolbar, once per mounted view.
 function layoutMemoTools(c) {
   const view=c.querySelector(':scope > .mn-view');
@@ -28,10 +28,13 @@ function layoutMemoTools(c) {
   tools.append(...bar.querySelectorAll('[data-mn=refresh],[data-mn=backup],[data-mn=restore]'));
   head.after(tools);
   bar.append(manage);
-  manage.onclick=()=>{
-    tools.hidden=!tools.hidden;
-    manage.setAttribute('aria-expanded',String(!tools.hidden));
+  const show=on=>{
+    tools.hidden=!on;
+    manage.setAttribute('aria-expanded',String(on));
+    manage.focus();   // (Safari does not focus a button it clicks: Esc would not reach it)
   };
+  manage.onclick=()=>show(tools.hidden);
+  manage.onkeydown=tools.onkeydown=e=>{if(e.key==='Escape'&&!tools.hidden)show(false);};
   const controls=document.createElement('div'), search=view.querySelector('.mn-search');
   controls.className='mn-controls';
   search.before(controls);
@@ -101,13 +104,14 @@ function patchList(list, items, keyFn, htmlFn) {
     if (n) old.delete(k);
     if (n && n._html !== h) {
       const fk = focusKey(n), m = nodeOf(h);
+      if (n.style.gridArea) m.style.gridArea = n.style.gridArea;   // (a folder in its cell: the grid a row shorter for a moment, the shelf would scroll up)
       n.replaceWith(m); n = m; wrote++;
       if (fk) { const t = fk === ':scope' ? n : n.querySelector(fk); if (t && t.focus) t.focus({ preventScroll: true }); }
     } else if (!n) { n = nodeOf(h); wrote++; }
     if (!n) continue;
     n._key = k; n._html = h;
     const want = prev ? prev.nextSibling : list.firstChild;
-    if (n !== want) list.insertBefore(n, want);
+    if (n !== want) { const a = document.activeElement, mine = a && n.contains(a); list.insertBefore(n, want); if (mine) a.focus({ preventScroll: true }); }   // (moved in the page, a node loses the focus: a new name takes another place)
     prev = n;
   }
   for (const n of old.values()) { n.remove(); wrote++; }
@@ -117,6 +121,7 @@ function patchList(list, items, keyFn, htmlFn) {
 const phoneMq = matchMedia('(max-width: 699px)');
 const narrow = () => phoneMq.matches;
 phoneMq.addEventListener && phoneMq.addEventListener('change', () => { if ($('.app') && !S.reader) render(); });
+let pickFree = null;   // (picking: the phone's back ends it)
 function render() {
   if (!$('.app')) return;
   if (S.view.kind === 'recent') S.view = { kind: 'home', folder: null };
@@ -145,11 +150,15 @@ function render() {
     c._staged = null; setAttr(c, 'aria-busy', null);
     for (const x of c.querySelectorAll(':scope > .is-stale')) x.classList.remove('is-stale');
   }
-  if (c.classList.contains('picking') !== !!S.select) c.classList.toggle('picking', !!S.select);
+  if (c.classList.contains('picking') !== !!S.select) {
+    c.classList.toggle('picking', !!S.select);
+    if (pickFree) pickFree();
+    pickFree = S.select && backCloses(() => { S.select = null; render(); });
+  }
   syncFind();
   if (S.view.kind === 'memos') { renderMemoView(c); layoutMemoTools(c); return; }
   if (S.q) { renderSearch(c); return; }
-  if (lawView()) { const b = c.querySelector(':scope > .law-cols:not(.is-stale):not([hidden]) > .law-body:not(.pp-body)') || c.querySelector(':scope > .law-cols:not(.is-stale) > .law-body:not(.pp-body)'); if (!b || b.dataset.law !== lawQ().trim() || b.dataset.mode !== S.view.kind || !b.querySelector('.law-home, .law-res')) renderLaw(c); else b.querySelector('.of-res .kci-list')?._refreshShelf?.(); return; }   // asked of servers: drawn again only for a new question
+  if (lawView()) { const b = c.querySelector(':scope > .law-cols:not(.is-stale):not([hidden]) > .law-body:not(.pp-body)') || c.querySelector(':scope > .law-cols:not(.is-stale) > .law-body:not(.pp-body)'); if (!b || !lawDrawn(b) || !b.querySelector('.law-home, .law-res')) renderLaw(c); else b.querySelector('.of-res .kci-list')?._refreshShelf?.(); return; }   // asked of servers: drawn again only for a new question
   if (S.view.kind === 'papers') {
     const b = c.querySelector(':scope > .law-cols > .pp-body');
     if (!b || b.dataset.ppkey !== paperKey() || !b.querySelector('.pp-home, .pp-res, .pp-kci, .pp-jv')) renderPapers(c);

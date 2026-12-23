@@ -2,9 +2,10 @@
    rd-paired on the reader, rd.endCompare to close) so the reader needs no change. A draft is saved on this device a moment
    after each change (its last words also as the page goes away: drafts.js stash), and goes to the room's server from there (drafts.js); a record changed
    elsewhere meanwhile is never overwritten: this pane's words go on as a 충돌 사본.
-   Paragraphs are plain <textarea>s — the browser's own editing, so composing Korean, undo and selection behave as everywhere. */
+   Paragraphs are plain <textarea>s — the browser's own editing, so composing Korean and selection behave as everywhere. Undo is
+   the pane's own (draftmodel.js steps): the browser's knows nothing of a paragraph divided or a footnote put in, and goes on into the title. */
 import * as M from './draftmodel.js';
-import { readAll as readKept, write, remove, copyOf, newRev, stash, unstash, recover, arriving, desk } from './drafts.js';
+import { readAll as readKept, write, remove, copyOf, uid, newRev, stash, unstash, recover, arriving, desk } from './drafts.js';
 import { PRESETS } from './docmodel.js';
 import { fileCite } from './naming.js';
 import { kindOf } from './evidence.js';
@@ -13,9 +14,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const SAVE_MS = 700, SAVE_MAX = 3000;   // after the last key; and at the longest, while the typing goes on
 
 // a footnote kept with a PDF's own page, or with 근거함's older line, is read as it would be written now (its place in the PDF
-// stays in from.page, one tap away)
+// stays in from.page, one tap away; the page of any but 근거함's is its pin)
 const mendLinks = (store, d) => ({ ...d, blocks: d.blocks.map((b) => ({ ...b, links: b.links.map((l) => ({ ...l,
-  cite: l.from.type === 'evidence' ? store.mended({ kind: l.kind, cite: l.cite, file: l.from.file, page: l.from.page, identity: l.from.ref }).cite : l.cite,
+  cite: store.mended({ kind: l.kind, cite: l.cite, file: l.from.file, ...(l.from.type === 'evidence' ? { page: l.from.page, identity: l.from.ref } : {}) }).cite,
   pin: /^PDF \d+(?:–\d+)?쪽$/.test(l.pin) ? '' : l.pin })) })) });
 export const readAll = async (store, room) => (await readKept(store, room)).map((d) => mendLinks(store, d));
 
@@ -92,12 +93,14 @@ export async function open(ctx) {
   let drafts = [], d = null, timer = 0, dirty = false, saving = null, gone = false, reading = false, composing = false;
   let agreed = {}, since = 0, coming = '', stashed = null, fresh = false, opened = null;   // agreed: per draft, the rev the server has (drafts.js base); coming: the rev being saved; fresh: opened before the drafts of the others had all come (opened: the one shown then)
   let focus = null;   // { id, at }: where the caret last stood, for a footnote added from the sheet
+  let way = M.steps(), half = false;   // what Ctrl+Z goes back through, in the draft shown; half: a syllable being put together has begun
 
   const say = (t, bad = false) => { state.textContent = t; state.classList.toggle('sd-bad', bad); };
   const kept = () => say(!d.rev ? '' : d.rev === (agreed[d.id] || [])[0] ? '동기화됨' : '이 기기에 저장됨');
   const sync = (ms, saved) => ctx.sync?.(ms, saved);
   const blockOf = (id) => d.blocks.find((b) => b.id === id);
-  const swap = (b) => { d = { ...d, blocks: d.blocks.map((x) => (x.id === b.id ? b : x)) }; };
+  const swapped = (b) => d.blocks.map((x) => (x.id === b.id ? b : x));
+  const swap = (b) => { d = { ...d, blocks: swapped(b) }; };
   function touch() {
     dirty = true; say('저장 전');
     since = since || Date.now();
@@ -142,7 +145,11 @@ export async function open(ctx) {
   function leave() { if (d && (dirty || saving) && !(M.isEmpty(d) && !d.rev)) late(true); return flush(); }
 
   // the words written here go on under another name (c: the copy), the caret where it is; the draft itself is as it was changed elsewhere
-  function apart(c) { d = { ...d, id: c.id, title: c.title, rev: c.rev }; $('.sd-title').value = d.title; list(); }
+  function apart(c) {
+    const t = $('.sd-title'), at = t.selectionEnd;
+    d = { ...d, id: c.id, title: d.title === c.title ? c.title : copyOf(d).title, rev: c.rev }; way = M.steps(); t.value = d.title; list();   // (its title as it stands now: typed on meanwhile)
+    if (document.activeElement === t) t.setSelectionRange(at, at);
+  }
   // the records as they are now, after the sync or another window changed them; a draft being typed in is left to its own saving
   async function refresh(round) {
     const all = await readAll(store, room).catch(() => null);
@@ -161,7 +168,11 @@ export async function open(ctx) {
     pick.innerHTML = names.map((x) => `<option value="${esc(x.id)}"${x.id === d.id ? ' selected' : ''}>${esc(x.id === d.id ? (d.title || '제목 없는 글') : (x.title || '제목 없는 글'))}</option>`).join('');
     pick.hidden = names.length < 2;
   }
-  const grow = (t) => { t.style.height = 'auto'; t.style.height = Math.ceil(t.scrollHeight / 32) * 32 + 'px'; };   // (whole ruled lines: 32px each, labnext.css)
+  function grow(...fields) {   // whole ruled lines: 32px each, labnext.css. All are measured before one is set: a long draft is laid out once
+    for (const t of fields) t.style.height = 'auto';
+    const lines = fields.map((t) => Math.ceil(t.scrollHeight / 32));
+    fields.forEach((t, i) => { t.style.height = lines[i] * 32 + 'px'; });
+  }
   function linksHtml(b, notes) {
     const mine = notes.filter((n) => n.block === b.id);
     return mine.map((n) => {
@@ -187,15 +198,19 @@ export async function open(ctx) {
     $('.sd-notes').hidden = !notes.length;
     $('.sd-notes ol').innerHTML = notes.map((n) => `<li>${esc(n.text)}</li>`).join('');
   }
+  const fieldOf = ({ id, link }) => (id ? blocksBox.querySelector(`[data-id="${CSS.escape(id)}"] ${link ? `[data-link="${CSS.escape(link)}"] .sd-pin` : 'textarea'}`) : $('.sd-title'));
   function render(keep) {
-    const notes = M.notes(d);
+    const notes = M.notes(d), here = pane.contains(document.activeElement);
     if (reading) {
       blocksBox.innerHTML = d.blocks.filter((b) => b.text.trim() || b.links.length).map((b) => `<${b.kind === 'heading' ? 'h4' : 'p'} class="sd-r">${M.pieces(b, notes).map((p) => (typeof p === 'string' ? esc(p) : `<sup>${p.n})</sup>`)).join('')}</${b.kind === 'heading' ? 'h4' : 'p'}>`).join('') || '<p class="sd-none">아직 쓴 글이 없습니다.</p>';
     } else {
       blocksBox.innerHTML = d.blocks.map((b, i) => blockHtml(b, notes, i)).join('');
-      blocksBox.querySelectorAll('textarea').forEach(grow);
-      if (keep) { const t = blocksBox.querySelector(`[data-id="${CSS.escape(keep.id)}"] textarea`); if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(keep.at, keep.at); } catch (e) { /* not focusable yet */ } } }
+      grow(...blocksBox.querySelectorAll('textarea'));
+      const t = keep && fieldOf(keep);
+      if (t) { t.focus({ preventScroll: true }); try { t.setSelectionRange(keep.at, keep.at); } catch (e) { /* not focusable yet */ } }
+      if (t && keep.id && !keep.link) focus = keep;
     }
+    if (here && !pane.contains(document.activeElement)) $('.sd-body').focus({ preventScroll: true });   // (the button pressed is gone: the keys stay the pane's)
     notesHtml(notes);
     $('.sd-addrow').hidden = reading;
     $('.sd-title').readOnly = reading;
@@ -209,15 +224,52 @@ export async function open(ctx) {
     blocksBox.querySelectorAll('.sd-cite').forEach((x, i) => { x.textContent = x.title = notes[i].text; });
     notesHtml(notes);
   }
+  /* the paragraphs changed: from and to, the places the caret leaves and goes to. still: only where it stands in the text now
+     (elsewhere a touch screen's keyboard would come up) */
+  function change(blocks, from, to = from, still) {
+    const keep = !still || blocksBox.contains(document.activeElement);
+    way.mark(d, from, to); d = { ...d, blocks }; touch(); render(keep && to);
+  }
+  const standing = (b) => ({ id: b.id, at: focus && focus.id === b.id ? focus.at : b.text.length });
+  function typed(e, place, was, text) { way.typed(d, place, was, text, e.inputType, half, e.timeStamp); half = composing; }
+  function back(again) {   // Ctrl+Z, and forward again
+    const s = !reading && d && way.step(d, again);
+    if (!s) return;
+    d = { ...d, title: s.title, blocks: s.blocks };
+    $('.sd-title').value = d.title; list(); touch(); render(s.place);
+    const t = fieldOf(s.place), box = $('.sd-body');   // brought into view where it is not (a paragraph can be longer than the pane)
+    if (!t) return;
+    const r = t.getBoundingClientRect(), v = box.getBoundingClientRect(), y = r.top + r.height * (t.value.length ? s.place.at / t.value.length : 0);
+    if (y < v.top || y > v.bottom - 32) box.scrollTop += y - (v.top + v.bottom) / 2;
+  }
   function show(next, stay) {   // (stay: the same draft, newer — the place on the page and the caret stay)
     const box = $('.sd-body'), top = box.scrollTop, at = stay && blocksBox.contains(document.activeElement) ? focus : null;
-    d = next; dirty = false; since = 0; focus = at;
+    d = next; dirty = false; since = 0; focus = at; way = M.steps();
     $('.sd-wait').hidden = true; $('.sd-main').hidden = false;
     $('.sd-title').value = d.title;
     list(); render(at); kept();
-    if (!fresh) try { localStorage.setItem('sd-last:' + room, d.id); } catch (e) { /* private mode */ }
+    if (!fresh) lastOne(d.id);
     if (stay) box.scrollTop = top;
   }
+  const lastOne = (id) => { try { localStorage.setItem('sd-last:' + room, id); } catch (e) { /* private mode */ } };
+  async function turn(id) {   // to another draft, as it is in the store now: another window may have changed it since the list was read
+    let ok;
+    do { ok = await settled(); if (ok) drafts = await readAll(store, room).catch(() => drafts); } while (ok && (dirty || saving));
+    const next = drafts.find((x) => x.id === id);
+    if (gone) return;
+    if (ok && next) { fresh = false; show(next); } else list();
+  }
+  // a deleted draft is written back under a new name: its deletion goes its own way, to the server and the other devices. The
+  // pane open now turns to it (another than this one, perhaps); with none open it is the one that opens next
+  async function giveBack(was) {
+    try {
+      const { id } = await write(store, room, { ...was, id: uid(), rev: '' });
+      lastOne(id); await desk.pane?.turn(id);
+      sync(300, true); toast('되돌렸습니다');
+    } catch (e) { toast('되돌리지 못했습니다'); }
+  }
+  // asked in the app's own box (yes only while the same draft is still here: a round with the server may have changed it meanwhile)
+  const ask = async (...words) => { const { id } = d; return await rd.o.confirm(...words) && !gone && d.id === id; };
 
   /* ---------- 각주 넣기: where the citation comes from */
   function closeSheet() { sheet.hidden = true; sheet.innerHTML = ''; }
@@ -253,7 +305,7 @@ export async function open(ctx) {
       if (cur.links.length >= M.LIMITS.links) { toast('한 문단에 넣을 수 있는 각주 수를 넘었습니다.'); return; }
       const next = M.addLink(cur, source, at);
       if (next === cur) return;
-      swap(next); closeSheet(); touch(); render({ id, at });
+      closeSheet(); change(swapped(next), { id, at });
       if (source.quote) toast('각주를 넣었습니다.');
     };
     sheet.onclick = (e) => {
@@ -283,7 +335,7 @@ export async function open(ctx) {
       <h4>백업</h4><ul>
         <li><button type="button" data-out="backup"><b>모든 글 백업 파일</b><span>이 연구실의 글 ${Math.max(1, drafts.length)}편 · 암호화하지 않은 파일</span></button></li>
         <li><button type="button" data-out="restore"><b>백업 파일 가져오기</b></button></li>
-        <li><button type="button" data-out="delete" class="sd-danger"><b>이 글 지우기</b><span>되돌릴 수 없습니다</span></button></li></ul>
+        <li><button type="button" data-out="delete" class="sd-danger"><b>이 글 지우기</b></button></li></ul>
       <input type="file" accept=".json,application/json" hidden></div>`;
     sheet.hidden = false;
     const input = sheet.querySelector('input[type=file]');
@@ -307,8 +359,9 @@ export async function open(ctx) {
           save(new Blob([what === 'ris' ? x.ris(recs) : x.bibtex(recs)], { type: what === 'ris' ? 'application/x-research-info-systems' : 'application/x-bibtex' }), fileName(d, what));
         } else if (what === 'backup') {
           await flush();
-          const all = await readAll(store, room);
-          save(new Blob([M.exportFile(all.length ? all : [d], room)], { type: 'application/json' }), '내원고-' + new Date().toISOString().slice(0, 10) + '.json');
+          let all = await readAll(store, room);
+          if (dirty && !M.isEmpty(d)) all = [d, ...all.filter((x) => x.id !== d.id || x.rev !== d.rev)];   // (it could not be saved: as it stands on the screen)
+          save(new Blob([M.exportFile(all.length ? all : [d], room)], { type: 'application/json' }), '내원고-' + store.localDay() + '.json');
         } else if (what === 'restore') {
           input.onchange = async () => {
             const f = input.files && input.files[0];
@@ -318,7 +371,6 @@ export async function open(ctx) {
               if (f.size > M.LIMITS.bytes) throw new Error('파일이 너무 큽니다.');
               await flush();
               const mine = await readAll(store, room), add = M.merge(mine, M.parseFile(await f.text(), room));
-              if (mine.length + add.length > M.LIMITS.drafts) throw new Error('글이 너무 많습니다. 쓰지 않는 글을 지운 뒤 다시 가져와 주세요.');
               for (const x of add) await write(store, room, x);
               drafts = await readAll(store, room); list(); closeSheet(); sync(300, true);
               toast(add.length ? `글 ${add.length}편을 가져왔습니다.` : '이미 모두 있는 글입니다.');
@@ -326,12 +378,14 @@ export async function open(ctx) {
           };
           input.click();
         } else if (what === 'delete') {
-          if (!confirm('이 글을 모든 기기에서 지울까요? 되돌릴 수 없습니다.')) return;
+          if (!await ask('글 지우기', '이 글을 모든 기기에서 지울까요?', '지우기')) return;
           clearTimeout(timer); dirty = false; since = 0; if (saving) await saving;
           late();
-          if (!await remove(store, room, d)) { await refresh(); throw new Error('다른 곳에서 바뀐 글입니다. 다시 확인해 주세요.'); }
-          drafts = drafts.filter((x) => x.id !== d.id); closeSheet();
-          show(drafts[0] || M.create('')); sync(300, true);
+          const was = d;
+          if (!await remove(store, room, was)) { await refresh(); throw new Error('다른 곳에서 바뀐 글입니다. 다시 확인해 주세요.'); }
+          drafts = drafts.filter((x) => x.id !== was.id); closeSheet();
+          if (d.id === was.id) show(drafts[0] || M.create('')); else list(); sync(300, true);
+          toast('글을 지웠습니다', 8000, { label: '되돌리기', fn: () => giveBack(was) });
         }
       } catch (err) { toast(err && err.name === 'Error' ? err.message : '만들지 못했습니다. 다시 시도해 주세요.', 5200); }
     };
@@ -345,11 +399,14 @@ export async function open(ctx) {
     const b = blockOf(box.dataset.id);
     if (!b) return;
     if (t.matches('textarea')) {
+      if (t.value.length >= M.LIMITS.text) toast('한 문단에는 20,000자까지 들어갑니다.', 6000);
       const at = M.oneLine(t.value.slice(0, t.selectionEnd)).length, next = M.setText(b, t.value, at);
       if (next.text !== t.value) { t.value = next.text; t.setSelectionRange(at, at); }   // (pasted line breaks and control characters)
+      typed(e, { id: b.id, at }, b.text, next.text);
       swap(next); grow(t); focus = { id: b.id, at };   // (the notes keep their order and numbers: nothing else to draw)
     } else if (t.matches('.sd-pin')) {
       const id = t.closest('[data-link]').dataset.link;
+      typed(e, { id: b.id, link: id, at: t.selectionEnd }, b.links.find((l) => l.id === id).pin, t.value);
       swap({ ...b, links: b.links.map((l) => (l.id === id ? { ...l, pin: t.value.replace(/\s+/g, ' ').trim().slice(0, 40) } : l)) });
       reword();
     }
@@ -357,9 +414,17 @@ export async function open(ctx) {
   });
   const caret = (e) => { const t = e.target; if (t.matches && t.matches('.sd-b textarea')) focus = { id: t.closest('.sd-b').dataset.id, at: t.selectionStart }; };
   blocksBox.addEventListener('keyup', caret); blocksBox.addEventListener('pointerup', caret); blocksBox.addEventListener('focusout', caret);
+  function join(t) {   // Backspace at the start of a paragraph: it goes on where the one before it ends
+    if (!t.matches('.sd-b textarea') || t.selectionStart || t.selectionEnd) return false;
+    const b = blockOf(t.closest('.sd-b').dataset.id), a = d.blocks[d.blocks.indexOf(b) - 1], one = a && M.joined(a, b);
+    if (one) change(d.blocks.filter((x) => x !== b).map((x) => (x === a ? one : x)), { id: b.id, at: 0 }, { id: a.id, at: one.text.length - b.text.length });
+    return !!one;
+  }
   blocksBox.addEventListener('keydown', (e) => {
     const t = e.target;
-    if (!t.matches('.sd-b textarea') || e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || e.shiftKey) return;
+    if (!t.matches('.sd-b textarea') || e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Backspace' && join(t)) e.preventDefault();
+    if (e.key !== 'Enter' || e.shiftKey) return;
     e.preventDefault();   // Enter starts the next paragraph, carrying what stood after the caret
     const b = blockOf(t.closest('.sd-b').dataset.id);
     if (!b || d.blocks.length >= M.LIMITS.blocks) return;
@@ -369,8 +434,7 @@ export async function open(ctx) {
     second.links = b.kind === 'body' ? b.links.filter((l) => l.at > end).map((l) => ({ ...l, at: Math.max(0, l.at - end - cut) })) : [];
     first.links = first.links.filter((l) => !second.links.some((x) => x.id === l.id));
     const i = d.blocks.indexOf(b);
-    d = { ...d, blocks: [...d.blocks.slice(0, i), first, second, ...d.blocks.slice(i + 1)] };
-    touch(); render({ id: second.id, at: 0 });
+    change([...d.blocks.slice(0, i), first, second, ...d.blocks.slice(i + 1)], { id: b.id, at }, { id: second.id, at: 0 });
   });
   // the paragraph being written keeps its focus while ＋ 문단, a tool or a note's button is pressed: its tools would fold away on the press, move the row up
   // from under the pointer, and the click would be lost
@@ -378,20 +442,23 @@ export async function open(ctx) {
   pane.addEventListener('click', async (e) => {
     const t = e.target.closest('[data-sd]');
     if (!t || sheet.contains(t)) return;
-    const act = t.dataset.sd, box = t.closest('.sd-b'), b = box && blockOf(box.dataset.id);
+    const act = t.dataset.sd, box = t.closest('.sd-b');
+    let b = box && blockOf(box.dataset.id);
+    const sure = async (...words) => await ask(...words) && (b = blockOf(b.id));   // (as it is after the answer)
     if (act === 'close') return close();
+    if (act === 'new') { if (await settled()) { fresh = false; show(M.create('')); } return; }
+    if (!d) return;   // (not read yet, or they could not be)
     if (act === 'out') return outSheet();
     if (act === 'view') { reading = !reading; closeSheet(); return render(); }
-    if (act === 'new') { if (await settled()) { fresh = false; show(M.create('')); } return; }
     if (act === 'add-body' || act === 'add-heading') {
       if (d.blocks.length >= M.LIMITS.blocks) return toast('문단이 너무 많습니다.');
-      const nb = M.block(act === 'add-heading' ? 'heading' : 'body');
-      d = { ...d, blocks: [...d.blocks, nb] }; touch(); return render({ id: nb.id, at: 0 });
+      const nb = M.block(act === 'add-heading' ? 'heading' : 'body'), last = d.blocks[d.blocks.length - 1];
+      return change([...d.blocks, nb], focus && blockOf(focus.id) ? focus : standing(last), { id: nb.id, at: 0 });
     }
     if (!b) return;
     const i = d.blocks.indexOf(b);
     if (act === 'cite') return citeSheet(b.id);
-    if (act === 'unlink') { swap(M.dropLink(b, t.closest('[data-link]').dataset.link)); touch(); return render(); }
+    if (act === 'unlink') return change(swapped(M.dropLink(b, t.closest('[data-link]').dataset.link)), standing(b), undefined, true);
     if (act === 'go') {
       const l = b.links.find((x) => x.id === t.closest('[data-link]').dataset.link);
       if (l && l.from.file === ctx.fileId && rd.goTo) rd.goTo(l.from.page);
@@ -400,36 +467,43 @@ export async function open(ctx) {
       return;
     }
     if (act === 'kind') {
-      if (b.kind === 'body' && b.links.length && !confirm('소제목에는 각주를 둘 수 없습니다. 이 문단의 각주를 지우고 바꿀까요?')) return;
-      swap({ ...b, kind: b.kind === 'heading' ? 'body' : 'heading', links: [] }); touch(); return render({ id: b.id, at: b.text.length });
+      if (b.kind === 'body' && b.links.length && !await sure('소제목으로', '소제목에는 각주를 둘 수 없습니다. 이 문단의 각주를 지우고 바꿀까요?', '바꾸기')) return;
+      return change(swapped({ ...b, kind: b.kind === 'heading' ? 'body' : 'heading', links: [] }), { id: b.id, at: b.text.length });
     }
     if (act === 'up' || act === 'down') {
       const j = i + (act === 'up' ? -1 : 1);
       if (j < 0 || j >= d.blocks.length) return;
       const next = d.blocks.slice(); next.splice(i, 1); next.splice(j, 0, b);
-      d = { ...d, blocks: next }; touch(); return render();
+      return change(next, standing(b), undefined, true);
     }
     if (act === 'drop') {
-      if ((b.text.trim() || b.links.length) && !confirm('이 ' + (b.kind === 'heading' ? '소제목' : '문단') + '을 지울까요?')) return;
-      const next = d.blocks.filter((x) => x !== b);
-      d = { ...d, blocks: next.length ? next : [M.block('body')] }; touch(); return render();
+      const what = b.kind === 'heading' ? '소제목' : '문단';
+      if ((b.text.trim() || b.links.length) && !await sure(what + ' 지우기', '이 ' + what + '을 지울까요?', '지우기')) return;
+      const at = d.blocks.indexOf(b), next = d.blocks.filter((x) => x !== b);
+      if (!next.length) next.push(M.block('body'));
+      return change(next, standing(b), standing(next[Math.max(0, at - 1)]), true);
     }
   });
-  $('.sd-title').addEventListener('input', (e) => { d = { ...d, title: e.target.value.replace(/\s+/g, ' ').slice(0, M.LIMITS.title) }; list(); touch(); });
-  pick.addEventListener('change', async () => {
-    const id = pick.value;
-    let ok;   // (as it is in the store now: another window may have changed it since this list was read)
-    do { ok = await settled(); if (ok) drafts = await readAll(store, room).catch(() => drafts); } while (ok && (dirty || saving));
-    const next = drafts.find((x) => x.id === id);
-    if (gone) return;
-    if (ok && next) { fresh = false; show(next); } else list();
+  $('.sd-title').addEventListener('input', (e) => {
+    const v = e.target.value;
+    typed(e, { id: '', at: e.target.selectionEnd ?? v.length }, d.title, v);
+    d = { ...d, title: v.replace(/\s+/g, ' ').slice(0, M.LIMITS.title) }; list(); touch();
   });
+  pick.addEventListener('change', () => turn(pick.value));
   pane.addEventListener('keydown', (e) => {
     e.stopPropagation();   // the reader's keys (space, arrows, letters) must not act while one writes
     if (e.key === 'Escape' && !e.isComposing) { if (!sheet.hidden) closeSheet(); else close(); }
+    const k = (e.ctrlKey || e.metaKey) && !e.altKey && !e.isComposing && !sheet.contains(e.target) && ({ ㅋ: 'z', ㅛ: 'y' }[e.key] || e.key.toLowerCase());   // (an iPad's or a Mac's keyboard set to Korean names the letter so)
+    if (k === 'z' || k === 'y') { e.preventDefault(); back(k === 'y' || e.shiftKey); }
+  });
+  // (the same asked for otherwise — the menu of the right button, a gesture; and Backspace from a keyboard on the screen, which names no key.
+  // The sheet's own field keeps the browser's undo, which must not go on from there into the text)
+  pane.addEventListener('beforeinput', (e) => {
+    if (/^history/.test(e.inputType) && !sheet.contains(e.target)) { e.preventDefault(); if (!composing && !sheet.contains(document.activeElement)) back(e.inputType === 'historyRedo'); }
+    else if (e.inputType === 'deleteContentBackward' && join(e.target)) e.preventDefault();
   });
   for (const type of ['keyup', 'keypress', 'wheel', 'pointerdown', 'touchstart', 'paste', 'copy', 'cut']) pane.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
-  for (const type of ['compositionstart', 'compositionend']) pane.addEventListener(type, () => { composing = type === 'compositionstart'; });
+  for (const type of ['compositionstart', 'compositionend']) pane.addEventListener(type, () => { composing = type === 'compositionstart'; half = false; });
   const hidden = async () => { if (document.visibilityState !== 'hidden') return refresh(); if (dirty || saving) { await leave(); sync(1, true); } };
   document.addEventListener('visibilitychange', hidden);
   addEventListener('pagehide', leave);
@@ -461,11 +535,14 @@ export async function open(ctx) {
   const mine = drafts.find((x) => x.id === last);
   fresh = !drafts.length || (!mine && await arriving(store, room).catch(() => false));
   if (gone) return null;
-  show(mine || drafts[0] || M.create('')); opened = d;
+  if (d) { fresh = false; list(); } else show(mine || drafts[0] || M.create(''));   // (새 글 was pressed meanwhile, and perhaps written in)
+  opened = d;
   // what the sync asks of this pane, and tells it (drafts.js)
   desk.pane = {
     hold: (id) => id === d.id && (dirty || !!saving || composing),
-    took: async (id, copy) => { if (copy && id === d.id) { apart(copy); if (!dirty) kept(); } await refresh(); },
+    turn,
+    // (was: the rev copied. Another window's words are not those shown here: they stay in their copy)
+    took: async (id, copy, was) => { if (copy && id === d.id && d.rev === was) { apart(copy); if (!dirty) kept(); } await refresh(); },
     done: async (base, failed) => {
       agreed = base;
       if (fresh) await refresh(true);

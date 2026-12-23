@@ -1,0 +1,43 @@
+// 책장: papers older than KCI's numbers (행정법연구 1997, 공법연구 1971 …), known only from 국회도서관. Their society gives them at
+// DBpia, 한국학술정보 or 교보 스콜라, each at a place of its own; kci/early.json holds where, told by journal, title, author and
+// year. The file is made by _tools/early_papers.mjs and asked for once, when the first such paper is shown.
+import * as papers from './papers.js';
+export const titleKey=t=>papers.norm(papers.mainTitle(t || ''));
+export const nameKey=a=>papers.norm(String(a || ''));
+// (many schools have a 법학연구: there the publisher must be the same)
+const SHARED=new Set(['법학연구','법학논총']);
+let table=null, asked=null, last=0;
+export function read(d) {
+  const at=new Map();
+  for (const [j,key,by,year,node] of d.papers) {
+    const [name]=d.journals[j], k=nameKey(name)+'|'+key;
+    (at.get(k) || at.set(k,[]).get(k)).push({j:d.journals[j],by:by ? by.split('·') : [],year,node});
+  }
+  table={at,names:new Set(d.journals.map(j=>nameKey(j[0])))};
+}
+export function load(done) {
+  if (asked && (table || Date.now()-last<600000)) return asked;   // (not to be had: asked again ten minutes later)
+  last=Date.now();
+  return asked=fetch(new URL('../1502/kci/early.json',import.meta.url),{credentials:'omit'})
+    .then(r=>r.ok ? r.json() : null).then(d=>{ if (!d) throw Error('early'); read(d); done(); }).catch(()=>{});
+}
+/* The page of a paper {t, a, y, journal, publisher}, or nothing. A title alone does not tell it: an author must be the same, or,
+   where one of the two lists names nobody or writes the name in Latin letters (whose order differs), the year and a title long enough. */
+export function earlyPaper({t,a=[],y,journal,publisher}) {
+  const j=nameKey(journal), key=titleKey(t);
+  if (!table || !key || !table.names.has(j)) return;
+  const by=a.map(nameKey), year=Number(y), pub=nameKey(publisher);
+  const found=(table.at.get(j+'|'+key) || []).filter(e=>{
+    if (SHARED.has(j) && !(pub && (pub.includes(nameKey(e.j[1])) || nameKey(e.j[1]).includes(pub)) && pub.length>5)) return false;
+    const near=Math.abs(e.year-year)<=1, same=e.by.some(n=>by.includes(n)), latin=n=>/^[a-z]+$/.test(n);
+    return near && (same || (key.length>=12 && (!e.by.length || !by.length || (e.by.some(latin) && by.some(latin)))));
+  });
+  if (found.length!==1) return;
+  const [{node,j:[name,society,place]}]=found;
+  // (place: the society's number at DBpia; its client and journal numbers at 한국학술정보; or 교보 스콜라, which gives the file itself)
+  if (place==='kyobo') { const [code,art]=node.split(' ');
+    return {type:'pdf',label:name+' PDF · 교보 스콜라',url:`https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=${code}&artlNum=${art}&mmbrId=external&termlDvsnCode=P`}; }
+  return {type:'article',free:true,format:'pdf',label:society+' 논문 페이지',...(Array.isArray(place)
+    ? {url:`https://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=${place[0]}&pubKey=${place[1]}&detailKEYN=${node}`}
+    : {from:true,url:`https://www.dbpia.co.kr/Society/articleDetail/NODE${node}?pubId=${place}&selPid=&isView=N`})};
+}

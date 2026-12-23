@@ -1200,7 +1200,7 @@ async function checkArt(it, text, all) {
   const words = artWords(it);
   const o = bare ? laws.oldLaw(bare) : null;
   if (o) {   // an old name: renamed (the same numbers, or a 전부개정's new ones) or repealed
-    const s = await once(`succ:${bare}|${it.art}`, () => timed(laws.successor(bare, it.art, o.date || '', {}), 8000)).catch(() => null);
+    const s = await once(`succ:${bare}|${it.art}|${it.sub || 0}`, () => timed(laws.successor(bare, it.art, o.date || '', { sub: it.sub }), 8000)).catch(() => null);
     const c = s && s.candidates && s.candidates[0];
     const now = c ? `${c.law} 제${c.art}조${c.sub ? '의' + c.sub : ''}${c.title ? `(${c.title})` : ''}` : '';
     if (gu) { it.status = 'ok'; it.msg = `구법으로 적었습니다${now ? ` · 지금은 ${now}` : ''}`; if (s && s.note) it.notes.push(s.note); return; }
@@ -1275,7 +1275,7 @@ async function checkPaper(it) {
   try { r = await once('kq:' + want, () => kciq.search(papers.mainTitle(it.title), { size: 20 })); } catch (e) { r = null; }
   const row = r && (r.rows || []).find((x) => papers.norm(papers.mainTitle(x.t)) === want);
   if (!row) { it.status = 'unknown'; it.msg = '이 기기의 KCI 법학 논문 색인에 없는 논문입니다 · 권호·쪽은 원문으로 확인하세요'; return; }
-  const bad = [], right = papers.issueText({ journal: row.journal, v: row.v, i: row.i });
+  const bad = [], right = papers.issueText({ journal: row.journal, v: row.v, i: row.i, y: row.y });
   if (row.journal && papers.norm(row.journal) !== papers.norm(it.journal)) bad.push(`학술지는 『${row.journal}』입니다`);
   if (right && papers.norm(right) !== papers.norm(it.vol)) { bad.push(it.vol ? `권호는 ${right}입니다` : `권호가 빠졌습니다: ${right}`); if (it.vol) fix(it, `${right}로`, it.volAt, it.vol, right); }
   if (row.y && it.year && row.y !== it.year) bad.push(`${row.y}년에 실렸습니다`);

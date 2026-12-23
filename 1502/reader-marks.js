@@ -8,7 +8,12 @@ export class ReaderMarks {
     const show = () => { if (this.endEl) this.endEl.classList.add('shown'); };
     if (!('IntersectionObserver' in window)) { show(); this.endCover(); return; }
     this.endNear = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { this.endNear.disconnect(); this.endCover(); } }, { root: this.scroller, rootMargin: '0px 0px 150% 0px' });
-    this.endSeen = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { this.endSeen.disconnect(); show(); } }, { root: this.scroller, rootMargin: '0px 0px -9% 0px' });
+    // (its marks are in the Tab order only while they are in view: from the first page Tab would leap over the whole paper)
+    this.endSeen = new IntersectionObserver((es) => {
+      const on = es[es.length - 1].isIntersecting;
+      if (on) show();
+      this.endEl.querySelectorAll('[data-star]').forEach((b) => { b.tabIndex = on ? 0 : -1; });
+    }, { root: this.scroller, rootMargin: '0px 0px -9% 0px' });
     this.endNear.observe(this.endEl); this.endSeen.observe(this.endEl);
   }
   async endCover() {

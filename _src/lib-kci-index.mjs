@@ -9,7 +9,7 @@ export function indexWith(rows, asked = []) {
     ready: async () => !out,
     article: async (id) => { say(id); return rows.find((r) => r.id === id) || null; },
     doiArticle: async (doi) => { say(doi); return rows.find((r) => r.doi && r.doi.toLowerCase() === String(doi).toLowerCase()) || null; },
-    journals: async () => [],
+    journals: async () => [...new Set(rows.map((r) => (r.journal || '') + '\u0001' + (r.publisher || '')))].filter((x) => x[0] !== '\u0001').map((x) => [...x.split('\u0001'), 1]),
     search: async (q, { journal, y0 = 0, y1 = 9999, size = 20 } = {}) => {
       say(q || journal);
       const ws = String(q).split(/\s+/).map(bare).filter(Boolean);

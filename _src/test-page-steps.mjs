@@ -1,0 +1,63 @@
+// 이전 페이지 · 다음 페이지 · 새로고침 of 검색: a button is on only where it leads somewhere within 검색, and 새로고침 asks again
+// (nothing kept is shown as the new answer), with the answer on screen left in its place until the new one has come.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadPart } from './lib-module-harness.mjs';
+
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
+  const here = new URL(dir, import.meta.url), SRC = ['all', 'papers', 'cases', 'law'];
+  async function room(more = {}) {
+    const did = [], buttons = Object.fromEntries(['back', 'next', 'anew'].map((k) => [k, { dataset: { step: k }, disabled: false, set: new Set(), classList: { contains: (c) => buttons[k].set.has(c), add: (c) => buttons[k].set.add(c), remove: (c) => buttons[k].set.delete(c) } }]));
+    const content = { _staged: false, querySelector: () => null, getAttribute: () => null }, source = (name) => ({ anew: () => { did.push(name); } });
+    const env = { S: { view: { kind: 'papers' } }, I: { back: '<svg></svg>' }, $: () => content, isSrc: (k) => SRC.includes(k), noNet: () => false, unreached: (can) => '인터넷에 연결되면 ' + can,
+      cases: source('cases'), laws: source('laws'), ccnews: source('ccnews'), pfind: source('pfind'), kciq: { anew: async () => { did.push('kciq'); } }, kciAnew: () => did.push('kci'), linksAnew: () => did.push('links'),
+      renderLaw: (c, again) => { assert.equal(c, content); assert.equal(again, true); did.push('law'); }, renderPapers: (c) => { assert.equal(c, content); did.push('papers'); }, toast: (t) => did.push(t),
+      history: { state: null, back: () => did.push('‹'), forward: () => did.push('›') }, addEventListener: () => {}, setTimeout, Date,
+      document: { querySelectorAll: (q) => [buttons[/data-step="(\w+)"/.exec(q)[1]]] }, ...more };
+    const part = await loadPart(here, 'app-steps.js', env);
+    const go = (depth, kind, st = {}) => { env.history.state = { nav: { kind }, depth, key: st.key || depth + kind, ...st }; part.paintSteps(); return [!buttons.back.disabled, !buttons.next.disabled]; };
+    return { ...part, env, did, buttons, content, go, press: (k) => part.onStep({ target: { closest: () => buttons[k] } }) };
+  }
+
+  test(dir + ' each of the three has a name, and a press beside them does nothing', async () => {
+    const r = await room(), html = r.stepsHtml();
+    assert.deepEqual([...html.matchAll(/data-step="(\w+)" aria-label="([^"]+)"/g)].map((m) => m.slice(1, 3)), [['back', '이전 페이지'], ['next', '다음 페이지'], ['anew', '새로고침']]);
+    r.onStep({ target: { closest: () => null } }); assert.deepEqual(r.did, []);
+    r.press('back'); r.press('next'); assert.deepEqual(r.did, ['‹', '›']);
+  });
+  test(dir + ' 이전 is on within 검색 only; 다음 once one has gone back, and no longer after another question', async () => {
+    const { go } = await room();
+    assert.deepEqual(go(1, 'all', { from: 'home' }), [false, false], 'from the shelf: 이전 would leave 검색');
+    assert.deepEqual(go(2, 'papers', { from: 'all' }), [true, false]);
+    assert.deepEqual(go(3, 'papers', { from: 'papers' }), [true, false]);
+    assert.deepEqual(go(2, 'papers', { from: 'all' }), [true, true]);
+    assert.deepEqual(go(1, 'all', { from: 'home' }), [false, true]);
+    assert.deepEqual(go(2, 'cases', { from: 'all', key: 'another' }), [true, false], 'what was ahead of the old one is gone');
+    assert.deepEqual(go(1, 'all', { from: 'home' }), [false, true]);
+  });
+  test(dir + ' 다음 does not lead to another menu, nor to a question that cannot be asked again; it does to a paper and to its sheet', async () => {
+    const { go, stepOver } = await room();
+    go(1, 'papers', { from: 'papers' }); go(2, 'home'); assert.equal(go(1, 'papers', { from: 'papers' })[1], false);
+    go(2, 'papers', { sheet: true, key: 'q' }); assert.equal(go(1, 'papers')[1], false);
+    go(2, 'papers', { sheet: true, rec: { id: 'x' }, key: 's' }); assert.equal(go(1, 'papers')[1], true);
+    stepOver(false); assert.equal(go(1, 'papers')[1], true);
+  });
+  test(dir + ' 새로고침 throws away what was kept of every source, asks again, and turns until the answer has come', async () => {
+    const r = await room();
+    r.content._staged = true; r.press('anew'); r.press('anew'); await tick(5);
+    assert.deepEqual(r.did, ['pfind', 'cases', 'laws', 'ccnews', 'kci', 'links', 'kciq', 'papers'], 'once, though pressed twice');
+    await tick(800); assert.equal(r.buttons.anew.set.has('is-on'), true);
+    r.content._staged = false; await tick(200); assert.equal(r.buttons.anew.set.has('is-on'), false);
+    r.did.length = 0; r.env.S.view.kind = 'cases'; r.press('anew'); await tick(5); assert.equal(r.did.at(-1), 'law');
+  });
+  test(dir + ' without a network it says so and keeps the answer', async () => {
+    const r = await room({ noNet: () => true }); r.press('anew'); await tick(5);
+    assert.deepEqual(r.did, ['인터넷에 연결되면 새로 검색할 수 있습니다']); assert.equal(r.buttons.anew.set.size, 0);
+  });
+  test(dir + ' the class of the row is its own (an ordered list of 설치 안내 is called steps)', async () => {
+    const css = readFileSync(new URL('app.css', here), 'utf8'), name = /class="([^"]+)"/.exec((await room()).stepsHtml())[1];
+    assert.match(css, new RegExp(`\\.${name} \\{ display: none; \\}`)); assert.doesNotMatch(css, /^\s*\.steps \{ display: none/m);
+  });
+}

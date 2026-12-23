@@ -261,11 +261,12 @@ function slide(draw) {
   const rows = () => new Map($$('.row[data-file], .row[data-fid]', box).map((r) => [r.dataset.file ? 'f' + r.dataset.file : 'd' + r.dataset.fid, r]));
   const seen = box.getBoundingClientRect(), was = new Map();
   for (const [k, r] of rows()) { const b = r.getBoundingClientRect(); if (b.bottom > seen.top && b.top < seen.bottom) was.set(k, { b, copy: r, list: r.parentElement }); }
+  for (const { copy } of was.values()) copy.getAnimations().forEach((a) => a.cancel());   // (one still on its way goes on from where it is seen)
   draw();
   const now = rows();
   for (const [k, r] of now) {
-    const b = r.getBoundingClientRect(); if (b.top > seen.bottom || b.bottom < seen.top) continue;
-    const o = was.get(k), dx = o ? o.b.left - b.left : 0, dy = o ? o.b.top - b.top : 0;
+    const b = r.getBoundingClientRect(), o = was.get(k); if (!o && (b.top > seen.bottom || b.bottom < seen.top)) continue;   // (one that leaves the view is seen to leave)
+    const dx = o ? o.b.left - b.left : 0, dy = o ? o.b.top - b.top : 0;
     if (!o) r.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
     else if (Math.hypot(dx, dy) > .5) r.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.3,.78,.2,1)' });
   }
@@ -280,4 +281,4 @@ function slide(draw) {
   }
 }
 
-export { itemMenu, moveMany, slide };
+export { lastPointer, itemMenu, moveMany, moveTo, slide };

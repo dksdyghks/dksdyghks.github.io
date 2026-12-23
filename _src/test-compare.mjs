@@ -77,7 +77,7 @@ async function setup({remote,column=col(11,400)}={}){
   });
   main.layout();main.scrollToPage(3,.42,false);
   const errors=[],S={reader:main,readerId:'main',state:{files:{other:{page:2,y:.4}}}};
-  const ctx={S,Reader,el,document,closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
+  const ctx={S,Reader,el,document,citeName:f=>f.name+', 온전한 제목',citeLine:()=>'',closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
     $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):null},
     pdfkit:{openBytes:async()=>doc,openUrl:remote},api:{fileUrl(){},authHeader(){}},A:{},toast:x=>errors.push(x)};
   const {compareFile:open}=await loadShelf(shelf,'app-reading.js',ctx);
@@ -91,6 +91,7 @@ test('same type size, paper and contrast for different journal layouts, even aft
   await open('other');await tick();
   const ref=main.peer;
   assert.deepEqual(errors,[]);assert.ok(ref);assert.equal(ref.current().page,2);
+  assert.equal(ref.passage('문장',2).source.split(' · ')[0],'other, 온전한 제목');   // (copied as it is cited, not as it is shown)
   assert.equal(ref.root.querySelector('input').value,'3');
   assert.ok(ref.pages[2].canvas.paint.includes('#F6F0E3'));
   assert.ok(main.root.classList.contains('rd-paired'));

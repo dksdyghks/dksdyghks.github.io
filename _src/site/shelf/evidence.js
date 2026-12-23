@@ -121,7 +121,7 @@ function link(row) {
   return '<a href="'+escape(url)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>';
 }
 
-export async function openEvidence({room,store,toast,live,source,held,openPDF,sync}) {
+export async function openEvidence({room,store,toast,live,source,held,openPDF,openDraft,sync}) {
   if (!live() || document.querySelector('.ev-dialog')) return;
   const dialog=document.createElement('dialog');
   dialog.className='ev-dialog';
@@ -134,13 +134,16 @@ export async function openEvidence({room,store,toast,live,source,held,openPDF,sy
   const $=sel=>dialog.querySelector(sel);
   const field=name=>$('[name="'+name+'"]');
   // (taken away in its own close event, which goes by the document only while the window is still in it: the round with the
-  // server waits for it — app.js. Set only here: the lock closes the window too, and shows it again)
+  // server waits for it — app.js. Closed otherwise it stays: by the lock, which shows it again, or by the browser over a 'no' —
+  // Esc or the phone's back pressed once more — when it stands again at once)
+  let over=false;
   const close=()=>{
-    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    over=true;
     // (closed by the lock already, while a save was on its way: it does not come back with what was saved)
     if (dialog.open) dialog.close(); else dialog.dispatchEvent(new Event('close'));
     clearTimeout(timer);
   };
+  dialog.addEventListener('close',()=>{ if (over) dialog.remove(); else if (!dialog.open && !document.querySelector('.lock-wrap')) dialog.showModal(); });
   const status=(text,bad=false)=>{
     const out=$('.ev-status');
     if (!out) return;
@@ -160,7 +163,7 @@ export async function openEvidence({room,store,toast,live,source,held,openPDF,sy
   dialog.addEventListener('pointerdown',e=>{ downOut=outside(e); });
   dialog.addEventListener('click',e=>{ if (downOut&&outside(e)) leave(); downOut=false; });
   dialog.onkeydown=e=>e.stopPropagation();
-  const header=(label,tools='')=>'<div class="ev-head"><h2>'+label+'</h2>'+tools+'<button type="button" data-ev="close">닫기</button></div>';
+  const header=(label,tools='')=>'<div class="ev-head"><h2>'+label+'</h2>'+tools+'<button type="button" class="ib" data-ev="close" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
   const message='<div class="ev-status" role="status" aria-live="polite"></div>';
   async function run(action) {
     if (busy || !live()) return;
@@ -270,7 +273,7 @@ export async function openEvidence({room,store,toast,live,source,held,openPDF,sy
     const topics=[...new Set(index.map(x=>x.row.issue))];
     if (!topics.includes(issue)) issue='';
     dialog.setAttribute('aria-label','근거함');
-    dialog.innerHTML=header('근거함','<button type="button" data-ev="refs">참고문헌</button><button type="button" data-ev="backup">백업·복원</button>')+
+    dialog.innerHTML=header('근거함',(openDraft?'<button type="button" data-ev="draft">원고</button>':'')+'<button type="button" data-ev="refs">참고문헌</button><button type="button" data-ev="backup">백업·복원</button>')+
       `<div class="ev-filter"><select name="issue" aria-label="쟁점 선택">${option('','전체 쟁점')+topics.map(x=>option(x)).join('')}</select>
       <select name="stage" aria-label="검토 상태">${option('','전체 상태')+stages.map((s,i)=>option(i,s)).join('')}</select>
       <input type="search" name="query" aria-label="근거 검색" placeholder="판례번호·조문·논문·개인 메모 검색" autocomplete="off"></div>
@@ -346,6 +349,7 @@ export async function openEvidence({room,store,toast,live,source,held,openPDF,sy
     if (!b || busy) return;
     const action=b.dataset.ev;
     if (action==='close') return leave();
+    if (action==='draft') { close(); return openDraft(); }
     if (action==='refs') { if (dirty && !confirm('저장하지 않은 변경을 버릴까요?')) return; close(); return import('./labnext.js').then(m=>m.refsDialog({room,store,toast,live})).catch(()=>toast('참고문헌 내보내기를 열지 못했습니다.')); }   // LABNEXT-HOOK (참고문헌 내보내기)
     if (action==='backup' || action==='restore') return backup(action==='restore');
     if (action==='back') { if (!dirty || confirm('저장하지 않은 변경을 버릴까요?')) list(); return; }

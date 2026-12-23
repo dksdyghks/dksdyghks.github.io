@@ -98,6 +98,12 @@ def num(x):
         return 0
 
 
+def issue_no(x):
+    """4-2 and 2(2), an issue in parts, keep their parts: 42 is another issue."""
+    parts = re.findall(r'\d+', str(x or ''))
+    return '-'.join(str(int(p)) for p in parts) if len(parts) > 1 else num(x) or ''
+
+
 # KCI journal pages, poCitaView.kci?sereId=<id>, checked 2026-12-20.
 # A publisher reduced to "법학연구소" is not a journal identifier.
 VENUES = {
@@ -161,6 +167,7 @@ def compatible(a, b):
 # Errata in the annual export, checked against the issue contents and
 # individual bibliographic records on 2026-12-20. Only correct these exact
 # source rows. Never relax page matching or infer access to a PDF.
+# (ART002867943 has the wrong page in the numbered feed too, between papers of 237-259 and 279-297.)
 ANNUAL_PAGES = {
     # ART002867943, ART003055488, ART003109025
     ('토지공법연구', '1226-251X', '2022', '99', '', '161', '278', ('임숙녀',),
@@ -175,13 +182,27 @@ ANNUAL_PAGES = {
 }
 
 
-def annual_record(r):
+# The yearly lists keep a journal's old name, or its institute's bare one, where the numbered papers have the present name
+# (compared paper by paper; 1598-8937, 전북대학교, is the only 법학연구 whose institute is written 부설법학연구소).
+RENAMED = {
+    ('통상법률', '법무부'): ('국제법무연구', '법무부'),
+    ('國際去來와 法', '법학연구소'): ('국제거래와 법', '법학연구소'),
+    ('법학연구', '부설법학연구소'): ('법학연구', '전북대학교 부설법학연구소'),
+}
+
+
+def right_pages(r):
     key = (r.get('j'), r.get('sn'), r.get('y'), r.get('v'), r.get('i', ''),
            r.get('fp'), r.get('lp'), tuple(r.get('a') or ()), r.get('t'))
     pages = ANNUAL_PAGES.get(key)
-    if pages and not r.get('id'):
-        r = dict(r, fp=pages[0], lp=pages[1])
-    return identify(r)
+    return dict(r, fp=pages[0], lp=pages[1]) if pages else r
+
+
+def annual_record(r):
+    if not r.get('id'):
+        r = right_pages(r)
+    j, p = RENAMED.get((r.get('j'), r.get('p')), (None, None))
+    return identify(dict(r, j=j, p=p) if j else r)
 
 
 def citation_key(r):
@@ -438,12 +459,15 @@ def jlist_papers(src, papers):
     return out
 
 
+REPLACED = 'ART003182108', 'ART003183287'
+
+
 def reconcile_environmental_law(docs):
     """KCI VOL000181368 and the replacement record agree on both authors and the citation.
     The endpoint for the earlier single-author ID reports a nonexistent paper (2026-12-20).
     Leave the raw OAI archive intact. Never transfer access flags or an OAI ID to another record.
     """
-    old_id, live_id = 'ART003182108', 'ART003183287'
+    old_id, live_id = REPLACED
     pair = {r.get('id'): r for r in docs if r.get('id') in (old_id, live_id)}
     if live_id not in pair:
         return docs
@@ -582,13 +606,17 @@ def year_month(r):
     return y, m if 1 <= m <= 12 else 0   # (0: unknown)
 
 
+def author(a):
+    return a.replace(' ', '') if re.fullmatch('[가-힣](?: [가-힣]){1,3}', a) else a   # '홍 길 동', as a journal prints it: no search for the name finds it
+
+
 def row_of(r, journal):
     y, m = year_month(r)
     # The app reads open 0 as "not open" where there is an o, and as "not known" where there is none: a KCI record that
     # does not answer Y or N goes without its o.
     cells = [r.get('id', ''), '' if r.get('open') is None else r.get('o', ''), journal, '%04d%02d' % (y, m) if y else '',
-             *(num(r.get(k)) or '' for k in ('v', 'i', 'fp', 'lp')), 1 if r.get('open') else 0, num(r.get('c')) or '',
-             r.get('doi', ''), '·'.join(r.get('a', [])), r.get('t', ''), re.sub(r'\s+', ' ', r.get('ab', ''))[:LEAD]]
+             num(r.get('v')) or '', issue_no(r.get('i')), num(r.get('fp')) or '', num(r.get('lp')) or '', 1 if r.get('open') else 0, num(r.get('c')) or '',
+             r.get('doi', ''), '·'.join(map(author, r.get('a', []))), r.get('t', ''), re.sub(r'\s+', ' ', r.get('ab', ''))[:LEAD]]
     if r.get('annual_kw'):
         cells.append(r['annual_kw'])
     return '\t'.join(re.sub(r'\s+', ' ', str(x)) for x in cells)
@@ -662,41 +690,62 @@ def dumped(obj):
 def one_each(docs):
     """One row for a paper KCI registered twice, and none for a yearly list's copy of a paper that has its number.
     → the papers left, { the number dropped: the number kept }"""
+    def issue(r):
+        return tuple(str(r.get(k) or '') for k in ('j', 'y', 'v', 'i'))
     def place(r):
-        return tuple(str(r.get(k) or '') for k in ('j', 'p', 'y', 'v', 'i', 'fp'))
-    twice, at = collections.defaultdict(list), collections.defaultdict(list)
-    for r in docs:
-        if r.get('id') and r.get('fp') and r.get('y'):
-            twice[(tkey(r['t']), tkey((r.get('a') or [''])[0]), *place(r))].append(r)
-            at[place(r)].append(r)
-    moved = {}
-    for same in twice.values():
-        if len(same) > 1:
-            # (the number whose text opens; one of the two usually has neither abstract nor DOI, or fewer citations)
-            keep = max(same, key=lambda r: (bool(r.get('open')), bool(r.get('ab')) + bool(r.get('doi')), num(r.get('c')), r['id']))
-            most = max(same, key=lambda r: num(r.get('c')))
-            if num(most.get('c')) > num(keep.get('c')):
-                keep['c'] = most['c']
-            for k in ('ab', 'doi', 'annual_kw'):
-                keep.update({k: r[k] for r in same if r.get(k) and not keep.get(k)})
-            moved.update((r['id'], keep['id']) for r in same if r is not keep)
+        return (*issue(r), str(r.get('p') or ''), str(r.get('fp') or ''))
+    def pages(r):
+        return r.get('fp') and r.get('lp') and (r['fp'], r['lp'])
+    def titled(r):   # (no issue holds two papers of one author under one title)
+        t, who = tkey(r['t']), tkey((r.get('a') or [''])[0])
+        return t and who and (r.get('v') or r.get('i') or r.get('fp')) and (t, who, *issue(r), '' if r.get('v') or r.get('i') else r['fp'])
+    def printed(r):   # (nor two on the same pages: KCI registered it anew with its title mended)
+        return r.get('a') and pages(r) and (tkey(r['t'])[:4], tkey(''.join(r['a'])), *pages(r), *issue(r))
+    numbered, moved = [r for r in docs if r.get('id') and r.get('y')], {}
+    for sign in (titled, printed):
+        twice = collections.defaultdict(list)
+        for r in numbered:
+            if r['id'] not in moved and sign(r):
+                twice[sign(r)].append(r)
+        for same in twice.values():
+            if len(same) > 1:
+                # (the number whose text opens; then the one with all its pages; one of the two usually has neither abstract nor DOI, or
+                # fewer citations; last the later one, which is the mended one)
+                keep = max(same, key=lambda r: (bool(r.get('open')), bool(pages(r)), bool(r.get('ab')) + bool(r.get('doi')), num(r.get('c')), r['id']))
+                most = max(same, key=lambda r: num(r.get('c')))
+                if num(most.get('c')) > num(keep.get('c')):
+                    keep['c'] = most['c']
+                for k in ('ab', 'doi', 'annual_kw'):
+                    keep.update({k: r[k] for r in same if r.get(k) and not keep.get(k)})
+                moved.update((r['id'], keep['id']) for r in same if r is not keep)
+    moved = {k: moved.get(v, v) for k, v in moved.items()}
+    at, under = collections.defaultdict(list), collections.defaultdict(list)
+    for r in numbered:
+        if r['id'] not in moved:
+            under[(tkey(r['t']), *issue(r))].append(r)
+            if r.get('fp'):
+                at[place(r)].append(r)
+    def original(r):
+        for x in under[(tkey(r['t']), *issue(r))]:
+            if titled(r) and titled(r) == titled(x) or pages(r) and pages(r) == pages(x):
+                return x
+        # The list loses hanja and Latin letters ('中 手机 物 件用'): what is left stands in the paper's own title, in order.
+        # (another title altogether, a translation or a wrong page: the row stays)
+        held = at[place(r)]
+        if len(held) == 1:
+            mine, its = tkey(r['t']), tkey(held[0]['t'])
+            a, b, rest = pieces(mine), pieces(its), iter(its)
+            if a and b and len(a & b) * 3 >= min(len(a), len(b)) or len(mine) > 3 and all(ch in rest for ch in mine):
+                return held[0]
     out = []
     for r in docs:
         if r.get('id') in moved:
             continue
-        if not r.get('id') and r.get('fp') and r.get('y'):
-            # The list loses hanja and Latin letters ('中 手机 物 件用'): what is left stands in the paper's own title, in order.
-            # (another title altogether, a translation or a wrong page: the row stays)
-            held = [x for x in at[place(r)] if x['id'] not in moved]
-            if len(held) == 1:
-                x = held[0]
-                mine, its = tkey(r['t']), tkey(x['t'])
-                a, b, rest = pieces(mine), pieces(its), iter(its)
-                if a and b and len(a & b) * 3 >= min(len(a), len(b)) or len(mine) > 3 and all(ch in rest for ch in mine):
-                    if r.get('ab', '').startswith('주제어: ') and not x.get('annual_kw') and not x.get('ab', '').startswith('주제어: '):
-                        x['annual_kw'] = r['ab'][5:][:LEAD]
-                    continue
-        out.append(r)
+        x = original(r) if r.get('y') and not r.get('id') else None
+        if not x:
+            out.append(r)
+        elif r.get('ab', '').startswith('주제어: ') and not x.get('annual_kw') and not x.get('ab', '').startswith('주제어: '):
+            x['annual_kw'] = r['ab'][5:][:LEAD]
     return out, moved
 
 
@@ -762,7 +811,7 @@ def main(src, dst):
                 for art in issue['ids']:
                     if art in papers:
                         papers[art] = identify(papers[art], issue['sere'])
-    papers = {k: identify(r) for k, r in papers.items()}
+    papers = {k: identify(right_pages(r)) for k, r in papers.items()}
     # Match an abbreviated OAI publisher only when title, journal, year,
     # pagination and the yearly file's identifier point to one institution.
     ambiguous = collections.defaultdict(list)
@@ -818,6 +867,9 @@ def main(src, dst):
     if not docs:
         sys.exit('no law papers to index')
     docs, moved = one_each(docs)
+    stands = {r.get('id') for r in docs}
+    if REPLACED[1] in stands and REPLACED[0] not in stands:
+        moved[REPLACED[0]] = REPLACED[1]
     # newest first: year, then month, then journal, then volume and issue descending, then first page
     def when(r):
         y, m = year_month(r)

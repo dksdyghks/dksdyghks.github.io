@@ -141,9 +141,13 @@ for (const dir of dirs) {
     for (const [name, known] of Object.entries(KNOWN.presets)) {
       const mine = HX.hwpxParts(M.textDoc(KNOWN.draft.title, knownBlocks, name));
       assert.deepEqual(Object.keys(mine), known.order, name + ': the same parts in the same order');
-      // (one change on purpose: header.xml opens with the same declaration as every other part and as 한글's own files,
-      // <?xml … standalone="yes" ?>, where the earlier writer had <?xml version='1.0' encoding='utf-8'?> and a line break)
-      const was = (part) => part === 'Contents/header.xml' ? known.parts[part].replace(`<?xml version='1.0' encoding='utf-8'?>\n`, '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>') : known.parts[part];
+      // (two changes on purpose: header.xml opens with the same declaration as every other part and as 한글's own files,
+      // <?xml … standalone="yes" ?>, where the earlier writer had <?xml version='1.0' encoding='utf-8'?> and a line break;
+      // and a heading names the style 개요 1, which the header always held, in the shape it had — a shape without 한글's own numbers)
+      const was = (part) => part === 'Contents/header.xml' ? known.parts[part].replace(`<?xml version='1.0' encoding='utf-8'?>\n`, '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>')
+        : part === 'Contents/section0.xml' ? known.parts[part].replaceAll('paraPrIDRef="20" styleIDRef="0"', 'paraPrIDRef="20" styleIDRef="2"') : known.parts[part];
+      assert.equal((mine['Contents/section0.xml'].match(/styleIDRef="2"/g) || []).length, knownBlocks.filter((b) => b.kind === 'heading').length);
+      assert.match(mine['Contents/header.xml'], /<hh:style id="2" type="PARA" name="개요 1"/); assert.match(mine['Contents/header.xml'], /<hh:paraPr id="20" (?:(?!<\/hh:paraPr>).)*<hh:heading type="NONE"/s);
       for (const part of known.order) assert.equal(mine[part], was(part), `${name}: ${part} as before`);
       assert.ok(mine['Contents/header.xml'].startsWith('<?xml version="1.0" encoding="UTF-8" standalone="yes" ?><hh:head '));
       // and the same once zipped: the stored order is the order of the parts

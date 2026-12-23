@@ -1,7 +1,7 @@
 // 책장 (app.js's part): KCI law papers — the index, the new papers, the papers set aside
 import * as api from './api.js';
 import * as store from './store.js';
-import { papers, $, esc, I, LOCAL_KCI } from './app.js';
+import { papers, kci, kciq, $, esc, I, LOCAL_KCI } from './app.js';
 import { uiMerge } from './app-prefs.js';
 import { FV, favMerge, favPush } from './app-favs.js';
 import { paperShortcut, matchingFile, shelfTitles } from './app-paper-sheet.js';
@@ -10,6 +10,7 @@ import { toast } from './app-ui.js';
 /* KCI law papers. Month files are partial and dated by publication. */
 const kciUrl = (path) => new URL('./kci/' + path, location.href);
 let kciIdxP = null, kciNewP = null, kciIdxAt = 0;
+const kciAnew = () => { kciIdxP = kciNewP = null; };   // (새로고침)
 async function kciJson(path, check='') {
   const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),6500);
   try {
@@ -82,9 +83,9 @@ function kciHiddenReady() {   // (asked of the server again when the list is dra
   KH.at = Date.now();
   return (KH.ready = (async () => {
     await (KH.local ||= (async()=>{
-      KH.map = (await store.get('kv', 'kciHidden').catch(() => null)) || {};
+      kciTake(await store.get('kv', 'kciHidden').catch(() => null));
       KH.q = (await store.get('kv', 'kciHiddenQ').catch(() => null)) || {};
-      for (const [k, v] of Object.entries(KH.q)) if (!KH.map[k] || v.at >= KH.map[k].at) KH.map[k] = v;   // (a word not sent yet)
+      kciTake(KH.q);   // (a word not sent yet)
     })());
     if (navigator.onLine) {
       try { const r = await Promise.race([api.getPrefs(), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 2500))]); kciMerge(r && r.hidden); if (r && r.ui) uiMerge(r.ui); if (r && r.fav) favMerge(r.fav); } catch (e) { /* this device's word stands until the server answers */ }
@@ -93,9 +94,12 @@ function kciHiddenReady() {   // (asked of the server again when the list is dra
     if (Object.keys(FV.q).length) favPush();
   })());
 }
+function kciTake(h) {   // (each under the number its paper is kept by)
+  for (const [id, v] of Object.entries(h || {})) { const k = kci.twice[id] || id; if (v && Number.isFinite(v.at) && (!KH.map[k] || v.at > KH.map[k].at)) KH.map[k] = { at: v.at, on: !!v.on }; }
+}
 function kciMerge(h) {
   if (!h || typeof h !== 'object') return;
-  for (const [k, v] of Object.entries(h)) if (v && Number.isFinite(v.at) && (!KH.map[k] || v.at > KH.map[k].at)) KH.map[k] = { at: v.at, on: !!v.on };
+  kciTake(h);
   store.put('kv', 'kciHidden', KH.map).catch(() => {});
 }
 const kciHidden = (id) => !!(KH.map[id] && KH.map[id].on);
@@ -119,7 +123,7 @@ async function kciPush() {
 window.addEventListener('online', () => { if (Object.keys(KH.q).length) kciPush(); });
 const kciRows = new Map();
 // (권, 집 or 호 as the journal numbers itself — 『공법연구』 제50집 제3호: papers.issueText — the same on the row, the sheet and the copy)
-const kciIssue = (x) => (typeof papers.issueText === 'function' ? papers.issueText({ journal: x.journal || x.j || '', v: x.v, i: x.i }) : x.v && x.i ? `제${x.v}권 제${x.i}호` : x.i ? `제${x.i}호` : x.v ? `제${x.v}권` : '');
+const kciIssue = (x) => (typeof papers.issueText === 'function' ? papers.issueText({ journal: x.journal || x.j || '', v: x.v, i: x.i, y: x.y }) : x.v && x.i ? `제${x.v}권 제${x.i}호` : x.i ? `제${x.i}호` : x.v ? `제${x.v}권` : '');
 const kciWho = (x) => ((x.a || []).length > 3 ? x.a.slice(0, 3).join('·') + ' 외' : (x.a || []).join('·'));
 const kciWhen = (x) => (x.y ? `${x.y}.${x.m ? ` ${Number(x.m)}.` : ''}` : '');
 const kciJn = (x) => x.journal || x.j || '';
@@ -168,7 +172,8 @@ async function kciNewSec(sec, live) {
   // LOCAL-KCI-BEGIN
   topics = LOCAL_KCI ? import('./kci-view.js').then(m=>m.topicSettings()).catch(()=>null) : null;
   // LOCAL-KCI-END
-  const [idx, focus] = await Promise.all([kciIndex(), topics, KH.local]);
+  const [idx, focus, twice] = await Promise.all([kciIndex(), topics, kciq.dropped(), KH.local]);
+  const out = (id) => kciHidden(id) || !!twice[id];
   const alive = () => live() && sec.isConnected;
   if (!alive()) return;
   const today = new Date(Date.now() + 9 * 3600000);
@@ -184,7 +189,7 @@ async function kciNewSec(sec, live) {
   let generation = 0;
   const loaded = new Map();
   const listOf = () => filter ? [filter] : [...new Set([...months,...fallback.map(kciMonthKey)])].sort().reverse();
-  const rows = key => kciMonthRows(loaded.get(key)||[],preferred,kciHidden,focus?.match);
+  const rows = key => kciMonthRows(loaded.get(key)||[],preferred,out,focus?.match);
   async function draw() {
     if (!alive()) return;
     if (!noTopics) kciSeen={preferred,filter,want,span};
@@ -224,7 +229,7 @@ async function kciNewSec(sec, live) {
     for (const {key,x} of visible) {
       if (key !== last) {
         const a = byMonth.get(key);
-        const full=preferred && !focused ? kciMonthRows(loaded.get(key)||[],false,kciHidden) : a;
+        const full=preferred && !focused ? kciMonthRows(loaded.get(key)||[],false,out) : a;
         const count=!focused && a.length<full.length ? '관심 '+a.length+'편 / 수집 '+full.length+'편' : a.length+'편';
         html += '<div class="kci-month">'+monthName(key)+' · '+count+'</div>'; last = key;
       }
@@ -279,4 +284,4 @@ async function kciNewSec(sec, live) {
   await draw();
 }
 
-export { KH, kciHiddenReady, kciMerge, kciHidden, kciSetHidden, kciRows, kciIssue, kciWho, kciWhen, kciJn, kciPub, titleHtml, byLine, kciRow, kciNewSec };
+export { KH, kciAnew, kciHiddenReady, kciMerge, kciHidden, kciSetHidden, kciRows, kciIssue, kciWho, kciWhen, kciJn, kciPub, titleHtml, byLine, kciRow, kciNewSec };

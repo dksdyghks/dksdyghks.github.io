@@ -90,6 +90,7 @@ test('its main title and its authors as a file\'s name takes them',async()=>{
   const {m}=await load([]);
   assert.equal(m.rowMain('가상제도의 개선 방안- 판례를 중심으로'),'가상제도의 개선 방안');
   assert.equal(m.rowMain('직장-가정갈등이 가상 근로에 미치는 영향: 사례를 중심으로'),'직장-가정갈등이 가상 근로에 미치는 영향');
+  for (const [t,main=t] of [['인공지능(Artificial Intelligence:AI)시스템의 가상 규율'],['[ISO 12345:2018 번역] 가상 소비자 후기: 원칙과 요건','[ISO 12345:2018 번역] 가상 소비자 후기'],['「가상절차의 법제화 - 비교와 과제 -」에 대하여'],['『가상 헌법의 탄생: 한국 헌정사』'],['가상조직(organisation : DAO)의 수용 방안 - 비교 -','가상조직(organisation : DAO)의 수용 방안'],['「가상정비법｣상 인가의 성질 - 조합의 경우 -','「가상정비법｣상 인가의 성질']]) assert.equal(m.rowMain(t),main);
   assert.deepEqual(m.authorsOf({a:['정 선 균']}),['정선균']);
   assert.deepEqual(m.authorsOf({a:['김가온, 이나래']}),['김가온','이나래']);
   assert.equal(m.authorsOf({a:['？가？']}),null);
@@ -162,4 +163,24 @@ test('a number in brackets after the whole of a title is another part of it, wha
     let w=await m.tell({fileName:'download.pdf',pages:[page(t+after)],deep:true}); assert.equal(w&&w.row||null,null,t+after);
     w=await m.tell({fileName:'download.pdf',pages:[page(t)],deep:true}); assert.equal(w&&w.row&&w.row.id,one.id,t);
   }
+});
+test('the whole title for a citation: as the search writes it, none where the name says all of it',async()=>{
+  const {m}=await load([row]), of=(t,name=m.nameOf(row.a,m.rowMain(t))+'.pdf')=>m.fullTitle(t,name);
+  assert.equal(of(row.t),row.t);
+  assert.equal(of(T),''); assert.equal(of(T+'*'),'');
+  assert.equal(of('“가상 유대이론”의 재검토 ― 가상청 2020년 결정을 중심으로 ―*'),'“가상 유대이론”의 재검토 ― 가상청 2020년 결정을 중심으로 ―');
+  assert.equal(of('가상 “유대이론”의 재검토'),'');   // (a name can hold “ ”, not " ")
+  assert.equal(of('가상 "유대이론"의 재검토'),'가상 "유대이론"의 재검토');
+  assert.equal(of(T+' - '+'가'.repeat(300)+' -'),'');   // (more than a title)
+});
+test('a paper in order is found among the papers of its journal and year; what is not surely its record gives nothing',async()=>{
+  const {m,kciq}=await load([row,{...row,id:'ART009000002',t:'가상 조세제도의 개선 방안 - 다른 글 -',a:['박다솜']},{...row,id:'ART009000003',y:'2024',v:'16'},{...row,id:'ART009000004',publisher:'다른가상학회',t:T+' - 다른 학회의 글 -'}]);
+  const name='김가온·이나래_'+T+'.pdf', line={journal:'가상법학',society:'한국가상법학회',issue:'제17권 제1호',date:'2025-03'};
+  assert.equal(await m.titleOf(name,line),row.t);
+  assert.equal(await m.titleOf('김가온_'+T+'.pdf',{...line,issue:'',date:'2025'}),row.t);
+  assert.deepEqual(kciq.asked,['가상법학\u0001한국가상법학회','가상법학\u0001한국가상법학회']);   // (no question by words)
+  for (const [n,l] of [['박다솜_'+T+'.pdf',line],[name,{...line,issue:'제3권 제2호'}],[name,{...line,date:'2023'}],[name,{...line,journal:'다른학보'}],[name,{...line,date:''}],['김가온_가상청 수사권한.pdf',line]]) assert.equal(await m.titleOf(n,l),null,n+JSON.stringify(l));
+  // (two papers of one name in one issue, told apart by their subtitles alone: neither; one paper entered twice: its title)
+  const twice=t=>load([row,{...row,id:'ART009000009',t}]).then(x=>x.m.titleOf(name,line));
+  assert.equal(await twice(T+' - 우리 제도를 중심으로 -'),null); assert.equal(await twice(row.t),row.t);
 });

@@ -5,19 +5,19 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
-  const at = (n) => new URL(dir + '/' + n, import.meta.url), app = readFileSync(at('app.js'), 'utf8');
-  const part = (a, b) => { const i = app.indexOf(a), j = app.indexOf(b, i); assert.ok(i > 0 && j > i, a); return app.slice(i, j); };
-  function setup(server) {
-    const asked = [], kv = new Map(), S = { index: { folders: [], files: [] }, state: { files: {} } }, said = [];
+  const at = (n) => new URL(dir + '/' + n, import.meta.url), [app, list] = ['app.js', 'app-list.js'].map((f) => readFileSync(at(f), 'utf8'));
+  const part = (a, b, src = app) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i > 0 && j > i, a); return src.slice(i, j); };
+  function setup(server, more = {}) {
+    const asked = [], laid = [], kv = new Map(), S = { index: { folders: [], files: [] }, state: { files: {} } }, said = [];
     const api = { TIMEOUT: { LONG: 65000 }, isOffline: () => false, async sync(q, ms) {
-      asked.push({ ...q, ms }); if (server.down) throw new Error('down');
-      return { libTag: server.lib.tag, stateTag: 's1', ...(q.lib === server.lib.tag ? {} : { lib: server.lib }), ...(q.state === 's1' ? {} : { state: { files: { a: { at: 1 } } } }) }; } };
+      asked.push({ ...q, ms }); if (server.down) throw new Error('down'); const lib = server.lib; await server.held;
+      return { libTag: lib.tag, stateTag: 's1', ...(q.lib === lib.tag ? {} : { lib }), ...(q.state === 's1' ? {} : { state: { files: { a: { at: 1 } } } }) }; } };
     const nil = () => {}, env = { S, api, store: { get: async (s, k) => kv.get(k), put: async (s, k, v) => { kv.set(k, structuredClone(v)); } }, navigator: { onLine: true }, document: {},
-      applyPending: nil, noteGone: nil, noteLastN: nil, renderUsage: nil, readerSync: nil, render: nil, renderBg: nil, prefetch: nil, preparePending: nil, renderOffline: nil, liveFiles: () => [], needsOcr: nil, ocrSoon: nil,
-      stateDirty: new Set(), setTimeout: nil, toast: (m) => said.push(m) };
+      applyPending: (q) => laid.push(q), noteGone: nil, noteLastN: nil, renderUsage: nil, readerSync: nil, render: nil, renderBg: nil, prefetch: nil, preparePending: nil, renderOffline: nil, liveFiles: () => [], needsOcr: nil, ocrSoon: nil,
+      stateDirty: new Set(), setTimeout: nil, toast: (m) => said.push(m), ...more };
     const run = Function(...Object.keys(env), 'let pulling = false, syncOn = true;' + part('const syncTags =', 'let pullT') + part('async function pull()', '// the paper being read went') + part('async function refresh(', 'const liveFiles =')
-      + ';return { refresh, pull, syncTags }')(...Object.values(env));
-    return { ...run, asked, kv, S, said };
+      + part('let taken = 0', 'let clockSkew', list) + ';return { refresh, pull, syncTags, takeIndex }')(...Object.values(env));
+    return { ...run, asked, kv, S, said, laid };
   }
   const shelf = (tag) => ({ tag, folders: [], files: [{ id: tag }] });
 
@@ -35,6 +35,23 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     await v.refresh();
     assert.equal(v.asked[3].lib, '');
   });
+  test(dir + ' an answer made before a change, come after the change\'s own, does not lay the shelf as it was over it', async () => {
+    const server = { lib: { rev: 7, folders: [], files: [{ id: 'a' }] } }, v = setup(server), at = (rev, trashed) => ({ rev, folders: [], files: [{ id: 'a', ...(trashed && { trashed }) }] });
+    await v.refresh(true); v.kv.set('pendingOps', [{ id: 'a' }]);
+    for (const ask of [v.pull, v.refresh]) {
+      let answer; server.held = new Promise((ok) => { answer = ok; }); server.lib = at(8); v.syncTags.lib = ''; const p = ask(); await v.takeIndex(at(9, 5)); answer(); await p;
+      assert.deepEqual([v.S.index, v.kv.get('index')], [at(9, 5), at(9, 5)]);
+    }
+    server.held = null; server.lib = at(10); await v.pull(); assert.deepEqual(v.S.index, at(10)); assert.deepEqual(v.laid.at(-1), [{ id: 'a' }]);   // (with what waits here to be sent)
+    const w = setup({ lib: at(3) }); w.S.index = at(10); await w.refresh(true); assert.equal(w.S.index.rev, 3);   // (what this device kept is not asked: the server may have been given an earlier copy back)
+  });
+  test(dir + ' picked here and put in the trash on another device: picked no longer; with none left, picking ends', async () => {
+    const v = setup({}, { liveFiles: () => v.S.index.files.filter((f) => !f.trashed), folderById: (id) => v.S.index.folders.find((f) => f.id === id), folderTrashed: (id) => id === 'gone' }), picked = (files, folders = []) => { v.S.select = { files: new Set(files), folders: new Set(folders) }; }, left = () => v.S.select && [[...v.S.select.files], [...v.S.select.folders]];
+    const lib = (rev) => ({ rev, folders: [{ id: 'f' }, { id: 'gone' }], files: [{ id: 'a' }, { id: 'b', trashed: 5 }] });
+    picked(['a', 'b', 'purged'], ['f', 'gone', 'x']); await v.takeIndex(lib(1)); assert.deepEqual(left(), [['a'], ['f']]);
+    picked(['b']); await v.takeIndex(lib(2)); assert.equal(left(), null);
+    picked([]); await v.takeIndex(lib(3)); assert.deepEqual(left(), [[], []], 'picking only begun goes on');
+  });
   test(dir + ' signed in again on the same page the shelf comes whole; one that did not come is asked for again', async () => {
     const server = { lib: shelf('1') }, v = setup(server);
     await v.refresh(true); v.S.index = { folders: [], files: [] };
@@ -45,6 +62,18 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.deepEqual([w.S.indexKnown, w.syncTags.lib, w.said.length], [true, '', 1]);
     server.down = false; await w.pull();
     assert.deepEqual([w.asked[1].lib, w.S.index], ['', server.lib]);
+  });
+  test(dir + ' a file put in the trash on another device is said once, a paper and a 한글 file alike; a 한글 file closed with words not saved, again', async () => {
+    const said = [], done = [], S = { index: { files: [{ id: 'a', trashed: 5 }, { id: 'b' }] }, readerId: 'a' }, fileById = (id) => S.index.files.find((f) => f.id === id);
+    const noteGone = Function('S', 'fileById', 'folderTrashed', 'toast', 'doOps', part('const isGone =', "// the open paper's") + ';return noteGone')(S, fileById, () => false, (t, ms, b) => said.push([t, b && b.label, b && b.fn]), (ops) => done.push(ops));
+    noteGone(); assert.equal(said.length, 0, 'nothing is open');
+    S.hwp = { busy: true }; noteGone(); assert.equal(said.length, 0, 'the file before it goes to the trash by 저장 itself');
+    S.hwp.busy = false; noteGone(); noteGone(); assert.deepEqual(said.map((x) => x.slice(0, 2)), [['다른 기기에서 휴지통으로 옮긴 파일입니다', '되살리기']]);
+    noteGone(false, true); assert.equal(said.length, 2); said[1][2](); assert.deepEqual(done, [[{ op: 'restoreFile', id: 'a' }]]);
+    S.readerId = 'b'; noteGone(false, true); assert.equal(said.length, 2, 'its file is on the shelf');
+    S.hwp = null; S.reader = {}; S.readerId = 'a'; noteGone(); noteGone(); assert.equal(said.length, 3); assert.equal(said[2][0], said[0][0]);
+    // (the shelf brought by a pull says it while a 한글 file is open too)
+    let asked = 0; const server = { lib: shelf('1') }, v = setup(server, { noteGone: () => { asked++; } }); v.S.hwp = {}; v.S.readerId = 'a'; await v.pull(); assert.equal(asked, 1);
   });
   test(dir + ' a room with no shelf yet opens empty', async () => {
     const v = setup({ lib: { tag: '' } });   // (the server has none: its answer names none)

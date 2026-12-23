@@ -11,7 +11,7 @@
 // answered at once. (An index made before fmt 2 took its pieces within each word and left the commonest out: it is still
 // read, the old way, until it is made again.)
 import * as store from './store.js';
-import { oldArticlesOf, oldLaw, successor } from './laws.js';
+import { oldArticlesOf, oldLaw, successor, wasArticles, wholeOf, stoodUntil, oldLabel, artLabel, courtCase, courtRef, courtDate } from './laws.js';
 import * as terms from './terms.js';
 
 const BASE = new URL('../1502/precq/', import.meta.url);
@@ -219,7 +219,7 @@ async function byPhrase(v, ws) {
   // when fewer than NEAR_BELOW hold every word as typed
   const known = new Set(ws.filter((w, i) => own[i].some((p) => held.has(p) && held.get(p).ids.length)));
   const nearToo = n < NEAR_BELOW && known.size > 1;
-  const sc = alike.ids.length || nearToo ? scores(v, want.filter((p) => held.has(p)), held, ideas) : null;
+  const sc = alike.ids.length || nearToo ? scores(v, held, ideas) : null;
   const m = n + alike.ids.length;
   const base = { common: false, left, phrase: one.ids.length, exact: m, alike: alike.ids.length, synOf };
   if (!sc) return { ...exact, ...base };
@@ -234,39 +234,40 @@ async function byPhrase(v, ws) {
 }
 // the judgments like the question (near): those holding the most of the words' pieces, each piece counting by how rare it
 // is (idf) and where it is held (the name above the 판시사항 above the 판결요지, WEIGHT) — so the judgments holding most of
-// the words asked, and the rarer ones, come first; of equal ones the index's order. A judgment that says an idea another
+// the words asked, and the rarer ones, come first; of equal ones the index's order. Pieces held next to each other count as
+// far as they make up the word: k of its n, √(k/n) of their weight ('쟁의' of '권한쟁의'). A judgment that says an idea another
 // way (ideas: terms.concepts) counts as holding all of it, where it says it. Only those holding at least NEAR_SHARE of what
 // the words weigh (the rarity of all their pieces) are taken, at most NEAR_MAX; not those already found (not)
 const WEIGHT = [2.0, 1.25, 1.0], NEAR_SHARE = 0.25, NEAR_MAX = 200;
-function scores(v, ps, held, ideas = []) {
-  const N = v.n, score = new Float32Array(N), mass = new Float32Array(N), at = new Uint8Array(N).fill(3);
+function scores(v, held, ideas) {
+  const N = v.n, nums = () => new Float32Array(N), score = nums(), mass = nums(), at = new Uint8Array(N).fill(3);
+  const got = nums(), had = nums(), sum = nums(), run = new Uint16Array(N), next = new Uint16Array(N);   // (of one idea; of a word's run)
   let whole = 0;
-  const idfOf = (df) => Math.log(1 + (N - df + 0.5) / (df + 0.5));
-  for (const p of ps) {
-    const h = held.get(p), df = h.ids.length;
-    if (!df) continue;   // (a piece no judgment has weighs nothing: a mistyped word does not keep the rest out)
-    const idf = idfOf(df);
-    whole += idf;
-    for (let k = 0; k < df; k++) { const x = h.ids[k], l = h.lvl[k]; score[x] += idf * WEIGHT[l]; mass[x] += idf; if (l < at[x]) at[x] = l; }
-  }
-  // (an idea said another way: what its own pieces weigh, all of it, less what the judgment already has of them)
-  for (const c of whole ? ideas : []) {
-    const mine = c.own.filter((p) => ps.includes(p) && held.get(p).ids.length);
-    if (!mine.length || !c.vars || !c.vars.length) continue;
-    const W = mine.reduce((s, p) => s + idfOf(held.get(p).ids.length), 0);
-    const got = new Float32Array(N), gotM = new Float32Array(N), best = new Uint8Array(N).fill(3), seen = [];
-    for (const x of c.vars) {
-      if (!x.ps.every((p) => held.has(p))) continue;
-      const h = intersect(x.ps.map((p) => held.get(p)));
-      for (let k = 0; k < h.ids.length; k++) { const id = h.ids[k]; if (best[id] === 3) seen.push(id); if (h.lvl[k] < best[id]) best[id] = h.lvl[k]; }
+  for (const c of ideas) {
+    let W = 0;
+    for (const w of c.words) {
+      const ps = piecesOf(w), close = (x) => { got[x] += sum[x] * Math.sqrt(run[x] / ps.length); sum[x] = run[x] = 0; };
+      next.fill(0);
+      ps.forEach((p, i) => {
+        const h = held.get(p), df = h ? h.ids.length : 0;
+        if (!df) return;   // (a piece no judgment has weighs nothing: a mistyped word does not keep the rest out)
+        const idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
+        W += idf;
+        for (let k = 0; k < df; k++) {
+          const x = h.ids[k], l = h.lvl[k];
+          if (next[x] !== i) close(x);
+          sum[x] += idf * WEIGHT[l]; run[x]++; next[x] = i + 1; had[x] += idf;
+          if (l < at[x]) at[x] = l;
+        }
+      });
+      for (let x = 0; x < N; x++) if (run[x]) close(x);
     }
-    if (!seen.length) continue;
-    for (const p of mine) { const h = held.get(p), idf = idfOf(h.ids.length); for (let k = 0; k < h.ids.length; k++) { const id = h.ids[k]; if (best[id] < 3) { got[id] += idf * WEIGHT[h.lvl[k]]; gotM[id] += idf; } } }
-    for (const id of seen) {
-      const l = best[id];
-      score[id] += Math.max(0, W * WEIGHT[l] - got[id]); mass[id] += Math.max(0, W - gotM[id]);
-      if (l < at[id]) at[id] = l;
+    for (const o of c.vars) if (o.ps.every((p) => held.has(p))) {
+      const h = intersect(o.ps.map((p) => held.get(p)));
+      for (let k = 0; k < h.ids.length; k++) { const x = h.ids[k], l = h.lvl[k]; got[x] = Math.max(got[x], W * WEIGHT[l]); had[x] = W; if (W && l < at[x]) at[x] = l; }
     }
+    for (let x = 0; x < N; x++) if (had[x]) { score[x] += got[x]; mass[x] += had[x]; got[x] = had[x] = 0; }
+    whole += W;
   }
   return { score, mass, at, whole };
 }
@@ -279,7 +280,7 @@ function nearest(v, sc, not) {
   for (let x = 0; x < N; x++) if (mass[x] >= min && !found[x]) take.push(x);
   take.sort((a, b) => score[b] - score[a] || a - b);
   const top = take.slice(0, NEAR_MAX);
-  return { ids: Uint32Array.from(top), lvl: Uint8Array.from(top, (x) => at[x]), score: Float32Array.from(top, (x) => score[x]) };
+  return { ids: Uint32Array.from(top), lvl: Uint8Array.from(top, (x) => at[x]), score: Float32Array.from(top, (x) => score[x]), share: Float32Array.from(top, (x) => mass[x] / whole) };
 }
 // some found judgments (x: ids, lvl) by their score, best first (the alike ones: those saying a word another way)
 function byScore(x, sc) {
@@ -288,7 +289,8 @@ function byScore(x, sc) {
 }
 // the like ones weighed by the court too: the first RANK_TOP of them read (their lines: court, 전원합의체, how often cited),
 // each score times 1.3 for 대법원, 1.4 for 전원합의체 and 1 + log10(1 + cited) — the leading judgment of a question above a
-// lower court's that merely shares its words. The rest stay in their order after them.
+// lower court's that merely shares its words; a near one lifted only as far as it holds the question (its share, squared:
+// a 전원합의체's on another matter shares a few pieces with any). The rest stay in their order after them.
 const RANK_TOP = 24, AREA_BOOST = 1.3;
 async function ranked(v, near, areas = []) {
   if (!near.ids.length || !near.score) return near;
@@ -296,7 +298,7 @@ async function ranked(v, near, areas = []) {
   const rows = await Promise.all(Array.from({ length: k }, (_, i) => rowOf(v, near.ids[i]).catch(() => null)));
   // (and, when the question holds a term of one field of law — '협의의 소익' is the 항고소송's — a judgment of that field 1.3)
   const boost = (r) => (r ? (r.court === '대법원' ? 1.3 : 1) * (r.enbanc ? 1.4 : 1) * (1 + Math.log10(1 + (r.cited || 0))) * (areas.includes(r.cat) ? AREA_BOOST : 1) : 1);
-  const order = Array.from({ length: k }, (_, i) => ({ i, s: near.score[i] * boost(rows[i]) })).sort((a, b) => b.s - a.s || near.ids[a.i] - near.ids[b.i]);
+  const order = Array.from({ length: k }, (_, i) => ({ i, s: near.score[i] * (1 + (boost(rows[i]) - 1) * (near.share ? near.share[i] ** 2 : 1)) })).sort((a, b) => b.s - a.s || near.ids[a.i] - near.ids[b.i]);
   const ids = near.ids.slice(), lvl = near.lvl.slice();
   order.forEach((o, j) => { ids[j] = near.ids[o.i]; lvl[j] = near.lvl[o.i]; });
   return { ids, lvl };
@@ -326,7 +328,10 @@ async function block(v, b) {
 const lines = new Map();
 async function rowOf(v, id) {
   const b = Math.floor(id / v.block), key = v.v + ':' + b;
-  if (!lines.has(key)) lines.set(key, block(v, b).then((t) => t.split('\n')));
+  if (!lines.has(key)) {
+    const p = block(v, b).then((t) => t.split('\n'));
+    lines.set(key, p); p.catch(() => lines.delete(key));   // (not had: asked for again the next time)
+  }
   const [raw, c, d, name, k, written, eb, cited] = ((await lines.get(key))[id - b * v.block] || '').split('\t');
   if (!raw) return null;
   const no = (OPENS.exec(raw) || [raw])[0];
@@ -344,16 +349,18 @@ async function rowOf(v, id) {
 // like it (비슷한 판결), those holding the most of the words first, there only when fewer than NEAR_BELOW hold them all;
 // alike: how many of the exact are found only by another way of saying a word (they follow those holding every word as
 // typed; each carries syn: the ways it says them, ['항고소송의 대상']);
+// word: the one word asked, on each found by it — its two-letter pieces, that is, which may lie apart in the judgment
+// ('공소청' in '공소제기 … 소청심사'): only its text can tell (app-law-screens.js courtSnips);
 // left: the words too short to be asked on their own, so only the phrase holds them; common:
 // (an index made before fmt 2) every piece asked was too common to be in it)
 export async function search(q, page = 1, size = 20) {
   const m = await matches(q);
-  const from = (page - 1) * size, ids = m.ids.slice(from, from + size);
+  const from = (page - 1) * size, ids = m.ids.slice(from, from + size), ws = words(q), one = ws.length === 1 && ws[0].length > 2 ? ws[0] : '';
   const exact = m.exact ?? m.ids.length;
   const rows = (await Promise.all([...ids].map(async (id, k) => {
     const r = await rowOf(m.v, id), syn = m.synOf && m.synOf.get(id);
     const near = m.nearOf ? m.nearOf.has(id) : from + k >= exact;
-    return r && { ...r, at: ['name', 'points', 'summary'][m.lvl[from + k]], ...(near ? { near: true } : {}), ...(syn && syn.length ? { syn } : {}) };
+    return r && { ...r, at: ['name', 'points', 'summary'][m.lvl[from + k]], ...(near ? { near: true } : {}), ...(syn && syn.length ? { syn } : one && !near ? { word: one } : {}) };
   }))).filter(Boolean);
   return { total: m.ids.length, exact, rows, common: m.common, left: m.left || [], phrase: m.phrase || 0, alike: m.alike || 0 };
 }
@@ -379,26 +386,84 @@ export async function citing(law, art, sub, page = 1, size = 20) {
 // laws.oldArticlesOf. Asked by an old name, today's article is found first (a rename: the same number; a 전부개정 or a
 // repeal: the curated map), so '정치자금에관한법률 제30조' brings 정치자금법 제45조's judgments too. (The index already files
 // most renamed names under today's.) One row a judgment, in the index's order (대법원 first, then the leading ones, then
-// newest: an id's own order). A row only an old name gave carries oldName.   → { total, rows, names }
+// newest: an id's own order). A row only an old name gave carries oldName.
 async function todayOf(law, art, sub) {
   const o = oldLaw(law);
   if (!o || !o.now) return { name: law, art, sub };
   if (!o.whole && !o.gone) return { name: o.now, art, sub };
-  const s = await successor(law, art).catch(() => null), c = s && (s.candidates || []).find((x) => x.score >= 1);
+  const s = await successor(law, art, '', { sub }).catch(() => null), c = s && (s.candidates || []).find((x) => x.score >= 1);
   return c ? { name: c.law, art: c.art, sub: c.sub || 0 } : { name: law, art, sub };
 }
-export async function citingAll(law, art, sub, page = 1, size = 20) {
+// A law wholly revised under its own name (laws.wholeOf) gave the number to another article: a judgment from before that day, or
+// whose 참조조문 names the old text, is on that one. Those come after the others, each with was ('2021. 1. 12. 전부개정 전 제22조')
+// and its oldName ('지방자치법 제22조'): first the ones on what today's article was then (laws.wasArticles: 지방자치법 제28조 was
+// 제22조), then the number's own. now: how many are on the article asked; old: '구 지방자치법 제22조' asked, only those from before
+//   → { total, now, rows, names, miss }   (miss: as cases.byLawAll; or 'soon', some judgments of the years after the day not read:
+//   the total stands, how many of them are on the article asked is not known)
+// When a judgment is of: along a list of ids the index goes group by group (대법원's leading ones, its others, 고등법원 …), each
+// newest first, so the 전부개정 a judgment is older than changes a few times only: the lines at the list's quarters are read,
+// then at the quarters of each stretch whose ends differ — not a line a judgment
+async function untilOf(v, ids, whole) {
+  const out = new Array(ids.length).fill(''), seen = new Map();
+  const at = (i) => { if (!seen.has(i)) seen.set(i, rowOf(v, ids[i]).then((r) => { const until = stoodUntil(whole, r.date); return { until, state: [r.court === '대법원' ? 0 : /고등법원|특허법원/.test(r.court) ? 1 : 2, r.enbanc || r.cited >= (v.lead || Infinity), until].join() }; })); return seen.get(i); };
+  const walk = async (a, b) => {
+    const [x, y] = await Promise.all([at(a), at(b)]);
+    if (x.state === y.state) { out.fill(x.until, a, b + 1); return; }
+    out[a] = x.until; out[b] = y.until;
+    const step = Math.max(1, Math.ceil((b - a) / 4)), cuts = [];
+    for (let i = a; i < b; i += step) cuts.push(i);
+    cuts.push(b);
+    if (cuts.length > 2) await Promise.all(cuts.slice(1).map((c, i) => walk(cuts[i], c)));
+  };
+  if (ids.length) await walk(0, ids.length - 1);
+  return out;
+}
+// (a judgment of the first READ_YEARS after may still be on the old article: the 참조조문 of READ_MOST of them are read an ask, the
+// oldest of each court's first, READ_WAIT at most; what is not read by then goes by its day, and unread says so)
+const READ_YEARS = 10, READ_MOST = 20, READ_WAIT = 1500, said = new Map();   // (id → its day and 참조조문, once read; none where the record has no text of it)
+async function partedAt(v, ids, whole, { name, art, sub }) {
+  const y = parseInt(whole.by[0], 10) + READ_YEARS, until = await untilOf(v, ids, { days: ['soon', ...whole.days], by: [y + whole.by[0].slice(4), ...whole.by] });
+  const soon = [], left = () => soon.filter(([, i]) => !said.has(ids[i]));
+  for (let i = until.length - 1, k = 0; i >= 0; i--) { if (until[i] === 'soon') { soon.push([++k, i]); until[i] = ''; } else k = 0; }
+  if (soon.length) await Promise.race([new Promise((r) => setTimeout(r, READ_WAIT)), Promise.allSettled(left().sort((a, b) => a[0] - b[0]).slice(0, READ_MOST).map(async ([, i]) => {
+    const r = await rowOf(v, ids[i]), d = await courtCase(courtRef({ court: r.court.replace(/\s+/g, ''), no: r.no, date: courtDate(r.date) }));
+    said.set(ids[i], [r.date, d ? d.laws : '']);
+  }))]);
+  for (const [, i] of soon) if (said.has(ids[i])) until[i] = stoodUntil(whole, ...said.get(ids[i]), name, art, sub);
+  return { until, unread: left().length > 0 };
+}
+const allP = new Map();   // (an article's list, parted, while the app is open: its pages are of one order)
+async function allCiting(v, law, art, sub, old) {
+  const now = await todayOf(law, art, sub);
+  const asks = [now, ...oldArticlesOf(now.name, now.art, now.sub || 0).map((o) => ({ name: o.name, art: o.art, sub: o.sub || 0 })), { name: law, art, sub }];
+  const seen = new Set(), list = asks.filter((x) => { const k = citeKey(x.name, x.art, x.sub); if (seen.has(k)) return false; seen.add(k); return true; });
+  const names = [...new Set(list.map((x) => x.name))], were = old ? [] : wasArticles(now.name, now.art, now.sub || 0);
+  let part = false;   // (an old name's judgments, or an old article's, not reached)
+  const some = (p) => citedIds(v, p.name, p.art, p.sub).catch(() => { part = true; return []; });
+  const [whole, lists, olds] = await Promise.all([wholeOf(now.name, now.art).catch(() => undefined),
+    Promise.all(list.map((x, i) => (i ? some(x) : citedIds(v, x.name, x.art, x.sub)))), Promise.all(were.map((p) => some({ name: now.name, ...p })))]);
+  const from = new Map();   // id → the old name it came by (none for today's)
+  lists.forEach((ids, i) => { for (const id of ids) if (!from.has(id)) from.set(id, i ? list[i] : null); });
+  const ids = [...from.keys()].sort((a, b) => a - b), row = (id) => { const x = from.get(id); return { id, ...(x && x.name !== now.name ? { oldName: x.name } : {}) }; };
+  if (!whole) return { list: ids.map(row), now: ids.length, names, miss: part ? 'part' : whole === undefined && [...lists, ...olds].some((x) => x.length) ? 'whole' : '' };
+  const own = ids.filter((id) => { const x = from.get(id); return !x || (x.art === now.art && x.sub === (now.sub || 0)); });
+  const [{ until, unread }, ...others] = await Promise.all([partedAt(v, own, whole, now), ...were.map((p, k) => partedAt(v, olds[k], whole, { name: now.name, ...p }))]);
+  const miss = part ? 'part' : others.some((x) => x.unread) ? 'whole' : unread ? 'soon' : '';
+  const gone = new Map(own.map((id, i) => [id, until[i]])), fresh = ids.filter((id) => !gone.get(id)), taken = new Set(fresh), out = old ? [] : fresh.map(row);
+  const add = (u, a, some) => { for (const id of some) if (!taken.has(id)) { taken.add(id); out.push({ id, oldName: `${(from.get(id) || now).name} ${artLabel(a)}`, was: oldLabel(u, a) }); } };
+  were.forEach((p, k) => add(p.upto, p, olds[k].filter((id, i) => others[k].until[i] === p.upto)));
+  for (const u of whole.days) add(u, now, own.filter((id) => gone.get(id) === u));
+  return { list: out, now: old ? out.length : fresh.length, names, miss };
+}
+// (parted: the list a page before came with — the pages after are of that one, though the article was asked again since)
+export async function citingAll(law, art, sub, page = 1, size = 20, old = false, parted = null) {
   const v = await version();
   if (!v || !v.arts) throw Object.assign(new Error('precq'), { code: 'unavailable' });
-  const now = await todayOf(law, art, sub || 0);
-  const asks = [now, ...oldArticlesOf(now.name, now.art, now.sub || 0).map((o) => ({ name: o.name, art: o.art, sub: o.sub || 0 })), { name: law, art, sub: sub || 0 }];
-  const seen = new Set(), list = asks.filter((x) => { const k = citeKey(x.name, x.art, x.sub); if (seen.has(k)) return false; seen.add(k); return true; });
-  const names = [...new Set(list.map((x) => x.name))];
-  const lists = await Promise.all(list.map((x, i) => (i ? citedIds(v, x.name, x.art, x.sub).catch(() => []) : citedIds(v, x.name, x.art, x.sub))));
-  const from = new Map();   // id → the old name it came by (none for today's)
-  lists.forEach((ids, i) => { for (const id of ids) if (!from.has(id)) from.set(id, i ? list[i].name : ''); else if (!i) from.set(id, ''); });
-  const all = [...from.keys()].sort((a, b) => a - b), start = (page - 1) * size;
-  const rows = (await Promise.all(all.slice(start, start + size).map(async (id) => { const r = await rowOf(v, id); return r && { ...r, at: 'points', ...(from.get(id) && from.get(id) !== now.name ? { oldName: from.get(id) } : {}) }; }))).filter(Boolean);
-  return { total: all.length, rows, names };
+  const key = [citeKey(law, art, sub), old].join('|');
+  // (one with a part not reached is asked again from its first page; the pages after are of the one shown)
+  if (!allP.has(key) || (page === 1 && allP.get(key).miss)) { const p = allCiting(v, law, art, sub || 0, old); allP.set(key, p); p.then((r) => { p.miss = r.miss; }, () => allP.delete(key)); }
+  const of = parted || await allP.get(key), { list, now, names, miss } = of, start = (page - 1) * size;
+  const rows = (await Promise.all(list.slice(start, start + size).map(async ({ id, ...more }) => { const r = await rowOf(v, id); return r && { ...r, at: 'points', ...more }; }))).filter(Boolean);
+  return { total: list.length, now, rows, names, miss, parted: of };
 }
 export async function ready() { return !!(await version()); }

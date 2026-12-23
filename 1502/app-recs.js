@@ -7,6 +7,7 @@ import { matchingFile, shelfTitles } from './app-paper-sheet.js';
 import { ppChoose } from './app-papers-find.js';
 import { wipFile, wipTopics, wipFind, named } from './app-wip.js';
 import { isDoc, toast } from './app-ui.js';
+import { fgWait } from './app-tables.js';
 import { recommend } from './recommend.js';
 /* The papers under way, the topics their folders are named for, the bookmarks and the marked papers (recSeeds) → KCI papers alike
    (recommend.js), worked out on this device from the index's own files while nothing else is asked, and kept here (kv 'paperRecs':
@@ -29,7 +30,8 @@ function recSkip() {   // what is not shown: set aside, bookmarked, on the shelf
   const shelf = shelfTitles(), me = papers.norm(research.ME);
   return (x) => kciHidden(x.id) || !!favOf(favXk(x)) || !!matchingFile(shelf, x) || (!!me && (x.a || []).some((a) => papers.norm(a) === me));
 }
-const idle = () => new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 1500 }) : setTimeout(ok, 60)));
+// (a search being answered, a paper being opened: first)
+const idle = async () => { await fgWait(); await new Promise((ok) => (window.requestIdleCallback ? requestIdleCallback(ok, { timeout: 1500 }) : setTimeout(ok, 60))); };
 const recKeep = (k) => { RC.kept = k; store.put('kv', 'paperRecs', k).catch(() => {}); };
 // worked out anew when the bookmarks or the index are not those of what is kept (one at a time; a failure keeps what there is)
 async function recWork() {
@@ -57,6 +59,7 @@ const recFresh = () => { const p = (RC.busy || Promise.resolve()).then(recWork).
 // after a bookmark or a word on the shelf: ready by the time the first screen is opened again
 function recSoon() { if (LOCAL_KCI) { clearTimeout(RC.t); RC.t = setTimeout(recFresh, 1500); } }
 const recRows = () => { const skip = recSkip(); return RC.kept && favList().length ? RC.kept.rows.filter((x) => !skip(x)) : []; };
+// (a paper of the index with its bookmark)
 const recRow = (x, shelf, opts) => kciRow(x, shelf, { ...opts, fav: favBtn(favOf(favXk(x)) || favKey(favXk(x)), !!favOf(favXk(x))) });
 // 피인용: the papers most cited in KCI, of every year or of the last few (chosen beside the heading, kept on this device)
 const CITED_YEARS = [['', '모든 기간'], ['3', '최근 3년'], ['10', '최근 10년']], CITED_KEY = 'shelf.citedYears', CITED_MOST = 200;
@@ -183,4 +186,4 @@ async function recBest(sec, live, more) {
     favPress(b, favXk(rows.find((x) => x.id === id)));
   };
 }
-export { recBest, recSec, recSoon, recSwitch };
+export { recBest, recSec, recRow, recSoon, recSwitch };

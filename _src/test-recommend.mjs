@@ -103,7 +103,7 @@ for (const dir of ['site/shelf', '../1502']) {
       recommend: async (ix, seeds, o) => { const given = new Set((o.have || []).map((x) => x.id)), l = [...(o.have || []), ...many(rows, '관습헌법', []).filter((x) => !given.has(x.id) && !o.skip(x))]; seen.seeds.push(seeds.length); return { rows: l.slice(0, o.want), end: l.length <= o.want }; },
       favList: () => list, favKey: () => 'k', favXk: (x) => x, favOf: () => '', favBtn: () => '<i data-fav></i>', favPress() {},
       KH: { local: null }, kciHidden: (id) => hidden.has(id), kciHiddenReady: async () => {}, kciSetHidden: (l, on) => { for (const id of l) hidden[on ? 'add' : 'delete'](id); }, kciRow: (x) => `<div class="lrow">${x.id}</div>`,
-      kciNewSec: async (el) => { seen.new++; el.hidden = false; }, matchingFile: () => null, shelfTitles: () => new Map(), wipFile: () => false, wipTopics: () => [], wipFind: async () => {}, named: () => ({}),
+      kciNewSec: async (el) => { seen.new++; el.hidden = false; }, matchingFile: () => null, shelfTitles: () => new Map(), wipFile: () => false, wipTopics: () => [], wipFind: async () => {}, named: () => ({}), fgWait: async () => {},
     });
     const home = { closest: () => c, querySelectorAll: () => [] };
     await m.recSec(home, () => true);

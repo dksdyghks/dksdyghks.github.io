@@ -24,9 +24,13 @@ export const words = (q) => String(q || '').normalize('NFKC').replace(LETTERS, '
 // Two particles together go as one, '법원에의 접근' — but '결과의', '도로의' are nouns with one.)
 const PARTICLE = /(?:에서의|에게의|으로부터의|(?<!으)로부터의|으로서의|(?<!으)로서의|으로의|(?<![으도항진경통])로의|에의|(?<![결효성초경통교학])과의|와의|까지의|부터의|에서는|에서도|에게는|에는|에도|으로서|에서|에게|으로|부터|까지|로서|의|은|는|이|가|을|를|에|와|과|로|도|만)$/;
 export const bare = (w) => { if (!/[가-힣]$/.test(w) || w.length < 3) return w; const b = w.replace(PARTICLE, ''); return b.length >= 2 ? b : w.replace(/의$/, ''); };
-// the words that only join others ('감사원에 의한 직무감찰'): not asked for while two others are
-const JOINS = /^(?:대한|대하여|관한|관하여|의한|의하여|위한|위하여|따른|통한|있어서|있어서의|및|또는)$/;
-export const asked = (q) => { const all = words(q), some = all.filter((w) => !JOINS.test(w)); return some.length > 1 ? some : all; };
+// the words that only join others ('감사원에 의한 직무감찰') or only ask ('승계 여부'): not asked for while two others are
+const JOINS = /^(?:대한|대하여|관한|관하여|의한|의하여|위한|위하여|따른|통한|있어서|있어서의|및|또는|여부|[있없하되]는[가지])$/;
+// (a verb that asks is the noun it is made of — '확약을 철회할 수 있는가' 철회 — or none: '정할 수 있는가', '재심이 허용되는지'.
+// '특허를 받을 수 있는 권리' asks nothing)
+const ASKS = /(?:(?!(?:인정|허용|적용|성립|해당|행사)[할될])(\S{2,})[할될]|\S+) 수 [있없](?:는[가지]|을까)(?!\S)|(?:(?!(?:인정|허용|적용|성립|해당)[하되])(\S{2,})|\S+)[하되]는[가지](?!\S)/g;
+const nouns = (q) => { const all = words(q), some = words(all.join(' ').replace(ASKS, '$1$2')); return some.length ? some : all; };
+export const asked = (q) => { const all = nouns(q), some = all.filter((w) => !JOINS.test(w)); return some.length > 1 ? some : all; };
 const piecesOf = (w) => { const out = []; for (let i = 0; i + 1 < w.length; i++) { const p = w.slice(i, i + 2); if (!/\d/.test(p) && !out.includes(p)) out.push(p); } return out; };
 // (Latin words of two letters or more, by three: ' ai' the beginning of one. asksOf asks for the beginning of a short word
 // alone: 'ai' is not in 'fair', but a Bundesverfassungsgericht is a Verfassungsgericht)
@@ -57,6 +61,13 @@ function version() {
     if (failed) throw failed;
     return null;
   })());
+}
+// 새로고침: the index on the server is taken up when it is another than the one open (it is made anew every night)
+export async function anew() {
+  try {
+    const [v, r] = await Promise.all([verP, fetch(new URL('index.json', BASE), { cache: 'no-cache' })]), now = r.ok && await r.json();
+    if (now?.files && v?.files && JSON.stringify(now.files) !== JSON.stringify(v.files)) verP = null;
+  } catch (e) { /* the one open goes on */ }
 }
 // A manifest with its order and the rows newer than the shards (see _tools/kci_index.py) read.
 async function opened(manifest) {
@@ -92,6 +103,8 @@ function tailMore(x, kind) {
 }
 // the piece across the space between two words ('기본권', '충돌' → 권충), one side at least Hangul
 const jointOf = (a, b) => { const p = a.slice(-1) + b[0]; return /^(?:[가-힣][가-힣a-z]|[a-z][가-힣])$/.test(p) ? p : ''; };
+// { a number KCI gave a paper it registered twice: the number the paper is kept under }, by the index last opened on this device
+export const dropped = async () => (await store.get('kv', 'kq:index').catch(() => null))?.moved || {};
 let forgot = false;   // the files no longer named are let go (once a session)
 async function forget(v) {
   if (forgot) return; forgot = true;
@@ -219,11 +232,15 @@ function intersect(lists) {
   }
   return { ids, lvl };
 }
-// the places of the pieces that are not papers (paperonly.js): the listed rows, and of the newer ones those told by what they say
+// the places of the pieces that are not papers (paperonly.js): the listed rows, and of those after the list the ones told by
+// what they say (files a device has: it read them whole while they were after `base`)
 const asides = (v) => once(v, 'asides', async () => {
-  const { upto, rows } = paperonly.listed(v), out = new Set();
-  for (const id of rows) if (v.at[id] >= 0) out.add(v.at[id]);
-  for (const { place, row } of v.tail) if (v.order[place] >= upto && paperonly.aside(rowFrom(v, row))) out.add(place);
+  const { upto, rows } = paperonly.listed(v), out = new Set(rows.map((id) => v.at[id])), first = Math.floor((upto || v.base) / v.block);
+  const blocks = await Promise.all(Array.from({ length: Math.ceil(v.slots / v.block) - first }, (_, i) => blockLines(v, first + i)));
+  blocks.flat().forEach((line, i) => {
+    const id = first * v.block + i;
+    if (id >= upto && v.at[id] >= 0 && paperonly.aside(rowFrom(v, line.split('\t')))) out.add(v.at[id]);
+  });
   return out;
 });
 // what was found, each as hit(place, level) → the places, newest first, and their levels
@@ -298,12 +315,12 @@ export function recordScope(input) {
   const pair = /\s+제?\s*(\d{1,3})\s*권?\s*(?:\(\s*제?\s*(\d{1,3})\s*호?\s*\)|-\s*(\d{1,3}))$/.exec(q);
   if (pair && journalLike(q.slice(0, pair.index))) { q = q.slice(0, pair.index); vol = pair[1]; iss = pair[2] || pair[3]; }
   else {
-    iss = take(/\s*(?:통권\s*)?제?\s*(\d{1,4})\s*호$/);
+    iss = take(/\s*(?:통권\s*)?제?\s*(\d{1,4}(?:-\d{1,2})?)\s*호$/);
     vol = take(/\s*제?\s*(\d{1,3})\s*[권집]$/);
   }
   if (!year && !span && !iss && !vol) return null;
   if ((iss || vol) ? !journalLike(q) : (q.length > 30 || q.split(/\s+/).length > 4 || !/[가-힣a-z]{2}/i.test(q))) return null;
-  return { key: all, q, year, vol, iss, ...span, ...(ahead ? { lead: true } : {}) };
+  return { key: all, q, year, vol, iss: naming.issueNo(q, vol, iss), ...span, ...(ahead ? { lead: true } : {}) };
 }
 // the years a scope keeps, or puts first, as search takes them
 export const scopeYears = (s) => { const at = s?.y0 ? { y0: s.y0, y1: s.y1 } : s?.year ? { y0: +s.year, y1: +s.year } : {}; return s?.lead ? { lead: at } : at; };
@@ -311,9 +328,15 @@ export const scopeYears = (s) => { const at = s?.y0 ? { y0: s.y0, y1: s.y1 } : s
 const YEARS = /(?:^|[^0-9])((?:19|20)[0-9]{2})(?![0-9]|\s*(?!년)[가-힣]{1,3}\s*[0-9])/g;
 // how much a paper is of the years put first: 2 its title names one, 1 it is of one, 0 neither
 export const ofYears = ({ y0, y1 }, row) => { const is = (y) => +y >= y0 && +y <= y1; return Array.from(String(row.t || '').normalize('NFKC').matchAll(YEARS), (m) => m[1]).some(is) ? 2 : is(row.y) ? 1 : 0; };
-// (a journal numbered by issue alone has it where others have the volume: 저스티스 190호)
-export const inScope = (s, row) => (s.lead || (s.y0 ? !row.y || (+row.y >= s.y0 && +row.y <= s.y1) : !s.year || String(row.y) === s.year || String(row.t || '').includes(s.year)))
-  && (!s.vol || String(row.v || '') === s.vol) && (!s.iss || String(row.i || '') === s.iss || (!s.vol && !row.i && String(row.v || '') === s.iss));
+// (a journal numbered by issue alone may have it where others have the volume, 저스티스 190호, and the part of one beside it: 제206-1호
+// is 206 and 1, and 제206호 asks for its parts)
+const ofIssue = ({ vol, iss }, { journal, v, i }) => {
+  const asked = [vol, iss].filter(Boolean).join('-');
+  if (!asked || asked === [v, i].filter(Boolean).join('-')) return true;
+  if (naming.issueUnit(journal) === '호') return asked === (i && !(+v > +i) ? String(i).split('-')[0] : String(v));
+  return (!vol || String(v || '') === vol) && (!iss || String(i || '') === iss);
+};
+export const inScope = (s, row) => (s.lead || (s.y0 ? !row.y || (+row.y >= s.y0 && +row.y <= s.y1) : !s.year || String(row.y) === s.year || String(row.t || '').includes(s.year))) && ofIssue(s, row);
 
 // A footnote pasted whole: '저자, “제목”, 학술지 제31권 제3호, 학회, 2025, 137면', with 「제목」, or with no marks at all → its title,
 // author and year. Asked only when the line itself finds nothing (some titles name another paper this way).
@@ -514,7 +537,7 @@ async function provisionHits(v, check) {
       const text = line.normalize('NFKC');
       if (!/\d\s*조/.test(text)) return;
       const row = text.split('\t'), title = row[12], abstract = row.slice(13).join(' ');
-      if (/\d\s*조/.test(title) || /\d\s*조/.test(abstract)) rows.push([place, title, abstract]);
+      if (/\d\s*조/.test(title) || /\d\s*조/.test(abstract)) rows.push([place, legible(title), legible(abstract)]);
     }, some);
     return rows;
   });
@@ -584,7 +607,9 @@ async function docketHits(v,no) {
 //   as typed; its hanja read (理論 이론, 行政立法 행정립법 · 행정입법); a short name's whole one, and the other way round
 // A piece: { p } two letters within a word, { p, far } across a space too (a word of four letters or more), { name, whole } a name.
 function asksOf(v, q) {
-  const typed = words(q), read = v.x.h && naming.HAS_HAN.test(q) ? words(naming.hangulize(q)) : typed, keep = new Set(asked(read.join(' ')));
+  const plain = v.x.h && naming.HAS_HAN.test(q) ? naming.hangulize(q) : q, read = nouns(plain), said = words(q), heard = words(plain);
+  let at = 0;   // (each word read, and the same letters as typed: one syllable for each hanja)
+  const typed = read.map((w) => { while (!heard[at].startsWith(w)) at++; return said[at++].slice(0, w.length); }), keep = new Set(asked(read.join(' ')));
   const pieces = (w) => { const b = bare(w), far = !!v.x.j && b.length > 3;
     return [...piecesOf(b).filter((p) => !v.stopSet.has(p) && !(v.x.l && /^[a-z]+$/.test(p))), ...(v.x.l ? latinOf(b).filter((p) => p[0] !== ' ' || new RegExp('(?:^|[^a-z])' + p.slice(1) + '[a-z]?(?![a-z])').test(b)) : [])].map((p) => ({ p, far: far && p.length === 2 })); };
   return read.flatMap((w, i) => {
@@ -673,6 +698,10 @@ async function rowOf(v, place) {
   const id = v.order[place];
   return rowFrom(v, (await blockLines(v, Math.floor(id / v.block)))[id % v.block].split('\t'));
 }
+// 한글's own marks, which no other font can show: 『 』 ‘ ’ “ ” · and dashes as they were meant; a mark not known is left out, and
+// with it the dash that led to nothing
+const OWN = /[\uE000-\uF8FF\u{F0000}-\u{10FFFF}]/u, MARKS = { 0xf0854: '『', 0xf0855: '』', 0x10beb7: '『', 0x10beb8: '』', 0xf0850: '‘', 0xf0851: '’', 0xf0852: '“', 0xf0853: '”', 0xf09e: '·', 0xf0a0: '·', 0xf0848: '–', 0xf080f: '–', 0xf081a: '–' };
+export const legible = (t) => (OWN.test(t) ? t.replace(new RegExp(OWN, 'gu'), (c) => MARKS[c.codePointAt(0)] || '').replace(/[ \t]{2,}/g, ' ').replace(/[\s–-]+$/, '').trim() : t);
 function rowFrom(v, row) {
   const [kid, o, j, ym, vol, iss, fp, lp, open, cites, doi, authors, title, ab, annual] = row;
   const jn = v.journals[Number(j)];
@@ -680,8 +709,8 @@ function rowFrom(v, row) {
   const keywordOnly = /^주제어: /.test(ab || '');
   const kw = (keywordOnly ? ab.slice(5) : annual || '').split(/,\s*/).filter(Boolean);
   return { id: kid, o, journal: jn[0], publisher: jn[1], ...(jn[3] ? {sere:jn[3]} : {}), y: ym ? ym.slice(0, 4) : '', m: ym && Number(ym.slice(4, 6)) ? String(Number(ym.slice(4, 6))) : '',
-    v: vol || '', i: iss || '', fp: fp || '', lp: lp || '', open: open === '1', c: Number(cites) || 0, doi: doi || '',
-    a: authors ? authors.split('·') : [], t: title || '', ab: keywordOnly ? '' : ab || '', kw };
+    v: vol || '', i: naming.issueNo(jn[0], vol, iss), fp: fp || '', lp: lp || '', open: open === '1', c: Number(cites) || 0, doi: doi || '',
+    a: authors ? authors.split('·') : [], t: legible(title || ''), ab: keywordOnly ? '' : legible(ab || ''), kw: kw.map(legible) };
 }
 // A DOI is an identifier, not a bag of words. Keep punctuation (even a
 // terminal period can be registered) until after the exact lookup.
@@ -774,10 +803,11 @@ export async function search(q, options) {
 }
 // The word index has no bigram across the space in "환경법과 정책".
 // Supplement a whole journal name only, keeping title and abstract matches.
+const FORMER = { 통상법률: '국제법무연구' };   // (KCI has every volume of it under the later name)
 function exactJournalNames(v, q) {
   const compact = s => s.replace(/[\s·⋅ㆍ・]/gu, '').normalize('NFKC'), key = compact(String(q));
   if (!/^[가-힣]{3,}$/.test(key)) return null;
-  const same = v.journals.flatMap(([name],i)=>compact(name)===key ? [i] : []);
+  const same = v.journals.flatMap(([name],i)=>[key, FORMER[key]].includes(compact(name)) ? [i] : []);
   return same.length ? new Set(same) : null;
 }
 // '집회의자유' is written '집회의 자유' in most papers, and a piece of two letters never spans a space: both are asked.
@@ -844,6 +874,7 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, vol = '', iss =
   const of = lead?.y0 && hasQ && sort === 'rel' ? await yearRows(v, f, lead) : null;
   // (ascending places: newest first)
   ids.sort(of ? (a, b) => (lvl[a] > 1) - (lvl[b] > 1) || of[b] - of[a] || lvl[a] - lvl[b] || a - b : sort === 'cited' ? (a, b) => f.c[b] - f.c[a] || a - b : hasQ && sort === 'rel' ? (a, b) => lvl[a] - lvl[b] || a - b : (a, b) => a - b);
+  if (sort === 'issue' && jsel >= 0) { const nth = await once(v, 'issues:' + jsel, () => byIssue(v, f.j, jsel)); ids.sort((a, b) => nth.get(a) - nth.get(b)); }
   const rows = await Promise.all(ids.slice((page - 1) * size, page * size).map(async (i) => ({ ...await rowOf(v, i), at: AT[lvl[i]] }))).then((l) => (papers && !doi ? l.filter((x) => !paperonly.aside(x)) : l));   // (a row the list does not reach yet)
   return { total: ids.length, rows, common: common && !venues, left, journals: v.journals, jFacet, n: v.n };
 }
@@ -912,12 +943,32 @@ export function fromKeys(text) {
   return out.join(' ');
 }
 export async function ready() { return !!(await version()); }
+// an issue's volume and number to compare it by: a running number, alone or given twice (129권 129호), as a volume
+const numbersOf = (r) => { const vol = parseInt(r.v, 10) || 0, [no = 0, part = 0] = String(r.i || '').split('-').map((x) => parseInt(x, 10) || 0); return !vol ? [no, 0, part] : no === vol ? [vol, 0, 0] : [vol, no, part]; };
+const byNumbers = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+// one journal's papers issue by issue, newest first (place → its turn): by month — an issue whose month KCI has not given
+// stands by its number among those of its year
+async function byIssue(v, js, j) {
+  const places = [], at = new Map();
+  js.forEach((x, place) => { if (x === j) places.push(place); });
+  (await Promise.all(places.map((place) => rowOf(v, place)))).forEach((r, k) => {
+    const key = issueKey(r), g = at.get(key) || { y: Number(r.y) || 0, m: 0, nos: numbersOf(r), places: [] };
+    g.m = Math.max(g.m, Number(r.m) || 0); g.places.push(places[k]); at.set(key, g);
+  });
+  const list = [...at.values()], dated = list.filter((g) => g.m);
+  for (const g of list) if (!g.m) {
+    const year = dated.filter((o) => o.y === g.y), before = year.filter((o) => byNumbers(o.nos, g.nos) < 0);
+    g.m = before.length ? Math.max(...before.map((o) => o.m)) : year.length ? Math.min(...year.map((o) => o.m)) : 0;
+  }
+  list.sort((a, b) => b.y - a.y || b.m - a.m || byNumbers(b.nos, a.nos));
+  return new Map(list.flatMap((g) => g.places).map((place, k) => [place, k]));
+}
 // 8차: a journal's issues in the index, newest first, for the journal page's headers — journal as search takes it (an
 // index, or "name\u0001publisher"). Each issue: its volume and number as KCI gives them, its month ('2026. 10.'; the year
 // alone when the month is unknown), how many papers of it the index holds, its key (issueKey of a row, for grouping a
 // list's rows under it), and gapAfter: true when the issue after it in the list (the older one) is not the one before it
-// (same volume and a number more than one apart, or volumes more than one apart, or the next older volume's last issue
-// not reached: 제23권 제3호 → 제21권 제1호) — the issues between are ones the index has not gathered. from / to: the oldest
+// (same volume and a number more than one apart, volumes more than one apart, or a volume that begins later than its first
+// issue or ends before those beside it, with the time of an issue between) — the issues between are ones the index has not gathered. from / to: the oldest
 // and newest issue's date; count: papers.
 //   → { issues: [{ vol, no, date, n, key, gapAfter }], from, to, count, gaps }   (an empty answer when the index is not here)
 export const issueKey = (r) => [r.v || '', r.i || '', r.y || ''].join('|');
@@ -925,13 +976,13 @@ export async function issues(journal) {
   const none = { issues: [], from: '', to: '', count: 0, gaps: 0 };
   const v = await version().catch(() => null);
   if (!v) return none;
-  const r = await search('', { sort: 'new', journal, page: 1, size: v.n }).catch(() => null);
+  const r = await search('', { sort: 'issue', journal, page: 1, size: v.n }).catch(() => null);
   if (!r || !r.rows.length) return none;
   const at = new Map();
   for (const x of r.rows) {
     const k = issueKey(x);
     let g = at.get(k);
-    if (!g) { g = { vol: x.v || '', no: x.i || '', date: x.y ? `${x.y}.${x.m ? ` ${x.m}.` : ''}` : '', n: 0, key: k, ym: Number(x.y || 0) * 13 + Number(x.m || 0), all: 0 }; at.set(k, g); }
+    if (!g) { g = { vol: x.v || '', no: x.i || '', date: x.y ? `${x.y}.${x.m ? ` ${x.m}.` : ''}` : '', n: 0, key: k, ym: Number(x.y || 0) * 13 + Number(x.m || 0), nos: numbersOf(x), all: 0 }; at.set(k, g); }
     g.all++;
     if (!paperonly.aside(x)) g.n++;
   }
@@ -942,21 +993,19 @@ export async function issues(journal) {
     if (g.all===n && /^(?:SER|[A-Z])?\d{5,12}$/.test(sere) && /^VOL\d{6,12}$/.test(vol))
       g.kciUrl='https://www.kci.go.kr/kciportal/po/search/poSereArtiList.kci?sereId='+sere+'&volIsseId='+vol;
   }
-  const list = [...at.values()].sort((a, b) => b.ym - a.ym || (Number(b.vol) || 0) - (Number(a.vol) || 0) || (Number(b.no) || 0) - (Number(a.no) || 0));
-  // (how many issues a volume of this journal has, as far as the index shows: the highest number seen)
-  const most = Math.max(0, ...list.map((g) => Number(g.no) || 0));
+  const list = [...at.values()], last = new Map();   // (last: the highest number of each volume here)
+  for (const { nos: [vol, no] } of list) last.set(vol, Math.max(last.get(vol) || 0, no));
+  const months = (g) => Math.floor(g.ym / 13) * 12 + g.ym % 13;
+  const gap = (g, o) => {
+    const [v1, n1] = g.nos, [v0, n0] = o.nos;
+    if (!v1 || !v0 || !n1 !== !n0) return g.ym - o.ym > 13;   // (no numbers to compare: more than a year apart)
+    if (v1 !== v0 + 1 || !n1) return v1 > v0 + 1 || (v1 === v0 && n1 - n0 > 1);
+    if (n1 > 1) return true;
+    const most = Math.min(last.get(v0 - 1) || 0, g.nos[0] === list[0].nos[0] ? Infinity : last.get(v1));   // (the newest volume is still under way)
+    return n0 < most && g.ym % 13 > 0 && o.ym % 13 > 0 && (months(g) - months(o)) * most >= 24;
+  };
   let gaps = 0;
-  list.forEach((g, k) => {
-    const o = list[k + 1];
-    if (!o) { g.gapAfter = false; return; }
-    const v1 = Number(g.vol), v0 = Number(o.vol), n1 = Number(g.no), n0 = Number(o.no);
-    let gap;
-    if (v1 && v0 && n1 && n0) gap = v1 === v0 ? n1 - n0 > 1 : v1 - v0 > 1 || (v1 - v0 === 1 && (n1 > 1 || (most && n0 < most)));
-    else if (n1 && n0 && !v1 && !v0) gap = n1 - n0 > 1;   // (numbered by issue alone)
-    else gap = !!(g.ym && o.ym && g.ym - o.ym > 13 * 1);   // (no numbers: more than a year apart)
-    g.gapAfter = !!gap;
-    if (gap) gaps++;
-  });
+  list.forEach((g, k) => { g.gapAfter = k + 1 < list.length && gap(g, list[k + 1]); if (g.gapAfter) gaps++; });
   const told = list.filter((g) => g.n);   // (an issue known only by its table of contents has no paper to head)
-  return { issues: told.map(({ ym, all, ...g }) => g), from: list[list.length - 1].date, to: list[0].date, count: told.reduce((n, g) => n + g.n, 0), gaps };
+  return { issues: told.map(({ ym, nos, all, ...g }) => g), from: list[list.length - 1].date, to: list[0].date, count: told.reduce((n, g) => n + g.n, 0), gaps };
 }

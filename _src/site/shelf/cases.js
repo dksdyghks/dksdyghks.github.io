@@ -2,7 +2,7 @@
 // 헌법재판소 판례정보 (공공데이터포털), asked through the 책장 server once and kept on this device (a decision does not change).
 import * as api from './api.js';
 import * as store from './store.js';
-import { scanArticles, articleScope, scanCourtCases, artLabel, lawGoKr, corners, oldLaw, oldArticlesOf, successor } from './laws.js';
+import { scanArticles, articleScope, scanCourtCases, artLabel, lawGoKr, corners, lawOf, oldLaw, oldArticlesOf, successor, wasArticles, wholeOf, stoodUntil, oldLabel } from './laws.js';
 import * as terms from './terms.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -125,16 +125,30 @@ const misses = new Map();
 export const missOf = (no) => misses.get(no) || null;
 async function ask(no, onRow, hint) {
   const k = await kept(no), named = !!(hint && hint.name);
+  if (k && k.d && hint && hint.joined) k.d.joined = true;   // (its line says so)
   // (a number not found is asked again sooner when a name to look it up by has come with it since)
-  if (k && (k.d || (Date.now() - k.at < AGAIN && (k.named || !named)))) { if (!k.d && k.miss) misses.set(no, k.miss); return k.d; }
+  if (k && (k.d ? !headless(k.d) : Date.now() - k.at < AGAIN && (k.named || !named))) { if (!k.d && k.miss) misses.set(no, k.miss); return k.d; }
   if (!navigator.onLine) { if (k) return k.d; throw fail('offline'); }
+  if (!k || !k.d) return askNew(no, onRow, hint);
+  if (!headAsk.has(no)) headAsk.set(no, askNew(no, null, hint, k.d).catch(() => k.d).finally(() => headAsk.delete(no)));
+  const told = headAsk.get(no).then((d) => Object.assign(k.d, { joined: d.joined, info: d.info, alone: d.alone }));
+  return Promise.race([told, new Promise((ok) => setTimeout(() => ok(k.d), HEAD_WAIT))]);
+}
+// neither a heading nor the court's record of joined cases (alone: the day it named none) says whether others were decided
+// with it: it would be cited without its 등, so one kept so is asked once more — and stands as it is when that fails, or takes
+// longer than HEAD_WAIT: what the court then says is put into the decision shown, and headingOf tells when
+const headless = (d) => !d.joined && !d.info && !(Date.now() - d.alone < 30 * 864e5);
+const HEAD_WAIT = 1500, headAsk = new Map();
+export const headingOf = (no) => headAsk.get(no);
+async function askNew(no, onRow, hint, was) {
+  const named = !!(hint && hint.name);
   let row = await byNo(no), filed = '', group = null, d = null, miss = null;
   if (!row) {
     group = await mergedGroup(no).catch(() => null);
     if (group && group[0] !== no) {
       // a case decided together with another (2004헌마566 in 2004헌마554·566): the court files the decision under the first
       const l = await decision(group[0], onRow);
-      if (l) d = { ...l, asked: no }; else miss = { group, cands: [] };
+      if (l) d = { ...l, asked: no, joined: true }; else miss = { group, cands: [] };
     } else {
       // the first number of its group (2012헌마190 of 2012헌마190 등 7건), or one never joined, that the list does not answer
       // by: the court's record may carry it with 등, or under another number of the group; and a name finds a decision too
@@ -147,9 +161,12 @@ async function ask(no, onRow, hint) {
       if (!row) miss = { group, cands };
     }
   }
+  if (miss && was) return was;
   // (what the digest says of it — its holdings, its day and book as the digest cites it — is shown in its place: missingView)
   if (miss) miss.digest = await digestOf(no).catch(() => null);
   if (row) d = await detailed(no, row, onRow, filed, group);
+  if (d && hint && hint.joined) d.joined = true;
+  if (d && was) d = { ...was, joined: d.joined, info: d.info, alone: d.alone };   // (its text stays the one kept)
   // (a decision whose record has no 판례집 page: how the digest cites it is asked before it is shown — a moment, PJ_WAIT at most
   // — so its cite and its line are drawn once, complete, and nothing grows under the reader afterwards)
   if (d && !where(d) && pjDue(d)) await Promise.race([pjFill(d), new Promise((r) => setTimeout(r, PJ_WAIT))]);
@@ -165,6 +182,8 @@ async function detailed(no, row, onRow, filed, group) {
   if (asked) no = lead;
   if (onRow) { try { onRow(mend({ ...shape(no, row, null, ''), pending: true })); } catch (e) { /* only a preview */ } }
   const want = KIND[String(row.panreType || '').trim()] || '01';
+  // (a 판례집 record has a heading that says who was joined; the others may have none: the court's record of joined cases then)
+  const look = group || want === KIND.판례집 ? null : mergedGroup(no).catch(() => undefined);
   let d = null;
   for (const code of want === '01' ? ['01'] : [want, '01']) {
     const det = items(await get('getKorPrcdntDetail', { type: 'json', eventNum: String(row.eventNum), panreType: code }))[0];
@@ -173,7 +192,9 @@ async function detailed(no, row, onRow, filed, group) {
   if (!d) d = shape(no, row, null, '');
   if (asked) d.asked = asked;
   if (filed) d.filed = filed;                       // (its record is under another number of its group: said so)
+  if (!group && headless(d)) group = await (look || mergedGroup(no).catch(() => undefined));
   if (group && group.length > 1) d.joined = true;   // cited with 등 whatever its heading says
+  else if (group !== undefined && headless(d)) d.alone = Date.now();
   learn(d.cites); learn(d.reason);                  // the 판례집 books of what it cites
   return d;
 }
@@ -243,7 +264,7 @@ export async function byName(q, page = 1, panel = '전원재판부') {
 }
 const nameRow = (x) => ({ no: (scanCases(String(x.eventNo || ''))[0] || {}).no || bareNo(x), name: nameOf(x.eventNm), date: ymd(x.rstaDate), result: resultOf(one(x.rstaRsta)), court: one(x.jgdmtCort), joined: joinedNo(x.eventNo) });
 // a line's number that carries others — '2012헌마190 등', '2012헌마190등(병합)', '2004헌마554·566' — is a joined decision's
-const joinedNo = (s) => /등|병합|\d\s*[,·ㆍ]\s*\d/.test(String(s || ''));
+const joinedNo = (s) => /등|병합|\d\s*[,·ㆍ․‧⋅•]\s*\d/.test(clean(s));
 // the court's digest of holdings (판례요지집): entries whose text has the words, each placed under the article it concerns.
 // A line names its heading (seq) and its own title; the words asked go with it (two holdings may share a title: holding)
 // The service lists them by heading, last first — 조례편, then 법령편 from <하> back to <가>, 헌법편 last: for '헌법 제37조 제2항'
@@ -360,10 +381,38 @@ function leadDone(y) {
   return { ...r, nick: nicks.join(' · '), area: areas.join(' · ') };
 }
 // decisions that reviewed a law (or one article of it): 형법 제269조 제1항
-export async function byLaw(law, art, para, page = 1) {
+export async function byLaw(law, art, para, page = 1, sub = 0) {
+  if (!art) return onWhole(law, page);
   const r = await list(CASES, 'getLawCaseList', lawAsk(law, art, para), page);
-  return { total: r.total, rows: lawRows(r.rows) };
+  const own = onArticle(r.rows, await lawName(law), art, sub);
+  return { total: r.total - (r.rows.length - own.length), rows: lawRows(own).map(hoTarget) };
 }
+// … or a whole law, by its name as written and written together (byLawAll). The service's lines are a case and an article each: as
+// many are read as the page asked needs, a case a row. cut: more of them than a first round brings — how many decisions is not known
+async function onWhole(law, page) {
+  const names = [...new Set([law, law.replace(/\s+/g, '')])], of = (n, p) => list(CASES, 'getLawCaseList', lawAsk(n), p, ALL_PER);
+  const first = await Promise.all(names.map((n, i) => of(n, 1).catch((e) => { if (!i) throw e; return null; })));
+  const asks = names.flatMap((n, i) => Array.from({ length: Math.ceil((first[i] ? first[i].total : 0) / ALL_PER) }, (_, p) => [n, p + 1]));
+  const cut = asks.length > names.length, at = new Map(), name = await lawName(law);
+  let rows = [];
+  for (const [n, p] of asks) { if (cut && rows.length > page * ALL_PAGE) break; lawRows((await of(n, p)).rows.filter((x) => ofLaw(x, name)), at, rows); }
+  if (!cut) rows = joinRows(rows);
+  return { total: rows.length, rows: rows.slice((page - 1) * ALL_PAGE, page * ALL_PAGE).map(hoTarget), cut, miss: first.includes(null) ? 'part' : '' };
+}
+// the service knows an article by its number alone, so its lines for 308 are those on 제308조, on 제308조의2 and on 부칙 제308조:
+// only the ones on the article asked (and one that names none)
+const onArticle = (lines, name, art, sub) => lines.filter((x) => {
+  const m = /(부칙\s*)?제\s*(\d+)\s*조(?:의\s*(\d+))?/.exec(fixTarget(one(x.refreeePrvsn)));
+  return !m || (ofLaw(x, name) && !m[1] && Number(m[2]) === Number(art) && Number(m[3] || 0) === Number(sub || 0));
+});
+// … and a law by the letters of its name wherever they stand, the case's own name too: not 군형법 for 형법, nor its 시행령, nor
+// 형사소송법 (a name misspelt begins as the law's does). By a part of a name ('보안법': lawName gives none) whatever holds it
+function ofLaw(x, name) {
+  const t = tightName(lawOfT(one(x.refreeePrvsn))), n = tightName(name), [before, after] = t.split(n);
+  if (!t || !n) return true;
+  return after === undefined ? t.replace(/^구/, '').slice(0, 2) === n.slice(0, 2) : !/[가-힣]$/.test(before.replace(/^구$/, '')) && !/^시행/.test(after);
+}
+const lawName = async (law) => (oldLaw(law) || tightName(((await lawOf(law).catch(() => null)) || {}).name) === tightName(law) ? law : '');
 const lawAsk = (law, art, para) => ({ lawNm: law, ...(art ? { provision: String(art) } : {}), ...(para ? { clause: String(para) } : {}) });
 // the service answers a row for every article a case reviewed: one row a case, its articles together
 // ('국가보안법 제2조 제1항 · 제7조 제1항 · 제7조 제5항'); rows of the same case met earlier (at) are merged into those
@@ -395,74 +444,127 @@ function lawRows(raw, at = new Map(), rows = [], extra = null) {
   }
   return rows;
 }
+// the records write some 호 as 항 ('제11조 제2항', '제11조 제1항 제1호' where the 주문 has '제11조 제2호', '제11조 제1호'): put right
+// when the case's own name and 주문 name a 호 of that article and never a 항 of it
+function hoTarget(x) {
+  const said = `${x.name} ${x.order}`, has = (art, w) => new RegExp(`${art}\\s*제\\s*\\d+\\s*${w}`).test(said);
+  x.target = x.target.replace(/(제\d+조(?:의\d+)?) 제(\d+)항(?: (제\d+호))?/g, (all, art, n, ho) => (has(art, '호') && !has(art, '항') ? `${art} ${ho || `제${n}호`}` : all));
+  return x;
+}
+// cases decided as one: the records give the 주문 at one number only, so a line without it goes in with the line of the same day and
+// article that has it ('2013헌바322등'), when that 주문 gives its result too — 2020헌가4 alone stands for 47 numbers, 위헌 · 헌법불합치 ·
+// 합헌 · 각하 among them. Where two lines have a 주문 (2006헌바13, 2006헌바20) it stays a line of its own
+const ORDERS = { 위헌: /위반된다/, 헌법불합치: /합치되지\s*아니한다/, 한정위헌: null, 한정합헌: null, 합헌: /위반되지\s*아니한다/, 기각: /기각한다/, 각하: /각하한다/ };
+const resultsOf = (x) => x.result.split(/\s*,\s*/).filter(Boolean);
+function joinRows(rows) {
+  const key = (x) => `${x.date}|${x.target}`, heads = new Map(), turn = Object.keys(ORDERS);
+  for (const x of rows) if (x.order) heads.set(key(x), heads.has(key(x)) ? null : x);
+  return rows.filter((x) => {
+    const h = !x.order && x.date && x.result && heads.get(key(x)), all = h ? resultsOf(h) : [];
+    if (!h || !resultsOf(x).every((r) => all.includes(r) || (ORDERS[r] && ORDERS[r].test(h.order)))) return true;
+    h.joined = true;
+    h.result = [...new Set([...all, ...resultsOf(x)])].sort((p, q) => turn.indexOf(p) - turn.indexOf(q)).join(', ');
+    return false;
+  });
+}
+// a law wholly revised under its own name (laws.wholeOf): a decision from before that day, or whose 주문 names the old text, is on
+// another article of the number. Those come after the others, each with was ('2021. 1. 12. 전부개정 전 제22조'): first the ones on what
+// today's article was then (were: laws.wasArticles, each with its lines), then the number's own
+function partRows(rows, were, { name, art, sub }, whole) {
+  const filed = (x) => { const y = parseInt(x.no, 10); return y < 100 ? y + 1900 : y; };
+  // (a line without its 주문: '구 …' in the records, of a case brought before that year, is the old article too: 2006헌바59)
+  const text = (x) => x.order || (/^구\s/.test(x.target) && filed(x) < parseInt(whole.days[0], 10) ? x.target : '');
+  const until = (x, a) => stoodUntil(whole, x.date, text(x), name, a.art, a.sub);
+  const mark = (x, u, a, turn) => Object.assign(x, { was: oldLabel(u, a), turn, oldName: x.oldName || name });
+  const all = new Map(), own = { art, sub };
+  for (const x of rows) { const u = !x.moved && until(x, own); all.set(x.no, u ? mark(x, u, own, were.length + 1 + whole.days.indexOf(u)) : x); }
+  were.forEach(([p, got], k) => { for (const x of got) { const y = all.get(x.no); if ((!y || y.turn > were.length) && until(x, p) === p.upto) all.set(x.no, mark(x, p.upto, p, k + 1)); } });
+  return [...all.values()];
+}
 /* ---------------- 8차: every name a law had ---------------- */
 // decisions on an article under every name the law had: today's, each old name it had only by a rename (the same
 // numbers: 공직선거및선거부정방지법 for 공직선거법), and the old articles laws.successor's map says became it (laws.oldArticlesOf:
 // 정치자금에관한법률 제30조 for 정치자금법 제45조; a 항 is not carried across a 전부개정). Asked by an old name, today's is found
-// first (a rename: the same number; a 전부개정: the curated map). Every page of each — up to ALL_MOST rows a name for an
-// article, ALL_LAW for a whole law, read three pages at a time — one row a case (a row from an old name only carries
+// first (a rename: the same number; a 전부개정: the curated map). Every page of each — up to ALL_MOST rows a name,
+// read three pages at a time — one row a case (a row from an old name only carries
 // oldName), 심리중 first, then newest first; the service's broken '제55조 제3의' read as '제55조의3' (fixTarget).
-//   → { total, rows, page, names, cut }   (cut: rows the service has beyond what was read — 0 almost always)
-const ALL_MOST = 300, ALL_LAW = 1500, ALL_PAGE = 20, ALL_PER = 100;
+// A name with spaces is asked written together too: the service matches it as written, and the decisions until about 2007 have
+// it so ('집회및시위에관한법률 제11조 제1호': 2000헌바67). And a law wholly revised under its own name (laws.wholeOf): those
+// from before, and those whose 주문 says the old text, are on another article of the number: after the others, each with was
+// ('2021. 1. 12. 전부개정 전 제22조') — with those on the articles today's one was then (laws.wasArticles). now: how many are on
+// the article asked; old: '구 지방자치법 제22조' asked, only those from before
+//   → { total, now, rows, page, names, cut, miss }   (cut: rows the service has beyond what was read — 0 almost always; miss: what
+//   was not reached — 'part', some of the decisions, or 'whole', where a 전부개정 parts them)
+const ALL_MOST = 300, ALL_PAGE = 20, ALL_PER = 100;
 const asAll = new Map();
 const dayNo = (d) => { const m = /(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})/.exec(String(d || '')); return m ? Number(m[1]) * 1e4 + Number(m[2]) * 100 + Number(m[3]) : 0; };
 export const fixTarget = (t) => String(t || '').replace(/조\s*제\s*(\d{1,3})\s*의(?![가-힣])/g, '조의$1');
 const tightName = (s) => String(s || '').replace(/[\s·ㆍ「」『』]/g, '');
 // today's law and article for one asked by an old name (itself when it is today's, or when nothing says what became of it)
-async function todayOf(law, art) {
+async function todayOf(law, art, sub) {
   const o = oldLaw(law);
-  if (!o || !o.now) return { name: law, art, same: true };
-  if (!o.whole && !o.gone) return { name: o.now, art, same: true };
-  if (!art) return { name: o.now, art: 0, same: false };
-  const s = await successor(law, art).catch(() => null), c = s && (s.candidates || []).find((x) => x.score >= 1);
-  return c ? { name: c.law, art: c.art, same: false } : { name: law, art, same: true };
+  if (!o || !o.now) return { name: law, art, sub, same: true };
+  if (!o.whole && !o.gone) return { name: o.now, art, sub, same: true };
+  if (!art) return { name: o.now, art: 0, sub: 0, same: false };
+  const s = await successor(law, art, '', { sub }).catch(() => null), c = s && (s.candidates || []).find((x) => x.score >= 1);
+  return c ? { name: c.law, art: c.art, sub: c.sub || 0, same: false } : { name: law, art, sub, same: true };
 }
 async function readAll(params, most) {
   const first = await list(CASES, 'getLawCaseList', params, 1, ALL_PER);
   const per = first.rows.length && first.rows.length < ALL_PER && first.total > first.rows.length ? first.rows.length : ALL_PER;
   const pages = Math.min(Math.ceil(Math.min(first.total, most) / per), Math.ceil(most / per));
   const got = [first.rows];
+  let miss = false;
   for (let pg = 2; pg <= pages; pg += 3) {
     const more = await Promise.all([pg, pg + 1, pg + 2].filter((x) => x <= pages).map((x) => list(CASES, 'getLawCaseList', params, x, per).then((r) => r.rows, () => null)));
-    if (more.some((r) => r === null)) { got.push(...more.filter(Boolean)); break; }   // (a page's trouble: what was read stands)
+    if (more.some((r) => r === null)) { got.push(...more.filter(Boolean)); miss = true; break; }   // (a page's trouble: what was read stands)
     got.push(...more);
     if (more.some((r) => !r.length)) break;
   }
   const rows = got.flat();
-  return { rows, cut: Math.max(0, first.total - rows.length) };
+  return { rows, cut: miss ? 0 : Math.max(0, first.total - rows.length), miss };
 }
-export async function byLawAll(law, art, para, page = 1) {
-  const key = [law, art || '', para || ''].join('|');
+export async function byLawAll(law, art, para, page = 1, old = false, sub = 0) {
+  const key = [law, art || '', sub || '', para || '', old].join('|');
   let p = asAll.get(key);
-  if (!p) {
+  // (one with a part not reached is asked again from its first page; the pages after are of the one shown)
+  if (!p || (page === 1 && p.miss)) {
     p = (async () => {
-      const now = await todayOf(law, art || 0);
-      const asks = [{ name: now.name, art: now.art, para: now.same ? para : 0 },
+      const now = await todayOf(law, art || 0, sub || 0);
+      const asks = [{ name: now.name, art: now.art, sub: now.sub, para: now.same ? para : 0 },
         // (a 항 is not carried across a 전부개정 — but the old article asked, by its own name and number, keeps the 항 asked)
-        ...oldArticlesOf(now.name, now.art || 0).map((o) => ({ name: o.name, art: now.art ? o.art : 0,
+        ...oldArticlesOf(now.name, now.art || 0, now.sub).map((o) => ({ name: o.name, art: now.art ? o.art : 0, sub: o.sub || 0,
           para: tightName(o.name) === tightName(law) && Number(o.art) === Number(art) ? para : o.whole || !now.same ? 0 : para }))];
-      if (!asks.some((x) => tightName(x.name) === tightName(law))) asks.push({ name: law, art, para });   // (the old name asked, as it was asked)
-      const seen = new Set(), list2 = asks.filter((x) => { const k = `${tightName(x.name)}|${x.art || 0}|${x.para || 0}`; if (seen.has(k)) return false; seen.add(k); return true; });
-      const names = [...new Set(list2.map((x) => x.name))];
-      const at = new Map(), rows = [], most = art ? ALL_MOST : ALL_LAW;
-      let cut = 0;
+      if (!asks.some((x) => tightName(x.name) === tightName(law))) asks.push({ name: law, art, sub, para });   // (the old name asked, as it was asked)
+      if (now.art && !old) for (const was of wasArticles(now.name, now.art, now.sub)) asks.push({ name: now.name, art: was.art, sub: was.sub, para: 0, was });
+      const seen = new Set(), list2 = asks.flatMap((x) => (/\s/.test(x.name) ? [x, { ...x, name: x.name.replace(/\s+/g, ''), tight: true }] : [x]))
+        .filter((x) => { const k = `${x.name.replace(/·/g, 'ㆍ')}|${x.art || 0}|${x.sub || 0}|${x.para || 0}`; if (seen.has(k)) return false; seen.add(k); return true; });
+      const names = [...new Set(list2.filter((x) => !x.tight).map((x) => x.name))], wholeP = now.art ? wholeOf(now.name, now.art).catch(() => undefined) : null;
+      const at = new Map(), were = new Map();
+      let rows = [], cut = 0;
       // (every name asked at once — a cold service answers each in a second or two, and 판례 waits for this section: one round,
       // not one a name — then merged in the order asked, today's name first, as before)
-      const got = await Promise.all(list2.map((x, i) => readAll(lawAsk(x.name, x.art, x.para), most).catch((e) => { if (i === 0) throw e; return null; })));   // (today's name must answer; an old name's trouble leaves it out)
-      for (let i = 0; i < list2.length; i++) {
-        const r = got[i]; if (!r) continue;
-        cut += r.cut;
-        lawRows(r.rows, at, rows, i && tightName(list2[i].name) !== tightName(now.name) ? { oldName: list2[i].name } : null);
-      }
-      const pending = (x) => (!x.result || /심리\s*중/.test(x.result) ? 0 : 1);
-      rows.sort((a, b) => pending(a) - pending(b) || dayNo(b.date) - dayNo(a.date));
-      return { rows, names, cut };
+      const got = await Promise.all(list2.map((x, i) => readAll(lawAsk(x.name, x.art, x.para), ALL_MOST).catch((e) => { if (i === 0) throw e; return null; })));   // (today's name must answer; an old name's trouble leaves it out)
+      const known = await lawName(now.name);
+      list2.forEach((x, i) => {
+        if (!got[i]) return;
+        cut += got[i].cut;
+        const own = onArticle(got[i].rows, known && x.name, x.art, x.sub).filter((y) => !x.tight || tightName(one(y.refreeePrvsn)).includes(tightName(x.name)));   // (in the case's name alone: a decision on another law)
+        if (x.was) were.set(x.was, [...(were.get(x.was) || []), ...own]);
+        else lawRows(own, at, rows, i && tightName(x.name) !== tightName(now.name) ? { oldName: x.name, moved: Number(x.art) !== Number(now.art) || (x.sub || 0) !== (now.sub || 0) } : null);
+      });
+      rows = joinRows(rows).map(hoTarget);
+      const whole = await wholeP;
+      if (whole) rows = partRows(rows, [...were].map(([p, raw]) => [p, joinRows(lawRows(raw)).map(hoTarget)]), now, whole).filter((x) => !old || x.was);
+      const pending = (x) => (!x.result || /심리\s*중/.test(x.result) ? 0 : 1), turn = (x) => x.turn || 0;
+      rows.sort((a, b) => turn(a) - turn(b) || pending(a) - pending(b) || dayNo(b.date) - dayNo(a.date));
+      return { rows, names, cut, miss: got.some((g) => !g || g.miss) ? 'part' : whole === undefined && got.some((g) => g.rows.length) ? 'whole' : '' };
     })();
     asAll.set(key, p);
-    p.catch(() => asAll.delete(key));
+    p.then((r) => { p.miss = r.miss; }, () => asAll.delete(key));
   }
-  const { rows, names, cut } = await p;
-  return { total: rows.length, rows: rows.slice((page - 1) * ALL_PAGE, page * ALL_PAGE), page, names, cut };
+  const { rows, names, cut, miss } = await p;
+  return { total: rows.length, now: old ? rows.length : rows.filter((x) => !x.was).length, rows: rows.slice((page - 1) * ALL_PAGE, page * ALL_PAGE), page, names, cut, miss };
 }
 // 헌재 결정 for a question of several words ('과잉금지 선거운동'). The court's services hold a phrase only as written, so
 // when the phrase finds nothing each word is asked on its own — in the decisions' full text (주요 결정), their names
@@ -471,12 +573,14 @@ export async function byLawAll(law, art, para, page = 1) {
 // that together are one term ('정당 보조금') the other ways of saying that. Each word read up to WORDS_MOST lines; a word
 // with more than that (a word in very many decisions) sifts nothing and is said so (loose). One word: as today.
 //   byWords(kind, q, page)  kind 'leading' (주요 결정) | 'name' (사건명) | 'holding' (결정요지)  — also byWords(q, page, kind)
-//   → { total, rows, via: 'phrase' | 'split', words, loose }   (rows: those of byLeading / byName / byHolding, as they are)
+//   → { total, rows, via: 'phrase' | 'split', words, loose, near }   (rows: those of byLeading / byName / byHolding, as they
+//   are; near: none holds every word of three or more, and the rows — each near — hold all but one)
 // (600 lines a word: '선거운동' has 514 holdings in the digest and '제한' 519 주요 결정 — read to their end, they sift; at 300
 // both were cut, and '과잉금지 선거운동' sifted by neither word: 294 holdings that merely held one of them, said to hold both.)
 // A phrase the services hold FEW times or less ('선거운동 기간 제한': one holding, where the court writes '선거운동기간') is
 // not all there is: its lines go in with those the words find one by one, ranked with them (split)
 const WORDS_MOST = 600, WORDS_MAX = 4, FORMS = 2, FEW = 5;   // (lines a word, words a question, other ways a word)
+const TELLS = 100;   // (of some 800 주요 결정 a word in more tells little: '범위' is in 421, '한계' in 193)
 const JOSA = /(?:과|와|의|은|는|이|가|을|를|에|에서|으로|로)$/;   // (a particle a word may end in, as typed: split)
 const KINDS = { leading: (q, p) => byLeading(q, p), name: (q, p) => byName(q, p), holding: (q, p) => byHolding(q, p) };
 const loose = (s) => String(s || '').normalize('NFKC').replace(/[\s·ㆍ.,'"‘’“”「」『』()[\]<>]/g, '');
@@ -497,6 +601,7 @@ async function readWord(op, params, most, firstOnly) {
   return { rows, total: first.total, whole: rows.length >= first.total };
 }
 const asWords = new Map();
+export function anew() { for (const m of [found, asAll, asWords, misses]) m.clear(); }   // (새로고침: the lists; a decision's own text does not change)
 export async function byWords(a, b, c) {
   const [kind, q, page] = typeof a === 'string' && KINDS[a] && typeof b === 'string' ? [a, b, Number(c) || 1] : [KINDS[c] ? c : 'leading', String(a || ''), Number(b) || 1];
   const ask = KINDS[kind], words = String(q).trim().split(/\s+/).filter(Boolean);
@@ -517,7 +622,8 @@ export async function byWords(a, b, c) {
     p.catch(() => asWords.delete(key));
   }
   const r = await p;
-  return { total: r.rows.length, rows: r.rows.slice((page - 1) * 20, page * 20), via: 'split', words: r.words || words, loose: r.loose };
+  const to = (p) => p * 20 - (r.near ? 15 : 0);   // (those merely like it: five, the rest by 더 보기)
+  return { total: r.rows.length, rows: r.rows.slice(page > 1 ? to(page - 1) : 0, to(page)), via: 'split', words: r.words || words, loose: r.loose, near: !!r.near };
 }
 async function split(kind, typed, phrase = []) {
   const k = SPLIT[kind], said = new Set(phrase.map(k.id));
@@ -565,18 +671,21 @@ async function split(kind, typed, phrase = []) {
   // them, and is said so, loose. Sifting by a part of its lines would drop, unseen, the decisions beyond them)
   const loosely = per.filter((x) => !x.whole).map((x) => x.w);
   // the lines to keep come from the word that found the fewest, or from a term's other ways
-  const base = per.slice().sort((x, y) => x.total - y.total)[0];
+  const rare = per.slice().sort((x, y) => x.total - y.total), base = rare[0];
   const text = (r) => loose([r.name, r.nick, r.area, r.title, r.path, ...(r.nicks || []), ...(r.areas || [])].filter(Boolean).join(' '));
   const holds = (r, x) => x.ids.has(k.id(r)) || x.forms.some((f) => text(r).includes(f)) || joint.some((j) => j.words.includes(x.w) && j.ids.has(k.id(r)));
   const at = new Map(), out = [];
-  for (const r of [...base.rows, ...joint.flatMap((j) => j.rows)]) {
-    const id = k.id(r);
-    if (!id) continue;
-    const y = at.get(id);
-    if (y) { if (kind === 'leading') leadMerge(y, r); continue; }
-    if (!per.every((x) => holds(r, x) || !x.whole)) continue;
-    at.set(id, r); out.push(r);
-  }
+  const keep = (lines, fits) => {
+    for (const r of lines) {
+      const id = k.id(r);
+      if (!id) continue;
+      const y = at.get(id);
+      if (y) { if (kind === 'leading') leadMerge(y, r); continue; }
+      if (!fits(r)) continue;
+      at.set(id, r); out.push(r);
+    }
+  };
+  keep([...base.rows, ...joint.flatMap((j) => j.rows)], (r) => per.every((x) => holds(r, x) || !x.whole));
   // (it holds every word as typed; a line of 주요 결정 as byLeading gave it, its names and fields made lists again for leadDone)
   for (const x of phrase) {
     const id = k.id(x);
@@ -584,6 +693,10 @@ async function split(kind, typed, phrase = []) {
     const r = kind === 'leading' ? { ...x, nicks: x.nick ? [x.nick] : [], areas: x.area ? [x.area] : [] } : x;
     at.set(id, r); out.push(r);
   }
+  // (none holds them all: of three words or more, those that hold all but one, out of every word's lines — by words that tell)
+  const telling = per.filter((x) => x.total <= (kind === 'leading' ? TELLS : WORDS_MOST)), like = !out.length && per.length > 2;
+  if (like) keep(telling.flatMap((x) => x.rows), (r) => telling.filter((x) => holds(r, x)).length >= per.length - 1);
+  const near = like && out.length > 0;
   // those that name more of the words — in their name or common name, a holding in its title — first ('선거운동의 기간 및
   // 방법 제한 사건' above a 후원회 decision whose text merely has the three words somewhere; '감사원의 선거관리위원회 … 직무감찰'
   // above two 탄핵 decisions that mention the commission); within each, newest first (a decision), the digest's own order
@@ -592,11 +705,11 @@ async function split(kind, typed, phrase = []) {
   const glued = await gluedP;
   const named = (r) => { const t = text(r), id = k.id(r); return glued.filter((g) => g.has(id)).length * 100 + per.filter((x) => x.forms.some((f) => t.includes(f))).length + (said.has(id) ? 0.5 : 0); };
   const rows = kind === 'holding'
-    ? out.map((x, i) => ({ x, i, n: named(x), k: [digestPart(x.path), Number(x.seq) || 0] })).sort((p, q) => q.n - p.n || p.k[0] - q.k[0] || p.k[1] - q.k[1] || p.i - q.i).map((e) => ({ ...e.x, q: said.has(k.id(e.x)) ? e.x.q : base.w }))
+    ? out.map((x, i) => ({ x, i, n: named(x), k: [digestPart(x.path), Number(x.seq) || 0] })).sort((p, q) => q.n - p.n || p.k[0] - q.k[0] || p.k[1] - q.k[1] || p.i - q.i).map((e) => ({ ...e.x, q: said.has(k.id(e.x)) ? e.x.q : (rare.find((x) => x.ids.has(k.id(e.x))) || base).w }))
     : out.map((r) => ({ r, n: named(r) })).sort((p, q) => q.n - p.n || dayNo(q.r.date) - dayNo(p.r.date)).map((e) => (kind === 'leading' ? leadDone(e.r) : e.r));
   // (the words as asked, in the order typed — '감사원', not '감사원과'; '간의' left out — for the line that says what was asked)
   const asked = per.map((x) => x.w), shown = typed.map((t) => asked.find((w) => w === t || (t.replace(JOSA, '') === w && !asked.includes(t)))).filter(Boolean);
-  return { rows, loose: loosely, words: [...new Set(shown)] };
+  return { rows: near ? rows.map((r) => ({ ...r, near })) : rows, loose: loosely, words: [...new Set(shown)], near };
 }
 function items(data) {
   const h = data && data.header;
@@ -647,13 +760,14 @@ function mend(d) {
 }
 function shape(no, row, det, code) {
   const g = (k) => (det ? clean(det[k]) : '');
-  const info = g('panreInfo');   // (2004. 10. 21. 2004헌마554·566(병합) 전원재판부)
+  // (2004. 10. 21. 2004헌마554·566(병합) 전원재판부) — or, in later records, after the title: [2018. 5. 31. 2013헌바322, …(병합)]
+  const info = g('panreInfo') || (/\[\s*\d{4}\s*\.[^\]]*\]\s*$/.exec(g('panreTitle')) || [''])[0];
   let reason = g('reason');
   if (!reason && det) reason = ['eventSummary', 'abjObt', 'caseRelatedOpinion', 'judgement', 'conclusion', 'otherOpinions'].map(g).filter(Boolean).join('\n\n');
   return {
     no, name: nameOf(row.eventNm) || nameOf(g('panreTitle')), date: ymd(row.rstaDate || (det && det.rstaDate)),
     result: resultOf(one(row.rstaRsta || g('rstaRsta'))), court: one(row.jgdmtCort || g('jgdmtCort')),
-    joined: /병합|\d\s*·\s*\d|\d등/.test(info), src: SRC[code] || '', info: one(info),   // (its heading: some carry [판례집 11-1, 653~666])
+    joined: joinedNo(row.eventNo) || /병합|\d\s*·\s*\d|\d등/.test(info), src: SRC[code] || '', info: one(info),   // (its heading: some carry [판례집 11-1, 653~666])
     vol: one(g('volumeInfo')), ser: one(g('seriesInfo')), pages: one(g('pages')),
     order: dropHead(g('textOfDecision'), '주문'), points: dropHead(g('pansiMatt'), '판시사항'), summary: dropHead(g('decisionGst'), '결정요지', '판결요지'),
     laws: dropHead(g('refrnPrvsn'), '참조조문'), cites: dropHead(g('refrnPrcdnt'), '참조판례'), reason,
@@ -952,14 +1066,14 @@ const briefs = new Map();
 export function brief(no) {
   if (!briefs.has(no)) {
     briefs.set(no, (async () => {
-      const k = await kept(no);
-      if (k && k.d) return { no, name: k.d.name, date: k.d.date, result: k.d.result, joined: !!k.d.joined };
+      const k = await kept(no), d = k && k.d && (headless(k.d) ? await decision(no) : k.d);
+      if (d) return { no, name: d.name, date: d.date, result: d.result, joined: !!d.joined };
       if (!navigator.onLine) return null;
       const r = await byNo(no);
       if (!r) return null;
       // joined: the list's line carries other numbers ('2012헌마190 등'), else the court's record of joined cases says so
       // (the line of 2004헌마554 is the bare number: its group 2004헌마554·566 is only in getMergedCase)
-      const joined = /등|[,·ㆍ]/.test(String(r.eventNo || '')) || ((await mergedGroup(no).catch(() => null)) || []).length > 1;
+      const joined = joinedNo(r.eventNo) || ((await mergedGroup(no).catch(() => null)) || []).length > 1;
       return { no, name: nameOf(r.eventNm), date: ymd(r.rstaDate), result: one(r.rstaRsta), joined };
     })().catch(() => null));
   }
@@ -1175,7 +1289,7 @@ function testOf(lines) {
       const at = head >= 0 ? head : said;
       if (at >= 0) hits[k] = at;
     }
-    return { label: pt.label, hits, n: Object.keys(hits).length };
+    return { label: pt.label, from: pt.from, hits, n: Object.keys(hits).length };
   });
 }
 // the bar: the court's opinion first (the reasons, else the 결정요지), then a dissent's own; '' when not two steps anywhere
@@ -1189,7 +1303,9 @@ function testBar(d) {
   for (const o of fromReason.slice(1)) if (o.n >= 2) rows.push({ ...o, src: 'reason' });
   if (!rows.length) return '';
   const chip = (r, k, t) => (r.hits[k] != null ? `<button type="button" class="cs-tchip" data-test-go="${r.src}:${r.hits[k]}">${t}</button>` : '');
-  return `<nav class="cs-test" aria-label="과잉금지 심사기준">${rows.map((r, i) => `<div class="cs-test-row"><span class="cs-test-h">${i === 0 && !r.label ? '심사기준' : esc(r.label || '심사기준')}</span>${STEPS.map(([k, t]) => chip(r, k, t)).join('')}</div>`).join('')}</nav>`;
+  // (an opinion's name opens the reasons at its first line)
+  const name = (r) => (r.label ? `<button type="button" class="cs-test-h" data-test-go="${r.src}:${r.from}">${esc(r.label)}</button>` : '<span class="cs-test-h">심사기준</span>');
+  return `<nav class="cs-test" aria-label="과잉금지 심사기준">${rows.map((r) => `<div class="cs-test-row">${name(r)}${STEPS.map(([k, t]) => chip(r, k, t)).join('')}</div>`).join('')}</nav>`;
 }
 // a text shown a paragraph a span (data-para: its line), so a chip can open it there: the links put in first, over the whole
 // text (a law named once is the one '같은 법' means later), and the lines cut after — a link is never cut in two
@@ -1215,11 +1331,13 @@ function testStyle() {   // (the bar's own look, at no weight: app.css may resty
   st.textContent = `:where(html) .cs-test{display:flex;flex-direction:column;gap:6px;margin:18px 0 4px}
 :where(.cs-test) .cs-test-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 :where(.cs-test) .cs-test-h{font-size:12.5px;font-weight:600;color:var(--muted);min-width:4.2em}
+:where(.cs-test) button.cs-test-h{padding:0;border:0;background:none;font:inherit;font-size:12.5px;font-weight:600;text-align:start;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:4px;cursor:pointer}
+:where(.cs-test) button.cs-test-h[aria-current="true"]{color:var(--accent)}
 :where(.cs-test) .cs-tchip{display:inline-flex;align-items:center;height:32px;padding:0 13px;border:0;border-radius:16px;background:var(--card);box-shadow:inset 0 0 0 1px var(--rule);font:inherit;font-size:13px;font-weight:600;line-height:1;color:var(--ink-2);cursor:pointer}
 :where(.cs-test) .cs-tchip[aria-current="true"]{box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent)}
 :where(html) .cs-para.cs-hit{background:rgba(224,178,58,.34);background:color-mix(in srgb,var(--gold,#E0B23A) 34%,transparent);border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-@media (pointer:coarse){:where(.cs-test) .cs-tchip{height:44px;padding:0 16px}}
-@media (hover:hover){:where(.cs-test) .cs-tchip:hover{box-shadow:inset 0 0 0 1px var(--muted)}}`;
+@media (pointer:coarse){:where(.cs-test) .cs-tchip{height:44px;padding:0 16px}:where(.cs-test) button.cs-test-h{min-height:44px}}
+@media (hover:hover){:where(.cs-test) button.cs-test-h:hover{color:var(--ink-2)}:where(.cs-test) .cs-tchip:hover{box-shadow:inset 0 0 0 1px var(--muted)}}`;
   document.head.appendChild(st);
 }
 
@@ -1264,8 +1382,10 @@ export function wireCase(box, d, opts) {
   const wired = (box.__csWire = (box.__csWire || 0) + 1);
   const mine = () => box.__csWire === wired;
   if (opts && d && !d.pending) {
+    let drawn = false;
     const shown = () => {
       if (!box.isConnected || !mine()) return;   // (a late answer for what the box showed before: not drawn into what it shows now)
+      drawn = true;
       const b = box.querySelector('.cs-book'); if (b) b.innerHTML = bookHtml(d);
       const c = box.querySelector('.cs-citeas'); if (c) { c.innerHTML = citeAsHtml(d); c.hidden = false; }
       const h = box.querySelector('.cs-holds');
@@ -1280,6 +1400,7 @@ export function wireCase(box, d, opts) {
       const t = setTimeout(once, 3500);
       pjFill(d).then((got) => { clearTimeout(t); if (done) { if (got) shown(); } else once(); }, () => { clearTimeout(t); once(); });
     } else shown();
+    headingOf(d.asked || d.no)?.then(() => { if (drawn) shown(); });   // (its 등, come after it was drawn)
     box.addEventListener('click', (e) => {
       const c = e.target.closest('[data-cite-copy]');
       if (c && opts.copy && mine()) opts.copy(c.dataset.citeCopy === 'short' ? cite(d) : citeFull(d), c.dataset.citeCopy === 'short' ? '' : citeNote(d));
@@ -1305,7 +1426,7 @@ export function wireCase(box, d, opts) {
     const el = host.querySelector(`.cs-para[data-para="${at}"]`) || host.querySelector(`.cs-para[data-para]`);
     if (!el) return;
     box.querySelectorAll('.cs-para.cs-hit').forEach((x) => x.classList.remove('cs-hit'));
-    box.querySelectorAll('.cs-tchip[aria-current]').forEach((x) => x.removeAttribute('aria-current'));
+    box.querySelectorAll('[data-test-go][aria-current]').forEach((x) => x.removeAttribute('aria-current'));
     el.classList.add('cs-hit'); g.setAttribute('aria-current', 'true');
     let sc = el.parentElement;
     while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
@@ -1323,6 +1444,7 @@ export function wireCase(box, d, opts) {
 export function oldBand(old, by, gone = false, shown = 'current') {
   const who = by === 'judgment' ? '판결문이 인용한' : by === 'decision' ? '결정문이 인용한' : '본문이 인용한';
   const o = String(old || '').trim(), now = gone ? '조회한 법령에는 그 번호의 조문이 없습니다(삭제되었거나 번호가 바뀌었을 수 있습니다)' : shown === 'upcoming' ? '아래는 시행 예정 조문' : '아래는 현행 조회용 조문(저장본일 수 있음)';
+  if (by === 'typed') return now;   // ('구 …' asked by the reader: no text cited it)
   // (a law cited by its old name — "공직선거및선거부정방지법: 2005. 8. 4. 이름 변경 전", laws.scan — is said renamed)
   const nm = /^([^:]+?):\s*(.*)$/.exec(o), ol = nm && oldLaw(nm[1]);
   if (ol && ol.now) {

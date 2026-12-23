@@ -1,27 +1,34 @@
 // The PDF engine (pdf.js, vendored) and what 책장 asks of it: open, picture of page 1, page texts for search.
 const V = './vendor/pdfjs-4.10.38/';
-let libp = null, ready = null, tries = 0;
+let libp = null, ready = null, tries = 0, spent = false;
 
+// (a failed load is forgotten, and asked for by another address: a browser may keep the failure of the first)
+const take = () => import(V + 'pdf.min.js' + (tries ? '?r=' + tries : '')).then((m) => {
+  m.GlobalWorkerOptions.workerSrc = new URL(V + 'pdf.worker.min.js', import.meta.url).href;
+  return m;
+}).catch((e) => { tries++; throw e; });
 export function lib() {
   if (!libp) {
     if (!Promise.withResolvers) {   // older Safari
       Promise.withResolvers = function () { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
     }
-    // (a failed load is forgotten, and asked for by another address: a browser may keep the failure of the first)
-    libp = import(V + 'pdf.min.js' + (tries ? '?r=' + tries : '')).then((m) => {
-      m.GlobalWorkerOptions.workerSrc = new URL(V + 'pdf.worker.min.js', import.meta.url).href;
-      return m;
-    });
-    libp.catch(() => { libp = null; tries++; });
+    libp = take(); libp.catch(() => { libp = null; });
   }
   return libp;
 }
 // pdf.js keeps a failed load of its worker for good, and every paper after it fails too: the worker's file is seen to come
-// (beside the engine, so it holds nothing up) before pdf.js is given a paper, and a failure is tried again at the next one
+// (beside the engine, so it holds nothing up) before pdf.js is given a paper, and a failure is tried again at the next one.
+// Should it fail all the same (the line gone since then: spent), the next paper gets the engine anew; one open keeps its own till then
+const gone = () => Object.assign(new Error('pdf engine'), { code: 'offline', engine: true });
 function engine() {
-  return ready ||= Promise.all([lib(), fetch(new URL(V + 'pdf.worker.min.js', import.meta.url)).then((r) => { if (!r.ok) throw new Error('worker'); return r.arrayBuffer(); })])
-    .then(([m]) => m, () => { ready = null; throw Object.assign(new Error('pdf engine'), { code: 'offline', engine: true }); });
+  return ready ||= Promise.all([spent ? take() : lib(), fetch(new URL(V + 'pdf.worker.min.js', import.meta.url)).then((r) => { if (!r.ok) throw new Error('worker'); return r.arrayBuffer(); })])
+    .then(([m]) => { if (spent) { spent = false; libp = Promise.resolve(m); } return m; }, () => { ready = null; throw gone(); });
 }
+const opened = (task) => task.promise.catch((e) => {
+  task.destroy().catch(() => {});   // (its worker, which stays otherwise)
+  if (!/fake worker failed/.test(e?.message)) throw e;
+  ready = null; spent = true; tries++; throw gone();
+});
 
 const OPTS = () => ({
   cMapUrl: new URL(V + 'cmaps/', import.meta.url).href,
@@ -35,11 +42,11 @@ const OPTS = () => ({
 export async function openBytes(bytes, password) {
   const pdfjs = await engine();
   const data = bytes instanceof Uint8Array ? bytes.slice() : new Uint8Array(bytes.slice(0));
-  return pdfjs.getDocument({ ...OPTS(), data, password }).promise;
+  return opened(pdfjs.getDocument({ ...OPTS(), data, password }));
 }
 export async function openUrl(url, headers) {
   const pdfjs = await engine();
-  return pdfjs.getDocument({ ...OPTS(), url, httpHeaders: headers, withCredentials: false, rangeChunkSize: 262144, disableAutoFetch: false }).promise;
+  return opened(pdfjs.getDocument({ ...OPTS(), url, httpHeaders: headers, withCredentials: false, rangeChunkSize: 262144, disableAutoFetch: false }));
 }
 
 // Column fitting, heading detection, search and selection can request the

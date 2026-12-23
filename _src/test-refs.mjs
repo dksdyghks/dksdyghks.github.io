@@ -95,6 +95,20 @@ for (const dir of dirs) {
     const west = R.parse('John Hart Ely, 『Democracy and Distrust』, Harvard University Press, 1980.');
     assert.equal(R.short(west, { note: 2, pin: '73' }), 'Ely, 앞의 책(주 2), 73면.');
   });
+  test(dir + ' a shelf paper known by its author and title alone is cited again as 앞의 글, its page once; words typed before a quotation are no author', () => {
+    const line = '이검토, "입법 형성의 자유와 그 한계"', bare = R.parse(line, 'PDF'), paged = R.parse(line + ', 12면', 'PDF');
+    assert.deepEqual(R.footnotes([{ rec: bare }, { rec: rec.court }, { rec: paged, pin: paged.pin }, { rec: bare }]), [line + '.', LINES.court, '이검토, 앞의 글(주 1), 12면.', '위의 글.']);
+    assert.equal(R.footnotes([{ rec: paged, pin: paged.pin }])[0], line + ', 12면.');
+    assert.deepEqual(R.bibliography([bare, paged]).map((g) => [g.name, g.items.map((x) => x.text)]), [['논문', [line + '.']]]);
+    const club = R.parse('가나 공법학회, "학회 자료집"', 'PDF'); assert.deepEqual(R.footnotes([{ rec: club }, { rec: rec.court }, { rec: club, pin: '2' }]).pop(), '가나 공법학회, 앞의 글(주 1), 2면.');
+    for (const own of ['이에 대해서는, "명확성 원칙", 3면', '"제목만 있는 자료", 3면', '예컨대, "명확성 원칙", 3면', '반대, "명확성 원칙"']) { const r = R.parse(own); assert.equal(r.type, 'misc'); assert.deepEqual(R.footnotes([{ rec: r, pin: r.pin }, { rec: r, pin: r.pin }]), [own, own]); }
+  });
+  test(dir + " a law's name typed in 「 」 keeps them in a footnote; the list and the app's own lines have none, and it is the same law", () => {
+    for (const [typed, list] of [['「행정소송법」 제27조', '행정소송법 제27조'], ['｢행정소송법｣ 제27조', '행정소송법 제27조'], ['구 「행정소송법」 제27조', '구 행정소송법 제27조'], ['「행정소송법」', '행정소송법']]) {
+      const r = R.parse(typed), own = R.parse(list, '법령');
+      assert.deepEqual([r.type, R.full(r), R.full(r, { list: true }), R.full(own), R.keyOf(r)], ['statute', typed, list, list, R.keyOf(own)]);
+    }
+  });
   test(dir + ' 참고문헌: each once; books, then papers; 가나다 then alphabet; judgments only when asked', () => {
     const west = R.parse('John Hart Ely, 『Democracy and Distrust』, Harvard University Press, 1980.');
     const kang = R.parse('강헌법, 『헌법강의』, 박영사, 2023.');
