@@ -3357,6 +3357,9 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 @media (prefers-color-scheme: dark) { :root { --fd-back: #4B4845; --fd-top: #A5A19D; --fd-low: #2E2C2A; --fd-hole: #FFFFFF0B; --fd-ring: #FFFFFF1A; --fd-mark: #FFFFFF73; } }
 .fd-art { display: block; width: 100%; height: auto; overflow: visible; fill: none; stroke: none; }
 .list .row.folder .ficon.ficon, .row.folder .ficon.ficon { background: none; width: 44px; height: 40px; margin: 0 1px; border-radius: 0; }
+/* (a row's small folder: its picture as large as the front takes; none in 순서 바꾸기, where it would be a speck) */
+.list .fd-g { transform: translate(60px, 68px) scale(2) translate(-12px, -12px); }
+.ord .fd-g { display: none; }
 .fgrid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); grid-auto-rows: 1fr; gap: 30px 8px; padding: 18px 0 26px; }
 /* the browser keeps its place in the shelf by the grid, not by a tile of it, which may go to another cell; and by nothing while one is
    carried, and lands (its four parts by name: for `> *` all that stands in them would be styled anew at each step of a drop) */
@@ -3407,6 +3410,8 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .fc-row .fc-own { background: conic-gradient(#EB6A6A, #F3CF52, #69C795, #6BB8D6, #A99BD0, #EB6A6A); }
 .fc-row label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .fc-row label:focus-within { outline: 2px solid var(--accent); }
+.fc-row.fc-pic { gap: 4px; margin-top: 18px; }
+.fc-pic > * { width: 44px; height: 44px; font-size: calc(13px * var(--fs, 1)); } .fc-pic svg { width: 26px; height: 26px; }
 @media (prefers-color-scheme: dark) { .app .fgrid .row.folder .ficon.ficon { filter: drop-shadow(0 1px 1px #0006) drop-shadow(0 7px 9px #0007); } .fv-sw button[aria-pressed="true"] { background: #3A3732; } }
 @media (prefers-reduced-motion: reduce) { .fd-pp, .app .fgrid .row.folder .ficon.ficon { transition: none; } }
 /* a file held over the window: what letting it go will do */

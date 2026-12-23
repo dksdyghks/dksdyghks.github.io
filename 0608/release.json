@@ -9,12 +9,12 @@
   "app-draw.js?v=81f955226d": "81f955226d",
   "app-favs.js?v=043599ba99": "043599ba99",
   "app-find-all.js?v=fa741334ac": "fa741334ac",
-  "app-folders.js?v=95d8e52360": "95d8e52360",
+  "app-folders.js?v=121698a6e2": "121698a6e2",
   "app-hwp.js?v=8e9940d3c3": "8e9940d3c3",
   "app-kci.js?v=e0bb927767": "e0bb927767",
   "app-law-history.js?v=fb9a9592c3": "fb9a9592c3",
   "app-law-screens.js?v=61b98d335a": "61b98d335a",
-  "app-list.js?v=85ab2d93ac": "85ab2d93ac",
+  "app-list.js?v=d7c62b4502": "d7c62b4502",
   "app-marks.js?v=d8015b014e": "d8015b014e",
   "app-memos.js?v=7bca6ad848": "7bca6ad848",
   "app-move.js?v=617eecaef2": "617eecaef2",
@@ -24,7 +24,7 @@
   "app-paper-sheet.js?v=ce5a42e5e8": "ce5a42e5e8",
   "app-papers-find.js?v=57d3e97745": "57d3e97745",
   "app-places.js?v=ad0d9d7763": "ad0d9d7763",
-  "app-prefs.js?v=7777bbe832": "7777bbe832",
+  "app-prefs.js?v=fd208ed692": "fd208ed692",
   "app-reading.js?v=b3e8157a98": "b3e8157a98",
   "app-recs.js?v=5d3ded3aac": "5d3ded3aac",
   "app-search.js?v=f668c0e27e": "f668c0e27e",
@@ -37,8 +37,8 @@
   "app-ui.js?v=e1d5dfff1f": "e1d5dfff1f",
   "app-upload.js?v=4568df7ce8": "4568df7ce8",
   "app-wip.js?v=ad69b68a50": "ad69b68a50",
-  "app.css?v=57a6bedb1e": "57a6bedb1e",
-  "app.js?v=b7ba1d3cd0": "31e5579225",
+  "app.css?v=afe8209c2c": "afe8209c2c",
+  "app.js?v=003b5368d4": "31e5579225",
   "apple-touch-icon.png": "3f9f32648f",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=9135d095bf": "9135d095bf",
@@ -106,5 +106,5 @@
   "write.js?v=10654a1633": "10654a1633",
   "zipkit.js?v=1ad998af31": "1ad998af31"
  },
- "v": "b7ba1d3cd0"
+ "v": "003b5368d4"
 }

@@ -13,9 +13,9 @@ import { toast } from './app-ui.js';
    Kept here at once (kv 'uiPrefs') and sent with the server's prefs as { ui: { key: { at, v } } } — the newest word for each
    key wins on every device. A server that does not keep ui yet answers without it: the choice stays on this device and is
    sent again later (never in a loop: once a start, and when a choice changes). A key whose value is many words of their own
-   (연구 중: app-wip.js, the folders' colours: app-folders.js, the articles watched) says how two values join (UI_JOIN): the server keeps a value whole, so its own is taken in before one is sent. */
+   (연구 중: app-wip.js, the folders' colours and pictures: app-folders.js, the articles watched) says how two values join (UI_JOIN): the server keeps a value whole, so its own is taken in before one is sent. */
 const UI = { v: {}, at: {}, q: {}, t: 0, on: new Map() };
-const UI_JOIN = { wip: (a, b) => wipJoin(a, b), folderColor: (a, b) => colorJoin(a, b), watch: (a, b) => watchJoin(a, b) };
+const UI_JOIN = { wip: (a, b) => wipJoin(a, b), folderColor: (a, b) => colorJoin(a, b), folderGlyph: (a, b) => colorJoin(a, b), watch: (a, b) => watchJoin(a, b) };
 async function uiLoad() {
   const k = await store.get('kv', 'uiPrefs').catch(() => null);
   if (k && typeof k === 'object') { UI.v = k.v || {}; UI.at = k.at || {}; UI.q = k.q || {}; }
@@ -101,7 +101,7 @@ function mfHtml() {
   return `<div class="pp-sort mk-f" role="group" aria-label="표지로 거르기" style="margin:-1px 0 -1px auto"><button type="button" data-mf="" class="${on ? '' : 'on'}" aria-pressed="${on ? 'false' : 'true'}">전체</button>${here.map(([k, m, n]) => `<button type="button" data-mf="${k}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k ? 'true' : 'false'}" title="${esc(m.name())} · ${n}편">${m.glyph || esc(m.name())}<small style="margin-left:3px;font-weight:500">${n}</small></button>`).join('')}</div>`;
 }
 
-for (const k of ['markNames', 'folderColor', 'folderView']) uiWhen(k, () => { if ($('.app') && !S.reader) renderBg(); });
+for (const k of ['markNames', 'folderColor', 'folderGlyph', 'folderView']) uiWhen(k, () => { if ($('.app') && !S.reader) renderBg(); });
 uiWhen('wip', () => { if ($('.app') && !S.reader) renderBg(); favShow(true); });
 
 /* ---------- 조문 지켜보기 (A19) ----------

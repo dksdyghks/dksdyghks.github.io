@@ -10,14 +10,15 @@ import { sheet } from './app-ui.js';
 
 /* ---------- the colours: [front, back, line], kept on every device (ui 'folderColor': { folder id: [when, colour] }) ----------
    A colour is a name below or the owner's own '#rrggbb'. A folder never given one takes the next that its level lacks, written
-   down as given at 1: it stays the folder's own through moves and new orders, and any colour chosen by hand is newer. */
+   down as given at 1: it stays the folder's own through moves and new orders, and any colour chosen by hand is newer.
+   The picture on it is kept the same way (ui 'folderGlyph'): 'auto' (by the folder's name), 'none', or one of GLYPH. */
 const COLORS = { blue: ['파랑', '#6BB8D6', '#4D94B0', '#1D4B5D'], yellow: ['노랑', '#F3CF52', '#D3A934', '#6A5210'], lilac: ['보라', '#A99BD0', '#8273AC', '#40345F'], green: ['초록', '#69C795', '#48A173', '#1B5438'],
   orange: ['주황', '#EB9C58', '#CC7637', '#69340F'], rose: ['분홍', '#DE8D93', '#BC6970', '#5E262C'], gray: ['회색', '#96918E', '#74706D', '#33302E'], glass: ['투명 유리'] };
 const TURN = ['blue', 'yellow', 'lilac', 'green', 'orange', 'rose'], OWN = /^#[0-9a-f]{6}$/i, MAX = 500;
 const known = (c) => typeof c === 'string' && (Object.hasOwn(COLORS, c) || OWN.test(c));
 const newer = (p, q) => (!p || (q && (q[0] > p[0] || (q[0] === p[0] && String(q[1]) > String(p[1])))) ? q : p);
 const colorJoin = (a, b) => Object.fromEntries([...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].map((id) => [id, newer((a || {})[id], (b || {})[id])]).sort((p, q) => q[1][0] - p[1][0] || (p[0] < q[0] ? -1 : 1)).slice(0, MAX));   // (the newest MAX: the server keeps a value no larger than 32 KB)
-const colorSave = (said, quiet) => uiSet('folderColor', colorJoin(uiGet('folderColor', {}), said), quiet);
+const lookSave = (k, said, quiet) => uiSet(k, colorJoin(uiGet(k, {}), said), quiet);
 let drawn = {}, drawnOf = [];
 function colorOf(f) {
   const v = uiGet('folderColor', null), w = v && v[f.id];
@@ -35,7 +36,7 @@ function colorOf(f) {
 function keepColors() {   // (the colours taken in turn, written down once the shelf is the server's own)
   if (S.indexSrc !== 'server' || !S.index.folders.length) return;
   const v = uiGet('folderColor', {}), bare = S.index.folders.filter((d) => !(v[d.id] && known(v[d.id][1])));
-  if (bare.length) colorSave(Object.fromEntries(bare.map((d) => [d.id, [1, colorOf(d)]])), true);
+  if (bare.length) lookSave('folderColor', Object.fromEntries(bare.map((d) => [d.id, [1, colorOf(d)]])), true);
 }
 const mix = (hex, to, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - t) + to * t).toString(16).padStart(2, '0')).join('');
 function shades(c) {
@@ -45,38 +46,67 @@ function shades(c) {
 }
 
 /* ---------- the drawing ---------- */
-const GLYPH = { doc: 'M7 3.5h7l4 4v13H7zM14 3.5v4h4M10 12h5M10 15.5h5', man: 'M12 4a3.75 3.75 0 1 0 0 7.5a3.75 3.75 0 0 0 0-7.5zM4.75 20c.4-3.9 3.3-6 7.25-6s6.85 2.1 7.25 6',
-  talk: 'M12 3.5a2.75 2.75 0 0 0-2.75 2.75v5a2.75 2.75 0 0 0 5.5 0v-5A2.75 2.75 0 0 0 12 3.5zM6 11a6 6 0 0 0 12 0M12 17v3.5M8.75 20.5h6.5', law: 'M12 3.5v17M8 20.5h8M5 6.5h14M5 6.5l-2.75 7a2.9 2.9 0 0 0 5.5 0zM19 6.5l-2.75 7a2.9 2.9 0 0 0 5.5 0z' };
-const glyphOf = (name) => { const n = String(name).normalize('NFC'); return /교수|선생|박사/.test(n) ? 'man' : /talk|발표|강연|강의|토론/i.test(n) ? 'talk' : /법|범죄|수사|재판|판례|헌/.test(n) ? 'law' : 'doc'; };
+// (24 by 24, one thin line; the first whose words are in the folder's name is its own: what the papers are for, then their subject)
+const GLYPH = {
+  man: ['사람', /교수|선생|박사/, 'M12 4a3.75 3.75 0 1 0 0 7.5a3.75 3.75 0 0 0 0-7.5zM4.75 20c.4-3.9 3.3-6 7.25-6s6.85 2.1 7.25 6'],
+  men: ['모임', /학회|모임|세미나|위원회|연구회/, 'M9 5a3.25 3.25 0 1 0 0 6.5a3.25 3.25 0 0 0 0-6.5zM2.75 19.5c.35-3.4 2.85-5.25 6.25-5.25s5.9 1.85 6.25 5.25M15.75 5.1a3.25 3.25 0 0 1 0 6.3M17.75 14.75c2 .7 3.25 2.35 3.5 4.75'],
+  talk: ['발표', /talk|발표|강연|토론/i, 'M12 3.5a2.75 2.75 0 0 0-2.75 2.75v5a2.75 2.75 0 0 0 5.5 0v-5A2.75 2.75 0 0 0 12 3.5zM6 11a6 6 0 0 0 12 0M12 17v3.5M8.75 20.5h6.5'],
+  cap: ['강의', /강의|수업|학기|시험/, 'M12 5l9.5 4.5L12 14L2.5 9.5zM6.5 11.5v5c1.4 1.4 3.3 2 5.5 2s4.1-.6 5.5-2v-5M21.5 9.5v6'],
+  pen: ['원고', /원고|초안|집필|투고/, 'M4 20l1-4.5L15.75 4.75a1.77 1.77 0 0 1 2.5 0l1 1a1.77 1.77 0 0 1 0 2.5L8.5 19zM13.75 6.75l3.5 3.5'],
+  vote: ['선거', /선거|투표|정당(?!방위|행위|한|하|성|화)/, 'M4.5 13h15a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V14a1 1 0 0 1 1-1zM7.5 13V4.5a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1V13M10 8l1.5 1.5L14.25 6.5'],
+  globe: ['외국', /외국|비교(?!형량|교량)|국제|독일|미국|일본|영국|프랑스|유럽/, 'M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c-2.4 2.3-3.6 5.1-3.6 8.5s1.2 6.2 3.6 8.5c2.4-2.3 3.6-5.1 3.6-8.5S14.4 5.8 12 3.5z'],
+  hall: ['기관', /행정|국회|입법|정부|자치/, 'M12 4l8.5 5h-17zM6.5 12v5M12 12v5M17.5 12v5M3.5 20h17'],
+  gavel: ['형사', /형사|형법|형소|범죄|수사/, 'M12.75 3.75l7.5 7.5M7.25 9.25l7.5 7.5M13.75 4.75l-5.5 5.5M19.25 10.25l-5.5 5.5M11 13l-7 7M14 20.5h7'],
+  shield: ['기본권', /기본권|인권|자유권|평등/, 'M12 3.5l7.5 2.75v5.5c0 4.2-2.9 7.2-7.5 8.75c-4.6-1.55-7.5-4.55-7.5-8.75v-5.5z'],
+  say: ['표현', /표현|언론|집회|방송/, 'M5 4.5h14a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1h-7l-4 4v-4H5a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1zM8 8.75h8M8 12h5'],
+  chip: ['정보', /인공지능|디지털|정보|데이터|기술/, 'M8 7h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5'],
+  law: ['재판', /재판|판례|판결|소송|법원(?![리칙론])|헌재/, 'M12 3.5v17M8 20.5h8M5 6.5h14M5 6.5l-2.75 7a2.9 2.9 0 0 0 5.5 0zM19 6.5l-2.75 7a2.9 2.9 0 0 0 5.5 0z'],
+  book: ['법', /법|헌|책|교과서/, 'M12 6.75C10 5.25 7 4.6 3.5 4.75v13.5c3.5-.15 6.5.5 8.5 2c2-1.5 5-2.15 8.5-2V4.75C17 4.6 14 5.25 12 6.75zM12 6.75v13.5'],
+  box: ['자료', /자료|보관|참고/, 'M4.5 4.5h15a1 1 0 0 1 1 1V8a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1zM5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 12.5h4'],
+  doc: ['문서', /^/, 'M7.5 3.5H14l4 4v12a1 1 0 0 1-1 1H7.5a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1zM14 3.5v4h4M9.5 12h5.5M9.5 15.5h5.5'] };
+const byName = (name) => { const n = String(name).normalize('NFC'); return Object.keys(GLYPH).find((g) => GLYPH[g][1].test(n)); };
+function glyphOf(f) {
+  const w = uiGet('folderGlyph', {})[f.id], g = w && w[1];
+  return g === 'none' || Object.hasOwn(GLYPH, g || '') ? g : 'auto';
+}
+const line = (g, w = 1.25) => `d="${GLYPH[g][2]}" fill="none" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
 const BACK = 'M6 10C6 3.5 8.5 1 15 1H105C111.5 1 114 3.5 114 10V85C114 91 111.5 94 105 94H15C8.5 94 6 91 6 85Z', FRONT = 'M.2 29.5C-.4 22.5 2.3 19.5 9 19.5H56C61 19.5 63.3 20.6 66 24L70.5 30C73 33.3 75 34.5 79.5 34.5H111C117.7 34.5 120.4 37.5 119.8 44.5L116.3 91C115.8 98.5 113 101.5 106 101.5H14C7 101.5 4.2 98.5 3.7 91Z';
 const sheets = (n) => `${n > 20 ? '<g transform="rotate(7 98 50)"><rect x="80" y="13.5" width="27" height="72" rx="4" fill="#E4E2DF"/><path d="M87 24h9M87 32h12" stroke="#B5B1AC" stroke-width="2.4"/></g>' : ''}${n > 5 ? '<g transform="rotate(2 80 50)"><rect x="58" y="6" width="33" height="82" rx="4" fill="#EFEDEA"/><path d="M75 16.5h9M75 26.5h9" stroke="#BDB9B4" stroke-width="2.4"/></g>' : ''}${n ? '<g transform="rotate(-9 44 60)"><rect x="19" y="5" width="55" height="84" rx="5" fill="#FBFAF8"/><path d="M26 15h40" stroke="#B9B5B0" stroke-width="3"/><path d="M26 26h17M49 26h17M26 33h17M49 33h17M26 40h40" stroke="#CFCBC6" stroke-width="2.2"/></g>' : ''}`;
-function folderArt(name, n, color, u) {   // n: how many are in it (none, one, two or three sheets); u: a name of its own for the page
-  const plain = color === 'glass', [a, b, line] = plain ? ['var(--fd-top)', 'var(--fd-back)'] : shades(color), low = plain ? 'var(--fd-low)' : b;
+function folderArt(name, n, color, u, glyph = 'auto') {   // n: how many are in it (none, one, two or three sheets); u: a name of its own for the page
+  const plain = color === 'glass', [a, b, ink] = plain ? ['var(--fd-top)', 'var(--fd-back)', '#FFFFFF'] : shades(color), low = plain ? 'var(--fd-low)' : b;
+  const g = glyph !== 'auto' ? glyph : byName(name);   // (on clear glass white with a shade under it: the papers behind are white too)
   return `<svg class="fd-art" viewBox="0 0 120 103" aria-hidden="true"><defs><linearGradient id="${u}a" x1="0" y1="0" x2="0" y2="1"><stop style="stop-color:${a}" stop-opacity="${plain ? .5 : .62}"/><stop offset=".55" style="stop-color:${a}" stop-opacity="${plain ? .34 : .5}"/><stop offset="1" style="stop-color:${low}" stop-opacity=".84"/></linearGradient><linearGradient id="${u}e" x1="0" y1="19" x2="0" y2="102" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".75"/><stop offset=".3" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity=".07"/></linearGradient><linearGradient id="${u}b" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".12" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></linearGradient><filter id="${u}f" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.6"/></filter><clipPath id="${u}c"><path d="${FRONT}"/></clipPath></defs>`
     + `<path d="${BACK}" style="fill:${b}"/><path d="${BACK}" fill="url(#${u}b)"/><g class="fd-pp">${sheets(n)}</g><g clip-path="url(#${u}c)"><path d="M-9 0H129V110H-9Z" style="fill:${b}"/><g class="fd-pp" filter="url(#${u}f)">${sheets(n)}</g><path d="${FRONT}" fill="url(#${u}a)"/><path d="${FRONT}" fill="none" stroke="url(#${u}e)" stroke-width="1.7"/></g>`
-    + `${plain ? '' : `<path transform="translate(60 70) scale(1.3) translate(-12 -12)" d="${GLYPH[glyphOf(name)]}" fill="none" stroke="${line}" stroke-opacity=".85" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>`}</svg>`;
+    + `${g === 'none' ? '' : `<g class="fd-g" transform="translate(60 70) scale(1.3) translate(-12 -12)">${plain ? `<path stroke="#000000" stroke-opacity=".3" ${line(g, 3.5)}/>` : ''}<path stroke="${ink}" stroke-opacity="${plain ? 1 : .85}" ${line(g)}/></g>`}</svg>`;
 }
-const folderIcon = (f, n) => folderArt(f.name, n, colorOf(f), 'fd-' + f.id);
+const folderIcon = (f, n) => folderArt(f.name, n, colorOf(f), 'fd-' + f.id, glyphOf(f));
 
 /* ---------- as icons or as rows (the same on every device) ---------- */
 const asIcons = () => uiGet('folderView', 'icon') !== 'list';
 function setFolderView(v) { uiSet('folderView', v === 'list' ? 'list' : 'icon', true); render(); }
 
-/* ---------- 색 바꾸기 ---------- */
+/* ---------- 색·그림 바꾸기 ---------- */
 function colorSheet(f, n) {
-  const box = sheet(`<h2>폴더 색</h2><div class="fc-now"></div><div class="fc-row" role="group" aria-label="폴더 색">${Object.keys(COLORS).map((c) => `<button type="button" data-c="${c}" aria-label="${COLORS[c][0]}" title="${COLORS[c][0]}"><i style="--c:${c === 'glass' ? 'linear-gradient(135deg, var(--fd-top), var(--fd-back) 60%)' : COLORS[c][1]}"></i></button>`).join('')}<label title="직접 고르기"><i class="fc-own"></i><input type="color" aria-label="직접 고르기"></label></div>`);
+  const box = sheet(`<h2>폴더 색·그림</h2><div class="fc-now"></div><div class="fc-row" role="group" aria-label="폴더 색">${Object.keys(COLORS).map((c) => `<button type="button" data-c="${c}" aria-label="${COLORS[c][0]}" title="${COLORS[c][0]}"><i style="--c:${c === 'glass' ? 'linear-gradient(135deg, var(--fd-top), var(--fd-back) 60%)' : COLORS[c][1]}"></i></button>`).join('')}<label title="직접 고르기"><i class="fc-own"></i><input type="color" aria-label="직접 고르기"></label></div><div class="fc-row fc-pic" role="group" aria-label="그림"><button type="button" data-g="auto">자동</button><button type="button" data-g="none">없음</button>${Object.keys(GLYPH).map((g) => `<button type="button" data-g="${g}" aria-label="${GLYPH[g][0]}" title="${GLYPH[g][0]}"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" ${line(g)}/></svg></button>`).join('')}</div>`);
   box.classList.add('fc-sheet');
   const own = $('input', box);
-  const show = (c) => {
-    $('.fc-now', box).innerHTML = `${folderArt(f.name, n, c, 'fc-')}<b>${esc(f.name)}</b>`;
+  let color = colorOf(f), glyph = glyphOf(f);
+  const show = (c, g = glyph) => {
+    color = c; glyph = g;
+    $('.fc-now', box).innerHTML = `${folderArt(f.name, n, c, 'fc-', g)}<b>${esc(f.name)}</b>`;
     box.querySelectorAll('[data-c]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.c === c)));
+    box.querySelectorAll('[data-g]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.g === g)));
     own.parentElement.classList.toggle('on', OWN.test(c)); own.style.setProperty('--c', c);
     if (OWN.test(c)) $('.fc-own', box).style.setProperty('--c', c);
   };
-  const give = (c) => { show(c); colorSave({ [f.id]: [Date.now(), c] }); };
-  own.value = shades(colorOf(f))[0]?.startsWith('#') ? shades(colorOf(f))[0] : '#8a8784';
-  show(colorOf(f));
-  box.addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) give(b.dataset.c); });
+  const give = (c) => { show(c); lookSave('folderColor', { [f.id]: [Date.now(), c] }); };
+  own.value = shades(color)[0]?.startsWith('#') ? shades(color)[0] : '#8a8784';
+  show(color);
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-c], [data-g]');
+    if (b?.dataset.c) give(b.dataset.c);
+    else if (b) { show(color, b.dataset.g); lookSave('folderGlyph', { [f.id]: [Date.now(), glyph] }); }
+  });
   own.addEventListener('input', () => show(own.value));   // (while the colour is being looked for only the picture here follows)
   own.addEventListener('change', () => give(own.value));
 }
