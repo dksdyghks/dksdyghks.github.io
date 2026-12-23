@@ -1164,101 +1164,6 @@ button { font: inherit; color: inherit; }
 @media screen and (min-width: 900px) { .rows:not(.car) > li { padding-top: 26px; padding-bottom: 26px; } }
 @media screen and (max-width: 560px) { .card { padding-top: 48px; padding-bottom: 60px; } .rows:not(.car) > li { padding-top: 23px; padding-bottom: 23px; } }
 
-/* ---------- (12.19, the owner: "인쇄물 잘 만들어줘") the page on paper: one A4 CV in the page's own faces ----------
-   The screen's design sits in screen-only blocks, so the printed page is set here whole: the name and the fields at the
-   head with the address and the site, then each part under a ruled heading, dates in a column of their own. Nothing that
-   only works on a screen is printed (the menu, the portrait, the motion, the timeline's marks, the footer's scene). */
-.pr-only { display: none; }
-@page { size: A4; margin: 17mm 17mm 19mm;
-  @bottom-left { content: "0128.kr"; font: 500 7pt "Yohan Display", sans-serif; letter-spacing: .06em; color: #8A847B; }
-  @bottom-right { content: counter(page) " / " counter(pages); font: 500 7pt "Yohan Display", sans-serif; color: #8A847B; } }
-@media print {
-  html, body { background: #fff !important; color: #1D1B18; }
-  body { font: 400 9pt/1.45 var(--fd); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  *, *::before, *::after { animation: none !important; transition: none !important; box-shadow: none !important; text-shadow: none !important; }
-  a { color: inherit !important; text-decoration: none !important; }
-  .nav, .skip, .h-r, .stage, .lt, .alt-log, .foot, .tl-mark, .ix, .ext, .shade, .anchor, .ab, .badge.aside, .rpl { display: none !important; }
-  .card::before, .card::after, .hero::before, .hero::after, .edu > li::before, .car > li::before, .inst::before, .inst-one::before { display: none !important; content: none !important; }
-  .main, .hero, .hero-in, .h-l, .card, .stk .card, .c-h, .c-b { position: static !important; transform: none !important; opacity: 1 !important; filter: none !important; background: none !important; border: 0 !important; border-radius: 0 !important; margin: 0 !important; padding: 0 !important; width: auto !important; height: auto !important; min-height: 0 !important; max-width: none !important; }
-
-  /* the head: the name, the other name over it, the fields; the site and the address; a rule */
-  .hero { display: block !important; padding-bottom: 11pt !important; margin-bottom: 16pt !important; border-bottom: .75pt solid #1D1B18 !important; }
-  .hero-in { display: grid !important; grid-template-columns: 1fr auto; align-items: end; column-gap: 10mm; }
-  .h-l { grid-column: 1; grid-row: 1 / span 2; }
-  .alt { display: block !important; margin: 0 0 3pt !important; font: 400 10pt "Noto Serif KR", serif; letter-spacing: .12em; color: #57524A; }
-  .name { display: flex !important; flex-direction: column-reverse; margin: 0 !important; height: auto !important; font: 400 34pt/1 "Yohan Serif Display", "Yohan Serif EN", serif !important; letter-spacing: -.02em !important; color: #1D1B18 !important; }
-  .name b { display: inline !important; background: none !important; color: #1D1B18 !important; -webkit-text-fill-color: #1D1B18 !important; font: inherit !important; }
-  .name b *, .name span { transform: none !important; }
-  .name .vh { position: static !important; width: auto !important; height: auto !important; clip: auto !important; clip-path: none !important; overflow: visible !important; white-space: normal !important;
-    margin: 0 0 3pt !important; font: 400 10pt "Noto Serif KR", serif; letter-spacing: .12em; color: #57524A; }
-  .ri { grid-column: 2; grid-row: 1; display: flex !important; align-items: baseline; gap: 7pt; height: auto !important; margin: 0 !important; padding: 0 !important; justify-self: end; }
-  .ri h2 { margin: 0 !important; font: 500 6.5pt var(--fd) !important; letter-spacing: .14em !important; text-transform: uppercase; color: #8A847B !important; }
-  .ri ul.areas { display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; align-items: baseline !important; gap: 0 !important; margin: 0 !important; padding: 0 !important; list-style: none; }
-  .ri li::before { content: none !important; }
-  .ri .areas li + li::before { content: "\00b7" !important; display: inline !important; width: auto !important; height: auto !important; margin: 0 .5em !important; background: none !important; vertical-align: baseline !important; color: #B08A4E; }
-  .areas li { display: inline !important; height: auto !important; line-height: 1.3 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; font: 400 9.5pt "Yohan Serif EN", "Noto Serif KR", serif !important; color: #1D1B18 !important; }
-  .pr-contact { grid-column: 2; grid-row: 2; justify-self: end; display: block !important; margin: 3pt 0 0; font: 500 8pt var(--fd); letter-spacing: .02em; color: #57524A; }
-  .pr-contact .dot { color: #B08A4E; }
-
-  /* a part: its heading over a fine rule, never left alone at the foot of a page */
-  .main .card, .stk .card { display: block !important; margin: 0 0 17pt !important; }
-  .edu > li::after, .car > li::after, .rows > li::after, .rows > li::before { display: none !important; content: none !important; }
-  .c-h { display: flex !important; align-items: baseline; gap: 8pt; margin: 0 0 4pt !important; padding: 0 0 3pt !important; border-bottom: .5pt solid #BDB6AB !important; break-after: avoid; page-break-after: avoid; }
-  .c-t { display: flex !important; flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: 8pt; }
-  .card h2.h { margin: 0 !important; font: 400 14pt/1.2 "Yohan Serif Display", "Noto Serif KR", serif !important; letter-spacing: -.01em !important; color: #1D1B18 !important; }
-  .h-en { font: 500 6.5pt var(--fd) !important; letter-spacing: .16em !important; text-transform: uppercase; color: #8A847B !important; margin: 0 !important; }
-  .card ol, .card ul { margin: 0 !important; padding: 0 !important; list-style: none; }
-
-  /* a row: the date in a column of 26mm, the entry beside it */
-  .rows > li, .edu > li { display: grid !important; grid-template-columns: 26mm minmax(0, 1fr) !important; column-gap: 5mm !important; row-gap: 0 !important; margin: 0 !important; padding: 4.5pt 0 !important; border: 0 !important; border-top: .3pt solid #E4DFD6 !important; break-inside: avoid; page-break-inside: avoid; background: none !important; }
-  .rows > li:first-child, .edu > li:first-child { border-top: 0 !important; }
-  .rows > li > *, .edu > li > * { grid-column: 2; margin: 0 !important; }
-  .rows > li > .when, .rows > li > .wh { grid-column: 1 !important; grid-row: 1 / span 3; display: block !important; }
-  .pr-yr { display: block !important; }
-  .car > li > .when { position: static !important; width: auto !important; height: auto !important; overflow: visible !important; clip: auto !important; clip-path: none !important; }
-  .edu > li > .pr-yr { grid-column: 1 !important; grid-row: 1; }
-  .edu > li > .edu-main { grid-column: 2 !important; grid-row: 1; }
-  .when { display: block; padding: 0 !important; font: 500 7.5pt/1.5 var(--fd) !important; font-variant-numeric: tabular-nums; letter-spacing: .01em; color: #57524A !important; white-space: nowrap; }
-  .wh .au, .wh .sub-line.bm { display: block !important; margin: 2pt 0 0 !important; line-height: 1 !important; }
-  .au-m, .badge, .wh .au { display: inline-block !important; padding: 1.5pt 3.5pt 1pt !important; border: .5pt solid #A8A196 !important; border-radius: 3pt !important; background: none !important; font: 500 6pt/1.2 var(--fd) !important; letter-spacing: .04em !important; color: #3A3630 !important; }
-  .ttl, .ttl .tm, .ttl .sub { letter-spacing: normal !important; word-spacing: normal !important; text-align: left !important; }
-  .ttl { margin: 0 !important; font: 600 9.5pt/1.4 "Yohan Serif EN", "Noto Serif KR", serif !important; color: #1D1B18 !important; }
-  [lang=en] .ttl { font-weight: 400 !important; font-size: 10pt !important; }
-  .ttl .sub { display: block; font-size: .92em !important; font-weight: 400 !important; color: #3A3630; white-space: normal !important; }
-  .inst-t .ttl.sm, .edu-school { font: 700 9pt/1.4 var(--fd) !important; letter-spacing: 0 !important; color: #1D1B18 !important; }
-  [lang=en] .inst-t .ttl.sm, [lang=en] .edu-school { font-weight: 600 !important; }
-  .by, .sub-line { display: block; margin: 1pt 0 0 !important; font: 400 7.5pt/1.45 var(--fd) !important; color: #6B655C !important; }
-  .rows > li .sub-line .badge { display: none !important; }
-  .kt { font-size: 6.5pt !important; letter-spacing: .03em; color: #8A847B !important; margin-right: 4pt; }
-  .aw { display: flex !important; flex-wrap: wrap; align-items: baseline; column-gap: 7pt; }
-  .aw > .sub-line { margin: 0 !important; }
-
-  /* education: the school with its mark, the degrees, then the two theses under it */
-  .inst { display: flex !important; align-items: center; gap: 6pt; margin: 0 !important; padding: 0 !important; }
-  .inst-logo { flex: none; display: block !important; width: 15pt !important; height: 15pt !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; border-radius: 0 !important; }
-  .inst-logo img, .inst-logo svg { display: block; width: 100% !important; height: 100% !important; object-fit: contain; filter: none !important; }
-  .inst-t { display: block !important; }
-  .inst-t .sub-line { margin: 0 !important; }
-  .deg-top { color: #1D1B18; font-weight: 600; }
-  .edu-theses { grid-column: 2 !important; display: block !important; margin: 3pt 0 0 !important; padding: 0 !important; border: 0 !important; }
-  .edu-thesis { display: block !important; margin: 0 0 2.5pt !important; padding: 0 !important; border: 0 !important; background: none !important; }
-  .edu-label { display: block !important; font: 500 7pt/1.4 var(--fd) !important; color: #6B655C !important; }
-  .edu-label .dot { margin: 0 .3em; }
-  .edu-ttl { display: block !important; font: 600 9pt/1.4 "Yohan Serif EN", "Noto Serif KR", serif !important; color: #1D1B18 !important; }
-  [lang=en] .edu-ttl { font-weight: 400 !important; }
-
-  /* the courses taught: the post and its tally, then the courses in three columns */
-  .courses { display: block !important; margin: 4pt 0 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
-  .courses .c-label { display: block !important; margin: 0 0 1.5pt !important; font: 500 7pt/1.4 var(--fd) !important; color: #6B655C !important; }
-  .courses .c-tally .tsep { margin: 0 .3em; }
-  .courses .c-label .c-kind { color: #1D1B18; font-weight: 600; margin-right: .3em; }
-  .courses .c-body { display: block !important; container: none !important; }
-  .view .courses .course-list, .courses .course-list { display: grid !important; grid-auto-flow: row !important; grid-template-columns: repeat(3, max-content) !important; grid-template-rows: none !important; column-gap: 12pt !important; row-gap: 0 !important; margin: 0 !important; }
-  .courses .course-list li { display: flex !important; align-items: baseline; gap: 3pt; margin: 0 !important; padding: 0 !important; border: 0 !important; font: 400 8.5pt/1.5 "Yohan Serif EN", "Noto Serif KR", serif !important; color: #1D1B18 !important; }
-  .courses .course-list li::before, .courses .course-list li::after { display: none !important; }
-  .courses .c-lg { display: inline-flex !important; gap: 2pt; margin: 0 !important; }
-  .courses .c-kr, .courses .c-en { display: inline-block !important; padding: .5pt 2pt 0 !important; border: .4pt solid #A8A196 !important; border-radius: 2pt !important; background: none !important; font: 500 5.5pt/1.2 var(--fd) !important; letter-spacing: .06em !important; color: #57524A !important; text-decoration: none; }
-}
 
 /* (12.19, the owner: logo direction 1) "0128." in the menu set in the site's serif, the same face as the name and the
    foot's mark; its point in the one gold every "0128." on the site wears (the Log's too) */
@@ -1268,7 +1173,6 @@ button { font: inherit; color: inherit; }
   /* the Korean menu's way to the Log: "LOG", its capitals at the height of the Hangul links beside it */
   [lang=ko] .links a.nav-ext { font-family: "Yohan Text KO", var(--fd); font-size: 14px; letter-spacing: .03em; text-transform: none; }
 }
-@media print { [lang=ko] .alt { display: none !important; } }
 
 /* (12.19, the owner: "한글 PC 강의과목명 개선") a wide card, Korean: the post over its tally in the label's column, a
    hairline, then the five courses in three even columns read across (01 02 03 / 04 05), so the card is filled, not
@@ -1338,7 +1242,6 @@ button { font: inherit; color: inherit; }
   .view[lang=ko] .courses .c-label.c-one { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 10px; margin-bottom: 8px; }
   .view[lang=ko] .courses .c-label.c-one > .c-tally { display: inline; margin: 0; font-size: 13px; }
 }
-@media print { [lang=ko] .courses .c-label.c-one > .c-tally { margin-left: .6em; } }
 /* (12.19, the owner: "not 01 02 03, a dot or something cleaner") each course is marked by a small gold point, the same
    point as the one in 0128. */
 @media screen {
@@ -1380,7 +1283,6 @@ button { font: inherit; color: inherit; }
   [lang=en] .car > li:first-child > div > .inst:first-child .inst-t { padding-right: 26px; }
   [lang=ko] .edu-school, [lang=ko] .inst-t .ttl { font-size: clamp(14.5px, 4.15vw, 16.5px); letter-spacing: -.03em; }
 }
-@media print { .inst-t .ttl.sm, .edu-school, [lang=en] .inst-t .ttl.sm, [lang=en] .edu-school { font: 600 9.5pt/1.4 "Yohan Serif EN", "Noto Serif KR", serif !important; } }
 /* (12.19, the final pass) the small labels beside a work take one size with the dates beside the papers (13, on a phone 12):
    a thesis's kind and day, the courses' count. The English post over the courses a step firmer, as the Korean one is */
 @media screen {
@@ -1404,3 +1306,101 @@ button { font: inherit; color: inherit; }
 /* (12.19) the language switch: the other view comes in settled, with nothing fading for that frame */
 .sw *, .sw *::before, .sw *::after { transition: none !important; }
 .sw .ix::after { background-size: max(var(--sp), var(--sp0, 0%)) 100%, auto; }
+
+/* ---------- the page on paper (12.19, the owner: "인쇄물 잘 만들어줘"; set again 12.23: "홈페이지 인쇄화면 수정 한번 해야겠다") ----------
+   One A4 CV in the page's own faces. The screen's design sits in screen-only blocks, so the printed page is set here
+   whole. Three columns run down every sheet: the part's name, the dates, the entry — every line of text begins at one of
+   three places. Rows are told apart by air alone (no hairline is left at the head of a sheet), and nothing that only works
+   on a screen is printed: the menu, the portrait, the marks, the motion, the timeline, the footer's scene. */
+.pr-only { display: none; }
+@page { size: A4; margin: 19mm 19mm 21mm;
+  @bottom-right { content: counter(page) " / " counter(pages); font: 400 8pt "Yohan Display", sans-serif; color: #6B655C; } }
+@page ko { @bottom-left { content: "안요환 · 0128.kr"; font: 400 8pt "Yohan Display", "Noto Serif KR", serif; color: #6B655C; } }
+@page en { @bottom-left { content: "Yohan Ahn · 0128.kr"; font: 400 8pt "Yohan Display", sans-serif; color: #6B655C; } }
+@media print {
+  .view { --c1: 26mm; --c2: 31mm; --rg: 12pt; --pg: 19pt; --k: #1D1B18; --k2: #4A453E; --k3: #6B655C; --g: #B08A4E; --sf: "Yohan Serif EN", "Noto Serif KR", serif; page: ko; }
+  .view[lang=en] { --c1: 25.5mm; --c2: 32.5mm; --rg: 10.5pt; --pg: 17pt; page: en; }
+  html, body { background: #fff !important; color: #1D1B18; }
+  body { font: 400 9pt/1.5 var(--fd); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  *, *::before, *::after { animation: none !important; transition: none !important; box-shadow: none !important; text-shadow: none !important; }
+  a { color: inherit !important; text-decoration: none !important; }
+  .nav, .skip, .h-r, .stage, .lt, .alt-log, .foot, .tl-mark, .ix, .ext, .shade, .anchor, .rpl, .h-en, .inst-logo, .wh .au, .wh .sub-line.bm { display: none !important; }
+  .card::before, .card::after, .hero::before, .hero::after, .edu > li::before, .edu > li::after, .car > li::before, .car > li::after, .rows > li::before, .rows > li::after, .inst::before, .inst-one::before { display: none !important; content: none !important; }
+  .main, .hero, .hero-in, .h-l, .card, .stk .card, .c-h, .c-b { position: static !important; transform: none !important; opacity: 1 !important; filter: none !important; background: none !important; border: 0 !important; border-radius: 0 !important; margin: 0 !important; padding: 0 !important; width: auto !important; height: auto !important; min-height: 0 !important; max-width: none !important; overflow: visible !important; }
+  ol, ul { margin: 0 !important; padding: 0 !important; list-style: none; }
+
+  /* the head: the name in the page's language, the other beside it; the fields and the address at the right */
+  .hero { display: block !important; padding-bottom: 13pt !important; }
+  .hero-in { display: grid !important; grid-template-columns: 1fr auto; align-items: end; column-gap: 10mm; }
+  .h-l { grid-column: 1; grid-row: 1 / span 2; display: flex !important; flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: 4.5mm; }
+  .name { display: flex !important; flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: 4.5mm; margin: 0 !important; height: auto !important; letter-spacing: 0 !important; }
+  .name span, .name b, .name b * { display: inline !important; transform: none !important; background: none !important; color: inherit !important; -webkit-text-fill-color: currentColor !important; font: inherit !important; letter-spacing: inherit !important; }
+  .name > span { position: static !important; width: auto !important; height: auto !important; clip: auto !important; clip-path: none !important; overflow: visible !important; white-space: nowrap !important; margin: 0 !important; }
+  [lang=en] .name { font: 400 31pt/1 "Yohan Serif Display", serif !important; letter-spacing: -.015em !important; color: var(--k) !important; }
+  [lang=en] .alt, [lang=en] .alt * { display: block !important; margin: 0 !important; font: 400 12.5pt/1 "Noto Serif KR", serif !important; letter-spacing: .08em !important; color: var(--k2) !important; }
+  [lang=ko] .alt { display: none !important; }
+  [lang=ko] .name > .vh { font: 400 27pt/1 "Noto Serif KR", serif !important; letter-spacing: .04em !important; color: var(--k) !important; }
+  [lang=ko] .name > span:not(.vh) { font: 400 15pt/1 "Yohan Serif Display", serif !important; color: var(--k2) !important; }
+  .ri { grid-column: 2; grid-row: 1; display: block !important; height: auto !important; margin: 0 !important; padding: 0 !important; justify-self: end; }
+  .ri h2 { display: none !important; }
+  .ri ul.areas { display: block !important; white-space: nowrap; }
+  .areas li { display: inline !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; font: 400 10.5pt/1.3 var(--sf) !important; letter-spacing: 0 !important; color: var(--k) !important; }
+  .areas li::before { content: none !important; }
+  .areas li + li::before { content: "\00b7" !important; display: inline !important; position: static !important; width: auto !important; height: auto !important; margin: 0 .4em !important; background: none !important; font-family: var(--fd); color: var(--g) !important; }
+  .pr-contact { grid-column: 2; grid-row: 2; justify-self: end; display: block !important; margin: 2.5pt 0 0; font: 400 8.8pt/1.3 var(--fd); color: var(--k2); }
+  .pr-contact .dot { color: var(--g); }
+
+  /* a part: a rule across the sheet, its name in the first column, its rows beside it */
+  .main .card, .stk .card { display: grid !important; grid-template-columns: var(--c1) minmax(0, 1fr); border-top: .6pt solid var(--k) !important; padding: 10pt 0 var(--pg) !important; }
+  .main .card:not(.c-papers) { break-inside: avoid; }   /* (only the long list of papers runs on over a sheet) */
+  .c-h { grid-column: 1; }
+  .c-t { display: block !important; }
+  .card h2.h { margin: 0 !important; font: 400 12.5pt/15.5pt "Yohan Serif Display", "Noto Serif KR", serif !important; letter-spacing: 0 !important; color: var(--k) !important; }
+  .c-b { grid-column: 2; display: block !important; }
+  .rows, .edu { display: block !important; }
+  .rows > li, .edu > li { display: grid !important; grid-template-columns: var(--c2) minmax(0, 1fr) !important; align-items: baseline !important; gap: 0 !important; margin: 0 !important; padding: 0 0 var(--rg) !important; border: 0 !important; break-inside: avoid; }
+  .rows > li:last-child, .edu > li:last-child { padding-bottom: 0 !important; }
+  .rows > li > *, .edu > li > * { grid-column: 2 !important; margin: 0 !important; padding: 0 !important; }
+  .rows > li > .when, .rows > li > .wh, .edu > li > .pr-yr { grid-column: 1 !important; grid-row: 1 !important; display: block !important; position: static !important; width: auto !important; height: auto !important; overflow: visible !important; clip: auto !important; clip-path: none !important; }
+  .when { display: block; position: static !important; margin: 0 !important; padding: 0 !important; font: 400 8.8pt/15.5pt var(--fd) !important; font-variant-numeric: tabular-nums; letter-spacing: 0 !important; color: var(--k2) !important; white-space: nowrap; }
+
+  /* an entry: what it is in the serif; where and when under it in the small face, each apart by a point */
+  .ttl, .inst-t .ttl.sm, .edu-school, .edu-ttl { display: block !important; margin: 0 !important; padding: 0 !important; font: 400 10.5pt/15.5pt var(--sf) !important; letter-spacing: 0 !important; word-spacing: 0 !important; text-align: left !important; text-wrap: pretty; color: var(--k) !important; }
+  .ttl .tm, .ttl .sub { letter-spacing: 0 !important; word-spacing: 0 !important; }
+  .ttl .sub { display: block; font-size: 1em !important; color: inherit !important; white-space: normal !important; }
+  .by, .sub-line, .edu-label, .courses .c-label { display: block !important; margin: .5pt 0 0 !important; padding: 0 !important; font: 400 8.8pt/13pt var(--fd) !important; letter-spacing: 0 !important; word-spacing: 0 !important; color: var(--k3) !important; }
+  .by { display: flex !important; flex-wrap: wrap; }
+  .by .jv, .by .ab { display: contents !important; }
+  .by .jr { order: 1; color: var(--k2) !important; }
+  .by .vp { order: 2; margin-left: .35em; color: inherit !important; }
+  .by .au, .by .kt { order: 3; display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; font: inherit !important; letter-spacing: 0 !important; color: inherit !important; }
+  .by .kt { order: 4; }
+  .badge.aside { display: inline !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; font: inherit !important; letter-spacing: 0 !important; color: inherit !important; }
+  .by .vp::after, .by:has(.kt) .au::after, .badge.aside::before { content: "\00b7" !important; display: inline !important; position: static !important; margin: 0 .35em !important; background: none !important; }   /* (the point ends a line, it never begins one) */
+  .badge.aside::before { margin-left: 0 !important; }   /* (a space stands before it) */
+  .sub-line .dot, .edu-label .dot { display: inline !important; margin: 0 .1em !important; }
+  .aw { display: block !important; }
+
+  /* education: the school, the degrees, the theses under them; a post: the office, the courses taught in one run */
+  .inst { display: block !important; margin: 0 !important; padding: 0 !important; }
+  .inst + .inst { margin-top: 6pt !important; }
+  .inst-t { display: block !important; }
+  .deg-top { font-weight: 400 !important; color: var(--k2) !important; }
+  .edu-theses, .courses { display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
+  .edu-thesis { display: flex !important; flex-direction: column-reverse; gap: 0 !important; margin: 5pt 0 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
+  .edu-label .nw { display: inline !important; margin: 0 !important; color: inherit !important; }
+  .edu-label .dot { margin-left: .35em !important; }
+  .courses .c-label > *, .courses .c-tally { display: inline !important; margin: 0 !important; font: inherit !important; color: inherit !important; }
+  [lang=ko] .courses .c-tally::before { content: "\00b7"; margin: 0 .4em 0 .35em; }
+  .courses .c-tally .tsep { margin: 0 .4em 0 .35em; }
+  .courses .c-body { display: block !important; container: none !important; margin: 5pt 0 0 !important; padding: 0 !important; overflow: visible !important; }
+  .view .courses .course-list { display: block !important; margin: 0 !important; }
+  .view .courses .course-list li { display: inline-block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; font: 400 10.5pt/15.5pt var(--sf) !important; letter-spacing: 0 !important; white-space: nowrap !important; color: var(--k) !important; }
+  .view .courses .course-list li::before { content: none !important; display: none !important; }
+  .view .courses .course-list li:not(:last-child)::after { content: "\00b7" !important; display: inline !important; position: static !important; margin: 0 .32em !important; background: none !important; font-family: var(--fd); color: var(--k3) !important; }
+  .view .courses .c-lg { display: none !important; }
+  .view .courses .c-lg:has(.c-en) { display: inline !important; margin: 0 !important; }   /* (what is taught in English is said in words, not by a mark) */
+  .view .courses .c-lg > * { display: none !important; }
+  .view .courses .c-lg::after { content: " (영어강의)"; font: 400 8.8pt/13pt var(--fd); color: var(--k3); }
+  .view[lang=en] .courses .c-lg::after { content: " (in Korean and English)"; }
+}
