@@ -9,9 +9,10 @@ ORIGINS = 'https://0128.kr,https://www.0128.kr'
 # the Worker's cron (its scheduled handler): hourly, at a minute off the hour's crowd. Each run does one daily job (the self-check,
 # the 위헌 법령 list) and a few asks for 행정심판 재결례; the worker itself decides what is due, so the schedule can stay this one
 CRONS = ['17 * * * *']
-# where the Worker runs: beside the bucket (Asia-Pacific), not where the request came in. A Korean line is often taken in at Los
-# Angeles, and a request that reads the bucket several times in a row crossed the Pacific each time. PLACEMENT=off: as before
-PLACEMENT = os.environ.get('PLACEMENT', 'aws:ap-northeast-2')
+# where the Worker runs: where the request came in (no place given). It stood beside the bucket for one night (22 December,
+# aws:ap-northeast-2, for the Log's sign-in): from there law.go.kr answered none of our questions and the portal's services failed
+# now and then, so 판례·법령 stopped. Before giving a place again, measure the outside sources from it (STABILITY-20261223.md)
+PLACEMENT = os.environ.get('PLACEMENT', 'off')
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

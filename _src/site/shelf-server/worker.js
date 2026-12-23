@@ -98,7 +98,10 @@ export default {
   async scheduled(event, env, ctx) {
     await cronRun(env, ctx, Number(event && event.scheduledTime) || Date.now());
     await logPurge(env).catch(() => {});   // (the Log's trash: posts deleted more than three days ago)
-    if (new Date(Number(event && event.scheduledTime) || Date.now()).getUTCHours() === 18) await logImgSweep(env).catch(() => {});   // (once a day, 3 a.m. in Korea)
+    if (new Date(Number(event && event.scheduledTime) || Date.now()).getUTCHours() === 18) {   // (once a day, 3 a.m. in Korea)
+      await logImgSweep(env).catch(() => {});
+      await askedSweep(env, Number(event && event.scheduledTime) || Date.now()).catch(() => {});
+    }
   },
 };
 
@@ -109,7 +112,7 @@ function corsHeaders(origin, env) {
     'access-control-allow-origin': ok ? origin : (allowed[0] || 'null'),
     'access-control-allow-methods': 'GET, HEAD, PUT, POST, DELETE, OPTIONS',
     'access-control-allow-headers': 'authorization, content-type, range, if-match, x-file-name',
-    'access-control-expose-headers': 'etag, content-length, content-range, accept-ranges, x-pdf-source',
+    'access-control-expose-headers': 'etag, content-length, content-range, accept-ranges, x-pdf-source, x-kept',
     vary: 'origin',
   };
 }
@@ -118,6 +121,9 @@ function json(obj, status = 200, extra = {}) {
   return new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra } });
 }
 const err = (code, status, more = {}) => json({ error: code, ...more }, status);
+// A stored object is written only over the version that was read; and one that was not there is only made if it still is not.
+// (Two devices each making a paper's first marks at the same moment both found nothing, and the later write took the other's away.)
+const onlyOver = (etag) => (etag ? { etagMatches: etag } : { etagDoesNotMatch: '*' });
 
 async function readJSON(req, max = MAX_JSON) {
   const len = Number(req.headers.get('content-length') || 0);
@@ -307,9 +313,9 @@ const portalEscape = v => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace
 async function portalLookup(env, ctx, path, params, valid) {
   for (const key of dataKeys(env, path.split('/'))) {
     const url = 'https://apis.data.go.kr/' + path + '?' + new URLSearchParams({ serviceKey: key, ...params });
-    const r = await kept(ctx, url, path.startsWith('1170000/') ? 3600 : 43200, () => fetch(url, {
-      headers: { 'user-agent': UA }, redirect: 'manual', signal: AbortSignal.timeout(params.artiNm ? 57000 : 12000)
-    }), valid);
+    // (KCI's search by title reads its whole table, most of a minute: asked once, and waited for)
+    const r = await kept(ctx, url, path.startsWith('1170000/') ? 3600 : 43200, (signal) => fetch(url, { headers: { 'user-agent': UA }, redirect: 'manual', signal }),
+      valid, { env, skip: notRegistered, ...(params.artiNm ? { again: [], most: 57000 } : {}) });
     if (notRegistered(r.text)) continue;
     if (r.ok && valid(r.text) && r.text.length < 4194304) return r.text.split(key).join('');
     break;
@@ -392,6 +398,8 @@ async function portalKciWords(env, ctx, words, pageNo, recordCnt) {
   }
   return kciPortalText(env, hold.length, hold.slice((pageNo - 1) * recordCnt, pageNo * recordCnt));
 }
+// the first of these to bring something; null when none does
+const firstOf = (all) => new Promise((done) => { let left = all.length; for (const p of all) p.then((x) => x, () => null).then((x) => { if (x) done(x); else if (!--left) done(null); }); });
 async function lawApi(env, ctx, kind, url) {
   if (!env.LAW_OC) return err('no_key', 503);
   const target = url.searchParams.get('target') || 'law';
@@ -399,19 +407,22 @@ async function lawApi(env, ctx, kind, url) {
   const q = new URLSearchParams({ OC: env.LAW_OC, target, type: 'JSON' });
   for (const [k, v] of url.searchParams) if (LAW_PARAMS.has(k) && v.length <= 200) q.set(k, v);
   const u = `https://www.law.go.kr/DRF/${kind === 'item' ? 'lawService' : 'lawSearch'}.do?${q}`;
-  const primary = await kept(ctx, u, 21600, () => fetch(u, { headers: lawHeaders(env), redirect: 'manual', signal: AbortSignal.timeout(20000) }), realLaw);
-  if (kind === 'search' && target === 'law' && (!primary.ok || !realLaw(primary.text))) {
-    const alt = await portalLaw(env, ctx, q).catch(() => null);
-    if (alt) return alt;
+  const primary = kept(ctx, u, 21600, (signal) => fetch(u, { headers: lawHeaders(env), redirect: 'manual', signal }), realLaw, { env });
+  const given = primary.then((r) => (r.ok && realLaw(r.text) ? passOn(r, env.LAW_OC) : null));
+  if (kind === 'search' && target === 'law') {
+    // the same list by the other road (the portal's 1170000), asked beside when law.go.kr is silent for a while or refuses
+    const quick = await Promise.race([given, pause(WAIT_OLD)]);
+    const won = quick || await firstOf([given, portalLaw(env, ctx, q).catch(() => null)]);
+    if (won) return won;
   }
-  return passOn(primary, env.LAW_OC);
+  return (await given) || passOn(await primary, env.LAW_OC);
 }
 
 // 열린국회정보 (open.assembly.go.kr): one service by its code, parameters passed on (KEY and Type are set here). It answers a
 // request that does not say what is making it with a bare "Bad Request.", so every request here says so (UA).
 const ASSEMBLY_SERVICE = /^[A-Za-z0-9]{6,40}$/;
 const ASM_TTL = { BPMBILLSUMMARY: 30 * 86400, VCONFBILLCONFLIST: 86400, BILLINFODETAIL: 6 * 3600 };   // others: an hour
-const asmGet = (u) => fetch(u, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+const asmGet = (u, signal = AbortSignal.timeout(12000)) => fetch(u, { headers: { 'user-agent': UA, accept: 'application/json' }, signal });
 // a real answer says INFO-000 (rows) or INFO-200 (none); ERROR-… (a missing value, the key, the day's limit: ERROR-337) is not kept
 const realAssembly = (t) => /"CODE"\s*:\s*"INFO-(?:000|200)"|<CODE>INFO-(?:000|200)<\/CODE>/.test(t.slice(0, 1200));
 // one bill's summary or meetings: kept only when there are rows (a bill just received has none yet, and soon will)
@@ -422,7 +433,7 @@ async function assemblyApi(env, ctx, service, url) {
   const q = new URLSearchParams({ KEY: env.ASSEMBLY_KEY, Type: 'json', pIndex: '1', pSize: '20' });
   for (const [k, v] of url.searchParams) if (/^[A-Za-z_]{2,30}$/.test(k) && !/^(KEY|Type)$/i.test(k) && v.length <= 200) q.set(k, v);
   const u = `https://open.assembly.go.kr/portal/openapi/${service}?${q}`;
-  return passOn(await kept(ctx, u, ASM_TTL[service] || 3600, () => asmGet(u), realAssembly), env.ASSEMBLY_KEY);
+  return passOn(await kept(ctx, u, ASM_TTL[service] || 3600, (signal) => asmGet(u, signal), realAssembly, { env }), env.ASSEMBLY_KEY);
 }
 
 /* ---------------- 비교법 원문 ---------------- */
@@ -587,7 +598,9 @@ async function billList(env, law, age) {
   const rows = [];
   for (let page = 1; page <= 3; page++) {
     let d = null;
-    try { const r = await asmGet(asmUrl(env, 'nwbqublzajtcqpdae', { AGE: String(age), BILL_NAME: billAsk(law), pIndex: String(page), pSize: '1000' })); if (r.ok) d = asmRows(await r.text(), 'nwbqublzajtcqpdae'); } catch (e) { d = null; }
+    const u = asmUrl(env, 'nwbqublzajtcqpdae', { AGE: String(age), BILL_NAME: billAsk(law), pIndex: String(page), pSize: '1000' });
+    const r = await askOut((signal) => asmGet(u, signal), { real: realAssembly, again: [4000, 9000], most: 18000 });   // (a thousand rows: longer in coming)
+    if (r.ok) d = asmRows(r.text, 'nwbqublzajtcqpdae');
     if (!d) return null;
     rows.push(...d.rows);
     if (rows.length >= d.total || d.rows.length < 1000) break;
@@ -626,8 +639,8 @@ async function billOne(env, ctx, url) {
   const no = url.searchParams.get('no') || '', id = url.searchParams.get('id') || '';
   if (!/^\d{6,9}$/.test(no) || !/^PRC_[A-Z0-9]{20,40}$/.test(id)) return err('bad_id', 400);
   const [s, m] = await Promise.all([
-    kept(ctx, 'bill-summary:' + no, ASM_TTL.BPMBILLSUMMARY, () => asmGet(asmUrl(env, 'BPMBILLSUMMARY', { BILL_NO: no, pSize: '1' })), realRows),
-    kept(ctx, 'bill-minutes:' + id, ASM_TTL.VCONFBILLCONFLIST, () => asmGet(asmUrl(env, 'VCONFBILLCONFLIST', { BILL_ID: id, pSize: '50' })), realRows),
+    kept(ctx, 'bill-summary:' + no, ASM_TTL.BPMBILLSUMMARY, (signal) => asmGet(asmUrl(env, 'BPMBILLSUMMARY', { BILL_NO: no, pSize: '1' }), signal), realRows, { env }),
+    kept(ctx, 'bill-minutes:' + id, ASM_TTL.VCONFBILLCONFLIST, (signal) => asmGet(asmUrl(env, 'VCONFBILLCONFLIST', { BILL_ID: id, pSize: '50' }), signal), realRows, { env }),
   ]);
   const sd = s.ok ? asmRows(s.text, 'BPMBILLSUMMARY') : null, md = m.ok ? asmRows(m.text, 'VCONFBILLCONFLIST') : null;
   if (!sd && !md) return err('assembly_unavailable', 502);
@@ -656,13 +669,15 @@ async function dataApi(env, ctx, segs, url) {
   if (!segs.every((x) => DATA_SEG.test(x))) return err('bad_service', 400);
   const params = [...url.searchParams].filter(([k, v]) => /^[A-Za-z_][A-Za-z0-9_]{0,40}$/.test(k) && !/^servicekey$/i.test(k) && v.length <= 300);
   let res;
-  const kciSlow = segs[0] === 'B552540';
+  // KCI's article search by title (openApiM310List?artiNm=) reads its whole table, most of a minute: asked once, and waited for;
+  // its other questions are asked again beside after a longer while than the rest
+  const kciSlow = segs[0] === 'B552540', scan = kciSlow && params.some(([k]) => k === 'artiNm');
   for (const key of keys) {
     const q = new URLSearchParams({ serviceKey: key });
     for (const [k, v] of params) q.set(k, v);
     const u = `https://apis.data.go.kr/${segs.join('/')}?${q}`;
-    // KCI's article search by title (openApiM310List?artiNm=) scans its whole table: it can take most of a minute
-    res = await kept(ctx, u, kciSlow ? 86400 : 3600, () => fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(kciSlow ? 58000 : 20000) }), realData);
+    res = await kept(ctx, u, kciSlow ? 86400 : 3600, (signal) => fetch(u, { headers: { 'user-agent': UA }, signal }), realData,
+      { env, skip: notRegistered, ...(scan ? { again: [], most: 58000 } : kciSlow ? { again: [8000], most: 40000 } : {}) });
     if (!notRegistered(res.text)) break;
   }
   return passOn(res, keys);
@@ -683,7 +698,7 @@ async function nlApi(env, ctx, op, url) {
   const q = new URLSearchParams({ [svc[1]]: env.NL_KEY });
   for (const [k, v] of url.searchParams) if (/^[A-Za-z_]{2,30}$/.test(k) && !/^(key|cert_key)$/i.test(k) && v.length <= 300) q.set(k, v);
   const u = `${svc[0]}?${q}`;
-  return passOn(await kept(ctx, u, 86400, () => fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(20000) }), realNl), env.NL_KEY);
+  return passOn(await kept(ctx, u, 86400, (signal) => fetch(u, { headers: { 'user-agent': UA }, signal }), realNl, { env, again: [4000], most: 14000 }), env.NL_KEY);
 }
 
 // 국회도서관 국가학술정보 클라우드 Open API (losi-open.nanet.go.kr): 통합검색 (searchTotal) and 상세보기 (searchView), each asked
@@ -698,11 +713,11 @@ const NANET_OPS = {
   relPublisher: ['relPublisher', NANET_REL], relKeyword: ['relKeyword', NANET_REL],                    // 연관 발행기관·주제어
   trend: ['articleTrend', new Set(['searchTerm', 'searchType', 'searchID', 'searchRange'])],          // 학술정보 추이 (해마다 몇 편)
 };
-const nanetAsk = (env, path, params) => fetch(`http://losi-api.nanet.go.kr/${path}`, {
+const nanetAsk = (env, path, params, signal = AbortSignal.timeout(12000)) => fetch(`http://losi-api.nanet.go.kr/${path}`, {
   method: 'POST',
   headers: { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8', accept: 'application/json', 'user-agent': UA },
   body: new URLSearchParams({ authKey: env.NANET_KEY, ...params }).toString(),
-  signal: AbortSignal.timeout(20000),
+  signal,
 });
 // a search is kept half a day, one record (상세·연구자·주제어) three days; the day's-limit answer ("트랙픽 양이 초과") is not kept
 const realNanet = (t) => /^\s*\{/.test(t) && !/"error"\s*:/.test(t.slice(0, 800));
@@ -716,7 +731,7 @@ async function nanetApi(env, ctx, op, url) {
   if (op === 'view' && !(params.lodID && params.divFlag)) return err('no_id', 400);
   if ((op === 'subject' && !params.lodID) || (op === 'author' && !params.lodID && !params.name_ko)) return err('no_id', 400);
   const ttl = ['view', 'author', 'subject'].includes(op) ? 3 * 86400 : 12 * 3600;
-  return passOn(await kept(ctx, 'nanet:' + svc[0] + ':' + JSON.stringify(Object.entries(params).sort()), ttl, () => nanetAsk(env, svc[0], params), realNanet), env.NANET_KEY);
+  return passOn(await kept(ctx, 'nanet:' + svc[0] + ':' + JSON.stringify(Object.entries(params).sort()), ttl, (signal) => nanetAsk(env, svc[0], params, signal), realNanet, { env, again: [5000], most: 15000 }), env.NANET_KEY);
 }
 
 const xmlText = (s) => String(s || '').replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, '$1').replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d))
@@ -933,7 +948,7 @@ async function kciOai(ctx, url) {
   const q = new URLSearchParams();
   for (const [k, v] of url.searchParams) if (OAI_PARAMS.has(k) && v.length <= 200) q.set(k, v);
   const u = `https://open.kci.go.kr/oai/request?${q}`;
-  return passOn(await kept(ctx, u, 86400, () => fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(30000) }), realKci), '');
+  return passOn(await kept(ctx, u, 86400, (signal) => fetch(u, { headers: { 'user-agent': UA }, signal }), realKci, { again: [], most: 30000 }), '');
 }
 
 const KCI_TEXT = ['title', 'keyword', 'author', 'journal', 'institution', 'affiliation', 'doi'];
@@ -1035,22 +1050,26 @@ async function diagRun(env, cf, from, now = Date.now()) {
   // the shape of each data.go.kr key (never its value): a 64-letter hex key is the portal's newer '일반 인증키'
   const shape = (k) => (k ? { len: k.length, hex: /^[0-9a-f]+$/i.test(k) } : null);
   const out = { at: now, from, colo: cf && cf.colo, country: cf && cf.country, keys: { DATA_GO_KR_KEY: shape(env.DATA_GO_KR_KEY), MOLEG_KEY: shape(env.MOLEG_KEY) }, results: {} };
-  tries.push(['nanet', env.NANET_KEY && (() => nanetAsk(env, 'searchTotal', { searchTerm: '관습헌법', printRowCnt: '1' }))]);
+  tries.push(['nanet', env.NANET_KEY && ((signal) => nanetAsk(env, 'searchTotal', { searchTerm: '관습헌법', printRowCnt: '1' }, signal))]);
   // the owner's Claude key: taken or not, and which models it may use (a list, no tokens spent)
-  tries.push(['anthropic', env.ANTHROPIC_API_KEY && (() => fetch('https://api.anthropic.com/v1/models?limit=100', { headers: { 'x-api-key': env.ANTHROPIC_API_KEY.trim(), 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(12000) }))]);
+  tries.push(['anthropic', env.ANTHROPIC_API_KEY && ((signal) => fetch('https://api.anthropic.com/v1/models?limit=100', { headers: { 'x-api-key': env.ANTHROPIC_API_KEY.trim(), 'anthropic-version': '2023-06-01' }, signal }))]);
   // KCI 논문정보 (공공데이터포털, 한국연구재단): one paper by its number, as the app asks it (by title it does not answer in a minute)
   tries.push(['kciinfo', dataKey(env, ['B552540']) && `https://apis.data.go.kr/B552540/KCIOpenApi/artiInfo/openApiM310List?${new URLSearchParams({ serviceKey: dataKey(env, ['B552540']), pageNo: '1', recordCnt: '1', artiId: 'ART002873432' })}`]);
   tries.push(['moleg', dataKey(env, ['1170000']) && `https://apis.data.go.kr/1170000/law/lawSearchList.do?${new URLSearchParams({ serviceKey: dataKey(env, ['1170000']), target: 'law', query: '공직선거법', numOfRows: '1', pageNo: '1' })}`]);
-  await Promise.all(tries.map(async ([k, u, headers]) => {
+  // a source is asked as the app asks it: once more beside a silent ask, so that one connection left hanging is no failing source.
+  // Three at a time, each with two asks at the most: a request may hold six connections open, and eleven asked at once waited out
+  // their time in the queue
+  const check = async ([k, u, headers]) => {
     if (!u) { out.results[k] ||= { status: 'no key' }; return; }
-    try {
-      const r = typeof u === 'function' ? await u() : await fetch(u, { headers: headers || {}, signal: AbortSignal.timeout(12000) });
-      let t = (await r.text()).slice(0, k === 'anthropic' ? 4000 : 400);
-      for (const key of keys) t = t.split(key).join('');
-      t = t.replace(/\b[0-9A-Fa-f]{64}\b/g, '…');   // a token the answer repeats
-      out.results[k] = { status: r.status, head: t };
-    } catch (e) { out.results[k] = { error: String((e && e.message) || e).slice(0, 200) }; }
-  }));
+    const r = await askOut((signal) => (typeof u === 'function' ? u(signal) : fetch(u, { headers: headers || {}, signal })), { again: [3000], most: 9000 });
+    if (r === NO_ANSWER) { out.results[k] = { error: 'no answer within 9 s' }; return; }
+    let t = r.text.slice(0, k === 'anthropic' ? 4000 : 400);
+    for (const key of keys) t = t.split(key).join('');
+    t = t.replace(/\b[0-9A-Fa-f]{64}\b/g, '…');   // a token the answer repeats
+    out.results[k] = { status: r.status, head: t };
+  };
+  const line = [...tries];
+  await Promise.all([1, 2, 3].map(async () => { while (line.length) await check(line.shift()); }));
   // the cron's check (made elsewhere) does not take the place of a fresh one made from Korea
   const last = from === 'cron' ? await getJ(env, 'diag/last.json') : null;
   if (!(last && last.country === 'KR' && now - last.at < 86400e3)) await env.BUCKET.put('diag/last.json', JSON.stringify(out), { httpMetadata: { contentType: 'application/json' } });
@@ -1064,31 +1083,30 @@ async function diagRun(env, cf, from, now = Date.now()) {
 
 const upstreamErr = (code, status = 502) => Object.assign(new Error(code), { status });
 // one service, its text back. use (the cron's budget: { left }) counts each ask going out
-async function dataAsk(env, path, params, use, read = (r) => r.text()) {
+// (asked by a device: again beside a silent ask, as everywhere; by the cron, once — its asks are counted)
+async function dataAsk(env, path, params, use, how = {}) {   // (how: askOut's again, most, read, where the usual ones do not fit)
   const keys = dataKeys(env, path.split('/'));
   if (!keys.length) throw upstreamErr('no key', 503);
   let out;
   for (const key of keys) {
     if (use) { if (use.left <= 0) throw upstreamErr('budget', 429); use.left--; }
     const u = `https://apis.data.go.kr/${path}?${new URLSearchParams({ serviceKey: key, ...params })}`;
-    let r;
-    try { r = await fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(25000) }); } catch (e) { throw upstreamErr('upstream unreachable', 504); }
-    out = { ok: r.ok, status: r.status, text: await read(r) };
+    out = await askOut((signal) => fetch(u, { headers: { 'user-agent': UA }, signal }), use ? { again: [], most: 25000 } : how);
+    if (out === NO_ANSWER) throw upstreamErr('upstream unreachable', 504);
     if (!notRegistered(out.text)) break;
   }
   if (!out.ok) throw upstreamErr('upstream ' + out.status);
   if (/SERVICE_KEY_IS|LIMITED_NUMBER|OpenAPI_ServiceResponse|<returnReasonCode>/.test(out.text.slice(0, 1500))) throw upstreamErr('upstream refused');
   return out.text;
 }
-// an answer we made from a service's answer, kept at the edge (ttl seconds, or ttl(obj))
-async function keptJson(ctx, id, ttl, make) {
-  const key = new Request(KEPT + 'typed/' + (await sha256hex(id)));
-  const hit = await caches.default.match(key).catch(() => null);
-  if (hit) return hit.json();
-  const obj = await make();
-  const s = typeof ttl === 'function' ? ttl(obj) : ttl;
-  if (s > 0 && ctx) ctx.waitUntil(caches.default.put(key, new Response(JSON.stringify(obj), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${s}` } })).catch(() => {}));
-  return obj;
+// an answer we made from a service's answer (ttl seconds, or ttl(obj)), kept as the others are; obj.kept: when it was made, for an
+// older one given because the service does not answer now
+async function keptJson(env, ctx, id, ttl, make) {
+  let why = null;
+  const ask = () => make().then((obj) => new Response(JSON.stringify(obj), { headers: { 'content-type': 'application/json' } }), (e) => { why = e; throw e; });
+  const r = await kept(ctx, 'typed|' + id, typeof ttl === 'function' ? (t) => ttl(JSON.parse(t)) : ttl, ask, () => true, { env, again: [], most: 28000 });   // (dataAsk asks again by itself)
+  if (!r.ok) throw why || upstreamErr('upstream unreachable', 504);
+  return r.at ? { ...JSON.parse(r.text), kept: r.at } : JSON.parse(r.text);
 }
 const shown = (obj, age = 300) => json(obj, 200, { 'cache-control': `private, max-age=${age}` });
 // a stored JSON in R2 handed on as it is (no parsing here)
@@ -1134,7 +1152,7 @@ async function ccourtApi(env, ctx, op, url) {
       if (!/^(?:19|20)\d{2}$/.test(y) || !/^(?:0?[1-9]|1[0-2])$/.test(mo)) return err('bad_month', 400);
       const month = pad2(Number(mo));
       const slot = (at, time) => ({ at: one(at), date: ymd(at), time: hhmm(time) || hhmm(one(at).slice(8, 12)) });
-      return shown(await keptJson(ctx, `cc/schedule/${y}${month}`, (o) => (o.discuss ? H : 1800), async () => {
+      return shown(await keptJson(env, ctx, `cc/schedule/${y}${month}`, (o) => (o.discuss ? H : 1800), async () => {
         const [s, d] = await Promise.all([
           ccAsk(env, CC + 'getSentenceSchduleList', { year: y, month }),
           ccAsk(env, CD + 'getDscsSchdulList', { year: y, month }).catch(() => null),
@@ -1149,7 +1167,7 @@ async function ccourtApi(env, ctx, op, url) {
       if (!/^\d{12}$/.test(at)) return err('bad_at', 400);
       // that day's results come in on the day: kept half an hour around it, three hours otherwise
       const near = Math.abs(Date.parse(ymd(at) + 'T00:00:00+09:00') - Date.parse(kstDay() + 'T00:00:00+09:00')) <= 2 * 86400e3;
-      return shown(await keptJson(ctx, 'cc/day/' + at, near ? 1800 : H, async () => {
+      return shown(await keptJson(env, ctx, 'cc/day/' + at, near ? 1800 : H, async () => {
         const items = [];
         for (let page = 1; page <= 3; page++) {
           const r = await ccAsk(env, CC + 'getSentenceList', { adjudgeDateTime: at, pageNo: String(page) });
@@ -1173,7 +1191,7 @@ async function ccourtApi(env, ctx, op, url) {
     case 'recent': {   // 최근 주요 결정, newest first, 50 a page
       const page = pageOf(url);
       if (!page) return err('bad_page', 400);
-      return shown(await keptJson(ctx, 'cc/recent/' + page, H, async () => {
+      return shown(await keptJson(env, ctx, 'cc/recent/' + page, H, async () => {
         const r = await ccAsk(env, CC + 'getRecentMainDecsnList', { pageNo: String(page), numOfRows: '50' });
         return { total: r.total, page, items: r.items.map((x) => ({ seq: one(x.seqNo), eventNo: one(x.eventNo), title: one(x.eventNm), date: ymd(x.endDate || x.adjuDate), result: one(x.endResult) })) };
       }));
@@ -1181,7 +1199,7 @@ async function ccourtApi(env, ctx, op, url) {
     case 'outline': {   // one 주요 결정's 개요 (보도자료), as plain text
       const seq = sp.get('seq') || '';
       if (!/^\d{1,12}$/.test(seq)) return err('bad_seq', 400);
-      const o = await keptJson(ctx, 'cc/outline/' + seq, (x) => (x.found ? 86400 : 1800), async () => {
+      const o = await keptJson(env, ctx, 'cc/outline/' + seq, (x) => (x.found ? 86400 : 1800), async () => {
         const r = await ccAsk(env, CC + 'getDecsnOutlineDetail', { seqNo: seq });
         const x = r.items[0];
         if (!x) return { found: false };
@@ -1194,7 +1212,7 @@ async function ccourtApi(env, ctx, op, url) {
     case 'hearings': {   // 주요 변론 일정, newest first, 50 a page
       const page = pageOf(url);
       if (!page) return err('bad_page', 400);
-      return shown(await keptJson(ctx, 'cc/hearings/' + page, H, async () => {
+      return shown(await keptJson(env, ctx, 'cc/hearings/' + page, H, async () => {
         const r = await ccAsk(env, CD + 'getMainDscsSchduleList', { pageNo: String(page), numOfRows: '50' });
         return { total: r.total, page, items: r.items.map((x) => ({ seq: one(x.seqNo), half: one(x.gubun), eventNo: one(x.eventNo), title: one(x.eventNm), date: ymd(x.dscsDate) })) };
       }));
@@ -1202,7 +1220,7 @@ async function ccourtApi(env, ctx, op, url) {
     case 'hearing': {   // one 주요 변론: its dates, the 변론 개요 PDF(s), any text
       const no = one(sp.get('eventNo'));
       if (!EVENT_NO.test(no)) return err('bad_event', 400);
-      return shown(await keptJson(ctx, 'cc/hearing/' + no, 6 * 3600, async () => {
+      return shown(await keptJson(env, ctx, 'cc/hearing/' + no, 6 * 3600, async () => {
         const r = await ccAsk(env, CD + 'getMainDscsSchduleDetail', { eventNo: no });
         return { eventNo: no, items: r.items.map((x) => ({ date: ymd(x.dscsDate), title: one(x.eventNm),
           files: (Array.isArray(x.fileList) ? x.fileList : []).map((f) => ({ name: one(f && f.atchFileNm), url: httpUrl(f && f.atchFileLink) })).filter((f) => f.url),
@@ -1322,7 +1340,7 @@ async function narsReports(env, ctx, url) {
   const page = pageOf(url, NARS_PAGES), ask = [...words].sort((a, b) => b.length - a.length)[0] || '';
   if (!page) return err('bad_page', 400);
   const more = words.length > 1, rows = more ? 100 : 20;
-  return shown(await keptJson(ctx, `nars/${ask}/${kind}/${page}/${rows}`, 6 * 3600, async () => {
+  return shown(await keptJson(env, ctx, `nars/${ask}/${kind}/${page}/${rows}`, 6 * 3600, async () => {
     const q = { pageNo: String(page), numOfRows: String(rows), resultType: 'json' };
     if (ask) q.book_nm = ask;
     if (kind) q.div_cd = kind;
@@ -1522,10 +1540,10 @@ async function acrcBody(env, url) {
   const o = await env.BUCKET.get(key);
   if (o) return storedJson(o, 86400);
   let size = 0;
-  const text = await dataAsk(env, ACRC + 'adjdctexe', { pageNo: '1', numOfRows: '1', incdntNo: no }, null, (r) => {
+  const text = await dataAsk(env, ACRC + 'adjdctexe', { pageNo: '1', numOfRows: '1', incdntNo: no }, null, { again: [9000], most: 27000, read: (r) => {   // (four megabytes: longer in coming)
     size = Number(r.headers.get('content-length')) || 0;
     return r.body ? textWithout(r, 'object') : r.text();
-  });
+  } });
   if (!/<response\b/.test(text.slice(0, 400))) throw upstreamErr('upstream unexpected');
   if (!/^(?:200|0+)$/.test(xtag(text.slice(0, 2000), 'resultCode'))) throw upstreamErr('upstream refused');
   const s = (/<item>([\s\S]*?)<\/item>/.exec(text) || [])[1];
@@ -1647,28 +1665,100 @@ async function diagLast(env) {
     ...(acrc ? { acrc: { months: Object.keys(acrc.months || {}).length, want: ACRC_MONTHS, last: acrc.last || null } } : {}) });
 }
 
-// An outside answer, kept at the edge for ttl seconds when real(text) says it is a real one (not an error, a daily-limit answer
-// or a maintenance page, which go out again next time). id names the question (the URL asked, or a key of our own), hashed.
-const KEPT = 'https://kept.bookshelf.invalid/';
-async function kept(ctx, id, ttl, ask, real) {
-  const key = new Request(KEPT + (await sha256hex(id)));
+/* ---------------- an outside question: asked again beside a silent ask, and its last good answer kept ----------------
+   법제처, 헌재 and the portal answer most questions within two seconds; but now and then a connection is taken and never answered.
+   On 23 December that was one in three, while the same question asked again was answered at once — and the app waited out the
+   whole twenty seconds, and then had nothing. So:
+   askOut()  a question silent for again[0] ms is asked once more beside the first, and once more after again[1]; the first real
+             answer is taken and the others are let go. An ask that fails at once (a refused connection, a 5xx, a page in place of
+             data) brings the next one forward. What the service itself says — its refusal, the day's limit, "none" — is its answer.
+   kept()    an answer real(text) says is a real one (not an error, a daily-limit answer or a maintenance page, which go out again
+             next time) is kept at the edge for ttl seconds — one data centre's own copy — and, when env is given, in the bucket
+             (cache/ask/<hash>), where every device and data centre finds it. The bucket is read while the source is asked: a copy
+             younger than ttl is as good as the edge's and is given at once; an older one is given only when the source fails or has
+             said nothing for WAIT_OLD ms (r.at: when it was kept), while the ask goes on behind for the next time.
+   id names the question (the URL asked, or a key of our own), hashed. skip(text): an answer to hand back as it is, whatever is
+   kept (a key that is not registered: the caller has another). */
+const AGAIN = [2500, 6000], ASK_MOST = 12000;
+const NO_ANSWER = { ok: false, status: 504, type: 'application/json', text: '{"error":"upstream_unreachable"}' };
+const isPage = (t) => /^\s*(?:<!DOCTYPE\s+html|<html)/i.test(t);
+// (the portal's own words for a passing failure — its routing, its time run out, its database — come with status 200)
+const passing = (t) => t.length < 3000 && /returnReasonCode"?\s*[>:]\s*"?0?(?:[1245]|99)\s*["<]/.test(t);
+function askOut(ask, { real = (t) => !!t.trim() && !isPage(t) && !passing(t), again = AGAIN, most = ASK_MOST, read = (up) => up.text() } = {}) {
+  const all = new AbortController(), timers = [];
+  let sent = 0, open = 0, last = null, over = false, done;
+  const out = new Promise((r) => { done = r; });
+  const end = (r) => { if (over) return; over = true; for (const t of timers) clearTimeout(t); done(r); all.abort(); };
+  const said = (r) => (r.ok ? !!r.text.trim() && !isPage(r.text) && !passing(r.text) : r.status >= 400 && r.status < 500 && r.status !== 404 && r.status !== 408);
+  const go = async () => {
+    if (over) return;
+    sent++; open++;
+    let r = null;
+    try { const up = await ask(all.signal); r = { ok: up.ok, status: up.status, type: up.headers.get('content-type'), text: await read(up) }; } catch (e) { r = null; }
+    open--;
+    if (over) return;
+    if (r && ((r.ok && real(r.text)) || said(r))) { end(r); return; }
+    if (r) last = r;
+    if (sent <= again.length) { const at = sent; timers.push(setTimeout(() => { if (sent === at) go(); }, 250 * sent)); } else if (!open) end(last || NO_ANSWER);
+  };
+  again.forEach((ms, i) => timers.push(setTimeout(() => { if (sent === i + 1) go(); }, ms)));
+  timers.push(setTimeout(() => end(last || NO_ANSWER), most));
+  go();
+  out.stop = () => end(last || NO_ANSWER);
+  return out;
+}
+const KEPT = 'https://kept.bookshelf.invalid/', ASKED = 'cache/ask/', ASKED_MAX = 256 * 1024, ASKED_DAYS = 45, WAIT_OLD = 3000;
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const askStore = (env) => (env ? (env.MAIN || env).BUCKET : null);   // (the rooms ask the same questions: one keep for all)
+async function kept(ctx, id, ttl, ask, real, { env = null, skip = null, again, most } = {}) {
+  const hash = await sha256hex(id), key = new Request(KEPT + hash), store = askStore(env);
   const hit = await caches.default.match(key).catch(() => null);
   if (hit) return { ok: true, status: 200, type: hit.headers.get('content-type'), text: await hit.text() };
-  let up;
-  try { up = await ask(); } catch (e) { return { ok: false, status: 504, type: 'application/json', text: JSON.stringify({ error: 'upstream_unreachable' }) }; }
-  const text = await up.text();
-  const out = { ok: up.ok, status: up.status, type: up.headers.get('content-type'), text };
-  if (up.ok && ttl > 0 && text.length <= 4 * 1024 * 1024 && real(text)) {
-    ctx.waitUntil(caches.default.put(key, new Response(text, { headers: { 'content-type': out.type || 'text/plain; charset=utf-8', 'cache-control': `public, max-age=${ttl}` } })).catch(() => {}));
+  const later = (w) => ctx.waitUntil(w.catch(() => {}));
+  const atEdge = (r, secs) => later(caches.default.put(key, new Response(r.text, { headers: { 'content-type': r.type || 'text/plain; charset=utf-8', 'cache-control': `public, max-age=${secs}` } })));
+  const bare = (t) => [env && env.LAW_OC, env && env.DATA_GO_KR_KEY, env && env.MOLEG_KEY, env && env.ASSEMBLY_KEY, env && env.NL_KEY, env && env.NANET_KEY].reduce((s, k) => (k ? s.split(k).join('') : s), t);
+  const good = (r) => r.ok && real(r.text), secs = (r) => (typeof ttl === 'function' ? ttl(r.text) : ttl);
+  const asking = askOut(ask, { real, again, most });
+  const asked = asking.then((r) => {
+    if (good(r) && secs(r) > 0 && r.text.length <= 4 * 1024 * 1024) {
+      atEdge(r, secs(r));
+      if (store && r.text.length <= ASKED_MAX) later(store.put(ASKED + hash, bare(r.text), { httpMetadata: { contentType: r.type || 'text/plain; charset=utf-8' } }));
+    }
+    return r;
+  });
+  if (!store) return asked;
+  const old = store.get(ASKED + hash).then(async (o) => (o ? { ok: true, status: 200, type: (o.httpMetadata && o.httpMetadata.contentType) || null, text: await o.text(), at: new Date(o.uploaded).getTime() } : null)).catch(() => null);
+  const young = (c) => c && Date.now() - c.at < secs(c) * 1000, never = new Promise(() => {});
+  const r = await Promise.race([asked, old.then((c) => (young(c) ? c : never)), Promise.all([old, pause(WAIT_OLD)]).then(([c]) => c || never)]);
+  if (r.at) {
+    if (!young(r)) { later(asked); return r; }
+    asking.stop();
+    atEdge(r, Math.max(60, Math.floor(secs(r) - (Date.now() - r.at) / 1000)));
+    return { ...r, at: 0 };
   }
-  return out;
+  return good(r) || (skip && skip(r.text)) ? r : (await old) || r;
+}
+// what was kept in the bucket and not asked for since is let go after ASKED_DAYS (by the cron, once a day: one sixteenth of them a
+// night, by the first letter of their hashes, so that each is looked at however many there are)
+async function askedSweep(env, now = Date.now()) {
+  const prefix = ASKED + '0123456789abcdef'[Math.floor(now / 86400e3) % 16];
+  let cursor, gone = 0;
+  for (let i = 0; i < 5; i++) {
+    const l = await env.BUCKET.list({ prefix, cursor, limit: 1000 });
+    const old = l.objects.filter((o) => o.uploaded && now - new Date(o.uploaded).getTime() > ASKED_DAYS * 86400e3).map((o) => o.key);
+    if (old.length) { await deleteMany(env, old); gone += old.length; }
+    if (!l.truncated) break;
+    cursor = l.cursor;
+  }
+  return gone;
 }
 // the answer as it came, with the key taken out wherever it is echoed (links in the answer carry it)
 function passOn(res, key) {
   let text = res.text;
   if (text.length > 4 * 1024 * 1024) return err('too_large', 502);
   for (const k of [].concat(key || [])) if (k) text = text.split(k).join('');
-  return new Response(text, { status: res.ok ? 200 : 502, headers: { 'content-type': res.type || 'application/json; charset=utf-8', 'cache-control': 'private, max-age=600' } });
+  // (x-kept: an answer kept from before, given because its source did not answer now — and when it was kept)
+  return new Response(text, { status: res.ok ? 200 : 502, headers: { 'content-type': res.type || 'application/json; charset=utf-8', 'cache-control': `private, max-age=${res.at ? 60 : 600}`, ...(res.at ? { 'x-kept': new Date(res.at).toISOString() } : {}) } });
 }
 
 /* ---------------- sign-in ---------------- */
@@ -1717,7 +1807,6 @@ async function checkPin(req, env, ctx, pinIn, test) {   // (test: the check of w
   const addr = (await sha256hex(env.PEPPER + ':addr:' + (req.headers.get('cf-connecting-ip') || 'local'))).slice(0, 20);
   const mine = 'auth/try/' + addr + '/', every = 'auth/tryall/';
   const name = String(now).padStart(15, '0') + '-' + token().slice(0, 10);
-  const later = (w) => { if (ctx && ctx.waitUntil) ctx.waitUntil(w.catch(() => {})); else return w.catch(() => {}); };
   const lockedUntil = (list) => list[Math.max(0, list.length - TRY_IP)].at + TRY_HOUR;   // when fewer than TRY_IP are left in the hour
   // the try is written down before anything is counted (tries made at once all count one another), for this address and for
   // everyone; then both are counted: two waits on the bucket, not four
@@ -1726,7 +1815,7 @@ async function checkPin(req, env, ctx, pinIn, test) {   // (test: the check of w
   // this address
   const old = here.filter((t) => t.at <= now - TRY_HOUR).map((t) => t.key);
   const recent = here.filter((t) => t.at > now - TRY_HOUR);
-  if (old.length) await later(deleteMany(env, old));
+  if (old.length) await behind(ctx, deleteMany(env, old));
   if (recent.length > TRY_IP) {   // (a try refused here counts for nobody)
     await deleteMany(env, [mine + name, every + name]);
     const others = recent.filter((t) => t.key !== mine + name);
@@ -1734,7 +1823,7 @@ async function checkPin(req, env, ctx, pinIn, test) {   // (test: the check of w
   }
   // everyone
   const oldAll = all.filter((t) => t.at <= now - TRY_HOUR).map((t) => t.key);
-  if (oldAll.length) await later(deleteMany(env, oldAll.slice(0, 900)));
+  if (oldAll.length) await behind(ctx, deleteMany(env, oldAll.slice(0, 900)));
   const recentAll = all.filter((t) => t.at > now - TRY_HOUR);
   if (recentAll.length > TRY_ALL && !(await env.BUCKET.head('auth/known/' + addr))) {
     const slot = Math.floor(now / TRY_SLOT);
@@ -1749,11 +1838,12 @@ async function checkPin(req, env, ctx, pinIn, test) {   // (test: the check of w
     const left = TRY_IP - recent.length;
     return { res: left > 0 ? err('pin', 401, { left }) : err('locked', 429, { left: 0, until: lockedUntil(recent) }) };
   }
-  return { ok: true, done: async () => {   // (the two at once: they touch different keys)
-    await Promise.all([deleteMany(env, [...here.map((t) => t.key), every + name, 'auth/fails.json']),   // (auth/fails.json: the counter of before)
-      env.BUCKET.put('auth/known/' + addr, String(now))]);
-  } };
+  return { ok: true, done: () => behind(ctx, Promise.all([   // (behind the answer: nothing said in it depends on these)
+    deleteMany(env, [...here.map((t) => t.key), every + name, 'auth/fails.json']),   // (auth/fails.json: the counter of before)
+    env.BUCKET.put('auth/known/' + addr, String(now))])) };
 }
+// work the answer does not wait for: done after it has gone out (where the runtime lets it), its failure nobody's
+async function behind(ctx, w) { w = Promise.resolve(w).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(w); else await w; }
 
 async function login(req, env, ctx) {
   if (!pinConfigured(env)) return err('not_configured', 503);
@@ -1783,14 +1873,16 @@ function deviceSave(rec) { const { key, ...rest } = rec; return rest; }
 async function unlock(req, env, ctx, dev) {
   if (!pinConfigured(env)) return err('not_configured', 503);
   const body = await readJSON(req, 4096);
-  const c = await checkPin(req, env, ctx, body.pin, roomTest(env));
+  const [c, there] = await Promise.all([checkPin(req, env, ctx, body.pin, roomTest(env)), env.BUCKET.head(dev.key)]);
   if (!c.ok) return c.res;
   await c.done();
-  if (!(await env.BUCKET.head(dev.key))) return err('auth', 401);   // (signed out meanwhile: not brought back)
   const now = Date.now();
   const rec = { ...deviceSave(dev), seen: now, unlocked: now, lock: body.lock !== false };
-  await env.BUCKET.put(dev.key, JSON.stringify(rec));
-  return json({ ok: true, lock: rec.lock, ttl: UNLOCK_TTL });
+  // (written over the record that is there, and never where one was: a device signed out meanwhile is not brought back)
+  for (let o = there; o; o = await env.BUCKET.head(dev.key)) {
+    if ((await env.BUCKET.put(dev.key, JSON.stringify(rec), { onlyIf: onlyOver(o.etag) })) !== null) return json({ ok: true, lock: rec.lock, ttl: UNLOCK_TTL });
+  }
+  return err('auth', 401);
 }
 async function setLock(env, dev) {
   if (!(await env.BUCKET.head(dev.key))) return err('auth', 401);
@@ -2201,7 +2293,7 @@ async function commit(env, ctx, ops, dev, inner = false) {
     idx.rev = (idx.rev || 0) + 1; idx.updated = now; idx.snap = today;
     const put = await env.BUCKET.put('lib/index.json', JSON.stringify(idx), {
       httpMetadata: { contentType: 'application/json' },
-      onlyIf: etag ? { etagMatches: etag } : undefined,
+      onlyIf: onlyOver(etag),
     });
     if (put === null) { await new Promise((r) => setTimeout(r, 40 + Math.random() * 120)); continue; }   // someone wrote first: redo on the new copy
     if (purge.length) {
@@ -2272,7 +2364,7 @@ async function atticEdit(env, fn) {
   for (let attempt = 0; attempt < 8; attempt++) {
     const { list, etag } = await atticLoad(env);
     if (!fn(list)) return list;
-    const put = await env.BUCKET.put(ATTIC, JSON.stringify(list), { httpMetadata: { contentType: 'application/json' }, onlyIf: etag ? { etagMatches: etag } : undefined });
+    const put = await env.BUCKET.put(ATTIC, JSON.stringify(list), { httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(etag) });
     if (put !== null) return list;
     await new Promise((r) => setTimeout(r, 30 + Math.random() * 90));
   }
@@ -2686,7 +2778,7 @@ async function bundleKeep(env, pack, tags) {
     const drop = Object.keys(man.bins).filter((b) => !used.has(b));
     for (const b of drop) delete man.bins[b];
     man.at = Date.now();
-    const put = await env.BUCKET.put(BUNDLE_MAN, JSON.stringify(man), { httpMetadata: { contentType: 'application/json' }, ...(etag ? { onlyIf: { etagMatches: etag } } : {}) });
+    const put = await env.BUCKET.put(BUNDLE_MAN, JSON.stringify(man), { httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(etag) });
     if (put) {
       // (and bins no manifest names — a device that lost the race above, a manifest written over — once ten minutes old)
       const l = await env.BUCKET.list({ prefix: BUNDLE_DIR, limit: 1000 }).catch(() => ({ objects: [] }));
@@ -2801,7 +2893,7 @@ async function writeHistoryPut(req, env) {
     for (const e of inc) if (!e.del && !gone.has(e.id)) { const was = by.get(e.id); if (!was || e.at >= was.at) by.set(e.id, e); }
     const list = [...by.values()].sort((a, b) => b.at - a.at).slice(0, HIST_KEEP);
     const next = { v: 1, list, gone: [...gone].slice(-HIST_GONE), at: Date.now() };
-    const put = await env.BUCKET.put(HIST_KEY, JSON.stringify(next), { httpMetadata: { contentType: 'application/json' }, ...(etag ? { onlyIf: { etagMatches: etag } } : {}) });
+    const put = await env.BUCKET.put(HIST_KEY, JSON.stringify(next), { httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(etag) });
     if (put) return json({ list: next.list, gone: next.gone });
   }
   return err('busy', 409);
@@ -2921,7 +3013,7 @@ async function restoreMarks(req, env, id) {
     marks.sort((a, c) => (a.p - c.p) || ((a.rects?.[0]?.[1] ?? 0) - (c.rects?.[0]?.[1] ?? 0)));
     const next = { rev: (cur.rev || 0) + 1, updated: now, snap: kstDay(now), marks };
     const put = await env.BUCKET.put('marks/' + id + '.json', JSON.stringify(next), {
-      httpMetadata: { contentType: 'application/json' }, onlyIf: o ? { etagMatches: o.etag } : undefined,
+      httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(o && o.etag),
     });
     if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
     return json({ ...next, tag: put.etag });
@@ -2944,7 +3036,7 @@ async function putMarks(req, env, id) {
     const marks = [...byId.values()].filter((x) => !x.del || x.t > keepDeleted).sort((a, b) => (a.p - b.p) || ((a.rects?.[0]?.[1] ?? 0) - (b.rects?.[0]?.[1] ?? 0)));
     const next = { rev: (cur.rev || 0) + 1, updated: Date.now(), snap: today, marks };
     const put = await env.BUCKET.put('marks/' + id + '.json', JSON.stringify(next), {
-      httpMetadata: { contentType: 'application/json' }, onlyIf: o ? { etagMatches: o.etag } : undefined,
+      httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(o && o.etag),
     });
     if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
     return json({ ...next, tag: put.etag });
@@ -3146,7 +3238,7 @@ async function writeCountIn(env, d, usd = 0) {
     if (d > 0 && writeCap(env) && n >= writeCap(env)) return { n, usd: spent, full: 'daily_cap' };
     if (d > 0 && writeBudget(env) && spent >= writeBudget(env)) return { n, usd: spent, full: 'daily_budget' };
     const next = { day, n: Math.max(0, n + d), usd: Math.round((spent + usd) * 1e4) / 1e4 };
-    const put = await env.BUCKET.put('write/use.json', JSON.stringify(next), { httpMetadata: { contentType: 'application/json' }, onlyIf: o ? { etagMatches: o.etag } : undefined });
+    const put = await env.BUCKET.put('write/use.json', JSON.stringify(next), { httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(o && o.etag) });
     if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
     return { n: next.n, usd: next.usd };
   }
@@ -3653,7 +3745,7 @@ async function putPrefs(req, env) {
     const now = Date.now(), old = now - FAV_GONE_DAYS * 86400e3, live = [];
     for (const [k, v] of Object.entries(cur.fav)) { if (!v.on && v.at < old) delete cur.fav[k]; else if (v.on) live.push(k); }
     if (live.length > FAV_LIVE) { live.sort((a, b) => cur.fav[a].at - cur.fav[b].at); for (const k of live.slice(0, live.length - FAV_LIVE)) cur.fav[k] = { at: Math.max(now, cur.fav[k].at + 1), on: false }; }
-    const put = await env.BUCKET.put('prefs.json', JSON.stringify(cur), { httpMetadata: { contentType: 'application/json' }, onlyIf: o ? { etagMatches: o.etag } : undefined });
+    const put = await env.BUCKET.put('prefs.json', JSON.stringify(cur), { httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(o && o.etag) });
     if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
     // (the bookmarks go back only to a body that sent some: they are the large part, and only that device merges them now)
     return json({ hidden: cur.hidden, ui: cur.ui, ...(hasFav ? { fav: cur.fav } : {}) });
@@ -3682,7 +3774,7 @@ async function putState(req, env) {
     }
     const ids = Object.keys(cur.files);
     if (ids.length > 6000) { ids.sort((a, b) => cur.files[a].at - cur.files[b].at); for (const id of ids.slice(0, ids.length - 6000)) delete cur.files[id]; }
-    const put = await env.BUCKET.put('state.json', JSON.stringify(cur), { httpMetadata: { contentType: 'application/json' }, onlyIf: o ? { etagMatches: o.etag } : undefined });
+    const put = await env.BUCKET.put('state.json', JSON.stringify(cur), { httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(o && o.etag) });
     if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
     return json(cur);
   }
@@ -3857,13 +3949,15 @@ async function logLogin(req, env, ctx) {
   const body = await readJSON(req, 4096);
   const pass = String(body.password || '');
   if (!pass || pass.length > 200) return err('pin', 401, { left: null });
-  const c = await checkPin(req, env, ctx, pass, async (x) => sameHex(await sha256hex(env.LOG_SALT + ':log:' + x), env.LOG_PASS_HASH));
-  if (!c.ok) return c.res;
-  const now = Date.now(), t = token();
-  // (this address's tries cleared and the session made at once: one wait, not three. And the post the password was typed for,
-  // where one was — read only now that the password is known to be right: it comes with the key, not after another trip)
+  // The session, and the post the password was typed for where one was, are got ready while the password is checked — for a wrong one
+  // too, so that the time taken tells nothing — and handed over only when it is right; a session made for a wrong one, whose key
+  // nobody ever had, is taken away again. So a sign-in waits for the bucket twice, not four times (it is on the other side of the Pacific)
+  const now = Date.now(), t = token(), key = 'log/sessions/' + (await sha256hex(t));
+  const made = env.BUCKET.put(key, JSON.stringify({ created: now, exp: now + LOG_TTL }));
   const want = typeof body.p === 'string' && LOG_ID.test(body.p) ? env.BUCKET.get('log/posts/' + body.p + '.json').then(async (o) => o && logPostOut(await o.json(), o.etag)).catch(() => null) : null;
-  const [post] = await Promise.all([want, c.done(), env.BUCKET.put('log/sessions/' + (await sha256hex(t)), JSON.stringify({ created: now, exp: now + LOG_TTL }))]);
+  const c = await checkPin(req, env, ctx, pass, async (x) => sameHex(await sha256hex(env.LOG_SALT + ':log:' + x), env.LOG_PASS_HASH));
+  if (!c.ok) { await behind(ctx, made.catch(() => {}).then(() => env.BUCKET.delete(key))); return c.res; }
+  const [post] = await Promise.all([want, made, c.done()]);
   // (sessions that have lapsed are cleared away, after the answer has gone)
   const sweep = (async () => {
     const l = await env.BUCKET.list({ prefix: 'log/sessions/', limit: 200 }), old = [];
@@ -4356,7 +4450,7 @@ async function labLawThen(env, ctx, url) {
   const q = new URLSearchParams({ OC: env.LAW_OC, target, type: 'JSON' });
   for (const [k, v] of url.searchParams) if (LAW_PARAMS.has(k) && v.length <= 200) q.set(k, v);
   const u = `https://www.law.go.kr/DRF/${kind}.do?${q}`;
-  const res = await kept(ctx, u, 21600, () => fetch(u, { headers: lawHeaders(env), redirect: 'manual', signal: AbortSignal.timeout(15000) }), realLaw);
+  const res = await kept(ctx, u, 21600, (signal) => fetch(u, { headers: lawHeaders(env), redirect: 'manual', signal }), realLaw, { env });
   if (res.ok && !realLaw(res.text)) return err('law_refused', 502);   // (its 200 with {"result": "…실패…"}: not an answer)
   return passOn(res, env.LAW_OC);
 }
