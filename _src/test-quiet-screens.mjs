@@ -16,7 +16,7 @@ for (const dir of DIRS) {
     const bare = { d: { sentence: [], discuss: [] } };
     const show = async (now, next) => {
       let n = 0;
-      const m = await loadShelf(dir, 'ccnews.js', { esc: String }, { expose: ['sunView'], replace: { get: async () => { const r = [bare, now, next][n++]; if (!r) throw new Error('down'); return r; } } });
+      const m = await loadShelf(dir, ['ccnews.js', 'court.js'], { esc: String }, { expose: ['sunView'], replace: { get: async () => { const r = [bare, now, next][n++]; if (!r) throw new Error('down'); return r; } }, importsFor: { 'court.js': { get: null } } });
       return months(await m.sunView({ date: null }));
     };
     const NONE = '선고 일정이 아직 없습니다', DOWN = '일정을 불러오지 못했습니다';

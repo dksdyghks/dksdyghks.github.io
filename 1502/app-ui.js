@@ -5,7 +5,7 @@ import { markName } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
 import { paperOrigins } from './app-paper-sheet.js';
-import { courtSheet, ruleSheet, holdingSheet, caseSheet } from './app-bills.js';
+import { courtSheet, courtPost, ruleSheet, holdingSheet, caseSheet } from './app-bills.js';
 import { doOps } from './app-list.js';
 import { openFile, closeReader } from './app-reading.js';
 import { locked, infoOf, pubText, suggestLess, askedInfo, fillPaperInfo, hasAuthor } from './app-paper-info.js';
@@ -233,7 +233,7 @@ function leaveSheet() {
   closeSheet(true); sheetFrom = null;
 }
 function reopenSheet(rec) {
-  const go = { paper: paperOrigins.get(rec.key), case: () => caseSheet(rec.no, rec.trail || [], rec.hint || {}), court: () => courtSheet(rec.no, rec.trail || []), holding: () => holdingSheet(rec.seq, rec.title, rec.q || '', rec.trail || []), rule: () => rec.row && ruleSheet(rec.t, rec.row) }[rec.kind];
+  const go = { paper: paperOrigins.get(rec.key), case: () => caseSheet(rec.no, rec.trail || [], rec.hint || {}), court: () => courtSheet(rec.no, rec.trail || []), post: () => courtPost(rec.ref), holding: () => holdingSheet(rec.seq, rec.title, rec.q || '', rec.trail || []), rule: () => rec.row && ruleSheet(rec.t, rec.row) }[rec.kind];
   if (!go) return false;
   go();
   const box = document.querySelector('.sheet-wrap .sheet'), y = rec.scroll || 0;

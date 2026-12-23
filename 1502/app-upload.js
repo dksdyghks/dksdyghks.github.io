@@ -144,7 +144,9 @@ function takeOpened() {
 }
 // known: a paper put in from its own sheet (a catalogue's record the owner chose) — { name, title, authors, doi, line }: when the PDF is
 // that paper (KCI's own file of it, or its first pages bear the title and authors), its name and line are written as the record has them
-// how: { open } a file to be read once it is in; { tell } a word when it is in, should a sheet or a paper being read hide the panel
+// how: { open } a file to be read once it is in; { tell } a word when it is in, should a sheet or a paper being read hide the panel;
+// { given } it bears the name its source gives it and is no paper (a judgment, by its citation): nothing read in it, now or later,
+// renames it or takes it for one; { done(there) } once it is in, or is not
 async function upload(fileList,kciOriginal='',known=null,how={}) {
   const pdfs = fileList.filter((f) => /\.(?:pdf|hwpx?)$/i.test(f.name) || f.type === 'application/pdf');
   const skipped = fileList.length - pdfs.length;
@@ -171,6 +173,7 @@ function pumpUploads() {
 // what an upload was for, once it is in (or was there already)
 function settled(u) {
   const id = u.status === 'done' ? u.id : u.status === 'dup' ? u.have : null, there = !!id && !!fileById(id);
+  if (u.done) u.done(there);
   if (u.open) { if (there && !S.readerId && !lockShown) openFile(id); return; }
   if (!u.tell || !document.querySelector('.reader-host, .sheet-wrap') || S.uploads.some((x) => x.tell && !['done', 'dup', 'error'].includes(x.status))) return;   // (one word for all of them, at the last)
   if (there) toast(u.status === 'dup' ? '이미 책장에 있습니다' : '책장에 넣었습니다', 6000, { label: '열기', fn: () => { closeSheet(); openFile(id); } });
@@ -236,7 +239,7 @@ async function uploadOne(u) {
     // hold is named by its first page where that is sure (biblio.confirm: two witnesses); what is not is looked up in the
     // catalogues next (libraryInfo), and offered if they do not bear it out
     let first = null, c = null, rec = null;
-    try {
+    if (!u.given) try {
       const p1 = (await pdfkit.pageItems(doc, 0)).page;
       const p2 = pages > 1 ? (await pdfkit.pageItems(doc, 1)).page : null;
       first = await nameFromBand(doc, p1, p2, naming.withFileName(naming.readFirstPages(p1, p2, await morePages(doc), await kci.names()), u.orig || u.name), u.orig || u.name);
@@ -263,7 +266,7 @@ async function uploadOne(u) {
     await api.uploadFile(id, new Blob([buf], { type: 'application/pdf' }), (p) => { u.p = p; renderUploads(); });
     if (thumb) { try { await api.putMeta(id, 'thumb', thumb, 'image/jpeg'); await store.put('thumbs', id, thumb); } catch (e) { thumb = null; } }
     const line = !u.sure && rec ? rec.line : null;
-    const add = (folder) => api.ops([{ op: 'addFile', file: { id, name: u.name, orig: u.orig, folder, size: buf.byteLength, pages, thumb: !!thumb, text: false } }, ...(line ? [{ op: 'updateFile', id, set: { paper: line, suggest: null } }] : [])]);
+    const add = (folder) => api.ops([{ op: 'addFile', file: { id, name: u.name, orig: u.orig, folder, size: buf.byteLength, pages, thumb: !!thumb, text: false } }, ...(line ? [{ op: 'updateFile', id, set: { paper: line, suggest: null } }] : u.given ? [{ op: 'updateFile', id, set: { nameLock: true, paper: null, paperLock: true, suggest: null } }] : [])]);
     let r = await add(u.folder);
     if (!r.results[0].ok && r.results[0].error === 'no_folder') r = await add(null);
     S.index = r.index; if (line) S.info[id] = line;
@@ -291,7 +294,7 @@ async function uploadOne(u) {
     } catch (e) { /* search will not include this file */ }
     doc.destroy();
     await store.put('kv', 'index', S.index);
-    readings.set(id, first); if (!u.sure && !rec) { await confirmLater(id); upNew.add(id); }
+    if (!u.given) { readings.set(id, first); if (!u.sure && !rec) { await confirmLater(id); upNew.add(id); } }
     set('done');
     renderBg();
     libSoon();   // what its first page did not say: asked of the libraries now, not at the next start

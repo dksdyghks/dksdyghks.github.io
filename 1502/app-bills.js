@@ -1,5 +1,6 @@
 // 책장 (app.js's part): 국회 계류 법안
-import { cases, laws, bills, moleg, rules, pfind, $, esc, el, unreached, offline, S, I, fileById } from './app.js';
+import * as api from './api.js';
+import { cases, laws, bills, moleg, rules, pfind, ccnews, $, esc, el, unreached, offline, S, I, fileById } from './app.js';
 import { setText, patchList, render, labnext } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
 import { snipsHtml, pageHits } from './app-search.js';
@@ -10,6 +11,7 @@ import { hintOf, lawErr, goneText } from './app-law-screens.js';
 import { linkByl, copyText } from './app-tables.js';
 import { compareFile, openFile } from './app-reading.js';
 import { printedPage } from './app-marks.js';
+import { upload } from './app-upload.js';
 import { nav, noteScroll, toast, sheetRec, leaveSheet, sheet, nameHtml, shownName } from './app-ui.js';
 /* ---------- 국회 계류 법안 ---------- */
 // Under an article, the bills now before the Assembly that would change it; under a whole law, all of them, newest first.
@@ -323,9 +325,14 @@ function courtSheet(no, trail = []) {
     appendShelfCites(box, bare, '내 책장에서 이 판결을 인용한 곳', '이 판결을', (rs) => { if (box.isConnected) courtDayLine(body, no, rs); });
     aboutSec(box, bare);
   };
-  laws.courtCase(no).then((d) => {
+  // 대법원's judgments of these weeks stand in its own news alone (court.js): drawn from there at once; an older one is looked for
+  // there when the collections do not have it
+  const near = ccnews.known(askedCourt);
+  const orNews = (why) => ccnews.find(askedCourt).catch(() => null).then((x) => { if (!box.isConnected) return; if (x) newsJudgment(box, x); else missing(why); });
+  if (near && ccnews.recent(near)) newsJudgment(box, near);
+  else laws.courtCase(no).then((d) => {
     if (!box.isConnected) return;
-    if (!d) { missing(askedCourt.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : COURT_NONE); return; }
+    if (!d) { orNews(askedCourt.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : COURT_NONE); return; }
     h.textContent = laws.courtCite(d); body.innerHTML = cases.judgmentView(d); cases.wireCase(body, d);
     if (typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 2/4 (인용 관계 지도: 판결)
     linkByl(body, '', d.date || '');
@@ -335,10 +342,68 @@ function courtSheet(no, trail = []) {
     add.onclick=()=>showEvidence({kind:'판결',title:d.name||no,cite:laws.courtCite(d),url:laws.lawGoKr.case(bare)});
     appendShelfCites(box, bare, '내 책장에서 이 판결을 인용한 곳', '이 판결을');
     aboutSec(box, bare);
-  }, (e) => { if (box.isConnected) missing(lawErr(e)); });
+  }, (e) => orNews(lawErr(e)));
   sheetLinks(box, (to) => courtSheet(to, [...trail, no]), no,
     chainBack(() => returnFromCitation(trail,()=>courtSheet(trail[trail.length-1],trail.slice(0,-1)))),
     (to)=>caseSheet(to,[...trail,{kind:'court',no}]));
+}
+/* A judgment as the Supreme Court's news has it (court.js): what the day's list says of it at once, then its own posting — the
+   법리 and how the court reasoned — and the judgment itself, opened or put on the shelf. */
+function newsJudgment(box, x) {
+  const body = $('.cs-body', box), cite = laws.courtCite(ccnews.cite(x));
+  $('h2', box).textContent = cite;
+  body.innerHTML = ccnews.judgmentHtml(x);
+  const cp = $('.cs-copy', box), add = $('.ev-add', box);
+  cp.hidden = add.hidden = false;
+  cp.onclick = () => copyText(cite);
+  add.onclick = () => showEvidence({ kind: x.kind, title: x.name || x.no, cite, url: ccnews.source(x) });
+  const rest = () => ccnews.more(x).then((m) => {
+    const at = $('.ct-more', body); if (!box.isConnected || !at) return;
+    if (!m) { at.innerHTML = `<p class="cs-wait">법리와 ${x.kind}문은 ${ccnews.recent(x) ? '아직 ' : ''}게시되지 않았습니다</p>`; return; }
+    const pdf = (m.files || []).find((f) => /\.pdf$/.test(f.url));
+    at.outerHTML = (pdf ? `<div class="ct-acts"><a class="btn ghost ct-file" href="${esc(pdf.url)}" target="_blank" rel="noopener">${x.kind}문 PDF</a><button type="button" class="btn ghost ct-put">책장에 넣기</button></div>` : '') + ccnews.reasonHtml(x, m.text);
+    const put = $('.ct-put', body); if (put) put.onclick = () => putJudgment(put, pdf.url, cite, x.kind + '문');
+  }, (e) => {
+    const at = $('.ct-more', body); if (!box.isConnected || !at) return;
+    at.innerHTML = `<p class="cs-wait">${e && e.code === 'offline' ? `인터넷에 연결되면 법리와 ${x.kind}문을 볼 수 있습니다` : `지금은 법리와 ${x.kind}문을 불러오지 못했습니다 · <button type="button" class="law-eg">다시 불러오기</button>`}</p>`;
+    const b = $('button', at); if (b) b.onclick = () => { at.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; rest(); };
+  });
+  rest();
+}
+async function putJudgment(btn, url, name, what) {
+  if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = '받는 중…';
+  const again = (msg) => { btn.disabled = false; btn.textContent = '책장에 넣기'; toast(msg); };
+  try {
+    const got = await api.paperPdf({ court: url });
+    if (!got || !got.blob) { again(`지금은 ${what}을 받지 못했습니다 · ‘${what} PDF’로 열어 보세요`); return; }
+    btn.textContent = '넣는 중…';
+    upload([new File([got.blob], name.replace(/[\\/:*?"<>|]+/g, ' ') + '.pdf', { type: 'application/pdf' })], '', null,
+      { given: true, tell: true, done: (there) => { btn.disabled = there; btn.textContent = there ? '넣었습니다' : '책장에 넣기'; } });
+  } catch (e) { again(e && e.code === 'offline' ? '인터넷에 연결되면 받을 수 있습니다' : `지금은 ${what}을 받지 못했습니다`); }
+}
+// one of the lower courts' 주요 판결, as that court posted it (ref: 'number:court'); the judgment is on its own page there
+function courtPost(ref) {
+  const [seq, code] = String(ref).split(':');
+  const box = sheetRec({ kind: 'post', ref }, `<div class="cs-head"><h2>전국법원 주요판결</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><a class="btn ghost" href="${esc(ccnews.lowerPage({ seq, code }))}" target="_blank" rel="noopener">판결문 · 법원 홈페이지</a><button class="btn ghost cs-copy" hidden>인용 복사</button><button type="button" class="btn ghost ev-add" hidden>근거 담기</button></div>`);
+  box.classList.add('case-sheet');
+  const body = $('.cs-body', box);
+  const read = () => ccnews.post(seq, code).then((x) => {
+    if (!box.isConnected) return;
+    const c = ccnews.postCase(x), cp = $('.cs-copy', box), add = $('.ev-add', box);
+    body.innerHTML = ccnews.postHtml(x);
+    if (!c) { $('h2', box).textContent = `${x.court} 주요판결`; return; }
+    const cite = laws.courtCite(c); $('h2', box).textContent = cite;
+    cp.hidden = add.hidden = false;
+    cp.onclick = () => copyText(cite);
+    add.onclick = () => showEvidence({ kind: c.kind, title: c.name || x.title, cite, url: ccnews.lowerPage(x) });
+  }, (e) => {
+    if (!box.isConnected) return;
+    body.innerHTML = `<p class="cs-wait">${e && e.code === 'offline' ? '인터넷에 연결되면 볼 수 있습니다' : '지금은 불러오지 못했습니다 · <button type="button" class="law-eg">다시 불러오기</button>'}</p>`;
+    const b = $('button', body); if (b) b.onclick = () => { body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; read(); };
+  });
+  read();
+  sheetLinks(box, null, '', null);
 }
 // a 행정규칙 or 자치법규 in full (rules.js: 법제처's text from the public mirror, checked to be this one); one the mirror has no
 // file for, or not reached, says so, with its page at 국가법령정보센터 one tap away. Its citations link as a judgment's do
@@ -464,4 +529,4 @@ function caseSheet(no, trail = [], hint = {}) {
     if (e.target.closest('.cs-back')) chainBack(() => returnFromCitation(trail,()=>caseSheet(trail[trail.length-1],trail.slice(0,-1))))();
   });
 }
-export { billRows, billLine, billSheet, courtCard, lawLinkCard, citedPassage, appendShelfCites, courtSheet, ruleSheet, srcGo, lawGo, oldOf, holdingSheet, caseSheet };
+export { billRows, billLine, billSheet, courtCard, lawLinkCard, citedPassage, appendShelfCites, courtSheet, courtPost, ruleSheet, srcGo, lawGo, oldOf, holdingSheet, caseSheet };

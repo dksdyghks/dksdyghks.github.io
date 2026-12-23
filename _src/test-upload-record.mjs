@@ -55,6 +55,21 @@ test('a file under any other name is known by its title and authors',async()=>{
   const {put}=await shelf(), f=await put('download (3).pdf');
   assert.deepEqual([...brief(f),f.orig],[NAME,LINE,'download (3).pdf']);
 });
+test('a judgment put in from the court\u2019s news keeps its citation as its name: nothing read in it, then or later, takes it for a paper',async()=>{
+  const name='대법원 2026. 3. 12. 선고 2025다900001, 2025다900002(병합) 판결.pdf', {m,S,sent,kv,env}=await shelf({reading:said(T,row.a)}), told=[];
+  const put=()=>m.upload([new File(['%PDF-1.7 judgment'],name,{type:'application/pdf'})],'',null,{given:true,tell:true,done:x=>told.push(x)});
+  await put(); await until(()=>told.length===1);
+  const f=S.index.files[0];
+  assert.deepEqual([...brief(f),f.nameLock,f.paperLock],[name,null,true,true]);
+  assert.deepEqual(sent[0].map(o=>o.op),['addFile','updateFile']);   // (in the request that adds it)
+  await m.libraryInfo();
+  assert.deepEqual([...brief(S.index.files[0]),kv.confirmQ,env.asked],[name,null,undefined,undefined]);
+  await put(); await until(()=>told.length===2);   // (there already)
+  assert.deepEqual([told,S.index.files.length],[[true,true],1]);
+  env.api.uploadFile=async()=>{throw Error('offline')};
+  await m.upload([new File(['%PDF-1.7 another judgment'],name,{type:'application/pdf'})],'',null,{given:true,done:x=>told.push(x)}); await until(()=>told.length===3);
+  assert.equal(told[2],false);
+});
 test('a paper the index does not hold keeps to what its page proves',async()=>{
   const {put,kv}=await shelf({rows:[],reading:said('색인에 없는 글의 제목을 지어 본다',['박다솜'],'색인에 없는 글의 제목을 지어 본다\n박 다 솜')}), f=await put('내 자료.pdf');
   assert.deepEqual(brief(f),['내 자료.pdf',null]);

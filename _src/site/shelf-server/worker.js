@@ -62,6 +62,7 @@
 //   /api/diag               which of these answer, asked from where the device is (Cloudflare runs us near it); kept in diag/last.json
 //   /api/write              다듬기 도우미: Anthropic's Messages API (Claude), the answer streamed on: env.ANTHROPIC_API_KEY
 //   /api/ccourt/<op>        헌재 소식 (schedule, day, recent, outline, hearings, hearing) and unconst (위헌·헌법불합치 법령)
+//   /api/court/<op>         법원 소식 from the courts' homepage: days, day, case (대법원 판례속보), lower, post (각급법원 주요판결)
 //   /api/nars/reports       국회입법조사처 발간물 by title words and kind (its PDF goes on the shelf through /api/paper/pdf)
 //   /api/acrc/<op>          행정심판 재결례: index, month, body (one 재결's 주문·청구취지·이유·관련 법령)
 //   /api/texts/bundle       every live paper's page texts, forty a call, as stored (gzipped): a new device's 찾기 in 3 asks
@@ -280,6 +281,9 @@ async function shelfRoute(req, env, ctx, url, p) {
         break;
       case 'ccourt':   // 헌재 소식 (선고·변론 일정, 주요 결정·개요) and 위헌·헌법불합치 법령
         if (m === 'GET' && p.length === 3) return await ccourtApi(env, ctx, p[2], url);
+        break;
+      case 'court':   // 대법원 판례속보 and 각급법원 주요판결
+        if (m === 'GET' && p.length === 3) return await courtApi(env, ctx, p[2], url);
         break;
       case 'nars':   // 국회입법조사처 발간물
         if (m === 'GET' && p[2] === 'reports' && p.length === 3) return await narsReports(env, ctx, url);
@@ -891,11 +895,13 @@ async function verifiedBarPaper(body, entry, probe) {
 
 // probe: true asks only whether there is one — the start of each candidate is read (a range; a server that ignores it is
 // cut off after the first bytes) — so the app offers its button only for a paper whose original is really there
-// A 국회입법조사처 report (nars: its PDF_FILE_URL from /api/nars/reports) is fetched from that one host only (narsPdfUrls).
+// A 국회입법조사처 report (nars: its PDF_FILE_URL from /api/nars/reports) is fetched from that one host only (narsPdfUrls), and
+// a judgment's file (court: its address from /api/court/case) from the courts' homepage only.
 async function paperPdf(req, env, ctx) {
   const body = (await readJSON(req, 8 * 1024)) || {};
   const probe = body.probe === true;
-  const nars = body.nars ? narsPdfUrls(body.nars) : null;
+  const nars = body.nars ? narsPdfUrls(body.nars) : body.court ? [String(body.court)].filter((u) => courtFile(u) && u.endsWith('.pdf')) : null;   // (addresses of one named source)
+  const home = body.nars ? NARS_HOST : /^www\.scourt\.go\.kr$/, least = body.nars || !nars ? 40 * 1024 : 8 * 1024;   // (a short judgment is a small file)
   if (nars && !nars.length) return err('bad_url', 400);
   if (!env.ROOM && !nars && typeof body.art === 'string' && Object.hasOwn(BAR_2026, body.art)) {
     return verifiedBarPaper(body, BAR_2026[body.art], probe);
@@ -912,7 +918,7 @@ async function paperPdf(req, env, ctx) {
       const r = await fetch(u, { headers: { 'user-agent': UA, accept: 'application/pdf,*/*', ...(probe ? { range: 'bytes=0-4095' } : {}) }, redirect: 'follow', signal: AbortSignal.timeout(15000) });
       if (!r.ok) { if (r.body) r.body.cancel().catch(() => {}); continue; }
       const final = new URL(r.url || u);
-      if (nars ? !NARS_HOST.test(final.hostname) : final.protocol !== 'https:') { if (r.body) r.body.cancel().catch(() => {}); continue; }   // a redirect must not drop to http (NARS: must stay there)
+      if (nars ? !home.test(final.hostname) : final.protocol !== 'https:') { if (r.body) r.body.cancel().catch(() => {}); continue; }   // a redirect must not drop to http (a named source: must stay there)
       if (PDF_SKIP.test(final.hostname)) continue;   // a redirect that ended on a paywall host
       const host = final.hostname;
       const ct = (r.headers.get('content-type') || '').toLowerCase();
@@ -925,12 +931,12 @@ async function paperPdf(req, env, ctx) {
         const rd = r.body && r.body.getReader();
         while (rd && head.length < 8) { const { value, done } = await rd.read(); if (done) break; const both = new Uint8Array(head.length + value.length); both.set(head); both.set(value, head.length); head = both; }
         if (rd) rd.cancel().catch(() => {});
-        if (total && (total < 40 * 1024 || total > 40 * 1024 * 1024)) continue;
+        if (total && (total < least || total > 40 * 1024 * 1024)) continue;
         if (head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46) { const f = { found: true, host: host.slice(0, 60) }; keep(f); return json(f); }   // %PDF
         continue;
       }
       const buf = await r.arrayBuffer();
-      if (buf.byteLength < 40 * 1024 || buf.byteLength > 40 * 1024 * 1024) continue;   // a reject/notice page is tiny
+      if (buf.byteLength < least || buf.byteLength > 40 * 1024 * 1024) continue;   // a reject/notice page is tiny
       const head = new Uint8Array(buf, 0, 5);
       if (!(head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46)) continue;   // %PDF
       return new Response(buf, { status: 200, headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store', 'x-pdf-source': host.slice(0, 60) } });
@@ -1043,6 +1049,8 @@ async function diagRun(env, cf, from, now = Date.now()) {
     ['nl', env.NL_KEY && `https://www.nl.go.kr/NL/search/openApi/search.do?key=${encodeURIComponent(env.NL_KEY)}&apiType=json&kwd=${encodeURIComponent('관습헌법')}&pageNum=1&pageSize=1`],
     // (7차 b) 헌재 소식, 국회입법조사처 발간물, 행정심판 재결례 (last month's list, one row)
     ['ccourt', dk && `https://apis.data.go.kr/${CC}getRecentMainDecsnList?${new URLSearchParams({ serviceKey: dk, type: 'json', pageNo: '1', numOfRows: '1' })}`],
+    // (the courts' news list: read whole, as the page's head says nothing of it)
+    ['court', (signal) => fetch(`${CT}${CT_NEWS}&pageIndex=1`, { headers: { 'user-agent': UA }, signal }).then(async (r) => { const n = (await r.text()).includes(CT_LIST); return new Response(n ? 'list' : 'no list', { status: r.ok && !n ? 502 : r.status }); })],
     ['nars', dk && `https://apis.data.go.kr/9735000/PublicationService/getResearchReportList?${new URLSearchParams({ serviceKey: dk, pageNo: '1', numOfRows: '1', resultType: 'json' })}`],
     ['acrc', dk && `https://apis.data.go.kr/${ACRC}adjdctexeList?${new URLSearchParams({ serviceKey: dk, pageNo: '1', numOfRows: '1', ...lastMonth })}`],
   ];
@@ -1119,7 +1127,7 @@ const ymd = (s) => { const m = /^(\d{4})\D?(\d{2})\D?(\d{2})/.exec(String(s || '
 const hhmm = (s) => { const m = /(\d{2}):?(\d{2})$/.exec(String(s || '').trim()); return m ? m[1] + ':' + m[2] : ''; };
 const pad2 = (n) => String(n).padStart(2, '0');
 const httpUrl = (s) => (/^https?:\/\/[^\s"<>]+$/.test(String(s || '').trim()) ? String(s).trim() : '');
-const ENT = { nbsp: ' ', lt: '<', gt: '>', quot: '"', apos: "'", amp: '&', middot: '·', hellip: '…', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', ndash: '–', mdash: '—', bull: '•', times: '×', para: '¶', sect: '§' };
+const ENT = { nbsp: ' ', lt: '<', gt: '>', quot: '"', apos: "'", amp: '&', middot: '·', sdot: '·', hellip: '…', ldquo: '“', rdquo: '”', lsquo: '‘', rsquo: '’', ndash: '–', mdash: '—', bull: '•', times: '×', para: '¶', sect: '§' };
 const lines = (s) => s.split('\n').map((l) => l.replace(/[ \t 　]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 // 헌재's HTML (결정 개요) as plain text: one paragraph a line
 function htmlText(h) {
@@ -1231,6 +1239,154 @@ async function ccourtApi(env, ctx, op, url) {
       const o = await env.BUCKET.get(UNCONST_KEY);
       if (o) return storedJson(o, 3600);
       return shown(await unconstBuild(env, Date.now(), { left: 40 }), 600);
+    }
+  }
+  return err('not_found', 404);
+}
+
+/* ---------------- 법원: 대법원 판례속보 and 전국법원 주요판결, from the courts' own homepage ----------------
+   The courts have no data service for their news (사법정보공유포털's is announced, not open), but their homepage posts a 선고일's
+   judgments within days, each with the questions it decided. Its robots.txt leaves these pages open and its copyright notice
+   allows their use with the source named (저작권법 제24조의2), as the app names it. A page is read only when a device opens the
+   screen it is for, and kept for every device (keptJson), so the court is asked for it once.
+     days    the 선고일 that have a 요지 posting, newest first (ten postings a page)
+     day     one 요지 posting: its cases, each with 사건번호, 사건명, 결과, what was at issue and the 쟁점
+     case    one case's own posting: the 법리, then ☞ 사안 · 원심 · 대법원의 판단, and the judgment's files
+     lower   각급법원 주요판결, ten a page
+     post    one of those */
+const CT = 'https://www.scourt.go.kr/', CT_NEWS = 'supreme/news/NewsListAction2.work?gubun=4&type=5', CT_LIST = 'class="tableHor"', CT_POST = 'class="contArea"';
+// one page there (EUC-KR), as text: mark is what the page asked for holds, and an error page does not
+async function ctAsk(path, mark) {
+  const read = async (up) => new TextDecoder(/utf-?8/i.test(up.headers.get('content-type') || '') ? 'utf-8' : 'euc-kr').decode(await up.arrayBuffer());
+  const r = await askOut((signal) => fetch(CT + path, { headers: { 'user-agent': UA }, signal }), { real: (t) => t.includes(mark), read, again: [3500, 8000], most: 15000 });
+  if (r === NO_ANSWER) throw upstreamErr('upstream unreachable', 504);
+  if (!r.ok || !r.text.includes(mark)) throw upstreamErr(r.ok ? 'upstream unexpected' : 'upstream ' + r.status);
+  return r.text;
+}
+const ctCut = (t, a, b) => { const i = t.indexOf(a); if (i < 0) return ''; const j = t.indexOf(b, i + a.length); return t.slice(i + a.length, j < 0 ? undefined : j); };
+const ctIn = (t) => t.replace(/^[^>]*>/, '');   // (what is cut after a tag's name begins inside the tag)
+const ctText = (h) => htmlText(h).replace(/[\u318d\u2024\u22c5\u2027\u30fb\uff65]/g, '·');   // (the middle dot is typed there in six ways)
+const ctDate = (s) => { const m = /(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?/.exec(s); return m ? `${m[1]}-${pad2(m[2])}-${pad2(m[3])}` : ''; };
+const ctCell = (t, name) => one(ctText(ctIn(ctCut(ctCut(t, name + '</th>', '</tr>'), '<td', '</td>'))));   // the cell beside a posting's heading
+const ctBody = (t) => ctText(ctIn(ctCut(t, CT_POST, '<table class="tableVer"'))).slice(0, 60000);
+const ctList = (t) => [...ctCut(t, CT_LIST, '</table>').matchAll(/seqnum=(\d{1,9})[^>]*>([\s\S]*?)<\/a>/g)].map((m) => ({ seq: m[1], title: one(ctText(m[2])) }));
+// a case's own posting is titled '… 문제 된 사건[대법원 2026. 12. 3. 선고 중요판결]': what was at issue, and its 선고 (a day named in
+// the title itself is the case's, not the judgment's)
+const CT_WHEN = /\s*\[\s*(대법원[^\[\]]*)\]\s*$/;
+const ctFiles = (t) => [...ctCut(t, '첨부파일</th>', '</td>').matchAll(/href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => ({ name: one(ctText(m[2])), url: m[1] })).filter((f) => courtFile(f.url)).slice(0, 6);
+const courtFile = (u) => /^https:\/\/www\.scourt\.go\.kr\/sjudge\/[\w.-]{1,80}\.(?:pdf|hwpx?)$/.test(u);
+// the cases of a posting: '[민사]', then for each its line ('2024다287905  퇴직금 청구  (다)  파기환송(일부)'), [what was at issue],
+// ◇쟁점◇, and in a case's own posting the text
+const CT_NO = '\\d{4}[가-힣]{1,3}\\d{1,7}(?:\\s?\\([^()\\d]{1,8}\\))?';
+const CT_LINE = new RegExp(`^(${CT_NO}(?:\\s*[,·]\\s*${CT_NO})*)\\s+(\\S.*)\\s+\\([가-힣]\\)\\s*(\\S.*)$`), CT_AREA = /^\[\s*([가-힣·]{2,6})\s*\]$/;
+function ctCases(text) {
+  const out = [];
+  let area = '', x = null, open = false;
+  for (const l of text.split('\n').map((s) => s.trim()).filter(Boolean)) {
+    const a = !open && CT_AREA.exec(l), c = !open && !a && CT_LINE.exec(l);
+    if (a) { area = a[1]; x = null; continue; }
+    if (c) { x = { area, no: c[1].replace(/\s*[,·]\s*/g, ', '), name: one(c[2]), result: one(c[3]), about: '', issue: '', text: [] }; out.push(x); continue; }
+    if (!x) continue;
+    if (open || (!x.issue && l[0] === '◇')) { x.issue += ' ' + l; open = !/◇$/.test(l) || x.issue.trim().length < 2; continue; }
+    if (!x.about && !x.issue && l[0] === '[' && l.endsWith(']')) x.about = l.slice(1, -1).trim(); else x.text.push(l);
+  }
+  return out.map((y) => ({ ...y, issue: one(y.issue.replace(/◇/g, ' ')), text: y.text.join('\n') }));
+}
+// how alike two titles are, by the pairs of letters they share (0–1): a 요지's line and its posting's title are the same text
+const ctPairs = (s) => { const t = s.replace(/[^0-9A-Za-z가-힣]/g, ''), o = new Map(); for (let i = 1; i < t.length; i++) { const p = t.slice(i - 1, i + 1); o.set(p, (o.get(p) || 0) + 1); } return o; };
+function ctAlike(a, b) {
+  const x = ctPairs(a), y = ctPairs(b);
+  let both = 0, all = 0;
+  for (const [k, v] of x) { all += v; both += Math.min(v, y.get(k) || 0); }
+  for (const v of y.values()) all += v;
+  return all ? (2 * both) / all : 0;
+}
+// the postings of one 선고일 but its 요지 (the list searched by the day's words)
+async function ctPosts(date) {
+  const word = encodeURIComponent(date.split('-').map((n) => Number(n) + '.').join(' ')), posts = [];
+  for (let page = 1; page <= 5; page++) {
+    const rows = ctList(await ctAsk(`${CT_NEWS}&pageIndex=${page}&searchWord=${word}`, CT_LIST));
+    for (const x of rows) { const m = CT_WHEN.exec(x.title); if (m && ctDate(m[1]) === date) posts.push({ seq: x.seq, title: x.title.slice(0, m.index) }); }
+    if (rows.length < 10) break;
+  }
+  return { posts };
+}
+// '[행정] 소방공무원의 … 인정한 사안(창원지방법원 2026구단1062)' → its area, title and number. The list cuts a long title ('… 사안(창원지방법원
+// 2026구...'): the bracket cut in two is left out, the court standing beside it
+function ctLower(title, court) {
+  let t = title, area = '', no = '';
+  const a = /^\[\s*([^\[\]]{1,10}?)\s*\]\s*/.exec(t); if (a) { area = a[1]; t = t.slice(a[0].length); }
+  const cut = /\s*\.{3}$/.test(t);
+  if (cut) {
+    t = t.replace(/\s*\.{3}$/, '');
+    const m = /\s*\(([^()]*)$/.exec(t);
+    if (m && (/법원|\d{4}[가-힣]/.test(m[1]) || court.startsWith(m[1].trim()))) t = t.slice(0, m.index); else t += '…';
+  } else {
+    const m = /\s*\((?:[가-힣\s]*(?:법원|지원)[가-힣\s]*)?(\d{4}[가-힣]{1,3}\d{1,7})[^()]*\)$/.exec(t);
+    if (m) { no = m[1]; t = t.slice(0, m.index); }
+  }
+  // (특허법원 [대전] is where it sits; 서울고등법원 [춘천], which of its benches)
+  return { ...(area ? { area } : {}), title: t.trim(), court: court.replace(/\s*\[\s*([^\[\]]+?)\s*\]$/, (m, w) => (court.startsWith('특허') ? '' : `(${w})`)), ...(no ? { no } : {}) };
+}
+async function courtApi(env, ctx, op, url) {
+  const sp = url.searchParams, H = 3600, D = 86400;
+  const old = (date) => (Date.parse(kstDay()) - Date.parse(date)) / 86400e3;   // days since
+  switch (op) {
+    case 'days': {
+      const page = pageOf(url, 200);
+      if (!page) return err('bad_page', 400);
+      return shown(await keptJson(env, ctx, 'ct/days/' + page, (o) => (!o.days.length ? 300 : page === 1 ? H / 2 : D), async () => {
+        const rows = ctList(await ctAsk(`${CT_NEWS}&pageIndex=${page}&searchWord=%BF%E4%C1%F6`, CT_LIST)), days = [];   // (요지, in EUC-KR)
+        for (const x of rows) {
+          const date = ctDate(x.title);
+          if (!date || !/요지$/.test(x.title)) continue;
+          const d = days.find((y) => y.date === date) || days[days.push({ date, posts: [] }) - 1];
+          d.posts.push({ seq: x.seq, kind: /결정/.test(x.title) ? '결정' : '판결', ...(/전원합의체/.test(x.title) ? { full: true } : {}) });
+        }
+        return { page, more: rows.length >= 10, days };
+      }));
+    }
+    case 'day': {
+      const seq = sp.get('seq') || '';
+      if (!/^\d{1,9}$/.test(seq)) return err('bad_seq', 400);
+      // (a posting may be put right in its first days)
+      return shown(await keptJson(env, ctx, 'ct/day/' + seq, (o) => (!o.items.length ? 300 : old(o.date) < 8 ? 6 * H : 30 * D), async () => {
+        const t = await ctAsk(`supreme/news/NewsViewAction2.work?seqnum=${seq}&gubun=4&type=5`, CT_POST);
+        return { seq, date: ctDate(ctCell(t, '제목')), items: ctCases(ctBody(t)).map(({ text, ...x }) => x) };
+      }), H);
+    }
+    case 'case': {   // asked by its 선고일, its number and what was at issue, as its 요지 has them
+      const date = sp.get('date') || '', no = one(sp.get('no')), about = one(sp.get('about')).slice(0, 600);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !new RegExp(`^${CT_NO}$`).test(no) || !about) return err('bad_case', 400);
+      const o = await keptJson(env, ctx, `ct/case/${date}/${no}`, (x) => (!x.found ? H : old(date) < 22 ? D : 30 * D), async () => {
+        const { posts } = await keptJson(env, ctx, 'ct/posts/' + date, () => (old(date) < 22 ? H : 30 * D), () => ctPosts(date));
+        const [like, post] = posts.map((p) => [ctAlike(about, p.title), p]).sort((a, b) => b[0] - a[0])[0] || [0];
+        if (like < 0.8) return { found: false };
+        const t = await ctAsk(`supreme/news/NewsViewAction2.work?seqnum=${post.seq}&gubun=4&type=5`, CT_POST);
+        const x = ctCases(ctBody(t)).find((c) => c.no.split(', ').includes(no));
+        return x ? { found: true, seq: post.seq, date, no: x.no, name: x.name, result: x.result, about: x.about, issue: x.issue, text: x.text, files: ctFiles(t) } : { found: false };
+      });
+      if (!o.found) return err('none', 404);
+      const { found, ...rest } = o;
+      return shown(rest, H);
+    }
+    case 'lower': {
+      const page = pageOf(url, 400);
+      if (!page) return err('bad_page', 400);
+      return shown(await keptJson(env, ctx, 'ct/lower/' + page, (o) => (!o.items.length ? 300 : H / 2), async () => {
+        const t = ctCut(await ctAsk(`portal/dcboard/DcNewsListAction.work?gubun=44&pageIndex=${page}`, CT_LIST), CT_LIST, '</table>');
+        const items = [...t.matchAll(/fn_view\('(\d{1,9})','(\d{1,9})'\)[^>]*>([\s\S]*?)<\/a>\s*<\/td>\s*<td[^>]*>([\s\S]*?)<\/td>/g)]
+          .map((m) => ({ seq: m[1], code: m[2], ...ctLower(one(ctText(m[3])), one(ctText(m[4]))) }));
+        return { page, more: items.length >= 10, items };
+      }));
+    }
+    case 'post': {
+      const seq = sp.get('seq') || '', code = sp.get('code') || '';
+      if (!/^\d{1,9}$/.test(seq) || !/^\d{1,9}$/.test(code)) return err('bad_seq', 400);
+      return shown(await keptJson(env, ctx, `ct/post/${code}/${seq}`, (o) => (old(o.posted) < 8 ? D : 30 * D), async () => {
+        const t = await ctAsk(`portal/dcboard/DcNewsViewAction.work?gubun=44&seqnum=${seq}&cbub_code=${code}`, CT_POST);
+        return { seq, code, posted: ymd(ctCell(t, '작성일')), ...ctLower(ctCell(t, '제목'), ctCell(t, '작성자')), text: ctBody(t) };
+      }), H);
     }
   }
   return err('not_found', 404);

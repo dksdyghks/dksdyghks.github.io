@@ -10,7 +10,7 @@ import { ppRows, openJournal } from './app-papers-find.js';
 import { kciRows } from './app-kci.js';
 import { openCheckedPdf, kciSheet, paperGo, paperSheet, researcherSheet } from './app-paper-sheet.js';
 import { forgetRecent, tlGo, ruleRows, hintOf } from './app-law-screens.js';
-import { billRows, billSheet, courtSheet, ruleSheet, lawGo, oldOf, holdingSheet, caseSheet } from './app-bills.js';
+import { billRows, billSheet, courtSheet, courtPost, ruleSheet, lawGo, oldOf, holdingSheet, caseSheet } from './app-bills.js';
 import { copyText, fgWait } from './app-tables.js';
 import { uploadBox } from './app-upload.js';
 import { openFile } from './app-reading.js';
@@ -60,6 +60,7 @@ function onContentClick(e) {
   if (findTitle) {copyText(findTitle.dataset.findTitle,'학회 검색창에 붙여넣으세요');return;}
   const co = t.closest('[data-case-open]'); if (co) { caseSheet(co.dataset.caseOpen, [], hintOf(co)); return; }
   const cc = t.closest('[data-court-open]'); if (cc) { courtSheet(cc.dataset.courtOpen); return; }
+  const po = t.closest('[data-court-post]'); if (po) { courtPost(po.dataset.courtPost); return; }
   const ru = t.closest('[data-rule]'); if (ru) { const r = ruleRows.get(ru.dataset.rule); if (r) ruleSheet(ru.dataset.rule.split(':')[0], r); return; }
   const il = t.closest('.case-ln');   // a citation inside an article's text: the decision, the judgment, or that article
   if (il) { if (il.dataset.case) caseSheet(il.dataset.case); else if (il.dataset.court) courtSheet(il.dataset.court); else if (il.dataset.art) lawGo(il.dataset.art, 'law', oldOf(il)); return; }

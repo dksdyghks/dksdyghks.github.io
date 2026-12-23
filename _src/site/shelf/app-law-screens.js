@@ -233,7 +233,7 @@ function lawHome(mine) {
   const fields = research.FIELDS.map((f) => lhRow(f.name, f.laws.map(([label, name]) => chip(name || label, label)).join(''))).join('');
   return `<div class="law-home">
     <div class="lw-watch">${watchRowHtml()}</div>
-    ${mineRows ? `<h2 class="sec-h">내 연구 조문 · 조문 보기</h2><div class="lh">${mineRows}</div>` : ''}
+    ${mineRows ? `<h2 class="sec-h">내 연구 조문</h2><div class="lh">${mineRows}</div>` : ''}
     <h2 class="sec-h">${research.OWN ? '내 연구 분야 법령' : '분야별 법령'}</h2><div class="lh">${fields}</div>
     ${recentRow('law')}
   </div>`;
@@ -242,7 +242,7 @@ function caseHome(mine) {
   const chip = lawChip('data-cq');
   const mineRows = provisionRows(mine, chip);
   return `<div class="law-home">
-    ${mineRows ? `<h2 class="sec-h">내 연구 조문 · 판례 검색</h2><div class="lh">${mineRows}</div>` : ''}
+    ${mineRows ? `<h2 class="sec-h">내 연구 조문의 판례</h2><div class="lh">${mineRows}</div>` : ''}
     ${recentRow('cases')}
   </div>`;
 }
@@ -275,7 +275,7 @@ async function renderLaw(cIn, force = false) {
     setAsked(fr.cols, '');
     c.innerHTML = { cases: caseHome, law: lawHome, all: allHome }[mode](mine || null);
     if (mode === 'all') { await allMore($('.law-home', c), () => live() && c._want === key); if (!live() || c._want !== key) return; show(); return; }
-    if (mode === 'cases') {   // 헌재 소식 (선고 일정 · 주요 결정 · 변론) at the top of 판례: shown once it has come (or 200 ms)
+    if (mode === 'cases') {   // 헌법재판소 · 법원 at the top of 판례: shown once they have come (or 200 ms)
       const home = $('.law-home', c); ccnews.mount(home);
       await cnReady(home, nodes ? 200 : 0);
       if (!live() || c._want !== key) return;
@@ -339,23 +339,30 @@ function tellSecs(cols, box, live) {
   const seen = new MutationObserver(() => { if (!due) due = requestAnimationFrame(draw); });
   seen.observe(box, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden'] });
 }
-// 헌재 소식's card: the screen waits a moment for it, and its card keeps the height it last had (in this browser) while it is
-// read, so what is under it does not move when it comes
+// 헌법재판소's card and 법원's: the screen waits a moment for them, and each keeps the height it last had (in this browser) while
+// it is read, so what is under it does not move when it comes
 const CNH = 'shelf.cnH';
 function cnReady(home, ms) {
-  const card = home && home.querySelector('.cn .cn-card'); if (!card) return Promise.resolve();
+  const cards = home ? [...home.querySelectorAll('.cn-side.on > .cn-card')] : []; if (!cards.length) return Promise.resolve();
+  const key = (card) => `${CNH}.${card.parentNode.dataset.cnSide}${card.closest('.cn-one') ? '' : '2'}`, read = (card) => !card.querySelector('.cn-wait');
   let kept = 0;
-  try { const h = Number(localStorage.getItem(CNH)); if (h > 40 && h < 900) { card.style.minHeight = h + 'px'; kept = h; } } catch (e) { /* none kept */ }
-  const keep = () => { try { if (!card.querySelector('.cn-wait')) { const h = Math.round(card.getBoundingClientRect().height); if (h > 40) localStorage.setItem(CNH, String(h)); } } catch (e) { /* this time only */ } };
-  // ready: nothing in the card still '불러오는 중' — the day's list under its head too (it comes in two steps). A device that has
-  // no height kept for the card waits longer the first time (the last screen stays, dimmed): a card that grew from one line to
-  // a day's forty decisions under the reader moved the whole screen
-  const waiting = () => !!card.querySelector('.cn-wait');
-  if (ms && !kept) ms = Math.max(ms, 2500);
+  for (const card of cards) try { const h = Number(localStorage.getItem(key(card))); if (h > 40 && h < 900) { card.style.minHeight = h + 'px'; kept++; } } catch (e) { /* none kept */ }
+  const keep = () => {
+    for (const card of cards.filter(read)) try {
+      const held = card.style.minHeight; card.style.minHeight = '';
+      const h = Math.round(card.getBoundingClientRect().height); card.style.minHeight = held;
+      if (h > 40) localStorage.setItem(key(card), String(h));
+    } catch (e) { /* this time only */ }
+  };
+  // ready: nothing in the cards still '불러오는 중' — the day's list under its head too (it comes in two steps). A device that has
+  // no height kept for them waits longer the first time (the last screen stays, dimmed): a card that grew from one line to a
+  // day's forty decisions under the reader moved the whole screen
+  const waiting = () => cards.some((card) => !read(card));
+  if (ms && kept < cards.length) ms = Math.max(ms, 2500);
   return new Promise((ok) => {
-    const done = () => { mo.disconnect(); clearTimeout(t); ok(); setTimeout(keep, 50); };
+    const done = () => { mo.disconnect(); clearTimeout(t); for (const card of cards.filter(read)) card.style.minHeight = ''; ok(); setTimeout(keep, 50); };
     const mo = new MutationObserver(() => { if (!waiting()) done(); });
-    mo.observe(card, { childList: true, subtree: true });
+    for (const card of cards) mo.observe(card, { childList: true, subtree: true });
     const t = setTimeout(done, ms);
     if (!waiting()) done();
   });

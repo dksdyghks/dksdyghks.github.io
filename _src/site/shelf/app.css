@@ -1,5 +1,6 @@
 /* 책장 — the homepage's palette: navy, with gold only on navy; cool greys and white for reading. */
 :root {
+  --i-file: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='1.25' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M5 2.5h6.5L16 7v10.5H5zM11.5 2.5V7H16'/%3E%3Cpath d='M7.5 13.5c2.2-1 3.2-3 3.2-4.2 0-1.3-1.3-1.1-1 .2.4 2 1.7 3 3.6 3.1'/%3E%3C/svg%3E");
   --navy: #0A1426; --navy-2: #10213D; --gold: #F2D7A6; --gilt: #C9A15A;
   --bg: #F2F4F7; --card: #FFFFFF; --ink: #0F1A2B; --ink-2: #303C4F; --muted: #586374; --faint: #636E7D;
   --rule: #E2E6EC; --chip: #EFF2F6; --accent: #213C69; --danger: #C4352E; --desk: #E6E9EE;
@@ -1181,6 +1182,30 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .case-sheet .cs-sec h4 { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--faint); letter-spacing: .06em; }
 .case-sheet .cs-sec p, .case-sheet .cs-fold p { font-size: 15px; line-height: 1.8; color: var(--ink-2); max-width: 68ch; }
 .case-sheet .cs-fold { margin-top: 20px; }
+/* (a judgment from the court's own news — court.js: what was at issue, the 쟁점 a line each, the 법리, and who said what) */
+.ct-about { margin: 14px 0 0; font-size: 16px; line-height: 1.7; font-weight: 500; word-break: keep-all; overflow-wrap: anywhere; max-width: 60ch; }
+.case-sheet .ct-sec p { white-space: normal; }
+.case-sheet .ct-sec p + p { margin-top: 10px; }
+.case-sheet .ct-sec .ct-pt { padding-left: 1.4em; text-indent: -1.4em; }
+.ct-no { display: inline-block; width: 1.4em; text-indent: 0; white-space: pre; }
+.case-sheet .ct-sec .ct-pt + .ct-pt { margin-top: 6px; }
+.ct-hot { color: var(--danger); }
+.ct-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 4px; }
+.case-sheet .ct-acts .btn { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 15px; font-size: 13.5px; font-weight: 600; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); text-decoration: none; }
+.ct-file::before { content: ""; flex: none; width: 17px; height: 17px; margin-left: -3px; background: var(--danger); -webkit-mask: var(--i-file) center / contain no-repeat; mask: var(--i-file) center / contain no-repeat; }
+@media (hover: hover) { .case-sheet .ct-acts .btn:hover { background: var(--chip); } }
+@media (pointer: coarse) { .case-sheet .ct-acts .btn { height: 44px; } }
+.ct-say { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 0 12px; }
+.ct-say + .ct-say { margin-top: 14px; }
+.ct-who { font-size: 13px; font-weight: 700; line-height: 27px; color: var(--ink); }
+.ct-say ul { margin: 8px 0 0; padding: 0; list-style: none; }
+.ct-say li { position: relative; padding-left: 14px; font-size: 14.5px; line-height: 1.75; color: var(--ink-2); word-break: keep-all; overflow-wrap: anywhere; }
+.ct-say li + li { margin-top: 8px; }
+.ct-say li::before { content: ""; position: absolute; left: 1px; top: .8em; width: 5px; height: 1px; background: var(--faint); }
+.ct-say li b { font-weight: 600; color: var(--ink); }
+.ct-src { margin: 22px 0 0; font-size: 12.5px; color: var(--faint); }
+.ct-src a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--rule); }
+@media (max-width: 560px) { .ct-say { grid-template-columns: minmax(0, 1fr); } .ct-who:empty { display: none; } }
 .case-sheet .pp-cite p { padding: 12px 14px; border-radius: 12px; background: var(--chip); font-size: 14px; line-height: 1.65; color: var(--ink); }
 .case-sheet .pp-cite .btn { margin-top: 10px; }
 .case-sheet .pp-here { margin-top: 16px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, transparent); }
@@ -1383,15 +1408,26 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .vb-note { margin: 0; padding: 7px 12px 8px 15px; font-size: 12px; color: var(--muted); }
 .vb-tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 6px; font-size: 11px; font-weight: 700; font-style: normal; line-height: 1.6; white-space: nowrap; vertical-align: 1px; color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
 .vb-tag.vb-un { color: var(--danger); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 45%, transparent); }
-/* 헌재 소식 (판례 first screen, ccnews.js): 선고 일정 · 주요 결정 · 변론 in one card, a quiet line when nothing can be shown */
-.cn { margin: 0 0 22px; }
-.cn-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin: 18px 0 10px; }
+/* 헌법재판소 and 법원 (판례 first screen, ccnews.js and court.js): a card each, a quiet line when nothing can be shown. Side by
+   side where there is room; else (.cn-one) their two names are the switch and the one chosen stands under them */
+.cn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-items: start; margin: 18px 0 22px; }
+.cn.cn-one { grid-template-columns: auto auto minmax(0, 1fr); column-gap: 20px; align-items: center; }
+.cn-side { min-width: 0; }
+.cn-one > .cn-side, .cn-one .cn-head { display: contents; }
+.cn-one .cn-head > .sec-h { grid-row: 1; }
+.cn-one .cn-tabs { grid-area: 1 / 3; justify-self: end; }
+.cn-one .cn-card { grid-area: 2 / 1 / 3 / -1; margin-top: 10px; }
+.cn-one > .cn-side:not(.on) :is(.cn-tabs, .cn-card) { display: none; }
+.cn .sec-h button { position: relative; min-height: 40px; min-width: 44px; margin: 0 -6px; padding: 0 6px; font: inherit; letter-spacing: inherit; color: var(--muted); }
+.cn .sec-h button[aria-pressed="true"] { color: var(--ink); }
+.cn .sec-h button[aria-pressed="true"]::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--dot, var(--accent)); }
+.cn-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin: 0 0 10px; }
 .cn-head .sec-h { margin: 0 2px; }
 .cn-tabs { display: flex; gap: 3px; padding: 3px; border-radius: 12px; background: var(--chip); }
 .cn-tabs button { height: 34px; padding: 0 13px; border-radius: 9px; font-weight: 600; font-size: 13.5px; color: var(--muted); white-space: nowrap; }
 .cn-tabs button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px #0F1A2B22; }
 .cn-card { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 4px 18px 8px; }
-.cn.cn-off .cn-card { background: none; box-shadow: none; }
+.cn-off .cn-card { background: none; box-shadow: none; }
 .cn-quiet, .cn-wait, .cn-none, .cn-old { margin: 12px 0; font-size: 13.5px; line-height: 1.55; color: var(--muted); }
 .cn-none { color: var(--faint); }
 .cn-old { font-size: 12.5px; color: var(--faint); margin: 6px 0 8px; }
@@ -1404,7 +1440,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .cn-mv { min-width: 0; }
 .cn-days { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 40px; }
 .cn-days .cn-none { margin: 0; }
-.cn-day { display: grid; justify-items: start; gap: 1px; min-height: 44px; min-width: 84px; padding: 5px 12px; border-radius: 12px; background: var(--chip); text-align: left; }
+.cn-day { display: grid; justify-items: start; gap: 1px; min-height: 44px; min-width: 78px; padding: 5px 11px; border-radius: 12px; background: var(--chip); text-align: left; }
 .cn-day b { font-size: 14px; font-weight: 700; color: var(--ink); }
 .cn-day b span { font-weight: 500; color: var(--muted); }
 .cn-day small { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -1414,6 +1450,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .cn-day[aria-pressed="true"] b, .cn-day[aria-pressed="true"] b span, .cn-day[aria-pressed="true"] small, .cn-day[aria-pressed="true"] small i { color: #F7F9FC; }
 @media (prefers-color-scheme: dark) { .cn-day[aria-pressed="true"] { background: var(--accent); } .cn-day[aria-pressed="true"] b, .cn-day[aria-pressed="true"] b span, .cn-day[aria-pressed="true"] small, .cn-day[aria-pressed="true"] small i { color: #0A1426; } }
 @media (hover: hover) { .cn-day:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--accent) 9%, var(--chip)); } }
+.cn-prev { min-height: 44px; padding: 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.cn-prev[aria-busy="true"] { opacity: .5; }
 .cn-disc { margin: 6px 2px 0; font-size: 12.5px; color: var(--faint); }
 /* one 선고일's cases */
 .cn-dayp { border-top: 1px solid var(--rule); }
@@ -1427,14 +1465,19 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .cn-th[hidden], .cn-item[hidden], .cn-row[hidden] { display: none; }
 .cn-list { display: grid; }
 .cn-row { display: grid; gap: 3px; width: 100%; min-height: 44px; text-align: left; padding: 11px 0; border-top: 1px solid var(--rule); }
-.cn-dayp .cn-list .cn-row:first-child { border-top: 0; }
+:is(.cn-dayp, [data-cn-for="low"]) .cn-list .cn-row:first-child { border-top: 0; }
 .cn-row b { font-size: 14.5px; font-weight: 600; line-height: 1.45; word-break: keep-all; overflow-wrap: anywhere; }
 .cn-row span { font-size: 12.5px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .cn-row .cn-sub { color: var(--ink-2); font-size: 13px; }
-.cn-res { font-style: normal; font-weight: 700; color: var(--accent); }
+.cn-res { font-style: normal; font-weight: 700; color: var(--n-ink); }
 .cn-res.cn-hot { color: var(--danger); }
 @media (hover: hover) { .cn-row:hover b { color: var(--accent); } }
 .cn-more { display: block; width: 100%; min-height: 44px; padding: 10px; border-top: 1px solid var(--rule); color: var(--accent); font-weight: 600; font-size: 13.5px; }
+/* 법원: what was at issue in up to three lines; 민사 · 형사 · 특별 at the right of the day */
+.ct-row b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-weight: 500; }
+.ct-areas { display: flex; gap: 2px; margin: -8px -8px -8px auto; }
+.ct-areas button { min-height: 36px; padding: 0 8px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.ct-areas button[aria-pressed="true"] { font-weight: 700; color: var(--ink); }
 /* 주요 결정 and 변론: a line, its 개요 button beside it, the 개요 opened under it */
 .cn-main .cn-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: start; }
 .cn-main .cn-item > .cn-row { grid-column: 1 / -1; }
@@ -1467,8 +1510,10 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .cn-go { display: inline-flex; align-items: center; min-height: 40px; margin-top: 6px; color: var(--accent); font-weight: 600; font-size: 13.5px; }
 @media (max-width: 560px) {
   .cn-card { padding: 2px 14px 6px; }
-  .cn-head { margin-top: 16px; }
+  .cn { margin-top: 16px; }
   .cn-tabs { width: 100%; }
+  .cn-one .cn-tabs { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; box-sizing: border-box; }
+  .cn-one .cn-card { grid-area: 3 / 1 / 4 / -1; }
   .cn-tabs button { flex: 1; padding: 0 6px; }
   .cn-mo { grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
   .cn-olbox { padding: 10px 12px; }
@@ -1809,7 +1854,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .aj-chips button[aria-pressed="true"] { padding: 0 6px 0 22px; }
 .aj-chips button[aria-pressed="true"]::before { content: ""; position: absolute; left: 8px; top: 50%; width: 7px; height: 4px; margin-top: -4.5px;
   border-left: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor; transform: rotate(-45deg); }
-/* the segmented control (관련도 · 최신, 목차 · 표시, 헌재 소식's tabs): one look */
+/* the segmented control (관련도 · 최신, 목차 · 표시, 헌법재판소's tabs): one look */
 .pp-sort, .seg, .cn-tabs, .sh-seg { background: var(--chip); }
 .pp-sort button.on, .seg button.on, .cn-tabs button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px #0F1A2B22, 0 0 0 .5px var(--rule); }
 /* the sign-in: a wrong PIN said in red, with the card's shake */
@@ -1915,13 +1960,13 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
   .wr-acts [data-act="english"] { grid-column: 1 / -1; }
 }
 .sel-n b, .tabs-btn em { color: var(--pri-ink); }   /* (a count on navy: lifted in the dark, as the primary is) */
-/* 헌재 소식 when it cannot be shown: the same room as while it loads (its tabs stay — a tap asks again — and its card keeps
+/* 헌법재판소 or 법원 when it cannot be shown: the same room as while it loads (its tabs stay — a tap asks again — and its card keeps
    its padding), so the screen under it does not move up when the quiet line replaces '불러오는 중…' */
-.cn.cn-off .cn-tabs { display: flex; }
+.cn-side.on.cn-off .cn-tabs { display: flex; }
 .cn-head { min-height: 40px; }
 @media (pointer: coarse) { .cn-head { min-height: 46px; } }
-.cn.cn-off .cn-card { padding: 4px 18px 8px; }
-.cn.cn-off .cn-quiet { margin: 12px 0; }
+.cn-off .cn-card { padding: 4px 18px 8px; }
+.cn-off .cn-quiet { margin: 12px 0; }
 @media (max-width: 560px) { .cn.cn-off .cn-card { padding: 2px 14px 6px; } }
 /* a slot's head stays one line on the narrowest phone: its small subtitle, then its state words give way (…) */
 .slot-h { min-width: 0; }
@@ -1939,7 +1984,7 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
 .person-sheet .pp-wg:first-child > .pp-div { border-radius: 12px 12px 0 0; }
 
 /* release 8 · a finger's target everywhere (44 px, the panel's measure): what must stay small to the eye keeps its look and
-   gets an invisible hit area around it — chips, the 헌재 소식 tabs, the reader's 목차/표시, the marks filter, the links set in
+   gets an invisible hit area around it — chips, the 헌법재판소 and 법원 tabs, the reader's 목차/표시, the marks filter, the links set in
    a line of text — and the sheet's ✕, the choose circle and the 연혁 rows grow to 44 */
 @media (pointer: coarse) {
   .law-ex button, .lh-v button, .cn-tabs button, .rd .seg button, .law-eg, .pp-jn { position: relative; }
@@ -2795,6 +2840,14 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .law-find button.lf-ico { border-radius: var(--n-r2); font-size: 13px; }
   .mn-tags button { border-radius: 6px; background: var(--n-acc-w); color: var(--n-acc-ink); font-weight: 500; }
   .lh, .law-card, .cn-card { border-radius: var(--n-r3); box-shadow: var(--n-e1); }
+  .cn { --accent: var(--n-ink); }
+  .cn-mk, .cn-day small i { color: var(--n-ink2); }
+  .cn-day { border-radius: var(--n-r2); }
+  .cn-day[aria-pressed="true"] { background: var(--n-ink); }
+  .cn-day[aria-pressed="true"] :is(b, b span, small, small i) { color: var(--n-sf0); }
+  .cn-more, .cn-go, .cn-ofull summary { color: var(--n-ink2); }
+  .cn .sec-h button { color: var(--n-mute); } .cn .sec-h button[aria-pressed="true"] { color: var(--n-ink); }
+  .ct-areas button, .cn-prev { color: var(--n-mute); } .ct-areas button[aria-pressed="true"] { color: var(--n-ink); }
   .cq-chips [data-cq] { border-radius: 999px; background: var(--n-sf0); box-shadow: var(--n-e1); font-size: 13px; font-weight: 500; }
   a[data-byl] { color: var(--n-acc-ink); font-weight: 500; }
   .case-ref { border-bottom-color: color-mix(in srgb, var(--n-acc) 60%, transparent); }
@@ -3381,7 +3434,6 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 @media screen {
   .src-mode { --hair: color-mix(in srgb, var(--n-ink) 11%, transparent); --side: max(16px, min(5vw, 40px)); --file: #B4382C; --dot: #B8955A;
     --pill-e: inset 0 1px 0 #fff, 0 0 0 .5px rgba(19,18,16,.16), 0 1px 2px rgba(19,18,16,.05), 0 14px 30px -18px rgba(19,18,16,.34);
-    --i-file: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='1.25' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M5 2.5h6.5L16 7v10.5H5zM11.5 2.5V7H16'/%3E%3Cpath d='M7.5 13.5c2.2-1 3.2-3 3.2-4.2 0-1.3-1.3-1.1-1 .2.4 2 1.7 3 3.6 3.1'/%3E%3C/svg%3E");
     --i-out: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9l6-6M4 3h5v5'/%3E%3C/svg%3E");
     --i-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%237A746A' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E"); }
   .src-mode > .bar { background: var(--n-bg); box-shadow: none; }
@@ -3622,7 +3674,8 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
     .at-home :is(.law-home > .rc-sec, .pp-home > .pp-self) { grid-column: 1; grid-row: 1 / span 40; }
     /* (the two columns' first heads on one line) */
     .at-home :is(.rc-sec, .pp-self) > .sec-h:first-child { box-sizing: border-box; display: flex; align-items: center; min-height: 40px; margin-top: 0; margin-bottom: 4px; }
-    .at-home :is(.law-home, .pp-home) > :nth-child(1 of :not(.rc-sec, .pp-self, :empty, [hidden])):is(.sec-h), .at-home :is(.law-home, .pp-home) > :nth-child(1 of :not(.rc-sec, .pp-self, :empty, [hidden])) > :is(.sec-h, .list-h, .cn-head):first-child { box-sizing: border-box; display: flex; align-items: center; min-height: 40px; margin-top: 0; }
+    .at-home :is(.law-home, .pp-home) > :nth-child(1 of :not(.rc-sec, .pp-self, :empty, [hidden])):is(.sec-h), .at-home :is(.law-home, .pp-home) > :nth-child(1 of :not(.rc-sec, .pp-self, :empty, [hidden])) > :is(.sec-h, .list-h):first-child { box-sizing: border-box; display: flex; align-items: center; min-height: 40px; margin-top: 0; }
+    .at-home .law-home > .cn:nth-child(1 of :not(.rc-sec, :empty, [hidden])) { margin-top: 0; }
     .at-home .rc-sec .rc-list { flex-direction: column; align-items: flex-start; gap: 0; }
     .at-home .rc-sec .rc-item { max-width: 100%; border-radius: 0; background: none; box-shadow: none; }
     .at-home .rc-sec .rc-item > button:first-child { min-width: 0; height: 34px; padding: 0 4px 0 0; border-radius: 0; background: none; font-size: 14px; font-weight: 500; }

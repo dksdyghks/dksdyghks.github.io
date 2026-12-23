@@ -51,6 +51,7 @@ for (const room of ['site/shelf','../1502','../0608']) {
         courtCite:()=>'법원 1',lawGoKr:{case:()=>'/c',decision:()=>'/d'}},
       cases:{judgmentView:noop,wireCase:noop,decision:async()=>({}),caseView:noop,cite:()=>'헌재',
         citeCopy:()=>({text:'헌재 2'})},
+      ccnews:{known:()=>null,recent:()=>false,find:async()=>null},
       bills:{byText:noop,stepText:noop,dateText:noop,likms:()=>'/bill',cite:()=>'의안 3',one:async()=>({summary:''})}};
     for(const [fn,input] of [['courtSheet','1'],['caseSheet','2'],['billSheet',{name:'개정안'}]]) {
       (await handler(room,fn,env))(input,fn==='billSheet'?{full:'법률'}:[]);

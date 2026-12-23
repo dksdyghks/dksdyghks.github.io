@@ -13,10 +13,10 @@ import { toast, sheet, closeSheet, confirmBox, shareKeySheet, size, ago } from '
 // Each day the server (its hourly cron, and a check from Korea when a device there signs in) asks every outside source once;
 // a source counts as working that day when any check found it working, and as failing when it did not work two days in a
 // row. 설정 keeps the last 14 days in a fold; a screen whose source failed two days in a row says so in one quiet line under its box.
-const SRC_NAMES = { data: '헌재 판례정보', ccourt: '헌재 소식', acrc: '행정심판 재결례', law: '국가법령정보센터 직접 연결', moleg: '법제처 해석례·규칙',
+const SRC_NAMES = { data: '헌재 판례정보', ccourt: '헌법재판소 소식', court: '대법원 판례속보', acrc: '행정심판 재결례', law: '국가법령정보센터 직접 연결', moleg: '법제처 해석례·규칙',
   assembly: '국회 의안정보', nars: '국회입법조사처', kci: 'KCI 논문 수집', kciinfo: 'KCI 논문 정보', nanet: '국회도서관', nl: '국립중앙도서관',
   ...(WRITE_ON ? { anthropic: '다듬기 (Claude)' } : {}) };
-const SCREEN_SRCS = { cases: ['data', 'ccourt', 'acrc', 'law', 'moleg'], law: ['law', 'moleg', 'assembly', 'nars'], papers: ['kci', 'kciinfo', 'nanet', 'nars'] };
+const SCREEN_SRCS = { cases: ['data', 'ccourt', 'court', 'acrc', 'law', 'moleg'], law: ['law', 'moleg', 'assembly', 'nars'], papers: ['kci', 'kciinfo', 'nanet', 'nars'] };
 const kstDay = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const dayDot = (day, year) => { const [y, m, d] = day.split('-'); return `${year ? y + '. ' : ''}${+m}. ${+d}.`; };
 const DIAG_FRESH = 3 * 3600e3;

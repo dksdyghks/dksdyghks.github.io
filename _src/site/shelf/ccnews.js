@@ -1,27 +1,30 @@
-// 헌재 소식 on the 판례 home: the court's 선고 일정 of this month and the next (each 선고일's cases a tap away), its 최근 주요
-// 결정 with their 개요 (보도자료), and its 주요 변론 with the 변론 개요 PDF — from the 책장 server's /api/ccourt/* (헌법재판소
-// 선고사건·변론사건 정보, 공공데이터포털; the server holds the key and keeps the answers at the edge).
+// 헌법재판소 and 법원 on the 판례 home, side by side where there is room, else one at a time under their two names.
+// 헌법재판소: the court's 선고 일정 of this month and the next (each 선고일's cases a tap away), its 최근 주요 결정 with their
+// 개요 (보도자료), and its 주요 변론 with the 변론 개요 PDF — from the 책장 server's /api/ccourt/* (헌법재판소 선고사건·변론사건
+// 정보, 공공데이터포털; the server holds the key and keeps the answers at the edge). 법원: court.js.
 // A decision's line opens the 결정 sheet (data-case-open, as every case line in the app). Each answer is kept on this device
 // too: shown at once next time, and when the server or the internet cannot be reached; with nothing kept, one quiet line.
 //
 //   mount(home)   home: the 판례 first screen (.law-home); the section is put at its top. Safe to call on every render.
 import * as api from './api.js';
 import * as store from './store.js';
+import * as court from './court.js';
+export { known, find, recent, cite, source, more, judgmentHtml, reasonHtml, post, postCase, postHtml, lowerPage } from './court.js';
 
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const WD = '일월화수목금토';
 // (the court's calendar is Korea's, wherever the device is)
 const kstNow = () => new Date(Date.now() + 9 * 3600e3);
-const today = () => kstNow().toISOString().slice(0, 10);
+export const today = () => kstNow().toISOString().slice(0, 10);
 const ym = (d) => ({ year: d.getUTCFullYear(), month: d.getUTCMonth() + 1 });
 const monthFrom = (k) => { const n = kstNow(); return ym(new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + k, 1))); };
 const isoDate = (iso) => new Date(iso + 'T00:00:00Z');
-const dot = (iso) => { const d = isoDate(iso); return `${d.getUTCFullYear()}. ${d.getUTCMonth() + 1}. ${d.getUTCDate()}.`; };   // as a citation writes it
+export const dot = (iso) => { const d = isoDate(iso); return `${d.getUTCFullYear()}. ${d.getUTCMonth() + 1}. ${d.getUTCDate()}.`; };   // as a citation writes it
 const short = (iso) => { const d = isoDate(iso); return `${d.getUTCMonth() + 1}. ${d.getUTCDate()}.(${WD[d.getUTCDay()]})`; };
-const dayOf = (iso) => { const d = isoDate(iso); return `${d.getUTCDate()}일`; };
-const wdOf = (iso) => WD[isoDate(iso).getUTCDay()];
+export const dayOf = (iso) => { const d = isoDate(iso); return `${d.getUTCDate()}일`; };
+export const wdOf = (iso) => WD[isoDate(iso).getUTCDay()];
 const yearOf = (iso) => Number(String(iso).slice(0, 4));
-const withYear = (iso) => (yearOf(iso) === Number(today().slice(0, 4)) ? short(iso) : `${yearOf(iso)}. ${short(iso)}`);
+export const withYear = (iso) => (yearOf(iso) === Number(today().slice(0, 4)) ? short(iso) : `${yearOf(iso)}. ${short(iso)}`);
 
 // the court's names as its lists write them: '구 공직선거법제93조 제1항 본문 등위헌제청' → '… 공직선거법 제93조 … 등 위헌제청';
 // a 변론's '경찰청장(조지호) 탄핵 (경찰청장에 대한 탄핵심판 사건)' → the name, and what is in brackets after it
@@ -46,36 +49,45 @@ const resultHtml = (r) => (r ? `<em class="cn-res${hot(r) ? ' cn-hot' : ''}">${e
 
 /* ---------- asking the server, and what is kept here ---------- */
 const fail = (code, status = 0) => Object.assign(new Error(code), { code, status });
+// (op: one of /api/ccourt/, or with its place, 'court/days')
 async function fetchJson(op, params) {
-  if (typeof api.ccourt === 'function') return api.ccourt(op, params);   // (when api.js has its own call for these)
   const base = api.base();
   if (!base || !api.hasToken()) throw fail('auth', 401);
   const qs = new URLSearchParams(params).toString();
   let r;
-  try { r = await fetch(`${base}/api/ccourt/${op}${qs ? '?' + qs : ''}`, { headers: api.authHeader(), cache: 'no-store', ...(typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(20000) } : {}) }); }   // (12.19: a server that does not answer ends the wait)
+  try { r = await fetch(`${base}/api/${op.includes('/') ? op : 'ccourt/' + op}${qs ? '?' + qs : ''}`, { headers: api.authHeader(), cache: 'no-store', ...(typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(30000) } : {}) }); }   // (12.19: a server that does not answer ends the wait)
   catch (e) { throw fail(navigator.onLine === false ? 'offline' : 'server'); }
   const d = await r.json().catch(() => null);
   if (!r.ok || !d) throw fail((d && d.error) || 'http_' + r.status, r.status);
   return d;
 }
 const mem = new Map();   // key → { at, d }
-const MIN = 60e3;
-// an answer: kept and fresh → at once; else asked, and kept; the server not answering → the kept one, however old (old: true)
-async function get(op, params = {}, fresh = 20 * MIN) {
+export const MIN = 60e3;
+// an answer: kept and fresh → at once; else asked, and kept; the server not answering → the kept one, however old (old: true).
+// (d.kept: the server's own older copy, its source not answering now)
+export async function get(op, params = {}, fresh = 20 * MIN) {
   const key = 'cn:' + op + '?' + new URLSearchParams(params);
   let kept = mem.get(key);
   if (!kept) { try { kept = await store.get('kv', key); } catch (e) { kept = null; } if (kept) mem.set(key, kept); }
   if (kept && Date.now() - kept.at < fresh) return { d: kept.d, at: kept.at };
   try {
     const d = await fetchJson(op, params);
-    const v = { at: Date.now(), d };
+    const v = { at: d.kept || Date.now(), d };
     mem.set(key, v);
     store.put('kv', key, v).catch(() => {});
-    return { d, at: v.at };
+    return { d, at: v.at, ...(d.kept ? { old: true } : {}) };
   } catch (e) {
     if (kept && e.code !== 'none' && e.status !== 400) return { d: kept.d, at: kept.at, old: true, err: e };
     throw e;
   }
+}
+// the answers of one kind at hand: in memory; and those this device keeps
+export const peek = (op) => [...mem].filter(([k]) => k.startsWith(`cn:${op}?`)).map(([, v]) => v.d);
+export async function keptKeys(op) {
+  try {
+    for (const k of await store.keys('kv')) if (typeof k === 'string' && k.startsWith(`cn:${op}?`) && !mem.has(k)) { const v = await store.get('kv', k); if (v && v.d) mem.set(k, v); }
+  } catch (e) { /* what is in memory */ }
+  return peek(op);
 }
 // (what was kept here two months ago and not asked since is let go, once a session)
 let pruned = false;
@@ -89,41 +101,76 @@ async function prune() {
     }
   } catch (e) { /* kept */ }
 }
-const whyNot = (e) => (e && e.code === 'offline' ? '인터넷에 연결되면 헌재 소식을 보여 드립니다' : '지금은 헌재 소식을 불러오지 못했습니다');
+export const whyNot = (e, who = '헌법재판소') => (e && e.code === 'offline' ? `인터넷에 연결되면 ${who} 소식을 보여 드립니다` : `지금은 ${who} 소식을 불러오지 못했습니다`);
 const keptAt = (at) => { const d = new Date(at + 9 * 3600e3); return `${d.getUTCMonth() + 1}. ${d.getUTCDate()}. ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
 
 /* ---------- the section ---------- */
-const TABS = [['sun', '선고 일정'], ['main', '주요 결정'], ['dscs', '변론']];
-const TAB_KEY = 'shelf:cn-tab';
-const savedTab = () => { try { const t = localStorage.getItem(TAB_KEY); return TABS.some(([k]) => k === t) ? t : 'sun'; } catch (e) { return 'sun'; } };
-const saveTab = (t) => { try { localStorage.setItem(TAB_KEY, t); } catch (e) { /* this device keeps nothing */ } };
+const SIDES = [
+  { id: 'cc', name: '헌법재판소', key: 'shelf:cn-tab', tabs: [['sun', '선고 일정'], ['main', '주요 결정'], ['dscs', '변론']] },
+  { id: 'ct', name: '법원', key: 'shelf:ct-tab', tabs: [['top', '대법원'], ['low', '각급법원']] },
+];
+const SIDE_KEY = 'shelf:cn-side', TWO = 760;   // (px of the section's width from which the two stand side by side)
+const saved = (key, all) => { try { const v = localStorage.getItem(key); return all.includes(v) ? v : all[0]; } catch (e) { return all[0]; } };
+const save = (key, v) => { try { localStorage.setItem(key, v); } catch (e) { /* this device keeps nothing */ } };
+// (a screen is made out of sight: brought in for the moment of the measuring — no frame is drawn between)
+function widthOf(x) {
+  const hid = x.clientWidth ? null : x.closest('[hidden]');
+  if (hid) hid.hidden = false;
+  const w = x.clientWidth;
+  if (hid) hid.hidden = true;
+  return w;
+}
 
 export function mount(home) {
   if (!home || !home.isConnected) return;
   const old = home.querySelector(':scope > .cn'); if (old) old.remove();
   const sec = document.createElement('section');
   sec.className = 'cn';
-  sec.setAttribute('aria-label', '헌재 소식');
-  const tab = savedTab();
-  sec.innerHTML = `<div class="cn-head"><h2 class="sec-h">헌재 소식</h2><div class="cn-tabs" role="tablist" aria-label="헌재 소식">${TABS.map(([k, t]) => `<button type="button" role="tab" id="cn-t-${k}" data-cn-tab="${k}" aria-controls="cn-panel" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}">${t}</button>`).join('')}</div></div>`
-    + `<div class="cn-card" id="cn-panel" role="tabpanel" aria-labelledby="cn-t-${tab}"><p class="cn-wait">불러오는 중…</p></div>`;
-  home.prepend(sec);
-  const st = { tab, seq: 0, date: null, open: new Set() };
-  sec.addEventListener('click', (e) => onClick(sec, st, e));
-  sec.addEventListener('keydown', (e) => {
-    const t = e.target.closest('[data-cn-tab]'); if (!t || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
-    e.preventDefault();
-    const all = [...sec.querySelectorAll('[data-cn-tab]')], i = all.indexOf(t);
-    const n = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length;
-    all[n].focus(); pick(sec, st, all[n].dataset.cnTab);
+  sec.setAttribute('aria-label', '헌법재판소와 법원 소식');
+  let on = saved(SIDE_KEY, SIDES.map((s) => s.id)), two = null;
+  const sides = SIDES.map(({ id, name, key, tabs }) => {
+    const box = document.createElement('div'), tab = saved(key, tabs.map(([k]) => k));
+    box.className = 'cn-side'; box.dataset.cnSide = id;
+    box.innerHTML = `<div class="cn-head"><h2 class="sec-h"></h2><div class="cn-tabs" role="tablist" aria-label="${name}">${tabs.map(([k, t]) => `<button type="button" role="tab" id="cn-t-${k}" data-cn-tab="${k}" aria-controls="cn-p-${id}" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}">${t}</button>`).join('')}</div></div>`
+      + `<div class="cn-card" id="cn-p-${id}" role="tabpanel" aria-labelledby="cn-t-${tab}"><p class="cn-wait">불러오는 중…</p></div>`;
+    const st = { side: id, key, tab, seq: 0, date: null, open: new Set() };
+    box.addEventListener('click', (e) => onClick(box, st, e));
+    box.addEventListener('keydown', (e) => {
+      const t = e.target.closest('[data-cn-tab]'); if (!t || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      const all = [...box.querySelectorAll('[data-cn-tab]')], i = all.indexOf(t);
+      const n = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length;
+      all[n].focus(); pick(box, st, all[n].dataset.cnTab);
+    });
+    sec.append(box);
+    return { id, name, box, st, drawn: false };
   });
-  paint(sec, st);
+  // the ones to be seen: both, or the one chosen (the other is asked for when it is)
+  const show = () => {
+    for (const s of sides) {
+      const here = two || s.id === on, b = s.box.querySelector('[data-cn-name]');
+      s.box.classList.toggle('on', here);
+      if (b) b.setAttribute('aria-pressed', String(here));
+      if (here && !s.drawn) { s.drawn = true; paint(s.box, s.st); }
+    }
+  };
+  const lay = () => {
+    const w = widthOf(sec), wide = w ? w >= TWO : !!two;
+    if (wide === two) return;
+    two = wide; sec.classList.toggle('cn-one', !two);
+    for (const s of sides) s.box.querySelector('h2').innerHTML = two ? s.name : `<button type="button" data-cn-name="${s.id}" aria-pressed="false">${s.name}</button>`;
+    show();
+  };
+  sec.addEventListener('click', (e) => { const b = e.target.closest('[data-cn-name]'); if (b && b.dataset.cnName !== on) { on = b.dataset.cnName; save(SIDE_KEY, on); show(); } });
+  home.prepend(sec);
+  lay();
+  if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(() => { if (sec.isConnected) lay(); else ro.disconnect(); }); ro.observe(sec); }
   setTimeout(prune, 4000);
 }
 
 function pick(sec, st, tab) {
   if (st.tab === tab) return;
-  st.tab = tab; saveTab(tab);
+  st.tab = tab; save(st.key, tab);
   sec.querySelectorAll('[data-cn-tab]').forEach((b) => { const on = b.dataset.cnTab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
   const card = sec.querySelector('.cn-card'); card.setAttribute('aria-labelledby', 'cn-t-' + tab);
   paint(sec, st);
@@ -134,23 +181,24 @@ async function paint(sec, st) {
   const live = () => sec.isConnected && st.seq === my;
   if (!card.querySelector('[data-cn-for="' + st.tab + '"]')) card.innerHTML = '<p class="cn-wait">불러오는 중…</p>';
   try {
-    const html = st.tab === 'sun' ? await sunView(st) : st.tab === 'main' ? await mainView(st) : await dscsView(st);
+    const html = await { sun: sunView, main: mainView, dscs: dscsView, top: court.viewTop, low: court.viewLow }[st.tab](st);
     if (!live()) return;
     card.innerHTML = html;
     sec.classList.remove('cn-off');
     card.querySelectorAll('[data-cn-outline][aria-expanded="true"]').forEach(fillOutline);
     card.querySelectorAll('[data-cn-hearing][aria-expanded="true"]').forEach(fillHearing);
     if (st.tab === 'sun') await fillDay(sec, st, live);
+    if (st.tab === 'top') await court.fillDay(sec, st, live);
   } catch (e) {
     if (!live()) return;
     // nothing to show: one quiet line (and, offline, it tries again by itself once the device is back online)
     // (not offline: a quiet 다시 불러오기 beside it — the court's service is often only slow for a moment)
-    card.innerHTML = `<p class="cn-quiet">${esc(whyNot(e))}${e && e.code === 'offline' ? '' : ' · <button type="button" class="law-eg" data-cn-retry>다시 불러오기</button>'}</p>`;
+    card.innerHTML = `<p class="cn-quiet">${esc(whyNot(e, st.side === 'ct' ? '법원' : undefined))}${e && e.code === 'offline' ? '' : ' · <button type="button" class="law-eg" data-cn-retry>다시 불러오기</button>'}</p>`;
     sec.classList.add('cn-off');
     if (e && e.code === 'offline') addEventListener('online', () => { if (live()) paint(sec, st); }, { once: true });
   }
 }
-const oldNote = (r) => (r && r.old ? `<p class="cn-old">${r.err && r.err.code === 'offline' ? '인터넷에 연결되지 않아' : '지금은 새 소식을 받지 못해'} ${esc(keptAt(r.at))}에 받은 소식을 보여 드립니다</p>` : '');
+export const oldNote = (r) => (r && r.old ? `<p class="cn-old">${r.err && r.err.code === 'offline' ? '인터넷에 연결되지 않아' : '지금은 새 소식을 받지 못해'} ${esc(keptAt(r.at))}에 받은 소식을 보여 드립니다</p>` : '');
 
 /* 선고 일정: this month's and the next month's 선고일 (and the 변론 days beside them); a day's cases under them */
 async function sunView(st) {
@@ -227,7 +275,7 @@ function joinMerged(items) {
     // a 헌가's court is the one that asked (제청); a 헌바's is the court of the 당해사건, which did not ask
     const ct = (re) => [...new Set(g.mem.filter((x) => x.court && re.test(x.eventNo)).map((x) => x.court))];
     const asked = ct(/헌가/), trial = ct(/헌[^가]/);
-    g.who = [asked.length ? asked.join('·') + ' 제청' : '', trial.length ? '당해사건 ' + trial.join('·') : ''].filter(Boolean).join(' · ');
+    g.who = [asked.length ? asked.join('·') + ' 제청' : '', trial.length ? '당해사건 ' + (trial.length > 2 ? `${trial[0]} 등` : trial.join('·')) : ''].filter(Boolean).join(' · ');
     // (권한쟁의: the two sides as the list names them — a 법무법인 may stand there, so 측, not the party itself)
     const p = g.mem.find((x) => x.party || x.other);
     if (!g.who && p) g.who = [p.party ? '청구인 측 ' + p.party : '', p.other ? '피청구인 측 ' + p.other : ''].filter(Boolean).join(' · ');
@@ -239,7 +287,7 @@ function joinMerged(items) {
 }
 function dayRow(x, d, t, at, hidden) {
   const lead = x.nos[0] || x.eventNo, joined = x.nos.length > 1, done = d <= t && x.res;
-  const nos = joined ? `${x.nos.join('·')}(병합)` : lead;
+  const nos = joined ? (x.nos.length > 3 ? `${lead} 외 ${x.nos.length - 1}건(병합)` : `${x.nos.join('·')}(병합)`) : lead;   // (every number stands in its sheet)
   const res = done ? resultHtml(x.res) : '';
   // the sheet is given the 선고일 once the case is decided: its result in, or today past its 선고 time (results come in later);
   // not before, and not for a past day's case still 심리중 (its 선고 put off)
@@ -350,9 +398,20 @@ function onClick(sec, st, e) {
   const t = e.target;
   const tb = t.closest('[data-cn-tab]'); if (tb) { pick(sec, st, tb.dataset.cnTab); return; }
   if (t.closest('[data-cn-retry]')) { const c = sec.querySelector('.cn-card'); if (c) c.innerHTML = '<p class="cn-quiet cn-wait">불러오는 중…</p>'; paint(sec, st); return; }
-  const dy = t.closest('[data-cn-date]'); if (dy) { if (st.date !== dy.dataset.cnDate) { st.date = dy.dataset.cnDate; fillDay(sec, st, () => sec.isConnected && st.tab === 'sun'); } return; }
+  const fill = st.side === 'ct' ? court.fillDay : fillDay, mine = st.tab, live = () => sec.isConnected && st.tab === mine;
+  const dy = t.closest('[data-cn-date]'); if (dy) { if (st.date !== dy.dataset.cnDate) { st.date = dy.dataset.cnDate; fill(sec, st, live); } return; }
   const all = t.closest('[data-cn-all]');
   if (all) { st.open.add(all.dataset.cnAll); sec.querySelectorAll('.cn-dayp [hidden]').forEach((x) => { x.hidden = false; }); all.remove(); return; }
+  // 법원: 민사 · 형사 · 특별; the days before; more of the lower courts' (the button pressed is drawn anew: the focus stays with it)
+  const again = async (b, sel, work) => {
+    b.disabled = true; b.setAttribute('aria-busy', 'true');
+    const at = sec.querySelectorAll('.cn-row').length;
+    try { await work(); } catch (err) { b.disabled = false; b.removeAttribute('aria-busy'); return; }
+    if (live() && (!document.activeElement || document.activeElement === document.body)) (sel ? sec.querySelector(sel) : sec.querySelectorAll('.cn-row')[at])?.focus({ preventScroll: true });
+  };
+  const ar = t.closest('[data-ct-area]'); if (ar) { court.saveArea(ar.dataset.ctArea); again(ar, `[data-ct-area="${ar.dataset.ctArea}"]`, () => fill(sec, st, live)); return; }
+  const bk = t.closest('[data-ct-back]'); if (bk) { again(bk, '[data-ct-back]', async () => { await court.older(st); if (live()) await paint(sec, st); }); return; }
+  const lo = t.closest('[data-ct-low]'); if (lo) { court.moreLow(st); again(lo, '', () => paint(sec, st)); return; }
   const mo = t.closest('[data-cn-more]');
   if (mo) {
     const k = mo.dataset.cnMore === 'main' ? 'mainShow' : 'dscsShow', n = (st[k] || (k === 'mainShow' ? MAIN_SHOW : DSCS_SHOW)) + 10;
@@ -364,5 +423,5 @@ function onClick(sec, st, e) {
   }
   const ol = t.closest('[data-cn-outline]'); if (ol) { openOutline(ol, st); return; }
   const hr = t.closest('[data-cn-hearing]'); if (hr) { openHearing(hr, st); return; }
-  // (data-case-open: the app's own handler opens the 결정 sheet)
+  // (data-case-open, data-court-open, data-court-post: the app's own handler opens the sheet)
 }

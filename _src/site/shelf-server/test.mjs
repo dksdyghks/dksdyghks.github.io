@@ -1251,7 +1251,7 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   x = await get('/diag/last');
   ok(x.body.country === 'KR' && x.body.days[13].day === '2026-12-20', 'a fresh check from Korea stays the latest; the cron\'s still counts for the day');
   ok(other.every((u) => !/^https?:\/\/(?:127\.0\.0\.1)/.test(u)) && !other.some((u) => u.includes('apis.data.go.kr')), 'nothing real was asked (every outside address played or refused)');
-  ok(asked.every((u) => /^https:\/\/apis\.data\.go\.kr\/|^https?:\/\/www\.nars\.go\.kr\//.test(u)), 'and the services only where they are');
+  ok(asked.every((u) => /^https:\/\/apis\.data\.go\.kr\/|^https?:\/\/www\.nars\.go\.kr\/|^https:\/\/www\.scourt\.go\.kr\//.test(u)), 'and the services only where they are');
 
   delete env.DATA_GO_KR_KEY;
   globalThis.fetch = realFetch;
