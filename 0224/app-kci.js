@@ -281,4 +281,4 @@ async function kciNewSec(sec, live) {
   await draw();
 }
 
-export { KH, kciAnew, kciHiddenReady, kciMerge, kciHidden, kciSetHidden, kciRows, kciIssue, kciWho, kciWhen, kciJn, kciPub, titleHtml, byLine, kciRow, kciNewSec };
+export { KH, kciAnew, kciHiddenReady, kciMerge, kciHidden, kciSetHidden, kciRows, kciIssue, kciWho, kciWhen, kciJn, kciPub, titleHtml, byLine, kciRow, kciNew, kciNewSec };

@@ -9,7 +9,7 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import * as court from './court.js';
-export { known, find, recent, cite, source, more, judgmentHtml, reasonHtml, post, postCase, postHtml, lowerPage } from './court.js';
+export { known, find, posted, points, recent, cite, source, more, judgmentHtml, reasonHtml, post, postCase, postHtml, lowerPage } from './court.js';
 
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const WD = '일월화수목금토';
@@ -286,6 +286,20 @@ function joinMerged(items) {
     g.res = rs.every((r) => r && r !== '심리중') ? [...new Set(rs.flatMap((r) => r.split(/\s*,\s*/)).filter(Boolean))].join(',') : '';
   }
   return out;
+}
+// what was decided this month and the last, the cases of one 병합 together: [{ no, nos, name, date, result }] (missed(): a part
+// not reached)
+export async function decided(missed) {
+  const got = await Promise.all([monthFrom(0), monthFrom(-1)].map((m) => get('schedule', { year: m.year, month: m.month }))), t = today();
+  if (got.some((r) => r.old)) missed();
+  const slots = got.flatMap((r) => r.d.sentence || []).filter((x) => x.date <= t);
+  const days = await Promise.all(slots.map((x) => get('day', { at: x.at }, 120 * MIN).then((r) => joinMerged(r.d.items || []).map((g) => ({ ...g, date: x.date })), () => { missed(); return []; })));
+  // (the first of them may stand in the list as if alone)
+  const all = days.flat(), joined = new Set(all.flatMap((g) => (g.nos.length > 1 ? g.nos : [])));
+  return all.filter((g) => g.nos.length > 1 || !joined.has(g.nos[0])).map((g) => {
+    const mine = [g, ...all.filter((x) => x !== g && x.nos.length === 1 && g.nos.includes(x.nos[0]))], first = mine.find((x) => x.eventNo === g.nos[0]) || g;
+    return { no: g.nos[0], nos: g.nos, name: mend(first.title), date: g.date, result: mine.every((x) => x.res) ? [...new Set(mine.flatMap((x) => x.res.split(',')))].join(',') : '' };
+  }).filter((x) => x.result);
 }
 function dayRow(x, d, t, at, hidden) {
   const lead = x.nos[0] || x.eventNo, joined = x.nos.length > 1, done = d <= t && x.res;

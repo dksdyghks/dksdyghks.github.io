@@ -103,6 +103,19 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       ['2013헌바322등', '헌법불합치'], ['2018헌가9', '헌법불합치'], ['2006헌바20', '합헌'], ['2006헌바13', '합헌'], ['2006헌바59', '합헌']]);
     assert.deepEqual([r.total, r.now], [8, 8]);
   });
+  test(dir + ' what the court decided these weeks stands on its article and by its name before the lists have it, once', async () => {
+    const news = [{no: '2024헌가1', nos: ['2024헌가1', '2024헌바2'], name: '구 가상법 제11조 제1항 위헌제청', date: '2026-12-23', result: '위헌'}, {no: '2025헌마3', nos: ['2025헌마3'], name: '가상법 제11조의2 위헌확인', date: '2026-12-23', result: '기각,각하'},
+      {no: '2025헌바4', nos: ['2025헌바4'], name: '다른법 제11조 위헌소원', date: '2026-12-23', result: '합헌'}, {no: '2020헌바5', nos: ['2020헌바5'], name: '가상법 제11조 위헌소원', date: '2026-12-23', result: '합헌'}];
+    // (one of the two joined still pending in the list; one it has decided by now)
+    const lines = () => [line('2024헌바2', '', '심리중', '가상법 제11조 제3항'), line('2025헌바9', '', '심리중', '가상법 제11조'), line('2020헌바5', '20261223', '합헌', '가상법 제11조', '가상법 제11조는 헌법에 위반되지 아니한다.')];
+    const c = await court({getLawCaseList: lines, getKorPrcdntList: () => [row('2020헌바5', {eventNm: '가상법 제11조 위헌소원'})]}, {}, {wholeOf: async () => null}), say = (r) => [r.total, r.rows.map((x) => [x.no + (x.joined ? '등' : ''), x.date, x.result])];
+    assert.deepEqual(say(await c.byLawAll('가상법', 11)), [3, [['2024헌바2', '', '심리중'], ['2025헌바9', '', '심리중'], ['2020헌바5', '2026. 12. 23.', '합헌']]]);
+    c.takeNews(async () => news);
+    const all = await c.byLawAll('가상법', 11); assert.deepEqual(say(all), [3, [['2025헌바9', '', '심리중'], ['2024헌가1등', '2026. 12. 23.', '위헌'], ['2020헌바5', '2026. 12. 23.', '합헌']]]); assert.equal(all.rows[1].target, '가상법 제11조 제3항');
+    assert.deepEqual(say(await c.byLawAll('가상법', 11, 0, 1, false, 2)), [1, [['2025헌마3', '2026. 12. 23.', '기각, 각하']]]);
+    assert.deepEqual(say(await c.byName('가상법 제11조')), [3, [['2024헌가1등', '2026. 12. 23.', '위헌'], ['2025헌마3', '2026. 12. 23.', '기각, 각하'], ['2020헌바5', '2018. 5. 31.', '합헌']]]);
+    assert.equal((await c.byName('가상법 제11조', 1, '지정재판부')).total, 1);
+  });
   // the service knows an article by its number alone: 제11조, 제11조의2 and 부칙 제11조 come for 11
   test(dir + ' the decisions on 제N조의M are its own, and never those of 제N조', async () => {
     const lines = () => [line('2024헌바1', '20240530', '합헌', '가상법 제11조 제1항'), line('2023헌바2', '20230525', '위헌', '가상법 제11조 제2의 제1항'), line('2022헌바3', '20220526', '합헌', '구 가상법 제11조의2'),

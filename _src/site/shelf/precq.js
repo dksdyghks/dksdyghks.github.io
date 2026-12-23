@@ -9,7 +9,9 @@
 // the rest; within each the leading judgments — 전원합의체, and those cited most — then newest first). Its parts are fetched
 // as they are needed and kept on this device (until the index is made again), so a search asked again, or offline, is
 // answered at once. (An index made before fmt 2 took its pieces within each word and left the commonest out: it is still
-// read, the old way, until it is made again.)
+// read, the old way, until it is made again.) The judgments that came after it was made stand among its own, each at its
+// place (current): those the mirror has taken in since (late.json, every night: _tools/prec_late.py) and those only the
+// court's own news has yet (fresh.js). On an article those of the last months lead the list (newFirst).
 import * as store from './store.js';
 import { oldArticlesOf, oldLaw, successor, wasArticles, wholeOf, stoodUntil, oldLabel, artLabel, courtCase, courtRef, courtDate } from './laws.js';
 import * as terms from './terms.js';
@@ -22,8 +24,11 @@ const piecesOf = (w) => { const out = []; for (let i = 0; i + 1 < w.length; i++)
 const shardOf = (p, n) => { let h = 0; for (let i = 0; i < p.length; i++) h = (Math.imul(h, 31) + p.charCodeAt(i)) >>> 0; return h % n; };
 const NONE = { ids: new Uint32Array(0), lvl: new Uint8Array(0) };
 
-let verP = null;
+let verP = null, verAt = 0;
+const VER_FOR = 6 * 3600e3;   // (an app left open for days: looked at again)
+export const anew = () => { verP = null; };
 function version() {
+  if (Date.now() - verAt > VER_FOR) { verP = null; verAt = Date.now(); }
   return (verP ||= (async () => {
     let v = null;
     try { const r = await fetch(new URL('v.json', BASE), { cache: 'no-cache' }); if (r.ok) { v = await r.json(); if (v && v.n) store.put('kv', 'pq:v', v).catch(() => {}); } }
@@ -31,10 +36,50 @@ function version() {
     if (!v || !v.n) v = await store.get('kv', 'pq:v').catch(() => null);
     if (!v || !v.n) { verP = null; return null; }
     v.stopSet = new Set(v.stop || []);
+    v.late = await late(v);
     forget(v.v);
     return v;
   })());
 }
+async function late(v) {
+  const key = 'pq:' + v.v + ':late';
+  try { const r = await fetch(new URL('late.json', BASE), { cache: 'no-cache' }), d = r.ok && await r.json(); if (d && d.base === v.v) { store.put('kv', key, d).catch(() => {}); return d; } }
+  catch (e) { /* offline: the one kept */ }
+  return store.get('kv', key).catch(() => null);
+}
+// the index with what came after it: docs, each before the line `at` of the index — so its number here is that and how many of
+// them stand before it, and a line's own goes up by as many (withDocs, rowOf). One object while neither has changed
+export const NEW_DAYS = 91;
+const NO_NEWS = [];
+let news = async () => NO_NEWS, cur = null;
+export const takeNews = (f) => { news = f; };
+async function current() {
+  const [v, come] = await Promise.all([version(), news()]);
+  if (!v || (cur && cur.of === v && cur.come === come)) return v && cur;
+  const { docs: rows = [], have = [], top = 0 } = v.late || {}, known = new Set(have);
+  const docs = [...rows.map(([at, no, court, day, name, cat, nos, eb, points, summary, refs]) => ({ at, no, court, day, name, cat, nos, eb, points, summary, refs })),
+    ...come.filter((x) => !known.has(x.no)).map((x) => ({ ...x, at: x.eb ? 0 : top, summary: '' }))];
+  const lower = (x) => (x.court === '대법원' ? 0 : 1);
+  docs.sort((a, b) => a.at - b.at || lower(a) - lower(b) || b.eb - a.eb || b.day - a.day);
+  for (const x of docs) x.held = [x.name, x.points, x.summary].map((t) => words(t).join(''));
+  const since = new Date(Date.now() - NEW_DAYS * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
+  const lately = new Map(docs.map((x, j) => [x.at + j, x.day]).filter(([, day]) => day >= since));
+  return (cur = { ...v, n: v.n + docs.length, docs, lately, of: v, come, said: new Map() });
+}
+// a list of the index's lines with the docs it holds too (lvlOf: where, -1 not)
+function withDocs(v, x, lvlOf) {
+  if (!v.docs.length) return x;
+  const n = x.ids.length + v.docs.length, ids = new Uint32Array(n), lvl = new Uint8Array(n);
+  let j = 0, k = 0;
+  const upTo = (id) => { for (; j < v.docs.length && v.docs[j].at <= id; j++) { const l = lvlOf(v.docs[j]); if (l >= 0) { ids[k] = v.docs[j].at + j; lvl[k++] = l; } } };
+  for (let i = 0; i < x.ids.length; i++) { upTo(x.ids[i]); ids[k] = x.ids[i] + j; lvl[k++] = x.lvl[i]; }
+  upTo(Infinity);
+  return { ids: ids.subarray(0, k), lvl: lvl.subarray(0, k) };
+}
+// (an article's: below its leading judgments, a hundred of them, no one would see what is new)
+const newFirst = (v, ids) => [...ids.filter((id) => v.lately.has(id)).sort((a, b) => v.lately.get(b) - v.lately.get(a)), ...ids.filter((id) => !v.lately.has(id))];
+const dayOf = (d) => (/^\d{8}$/.test(d) && /[1-9]/.test(d) ? `${d.slice(0, 4)}. ${Number(d.slice(4, 6))}. ${Number(d.slice(6))}.` : '');
+const docRow = (x) => ({ no: x.no, court: x.court, date: dayOf(x.day), name: x.name, cat: x.cat, nos: x.nos || x.no, enbanc: !!x.eb, cited: 0, ...(x.news ? { text: x.points, about: x.about } : {}) });
 // the parts of an index made before this one are let go (once a session)
 let forgot = false;
 async function forget(cur) {
@@ -99,7 +144,7 @@ function idsOf(buf, e) {
 async function heldOf(v, p) {
   const buf = await part(v, `p/${shardOf(p, v.shards)}.bin`, (r) => r.arrayBuffer());
   const e = dirOf(buf).get(p);
-  return e ? heldBy(buf, e) : NONE;
+  return withDocs(v, e ? heldBy(buf, e) : NONE, (x) => x.held.findIndex((t) => t.includes(p)));
 }
 // the judgments every piece is held by, each with the furthest place any piece is held in (its tier)
 function intersect(lists) {
@@ -313,20 +358,25 @@ async function byWords(v, ws) {
   return { ...ordered(both), common: false, left, phrase: 0 };
 }
 const asked = new Map();   // a question's judgments (their numbers in the index), while the app is open
-async function matches(q) {
-  const v = await version();
+async function matches(q, page) {
+  const ws = words(q), key = ws.join(' '), had = asked.get(key);
+  if (had && page > 1) return had;   // (the pages after are of the list shown, whatever has come since)
+  const v = await current();
   if (!v) throw Object.assign(new Error('precq'), { code: 'unavailable' });
-  const ws = words(q), key = ws.join(' ');
-  if (asked.has(key)) return { v, ...asked.get(key) };
-  const r = (v.fmt || 1) >= 2 ? await byPhrase(v, ws) : await byWords(v, ws);
+  if (had && had.v === v) return had;
+  const r = { v, ...((v.fmt || 1) >= 2 ? await byPhrase(v, ws) : await byWords(v, ws)) };
   asked.set(key, r);
-  return { v, ...r };
+  return r;
 }
 async function block(v, b) {
   return part(v, `m/${b}.tsv`, (r) => r.text());
 }
 const lines = new Map();
 async function rowOf(v, id) {
+  let j = 0;
+  while (j < v.docs.length && v.docs[j].at + j < id) j++;
+  if (j < v.docs.length && v.docs[j].at + j === id) return docRow(v.docs[j]);
+  id -= j;
   const b = Math.floor(id / v.block), key = v.v + ':' + b;
   if (!lines.has(key)) {
     const p = block(v, b).then((t) => t.split('\n'));
@@ -336,12 +386,12 @@ async function rowOf(v, id) {
   if (!raw) return null;
   const no = (OPENS.exec(raw) || [raw])[0];
   return {
-    no, court: v.courts[Number(c)] || '', date: /^\d{8}$/.test(d) && /[1-9]/.test(d) ? `${d.slice(0, 4)}. ${Number(d.slice(4, 6))}. ${Number(d.slice(6))}.` : '', name: name || '', cat: v.cats[Number(k)] || '',
+    no, court: v.courts[Number(c)] || '', date: dayOf(d), name: name || '', cat: v.cats[Number(k)] || '',
     nos: written || no, enbanc: eb === '1', cited: Number(cited) || 0,
   };
 }
 // a page of the judgments found: { total, exact, rows: [{ no, court, date, name, cat, at, nos, enbanc, cited, near }], common,
-// left, phrase }
+// left, phrase }   (text: of one only the court's news has yet, what it says was at issue: the judgment itself is nowhere to be read)
 // (no: the number that opens it — of joined numbers the first; nos: the numbers as the judgment writes them (2025다220617,
 // 220618); at: where the words are — 'name', 'points' (판시사항) or 'summary' (판결요지); enbanc: 전원합의체; cited: how many
 // judgments in the mirror name it in their 참조판례; phrase: how many of the first hold the words as one phrase — the rest
@@ -354,7 +404,7 @@ async function rowOf(v, id) {
 // left: the words too short to be asked on their own, so only the phrase holds them; common:
 // (an index made before fmt 2) every piece asked was too common to be in it)
 export async function search(q, page = 1, size = 20) {
-  const m = await matches(q);
+  const m = await matches(q, page);
   const from = (page - 1) * size, ids = m.ids.slice(from, from + size), ws = words(q), one = ws.length === 1 && ws[0].length > 2 ? ws[0] : '';
   const exact = m.exact ?? m.ids.length;
   const rows = (await Promise.all([...ids].map(async (id, k) => {
@@ -366,15 +416,19 @@ export async function search(q, page = 1, size = 20) {
 }
 // the judgments that name an article in their 참조조문 (공직선거법 제250조: '공직선거법', 250, 0), in the index's order (대법원
 // first, the leading judgments, then newest first): { total, rows }
-export const citeKey = (law, art, sub) => `${String(law || '').replace(/[\s「」『』]/g, '')}|${Number(art)}${sub ? '의' + Number(sub) : ''}`;
-const citedP = new Map();
-const citedIds = (v, law, art, sub) => {
-  const key = citeKey(law, art, sub);
-  if (!citedP.has(key)) { const p = part(v, `a/${shardOf(key, v.arts)}.json`, (r) => r.json()).then((d) => (d && d[key]) || []); citedP.set(key, p); p.catch(() => citedP.delete(key)); }
-  return citedP.get(key);
-};
+export const citeKey = (law, art, sub) => `${String(law || '').replace(/[\s「」『』]/g, '').replace(/[ㆍᆞ]/g, '·')}|${Number(art)}${sub ? '의' + Number(sub) : ''}`;
+async function citedIds(v, law, art, sub) {
+  const key = citeKey(law, art, sub), d = await part(v, `a/${shardOf(key, v.arts)}.json`, (r) => r.json()), ids = (d && d[key]) || [];
+  return [...withDocs(v, { ids, lvl: ids.map(() => 1) }, (x) => (x.refs.includes(key) ? 1 : -1)).ids];
+}
+// those come after the index was made that name an article (its citeKey): { rows: [{ no, day (yyyymmdd), points, … as a row }],
+// whole: the nightly part was reached }
+export async function newOn(key) {
+  const v = await current();
+  return { whole: !!(v && v.late), rows: v ? v.docs.filter((x) => x.refs.includes(key)).map((x) => ({ ...docRow(x), day: x.day, points: x.points, at: 'points' })) : [] };
+}
 export async function citing(law, art, sub, page = 1, size = 20) {
-  const v = await version();
+  const v = await current();
   if (!v || !v.arts) throw Object.assign(new Error('precq'), { code: 'unavailable' });
   const ids = await citedIds(v, law, art, sub);
   const from = (page - 1) * size;
@@ -420,13 +474,13 @@ async function untilOf(v, ids, whole) {
 }
 // (a judgment of the first READ_YEARS after may still be on the old article: the 참조조문 of READ_MOST of them are read an ask, the
 // oldest of each court's first, READ_WAIT at most; what is not read by then goes by its day, and unread says so)
-const READ_YEARS = 10, READ_MOST = 20, READ_WAIT = 1500, said = new Map();   // (id → its day and 참조조문, once read; none where the record has no text of it)
+const READ_YEARS = 10, READ_MOST = 20, READ_WAIT = 1500;   // (v.said: id → its day and 참조조문, once read; none where the record has no text of it)
 async function partedAt(v, ids, whole, { name, art, sub }) {
   const y = parseInt(whole.by[0], 10) + READ_YEARS, until = await untilOf(v, ids, { days: ['soon', ...whole.days], by: [y + whole.by[0].slice(4), ...whole.by] });
-  const soon = [], left = () => soon.filter(([, i]) => !said.has(ids[i]));
+  const { said } = v, soon = [], left = () => soon.filter(([, i]) => !said.has(ids[i]));
   for (let i = until.length - 1, k = 0; i >= 0; i--) { if (until[i] === 'soon') { soon.push([++k, i]); until[i] = ''; } else k = 0; }
   if (soon.length) await Promise.race([new Promise((r) => setTimeout(r, READ_WAIT)), Promise.allSettled(left().sort((a, b) => a[0] - b[0]).slice(0, READ_MOST).map(async ([, i]) => {
-    const r = await rowOf(v, ids[i]), d = await courtCase(courtRef({ court: r.court.replace(/\s+/g, ''), no: r.no, date: courtDate(r.date) }));
+    const r = await rowOf(v, ids[i]), d = r.text === undefined && await courtCase(courtRef({ court: r.court.replace(/\s+/g, ''), no: r.no, date: courtDate(r.date) }));
     said.set(ids[i], [r.date, d ? d.laws : '']);
   }))]);
   for (const [, i] of soon) if (said.has(ids[i])) until[i] = stoodUntil(whole, ...said.get(ids[i]), name, art, sub);
@@ -445,25 +499,26 @@ async function allCiting(v, law, art, sub, old) {
   const from = new Map();   // id → the old name it came by (none for today's)
   lists.forEach((ids, i) => { for (const id of ids) if (!from.has(id)) from.set(id, i ? list[i] : null); });
   const ids = [...from.keys()].sort((a, b) => a - b), row = (id) => { const x = from.get(id); return { id, ...(x && x.name !== now.name ? { oldName: x.name } : {}) }; };
-  if (!whole) return { list: ids.map(row), now: ids.length, names, miss: part ? 'part' : whole === undefined && [...lists, ...olds].some((x) => x.length) ? 'whole' : '' };
+  if (!whole) return { v, list: newFirst(v, ids).map(row), now: ids.length, names, miss: part ? 'part' : whole === undefined && [...lists, ...olds].some((x) => x.length) ? 'whole' : '' };
   const own = ids.filter((id) => { const x = from.get(id); return !x || (x.art === now.art && x.sub === (now.sub || 0)); });
   const [{ until, unread }, ...others] = await Promise.all([partedAt(v, own, whole, now), ...were.map((p, k) => partedAt(v, olds[k], whole, { name: now.name, ...p }))]);
   const miss = part ? 'part' : others.some((x) => x.unread) ? 'whole' : unread ? 'soon' : '';
-  const gone = new Map(own.map((id, i) => [id, until[i]])), fresh = ids.filter((id) => !gone.get(id)), taken = new Set(fresh), out = old ? [] : fresh.map(row);
+  const gone = new Map(own.map((id, i) => [id, until[i]])), fresh = newFirst(v, ids.filter((id) => !gone.get(id))), taken = new Set(fresh), out = old ? [] : fresh.map(row);
   const add = (u, a, some) => { for (const id of some) if (!taken.has(id)) { taken.add(id); out.push({ id, oldName: `${(from.get(id) || now).name} ${artLabel(a)}`, was: oldLabel(u, a) }); } };
   were.forEach((p, k) => add(p.upto, p, olds[k].filter((id, i) => others[k].until[i] === p.upto)));
   for (const u of whole.days) add(u, now, own.filter((id) => gone.get(id) === u));
-  return { list: out, now: old ? out.length : fresh.length, names, miss };
+  return { v, list: out, now: old ? out.length : fresh.length, names, miss };
 }
 // (parted: the list a page before came with — the pages after are of that one, though the article was asked again since)
 export async function citingAll(law, art, sub, page = 1, size = 20, old = false, parted = null) {
-  const v = await version();
+  const v = await current();
   if (!v || !v.arts) throw Object.assign(new Error('precq'), { code: 'unavailable' });
   const key = [citeKey(law, art, sub), old].join('|');
   // (one with a part not reached is asked again from its first page; the pages after are of the one shown)
-  if (!allP.has(key) || (page === 1 && allP.get(key).miss)) { const p = allCiting(v, law, art, sub || 0, old); allP.set(key, p); p.then((r) => { p.miss = r.miss; }, () => allP.delete(key)); }
+  const had = allP.get(key);
+  if (!had || (page === 1 && (had.miss || had.v !== v))) { const p = Object.assign(allCiting(v, law, art, sub || 0, old), { v }); allP.set(key, p); p.then((r) => { p.miss = r.miss; }, () => allP.delete(key)); }
   const of = parted || await allP.get(key), { list, now, names, miss } = of, start = (page - 1) * size;
-  const rows = (await Promise.all(list.slice(start, start + size).map(async ({ id, ...more }) => { const r = await rowOf(v, id); return r && { ...r, at: 'points', ...more }; }))).filter(Boolean);
+  const rows = (await Promise.all(list.slice(start, start + size).map(async ({ id, ...more }) => { const r = await rowOf(of.v, id); return r && { ...r, at: 'points', ...more }; }))).filter(Boolean);
   return { total: list.length, now, rows, names, miss, parted: of };
 }
 export async function ready() { return !!(await version()); }

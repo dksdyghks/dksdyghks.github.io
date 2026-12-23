@@ -103,4 +103,28 @@ for (const dir of DIRS) {
     assert.match(h, /공무상 요양을 인정한 사안 창원지방법원 · 2026구단90002 · 행정 · 2026\. 3\. 4\. 게시/);
     assert.match(h, /판결요지 1\. 상당인과관계가 있다\. 2\. 처분은 위법하다\./);
   });
+  test(`${name}: all that was posted of the last months, a day not reached left out; the judgments of an older day not asked for`, async () => {
+    const w = world({ 'court/days?page=1': { page: 1, more: true, days: [{ date: back(2), posts: [post(31, '판결', true), post(30, '결정')] }, { date: back(9), posts: [post(29)] }] }, 'court/days?page=2': { page: 2, more: true, days: [{ date: back(9), posts: [post(28)] }, { date: back(200), posts: [post(1)] }] },
+      'court/day?seq=31': { seq: '31', date: back(2), items: [item('2026다900031(본소), 2026다900032(반소)')] }, 'court/day?seq=30': new Error('down'), 'court/day?seq=29': { seq: '29', date: back(9), items: [item('2026다900029')] }, 'court/day?seq=28': { seq: '28', date: back(9), items: [] } });
+    const m = await load(dir, w);
+    const all = [], missed = []; for await (const part of m.posted(91, () => missed.push(1))) all.push(...part);
+    assert.deepEqual(all.map((x) => [x.no, x.nos, x.date, x.full]), [['2026다900031', '2026다900031(본소), 2026다900032(반소)', back(2), true], ['2026다900029', '2026다900029', back(9), false]]);
+    assert.ok(!w.asked.includes('court/day?seq=1') && !w.asked.includes('court/days?page=3')); assert.equal(missed.length, 0);
+  });
+  test(`${name}: what 헌법재판소 decided this month and the last: joined cases together, none still 심리중 nor yet to come`, async () => {
+    const at = (iso) => iso.replace(/-/g, '') + '1400', soon = back(-3), day = back(0), months = {}, days = {};
+    for (const [d, items] of [[day, [{ eventNo: '2024헌가1', title: '가상법제11조위헌제청', result: '위헌' }, { eventNo: '2024헌바2', title: '가상법제11조위헌소원', result: '합헌,각하', merged: ['2024헌가1', '2024헌바2'] }, { eventNo: '2025헌마3', title: '다른법제2조위헌확인', result: '심리중' }]], [soon, [{ eventNo: '2025헌마4', title: '다른법제3조위헌확인', result: '' }]]]) { (months[d.slice(0, 7)] ||= []).push({ at: at(d), date: d, time: '14:00' }); days[at(d)] = { items }; }
+    const asked = [], fetch = async (u) => { asked.push(u); const q = new URL(u).searchParams, d = q.get('at') ? days[q.get('at')] : { sentence: months[`${q.get('year')}-${q.get('month').padStart(2, '0')}`] || [] }; return { ok: true, json: async () => d }; };
+    const m = await loadPart(dir, ['court.js', 'ccnews.js'], { cases: {}, store: { get: async () => null, put: async () => {} }, api: { base: () => 'http://x', hasToken: () => true, authHeader: () => ({}) }, fetch });
+    assert.deepEqual(await m.decided(() => assert.fail('all reached')), [{ no: '2024헌가1', nos: ['2024헌가1', '2024헌바2'], name: '가상법 제11조 위헌제청', date: day, result: '합헌,각하,위헌' }]);
+    assert.ok(!asked.some((u) => u.includes(at(soon))));
+  });
+  test(`${name}: a search waits a moment for the news and takes the days that have come, the newest; the rest when they are there`, async () => {
+    let court, rest; const slow = new Promise((ok) => { rest = ok; }), at = (n) => ({ no: `2026다${n}`, nos: `2026다${n}`, date: back(n), name: '손해배상', area: '민사', about: '', issue: '가상법 제5조' });
+    const ccnews = { decided: async () => [], async* posted(days, missed) { yield [at(1)]; await slow; yield [at(8)]; missed(); }, points: (s) => [s], dot: (d) => d };
+    const m = await loadPart(dir, 'fresh.js', { ccnews, cases: { takeNews() {} }, laws: { scanArticles: () => [{ law: '가상법', art: 5, sub: 0 }], lawOf: async (n) => ({ name: n }) }, precq: { NEW_DAYS: 91, citeKey: (l, a) => `${l}|${a}`, takeNews: (f) => { court = f; }, newOn: async () => ({ whole: true, rows: [{ no: '가', day: back(1).replace(/-/g, ''), name: '손해배상', points: '[1] 가상법의 다툼', about: '' }] }) }, setTimeout: (f, ms) => setTimeout(f, ms / 20) });
+    m.start(); assert.deepEqual((await court()).map((x) => [x.no, x.refs]), [['2026다1', ['가상법|5']]]);
+    const a = { law: '가상법', art: 5 }, papers = async () => [{ id: 'x', t: '가상법 제5조', d: back(1) }], early = await m.newOn(a, papers); assert.deepEqual([early.whole, early.list.map((n) => [n.id, n.x.name || n.x.t])], [false, [['c가', '가상법의 다툼'], ['px', '가상법 제5조']]]);   // (a judgment says what was at issue, not 손해배상 alone)
+    rest(); assert.equal((await m.newOn(a, papers, true)).whole, false, 'most of the days were not reached'); assert.equal((await court()).length, 2);
+  });
 }

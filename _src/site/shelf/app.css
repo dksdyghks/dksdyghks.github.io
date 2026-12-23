@@ -3629,7 +3629,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .at-home .sec-h { margin-left: 0; margin-right: 0; } .at-home .sec-h::before { content: none; }
   .at-home .sec-h .sec-n { font: 500 13px var(--f); letter-spacing: 0; color: var(--n-mute); }
   .at-home :is(.law-ex, .list-h, .kci-foot, .cn-head .sec-h) { margin-left: 0; margin-right: 0; }
-  .at-home :is(.rc-sec, .lw-watch:not(:empty)) { margin-bottom: 30px; }
+  .at-home :is(.rc-sec, .lw-watch:not(:empty), .lw-fresh:not(:empty)) { margin-bottom: 30px; }
   .at-home .pp-self > .rc-sec { margin-top: 30px; }   /* (논문: under one's own name) */
   .at-home .lh-k { font-weight: 600; color: var(--n-ink2); }
   .at-home .rc-item, .at-home .rc-item > button:first-child { min-width: 0; max-width: 100%; }

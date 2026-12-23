@@ -5,6 +5,8 @@
 //
 //   viewTop(st), fillDay(…), viewLow(st)   the card's two tabs
 //   known(q), find(q)   the judgment of a number (laws.courtQuery's) the news has: from what this device keeps; asked
+//   posted(days, missed) every case it has posted of the last so many days, a few days' at a time, the newest first (missed(): the
+//                       list, or most of the days, not reached)
 //   judgmentHtml(x)     its sheet's text;  more(x) the court's own posting of it;  postHtml(x) a lower court's
 import * as cases from './cases.js';
 import { get, peek, keptKeys, MIN, esc, today, dot, dayOf, wdOf, withYear, oldNote, whyNot } from './ccnews.js';
@@ -130,6 +132,22 @@ export async function find(q) {
     if (!d.more || (d.days.length && d.days[d.days.length - 1].date < q.date)) return null;
   }
   return null;
+}
+export async function* posted(days, missed) {
+  const posts = new Map();
+  let lost = 0;
+  for (let page = 1; page < 9; page++) {
+    const { d, old } = await pageAsk(page), here = (d.days || []).filter((x) => age(x.date) <= days);
+    if (old) missed();
+    for (const x of here) for (const p of x.posts) posts.set(p.seq, [p, x.date]);
+    if (!d.more || here.length < d.days.length) break;
+  }
+  const all = [...posts.values()];
+  for (let i = 0; i < all.length; i += 4) {   // (four at a time; a day not reached is left for the next time)
+    const got = await Promise.all(all.slice(i, i + 4).map(([p, date]) => dayAsk(p, date).then((r) => (r.d.items || []).map((x) => made(r.d, x, p)), () => { lost += 1; return []; })));
+    yield got.flat().map((x) => ({ ...x, nos: x.no, no: bareNo(x.no.split(', ')[0]) }));
+  }
+  if (lost > all.length / 2) missed();   // (one posting that never opens is not that)
 }
 // a judgment of these weeks is in no collection yet
 export const recent = (x) => age(x.date) < 45;

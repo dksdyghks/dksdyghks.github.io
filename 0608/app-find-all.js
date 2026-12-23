@@ -1,6 +1,6 @@
 // 책장 (app.js's part): 자료 검색's 전체 — 논문, 판례 and 법령 asked at once, the best few of each
 import { naming, laws, research, $, esc, el, S } from './app.js';
-import { watchRowHtml } from './app-prefs.js';
+import { freshInto, watchRowHtml } from './app-prefs.js';
 import { setText } from './app-draw.js';
 import { paperRef, paperLinkText, paperAddress, paperAsk, ppRow, ppPress, ppSearchHidden, ppWhyNone, syncPaperShelf } from './app-papers-find.js';
 import { shelfTitles, paperLinks } from './app-paper-sheet.js';
@@ -204,9 +204,9 @@ async function allView(box, q, live, commit, early = null) {
     Promise.all([got, turn]).then(([r]) => put(r));
   });
 }
-// 전체's first screen: what was asked lately, on any of the screens, the articles watched, and 추천's first three
+// 전체's first screen: what was asked lately, on any of the screens, the articles watched and what is new on them, and 추천's first three
 function allHome() {
-  return `<div class="law-home">${recentRow('')}<div class="lw-watch">${watchRowHtml()}</div><section class="of-recs" hidden></section></div>`;
+  return `<div class="law-home">${recentRow('')}<div class="lw-watch">${watchRowHtml()}</div><div class="lw-fresh"></div><section class="of-recs" hidden></section></div>`;
 }
-const allMore = (home, live) => Promise.race([recBest($('.of-recs', home), live, () => { S.pk = 'ARTICLE'; srcGo('papers', ''); }), wait(250)]);
+const allMore = (home, live) => Promise.race([Promise.all([recBest($('.of-recs', home), live, () => { S.pk = 'ARTICLE'; srcGo('papers', ''); }), freshInto($('.lw-fresh', home))]), wait(250)]);
 export { kindsFor, blend, bestCases, casesCount, redraw, allView, allHome, allMore };

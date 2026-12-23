@@ -1,5 +1,6 @@
 // 책장 (app.js's part): 이전 페이지 · 다음 페이지 · 새로고침 of 검색 — an app opened from the desktop has no buttons of a browser
-import { $, S, I, cases, laws, ccnews, kciq, pfind, isSrc, noNet, unreached } from './app.js';
+import { $, S, I, cases, laws, ccnews, precq, kciq, pfind, isSrc, noNet, unreached } from './app.js';
+import * as fresh from './fresh.js';
 import { renderLaw } from './app-law-screens.js';
 import { renderPapers } from './app-papers-find.js';
 import { kciAnew } from './app-kci.js';
@@ -34,7 +35,7 @@ async function askAnew(b) {
   if (b.classList.contains('is-on')) return;
   b.classList.add('is-on');
   const c = $('.content'), t0 = Date.now();
-  for (const m of [pfind, cases, laws, ccnews]) m.anew();
+  for (const m of [pfind, cases, laws, ccnews, precq, fresh]) m.anew();
   kciAnew(); linksAnew();
   await kciq.anew();
   if (S.view.kind === 'papers') renderPapers(c); else if (isSrc(S.view.kind)) renderLaw(c, true);

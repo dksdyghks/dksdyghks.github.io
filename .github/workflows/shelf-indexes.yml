@@ -1,6 +1,7 @@
 # 연구실 책장: the indexes of the courts' judgments (1502/prec/, by number) and of the laws (1502/lawidx.json), made again
 # every week from the public mirrors of 법제처's texts (legalize-kr), so newly published judgments and laws are found in the
-# app; the index of the judgments by their words (1502/precq/), made again once a month; and the law papers KCI took in
+# app; the index of the judgments by their words (1502/precq/), made again once a month (kci-back.yml adds the new ones
+# every night: 1502/precq/late.json); and the law papers KCI took in
 # since the last run (1502/kci/, from KCI's OAI-PMH), for 논문 찾기; and where the mirrors keep each 행정규칙 and 자치법규
 # (1502/rulesidx.json, from admrule-kr and ordinance-kr), so 법제처's list opens their text in the app.
 # Nothing is published when a mirror could not be read or an index comes out much smaller than the one it would replace;
@@ -29,14 +30,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: The courts' judgments (precedent-kr)
-        run: |
-          cp -r 1502/prec /tmp/prec-before
-          git clone --filter=blob:none --no-checkout --depth 1 https://github.com/legalize-kr/precedent-kr /tmp/prec-src
-          git -C /tmp/prec-src -c core.quotePath=false ls-tree -r --name-only HEAD > /tmp/prec-files.txt
-          python3 _src/site/shelf/_tools/prec_index.py /tmp/prec-files.txt 1502/prec
       - name: The courts' judgments by their words (precq, once a month)
         run: |
+          cp -r 1502/prec /tmp/prec-before
           cp -r 1502/precq /tmp/precq-before 2>/dev/null || mkdir -p /tmp/precq-before
           if python3 -c "import json,datetime,sys; v=json.load(open('1502/precq/v.json')); sys.exit(0 if (datetime.date.today()-datetime.date.fromisoformat(v['built'])).days >= 27 else 1)" 2>/dev/null || [ ! -f 1502/precq/v.json ]; then
             git clone -q --depth 1 https://github.com/legalize-kr/precedent-kr /tmp/prec-full
@@ -45,6 +41,8 @@ jobs:
           else
             echo "made less than four weeks ago"
           fi
+      - name: The courts' judgments by their number, and those since the index was made (precedent-kr)
+        run: bash _src/kci-harvest/court-index.sh
       - name: The laws (legalize-kr)
         run: |
           cp 1502/lawidx.json /tmp/lawidx-before.json

@@ -1,13 +1,15 @@
 // 책장 (app.js's part): the choices kept across devices — the marks' names, 조문 지켜보기, 내 책장이 많이 인용한 결정
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, bills, precq, $, esc, S, I, liveFiles, folderById } from './app.js';
+import { cases, laws, bills, precq, kciq, $, esc, S, I, liveFiles, folderById } from './app.js';
 import { renderBg, paint, render } from './app-draw.js';
-import { kciMerge } from './app-kci.js';
+import { KH, kciHidden, kciMerge, kciNew, kciRow } from './app-kci.js';
+import { newOn } from './fresh.js';
 import { FV, favMerge, favPush, favShow } from './app-favs.js';
 import { wipFile, wipJoin } from './app-wip.js';
 import { colorJoin } from './app-folders.js';
-import { shortLaw } from './app-law-screens.js';
+import { shelfTitles } from './app-paper-sheet.js';
+import { lawRow, shortLaw } from './app-law-screens.js';
 import { toast } from './app-ui.js';
 /* ---------- choices kept across devices: the marks' names (A18), the articles watched (A19) ----------
    Kept here at once (kv 'uiPrefs') and sent with the server's prefs as { ui: { key: { at, v } } } — the newest word for each
@@ -108,8 +110,10 @@ uiWhen('wip', () => { if ($('.app') && !S.reader) renderBg(); favShow(true); });
    An article watched (its card's 지켜보기): how many 헌재 decisions, court judgments and pending bills it had when last seen,
    and how many now — counted again once a day while the app stands idle and no paper is open (three asks an article at most:
    cases.byLawAll, precq.citingAll, the bills), never while one is read. 법령's first screen says what is new ('새 결정 1 ·
-   새 법안 2'); opening the article takes it as seen. Kept with the server like the marks' names (ui 'watch'). */
-const WATCH_MAX = 30, WATCH_DAY = 20 * 3600e3;
+   새 법안 2'); opening the article takes it as seen. Kept with the server like the marks' names (ui 'watch'). 전체's first
+   screen lists what is new itself (freshInto): what fresh.js has on them of these three months that is not among had — the ones
+   there were when the article was first watched, and those opened from the list. */
+const WATCH_MAX = 30, WATCH_DAY = 20 * 3600e3, NEW_SHOW = 5;
 // (how cases are counted: 2, a decision of joined cases once, and those on what the article was before a 전부개정 with it)
 const WATCH_V = 2;
 const watchKey = (a) => `${laws.lawId ? laws.lawId(a.law) : String(a.law).replace(/\s+/g, '')}|${a.art}|${a.sub || 0}|${a.para || 0}`;
@@ -120,11 +124,22 @@ const watchNews = (w) => {
   const d = (k) => (w.now && w.seen && Number.isFinite(w.now[k]) && Number.isFinite(w.seen[k]) ? Math.max(0, w.now[k] - w.seen[k]) : 0);
   return [['hj', '새 결정'], ['ct', '새 판결'], ['bl', '새 법안']].map(([k, t]) => (d(k) ? `${t} ${d(k)}` : '')).filter(Boolean).join(' · ');
 };
+// what was had of an article's new material, a word each ('261218c2026다1': its day and id), the newest first — as many as the server
+// has room for (32 KB for all of them); what is older than all of a full list was had too. Until every source was once reached
+// (no had, or open) so was all that is no newer than the watching
+const HAD_MAX = 24, dayWord = (day) => day.slice(2).replace(/-/g, ''), hadWord = (n) => dayWord(n.day) + n.id;
+const hadJoin = (...l) => [...new Set(l.flatMap((x) => x || []))].sort().reverse().slice(0, HAD_MAX);
+const hadWhole = (w) => !!w.had && !w.open;
+const hadIt = (w, n) => (w.had || []).some((x) => x.slice(6) === n.id) || ((w.had || []).length >= HAD_MAX && dayWord(n.day) < w.had[HAD_MAX - 1].slice(0, 6))
+  || (!hadWhole(w) && n.day <= new Date((w.at || 0) + 9 * 3600e3).toISOString().slice(0, 10));
 // two devices' lists, article by article: the newer word (at: when it was watched, or let go — kept as { k, at } alone), then the
-// newer count; the last watched first, those let go after them
+// newer count, with what either has had; the last watched first, those let go after them
 function watchJoin(a, b) {
   const of = new Map(), at = (w) => w.at || 0;
-  for (const w of [a, b].flatMap((l) => (Array.isArray(l) ? l : []))) { const h = w && of.get(w.k); if (w && (!h || at(w) > at(h) || (at(w) === at(h) && (w.chk || 0) >= (h.chk || 0)))) of.set(w.k, w); }
+  for (const w of [a, b].flatMap((l) => (Array.isArray(l) ? l : [])).filter(Boolean)) {
+    const h = of.get(w.k), same = h && at(w) === at(h), had = same && (w.had || h.had) ? { had: hadJoin(w.had, h.had), open: hadWhole(w) || hadWhole(h) ? undefined : 1 } : {};
+    of.set(w.k, { ...(!h || at(w) > at(h) || (same && (w.chk || 0) >= (h.chk || 0)) ? w : h), ...had });
+  }
   const all = [...of.values()].sort((p, q) => at(q) - at(p) || (p.k < q.k ? -1 : 1));
   return [true, false].flatMap((on) => all.filter((w) => !!w.law === on).slice(0, WATCH_MAX));
 }
@@ -161,6 +176,7 @@ async function watchToggle(a, btn) {
   const w = { k, law: a.law, art: a.art, sub: a.sub || 0, para: a.para || 0, label: watchLabel(a), seen: null, now: null, v: WATCH_V, chk: 0 };
   watchSay(w); watchBtn(btn, true); paintWatch();
   toast('이 조문을 지켜봅니다');
+  freshGather();   // (what is there already is had)
   const c = await watchCounts(a).catch(() => null);
   if (c) watchSeen(a, c);
 }
@@ -176,6 +192,7 @@ const watchBtn = (b, on) => { if (!b) return; b.setAttribute('aria-pressed', on 
 let watchBusy = false;
 async function watchCheck() {
   if (!laws || watchBusy || S.reader || S.readerId || document.hidden || !navigator.onLine) return;   // (!laws: still locked, the app's modules not in yet)
+  freshGather();   // (at hand by the time the search is opened)
   const due = watchList().filter((w) => Date.now() - (w.chk || 0) > WATCH_DAY);
   if (!due.length) return;
   watchBusy = true;
@@ -194,7 +211,7 @@ async function watchCheck() {
 }
 function watchSoon(ms) { clearTimeout(watchSoon.t); watchSoon.t = setTimeout(() => { const go = () => watchCheck(); if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else go(); }, ms); }
 setInterval(() => watchSoon(1000), 60 * 60e3);
-uiWhen('watch', () => paintWatch());
+uiWhen('watch', () => { paintWatch(); if ($('.lw-fresh')) freshGather(); });   // (one watched on another device, the first screen open here)
 // 법령's first screen: the articles watched, what is new on each (only this line is drawn again when the counts change)
 function watchRowHtml() {
   const list = watchList();
@@ -202,6 +219,58 @@ function watchRowHtml() {
   const chip = (w) => { const news = watchNews(w); return `<button type="button" data-lq="${esc(`${w.law} ${laws.artLabel(w)}${w.para ? ` 제${w.para}항` : ''}`)}"${news ? ' class="lw-new"' : ''}><span>${esc(w.label || watchLabel(w))}</span>${news ? `<small><b>${esc(news)}</b></small>` : ''}</button>`; };
   return `<h2 class="sec-h">지켜보는 조문 <span class="sec-n">${list.length}개</span></h2><div class="law-ex">${list.map(chip).join('')}</div>`;
 }
-function paintWatch() { for (const at of document.querySelectorAll('.lw-watch')) paint(at, watchRowHtml()); }
+// what is new on them, one on two of them once: gathered while the app stands idle and when the search is opened, kept on this
+// device and drawn from there at once ({ …a row of newOn's, on: [the articles' k] })
+let freshRows = null, freshP = null;
+const freshSince = () => new Date(Date.now() - precq.NEW_DAYS * 864e5).toISOString().slice(0, 10);
+const freshKept = async () => { const kept = freshRows ? null : await store.get('kv', 'freshRows').catch(() => null); return (freshRows ||= Array.isArray(kept) ? kept : []); };
+const freshGather = () => (freshP ||= gatherFresh().catch(() => {}).finally(() => { freshP = null; }));
+// what of them is still to be opened, newest first
+function freshList() {
+  const of = new Map(watchList().map((w) => [w.k, w])), since = freshSince();
+  return (freshRows || []).map((n) => ({ ...n, on: n.on.filter((k) => of.has(k) && !hadIt(of.get(k), n)) }))
+    .filter((n) => n.on.length && n.day >= since && !(n.kind === 'paper' && kciHidden(n.x.id))).sort((a, b) => b.day.localeCompare(a.day));
+}
+async function gatherFresh() {
+  if (!watchList().length) return;
+  const [, drop] = await Promise.all([freshKept(), kciq.dropped().catch(() => ({}))]);
+  for (const wait of [false, true]) {   // (what is at hand first: the papers do not wait for the courts)
+    const rows = new Map(freshRows.map((n) => [n.id, n]));
+    for (const a of watchList()) {
+      const { list, whole } = await newOn(a, kciNew, wait), w = watchList().find((x) => x.k === a.k); if (!w) continue;
+      if (whole && !hadWhole(w)) watchSave({ ...w, had: hadJoin(w.had, list.filter((n) => hadIt(w, n)).map(hadWord)), open: undefined });
+      for (const n of list) if (!hadIt(w, n) && !drop[n.x.id]) { const h = rows.get(n.id); rows.set(n.id, { ...n, on: [...new Set([...(h ? h.on : []), w.k])] }); }
+    }
+    freshRows = [...rows.values()]; freshRows = freshList();
+    store.put('kv', 'freshRows', freshRows).catch(() => {});
+    paintWatch();
+  }
+}
+function freshShow(at) {
+  const list = freshList(), shelf = list.length && shelfTitles(), of = new Map(watchList().map((w) => [w.k, w.label || watchLabel(w)]));
+  const html = { paper: (x) => kciRow(x, shelf), law: lawRow.law, court: (x) => lawRow.court(x).replace(/<span class="pq-snip".*?<\/span>/, '') };
+  const row = (n) => html[n.kind](n.x).replace('<span>', `<span>${esc(n.on.map((k) => of.get(k)).join(', '))} · `);
+  const more = list.length > NEW_SHOW && !at._all;
+  paint(at, list.length ? `<h2 class="sec-h">지켜보는 조문의 새 자료 <span class="sec-n">${list.length}건</span></h2><div class="law-res"><div class="list law-list">${(more ? list.slice(0, NEW_SHOW) : list).map(row).join('')}${more ? '<button type="button" class="more">더 보기</button>' : ''}</div></div>` : '');
+  at.onclick = (e) => {
+    if (!e.target.closest('a, button')) return;
+    const n = list[[...at.querySelectorAll('.law-list > :not(.more)')].findIndex((r) => r.contains(e.target))];
+    if (n) for (const w of watchList().filter((x) => n.on.includes(x.k))) watchSave({ ...w, had: hadJoin([hadWord(n)], w.had), open: hadWhole(w) ? undefined : 1 });
+    else at._all = true;
+    setTimeout(() => freshShow(at));   // (the press has done its own work first)
+  };
+}
+// drawn with the first screen; what is gathered after comes in only while no one has touched it, else at the next visit
+async function freshInto(at) {
+  at._calm = true;
+  for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { at._calm = false; }, { once: true, capture: true, passive: true });
+  await Promise.all([freshKept(), KH.local]);
+  freshShow(at);
+  freshGather();
+}
+function paintWatch() {
+  for (const at of document.querySelectorAll('.lw-watch')) paint(at, watchRowHtml());
+  for (const at of document.querySelectorAll('.lw-fresh')) if (at._calm) freshShow(at);
+}
 
-export { UI, uiLoad, uiGet, uiSet, uiWhen, uiMerge, uiPull, MARKS, MARK_DEF, markName, markFilter, anyMarked, mfOn, mfLabel, setMarkFilter, inSubtree, mfHere, mfHtml, WATCH_DAY, watchList, watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchSoon, watchRowHtml };
+export { UI, uiLoad, uiGet, uiSet, uiWhen, uiMerge, uiPull, MARKS, MARK_DEF, markName, markFilter, anyMarked, mfOn, mfLabel, setMarkFilter, inSubtree, mfHere, mfHtml, WATCH_DAY, watchList, watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchSoon, watchRowHtml, freshInto };

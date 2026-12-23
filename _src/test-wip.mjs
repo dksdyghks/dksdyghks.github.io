@@ -99,7 +99,7 @@ for (const dir of ['site/shelf', '../1502']) {
     const copy = (v) => JSON.parse(JSON.stringify(v));
     const device = async () => {
       let undo; const m = await loadPart(new URL(dir, import.meta.url), ['app-prefs.js', 'app-wip.js'], {
-        S: { indexSrc: 'server', index }, I: {}, shortLaw: (x) => x, laws: { LAWS: {}, artLabel: (a) => `제${a.art}조`, oldLaw: () => null, lawOf: async () => null }, bills: { byAssembly: () => false }, cases: { byLawAll: async () => ({ total: 5, miss: '' }) }, precq: { citingAll: async () => ({ total: 7, miss: '' }) }, document: { querySelectorAll: () => [] }, liveFiles: () => index.files, fileById: (id) => index.files.find((f) => f.id === id), folderById: (id) => index.folders.find((d) => d.id === id), recSoon() {}, toast: (t, ms, o) => { if (o) undo = o.fn; }, isDoc: () => false,
+        S: { indexSrc: 'server', index }, I: {}, shortLaw: (x) => x, laws: { LAWS: {}, artLabel: (a) => `제${a.art}조`, oldLaw: () => null, lawOf: async () => null }, bills: { byAssembly: () => false }, cases: { byLawAll: async () => ({ total: 5, miss: '' }) }, precq: { NEW_DAYS: 91, citingAll: async () => ({ total: 7, miss: '' }) }, newOn: async () => ({ list: [], whole: true }), kciq: { dropped: async () => ({}) }, document: { querySelectorAll: () => [] }, liveFiles: () => index.files, fileById: (id) => index.files.find((f) => f.id === id), folderById: (id) => index.folders.find((d) => d.id === id), recSoon() {}, toast: (t, ms, o) => { if (o) undo = o.fn; }, isDoc: () => false,
         $: () => null, renderBg() {}, favShow() {}, kciMerge() {}, favMerge() {}, favPush() {}, FV: { q: {} }, navigator: { onLine: true }, store: { get: async () => null, put: async () => {} },
         api: { base: () => 'http://x', hasToken: () => true, authHeader: () => ({}), getPrefs: async () => { const v = copy({ ui: server.ui }); if (server.clash) await server.clash(); return v; } },
         fetch: async (u, o) => { for (const [k, x] of Object.entries(JSON.parse(o.body).ui)) if (!server.ui[k] || x.at >= server.ui[k].at) server.ui[k] = x; return { ok: true, json: async () => copy({ ui: server.ui }) }; },
@@ -127,6 +127,60 @@ for (const dir of ['site/shelf', '../1502']) {
     a.undo(); await a.uiPush(); await b.uiPull(); assert.deepEqual([names(a), names(b)], [[3, 22, 1], [3, 22, 1]]);   // (되돌리기)
     const { at } = server.ui.watch; for (const d of [a, b]) { await d.uiPull(); await new Promise(setImmediate); } assert.equal(server.ui.watch.at, at);
     for (let n = 101; n < 140; n++) { await a.watchToggle(of(n)); if (n % 2) await a.watchToggle(of(n)); } assert.deepEqual([names(a).length, names(a).includes(1), names(a).includes(138), names(a).includes(139)], [22, true, true, false]);   // (those let go take no one's place)
+  });
+  // the first screen's list, on one device or two: on: what is new on each article (by its number), reached: every source answered
+  async function newOnes(watch, server = {}) {
+    const day = (n) => new Date(Date.now() - n * 864e5 + 9 * 3600e3).toISOString().slice(0, 10), kv = { uiPrefs: { v: { watch }, at: {}, q: {} } }, w = { on: { 1: [], 2: [] }, reached: true, slow: null, touch: [], kv, boxes: [] };
+    w.court = (n, d) => ({ id: 'c' + n, day: day(d), kind: 'court', x: { no: n, name: `다툼 ${n}` } }); w.paper = (n, d) => ({ id: 'p' + n, day: day(d), kind: 'paper', x: { id: n, t: '가상 논문 ' + n } });
+    w.start = async () => {
+      const p = await loadPart(new URL(dir, import.meta.url), 'app-prefs.js', { S: {}, I: {}, esc: (x) => x, laws: { LAWS: {}, artLabel: (a) => `제${a.art}조`, oldLaw: () => null, lawOf: async () => null }, bills: { byAssembly: () => false }, cases: { byLawAll: async () => ({ total: 1, miss: '' }) }, precq: { NEW_DAYS: 91, citingAll: async () => ({ total: 1, miss: '' }) },
+        KH: {}, FV: { q: {} }, kciNew() {}, kciMerge() {}, kciq: { dropped: async () => ({ x2: 1 }) }, kciHidden: (id) => id === 'x1', kciRow: (x) => `<div><button class="lrow"><b>${x.t}</b><span>학술지</span></button></div>`, lawRow: { court: (x) => `<button class="lrow"><b>${x.name}</b><span>대법원</span><span class="pq-snip" data-snip="${x.no}"></span></button>` }, shelfTitles: () => null, shortLaw: (x) => x,
+        newOn: async (a, read, wait) => { if (wait) await w.slow; return { list: w.on[a.art], whole: !!wait && w.reached }; },
+        paint: (at, h) => { at.html = h; }, toast() {}, $: () => w.boxes[0], document: { querySelectorAll: (q) => (q === '.lw-fresh' ? w.boxes : []) }, addEventListener: (ev, f) => w.touch.push(f), navigator: { onLine: !!server.ui }, setTimeout: (f, ms) => (ms ? 0 : setImmediate(f)), clearTimeout() {},
+        api: { base: () => 'http://x', hasToken: () => true, authHeader: () => ({}), getPrefs: async () => structuredClone(server) }, fetch: async (u, o) => { Object.assign(server.ui, JSON.parse(o.body).ui); return { ok: true, json: async () => structuredClone(server) }; },
+        store: { get: async (s, k) => structuredClone(kv[k]), put: async (s, k, v) => { kv[k] = structuredClone(v); } } }, { expose: ['uiPull', 'uiPush'] });
+      await p.uiLoad(); return p;
+    };
+    // a visit to the first screen: its rows at once; settled: with what is gathered after
+    w.visit = async (p, settled = true) => { const box = { html: '' }; box.querySelectorAll = () => (box.html.match(/class="lrow/g) || []).map((_, i) => ({ contains: (t) => t.i === i })); w.boxes = [box]; await p.freshInto(box); if (settled) await new Promise((r) => setTimeout(r, 5)); return box; };
+    w.press = async (box, i) => { for (const f of w.touch) f(); box.onclick({ target: { i, closest: () => ({}) } }); await new Promise((r) => setTimeout(r, 5)); };
+    return w;
+  }
+  const watched = (art, ago, more) => ({ k: `가상법|${art}|0|0`, law: '가상법', art, sub: 0, para: 0, label: `가상법 제${art}조`, v: 2, chk: 1, at: Date.now() - ago * 864e5, ...more });
+  const rows = (box) => [...box.html.matchAll(/<b>([^<]*)<\/b><span>([^<]*)/g)].map((m) => m[1] + ' | ' + m[2]);
+  test(dir + ' what is new on the articles watched: newest first, once; what was there when one was first watched and what was opened from the list, no more', async () => {
+    const w = await newOnes([watched(2, 9)]), { court, paper, on } = w, p = await w.start(), art = (n) => ({ law: '가상법', art: n });
+    on[1] = [court('가', 0)]; assert.equal((await w.visit(p)).html, '');
+    await p.watchToggle(art(1)); assert.deepEqual(rows(await w.visit(p)), []);   // (there already, though of the same day)
+    const both = court('나', 1); on[1] = [both, court('가', 0)]; on[2] = [both, paper('a', 2), paper('x1', 2), paper('x2', 2)];
+    let box = await w.visit(p); assert.deepEqual(rows(box), ['다툼 나 | 가상법 제1조, 가상법 제2조 · 대법원', '가상 논문 a | 가상법 제2조 · 학술지']); assert.doesNotMatch(box.html, /pq-snip/);
+    await w.press(box, 0); assert.deepEqual(rows(box), ['가상 논문 a | 가상법 제2조 · 학술지']);
+    p.watchSeen(art(2), await p.watchCounts(art(2))); assert.deepEqual(rows(await w.visit(p)), ['가상 논문 a | 가상법 제2조 · 학술지'], 'the article opened takes no row away');
+    on[2] = Array.from({ length: 7 }, (_, i) => paper('n' + i, 0)); box = await w.visit(p); assert.equal(rows(box).length, 5); assert.match(box.html, /8건.*더 보기/);
+    await w.press(box, 99); assert.equal(rows(box).length, 8);
+  });
+  test(dir + ' an article watched before this was kept: what its night brings later is new whatever its date; one watched while a source is silent loses nothing and gains nothing old', async () => {
+    const w = await newOnes([watched(1, 10), watched(2, 10)]), { court, paper, on } = w;
+    on[1] = [court('옛', 30)]; w.reached = false; let p = await w.start(); assert.deepEqual(rows(await w.visit(p)), []); assert.equal(p.watchList()[0].had, undefined);
+    on[1].push(paper('b', 1)); let box = await w.visit(p); await w.press(box, 0); assert.deepEqual(rows(await w.visit(p)), [], 'one opened while a source is silent: gone, and the old ones are not new for it');
+    w.reached = true; await w.visit(p); on[1].push(court('밤', 48)); on[2] = [court('밤', 48)];
+    assert.deepEqual(rows(await w.visit(p)), ['다툼 밤 | 가상법 제1조, 가상법 제2조 · 대법원']);
+  });
+  test(dir + ' the list stands with the first screen, from this device; the papers do not wait for the courts; what comes late moves nothing once the screen was touched', async () => {
+    const w = await newOnes([watched(1, 40, { had: [] })]), { court, paper, on } = w; let p = await w.start(), go; const hang = () => { w.slow = new Promise((r) => { go = r; }); };
+    on[1] = [paper('a', 3)]; hang(); assert.equal(rows(await w.visit(p)).length, 1, 'the courts silent, the paper there'); on[1].push(court('나', 2)); go(); await new Promise((r) => setTimeout(r, 5));
+    p = await w.start(); hang(); let box = await w.visit(p, false); assert.equal(rows(box).length, 2, 'the app opened again: at once');
+    for (const f of w.touch) f(); on[1].push(court('다', 1)); go(); await new Promise((r) => setTimeout(r, 5)); assert.equal(rows(box).length, 2); assert.equal(rows(await w.visit(p, false)).length, 3);
+  });
+  test(dir + ' two devices: each opens another row, both are gone on both; as many as the server has room for are kept, and none of them comes back', async () => {
+    const server = { ui: {} }, two = await Promise.all([0, 1].map(() => newOnes([watched(1, 40, { had: [] })], server))), at = Date.now() - 40 * 864e5; for (const w of two) { w.kv.uiPrefs.v.watch[0].at = at; w.on[1] = [w.paper('a', 1), w.paper('b', 2)]; }
+    const [p, q] = await Promise.all(two.map((w) => w.start())), [x, y] = [await two[0].visit(p), await two[1].visit(q)];
+    await two[0].press(x, 0); await p.uiPush(); await two[1].press(y, 1); await q.uiPush(); await p.uiPull();
+    assert.deepEqual([rows(await two[0].visit(p)), rows(await two[1].visit(q))], [[], []]);
+    const sent = server.ui.watch.at; await p.uiPull(); await q.uiPull(); await p.uiPull(); assert.equal(server.ui.watch.at, sent, 'nothing sent for ever');
+    const one = await newOnes(Array.from({ length: 30 }, (_, i) => ({ ...watched(i + 1, 40, { had: [] }), law: '가'.repeat(24), k: '가'.repeat(24) + `|${i + 1}|0|0`, label: '가'.repeat(24), now: { hj: 1234, ct: 12345, bl: 12 }, seen: { hj: 1234, ct: 12345, bl: 12 } }))), list = Array.from({ length: 30 }, (_, i) => one.court(`2026다${900000 + i}`, 60 - i));
+    for (let i = 1; i <= 30; i++) one.on[i] = list; const r = await one.start(); for (let i = 0; i < 30; i++) await one.press(await one.visit(r), 0);
+    assert.deepEqual(rows(await one.visit(r)), []); assert.ok(JSON.stringify(r.watchList()).length < 32 * 1024, 'within what the server takes of one key');
   });
   test(dir + ' two devices at the same moment: both words are kept in the end, and nothing is sent for ever', async () => {
     const { server, a, b } = await pair();

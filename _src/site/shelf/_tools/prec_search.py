@@ -46,13 +46,13 @@ SHORT = (('고법', '고등법원'), ('지법', '지방법원'), ('행법', '행
 
 def refs(text):
     """the articles 참조조문 names: 'law|article' ('공직선거법|250', '형법|30의2'); a bare 제N조 is of the law named before it"""
-    t = unicodedata.normalize('NFKC', text or '')
+    t = unicodedata.normalize('NFKC', (text or '').replace('ㆍ', '·'))   # (NFKC makes 'ㆍ' a letter no name is read across)
     for _ in range(3):   # the notes in brackets ((2007. 1. 26. 법률 제8293호로 개정되기 전의 것), (현행 제23조 참조)) go
         t = re.sub(r'\([^()]*\)', ' ', t)
     out = set()
     for seg in re.split(r'\s*/\s*|\n', t):
         law = None
-        for m in re.finditer(r'(?:((?:구\s*)?[「『]?[가-힣A-Za-z·ㆍ ]{1,60}?(?:법률|법|령|규칙|규정|조례|협정|조약))[」』]?\s*)?제\s*(\d+)\s*조(?:\s*의\s*(\d+))?', seg):
+        for m in re.finditer(r'(?:((?:구\s*)?[「『]?[가-힣A-Za-z· ]{1,60}?(?:법률|법|령|규칙|규정|조례|협정|조약))[」』]?\s*)?제\s*(\d+)\s*조(?:\s*의\s*(\d+))?', seg):
             if m.group(1):
                 name = re.sub(r'[\s「」『』]', '', m.group(1))
                 name = re.sub(r'^(?:구|및|또는|등)', '', name)
@@ -171,6 +171,16 @@ def varint(n, out):
             return
 
 
+def key_of(stem):
+    """the court and the number a file of the mirror is indexed by ('대법원_2026-09-29_2025다1' → 대법원, 2025다1), or None"""
+    seg = stem.split('_')
+    if len(seg) < 3 or not seg[0].endswith('법원'):
+        return None
+    no = '_'.join(seg[2:])
+    m = NO.match(no) or NUM.search(no)
+    return seg[0], ''.join(m.groups()) if m else no
+
+
 def read(src):
     """every judgment once, as shelf/prec/ opens it (the first file of a court and number, in the mirror's own order), with
     the judgments its 참조판례 names"""
@@ -183,19 +193,15 @@ def read(src):
             for name in sorted(os.listdir(d)):
                 if not name.endswith('.md'):
                     continue
-                seg = name[:-3].split('_')
-                if len(seg) < 3 or not seg[0].endswith('법원'):
+                key = key_of(name[:-3])
+                if not key or key in seen:
                     continue
-                no = '_'.join(seg[2:])
-                m = NO.match(no) or NUM.search(no)
-                first = ''.join(m.groups()) if m else no
-                if (seg[0], first) in seen:
-                    continue
+                seg, first = name[:-3].split('_'), key[1]
                 try:
                     text = open(os.path.join(d, name), encoding='utf-8').read()
                 except (OSError, UnicodeDecodeError):
                     continue
-                seen.add((seg[0], first))
+                seen.add(key)
                 head, secs = parse(text)
                 day = re.sub(r'\D', '', seg[1])[:8]
                 day = '' if not day.strip('0') else day

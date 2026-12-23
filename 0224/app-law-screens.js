@@ -18,6 +18,7 @@ import { downNote } from './app-settings.js';
 import { finePointer, paperRef, worded } from './app-papers-find.js';
 import { favShow } from './app-favs.js';
 import { allHome, allMore, allView } from './app-find-all.js';
+import { start as freshStart } from './fresh.js';
 import { answerTop, asAsked, isStep, nav, noteScroll, paintBack, toast, sheet, closeSheet } from './app-ui.js';
 /* ---------- 헌재 결정: a card in 찾기, and the decision in a sheet ---------- */
 async function caseCard(box, no, live, typed = '') {
@@ -292,6 +293,7 @@ async function renderLaw(cIn, force = false) {
     // asked once and kept) — a moment's wait only the first time
     const mine = await Promise.race([Promise.all([loadRecent(), research.mine()]).then((r) => r[1]), new Promise((ok) => setTimeout(() => ok(undefined), 320))]);
     laws.lawIndex();   // the names offered while typing, ready before the first letter
+    freshStart();
     if (!live() || c._want !== key) return;
     setAsked(fr.cols, '');
     c.innerHTML = { cases: caseHome, law: lawHome, all: allHome }[mode](mine || null);
@@ -867,7 +869,7 @@ const refOf = (r) => laws.courtRef({ court: r.court.replace(/\s+/g, ''), no: Str
 const lawRow = {
   // (a row the index calls 전원합의체 tells the judgment's sheet so too, where its text cannot tell: laws.markEnbanc; the word
   // in the row is set right by courtSnips once the judgment is read — a 소부's signature outweighs the index)
-  court: (r) => (r.enbanc && /^대법원$/.test(String(r.court || '').replace(/\s+/g, '')) && laws.markEnbanc(String(r.no).replace(/_.*$/, '')), `<button type="button" class="lrow pq-row" data-court-open="${esc(refOf(r))}"><b>${esc(r.name || r.no)}</b><span>${esc([r.court, r.date ? r.date + (/^\d{2,4}(?:마|그|스|브|카|모|로|초|라|느|무|루|아|즈)/.test(r.no) ? '자' : ' 선고') : '', r.nos || r.no].filter(Boolean).join(' '))}<span class="pq-eb">${r.enbanc ? ' 전원합의체' : ''}</span>${r.cat ?` · ${esc(r.cat)}` : ''}${r.oldName ? ` · <span class="cs-was">구 ${esc(r.oldName)}</span>` : ''}</span><span class="pq-snip" data-snip="${esc(refOf(r))}" data-at="${r.at || ''}"${r.word ? ` data-word="${esc(r.word)}"` : ''}${r.syn ? ` data-syn="${esc(r.syn.join('|'))}"` : ''}></span></button>`),
+  court: (r) => (r.enbanc && /^대법원$/.test(String(r.court || '').replace(/\s+/g, '')) && laws.markEnbanc(String(r.no).replace(/_.*$/, '')), `<button type="button" class="lrow pq-row" data-court-open="${esc(refOf(r))}"><b>${esc(r.name || r.no)}</b><span>${esc([r.court, r.date ? r.date + (/^\d{2,4}(?:마|그|스|브|카|모|로|초|라|느|무|루|아|즈)/.test(r.no) ? '자' : ' 선고') : '', r.nos || r.no].filter(Boolean).join(' '))}<span class="pq-eb">${r.enbanc ? ' 전원합의체' : ''}</span>${r.cat ?` · ${esc(r.cat)}` : ''}${r.oldName ? ` · <span class="cs-was">구 ${esc(r.oldName)}</span>` : ''}</span><span class="pq-snip" data-snip="${esc(refOf(r))}"${r.text === undefined ? '' : ` data-text="${esc(r.text)}"`} data-at="${r.at || ''}"${r.word ? ` data-word="${esc(r.word)}"` : ''}${r.syn ? ` data-syn="${esc(r.syn.join('|'))}"` : ''}></span></button>`),
   name: (r) => caseRow(r.no, r.name, [caseNo(r), r.date, r.court], r.result, '', r),
   panel: (r) => caseRow(r.no, r.name, [caseNo(r), r.date, r.court], r.result, '', r),
   // (a decision found only under a name the law had before: its article as it was named then — 구 공직선거및선거부정방지법 …)
@@ -933,9 +935,10 @@ async function courtSnips(list, q, live, drop) {
   const one = async (x) => {
     const row = x.parentNode;
     try {
-      const d = await laws.courtCase(x.dataset.snip);
+      // (one only the court's news has: what the news says of it)
+      const said = x.dataset.text, d = said === undefined ? await laws.courtCase(x.dataset.snip) : { points: said };
       // (전원합의체 as the judgment itself reads, so the row says what its sheet and 인용 복사 will)
-      const eb = d && row.querySelector('.pq-eb');
+      const eb = said === undefined && d && row.querySelector('.pq-eb');
       if (eb) eb.textContent = d.enbanc ? ' 전원합의체' : '';
       if (eb && whole && !eb.parentNode.querySelector('.cs-was') && laws.stoodUntil(whole, d.date, d.laws, name, a.art, a.sub)) eb.parentNode.insertAdjacentHTML('beforeend', ` · <span class="cs-was">구 ${esc(`${name} ${laws.artLabel(a)}`)}</span>`);
       // where the words were found: the 판결요지 when only it has them, else the 판시사항

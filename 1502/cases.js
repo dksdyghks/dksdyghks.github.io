@@ -2,7 +2,7 @@
 // 헌법재판소 판례정보 (공공데이터포털), asked through the 책장 server once and kept on this device (a decision does not change).
 import * as api from './api.js';
 import * as store from './store.js';
-import { scanArticles, articleScope, scanCourtCases, artLabel, lawGoKr, corners, lawOf, oldLaw, oldArticlesOf, successor, wasArticles, wholeOf, stoodUntil, oldLabel } from './laws.js';
+import { scanArticles, articleScope, scanCourtCases, artLabel, lawGoKr, corners, lawOf, oldLaw, oldArticlesOf, successor, wasArticles, wholeOf, stoodUntil, oldLabel, sameLaw } from './laws.js';
 import * as terms from './terms.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -255,14 +255,33 @@ async function list(svc, op, params, page, size = 20) {
   p.catch(() => found.delete(key));
   return p;
 }
+/* What the court has decided these weeks (fresh.js: { no, nos, name, date, result }) and its lists have not taken in yet, or
+   still call 심리중: put among their lines, each on the article its name says. */
+const NO_NEWS = [];
+let news = async () => NO_NEWS;
+export const takeNews = (f) => { news = f; };
+const pendingLine = (x) => !one(x.endRsta) || /심리\s*중/.test(one(x.endRsta));
+async function withNews(op, params, page, size) {
+  const byLaws = op === 'getLawCaseList', [got, come] = await Promise.all([list(byLaws ? CASES : SVC, op, params, page, size), news()]);
+  const of = new Map(come.flatMap((n) => n.nos.map((no) => [no, n]))), there = new Set();
+  const line = (n, target) => { const day = n.date.replace(/-/g, ''); return { eventNo: n.no, joined: n.nos.length > 1, eventNm: n.name, refreeePrvsn: target, endDate: day, endRsta: n.result, rstaDate: day, rstaRsta: n.result, jgdmtCort: '전원재판부' }; };
+  const rows = got.rows.map((x) => { const n = of.get((scanCases(String(x.eventNo || ''))[0] || {}).no); if (n) there.add(n); return n && byLaws && pendingLine(x) ? line(n, x.refreeePrvsn) : x; });
+  const asked = (n) => {
+    if (!byLaws) return params.jgdmtCort !== '지정재판부' && tightName(n.name).includes(tightName(params.eventNm));
+    const m = /^(?:구 )?(.+?)\s*제(\d+)조(?:의\d+)?(?: 제(\d+)항)?/.exec(n.name);
+    return !!m && sameLaw(m[1], params.lawNm) && (!params.provision || m[2] === params.provision) && (!params.clause || !m[3] || m[3] === params.clause);
+  };
+  const more = page === 1 ? come.filter((n) => !there.has(n) && asked(n)).map((n) => line(n, (/^.+?제\d+조(?:의\d+)?(?: 제\d+항)?(?: 제\d+호)?/.exec(n.name) || [''])[0])) : [];
+  return { total: got.total + more.length, rows: [...more, ...rows], come };
+}
 // decisions whose name has the words — of the 전원재판부 (panel ''), or of the 지정재판부, whose dismissals would otherwise come
 // first, newest first, before the decision that settled the question
 export async function byName(q, page = 1, panel = '전원재판부') {
-  const r = await list(SVC, 'getKorPrcdntList', { eventNm: q, ...(panel ? { jgdmtCort: panel } : {}) }, page);
+  const r = await withNews('getKorPrcdntList', { eventNm: q, ...(panel ? { jgdmtCort: panel } : {}) }, page);
   // (a line's number as the court writes it may carry others: '2012헌마190 등' is 2012헌마190)
   return { total: r.total, rows: r.rows.map(nameRow) };
 }
-const nameRow = (x) => ({ no: (scanCases(String(x.eventNo || ''))[0] || {}).no || bareNo(x), name: nameOf(x.eventNm), date: ymd(x.rstaDate), result: resultOf(one(x.rstaRsta)), court: one(x.jgdmtCort), joined: joinedNo(x.eventNo) });
+const nameRow = (x) => ({ no: (scanCases(String(x.eventNo || ''))[0] || {}).no || bareNo(x), name: nameOf(x.eventNm), date: ymd(x.rstaDate), result: resultOf(one(x.rstaRsta)), court: one(x.jgdmtCort), joined: x.joined || joinedNo(x.eventNo) });
 // a line's number that carries others — '2012헌마190 등', '2012헌마190등(병합)', '2004헌마554·566' — is a joined decision's
 const joinedNo = (s) => /등|병합|\d\s*[,·ㆍ․‧⋅•]\s*\d/.test(clean(s));
 // the court's digest of holdings (판례요지집): entries whose text has the words, each placed under the article it concerns.
@@ -383,14 +402,14 @@ function leadDone(y) {
 // decisions that reviewed a law (or one article of it): 형법 제269조 제1항
 export async function byLaw(law, art, para, page = 1, sub = 0) {
   if (!art) return onWhole(law, page);
-  const r = await list(CASES, 'getLawCaseList', lawAsk(law, art, para), page);
+  const r = await withNews('getLawCaseList', lawAsk(law, art, para), page);
   const own = onArticle(r.rows, await lawName(law), art, sub);
   return { total: r.total - (r.rows.length - own.length), rows: lawRows(own).map(hoTarget) };
 }
 // … or a whole law, by its name as written and written together (byLawAll). The service's lines are a case and an article each: as
 // many are read as the page asked needs, a case a row. cut: more of them than a first round brings — how many decisions is not known
 async function onWhole(law, page) {
-  const names = [...new Set([law, law.replace(/\s+/g, '')])], of = (n, p) => list(CASES, 'getLawCaseList', lawAsk(n), p, ALL_PER);
+  const names = [...new Set([law, law.replace(/\s+/g, '')])], of = (n, p) => withNews('getLawCaseList', lawAsk(n), p, ALL_PER);
   const first = await Promise.all(names.map((n, i) => of(n, 1).catch((e) => { if (!i) throw e; return null; })));
   const asks = names.flatMap((n, i) => Array.from({ length: Math.ceil((first[i] ? first[i].total : 0) / ALL_PER) }, (_, p) => [n, p + 1]));
   const cut = asks.length > names.length, at = new Map(), name = await lawName(law);
@@ -436,7 +455,7 @@ export function resultOf(result, order) {
   return add.length ? [...add, ...parts].join(', ') : r;
 }
 function lawRows(raw, at = new Map(), rows = [], extra = null) {
-  for (const x of raw.map((x) => { const order = orderText(clean(x.lawArtiClent)); return { no: one(x.eventNo).replace(/\s+/g, ''), name: one(x.eventNm), target: fixTarget(one(x.refreeePrvsn)), date: ymd(x.endDate), result: resultOf(one(x.endRsta), order), order, ...(extra || {}) }; })) {
+  for (const x of raw.map((x) => { const order = orderText(clean(x.lawArtiClent)); return { no: one(x.eventNo).replace(/\s+/g, ''), name: one(x.eventNm), target: fixTarget(one(x.refreeePrvsn)), date: ymd(x.endDate), result: resultOf(one(x.endRsta), order), order, ...(x.joined ? { joined: true } : {}), ...(extra || {}) }; })) {
     const y = at.get(x.no);
     if (!y) { at.set(x.no, x); rows.push(x); continue; }
     const t = x.target && lawOfT(x.target) === lawOfT(y.target) ? x.target.slice(lawOfT(x.target).length).trim() : x.target;
@@ -510,25 +529,26 @@ async function todayOf(law, art, sub) {
   return c ? { name: c.law, art: c.art, sub: c.sub || 0, same: false } : { name: law, art, sub, same: true };
 }
 async function readAll(params, most) {
-  const first = await list(CASES, 'getLawCaseList', params, 1, ALL_PER);
+  const first = await withNews('getLawCaseList', params, 1, ALL_PER);
   const per = first.rows.length && first.rows.length < ALL_PER && first.total > first.rows.length ? first.rows.length : ALL_PER;
   const pages = Math.min(Math.ceil(Math.min(first.total, most) / per), Math.ceil(most / per));
   const got = [first.rows];
   let miss = false;
   for (let pg = 2; pg <= pages; pg += 3) {
-    const more = await Promise.all([pg, pg + 1, pg + 2].filter((x) => x <= pages).map((x) => list(CASES, 'getLawCaseList', params, x, per).then((r) => r.rows, () => null)));
+    const more = await Promise.all([pg, pg + 1, pg + 2].filter((x) => x <= pages).map((x) => withNews('getLawCaseList', params, x, per).then((r) => r.rows, () => null)));
     if (more.some((r) => r === null)) { got.push(...more.filter(Boolean)); miss = true; break; }   // (a page's trouble: what was read stands)
     got.push(...more);
     if (more.some((r) => !r.length)) break;
   }
   const rows = got.flat();
-  return { rows, cut: miss ? 0 : Math.max(0, first.total - rows.length), miss };
+  return { rows, cut: miss ? 0 : Math.max(0, first.total - rows.length), miss, come: first.come };
 }
 export async function byLawAll(law, art, para, page = 1, old = false, sub = 0) {
   const key = [law, art || '', sub || '', para || '', old].join('|');
   let p = asAll.get(key);
   // (one with a part not reached is asked again from its first page; the pages after are of the one shown)
-  if (!p || (page === 1 && p.miss)) {
+  // (… nor is one from before the court's news now at hand)
+  if (!p || (page === 1 && (p.miss || p.come !== await news()))) {
     p = (async () => {
       const now = await todayOf(law, art || 0, sub || 0);
       const asks = [{ name: now.name, art: now.art, sub: now.sub, para: now.same ? para : 0 },
@@ -558,10 +578,10 @@ export async function byLawAll(law, art, para, page = 1, old = false, sub = 0) {
       if (whole) rows = partRows(rows, [...were].map(([p, raw]) => [p, joinRows(lawRows(raw)).map(hoTarget)]), now, whole).filter((x) => !old || x.was);
       const pending = (x) => (!x.result || /심리\s*중/.test(x.result) ? 0 : 1), turn = (x) => x.turn || 0;
       rows.sort((a, b) => turn(a) - turn(b) || pending(a) - pending(b) || dayNo(b.date) - dayNo(a.date));
-      return { rows, names, cut, miss: got.some((g) => !g || g.miss) ? 'part' : whole === undefined && got.some((g) => g.rows.length) ? 'whole' : '' };
+      return { come: got[0].come, rows, names, cut, miss: got.some((g) => !g || g.miss) ? 'part' : whole === undefined && got.some((g) => g.rows.length) ? 'whole' : '' };
     })();
     asAll.set(key, p);
-    p.then((r) => { p.miss = r.miss; }, () => asAll.delete(key));
+    p.then((r) => { p.miss = r.miss; p.come = r.come; }, () => asAll.delete(key));
   }
   const { rows, names, cut, miss } = await p;
   return { total: rows.length, now: old ? rows.length : rows.filter((x) => !x.was).length, rows: rows.slice((page - 1) * ALL_PAGE, page * ALL_PAGE), page, names, cut, miss };
@@ -591,7 +611,7 @@ const SPLIT = {
   holding: { op: 'getOcprOutlineList', ask: (w) => ({ content: w }), row: (x) => ({ seq: one(x.seqNo), title: one(x.title), path: one(x.cntntpth), q: '' }), id: (r) => r.seq + '|' + r.title },
 };
 async function readWord(op, params, most, firstOnly) {
-  const first = await list(SVC, op, params, 1, 100);
+  const first = await withNews(op, params, 1, 100);
   const per = first.rows.length && first.rows.length < 100 && first.total > first.rows.length ? first.rows.length : 100;
   // (a word with more lines than `most` cannot sift — split says so, loose — and its lines serve only when it is the rarest
   // word of all: its first page then, not six pages asked for nothing)

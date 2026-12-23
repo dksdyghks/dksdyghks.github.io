@@ -1,4 +1,5 @@
-# Daily 20:41 KST. Collect both sources before building the dated index once.
+# Daily 20:41 KST. Collect both sources before building the dated index once. The courts' new judgments go with them, one
+# publication a night; the mirror not answering leaves them as they were and does not hold back the papers.
 # A partial day resumes from its saved cursor at the next batch.
 name: 연구실 책장 KCI 지난 논문 모으기
 on:
@@ -34,6 +35,10 @@ jobs:
         env:
           KCI_BUDGET: '2640'   # (44 minutes: a last page KCI does not answer takes 5 more, and a step cut short loses the night's days)
         run: python3 _src/site/shelf/_tools/kci_oai.py 1502/kci --back
+      - name: The courts' new judgments (precedent-kr)
+        continue-on-error: true
+        timeout-minutes: 10
+        run: bash _src/kci-harvest/court-index.sh
       - name: Build the KCI law-paper word index
         run: |
           python3 _src/site/shelf/_tools/kci_backfill_pub.py 1502/kci
@@ -43,10 +48,10 @@ jobs:
           node-version: '24'
       - name: Verify the staged collection
         id: checks
-        run: bash _src/kci-harvest/check-index.sh 1502/kci 1502/kciq
+        run: bash _src/kci-harvest/check-index.sh 1502/prec 1502/precq 1502/kci 1502/kciq
       - name: Publish one verified batch
         if: steps.checks.outputs.changed == 'true'
         env:
           CHECKED_TREE: ${{ steps.checks.outputs.tree }}
           GH_TOKEN: ${{ github.token }}
-        run: bash _src/kci-harvest/publish-index.sh "KCI 일괄 갱신 · 학술지와 법학 논문"
+        run: bash _src/kci-harvest/publish-index.sh "매일 갱신 · KCI 학술지와 법학 논문, 새 판결"
