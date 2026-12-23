@@ -71,11 +71,16 @@ for(const room of ['1502','0608','_src/site/shelf']){
    const catalogue={pdf:{[N(20)]:['toji',today]},official:{[N(21)]:['knu','95','1'],[N(22)]:['kulri','1588621','325522']},
      jams:{[N(23)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2','pdf'],[N(24)]:['k-cla','INS000000900','SJ0000001781','SER000000003','2',''],[N(25)]:['acla','INS000000900','SJ0000001781','SER000000003','2','']},
      kci:{[N(30)]:'2026-12-14',[N(31)]:'2026-12-13'},kciPreview:{[N(31)]:'2026-12-14',[N(32)]:'2026-12-14',[N(33)]:'2026-12-14'}};
+   const out=back=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-back);return{y:String(d.getFullYear()),m:String(d.getMonth()+1).padStart(2,'0')};};
    const o='10118891';   // (the number only KCI's OAI record, which answers Y or N, leaves on a row)
    const cases=[  // [row, state, list button, what is said of it]
      [{id:N(1),open:true,o},'kci','KCI 원문'],
      [{id:N(2),open:false,o},'notkci','','KCI에 원문 없음'],
      [{id:N(2),open:false,o,...paid},'closed','','무료 원문 없음'],
+     // (an original may follow its issue by some months)
+     [{id:N(2),open:false,o,...out(5)},'notkci','','아직 원문 없음'],
+     [{id:N(2),open:false,o,...paid,...out(0)},'closed','','아직 원문 없음'],
+     [{id:N(2),open:false,o,...out(7)},'notkci','','KCI에 원문 없음'],
      [{id:N(2),open:false,o,j:'토지공법연구',p:'한국토지공법학회'},'page','학회에서 검색'],
      [{id:N(2),open:false,o,j:'행정법연구',p:'행정법이론실무학회(行政法理論實務學會)'},'file','PDF'],
      [{id:N(2),open:false,o,j:'토지법학',p:'한국토지법학회'},'page','학회에서 검색'],

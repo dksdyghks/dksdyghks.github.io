@@ -143,7 +143,7 @@ function renderUsage() {
 
 function renderCrumbs() {
   const c = $('.crumbs');
-  const one = S.q ? '책장 검색' : isSrc(S.view.kind) ? '자료 검색' : S.view.kind === 'write' ? '다듬기' : S.view.kind === 'memos' ? '메모' : S.view.kind === 'trash' ? '휴지통' : '';
+  const one = S.q ? '책장 검색' : isSrc(S.view.kind) ? '검색' : S.view.kind === 'write' ? '다듬기' : S.view.kind === 'memos' ? '메모' : S.view.kind === 'trash' ? '휴지통' : '';
   if (one) { paint(c, `<b>${one}</b>`); return; }
   const path = folderPath(S.view.folder);
   const html = path.length ? [`<button data-folder="">책장</button>`, ...path.map((f, i) => i === path.length - 1 ? `<b>${esc(f.name)}</b>` : `<button data-folder="${f.id}">${esc(f.name)}</button>`)].join('<span class="sl">›</span>') : '<b>책장</b>';

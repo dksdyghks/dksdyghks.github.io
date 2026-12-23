@@ -109,9 +109,9 @@ let publicLinks = {}, linkRequest, linkTime = 0;
 // Public publisher links are keyed by the paper's KCI ID. Never construct a
 // file from KCI pagination alone. Even the first page can differ by one.
 // Static publisher links must match the checked article before use.
-const publisherArchives=new Set(['국가법연구','민사소송','형사소송이론과실무']);
+const publisherArchives=new Set(['국가법연구']);
 // The societies that give their papers free through 교보 스콜라: a paper opens as a PDF.
-const kyoboFree={'경희법학':1,'명지법학':1,'원광법학':1,'행정법학':1,'형사정책':1,'가족법연구':1,'해사법연구':1,'부동산연구':1,'KHU글로벌기업법무리뷰':1};
+const kyoboFree={'민사소송':1,'형사소송이론과실무':1,'부패방지법연구':1,'북한법연구':1,'경희법학':1,'명지법학':1,'원광법학':1,'행정법학':1,'형사정책':1,'가족법연구':1,'해사법연구':1,'부동산연구':1,'KHU글로벌기업법무리뷰':1};
 // And those it sells: to a reader the site does not know a paper has a price, and only a school's or a member's network opens it. A page to go to, never called free.
 const kyoboSold={'국제법평론':1,'보험법연구':1,'정보법학':1,'부동산법학':1};
 // (records that name the paper's own page and no file)
@@ -150,6 +150,9 @@ const boardFiles={
   '의생명과학과법':['wkulaw','원광대학교 법학연구소',/^(?:KCI_(?:FI|ORTE)\d{9} pdf|FI\d{10} hwp)$/,(key,part,label)=>{
     const url='https://wkulaw.jams.or.kr/co/download/popup/poDownload.kci?orteFileId='+key;
     return part==='pdf' ? pdfAt(label,url) : {type:'article',free:true,format:'hwp',label:label+' HWP',url};}],
+  // (the commission's own reader opens on the paper: the number and the name of its file)
+  '계간저작권':['kcopy','한국저작권위원회',/^([1-9]\d{3,6}) [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:-\1)?$/,(key,part,label)=>({type:'article',service:'원문 보기',free:true,format:'pdf',
+    label:label+' 원문 보기',url:`https://library.copyright.or.kr/library/api/media?pmediaId=${key}&pmediaUuid=${part}&accessType=VIEW`})],
   '法學\uF941文集':['caulaw','중앙대학교 법학연구원',/^\d{1,4} 1$/,(key,_,label)=>postAt(label,'http://lawresearch.cau.ac.kr/bbs/board.php?bo_table=lawbooks&wr_id='+key,'pdf')],
 };
 const away=route=>'target="_blank" '+(route.from?'rel="noopener" referrerpolicy="origin"':'rel="noopener noreferrer"');
@@ -337,16 +340,6 @@ const checkedPapers = {
   ART003071201:["SER000005834","행정법학","한국행정법학회","토론문 『공정거래사건 집행 관련 쟁점과 개선방안』에 대하여","2024","","26","403",["kyobo","4010069074708","16317738"]],
   ART003071202:["SER000005834","행정법학","한국행정법학회","토론문 『공정거래사건 집행 관련 쟁점과 개선방안』에 대하여","2024","","26","413",["kyobo","4010069074715","16317739"]],
   ART003071210:["SER000005834","행정법학","한국행정법학회","[서평] Craig/Hofmann/Schneider/Ziller(ed.), ReNEUAL Model Rules on EU Administrative Procedure (Oxford University Press, 2017)","2024","","26","549",["kyobo","4010069074760","16317744"]],
-  ART003059482:["001301","민사소송","한국민사소송법학회","확인소송원형관의 현대적 변용","2024","28","1","1",["kyobo","4010068923546","16302642"]],
-  ART003059483:["001301","민사소송","한국민사소송법학회","쟁점정리를 위한 변론준비기일의 운영과 현행 민사소송법 규정의 문제점","2024","28","1","63",["kyobo","4010068923553","16302643"]],
-  ART003059485:["001301","민사소송","한국민사소송법학회","전자소송의 일반화와 증거법의 미래","2024","28","1","125",["kyobo","4010068923560","16302644"]],
-  ART003059484:["001301","민사소송","한국민사소송법학회","미국 연방 법제상 디스커버리 의무 위반에 대한 변호사 제재에 관한 연구","2024","28","1","165",["kyobo","4010068923577","16302645"]],
-  ART003059486:["001301","민사소송","한국민사소송법학회","소의 교환적 변경과 자백의 효력 - 대법원 1997. 4. 22. 선고 95다10204 판결을 중심으로 -","2024","28","1","223",["kyobo","4010068923584","16302646"]],
-  ART003059487:["001301","민사소송","한국민사소송법학회","중재판정의 기판력의 범위 - 국제중재규칙 개정논의를 계기로 한 비교법적 검토 -","2024","28","1","261",["kyobo","4010068923591","16302647"]],
-  ART002981677:["SER000004012","형사소송이론과실무","한국형사소송법학회","영업비밀 침해 사건 피해자의 형사공판절차 참여권 확대 방안 검토","2023","15","2","117"],
-  ART002981682:["SER000004012","형사소송이론과실무","한국형사소송법학회","피의자신문조서의 탄핵증거로의 사용 가능성 - 종전 모순 진술에 관한 미국 연방증거법 제613조 규정과의 비교를 중심으로 -","2023","15","2","165",["kyobo","4010047545756","14249531"]],
-  ART002981680:["SER000004012","형사소송이론과실무","한국형사소송법학회","영상녹화조사물의 지위 회복을 위한 소고","2023","15","2","217",["kyobo","4010047545763","14249532"]],
-  ART002981679:["SER000004012","형사소송이론과실무","한국형사소송법학회","리걸테크의 도입과 형사전자소송의 가능성 및 한계","2023","15","2","281",["kyobo","4010047545770","14249533"]],
   ART003163750:["001436","세계헌법연구","세계헌법학회한국학회","공화국원리의 공직제도에서의 구체화로서 “국민전체의 봉사자”","2024","30","3","87",null,["전민형"],"111"],
   ART003163753:["001436","세계헌법연구","세계헌법학회한국학회","국민투표와 선거의 동시 실시로 인한 정족수 문제에 대한 연구","2024","30","3","113",null,["기현석"],"141"],
   ART003163757:["001436","세계헌법연구","세계헌법학회한국학회","대북전단 살포 금지와 표현의 자유 — 헌재 2023. 9. 26. 2020헌마1724등 결정에 대한 평석을 겸하여 —","2024","30","3","143",null,["문재완"],"167"],
@@ -904,7 +897,13 @@ function paperAccess(x,data=publicLinks,now=Date.now()) {
   const state=route?.directFirst ? 'file' : word==='open' ? 'kci'
     : type==='pdf' || type==='issue' || route?.format ? 'file'
     : route?.free || type==='article' ? 'page' : !word ? 'unknown' : paidOnly.has(String(kciJn(x)).replace(/\s/g,'')+'|'+String(kciPub(x)).replace(/\s/g,'')) ? 'closed' : 'notkci';
-  return {state,word,route,target};
+  const none=state!=='closed' && state!=='notkci' ? '' : youngPaper(x,now) ? '아직 원문 없음' : state==='closed' ? '무료 원문 없음' : 'KCI에 원문 없음';
+  return {state,word,route,target,none};
+}
+// A journal's original often follows its issue by some months: until then nothing is said to be missing for good.
+function youngPaper(x,now) {
+  const day=new Date(now), out=Number(x.y)*12+Number(x.m || 12);
+  return day.getFullYear()*12+day.getMonth()+1-out<=6;
 }
 // Journals whose publisher was found to give no free copy (members, or a paid database only): journal|publisher.
 const paidOnly=new Set([
@@ -965,13 +964,12 @@ function paperLinks() {
 const sourceLabel=route=>route.service?route.service:route.type==='pdf'?'PDF':route.type==='issue'?'권호 PDF':route.format==='hwp'?'학회 HWP':route.format==='pdf'?'학회 PDF':route.type==='article'?'학회 상세':route.word==='open'?'KCI 원문':'KCI 논문 정보';
 function sourceButton(route) {
   const description=route.type==='pdf' && route.directFirst?route.label+' · 직접 내려받기':
-    route.type==='article' && (route.format==='pdf' || route.format==='hwp')?route.label+' · 첨부 페이지':route.label;
+    route.type==='article' && !route.service && route.format?route.label+' · 첨부 페이지':route.label;
   const file=route.type==='pdf' || route.type==='issue' || route.word==='open' || !!route.format;   // (a file is behind it, or one press further)
   return `<a class="${file?'to-file':'to-page'}" href="${safeHref(route.url)}" ${away(route)} title="${esc(description)}" aria-label="${esc(description)}">${sourceLabel(route)}</a>`;
 }
 // (no original to press: what is known is said, and a paper KCI has not answered for says nothing)
-const sourceAt=({state,target})=>state==='closed'?'<span class="pp-none">무료 원문 없음</span>':
-  state==='notkci'?'<span class="pp-none">KCI에 원문 없음</span>':!target || target.word==='' || target.word==='preview'?'':sourceButton(target);
+const sourceAt=({none,target})=>none?`<span class="pp-none">${none}</span>`:!target || target.word==='' || target.word==='preview'?'':sourceButton(target);
 // the same word as a mark, on lists whose rows have no button of their own
 function readableMark(x) {
   const access=paperAccess(x);
@@ -1077,7 +1075,7 @@ function paperActions(box,x,mine) {
   // of its own add nothing. An article page with no file named does not count: it may hold none)
   const placed=()=>{const a=paperAccess(x);return readable(a) || !!a.route?.free;};
   const showSource=()=>{
-    const access=paperAccess(x),{state,word,route,target}=access,open=word==='open';
+    const access=paperAccess(x),{none,word,route,target}=access,open=word==='open';
     const entry=kciRoute(id,word),primary=open && target.type==='kci' && !returned;
     // A publisher route may arrive after the KCI URL; update the button's
     // emphasis even when its destination stays the same.
@@ -1106,8 +1104,8 @@ function paperActions(box,x,mine) {
       const was=shut.hidden;
       shut.hidden=!!(mine || ready || placed());
       const head=$('.cs-closed-h',box);
-      head.hidden=state!=='closed' && state!=='notkci';
-      head.textContent=state==='notkci'?'KCI에 원문 없음':'무료 원문 없음';
+      head.hidden=!none;
+      head.textContent=none;
       $('.cs-search-nanet',box).hidden=!shut.hidden;   // (국회도서관 is in the box already)
       if (was && !shut.hidden) closedLinks(box,x);
     }
@@ -1233,7 +1231,7 @@ const dbpiaSearch = (x) => `https://www.dbpia.co.kr/search/topSearch?searchOptio
 function closedHtml(x) {
   if (!paperArt(x) && !/^ART\d+$/.test(x.id || '')) return '';
   const on = !!campusOf(x);
-  return `<div class="cs-closed" hidden><p class="cs-closed-h">무료 원문 없음</p>
+  return `<div class="cs-closed" hidden><p class="cs-closed-h" hidden></p>
     <div class="cs-open"><a class="btn ghost small cs-nanet" href="${safeHref(/^https:\/\/dl\.nanet\.go\.kr\//.test(x.nanet || '') ? x.nanet : nanetSearch(x))}" target="_blank" rel="noopener noreferrer">국회도서관</a><a class="btn ghost small" href="${safeHref(dbpiaSearch(x))}" target="_blank" rel="noopener noreferrer">DBpia</a><a class="btn ghost small cs-kiss" href="https://kiss.kstudy.com/" target="_blank" rel="noopener noreferrer" title="제목 복사 · KISS">KISS</a><button type="button" class="btn ghost small cs-campus" aria-pressed="${on}">${on ? '학교 목록에 담김' : '학교에서 받기'}</button></div></div>`;
 }
 const nanetFound = new Map();   // (asked once a paper while the app is open)

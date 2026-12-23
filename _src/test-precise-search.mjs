@@ -395,12 +395,13 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       assert.ok(kciCite(result).includes('"'+source.t+'"'));
       assert.ok(kciCite({...result,i:'999'}).includes('"'+result.t+'"'));
     }
-    // (서강법률논총: each paper its own file at the school's board, whatever its issue)
+    // (서강법률논총: each paper its own file at the school's board, whatever its issue, or its own page at DBpia)
     const sogang=(await search('서강법률논총',{size:1000})).rows.filter(x=>x.journal==='서강법률논총' && data.official[x.id]), sgLinks=new Set();
     for(const row of sogang) {
       const pool=p.newPool();pool.add(p.partOf.idx(row),0);
       const route=publisherRoute(pool.recs[0],data);
-      assert.match(route.url,/^https:\/\/lawinst\.sogang\.ac\.kr\/bbs\/lawinst\/4177\/\d{5,7}\/download\.do$/);
+      assert.match(route.url,data.official[row.id][0]==='dbps' ? /^https:\/\/www\.dbpia\.co\.kr\/Society\/articleDetail\/NODE\d{8}\?pubId=10737&/
+        : /^https:\/\/lawinst\.sogang\.ac\.kr\/bbs\/lawinst\/4177\/\d{5,7}\/download\.do$/);
       sgLinks.add(route.url);
     }
     assert.ok(sgLinks.size>150);assert.equal(sgLinks.size,sogang.length);

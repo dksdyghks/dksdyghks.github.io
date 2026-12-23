@@ -36,6 +36,7 @@ const PAGES = [
   ["저스티스", "한국법학원", "", "https://www.dbpia.co.kr/journalDetail?publicationId=PLCT00001115&pubId=10434&selPid=&isView=N", 1],
   ["민사법학", "한국민사법학회", "", "https://journal.kstudy.com/service-journal/list.asp?code=Y2xpZW50S2V5JTNEMzcxMCUyNlBkZk9LJTNEVHJ1ZSUyNnNvcnRUeXBlJTNEMCUyNmxhbmdU%0AeXBlJTNES09SJTI2ZGVmYXVsdFB1YmtleSUzRA==", 1],
   ["법경제학연구", "한국법경제학회", "", "http://klea.ne.kr/papers/paper/", 1],
+  ["국제사법연구", "한국국제사법학회", "", "https://www.dbpia.co.kr/journalDetail?publicationId=PLCT00002013&pubId=11691&selPid=&isView=N", 1],
   ["부패방지법연구", "한국부패방지법학회", "", "https://www.kacla.or.kr/subList/32000001259", 1],
   ["건설법무", "사단법인한국건설법무학회", "Korea Scholar", "https://db.koreascholar.com/Journal/Detail/901"],
   ["경제규제와법", "법학연구소", "", "https://celpu.snu.ac.kr/bbs/board.php?bo_table=journal", 1],

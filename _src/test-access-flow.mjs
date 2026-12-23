@@ -28,7 +28,7 @@ for(const room of ['../1502','../0608','site/shelf']){
      assert.equal(html.split('scholar.google.com/').length,2);
      // (a paper with no free full text: the box saying so, with 국회도서관·DBpia·KISS; Scholar stays among the searches)
      assert.equal(top.includes('scholar.google.com/'),false);
-     assert.equal(top.includes('무료 원문 없음'),true);
+     assert.equal(top.includes('cs-closed-h'),true);
      assert.equal(new URL(html.match(/href="(https:\/\/scholar.google.com[^"]+)/)[1].replaceAll('&amp;','&')).searchParams.get('q'),
        '"선거의 완전성과 선거 행정 오류 대응에 관한 비교법적 연구" "미국과 호주의 사례를 중심으로"');
    }

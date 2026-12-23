@@ -39,14 +39,16 @@ def public_getter():
     opener = request.build_opener(NoRedirect)
     rules, recent = {}, {}
     def get(url, size, data=None):
-        host = parse.urlsplit(url).netloc
+        scheme, host = parse.urlsplit(url)[:2]
         if host not in rules:
             rp = robotparser.RobotFileParser()
             try:
-                with opener.open(request.Request('https://'+host+'/robots.txt',headers={'User-Agent':AGENT}),timeout=4) as r:
+                with opener.open(request.Request(scheme+'://'+host+'/robots.txt',headers={'User-Agent':AGENT}),timeout=4) as r:
                     rp.parse(r.read(128000).decode('utf-8','ignore').splitlines())
             except Exception as e:
-                if getattr(e,'code',None) not in (404,410):
+                # (a site without the file sends the asker to its own error page)
+                lost=getattr(e,'code',None)==302 and re.fullmatch('https?://'+re.escape(host)+r'/error\.html',e.headers.get('Location',''))
+                if getattr(e,'code',None) not in (404,410) and not lost:
                     rules[host] = None
                     raise
                 rp.parse([])
@@ -61,7 +63,7 @@ def public_getter():
             time.sleep(max(0, recent[host]+delay-time.monotonic()))
         headers = {'User-Agent':AGENT}
         if data is not None:
-            headers['Content-Type']='application/json; charset=UTF-8'
+            headers['Content-Type']='application/json; charset=UTF-8' if data[:1]==b'{' else 'application/x-www-form-urlencoded'
         if size==1024:
             headers['Range']='bytes=0-1023'
         recent[host] = time.monotonic()
@@ -769,6 +771,11 @@ def refresh(src, docs, get=None, today=None):
     failures=0
     try:
         refresh_kci(src,docs,data,day,get,start)
+    except Exception:
+        failures+=1
+    try:
+        from kci_newissues import refresh_new_issues   # (it uses this file's own matching)
+        refresh_new_issues(docs,data,day,get)
     except Exception:
         failures+=1
     if time.monotonic()-start<55:

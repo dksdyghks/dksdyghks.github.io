@@ -231,7 +231,7 @@ const WRITE_ON = false;
 // 자료 검색: 논문 · 판례 · 법령 under one menu, each screen as it was, and 전체 (app-find-all.js), which asks the three at once. A
 // switch over the search box (전체 | 논문 | 판례 | 법령) takes what is typed along. The menu opens the one last used (kept in
 // this browser; not 'shelf.src', from before there was 전체), 전체 the first time.
-const VIEWS = [['home', 'home', '책장'], ['find', 'search', '자료 검색'], ['memos','memo','메모'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
+const VIEWS = [['home', 'home', '책장'], ['find', 'search', '검색'], ['memos','memo','메모'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
 const SRC = [['all', '전체'], ['papers', '논문'], ['cases', '판례'], ['law', '법령']];
 const isSrc = (k) => SRC.some(([x]) => x === k);
 let srcLast = (() => { try { const k = localStorage.getItem('shelf.srcTab'); return isSrc(k) ? k : 'all'; } catch (e) { return 'all'; } })();
