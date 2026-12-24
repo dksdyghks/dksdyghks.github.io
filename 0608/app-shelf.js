@@ -12,7 +12,7 @@ import { compareFile, openFile } from './app-reading.js';
 import { pageLabel, printedOf } from './app-marks.js';
 import { OCR, needsOcr, isScan } from './app-ocr.js';
 import { infoOf, paperBits, offerOf, citeOf, citeReady } from './app-paper-info.js';
-import { isDoc, backCloses, toast, MI, placeMenu, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
+import { pullDown, isDoc, backCloses, toast, MI, placeMenu, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
 function renderTabsBtn() {
   pruneTabs();
   const b = $('.tabs-btn'); if (!b) return;
@@ -94,6 +94,7 @@ function tabsPanel(anchor) {
   const free = backCloses(close);
   const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
   document.addEventListener('keydown', onKey, true);
+  if (sheetLike) pullDown(m, close);
   m.focus({ preventScroll: true });
   w.addEventListener('click', (e) => {
     if (!e.target.closest('.menu')) { close(); return; }

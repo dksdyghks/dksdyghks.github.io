@@ -528,7 +528,7 @@ for(const room of ['0608','1502']){
        sheet(html){links.innerHTML=html.match(/class="cs-links">([\s\S]*?)<\/div>/)[1];return box},
        $:s=>s.includes('.cs-links')?links:{},wirePaperCases(){},matchingFile(){},shelfTitles(){},
        paperActions:()=>r=>{if(r.doi&&!x.doi){probes.push(r.doi);x.doi=r.doi}},
-       favXk:x=>x,favKey:()=>null,kwHtml:()=>'',paperCaseText:String,
+       favXk:x=>x,favKey:()=>null,favOf:()=>null,kwHtml:()=>'',paperCaseText:String,
        kciIssue:()=>'',kciWhen:()=>'',kciPg:()=>'',esc:String,paperArt:x=>x.id,safeHref:String,fileKinds:()=>'',
        supplementKci:async()=>result
      };

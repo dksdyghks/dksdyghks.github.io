@@ -68,6 +68,7 @@ export async function loadPart(dir, files, env = {}, { expose = [], replace = {}
   const folder = new URL(base.href.endsWith('/') ? base.href : base.href + '/');
   const list = [].concat(files);
   const names = new Set(list.map((f) => f.replace(/\.js$/, '')));
+  env = { ...(names.has('app-outline') ? {} : { floatOn: noop }), ...(names.has('app-ui') ? {} : { pullDown: noop }), ...env };   // (the floating button, a panel pulled down: a screen's trimmings)
   const key = '__part' + (++seq);
   const here = path.join(tmpRoot, String(seq));
   mkdirSync(here);

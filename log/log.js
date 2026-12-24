@@ -1000,6 +1000,13 @@ const h = document.getElementById(hash.slice(1));
 return h && h.matches('.a-body h2.b-h')? h : null;
 }
 let stopSection = null;
+function partGo(hash){
+const st = history.state ||{};
+history.replaceState({...st,y: window.scrollY},'');
+hereAt =(st.i || 0)+ 1;
+history.pushState({log: 1,inner: true,d: st.d ? st.d + 1 : 0,i: hereAt},'',location.pathname + location.search + hash);
+toSection();
+}
 function drawPost(post){
 stopSection?.();
 document.title = post.title + ' · 안요환의 LOG';
@@ -1031,8 +1038,7 @@ for(const h of headings){
 const a = document.createElement('a');a.href = '#' + h.id;a.innerHTML = `<span>${tie(esc(h.textContent))}</span>`;
 a.addEventListener('click',(ev)=>{
 if(ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey)return;ev.preventDefault();
-history.replaceState(history.state,'',location.pathname + location.search + '#' + h.id);
-toSection();
+partGo('#' + h.id);
 });
 if(post.private){toc.append(a);continue;}
 const row = document.createElement('div'),copy = document.createElement('button');
@@ -1126,6 +1132,26 @@ toc.querySelectorAll('a').forEach((a,i)=>{if(i === k){a.setAttribute('aria-curre
 toc.parentNode.scrollTop = y && toc.offsetTop + y - toc.parentNode.clientHeight / 2;
 toc.classList.toggle('at',k >= 0);
 }
+addEventListener('load',async()=>{
+if(!matchMedia('(pointer: coarse)').matches)return;
+const m = await import('/1502/app-float.js').catch(()=> null);if(!m)return;
+const fab = m.float(document.body,document.scrollingElement,{
+up:()=> !!shownId,text:()=> app.querySelector('.a-body'),
+parts:()=>(app.querySelector('.log-toc')?[...app.querySelectorAll('.a-body h2.b-h')].map((el)=>({el,name: el.textContent.trim()})):[]),
+open:(b,now)=>{
+const s = sheet(`<div class="mo-body parts"><button type="button">맨 위로</button>${[...app.querySelectorAll('.log-toc a')].map((a)=> `<button type="button" data-to="${a.hash}"${now && a.hash === '#' + now.el.id ? ' aria-current="true"' : ''}>${a.innerHTML}</button>`).join('')}</div>`,'months');
+s.el.setAttribute('aria-label','목차');
+s.el.querySelector('[aria-current]')?.scrollIntoView({block: 'center'});
+s.el.addEventListener('click',(e)=>{
+const x = e.target.closest('button');if(!x)return;
+s.close();
+if(!x.dataset.to){m.toTop(document.scrollingElement);return;}
+partGo(x.dataset.to);
+fab.hold(sectionTarget(x.dataset.to));
+});
+},
+});
+},{once: true});
 function refreshReadOn(){
 const post = shownId && seen.get(shownId);if(!post)return;
 const html = readOn(post).trim(),old = app.querySelector('.readon');
@@ -2905,6 +2931,7 @@ if(stayAt < 0 && topSheet()){stayAt = was;tries = 3;history.go(was - at || 1);re
 if(stayAt >= 0){if(at !== stayAt && tries--){history.go(stayAt - at);return;}stayAt = -1;if(closeTop())return;}
 if(vw){vw.finish();if(params().p === shownId)return;}
 else if(viewerAgain())return;
+if(shownId && params().p === shownId && app.querySelector('.a-body')){if(Number.isFinite(history.state?.y))window.scrollTo(0,history.state.y);else toSection();return;}
 saveSpot();if(!params().q)shutFind();
 returning = true;route();
 });

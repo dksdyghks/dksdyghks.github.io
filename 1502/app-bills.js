@@ -425,7 +425,7 @@ function ruleSheet(t, r) {
 }
 // links inside a decision or judgment: another decision or judgment opens in the sheet; an article, in 법령
 // the ‹ in the head of a sheet reached from another (a place of its own in the history): the history's own back
-const chainBack = (fn) => () => { const st = history.state; if (!S.readerId && st && st.sheet && st.chain) history.back(); else fn(); };
+const chainBack = (fn) => () => { const st = history.state; if (!S.readerId && st && st.sheet && st.chain > (st.spots || 0)) history.go(-1 - (st.spots || 0)); else fn(); };
 // … over a paper, where a sheet has no place in the history: the last of its trail — each a sheet with where it was being read
 const trailBack = (trail) => chainBack(() => returnFromCitation(trail, closeSheet));
 function sheetLinks(box, again, self, back, decision) {

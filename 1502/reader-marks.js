@@ -192,7 +192,7 @@ export class ReaderMarks {
     if (!this.$('.rd-panel').hidden && this.tab === 'marks') this.showTab('marks');
     this.o.onMarks && this.o.onMarks(this.allMarks.slice());
   }
-  markCount() { const n = this.listMarks().length, b = this.$('.rd-panel .seg [data-tab="marks"]'); if (b) b.textContent = n ? `표시 ${n}` : '표시'; this.cjBuild(); }
+  markCount() { const n = this.listMarks().length, b = this.$('.rd-panel .seg [data-tab="marks"]'); if (b) b.textContent = n ? `표시 ${n}` : '표시'; const w = this.$('.rd-tools [data-walk]'); if (w) w.hidden = !n; this.cjBuild(); }
   /* ---------------- a dot for each highlighter colour beside 넘겨 보기: pulled up or down, to its nearest highlight ---------------- */
   // One dot for each highlighter colour this paper has (in the palette's order; the light orange is no 표시 and has none,
   // underlines neither): pulled up, to the nearest of that colour above where the reading is; pulled down — or tapped — to

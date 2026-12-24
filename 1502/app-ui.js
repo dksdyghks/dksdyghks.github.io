@@ -10,6 +10,7 @@ import { paperOrigins } from './app-paper-sheet.js';
 import { courtSheet, courtPost, ruleSheet, holdingSheet, caseSheet } from './app-bills.js';
 import { doOps } from './app-list.js';
 import { lastPointer } from './app-move.js';
+import { floatOn } from './app-outline.js';
 import { openFile, closeReader } from './app-reading.js';
 import { locked, infoOf, pubText, suggestLess, askedInfo, fillPaperInfo, hasAuthor } from './app-paper-info.js';
 let menuPop = null;   // (a menu whose pages have places in the history, app-move.js: it goes back a page itself)
@@ -21,10 +22,34 @@ const stepping = () => !!popThen;
 // (Back or Forward pressed on the lock: what is under it stays, and once the lock is open the history goes to its place again)
 const stay = () => { const at = shared.lastDepth, n = at - (history.state?.depth ?? at); if (n) { popThen = () => { shared.lastDepth = at; }; history.go(n); } };
 addEventListener('unlocked', stay);
+// a jump within one text (its outline): a place of the history of its own, so that 이전 comes back to the line left
+const spots = new Map();   // key of the place → { box, y }
+function spotTo(box, y) {
+  const st = history.state;
+  if (!S.readerId && st && st.nav && Math.abs(box.scrollTop - y) > 1) {
+    if (st.sheet) noteSheet(); else noteScroll();
+    spots.set(st.key, { box, y: box.scrollTop });
+    history.pushState({ ...history.state, key: rid(11), depth: (st.depth || 0) + 1, spots: (st.spots || 0) + 1, ...(st.sheet ? { chain: (st.chain || 0) + 1 } : { from: S.view.kind }) }, '', location.href);
+    shared.lastDepth = history.state.depth; hereKey = history.state.key;
+    spots.set(hereKey, { box, y });
+    paintBack();
+  }
+  box.scrollTop = y;
+}
+const spotLeft = (box) => !!history.state?.spots && spots.get(hereKey)?.box === box;
+function spotBack(st) {
+  const from = spots.get(hereKey), to = st && spots.get(st.key);
+  if (popThen || menuPop || sheetBack || S.readerId || !from || !to || from.box !== to.box || !to.box.isConnected || !sameNav(st.nav, navNow())) return false;
+  from.y = to.box.scrollTop; hereKey = st.key; shared.lastDepth = st.depth || 0;
+  closeMenus(); to.box.scrollTop = to.y; paintBack();
+  return true;
+}
 function onPop(e) {
   if (lockShown && !popThen && !sheetBack) return;
   const asked = $('.ask');
   if (asked && !popThen && !menuPop && !sheetBack) { asked.close(); stay(); return; }   // (back on a question is its 취소: what is under it stays)
+  if (S.readerId && !popThen && S.reader?.panelFree) { S.reader.setPanel(false); stay(); return; }   // (back takes the reader's panel away first: an iPhone has no CloseWatcher)
+  if (spotBack(e && e.state)) return;
   const st = stepTo(e && e.state);
   if (popThen) { const fn = popThen; popThen = null; shared.lastDepth = (history.state && history.state.depth) || 0; fn(); return; }
   if (menuPop) { shared.lastDepth = (history.state && history.state.depth) || 0; paintBack(); menuPop(); return; }
@@ -294,6 +319,7 @@ function sheetRec(rec, html) {
     history.replaceState({ ...st, rec: { ...rec, trail: (rec.trail || []).slice(-6) } }, '', location.pathname + location.search + (h === '#' ? '' : h) + open);
     paintBack();
   }
+  if (/^(?:case|court|post|holding)$/.test(rec.kind)) setTimeout(() => { const foot = $('.row-btns', box); if (foot) floatOn(foot, box, true); }, 0);
   return box;
 }
 // where a sheet is being read: how far down, and which of its folds are open — each by its own name and its turn among those
@@ -344,7 +370,7 @@ function putSheet(html, side) {
   closeSheet(true);
   sheetFrom = from;
   const st = history.state;
-  if (!S.readerId && st && st.nav && (!st.sheet || sheetChain)) { if (!st.sheet) noteScroll(); history.pushState({ ...history.state, sheet: true, rec: null, typed: false, ...(side ? { from: st.nav.kind, under: st.key } : {}), depth: (st.depth || 0) + 1, chain: st.sheet ? (st.chain || 0) + 1 : 0, key: Math.random().toString(36).slice(2) }, '', location.href); shared.lastDepth = history.state.depth; hereKey = history.state.key; paintBack(); }
+  if (!S.readerId && st && st.nav && (!st.sheet || sheetChain)) { if (!st.sheet) noteScroll(); history.pushState({ ...history.state, sheet: true, rec: null, typed: false, spots: 0, ...(side ? { from: st.nav.kind, under: st.key } : {}), depth: (st.depth || 0) + 1, chain: st.sheet ? (st.chain || 0) + 1 : 0, key: Math.random().toString(36).slice(2) }, '', location.href); shared.lastDepth = history.state.depth; hereKey = history.state.key; paintBack(); }
   const w = el('div', 'sheet-wrap', `<div class="sheet" ${side ? 'role="region"' : 'role="dialog" aria-modal="true"'} tabindex="-1"><button class="ib sheet-x" aria-label="닫기">${I.close}</button>${html}</div>`);
   if (side) besideIn(w); else (document.querySelector('dialog[open]') || document.body).appendChild(w);   // (asked in a memo's window it goes in there: nothing outside stands above a native window)
   if (S.readerId) w._free = backCloses(() => closeSheet());   // (over a paper it has no place in the history)
@@ -357,6 +383,7 @@ function putSheet(html, side) {
     const step = e.target === w && document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.matches('[data-step]'));
     if (step && !w._leave) step.click(); else if (e.target === w || e.target.closest('.sheet-x')) (w._leave || closeSheet)();   // (_leave: asks first)
   });
+  pullDown(box, () => closeSheet(), () => box.matches('.case-sheet') && innerWidth < 700);
   return box;
 }
 function closeSheet(keepFocus) {
@@ -561,7 +588,19 @@ function pressOn(w, done) {
     document.elementFromPoint(e.clientX, e.clientY)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY }));
   });
 }
-function menu(rect, items, current, head) {
+// a panel standing on the foot of a phone, pulled down by its top (its handle), closes — as the hand that opened it there expects
+function pullDown(m, close, when = () => true) {
+  let from = null, d = 0;
+  m.addEventListener('touchstart', (e) => { const t = e.touches[0]; from = e.touches.length === 1 && m.scrollTop <= 0 && t.clientY < m.getBoundingClientRect().top + 56 && getSelection().isCollapsed && when() ? t.clientY : null; d = 0; }, { passive: true });
+  m.addEventListener('touchmove', (e) => {
+    if (from === null) return;
+    d = Math.max(0, e.touches[0].clientY - from);
+    if (d > 4) { e.preventDefault(); m.style.transition = 'none'; m.style.transform = `translateY(${d}px)`; }
+  }, { passive: false });
+  const end = (e) => { if (from === null) return; from = null; m.style.transition = ''; if (d > 80 && e.type === 'touchend') close(); else m.style.transform = ''; };
+  for (const t of ['touchend', 'touchcancel']) m.addEventListener(t, end);
+}
+function menu(rect, items, current, head, kind = '') {
   return new Promise((resolve) => {
     closeMenus();
     const from = document.activeElement;
@@ -569,7 +608,8 @@ function menu(rect, items, current, head) {
     const isOn = (k) => (Array.isArray(current) ? current.includes(k) : k === current);   // (an order and a view: both said)
     const row = ([k, label, cls]) => (k === '-' ? '<hr>' : k === 'marks' ? marksRow(label)
       : `<button type="button" data-k="${k}" class="mi-b ${cls || ''} ${isOn(k) ? 'on' : ''}" role="menuitem">${MI[k] ? `<i class="mi">${MI[k]}</i>` : ''}<span>${esc(label)}</span>${isOn(k) ? `<i class="mi-on">${I.check}</i>` : ''}</button>`);
-    const w = el('div', 'menu-wrap' + (sheetLike ? ' as-sheet' : ''), `<div class="menu" role="menu" tabindex="-1">${head ? `<div class="menu-h"><b>${esc(head.title)}</b>${head.sub ? `<span>${esc(head.sub)}</span>` : ''}</div>` : ''}${items.map(row).join('')}</div>`);
+    const rows = items.map(row).join('');   // (an outline: its way up and back stay over its list)
+    const w = el('div', 'menu-wrap' + (sheetLike ? ' as-sheet' : ''), `<div class="menu ${kind}" role="menu" tabindex="-1">${head ? `<div class="menu-h"><b>${esc(head.title)}</b>${head.sub ? `<span>${esc(head.sub)}</span>` : ''}</div>` : ''}${kind === 'outline' ? `<div class="ol-top">${rows.replace('<hr>', '</div><div class="ol-list">')}</div>` : rows}</div>`);
     document.body.appendChild(w);
     const m = $('.menu', w);
     if (!sheetLike) placeMenu(m, rect);
@@ -583,6 +623,7 @@ function menu(rect, items, current, head) {
       resolve(v);
     };
     w._close = () => done(null);
+    if (sheetLike) pullDown(m, w._close);
     const free = backCloses(w._close);
     const btns = () => [...m.querySelectorAll('.mi-b:not([disabled])')];
     const onKey = (e) => {
@@ -649,4 +690,4 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { isStep, asAsked, answerTop, backCloses, afterSheet, isNarrow, stepBack, stepping, narrowedTo, isDoc, onPop, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { pullDown, isStep, asAsked, answerTop, backCloses, afterSheet, isNarrow, stepBack, stepping, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

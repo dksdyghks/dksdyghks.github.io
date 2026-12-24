@@ -105,7 +105,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(dir + ' papers read one after another beside their list are one place in the history, and what comes next takes it', async () => {
     const past = [{ nav: { kind: 'papers', pq: '가상의 물음' }, key: 'a', depth: 3 }], S = { view: { kind: 'papers' }, pq: '가상의 물음' }; let n = 0, wrap = null;
     const history = { get state() { return past[n]; }, pushState(s) { past.splice(++n, 9, structuredClone(s)); }, replaceState(s) { past[n] = structuredClone(s); }, back() { n--; } };
-    const el = () => { const w = { classList: { add: noop }, addEventListener: noop, contains: () => false, remove: () => { wrap = null; } }; w.box = { setAttribute: noop, focus() { assert.fail('the keys stay in the list'); } }; return w; };
+    const el = () => { const w = { classList: { add: noop }, addEventListener: noop, contains: () => false, remove: () => { wrap = null; } }; w.box = { setAttribute: noop, addEventListener: noop, focus() { assert.fail('the keys stay in the list'); } }; return w; };
     const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], { S, el, $: (q, w) => (q === '.sheet' ? w.box : null), shared: {}, VIEWS: [], isSrc: () => true, closeRail: noop, location: { hash: '', pathname: '/', search: '' }, I: {}, history, requestAnimationFrame: noop,
       beside: () => wrap, canBeside: () => true, besideIn: (w) => { wrap = w; }, leaveBeside: undefined,
       document: { activeElement: null, addEventListener: noop, querySelector: () => wrap, querySelectorAll: () => (wrap ? [wrap] : []), documentElement: { style: {} } } }, { replace: { paintBack: noop, closeMenus: noop, noteScroll: noop } });
@@ -144,7 +144,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     c.isConnected = false;
   });
   test(dir + ' the page buttons under an open sheet do their own work; anywhere else beside the sheet closes it', async () => {
-    const done = [], cls = {add: noop, remove: noop}, ears = {}, box = {focus: noop, setAttribute: noop}, step = {matches: (q) => q === '[data-step]', click: () => done.push('step')}; let under = [step], wrap = null;
+    const done = [], cls = {add: noop, remove: noop}, ears = {}, box = {focus: noop, setAttribute: noop, addEventListener: noop}, step = {matches: (q) => q === '[data-step]', click: () => done.push('step')}; let under = [step], wrap = null;
     const w = {classList: cls, addEventListener: (t, f) => { ears[t] = f; }, remove() { wrap = null; done.push('closed'); }, matches: () => false, closest: () => null};
     const document = {activeElement: null, body: {appendChild: () => { wrap = w; }}, documentElement: {style: {}}, addEventListener: noop, querySelector: (q) => (q === '.sheet-wrap' ? wrap : null), querySelectorAll: (q) => (q === '.sheet-wrap' && wrap ? [wrap] : []), elementsFromPoint: () => [w, ...under]};
     const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], {S: {readerId: '', view: {}}, $: (q, at) => (at === w ? box : null), document, el: () => w, I: {}, history: {state: null}, requestAnimationFrame: noop});

@@ -1340,6 +1340,40 @@ const STEPS = [
 ];
 // the opinions of a decision's reasons: the court's, then each that the reasons head as a judge's own (반대의견, 별개의견 …)
 const OPINION = /^\s*(?:\d{1,2}\s*\.\s*|[가-하]\s*\.\s*|\(\s*\d{1,2}\s*\)\s*)?(?:재판관\s+[^\n]{1,80}?의\s*)?((?:일부\s*)?반대\s*의견|별개\s*의견|보충\s*의견|(?:단순\s*)?위헌\s*의견|합헌\s*의견|헌법불합치\s*의견|한정위헌\s*의견|각하\s*의견|인용\s*의견|기각\s*의견)\s*$/;
+// the parts of a judgment's reasons, a line each → { name, short } or null: 【이유】, '4. 판단', '재판관 …의 반대의견', '[별지] 관련조항'.
+// A numbered line is one when it ends as a heading does, or bears the number the headings before and after it leave out: the
+// reasons quote statutes and lists numbered the same way. (own: what the record has run on after a heading, or closes it with, taken off)
+const NUMBERED = /^(\d{1,2})\s*\.\s*(?=\D)([^\n]{1,110})$/;
+const TITLED = /(?:개요|경위|대상|주장|요지|이유|취지|판\s*단|결\s*정|결\s*론|대하여|관하여|의\s*견|쟁점|여부|답변|적법요건)(?:\s*\([^()]*\))?$/;
+const VIEW = /[^\s]*[^의\s] ?의견$/;
+export function partHeads(texts) {
+  const out = texts.map(() => null), skipped = [];   // skipped: numbered lines that may be headings, since the last one
+  let no = 0, annex = false;
+  const put = (i, name, short = name) => { out[i] = { name, short }; };
+  texts.forEach((t, i) => {
+    const l = t.replace(/\s+/g, ' ').trim(), h = HEAD_AT.exec(t);
+    if (h) {
+      const name = headName(h[1]);
+      if (name === '주문') out.fill(null);   // (above it, only who the parties are)
+      put(i, name); if (/^\s*1\s*\./.test(t.slice(h[0].length))) no = 1;
+      return;
+    }
+    if (/^\[별 ?지[^\]]*\]/.test(l) && l.length <= 60 && !/다\.$|생략/.test(l)) { annex = true; put(i, l, '별지'); return; }
+    if (annex) return;
+    const own = l.replace(/(대하여|관하여|의견|판단|여부|주장|이유|요지)(?:은 다음과 같다\.?|(?:가\.|우리는|나는) .*)$/, '$1'), view = own.length <= 260 && /재판관|대법관|대법원장/.test(own) && !/\S다\. |일치/.test(own) && VIEW.exec(own);
+    const m = NUMBERED.exec(own), n = m ? +m[1] : view ? parseInt(own, 10) || 0 : 0;
+    if (!view && (!m || n <= no || /[다함음]\s*\.$/.test(l))) return;
+    if (!view && !TITLED.test(own)) { skipped.push([n, i, own]); return; }
+    if (n) {
+      if (n <= no) return;
+      for (const [k, j, name] of skipped) if (k === no + 1 && k < n) { put(j, name, name.replace(/^\d+ ?\. ?/, '')); no = k; }
+      skipped.length = 0; no = n;
+    }
+    const name = own.replace(/판 단$/, '판단').replace(/결 론$/, '결론');
+    put(i, name, view ? view[0].replace(/\s+/g, '') : name.replace(/^\d+ ?\. ?/, ''));
+  });
+  return out;
+}
 const isHead = (l) => l.trim().length <= 60 && !/(?:다|함|음)\s*\.\s*$/.test(l.trim());
 function testOf(lines) {
   const parts = [{ label: '', from: 0, to: lines.length }];
@@ -1475,15 +1509,15 @@ export function wireCase(box, d, opts) {
       if (c && opts.copy && mine()) opts.copy(c.dataset.citeCopy === 'short' ? cite(d) : citeFull(d), c.dataset.citeCopy === 'short' ? '' : citeNote(d));
     });
   }
-  const fill = (x) => {
+  const fill = (x, now) => {
     const p = x.querySelector('p');
-    if (!x.open || p.dataset.done) return;
+    if ((!x.open && !now) || p.dataset.done) return;
     p.dataset.done = '1';
     const t = d[x.dataset.part] || '';
     const html = linkCases(x.dataset.part === 'reason' ? unwrap(t) : t, d.court === true ? 'judgment' : 'decision', versOf(d), d.date);
     p.innerHTML = x.dataset.part === 'reason' ? paras(html) : html;
   };
-  box.querySelectorAll('details.cs-fold').forEach((x) => { x.addEventListener('toggle', () => fill(x)); fill(x); });
+  box.querySelectorAll('details.cs-fold').forEach((x) => { x.addEventListener('toggle', () => fill(x)); x.fill = () => fill(x, true); fill(x); });
   // a step of the test: the reasons opened (filled) there, scrolled to within the box's own scroller, the paragraph marked
   box.addEventListener('click', (e) => {
     const g = e.target.closest('[data-test-go]');

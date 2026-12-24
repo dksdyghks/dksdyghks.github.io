@@ -1859,3 +1859,19 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
 .locked .lo svg.i{ width: 25px; height: 25px; stroke-width: 1.7; }
 .locked p{ margin: 0; font: 600 20px/1.5 var(--serif); letter-spacing: -.02em; color: var(--ink); }
 .locked .btn{ min-height: 44px; }
+
+/* the one floating button on a phone and a tablet (1502/app-float.js), and the contents it opens */
+.fab{ position: fixed; z-index: 9; right: var(--gr); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 48px; height: 48px; max-width: min(260px, 60vw);
+  border: 0; border-radius: 24px; background: var(--panel); color: var(--ink); box-shadow: var(--lift2); font: 600 14px/1 var(--font); opacity: 0; visibility: hidden; translate: 0 8px; transition: opacity .16s, translate .16s, visibility 0s .16s; }
+.fab.on{ opacity: 1; visibility: visible; translate: 0; transition-delay: 0s; }
+.fab svg{ flex: none; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fab.is-part{ padding: 0 14px 0 18px; }
+.fab.is-part svg{ width: 17px; height: 17px; color: var(--ink-3); }
+.fab.is-part span{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; }
+body:has(.sheet, .vw, .toast.on) > .fab{ opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce){ .fab{ transition: none; } }
+@media print{ .fab{ display: none; } }
+.parts{ display: grid; }
+.parts button{ min-height: 48px; padding: 10px 2px; border: 0; background: none; color: var(--ink); font-size: 16px; line-height: 1.5; text-align: left; }
+.parts button + button{ border-top: 1px solid var(--hair); }
+.parts [aria-current]{ font-weight: 800; }

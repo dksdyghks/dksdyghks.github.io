@@ -192,7 +192,8 @@ export class Reader {
         <button class="ib rd-back" aria-label="책장으로">${ICON.back}<span>책장</span></button>
         <div class="rd-title"><b></b></div>
         <div class="rd-tools" role="toolbar" aria-label="도구">
-          <button data-walk aria-label="표시한 곳만 넘겨 보기">${ICON.walk}<span>넘겨 보기</span></button>
+          <button data-a="panel" aria-label="목차·표시·메모·보기">${ICON.list}<span>목차<i>·표시·메모</i></span></button>
+          <button data-walk aria-label="표시한 곳만 넘겨 보기" title="표시한 곳만 넘겨 보기" hidden>${ICON.walk}<span>넘겨 보기</span></button>
           <div class="rd-cj" role="group" aria-label="형광펜 색별로 건너가기" hidden></div>
           <button type="button" class="cj-pal" data-cjpal aria-label="색 점 펼치기" title="색 점 펼치기"><i class="pal"></i></button>
           <button data-undo aria-label="되돌리기" title="되돌리기 (${/Mac|iP/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z'})" hidden>${ICON.undo}<span>되돌리기</span></button>
@@ -291,6 +292,8 @@ export class Reader {
     fin.addEventListener('input', queueFind);
     fin.addEventListener('compositionend', queueFind);
     this.$('.rd-tools').onclick = (e) => {
+      if (this.panelOver() && !e.target.closest('[data-a="panel"]')) this.setPanel(false);   // (the foot stays while the panel is over the pages: its first button shuts it, the others act on the pages)
+      act(e);
       if (e.target.closest('.cj-fold')) { this.cjSetFold(true); return; }
       if (e.target.closest('[data-cjpal]')) { this.cjSetFold(false); return; }
       const cj = e.target.closest('.cj-dot'); if (cj) { if (!e.detail) this.cjGo(cj.dataset.c, 1); return; }   // (Enter / Space: the next; a finger or the mouse is read by cjWire)
@@ -1718,7 +1721,7 @@ export class Reader {
       const pairedN = tabs.length > 1 && this.root.classList.contains('rd-paired') && this.root.clientWidth >= 360 && !matchMedia('(max-width: 699px)').matches;
       box.innerHTML = `<b>${esc(this.o.title || '')}</b>` + (pairedN
         ? `<div class="rd-mode" role="group" aria-label="보는 방식"><button type="button" data-mode="read" aria-pressed="false">읽기</button><button type="button" class="rd-tabmore" aria-pressed="true" aria-label="열린 문서 ${tabs.length}개 · 나란히 비교" title="열린 문서 · 나란히 비교">${ICON.side}</button></div>`
-        : `<button type="button" class="rd-tabcount" aria-label="열린 문서 ${Math.max(1, tabs.length)}개 · 목록에서 닫기">${Math.max(1, tabs.length)}</button>`);
+        : tabs.length > 1 ? `<button type="button" class="rd-tabcount" aria-label="열린 문서 ${tabs.length}개 · 목록에서 닫기">${tabs.length}</button>` : '');
       box.classList.remove('one'); box.classList.add('has-tabs'); return;
     }
     if (tabs.length < 2) {   // one paper: its name, and the same × as a tab has (closes it and goes back to the shelf)

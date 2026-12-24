@@ -1,5 +1,5 @@
 <!doctype html>
-<html data-v="ae74b5a2f8" lang="ko">
+<html data-v="657a65684f" lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -60,7 +60,7 @@
     var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = a + '/api/log/img/' + encodeURIComponent(m[1]); l.setAttribute('fetchpriority', 'high'); document.head.appendChild(l); } catch (e) {} });
   /* the owner's tools show only when the Log was opened by its door (the trees at the foot of the homepage); this tab only */
   try { if (sessionStorage.getItem('log:tools') === '1') document.documentElement.classList.add('own'); } catch (e) {} })();</script>
-<script type="module" src="log.js?v=9af8ee10ba"></script>
+<script type="module" src="log.js?v=ac6d8fafee"></script>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-0.86ee16c1.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-1.cd03b758.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-2.8f29413d.woff2" crossorigin>
@@ -1666,6 +1666,20 @@ box-shadow: var(--gl-edge), 0 1px 2px rgba(20, 22, 28, .07), 0 6px 14px -6px rgb
 .locked .lo svg.i{ width: 25px; height: 25px; stroke-width: 1.7; }
 .locked p{ margin: 0; font: 600 20px/1.5 var(--serif); letter-spacing: -.02em; color: var(--ink); }
 .locked .btn{ min-height: 44px; }
+.fab{ position: fixed; z-index: 9; right: var(--gr); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 48px; height: 48px; max-width: min(260px, 60vw);
+border: 0; border-radius: 24px; background: var(--panel); color: var(--ink); box-shadow: var(--lift2); font: 600 14px/1 var(--font); opacity: 0; visibility: hidden; translate: 0 8px; transition: opacity .16s, translate .16s, visibility 0s .16s; }
+.fab.on{ opacity: 1; visibility: visible; translate: 0; transition-delay: 0s; }
+.fab svg{ flex: none; width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fab.is-part{ padding: 0 14px 0 18px; }
+.fab.is-part svg{ width: 17px; height: 17px; color: var(--ink-3); }
+.fab.is-part span{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; }
+body:has(.sheet, .vw, .toast.on) > .fab{ opacity: 0; visibility: hidden; }
+@media (prefers-reduced-motion: reduce){ .fab{ transition: none; } }
+@media print{ .fab{ display: none; } }
+.parts{ display: grid; }
+.parts button{ min-height: 48px; padding: 10px 2px; border: 0; background: none; color: var(--ink); font-size: 16px; line-height: 1.5; text-align: left; }
+.parts button + button{ border-top: 1px solid var(--hair); }
+.parts [aria-current]{ font-weight: 800; }
 </style>
 <script>/* the wordmark's own faces, read at once: it stands right in the first picture and never moves */
 document.fonts.forEach(function (f) { if (/Yohan|Log (Name|Display)/.test(f.family)) f.load(); });</script>

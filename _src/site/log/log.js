@@ -1134,6 +1134,14 @@ function sectionTarget(hash) {
   return h && h.matches('.a-body h2.b-h') ? h : null;
 }
 let stopSection = null;
+// a part gone to from the contents: a place of its own, so that back comes to the line left (popstate)
+function partGo(hash) {
+  const st = history.state || {};
+  history.replaceState({ ...st, y: window.scrollY }, '');
+  hereAt = (st.i || 0) + 1;
+  history.pushState({ log: 1, inner: true, d: st.d ? st.d + 1 : 0, i: hereAt }, '', location.pathname + location.search + hash);
+  toSection();
+}
 function drawPost(post) {
   stopSection?.();
   document.title = post.title + ' · 안요환의 LOG';
@@ -1165,8 +1173,7 @@ function drawPost(post) {
       const a = document.createElement('a'); a.href = '#' + h.id; a.innerHTML = `<span>${tie(esc(h.textContent))}</span>`;   // (one box beside its number: the link is a flex row)
       a.addEventListener('click', (ev) => {
         if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return; ev.preventDefault();
-        history.replaceState(history.state, '', location.pathname + location.search + '#' + h.id);
-        toSection();
+        partGo('#' + h.id);
       });
       if (post.private) { toc.append(a); continue; }
       const row = document.createElement('div'), copy = document.createElement('button');
@@ -1273,6 +1280,27 @@ function markPart() {
   toc.parentNode.scrollTop = y && toc.offsetTop + y - toc.parentNode.clientHeight / 2;   // (contents longer than the screen go along)
   toc.classList.toggle('at', k >= 0);
 }
+// on a phone and a tablet, the one floating button (1502/app-float.js): the part being read, which opens the contents — or 맨 위로
+addEventListener('load', async () => {
+  if (!matchMedia('(pointer: coarse)').matches) return;
+  const m = await import('/1502/app-float.js').catch(() => null); if (!m) return;
+  const fab = m.float(document.body, document.scrollingElement, {
+    up: () => !!shownId, text: () => app.querySelector('.a-body'),
+    parts: () => (app.querySelector('.log-toc') ? [...app.querySelectorAll('.a-body h2.b-h')].map((el) => ({ el, name: el.textContent.trim() })) : []),
+    open: (b, now) => {
+      const s = sheet(`<div class="mo-body parts"><button type="button">맨 위로</button>${[...app.querySelectorAll('.log-toc a')].map((a) => `<button type="button" data-to="${a.hash}"${now && a.hash === '#' + now.el.id ? ' aria-current="true"' : ''}>${a.innerHTML}</button>`).join('')}</div>`, 'months');
+      s.el.setAttribute('aria-label', '목차');
+      s.el.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
+      s.el.addEventListener('click', (e) => {
+        const x = e.target.closest('button'); if (!x) return;
+        s.close();
+        if (!x.dataset.to) { m.toTop(document.scrollingElement); return; }
+        partGo(x.dataset.to);
+        fab.hold(sectionTarget(x.dataset.to));
+      });
+    },
+  });
+}, { once: true });
 function refreshReadOn() {
   const post = shownId && seen.get(shownId); if (!post) return;
   const html = readOn(post).trim(), old = app.querySelector('.readon');
@@ -3243,6 +3271,7 @@ window.addEventListener('popstate', () => {
   if (stayAt >= 0) { if (at !== stayAt && tries--) { history.go(stayAt - at); return; } stayAt = -1; if (closeTop()) return; }
   if (vw) { vw.finish(); if (params().p === shownId) return; }
   else if (viewerAgain()) return;
+  if (shownId && params().p === shownId && app.querySelector('.a-body')) { if (Number.isFinite(history.state?.y)) window.scrollTo(0, history.state.y); else toSection(); return; }   // (a part of the post shown)
   saveSpot(); if (!params().q) shutFind();
   returning = true; route();
 });

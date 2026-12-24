@@ -3,7 +3,7 @@
 import { shared, $, esc, el, S, I, fileById, folderById, childFolders } from './app.js';
 import { render } from './app-draw.js';
 import { doOps } from './app-list.js';
-import { MI, marksRow, placeMenu, pressOn, closeMenus, onMenuPop, noteScroll, toast, promptBox, rid } from './app-ui.js';
+import { MI, marksRow, placeMenu, pressOn, closeMenus, onMenuPop, pullDown, noteScroll, toast, promptBox, rid } from './app-ui.js';
 
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const CHEV = '<svg viewBox="0 0 24 24"><path d="M9.5 5.5l6.5 6.5-6.5 6.5"/></svg>';
@@ -185,7 +185,7 @@ function askSheet(o) {
       if (depth) { onMenuPop(tell); history.go(-depth); setTimeout(tell, 600); } else tell();
     }
     onMenuPop(() => { depth--; if (!pageBack()) done(null); });
-    w._close = () => done(null);
+    w._close = () => done(null); pullDown($('.menu', w), w._close);
     function key(e) {
       const g = pages[pages.length - 1], b = $$('button', g).filter((x) => !x.hasAttribute('aria-disabled')), i = b.indexOf(document.activeElement), n = b.length;
       if (e.key === 'Escape') { e.preventDefault(); if (pages.length > 1) userBack(); else done(null); }

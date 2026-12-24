@@ -12,7 +12,7 @@ const back = () => { const w = open.pop(); w.onclose(); };
 function marks(...names) { const s = new Set(names); return { add: (...c) => c.forEach((x) => s.add(x)), remove: (...c) => c.forEach((x) => s.delete(x)), contains: (c) => s.has(c), toggle: (c, on = !s.has(c)) => (on ? s.add(c) : s.delete(c)) }; }
 function element(cls = '') {
   const parts = new Map(), on = {};
-  const e = { on, cls, dataset: {}, style: {}, hidden: false, isConnected: true, offsetWidth: 200, offsetHeight: 200, classList: marks(), addEventListener: (t, f) => { on[t] = f; }, setAttribute: noop, focus: noop, contains: () => false,
+  const e = { on, cls, dataset: {}, style: {}, hidden: false, isConnected: true, offsetWidth: 200, offsetHeight: 200, classList: marks(), addEventListener: (t, f) => { on[t] = f; }, setAttribute: noop, focus: noop, getBoundingClientRect: () => ({ top: 0, bottom: 0 }), contains: () => false,
     querySelector: (q) => { if (!parts.has(q)) parts.set(q, { ...element(), closest: () => e }); return parts.get(q); }, querySelectorAll: () => [],
     showModal() { e.open = true; }, close() { if (e.open) { e.open = false; e.onclose?.(); } } };   // (a native window: Esc, a phone's back and the lock close it)
   return e;
@@ -124,7 +124,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     for (const over of [true, false]) {
       const Reader = await readerWith(here, env), rd = Object.create(Reader.prototype), root = { ...element(), classList: marks(over ? '' : 'wide') };
       Object.assign(rd, { root, o: { backCloses }, $: (q) => root.querySelector(q), tab: 'toc', clearSel: noop, hidePop: noop, cjFit: noop, showTab: noop });
-      root.querySelector('.rd-find').hidden = true;
+      root.querySelector('.rd-find').hidden = true; root.querySelector('.rd-panel').parentElement = element();
       rd.setPanel(true); assert.equal(open.length, over ? 1 : 0); if (!over) continue;
       back(); assert.ok(root.querySelector('.rd-panel').hidden); assert.equal(root.classList.contains('panel-open'), false); assert.equal(open.length, 0);
       rd.setPanel(true); rd.setPanel(false); rd.setPanel(true); assert.equal(open.length, 1); rd.setPanel(false); assert.equal(open.length, 0);
