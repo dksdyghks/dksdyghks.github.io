@@ -2,7 +2,7 @@
 import { research, ccnews, $, esc, el, unreached, S, I, LOCAL_KCI } from './app.js';
 import { setAttr } from './app-draw.js';
 import { FV, PAPERS, favSec, favHomePaint, favPress, favXk, named } from './app-favs.js';
-import { artLine, caseLine, nameOfArt, ARTICLES, CASES } from './app-law-favs.js';
+import { artLine, caseLine, keyOf, nameOfArt, ARTICLES, CASES } from './app-law-favs.js';
 import { campusSec, shelfTitles } from './app-paper-sheet.js';
 import { freshInto, watchRowHtml } from './app-prefs.js';
 import { recCome, recEnd, recFresh, recHide, recMore, recNone, recOf, recReady, recSaving, recRow, recRows, newestInto } from './app-recs.js';
@@ -62,7 +62,14 @@ function recList(at, kind, alive, few) {
   // whether there is anything of it to show; within(room): no taller than that, down to the least
   const fill = () => { rows = recRows(kind); of = recOf(kind); if (rows.length) draw(); return rows.length > 0; };
   const within = (room) => { while (room && show > LEAST && at.offsetHeight > room) { show--; draw(); } };
-  return { fill, within };
+  // (cases and articles come first by the bookmarks alone, then by the papers found for them too: what is new then goes under a short list, into the room held for it)
+  const further = (room) => {
+    if (kind === 'papers' || rows.length >= (few || FIRST) || at.contains(document.activeElement)) return;
+    const has = new Set(rows.map(keyOf)), n = rows.length;
+    rows.push(...recRows(kind).filter((r) => !has.has(keyOf(r))));
+    if (rows.length > n) { show = few || FIRST; draw(); within(room); }
+  };
+  return { fill, within, further };
 }
 // what is kept at once; else its room held in grey until it has been worked out
 async function recInto(at, kind, live, few = 0) {
@@ -76,7 +83,7 @@ async function recInto(at, kind, live, few = 0) {
   if (!alive()) return;
   const room = at.offsetHeight;   // (now: when it was put in, the screen itself may not have been in sight)
   at.style.minHeight = `${room}px`;   // (nothing found: the room stays for this visit, and what is under it with it)
-  if (list.fill()) list.within(room); else at.innerHTML = quiet(why(kind, reached));
+  if (list.fill()) { list.within(room); recFresh().then(() => { if (alive()) list.further(room); }); } else at.innerHTML = quiet(why(kind, reached));
 }
 const away = () => navigator.onLine === false;
 const why = (kind, reached = false) => (reached ? `추천할 ${KIND[kind].none} 없습니다` : unreached('추천합니다', '열어 주세요'));

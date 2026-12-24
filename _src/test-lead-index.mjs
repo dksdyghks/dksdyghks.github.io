@@ -78,6 +78,29 @@ else {
     await has(paper('2015년 간통죄 헌재 결정과 성적 자기결정권의 범주', ['간통', '성적 자기결정권']), '2009헌바17'); await has(paper('사형제도를 완전히 폐지합시다'), '2008헌가23', '95헌바1'); await has(paper('社會保護法上 保護監護의 問題點'), '88헌가5');
     for (const t of ['『고려사』 형법지를 통해 본 간통법의 정착과정', '프랑스 표현의 자유의 현대적 의미']) assert.equal((await real([paper(t, ['표현의 자유'])])).l.length, 0, t);
   });
+  /* What papers were given for one word in another sense, or for their very widest one (수용 of a prisoner to 헌법적 수용; 과태료 → 인사청문회; '선거보도' cut to '선거보' →
+     선거구획정), as readers saw it; and what they are to go on getting */
+  test('a word of the title in another sense, or as wide as 지방자치단체, brings nothing of its own; what is on the subject stays', async () => {
+    const of = async (q, re) => { const r = (await kci.search(q, { size: 40 })).rows.find((x) => /^ART/.test(x.id) && re.test(x.t)); assert.ok(r, q); const { d, l } = await real([fav(r)]); return { d: nos(d), l: l.map((x) => x.label) }; };
+    const none = (l, ...no) => { for (const x of no) assert.ok(!l.some((y) => y.startsWith(x)), `${x}: ${l}`); };
+    let r = await of('자연물의 법인격과 인간존엄', /^자연물의 법인격/); assert.deepEqual([r.d, r.l.filter((x) => !x.startsWith('헌법'))], [[], []]);
+    r = await of('지방자치단체 부단체장 임명제도의 공법적 과제', /부단체장 임명제도/); none(r.d, '2010헌라2', '2005헌라3', '2016헌라8'); none(r.l, '지방자치법 제3조', '지방자치법 제5조', '헌법 제111조'); assert.ok(r.d.includes('2002헌마699')); assert.ok(r.l.some((x) => x.startsWith('지방자치법 제124조')) && r.l.some((x) => x.startsWith('헌법 제117조')), r.l.join());
+    r = await of('과태료 질서위반행위규제법', /^현행 과태료/); none(r.l, '지방자치법 제47조의2');
+    r = await of('의사의 설명의무', /^우리나라 판례에 나타난 의사의 설명의무/); none(r.l, '약관', '상법'); none(r.d, '2023다250746', '2024다223949'); assert.ok(r.d.includes('2005다5867') && r.d.length > 3, r.d.join());
+    r = await of('선거보도 공정성 심의기준', /^선거보도 공정성 심의기준/); none(r.d, '2012헌마190'); none(r.l, '공직선거법 제25조');
+    r = await of('지방자치에서의 직접민주제', /^지방자치에서의 직접민주제/); assert.ok(r.d.length > 1 && r.l.some((x) => x.startsWith('지방자치법 제22조')) && r.l.some((x) => x.startsWith('헌법 제117조')), [r.d, r.l].join('|'));
+  });
+  /* What three readers, professors of public and criminal law, found wrong or missing in the lists of 60 made-up sets of bookmarks */
+  test('another country’s constitution is not ours, a law only among the keywords is no subject, and a leading case or the article a paper turns on is not left out', async () => {
+    const of = async (q, re) => { const r = (await kci.search(q, { size: 40 })).rows.find((x) => /^ART/.test(x.id) && re.test(x.t)); assert.ok(r, q); const { d, l } = await real([fav(r)]); return { d: nos(d), l: l.map((x) => x.label) }; };
+    const none = (l, ...no) => { for (const x of no) assert.ok(!l.some((y) => y.startsWith(x)), `${x}: ${l}`); }, has = (l, ...yes) => { for (const x of yes) assert.ok(l.some((y) => y.startsWith(x)), `${x}: ${l}`); };
+    let r = await of('이탈리아 헌법개정 경제헌법', /^2022년 이탈리아 헌법개정/); none(r.l, '헌법 제41조', '헌법 제9조'); has(r.l, '헌법 제119조');
+    r = await of('형법원칙과 국회 의사자율권', /^형법원칙과 국회 의사자율권/); none(r.d, '2004헌마654', '2014헌마621', '2018헌마460');
+    r = await of('정당의 후보자 선정방식', /^정당의 후보자 선정방식/); none(r.d.slice(0, 5), '93헌가4'); has(r.d.slice(0, 5), '2007헌마1412');
+    r = await of('재판소원에 있어 한국과 독일의 비교연구', /^재판소원에 있어 한국과 독일/); has(r.d.slice(0, 5), '96헌마172');
+    r = await of('한정위헌결정은 변형결정인가', /^한정위헌결정은 변형결정인가/); has(r.l, '헌법재판소법 제68조');
+    r = await of('금융거래정보요구권과 영장주의', /^금융거래정보요구권과 영장주의/); has(r.l, '금융실명거래 및 비밀보장에 관한 법률 제6조');
+  });
   const WORDS = '탄핵 탄핵심판 대통령탄핵 양심적병역거부 병역거부 표현의자유 표현자유 직업의자유 직업자유 평등원칙 평등권 재산권 과잉금지원칙 비례원칙 명예훼손 선거권 피선거권 공무담임권 영장주의 적법절차 적법절차원칙 재판전제성 권한쟁의 권한쟁의심판 헌법소원 헌법불합치 한정위헌 기속력 가처분 낙태죄 간통죄 사형제 호주제 정당해산 정당 신체자유 사생활 개인정보자기결정권 통신비밀 집회자유 결사자유 종교자유 양심자유 학문자유 대학자율성 교육받을권리 인간다운생활 사회적기본권 환경권 근로3권 노동3권 단체행동권 쟁의행위 조례 자치권 지방자치 의회유보 법률유보 명확성원칙 죄형법정주의 소급입법 신뢰보호원칙 이중처벌금지 무죄추정 진술거부권 변호인조력 위법수집증거 전자정보 원고적격 처분성 거부처분 재량권 국가배상 손실보상 정보공개 행정입법 부진정입법부작위 비례대표 선거구획정 사전투표 여론조사 선거운동 당선무효 정치자금 정치자금법 국가긴급권 비상계엄 계엄 통치행위 국무총리 감사원 사면권 국회의원 면책특권 불체포특권 국정조사 수사권 공수처 기본권보호의무 인간존엄 일반적행동자유권 성적자기결정권 혼인과가족 외국인기본권 난민 평화통일 국가보안법';
   test('107 basic subject words, no more than one in twenty without a decision', async () => {
     const ws = WORDS.split(' '), none = []; assert.ok(ws.length > 100);

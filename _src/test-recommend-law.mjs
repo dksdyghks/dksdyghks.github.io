@@ -54,6 +54,23 @@ test('one common word alone brings neither a decision nor an article; with the f
   const [d, l] = await got('가상법 제1조의 가상기간', ['가상기간']); assert.ok(d.length && d.every((no) => is(200, 2).includes(no)), d.join()); assert.ok(!l.some((x) => x.startsWith('민법')), l.join());
   assert.ok((await got('투표운동의 한계', ['투표운동']))[0].length); assert.deepEqual((await got('우주자원의 소유권', ['우주자원']))[0], is(200, 1));
 });
+test('two signs: with no keywords to go by, one word of a title that has several is not enough; with another of them, or a like paper that names it, it is', async () => {
+  const ix = await index({ rows: [row('2019헌바1'), row('2019헌바2', '', { day: '200202' }), row('2019헌바3', '', { day: '200303' })], words: { 가상수용: [['2019헌바1', '2019헌바3']], 자연인격: [['2019헌바1']], 석호생태: [['2019헌바2']] } });
+  const get = async (p, o = {}) => nos(await decisions(ix, [p], { year, ...o })), t = '자연인격과 석호생태의 헌법적 가상수용';
+  assert.deepEqual(await get(paper(t)), ['2019헌바1']); assert.deepEqual(await get(paper('석호생태의 문제', ['석호생태'])), ['2019헌바2']);
+  assert.ok((await get(paper(t), { near: [{ t: t + ' 재론', kw: [], ab: '헌재 2019헌바3 결정', y: '2024' }] })).includes('2019헌바3'));
+});
+test('a keyword is said whole, though the index has it short; the short one, that others have in them, brings nothing alone', async () => {
+  const some = Array.from({ length: 6 }, (_, i) => row(`2019헌바${i + 1}`, '1.59', { day: `2001${10 + i}` })), ix = await index({ rows: [...some, row('2020헌바1', '1.8')], words: { 선거보: [some.map((r) => r[0]).slice(0, 5), [], '', ['2020헌바1'], 6] } });
+  const got = await decisions(ix, [paper('선거보도의 공정성', ['선거보도'])], { year }); assert.deepEqual(nos(got), ['2020헌바1']); assert.match(got[0].line, /^선거보도 · /);
+});
+test('an article: not for one that a few of a word’s papers name, under a heading that is on another matter, when the paper names another law; nor for a heading that every law has', async () => {
+  const ls = [['헌법', '', '', ''], ['가상자치법', '', '', '47:인사청문회|9:가상시정명령'], ['가상질서법', '', '', '18:자진납부'], ['가상통신법', '', '', '15:가상시정명령'], ['가상환경법', '', '', '3:가상시정명령'], ['헌법재판소법', '', '', '']];
+  const ix = await index({ laws: ls, rows: [row('2019헌바1', '!2.18'), row('2019헌바2', '1.47')], words: { 가상과태료: [['2019헌바1'], [], '~1.47:6|~2.18:4', [], 0, [], [], 54], 가상시정명령: [['2019헌바2'], [], '1.9:가상시정명령|3.15:가상시정명령|4.3:가상시정명령', [], 0, [], [], 40] } });
+  const got = async (...a) => (await laws(ix, [paper(...a)], { year })).map((r) => r.label);
+  const l = await got('가상과태료제도와 「가상질서법」의 개선방안', ['가상과태료', '가상질서법']); assert.ok(l.some((x) => x.startsWith('가상질서법 제18조')), l.join()); assert.ok(!l.some((x) => x.startsWith('가상자치법')), l.join());
+  assert.deepEqual(await got('가상시정명령의 문제점', ['가상시정명령', '이행강제']), []);
+});
 test('left out: what skip() says, the bookmarked decision itself, 기소유예 cases', async () => {
   const ix = await index({ rows: [row('2019헌바1', '!1.59'), row('2019헌바2', '!1.59', { day: '200202' }), row('2019헌바3', '!1.59', { day: '200303' }), row('2019헌마4', '!1.59', { name: '기소유예처분취소', dull: true })] });
   const got = await decisions(ix, [{ no: '2019헌바1' }], { year, skip: (r) => r.no === '2019헌바2' });

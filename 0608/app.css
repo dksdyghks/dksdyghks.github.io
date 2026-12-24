@@ -3319,7 +3319,7 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
     .s-home { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
     .s-home > :not(.hm), .s-home.is-bare > .hm { grid-column: 1 / -1; }
   }
-  @container home (min-width: 880px) and (max-width: 1099px) { .hm-three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hm-three > :is([data-of="papers"], :only-child) { grid-column: 1 / -1; } .hm-three > [data-of="papers"] .sk-pp { height: 86px; } }
+  @container home (min-width: 880px) and (max-width: 1099px) { .hm-three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hm-three > :is([data-of="papers"], :only-child) { grid-column: 1 / -1; } .hm-three > [data-of="papers"] .sk-pp { height: 86px; } .src-mode .hm-three > [data-of="papers"] .kci-item > .pp-fav { margin-right: -11px; } }   /* (its bookmarks under one another with those of the two narrow lists) */
   @container home (min-width: 1100px) { .hm-three { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); } }
   /* 분야별 법령 · 연구 조문: a line for each field, its laws as words to press */
   .lw-parts { display: grid; border-top: 1px solid var(--hair); }

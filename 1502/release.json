@@ -37,7 +37,7 @@
   "app-recent.js?v=ef3f92219d": "ef3f92219d",
   "app-recs.js?v=e49ac0bfff": "e49ac0bfff",
   "app-reset.js?v=db2180434c": "db2180434c",
-  "app-search-home.js?v=866977f578": "866977f578",
+  "app-search-home.js?v=824233e690": "824233e690",
   "app-search.js?v=6e83825be0": "6e83825be0",
   "app-seeds.js?v=07ae4b81fc": "07ae4b81fc",
   "app-settings.js?v=41866aa69a": "41866aa69a",
@@ -49,8 +49,8 @@
   "app-ui.js?v=17a318faaa": "17a318faaa",
   "app-upload.js?v=201802ec50": "201802ec50",
   "app-wip.js?v=7e060cf6ca": "7e060cf6ca",
-  "app.css?v=dd9e073b34": "dd9e073b34",
-  "app.js?v=4c7ff02a4c": "dee1ec549a",
+  "app.css?v=91f894c085": "91f894c085",
+  "app.js?v=75cd5f8364": "dee1ec549a",
   "apple-touch-icon.png": "b6491eddde",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=ed9517ce06": "ed9517ce06",
@@ -113,7 +113,7 @@
   "reader-refs.js?v=91b7eac028": "91b7eac028",
   "reader-select.js?v=aee6ff9dec": "aee6ff9dec",
   "reader.js?v=e6b8fcea41": "e6b8fcea41",
-  "recommend-law.js?v=454c92168c": "454c92168c",
+  "recommend-law.js?v=37dfacc035": "37dfacc035",
   "recommend.js?v=f76bbe51fd": "f76bbe51fd",
   "refexport.js?v=4daed07df4": "4daed07df4",
   "refs.js?v=ed6b71c841": "ed6b71c841",
@@ -127,5 +127,5 @@
   "write.js?v=053038a998": "053038a998",
   "zipkit.js?v=1ad998af31": "1ad998af31"
  },
- "v": "4c7ff02a4c"
+ "v": "75cd5f8364"
 }
