@@ -150,8 +150,8 @@ function render() {
     c._staged = null; setAttr(c, 'aria-busy', null);
     for (const x of c.querySelectorAll(':scope > .is-stale')) x.classList.remove('is-stale');
   }
-  if (c.classList.contains('picking') !== !!S.select) {
-    c.classList.toggle('picking', !!S.select);
+  if (app.classList.contains('picking') !== !!S.select) {
+    app.classList.toggle('picking', !!S.select);
     if (pickFree) pickFree();
     pickFree = S.select && backCloses(() => { S.select = null; render(); });
   }

@@ -191,6 +191,16 @@ export class Reader {
       <header class="rd-top">
         <button class="ib rd-back" aria-label="책장으로">${ICON.back}<span>책장</span></button>
         <div class="rd-title"><b></b></div>
+        <div class="rd-tools" role="toolbar" aria-label="도구">
+          <button data-walk aria-label="표시한 곳만 넘겨 보기">${ICON.walk}<span>넘겨 보기</span></button>
+          <div class="rd-cj" role="group" aria-label="형광펜 색별로 건너가기" hidden></div>
+          <button type="button" class="cj-pal" data-cjpal aria-label="색 점 펼치기" title="색 점 펼치기"><i class="pal"></i></button>
+          <button data-undo aria-label="되돌리기" title="되돌리기 (⌘Z)" hidden>${ICON.undo}<span>되돌리기</span></button>
+          <button data-erase aria-label="표시 지우기" title="표시 지우기">${ICON.erase}<span>지우기</span></button>
+          <button data-top aria-label="맨 위로" title="맨 위로">${ICON.top}<span>맨 위로</span></button>
+          <button type="button" class="rd-tpg"></button>
+          <div class="rd-erase" hidden></div>
+        </div>
         <div class="rd-acts">
           <button class="ib" data-a="search" aria-label="검색">${ICON.search}</button>
           <button class="ib" data-a="panel" aria-label="목차·표시·메모·보기">${ICON.list}</button>
@@ -212,16 +222,6 @@ export class Reader {
           <div class="seg"><button data-tab="toc" class="on">목차</button><button data-tab="marks">표시</button><button data-tab="memos">메모</button><button data-tab="view">보기</button></div>
           <div class="rd-panel-in"></div>
         </aside>
-      </div>
-      <div class="rd-tools" role="toolbar" aria-label="도구">
-        <button data-walk aria-label="표시한 곳만 넘겨 보기">${ICON.walk}<span>넘겨 보기</span></button>
-        <div class="rd-cj" role="group" aria-label="형광펜 색별로 건너가기" hidden></div>
-        <button type="button" class="cj-pal" data-cjpal aria-label="색 점 펼치기" title="색 점 펼치기"><i class="pal"></i></button>
-        <button data-undo aria-label="되돌리기" title="되돌리기 (⌘Z)" hidden>${ICON.undo}<span>되돌리기</span></button>
-        <button data-erase aria-label="표시 지우기" title="표시 지우기">${ICON.erase}<span>지우기</span></button>
-        <button data-top aria-label="맨 위로" title="맨 위로">${ICON.top}<span>맨 위로</span></button>
-        <button type="button" class="rd-tpg"></button>
-        <div class="rd-erase" hidden></div>
       </div>
       <div class="rd-walk" role="toolbar" aria-label="표시한 곳만 넘겨 보기" hidden>
         <button type="button" class="wb" data-w="prev" aria-label="이전">${ICON.prev}</button>
@@ -362,7 +362,7 @@ export class Reader {
     }
     if (!this.o.comparison) this.buildEnd();
     // 여백 맞춤: the column's edges are known before the pages are first laid out, so they are laid out once (a slow read is
-    // not waited on: comparison can finish fitting once measurements arrive)
+    // not waited on: fitted once they are known, fitLate)
     if (this.fitText) {
       let timer;
       const c = await Promise.race([this.column(), new Promise(r => { timer = setTimeout(r, FIT_WAIT); })]);
@@ -391,13 +391,11 @@ export class Reader {
     if (this.o.comparison) {
       // Size distant pages as they come into view. No outline, OCR, grading
       // or focus transfer is needed to consult a second document.
-      for (const side of [this,this.peer]) if (side.fitText && !side.col) side.column().then(c => {
-        if (!c?.col || this.dead || side.dead || !side.fitText || side.col) return;
-        side.useColumn(c); this.refreshPair();
-      });
+      this.fitLate(true); this.peer.fitLate(true);
       await this.firstPaint();
       return;
     }
+    this.fitLate();
     // The fit calculation only samples the first pages. A long document
     // should not trigger a PDF.js request for every page at opening.
     this.sizeAll(this.N > AHEAD_ALL ? this.widthSample() : this.N);
@@ -506,6 +504,14 @@ export class Reader {
     for (const [i, pg, w, h] of c.sizes || []) { const p = this.pages[i]; if (p && !p.sized) { p.pdfPage = p.pdfPage || pg; p.w = w; p.h = h; p.sized = true; } }
     this.col = c.col;
     if (this.col) for (const p of this.pages) if (!p.sized) { p.w = this.col.W; p.h = this.col.H; }
+  }
+  // the column's edges known only after the first layout: fitted then, the reading where it is — unless a page is drawn already
+  // and may be being read (the whole page, this time; two papers side by side are fitted all the same)
+  fitLate(pair) {
+    if (this.fitText && !this.col) this.column().then((c) => {
+      if (!c?.col || this.dead || !this.fitText || this.col || (!pair && this.pages.some((p) => p.canvas))) return;
+      this.useColumn(c); this.refreshPair();
+    });
   }
   // the column's edges on this page (its side of a spread), or null for a page of another size (a cover: centred whole)
   colOf(p) {
@@ -1695,7 +1701,7 @@ export class Reader {
   }
   /* ---------------- marks ---------------- */
   // several papers open at once: one tab each; on a phone only a count that opens the list
-  setTabs(tabs) { this.tabs = tabs || []; this.renderTabs(); }
+  setTabs(tabs) { this.tabs = tabs || []; this.renderTabs(); this.cjFit(true); }
   renderTabs() {
     const box = this.$('.rd-title'), tabs = this.tabs;
     if (!box) return;
@@ -1914,7 +1920,7 @@ export class Reader {
       if (!this.o?.comparison) {
         const narrow = this.root.clientWidth < 600;
         if (narrow !== this.tabsNarrow) { this.tabsNarrow = narrow; this.renderTabs(); }
-        if (this.root.clientWidth !== this.cjW) { this.cjW = this.root.clientWidth; this.cjFit(); }
+        if (this.root.clientWidth !== this.cjW) { this.cjW = this.root.clientWidth; this.cjFit(true); }
         this.scrimFit();
       }
       if (!this.pages.length || !this.scale) return;

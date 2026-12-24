@@ -5,7 +5,7 @@ import {loadShelf} from './lib-module-harness.mjs';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 const node = (cls = '') => {
   const on = new Set(cls.split(' ').filter(Boolean));
-  return {textContent: '', hidden: false, innerHTML: '', onclick: 1, onchange: 1, kids: {},
+  return {textContent: '', hidden: false, innerHTML: '', onclick: 1, onchange: 1, kids: {}, get className() { return [...on].join(' '); }, set className(c) { on.clear(); for (const x of c.split(' ')) on.add(x); },
     classList: {add: (x) => on.add(x), remove: (x) => on.delete(x), contains: (x) => on.has(x), toggle: (x, y) => (y ? on.add(x) : on.delete(x))}, on};
 };
 for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
@@ -39,13 +39,15 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     press(null); press('papers'); assert.deepEqual(gone, []);
     press('all'); assert.deepEqual(gone, ['blur', ['all', '집회의 자유', true]]);
   });
-  test(dir + ' the question is set beside its answer once, dimmed on its way out, and gone on a first screen', async () => {
+  test(dir + ' the question is set beside its answer once (a journal\'s name as its title), dimmed on its way out, and gone on a first screen', async () => {
     const h = node(), told = node(), top = node('law-top'), cols = Object.assign(node('law-cols'), {previousElementSibling: top, querySelectorAll: () => [h, told]});
-    const {setAsked, staleAsked} = await loadShelf(at, 'app-law-screens.js', {$: (s) => (s === '.law-q' ? h : told)}, {expose: ['setAsked', 'staleAsked']});
-    setAsked(cols, '과잉금지원칙'); assert.deepEqual([h.textContent, h.hidden, h.on.has('long'), top.on.has('at-home'), cols.on.has('at-home')], ['과잉금지원칙', false, false, false, false]);
+    const {setAsked, staleAsked} = await loadShelf(at, 'app-law-screens.js', {$: (s) => (s === 'h1' ? h : told)}, {expose: ['setAsked', 'staleAsked']});
+    setAsked(cols, '과잉금지원칙'); assert.deepEqual([h.textContent, h.hidden, top.on.has('at-home'), cols.on.has('at-home')], ['과잉금지원칙', false, false, false]);
     told.textContent = '12편'; setAsked(cols, '과잉금지원칙'); assert.equal(told.textContent, '12편');   // (the same question: what is told of it stays)
     staleAsked(cols); assert.ok(h.on.has('is-stale') && told.on.has('is-stale'));
-    setAsked(cols, '집회의 자유에 대한 제한과 그 한계에 관한 연구'); assert.deepEqual([told.textContent, told.onclick, h.on.has('long'), h.on.has('is-stale'), told.on.has('is-stale')], ['', null, true, false, false]);
+    setAsked(cols, '집회의 자유에 대한 제한과 그 한계에 관한 연구'); assert.deepEqual([told.textContent, told.onclick, h.on.has('is-stale'), told.on.has('is-stale')], ['', null, false, false]);
+    setAsked(cols, '가상법학', 'law-name'); assert.deepEqual([h.className, h.textContent, h.hidden], ['law-name', '가상법학', false]);
+    setAsked(cols, '가상법학'); assert.equal(h.className, 'law-q');   // (the same words asked: a question again)
     setAsked(cols, ''); assert.deepEqual([h.hidden, top.on.has('at-home'), cols.on.has('at-home')], [true, true, true]);
   });
   test(dir + ' a subtitle after its title in a lighter hand, what is marked after both; nothing written by others is read as markup', async () => {

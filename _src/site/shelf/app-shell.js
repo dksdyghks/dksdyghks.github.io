@@ -41,8 +41,8 @@ function renderShell() {
         ${srcSwitch()}
         ${stepsHtml()}
         <button class="tabs-btn" hidden></button>
+        <div class="toolrow"><div class="tools"></div><label class="find">${I.search}<input type="search" placeholder="제목과 본문 검색" enterkeyhint="search" autocomplete="off"></label></div>
       </header>
-      <div class="toolrow"><div class="tools"></div><label class="find">${I.search}<input type="search" placeholder="제목과 본문 검색" enterkeyhint="search" autocomplete="off"></label></div>
       <div class="offline" hidden></div>
       <section class="content"></section>
     </main>
@@ -107,7 +107,7 @@ function renderShell() {
   for (const t of ['pointerup', 'pointercancel', 'pointermove']) $('.content').addEventListener(t, (e) => { if (rested && t === 'pointerup') eatClick(); if (lp && (t !== 'pointermove' || Math.abs(e.movementY) > 3)) { clearTimeout(lp); lp = null; } });
   $('.content').addEventListener('contextmenu', (e) => { const row = e.target.closest('.row[data-file], .row[data-fid]'); if (!row) { shelfMenu(e); return; } e.preventDefault(); if (lp) rest(); if (rested) return; row.dataset.file ? fileMenu(row.dataset.file, e.clientX, e.clientY) : folderMenu(row.dataset.fid, e.clientX, e.clientY); });
 }
-const railWide = matchMedia('(min-width: 1181px)'), railMid = matchMedia('(min-width: 700px) and (max-width: 1180px)');
+const railWide = matchMedia('(min-width: 1280px)'), railMid = matchMedia('(min-width: 700px) and (max-width: 1279px)');
 let railFree = null;   // (the left menu out over the page: the phone's back puts it away)
 function railSync() {
   const app = $('.app'), b = app && $('.rail .rail-fold', app); if (!b) return;

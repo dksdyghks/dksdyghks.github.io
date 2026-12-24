@@ -180,26 +180,27 @@ const errText = () => errList().reverse().map((x) => errLine(x) + '\n' + x.m).jo
 async function settings() {
   const used = S.index.files.reduce((s, f) => s + (f.size || 0), 0);
   const local = await store.filesSize().catch(() => 0);
-  const box = sheet(`<h2>설정</h2>
+  const box = sheet(`<h2>설정</h2><div class="set-cols"><div class="set-col">
     <section><h3>저장 공간</h3><p class="kv"><span>올린 파일</span><b>${size(used)} / 9GB</b></p><p class="kv"><span>이 기기에 받아 둔 파일</span><b>${size(local)}</b></p>
-      <div class="keep" role="radiogroup" aria-label="이 기기에 받아 두기"><p class="keep-h">이 기기에 받아 두기</p>
-        ${[['all', '모든 논문'], ['recent', '최근 30일'], ['opened', '열어 본 것만']].map(([k, t]) => `<label class="opt"><input type="radio" name="keep" value="${k}" ${keepMode() === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}
-        <p class="keep-n">${S.cached.size} / ${liveFiles().length}편 받아 둠</p></div>
+      <p class="keep-h">이 기기에 받아 두기</p>
+      <div class="opts keep" role="radiogroup" aria-label="이 기기에 받아 두기">${[['all', '모든 논문'], ['recent', '최근 30일'], ['opened', '열어 본 것만']].map(([k, t]) => `<label><input type="radio" name="keep" value="${k}" ${keepMode() === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
+      <p class="keep-n">${S.cached.size} / ${liveFiles().length}편 받아 둠</p>
       <button class="btn ghost clear-local">이 기기에 받아 둔 파일 비우기</button></section>
     <section class="tz"><h3>글 크기 <small>이 기기</small></h3>
-      <div class="tz-row" role="radiogroup" aria-label="글 크기">${SIZE_OPTS.map(([k, t]) => `<label class="tz-o tz-${k}"><input type="radio" name="textsize" value="${k}" ${textSize() === k ? 'checked' : ''}><span aria-hidden="true">가</span><b>${t}</b></label>`).join('')}</div></section>
+      <div class="opts" role="radiogroup" aria-label="글 크기">${SIZE_OPTS.map(([k, t]) => `<label class="tz-${k}"><input type="radio" name="textsize" value="${k}" ${textSize() === k ? 'checked' : ''}><span aria-hidden="true">가</span><b>${t}</b></label>`).join('')}</div></section>
     ${isApp() ? '' : `<section class="inst"><button class="btn primary install-go">앱으로 설치</button></section>`}
     <section class="lk"><h3>비밀번호 잠금 <small>이 기기</small></h3>
-      <div class="keep" role="radiogroup" aria-label="돌아올 때 비밀번호 묻기">${LOCK_OPTS.map(([k, t]) => `<label class="opt"><input type="radio" name="lockafter" value="${k}" ${lockAfter() === k ? 'checked' : ''}><span>${k === '0' || k === 'off' ? t : t + ' 뒤'}</span></label>`).join('')}</div></section>
+      <div class="opts" role="radiogroup" aria-label="돌아올 때 비밀번호 묻기">${LOCK_OPTS.map(([k, t]) => `<label><input type="radio" name="lockafter" value="${k}" ${lockAfter() === k ? 'checked' : ''}><span>${k === '0' || k === 'off' ? t : t + ' 뒤'}</span></label>`).join('')}</div></section>
     <section><h3>올리기</h3><label class="opt"><input type="checkbox" class="an" ${S.prefs.autoName === false ? '' : 'checked'}><span>이름을 ‘저자_제목’으로 정리</span></label></section>
     <section class="mk-names"><details class="set-fold"><summary><h3>표지 이름</h3></summary>
       ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(markName(g))}" placeholder="${esc(MARK_DEF[g])}" maxlength="12" enterkeyhint="done"></label>`).join('')}</details></section>
-    ${isIOS() ? '<section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><button class="btn share-key">공유 키 만들기</button></section>' : ''}
+    </div><div class="set-col">${isIOS() ? '<section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><button class="btn share-key">공유 키 만들기</button></section>' : ''}
     <section><h3>백업</h3><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
     <section class="dg"><h3>점검 결과</h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div></section>
     ${errHtml()}
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
-    <section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
+    </div></div><section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
+  box.classList.add('set-sheet');
   const sk = $('.share-key', box); if (sk) sk.onclick = () => shareKeySheet();
   $('.lk', box).onchange = (e) => {
     if (e.target.name !== 'lockafter') return;

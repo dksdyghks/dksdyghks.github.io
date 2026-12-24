@@ -253,12 +253,25 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const sec = (name) => ({dataset: {sec: name}, hidden: false, off: true, matches(q) { return q === 'section' || this.off; }, querySelector: () => ({cloneNode: () => ({querySelectorAll: () => [], textContent: name})}), querySelectorAll: () => [{textContent: '3건'}]});
     const a = sec('가'), b = sec('나'), {tellSecs} = await screens({document: {querySelector: () => content}, MutationObserver: class { observe() {} disconnect() {} }}, {expose: ['tellSecs']});
     let shown = true;   // (the line stands over the answer, 44 px high, as on a phone)
-    const box = {isConnected: true, hidden: false, children: [a, b], getClientRects: () => (shown ? [1] : []), getBoundingClientRect: () => ({top: shown ? 124 + (told.n ? 44 : 0) - content.scrollTop : 0}), querySelector: () => (a.off && b.off ? null : {})};
+    const box = {isConnected: true, hidden: false, children: [a, b], getClientRects: () => (shown ? [1] : []), getBoundingClientRect: () => ({top: shown ? 124 + (told.n ? 44 : 0) - content.scrollTop : 0}), querySelector: (s) => (s === '.law-told' ? own : a.off && b.off ? null : {})};
+    let own = null;
     const anew = () => { a.off = b.off = true; told.innerHTML = ''; content.scrollTop = 0; return tellSecs({querySelector: () => told}, box, () => true); }, now = () => [told.n, box.getBoundingClientRect().top, content.scrollTop];
     let draw = anew(); a.off = b.off = false; draw(); assert.deepEqual(now(), [2, 168, 0], 'both with the answer');
     draw = anew(); a.off = false; draw(); assert.deepEqual(now(), [0, 124, 0]); b.off = false; draw(); assert.deepEqual(now(), [2, 124, 44], 'the second one late');
     b.off = true; draw(); assert.deepEqual(now(), [1, 124, 44], 'one left: the line stays');
     draw = anew(); shown = false; a.off = false; draw(); b.off = false; shown = true; draw(); assert.deepEqual(now(), [2, 168, 0], 'made aside, then shown');
+    // 법령 has a place for the line beside the text: written there, and nowhere else
+    own = {classList: told.classList, firstChild: null, innerHTML: ''}; draw = anew(); a.off = b.off = false; draw(); assert.deepEqual([own.innerHTML.match(/<button/g).length, told.n], [2, 0]);
+  });
+  test(dir + ' 판례 on an article or a law: the way to its text is in the first section\'s head, and says which text', async () => {
+    const drawn = async (q) => {
+      const box = {innerHTML: '', classList: {add() {}, remove() {}}, querySelector: () => null, querySelectorAll: () => []}, none = async () => ({total: 0, rows: []});
+      const {casesView} = await screens({cases: {...cases, byLawAll: none, byLaw: none, byLeading: none, byName: none, byHolding: none}, precq: {citingAll: none, search: none, words: () => []}, moleg: {interps: none}, setTimeout: () => 0}, {expose: ['casesView'], replace: {fillSec: () => new Promise(() => {})}});
+      await casesView(box, q, () => true); const heads = box.innerHTML.match(/<h2.*?<\/h2>/g) || [], ways = heads.map((h) => (/data-lq="([^"]*)" aria-label="([^"]*)"/.exec(h) || []).slice(1));
+      assert.equal((box.innerHTML.match(/data-lq=/g) || []).length, ways.flat().length / 2); assert.deepEqual(ways.slice(1).flat(), []);
+      return ways[0];
+    };
+    assert.deepEqual(await drawn('가상진흥법 제22조'), ['가상진흥법 제22조', '가상진흥법 제22조 조문 보기']); assert.deepEqual(await drawn('가상의 낱말'), []);
   });
   test(dir + ' an answer put back again and again is watched once', async () => {
     let on = 0; const {tellSecs} = await screens({$: () => null, MutationObserver: class { observe() { on++; } disconnect() { on--; } }}, {expose: ['tellSecs']}), box = {};
@@ -295,8 +308,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       come(); await wait(5); assert.equal(sec.hidden, false, kind);
     }
   });
-  test(dir + ' an article\'s cases are headed with the law\'s name as it is written, a name lawyers use as it was asked', async () => {
-    const {caseAsks} = await screens({laws: lawsOf({lawOf: async () => ({name: '가상 및 시험에 관한 법률'})})}), head = async (q) => /<b>([^<]*)/.exec((await caseAsks(q)).head)[1];
+  test(dir + ' the way from an article\'s cases to its text says the law\'s name as it is written, a name lawyers use as it was asked', async () => {
+    const {caseAsks} = await screens({laws: lawsOf({lawOf: async () => ({name: '가상 및 시험에 관한 법률'})})}), head = async (q) => /aria-label="([^"]*) 조문 보기"/.exec((await caseAsks(q)).way)[1];
     assert.deepEqual([await head('가상 및 시험에 관한 법률 제3조 제2항'), await head('구 가상및시험에관한법률 제3조'), await head('가시법 제3조')], ['가상 및 시험에 관한 법률 제3조 제2항', '구 가상 및 시험에 관한 법률 제3조', '가시법 제3조']);
   });
   test(dir + ' 전체, 판례 and 법령 gone back to are put back as they were left; asked anew, or left unfinished, they are asked', async () => {

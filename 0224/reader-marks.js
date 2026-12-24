@@ -207,7 +207,7 @@ export class ReaderMarks {
     for (const m of ms) { const c = String(m.color || '').toUpperCase(); if (HL.includes(c) && c !== LIGHT_HL) by.set(c, (by.get(c) || 0) + 1); }
     this.cjAll = ms; this.cjIdx = new Map(ms.map((m, i) => [m.id, i]));
     const cols = HL.filter((c) => by.has(c));
-    const key = cols.map((c) => c + by.get(c)).join();
+    const key = cols.map((c) => c + by.get(c)).join(), first = this.cjKey === undefined;
     if (key !== this.cjKey) {
       this.cancelColorDrag?.();   // the former button is about to be removed
       this.cjKey = key;
@@ -218,22 +218,29 @@ export class ReaderMarks {
       pal.querySelector('.pal').innerHTML = cols.slice(0, 3).map((c) => `<i style="--c:${c}"></i>`).join('');
       pal.setAttribute('aria-label', `색 점 펼치기 (${cols.length}색)`); pal.title = `색 점 펼치기 (${cols.length}색)`;
       box.hidden = !cols.length; this.$('.rd-tools').classList.toggle('cj-on', !!cols.length);
-      this.cjFit();
+      this.cjFit(first);
     }
     this.cjPaint();
   }
-  // the dots beside the tools as long as they fit there; then (wide) the tools' labels are let go, or (a phone) the dots take
-  // a row of their own above the tools; only past that do they scroll sideways
-  cjFit() {
+  // where the panel and the tools stand (app.css) — place: settled anew, as the paper opens and when its width or the tabs
+  // change, never while it is being marked. .wide: the panel beside the pages; .tools-up: the tools in the head, as long as
+  // the open papers' names keep 90 px each. With the tools the dots, as long as they fit there; then the tools' labels are let
+  // go (in a narrow head always), or (a phone) the dots take a row of their own above the tools; only past that do they scroll
+  // sideways
+  cjFit(place) {
     const t = this.$('.rd-tools'), box = this.$('.rd-cj'); if (!t || !box) return;
-    // (wide: kept clear of the page card at the right, on both sides so it stays centred)
+    const w = this.root.clientWidth, root = this.root.classList, up = (v) => { root.toggle('tools-up', v); t.classList.toggle('cj-tight', v && w < 1280); };
+    root.remove('cj-row'); t.classList.remove('cj-row', 'cj-folded');
+    if (place) root.toggle('wide', w >= 1000);
+    up(place ? w >= 1000 : root.contains('tools-up'));
+    if (place && [...this.root.querySelectorAll('.rd-tabs span')].some((s) => s.clientWidth < Math.min(s.scrollWidth, 90))) up(false);
+    // (a pill: kept clear of the page card at the right, on both sides so it stays centred)
     const ind = this.$('.rd-ind'); t.style.setProperty('--cj-room', 2 * ((ind && ind.offsetWidth) || 0) + 2 * 24 + 'px');
     const pg = this.$('.rd-tools .rd-tpg'); this.cjTpg = pg ? pg.textContent.length : 0;
-    t.classList.remove('cj-tight', 'cj-row', 'cj-folded'); this.root.classList.remove('cj-row');
     if (box.hidden || !box.clientWidth) { box.classList.remove('more'); return; }
     if (box.scrollWidth > box.clientWidth + 1) {
       // (a phone: their own row — or, folded away there, the one small button that opens it; beside the tools the fold is not used)
-      if (this.root.clientWidth <= 640) { t.classList.add('cj-row'); if (this.cjFold) t.classList.add('cj-folded'); else this.root.classList.add('cj-row'); } else t.classList.add('cj-tight');
+      if (w <= 640) { t.classList.add('cj-row'); if (this.cjFold) t.classList.add('cj-folded'); else root.add('cj-row'); } else t.classList.add('cj-tight');
     }
     this.cjMore();
   }

@@ -81,7 +81,7 @@ function tabsPanel(anchor) {
     const pg = t.page != null ? t.page : st && !st.done ? st.page : null;
     return [t.id === S.readerId ? '지금 보는 문서' : '', f && f.pages && pg != null ? pageOf({ page: pg, o: printedOf(t.id) }, f.pages) : ''].filter(Boolean).join(' · ');
   };
-  const sheetLike = !anchor || (innerWidth < 600 && matchMedia('(pointer: coarse)').matches);
+  const sheetLike = !anchor || (innerWidth < 700 && matchMedia('(pointer: coarse)').matches);
   const w = el('div', 'menu-wrap tabs-wrap' + (sheetLike ? ' as-sheet' : ''), `<div class="menu tabs-pop" role="dialog" aria-label="열린 문서" tabindex="-1">
     <div class="tp-h"><b>열린 문서</b><span class="tp-n">${list.length}</span><button type="button" class="tp-all">모두 닫기</button></div>
     <ul class="tp-list">${list.map((t) => { const f = fileById(t.id); return `<li class="${t.id === S.readerId ? 'on' : ''}"><button type="button" class="tp-go" data-go="${t.id}"><span class="thumb" data-thumb="${f && f.thumb ? f.id : ''}">${coverMark(f && f.stars)}</span><span class="tp-m"><b>${f ? nameHtml(f) : ''}</b><small>${esc(where(t))}</small></span></button>${S.reader && t.id!==S.readerId ? `<button type="button" class="tp-compare" data-compare="${t.id}">비교</button>` : ''}<button type="button" class="ib tp-x" data-x="${t.id}" aria-label="닫기" title="닫기">${I.close}</button></li>`; }).join('')}</ul></div>`);
@@ -160,12 +160,12 @@ const pickedFiles = () => liveFiles().filter((f) => S.select.files.has(f.id) || 
 function renderTools() {
   const t = $('.tools'), bin = S.view.kind === 'trash' && !S.q && !S.select;
   // (said by classes: a :has() on the line made every change anywhere — a word laid on a page of a paper — restyle the whole document)
-  t.parentElement.classList.toggle('picking', !!S.select); t.parentElement.classList.toggle('in-trash', bin);
+  t.parentElement.classList.toggle('in-trash', bin);
   if (S.select) {
     const n = S.select.files.size + S.select.folders.size, cite = pickedFiles().some(citeOf);
     citeReady();
     // (the same buttons, type and height as the bar has when nothing is picked: only what they do changes)
-    paint(t, `<span class="sel-n" aria-live="polite"><b>${n}</b><span>개 선택</span></span><button class="btn" data-t="move" ${n ? '' : 'disabled'}>${MI.move}<span>옮기기</span></button><button class="btn" data-t="save" ${n ? '' : 'disabled'}>${MI.save}<span>저장</span></button><button class="btn" data-t="cite" title="인용 복사" ${cite ? '' : 'disabled'}>${MI.cite}<span>인용 복사</span></button><button class="btn" data-t="trash" ${n ? '' : 'disabled'}>${I.trash}<span>휴지통으로</span></button><span class="sp"></span><button class="btn ghost" data-t="endsel">${I.close}<span>선택 끝</span></button>`);
+    paint(t, `<span class="sel-n" aria-live="polite"><b>${n}</b><span>개 선택</span></span><span class="sel-acts"><button class="btn" data-t="move" ${n ? '' : 'disabled'}>${MI.move}<span>옮기기</span></button><button class="btn" data-t="save" ${n ? '' : 'disabled'}>${MI.save}<span>저장</span></button><button class="btn" data-t="cite" title="인용 복사" ${cite ? '' : 'disabled'}>${MI.cite}<span>인용 복사</span></button><button class="btn" data-t="trash" ${n ? '' : 'disabled'}>${I.trash}<span>휴지통으로</span></button></span><span class="sp"></span><button class="btn ghost" data-t="endsel" aria-label="선택 끝">${I.close}<span>선택 끝</span></button>`);
     return;
   }
   if (bin) {
@@ -296,6 +296,7 @@ function renderFolder(c, folder) {
   // 책장 by mark (★ · △ · ✕): the papers with it from this folder down, one list, each with its folder's name
   const mf = mfOn();
   readingWidget(fr.resume,!folder && !mf);
+  fr.head.classList.toggle('beside', !fr.resume.hidden);
   fr.resume.inert = !!S.select;   // (while choosing it keeps its place, so the row just ticked does too)
   if (mf) {
     gridShow(fr, false);
@@ -371,8 +372,8 @@ function subBits(f, where) {
   const put = (c, h) => out.push(`<span class="${c}">${out.length ? ' · ' : ''}${h}</span>`);
   const au = authorText(f);
   if (au) put('sub-au', esc(au));
-  // (a phone: who and when first, the journal with its whole 권호 on a line of its own — never 형사소송 이론과 실…)
-  const own = narrow() && b && b.j && !S.q;
+  // (a phone: who and when first, the journal with its whole 권호 on a line of its own — never 형사소송 이론과 실… —, or after a date that stands alone)
+  const own = narrow() && b && b.j;
   if (b && b.j && !own) put('sub-cut', b.j);
   if (b && b.d) put('sub-keep', b.d + b.p);
   else if (b && b.p) out.push(`<span class="sub-keep">${b.p}</span>`);   // (' · 권호 확인 필요' carries its own dot)
@@ -382,7 +383,7 @@ function subBits(f, where) {
   if (f.pending) put('sub-keep', '정리하는 중');
   // (a name or a line only one witness gave: a small word at the end, the date still in view — none for a confirmed paper)
   if (chk) out.push(`<span class="sub-chk" data-chk="${f.id}" role="button" tabindex="0" title="정보 확인">확인 필요</span>`);
-  if (own) out.push(`<span class="sub-jn">${b.j}</span>`);
+  if (own) out.push(au || f.stars === -3 ? `<span class="sub-jn own">${b.j}</span>` : `<span class="sub-jn">${out.length ? ' · ' : ''}${b.j}</span>`);
   return out.join('');
 }
 
@@ -405,7 +406,7 @@ function renderTrash(c) {
   const fs = S.index.folders.filter((f) => f.trashed), files = S.index.files.filter((f) => f.trashed || folderTrashed(f.folder));
   const topFiles = files.filter((f) => f.trashed && !folderTrashed(f.folder));
   if (!fs.length && !topFiles.length) { paint(c, `<div class="empty-big">${I.trash}<p>휴지통이 비어 있습니다</p></div>`); return; }
-  paint(c, '<div class="list">' +
+  paint(c, '<div class="list bin">' +
     fs.map((f) => `<div class="row folder"><span class="ficon">${folderIcon(f, 1)}</span><span class="meta"><b>${esc(f.name)}</b><span class="sub"><span class="sub-keep">${keepLeft(f.trashed)}</span><span class="sub-cut sub-past"> · ${date(f.trashed)}에 버림</span></span></span><button class="btn small" data-restore-folder="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge-folder="${f.id}">지우기</button></div>`).join('') +
     topFiles.map((f) => `<div class="row file"><span class="thumb${isDoc(f) ? ' th-doc' : ''}" data-thumb="${f.thumb ? f.id : ''}"></span><span class="meta"><b>${nameHtml(f)}</b><span class="sub"><span class="sub-keep">${keepLeft(f.trashed)}</span><span class="sub-cut sub-past"> · ${date(f.trashed)}에 버림 · ${size(f.size)}</span></span></span><button class="btn small" data-restore="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge="${f.id}">지우기</button></div>`).join('') + '</div>');
 }

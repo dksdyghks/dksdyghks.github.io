@@ -526,7 +526,7 @@ function menu(rect, items, current, head) {
   return new Promise((resolve) => {
     closeMenus();
     const from = document.activeElement;
-    const sheetLike = innerWidth < 600 && matchMedia('(pointer: coarse)').matches;
+    const sheetLike = innerWidth < 700 && matchMedia('(pointer: coarse)').matches;
     const isOn = (k) => (Array.isArray(current) ? current.includes(k) : k === current);   // (an order and a view: both said)
     const row = ([k, label, cls]) => (k === '-' ? '<hr>' : k === 'marks' ? marksRow(label)
       : `<button type="button" data-k="${k}" class="mi-b ${cls || ''} ${isOn(k) ? 'on' : ''}" role="menuitem">${MI[k] ? `<i class="mi">${MI[k]}</i>` : ''}<span>${esc(label)}</span>${isOn(k) ? `<i class="mi-on">${I.check}</i>` : ''}</button>`);

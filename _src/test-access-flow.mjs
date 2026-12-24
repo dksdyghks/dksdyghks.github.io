@@ -36,6 +36,12 @@ for(const room of ['../1502','../0608','site/shelf']){
    assert.ok((await open({doi:'DOI: https://doi.org/10.1234/A?tracking=1'})).includes('href="https://doi.org/10.1234/A"'));
    assert.ok(!(await open({doi:'10.1234/A/../b'})).includes('doi.org'));
  });
+ test(room+' the keywords come after every way to the paper, also when they are learned late',async()=>{
+   const html=await open({kw:['가상어']}); assert.ok(html.indexOf('다른 원문 경로')<html.indexOf('가상어')&&html.indexOf('다른 원문 경로')>0);
+   const put=[],{box,$}=fakeBox(); Object.assign(box,{isConnected:true}); $('.cs-src').insertAdjacentHTML=(where,x)=>put.push([where,x.includes('늦은어')]);
+   const {kciSheet}=await loadShelf(dir,'app-paper-sheet.js',{...env,papers,$,sheet:()=>box},{replace:{supplementKci:async()=>({kw:['늦은어']})}});
+   kciSheet({id:'ART123456789',t:title,ab:'공개 초록'}); await tick(); await tick(); assert.deepEqual(put,[['afterend',true]]);
+ });
  test(room+' citation metadata comes from one Crossref lookup and never claims full text',async()=>{
    const calls=[];
    const {extra}=await loadPart(dir,'papers.js',{naming,api:{},

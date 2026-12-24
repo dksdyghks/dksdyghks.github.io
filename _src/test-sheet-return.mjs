@@ -130,7 +130,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(dir + ' on a phone a decision or judgment has its sheet at full height before its text comes; a holding is as tall as it is', async () => {
     const r = await room(dir), tall = (open) => { r.names.clear(); open(); return r.names.has('cs-tall'); };
     assert.deepEqual([tall(() => r.bills.caseSheet('2090헌바1')), tall(() => r.bills.courtSheet('2085도9')), tall(() => r.bills.holdingSheet('7', '가상의 요지', '가상'))], [true, true, false]);
-    const css = readFileSync(new URL(dir + '/app.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), at = /@media \(max-width: 600px\) \{ \.sheet\.cs-tall \{ min-height: (\d+vh); \} \}/.exec(css);
+    const css = readFileSync(new URL(dir + '/app.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), at = /@media \(max-width: 699px\) \{ \.sheet\.cs-tall \{ min-height: (\d+vh); \} \}/.exec(css);
     assert.match(css, new RegExp(`\\.sheet\\.case-sheet \\{ --pt: 26px;[^}]*max-height: ${at[1]};`));   // (no taller than a sheet may be)
   });
   test(dir + ' the ✕ stays in its corner while the text goes by under it, and nothing is drawn that looks like a handle', () => {

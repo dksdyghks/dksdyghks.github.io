@@ -98,16 +98,16 @@ function syncFind() {
 const NAME_ART = '<svg viewBox="64 0 1815 968"><path d="M639 351Q625 352 607 356Q589 361 575 366Q532 352 504 331Q499 328 501 323L505 314Q524 317 544 318Q565 320 584 320ZM771 350Q753 349 727 349Q701 349 677 350Q653 350 639 351L584 320Q603 320 638 319Q673 318 710 316Q746 315 771 314ZM480 154Q462 154 428 154Q393 155 356 156Q318 157 287 158Q256 159 245 160Q232 161 210 165Q189 169 176 174Q158 169 139 159Q120 149 106 139Q101 136 103 132L109 120Q127 123 149 124Q171 126 188 126Q199 126 228 126Q256 125 293 124Q330 124 368 124Q405 123 436 122Q466 121 480 120ZM543 160 479 154 476 121 507 104Q514 101 522 104Q530 107 541 113Q552 119 557 122Q562 126 559 133ZM66 610Q63 607 66 604Q164 540 245 465Q326 390 386 310Q445 231 479 154L515 141L543 160Q512 242 444 327Q377 412 284 488Q191 563 84 618Q79 621 76 620ZM758 564Q757 552 756 535Q756 518 756 500Q755 482 755 464Q755 446 755 432V72Q741 57 718 44Q695 32 668 24L674 4Q675 0 684 0Q700 0 722 4Q744 8 765 13Q786 18 799 23Q810 27 810 41L808 90V412Q808 443 806 471Q804 499 800 522Q796 546 790 564ZM347 658Q331 642 299 630L303 615Q304 611 311 611Q324 611 342 612Q359 614 376 616Q394 618 406 621L407 655ZM375 946Q372 938 370 926Q368 915 367 904L347 658L407 651L415 892Q415 912 412 924Q410 937 405 946ZM791 915 396 921 397 887Q430 887 474 886Q517 886 562 885Q608 884 648 882Q688 881 715 880L742 873Q752 870 758 870Q765 869 771 872L795 881Q801 884 801 891Q801 898 798 905Q795 912 791 915ZM741 649Q661 648 572 650Q483 653 404 655L405 621Q435 621 478 620Q522 619 570 618Q617 618 660 616Q703 615 733 613ZM800 657 740 649 730 613 758 599Q765 595 772 599Q780 602 791 608Q802 613 807 617Q811 620 809 627ZM777 875 735 876 740 649 800 656Q798 707 792 764Q785 822 777 875ZM1222 176Q1214 164 1198 152Q1182 139 1163 129L1173 110Q1176 106 1183 107Q1200 110 1218 116Q1236 122 1252 129Q1268 136 1277 143Q1286 149 1286 160ZM1698 596Q1697 579 1696 554Q1696 529 1696 504Q1695 478 1695 460V69Q1682 55 1661 43Q1640 31 1615 24L1621 5Q1622 2 1624 1Q1627 0 1631 0Q1646 0 1667 4Q1688 7 1708 12Q1728 17 1739 22Q1752 26 1750 39L1748 85V440Q1748 466 1746 494Q1744 523 1740 550Q1736 576 1731 596ZM1500 591Q1499 573 1498 548Q1497 524 1497 498Q1497 473 1497 455V122Q1486 109 1466 98Q1447 88 1425 81L1431 62Q1433 57 1441 57Q1455 57 1474 60Q1494 64 1512 68Q1530 73 1541 78Q1551 82 1551 94L1549 135V435Q1549 463 1547 492Q1545 520 1541 546Q1537 572 1532 591ZM1711 346 1535 350V318L1711 314ZM1685 674Q1662 674 1622 674Q1583 674 1536 674Q1489 675 1444 676Q1400 676 1366 677Q1331 678 1317 679Q1301 680 1274 684Q1248 689 1232 695Q1210 688 1189 678Q1168 667 1151 655Q1146 652 1148 647L1154 635Q1174 639 1200 642Q1226 644 1245 644Q1258 644 1290 644Q1323 643 1368 642Q1412 642 1461 641Q1510 640 1556 640Q1601 639 1636 638Q1670 637 1685 636ZM1739 680 1684 674 1680 636 1705 624Q1712 621 1718 624Q1725 627 1735 633Q1745 639 1749 643Q1753 647 1750 654ZM1688 968Q1687 950 1686 926Q1685 903 1684 880Q1684 856 1684 838V674H1739L1737 823Q1737 843 1735 870Q1733 896 1730 922Q1727 948 1722 968ZM1384 506 1196 313 1350 412 1387 428Q1398 441 1409 458Q1420 475 1425 486Q1431 499 1428 506Q1425 513 1417 517Q1409 521 1402 519Q1398 518 1394 514Q1389 510 1384 506ZM1350 412 1347 416 1196 313 1217 284ZM966 553Q963 549 968 545Q1031 490 1082 428Q1133 365 1169 300Q1205 236 1222 176L1286 160Q1286 171 1283 179Q1263 246 1222 314Q1180 381 1120 444Q1060 506 982 560Q977 564 973 560Z"/><circle cx="1833" cy="918" r="46"/></svg>';
 const frameHtml = (mode, hint, label, names = '', cls = '') => `<div class="law-top${cls && ` ${cls}-top`}" data-mode="${mode}"><div class="law-hero" aria-hidden="true">${NAME_ART}</div><div class="law-find"><input type="search" placeholder="${hint}" enterkeyhint="search" autocomplete="off" aria-label="${label}"${names && ' aria-autocomplete="list" aria-controls="law-sugg" aria-expanded="false"'}><button type="button" class="ib lf-x" aria-label="지우기" title="지우기">${I.close}</button><button class="lf-ico" type="button" aria-label="검색" title="검색">${I.search}</button></div>${names}</div>
   <div class="law-cols" data-mode="${mode}"><div class="law-side"><h1 class="law-q" hidden></h1><div class="law-told"></div></div><div class="law-body${cls && ` ${cls}-body`}"></div></div>`;
-// what was asked, set large beside its answer (a long question smaller); a first screen has none, and bears the name
-function setAsked(cols, q) {
-  const h = $('.law-q', cols), told = $('.law-told', cols);
+// what was asked, a heading for those who hear the page (the box shows it); a journal's, which no box holds, stands to be read (cls); a first screen has none, and bears the name
+function setAsked(cols, q, cls = 'law-q') {
+  const h = $('h1', cols), told = $('.law-told', cols);
   for (const x of [cols, cols.previousElementSibling]) if (x) x.classList.toggle('at-home', !q);
-  if (h._q === q && !told.classList.contains('is-stale')) return;
-  h._q = q; h.textContent = q; h.hidden = !q; h.classList.toggle('long', q.length > 18); h.classList.remove('is-stale');
+  if (h._q === q && h.className === cls) return;
+  h._q = q; h.textContent = q; h.hidden = !q; h.className = cls;
   told.classList.remove('is-stale'); told.textContent = ''; told.onclick = told.onchange = null;
 }
 // the answer there is on its way out: what was said of it is dimmed with it
-const staleAsked = (cols) => { for (const x of cols.querySelectorAll('.law-q, .law-told')) x.classList.add('is-stale'); };
+const staleAsked = (cols) => { for (const x of cols.querySelectorAll('h1, .law-told')) x.classList.add('is-stale'); };
 /* A screen's frame (판례 · 법령 · 논문: the search box and the body under it) made apart from the screen shown, and put in its
    place in one frame once it has something to show (stage → swap): what was there stays, dimmed, until then — no frame of
    an empty screen between the two. */
@@ -356,10 +356,10 @@ async function renderLaw(cIn, force = false) {
    that waits folded). Kept as the answer grows; an answer of one section says it in its own head. (On a narrow screen the
    line stands over the answer: one that comes late leaves what is being read where it is, and stays.) */
 function tellSecs(cols, box, live) {
-  const told = $('.law-told', cols);
   let due = 0, read = false;
   const draw = () => {
     due = 0;
+    const told = $('.law-told', box) || $('.law-told', cols);   // (법령: a place of its own by the text — lawsView)
     if (!live() || !box.isConnected) { seen.disconnect(); return; }
     if (box.hidden || told.classList.contains('is-stale')) return;
     const secs = [...box.children].filter((s) => s.matches('section') && !s.hidden && !s.matches('.is-wait, .is-empty') && $('.sec-h', s));
@@ -481,8 +481,8 @@ async function tlGo(btn) {
   row.classList.add('tl-hit'); setTimeout(() => row.classList.remove('tl-hit'), 1600);
   row.focus({ preventScroll: true });
 }
-// the top of 판례 asked about a law or an article: what it is, and the law itself one tap away in 법령
-const xHead = (title, go, attr, q) => `<div class="x-head"><b>${esc(title)}</b><button type="button" class="x-to" ${attr}="${esc(q)}">${esc(go)} ›</button></div>`;
+// 판례 asked about a law or an article: the law itself one tap away in 법령, at the end of the first section's head
+const lawWay = (title, go, q) => `<button type="button" class="x-to" data-lq="${esc(q)}" aria-label="${esc(title)} ${go}">${go} ›</button>`;
 // what one screen was asked that the other answers (typed, not yet sent there by Enter; or a link from before the two were apart)
 const crossCard = (title, why, attr, q, go) => `<div class="law-card x-card"><div class="lc-h"><b>${esc(title)}</b></div><p class="law-note">${esc(why)}</p><div class="lc-acts"><button type="button" class="btn small" ${attr}="${esc(q)}">${esc(go)} ›</button></div></div>`;
 // 판례: what was asked, in 헌재's records and the courts' judgments
@@ -490,7 +490,7 @@ const LEAD_WAIT = 4000;
 // what 판례 asks for a question that names no one case: its sections in order, [kind, title, ask(page)] (전체 asks some of them)
 async function caseAsks(q) {
   const art = articleAsk(q);
-  let secs, head = '', none = '판례 검색 결과가 없습니다 · 낱말을 바꾸거나 줄여 보세요';
+  let secs, head = '', way = '', none = '판례 검색 결과가 없습니다 · 낱말을 바꾸거나 줄여 보세요';
   const words = q.trim().split(/\s+/).filter(Boolean), multi = !art && words.length >= 2 && typeof cases.byWords === 'function', hj = {};
   if (art) {
     // the cases on one article: 헌재's (for 헌법 and 헌법재판소법, the holdings its digest files under the article), and the
@@ -501,8 +501,9 @@ async function caseAsks(q) {
     // every name the law had (cases.byLawAll, precq.citingAll): an article asked by an old name is asked by that name, so a
     // 전부개정's old article finds what became of it (정치자금에관한법률 제30조 → 정치자금법 제45조) and the reverse
     const o = laws.oldLaw(art.law), asked = o ? art.law : full;
-    // (headed with the law's name as it is written, 집회 및 시위에 관한 법률: articleQuery gives it run together)
-    head = xHead(`${art.was || (o && (o.whole || o.gone)) ? '구 ' : ''}${full.replace(/\s+/g, '') === art.law ? full : art.law} ${no}`, '조문 보기', 'data-lq', q) + oldNameLine(o);
+    // (said with the law's name as it is written, 집회 및 시위에 관한 법률: articleQuery gives it run together)
+    way = lawWay(`${art.was || (o && (o.whole || o.gone)) ? '구 ' : ''}${full.replace(/\s+/g, '') === art.law ? full : art.law} ${no}`, '조문 보기', q);
+    head = oldNameLine(o);
     // (and above its list, with its first rows, the decisions' flow by year: csTimeline)
     const decided = typeof cases.byLawAll === 'function' ? async (pg) => {
       const page = (p) => cases.byLawAll(asked, art.art, art.para, p, old, art.sub), r = await page(pg);
@@ -544,9 +545,9 @@ async function caseAsks(q) {
     // and after the courts, 법제처's interpretations whose 안건명 holds the words or the law's name (each opens at 국가법령정보센터) —
     // before the 지정재판부's dismissals, which run to pages of one title
     if (key !== '헌법') secs.splice(-1, 0, ['expc', '법령해석례 <small>법제처</small>', (pg) => moleg.interps(name, pg)]);
-    if (named) { head = xHead(name, '법령 보기', 'data-lq', key ? q : name); none = '이 법령을 다룬 판례를 찾지 못했습니다'; }
+    if (named) { way = lawWay(name, '법령 보기', key ? q : name); none = '이 법령을 다룬 판례를 찾지 못했습니다'; }
   }
-  return { art, secs, head, none, words, multi, hj };
+  return { art, secs, head, way, none, words, multi, hj };
 }
 // the one case a question names: { cno } (헌재's), { court } (a court's), or { shape } — shaped like a case number but none
 // (2099헌마99999, a year to come or five digits: said so, not searched as words, which would show judgments that merely share
@@ -569,13 +570,13 @@ async function casesView(box, q, live, commit = () => {}, early = null) {
     box.innerHTML = `<div class="case-sec"><div class="law-card"><div class="lc-h"><b>${esc(shape)}</b></div><p class="none">그런 사건번호의 헌재 결정은 없습니다 · 연도와 번호를 확인해 보세요</p></div></div>`;
     commit(); return;
   }
-  const { art, secs, head, none, words, multi, hj } = await caseAsks(q);
+  const { art, secs, head, way, none, words, multi, hj } = await caseAsks(q);
   if (!live()) return;
   /* Every section keeps its place from the start (fixed order, a one-line head that is never taken away): '찾는 중', then its
      count — or '이 말로는 없음' instead of folding away under what is already shown. What has come within 600 ms of the
      question is drawn at once (a moment longer while nothing has rows yet); a section that answers after that, with any
      section below it, comes in folded ('12건 ›', a tap opens it): nothing on screen is pushed down by a late answer. */
-  box.innerHTML = head + secs.map(([k, t]) => lawSec(k, t)).join('') + `<p class="none law-empty" hidden>${none}</p>`
+  box.innerHTML = head + (secs.length ? '' : way) + secs.map(([k, t], i) => lawSec(k, t, i ? '' : way)).join('') + `<p class="none law-empty" hidden>${none}</p>`
     + (art ? '' : '<p class="law-note faint cs-scope">결정문·판결문 전문은 검색하지 않습니다</p>');
   // (drawn when every section has answered; or, from 600 ms on, once the first section — the one read first — has; at
   // 1.5 s whatever has come: the sections that answer later come folded, so the top ones are seldom folded)
@@ -655,12 +656,12 @@ async function lawsView(box, q, live, commit = () => {}, early = null) {
   box._slots = { shown: false };
   const shown = () => { box._slots.shown = true; commit(); };
   const wait = setTimeout(shown, 600);   // (a slow article: the screen comes with its place held, 220 px of quiet lines)
+  const frame = (text, more = '') => { box.classList.add('has-text'); box.innerHTML = `<div class="law-told"></div><div class="${text} slot-art"></div><div class="bill-at"></div><div class="x-cases"></div>${more}`; if (early) early(); };
   if (art) {
     /* An article's page, in this order: the article (its place held until it comes), the one line of 국회 계류 법안 (48 px,
        opens on a tap), the cases on it (one card), 법제처's interpretations, the shelf's papers that cite it. All but the
        article come in with it, in one frame, under it — nothing waits above what is already on screen. */
-    box.innerHTML = '<div class="art-sec slot-art"></div><div class="bill-at"></div><div class="x-cases"></div>';
-    if (early) early();
+    frame('art-sec');
     theArticle($('.art-sec', box), art, q, live).then((law) => {
       clearTimeout(wait);
       if (!live()) return;
@@ -685,12 +686,11 @@ async function lawsView(box, q, live, commit = () => {}, early = null) {
     // the law itself (a name the index does not hold is asked of 법제처: a law too new for the index, a rule); if none has that
     // name, the laws whose names come close. Under it its bills' line and its cases; then what comes later (국회입법조사처,
     // 행정규칙 · 자치법규) below those
-    box.innerHTML = '<div class="whole-sec slot-art"></div><div class="bill-at"></div><div class="x-cases"></div><section class="nr-sec" hidden></section>';
-    if (early) early();
+    frame('whole-sec', '<section class="nr-sec" hidden></section>');
     lawWhole($('.whole-sec', box), key || (named ? named.name : q), live).then((law) => {
       clearTimeout(wait);
       if (!live()) return;
-      if (!law) { if ($('.whole-sec', box).dataset.err === 'repealed') casesLink($('.x-cases', box), q, null, live); else lawNamesSec(box, q, live, true); shown(); return; }
+      if (!law) { if ($('.whole-sec', box).dataset.err === 'repealed') casesLink($('.x-cases', box), q, null, live); else { box.classList.remove('has-text'); $('.law-told', box).remove(); lawNamesSec(box, q, live, true); } shown(); return; }
       const ren = named && named.was ? renamedNote(laws.oldLaw(q)) : '', h = ren && $('.whole-sec .lc-h', box);
       if (h) h.insertAdjacentHTML('afterend', ren);
       billLine($('.bill-at', box), law, null, live);
@@ -1021,7 +1021,7 @@ function caseRow(no, name, meta, result, order, hint = {}) {
 }
 const hintOf = (el) => (el ? { name: el.dataset.cname || '', date: el.dataset.cdate || '', area: el.dataset.carea || '', nick: el.dataset.cnick || '', seq: el.dataset.cseq || '', joined: el.dataset.cjoined === 'true' } : {});   // (joined: its line wrote '2012헌마190등(병합)': cited with 등 even when its decision cannot be read)
 // a section of answers that keeps its place (.slot): its one-line head — title, count, state — is there from the start
-function lawSec(kind, title) { return `<section class="law-sec slot is-wait" data-sec="${kind}"><h2 class="sec-h slot-h">${title} <span class="sec-n"></span><span class="slot-st">검색 중</span></h2><div class="list law-list"></div></section>`; }
+function lawSec(kind, title, way = '') { return `<section class="law-sec slot is-wait" data-sec="${kind}"><h2 class="sec-h slot-h">${title} <span class="sec-n"></span><span class="slot-st">검색 중</span>${way}</h2><div class="list law-list"></div></section>`; }
 // its state once answered: rows (the head says how many), or none ('이 말로는 없음' — the section stays, one quiet line)
 function slotState(sec, n, note = '', why = '') {
   if (sec.classList.contains('is-wait')) sec.classList.remove('is-wait');

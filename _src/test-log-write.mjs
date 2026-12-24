@@ -337,6 +337,20 @@ for(const dir of ['site/log','../log']){
     // come to by its address: nothing before it to go back to
     const d=list('?c=%EC%9D%BC%EC%83%81');d.narrow({c:'에세이'});d.narrow({c:''});assert.deepEqual([d.t.i,d.t.E.length,d.t.out,d.t.location.search],[0,1,false,'']);
   });
+  it('while words are being found the wordmark gives its place to what was found; a month alone keeps it',()=>{
+    const none=()=>'',app={},shown=f=>{run({app,params:()=>({c:'',q:'',m:'',...f}),posts:[{id:'a',cat:'일상',title:'겨울 바다',date:'2026-12-21'}],searchWords:q=>q?[q]:[],hits:(x,t)=>!t[0]||x.title.includes(t[0]),seek(){},document:{},
+      publishMeta(){},setBar(){},syncFind(){},history:{},STEP:{album:12},row:x=>x.title,leadTile:x=>x.title,mast:()=>'[LOG]',ymLabel:none,esc:x=>x,catKey:none,ICON:{},deep:{}},
+      'let cat="",view="album",reading,shownId,loaded=true;'+section('function listPage(','const selected')+'}','listPage').listPage();return [app.innerHTML.includes('[LOG]'),app.innerHTML.includes('class="wrap found"'),app.innerHTML.includes('겨울 바다')]};
+    assert.deepEqual(['바다','없는 말'].map(q=>shown({q})),[[false,true,true],[false,true,false]]);
+    assert.deepEqual([shown({}),shown({m:'2026-12'}),shown({q:'바다',m:'2026-12'})],[[true,false,true],[true,false,true],[false,true,true]]);
+  });
+  it('the contents stand beside a post from 1000 pixels on, open, and go back above it, as they were, on a narrower screen',()=>{
+    let turn;const rail=el('aside','a-rail'),body=el('div','a-body'),toc=el('details','log-toc');toc.open=false;page(rail,toc,body);
+    const mq={addEventListener:(_,f)=>{turn=f}},asked=w=>run({matchMedia:q=>{const m=/min-width:\s*(\d+)px/.exec(q);mq.matches=w>=+m[1];return mq},app:{querySelector:q=>({'.log-toc':toc,'.a-rail':rail,'.a-body':body})[q]}},section('const railMq','function markPart('),'placeToc').placeToc();
+    asked(999);assert.deepEqual([toc.nextSibling===body,toc.open],[true,false]);
+    asked(1000);assert.deepEqual([toc.parentNode===rail,toc.open],[true,true]);
+    mq.matches=false;turn();assert.deepEqual([toc.nextSibling===body,toc.open],[true,false]);
+  });
   it('검색 asks the server for words further on once the typing stands still; a late answer, another key or a locked post shows nothing',async()=>{
     const asked=[],timers=[];let drawn=0;
     const call=u=>{let ok,no;const pr=new Promise((a,b)=>{ok=a;no=b});asked.push({u,ok,no});return pr};
@@ -392,9 +406,9 @@ for(const dir of ['site/log','../log']){
     assert.match(c,/\.write\.in\.ed,\.write\.in\.ed:focus\{min-height:80vh;padding:4px034vh;/);assert.doesNotMatch(c,/\.write\.sh-body\{[^}]*34vh/);assert.match(c,/\.write\.preview\{padding-bottom:34vh\}/);
     assert.match(c,/@media\(pointer:coarse\)\{\.ref-jump\{position:relative\}\.ref-jump::after\{content:"";position:absolute;inset:-10px-6px\}\}/);
     assert.doesNotMatch(c,/\.idx\.hov[^{}]*\{opacity:0?\.5\}/);
-    assert.match(c,/@media\(max-width:600px\)\{\.write\.tools\{flex-wrap:nowrap;/);
+    assert.match(c,/@media\(max-width:699px\)\{\.write\.tools\{flex-wrap:nowrap;/);
     assert.match(c,/\.drafts:not\(:empty\)\{max-height:260px;margin-bottom:16px;overflow-y:auto\}/);assert.match(js,/<div class="drafts">\$\{waits\.map\(/);
-    assert.match(js,/waits\[2\]\s*\?\s*`<button class="btn sm dr-more" type="button">초안 \$\{waits\.length\s*-\s*2\}개 더 보기<\/button>`/);assert.match(c,/@media\(max-width:600px\)\{\.drafts:not\(\.all\)>\.draft:nth-child\(n\+3\)\{display:none\}/);
+    assert.match(js,/waits\[2\]\s*\?\s*`<button class="btn sm dr-more" type="button">초안 \$\{waits\.length\s*-\s*2\}개 더 보기<\/button>`/);assert.match(c,/@media\(max-width:699px\)\{\.drafts:not\(\.all\)>\.draft:nth-child\(n\+3\)\{display:none\}/);
     for(const w of ['사진 넣기','소제목','인용','구분선','굵게'])assert.ok(js.includes('}<span>'+w+'</span></button>'),w);
   });
   it('the owner\'s word is 검색',()=>{

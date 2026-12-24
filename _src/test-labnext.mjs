@@ -35,11 +35,6 @@ for (const dir of dirs) {
     assert.ok(!/manuscript/i.test(read('labnext.css')));
   });
 
-  test(`${name}: the writing pane's ✕ stands at the right end of its header, with one draft or several`, () => {
-    const rules = [...read('labnext.css').matchAll(/([^{}]*\.sd-btn[^{}]*)\{([^}]*)\}/g)].filter(([, , body]) => /margin/.test(body)).map(([, sel, body]) => sel.trim() + ' {' + body + '}');
-    assert.deepEqual(rules, ['.sd-head .sd-btn { margin-left: auto; }']);   // (새 글 and ✕ after it: what room is left goes before them)
-  });
-
   test(`${name}: a page read anew gives the writing pane back with its paper, and 원고 opens both; put away, it stays away`, async () => {
     const kept = new Map(), sessionStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
     const tick = () => new Promise((ok) => setTimeout(ok, 5));

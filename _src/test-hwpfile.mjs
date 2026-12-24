@@ -190,7 +190,7 @@ test('저장 puts up what is on the screen, also when all was undone; what is wr
   const write = (t) => { l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.saved = false; v.rev++; }, last = async () => texts(await openHwp(up.at(-1)[1]))[1];
   write('고침'); await v.save(); assert.ok(v.saved); assert.match(await last(), /^고침/);
   l.paras = had; v.saved = false; v.rev++; await v.save(); assert.equal(up.length, 2); assert.equal(await last(), had[1].c, 'undone, and saved so');
-  write('하나'); meanwhile = () => { meanwhile = null; write('나중'); v.keeping = v.rev; }; await v.save(); assert.equal(v.saved, false); await new Promise((r) => setTimeout(r, 60));
+  write('하나'); meanwhile = () => { meanwhile = null; write('나중'); v.keeping = v.rev; }; await v.save(); assert.equal(v.saved, false); for (let k = 0; k < 100 && !store.has('hwp:draft:' + v.file.id); k++) await new Promise((r) => setTimeout(r, 20));
   const kept = store.get('hwp:draft:' + v.file.id); assert.ok(kept, 'by the new file'); assert.match(texts(await openHwp(new Uint8Array(await kept.bytes.arrayBuffer())))[1], /^나중하나/); assert.match(await last(), /^하나/);
 });
 test('저장 on a device with no room left: the file is on the shelf, so it is saved, and once', async () => {

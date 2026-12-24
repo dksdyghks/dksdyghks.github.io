@@ -66,6 +66,9 @@ export async function open(ctx) {
   pane.setAttribute('aria-label', '내 원고');
   pane.innerHTML = `<header class="rd-top sd-head"><b>내 원고</b>
       <select class="sd-pick" aria-label="글 고르기"></select>
+      <span class="sd-state" role="status" aria-live="polite"></span>
+      <button type="button" class="sd-btn" data-sd="view">읽기</button>
+      <button type="button" class="sd-btn" data-sd="out">내보내기</button>
       <button type="button" class="sd-btn" data-sd="new">새 글</button>
       <button type="button" class="ib sd-x" data-sd="close" aria-label="원고 창 닫기">✕</button></header>
     <div class="sd-body" tabindex="-1">
@@ -77,10 +80,7 @@ export async function open(ctx) {
         <section class="sd-notes" aria-label="각주"><h3>각주</h3><ol></ol></section>
       </div>
     </div>
-    <div class="sd-sheet" hidden></div>
-    <footer class="sd-foot"><span class="sd-state" role="status" aria-live="polite"></span>
-      <button type="button" class="sd-btn" data-sd="view">읽기</button>
-      <button type="button" class="sd-btn" data-sd="out">내보내기</button></footer>`;
+    <div class="sd-sheet" hidden></div>`;
   const $ = (q) => pane.querySelector(q);
   const blocksBox = $('.sd-blocks'), state = $('.sd-state'), sheet = $('.sd-sheet'), pick = $('.sd-pick');
   rd.root.classList.add('rd-paired');
@@ -163,13 +163,23 @@ export async function open(ctx) {
   function list() {
     const names = drafts.some((x) => x.id === d.id) ? drafts : [d, ...drafts];
     pick.innerHTML = names.map((x) => `<option value="${esc(x.id)}"${x.id === d.id ? ' selected' : ''}>${esc(x.id === d.id ? (d.title || '제목 없는 글') : (x.title || '제목 없는 글'))}</option>`).join('');
-    pick.hidden = names.length < 2;
+    pick.hidden = names.length < 2; $('.sd-head > b').hidden = !pick.hidden;
   }
   function grow(...fields) {   // whole ruled lines: 32px each, labnext.css. All are measured before one is set: a long draft is laid out once
     for (const t of fields) t.style.height = 'auto';
     const lines = fields.map((t) => Math.ceil(t.scrollHeight / 32));
     fields.forEach((t, i) => { t.style.height = lines[i] * 32 + 'px'; });
   }
+  // the pane made narrower or wider breaks its lines anew: the fields are measured again, and the paragraph at the top stays there
+  let across = 0;
+  const fit = new ResizeObserver(() => {
+    if (!blocksBox.clientWidth || blocksBox.clientWidth === across) return;
+    across = blocksBox.clientWidth;
+    const box = $('.sd-body'), y = (x) => x.getBoundingClientRect(), held = [...blocksBox.children].find((x) => y(x).bottom > y(box).top), was = held && y(held).top;
+    grow(...blocksBox.querySelectorAll('textarea'));
+    if (held) box.scrollTop += y(held).top - was;
+  });
+  fit.observe(blocksBox);
   function linksHtml(b, notes) {
     const mine = notes.filter((n) => n.block === b.id);
     return mine.map((n) => {
@@ -530,7 +540,7 @@ export async function open(ctx) {
     gone = true; desk.pane = null;
     (desk.leaving = Promise.resolve(leave())).then(() => sync(1, true));
     document.removeEventListener('visibilitychange', hidden);
-    removeEventListener('pagehide', leave);
+    removeEventListener('pagehide', leave); fit.disconnect();
     if (rd.endCompare === close) rd.endCompare = null;
     rd.root.classList.remove('rd-paired');
     pane.remove();

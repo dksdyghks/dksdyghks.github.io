@@ -122,7 +122,7 @@ export class ReaderFind {
     this.cancelFoot();
     this.hitI = i;
     this.$('.rd-find-n').textContent = `${i + 1} / ${this.hits.length}${this.hitsMore ? '+' : ''}`;
-    if (!keepList || innerWidth < 900) this.$('.rd-find-list').hidden = true;
+    if (!keepList || innerWidth < 1000) this.$('.rd-find-list').hidden = true;
     this.$('.rd-find-list').querySelectorAll('[data-hit]').forEach((x) => { if (Number(x.dataset.hit) === i) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
     this.findN();
     this.scrollToPage(h.page, 0, false);

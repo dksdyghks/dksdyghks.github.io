@@ -26,7 +26,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       get trashed() { checks++; return false; } }));
     const S = { index: { files, folders: [{ id: 'law', name: '공법' }] }, view: { kind: 'home' },
       select: { files: new Set(['0']) }, state: { files: {} }, cached: new Set(), q: '' };
-    const frame = { head: {}, resume: {}, grid: {}, list: [] };
+    const frame = { head: { classList: { toggle() {} } }, resume: {}, grid: {}, list: [] };
     const env = { isDoc: () => false, wipFile: () => false, wipTag: () => '', folderIcon: () => '', asIcons: () => false, keepColors() {}, held: () => false, holdStill() {},
       S, I: {}, MI: {}, esc: x => x, localStorage: { getItem: () => 'star' }, markName: () => '인용',
       sorted: a => a, libFrame: () => frame, narrow: () => false, listHeadInner: x => x, setAttr() {}, paint() {},
@@ -57,13 +57,13 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     // (each row's menu is named after its paper: heard one after another they would all be the same)
     S.select = null; assert.match(fileRow({ ...files[0], name: '가상의 논문' }), /aria-label="가상의 논문 메뉴"/);
   });
-  test(dir + ' the line over the shelf is the choice\'s while choosing and the trash\'s in the trash; a paper with places found is laid out for them', async () => {
+  test(dir + ' the line over the shelf is the trash\'s in the trash only; a paper with places found is laid out for them', async () => {
     const marks = new Set(), line = { classList: { toggle: (c, on) => (on ? marks.add(c) : marks.delete(c)) } }, tools = { parentElement: line };
     const S = { view: { kind: 'home', folder: null }, q: '', select: null, index: { files: [], folders: [] }, state: { files: {} }, cached: new Set() };
     const { renderTools, fileRow } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S, $: () => tools, paint: (t, h) => { t.html = h; }, I: {}, MI: {}, esc: x => x, liveFiles: () => [], citeReady() {}, lawView: () => false, citeOf: () => null, narrow: () => false, drawNow() {}, coverMark: () => '', readBar: () => '', isScan: () => false, isDoc: () => false, titleText: f => f.name, wipTag: () => '', subBits: () => '', boxes: () => false }, { expose: ['renderTools', 'fileRow'], swapDeclared: true });
     const say = () => { renderTools(); return [...marks].join(); };
     assert.equal(say(), '');
-    S.select = { files: new Set(['a']), folders: new Set() }; assert.equal(say(), 'picking'); assert.match(tools.html, /<b>1<\/b>/);
+    S.select = { files: new Set(['a']), folders: new Set() }; assert.equal(say(), ''); assert.match(tools.html, /<b>1<\/b>/);
     S.select = null; assert.equal(say(), '');
     S.view.kind = 'trash'; assert.equal(say(), 'in-trash'); assert.match(tools.html, /7일 뒤/);
     S.q = '선거'; assert.equal(say(), '', 'a search from the trash is a search');
@@ -74,6 +74,24 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   test(dir + ' the row of a 한글 file says which of the two kinds it is', async () => {
     const { subBits } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S: { view: { kind: 'home' }, q: '' }, esc: (x) => x, isDoc: (f) => /\.hwpx?$/i.test(f.name), paperBits: () => null, offerOf: () => null, authorText: () => '', narrow: () => false }, { expose: ['subBits'] });
     assert.deepEqual(['초안.hwp', '초안.hwpx', '초안.HWPX', '초안.pdf'].map((name) => subBits({ id: 'a', name }, '').replace(/<[^>]*>/g, '')), ['HWP', 'HWPX', 'HWPX', '']);
+  });
+  test(dir + ' on a phone the journal has a line of its own, searched or not; after a date that stands alone it follows on', async () => {
+    for (const q of ['', '가상']) {
+      const row = async (author) => (await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S: { view: { kind: 'home' }, q }, esc: (x) => x, isDoc: () => false, paperBits: () => ({ j: '가상법학 제3권 제2호', d: '2022. 3.', p: '' }), offerOf: () => null, authorText: () => author, narrow: () => true }, { expose: ['subBits'] })).subBits({ id: 'a', name: 'a.pdf' }, '');
+      const named = await row('김가온'), alone = await row('');
+      assert.equal(named.replace(/<[^>]*>/g, '|'), '|김가온|| · 2022. 3.||가상법학 제3권 제2호|'); assert.match(named, /class="[^"]*\bown\b/);
+      assert.equal(alone.replace(/<[^>]*>/g, ''), '2022. 3. · 가상법학 제3권 제2호'); assert.doesNotMatch(alone, /class="[^"]*\bown\b/);
+    }
+  });
+  test(dir + ' choosing: what is done with the choice stands together, each by its name; ending it has a name without its words', async () => {
+    let html = ''; const S = { view: { kind: 'home' }, q: '', select: { files: new Set(['a', 'b']), folders: new Set(['f']) } };
+    const { renderTools } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S, I: {}, MI: {}, $: () => ({ parentElement: { classList: { toggle() {} } } }), paint: (t, h) => { html = h; }, liveFiles: () => [], citeOf: () => null, citeReady() {} }, { expose: ['renderTools'] });
+    renderTools();
+    assert.match(html.replace(/<[^>]*>/g, ''), /^3개 선택/);
+    const acts = html.match(/class="sel-acts">(.*?)<\/button><\/span>/)[1];
+    assert.deepEqual([...acts.matchAll(/data-t="(\w+)"/g)].map((m) => m[1]), ['move', 'save', 'cite', 'trash']);
+    assert.deepEqual([...(acts + '</button>').matchAll(/<span>([^<]+)<\/span><\/button>/g)].map((m) => m[1]), ['옮기기', '저장', '인용 복사', '휴지통으로']);
+    assert.match(html.slice(html.indexOf(acts) + acts.length), /data-t="endsel"[^>]*aria-label="선택 끝"/);
   });
   test(dir + ' counts all direct items in a folder hit, including nonmatching files, and refreshes on move and restore', async () => {
     const { draw, index } = await shelf(dir);

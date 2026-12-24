@@ -185,7 +185,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(dir + ' 구 …법 제N조: its lists ask for the old ones only; no holdings filed under today\'s 헌법', async () => {
     const asked = [], none = {total: 0, now: 0, rows: []}, byLawAll = async (law, art, para, page, old, sub) => { asked.push(['hj', old, sub]); return none; }, citingAll = async (law, art, sub, page, size, old) => { asked.push(['ct', old, sub]); return none; };
     const {caseAsks} = await screens({cases: {...cases, byLawAll, byHolding: async () => { asked.push(['ho']); return {total: 0, rows: []}; }}, precq: {citingAll}});
-    const run = async (q) => { asked.length = 0; const a = await caseAsks(q); for (const [, , ask] of a.secs) await ask(1); return [a.head.includes('구 '), a.secs.map((s) => s[0]), asked.slice()]; };
+    const run = async (q) => { asked.length = 0; const a = await caseAsks(q); for (const [, , ask] of a.secs) await ask(1); return [a.way.includes('aria-label="구 '), a.secs.map((s) => s[0]), asked.slice()]; };
     assert.deepEqual(await run('구 가상진흥법 제22조'), [true, ['law', 'court'], [['hj', true, 0], ['ct', true, 0]]]);
     assert.deepEqual(await run('가상진흥법 제22조의3'), [false, ['law', 'court'], [['hj', false, 3], ['ct', false, 3]]]);
     assert.deepEqual((await run('구 헌법 제9조')).slice(0, 2), [true, ['court']]); assert.deepEqual((await run('헌법 제10조'))[1], ['holding', 'court']);

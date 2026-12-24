@@ -16,7 +16,7 @@ import { saveFile } from './app-share.js';
 import { toast, confirmBox } from './app-ui.js';
 
 const CSS_PX = 96 / 72, px = (pt) => (pt * CSS_PX).toFixed(2), hu = (n) => n / 100;   // (한글's unit: 1/100 pt)
-const DRAFT = 'hwp:draft:', ZOOM = 'hwp:zoom', KEEP_MS = 2500, KEEP_MAX = 15000;   // kept so long after the last stroke, and at the longest while the typing goes on
+const DRAFT = 'hwp:draft:', ZOOM = 'hwp:size', KEEP_MS = 2500, KEEP_MAX = 15000;   // kept so long after the last stroke, and at the longest while the typing goes on
 let late = null;   // the last keeping of a document that was closed: what is opened next waits for it
 const MYEONG = /바탕|명조|궁서|순명|신명|Batang|Myung|Serif|Times/i;
 const named = (f) => `"${f.replace(/["\\;{}<>\u0000-\u001f]/g, '')}"`;
@@ -32,14 +32,14 @@ const LINE = '.hw-p:not(.hw-none)', inLine = (n) => !!(n.nodeType === 1 ? n : n.
 const under = (p) => p.at.filter((a) => a && !shown(a) && a.k !== 'hid');
 const noteOf = (a) => a && a.k === 'note';
 const signed = (a) => `${a.pre || ''}${counted(a.no || 1, (a._f || {}).form)}${a.post || ''}`;   // a note's number as it is printed
-const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), isPhone = () => innerWidth < 640;
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), isPhone = () => innerWidth < 700;
 const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', svg: 'image/svg+xml', webp: 'image/webp' };
 
 export class HwpView {
   constructor(host, file, doc, bytes, { draft = false, query = '' } = {}) {   // bytes: what doc was read from
     Object.assign(this, { host, file, doc, was: bytes, query, urls: [], pics: new Map(), touched: new Set(), undo: [], redo: [], editing: false, saved: !draft, rev: 0, kept: 0, fit: 1, clip: null });
     let z = 0; try { z = +localStorage.getItem(ZOOM); } catch (e) { /* this time only */ }
-    this.zoom = z >= 0.7 && z <= 2 ? z : 1;
+    this.zoom = z >= 0.7 && z <= 2 ? z : host.clientWidth >= 700 ? 1.3 : 1;   // (a page at its printed size is small type on a wide screen)
     host.innerHTML = `<header class="hw-top"><button type="button" class="ib hw-back" aria-label="책장으로">${I.back}</button><div class="hw-name"><b></b><span class="hw-state" role="status"></span></div>
       <div class="hw-acts"><button type="button" class="ib hw-seek" data-a="find" aria-label="검색" title="검색 (Ctrl+F)">${ICO.find}</button><button type="button" class="ib hw-size" data-a="less" aria-label="화면 작게" title="화면 작게">${ICO.less}</button><button type="button" class="ib hw-size" data-a="more" aria-label="화면 크게" title="화면 크게">${ICO.more}</button>
       <button type="button" class="ib" data-a="out" aria-label="내보내기" title="내보내기">${ICO.out}</button><button type="button" class="btn small hw-main" data-a="edit">고치기</button></div></header>
@@ -62,7 +62,7 @@ export class HwpView {
     this.onFonts = () => { clearTimeout(this.fontT); this.fontT = setTimeout(() => { met.clear(); this.relay(true); }, 120); }; if (document.fonts) document.fonts.addEventListener('loadingdone', this.onFonts);
     this.scroll.addEventListener('scroll', () => this.uncard(), { passive: true });
     this.watch = new ResizeObserver(() => { const w = this.scroll.clientWidth; if (w && w !== this.width && this.drawn) { const held = this.anchor(); this.size(); this.relay(true, held); if (this.editing) this.drawBar(); } }); this.watch.observe(this.scroll);
-    this.arts = []; this.setZoom(this.zoom); this.paint();
+    this.arts = []; this.paint();
   }
   destroy() {
     this.flush(); if (!this.saved) noteGone(false, true); this.dead = true; clearTimeout(this.findT); late = this.keep().then(() => removeEventListener('beforeunload', this.onLeave));

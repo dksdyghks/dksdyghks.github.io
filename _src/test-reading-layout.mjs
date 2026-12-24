@@ -1,0 +1,60 @@
+// What stands where while a paper is read follows the room the pages have, not the window: tools in the head and the panel beside
+// the pages, or a pill at the foot and the panel over them. A paper whose margins are measured late is fitted late, its place kept.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadPart, readerWith } from './lib-module-harness.mjs';
+
+const noop = () => {}, tick = () => new Promise((ok) => setTimeout(ok, 0));
+const marks = (...names) => { const s = new Set(names); return { add: (...c) => c.forEach((x) => s.add(x)), remove: (...c) => c.forEach((x) => s.delete(x)), contains: (c) => s.has(c), toggle: (c, on = !s.has(c)) => (on ? s.add(c) : s.delete(c)) }; };
+const node = (more = {}) => ({ classList: marks(), querySelectorAll: () => [], style: { setProperty: noop }, hidden: false, textContent: '', offsetWidth: 90, clientWidth: 200, scrollWidth: 200, ...more });
+
+for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+  const here = new URL(dir, import.meta.url);
+
+  test(dir + ' the tools and the panel stand by the width of the pages: 1000 and more, in the head and beside; less, at the foot and over them', async () => {
+    const Reader = await readerWith(here, {}), rd = Object.create(Reader.prototype), tools = node(), box = node();
+    rd.root = node(); rd.cjMore = noop; rd.$ = (q) => ({ '.rd-tools': tools, '.rd-cj': box, '.rd-ind': node() })[q] || null;
+    const at = (width) => { rd.root.clientWidth = width; rd.cjFit(true); return [rd.panelOver() ? 'over' : 'beside', tools.classList.contains('cj-tight') ? 'signs' : 'words']; };
+    assert.deepEqual([1536, 1280, 1279, 1000].map(at), [['beside', 'words'], ['beside', 'words'], ['beside', 'signs'], ['beside', 'signs']]);
+    assert.deepEqual([999, 768, 384].map(at), [['over', 'words'], ['over', 'words'], ['over', 'words']]);
+    // (more colours than the row holds: signs alone on a tablet, their own row on a phone; a head never gets a second row)
+    box.scrollWidth = 260;
+    const rows = (width) => { at(width); return [tools.classList.contains('cj-row'), tools.classList.contains('cj-tight')]; };
+    assert.deepEqual([1536, 820, 384].map(rows), [[false, true], [false, true], [true, false]]);
+    // (many papers open: where a name would keep less than 90 px the tools go to the foot, the panel stays beside the pages;
+    // settled as the paper opens and when tabs or width change — never while a mark is being made)
+    box.scrollWidth = 200;
+    let names = [[90, 240], [30, 30]]; rd.root.querySelectorAll = () => names.map(([clientWidth, scrollWidth]) => ({ clientWidth, scrollWidth }));
+    const head = (place) => { rd.cjFit(place); return [rd.root.classList.contains('tools-up'), rd.panelOver()]; };
+    rd.root.clientWidth = 1180; assert.deepEqual(head(true), [true, false]);
+    names = [[89, 240]]; assert.deepEqual([head(false), head(true), head(false)], [[true, false], [false, false], [false, false]]);
+  });
+
+  test(dir + ' margins known only after the paper was laid out are fitted then, once; not in a paper left, fitted already or read whole', async () => {
+    const Reader = await readerWith(here, {}), col = { W: 600, H: 800, odd: { l: 60, r: 540 }, even: { l: 60, r: 540 } };
+    const open = (more) => { const rd = Object.assign(Object.create(Reader.prototype), { fitText: true, col: null, dead: false, pages: [{}], fits: 0, column: () => measured, refreshFit() { this.fits++; } }, more); rd.fitLate(); return rd; };
+    let known; const measured = new Promise((ok) => { known = ok; });
+    const peer = { fits: 0, refreshFit() { this.fits++; } }, late = open({ peer }), left = open(), whole = open({ fitText: false }), chosen = open();
+    await tick(); assert.equal(late.fits, 0);
+    left.dead = true; chosen.fitText = false; known({ col, sizes: [] }); await tick();
+    assert.deepEqual([late.fits, late.fitOn(), peer.fits], [1, true, 1]);   // (the paper beside it keeps the same size of type)
+    assert.deepEqual([left, whole, chosen].map((r) => [r.fits, r.col]), [[0, null], [0, null], [0, null]]);
+    assert.equal(open({ col }).fits, 0);
+    // (a page drawn already, perhaps being read, does not change its size under the eyes; two papers side by side do)
+    const seen = { pages: [{ canvas: {} }] }, drawn = open(seen); await tick(); assert.deepEqual([drawn.fits, drawn.col], [0, null]);
+    drawn.fitLate(true); await tick(); assert.equal(drawn.fits, 1);
+    const none = open({ column: async () => ({ col: null, sizes: [] }) }); await tick(); assert.equal(none.fits, 0, 'a paper without a column stays as it is');
+  });
+
+  test(dir + ' a 한글 file opens larger on a wide screen, as printed on a phone, and at the size chosen before on both; only a choice is kept', async () => {
+    const kept = new Map(), part = () => ({ ...node(), addEventListener: noop, querySelector: part });
+    const { HwpView } = await loadPart(here, 'app-hwp.js', { navigator: { userAgent: '', maxTouchPoints: 0 }, ResizeObserver: class { observe() {} }, I: {}, $: (q, root) => root.querySelector(q),
+      document: { hidden: false, addEventListener: noop, createElement: () => ({ getContext: () => ({ measureText: () => ({ width: 1 }) }) }) },
+      localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)) } });
+    HwpView.prototype.paint = noop;
+    const open = (width) => new HwpView({ ...part(), clientWidth: width }, { name: '초안.hwpx' }, {}, null);
+    assert.deepEqual([1536, 700, 699, 384].map((w) => open(w).zoom), [1.3, 1.3, 1, 1]); assert.equal(kept.size, 0);
+    open(1536).act('more');
+    assert.deepEqual([1536, 384].map((w) => open(w).zoom), [1.4, 1.4]);
+  });
+}

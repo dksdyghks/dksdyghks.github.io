@@ -328,7 +328,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
 
   test(dir + ' the panel opens on the first tab with something in it, until the reader chooses one', async () => {
     const r = await reader(), shown = [], panel = { hidden: true };
-    Object.assign(r, { $: (s) => (s === '.rd-panel' ? panel : { hidden: true }), root: { classList: { toggle() {} } }, clearSel() { shown.push('sel'); }, hidePop() {}, scrimFit() {}, showTab(t) { shown.push(t); }, listMarks: () => [1], outline: [] });
+    Object.assign(r, { $: (s) => (s === '.rd-panel' ? panel : { hidden: true }), root: { classList: { toggle() {} } }, clearSel() { shown.push('sel'); }, hidePop() {}, scrimFit() {}, cjFit() {}, showTab(t) { shown.push(t); }, listMarks: () => [1], outline: [] });
     const open = () => { shown.length = 0; r.setPanel(true); return shown; };
     assert.deepEqual(open(), ['sel', 'marks']);
     r.listMarks = () => []; r.memos = [1]; assert.deepEqual(open(), ['sel', 'memos']);

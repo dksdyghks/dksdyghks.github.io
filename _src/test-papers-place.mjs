@@ -90,7 +90,12 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.deepEqual(colsOf(['papers', 'cases', 'law'], true), [0, 1, 1]); assert.deepEqual(colsOf(['law', 'cases', 'papers'], true), [0, 1, 0]); assert.deepEqual(colsOf(['law', 'cases', 'papers'], false), [0, 0, 0]);
     // (판례 and 법령 do the same, and only from a first screen)
     const src = readFileSync(new URL('app-law-screens.js', at), 'utf8');
-    assert.match(src, /const early = was\.some\(\(x\) => x\.matches\('\.law-home'\)\) \? commit : null;/); assert.equal((src.match(/early\(\)/g) || []).length, 3);
+    assert.match(src, /const early = was\.some\(\(x\) => x\.matches\('\.law-home'\)\) \? commit : null;/);
+    for (const q of ['가상법 제3조', '가상법']) {
+      const drawn = [], page = {innerHTML: '', classList: quiet, querySelector: () => ({})}, {lawsView} = await loadShelf(at, 'app-law-screens.js', {laws: {lawKey: () => '가상법', courtQuery: () => null}, cases: {caseQuery: () => null}, lawWhole: never, setTimeout: () => 0},
+        {expose: ['lawsView'], replace: {citedCase: () => null, articleAsk: () => (/조/.test(q) ? {law: '가상법', art: 3} : null), theArticle: never}});
+      lawsView(page, q, () => true, () => drawn.push('answer'), () => drawn.push(/slot-art/.test(page.innerHTML))); await null; assert.deepEqual(drawn, [true], q);
+    }
     assert.match(readFileSync(new URL('app.css', at), 'utf8'), /\.is-coming > section > :not\(\.slot-h, \.cq-chips\) \{ display: none; \}/);
   });
   test(dir + ' 모두 보기 opens the papers it counted: no years or open texts left from another look', () => {

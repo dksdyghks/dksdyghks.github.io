@@ -15,18 +15,18 @@ const imgUrl = (key) => API + '/log/img/' + encodeURIComponent(key);
 // whole picture where there is none); the browser takes the whole one where the card is shown larger than that (sizes)
 const isGif = (key) => /\.gif$/.test(key);
 const smallUrl = (key) => (isGif(key) ? imgUrl(key) : imgUrl(key) + '/t');
-const SIZES = { lead: '(min-width: 980px) min(338px, calc(31vw - 32px)), (min-width: 700px) calc(46vw - 40px), calc(100vw - 52px)',
-  rest: '(min-width: 700px) min(168px, 13vw), 84px' };
+const SIZES = { lead: '(min-width: 700px) min(543px, calc(46vw - 28px)), calc(100vw - 48px)',
+  rest: '(min-width: 700px) clamp(108px, 9.4vw, 144px), 72px' };
 const cardImg = (key, kind, eager, high) => `<img src="${smallUrl(key)}"${isGif(key) ? '' : ` srcset="${smallUrl(key)} 1080w, ${imgUrl(key)} 1800w" sizes="${SIZES[kind]}"`} alt="" loading="${eager ? 'eager' : 'lazy'}"${high ? ' fetchpriority="high"' : ''} decoding="async">`;
 // a post's own pictures (12.12, speed) the same way — but only where the small one's own width is known (from one this page
 // has shown: a card's, 이어 읽기's, a post read before), so it is taken only where it is as sharp as the whole one would be
 // (a standing picture's small one is narrower than 1080px), for the width the picture stands in (its size: 꽉 차게, 크게,
 // 나란히 (counted as the whole column), 중간, 작게, as log.css lays them out). The whole one, as before, where that is not known
 // or the browser has it already (a big card's, a post read before: never the two of one picture)
-const COL = '(min-width: 640px) min(680px, calc(100vw - 64px)), calc(100vw - 48px)';
-const BODY_SIZES = { '': '(min-width: 1024px) min(880px, calc(100vw - 80px)), (min-width: 640px) min(680px, calc(100vw - 64px)), 100vw', large: COL, pair: COL,
-  medium: '(min-width: 640px) max(280px, min(510px, calc(75vw - 48px))), max(min(280px, calc(100vw - 48px)), calc(75vw - 36px))',
-  small: '(min-width: 640px) max(200px, min(340px, calc(50vw - 32px))), max(min(200px, calc(100vw - 48px)), calc(50vw - 24px))' };
+const COL = '(min-width: 700px) min(700px, calc(100vw - 64px)), calc(100vw - 48px)';
+const BODY_SIZES = { '': '(min-width: 700px) min(700px, calc(100vw - 64px)), 100vw', large: COL, pair: COL,
+  medium: '(min-width: 700px) max(280px, min(525px, calc(75vw - 48px))), max(min(280px, calc(100vw - 48px)), calc(75vw - 36px))',
+  small: '(min-width: 700px) max(200px, min(350px, calc(50vw - 32px))), max(min(200px, calc(100vw - 48px)), calc(50vw - 24px))' };
 const had = new Set(), dims = new Map();   // (the pictures this page has loaded; the small ones' own width and height)
 document.addEventListener('load', (e) => {
   const t = e.target, u = t && t.tagName === 'IMG' ? t.currentSrc : ''; if (!u) return;
@@ -825,7 +825,7 @@ function listPage() {
   const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}${f.q ? '<span class="dot" aria-hidden="true">·</span>' : ''}</span> ` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${deep.wait && !shown.length ? '' : shown.length + '편'}</span></h2>` +
     (deep.no ? '<p class="rh-note">본문은 검색하지 못했어요</p>' : '') + `</div>` +
     `<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '검색 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
-  app.innerHTML = `<div class="wrap"><div class="mh">` + mast() +
+  app.innerHTML = `<div class="wrap${f.q ? ' found' : ''}"><div class="mh">` + (f.q ? '' : mast()) +
     `<div class="mh-tools">` + (cats.length ? `<div class="tabs-sc"><div class="tabs" role="group" aria-label="카테고리">${['', ...cats].map((c) => `<button class="tab${c ? ' c-' + catKey(c) : ''}" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? '<i class="dot" aria-hidden="true"></i>' + esc(c) : '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '') +
     (none ? '' : `<div class="ltools"><button class="chip${f.m ? ' on' : ''}" type="button" id="months" aria-haspopup="dialog">${ICON.cal}<span>${f.m ? ymLabel(f.m) : '월별'}</span>${ICON.down}</button>` +
     `<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="표지">${ICON.grid}<span>표지</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록">${ICON.rows}<span>목록</span></button></div></div>`) + `</div>` +
@@ -1256,7 +1256,7 @@ function wireReadOn(root) {
 // (the list came after the post: 이어 읽기 put in, or put right, where it stands)
 // on a wide screen the contents stand beside the words, in the rail under the post's number, open, and stay in view while
 // the post is read (the part being read marked: onScroll); on a narrow one they stay above the words, as before
-const railMq = matchMedia('(min-width: 1100px)');
+const railMq = matchMedia('(min-width: 1000px)');
 function placeToc() {
   const toc = app.querySelector('.log-toc'), rail = app.querySelector('.a-rail'), body = app.querySelector('.a-body');
   if (!toc || !rail || !body) return;
@@ -1268,7 +1268,9 @@ function markPart() {
   const toc = app.querySelector('.a-rail > .log-toc'); if (!toc) return;
   let k = -1; app.querySelectorAll('.a-body h2.b-h').forEach((h, i) => { if (h.getBoundingClientRect().top < innerHeight * 0.34) k = i; });
   if (toc._k === k) return; toc._k = k;
-  toc.querySelectorAll('a').forEach((a, i) => { if (i === k) { a.setAttribute('aria-current', 'true'); toc.style.setProperty('--tk', (a.closest('.toc-row') || a).offsetTop + 'px'); } else a.removeAttribute('aria-current'); });
+  let y = 0;
+  toc.querySelectorAll('a').forEach((a, i) => { if (i === k) { a.setAttribute('aria-current', 'true'); y = (a.closest('.toc-row') || a).offsetTop; toc.style.setProperty('--tk', y + 'px'); } else a.removeAttribute('aria-current'); });
+  toc.parentNode.scrollTop = y && toc.offsetTop + y - toc.parentNode.clientHeight / 2;   // (contents longer than the screen go along)
   toc.classList.toggle('at', k >= 0);
 }
 function refreshReadOn() {
@@ -1767,7 +1769,7 @@ function askPass(what, p) {
     const s = sheet(`<form class="pin" autocomplete="off"><h2>${esc(what)}</h2>
       <input class="in" type="password" id="pw" autocomplete="current-password" maxlength="200" placeholder="비밀번호" aria-label="비밀번호" required>
       <p class="err" id="perr" aria-live="assertive"></p>
-      <div class="pin-btns"><button class="btn" type="button" data-x>닫기</button><button class="btn primary" type="submit">확인</button></div></form>`);
+      <div class="pin-btns"><button class="btn" type="button" data-x>닫기</button><button class="btn primary" type="submit">확인</button></div></form>`, 'ask');
     const f = s.el.querySelector('form'), pw = s.el.querySelector('#pw'), perr = s.el.querySelector('#perr');
     let done = false;
     const end = (v) => { if (done) return; done = true; s.close(); resolve(v); };

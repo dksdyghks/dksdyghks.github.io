@@ -58,6 +58,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const fields = paper(pane.querySelector('.sd-blocks'), document), sheet = pane.querySelector('.sd-sheet');
     host.querySelector = () => null;
     const { open } = await loadPart(new URL(dir, import.meta.url), 'sidedraft.js', { ...D, readKept: D.readAll, ...M, ...await import(new URL(dir + 'docmodel.js', import.meta.url)), M, brief, fileCite: () => '', localStorage, CSS: { escape: String }, document, URL: { createObjectURL: (b) => b, revokeObjectURL: noop },
+      ResizeObserver: class { constructor(f) { document.sized = f; } observe() {} disconnect() { document.sized = noop; } },
       addEventListener: (t, f) => { win[t] = f; }, removeEventListener: noop });
     const beside = () => open({ rd: { root, host, dead: false, o: { confirm: async (...words) => { sure.words = words; return sure.answer(); } } }, room, store, toast: (...x) => said.push(x) });
     const opening = beside(); if (!reading) await opening;
@@ -371,6 +372,28 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const d = draft('a', '글', 1000); d.blocks = Array.from({ length: 40 }, () => M.block('body', '한 문단.'));
     const p = await open([d]), [f] = p.fields(); f.focus(); f.setSelectionRange(2, 2);
     p.document.laid = 0; p.key('Enter'); assert.deepEqual([p.words().length, p.document.laid], [41, 1]);
+  });
+
+  onDesk('the pane made narrower: every paragraph is as high as its lines are then, and the one being read stays where it is', async () => {
+    const d = draft('a', '글', 1000); d.blocks = ['가', '나'].map((x) => M.block('body', x.repeat(100)));
+    const p = await open([d]);
+    const blocks = p.pane.querySelector('.sd-blocks'), body = p.pane.querySelector('.sd-body'), [k, l] = p.fields();
+    for (const t of [k, l]) { t.style = {}; Object.defineProperty(t, 'scrollHeight', { get: () => Math.ceil(100 * 16 / blocks.clientWidth) * 32 }); }
+    const high = (t) => parseInt(t.style.height, 10) || 0, at = (top, bottom) => ({ getBoundingClientRect: () => ({ top: top() - body.scrollTop, bottom: bottom() - body.scrollTop }) });
+    blocks.children = [at(() => 0, () => high(k)), at(() => high(k), () => high(k) + high(l))];
+    const width = (w) => { blocks.clientWidth = w; p.document.sized(); return [high(k), high(l), body.scrollTop]; };
+    assert.deepEqual(width(800), [64, 64, 0]);
+    body.scrollTop = 74;   // (ten into the second)
+    assert.deepEqual(width(400), [128, 128, 138]); assert.deepEqual(width(800), [64, 64, 74]);
+    assert.deepEqual(width(0), [64, 64, 74], 'not on the screen: nothing is measured');
+    await p.close();
+  });
+
+  onDesk('the head names the pane while there is one draft, and lets one choose once there are two', async () => {
+    const p = await open([three()[0]]), name = () => [p.pane.querySelector('.sd-head > b').hidden, p.pick.hidden];
+    assert.deepEqual(name(), [false, true]);
+    await p.fresh(); assert.deepEqual(name(), [true, false]);
+    await p.close();
   });
 
   onDesk('after a way back asked for by the menu a footnote goes where the caret stands now', async () => {

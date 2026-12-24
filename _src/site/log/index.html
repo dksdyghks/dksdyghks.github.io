@@ -48,7 +48,7 @@
     var k = a + '/api/log/img/' + encodeURIComponent(x.cover), gif = /\.gif$/.test(x.cover), sm = gif ? k : k + '/t';
     if (sm === pre) return; pre = sm;
     var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = sm; l.setAttribute('fetchpriority', 'high');
-    if (!gif) { l.setAttribute('imagesrcset', sm + ' 1080w, ' + k + ' 1800w'); l.setAttribute('imagesizes', '(min-width: 980px) min(338px, calc(31vw - 32px)), (min-width: 700px) calc(46vw - 40px), calc(100vw - 52px)'); }
+    if (!gif) { l.setAttribute('imagesrcset', sm + ' 1080w, ' + k + ' 1800w'); l.setAttribute('imagesizes', '(min-width: 1000px) min(338px, calc(31vw - 32px)), (min-width: 700px) calc(46vw - 40px), calc(100vw - 52px)'); }
     document.head.appendChild(l); } catch (e) {} };
   try { if (h.authorization) { var o = JSON.parse(sessionStorage.getItem('log:list:o') || 'null'); if (o && Date.now() < o.exp) lead(o.posts); } else lead(JSON.parse(localStorage.getItem('log:list') || 'null')); } catch (e) {}
   window.__LOG.list.then(function (d) { if (d) lead(d.posts); });

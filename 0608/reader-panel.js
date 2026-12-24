@@ -143,7 +143,7 @@ export class ReaderPanel {
     if (a === 'zout') this.zoomBy(1 / 1.2);
   }
 
-  // the 목차·표시 panel opened or closed: .rd.panel-open (and with-panel, as before) while it is open — under 1100 px the shell
+  // the 목차·표시 panel opened or closed: .rd.panel-open while it is open — over the pages (.rd not .wide) the shell
   // hides the floating tools and the page number then, and the scrim beside it closes it; 찾기 is put away while it is open
   setPanel(open) {
     const pn = this.$('.rd-panel');
@@ -162,17 +162,17 @@ export class ReaderPanel {
       }
     }
     pn.hidden = !open;
-    this.root.classList.toggle('with-panel', open); this.root.classList.toggle('panel-open', open);
-    this.scrimFit();
+    this.root.classList.toggle('panel-open', open);
+    this.scrimFit(); this.cjFit();
     if (!open) return;
     // the tab the reader chose; until one is, the first with something in it
     if (!this.tab) this.tabAuto = true;
     if (this.tabAuto) this.tab = this.outline?.length ? 'toc' : this.listMarks().length ? 'marks' : this.memos?.length ? 'memos' : 'toc';
     this.showTab(this.tab, true);
   }
-  // the panel lies over the pages (the CSS's own rule: max-width 1099 px) — then a 목차 or 표시 chosen in it closes it, and
-  // the scrim beside it does; beside the pages (1100 px and wider) it stays
-  panelOver() { return !!this.endCompare || matchMedia('(max-width: 1099px)').matches; }
+  // the panel lies over the pages where the reader is not .wide (cjFit) — then a 목차 or 표시 chosen in it closes it, and
+  // the scrim beside it does; beside the pages it stays
+  panelOver() { return !this.root.classList.contains('wide'); }
   scrimFit() {
     const sc = this.$('.rd-scrim'), over = this.root.classList.contains('panel-open') && this.panelOver();
     if (sc) sc.hidden = !over;

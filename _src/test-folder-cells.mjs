@@ -28,6 +28,9 @@ test(room + ' read: lines by number (numbers may skip), columns made to rise; no
   for (const v of [[0], [0, 1, 2], [-1, 0], [0, 1000], [0, .5], ['0', 0], '00', null, { 0: 0, 1: 0, length: 2 }]) assert.equal(cellOf({ a: v }, 'a'), null);
   assert.equal(cellOf(Object.create({ a: [0, 0] }), 'a'), null); assert.deepEqual(cellOf({ a: [0, 999] }, 'a'), [0, 999]);
 });
+test(room + ' wider: with more columns than it was put on, every folder stays in its own cell', () => {
+  for (const [s, C] of [['abc|.d|e.f', 3], ['a..d|.b|c', 4], ['a...e|bcd.f', 5], ['.....f|a', 6]]) for (let more = C; more <= C + 3; more++) assert.equal(view(s, more), view(s, C), s + ' ' + more);
+});
 test(room + ' read: a folder without a cell follows the last one on the screen and wraps at the edge, and stays so once kept', () => {
   const loose = (s, more, C) => { const { ids, cells } = record(lines(s)), a = arranged([...ids, ...more], cells || Object.fromEntries(ids.map((id, i) => [id, [0, i]])), C); assert.deepEqual(seen(kept(a, C), C), seen(a, C)); return pic(seen(a, C)) + ' ' + text(a); };
   assert.equal(loose('a|b', 'xy', 4), 'a/bxy a|bxy');

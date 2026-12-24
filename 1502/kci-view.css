@@ -43,7 +43,7 @@ dialog.ki-sheet::backdrop { background:#05091266; }
 dialog.ki-sheet .sheet-x { font-size:calc(22px * var(--fs, 1)); }
 .ki-body .ki-note { overflow-wrap:anywhere; }
 .ki-check[aria-pressed=true] { text-decoration:underline; text-underline-offset:4px; }
-@media (max-width:560px){
+@media (max-width:699px){
   dialog.ki-sheet { padding:18px 16px; }
   .ki-tabs button {font-size:max(12px, calc(12px * var(--fs, 1)));}
 }

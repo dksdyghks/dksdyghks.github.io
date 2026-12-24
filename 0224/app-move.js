@@ -16,7 +16,7 @@ addEventListener('keydown', () => { lastPointer = 'key'; }, { capture: true, pas
 
 /* what is asked: {items, head, from: the folder it is in, banned: folders it cannot go to, only: straight to the folders}
    what is answered: null · {k} a row of the menu · {to} a folder (null: the top) · {fresh} a new folder first */
-const ask = (rect, o) => (lastPointer === 'touch' || lastPointer === 'pen' || innerWidth < 600 ? askSheet(o) : askSide(rect, o));
+const ask = (rect, o) => (lastPointer === 'touch' || lastPointer === 'pen' || innerWidth < 700 ? askSheet(o) : askSide(rect, o));
 const rowHtml = (k, t, c, more, on) => `<button type="button" role="menuitem" tabindex="-1" class="mi-b ${c || ''}" data-k="${k}"${more ? ' data-sub="folders" aria-haspopup="menu" aria-expanded="false"' : ''}>${MI[k] ? `<i class="mi">${MI[k]}</i>` : ''}<span>${esc(t)}</span>${more ? `<i class="mi-go">${CHEV}</i>` : on ? `<i class="mi-on" role="img" aria-label="켜짐">${I.check}</i>` : ''}</button>`;
 const itemsHtml = (items) => items.map(([k, t, c, on]) => (k === '-' ? '<hr>' : k === 'marks' ? marksRow(t) : rowHtml(k, t, c, k === 'move', on))).join('');
 const headHtml = (h) => (h ? `<div class="menu-h"><b>${esc(h.title)}</b>${h.sub ? `<span>${esc(h.sub)}</span>` : ''}</div>` : '');

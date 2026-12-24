@@ -848,7 +848,7 @@ async function journalView(cols, c, live) {
     rows.find(j=>j[0]===name && j[1]===pub)?.[3])).catch(()=>null);
   await kciq.ready().catch(() => {});   // (an index not to be opened: the list below says so and offers another try)
   if (!live()) return;
-  setAsked(cols, name);
+  setAsked(cols, name, 'law-name');
   const told = $('.law-told', cols);
   if (c.querySelector('.pp-jv')?.dataset.j !== journalKey || !told.firstChild) {
     told.innerHTML = `<p class="pp-n">${pub ? `<span>${esc(pub)}</span>` : ''}<span class="sec-n"></span></p><p class="law-note pp-jcov">&nbsp;</p>`;

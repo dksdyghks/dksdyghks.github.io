@@ -96,11 +96,11 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     rail.railSync(); rail.railSync(); assert.equal(open.length, 1); back(); assert.equal(app.classList.contains('rail-open'), false); rail.railSync(); assert.equal(open.length, 0);
     app.classList.add('rail-open'); rail.railSync(); app.classList.remove('rail-open'); rail.railSync(); assert.equal(open.length, 0, 'closed by a tap beside it');
 
-    const S = { view: { kind: 'home' }, select: { files: new Set(['a']), folders: new Set() }, reader: null }, content = { ...element(), classList: marks() }, quiet = Object.fromEntries(['noteSrc', 'renderTree', 'renderUsage', 'renderCrumbs', 'renderTools', 'renderTabsBtn', 'syncFind', 'renderFolder', 'lazyThumbs'].map((k) => [k, noop]));
+    const S = { view: { kind: 'home' }, select: { files: new Set(['a']), folders: new Set() }, reader: null }, shell = { ...element(), classList: marks(), getAttribute: () => 'home' }, quiet = Object.fromEntries(['noteSrc', 'renderTree', 'renderUsage', 'renderCrumbs', 'renderTools', 'renderTabsBtn', 'syncFind', 'renderFolder', 'lazyThumbs'].map((k) => [k, noop]));
     const draw = await loadPart(here, 'app-draw.js', { ...env, ...quiet, backCloses, S, isSrc: () => false, lawView: () => false, liveFiles: () => [], document: { ...env.document, createElement: () => element(), querySelectorAll: () => [] },
-      $: (q) => (q === '.content' ? content : q === '.app' ? { ...element(), getAttribute: () => 'home' } : { ...element(), textContent: '' }) });
-    draw.render(); draw.render(); assert.equal(open.length, 1); back();
-    assert.equal(S.select, null); assert.equal(content.classList.contains('picking'), false); assert.equal(open.length, 0);
+      $: (q) => (q === '.app' ? shell : { ...element(), textContent: '' }) });
+    draw.render(); draw.render(); assert.equal(open.length, 1); assert.equal(shell.classList.contains('picking'), true); back();
+    assert.equal(S.select, null); assert.equal(shell.classList.contains('picking'), false); assert.equal(open.length, 0);
     S.select = { files: new Set(['a']), folders: new Set() }; draw.render(); S.select = null; draw.render(); assert.equal(open.length, 0, 'ended by its own button');
     // (휴지통으로 or 옮기기 while picking: the question, or the list of folders, goes first)
     S.select = { files: new Set(['a']), folders: new Set() }; draw.render(); env.history.state = { nav: {}, depth: 1, sheet: true }; env.history.back = () => { env.history.state = { nav: {}, depth: 0 }; };
@@ -122,8 +122,8 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     open = [];
     const env = page(), { backCloses } = await loadPart(here, 'app-ui.js', env);
     for (const over of [true, false]) {
-      const Reader = await readerWith(here, { ...env, matchMedia: () => ({ matches: over, addEventListener: noop }) }), rd = Object.create(Reader.prototype), root = { ...element(), classList: marks() };
-      Object.assign(rd, { root, o: { backCloses }, $: (q) => root.querySelector(q), tab: 'toc', clearSel: noop, hidePop: noop, showTab: noop });
+      const Reader = await readerWith(here, env), rd = Object.create(Reader.prototype), root = { ...element(), classList: marks(over ? '' : 'wide') };
+      Object.assign(rd, { root, o: { backCloses }, $: (q) => root.querySelector(q), tab: 'toc', clearSel: noop, hidePop: noop, cjFit: noop, showTab: noop });
       root.querySelector('.rd-find').hidden = true;
       rd.setPanel(true); assert.equal(open.length, over ? 1 : 0); if (!over) continue;
       back(); assert.ok(root.querySelector('.rd-panel').hidden); assert.equal(root.classList.contains('panel-open'), false); assert.equal(open.length, 0);
