@@ -1,5 +1,5 @@
 // Local source notebook. Import on demand, with no requests for a linked document.
-import { imeWhole, IME_PAUSE } from './naming.js';
+import { brief, imeWhole, IME_PAUSE } from './naming.js';
 import { EVIDENCE_TEXT, placeOf } from './store.js';
 const escape = value => String(value ?? '').replace(/[&<>"']/g,
   c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
@@ -147,7 +147,7 @@ function link(row) {
   return '<a href="'+escape(url)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>';
 }
 
-export async function openEvidence({room,store,toast,live,source,held,openPDF,openDraft,sync}) {
+export async function openEvidence({room,store,toast,live,source,held,openPDF,openDraft,sync,confirm}) {
   if (!live() || document.querySelector('.ev-dialog')) return;
   const dialog=document.createElement('dialog');
   dialog.className='ev-dialog';
@@ -176,8 +176,11 @@ export async function openEvidence({room,store,toast,live,source,held,openPDF,op
     out.textContent=text;
     out.classList.toggle('ev-warn',bad);
   };
-  function leave() {
-    if (busy || (dirty && !confirm('저장하지 않은 변경을 버릴까요?'))) return;
+  // (busy while it is asked: nothing else here starts under the question)
+  const sure=async(...words)=>{ busy=true; try { return await confirm(...words,true); } finally { busy=false; } };
+  const drop=()=>sure('변경 버리기','저장하지 않은 내용을 버립니다. 되돌릴 수 없습니다.','버리기');
+  async function leave() {
+    if (busy || (dirty && !await drop())) return;
     close();
   }
   dialog.oncancel=e=>{ e.preventDefault(); leave(); };
@@ -373,17 +376,18 @@ export async function openEvidence({room,store,toast,live,source,held,openPDF,op
   };
   dialog.oninput=typed;
   dialog.addEventListener('compositionend',typed);   // (no on… property: a syllable taken back to nothing is said here only)
-  dialog.onclick=e=>{
+  dialog.onclick=async e=>{
     const b=e.target.closest('[data-ev]');
     if (!b || busy) return;
     const action=b.dataset.ev;
     if (action==='close') return leave();
     if (action==='draft') { close(); return openDraft(); }
-    if (action==='refs') { if (dirty && !confirm('저장하지 않은 변경을 버릴까요?')) return; close(); return import('./labnext.js').then(m=>m.refsDialog({room,store,toast,live})).catch(()=>toast('참고문헌 내보내기를 열지 못했습니다.')); }   // LABNEXT-HOOK (참고문헌 내보내기)
+    if (action==='refs') { close(); return import('./labnext.js').then(m=>m.refsDialog({room,store,toast,live})).catch(()=>toast('참고문헌 내보내기를 열지 못했습니다.')); }   // LABNEXT-HOOK (참고문헌 내보내기)
     if (action==='backup' || action==='restore') return backup(action==='restore');
-    if (action==='back') { if (!dirty || confirm('저장하지 않은 변경을 버릴까요?')) list(); return; }
+    if (action==='back') { if (!dirty || await drop()) list(); return; }
     if (editing) return;
     const row=found[Number(b.closest('article')?.dataset.row)];
+    if (action==='remove' && !await sure('근거 삭제','‘'+brief(row.cite,40)+'’ 근거'+(row.memo?'와 개인 메모':'')+'를 삭제합니다. 근거함을 닫기 전까지 되돌릴 수 있습니다.','삭제')) return;
     run(async()=>{
       if (action==='batch') {
         // Re-read after IME input and a possible review in a different tab.
@@ -428,7 +432,7 @@ export async function openEvidence({room,store,toast,live,source,held,openPDF,op
         removed.push({...row,rev:''});
         index=index.filter(x=>x.row!==row);
         $('[data-ev=undo]').hidden=false;
-        filter();
+        filter(); $('[data-ev=undo]').focus();
         status('근거를 삭제했습니다.');
       }
       if (action==='undo') {

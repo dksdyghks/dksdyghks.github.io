@@ -59,6 +59,8 @@ export function hangulize(s) {   // 公法學硏究 第18卷 → 공법학연구
   });
   return out;
 }
+// the first words of a text, as a line of the screen names it
+export const brief = (s, n = 30) => { const t = [...String(s || '').replace(/\s+/g, ' ').trim()]; return t.length > n ? t.slice(0, n).join('').trim() + '…' : t.join(''); };
 // A text as 찾기 compares it: its hanja read in Hangul, and an initial ㄹ or ㄴ taken as a word's first sound is (理論 = 이론 =
 // 리론, 規律 = 규율) — one letter for each letter, so places in the text stay. Text without hanja is left as it is.
 export const HAS_HAN = /[\u3400-\u9FFF\uF900-\uFAFF]/;

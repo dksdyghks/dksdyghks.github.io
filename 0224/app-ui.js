@@ -17,9 +17,12 @@ let popThen = null;   // (a step back the app itself took: what it goes on with)
 const stepBack = (fn) => { popThen = fn; history.back(); };
 const stepping = () => !!popThen;
 // (Back or Forward pressed on the lock: what is under it stays, and once the lock is open the history goes to its place again)
-addEventListener('unlocked', () => { const at = shared.lastDepth, n = at - (history.state?.depth ?? at); if (n) { popThen = () => { shared.lastDepth = at; }; history.go(n); } });
+const stay = () => { const at = shared.lastDepth, n = at - (history.state?.depth ?? at); if (n) { popThen = () => { shared.lastDepth = at; }; history.go(n); } };
+addEventListener('unlocked', stay);
 function onPop(e) {
   if (lockShown && !popThen && !sheetBack) return;
+  const asked = $('.ask');
+  if (asked && !popThen && !menuPop && !sheetBack) { asked.close(); stay(); return; }   // (back on a question is its 취소: what is under it stays)
   const st = stepTo(e && e.state);
   if (popThen) { const fn = popThen; popThen = null; shared.lastDepth = (history.state && history.state.depth) || 0; fn(); return; }
   if (menuPop) { shared.lastDepth = (history.state && history.state.depth) || 0; paintBack(); menuPop(); return; }
@@ -192,7 +195,7 @@ function answerTop(first) {
 function paintBack() { pinTop(); paintSteps(); }   // (after every step in the history)
 
 /* ================= small UI parts ================= */
-let toastT = null;
+let toastT = null, shown = null, waits = null;   // (waits: a 되돌리기 another notice came over — it is back for the time it had left)
 // a copy that went through is also said on the button that made it, for a moment: its colour (app.css .is-copied), and — a
 // button of plain words only — '복사했습니다' in place of its name, then the name again
 let lastPress = null, lastPressAt = 0;
@@ -229,17 +232,24 @@ function toast(msg, ms = 2600, action) {
   if (action) { const b = el('button', 'toast-act'); b.type = 'button'; b.textContent = action.label; b.onclick = () => { hideToast(); action.fn(); }; t.appendChild(b); }
   if (t.classList.contains('over-tools')) clearOf(t);
   clearTimeout(toastT); toastT = setTimeout(hideToast, ms);
+  const undo = action?.label === '되돌리기';
+  if (shown) waits = { ...shown, ms: shown.till - Date.now() };
+  if (undo) waits = null;
+  shown = undo ? { msg, action, till: Date.now() + ms } : null;
 }
-function hideToast() { const t = $('.toast'); if (t) { t.classList.remove('in'); t.hidden = true; } }
+function hideToast() {
+  const t = $('.toast'), w = waits; if (t) { t.classList.remove('in'); t.hidden = true; }
+  shown = waits = null; if (w) toast(w.msg, Math.max(w.ms, 3000), w.action);
+}
 // clicked twice fast: a button of a toast, a menu or a window has gone at the first click, a folder or a paper has opened. The second
 // is not for what stands there now; and none closes a menu or a window by falling beside it: it is the first that has just opened it
 let first = '', down = null;
 addEventListener('pointerdown', (e) => { down = e.target; }, true);
 addEventListener('click', (e) => {
-  if (down && down !== e.target && e.target.matches?.('.sheet-wrap, .rd-jump')) { e.preventDefault(); e.stopPropagation(); return; }   // (words swept out of a window and let go beside it: not a press beside it)
-  const at = (x) => e.target.closest?.(x), row = at('.row')?.dataset, on = ['.toast', '.menu-wrap', '.sheet-wrap'].find(at) || row?.fid || row?.file;
+  if (down && down !== e.target && e.target.matches?.('.sheet-wrap, .rd-jump, .ask')) { e.preventDefault(); e.stopPropagation(); return; }   // (words swept out of a window and let go beside it: not a press beside it)
+  const at = (x) => e.target.closest?.(x), row = at('.row')?.dataset, on = ['.toast', '.menu-wrap', '.sheet-wrap', '.ask'].find(at) || row?.fid || row?.file;
   if (e.detail < 2) first = on?.[0] !== '.' || at('button') ? on : '';
-  else if ((first && on !== first) || e.target.matches?.('.menu-wrap, .sheet-wrap')) { e.preventDefault(); e.stopPropagation(); }
+  else if ((first && on !== first) || e.target.matches?.('.menu-wrap, .sheet-wrap, .ask')) { e.preventDefault(); e.stopPropagation(); }
 }, true);
 
 /* The phone's back takes away what lies over the screen — the reader's panel, a menu, the left menu, picking — before it leaves
@@ -333,7 +343,7 @@ function sheet(html) {
   if (h) { h.id = h.id || 'sh-' + rid(6); box.setAttribute('aria-labelledby', h.id); }
   requestAnimationFrame(() => w.classList.add('in'));
   box.focus({ preventScroll: true });
-  w.addEventListener('click', (e) => { if (e.target === w || e.target.closest('.sheet-x')) closeSheet(); });
+  w.addEventListener('click', (e) => { if (e.target === w || e.target.closest('.sheet-x')) (w._leave || closeSheet)(); });   // (_leave: asks first)
   return box;
 }
 function closeSheet(keepFocus) {
@@ -356,7 +366,7 @@ function afterSheet(fn) {
 }
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 window.addEventListener('keydown', (e) => {
-  if (lockShown || e.target?.closest?.('.ev-dialog')) return;   // the foreground dialog owns focus
+  if (lockShown || e.target?.closest?.('.ev-dialog, .ask')) return;   // the foreground dialog owns focus
   const ws = document.querySelectorAll('.sheet-wrap'); const w = ws[ws.length - 1];
   if (!w || document.querySelector('.menu-wrap')) return;   // (a menu over the sheet handles its own keys)
   const box = $('.sheet', w);
@@ -413,7 +423,8 @@ function pubEditSheet(f, prefill) {   // (prefill: an offered line)
     + `<div class="row-btns">${locked(f) ? '<button class="btn ghost auto">자동으로 다시 읽기</button>' : ''}<button class="btn ghost cancel">취소</button><button class="btn primary ok">저장</button></div>`);
   const inp = (k) => $(`input[name="${k}"]`, box);
   setTimeout(() => inp('journal').focus(), 60);
-  $('.cancel', box).onclick = () => closeSheet();
+  const words = () => ['journal', 'issue', 'date', 'society'].map((k) => inp(k).value).join('\n'), was = words();
+  $('.cancel', box).onclick = box.closest('.sheet-wrap')._leave = async () => { if (words() === was || await confirmBox('변경 버리기', '저장하지 않은 내용을 버립니다. 되돌릴 수 없습니다.', '버리기', true)) closeSheet(); };
   // Keep changes in the dialog until the server accepts them, including a reset.
   async function saveLine(set, message) {
     const controls = box.querySelectorAll('input, .ok, .auto');
@@ -434,7 +445,7 @@ function pubEditSheet(f, prefill) {   // (prefill: an offered line)
       box.removeAttribute('aria-busy');
     }
   }
-  if (locked(f)) $('.auto', box).onclick = () => saveLine({ paper: null, paperLock: false }, '자동으로 읽은 정보로 돌아갑니다');
+  if (locked(f)) $('.auto', box).onclick = async () => { if (await confirmBox('자동으로 다시 읽기', '직접 적은 학술지 정보를 지우고 파일에서 다시 읽습니다. 되돌릴 수 없습니다.', '다시 읽기', true)) saveLine({ paper: null, paperLock: false }, '자동으로 읽은 정보로 돌아갑니다'); };
   $('.ok', box).onclick = async () => {
     const v = (k) => inp(k).value.replace(/\s+/g, ' ').trim();
     const date = v('date') ? dateIn(v('date')) : '';
@@ -447,14 +458,24 @@ function pubEditSheet(f, prefill) {   // (prefill: an offered line)
   };
   box.addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $('.ok', box).click(); } });
 }
+// The one question before something is lost: over whatever is open (a sheet or a window under it stays), 취소 first. Closed in any
+// way but its own button — Esc, back, the lock, a press beside it — the answer is no; a second one is never put over it.
+const ASK_WAIT = 600;   // (ms: the second tap of the double tap that opened it presses nothing)
 function confirmBox(title, text, ok, danger) {
+  if ($('.ask')) return Promise.resolve(false);
   return new Promise((resolve) => {
-    const box = sheet(`<h2>${esc(title)}</h2><p class="sheet-p">${esc(text)}</p><div class="row-btns"><button class="btn ghost cancel">취소</button><button class="btn ${danger ? 'danger' : 'primary'} ok">${esc(ok)}</button></div>`);
-    $('.ok', box).onclick = () => { resolve(true); closeSheet(); };
-    $('.cancel', box).onclick = () => { resolve(false); closeSheet(); };
-    box.closest('.sheet-wrap').addEventListener('click', (e) => { if (e.target.classList.contains('sheet-wrap') || e.target.closest('.sheet-x')) resolve(false); });
-    // (closed any other way — the back gesture, another sheet over it: the answer is no, never a question left open for ever)
-    box.closest('.sheet-wrap')._closed = () => resolve(false);
+    const box = el('dialog', 'ask', `<div><h2 id="ask-h">${esc(title)}</h2><p id="ask-p">${esc(text)}</p><div class="row-btns"><button type="button" class="btn ghost cancel">취소</button><button type="button" class="btn ${danger ? 'danger' : 'primary'} ok">${esc(ok)}</button></div></div>`);
+    for (const [k, v] of [['role', 'alertdialog'], ['aria-labelledby', 'ask-h'], ['aria-describedby', 'ask-p'], ['tabindex', '-1']]) box.setAttribute(k, v);
+    const at = Date.now();
+    let yes = false;
+    box.onclose = () => { box.remove(); resolve(yes); };
+    box.onkeydown = (e) => { e.stopPropagation(); if (e.repeat) e.preventDefault(); };   // (a key still held from before answers nothing)
+    box.onclick = (e) => {
+      const go = e.target.closest('.ok');
+      if (!e.target.closest('.cancel') && (!(go || e.target === box) || Date.now() - at < ASK_WAIT)) return;
+      yes = !!go; box.close();
+    };
+    document.body.appendChild(box); box.showModal(); $('.cancel', box).focus();
   });
 }
 async function shareKeySheet() {
@@ -506,7 +527,6 @@ function menu(rect, items, current, head) {
     closeMenus();
     const from = document.activeElement;
     const sheetLike = innerWidth < 600 && matchMedia('(pointer: coarse)').matches;
-    if (sheetLike) hideToast();   // (a note of a moment ago would lie over the menu's rows)
     const isOn = (k) => (Array.isArray(current) ? current.includes(k) : k === current);   // (an order and a view: both said)
     const row = ([k, label, cls]) => (k === '-' ? '<hr>' : k === 'marks' ? marksRow(label)
       : `<button type="button" data-k="${k}" class="mi-b ${cls || ''} ${isOn(k) ? 'on' : ''}" role="menuitem">${MI[k] ? `<i class="mi">${MI[k]}</i>` : ''}<span>${esc(label)}</span>${isOn(k) ? `<i class="mi-on">${I.check}</i>` : ''}</button>`);

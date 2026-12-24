@@ -3,7 +3,7 @@
 import { shared, $, esc, el, S, I, fileById, folderById, childFolders } from './app.js';
 import { render } from './app-draw.js';
 import { doOps } from './app-list.js';
-import { MI, marksRow, closeMenus, onMenuPop, noteScroll, toast, hideToast, promptBox, rid } from './app-ui.js';
+import { MI, marksRow, closeMenus, onMenuPop, noteScroll, toast, promptBox, rid } from './app-ui.js';
 
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const CHEV = '<svg viewBox="0 0 24 24"><path d="M9.5 5.5l6.5 6.5-6.5 6.5"/></svg>';
@@ -219,7 +219,6 @@ function askSheet(o) {
 const below = (ids) => { const out = new Set(), add = (id) => { if (out.has(id)) return; out.add(id); S.index.folders.forEach((f) => { if (f.parent === id) add(f.id); }); }; ids.forEach(add); return out; };
 // → the row chosen (to do), or null when nothing was, or when it was a folder to move to (done here)
 async function itemMenu(rect, items, head, it) {
-  if (matchMedia('(pointer: coarse)').matches) hideToast();   // (a note of a moment ago would lie over the sheet's rows)
   const x = it.file ? fileById(it.file) : folderById(it.folder);
   const a = await ask(rect, { items, head, from: (it.file ? x.folder : x.parent) ?? null, banned: below(it.folder ? [it.folder] : []) });
   if (!a) return null;

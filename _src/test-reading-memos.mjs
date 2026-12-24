@@ -1,3 +1,4 @@
+import {brief} from './site/shelf/naming.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -20,7 +21,7 @@ async function memoDesk(dir) {
   const memoStore={readingMemoKey:(room,id)=>'reading-memos:'+JSON.stringify([room,id]),MEMO_CATEGORIES:['메모'],memoTopics:t=>t.split(',').map(x=>x.trim()).filter(Boolean),
     get:async()=>notes,changeReadingMemo:async(key,id,item,rev)=>{if(memoStore.full)throw new Error('full');const at=notes.findIndex(m=>m.id===id);
       if(at>=0&&notes[at].rev!==rev)throw new Error('memo-conflict');at<0?notes.push(item):notes.splice(at,1,item);saved.push(item);return notes;}};
-  const Reader=await readerWith(new URL(dir+'/',import.meta.url),{el:dialog,memoStore,localStorage,document:{querySelector:q=>q==='.lock-wrap'&&lock.on?{}:null}});
+  const Reader=await readerWith(new URL(dir+'/',import.meta.url),{el:dialog,brief,memoStore,localStorage,document:{querySelector:q=>q==='.lock-wrap'&&lock.on?{}:null}});
   const confirm=async(...words)=>{asks.n++;asks.words=words;return asks.answer;};
   const open=(id='abc')=>{   // (the paper opened anew: nothing of the page before is left)
     const rd=Object.assign(Object.create(Reader.prototype),{o:{id,title:'Paper',toast:m=>said.push(m),confirm},labels:{},root:{appendChild(d){d.isConnected=true;}},clearSel(){},hidePop(){},refreshMemos(){}});
@@ -86,7 +87,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       assert.deepEqual([D.saved.length,D.saved[0].quote,D.saved[0].body,D.kept.size,D.said.at(-1)],[1,'한 문장','심사강도를 비교할 것',0,'저장했습니다']);
       // thrown away only when that is the answer; typed back to what it was: nothing to keep
       d=await typed(D.open(),at(0,''),'버릴 말'); D.asks.answer=false; d.cancel.onclick(); await later(); assert.ok(d.open); assert.equal(D.kept.size,1);
-      assert.equal(d.esc(),1); await later(); assert.deepEqual([d.open,D.asks.n,D.asks.words],[true,2,['메모 버리기','저장하지 않은 메모를 버릴까요?','버리기']]);
+      assert.equal(d.esc(),1); await later(); assert.deepEqual([d.open,D.asks.n,D.asks.words],[true,2,['메모 버리기','‘버릴 말’ 메모를 저장하지 않고 버립니다. 되돌릴 수 없습니다.','버리기']]);
       D.asks.answer=true; d.cancel.onclick(); await later(); assert.deepEqual([d.open,d.isConnected,D.kept.size],[false,false,0]);
       d=await typed(D.open(),D.notes[0],'고치는 말','비례원칙'); assert.equal(D.kept.size,1); d.type('심사강도를 비교할 것','비례원칙'); assert.equal(D.kept.size,0);
       const n=D.asks.n; d.cancel.onclick(); await later(); assert.deepEqual([D.asks.n,d.open],[n,false]);

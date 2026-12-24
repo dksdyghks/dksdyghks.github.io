@@ -7,7 +7,7 @@
 import * as M from './draftmodel.js';
 import { readAll as readKept, write, remove, copyOf, uid, newRev, stash, unstash, recover, arriving, desk } from './drafts.js';
 import { PRESETS } from './docmodel.js';
-import { fileCite } from './naming.js';
+import { brief, fileCite } from './naming.js';
 import { kindOf, sourced } from './evidence.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -32,9 +32,6 @@ export function memoCitations(rd, file, cite) {
       source: { cite, kind: 'PDF', pin: pinOf(rd, m.p, m.end), from: { type: 'file', file, page: m.p } }
     }));
 }
-
-// how a row's 개인 메모 begins (the sentence kept): what tells one paper's entries apart. A label only, never in the draft
-const startOf = (memo) => { const s = String(memo || '').replace(/\s+/g, ' ').trim(); return s.length > 60 ? s.slice(0, 60) + '…' : s; };
 
 function save(blob, name) {
   const a = document.createElement('a');
@@ -242,6 +239,17 @@ export async function open(ctx) {
     const r = t.getBoundingClientRect(), v = box.getBoundingClientRect(), y = r.top + r.height * (t.value.length ? s.place.at / t.value.length : 0);
     if (y < v.top || y > v.bottom - 32) box.scrollTop += y - (v.top + v.bottom) / 2;
   }
+  const SOON = ' 지운 직후에는 되돌릴 수 있습니다.';
+  // 되돌리기 beside what was just taken out (a phone has no Ctrl+Z). was: the paragraph before it, after: the one it stood
+  // under (when it went whole). Written on since, only what was taken is put back, and what was written stays
+  function dropped(words, was, after) {
+    const { id, blocks } = d;
+    toast(words, 8000, { label: '되돌리기', fn: () => {
+      if (!gone && d.id === id && d.blocks === blocks && !reading) return back();
+      const next = !gone && d.id === id && M.putBack(d.blocks, was, after);
+      if (next) change(next, standing(was), undefined, true); else toast('되돌리지 못했습니다');
+    } });
+  }
   function show(next, stay) {   // (stay: the same draft, newer — the place on the page and the caret stay)
     const box = $('.sd-body'), top = box.scrollTop, at = stay && blocksBox.contains(document.activeElement) ? focus : null;
     d = next; dirty = false; since = 0; focus = at; way = M.steps();
@@ -295,7 +303,7 @@ export async function open(ctx) {
     }
     if (here && marks.length) html += `<h4>이 문헌에 표시한 곳 ${marks.length}</h4><ul>${marks.map((m) => add(m.text.trim().slice(0, 90), page(m.p), { cite: here, kind: 'PDF', pin: pinOf(rd, m.p), quote: m.text, from: { type: 'mark', file: ctx.fileId, page: m.p, ref: m.id } })).join('')}</ul>`;
     html += '<h4>근거함</h4>' + (rows === null ? '<p class="sd-none">근거함을 읽지 못했습니다. 잠시 후 다시 열어 주세요.</p>'
-      : rows.length ? `<ul>${rows.slice(0, 300).map((r) => add(r.cite, [kindOf(r), r.issue, startOf(r.memo)].filter(Boolean).join(' · '), { cite: r.cite, kind: r.kind, from: { type: 'evidence', file: r.file || '', page: r.file ? r.page : null, ref: r.identity } })).join('')}</ul>`
+      : rows.length ? `<ul>${rows.slice(0, 300).map((r) => add(r.cite, [kindOf(r), r.issue, brief(r.memo, 60)].filter(Boolean).join(' · '), { cite: r.cite, kind: r.kind, from: { type: 'evidence', file: r.file || '', page: r.file ? r.page : null, ref: r.identity } })).join('')}</ul>`
         : '<p class="sd-none">근거함에 담은 자료가 없습니다.</p>');
     html += `<h4>직접 쓰기</h4><form class="sd-own"><input type="text" maxlength="600" placeholder='예) 홍길동, "논문 제목", 『학술지』 제1권 제1호, 학회, 2024, 15면' aria-label="인용 직접 쓰기" autocomplete="off"><button type="submit" class="sd-btn">넣기</button></form></div>`;
     sheet.innerHTML = html; sheet.hidden = false;
@@ -378,7 +386,8 @@ export async function open(ctx) {
           };
           input.click();
         } else if (what === 'delete') {
-          if (!await ask('글 지우기', '이 글을 모든 기기에서 지울까요?', '지우기')) return;
+          const name = brief(d.title || d.blocks.find((b) => b.text.trim())?.text);
+          if (!await ask('글 지우기', `${name ? `‘${name}’` : '이'} 글을 모든 기기에서 지웁니다. 지운 직후에만 되돌릴 수 있습니다.`, '지우기')) return;
           clearTimeout(timer); dirty = false; since = 0; if (saving) await saving;
           late();
           const was = d;
@@ -458,7 +467,12 @@ export async function open(ctx) {
     if (!b) return;
     const i = d.blocks.indexOf(b);
     if (act === 'cite') return citeSheet(b.id);
-    if (act === 'unlink') return change(swapped(M.dropLink(b, t.closest('[data-link]').dataset.link)), standing(b), undefined, true);
+    if (act === 'unlink') {
+      const id = t.closest('[data-link]').dataset.link, note = brief(M.notes(d).find((n) => n.id === id)?.text, 40);
+      if (!await sure('각주 지우기', `‘${note}’ 각주를 지웁니다.${SOON}`, '지우기')) return;
+      change(swapped(M.dropLink(b, id)), standing(b), undefined, true);
+      return dropped('각주를 지웠습니다', b);
+    }
     if (act === 'go') {
       const l = b.links.find((x) => x.id === t.closest('[data-link]').dataset.link);
       if (l && l.from.file === ctx.fileId && rd.goTo) rd.goTo(l.from.page);
@@ -467,8 +481,10 @@ export async function open(ctx) {
       return;
     }
     if (act === 'kind') {
-      if (b.kind === 'body' && b.links.length && !await sure('소제목으로', '소제목에는 각주를 둘 수 없습니다. 이 문단의 각주를 지우고 바꿀까요?', '바꾸기')) return;
-      return change(swapped({ ...b, kind: b.kind === 'heading' ? 'body' : 'heading', links: [] }), { id: b.id, at: b.text.length });
+      if (b.kind === 'body' && b.links.length && !await sure('소제목으로', `소제목에는 각주를 둘 수 없어 이 문단의 각주 ${b.links.length}개를 지웁니다.${SOON}`, '지우고 바꾸기')) return;
+      const n = b.links.length;
+      change(swapped({ ...b, kind: b.kind === 'heading' ? 'body' : 'heading', links: [] }), { id: b.id, at: b.text.length });
+      return n ? dropped(`각주 ${n}개를 지웠습니다`, b) : null;
     }
     if (act === 'up' || act === 'down') {
       const j = i + (act === 'up' ? -1 : 1);
@@ -477,11 +493,12 @@ export async function open(ctx) {
       return change(next, standing(b), undefined, true);
     }
     if (act === 'drop') {
-      const what = b.kind === 'heading' ? '소제목' : '문단';
-      if ((b.text.trim() || b.links.length) && !await sure(what + ' 지우기', '이 ' + what + '을 지울까요?', '지우기')) return;
+      const what = b.kind === 'heading' ? '소제목' : '문단', full = b.text.trim() || b.links.length, name = brief(b.text);
+      if (full && !await sure(what + ' 지우기', `${name ? `‘${name}’` : '이'} ${what}${b.links.length ? `과 각주 ${b.links.length}개를` : '을'} 지웁니다.${SOON}`, '지우기')) return;
       const at = d.blocks.indexOf(b), next = d.blocks.filter((x) => x !== b);
       if (!next.length) next.push(M.block('body'));
-      return change(next, standing(b), standing(next[Math.max(0, at - 1)]), true);
+      change(next, standing(b), standing(next[Math.max(0, at - 1)]), true);
+      return full ? dropped(what + '을 지웠습니다', b, next[at - 1]?.id ?? null) : null;
     }
   });
   $('.sd-title').addEventListener('input', (e) => {

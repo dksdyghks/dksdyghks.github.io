@@ -220,6 +220,16 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field span { font-size: calc(13px * var(--fs, 1)); color: var(--faint); font-weight: 600; }
 .field input { height: 46px; padding: 0 12px; border: 0; font-size: max(16px, calc(16px * var(--fs, 1))); outline: 0; }
+/* the question before something is lost: over the sheet or window it is asked in; on a phone low, in the thumb's reach */
+.ask { width: min(400px, calc(100% - 40px)); padding: 0; border: 0; overflow: auto; overscroll-behavior: contain; background: var(--card); color: var(--ink); }
+.ask > div { padding: 22px; }
+.ask h2 { margin: 0 0 8px; font-size: calc(17px * var(--fs, 1)); font-weight: 700; letter-spacing: -.02em; }
+.ask p { margin: 0; color: var(--ink-2); font-size: calc(14.5px * var(--fs, 1)); line-height: 1.6; text-wrap: pretty; }
+.ask .btn { height: 44px; min-width: 88px; }
+@media (max-width: 599px) {
+  .ask { width: auto; max-width: none; margin: auto 8px calc(var(--safe-b) + 8px); }
+  .ask .row-btns .btn { flex: 1; height: 48px; font-size: calc(15.5px * var(--fs, 1)); }
+}
 .row-btns { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 18px; }
 .row-btns .sp { flex: 1; }
 /* 공유하기: which file (밑줄 넣은 PDF · 원본), then what to do with it */
@@ -267,6 +277,7 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .menu .mi-b:active { background: color-mix(in srgb, var(--ink) 9%, var(--card)); }
 .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 5px 8px; }
 /* on a phone: a sheet from the bottom, the screen dimmed behind it */
+body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a note of a moment ago would lie over its rows) */
 .menu-wrap.as-sheet { background: #05091200; transition: background .18s; }
 .menu-wrap.as-sheet .menu { left: 8px; right: 8px; top: auto; bottom: calc(var(--safe-b) + 8px); max-width: none; min-width: 0; padding: 8px; transform: translateY(24px); transform-origin: 50% 100%; }
 .menu-wrap.as-sheet.in .menu { transform: none; }
@@ -2001,8 +2012,8 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
 :root { --top-dim: rgb(147, 150, 155); --top-dim-card: rgb(155, 159, 160); }   /* (#05091266, a sheet's dimming, over --bg / --card: plain rgb, as WebKit reads it) */
 @media (prefers-color-scheme: dark) { :root { --top-dim: rgb(7, 10, 17); --top-dim-card: rgb(11, 16, 26); } }
 :where(:root:has(> body > .reader-host)) > .top-tint { background-color: var(--card); }
-:where(:root:has(> body > .sheet-wrap)) > .top-tint { background-color: var(--top-dim); }
-:where(:root:has(> body > .reader-host):has(> body > .sheet-wrap)) > .top-tint { background-color: var(--top-dim-card); }
+:where(:root:has(> body > :is(.sheet-wrap, .ask))) > .top-tint { background-color: var(--top-dim); }
+:where(:root:has(> body > .reader-host):has(> body > :is(.sheet-wrap, .ask))) > .top-tint { background-color: var(--top-dim-card); }
 
 /* ---------- ✓ 끝남, plain to see: a larger check on the cover, its name at the head of the row's line, and the pen drawing
    it the moment it is given (list and the end of a paper alike) ---------- */
@@ -2760,8 +2771,10 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .rm-actions button { border-radius: 8px; font-size: calc(12.5px * var(--fs, 1)); color: var(--n-ink2); }
   .rm-actions button:last-child { color: var(--n-red); }
   /* the note's editor: a sheet of ruled paper */
-  .rm-dialog, .ev-dialog { border: 0; border-radius: var(--n-r4); box-shadow: var(--n-e3); }
-  .rm-dialog::backdrop, .ev-dialog::backdrop { background: var(--n-dim); }
+  .rm-dialog, .ev-dialog, .ask { border: 0; border-radius: var(--n-r4); box-shadow: var(--n-e3); }
+  .ask .btn { box-shadow: none; background: var(--n-hov); }
+  .ask .btn.danger { background: var(--n-red-w); color: var(--n-red); }
+  .rm-dialog::backdrop, .ev-dialog::backdrop, .ask::backdrop { background: var(--n-dim); }
   .rm-dhead strong { letter-spacing: -.02em; }
   .rm-excerpt { border-radius: 10px; background: var(--n-sf0); box-shadow: inset 4px 0 0 #ffd84a, 0 0 0 1px rgba(29,27,24,.07), 0 10px 16px -12px rgba(29,27,24,.35); padding: 10px 12px 10px 16px; }
   .rm-dialog label { font-weight: 600; }
@@ -2821,7 +2834,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .ev-meta em[data-stage="1"] { display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border-radius: 6px; background: var(--n-ok-w); color: var(--n-ok); font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 500; }
   .ev-meta em[data-stage="2"] { display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border-radius: 6px; background: var(--n-warn-w); color: var(--n-warn); font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 500; }
   .ev-actions [data-ev=remove] { background: none; box-shadow: none; color: var(--n-mute); }
-  .sheet:focus-visible, .ev-dialog:focus-visible, .rm-dialog:focus-visible, .menu:focus-visible { outline: 0; }
+  .sheet:focus-visible, .ask:focus-visible, .ev-dialog:focus-visible, .rm-dialog:focus-visible, .menu:focus-visible { outline: 0; }
 
   /* ---------- 논문 · 판례 · 법령: the search box, the lists ---------- */
   .law-top .law-find, .law-find { border-radius: 12px; background: var(--n-sf0); box-shadow: var(--n-well); }

@@ -643,11 +643,7 @@ function scheduleProgress() {
 addEventListener('scroll', scheduleProgress, { passive: true });
 addEventListener('scroll', () => bar.classList.toggle('moved', window.scrollY > 8), { passive: true });   // (the bar's hairline, once the page has moved under it)
 addEventListener('resize', scheduleProgress);
-document.getElementById('new').addEventListener('click', async () => { if (await askPass('글쓰기')) {
-  let k = ''; try { k = sessionStorage.getItem('log:research') || ''; } catch {}
-  if (/^research-[a-f0-9]{32}$/.test(k) && draftRead(k) && !isUp(draftRead(k)) && confirm('1502호에서 가져온 연구노트를 이어 쓸까요?')) editor(null, k, draftRead(k));
-  else editor(null);
-} });
+document.getElementById('new').addEventListener('click', async () => { if (await askPass('글쓰기')) editor(null); });   // (a note brought from 연구실 waits there, among the drafts)
 // two quick presses in one place are one press: what has come under the finger since the first does not take the second
 let pressed = { t: -1e3 };
 addEventListener('click', (e) => {
@@ -1196,7 +1192,7 @@ function drawPost(post) {
   document.getElementById('del').addEventListener('click', async () => {
     if (!(await askPass('삭제'))) return;
     const how = await askDelete(post);
-    if (!how) return;
+    if (!how || (how === 'purge' && !await askGone(post))) return;
     try {
       await ownCall('삭제', '/log/p/' + post.id + (how === 'purge' ? '?purge=1' : ''), { method: 'DELETE' });
       posts = posts.filter((x) => x.id !== post.id); dropPost(post.id); if (how === 'purge') draftSlots(post.id).forEach(draftDrop); keepListO();   // (in the trash: its drafts wait with it)
@@ -1729,6 +1725,27 @@ function sheet(html, cls = '') {
   return api;
 }
 
+// The one question before something is lost: 취소 first, and closed in any way but its own button the answer is no; a second one
+// is never put over it. (calm: nothing is lost by it)
+let asking = false;
+function ask(title, text, yes, calm) {
+  if (asking) return Promise.resolve(false);
+  asking = true;
+  return new Promise((resolve) => {
+    let ok = false;
+    const s = sheet(`<div class="pin"><h2 id="ask-h">${esc(title)}</h2><p id="ask-p">${esc(text)}</p><div class="pin-btns"><button class="btn" type="button" data-x>취소</button><button class="btn ${calm ? 'primary' : 'danger'}" type="button" data-y>${esc(yes)}</button></div></div>`, 'ask');
+    for (const [k, v] of [['role', 'alertdialog'], ['aria-labelledby', 'ask-h'], ['aria-describedby', 'ask-p']]) s.el.setAttribute(k, v);
+    s.onclose = () => { asking = false; resolve(ok); };
+    const [x, y] = s.el.querySelectorAll('button'), at = Date.now();
+    x.addEventListener('click', () => s.close());
+    y.addEventListener('click', () => { if (Date.now() - at < 600) return; ok = true; s.close(); });   // (the second tap of the double tap that opened it)
+    s.el.addEventListener('keydown', (e) => { if (e.repeat) e.preventDefault(); });   // (a key still held from before answers nothing)
+    x.focus({ preventScroll: true });
+  });
+}
+const askGone = (post) => ask('영구 삭제', `${named(post.title)}글을 영구 삭제해요. 되돌릴 수 없어요.`, '영구 삭제');
+const named = (title) => { const t = String(title || '').trim(); return t ? `‘${t.length > 40 ? t.slice(0, 40).trim() + '…' : t}’ ` : ''; };
+
 // deleting (12.11, the owner): to the trash, kept three days, or gone for good, as the owner chooses
 function askDelete(post) {
   return new Promise((resolve) => {
@@ -1829,7 +1846,7 @@ async function trashSheet() {
         catch (e) { busy(false); if (e && e.status === 409) toast('같은 글이 이미 목록에 있어요'); else fail(e, null, '되살리지'); }
       });
       li.querySelector('[data-d]').addEventListener('click', async () => {
-        if (!confirm('영구 삭제할까요? 되돌릴 수 없어요.')) return;
+        if (!await askGone(list.find((x) => x.id === id))) return;
         busy(true);
         try { await ownCall('휴지통', '/log/trash/' + id, { method: 'DELETE' }); li.classList.add('gone'); toast('영구 삭제했어요'); setTimeout(load, 380); }
         catch (e) {
@@ -2253,7 +2270,6 @@ async function researchImport() {
     const key = match[1];
     document.documentElement.classList.add('own');
     sessionStorage.setItem('log:tools','1');
-    sessionStorage.setItem('log:research',key);
     const data = {cat:'연구노트', date:today(), private:true, body, title:'', saved:Date.now()};
     await editor(null, key, data);
     channel.postMessage('received');
@@ -2388,7 +2404,8 @@ async function editor(post, researchKey = '', incoming = null) {
     f.querySelector('.ed-cap').value = cap || '';
     f.querySelector('.ed-cap').addEventListener('input', dirty);
     f.querySelector('.ed-cov').addEventListener('click', () => { if (!f.dataset.key || f.dataset.key === curCover()) return; mark(); coverKey = f.dataset.key; syncCovers(); dirty(); });
-    f.querySelector('.ed-x').addEventListener('click', () => {
+    f.querySelector('.ed-x').addEventListener('click', async () => {
+      if (!await ask('사진 빼기', `${named(f.querySelector('.ed-cap').value)}사진을 글에서 빼요. 뺀 직후에는 되돌릴 수 있어요.`, '빼기') || done || !f.isConnected) return;
       mark(); const n = f.nextSibling, at = [...ed.childNodes].indexOf(f), cut = n && n.nodeType === 1 && !n.textContent && ed.lastChild !== n;
       f.remove(); if (cut) n.remove(); dirty();
       toast('사진을 뺐어요', '되돌리기', () => {   // (the very same one, its words and its way up with it)
@@ -2963,10 +2980,10 @@ async function editor(post, researchKey = '', incoming = null) {
   // the drafts waiting: one taken up, or thrown away (once a post has gone out the window is that post's: they wait for the next)
   const cards = [...s.el.querySelectorAll('.draft')], more = s.el.querySelector('.dr-more'), uncard = () => { cards.forEach((c) => c.remove()); more?.remove(); };
   if (more) more.addEventListener('click', () => { more.parentNode.classList.add('all'); more.remove(); cards.filter((c) => c.isConnected)[2]?.querySelector('button').focus({ preventScroll: true }); });
-  const notUp = () => !!ed.querySelector('.ed-fig:not([data-key])');   // (a photo not up yet is in no draft: said before it is let go)
-  const take = ([from, d, live]) => {
+  const notUp = () => ed.querySelectorAll('.ed-fig:not([data-key])').length;   // (a photo not up yet is in no draft: said before it is let go)
+  const take = async ([from, d, live]) => {
     if ($('f-save').disabled) return toast('저장 중입니다. 잠시만 기다려 주세요.');
-    if (notUp() && !confirm('이어 쓸까요? 올라가지 않은 사진은 남지 않아요')) return;
+    if (notUp() && (!await ask('이어 쓰기', `아직 올라가지 않은 사진 ${notUp()}장이 사라져요. 되돌릴 수 없어요.`, '이어 쓰기') || done)) return;
     if (s.el.dataset.dirty && worth(snap())) {   // (what was typed before waits in its own slot)
       if (!keep()) return;
       free(); did = draftSlot(post && post.id); free = draftHold(did);
@@ -2985,15 +3002,17 @@ async function editor(post, researchKey = '', incoming = null) {
   cards.forEach((c, i) => {
     const [on, off] = c.querySelectorAll('button');
     on.addEventListener('click', () => take(waits[i]));
-    if (off) off.addEventListener('click', () => { draftDrop(waits[i][0]); c.remove(); const n = cards.filter((x) => x.isConnected).length - 2; if (more) { if (n > 0) more.textContent = `초안 ${n}개 더 보기`; else more.remove(); } (s.el.querySelector('.draft button') || (isNew ? $('f-title') : ed)).focus({ preventScroll: true }); });
+    if (off) off.addEventListener('click', async () => { if (!await ask('초안 버리기', `${named(draftName(waits[i][1]))}초안을 버려요. 되돌릴 수 없어요.`, '버리기') || !c.isConnected) return; draftDrop(waits[i][0]); c.remove(); const n = cards.filter((x) => x.isConnected).length - 2; if (more) { if (n > 0) more.textContent = `초안 ${n}개 더 보기`; else more.remove(); } (s.el.querySelector('.draft button') || (isNew ? $('f-title') : ed)).focus({ preventScroll: true }); });
   });
   // closing: what is written stays on this device (and is said to), unless nothing was changed
-  const closeAsk = () => {
+  const closeAsk = async () => {
     if (saving) return toast('저장 중입니다. 잠시만 기다려 주세요.');
     if (done || !s.el.dataset.dirty) return s.close();
     const d = snap(), words = worth(d), kept = keep(), up = !notUp();
     if (!words && up) return s.close();
-    if (confirm(words && !kept ? '임시저장에 실패했어요. 변경 내용을 버리고 닫을까요?' : !up ? '닫을까요? 올라가지 않은 사진은 남지 않아요' : d.private ? '닫을까요? 비공개 초안은 이 탭을 닫으면 사라져요.' : '닫을까요? 쓰던 내용은 이 기기에 남아 있어요')) s.close();
+    if (await (words && !kept ? ask('글쓰기 닫기', '임시저장에 실패했어요. 닫으면 쓰던 내용이 사라지고, 되돌릴 수 없어요.', '버리고 닫기')
+      : !up ? ask('글쓰기 닫기', `아직 올라가지 않은 사진 ${notUp()}장이 사라져요. 되돌릴 수 없어요.`, '버리고 닫기')
+        : ask('글쓰기 닫기', d.private ? '쓰던 내용은 초안으로 남아요. 비공개 초안은 이 탭을 닫으면 사라져요.' : '쓰던 내용은 이 기기에 초안으로 남아요.', '닫기', true)) && !done) s.close();
   };
   const vis = () => { if (document.visibilityState === 'hidden' && s.el.dataset.dirty) keep(); };
   const checkpoint = () => { if (!done && s.el.dataset.dirty) keep(); };
@@ -3149,7 +3168,7 @@ async function editor(post, researchKey = '', incoming = null) {
     const bad = ed.querySelector('.ed-fig.failed');
     if (bad) { $('f-err').textContent = '올라가지 않은 사진이 있어요'; bad.scrollIntoView({ block: 'center' }); return (bad.querySelector('.ed-re:not([hidden])') || bad.querySelector('.ed-x')).focus({ preventScroll: true }); }
     const bodyText = text();
-    if (researchKey && !$('f-priv').checked && !confirm('인용 문장과 출처가 포함된 연구노트를 공개할까요?')) return;
+    if (researchKey && !$('f-priv').checked && (!await ask('연구노트 공개', '인용 문장과 출처가 들어 있는 글을 누구나 볼 수 있게 돼요.', '공개하기', true) || saving || done)) return;
     const data = { date, title, cat: $('f-cat').value.trim(), body: bodyText, private: $('f-priv').checked, cover: coverOf(bodyText, curCover()) };
     saving = true; sent = isNew; $('f-save').disabled = true; $('f-err').textContent = '';
     keep(); status.classList.remove('failed'); status.textContent = isNew && !rev ? '올리는 중' : '저장 중';
@@ -3190,8 +3209,10 @@ async function editor(post, researchKey = '', incoming = null) {
       // written, and the same post sent again) (12.13)
       if (e && e.status === 401 && !done && await relogin()) { $('f-err').textContent = ''; return save(); }
       if (e && e.status === 409 && e.data && e.data.error === 'conflict' && !done) {
-        const ask = e.data.gone ? '다른 기기에서 이 글을 지웠어요. 지금 쓴 내용으로 다시 저장할까요?' : '다른 기기에서 이 글을 먼저 고쳤어요. 지금 쓴 내용으로 덮어쓸까요?';
-        if (confirm(ask)) { force = true; $('f-err').textContent = ''; return save(); }
+        const yes = await (e.data.gone ? ask('다시 저장', '다른 기기에서 지운 글이에요. 지금 쓴 내용으로 다시 올려요.', '다시 저장', true)
+          : ask('덮어쓰기', '다른 기기에서 이 글을 먼저 고쳤어요. 거기서 고친 내용이 사라지고, 되돌릴 수 없어요.', '덮어쓰기'));
+        if (done) return;
+        if (yes) { force = true; $('f-err').textContent = ''; return save(); }
         $('f-err').textContent = '저장하지 않았어요. 쓴 내용은 초안으로 남아 있어요.';
       }
     }

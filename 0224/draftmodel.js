@@ -43,6 +43,15 @@ export function addLink(b, source, at = b.text.length) {
   return l ? { ...b, links: [...b.links, l].sort((x, y) => x.at - y.at) } : b;
 }
 export const dropLink = (b, id) => ({ ...b, links: b.links.filter((l) => l.id !== id) });
+/* what was taken out of the paragraphs, put back into them as they stand now: the paragraph itself (after: the id of the one it
+   stood under, null for the first) or, with no after, the footnotes it had. null: that paragraph is no longer there */
+export function putBack(blocks, was, after) {
+  const now = blocks.find((b) => b.id === was.id), i = blocks.findIndex((b) => b.id === after) + 1;
+  if (!now) return after === undefined ? null : [...blocks.slice(0, i), was, ...blocks.slice(i)];
+  const have = new Set(blocks.flatMap((b) => b.links.map((l) => l.id)));
+  const links = [...now.links, ...shiftLinks(was.links, was.text, now.text).filter((l) => !have.has(l.id))].sort((x, y) => x.at - y.at);
+  return blocks.map((b) => (b === now ? { ...now, kind: was.kind, links } : b));
+}
 /* two paragraphs made one (Backspace at the start of b), its footnotes with it; a blank between the two where there is none.
    An empty one goes and leaves the other as it is. null: a heading with words, or more than a paragraph may hold */
 export function joined(a, b) {

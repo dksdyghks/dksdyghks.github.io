@@ -8,7 +8,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const elements={},moves=[],writes=[];
     const r=Object.assign(Object.create(Reader.prototype),{
       $:key=>elements[key]??={hidden:true},root:{classList:{remove(){},add(){}}},pages:[],
-      o:{onMarks:ms=>writes.push(ms.length)},allMarks:[mark(0),mark(12),mark(30)],undoStack:[],
+      o:{onMarks:ms=>writes.push(ms.length),confirm:async()=>true},allMarks:[mark(0),mark(12),mark(30)],undoStack:[],
       clearSel(){},hidePop(){},cjBuild(){},cjFit(){},cjPaint(){},paintUndo(){},flash(){},
       scrollToPage(p){moves.push(p)},pageName:p=>p+1,current:()=>({page:12,y:.1}),
     });
@@ -38,9 +38,9 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.equal(r.$('.rd-walk').hidden,true);
     assert.deepEqual(writes,[]);
   });
-  test(dir+' deleting the active passage stops in place and restarting after undo finds it again',()=>{
+  test(dir+' deleting the active passage stops in place and restarting after undo finds it again',async()=>{
     const {r,moves,writes}=fixture();
-    r.deleteMark('mk12');
+    await r.deleteMark('mk12');
     assert.equal(r.walking,false);
     assert.deepEqual(moves,[12]);
     r.undo();

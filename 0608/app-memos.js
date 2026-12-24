@@ -45,7 +45,7 @@ async function showEvidence(source=null) {
   const openDraft=paper && (()=>{ noteScroll(); labnext('draft',paper.id); });   // LABNEXT-HOOK (원고)
   try {
     const {openEvidence}=await import('./evidence.js');
-    await openEvidence({store,room:ROOM,live,toast,source,held,openPDF,openDraft,sync:syncEvidenceNow});
+    await openEvidence({store,room:ROOM,live,toast,source,held,openPDF,openDraft,sync:syncEvidenceNow,confirm:confirmBox});
   } catch {
     toast('근거함을 열지 못했습니다. 연결과 저장 공간을 확인해 주세요.');
   }

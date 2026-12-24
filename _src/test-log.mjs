@@ -185,7 +185,7 @@ for (const path of ['site/log','../log']) {
     const status={classList:{remove(){}},textContent:''};
     const call=(url,{body,timeout}={})=>{const d=deferred();sent.push({url,body,timeout,...d});return d.promise};
     const code=js.slice(js.lastIndexOf("$('f-save').addEventListener",js.indexOf('async function save()'))).split(/if\s*\(incoming\)/)[0];
-    const env={window,$,call,state,status,confirm(q){state.asked.push(q);return false},relogin:async()=>false,fail(){state.errors++},go(){},toast(){},keepPost(){},placeEntry(){},plainPost(p){return p},keepListO(){},loadList:async()=>false,shownId,params:()=>({p:shownId}),drawPost(p){state.under=p},refreshVisibleList(){state.under='list'},
+    const env={window,$,call,state,status,ask:async(t,x)=>{state.asked.push(x);return false},relogin:async()=>false,fail(){state.errors++},go(){},toast(){},keepPost(){},placeEntry(){},plainPost(p){return p},keepListO(){},loadList:async()=>false,shownId,params:()=>({p:shownId}),drawPost(p){state.under=p},refreshVisibleList(){state.under='list'},
       syncChips(){},growT(){},caretIn(){},dirty(){},fill(b){state.body=b}};
     const f=run(env,drafts+`
       let did='',free=()=>{},done=false,saveT=0,saving=false,rev='',force=false,lost=null,isNew=true,sent=false;${over};const kstToday=()=>'2026-12-18';

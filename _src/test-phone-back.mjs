@@ -13,7 +13,8 @@ function marks(...names) { const s = new Set(names); return { add: (...c) => c.f
 function element(cls = '') {
   const parts = new Map(), on = {};
   const e = { on, cls, dataset: {}, style: {}, hidden: false, isConnected: true, offsetWidth: 200, offsetHeight: 200, classList: marks(), addEventListener: (t, f) => { on[t] = f; }, setAttribute: noop, focus: noop, contains: () => false,
-    querySelector: (q) => { if (!parts.has(q)) parts.set(q, { ...element(), closest: () => e }); return parts.get(q); }, querySelectorAll: () => [] };
+    querySelector: (q) => { if (!parts.has(q)) parts.set(q, { ...element(), closest: () => e }); return parts.get(q); }, querySelectorAll: () => [],
+    showModal() { e.open = true; }, close() { if (e.open) { e.open = false; e.onclose?.(); } } };   // (a native window: Esc, a phone's back and the lock close it)
   return e;
 }
 
@@ -24,7 +25,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const document = { activeElement: null, addEventListener: noop, removeEventListener: noop, querySelector: (q) => wraps.find((w) => q.startsWith('.' + w.cls.split(' ')[0])) || null, querySelectorAll: (q) => wraps.filter((w) => q === '.' + w.cls.split(' ')[0]),
       body: { appendChild: (w) => { wraps.push(w); w.remove = () => { if (wraps.includes(w)) wraps.splice(wraps.indexOf(w), 1); }; } } };
     const env = { S, I: {}, document, wraps, window: { CloseWatcher }, matchMedia: (q) => ({ matches: q === '(pointer: coarse)' ? coarse : true, addEventListener: noop }), innerWidth: 1000, innerHeight: 800, requestAnimationFrame: noop, setTimeout: noop, esc: String,
-      history: { state: { nav: {}, depth: 0 }, pushState(st) { this.state = st; } }, location: { href: '' }, shared: {}, paintSteps: noop, stepOver: noop, el: (tag, cls) => element(cls), $: (q, root) => (root ? root.querySelector(q) : null), ...more };
+      history: { state: { nav: {}, depth: 0 }, pushState(st) { this.state = st; } }, location: { href: '' }, shared: {}, paintSteps: noop, stepOver: noop, el: (tag, cls) => element(cls), $: (q, root) => (root ? root.querySelector(q) : q === '.ask' ? document.querySelector(q) : null), ...more };
     return env;
   };
   const press = (w, k) => w.on.click({ target: { closest: (q) => (q === '[data-k]' ? { dataset: { k } } : null) } });
@@ -39,23 +40,14 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     for (const quiet of [page(false), page(true, { window: {} })]) { const { menu: m } = await loadPart(here, 'app-ui.js', quiet); m(at, [['upload', '파일 올리기']]); assert.equal(open.length, 0); }
   });
 
-  test(dir + ' a question asked over a paper is answered no by the back; over the shelf it has its own place in the history', async () => {
+  test(dir + ' a question stands over the sheet or the window it is asked in, which stays; closed by the back it is answered no, and a second is never put over it', async () => {
     open = [];
-    const env = page(), { confirmBox, closeSheet } = await loadPart(here, 'app-ui.js', env);
-    env.S.readerId = 'a'; let said = confirmBox('메모 삭제', '이 메모를 삭제할까요?', '삭제', true);
-    assert.equal(open.length, 1); back(); assert.equal(await said, false); assert.equal(env.wraps.length, 0);
-    said = confirmBox('메모 삭제', '이 메모를 삭제할까요?', '삭제', true); closeSheet(); assert.equal(await said, false); assert.equal(open.length, 0);
-    env.S.readerId = ''; confirmBox('메모 삭제', '이 메모를 삭제할까요?', '삭제', true); assert.equal(open.length, 0); assert.ok(env.history.state.sheet);
-  });
-
-  test(dir + ' a question asked in a native window (a memo being written) stands in it, for on the page it would lie beneath; else on the page', async () => {
-    const env = page(false), { confirmBox } = await loadPart(here, 'app-ui.js', env), find = env.document.querySelector, within = [];
-    let win = { appendChild: (w) => { within.push(w); } };
-    env.document.querySelector = (q) => (q === 'dialog[open]' ? win : find(q)); env.S.readerId = 'a';
-    const said = confirmBox('메모 버리기', '저장하지 않은 메모를 버릴까요?', '버리기', true);
-    assert.deepEqual([within.length, env.wraps.length], [1, 0]);
-    within[0].querySelector('.sheet').querySelector('.ok').onclick(); assert.equal(await said, true);
-    win = null; confirmBox('메모 삭제', '이 메모를 삭제할까요?', '삭제', true); assert.deepEqual([within.length, env.wraps.length], [1, 1]);
+    const env = page(), { confirmBox, sheet, closeSheet } = await loadPart(here, 'app-ui.js', env), ask = () => confirmBox('메모 버리기', '저장하지 않은 메모를 버립니다.', '버리기', true);
+    env.S.readerId = 'a'; sheet('<h2>설정</h2>'); const under = env.wraps[0];
+    let said = ask(); const box = env.wraps.at(-1); assert.deepEqual([env.wraps.length, box.open], [2, true]);
+    assert.equal(await ask(), false); assert.equal(env.wraps.length, 2);
+    box.close(); assert.equal(await said, false); assert.deepEqual(env.wraps, [under]);
+    closeSheet(); said = ask(); closeSheet(); env.wraps.at(-1).close(); assert.equal(await said, false);
   });
 
   test(dir + ' pressed on the lock it changes nothing under it: after the PIN the paper and the question stand as they were, and Back works as ever', async () => {
@@ -71,11 +63,14 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const box = env.wraps[0]; box.click = () => box.on.click({ target: { ...element(), closest: () => true } }); assert.equal(n, 2);
     locked.set(true); env.history.back(); env.history.back(); assert.equal(n, 0); unlock(); await null; assert.deepEqual([env.wraps, said, n, env.shared.lastDepth], [[box], undefined, 2, 2]);
     env.history.back(); await null; assert.deepEqual([said, n, env.S.view.folder], [null, 1, 'f']);
-    // a paper, and a question asked over it (it has no place in the history: a close request of its own)
-    env.history.pushState({ r: 'p1', depth: 2 }); env.shared.lastDepth = 2; env.S.readerId = 'p1'; env.wraps.length = 0; open = []; let yes; ui.confirmBox('메모 삭제', '이 메모를 삭제할까요?', '삭제', true).then((v) => { yes = v; });
-    locked.set(true); back(); await null; assert.deepEqual([env.wraps.length, yes, open.length], [1, undefined, 0]); env.history.back(); assert.deepEqual([closed, n], [[], 1]);
-    unlock(); assert.deepEqual([closed, n, open.length, env.shared.lastDepth], [[], 2, 1, 2]); back(); await null; assert.deepEqual([env.wraps.length, yes], [0, false]); env.history.back(); assert.deepEqual([closed, n], [['p1'], 1]);
-    ui.confirmBox('메모 삭제', '이 메모를 삭제할까요?', '삭제', true); env.S.readerId = 'p1'; const free = ui.backCloses(noop); locked.set(true); back(); free(); unlock(); assert.equal(open.length, 0, 'let go of meanwhile');
+    // a question, over the folder and over a paper: a step back is its 취소 alone, and what is under it stays; the lock closes it so too
+    const ask = () => { said = undefined; ui.confirmBox('메모 삭제', '메모를 삭제합니다.', '삭제', true).then((v) => { said = v; }); }; env.wraps.length = 0; open = [];
+    ask(); env.history.back(); await null; assert.deepEqual([said, env.wraps.length, n, env.S.view.folder, env.shared.lastDepth], [false, 0, 1, 'f', 1]);
+    env.history.pushState({ r: 'p1', depth: 2 }); env.shared.lastDepth = 2; env.S.readerId = 'p1';
+    ask(); env.history.back(); await null; assert.deepEqual([said, closed, n], [false, [], 2]);
+    ask(); locked.set(true); env.wraps[0].close(); env.history.back(); unlock(); await null; assert.deepEqual([said, closed, n, env.shared.lastDepth], [false, [], 2, 2]);
+    env.history.back(); assert.deepEqual([closed, n], [['p1'], 1]);
+    env.S.readerId = 'p1'; const free = ui.backCloses(noop); locked.set(true); back(); free(); unlock(); assert.equal(open.length, 0, 'let go of meanwhile');
   });
 
   test(dir + ' a paper that could not be opened leaves no empty place behind: the next Back leaves the folder it was tapped in', async () => {

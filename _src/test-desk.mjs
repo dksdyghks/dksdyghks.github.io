@@ -1,5 +1,6 @@
 // The touches of a computer on the shelf (app-desk.js), on the shipped picking, trash, move, view and rename code: Ctrl and Shift
 // with a click, the keys, a right click where nothing stands, papers carried with the mouse — and all that must not answer.
+import { brief } from './site/shelf/naming.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadShelf, live } from './lib-module-harness.mjs';
@@ -55,7 +56,7 @@ async function shelf(room, { at = 'ab.c/d..e/fghijk', papers = 3, platform = 'Wi
     api: { isOffline: () => cut, ops: async (ops) => { if (cut) throw new TypeError('Failed to fetch'); sent.push(copy(ops)); return { index: act(ops, copy(m.S.index)), results: ops.map(() => ({ ok: true })) }; } }, store: { get: async (s, k) => copy(kv.get(k)), put: async (s, k, v) => { kv.set(k, copy(v)); } },
     render: () => draw(), renderBg: () => draw(), toast: (t, ms, a) => said.push([t, a]), confirmBox: async (t, words) => { asked.push(words); return yes; }, promptBox: async (t, label, value) => { asked.push([t, value]); return yes === true ? '새 이름' : null; },
     openFile: (id) => opened.push(id), nav() {}, noteScroll() {}, scrollBackTo() {}, uploadBox: () => opened.push('upload'), uiGet: (k, d) => notes[k] ?? d, uiSet: (k, v) => { notes[k] = v; }, mfOn: () => marks, markFilter: 'all', getSelection: () => ({ removeAllRanges() { words = ''; } }),
-    menu: (rect, items) => new Promise((r) => { menus.push({ rect, items, words: items.map((x) => x[1] || x[0]).join(' | '), choose: r }); }), closeMenus: () => menus.at(-1).choose(null), titleText: (f) => f.name.replace(/\.pdf$/, ''), stem: (t) => t.replace(/\.pdf$/, ''), rid: (k) => k + '_new', MI: {}, wipFile: () => false, wipFolder: () => false,
+    menu: (rect, items) => new Promise((r) => { menus.push({ rect, items, words: items.map((x) => x[1] || x[0]).join(' | '), choose: r }); }), closeMenus: () => menus.at(-1).choose(null), titleText: (f) => f.name.replace(/\.pdf$/, ''), stem: (t) => t.replace(/\.pdf$/, ''), brief, shownName: (f) => f.name.replace(/\.pdf$/, ''), rid: (k) => k + '_new', MI: {}, wipFile: () => false, wipFolder: () => false,
   }, { expose: ['pickAll', 'step'] });
   Object.assign(m.S, { index: { updated: 1, folders, files, order: { top: { ids: folders.map((f) => f.id), at: 1, cells } } }, indexKnown: true, view: { kind: 'home', folder: null }, q: '', select: null }); draw(); m.paperDrag(content);
   const el = (x) => all.get(x), where = (x) => (typeof x === 'string' ? el(x).meta : x), P = { pointerType: 'mouse', pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 500, clientY: 400, detail: 1 };
@@ -139,10 +140,10 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     s.key('Delete', { down: true }); s.key('Delete', { repeat: true, down: true }); s.key('Delete', { repeat: true }); await wait(5);
     assert.deepEqual([s.sent.length, s.sent[0][0].op, s.sent[0][0].id, s.said.at(-1)[0]], [1, 'trashFolder', 'a', '휴지통으로 옮겼습니다']);
     await s.said.at(-1)[1].fn(); assert.deepEqual([s.sent.at(-1)[0].op, s.said.at(-1)[0]], ['restoreFolder', '되돌렸습니다']);
-    // what is picked, wherever the ring is; asked first for a folder with a paper in it, and for five
-    s.click('b', CTRL); s.click('1', CTRL); s.keys(D); s.key('Delete'); await wait(5); assert.deepEqual(s.sent.at(-1).map((o) => o.id).sort(), ['1', 'b']); assert.deepEqual([s.S.select, s.asked.length], [null, 0]);
-    s.yes = false; s.click('e', CTRL); s.key('Delete'); await wait(5); assert.equal(s.asked.length, 1); assert.deepEqual([s.sel(), s.sent.length], ['e', 3]);   // (no: nothing gone, still picked)
-    s.S.select = null; for (const x of 'fghij') s.click(x, CTRL); s.yes = true; s.key('Delete'); s.key('Delete'); await wait(5); assert.deepEqual([s.asked.length, s.sent.at(-1).length], [2, 5]);   // (asked once)
+    // what is picked, wherever the ring is; asked first, whatever it is
+    s.click('b', CTRL); s.click('1', CTRL); s.keys(D); s.key('Delete'); await wait(5); assert.deepEqual(s.sent.at(-1).map((o) => o.id).sort(), ['1', 'b']); assert.deepEqual([s.S.select, s.asked.length, s.asked.at(-1)], [null, 2, '파일 1개와 폴더 1개를 휴지통으로 옮깁니다. 7일 안에 되살릴 수 있습니다.']);
+    s.yes = false; s.click('e', CTRL); s.key('Delete'); await wait(5); assert.equal(s.asked.at(-1), '‘폴더 e’ 폴더와 안의 파일 1개를 휴지통으로 옮깁니다. 7일 안에 되살릴 수 있습니다.'); assert.deepEqual([s.sel(), s.sent.length], ['e', 3]);   // (no: nothing gone, still picked)
+    s.S.select = null; for (const x of 'fghij') s.click(x, CTRL); s.yes = true; s.key('Delete'); s.key('Delete'); await wait(5); assert.deepEqual([s.asked.length, s.sent.at(-1).length], [4, 5]);   // (asked once)
   });
   test(room + ' Enter right after Delete, as one answers a question: what goes is not opened, anything else is', async () => {
     const s = await shelf(room), eaten = (k, x) => !!s.key(k, { target: s.el(x).meta }).stopped; s.keys(D);
@@ -157,7 +158,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
   test(room + ' Delete and F2: a press of the mouse is no choice, till the ring shows it', async () => {
     const s = await shelf(room); s.down('1'); s.fire('pointerup', s.content); assert.equal(s.at(), '1');
     s.key('Delete'); await wait(5); assert.equal(s.sent.length, 0); assert.equal(s.at(), '1*'); s.key('Delete'); await wait(5); assert.equal(s.sent.length, 1);   // (the key made it show: the next one counts)
-    s.click('2', CTRL); s.click('3', CTRL); s.key('F2'); await wait(5); assert.equal(s.asked.length, 0);   // (two picked, no ring: which?)
+    s.click('2', CTRL); s.click('3', CTRL); s.key('F2'); await wait(5); assert.equal(s.asked.length, 1);   // (two picked, no ring: which?)
   });
   test(room + ' F2: the box of the menu, for the one with the ring or the only one picked', async () => {
     const s = await shelf(room); s.keys([D, R].join(' ')); s.key('F2'); await wait(5);

@@ -13,7 +13,7 @@ import { renderBg } from './app-draw.js';
 import { takeIndex } from './app-list.js';
 import { getBytes } from './app-reading.js';
 import { saveFile } from './app-share.js';
-import { toast } from './app-ui.js';
+import { toast, confirmBox } from './app-ui.js';
 
 const CSS_PX = 96 / 72, px = (pt) => (pt * CSS_PX).toFixed(2), hu = (n) => n / 100;   // (한글's unit: 1/100 pt)
 const DRAFT = 'hwp:draft:', ZOOM = 'hwp:zoom', KEEP_MS = 2500, KEEP_MAX = 15000;   // kept so long after the last stroke, and at the longest while the typing goes on
@@ -898,7 +898,7 @@ export class HwpView {
     return q;
   }
   key(e) {
-    this.shift = e.shiftKey; this.press = null; if (this.dead || document.querySelector('.sheet-wrap')) return;
+    this.shift = e.shiftKey; this.press = null; if (this.dead || document.querySelector('.sheet-wrap, .ask')) return;
     const cmd = e.ctrlKey || e.metaKey, k = e.key.toLowerCase(), mine = this.editing && !(e.target.closest && e.target.closest('input'));
     const go = (f) => { e.preventDefault(); f(); };
     if (cmd && k === 's') { e.preventDefault(); if (this.editing && !this.saved) this.save(); return; }
@@ -996,6 +996,9 @@ export async function openHwpFile(host, f, at = {}) {
   if (kept && kept.bytes) { try { doc = await openHwp(await all(kept.bytes)); draft = true; } catch (e) { /* the file itself */ } }
   if (!doc) doc = await openHwp(await all(await getBytes(f)));
   const v = new HwpView(host, f, doc, bytes, { draft, query: at.query });
-  if (draft) { v.setEditing(true); toast('저장하지 않은 내용을 이어서 엽니다', 9000, { label: '원래 파일 열기', fn: async () => { await store.del('kv', DRAFT + f.id); v.saved = true; at.again(); } }); }
+  if (draft) { v.setEditing(true); toast('저장하지 않은 내용을 이어서 엽니다', 9000, { label: '원래 파일 열기', fn: async () => {
+    if (!await confirmBox('원래 파일 열기', '저장하지 않은 내용을 지우고 원래 파일을 엽니다. 되돌릴 수 없습니다.', '지우고 열기', true) || v.dead) return;
+    await store.del('kv', DRAFT + f.id); v.saved = true; at.again();
+  } }); }
   return v;
 }

@@ -2851,7 +2851,7 @@ export class Reader {
     s.scrollBy({ top: dy, behavior: 'auto' }); return true;
   }
   key(e) {
-    if (!this.root.isConnected || this.memoDialog?.open || document.querySelector('.sheet-wrap')) return;
+    if (!this.root.isConnected || this.memoDialog?.open || document.querySelector('.sheet-wrap, .ask')) return;
     // Only the primary reader registers a document key handler. Route
     // shortcuts by the focused pane, including on a hardware iPad keyboard.
     const peer=this.peer, ref=peer?.root.contains(e.target);

@@ -9,13 +9,13 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const rd=Object.assign(Object.create(Reader.prototype),{
       pages:Array.from({length:1200},(_,n)=>({n,layer:{},el:{querySelector(){
         touched.push(n);return rd.pages[n].layer;
-      }}})),allMarks:[mark(3,'a'),mark(17,'b')],o:{},undoStack:[],walking:false,
+      }}})),allMarks:[mark(3,'a'),mark(17,'b')],o:{confirm:async()=>true},undoStack:[],walking:false,
       $:s=>s==='.rd-panel'?{hidden:true}:null,current:()=>({page:17}),
       drawMarks(p,ms){p.layer.ids=ms.map(m=>m.id)}
     });
     rd.allMarks.push(mark(undefined,'missing-page'));
     rd.drawAllMarks();touched.length=0;
-    rd.deleteMark('missing-page');
+    await rd.deleteMark('missing-page');
     assert.deepEqual(touched,[]);
     rd.addMarks([mark(43,'c'),mark(44,'d')]);
     assert.deepEqual(touched.sort((a,b)=>a-b),[43,44]);
@@ -26,7 +26,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     rd.undo();await rd.erase('page');
     assert.deepEqual(rd.pages[17].layer.ids,[]);rd.undo();
     assert.deepEqual(rd.pages[17].layer.ids,['b']);
-    rd.deleteMark('b');assert.deepEqual(rd.pages[17].layer.ids,[]);
+    await rd.deleteMark('b');assert.deepEqual(rd.pages[17].layer.ids,[]);
     assert.ok(!touched.includes(3));
     rd.pages[3].layer={};rd.setRemoteMarks([mark(3,'a'),mark(25,'z')]);
     assert.deepEqual(rd.pages[3].layer.ids,['a']);assert.deepEqual(rd.pages[25].layer.ids,['z']);

@@ -112,14 +112,15 @@ for(const dir of ['site/log','../log']){
     const rows=waits.map(w=>{const bs=[{},...(w[2]?[]:[{}])].map(b=>Object.assign(b,{addEventListener(_,f){b.press=f},focus(){}}));return {bs,querySelectorAll:()=>bs,remove(){this.gone=true},get isConnected(){return !this.gone},querySelector:()=>bs[0]}});
     const all=new Set(),more=waits[2]?{parentNode:{classList:all},addEventListener(_,f){more.press=f},remove(){more.gone=true}}:null;all.add=Set.prototype.add;
     const el={dataset:typed?{dirty:'1'}:{},querySelectorAll:()=>rows,querySelector:q=>q==='.dr-more'?more:rows.find(r=>!r.gone)?.bs[0]},no=()=>{},said=[];
-    const f=run({$,s:{el},post:null,isNew:true,waits,confirm(q){asked.push(q);return yes},draftRead:k=>!gone.includes(k),worth:d=>!!d.title,draftSlot:()=>'new~'+ ++n,draftHold:k=>()=>freed.push(k),draftDrop:k=>gone.push(k),save(k,t){if(!full)kept[k]=t.title;return !full},
-      ed:{focus(){},querySelector:q=>q==='.ed-fig:not([data-key])'&&notUp||null},caretIn:no,toast:m=>said.push(m),text:no,curCover:no,syncChips:no,growT:no,dirty:no,fill:no},"let did='new~0',id='fresh',sent=false,lost=null,free=draftHold(did),rev='',researchKey='',coverKey='',stretch='t';const undos=[1,2],redos=[3],keep=()=>save(did,snap());"+
+    const f=run({$,s:{el},post:null,isNew:true,waits,ask:async(t,x)=>{asked.push(x);return yes},named:t=>`‘${t}’ `,draftName:d=>d.title,draftRead:k=>!gone.includes(k),worth:d=>!!d.title,draftSlot:()=>'new~'+ ++n,draftHold:k=>()=>freed.push(k),draftDrop:k=>gone.push(k),save(k,t){if(!full)kept[k]=t.title;return !full},
+      ed:{focus(){},querySelectorAll:q=>q==='.ed-fig:not([data-key])'&&notUp?[1]:[]},caretIn:no,toast:m=>said.push(m),text:no,curCover:no,syncChips:no,growT:no,dirty:no,fill:no},"let done=false,did='new~0',id='fresh',sent=false,lost=null,free=draftHold(did),rev='',researchKey='',coverKey='',stretch='t';const undos=[1,2],redos=[3],keep=()=>save(did,snap());"+
       section('const snap =','const status =')+section('const cards =','const closeAsk ='),'undos,redos,now:()=>[did,researchKey],post:()=>[id,sent&&!!lost],take,snap');
     return {rows,more,all,kept,gone,freed,asked,said,at,title:()=>at['f-title'].value,...f};
   }
-  it('every draft waiting has its row: one thrown away is that one alone, one taken up lets no word go and is where 실행 취소 ends',()=>{
+  it('every draft waiting has its row: one thrown away is that one alone, one taken up lets no word go and is where 실행 취소 ends',async()=>{
     const d=title=>({title,body:'본문',saved:1}),note='research-'+'0a'.repeat(16),w=offered([['new~a',d('하나')],['new~b',d('둘')],[note,d('셋')]],'막 쓴 말'),[a,b,c]=w.rows;
-    a.bs[1].press();assert.deepEqual(w.gone,['new~a']);assert.equal(w.title(),'막 쓴 말');
+    const kept=offered([['new~a',d('하나')]],'',false,false,false);await kept.rows[0].bs[1].press();assert.deepEqual([kept.gone,kept.asked,!!kept.rows[0].gone],[[],['‘하나’ 초안을 버려요. 되돌릴 수 없어요.'],false]);   // (취소: it waits on)
+    await a.bs[1].press();assert.deepEqual(w.gone,['new~a']);assert.equal(w.title(),'막 쓴 말');
     c.bs[0].press();
     assert.deepEqual(w.kept,{'new~0':'막 쓴 말','new~1':'셋'});assert.deepEqual(w.freed,['new~0']);assert.deepEqual(w.gone,['new~a',note]);
     assert.deepEqual([w.title(),w.undos.length,w.redos.length,...w.now()],['셋',0,0,'new~1',note]);          // (a note from 1502 is asked about before it is made public)
@@ -133,26 +134,31 @@ for(const dir of ['site/log','../log']){
     const shown=waits=>Function('waits','esc','draftName','mdLabel','return `'+section('${waits.map(','<div class="row2')+'`')(waits,x=>x,x=>x.title,()=>'12월 22일').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
     assert.deepEqual([[],[['',d('하나')]],[['',d('하나')],['',d('둘'),true]]].map(shown),['','쓰던 글이 있어요 · 12월 22일 이어 쓰기 버리기','하나 · 12월 22일 이어 쓰기 버리기 둘 · 12월 22일 · 다른 탭 이어 쓰기']);
   });
-  it('more than two drafts: the rest wait under one button that says how many, and goes when there are none behind it',()=>{
+  it('more than two drafts: the rest wait under one button that says how many, and goes when there are none behind it',async()=>{
     const d=title=>({title,body:'본문',saved:1}),w=offered(['하나','둘','셋','넷'].map((t,i)=>['new~'+'abcd'[i],d(t)]));
-    w.rows[0].bs[1].press();assert.equal(w.more.textContent,'초안 1개 더 보기');assert.ok(!w.more.gone);
-    w.rows[1].bs[1].press();assert.ok(w.more.gone);
+    await w.rows[0].bs[1].press();assert.equal(w.more.textContent,'초안 1개 더 보기');assert.ok(!w.more.gone);
+    await w.rows[1].bs[1].press();assert.ok(w.more.gone);
     const o=offered(['하나','둘','셋'].map((t,i)=>['new~'+'abc'[i],d(t)]));o.more.press();assert.deepEqual([o.all.has('all'),o.more.gone],[true,true]);
     const t=offered(['하나','둘','셋'].map((t,i)=>['new~'+'abc'[i],d(t)]));t.rows[1].bs[0].press();assert.deepEqual([t.more.gone,t.rows.every(r=>r.gone),t.title()],[true,true,'둘']);
   });
-  it('a draft sent once without an answer goes on as that same post, never as a second one; a copy of one another window has is its own',()=>{
+  it('a draft sent once without an answer goes on as that same post, never as a second one; a copy of one another window has is its own',async()=>{
     const d={title:'보낸 글',id:'sentonce01'},up=(row,gone)=>{const w=offered([row]);if(gone)w.gone.push(row[0]);w.rows[0].bs[0].press();return w.post()};
     assert.deepEqual([up(['new~a',d]),up(['new~a',d,true]),up(['new~a',d],true),up(['new~a',{title:'처음'}])],[['sentonce01',true],['fresh',false],['fresh',false],['fresh',false]]);
     const w=offered([]);w.take(['',d]);assert.deepEqual(w.post(),['sentonce01',true]);                       // (a note from 1502, asked about before the window opened)
-    assert.match(js,/draftRead\(k\)\s*&&\s*!isUp\(draftRead\(k\)\)\s*&&\s*confirm\(/);
   });
-  it('a photograph not up yet is in no draft: that is said before the window is closed or another draft taken up',()=>{
-    const no=offered([['new~a',{title:'하나'}]],'막 쓴 말',false,true,false);no.rows[0].bs[0].press();assert.deepEqual([no.title(),no.asked],['막 쓴 말',['이어 쓸까요? 올라가지 않은 사진은 남지 않아요']]);
-    const yes=offered([['new~a',{title:'하나'}]],'막 쓴 말',false,true);yes.rows[0].bs[0].press();assert.equal(yes.title(),'하나');
-    const closing=(notUp,secret,done=false,words=true,room=true)=>{const asked=[];let shut=0;run({s:{el:{dataset:{dirty:'1'}},close(){shut++}},saving:false,done,snap:()=>({private:secret}),worth:()=>words,keep:()=>words&&room,confirm:q=>!asked.push(q),notUp:()=>notUp},section('const closeAsk =','const vis ='),'closeAsk').closeAsk();assert.equal(shut,asked.length?0:1);return asked[0]};
-    assert.deepEqual([closing(true),closing(false),closing(false,true)],['닫을까요? 올라가지 않은 사진은 남지 않아요','닫을까요? 쓰던 내용은 이 기기에 남아 있어요','닫을까요? 비공개 초안은 이 탭을 닫으면 사라져요.']);
-    assert.deepEqual([closing(true,false,false,false),closing(false,false,false,false),closing(true,false,false,true,false)],['닫을까요? 올라가지 않은 사진은 남지 않아요',undefined,'임시저장에 실패했어요. 변경 내용을 버리고 닫을까요?']);   // (a photograph alone; nothing at all; no room for the words)
-    assert.equal(closing(true,false,true),undefined);                                                // (closed or saved already, pressed again as it fades: nothing to ask)
+  it('the question before something is lost: its yes takes no press in the first moment, wherever it falls; a second question is never put over it',async()=>{
+    let at=0,shut=0,s;const btn=()=>({on:{},addEventListener(t,f){this.on[t]=f},focus(){}}),x=btn(),y=btn();
+    const f=run({Date:{now:()=>at},esc:x=>x,sheet:()=>s={el:{setAttribute(){},addEventListener(){},querySelectorAll:()=>[x,y]},close(){shut++;s.onclose()}}},section('let asking = false','const askGone'),'ask');
+    let no=f.ask('영구 삭제','…','영구 삭제');assert.equal(await f.ask('또','',''),false);at=200;y.on.click();assert.equal(shut,0);x.on.click();assert.equal(await no,false);
+    const yes=f.ask('영구 삭제','…','영구 삭제');at+=700;y.on.click();assert.equal(await yes,true);
+  });
+  it('a photograph not up yet is in no draft: that is said before the window is closed or another draft taken up',async()=>{
+    const no=offered([['new~a',{title:'하나'}]],'막 쓴 말',false,true,false);await no.rows[0].bs[0].press();assert.deepEqual([no.title(),no.asked],['막 쓴 말',['아직 올라가지 않은 사진 1장이 사라져요. 되돌릴 수 없어요.']]);
+    const yes=offered([['new~a',{title:'하나'}]],'막 쓴 말',false,true);await yes.rows[0].bs[0].press();assert.equal(yes.title(),'하나');
+    const closing=async(notUp,secret,done=false,words=true,room=true)=>{const asked=[];let shut=0;await run({s:{el:{dataset:{dirty:'1'}},close(){shut++}},saving:false,done,snap:()=>({private:secret}),worth:()=>words,keep:()=>words&&room,ask:async(t,x)=>!asked.push(x),notUp:()=>+notUp},section('const closeAsk =','const vis ='),'closeAsk').closeAsk();assert.equal(shut,asked.length?0:1);return asked[0]};
+    assert.deepEqual([await closing(true),await closing(false),await closing(false,true)],['아직 올라가지 않은 사진 1장이 사라져요. 되돌릴 수 없어요.','쓰던 내용은 이 기기에 초안으로 남아요.','쓰던 내용은 초안으로 남아요. 비공개 초안은 이 탭을 닫으면 사라져요.']);
+    assert.deepEqual([await closing(true,false,false,false),await closing(false,false,false,false),await closing(true,false,false,true,false)],['아직 올라가지 않은 사진 1장이 사라져요. 되돌릴 수 없어요.',undefined,'임시저장에 실패했어요. 닫으면 쓰던 내용이 사라지고, 되돌릴 수 없어요.']);   // (a photograph alone; nothing at all; no room for the words)
+    assert.equal(await closing(true,false,true),undefined);                                                // (closed or saved already, pressed again as it fades: nothing to ask)
   });
   it('수정 opens the post as it stands now, come with the key, not as this page has kept it',async()=>{
     const press=async(kept,ok=true)=>{const did=[];let f;run({post:{id:'a',rev:'r1',body:'어제'},askPass:async(_,id)=>{did.push('asked '+id);return ok},keptPost:()=>kept,drawPost:p=>did.push('drawn '+p.body),editor:p=>did.push('editor '+p.body),
@@ -161,17 +167,18 @@ for(const dir of ['site/log','../log']){
     assert.deepEqual(await press(null),['asked a','editor 어제']);assert.deepEqual(await press(null,false),['asked a']);
   });
   it('a post put in the trash leaves the words waiting for it on this device: brought back, it has them; 영구 삭제 of the post lets them go',async()=>{
-    const press=async how=>{let f;const held=['p~a','p~b'],env={post:{id:'p'},posts:[],askPass:async()=>true,askDelete:async()=>how,ownCall:async()=>{},dropPost(){},draftSlots:()=>[...held],draftDrop:k=>held.splice(held.indexOf(k),1),keepListO(){},toast(){},go(){},fail(e){throw e},
+    const press=async (how,sure=true)=>{let f;const held=['p~a','p~b'],env={askGone:async()=>sure,post:{id:'p'},posts:[],askPass:async()=>true,askDelete:async()=>how,ownCall:async()=>{if(!sure)throw Error('nothing goes before the yes')},dropPost(){},draftSlots:()=>[...held],draftDrop:k=>held.splice(held.indexOf(k),1),keepListO(){},toast(){},go(){},fail(e){throw e},
       document:{getElementById:()=>({addEventListener(_,g){f=g}})}};run(env,section("document.getElementById('del').addEventListener('click'",'function focusTitle(').replace(/\}\s*(\/\/.*\s*)*$/,''),'');await f();return held};
-    assert.deepEqual(await press('trash'),['p~a','p~b']);assert.deepEqual(await press('purge'),[]);
+    assert.deepEqual(await press('trash'),['p~a','p~b']);assert.deepEqual(await press('purge'),[]);assert.deepEqual(await press('purge',false),['p~a','p~b']);
   });
   it('영구 삭제 in 휴지통 leaves the words waiting for the post, which may stand again; one put back elsewhere is said to stand, and 휴지통 and the list are read again',async()=>{
-    const go=async refused=>{
+    const go=async (refused,sure=true)=>{
       const node=()=>({on:{},addEventListener(k,f){this.on[k]=f},classList:{add(){}},querySelectorAll:()=>[]}),del=node(),li={...node(),dataset:{id:'p'},querySelector:q=>q==='[data-d]'?del:node()},body={...node(),querySelectorAll:()=>[li]};
-      const asked=[],said=[],held=['p~a'],env={sheet:()=>({el:{querySelector:q=>q==='.bin-body'?body:q==='.bin-art'?{firstChild:node()}:node()},close(){}}),basket:()=>'',ICON:{},esc:x=>x,tie:x=>x,goneOn:()=>'',leftPill:()=>'',confirm:()=>true,params:()=>({}),
+      const asked=[],said=[],held=['p~a'],env={sheet:()=>({el:{querySelector:q=>q==='.bin-body'?body:q==='.bin-art'?{firstChild:node()}:node()},close(){}}),basket:()=>'',ICON:{},esc:x=>x,tie:x=>x,goneOn:()=>'',leftPill:()=>'',askGone:async x=>{if(!sure)said.push(x.title);return sure},params:()=>({}),
         ownCall:async(_,path,o)=>{asked.push((o?.method||'GET')+' '+path);if(refused&&o)throw {status:409};return {posts:[{id:'p',title:'글',until:1}]}},
         draftSlots:()=>[...held],draftDrop:k=>held.splice(held.indexOf(k),1),loadList:async()=>{asked.push('list');return true},refreshVisibleList(){asked.push('drawn')},toast:t=>said.push(t),fail(e){throw e},setTimeout:f=>f()};
       await run(env,section('async function trashSheet(','let noteUnread'),'trashSheet').trashSheet();await tick();await del.on.click();await tick();return {asked,said,held}};
+    assert.deepEqual(await go(false,false),{asked:['GET /log/trash'],said:['글'],held:['p~a']});   // (취소: it stays there)
     assert.deepEqual(await go(false),{asked:['GET /log/trash','DELETE /log/trash/p','GET /log/trash'],said:['영구 삭제했어요'],held:['p~a']});
     const r=await go(true);assert.deepEqual([r.said,r.held],[['같은 글이 이미 목록에 있어요'],['p~a']]);assert.deepEqual([...r.asked].sort(),['DELETE /log/trash/p','GET /log/trash','GET /log/trash','drawn','list']);
   });
@@ -238,19 +245,20 @@ for(const dir of ['site/log','../log']){
   it('every act in the body is set down before it is done',()=>{
     for(const [a,b] of [['function fmtBlock(','function addRule('],['function addRule(','function bold('],['function bold(','Object.values(fb)'],['function sizeRow(','const outside ='],['async function putPhotos(','async function upOne('],["ed.addEventListener('paste'","ed.addEventListener('dragstart'"]])
       assert.match(section(a,b),/\bmark\(\)/,a);
-    assert.match(js,/ed\.addEventListener\('compositionstart',\s*\(e\)\s*=>\s*\{\s*if\s*\(e\.target === ed\)\s*mark\('t'\)/);assert.equal(js.match(/'\.ed-x'\)\.addEventListener\('click',\s*\(\)\s*=>\s*\{\s*mark\(\)/g).length,2);
+    assert.match(js,/ed\.addEventListener\('compositionstart',\s*\(e\)\s*=>\s*\{\s*if\s*\(e\.target === ed\)\s*mark\('t'\)/);assert.match(js,/'\.ed-x'\)\.addEventListener\('click',\s*\(\)\s*=>\s*\{\s*mark\(\)/);
     assert.match(js,/mark\(\);\s*coverKey\s*=\s*f\.dataset\.key/);
   });
-  it('a photograph\'s × says so and offers it back: the very same one, where it was, once, whatever was typed meanwhile',()=>{
-    const taken=(...kids)=>{
-      const f=photo('a.jpg'),x=new N('button'),ed=page(...kids.map(k=>k===photo?f:k)),marks=[],said=[],view={hidden:true};f.querySelector=()=>x;
-      run({f,ed,line,view,$:()=>({click(){view.hidden=true}}),mark(){marks.push(words(ed))},dirty(){},toast:(...a)=>said.push(a)},'let done=false;'+section("f.querySelector('.ed-x').addEventListener('click'",'return f;'),'');
-      x.on.click();return {ed,f,marks,said,view,back:said[0][2]};
+  it('a photograph\'s × says so and offers it back: the very same one, where it was, once, whatever was typed meanwhile',async()=>{
+    let sure=true;const taken=async(...kids)=>{
+      const f=photo('a.jpg'),x=new N('button'),ed=page(...kids.map(k=>k===photo?f:k)),marks=[],said=[],view={hidden:true};f.querySelector=q=>q==='.ed-cap'?{value:''}:x;
+      run({ask:async()=>sure,named:()=>'',f,ed,line,view,$:()=>({click(){view.hidden=true}}),mark(){marks.push(words(ed))},dirty(){},toast:(...a)=>said.push(a)},'let done=false;'+section("f.querySelector('.ed-x').addEventListener('click'",'return f;'),'');
+      await x.on.click();return {ed,f,marks,said,view,back:said[0]?.[2]};
     };
-    const w=taken(line('위'),photo,line(),line('아래'));assert.deepEqual(words(w.ed),['위','아래']);assert.deepEqual(w.marks,[['위','a.jpg','','아래']]);assert.deepEqual(w.said[0].slice(0,2),['사진을 뺐어요','되돌리기']);
+    sure=false;const no=await taken(line('위'),photo,line());assert.deepEqual([words(no.ed),no.marks,no.said],[['위','a.jpg',''],[],[]]);sure=true;   // (취소: untouched)
+    const w=await taken(line('위'),photo,line(),line('아래'));assert.deepEqual(words(w.ed),['위','아래']);assert.deepEqual(w.marks,[['위','a.jpg','','아래']]);assert.deepEqual(w.said[0].slice(0,2),['사진을 뺐어요','되돌리기']);
     w.ed.childNodes[1].childNodes[0].data='아래 더 씀';w.back();assert.deepEqual(words(w.ed),['위','a.jpg','','아래 더 씀']);assert.equal(w.ed.childNodes[1],w.f);
     w.back();assert.equal(w.ed.childNodes.length,4);assert.equal(w.marks.length,2);
-    const z=taken(line('위'),photo,line());z.view.hidden=false;z.back();assert.deepEqual([words(z.ed),z.view.hidden],[['위','a.jpg',''],true]);   // (pressed in the preview: back to the words, where it is seen)
+    const z=await taken(line('위'),photo,line());z.view.hidden=false;z.back();assert.deepEqual([words(z.ed),z.view.hidden],[['위','a.jpg',''],true]);   // (pressed in the preview: back to the words, where it is seen)
   });
 
   it('되돌리기 goes with the window it is for',()=>{

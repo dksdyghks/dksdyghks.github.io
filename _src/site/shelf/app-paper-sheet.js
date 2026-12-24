@@ -1263,7 +1263,10 @@ function campusSec(sec) {
   paint();
   sec.onclick = (e) => {
     const x = e.target.closest('[data-campus-x]');
-    if (x) { const m = campusAll(); delete m[x.dataset.campusX]; uiSet('campus', m); paint(); return; }
+    if (x) {
+      const id = x.dataset.campusX, put = (en) => { const m = campusAll(); if (en) m[id] = en; else delete m[id]; uiSet('campus', m); document.querySelector('.pp-home > .pp-campus')?._paint?.(); }, en = campusAll()[id];
+      put(); toast('목록에서 뺐습니다', 5000, { label: '되돌리기', fn: () => put(en) }); return;
+    }
     const r = e.target.closest('[data-campus]');
     if (r) { const en = campusAll()[r.dataset.campus]; if (en && en.x) kciSheet(en.x); }
   };

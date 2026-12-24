@@ -1,6 +1,7 @@
 // The reader's page number, jumps and side panel (part of the Reader, reader.js): the page shown and the way back, the tools'
 // actions, the 목차·표시 panel and where the reading is in it, the reading notes kept beside a paper, and a place flashed
 // when a jump lands on it.
+import { brief } from './naming.js';
 import { ICON, clamp, el, esc, readOrder, uid } from './reader.js';
 import * as memoStore from './store.js';
 
@@ -412,7 +413,7 @@ export class ReaderPanel {
     if (op === 'go') { this.leave(); if (this.panelOver()) this.setPanel(false); this.scrollToPage(m.p,m.y,false,m.rect); return; }
     if (op === 'copy') { this.copy(this.memoText(m)); return; }
     if (op === 'edit') { this.editMemo(m); return; }
-    if (op === 'delete' && await this.o.confirm('메모 삭제','이 메모를 삭제할까요?','삭제')) {
+    if (op === 'delete' && await this.o.confirm('메모 삭제',`‘${brief(m.body)}’ 메모를 삭제합니다. 되돌릴 수 없습니다.`,'삭제')) {
       try {
         this.memos = await memoStore.changeReadingMemo(this.memoKey(),m.id,null,m.rev);
         this.o.onNotebookChange?.();
@@ -459,8 +460,8 @@ export class ReaderPanel {
     form.oninput=()=>this.memoLeft(place,changed() && {at:anchor,body:body.value,topics:topics.value});
     const end = () => { d.close(); d.remove(); if (this.memoDialog === d) this.memoDialog = null; };
     const discard = async () => {
-      if (save.disabled || d.querySelector('.sheet-wrap')) return;
-      if (changed() && !await this.o.confirm('메모 버리기','저장하지 않은 메모를 버릴까요?','버리기')) return;
+      if (save.disabled) return;
+      if (changed() && !await this.o.confirm('메모 버리기',old ? '저장하지 않은 변경을 버립니다. 저장해 둔 메모는 그대로입니다.' : `${body.value.trim() ? `‘${brief(body.value)}’ ` : '이 '}메모를 저장하지 않고 버립니다. 되돌릴 수 없습니다.`,'버리기')) return;
       this.memoLeft(place);
       end();
     };

@@ -477,6 +477,9 @@ ok(!(await bucket.head('files/' + id + '.pdf')) && !(await bucket.head('marks/' 
   const oldKey = 'backup/marks/' + pid + '/' + (Date.now() - 61 * 86400e3) + '.json';
   await bucket.put(oldKey, '{"marks":[]}', { customMetadata: { updated: '1', n: '1' } });
   await yesterday(); await put([mk(6, Date.now())]);
+  const had = (await hist()).length, n = live((await call('/marks/' + pid, {}, T).then(j)));
+  y = await put([1, 2, 3, 4, 5, 6].map((i) => ({ id: 'm' + i, del: true, t: Date.now() + 5000 })));
+  ok(live(y) === 0 && (await hist()).length === had + 1 && (await hist())[0].n === n, 'the last mark taken away later the same day: how it was is kept too');
   ok(!(await bucket.head(oldKey)), 'kept versions older than 60 days are let go');
   // the library: kept as it was before the day's first change
   const ix = await (await bucket.get('lib/index.json')).json(); ix.snap = '2000-01-01'; await bucket.put('lib/index.json', JSON.stringify(ix));

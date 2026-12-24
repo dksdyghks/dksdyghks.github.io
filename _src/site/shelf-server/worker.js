@@ -3101,10 +3101,12 @@ async function putMarks(req, env, id) {
   const body = await readJSON(req);
   const incoming = (Array.isArray(body.marks) ? body.marks : []).slice(0, 20000).map(cleanMark).filter(Boolean);
   return await marksChange(env, id, async (cur, keep, today) => {
-    if (cur.snap !== today && liveCount(cur.marks)) await keep();   // the day's first change: keep how it was
     const byId = new Map(cur.marks.map((x) => [x.id, x]));
     for (const x of incoming) { const old = byId.get(x.id); if (!old || x.t >= old.t) byId.set(x.id, x); }
-    return [...byId.values()].filter((x) => !x.del || x.t > Date.now() - 120 * 86400e3);   // forget deletions after four months
+    const marks = [...byId.values()].filter((x) => !x.del || x.t > Date.now() - 120 * 86400e3);   // forget deletions after four months
+    // the day's first change, and one that takes the last mark away: keep how it was
+    if (liveCount(cur.marks) && (cur.snap !== today || !liveCount(marks))) await keep();
+    return marks;
   });
 }
 

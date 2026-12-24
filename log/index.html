@@ -1,5 +1,5 @@
 <!doctype html>
-<html data-v="a83d6f5696" lang="ko">
+<html data-v="16e90e9693" lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -60,7 +60,7 @@
     var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = a + '/api/log/img/' + encodeURIComponent(m[1]); l.setAttribute('fetchpriority', 'high'); document.head.appendChild(l); } catch (e) {} });
   /* the owner's tools show only when the Log was opened by its door (the trees at the foot of the homepage); this tab only */
   try { if (sessionStorage.getItem('log:tools') === '1') document.documentElement.classList.add('own'); } catch (e) {} })();</script>
-<script type="module" src="log.js?v=0333413118"></script>
+<script type="module" src="log.js?v=186b78ee6b"></script>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-0.86ee16c1.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-1.cd03b758.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-2.8f29413d.woff2" crossorigin>
@@ -499,6 +499,12 @@ transition: background-color .2s var(--ease-q), color .2s var(--ease-q), box-sha
 .pin .err{ min-height: 1.4em; margin: 10px 0 0; }
 .pin-btns{ display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
 .pin-btns .btn{ min-width: 96px; }
+.scrim:has(+ .ask){ z-index: 21; }
+.sheet.ask{ width: min(400px, 100%); }
+.ask p{ margin: 0; font-size: 15px; line-height: 1.6; color: var(--ink-2); text-wrap: balance; }
+.ask .pin-btns{ margin-top: 20px; }
+.ask .btn{ flex: 1; min-height: 48px; }
+.sheet.ask .btn.danger{ color: var(--danger); }
 .pin.shake{ animation: shake .4s; }
 @keyframes shake { 20%, 60% { translate: -8px 0; } 40%, 80% { translate: 8px 0; } }
 .toast{ position: fixed; left: 50%; bottom: calc(32px + env(safe-area-inset-bottom, 0px)); z-index: 30; translate: -50% 20px; opacity: 0; padding: 11px 18px; border-radius: var(--pill);

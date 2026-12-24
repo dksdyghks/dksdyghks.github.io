@@ -233,20 +233,22 @@ async function settings() {
   $('.mk-names', box).addEventListener('compositionend', (e) => { if (e.target.dataset.mk) e.target.dispatchEvent(new Event('input', { bubbles: true })); });
   $('.keep', box).onchange = (e) => { if (e.target.name !== 'keep') return; S.prefs.keep = e.target.value; store.put('kv', 'prefs', S.prefs); prefetch(); };
   $('.clear-local', box).onclick = async () => {
-    if (!(await confirmBox('받아 둔 파일 비우기', '이 기기의 사본만 지웁니다. 올린 파일과 표시는 그대로입니다.', '비우기'))) return;
+    if (!(await confirmBox('받아 둔 파일 비우기', '이 기기의 사본만 지웁니다. 올린 파일과 표시는 그대로입니다.', '비우기', true))) return;
     await store.clear('files'); S.cached = new Set(); render(); closeSheet(); toast('비웠습니다');
   };
   const ec = $('.err-copy', box); if (ec) ec.onclick = () => copyText(errText());
   $('.signout', box).onclick = signOutHere;
   try {
     const devs = await api.devices();
-    $('.devs', box).innerHTML = devs.map((d) => `<li><span><b>${esc(d.name)}</b>${d.current ? ' <em>이 기기</em>' : ''}<small>${d.kind === 'inbox' ? (d.seen ? '마지막으로 넣은 때 ' + ago(d.seen) : '아직 쓰지 않음') : '마지막 사용 ' + ago(d.seen)}</small></span>${d.current ? '' : `<button class="btn small ghost" data-drop="${d.id}">로그아웃시키기</button>`}</li>`).join('');
+    $('.devs', box).innerHTML = devs.map((d) => `<li><span><b>${esc(d.name)}</b>${d.current ? ' <em>이 기기</em>' : ''}<small>${d.kind === 'inbox' ? (d.seen ? '마지막으로 넣은 때 ' + ago(d.seen) : '아직 쓰지 않음') : '마지막 사용 ' + ago(d.seen)}</small></span>${d.current ? '' : `<button class="btn small ghost" data-drop="${d.id}">${d.kind === 'inbox' ? '끊기' : '로그아웃시키기'}</button>`}</li>`).join('');
     $('.devs', box).onclick = async (e) => {
       const b = e.target.closest('[data-drop]'); if (!b) return;
-      if (!(await confirmBox('기기 로그아웃', '그 기기는 다시 비밀번호를 넣어야 책장을 열 수 있습니다.', '로그아웃시키기', true))) return;
+      const d = devs.find((x) => String(x.id) === b.dataset.drop), key = d.kind === 'inbox';
+      if (!(await (key ? confirmBox('공유 키 끊기', `‘${d.name}’ 키로는 더 이상 책장에 넣을 수 없습니다. 다시 쓰려면 새 키를 만들어야 합니다.`, '끊기', true)
+        : confirmBox('기기 로그아웃', `‘${d.name}’ 기기는 다시 비밀번호를 넣어야 책장을 열 수 있습니다.`, '로그아웃시키기', true)))) return;
       try { await api.dropDevice(b.dataset.drop); }
-      catch (e) { toast(offline(e) ? unreached('로그아웃시킬 수 있습니다') : '그 기기를 로그아웃시키지 못했습니다. 다시 해 주세요.', 4200); return; }
-      b.closest('li').remove(); toast('로그아웃시켰습니다');
+      catch (e) { toast(offline(e) ? unreached('로그아웃시킬 수 있습니다') : key ? '공유 키를 끊지 못했습니다. 다시 해 주세요.' : '그 기기를 로그아웃시키지 못했습니다. 다시 해 주세요.', 4200); return; }
+      b.closest('li').remove(); toast(key ? '공유 키를 끊었습니다' : '로그아웃시켰습니다');
     };
   } catch (e) { $('.devs', box).innerHTML = `<li class="none">${offline(e) ? unreached('볼 수 있습니다', '열어 보세요') : '지금은 기기 목록을 불러오지 못했습니다'}</li>`; }
 }

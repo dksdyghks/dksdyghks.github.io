@@ -14,11 +14,12 @@ import { copyText, fgWait } from './app-tables.js';
 import { uploadBox } from './app-upload.js';
 import { openFile } from './app-reading.js';
 import { shareSheet } from './app-share.js';
-import { mergeMarks, loadMarks, saveMarks, marksBack } from './app-marks.js';
+import { mergeMarks, loadMarks, saveMarks, pushMarks, marksBack } from './app-marks.js';
 import { OCR, ocrRun, needsOcr, isScan, ocrQueue } from './app-ocr.js';
 import { infoOf, paperLineText, citeOf, citeReady, citeCopy, offerOf, checkSheet, renameFile } from './app-paper-info.js';
 import { itemMenu, moveMany, slide } from './app-move.js';
 import { orderSheet } from './app-order.js';
+import { brief } from './naming.js';
 import { pour } from './arrange.js';
 import { asIcons, setFolderView, colorSheet } from './app-folders.js';
 import { wipFile, wipFolder, wipToggle } from './app-wip.js';
@@ -87,8 +88,8 @@ function onContentClick(e) {
   const ab = t.closest('[data-attic-back]'); if (ab) { atticBack(ab.dataset.atticBack); return; }
   const r = t.closest('[data-restore]'); if (r) { doOps([{ op: 'restoreFile', id: r.dataset.restore }], '되살렸습니다'); return; }
   const rf = t.closest('[data-restore-folder]'); if (rf) { doOps([{ op: 'restoreFolder', id: rf.dataset.restoreFolder }], '되살렸습니다'); return; }
-  const p = t.closest('[data-purge]'); if (p) { confirmBox('영구 삭제', '이 파일과 표시를 휴지통에서 지웁니다. 60일 동안은 보관고에서 되살릴 수 있습니다.', '영구 삭제', true).then((ok) => ok && doOps([{ op: 'purgeFile', id: p.dataset.purge }], '지웠습니다')); return; }
-  const pf = t.closest('[data-purge-folder]'); if (pf) { confirmBox('영구 삭제', '이 폴더와 안의 파일을 휴지통에서 지웁니다. 파일은 60일 동안 보관고에서 되살릴 수 있습니다.', '영구 삭제', true).then((ok) => ok && doOps([{ op: 'purgeFolder', id: pf.dataset.purgeFolder }], '지웠습니다')); return; }
+  const p = t.closest('[data-purge]'); if (p) { askPurge({ file: p.dataset.purge }).then((ok) => ok && doOps([{ op: 'purgeFile', id: p.dataset.purge }], '지웠습니다')); return; }
+  const pf = t.closest('[data-purge-folder]'); if (pf) { askPurge({ folder: pf.dataset.purgeFolder }).then((ok) => ok && doOps([{ op: 'purgeFolder', id: pf.dataset.purgeFolder }], '지웠습니다')); return; }
   const mm = t.closest('[data-menu]'); if (mm) { const b = mm.getBoundingClientRect(); fileMenu(mm.dataset.menu, b.right, b.bottom); return; }
   const chk = t.closest('[data-chk]'); if (chk && !S.select) { checkSheet(chk.dataset.chk); return; }   // (확인 필요 on a row)
   // (확인 필요 is a small chip: a finger's tap just beside it — within 12px above or below, 8px to a side — is a tap on it, not on
@@ -155,7 +156,7 @@ async function toolDo(t, b) {
   } else if (t === 'move' && S.select) {
     moveMany(b, [...S.select.files], [...S.select.folders]);
   } else if (t === 'empty') {
-    if (await confirmBox('휴지통 비우기', '휴지통의 모든 파일과 폴더를 지웁니다. 파일은 60일 동안 보관고에서 되살릴 수 있습니다.', '모두 지우기', true)) doOps([{ op: 'emptyTrash' }], '휴지통을 비웠습니다');
+    if (await askPurge({})) doOps([{ op: 'emptyTrash' }], '휴지통을 비웠습니다');
   }
 }
 
@@ -176,16 +177,28 @@ async function fileMenu(id, x, y) {
   else if (k === 'ocr') { if (OCR.id === f.id) return; if (ocrRun) { toast('다른 스캔본을 읽는 중입니다. 끝나면 이어서 읽습니다'); return; } toast('글자를 읽기 시작했습니다'); ocrQueue(f.id); }
   else if (k === 'trash') toTrash([id], []);
 }
-// to the trash: many at once, or a folder with something in it, asked first (Esc or 취소 keeps them); then 되돌리기 on the
-// toast for a few seconds puts them back where they were
+// what is about to go, named: one by its name, more by their number
+const filesIn = (id, list = liveFiles()) => list.filter((f) => f.folder && folderPath(f.folder).some((x) => x.id === id)).length;
+function goingWords(files, folders, inner) {
+  const under = folders.length === 1 ? S.index.folders.filter((x) => x.id !== folders[0] && folderPath(x.id).some((y) => y.id === folders[0])).length : 0;
+  if (files.length + folders.length > 1) return [files.length ? `파일 ${files.length}개` : '', folders.length ? `폴더 ${folders.length}개${inner ? `(안의 파일 ${inner}개 포함)` : ''}` : ''].filter(Boolean).join('와 ') + '를';
+  if (files.length) return `‘${brief(shownName(fileById(files[0]) || {}), 40)}’ 파일을`;
+  return `‘${brief(folderById(folders[0])?.name, 40)}’ 폴더${inner || under ? `와 안의 ${[under ? `폴더 ${under}개` : '', inner ? `파일 ${inner}개` : ''].filter(Boolean).join(', ')}를` : '를'}`;
+}
+// out of the trash for good: one file, one folder, or (neither named) all. The files wait 60 days in 보관고; a folder does not
+function askPurge({ file, folder }) {
+  if (away()) return Promise.resolve(false);
+  const one = !!(file || folder), gone = (f) => f.trashed || folderTrashed(f.folder);
+  const folders = file ? [] : folder ? [folder] : S.index.folders.filter((f) => f.trashed).map((f) => f.id);
+  const files = file ? [file] : folder ? [] : S.index.files.filter(gone).map((f) => f.id), inner = folder ? filesIn(folder, S.index.files) : 0;
+  const words = (one ? '' : '휴지통의 ') + goingWords(files, folders, inner) + (one ? ' 휴지통에서' : '') + ' 지웁니다.' + (files.length || inner ? ` ${folders.length ? '파일은 ' : ''}60일 동안 보관고에서 되살릴 수 있습니다.` : ' 되돌릴 수 없습니다.');
+  return confirmBox(one ? '휴지통에서 지우기' : '휴지통 비우기', words, one ? '지우기' : '모두 지우기', true);
+}
+// to the trash: always asked first (Esc or 취소 keeps them); then 되돌리기 on the toast for a few seconds puts them back where they were
 async function toTrash(files, folders, going = () => {}) {
-  const n = files.length + folders.length; if (!n) return false;
+  const n = files.length + folders.length; if (!n || away()) return false;
   const inner = folders.length ? liveFiles().filter((f) => f.folder && folderPath(f.folder).some((x) => folders.includes(x.id))).length : 0;
-  const full = folders.some((id) => childFolders(id).length) || inner > 0;
-  if (n >= 5 || full) {
-    const what = [files.length ? `파일 ${files.length}개` : '', folders.length ? `폴더 ${folders.length}개${inner ? `(안의 파일 ${inner}개 포함)` : ''}` : ''].filter(Boolean).join('와 ');
-    if (!await confirmBox('휴지통으로 옮기기', `${what}를 휴지통으로 옮깁니다. 7일 안에는 휴지통에서 되살릴 수 있습니다.`, '휴지통으로', true)) return false;
-  }
+  if (!await confirmBox('휴지통으로 옮기기', `${goingWords(files, folders, inner)} 휴지통으로 옮깁니다. 7일 안에 되살릴 수 있습니다.`, '휴지통으로', true)) return false;
   const r = await doOps(files.map((id) => ({ op: 'trashFile', id })).concat(folders.map((id) => ({ op: 'trashFolder', id }))), '', (draw) => { going(); draw(); });   // (going: only if they do; else all stays picked)
   if (!r) return false;
   if ((r.results || []).some((x) => !x.ok)) return true;   // (doOps said what went wrong)
@@ -299,7 +312,9 @@ async function clearAllMarks(f) {
   const all = await loadMarks(f.id);
   const live = all.filter((m) => !m.del);
   if (!live.length) { toast('지울 표시가 없습니다'); return; }
-  if (!await confirmBox('표시 모두 지우기', `「${shownName(f)}」의 표시(밑줄·형광펜) ${live.length}개를 모두 지웁니다. PDF 원본은 그대로입니다.`, '모두 지우기', true)) return;
+  await pushMarks(f.id);   // (the server keeps them as they were before the last one goes: they have to be there)
+  const kept = !(await store.get('marks', f.id))?.pending;
+  if (!await confirmBox('표시 모두 지우기', `‘${brief(shownName(f), 40)}’의 표시(밑줄·형광펜) ${live.length}개를 모두 지웁니다. PDF 원본은 그대로입니다. ${kept ? '60일 동안 ‘예전 표시 되살리기’로' : '지운 직후에만'} 되돌릴 수 있습니다.`, '모두 지우기', true)) return;
   const t = Date.now();
   const next = all.map((m) => (m.del ? m : { id: m.id, del: true, t }));
   await saveMarks(f.id, next);
@@ -331,8 +346,9 @@ async function folderMenu(id, x, y) {
 // (a change the server is slow to take says so after half a second — '저장하는 중…' — and the same change pressed again while
 // the first is on its way is not sent twice: two folders of one name from one impatient tap)
 const opsBusy = new Set();
+const away = () => noNet() && !toast(unreached('할 수 있습니다'));   // (no internet: said, and nothing begun)
 async function doOps(ops, done, draw = (f) => f()) {   // (draw: how the list goes to what it now is — app-move.js slides the rows)
-  if (noNet()) { toast(unreached('할 수 있습니다')); return false; }
+  if (away()) return false;
   const key = JSON.stringify(ops);
   if (opsBusy.has(key)) return false;
   opsBusy.add(key);

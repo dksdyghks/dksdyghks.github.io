@@ -19,7 +19,7 @@ import { finePointer, paperRef, worded } from './app-papers-find.js';
 import { favShow } from './app-favs.js';
 import { allHome, allMore, allView } from './app-find-all.js';
 import { start as freshStart } from './fresh.js';
-import { answerTop, asAsked, isStep, nav, noteScroll, paintBack, toast, sheet, closeSheet } from './app-ui.js';
+import { answerTop, asAsked, isStep, nav, noteScroll, paintBack, toast, sheet, closeSheet, confirmBox } from './app-ui.js';
 /* ---------- 헌재 결정: a card in 찾기, and the decision in a sheet ---------- */
 async function caseCard(box, no, live, typed = '') {
   const head = '<h2 class="sec-h">헌재 결정</h2>';
@@ -226,7 +226,9 @@ const keepRecent = (list) => { const n = {}; recent = list.filter((x) => (n[x.k]
 // forget one recent ask (q), or all of a list's (null); the row changes in place, 되돌리기 brings them back
 async function forgetRecent(q, btn) {
   await loadRecent();
-  const sec = btn.closest('.rc-sec'), scope = sec.dataset.rc, was = recent;
+  const sec = btn.closest('.rc-sec'), scope = sec.dataset.rc, all = new Set(recent.filter((x) => !scope || x.k === scope).map((x) => x.q)).size;
+  if (q == null && !await confirmBox('최근 검색 모두 지우기', `최근 검색 ${all}개를 지웁니다. 지운 직후에만 되돌릴 수 있습니다.`, '모두 지우기', true)) return;
+  const was = recent;
   const paintSec = () => {
     const cur = document.querySelector(`.rc-sec[data-rc="${scope}"]`); if (!cur) return;
     const html = recentRow(scope);

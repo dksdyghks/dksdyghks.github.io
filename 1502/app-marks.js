@@ -5,7 +5,7 @@ import { readOrder, isMark, $, esc, el, noNet, unreached, offline, S, APP_NAME, 
 import { attic, atticLoad } from './app-shelf.js';
 import { findForm, findKey, keyFor } from './app-search.js';
 import { paperLine } from './app-paper-info.js';
-import { toast, hideToast, sheet, closeSheet, shownName } from './app-ui.js';
+import { toast, hideToast, sheet, closeSheet, confirmBox, shownName } from './app-ui.js';
 // marks from another device, merged with this device's own (nothing is dropped: each mark keeps its newest version)
 function whenReaderIdle(rd, fn) {
   if (rd.dead || S.reader !== rd) return;
@@ -194,7 +194,12 @@ async function marksBack(f) {
   if (!list.length) { toast('되살릴 예전 표시가 없습니다'); return; }
   const box = sheet(`<h2>예전 표시 되살리기</h2><p class="sheet-p small">「${esc(shownName(f))}」</p>
     <ul class="hist">${list.map((h) => `<li><button class="hist-b" data-ts="${h.ts}"><b>${esc(when(h.updated || h.ts))}</b><span>표시 ${h.n}개</span></button></li>`).join('')}</ul>`);
-  $('.hist', box).onclick = (e) => { const b = e.target.closest('[data-ts]'); if (!b) return; closeSheet(); restoreMarksTo(f, Number(b.dataset.ts), true); };
+  $('.hist', box).onclick = async (e) => {
+    const b = e.target.closest('[data-ts]'); if (!b) return;
+    const now = (await loadMarks(f.id)).filter((m) => !m.del).length;
+    if (now && !await confirmBox('예전 표시 되살리기', `지금 표시 ${now}개를 ${$('b', b).textContent}의 ${$('span', b).textContent}로 바꿉니다. 지금 표시도 60일 동안 되살릴 수 있습니다.`, '되살리기', true)) return;
+    closeSheet(); restoreMarksTo(f, Number(b.dataset.ts), true);
+  };
 }
 async function restoreMarksTo(f, ts, offerUndo) {
   try {

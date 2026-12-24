@@ -1,6 +1,7 @@
 // The writing pane itself (sidedraft.js), run as shipped over a stand-in page: which draft a new device opens, what its state
 // line says of each, and that no word typed is lost when another draft takes its place or the page goes away. And two small
 // things of the shelf seen beside it: the select bar's 인용 복사 keeps its word, an empty shelf speaks of 파일.
+import { brief } from './site/shelf/naming.js';
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -56,7 +57,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     pane.click = () => files.push([pane.download, pane.href]);   // (every element made is the pane: a file saved, too)
     const fields = paper(pane.querySelector('.sd-blocks'), document), sheet = pane.querySelector('.sd-sheet');
     host.querySelector = () => null;
-    const { open } = await loadPart(new URL(dir, import.meta.url), 'sidedraft.js', { ...D, readKept: D.readAll, ...M, ...await import(new URL(dir + 'docmodel.js', import.meta.url)), M, fileCite: () => '', localStorage, CSS: { escape: String }, document, URL: { createObjectURL: (b) => b, revokeObjectURL: noop },
+    const { open } = await loadPart(new URL(dir, import.meta.url), 'sidedraft.js', { ...D, readKept: D.readAll, ...M, ...await import(new URL(dir + 'docmodel.js', import.meta.url)), M, brief, fileCite: () => '', localStorage, CSS: { escape: String }, document, URL: { createObjectURL: (b) => b, revokeObjectURL: noop },
       addEventListener: (t, f) => { win[t] = f; }, removeEventListener: noop });
     const beside = () => open({ rd: { root, host, dead: false, o: { confirm: async (...words) => { sure.words = words; return sure.answer(); } } }, room, store, toast: (...x) => said.push(x) });
     const opening = beside(); if (!reading) await opening;
@@ -297,7 +298,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const p = await open(three());
     p.write('마지막에 쓴 문장.', p.fields()[1]);   // (not saved yet)
     p.sure.answer = () => false; await p.out('delete');
-    assert.deepEqual(p.sure.words, ['글 지우기', '이 글을 모든 기기에서 지울까요?', '지우기']); assert.equal(p.title.value, '어제 쓰던 글');
+    assert.deepEqual(p.sure.words, ['글 지우기', '‘어제 쓰던 글’ 글을 모든 기기에서 지웁니다. 지운 직후에만 되돌릴 수 있습니다.', '지우기']); assert.equal(p.title.value, '어제 쓰던 글');
     p.sure.answer = () => true; await p.out('delete');
     assert.deepEqual([p.titles(), p.title.value, p.said.at(-1).slice(0, 2)], [['옛 글', '중간 글'], '중간 글', ['글을 지웠습니다', 8000]]);
     // (written on in the next one meanwhile: that is kept too)
@@ -314,16 +315,37 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     await p.out('delete'); assert.deepEqual(p.titles(), ['옛 글', '중간 글을 고침']);
   });
 
+  onDesk('a footnote goes after a yes; 되돌리기 gives it back, and what was written since stays', async () => {
+    const d = draft('a', '글', 1000); d.blocks = [M.addLink(M.block('body', '첫째.'), { cite: '연구 노트' })];
+    const p = await open([d]), link = { dataset: { link: d.blocks[0].links[0].id } }, box = p.fields()[0];
+    const unlink = () => p.press('unlink', { closest: (q) => (q === '[data-link]' ? link : box.closest(q)) });
+    p.sure.answer = () => false; await unlink();
+    assert.deepEqual([p.sure.words, p.words()], [['각주 지우기', '‘연구 노트.’ 각주를 지웁니다. 지운 직후에는 되돌릴 수 있습니다.', '지우기'], ['첫째.', '()']]);
+    p.sure.answer = () => true; await unlink();
+    assert.deepEqual([p.words(), p.said.at(-1)[0]], [['첫째.'], '각주를 지웠습니다']); p.said.at(-1)[2].fn(); assert.deepEqual(p.words(), ['첫째.', '()']);
+    await unlink(); const late = p.said.at(-1)[2]; p.write(' 더 씀.', p.fields()[0]); late.fn();
+    assert.deepEqual(p.words(), ['첫째. 더 씀.', '()']);
+    await unlink(); await p.fresh(); p.said.at(-1)[2].fn(); assert.deepEqual([p.words(), p.said.at(-1)], [['', ''], ['되돌리지 못했습니다']]);   // (another draft: nothing of this one comes into it)
+  });
+
+  onDesk('a paragraph taken out comes back to its place, with its footnotes, whatever was written since', async () => {
+    const d = draft('a', '글', 1000); d.blocks = [M.block('body', '첫째.'), M.addLink(M.block('body', '둘째.'), { cite: '연구 노트' }), M.block('body', '셋째.')];
+    const p = await open([d]); p.sure.answer = () => true;
+    await p.press('drop', p.fields()[1]); let late = p.said.at(-1)[2]; p.write('!', p.fields()[1]); late.fn(); assert.deepEqual(p.words(), ['첫째.', '둘째.', '()', '셋째.!']);
+    await p.press('drop', p.fields()[0]); late = p.said.at(-1)[2]; p.write('?', p.fields()[0]); late.fn(); assert.deepEqual(p.words(), ['첫째.', '둘째.?', '()', '셋째.!']);
+    await p.press('kind', p.fields()[1]); late = p.said.at(-1)[2]; assert.deepEqual(p.words(), ['첫째.', '둘째.?', '셋째.!']); p.write('!', p.fields()[1]); late.fn(); assert.deepEqual(p.words(), ['첫째.', '둘째.?!', '()', '셋째.!']);
+  });
+
   onDesk('a paragraph goes, or loses its footnote as a heading, after a yes in the app\'s own box: as it is by then', async () => {
     const d = draft('a', '글', 1000); d.blocks = [M.block('body', '첫째.'), M.addLink(M.block('body', '둘째.'), { cite: '연구 노트' })];
     const p = await open([d]), html = () => p.pane.querySelector('.sd-blocks').innerHTML;
     p.sure.answer = () => false; await p.press('drop', p.fields()[0]);
-    assert.deepEqual([p.sure.words, p.words()], [['문단 지우기', '이 문단을 지울까요?', '지우기'], ['첫째.', '둘째.', '()']]);
+    assert.deepEqual([p.sure.words, p.words()], [['문단 지우기', '‘첫째.’ 문단을 지웁니다. 지운 직후에는 되돌릴 수 있습니다.', '지우기'], ['첫째.', '둘째.', '()']]);
     p.sure.answer = async () => { await p.arrive({ ...d, rev: 'r-2', blocks: [d.blocks[0], { ...d.blocks[1], text: '둘째, 다른 기기에서 고침.' }] }); return true; };
     await p.press('kind', p.fields()[1]);
-    assert.deepEqual([p.sure.words, p.words()], [['소제목으로', '소제목에는 각주를 둘 수 없습니다. 이 문단의 각주를 지우고 바꿀까요?', '바꾸기'], ['첫째.', '둘째, 다른 기기에서 고침.']]); assert.match(html(), /sd-b sd-h/);
+    assert.deepEqual([p.sure.words, p.words()], [['소제목으로', '소제목에는 각주를 둘 수 없어 이 문단의 각주 1개를 지웁니다. 지운 직후에는 되돌릴 수 있습니다.', '지우고 바꾸기'], ['첫째.', '둘째, 다른 기기에서 고침.']]); assert.match(html(), /sd-b sd-h/);
     p.sure.answer = () => true; await p.press('drop', p.fields()[1]);
-    assert.deepEqual([p.sure.words, p.words()], [['소제목 지우기', '이 소제목을 지울까요?', '지우기'], ['첫째.']]);
+    assert.deepEqual([p.sure.words, p.words()], [['소제목 지우기', '‘둘째, 다른 기기에서 고침.’ 소제목을 지웁니다. 지운 직후에는 되돌릴 수 있습니다.', '지우기'], ['첫째.']]);
     // (nothing in it: not asked)
     await p.press('add-body'); p.sure.words = null; await p.press('drop', p.fields()[1]); assert.deepEqual([p.sure.words, p.words()], [null, ['첫째.']]);
   });

@@ -1,5 +1,6 @@
 // The reader's marks (part of the Reader, reader.js): the closed paper at the end and its pen marks, 넘겨 보기 through the
 // marked passages, the marks drawn on the pages, the highlighter dots, 되돌리기 and 지우기, and marks added or changed.
+import { brief } from './naming.js';
 import { HL, HL_NAMES, ICON, LIGHT_HL, UL, UL_NAMES, clamp, covers, el, esc, gradeSVG, isMark, penDraw, readOrder } from './reader.js';
 
 export class ReaderMarks {
@@ -379,11 +380,13 @@ export class ReaderMarks {
     box.innerHTML = `<button type="button" data-er="page" ${here ? '' : 'disabled'}>이 쪽의 표시 지우기<em>${here}</em></button><button type="button" data-er="all" ${all ? '' : 'disabled'}>이 문서의 표시 모두 지우기<em>${all}</em></button>`;
     box.hidden = false;
   }
+  sure(title, text, ok) { return this.o.confirm(title, text + ' 이 문서를 보는 동안 되돌릴 수 있습니다.', ok); }
   async erase(scope) {   // 'page': the page in view, 'all': the whole paper (the PDF itself stays as it is)
     const page = this.current().page;
     const list = this.marks().filter((m) => scope === 'all' || m.p === page);
     if (!list.length) { this.o.toast && this.o.toast(scope === 'all' ? '지울 표시가 없습니다' : '이 쪽에는 표시가 없습니다'); return; }
-    if (scope === 'all' && this.o.confirm && !(await this.o.confirm('표시 모두 지우기', `이 문서의 표시(밑줄·형광펜) ${list.length}개를 모두 지웁니다. PDF 원본은 그대로이고, 바로 되돌릴 수 있습니다.`, '모두 지우기'))) return;
+    const all = scope === 'all', what = `표시(밑줄·형광펜) ${list.length}개를`;
+    if (!(await this.sure(all ? '표시 모두 지우기' : '이 쪽의 표시 지우기', all ? `이 문서의 ${what} 모두 지웁니다. PDF 원본은 그대로입니다.` : `이 쪽의 ${what} 지웁니다.`, all ? '모두 지우기' : '지우기'))) return;
     const now = Date.now();
     const entry = list.map((m) => [m.id, { ...m }]);
     this.remember(entry);
@@ -424,7 +427,9 @@ export class ReaderMarks {
     this.allMarks[this.allMarks.indexOf(m)] = { ...m, ...patch, t: Math.max(Date.now(), (m.t || 0) + 1) };
     this.changed();
   }
-  deleteMark(id) {
+  async deleteMark(id) {
+    const m = this.marks().find((x) => x.id === id), kind = m && (m.kind === 'ul' ? '밑줄' : '형광펜');
+    if (!m || !(await this.sure('표시 지우기', (m.text ? `‘${brief(m.text)}’ ` : '이 ') + kind + '을 지웁니다.', '지우기'))) return;
     const i = this.allMarks.findIndex((x) => x.id === id); if (i < 0) return;
     if (!this.allMarks[i].del) this.remember([[id, { ...this.allMarks[i] }]]);
     this.allMarks[i] = { id, del: true, t: Math.max(Date.now(), (this.allMarks[i].t || 0) + 1) };
