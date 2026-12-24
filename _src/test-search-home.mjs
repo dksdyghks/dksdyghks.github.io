@@ -73,8 +73,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       unreached: (then) => (online ? '서버에 닿지 않습니다' : '인터넷에 연결되면 ' + then), anySeed: (k) => local && any && !(papers === false && k === 'papers'), recNone: (k) => none.includes(k), recordsReady: async () => {}, recReady: async () => {}, shelfTitles: () => new Map(), recentSec: () => '<section class="rc-sec"></section>', cnReady: async () => {}, setAttr() {}, el: (t, c, html) => ({ firstElementChild: page(html) }), watchRowHtml: () => '<i class="watch"></i>', keepAnchor: (c, fn) => fn(),
       recRows: (k) => lists[k].slice(), recCome: async (k) => { await wait(); if (come[k]) lists[k] = come[k]; return reached; }, recOf: (k) => (k === 'papers' ? 'list 1' : null), recSaving: (k) => saving && k === 'papers', recEnd: (of) => end || of === null, recFresh: async () => { seen.fresh++; if (then) Object.assign(lists, then); }, keyOf: (r) => r.no || r.law, document: { activeElement: null }, recHide: (k, x, on) => hid.push([k, x.no, on]), recMore: async (of, n) => { (seen.more ||= []).push(of); return more ? more(of, n) : { of, rows: [] }; },
       caseLine: (r, own, more) => `<div class="kci-item">${r.no}|${r.now || ''}|${r.line || ''}|${more}</div>`, artLine: (r) => `<div class="kci-item">${r.law}</div>`, named: (w, of) => `aria-label="${w}: ${of}"`, nameOfArt: (r) => r.law, recRow: (x) => `<div class="kci-item">${x.t}</div>`, toast: (t, ms, act) => toasts.push({ t, act }),
-      freshInto: async () => {}, ccnews: { mount: () => { seen.mount++; } }, shortLaw: (n) => n, research: { FIELDS: [], mine: async () => null }, campusSec() {}, newestInto: async () => {}, favSec() {}, favHomePaint() { seen.paint = (seen.paint || 0) + 1; },
-    }, { expose: ['recInto', 'headHtml', 'homeHtml', 'articlesHtml', 'mineInto', 'lawsInto', 'put'] });
+      freshInto: async () => {}, ccnews: { mount: () => { seen.mount++; } }, shortLaw: (n) => n, research: { FIELDS: [{ name: '정치관계법', laws: [['공직선거법'], ['집시법', '집회 및 시위에 관한 법률']] }] }, campusSec() {}, newestInto: async () => {}, favSec() {}, favHomePaint() { seen.paint = (seen.paint || 0) + 1; },
+    }, { expose: ['recInto', 'headHtml', 'homeHtml', 'lawsHtml', 'mineInto', 'put'] });
     // (a place on the screen: rows are 100 high, what is grey 104, a line of words 30)
     const place = () => { const el = { innerHTML: '', style: {}, isConnected: true, contains: () => !!el.held, querySelectorAll: () => Array.from({ length: n() }, (_, i) => ({ i, focus() {} })), get offsetHeight() { return /sk-list/.test(this.innerHTML) ? 104 * n() : 100 * n() || 30; } }, n = () => (el.innerHTML.match(/kci-item/g) || []).length; return Object.assign(el, { n }); };
     const press = (el, cls, i = 0) => el.onclick({ target: { closest: () => ({ matches: (q) => q === cls, dataset: {}, closest: () => el.row ?? el.querySelectorAll()[i] }) } });
@@ -150,15 +150,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     c.dropped = () => { at2.scrollTop = 0; }; came(); await again; assert.deepEqual([c.children.length, c.children[0] === first, c.children[0].cls.size, at2.scrollTop], [1, false, 0, 480]);
     const kept = c.children[0]; assert.equal(await go(() => false, wait()), null); assert.equal(c.children[0], kept);
   });
-  test(`${dir} frame: 연구 조문 once chosen stands there the next time; with no articles the fields again`, async () => {
-    const kept = new Map(), f = await framing({ store: kept }), g = { provisions: [{ group: '선거법', items: [{ law: '공직선거법', arts: ['제59조'], topic: '' }] }] };
-    const open = (mine) => { const parts = ['field', 'art'].map((part) => ({ dataset: { part }, classList: { toggle: (c, v) => { parts[part] = v; } } })), h = { innerHTML: '' }; const own = { innerHTML: '', querySelector: (q) => (q === '.hm-h' ? h : { focus() {} }), querySelectorAll: () => parts }; f.m.lawsInto(own, mine); return { own, parts, h }; };
-    let o = open(g); assert.equal(o.parts.field, true); assert.equal(o.parts.art, false);
-    o.own.onclick({ target: { closest: () => ({ dataset: { hm: 'art' } }) } }); assert.equal(o.parts.art, true); assert.equal(kept.get('shelf.lawView'), 'art');
-    o = open(g); assert.equal(o.parts.art, true); assert.equal(open(null).parts.field, true);
-  });
-  test(`${dir} frame: the owner's articles keep their topics, a law alone when no article of it is named`, async () => {
-    const { m } = await framing(), g = { provisions: [{ group: '선거법', items: [{ law: '공직선거법', arts: ['제59조', '제93조'], topic: '선거운동' }, { law: '가상법', arts: ['전체'], topic: '' }] }] };
-    const h = m.articlesHtml(g); assert.match(h, /선거법/); assert.equal((h.match(/data-lq=/g) || []).length, 3); assert.equal(m.articlesHtml(null), '');
+  test(`${dir} frame: 법령's own is each field's laws alone, under one name that is no button`, async () => {
+    const { m } = await framing(), h = m.lawsHtml();
+    assert.match(h, /<h2 class="sec-h">분야별 법령<\/h2>/); assert.doesNotMatch(h, /연구 조문|data-hm/); assert.match(h, /data-lq="집회 및 시위에 관한 법률">집시법/);
   });
 }

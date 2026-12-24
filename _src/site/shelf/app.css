@@ -3321,14 +3321,12 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
   }
   @container home (min-width: 880px) and (max-width: 1099px) { .hm-three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hm-three > :is([data-of="papers"], :only-child) { grid-column: 1 / -1; } .hm-three > [data-of="papers"] .sk-pp { height: 86px; } .src-mode .hm-three > [data-of="papers"] .kci-item > .pp-fav { margin-right: -11px; } }   /* (its bookmarks under one another with those of the two narrow lists) */
   @container home (min-width: 1100px) { .hm-three { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); } }
-  /* 분야별 법령 · 연구 조문: a line for each field, its laws as words to press */
-  .lw-parts { display: grid; border-top: 1px solid var(--hair); }
-  .lw-parts > * { grid-area: 1 / 1; visibility: hidden; } .lw-parts > .on { visibility: visible; }
+  /* 분야별 법령: a line for each field, its laws as words to press */
+  .lw-parts { border-top: 1px solid var(--hair); }
   .lw-l { display: grid; gap: 0 18px; padding: 11px 0 9px; } .lw-l + .lw-l { border-top: 1px solid var(--hair); }
   .lw-k { font-size: 12.5px; font-weight: 500; line-height: 1.6; color: var(--n-mute); }
   .lw-v { display: flex; flex-wrap: wrap; gap: 0 18px; min-width: 0; }
   .lw-v button { min-height: 36px; font-size: 15px; font-weight: 500; line-height: 1.5; color: var(--n-ink); text-align: left; --bleed: 7px; }
-  .lw-v small { margin-left: 3px; font-size: 12.5px; font-weight: 400; color: var(--n-mute); }
   @container part (min-width: 520px) { .lw-l { grid-template-columns: 108px minmax(0, 1fr); } .lw-k { line-height: 36px; } }
 
   @container hd (max-width: 929px) {

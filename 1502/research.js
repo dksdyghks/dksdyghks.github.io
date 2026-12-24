@@ -1,9 +1,8 @@
 // 책장's first screens, made for its owner's research (안요환, 공군사관학교 항공우주정책학과: 입법정책·정치관계법·
-// 행정법·헌법). The provisions examined in the research and the cases a work names come from the homepage itself
-// (build.py writes research.json from its own lists), so a new paper there is here too; the laws of each field below, and
-// the topics 논문 찾기 starts from, are this app's own.
+// 행정법·헌법). The owner's own works come from the homepage itself (build.py writes research.json from its own lists), so a
+// new paper there is here too; the laws of each field below are this app's own.
 // (only the room made for this research says so in its settings — rooms.json "research": 1502호; another room is its own
-// reader's, and its screens start with none of this: no 내 논문, no provisions or topics of the owner's)
+// reader's, and its screens start with none of this: nothing of the owner's)
 const CFG = typeof globalThis !== 'undefined' ? globalThis.SHELF_CONFIG : null;
 export const OWN = !CFG || !!CFG.research;
 export const ME = OWN ? '안요환' : '';
@@ -25,6 +24,6 @@ export const PREFER = FIELDS.flatMap((f) => f.laws.map(([label, name]) => name |
 let asked = null;
 export function mine() {
   if (!OWN) return Promise.resolve(null);
-  if (!asked) asked = fetch(new URL('./research.json', import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((d) => (d && Array.isArray(d.provisions) ? d : null)).catch(() => { asked = null; return null; });
+  if (!asked) asked = fetch(new URL('./research.json', import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((d) => (d && Array.isArray(d.own) ? d : null)).catch(() => { asked = null; return null; });
   return asked;
 }

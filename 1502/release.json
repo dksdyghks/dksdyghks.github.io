@@ -17,7 +17,7 @@
   "app-kci.js?v=f44e5335b9": "f44e5335b9",
   "app-law-favs.js?v=0440c5a392": "0440c5a392",
   "app-law-history.js?v=fb9a9592c3": "fb9a9592c3",
-  "app-law-screens.js?v=ed0bdaca86": "ed0bdaca86",
+  "app-law-screens.js?v=00b544da57": "00b544da57",
   "app-list.js?v=c6daf7995c": "c6daf7995c",
   "app-marks.js?v=363a03bcd6": "363a03bcd6",
   "app-memo-files.js?v=3476eaa828": "3476eaa828",
@@ -36,8 +36,8 @@
   "app-reading.js?v=7d522fe12b": "7d522fe12b",
   "app-recent.js?v=ef3f92219d": "ef3f92219d",
   "app-recs.js?v=e49ac0bfff": "e49ac0bfff",
-  "app-reset.js?v=db2180434c": "db2180434c",
-  "app-search-home.js?v=824233e690": "824233e690",
+  "app-reset.js?v=a3fb0ec491": "a3fb0ec491",
+  "app-search-home.js?v=456c23c9e6": "456c23c9e6",
   "app-search.js?v=693306206c": "693306206c",
   "app-seeds.js?v=07ae4b81fc": "07ae4b81fc",
   "app-settings.js?v=41866aa69a": "41866aa69a",
@@ -49,8 +49,8 @@
   "app-ui.js?v=17a318faaa": "17a318faaa",
   "app-upload.js?v=201802ec50": "201802ec50",
   "app-wip.js?v=7e060cf6ca": "7e060cf6ca",
-  "app.css?v=91f894c085": "91f894c085",
-  "app.js?v=aed2b0965c": "dee1ec549a",
+  "app.css?v=45ea467a65": "45ea467a65",
+  "app.js?v=05fe6e5628": "dee1ec549a",
   "apple-touch-icon.png": "b6491eddde",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=ed9517ce06": "ed9517ce06",
@@ -117,7 +117,7 @@
   "recommend.js?v=f76bbe51fd": "f76bbe51fd",
   "refexport.js?v=4daed07df4": "4daed07df4",
   "refs.js?v=ed6b71c841": "ed6b71c841",
-  "research.js?v=904205bddb": "904205bddb",
+  "research.js?v=7a7896f423": "7a7896f423",
   "research.json": "ffddfd9150",
   "rules.js?v=4e025cb5e3": "4e025cb5e3",
   "sidedraft.js?v=91baacd12e": "91baacd12e",
@@ -127,5 +127,5 @@
   "write.js?v=053038a998": "053038a998",
   "zipkit.js?v=1ad998af31": "1ad998af31"
  },
- "v": "aed2b0965c"
+ "v": "05fe6e5628"
 }

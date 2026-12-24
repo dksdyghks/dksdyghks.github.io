@@ -8,12 +8,12 @@ import { freshInto, watchRowHtml } from './app-prefs.js';
 import { recCome, recEnd, recFresh, recHide, recMore, recNone, recOf, recReady, recSaving, recRow, recRows, newestInto } from './app-recs.js';
 import { anySeed, recordsReady } from './app-seeds.js';
 import { recentSec } from './app-recent.js';
-import { cnReady, keepAnchor, shortLaw } from './app-law-screens.js';
+import { cnReady } from './app-law-screens.js';
 import { srcGo } from './app-bills.js';
 import { toast } from './app-ui.js';
 /* A first screen has two parts, each under two names of which one is shown, side by side where there is room (app.css .s-home):
      .hm-mine  추천 | 즐겨찾기 — what goes with the owner's bookmarks and what is 연구 중, and the bookmarks themselves
-     .hm-own   what the kind has of its own: 논문 최신 | 피인용, 판례 헌법재판소 | 법원 (ccnews.js), 법령 분야별 법령 | 연구 조문
+     .hm-own   what the kind has of its own: 논문 최신 | 피인용, 판례 헌법재판소 | 법원 (ccnews.js), 법령 분야별 법령
    전체 has the first three 추천 of each kind. What comes later has its room from the start: nothing under it moves. */
 const KIND = {
   papers: { rec: '추천 논문', none: '논문이', favs: () => PAPERS, page: 10, row: (x, more, shelf) => recRow(x, shelf, { x: more, jtap: more }) },
@@ -111,23 +111,9 @@ function mineInto(home, kind, live) {
   if (some) recInto(rec, kind, live); else rec.innerHTML = quiet(WAYS);
 }
 
-/* ---------- 법령's own: each field's laws, and the articles of the owner's research ---------- */
-const law1 = (q, label, sub = '') => `<button type="button" data-lq="${esc(q)}">${esc(label)}${sub ? ` <small>${esc(sub)}</small>` : ''}</button>`;
-const lawLine = (k, html) => `<div class="lw-l"><span class="lw-k">${esc(k)}</span><div class="lw-v">${html}</div></div>`;
-function articlesHtml(mine) {   // (the law itself when no article of it is named)
-  const isArt = (a) => /^제\s*\d/.test(a), of = (it) => { const l = shortLaw(it.law), arts = it.arts.filter(isArt); return (arts.length ? arts.map((a) => `${l} ${a}`) : [l]).map((q) => law1(q, q, it.topic)).join(''); };
-  return (mine?.provisions || []).map((g) => lawLine(g.group, g.items.map(of).join(''))).join('');
-}
-const fieldsHtml = () => research.FIELDS.map((f) => lawLine(f.name, f.laws.map(([label, name]) => law1(name || label, label)).join(''))).join('');
-const LAW_VIEW = 'shelf.lawView';
-const lawPart = (v) => { try { if (v) localStorage.setItem(LAW_VIEW, v); return localStorage.getItem(LAW_VIEW); } catch { return v; } };   // (the one last shown, on this device)
-function lawsInto(own, mine) {   // (both stand in one place: it is as tall as the taller, whichever is shown)
-  const arts = articlesHtml(mine), names = [['field', '분야별 법령'], ...(arts ? [['art', '연구 조문']] : [])];
-  own.innerHTML = `<div class="hm-h" role="group" aria-label="법령과 조문"></div><div class="lw-parts"><div data-part="field">${fieldsHtml()}</div>${arts ? `<div data-part="art">${arts}</div>` : ''}</div>`;
-  const paint = (v = lawPart()) => { const on = arts && v === 'art' ? 'art' : 'field'; $('.hm-h', own).innerHTML = headHtml(names, on); for (const p of own.querySelectorAll('[data-part]')) p.classList.toggle('on', p.dataset.part === on); };
-  own.onclick = (e) => { const b = e.target.closest('[data-hm]'); if (b) { const v = b.dataset.hm; lawPart(v); paint(v); $(`[data-hm="${v}"]`, own).focus({ preventScroll: true }); } };
-  paint();
-}
+/* ---------- 법령's own: each field's laws ---------- */
+const law1 = (q, label) => `<button type="button" data-lq="${esc(q)}">${esc(label)}</button>`;
+const lawsHtml = () => `<div class="hm-h"><h2 class="sec-h">분야별 법령</h2></div><div class="lw-parts">${research.FIELDS.map((f) => `<div class="lw-l"><span class="lw-k">${esc(f.name)}</span><div class="lw-v">${f.laws.map(([label, name]) => law1(name || label, label)).join('')}</div></div>`).join('')}</div>`;
 /* ---------- 논문's own ---------- */
 function papersInto(own, live) {
   own.innerHTML = '<div class="hm-h" role="group" aria-label="KCI 법학 논문"></div><section class="kci-new" hidden></section><section class="pp-cited" hidden></section>';
@@ -154,7 +140,7 @@ async function put(c, html, live, fill) {
   return home;
 }
 // The first screen of a kind put into c, drawn from what this device holds; what is asked for goes on by itself
-async function searchHome(c, kind, live, mine) {
+async function searchHome(c, kind, live) {
   await Promise.race([Promise.all([recReady(), recordsReady()]), rest(200)]);
   if (!live()) return null;
   return put(c, homeHtml(kind), live, (home, again) => {
@@ -162,8 +148,7 @@ async function searchHome(c, kind, live, mine) {
     mineInto(home, kind, live);
     if (kind === 'papers') { campusSec($('.pp-campus', home)); return papersInto(own, live); }
     if (kind === 'cases') { ccnews.mount(own); return again && cnReady(own, 8000); }
-    lawsInto(own, mine);
-    if (mine === undefined) research.mine().then((m) => { if (m && live() && own.isConnected) keepAnchor($('.content'), () => lawsInto(own, m)); });
+    own.innerHTML = lawsHtml();
     return null;
   });
 }

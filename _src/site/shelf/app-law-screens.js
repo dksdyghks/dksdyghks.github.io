@@ -54,8 +54,7 @@ async function caseCard(box, no, live, typed = '') {
    coming amendments, the bills before the Assembly, 법제처's interpretations of the article, the shelf's papers that cite it —
    and, one tap away, its cases in 판례; for words or a law's name, the 행정규칙 and 자치법규 by their names too. A case number
    asked of 법령 goes, on Enter, to 판례, which answers it.
-   Each first screen is the owner's research: the provisions the homepage lists (research.json), the cases a paper is about,
-   and the laws of each field. */
+   Each first screen: 추천 and 즐겨찾기, and what the kind has of its own (app-search-home.js). */
 const lawView = (k = S.view.kind) => k === 'law' || k === 'cases' || k === 'all';
 const lawQ = () => (S.view.kind === 'cases' ? S.cq : S.view.kind === 'all' ? S.aq : S.lq) || '';
 const setLawQ = (v) => { if (S.view.kind === 'cases') S.cq = v; else if (S.view.kind === 'all') S.aq = v; else { S.lq = v; S.lold = null; } };   // (typed: no citation's old text behind it)
@@ -173,9 +172,8 @@ async function renderLaw(cIn, force = false) {
   if (mode !== 'all') downNote(fr.cols, mode);   // (전체: each section says for itself what it could not reach)
   const show = () => { boxWait(false); setAttr(fr.cols, 'aria-busy', null); setAsked(fr.cols, q); if (nodes) swap(cIn, nodes); paintSteps(); };
   if (!worded(q)) {
-    // the first screen: drawn at once from what is at hand (the recent asks are on this device; the owner's research list is
-    // asked once and kept) — a moment's wait only the first time
-    const mine = await Promise.race([Promise.all([mode === 'all' && loadRecent(), research.mine()]).then((r) => r[1]), new Promise((ok) => setTimeout(() => ok(undefined), 320))]);
+    // the first screen: drawn at once from what is at hand (전체: what was asked lately is on this device — a moment's wait at most)
+    if (mode === 'all') await Promise.race([loadRecent(), new Promise((ok) => setTimeout(ok, 320))]);
     laws.lawIndex();   // the names offered while typing, ready before the first letter
     freshStart();
     if (!live() || c._want !== key) return;
@@ -183,7 +181,7 @@ async function renderLaw(cIn, force = false) {
     const alive = () => live() && c._want === key;
     if (mode === 'all') await allHome(c, alive);
     else {   // (판례: 헌법재판소 · 법원 are shown once they have come, or 200 ms)
-      const home = await searchHome(c, mode, alive, mine);
+      const home = await searchHome(c, mode, alive);
       if (home && mode === 'cases') await cnReady($('.hm-own', home), nodes ? 200 : 0);
     }
     if (alive()) show();
