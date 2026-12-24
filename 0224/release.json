@@ -37,8 +37,8 @@
   "app-ui.js?v=e1d5dfff1f": "e1d5dfff1f",
   "app-upload.js?v=ddb0348d88": "ddb0348d88",
   "app-wip.js?v=ad69b68a50": "ad69b68a50",
-  "app.css?v=863d4d699c": "863d4d699c",
-  "app.js?v=78726ccb72": "2320436c2b",
+  "app.css?v=7160e77396": "7160e77396",
+  "app.js?v=3dc27af537": "115a9b28ce",
   "apple-touch-icon.png": "61e0516805",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=9135d095bf": "9135d095bf",
@@ -107,5 +107,5 @@
   "write.js?v=7028cf6f52": "7028cf6f52",
   "zipkit.js?v=1ad998af31": "1ad998af31"
  },
- "v": "78726ccb72"
+ "v": "3dc27af537"
 }

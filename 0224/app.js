@@ -349,6 +349,8 @@ function showSetup() {
 }
 
 /* ================= the pad of the PIN, the same wherever it is asked ================= */
+// (the owner's own words, 12.24: under the sign-in and the lock)
+const GATE_LAW = '<aside class="gate-law"><b>접근 제한 안내</b><p>본 페이지는 접근권한을 부여받은 이용자에 한하여 이용할 수 있습니다. 정당한 접근권한 없이 또는 허용된 접근권한을 넘어 침입하는 경우 「정보통신망 이용촉진 및 정보보호 등에 관한 법률」 제48조 및 제71조 등 관계 법령에 따라 민·형사상 책임을 질 수 있습니다.</p></aside>';
 const padHtml = (cls = '') => `<div class="pad ${cls}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>`;
 // A key shows that it is pressed from the first touch and a moment longer; so does one typed on a keyboard.
 // A digit counts when its finger is lifted or the next one comes down, not with the click: two thumbs typing fast overlap, and then
@@ -435,7 +437,7 @@ function showLogin(message) {
     <h1 class="brand-big">${esc(APP_NAME)}</h1>
     <p class="gate-s">${esc(message || '비밀번호 6자리를 넣어 주세요')}</p>
     <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
-    ${padHtml()}</div></div>`;
+    ${padHtml()}</div>${GATE_LAW}</div>`;
   warmRest();
   const msg = $('.gate-s'), card = $('.gate-card');
   const draw = () => document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
@@ -563,7 +565,7 @@ function showLock(opts = {}) {
     <p class="gate-s">${esc(opts.message || '비밀번호 6자리를 넣어 주세요')}</p>
     <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
     ${padHtml()}
-    </div></div>`);
+    </div>${GATE_LAW}</div>`);
   // (what is under it can be neither reached nor selected: Tab, ⌘A ⌘C, a screen reader)
   const under = [];
   lockOver = () => { for (const x of document.body.children) if (x !== w && !x.inert) { x.inert = true; under.push(x); } };   // (again for a shelf drawn while it stands)

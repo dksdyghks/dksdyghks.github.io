@@ -2665,6 +2665,9 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   /* ---------- the sign-in, the lock, the first frame ---------- */
   .gate, .gate:not(.boot), .boot-first .gate.boot { background: radial-gradient(120% 70% at 50% 0, var(--n-sf0) 0, var(--n-bg) 55%, var(--n-trk) 100%); }
   .gate-card { width: min(348px, 100%); border-radius: 24px; padding: 30px 24px 22px; background: var(--n-sf1); box-shadow: var(--n-e3); }
+  .gate:has(> .gate-law) { align-content: center; gap: 18px; }
+  .gate-law { width: min(348px, 100%); padding: 0 6px; font-size: max(11.5px, calc(11.5px * var(--fs, 1))); line-height: 1.6; color: var(--n-mute); text-align: center; word-break: keep-all; text-wrap: pretty; }
+  .gate-law b { font-weight: 600; } .gate-law p { margin: 2px 0 0; }
   .gate-card::before { content: ""; display: block; width: 52px; height: 52px; margin: 0 auto 14px; border-radius: 13px; background: url(icon-192.png) center / cover; box-shadow: 0 0 0 1px rgba(29,27,24,.08), 0 2px 4px rgba(29,27,24,.12), 0 12px 20px -10px rgba(29,27,24,.45); }
   :root:not(.boot-first) .gate.boot > .gate-card::before { display: none; }
   .brand-big, .gate-card .brand-big { font-size: calc(22px * var(--fs, 1)); font-weight: 700; letter-spacing: -.03em; }
