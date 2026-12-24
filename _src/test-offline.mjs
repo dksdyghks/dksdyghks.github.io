@@ -52,15 +52,15 @@ for (const room of ['1502', '0608']) {
     assert.ok(!sw.self.ready && !sw.app()?.m.has(root));
   });
 
-  test(room + ' keeps one whole earlier release while a tab is open, drops it otherwise, never another room\'s', async () => {
+  test(room + ' keeps the newest three whole earlier releases while a tab is open, drops them otherwise, never another room\'s', async () => {
     const stores = new Map();
     const other = (room === '1502' ? 'shelf0608' : 'shelf') + '-app-old';
     const prefix = room === '1502' ? 'shelf' : 'shelf' + room;
-    for (const [name, entries] of [[other, [[root, page()]]], [prefix + '-app-older', [[root, page()]]], [prefix + '-app-old', [[root, page()], [root + 'part.js?v=a12233bbcc', new Response('module')]]], [prefix + '-app-partial', []]]) {
+    for (const [name, entries] of [[other, [[root, page()]]], [prefix + '-app-oldest', [[root, page()]]], [prefix + '-app-older', [[root, page()]]], [prefix + '-app-later', [[root, page()]]], [prefix + '-app-old', [[root, page()], [root + 'part.js?v=a12233bbcc', new Response('module')]]], [prefix + '-app-partial', []]]) {
       stores.set(name, saved(entries));
     }
     const sw = await installed({ stores });
-    assert.deepEqual([...stores.keys()].filter((k) => k.includes('-app-')).sort(), [other, prefix + '-app-old', prefix + '-app-' + rel.v].sort());
+    assert.deepEqual([...stores.keys()].filter((k) => k.includes('-app-')).sort(), [other, prefix + '-app-older', prefix + '-app-later', prefix + '-app-old', prefix + '-app-' + rel.v].sort());
     sw.offline();
     assert.equal(await (await sw.open(root + 'part.js?v=a12233bbcc')).text(), 'module');
     const closed = await installed({ stores, tabs: [] });
@@ -101,6 +101,7 @@ for (const room of ['1502', '0608']) {
     ['cut off', () => page(html.slice(0, -10))], ['wrong room', () => page(peer)]]) {
     test(room + ' recovers the saved launch page from ' + label, async () => {
       const sw = await installed();
+      sw.app().m.delete(root + 'release.json');   // (behind the site: the network is asked first)
       const bad2 = worker(room, { stores: sw.stores, serve: (u) => (/\/(?:index\.html)?$/.test(new URL(u).pathname) && u.startsWith(root) ? bad() : undefined) });
       for (const path of ['', 'index.html?bookmark=1']) {
         const r = await bad2.open(root + path, { mode: 'navigate' });
@@ -112,6 +113,7 @@ for (const room of ['1502', '0608']) {
   for (const [label, stall] of [['no headers', () => new Promise(() => {})], ['no body', () => ({ status: 200, ok: true, clone() { return this; }, text: () => new Promise(() => {}) })]]) {
     test(room + ' bounded fallback on ' + label, async () => {
       const sw = await installed();
+      sw.app().m.delete(root + 'release.json');
       const slow = worker(room, { stores: sw.stores, clock: 50, serve: (u) => (u === root ? stall() : undefined) });
       assert.equal(await (await slow.open(root, { mode: 'navigate' })).text(), html);
       assert.ok(slow.delays.includes(1250));
@@ -128,6 +130,30 @@ for (const room of ['1502', '0608']) {
     assert.equal(sw.open(root, { cache: 'reload' }), undefined);   // index.html's 다시 불러오기: the network only
     const other = worker(room, { serve: () => page('other') });
     assert.equal(await (await other.open(root + 'research.json')).text(), 'other');
+  });
+  test(room + ' opens the saved page at once; a newer release is told to it, and is opened with the next start at the latest', async () => {
+    const { stores } = await installed(), list = root + 'release.json', next = 'aabb112233', nav = { mode: 'navigate' };
+    const at = (serve) => worker(room, { stores, serve }), text = async (sw) => (await sw.open(root, nav)).text();
+    const site = (u) => (u === root ? page(html.replace(/data-v="\w+"/, `data-v="${next}"`)) : u === list ? Response.json({ v: next, files: {} }) : undefined);
+    // a line that takes the question and says nothing, an outage, a portal's page: the saved page, and it goes on being trusted
+    assert.equal(await text(at((u) => (u === root ? new Promise(() => {}) : undefined))), html);
+    for (const serve of [undefined, (u) => (u === root ? page('gone', 503) : undefined), (u) => (u === root ? page('<html>sign in to the network</html>') : undefined)]) {
+      const sw = at(serve); assert.equal(await text(sw), html); await sw.settle(); assert.deepEqual(sw.told, []); assert.ok(sw.app().m.has(list));
+    }
+    const sw = at(site);
+    assert.equal(await text(sw), html); await sw.settle(); assert.deepEqual(sw.told, [{ release: next }]);
+    // its worker did not save it (cut off, no room): the network's page is opened now, the saved one only without an answer
+    await sw.open(root + 'app.js?v=' + rel.v); await sw.settle();
+    assert.match(await text(sw), new RegExp(`data-v="${next}"`));
+    sw.offline(); assert.equal(await text(sw), html);
+    // the deploy taken back: the saved release is the site's again, and opens at once as before
+    const back = at(); assert.equal(await text(back), html); await back.open(root + 'app.js?v=' + rel.v); await back.settle();
+    assert.equal(await text(at((u) => (u === root ? new Promise(() => {}) : undefined))), html);
+  });
+  test(room + ' the icon of the first screen comes from the saved copy, without waiting for the line', async () => {
+    const sw = await installed(); sw.requests.length = 0;
+    assert.equal(digest(await bytes(sw.open(root + 'icon-192.png'))), rel.files['icon-192.png']);
+    assert.equal(sw.requests.length, 0);
   });
   test(room + ' offline start skips the network only with its saved page; explicit refresh still asks it', async () => {
     const sw = await installed();

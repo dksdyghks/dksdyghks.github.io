@@ -56,7 +56,7 @@ function tab(search=''){
 }
 
 for(const dir of ['site/log','../log']){
-  const js=read(dir+'/log.js'),css=read(dir+'/log.css'),refs=read(dir+'/references.js'),html=read(dir+'/index.html');
+  const js=read(dir+'/log.js'),refs=read(dir+'/references.js'),html=read(dir+'/index.html'),css=/<style>([^]*)<\/style>/.exec(html)?.[1]??read(dir+'/log.css');
   const cut=(src,a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert.ok(i>=0&&j>i,a);return src.slice(i,j)},section=(a,b)=>cut(js,a,b);
   const run=(env,body,ret)=>new Function(...Object.keys(env),body+'\nreturn {'+ret+'}')(...Object.values(env));
   const it=(name,f)=>test(dir+' '+name,f);

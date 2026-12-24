@@ -14,6 +14,7 @@ from html import escape as e
 import re
 from urllib.parse import quote
 from pathlib import Path
+from make_log import _JS_KW, mini_css
 
 SRC = Path(__file__).resolve().parent      # _src/site
 REPO = SRC.parents[1]                      # the site, as committed (icons, logos: read only)
@@ -907,7 +908,6 @@ def view(lang):
 CSS = (SRC / 'style.css').read_text()
 JS = (SRC / 'script.js').read_text() + '\n' + (SRC / 'doors.js').read_text()
 # ---- minify (comments and indentation out; every string, regular expression and line break kept)
-_JS_KW = {'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await'}
 def mini_js(src):
     """The script without its comments and with each line's indentation and trailing spaces taken out. A string, a template
     and a regular expression are copied as they are; a comment that held a line break leaves one, so no statement runs into
@@ -955,28 +955,6 @@ def mini_js(src):
     s = ''.join(out)
     s = re.sub(r'[ \t]*\n[ \t\n]*', '\n', s)   # (a line break with the spaces around it, and empty lines: one line break)
     return s.strip() + '\n'
-def mini_css(src):
-    """The style sheet without its comments, its indentation and its empty lines (strings and every line break kept)."""
-    out, i, n = [], 0, len(src)
-    while i < n:
-        c = src[i]
-        if c in '\'"':
-            j = i + 1
-            while j < n and src[j] != c:
-                if src[j] == '\\': j += 1
-                j += 1
-            out.append(src[i:j + 1]); i = j + 1; continue
-        if src.startswith('/*', i):
-            j = src.find('*/', i + 2); assert j >= 0
-            out.append(' '); i = j + 2; continue
-        if c in ' \t\r\n':
-            j = i
-            while j < n and src[j] in ' \t\r\n': j += 1
-            out.append('\n' if '\n' in src[i:j] else ' '); i = j; continue
-        out.append(c); i += 1
-    s = ''.join(out)
-    s = re.sub(r' ?\n[ \n]*', '\n', s)   # (outside strings only: a string holds no line break)
-    return s.strip() + '\n'
 def _js_ok(js):
     """node --check on the shrunk script (where node is at hand): the page takes it only if it parses."""
     import shutil, subprocess, tempfile
@@ -984,105 +962,6 @@ def _js_ok(js):
     with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as f: f.write(js)
     try: return subprocess.run(['node', '--check', f.name], capture_output=True).returncode == 0
     finally: Path(f.name).unlink()
-# ---- the Log's script, shrunk (12.12): like mini_js, but a template's ${…} is read as code again (log.js builds its page in
-# templates); a template's text, every string and regular expression are copied exactly, and every line break between
-# statements stays one. A space goes only where it touches a bracket, a brace, ';' or ',' (which never join another sign)
-_JS_TIGHT = set('(){}[];,')
-def mini_js_t(src):
-    out, i, n, last, pend = [], 0, len(src), '', ''   # pend: the space or line break owed before the next token
-    stack = []   # for each ${ open: how many { are open inside it
-    def regex_ok():
-        if not last: return True
-        if re.match(r'[A-Za-z_$][\w$]*$', last): return last in _JS_KW
-        if re.match(r'[\d.]', last) or last in (')', ']', '}', 'str', 're'): return False
-        return True
-    def emit(tok, kind=None):
-        nonlocal pend, last
-        if pend and out:
-            if pend == '\n' or not (out[-1][-1] in _JS_TIGHT or tok[0] in _JS_TIGHT): out.append(pend)
-        pend = ''; out.append(tok); last = kind or tok
-    while i < n:
-        c = src[i]
-        if c == '`' or (c == '}' and stack and stack[-1] == 0):   # a template's text: to its end, or to the next ${
-            if c == '}': stack.pop()
-            j = i + 1
-            while True:
-                if j >= n: raise ValueError('unclosed template at %d' % i)
-                if src[j] == '\\': j += 2; continue
-                if src[j] == '`' or src.startswith('${', j): break
-                j += 1
-            if src[j] == '`': emit(src[i:j + 1], 'str'); i = j + 1
-            else: emit(src[i:j + 2], '('); stack.append(0); i = j + 2
-            continue
-        if c in '\'"':
-            j = i + 1
-            while j < n and src[j] != c:
-                if src[j] == '\\': j += 1
-                elif src[j] == '\n': raise ValueError('unclosed string at %d' % i)
-                j += 1
-            emit(src[i:j + 1], 'str'); i = j + 1; continue
-        if src.startswith('//', i):
-            j = src.find('\n', i); i = n if j < 0 else j; continue
-        if src.startswith('/*', i):
-            j = src.find('*/', i + 2)
-            if j < 0: raise ValueError('unclosed comment at %d' % i)
-            ws = '\n' if '\n' in src[i:j] else ' '; pend = '\n' if '\n' in (pend, ws) else ws; i = j + 2; continue
-        if c == '/' and regex_ok():
-            j, cls = i + 1, False
-            while True:
-                if j >= n: raise ValueError('unclosed regular expression at %d' % i)
-                d = src[j]
-                if d == '\\': j += 2; continue
-                if d == '\n': raise ValueError('regex runs over a line at %d' % i)
-                if d == '[': cls = True
-                elif d == ']': cls = False
-                elif d == '/' and not cls: break
-                j += 1
-            j += 1
-            while j < n and re.match(r'[a-z]', src[j]): j += 1
-            emit(src[i:j], 're'); i = j; continue
-        if c in ' \t\r\n':
-            j = i
-            while j < n and src[j] in ' \t\r\n': j += 1
-            ws = '\n' if '\n' in src[i:j] else ' '; pend = '\n' if '\n' in (pend, ws) else ws; i = j; continue
-        m = re.compile(r'[A-Za-z_$][\w$]*|\d[\w.]*|.').match(src, i)
-        t = m.group(0)
-        if stack and t == '{': stack[-1] += 1
-        elif stack and t == '}': stack[-1] -= 1
-        emit(t); i = m.end()
-    if stack: raise ValueError('unclosed ${')
-    return ''.join(out).strip() + '\n'
-_JS_SAME = r'''
-const fs = require('fs'), [a, b] = process.argv.slice(2).map((f) => fs.readFileSync(f, 'utf8'));
-let acorn = null;
-for (const p of [undefined, '/opt/node-tools/node_modules', '/usr/lib/node_modules', '/usr/local/lib/node_modules']) { try { acorn = require(require.resolve('acorn', p ? { paths: [p] } : undefined)); break; } catch (e) {} }
-if (!acorn) { console.log('check'); process.exit(3); }
-const strip = (n) => JSON.stringify(acorn.parse(n, { ecmaVersion: 'latest', sourceType: 'module' }), (k, v) => (k === 'start' || k === 'end' ? undefined : v));
-process.exit(strip(a) === strip(b) ? 0 : 1);
-'''
-def _js_same(src, mini):
-    """The shrunk script is taken only if it is the same program: the same syntax tree as the source (acorn, where node has
-    it), or, where node has no acorn, if node parses it as a module. With no node at hand it is not taken."""
-    import shutil, subprocess, tempfile
-    if not shutil.which('node'): return False
-    d = Path(tempfile.mkdtemp())
-    try:
-        (d / 'a.mjs').write_text(src); (d / 'b.mjs').write_text(mini); (d / 'same.cjs').write_text(_JS_SAME)
-        r = subprocess.run(['node', str(d / 'same.cjs'), str(d / 'a.mjs'), str(d / 'b.mjs')], capture_output=True)
-        if r.returncode == 3: return subprocess.run(['node', '--check', str(d / 'b.mjs')], capture_output=True).returncode == 0
-        return r.returncode == 0
-    finally: shutil.rmtree(d, ignore_errors=True)
-def mini_log(name, text):
-    """The Log's script or style sheet, shrunk; as it is where shrinking fails or the result is not the same program."""
-    try:
-        if name.endswith('.js'):
-            m = mini_js_t(text)
-            if not _js_same(text, m): raise ValueError('the shrunk script is not the same program')
-            return m
-        if name.endswith('.css'): return mini_css(text)
-    except Exception as err:
-        print('WARNING: log', name, 'not shrunk:', err)
-    return text
 # the homepage's own copies, shrunk (the sources keep their comments; the display faces are still cut from the full page)
 try:
     JS_MIN, CSS_MIN = mini_js(JS), mini_css(CSS)
@@ -1363,22 +1242,8 @@ for app, out in (('psat', 'psat'), ('shelf', '1502')):
     print('copied', app, len(files), 'files, version', ver)
 import make_rooms; make_rooms.build()   # 연구실 608호 (0128.kr/0608/), made from shelf/ like 1502/
 
-# 로그 (0128.kr/log/): its page, styles and script, each asked for with ?v=<version> so a new one is never mixed with an old
-_lsrc, _ldst = Path('/home/user/yohan-ahn/log'), Path('/home/user/dksdyghks.github.io/log')
-if _lsrc.exists():
-    if _ldst.exists():
-        shutil.rmtree(_ldst)
-    _ldst.mkdir(parents=True)
-    _lfiles = sorted(q for q in _lsrc.iterdir() if q.is_file())
-    _lver = hashlib.sha256(b''.join(q.read_bytes() for q in _lfiles)).hexdigest()[:10]
-    for q in _lfiles:
-        if q.suffix == '.html':
-            (_ldst / q.name).write_text(q.read_text().replace('__V__', _lver))
-        elif q.suffix in ('.js', '.css'):   # (shrunk, 12.12: see mini_log; the version is the sources')
-            (_ldst / q.name).write_text(mini_log(q.name, q.read_text()))
-        else:
-            shutil.copy2(q, _ldst / q.name)
-    print('copied log', len(_lfiles), 'files, version', _lver)
+import make_log; make_log.build(Path('/home/user/dksdyghks.github.io'))   # 로그 (0128.kr/log/)
+
 # 연구실 1502호 moved from 0128.kr/shelf/ to 0128.kr/1502/ (2026-12). The old address keeps a page that goes on to the new one
 # (with whatever followed it: ?…#…) and a service worker that, on a device where the app was opened before, unregisters the
 # old one and takes its open windows to the new address. Its saved copies are left: the new worker (same names) tidies them.
@@ -1431,7 +1296,7 @@ print('built', len(artifact), len(page))
 # rebuild from the repository alone; PINs are never in these files (the doors hold only salted digests)
 sdst = Path('/home/user/dksdyghks.github.io/_src/site')
 sdst.mkdir(parents=True, exist_ok=True)
-for name in ('build.py', 'taegukgi.py', 'topicmap.py', 'serif_subset.py', 'home_fonts.py', 'style.css', 'script.js',
+for name in ('build.py', 'taegukgi.py', 'topicmap.py', 'make_log.py', 'serif_subset.py', 'home_fonts.py', 'style.css', 'script.js',
              'doors.css', 'doors.js', 'photo.json', 'photo-src.jpg', 'make_photo.py', 'make_hero.py', 'hero.json', 'hero-src.jpg', 'hero-src-wide.jpg', 'catwalk.svg', 'catpeek.svg'):
     shutil.copy2(Path('/home/user/yohan-ahn') / name, sdst / name)
 if (sdst / 'logos').exists():

@@ -21,11 +21,10 @@ const web = (u) => (/^https?:\/\/[^\s"'<>]+$/.test(String(u || '')) ? String(u) 
 
 /* ---------- asking ---------- */
 async function ask(params) {
-  const base = api.base();
-  if (!base) throw fail('no_server');
+  if (!api.base()) throw fail('no_server');
   if (!api.hasToken()) throw fail('auth', 401);
   let r;
-  try { r = await fetch(`${base}/api/nars/reports?${new URLSearchParams(params)}`, { headers: api.authHeader(), cache: 'no-store', ...(typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(20000) } : {}) }); }   // (12.19: a server that does not answer ends the wait)
+  try { r = await api.ask('/nars/reports?' + new URLSearchParams(params), 20000); }   // (12.19: a server that does not answer ends the wait)
   catch (e) { throw fail(navigator.onLine === false ? 'offline' : 'server'); }
   const d = await r.json().catch(() => null);
   if (!r.ok || !d) throw fail((d && d.error) || 'http_' + r.status, r.status);

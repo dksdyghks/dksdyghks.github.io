@@ -27,7 +27,7 @@ const memStorage = () => { const m = new Map(); return { getItem: (k) => (m.has(
 export function browserDefaults() {
   const listen = { addEventListener: noop, removeEventListener: noop, dispatchEvent: noop };
   const node = () => ({ ...listen, dataset: {}, style: {}, classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, setAttribute: noop, removeAttribute: noop, getAttribute: () => null });
-  const document = { ...listen, hidden: false, visibilityState: 'visible', documentElement: node(), body: node(), head: node(), activeElement: null,
+  const document = { ...listen, hidden: false, visibilityState: 'visible', documentElement: node(), body: { ...node(), children: [], insertAdjacentHTML: noop }, head: node(), activeElement: null,
     querySelector: () => null, querySelectorAll: () => [], getElementById: () => null };
   return {
     window: { ...listen }, document, addEventListener: noop, removeEventListener: noop,

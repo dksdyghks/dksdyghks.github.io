@@ -51,11 +51,10 @@ const resultHtml = (r) => (r ? `<em class="cn-res${hot(r) ? ' cn-hot' : ''}">${e
 const fail = (code, status = 0) => Object.assign(new Error(code), { code, status });
 // (op: one of /api/ccourt/, or with its place, 'court/days')
 async function fetchJson(op, params) {
-  const base = api.base();
-  if (!base || !api.hasToken()) throw fail('auth', 401);
+  if (!api.base() || !api.hasToken()) throw fail('auth', 401);
   const qs = new URLSearchParams(params).toString();
   let r;
-  try { r = await fetch(`${base}/api/${op.includes('/') ? op : 'ccourt/' + op}${qs ? '?' + qs : ''}`, { headers: api.authHeader(), cache: 'no-store', ...(typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(30000) } : {}) }); }   // (12.19: a server that does not answer ends the wait)
+  try { r = await api.ask(`/${op.includes('/') ? op : 'ccourt/' + op}${qs ? '?' + qs : ''}`, 30000); }   // (12.19: a server that does not answer ends the wait)
   catch (e) { throw fail(navigator.onLine === false ? 'offline' : 'server'); }
   const d = await r.json().catch(() => null);
   if (!r.ok || !d) throw fail((d && d.error) || 'http_' + r.status, r.status);

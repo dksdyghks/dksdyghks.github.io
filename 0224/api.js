@@ -62,7 +62,17 @@ const OPEN = new Set(['/login', '/room', '/setup']);   // asked before signing i
 // slow line would otherwise time out, be asked again and time out again, for ever).
 export const TIMEOUT = { LONG: 65000, QUICK: 20000 };
 export const SLOW_UP = 8;
+// (what is asked while a promise given here is open waits for it: the PIN on its way to the server goes first)
+let first = null;
+export const after = (p) => { first = p; };
+export const turn = () => first;
+// the same for a caller that reads the answer itself: this device's word to the server in its turn, given up after ms
+export async function ask(path, ms, { headers, ...more } = {}) {
+  await first;
+  return fetch(base() + '/api' + path, { cache: 'no-store', signal: ms && AbortSignal.timeout ? AbortSignal.timeout(ms) : null, ...more, headers: { ...authHeader(), ...headers } });
+}
 async function call(path, { method = 'GET', body, headers = {}, raw = false, signal, timeout } = {}) {
+  if (first && path !== '/unlock' && !OPEN.has(path)) await first;
   if (!base()) throw new ApiError('no_server', 0);
   const sent = token;
   if (!sent && !OPEN.has(path)) throw new ApiError('auth', 401);   // not signed in: nothing to ask the server yet
@@ -266,7 +276,8 @@ export async function download(path, onProgress, signal) {
 export const fileStream = (id, signal) => call('/files/' + id, { raw: 'stream', signal });
 
 // Upload with progress (fetch cannot report upload progress, XMLHttpRequest can)
-function xhrPut(url, blob, onProgress, contentType) {
+async function xhrPut(url, blob, onProgress, contentType) {
+  await first;
   return new Promise((resolve, reject) => {
     const sent = token;
     if (!sent) { reject(new ApiError('auth', 401)); return; }

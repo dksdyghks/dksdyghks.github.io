@@ -39,6 +39,15 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.ok(!p.busy && !p.failed);
     assert.equal(timers.size,0);
   });
+  test(dir+' while a paper opens, the words over a page are laid once every page on the screen has its picture',async()=>{
+    const {r,p,timers}=await setup(),laid=[],second={h:9,ch:9,top:0};
+    Object.assign(r,{pages:[Object.assign(p,{h:9,ch:9,top:0,cScale:1}),second],inView:()=>[0,1],scroller:{scrollTop:0,clientHeight:99},textLayer:async q=>{laid.push(q.n)}});
+    p.tl=null;const shown=r.firstPaint();
+    r.textLayerSoon(p,1);const again=()=>{for(const [fn,t] of [...timers])if(t<100){timers.delete(fn);fn()}};
+    again();assert.deepEqual(laid,[]);
+    second.canvas={};r.painted();assert.equal(await shown,true);
+    again();assert.deepEqual(laid,[1]);
+  });
   test(dir+' do not interrupt a quick paint, an active gesture, a return pan or prefetch alone',async()=>{
     for (const mode of ['fast','press','two','drag','return','ready','dead']) {
       const {r,p,visible,events,finish,go,timers}=await setup();

@@ -23,12 +23,11 @@ const norm = (s) => String(s || '').replace(/[\s·ㆍ「」｢｣『』()（）,
 
 /* ---------- asking the server, and what is kept here ---------- */
 async function fetchJson(op, params = {}) {
-  const base = api.base();
-  if (!base) throw fail('no_server');
+  if (!api.base()) throw fail('no_server');
   if (!api.hasToken()) throw fail('auth', 401);
   const qs = new URLSearchParams(params).toString();
   let r;
-  try { r = await fetch(`${base}/api/acrc/${op}${qs ? '?' + qs : ''}`, { headers: api.authHeader(), cache: 'no-store', ...(typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(20000) } : {}) }); }   // (12.19: a server that does not answer ends the wait)
+  try { r = await api.ask(`/acrc/${op}${qs ? '?' + qs : ''}`, 20000); }   // (12.19: a server that does not answer ends the wait)
   catch (e) { throw fail(navigator.onLine === false ? 'offline' : 'server'); }
   const d = await r.json().catch(() => null);
   if (!r.ok || !d) throw fail((d && d.error) || 'http_' + r.status, r.status);

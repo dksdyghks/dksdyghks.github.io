@@ -101,8 +101,8 @@ for (const dir of ['site/shelf', '../1502']) {
       let undo; const m = await loadPart(new URL(dir, import.meta.url), ['app-prefs.js', 'app-wip.js'], {
         S: { indexSrc: 'server', index }, I: {}, shortLaw: (x) => x, laws: { LAWS: {}, artLabel: (a) => `제${a.art}조`, oldLaw: () => null, lawOf: async () => null }, bills: { byAssembly: () => false }, cases: { byLawAll: async () => ({ total: 5, miss: '' }) }, precq: { NEW_DAYS: 91, citingAll: async () => ({ total: 7, miss: '' }) }, newOn: async () => ({ list: [], whole: true }), kciq: { dropped: async () => ({}) }, document: { querySelectorAll: () => [] }, liveFiles: () => index.files, fileById: (id) => index.files.find((f) => f.id === id), folderById: (id) => index.folders.find((d) => d.id === id), recSoon() {}, toast: (t, ms, o) => { if (o) undo = o.fn; }, isDoc: () => false,
         $: () => null, renderBg() {}, favShow() {}, kciMerge() {}, favMerge() {}, favPush() {}, FV: { q: {} }, navigator: { onLine: true }, store: { get: async () => null, put: async () => {} },
-        api: { base: () => 'http://x', hasToken: () => true, authHeader: () => ({}), getPrefs: async () => { const v = copy({ ui: server.ui }); if (server.clash) await server.clash(); return v; } },
-        fetch: async (u, o) => { for (const [k, x] of Object.entries(JSON.parse(o.body).ui)) if (!server.ui[k] || x.at >= server.ui[k].at) server.ui[k] = x; return { ok: true, json: async () => copy({ ui: server.ui }) }; },
+        api: { base: () => 'http://x', hasToken: () => true, getPrefs: async () => { const v = copy({ ui: server.ui }); if (server.clash) await server.clash(); return v; },
+          ask: async (path, ms, o) => { for (const [k, x] of Object.entries(JSON.parse(o.body).ui)) if (!server.ui[k] || x.at >= server.ui[k].at) server.ui[k] = x; return { ok: true, json: async () => copy({ ui: server.ui }) }; } },
         setTimeout: () => 0, clearTimeout() {},
       }, { expose: ['uiPull', 'uiPush'] });
       return { ...m, undo: () => undo(), on: () => [...index.folders.map((d) => d.id).filter(m.wipFolder), ...index.files.filter(m.wipFile).map((f) => f.id)] };
@@ -137,7 +137,7 @@ for (const dir of ['site/shelf', '../1502']) {
         KH: {}, FV: { q: {} }, kciNew() {}, kciMerge() {}, kciq: { dropped: async () => ({ x2: 1 }) }, kciHidden: (id) => id === 'x1', kciRow: (x) => `<div><button class="lrow"><b>${x.t}</b><span>학술지</span></button></div>`, lawRow: { court: (x) => `<button class="lrow"><b>${x.name}</b><span>대법원</span><span class="pq-snip" data-snip="${x.no}"></span></button>` }, shelfTitles: () => null, shortLaw: (x) => x,
         newOn: async (a, read, wait) => { if (wait) await w.slow; return { list: w.on[a.art], whole: !!wait && w.reached }; },
         paint: (at, h) => { at.html = h; }, toast() {}, $: () => w.boxes[0], document: { querySelectorAll: (q) => (q === '.lw-fresh' ? w.boxes : []) }, addEventListener: (ev, f) => w.touch.push(f), navigator: { onLine: !!server.ui }, setTimeout: (f, ms) => (ms ? 0 : setImmediate(f)), clearTimeout() {},
-        api: { base: () => 'http://x', hasToken: () => true, authHeader: () => ({}), getPrefs: async () => structuredClone(server) }, fetch: async (u, o) => { Object.assign(server.ui, JSON.parse(o.body).ui); return { ok: true, json: async () => structuredClone(server) }; },
+        api: { base: () => 'http://x', hasToken: () => true, getPrefs: async () => structuredClone(server), ask: async (path, ms, o) => { Object.assign(server.ui, JSON.parse(o.body).ui); return { ok: true, json: async () => structuredClone(server) }; } },
         store: { get: async (s, k) => structuredClone(kv[k]), put: async (s, k, v) => { kv[k] = structuredClone(v); } } }, { expose: ['uiPull', 'uiPush'] });
       await p.uiLoad(); return p;
     };

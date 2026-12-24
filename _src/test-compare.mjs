@@ -79,7 +79,7 @@ async function setup({remote,column=col(11,400)}={}){
   const errors=[],S={reader:main,readerId:'main',state:{files:{other:{page:2,y:.4}}}};
   const ctx={S,Reader,el,document,citeName:f=>f.name+', 온전한 제목',citeLine:()=>'',closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
     $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):null},
-    pdfkit:{openBytes:async()=>doc,openUrl:remote},api:{fileUrl(){},authHeader(){}},A:{},toast:x=>errors.push(x)};
+    pdfkit:{openBytes:async()=>doc,openUrl:remote},api:{fileUrl(){},authHeader(){},turn(){}},A:{},toast:x=>errors.push(x)};
   const {compareFile:open}=await loadShelf(shelf,'app-reading.js',ctx);
   window.settle();document.settle();
   return {main,doc,open,errors,document,window,S};

@@ -172,7 +172,7 @@ svg.i{ width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width
 /* a card: no box, a rounded picture and the words under it */
 .card > a{ display: flex; flex-direction: column; height: 100%; -webkit-tap-highlight-color: transparent; }
 .pic{ position: relative; display: block; aspect-ratio: 16 / 9; border-radius: var(--r); overflow: hidden; background: var(--surface); transform: translateZ(0); }
-.pic img{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .6s ease, transform .7s var(--ease); }
+.pic img{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .15s ease, transform .7s var(--ease); }
 .pic img.on{ opacity: 1; }
 /* (a picture the browser already has: there at once, no fade) */
 .pic img.here{ transition: transform .7s var(--ease); }
@@ -218,7 +218,6 @@ svg.i{ width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width
 }
 .draft-card{ margin-bottom: 18px; }
 .draft-card summary{ display: list-item; padding: 12px 0; color: var(--accent); font-size: 14px; font-weight: 650; cursor: pointer; }
-.draft-card .card.lead.text{ animation: none; }
 .draft-card .card.lead.text .cap{ padding: clamp(18px, 4vw, 32px); gap: 10px; }
 .draft-card .card.lead.text .ct{ font-size: clamp(22px, 4vw, 28px); }
 .draft-card .card.lead.text .cap .ex{ font-size: 15px; }
@@ -249,14 +248,6 @@ svg.i{ width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width
 /* a lone last text tile across the whole row: still the same card, its words kept to a reading measure */
 .rest > li.text:last-child .ct, .rest > li.text:last-child .ex{ max-width: 680px; }
 
-@media (prefers-reduced-motion: no-preference) {
-  .card{ animation: rise .24s var(--spring) both; animation-delay: min(90ms, calc(var(--i) * 18ms)); }
-  @keyframes rise { from { opacity: 0; translate: 0 5px; } }
-  /* (coming back to the list: it is simply there, where it was) */
-  .again .card{ animation: none; }
-  .again .card.new, .again .card.new ~ .card{ animation: rise .24s var(--spring) both; animation-delay: 0s; }
-  .feed .card.text{ animation-duration: .35s; animation-delay: calc(min(var(--i, 0), 3) * 25ms); }
-}
 .loading, .empty{ margin: 72px 0; text-align: center; text-wrap: balance; font-size: 16px; line-height: 1.6; color: var(--ink-2); }
 
 /* the foot: 쪽지 보내기 for everyone, as a card; under it the owner's two quiet doors, 쪽지함 and the trash */
@@ -304,7 +295,7 @@ svg.i{ width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width
 .a-body p{ margin: 0 0 1.3em; text-wrap: pretty; }
 .a-body a{ color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .a-body figure{ margin: 36px 0 40px; }
-.a-body figure img{ cursor: zoom-in; display: block; width: 100%; height: auto; max-height: min(85vh, 880px); object-fit: cover; border-radius: var(--r); background: var(--surface); opacity: 0; transition: opacity .6s ease; }
+.a-body figure img{ cursor: zoom-in; display: block; width: 100%; height: auto; max-height: min(85vh, 880px); object-fit: cover; border-radius: var(--r); background: var(--surface); opacity: 0; transition: opacity .15s ease; }
 .a-body figure img.on{ opacity: 1; }
 .a-body figure img.here{ transition: none; }
 /* a standing picture: the same left and right edges as every other */
@@ -746,7 +737,7 @@ body:has(.sheet.on) .toast.on{ translate: -50% 0; }
 @media (prefers-reduced-motion: reduce) { .vw-track, .vw-slide{ transition-duration: .01s; } }
 
 /* 불러오는 동안 (12.11, speed): the shapes of what is coming, in the page's own grey, where the cards and the words will be.
-   They come in only after a moment (a quick answer shows none) and breathe slowly; still with reduced motion */
+   They come in only after half a second (a quick answer shows none) and breathe slowly; still with reduced motion */
 .sk-pic, .sk-l{ display: block; background: var(--surface); }
 .sk-pic{ aspect-ratio: 16 / 9; border-radius: var(--r); }
 .sk-l{ width: 100%; height: 14px; margin-top: 12px; border-radius: 7px; }
@@ -762,10 +753,10 @@ body:has(.sheet.on) .toast.on{ translate: -50% 0; }
 .sk-a .a-head .sk-l:first-child{ margin-top: 0; }
 .sk-body .sk-pic{ aspect-ratio: 3 / 2; margin-bottom: 36px; }
 .sk-body .sk-l{ margin-top: 16px; }
-.sk, .sk-a .sk-l, .sk-a .sk-pic{ animation: sk-in .3s .15s both; }
+.sk, .sk-tools, .sk-a .sk-l, .sk-a .sk-pic{ animation: sk-in .3s .5s both; }
 @keyframes sk-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
-  .sk .sk-pic, .sk .sk-l, .sk-a .sk-l, .sk-a .sk-pic{ animation: sk-in .3s .15s both, sk 1.6s .45s ease-in-out infinite; }
+  .sk .sk-pic, .sk .sk-l, .sk-a .sk-l, .sk-a .sk-pic{ animation: sk-in .3s .5s both, sk 1.6s .8s ease-in-out infinite; }
   @keyframes sk { 50% { opacity: .55; } }
 }
 /* (the page's first moment, before its code: the list's shapes, or a post's on a link straight to one) */
@@ -829,7 +820,6 @@ body:has(.sheet.on) .toast.on{ translate: -50% 0; }
 .ns-done h2{ margin: 16px 0 4px; font-size: 20px; line-height: 1.3; font-weight: 800; }
 .ns-done p{ margin: 0; font-size: 14px; color: var(--ink-2); }
 @media (prefers-reduced-motion: no-preference) {
-  .ns-done{ animation: rise .6s var(--spring) both; }
   .ns-plane svg{ animation: fly 1.4s var(--spring) .1s both; }
   @keyframes fly { 0% { translate: -14px 12px; opacity: 0; } 45% { translate: 3px -3px; opacity: 1; } 100% { translate: 0 0; } }
 }
@@ -1059,7 +1049,7 @@ body:has(#app > .article > .a-body),body:has(#app > .article > .a-body) main,.ar
    hairlines, arrow tags, the layered wordmark with the cat on it. One radius scale (14, 22, pill), one shadow (light from
    above), one type scale (12 13 14 15 17 20 24 …). Always light. The reader's and the owner's sheets keep their own rules
    above; this layer sets the ground, the bar, the list, the post's rail and the foot. ══ */
-/* (block, not swap: the face is 2 KB, asked for first thing by index.html, and only ever sets the wordmark and the numerals —
+/* (block, not swap: the face is 2 KB, stands in the page itself (make_log.py) and only ever sets the wordmark and the numerals —
    drawn in another face for a moment and then swapped, the wordmark would jump; this way it never moves) */
 @font-face{ font-family: "Log Display"; font-style: normal; font-weight: 900; font-display: block; src: url(log-display.a2e84d71.woff2) format("woff2"); unicode-range: U+2E, U+30-39, U+47, U+4C, U+4F, U+67, U+6F, U+C548, U+C694, U+C758, U+D658; }
 /* (until the serif faces have come, the device's own serif stands in with their line metrics — Noto Serif KR's: ascent 1.151,
@@ -1119,7 +1109,6 @@ main{ flex: 1 0 auto; width: 100%; }
 svg.ar{ width: 16px; height: 16px; stroke-width: 2; }
 .pal{ display: block; height: auto; color: var(--ink); }
 .pal .f{ fill: var(--bg); } .pal .s{ fill: currentColor; }
-.pal.on-dark{ color: #fff; } .pal.on-dark .f{ fill: var(--night); }
 
 /* the masthead: the wordmark with its depth, the cat sitting on its o; the categories, 월별 and the two views beside it */
 .mh{ display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 2px 0 12px; border-bottom: 3px double var(--ink); }
@@ -1166,7 +1155,7 @@ svg.ar{ width: 16px; height: 16px; stroke-width: 2; }
 .la{ position: relative; display: block; margin: 10px 10px 0; border-radius: 96px var(--r1) var(--r1) var(--r1); overflow: hidden; background: var(--t); }
 .feat.ph .la{ aspect-ratio: 4 / 3; }
 .feat .pic{ position: absolute; inset: 0; display: block; aspect-ratio: auto; border-radius: 0; background: none; transform: none; }
-.feat .pic img:not(.here){ transition: opacity .6s ease, transform .8s var(--out); }
+.feat .pic img:not(.here){ transition: opacity .15s ease, transform .8s var(--out); }
 .lq{ display: block; padding: 34px 24px 26px 30px; font: 600 20px/1.62 var(--serif); letter-spacing: -.015em; color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; }
 .lq::before{ content: "“"; display: block; height: 30px; font: 900 64px/.7 var(--disp), Georgia, serif; color: var(--c); }
 .feat.qt .la{ border-radius: 64px var(--r1) var(--r1) var(--r1); }
@@ -1182,16 +1171,6 @@ svg.ar{ width: 16px; height: 16px; stroke-width: 2; }
 .feat .ex{ margin-top: 8px; font-size: 15px; line-height: 1.65; color: var(--ink-2); -webkit-line-clamp: 3; }
 .feat .go{ display: none; }
 .go{ place-items: center; border-radius: 50%; background: var(--ink); color: #fff; }
-
-/* the 쪽지 tile: the page's one way in to 쪽지 보내기 */
-.ntile{ display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; width: 100%; min-height: 128px; padding: 20px 20px 18px; background: var(--night); color: #fff; text-align: left; cursor: pointer;
-  transition: transform .35s var(--out), box-shadow .35s; -webkit-tap-highlight-color: transparent; }
-.ntile .pal{ flex: none; order: 2; width: 76px; margin: 0 6px -4px 0; }
-.nt-w{ min-width: 0; }
-.ntile b{ display: block; font: 600 24px/1.25 var(--serif); letter-spacing: -.03em; white-space: nowrap; }
-.ntile small{ display: block; margin-top: 4px; font-size: 13px; line-height: 1.5; color: rgba(255, 255, 255, .78); white-space: nowrap; }
-.ntile .go{ display: none; }
-.ntile:focus-visible{ outline-offset: 3px; }
 
 /* no posts yet; nothing found */
 .etile{ display: flex; flex-direction: column; justify-content: center; min-height: 200px; padding: 28px 24px; background: none; box-shadow: none; border: 1.5px dashed rgba(20, 22, 28, .32); }
@@ -1214,7 +1193,7 @@ svg.ar{ width: 16px; height: 16px; stroke-width: 2; }
 .idx .ct{ display: block; font: 600 18px/1.42 var(--serif); letter-spacing: -.02em; color: var(--ink); text-wrap: pretty; overflow-wrap: anywhere; transition: transform .35s var(--out); }
 .idx .ex{ margin-top: 4px; font-size: 14px; line-height: 1.6; color: var(--ink-2); -webkit-line-clamp: 2; }
 .idx .pic{ grid-column: 3; grid-row: 1 / span 2; align-self: center; width: 84px; height: 84px; aspect-ratio: auto; border-radius: 30px var(--r1) var(--r1) var(--r1); background: var(--t); transform: none; }
-.idx .pic img:not(.here){ transition: opacity .6s ease, transform .6s var(--out); }
+.idx .pic img:not(.here){ transition: opacity .15s ease, transform .6s var(--out); }
 .idx .go{ display: none; }
 .idx mark, .feat mark, .rh-t mark{ background: linear-gradient(transparent 52%, #F6DDA8 52%, #F6DDA8 94%, transparent 94%); color: inherit; }
 .idx > .card > a:focus-visible{ outline-offset: -3px; border-radius: var(--r1); }
@@ -1231,7 +1210,6 @@ svg.ar{ width: 16px; height: 16px; stroke-width: 2; }
 .tail{ gap: 16px; padding: 28px 0 8px; }
 html:not(.own) .tail:not(:has(.ncta)){ padding: 0; }
 .ncta{ background: var(--panel); box-shadow: var(--lift); border-radius: var(--r2); transition: transform .35s var(--out), box-shadow .35s; }
-.ntile .pal.on-dark .f{ fill: #1E253C; }
 .ncta-ic{ background: var(--night); color: #fff; }
 .ncta-t b{ font: 600 17px/1.35 var(--serif); }
 @media (hover: hover) { .ncta:hover{ background: var(--panel); transform: translateY(-3px); box-shadow: var(--lift2); } }
@@ -1239,6 +1217,7 @@ html:not(.own) .tail:not(:has(.ncta)){ padding: 0; }
 
 @media (min-width: 700px) {
   .mh{ flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 28px; padding: 0 0 4px; }
+  .lockup{ align-self: flex-start; }   /* (the title stays where it stood, however tall the tools beside it come) */
   .mh-tools{ width: auto; flex: 0 1 auto; max-width: min(58%, 620px); align-items: flex-end; gap: 10px; padding-bottom: 20px; }
   .tabs-sc{ margin: 0; padding: 2px 0; max-width: 100%; }
   .tabs{ flex-wrap: wrap; justify-content: flex-end; width: auto; }
@@ -1259,9 +1238,6 @@ html:not(.own) .tail:not(:has(.ncta)){ padding: 0; }
   .feat .ct{ font-size: clamp(27px, 2.8vw, 38px); line-height: 1.3; }
   .feat .ex{ margin-top: 10px; max-width: 34em; font-size: 16px; -webkit-line-clamp: 2; }
   .feat .go{ display: grid; width: 36px; height: 36px; margin-top: 18px; transition: transform .35s var(--out); }
-  .ntile{ padding: 22px 26px; }
-  .ntile .pal{ width: 92px; }
-  .ntile b{ font-size: 28px; }
   .etile{ min-height: 300px; padding: 36px 40px; }
   .e-n{ font-size: 112px; }
   .etile .empty, .wrap .etile .empty{ font-size: 30px; }
@@ -1287,11 +1263,6 @@ html:not(.own) .tail:not(:has(.ncta)){ padding: 0; }
   .tab{ padding: 0 15px; }
   /* (the newest post has the row to itself: 쪽지 is gone, 12.18) */
   .feat > a{ min-height: 336px; }
-  .ntile{ flex-direction: column; align-items: flex-start; justify-content: flex-start; padding: 28px 28px 26px; }
-  .ntile .pal{ order: 0; width: 112px; margin: 0 0 auto -4px; }
-  .ntile b{ font-size: 32px; }
-  .ntile small{ font-size: 14px; }
-  .ntile .go{ position: absolute; right: 22px; bottom: 24px; display: grid; width: 44px; height: 44px; background: #fff; color: var(--night); transition: transform .35s var(--out); }
   .idx > .card > a{ grid-template-columns: clamp(64px, 7vw, 96px) 126px minmax(0, 1fr) auto 36px; column-gap: 24px; padding: 18px 28px 18px 36px; }
   .idx > .card > a::before{ left: 36px; right: 28px; }
 }
@@ -1300,9 +1271,9 @@ html:not(.own) .tail:not(:has(.ncta)){ padding: 0; }
   .feat.bare .lt{ padding-top: 22px; }
 }
 @media (hover: hover) {
-  .feat > a:hover, .feat > a:focus-visible, .ntile:hover, .ntile:focus-visible{ transform: translateY(-4px); box-shadow: var(--lift2); }
+  .feat > a:hover, .feat > a:focus-visible{ transform: translateY(-4px); box-shadow: var(--lift2); }
   .feat > a:hover .pic img{ transform: scale(1.04); }
-  .feat > a:hover .go, .ntile:hover .go{ transform: translateX(5px); }
+  .feat > a:hover .go{ transform: translateX(5px); }
   .idx > .card > a:hover, .idx > .card > a:focus-visible{ background: rgba(20, 22, 28, .028); }
   .idx > .card > a:hover .ct, .idx > .card > a:focus-visible .ct{ transform: translateX(6px); }
   .idx > .card > a:hover .r-n, .idx > .card > a:focus-visible .r-n{ color: var(--ink); text-shadow: 1px 1px 0 var(--c), 2px 2px 0 var(--c), 3px 3px 0 var(--c); }
@@ -1312,43 +1283,27 @@ html:not(.own) .tail:not(:has(.ncta)){ padding: 0; }
     transform: translateY(var(--mk, 60px)); transition: transform .4s var(--out), opacity .25s; }
   .idx.hov > .mark{ opacity: 1; }
 }
-.feat > a:active, .ntile:active{ transform: scale(.99); }
+.feat > a:active{ transform: scale(.99); }
 .idx > .card > a:active{ background: rgba(20, 22, 28, .06); }
 .card > a:active .pic{ transform: none; }
 
-/* coming in: the page's parts rise a little, once (never when coming back to where one was) */
-@media (prefers-reduced-motion: no-preference){
-  .toprow > *, .idx, .etile, .article > * { animation: rise .5s var(--out) both; }
-  .toprow > :nth-child(2) { animation-delay: 60ms; } .idx { animation-delay: 110ms; }
-  .idx > .card { animation: none; }
-  .again .toprow > *, .again .idx, .again .etile, .sk.toprow > *, .idx.sk { animation: none; }
-  .again .idx > .card.new, .again .idx > .card.new ~ .card { animation: rise .3s var(--out) both; }
-  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-}
 @media (prefers-reduced-motion: reduce) {
-  .feat > a, .ntile, .idx > .mark, .idx .ct, .idx .go, .feat .go, .pic img, .ncta, .btn{ transition-duration: .01s !important; }
-  .feat > a:hover, .ntile:hover, .ncta:hover, .idx > .card > a:hover .ct{ transform: none !important; }
+  .feat > a, .idx > .mark, .idx .ct, .idx .go, .feat .go, .pic img, .ncta, .btn{ transition-duration: .01s !important; }
+  .feat > a:hover, .ncta:hover, .idx > .card > a:hover .ct{ transform: none !important; }
 }
 
-/* while it loads: the same tiles, empty (nothing moves when the posts come) */
-.sk.toprow, .sk.idx{ animation: none; margin-top: 18px; }
+/* while it loads: the same tiles, empty */
+.sk.toprow{ margin-top: 18px; }
 .idx.sk{ margin-top: 14px; }
-.sk-feat{ display: flex; flex-direction: column; min-height: 420px; }
-.sk-feat .la{ flex: none; aspect-ratio: 4 / 3; }
-.sk-feat .la, .sk-l, .sk-pic{ background: var(--surface); }
-.sk-feat .lt{ justify-content: flex-end; gap: 0; }
-.sk-nt{ min-height: 128px; }
 .sk-idx .r{ display: flex; align-items: center; gap: 18px; min-height: 88px; padding: 16px 18px; }
 .sk-idx .r + .r{ border-top: 1px solid var(--hair); }
 .sk-idx .sk-l{ margin: 0; }
-.sk-tools{ min-height: 40px; } .sk-tools .sk-l{ width: 150px; height: 40px; margin: 0; border-radius: var(--pill); }
+.sk-tools{ min-height: 114px; } .sk-tools .sk-l{ width: 150px; height: 40px; margin: 0; border-radius: var(--pill); }
 @media (min-width: 700px) {
-  .sk.toprow{ margin-top: 22px; } .idx.sk{ margin-top: 18px; }
-  .sk-feat{ flex-direction: row-reverse; min-height: 300px; }
-  .sk-feat .la{ flex: 0 0 46%; aspect-ratio: auto; }
+  .sk.toprow{ margin-top: 22px; } .idx.sk{ margin-top: 18px; } .sk-tools{ min-height: 40px; }
   .sk-idx .r{ min-height: 104px; padding: 18px 30px; }
 }
-@media (min-width: 980px) { .sk-feat{ min-height: 336px; } .sk-idx .r{ padding: 18px 36px; } }
+@media (min-width: 980px) { .sk-idx .r{ padding: 18px 36px; } }
 .wrap > .empty{ margin: 72px 0 0; font: 600 24px/1.4 var(--serif); color: var(--ink); }
 
 /* ── the foot: a quiet desk — a cup, books, the cat; a second cat while a note waits unread (whether, never how many) ── */
@@ -1500,7 +1455,6 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
 }
 /* raised white things: a face lit from the upper left */
 .tile, .feat > a, .chip:not(.on), .share, .more-btn, .ncta, .rh-acts .btn, .read-spot, .article .log-toc, .find-f{ background-image: var(--panel-g); }
-.ntile{ background-image: none; }
 
 /* the bar: glass once the page moves under it — brighter edge on its lower rim, a shade below, the ground seen through */
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
@@ -1521,7 +1475,6 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
 /* round buttons: small glass beads */
 .xbtn{ background: var(--panel-g); box-shadow: var(--rim), 0 0 0 .5px rgba(20, 22, 28, .1), 1px 2px 4px -1px rgba(20, 22, 28, .14); }
 .go{ background: var(--ink-g); box-shadow: var(--ink-gloss); }
-.ntile .go{ background: linear-gradient(160deg, #FFFFFF 0%, #EEF0F6 100%); box-shadow: inset 1px 1px 0 #fff, inset -1px -1px 0 rgba(23, 28, 44, .12), 0 1px 2px rgba(0, 0, 0, .3), 2px 8px 18px -6px rgba(0, 0, 0, .55); }
 
 /* the category flags: the same arrow, with a sheen on its upper half */
 .tg, .article .a-meta .cat-t, .a-head .tag.cat-t{ background-image: linear-gradient(180deg, rgba(255, 255, 255, .2) 0%, rgba(255, 255, 255, .06) 50%, rgba(0, 0, 0, .08) 100%); }
@@ -1532,10 +1485,6 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
   box-shadow: inset 1.5px 1.5px 0 rgba(255, 255, 255, .5), inset 0 0 0 1px rgba(20, 22, 28, .08), inset -10px -14px 28px -18px rgba(20, 22, 28, .3); }
 .idx .pic{ box-shadow: 1px 2px 3px rgba(20, 22, 28, .08), 3px 8px 16px -10px rgba(20, 22, 28, .4); }
 
-/* the 쪽지 tile: an icon's lacquer — a glow from the upper left, a rim, depth at the foot */
-.ntile{ background: linear-gradient(180deg, rgba(255, 255, 255, .07) 0%, rgba(255, 255, 255, 0) 26%), radial-gradient(80% 60% at 100% 100%, rgba(194, 69, 45, .18) 0%, rgba(194, 69, 45, 0) 70%), linear-gradient(160deg, #262E4A 0%, #1A2034 45%, #10131E 100%);
-  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .2), inset 0 0 0 1px rgba(255, 255, 255, .05), inset 0 -24px 48px -28px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(20, 22, 28, .3), 1px 2px 3px rgba(20, 22, 28, .16), 6px 22px 38px -20px rgba(23, 28, 44, .7); }
-@media (hover: hover) { .ntile:hover, .ntile:focus-visible{ box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .24), inset 0 0 0 1px rgba(255, 255, 255, .06), inset 0 -24px 48px -28px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(20, 22, 28, .3), 2px 4px 6px rgba(20, 22, 28, .16), 10px 36px 52px -24px rgba(23, 28, 44, .75); } }
 .ncta-ic{ background: radial-gradient(120% 90% at 10% 0%, rgba(92, 112, 176, .5) 0%, rgba(92, 112, 176, 0) 60%), linear-gradient(160deg, #222A42, #10131E); box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .22), inset 0 -8px 14px -8px rgba(0, 0, 0, .5), 1px 3px 8px -2px rgba(23, 28, 44, .45); }
 
 /* the wordmark: the same red depth, its shadow in two layers, light from the upper left */
@@ -1577,15 +1526,6 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
 /* the category flags: a satin band and a bevel line under it */
 .tg, .article .a-meta .cat-t, .a-head .tag.cat-t{ background-image: linear-gradient(180deg, rgba(255, 255, 255, .3) 0%, rgba(255, 255, 255, .1) 46%, rgba(0, 0, 0, 0) 54%, rgba(0, 0, 0, .16) 100%); text-shadow: 0 -1px 0 rgba(0, 0, 0, .25); }
 
-/* the 쪽지 tile as the Log's icon: night indigo, a warm lamp-glow low at the left, a lit band, a bevel, an indigo shadow */
-.ntile{ background: radial-gradient(70% 60% at 14% 104%, rgba(232, 184, 74, .3) 0%, rgba(232, 184, 74, 0) 70%), linear-gradient(160deg, #34418A 0%, #222C62 42%, #151A3C 100%);
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .3), inset 1.5px 0 0 rgba(255, 255, 255, .1), inset 0 -2px 0 rgba(0, 0, 0, .4), inset -1.5px 0 0 rgba(0, 0, 0, .22), 0 0 0 .5px rgba(14, 18, 48, .5), 2px 4px 6px -2px rgba(20, 26, 80, .35), 8px 26px 44px -16px rgba(34, 44, 120, .6); }
-.ntile::before{ content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: linear-gradient(180deg, rgba(255, 255, 255, .14) 0%, rgba(255, 255, 255, .04) 34%, rgba(255, 255, 255, 0) 46%); }
-@media (hover: hover) { .ntile:hover, .ntile:focus-visible{ box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .34), inset 1.5px 0 0 rgba(255, 255, 255, .12), inset 0 -2px 0 rgba(0, 0, 0, .4), inset -1.5px 0 0 rgba(0, 0, 0, .22), 0 0 0 .5px rgba(14, 18, 48, .5), 3px 6px 10px -3px rgba(20, 26, 80, .35), 12px 40px 60px -20px rgba(34, 44, 120, .66); } }
-.ntile .pal.on-dark .f{ fill: #212959; }
-@media (min-width: 980px) { .ntile .pal.on-dark .f{ fill: #38427D; } }
-.ntile small{ color: rgba(255, 255, 255, .82); }
-.ntile .go{ background: linear-gradient(180deg, #FFFFFF 0%, #F3F0E8 100%); box-shadow: inset 0 1px 0 #fff, inset 0 -1.5px 0 rgba(34, 44, 120, .18), 0 0 0 .5px rgba(0, 0, 0, .2), 1px 3px 5px rgba(8, 10, 30, .35), 3px 10px 20px -6px rgba(8, 10, 30, .6); }
 .ncta-ic{ background: radial-gradient(80% 70% at 14% 104%, rgba(232, 184, 74, .35) 0%, rgba(232, 184, 74, 0) 70%), linear-gradient(160deg, #34418A, #151A3C); box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .3), inset 0 -2px 0 rgba(0, 0, 0, .4), 2px 6px 12px -4px rgba(34, 44, 120, .55); }
 
 /* the wordmark: one more step of depth, and its shadow cast on the paper, long and soft toward the lower right */
@@ -1884,7 +1824,7 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
 .la .stk{ position: absolute; inset: 0; display: block; container-type: size; background: #EFECE4; }
 .la:has(.stk)::before, .la:has(.stk)::after{ display: none; }
 .la:has(.stk){ box-shadow: none; }
-.stk img{ opacity: 0; --h: min(80cqh, 52cqw); position: absolute; left: calc(50% - 4cqw); top: 50%; height: var(--h); width: calc(var(--h) * 1.5); object-fit: cover; border-radius: 12px; transform-origin: 100% 50%; box-shadow: 0 0 0 .5px rgba(29, 27, 24, .12), 0 2px 6px rgba(29, 27, 24, .12), 0 20px 34px -18px rgba(29, 27, 24, .5); transform: translate(-50%, -50%); transition: opacity .6s ease, transform .5s var(--out); }
+.stk img{ opacity: 0; --h: min(80cqh, 52cqw); position: absolute; left: calc(50% - 4cqw); top: 50%; height: var(--h); width: calc(var(--h) * 1.5); object-fit: cover; border-radius: 12px; transform-origin: 100% 50%; box-shadow: 0 0 0 .5px rgba(29, 27, 24, .12), 0 2px 6px rgba(29, 27, 24, .12), 0 20px 34px -18px rgba(29, 27, 24, .5); transform: translate(-50%, -50%); transition: opacity .15s ease, transform .5s var(--out); }
 .stk img.on{ opacity: 1; }
 .stk img.here{ transition: transform .5s var(--out); }
 .stk img:nth-last-child(2){ transform: translate(calc(-50% + 5cqw), -50%) scale(.9); filter: brightness(1.08) saturate(.85) opacity(.96); }

@@ -2188,14 +2188,13 @@ export function ucTag(idx, law, art, sub = 0) {
 let ucAsk = null, ucIdx = null, ucTried = 0;
 async function ucGet(path, ms = 0) {
   if (!api.hasToken() || !api.base()) throw fail('auth');
-  const ctl = ms && typeof AbortController !== 'undefined' ? new AbortController() : null, timer = ctl ? setTimeout(() => ctl.abort(), ms) : 0;
   let r;
-  try { r = await fetch(api.base() + path, { headers: api.authHeader(), cache: 'no-store', ...(ctl ? { signal: ctl.signal } : {}) }); } catch (e) { throw fail('offline'); } finally { clearTimeout(timer); }
+  try { r = await api.ask(path, ms); } catch (e) { throw fail('offline'); }
   const d = await r.json().catch(() => null);
   if (!r.ok || !d || !Array.isArray(d.items)) throw fail((d && d.error) || 'unavailable');
   return d;
 }
-const ucFetch = () => ucGet('/api/ccourt/unconst');
+const ucFetch = () => ucGet('/ccourt/unconst');
 // the statistics: the copy kept here while it is under a day old (or there is no connection); else asked again, and the
 // kept copy used when the server cannot give it
 async function ucStats() {
@@ -2257,7 +2256,7 @@ async function ucRecentKept() {
 }
 async function ucRecentFetch() {
   try {
-    const pages = await Promise.all([1, 2].map((p) => ucGet('/api/ccourt/recent?page=' + p, 8000).catch((e) => (p === 1 ? Promise.reject(e) : null))));
+    const pages = await Promise.all([1, 2].map((p) => ucGet('/ccourt/recent?page=' + p, 8000).catch((e) => (p === 1 ? Promise.reject(e) : null))));
     const rec = { v: 1, got: Date.now(), rows: ucRecentRows(pages.flatMap((d) => (d && Array.isArray(d.items) ? d.items : []))) };
     store.put('kv', UC_RECENT, rec).catch(() => {});
     return rec;

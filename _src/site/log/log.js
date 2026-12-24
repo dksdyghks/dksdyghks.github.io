@@ -2,7 +2,7 @@
 // (12.11, the owner); the session it opens is kept only while this tab is open, and lapses on the server by itself. A post's date is the one the owner puts on it; no time
 // is shown anywhere. Pictures are made smaller here before they go up.
 const API = ((() => { try { return localStorage.getItem('shelf:api'); } catch (e) { return null; } })() ||
-  (window.SHELF_CONFIG && window.SHELF_CONFIG.api) || 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '') + '/api';
+  'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '') + '/api';
 const app = document.getElementById('app');
 // what a screen reader is told when the list changes under it (a category, a month, words found, 더 보기): only that, in a
 // small live region of its own — the page itself is not live, so a new page is not read out whole (a post: its title is focused)
@@ -411,9 +411,9 @@ function fitTitleNodes(nodes) {
   const flatH = els.map((el) => el.getBoundingClientRect().height);
   els.forEach((el, k) => { if (!m[k].wraps && m[k].h <= flatH[k] + 1) el.classList.remove('flat'); });
 }
-let fitW = innerWidth, fitT = 0;
+let fitW = 0, fitT = 0;   // (fitW: the width the titles were last measured at)
 addEventListener('resize', () => { if (innerWidth === fitW) return; fitW = innerWidth; cancelAnimationFrame(fitT); fitT = requestAnimationFrame(() => fitTitles(app)); });
-if (document.fonts) document.fonts.ready.then(() => fitTitles(app));
+if (document.fonts) document.fonts.ready.then(() => { fitTitles(app); fitW = innerWidth; });
 // 나란히: each of the two as wide as its own proportions ask, so the two stand equally tall
 function pairAr(root) {
   root.querySelectorAll('.b-pair img').forEach((im) => {
@@ -703,7 +703,7 @@ function narrow(g, to) {
     history.replaceState({ ...st, y: !findbox.hidden && Math.abs(window.scrollY - findY) < 99 ? findY : window.scrollY, anchor: null }, '');
     hereAt = (st.i || 0) + 1; history.pushState({ log: 1, inner: true, f: 1, i: hereAt }, '', url);
   }
-  if ('q' in g) { app.classList.add('again'); listPage(); } else route();
+  if ('q' in g) listPage(); else route();
   focus();
 }
 
@@ -815,18 +815,16 @@ function listPage() {
   const dense = view === 'list';
   const renderItem = (x, i) => row(x, i, terms, numbers.get(x), dense);
   const none = loaded && !posts.length && !filtered;
-  // the first row: the newest post large, and beside it the one way to 쪽지 보내기 (the page's only one: where this row is
-  // not shown — 목록, words being found, a month with nothing — the way in stands at the list's foot instead)
+  // the first row: the newest post large (not in 목록, nor while words are being found)
   const spread = !dense && !f.q && (shown.length > 0 || !loaded || none);
-  const tile = '';   // (12.18, the owner: 쪽지 is gone; a reader who would write sends a mail)
   // (the large first card is the newest one that can be read; a locked one keeps its place in the rows)
   const first = spread ? list.find((x) => !x.locked) || list[0] : null, rest = spread ? list.filter((x) => x !== first) : list;
   let feed = '';
-  if (!loaded && !shown.length) feed = skList(spread ? tile : '');
-  else if (none) feed = `<div class="toprow"><div class="tile etile"><span class="e-n" aria-hidden="true">00</span><p class="empty">아직 글이 없어요.</p></div>${tile}</div>`;
+  if (!loaded && !shown.length) feed = skList();
+  else if (none) feed = `<div class="toprow"><div class="tile etile"><span class="e-n" aria-hidden="true">00</span><p class="empty">아직 글이 없어요.</p></div></div>`;
   else if (!shown.length && deep.wait) feed = SK + SKROWS;
   else if (!shown.length) feed = `<div class="tile etile wide"><p class="empty">${f.q ? '검색 결과가 없어요' : '이 달에는 글이 없어요'}</p></div>`;
-  else feed = (spread ? `<div class="toprow"><ol class="feed lead-ol">${leadTile(first, terms, numbers.get(first))}</ol>${tile}</div>` : '') +
+  else feed = (spread ? `<div class="toprow"><ol class="feed lead-ol">${leadTile(first, terms, numbers.get(first))}</ol></div>` : '') +
     (rest.length ? `<ol class="feed idx tile${dense ? ' dense' : ''}${terms.length ? ' searching' : ''}"><li class="mark" aria-hidden="true"></li>${rest.map((x, i) => renderItem(x, spread ? i + 1 : i)).join('')}</ol>` : '');
   const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}${f.q ? '<span class="dot" aria-hidden="true">·</span>' : ''}</span> ` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${deep.wait && !shown.length ? '' : shown.length + '편'}</span></h2>` +
     (deep.no ? '<p class="rh-note">본문은 검색하지 못했어요</p>' : '') + `</div>` +
@@ -851,7 +849,7 @@ function listPage() {
   app.querySelectorAll('[data-clear]').forEach((b) => b.addEventListener('click', () => { if (b.dataset.clear === 'q') closeFind(); else narrow({ m: '' }, '#months'); }));
   app.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.v === view) return; view = b.dataset.v; try { localStorage.setItem('log:view', view); } catch (e) { /* ignore */ }
-    history.replaceState({ ...(history.state || {}), n: 0 }, ''); app.classList.add('again'); listPage();
+    history.replaceState({ ...(history.state || {}), n: 0 }, ''); listPage();
     const nb = app.querySelector(`.seg [data-v="${view}"]`); if (nb) nb.focus({ preventScroll: true });
   }));
   document.getElementById('months')?.addEventListener('click', monthSheet);
@@ -873,8 +871,6 @@ function listPage() {
       fadeIn(fragment, '.pic img, .stk img');
       count += fragment.childElementCount;
       history.replaceState({ ...(history.state || {}), n: count }, '');
-      app.classList.add('again');
-      first.classList.add('new');
       feed.append(fragment);
       fitTitleNodes(titles);
       watchLinks(links);
@@ -923,7 +919,7 @@ const lockMark = (x) => (x.locked ? `<span class="lk said">${ICON.lock}비공개
 function row(x, i, terms, no, dense) {
   const on = terms?.length && !matches(x, terms) && deep.at.get(x.id);   // (found further on: the line it stands in)
   const ex = dense && !terms?.length ? '' : excerptLine(on ? { excerpt: on } : x, terms, !dense);
-  return `<li class="card r c-${catKey(x.cat)}${x.cover ? ' ph' : ''}${x.cover && x.pics ? ' multi' : ''}" style="--i:${Math.min(i, 12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` +
+  return `<li class="card r c-${catKey(x.cat)}${x.cover ? ' ph' : ''}${x.cover && x.pics ? ' multi' : ''}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` +
     `<span class="r-m">${x.cat ? `<span class="tg">${foundText(x.cat, terms)}</span>` : ''}<span class="dt">${showDate(x.date)}</span>${lockMark(x)}</span>` +
     `<span class="r-t"><span class="ct">${phrases(x.title, terms)}</span>${ex}</span>` +
     (x.cover ? `<span class="pic">${cardImg(x.cover, 'rest', i < 6, false)}</span>` : '') + `<span class="go" aria-hidden="true">${ARROW}</span></a></li>`;
@@ -998,10 +994,7 @@ findbox.addEventListener('submit', (e) => { e.preventDefault(); applyFind(); qin
 
 const SK = '<span class="vh">불러오는 중</span>';
 const SKROWS = `<div class="tile idx sk sk-idx" aria-hidden="true">${'<div class="r"><i class="sk-l t w30"></i><i class="sk-l t w70"></i></div>'.repeat(3)}</div>`;
-function skList(tile) {
-  return `<div class="toprow sk" aria-busy="true">${SK}<div class="tile feat sk-feat"><span class="la"></span><span class="lt"><i class="sk-l w30"></i><i class="sk-l t w80"></i><i class="sk-l t w55"></i><i class="sk-l w70"></i></span></div>` +
-    `${tile || ''}</div>` + SKROWS;
-}
+const skList = () => `<div class="toprow sk" aria-busy="true">${SK}<div class="tile feat"><span class="lt"><i class="sk-l w30"></i><i class="sk-l t w80"></i><i class="sk-l t w55"></i><i class="sk-l w70"></i></span></div></div>` + SKROWS;
 function skPost(e) {
   return `<article class="article sk-a" aria-busy="true">${SK}<header class="a-head">` +
     (e ? `${e.cat || e.private ? `<div class="a-meta">${e.cat ? `<span class="tag cat-t">${esc(e.cat)}</span>` : ''}${e.private ? `<span class="tag lock">${ICON.lock}비공개</span>` : ''}</div>` : ''}<h1 class="a-title">${phrases(e.title)}</h1><div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(e.date)}</span></div>`
@@ -1646,7 +1639,6 @@ function refreshVisibleList() {
   };
   const first = y > 0 && (focused && visible(active) ? active : links.find(visible));
   const pin = first && { id: first.dataset.id, top: first.getBoundingClientRect().top };
-  app.classList.add('again');
   listPage();
   const next = [...app.querySelectorAll('.card > a')];
   const restored = pin && next.find(link=>link.dataset.id===pin.id);
@@ -1670,7 +1662,6 @@ async function route() {
   if (listErr && !loaded) return loadFail();
   listPage();
   if (back) {
-    app.classList.add('again');
     const { anchor, y } = history.state || {};
     const link = anchor && [...app.querySelectorAll('.card > a')].find((a) => a.dataset.id === anchor.id);
     if (link) {
@@ -1679,7 +1670,6 @@ async function route() {
       link.focus({ preventScroll: true });
     } else window.scrollTo(0, y || 0);
   }
-  else app.classList.remove('again');
   // (a list shown from memory more than a minute after it was asked for: asked again behind it, drawn again only if changed)
   if (listAt && Date.now() - listAt > 60e3) {
     listAt = Date.now();
@@ -1834,7 +1824,7 @@ async function trashSheet() {
         try {
           const d = await ownCall('휴지통', '/log/trash/' + id + '/restore', { method: 'POST' }); li.classList.add('up');
           if (d && d.entry) { placeEntry(plainPost(d.entry)); keepListO(); loadList().catch(() => {}); } else await loadList();
-          if (!params().p) { app.classList.add('again'); listPage(); } toast('되살렸어요'); setTimeout(load, 380);
+          if (!params().p) listPage(); toast('되살렸어요'); setTimeout(load, 380);
         }
         catch (e) { busy(false); if (e && e.status === 409) toast('같은 글이 이미 목록에 있어요'); else fail(e, null, '되살리지'); }
       });
@@ -1884,7 +1874,7 @@ function footCat() { if (footEl) footEl.classList.remove('has-note'); }   // (12
 // shows it from its first moment: index.html sets 'nbar' before any of this runs.)
 const noteBar = document.getElementById('note-bar');
 if (noteBar) {
-  const sync = () => document.documentElement.classList.toggle('nbar', !app.querySelector('#note-send, .sk-nt'));
+  const sync = () => document.documentElement.classList.toggle('nbar', !app.querySelector('#note-send'));
   if (typeof MutationObserver === 'function') new MutationObserver(sync).observe(app, { childList: true });
   noteBar.addEventListener('click', () => noteSheet(shownId ? keptPost(shownId) : null));
 }
@@ -3257,3 +3247,6 @@ window.addEventListener('popstate', () => {
   if (params().p) { if (shownId === params().p) refreshReadOn(); return; }
   if (changed && !document.querySelector('.sheet')) refreshVisibleList();
 })();
+
+// the page and its files kept on this device (sw.js), once this visit has what it needs: the next one opens from there
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}));

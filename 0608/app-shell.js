@@ -15,7 +15,8 @@ import { stepsHtml, onStep } from './app-steps.js';
 import { onSwitch } from './app-bills.js';
 import { scrollBackTo, secScroll, secKey, nav, noteScroll, backCloses, toast, confirmBox, size } from './app-ui.js';
 function renderShell() {
-  document.body.innerHTML = `
+  for (const x of [...document.body.children]) if (!x.matches('.lock-wrap')) x.remove();   // (the lock stays over what is drawn while the PIN is typed)
+  document.body.insertAdjacentHTML('afterbegin', `
   <div class="app">
     <aside class="rail">
       <div class="brand"><span class="brand-mark"></span><b>${esc(APP_NAME)}</b><button type="button" class="ib rail-fold" aria-label="메뉴 접기" title="메뉴 접기">${FOLD_ICO}</button></div>
@@ -50,7 +51,7 @@ function renderShell() {
     <div class="toast" hidden></div>
     <input type="file" class="file-in" accept="application/pdf,.pdf,.hwp,.hwpx" multiple hidden>
     <input type="file" class="dir-in" webkitdirectory multiple hidden>
-  </div>`;
+  </div>`);
   const app = $('.app');
   $('.up-btn').onclick = () => uploadBox();
   $('.file-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); closeRail(); };

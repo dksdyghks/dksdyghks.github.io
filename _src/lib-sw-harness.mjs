@@ -28,11 +28,11 @@ class Cache {
 export function worker(room, { serve, tabs = [ORIGIN + '/' + room + '/'], version, stores = new Map(), clock = 1 } = {}) {
   const root = ORIGIN + '/' + room + '/';
   const rel = version || release(room).v;
-  const listeners = {}, requests = [], background = [], delays = [];
+  const listeners = {}, requests = [], background = [], delays = [], told = [];
   const self = {
     location: new URL(root + 'sw.js?v=' + rel), navigator: { onLine: true },
     addEventListener(t, f) { listeners[t] = f; }, skipWaiting() { self.ready = true; },
-    clients: { async claim() { self.claimed = true; }, async matchAll() { return tabs.map((url) => ({ url })); } },
+    clients: { async claim() { self.claimed = true; }, async matchAll() { return tabs.map((url) => ({ url })); }, async get(id) { return id && { postMessage(m) { told.push(m); } }; } },
   };
   let offline = false;
   async function fetch(input, init = {}) {
@@ -49,14 +49,14 @@ export function worker(room, { serve, tabs = [ORIGIN + '/' + room + '/'], versio
   }
   const caches = {
     async open(n) { if (!stores.has(n)) stores.set(n, new Cache()); return stores.get(n); },
-    async match(u, { cacheName } = {}) { return stores.get(cacheName)?.match(u); },
+    async match(u, { cacheName } = {}) { for (const c of cacheName ? [stores.get(cacheName)] : stores.values()) { const r = await c?.match(u); if (r) return r; } },
     async has(n) { return stores.has(n); }, async delete(n) { return stores.delete(n); }, async keys() { return [...stores.keys()]; },
   };
   const timer = (fn, ms) => { delays.push(ms); return setTimeout(fn, ms / clock); };
   Function('self', 'fetch', 'caches', 'setTimeout', file(room + '/sw.js').toString())(self, fetch, caches, timer);
   const run = (t) => { let p; listeners[t]({ waitUntil(w) { p = w; } }); return p; };
   return {
-    root, self, stores, requests, delays, rel,
+    root, self, stores, requests, delays, rel, told,
     cache: (name) => stores.get(name),
     app: () => stores.get((room === '1502' ? 'shelf' : 'shelf' + room) + '-app-' + rel),
     prefix: room === '1502' ? 'shelf' : 'shelf' + room,
@@ -65,7 +65,7 @@ export function worker(room, { serve, tabs = [ORIGIN + '/' + room + '/'], versio
     // a request from a page: the worker's answer (a promise), or undefined when it leaves the request to the network
     open(url, { mode = 'cors', cache = 'default' } = {}) {
       let reply;
-      listeners.fetch({ request: { url, method: 'GET', mode, cache }, respondWith(p) { reply = p; }, waitUntil(p) { background.push(p); } });
+      listeners.fetch({ request: { url, method: 'GET', mode, cache }, resultingClientId: mode === 'navigate' ? 'page' : '', respondWith(p) { reply = p; }, waitUntil(p) { background.push(p); } });
       return reply;
     },
     settle: () => Promise.all(background.splice(0)),

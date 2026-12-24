@@ -24,6 +24,7 @@ function engine() {
   return ready ||= Promise.all([spent ? take() : lib(), fetch(new URL(V + 'pdf.worker.min.js', import.meta.url)).then((r) => { if (!r.ok) throw new Error('worker'); return r.arrayBuffer(); })])
     .then(([m]) => { if (spent) { spent = false; libp = Promise.resolve(m); } return m; }, () => { ready = null; throw gone(); });
 }
+export const warm = () => engine().catch(() => {});   // (the engine taken in while nothing is asked of it: the first paper opens sooner)
 const opened = (task) => task.promise.catch((e) => {
   task.destroy().catch(() => {});   // (its worker, which stays otherwise)
   if (!/fake worker failed/.test(e?.message)) throw e;

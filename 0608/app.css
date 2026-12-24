@@ -1908,7 +1908,7 @@ a[data-byl] { color: var(--accent); font-weight: 600; text-decoration: underline
   .boot-find { flex: 1; width: auto; height: 44px; }
   .boot-list { margin-top: 8px; }
 }
-/* a device that has not shown its shelf here yet (index.html: html.boot-first): the sign-in comes next, so the first screen is
+/* a device that asks its PIN (index.html: html.boot-first): the pad comes next, so the first screen is
    its navy one with the card, as before */
 .boot-first .gate.boot > .boot-shell { display: none; }
 /* the card says nothing while all is well (its words stay for a screen reader); when the app is slow it comes forward
@@ -2025,6 +2025,7 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
 
 /* ---------- 열 때마다 비밀번호: the lock over whatever is open ---------- */
 .lock-wrap { position: fixed; inset: 0; z-index: 200; overflow: auto; overscroll-behavior: contain; }
+@media print { body:has(> .lock-wrap) > :not(.lock-wrap) { display: none; } }
 .lock-wrap > .gate { min-height: 100%; box-sizing: border-box; padding-top: calc(var(--safe-t) + 24px); padding-bottom: calc(var(--safe-b) + 24px); }
 .sheet .lk-pad { max-width: 300px; margin: 4px auto 6px; }
 .sheet .lk-dots { margin: 0 auto 14px; }

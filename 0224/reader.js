@@ -1284,6 +1284,7 @@ export class Reader {
     clearTimeout(p.tlT);
     const go = () => {
       if (this.dead || p.cScale !== scale || !p.canvas) return;
+      if (this.paintWaiters?.length) { p.tlT = setTimeout(go, 30); return; }   // (the paper is not shown yet: the pictures of its pages first)
       // (a drag carrying the screen on — choosing or marking past its edge — needs the words of the pages it brings: laid at once)
       if (!this.drag && Date.now() - (this.lastScroll || 0) < 140) { p.tlT = setTimeout(go, 160); return; }
       // (a page's words laid again — at a new size — not while a finger presses or drags: the letters under it would be taken

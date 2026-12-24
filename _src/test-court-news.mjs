@@ -115,7 +115,7 @@ for (const dir of DIRS) {
     const at = (iso) => iso.replace(/-/g, '') + '1400', soon = back(-3), day = back(0), months = {}, days = {};
     for (const [d, items] of [[day, [{ eventNo: '2024헌가1', title: '가상법제11조위헌제청', result: '위헌' }, { eventNo: '2024헌바2', title: '가상법제11조위헌소원', result: '합헌,각하', merged: ['2024헌가1', '2024헌바2'] }, { eventNo: '2025헌마3', title: '다른법제2조위헌확인', result: '심리중' }]], [soon, [{ eventNo: '2025헌마4', title: '다른법제3조위헌확인', result: '' }]]]) { (months[d.slice(0, 7)] ||= []).push({ at: at(d), date: d, time: '14:00' }); days[at(d)] = { items }; }
     const asked = [], fetch = async (u) => { asked.push(u); const q = new URL(u).searchParams, d = q.get('at') ? days[q.get('at')] : { sentence: months[`${q.get('year')}-${q.get('month').padStart(2, '0')}`] || [] }; return { ok: true, json: async () => d }; };
-    const m = await loadPart(dir, ['court.js', 'ccnews.js'], { cases: {}, store: { get: async () => null, put: async () => {} }, api: { base: () => 'http://x', hasToken: () => true, authHeader: () => ({}) }, fetch });
+    const m = await loadPart(dir, ['court.js', 'ccnews.js'], { cases: {}, store: { get: async () => null, put: async () => {} }, api: { base: () => 'http://x', hasToken: () => true, ask: (path) => fetch('http://x/api' + path) } });
     assert.deepEqual(await m.decided(() => assert.fail('all reached')), [{ no: '2024헌가1', nos: ['2024헌가1', '2024헌바2'], name: '가상법 제11조 위헌제청', date: day, result: '합헌,각하,위헌' }]);
     assert.ok(!asked.some((u) => u.includes(at(soon))));
   });

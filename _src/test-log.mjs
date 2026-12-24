@@ -154,7 +154,7 @@ for (const path of ['site/log','../log']) {
     const navigator={locks:{request(name,f){held.add(name);const p=f();p.then(()=>held.delete(name));return p},query:async()=>({held:[...held].map(name=>({name}))})}};
     const {open,draftRead,draftWrite,draftSlots}=run({window,navigator,posts:[{id:'upalready1'}],cat:'',today:()=>'2026-12-23'},drafts+
       section('async function editor(','let sent = false')+'return {did,waits,free}}','open:editor,draftRead,draftWrite,draftSlots');
-    const words=(title,later=0)=>({date:'2026-12-23',title,body:'본문',saved:Date.now()+later}),post={id:'abcdefghij',date:'2026-12-01',title:'올린 글',body:'처음'};
+    const now=Date.now(),words=(title,later=0)=>({date:'2026-12-23',title,body:'본문',saved:now+later}),post={id:'abcdefghij',date:'2026-12-01',title:'올린 글',body:'처음'};
     const names=w=>w.waits.map(x=>x[1].title+(x[2]?' (open)':'')),shut=async(...ws)=>{ws.forEach(w=>w.free());await 0;await 0};
     const a=await open(null);assert.ok(draftWrite(a.did,words('첫 창')));
     const b=await open(null);assert.notEqual(b.did,a.did);assert.deepEqual(names(b),['첫 창 (open)']);

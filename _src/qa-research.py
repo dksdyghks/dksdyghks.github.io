@@ -321,7 +321,7 @@ def exercise(browser, room, width):
             return r.abort()
         if url.path == "/1502/config.js" and room != "1502":
             return r.fulfill(body="",content_type="text/javascript")
-        if url.path in {"/log/", "/log/log.js", "/log/log.css", "/log/references.js"}:
+        if url.path in {"/log/", "/log/log.js", "/log/references.js"}:
             file = ROOT / url.path[1:]
             if file.is_dir():
                 file = file / "index.html"

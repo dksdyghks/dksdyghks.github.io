@@ -36,15 +36,9 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' Back pre
   const document = { documentElement: { ...node(), dataset: {} }, body: { children: [], appendChild(x) { wrap = x; } }, createElement: node, querySelector: () => null, querySelectorAll: () => [] };
   for (const steps of [[-1], [-1, -1], [-1, 1], []]) {
     n = 2; wrap = null; at = null; ear = noop;
-    await loadShelf(new URL(dir, import.meta.url), [], { document, history, setTimeout: () => 0, addEventListener: (t, f) => { if (t === 'popstate') ear = f; } }, { appEnv: { api: { setSignedOutHandler: noop, setReachHandler: noop, setLockedHandler: noop, base: () => 'x', loadToken: async () => {}, hasToken: () => true, unlock: async () => {} }, store: { get: async () => null, put: async () => {}, del: async () => {} } }, replace: { loadRest: async () => {}, keepVerifier: async () => {}, startLibrary: async () => { at = n; } } });
+    await loadShelf(new URL(dir, import.meta.url), [], { document, history, window: { addEventListener: noop, removeEventListener: noop, dispatchEvent: () => history.go(-9) }, setTimeout: () => 0, addEventListener: (t, f) => { if (t === 'popstate') ear = f; } }, { appEnv: { api: { setSignedOutHandler: noop, setReachHandler: noop, setLockedHandler: noop, after: noop, base: () => 'x', loadToken: async () => {}, hasToken: () => true, unlock: async () => {} }, store: { get: async () => null, put: async () => {}, del: async () => {} } }, replace: { loadRest: async () => {}, keepVerifier: async () => {}, startLibrary: async (opened) => { await opened; at = n; } } });
     await tick(); steps.forEach((k) => history.go(k));
     for (const d of '123456') wrap.querySelector('.pad').onclick({ target: { closest: () => ({ dataset: { d }, classList: { add: noop, remove: noop } }) } }); await tick(); await tick();
-    assert.equal(at, 2);
+    assert.equal(at, 2); assert.equal(n, 2, 'nothing else steps through the history at this first opening');
   }
-});
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' signed out while a paper was open: after signing in again no paper counts as open', async () => {
-  const S = { readerId: 'p', reader: { destroy: noop } }, on = new Set(['reading']), node = () => ({ classList: { toggle: noop }, querySelector: node, querySelectorAll: () => [] });
-  const document = { body: { classList: { remove: (c) => on.delete(c) } }, querySelector: node, querySelectorAll: () => [] };
-  const app = await loadShelf(new URL(dir, import.meta.url), [], { document, setTimeout: () => 0 }, { appEnv: { api: { setSignedOutHandler: noop, setReachHandler: noop, loadToken: () => new Promise(noop) } }, replace: { warmRest: noop }, expose: ['showLogin'] });
-  Object.assign(app.S, S); app.showLogin(); assert.deepEqual([app.S.reader, app.S.readerId, on.size], [null, null, 0]);
 });

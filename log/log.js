@@ -1,5 +1,5 @@
 const API =((()=>{try{return localStorage.getItem('shelf:api');}catch(e){return null;}})()||
-(window.SHELF_CONFIG && window.SHELF_CONFIG.api)|| 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/,'')+ '/api';
+'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/,'')+ '/api';
 const app = document.getElementById('app');
 const sayEl = document.getElementById('say')||(()=>{const p = document.createElement('p');p.className = 'vh';p.id = 'say';p.setAttribute('role','status');p.setAttribute('aria-live','polite');p.setAttribute('aria-atomic','true');document.body.append(p);return p;})();
 let sayT = 0;
@@ -343,9 +343,9 @@ els.forEach((el)=> el.classList.add('flat'));
 const flatH = els.map((el)=> el.getBoundingClientRect().height);
 els.forEach((el,k)=>{if(!m[k].wraps && m[k].h <= flatH[k]+ 1)el.classList.remove('flat');});
 }
-let fitW = innerWidth,fitT = 0;
+let fitW = 0,fitT = 0;
 addEventListener('resize',()=>{if(innerWidth === fitW)return;fitW = innerWidth;cancelAnimationFrame(fitT);fitT = requestAnimationFrame(()=> fitTitles(app));});
-if(document.fonts)document.fonts.ready.then(()=> fitTitles(app));
+if(document.fonts)document.fonts.ready.then(()=>{fitTitles(app);fitW = innerWidth;});
 function pairAr(root){
 root.querySelectorAll('.b-pair img').forEach((im)=>{
 const set =()=>{if(im.naturalWidth && im.naturalHeight)im.closest('figure').style.setProperty('--ar',(im.naturalWidth / im.naturalHeight).toFixed(4));};
@@ -610,7 +610,7 @@ else{
 history.replaceState({...st,y: !findbox.hidden && Math.abs(window.scrollY - findY)< 99 ? findY : window.scrollY,anchor: null},'');
 hereAt =(st.i || 0)+ 1;history.pushState({log: 1,inner: true,f: 1,i: hereAt},'',url);
 }
-if('q' in g){app.classList.add('again');listPage();}else route();
+if('q' in g)listPage();else route();
 focus();
 }
 const norm =(t)=> String(t || '').toLowerCase().normalize('NFC');
@@ -710,14 +710,13 @@ const dense = view === 'list';
 const renderItem =(x,i)=> row(x,i,terms,numbers.get(x),dense);
 const none = loaded && !posts.length && !filtered;
 const spread = !dense && !f.q &&(shown.length > 0 || !loaded || none);
-const tile = '';
 const first = spread ? list.find((x)=> !x.locked)|| list[0]: null,rest = spread ? list.filter((x)=> x !== first): list;
 let feed = '';
-if(!loaded && !shown.length)feed = skList(spread ? tile : '');
-else if(none)feed = `<div class="toprow"><div class="tile etile"><span class="e-n" aria-hidden="true">00</span><p class="empty">아직 글이 없어요.</p></div>${tile}</div>`;
+if(!loaded && !shown.length)feed = skList();
+else if(none)feed = `<div class="toprow"><div class="tile etile"><span class="e-n" aria-hidden="true">00</span><p class="empty">아직 글이 없어요.</p></div></div>`;
 else if(!shown.length && deep.wait)feed = SK + SKROWS;
 else if(!shown.length)feed = `<div class="tile etile wide"><p class="empty">${f.q ? '검색 결과가 없어요' : '이 달에는 글이 없어요'}</p></div>`;
-else feed =(spread ? `<div class="toprow"><ol class="feed lead-ol">${leadTile(first,terms,numbers.get(first))}</ol>${tile}</div>` : '')+
+else feed =(spread ? `<div class="toprow"><ol class="feed lead-ol">${leadTile(first,terms,numbers.get(first))}</ol></div>` : '')+
 (rest.length ? `<ol class="feed idx tile${dense ? ' dense' : ''}${terms.length ? ' searching' : ''}"><li class="mark" aria-hidden="true"></li>${rest.map((x,i)=> renderItem(x,spread ? i + 1 : i)).join('')}</ol>` : '');
 const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}${f.q ? '<span class="dot" aria-hidden="true">·</span>' : ''}</span> ` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${deep.wait && !shown.length ? '' : shown.length + '편'}</span></h2>` +
 (deep.no ? '<p class="rh-note">본문은 검색하지 못했어요</p>' : '')+ `</div>` +
@@ -742,7 +741,7 @@ if(b !== selected)narrow({c: b.dataset.c},'.tab[aria-pressed="true"]');
 app.querySelectorAll('[data-clear]').forEach((b)=> b.addEventListener('click',()=>{if(b.dataset.clear === 'q')closeFind();else narrow({m: ''},'#months');}));
 app.querySelectorAll('.seg button').forEach((b)=> b.addEventListener('click',()=>{
 if(b.dataset.v === view)return;view = b.dataset.v;try{localStorage.setItem('log:view',view);}catch(e){}
-history.replaceState({...(history.state ||{}),n: 0},'');app.classList.add('again');listPage();
+history.replaceState({...(history.state ||{}),n: 0},'');listPage();
 const nb = app.querySelector(`.seg [data-v="${view}"]`);if(nb)nb.focus({preventScroll: true});
 }));
 document.getElementById('months')?.addEventListener('click',monthSheet);
@@ -763,8 +762,6 @@ wireCards(fragment);
 fadeIn(fragment,'.pic img, .stk img');
 count += fragment.childElementCount;
 history.replaceState({...(history.state ||{}),n: count},'');
-app.classList.add('again');
-first.classList.add('new');
 feed.append(fragment);
 fitTitleNodes(titles);
 watchLinks(links);
@@ -809,7 +806,7 @@ const lockMark =(x)=>(x.locked ? `<span class="lk said">${ICON.lock}비공개</s
 function row(x,i,terms,no,dense){
 const on = terms?.length && !matches(x,terms)&& deep.at.get(x.id);
 const ex = dense && !terms?.length ? '' : excerptLine(on ?{excerpt: on}: x,terms,!dense);
-return `<li class="card r c-${catKey(x.cat)}${x.cover ? ' ph' : ''}${x.cover && x.pics ? ' multi' : ''}" style="--i:${Math.min(i,12)}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` +
+return `<li class="card r c-${catKey(x.cat)}${x.cover ? ' ph' : ''}${x.cover && x.pics ? ' multi' : ''}"><a href="?p=${esc(x.id)}" data-id="${esc(x.id)}"><span class="r-n${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` +
 `<span class="r-m">${x.cat ? `<span class="tg">${foundText(x.cat,terms)}</span>` : ''}<span class="dt">${showDate(x.date)}</span>${lockMark(x)}</span>` +
 `<span class="r-t"><span class="ct">${phrases(x.title,terms)}</span>${ex}</span>` +
 (x.cover ? `<span class="pic">${cardImg(x.cover,'rest',i < 6,false)}</span>` : '')+ `<span class="go" aria-hidden="true">${ARROW}</span></a></li>`;
@@ -875,10 +872,7 @@ qin.addEventListener('keydown',(e)=>{if(!e.isComposing && e.key === 'Escape'){e.
 findbox.addEventListener('submit',(e)=>{e.preventDefault();applyFind();qin.blur();});
 const SK = '<span class="vh">불러오는 중</span>';
 const SKROWS = `<div class="tile idx sk sk-idx" aria-hidden="true">${'<div class="r"><i class="sk-l t w30"></i><i class="sk-l t w70"></i></div>'.repeat(3)}</div>`;
-function skList(tile){
-return `<div class="toprow sk" aria-busy="true">${SK}<div class="tile feat sk-feat"><span class="la"></span><span class="lt"><i class="sk-l w30"></i><i class="sk-l t w80"></i><i class="sk-l t w55"></i><i class="sk-l w70"></i></span></div>` +
-`${tile || ''}</div>` + SKROWS;
-}
+const skList =()=> `<div class="toprow sk" aria-busy="true">${SK}<div class="tile feat"><span class="lt"><i class="sk-l w30"></i><i class="sk-l t w80"></i><i class="sk-l t w55"></i><i class="sk-l w70"></i></span></div></div>` + SKROWS;
 function skPost(e){
 return `<article class="article sk-a" aria-busy="true">${SK}<header class="a-head">` +
 (e ? `${e.cat || e.private ? `<div class="a-meta">${e.cat ? `<span class="tag cat-t">${esc(e.cat)}</span>` : ''}${e.private ? `<span class="tag lock">${ICON.lock}비공개</span>` : ''}</div>` : ''}<h1 class="a-title">${phrases(e.title)}</h1><div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(e.date)}</span></div>`
@@ -1456,7 +1450,6 @@ return r.bottom > start && r.top < innerHeight;
 };
 const first = y > 0 &&(focused && visible(active)? active : links.find(visible));
 const pin = first &&{id: first.dataset.id,top: first.getBoundingClientRect().top};
-app.classList.add('again');
 listPage();
 const next =[...app.querySelectorAll('.card > a')];
 const restored = pin && next.find(link=>link.dataset.id===pin.id);
@@ -1479,7 +1472,6 @@ return;
 if(listErr && !loaded)return loadFail();
 listPage();
 if(back){
-app.classList.add('again');
 const{anchor,y}= history.state ||{};
 const link = anchor &&[...app.querySelectorAll('.card > a')].find((a)=> a.dataset.id === anchor.id);
 if(link){
@@ -1488,7 +1480,6 @@ window.scrollTo(0,top - anchor.ratio * innerHeight);
 link.focus({preventScroll: true});
 }else window.scrollTo(0,y || 0);
 }
-else app.classList.remove('again');
 if(listAt && Date.now()- listAt > 60e3){
 listAt = Date.now();
 loadList().then((ch)=>{if(ch && !params().p && !document.querySelector('.sheet'))refreshVisibleList();}).catch(()=>{});
@@ -1624,7 +1615,7 @@ busy(true);
 try{
 const d = await ownCall('휴지통','/log/trash/' + id + '/restore',{method: 'POST'});li.classList.add('up');
 if(d && d.entry){placeEntry(plainPost(d.entry));keepListO();loadList().catch(()=>{});}else await loadList();
-if(!params().p){app.classList.add('again');listPage();}toast('되살렸어요');setTimeout(load,380);
+if(!params().p)listPage();toast('되살렸어요');setTimeout(load,380);
 }
 catch(e){busy(false);if(e && e.status === 409)toast('같은 글이 이미 목록에 있어요');else fail(e,null,'되살리지');}
 });
@@ -1663,7 +1654,7 @@ const footEl = document.getElementById('foot');
 function footCat(){if(footEl)footEl.classList.remove('has-note');}
 const noteBar = document.getElementById('note-bar');
 if(noteBar){
-const sync =()=> document.documentElement.classList.toggle('nbar',!app.querySelector('#note-send, .sk-nt'));
+const sync =()=> document.documentElement.classList.toggle('nbar',!app.querySelector('#note-send'));
 if(typeof MutationObserver === 'function')new MutationObserver(sync).observe(app,{childList: true});
 noteBar.addEventListener('click',()=> noteSheet(shownId ? keptPost(shownId): null));
 }
@@ -2918,3 +2909,4 @@ await shown;
 if(params().p){if(shownId === params().p)refreshReadOn();return;}
 if(changed && !document.querySelector('.sheet'))refreshVisibleList();
 })();
+if('serviceWorker' in navigator)addEventListener('load',()=> navigator.serviceWorker.register('sw.js',{updateViaCache: 'none'}).catch(()=>{}));

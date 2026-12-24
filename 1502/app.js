@@ -10,7 +10,7 @@ import * as store from './store.js';
 // is turned on (WRITE_ON): its saved drafts stay where they are either way.
 let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write;
 // the shelf's own parts (app-*.js) come with the rest: what this file calls of them is set once they are in (loadRest)
-let whenReaderIdle, takeMarks, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, courtSheet, caseSheet, takeShared, takeOpened, textOf, flushOps, takeIndex, doOps, getBytes, openFile, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid;
+let whenReaderIdle, takeMarks, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, courtSheet, caseSheet, takeShared, takeOpened, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid;
 // what more than one of those parts sets (each kept here, read and written as shared.<name>)
 const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, notebookStatus: '', memoSnapshotDirty: true };
 let restP = null;
@@ -93,7 +93,7 @@ function loadRest() {
     ({ takeShared, takeOpened } = m[35]);
     ({ textOf } = m[33]);
     ({ flushOps, takeIndex, doOps } = m[34]);
-    ({ getBytes, openFile } = m[36]);
+    ({ getBytes, openFile, closeReader } = m[36]);
     ({ whenReaderIdle, takeMarks, syncMarksAll, fetchAllMarks } = m[38]);
     ({ morePages, nameFromBand, needsOcr, ocrSoon, ocrData } = m[39]);
     ({ notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon } = m[40]);
@@ -302,6 +302,14 @@ async function signOutHere() {
 /* ================= start ================= */
 // the first screen is up (sign-in, the shelf, or a notice): index.html's watchdog stands down (it offers a fresh load after 12 s)
 const booted = () => { try { if (window.__shelfUp) window.__shelfUp(); } catch (e) { /* no watchdog */ } };
+// this page came from the device's own copy and sw.js has seen a newer release: its worker saves it whole, for the next start
+let saved = false;
+const tellSaved = () => { if (saved && syncOn) { saved = false; toast('새 버전을 받았습니다', 10000, { label: '다시 열기', fn: () => location.reload() }); } };
+navigator.serviceWorker?.addEventListener('message', ({ data }) => {
+  if (!data?.release) return;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { saved = true; tellSaved(); }, { once: true });
+  navigator.serviceWorker.register('sw.js?v=' + data.release).catch(() => {});
+});
 function bootFail(e) { console.error(e); booted(); if (lockClose) lockClose(); document.body.innerHTML = `<div class="gate"><div class="gate-card"><h1 class="brand-big">${esc(APP_NAME)}</h1><p class="gate-s">문제가 생겼습니다. 다시 열어 주세요.</p></div></div>`; }
 async function boot() {
   document.documentElement.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
@@ -315,12 +323,14 @@ async function boot() {
   if (!api.base()) { showSetup(); return; }
   if (!api.hasToken()) { if (FIRST_PIN) await firstGate(); else showLogin(); return; }
   wireLock();
-  if (lockAfter() !== 'off') {
-    // (Back pressed on this first lock: to the place the page stood at again, and the shelf opens there)
-    const at = history.state?.depth, asLeft = () => new Promise((ok) => { const n = at - history.state?.depth; if (!n) { ok(); return; } addEventListener('popstate', ok, { once: true }); setTimeout(ok, 1000); history.go(n); });
-    showLock({ onOpen: () => { libStarting = true; asLeft().then(startLibrary).catch(bootFail).finally(() => { libStarting = false; }); } }); return;
-  }
-  await startLibrary();
+  try { localStorage.setItem('shelf.lock', lockAfter()); } catch (e) { /* this time only */ }   // (for the next start's first picture: index.html)
+  if (lockAfter() === 'off') { await startLibrary(); return; }
+  // (Back pressed on this first lock: to the place the page stood at again, and the shelf opens there)
+  const at = history.state?.depth, asLeft = () => new Promise((ok) => { const n = at - history.state?.depth; if (!n) { ok(); return; } addEventListener('popstate', ok, { once: true }); setTimeout(ok, 1000); history.go(n); });
+  // (the shelf is read and drawn under the lock while the PIN is typed; the server is asked nothing until it has the PIN)
+  const opened = new Promise((go) => showLock({ onOpen: () => { libStarting = true; asLeft().then(go); } }));
+  api.after(opened.then(() => heldSend));
+  await startLibrary(opened).finally(() => { libStarting = false; });
 }
 
 function deviceName() {
@@ -417,10 +427,8 @@ function showPinSetup() {
 function showLogin(message) {
   clearTimeout(notebookTimer);notebookState=null;notebookReady=false;
   syncOn = false; clearTimeout(pullT); pullT = null;   // nothing goes to the server until the PIN is in
-  if (lockClose) lockClose(); lockSync = false; heldPin = null; if (message) dropVerifier();   // (signed out from elsewhere: nothing of the PIN stays)
-  if (S.reader) { S.reader.destroy(); S.reader = null; }
-  if (S.hwp) { S.hwp.destroy(); S.hwp = null; }
-  S.readerId = null; document.body.classList.remove('reading');
+  if (lockClose) lockClose(); lockSync = false; heldPin = null; api.after(null); if (message) dropVerifier();   // (signed out from elsewhere: nothing of the PIN stays)
+  if (S.readerId) closeReader(true, true);   // (one still opening too)
   booted();
   let pin = '', busy = false;
   document.body.innerHTML = `<div class="gate"><div class="gate-card" role="dialog" aria-label="${esc(APP_NAME)} 로그인">
@@ -462,11 +470,12 @@ function showLogin(message) {
 
 /* ================= 열 때마다 비밀번호 (this device) =================
    The PIN is asked when the app is opened, and when it comes back after a while away (설정: 바로 · 1분 · 5분 · 30분 · 묻지 않음).
-   The server checks it (/api/unlock, under the sign-in limits) and keeps the device out without it past 12 hours. With no
-   connection the PIN is checked against a salted PBKDF2 digest kept on this device at the last check made online (only
-   what is kept here can be read then), and sent to the server, from memory only, once the connection is back.
-   (The digest is kept only while the lock is on; it goes when the lock is turned off or the device is signed out, and
-   after LOCAL_TRIES wrong PINs offline — then the device opens only online again. A six-digit PIN cannot be made safe
+   A salted PBKDF2 digest kept on this device at the last check the server made answers first, so the shelf opens without
+   waiting for the line; the PIN then goes to the server, from memory only (/api/unlock: at once, or when the connection is
+   back), ahead of every other question, and a refusal — it was changed elsewhere — locks again. What the digest does not
+   take is asked of the server (under the sign-in limits), which keeps the device out without a PIN past 12 hours.
+   (The digest is kept only while the lock is on; it goes when the lock is turned off, the device is signed out or the
+   server refuses the PIN it took, and after LOCAL_TRIES wrong PINs — then the device opens only online again. A six-digit PIN cannot be made safe
    against someone who copies the device's storage and tries every PIN on it: that is the price of opening offline.) */
 const LOCK_OPTS = [['0', '바로'], ['1', '1분'], ['5', '5분'], ['30', '30분'], ['off', '묻지 않음']];
 const lockAfter = () => { const v = S.prefs && S.prefs.lockAfter; return LOCK_OPTS.some(([k]) => k === v) ? v : '1'; };
@@ -478,16 +487,17 @@ function sizeText() {
   const k = textSize(); if (k === 'm' && !sized) return;
   sized = true; document.documentElement.style.setProperty('--fs', SIZE_OPTS.find(([x]) => x === k)[2]);
 }
-let lockShown = false, hiddenAt = 0, heldPin = null, lockWired = false, lockSync = false, lockClose = null, libStarting = false, heldSend = null, heldRetry = 0;
+let lockShown = false, lockOver = null, hiddenAt = 0, heldPin = null, lockWired = false, lockSync = false, lockClose = null, libStarting = false, heldSend = null, heldRetry = 0;
 const PBKDF2_IT = 310000, LOCAL_TRIES = 5;
 const dropVerifier = () => store.del('kv', 'lockv').catch(() => {});
+const retireVerifier = async () => { await dropVerifier(); await store.put('kv', 'lockvGone', Date.now()).catch(() => {}); };   // (from now on this device opens only with the server's word)
 async function pinDigest(pin, salt, it = PBKDF2_IT) {
   const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
   const b = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: it }, k, 256);
   return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 async function keepVerifier(pin) {
-  if (lockAfter() === 'off') { await dropVerifier(); await store.put('kv', 'lockvGone', Date.now()).catch(() => {}); return; }
+  if (lockAfter() === 'off') return retireVerifier();
   const salt = crypto.getRandomValues(new Uint8Array(16));
   await store.put('kv', 'lockv', { salt: [...salt], it: PBKDF2_IT, h: await pinDigest(pin, salt), miss: 0 });
   await store.del('kv', 'lockvGone').catch(() => {});
@@ -498,23 +508,24 @@ async function checkLocal(pin) {   // true / false, or null when nothing is kept
   const ok = (await pinDigest(pin, new Uint8Array(v.salt), v.it || PBKDF2_IT)) === v.h;
   if (ok) { if (v.miss) await store.put('kv', 'lockv', { ...v, miss: 0 }).catch(() => {}); return true; }
   const miss = (v.miss || 0) + 1;
-  if (miss >= LOCAL_TRIES) { await dropVerifier(); await store.put('kv', 'lockvGone', Date.now()).catch(() => {}); return 'gone'; }
+  if (miss >= LOCAL_TRIES) { await retireVerifier(); return 'gone'; }
   await store.put('kv', 'lockv', { ...v, miss }).catch(() => {});
   return false;
 }
-// a PIN taken offline goes to the server as soon as it answers again (then it is forgotten)
+// a PIN this device's digest took goes to the server at once, or as soon as it answers again (then it is forgotten)
 function sendHeldPin() {
   if (!heldPin || !navigator.onLine || Date.now() < heldRetry) return Promise.resolve();
-  if (!heldSend) heldSend = sendHeld().finally(() => { heldSend = null; });   // (one at a time: several 423s at once send it once)
+  if (!heldSend) api.after(heldSend = sendHeld().finally(() => { heldSend = null; }));   // (one at a time: several 423s at once send it once)
   return heldSend;
 }
 async function sendHeld() {
   const pin = heldPin;
-  try { await api.unlock(pin, lockAfter() !== 'off'); if (heldPin === pin) heldPin = null; keepVerifier(pin).catch(() => {}); }
+  try { await api.unlock(pin, lockAfter() !== 'off'); if (heldPin === pin) heldPin = null; if (!(await store.get('kv', 'lockv').catch(() => 1))) keepVerifier(pin).catch(() => {}); }
   catch (e) {
     if (isOfflineErr(e) || e.code === 'auth') return;   // (no answer yet: again when the connection is back; signed out: the sign-in is up)
     if (e.code === 'locked') { heldRetry = Math.max(Date.now() + 60e3, e.until || 0); return; }   // (tries refused for a while — someone else's wrong ones from this address: kept, sent after)
     if (heldPin === pin) heldPin = null;
+    if (e.code === 'pin') retireVerifier();   // (changed elsewhere: the old PIN opens nothing here any more)
     showLock({ message: e.code === 'pin' ? '비밀번호를 다시 넣어 주세요' : '비밀번호를 한 번 더 넣어 주세요' });
   }
 }
@@ -522,7 +533,7 @@ const isOfflineErr = (e) => !e || e.name === 'AbortError' || api.isOffline(e) ||
 function wireLock() {
   if (lockWired) return;
   lockWired = true;
-  api.setLockedHandler(() => { if (heldPin) sendHeldPin(); else showLock({ message: '오래 열어 두어 다시 잠갔습니다' }); });
+  api.setLockedHandler(() => { if (heldPin) sendHeldPin(); else if (!document.querySelector('.lock-wrap')) showLock({ message: '오래 열어 두어 다시 잠갔습니다' }); });
   window.addEventListener('online', () => sendHeldPin());
   const away = () => { if (!hiddenAt) hiddenAt = Date.now(); if (lockAfter() === '0' && api.hasToken() && !libStarting && !document.querySelector('.gate:not(.boot):not(.lock-gate)')) showLock(); };
   const back = () => {
@@ -554,8 +565,9 @@ function showLock(opts = {}) {
     ${padHtml()}
     </div></div>`);
   // (what is under it can be neither reached nor selected: Tab, ⌘A ⌘C, a screen reader)
-  const under = [...document.body.children].filter((x) => !x.inert);
-  under.forEach((x) => { x.inert = true; });
+  const under = [];
+  lockOver = () => { for (const x of document.body.children) if (x !== w && !x.inert) { x.inert = true; under.push(x); } };   // (again for a shelf drawn while it stands)
+  lockOver();
   document.body.appendChild(w);
   const msg = $('.gate-s', w), card = $('.gate-card', w);
   const draw = () => w.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
@@ -564,7 +576,7 @@ function showLock(opts = {}) {
     card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
     msg.classList.add('err'); msg.setAttribute('role', 'alert'); msg.textContent = text;
   };
-  lockClose = () => { lockShown = false; lockClose = null; window.removeEventListener('keydown', keys, true); w.remove(); under.forEach((x) => { x.inert = false; }); document.querySelectorAll('dialog:not([open])').forEach((x) => { x.showModal(); if (x.contains(at)) at.focus(); }); };
+  lockClose = () => { lockShown = false; lockClose = lockOver = null; window.removeEventListener('keydown', keys, true); w.remove(); under.forEach((x) => { x.inert = false; }); document.querySelectorAll('dialog:not([open])').forEach((x) => { x.showModal(); if (x.contains(at)) at.focus(); }); };
   const open = () => {
     hiddenAt = 0;
     lockClose();
@@ -574,12 +586,14 @@ function showLock(opts = {}) {
   };
   const press = async (k) => {
     if (busy) return;
-    loadRest().catch(() => {});   // (the shelf's modules, fetched while the PIN is typed)
     if (k === 'del') pin = pin.slice(0, -1); else if (pin.length < 6) pin += k;
     if (msg.classList.contains('err') && pin.length === 1) { msg.classList.remove('err'); msg.removeAttribute('role'); }
     draw();
     if (pin.length < 6) return;
     busy = true; msg.classList.remove('err'); msg.textContent = '확인하는 중…';
+    // the digest kept here answers without the line; the server is told right after, and its refusal locks again
+    const local = await checkLocal(pin).catch(() => null);
+    if (local === true) { heldPin = pin; sendHeldPin(); open(); return; }
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 6000);
     try {
       await api.unlock(pin, lockAfter() !== 'off', ctl.signal);
@@ -589,22 +603,16 @@ function showLock(opts = {}) {
       if (e.code === 'auth') { if (lockClose) lockClose(); return; }   // (signed out meanwhile: the sign-in screen is up)
       const wait = () => { const m = Math.max(1, Math.ceil(((e.until || Date.now()) - Date.now()) / 60000)); return m >= 60 ? '1시간' : m + '분'; };
       if (e.code === 'pin') { fail(`비밀번호가 다릅니다${e.left != null ? ` · ${e.left}번 남음` : ''}`); return; }
-      // (tries refused for a while at this address: the digest kept here, if any — its own five tries — else wait)
-      if (e.code === 'locked') {
-        if ((await checkLocal(pin).catch(() => null)) === true) { heldPin = pin; heldRetry = Math.max(Date.now() + 60e3, e.until || 0); open(); return; }
-        fail(e.slow ? '시도가 많습니다 · 1분 뒤 다시 넣어 주세요' : `여러 번 틀렸습니다 · ${wait()} 뒤 다시 넣어 주세요`); return;
-      }
-      // no answer (offline, the server down, too slow): the digest kept here
+      if (e.code === 'locked') { fail(e.slow ? '시도가 많습니다 · 1분 뒤 다시 넣어 주세요' : `여러 번 틀렸습니다 · ${wait()} 뒤 다시 넣어 주세요`); return; }
       if (!isOfflineErr(e)) { fail('지금은 확인할 수 없습니다 · 잠시 뒤 다시 넣어 주세요'); return; }
-      const had = await store.get('kv', 'lockv').catch(() => null);
-      const l = await checkLocal(pin).catch(() => null);
-      if (l === true) { heldPin = pin; open(); return; }
-      if (l === false) { fail('비밀번호가 다릅니다'); return; }
-      if (l === 'gone') { fail('여러 번 틀렸습니다 · 이제 인터넷에 연결되어야 열 수 있습니다'); return; }
+      // no answer (offline, the server down, too slow): the digest's own word stands
+      if (local === false) { fail('비밀번호가 다릅니다'); return; }
+      if (local === 'gone') { fail('여러 번 틀렸습니다 · 이제 인터넷에 연결되어야 열 수 있습니다'); return; }
       // nothing kept here: a device signed in before the lock came (2026-12) has no digest yet — it opens as it did before
       // the lock, and the PIN goes to the server once it answers (a wrong one locks it again then); after a digest was
-      // dropped for wrong PINs (had: a mark of it is kept), only online
-      if (!had && !(await store.get('kv', 'lockvGone').catch(() => null))) { heldPin = pin; open(); return; }
+      // dropped for wrong PINs (a mark of it is kept), only online
+      const none = (k) => store.get('kv', k).then((v) => !v, () => false);
+      if (await none('lockv') && await none('lockvGone')) { heldPin = pin; open(); return; }
       fail(navigator.onLine ? '서버에 연결할 수 없습니다 · 잠시 뒤 다시 넣어 주세요' : '인터넷에 연결되어 있지 않습니다 · 인터넷에 연결되어야 열 수 있습니다');
     } finally { clearTimeout(timer); }
   };
@@ -626,7 +634,7 @@ function lockOffSheet(done) {
     if (k === 'del') pin = pin.slice(0, -1); else if (pin.length < 6) pin += k;
     draw(); if (pin.length < 6) return;
     busy = true; msg.classList.remove('err'); msg.textContent = '확인하는 중…';
-    try { await api.unlock(pin, false); ok = true; heldPin = null; await dropVerifier(); store.put('kv', 'lockvGone', Date.now()).catch(() => {}); closeSheet(); }
+    try { await api.unlock(pin, false); ok = true; heldPin = null; await retireVerifier(); closeSheet(); }
     catch (e) {
       pin = ''; draw(); busy = false; msg.classList.add('err');
       msg.textContent = e.code === 'pin' ? `비밀번호가 다릅니다${e.left != null ? ` · ${e.left}번 남음` : ''}` : e.code === 'locked' ? '여러 번 틀렸습니다 · 잠시 뒤 다시 해 주세요' : '인터넷에 연결되어 있어야 끌 수 있습니다';
@@ -638,36 +646,44 @@ function lockOffSheet(done) {
 }
 
 /* ================= library ================= */
-async function startLibrary() {
-  document.onkeydown = null;
-  await loadRest();
-  { const up = migratePrefs(S.prefs); if (up) { S.prefs = up; store.put('kv', 'prefs', S.prefs).catch(() => {}); } }   // (once: 여백 맞춤 on by default — reader.js)
-  store.persist();
-  const kept = await store.get('kv', 'index').catch(() => null);
+// what this device keeps of the shelf
+async function readKept() {
+  const kv = (k) => store.get('kv', k).catch(() => null), all = (s) => store.keys(s).catch(() => []);
+  // (paperInfo2: this engine's lines; an older engine's, kept as paperInfo, are not taken again)
+  const [kept, state, files, info, texts, asked, cited] = await Promise.all([kv('index'), store.get('kv', 'state'), all('files'), kv('paperInfo2'), all('texts'), kv('paperInfoAsked'), kv('citedYears'), loadTabs(), uiLoad(), favLoad()]);
   S.index = kept || S.index;
   S.indexKnown = !!kept; S.indexSrc = kept ? 'store' : '';   // (a new device: the shelf is not known until the server says)
   if (kept) noteLastN();
-  S.state = (await store.get('kv', 'state')) || S.state;
+  S.state = state || S.state;
   restorePositions();
-  S.cached = new Set(await store.keys('files').catch(() => []));
-  S.info = (await store.get('kv', 'paperInfo2').catch(() => null)) || {};   // (2: this engine's lines; an older engine's, kept as paperInfo, are not taken again)
-  texted = new Set((await store.keys('texts').catch(() => [])).map(String));
-  infoAsked = (await store.get('kv', 'paperInfoAsked').catch(() => null)) || {};
-  citedY = (await store.get('kv', 'citedYears').catch(() => null)) || {};
-  await loadTabs();
-  await uiLoad();
-  await favLoad();   // (논문's first screen lists the bookmarks from its first drawing)
+  S.cached = new Set(files);
+  S.info = info || {};
+  texted = new Set(texts.map(String));
+  infoAsked = asked || {};
+  citedY = cited || {};
+}
+async function startLibrary(opened) {   // (opened: the lock stands, and is told so once its PIN is in)
+  document.onkeydown = null;
+  await loadRest().catch(async () => { await opened; return loadRest(); });   // (a part that did not come is asked for once more)
+  { const up = migratePrefs(S.prefs); if (up) { S.prefs = up; store.put('kv', 'prefs', S.prefs).catch(() => {}); } }   // (once: 여백 맞춤 on by default — reader.js)
+  store.persist();
+  await readKept();
+  if (!api.hasToken()) return;   // (signed out meanwhile: the sign-in is up)
   renderShell();
+  if (lockOver) lockOver();
+  render();
+  booted();
+  if (opened) {
+    await opened;
+    await readKept();   // (another window may have written since)
+    if (!api.hasToken()) return;
+    renderBg();
+  }
+  shared.lastDepth = history.state?.depth || 0;
   notebookInit();
   queueEvidence(4000);
   queueDrafts(5000);
   laws.lawIndex();   // the names of every filed law, so a citation in a paper links to its law from the first page read
-  render();
-  booted();
-  await refresh(true);
-  flushOps();   // changes kept while offline (or signed out: a device signed in again) go out now
-  syncMarksAll();
-  pushState();
   if (!wired) {   // once per page, even after signing in again
     wired = true;
     window.addEventListener('online', async () => { if (!syncOn) return; queueNotebook(500); await flushOps(); refresh(); syncMarksAll(); pushState(); renderOffline(); });
@@ -680,8 +696,17 @@ async function startLibrary() {
     });
     window.addEventListener('popstate', onPop);
   }
+  // the place in the address: at once when this device has it, else when the server's list is in
+  const named = /^#[rf]=(.+)$/.exec(location.hash)?.[1], here = S.indexKnown && (!named || !!folderById(named) || S.cached.has(named) && !!fileById(named));
+  if (here) openHash();
+  await refresh(true);
+  if (!api.hasToken()) return;
+  flushOps();   // changes kept while offline (or signed out: a device signed in again) go out now
+  syncMarksAll();
+  pushState();
   if (lockShown) lockSync = true;   // (a lock came up while the shelf was opening: its sync starts when the lock is opened)
   else { syncOn = true; lastTouch = Date.now(); pullLoop(); }
+  setTimeout(() => pdfkit.warm(), 1500);
   setTimeout(uiPull, 2500);   // (the marks' names and the articles watched, as the other devices left them)
   watchSoon(12000);            // (the articles watched: counted again once a day, idle, no paper open)
   setTimeout(() => fetchAllMarks(), 4000);
@@ -692,6 +717,12 @@ async function startLibrary() {
     if (Date.now() - ((await store.get('kv', 'diagAt').catch(() => 0)) || 0) < 864e5 || !navigator.onLine) return;
     store.put('kv', 'diagAt', Date.now()); api.diagnose().catch(() => {});
   }, 20000);
+  if (!here) openHash();
+  tellSaved();
+  takeShared(); takeOpened();   // (files shared to 연구실 from another app, or opened with it: in as a drop)
+}
+// the screen the address names: a paper, a folder, a search …
+function openHash() {
   const m = /#r=([0-9a-f]{24})/.exec(location.hash);
   if (m && fileById(m[1])) openFile(m[1], { replace: true, resume: true });
   else {
@@ -718,11 +749,9 @@ async function startLibrary() {
     else if (location.hash === '#memos') { S.view = { kind: 'memos', folder: null }; render(); }
     else if (location.hash === '#trash') { S.view = { kind: 'trash', folder: null }; render(); }
     else if (WRITE_ON && (location.hash === '#write' || location.hash === '#polish')) { S.view = { kind: 'write', folder: null }; render(); }   // (#polish: 다듬기 by its name)
-    shared.lastDepth = history.state?.depth || 0;
     history.replaceState({ nav: navNow(), depth: shared.lastDepth }, '', location.pathname + location.search + (navHash(navNow()) === '#' ? '' : navHash(navNow())));
     if (openNo) { if (cases.caseQuery(openNo)) caseSheet(cases.caseQuery(openNo)); else if (laws.courtQuery(openNo)) courtSheet(openNo); }
   }
-  takeShared(); takeOpened();   // (files shared to 연구실 from another app, or opened with it: in as a drop)
 }
 
 const syncTags = { lib: '', state: '', marks: '', marksId: '' };
@@ -835,7 +864,8 @@ async function refresh(first) {
   if (first) syncTags.lib = syncTags.state = '';   // (signed in again on this page: nothing here is taken for the server's)
   try {
     // the same question as pull's, so the first pull after it is told only what has changed since
-    const r = await api.sync({ lib: syncTags.lib, state: syncTags.state }, api.TIMEOUT.LONG);
+    // (a new device: the owner's folder colours and names come before the first drawing, not over it)
+    const [r] = await Promise.all([api.sync({ lib: syncTags.lib, state: syncTags.state }, api.TIMEOUT.LONG), S.indexKnown || uiPull()]);
     if (r.lib) await takeIndex(r.lib);
     if (r.libTag) syncTags.lib = r.libTag;
     noteGone();
@@ -845,7 +875,7 @@ async function refresh(first) {
     if (S.reader) { renderUsage(); readerSync(); } else if (!was) render(); else renderBg();
     setTimeout(prefetch, 1500); setTimeout(preparePending, 600);
   } catch (e) {
-    if (first && !api.isOffline(e) && e.code !== 'auth') toast('책장을 불러오지 못했습니다. 잠시 뒤에 다시 시도합니다.');
+    if (first && !api.isOffline(e) && e.code !== 'auth' && e.code !== 'app_locked') toast('책장을 불러오지 못했습니다. 잠시 뒤에 다시 시도합니다.');
     // (no answer on a device that had no shelf yet: the grey rows give way to a line that says so — not to '비어 있습니다')
     if (!S.indexKnown) { S.indexKnown = true; if (!S.reader) render(); }
   }
@@ -922,16 +952,9 @@ function notifyNotebook(kind='change'){
   if(kind==='change')queueNotebook(900);
 }
 async function notebookRequest(path='',data){
-  if(!notebookAllowed())throw new Error('offline');
-  const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),30000);
-  try{
-    const response=await fetch(notebookAddr()+'/api/memos'+path,{method:data?'PUT':'GET',cache:'no-store',redirect:'error',signal:ctrl.signal,
-      headers:{...api.authHeader(),...(data?{'content-type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
-    if(!response.ok)throw Object.assign(new Error('notebook request'),{status:response.status});
-    const r=await response.json();
-    if(r?.format!=='0128-reading-memos'||r.room!==ROOM||r.version!==1)throw new Error('notebook version');
-    return r;
-  }finally{clearTimeout(timer);}
+  const r=await roomRequest('memos')(path,data);
+  if(r?.format!=='0128-reading-memos'||r.room!==ROOM||r.version!==1)throw new Error('notebook version');
+  return r;
 }
 async function checkNotebook(){
   if(!notebookReady&&notebookAllowed()){
@@ -1039,13 +1062,9 @@ const soonest=(run)=>{
 const queueEvidence=soonest(()=>syncEvidenceNow());
 const roomRequest=(name)=>async(path='',data)=>{
   if(!notebookAllowed())throw new Error('offline');
-  const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),30000);
-  try{
-    const response=await fetch(notebookAddr()+'/api/'+name+path,{method:data?'PUT':'GET',cache:'no-store',redirect:'error',signal:ctrl.signal,
-      headers:{...api.authHeader(),...(data?{'content-type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
-    if(!response.ok)throw Object.assign(new Error(name+' request'),{status:response.status});
-    return await response.json();
-  }finally{clearTimeout(timer);}
+  const response=await api.ask('/'+name+path,30000,{redirect:'error',...(data?{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)}:{})});
+  if(!response.ok)throw Object.assign(new Error(name+' request'),{status:response.status});
+  return response.json();
 };
 const evidenceRequest=roomRequest('evidence');
 // idle: the 근거함 itself asks as its list opens — the round goes on while nothing there is being edited

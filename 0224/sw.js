@@ -5,7 +5,9 @@
      same bytes saved for an earlier release are reused: only changed files are fetched), then the page: a saved release
      with its page is whole. A file that does not match (a deploy landing meanwhile, a cut download, a portal's page) fails
      the install; the installed release keeps working and the next visit tries again.
-   - The page goes to the network first (a new release arrives as soon as the device is online), else the saved one.
+   - The page is the saved one, at once, and a newer release is looked for behind it: the open page registers its worker, which
+     saves it whole for the next start. Until it is saved the page goes to the network first (else the saved one), so an
+     earlier release is opened once after a deploy, never again.
    - Modules and styles are addressed by content (?v=<hash>; the entry app.js by the release, as <html data-v>): an
      address is served from any saved release, else from the network when the bytes are that file's, so one page never
      runs two releases' modules.
@@ -127,13 +129,13 @@ self.addEventListener('install', (event) => event.waitUntil((async () => {
 })()));
 
 // Drop other releases' copies; while a tab of an earlier release may be open (more tabs than `own`), it may still import
-// its modules: the newest whole earlier release stays.
+// its modules: the newest three whole earlier releases stay (one is not enough: a window can stay open over several).
 async function prune(own) {
   const tabs = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }).catch(() => [])).filter((t) => t.url.startsWith(ROOT));
-  let spare = tabs.length > own;
+  let spare = tabs.length > own ? 3 : 0;
   for (const k of await releases()) {
     if (k === APP) continue;
-    if (spare && await caches.match(ROOT, { cacheName: k })) spare = false;
+    if (spare && await caches.match(ROOT, { cacheName: k })) spare--;
     else await caches.delete(k);
   }
 }
@@ -158,12 +160,23 @@ async function heal() {
   if (page.status === 200 && shell(await page.clone().text()) === REL) await app.put(ROOT, page);
 }
 
-async function launch(req) {
-  const ordinary = req.cache !== 'reload' && req.cache !== 'no-cache';
-  const saved = () => caches.match(ROOT, { cacheName: APP }).catch(() => null);
-  if (ordinary && self.navigator?.onLine === false) {
-    const copy = await saved();
-    if (copy) return copy;
+// A saved release whose list is gone (release.json) is known to be behind the site's.
+async function newer(client) {
+  const page = await fetch(ROOT, { cache: 'no-cache' }), v = page.status === 200 && shell(await page.text());
+  if (!v || v === REL) return;
+  await (await caches.open(APP)).delete(ROOT + 'release.json');
+  (await self.clients.get(client))?.postMessage({ release: v });
+}
+
+async function launch(event) {
+  const req = event.request, ordinary = req.cache !== 'reload' && req.cache !== 'no-cache';
+  const saved = (url = ROOT) => caches.match(url, { cacheName: APP }).catch(() => null);
+  if (ordinary) {
+    const copy = await saved(), offline = self.navigator?.onLine === false;
+    if (copy && (offline || await saved(ROOT + 'release.json'))) {
+      if (!offline) event.waitUntil(newer(event.resultingClientId).catch(() => {}));
+      return copy;
+    }
   }
   // Bound the body read as well as the wait for headers. Only shorten the wait when this release has its saved page.
   const net = fetch(req, { cache: 'no-cache' });
@@ -195,7 +208,7 @@ async function addressed(event, req, name, v) {
 
 async function other(req) {
   const saved = () => caches.match(req.url, { cacheName: APP }).catch(() => null);
-  if (req.cache === 'default' && self.navigator?.onLine === false) {
+  if (req.cache === 'default' && (self.navigator?.onLine === false || req.url.endsWith('.png'))) {
     const hit = await saved();
     if (hit?.status === 200) return hit;
   }
@@ -260,7 +273,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin || !(url.href.startsWith(ROOT) || DATA.some((d) => url.href.startsWith(d)))) return;
   const name = url.href.slice(ROOT.length).split(/[?#]/)[0], v = url.searchParams.get('v') || '';
   // (the page fetched afresh by index.html's 다시 불러오기 goes to the network only: a saved copy would pass for an answer)
-  if (name === '' || name === 'index.html') return req.mode === 'navigate' ? event.respondWith(launch(req)) : undefined;
+  if (name === '' || name === 'index.html') return req.mode === 'navigate' ? event.respondWith(launch(event)) : undefined;
   if (/^[\w.-]+\.(?:js|css)$/.test(name) && /^[a-f0-9]{10}$/.test(v)) return event.respondWith(addressed(event, req, name, v));
   event.respondWith(other(req));
 });

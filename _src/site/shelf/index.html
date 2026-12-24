@@ -21,9 +21,9 @@
 <link rel="stylesheet" href="labnext.css?v=__V__"><!-- LABNEXT-HOOK -->
 <script src="config.js?v=__V__"></script>
 <script>
-/* (a device that has not shown its shelf here yet — a first visit, or its storage cleared — goes to the sign-in next: its
-   first screen is the sign-in's own navy one, never a shelf's frame that then turns into the PIN pad) */
-try { if (!localStorage.getItem('shelf.lastN')) document.documentElement.classList.add('boot-first'); } catch (e) { document.documentElement.classList.add('boot-first'); }
+/* (the PIN pad comes next — the sign-in's, or the lock's — on every device but one whose lock is off (app.js boot): its first
+   screen is the pad's own, never a shelf's frame that then turns into it) */
+try { if (localStorage.getItem('shelf.lock') !== 'off') document.documentElement.classList.add('boot-first'); } catch (e) { document.documentElement.classList.add('boot-first'); }
 /* the strip that gives Safari the colour of the top edge (app.css .top-tint): a real element on <html>, beside <body>, so
    no screen the app draws into <body> takes it away (a ::before would not do: WebKit's hit test takes it for <body>) */
 (function () { var t = document.createElement('div'); t.className = 'top-tint'; t.setAttribute('aria-hidden', 'true'); document.documentElement.appendChild(t); })();

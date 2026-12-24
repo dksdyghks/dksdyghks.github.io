@@ -170,7 +170,7 @@ async function compareFile(id, start, restore, primaryAt) {
     if (gone) return;
     const bytes = cached && await cached.arrayBuffer();
     if (gone) return;
-    doc = bytes ? await pdfkit.openBytes(bytes) : await pdfkit.openUrl(api.fileUrl(id),api.authHeader());
+    doc = bytes ? await pdfkit.openBytes(bytes) : (await api.turn(), await pdfkit.openUrl(api.fileUrl(id),api.authHeader()));
     if (gone) { doc.destroy(); return; }
     const loc = S.state.files[id];
     const at = start != null ? {page:start,y:restore?.y || 0} : {page:loc?.page || 0,y:loc?.y || 0};
@@ -451,6 +451,7 @@ async function openFile(id, at = {}) {
     if (cached) doc = await pdfkit.openBytes(await cached.arrayBuffer());
     else {
       if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
+      await api.turn();
       // stream from the server: the first pages show before the whole file has arrived; the copy is kept once complete
       doc = await pdfkit.openUrl(api.fileUrl(id), api.authHeader());
       doc.getDownloadInfo().then(async () => { try { const data = await doc.getData(); await store.put('files', id, new Blob([data], { type: 'application/pdf' })); S.cached.add(id); } catch (e) { /* not kept */ } });

@@ -14,7 +14,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       return { libTag: lib.tag, stateTag: 's1', ...(q.lib === lib.tag ? {} : { lib }), ...(q.state === 's1' ? {} : { state: { files: { a: { at: 1 } } } }) }; } };
     const nil = () => {}, env = { S, api, store: { get: async (s, k) => kv.get(k), put: async (s, k, v) => { kv.set(k, structuredClone(v)); } }, navigator: { onLine: true }, document: {},
       applyPending: (q) => laid.push(q), noteGone: nil, noteLastN: nil, renderUsage: nil, readerSync: nil, render: nil, renderBg: nil, prefetch: nil, preparePending: nil, renderOffline: nil, liveFiles: () => [], needsOcr: nil, ocrSoon: nil,
-      stateDirty: new Set(), setTimeout: nil, toast: (m) => said.push(m), ...more };
+      stateDirty: new Set(), setTimeout: nil, uiPull: nil, toast: (m) => said.push(m), ...more };
     const run = Function(...Object.keys(env), 'let pulling = false, syncOn = true;' + part('const syncTags =', 'let pullT') + part('async function pull()', '// the paper being read went') + part('async function refresh(', 'const liveFiles =')
       + part('let taken = 0', 'let clockSkew', list) + ';return { refresh, pull, syncTags, takeIndex }')(...Object.values(env));
     return { ...run, asked, kv, S, said, laid };
@@ -34,6 +34,13 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     v.syncTags.lib = '';   // (an operation here took the shelf from its own answer)
     await v.refresh();
     assert.equal(v.asked[3].lib, '');
+  });
+  test(dir + ' a new device: the shelf is drawn once, with the folder colours chosen elsewhere; a device that knows its shelf waits for no such answer', async () => {
+    let come; const drawn = [], v = setup({ lib: shelf('1') }, { uiPull: () => new Promise((ok) => { come = ok; }), render: () => drawn.push('all'), renderBg: () => drawn.push('again') });
+    const first = v.refresh(true); for (let i = 0; i < 20; i++) await Promise.resolve();
+    assert.deepEqual([v.asked.length, drawn], [1, []]);
+    come(); await first; assert.deepEqual(drawn, ['all']);
+    await v.refresh(); assert.deepEqual(drawn, ['all', 'again']);
   });
   test(dir + ' an answer made before a change, come after the change\'s own, does not lay the shelf as it was over it', async () => {
     const server = { lib: { rev: 7, folders: [], files: [{ id: 'a' }] } }, v = setup(server), at = (rev, trashed) => ({ rev, folders: [], files: [{ id: 'a', ...(trashed && { trashed }) }] });
