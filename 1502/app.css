@@ -3402,16 +3402,13 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .app .fgrid .row.folder .meta b { font-size: calc(13px * var(--fs, 1)); } .app .fgrid .row.folder .sub { font-size: max(12px, calc(12px * var(--fs, 1))); }
 }
 /* 폴더 색 */
-.fc-now { display: grid; justify-items: center; gap: 12px; padding: 10px 0 24px; text-align: center; }
+.fc-now { display: grid; justify-items: center; gap: 12px; padding: 10px 0 4px; text-align: center; }
 .fc-now .fd-art { width: 132px; } .fc-now b { font-size: calc(15px * var(--fs, 1)); font-weight: 600; }
-.fc-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; max-width: 290px; margin: 0 auto; }
+.fc-sheet h3 { max-width: 318px; margin: 16px auto 4px; padding-left: 7px; font-size: calc(12.5px * var(--fs, 1)); font-weight: 500; color: var(--muted); }
+.fc-row { display: grid; grid-template-columns: repeat(auto-fill, 48px); justify-content: space-between; gap: 4px 6px; max-width: 318px; margin: 0 auto; }
 .fc-row > * { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; cursor: pointer; }
 .fc-row i { width: 34px; height: 34px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px #0000001A, inset 0 1px 0 #FFFFFF55; }
-.fc-row > :is([aria-pressed="true"], .on)::before { content: ""; position: absolute; inset: 2px; border-radius: 50%; border: 2px solid var(--ink); }
-.fc-row .fc-own { background: conic-gradient(#EB6A6A, #F3CF52, #69C795, #6BB8D6, #A99BD0, #EB6A6A); }
-.fc-row label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.fc-row label:focus-within { outline: 2px solid var(--accent); }
-.fc-row.fc-pic { gap: 4px; margin-top: 18px; }
+.fc-row > [aria-pressed="true"]::before { content: ""; position: absolute; inset: 2px; border-radius: 50%; border: 2px solid var(--ink); }
 .fc-pic > * { width: 44px; height: 44px; font-size: calc(13px * var(--fs, 1)); } .fc-pic svg { width: 26px; height: 26px; }
 @media (prefers-color-scheme: dark) { .app .fgrid .row.folder .ficon.ficon { filter: drop-shadow(0 1px 1px #0006) drop-shadow(0 7px 9px #0007); } .fv-sw button[aria-pressed="true"] { background: #3A3732; } }
 @media (prefers-reduced-motion: reduce) { .fd-pp, .app .fgrid .row.folder .ficon.ficon { transition: none; } }

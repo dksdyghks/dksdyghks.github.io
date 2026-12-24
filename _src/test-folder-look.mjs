@@ -6,7 +6,7 @@ import { loadPart } from './lib-module-harness.mjs';
 for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   const shelf = async (folders, ui = {}, src = 'server') => {
     const S = { indexSrc: src, view: { kind: 'home', folder: null }, index: { folders, files: [] } }, set = [];
-    const m = await loadPart(new URL(dir, import.meta.url), ['app-folders.js'], { S, esc: (x) => x, uiGet: (k, d) => (k in ui ? ui[k] : d), uiSet: (k, v, quiet) => { ui[k] = v; set.push([k, quiet]); }, render() {} }, { expose: ['lookSave', 'shades', 'byName', 'glyphOf', 'GLYPH'] });
+    const m = await loadPart(new URL(dir, import.meta.url), ['app-folders.js'], { S, esc: (x) => x, uiGet: (k, d) => (k in ui ? ui[k] : d), uiSet: (k, v, quiet) => { ui[k] = v; set.push([k, quiet]); }, render() {} }, { expose: ['lookSave', 'shades', 'palette', 'glyphOf', 'GLYPH'] });
     return { ...m, S, ui, set };
   };
   const F = (id, created, parent = null) => ({ id, name: '폴더 ' + id, created, parent });
@@ -44,25 +44,26 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.equal(m.colorOf({ id: 'a' }), '#ffffff'); assert.equal(m.colorOf({ id: 'b' }), 'blue');   // (not a colour: as if none was given)
     const lum = (h) => [1, 3, 5].reduce((s, i) => s + parseInt(h.slice(i, i + 2), 16), 0);
     assert.ok(lum(m.shades('#ffffff')[2]) < 300); assert.ok(lum(m.shades('#101840')[2]) > 500);   // (the sign: dark on light, light on dark)
-    const sheets = (n) => (m.folderArt('가상', n, 'blue', 'u').match(/<rect/g) || []).length / 2;
+    const sheets = (n) => (m.folderArt(n, 'blue', 'u').match(/<rect/g) || []).length / 2;
     assert.deepEqual([0, 1, 6, 21].map(sheets), [0, 1, 2, 3]);
-    assert.doesNotMatch(m.folderArt('가상', 3, 'glass', 'u') + m.folderArt('가상', 3, '#abcdef', 'u'), /undefined|NaN/);
+    assert.doesNotMatch(m.folderArt(3, 'glass', 'u') + m.folderArt(3, '#abcdef', 'u'), /undefined|NaN/);
   });
-  test(dir + ' the picture on a folder: by its name, none, or the one chosen, kept through a new name and the bin', async () => {
+  test(dir + ' the picture on a folder: none, or the one chosen, kept through a new name and the bin', async () => {
     const m = await shelf([F('a', 1), F('b', 2)]);
-    const by = { '비교헌법': 'globe', '가상 교수님': 'man', Talk: 'talk', '메모': 'doc', '선거법 강의': 'cap', '선거법': 'vote', '헌법재판': 'law', '헌법': 'book', '행정법': 'hall', '형사소송법': 'gavel', '참고 자료': 'box', ['원고'.normalize('NFD')]: 'pen',
-      '정당해산': 'vote', '정당방위': 'doc', '정당행위': 'doc', '정당한 보상': 'doc', '정당성 심사': 'doc', '비교형량': 'doc', '법익 비교교량': 'book', '대법원 판례': 'law', '헌법원리': 'book', '헌법원칙': 'book', '헌법원론': 'book' };
-    for (const [name, g] of Object.entries(by)) assert.equal(m.byName(name), g, name);
-    const a = { id: 'a', name: '선거법' }, has = (html, g) => html.includes(`d="${m.GLYPH[g][2]}"`), bare = (html) => !Object.keys(m.GLYPH).some((g) => has(html, g));
-    assert.ok(has(m.folderIcon(a, 0), 'vote'));
+    const a = { id: 'a', name: '선거법' }, has = (html, g) => html.includes(`d="${m.GLYPH[g][1]}"`), bare = (html) => !Object.keys(m.GLYPH).some((g) => has(html, g));
+    assert.ok(bare(m.folderIcon(a, 0)));
     m.lookSave('folderGlyph', { a: [5, 'shield'] });
-    assert.ok(has(m.folderIcon({ ...a, name: '형법', trashed: 9 }, 0), 'shield')); assert.ok(has(m.folderIcon({ id: 'b', name: '원고' }, 0), 'pen'));
+    assert.ok(has(m.folderIcon({ ...a, name: '형법', trashed: 9 }, 0), 'shield')); assert.ok(bare(m.folderIcon({ id: 'b', name: '원고' }, 0)));
     m.lookSave('folderColor', { a: [5, 'glass'] }); assert.ok(has(m.folderIcon(a, 0), 'shield'));   // (clear glass too)
-    m.lookSave('folderGlyph', { a: [6, 'auto'] }); assert.ok(has(m.folderIcon(a, 0), 'vote'));
-    m.lookSave('folderColor', { a: [6, 'blue'] }); assert.ok(has(m.folderIcon(a, 0), 'vote'));
+    m.lookSave('folderColor', { a: [6, 'blue'] }); assert.ok(has(m.folderIcon(a, 0), 'shield'));
     m.lookSave('folderGlyph', { a: [7, 'none'] }); assert.ok(bare(m.folderIcon(a, 0)));
     m.lookSave('folderGlyph', { a: [4, 'box'] }); assert.equal(m.glyphOf(a), 'none');   // (an older word)
-    for (const x of ['"><script>', 'constructor', 3, null]) { m.ui.folderGlyph = { a: [9, x] }; assert.equal(m.glyphOf(a), 'auto'); }   // (not a picture: as if none was chosen)
+    for (const x of ['auto', '"><script>', 'constructor', 3, null]) { m.ui.folderGlyph = { a: [9, x] }; assert.equal(m.glyphOf(a), 'none'); }   // (not a picture: as if none was chosen)
+  });
+  test(dir + ' the colours to choose from: those in use first, the most used before, one mixed by hand among them; each once', async () => {
+    const m = await shelf([F('a', 1), F('b', 2), F('c', 3)], { folderColor: { a: [2, '#123456'], b: [2, 'teal'], c: [2, 'teal'] } });
+    const [used, rest] = m.palette(), all = [...used, ...rest];
+    assert.deepEqual(used, ['teal', '#123456']); assert.equal(new Set(all).size, all.length); assert.equal(all.length, 13);
   });
   test(dir + ' the pictures given on two devices are joined, and one the server has not is sent on', async () => {
     const { colorJoin } = await shelf([]), kept = {};

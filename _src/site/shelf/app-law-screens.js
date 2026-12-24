@@ -10,7 +10,7 @@ import { fileRow } from './app-shelf.js';
 import { snipsHtml, pageHits } from './app-search.js';
 import { shelfTitles } from './app-paper-sheet.js';
 import { histDate, histSec, lawWhole } from './app-law-history.js';
-import { billLine, courtCard, lawLinkCard, courtSheet, srcGo, lawGo, caseSheet } from './app-bills.js';
+import { billLine, courtCard, lawLinkCard, courtSheet, lawGo, caseSheet } from './app-bills.js';
 import { linkByl, copyText } from './app-tables.js';
 import { lazyThumbs } from './app-list.js';
 import { upload } from './app-upload.js';
