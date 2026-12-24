@@ -5,7 +5,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash,randomUUID,randomInt} from 'node:crypto';
-import {MockR2} from './mock.mjs';
+import {MockR2,roomCode} from './mock.mjs';
 import worker from './worker.js';
 
 test('the drafts of each room: a session, the version read, checked words, and a deletion that stays',async t=>{
@@ -57,7 +57,7 @@ test('the drafts of each room: a session, the version read, checked words, and a
   assert.equal((await call(url+'/'+id,token,packet)).status,409);
 
   // a room's own: 1502's session does not open it, and its drafts are not 1502's
-  const room=await call('/r/0608/api/setup',null,{pin:'482957',device:'test'},'POST');
+  const room=await call('/r/0608/api/setup',null,{pin:'482957',device:'test',code:await roomCode(env,'0608',pin)},'POST');
   assert.equal((await call('/r/0608'+url,token)).status,401);
   assert.deepEqual((await call('/r/0608'+url,room.data.token)).data,{format:'0128-drafts',version:1,room:'0608',drafts:[]});
   assert.equal((await call('/r/0608'+url+'/'+id,room.data.token,{...packet,room:'0608'})).status,200);

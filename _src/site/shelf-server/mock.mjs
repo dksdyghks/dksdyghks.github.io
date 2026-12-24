@@ -23,6 +23,13 @@ if (!globalThis.caches) {
   };
 }
 
+// the code of a new invitation to a 연구실, as the owner gets it with 1502's PIN
+export async function roomCode(env, id, pin) {
+  const ask = async (path, body, key) => (await worker.fetch(new Request('http://localhost/api/lab/' + path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (key || '') }, body: JSON.stringify(body) }), env, { waitUntil() {} })).json();
+  const { key } = await ask('open', { pin });
+  return (await ask('rooms/' + id + '/invite', {}, key)).link.split('#i=')[1];
+}
+
 export class MockR2 {
   constructor(dir) { this.dir = dir; fs.mkdirSync(dir, { recursive: true }); this.mpu = new Map(); }
   #file(key) { return path.join(this.dir, encodeURIComponent(key)); }
@@ -81,8 +88,8 @@ export class MockR2 {
   async delete(keys) {
     for (const k of [].concat(keys)) { for (const f of [this.#file(k), this.#meta(k)]) if (fs.existsSync(f)) fs.unlinkSync(f); }
   }
-  async list({ prefix = '', cursor, limit = 1000 } = {}) {
-    const keys = fs.readdirSync(this.dir).filter((f) => !f.endsWith('.meta.json')).map(decodeURIComponent).filter((k) => k.startsWith(prefix)).sort();
+  async list({ prefix = '', cursor, limit = 1000, startAfter = '' } = {}) {
+    const keys = fs.readdirSync(this.dir).filter((f) => !f.endsWith('.meta.json')).map(decodeURIComponent).filter((k) => k.startsWith(prefix) && k > startAfter).sort();
     const start = cursor ? Number(cursor) : 0;
     const page = keys.slice(start, start + limit);
     const objects = [];

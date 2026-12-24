@@ -314,14 +314,14 @@ r = await fetch(BASE + '/files/' + id, { headers: { origin: ORIGIN, authorizatio
 ok(/content-range/.test(r.headers.get('access-control-expose-headers')), 'range headers exposed to the browser');
 
 // multipart (a big book)
-const big = Buffer.concat([Buffer.from('%PDF-1.4\n'), crypto.randomBytes(11 * 1024 * 1024)]);
+const big = Buffer.concat([Buffer.from('%PDF-1.4\n'), crypto.randomBytes(1024 * 1024), Buffer.alloc(50 * 1024 * 1024)]);   // (parts of 50 MB, as the app sends them)
 const bid = hex(big);
 x = await j(await call(`/files/${bid}/mpu`, { method: 'POST', body: JSON.stringify({ size: big.length }) }, T)); const up = x.body.uploadId;
 const parts = [];
-for (let i = 0, n = 1; i < big.length; i += 5 * 1024 * 1024, n++) { const p = await j(await call(`/files/${bid}/mpu/${encodeURIComponent(up)}/${n}`, { method: 'PUT', body: big.subarray(i, i + 5 * 1024 * 1024) }, T)); parts.push(p.body); }
+for (let i = 0, n = 1; i < big.length; i += 50 * 1024 * 1024, n++) { const p = await j(await call(`/files/${bid}/mpu/${encodeURIComponent(up)}/${n}`, { method: 'PUT', body: big.subarray(i, i + 50 * 1024 * 1024) }, T)); parts.push(p.body); }
 x = await j(await call(`/files/${bid}/mpu/${encodeURIComponent(up)}/complete`, { method: 'POST', body: JSON.stringify({ parts }) }, T));
 r = await call('/files/' + bid, {}, T); b = Buffer.from(await r.arrayBuffer());
-ok(x.body.ok && b.equals(big), 'multipart upload of 11 MB in 3 parts');
+ok(x.body.ok && b.equals(big), 'multipart upload of 51 MB in 2 parts');
 
 // thumbnails / text
 r = await call(`/meta/${id}/thumb`, { method: 'PUT', body: Buffer.from([0xff, 0xd8, 1, 2, 3]) }, T);

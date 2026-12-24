@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash,randomUUID,randomInt} from 'node:crypto';
-import {MockR2} from './mock.mjs';
+import {MockR2,roomCode} from './mock.mjs';
 import worker from './worker.js';
 
 test('private notebooks require a room session, reject stale writes and validate before replacing',async t=>{
@@ -48,7 +48,7 @@ test('private notebooks require a room session, reject stale writes and validate
   assert.equal(bare.status,200);
   const back=await call(url,token,{...packet,tag:bare.data.tag});
   assert.equal(back.status,200);
-  const room=await call('/r/0608/api/setup',null,{pin:'482957',device:'test'},'POST');
+  const room=await call('/r/0608/api/setup',null,{pin:'482957',device:'test',code:await roomCode(env,'0608',pin)},'POST');
   assert.equal(room.status,200);
   assert.equal((await call(other,token)).status,401);
   assert.equal((await call(url,room.data.token)).status,401);

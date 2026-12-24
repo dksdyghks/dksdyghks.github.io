@@ -5,7 +5,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash,randomUUID,randomInt} from 'node:crypto';
-import {MockR2} from './mock.mjs';
+import {MockR2,roomCode} from './mock.mjs';
 import worker from './worker.js';
 
 test('the evidence box of each room: a session, the version read, and checked rows',async t=>{
@@ -52,7 +52,7 @@ test('the evidence box of each room: a session, the version read, and checked ro
   const back=await call(url,token,{...packet,tag:kept.data.tag});
   assert.equal(back.status,200);
   // a room's own: 1502's session does not open it, and its rows are not 1502's
-  const room=await call('/r/0608/api/setup',null,{pin:'482957',device:'test'},'POST');
+  const room=await call('/r/0608/api/setup',null,{pin:'482957',device:'test',code:await roomCode(env,'0608',pin)},'POST');
   assert.equal(room.status,200);
   assert.equal((await call(other,token)).status,401);
   assert.equal((await call(url,room.data.token)).status,401);
